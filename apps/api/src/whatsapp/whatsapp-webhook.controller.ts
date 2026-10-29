@@ -1,9 +1,11 @@
-import { Body, Controller, ForbiddenException, Get, Headers, HttpCode, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Headers, HttpCode, Optional, Post, Query, Req } from '@nestjs/common';
 import { SkipThrottle } from '@nestjs/throttler';
 import type { Request } from 'express';
 import { Public } from '../common/decorators/public.decorator';
 import { WhatsappService, WaWebhookBody } from './whatsapp.service';
 import { WhatsappBotService } from './whatsapp-bot.service';
+import type { MensajeDelDueno } from './whatsapp-duenos';
+import { WhatsappAsistenteDelDuenoService } from './whatsapp-dueno-asistente';
 
 // Webhook ÚNICO de WhatsApp para toda la plataforma (Meta lo registra una sola
 // vez en la app). Es público — Meta no tiene sesión —, así que la autenticidad
@@ -19,6 +21,7 @@ export class WhatsappWebhookController {
   constructor(
     private readonly whatsapp: WhatsappService,
     private readonly bot: WhatsappBotService,
+    @Optional() private readonly asistenteDelDueno?: WhatsappAsistenteDelDuenoService,
   ) {}
 
   // Verificación al registrar el webhook: Meta llama con hub.* y espera el
@@ -46,10 +49,13 @@ export class WhatsappWebhookController {
     if (!this.whatsapp.firmaValida(req.rawBody, firma)) throw new ForbiddenException();
     // Siempre 200 rápido: Meta reintenta durante días si no lo recibe. Los
     // errores por mensaje se registran adentro sin cortar el resto.
-    const nuevos = await this.whatsapp.procesarWebhook(body);
+    const delDueno: MensajeDelDueno[] = [];
+    const nuevos = await this.whatsapp.procesarWebhook(body, delDueno);
     // Orbi atiende los chats donde corresponde. Va dentro del pedido (Cloud Run no le da CPU a lo que corre después de
     // contestar) y no puede tirar: el webhook siempre responde 200.
     if (nuevos.length > 0) await this.bot.atender(nuevos);
+    // Lo que escribió el dueño desde un número vinculado (no es un cliente): lo atiende el asistente del dueño.
+    if (delDueno.length > 0 && this.asistenteDelDueno) await this.asistenteDelDueno.atender(delDueno);
     return { received: true };
   }
 }

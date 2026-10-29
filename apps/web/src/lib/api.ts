@@ -3385,6 +3385,22 @@ export function updateWhatsappBot(input: {
 }) {
   return panelRequest<WhatsappBotEstado>('/whatsapp/bot', { method: 'PATCH', body: JSON.stringify(input) })
 }
+/** Los OTROS números de WhatsApp (celular personal, socio, empleado) desde los que se le escribe al del negocio para cargar productos. */
+export interface DuenosEstado {
+  limite: number
+  numeros: { id: string; waId: string; nombre: string | null; vinculadoAt: string }[]
+  codigoVigenteHasta: string | null
+  /** Paquete Avanzado. */
+  disponible: boolean
+  conectado: boolean
+  /** El número del negocio, para mostrarlo y armar el enlace de WhatsApp. */
+  numeroDelNegocio: string | null
+}
+export function getWhatsappDuenos() { return panelRequest<DuenosEstado>('/whatsapp/duenos') }
+/** Un código de un solo uso (vence a los 15 minutos) para vincular un número: el único momento en que se ve. */
+export function crearCodigoDuenos() { return panelRequest<{ codigo: string; expiraAt: string }>('/whatsapp/duenos/codigo', { method: 'POST' }) }
+export function quitarNumeroDueno(id: string) { return panelRequest<DuenosEstado>(`/whatsapp/duenos/${id}`, { method: 'DELETE' }) }
+
 /** Enciende (ON, también reactiva un chat pausado o derivado) o apaga (OFF) a Orbi en un chat de WhatsApp. */
 export function setConversationBot(id: string, estado: 'ON' | 'OFF') {
   return panelRequest<{ botEstado: BotChatEstado }>(`/conversations/${id}/bot`, { method: 'PATCH', body: JSON.stringify({ estado }) })

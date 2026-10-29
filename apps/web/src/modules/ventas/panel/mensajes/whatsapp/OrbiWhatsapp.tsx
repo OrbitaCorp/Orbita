@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { ArrowLeft, Lock, Sparkles } from 'lucide-react'
 import { ApiError, updateWhatsappBot, type BotModalidad, type BotModo, type MenuEstilo, type WhatsappBotEstado } from '@/lib/api'
 import { MenuEditor, CSS_MENU } from './MenuEditor'
+import { CargaPorWhatsapp } from './CargaPorWhatsapp'
 import { errorDelMenu, menuCambio, opcionesParaGuardar } from './menuBot'
 
 // Mensajes → WhatsApp → "Orbi en WhatsApp": el panel donde el dueño enciende a Orbi como atención al público de su
@@ -236,6 +237,8 @@ export function OrbiWhatsapp({ bot, onCambio, onVolver, onToast }: Props) {
         <button type="button" className="orb-guardar" disabled={guardando || bloqueado || !hayCambios || !topeValido || !topesValidos || !!errorMenu} onClick={guardarCambios}>
           {guardando ? 'Guardando…' : 'Guardar cambios'}
         </button>
+
+        <CargaPorWhatsapp habilitado={!bloqueado} onToast={onToast} />
       </div>
     </div>
   )
