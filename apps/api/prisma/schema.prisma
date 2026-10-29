@@ -104,6 +104,7 @@ model Business {
   whatsappBotTurns     WhatsappBotTurn[]
   whatsappOwnerNumbers WhatsappOwnerNumber[]
   whatsappOwnerCodes   WhatsappOwnerCode[]
+  whatsappOwnerMessages WhatsappOwnerMessage[]
   instagramConnection  InstagramConnection?
   instagramEarlyAccess InstagramEarlyAccess?
   instagramPosts       InstagramPost[]
@@ -1857,12 +1858,38 @@ model WhatsappOwnerNumber {
   createdBy     String?   @map("created_by") // id del miembro que generó el código (sin FK)
   lastInboundAt DateTime? @map("last_inbound_at") // el último mensaje que mandó: abre la ventana de 24 h para contestarle
   lastReplyAt   DateTime? @map("last_reply_at")
+  // El producto que está armando por WhatsApp (ver whatsapp-dueno-borrador.ts): se vence solo si queda quieto.
+  borrador      Json?
+  borradorAt    DateTime? @map("borrador_at")
   createdAt     DateTime  @default(now()) @map("created_at")
 
-  business Business @relation(fields: [businessId], references: [id])
+  business Business              @relation(fields: [businessId], references: [id])
+  mensajes WhatsappOwnerMessage[]
 
   @@unique([businessId, waId])
   @@map("whatsapp_owner_numbers")
+}
+
+// La charla del dueño con Orbi por un número vinculado: sirve de memoria para la IA, para no procesar dos veces el mismo mensaje
+// (Meta reintenta) y para juntar las fotos que manda de a una. No es la bandeja de Mensajes: no son clientes.
+model WhatsappOwnerMessage {
+  id            String    @id @default(uuid())
+  businessId    String    @map("business_id")
+  ownerNumberId String    @map("owner_number_id")
+  externalId    String?   @unique @map("external_id") // el id del mensaje en Meta
+  direction     String // IN (del dueño) u OUT (de Orbi)
+  tipo          String    @default("text")
+  texto         String    @default("")
+  opcionId      String?   @map("opcion_id") // si tocó un botón o una opción de una lista
+  adjuntos      Json? // [{ tipo: 'image', url }]
+  procesadoAt   DateTime? @map("procesado_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  business Business            @relation(fields: [businessId], references: [id])
+  numero   WhatsappOwnerNumber @relation(fields: [ownerNumberId], references: [id], onDelete: Cascade)
+
+  @@index([ownerNumberId, createdAt])
+  @@map("whatsapp_owner_messages")
 }
 
 // El código de un solo uso (6 dígitos, se guarda hasheado) que el dueño genera en el panel y manda por WhatsApp desde el número que

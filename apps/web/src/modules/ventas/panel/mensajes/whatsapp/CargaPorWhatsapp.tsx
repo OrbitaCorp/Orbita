@@ -135,7 +135,7 @@ export function CargaPorWhatsapp({ habilitado, onToast }: Props) {
       <style>{CSS}</style>
       <p className="orb-titulo">Cargar productos desde tu WhatsApp</p>
       <p className="orb-ayuda">
-        Mandá fotos y un mensaje al WhatsApp del negocio y Orbi arma el producto: te pregunta lo que falte (talles, colores, la foto de cada variante), te muestra cómo quedaría y lo publicás con un toque. Se carga igual que con el formulario de Productos.
+        Mandá fotos y un mensaje al WhatsApp del negocio y Orbi arma el producto: te pregunta lo que falte (precio, categoría, stock), te muestra cómo quedaría con botones y lo publicás o lo guardás como borrador con un toque. Por ahora son productos <strong>sin variantes</strong> (talles o colores): esos se cargan desde Productos.
       </p>
 
       <FlujoCargaProductos />

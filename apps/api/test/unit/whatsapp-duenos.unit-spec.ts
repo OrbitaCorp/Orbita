@@ -1,7 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { WhatsappService, type WaWebhookBody } from '../../src/whatsapp/whatsapp.service';
 import { codigoDeVinculo, MAX_INTENTOS_DEL_CODIGO, MAX_NUMEROS_DEL_DUENO, pareceIntentoDeVinculo, VIGENCIA_DEL_CODIGO_MS, WhatsappDuenosService, type MensajeDelDueno } from '../../src/whatsapp/whatsapp-duenos';
-import { WhatsappAsistenteDelDuenoService } from '../../src/whatsapp/whatsapp-dueno-asistente';
 
 // Los números del dueño: los OTROS números de WhatsApp desde los que se le escribe al del negocio para cargar productos. Se vinculan
 // con un código de un solo uso que se genera en el panel. Lo que escribe uno de esos números no es un cliente.
@@ -226,6 +225,19 @@ describe('el webhook y los números del dueño', () => {
     expect(delDueno[0]).toMatchObject({ businessId: BIZ, texto: 'zapatillas nike 45 mil', tipo: 'text', numero: { waId: PERSONAL } });
   });
 
+  it('del dueño llega también el pie de la foto, el id de la foto y el botón que tocó', async () => {
+    const t = armarWebhook();
+    await t.duenos.vincular(BIZ, PERSONAL, (await t.duenos.generarCodigo(BIZ, null)).codigo);
+    const delDueno: MensajeDelDueno[] = [];
+    const foto = { object: 'whatsapp_business_account', entry: [{ changes: [{ field: 'messages', value: { metadata: { phone_number_id: PHONE }, messages: [{ id: 'wamid.F', from: PERSONAL, timestamp: '1790000000', type: 'image', image: { id: 'media-1', caption: 'zapatillas 45 mil' } }] } as any }] }] } as WaWebhookBody;
+    const boton = { object: 'whatsapp_business_account', entry: [{ changes: [{ field: 'messages', value: { metadata: { phone_number_id: PHONE }, messages: [{ id: 'wamid.B', from: PERSONAL, timestamp: '1790000001', type: 'interactive', interactive: { button_reply: { id: 'prod-publicar', title: 'Publicar' } } }] } as any }] }] } as WaWebhookBody;
+    await t.svc.procesarWebhook(foto, delDueno);
+    await t.svc.procesarWebhook(boton, delDueno);
+    expect(delDueno[0]).toMatchObject({ tipo: 'image', mediaId: 'media-1', texto: 'zapatillas 45 mil' });
+    expect(delDueno[1]).toMatchObject({ tipo: 'interactive', opcionId: 'prod-publicar', texto: 'Publicar' });
+    expect(t.guardados).toHaveLength(0);
+  });
+
   it('el mismo número escribiendo a OTRO negocio sí es un cliente (ser dueño es por negocio)', async () => {
     const t = armarWebhook();
     await t.duenos.vincular(OTRO, PERSONAL, (await t.duenos.generarCodigo(OTRO, null)).codigo);
@@ -279,37 +291,5 @@ describe('el webhook y los números del dueño', () => {
     const sin = new WhatsappService(t.prisma, { get: () => undefined } as any);
     const clientes = await sin.procesarWebhook(mensaje(PERSONAL, 'vincular 123456'));
     expect(clientes).toHaveLength(1);
-  });
-});
-
-describe('el asistente del dueño (por ahora, confirma el vínculo)', () => {
-  const numero = (extra: Record<string, unknown> = {}) => ({ id: 'n1', waId: PERSONAL, nombre: 'Lucía', lastInboundAt: new Date(), lastReplyAt: null, ...extra });
-  const msg = (n: any): MensajeDelDueno => ({ businessId: BIZ, numero: n, messageId: 'wamid.1', tipo: 'text', texto: 'hola' });
-
-  function armar() {
-    const prisma: any = { business: { findFirst: jest.fn().mockResolvedValue({ name: 'Rama' }) } };
-    const whatsapp: any = { responderAlNumero: jest.fn().mockResolvedValue('wamid.R') };
-    const duenos: any = { registrarRespuesta: jest.fn().mockResolvedValue(undefined) };
-    return { svc: new WhatsappAsistenteDelDuenoService(prisma, whatsapp, duenos), whatsapp, duenos };
-  }
-
-  it('contesta por el mismo número y anota que contestó', async () => {
-    const t = armar();
-    await t.svc.atender([msg(numero())]);
-    expect(t.whatsapp.responderAlNumero).toHaveBeenCalledWith(BIZ, PERSONAL, expect.stringContaining('Rama'), expect.any(Date));
-    expect(t.duenos.registrarRespuesta).toHaveBeenCalledWith(BIZ, 'n1');
-  });
-
-  it('no repite el aviso si ya contestó hace menos de una hora', async () => {
-    const t = armar();
-    await t.svc.atender([msg(numero({ lastReplyAt: new Date(Date.now() - 600_000) }))]);
-    expect(t.whatsapp.responderAlNumero).not.toHaveBeenCalled();
-  });
-
-  it('si no puede contestar, no tira: sigue con el resto', async () => {
-    const t = armar();
-    t.whatsapp.responderAlNumero.mockRejectedValueOnce(new Error('token vencido'));
-    await expect(t.svc.atender([msg(numero()), msg(numero({ id: 'n2', waId: '5491100000001' }))])).resolves.toBeUndefined();
-    expect(t.whatsapp.responderAlNumero).toHaveBeenCalledTimes(2);
   });
 });

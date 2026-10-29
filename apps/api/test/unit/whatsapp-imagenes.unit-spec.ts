@@ -156,6 +156,40 @@ const archivo = (buffer: Buffer, mimetype = 'image/png', size = buffer.length) =
 describe('WhatsappMediosService', () => {
   afterEach(() => jest.restoreAllMocks());
 
+  describe('leerFotoPropia', () => {
+    const URL_OK = `https://proyecto.supabase.co/storage/v1/object/public/whatsapp-media/${BIZ}/chats/a.jpg`;
+    const lista = (fetchMock: jest.Mock) => {
+      const t = armarMedios();
+      process.env.SUPABASE_URL = 'https://proyecto.supabase.co';
+      jest.spyOn(global, 'fetch').mockImplementation(fetchMock as never);
+      return t;
+    };
+
+    it('lee la foto guardada en la carpeta de chats de ese negocio', async () => {
+      const fetchMock = jest.fn().mockResolvedValue({ ok: true, arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer });
+      const bytes = await lista(fetchMock).svc.leerFotoPropia(BIZ, URL_OK);
+      expect(bytes).toEqual(Buffer.from([1, 2, 3]));
+    });
+
+    it('no lee la carpeta de otro negocio, ni otra carpeta, ni otro servidor, ni http', async () => {
+      const fetchMock = jest.fn();
+      const { svc } = lista(fetchMock);
+      for (const url of [
+        `https://proyecto.supabase.co/storage/v1/object/public/whatsapp-media/otro-negocio/chats/a.jpg`,
+        `https://proyecto.supabase.co/storage/v1/object/public/whatsapp-media/${BIZ}/productos/a.jpg`,
+        `https://proyecto.supabase.co/storage/v1/object/public/products/${BIZ}/chats/a.jpg`,
+        `https://otro-sitio.com/whatsapp-media/${BIZ}/chats/a.jpg`,
+        `http://proyecto.supabase.co/storage/v1/object/public/whatsapp-media/${BIZ}/chats/a.jpg`,
+        'no es una dirección',
+      ]) await expect(svc.leerFotoPropia(BIZ, url)).resolves.toBeNull();
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('si la descarga falla devuelve null', async () => {
+      await expect(lista(jest.fn().mockResolvedValue({ ok: false })).svc.leerFotoPropia(BIZ, URL_OK)).resolves.toBeNull();
+    });
+  });
+
   describe('prepararFotoDeProducto', () => {
     const SUPA = 'https://proyecto.supabase.co/storage/v1/object/public/products/b/p/uno.webp';
     const armarProducto = (fetchMock: jest.Mock) => {

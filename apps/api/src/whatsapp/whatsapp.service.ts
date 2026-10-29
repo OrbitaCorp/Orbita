@@ -262,9 +262,11 @@ export class WhatsappService {
         return true;
       }
       await this.duenos.registrarEntrada(businessId, vinculado.id);
+      // Lo que dijo: el texto, el pie de la foto o el título del botón que tocó.
+      const textoDelDueno = (texto ?? m.image?.caption ?? m.interactive?.button_reply?.title ?? m.interactive?.list_reply?.title ?? '').trim();
       const opcionId = m.interactive?.list_reply?.id ?? m.interactive?.button_reply?.id;
       delDueno.push({
-        businessId, numero: { ...vinculado, lastInboundAt: new Date() }, messageId: m.id, tipo: m.type, ...(texto ? { texto } : {}),
+        businessId, numero: { ...vinculado, lastInboundAt: new Date() }, messageId: m.id, tipo: m.type, ...(textoDelDueno ? { texto: textoDelDueno } : {}),
         ...(m.image?.id ? { mediaId: m.image.id } : {}), ...(opcionId ? { opcionId } : {}),
       });
       return true;
@@ -742,6 +744,19 @@ export class WhatsappService {
       throw new UnprocessableEntityException('Pasaron más de 24 horas desde el último mensaje de ese número. WhatsApp solo permite responder dentro de ese plazo.');
     }
     return this.enviarSinChat(businessId, waId, { type: 'text', text: { body: texto, preview_url: false } });
+  }
+
+  /** Un mensaje interactivo (botones o lista) a un número que no es un cliente. Mismas reglas de plazo que `responderAlNumero`. */
+  async enviarInteractivoAlNumero(businessId: string, waId: string, interactive: Record<string, unknown>, ultimaEntrada: Date | null): Promise<string> {
+    if (!ultimaEntrada || Date.now() - ultimaEntrada.getTime() > VENTANA_MS) {
+      throw new UnprocessableEntityException('Pasaron más de 24 horas desde el último mensaje de ese número. WhatsApp solo permite responder dentro de ese plazo.');
+    }
+    return this.enviarSinChat(businessId, waId, { type: 'interactive', interactive });
+  }
+
+  /** La foto que mandó el dueño: se baja de Meta y se guarda (la dirección de Meta vence). Null si no se pudo. */
+  guardarFotoDelDueno(businessId: string, mediaId: string): Promise<string | null> {
+    return this.descargarImagen(businessId, mediaId);
   }
 
   private async enviarCarga(businessId: string, conversationId: string, waId: string, carga: Record<string, unknown>): Promise<string> {
