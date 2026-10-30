@@ -914,7 +914,7 @@ Business desde Mensajes → WhatsApp con el botón de Meta, sin pegar datos a ma
   (`WHATSAPP_DUENO_ESPERA_MS`) y se atiende en UN turno (`whatsapp-dueno-turno.ts`, dos pasos: **extraer** los datos con una sola herramienta y
   **conversar**; si el borrador queda completo el SISTEMA muestra el resumen con botones, sin IA). El producto se crea recién al tocar
   Publicar / Guardar borrador, con `ProductsService.create` + `addImage` (mismo servicio y DTO que el formulario). Las fotos se bajan de Meta a
-  `whatsapp-media/<negocio>/chats/` y de ahí se leen (solo esa carpeta) al crear. IA: `LLM_ADAPTER_DUENO` = Gemini → Groq → Workers AI
+  `whatsapp-media/<negocio>/chats/` y de ahí se leen (solo esa carpeta) al crear. IA: `LLM_ADAPTER_DUENO` = Groq → Workers AI → Gemini (como el bot de atención)
   (`llmAdapterDelDuenoProvider`; `ORBI_MODEL_DUENO` para fijar el modelo). Cada turno cuenta en `whatsapp_bot_turns` (cupo del mes). Por ahora
   solo productos sin variantes. **Evaluación con el modelo de verdad:** `cd apps/api && pnpm test:evals:dueno` (20 casos; `--proveedor=gemini|groq|workers`,
   `--repeticiones=N`, `--caso=texto`); correrla antes y después de tocar `whatsapp-dueno-prompt.ts` o de cambiar de modelo. Con Groq solo,

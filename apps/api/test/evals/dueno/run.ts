@@ -1,7 +1,7 @@
 /**
  * Ejercita a Orbi cuando el DUEÑO le escribe para cargar un producto, contra el modelo de verdad.
  *
- *   pnpm test:evals:dueno                          # todos los casos, con la cadena de producción (Gemini → Groq → Workers AI)
+ *   pnpm test:evals:dueno                          # todos los casos, con la cadena de producción (Groq → Workers AI → Gemini)
  *   pnpm test:evals:dueno -- --caso=lucas          # solo los que matcheen ese texto
  *   pnpm test:evals:dueno -- --repeticiones=3      # cada caso N veces (el modelo no es determinista)
  *   pnpm test:evals:dueno -- --proveedor=groq      # un solo proveedor (gemini | groq | workers) para compararlos
@@ -40,7 +40,7 @@ function elegirModelo(): LlmAdapter {
   if (proveedor === 'gemini') return gemini.adapter;
   if (proveedor === 'groq') return groq.adapter;
   if (proveedor === 'workers') return workers.adapter;
-  return cadenaDeRespaldos([gemini, groq, workers]);
+  return cadenaDeRespaldos([groq, workers, gemini]);
 }
 
 interface Resultado {

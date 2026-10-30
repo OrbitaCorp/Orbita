@@ -46,17 +46,19 @@ export function cadenaDeRespaldos(proveedores: { nombre: string; adapter: LlmAda
 }
 
 /**
- * LLM de Orbi cuando le escribe el DUEÑO para cargar un producto: Gemini primero (es el que mejor entiende datos sueltos y sigue
- * instrucciones; se usa pocas veces por día, así que el costo es mínimo), y si se cae, Groq y después Workers AI.
+ * LLM de Orbi cuando le escribe el DUEÑO para cargar un producto: el mismo orden que el bot de atención, del más barato al más caro
+ * (Groq, Workers AI y Gemini al final). El turno está armado en dos pasos (ver whatsapp-dueno-turno.ts) justamente para que los modelos
+ * baratos alcancen: con Groq solo, 19 de 20 casos en la evaluación (`pnpm test:evals:dueno`).
  */
 export const llmAdapterDelDuenoProvider: Provider = {
   provide: LLM_ADAPTER_DUENO,
   useFactory: (config: ConfigService) => {
     const workers = new WorkersAiAdapter(config);
     return cadenaDeRespaldos([
-      { nombre: 'Gemini', adapter: new GeminiAdapter(config), disponible: !!config.get<string>('GEMINI_API_KEY') || (!config.get<string>('GROQ_API_KEY') && !workers.configurado) },
       { nombre: 'Groq', adapter: new GroqAdapter(config), disponible: !!config.get<string>('GROQ_API_KEY') },
       { nombre: 'Workers AI', adapter: workers, disponible: workers.configurado },
+      // Último aunque no tenga clave: si no hay ninguna otra, falla con un error claro en vez de no arrancar.
+      { nombre: 'Gemini', adapter: new GeminiAdapter(config), disponible: true },
     ]);
   },
   inject: [ConfigService],
