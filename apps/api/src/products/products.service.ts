@@ -24,6 +24,7 @@ import { buscarSucursalPrincipal } from '../common/utils/sucursal-principal';
 import { CreateProductDto } from './dto/create-product.dto';
 import { FindProductsQueryDto } from './dto/find-products-query.dto';
 import { ReorderImagesDto } from './dto/reorder-images.dto';
+import { ReorderProductsDto } from './dto/reorder-products.dto';
 import { AddImageDto } from './dto/add-image.dto';
 import { ToggleFeaturedDto } from './dto/toggle-featured.dto';
 import { UpdateProductStatusDto } from './dto/update-product-status.dto';
@@ -152,7 +153,9 @@ export class ProductsService {
           // igual hay que poder resolver una — ver pickPrimaryImageUrl().
           images: { select: { url: true, isPrimary: true, optionValueId: true }, orderBy: { position: 'asc' } },
         },
-        orderBy: { createdAt: 'desc' },
+        orderBy: query.categoryId
+          ? [{ position: { sort: 'asc', nulls: 'first' } }, { createdAt: 'desc' }]
+          : { createdAt: 'desc' },
         skip: (page - 1) * limit,
         take: limit,
       }),
@@ -403,6 +406,7 @@ export class ProductsService {
         where: { id, businessId },
         data: {
           categoryId: dto.categoryId ?? null,
+          ...(existing.categoryId !== (dto.categoryId ?? null) ? { position: null } : {}),
           name: dto.name,
           description: dto.description ?? null,
           basePrice: dto.basePrice,
@@ -1321,6 +1325,32 @@ export class ProductsService {
         backgroundRemoved: img.backgroundRemoved,
       })),
     };
+  }
+
+  async reorder(businessId: string, dto: ReorderProductsDto) {
+    await this.validateCategory(businessId, dto.categoryId);
+
+    const productosCategoria = await this.prisma.product.findMany({
+      where: { businessId, categoryId: dto.categoryId, deletedAt: null },
+      select: { id: true },
+    });
+    const validos = new Set(productosCategoria.map((p) => p.id));
+    for (const id of dto.productIds) {
+      if (!validos.has(id)) {
+        throw new BadRequestException('Algún producto no pertenece a esa categoría');
+      }
+    }
+
+    await this.prisma.$transaction(
+      dto.productIds.map((id, position) =>
+        this.prisma.product.updateMany({
+          where: { id, businessId, categoryId: dto.categoryId, deletedAt: null },
+          data: { position },
+        }),
+      ),
+    );
+
+    return { ok: true };
   }
 
   private async validateCategory(businessId: string, categoryId: string) {

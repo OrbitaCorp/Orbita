@@ -678,7 +678,9 @@ export class StorefrontService {
         },
         images: { select: { url: true, isPrimary: true, optionValueId: true }, orderBy: { position: 'asc' } },
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: categoryIds.length === 1
+        ? [{ position: { sort: 'asc', nulls: 'first' } }, { createdAt: 'desc' }]
+        : { createdAt: 'desc' },
     });
     const vidriera = business.mode === 'SHOWCASE';
     // Un producto "por pedido" se trata como en la vidriera: disponible, sin cantidad ni "Sin stock". Lo que cambia es que no se compra.
@@ -878,7 +880,7 @@ export class StorefrontService {
         const porResenas = (resenasPorProducto!.get(b.id) ?? 0) - (resenasPorProducto!.get(a.id) ?? 0);
         return porResenas !== 0 ? porResenas : Number(enOferta(b)) - Number(enOferta(a));
       }
-      return 0; // 'relevancia' (default): se queda con el orden del WHERE (createdAt desc)
+      return 0; // 'relevancia' (default): se queda con el orden del WHERE (position asc, createdAt desc si hay una categoría; si no, createdAt desc)
     });
 
     const total = ordenados.length;

@@ -1951,6 +1951,13 @@ export function panelListProducts(filters: ProductListFilters = {}) {
   )
 }
 
+export function panelReorderProducts(categoryId: string, productIds: string[]) {
+  return panelRequest<{ ok: boolean }>('/products/reorder', {
+    method: 'PATCH',
+    body: JSON.stringify({ categoryId, productIds }),
+  })
+}
+
 // Métricas del encabezado. `valorInventario` = costo cargado × stock, solo de
 // los productos que tienen costo; `sinCostoCargado` cuenta los que tienen stock
 // pero no costo (no se suman).
