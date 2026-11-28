@@ -92,9 +92,30 @@ describe('NegociosAlquileresService.crear (unit)', () => {
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
-  it('rechaza un rubro que no es de alojamiento por noche (canchas y salones vienen después)', async () => {
+  it('un rubro por hora crea la config con el horario de fábrica: todos los días de 9 a 24', async () => {
+    for (const rubro of ['canchas', 'salas-ensayo', 'boxes', 'estudio', 'cowork', 'sala-reuniones']) {
+      const prisma = makePrisma();
+      await new NegociosAlquileresService(prisma as any).crear('admin-1', { ...DTO, rubro });
+
+      expect(prisma._tx.business.create.mock.calls[0][0].data).toMatchObject({ industry: 'alquileres', subrubros: [rubro], hiddenFromSearch: true });
+      const config = prisma._tx.reservaConfig.create.mock.calls[0][0].data;
+      // La seña, igual que en la estadía: la reserva del sitio queda pendiente hasta que el dueño la registra.
+      expect(config).toMatchObject({ modulo: 'ALQUILERES', activo: true, confirmacion: 'MANUAL' });
+      expect(config.horario).toEqual({ '0': [[540, 1440]], '1': [[540, 1440]], '2': [[540, 1440]], '3': [[540, 1440]], '4': [[540, 1440]], '5': [[540, 1440]], '6': [[540, 1440]] });
+    }
+  });
+
+  it('un rubro de estadía sigue naciendo sin horario', async () => {
+    for (const rubro of ['casa', 'depto', 'cabana', 'quinta', 'hostel', 'camping']) {
+      const prisma = makePrisma();
+      await new NegociosAlquileresService(prisma as any).crear('admin-1', { ...DTO, rubro });
+      expect(prisma._tx.reservaConfig.create.mock.calls[0][0].data.horario).toEqual({});
+    }
+  });
+
+  it('rechaza un rubro de salones (vienen después) o uno que no es de Alquileres, sin crear nada', async () => {
     const prisma = makePrisma();
-    await expect(new NegociosAlquileresService(prisma as any).crear('admin-1', { ...DTO, rubro: 'canchas' })).rejects.toThrow(BadRequestException);
+    await expect(new NegociosAlquileresService(prisma as any).crear('admin-1', { ...DTO, rubro: 'salon-cumples' })).rejects.toThrow(BadRequestException);
     await expect(new NegociosAlquileresService(prisma as any).crear('admin-1', { ...DTO, rubro: 'indumentaria' })).rejects.toThrow(BadRequestException);
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
