@@ -1753,13 +1753,30 @@ export default function ProductoNuevo({ onVolver, onToast, editarId }: ProductoN
         ? filas.some(f => f.activa) && filas.filter(f => f.activa).every(f => Number(f.precio) > 0)
         : prod.precio !== '' && Number(prod.precio) > 0
 
-    // Con variantes no se muestra: el costo es un solo número pero cada
-    // variante puede tener un precio distinto, así que un "margen" único
-    // sería engañoso (¿margen contra cuál precio?). Sin variantes hay un
-    // único precio y el cálculo es inequívoco.
-    const margen = !prod.tieneVariantes && prod.costo && prod.precio
-        ? Math.round((1 - Number(prod.costo) / Number(prod.precio)) * 100)
-        : null
+    // Margen estimado: funciona tanto sin variantes como con variantes.
+    // Con variantes, usa los precios de las variantes activas (si comparten
+    // precio da un único %; si difieren muestra el rango min–max). Si todavía
+    // no hay filas activas con precio, toma el "Precio" de arriba si es > 0.
+    const costoNum = Number(prod.costo)
+    const margen = (() => {
+        if (!prod.costo || !Number.isFinite(costoNum) || costoNum <= 0) return null
+        if (!prod.tieneVariantes) {
+            const p = Number(prod.precio)
+            if (!Number.isFinite(p) || p <= 0) return null
+            const pct = Math.round((1 - costoNum / p) * 100)
+            return { min: pct, max: pct }
+        }
+        const precios = preciosVariantesActivas.length > 0
+            ? preciosVariantesActivas
+            : (Number(prod.precio) > 0 ? [Number(prod.precio)] : [])
+        if (precios.length === 0) return null
+        const pMin = Math.min(...precios)
+        const pMax = Math.max(...precios)
+        return {
+            min: Math.round((1 - costoNum / pMin) * 100),
+            max: Math.round((1 - costoNum / pMax) * 100),
+        }
+    })()
     const stockTotal = prod.tieneVariantes
         ? filas.filter(f => f.activa).reduce((s, f) => s + (Number(f.stock) || 0), 0)
         : Number(prod.stock) || 0
@@ -2292,8 +2309,10 @@ export default function ProductoNuevo({ onVolver, onToast, editarId }: ProductoN
                                             {/* Solo lo ve el vendedor; con un costo cargado se calcula el margen. */}
                                             <div style={{ fontSize: 11.5, color: 'var(--color-muted)', marginTop: 4 }}>
                                                 {margen != null
-                                                    ? <>Margen estimado <strong style={{ color: 'var(--color-success)', fontFamily: '"Geist Mono", monospace' }}>{margen}%</strong></>
-                                                    : 'Solo vos lo ves'}
+                                                    ? <>Margen estimado <strong style={{ color: margen.min <= 0 ? 'var(--color-error)' : 'var(--color-success)', fontFamily: '"Geist Mono", monospace' }}>{margen.min === margen.max ? `${margen.min}%` : `${margen.min}% – ${margen.max}%`}</strong></>
+                                                    : costoNum > 0
+                                                        ? 'Cargá el precio para ver el margen'
+                                                        : 'Solo vos lo ves'}
                                             </div>
                                         </div>
                                         <div id="pn-stock">
