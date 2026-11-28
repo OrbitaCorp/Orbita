@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import type { Reserva as ReservaApi } from '@/lib/reservasApi/tipos'
-import { NEGOCIOS_DEMO, type Bloqueo, type Propiedad, type Reserva } from '../../index'
-import { bloqueoParaApi, calendarioParaApi, cambiosDePropiedades, configDeCambio, idDeBloqueo, pasosDeCambio, pedidoDeReserva, pedidoDelSitio, recursoDePropiedad } from '../escribir'
-import { propiedadDeApi } from '../mapear'
+import type { Recurso, Reserva as ReservaApi } from '@/lib/reservasApi/tipos'
+import { precioTurnosSeguidos } from '@/lib/reservas/precio'
+import { NEGOCIOS_DEMO, precioDelTurno, type Bloqueo, type Propiedad, type Reserva, type Unidad } from '../../index'
+import { bloqueoParaApi, calendarioParaApi, cambiosDeCanchas, cambiosDePropiedades, configDeCambio, horarioDeApertura, idDeBloqueo, pasosDeCambio, pedidoDeReserva, pedidoDelSitio, recursoDeCancha, recursoDePropiedad } from '../escribir'
+import { aperturaDeHorario, propiedadDeApi, unidadDeApi } from '../mapear'
 
 const PROP: Propiedad = { ...NEGOCIOS_DEMO.estadia.propiedades[0], id: 'p1', nombre: 'Cabaña Arrayán', modalidad: 'noche', checkIn: 900, checkOut: 600, tarifa: { precioNoche: 85000, temporadas: [], finDeSemanaPct: 0, limpieza: 0, minNoches: 2 } }
 
@@ -134,5 +135,80 @@ describe('calendarioParaApi', () => {
   })
   it('sin nombre no manda nombre: el servidor lo llama "Airbnb"', () => {
     expect(calendarioParaApi({ id: 'tmp', unidadId: 'p1', nombre: '  ', url: 'https://www.airbnb.com/calendar/ical/1.ics', ultimaSync: '2026-11-25' })).not.toHaveProperty('nombre')
+  })
+})
+
+// ─── Canchas (lo que se alquila por hora) ────────────────────────────────────
+
+const TURNO = { duracionMin: 60, pasoMin: 60, maxFranjas: 3 }
+const cancha = (o: Partial<Unidad> = {}): Unidad => ({ id: 'u1', nombre: 'Cancha 1', detalle: 'Fútbol 5 · sintético', tarifaHora: 40000, foto: 'f.jpg', ...o })
+const LUZ = { id: 'e1', nombre: 'Luz', precio: 3000 }
+/** El recurso como lo devuelve la API después de guardarlo. */
+const guardadoComoRecurso = (g: ReturnType<typeof recursoDeCancha>, id = 'u1'): Recurso => ({
+  id, modulo: 'ALQUILERES', tipo: 'CANCHA', nombre: g.nombre, descripcion: g.descripcion ?? null, cupo: 1,
+  duracionMinutos: g.duracionMinutos ?? null, pasoMinutos: g.pasoMinutos ?? null, margenMinutos: null, maximoSeguidos: g.maximoSeguidos ?? 1,
+  precio: g.precio ?? 0, horario: null, datos: g.datos ?? null, orden: g.orden ?? 0, activo: true,
+})
+
+describe('precioDelTurno', () => {
+  it('la tarifa por hora por el largo del turno, redondeada a cien', () => {
+    expect(precioDelTurno(40000, 60)).toBe(40000)
+    expect(precioDelTurno(40000, 90)).toBe(60000)
+    expect(precioDelTurno(37500, 90)).toBe(56300)
+    expect(precioDelTurno(40000, 30)).toBe(20000)
+  })
+})
+
+describe('recursoDeCancha', () => {
+  it('arma el recurso CANCHA con el turno del negocio, el precio del turno y los extras en datos', () => {
+    expect(recursoDeCancha(cancha({ nombre: ' Cancha 1 ' }), 2, TURNO, [LUZ])).toEqual({
+      modulo: 'ALQUILERES', tipo: 'CANCHA', nombre: 'Cancha 1', descripcion: 'Fútbol 5 · sintético', cupo: 1,
+      duracionMinutos: 60, pasoMinutos: 60, maximoSeguidos: 3, precio: 40000, orden: 2, activo: true,
+      datos: { foto: 'f.jpg', extras: [LUZ] },
+    })
+  })
+  it('ida y vuelta: lo que se guarda se lee igual', () => {
+    expect(unidadDeApi(guardadoComoRecurso(recursoDeCancha(cancha(), 0, TURNO, [])))).toEqual(cancha())
+  })
+  it('una tarifa que no da un turno redondo: el total del front es el del servidor (precio × turnos)', () => {
+    const guardado = recursoDeCancha(cancha({ tarifaHora: 37500 }), 0, { ...TURNO, duracionMin: 90, pasoMin: 90 }, [])
+    expect(guardado.precio).toBe(56300)
+    const leida = unidadDeApi(guardadoComoRecurso(guardado))
+    // Lo que el dueño ve al volver a abrir: la hora que de verdad se cobra.
+    expect(leida.tarifaHora).toBe(37533)
+    for (const turnos of [1, 2, 3]) expect(precioTurnosSeguidos(leida.tarifaHora, 90, turnos, 0, 600).final, `${turnos} turnos`).toBe(56300 * turnos)
+  })
+  it('con turnos de media hora y de dos horas también coincide', () => {
+    for (const [tarifa, dur] of [[33300, 30], [41700, 120], [28900, 90]] as const) {
+      const guardado = recursoDeCancha(cancha({ tarifaHora: tarifa }), 0, { duracionMin: dur, pasoMin: dur, maxFranjas: 4 }, [])
+      expect((guardado.precio ?? 0) % 100, `${tarifa} a ${dur}'`).toBe(0)
+      const leida = unidadDeApi(guardadoComoRecurso(guardado))
+      for (const turnos of [1, 2, 3, 4]) expect(precioTurnosSeguidos(leida.tarifaHora, dur, turnos, 0, 600).final, `${tarifa} a ${dur}' × ${turnos}`).toBe((guardado.precio ?? 0) * turnos)
+    }
+  })
+})
+
+describe('cambiosDeCanchas', () => {
+  it('separa las nuevas, las que cambiaron y las que se quitaron', () => {
+    const a = cancha({ id: 'a' }), b = cancha({ id: 'b' }), c = cancha({ id: 'c' })
+    const d = cambiosDeCanchas([a, b, c], [a, { ...b, tarifaHora: 50000 }, cancha({ id: 'nueva' })])
+    expect(d.crear.map(u => u.id)).toEqual(['nueva'])
+    expect(d.editar.map(u => u.id)).toEqual(['b'])
+    expect(d.borrar).toEqual(['c'])
+  })
+  it('sin cambios no hace nada', () => {
+    expect(cambiosDeCanchas([cancha()], [cancha()])).toEqual({ crear: [], editar: [], borrar: [] })
+  })
+})
+
+describe('horarioDeApertura', () => {
+  it('el mismo tramo en cada día abierto, con el domingo del panel (6) en el 0 de la API', () => {
+    expect(horarioDeApertura({ dias: [0, 6], desde: 540, hasta: 1440 })).toEqual({ '1': [[540, 1440]], '0': [[540, 1440]] })
+  })
+  it('ida y vuelta con lo que lee el panel, también cerrando a las 24', () => {
+    const todos = { dias: [0, 1, 2, 3, 4, 5, 6], desde: 540, hasta: 1440 }
+    expect(aperturaDeHorario(horarioDeApertura(todos), 'cancha')).toEqual(todos)
+    const algunos = { dias: [1, 3, 6], desde: 600, hasta: 1320 }
+    expect(aperturaDeHorario(horarioDeApertura(algunos), 'cancha')).toEqual(algunos)
   })
 })

@@ -21,7 +21,7 @@ import { BedDouble, Blocks, Box, Briefcase, Building, Building2, Cake, Camera, C
 import { diaSemana, diasEntre, sumarDias, type ISO } from '@/lib/reservas/fechas'
 import { seSolapan, type Tramo } from '@/lib/reservas/solapamiento'
 import { armarBloques, bloquesLibres, type Bloque } from '@/lib/reservas/disponibilidad'
-import { precioTurnosSeguidos, senaDe, type Extra, type ReglaFranja } from '@/lib/reservas/precio'
+import { precioTurnosSeguidos, redondearCien, senaDe, type Extra, type ReglaFranja } from '@/lib/reservas/precio'
 import { precioEstadia, precioMensual, salidaDeMeses, type RangoOcupado, type TarifaEstadia, type TarifaMensual } from '@/lib/reservas/estadia'
 
 // ─── El "hoy" de la demo ─────────────────────────────────────────────────────
@@ -764,6 +764,15 @@ export const cuenta = (n: number, uno: string, varios: string) => `${n} ${n === 
  * extras ni limpieza), según lo que diga Pagos y señas.
  */
 export const senaPara = (n: NegocioAlquiler, base: number, total: number) => senaDe(n.pagos.senaSobre === 'base' ? base : total, n.senaPct)
+
+/**
+ * Lo que vale UN turno de una cancha: la tarifa por hora por el largo del
+ * turno, redondeada a cien. Es lo que un negocio real guarda como `precio` del
+ * recurso, y lo que el servidor cobra por cada turno. Al ser múltiplo de cien,
+ * la cuenta de las pantallas (que redondea a cien por tramo de turnos
+ * seguidos) y la del servidor (precio × turnos) dan siempre lo mismo.
+ */
+export const precioDelTurno = (tarifaHora: number, duracionMin: number) => redondearCien((tarifaHora * duracionMin) / 60)
 export const nochesTxt = (n: number) => cuenta(n, 'noche', 'noches')
 export const mesesTxt = (n: number) => cuenta(n, 'mes', 'meses')
 

@@ -2,11 +2,13 @@
 // reservas. Puro: acá se decide QUÉ se le pide a la API; quién lo manda es
 // api.ts. Es la vuelta de mapear.ts (la API → el panel).
 //
-// Por ahora, solo estadía por noche (etapa 1 del plan
-// docs/superpowers/plans/2026-11-23-alquileres-en-produccion.md). El precio no
-// viaja nunca: lo calcula el servidor (precio por noche × noches).
-import type { ConectarCalendario, CrearBloqueo, CrearDesdePanel, GuardarConfig, GuardarRecurso, Reserva as ReservaApi, Reservar } from '@/lib/reservasApi/tipos'
-import type { Bloqueo, CalendarioExterno, Cliente, NegocioAlquiler, Propiedad, Reserva } from '../index'
+// Estadía por noche (plan docs/superpowers/plans/2026-11-23-alquileres-en-produccion.md)
+// y lo que se alquila por hora (plan 2026-11-28-alquileres-canchas-c1.md). Los
+// salones todavía no. El precio de una reserva no viaja nunca: lo calcula el
+// servidor (precio por noche × noches, o precio del turno × turnos).
+import type { ConectarCalendario, CrearBloqueo, CrearDesdePanel, GuardarConfig, GuardarRecurso, HorarioSemanal, Reserva as ReservaApi, Reservar } from '@/lib/reservasApi/tipos'
+import type { Extra } from '@/lib/reservas/precio'
+import { precioDelTurno, type Apertura, type Bloqueo, type CalendarioExterno, type Cliente, type NegocioAlquiler, type Propiedad, type Reserva, type Unidad } from '../index'
 
 /** Una propiedad como recurso ALOJAMIENTO: lo que el servidor usa para reservar va en sus campos; lo descriptivo, en `datos`. */
 export function recursoDePropiedad(p: Propiedad, orden: number): GuardarRecurso {
@@ -40,8 +42,8 @@ export function recursoDePropiedad(p: Propiedad, orden: number): GuardarRecurso 
   }
 }
 
-/** Qué hay que crear, editar y borrar para pasar de una lista de propiedades a otra. */
-export function cambiosDePropiedades(antes: Propiedad[], despues: Propiedad[]): { crear: Propiedad[]; editar: Propiedad[]; borrar: string[] } {
+/** Qué hay que crear, editar y borrar para pasar de una lista a otra, mirando el id. */
+function cambiosDeLista<T extends { id: string }>(antes: T[], despues: T[]): { crear: T[]; editar: T[]; borrar: string[] } {
   const previas = new Map(antes.map(p => [p.id, p]))
   const quedan = new Set(despues.map(p => p.id))
   return {
@@ -49,6 +51,60 @@ export function cambiosDePropiedades(antes: Propiedad[], despues: Propiedad[]): 
     editar: despues.filter(p => previas.has(p.id) && JSON.stringify(previas.get(p.id)) !== JSON.stringify(p)),
     borrar: antes.filter(p => !quedan.has(p.id)).map(p => p.id),
   }
+}
+
+/** Qué hay que crear, editar y borrar para pasar de una lista de propiedades a otra. */
+export const cambiosDePropiedades = (antes: Propiedad[], despues: Propiedad[]) => cambiosDeLista(antes, despues)
+
+// ─── Canchas (lo que se alquila por hora) ────────────────────────────────────
+
+/**
+ * Cómo se arma un turno. Es del negocio (una sola regla para todas las
+ * canchas), pero el motor lo guarda en cada recurso: se copia a todas.
+ */
+export interface Turno {
+  /** Lo que dura un turno. */
+  duracionMin: number
+  /** Cada cuánto arranca uno. */
+  pasoMin: number
+  /** Cuántos seguidos puede tomar la misma persona. */
+  maxFranjas: number
+}
+
+/**
+ * Una cancha como recurso CANCHA. El turno y los extras son los del negocio.
+ * El `precio` es lo que vale un turno (precioDelTurno): la tarifa por hora no
+ * se guarda aparte, se deriva de ese precio al leer (unidadDeApi).
+ */
+export function recursoDeCancha(u: Unidad, orden: number, turno: Turno, extras: Extra[]): GuardarRecurso {
+  return {
+    modulo: 'ALQUILERES',
+    tipo: 'CANCHA',
+    nombre: u.nombre.trim(),
+    descripcion: u.detalle,
+    cupo: 1,
+    duracionMinutos: turno.duracionMin,
+    pasoMinutos: turno.pasoMin,
+    maximoSeguidos: turno.maxFranjas,
+    precio: precioDelTurno(u.tarifaHora, turno.duracionMin),
+    orden,
+    activo: true,
+    datos: { foto: u.foto, extras },
+  }
+}
+
+/** Qué hay que crear, editar y borrar para pasar de una lista de canchas a otra. */
+export const cambiosDeCanchas = (antes: Unidad[], despues: Unidad[]) => cambiosDeLista(antes, despues)
+
+/**
+ * La apertura del panel (0 = lunes, un solo tramo, igual todos los días
+ * abiertos) como el horario semanal de la API (0 = domingo, tramos por día).
+ * Es la vuelta de aperturaDeHorario (mapear.ts).
+ */
+export function horarioDeApertura(a: Apertura): HorarioSemanal {
+  const horario: Record<string, [number, number][]> = {}
+  for (const lunesEnCero of a.dias) horario[String((lunesEnCero + 1) % 7)] = [[a.desde, a.hasta]]
+  return horario as HorarioSemanal
 }
 
 /**
