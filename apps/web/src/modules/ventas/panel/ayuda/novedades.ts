@@ -42,6 +42,28 @@ export interface Novedad {
 
 export const NOVEDADES: readonly Novedad[] = [
     {
+        id: '2026-11-varias-fotos-por-variante',
+        etiqueta: 'Nuevo',
+        modulo: 'Productos',
+        titulo: 'Cargá más de una foto para cada variante',
+        descripcion: 'Ahora podés subir varias fotos para un mismo color o variante (por ejemplo frente, dorso y detalle). En tu tienda aparecen agrupadas en una misma miniatura con contador 1/2, 2/2 para recorrerlas sin llenar la galería.',
+        puntos: [
+            'Etiquetá varias fotos con el mismo color o variante al crear o editar un producto',
+            'En la ficha de la tienda se agrupan en una sola celda con indicador 1/2, 2/2',
+            'Tus clientes ven todos los ángulos de cada opción antes de comprar',
+        ],
+        imagenes: [
+            {
+                src: '/novedades/variantes-varias-fotos.svg',
+                epigrafe: 'Varias fotos agrupadas por variante con contador en la tienda',
+            },
+        ],
+        irA: {
+            texto: 'Ir a Productos',
+            seccion: 'catalogo',
+        },
+    },
+    {
         id: '2026-11-ordenar-catalogo',
         etiqueta: 'Nuevo',
         modulo: 'Productos',
