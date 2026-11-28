@@ -111,12 +111,17 @@ acotado y está a la vista: se dice en el panel real y se resuelve en C4.
 4. **Extras del negocio:** igual que el turno. La lista vive en `datos.alquileres.extras` de la
    config y se copia a `datos.extras` de todas las canchas (que es de donde el motor saca el precio
    de un extra), al guardarla y al crear una cancha.
-5. **El dueño sigue cargando el precio por hora**, como en la pantalla de hoy. Se guarda tal cual
-   en `datos.tarifaHora` de la cancha, y el `precio` del recurso (lo que el motor cobra por turno) se
-   deriva: tarifa por hora × largo del turno ÷ 60, **redondeado a cien** como ya hace el front. Así
-   el número que se muestra y el que cobra el servidor son el mismo sin tocar el cálculo de nadie.
-   Si cambia el largo del turno, el precio por hora no cambia y el del turno se recalcula en la
-   misma escritura. Al leer vale `datos.tarifaHora`; si no está, se deriva del `precio` como hoy.
+5. **Lo que se guarda es el precio de un turno, redondeado a cien.** El dueño sigue cargando el
+   precio por hora, como en la pantalla de hoy; al guardar, el `precio` del recurso (lo que el
+   motor cobra por turno) es tarifa por hora × largo del turno ÷ 60, redondeado a cien. Al leer, la
+   tarifa por hora se deriva de ese precio, como ya hace `mapear.ts`. Con un precio de turno
+   múltiplo de cien, la cuenta del front (que redondea a cien por tramo de turnos seguidos) y la del
+   servidor (precio × turnos) dan siempre el mismo número, sin tocar el cálculo de nadie. Guardar
+   aparte la tarifa por hora tipeada no sirve: con 37.500 la hora y turnos de 90 minutos, dos
+   turnos seguidos darían 112.500 en el sitio y 112.600 en el servidor. El costo: en ese caso, al
+   volver a abrir la pantalla la hora figura como 37.533 (lo que de verdad se cobra); por eso
+   Canchas muestra al lado cuánto sale el turno. Si cambia el largo del turno, el precio del turno
+   se recalcula con la tarifa por hora en la misma escritura.
    **Hasta C3 el precio es fijo:** "Precios por horario" no aparece en el panel real hasta que el
    servidor sepa calcularlo (fue lo mismo con las temporadas de la estadía).
 6. **Rubros que se habilitan en el alta:** los seis por hora de `RUBROS_ALQUILERES` (`canchas`,
@@ -168,7 +173,7 @@ lo que no es estadía:
 
 | Sección | Escribe en |
 |---|---|
-| Canchas (crear, editar, quitar) | `POST/PUT/DELETE /reservas/recursos` (`CANCHA`): `datos.tarifaHora` y el `precio` del turno derivado; la duración, el paso, el máximo de seguidos y los extras del negocio |
+| Canchas (crear, editar, quitar) | `POST/PUT/DELETE /reservas/recursos` (`CANCHA`): el `precio` del turno; la duración, el paso, el máximo de seguidos y los extras del negocio |
 | Extras | `PUT /reservas/config` (`datos.alquileres.extras`) y `datos.extras` de cada cancha |
 | Horarios (y la dirección) | `PUT /reservas/config` (`horario`, `datos.publico.direccion`) |
 | Reglas de reserva (hasta cuándo se cancela, largo del turno, saltos, turnos seguidos) | `PUT /reservas/config` (lo del turno, en `datos.alquileres.turno`) y cada cancha |
@@ -184,10 +189,11 @@ lo que no es estadía:
   (hasta C3), Recordatorios y mensajes, Calendarios, Datos del negocio, Equipo.
 - **El precio que se muestra** (panel y, en C2, sitio) tiene que dar lo mismo que el servidor
   (`precio` del recurso × turnos + extras). Con la decisión 5 da igual por construcción; se prueba
-  con tarifas que no son redondas (37.500 la hora con turnos de 90 minutos).
-- **La seña que se muestra antes de reservar:** el front la redondea a cien y el servidor al peso.
-  Hay que mirar cómo lo resolvió la estadía y hacer lo mismo; lo que se anota como pagado es siempre
-  la seña que devuelve el servidor.
+  con una tarifa que no es redonda (37.500 la hora, turnos de 90 minutos, dos seguidos).
+- **La seña estimada antes de reservar** puede diferir en menos de $50 de la del servidor (el front
+  la redondea a cien; el servidor, al peso). Pasa igual en la estadía desde su etapa 2. Lo que se
+  anota como pagado es siempre la seña que devuelve el servidor. No se resuelve en C1: queda
+  anotado para C3, que es cuando se toca el precio en el motor.
 - Guardar el turno o los extras escribe la config y después cada cancha. Si una de esas escrituras
   falla a mitad, se dice cuál, y volver a guardar lo termina (son escrituras que se pueden repetir).
 
@@ -221,8 +227,9 @@ aparece en la agenda del panel, y con el enlace personal la ves y la cancelás.
   cancha, como los extras.
 - El cálculo de `lib/reservas/precio.ts` (`precioTurnosSeguidos`: el ajuste de cada turno sobre su
   precio, **redondeado a cien por turno**) se porta tal cual a `apps/api/src/reservas/dominio/`, con
-  los mismos casos de test, y el motor lo usa para un recurso `CANCHA` que tenga reglas. La base es
-  `datos.tarifaHora`. Sin reglas, todo sigue como hoy.
+  los mismos casos de test, y el motor lo usa para un recurso `CANCHA` que tenga reglas. La tarifa
+  por hora sale del `precio` del turno, con la misma cuenta que `mapear.ts`. Sin reglas, todo sigue
+  como hoy.
 - Dos trampas conocidas, a cubrir con tests: el día de la semana (**en el front 0 es lunes; en el
   motor, 0 es domingo**) y el redondeo (queda el del front, a cien por turno, también en el
   servidor: si cada lado redondeara distinto, el sitio mostraría un total y el servidor cobraría
