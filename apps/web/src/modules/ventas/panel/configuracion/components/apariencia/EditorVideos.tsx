@@ -26,7 +26,7 @@ export function EditorVideos({ videos, layout, onChange, onToast }: { videos: Vi
     const btnIcono: CSSProperties = { width: 30, height: 30, borderRadius: 6, border: 'none', background: 'transparent', color: 'var(--color-muted)', cursor: 'pointer', display: 'grid', placeItems: 'center' }
     return (
         <>
-            <FieldLabel help={layout === 'reels' ? 'Para este diseño quedan mejor los videos filmados con el celular parado (9:16), como reels o TikToks.' : 'El título y el texto acompañan a cada video. El botón es opcional.'}>
+            <FieldLabel help={layout === 'reels' ? 'Para este diseño quedan mejor los videos verticales (9:16) filmados con el celular parado. Podés subir el archivo o pegar un link de YouTube, Vimeo o .mp4.' : 'El título y el texto acompañan a cada video. El botón es opcional.'}>
                 Videos
             </FieldLabel>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 12 }}>

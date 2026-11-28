@@ -203,7 +203,7 @@ export type VideoLayout = 'cine' | 'alternado' | 'reels' | 'lista'
 export const VIDEO_LAYOUTS: { id: VideoLayout; label: string; desc: string }[] = [
     { id: 'cine',      label: 'Grande',     desc: 'Cada video a todo el ancho, con su título debajo.' },
     { id: 'alternado', label: 'Alternado',  desc: 'Video de un lado y texto del otro, cambiando de lado.' },
-    { id: 'reels',     label: 'Verticales', desc: 'Videos parados en fila, como reels o TikToks.' },
+    { id: 'reels',     label: 'Verticales', desc: 'Videos verticales (9:16) en fila.' },
     { id: 'lista',     label: 'Con lista',  desc: 'Uno grande y al costado la lista para elegir otro.' },
 ]
 

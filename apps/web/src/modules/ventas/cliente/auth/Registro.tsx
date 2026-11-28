@@ -1,18 +1,19 @@
 import { useState } from 'react'
 import { useRouter } from 'next/router'
 import { User, Mail, Phone, Lock, Eye } from 'lucide-react'
-import { TIENDA } from '@/lib/storefront/mock'
 import { useAuth } from '@/hooks/useAuth'
 import { AuthError, googleLoginUrl } from '@/lib/auth/authClient'
 import { currentSlug, storefrontBase } from '@/lib/tenant'
+import { useNombreTienda } from './useNombreTienda'
 
-export default function Registro() {
+export default function Registro({ __storeMeta = null }: { __storeMeta?: { nombre?: string | null } | null } = {}) {
   const router = useRouter()
   const { register } = useAuth()
 
   // Slug del negocio: en subdominio viene del host; en path legacy del route param.
   const slug = (router.query.slug as string | undefined) ?? currentSlug() ?? ''
   const base = storefrontBase(slug)
+  const nombreTienda = useNombreTienda(slug, __storeMeta?.nombre)
   // RBT-351 — a dónde volver después de autenticarse (checkout, home, etc.).
   const returnTo = typeof router.query.returnTo === 'string' ? router.query.returnTo : ''
 
@@ -89,7 +90,7 @@ export default function Registro() {
           Creá tu cuenta
         </h1>
         <p style={{ fontSize: 13, color: 'var(--color-muted)', textAlign: 'center', margin: '0 0 24px' }}>
-          en {TIENDA.nombre} · gratis y sin tarjeta
+          {nombreTienda ? `en ${nombreTienda} · gratis y sin tarjeta` : 'Gratis y sin tarjeta'}
         </p>
         <div style={{ height: 1, background: 'var(--color-border)', marginBottom: 20 }} />
 

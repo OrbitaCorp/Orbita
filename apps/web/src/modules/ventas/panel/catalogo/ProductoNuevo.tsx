@@ -1080,9 +1080,10 @@ export default function ProductoNuevo({ onVolver, onToast, editarId }: ProductoN
             return [...otras, ...variantesNuevas]
         })
         if (editarId) {
+            const offsetGenerales = guardadas.filter(g => g.optionValueId == null).length
             const items = nuevoOrden
                 .filter(o => o.tipo === 'guardada')
-                .map((o, i) => ({ id: o.id, position: i }))
+                .map((o, i) => ({ id: o.id, position: offsetGenerales + i }))
             if (items.length > 0) {
                 void panelReorderProductImages(editarId, items).catch(() => {
                     onToast('No se pudo guardar el nuevo orden de las fotos')
@@ -1752,24 +1753,6 @@ export default function ProductoNuevo({ onVolver, onToast, editarId }: ProductoN
         ? filas.some(f => f.activa) && filas.filter(f => f.activa).every(f => Number(f.precio) > 0)
         : prod.precio !== '' && Number(prod.precio) > 0
 
-    // Dos (o más) fotos etiquetadas con el mismo valor (ej. dos "Blanco") —
-    // cada valor de la opción visual tiene que quedar con a lo sumo una foto
-    // asociada, así que esto bloquea el paso en vez de solo advertir.
-    const conteoPorValorVisual = useMemo(() => {
-        const conteo = new Map<string, number>()
-        for (const img of imagenes) {
-            if (!img.valorOpcion) continue
-            conteo.set(img.valorOpcion, (conteo.get(img.valorOpcion) ?? 0) + 1)
-        }
-        for (const g of guardadas) {
-            if (g.optionValueId == null) continue
-            const valor = valoresParaImagen.find(v => valorIds.get(v.valor) === g.optionValueId)?.valor
-            if (valor) conteo.set(valor, (conteo.get(valor) ?? 0) + 1)
-        }
-        return conteo
-    }, [imagenes, guardadas, valoresParaImagen, valorIds])
-    const valoresConFotoDuplicada = [...conteoPorValorVisual.entries()].filter(([, n]) => n > 1).map(([v]) => v)
-
     // Con variantes no se muestra: el costo es un solo número pero cada
     // variante puede tener un precio distinto, así que un "margen" único
     // sería engañoso (¿margen contra cuál precio?). Sin variantes hay un
@@ -1796,7 +1779,6 @@ export default function ProductoNuevo({ onVolver, onToast, editarId }: ProductoN
             const enTabla = prod.tieneVariantes && Number(prod.precio) > 0
             f.push({ id: enTabla ? 'pn-variantes-tabla' : 'pn-precio', texto: enTabla ? 'el precio de cada variante' : 'el precio' })
         }
-        if (valoresConFotoDuplicada.length > 0) f.push({ id: 'pn-variantes', texto: 'una sola foto por valor' })
         if (fondosEnCurso > 0) f.push({ id: 'pn-fotos', texto: 'que termine de aplicarse el fondo de las fotos' })
         if (estado === 'PUBLISHED' && !vidriera && !prod.porPedido && stockTotal <= 0) f.push({ id: 'pn-stock', texto: 'el stock (o guardalo como borrador)' })
         return f
@@ -1850,11 +1832,16 @@ export default function ProductoNuevo({ onVolver, onToast, editarId }: ProductoN
             return (ia < 0 ? Infinity : ia) - (ib < 0 ? Infinity : ib)
         })
         .map(f => f.url)
-    const fotosPorValorPreview = (opcionVisual?.opciones ?? []).map(valor => ({
-        valor,
-        url: guardadas.find(g => g.optionValueId === valorIds.get(valor))?.url
-            ?? imagenes.find(i => i.valorOpcion === valor)?.preview,
-    }))
+    const fotosPorValorPreview = (opcionVisual?.opciones ?? []).map(valor => {
+        const valId = valorIds.get(valor)
+        return {
+            valor,
+            urls: [
+                ...guardadas.filter(g => valId != null && g.optionValueId === valId).map(g => g.url),
+                ...imagenes.filter(i => i.valorOpcion === valor).map(i => i.preview),
+            ],
+        }
+    })
     // URLs (guardada real o blob de una pendiente) con fondo compuesto por
     // "Fondo con IA" — PreviewProducto las muestra con object-fit:cover en
     // vez de contain, mismo criterio que la ficha real del storefront.
@@ -2496,7 +2483,7 @@ export default function ProductoNuevo({ onVolver, onToast, editarId }: ProductoN
                                                                 icon={<ImagePlus size={15} />}
                                                                 onClick={() => set('tiposVariante', prod.tiposVariante.map(x => ({ ...x, esVisual: x.id === opcionSugeridaFoto.id })))}
                                                             >
-                                                                Subir una foto por cada {opcionSugeridaFoto.nombre.toLowerCase()}
+                                                                Subir fotos por cada {opcionSugeridaFoto.nombre.toLowerCase()}
                                                             </Button>
                                                             <span style={{ fontSize: 12, color: 'var(--color-muted)' }}>
                                                                 Cuando el cliente elige el {opcionSugeridaFoto.nombre.toLowerCase()}, ve su foto.
@@ -2547,11 +2534,6 @@ export default function ProductoNuevo({ onVolver, onToast, editarId }: ProductoN
                                                                 fondoEnProceso={fondoEnProceso}
                                                                 avanzadoDisponible={avanzado}
                                                             />
-                                                            {valoresConFotoDuplicada.length > 0 && (
-                                                                <div style={{ fontSize: 12, color: 'var(--color-error)', marginTop: 8 }}>
-                                                                    Hay más de una foto etiquetada como {valoresConFotoDuplicada.map(v => `"${v}"`).join(', ')}. Dejá una sola foto por {opcionVisual?.nombre.toLowerCase() || 'valor'}.
-                                                                </div>
-                                                            )}
                                                         </div>
                                                     )}
                                                 </div>
@@ -3177,7 +3159,7 @@ function PreviewProducto({
     imagenPrincipal?: string
     fotosGenerales: string[]
     nombreOpcionVisual?: string
-    fotosPorValor: { valor: string; url?: string }[]
+    fotosPorValor: { valor: string; urls: string[] }[]
     variantes: TipoVariante[]; stockTotal: number
     /** Vidriera con el stock en blanco: la vista previa no escribe "Sin stock". */
     sinStockCargado?: boolean
@@ -3192,13 +3174,12 @@ function PreviewProducto({
     const p = Number(precio) || 0
 
     // Secuencia navegable: la principal primero (si no está ya en generales),
-    // el resto de las generales, y una foto por cada valor de la opción
-    // visual que SÍ tenga foto (las que no, solo aparecen como swatch, no
-    // suman una posición vacía a la navegación).
+    // el resto de las generales, y todas las fotos cargadas por cada valor de
+    // la opción visual (los que no tienen foto solo aparecen como swatch).
     const generales = imagenPrincipal && !fotosGenerales.includes(imagenPrincipal)
         ? [imagenPrincipal, ...fotosGenerales]
         : fotosGenerales
-    const conFoto = fotosPorValor.filter((f): f is { valor: string; url: string } => !!f.url)
+    const conFoto = fotosPorValor.flatMap(f => f.urls.map(url => ({ valor: f.valor, url })))
     const secuencia = [...generales, ...conFoto.map(f => f.url)]
     const inicioValores = generales.length // desde qué índice de `secuencia` arranca la zona "por valor"
 
@@ -3326,8 +3307,8 @@ function PreviewProducto({
                                         transition: 'border-color 120ms ease',
                                     }}
                                 >
-                                    {f.url
-                                        ? <img src={f.url} alt={f.valor} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                                    {f.urls[0]
+                                        ? <img src={f.urls[0]} alt={f.valor} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
                                         : <ProductoThumb hue={hueDeTexto(f.valor)} size={26} radius={13} />}
                                 </button>
                             ))}
