@@ -212,3 +212,35 @@ describe('horarioDeApertura', () => {
     expect(aperturaDeHorario(horarioDeApertura(algunos), 'cancha')).toEqual(algunos)
   })
 })
+
+describe('configDeCambio: lo que es de un negocio por hora', () => {
+  const pagos = NEGOCIOS_DEMO.cancha.pagos
+  const ACTUAL = { negocio: { telefono: '', direccion: '', pagos: { ...pagos, alias: 'mi.alias', titular: '' }, pasoMin: 60, duracionMin: 60, maxFranjas: 1, extras: [] }, datos: { publico: { alias: 'mi.alias' }, otra: 1 } }
+
+  it('el horario va a la config tal cual lo quiere la API', () => {
+    expect(configDeCambio({ apertura: { dias: [0], desde: 600, hasta: 1320 } })).toEqual({ modulo: 'ALQUILERES', horario: { '1': [[600, 1320]] } })
+  })
+  it('el turno va entero a datos.alquileres.turno, con lo que no cambió, y conserva lo demás de datos', () => {
+    expect(configDeCambio({ duracionMin: 90, pasoMin: 30 }, ACTUAL)?.datos).toEqual({ publico: { alias: 'mi.alias' }, otra: 1, alquileres: { turno: { duracionMin: 90, pasoMin: 30, maxFranjas: 1 } } })
+  })
+  it('si el turno que llega es el que ya estaba, no manda datos', () => {
+    expect(configDeCambio({ cancelaHastaHoras: 24, duracionMin: 60, pasoMin: 60, maxFranjas: 1 }, ACTUAL)).toEqual({ modulo: 'ALQUILERES', cancelacionHastaHoras: 24, reprogramacionHastaHoras: 24 })
+  })
+  it('los extras van a datos.alquileres.extras y no pisan el turno guardado', () => {
+    const con = { ...ACTUAL, datos: { alquileres: { turno: { duracionMin: 90, pasoMin: 90, maxFranjas: 2 } } } }
+    expect(configDeCambio({ extras: [LUZ] }, con)?.datos).toEqual({ alquileres: { turno: { duracionMin: 90, pasoMin: 90, maxFranjas: 2 }, extras: [LUZ] } })
+  })
+  it('quitar todos los extras también se guarda', () => {
+    const con = { negocio: { ...ACTUAL.negocio, extras: [LUZ] }, datos: { alquileres: { extras: [LUZ] } } }
+    expect(configDeCambio({ extras: [] }, con)?.datos).toEqual({ alquileres: { extras: [] } })
+  })
+  it('la dirección va a datos.publico.direccion, recortada, al lado del alias', () => {
+    expect(configDeCambio({ direccion: '  Av. Brasil 120 ' }, ACTUAL)?.datos).toEqual({ publico: { alias: 'mi.alias', direccion: 'Av. Brasil 120' }, otra: 1 })
+  })
+  it('el horario y la dirección juntos, como los manda la pantalla Horarios', () => {
+    expect(configDeCambio({ apertura: { dias: [5], desde: 540, hasta: 1440 }, direccion: 'Av. Brasil 120' }, ACTUAL)).toEqual({ modulo: 'ALQUILERES', horario: { '6': [[540, 1440]] }, datos: { publico: { alias: 'mi.alias', direccion: 'Av. Brasil 120' }, otra: 1 } })
+  })
+  it('sin saber qué hay guardado no toca datos: ni el turno, ni los extras, ni la dirección', () => {
+    expect(configDeCambio({ duracionMin: 90, extras: [LUZ], direccion: 'Av. Brasil 120' })).toBeNull()
+  })
+})

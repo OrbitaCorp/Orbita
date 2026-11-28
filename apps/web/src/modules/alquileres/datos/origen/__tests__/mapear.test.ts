@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { codigoDe } from '../../index'
 import type { Bloqueo as BloqueoApi, Config, Recurso, Reserva as ReservaApi, Servicio } from '@/lib/reservasApi/tipos'
 import {
-  aperturaDeHorario, bloqueosDeApi, bloqueosDeNoches, calendarioDeApi, clienteIdDe, ingresoDeApi, publicoDeConfig, clientesDeReservas, estadoDeApi, fechaArgentina, negocioDeApi,
+  alquileresDeConfig, aperturaDeHorario, bloqueosDeApi, bloqueosDeNoches, calendarioDeApi, clienteIdDe, direccionDeConfig, ingresoDeApi, publicoDeConfig, clientesDeReservas, estadoDeApi, fechaArgentina, negocioDeApi,
   negocioDelSitio, propiedadDeApi, reservaDeApi, salonDeApi, tipoDeRecurso, tipoDeRubro, unidadDeApi,
 } from '../mapear'
 
@@ -207,6 +207,44 @@ describe('negocioDeApi', () => {
     expect(n.equipo).toEqual([])
     expect(n.calendariosExternos).toEqual([])
     expect(n.telefono).toBe('')
+  })
+})
+
+describe('negocioDeApi: el turno, los extras y la dirección de un negocio por hora', () => {
+  const LUZ = { id: 'luz', nombre: 'Luz', precio: 5000 }
+  const base = { tipo: 'cancha' as const, rubro: 'canchas', negocio: { nombre: 'Complejo', slug: 'complejo', telefono: null }, servicios: [], bloqueos: [] }
+
+  it('sin ninguna cancha, el turno y los extras salen de la config', () => {
+    const n = negocioDeApi({ ...base, recursos: [], config: { ...config(), datos: { alquileres: { turno: { duracionMin: 90, pasoMin: 30, maxFranjas: 2 }, extras: [LUZ] } } } })
+    expect([n.duracionMin, n.pasoMin, n.maxFranjas, n.extras]).toEqual([90, 30, 2, [LUZ]])
+  })
+  it('con canchas, manda la config: es donde el dueño lo guardó', () => {
+    const n = negocioDeApi({ ...base, recursos: [recurso({ duracionMinutos: 60, pasoMinutos: 60, maximoSeguidos: 3, datos: { extras: [] } })], config: { ...config(), datos: { alquileres: { turno: { duracionMin: 90, pasoMin: 90, maxFranjas: 1 }, extras: [LUZ] } } } })
+    expect([n.duracionMin, n.pasoMin, n.maxFranjas, n.extras]).toEqual([90, 90, 1, [LUZ]])
+  })
+  it('una config que no tiene el turno ni los extras (un negocio de antes): valen los de las canchas', () => {
+    const n = negocioDeApi({ ...base, recursos: [recurso({ duracionMinutos: 60, pasoMinutos: 30, maximoSeguidos: 3, datos: { extras: [LUZ] } })], config: { ...config(), datos: { publico: { alias: 'x' } } } })
+    expect([n.duracionMin, n.pasoMin, n.maxFranjas, n.extras]).toEqual([60, 30, 3, [LUZ]])
+  })
+  it('sin config y sin canchas: 60, 60 y 1, sin extras', () => {
+    const n = negocioDeApi({ ...base, recursos: [], config: config() })
+    expect([n.duracionMin, n.pasoMin, n.maxFranjas, n.extras]).toEqual([60, 60, 1, []])
+  })
+  it('un turno mal guardado en la config no se usa', () => {
+    const n = negocioDeApi({ ...base, recursos: [], config: { ...config(), datos: { alquileres: { turno: { duracionMin: 'noventa' }, extras: 'luz' } } } })
+    expect([n.duracionMin, n.pasoMin, n.maxFranjas, n.extras]).toEqual([60, 60, 1, []])
+  })
+  it('la dirección es la que cargó en su panel; si no, la del negocio', () => {
+    expect(negocioDeApi({ ...base, recursos: [], config: { ...config(), datos: { publico: { direccion: 'Av. Brasil 120' } } } }).direccion).toBe('Av. Brasil 120')
+    expect(negocioDeApi({ ...base, negocio: { ...base.negocio, direccion: 'Ruta 12' }, recursos: [], config: config() }).direccion).toBe('Ruta 12')
+    expect(direccionDeConfig({ direccion: 'Av. Brasil 120' })).toBe('Av. Brasil 120')
+    expect(direccionDeConfig({ direccion: 7 })).toBe('')
+    expect(direccionDeConfig(null)).toBe('')
+  })
+  it('alquileresDeConfig lee con cuidado: lo que falta o no tiene la forma queda en null', () => {
+    expect(alquileresDeConfig({ alquileres: { turno: { duracionMin: 90, pasoMin: 30, maxFranjas: 2 }, extras: [LUZ] } })).toEqual({ turno: { duracionMin: 90, pasoMin: 30, maxFranjas: 2 }, extras: [LUZ] })
+    expect(alquileresDeConfig({ alquileres: { turno: { duracionMin: 90 } } })).toEqual({ turno: null, extras: null })
+    expect(alquileresDeConfig(null)).toEqual({ turno: null, extras: null })
   })
 })
 

@@ -107,24 +107,63 @@ export function horarioDeApertura(a: Apertura): HorarioSemanal {
   return horario as HorarioSemanal
 }
 
+/** Lo que hay guardado, para saber qué cambió y no pisar lo demás de `datos`. Lo de un negocio por hora es opcional: la estadía no lo usa. */
+export interface ActualDeConfig {
+  negocio: Pick<NegocioAlquiler, 'telefono' | 'pagos'> & Partial<Pick<NegocioAlquiler, 'direccion' | 'pasoMin' | 'duracionMin' | 'maxFranjas' | 'extras'>>
+  datos: Record<string, unknown> | null
+}
+
+const objeto = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {})
+
 /**
  * Lo que un cambio del negocio le toca a la config de reservas, o null si no
- * le toca nada. `actual` es lo que hay guardado: el alias, el titular y el
- * WhatsApp viven en `datos.publico` de la config, y `datos` se guarda entero,
- * así que lo demás que tenga adentro se conserva.
+ * le toca nada. `actual` es lo que hay guardado. En el campo libre de la
+ * config (`datos`) viven:
+ *  - `publico`: el alias, el titular, el WhatsApp y la dirección (lo que el
+ *    sitio deja ver);
+ *  - `alquileres`: cómo se arma un turno y los extras de un negocio por hora
+ *    (son del negocio; a cada cancha se copian aparte).
+ * `datos` se guarda entero, así que lo demás que tenga adentro se conserva; y
+ * sin `actual` no se toca, porque no se sabe qué se pisaría.
  */
-export function configDeCambio(cambio: Partial<NegocioAlquiler>, actual?: { negocio: Pick<NegocioAlquiler, 'telefono' | 'pagos'>; datos: Record<string, unknown> | null }): GuardarConfig | null {
+export function configDeCambio(cambio: Partial<NegocioAlquiler>, actual?: ActualDeConfig): GuardarConfig | null {
   const c: GuardarConfig = { modulo: 'ALQUILERES' }
   if (cambio.cancelaHastaHoras !== undefined) { c.cancelacionHastaHoras = cambio.cancelaHastaHoras; c.reprogramacionHastaHoras = cambio.cancelaHastaHoras }
   if (cambio.senaPct !== undefined) c.senaPorcentaje = cambio.senaPct
   if (cambio.pagos) c.senaReembolsable = cambio.pagos.cancelaATiempo === 'devolver'
-  if (actual && (cambio.pagos || cambio.telefono !== undefined)) {
+  if (cambio.apertura) c.horario = horarioDeApertura(cambio.apertura)
+  if (actual) {
+    let datos: Record<string, unknown> | null = null
+    const base = () => datos ?? { ...actual.datos }
+
+    // Lo que el sitio deja ver.
     const antes = { alias: actual.negocio.pagos.alias, titular: actual.negocio.pagos.titular, telefono: actual.negocio.telefono }
     const ahora = { alias: (cambio.pagos?.alias ?? antes.alias).trim(), titular: (cambio.pagos?.titular ?? antes.titular).trim(), telefono: (cambio.telefono ?? antes.telefono).trim() }
-    if (ahora.alias !== antes.alias || ahora.titular !== antes.titular || ahora.telefono !== antes.telefono) {
-      const previo = actual.datos?.publico
-      c.datos = { ...actual.datos, publico: { ...(previo && typeof previo === 'object' && !Array.isArray(previo) ? previo : {}), ...ahora } }
+    const cambioContacto = (cambio.pagos || cambio.telefono !== undefined) && (ahora.alias !== antes.alias || ahora.titular !== antes.titular || ahora.telefono !== antes.telefono)
+    const direccion = cambio.direccion?.trim()
+    const cambioDireccion = direccion !== undefined && direccion !== (actual.negocio.direccion ?? '')
+    if (cambioContacto || cambioDireccion) {
+      const d = base()
+      datos = { ...d, publico: { ...objeto(d.publico), ...(cambioContacto ? ahora : {}), ...(cambioDireccion ? { direccion } : {}) } }
     }
+
+    // Cómo se arma un turno: va entero, con lo que no cambió.
+    const turno = { duracionMin: cambio.duracionMin ?? actual.negocio.duracionMin, pasoMin: cambio.pasoMin ?? actual.negocio.pasoMin, maxFranjas: cambio.maxFranjas ?? actual.negocio.maxFranjas }
+    const tocaElTurno = cambio.duracionMin !== undefined || cambio.pasoMin !== undefined || cambio.maxFranjas !== undefined
+    const turnoCompleto = turno.duracionMin !== undefined && turno.pasoMin !== undefined && turno.maxFranjas !== undefined
+    const cambioElTurno = turno.duracionMin !== actual.negocio.duracionMin || turno.pasoMin !== actual.negocio.pasoMin || turno.maxFranjas !== actual.negocio.maxFranjas
+    if (tocaElTurno && turnoCompleto && cambioElTurno) {
+      const d = base()
+      datos = { ...d, alquileres: { ...objeto(d.alquileres), turno } }
+    }
+
+    // Los extras del negocio.
+    if (cambio.extras !== undefined && JSON.stringify(cambio.extras) !== JSON.stringify(actual.negocio.extras)) {
+      const d = base()
+      datos = { ...d, alquileres: { ...objeto(d.alquileres), extras: cambio.extras } }
+    }
+
+    if (datos) c.datos = datos
   }
   return Object.keys(c).length > 1 ? c : null
 }
