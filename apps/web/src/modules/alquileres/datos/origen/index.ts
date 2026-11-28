@@ -18,7 +18,7 @@
 // 2 a 4 del plan. El mapa completo, con lo que el backend no cubre, está en
 // docs/superpowers/specs/2026-11-18-alquileres-sobre-el-backend-design.md.
 import { createContext, createElement, useContext, type ReactElement, type ReactNode } from 'react'
-import type { Cliente, NegocioAlquiler, Reserva, TipoAlquiler } from '../index'
+import type { Bloqueo, Cliente, NegocioAlquiler, Reserva, TipoAlquiler } from '../index'
 import type { DemoAlquiler, useDemoAlquiler } from '../negocio'
 import { origenDemo } from './demo'
 import type { ImportadoApi, ResumenDeGanancias, UnionDeAviso, VistaPreviaApi } from './alquileresApi'
@@ -63,6 +63,12 @@ export interface DatosPanelAlquiler extends Escrituras {
   soloLectura: boolean
   /** Solo un alojamiento real (y con una API que ya las tenga): importar las ganancias de Airbnb. La demo no lo trae. */
   ganancias?: Ganancias
+  /**
+   * Solo con la API: varios bloqueos de una (un día en todas las canchas), con una sola recarga y un solo
+   * aviso. En la demo no hacen falta: ahí cada escritura es al instante.
+   */
+  agregarBloqueos?: (tipo: TipoAlquiler, bs: Bloqueo[]) => Promise<void>
+  quitarBloqueos?: (tipo: TipoAlquiler, ids: string[]) => Promise<void>
 }
 
 export interface OrigenAlquileres {

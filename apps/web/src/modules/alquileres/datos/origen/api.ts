@@ -25,11 +25,11 @@ import { panelGetBusiness } from '@/lib/api'
 import { panel } from '@/lib/reservasApi/cliente'
 import type { Reserva as ReservaApi } from '@/lib/reservasApi/tipos'
 import { sumarDias, type ISO } from '@/lib/reservas/fechas'
-import { NEGOCIOS_DEMO, cuenta } from '../index'
+import { NEGOCIOS_DEMO, cuenta, type Bloqueo } from '../index'
 import { calendarioDeApi, clientesDeReservas, fechaArgentina, ingresoDeApi, negocioDeApi, reservaDeApi, soloPorNoche, tipoDeRecurso, tipoDeRubro } from './mapear'
 import { HechoConAviso } from './aviso'
 import { alquileresPanel, type IngresosApi, type ResumenDeGanancias } from './alquileresApi'
-import { bloqueoParaApi, calendarioParaApi, cambiosDePropiedades, configDeCambio, idDeBloqueo, pasosDeCambio, pedidoDeReserva, recursoDePropiedad } from './escribir'
+import { bloqueoDeDia, bloqueoParaApi, calendarioParaApi, cambiosDeCanchas, cambiosDePropiedades, configDeCambio, idDeBloqueo, pasosDeCambio, pedidoDeReserva, recursoDeCancha, recursoDePropiedad, type Turno } from './escribir'
 import type { DatosPanelAlquiler, Escrituras, Ganancias, OrigenAlquileres } from './index'
 
 /** Cuántos días para cada lado de hoy trae el panel. */
@@ -124,7 +124,8 @@ export async function cargarApi(hoy: ISO): Promise<CargaApi> {
   }
 }
 
-const SOLO_ESTADIA = 'Por ahora el panel guarda solo alojamientos por noche.'
+const SOLO_ESTADIA = 'Los calendarios de Airbnb son de los alojamientos por noche.'
+const SIN_SALONES = 'Por ahora el panel no guarda salones.'
 const NO_SE_GUARDA = 'Esto todavía no se guarda en el panel.'
 /** El medio de pago no se pregunta todavía en la ficha: queda como "otro" hasta que se sume. */
 const METODO = 'OTRO' as const
@@ -143,38 +144,101 @@ async function traerDeNuevo(recargar: () => Promise<void>, titulo = 'Se guardó,
 }
 
 /**
- * Las escrituras del panel sobre la API, para lo ya cargado en `d`. Cada una
- * termina recargando. Si la API rechaza algo, la promesa falla con su mensaje
- * (en castellano, listo para mostrar) y no se recarga. Si se guardó y lo que
- * falla es volver a traer, falla con un HechoConAviso (ver traerDeNuevo).
+ * Varias escrituras seguidas que forman un solo "guardar". Si falla la primera,
+ * es un rechazo común (no se guardó nada). Si falla una después de que otra ya
+ * salió bien, se vuelve a traer el panel (así el formulario se monta de nuevo
+ * con lo que quedó guardado: una cancha recién creada ya tiene su id de la API,
+ * y volver a guardar no la duplica) y se avisa que se guardó una parte.
  */
-export function escriturasDe(d: CargaApi, traer: () => Promise<void>): Escrituras {
+function enOrden(traer: () => Promise<void>) {
+  let hechas = 0
+  return {
+    get hizoAlgo() { return hechas > 0 },
+    async correr<T>(escritura: () => Promise<T>): Promise<T> {
+      try {
+        const r = await escritura()
+        hechas++
+        return r
+      } catch (e) {
+        if (hechas === 0) throw e
+        // Lo guardado sigue guardado aunque no se pueda volver a traer.
+        await traer().catch(() => undefined)
+        const motivo = e instanceof Error && e.message ? e.message : 'Algo no se pudo guardar.'
+        throw new HechoConAviso('Se guardó una parte', `${motivo} Revisá cómo quedó y volvé a guardar lo que falte.`)
+      }
+    },
+  }
+}
+
+/**
+ * Las escrituras del panel sobre la API, para lo ya cargado en `d`: un
+ * alojamiento por noche o lo que se alquila por hora (los salones todavía no).
+ * Cada una termina recargando. Si la API rechaza algo, la promesa falla con su
+ * mensaje (en castellano, listo para mostrar) y no se recarga. Si se guardó y
+ * lo que falla es volver a traer, o se guardó solo una parte, falla con un
+ * HechoConAviso (ver traerDeNuevo y enOrden).
+ */
+export function escriturasDe(d: CargaApi, traer: () => Promise<void>): Escrituras & Required<Pick<DatosPanelAlquiler, 'agregarBloqueos' | 'quitarBloqueos'>> {
   const recargar = () => traerDeNuevo(traer)
-  const estadia = () => { if (d.tipo !== 'estadia') throw new Error(SOLO_ESTADIA) }
+  const sinSalones = () => { if (d.tipo === 'bloque') throw new Error(SIN_SALONES) }
+  const soloEstadia = () => { if (d.tipo !== 'estadia') throw new Error(SOLO_ESTADIA) }
+  /** Un bloqueo como lo quiere la API: en la estadía, de la hora de entrada a la de salida; por hora, el día entero. */
+  const bloqueo = (b: Bloqueo) => (d.tipo === 'estadia' ? bloqueoParaApi(b, d.negocio.propiedades.find(p => p.id === b.unidadId)) : bloqueoDeDia(b))
+
+  /** Guardar en un negocio por hora: primero la config (donde viven el turno y los extras), después las canchas. */
+  const configurarCanchas = async (cambio: Parameters<Escrituras['configurar']>[1], w: ReturnType<typeof enOrden>): Promise<boolean> => {
+    const n = d.negocio
+    const config = configDeCambio(cambio, { negocio: n, datos: d.datosConfig })
+    if (config) await w.correr(() => panel.guardarConfig(config))
+    const turno: Turno = { duracionMin: cambio.duracionMin ?? n.duracionMin, pasoMin: cambio.pasoMin ?? n.pasoMin, maxFranjas: cambio.maxFranjas ?? n.maxFranjas }
+    const extras = cambio.extras ?? n.extras
+    // Si cambió algo que es de todas (cómo se arma un turno, los extras), todas se reescriben: el precio del
+    // turno depende de su largo, y el motor saca de cada cancha el precio de un extra.
+    const deTodas = turno.duracionMin !== n.duracionMin || turno.pasoMin !== n.pasoMin || turno.maxFranjas !== n.maxFranjas || JSON.stringify(extras) !== JSON.stringify(n.extras)
+    if (cambio.unidades || deTodas) {
+      const lista = cambio.unidades ?? n.unidades
+      const c = cambiosDeCanchas(n.unidades, lista)
+      const orden = (id: string) => lista.findIndex(u => u.id === id)
+      const nuevas = new Set(c.crear.map(u => u.id))
+      const aEditar = deTodas ? lista.filter(u => !nuevas.has(u.id)) : c.editar
+      for (const u of c.crear) await w.correr(() => panel.crearRecurso(recursoDeCancha(u, orden(u.id), turno, extras)))
+      for (const u of aEditar) await w.correr(() => panel.editarRecurso(u.id, recursoDeCancha(u, orden(u.id), turno, extras)))
+      for (const id of c.borrar) await w.correr(() => panel.borrarRecurso(id))
+    }
+    return !!config || !!cambio.unidades || deTodas
+  }
+
+  const configurarEstadia = async (cambio: Parameters<Escrituras['configurar']>[1], w: ReturnType<typeof enOrden>): Promise<boolean> => {
+    let hizoAlgo = false
+    const nuevas = cambio.propiedades
+    if (nuevas) {
+      const c = cambiosDePropiedades(d.negocio.propiedades, nuevas)
+      const orden = (id: string) => nuevas.findIndex(p => p.id === id)
+      for (const p of c.crear) await w.correr(() => panel.crearRecurso(recursoDePropiedad(p, orden(p.id))))
+      for (const p of c.editar) await w.correr(() => panel.editarRecurso(p.id, recursoDePropiedad(p, orden(p.id))))
+      for (const id of c.borrar) await w.correr(() => panel.borrarRecurso(id))
+      hizoAlgo = true
+    }
+    const config = configDeCambio(cambio, { negocio: d.negocio, datos: d.datosConfig })
+    if (config) { await w.correr(() => panel.guardarConfig(config)); hizoAlgo = true }
+    return hizoAlgo
+  }
+
   return {
     configurar: async (_tipo, cambio) => {
-      estadia()
-      let hizoAlgo = false
-      const nuevas = cambio.propiedades
-      if (nuevas) {
-        const c = cambiosDePropiedades(d.negocio.propiedades, nuevas)
-        const orden = (id: string) => nuevas.findIndex(p => p.id === id)
-        for (const p of c.crear) await panel.crearRecurso(recursoDePropiedad(p, orden(p.id)))
-        for (const p of c.editar) await panel.editarRecurso(p.id, recursoDePropiedad(p, orden(p.id)))
-        for (const id of c.borrar) await panel.borrarRecurso(id)
-        hizoAlgo = true
-      }
-      const config = configDeCambio(cambio, { negocio: d.negocio, datos: d.datosConfig })
-      if (config) { await panel.guardarConfig(config); hizoAlgo = true }
+      sinSalones()
+      const w = enOrden(traer)
+      const hizoAlgo = d.tipo === 'cancha' ? await configurarCanchas(cambio, w) : await configurarEstadia(cambio, w)
       if (!hizoAlgo) throw new Error(NO_SE_GUARDA)
       await recargar()
     },
     reservar: async (_tipo, r, cliente) => {
-      estadia()
+      sinSalones()
       if (!cliente) throw new Error('Elegí a quién es la reserva.')
-      const creada = await panel.crear(pedidoDeReserva(r, cliente))
+      const w = enOrden(traer)
+      const creada = await w.correr(() => panel.crear(pedidoDeReserva(r, cliente, d.tipo)))
       // "Ya pagó la seña": la seña la calcula el servidor; se anota esa.
-      if (r.senaPagada && creada.sena > 0) await panel.pago(creada.id, { monto: creada.sena, metodo: METODO })
+      if (r.senaPagada && creada.sena > 0) await w.correr(() => panel.pago(creada.id, { monto: creada.sena, metodo: METODO }))
       await recargar()
     },
     cambiarReserva: async (id, cambio) => {
@@ -189,17 +253,30 @@ export function escriturasDe(d: CargaApi, traer: () => Promise<void>): Escritura
       await recargar()
     },
     agregarBloqueo: async (_tipo, b) => {
-      estadia()
-      await panel.crearBloqueo(bloqueoParaApi(b, d.negocio.propiedades.find(p => p.id === b.unidadId)))
+      sinSalones()
+      await panel.crearBloqueo(bloqueo(b))
+      await recargar()
+    },
+    // Varios de una (un día en todas las canchas): un pedido por cada uno y una sola recarga.
+    agregarBloqueos: async (_tipo, bs) => {
+      sinSalones()
+      const w = enOrden(traer)
+      for (const b of bs) await w.correr(() => panel.crearBloqueo(bloqueo(b)))
       await recargar()
     },
     quitarBloqueo: async (_tipo, id) => {
       await panel.borrarBloqueo(idDeBloqueo(id))
       await recargar()
     },
+    // Varios de una. Un bloqueo de todo el negocio se muestra una vez por unidad ("<id>:<unidad>"): se borra una sola vez.
+    quitarBloqueos: async (_tipo, ids) => {
+      const w = enOrden(traer)
+      for (const id of [...new Set(ids.map(idDeBloqueo))]) await w.correr(() => panel.borrarBloqueo(id))
+      await recargar()
+    },
     // Los bloqueos no viajan: los arma el servidor al bajar el calendario.
     agregarCalendario: async (_tipo, c) => {
-      estadia()
+      soloEstadia()
       const conectado = await panel.conectarCalendario(calendarioParaApi(c))
       await recargar()
       // Conectarlo y poder bajarlo son dos cosas: si Airbnb no lo dejó bajar, no bloquea nada todavía.

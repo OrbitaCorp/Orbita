@@ -168,6 +168,210 @@ describe('lo que el panel real escribe en la API (estadía)', () => {
   })
 })
 
+/** Un complejo ya cargado, con dos canchas (turnos de una hora, hasta tres seguidos), y las escrituras sobre él. */
+async function conCanchas(o: { recursos?: Recurso[]; datos?: Record<string, unknown> | null; subrubro?: string } = {}) {
+  panelGetBusiness.mockResolvedValue({ id: 'b', name: 'Complejo', subdomain: 'complejo', description: null, industry: 'alquileres', subrubros: [o.subrubro ?? 'canchas'] })
+  panel.config.mockResolvedValue({ ...config, horario: { '1': [[540, 1440]] }, datos: o.datos ?? null })
+  panel.recursos.mockResolvedValue(o.recursos ?? [unaCancha('c1', 0), unaCancha('c2', 1)])
+  const datos = await cargarApi('2026-11-23')
+  const recargar = vi.fn().mockResolvedValue(undefined)
+  return { datos, recargar, e: escriturasDe(datos, recargar) }
+}
+const unaCancha = (id: string, orden: number): Recurso => recurso({ id, tipo: 'CANCHA', nombre: `Cancha ${orden + 1}`, descripcion: 'Fútbol 5', precio: 40000, duracionMinutos: 60, pasoMinutos: 60, maximoSeguidos: 3, datos: { foto: '', extras: [] }, orden })
+const LUZ = { id: 'luz', nombre: 'Luz', precio: 3000 }
+const nuevaCancha = (id: string, nombre: string) => ({ id, nombre, detalle: '', tarifaHora: 40000, foto: '' })
+/** Lo que una promesa rechaza, sin tirar. */
+const rechazo = (accion: () => unknown) => Promise.resolve().then(accion).then(() => null, (x: unknown) => x)
+
+describe('lo que el panel real escribe en la API (canchas)', () => {
+  it('guardar las canchas crea las nuevas, edita las que cambiaron y borra las quitadas, con el turno del negocio', async () => {
+    const { datos, recargar, e } = await conCanchas()
+    const [c1] = datos.negocio.unidades
+    await e.configurar('cancha', { unidades: [{ ...c1, tarifaHora: 50000 }, nuevaCancha('u-local', 'Cancha 3')] })
+    expect(panel.editarRecurso).toHaveBeenCalledTimes(1)
+    expect(panel.editarRecurso).toHaveBeenCalledWith('c1', expect.objectContaining({ tipo: 'CANCHA', precio: 50000, duracionMinutos: 60, pasoMinutos: 60, maximoSeguidos: 3, orden: 0 }))
+    expect(panel.crearRecurso).toHaveBeenCalledWith(expect.objectContaining({ tipo: 'CANCHA', nombre: 'Cancha 3', precio: 40000, orden: 1, datos: { foto: '', extras: [] } }))
+    expect(panel.borrarRecurso).toHaveBeenCalledWith('c2')
+    expect(panel.guardarConfig).not.toHaveBeenCalled()
+    expect(recargar).toHaveBeenCalledTimes(1)
+  })
+
+  it('cambiar el largo del turno lo guarda en la config y reescribe todas las canchas con el precio del turno nuevo', async () => {
+    const { recargar, e } = await conCanchas()
+    await e.configurar('cancha', { cancelaHastaHoras: 48, duracionMin: 90, pasoMin: 90, maxFranjas: 3 })
+    expect(panel.guardarConfig).toHaveBeenCalledWith(expect.objectContaining({ datos: { alquileres: { turno: { duracionMin: 90, pasoMin: 90, maxFranjas: 3 } } } }))
+    expect(panel.editarRecurso).toHaveBeenCalledTimes(2)
+    for (const id of ['c1', 'c2']) expect(panel.editarRecurso).toHaveBeenCalledWith(id, expect.objectContaining({ duracionMinutos: 90, pasoMinutos: 90, maximoSeguidos: 3, precio: 60000 }))
+    // Primero la config (donde vive la verdad), después las canchas.
+    expect(panel.guardarConfig.mock.invocationCallOrder[0]).toBeLessThan(panel.editarRecurso.mock.invocationCallOrder[0])
+    expect(recargar).toHaveBeenCalledTimes(1)
+  })
+
+  it('guardar las reglas sin tocar el turno no reescribe las canchas', async () => {
+    const { e } = await conCanchas()
+    await e.configurar('cancha', { cancelaHastaHoras: 24, duracionMin: 60, pasoMin: 60, maxFranjas: 3 })
+    expect(panel.guardarConfig).toHaveBeenCalledWith({ modulo: 'ALQUILERES', cancelacionHastaHoras: 24, reprogramacionHastaHoras: 24 })
+    expect(panel.editarRecurso).not.toHaveBeenCalled()
+  })
+
+  it('guardar los extras los deja en la config y en cada cancha', async () => {
+    const { e } = await conCanchas()
+    await e.configurar('cancha', { extras: [LUZ] })
+    expect(panel.guardarConfig).toHaveBeenCalledWith({ modulo: 'ALQUILERES', datos: { alquileres: { extras: [LUZ] } } })
+    expect(panel.editarRecurso).toHaveBeenCalledTimes(2)
+    for (const id of ['c1', 'c2']) expect(panel.editarRecurso).toHaveBeenCalledWith(id, expect.objectContaining({ datos: { foto: '', extras: [LUZ] }, precio: 40000 }))
+  })
+
+  it('una cancha nueva nace con el turno y los extras del negocio, que salen de la config', async () => {
+    const { datos, e } = await conCanchas({ datos: { alquileres: { turno: { duracionMin: 90, pasoMin: 30, maxFranjas: 2 }, extras: [LUZ] } } })
+    await e.configurar('cancha', { unidades: [...datos.negocio.unidades, nuevaCancha('u-local', 'Pádel 1')] })
+    expect(panel.crearRecurso).toHaveBeenCalledWith(expect.objectContaining({ nombre: 'Pádel 1', duracionMinutos: 90, pasoMinutos: 30, maximoSeguidos: 2, precio: 60000, datos: { foto: '', extras: [LUZ] } }))
+    expect(panel.editarRecurso).not.toHaveBeenCalled()
+  })
+
+  it('guardar el horario (y la dirección) va a la config y no toca las canchas', async () => {
+    const { recargar, e } = await conCanchas()
+    await e.configurar('cancha', { apertura: { dias: [0], desde: 600, hasta: 1320 }, direccion: 'Av. Brasil 120' })
+    expect(panel.guardarConfig).toHaveBeenCalledWith({ modulo: 'ALQUILERES', horario: { '1': [[600, 1320]] }, datos: { publico: { direccion: 'Av. Brasil 120' } } })
+    expect(panel.editarRecurso).not.toHaveBeenCalled()
+    expect(recargar).toHaveBeenCalledTimes(1)
+  })
+
+  it('sin ninguna cancha, guardar las reglas igual queda en la config', async () => {
+    const { recargar, e } = await conCanchas({ recursos: [] })
+    await e.configurar('cancha', { cancelaHastaHoras: 48, duracionMin: 90, pasoMin: 90, maxFranjas: 1 })
+    expect(panel.guardarConfig).toHaveBeenCalledWith(expect.objectContaining({ datos: { alquileres: { turno: { duracionMin: 90, pasoMin: 90, maxFranjas: 1 } } } }))
+    expect(panel.crearRecurso).not.toHaveBeenCalled()
+    expect(panel.editarRecurso).not.toHaveBeenCalled()
+    expect(recargar).toHaveBeenCalledTimes(1)
+  })
+
+  it('guardar la seña y si se devuelve va a la config, como en la estadía', async () => {
+    const { e } = await conCanchas()
+    await e.configurar('cancha', { senaPct: 50 })
+    expect(panel.guardarConfig).toHaveBeenCalledWith({ modulo: 'ALQUILERES', senaPorcentaje: 50 })
+    expect(panel.editarRecurso).not.toHaveBeenCalled()
+  })
+
+  it('lo que el panel real no guarda (precios por horario, mensajes) falla con un mensaje', async () => {
+    const { e, recargar } = await conCanchas()
+    expect(await rechazo(() => e.configurar('cancha', { reglasPrecio: [] }))).toMatchObject({ message: 'Esto todavía no se guarda en el panel.' })
+    expect(recargar).not.toHaveBeenCalled()
+  })
+
+  const turno = (o: Partial<ReservaPanel> = {}): ReservaPanel => ({ id: 'n1', unidadId: 'c1', clienteId: 'k', estado: 'confirmada', creada: '2026-11-23', fecha: '2026-12-05', inicio: 1260, fin: 1380, extras: ['luz'], total: 83000, sena: 24900, senaPagada: true, saldoPagado: false, ...o })
+  const LEO = { id: 'k', nombre: 'Leo Paz', telefono: '0000 55-0102' }
+
+  it('un turno a mano se crea en la API con la duración total; si ya pagó la seña, se anota la que calculó el servidor', async () => {
+    const { e, recargar } = await conCanchas()
+    panel.crear.mockResolvedValue({ id: 'nueva', sena: 24890 })
+    await e.reservar('cancha', turno(), LEO)
+    expect(panel.crear).toHaveBeenCalledWith({ modulo: 'ALQUILERES', recursoId: 'c1', fecha: '2026-12-05', inicioMinutos: 1260, duracionMinutos: 120, extras: ['luz'], cliente: { nombre: 'Leo Paz', telefono: '0000 55-0102' }, estado: 'CONFIRMADA' })
+    expect(panel.pago).toHaveBeenCalledWith('nueva', { monto: 24890, metodo: 'OTRO' })
+    expect(recargar).toHaveBeenCalledTimes(1)
+  })
+
+  it('si el horario se acaba de ocupar (409), llega el mensaje de la API y no se recarga', async () => {
+    const { e, recargar } = await conCanchas()
+    panel.crear.mockRejectedValue(new Error('Ese horario se acaba de ocupar. Elegí otro.'))
+    const error = await rechazo(() => e.reservar('cancha', turno(), LEO))
+    expect(error).not.toBeInstanceOf(HechoConAviso)
+    expect((error as Error).message).toBe('Ese horario se acaba de ocupar. Elegí otro.')
+    expect(recargar).not.toHaveBeenCalled()
+  })
+
+  it('si la reserva se creó pero el pago de la seña falló, recarga y avisa: volver a agendar la duplicaría', async () => {
+    const { e, recargar } = await conCanchas()
+    panel.crear.mockResolvedValue({ id: 'nueva', sena: 24890 })
+    panel.pago.mockRejectedValue(new Error('No se pudo registrar el pago.'))
+    const error = await rechazo(() => e.reservar('cancha', turno(), LEO))
+    expect(error).toBeInstanceOf(HechoConAviso)
+    expect((error as HechoConAviso).titulo).toBe('Se guardó una parte')
+    expect(recargar).toHaveBeenCalledTimes(1)
+  })
+
+  const lluvia = (unidadId: string): Bloqueo => ({ id: `local-${unidadId}`, unidadId, desde: '2026-12-05', hasta: '2026-12-06', motivo: 'Lluvia', origen: 'dueno' })
+
+  it('bloquear un día manda el día entero', async () => {
+    const { e } = await conCanchas()
+    await e.agregarBloqueo('cancha', lluvia('c1'))
+    expect(panel.crearBloqueo).toHaveBeenCalledWith({ modulo: 'ALQUILERES', recursoId: 'c1', fechaDesde: '2026-12-05', motivo: 'Lluvia' })
+  })
+
+  it('bloquear todas las canchas de una: un pedido por cancha y una sola recarga', async () => {
+    const { e, recargar } = await conCanchas()
+    await e.agregarBloqueos!('cancha', [lluvia('c1'), lluvia('c2')])
+    expect(panel.crearBloqueo).toHaveBeenCalledTimes(2)
+    expect(panel.crearBloqueo).toHaveBeenCalledWith({ modulo: 'ALQUILERES', recursoId: 'c2', fechaDesde: '2026-12-05', motivo: 'Lluvia' })
+    expect(recargar).toHaveBeenCalledTimes(1)
+  })
+
+  it('quitar varios bloqueos de una: no repite el mismo id de la API, y una sola recarga', async () => {
+    const { e, recargar } = await conCanchas()
+    await e.quitarBloqueos!('cancha', ['x:c1', 'x:c2', 'y'])
+    expect(panel.borrarBloqueo.mock.calls).toEqual([['x'], ['y']])
+    expect(recargar).toHaveBeenCalledTimes(1)
+  })
+
+  it('si falla a mitad (creó una cancha y la segunda no), recarga y avisa que se guardó una parte: volver a guardar no duplica', async () => {
+    const { datos, e, recargar } = await conCanchas()
+    panel.crearRecurso.mockResolvedValueOnce({ id: 'nueva-1' }).mockRejectedValueOnce(new Error('Ya hay un recurso con ese nombre.'))
+    const error = await rechazo(() => e.configurar('cancha', { unidades: [...datos.negocio.unidades, nuevaCancha('u-a', 'Cancha 3'), nuevaCancha('u-b', 'Cancha 3')] }))
+    expect(error).toBeInstanceOf(HechoConAviso)
+    expect((error as HechoConAviso).titulo).toBe('Se guardó una parte')
+    expect((error as HechoConAviso).message).toBe('Ya hay un recurso con ese nombre. Revisá cómo quedó y volvé a guardar lo que falte.')
+    // Se recarga: el formulario se vuelve a montar con la cancha que sí se creó, ya con su id de la API.
+    expect(recargar).toHaveBeenCalledTimes(1)
+  })
+
+  it('si falla la primera escritura es un rechazo común: llega el mensaje de la API y no se recarga', async () => {
+    const { datos, e, recargar } = await conCanchas()
+    panel.crearRecurso.mockRejectedValue(new Error('Ya hay un recurso con ese nombre.'))
+    const error = await rechazo(() => e.configurar('cancha', { unidades: [...datos.negocio.unidades, nuevaCancha('u-a', 'Cancha 1')] }))
+    expect(error).not.toBeInstanceOf(HechoConAviso)
+    expect((error as Error).message).toBe('Ya hay un recurso con ese nombre.')
+    expect(recargar).not.toHaveBeenCalled()
+  })
+
+  it('un negocio de salones sigue sin guardar', async () => {
+    const { e, recargar } = await conCanchas({ subrubro: 'salon-cumples', recursos: [] })
+    for (const accion of [() => e.configurar('bloque', { cancelaHastaHoras: 24 }), () => e.agregarBloqueo('bloque', lluvia('s1')), () => e.reservar('bloque', turno(), LEO)]) {
+      expect(await rechazo(accion)).toMatchObject({ message: 'Por ahora el panel no guarda salones.' })
+    }
+    expect(panel.guardarConfig).not.toHaveBeenCalled()
+    expect(recargar).not.toHaveBeenCalled()
+  })
+})
+
+describe('la estadía después de abrir las escrituras a las canchas', () => {
+  it('guardar el turno que manda la pantalla Reglas de la estadía no escribe nada de canchas ni toca datos', async () => {
+    const { datos, e } = await conCabana()
+    // Reglas manda siempre el turno, aunque en la estadía no se use.
+    await e.configurar('estadia', { cancelaHastaHoras: 72, pasoMin: datos.negocio.pasoMin, duracionMin: datos.negocio.duracionMin, maxFranjas: datos.negocio.maxFranjas, propiedades: datos.negocio.propiedades })
+    expect(panel.guardarConfig).toHaveBeenCalledWith({ modulo: 'ALQUILERES', cancelacionHastaHoras: 72, reprogramacionHastaHoras: 72 })
+    expect(panel.crearRecurso).not.toHaveBeenCalled()
+    expect(panel.editarRecurso).not.toHaveBeenCalled()
+  })
+
+  it('bloquear varias propiedades de una usa las horas de entrada y de salida de cada una', async () => {
+    const { e, recargar } = await conCabana()
+    await e.agregarBloqueos!('estadia', [{ id: 'l', unidadId: 'p1', desde: '2026-12-20', hasta: '2026-12-23', motivo: 'Uso propio', origen: 'dueno' }])
+    expect(panel.crearBloqueo).toHaveBeenCalledWith({ modulo: 'ALQUILERES', recursoId: 'p1', fechaDesde: '2026-12-20', minutoDesde: 840, fechaHasta: '2026-12-23', minutoHasta: 600, motivo: 'Uso propio' })
+    expect(recargar).toHaveBeenCalledTimes(1)
+  })
+
+  it('si falla a mitad de guardar propiedades, también recarga y avisa que se guardó una parte', async () => {
+    const { datos, e, recargar } = await conCabana()
+    const p1 = datos.negocio.propiedades[0]
+    panel.crearRecurso.mockResolvedValue({ id: 'nueva' })
+    panel.editarRecurso.mockRejectedValue(new Error('Ese nombre ya está en uso.'))
+    const error = await rechazo(() => e.configurar('estadia', { propiedades: [{ ...p1, nombre: 'Arrayán II' }, { ...p1, id: 'c-local', nombre: 'Lapacho' }] }))
+    expect(error).toBeInstanceOf(HechoConAviso)
+    expect((error as HechoConAviso).titulo).toBe('Se guardó una parte')
+    expect(recargar).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('lo que se guardó pero no se pudo volver a traer', () => {
   it('no es "No se pudo guardar": se dice que quedó guardado y que hay que recargar', async () => {
     const { e, recargar } = await conCabana()
