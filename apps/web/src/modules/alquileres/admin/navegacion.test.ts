@@ -125,6 +125,29 @@ describe('el panel real (con la API) muestra solo lo que ya guarda de verdad', (
     expect(resolverRuta({ vista: 'configuracion', tab: 'equipo' }, 'estadia', true)).toEqual({ vista: 'reservas', corregir: true })
     expect(resolverRuta({ vista: 'propiedades' }, 'estadia', true)).toEqual({ vista: 'propiedades', corregir: false })
   })
+  it('el panel real de canchas: lo que ya guarda, con Horarios como sección propia y sin Precios por horario', () => {
+    expect(seccionesDe('cancha', undefined, true).map(s => s.id)).toEqual(['reservas', 'disponibilidad', 'clientes', 'ingresos', 'unidades', 'extras', 'horarios', 'reglas', 'bloqueos', 'pagos'])
+    expect(seccionesDe('cancha', undefined, true).find(s => s.id === 'horarios')).toEqual({ id: 'horarios', label: 'Horarios', grupo: 'Canchas' })
+  })
+  it('con las palabras del rubro, Horarios va en el grupo de lo que se alquila', () => {
+    expect(seccionesDe('cancha', { unidades: 'salas', clientes: 'clientes' }, true).find(s => s.id === 'horarios')?.grupo).toBe('Salas')
+  })
+  it('la demo de canchas no cambia: Precios por horario sigue, y Horarios sigue adentro de Configuración', () => {
+    const ids = seccionesDe('cancha').map(s => s.id)
+    expect(ids).toContain('precios')
+    expect(ids).not.toContain('horarios')
+    expect(seccionesDe('cancha').find(s => s.id === 'configuracion')?.subs?.map(s => s.id)).toEqual(['negocio', 'horarios', 'equipo'])
+  })
+  it('los links: horarios abre en canchas reales; en la estadía real y en la demo vuelve a la agenda; precios no existe en el panel real', () => {
+    expect(resolverRuta({ vista: 'horarios' }, 'cancha', true)).toEqual({ vista: 'horarios', corregir: false })
+    expect(resolverRuta({ vista: 'horarios' }, 'estadia', true)).toEqual({ vista: 'reservas', corregir: true })
+    expect(resolverRuta({ vista: 'horarios' }, 'cancha')).toEqual({ vista: 'reservas', corregir: true })
+    expect(resolverRuta({ vista: 'precios' }, 'cancha', true)).toEqual({ vista: 'reservas', corregir: true })
+    expect(resolverRuta({ vista: 'precios' }, 'cancha')).toEqual({ vista: 'precios', corregir: false })
+  })
+  it('los salones reales siguen como estaban: sin Horarios propio (su panel todavía no guarda)', () => {
+    expect(seccionesDe('bloque', undefined, true).map(s => s.id)).not.toContain('horarios')
+  })
   it('la demo no cambia', () => {
     expect(seccionesDe('estadia').map(s => s.id)).toContain('mensajes')
     expect(resolverRuta({ vista: 'mensajes' }, 'estadia')).toEqual({ vista: 'mensajes', corregir: false })

@@ -18,6 +18,9 @@ interface P {
   reservas: Reserva[]
   onBloqueo: (b: Bloqueo) => void
   onQuitarBloqueo: (id: string) => void
+  /** Varios de una (un día en todas las canchas). Si no vienen, de a uno. */
+  onBloqueos?: (bs: Bloqueo[]) => void
+  onQuitarBloqueos?: (ids: string[]) => void
   onIr: (vista: Vista) => void
 }
 
@@ -36,7 +39,7 @@ function Fila({ g, tipo, onQuitar }: { g: Grupo; tipo: TipoAlquiler; onQuitar: (
   )
 }
 
-export default function Bloqueos({ negocio, reservas, onBloqueo, onQuitarBloqueo, onIr }: P) {
+export default function Bloqueos({ negocio, reservas, onBloqueo, onQuitarBloqueo, onBloqueos, onQuitarBloqueos, onIr }: P) {
   const [abrir, setAbrir] = useState(false)
   const tipo = negocio.tipo
   const palabras = palabrasDe(negocio)
@@ -52,7 +55,7 @@ export default function Bloqueos({ negocio, reservas, onBloqueo, onQuitarBloqueo
   const proximos = grupos.filter(g => g.hasta > HOY).sort((a, b) => a.desde.localeCompare(b.desde))
   const pasados = grupos.filter(g => g.hasta <= HOY).sort((a, b) => b.desde.localeCompare(a.desde))
   const deDias = tipo !== 'estadia'
-  const quitar = (ids: string[]) => ids.forEach(id => onQuitarBloqueo(id))
+  const quitar = (ids: string[]) => (onQuitarBloqueos ? onQuitarBloqueos(ids) : ids.forEach(id => onQuitarBloqueo(id)))
   return (
     <PaginaForm rotulo={TIPOS[tipo].label} titulo={deDias ? 'Días bloqueados' : 'Bloqueos'}
       bajada={tipo === 'cancha' ? `Mantenimiento, torneos, feriados: los días en que ${palabras.genero === 'm' ? 'un' : 'una'} ${palabras.unidad} (o ${todasLasUnidades(palabras)}) no se puede reservar.` : tipo === 'bloque' ? `Feriados, eventos propios, arreglos: los días en que nadie puede reservar ${negocio.salones.length > 1 ? `un ${palabras.unidad} o ${todasLasUnidades(palabras)}` : `el ${palabras.unidad}`}.` : 'Mantenimiento, uso propio o lo que se alquiló por otro lado: las fechas que no se pueden reservar.'}
@@ -71,7 +74,7 @@ export default function Bloqueos({ negocio, reservas, onBloqueo, onQuitarBloqueo
         )}
       </div>
       {abrir && (deDias
-        ? <BloquearDia negocio={negocio} reservas={reservas} onCerrar={() => setAbrir(false)} onBloqueos={bs => { bs.forEach(b => onBloqueo(b)); setAbrir(false) }} />
+        ? <BloquearDia negocio={negocio} reservas={reservas} onCerrar={() => setAbrir(false)} onBloqueos={bs => { if (onBloqueos) onBloqueos(bs); else bs.forEach(b => onBloqueo(b)); setAbrir(false) }} />
         : <BloquearFechas negocio={negocio} reservas={reservas} onCerrar={() => setAbrir(false)} onBloqueo={b => { onBloqueo(b); setAbrir(false) }} />)}
     </PaginaForm>
   )

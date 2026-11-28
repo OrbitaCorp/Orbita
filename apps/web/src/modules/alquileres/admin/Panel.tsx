@@ -18,7 +18,7 @@
 // API de reservas (datos/origen), que por ahora solo lee.
 import { useEffect, useEffectEvent, useState } from 'react'
 import { useRouter } from 'next/router'
-import { Ban, Banknote, Building2, CalendarCheck, CalendarDays, CalendarSearch, Contact, HandCoins, Home, Link2, LogIn, LogOut, MessageSquare, Package, PartyPopper, Settings, ShieldCheck, Sparkles, Sun, Tag, Trophy, Wallet, type LucideIcon } from 'lucide-react'
+import { Ban, Banknote, Building2, CalendarCheck, CalendarDays, CalendarSearch, Clock, Contact, HandCoins, Home, Link2, LogIn, LogOut, MessageSquare, Package, PartyPopper, Settings, ShieldCheck, Sparkles, Sun, Tag, Trophy, Wallet, type LucideIcon } from 'lucide-react'
 import LayoutPanel, { type AvisoNav, type ItemBusqueda, type ItemNav } from '@/design-system/reservas/LayoutPanel'
 import { Nota, Vacio, useAviso } from '@/design-system/reservas/piezas'
 import { SkeletonVista, useCargaSimulada, type FormaSkeleton } from '@/design-system/reservas/skeleton'
@@ -57,14 +57,14 @@ import GananciasAirbnb from './configuracion/GananciasAirbnb'
 
 const ICONOS: Record<Vista, LucideIcon> = {
   reservas: CalendarDays, disponibilidad: CalendarSearch, clientes: Contact, eventos: PartyPopper, ingresos: HandCoins, ganancias: Banknote,
-  unidades: Trophy, extras: Sparkles, precios: Tag, salones: Building2, paquetes: Package, propiedades: Home, temporadas: Sun,
+  unidades: Trophy, extras: Sparkles, horarios: Clock, precios: Tag, salones: Building2, paquetes: Package, propiedades: Home, temporadas: Sun,
   reglas: ShieldCheck, bloqueos: Ban, mensajes: MessageSquare, pagos: Wallet, calendarios: Link2, configuracion: Settings,
 }
 
 /** La silueta de cada sección mientras cargan sus datos: la forma de la pantalla que viene después. */
 const FORMAS: Record<Vista, FormaSkeleton> = {
   reservas: 'agenda', disponibilidad: 'lista', clientes: 'lista', eventos: 'tabla', ingresos: 'tablero', ganancias: 'formulario',
-  unidades: 'formulario', extras: 'formulario', precios: 'formulario', salones: 'formulario', paquetes: 'formulario', propiedades: 'formulario', temporadas: 'formulario',
+  unidades: 'formulario', extras: 'formulario', horarios: 'formulario', precios: 'formulario', salones: 'formulario', paquetes: 'formulario', propiedades: 'formulario', temporadas: 'formulario',
   reglas: 'formulario', bloqueos: 'formulario', mensajes: 'formulario', pagos: 'formulario', calendarios: 'formulario', configuracion: 'formulario',
 }
 
@@ -197,6 +197,17 @@ export default function Panel() {
   const reservar = (x: Reserva, c: Parameters<typeof n.reservar>[2]) => void hacer(() => n.reservar(tipo, x, c), x.meses ? 'Contrato agendado' : 'Reserva agendada', real ? 'Ya figura en la agenda.' : 'Ya figura en la agenda y en Mis reservas.')
   const bloquear = (b: Bloqueo) => void hacer(() => n.agregarBloqueo(tipo, b), tipo === 'estadia' ? 'Fechas bloqueadas' : 'Día bloqueado', tipo === 'estadia' ? 'No se van a poder reservar.' : 'No se va a poder reservar.')
   const quitarBloqueo = (id: string) => void hacer(() => n.quitarBloqueo(tipo, id), 'Bloqueo quitado')
+  // Varios de una (un día en todas las canchas): con la API es una sola escritura, con una recarga y un aviso.
+  // En la demo cada una es al instante, como siempre.
+  const { agregarBloqueos, quitarBloqueos } = n
+  const bloquearVarios = (bs: Bloqueo[]) => {
+    if (agregarBloqueos && bs.length > 1) void hacer(() => agregarBloqueos(tipo, bs), 'Día bloqueado', 'No se va a poder reservar.')
+    else bs.forEach(bloquear)
+  }
+  const quitarVarios = (ids: string[]) => {
+    if (quitarBloqueos && ids.length > 1) void hacer(() => quitarBloqueos(tipo, ids), 'Bloqueo quitado')
+    else ids.forEach(quitarBloqueo)
+  }
 
   return (
     <LayoutPanel producto="Alquileres" negocio={negocio.nombre} rubro={rubroPorKey(negocio.rubro).label} fecha={fechaDelHeader()} items={items} activo={vista} tab={tab} onIr={ir} sitio={real ? '/' : ruta('inicio', tipo)}
@@ -216,7 +227,7 @@ export default function Panel() {
               </Nota>
             </div>
           )}
-          {vista === 'reservas' && <Reservas key={k} negocio={negocio} reservas={reservas} clientes={clientes} reservaAbierta={reservaAbierta} onAbrirReserva={abrirReserva} onCambiar={cambiar} onReservar={reservar} onBloqueo={bloquear} onQuitarBloqueo={quitarBloqueo} />}
+          {vista === 'reservas' && <Reservas key={k} negocio={negocio} reservas={reservas} clientes={clientes} reservaAbierta={reservaAbierta} onAbrirReserva={abrirReserva} onCambiar={cambiar} onReservar={reservar} onBloqueo={bloquear} onQuitarBloqueo={quitarBloqueo} onBloqueos={bloquearVarios} onQuitarBloqueos={quitarVarios} />}
           {vista === 'disponibilidad' && <Disponibilidad key={k} negocio={negocio} reservas={reservas} clientes={clientes} onReservar={reservar} onCambiar={cambiar} />}
           {vista === 'eventos' && <Eventos key={k} negocio={negocio} reservas={reservas} clientes={clientes} abierta={reservaAbierta} onAbrir={abrirReserva} onCambiar={cambiar} />}
           {vista === 'clientes' && <Clientes key={k} negocio={negocio} reservas={reservas} clientes={clientes} abierto={clienteAbierto} onAbrir={abrirCliente} />}
@@ -230,15 +241,17 @@ export default function Panel() {
             // key = k: lee todo de lo que llega; con kForm, importar la remontaba y se perdía el aviso de lo hecho.
             ? <GananciasAirbnb key={k} negocio={negocio} ganancias={n.ganancias} avisar={avisar} onVerEstadisticas={() => irA('ingresos')} onIrAPropiedades={() => irA('propiedades')} />
             : <Vacio titulo="Las ganancias de Airbnb no están disponibles ahora" texto="No pudimos traerlas del servidor. Probá de nuevo en un rato." accion={<button type="button" className="rv-btn rv-btn--sm" onClick={n.reintentar}>Reintentar</button>} />)}
-          {vista === 'unidades' && <Canchas key={k} negocio={negocio} reservas={reservas} onGuardar={onGuardar} />}
-          {vista === 'extras' && <Extras key={k} negocio={negocio} reservas={reservas} onGuardar={onGuardar} />}
+          {vista === 'unidades' && <Canchas key={kForm} negocio={negocio} reservas={reservas} onGuardar={onGuardar} real={real} />}
+          {vista === 'extras' && <Extras key={kForm} negocio={negocio} reservas={reservas} onGuardar={onGuardar} />}
+          {/* En un negocio real por hora, Horarios es una sección (Configuración no se muestra); en la demo sigue adentro de Configuración. */}
+          {vista === 'horarios' && <Horarios key={kForm} negocio={negocio} onGuardar={onGuardar} conDireccion />}
           {vista === 'precios' && <Precios key={k} negocio={negocio} onGuardar={onGuardar} />}
           {vista === 'salones' && <Salones key={k} negocio={negocio} reservas={reservas} onGuardar={onGuardar} onIr={irA} />}
           {vista === 'paquetes' && <Paquetes key={k} negocio={negocio} reservas={reservas} onGuardar={onGuardar} />}
           {vista === 'propiedades' && <Propiedades key={kForm} negocio={negocio} onGuardar={onGuardar} onIr={irA} real={real} />}
           {vista === 'temporadas' && <Temporadas key={kForm} negocio={negocio} onGuardar={onGuardar} />}
           {vista === 'reglas' && <Reglas key={kForm} negocio={negocio} onGuardar={onGuardar} onIr={irA} />}
-          {vista === 'bloqueos' && <Bloqueos key={k} negocio={negocio} reservas={reservas} onBloqueo={bloquear} onQuitarBloqueo={quitarBloqueo} onIr={irA} />}
+          {vista === 'bloqueos' && <Bloqueos key={k} negocio={negocio} reservas={reservas} onBloqueo={bloquear} onQuitarBloqueo={quitarBloqueo} onBloqueos={bloquearVarios} onQuitarBloqueos={quitarVarios} onIr={irA} />}
           {vista === 'mensajes' && <Mensajes key={k} negocio={negocio} reservas={reservas} clientes={clientes} onGuardar={onGuardar} onAviso={avisar} />}
           {vista === 'pagos' && <Pagos key={kForm} negocio={negocio} onGuardar={onGuardar} onIr={irA} real={real} />}
           {vista === 'calendarios' && real && (

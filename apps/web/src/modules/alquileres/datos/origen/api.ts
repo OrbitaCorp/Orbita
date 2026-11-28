@@ -18,7 +18,13 @@
 // WhatsApp para coordinarla, reservas a mano, pagos, cambios de estado, bloqueos
 // y los calendarios de Airbnb (conectar, desconectar y sincronizar). Cada escritura
 // le pide a la API y vuelve a cargar, así el panel muestra siempre lo que
-// quedó guardado. Canchas y salones todavía no escriben.
+// quedó guardado.
+//
+// Y lo de un negocio por hora (plan 2026-11-28-alquileres-canchas-c1): las
+// canchas con el precio de su turno, los extras, el horario y la dirección,
+// las reglas (cómo se arma un turno, hasta cuándo se cancela), la seña, turnos
+// a mano y días bloqueados. El turno y los extras son del negocio: viven en
+// la config y se copian a cada cancha. Los salones todavía no escriben.
 import { useCallback, useEffect, useEffectEvent, useState } from 'react'
 // panelGetBusiness y no getBusiness: getBusiness manda el token del alta (onboarding), no el de la sesión del panel.
 import { panelGetBusiness } from '@/lib/api'

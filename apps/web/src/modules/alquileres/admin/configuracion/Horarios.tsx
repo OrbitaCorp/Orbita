@@ -2,16 +2,22 @@
 // canchas es dentro de qué horas se reserva; en el salón, el tramo en el que
 // se arman los bloques fijos. La estadía no pasa por acá (entra y sale a la
 // hora de cada propiedad).
+//
+// En un negocio real por hora es una sección del menú, y además pide la
+// dirección (`conDireccion`): un complejo queda en un solo lugar, y es lo que
+// el sitio muestra con el mapa. En la demo la dirección está en Datos del negocio.
 import { useState } from 'react'
 import { DIAS_CORTOS, DIAS_SEMANA, hhmm } from '@/lib/reservas/fechas'
 import { armarBloques } from '@/lib/reservas/disponibilidad'
-import { BarraGuardar, Nota, Seccion, Selector } from '@/design-system/reservas/piezas'
+import { BarraGuardar, Campo, Nota, Seccion, Selector } from '@/design-system/reservas/piezas'
 import { TIPOS } from '../../datos'
 import { HORAS, PaginaForm, igual, type Form } from './comun'
 
-export default function Horarios({ negocio, onGuardar }: Form) {
+export default function Horarios({ negocio, onGuardar, conDireccion = false }: Form & { conDireccion?: boolean }) {
   const [v, setV] = useState(negocio.apertura)
-  const cambiado = !igual(v, negocio.apertura)
+  const [direccion, setDireccion] = useState(negocio.direccion)
+  const cambioLaDireccion = conDireccion && direccion.trim() !== negocio.direccion
+  const cambiado = !igual(v, negocio.apertura) || cambioLaDireccion
   const toggle = (d: number) => setV({ ...v, dias: v.dias.includes(d) ? v.dias.filter(x => x !== d) : [...v.dias, d].sort() })
   // Con varios salones la nota mira el primero: los bloques de cada uno se ven en Salones.
   const s0 = negocio.salones[0]
@@ -43,11 +49,16 @@ export default function Horarios({ negocio, onGuardar }: Form) {
             })}
           </div>
         </Seccion>
+        {conDireccion && (
+          <Seccion titulo="Dónde queda" bajada="La dirección que ve quien reserva en tu sitio.">
+            <Campo label="Dirección" value={direccion} onChange={setDireccion} placeholder="Av. Brasil 120, Puerto Iguazú" />
+          </Seccion>
+        )}
         {negocio.tipo === 'bloque' && (bloques.length
           ? <Nota tono="info"><span>Con este horario quedan {bloques.length === 1 ? 'un bloque fijo' : `${bloques.length} bloques fijos`}: {bloques.map(b => `${b.nombre.toLowerCase()} de ${hhmm(b.inicio)} a ${hhmm(b.fin)}`).join(', ')}. Cuánto dura cada uno y la limpieza del medio se cambian en Salones.</span></Nota>
           : <Nota tono="aviso"><span>Con este horario no entra ningún bloque: abrí más horas o acortá los bloques en Salones.</span></Nota>)}
       </div>
-      <BarraGuardar cambiado={cambiado} motivo={v.dias.length === 0 ? 'Marcá al menos un día.' : undefined} onDescartar={() => setV(negocio.apertura)} onGuardar={() => onGuardar({ apertura: v })} />
+      <BarraGuardar cambiado={cambiado} motivo={v.dias.length === 0 ? 'Marcá al menos un día.' : undefined} onDescartar={() => { setV(negocio.apertura); setDireccion(negocio.direccion) }} onGuardar={() => onGuardar(conDireccion ? { apertura: v, direccion: direccion.trim() } : { apertura: v })} />
     </PaginaForm>
   )
 }

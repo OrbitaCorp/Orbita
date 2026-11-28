@@ -39,6 +39,9 @@ interface P {
   onReservar: (r: Reserva, c: Cliente) => void
   onBloqueo: (b: Bloqueo) => void
   onQuitarBloqueo: (id: string) => void
+  /** Varios de una (un día en todas las canchas). Si no vienen, de a uno. */
+  onBloqueos?: (bs: Bloqueo[]) => void
+  onQuitarBloqueos?: (ids: string[]) => void
 }
 
 /** Id para lo que se agenda a mano. Se llama solo desde handlers: Date.now no va en el render. */
@@ -139,7 +142,7 @@ export default function Reservas(p: P) {
       {nueva && <NuevaReserva negocio={p.negocio} reservas={p.reservas} clientes={p.clientes} pre={nueva} onCerrar={() => setNueva(null)} onReservar={(r, c) => { p.onReservar(r, c); setNueva(null) }} />}
       {bloquear && (tipo === 'estadia'
         ? <BloquearFechas negocio={p.negocio} reservas={p.reservas} onCerrar={() => setBloquear(false)} onBloqueo={b => { p.onBloqueo(b); setBloquear(false) }} />
-        : <BloquearDia negocio={p.negocio} reservas={p.reservas} onCerrar={() => setBloquear(false)} onBloqueos={bs => { bs.forEach(b => p.onBloqueo(b)); setBloquear(false) }} />)}
+        : <BloquearDia negocio={p.negocio} reservas={p.reservas} onCerrar={() => setBloquear(false)} onBloqueos={bs => { if (p.onBloqueos) p.onBloqueos(bs); else bs.forEach(b => p.onBloqueo(b)); setBloquear(false) }} />)}
     </div>
   )
 }
@@ -174,7 +177,7 @@ export function TiraDias({ dia, onDia }: { dia: ISO; onDia: (f: ISO) => void }) 
   )
 }
 
-function AgendaCanchas({ negocio, reservas, clientes, onAbrir, onNueva, onQuitarBloqueo }: Sub) {
+function AgendaCanchas({ negocio, reservas, clientes, onAbrir, onNueva, onQuitarBloqueo, onQuitarBloqueos }: Sub) {
   const [dia, setDia] = useState<ISO>(HOY)
   const palabras = palabrasDe(negocio)
   const apertura = aperturaDe(negocio, dia)
@@ -201,7 +204,7 @@ function AgendaCanchas({ negocio, reservas, clientes, onAbrir, onNueva, onQuitar
           {bloqueadas.map(g => (
             <Nota key={g.ids.join()} tono="aviso">
               <span style={{ flex: 1, minWidth: 0 }}><b>{g.nombres.length === negocio.unidades.length ? `Todas las ${palabras.unidades}` : g.nombres.join(', ')}</b>: no se puede reservar este día ({g.motivo}).{g.dueno ? '' : ' Vino de un calendario externo: se quita en Configuración.'}</span>
-              {g.dueno && <BotonConfirmar pregunta="¿Quitar el bloqueo?" onConfirmar={() => g.ids.forEach(id => onQuitarBloqueo(id))}>Quitar</BotonConfirmar>}
+              {g.dueno && <BotonConfirmar pregunta="¿Quitar el bloqueo?" onConfirmar={() => (onQuitarBloqueos ? onQuitarBloqueos(g.ids) : g.ids.forEach(id => onQuitarBloqueo(id)))}>Quitar</BotonConfirmar>}
             </Nota>
           ))}
         </div>

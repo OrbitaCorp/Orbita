@@ -21,7 +21,7 @@
 // `corregir`, para que el panel reescriba la URL.
 import type { Palabras, TipoAlquiler } from '../datos'
 
-export type Vista = 'reservas' | 'disponibilidad' | 'clientes' | 'eventos' | 'ingresos' | 'ganancias' | 'unidades' | 'extras' | 'precios' | 'salones' | 'paquetes' | 'propiedades' | 'temporadas' | 'reglas' | 'bloqueos' | 'mensajes' | 'pagos' | 'calendarios' | 'configuracion'
+export type Vista = 'reservas' | 'disponibilidad' | 'clientes' | 'eventos' | 'ingresos' | 'ganancias' | 'unidades' | 'extras' | 'horarios' | 'precios' | 'salones' | 'paquetes' | 'propiedades' | 'temporadas' | 'reglas' | 'bloqueos' | 'mensajes' | 'pagos' | 'calendarios' | 'configuracion'
 export type TabConfiguracion = 'negocio' | 'horarios' | 'equipo'
 
 export interface SubNav { id: TabConfiguracion; label: string }
@@ -41,11 +41,13 @@ const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
 /**
  * Lo que el panel real (con la API de reservas) todavía no guarda y por eso no
- * muestra: mensajes y la configuración del negocio y del equipo; y, fuera de la
- * estadía, los calendarios externos. Se suman a medida que se conectan (plan
- * 2026-11-23-alquileres-en-produccion).
+ * muestra: mensajes, la configuración del negocio y del equipo, y los precios
+ * por horario (el servidor cobra un precio fijo por turno hasta la etapa C3 de
+ * canchas); y, fuera de la estadía, los calendarios externos. Se suman a medida
+ * que se conectan (planes 2026-11-23-alquileres-en-produccion y
+ * 2026-11-28-alquileres-canchas-c1).
  */
-const SIN_API: Vista[] = ['mensajes', 'configuracion']
+const SIN_API: Vista[] = ['mensajes', 'configuracion', 'precios']
 
 /**
  * Lo que solo existe con la API: las ganancias de Airbnb se importan de un
@@ -61,9 +63,14 @@ export function seccionesDe(tipo: TipoAlquiler, palabras: Pick<Palabras, 'unidad
   if (!real) return todas.filter(s => !SOLO_API.includes(s.id))
   // Calendarios: en un alojamiento real es la sincronización con Airbnb (lo único que se conecta), y así se llama.
   // Canchas y salones todavía no conectan ninguno.
-  return todas
+  const reales = todas
     .filter(s => !SIN_API.includes(s.id) && (s.id !== 'calendarios' || tipo === 'estadia'))
     .map(s => (s.id === 'calendarios' ? { ...s, label: 'Airbnb' } : s))
+  if (tipo !== 'cancha') return reales
+  // Lo que se alquila por hora necesita su horario (sin horario no hay turnos), y en el panel real
+  // Configuración no se muestra: Horarios es una sección propia, al lado de las canchas y los extras.
+  const extras = reales.findIndex(s => s.id === 'extras')
+  return [...reales.slice(0, extras + 1), { id: 'horarios', label: 'Horarios', grupo: reales[extras]?.grupo }, ...reales.slice(extras + 1)]
 }
 
 function todasLasSecciones(tipo: TipoAlquiler, palabras: Pick<Palabras, 'unidades' | 'clientes'>): SeccionNav[] {

@@ -3,14 +3,14 @@
 // acá no se puede reservar.
 import { useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
-import { MESES, partes } from '@/lib/reservas/fechas'
+import { MESES, duracionTxt, partes } from '@/lib/reservas/fechas'
 import { conAjuste, pesos, redondearCien } from '@/lib/reservas/precio'
 import { BarraGuardar, Campo } from '@/design-system/reservas/piezas'
-import { HOY, TIPOS, cadaUna, capital, cuenta, palabrasDe, type Reserva, type Unidad } from '../../datos'
+import { HOY, TIPOS, cadaUna, capital, cuenta, palabrasDe, precioDelTurno, type Reserva, type Unidad } from '../../datos'
 import { PaginaForm, idNuevo, igual, num, type Form } from './comun'
 import { milesTxt } from '../../datos/textos'
 
-export default function Canchas({ negocio, reservas, onGuardar }: Form & { reservas: Reserva[] }) {
+export default function Canchas({ negocio, reservas, onGuardar, real = false }: Form & { reservas: Reserva[]; real?: boolean }) {
   const palabras = palabrasDe(negocio)
   const [lista, setLista] = useState<Unidad[]>(negocio.unidades)
   const cambiado = !igual(lista, negocio.unidades)
@@ -39,6 +39,8 @@ export default function Canchas({ negocio, reservas, onGuardar }: Form & { reser
               <p className="ala-pie-nota">
                 {negocio.unidades.some(x => x.id === u.id) ? `${cuenta(delMes.length, 'reserva', 'reservas')} en ${nombreMes} · ${pesos(facturado)} facturados` : `${palabras.genero === 'm' ? 'Nuevo' : 'Nueva'}: todavía sin reservas`}
                 {ajustes.length > 0 && u.tarifaHora > 0 ? ` · con las franjas, la hora va de ${pesos(redondearCien(conAjuste(u.tarifaHora, bajo)))} a ${pesos(redondearCien(conAjuste(u.tarifaHora, alto)))}` : ''}.
+                {/* En un negocio real lo que se cobra es el turno, redondeado a cien: se dice cuánto sale cuando no dura una hora. */}
+                {real && negocio.duracionMin !== 60 && u.tarifaHora > 0 ? ` Un turno de ${duracionTxt(negocio.duracionMin)} sale ${pesos(precioDelTurno(u.tarifaHora, negocio.duracionMin))}.` : ''}
               </p>
             </div>
           )
