@@ -25,7 +25,7 @@ import { panelGetBusiness } from '@/lib/api'
 import { panel } from '@/lib/reservasApi/cliente'
 import type { Reserva as ReservaApi } from '@/lib/reservasApi/tipos'
 import { sumarDias, type ISO } from '@/lib/reservas/fechas'
-import { NEGOCIOS_DEMO } from '../index'
+import { NEGOCIOS_DEMO, cuenta } from '../index'
 import { calendarioDeApi, clientesDeReservas, fechaArgentina, ingresoDeApi, negocioDeApi, reservaDeApi, soloPorNoche, tipoDeRecurso, tipoDeRubro } from './mapear'
 import { HechoConAviso } from './aviso'
 import { alquileresPanel, type IngresosApi, type ResumenDeGanancias } from './alquileresApi'
@@ -130,11 +130,26 @@ const NO_SE_GUARDA = 'Esto todavía no se guarda en el panel.'
 const METODO = 'OTRO' as const
 
 /**
+ * Volver a traer el panel después de una escritura que YA se hizo. Si eso falla (se cortó la conexión justo
+ * ahí), lo escrito sigue guardado: no es "No se pudo guardar", y reintentar podría hacerlo dos veces. Se dice
+ * lo que pasó, con `titulo` y `detalle` si la escritura tiene algo propio que contar.
+ */
+async function traerDeNuevo(recargar: () => Promise<void>, titulo = 'Se guardó, pero no pudimos actualizar la pantalla', detalle = 'Recargá la página para ver cómo quedó.'): Promise<void> {
+  try {
+    await recargar()
+  } catch {
+    throw new HechoConAviso(titulo, detalle)
+  }
+}
+
+/**
  * Las escrituras del panel sobre la API, para lo ya cargado en `d`. Cada una
  * termina recargando. Si la API rechaza algo, la promesa falla con su mensaje
- * (en castellano, listo para mostrar) y no se recarga.
+ * (en castellano, listo para mostrar) y no se recarga. Si se guardó y lo que
+ * falla es volver a traer, falla con un HechoConAviso (ver traerDeNuevo).
  */
-export function escriturasDe(d: CargaApi, recargar: () => Promise<void>): Escrituras {
+export function escriturasDe(d: CargaApi, traer: () => Promise<void>): Escrituras {
+  const recargar = () => traerDeNuevo(traer)
   const estadia = () => { if (d.tipo !== 'estadia') throw new Error(SOLO_ESTADIA) }
   return {
     configurar: async (_tipo, cambio) => {
@@ -216,12 +231,16 @@ export function gananciasDe(d: CargaApi, recargar: () => Promise<void>): Gananci
     vistaPrevia: texto => alquileresPanel.vistaPreviaDeAirbnb(texto),
     importar: async (texto, avisos) => {
       const r = await alquileresPanel.importarDeAirbnb(texto, avisos)
-      await recargar()
+      await traerDeNuevo(recargar, 'Ganancias importadas', `${cuenta(r.creadas, 'estadía nueva', 'estadías nuevas')}, ${cuenta(r.actualizadas, 'actualizada', 'actualizadas')}. No pudimos actualizar la pantalla: recargá la página para verlas.`)
       return r
     },
     borrar: async () => {
       await alquileresPanel.borrarLoDeAirbnb()
-      await recargar()
+      await traerDeNuevo(recargar, 'Se borró lo importado de Airbnb', 'No pudimos actualizar la pantalla: recargá la página.')
+    },
+    borrarAviso: async nombre => {
+      await alquileresPanel.borrarAvisoDeAirbnb(nombre)
+      await traerDeNuevo(recargar, 'Se borró lo importado de ese aviso', 'No pudimos actualizar la pantalla: recargá la página.')
     },
   }
 }

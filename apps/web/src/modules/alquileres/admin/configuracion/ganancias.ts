@@ -32,6 +32,20 @@ export function unionesPropuestas(avisos: { nombre: string; recursoId: string | 
 }
 
 /**
+ * Lo que ya se importó, una fila por aviso de Airbnb, con el nombre de su propiedad (null si el panel ya no
+ * la trae: pausada o borrada). Sin la lista (una API que todavía no la manda), no hay filas.
+ */
+export function importadoPorAviso(avisos: { nombre: string; recursoId: string; estadias: number }[] | undefined, propiedades: { id: string; nombre: string }[]): { nombre: string; propiedad: string | null; estadias: number }[] {
+  const filas = new Map<string, { nombre: string; propiedad: string | null; estadias: number }>()
+  for (const a of avisos ?? []) {
+    const ya = filas.get(a.nombre)
+    if (ya) ya.estadias += a.estadias
+    else filas.set(a.nombre, { nombre: a.nombre, propiedad: propiedades.find(p => p.id === a.recursoId)?.nombre ?? null, estadias: a.estadias })
+  }
+  return [...filas.values()]
+}
+
+/**
  * El texto del archivo. Airbnb lo da en UTF-8; si alguien lo abrió y lo guardó
  * con Excel puede venir en ANSI (Windows-1252), y leído como UTF-8 los
  * encabezados con acento ("Código de confirmación") no se reconocerían.

@@ -135,6 +135,12 @@ async function deCero(businessId: string, horario: Prisma.InputJsonValue) {
     prisma.reserva.deleteMany({ where: donde }), // el historial se va en cascada
     prisma.reservaEspera.deleteMany({ where: donde }),
     prisma.reservaBloqueo.deleteMany({ where: donde }),
+    // Todo lo que cuelga de una propiedad y la base no borra sola: sin esto, borrarlas falla en cuanto el
+    // negocio de prueba conectó un calendario, mostró su .ics o importó ganancias de Airbnb.
+    prisma.reservaCalendarioExterno.deleteMany({ where: donde }),
+    prisma.reservaIcalExportada.deleteMany({ where: { businessId, recurso: { modulo: MODULO } } }),
+    prisma.alquilerIngresoExterno.deleteMany({ where: { businessId } }),
+    prisma.alquilerAvisoExterno.deleteMany({ where: { businessId } }),
     prisma.reservaServicio.deleteMany({ where: donde }),
     prisma.reservaRecurso.deleteMany({ where: donde }),
   ]);

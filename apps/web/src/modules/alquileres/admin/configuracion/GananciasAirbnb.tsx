@@ -12,7 +12,7 @@
 // lee (dos veces: para la vista previa y para guardar). Acá no se interpreta
 // nada. Si el servidor no lo entiende, dice por qué y no guarda.
 import { useRef, useState } from 'react'
-import { BarChart3, FileUp, Upload } from 'lucide-react'
+import { BarChart3, FileUp, Trash2, Upload } from 'lucide-react'
 import { fechaCorta } from '@/lib/reservas/fechas'
 import { Nota, Seccion, Selector } from '@/design-system/reservas/piezas'
 import { TIPOS, cuenta, palabrasDe, type NegocioAlquiler } from '../../datos'
@@ -22,7 +22,7 @@ import type { VistaPreviaApi } from '../../datos/origen/alquileresApi'
 import { ejecutar, type Avisar } from '../acciones'
 import { BotonConfirmar } from '../piezas'
 import { PaginaForm } from './comun'
-import { DEMASIADO_GRANDE, MAXIMO_BYTES_CSV, decodificar, totalesTxt, unionesListas, unionesPropuestas, type Elegidas } from './ganancias'
+import { DEMASIADO_GRANDE, MAXIMO_BYTES_CSV, decodificar, importadoPorAviso, totalesTxt, unionesListas, unionesPropuestas, type Elegidas } from './ganancias'
 
 const BAJADA = 'El calendario de Airbnb trae las noches, no la plata. Con el archivo de ganancias, las Estadísticas suman lo que cobraste por Airbnb y las estadías de antes de conectar el calendario.'
 
@@ -30,6 +30,10 @@ const SIN_ELEGIR = ''
 const NO_IMPORTAR = '__no__'
 /** Lo que se dice de las filas que no son de una estadía (los pagos al banco). */
 const otras = (n: number) => (n === 1 ? 'Hay 1 fila que no es de una estadía (un pago al banco), y no se importa.' : `Hay ${n} filas que no son de una estadía (pagos al banco), y no se importan.`)
+/** Lo que se agrega al elegir "no importar" un aviso del que ya hay estadías importadas: esas no se tocan. */
+const quedaComoEsta = (n: number) => (n === 0 ? '' : n === 1
+  ? '. La estadía que ya importaste de este aviso queda como está: para sacarla, cancelá y borrala arriba, en “Lo que ya importaste”.'
+  : `. Las ${n} estadías que ya importaste de este aviso quedan como están: para sacarlas, cancelá y borralas arriba, en “Lo que ya importaste”.`)
 /** Cuántas filas que quedaron afuera se listan; el resto se cuenta. */
 const A_LA_VISTA = 5
 
@@ -49,11 +53,14 @@ export default function GananciasAirbnb({ negocio, ganancias, avisar, onVerEstad
   const [texto, setTexto] = useState<string | null>(null)
   const [vista, setVista] = useState<VistaPreviaApi | null>(null)
   const [elegidas, setElegidas] = useState<Elegidas>({})
-  const [ocupado, setOcupado] = useState<'leer' | 'importar' | 'borrar' | null>(null)
+  const [ocupado, setOcupado] = useState<'leer' | 'importar' | 'borrar' | 'borrar-aviso' | null>(null)
   const [error, setError] = useState<string | null>(null)
   // El "ahora" de esta sección, tomado al abrirla: alcanza para decir "hace 3 días".
   const [ahora] = useState(() => Date.now())
   const { resumen } = ganancias
+  // De qué avisos de Airbnb es lo importado: para decirlo y, con más de uno, para borrar el de uno solo.
+  const porAviso = importadoPorAviso(resumen.avisos, propiedades)
+  const yaImportadasDe = (aviso: string) => porAviso.find(a => a.nombre === aviso)?.estadias ?? 0
   const uniones = vista ? unionesListas(vista.avisos, elegidas) : undefined
   const paraImportar = vista ? vista.avisos.filter(a => elegidas[a.nombre]).reduce((s, a) => s + a.estadias, 0) : 0
   // Un archivo puede traer solo ajustes de estadías ya importadas (otro período): también hay algo para guardar.
@@ -83,12 +90,21 @@ export default function GananciasAirbnb({ negocio, ganancias, avisar, onVerEstad
   const importar = async () => {
     if (!texto || !uniones || ocupado) return
     setOcupado('importar')
-    let hecho = { creadas: 0, actualizadas: 0, sinImportar: 0 }
+    let hecho: { creadas: number; actualizadas: number; sinImportar: number } | null = null
     const ok = await ejecutar(async () => { hecho = await ganancias.importar(texto, uniones) }, avisar, { real: true })
     setOcupado(null)
     if (!ok) return
-    avisar('Ganancias importadas', `${cuenta(hecho.creadas, 'estadía nueva', 'estadías nuevas')}, ${cuenta(hecho.actualizadas, 'actualizada', 'actualizadas')}${hecho.sinImportar ? ` y ${hecho.sinImportar} sin importar` : ''}. Ya cuentan en Estadísticas.`)
+    // Sin la cuenta, se importó pero no se pudo volver a traer el panel: eso ya se avisó, y no se pisa.
+    const h = hecho as { creadas: number; actualizadas: number; sinImportar: number } | null
+    if (h) avisar('Ganancias importadas', `${cuenta(h.creadas, 'estadía nueva', 'estadías nuevas')}, ${cuenta(h.actualizadas, 'actualizada', 'actualizadas')}${h.sinImportar ? ` y ${h.sinImportar} sin importar` : ''}. Ya cuentan en Estadísticas.`)
     cerrar()
+  }
+
+  const borrarAviso = async (nombre: string) => {
+    if (ocupado) return
+    setOcupado('borrar-aviso')
+    await ejecutar(() => ganancias.borrarAviso(nombre), avisar, { real: true, texto: 'Se borró lo importado de ese aviso', detalle: 'Si vuelve a venir en un archivo, te vamos a preguntar de qué propiedad es.' })
+    setOcupado(null)
   }
 
   const borrar = async () => {
@@ -115,10 +131,28 @@ export default function GananciasAirbnb({ negocio, ganancias, avisar, onVerEstad
         {resumen.estadias > 0 && (
           <Seccion titulo="Lo que ya importaste"
             bajada={`${cuenta(resumen.estadias, 'estadía', 'estadías')}${resumen.hasta ? ` · hasta el ${fechaCorta(resumen.hasta)}` : ''} · última importación ${hace(resumen.ultimaImportacion ?? undefined, ahora)}. Ya cuentan en Estadísticas.`}>
+            {porAviso.length > 0 && (
+              <div className="rv-lista" style={{ marginBottom: 14 }}>
+                {porAviso.map(a => (
+                  <div key={a.nombre} className="rv-item" style={{ flexWrap: 'wrap' }}>
+                    <span className="rv-item-cuerpo">
+                      <span className="rv-item-titulo" style={{ whiteSpace: 'normal' }}>{a.nombre || 'Un aviso sin nombre'}</span>
+                      <span className="rv-item-sub">{a.propiedad ? `Unido a ${a.propiedad}` : 'De una propiedad que ya no está'} · {cuenta(a.estadias, 'estadía', 'estadías')}</span>
+                    </span>
+                    {/* Con un solo aviso, borrarlo es "Borrar todo lo importado". Y con un archivo abierto no se borra. */}
+                    {porAviso.length > 1 && !vista && (
+                      <BotonConfirmar pregunta={`¿Borrar ${a.estadias === 1 ? 'la estadía' : `las ${a.estadias} estadías`} de este aviso?`} si="Sí, borrar" onConfirmar={() => void borrarAviso(a.nombre)}>
+                        <Trash2 size={15} aria-hidden /> Borrar
+                      </BotonConfirmar>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
               <button type="button" className="rv-btn rv-btn--sm" onClick={onVerEstadisticas}><BarChart3 size={14} aria-hidden /> Ver en Estadísticas</button>
               {/* Con un archivo abierto no se borra: primero se importa o se cancela. */}
-              {!vista && (ocupado === 'borrar'
+              {!vista && (ocupado === 'borrar' || ocupado === 'borrar-aviso'
                 ? <button type="button" className="rv-btn rv-btn--sm" disabled aria-busy>Borrando…</button>
                 : <BotonConfirmar pregunta={`¿Borrar ${resumen.estadias === 1 ? 'la estadía importada' : `las ${resumen.estadias} estadías importadas`} de Airbnb?`} si="Sí, borrar" onConfirmar={() => void borrar()}>Borrar todo lo importado</BotonConfirmar>)}
             </div>
@@ -171,7 +205,9 @@ export default function GananciasAirbnb({ negocio, ganancias, avisar, onVerEstad
               )}
 
               {vista.avisos.map(a => (
-                <Selector key={a.nombre} label={`¿Qué propiedad es “${a.nombre}”?`} ayuda={cuenta(a.estadias, 'estadía en el archivo', 'estadías en el archivo')}
+                <Selector key={a.nombre} label={`¿Qué propiedad es “${a.nombre}”?`}
+                  // "No importar" deja afuera lo de este archivo: lo que ya estaba importado de ese aviso no se toca, y se dice.
+                  ayuda={`${cuenta(a.estadias, 'estadía en el archivo', 'estadías en el archivo')}${elegidas[a.nombre] === null ? quedaComoEsta(yaImportadasDe(a.nombre)) : ''}`}
                   valor={elegidas[a.nombre] === null ? NO_IMPORTAR : elegidas[a.nombre] ?? SIN_ELEGIR}
                   onChange={v => setElegidas(e => ({ ...e, [a.nombre]: v === SIN_ELEGIR ? undefined : v === NO_IMPORTAR ? null : v }))}
                   opciones={[{ id: SIN_ELEGIR, label: 'Elegí una propiedad' }, ...propiedades.map(p => ({ id: p.id, label: p.nombre })), { id: NO_IMPORTAR, label: 'No es de este negocio: no importar' }]} />

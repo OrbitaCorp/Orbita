@@ -50,8 +50,11 @@ export interface IngresoExternoApi {
   moneda: string
 }
 
-/** De todo lo importado del negocio, no solo del rango pedido. */
-export interface ResumenDeGanancias { estadias: number; ultimaImportacion: string | null; hasta: string | null }
+/**
+ * De todo lo importado del negocio, no solo del rango pedido. `avisos`: de qué avisos de Airbnb es, cada uno
+ * con su propiedad; no viene si la API es anterior (el front sale unos minutos antes).
+ */
+export interface ResumenDeGanancias { estadias: number; ultimaImportacion: string | null; hasta: string | null; avisos?: { nombre: string; recursoId: string; estadias: number }[] }
 
 export interface IngresosApi { filas: IngresoExternoApi[]; resumen: ResumenDeGanancias }
 
@@ -77,4 +80,6 @@ export const alquileresPanel = {
   importarDeAirbnb: (texto: string, avisos: UnionDeAviso[]) => delPanel<ImportadoApi>('/ingresos/airbnb/importar', conCuerpo({ texto, avisos })),
   /** Borra todo lo importado de Airbnb. Las uniones de avisos se conservan. */
   borrarLoDeAirbnb: () => delPanel<{ ok: true; borradas: number }>('/ingresos/airbnb', { method: 'DELETE' }),
+  /** Borra lo importado de un solo aviso y olvida su unión con la propiedad. 404 si de ese aviso ya no hay nada. */
+  borrarAvisoDeAirbnb: (nombre: string) => delPanel<{ ok: true; borradas: number }>('/ingresos/airbnb/borrar-aviso', conCuerpo({ nombre })),
 }

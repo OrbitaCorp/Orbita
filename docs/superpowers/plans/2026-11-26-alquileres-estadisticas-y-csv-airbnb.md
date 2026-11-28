@@ -710,7 +710,7 @@ aislamiento. Sí esto, que se corrigió antes de producción (cada punto con su 
 | La ficha de un bloqueo con una estadía devuelta decía "Airbnb pagó $ 0" | No la muestra |
 | El número de fila se corría con líneas vacías o celdas de dos líneas; el menos tipográfico se leía positivo; un código de más de 40 caracteres rompía al reimportar | Corregidos |
 
-Quedaron anotados, sin corregir (menores):
+Quedaron anotados como menores, y se corrigieron los cinco el 28/11 (entrada de Auditoría `2026-11-28-menores-de-estadia`):
 
 - Si la sincronización del calendario no corre desde antes de una cancelación hasta después de la
   fecha de salida, ese bloqueo queda como historia y cuenta como noches ocupadas.

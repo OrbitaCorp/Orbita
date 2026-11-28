@@ -179,6 +179,7 @@ const F25 = '2026-11-25'
 const F26 = '2026-11-26'
 // Viernes 27/11: las ganancias de Airbnb, con su entrada en el menú.
 const F27N = '2026-11-27'
+const F28N = '2026-11-28'
 
 export const ENTRADAS: Entrada[] = [
   // ─── Transversal · la sección Módulos ───────────────────────────────────────
@@ -4383,6 +4384,35 @@ ${comoQuedo('alquileres', ['Ganancias de Airbnb, en el menú · 1280', 'ganancia
       'apps/web/src/modules/alquileres/admin/configuracion/GananciasAirbnb.tsx:1',
       'apps/web/src/modules/alquileres/admin/configuracion/Airbnb.tsx:1',
       'apps/web/src/modules/alquileres/admin/navegacion.test.ts:92',
+    ],
+  }),
+  entrada({
+    modulo: 'alquileres', fecha: F28N, slug: 'menores-de-estadia', tipo: 'tarea', quien: 'Alan',
+    titulo: 'Los cinco pendientes menores de la estadía',
+    foco: 'Lo que había quedado anotado sin corregir al cerrar la etapa 5: una cancelación de Airbnb que podía quedar como ocupada, la campanita, un aviso de error equivocado, cómo sacar lo importado de un solo aviso y la semilla de dev.',
+    que: `Al cerrar la etapa 5 quedaron cinco cosas anotadas como menores. Están las cinco.
+
+**1 · Una cancelación de Airbnb que quedaba como noches ocupadas.** Las estadías de Airbnb que ya terminaron se conservan como historia (Airbnb las deja de publicar y sin eso la ocupación bajaría sola). El hueco: si el calendario no se podía bajar desde antes de una cancelación hasta después de la fecha de salida, ese bloqueo ya había "terminado" y quedaba como historia de algo que no pasó, y nadie lo podía sacar. Ahora cada corrida anota cuándo vino el bloqueo por última vez en el archivo, y uno que terminó **sin haberse visto nunca empezado** no se conserva. No se sabe si pasó o se canceló, así que no se afirma: si pasó, sus noches vuelven con las ganancias importadas. Toca la sincronización del motor compartido (solo los bloqueos que vienen de un calendario externo).
+
+**2 · La campanita contaba lo que ya pasó.** "Airbnb: sincronizado · N fechas bloqueadas" contaba también las estadías de Airbnb terminadas. Cuenta solo las que siguen por delante.
+
+**3 · "No se pudo guardar" cuando sí se había guardado.** Si una escritura salía bien y lo que fallaba era volver a traer el panel (se corta la conexión justo ahí), el aviso decía "No se pudo guardar" y, al importar, la vista previa quedaba abierta invitando a reintentar. Ahora dice lo que pasó: "Se guardó, pero no pudimos actualizar la pantalla", y al importar, "Ganancias importadas" con la cuenta y el pedido de recargar. Vale para todas las escrituras del panel real, no solo para importar.
+
+**4 · Sacar lo importado de un solo aviso.** Elegir "no importar" para un aviso no borra lo que ya se había importado de él, y la única salida era borrar todo. Ahora **Lo que ya importaste** lista cada aviso de Airbnb con la propiedad a la que está unido y cuántas estadías tiene; con más de uno, cada uno tiene su "Borrar", que además olvida la unión (es la salida de haberlo unido a la propiedad equivocada). Y al elegir "no importar" se dice que lo que ya estaba queda como está. Ruta nueva: \`POST /alquileres/ingresos/airbnb/borrar-aviso\`.
+
+**5 · La semilla de dev.** \`seed-alquileres-prueba.ts\` fallaba al rearmar un negocio de prueba que tuviera un calendario conectado o algo importado. Borra también eso.
+
+**Verificado:** tests primero en cada uno (los de la sincronización, los de ingresos, los del origen del panel y los de la pantalla). En el panel real local contra dev, a 1280 y a 390: importar dos avisos, la lista por aviso, "no importar" con algo ya importado, importar con la recarga cortada a propósito, borrar un aviso y borrar todo (dev quedó limpio). La campanita no se pudo mirar en el navegador (el negocio de prueba no tiene un calendario conectado): queda cubierta por su test.
+
+${comoQuedo('alquileres', ['Lo importado, por aviso · 1280', 'ganancias-por-aviso-1280.webp'], ['Lo importado, por aviso · 390', 'ganancias-por-aviso-390.webp'], ['Importó, pero no pudo volver a traer el panel · 1280', 'ganancias-recarga-caida-1280.webp'])}`,
+    archivos: [
+      'apps/api/src/reservas/calendarios/reservas-calendarios.service.ts:258',
+      'apps/api/src/alquileres/alquileres-ingresos.service.ts:264',
+      'apps/api/prisma/seed-alquileres-prueba.ts:132',
+      'apps/web/src/modules/alquileres/admin/acciones.ts:43',
+      'apps/web/src/modules/alquileres/datos/origen/api.ts:137',
+      'apps/web/src/modules/alquileres/admin/configuracion/ganancias.ts:38',
+      'apps/web/src/modules/alquileres/admin/configuracion/GananciasAirbnb.tsx:1',
     ],
   }),
 ]

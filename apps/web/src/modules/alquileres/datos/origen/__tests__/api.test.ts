@@ -9,7 +9,7 @@ const panel = vi.hoisted(() => ({
   calendarios: vi.fn(), conectarCalendario: vi.fn(), desconectarCalendario: vi.fn(), sincronizarCalendario: vi.fn(),
 }))
 const panelGetBusiness = vi.hoisted(() => vi.fn())
-const alquileresPanel = vi.hoisted(() => ({ ingresos: vi.fn(), vistaPreviaDeAirbnb: vi.fn(), importarDeAirbnb: vi.fn(), borrarLoDeAirbnb: vi.fn() }))
+const alquileresPanel = vi.hoisted(() => ({ ingresos: vi.fn(), vistaPreviaDeAirbnb: vi.fn(), importarDeAirbnb: vi.fn(), borrarLoDeAirbnb: vi.fn(), borrarAvisoDeAirbnb: vi.fn() }))
 vi.mock('@/lib/reservasApi/cliente', () => ({ panel }))
 vi.mock('../alquileresApi', () => ({ alquileresPanel }))
 vi.mock('@/lib/api', () => ({ panelGetBusiness }))
@@ -168,6 +168,28 @@ describe('lo que el panel real escribe en la API (estadía)', () => {
   })
 })
 
+describe('lo que se guardó pero no se pudo volver a traer', () => {
+  it('no es "No se pudo guardar": se dice que quedó guardado y que hay que recargar', async () => {
+    const { e, recargar } = await conCabana()
+    recargar.mockRejectedValue(new Error('Se cortó la conexión.'))
+    panel.borrarBloqueo.mockResolvedValue({ ok: true })
+    const error = await Promise.resolve().then(() => e.quitarBloqueo('estadia', 'b1')).catch((x: unknown) => x)
+    expect(error).toBeInstanceOf(HechoConAviso)
+    expect((error as HechoConAviso).titulo).toBe('Se guardó, pero no pudimos actualizar la pantalla')
+    expect((error as HechoConAviso).message).toBe('Recargá la página para ver cómo quedó.')
+    expect(panel.borrarBloqueo).toHaveBeenCalledTimes(1)
+  })
+
+  it('si lo que falla es la escritura, sigue siendo un rechazo con el mensaje de la API', async () => {
+    const { e, recargar } = await conCabana()
+    panel.borrarBloqueo.mockRejectedValue(new Error('Ese bloqueo ya no existe.'))
+    const error = await Promise.resolve().then(() => e.quitarBloqueo('estadia', 'b1')).catch((x: unknown) => x)
+    expect(error).not.toBeInstanceOf(HechoConAviso)
+    expect((error as Error).message).toBe('Ese bloqueo ya no existe.')
+    expect(recargar).not.toHaveBeenCalled()
+  })
+})
+
 describe('origenApi', () => {
   it('es el origen de la API', () => {
     expect(origenApi.tipo).toBe('api')
@@ -303,6 +325,24 @@ describe('ganancias de Airbnb en el panel real', () => {
     alquileresPanel.importarDeAirbnb.mockRejectedValue(new Error('Al archivo le falta la columna del monto.'))
     await expect(gananciasDe(datos, recargar)!.importar('x', [])).rejects.toThrow('Al archivo le falta la columna del monto.')
     expect(recargar).not.toHaveBeenCalled()
+  })
+
+  it('si se importó pero no se pudo volver a traer, se dice que se importó (con la cuenta) y que hay que recargar', async () => {
+    const { datos, recargar } = await conCabana()
+    recargar.mockRejectedValue(new Error('Se cortó la conexión.'))
+    alquileresPanel.importarDeAirbnb.mockResolvedValue({ creadas: 3, actualizadas: 1, sinImportar: 0 })
+    const error = await gananciasDe(datos, recargar)!.importar('a,b', []).catch((x: unknown) => x)
+    expect(error).toBeInstanceOf(HechoConAviso)
+    expect((error as HechoConAviso).titulo).toBe('Ganancias importadas')
+    expect((error as HechoConAviso).message).toBe('3 estadías nuevas, 1 actualizada. No pudimos actualizar la pantalla: recargá la página para verlas.')
+  })
+
+  it('borrar lo de un aviso llama a la API con su nombre y recarga', async () => {
+    const { datos, recargar } = await conCabana()
+    alquileresPanel.borrarAvisoDeAirbnb.mockResolvedValue({ ok: true, borradas: 2 })
+    await gananciasDe(datos, recargar)!.borrarAviso('Cabaña con pileta')
+    expect(alquileresPanel.borrarAvisoDeAirbnb).toHaveBeenCalledWith('Cabaña con pileta')
+    expect(recargar).toHaveBeenCalledTimes(1)
   })
 
   it('borrar llama a la API y recarga', async () => {

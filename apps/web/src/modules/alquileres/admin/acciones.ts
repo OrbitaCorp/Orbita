@@ -1,7 +1,9 @@
 // Lo que el panel hace con una escritura y cómo la cuenta: fuera de Panel.tsx
 // para poder probarlo sin pantalla.
 import type { AvisoNav } from '@/design-system/reservas/LayoutPanel'
-import { cuenta, type CalendarioExterno } from '../datos'
+import type { ISO } from '@/lib/reservas/fechas'
+import { cuenta, type Bloqueo, type CalendarioExterno } from '../datos'
+import { deCalendario } from '../datos/negocio'
 import { HechoConAviso } from '../datos/origen/aviso'
 
 /** El aviso que se va solo (useAviso del kit). */
@@ -33,6 +35,13 @@ export async function ejecutar(accion: () => void | Promise<void>, avisar: Avisa
     return false
   }
 }
+
+/**
+ * Cuántos bloqueos de un calendario externo siguen por delante (todavía no terminaron). Los que ya pasaron
+ * se conservan como historia para las Estadísticas, pero no son "fechas bloqueadas": no bloquean nada.
+ */
+export const fechasPorDelante = (bloqueos: Bloqueo[], calendarioId: string, hoy: ISO) =>
+  bloqueos.filter(b => b.origen === 'ical' && deCalendario(b, calendarioId) && b.hasta > hoy).length
 
 /** Lo que dice la campanita de un calendario conectado: que está al día, o que no se pudo bajar y por qué. */
 export function avisoDeCalendario(c: CalendarioExterno, o: { fechas: number; propiedad: string; cuando: string }): Pick<AvisoNav, 'tono' | 'titulo' | 'detalle' | 'cuando'> {

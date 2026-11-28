@@ -25,9 +25,8 @@ import { SkeletonVista, useCargaSimulada, type FormaSkeleton } from '@/design-sy
 import { DIAS_CORTOS, MESES_CORTOS, diaSemana, fechaCorta, hhmm, partes, rangoTxt } from '@/lib/reservas/fechas'
 import { pesos } from '@/lib/reservas/precio'
 import { AHORA, HOY, capital, clientePorId, cuenta, duracionEstadiaTxt, fechaDeReserva, palabrasDe, reservasDelDia, rolDe, rubroPorKey, tituloEvento, unidadPorId, unidadesDe, type Bloqueo, type NegocioAlquiler, type Reserva } from '../datos'
-import { deCalendario } from '../datos/negocio'
 import { hace } from '../datos/textos'
-import { avisoDeCalendario, ejecutar } from './acciones'
+import { avisoDeCalendario, ejecutar, fechasPorDelante } from './acciones'
 import { useOrigenAlquileres } from '../datos/origen'
 import { ruta } from '../storefront/Sitio'
 import { debeCorregirRuta, resolverRuta, seccionesDe, type TabConfiguracion, type Vista } from './navegacion'
@@ -160,7 +159,7 @@ export default function Panel() {
     }
   }
   for (const c of negocio.calendariosExternos) {
-    const suyos = negocio.bloqueos.filter(b => b.origen === 'ical' && deCalendario(b, c.id)).length
+    const suyos = fechasPorDelante(negocio.bloqueos, c.id, HOY)
     // En un negocio real se dice hace cuánto se bajó de verdad, y si falló no se dice "sincronizado".
     const cuando = c.ultimaSyncEn ? capital(hace(c.ultimaSyncEn, ahoraMs)) : `Hoy ${hhmm(AHORA)}`
     avisos.push({ id: `cal-${c.id}`, Icon: Link2, ...avisoDeCalendario(c, { fechas: suyos, propiedad: unidadPorId(negocio, c.unidadId)?.nombre ?? '', cuando }), onAbrir: () => irA('calendarios') })

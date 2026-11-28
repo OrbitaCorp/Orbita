@@ -50,10 +50,11 @@ abierta. Lo único que el dueño puede sacar con la plata es ese archivo.
 
 | Ruta | Permiso | Qué hace |
 |---|---|---|
-| `GET ingresos?desde&hasta` | `reservas.view` | Las estadías importadas que tocan el rango (entran hasta `hasta` y salen después de `desde`) y el resumen de todo lo importado: cuántas, cuándo fue la última importación y hasta qué fecha llegan |
+| `GET ingresos?desde&hasta` | `reservas.view` | Las estadías importadas que tocan el rango (entran hasta `hasta` y salen después de `desde`) y el resumen de todo lo importado: cuántas, cuándo fue la última importación, hasta qué fecha llegan y de qué avisos son (`avisos`: `{ nombre, recursoId, estadias }`, por nombre) |
 | `POST ingresos/airbnb/vista-previa` `{ texto }` | `reservas.config` | Lee el archivo y devuelve cuántas estadías trae, el rango, el total por moneda, las filas que quedan afuera con su motivo y cada aviso con la propiedad que ya tiene unida. No guarda nada |
 | `POST ingresos/airbnb/importar` `{ texto, avisos }` | `reservas.config` | Guarda. `avisos` trae, por cada aviso del archivo, `{ nombre, recursoId }`; `recursoId: null` es "no importarlo". Tienen que venir todos. Devuelve `{ creadas, actualizadas, sinImportar }` |
 | `DELETE ingresos/airbnb` | `reservas.config` | Borra todo lo importado de Airbnb. Las uniones de avisos se conservan |
+| `POST ingresos/airbnb/borrar-aviso` `{ nombre }` | `reservas.config` | Borra lo importado de un solo aviso y **olvida su unión** con la propiedad (la salida de haberlo unido a la propiedad equivocada: "no importarlo" al importar de nuevo no borra lo que ya estaba). 404 si de ese aviso no hay nada. Es un POST porque el nombre del aviso va en el cuerpo, no en la URL; no se escribe en el registro |
 
 Errores, en castellano y listos para mostrar: 400 si el archivo no se entiende (con el motivo), si
 falta decidir un aviso o si la propiedad no es un alojamiento; 404 si la propiedad no es del negocio.

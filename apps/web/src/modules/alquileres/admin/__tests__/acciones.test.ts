@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import { avisoDeCalendario, ejecutar } from '../acciones'
+import { avisoDeCalendario, ejecutar, fechasPorDelante } from '../acciones'
 import { HechoConAviso } from '../../datos/origen/aviso'
-import type { CalendarioExterno } from '../../datos'
+import type { Bloqueo, CalendarioExterno } from '../../datos'
 
 describe('ejecutar: una escritura del panel y cómo se avisa', () => {
   it('si sale bien, avisa lo hecho y devuelve true', async () => {
@@ -35,6 +35,25 @@ describe('ejecutar: una escritura del panel y cómo se avisa', () => {
     expect(ok).toBe(true)
     expect(avisar).toHaveBeenLastCalledWith('No se pudo bajar el calendario', 'Airbnb respondió 404.', 'error')
     expect(avisar).not.toHaveBeenCalledWith('Calendario sincronizado', undefined)
+  })
+})
+
+describe('fechasPorDelante: lo que la campanita cuenta de un calendario', () => {
+  const b = (id: string, desde: string, hasta: string, over: Partial<Bloqueo> = {}): Bloqueo => ({ id, unidadId: 'p1', desde, hasta, motivo: 'Airbnb', origen: 'ical', calendarioId: 'cal-1', ...over })
+
+  it('cuenta los bloqueos del calendario que todavía no terminaron: las estadías de Airbnb que ya pasaron quedan como historia, no como "fechas bloqueadas"', () => {
+    const bloqueos = [
+      b('pasada', '2026-11-10', '2026-11-14'),
+      b('sale-hoy', '2026-11-25', '2026-11-28'),
+      b('en-curso', '2026-11-26', '2026-11-30'),
+      b('futura', '2026-12-20', '2026-12-27'),
+    ]
+    expect(fechasPorDelante(bloqueos, 'cal-1', '2026-11-28')).toBe(2)
+  })
+
+  it('no cuenta los del dueño ni los de otro calendario', () => {
+    const bloqueos = [b('mio', '2026-12-01', '2026-12-03', { origen: 'dueno', calendarioId: undefined }), b('otro', '2026-12-05', '2026-12-07', { calendarioId: 'cal-2' }), b('suyo', '2026-12-10', '2026-12-12')]
+    expect(fechasPorDelante(bloqueos, 'cal-1', '2026-11-28')).toBe(1)
   })
 })
 

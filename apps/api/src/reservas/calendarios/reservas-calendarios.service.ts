@@ -233,6 +233,8 @@ export class ReservasCalendariosService {
       nuevos.push({
         businessId, modulo: c.modulo, recursoId: recurso.id, inicio: instante(e.desde, checkIn), fin: instante(e.hasta, checkOut),
         motivo: 'Airbnb', origen: 'ICAL', calendarioId: c.id, externoTipo: e.tipo, externoUid: uid,
+        // Cada corrida lo vuelve a crear mientras venga en el archivo: `createdAt` es la última vez que vino.
+        createdAt: ahora,
       });
     }
 
@@ -247,7 +249,14 @@ export class ReservasCalendariosService {
       // Se reemplaza lo que todavía no terminó y lo que vuelve a venir en el archivo. Lo que ya terminó y
       // Airbnb dejó de publicar (lo hace cuando la estadía pasa) queda como historia: sin eso, la
       // ocupación de las Estadísticas de Alquileres bajaría sola al día siguiente de cada salida.
-      await tx.reservaBloqueo.deleteMany({ where: { businessId, calendarioId: c.id, OR: [{ fin: { gt: ahora } }, { externoUid: { in: [...vistos] } }] } });
+      //
+      // Salvo lo que terminó sin que se lo viera empezado: la última vez que vino en el archivo (`createdAt`)
+      // fue antes de su entrada. Pasa cuando el calendario no se pudo bajar desde antes de la entrada hasta
+      // después de la salida, y ahí no se sabe si la estadía pasó o si se canceló en el medio. No se afirma:
+      // si pasó, sus noches vuelven con las ganancias importadas; si quedara, nadie la podría sacar.
+      const terminados = await tx.reservaBloqueo.findMany({ where: { businessId, calendarioId: c.id, fin: { lte: ahora } }, select: { id: true, inicio: true, createdAt: true } });
+      const nuncaVistos = terminados.filter((b) => b.createdAt < b.inicio).map((b) => b.id);
+      await tx.reservaBloqueo.deleteMany({ where: { businessId, calendarioId: c.id, OR: [{ fin: { gt: ahora } }, { externoUid: { in: [...vistos] } }, { id: { in: nuncaVistos } }] } });
       if (nuevos.length) await tx.reservaBloqueo.createMany({ data: nuevos });
       await tx.reservaCalendarioExterno.updateMany({ where: { id: c.id, businessId }, data: { ultimaSync: ahora, ultimoError: null } });
     }, TRANSACCION_CON_CANDADO);

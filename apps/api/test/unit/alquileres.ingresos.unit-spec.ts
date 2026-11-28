@@ -46,6 +46,16 @@ function tabla(filas: Fila[]) {
       const max = (k: string) => r.reduce<unknown>((m, f) => (m === null || (f[k] as never) > (m as never) ? f[k] : m), null);
       return { _count: { _all: r.length }, _max: { importadoEn: max('importadoEn'), salida: max('salida') } };
     }),
+    groupBy: jest.fn(async (a: { by: string[]; where?: Fila }) => {
+      const grupos = new Map<string, Fila & { _count: { _all: number } }>();
+      for (const f of de(a)) {
+        const clave = JSON.stringify(a.by.map((k) => f[k]));
+        const g = grupos.get(clave) ?? { ...Object.fromEntries(a.by.map((k) => [k, f[k]])), _count: { _all: 0 } };
+        g._count._all++;
+        grupos.set(clave, g);
+      }
+      return [...grupos.values()];
+    }),
   };
 }
 
@@ -237,7 +247,7 @@ describe('AlquileresIngresosService · listar y borrar', () => {
   const guardada = (codigo: string, entrada: string, salida: string, over: Fila = {}): Fila => ({
     id: codigo, businessId: BIZ, recursoId: P1, canal: 'airbnb', codigoExterno: codigo, entrada, salida, noches: 2, huesped: null,
     montoBruto: { toString: () => '110.5' }, comision: { toString: () => '10.5' }, limpieza: { toString: () => '0' }, montoNeto: { toString: () => '100' }, moneda: 'ARS',
-    importadoEn: new Date('2026-11-20T10:00:00.000Z'), ...over,
+    importadoEn: new Date('2026-11-20T10:00:00.000Z'), aviso: 'Cabaña del Monte', ...over,
   });
 
   it('listar devuelve las que tocan el rango, con los montos como números, y el resumen de todo', async () => {
@@ -254,11 +264,24 @@ describe('AlquileresIngresosService · listar y borrar', () => {
       id: 'SALE-EL-2', recursoId: P1, canal: 'airbnb', codigo: 'SALE-EL-2', entrada: '2026-11-28', salida: '2026-12-02', noches: 2, huesped: null,
       montoBruto: 110.5, comision: 10.5, limpieza: 0, montoNeto: 100, moneda: 'ARS',
     });
-    expect(r.resumen).toEqual({ estadias: 4, ultimaImportacion: '2026-11-25T10:00:00.000Z', hasta: '2027-01-04' });
+    expect(r.resumen).toEqual({ estadias: 4, ultimaImportacion: '2026-11-25T10:00:00.000Z', hasta: '2027-01-04', avisos: [{ nombre: 'Cabaña del Monte', recursoId: P1, estadias: 4 }] });
+  });
+
+  it('el resumen dice de qué avisos es lo importado, con su propiedad y cuántas estadías, por nombre', async () => {
+    const { svc } = armar({ ingresos: [
+      guardada('A', '2026-12-01', '2026-12-03', { aviso: 'Depto Centro', recursoId: P2 }),
+      guardada('B', '2026-12-05', '2026-12-07'),
+      guardada('C', '2026-12-08', '2026-12-09'),
+      guardada('DE-OTRO', '2026-12-10', '2026-12-12', { businessId: 'otro-negocio', aviso: 'Ajeno' }),
+    ] });
+    expect((await svc.listar(BIZ, '2026-12-01', '2026-12-31')).resumen.avisos).toEqual([
+      { nombre: 'Cabaña del Monte', recursoId: P1, estadias: 2 },
+      { nombre: 'Depto Centro', recursoId: P2, estadias: 1 },
+    ]);
   });
 
   it('sin nada importado, el resumen lo dice', async () => {
-    expect((await armar().svc.listar(BIZ, '2026-12-01', '2026-12-31')).resumen).toEqual({ estadias: 0, ultimaImportacion: null, hasta: null });
+    expect((await armar().svc.listar(BIZ, '2026-12-01', '2026-12-31')).resumen).toEqual({ estadias: 0, ultimaImportacion: null, hasta: null, avisos: [] });
   });
 
   it('un rango que no son dos fechas en orden es un 400', async () => {
@@ -279,6 +302,31 @@ describe('AlquileresIngresosService · listar y borrar', () => {
   });
 });
 
+describe('AlquileresIngresosService · borrar lo de un aviso', () => {
+  const guardada = (codigo: string, aviso: string, over: Fila = {}): Fila => ({ id: codigo, businessId: BIZ, recursoId: P1, canal: 'airbnb', codigoExterno: codigo, aviso, ...over });
+  const union = (nombreExterno: string, over: Fila = {}): Fila => ({ id: `u-${nombreExterno}`, businessId: BIZ, canal: 'airbnb', nombreExterno, recursoId: P1, ...over });
+
+  it('quita las estadías de ese aviso y olvida su unión; lo de otro aviso y lo de otro negocio no se tocan', async () => {
+    const { svc, t, audit } = armar({
+      ingresos: [guardada('A', 'Cabaña del Monte'), guardada('B', 'Cabaña del Monte'), guardada('C', 'Depto Centro', { recursoId: P2 }), guardada('DE-OTRO', 'Cabaña del Monte', { businessId: 'otro-negocio' })],
+      avisos: [union('Cabaña del Monte'), union('Depto Centro', { recursoId: P2 }), union('Cabaña del Monte', { id: 'u-otro', businessId: 'otro-negocio' })],
+    });
+    expect(await svc.borrarAviso(BIZ, 'm-1', 'airbnb', 'Cabaña del Monte')).toEqual({ ok: true, borradas: 2 });
+    expect(t.alquilerIngresoExterno.filas.map((f) => f.codigoExterno)).toEqual(['C', 'DE-OTRO']);
+    expect(t.alquilerAvisoExterno.filas.map((f) => f.id)).toEqual(['u-Depto Centro', 'u-otro']);
+    expect(audit.registrar).toHaveBeenCalledWith(expect.objectContaining({ businessId: BIZ, memberId: 'm-1', entityType: 'alquiler_ingresos', action: 'DELETE' }));
+    // El nombre del aviso no se escribe en el registro: alcanza con cuántas eran.
+    expect(JSON.stringify(audit.registrar.mock.calls)).not.toContain('Cabaña del Monte');
+  });
+
+  it('un aviso del que no hay nada importado es un 404, y no se borra nada', async () => {
+    const { svc, t } = armar({ ingresos: [guardada('A', 'Cabaña del Monte')], avisos: [union('Cabaña del Monte')] });
+    await expect(svc.borrarAviso(BIZ, 'm-1', 'airbnb', 'Otro aviso')).rejects.toThrow(NotFoundException);
+    expect(t.alquilerIngresoExterno.filas).toHaveLength(1);
+    expect(t.alquilerAvisoExterno.filas).toHaveLength(1);
+  });
+});
+
 describe('Ganancias de Airbnb · quién puede qué en el panel', () => {
   const permiso = (metodo: keyof AlquileresPanelController) => Reflect.getMetadata(PERMISSION_KEY, AlquileresPanelController.prototype[metodo] as object);
 
@@ -287,5 +335,6 @@ describe('Ganancias de Airbnb · quién puede qué en el panel', () => {
     expect(permiso('vistaPrevia')).toBe('reservas.config');
     expect(permiso('importar')).toBe('reservas.config');
     expect(permiso('borrar')).toBe('reservas.config');
+    expect(permiso('borrarAviso')).toBe('reservas.config');
   });
 });

@@ -5,7 +5,7 @@ import { CurrentBusiness } from '../common/decorators/current-business.decorator
 import { AuthContext } from '../common/types/auth-context.type';
 import { assertMemberContext } from '../common/utils/assert-member-context';
 import { AlquileresIngresosService } from './alquileres-ingresos.service';
-import { ImportarCsvDto, IngresosQueryDto, VistaPreviaCsvDto } from './dto/ingresos.dto';
+import { BorrarAvisoDto, ImportarCsvDto, IngresosQueryDto, VistaPreviaCsvDto } from './dto/ingresos.dto';
 
 // El panel de Alquileres: lo que no es una reserva del motor. Hoy, lo que el
 // alojamiento cobró por Airbnb. Usa los permisos de reservas (no suma otros):
@@ -48,5 +48,16 @@ export class AlquileresPanelController {
   borrar(@CurrentBusiness() ctx: AuthContext) {
     const m = assertMemberContext(ctx);
     return this.ingresosDeAfuera.borrarTodo(m.businessId, m.memberId, 'airbnb');
+  }
+
+  /**
+   * Borra lo importado de un solo aviso de Airbnb y olvida su unión con la propiedad. El nombre va en el
+   * cuerpo (es un POST): tiene espacios, acentos y hasta 200 caracteres, y no es para una URL.
+   */
+  @Post('ingresos/airbnb/borrar-aviso')
+  @RequirePermission('reservas.config')
+  borrarAviso(@CurrentBusiness() ctx: AuthContext, @Body() dto: BorrarAvisoDto) {
+    const m = assertMemberContext(ctx);
+    return this.ingresosDeAfuera.borrarAviso(m.businessId, m.memberId, 'airbnb', dto.nombre);
   }
 }

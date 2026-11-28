@@ -240,6 +240,40 @@ describe('ReservasCalendariosService · sincronizar', () => {
     expect(deCalendario().map((b) => b.externoUid)).toEqual(['hoy']);
   });
 
+  // ── Lo que terminó sin que se lo viera empezado: el calendario no se pudo bajar desde antes de la entrada
+  //    hasta después de la salida. No se sabe si pasó o si se canceló en el medio, así que no se afirma. ──
+  it('cada bloqueo anota cuándo vino por última vez en el archivo', async () => {
+    const { svc, deCalendario } = armar({ descarga: { ok: true, texto: ics(['a', 'Reserved', '2026-12-20', '2026-12-27']) } });
+    await svc.sincronizar(BIZ, 'cal-1', AHORA);
+    expect(deCalendario()[0].createdAt).toEqual(AHORA);
+    const despues = new Date(AHORA.getTime() + 3600_000);
+    await svc.sincronizar(BIZ, 'cal-1', despues);
+    expect(deCalendario()[0].createdAt).toEqual(despues);
+  });
+
+  it('una que terminó y que nunca se vio empezada (se canceló mientras el calendario no se podía bajar) no queda como historia', async () => {
+    // La última vez que vino en el archivo fue el 5/11, antes de su entrada del 10/11. Después el calendario falló
+    // hasta hoy (25/11), y ya no viene.
+    const nuncaVista = { ...deAirbnbViejo('dudosa', '2026-11-10', '2026-11-14', 'se-cancelo-sin-verse'), createdAt: instante('2026-11-05', 600) };
+    const { svc, deCalendario } = armar({ bloqueos: [nuncaVista], descarga: { ok: true, texto: ics(['a', 'Reserved', '2026-12-20', '2026-12-27']) } });
+    await svc.sincronizar(BIZ, 'cal-1', AHORA);
+    expect(deCalendario().map((b) => b.externoUid)).toEqual(['a']);
+  });
+
+  it('una que terminó y que se llegó a ver ya empezada queda como historia', async () => {
+    const vista = { ...deAirbnbViejo('paso', '2026-11-10', '2026-11-14', 'paso'), createdAt: instante('2026-11-12', 600) };
+    const { svc, deCalendario } = armar({ bloqueos: [vista], descarga: { ok: true, texto: ics(['a', 'Reserved', '2026-12-20', '2026-12-27']) } });
+    await svc.sincronizar(BIZ, 'cal-1', AHORA);
+    expect(deCalendario().map((b) => b.externoUid).sort()).toEqual(['a', 'paso']);
+  });
+
+  it('si el calendario no se puede bajar, la que nunca se vio empezada tampoco se toca', async () => {
+    const nuncaVista = { ...deAirbnbViejo('dudosa', '2026-11-10', '2026-11-14', 'x'), createdAt: instante('2026-11-05', 600) };
+    const { svc, deCalendario } = armar({ bloqueos: [nuncaVista], descarga: { ok: false, motivo: 'Airbnb respondió 500.' } });
+    await svc.sincronizar(BIZ, 'cal-1', AHORA);
+    expect(deCalendario()).toHaveLength(1);
+  });
+
   it('desconectar el calendario se lleva también la historia', async () => {
     const { svc, t } = armar({ bloqueos: [deAirbnbViejo('pasado', '2026-11-10', '2026-11-14', 'viejo')] });
     expect(await svc.desconectar(BIZ, 'm-1', 'cal-1')).toEqual({ ok: true, bloqueos: 1 });

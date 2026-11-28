@@ -28,6 +28,13 @@ export class ImportarCsvDto extends VistaPreviaCsvDto {
   avisos!: AvisoDto[];
 }
 
+/** El aviso de Airbnb del que se borra lo importado, con el nombre tal como vino en el archivo. */
+export class BorrarAvisoDto {
+  @IsString({ message: 'Decí de qué aviso.' })
+  @MaxLength(200)
+  nombre!: string;
+}
+
 /** El rango de días (los dos incluidos). */
 export class IngresosQueryDto {
   @Matches(RE_FECHA, { message: MENSAJE_FECHA })

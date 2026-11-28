@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
@@ -64,8 +64,8 @@ export interface IngresoExternoDto {
 
 export interface IngresosDto {
   filas: IngresoExternoDto[];
-  /** De todo lo importado del negocio, no solo del rango pedido. */
-  resumen: { estadias: number; ultimaImportacion: string | null; hasta: string | null };
+  /** De todo lo importado del negocio, no solo del rango pedido. `avisos`: de qué avisos es, cada uno con su propiedad, por nombre. */
+  resumen: { estadias: number; ultimaImportacion: string | null; hasta: string | null; avisos: { nombre: string; recursoId: string; estadias: number }[] };
 }
 
 const redondo = (n: number) => Math.round(n * 100) / 100;
@@ -231,16 +231,20 @@ export class AlquileresIngresosService {
   /** Las estadías que tocan el rango (entran hasta `hasta` y salen después de `desde`), y el resumen de todo lo importado. */
   async listar(businessId: string, desde: string, hasta: string): Promise<IngresosDto> {
     if (!esFecha(desde) || !esFecha(hasta) || hasta < desde) throw new BadRequestException('Revisá las fechas.');
-    const [filas, total] = await Promise.all([
+    const [filas, total, porAviso] = await Promise.all([
       this.prisma.alquilerIngresoExterno.findMany({ where: { businessId, entrada: { lte: hasta }, salida: { gt: desde } }, orderBy: [{ entrada: 'asc' }, { codigoExterno: 'asc' }] }),
       this.prisma.alquilerIngresoExterno.aggregate({ where: { businessId }, _count: { _all: true }, _max: { importadoEn: true, salida: true } }),
+      this.prisma.alquilerIngresoExterno.groupBy({ by: ['aviso', 'recursoId'], where: { businessId }, _count: { _all: true } }),
     ]);
     return {
       filas: filas.map((f) => ({
         id: f.id, recursoId: f.recursoId, canal: f.canal as CanalExterno, codigo: f.codigoExterno, entrada: f.entrada, salida: f.salida, noches: f.noches, huesped: f.huesped,
         montoBruto: Number(f.montoBruto), comision: Number(f.comision), limpieza: Number(f.limpieza), montoNeto: Number(f.montoNeto), moneda: f.moneda,
       })),
-      resumen: { estadias: total._count._all, ultimaImportacion: total._max.importadoEn?.toISOString() ?? null, hasta: total._max.salida ?? null },
+      resumen: {
+        estadias: total._count._all, ultimaImportacion: total._max.importadoEn?.toISOString() ?? null, hasta: total._max.salida ?? null,
+        avisos: porAviso.map((g) => ({ nombre: g.aviso, recursoId: g.recursoId, estadias: g._count._all })).sort((a, b) => a.nombre.localeCompare(b.nombre) || a.recursoId.localeCompare(b.recursoId)),
+      },
     };
   }
 
@@ -249,5 +253,22 @@ export class AlquileresIngresosService {
     const { count } = await this.prisma.alquilerIngresoExterno.deleteMany({ where: { businessId, canal } });
     await this.audit?.registrar({ businessId, memberId, entityType: 'alquiler_ingresos', entityId: canal, action: 'DELETE', changes: [{ field: 'estadias', before: `${count}`, after: null }] });
     return { ok: true, borradas: count };
+  }
+
+  /**
+   * Borra lo importado de UN aviso y olvida su unión con la propiedad: es la salida de haberlo unido a la
+   * propiedad equivocada, o de haber importado un aviso que no era del negocio ("No importar" al importar de
+   * nuevo no borra lo que ya estaba). La próxima vez que venga en un archivo, se vuelve a preguntar de qué
+   * propiedad es. El nombre del aviso sale del archivo: no se escribe en el registro.
+   */
+  async borrarAviso(businessId: string, memberId: string, canal: CanalExterno, nombre: string): Promise<{ ok: true; borradas: number }> {
+    const borradas = await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.alquilerIngresoExterno.deleteMany({ where: { businessId, canal, aviso: nombre } });
+      const union = await tx.alquilerAvisoExterno.deleteMany({ where: { businessId, canal, nombreExterno: nombre } });
+      if (count === 0 && union.count === 0) throw new NotFoundException('De ese aviso ya no hay nada importado.');
+      return count;
+    });
+    await this.audit?.registrar({ businessId, memberId, entityType: 'alquiler_ingresos', entityId: canal, action: 'DELETE', changes: [{ field: 'estadias_de_un_aviso', before: `${borradas}`, after: null }] });
+    return { ok: true, borradas };
   }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { decodificar, totalesTxt, unionesListas, unionesPropuestas } from '../configuracion/ganancias'
+import { decodificar, importadoPorAviso, totalesTxt, unionesListas, unionesPropuestas } from '../configuracion/ganancias'
 
 describe('importar ganancias de Airbnb: a qué propiedad va cada aviso', () => {
   it('unionesListas: con todos decididos devuelve la lista; si falta uno, undefined', () => {
@@ -22,6 +22,29 @@ describe('importar ganancias de Airbnb: a qué propiedad va cada aviso', () => {
 
   it('una unión guardada a una propiedad que ya no está en la lista no se propone', () => {
     expect(unionesPropuestas([{ nombre: 'A', recursoId: 'borrada' }], [{ id: 'p1' }, { id: 'p2' }])).toEqual({})
+  })
+})
+
+describe('lo que ya se importó, por aviso', () => {
+  const propiedades = [{ id: 'p1', nombre: 'Cabaña del Monte' }, { id: 'p2', nombre: 'Depto Centro' }]
+
+  it('cada aviso con el nombre de su propiedad y cuántas estadías', () => {
+    expect(importadoPorAviso([{ nombre: 'Depto céntrico', recursoId: 'p2', estadias: 3 }, { nombre: 'Cabaña con pileta', recursoId: 'p1', estadias: 12 }], propiedades)).toEqual([
+      { nombre: 'Depto céntrico', propiedad: 'Depto Centro', estadias: 3 },
+      { nombre: 'Cabaña con pileta', propiedad: 'Cabaña del Monte', estadias: 12 },
+    ])
+  })
+
+  it('un aviso unido a una propiedad que el panel ya no trae (pausada o borrada) se muestra igual, sin nombre de propiedad', () => {
+    expect(importadoPorAviso([{ nombre: 'Casa vieja', recursoId: 'borrada', estadias: 2 }], propiedades)).toEqual([{ nombre: 'Casa vieja', propiedad: null, estadias: 2 }])
+  })
+
+  it('si un aviso quedó repartido entre dos propiedades, es una sola fila con todas sus estadías', () => {
+    expect(importadoPorAviso([{ nombre: 'A', recursoId: 'p1', estadias: 2 }, { nombre: 'A', recursoId: 'p2', estadias: 1 }], propiedades)).toEqual([{ nombre: 'A', propiedad: 'Cabaña del Monte', estadias: 3 }])
+  })
+
+  it('una API que todavía no manda los avisos (el front sale unos minutos antes) no rompe: no hay lista', () => {
+    expect(importadoPorAviso(undefined, propiedades)).toEqual([])
   })
 })
 

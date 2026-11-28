@@ -37,6 +37,8 @@ export interface Ganancias {
   importar(texto: string, avisos: UnionDeAviso[]): Promise<ImportadoApi>
   /** Borra todo lo importado, y vuelve a cargar el panel. */
   borrar(): Promise<void>
+  /** Borra lo importado de un solo aviso de Airbnb y olvida su unión con la propiedad, y vuelve a cargar el panel. */
+  borrarAviso(nombre: string): Promise<void>
 }
 
 /** Lo que escribe el panel: las mismas firmas que el almacén de la demo. */
