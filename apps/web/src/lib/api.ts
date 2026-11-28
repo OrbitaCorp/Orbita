@@ -836,7 +836,7 @@ export type ApiSubscription = {
   grantReason: string | null
   // Precio congelado de una campaña: cuánto paga por mes y cuántos cobros a
   // ese precio le quedan. null si no tiene.
-  frozen?: { amount: number; chargesLeft: number } | null
+  frozen?: { amount: number; chargesLeft: number; amountBase?: number; amountAdvanced?: number } | null
 }
 
 export function panelGetSubscription() {

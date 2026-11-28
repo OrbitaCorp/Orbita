@@ -522,6 +522,13 @@ export default function Suscripcion() {
     const cortesiaPorVencer = !!cortesia?.porVencer
     const puedeEjecutarPago = !cancelada && (venciendo || cortesiaPorVencer)
     const planMostrado = sub && esPlanKey(sub.nextPlan ?? sub.plan) ? (sub.nextPlan ?? sub.plan) as PlanKey : null
+    const montoCongeladoMostrado = sub?.frozen
+        ? planMostrado === 'mensualAvanzado'
+            ? (sub.frozen.amountAdvanced ?? sub.frozen.amount)
+            : planMostrado === 'mensual'
+                ? (sub.frozen.amountBase ?? sub.frozen.amount)
+                : sub.frozen.amount
+        : null
     // El bloque de activación ya trae el selector con "Base + Avanzado": mientras se
     // ve, la tarjeta del paquete de más abajo NO ofrece activarlo (era la misma
     // acción dos veces) y queda solo como explicación de qué suma.
@@ -581,7 +588,7 @@ export default function Suscripcion() {
                             pierda sin saberlo al elegir semestral o anual. */}
                         {sub.frozen && !cancelada && (
                             <p style={{ fontSize: 12.5, color: 'var(--color-body)', margin: '10px 0 0', lineHeight: 1.5 }}>
-                                Tenés el precio congelado: <strong style={{ color: 'var(--color-text)' }}>${sub.frozen.amount.toLocaleString('es-AR')} por mes</strong> en
+                                Tenés el precio congelado: <strong style={{ color: 'var(--color-text)' }}>${(montoCongeladoMostrado ?? sub.frozen.amount).toLocaleString('es-AR')} por mes</strong> en
                                 {' '}{sub.frozen.chargesLeft === 1 ? 'tu próximo cobro' : `tus próximos ${sub.frozen.chargesLeft} cobros`} del plan mensual.
                                 Después pasás al precio de lista. Con un plan semestral o anual no se aplica.
                             </p>
