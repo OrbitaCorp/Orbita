@@ -106,17 +106,17 @@ describe('Marketing → Leads: semilla y reglas de negocio', () => {
         update: updateMock,
       },
       platformAdmin: {
-        findUnique: jest.fn().mockResolvedValue({ name: 'Mili' }),
+        findUnique: jest.fn().mockResolvedValue({ name: 'Mateo' }),
       },
     };
     const svc = new LeadsService(prisma as never);
 
-    await svc.actualizar('admin-mili', 'lead-1', { contactado: true });
+    await svc.actualizar('admin-mateo', 'lead-1', { contactado: true });
     expect(updateMock).toHaveBeenCalledWith({
       where: { id: 'lead-1' },
       data: expect.objectContaining({
         contactado: true,
-        contactadoPor: 'Mili',
+        contactadoPor: 'Mateo',
         estado: 'CONTACTADO',
       }),
     });
