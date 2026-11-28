@@ -4415,4 +4415,46 @@ ${comoQuedo('alquileres', ['Lo importado, por aviso · 1280', 'ganancias-por-avi
       'apps/web/src/modules/alquileres/admin/configuracion/GananciasAirbnb.tsx:1',
     ],
   }),
+  entrada({
+    modulo: 'alquileres', fecha: F28N, slug: 'canchas-panel-real', tipo: 'tarea', quien: 'Alan',
+    titulo: 'Canchas C1: un negocio real por hora, creado desde Superadmin y con su panel guardando',
+    foco: 'El segundo modo de Alquileres empieza el mismo camino que la estadía: Superadmin ya crea negocios por hora (canchas, salas, boxes) y su panel guarda en la API canchas, extras, horario, reglas, turnos a mano y días bloqueados.',
+    que: `**Qué se puede hacer ahora.** En Superadmin, "Crear negocio de Alquileres" ofrece también los seis rubros por hora (complejo de canchas, salas de ensayo, boxes, estudio, coworking, sala de reuniones). El negocio nace oculto de buscadores, con cortesía y abierto todos los días de 9 a 24. Su dueño entra al panel y guarda en la base:
+
+- **Canchas** (o salas, boxes): crear, editar y quitar, cada una con su precio por hora.
+- **Extras**, **Reglas de reserva** (cómo se arma un turno y hasta cuándo se cancela) y **Pagos y señas**.
+- **Horarios**, que en el panel real es una sección propia, y ahí mismo la dirección del complejo.
+- **Un turno a mano**, de uno o varios turnos seguidos, con extras. El total lo calcula el servidor.
+- **Días bloqueados**, en una cancha o en todas. Bloquear o desbloquear todas es una sola operación, con un solo aviso.
+
+Registrar la seña o el saldo, marcar realizada y cancelar ya andaban: no dependen del modo.
+
+**Lo que se decidió** (diseño \`docs/superpowers/specs/2026-11-28-alquileres-canchas-design.md\`, § 6):
+
+- **Un largo de turno y un horario para todo el complejo**, como la demo. Un complejo con fútbol (60 minutos) y pádel (90) todavía no se configura bien: es lo primero de la etapa siguiente a los precios.
+- **El turno y los extras son del negocio** y viven en la config de reservas (un negocio nuevo no tiene ninguna cancha). A cada cancha se copian al guardar, porque el motor los quiere por cancha.
+- **Lo que se guarda es el precio de un turno, redondeado a cien.** El dueño carga el precio por hora; si el turno no dura una hora, Canchas dice al lado cuánto sale. Así el total que muestra el panel y el que cobra el servidor son siempre el mismo número (probado con 37.500 la hora y turnos de 90 minutos: $56.300 el turno).
+- **"Precios por horario" no aparece en el panel real** hasta que el servidor sepa calcularlo (etapa C3). Tampoco Mensajes, Calendarios, Datos del negocio ni Equipo.
+- **La seña, como en la estadía:** la reserva queda pendiente hasta que el dueño la registra.
+
+**Dos cosas que salieron al probar.**
+
+- **Guardar varias veces seguidas dejaba el panel sin poder recargar.** Cada guardado volvía a pedir todo el panel: en el negocio de prueba (800 reservas) eran unos 16 pedidos, y la API corta a los 60 por minuto. Ahora las reservas se piden de a 500 y no se vuelven a pedir cuando lo guardado no las toca (la config, lo que se alquila, un bloqueo). Vale también para la estadía. **Queda sin resolver:** cada cambio de una reserva (agendar, registrar una seña) sigue siendo una carga completa, unos 12 pedidos en ese negocio: aguanta unas cuatro por minuto. Para un mostrador con movimiento hay que traer solo lo que cambió; va antes de ofrecerle canchas a un negocio real.
+- **Un guardado que falla por la mitad** (se crearon dos canchas de tres) recarga y avisa "Se guardó una parte": antes, volver a guardar duplicaba lo que ya había entrado. Vale para la estadía también.
+
+**Lo que no entra todavía:** salones, precios por horario, "no vino", mover un turno, turnos fijos, bloquear por horas, y el sitio público de un negocio por hora (etapa C2). La seña estimada antes de reservar puede diferir en menos de $50 de la del servidor (pasa igual en la estadía).
+
+**Verificado:** tests primero en cada pieza. En el panel real local contra dev, con el negocio de prueba \`canchas-prueba\`, a 1280 y a 390: agregar y quitar una cancha, cambiar el horario y la dirección, pasar el turno a 90 minutos y volver, agregar un extra, agendar dos turnos seguidos con un extra (total del panel $77.000, el mismo que devolvió la API), registrar la seña, cancelar, y bloquear y desbloquear un día en todas las canchas. Sin errores de la API, sin scroll horizontal, y dev quedó como estaba. La demo de canchas y el panel real de la estadía, sin cambios. **Sin verificar:** crear el negocio por hora desde Superadmin (tiene sus tests; en producción lo crea Alan), y nada de esto está en producción todavía.
+
+${comoQuedo('alquileres', ['Canchas, en el panel real · 1280', 'canchas-panel-real-1280.webp'], ['Canchas, en el panel real · 390', 'canchas-panel-real-390.webp'], ['Horarios y la dirección · 1280', 'canchas-horarios-1280.webp'])}`,
+    archivos: [
+      'apps/api/src/platform/negocios-alquileres.service.ts:14',
+      'apps/web/src/modules/superadmin/negocioAlquileres.ts:7',
+      'apps/web/src/modules/alquileres/datos/origen/escribir.ts:66',
+      'apps/web/src/modules/alquileres/datos/origen/api.ts:197',
+      'apps/web/src/modules/alquileres/datos/origen/mapear.ts:267',
+      'apps/web/src/modules/alquileres/admin/navegacion.ts:61',
+      'apps/web/src/modules/alquileres/admin/configuracion/Horarios.tsx:1',
+    ],
+  }),
 ]
