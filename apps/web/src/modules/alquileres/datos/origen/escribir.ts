@@ -8,7 +8,8 @@
 // servidor (precio por noche × noches, o precio del turno × turnos).
 import type { ConectarCalendario, CrearBloqueo, CrearDesdePanel, GuardarConfig, GuardarRecurso, HorarioSemanal, Reserva as ReservaApi, Reservar } from '@/lib/reservasApi/tipos'
 import type { Extra } from '@/lib/reservas/precio'
-import { precioDelTurno, type Apertura, type Bloqueo, type CalendarioExterno, type Cliente, type NegocioAlquiler, type Propiedad, type Reserva, type Unidad } from '../index'
+import { sumarDias } from '@/lib/reservas/fechas'
+import { precioDelTurno, type Apertura, type Bloqueo, type CalendarioExterno, type Cliente, type NegocioAlquiler, type Propiedad, type Reserva, type TipoAlquiler, type Unidad } from '../index'
 
 /** Una propiedad como recurso ALOJAMIENTO: lo que el servidor usa para reservar va en sus campos; lo descriptivo, en `datos`. */
 export function recursoDePropiedad(p: Propiedad, orden: number): GuardarRecurso {
@@ -168,20 +169,33 @@ export function configDeCambio(cambio: Partial<NegocioAlquiler>, actual?: Actual
   return Object.keys(c).length > 1 ? c : null
 }
 
-/** Una reserva cargada a mano en el panel, como pedido a la API. */
-export function pedidoDeReserva(r: Reserva, cliente: Cliente): CrearDesdePanel {
-  if (!r.entrada || !r.salida) throw new Error('Por ahora el panel guarda solo estadías por noche.')
+/**
+ * Una reserva cargada a mano en el panel, como pedido a la API. `tipo` es el
+ * modo del negocio: una estadía va con entrada y salida; un turno de cancha,
+ * con el día, la hora y cuánto dura en total (turnos × largo del turno). Los
+ * salones todavía no se guardan.
+ */
+export function pedidoDeReserva(r: Reserva, cliente: Cliente, tipo: TipoAlquiler = 'estadia'): CrearDesdePanel {
+  if (tipo === 'bloque') throw new Error('Por ahora el panel no guarda reservas de salones.')
   const nota = r.nota?.trim()
-  return {
-    modulo: 'ALQUILERES',
+  const comun = {
+    modulo: 'ALQUILERES' as const,
     recursoId: r.unidadId,
-    fecha: r.entrada,
-    fechaHasta: r.salida,
     cliente: { nombre: cliente.nombre, ...(cliente.telefono ? { telefono: cliente.telefono } : {}), ...(cliente.email ? { email: cliente.email } : {}) },
     ...(nota ? { notaInterna: nota } : {}),
+    estado: r.estado === 'confirmada' ? 'CONFIRMADA' as const : 'PENDIENTE' as const,
+  }
+  if (tipo === 'cancha') {
+    if (!r.fecha || r.inicio === undefined || r.fin === undefined || r.fin <= r.inicio) throw new Error('Elegí el día y el horario.')
+    return { ...comun, fecha: r.fecha, inicioMinutos: r.inicio, duracionMinutos: r.fin - r.inicio, ...(r.extras.length ? { extras: r.extras } : {}) }
+  }
+  if (!r.entrada || !r.salida) throw new Error('Por ahora el panel guarda solo estadías por noche.')
+  return {
+    ...comun,
+    fecha: r.entrada,
+    fechaHasta: r.salida,
     // Cuántos vienen va en el campo libre de la reserva, no mezclado con la nota.
     ...(r.huespedes ? { datos: { huespedes: r.huespedes } } : {}),
-    estado: r.estado === 'confirmada' ? 'CONFIRMADA' : 'PENDIENTE',
   }
 }
 
@@ -219,6 +233,16 @@ export function bloqueoParaApi(b: Bloqueo, propiedad: Pick<Propiedad, 'checkIn' 
     minutoHasta: propiedad?.checkOut ?? 10 * 60,
     motivo: b.motivo,
   }
+}
+
+/**
+ * Bloquear una cancha (o una sala, un box) por día entero: el panel lo guarda
+ * como [desde, hasta), con `hasta` ya libre. Sin minutos, el servidor toma de
+ * las 00:00 del primer día a las 24:00 del último.
+ */
+export function bloqueoDeDia(b: Bloqueo): CrearBloqueo {
+  const ultimo = sumarDias(b.hasta, -1)
+  return { modulo: 'ALQUILERES', recursoId: b.unidadId, fechaDesde: b.desde, ...(ultimo > b.desde ? { fechaHasta: ultimo } : {}), motivo: b.motivo }
 }
 
 /** El id de la API de un bloqueo del panel (uno de todo el negocio se muestra como "<id>:<unidad>", ver mapear.ts). */

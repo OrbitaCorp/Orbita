@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import type { Recurso, Reserva as ReservaApi } from '@/lib/reservasApi/tipos'
+import type { Bloqueo as BloqueoApi, Recurso, Reserva as ReservaApi } from '@/lib/reservasApi/tipos'
 import { precioTurnosSeguidos } from '@/lib/reservas/precio'
 import { NEGOCIOS_DEMO, precioDelTurno, type Bloqueo, type Propiedad, type Reserva, type Unidad } from '../../index'
-import { bloqueoParaApi, calendarioParaApi, cambiosDeCanchas, cambiosDePropiedades, configDeCambio, horarioDeApertura, idDeBloqueo, pasosDeCambio, pedidoDeReserva, pedidoDelSitio, recursoDeCancha, recursoDePropiedad } from '../escribir'
-import { aperturaDeHorario, propiedadDeApi, unidadDeApi } from '../mapear'
+import { bloqueoDeDia, bloqueoParaApi, calendarioParaApi, cambiosDeCanchas, cambiosDePropiedades, configDeCambio, horarioDeApertura, idDeBloqueo, pasosDeCambio, pedidoDeReserva, pedidoDelSitio, recursoDeCancha, recursoDePropiedad } from '../escribir'
+import { aperturaDeHorario, bloqueosDeApi, propiedadDeApi, unidadDeApi } from '../mapear'
 
 const PROP: Propiedad = { ...NEGOCIOS_DEMO.estadia.propiedades[0], id: 'p1', nombre: 'Cabaña Arrayán', modalidad: 'noche', checkIn: 900, checkOut: 600, tarifa: { precioNoche: 85000, temporadas: [], finDeSemanaPct: 0, limpieza: 0, minNoches: 2 } }
 
@@ -242,5 +242,44 @@ describe('configDeCambio: lo que es de un negocio por hora', () => {
   })
   it('sin saber qué hay guardado no toca datos: ni el turno, ni los extras, ni la dirección', () => {
     expect(configDeCambio({ duracionMin: 90, extras: [LUZ], direccion: 'Av. Brasil 120' })).toBeNull()
+  })
+})
+
+describe('pedidoDeReserva: un turno de cancha', () => {
+  const ANA = { id: 'c1', nombre: 'Ana', telefono: '0000 55-1101' }
+  const turno = (o: Partial<Reserva> = {}): Reserva => ({ id: 'n1', unidadId: 'u1', clienteId: 'c1', estado: 'confirmada', creada: '2026-12-01', fecha: '2026-12-05', inicio: 1260, fin: 1380, extras: ['e1'], total: 83000, sena: 0, senaPagada: false, saldoPagado: false, ...o })
+
+  it('va con el día, la hora, la duración total y los extras; el precio lo pone el servidor', () => {
+    const p = pedidoDeReserva(turno(), ANA, 'cancha')
+    expect(p).toEqual({ modulo: 'ALQUILERES', recursoId: 'u1', fecha: '2026-12-05', inicioMinutos: 1260, duracionMinutos: 120, extras: ['e1'], cliente: { nombre: 'Ana', telefono: '0000 55-1101' }, estado: 'CONFIRMADA' })
+    expect(p).not.toHaveProperty('precio')
+  })
+  it('sin extras no manda la lista; con seña sin pagar nace pendiente; la nota va como nota interna', () => {
+    const p = pedidoDeReserva(turno({ extras: [], estado: 'pendiente', sena: 20000, nota: ' Traen pecheras ' }), ANA, 'cancha')
+    expect(p).not.toHaveProperty('extras')
+    expect(p.estado).toBe('PENDIENTE')
+    expect(p.notaInterna).toBe('Traen pecheras')
+  })
+  it('sin día o sin horario no hay pedido', () => {
+    expect(() => pedidoDeReserva(turno({ fecha: undefined }), ANA, 'cancha')).toThrow('Elegí el día y el horario.')
+    expect(() => pedidoDeReserva(turno({ inicio: 1380, fin: 1380 }), ANA, 'cancha')).toThrow('Elegí el día y el horario.')
+  })
+  it('un salón todavía no se guarda desde el panel real', () => {
+    expect(() => pedidoDeReserva(turno(), ANA, 'bloque')).toThrow('Por ahora el panel no guarda reservas de salones.')
+  })
+})
+
+describe('bloqueoDeDia: bloquear una cancha', () => {
+  const b = (o: Partial<Bloqueo> = {}): Bloqueo => ({ id: 'b', unidadId: 'u1', desde: '2026-12-05', hasta: '2026-12-06', motivo: 'Lluvia', origen: 'dueno', ...o })
+
+  it('un día: el día entero, sin minutos (el servidor lo toma de 00:00 a 24:00)', () => {
+    expect(bloqueoDeDia(b())).toEqual({ modulo: 'ALQUILERES', recursoId: 'u1', fechaDesde: '2026-12-05', motivo: 'Lluvia' })
+  })
+  it('varios días seguidos: hasta el último día incluido', () => {
+    expect(bloqueoDeDia(b({ hasta: '2026-12-08' }))).toEqual({ modulo: 'ALQUILERES', recursoId: 'u1', fechaDesde: '2026-12-05', fechaHasta: '2026-12-07', motivo: 'Lluvia' })
+  })
+  it('ida y vuelta: el bloqueo que crea el servidor (de 00:00 a 24:00 de Argentina) se lee como ese día', () => {
+    const delServidor = { id: 'b1', modulo: 'ALQUILERES', recursoId: 'u1', inicio: '2026-12-05T03:00:00.000Z', fin: '2026-12-06T03:00:00.000Z', motivo: 'Lluvia', origen: 'DUENO' } as BloqueoApi
+    expect(bloqueosDeApi([delServidor], ['u1'])[0]).toMatchObject({ id: 'b1', unidadId: 'u1', desde: '2026-12-05', hasta: '2026-12-06', motivo: 'Lluvia', origen: 'dueno' })
   })
 })
