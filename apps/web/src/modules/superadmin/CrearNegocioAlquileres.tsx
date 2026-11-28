@@ -3,7 +3,7 @@
 // El alta pública tiene Alquileres en "Próximamente": mientras tanto esta es la
 // forma de tener un negocio real para probar el panel y el sitio en
 // producción. El negocio nace oculto de buscadores, con cortesía y con la
-// contraseña del dueño que se elige acá. Por ahora, solo alojamiento por noche (plan: docs/superpowers/plans/2026-11-23-alquileres-en-produccion.md).
+// contraseña del dueño que se elige acá. Por ahora, alojamiento por noche y alquiler por hora; los salones vienen después (planes: docs/superpowers/plans/2026-11-23-alquileres-en-produccion.md y 2026-11-28-alquileres-canchas-c1.md).
 import { useState, type FormEvent } from 'react'
 import { ArrowRight, Check, Copy } from 'lucide-react'
 import { platformApi } from '@/lib/platform/api'
@@ -72,7 +72,7 @@ export default function CrearNegocioAlquileres({ onCerrar }: { onCerrar: () => v
   return (
     <ModalShell title="Crear negocio de Alquileres" onClose={onCerrar} cerrarAlClickAfuera={false} ancho={520}>
       <form onSubmit={enviar} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <p style={{ margin: 0, fontSize: 13, color: 'var(--color-muted)', lineHeight: 1.5 }}>Nace oculto de buscadores y con cortesía. Por ahora, alojamiento por noche.</p>
+        <p style={{ margin: 0, fontSize: 13, color: 'var(--color-muted)', lineHeight: 1.5 }}>Nace oculto de buscadores y con cortesía. Por ahora, alojamiento por noche o alquiler por hora.</p>
         <Field label="Nombre del negocio">
           <input style={inputStyle} value={f.nombre} maxLength={80} autoFocus aria-invalid={!!ver('nombre')}
             onChange={e => set({ nombre: e.target.value, ...(subTocado ? {} : { subdominio: aSubdominio(e.target.value) }) })} />
