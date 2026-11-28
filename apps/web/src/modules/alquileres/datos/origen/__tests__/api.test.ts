@@ -59,10 +59,47 @@ describe('tramosDeFechas', () => {
 
 describe('reservasEntre', () => {
   it('trae todas las páginas de un tramo', async () => {
-    panel.agenda.mockResolvedValueOnce(pagina(100, 130)).mockResolvedValueOnce(pagina(30, 130))
+    panel.agenda.mockResolvedValueOnce(pagina(500, 630)).mockResolvedValueOnce(pagina(130, 630))
     const rs = await reservasEntre('2026-11-01', '2026-11-30')
-    expect(rs).toHaveLength(130)
-    expect(panel.agenda).toHaveBeenNthCalledWith(2, expect.objectContaining({ modulo: 'ALQUILERES', page: 2, limit: 100 }))
+    expect(rs).toHaveLength(630)
+    // De a 500, el máximo que acepta la API: un complejo con historial son pocos pedidos por carga.
+    expect(panel.agenda).toHaveBeenNthCalledWith(2, expect.objectContaining({ modulo: 'ALQUILERES', page: 2, limit: 500 }))
+  })
+  it('un tramo con menos de una página es un solo pedido', async () => {
+    panel.agenda.mockResolvedValue(pagina(120, 120))
+    await reservasEntre('2026-11-01', '2026-11-30')
+    expect(panel.agenda).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('volver a traer el panel sin pedir de nuevo las reservas', () => {
+  it('con las reservas que ya tenía, cargarApi no le pide la agenda a la API y trae lo demás', async () => {
+    const { datos } = await conCabana()
+    panel.agenda.mockClear()
+    panel.config.mockClear()
+    const otra = await cargarApi('2026-11-23', datos.reservasApi)
+    expect(panel.agenda).not.toHaveBeenCalled()
+    expect(panel.config).toHaveBeenCalledTimes(1)
+    expect(otra.reservas).toEqual(datos.reservas)
+    expect(otra.clientes).toEqual(datos.clientes)
+  })
+
+  it('guardar la configuración, lo que se alquila o un bloqueo no vuelve a pedir las reservas; reservar o cambiar una reserva, sí', async () => {
+    const { datos, e, recargar } = await conCabana()
+    await e.configurar('estadia', { senaPct: 50 })
+    expect(recargar).toHaveBeenLastCalledWith({ sinReservas: true })
+    await e.configurar('estadia', { propiedades: [{ ...datos.negocio.propiedades[0], nombre: 'Otra' }] })
+    expect(recargar).toHaveBeenLastCalledWith({ sinReservas: true })
+    await e.agregarBloqueo('estadia', { id: 'l', unidadId: 'p1', desde: '2026-12-20', hasta: '2026-12-23', motivo: 'Uso propio', origen: 'dueno' })
+    expect(recargar).toHaveBeenLastCalledWith({ sinReservas: true })
+    await e.quitarBloqueo('estadia', 'abc')
+    expect(recargar).toHaveBeenLastCalledWith({ sinReservas: true })
+
+    await e.cambiarReserva('x1', { estado: 'cancelada' })
+    expect(recargar).toHaveBeenLastCalledWith()
+    panel.crear.mockResolvedValue({ id: 'nueva', sena: 0 })
+    await e.reservar('estadia', { id: 'n1', unidadId: 'p1', clienteId: 'k', estado: 'confirmada', creada: '2026-11-23', entrada: '2026-12-10', salida: '2026-12-13', extras: [], total: 255000, sena: 0, senaPagada: false, saldoPagado: false }, { id: 'k', nombre: 'Leo', telefono: '' })
+    expect(recargar).toHaveBeenLastCalledWith()
   })
 })
 

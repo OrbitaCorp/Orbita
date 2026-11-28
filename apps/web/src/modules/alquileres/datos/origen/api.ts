@@ -25,7 +25,7 @@
 // las reglas (cómo se arma un turno, hasta cuándo se cancela), la seña, turnos
 // a mano y días bloqueados. El turno y los extras son del negocio: viven en
 // la config y se copian a cada cancha. Los salones todavía no escriben.
-import { useCallback, useEffect, useEffectEvent, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 // panelGetBusiness y no getBusiness: getBusiness manda el token del alta (onboarding), no el de la sesión del panel.
 import { panelGetBusiness } from '@/lib/api'
 import { panel } from '@/lib/reservasApi/cliente'
@@ -43,7 +43,8 @@ export const DIAS_ATRAS = 186
 export const DIAS_ADELANTE = 186
 /** Cuántos días entran en un pedido del listado: la API acepta hasta 93 (MAX_DIAS_LISTADO en reservas.service.ts). */
 export const DIAS_POR_PEDIDO = 90
-const POR_PAGINA = 100
+/** Cuántas reservas por pedido: el máximo que acepta la API. Con 100, un complejo con historial eran diez pedidos por carga. */
+const POR_PAGINA = 500
 
 /** Los tramos de hasta `porTramo` días (desde y hasta incluidos) que cubren el rango. Igual que en Turnos. */
 export function tramosDeFechas(desde: ISO, hasta: ISO, porTramo = DIAS_POR_PEDIDO): [ISO, ISO][] {
@@ -84,8 +85,14 @@ export type CargaApi = Pick<DatosPanelAlquiler, 'tipo' | 'negocio' | 'reservas' 
   resumenDeGanancias: ResumenDeGanancias | null
 }
 
-/** Todo lo que el panel necesita del negocio con sesión. Sin config de Alquileres, el negocio todavía no lo usa. */
-export async function cargarApi(hoy: ISO): Promise<CargaApi> {
+/**
+ * Todo lo que el panel necesita del negocio con sesión. Sin config de Alquileres, el negocio todavía no lo usa.
+ *
+ * `reservasYaTraidas`: las reservas de la carga anterior, para no volver a pedirlas cuando lo que se acaba de
+ * guardar no las toca (la config, lo que se alquila, un bloqueo). Cada carga completa son varios pedidos y la
+ * API corta a los 60 por minuto: guardando tres o cuatro cosas seguidas el panel se quedaba sin poder recargar.
+ */
+export async function cargarApi(hoy: ISO, reservasYaTraidas?: ReservaApi[]): Promise<CargaApi> {
   const desde = sumarDias(hoy, -DIAS_ATRAS)
   const hasta = sumarDias(hoy, DIAS_ADELANTE)
   const [negocio, config, recursosTodos, servicios, bloqueos, reservasApi, calendarios] = await Promise.all([
@@ -95,7 +102,7 @@ export async function cargarApi(hoy: ISO): Promise<CargaApi> {
     panel.recursos('ALQUILERES', true),
     panel.servicios('ALQUILERES'),
     panel.bloqueos('ALQUILERES', desde, hasta),
-    reservasEntre(desde, hasta),
+    reservasYaTraidas ? Promise.resolve(reservasYaTraidas) : reservasEntre(desde, hasta),
     // Si la API todavía no tiene calendarios (un 404: el front se despliega unos minutos antes), el panel
     // carga igual. Cualquier otra falla no se esconde como "no hay calendarios": la carga falla y se reintenta.
     panel.calendarios('ALQUILERES').catch((e: unknown) => { if ((e as { status?: number } | null)?.status === 404) return []; throw e }),
@@ -149,6 +156,9 @@ async function traerDeNuevo(recargar: () => Promise<void>, titulo = 'Se guardó,
   }
 }
 
+/** Volver a traer el panel. `sinReservas`: lo guardado no toca las reservas, así que no se vuelven a pedir. */
+export type Traer = (o?: { sinReservas?: boolean }) => Promise<void>
+
 /**
  * Varias escrituras seguidas que forman un solo "guardar". Si falla la primera,
  * es un rechazo común (no se guardó nada). Si falla una después de que otra ya
@@ -156,7 +166,7 @@ async function traerDeNuevo(recargar: () => Promise<void>, titulo = 'Se guardó,
  * con lo que quedó guardado: una cancha recién creada ya tiene su id de la API,
  * y volver a guardar no la duplica) y se avisa que se guardó una parte.
  */
-function enOrden(traer: () => Promise<void>) {
+function enOrden(traer: Traer) {
   let hechas = 0
   return {
     get hizoAlgo() { return hechas > 0 },
@@ -184,8 +194,10 @@ function enOrden(traer: () => Promise<void>) {
  * lo que falla es volver a traer, o se guardó solo una parte, falla con un
  * HechoConAviso (ver traerDeNuevo y enOrden).
  */
-export function escriturasDe(d: CargaApi, traer: () => Promise<void>): Escrituras & Required<Pick<DatosPanelAlquiler, 'agregarBloqueos' | 'quitarBloqueos'>> {
-  const recargar = () => traerDeNuevo(traer)
+export function escriturasDe(d: CargaApi, traer: Traer): Escrituras & Required<Pick<DatosPanelAlquiler, 'agregarBloqueos' | 'quitarBloqueos'>> {
+  // Después de tocar una reserva se trae todo de nuevo; después de lo demás, todo menos las reservas.
+  const recargar = () => traerDeNuevo(() => traer())
+  const recargarSinReservas = () => traerDeNuevo(() => traer({ sinReservas: true }))
   const sinSalones = () => { if (d.tipo === 'bloque') throw new Error(SIN_SALONES) }
   const soloEstadia = () => { if (d.tipo !== 'estadia') throw new Error(SOLO_ESTADIA) }
   /** Un bloqueo como lo quiere la API: en la estadía, de la hora de entrada a la de salida; por hora, el día entero. */
@@ -236,7 +248,7 @@ export function escriturasDe(d: CargaApi, traer: () => Promise<void>): Escritura
       const w = enOrden(traer)
       const hizoAlgo = d.tipo === 'cancha' ? await configurarCanchas(cambio, w) : await configurarEstadia(cambio, w)
       if (!hizoAlgo) throw new Error(NO_SE_GUARDA)
-      await recargar()
+      await recargarSinReservas()
     },
     reservar: async (_tipo, r, cliente) => {
       sinSalones()
@@ -261,24 +273,24 @@ export function escriturasDe(d: CargaApi, traer: () => Promise<void>): Escritura
     agregarBloqueo: async (_tipo, b) => {
       sinSalones()
       await panel.crearBloqueo(bloqueo(b))
-      await recargar()
+      await recargarSinReservas()
     },
     // Varios de una (un día en todas las canchas): un pedido por cada uno y una sola recarga.
     agregarBloqueos: async (_tipo, bs) => {
       sinSalones()
       const w = enOrden(traer)
       for (const b of bs) await w.correr(() => panel.crearBloqueo(bloqueo(b)))
-      await recargar()
+      await recargarSinReservas()
     },
     quitarBloqueo: async (_tipo, id) => {
       await panel.borrarBloqueo(idDeBloqueo(id))
-      await recargar()
+      await recargarSinReservas()
     },
     // Varios de una. Un bloqueo de todo el negocio se muestra una vez por unidad ("<id>:<unidad>"): se borra una sola vez.
     quitarBloqueos: async (_tipo, ids) => {
       const w = enOrden(traer)
       for (const id of [...new Set(ids.map(idDeBloqueo))]) await w.correr(() => panel.borrarBloqueo(id))
-      await recargar()
+      await recargarSinReservas()
     },
     // Los bloqueos no viajan: los arma el servidor al bajar el calendario.
     agregarCalendario: async (_tipo, c) => {
@@ -340,10 +352,12 @@ export const origenApi: OrigenAlquileres = {
     const [estado, setEstado] = useState<{ datos: CargaApi | null; error: string | null }>({ datos: null, error: null })
     const [intento, setIntento] = useState(0)
     const cargar = useEffectEvent(() => cargarApi(hoyReal()))
+    // Las reservas de la última carga: lo que se guarda sin tocarlas no las vuelve a pedir.
+    const ultimasReservas = useRef<ReservaApi[] | null>(null)
     useEffect(() => {
       let vivo = true
       cargar().then(
-        datos => { if (vivo) setEstado({ datos, error: null }) },
+        datos => { if (vivo) { ultimasReservas.current = datos.reservasApi; setEstado({ datos, error: null }) } },
         (e: unknown) => { if (vivo) setEstado({ datos: null, error: mensajeDe(e) }) },
       )
       return () => { vivo = false }
@@ -351,7 +365,12 @@ export const origenApi: OrigenAlquileres = {
     const reintentar = useCallback(() => { setEstado({ datos: null, error: null }); setIntento(n => n + 1) }, [])
     // Después de escribir: se trae todo de nuevo sin pasar por la silueta (lo que hay sigue a la vista).
     const [version, setVersion] = useState(0)
-    const recargar = useCallback(async () => { const datos = await cargarApi(hoyReal()); setEstado({ datos, error: null }); setVersion(v => v + 1) }, [])
+    const recargar = useCallback<Traer>(async o => {
+      const datos = await cargarApi(hoyReal(), o?.sinReservas ? ultimasReservas.current ?? undefined : undefined)
+      ultimasReservas.current = datos.reservasApi
+      setEstado({ datos, error: null })
+      setVersion(v => v + 1)
+    }, [])
     const datos = estado.datos ?? VACIO
     return {
       tipo: datos.tipo, negocio: datos.negocio, reservas: datos.reservas, clientes: datos.clientes,
