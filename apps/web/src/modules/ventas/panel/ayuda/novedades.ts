@@ -42,6 +42,28 @@ export interface Novedad {
 
 export const NOVEDADES: readonly Novedad[] = [
     {
+        id: '2026-11-ordenar-catalogo',
+        etiqueta: 'Nuevo',
+        modulo: 'Productos',
+        titulo: 'Elegí en qué orden aparecen tus productos en cada categoría',
+        descripcion: 'Ahora podés ordenar las fotos de tu catálogo por categoría desde el botón "Ordenar catálogo" en Productos: arrastrá cada producto o usá las flechas para mostrar primero lo que más querés destacar.',
+        puntos: [
+            'Arrastrá las fotos o movelas con las flechas y el botón "Enviar primero"',
+            'Cada categoría guarda su propio orden sin mezclar el resto del catálogo',
+            'Se refleja al instante en tu tienda y también al filtrar por categoría en el panel',
+        ],
+        imagenes: [
+            {
+                src: '/novedades/ordenar-catalogo.svg',
+                epigrafe: 'Grilla visual para ordenar los productos de cada categoría',
+            },
+        ],
+        irA: {
+            texto: 'Ir a Productos',
+            seccion: 'catalogo',
+        },
+    },
+    {
         // Le aparece a todos los dueños: sin el paquete, el botón lleva a
         // Avanzado con las tarjetas bloqueadas y "Ver qué incluye".
         id: '2026-11-tematicas-promos',
