@@ -89,7 +89,7 @@ export function whereDelListado(businessId: string, query: Pick<FindProductsQuer
   // `status` reventaría el enum de Prisma.
   const filtroEstado: Prisma.ProductWhereInput =
     query.status === 'OUT_OF_STOCK'
-      ? { variants: { every: { OR: [{ deletedAt: { not: null } }, { showStock: true, stock: { every: { quantity: 0 } } }] } } } // las de stock en blanco (vidriera) y las borradas no cuentan
+      ? { variants: { every: { OR: [{ deletedAt: { not: null } }, { isActive: false }, { showStock: true, stock: { every: { quantity: 0 } } }] } } } // las de stock en blanco (vidriera), inactivas y borradas no cuentan
       : query.status
         ? { status: query.status }
         : {};
@@ -105,7 +105,7 @@ export function whereDelListado(businessId: string, query: Pick<FindProductsQuer
       ? {
           OR: [
             { name: { contains: query.search, mode: 'insensitive' as const } },
-            { variants: { some: { deletedAt: null, sku: { contains: query.search, mode: 'insensitive' as const } } } },
+            { variants: { some: { deletedAt: null, isActive: true, sku: { contains: query.search, mode: 'insensitive' as const } } } },
           ],
         }
       : {}),
@@ -137,7 +137,16 @@ export class ProductsService {
         where,
         include: {
           category: { select: { name: true } },
-          variants: { where: { deletedAt: null }, select: { id: true, showStock: true, stock: { select: { quantity: true } } } },
+          options: { select: { id: true } },
+          variants: {
+            where: { deletedAt: null, isActive: true },
+            select: {
+              id: true,
+              showStock: true,
+              stock: { select: { quantity: true } },
+              optionValues: { select: { optionValueId: true } },
+            },
+          },
           // Se traen todas (no `take:1` filtrado por isPrimary): si el producto
           // es puramente de variantes y nunca se marcó una principal a mano,
           // igual hay que poder resolver una — ver pickPrimaryImageUrl().
@@ -150,30 +159,35 @@ export class ProductsService {
     ]);
 
     return {
-      data: products.map((p) => ({
-        id: p.id,
-        name: p.name,
-        description: p.description,
-        categoryId: p.categoryId,
-        categoryName: p.category?.name ?? null,
-        basePrice: Number(p.basePrice),
-        comparePrice: p.comparePrice ? Number(p.comparePrice) : null,
-        cost: p.cost ? Number(p.cost) : null,
-        status: p.status,
-        isFeatured: p.isFeatured,
-        totalStock: p.variants.reduce((sum, v) => sum + v.stock.reduce((s, st) => s + st.quantity, 0), 0),
-        // false = ninguna variante tiene el stock cargado (vidriera): el panel muestra "—" en vez de "0".
-        showStock: p.variants.some((v) => v.showStock),
-        byOrder: p.byOrder,
-        variantCount: p.variants.length,
-        primaryImageUrl: pickPrimaryImageUrl(p.images),
-        // Todas las fotos (no solo la principal), en el mismo orden de
-        // preferencia que pickPrimaryImageUrl — para el carrusel de la vista
-        // en grilla del panel (navegar entre fotos de un producto sin abrir
-        // el detalle).
-        images: orderedImageUrls(p.images),
-        createdAt: p.createdAt.toISOString(),
-      })),
+      data: products.map((p) => {
+        const variantesVisibles = p.options.length > 0
+          ? p.variants.filter((v) => v.optionValues.length > 0)
+          : p.variants;
+        return {
+          id: p.id,
+          name: p.name,
+          description: p.description,
+          categoryId: p.categoryId,
+          categoryName: p.category?.name ?? null,
+          basePrice: Number(p.basePrice),
+          comparePrice: p.comparePrice ? Number(p.comparePrice) : null,
+          cost: p.cost ? Number(p.cost) : null,
+          status: p.status,
+          isFeatured: p.isFeatured,
+          totalStock: variantesVisibles.reduce((sum, v) => sum + v.stock.reduce((s, st) => s + st.quantity, 0), 0),
+          // false = ninguna variante tiene el stock cargado (vidriera): el panel muestra "—" en vez de "0".
+          showStock: variantesVisibles.some((v) => v.showStock),
+          byOrder: p.byOrder,
+          variantCount: p.options.length > 0 ? variantesVisibles.length : Math.min(variantesVisibles.length, 1),
+          primaryImageUrl: pickPrimaryImageUrl(p.images),
+          // Todas las fotos (no solo la principal), en el mismo orden de
+          // preferencia que pickPrimaryImageUrl — para el carrusel de la vista
+          // en grilla del panel (navegar entre fotos de un producto sin abrir
+          // el detalle).
+          images: orderedImageUrls(p.images),
+          createdAt: p.createdAt.toISOString(),
+        };
+      }),
       total,
       page,
       limit,
@@ -621,7 +635,7 @@ export class ProductsService {
       select: {
         status: true,
         cost: true,
-        variants: { where: { deletedAt: null }, select: { price: true, stock: { select: { quantity: true } } } },
+        variants: { where: { deletedAt: null, isActive: true }, select: { price: true, stock: { select: { quantity: true } } } },
       },
     });
 
@@ -1105,7 +1119,7 @@ export class ProductsService {
       where: { id, businessId, deletedAt: null },
       include: {
         variants: {
-          where: { deletedAt: null },
+          where: { deletedAt: null, isActive: true },
           select: {
             stock: { select: { quantity: true } },
           },

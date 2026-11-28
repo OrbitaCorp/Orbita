@@ -1,18 +1,19 @@
 import { useState, useRef } from 'react'
 import { useRouter } from 'next/router'
 import { Mail, Lock, Eye, ArrowLeft, CheckCircle, XCircle } from 'lucide-react'
-import { TIENDA } from '@/lib/storefront/mock'
 import { useAuth } from '@/hooks/useAuth'
 import { AuthError } from '@/lib/auth/authClient'
 import { currentSlug, storefrontBase } from '@/lib/tenant'
+import { useNombreTienda } from './useNombreTienda'
 
 type Step = 'email' | 'code' | 'password' | 'done'
 
-export default function ForgotPassword() {
+export default function ForgotPassword({ __storeMeta = null }: { __storeMeta?: { nombre?: string | null } | null } = {}) {
   const router = useRouter()
   const { forgotPassword, verifyResetCode, resetPassword } = useAuth()
   const slug = (router.query.slug as string | undefined) ?? currentSlug() ?? ''
   const base = storefrontBase(slug)
+  const nombreTienda = useNombreTienda(slug, __storeMeta?.nombre)
 
   const [step, setStep] = useState<Step>('email')
   const [email, setEmail] = useState('')
@@ -135,7 +136,7 @@ export default function ForgotPassword() {
             Recuperar contraseña
           </h1>
           <p style={{ fontSize: 14, color: 'var(--color-muted)', textAlign: 'center', margin: '0 0 24px' }}>
-            en {TIENDA.nombre}
+            {nombreTienda ? `en ${nombreTienda}` : 'en la tienda'}
           </p>
           <Divider />
 

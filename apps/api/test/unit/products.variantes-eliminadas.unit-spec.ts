@@ -274,7 +274,7 @@ describe('ProductsService: eliminación y cambio de variantes', () => {
     });
   });
 
-  it('findAll, findOne, stats y updateStatus filtran variantes con deletedAt: null', async () => {
+  it('findAll, findOne, stats y updateStatus filtran variantes con deletedAt: null (y activas en findAll/stats/updateStatus)', async () => {
     const existing = makeExistingProduct();
     const prisma = {
       product: {
@@ -292,7 +292,7 @@ describe('ProductsService: eliminación y cambio de variantes', () => {
     expect(prisma.product.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         include: expect.objectContaining({
-          variants: expect.objectContaining({ where: { deletedAt: null } }),
+          variants: expect.objectContaining({ where: { deletedAt: null, isActive: true } }),
         }),
       }),
     );
@@ -310,7 +310,7 @@ describe('ProductsService: eliminación y cambio de variantes', () => {
     expect(prisma.product.findMany).toHaveBeenLastCalledWith(
       expect.objectContaining({
         select: expect.objectContaining({
-          variants: expect.objectContaining({ where: { deletedAt: null } }),
+          variants: expect.objectContaining({ where: { deletedAt: null, isActive: true } }),
         }),
       }),
     );
@@ -319,9 +319,45 @@ describe('ProductsService: eliminación y cambio de variantes', () => {
     expect(prisma.product.findFirst).toHaveBeenLastCalledWith(
       expect.objectContaining({
         include: expect.objectContaining({
-          variants: expect.objectContaining({ where: { deletedAt: null } }),
+          variants: expect.objectContaining({ where: { deletedAt: null, isActive: true } }),
         }),
       }),
     );
+  });
+
+  it('findAll calcula variantCount ignorando huérfanas sin optionValues en productos con opciones', async () => {
+    const prisma = {
+      product: {
+        count: jest.fn().mockResolvedValue(1),
+        findMany: jest.fn().mockResolvedValue([
+          {
+            id: PROD_ID,
+            name: 'Remera',
+            description: null,
+            categoryId: CAT_ID,
+            category: { name: 'Remeras' },
+            basePrice: 38000,
+            comparePrice: null,
+            cost: 15000,
+            status: 'PUBLISHED',
+            isFeatured: false,
+            byOrder: false,
+            options: [{ id: OPT_TALLE }],
+            variants: [
+              { id: VAR_M, showStock: true, stock: [{ quantity: 4 }], optionValues: [{ optionValueId: VAL_M }] },
+              { id: 'huerfana', showStock: true, stock: [{ quantity: 0 }], optionValues: [] },
+            ],
+            images: [],
+            createdAt: new Date('2026-11-27T00:00:00.000Z'),
+          },
+        ]),
+      },
+      $transaction: jest.fn(async (ops: any[]) => Promise.all(ops)),
+    };
+    const svc = new ProductsService(prisma as any, {} as any, {} as any);
+
+    const res = await svc.findAll(BIZ, {});
+    expect(res.data[0].variantCount).toBe(1);
+    expect(res.data[0].totalStock).toBe(4);
   });
 });
