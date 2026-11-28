@@ -43,6 +43,24 @@ export async function ejecutar(accion: () => void | Promise<void>, avisar: Avisa
 export const fechasPorDelante = (bloqueos: Bloqueo[], calendarioId: string, hoy: ISO) =>
   bloqueos.filter(b => b.origen === 'ical' && deCalendario(b, calendarioId) && b.hasta > hoy).length
 
+/**
+ * De a una escritura por vez: mientras una está en curso (va a la API y vuelve a cargar), otra no arranca y
+ * devuelve false. Sin esto, un doble clic en "Guardar cambios" mandaba dos veces lo mismo, y una cancha o
+ * una propiedad nueva se creaba dos veces. Solo para el panel real: en la demo cada escritura es al instante.
+ */
+export function unaPorVez(): <T>(accion: () => Promise<T>) => Promise<T | false> {
+  let enCurso = false
+  return async accion => {
+    if (enCurso) return false
+    enCurso = true
+    try {
+      return await accion()
+    } finally {
+      enCurso = false
+    }
+  }
+}
+
 /** Lo que dice la campanita de un calendario conectado: que está al día, o que no se pudo bajar y por qué. */
 export function avisoDeCalendario(c: CalendarioExterno, o: { fechas: number; propiedad: string; cuando: string }): Pick<AvisoNav, 'tono' | 'titulo' | 'detalle' | 'cuando'> {
   if (c.error) return { tono: 'aviso', titulo: `${c.nombre}: no se pudo sincronizar`, detalle: [o.propiedad, c.error].filter(Boolean).join(' · '), cuando: o.cuando }

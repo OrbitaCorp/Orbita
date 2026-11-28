@@ -26,7 +26,7 @@ import { DIAS_CORTOS, MESES_CORTOS, diaSemana, fechaCorta, hhmm, partes, rangoTx
 import { pesos } from '@/lib/reservas/precio'
 import { AHORA, HOY, capital, clientePorId, cuenta, duracionEstadiaTxt, fechaDeReserva, palabrasDe, reservasDelDia, rolDe, rubroPorKey, tituloEvento, unidadPorId, unidadesDe, type Bloqueo, type NegocioAlquiler, type Reserva } from '../datos'
 import { hace } from '../datos/textos'
-import { avisoDeCalendario, ejecutar, fechasPorDelante } from './acciones'
+import { avisoDeCalendario, ejecutar, fechasPorDelante, unaPorVez } from './acciones'
 import { useOrigenAlquileres } from '../datos/origen'
 import { ruta } from '../storefront/Sitio'
 import { debeCorregirRuta, resolverRuta, seccionesDe, type TabConfiguracion, type Vista } from './navegacion'
@@ -191,7 +191,9 @@ export default function Panel() {
   // cuando terminó: "guardado" si salió bien, o el motivo de la API si no (un 409, una regla del negocio).
   const conflictosDeAirbnb = negocio.calendariosExternos.flatMap(c => c.conflictos ?? [])
   // Devuelve si quedó hecho, para la pantalla que necesita saberlo (acciones.ts).
-  const hacer = (accion: () => void | Promise<void>, texto?: string, detalle?: string) => ejecutar(accion, avisar, { real, texto, detalle })
+  // Con la API, de a una por vez: un doble clic en Guardar no manda dos veces lo mismo (acciones.ts).
+  const [deAUna] = useState(() => unaPorVez())
+  const hacer = (accion: () => void | Promise<void>, texto?: string, detalle?: string) => (real ? deAUna(() => ejecutar(accion, avisar, { real, texto, detalle })) : ejecutar(accion, avisar, { real, texto, detalle }))
   const onGuardar = (cambio: Partial<NegocioAlquiler>, texto?: string, detalle?: string) => { void hacer(() => n.configurar(tipo, cambio), texto ?? 'Cambios guardados', detalle) }
   const cambiar = (id: string, cambio: Partial<Reserva>, texto?: string) => { void hacer(() => n.cambiarReserva(id, cambio), texto) }
   const reservar = (x: Reserva, c: Parameters<typeof n.reservar>[2]) => void hacer(() => n.reservar(tipo, x, c), x.meses ? 'Contrato agendado' : 'Reserva agendada', real ? 'Ya figura en la agenda.' : 'Ya figura en la agenda y en Mis reservas.')
@@ -214,6 +216,15 @@ export default function Panel() {
       avisos={cargando ? [] : avisos} busqueda={busqueda} buscar={`Buscar ${palabras.clientes === 'eventos' ? 'eventos' : palabras.clientes}, reservas o secciones`} usuario={usuario} cargando={cargando}>
       <EstiloPanelAlquileres />
       {n.soloLectura && !n.error && <div style={{ marginBottom: 16 }}><Nota tono="info"><span>Prueba con la API: lo que cambies acá todavía no se guarda.</span></Nota></div>}
+      {/* Un guardado que falló por la mitad dejó canchas con el turno o los extras de antes: se dice, y se termina con un toque. */}
+      {real && !n.error && !cargando && (n.canchasPendientes ?? 0) > 0 && (
+        <div style={{ marginBottom: 16 }}>
+          <Nota tono="aviso">
+            <span style={{ flex: 1, minWidth: 0 }}><b>{cuenta(n.canchasPendientes ?? 0, `${palabras.unidad} quedó`, `${palabras.unidades} quedaron`)} con el turno o los extras de antes.</b> Un guardado no llegó a terminar: hasta que termine, ahí no se van a poder cargar reservas bien.</span>
+            <button type="button" className="rv-btn rv-btn--sm" onClick={() => onGuardar({})}>Terminar de guardar</button>
+          </Nota>
+        </div>
+      )}
       {n.error ? (
         <Vacio titulo="No pudimos traer los datos del panel" texto={n.error} accion={<button type="button" className="rv-btn rv-btn--sm" onClick={n.reintentar}>Reintentar</button>} />
       ) : cargando ? <SkeletonVista forma={FORMAS[vista]} nombre={nombreVista} /> : (

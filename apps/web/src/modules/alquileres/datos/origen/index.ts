@@ -69,6 +69,11 @@ export interface DatosPanelAlquiler extends Escrituras {
    */
   agregarBloqueos?: (tipo: TipoAlquiler, bs: Bloqueo[]) => Promise<void>
   quitarBloqueos?: (tipo: TipoAlquiler, ids: string[]) => Promise<void>
+  /**
+   * Solo con la API, en un negocio por hora: cuántas canchas no tienen el turno o los extras del negocio (un
+   * guardado que falló por la mitad). Cualquier guardado las termina de reescribir; el panel lo avisa arriba.
+   */
+  canchasPendientes?: number
 }
 
 export interface OrigenAlquileres {

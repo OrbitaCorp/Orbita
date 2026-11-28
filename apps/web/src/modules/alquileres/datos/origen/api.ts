@@ -29,7 +29,7 @@ import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 // panelGetBusiness y no getBusiness: getBusiness manda el token del alta (onboarding), no el de la sesión del panel.
 import { panelGetBusiness } from '@/lib/api'
 import { panel } from '@/lib/reservasApi/cliente'
-import type { Reserva as ReservaApi } from '@/lib/reservasApi/tipos'
+import type { Recurso, Reserva as ReservaApi } from '@/lib/reservasApi/tipos'
 import { sumarDias, type ISO } from '@/lib/reservas/fechas'
 import { NEGOCIOS_DEMO, cuenta, type Bloqueo } from '../index'
 import { calendarioDeApi, clientesDeReservas, fechaArgentina, ingresoDeApi, negocioDeApi, reservaDeApi, soloPorNoche, tipoDeRecurso, tipoDeRubro } from './mapear'
@@ -79,6 +79,8 @@ export async function reservasEntre(desde: ISO, hasta: ISO): Promise<ReservaApi[
 /** Lo que trae una carga: lo que el panel dibuja y, para escribir, las reservas tal como las tiene la API. */
 export type CargaApi = Pick<DatosPanelAlquiler, 'tipo' | 'negocio' | 'reservas' | 'clientes'> & {
   reservasApi: ReservaApi[]
+  /** Lo que se alquila hoy (los recursos activos del modo), tal como los tiene la API: de ahí se sabe si una cancha quedó con el turno de antes. */
+  recursosApi: Recurso[]
   /** El campo libre de la config, tal como está guardado: al escribir se conserva lo que el panel no toca. */
   datosConfig: Record<string, unknown> | null
   /** Lo importado de Airbnb, en resumen. null si el negocio no es de estadía o la API todavía no tiene esa ruta. */
@@ -132,6 +134,7 @@ export async function cargarApi(hoy: ISO, reservasYaTraidas?: ReservaApi[]): Pro
     reservas: delModo.map(r => reservaDeApi(r, tipo)).filter(r => r !== null),
     clientes: clientesDeReservas(delModo),
     reservasApi: delModo,
+    recursosApi: recursos,
     datosConfig: config.datos ?? null,
     resumenDeGanancias: ganancias?.resumen ?? null,
   }
@@ -156,6 +159,24 @@ async function traerDeNuevo(recargar: () => Promise<void>, titulo = 'Se guardó,
   }
 }
 
+/** Si una cancha, como está guardada, tiene ese turno y esos extras. */
+function alDia(r: Recurso, turno: Turno, extras: unknown): boolean {
+  const suyos = r.datos && typeof r.datos === 'object' ? (r.datos as Record<string, unknown>).extras ?? [] : []
+  return r.duracionMinutos === turno.duracionMin && r.pasoMinutos === turno.pasoMin && r.maximoSeguidos === turno.maxFranjas && JSON.stringify(suyos) === JSON.stringify(extras)
+}
+
+/**
+ * Las canchas que no tienen el turno o los extras del negocio. El turno y los extras son del negocio y se
+ * copian a cada cancha (el motor los quiere ahí): si un guardado falla por la mitad, algunas quedan con los
+ * de antes, y en esas el servidor rechaza un turno del largo nuevo o no cobra un extra nuevo. Cualquier
+ * guardado las termina de reescribir (configurarCanchas), y el panel lo avisa mientras haya alguna.
+ */
+export function canchasDesfasadas(d: Pick<CargaApi, 'tipo' | 'negocio' | 'recursosApi'>): string[] {
+  if (d.tipo !== 'cancha') return []
+  const n = d.negocio
+  return d.recursosApi.filter(r => !alDia(r, { duracionMin: n.duracionMin, pasoMin: n.pasoMin, maxFranjas: n.maxFranjas }, n.extras)).map(r => r.id)
+}
+
 /** Volver a traer el panel. `sinReservas`: lo guardado no toca las reservas, así que no se vuelven a pedir. */
 export type Traer = (o?: { sinReservas?: boolean }) => Promise<void>
 
@@ -177,10 +198,13 @@ function enOrden(traer: Traer) {
         return r
       } catch (e) {
         if (hechas === 0) throw e
-        // Lo guardado sigue guardado aunque no se pueda volver a traer.
-        await traer().catch(() => undefined)
         const motivo = e instanceof Error && e.message ? e.message : 'Algo no se pudo guardar.'
-        throw new HechoConAviso('Se guardó una parte', `${motivo} Revisá cómo quedó y volvé a guardar lo que falte.`)
+        // Lo guardado sigue guardado aunque no se pueda volver a traer. Pero sin volver a traer, el formulario
+        // sigue con lo nuevo sin su id de la API: ahí lo que hay que hacer es recargar, no volver a guardar.
+        const trajo = await traer().then(() => true, () => false)
+        throw new HechoConAviso('Se guardó una parte', trajo
+          ? `${motivo} Revisá cómo quedó y volvé a guardar lo que falte.`
+          : `${motivo} No pudimos actualizar la pantalla: recargá la página antes de volver a guardar, así no se duplica lo que ya entró.`)
       }
     },
   }
@@ -210,20 +234,21 @@ export function escriturasDe(d: CargaApi, traer: Traer): Escrituras & Required<P
     if (config) await w.correr(() => panel.guardarConfig(config))
     const turno: Turno = { duracionMin: cambio.duracionMin ?? n.duracionMin, pasoMin: cambio.pasoMin ?? n.pasoMin, maxFranjas: cambio.maxFranjas ?? n.maxFranjas }
     const extras = cambio.extras ?? n.extras
-    // Si cambió algo que es de todas (cómo se arma un turno, los extras), todas se reescriben: el precio del
-    // turno depende de su largo, y el motor saca de cada cancha el precio de un extra.
-    const deTodas = turno.duracionMin !== n.duracionMin || turno.pasoMin !== n.pasoMin || turno.maxFranjas !== n.maxFranjas || JSON.stringify(extras) !== JSON.stringify(n.extras)
-    if (cambio.unidades || deTodas) {
-      const lista = cambio.unidades ?? n.unidades
-      const c = cambiosDeCanchas(n.unidades, lista)
-      const orden = (id: string) => lista.findIndex(u => u.id === id)
-      const nuevas = new Set(c.crear.map(u => u.id))
-      const aEditar = deTodas ? lista.filter(u => !nuevas.has(u.id)) : c.editar
-      for (const u of c.crear) await w.correr(() => panel.crearRecurso(recursoDeCancha(u, orden(u.id), turno, extras)))
-      for (const u of aEditar) await w.correr(() => panel.editarRecurso(u.id, recursoDeCancha(u, orden(u.id), turno, extras)))
-      for (const id of c.borrar) await w.correr(() => panel.borrarRecurso(id))
-    }
-    return !!config || !!cambio.unidades || deTodas
+    // Se reescriben las que cambiaron en el formulario y las que, como están guardadas, no tienen el turno y
+    // los extras que valen: todas si eso es lo que cambió (el precio del turno depende de su largo, y el motor
+    // saca de cada cancha el precio de un extra), y las que quedaron atrás si un guardado anterior falló por la
+    // mitad. Así volver a guardar siempre termina lo que faltaba.
+    const lista = cambio.unidades ?? n.unidades
+    const c = cambiosDeCanchas(n.unidades, lista)
+    const orden = (id: string) => lista.findIndex(u => u.id === id)
+    const guardada = new Map(d.recursosApi.map(r => [r.id, r]))
+    const cambiaron = new Set(c.editar.map(u => u.id))
+    const nuevas = new Set(c.crear.map(u => u.id))
+    const aEditar = lista.filter(u => { const r = guardada.get(u.id); return !nuevas.has(u.id) && (cambiaron.has(u.id) || (!!r && !alDia(r, turno, extras))) })
+    for (const u of c.crear) await w.correr(() => panel.crearRecurso(recursoDeCancha(u, orden(u.id), turno, extras)))
+    for (const u of aEditar) await w.correr(() => panel.editarRecurso(u.id, recursoDeCancha(u, orden(u.id), turno, extras)))
+    for (const id of c.borrar) await w.correr(() => panel.borrarRecurso(id))
+    return !!config || !!cambio.unidades || aEditar.length > 0
   }
 
   const configurarEstadia = async (cambio: Parameters<Escrituras['configurar']>[1], w: ReturnType<typeof enOrden>): Promise<boolean> => {
@@ -262,11 +287,13 @@ export function escriturasDe(d: CargaApi, traer: Traer): Escrituras & Required<P
     cambiarReserva: async (id, cambio) => {
       const actual = d.reservasApi.find(x => x.id === id)
       if (!actual) throw new Error('Esa reserva ya no está. Recargá la página.')
+      // Si el pago entra y el paso siguiente falla, se recarga: reintentar con lo viejo anotaría el pago dos veces.
+      const w = enOrden(traer)
       for (const paso of pasosDeCambio(actual, cambio)) {
-        if (paso.tipo === 'pago') await panel.pago(id, { monto: paso.monto, metodo: METODO })
-        else if (paso.tipo === 'confirmar') await panel.confirmar(id)
-        else if (paso.tipo === 'completar') await panel.completar(id)
-        else await panel.cancelar(id)
+        if (paso.tipo === 'pago') await w.correr(() => panel.pago(id, { monto: paso.monto, metodo: METODO }))
+        else if (paso.tipo === 'confirmar') await w.correr(() => panel.confirmar(id))
+        else if (paso.tipo === 'completar') await w.correr(() => panel.completar(id))
+        else await w.correr(() => panel.cancelar(id))
       }
       await recargar()
     },
@@ -341,7 +368,7 @@ export function gananciasDe(d: CargaApi, recargar: () => Promise<void>): Gananci
 }
 
 /** Mientras llega lo de verdad, el panel muestra su silueta: lo de abajo no se ve, solo le da forma. */
-const VACIO: CargaApi = { tipo: 'cancha', negocio: { ...NEGOCIOS_DEMO.cancha, nombre: '', unidades: [], salones: [], propiedades: [], bloqueos: [], equipo: [] }, reservas: [], clientes: [], reservasApi: [], datosConfig: null, resumenDeGanancias: null }
+const VACIO: CargaApi = { tipo: 'cancha', negocio: { ...NEGOCIOS_DEMO.cancha, nombre: '', unidades: [], salones: [], propiedades: [], bloqueos: [], equipo: [] }, reservas: [], clientes: [], reservasApi: [], recursosApi: [], datosConfig: null, resumenDeGanancias: null }
 
 const hoyReal = () => fechaArgentina(new Date().toISOString())
 const mensajeDe = (e: unknown) => (e instanceof Error && e.message ? e.message : 'No pudimos traer los datos del panel.')
@@ -377,6 +404,7 @@ export const origenApi: OrigenAlquileres = {
       listo: estado.datos !== null, error: estado.error, reintentar, soloLectura: false, version,
       ...escriturasDe(datos, recargar),
       ganancias: gananciasDe(datos, recargar),
+      canchasPendientes: canchasDesfasadas(datos).length,
     }
   },
 }

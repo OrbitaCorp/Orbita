@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { avisoDeCalendario, ejecutar, fechasPorDelante } from '../acciones'
+import { avisoDeCalendario, ejecutar, fechasPorDelante, unaPorVez } from '../acciones'
 import { HechoConAviso } from '../../datos/origen/aviso'
 import type { Bloqueo, CalendarioExterno } from '../../datos'
 
@@ -35,6 +35,27 @@ describe('ejecutar: una escritura del panel y cómo se avisa', () => {
     expect(ok).toBe(true)
     expect(avisar).toHaveBeenLastCalledWith('No se pudo bajar el calendario', 'Airbnb respondió 404.', 'error')
     expect(avisar).not.toHaveBeenCalledWith('Calendario sincronizado', undefined)
+  })
+})
+
+describe('unaPorVez: un doble clic en Guardar no manda dos veces lo mismo', () => {
+  it('mientras una escritura está en curso, otra no arranca; cuando termina, la siguiente sí', async () => {
+    const turno = unaPorVez()
+    let soltar: (v: boolean) => void = () => undefined
+    const lenta = vi.fn(() => new Promise<boolean>(r => { soltar = r }))
+    const primera = turno(lenta)
+    const segunda = turno(lenta)
+    await expect(segunda).resolves.toBe(false)
+    expect(lenta).toHaveBeenCalledTimes(1)
+    soltar(true)
+    await expect(primera).resolves.toBe(true)
+    await expect(turno(async () => true)).resolves.toBe(true)
+  })
+
+  it('si la escritura tira, el turno se libera igual', async () => {
+    const turno = unaPorVez()
+    await expect(turno(async () => { throw new Error('se rompió') })).rejects.toThrow('se rompió')
+    await expect(turno(async () => true)).resolves.toBe(true)
   })
 })
 

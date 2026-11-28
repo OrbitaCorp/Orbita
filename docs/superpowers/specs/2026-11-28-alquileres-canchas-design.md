@@ -211,7 +211,13 @@ aparece en la agenda del panel, y con el enlace personal la ves y la cancelás.
 - Reservar: en un paso (`POST /reservar`, con los extras y clave de idempotencia), como la estadía.
   Si el horario se ocupó mientras tanto (409), se vuelve al paso del horario con la disponibilidad
   al día.
-- La dirección y el mapa salen de `datos.publico.direccion`; sin dirección, no se muestran.
+- La dirección y el mapa salen de `datos.publico.direccion`; sin dirección, no se muestran. Hoy
+  `negocioDelSitio` (`mapear.ts`) pisa la dirección con la de la primera propiedad, que en un negocio
+  por hora queda vacía: hay que corregirlo acá (lo marcó la revisión de C1).
+- Anotado en la revisión de C1, para resolver en esta etapa: después de guardar la config o un bloqueo
+  el panel ya no vuelve a pedir las reservas, así que una reserva que entra por el sitio no aparece en
+  la agenda hasta que se toca una reserva o se recarga. Con el sitio reservando, las reservas se
+  vuelven a pedir si pasaron unos minutos desde la última vez.
 - `/mi-reserva/<token>`: ver y cancelar según la política. Reprogramar desde ahí sigue pendiente,
   igual que en la estadía.
 - El flujo es el de la demo: cancha → día y horario → extras → datos. Buscar por horario es de C4.
