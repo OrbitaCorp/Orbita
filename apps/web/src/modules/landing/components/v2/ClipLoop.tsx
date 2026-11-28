@@ -10,7 +10,7 @@ import { createPortal } from 'react-dom';
 
 const R2 = 'https://pub-4c590787fd69461f8d464b91d826c1b4.r2.dev/home/clips';
 // ?v=: subirlo cuando se rehacen los clips con el mismo nombre (R2 los sirve con caché)
-const V = 5;
+const V = 6;
 export const clipSrc = (n: string) => ({ video: `${R2}/${n}.mp4?v=${V}`, portada: `${R2}/${n}.jpg?v=${V}` });
 
 
