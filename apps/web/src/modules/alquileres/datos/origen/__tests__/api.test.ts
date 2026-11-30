@@ -14,7 +14,7 @@ vi.mock('@/lib/reservasApi/cliente', () => ({ panel }))
 vi.mock('../alquileresApi', () => ({ alquileresPanel }))
 vi.mock('@/lib/api', () => ({ panelGetBusiness }))
 
-import { DIAS_POR_PEDIDO, armarCarga, canchasDesfasadas, cargarApi, conReservas, escriturasDe, gananciasDe, modoDeRecarga, origenApi, reservasEntre, traerCrudo, tramosDeFechas } from '../api'
+import { DIAS_POR_PEDIDO, armarCarga, canchasDesfasadas, cargarApi, conReservas, escriturasDe, gananciasDe, hayQueRefrescar, modoDeRecarga, origenApi, reservasEntre, traerCrudo, tramosDeFechas } from '../api'
 import { HechoConAviso } from '../aviso'
 import type { Bloqueo, Propiedad, Reserva as ReservaPanel } from '../../index'
 
@@ -141,6 +141,15 @@ describe('tocar una reserva no vuelve a pedir el panel: se usa la que devolvió 
     expect(modoDeRecarga({ sinReservas: true }, 'estadia', 121_000)).toBe('completa')
     // Todavía no hay nada traído (no debería pasar): todo.
     expect(modoDeRecarga({ reservas: [r('a')] }, null, FRESCO)).toBe('completa')
+  })
+
+  it('hayQueRefrescar: al volver a la pestaña, solo con el panel cargado y más de dos minutos desde la última carga completa', () => {
+    expect(hayQueRefrescar(true, 121_000, true)).toBe(true)
+    expect(hayQueRefrescar(true, 60_000, true)).toBe(false)
+    // La pestaña sigue escondida: no se pide nada.
+    expect(hayQueRefrescar(false, 500_000, true)).toBe(false)
+    // Todavía no cargó (o falló la carga): de eso se ocupa "Reintentar".
+    expect(hayQueRefrescar(true, 500_000, false)).toBe(false)
   })
 
   it('agendar un turno pasa la reserva que devolvió la API (la del pago, si se anotó la seña)', async () => {

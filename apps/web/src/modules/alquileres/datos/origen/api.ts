@@ -227,6 +227,14 @@ export function canchasDesfasadas(d: Pick<CargaApi, 'tipo' | 'negocio' | 'recurs
 }
 
 /**
+ * Si al volver a la pestaña del panel conviene traer todo de nuevo: con la pestaña a la vista, el panel ya
+ * cargado y la última carga completa más vieja que la vara de `modoDeRecarga`. Así una reserva que entró por
+ * el sitio aparece en la agenda sin que el dueño tenga que recargar la página.
+ */
+export const hayQueRefrescar = (visible: boolean, msDesdeLaCompleta: number, cargado: boolean): boolean =>
+  visible && cargado && msDesdeLaCompleta > RESERVAS_FRESCAS_MS
+
+/**
  * Volver a traer el panel después de escribir. Sin opciones, todo.
  * - `sinReservas`: lo guardado no toca las reservas, así que no se vuelven a pedir.
  * - `reservas`: las reservas que esta escritura cambió, como las devolvió la API: se cambian en el lugar.
@@ -479,6 +487,15 @@ export const origenApi: OrigenAlquileres = {
       crudo.current = nuevo
       setEstado({ datos: armarCarga(nuevo), error: null })
       setVersion(v => v + 1)
+    }, [])
+    // Al volver a la pestaña después de un rato: se trae todo de nuevo, sin silueta. Si falla, queda lo que había.
+    const alVolver = useEffectEvent(() => {
+      if (hayQueRefrescar(document.visibilityState === 'visible', Date.now() - ultimaCompleta.current, crudo.current !== null)) void recargar().catch(() => undefined)
+    })
+    useEffect(() => {
+      const escuchar = () => alVolver()
+      document.addEventListener('visibilitychange', escuchar)
+      return () => document.removeEventListener('visibilitychange', escuchar)
     }, [])
     const datos = estado.datos ?? VACIO
     return {
