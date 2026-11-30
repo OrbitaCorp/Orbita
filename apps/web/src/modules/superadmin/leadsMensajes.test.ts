@@ -8,7 +8,9 @@ import {
   generarBloquesTienda,
   guionRecomendadoParaLead,
   seleccionarTandaDelDia,
+  tiendaRecomendadaParaLead,
   whatsappConTexto,
+  type TiendaEjemplo,
 } from './leadsMensajes'
 
 function leadBase(overrides: Partial<MarketingLead> = {}): MarketingLead {
@@ -99,7 +101,7 @@ describe('leadsMensajes', () => {
     )
     expect(otro.bloques[2]).toContain('catálogo online')
 
-    // Verifica que ninguno de los 10 guiones use frases descartadas ni competidores
+    // Verifica que ninguno de los guiones use frases descartadas ni competidores
     for (const meta of CATALOGO_GUIONES_TIENDA) {
       const generado = generarBloquesTienda(leadBase(), meta.tipo)
       const textoCompleto = generado.bloques.join(' ').toLowerCase()
@@ -109,6 +111,48 @@ describe('leadsMensajes', () => {
       expect(textoCompleto).not.toContain('tiendanube')
       expect(generado.bloques.length).toBeGreaterThanOrEqual(2)
     }
+  })
+
+  it('todos los guiones cierran con el gancho, el Instagram y la web, y ofrecen o muestran la tienda de un cliente', () => {
+    for (const { tipo, canalSugerido } of CATALOGO_GUIONES_TIENDA) {
+      const { bloques } = generarBloquesTienda(leadBase(), tipo)
+      const cierre = bloques[bloques.length - 1]
+      expect(cierre, tipo).toMatch(/descuentos, cupones.*promos.*juegos/)
+      expect(cierre, tipo).toContain(canalSugerido === 'IG' ? ': @orbita.site\n' : ': https://www.instagram.com/orbita.site\n')
+      expect(cierre, tipo).toContain(': https://www.orbita.site')
+      // Una sola vez: los que ya la ofrecen en el cuerpo no la repiten en el cierre.
+      expect(bloques.join('\n').match(/clientes? nuestros?/g), tipo).toHaveLength(1)
+    }
+  })
+
+  it('la variante con precio aclara que los juegos son del paquete Avanzado', () => {
+    const { bloques } = generarBloquesTienda(leadBase({ localidad: 'Puerto Iguazú' }), 'VAR_C_IGUAZU')
+    expect(bloques[bloques.length - 1]).toContain('con el paquete Avanzado también juegos')
+  })
+
+  it('sin WhatsApp, el cierre usa la mención de Instagram en cualquier guion', () => {
+    const { bloques } = generarBloquesTienda(leadBase({ whatsappUrl: null }), 'RESP_PRECIO')
+    expect(bloques[bloques.length - 1]).toContain('@orbita.site')
+    expect(bloques[bloques.length - 1]).not.toContain('instagram.com')
+  })
+
+  it('muestra la tienda elegida o, sin elegir, el directorio', () => {
+    const ejemplo: TiendaEjemplo = { nombre: 'Tienda Uno', descripcion: null, url: 'https://uno.orbita.site/' }
+    expect(generarBloquesTienda(leadBase(), 'RESP_EJEMPLO', ejemplo).bloques[1]).toBe('Tienda Uno: https://uno.orbita.site/')
+    expect(generarBloquesTienda(leadBase(), 'RESP_EJEMPLO').bloques[1]).toBe('https://www.orbita.site/tiendas')
+  })
+
+  it('recomienda una tienda del rubro del lead y ninguna si no hay parecida', () => {
+    const perfumes: TiendaEjemplo = { nombre: 'Aromas', descripcion: 'Perfumería', url: 'https://aromas.orbita.site/' }
+    const ropa: TiendaEjemplo = { nombre: 'Uno', descripcion: 'Ropa deportiva', url: 'https://uno.orbita.site/' }
+    const calzado: TiendaEjemplo = { nombre: 'Dos', descripcion: 'Zapatillas', url: 'https://dos.orbita.site/' }
+    const zapateria = leadBase({ negocio: 'Pasos', subrubro: 'Zapatería' })
+
+    expect(tiendaRecomendadaParaLead(leadBase(), [perfumes, calzado, ropa])).toBe(ropa)
+    expect(tiendaRecomendadaParaLead(zapateria, [perfumes, ropa, calzado])).toBe(calzado)
+    expect(tiendaRecomendadaParaLead(zapateria, [perfumes, ropa])).toBe(ropa)
+    expect(tiendaRecomendadaParaLead(leadBase({ negocio: 'Presentitos', subrubro: 'Regalería' }), [perfumes, ropa])).toBeNull()
+    expect(tiendaRecomendadaParaLead(leadBase(), [])).toBeNull()
   })
 
   it('arma URL de WhatsApp con texto codificado o null si falta teléfono', () => {

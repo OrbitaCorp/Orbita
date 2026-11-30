@@ -11,10 +11,18 @@ export type TipoGuionTienda =
   | 'RESP_MENSAJE'
   | 'RESP_PRECIO'
   | 'RESP_TIEMPO'
+  | 'RESP_EJEMPLO'
 
 export type CategoriaGuion = 'PRIMER_TOQUE' | 'SEGUIMIENTO' | 'RESPUESTA'
 
 export type SubrubroTienda = 'INDUMENTARIA' | 'CALZADO' | 'OTRO'
+
+/** La tienda real de un cliente que se le muestra a un lead. Sale del directorio público (orbita.site/tiendas). */
+export type TiendaEjemplo = { nombre: string; descripcion: string | null; url: string }
+
+const WEB_ORBITA = 'https://www.orbita.site'
+export const TIENDAS_ORBITA = `${WEB_ORBITA}/tiendas`
+const INSTAGRAM_ORBITA = { mencion: '@orbita.site', enlace: 'https://www.instagram.com/orbita.site' }
 
 export type GuionMeta = {
   tipo: TipoGuionTienda
@@ -39,7 +47,7 @@ export const CATALOGO_GUIONES_TIENDA: GuionMeta[] = [
     tipo: 'VAR_A',
     etiqueta: 'Variante A · Conversacional',
     etiquetaCorta: 'Var A',
-    descripcion: 'Abre charla con una pregunta simple, sin vender todavía.',
+    descripcion: 'Abre charla con una pregunta simple y cuenta qué es Órbita al final.',
     categoria: 'PRIMER_TOQUE',
     canalSugerido: 'WPP',
   },
@@ -115,6 +123,14 @@ export const CATALOGO_GUIONES_TIENDA: GuionMeta[] = [
     categoria: 'RESPUESTA',
     canalSugerido: 'WPP',
   },
+  {
+    tipo: 'RESP_EJEMPLO',
+    etiqueta: 'Tiene dudas o quiere ver un ejemplo',
+    etiquetaCorta: 'Resp ejemplo',
+    descripcion: 'Muestra la tienda real de un cliente para que se imagine la suya.',
+    categoria: 'RESPUESTA',
+    canalSugerido: 'WPP',
+  },
 ]
 
 const META_POR_TIPO: Record<TipoGuionTienda, GuionMeta> = Object.fromEntries(
@@ -155,7 +171,85 @@ export function guionRecomendadoParaLead(lead: MarketingLead): TipoGuionTienda {
   return 'VAR_A'
 }
 
-function bloquesPorTipo(lead: MarketingLead, tipo: TipoGuionTienda): string[] {
+/**
+ * La tienda del directorio más parecida al rubro del lead, o null si ninguna lo dice en su nombre o descripción
+ * (muchas no cargaron descripción). Calzado cae en indumentaria, que es lo más cercano.
+ */
+export function tiendaRecomendadaParaLead(lead: MarketingLead, tiendas: TiendaEjemplo[]): TiendaEjemplo | null {
+  const subrubro = detectarSubrubroTienda(lead.subrubro, lead.negocio)
+  if (subrubro === 'OTRO') return null
+  const delRubro = (buscado: SubrubroTienda) =>
+    tiendas.find((t) => detectarSubrubroTienda(t.descripcion ?? '', t.nombre) === buscado)
+  return delRubro(subrubro) ?? delRubro('INDUMENTARIA') ?? null
+}
+
+type Cierre = {
+  /** Qué se puede hacer con Órbita, para despertar curiosidad. */
+  gancho: string
+  /** Cómo le habla el guion al negocio: "les" (andan, tienen) o "te" (querés, tenés). */
+  trato: 'les' | 'te'
+  /** Ofrece mostrar la tienda de un cliente. No hace falta en los guiones que ya lo hacen en el cuerpo. */
+  ofreceEjemplo: boolean
+}
+
+// Tres versiones del gancho: con presentación (el guion todavía no dijo quién escribe), completo, y corto para los
+// guiones que ya hablaron del link de tienda.
+const GANCHO_CON_PRESENTACION =
+  'Soy Mateo, de Órbita. Es una plataforma que les permite tener su link público para compartir con sus clientes y crear descuentos, cupones, promos, juegos y más'
+const GANCHO_COMPLETO =
+  'Con Órbita tenés tu link público para compartir con tus clientes y podés crear descuentos, cupones, promos, juegos y más'
+const GANCHO_CORTO = 'Además del link, podés crear descuentos, cupones, promos, juegos y más'
+
+const CIERRE_POR_TIPO: Record<TipoGuionTienda, Cierre> = {
+  VAR_A: { gancho: GANCHO_CON_PRESENTACION, trato: 'les', ofreceEjemplo: true },
+  VAR_B: { gancho: GANCHO_CORTO, trato: 'te', ofreceEjemplo: true },
+  // Esta variante dice el precio del plan Base, y los juegos son del paquete Avanzado: sin la aclaración parecería
+  // que entran en ese precio.
+  VAR_C_IGUAZU: {
+    gancho: 'Además del link, podés crear descuentos, cupones y promos, y con el paquete Avanzado también juegos con premio y más',
+    trato: 'te',
+    ofreceEjemplo: true,
+  },
+  SOLO_IG: { gancho: GANCHO_CON_PRESENTACION, trato: 'les', ofreceEjemplo: true },
+  SEG_D3_IG: { gancho: GANCHO_CON_PRESENTACION, trato: 'les', ofreceEjemplo: true },
+  SEG_D3_WPP: { gancho: GANCHO_CORTO, trato: 'te', ofreceEjemplo: false },
+  SEG_D7_CIERRE: {
+    gancho: 'Con Órbita pueden tener su link público para compartir con sus clientes y crear descuentos, cupones, promos, juegos y más',
+    trato: 'les',
+    ofreceEjemplo: true,
+  },
+  RESP_MENSAJE: { gancho: GANCHO_CORTO, trato: 'te', ofreceEjemplo: false },
+  RESP_PRECIO: { gancho: GANCHO_COMPLETO, trato: 'te', ofreceEjemplo: true },
+  RESP_TIEMPO: { gancho: GANCHO_COMPLETO, trato: 'te', ofreceEjemplo: false },
+  RESP_EJEMPLO: { gancho: GANCHO_COMPLETO, trato: 'te', ofreceEjemplo: false },
+}
+
+/** El último bloque de todos los guiones: el gancho, el Instagram y la web de Órbita y la oferta de ver un cliente. */
+function bloqueDeCierre(lead: MarketingLead, tipo: TipoGuionTienda): string {
+  const { gancho, trato, ofreceEjemplo } = CIERRE_POR_TIPO[tipo]
+  const plural = trato === 'les'
+  // En los mensajes directos de Instagram la mención abre el perfil; en WhatsApp hace falta el enlace entero.
+  const porInstagram = META_POR_TIPO[tipo].canalSugerido === 'IG' || !lead.whatsappUrl
+  const instagram = porInstagram ? INSTAGRAM_ORBITA.mencion : INSTAGRAM_ORBITA.enlace
+
+  const lineas = [
+    gancho,
+    '',
+    `${plural ? 'Les dejo nuestro Instagram por si quieren seguirnos' : 'Te dejo nuestro Instagram por si querés seguirnos'}: ${instagram}`,
+    `${plural ? 'Y si quieren ver más, nuestra web' : 'Y si querés ver más, nuestra web'}: ${WEB_ORBITA}`,
+  ]
+  if (ofreceEjemplo) {
+    lineas.push(
+      '',
+      plural
+        ? 'Si les queda alguna duda, les muestro la tienda de un cliente nuestro para que se imaginen la suya'
+        : 'Si te queda alguna duda, te muestro la tienda de un cliente nuestro para que te imagines la tuya',
+    )
+  }
+  return lineas.join('\n')
+}
+
+function bloquesPorTipo(lead: MarketingLead, tipo: TipoGuionTienda, ejemplo: TiendaEjemplo | null): string[] {
   const subrubro = detectarSubrubroTienda(lead.subrubro, lead.negocio)
 
   switch (tipo) {
@@ -207,7 +301,7 @@ function bloquesPorTipo(lead: MarketingLead, tipo: TipoGuionTienda): string[] {
     case 'SEG_D3_WPP':
       return [
         'Hola! Cómo va? Te retomo esto por si quedó abajo',
-        `Si te sirve ver cómo funciona Órbita para tener el link de tienda de ${lead.negocio} avisame y te paso un ejemplo cortito`,
+        `Si te sirve ver cómo funciona Órbita para tener el link de tienda de ${lead.negocio} avisame y te paso la tienda de un cliente nuestro`,
       ]
     case 'SEG_D7_CIERRE':
       return [
@@ -218,7 +312,7 @@ function bloquesPorTipo(lead: MarketingLead, tipo: TipoGuionTienda): string[] {
       return [
         'Me imaginaba, a casi todos los locales les pasa y te come el día contestando precios y stock',
         'Te preguntaba porque con un equipo de acá de Misiones creamos Órbita: es una plataforma bien simple donde subís tus productos y ya tenés tu link público listo para la bio o WhatsApp, con stock real y tus propios medios de pago',
-        'Si querés te paso una tienda de ejemplo (o un videito de 30 seg) para que veas cómo queda, te va?',
+        'Si querés te paso la tienda de un cliente nuestro (o un videito de 30 seg) para que veas cómo queda, te va?',
       ]
     case 'RESP_PRECIO':
       return [
@@ -229,13 +323,32 @@ function bloquesPorTipo(lead: MarketingLead, tipo: TipoGuionTienda): string[] {
       return [
         'Re entendible, es lo primero que nos dicen todos',
         'Se puede subir desde un Excel o ir cargando de a poco desde el celu, y al arrancar te damos una mano para dejarla lista',
-        '¿Te muestro una de ejemplo y la evaluás tranqui?',
+        '¿Te muestro la tienda de un cliente nuestro y la evaluás tranqui?',
       ]
+    case 'RESP_EJEMPLO':
+      return ejemplo
+        ? [
+            `Dale! Te paso la tienda de un cliente nuestro para que te imagines cómo podría quedar la de ${lead.negocio}`,
+            `${ejemplo.nombre}: ${ejemplo.url}`,
+            'Entrá desde el celu y recorrela como si fueras a comprar. La tuya iría con tu logo, tus colores y tus productos. Cualquier duda que te surja, decime y la vemos por acá',
+          ]
+        : [
+            `Dale! Te paso tiendas de clientes nuestros para que te imagines cómo podría quedar la de ${lead.negocio}`,
+            TIENDAS_ORBITA,
+            'Entrá desde el celu a la que más te guste y recorrela como si fueras a comprar. La tuya iría con tu logo, tus colores y tus productos. Cualquier duda que te surja, decime y la vemos por acá',
+          ]
   }
 }
 
-/** Genera los bloques personalizados del guion elegido para un lead. */
-export function generarBloquesTienda(lead: MarketingLead, tipo: TipoGuionTienda): GuionGenerado {
+/**
+ * Genera los bloques personalizados del guion elegido para un lead. `ejemplo` es la tienda que muestra
+ * RESP_EJEMPLO; sin ella, ese guion manda el directorio completo.
+ */
+export function generarBloquesTienda(
+  lead: MarketingLead,
+  tipo: TipoGuionTienda,
+  ejemplo: TiendaEjemplo | null = null,
+): GuionGenerado {
   const meta = META_POR_TIPO[tipo]
   return {
     tipo,
@@ -243,7 +356,7 @@ export function generarBloquesTienda(lead: MarketingLead, tipo: TipoGuionTienda)
     descripcion: meta.descripcion,
     categoria: meta.categoria,
     canalSugerido: meta.canalSugerido,
-    bloques: bloquesPorTipo(lead, tipo),
+    bloques: [...bloquesPorTipo(lead, tipo, ejemplo), bloqueDeCierre(lead, tipo)],
   }
 }
 
