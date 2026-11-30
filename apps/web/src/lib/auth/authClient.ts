@@ -67,6 +67,12 @@ export async function bffFetch(path: string, init: RequestInit = {}): Promise<Re
   return fetch(path, { ...init, headers })
 }
 
+/** Manda el código para registrarse con un email que ya está en la tienda. Responde igual exista o no. */
+export async function pedirCodigoDeRegistro(email: string): Promise<void> {
+  const res = await bffFetch('/api/auth/register-code', { method: 'POST', body: JSON.stringify({ email }) })
+  if (!res.ok) throw new AuthError(res.status, await res.json().catch(() => null))
+}
+
 // Refresh en vuelo, compartido por todos los llamadores concurrentes.
 //
 // El refresh token es de UN SOLO USO (el backend lo revoca y emite uno nuevo,

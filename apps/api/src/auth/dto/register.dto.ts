@@ -1,4 +1,4 @@
-import { IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
 import { NormalizedEmail } from '../../common/decorators/normalized-email.decorator';
 
 // El negocio se identifica vía el header X-Business-Slug (mismo mecanismo
@@ -26,4 +26,10 @@ export class RegisterDto {
   @IsString()
   @MaxLength(40)
   phone?: string;
+
+  // Solo si el email ya está en la tienda: el código de POST /auth/register/code.
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{6}$/)
+  code?: string;
 }

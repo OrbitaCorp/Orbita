@@ -67,6 +67,8 @@ export interface RegisterPayload {
   email: string
   phone?: string
   password: string
+  /** Solo si el email ya está en la tienda: el código de pedirCodigoDeRegistro(). */
+  code?: string
 }
 
 interface AuthContextValue {
