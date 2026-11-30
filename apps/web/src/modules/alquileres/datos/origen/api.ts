@@ -31,7 +31,7 @@ import { panelGetBusiness } from '@/lib/api'
 import { panel } from '@/lib/reservasApi/cliente'
 import type { Recurso, Reserva as ReservaApi } from '@/lib/reservasApi/tipos'
 import { sumarDias, type ISO } from '@/lib/reservas/fechas'
-import { NEGOCIOS_DEMO, cuenta, type Bloqueo } from '../index'
+import { NEGOCIOS_DEMO, cuenta, type Bloqueo, type TipoAlquiler } from '../index'
 import { calendarioDeApi, clientesDeReservas, fechaArgentina, ingresoDeApi, negocioDeApi, reservaDeApi, soloPorNoche, tipoDeRecurso, tipoDeRubro } from './mapear'
 import { HechoConAviso } from './aviso'
 import { alquileresPanel, type IngresosApi, type ResumenDeGanancias } from './alquileresApi'
@@ -87,14 +87,30 @@ export type CargaApi = Pick<DatosPanelAlquiler, 'tipo' | 'negocio' | 'reservas' 
   resumenDeGanancias: ResumenDeGanancias | null
 }
 
+/** Lo que trae la API, sin traducir: con esto el panel se arma, y se vuelve a armar sin pedir nada cuando cambia una reserva. */
+export interface Crudo {
+  hoy: ISO
+  tipo: TipoAlquiler
+  rubro: string
+  negocio: Awaited<ReturnType<typeof panelGetBusiness>>
+  config: NonNullable<Awaited<ReturnType<typeof panel.config>>>
+  recursosTodos: Recurso[]
+  servicios: Awaited<ReturnType<typeof panel.servicios>>
+  bloqueos: Awaited<ReturnType<typeof panel.bloqueos>>
+  reservasApi: ReservaApi[]
+  calendarios: Awaited<ReturnType<typeof panel.calendarios>>
+  ganancias: IngresosApi | null
+}
+
 /**
- * Todo lo que el panel necesita del negocio con sesión. Sin config de Alquileres, el negocio todavía no lo usa.
+ * Todo lo que el panel necesita del negocio con sesión, como lo da la API. Sin config de Alquileres, el
+ * negocio todavía no lo usa.
  *
- * `reservasYaTraidas`: las reservas de la carga anterior, para no volver a pedirlas cuando lo que se acaba de
- * guardar no las toca (la config, lo que se alquila, un bloqueo). Cada carga completa son varios pedidos y la
- * API corta a los 60 por minuto: guardando tres o cuatro cosas seguidas el panel se quedaba sin poder recargar.
+ * `reservasYaTraidas`: las reservas que el panel ya tiene, para no volver a pedirlas cuando lo que se acaba
+ * de guardar no las toca (la config, lo que se alquila, un bloqueo). Cada carga completa son varios pedidos y
+ * la API corta a los 60 por minuto: guardando tres o cuatro cosas seguidas el panel se quedaba sin poder recargar.
  */
-export async function cargarApi(hoy: ISO, reservasYaTraidas?: ReservaApi[]): Promise<CargaApi> {
+export async function traerCrudo(hoy: ISO, reservasYaTraidas?: ReservaApi[]): Promise<Crudo> {
   const desde = sumarDias(hoy, -DIAS_ATRAS)
   const hasta = sumarDias(hoy, DIAS_ADELANTE)
   const [negocio, config, recursosTodos, servicios, bloqueos, reservasApi, calendarios] = await Promise.all([
@@ -116,11 +132,17 @@ export async function cargarApi(hoy: ISO, reservasYaTraidas?: ReservaApi[]): Pro
   const ganancias: IngresosApi | null = tipo === 'estadia'
     ? await alquileresPanel.ingresos(desde, hasta).catch((e: unknown) => { if ((e as { status?: number } | null)?.status === 404) return null; throw e })
     : null
+  return { hoy, tipo, rubro, negocio, config, recursosTodos, servicios, bloqueos, reservasApi, calendarios, ganancias }
+}
+
+/** Lo que el panel dibuja, armado con lo que trajo la API. Puro: no pide nada. */
+export function armarCarga(c: Crudo): CargaApi {
+  const { tipo, rubro, negocio, config, recursosTodos, servicios, bloqueos, calendarios, ganancias, hoy } = c
   // Lo que se alquila hoy: solo los activos del modo.
   const recursos = recursosTodos.filter(r => r.activo && r.tipo === tipoDeRecurso(tipo))
   const porId = new Map(recursosTodos.map(r => [r.id, r]))
   // Las reservas del modo, también las de un recurso desactivado o borrado (que ya no viene en la lista).
-  const delModo = reservasApi.filter(r => { const rec = porId.get(r.recursoId); return !rec || rec.tipo === tipoDeRecurso(tipo) })
+  const delModo = c.reservasApi.filter(r => { const rec = porId.get(r.recursoId); return !rec || rec.tipo === tipoDeRecurso(tipo) })
   const armado = negocioDeApi({
     tipo, rubro, config, recursos, servicios, bloqueos,
     negocio: { nombre: negocio.name, slug: negocio.subdomain, descripcion: negocio.description },
@@ -128,7 +150,7 @@ export async function cargarApi(hoy: ISO, reservasYaTraidas?: ReservaApi[]): Pro
   return {
     tipo,
     negocio: {
-      ...armado, propiedades: armado.propiedades.map(soloPorNoche), calendariosExternos: calendarios.map(c => calendarioDeApi(c, hoy)),
+      ...armado, propiedades: armado.propiedades.map(soloPorNoche), calendariosExternos: calendarios.map(x => calendarioDeApi(x, hoy)),
       ...(tipo === 'estadia' ? { ingresosExternos: (ganancias?.filas ?? []).map(ingresoDeApi) } : {}),
     },
     reservas: delModo.map(r => reservaDeApi(r, tipo)).filter(r => r !== null),
@@ -138,6 +160,33 @@ export async function cargarApi(hoy: ISO, reservasYaTraidas?: ReservaApi[]): Pro
     datosConfig: config.datos ?? null,
     resumenDeGanancias: ganancias?.resumen ?? null,
   }
+}
+
+/** Todo lo que el panel necesita del negocio con sesión: lo trae y lo arma. */
+export const cargarApi = async (hoy: ISO, reservasYaTraidas?: ReservaApi[]): Promise<CargaApi> => armarCarga(await traerCrudo(hoy, reservasYaTraidas))
+
+/** Las reservas que ya había, con las que cambiaron reemplazadas por su id y las nuevas al final. */
+export function conReservas(antes: ReservaApi[], cambiadas: ReservaApi[]): ReservaApi[] {
+  if (cambiadas.length === 0) return antes
+  const porId = new Map(cambiadas.map(r => [r.id, r]))
+  const vistas = new Set<string>()
+  const lista = antes.map(r => { const nueva = porId.get(r.id); if (nueva) vistas.add(r.id); return nueva ?? r })
+  return [...lista, ...cambiadas.filter(r => !vistas.has(r.id))]
+}
+
+/** Cada cuánto, como mucho, el panel deja pasar sin volver a pedir las reservas: así entra lo que se reservó por otro lado (el sitio). */
+const RESERVAS_FRESCAS_MS = 2 * 60 * 1000
+
+/**
+ * Qué se vuelve a pedir después de una escritura:
+ * - `completa`: todo. Cuando no se sabe qué cambió, o la última carga completa ya es vieja.
+ * - `sin-reservas`: todo menos las reservas (la config, lo que se alquila, un bloqueo no las tocan).
+ * - `local`: nada. Cambió una reserva de un negocio por hora y la API ya la devolvió: se cambia en el lugar.
+ *   En un alojamiento se pide lo demás igual, porque los cruces con Airbnb dependen de las reservas.
+ */
+export function modoDeRecarga(o: Parameters<Traer>[0], tipo: TipoAlquiler | null, msDesdeLaCompleta: number): 'completa' | 'sin-reservas' | 'local' {
+  if (!o || (!o.sinReservas && !o.reservas) || tipo === null || msDesdeLaCompleta > RESERVAS_FRESCAS_MS) return 'completa'
+  return o.reservas && tipo !== 'estadia' ? 'local' : 'sin-reservas'
 }
 
 const SOLO_ESTADIA = 'Los calendarios de Airbnb son de los alojamientos por noche.'
@@ -177,8 +226,12 @@ export function canchasDesfasadas(d: Pick<CargaApi, 'tipo' | 'negocio' | 'recurs
   return d.recursosApi.filter(r => !alDia(r, { duracionMin: n.duracionMin, pasoMin: n.pasoMin, maxFranjas: n.maxFranjas }, n.extras)).map(r => r.id)
 }
 
-/** Volver a traer el panel. `sinReservas`: lo guardado no toca las reservas, así que no se vuelven a pedir. */
-export type Traer = (o?: { sinReservas?: boolean }) => Promise<void>
+/**
+ * Volver a traer el panel después de escribir. Sin opciones, todo.
+ * - `sinReservas`: lo guardado no toca las reservas, así que no se vuelven a pedir.
+ * - `reservas`: las reservas que esta escritura cambió, como las devolvió la API: se cambian en el lugar.
+ */
+export type Traer = (o?: { sinReservas?: boolean; reservas?: ReservaApi[] }) => Promise<void>
 
 /**
  * Varias escrituras seguidas que forman un solo "guardar". Si falla la primera,
@@ -222,6 +275,11 @@ export function escriturasDe(d: CargaApi, traer: Traer): Escrituras & Required<P
   // Después de tocar una reserva se trae todo de nuevo; después de lo demás, todo menos las reservas.
   const recargar = () => traerDeNuevo(() => traer())
   const recargarSinReservas = () => traerDeNuevo(() => traer({ sinReservas: true }))
+  // Después de tocar una reserva: con la que devolvió la API alcanza. Si no devolvió ninguna, se trae todo.
+  const recargarCon = (reservas: (ReservaApi | null | undefined)[]) => {
+    const cambiadas = reservas.filter((r): r is ReservaApi => !!r)
+    return cambiadas.length ? traerDeNuevo(() => traer({ reservas: cambiadas })) : recargar()
+  }
   const sinSalones = () => { if (d.tipo === 'bloque') throw new Error(SIN_SALONES) }
   const soloEstadia = () => { if (d.tipo !== 'estadia') throw new Error(SOLO_ESTADIA) }
   /** Un bloqueo como lo quiere la API: en la estadía, de la hora de entrada a la de salida; por hora, el día entero. */
@@ -281,21 +339,34 @@ export function escriturasDe(d: CargaApi, traer: Traer): Escrituras & Required<P
       const w = enOrden(traer)
       const creada = await w.correr(() => panel.crear(pedidoDeReserva(r, cliente, d.tipo)))
       // "Ya pagó la seña": la seña la calcula el servidor; se anota esa.
-      if (r.senaPagada && creada.sena > 0) await w.correr(() => panel.pago(creada.id, { monto: creada.sena, metodo: METODO }))
-      await recargar()
+      const pagada = r.senaPagada && creada.sena > 0 ? await w.correr(() => panel.pago(creada.id, { monto: creada.sena, metodo: METODO })) : null
+      await recargarCon([pagada ?? creada])
     },
     cambiarReserva: async (id, cambio) => {
       const actual = d.reservasApi.find(x => x.id === id)
       if (!actual) throw new Error('Esa reserva ya no está. Recargá la página.')
       // Si el pago entra y el paso siguiente falla, se recarga: reintentar con lo viejo anotaría el pago dos veces.
       const w = enOrden(traer)
+      // La reserva como va quedando: cada paso la devuelve entera.
+      let quedo: ReservaApi | null = null
+      let promovida: ReservaApi | null = null
       for (const paso of pasosDeCambio(actual, cambio)) {
-        if (paso.tipo === 'pago') await w.correr(() => panel.pago(id, { monto: paso.monto, metodo: METODO }))
-        else if (paso.tipo === 'confirmar') await w.correr(() => panel.confirmar(id))
-        else if (paso.tipo === 'completar') await w.correr(() => panel.completar(id))
-        else await w.correr(() => panel.cancelar(id))
+        if (paso.tipo === 'pago') quedo = (await w.correr(() => panel.pago(id, { monto: paso.monto, metodo: METODO }))) ?? quedo
+        else if (paso.tipo === 'confirmar') quedo = (await w.correr(() => panel.confirmar(id))) ?? quedo
+        else if (paso.tipo === 'completar') quedo = (await w.correr(() => panel.completar(id))) ?? quedo
+        else {
+          // Al cancelar, la API devuelve en `sena` qué pasó con la seña (devuelta, perdida), no cuánto era:
+          // se conserva el monto que ya se tenía. Y si alguien de la lista de espera tomó el lugar, viene aparte.
+          const cancelada = await w.correr(() => panel.cancelar(id))
+          if (cancelada) {
+            const { sena: _queSePasoConLaSena, promovida: paso2, ...resto } = cancelada
+            void _queSePasoConLaSena
+            quedo = { ...actual, ...resto }
+            promovida = paso2 ?? null
+          }
+        }
       }
-      await recargar()
+      await recargarCon([quedo, promovida])
     },
     agregarBloqueo: async (_tipo, b) => {
       sinSalones()
@@ -378,24 +449,35 @@ export const origenApi: OrigenAlquileres = {
   useDatos() {
     const [estado, setEstado] = useState<{ datos: CargaApi | null; error: string | null }>({ datos: null, error: null })
     const [intento, setIntento] = useState(0)
-    const cargar = useEffectEvent(() => cargarApi(hoyReal()))
-    // Las reservas de la última carga: lo que se guarda sin tocarlas no las vuelve a pedir.
-    const ultimasReservas = useRef<ReservaApi[] | null>(null)
+    const cargar = useEffectEvent(() => traerCrudo(hoyReal()))
+    // Lo que trajo la última carga, sin traducir, y cuándo fue la última completa: con eso, después de
+    // escribir se vuelve a pedir solo lo que hace falta (modoDeRecarga).
+    const crudo = useRef<Crudo | null>(null)
+    const ultimaCompleta = useRef(0)
     useEffect(() => {
       let vivo = true
       cargar().then(
-        datos => { if (vivo) { ultimasReservas.current = datos.reservasApi; setEstado({ datos, error: null }) } },
+        c => { if (vivo) { crudo.current = c; ultimaCompleta.current = Date.now(); setEstado({ datos: armarCarga(c), error: null }) } },
         (e: unknown) => { if (vivo) setEstado({ datos: null, error: mensajeDe(e) }) },
       )
       return () => { vivo = false }
     }, [intento])
     const reintentar = useCallback(() => { setEstado({ datos: null, error: null }); setIntento(n => n + 1) }, [])
-    // Después de escribir: se trae todo de nuevo sin pasar por la silueta (lo que hay sigue a la vista).
+    // Después de escribir: se trae de nuevo sin pasar por la silueta (lo que hay sigue a la vista).
     const [version, setVersion] = useState(0)
     const recargar = useCallback<Traer>(async o => {
-      const datos = await cargarApi(hoyReal(), o?.sinReservas ? ultimasReservas.current ?? undefined : undefined)
-      ultimasReservas.current = datos.reservasApi
-      setEstado({ datos, error: null })
+      const antes = crudo.current
+      const modo = modoDeRecarga(o, antes?.tipo ?? null, Date.now() - ultimaCompleta.current)
+      let nuevo: Crudo
+      if (modo === 'completa' || !antes) {
+        nuevo = await traerCrudo(hoyReal())
+        ultimaCompleta.current = Date.now()
+      } else {
+        const reservas = conReservas(antes.reservasApi, o?.reservas ?? [])
+        nuevo = modo === 'local' ? { ...antes, reservasApi: reservas } : await traerCrudo(hoyReal(), reservas)
+      }
+      crudo.current = nuevo
+      setEstado({ datos: armarCarga(nuevo), error: null })
       setVersion(v => v + 1)
     }, [])
     const datos = estado.datos ?? VACIO

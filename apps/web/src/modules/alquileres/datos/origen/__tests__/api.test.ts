@@ -14,7 +14,7 @@ vi.mock('@/lib/reservasApi/cliente', () => ({ panel }))
 vi.mock('../alquileresApi', () => ({ alquileresPanel }))
 vi.mock('@/lib/api', () => ({ panelGetBusiness }))
 
-import { DIAS_POR_PEDIDO, canchasDesfasadas, cargarApi, escriturasDe, gananciasDe, origenApi, reservasEntre, tramosDeFechas } from '../api'
+import { DIAS_POR_PEDIDO, armarCarga, canchasDesfasadas, cargarApi, conReservas, escriturasDe, gananciasDe, modoDeRecarga, origenApi, reservasEntre, traerCrudo, tramosDeFechas } from '../api'
 import { HechoConAviso } from '../aviso'
 import type { Bloqueo, Propiedad, Reserva as ReservaPanel } from '../../index'
 
@@ -95,11 +95,83 @@ describe('volver a traer el panel sin pedir de nuevo las reservas', () => {
     await e.quitarBloqueo('estadia', 'abc')
     expect(recargar).toHaveBeenLastCalledWith({ sinReservas: true })
 
+    // Si la API no devuelve la reserva (no debería), se trae todo de nuevo.
     await e.cambiarReserva('x1', { estado: 'cancelada' })
     expect(recargar).toHaveBeenLastCalledWith()
-    panel.crear.mockResolvedValue({ id: 'nueva', sena: 0 })
-    await e.reservar('estadia', { id: 'n1', unidadId: 'p1', clienteId: 'k', estado: 'confirmada', creada: '2026-11-23', entrada: '2026-12-10', salida: '2026-12-13', extras: [], total: 255000, sena: 0, senaPagada: false, saldoPagado: false }, { id: 'k', nombre: 'Leo', telefono: '' })
-    expect(recargar).toHaveBeenLastCalledWith()
+  })
+})
+
+describe('tocar una reserva no vuelve a pedir el panel: se usa la que devolvió la API', () => {
+  const r = (id: string, o: Record<string, unknown> = {}) => ({ id, estado: 'CONFIRMADA', ...o }) as unknown as Reserva
+
+  it('conReservas: reemplaza la que cambió por su id y suma la nueva al final, sin tocar las demás', () => {
+    const antes = [r('a'), r('b', { estado: 'PENDIENTE' }), r('c')]
+    const despues = conReservas(antes, [r('b'), r('nueva')])
+    expect(despues.map(x => x.id)).toEqual(['a', 'b', 'c', 'nueva'])
+    expect(despues[1].estado).toBe('CONFIRMADA')
+    expect(antes[1].estado).toBe('PENDIENTE')
+    expect(conReservas(antes, [])).toEqual(antes)
+  })
+
+  it('con lo que ya trajo, el panel se vuelve a armar sin ningún pedido', async () => {
+    panel.recursos.mockResolvedValue([recurso({ id: 'c1', tipo: 'CANCHA', nombre: 'Cancha 1', precio: 40000 })])
+    panelGetBusiness.mockResolvedValue({ id: 'b', name: 'Complejo', subdomain: 'complejo', description: null, industry: 'alquileres', subrubros: ['canchas'] })
+    const crudo = await traerCrudo('2026-11-23')
+    vi.clearAllMocks()
+    const nueva = { id: 'n1', recursoId: 'c1', codigo: 'ABC123', estado: 'CONFIRMADA', origen: 'PANEL', fecha: '2026-12-05', inicio: '2026-12-06T00:00:00.000Z', fin: '2026-12-06T02:00:00.000Z', inicioMinutos: 1260, finMinutos: 1380, clienteId: null, clienteNombre: 'Leo Paz', clienteTelefono: '1', clienteEmail: null, extras: null, precio: 80000, sena: 24000, pagado: 0, notas: null, notaInterna: null, servicioId: null, creadaEn: '2026-11-23T15:00:00.000Z' } as unknown as Reserva
+    const carga = armarCarga({ ...crudo, reservasApi: conReservas(crudo.reservasApi, [nueva]) })
+    expect(carga.reservas.map(x => x.id)).toEqual(['n1'])
+    expect(carga.reservas[0]).toMatchObject({ unidadId: 'c1', fecha: '2026-12-05', inicio: 1260, fin: 1380, total: 80000 })
+    expect(carga.clientes.map(c => c.nombre)).toEqual(['Leo Paz'])
+    for (const pedido of [panel.agenda, panel.config, panel.recursos, panel.bloqueos, panelGetBusiness]) expect(pedido).not.toHaveBeenCalled()
+  })
+
+  it('modoDeRecarga: qué se vuelve a pedir después de cada escritura', () => {
+    const FRESCO = 30_000
+    // Sin nada que decir (importar ganancias, sincronizar con Airbnb): todo.
+    expect(modoDeRecarga(undefined, 'cancha', FRESCO)).toBe('completa')
+    // La config, lo que se alquila, un bloqueo: todo menos las reservas.
+    expect(modoDeRecarga({ sinReservas: true }, 'cancha', FRESCO)).toBe('sin-reservas')
+    // Una reserva, por hora: nada, se usa la que devolvió la API.
+    expect(modoDeRecarga({ reservas: [r('a')] }, 'cancha', FRESCO)).toBe('local')
+    // Una reserva de un alojamiento: lo demás sí se pide (los cruces con Airbnb dependen de las reservas).
+    expect(modoDeRecarga({ reservas: [r('a')] }, 'estadia', FRESCO)).toBe('sin-reservas')
+    // Si la última carga completa es de hace rato, todo: así entra lo que se reservó por otro lado.
+    expect(modoDeRecarga({ reservas: [r('a')] }, 'cancha', 121_000)).toBe('completa')
+    expect(modoDeRecarga({ sinReservas: true }, 'estadia', 121_000)).toBe('completa')
+    // Todavía no hay nada traído (no debería pasar): todo.
+    expect(modoDeRecarga({ reservas: [r('a')] }, null, FRESCO)).toBe('completa')
+  })
+
+  it('agendar un turno pasa la reserva que devolvió la API (la del pago, si se anotó la seña)', async () => {
+    const { e, recargar } = await conCanchas()
+    const turno: ReservaPanel = { id: 'n1', unidadId: 'c1', clienteId: 'k', estado: 'confirmada', creada: '2026-11-23', fecha: '2026-12-05', inicio: 1260, fin: 1380, extras: [], total: 80000, sena: 24000, senaPagada: false, saldoPagado: false }
+    panel.crear.mockResolvedValue({ id: 'nueva', sena: 24000, pagado: 0 })
+    await e.reservar('cancha', turno, { id: 'k', nombre: 'Leo', telefono: '' })
+    expect(recargar).toHaveBeenLastCalledWith({ reservas: [{ id: 'nueva', sena: 24000, pagado: 0 }] })
+
+    panel.pago.mockResolvedValue({ id: 'nueva', sena: 24000, pagado: 24000 })
+    await e.reservar('cancha', { ...turno, senaPagada: true }, { id: 'k', nombre: 'Leo', telefono: '' })
+    expect(recargar).toHaveBeenLastCalledWith({ reservas: [{ id: 'nueva', sena: 24000, pagado: 24000 }] })
+  })
+
+  it('registrar la seña pasa la reserva como quedó después del último paso', async () => {
+    const { e, recargar } = await conCabana()
+    panel.pago.mockResolvedValue({ id: 'x1', estado: 'PENDIENTE', pagado: 76500 })
+    panel.confirmar.mockResolvedValue({ id: 'x1', estado: 'CONFIRMADA', pagado: 76500 })
+    await e.cambiarReserva('x1', { estado: 'confirmada', senaPagada: true })
+    expect(recargar).toHaveBeenLastCalledWith({ reservas: [{ id: 'x1', estado: 'CONFIRMADA', pagado: 76500 }] })
+  })
+
+  it('cancelar conserva la seña en pesos (la API devuelve ahí qué pasó con ella) y suma a quien pasó de la lista de espera', async () => {
+    const { datos, e, recargar } = await conCabana()
+    panel.cancelar.mockResolvedValue({ id: 'x1', estado: 'CANCELADA', sena: 'PERDIDA', promovida: { id: 'x2', estado: 'CONFIRMADA' } })
+    await e.cambiarReserva('x1', { estado: 'cancelada' })
+    const [{ reservas }] = recargar.mock.calls.at(-1) as [{ reservas: Reserva[] }]
+    expect(reservas).toHaveLength(2)
+    expect(reservas[0]).toMatchObject({ id: 'x1', estado: 'CANCELADA', sena: 76500, recursoId: datos.reservasApi[0].recursoId })
+    expect(reservas[0]).not.toHaveProperty('promovida')
+    expect(reservas[1]).toEqual({ id: 'x2', estado: 'CONFIRMADA' })
   })
 })
 
