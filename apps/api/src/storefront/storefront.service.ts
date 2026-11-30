@@ -672,7 +672,7 @@ export class StorefrontService {
         // vez de sumar todas — antes una tienda con stock repartido en varias
         // sucursales podía mostrar "hay stock" acá y rechazar la compra.
         variants: {
-          where: { isActive: true },
+          where: { isActive: true, deletedAt: null },
           // Orden determinístico — sin esto, precioRepresentativo() (y el
           // "variants[0]" que usa el frontend para el agregado directo de un
           // producto sin opciones) dependían del orden que Postgres decidiera
@@ -689,7 +689,9 @@ export class StorefrontService {
         },
         images: { select: { url: true, isPrimary: true, optionValueId: true }, orderBy: { position: 'asc' } },
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: categoryIds.length === 1
+        ? [{ position: { sort: 'asc', nulls: 'first' } }, { createdAt: 'desc' }]
+        : { createdAt: 'desc' },
     });
     const vidriera = business.mode === 'SHOWCASE';
     // Un producto "por pedido" se trata como en la vidriera: disponible, sin cantidad ni "Sin stock". Lo que cambia es que no se compra.
@@ -889,7 +891,7 @@ export class StorefrontService {
         const porResenas = (resenasPorProducto!.get(b.id) ?? 0) - (resenasPorProducto!.get(a.id) ?? 0);
         return porResenas !== 0 ? porResenas : Number(enOferta(b)) - Number(enOferta(a));
       }
-      return 0; // 'relevancia' (default): se queda con el orden del WHERE (createdAt desc)
+      return 0; // 'relevancia' (default): se queda con el orden del WHERE (position asc, createdAt desc si hay una categoría; si no, createdAt desc)
     });
 
     const total = ordenados.length;
@@ -998,7 +1000,7 @@ export class StorefrontService {
         productTags: { include: { tag: true } },
         options: { include: { values: { orderBy: { position: 'asc' } } }, orderBy: { position: 'asc' } },
         variants: {
-          where: { isActive: true },
+          where: { isActive: true, deletedAt: null },
           // Orden determinístico — ver el mismo comentario en listProducts().
           orderBy: { createdAt: 'asc' },
           include: {
@@ -1161,7 +1163,7 @@ export class StorefrontService {
 
     const variantIds = [...new Set(items.map((it) => it.variantId))];
     const variants = await this.prisma.productVariant.findMany({
-      where: { id: { in: variantIds }, isActive: true, product: { businessId: business.id, deletedAt: null, status: { in: ['PUBLISHED', 'OUT_OF_STOCK'] } } },
+      where: { id: { in: variantIds }, isActive: true, deletedAt: null, product: { businessId: business.id, deletedAt: null, status: { in: ['PUBLISHED', 'OUT_OF_STOCK'] } } },
       include: {
         // Las imágenes son del PRODUCTO (con un optionValueId opcional que
         // las liga a un valor puntual, ej. "Negro") — la variante en sí no

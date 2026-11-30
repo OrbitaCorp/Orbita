@@ -12,12 +12,13 @@
 // En la demo el "pago" de la seña es simulado y la reserva queda guardada en
 // el navegador (aparece en "Mis reservas" y en el panel de ejemplo).
 //
-// En el sitio de un negocio real (prop `enviar`, por ahora solo estadía por
-// noche) el pedido va a la API: no hay paso de pago, porque todavía no se cobra
-// online. La reserva nace pendiente o confirmada según el negocio, y la
+// En el sitio de un negocio real (prop `enviar` en la estadía por noche;
+// `horarios` y `enviarTurno` en lo que se alquila por hora) el pedido va a la
+// API: no hay paso de pago, porque todavía no se cobra online. Los horarios de
+// una cancha los da el servidor (horarios.ts): acá no se calculan. La reserva nace pendiente o confirmada según el negocio, y la
 // confirmación da el enlace personal para verla o cancelarla. Si las noches se
 // ocuparon mientras tanto, se vuelve a elegir fechas con el calendario al día.
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/router'
 import { ArrowRight, CalendarPlus, Check, ChevronLeft, Clock, Lock, MessageCircle, Users } from 'lucide-react'
@@ -32,7 +33,8 @@ import { Campo, Area, Selector } from '@/design-system/reservas/piezas'
 import Sitio, { lineaNoches } from './Sitio'
 import { rutaMiReserva, useSitio } from './rutas'
 import { linkWhatsApp, politicaCancelacion } from '../datos/textos'
-import type { PedidoSitio } from '../datos/origen/escribir'
+import type { PedidoDeTurno, PedidoSitio } from '../datos/origen/escribir'
+import { soloLoQueViene, type HorariosDelSitio } from './horarios'
 // Solo los tipos: el sitio real (SitioReal.tsx) es quien habla con la API.
 import type { HechaEnSitio as ReservaHecha, ResultadoDelPedido as ResultadoPedido } from '../datos/origen/sitio'
 
@@ -43,6 +45,10 @@ interface P {
   onReservar?: (r: ReservaT, c: Cliente) => void
   /** El sitio real: manda el pedido a la API (la clave del intento la pone quien lo manda). */
   enviar?: (p: Omit<PedidoSitio, 'clave'>) => Promise<ResultadoPedido>
+  /** El sitio real por hora: los horarios de una cancha en un día, como los da el servidor. */
+  horarios?: HorariosDelSitio
+  /** El sitio real por hora: manda el pedido de un turno a la API. */
+  enviarTurno?: (p: Omit<PedidoDeTurno, 'clave'>) => Promise<ResultadoPedido>
 }
 
 type PasoId = 'unidad' | 'cuando' | 'paquete' | 'extras' | 'datos' | 'pago'
@@ -54,7 +60,7 @@ const DATOS_VACIOS: Datos = { nombre: '', telefono: '', email: '', notas: '', ag
 
 const q1 = (v: unknown) => (typeof v === 'string' ? v : '')
 
-export default function Reserva({ negocio, reservas, onReservar, enviar }: P) {
+export default function Reserva({ negocio, reservas, onReservar, enviar, horarios, enviarTurno }: P) {
   const router = useRouter()
   const { real, ultimoDia, confirmaElNegocio } = useSitio()
   // Nombre de cada grupo de radios y prefijo de los ids que los nombran y describen.
@@ -102,7 +108,15 @@ export default function Reserva({ negocio, reservas, onReservar, enviar }: P) {
   const paquete = salon?.paquetes.find(p => p.id === paqueteId) ?? null
   const listaExtras = tipo === 'estadia' ? [] : negocio.extras
 
-  const franjasDia = fecha && unidad ? franjasDelDia(aperturaDe(negocio, fecha), ocupadoDelDia(negocio, reservas, unidad.id, fecha), { paso: negocio.pasoMin, duracion: negocio.duracionMin, desde: fecha === HOY ? AHORA : undefined }) : []
+  // En el sitio real los horarios de la cancha ese día los da el servidor; en la demo se calculan con lo guardado.
+  const delServidor = horarios && unidad && fecha ? horarios.de(unidad.id, fecha) : null
+  const faltaPedirlos = !!horarios && !!unidad && !!fecha && delServidor === null
+  const pedirHorarios = useEffectEvent(() => { if (horarios && unidad && fecha) horarios.pedir(unidad.id, fecha) })
+  // También cuando se olvidaron (después de reservar, o si el horario se ocupó): `faltaPedirlos` vuelve a ser cierto.
+  useEffect(() => { if (faltaPedirlos) pedirHorarios() }, [faltaPedirlos, unidadId, fecha])
+  const franjasDia = horarios
+    ? (delServidor?.estado === 'listo' && fecha ? soloLoQueViene(delServidor.franjas, fecha, HOY, AHORA) : [])
+    : fecha && unidad ? franjasDelDia(aperturaDe(negocio, fecha), ocupadoDelDia(negocio, reservas, unidad.id, fecha), { paso: negocio.pasoMin, duracion: negocio.duracionMin, desde: fecha === HOY ? AHORA : undefined }) : []
   // La hora cuenta solo si esa franja está libre: la que viene por la URL (?hora=) pudo haberse tomado.
   const horaLibre = horaPedida !== null && franjasDia.some(f => f.inicio === horaPedida && f.libre)
   const hora = horaLibre ? horaPedida : null
@@ -147,7 +161,7 @@ export default function Reserva({ negocio, reservas, onReservar, enviar }: P) {
   // ── Pasos ──
   // La Seña figura desde el principio si el negocio la cobra: antes aparecía recién al tener un total y la barra de pasos crecía en el medio.
   // En el sitio real todavía no se cobra online: la seña se coordina después, con la reserva ya tomada.
-  const conSena = !enviar && negocio.senaPct > 0 && (!precio || sena > 0)
+  const conSena = !real && negocio.senaPct > 0 && (!precio || sena > 0)
   const pasos: PasoId[] = tipo === 'cancha' ? ['unidad', 'cuando', ...(listaExtras.length ? ['extras' as PasoId] : []), 'datos', ...(conSena ? ['pago' as PasoId] : [])]
     : tipo === 'bloque' ? [...(unSalon ? [] : ['unidad' as PasoId]), 'cuando', 'paquete', ...(listaExtras.length ? ['extras' as PasoId] : []), 'datos', ...(conSena ? ['pago' as PasoId] : [])]
       : ['unidad', 'cuando', 'datos', ...(conSena ? ['pago' as PasoId] : [])]
@@ -187,6 +201,22 @@ export default function Reserva({ negocio, reservas, onReservar, enviar }: P) {
     confirmar()
   }
   const confirmar = () => {
+    if (enviarTurno) {
+      if (!unidad || !fecha || hora === null) return
+      setEnviando(true)
+      setFallo(null)
+      enviarTurno({ unidadId: unidad.id, fecha, inicio: hora, duracionMin: negocio.duracionMin * seguidas, extras, nombre: datos.nombre, telefono: datos.telefono, email: datos.email, notas: datos.notas })
+        .then(res => {
+          if (res.ok) { setHechaReal(res.hecha); return }
+          setFallo(res.mensaje)
+          // El horario se ocupó: a elegir otro, con los horarios de ese día que el sitio vuelve a pedir.
+          if (res.ocupado) { setHora(null); setPaso(Math.max(0, pasos.indexOf('cuando'))) }
+        }, () => setFallo('No pudimos mandar tu pedido. Probá de nuevo.'))
+        .finally(() => setEnviando(false))
+      return
+    }
+    // En el sitio real nunca se "reserva" en el navegador: sin cómo mandarlo, no se hace nada.
+    if (real && !enviar) return
     if (enviar) {
       if (!propiedad || !rango.entrada || !rango.salida) return
       setEnviando(true)
@@ -320,12 +350,17 @@ export default function Reserva({ negocio, reservas, onReservar, enviar }: P) {
                     estadoDe={f => {
                       const cerrado = !negocio.apertura.dias.includes(diaSemana(f))
                       const bloqueado = !cerrado && !!bloqueoEn(negocio, unidad.id, f)
-                      return { deshabilitado: f < HOY || cerrado || bloqueado, ocupado: bloqueado, aria: cerrado ? 'cerrado' : bloqueado ? 'no disponible' : undefined }
+                      return { deshabilitado: fuera(f) || cerrado || bloqueado, ocupado: bloqueado, aria: cerrado ? 'cerrado' : bloqueado ? 'no disponible' : undefined }
                     }} />
                   <div>
                     <div className="rv-rotulo" style={{ marginBottom: 8 }}>{fecha ? fechaLarga(fecha) : 'Elegí un día'}</div>
-                    {fecha && (
-                      franjasDia.length === 0 ? <p className="rv-ayuda">Ese día está cerrado.</p> : bloqueoEn(negocio, unidad.id, fecha) ? <p className="rv-ayuda">{unidad.nombre} no está disponible ese día. Probá con otro día o con {palabras.genero === 'm' ? 'otro' : 'otra'} {palabras.unidad}.</p> : (
+                    {/* Sitio real: mientras el servidor contesta, o si no contestó, no se muestra ninguna grilla. */}
+                    {fecha && horarios && delServidor?.estado !== 'listo' && (delServidor?.estado === 'error'
+                      ? <div role="alert"><p className="rv-error" style={{ margin: '0 0 10px' }}>{delServidor.mensaje}</p><button type="button" className="rv-btn rv-btn--sm" onClick={() => horarios.pedir(unidad.id, fecha)}>Probar de nuevo</button></div>
+                      : <p className="rv-ayuda" role="status" aria-live="polite">Buscando horarios…</p>)}
+                    {fecha && horarios && delServidor?.estado === 'listo' && franjasDia.length > 0 && !franjasDia.some(f => f.libre) && <p className="rv-ayuda" style={{ marginTop: 0 }}>Ese día ya no quedan horarios libres. Probá con otro día o con {palabras.genero === 'm' ? 'otro' : 'otra'} {palabras.unidad}.</p>}
+                    {fecha && (!horarios || delServidor?.estado === 'listo') && (
+                      franjasDia.length === 0 ? <p className="rv-ayuda">{horarios ? 'Ese día no hay horarios para reservar.' : 'Ese día está cerrado.'}</p> : bloqueoEn(negocio, unidad.id, fecha) ? <p className="rv-ayuda">{unidad.nombre} no está disponible ese día. Probá con otro día o con {palabras.genero === 'm' ? 'otro' : 'otra'} {palabras.unidad}.</p> : (
                         <div className="rv-franjas" role="radiogroup" aria-label="Horarios">
                           {/* Se elige una sola hora de inicio: los turnos seguidos se eligen aparte, en "¿Cuánto tiempo?". */}
                           {franjasDia.map(f => {
@@ -493,7 +528,7 @@ export default function Reserva({ negocio, reservas, onReservar, enviar }: P) {
                 {depositoSalon > 0 && <div><dt>Depósito, aparte (se devuelve)</dt><dd className="rv-num">{pesos(depositoSalon)}</dd></div>}
               </dl>
               <div className="alr-total"><span>Total</span><b className="rv-num">{precio ? pesos(total) : '—'}</b></div>
-              {sena > 0 && <div className="alr-total" style={{ fontWeight: 500, color: 'var(--color-muted)' }}><span>{real ? 'Seña para confirmar' : 'Seña ahora'}</span><span className="rv-num">{pesos(sena)}</span></div>}
+              {sena > 0 && <div className="alr-total" style={{ fontWeight: 500, color: 'var(--color-muted)' }}><span>{real ? (confirmaElNegocio || tipo === 'estadia' ? 'Seña para confirmar' : 'Seña') : 'Seña ahora'}</span><span className="rv-num">{pesos(sena)}</span></div>}
               {actual !== 'pago' && (
                 <button type="button" className="rv-btn rv-btn--primario rv-btn--lg rv-btn--ancho" style={{ marginTop: 14 }} onClick={siguiente} disabled={!listo[actual] || enviando} aria-busy={enviando}>
                   {enviando ? 'Reservando…' : textoBoton} {!enviando && <ArrowRight size={16} aria-hidden />}
@@ -605,14 +640,21 @@ function Confirmacion({ negocio, reserva: r, datos }: { negocio: NegocioAlquiler
 function ConfirmacionReal({ negocio, hecha, datos }: { negocio: NegocioAlquiler; hecha: ReservaHecha; datos: Datos }) {
   const r = hecha.reserva
   const propiedad = negocio.propiedades.find(p => p.id === r.unidadId)
-  const cuando = r.entrada && r.salida ? `${rangoTxt(r.entrada, r.salida)} · ${nochesTxt(nochesEntre(r.entrada, r.salida))}` : ''
+  // Un turno de cancha (día y horario) o una estadía (entrada y salida).
+  const turno = !r.entrada && r.fecha !== undefined && r.inicio !== undefined && r.fin !== undefined ? { fecha: r.fecha, inicio: r.inicio, fin: r.fin } : null
+  const unidad = turno ? negocio.unidades.find(u => u.id === r.unidadId) : undefined
+  const que = propiedad?.nombre ?? unidad?.nombre
+  const extrasElegidos = turno ? negocio.extras.filter(e => r.extras.includes(e.id)).map(e => e.nombre) : []
+  const cuando = turno ? `${fechaLarga(turno.fecha)} · ${hhmm(turno.inicio)} a ${hhmm(turno.fin)}` : r.entrada && r.salida ? `${rangoTxt(r.entrada, r.salida)} · ${nochesTxt(nochesEntre(r.entrada, r.salida))}` : ''
+  const tomado = turno ? 'El horario queda tomado' : 'Las fechas quedan tomadas'
   const donde = [propiedad?.direccion || negocio.direccion, propiedad?.ciudad || negocio.ciudad].filter(Boolean).join(', ')
   const conSena = hecha.pendiente && r.sena > 0
   const alias = negocio.pagos.alias
-  const wa = linkWhatsApp(negocio.telefono, `Hola, hice la reserva ${hecha.codigo} en ${negocio.nombre}: ${propiedad?.nombre ?? ''}, ${cuando}.${conSena ? ` Quiero pagar la seña de ${pesos(r.sena)}.` : ''}`)
+  const wa = linkWhatsApp(negocio.telefono, `Hola, hice la reserva ${hecha.codigo} en ${negocio.nombre}: ${que ?? ''}, ${cuando}.${conSena ? ` Quiero pagar la seña de ${pesos(r.sena)}.` : ''}`)
   const calendario = () => {
-    if (!r.entrada || !r.salida) return
-    descargarICS(generarICS([{ uid: `${r.id}@orbita`, titulo: `${propiedad?.nombre ?? negocio.nombre} · ${negocio.nombre}`, fecha: r.entrada, hasta: r.salida, lugar: donde }], { nombre: negocio.nombre }), `reserva-${hecha.codigo}`)
+    const comun = { uid: `${r.id}@orbita`, titulo: `${que ?? negocio.nombre} · ${negocio.nombre}`, lugar: donde }
+    if (turno) descargarICS(generarICS([{ ...comun, inicio: { fecha: turno.fecha, minuto: turno.inicio }, fin: { fecha: turno.fecha, minuto: turno.fin } }], { nombre: negocio.nombre }), `reserva-${hecha.codigo}`)
+    else if (r.entrada && r.salida) descargarICS(generarICS([{ ...comun, fecha: r.entrada, hasta: r.salida }], { nombre: negocio.nombre }), `reserva-${hecha.codigo}`)
   }
   const titulo = useRef<HTMLHeadingElement>(null)
   useEffect(() => { titulo.current?.focus({ preventScroll: true }); window.scrollTo({ top: 0 }) }, [])
@@ -625,7 +667,7 @@ function ConfirmacionReal({ negocio, hecha, datos }: { negocio: NegocioAlquiler;
           <h1 ref={titulo} tabIndex={-1} className="rv-h1" style={{ marginTop: 14, outline: 'none' }}>{hecha.pendiente ? 'Recibimos tu pedido de reserva' : 'Tu reserva está confirmada'}</h1>
           <p className="rv-bajada" style={{ margin: '10px auto 0' }}>
             {hecha.pendiente
-              ? (conSena ? `Las fechas quedan tomadas a tu nombre. ${negocio.nombre} la confirma cuando reciba la seña de ${pesos(r.sena)}.` : `Las fechas quedan tomadas a tu nombre. ${negocio.nombre} te la confirma a la brevedad.`)
+              ? (conSena ? `${tomado} a tu nombre. ${negocio.nombre} la confirma cuando reciba la seña de ${pesos(r.sena)}.` : `${tomado} a tu nombre. ${negocio.nombre} te la confirma a la brevedad.`)
               : `Te esperamos en ${negocio.nombre}.`}
             {' '}{datos.email.trim() ? 'Te mandamos un email con el enlace para verla o cancelarla.' : 'Guardá el enlace de abajo: es la forma de verla o cancelarla.'}
           </p>
@@ -640,9 +682,10 @@ function ConfirmacionReal({ negocio, hecha, datos }: { negocio: NegocioAlquiler;
             </div>
           )}
           <dl className="alr-ticket" style={{ textAlign: 'left', marginTop: 20 }}>
-            <div><dt>{capital(palabrasDe(negocio).unidad)}</dt><dd>{propiedad?.nombre ?? negocio.nombre}</dd></div>
+            <div><dt>{capital(palabrasDe(negocio).unidad)}</dt><dd>{que ?? negocio.nombre}</dd></div>
             <div><dt>Cuándo</dt><dd>{cuando}</dd></div>
-            <div><dt>Huéspedes</dt><dd>{datos.huespedes}</dd></div>
+            {!turno && <div><dt>Huéspedes</dt><dd>{datos.huespedes}</dd></div>}
+            {extrasElegidos.length > 0 && <div><dt>Extras</dt><dd>{extrasElegidos.join(', ')}</dd></div>}
             <div><dt>Total</dt><dd className="rv-num">{pesos(r.total)}</dd></div>
             {r.sena > 0 && <div><dt>Seña</dt><dd className="rv-num">{pesos(r.sena)}</dd></div>}
             {r.sena > 0 && <div><dt>El resto, en el lugar</dt><dd className="rv-num">{pesos(r.total - r.sena)}</dd></div>}

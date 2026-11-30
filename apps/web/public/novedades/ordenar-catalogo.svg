@@ -1,0 +1,117 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" width="800" height="450" fill="none">
+  <defs>
+    <radialGradient id="glowOrden" cx="50%" cy="15%" r="65%">
+      <stop offset="0%" stop-color="#3B82F6" stop-opacity="0.16" />
+      <stop offset="100%" stop-color="#05080F" stop-opacity="0" />
+    </radialGradient>
+    <filter id="cardShadow" x="-12%" y="-12%" width="124%" height="130%">
+      <feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#2563EB" flood-opacity="0.28" />
+    </filter>
+    <marker id="arrowBlue" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
+      <path d="M0,1 L7,4 L0,7 Z" fill="#60A5FA" />
+    </marker>
+  </defs>
+
+  <rect width="800" height="450" fill="#05080F" />
+  <rect width="800" height="450" fill="url(#glowOrden)" />
+
+  <!-- Modal "Ordenar catálogo por categoría" -->
+  <rect x="92" y="28" width="616" height="394" rx="16" fill="#0B101D" stroke="#1B2439" stroke-width="1.5" />
+
+  <!-- Header del modal -->
+  <text x="120" y="64" fill="#E8EDF7" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="700">Ordenar catálogo por categoría</text>
+  <line x1="92" y1="80" x2="708" y2="80" stroke="#1B2439" stroke-width="1" />
+
+  <!-- Selector de categoría + contador -->
+  <text x="120" y="108" fill="#E8EDF7" font-family="system-ui, -apple-system, sans-serif" font-size="12.5" font-weight="600">Categoría:</text>
+  <rect x="192" y="89" width="150" height="28" rx="7" fill="#05080F" stroke="#2A3550" stroke-width="1.2" />
+  <text x="204" y="107" fill="#E8EDF7" font-family="system-ui, -apple-system, sans-serif" font-size="12">Remeras</text>
+  <path d="M324 101 L329 106 L334 101" stroke="#7E89A6" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+
+  <rect x="352" y="92" width="96" height="22" rx="11" fill="#131C31" />
+  <text x="400" y="107" fill="#94A3B8" font-family="system-ui, -apple-system, sans-serif" font-size="11.5" font-weight="600" text-anchor="middle">12 productos</text>
+
+  <text x="120" y="136" fill="#7E89A6" font-family="system-ui, -apple-system, sans-serif" font-size="11.5">Arrastrá las fotos o usá las flechas para elegir el orden en tu tienda.</text>
+
+  <!-- Card #1 -->
+  <g transform="translate(120, 154)">
+    <rect width="130" height="194" rx="10" fill="#05080F" stroke="#1B2439" stroke-width="1.2" />
+    <rect x="6" y="6" width="118" height="114" rx="7" fill="#111829" />
+    <!-- Silueta remera -->
+    <path d="M44 36 L54 32 Q65 38 76 32 L86 36 L98 48 L90 56 L83 50 L83 90 L47 90 L47 50 L40 56 L32 48 Z" fill="#1E293B" stroke="#475569" stroke-width="1.5" stroke-linejoin="round" />
+    <rect x="12" y="12" width="32" height="18" rx="9" fill="#0F172A" fill-opacity="0.9" />
+    <text x="28" y="24.5" fill="#FFFFFF" font-family="system-ui, -apple-system, sans-serif" font-size="10.5" font-weight="700" text-anchor="middle">#1</text>
+    <text x="10" y="138" fill="#E8EDF7" font-family="system-ui, -apple-system, sans-serif" font-size="11.5" font-weight="600">Remera Boxy</text>
+    <text x="10" y="152" fill="#7E89A6" font-family="system-ui, -apple-system, sans-serif" font-size="10.5">Crudo</text>
+    <rect x="8" y="162" width="35" height="22" rx="5" fill="#0B101D" stroke="#1B2439" opacity="0.45" />
+    <path d="M27 169 L22 173 L27 177" stroke="#7E89A6" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.45" />
+    <rect x="47" y="162" width="36" height="22" rx="5" fill="#0B101D" stroke="#1B2439" opacity="0.45" />
+    <path d="M60 169 H70 M65 178 V171 M61 174 L65 171 L69 174" stroke="#7E89A6" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" opacity="0.45" />
+    <rect x="87" y="162" width="35" height="22" rx="5" fill="#0B101D" stroke="#2A3550" />
+    <path d="M103 169 L108 173 L103 177" stroke="#E8EDF7" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+  </g>
+
+  <!-- Card #2 (resaltada en arrastre) -->
+  <g transform="translate(264, 148)" filter="url(#cardShadow)">
+    <rect width="130" height="194" rx="10" fill="#05080F" stroke="#3B82F6" stroke-width="2" />
+    <rect x="6" y="6" width="118" height="114" rx="7" fill="#131F38" />
+    <!-- Silueta remera destacada -->
+    <path d="M44 36 L54 32 Q65 38 76 32 L86 36 L98 48 L90 56 L83 50 L83 90 L47 90 L47 50 L40 56 L32 48 Z" fill="#1D4ED8" fill-opacity="0.45" stroke="#60A5FA" stroke-width="1.6" stroke-linejoin="round" />
+    <rect x="12" y="12" width="34" height="18" rx="9" fill="#2563EB" />
+    <text x="29" y="24.5" fill="#FFFFFF" font-family="system-ui, -apple-system, sans-serif" font-size="10.5" font-weight="700" text-anchor="middle">#2</text>
+    <text x="10" y="138" fill="#E8EDF7" font-family="system-ui, -apple-system, sans-serif" font-size="11.5" font-weight="600">Buzo Canguro</text>
+    <text x="10" y="152" fill="#93C5FD" font-family="system-ui, -apple-system, sans-serif" font-size="10.5">Gris Claro</text>
+    <rect x="8" y="162" width="35" height="22" rx="5" fill="#0B101D" stroke="#3B82F6" />
+    <path d="M27 169 L22 173 L27 177" stroke="#E8EDF7" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+    <rect x="47" y="162" width="36" height="22" rx="5" fill="#1E3A8A" stroke="#3B82F6" />
+    <path d="M60 169 H70 M65 178 V171 M61 174 L65 171 L69 174" stroke="#FFFFFF" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" />
+    <rect x="87" y="162" width="35" height="22" rx="5" fill="#0B101D" stroke="#2A3550" />
+    <path d="M103 169 L108 173 L103 177" stroke="#E8EDF7" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+  </g>
+
+  <!-- Flecha curva indicando reordenamiento de #2 -> #1 -->
+  <path d="M312 146 Q250 116 196 148" stroke="#60A5FA" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#arrowBlue)" />
+
+  <!-- Card #3 -->
+  <g transform="translate(408, 154)">
+    <rect width="130" height="194" rx="10" fill="#05080F" stroke="#1B2439" stroke-width="1.2" />
+    <rect x="6" y="6" width="118" height="114" rx="7" fill="#111829" />
+    <path d="M44 36 L54 32 Q65 38 76 32 L86 36 L98 48 L90 56 L83 50 L83 90 L47 90 L47 50 L40 56 L32 48 Z" fill="#1E293B" stroke="#475569" stroke-width="1.5" stroke-linejoin="round" />
+    <rect x="12" y="12" width="32" height="18" rx="9" fill="#0F172A" fill-opacity="0.9" />
+    <text x="28" y="24.5" fill="#FFFFFF" font-family="system-ui, -apple-system, sans-serif" font-size="10.5" font-weight="700" text-anchor="middle">#3</text>
+    <text x="10" y="138" fill="#E8EDF7" font-family="system-ui, -apple-system, sans-serif" font-size="11.5" font-weight="600">Remera Oversize</text>
+    <text x="10" y="152" fill="#7E89A6" font-family="system-ui, -apple-system, sans-serif" font-size="10.5">Negra</text>
+    <rect x="8" y="162" width="35" height="22" rx="5" fill="#0B101D" stroke="#2A3550" />
+    <path d="M27 169 L22 173 L27 177" stroke="#E8EDF7" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+    <rect x="47" y="162" width="36" height="22" rx="5" fill="#0B101D" stroke="#2A3550" />
+    <path d="M60 169 H70 M65 178 V171 M61 174 L65 171 L69 174" stroke="#E8EDF7" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" />
+    <rect x="87" y="162" width="35" height="22" rx="5" fill="#0B101D" stroke="#2A3550" />
+    <path d="M103 169 L108 173 L103 177" stroke="#E8EDF7" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+  </g>
+
+  <!-- Card #4 -->
+  <g transform="translate(552, 154)">
+    <rect width="130" height="194" rx="10" fill="#05080F" stroke="#1B2439" stroke-width="1.2" />
+    <rect x="6" y="6" width="118" height="114" rx="7" fill="#111829" />
+    <path d="M44 36 L54 32 Q65 38 76 32 L86 36 L98 48 L90 56 L83 50 L83 90 L47 90 L47 50 L40 56 L32 48 Z" fill="#1E293B" stroke="#475569" stroke-width="1.5" stroke-linejoin="round" />
+    <rect x="12" y="12" width="32" height="18" rx="9" fill="#0F172A" fill-opacity="0.9" />
+    <text x="28" y="24.5" fill="#FFFFFF" font-family="system-ui, -apple-system, sans-serif" font-size="10.5" font-weight="700" text-anchor="middle">#4</text>
+    <text x="10" y="138" fill="#E8EDF7" font-family="system-ui, -apple-system, sans-serif" font-size="11.5" font-weight="600">Musculosa</text>
+    <text x="10" y="152" fill="#7E89A6" font-family="system-ui, -apple-system, sans-serif" font-size="10.5">Bordo</text>
+    <rect x="8" y="162" width="35" height="22" rx="5" fill="#0B101D" stroke="#2A3550" />
+    <path d="M27 169 L22 173 L27 177" stroke="#E8EDF7" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+    <rect x="47" y="162" width="36" height="22" rx="5" fill="#0B101D" stroke="#2A3550" />
+    <path d="M60 169 H70 M65 178 V171 M61 174 L65 171 L69 174" stroke="#E8EDF7" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" />
+    <rect x="87" y="162" width="35" height="22" rx="5" fill="#0B101D" stroke="#1B2439" opacity="0.45" />
+    <path d="M103 169 L108 173 L103 177" stroke="#7E89A6" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.45" />
+  </g>
+
+  <!-- Footer del modal -->
+  <line x1="92" y1="364" x2="708" y2="364" stroke="#1B2439" stroke-width="1" />
+  <text x="120" y="397" fill="#60A5FA" font-family="system-ui, -apple-system, sans-serif" font-size="12.5" font-weight="600">Tenés cambios sin guardar</text>
+
+  <rect x="472" y="376" width="90" height="32" rx="8" fill="#0B101D" stroke="#2A3550" stroke-width="1.2" />
+  <text x="517" y="397" fill="#E8EDF7" font-family="system-ui, -apple-system, sans-serif" font-size="12.5" font-weight="600" text-anchor="middle">Cancelar</text>
+  <rect x="572" y="376" width="110" height="32" rx="8" fill="#2563EB" />
+  <text x="627" y="397" fill="#FFFFFF" font-family="system-ui, -apple-system, sans-serif" font-size="12.5" font-weight="600" text-anchor="middle">Guardar orden</text>
+</svg>

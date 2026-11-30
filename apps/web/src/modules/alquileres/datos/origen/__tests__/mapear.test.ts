@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { codigoDe } from '../../index'
 import type { Bloqueo as BloqueoApi, Config, Recurso, Reserva as ReservaApi, Servicio } from '@/lib/reservasApi/tipos'
 import {
-  aperturaDeHorario, bloqueosDeApi, bloqueosDeNoches, calendarioDeApi, clienteIdDe, publicoDeConfig, clientesDeReservas, estadoDeApi, fechaArgentina, negocioDeApi,
+  alquileresDeConfig, aperturaDeHorario, bloqueosDeApi, franjasDeApi, bloqueosDeNoches, calendarioDeApi, clienteIdDe, direccionDeConfig, ingresoDeApi, publicoDeConfig, clientesDeReservas, estadoDeApi, fechaArgentina, negocioDeApi,
   negocioDelSitio, propiedadDeApi, reservaDeApi, salonDeApi, tipoDeRecurso, tipoDeRubro, unidadDeApi,
 } from '../mapear'
 
@@ -210,6 +210,44 @@ describe('negocioDeApi', () => {
   })
 })
 
+describe('negocioDeApi: el turno, los extras y la dirección de un negocio por hora', () => {
+  const LUZ = { id: 'luz', nombre: 'Luz', precio: 5000 }
+  const base = { tipo: 'cancha' as const, rubro: 'canchas', negocio: { nombre: 'Complejo', slug: 'complejo', telefono: null }, servicios: [], bloqueos: [] }
+
+  it('sin ninguna cancha, el turno y los extras salen de la config', () => {
+    const n = negocioDeApi({ ...base, recursos: [], config: { ...config(), datos: { alquileres: { turno: { duracionMin: 90, pasoMin: 30, maxFranjas: 2 }, extras: [LUZ] } } } })
+    expect([n.duracionMin, n.pasoMin, n.maxFranjas, n.extras]).toEqual([90, 30, 2, [LUZ]])
+  })
+  it('con canchas, manda la config: es donde el dueño lo guardó', () => {
+    const n = negocioDeApi({ ...base, recursos: [recurso({ duracionMinutos: 60, pasoMinutos: 60, maximoSeguidos: 3, datos: { extras: [] } })], config: { ...config(), datos: { alquileres: { turno: { duracionMin: 90, pasoMin: 90, maxFranjas: 1 }, extras: [LUZ] } } } })
+    expect([n.duracionMin, n.pasoMin, n.maxFranjas, n.extras]).toEqual([90, 90, 1, [LUZ]])
+  })
+  it('una config que no tiene el turno ni los extras (un negocio de antes): valen los de las canchas', () => {
+    const n = negocioDeApi({ ...base, recursos: [recurso({ duracionMinutos: 60, pasoMinutos: 30, maximoSeguidos: 3, datos: { extras: [LUZ] } })], config: { ...config(), datos: { publico: { alias: 'x' } } } })
+    expect([n.duracionMin, n.pasoMin, n.maxFranjas, n.extras]).toEqual([60, 30, 3, [LUZ]])
+  })
+  it('sin config y sin canchas: 60, 60 y 1, sin extras', () => {
+    const n = negocioDeApi({ ...base, recursos: [], config: config() })
+    expect([n.duracionMin, n.pasoMin, n.maxFranjas, n.extras]).toEqual([60, 60, 1, []])
+  })
+  it('un turno mal guardado en la config no se usa', () => {
+    const n = negocioDeApi({ ...base, recursos: [], config: { ...config(), datos: { alquileres: { turno: { duracionMin: 'noventa' }, extras: 'luz' } } } })
+    expect([n.duracionMin, n.pasoMin, n.maxFranjas, n.extras]).toEqual([60, 60, 1, []])
+  })
+  it('la dirección es la que cargó en su panel; si no, la del negocio', () => {
+    expect(negocioDeApi({ ...base, recursos: [], config: { ...config(), datos: { publico: { direccion: 'Av. Brasil 120' } } } }).direccion).toBe('Av. Brasil 120')
+    expect(negocioDeApi({ ...base, negocio: { ...base.negocio, direccion: 'Ruta 12' }, recursos: [], config: config() }).direccion).toBe('Ruta 12')
+    expect(direccionDeConfig({ direccion: 'Av. Brasil 120' })).toBe('Av. Brasil 120')
+    expect(direccionDeConfig({ direccion: 7 })).toBe('')
+    expect(direccionDeConfig(null)).toBe('')
+  })
+  it('alquileresDeConfig lee con cuidado: lo que falta o no tiene la forma queda en null', () => {
+    expect(alquileresDeConfig({ alquileres: { turno: { duracionMin: 90, pasoMin: 30, maxFranjas: 2 }, extras: [LUZ] } })).toEqual({ turno: { duracionMin: 90, pasoMin: 30, maxFranjas: 2 }, extras: [LUZ] })
+    expect(alquileresDeConfig({ alquileres: { turno: { duracionMin: 90 } } })).toEqual({ turno: null, extras: null })
+    expect(alquileresDeConfig(null)).toEqual({ turno: null, extras: null })
+  })
+})
+
 describe('bloqueosDeNoches', () => {
   it('junta las noches seguidas en un rango que termina el día en que ya se puede entrar', () => {
     const b = bloqueosDeNoches({ recursoId: 'p1', ocupadas: ['2026-12-10', '2026-12-11', '2026-12-12', '2026-12-20'] })
@@ -281,6 +319,36 @@ describe('negocioDelSitio', () => {
   })
 })
 
+describe('el sitio de un negocio por hora', () => {
+  const tienda = { business: { name: 'Complejo', subdomain: 'complejo', subrubros: ['canchas'] }, appearance: null, contact: { whatsapp: '0000 15-0000' }, payment: null }
+
+  it('franjasDeApi: las franjas del servidor tal cual, libres si queda lugar', () => {
+    expect(franjasDeApi({ fecha: '2026-12-05', recursoId: 'c1', duracionMinutos: 60, cerrado: false, franjas: [{ inicioMinutos: 1200, finMinutos: 1260, libres: 1, cupo: 1, seguidas: 2 }, { inicioMinutos: 1260, finMinutos: 1320, libres: 0, cupo: 1 }] }))
+      .toEqual([{ inicio: 1200, fin: 1260, libre: true }, { inicio: 1260, fin: 1320, libre: false }])
+  })
+  it('un día cerrado no tiene franjas, aunque el servidor mande alguna', () => {
+    expect(franjasDeApi({ fecha: '2026-12-05', recursoId: 'c1', duracionMinutos: 60, cerrado: true, franjas: [{ inicioMinutos: 1200, finMinutos: 1260, libres: 1, cupo: 1 }] })).toEqual([])
+  })
+  it('arma el negocio con sus canchas, el turno que tienen, sus extras y el horario', () => {
+    const cancha = recurso({ id: 'c1', nombre: 'Cancha 1', precio: 60000, duracionMinutos: 90, pasoMinutos: 90, maximoSeguidos: 2, datos: { foto: '/c.jpg', extras: [{ id: 'luz', nombre: 'Luz', precio: 5000 }] } })
+    const { tipo, negocio } = negocioDelSitio({ tienda, config: config({ horario: { '1': [[540, 1440]] } }), recursos: [cancha], noches: [] })
+    expect(tipo).toBe('cancha')
+    expect(negocio.unidades).toEqual([{ id: 'c1', nombre: 'Cancha 1', detalle: '', tarifaHora: 40000, foto: '/c.jpg' }])
+    // El sitio no ve `datos` de la config: el turno y los extras salen de las canchas.
+    expect([negocio.duracionMin, negocio.pasoMin, negocio.maxFranjas]).toEqual([90, 90, 2])
+    expect(negocio.extras).toEqual([{ id: 'luz', nombre: 'Luz', precio: 5000 }])
+    expect(negocio.apertura).toEqual({ dias: [0], desde: 540, hasta: 1440 })
+  })
+  it('muestra la dirección que el negocio cargó en su panel', () => {
+    const { negocio } = negocioDelSitio({ tienda, config: { ...config(), publico: { direccion: 'Av. Brasil 120', telefono: '0000 15-1111' } }, recursos: [recurso({ id: 'c1' })], noches: [] })
+    expect(negocio.direccion).toBe('Av. Brasil 120')
+    expect(negocio.telefono).toBe('0000 15-1111')
+  })
+  it('sin dirección cargada queda vacía (el sitio no muestra dónde)', () => {
+    expect(negocioDelSitio({ tienda, config: config(), recursos: [recurso({ id: 'c1' })], noches: [] }).negocio.direccion).toBe('')
+  })
+})
+
 describe('lo propio de Alquileres en los campos libres', () => {
   it('cuántos huéspedes vienen sale de datos de la reserva, solo en una estadía y si es un número', () => {
     const base = { fecha: '2026-11-20', fin: '2026-11-22T13:00:00.000Z' }
@@ -338,6 +406,11 @@ describe('calendarios de Airbnb', () => {
     expect(bloqueosDeApi([bloqueo({ origen: 'DUENO' })], ['p1'])[0].origen).toBe('dueno')
     expect(bloqueosDeApi([bloqueo({})], ['p1'])[0]).not.toHaveProperty('calendarioId')
     expect(bloqueosDeApi([bloqueo({})], ['p1'])[0].origen).toBe('dueno')
+  })
+  it('ingresoDeApi traduce una estadía importada: la propiedad, el neto y el bruto; sin huésped no deja la clave', () => {
+    const fila = { id: 'i1', recursoId: 'p1', canal: 'airbnb' as const, codigo: 'HM1', entrada: '2026-12-20', salida: '2026-12-27', noches: 7, huesped: 'Ana', montoBruto: 597400, comision: 17400, limpieza: 10000, montoNeto: 580000, moneda: 'ARS' }
+    expect(ingresoDeApi(fila)).toEqual({ id: 'i1', unidadId: 'p1', canal: 'airbnb', codigo: 'HM1', entrada: '2026-12-20', salida: '2026-12-27', noches: 7, huesped: 'Ana', neto: 580000, bruto: 597400, comision: 17400, moneda: 'ARS' })
+    expect(ingresoDeApi({ ...fila, huesped: null })).not.toHaveProperty('huesped')
   })
   it('calendarioDeApi traduce el estado: cuándo se bajó, por qué falló y con qué reservas choca', () => {
     const c = calendarioDeApi({

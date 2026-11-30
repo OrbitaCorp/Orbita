@@ -364,4 +364,42 @@ describe('débito automático con precio congelado', () => {
     prisma.subscription.findUnique.mockResolvedValue(sub({ amount: 10000, currency: 'ARS', currentPeriodStart: new Date(), gracePeriodDays: 7, grantReason: null }));
     await expect(service.getForBusiness('b1')).resolves.toMatchObject({ frozen: { amount: 10000, chargesLeft: 2 } });
   });
+
+  it('si pasa de Base a Base + Avanzado antes de activar, cobra el congelado de Avanzado de la campaña', async () => {
+    const { service, prisma, preapprovalPlan } = armar();
+    prisma.subscription.findUnique.mockResolvedValue(sub({ plan: 'mensual', nextPlan: 'mensualAvanzado', frozenAmount: 10000 }));
+    prisma.priceCampaign.findUnique.mockResolvedValue({ priceBase: 10000, priceAdvanced: 15000 });
+
+    await service.activatePlan('b1', 'm1');
+
+    expect(preapprovalPlan.create.mock.calls[0][0].body.auto_recurring).toMatchObject({ transaction_amount: 15000, frequency: 1, frequency_type: 'months' });
+    const fila = prisma.subscriptionPlanCheckout.create.mock.calls[0][0].data;
+    expect(Number(fila.amountList)).toBe(LISTA_AVANZADO);
+    expect(Number(fila.amountFinal)).toBe(15000);
+  });
+
+  it('si pasa de Base + Avanzado a Base antes de activar, cobra el congelado de Base de la campaña', async () => {
+    const { service, prisma, preapprovalPlan } = armar();
+    prisma.subscription.findUnique.mockResolvedValue(sub({ plan: 'mensualAvanzado', nextPlan: 'mensual', frozenAmount: 15000 }));
+    prisma.priceCampaign.findUnique.mockResolvedValue({ priceBase: 10000, priceAdvanced: 15000 });
+
+    await service.activatePlan('b1', 'm1');
+
+    expect(preapprovalPlan.create.mock.calls[0][0].body.auto_recurring).toMatchObject({ transaction_amount: 10000, frequency: 1, frequency_type: 'months' });
+    const fila = prisma.subscriptionPlanCheckout.create.mock.calls[0][0].data;
+    expect(Number(fila.amountList)).toBe(LISTA_BASE);
+    expect(Number(fila.amountFinal)).toBe(10000);
+  });
+
+  it('getForBusiness devuelve los montos congelados de Base y Avanzado de la campaña', async () => {
+    const { service, prisma } = armar();
+    prisma.subscription.findUnique.mockResolvedValue(
+      sub({ plan: 'mensual', nextPlan: 'mensualAvanzado', amount: 0, currency: 'ARS', currentPeriodStart: new Date(), gracePeriodDays: 7, grantReason: null }),
+    );
+    prisma.priceCampaign.findUnique.mockResolvedValue({ priceBase: 10000, priceAdvanced: 15000 });
+
+    await expect(service.getForBusiness('b1')).resolves.toMatchObject({
+      frozen: { amount: 15000, chargesLeft: 2, amountBase: 10000, amountAdvanced: 15000 },
+    });
+  });
 });

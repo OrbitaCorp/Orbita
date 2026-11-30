@@ -61,8 +61,8 @@ type MetodoCobro = 'CASH' | 'TRANSFER' | 'MIXTO'
 
 // Un renglón del carrito.
 // Una variante tal como la ofrece el selector y la guarda el carrito: con su
-// etiqueta ("Rojo / M") y su foto ya resuelta (propia, o la del producto).
-type VarianteElegible = { id: string; price: number; variantLabel: string | null; img: string | null }
+// etiqueta ("Rojo / M"), stock disponible y foto ya resuelta (propia, o la del producto).
+type VarianteElegible = { id: string; price: number; variantLabel: string | null; img: string | null; stock: number }
 
 interface Linea {
     variantId: string
@@ -175,7 +175,7 @@ export default function PedidoNuevo({ ir, onToast }: PedidoNuevoProps) {
     const [cargandoProd, setCargandoProd] = useState(false)
     const [errorProd, setErrorProd]   = useState<string | null>(null)
     const [reintentoProd, setReintentoProd] = useState(0)
-    const [eligiendo, setEligiendo]   = useState<{ productId: string; nombre: string; img: string | null; variants: VarianteElegible[] } | null>(null)
+    const [eligiendo, setEligiendo]   = useState<{ productId: string; nombre: string; img: string | null; byOrder?: boolean; variants: VarianteElegible[] } | null>(null)
     const [carrito, setCarrito]       = useState<Linea[]>([])
 
     // Cualquier cambio de búsqueda vuelve a la primera página del catálogo.
@@ -206,18 +206,42 @@ export default function PedidoNuevo({ ir, onToast }: PedidoNuevoProps) {
     useEffect(() => {
         if (!esDueno) return
         let cancelado = false
-        const t = setTimeout(() => {
+        const cat = filtroCat !== 'todos' ? filtroCat : undefined
+        const status = filtroEst !== 'todos' ? filtroEst : undefined
+        const search = buscaProd || undefined
+
+        const cargar = async () => {
             setCargandoProd(true)
-            panelGetProducts({
-                search: buscaProd || undefined,
-                categoryId: filtroCat !== 'todos' ? filtroCat : undefined,
-                status: filtroEst !== 'todos' ? filtroEst : undefined,
-                page: paginaProd, limit: PROD_POR_PAGINA,
-            })
-                .then(r => { if (!cancelado) { setProductos(r?.data ?? []); setProductosTotal(r?.total ?? 0); setErrorProd(null) } })
-                .catch(() => { if (!cancelado) { setProductos([]); setProductosTotal(0); setErrorProd('No se pudo cargar el catálogo.') } })
-                .finally(() => { if (!cancelado) setCargandoProd(false) })
-        }, buscaProd ? 350 : 0)
+            try {
+                if (cat) {
+                    // Con categoría elegida mostramos TODOS sus productos en una sola
+                    // página (el backend acepta hasta 100 por request, así que si hay
+                    // más de 100 traemos el resto en paralelo).
+                    const primera = await panelGetProducts({ search, categoryId: cat, status, page: 1, limit: 100 })
+                    let todos = primera?.data ?? []
+                    const total = primera?.total ?? todos.length
+                    if (total > todos.length) {
+                        const paginas = Math.min(Math.ceil(total / 100), 10)
+                        const resto = await Promise.all(
+                            Array.from({ length: paginas - 1 }, (_, i) =>
+                                panelGetProducts({ search, categoryId: cat, status, page: i + 2, limit: 100 }),
+                            ),
+                        )
+                        todos = [...todos, ...resto.flatMap(r => r?.data ?? [])]
+                    }
+                    if (!cancelado) { setProductos(todos); setProductosTotal(total); setErrorProd(null) }
+                } else {
+                    const r = await panelGetProducts({ search, status, page: paginaProd, limit: PROD_POR_PAGINA })
+                    if (!cancelado) { setProductos(r?.data ?? []); setProductosTotal(r?.total ?? 0); setErrorProd(null) }
+                }
+            } catch {
+                if (!cancelado) { setProductos([]); setProductosTotal(0); setErrorProd('No se pudo cargar el catálogo.') }
+            } finally {
+                if (!cancelado) setCargandoProd(false)
+            }
+        }
+
+        const t = setTimeout(() => { void cargar() }, buscaProd ? 350 : 0)
         return () => { cancelado = true; clearTimeout(t) }
     }, [buscaProd, filtroCat, filtroEst, paginaProd, esDueno, reintentoProd])
 
@@ -234,22 +258,35 @@ export default function PedidoNuevo({ ir, onToast }: PedidoNuevoProps) {
         const det = await panelGetProductFull(prod.id).catch(() => null)
         setAgregandoId(null)
         if (!det || det.variants.length === 0) return
-        // El backend no manda `variantLabel` armado: manda `optionValues`
-        // (talle, color, etc.) — acá se arma la etiqueta ("S", "Rojo / M")
-        // para que el selector no diga "Única" cuando la variante SÍ tiene talle.
-        // La foto es la de la variante (imagen asociada a su talle/color); si
-        // esa combinación no tiene foto propia, la principal del producto
-        // (Ale, 08/09). Mismo criterio que el carrito de la tienda.
-        const variantes: VarianteElegible[] = det.variants.map(v => ({
-            id: v.id, price: v.price,
+
+        // Solo variantes activas que correspondan al esquema actual de opciones
+        // (sin combinaciones desactivadas ni huérfanas).
+        const activas = det.variants.filter(v => v.isActive && (det.options.length === 0 || v.optionValues.length > 0))
+        if (activas.length === 0) return
+
+        const stockDe = (v: typeof activas[number]) => v.stock.reduce((s, st) => s + st.quantity, 0)
+        const aElegible = (v: typeof activas[number]): VarianteElegible => ({
+            id: v.id,
+            price: v.price,
             variantLabel: v.optionValues?.length ? v.optionValues.map(ov => ov.value).join(' / ') : null,
             img: imagenParaVariante(det.images, v.optionValues.map(ov => ov.optionValueId)) ?? prod.primaryImageUrl,
-        }))
-        // Si el producto tiene UNA sola variante, sé cuánto stock hay y freno el
-        // contador ahí; con varias variantes el stock fino lo valida el backend.
-        const stockHint = variantes.length === 1 ? prod.totalStock : null
-        if (variantes.length === 1) agregarLinea(det.id, det.name, variantes[0], stockHint)
-        else setEligiendo({ productId: det.id, nombre: det.name, img: prod.primaryImageUrl, variants: variantes })
+            stock: stockDe(v),
+        })
+
+        // Producto sin opciones: agrega directo su única variante canónica.
+        if (det.options.length === 0) {
+            const elegida = activas.find(v => v.isDefault) ?? activas.find(v => stockDe(v) > 0) ?? activas[0]
+            const v = aElegible(elegida)
+            agregarLinea(det.id, det.name, v, det.byOrder ? null : v.stock)
+            return
+        }
+
+        const variantes = activas.map(aElegible)
+        if (variantes.length === 1) {
+            agregarLinea(det.id, det.name, variantes[0], det.byOrder ? null : variantes[0].stock)
+        } else {
+            setEligiendo({ productId: det.id, nombre: det.name, img: prod.primaryImageUrl, byOrder: det.byOrder, variants: variantes })
+        }
     }
 
     const agregarLinea = (productId: string, nombre: string, v: VarianteElegible, stockHint: number | null = null) => {
@@ -431,9 +468,10 @@ export default function PedidoNuevo({ ir, onToast }: PedidoNuevoProps) {
         )
     }
 
-    // Paginación del catálogo.
-    const desdeProd = productosTotal === 0 ? 0 : (paginaProd - 1) * PROD_POR_PAGINA + 1
-    const hastaProd = Math.min(paginaProd * PROD_POR_PAGINA, productosTotal)
+    // Paginación del catálogo (con una categoría filtrada se muestra todo en una página).
+    const paginado = filtroCat === 'todos' || productos.length < productosTotal
+    const desdeProd = productosTotal === 0 ? 0 : paginado ? (paginaProd - 1) * PROD_POR_PAGINA + 1 : 1
+    const hastaProd = paginado ? Math.min(paginaProd * PROD_POR_PAGINA, productosTotal) : productos.length
 
     const unidades = carrito.reduce((s, l) => s + l.cantidad, 0)
 
@@ -657,12 +695,18 @@ export default function PedidoNuevo({ ir, onToast }: PedidoNuevoProps) {
                     {!cargandoProd && productosTotal > 0 && (
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 2px 0', flexWrap: 'wrap', gap: 10 }}>
                             <span style={{ fontSize: 12.5, color: 'var(--color-muted)' }}>
-                                Mostrando <strong style={{ color: 'var(--color-text)', fontFamily: '"Geist Mono", monospace' }}>{desdeProd}–{hastaProd}</strong> de <strong style={{ color: 'var(--color-text)', fontFamily: '"Geist Mono", monospace' }}>{productosTotal}</strong>
+                                {paginado ? (
+                                    <>Mostrando <strong style={{ color: 'var(--color-text)', fontFamily: '"Geist Mono", monospace' }}>{desdeProd}–{hastaProd}</strong> de <strong style={{ color: 'var(--color-text)', fontFamily: '"Geist Mono", monospace' }}>{productosTotal}</strong></>
+                                ) : (
+                                    <>Mostrando <strong style={{ color: 'var(--color-text)', fontFamily: '"Geist Mono", monospace' }}>{productosTotal}</strong> {productosTotal === 1 ? 'producto' : 'productos'}</>
+                                )}
                             </span>
-                            <div style={{ display: 'flex', gap: 8 }}>
-                                <Button variant="outline" size="sm" disabled={paginaProd <= 1} onClick={() => setPaginaProd(p => Math.max(1, p - 1))}>← Anterior</Button>
-                                <Button variant="outline" size="sm" disabled={hastaProd >= productosTotal} onClick={() => setPaginaProd(p => p + 1)}>Siguiente →</Button>
-                            </div>
+                            {paginado && (
+                                <div style={{ display: 'flex', gap: 8 }}>
+                                    <Button variant="outline" size="sm" disabled={paginaProd <= 1} onClick={() => setPaginaProd(p => Math.max(1, p - 1))}>← Anterior</Button>
+                                    <Button variant="outline" size="sm" disabled={hastaProd >= productosTotal} onClick={() => setPaginaProd(p => p + 1)}>Siguiente →</Button>
+                                </div>
+                            )}
                         </div>
                     )}
                 </Card>
@@ -983,23 +1027,34 @@ export default function PedidoNuevo({ ir, onToast }: PedidoNuevoProps) {
             >
                 {eligiendo && (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                        {eligiendo.variants.map(v => (
-                            <button
-                                key={v.id}
-                                onClick={() => agregarLinea(eligiendo.productId, eligiendo.nombre, v)}
-                                className="npos-variant-row"
-                                style={variantRow}
-                            >
-                                {/* La foto de cada variante (o la del producto): con
-                                    color/estampa distintos, ver la foto evita elegir
-                                    la equivocada por el nombre solo. */}
-                                {v.img
-                                    ? <img src={v.img} alt="" style={{ width: 36, height: 36, borderRadius: 8, objectFit: 'cover', flexShrink: 0 }} />
-                                    : <span aria-hidden="true" style={{ width: 36, height: 36, borderRadius: 8, flexShrink: 0, background: 'var(--color-surface-alt)', display: 'grid', placeItems: 'center', color: 'var(--color-muted)' }}><Package size={16} strokeWidth={1.6} /></span>}
-                                <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--color-text)', flex: 1, textAlign: 'left', minWidth: 0 }}>{v.variantLabel ?? 'Única'}</span>
-                                <span style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--color-text)', fontFamily: '"Geist Mono", monospace' }}>{fmtMoney(Number(v.price))}</span>
-                            </button>
-                        ))}
+                        {eligiendo.variants.map(v => {
+                            const sinStock = !eligiendo.byOrder && v.stock <= 0
+                            return (
+                                <button
+                                    key={v.id}
+                                    disabled={sinStock}
+                                    onClick={() => agregarLinea(eligiendo.productId, eligiendo.nombre, v, eligiendo.byOrder ? null : v.stock)}
+                                    className="npos-variant-row"
+                                    style={{ ...variantRow, opacity: sinStock ? 0.5 : 1, cursor: sinStock ? 'not-allowed' : 'pointer' }}
+                                >
+                                    {/* La foto de cada variante (o la del producto): con
+                                        color/estampa distintos, ver la foto evita elegir
+                                        la equivocada por el nombre solo. */}
+                                    {v.img
+                                        ? <img src={v.img} alt="" style={{ width: 36, height: 36, borderRadius: 8, objectFit: 'cover', flexShrink: 0 }} />
+                                        : <span aria-hidden="true" style={{ width: 36, height: 36, borderRadius: 8, flexShrink: 0, background: 'var(--color-surface-alt)', display: 'grid', placeItems: 'center', color: 'var(--color-muted)' }}><Package size={16} strokeWidth={1.6} /></span>}
+                                    <span style={{ flex: 1, textAlign: 'left', minWidth: 0 }}>
+                                        <span style={{ display: 'block', fontSize: 13.5, fontWeight: 600, color: 'var(--color-text)' }}>{v.variantLabel ?? 'Única'}</span>
+                                        {!eligiendo.byOrder && (
+                                            <span style={{ display: 'block', fontSize: 11.5, color: sinStock ? 'var(--color-error)' : 'var(--color-muted)' }}>
+                                                {sinStock ? 'Sin stock' : `${v.stock} en stock`}
+                                            </span>
+                                        )}
+                                    </span>
+                                    <span style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--color-text)', fontFamily: '"Geist Mono", monospace' }}>{fmtMoney(Number(v.price))}</span>
+                                </button>
+                            )
+                        })}
                     </div>
                 )}
             </Modal>

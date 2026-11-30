@@ -24,6 +24,7 @@ import { buscarSucursalPrincipal } from '../common/utils/sucursal-principal';
 import { CreateProductDto } from './dto/create-product.dto';
 import { FindProductsQueryDto } from './dto/find-products-query.dto';
 import { ReorderImagesDto } from './dto/reorder-images.dto';
+import { ReorderProductsDto } from './dto/reorder-products.dto';
 import { AddImageDto } from './dto/add-image.dto';
 import { ToggleFeaturedDto } from './dto/toggle-featured.dto';
 import { UpdateProductStatusDto } from './dto/update-product-status.dto';
@@ -64,8 +65,12 @@ const productDetailInclude = {
   productTags: { include: { tag: true } },
   options: { include: { values: { orderBy: { position: 'asc' as const } } }, orderBy: { position: 'asc' as const } },
   variants: {
+    where: { deletedAt: null },
     include: {
-      optionValues: { include: { optionValue: true } },
+      optionValues: {
+        include: { optionValue: true },
+        orderBy: { optionValue: { option: { position: 'asc' as const } } },
+      },
       stock: true,
     },
   },
@@ -85,7 +90,7 @@ export function whereDelListado(businessId: string, query: Pick<FindProductsQuer
   // `status` reventaría el enum de Prisma.
   const filtroEstado: Prisma.ProductWhereInput =
     query.status === 'OUT_OF_STOCK'
-      ? { variants: { every: { showStock: true, stock: { every: { quantity: 0 } } } } } // las de stock en blanco (vidriera) no cuentan como "sin stock"
+      ? { variants: { every: { OR: [{ deletedAt: { not: null } }, { isActive: false }, { showStock: true, stock: { every: { quantity: 0 } } }] } } } // las de stock en blanco (vidriera), inactivas y borradas no cuentan
       : query.status
         ? { status: query.status }
         : {};
@@ -101,7 +106,7 @@ export function whereDelListado(businessId: string, query: Pick<FindProductsQuer
       ? {
           OR: [
             { name: { contains: query.search, mode: 'insensitive' as const } },
-            { variants: { some: { sku: { contains: query.search, mode: 'insensitive' as const } } } },
+            { variants: { some: { deletedAt: null, isActive: true, sku: { contains: query.search, mode: 'insensitive' as const } } } },
           ],
         }
       : {}),
@@ -133,43 +138,59 @@ export class ProductsService {
         where,
         include: {
           category: { select: { name: true } },
-          variants: { select: { id: true, showStock: true, stock: { select: { quantity: true } } } },
+          options: { select: { id: true } },
+          variants: {
+            where: { deletedAt: null, isActive: true },
+            select: {
+              id: true,
+              showStock: true,
+              stock: { select: { quantity: true } },
+              optionValues: { select: { optionValueId: true } },
+            },
+          },
           // Se traen todas (no `take:1` filtrado por isPrimary): si el producto
           // es puramente de variantes y nunca se marcó una principal a mano,
           // igual hay que poder resolver una — ver pickPrimaryImageUrl().
           images: { select: { url: true, isPrimary: true, optionValueId: true }, orderBy: { position: 'asc' } },
         },
-        orderBy: { createdAt: 'desc' },
+        orderBy: query.categoryId
+          ? [{ position: { sort: 'asc', nulls: 'first' } }, { createdAt: 'desc' }]
+          : { createdAt: 'desc' },
         skip: (page - 1) * limit,
         take: limit,
       }),
     ]);
 
     return {
-      data: products.map((p) => ({
-        id: p.id,
-        name: p.name,
-        description: p.description,
-        categoryId: p.categoryId,
-        categoryName: p.category?.name ?? null,
-        basePrice: Number(p.basePrice),
-        comparePrice: p.comparePrice ? Number(p.comparePrice) : null,
-        cost: p.cost ? Number(p.cost) : null,
-        status: p.status,
-        isFeatured: p.isFeatured,
-        totalStock: p.variants.reduce((sum, v) => sum + v.stock.reduce((s, st) => s + st.quantity, 0), 0),
-        // false = ninguna variante tiene el stock cargado (vidriera): el panel muestra "—" en vez de "0".
-        showStock: p.variants.some((v) => v.showStock),
-        byOrder: p.byOrder,
-        variantCount: p.variants.length,
-        primaryImageUrl: pickPrimaryImageUrl(p.images),
-        // Todas las fotos (no solo la principal), en el mismo orden de
-        // preferencia que pickPrimaryImageUrl — para el carrusel de la vista
-        // en grilla del panel (navegar entre fotos de un producto sin abrir
-        // el detalle).
-        images: orderedImageUrls(p.images),
-        createdAt: p.createdAt.toISOString(),
-      })),
+      data: products.map((p) => {
+        const variantesVisibles = p.options.length > 0
+          ? p.variants.filter((v) => v.optionValues.length > 0)
+          : p.variants;
+        return {
+          id: p.id,
+          name: p.name,
+          description: p.description,
+          categoryId: p.categoryId,
+          categoryName: p.category?.name ?? null,
+          basePrice: Number(p.basePrice),
+          comparePrice: p.comparePrice ? Number(p.comparePrice) : null,
+          cost: p.cost ? Number(p.cost) : null,
+          status: p.status,
+          isFeatured: p.isFeatured,
+          totalStock: variantesVisibles.reduce((sum, v) => sum + v.stock.reduce((s, st) => s + st.quantity, 0), 0),
+          // false = ninguna variante tiene el stock cargado (vidriera): el panel muestra "—" en vez de "0".
+          showStock: variantesVisibles.some((v) => v.showStock),
+          byOrder: p.byOrder,
+          variantCount: p.options.length > 0 ? variantesVisibles.length : Math.min(variantesVisibles.length, 1),
+          primaryImageUrl: pickPrimaryImageUrl(p.images),
+          // Todas las fotos (no solo la principal), en el mismo orden de
+          // preferencia que pickPrimaryImageUrl — para el carrusel de la vista
+          // en grilla del panel (navegar entre fotos de un producto sin abrir
+          // el detalle).
+          images: orderedImageUrls(p.images),
+          createdAt: p.createdAt.toISOString(),
+        };
+      }),
       total,
       page,
       limit,
@@ -304,10 +325,12 @@ export class ProductsService {
   // Criterios (RBT-302 los dejaba abiertos en el contrato):
   //  · Opciones y valores se matchean por NOMBRE, no por id — el wizard del
   //    panel trabaja con strings ("Talle" → ["S","M"]) y no arrastra ids.
-  //  · Nunca se borra algo con historial: ProductVariant tiene
+  //  · Nunca se borra físicamente algo con historial: ProductVariant tiene
   //    orderItems/stockMovements sin onDelete:Cascade. Una variante ausente del
-  //    body se borra SOLO si nunca se vendió ni tuvo movimientos; si tiene
-  //    historial se conserva, para no romper pedidos ni reportes viejos.
+  //    body se borra físicamente SOLO si nunca se vendió ni tuvo movimientos;
+  //    si tiene historial se archiva con soft-delete (`deletedAt`, `isActive: false`),
+  //    desvinculando sus `VariantOptionValue` y dejando su stock en 0, para
+  //    preservar pedidos y movimientos históricos sin que siga apareciendo.
   //  · El stock no se pisa a mano: si cambia la cantidad de una variante que ya
   //    existía se registra un movimiento de AJUSTE con el delta, igual que
   //    hace Inventario (ver inventory.service.ts → applyMovement).
@@ -328,18 +351,27 @@ export class ProductsService {
     this.validateStockOnPublish(dto, existing, vidriera || porPedido);
 
     const defaultBranch = await this.getDefaultBranch(businessId);
-    const existingVariantIds = new Set(existing.variants.map((v) => v.id));
+    const existingById = new Map(existing.variants.map((v) => [v.id, v]));
+    const existingVariantIds = new Set(existingById.keys());
 
     // Variantes que el body ya no incluye. Se decide fuera de la transacción
-    // cuáles son borrables (sin ventas ni movimientos) para no anidar queries.
+    // cuáles son borrables (sin ventas ni movimientos) y cuáles deben archivarse
+    // con soft-delete (`deletedAt`) para no romper FKs de pedidos/movimientos.
     const idsEnDto = new Set(dto.variants.map((v) => v.id).filter((x): x is string => !!x));
+    const salientes = existing.variants.filter((v) => !idsEnDto.has(v.id));
     const borrables: string[] = [];
-    for (const v of existing.variants.filter((v) => !idsEnDto.has(v.id))) {
-      const [ventas, movimientos] = await Promise.all([
-        this.prisma.orderItem.count({ where: { variantId: v.id } }),
-        this.prisma.stockMovement.count({ where: { variantId: v.id } }),
+    const archivables: typeof salientes = [];
+    if (salientes.length > 0) {
+      const idsSalientes = salientes.map((v) => v.id);
+      const [conVentas, conMovimientos] = await Promise.all([
+        this.prisma.orderItem.findMany({ where: { variantId: { in: idsSalientes } }, select: { variantId: true }, distinct: ['variantId'] }),
+        this.prisma.stockMovement.findMany({ where: { variantId: { in: idsSalientes } }, select: { variantId: true }, distinct: ['variantId'] }),
       ]);
-      if (ventas === 0 && movimientos === 0) borrables.push(v.id);
+      const conHistorial = new Set([...conVentas.map((r) => r.variantId), ...conMovimientos.map((r) => r.variantId)]);
+      for (const v of salientes) {
+        if (conHistorial.has(v.id)) archivables.push(v);
+        else borrables.push(v.id);
+      }
     }
 
     // Timeout explícito: reconcilia opciones/valores/variantes con un
@@ -374,6 +406,7 @@ export class ProductsService {
         where: { id, businessId },
         data: {
           categoryId: dto.categoryId ?? null,
+          ...(existing.categoryId !== (dto.categoryId ?? null) ? { position: null } : {}),
           name: dto.name,
           description: dto.description ?? null,
           basePrice: dto.basePrice,
@@ -421,16 +454,46 @@ export class ProductsService {
         }),
       );
 
-      // 2. Variantes que ya no van y no tienen historial.
+      // 2. Variantes que ya no van: sin historial se borran físicamente; con
+      //    historial se archivan con soft-delete (`deletedAt`) y se desvinculan
+      //    de sus valores de opción para poder barrer los valores eliminados.
       if (borrables.length > 0) {
         await tx.productVariant.deleteMany({ where: { id: { in: borrables }, productId: id } });
+      }
+      if (archivables.length > 0) {
+        const idsArchivables = archivables.map((v) => v.id);
+        await tx.productVariant.updateMany({
+          where: { id: { in: idsArchivables }, productId: id },
+          data: { deletedAt: new Date(), isActive: false, isDefault: false },
+        });
+        await tx.variantOptionValue.deleteMany({
+          where: { variantId: { in: idsArchivables } },
+        });
+        const stocksConSaldo = archivables.flatMap((v) =>
+          v.stock.filter((st) => st.quantity !== 0).map((st) => ({ ...st, variantId: v.id })),
+        );
+        for (const st of stocksConSaldo) {
+          await tx.variantStock.update({ where: { id: st.id }, data: { quantity: 0 } });
+          await tx.stockMovement.create({
+            data: {
+              businessId,
+              branchId: st.branchId,
+              variantId: st.variantId,
+              type: 'AJUSTE',
+              quantity: -st.quantity,
+              reason: 'Variante eliminada',
+              createdBy: memberId,
+            },
+          });
+        }
       }
 
       // 3. Alta/edición de variantes — cada una es independiente de las
       //    demás, en paralelo (mismo criterio que el paso 1).
       await Promise.all(
         dto.variants.map(async (v) => {
-          if (v.id && existingVariantIds.has(v.id)) {
+          const existente = v.id ? existingById.get(v.id) : undefined;
+          if (v.id && existente && existingVariantIds.has(v.id)) {
             await tx.productVariant.update({
               where: { id: v.id },
               data: {
@@ -439,6 +502,20 @@ export class ProductsService {
                 ...(porPedido ? { showStock: false } : vidriera ? (v.showStock !== undefined ? { showStock: v.showStock } : {}) : { showStock: true }),
               },
             });
+            // Si cambió el nombre de una opción (ej. "Talle" → "Tamaño") o se quitaron todas
+            // las opciones, re-vinculamos la variante existente a los nuevos ProductOptionValue.
+            if (opciones.length > 0 && v.optionValues.length === opciones.length) {
+              const esperados = this.resolveOptionValueIds(v.optionValues, opciones);
+              const actuales = new Set(existente.optionValues.map((ov) => ov.optionValueId));
+              if (esperados.length !== actuales.size || esperados.some((ovId) => !actuales.has(ovId))) {
+                await tx.variantOptionValue.deleteMany({ where: { variantId: v.id } });
+                await tx.variantOptionValue.createMany({
+                  data: esperados.map((optionValueId) => ({ variantId: v.id!, optionValueId })),
+                });
+              }
+            } else if (opciones.length === 0 && existente.optionValues.length > 0) {
+              await tx.variantOptionValue.deleteMany({ where: { variantId: v.id } });
+            }
             // Vidriera con el stock en blanco: no se toca la cantidad (no hay un número que ajustar).
             if (!porPedido && !(vidriera && v.showStock === false)) {
               await this.syncStock(tx, {
@@ -460,7 +537,7 @@ export class ProductsService {
               sku: v.sku ?? null,
               price: v.price,
               comparePrice: v.comparePrice ?? null,
-              isDefault: false,
+              isDefault: opciones.length === 0 && dto.variants.length === 1,
               isActive: v.isActive ?? true,
               showStock: porPedido ? false : vidriera ? (v.showStock ?? true) : true,
             },
@@ -483,11 +560,21 @@ export class ProductsService {
         }),
       );
 
-      // 4. Barrer opciones/valores que quedaron sin uso. Los que todavía están
-      //    referenciados por una variante o una imagen se conservan (además el
-      //    FK los protegería igual).
+      // 4. Barrer opciones/valores que quedaron sin uso. Primero desvinculamos
+      //    las fotos etiquetadas a valores eliminados para que el FK no bloquee
+      //    su limpieza (la foto sigue en la galería del producto como general).
       const NINGUNO = '00000000-0000-0000-0000-000000000000';
       const idsValores = opciones.flatMap((o) => o.values.map((v) => v.id));
+      await tx.productImage.updateMany({
+        where: {
+          productId: id,
+          AND: [
+            { optionValueId: { not: null } },
+            ...(idsValores.length > 0 ? [{ optionValueId: { notIn: idsValores } }] : []),
+          ],
+        },
+        data: { optionValueId: null },
+      });
       await tx.productOptionValue.deleteMany({
         where: {
           option: { productId: id },
@@ -552,7 +639,7 @@ export class ProductsService {
       select: {
         status: true,
         cost: true,
-        variants: { select: { price: true, stock: { select: { quantity: true } } } },
+        variants: { where: { deletedAt: null, isActive: true }, select: { price: true, stock: { select: { quantity: true } } } },
       },
     });
 
@@ -1036,6 +1123,7 @@ export class ProductsService {
       where: { id, businessId, deletedAt: null },
       include: {
         variants: {
+          where: { deletedAt: null, isActive: true },
           select: {
             stock: { select: { quantity: true } },
           },
@@ -1237,6 +1325,32 @@ export class ProductsService {
         backgroundRemoved: img.backgroundRemoved,
       })),
     };
+  }
+
+  async reorder(businessId: string, dto: ReorderProductsDto) {
+    await this.validateCategory(businessId, dto.categoryId);
+
+    const productosCategoria = await this.prisma.product.findMany({
+      where: { businessId, categoryId: dto.categoryId, deletedAt: null },
+      select: { id: true },
+    });
+    const validos = new Set(productosCategoria.map((p) => p.id));
+    for (const id of dto.productIds) {
+      if (!validos.has(id)) {
+        throw new BadRequestException('Algún producto no pertenece a esa categoría');
+      }
+    }
+
+    await this.prisma.$transaction(
+      dto.productIds.map((id, position) =>
+        this.prisma.product.updateMany({
+          where: { id, businessId, categoryId: dto.categoryId, deletedAt: null },
+          data: { position },
+        }),
+      ),
+    );
+
+    return { ok: true };
   }
 
   private async validateCategory(businessId: string, categoryId: string) {

@@ -42,6 +42,50 @@ export interface Novedad {
 
 export const NOVEDADES: readonly Novedad[] = [
     {
+        id: '2026-11-varias-fotos-por-variante',
+        etiqueta: 'Nuevo',
+        modulo: 'Productos',
+        titulo: 'Cargá más de una foto para cada variante',
+        descripcion: 'Ahora podés subir varias fotos para un mismo color o variante (por ejemplo frente, dorso y detalle). En tu tienda aparecen agrupadas en una misma miniatura con contador 1/2, 2/2 para recorrerlas sin llenar la galería.',
+        puntos: [
+            'Etiquetá varias fotos con el mismo color o variante al crear o editar un producto',
+            'En la ficha de la tienda se agrupan en una sola celda con indicador 1/2, 2/2',
+            'Tus clientes ven todos los ángulos de cada opción antes de comprar',
+        ],
+        imagenes: [
+            {
+                src: '/novedades/variantes-varias-fotos.svg',
+                epigrafe: 'Varias fotos agrupadas por variante con contador en la tienda',
+            },
+        ],
+        irA: {
+            texto: 'Ir a Productos',
+            seccion: 'catalogo',
+        },
+    },
+    {
+        id: '2026-11-ordenar-catalogo',
+        etiqueta: 'Nuevo',
+        modulo: 'Productos',
+        titulo: 'Elegí en qué orden aparecen tus productos en cada categoría',
+        descripcion: 'Ahora podés ordenar las fotos de tu catálogo por categoría desde el botón "Ordenar catálogo" en Productos: arrastrá cada producto o usá las flechas para mostrar primero lo que más querés destacar.',
+        puntos: [
+            'Arrastrá las fotos o movelas con las flechas y el botón "Enviar primero"',
+            'Cada categoría guarda su propio orden sin mezclar el resto del catálogo',
+            'Se refleja al instante en tu tienda y también al filtrar por categoría en el panel',
+        ],
+        imagenes: [
+            {
+                src: '/novedades/ordenar-catalogo.svg',
+                epigrafe: 'Grilla visual para ordenar los productos de cada categoría',
+            },
+        ],
+        irA: {
+            texto: 'Ir a Productos',
+            seccion: 'catalogo',
+        },
+    },
+    {
         // Le aparece a todos los dueños: sin el paquete, el botón lleva a
         // Avanzado con las tarjetas bloqueadas y "Ver qué incluye".
         id: '2026-11-tematicas-promos',

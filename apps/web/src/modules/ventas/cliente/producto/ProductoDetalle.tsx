@@ -11,7 +11,7 @@ import { ProdImage } from '@/components/storefront/Thumb'
 import { useDeslizar } from '@/hooks/useDeslizar'
 import { Skeleton, SkeletonText, SkeletonChip } from '@/design-system/components/Skeleton'
 import type { Producto, TiendaConfig } from '@/lib/storefront/types'
-import { fmt, descuento, quedanPocas, imagenParaVariante, variantePrincipal, openWpp, parseVideoEmbed } from '@/lib/storefront/utils'
+import { fmt, descuento, quedanPocas, imagenParaVariante, variantePrincipal, openWpp, parseVideoEmbed, agruparImagenesGaleria } from '@/lib/storefront/utils'
 import { useCart } from '@/lib/storefront/CartContext'
 import { useAuth } from '@/hooks/useAuth'
 import {
@@ -288,14 +288,17 @@ export default function ProductoDetalle() {
   // `imagenes` más abajo); con un color que tiene una sola foto tagueada
   // (el caso más común) eso significaba que nunca había nada para navegar,
   // aunque el producto tuviera más fotos en otros colores.
+  const galeria = useMemo(
+    () => agruparImagenesGaleria(producto?.images ?? []),
+    [producto?.images],
+  )
   const valorVisualElegido = producto?.options.find(o => o.isVisual)?.id
   const valorVisualSeleccionId = valorVisualElegido ? seleccion[valorVisualElegido] : undefined
   useEffect(() => {
     if (!valorVisualSeleccionId) { setImgIdx(0); return }
-    const idx = producto?.images.findIndex(im => im.optionValueId === valorVisualSeleccionId) ?? -1
+    const idx = galeria.imagenes.findIndex(im => im.optionValueId === valorVisualSeleccionId)
     setImgIdx(idx >= 0 ? idx : 0)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- producto.images no cambia con la selección, solo se lee acá
-  }, [valorVisualSeleccionId])
+  }, [valorVisualSeleccionId, galeria.imagenes])
 
   // ¿Un VALOR de opción puntual (ej. "Rojo") tiene alguna combinación con
   // stock manteniendo el resto de la selección actual? Se usa para tachar los
@@ -436,7 +439,7 @@ export default function ProductoDetalle() {
   // (ver el useEffect de más arriba); pasar el mouse (hover, sin click)
   // solo la PREVISUALIZA en la imagen grande y la miniatura activa, sin
   // tocar `imgIdx` de verdad — mismo criterio que la vista previa del panel.
-  const imagenes = producto.images.length > 0 ? producto.images : null
+  const imagenes = galeria.imagenes.length > 0 ? galeria.imagenes : null
   const idxHover = hoverValorId ? (imagenes?.findIndex(im => im.optionValueId === hoverValorId) ?? -1) : -1
   const idxMostrado = idxHover >= 0 ? idxHover : imgIdx
   const hue = hueFromId(producto.id)
@@ -522,26 +525,67 @@ export default function ProductoDetalle() {
 
               {hayMiniaturas && (
                 <div className="sf-pd-thumbs" style={{ display: 'flex', flexDirection: 'column', gap: 8, flexShrink: 0 }}>
-                  {imagenes?.map((img, i) => (
-                    <button
-                      key={img.url + i}
-                      className="ds-hover"
-                      onClick={() => setImgIdx(i)}
-                      // Como Mercado Libre: con el mouse encima ya se ve
-                      // grande, sin clic, y queda esa foto al salir. La del
-                      // video no: sin clic el navegador no deja que suene.
-                      onMouseEnter={() => setImgIdx(i)}
-                      style={{
-                        width: 76, padding: 0, borderRadius: 10, overflow: 'hidden',
-                        border: `2px solid ${i === idxMostrado ? 'var(--color-primary)' : 'var(--color-border)'}`,
-                        background: 'transparent',
-                        transition: 'border-color 150ms',
-                        flexShrink: 0,
-                      }}
-                    >
-                      <ProdImage hue={hue} imgUrl={img.url} height={76} radius={0} />
-                    </button>
-                  ))}
+                  {galeria.celdas.map(celda => {
+                    const totalEnCelda = celda.fotos.length
+                    const esGrupo = totalEnCelda > 1
+                    const activa = idxMostrado >= celda.inicioIdx && idxMostrado < celda.inicioIdx + totalEnCelda
+                    const posEnCelda = activa ? (idxMostrado - celda.inicioIdx) : 0
+                    const fotoCelda = celda.fotos[posEnCelda]
+                    return (
+                      <button
+                        key={celda.key}
+                        type="button"
+                        className="ds-hover"
+                        aria-current={activa ? 'true' : undefined}
+                        aria-label={esGrupo ? `Foto ${posEnCelda + 1} de ${totalEnCelda} de la variante` : `Ver foto ${celda.inicioIdx + 1}`}
+                        onClick={() => {
+                          if (activa && esGrupo) setImgIdx(celda.inicioIdx + ((posEnCelda + 1) % totalEnCelda))
+                          else setImgIdx(celda.inicioIdx)
+                        }}
+                        // Como Mercado Libre: con el mouse encima ya se ve
+                        // grande, sin clic, y queda esa foto al salir (si ya
+                        // está activa en otra foto del mismo grupo, no pisa).
+                        onMouseEnter={() => { if (!activa) setImgIdx(celda.inicioIdx) }}
+                        style={{
+                          position: 'relative',
+                          display: 'block',
+                          width: 76,
+                          padding: 0,
+                          borderRadius: 10,
+                          overflow: 'hidden',
+                          border: `2px solid ${activa ? 'var(--color-primary)' : 'var(--color-border)'}`,
+                          background: 'transparent',
+                          transition: 'border-color 150ms',
+                          flexShrink: 0,
+                        }}
+                      >
+                        <ProdImage hue={hue} imgUrl={fotoCelda.url} height={76} radius={0} />
+                        {esGrupo && (
+                          <span
+                            aria-hidden="true"
+                            style={{
+                              position: 'absolute',
+                              right: 4,
+                              bottom: 4,
+                              padding: '1px 6px',
+                              borderRadius: 999,
+                              background: 'rgba(15, 23, 42, 0.82)',
+                              color: '#FFFFFF',
+                              fontSize: 10,
+                              fontWeight: 700,
+                              lineHeight: '14px',
+                              fontVariantNumeric: 'tabular-nums',
+                              whiteSpace: 'nowrap',
+                              pointerEvents: 'none',
+                              boxShadow: '0 1px 3px rgba(0,0,0,0.28)',
+                            }}
+                          >
+                            {`${posEnCelda + 1}/${totalEnCelda}`}
+                          </span>
+                        )}
+                      </button>
+                    )
+                  })}
                   {/* Miniatura del video — siempre la última. Un archivo
                       directo (R2) sí tiene de dónde sacar una miniatura real
                       (el primer frame, mismo truco que VideoUploader.tsx:

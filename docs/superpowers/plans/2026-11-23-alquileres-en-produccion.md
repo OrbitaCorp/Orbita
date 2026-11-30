@@ -150,6 +150,15 @@ En este orden: calendario de Airbnb de verdad (URL para copiar, sincronización,
 todas las propiedades juntas y estadísticas → seña online con Mercado Pago → canchas → salones.
 Cada una con su plan propio; las ideas están en `docs/alquileres/informe-ux-alquileres.md`.
 
+| Etapa | Estado |
+|---|---|
+| 4 · Calendario de Airbnb | Hecha, en producción (25/11). `plans/2026-11-25-alquileres-airbnb-calendario.md` |
+| Vista de todas las propiedades juntas | Hecha, en producción (25/11): la grilla de ocupación |
+| 5 · Estadísticas y ganancias de Airbnb | Hecha (26/11), en producción desde el 27/11. `plans/2026-11-26-alquileres-estadisticas-y-csv-airbnb.md`. El mismo 27/11 las ganancias de Airbnb pasaron de la pantalla Airbnb a su propia entrada del menú (`?vista=ganancias`) |
+| Seña online con Mercado Pago | Pendiente. Es transversal: la decide Ale |
+| Canchas | En curso. Diseño `specs/2026-11-28-alquileres-canchas-design.md`. C1 (crear el negocio por hora y que su panel guarde) hecha el 28/11, `plans/2026-11-28-alquileres-canchas-c1.md`. C2 (el sitio reserva de verdad) hecha el 30/11, `plans/2026-11-30-alquileres-canchas-c2.md`. Falta C3 (precios por horario en el servidor). Nada de canchas está en producción todavía |
+| Salones | Pendiente |
+
 ---
 
 ## Cómo sale cada etapa a producción

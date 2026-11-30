@@ -3,7 +3,7 @@
 // o varios) con sus paquetes y fechas libres; propiedades con su precio por
 // noche o por mes y el detalle de cada una (galería, comodidades, mapa y
 // calendario, o la fecha de entrada y los meses).
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/router'
 import { ArrowRight, BedDouble, Bath, DoorOpen, Users, Check, ChevronLeft, Clock, MapPin, CalendarCheck, Sparkles, MousePointerClick } from 'lucide-react'
@@ -17,10 +17,16 @@ import { linkWhatsApp, politicaCancelacion } from '../datos/textos'
 import { Campo, Modal, Selector } from '@/design-system/reservas/piezas'
 import Sitio, { Horarios, Mapa, lineaNoches } from './Sitio'
 import { useSitio } from './rutas'
+import { libresHoy, proximosLibres, soloLoQueViene, type HorariosDelSitio } from './horarios'
 
-interface P { negocio: NegocioAlquiler; reservas: Reserva[] }
+interface P {
+  negocio: NegocioAlquiler
+  reservas: Reserva[]
+  /** El sitio real por hora: los horarios de cada cancha como los da el servidor (horarios.ts). La demo los calcula. */
+  horarios?: HorariosDelSitio
+}
 
-export default function Home({ negocio, reservas }: P) {
+export default function Home({ negocio, reservas, horarios }: P) {
   const router = useRouter()
   const { ruta } = useSitio()
   const tipo = negocio.tipo
@@ -31,8 +37,8 @@ export default function Home({ negocio, reservas }: P) {
   return (
     <Sitio negocio={negocio} pagina="inicio" cta={{ texto: palabras.verbo, href: ruta('reserva', tipo) }}>
       <div className="als-cont">
-        <Hero negocio={negocio} reservas={reservas} />
-        {tipo === 'cancha' && <Canchas negocio={negocio} reservas={reservas} />}
+        <Hero negocio={negocio} reservas={reservas} horarios={horarios} />
+        {tipo === 'cancha' && <Canchas negocio={negocio} reservas={reservas} horarios={horarios} />}
         {tipo === 'bloque' && <Salones negocio={negocio} reservas={reservas} />}
         {tipo === 'estadia' && <Propiedades negocio={negocio} />}
         <ComoFunciona negocio={negocio} />
@@ -44,14 +50,18 @@ export default function Home({ negocio, reservas }: P) {
 
 // ─── Hero ────────────────────────────────────────────────────────────────────
 
-function datos(negocio: NegocioAlquiler, reservas: Reserva[]): { valor: string; rotulo: string }[] {
+/** `libresDelServidor`: en el sitio real por hora, los horarios libres de hoy según el servidor (null si todavía no se sabe). La demo los calcula. */
+function datos(negocio: NegocioAlquiler, reservas: Reserva[], libresDelServidor?: number | null): { valor: string; rotulo: string }[] {
   const palabras = palabrasDe(negocio)
   const abre = { valor: String(negocio.apertura.dias.length), rotulo: 'días por semana' }
   const k = (n: number) => `$${Math.round(n / 1000)}k`
   if (negocio.tipo === 'cancha') {
     const desde = Math.min(...negocio.unidades.map(u => u.tarifaHora))
-    const libresHoy = negocio.unidades.reduce((s, u) => s + franjasDelDia(aperturaDe(negocio, HOY), ocupadoDelDia(negocio, reservas, u.id, HOY), { paso: negocio.pasoMin, duracion: negocio.duracionMin, desde: AHORA }).filter(f => f.libre).length, 0)
-    return [{ valor: String(negocio.unidades.length), rotulo: palabras.unidades }, { valor: k(desde), rotulo: 'la hora, desde' }, { valor: String(libresHoy), rotulo: 'horarios libres hoy' }]
+    const primeros = [{ valor: String(negocio.unidades.length), rotulo: palabras.unidades }, { valor: k(desde), rotulo: 'la hora, desde' }]
+    // Sitio real: el número sale del servidor (el sitio no conoce las reservas ajenas ni los bloqueos); hasta saberlo, los días que abre.
+    if (libresDelServidor !== undefined) return [...primeros, libresDelServidor === null ? abre : { valor: String(libresDelServidor), rotulo: libresDelServidor === 1 ? 'horario libre hoy' : 'horarios libres hoy' }]
+    const libres = negocio.unidades.reduce((s, u) => s + franjasDelDia(aperturaDe(negocio, HOY), ocupadoDelDia(negocio, reservas, u.id, HOY), { paso: negocio.pasoMin, duracion: negocio.duracionMin, desde: AHORA }).filter(f => f.libre).length, 0)
+    return [...primeros, { valor: String(libres), rotulo: 'horarios libres hoy' }]
   }
   if (negocio.tipo === 'bloque') {
     const paquetes = negocio.salones.flatMap(s => s.paquetes)
@@ -70,9 +80,10 @@ function datos(negocio: NegocioAlquiler, reservas: Reserva[]): { valor: string; 
   return [{ valor: String(negocio.propiedades.length), rotulo: palabras.unidades }, primero, tercero]
 }
 
-function Hero({ negocio, reservas }: P) {
+function Hero({ negocio, reservas, horarios }: P) {
   const { real, ruta, miReserva } = useSitio()
   const palabras = palabrasDe(negocio)
+  const libresDelServidor = horarios ? libresHoy(negocio.unidades.map(u => horarios.de(u.id, HOY)), AHORA) : undefined
   return (
     <section className="als-hero">
       <div className="als-hero-foto"><img src={negocio.fotoPortada} alt="" /></div>
@@ -81,7 +92,7 @@ function Hero({ negocio, reservas }: P) {
         <h1>{negocio.nombre}</h1>
         <p>{negocio.descripcion}</p>
         <ul className="als-hero-datos">
-          {datos(negocio, reservas).map(d => <li key={d.rotulo}><b>{d.valor}</b><span>{d.rotulo}</span></li>)}
+          {datos(negocio, reservas, libresDelServidor).map(d => <li key={d.rotulo}><b>{d.valor}</b><span>{d.rotulo}</span></li>)}
         </ul>
         <div className="als-hero-ctas">
           <Link href={ruta('reserva', negocio.tipo)} className="rv-btn rv-btn--primario rv-btn--lg">{palabras.verbo} <ArrowRight size={17} aria-hidden /></Link>
@@ -105,11 +116,20 @@ function Encabezado({ id, titulo, bajada, accion }: { id: string; titulo: string
 
 // ─── Canchas ─────────────────────────────────────────────────────────────────
 
-function Canchas({ negocio, reservas }: P) {
+function Canchas({ negocio, reservas, horarios }: P) {
   const { ruta } = useSitio()
   const palabras = palabrasDe(negocio)
+  // Sitio real: los horarios de hoy de cada cancha se le piden al servidor al entrar (un pedido por cancha).
+  const pedirLosDeHoy = useEffectEvent(() => { if (horarios) for (const u of negocio.unidades) horarios.pedir(u.id, HOY) })
+  useEffect(() => { pedirLosDeHoy() }, [negocio.unidades.length])
   // Los próximos horarios libres de cada cancha: hoy lo que queda y, si no alcanza, mañana.
+  // En el sitio real, solo los de hoy según el servidor: si no queda ninguno (o todavía no llegaron), la
+  // tarjeta muestra "Más horarios" y nada más.
   const proximos = (unidadId: string) => {
+    if (horarios) {
+      const h = horarios.de(unidadId, HOY)
+      return h?.estado === 'listo' ? proximosLibres(soloLoQueViene(h.franjas, HOY, HOY, AHORA), 3).map(f => ({ fecha: HOY, m: f.inicio })) : []
+    }
     const out: { fecha: ISO; m: number }[] = []
     for (let d = 0; d < 3 && out.length < 3; d++) {
       const fecha = sumarDias(HOY, d)
@@ -416,11 +436,16 @@ function ComoFunciona({ negocio }: { negocio: NegocioAlquiler }) {
       titulo: t === 'cancha' ? `Elegís ${palabras.genero === 'm' ? 'el' : 'la'} ${palabras.unidad} y el horario` : t === 'bloque' ? (varios ? `Elegís el ${palabras.unidad}, la fecha y el bloque` : 'Elegís la fecha y el bloque') : soloMes ? `Elegís ${palabras.genero === 'm' ? 'el' : 'la'} ${palabras.unidad} y desde cuándo` : `Elegís ${palabras.genero === 'm' ? 'el' : 'la'} ${palabras.unidad} y las fechas`,
       texto: t === 'cancha' ? `Ves los horarios libres de cada ${palabras.unidad} y podés tomar varias horas seguidas.` : t === 'bloque' ? 'Después el paquete según los invitados y los extras que quieras.' : soloMes ? 'Con la fecha de entrada y los meses ves el precio final.' : real ? 'Con la entrada y la salida ves el precio final.' : 'Con la entrada y la salida ves el precio final, limpieza incluida.' },
     // En el sitio real todavía no se cobra online: la seña se coordina con el negocio, que confirma la reserva.
-    real && confirmaElNegocio
+    real && t === 'cancha'
+      // Por hora, en el sitio real: no se paga nada al reservar. Con confirmación a mano el horario queda tomado y el negocio confirma; si no, queda confirmado al instante.
+      ? (confirmaElNegocio
+        ? { Icon: CalendarCheck, titulo: negocio.senaPct ? `Pedís la reserva y pagás la seña del ${negocio.senaPct}%` : 'Pedís la reserva', texto: negocio.senaPct ? `El horario queda tomado a tu nombre y ${negocio.nombre} lo confirma cuando recibe la seña. El resto se paga en el lugar. ${politicaCancelacion(negocio)}` : `El horario queda tomado a tu nombre y ${negocio.nombre} te lo confirma.` }
+        : { Icon: CalendarCheck, titulo: 'Queda confirmada al instante', texto: negocio.senaPct ? `No se paga nada al reservar: la seña del ${negocio.senaPct}% se coordina con ${negocio.nombre} y el resto se paga en el lugar. ${politicaCancelacion(negocio)}` : 'Sin seña: se paga en el lugar.' })
+      : real && confirmaElNegocio
       ? { Icon: CalendarCheck, titulo: negocio.senaPct ? `Pedís la reserva y pagás la seña del ${negocio.senaPct}%` : 'Pedís la reserva', texto: negocio.senaPct ? `Las fechas quedan tomadas a tu nombre y ${negocio.nombre} las confirma cuando recibe la seña. El resto se paga en el lugar. ${politicaCancelacion(negocio)}` : `Las fechas quedan tomadas a tu nombre y ${negocio.nombre} te las confirma.` }
       : { Icon: CalendarCheck, titulo: negocio.senaPct ? `Confirmás con la seña del ${negocio.senaPct}%` : 'Confirmás al instante', texto: negocio.senaPct ? `El resto se paga en el lugar. ${politicaCancelacion(negocio)}` : 'Sin seña: la reserva queda confirmada en el momento.' },
     real
-      ? { Icon: Sparkles, titulo: 'Te queda el enlace de tu reserva', texto: 'Con el código, las fechas y cómo cancelar. Si dejás tu email, también te llega ahí.' }
+      ? { Icon: Sparkles, titulo: 'Te queda el enlace de tu reserva', texto: `Con el código, ${t === 'cancha' ? 'el día y el horario' : 'las fechas'} y cómo cancelar. Si dejás tu email, también te llega ahí.` }
       : { Icon: Sparkles, titulo: 'Te llega la confirmación', texto: 'Con el código, el horario y la dirección. Podés agregarla a tu calendario.' },
   ]
   return (
@@ -437,14 +462,24 @@ function Ubicacion({ negocio }: { negocio: NegocioAlquiler }) {
   const { real } = useSitio()
   const donde = [negocio.direccion, negocio.ciudad].filter(Boolean).join(', ')
   const wa = linkWhatsApp(negocio.telefono, `Hola, te escribo desde la página de ${negocio.nombre}.`)
+  // Un negocio real por hora carga su dirección pero no sus coordenadas: sin mapa (caería en cualquier lado),
+  // con la dirección y un enlace para abrirla en Google Maps.
+  const sinMapa = real && negocio.tipo !== 'estadia'
   return (
     <section className="als-sec" aria-labelledby="als-ubicacion">
-      <Encabezado id="als-ubicacion" titulo="Dónde y cuándo" />
+      <Encabezado id="als-ubicacion" titulo={sinMapa && !donde ? 'Cuándo' : 'Dónde y cuándo'} />
       <div className="als-ubicacion">
-        <div>
-          <Mapa latLng={negocio.latLng} titulo={negocio.nombre} />
-          {donde && <p style={{ margin: '10px 0 0', fontSize: 14 }}><MapPin size={14} aria-hidden style={{ verticalAlign: '-2px' }} /> {donde}</p>}
-        </div>
+        {sinMapa ? (donde && (
+          <div>
+            <p style={{ margin: 0, fontSize: 15 }}><MapPin size={15} aria-hidden style={{ verticalAlign: '-2px' }} /> {donde}</p>
+            <a className="als-link" style={{ display: 'inline-flex', marginTop: 10 }} href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(donde)}`} target="_blank" rel="noopener noreferrer">Cómo llegar <ArrowRight size={15} aria-hidden /></a>
+          </div>
+        )) : (
+          <div>
+            <Mapa latLng={negocio.latLng} titulo={negocio.nombre} />
+            {donde && <p style={{ margin: '10px 0 0', fontSize: 14 }}><MapPin size={14} aria-hidden style={{ verticalAlign: '-2px' }} /> {donde}</p>}
+          </div>
+        )}
         <div>
           <h3 className="rv-h3" style={{ marginBottom: 8 }}>{negocio.tipo === 'estadia' ? 'Atención' : 'Horarios'}</h3>
           {negocio.tipo === 'estadia'

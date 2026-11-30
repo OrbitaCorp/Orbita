@@ -21,7 +21,7 @@ import { BedDouble, Blocks, Box, Briefcase, Building, Building2, Cake, Camera, C
 import { diaSemana, diasEntre, sumarDias, type ISO } from '@/lib/reservas/fechas'
 import { seSolapan, type Tramo } from '@/lib/reservas/solapamiento'
 import { armarBloques, bloquesLibres, type Bloque } from '@/lib/reservas/disponibilidad'
-import { precioTurnosSeguidos, senaDe, type Extra, type ReglaFranja } from '@/lib/reservas/precio'
+import { precioTurnosSeguidos, redondearCien, senaDe, type Extra, type ReglaFranja } from '@/lib/reservas/precio'
 import { precioEstadia, precioMensual, salidaDeMeses, type RangoOcupado, type TarifaEstadia, type TarifaMensual } from '@/lib/reservas/estadia'
 
 // ─── El "hoy" de la demo ─────────────────────────────────────────────────────
@@ -242,6 +242,30 @@ export interface CalendarioExterno {
   conflictos?: { reservaId: string; codigo: string; entrada: ISO; salida: ISO }[]
 }
 
+/**
+ * Una estadía cobrada afuera de Órbita (hoy, por Airbnb), importada del
+ * archivo de ganancias. No es una Reserva: sus noches llegan como bloqueo del
+ * calendario y su plata y su huésped, por acá (ver datos/estadisticas.ts).
+ */
+export interface IngresoExterno {
+  id: string
+  unidadId: string
+  canal: 'airbnb'
+  /** El código de confirmación del canal. */
+  codigo: string
+  /** [entrada, salida): el día `salida` ya está libre. */
+  entrada: ISO
+  salida: ISO
+  noches: number
+  huesped?: string
+  /** Lo que le quedó al dueño (neto de comisión). Cero o menos es una devolución: no se cuenta. */
+  neto: number
+  bruto: number
+  comision: number
+  /** Tres letras. Solo lo que está en ARS se suma a los pesos. */
+  moneda: string
+}
+
 // ─── Mensajes automáticos, pagos y equipo ────────────────────────────────────
 // Lo que el panel configura en "Recordatorios y mensajes", "Pagos y señas" y
 // "Equipo". Es demo: no se manda ningún WhatsApp, no se conecta ninguna cuenta
@@ -328,6 +352,8 @@ export interface NegocioAlquiler {
   propiedades: Propiedad[]
   bloqueos: Bloqueo[]
   calendariosExternos: CalendarioExterno[]
+  /** Solo estadía: lo cobrado afuera (Airbnb), importado. Opcional: lo guardado en el navegador de la demo no lo trae. */
+  ingresosExternos?: IngresoExterno[]
   mensajes: MensajeAuto[]
   pagos: Pagos
   /** El primero es quien figura como dueño del panel. */
@@ -556,8 +582,15 @@ export const NEGOCIOS_DEMO: Record<TipoAlquiler, NegocioAlquiler> = {
     bloqueos: [
       { id: 'bl1', unidadId: 'c1', desde: '2026-11-23', hasta: '2026-11-26', motivo: 'Mantenimiento del deck', origen: 'dueno' },
       { id: 'bl2', unidadId: 'c2', desde: '2026-12-24', hasta: '2026-12-27', motivo: 'Reservado por Airbnb', origen: 'ical', calendarioId: 'ce1' },
+      // Dos estadías de Airbnb que ya pasaron: quedan como historia del calendario, y abajo están sus ganancias importadas.
+      { id: 'bl3', unidadId: 'c2', desde: '2026-10-16', hasta: '2026-10-20', motivo: 'Reservado por Airbnb', origen: 'ical', calendarioId: 'ce1' },
+      { id: 'bl4', unidadId: 'c2', desde: '2026-11-06', hasta: '2026-11-09', motivo: 'Reservado por Airbnb', origen: 'ical', calendarioId: 'ce1' },
     ],
     calendariosExternos: [{ id: 'ce1', unidadId: 'c2', nombre: 'Airbnb · Cabaña Lapacho', url: 'https://www.airbnb.com/calendar/ical/demo.ics', ultimaSync: HOY }],
+    ingresosExternos: [
+      { id: 'ie1', unidadId: 'c2', canal: 'airbnb', codigo: 'HMDEMO2610', entrada: '2026-10-16', salida: '2026-10-20', noches: 4, huesped: 'Marina Costa', neto: 312000, bruto: 322000, comision: 10000, moneda: 'ARS' },
+      { id: 'ie2', unidadId: 'c2', canal: 'airbnb', codigo: 'HMDEMO0611', entrada: '2026-11-06', salida: '2026-11-09', noches: 3, huesped: 'Diego Funes', neto: 243000, bruto: 250500, comision: 7500, moneda: 'ARS' },
+    ],
   },
 }
 
@@ -731,6 +764,15 @@ export const cuenta = (n: number, uno: string, varios: string) => `${n} ${n === 
  * extras ni limpieza), según lo que diga Pagos y señas.
  */
 export const senaPara = (n: NegocioAlquiler, base: number, total: number) => senaDe(n.pagos.senaSobre === 'base' ? base : total, n.senaPct)
+
+/**
+ * Lo que vale UN turno de una cancha: la tarifa por hora por el largo del
+ * turno, redondeada a cien. Es lo que un negocio real guarda como `precio` del
+ * recurso, y lo que el servidor cobra por cada turno. Al ser múltiplo de cien,
+ * la cuenta de las pantallas (que redondea a cien por tramo de turnos
+ * seguidos) y la del servidor (precio × turnos) dan siempre lo mismo.
+ */
+export const precioDelTurno = (tarifaHora: number, duracionMin: number) => redondearCien((tarifaHora * duracionMin) / 60)
 export const nochesTxt = (n: number) => cuenta(n, 'noche', 'noches')
 export const mesesTxt = (n: number) => cuenta(n, 'mes', 'meses')
 

@@ -4,8 +4,12 @@
 // todo de nuevo (apps/api/src/platform/negocios-alquileres.service.ts).
 import { RUBROS_ALQUILERES } from '@/modules/alquileres/datos'
 
-/** Los rubros que hoy se pueden crear: alojamiento por noche. Los mismos que acepta la API. */
-const HABILITADOS = ['casa', 'depto', 'cabana', 'quinta', 'hostel', 'camping']
+/**
+ * Los rubros que hoy se pueden crear: alojamiento por noche y, desde la etapa
+ * C1 de canchas, lo que se alquila por hora. Los mismos que acepta la API y en
+ * su orden (RUBROS_ALQUILERES_HABILITADOS). Los salones vienen después.
+ */
+const HABILITADOS = ['casa', 'depto', 'cabana', 'quinta', 'hostel', 'camping', 'canchas', 'salas-ensayo', 'boxes', 'estudio', 'cowork', 'sala-reuniones']
 export const RUBROS_PARA_CREAR = HABILITADOS.map(key => {
   const r = RUBROS_ALQUILERES.find(x => x.key === key)
   return { key, label: r?.label ?? key, descripcion: r?.descripcion ?? '' }

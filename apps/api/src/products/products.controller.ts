@@ -33,6 +33,7 @@ import { BusinessesService } from '../businesses/businesses.service';
 import { CreateProductDto } from './dto/create-product.dto';
 import { FindProductsQueryDto } from './dto/find-products-query.dto';
 import { ReorderImagesDto } from './dto/reorder-images.dto';
+import { ReorderProductsDto } from './dto/reorder-products.dto';
 import { SetImageBackgroundDto } from './dto/set-image-background.dto';
 import { AddImageDto } from './dto/add-image.dto';
 import { ToggleFeaturedDto } from './dto/toggle-featured.dto';
@@ -220,6 +221,13 @@ export class ProductsController {
   variantHistory(@CurrentBusiness() ctx: AuthContext) {
     const member = assertMemberContext(ctx);
     return this.productsService.variantHistory(member.businessId);
+  }
+
+  @Patch('reorder')
+  @RequirePermission('catalog.manage')
+  reorder(@CurrentBusiness() ctx: AuthContext, @Body() dto: ReorderProductsDto) {
+    const member = assertMemberContext(ctx);
+    return this.productsService.reorder(member.businessId, dto);
   }
 
   @Get(':id')

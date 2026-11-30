@@ -18,9 +18,28 @@
 // 2 a 4 del plan. El mapa completo, con lo que el backend no cubre, está en
 // docs/superpowers/specs/2026-11-18-alquileres-sobre-el-backend-design.md.
 import { createContext, createElement, useContext, type ReactElement, type ReactNode } from 'react'
-import type { Cliente, NegocioAlquiler, Reserva, TipoAlquiler } from '../index'
+import type { Bloqueo, Cliente, NegocioAlquiler, Reserva, TipoAlquiler } from '../index'
 import type { DemoAlquiler, useDemoAlquiler } from '../negocio'
 import { origenDemo } from './demo'
+import type { ImportadoApi, ResumenDeGanancias, UnionDeAviso, VistaPreviaApi } from './alquileresApi'
+
+/**
+ * Las ganancias de Airbnb de un alojamiento real: importar el archivo que el
+ * dueño descarga, en dos pasos (ver y guardar), y borrar lo importado. Las
+ * estadías ya importadas vienen en `negocio.ingresosExternos`.
+ */
+export interface Ganancias {
+  /** De todo lo importado: cuántas estadías, cuándo fue la última vez y hasta qué fecha llegan. */
+  resumen: ResumenDeGanancias
+  /** Lee el archivo y cuenta qué trae. No guarda nada. */
+  vistaPrevia(texto: string): Promise<VistaPreviaApi>
+  /** Guarda, y vuelve a cargar el panel. */
+  importar(texto: string, avisos: UnionDeAviso[]): Promise<ImportadoApi>
+  /** Borra todo lo importado, y vuelve a cargar el panel. */
+  borrar(): Promise<void>
+  /** Borra lo importado de un solo aviso de Airbnb y olvida su unión con la propiedad, y vuelve a cargar el panel. */
+  borrarAviso(nombre: string): Promise<void>
+}
 
 /** Lo que escribe el panel: las mismas firmas que el almacén de la demo. */
 export type Escrituras = Pick<ReturnType<typeof useDemoAlquiler>, 'configurar' | 'reservar' | 'cambiarReserva' | 'agregarBloqueo' | 'quitarBloqueo' | 'agregarCalendario' | 'quitarCalendario' | 'sincronizarCalendario'>
@@ -42,6 +61,19 @@ export interface DatosPanelAlquiler extends Escrituras {
   version?: number
   /** true si lo que se cambia en el panel todavía no llega a la API. */
   soloLectura: boolean
+  /** Solo un alojamiento real (y con una API que ya las tenga): importar las ganancias de Airbnb. La demo no lo trae. */
+  ganancias?: Ganancias
+  /**
+   * Solo con la API: varios bloqueos de una (un día en todas las canchas), con una sola recarga y un solo
+   * aviso. En la demo no hacen falta: ahí cada escritura es al instante.
+   */
+  agregarBloqueos?: (tipo: TipoAlquiler, bs: Bloqueo[]) => Promise<void>
+  quitarBloqueos?: (tipo: TipoAlquiler, ids: string[]) => Promise<void>
+  /**
+   * Solo con la API, en un negocio por hora: cuántas canchas no tienen el turno o los extras del negocio (un
+   * guardado que falló por la mitad). Cualquier guardado las termina de reescribir; el panel lo avisa arriba.
+   */
+  canchasPendientes?: number
 }
 
 export interface OrigenAlquileres {

@@ -1,8 +1,10 @@
 // Lo que el panel hace con una escritura y cómo la cuenta: fuera de Panel.tsx
 // para poder probarlo sin pantalla.
 import type { AvisoNav } from '@/design-system/reservas/LayoutPanel'
-import { cuenta, type CalendarioExterno } from '../datos'
-import { HechoConAviso } from '../datos/origen/aviso'
+import type { ISO } from '@/lib/reservas/fechas'
+import { cuenta, type Bloqueo, type CalendarioExterno } from '../datos'
+import { deCalendario } from '../datos/negocio'
+import { HechoConAviso, motivoDe } from '../datos/origen/aviso'
 
 /** El aviso que se va solo (useAviso del kit). */
 export type Avisar = (titulo: string, descripcion?: string, variante?: 'success' | 'error') => void
@@ -24,13 +26,38 @@ export async function ejecutar(accion: () => void | Promise<void>, avisar: Avisa
     if (o.texto) avisar(o.texto, o.detalle)
     return true
   } catch (e) {
-    const motivo = e instanceof Error && e.message ? e.message : 'Probá de nuevo.'
+    const motivo = motivoDe(e)
     if (e instanceof HechoConAviso) {
       avisar(e.titulo, motivo, 'error')
       return true
     }
     avisar('No se pudo guardar', motivo, 'error')
     return false
+  }
+}
+
+/**
+ * Cuántos bloqueos de un calendario externo siguen por delante (todavía no terminaron). Los que ya pasaron
+ * se conservan como historia para las Estadísticas, pero no son "fechas bloqueadas": no bloquean nada.
+ */
+export const fechasPorDelante = (bloqueos: Bloqueo[], calendarioId: string, hoy: ISO) =>
+  bloqueos.filter(b => b.origen === 'ical' && deCalendario(b, calendarioId) && b.hasta > hoy).length
+
+/**
+ * De a una escritura por vez: mientras una está en curso (va a la API y vuelve a cargar), otra no arranca y
+ * devuelve false. Sin esto, un doble clic en "Guardar cambios" mandaba dos veces lo mismo, y una cancha o
+ * una propiedad nueva se creaba dos veces. Solo para el panel real: en la demo cada escritura es al instante.
+ */
+export function unaPorVez(): <T>(accion: () => Promise<T>) => Promise<T | false> {
+  let enCurso = false
+  return async accion => {
+    if (enCurso) return false
+    enCurso = true
+    try {
+      return await accion()
+    } finally {
+      enCurso = false
+    }
   }
 }
 

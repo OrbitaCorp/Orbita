@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
-import { SuperadminYMarketing } from '../../common/decorators/platform-role.decorator';
+import { SoloSuperadmin } from '../../common/decorators/platform-role.decorator';
 import { PlatformAdminGuard } from '../../common/guards/platform-admin.guard';
 import { PlatformAdminContext } from '../../common/types/auth-context.type';
 import { LeadsDiscoveryService } from './leads-discovery.service';
@@ -11,7 +11,7 @@ interface RequestWithAdmin {
 }
 
 @UseGuards(PlatformAdminGuard)
-@SuperadminYMarketing()
+@SoloSuperadmin()
 @Controller('platform/marketing/leads')
 export class LeadsController {
   constructor(

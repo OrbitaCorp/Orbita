@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useRouter } from 'next/router'
-import { Plus, Search, Edit2, MoreVertical, Copy, Trash2, Package, Globe, AlertCircle, Wallet, TrendingUp, Download, Upload, LayoutGrid, List, ChevronLeft, ChevronRight, Star, Clock, Loader2, MessageSquare, Clapperboard, UploadCloud, RefreshCw } from 'lucide-react'
+import { Plus, Search, Edit2, MoreVertical, Copy, Trash2, Package, Globe, AlertCircle, Wallet, TrendingUp, Download, Upload, LayoutGrid, List, ChevronLeft, ChevronRight, Star, Clock, Loader2, MessageSquare, Clapperboard, UploadCloud, RefreshCw, ArrowUpDown } from 'lucide-react'
 import { Card } from '@/design-system/components/Card'
 import { Button } from '@/design-system/components/Button'
 import { Modal } from '@/design-system/components/Modal'
@@ -34,6 +34,7 @@ import type { EstadoProducto } from './types/catalogo.types'
 import { ResenasProducto } from './components/ResenasProducto'
 import { ContenidoFichaModal } from './components/ContenidoFichaModal'
 import { StockRapidoModal } from './components/StockRapido'
+import { OrdenarCategoriaModal } from './components/OrdenarCategoriaModal'
 import { ImportarProductos } from './importar/ImportarProductos'
 import { ActualizarPreciosModal } from './precios/ActualizarPrecios'
 import { armarExcelPrecios } from './precios/excelPrecios'
@@ -776,6 +777,7 @@ function ListaView({ irNuevo, irEditar, onToast }: {
     const [exportando, setExportando] = useState(false)
     const [importando, setImportando] = useState(false)
     const [actualizandoPrecios, setActualizandoPrecios] = useState(false)
+    const [ordenando, setOrdenando] = useState(false)
     const [error, setError] = useState('')
 
     const createdProductIds = useOrbiStore(s => s.createdProductIds)
@@ -1164,6 +1166,9 @@ function ListaView({ irNuevo, irEditar, onToast }: {
                     </span>
                 </div>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <Button variant="outline" icon={<ArrowUpDown size={15} />} onClick={() => setOrdenando(true)} disabled={categorias.length === 0}>
+                        Ordenar catálogo
+                    </Button>
                     <Button variant="outline" icon={<Upload size={15} />} onClick={() => setImportando(true)}>Importar Excel</Button>
                     <Button variant="outline" icon={<Download size={15} />} onClick={() => void exportarExcel()} disabled={exportando || total === 0}>
                         {exportando ? 'Exportando…' : 'Exportar Excel'}
@@ -1534,6 +1539,18 @@ function ListaView({ irNuevo, irEditar, onToast }: {
                 cambiar el estado visual si pasó a/de "sin stock"). */}
             {/* Carga masiva desde Excel: plantilla, revisión, importación y fotos. */}
             <ImportarProductos abierto={importando} onCerrar={() => setImportando(false)} onImportado={() => void cargarSilencioso()} />
+
+            <OrdenarCategoriaModal
+                isOpen={ordenando}
+                categorias={catsOrdenadas}
+                categoriaInicialId={fcat !== 'todos' ? fcat : undefined}
+                onClose={() => setOrdenando(false)}
+                onGuardado={(nombre) => {
+                    setOrdenando(false)
+                    onToast(`Orden de "${nombre}" guardado`)
+                    void cargar()
+                }}
+            />
 
             {/* Actualizar precios con Excel: se baja el Excel, se cambian los precios y se sube (ver precios/). */}
             {actualizandoPrecios && (

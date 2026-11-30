@@ -189,3 +189,63 @@ export function resolverIdsDeCategorias(
     })
     .filter((x): x is string => !!x)
 }
+
+export interface CeldaGaleria<T extends { url: string; optionValueId: string | null }> {
+  key: string
+  optionValueId: string | null
+  inicioIdx: number
+  fotos: T[]
+}
+
+export interface GaleriaAgrupada<T extends { url: string; optionValueId: string | null }> {
+  /** Lista plana de imágenes con las fotos de una misma variante contiguas (para flechas, swipe e índices). */
+  imagenes: T[]
+  /** Celdas de la tira de miniaturas: 1 celda por foto general y 1 celda agrupada por variante. */
+  celdas: CeldaGaleria<T>[]
+}
+
+/**
+ * Agrupa en una misma celda las fotos que pertenecen a una misma variante
+ * (mismo `optionValueId` no nulo), colocándolas contiguas en la lista plana
+ * desde la posición de su primera aparición para que flechas y swipe recorran
+ * `1/N -> 2/N` dentro de esa celda antes de pasar a la siguiente.
+ */
+export function agruparImagenesGaleria<T extends { url: string; optionValueId: string | null }>(
+  images: T[],
+): GaleriaAgrupada<T> {
+  const celdas: CeldaGaleria<T>[] = []
+  const porVariante = new Map<string, CeldaGaleria<T>>()
+
+  images.forEach((img, idx) => {
+    if (img.optionValueId) {
+      const existente = porVariante.get(img.optionValueId)
+      if (existente) {
+        existente.fotos.push(img)
+        return
+      }
+      const nueva: CeldaGaleria<T> = {
+        key: `var-${img.optionValueId}`,
+        optionValueId: img.optionValueId,
+        inicioIdx: 0,
+        fotos: [img],
+      }
+      porVariante.set(img.optionValueId, nueva)
+      celdas.push(nueva)
+    } else {
+      celdas.push({
+        key: `img-${idx}-${img.url}`,
+        optionValueId: null,
+        inicioIdx: 0,
+        fotos: [img],
+      })
+    }
+  })
+
+  const imagenes: T[] = []
+  for (const celda of celdas) {
+    celda.inicioIdx = imagenes.length
+    for (const foto of celda.fotos) imagenes.push(foto)
+  }
+
+  return { imagenes, celdas }
+}

@@ -68,8 +68,6 @@ const ABIERTO_A_MARKETING = [
   'McpConsentimientoController.solicitud', 'McpConsentimientoController.resolver', 'McpConsentimientoController.estado', 'McpConsentimientoController.desconectar',
   // Prospección
   'ProspeccionController.criterio', 'ProspeccionController.consultar', 'ProspeccionController.lotes', 'ProspeccionController.lote', 'ProspeccionController.guardarAnalisis', 'ProspeccionController.prospectos', 'ProspeccionController.actualizar',
-  // Leads y Pilotos por rubro
-  'LeadsController.listar', 'LeadsController.estadoBusquedas', 'LeadsController.buscarMas', 'LeadsController.crear', 'LeadsController.actualizar', 'LeadsController.eliminar',
 ].sort();
 
 describe('Rol MARKETING — acceso por lista cerrada', () => {
@@ -106,6 +104,7 @@ describe('Rol MARKETING — acceso por lista cerrada', () => {
       [PlatformController, 'revenueSeries'], [PlatformController, 'listSubscriptions'], [PlatformController, 'listBusinesses'], [PlatformController, 'getBusiness'], [PlatformController, 'businessSeries'], [PlatformController, 'listOwners'], [PlatformController, 'listAdmins'], [PlatformController, 'listLogs'],
       [CostsController, 'overview'], [InstagramAdminController, 'pedidos'],
       [CorreoPlataformaController, 'crearCasilla'], [CorreoPlataformaController, 'borrarCasilla'],
+      [LeadsController, 'listar'], [LeadsController, 'buscarMas'], [LeadsController, 'crear'], [LeadsController, 'actualizar'], [LeadsController, 'eliminar'],
     ];
     for (const [c, m] of cerrado) {
       expect(typeof (c.prototype as Record<string, unknown>)[m]).toBe('function'); // atrapa un método renombrado

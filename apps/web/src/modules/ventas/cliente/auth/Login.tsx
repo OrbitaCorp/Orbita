@@ -1,17 +1,18 @@
 import { useState } from 'react'
 import { useRouter } from 'next/router'
 import { Mail, Lock, Eye } from 'lucide-react'
-import { TIENDA } from '@/lib/storefront/mock'
 import { useAuth } from '@/hooks/useAuth'
 import { AuthError, googleLoginUrl } from '@/lib/auth/authClient'
 import { currentSlug, storefrontBase } from '@/lib/tenant'
+import { useNombreTienda } from './useNombreTienda'
 
-export default function Login() {
+export default function Login({ __storeMeta = null }: { __storeMeta?: { nombre?: string | null } | null } = {}) {
   const router = useRouter()
   const { login } = useAuth()
 
   const slug = (router.query.slug as string | undefined) ?? currentSlug() ?? ''
   const base = storefrontBase(slug)
+  const nombreTienda = useNombreTienda(slug, __storeMeta?.nombre)
   const returnTo = typeof router.query.returnTo === 'string' ? router.query.returnTo : ''
 
   const [email,  setEmail]  = useState('')
@@ -101,7 +102,7 @@ export default function Login() {
           Ingresá a tu cuenta
         </h1>
         <p style={{ fontSize: 14, color: 'var(--color-muted)', textAlign: 'center', margin: '0 0 24px' }}>
-          en {TIENDA.nombre}
+          {nombreTienda ? `en ${nombreTienda}` : 'en la tienda'}
         </p>
         <div style={{ height: 1, background: 'var(--color-border)', marginBottom: 24 }} />
 

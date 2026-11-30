@@ -7,12 +7,28 @@ import { motivoSubdominioInvalido } from '../common/utils/subdominio';
 import { ROLE_DEFS, ROLE_PERMISSIONS } from '../onboarding/onboarding.service';
 import { CrearNegocioAlquileresDto } from './dto/crear-negocio-alquileres.dto';
 
+/** Alojamiento por noche. Las claves son las de RUBROS_ALQUILERES del front (apps/web/src/modules/alquileres/datos). */
+const RUBROS_DE_ESTADIA = ['casa', 'depto', 'cabana', 'quinta', 'hostel', 'camping'] as const;
+
+/** Lo que se alquila por hora (canchas, salas, boxes): su panel escribe en la API desde la etapa C1 de canchas. */
+export const RUBROS_POR_HORA = ['canchas', 'salas-ensayo', 'boxes', 'estudio', 'cowork', 'sala-reuniones'] as const;
+
 /**
- * Rubros de Alquileres que se pueden crear hoy: alojamiento por noche. Son
- * las claves de RUBROS_ALQUILERES del front (apps/web/src/modules/alquileres/datos).
- * Canchas, salones y alquiler por mes se suman cuando su panel escriba en la API.
+ * Rubros de Alquileres que se pueden crear hoy: alojamiento por noche y alquiler
+ * por hora. Los salones y el alquiler por mes se suman cuando su panel escriba
+ * en la API. El formulario de Superadmin ofrece los mismos, en este orden
+ * (apps/web/src/modules/superadmin/negocioAlquileres.ts).
  */
-export const RUBROS_ALQUILERES_HABILITADOS = ['casa', 'depto', 'cabana', 'quinta', 'hostel', 'camping'] as const;
+export const RUBROS_ALQUILERES_HABILITADOS = [...RUBROS_DE_ESTADIA, ...RUBROS_POR_HORA] as const;
+
+/**
+ * El horario con el que nace un negocio por hora: todos los días (0 = domingo)
+ * de 09:00 a 24:00. Sin horario el motor no ofrece ningún turno; el dueño lo
+ * cambia después en su panel (Horarios).
+ */
+export const HORARIO_DE_FABRICA_POR_HORA: Record<string, [number, number][]> = Object.fromEntries(
+  ['0', '1', '2', '3', '4', '5', '6'].map((dia) => [dia, [[540, 1440]] as [number, number][]]),
+);
 
 const MOTIVO_OCULTO = 'Negocio de prueba de Alquileres, creado desde Superadmin';
 const MOTIVO_CORTESIA = 'Alquileres todavía no se cobra: negocio creado desde Superadmin';
@@ -45,7 +61,7 @@ export class NegociosAlquileresService {
     const nombre = dto.nombre.trim();
 
     if (!(RUBROS_ALQUILERES_HABILITADOS as readonly string[]).includes(dto.rubro)) {
-      throw new BadRequestException('Por ahora se pueden crear negocios de alojamiento por noche (casa, depto, cabañas, quinta, hostel o camping).');
+      throw new BadRequestException('Por ahora se pueden crear negocios de alojamiento por noche o de alquiler por hora. Los salones vienen después.');
     }
     const motivo = motivoSubdominioInvalido(subdomain);
     if (motivo) throw new BadRequestException(motivo);
@@ -131,7 +147,8 @@ export class NegociosAlquileresService {
             // Manual: la reserva del sitio queda pendiente hasta que el dueño registra la seña.
             confirmacion: 'MANUAL',
             // La estadía no tiene horario de apertura: se entra y se sale a la hora de cada propiedad.
-            horario: {},
+            // Lo que se alquila por hora nace abierto todos los días, de 9 a 24.
+            horario: (RUBROS_POR_HORA as readonly string[]).includes(dto.rubro) ? HORARIO_DE_FABRICA_POR_HORA : {},
             anticipacionMinimaMinutos: 0, anticipacionMaximaDias: 365,
             cancelacionHastaHoras: 48, reprogramacionHastaHoras: 48,
             senaPorcentaje: 30, senaReembolsable: true,

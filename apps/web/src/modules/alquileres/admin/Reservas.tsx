@@ -18,6 +18,8 @@ import { consecutivasDesde, franjasDelDia } from '@/lib/reservas/disponibilidad'
 import { pesos, precioBloque, precioTurnosSeguidos } from '@/lib/reservas/precio'
 import { motivoNoReservable, motivoNoReservableMes, nochesOcupadas, precioEstadia, precioMensual, salidaMaxima } from '@/lib/reservas/estadia'
 import { AHORA, codigoDe, ESTADO_RESERVA, HOY, aperturaDe, bloqueoEn, bloquesDe, bloquesLibresEn, capital, clientePorId, cuenta, duracionEstadiaTxt, esMensual, fechaDeReserva, mesesTxt, ocupadoDelDia, palabrasDe, rangosOcupados, reservasDelDia, salonDe, senaPara, tituloEvento, unidadPorId, type Bloqueo, type Cliente, type NegocioAlquiler, type Reserva } from '../datos'
+import { estadiaDelBloqueo } from '../datos/estadisticas'
+import type { IngresoExterno } from '../datos'
 import { CalendarioDia, CalendarioRango, type Rango } from '@/design-system/reservas/Calendario'
 import { Area, Campo, Chip, Encabezado, FilaSwitch, Modal, Nota, Segmentado, Selector, Sigla, Vacio } from '@/design-system/reservas/piezas'
 import GrillaOcupacion, { type BarraGrilla, type DiasGrilla, type TonoBarra } from '@/design-system/reservas/GrillaOcupacion'
@@ -37,6 +39,9 @@ interface P {
   onReservar: (r: Reserva, c: Cliente) => void
   onBloqueo: (b: Bloqueo) => void
   onQuitarBloqueo: (id: string) => void
+  /** Varios de una (un día en todas las canchas). Si no vienen, de a uno. */
+  onBloqueos?: (bs: Bloqueo[]) => void
+  onQuitarBloqueos?: (ids: string[]) => void
 }
 
 /** Id para lo que se agenda a mano. Se llama solo desde handlers: Date.now no va en el render. */
@@ -137,7 +142,7 @@ export default function Reservas(p: P) {
       {nueva && <NuevaReserva negocio={p.negocio} reservas={p.reservas} clientes={p.clientes} pre={nueva} onCerrar={() => setNueva(null)} onReservar={(r, c) => { p.onReservar(r, c); setNueva(null) }} />}
       {bloquear && (tipo === 'estadia'
         ? <BloquearFechas negocio={p.negocio} reservas={p.reservas} onCerrar={() => setBloquear(false)} onBloqueo={b => { p.onBloqueo(b); setBloquear(false) }} />
-        : <BloquearDia negocio={p.negocio} reservas={p.reservas} onCerrar={() => setBloquear(false)} onBloqueos={bs => { bs.forEach(b => p.onBloqueo(b)); setBloquear(false) }} />)}
+        : <BloquearDia negocio={p.negocio} reservas={p.reservas} onCerrar={() => setBloquear(false)} onBloqueos={bs => { if (p.onBloqueos) p.onBloqueos(bs); else bs.forEach(b => p.onBloqueo(b)); setBloquear(false) }} />)}
     </div>
   )
 }
@@ -172,7 +177,7 @@ export function TiraDias({ dia, onDia }: { dia: ISO; onDia: (f: ISO) => void }) 
   )
 }
 
-function AgendaCanchas({ negocio, reservas, clientes, onAbrir, onNueva, onQuitarBloqueo }: Sub) {
+function AgendaCanchas({ negocio, reservas, clientes, onAbrir, onNueva, onQuitarBloqueo, onQuitarBloqueos }: Sub) {
   const [dia, setDia] = useState<ISO>(HOY)
   const palabras = palabrasDe(negocio)
   const apertura = aperturaDe(negocio, dia)
@@ -199,7 +204,7 @@ function AgendaCanchas({ negocio, reservas, clientes, onAbrir, onNueva, onQuitar
           {bloqueadas.map(g => (
             <Nota key={g.ids.join()} tono="aviso">
               <span style={{ flex: 1, minWidth: 0 }}><b>{g.nombres.length === negocio.unidades.length ? `Todas las ${palabras.unidades}` : g.nombres.join(', ')}</b>: no se puede reservar este día ({g.motivo}).{g.dueno ? '' : ' Vino de un calendario externo: se quita en Configuración.'}</span>
-              {g.dueno && <BotonConfirmar pregunta="¿Quitar el bloqueo?" onConfirmar={() => g.ids.forEach(id => onQuitarBloqueo(id))}>Quitar</BotonConfirmar>}
+              {g.dueno && <BotonConfirmar pregunta="¿Quitar el bloqueo?" onConfirmar={() => (onQuitarBloqueos ? onQuitarBloqueos(g.ids) : g.ids.forEach(id => onQuitarBloqueo(id)))}>Quitar</BotonConfirmar>}
             </Nota>
           ))}
         </div>
@@ -447,18 +452,24 @@ function Ocupacion({ negocio, reservas, clientes, onAbrir, onNueva, onQuitarBloq
           </section>
         </div>
       </div>
-      {bloqueo && <ModalBloqueo bloqueo={bloqueo} onCerrar={() => setBloqueoAbierto(null)} onQuitar={onQuitarBloqueo} />}
+      {bloqueo && <ModalBloqueo bloqueo={bloqueo} estadia={estadiaDelBloqueo(bloqueo, negocio.ingresosExternos)} onCerrar={() => setBloqueoAbierto(null)} onQuitar={onQuitarBloqueo} />}
     </>
   )
 }
 
 /** Unas fechas bloqueadas, abiertas desde el calendario o la grilla: las del dueño se quitan acá; las de un calendario externo, desconectándolo. */
-function ModalBloqueo({ bloqueo, onCerrar, onQuitar }: { bloqueo: Bloqueo; onCerrar: () => void; onQuitar: (id: string) => void }) {
+/** `estadia`: si el bloqueo es de Airbnb y se importaron sus ganancias, quién fue y cuánto pagó Airbnb. */
+function ModalBloqueo({ bloqueo, estadia, onCerrar, onQuitar }: { bloqueo: Bloqueo; estadia?: IngresoExterno; onCerrar: () => void; onQuitar: (id: string) => void }) {
   return (
     <Modal titulo="Fechas bloqueadas" onCerrar={onCerrar}
       pie={<><button type="button" className="rv-btn" onClick={onCerrar}>Cerrar</button>{bloqueo.origen === 'dueno' && <BotonConfirmar className="rv-btn rv-btn--peligro" pregunta="¿Quitar? Esas fechas quedan libres." onConfirmar={() => { onQuitar(bloqueo.id); onCerrar() }}>Quitar el bloqueo</BotonConfirmar>}</>}>
       <p style={{ margin: 0, fontSize: 15, fontWeight: 600, color: 'var(--color-text)' }}>{rangoTxt(bloqueo.desde, bloqueo.hasta)}</p>
       <p style={{ margin: '6px 0 0', fontSize: 14 }}>{bloqueo.motivo}</p>
+      {estadia && (
+        <p style={{ margin: '6px 0 0', fontSize: 14 }}>
+          {estadia.huesped ? <>Huésped: <b>{estadia.huesped}</b> · </> : null}Airbnb pagó <b className="rv-num">{estadia.moneda === 'ARS' ? pesos(estadia.neto) : `${estadia.moneda} ${estadia.neto.toLocaleString('es-AR', { maximumFractionDigits: 2 })}`}</b> (neto de comisión)
+        </p>
+      )}
       <p className="rv-ayuda" style={{ marginTop: 8 }}>{bloqueo.origen === 'ical' ? 'Vino de un calendario externo: se quita desconectando el calendario en Configuración.' : 'Lo pusiste vos. Mientras esté, nadie puede reservar esas fechas.'}</p>
     </Modal>
   )
@@ -522,7 +533,7 @@ function GrillaEstadias({ negocio, reservas, clientes, onAbrir, onNueva, onQuita
         onBarra={b => { if (b.tono === 'bloqueo' || b.tono === 'externo' || b.tono === 'cerrado') setBloqueoAbierto(b.id); else onAbrir(b.id) }}
         onLibre={libre}
         leyenda={LEYENDA} />
-      {bloqueo && <ModalBloqueo bloqueo={bloqueo} onCerrar={() => setBloqueoAbierto(null)} onQuitar={onQuitarBloqueo} />}
+      {bloqueo && <ModalBloqueo bloqueo={bloqueo} estadia={estadiaDelBloqueo(bloqueo, negocio.ingresosExternos)} onCerrar={() => setBloqueoAbierto(null)} onQuitar={onQuitarBloqueo} />}
     </>
   )
 }

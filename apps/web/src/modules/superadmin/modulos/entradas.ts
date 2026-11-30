@@ -177,6 +177,10 @@ const F24 = '2026-11-24'
 const F25 = '2026-11-25'
 // Jueves 26/11: el alta real de Turnos.
 const F26 = '2026-11-26'
+// Viernes 27/11: las ganancias de Airbnb, con su entrada en el menú.
+const F27N = '2026-11-27'
+const F28N = '2026-11-28'
+const F30N = '2026-11-30'
 
 export const ENTRADAS: Entrada[] = [
   // ─── Transversal · la sección Módulos ───────────────────────────────────────
@@ -4293,6 +4297,201 @@ Se hace una sola vez: si el negocio ya tiene config de Turnos, no se toca nada, 
       'apps/web/src/pages/panel/turnos.tsx:30',
       'apps/api/test/unit/onboarding-alta-turnos.unit-spec.ts:27',
       'apps/web/src/modules/onboarding/alta/__tests__/altaTurnos.test.ts:11',
+    ],
+  }),
+  entrada({
+    modulo: 'alquileres', fecha: F26, slug: 'estadisticas-y-ganancias-de-airbnb', tipo: 'tarea', quien: 'Alan',
+    titulo: 'Estadísticas de la estadía, con las ganancias de Airbnb importadas',
+    foco: 'En alojamiento, "Ingresos" pasa a ser "Estadísticas": ocupación, ingresos por canal, precio por noche e ingreso por noche disponible, contando lo de Airbnb. El dueño importa el archivo de ganancias que descarga de Airbnb y esa plata, esas noches y esos huéspedes entran a sus números, una sola vez.',
+    que: `Etapa 5 del plan de Alquileres en producción (\`docs/superpowers/plans/2026-11-26-alquileres-estadisticas-y-csv-airbnb.md\`, con su diseño al lado). Es el faltante F18 del mapa y los puntos 7.2 y 7.6 del diseño del 18/11.
+
+**Por qué hacía falta.** El calendario de Airbnb trae fechas, no plata ni huésped. Y cuando una estadía termina Airbnb deja de publicarla: al día siguiente esas noches desaparecían del panel. Sin las ganancias, los números de un dueño que alquila sobre todo por Airbnb quedaban a la mitad.
+
+**Importar las ganancias** (pantalla Airbnb, solo en un alojamiento real). El dueño elige el archivo CSV que descarga de Airbnb, ve qué trae (cuántas estadías, de qué fechas, cuánto por moneda, qué filas quedaron afuera y por qué), dice a qué propiedad corresponde cada aviso y lo importa. La unión de cada aviso con su propiedad se recuerda.
+
+| Qué pasa | Qué hace Órbita |
+|---|---|
+| Se importa dos veces el mismo archivo | No duplica: cada fila del archivo es un movimiento y se reconoce |
+| Se importa el archivo de otro período, con otra cuota o un ajuste de una estadía ya importada | Se suma a lo que estaba, en cualquier orden. No lo pisa |
+| Al archivo le falta una columna, o no es el de Airbnb | No guarda nada y dice qué falta |
+| Una reserva pagada en partes, o con un ajuste | Se suma en una sola estadía |
+| Una devolución total | Se guarda, y las estadísticas no la cuentan |
+| Un aviso que no es de este negocio | Se marca "no importar" |
+| Se subió el archivo equivocado | "Borrar todo lo importado", con confirmación |
+
+El archivo se lee **por nombre de columna** (en inglés o en castellano), nunca por posición, porque Airbnb no documenta el formato y el anfitrión elige qué columnas baja. El texto del archivo no se guarda.
+
+**Estadísticas** (reemplaza a Ingresos en alojamiento; canchas y salones siguen con Ingresos):
+
+- Ocupación, ingresos, precio por noche e ingreso por noche disponible, en total y por propiedad, contra el período anterior.
+- De dónde vienen: directo, el sitio propio y Airbnb.
+- Estadía promedio y anticipación (días entre que reservan y entran).
+- Por cobrar y llegadas y salidas, como antes.
+
+Las reglas de las cuentas, que son las que evitan números engañosos:
+
+- **Todo se mide por noches, del inicio del período hasta hoy.** La plata de cada estadía se reparte entre sus noches. Lo ya reservado para el resto del período va en una línea aparte. Un período que no terminó se compara contra los mismos días del anterior.
+- **Una noche que está por dos lados cuenta una vez** (el bloqueo de Airbnb y su estadía importada).
+- **Pesos y dólares no se suman.** Lo que Airbnb pagó en otra moneda se muestra aparte, con su moneda, y no entra en los promedios.
+- Lo que el dueño bloqueó, o cerró a mano en Airbnb, no cuenta como noche disponible.
+- Si una estadía importada pisa noches de una reserva propia, se avisa con el código y con qué reserva es. No se descuenta nada solo.
+
+**Las noches de Airbnb que ya pasaron se conservan.** La sincronización del calendario ya no borra los bloqueos de estadías terminadas: quedan como historia. La ficha de un bloqueo de Airbnb muestra el huésped y lo cobrado cuando hay una estadía importada con sus fechas.
+
+**Para Turnos y Gimnasio** (motor compartido): dos migraciones, \`20261126120000_alquileres_ingresos_externos\` y \`20261126120100_alquileres_ingresos_movimientos\`, con dos tablas nuevas de Alquileres que no tocan ninguna otra. Del motor cambia una sola cosa, en la sincronización de un calendario de Airbnb (qué bloqueos borra), que solo corre en alojamientos con Airbnb conectado. El módulo nuevo de la API, \`apps/api/src/alquileres/\`, vive al lado del motor como el de Gimnasio.
+
+**Revisión:** un revisor independiente leyó toda la rama. Sin problemas de seguridad ni de aislamiento; sí dos defectos que se corrigieron antes de subir (importar un archivo parcial pisaba el total de una estadía; una propiedad pausada sumaba plata pero no noches) y varios menores. El detalle está al final del plan.
+
+**Verificado:** tests de la API y del front en verde. Contra la base de dev, por API y en pantalla a 1280 y a 390 px: vista previa, importar, reimportar sin duplicar, los rechazos sin guardar nada, las estadísticas con pesos y dólares, la ficha del bloqueo con su huésped, y una estadía ya terminada que sigue contando después de que Airbnb la deja de publicar.
+
+**Sin verificar:** un archivo real de Airbnb. El formato en castellano se armó con los nombres de columna más probables; si un archivo real no se entiende, la importación lo dice y no guarda nada, y se ajusta la lista de nombres.
+
+${comoQuedo('alquileres', ['Estadísticas · 1280', 'estadisticas-1280.webp'], ['Estadísticas · 390', 'estadisticas-390.webp'], ['Importar ganancias de Airbnb · 1280', 'ganancias-airbnb-1280.webp'])}`,
+    archivos: [
+      'apps/api/src/alquileres/dominio/csv-airbnb.ts:1',
+      'apps/api/src/alquileres/alquileres-ingresos.service.ts:1',
+      'apps/api/src/alquileres/alquileres-panel.controller.ts:1',
+      'apps/api/src/alquileres/README.md:1',
+      'apps/api/prisma/migrations/20261126120000_alquileres_ingresos_externos/migration.sql:1',
+      'apps/api/src/reservas/calendarios/reservas-calendarios.service.ts:1',
+      'apps/web/src/modules/alquileres/datos/estadisticas.ts:1',
+      'apps/web/src/modules/alquileres/admin/Estadisticas.tsx:1',
+      'apps/web/src/modules/alquileres/admin/configuracion/GananciasAirbnb.tsx:1',
+      'apps/web/src/modules/alquileres/datos/origen/alquileresApi.ts:1',
+    ],
+  }),
+  entrada({
+    modulo: 'alquileres', fecha: F27N, slug: 'ganancias-de-airbnb-en-el-menu', tipo: 'tarea', quien: 'Alan',
+    titulo: 'Las ganancias de Airbnb, con su propia entrada en el menú',
+    foco: 'Importar las ganancias de Airbnb dejó de ser el tercer bloque de la pantalla Airbnb, abajo de todo, y pasó a ser una sección del menú, al lado de Estadísticas. El primer día en producción no se encontró.',
+    que: `**Qué pasó.** La etapa 5 salió a producción el 27/11 con la importación de ganancias adentro de la pantalla **Airbnb**, debajo de los dos bloques del calendario. En una pantalla común quedaba fuera de la vista. Alan la buscó como "la pantalla de ganancias" y no la encontró: quien busca la plata no baja hasta el fondo de la pantalla del calendario.
+
+**Qué cambió** (solo el frontend; la API no se tocó):
+
+- **Ganancias de Airbnb** es una sección del menú, en el grupo de arriba, justo después de **Estadísticas**, que es donde se ve esa plata. La dirección es \`?vista=ganancias\`. El botón "Elegir archivo" queda a la vista sin bajar.
+- Solo aparece en un alojamiento real: ni la demo ni canchas ni salones la tienen. Si la API no tiene la ruta de ganancias, la sección no se ofrece.
+- Cuando ya hay algo importado, la pantalla arranca con **Lo que ya importaste** (cuántas estadías, hasta qué fecha, cuándo fue la última vez), con "Ver en Estadísticas" y "Borrar todo lo importado". Abajo, **Importar otro archivo**.
+- La pantalla **Airbnb** vuelve a ser solo el calendario, con un atajo ("Importar ganancias") para quien la busque ahí. El atajo de Estadísticas lleva a la sección nueva.
+- El buscador del panel (Ctrl K) la encuentra por "ganancias".
+
+No cambia nada de cómo se importa: el mismo archivo, la misma vista previa, las mismas uniones de aviso con propiedad.
+
+**Verificado:** en el panel real local contra la base de dev, a 1280 y a 390 px: entrar desde el menú, la vista previa, importar, el resumen, ir a Estadísticas, borrar todo, el atajo desde Airbnb y el buscador. Sin scroll horizontal y sin errores de red. Tests del menú en verde.
+
+${comoQuedo('alquileres', ['Ganancias de Airbnb, en el menú · 1280', 'ganancias-menu-1280.webp'], ['Ganancias de Airbnb · 390', 'ganancias-menu-390.webp'], ['Airbnb, solo el calendario · 1280', 'airbnb-sin-ganancias-1280.webp'])}`,
+    archivos: [
+      'apps/web/src/modules/alquileres/admin/navegacion.ts:56',
+      'apps/web/src/modules/alquileres/admin/Panel.tsx:104',
+      'apps/web/src/modules/alquileres/admin/configuracion/GananciasAirbnb.tsx:1',
+      'apps/web/src/modules/alquileres/admin/configuracion/Airbnb.tsx:1',
+      'apps/web/src/modules/alquileres/admin/navegacion.test.ts:92',
+    ],
+  }),
+  entrada({
+    modulo: 'alquileres', fecha: F28N, slug: 'menores-de-estadia', tipo: 'tarea', quien: 'Alan',
+    titulo: 'Los cinco pendientes menores de la estadía',
+    foco: 'Lo que había quedado anotado sin corregir al cerrar la etapa 5: una cancelación de Airbnb que podía quedar como ocupada, la campanita, un aviso de error equivocado, cómo sacar lo importado de un solo aviso y la semilla de dev.',
+    que: `Al cerrar la etapa 5 quedaron cinco cosas anotadas como menores. Están las cinco.
+
+**1 · Una cancelación de Airbnb que quedaba como noches ocupadas.** Las estadías de Airbnb que ya terminaron se conservan como historia (Airbnb las deja de publicar y sin eso la ocupación bajaría sola). El hueco: si el calendario no se podía bajar desde antes de una cancelación hasta después de la fecha de salida, ese bloqueo ya había "terminado" y quedaba como historia de algo que no pasó, y nadie lo podía sacar. Ahora cada corrida anota cuándo vino el bloqueo por última vez en el archivo, y uno que terminó **sin haberse visto nunca empezado** no se conserva. No se sabe si pasó o se canceló, así que no se afirma: si pasó, sus noches vuelven con las ganancias importadas. Toca la sincronización del motor compartido (solo los bloqueos que vienen de un calendario externo).
+
+**2 · La campanita contaba lo que ya pasó.** "Airbnb: sincronizado · N fechas bloqueadas" contaba también las estadías de Airbnb terminadas. Cuenta solo las que siguen por delante.
+
+**3 · "No se pudo guardar" cuando sí se había guardado.** Si una escritura salía bien y lo que fallaba era volver a traer el panel (se corta la conexión justo ahí), el aviso decía "No se pudo guardar" y, al importar, la vista previa quedaba abierta invitando a reintentar. Ahora dice lo que pasó: "Se guardó, pero no pudimos actualizar la pantalla", y al importar, "Ganancias importadas" con la cuenta y el pedido de recargar. Vale para todas las escrituras del panel real, no solo para importar.
+
+**4 · Sacar lo importado de un solo aviso.** Elegir "no importar" para un aviso no borra lo que ya se había importado de él, y la única salida era borrar todo. Ahora **Lo que ya importaste** lista cada aviso de Airbnb con la propiedad a la que está unido y cuántas estadías tiene; con más de uno, cada uno tiene su "Borrar", que además olvida la unión (es la salida de haberlo unido a la propiedad equivocada). Y al elegir "no importar" se dice que lo que ya estaba queda como está. Ruta nueva: \`POST /alquileres/ingresos/airbnb/borrar-aviso\`.
+
+**5 · La semilla de dev.** \`seed-alquileres-prueba.ts\` fallaba al rearmar un negocio de prueba que tuviera un calendario conectado o algo importado. Borra también eso.
+
+**Verificado:** tests primero en cada uno (los de la sincronización, los de ingresos, los del origen del panel y los de la pantalla). En el panel real local contra dev, a 1280 y a 390: importar dos avisos, la lista por aviso, "no importar" con algo ya importado, importar con la recarga cortada a propósito, borrar un aviso y borrar todo (dev quedó limpio). La campanita no se pudo mirar en el navegador (el negocio de prueba no tiene un calendario conectado): queda cubierta por su test.
+
+${comoQuedo('alquileres', ['Lo importado, por aviso · 1280', 'ganancias-por-aviso-1280.webp'], ['Lo importado, por aviso · 390', 'ganancias-por-aviso-390.webp'], ['Importó, pero no pudo volver a traer el panel · 1280', 'ganancias-recarga-caida-1280.webp'])}`,
+    archivos: [
+      'apps/api/src/reservas/calendarios/reservas-calendarios.service.ts:258',
+      'apps/api/src/alquileres/alquileres-ingresos.service.ts:264',
+      'apps/api/prisma/seed-alquileres-prueba.ts:132',
+      'apps/web/src/modules/alquileres/admin/acciones.ts:43',
+      'apps/web/src/modules/alquileres/datos/origen/api.ts:137',
+      'apps/web/src/modules/alquileres/admin/configuracion/ganancias.ts:38',
+      'apps/web/src/modules/alquileres/admin/configuracion/GananciasAirbnb.tsx:1',
+    ],
+  }),
+  entrada({
+    modulo: 'alquileres', fecha: F28N, slug: 'canchas-panel-real', tipo: 'tarea', quien: 'Alan',
+    titulo: 'Canchas C1: un negocio real por hora, creado desde Superadmin y con su panel guardando',
+    foco: 'El segundo modo de Alquileres empieza el mismo camino que la estadía: Superadmin ya crea negocios por hora (canchas, salas, boxes) y su panel guarda en la API canchas, extras, horario, reglas, turnos a mano y días bloqueados.',
+    que: `**Qué se puede hacer ahora.** En Superadmin, "Crear negocio de Alquileres" ofrece también los seis rubros por hora (complejo de canchas, salas de ensayo, boxes, estudio, coworking, sala de reuniones). El negocio nace oculto de buscadores, con cortesía y abierto todos los días de 9 a 24. Su dueño entra al panel y guarda en la base:
+
+- **Canchas** (o salas, boxes): crear, editar y quitar, cada una con su precio por hora.
+- **Extras**, **Reglas de reserva** (cómo se arma un turno y hasta cuándo se cancela) y **Pagos y señas**.
+- **Horarios**, que en el panel real es una sección propia, y ahí mismo la dirección del complejo.
+- **Un turno a mano**, de uno o varios turnos seguidos, con extras. El total lo calcula el servidor.
+- **Días bloqueados**, en una cancha o en todas. Bloquear o desbloquear todas es una sola operación, con un solo aviso.
+
+Registrar la seña o el saldo, marcar realizada y cancelar ya andaban: no dependen del modo.
+
+**Lo que se decidió** (diseño \`docs/superpowers/specs/2026-11-28-alquileres-canchas-design.md\`, § 6):
+
+- **Un largo de turno y un horario para todo el complejo**, como la demo. Un complejo con fútbol (60 minutos) y pádel (90) todavía no se configura bien: es lo primero de la etapa siguiente a los precios.
+- **El turno y los extras son del negocio** y viven en la config de reservas (un negocio nuevo no tiene ninguna cancha). A cada cancha se copian al guardar, porque el motor los quiere por cancha.
+- **Lo que se guarda es el precio de un turno, redondeado a cien.** El dueño carga el precio por hora; si el turno no dura una hora, Canchas dice al lado cuánto sale. Así el total que muestra el panel y el que cobra el servidor son siempre el mismo número (probado con 37.500 la hora y turnos de 90 minutos: $56.300 el turno).
+- **"Precios por horario" no aparece en el panel real** hasta que el servidor sepa calcularlo (etapa C3). Tampoco Mensajes, Calendarios, Datos del negocio ni Equipo.
+- **La seña, como en la estadía:** la reserva queda pendiente hasta que el dueño la registra.
+
+**Dos cosas que salieron al probar.**
+
+- **Guardar varias veces seguidas dejaba el panel sin poder recargar.** Cada guardado volvía a pedir todo el panel: en el negocio de prueba (800 reservas) eran unos 16 pedidos, y la API corta a los 60 por minuto. Ahora las reservas se piden de a 500 y no se vuelven a pedir cuando lo guardado no las toca (la config, lo que se alquila, un bloqueo). Vale también para la estadía. Y **tocar una reserva** (agendar, registrar una seña, cancelar) ya no vuelve a pedir nada: la API devuelve la reserva como quedó y el panel la cambia en el lugar. Agendar es un pedido; registrar la seña, dos; cancelar, uno. Si la última carga completa tiene más de dos minutos se trae todo, así entra lo que se reservó por otro lado.
+- **Un guardado que falla por la mitad** (se crearon dos canchas de tres) recarga y avisa "Se guardó una parte": antes, volver a guardar duplicaba lo que ya había entrado. Si lo que quedó a medias es un cambio del turno o de los extras, el panel avisa arriba cuántas canchas quedaron con lo de antes y ofrece "Terminar de guardar"; cualquier guardado posterior también las termina. Y "Guardar cambios" ya no manda dos veces lo mismo con un doble clic. Vale para la estadía también, igual que registrar un pago cuando el paso siguiente falla (antes, reintentar anotaba la seña dos veces).
+
+**Lo que no entra todavía:** salones, precios por horario, "no vino", mover un turno, turnos fijos, bloquear por horas, y el sitio público de un negocio por hora (etapa C2). La seña estimada antes de reservar puede diferir en menos de $50 de la del servidor (pasa igual en la estadía).
+
+**Verificado:** tests primero en cada pieza. En el panel real local contra dev, con el negocio de prueba \`canchas-prueba\`, a 1280 y a 390: agregar y quitar una cancha, cambiar el horario y la dirección, pasar el turno a 90 minutos y volver, agregar un extra, agendar dos turnos seguidos con un extra (total del panel $77.000, el mismo que devolvió la API), registrar la seña, cancelar, y bloquear y desbloquear un día en todas las canchas. Sin errores de la API, sin scroll horizontal, y dev quedó como estaba. También, cortando a propósito la tercera cancha de un cambio de turno: el aviso "Se guardó una parte", el aviso de arriba con las canchas que quedaron atrás y "Terminar de guardar" (reescribe solo esas dos); un doble clic en "Guardar cambios" manda una sola escritura; y con el turno pasado a 1 h 30 la agenda sigue mostrando las reservas ya tomadas con su horario. La demo de canchas y el panel real de la estadía, sin cambios. **Sin verificar:** crear el negocio por hora desde Superadmin (tiene sus tests; en producción lo crea Alan), y nada de esto está en producción todavía.
+
+${comoQuedo('alquileres', ['Canchas, en el panel real · 1280', 'canchas-panel-real-1280.webp'], ['Canchas, en el panel real · 390', 'canchas-panel-real-390.webp'], ['Horarios y la dirección · 1280', 'canchas-horarios-1280.webp'], ['Un guardado a medias: "Terminar de guardar" · 1280', 'canchas-terminar-de-guardar-1280.webp'])}`,
+    archivos: [
+      'apps/api/src/platform/negocios-alquileres.service.ts:14',
+      'apps/web/src/modules/superadmin/negocioAlquileres.ts:7',
+      'apps/web/src/modules/alquileres/datos/origen/escribir.ts:66',
+      'apps/web/src/modules/alquileres/datos/origen/api.ts:197',
+      'apps/web/src/modules/alquileres/datos/origen/mapear.ts:267',
+      'apps/web/src/modules/alquileres/admin/navegacion.ts:61',
+      'apps/web/src/modules/alquileres/admin/configuracion/Horarios.tsx:1',
+    ],
+  }),
+  entrada({
+    modulo: 'alquileres', fecha: F30N, slug: 'canchas-sitio-real', tipo: 'tarea', quien: 'Alan',
+    titulo: 'Canchas C2: el sitio de un negocio por hora reserva de verdad',
+    foco: 'El sitio público de un complejo de canchas (o una sala, un box) muestra los horarios libres que da el servidor, deja reservar uno o varios turnos seguidos con extras, y la reserva se ve y se cancela con su enlace personal.',
+    que: `**Qué se puede hacer ahora.** En \`<slug>.orbita.site\` de un negocio por hora:
+
+- **La portada** lista las canchas con su precio por hora y los próximos horarios libres de hoy.
+- **Reservar:** cancha, día y horario (uno o varios turnos seguidos), extras y datos. El total es el que calcula el servidor. Queda confirmada al instante o pendiente, según lo que tenga configurado el negocio.
+- **Mi reserva** (el enlace personal, que también llega por email): el día, el horario, los extras, el total, y cancelar según la política del negocio.
+- En el panel, la reserva aparece en la agenda; y al volver a la pestaña del panel después de un rato se pone al día sola, sin recargar la página.
+
+**Lo que se decidió** (diseño \`docs/superpowers/specs/2026-11-28-alquileres-canchas-design.md\`, etapa C2):
+
+- **Los horarios salen del servidor, no del navegador.** El sitio no conoce las reservas de otros ni los bloqueos: pide los horarios de una cancha en un día recién cuando hacen falta (uno por cancha al entrar a la portada, uno al elegir un día) y no repite lo ya pedido.
+- **La reserva es en un paso, sin retención**, como la estadía. Si el horario se ocupa mientras la persona escribe sus datos, el sitio lo dice con el mensaje del servidor, vuelve al paso del horario y ese horario ya figura tomado.
+- **No se cobra nada al reservar.** La seña se coordina después; los textos del sitio real lo dicen así.
+- **Sin mapa:** un negocio por hora carga su dirección (en Horarios) pero no sus coordenadas. El sitio muestra la dirección con un enlace para abrirla en Google Maps.
+- **El flujo es el de la demo** (primero la cancha, después el día y el horario). Buscar por horario entre todas las canchas queda para la etapa siguiente.
+
+**Lo que salió al mirar las capturas.** La portada decía "56 horarios libres hoy" con el día bloqueado: ese número se calculaba en el navegador. Ahora sale del servidor (ese día dice 0), y hasta saberlo muestra los días que abre. Y "Cómo funciona" hablaba de confirmar pagando la seña: se corrigió para el sitio real. Y la revisión final marcó que el refresco del panel al volver a la pestaña volvía a montar los formularios, con lo que se perdía lo que el dueño estaba escribiendo: ahora trae los datos sin tocar los formularios, y una recarga vieja que llega tarde no pisa lo que se guardó después.
+
+**Lo que no entra todavía:** buscar por horario, reprogramar desde Mi reserva, la seña online, los precios por horario (C3) y el sitio de los salones.
+
+**Verificado:** tests primero en lo puro (el pedido de un turno, las franjas del servidor, qué se muestra hoy, cuándo se refresca el panel). En local contra dev, con el negocio de prueba \`canchas-prueba\`, a 1280 y a 390: la portada (ocho pedidos a la API con cuatro canchas: uno de horarios por cancha); la grilla de horarios igual a la que devolvió el servidor; reservar dos turnos seguidos con un extra (total $95.000 y seña $28.500, los mismos que devolvió la API); ese horario ya no se ofrece al volver a entrar; el horario que se ocupa en el medio (se reservó por la API desde afuera con la página en el paso de datos: "Ese horario se acaba de ocupar. Elegí otro."); Mi reserva con día y horario; cancelar; y la reserva cancelada a la vista en el panel. Sin scroll horizontal y sin errores. El sitio de la estadía, sin cambios. Dev quedó sin reservas de prueba en pie. **Sin verificar:** el email con el enlace (en local no se manda), el refresco del panel al volver a la pestaña (tiene su test, no se miró en pantalla) y nada de esto está en producción.
+
+${comoQuedo('alquileres', ['El sitio de un complejo de canchas · 1280', 'canchas-sitio-1280.webp'], ['El sitio de un complejo de canchas · 390', 'canchas-sitio-390.webp'], ['Elegir día y horario, con lo que da el servidor · 1280', 'canchas-sitio-reserva-1280.webp'])}`,
+    archivos: [
+      'apps/web/src/modules/alquileres/storefront/SitioReal.tsx:1',
+      'apps/web/src/modules/alquileres/storefront/horarios.ts:1',
+      'apps/web/src/modules/alquileres/storefront/Reserva.tsx:1',
+      'apps/web/src/modules/alquileres/storefront/Home.tsx:1',
+      'apps/web/src/modules/alquileres/storefront/MiReserva.tsx:1',
+      'apps/web/src/modules/alquileres/datos/origen/sitio.ts:1',
+      'apps/web/src/modules/alquileres/datos/origen/api.ts:1',
     ],
   }),
 ]

@@ -16,6 +16,8 @@
 //   F12 equipo y roles             equipo = []
 // Todo lo descriptivo de una propiedad o de un salón vive en `datos` del
 // recurso y se lee con cuidado: un campo con otro tipo toma su default.
+import type { IngresoExternoApi } from './alquileresApi'
+import type { IngresoExterno } from '../index'
 import type { Bloqueo as BloqueoApi, CalendarioExterno as CalendarioApi, Config, Estado, Noches, Recurso, Reserva as ReservaApi, Servicio } from '@/lib/reservasApi/tipos'
 import type { Extra } from '@/lib/reservas/precio'
 import type { Temporada, TarifaMensual } from '@/lib/reservas/estadia'
@@ -25,6 +27,10 @@ import {
   type Apertura, type Bloqueo, type CalendarioExterno, type Cliente, type EstadoReserva, type NegocioAlquiler, type Paquete, type Propiedad,
   type Reserva, type Salon, type TipoAlquiler, type TipoPropiedad, type Unidad,
 } from '../index'
+
+import type { Turno } from './escribir'
+import type { DisponibilidadDia } from '@/lib/reservasApi/tipos'
+import type { Franja } from '@/lib/reservas/disponibilidad'
 
 const IGUAZU: [number, number] = [-25.5972, -54.5786]
 const TRES_HORAS = 3 * 60 * 60 * 1000
@@ -214,6 +220,15 @@ export function reservaDeApi(r: ReservaApi, tipo: TipoAlquiler): Reserva | null 
   }
 }
 
+/**
+ * Los horarios de una cancha en un día, como los da el servidor, con la forma que usan las pantallas. El
+ * sitio no los calcula: no conoce las reservas ajenas. Libre = queda lugar. Un día cerrado no tiene ninguno.
+ */
+export function franjasDeApi(d: DisponibilidadDia): Franja[] {
+  if (d.cerrado) return []
+  return d.franjas.map(f => ({ inicio: f.inicioMinutos, fin: f.finMinutos, libre: f.libres > 0 }))
+}
+
 /** Los bloqueos del negocio por unidad: uno de todo el negocio se reparte en cada una, como en la demo. */
 export function bloqueosDeApi(bs: BloqueoApi[], unidadIds: string[]): Bloqueo[] {
   return bs.flatMap(b => {
@@ -251,6 +266,22 @@ export const soloPorNoche = (p: Propiedad): Propiedad => ({ ...p, modalidad: 'no
 /** Lo que el negocio deja ver en su sitio para coordinar la seña (`datos.publico` de la config de reservas). */
 export interface PublicoDeConfig { alias: string; titular: string; telefono: string }
 
+/** La dirección del negocio que cargó en su panel (`datos.publico.direccion`): un complejo de canchas queda en un solo lugar. */
+export const direccionDeConfig = (publico: unknown): string => campo(publico, 'direccion', esTexto, '')
+
+/**
+ * Lo que es del negocio por hora y el motor guarda por cancha: cómo se arma un
+ * turno y los extras (`datos.alquileres` de la config). La verdad está acá,
+ * porque un negocio puede no tener ninguna cancha todavía; a cada cancha se
+ * copia al guardar (escribir.ts). null = la config no lo tiene.
+ */
+export function alquileresDeConfig(datos: unknown): { turno: Turno | null; extras: Extra[] | null } {
+  const a = comoDatos(comoDatos(datos).alquileres)
+  const t = comoDatos(a.turno)
+  const turno = esNumero(t.duracionMin) && esNumero(t.pasoMin) && esNumero(t.maxFranjas) ? { duracionMin: t.duracionMin, pasoMin: t.pasoMin, maxFranjas: t.maxFranjas } : null
+  return { turno, extras: esExtras(a.extras) ? a.extras : null }
+}
+
 /** Lee `publico` con cuidado: lo que falte o no sea texto queda vacío. */
 export function publicoDeConfig(publico: unknown): PublicoDeConfig {
   return { alias: campo(publico, 'alias', esTexto, ''), titular: campo(publico, 'titular', esTexto, ''), telefono: campo(publico, 'telefono', esTexto, '') }
@@ -271,6 +302,15 @@ export function calendarioDeApi(c: CalendarioApi, hoy: ISO): CalendarioExterno {
     ...(c.ultimoError ? { error: c.ultimoError } : {}),
     ...(typeof c.noches === 'number' ? { noches: c.noches } : {}),
     conflictos: c.conflictos.map(x => ({ reservaId: x.reservaId, codigo: x.codigo, entrada: x.desde, salida: x.hasta })),
+  }
+}
+
+/** Una estadía cobrada afuera (Airbnb), como la usa el panel: la propiedad, y la plata con los nombres de acá. */
+export function ingresoDeApi(i: IngresoExternoApi): IngresoExterno {
+  return {
+    id: i.id, unidadId: i.recursoId, canal: i.canal, codigo: i.codigo, entrada: i.entrada, salida: i.salida, noches: i.noches,
+    ...(i.huesped ? { huesped: i.huesped } : {}),
+    neto: i.montoNeto, bruto: i.montoBruto, comision: i.comision, moneda: i.moneda,
   }
 }
 
@@ -326,7 +366,9 @@ export type ConfigDelNegocio = Pick<Config, 'horario' | 'senaPorcentaje' | 'canc
 /** El negocio del panel a partir de lo que trae la API. `recursos` ya viene filtrado por el modo. */
 export function negocioDeApi(p: { tipo: TipoAlquiler; rubro: string; negocio: DatosNegocioApi; config: ConfigDelNegocio; recursos: Recurso[]; servicios: Servicio[]; bloqueos: BloqueoApi[] }): NegocioAlquiler {
   const { tipo, config } = p
-  const publico = publicoDeConfig(config.publico ?? comoDatos(config.datos).publico)
+  const loPublico = config.publico ?? comoDatos(config.datos).publico
+  const publico = publicoDeConfig(loPublico)
+  const delNegocio = alquileresDeConfig(config.datos)
   const recursos = [...p.recursos].sort((a, b) => a.orden - b.orden)
   const canchas = tipo === 'cancha' ? recursos : []
   const salones = tipo === 'bloque' ? recursos.map(r => salonDeApi(r, p.servicios)) : []
@@ -343,7 +385,8 @@ export function negocioDeApi(p: { tipo: TipoAlquiler; rubro: string; negocio: Da
     descripcion: p.negocio.descripcion ?? '',
     // El WhatsApp para reservas que cargó en su panel; si no, el del negocio.
     telefono: publico.telefono || (p.negocio.telefono ?? ''),
-    direccion: p.negocio.direccion ?? '',
+    // La que cargó en su panel (un complejo queda en un solo lugar); si no, la del negocio.
+    direccion: direccionDeConfig(loPublico) || (p.negocio.direccion ?? ''),
     ciudad: p.negocio.ciudad ?? '',
     latLng: propiedades[0]?.latLng ?? IGUAZU,
     slug: p.negocio.slug,
@@ -352,11 +395,13 @@ export function negocioDeApi(p: { tipo: TipoAlquiler; rubro: string; negocio: Da
     apertura: aperturaDeHorario(config.horario, tipo),
     senaPct: config.senaPorcentaje,
     cancelaHastaHoras: config.cancelacionHastaHoras,
-    pasoMin: primera?.pasoMinutos ?? 60,
-    duracionMin: primera?.duracionMinutos ?? 60,
-    maxFranjas: primera?.maximoSeguidos ?? 1,
+    // El turno y los extras: los de la config; si no los tiene (un negocio de antes, o el sitio público, que
+    // no ve `datos`), los de las canchas; si no hay ninguna, los de fábrica.
+    pasoMin: delNegocio.turno?.pasoMin ?? primera?.pasoMinutos ?? 60,
+    duracionMin: delNegocio.turno?.duracionMin ?? primera?.duracionMinutos ?? 60,
+    maxFranjas: delNegocio.turno?.maxFranjas ?? primera?.maximoSeguidos ?? 1,
     unidades,
-    extras: [...extras.values()],
+    extras: delNegocio.extras ?? [...extras.values()],
     reglasPrecio: [],
     salones,
     propiedades,
@@ -382,8 +427,9 @@ export interface TiendaDelSitio {
  * El negocio como lo ve un visitante, armado solo con lo público: la config de
  * la tienda, la de reservas, los recursos activos y las noches ocupadas de cada
  * propiedad (que entran como bloqueos sin nombre: el sitio no conoce las
- * reservas de otros). La dirección del negocio es la de su primera propiedad;
- * el WhatsApp y el alias, los que cargó en su panel (`publico` de la config).
+ * reservas de otros). La dirección de un alojamiento es la de su primera
+ * propiedad; la de un negocio por hora, la que cargó en su panel. El WhatsApp y
+ * el alias, los que cargó en su panel (`publico` de la config).
  */
 export function negocioDelSitio(p: { tienda: TiendaDelSitio; config: ConfigDelNegocio; recursos: Recurso[]; noches: Pick<Noches, 'recursoId' | 'ocupadas'>[] }): { tipo: TipoAlquiler; negocio: NegocioAlquiler } {
   const { tienda } = p
@@ -406,8 +452,8 @@ export function negocioDelSitio(p: { tienda: TiendaDelSitio; config: ConfigDelNe
     negocio: {
       ...armado,
       propiedades,
-      direccion: propiedades[0]?.direccion ?? '',
-      ciudad: propiedades[0]?.ciudad ?? '',
+      direccion: tipo === 'estadia' ? propiedades[0]?.direccion ?? '' : armado.direccion,
+      ciudad: tipo === 'estadia' ? propiedades[0]?.ciudad ?? '' : armado.ciudad,
       bloqueos: p.noches.filter(n => ids.has(n.recursoId)).flatMap(bloqueosDeNoches),
       // El alias que cargó en su panel de Alquileres; si no cargó ninguno, el de la tienda (si tiene).
       pagos: armado.pagos.alias ? armado.pagos : { ...armado.pagos, alias: tienda.payment?.transferAlias ?? '', titular: tienda.payment?.transferHolder ?? '' },

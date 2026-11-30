@@ -7,6 +7,9 @@
 //   minutos y bloquea esas noches; acá se ve cuándo fue la última vez, si
 //   falló y por qué, y se puede pedir que lo baje ahora.
 //
+// El calendario no trae la plata: eso se importa del archivo de ganancias, en
+// su propia sección del menú (GananciasAirbnb.tsx). Acá queda un atajo.
+//
 // Lo que no se esconde: entre una sincronización y la otra pueden entrar dos
 // reservas para las mismas noches. Si pasa, se avisa acá y arriba del
 // calendario, con el código de la reserva.
@@ -33,12 +36,13 @@ interface P {
   onDesconectar: (id: string) => Promise<boolean>
   onSincronizar: (id: string) => Promise<boolean>
   onVerReserva: (id: string) => void
+  /** Lleva a "Ganancias de Airbnb", donde se importa la plata. Sin esto (una API que todavía no las tiene), el atajo no se muestra. */
+  onIrAGanancias?: () => void
 }
 
 const CSS = `
   .ala-url { display: flex; gap: 8px; align-items: stretch; }
   .ala-url input { flex: 1; min-width: 0; font-family: var(--rv-mono); font-size: 13px; }
-  .ala-pasos { margin: 12px 0 0; padding-left: 22px; list-style: decimal; display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: var(--color-body); }
   .ala-cal { padding: 12px 0; border-top: 1px solid var(--color-border); display: flex; flex-direction: column; gap: 8px; }
   .ala-cal:first-child { border-top: none; padding-top: 0; }
   .ala-cal-cab { display: flex; align-items: flex-start; gap: 10px; }
@@ -54,7 +58,7 @@ const CSS = `
   @media (max-width: 480px) { .ala-url { flex-direction: column; } .ala-cal-acc { padding-left: 0; } .ala-cal-acc .rv-btn { flex: 1 1 100%; } }
 `
 
-export default function Airbnb({ negocio, onConectar, onDesconectar, onSincronizar, onVerReserva }: P) {
+export default function Airbnb({ negocio, onConectar, onDesconectar, onSincronizar, onVerReserva, onIrAGanancias }: P) {
   const palabras = palabrasDe(negocio)
   const propiedades = negocio.propiedades
   const [propiedadId, setPropiedadId] = useState(propiedades[0]?.id ?? '')
@@ -169,6 +173,13 @@ export default function Airbnb({ negocio, onConectar, onDesconectar, onSincroniz
             </form>
           ) : <p className="rv-ayuda" style={{ margin: 0 }}>Hasta {MAXIMO} calendarios por propiedad. Desconectá uno para sumar otro.</p>}
         </Seccion>
+
+        {onIrAGanancias && (
+          <Nota>
+            <span style={{ flex: 1, minWidth: 0 }}>El calendario trae las noches, no la plata. Lo que cobraste por Airbnb se importa aparte, en <b>Ganancias de Airbnb</b>.</span>
+            <button type="button" className="rv-btn rv-btn--sm" onClick={onIrAGanancias}>Importar ganancias</button>
+          </Nota>
+        )}
 
         <Nota tono="info">
           <span>Órbita baja el calendario de Airbnb <b>cada 30 minutos</b>, y Airbnb lee el de Órbita cada pocas horas. En ese rato pueden entrar dos reservas para las mismas noches: si pasa, te avisamos acá y arriba del calendario.</span>

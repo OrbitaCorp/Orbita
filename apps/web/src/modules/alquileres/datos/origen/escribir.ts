@@ -2,11 +2,14 @@
 // reservas. Puro: acá se decide QUÉ se le pide a la API; quién lo manda es
 // api.ts. Es la vuelta de mapear.ts (la API → el panel).
 //
-// Por ahora, solo estadía por noche (etapa 1 del plan
-// docs/superpowers/plans/2026-11-23-alquileres-en-produccion.md). El precio no
-// viaja nunca: lo calcula el servidor (precio por noche × noches).
-import type { ConectarCalendario, CrearBloqueo, CrearDesdePanel, GuardarConfig, GuardarRecurso, Reserva as ReservaApi, Reservar } from '@/lib/reservasApi/tipos'
-import type { Bloqueo, CalendarioExterno, Cliente, NegocioAlquiler, Propiedad, Reserva } from '../index'
+// Estadía por noche (plan docs/superpowers/plans/2026-11-23-alquileres-en-produccion.md)
+// y lo que se alquila por hora (plan 2026-11-28-alquileres-canchas-c1.md). Los
+// salones todavía no. El precio de una reserva no viaja nunca: lo calcula el
+// servidor (precio por noche × noches, o precio del turno × turnos).
+import type { ConectarCalendario, CrearBloqueo, CrearDesdePanel, GuardarConfig, GuardarRecurso, HorarioSemanal, Reserva as ReservaApi, Reservar } from '@/lib/reservasApi/tipos'
+import type { Extra } from '@/lib/reservas/precio'
+import { sumarDias } from '@/lib/reservas/fechas'
+import { precioDelTurno, type Apertura, type Bloqueo, type CalendarioExterno, type Cliente, type NegocioAlquiler, type Propiedad, type Reserva, type TipoAlquiler, type Unidad } from '../index'
 
 /** Una propiedad como recurso ALOJAMIENTO: lo que el servidor usa para reservar va en sus campos; lo descriptivo, en `datos`. */
 export function recursoDePropiedad(p: Propiedad, orden: number): GuardarRecurso {
@@ -40,8 +43,8 @@ export function recursoDePropiedad(p: Propiedad, orden: number): GuardarRecurso 
   }
 }
 
-/** Qué hay que crear, editar y borrar para pasar de una lista de propiedades a otra. */
-export function cambiosDePropiedades(antes: Propiedad[], despues: Propiedad[]): { crear: Propiedad[]; editar: Propiedad[]; borrar: string[] } {
+/** Qué hay que crear, editar y borrar para pasar de una lista a otra, mirando el id. */
+function cambiosDeLista<T extends { id: string }>(antes: T[], despues: T[]): { crear: T[]; editar: T[]; borrar: string[] } {
   const previas = new Map(antes.map(p => [p.id, p]))
   const quedan = new Set(despues.map(p => p.id))
   return {
@@ -51,42 +54,148 @@ export function cambiosDePropiedades(antes: Propiedad[], despues: Propiedad[]): 
   }
 }
 
+/** Qué hay que crear, editar y borrar para pasar de una lista de propiedades a otra. */
+export const cambiosDePropiedades = (antes: Propiedad[], despues: Propiedad[]) => cambiosDeLista(antes, despues)
+
+// ─── Canchas (lo que se alquila por hora) ────────────────────────────────────
+
+/**
+ * Cómo se arma un turno. Es del negocio (una sola regla para todas las
+ * canchas), pero el motor lo guarda en cada recurso: se copia a todas.
+ */
+export interface Turno {
+  /** Lo que dura un turno. */
+  duracionMin: number
+  /** Cada cuánto arranca uno. */
+  pasoMin: number
+  /** Cuántos seguidos puede tomar la misma persona. */
+  maxFranjas: number
+}
+
+/**
+ * Una cancha como recurso CANCHA. El turno y los extras son los del negocio.
+ * El `precio` es lo que vale un turno (precioDelTurno): la tarifa por hora no
+ * se guarda aparte, se deriva de ese precio al leer (unidadDeApi).
+ */
+export function recursoDeCancha(u: Unidad, orden: number, turno: Turno, extras: Extra[]): GuardarRecurso {
+  return {
+    modulo: 'ALQUILERES',
+    tipo: 'CANCHA',
+    nombre: u.nombre.trim(),
+    descripcion: u.detalle,
+    cupo: 1,
+    duracionMinutos: turno.duracionMin,
+    pasoMinutos: turno.pasoMin,
+    maximoSeguidos: turno.maxFranjas,
+    precio: precioDelTurno(u.tarifaHora, turno.duracionMin),
+    orden,
+    activo: true,
+    datos: { foto: u.foto, extras },
+  }
+}
+
+/** Qué hay que crear, editar y borrar para pasar de una lista de canchas a otra. */
+export const cambiosDeCanchas = (antes: Unidad[], despues: Unidad[]) => cambiosDeLista(antes, despues)
+
+/**
+ * La apertura del panel (0 = lunes, un solo tramo, igual todos los días
+ * abiertos) como el horario semanal de la API (0 = domingo, tramos por día).
+ * Es la vuelta de aperturaDeHorario (mapear.ts).
+ */
+export function horarioDeApertura(a: Apertura): HorarioSemanal {
+  const horario: Record<string, [number, number][]> = {}
+  for (const lunesEnCero of a.dias) horario[String((lunesEnCero + 1) % 7)] = [[a.desde, a.hasta]]
+  return horario as HorarioSemanal
+}
+
+/** Lo que hay guardado, para saber qué cambió y no pisar lo demás de `datos`. Lo de un negocio por hora es opcional: la estadía no lo usa. */
+export interface ActualDeConfig {
+  negocio: Pick<NegocioAlquiler, 'telefono' | 'pagos'> & Partial<Pick<NegocioAlquiler, 'direccion' | 'pasoMin' | 'duracionMin' | 'maxFranjas' | 'extras'>>
+  datos: Record<string, unknown> | null
+}
+
+const objeto = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {})
+
 /**
  * Lo que un cambio del negocio le toca a la config de reservas, o null si no
- * le toca nada. `actual` es lo que hay guardado: el alias, el titular y el
- * WhatsApp viven en `datos.publico` de la config, y `datos` se guarda entero,
- * así que lo demás que tenga adentro se conserva.
+ * le toca nada. `actual` es lo que hay guardado. En el campo libre de la
+ * config (`datos`) viven:
+ *  - `publico`: el alias, el titular, el WhatsApp y la dirección (lo que el
+ *    sitio deja ver);
+ *  - `alquileres`: cómo se arma un turno y los extras de un negocio por hora
+ *    (son del negocio; a cada cancha se copian aparte).
+ * `datos` se guarda entero, así que lo demás que tenga adentro se conserva; y
+ * sin `actual` no se toca, porque no se sabe qué se pisaría.
  */
-export function configDeCambio(cambio: Partial<NegocioAlquiler>, actual?: { negocio: Pick<NegocioAlquiler, 'telefono' | 'pagos'>; datos: Record<string, unknown> | null }): GuardarConfig | null {
+export function configDeCambio(cambio: Partial<NegocioAlquiler>, actual?: ActualDeConfig): GuardarConfig | null {
   const c: GuardarConfig = { modulo: 'ALQUILERES' }
   if (cambio.cancelaHastaHoras !== undefined) { c.cancelacionHastaHoras = cambio.cancelaHastaHoras; c.reprogramacionHastaHoras = cambio.cancelaHastaHoras }
   if (cambio.senaPct !== undefined) c.senaPorcentaje = cambio.senaPct
   if (cambio.pagos) c.senaReembolsable = cambio.pagos.cancelaATiempo === 'devolver'
-  if (actual && (cambio.pagos || cambio.telefono !== undefined)) {
+  if (cambio.apertura) c.horario = horarioDeApertura(cambio.apertura)
+  if (actual) {
+    let datos: Record<string, unknown> | null = null
+    const base = () => datos ?? { ...actual.datos }
+
+    // Lo que el sitio deja ver.
     const antes = { alias: actual.negocio.pagos.alias, titular: actual.negocio.pagos.titular, telefono: actual.negocio.telefono }
     const ahora = { alias: (cambio.pagos?.alias ?? antes.alias).trim(), titular: (cambio.pagos?.titular ?? antes.titular).trim(), telefono: (cambio.telefono ?? antes.telefono).trim() }
-    if (ahora.alias !== antes.alias || ahora.titular !== antes.titular || ahora.telefono !== antes.telefono) {
-      const previo = actual.datos?.publico
-      c.datos = { ...actual.datos, publico: { ...(previo && typeof previo === 'object' && !Array.isArray(previo) ? previo : {}), ...ahora } }
+    const cambioContacto = (cambio.pagos || cambio.telefono !== undefined) && (ahora.alias !== antes.alias || ahora.titular !== antes.titular || ahora.telefono !== antes.telefono)
+    const direccion = cambio.direccion?.trim()
+    const cambioDireccion = direccion !== undefined && direccion !== (actual.negocio.direccion ?? '')
+    if (cambioContacto || cambioDireccion) {
+      const d = base()
+      datos = { ...d, publico: { ...objeto(d.publico), ...(cambioContacto ? ahora : {}), ...(cambioDireccion ? { direccion } : {}) } }
     }
+
+    // Cómo se arma un turno: va entero, con lo que no cambió.
+    const turno = { duracionMin: cambio.duracionMin ?? actual.negocio.duracionMin, pasoMin: cambio.pasoMin ?? actual.negocio.pasoMin, maxFranjas: cambio.maxFranjas ?? actual.negocio.maxFranjas }
+    const tocaElTurno = cambio.duracionMin !== undefined || cambio.pasoMin !== undefined || cambio.maxFranjas !== undefined
+    const turnoCompleto = turno.duracionMin !== undefined && turno.pasoMin !== undefined && turno.maxFranjas !== undefined
+    const cambioElTurno = turno.duracionMin !== actual.negocio.duracionMin || turno.pasoMin !== actual.negocio.pasoMin || turno.maxFranjas !== actual.negocio.maxFranjas
+    if (tocaElTurno && turnoCompleto && cambioElTurno) {
+      const d = base()
+      datos = { ...d, alquileres: { ...objeto(d.alquileres), turno } }
+    }
+
+    // Los extras del negocio.
+    if (cambio.extras !== undefined && JSON.stringify(cambio.extras) !== JSON.stringify(actual.negocio.extras)) {
+      const d = base()
+      datos = { ...d, alquileres: { ...objeto(d.alquileres), extras: cambio.extras } }
+    }
+
+    if (datos) c.datos = datos
   }
   return Object.keys(c).length > 1 ? c : null
 }
 
-/** Una reserva cargada a mano en el panel, como pedido a la API. */
-export function pedidoDeReserva(r: Reserva, cliente: Cliente): CrearDesdePanel {
-  if (!r.entrada || !r.salida) throw new Error('Por ahora el panel guarda solo estadías por noche.')
+/**
+ * Una reserva cargada a mano en el panel, como pedido a la API. `tipo` es el
+ * modo del negocio: una estadía va con entrada y salida; un turno de cancha,
+ * con el día, la hora y cuánto dura en total (turnos × largo del turno). Los
+ * salones todavía no se guardan.
+ */
+export function pedidoDeReserva(r: Reserva, cliente: Cliente, tipo: TipoAlquiler = 'estadia'): CrearDesdePanel {
+  if (tipo === 'bloque') throw new Error('Por ahora el panel no guarda reservas de salones.')
   const nota = r.nota?.trim()
-  return {
-    modulo: 'ALQUILERES',
+  const comun = {
+    modulo: 'ALQUILERES' as const,
     recursoId: r.unidadId,
-    fecha: r.entrada,
-    fechaHasta: r.salida,
     cliente: { nombre: cliente.nombre, ...(cliente.telefono ? { telefono: cliente.telefono } : {}), ...(cliente.email ? { email: cliente.email } : {}) },
     ...(nota ? { notaInterna: nota } : {}),
+    estado: r.estado === 'confirmada' ? 'CONFIRMADA' as const : 'PENDIENTE' as const,
+  }
+  if (tipo === 'cancha') {
+    if (!r.fecha || r.inicio === undefined || r.fin === undefined || r.fin <= r.inicio) throw new Error('Elegí el día y el horario.')
+    return { ...comun, fecha: r.fecha, inicioMinutos: r.inicio, duracionMinutos: r.fin - r.inicio, ...(r.extras.length ? { extras: r.extras } : {}) }
+  }
+  if (!r.entrada || !r.salida) throw new Error('Por ahora el panel guarda solo estadías por noche.')
+  return {
+    ...comun,
+    fecha: r.entrada,
+    fechaHasta: r.salida,
     // Cuántos vienen va en el campo libre de la reserva, no mezclado con la nota.
     ...(r.huespedes ? { datos: { huespedes: r.huespedes } } : {}),
-    estado: r.estado === 'confirmada' ? 'CONFIRMADA' : 'PENDIENTE',
   }
 }
 
@@ -126,6 +235,16 @@ export function bloqueoParaApi(b: Bloqueo, propiedad: Pick<Propiedad, 'checkIn' 
   }
 }
 
+/**
+ * Bloquear una cancha (o una sala, un box) por día entero: el panel lo guarda
+ * como [desde, hasta), con `hasta` ya libre. Sin minutos, el servidor toma de
+ * las 00:00 del primer día a las 24:00 del último.
+ */
+export function bloqueoDeDia(b: Bloqueo): CrearBloqueo {
+  const ultimo = sumarDias(b.hasta, -1)
+  return { modulo: 'ALQUILERES', recursoId: b.unidadId, fechaDesde: b.desde, ...(ultimo > b.desde ? { fechaHasta: ultimo } : {}), motivo: b.motivo }
+}
+
 /** El id de la API de un bloqueo del panel (uno de todo el negocio se muestra como "<id>:<unidad>", ver mapear.ts). */
 export const idDeBloqueo = (id: string) => id.split(':')[0]
 
@@ -149,6 +268,41 @@ export interface PedidoSitio {
   huespedes: number
   /** Un uuid por intento: si el pedido se repite (doble toque, reintento), el servidor devuelve la misma reserva. */
   clave: string
+}
+
+/** Lo que un visitante completa para reservar un turno (uno o varios seguidos) de una cancha, una sala o un box. */
+export interface PedidoDeTurno {
+  unidadId: string
+  fecha: string
+  /** La hora de inicio, en minutos desde las 00:00. */
+  inicio: number
+  /** Cuánto dura en total: turnos × largo del turno. */
+  duracionMin: number
+  extras: string[]
+  nombre: string
+  telefono: string
+  email: string
+  notas: string
+  /** Un uuid por intento: si el pedido se repite (doble toque, reintento), el servidor devuelve la misma reserva. */
+  clave: string
+}
+
+/** El pedido de un turno como lo recibe POST /storefront/:slug/reservas/reservar. Sin precio: lo calcula el servidor. */
+export function pedidoDeTurnoDelSitio(p: PedidoDeTurno): Reservar {
+  const notas = p.notas.trim()
+  const email = p.email.trim()
+  return {
+    modulo: 'ALQUILERES',
+    recursoId: p.unidadId,
+    fecha: p.fecha,
+    inicioMinutos: p.inicio,
+    duracionMinutos: p.duracionMin,
+    ...(p.extras.length ? { extras: p.extras } : {}),
+    clave: p.clave,
+    cliente: { nombre: p.nombre.trim(), telefono: p.telefono.trim(), ...(email ? { email } : {}) },
+    ...(notas ? { notas } : {}),
+    datos: { canal: 'sitio' },
+  }
 }
 
 /**

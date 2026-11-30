@@ -7,14 +7,17 @@
 // con el estado de carga. El día es el de verdad (la demo usa uno fijo): se
 // fija una sola vez, en el navegador, antes de dibujar nada.
 //
-// Por ahora, solo alojamiento por noche. Lo que el sitio no sabe de las
-// reservas ajenas lo reemplazan las noches ocupadas que da la API.
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+// Alojamiento por noche y lo que se alquila por hora (los salones todavía
+// no). Lo que el sitio no sabe de las reservas ajenas lo da la API: en un
+// alojamiento, las noches ocupadas de cada propiedad; en una cancha, los
+// horarios de cada día, que se piden recién cuando hacen falta (horarios.ts).
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { claveDeIntento } from '@/lib/reservasApi/cliente'
 import { EstiloReservas } from '@/design-system/reservas/estilo'
-import { HOY, ahoraEnArgentina, usarHoyReal } from '../datos'
-import { cargarSitio, reservarEnSitio, type CargaSitio } from '../datos/origen/sitio'
-import type { PedidoSitio } from '../datos/origen/escribir'
+import { HOY, ahoraEnArgentina, usarHoyReal, type TipoAlquiler } from '../datos'
+import { cargarSitio, horariosDelSitio, reservarEnSitio, reservarTurnoEnSitio, type CargaSitio } from '../datos/origen/sitio'
+import type { PedidoDeTurno, PedidoSitio } from '../datos/origen/escribir'
+import { claveDeHorarios, type EstadoHorarios, type HorariosDelSitio } from './horarios'
 import Home from './Home'
 import MiReserva from './MiReserva'
 import Reserva from './Reserva'
@@ -69,6 +72,44 @@ export default function SitioReal({ slug, pagina, token }: P) {
     return res
   }, [slug])
 
+  // ── Por hora: los horarios de cada cancha en cada día, como los da el servidor ──
+  const [horas, setHoras] = useState<Record<string, EstadoHorarios>>({})
+  // Lo que está en curso o ya llegó: no se vuelve a pedir (la API corta a los 60 pedidos por minuto).
+  const pedidos = useRef(new Set<string>())
+  const pedirHorarios = useCallback((unidadId: string, fecha: string) => {
+    const k = claveDeHorarios(unidadId, fecha)
+    if (pedidos.current.has(k)) return
+    pedidos.current.add(k)
+    setHoras(h => ({ ...h, [k]: { estado: 'cargando' } }))
+    horariosDelSitio(slug, unidadId, fecha).then(
+      franjas => setHoras(h => ({ ...h, [k]: { estado: 'listo', franjas } })),
+      (e: unknown) => {
+        // Uno que falló se puede volver a pedir.
+        pedidos.current.delete(k)
+        setHoras(h => ({ ...h, [k]: { estado: 'error', mensaje: e instanceof Error && e.message && !(e instanceof TypeError) ? e.message : 'No pudimos traer los horarios. Revisá tu conexión.' } }))
+      },
+    )
+  }, [slug])
+  /** Después de reservar, o si el horario se ocupó: lo de esa cancha ese día ya no vale y se vuelve a pedir. */
+  const olvidarHorarios = useCallback((unidadId: string, fecha: string) => {
+    const k = claveDeHorarios(unidadId, fecha)
+    pedidos.current.delete(k)
+    setHoras(h => { const { [k]: _viejo, ...resto } = h; void _viejo; return resto })
+  }, [])
+  const horarios = useMemo<HorariosDelSitio>(() => ({ de: (unidadId, fecha) => horas[claveDeHorarios(unidadId, fecha)] ?? null, pedir: pedirHorarios }), [horas, pedirHorarios])
+
+  // La clave del intento de un turno: la misma mientras se pida lo mismo (cancha, día, hora, duración y extras).
+  const intentoDeTurno = useRef<{ firma: string; clave: string } | null>(null)
+  const enviarTurno = useCallback(async (p: Omit<PedidoDeTurno, 'clave'>) => {
+    const firma = `${p.unidadId}|${p.fecha}|${p.inicio}|${p.duracionMin}|${[...p.extras].sort().join(',')}`
+    if (intentoDeTurno.current?.firma !== firma) intentoDeTurno.current = { firma, clave: claveDeIntento() }
+    const res = await reservarTurnoEnSitio(slug, { ...p, clave: intentoDeTurno.current.clave })
+    if (res.ok) { intentoDeTurno.current = null; guardarMiReserva(slug, res.hecha.token); setMiToken(res.hecha.token) }
+    // Quedó tomado o se lo llevó otro: en los dos casos los horarios de ese día cambiaron.
+    if (res.ok || res.ocupado) olvidarHorarios(p.unidadId, p.fecha)
+    return res
+  }, [slug, olvidarHorarios])
+
   const contexto = {
     real: true,
     ruta: rutaDelNegocio(slug),
@@ -94,10 +135,12 @@ export default function SitioReal({ slug, pagina, token }: P) {
 
   if (!carga) return <Marco><p role="status" aria-live="polite" style={{ margin: 0, color: 'var(--color-muted)' }}>Cargando…</p></Marco>
 
-  // Canchas y salones todavía no reservan en el sitio real; y un alojamiento sin propiedades no tiene qué mostrar.
-  if (carga.tipo !== 'estadia' || carga.negocio.propiedades.length === 0) {
+  // Los salones todavía no reservan en el sitio real; y un negocio sin nada cargado no tiene qué mostrar.
+  const porHora = carga.tipo === 'cancha'
+  const publicado = porHora ? carga.negocio.unidades.length : carga.tipo === 'estadia' ? carga.negocio.propiedades.length : 0
+  if (publicado === 0) {
     return (
-      <Marco>
+      <Marco tipo={carga.tipo}>
         <h1 className="rv-h1" style={{ fontSize: 24 }}>{carga.negocio.nombre}</h1>
         <p className="rv-bajada" style={{ margin: '10px auto 0' }}>Todavía no hay nada publicado para reservar. Volvé a pasar en unos días.</p>
       </Marco>
@@ -107,16 +150,16 @@ export default function SitioReal({ slug, pagina, token }: P) {
   return (
     <SitioProvider valor={contexto}>
       {pagina === 'reserva'
-        ? <Reserva negocio={carga.negocio} reservas={[]} enviar={enviar} />
-        : <Home negocio={carga.negocio} reservas={[]} />}
+        ? <Reserva negocio={carga.negocio} reservas={[]} enviar={porHora ? undefined : enviar} horarios={porHora ? horarios : undefined} enviarTurno={porHora ? enviarTurno : undefined} />
+        : <Home negocio={carga.negocio} reservas={[]} horarios={porHora ? horarios : undefined} />}
     </SitioProvider>
   )
 }
 
 /** La página en blanco del sitio, para la carga y los avisos: mismos colores, sin datos del negocio. */
-function Marco({ children }: { children: ReactNode }) {
+function Marco({ children, tipo = 'estadia' }: { children: ReactNode; tipo?: TipoAlquiler }) {
   return (
-    <div className="rv als" data-tipo="estadia" data-real>
+    <div className="rv als" data-tipo={tipo} data-real>
       <EstiloReservas />
       <style>{CSS_SITIO}</style>
       <main className="als-cont" style={{ minHeight: '70vh', display: 'grid', placeItems: 'center', textAlign: 'center' }}>

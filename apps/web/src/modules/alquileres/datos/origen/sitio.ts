@@ -4,15 +4,17 @@
 // tipos de las pantallas están en mapear.ts (negocioDelSitio) y el pedido de
 // reserva, en escribir.ts (pedidoDelSitio).
 //
-// Por ahora, solo estadía por noche (etapa 2 del plan
-// docs/superpowers/plans/2026-11-23-alquileres-en-produccion.md).
+// Estadía por noche (etapa 2 del plan 2026-11-23-alquileres-en-produccion) y lo
+// que se alquila por hora (plan 2026-11-30-alquileres-canchas-c2): de una cancha
+// no se piden noches sino los horarios de un día, recién cuando hacen falta.
 import { getStorefrontConfig } from '@/lib/storefront/api'
 import { ReservasApiError, sitio } from '@/lib/reservasApi/cliente'
 import type { Noches, ReservaConToken } from '@/lib/reservasApi/tipos'
 import { sumarDias, type ISO } from '@/lib/reservas/fechas'
 import type { NegocioAlquiler, Reserva, TipoAlquiler } from '../index'
-import { negocioDelSitio, reservaDeApi } from './mapear'
-import { pedidoDelSitio, type PedidoSitio } from './escribir'
+import type { Franja } from '@/lib/reservas/disponibilidad'
+import { franjasDeApi, negocioDelSitio, reservaDeApi } from './mapear'
+import { pedidoDeTurnoDelSitio, pedidoDelSitio, type PedidoDeTurno, type PedidoSitio } from './escribir'
 
 /** Hasta cuántos días adelante se piden las noches ocupadas, aunque el negocio deje reservar más lejos. */
 export const DIAS_DE_CALENDARIO = 365
@@ -55,9 +57,10 @@ export interface HechaEnSitio { reserva: Reserva; codigo: string; token: string;
 
 export type ResultadoDelPedido = { ok: true; hecha: HechaEnSitio } | { ok: false; mensaje: string; ocupado: boolean }
 
-export function hechaDeApi(r: ReservaConToken, huespedes: number): HechaEnSitio | null {
-  const reserva = reservaDeApi(r, 'estadia')
-  return reserva ? { reserva: { ...reserva, huespedes }, codigo: r.codigo, token: r.token, pendiente: r.estado !== 'CONFIRMADA' } : null
+export function hechaDeApi(r: ReservaConToken, huespedes: number, tipo: TipoAlquiler = 'estadia'): HechaEnSitio | null {
+  const reserva = reservaDeApi(r, tipo)
+  if (!reserva) return null
+  return { reserva: tipo === 'estadia' ? { ...reserva, huespedes } : reserva, codigo: r.codigo, token: r.token, pendiente: r.estado !== 'CONFIRMADA' }
 }
 
 /**
@@ -68,6 +71,32 @@ export function hechaDeApi(r: ReservaConToken, huespedes: number): HechaEnSitio 
 export async function reservarEnSitio(slug: string, p: PedidoSitio): Promise<ResultadoDelPedido> {
   try {
     const hecha = hechaDeApi(await sitio(slug).reservar(pedidoDelSitio(p)), p.huespedes)
+    return hecha ? { ok: true, hecha } : { ok: false, mensaje: 'La reserva no quedó tomada. Probá de nuevo.', ocupado: false }
+  } catch (e) {
+    if (e instanceof ReservasApiError) return { ok: false, mensaje: e.message, ocupado: e.esConflicto }
+    return { ok: false, mensaje: 'No pudimos conectarnos. Revisá tu conexión y probá de nuevo: no se duplica la reserva.', ocupado: false }
+  }
+}
+
+// ─── Por hora ────────────────────────────────────────────────────────────────
+
+/**
+ * Los horarios de una cancha (o una sala, un box) en un día, como los da el
+ * servidor: un pedido. Tira con el mensaje de la API si falla. El sitio no los
+ * calcula por su cuenta: no conoce las reservas de otros.
+ */
+export async function horariosDelSitio(slug: string, unidadId: string, fecha: ISO): Promise<Franja[]> {
+  return franjasDeApi(await sitio(slug).disponibilidad({ modulo: 'ALQUILERES', recursoId: unidadId, fecha }))
+}
+
+/**
+ * Reserva un turno en un paso. No tira: devuelve qué pasó, con el mensaje de
+ * la API. `ocupado` es el 409: ese horario se tomó mientras tanto y hay que
+ * elegir otro.
+ */
+export async function reservarTurnoEnSitio(slug: string, p: PedidoDeTurno): Promise<ResultadoDelPedido> {
+  try {
+    const hecha = hechaDeApi(await sitio(slug).reservar(pedidoDeTurnoDelSitio(p)), 0, 'cancha')
     return hecha ? { ok: true, hecha } : { ok: false, mensaje: 'La reserva no quedó tomada. Probá de nuevo.', ocupado: false }
   } catch (e) {
     if (e instanceof ReservasApiError) return { ok: false, mensaje: e.message, ocupado: e.esConflicto }
