@@ -891,7 +891,7 @@ export class AuthService implements OnModuleInit {
       // no siguen: tampoco el de Google, que se vuelve a vincular al entrar.
       // El email va en el where: si cambió mientras tanto, el código era de otro.
       const { count: actualizadas } = await this.prisma.customer.updateMany({
-        where: { id: target.customer.id, email: stored.email, deletedAt: null },
+        where: { id: target.customer.id, businessId: target.business.id, email: stored.email, deletedAt: null },
         data: {
           passwordHash, failedLoginAttempts: 0, lockedUntil: null, emailVerified: true, emailProvenAt: new Date(),
           ...(target.customer.emailProvenAt ? {} : { googleId: null }),
@@ -948,7 +948,7 @@ export class AuthService implements OnModuleInit {
 
     if (customer) {
       // Vincula, nunca duplica.
-      await this.asegurarCuentaConGoogle(customer, identity);
+      await this.asegurarCuentaConGoogle(business.id, customer, identity);
     } else {
       customer = await this.prisma.customer.create({
         data: {
@@ -983,6 +983,7 @@ export class AuthService implements OnModuleInit {
    * volver a tener contraseña la crea con el código por email.
    */
   private async asegurarCuentaConGoogle(
+    businessId: string,
     customer: { id: string; email: string | null; googleId: string | null; passwordHash: string | null; emailProvenAt: Date | null },
     identity: GoogleIdentity,
   ): Promise<void> {
@@ -995,7 +996,7 @@ export class AuthService implements OnModuleInit {
     const soloDesdeAhora = otraIdentidad || !customer.emailProvenAt;
     // El email va en el where: si cambió mientras tanto, lo que comprobó Google ya no es de esta cuenta.
     const { count } = await this.prisma.customer.updateMany({
-      where: { id: customer.id, email: identity.email, deletedAt: null },
+      where: { id: customer.id, businessId, email: identity.email, deletedAt: null },
       data: {
         googleId: identity.googleId, emailVerified: true, emailProvenAt: new Date(),
         ...(soloDesdeAhora ? { passwordHash: null, failedLoginAttempts: 0, lockedUntil: null } : {}),

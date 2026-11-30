@@ -101,7 +101,7 @@ describe('entrar con Google', () => {
     const { svc, prisma } = armar({ porEmail: cliente({ passwordHash: 'anterior' }) });
     await svc.googleLoginStorefront(ana, 'tienda');
     expect(escrito(prisma)).toEqual({
-      where: { id: 'c1', email: EMAIL, deletedAt: null },
+      where: { id: 'c1', businessId: 'b1', email: EMAIL, deletedAt: null },
       data: expect.objectContaining({ googleId: 'g-ana', passwordHash: null, emailProvenAt: expect.any(Date) }),
     });
     expect(prisma.refreshToken.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ userId: 'c1', userType: 'CUSTOMER' }) }));
@@ -167,7 +167,7 @@ describe('crear una contraseña con el código del email', () => {
     const { svc, prisma } = armar({ porEmail: cliente() });
     await svc.resetPassword(pedido);
     expect(datos(prisma)).toMatchObject({ passwordHash: expect.stringContaining('argon2id'), emailProvenAt: expect.any(Date) });
-    expect(prisma.customer.updateMany.mock.calls[0][0]).toMatchObject({ where: { id: 'c1', email: EMAIL } });
+    expect(prisma.customer.updateMany.mock.calls[0][0]).toMatchObject({ where: { id: 'c1', businessId: 'b1', email: EMAIL } });
   });
 
   it('sin comprobar, suelta el Google que tenía; comprobada, lo conserva. Siempre cierra las sesiones', async () => {
