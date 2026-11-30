@@ -33,3 +33,18 @@ export const proximosLibres = (franjas: Franja[], cuantos: number): Franja[] => 
  */
 export const esTurno = (recurso: { tipo: string } | null, negocio: { tipo: TipoAlquiler } | null): boolean =>
   (recurso ? recurso.tipo === 'CANCHA' : negocio?.tipo === 'cancha')
+
+/**
+ * Cuántos horarios libres quedan hoy entre todas las canchas, según el
+ * servidor. null mientras falte la respuesta de alguna (o haya fallado): la
+ * portada no dice ningún número antes de saberlo.
+ */
+export function libresHoy(estados: (EstadoHorarios | null)[], ahora: number): number | null {
+  if (estados.length === 0) return null
+  let total = 0
+  for (const e of estados) {
+    if (e?.estado !== 'listo') return null
+    total += e.franjas.filter(f => f.libre && f.inicio > ahora).length
+  }
+  return total
+}

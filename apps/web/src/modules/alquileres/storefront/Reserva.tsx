@@ -528,7 +528,7 @@ export default function Reserva({ negocio, reservas, onReservar, enviar, horario
                 {depositoSalon > 0 && <div><dt>Depósito, aparte (se devuelve)</dt><dd className="rv-num">{pesos(depositoSalon)}</dd></div>}
               </dl>
               <div className="alr-total"><span>Total</span><b className="rv-num">{precio ? pesos(total) : '—'}</b></div>
-              {sena > 0 && <div className="alr-total" style={{ fontWeight: 500, color: 'var(--color-muted)' }}><span>{real ? 'Seña para confirmar' : 'Seña ahora'}</span><span className="rv-num">{pesos(sena)}</span></div>}
+              {sena > 0 && <div className="alr-total" style={{ fontWeight: 500, color: 'var(--color-muted)' }}><span>{real ? (confirmaElNegocio ? 'Seña para confirmar' : 'Seña') : 'Seña ahora'}</span><span className="rv-num">{pesos(sena)}</span></div>}
               {actual !== 'pago' && (
                 <button type="button" className="rv-btn rv-btn--primario rv-btn--lg rv-btn--ancho" style={{ marginTop: 14 }} onClick={siguiente} disabled={!listo[actual] || enviando} aria-busy={enviando}>
                   {enviando ? 'Reservando…' : textoBoton} {!enviando && <ArrowRight size={16} aria-hidden />}

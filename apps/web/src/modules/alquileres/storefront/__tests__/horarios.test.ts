@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { claveDeHorarios, esTurno, proximosLibres, soloLoQueViene } from '../horarios'
+import { claveDeHorarios, esTurno, libresHoy, proximosLibres, soloLoQueViene } from '../horarios'
 
 const f = (inicio: number, libre = true) => ({ inicio, fin: inicio + 60, libre })
 
@@ -22,6 +22,23 @@ describe('los horarios del servidor en el sitio de un negocio por hora', () => {
     expect(claveDeHorarios('c1', '2026-12-05')).toBe('c1|2026-12-05')
     expect(claveDeHorarios('c1', '2026-12-05')).not.toBe(claveDeHorarios('c2', '2026-12-05'))
     expect(claveDeHorarios('c1', '2026-12-05')).not.toBe(claveDeHorarios('c1', '2026-12-06'))
+  })
+})
+
+describe('la portada: cuántos horarios libres quedan hoy, según el servidor', () => {
+  const listo = (...franjas: ReturnType<typeof f>[]) => ({ estado: 'listo' as const, franjas })
+
+  it('suma los libres que todavía no empezaron, de todas las canchas', () => {
+    expect(libresHoy([listo(f(600), f(660), f(720, false)), listo(f(660))], 640)).toBe(2)
+  })
+  it('un día bloqueado o cerrado da cero: no se promete nada que no hay', () => {
+    expect(libresHoy([listo(), listo(f(660, false))], 640)).toBe(0)
+  })
+  it('mientras falte la respuesta de alguna cancha (o haya fallado), no se dice ningún número', () => {
+    expect(libresHoy([listo(f(660)), { estado: 'cargando' }], 640)).toBeNull()
+    expect(libresHoy([listo(f(660)), null], 640)).toBeNull()
+    expect(libresHoy([{ estado: 'error', mensaje: 'x' }], 640)).toBeNull()
+    expect(libresHoy([], 640)).toBeNull()
   })
 })
 

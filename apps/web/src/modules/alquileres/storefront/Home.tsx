@@ -17,7 +17,7 @@ import { linkWhatsApp, politicaCancelacion } from '../datos/textos'
 import { Campo, Modal, Selector } from '@/design-system/reservas/piezas'
 import Sitio, { Horarios, Mapa, lineaNoches } from './Sitio'
 import { useSitio } from './rutas'
-import { proximosLibres, soloLoQueViene, type HorariosDelSitio } from './horarios'
+import { libresHoy, proximosLibres, soloLoQueViene, type HorariosDelSitio } from './horarios'
 
 interface P {
   negocio: NegocioAlquiler
@@ -37,7 +37,7 @@ export default function Home({ negocio, reservas, horarios }: P) {
   return (
     <Sitio negocio={negocio} pagina="inicio" cta={{ texto: palabras.verbo, href: ruta('reserva', tipo) }}>
       <div className="als-cont">
-        <Hero negocio={negocio} reservas={reservas} />
+        <Hero negocio={negocio} reservas={reservas} horarios={horarios} />
         {tipo === 'cancha' && <Canchas negocio={negocio} reservas={reservas} horarios={horarios} />}
         {tipo === 'bloque' && <Salones negocio={negocio} reservas={reservas} />}
         {tipo === 'estadia' && <Propiedades negocio={negocio} />}
@@ -50,14 +50,18 @@ export default function Home({ negocio, reservas, horarios }: P) {
 
 // ─── Hero ────────────────────────────────────────────────────────────────────
 
-function datos(negocio: NegocioAlquiler, reservas: Reserva[]): { valor: string; rotulo: string }[] {
+/** `libresDelServidor`: en el sitio real por hora, los horarios libres de hoy según el servidor (null si todavía no se sabe). La demo los calcula. */
+function datos(negocio: NegocioAlquiler, reservas: Reserva[], libresDelServidor?: number | null): { valor: string; rotulo: string }[] {
   const palabras = palabrasDe(negocio)
   const abre = { valor: String(negocio.apertura.dias.length), rotulo: 'días por semana' }
   const k = (n: number) => `$${Math.round(n / 1000)}k`
   if (negocio.tipo === 'cancha') {
     const desde = Math.min(...negocio.unidades.map(u => u.tarifaHora))
-    const libresHoy = negocio.unidades.reduce((s, u) => s + franjasDelDia(aperturaDe(negocio, HOY), ocupadoDelDia(negocio, reservas, u.id, HOY), { paso: negocio.pasoMin, duracion: negocio.duracionMin, desde: AHORA }).filter(f => f.libre).length, 0)
-    return [{ valor: String(negocio.unidades.length), rotulo: palabras.unidades }, { valor: k(desde), rotulo: 'la hora, desde' }, { valor: String(libresHoy), rotulo: 'horarios libres hoy' }]
+    const primeros = [{ valor: String(negocio.unidades.length), rotulo: palabras.unidades }, { valor: k(desde), rotulo: 'la hora, desde' }]
+    // Sitio real: el número sale del servidor (el sitio no conoce las reservas ajenas ni los bloqueos); hasta saberlo, los días que abre.
+    if (libresDelServidor !== undefined) return [...primeros, libresDelServidor === null ? abre : { valor: String(libresDelServidor), rotulo: libresDelServidor === 1 ? 'horario libre hoy' : 'horarios libres hoy' }]
+    const libres = negocio.unidades.reduce((s, u) => s + franjasDelDia(aperturaDe(negocio, HOY), ocupadoDelDia(negocio, reservas, u.id, HOY), { paso: negocio.pasoMin, duracion: negocio.duracionMin, desde: AHORA }).filter(f => f.libre).length, 0)
+    return [...primeros, { valor: String(libres), rotulo: 'horarios libres hoy' }]
   }
   if (negocio.tipo === 'bloque') {
     const paquetes = negocio.salones.flatMap(s => s.paquetes)
@@ -76,9 +80,10 @@ function datos(negocio: NegocioAlquiler, reservas: Reserva[]): { valor: string; 
   return [{ valor: String(negocio.propiedades.length), rotulo: palabras.unidades }, primero, tercero]
 }
 
-function Hero({ negocio, reservas }: P) {
+function Hero({ negocio, reservas, horarios }: P) {
   const { real, ruta, miReserva } = useSitio()
   const palabras = palabrasDe(negocio)
+  const libresDelServidor = horarios ? libresHoy(negocio.unidades.map(u => horarios.de(u.id, HOY)), AHORA) : undefined
   return (
     <section className="als-hero">
       <div className="als-hero-foto"><img src={negocio.fotoPortada} alt="" /></div>
@@ -87,7 +92,7 @@ function Hero({ negocio, reservas }: P) {
         <h1>{negocio.nombre}</h1>
         <p>{negocio.descripcion}</p>
         <ul className="als-hero-datos">
-          {datos(negocio, reservas).map(d => <li key={d.rotulo}><b>{d.valor}</b><span>{d.rotulo}</span></li>)}
+          {datos(negocio, reservas, libresDelServidor).map(d => <li key={d.rotulo}><b>{d.valor}</b><span>{d.rotulo}</span></li>)}
         </ul>
         <div className="als-hero-ctas">
           <Link href={ruta('reserva', negocio.tipo)} className="rv-btn rv-btn--primario rv-btn--lg">{palabras.verbo} <ArrowRight size={17} aria-hidden /></Link>
@@ -431,11 +436,16 @@ function ComoFunciona({ negocio }: { negocio: NegocioAlquiler }) {
       titulo: t === 'cancha' ? `Elegís ${palabras.genero === 'm' ? 'el' : 'la'} ${palabras.unidad} y el horario` : t === 'bloque' ? (varios ? `Elegís el ${palabras.unidad}, la fecha y el bloque` : 'Elegís la fecha y el bloque') : soloMes ? `Elegís ${palabras.genero === 'm' ? 'el' : 'la'} ${palabras.unidad} y desde cuándo` : `Elegís ${palabras.genero === 'm' ? 'el' : 'la'} ${palabras.unidad} y las fechas`,
       texto: t === 'cancha' ? `Ves los horarios libres de cada ${palabras.unidad} y podés tomar varias horas seguidas.` : t === 'bloque' ? 'Después el paquete según los invitados y los extras que quieras.' : soloMes ? 'Con la fecha de entrada y los meses ves el precio final.' : real ? 'Con la entrada y la salida ves el precio final.' : 'Con la entrada y la salida ves el precio final, limpieza incluida.' },
     // En el sitio real todavía no se cobra online: la seña se coordina con el negocio, que confirma la reserva.
-    real && confirmaElNegocio
+    real && t === 'cancha'
+      // Por hora, en el sitio real: no se paga nada al reservar. Con confirmación a mano el horario queda tomado y el negocio confirma; si no, queda confirmado al instante.
+      ? (confirmaElNegocio
+        ? { Icon: CalendarCheck, titulo: negocio.senaPct ? `Pedís la reserva y pagás la seña del ${negocio.senaPct}%` : 'Pedís la reserva', texto: negocio.senaPct ? `El horario queda tomado a tu nombre y ${negocio.nombre} lo confirma cuando recibe la seña. El resto se paga en el lugar. ${politicaCancelacion(negocio)}` : `El horario queda tomado a tu nombre y ${negocio.nombre} te lo confirma.` }
+        : { Icon: CalendarCheck, titulo: 'Queda confirmada al instante', texto: negocio.senaPct ? `No se paga nada al reservar: la seña del ${negocio.senaPct}% se coordina con ${negocio.nombre} y el resto se paga en el lugar. ${politicaCancelacion(negocio)}` : 'Sin seña: se paga en el lugar.' })
+      : real && confirmaElNegocio
       ? { Icon: CalendarCheck, titulo: negocio.senaPct ? `Pedís la reserva y pagás la seña del ${negocio.senaPct}%` : 'Pedís la reserva', texto: negocio.senaPct ? `Las fechas quedan tomadas a tu nombre y ${negocio.nombre} las confirma cuando recibe la seña. El resto se paga en el lugar. ${politicaCancelacion(negocio)}` : `Las fechas quedan tomadas a tu nombre y ${negocio.nombre} te las confirma.` }
       : { Icon: CalendarCheck, titulo: negocio.senaPct ? `Confirmás con la seña del ${negocio.senaPct}%` : 'Confirmás al instante', texto: negocio.senaPct ? `El resto se paga en el lugar. ${politicaCancelacion(negocio)}` : 'Sin seña: la reserva queda confirmada en el momento.' },
     real
-      ? { Icon: Sparkles, titulo: 'Te queda el enlace de tu reserva', texto: 'Con el código, las fechas y cómo cancelar. Si dejás tu email, también te llega ahí.' }
+      ? { Icon: Sparkles, titulo: 'Te queda el enlace de tu reserva', texto: `Con el código, ${t === 'cancha' ? 'el día y el horario' : 'las fechas'} y cómo cancelar. Si dejás tu email, también te llega ahí.` }
       : { Icon: Sparkles, titulo: 'Te llega la confirmación', texto: 'Con el código, el horario y la dirección. Podés agregarla a tu calendario.' },
   ]
   return (
