@@ -180,6 +180,7 @@ const F26 = '2026-11-26'
 // Viernes 27/11: las ganancias de Airbnb, con su entrada en el menú.
 const F27N = '2026-11-27'
 const F28N = '2026-11-28'
+const F30N = '2026-11-30'
 
 export const ENTRADAS: Entrada[] = [
   // ─── Transversal · la sección Módulos ───────────────────────────────────────
@@ -4455,6 +4456,42 @@ ${comoQuedo('alquileres', ['Canchas, en el panel real · 1280', 'canchas-panel-r
       'apps/web/src/modules/alquileres/datos/origen/mapear.ts:267',
       'apps/web/src/modules/alquileres/admin/navegacion.ts:61',
       'apps/web/src/modules/alquileres/admin/configuracion/Horarios.tsx:1',
+    ],
+  }),
+  entrada({
+    modulo: 'alquileres', fecha: F30N, slug: 'canchas-sitio-real', tipo: 'tarea', quien: 'Alan',
+    titulo: 'Canchas C2: el sitio de un negocio por hora reserva de verdad',
+    foco: 'El sitio público de un complejo de canchas (o una sala, un box) muestra los horarios libres que da el servidor, deja reservar uno o varios turnos seguidos con extras, y la reserva se ve y se cancela con su enlace personal.',
+    que: `**Qué se puede hacer ahora.** En \`<slug>.orbita.site\` de un negocio por hora:
+
+- **La portada** lista las canchas con su precio por hora y los próximos horarios libres de hoy.
+- **Reservar:** cancha, día y horario (uno o varios turnos seguidos), extras y datos. El total es el que calcula el servidor. Queda confirmada al instante o pendiente, según lo que tenga configurado el negocio.
+- **Mi reserva** (el enlace personal, que también llega por email): el día, el horario, los extras, el total, y cancelar según la política del negocio.
+- En el panel, la reserva aparece en la agenda; y al volver a la pestaña del panel después de un rato se pone al día sola, sin recargar la página.
+
+**Lo que se decidió** (diseño \`docs/superpowers/specs/2026-11-28-alquileres-canchas-design.md\`, etapa C2):
+
+- **Los horarios salen del servidor, no del navegador.** El sitio no conoce las reservas de otros ni los bloqueos: pide los horarios de una cancha en un día recién cuando hacen falta (uno por cancha al entrar a la portada, uno al elegir un día) y no repite lo ya pedido.
+- **La reserva es en un paso, sin retención**, como la estadía. Si el horario se ocupa mientras la persona escribe sus datos, el sitio lo dice con el mensaje del servidor, vuelve al paso del horario y ese horario ya figura tomado.
+- **No se cobra nada al reservar.** La seña se coordina después; los textos del sitio real lo dicen así.
+- **Sin mapa:** un negocio por hora carga su dirección (en Horarios) pero no sus coordenadas. El sitio muestra la dirección con un enlace para abrirla en Google Maps.
+- **El flujo es el de la demo** (primero la cancha, después el día y el horario). Buscar por horario entre todas las canchas queda para la etapa siguiente.
+
+**Lo que salió al mirar las capturas.** La portada decía "56 horarios libres hoy" con el día bloqueado: ese número se calculaba en el navegador. Ahora sale del servidor (ese día dice 0), y hasta saberlo muestra los días que abre. Y "Cómo funciona" hablaba de confirmar pagando la seña: se corrigió para el sitio real.
+
+**Lo que no entra todavía:** buscar por horario, reprogramar desde Mi reserva, la seña online, los precios por horario (C3) y el sitio de los salones.
+
+**Verificado:** tests primero en lo puro (el pedido de un turno, las franjas del servidor, qué se muestra hoy, cuándo se refresca el panel). En local contra dev, con el negocio de prueba \`canchas-prueba\`, a 1280 y a 390: la portada (ocho pedidos a la API con cuatro canchas: uno de horarios por cancha); la grilla de horarios igual a la que devolvió el servidor; reservar dos turnos seguidos con un extra (total $95.000 y seña $28.500, los mismos que devolvió la API); ese horario ya no se ofrece al volver a entrar; el horario que se ocupa en el medio (se reservó por la API desde afuera con la página en el paso de datos: "Ese horario se acaba de ocupar. Elegí otro."); Mi reserva con día y horario; cancelar; y la reserva cancelada a la vista en el panel. Sin scroll horizontal y sin errores. El sitio de la estadía, sin cambios. Dev quedó sin reservas de prueba en pie. **Sin verificar:** el email con el enlace (en local no se manda), el refresco del panel al volver a la pestaña (tiene su test, no se miró en pantalla) y nada de esto está en producción.
+
+${comoQuedo('alquileres', ['El sitio de un complejo de canchas · 1280', 'canchas-sitio-1280.webp'], ['El sitio de un complejo de canchas · 390', 'canchas-sitio-390.webp'], ['Elegir día y horario, con lo que da el servidor · 1280', 'canchas-sitio-reserva-1280.webp'])}`,
+    archivos: [
+      'apps/web/src/modules/alquileres/storefront/SitioReal.tsx:1',
+      'apps/web/src/modules/alquileres/storefront/horarios.ts:1',
+      'apps/web/src/modules/alquileres/storefront/Reserva.tsx:1',
+      'apps/web/src/modules/alquileres/storefront/Home.tsx:1',
+      'apps/web/src/modules/alquileres/storefront/MiReserva.tsx:1',
+      'apps/web/src/modules/alquileres/datos/origen/sitio.ts:1',
+      'apps/web/src/modules/alquileres/datos/origen/api.ts:1',
     ],
   }),
 ]

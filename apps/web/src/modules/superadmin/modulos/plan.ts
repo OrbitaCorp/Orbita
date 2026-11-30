@@ -231,7 +231,7 @@ const ALQUILERES = plan('alquileres', 'Alquileres', 'Alan',
     t('2026-11-27', 'Alan', 'Estadía: limpieza entre huéspedes y bloqueos de la propiedad', 'El margen de limpieza y un bloqueo sacan noches de la disponibilidad', null),
     // Semana 5 · el sitio
     t('2026-11-30', 'Alan', 'Sitio: portada, canchas, salones y propiedades desde la API (config pública y recursos)', 'El sitio lista lo mismo que el panel, sin datos del navegador'),
-    t('2026-12-01', 'Alan', 'Sitio: reservar una cancha (franjas seguidas) con retener y confirmar e idempotencia', 'Doble clic no duplica; la retención vence si no se confirma'),
+    documentada(t('2026-12-01', 'Alan', 'Sitio: reservar una cancha (franjas seguidas) con retener y confirmar e idempotencia', 'Doble clic no duplica; la retención vence si no se confirma'), 'auditoria.alquileres.2026-11-30-canchas-sitio-real'),
     t('2026-12-02', 'Alan', 'Sitio: reservar un salón con paquete y extras, y una estadía por noches', 'Las dos reservas llegan a la agenda del panel con su total y su seña'),
     t('2026-12-03', 'Alan', 'Sitio: /mi-reserva/<token> con cancelar y reprogramar según la política, y los emails revisados', 'El enlace del email abre la reserva; los emails en STUB tienen los datos correctos'),
     t('2026-12-04', 'Alan', 'Sitio: Mis reservas del cliente con sesión', 'Un cliente logueado ve sus reservas futuras y pasadas'),
