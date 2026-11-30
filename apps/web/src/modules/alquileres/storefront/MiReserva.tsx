@@ -27,6 +27,7 @@ import { linkWhatsApp } from '../datos/textos'
 import Sitio, { CSS_SITIO } from './Sitio'
 import { CSS_RESERVA } from './Reserva'
 import { useSitio } from './rutas'
+import { esTurno } from './horarios'
 
 interface P {
   slug: string
@@ -78,7 +79,10 @@ export default function MiReserva({ slug, token, negocio }: P) {
   const reintentar = useCallback(() => { setError(null); setVuelta(v => v + 1) }, [])
   const cerrar = useCallback(() => { setPreguntando(false); setFalloCancelar(null) }, [])
   const nombreNegocio = negocio?.nombre ?? datos?.negocio.nombre ?? ''
-  const inicio = ruta('inicio', 'estadia')
+  // Un turno de una cancha (día y horario) o una estadía (entrada y salida): cambia qué se muestra y a dónde se vuelve.
+  const turno = esTurno(datos?.recurso ?? null, negocio)
+  const modo = turno ? 'cancha' as const : 'estadia' as const
+  const inicio = ruta('inicio', negocio?.tipo ?? modo)
 
   if (error && !datos) {
     return (
@@ -113,14 +117,19 @@ export default function MiReserva({ slug, token, negocio }: P) {
   const estado = ESTADO[r.estado]
   const propiedad = negocio?.propiedades.find(p => p.id === r.recursoId)
   const donde = [propiedad?.direccion || negocio?.direccion, propiedad?.ciudad || negocio?.ciudad].filter(Boolean).join(', ')
-  const wa = negocio ? linkWhatsApp(negocio.telefono, `Hola, te escribo por la reserva ${r.codigo} en ${nombreNegocio}: ${recurso?.nombre ?? ''}, ${rangoTxt(entrada, salida)}.`) : null
+  // Cuándo es, en una línea: el día y el horario de un turno, o las fechas de una estadía.
+  const horario = `${hhmm(r.inicioMinutos)} a ${hhmm(r.finMinutos)}`
+  const cuando = turno ? `${fechaLarga(entrada).toLowerCase()}, de ${horario}` : rangoTxt(entrada, salida)
+  const extras = (r.extras ?? []).map(e => e.nombre)
+  const wa = negocio ? linkWhatsApp(negocio.telefono, `Hola, te escribo por la reserva ${r.codigo} en ${nombreNegocio}: ${recurso?.nombre ?? ''}, ${cuando}.`) : null
   const alias = negocio?.pagos.alias ?? ''
+  const loTomado = turno ? 'El horario está tomado' : 'Las fechas están tomadas'
 
-  const bajada = r.estado === 'CANCELADA' ? `Esta reserva se canceló${r.canceladaPor === 'NEGOCIO' ? ` desde ${nombreNegocio}` : ''}. Las fechas volvieron a quedar libres.`
-    : faltaSena ? `Las fechas están tomadas a tu nombre. ${nombreNegocio} la confirma cuando reciba la seña de ${pesos(r.sena - r.pagado)}.`
-      : r.estado === 'PENDIENTE' ? `Las fechas están tomadas a tu nombre. ${nombreNegocio} te la confirma a la brevedad.`
+  const bajada = r.estado === 'CANCELADA' ? `Esta reserva se canceló${r.canceladaPor === 'NEGOCIO' ? ` desde ${nombreNegocio}` : ''}. ${turno ? 'El horario volvió a quedar libre' : 'Las fechas volvieron a quedar libres'}.`
+    : faltaSena ? `${loTomado} a tu nombre. ${nombreNegocio} la confirma cuando reciba la seña de ${pesos(r.sena - r.pagado)}.`
+      : r.estado === 'PENDIENTE' ? `${loTomado} a tu nombre. ${nombreNegocio} te la confirma a la brevedad.`
         : r.estado === 'CONFIRMADA' ? `Te esperamos en ${nombreNegocio}.`
-          : r.estado === 'COMPLETADA' ? `Gracias por quedarte en ${nombreNegocio}.` : ''
+          : r.estado === 'COMPLETADA' ? (turno ? `Gracias por venir a ${nombreNegocio}.` : `Gracias por quedarte en ${nombreNegocio}.`) : ''
 
   const cancelar = () => {
     setCancelando(true)
@@ -134,10 +143,15 @@ export default function MiReserva({ slug, token, negocio }: P) {
       e => setFalloCancelar(e instanceof ReservasApiError ? e.message : 'No pudimos conectarnos. Probá de nuevo.'),
     ).finally(() => setCancelando(false))
   }
-  const calendario = () => descargarICS(generarICS([{ uid: `${r.id}@orbita`, titulo: `${recurso?.nombre ?? nombreNegocio} · ${nombreNegocio}`, fecha: entrada, hasta: salida, lugar: donde }], { nombre: nombreNegocio }), `reserva-${r.codigo}`)
+  const calendario = () => {
+    const comun = { uid: `${r.id}@orbita`, titulo: `${recurso?.nombre ?? nombreNegocio} · ${nombreNegocio}`, lugar: donde }
+    // Un turno va con su hora; una estadía, como días enteros.
+    const evento = turno ? { ...comun, inicio: { fecha: entrada, minuto: r.inicioMinutos }, fin: { fecha: entrada, minuto: r.finMinutos } } : { ...comun, fecha: entrada, hasta: salida }
+    descargarICS(generarICS([evento], { nombre: nombreNegocio }), `reserva-${r.codigo}`)
+  }
 
   return (
-    <Marco negocio={negocio} nombre={nombreNegocio} inicio={inicio}>
+    <Marco negocio={negocio} nombre={nombreNegocio} inicio={inicio} modo={modo}>
       {aviso && <p className="alm-aviso" role="status">{aviso}</p>}
       <div className="rv-card rv-card--pad rv-entra" style={{ padding: 24 }}>
         <Chip tono={estado.tono}>{estado.texto}</Chip>
@@ -155,11 +169,21 @@ export default function MiReserva({ slug, token, negocio }: P) {
 
         <dl className="alr-ticket" style={{ marginTop: 20 }}>
           <div><dt>Código</dt><dd className="rv-num">{r.codigo}</dd></div>
-          <div><dt>Entrada</dt><dd>{fechaLarga(entrada)}, desde las {hhmm(r.inicioMinutos)}</dd></div>
-          <div><dt>Salida</dt><dd>{fechaLarga(salida)}, hasta las {hhmm(minutosArgentina(r.fin))}</dd></div>
-          <div><dt>Estadía</dt><dd>{nochesTxt(noches)}</dd></div>
+          {turno ? (
+            <>
+              <div><dt>Día</dt><dd>{fechaLarga(entrada)}</dd></div>
+              <div><dt>Horario</dt><dd className="rv-num">{horario}</dd></div>
+              {extras.length > 0 && <div><dt>Extras</dt><dd>{extras.join(', ')}</dd></div>}
+            </>
+          ) : (
+            <>
+              <div><dt>Entrada</dt><dd>{fechaLarga(entrada)}, desde las {hhmm(r.inicioMinutos)}</dd></div>
+              <div><dt>Salida</dt><dd>{fechaLarga(salida)}, hasta las {hhmm(minutosArgentina(r.fin))}</dd></div>
+              <div><dt>Estadía</dt><dd>{nochesTxt(noches)}</dd></div>
+            </>
+          )}
           {donde && <div><dt>Dónde</dt><dd>{donde}</dd></div>}
-          {huespedes > 0 && <div><dt>Huéspedes</dt><dd>{huespedes}</dd></div>}
+          {!turno && huespedes > 0 && <div><dt>Huéspedes</dt><dd>{huespedes}</dd></div>}
           {r.notas && <div><dt>Tu nota</dt><dd>{r.notas}</dd></div>}
         </dl>
         <dl className="alr-ticket alm-plata">
@@ -174,7 +198,7 @@ export default function MiReserva({ slug, token, negocio }: P) {
             {politica.puedeCancelar
               ? <>{politica.cancelarHasta ? `Podés cancelarla hasta el ${fechaLarga(fechaArgentina(politica.cancelarHasta)).toLowerCase()} a las ${hhmm(minutosArgentina(politica.cancelarHasta))}. ` : ''}{SENA_AL_CANCELAR[politica.senaSiCancela]}</>
               : politica.motivo}
-            {' '}Para cambiar las fechas, escribile a {nombreNegocio}.
+            {' '}Para cambiar {turno ? 'el día o el horario' : 'las fechas'}, escribile a {nombreNegocio}.
           </p>
         )}
 
@@ -182,19 +206,19 @@ export default function MiReserva({ slug, token, negocio }: P) {
           {wa && <a className="rv-btn rv-btn--primario" href={wa} target="_blank" rel="noopener noreferrer"><MessageCircle size={16} aria-hidden /> Escribir por WhatsApp</a>}
           {activa && <button type="button" className="rv-btn" onClick={calendario}><CalendarPlus size={16} aria-hidden /> Agregar al calendario</button>}
           {activa && politica.puedeCancelar && <button type="button" className="rv-btn rv-btn--peligro" onClick={() => setPreguntando(true)}>Cancelar la reserva</button>}
-          {!activa && <Link href={ruta('reserva', 'estadia')} className="rv-btn rv-btn--primario">Hacer otra reserva</Link>}
+          {!activa && <Link href={ruta('reserva', negocio?.tipo ?? modo)} className="rv-btn rv-btn--primario">Hacer otra reserva</Link>}
         </div>
       </div>
 
       {preguntando && (
         <Modal titulo="¿Cancelar la reserva?" onCerrar={cerrar} ancho={440}
-          bajada={`${recurso?.nombre ?? nombreNegocio} · ${rangoTxt(entrada, salida)}`}
+          bajada={`${recurso?.nombre ?? nombreNegocio} · ${cuando}`}
           pie={<>
             {/* El foco arranca en "No": un Enter por reflejo no cancela nada. */}
             <button type="button" className="rv-btn" onClick={cerrar} disabled={cancelando} autoFocus>No, la dejo</button>
             <button type="button" className="rv-btn rv-btn--peligro" onClick={cancelar} disabled={cancelando} aria-busy={cancelando}>{cancelando ? 'Cancelando…' : 'Sí, cancelar'}</button>
           </>}>
-          <p style={{ margin: 0, fontSize: 14.5, lineHeight: 1.55 }}>Las fechas vuelven a quedar libres y no se puede deshacer. {SENA_EN_EL_MODAL[politica.senaSiCancela]}</p>
+          <p style={{ margin: 0, fontSize: 14.5, lineHeight: 1.55 }}>{turno ? 'El horario vuelve a quedar libre' : 'Las fechas vuelven a quedar libres'} y no se puede deshacer. {SENA_EN_EL_MODAL[politica.senaSiCancela]}</p>
           {falloCancelar && <p className="rv-error" role="alert" style={{ margin: '12px 0 0' }}>{falloCancelar}</p>}
         </Modal>
       )}
@@ -220,7 +244,7 @@ const CSS_MI = `
 `
 
 /** El sitio del negocio alrededor; si no se pudo cargar, un marco mínimo con su nombre. */
-function Marco({ negocio, nombre, inicio, children }: { negocio: NegocioAlquiler | null; nombre: string; inicio: string; children: ReactNode }) {
+function Marco({ negocio, nombre, inicio, modo = 'estadia', children }: { negocio: NegocioAlquiler | null; nombre: string; inicio: string; modo?: 'cancha' | 'estadia'; children: ReactNode }) {
   const volver = <div style={{ marginBottom: 12 }}><Link href={inicio} className="als-link"><ChevronLeft size={15} aria-hidden /> Inicio</Link></div>
   if (negocio) {
     return (
@@ -231,7 +255,7 @@ function Marco({ negocio, nombre, inicio, children }: { negocio: NegocioAlquiler
     )
   }
   return (
-    <div className="rv als" data-tipo="estadia" data-real>
+    <div className="rv als" data-tipo={modo} data-real>
       <EstiloReservas />
       <style>{CSS_SITIO}{CSS_RESERVA}{CSS_MI}</style>
       <header className="als-cont alm-cabecera"><b>{nombre}</b></header>

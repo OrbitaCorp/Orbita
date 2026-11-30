@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { claveDeHorarios, proximosLibres, soloLoQueViene } from '../horarios'
+import { claveDeHorarios, esTurno, proximosLibres, soloLoQueViene } from '../horarios'
 
 const f = (inicio: number, libre = true) => ({ inicio, fin: inicio + 60, libre })
 
@@ -22,5 +22,15 @@ describe('los horarios del servidor en el sitio de un negocio por hora', () => {
     expect(claveDeHorarios('c1', '2026-12-05')).toBe('c1|2026-12-05')
     expect(claveDeHorarios('c1', '2026-12-05')).not.toBe(claveDeHorarios('c2', '2026-12-05'))
     expect(claveDeHorarios('c1', '2026-12-05')).not.toBe(claveDeHorarios('c1', '2026-12-06'))
+  })
+})
+
+describe('Mi reserva: si lo reservado es un turno o una estadía', () => {
+  it('esTurno: lo dice el recurso de la reserva; si no vino, el modo del negocio', () => {
+    expect(esTurno({ tipo: 'CANCHA' }, null)).toBe(true)
+    expect(esTurno({ tipo: 'ALOJAMIENTO' }, { tipo: 'cancha' })).toBe(false)
+    expect(esTurno(null, { tipo: 'cancha' })).toBe(true)
+    expect(esTurno(null, { tipo: 'estadia' })).toBe(false)
+    expect(esTurno(null, null)).toBe(false)
   })
 })

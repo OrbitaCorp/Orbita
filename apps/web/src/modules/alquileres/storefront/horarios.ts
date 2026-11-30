@@ -5,6 +5,7 @@
 // que SitioReal le pasa a las pantallas, y lo que se decide sin pantalla.
 import type { Franja } from '@/lib/reservas/disponibilidad'
 import type { ISO } from '@/lib/reservas/fechas'
+import type { TipoAlquiler } from '../datos'
 
 /** Cómo va el pedido de los horarios de una cancha en un día. */
 export type EstadoHorarios = { estado: 'cargando' } | { estado: 'error'; mensaje: string } | { estado: 'listo'; franjas: Franja[] }
@@ -25,3 +26,10 @@ export const soloLoQueViene = (franjas: Franja[], fecha: ISO, hoy: ISO, ahora: n
 
 /** Los primeros horarios libres, en orden. */
 export const proximosLibres = (franjas: Franja[], cuantos: number): Franja[] => franjas.filter(f => f.libre).slice(0, cuantos)
+
+/**
+ * Si una reserva es de un turno (día y horario) y no de una estadía (entrada y
+ * salida). Lo dice su recurso; si la API no lo mandó, el modo del negocio.
+ */
+export const esTurno = (recurso: { tipo: string } | null, negocio: { tipo: TipoAlquiler } | null): boolean =>
+  (recurso ? recurso.tipo === 'CANCHA' : negocio?.tipo === 'cancha')
