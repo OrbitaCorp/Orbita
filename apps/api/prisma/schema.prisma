@@ -669,6 +669,9 @@ model Customer {
   passwordHash        String?   @map("password_hash")
   googleId            String?   @map("google_id") // sub del id_token de Google — vincula, no reemplaza el password
   emailVerified       Boolean   @default(false) @map("email_verified")
+  // Cuándo se comprobó el email ACTUAL de la cuenta: con el código de recuperar contraseña o al entrar con Google.
+  // Vuelve a null si el email cambia. Es aparte de `emailVerified`, que en las cuentas viejas no dice cómo se marcó.
+  emailProvenAt       DateTime? @map("email_proven_at")
   failedLoginAttempts Int       @default(0) @map("failed_login_attempts")
   lockedUntil         DateTime? @map("locked_until")
   createdAt           DateTime  @default(now()) @map("created_at")

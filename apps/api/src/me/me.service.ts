@@ -88,7 +88,7 @@ export class MeService {
           ...(dto.firstName !== undefined && { firstName: dto.firstName }),
           ...(dto.lastName !== undefined && { lastName: dto.lastName }),
           // Cambiar el email obliga a re-verificarlo, mismo criterio que el registro.
-          ...(cambiaEmail && { email: dto.email ?? null, emailVerified: false }),
+          ...(cambiaEmail && { email: dto.email ?? null, emailVerified: false, emailProvenAt: null }),
           ...(dto.phone !== undefined && { phone: dto.phone }),
           ...(dto.birthDate !== undefined && { birthDate: dto.birthDate ? new Date(dto.birthDate) : null }),
         },

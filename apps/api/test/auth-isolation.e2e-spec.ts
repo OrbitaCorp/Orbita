@@ -208,7 +208,7 @@ describe('Auth Isolation (8 escenarios)', () => {
   });
 
   // ── Test 8: Registro duplicado en B → error ──
-  it('8. Lorena intenta registrarse de nuevo en B → error "Ya tenés cuenta"', async () => {
+  it('8. Lorena intenta registrarse de nuevo en B → EMAIL_EN_USO', async () => {
     const res = await request(app.getHttpServer())
       .post('/api/v1/auth/register')
       .set('x-business-slug', SLUG_B)
@@ -219,6 +219,6 @@ describe('Auth Isolation (8 escenarios)', () => {
       });
 
     expect(res.status).toBe(400);
-    expect(res.body.message).toContain('Ya tenés cuenta');
+    expect(res.body.error).toBe('EMAIL_EN_USO');
   });
 });

@@ -323,7 +323,8 @@ export class CustomersService {
       // escritura misma, no el findFirst de arriba.
       actualizado = await this.prisma.customer.update({
         where: { id, businessId },
-        data: datos,
+        // Con otro email, lo que se comprobó del anterior ya no vale.
+        data: { ...datos, ...(datos.email !== existente.email ? { emailVerified: false, emailProvenAt: null } : {}) },
         select: CAMPOS_PUBLICOS,
       });
     } catch (e) {
