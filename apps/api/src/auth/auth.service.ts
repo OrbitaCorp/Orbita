@@ -1,4 +1,5 @@
 import {
+  ConflictException,
   BadRequestException,
   ForbiddenException,
   Injectable,
@@ -22,6 +23,7 @@ import { errorDemo } from '../common/guards/demo.guard';
 import { DemoFechasService } from '../demo/demo-fechas.service';
 import { DEMO_SLUG_PANEL, DEMO_SLUGS, EMAIL_INVITADO_DEMO } from '../demo/demo.constants';
 import { GoogleIdentity } from './google-auth.service';
+import { Prisma } from '@prisma/client';
 import * as argon2 from 'argon2';
 import * as jwt from 'jsonwebtoken';
 import { createHash, randomBytes, randomInt } from 'crypto';
@@ -44,6 +46,13 @@ const REFRESH_ROTATION_GRACE_MS = 30 * 1000;
 // (10 min) — es un código que se usa en el momento, no un link de días.
 const PLATFORM_ADMIN_CODE_TTL_MS = 10 * 60 * 1000;
 const MAX_PLATFORM_ADMIN_CODE_ATTEMPTS = 5;
+
+/** Registrarse con un email que ya está en la tienda. Igual para cualquier cuenta o ficha, para no contar cuál es. */
+const emailEnUso = () =>
+  new BadRequestException({
+    error: 'EMAIL_EN_USO',
+    message: 'Ese email ya está en uso en esta tienda. Ingresá con tu cuenta o, si es tuyo, creá una contraseña con el código que te mandamos desde “¿Olvidaste tu contraseña?”.',
+  });
 
 export interface JwtPayload {
   sub: string;
@@ -178,23 +187,20 @@ export class AuthService implements OnModuleInit {
     // La demo pública no acumula clientes de visitantes (ver DemoGuard).
     if (business.isDemo) throw errorDemo();
 
-    const existingCustomer = await this.prisma.customer.findFirst({
+    // El registro solo CREA cuentas. Si el email ya está en la tienda (con
+    // contraseña, con Google o como ficha del negocio), se entra a esa cuenta o
+    // se le crea una contraseña con el código por email. El mensaje es el mismo
+    // en los tres casos.
+    const existente = await this.prisma.customer.findFirst({
       where: { businessId: business.id, email: dto.email, deletedAt: null },
+      select: { id: true },
     });
-    if (existingCustomer?.passwordHash) {
-      throw new BadRequestException('Ya tenés cuenta en esta tienda. Iniciá sesión.');
-    }
+    if (existente) throw emailEnUso();
 
     const passwordHash = await argon2.hash(dto.password, { type: argon2.argon2id });
 
     let customerId: string;
-    if (existingCustomer) {
-      await this.prisma.customer.update({
-        where: { id: existingCustomer.id },
-        data: { passwordHash, firstName: dto.firstName, lastName: dto.lastName, phone: dto.phone, emailVerified: true },
-      });
-      customerId = existingCustomer.id;
-    } else {
+    try {
       const creado = await this.prisma.customer.create({
         data: {
           businessId: business.id,
@@ -203,10 +209,14 @@ export class AuthService implements OnModuleInit {
           email: dto.email,
           phone: dto.phone ?? null,
           passwordHash,
-          emailVerified: true,
+          emailVerified: false,
         },
       });
       customerId = creado.id;
+    } catch (e) {
+      // Dos registros a la vez con el mismo email: decide la unique de la base.
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') throw emailEnUso();
+      throw e;
     }
 
     const storeName = business.storefrontConfig?.storeName ?? business.name;
@@ -230,7 +240,7 @@ export class AuthService implements OnModuleInit {
       refreshToken,
       customer: {
         id: customerId, firstName: dto.firstName, lastName: dto.lastName ?? null, email: dto.email,
-        avatarUrl: existingCustomer?.avatarUrl ?? null,
+        avatarUrl: null,
       },
       business: { id: business.id, name: business.name, subdomain: business.subdomain, mode: business.mode },
     };
@@ -877,10 +887,17 @@ export class AuthService implements OnModuleInit {
       await this.revocarOtrasSesiones({ id: member.id, userType: 'MEMBER' });
       cambiado = { memberId: member.id };
     } else if (target.kind === 'CUSTOMER') {
-      await this.prisma.customer.update({
-        where: { id: target.customer.id },
-        data: { passwordHash, failedLoginAttempts: 0, lockedUntil: null, emailVerified: true },
+      // Si nadie había comprobado este email, los accesos que ya tenía la cuenta
+      // no siguen: tampoco el de Google, que se vuelve a vincular al entrar.
+      // El email va en el where: si cambió mientras tanto, el código era de otro.
+      const { count: actualizadas } = await this.prisma.customer.updateMany({
+        where: { id: target.customer.id, email: stored.email, deletedAt: null },
+        data: {
+          passwordHash, failedLoginAttempts: 0, lockedUntil: null, emailVerified: true, emailProvenAt: new Date(),
+          ...(target.customer.emailProvenAt ? {} : { googleId: null }),
+        },
       });
+      if (actualizadas === 0) throw new BadRequestException('Código inválido o expirado');
       await this.revocarOtrasSesiones({ id: target.customer.id, userType: 'CUSTOMER' });
       cambiado = { customerId: target.customer.id };
     } else {
@@ -930,14 +947,8 @@ export class AuthService implements OnModuleInit {
     }
 
     if (customer) {
-      // Vincula, nunca duplica. Solo setea googleId si todavía no tenía uno
-      // vinculado (no pisa un vínculo existente).
-      if (!customer.googleId) {
-        customer = await this.prisma.customer.update({
-          where: { id: customer.id },
-          data: { googleId: identity.googleId, emailVerified: true },
-        });
-      }
+      // Vincula, nunca duplica.
+      await this.asegurarCuentaConGoogle(customer, identity);
     } else {
       customer = await this.prisma.customer.create({
         data: {
@@ -947,6 +958,7 @@ export class AuthService implements OnModuleInit {
           email: identity.email,
           googleId: identity.googleId,
           emailVerified: true,
+          emailProvenAt: new Date(),
         },
       });
     }
@@ -963,6 +975,39 @@ export class AuthService implements OnModuleInit {
 
   // Devuelve null si no existe member (nunca crea negocio ni member acá — el
   // controller traduce eso en el mensaje "no tenés negocio, hacé onboarding").
+  /**
+   * Google comprueba el email de quien entra. Si es el de la cuenta, queda
+   * vinculada y comprobada. La primera vez que se comprueba (o si la cuenta
+   * estaba vinculada a otra cuenta de Google), los demás accesos dejan de
+   * valer: se borra la contraseña y se cierran las sesiones. Quien quiera
+   * volver a tener contraseña la crea con el código por email.
+   */
+  private async asegurarCuentaConGoogle(
+    customer: { id: string; email: string | null; googleId: string | null; passwordHash: string | null; emailProvenAt: Date | null },
+    identity: GoogleIdentity,
+  ): Promise<void> {
+    // Entró por su vínculo, pero la cuenta usa otro email: de ese, Google no dice nada.
+    if (customer.email !== identity.email) return;
+    const mismaIdentidad = customer.googleId === identity.googleId;
+    if (mismaIdentidad && customer.emailProvenAt) return;
+
+    const otraIdentidad = !!customer.googleId && !mismaIdentidad;
+    const soloDesdeAhora = otraIdentidad || !customer.emailProvenAt;
+    // El email va en el where: si cambió mientras tanto, lo que comprobó Google ya no es de esta cuenta.
+    const { count } = await this.prisma.customer.updateMany({
+      where: { id: customer.id, email: identity.email, deletedAt: null },
+      data: {
+        googleId: identity.googleId, emailVerified: true, emailProvenAt: new Date(),
+        ...(soloDesdeAhora ? { passwordHash: null, failedLoginAttempts: 0, lockedUntil: null } : {}),
+      },
+    });
+    if (count === 0) throw new ConflictException('Tu cuenta cambió mientras ingresabas. Probá de nuevo.');
+    // Sin otra forma de entrar no había sesiones de nadie más.
+    if (soloDesdeAhora && (otraIdentidad || customer.passwordHash)) {
+      await this.revocarOtrasSesiones({ id: customer.id, userType: 'CUSTOMER' });
+    }
+  }
+
   async googleLoginApex(identity: GoogleIdentity): Promise<LoginResponse | PlatformAdminMfaChallenge | null> {
     // Precedencia (igual que login por password): PRIMERO super admin.
     let admin = await this.prisma.platformAdmin.findUnique({ where: { googleId: identity.googleId } });

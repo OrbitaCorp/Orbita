@@ -621,8 +621,8 @@ async function main() {
   console.log('├─────────────────────────────────────────────────────────┤');
   console.log('│ Cliente SIN cuenta (cargado a mano, sin passwordHash)    │');
   console.log(`│   email: ${sinCuentaEmail}`);
-  console.log('│   (no tiene password — usar /auth/register para darle   │');
-  console.log('│   una cuenta)                                            │');
+  console.log('│   (no tiene password — se le crea una con el código de   │');
+  console.log('│   recuperar contraseña, no con /auth/register)           │');
   console.log('├─────────────────────────────────────────────────────────┤');
   console.log('│ Cliente SIN cuenta #2 (fixture reutilizable)             │');
   console.log(`│   email: ${sinCuentaEmail2}`);

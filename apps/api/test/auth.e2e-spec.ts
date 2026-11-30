@@ -136,14 +136,15 @@ describe('Auth (e2e)', () => {
       expect(res.status).toBe(404);
     });
 
-    it('registro con email de customerWithoutAccount vincula al existente (no duplica)', async () => {
+    it('registro con el email de una ficha sin cuenta → 400, y la ficha queda igual', async () => {
       const { PrismaClient } = require('@prisma/client');
       const prisma = new PrismaClient();
       try {
-        const countBefore = await prisma.customer.count({
+        const ficha = () => prisma.customer.findMany({
           where: { email: SEED_USERS.customerWithoutAccount.email, deletedAt: null },
         });
-        expect(countBefore).toBe(1);
+        const antes = await ficha();
+        expect(antes).toHaveLength(1);
 
         const res = await request(app.getHttpServer())
           .post('/api/v1/auth/register')
@@ -151,18 +152,14 @@ describe('Auth (e2e)', () => {
           .send({
             email: SEED_USERS.customerWithoutAccount.email,
             password: 'Test1234!',
-            firstName: 'Vinculado',
+            firstName: 'Otra persona',
           });
 
-        expect(res.status).toBe(201);
-        expect(res.body.type).toBe('customer');
-        expect(typeof res.body.token).toBe('string');
-
-        // No debe crear un customer duplicado — vinculó al existente
-        const countAfter = await prisma.customer.count({
-          where: { email: SEED_USERS.customerWithoutAccount.email, deletedAt: null },
-        });
-        expect(countAfter).toBe(1);
+        // Registrarse solo crea: para entrar a una ficha se usa el código por email.
+        expect(res.status).toBe(400);
+        expect(res.body.error).toBe('EMAIL_EN_USO');
+        expect(res.body.token).toBeUndefined();
+        expect(await ficha()).toEqual(antes);
       } finally {
         await prisma.$disconnect();
       }

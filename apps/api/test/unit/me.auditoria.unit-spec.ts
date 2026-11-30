@@ -64,7 +64,7 @@ describe('Cambiar el email de la cuenta de la tienda pide la contraseña', () =>
   it('con la contraseña correcta cambia y queda sin verificar', async () => {
     const { svc, prisma } = cuenta();
     await svc.updateProfile('c-1', 'biz-1', { email: 'nuevo@x.com', currentPassword: CLAVE });
-    expect(prisma.customer.update.mock.calls[0][0].data).toEqual({ email: 'nuevo@x.com', emailVerified: false });
+    expect(prisma.customer.update.mock.calls[0][0].data).toEqual({ email: 'nuevo@x.com', emailVerified: false, emailProvenAt: null });
   });
 
   it('el perfil manda el mismo email junto con el resto: no es un cambio y no pide nada', async () => {

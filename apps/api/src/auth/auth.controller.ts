@@ -33,6 +33,8 @@ export class AuthController {
 
   @Post('register')
   @Public()
+  @Throttle({ default: { limit: 20, ttl: 900000 } }) // 20 intentos / 15 min
+  @UseGuards(AuthThrottlerGuard) // + balde por email, además del de IP (RBT-662)
   register(@Body() dto: RegisterDto, @Req() req: Request, @Headers('x-business-slug') businessSlug: string) {
     return this.authService.register(dto, businessSlug, deviceInfoFrom(req));
   }

@@ -3,6 +3,7 @@ import { useRouter } from 'next/router'
 import { User, Mail, Phone, Lock, Eye } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
 import { AuthError, googleLoginUrl } from '@/lib/auth/authClient'
+import { rutaInterna } from '@/lib/auth/rutaInterna'
 import { currentSlug, storefrontBase } from '@/lib/tenant'
 import { useNombreTienda } from './useNombreTienda'
 
@@ -15,7 +16,7 @@ export default function Registro({ __storeMeta = null }: { __storeMeta?: { nombr
   const base = storefrontBase(slug)
   const nombreTienda = useNombreTienda(slug, __storeMeta?.nombre)
   // RBT-351 — a dónde volver después de autenticarse (checkout, home, etc.).
-  const returnTo = typeof router.query.returnTo === 'string' ? router.query.returnTo : ''
+  const returnTo = rutaInterna(router.query.returnTo)
 
   // Prefill desde el mail de "invitación a crear cuenta" post-compra de
   // invitado — un link con `?email=` no debería obligar a retipearlo.
@@ -28,6 +29,8 @@ export default function Registro({ __storeMeta = null }: { __storeMeta?: { nombr
   const [acepta,   setAcepta]   = useState(true)
   const [showPw,   setShowPw]   = useState(false)
   const [error,    setError]    = useState('')
+  // El email ya está en la tienda: se entra a esa cuenta con un código, no registrándose de nuevo.
+  const [enUso,    setEnUso]    = useState(false)
   const [enviando, setEnviando] = useState(false)
 
   const strength      = pw.length === 0 ? 0 : pw.length < 6 ? 1 : pw.length < 10 ? 2 : pw.length < 14 ? 3 : 4
@@ -37,6 +40,7 @@ export default function Registro({ __storeMeta = null }: { __storeMeta?: { nombr
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     setError('')
+    setEnUso(false)
     if (!nombre.trim() || !email.trim() || pw.length < 8) {
       setError('Completá nombre, email y una contraseña de al menos 8 caracteres.')
       return
@@ -62,9 +66,13 @@ export default function Registro({ __storeMeta = null }: { __storeMeta?: { nombr
       // dura) para que el middleware reescriba el subdominio correctamente.
       window.location.href = returnTo || `${base}/`
     } catch (err) {
-      if (err instanceof AuthError && err.status === 400) {
-        // El backend devuelve 400 con "Ya tenés cuenta en esta tienda. Iniciá sesión."
-        setError(err.message || 'Ya tenés cuenta en esta tienda.')
+      if (err instanceof AuthError && err.code === 'EMAIL_EN_USO') {
+        setError('Ese email ya está en uso en esta tienda. Ingresá con tu cuenta o, si es tuyo, creá una contraseña con un código que te mandamos por email.')
+        setEnUso(true)
+      } else if (err instanceof AuthError && err.status === 429) {
+        setError('Demasiados intentos. Esperá unos minutos antes de volver a intentar.')
+      } else if (err instanceof AuthError && err.status === 400) {
+        setError(err.message || 'Revisá los datos y probá de nuevo.')
       } else {
         setError('No se pudo crear la cuenta. Intentá de nuevo.')
       }
@@ -111,11 +119,16 @@ export default function Registro({ __storeMeta = null }: { __storeMeta?: { nombr
 
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           {error && (
-            <div style={{
+            <div role="alert" style={{
               background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.25)',
               borderRadius: 8, padding: '10px 12px', fontSize: 12.5, color: 'var(--color-error)',
             }}>
               {error}
+              {enUso && (
+                <a href={`${base}/forgot-password`} className="ds-link" style={{ display: 'flex', alignItems: 'center', minHeight: 44, width: 'fit-content', color: 'var(--color-primary)', fontSize: 13, fontWeight: 600 }}>
+                  Crear una contraseña con un código
+                </a>
+              )}
             </div>
           )}
 
