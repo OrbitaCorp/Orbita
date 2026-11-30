@@ -1,0 +1,27 @@
+// Los horarios de una cancha (o una sala, un box) en el sitio de un negocio
+// real: los da el servidor, por cancha y por día, y el sitio los pide recién
+// cuando hacen falta. No se calculan en el navegador como en la demo, porque
+// el sitio no conoce las reservas de otros. Acá está lo puro: la forma de lo
+// que SitioReal le pasa a las pantallas, y lo que se decide sin pantalla.
+import type { Franja } from '@/lib/reservas/disponibilidad'
+import type { ISO } from '@/lib/reservas/fechas'
+
+/** Cómo va el pedido de los horarios de una cancha en un día. */
+export type EstadoHorarios = { estado: 'cargando' } | { estado: 'error'; mensaje: string } | { estado: 'listo'; franjas: Franja[] }
+
+/** Lo que el sitio real le da a las pantallas para mostrar horarios de verdad. */
+export interface HorariosDelSitio {
+  /** Lo que se sabe de esa cancha ese día; null si todavía no se pidió. */
+  de(unidadId: string, fecha: ISO): EstadoHorarios | null
+  /** Pedirlos. No repite un pedido en curso ni uno que ya llegó; uno que falló se vuelve a intentar. */
+  pedir(unidadId: string, fecha: ISO): void
+}
+
+export const claveDeHorarios = (unidadId: string, fecha: ISO) => `${unidadId}|${fecha}`
+
+/** De hoy, sin los turnos que ya empezaron (por si el servidor los manda igual); de otro día, todos. */
+export const soloLoQueViene = (franjas: Franja[], fecha: ISO, hoy: ISO, ahora: number): Franja[] =>
+  (fecha === hoy ? franjas.filter(f => f.inicio > ahora) : franjas)
+
+/** Los primeros horarios libres, en orden. */
+export const proximosLibres = (franjas: Franja[], cuantos: number): Franja[] => franjas.filter(f => f.libre).slice(0, cuantos)
