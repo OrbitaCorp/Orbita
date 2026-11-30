@@ -2,8 +2,8 @@
 // principal del negocio (Business.industry: llega en la sesión por GET
 // /auth/me y en la config pública del sitio). Tienda va a su panel y muestra
 // su tienda, como siempre; Alquileres, a su panel (pages/panel/alquileres.tsx)
-// y a su sitio de reservas; Turnos, a su panel (pages/panel/turnos.tsx; su sitio
-// todavía no tiene ruta de producción salvo /mi-turno); Gimnasio muestra su sitio de clases (su panel
+// y a su sitio de reservas; Turnos, a su panel (pages/panel/turnos.tsx) y a su
+// sitio de turnos (modules/turnos/storefront/SitioReal.tsx); Gimnasio muestra su sitio de clases (su panel
 // todavía no tiene ruta de producción: sigue yendo al de siempre). Sin rubro,
 // o con cualquier otro, no cambia nada: es el camino de Tienda.
 //
@@ -63,8 +63,9 @@ export function destinoDelPanel(industry: Rubro, query: string, subrubros?: Subr
 }
 
 /** Qué se muestra en la portada del sitio del negocio: su tienda (lo de siempre) o su sitio de reservas. */
-export function sitioDelNegocio(industry: Rubro, subrubros?: Subrubros): 'tienda' | 'alquileres' | 'gimnasio' {
+export function sitioDelNegocio(industry: Rubro, subrubros?: Subrubros): 'tienda' | 'alquileres' | 'gimnasio' | 'turnos' {
   if (esDeAlquileres(industry)) return 'alquileres'
+  if (esDeTurnos(industry, subrubros)) return 'turnos'
   if (esDeGimnasio(industry, subrubros)) return 'gimnasio'
   return 'tienda'
 }

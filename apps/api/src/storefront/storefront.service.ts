@@ -394,6 +394,17 @@ export class StorefrontService {
         // tienda (apps/web, pages/tienda/[slug]). Ya es público en el directorio.
         industry: business.industry,
         subrubros: business.subrubros,
+        // Turnos: dónde atiende. El sitio de un negocio de Turnos muestra cómo
+        // llegar al local (o que atiende a domicilio); la dirección es la de la
+        // sucursal principal y sale solo si atiende en un local, nunca la de un
+        // negocio que trabaja solo a domicilio (puede ser la casa de alguien).
+        ...(business.industry === 'turnos'
+          ? {
+              operatesPhysical: business.operatesPhysical,
+              operatesOnline: business.operatesOnline,
+              direccion: business.operatesPhysical ? (pickupBranch?.address ?? null) : null,
+            }
+          : {}),
       },
       appearance: appearance
         ? {

@@ -9,7 +9,7 @@ import { ArrowRight, BellRing, CalendarPlus, CalendarX2, Check, Gift, MessageCir
 import { duracionTxt, horaTxt, pesos, type RubroTurnos } from '@/modules/turnos/datos'
 import { beneficiosTxt, type BeneficiosCuenta, type Modalidad } from '@/modules/turnos/datos/negocio'
 import { QR } from '@/modules/turnos/_shared/components/QR'
-import { Marca, TarjetaSellos, ruta, useForma } from '../piezas'
+import { Marca, TarjetaSellos, rutaMiTurno, useForma, useRuta, useSitioReal } from '../piezas'
 import { useContacto } from '../ContactoDemo'
 import type { TemaNegocio } from '../tema'
 import { CODIGO_DEMO, descargarICS, linkMapa, linkWhatsApp, urlTurno } from './acciones'
@@ -37,14 +37,21 @@ interface Props {
   /** Reservó como invitado, creó su cuenta o entró con la que ya tenía. */
   cuenta: Cuenta
   beneficios: BeneficiosCuenta
-  /** Con la API: el código de la reserva de verdad, si la seña se paga después y si el negocio todavía la tiene que confirmar. */
-  real?: { codigo: string; senaAPagar: number; pendiente: boolean }
+  /**
+   * Con la API: el código de la reserva de verdad, si la seña se paga después, si el negocio
+   * todavía la tiene que confirmar, su enlace personal (token) y a qué email se mandó el aviso.
+   */
+  real?: { codigo: string; senaAPagar: number; pendiente: boolean; token?: string; email?: string }
 }
 
 export function Confirmacion({ rubro, t, servicio, fecha, inicio, duracion, recurso, nombre, precio, sena, recordatorio, lugar, domicilio, cuenta, beneficios, real }: Props) {
   const codigo = real?.codigo ?? CODIGO_DEMO
   const titulo = useRef<HTMLHeadingElement>(null)
   const forma = useForma()
+  const ruta = useRuta()
+  // En el sitio de un negocio real, el turno se cambia o se cancela desde su enlace personal.
+  const sitio = useSitioReal()
+  const miTurno = sitio && real?.token ? rutaMiTurno(sitio.slug, real.token) : null
   // Al llegar, arriba de todo y con el foco en el título: el lector de pantalla anuncia que salió bien.
   useEffect(() => {
     window.scrollTo({ top: 0 })
@@ -155,9 +162,13 @@ export function Confirmacion({ rubro, t, servicio, fecha, inicio, duracion, recu
         <div className="tur-aviso tur-entra" style={{ maxWidth: 760, margin: '24px auto 0', ['--i' as string]: 4 }}>
           <BellRing size={20} aria-hidden style={{ flexShrink: 0, color: 'var(--color-text)' }} />
           <span style={{ fontSize: 14.5, lineHeight: 1.55, color: 'var(--color-body)' }}>
-            {recordatorio
-              ? 'Te llega la confirmación por WhatsApp y un recordatorio el día antes, con un link por si necesitás cambiarlo.'
-              : 'Te llega la confirmación por WhatsApp. Desactivaste el recordatorio del día anterior.'}
+            {sitio
+              ? real?.email
+                ? `Te mandamos la confirmación a ${real.email}, con el link para cambiarlo o cancelarlo.`
+                : 'Guardá el link de abajo: desde ahí lo cambiás o lo cancelás.'
+              : recordatorio
+                ? 'Te llega la confirmación por WhatsApp y un recordatorio el día antes, con un link por si necesitás cambiarlo.'
+                : 'Te llega la confirmación por WhatsApp. Desactivaste el recordatorio del día anterior.'}
           </span>
         </div>
 
@@ -174,7 +185,10 @@ export function Confirmacion({ rubro, t, servicio, fecha, inicio, duracion, recu
 
         <div className="tur-entra" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14, marginTop: 30, ['--i' as string]: 5 }}>
           <p style={{ margin: 0, fontSize: 15, color: 'var(--color-body)', textAlign: 'center' }}>
-            ¿Necesitás cambiarlo? <Link href={ruta('mis-turnos', rubro.key, { forma })} className="tur-enlace">Gestioná tus turnos <ArrowRight size={15} aria-hidden /></Link>
+            ¿Necesitás cambiarlo?{' '}
+            {sitio
+              ? miTurno && <Link href={miTurno} className="tur-enlace">Ver mi turno <ArrowRight size={15} aria-hidden /></Link>
+              : <Link href={ruta('mis-turnos', rubro.key, { forma })} className="tur-enlace">Gestioná tus turnos <ArrowRight size={15} aria-hidden /></Link>}
           </p>
           <FirmaOrbita />
         </div>
@@ -197,6 +211,7 @@ function Dato({ k, v, sub }: { k: string; v: React.ReactNode; sub?: string }) {
 export function SinAgenda({ rubro, t }: { rubro: RubroTurnos; t: TemaNegocio }) {
   const contactar = useContacto()
   const forma = useForma()
+  const ruta = useRuta()
   return (
     <div className="tur" data-oscuro={t.oscuro} data-mayus={!!t.mayus}>
       <Fondo t={t} />

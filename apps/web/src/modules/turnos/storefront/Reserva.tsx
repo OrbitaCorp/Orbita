@@ -32,6 +32,7 @@ import { fijarReloj, tramosDe, tramosFrase } from '@/modules/turnos/horario'
 import { ReservasApiError, claveDeIntento } from '@/lib/reservasApi/cliente'
 import { cargarSitio, useSlugSitio, type HorarioLibre, type ReservaHecha, type SitioApi } from './origenSitio'
 import SitioNegocio from './SitioNegocio'
+import { useSitioReal } from './piezas'
 import { RETRATOS, type TemaNegocio } from './tema'
 import { EstiloReserva } from './reserva/estilo'
 import { fechaLarga, fijarHoy, isoDe, primerLibre, sumarDias, HOY, type DiaAgenda, type Fecha } from './reserva/calendario'
@@ -46,9 +47,11 @@ import { BotonCarga, Bloque, Fondo } from './reserva/piezas'
 export default function Reserva({ rubro }: { rubro: RubroTurnos }) {
   const router = useRouter()
   // ?forma=simple: se llegó desde la página simple del negocio y la reserva se abre con el encabezado mínimo.
-  const forma: FormaSitio = router.query.forma === 'simple' ? 'simple' : 'web'
-  // En el sitio de un negocio real, su subdominio: los datos salen de la API.
+  // En el sitio de un negocio real, su subdominio: los datos salen de la API. Su sitio es,
+  // por ahora, la página simple (SitioReal.tsx): la reserva va con el encabezado mínimo.
   const slug = useSlugSitio()
+  const real = useSitioReal()
+  const forma: FormaSitio = real || router.query.forma === 'simple' ? 'simple' : 'web'
   return (
     <SitioNegocio rubro={rubro} pagina="reserva" forma={forma} ctaMovil={false}>
       {t => (
@@ -295,7 +298,7 @@ function Flujo({ rubro, t, simple, api }: { rubro: RubroTurnos; t: TemaNegocio; 
         recurso={nombreRecurso ? { rotulo: rubro.modo === 'profesional' ? 'Con' : rotuloRecurso, nombre: nombreRecurso, retrato: rubro.modo === 'profesional' && idxRecurso >= 0 ? RETRATOS[idxRecurso % RETRATOS.length] : undefined } : undefined}
         nombre={datos.nombre} precio={api ? hecha?.precio ?? aPagar : aPagar} sena={api ? 0 : sena} recordatorio={datos.recordatorio}
         lugar={lugar} domicilio={datos.domicilio} cuenta={cuenta} beneficios={beneficios}
-        real={api && hecha ? { codigo: hecha.codigo, senaAPagar: hecha.sena, pendiente: hecha.estado === 'PENDIENTE' } : undefined} />
+        real={api && hecha ? { codigo: hecha.codigo, senaAPagar: hecha.sena, pendiente: hecha.estado === 'PENDIENTE', token: hecha.token, email: datos.email.trim() || undefined } : undefined} />
     )
   }
 

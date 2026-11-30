@@ -15,10 +15,10 @@ import { useRouter } from 'next/router'
 import { CalendarCheck, ChevronDown, ChevronRight, Clock, Gift, Home, MapPin, MessageCircle } from 'lucide-react'
 import type { RubroTurnos } from '@/modules/turnos/datos'
 import { tramosDelDia, tramosFrase } from '@/modules/turnos/horario'
-import { DISENOS_SIMPLE, beneficiosTxt, useNegocioDemo, type DisenoSimple } from '@/modules/turnos/datos/negocio'
+import { DISENOS_SIMPLE, beneficiosTxt, useNegocioDemo, type BeneficioTxt, type DisenoSimple } from '@/modules/turnos/datos/negocio'
 import SitioNegocio from './SitioNegocio'
 import { CSS_SIMPLE } from './estilos'
-import { Abierto, HOY, HorasDia, Marca, proximoLibre, ruta } from './piezas'
+import { Abierto, HorasDia, Marca, proximoLibre, useHoy, useRuta, useSitioReal } from './piezas'
 import { useContacto } from './ContactoDemo'
 import { linkMapa } from './reserva/acciones'
 import { altFoto, type TemaNegocio } from './tema'
@@ -37,13 +37,18 @@ function Contenido({ rubro, t }: { rubro: RubroTurnos; t: TemaNegocio }) {
   const contactar = useContacto()
   const { demo } = useNegocioDemo()
   const router = useRouter()
+  const ruta = useRuta()
+  // En el sitio de un negocio real no hay nada de la demo: ni el diseño ni los
+  // beneficios que guardó el visitante en su navegador, ni el próximo libre de ejemplo.
+  const real = useSitioReal()
   const pedido = router.query.diseno as DisenoSimple
-  const diseno = DISENOS_SIMPLE.includes(pedido) ? pedido : demo.simple
+  const diseno = DISENOS_SIMPLE.includes(pedido) ? pedido : real ? DISENOS_SIMPLE[0] : demo.simple
   const [verHorarios, setVerHorarios] = useState(false)
-  const prox = proximoLibre(rubro)
-  const beneficios = beneficiosTxt(demo.cuentas, rubro)
-  const conLocal = t.modalidades.includes('local')
-  const hoy = tramosDelDia(t.horarios, HOY)
+  const prox = real ? null : proximoLibre(rubro)
+  const beneficios: BeneficioTxt[] = real ? [] : beneficiosTxt(demo.cuentas, rubro)
+  const conLocal = t.modalidades.includes('local') && !!t.direccion
+  const diaHoy = useHoy()
+  const hoy = tramosDelDia(t.horarios, diaHoy)
   return (
     <>
       <style>{CSS_SIMPLE}</style>
@@ -67,8 +72,8 @@ function Contenido({ rubro, t }: { rubro: RubroTurnos; t: TemaNegocio }) {
             <Link href={ruta('reserva', rubro.key, SIMPLE)} className="tu-btn tu-btn--lg tusp-cta"><CalendarCheck size={20} aria-hidden /> Reservar turno</Link>
             <p className="tusp-nota">
               <span>Sin registrarte</span>
-              <span className="tusp-nota-punto" aria-hidden />
-              <span>{prox.rotulo}: <b>{prox.cuando.toLowerCase()} {prox.hora}</b></span>
+              {prox && <span className="tusp-nota-punto" aria-hidden />}
+              {prox && <span>{prox.rotulo}: <b>{prox.cuando.toLowerCase()} {prox.hora}</b></span>}
             </p>
           </div>
           </div>
@@ -101,7 +106,7 @@ function Contenido({ rubro, t }: { rubro: RubroTurnos; t: TemaNegocio }) {
                 {verHorarios && (
                   <dl id="tusp-horarios" className="tusp-horarios tu-entra">
                     {t.horarios.map(([d, h], i) => (
-                      <div key={d} data-hoy={i === HOY} data-cerrado={!h}>
+                      <div key={d} data-hoy={i === diaHoy} data-cerrado={!h}>
                         <dt>{d}</dt><dd><HorasDia texto={h} apilado /></dd>
                       </div>
                     ))}
@@ -118,8 +123,8 @@ function Contenido({ rubro, t }: { rubro: RubroTurnos; t: TemaNegocio }) {
             )}
 
             <div className="tusp-links">
-              <Link href={ruta('mis-turnos', rubro.key, SIMPLE)} className="tu-btn-sec"><CalendarCheck size={16} aria-hidden /> Mis turnos</Link>
-              <button type="button" className="tu-btn-sec" onClick={() => contactar({ canal: 'whatsapp', texto: `Hola ${t.nombre}, quiero hacer una consulta.` })}><MessageCircle size={16} aria-hidden /> WhatsApp</button>
+              {!real && <Link href={ruta('mis-turnos', rubro.key, SIMPLE)} className="tu-btn-sec"><CalendarCheck size={16} aria-hidden /> Mis turnos</Link>}
+              {(!real || t.telefono.trim()) && <button type="button" className="tu-btn-sec" onClick={() => contactar({ canal: 'whatsapp', texto: `Hola ${t.nombre}, quiero hacer una consulta.` })}><MessageCircle size={16} aria-hidden /> WhatsApp</button>}
             </div>
           </div>
         </article>
