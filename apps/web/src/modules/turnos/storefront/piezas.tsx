@@ -65,6 +65,8 @@ export interface SitioDelNegocio {
   slug: string
   /** Hoy en una Semana (0 = lunes), en Argentina. */
   hoy: number
+  /** Minutos desde las 00:00 de hoy, en Argentina: de acá sale "Abierto ahora". */
+  ahora: number
 }
 
 const SitioRealCtx = createContext<SitioDelNegocio | null>(null)
@@ -123,8 +125,11 @@ export function useTema(rubro: RubroTurnos): TemaNegocio {
 export function Marca({ t, className = 'tu-mono' }: { t: TemaNegocio; className?: string }) {
   // eslint-disable-next-line @next/next/no-img-element -- logo en data URL, cargado en el alta
   if (t.logo) return <span className={`${className} tu-mono--logo`} aria-hidden><img src={t.logo} alt="" /></span>
-  return <span className={className} aria-hidden>{t.nombre.split(' ').filter(Boolean).map(p => p[0]).slice(0, 2).join('').toUpperCase()}</span>
+  return <span className={className} aria-hidden>{inicialesDe(t.nombre)}</span>
 }
+
+/** Las iniciales de un nombre ("Martín Ríos" → "MR"): el monograma del negocio y el de cada agenda sin foto. */
+export const inicialesDe = (nombre: string) => nombre.split(' ').filter(Boolean).map(p => p[0]).slice(0, 2).join('').toUpperCase()
 
 // ─── Ventanas ────────────────────────────────────────────────────────────────
 
@@ -282,7 +287,9 @@ export const estadoLocal = (t: TemaNegocio) => estadoA(tramosDelDia(t.horarios, 
 
 /** "Abierto ahora · cierra 13:00" o "Cerrado ahora · abre 16:00": punto que late + texto (el estado no depende del color). */
 export function Abierto({ t, corto, style }: { t: TemaNegocio; corto?: boolean; style?: CSSProperties }) {
-  const e = estadoLocal(t)
+  // En el sitio real, con la hora de verdad; en la demo, con su reloj fijo.
+  const real = useSitioReal()
+  const e = real ? estadoA(tramosDelDia(t.horarios, real.hoy), real.ahora) : estadoLocal(t)
   return (
     <span className="tu-abierto" data-abierto={e.abierto} style={style}>
       <span className={e.abierto ? 'tu-vivo' : 'tu-vivo tu-vivo--off'} aria-hidden />

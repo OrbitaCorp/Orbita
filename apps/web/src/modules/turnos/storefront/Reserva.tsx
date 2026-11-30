@@ -39,7 +39,7 @@ import { fechaLarga, fijarHoy, isoDe, primerLibre, sumarDias, HOY, type DiaAgend
 import { OrbitaPasos } from './reserva/OrbitaPasos'
 import { PasoServicio, PasoRecurso } from './reserva/PasosEleccion'
 import { PasoFecha } from './reserva/PasoFecha'
-import { PasoDatos, PasoPago, validar, idCampo, DATOS_VACIOS, type CampoValidado, type Cuenta } from './reserva/PasoDatos'
+import { PasoDatos, PasoPago, notasParaElNegocio, validar, idCampo, DATOS_VACIOS, type CampoValidado, type Cuenta } from './reserva/PasoDatos'
 import { Ticket, HojaResumen, type FilaTicket } from './reserva/Ticket'
 import { Confirmacion, SinAgenda } from './reserva/Confirmacion'
 import { BotonCarga, Bloque, Fondo } from './reserva/piezas'
@@ -275,7 +275,7 @@ function Flujo({ rubro, t, simple, api }: { rubro: RubroTurnos; t: TemaNegocio; 
     try {
       const r = await a.reservar({
         recursoId: recursoReal, servicioId, fecha: isoDe(fechaVista), inicio: hora, clave: clave ?? claveDeIntento(),
-        nombre: datos.nombre.trim(), telefono: datos.tel.trim() || undefined, email: datos.email.trim() || undefined, notas: datos.nota.trim() || undefined,
+        nombre: datos.nombre.trim(), telefono: datos.tel.trim() || undefined, email: datos.email.trim() || undefined, notas: notasParaElNegocio(datos, lugar === 'domicilio'),
       })
       setHecha(r); setListo(true)
     } catch (e) {
@@ -295,7 +295,7 @@ function Flujo({ rubro, t, simple, api }: { rubro: RubroTurnos; t: TemaNegocio; 
   if (listo && fechaTurno && inicioTurno !== null) {
     return (
       <Confirmacion rubro={rubro} t={t} servicio={servicio?.nombre ?? ''} fecha={fechaTurno} inicio={inicioTurno} duracion={duracion}
-        recurso={nombreRecurso ? { rotulo: rubro.modo === 'profesional' ? 'Con' : rotuloRecurso, nombre: nombreRecurso, retrato: rubro.modo === 'profesional' && idxRecurso >= 0 ? RETRATOS[idxRecurso % RETRATOS.length] : undefined } : undefined}
+        recurso={nombreRecurso ? { rotulo: rubro.modo === 'profesional' ? 'Con' : rotuloRecurso, nombre: nombreRecurso, retrato: !api && rubro.modo === 'profesional' && idxRecurso >= 0 ? RETRATOS[idxRecurso % RETRATOS.length] : undefined } : undefined}
         nombre={datos.nombre} precio={api ? hecha?.precio ?? aPagar : aPagar} sena={api ? 0 : sena} recordatorio={datos.recordatorio}
         lugar={lugar} domicilio={datos.domicilio} cuenta={cuenta} beneficios={beneficios}
         real={api && hecha ? { codigo: hecha.codigo, senaAPagar: hecha.sena, pendiente: hecha.estado === 'PENDIENTE', token: hecha.token, email: datos.email.trim() || undefined } : undefined} />
@@ -326,7 +326,7 @@ function Flujo({ rubro, t, simple, api }: { rubro: RubroTurnos; t: TemaNegocio; 
       k: rubro.modo === 'profesional' ? 'Con' : rotuloRecurso, Icon: rubro.modo === 'profesional' ? UserRound : MapPin, clave: `r-${recursoId}`, falta: 'Falta elegir',
       v: nombreRecurso ? (
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-          {rubro.modo === 'profesional' && idxRecurso >= 0 && <img src={RETRATOS[idxRecurso % RETRATOS.length]} alt="" style={{ width: 24, height: 24, borderRadius: '50%', objectFit: 'cover' }} />}
+          {!api && rubro.modo === 'profesional' && idxRecurso >= 0 && <img src={RETRATOS[idxRecurso % RETRATOS.length]} alt="" style={{ width: 24, height: 24, borderRadius: '50%', objectFit: 'cover' }} />}
           {nombreRecurso}
         </span>
       ) : null,
@@ -336,7 +336,7 @@ function Flujo({ rubro, t, simple, api }: { rubro: RubroTurnos; t: TemaNegocio; 
   ]
   const total = !elegido ? '—' : aPagar ? pesos(aPagar) : 'Sin cargo'
   const rebaja = descuento > 0 ? { pct: beneficios.bienvenida, monto: descuento, antes: precio } : undefined
-  const donde = lugar === 'local' ? { Icon: MapPin, txt: [t.direccion, t.barrio].filter(Boolean).join(', ') }
+  const donde = lugar === 'local' ? { Icon: MapPin, txt: [t.direccion, t.barrio].filter(Boolean).join(', ') || 'En el local' }
     : { Icon: Home, txt: 'A domicilio' }
   const resumen = [servicio?.nombre, cuando].filter(Boolean).join(' · ') || falta[actual] || 'Tu reserva'
 

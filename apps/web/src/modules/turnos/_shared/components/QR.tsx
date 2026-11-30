@@ -1,6 +1,6 @@
 // Código QR real (escaneable) dibujado en SVG, sin dependencias.
 // Implementa lo mínimo del estándar ISO/IEC 18004 para textos cortos: modo
-// byte, corrección de errores nivel L, versiones 1 a 4 (hasta 78 bytes) y
+// byte, corrección de errores nivel L, versiones 1 a 5 (hasta 106 bytes) y
 // máscara 0. Alcanza para links de reserva y códigos de turno; si algún día
 // hace falta algo más largo, reemplazar por una librería.
 // Regla de diseño de Órbita Turnos: los códigos se muestran siempre como QR,
@@ -12,7 +12,13 @@ const VERSIONES = [
   { v: 2, datos: 34, ec: 10 },
   { v: 3, datos: 55, ec: 15 },
   { v: 4, datos: 80, ec: 20 },
+  { v: 5, datos: 108, ec: 26 },
 ]
+
+const versionPara = (bytes: number) => VERSIONES.find(x => 4 + 8 + bytes * 8 <= x.datos * 8)
+
+/** Si ese texto entra en un QR de los que se dibujan acá. Con un texto largo, matrizQR() falla: preguntar antes. */
+export const entraEnQR = (texto: string) => !!versionPara(new TextEncoder().encode(texto).length)
 
 function mulGF(x: number, y: number) {
   let z = 0
@@ -50,8 +56,8 @@ function restoRS(datos: number[], divisor: number[]) {
 /** Devuelve la matriz del QR (true = módulo oscuro). */
 export function matrizQR(texto: string): boolean[][] {
   const bytes = Array.from(new TextEncoder().encode(texto))
-  const conf = VERSIONES.find(x => 4 + 8 + bytes.length * 8 <= x.datos * 8)
-  if (!conf) throw new Error('Texto demasiado largo para el QR (máx. 78 bytes)')
+  const conf = versionPara(bytes.length)
+  if (!conf) throw new Error('Texto demasiado largo para el QR (máx. 106 bytes)')
   const { v, datos, ec } = conf
 
   // Bits de datos: modo byte (0100) + largo (8 bits) + bytes + terminador + relleno.
@@ -82,7 +88,7 @@ export function matrizQR(texto: string): boolean[][] {
       set(x, y, d !== 2 && d !== 4)
     }
   }
-  // Patrón de alineación (versiones 2 a 4 tienen uno solo, abajo a la derecha).
+  // Patrón de alineación (versiones 2 a 5 tienen uno solo, abajo a la derecha).
   if (v >= 2) {
     const c = n - 7
     for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) set(c + dx, c + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1)

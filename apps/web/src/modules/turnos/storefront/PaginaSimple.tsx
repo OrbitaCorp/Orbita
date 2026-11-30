@@ -93,7 +93,7 @@ function Contenido({ rubro, t }: { rubro: RubroTurnos; t: TemaNegocio }) {
                 <li>
                   <div className="tusp-fila">
                     <span className="tusp-fila-ico" aria-hidden><Home size={18} /></span>
-                    <span className="tusp-fila-txt">{conLocal ? 'También a domicilio' : 'A domicilio'}<span>{t.zonas}</span></span>
+                    <span className="tusp-fila-txt">{conLocal ? 'También a domicilio' : 'A domicilio'}{t.zonas && <span>{t.zonas}</span>}</span>
                   </div>
                 </li>
               )}

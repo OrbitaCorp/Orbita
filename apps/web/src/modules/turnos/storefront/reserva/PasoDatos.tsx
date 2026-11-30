@@ -10,6 +10,7 @@ import { useState } from 'react'
 import { BellRing, Check, Gift, Home, Info, Lock, MapPin, ShieldCheck, Store, UserRoundCheck, Wallet } from 'lucide-react'
 import { pesos, esSalud, type RubroTurnos } from '@/modules/turnos/datos'
 import { MODALIDAD_TXT, beneficiosTxt, plazoTxt, type BeneficiosCuenta, type Modalidad, type PoliticaReserva } from '@/modules/turnos/datos/negocio'
+import { useSitioReal } from '../piezas'
 import type { TemaNegocio } from '../tema'
 import { teclasRadio } from './acciones'
 import { BotonCarga, Campo, Interruptor, Tilde } from './piezas'
@@ -21,6 +22,14 @@ export type Errores = Partial<Record<CampoValidado, string>>
 export type Cuenta = 'invitado' | 'nueva' | 'ingresada'
 
 export const DATOS_VACIOS: DatosCliente = { nombre: '', tel: '', email: '', nota: '', recordatorio: true, domicilio: '' }
+/**
+ * Lo que el negocio lee en el turno. La reserva no tiene un campo para la
+ * dirección del cliente: en un turno a domicilio va en las notas, adelante, que
+ * es donde el panel la muestra. Sin ella, quien atiende no sabe adónde ir.
+ */
+export const notasParaElNegocio = (d: DatosCliente, aDomicilio: boolean): string | undefined =>
+  [aDomicilio && d.domicilio.trim() ? `A domicilio: ${d.domicilio.trim()}` : '', d.nota.trim()].filter(Boolean).join(' · ') || undefined
+
 export const idCampo = (c: string) => `tur-campo-${c}`
 /** Sellos que ya junta la cuenta de ejemplo (la misma de "Mis turnos"). */
 export const SELLOS_DEMO = 2
@@ -34,7 +43,7 @@ export function validar(d: DatosCliente, aDomicilio = false): Errores {
   if (!nombre) e.nombre = 'Escribí tu nombre y apellido.'
   else if (nombre.length < 3) e.nombre = 'Ese nombre es muy corto. Poné nombre y apellido.'
   const tel = digitosTel(d.tel)
-  if (!tel) e.tel = 'Escribí tu celular: ahí te llega la confirmación.'
+  if (!tel) e.tel = 'Escribí tu celular, así el negocio puede avisarte.'
   else if (tel.length < 10) e.tel = `Faltan dígitos: son 10 con el código de área (llevás ${tel.length}).`
   else if (tel.length > 10) e.tel = 'Sobran dígitos: va sin el 0 del área y sin el 15.'
   const email = d.email.trim()
@@ -75,12 +84,14 @@ export function PasoDatos({ rubro, t, datos, onDatos, intento, conSena, onEnviar
   const errores = validar(datos, lugar === 'domicilio')
   const error = (c: CampoValidado) => (intento || tocados[c] ? errores[c] : undefined)
   const tocar = (c: CampoValidado) => () => setTocados(x => ({ ...x, [c]: true }))
+  // El recordatorio por WhatsApp todavía no existe para un negocio real: no se promete.
+  const real = useSitioReal()
   const salud = esSalud(rubro)
   const lista = beneficiosTxt(beneficios, rubro)
   const turno = 'este turno'
   const detalleLugar: Record<Modalidad, string> = {
     local: [t.direccion, t.barrio].filter(Boolean).join(', ') || 'En el local',
-    domicilio: `Vamos a ${t.zonas}`,
+    domicilio: t.zonas ? `Vamos a ${t.zonas}` : 'Vamos a tu casa',
   }
 
   // "Ya tengo cuenta": se entra con el celular que ya se escribió arriba y un código por WhatsApp.
@@ -134,19 +145,19 @@ export function PasoDatos({ rubro, t, datos, onDatos, intento, conSena, onEnviar
           ayuda="Código de área sin el 0 y número sin el 15." />
         <Campo id={idCampo('email')} label="Email" opcional valor={datos.email} onChange={v => onDatos({ ...datos, email: v })} onBlur={tocar('email')}
           error={error('email')} ok={!!datos.email.trim() && !errores.email} tipo="email" inputMode="email" autoComplete="email" autoCapitalize="none" maxLength={120}
-          ayuda="Para tener la confirmación también en tu correo." />
+          ayuda={real ? 'Ahí te mandamos la confirmación y el link para cambiar el turno.' : 'Para tener la confirmación también en tu correo.'} />
         <Campo id={idCampo('nota')} label={salud ? 'Obra social o prepaga' : 'Algo que debamos saber'} opcional valor={datos.nota} onChange={v => onDatos({ ...datos, nota: v })}
           autoComplete="off" maxLength={140} ayuda={salud ? 'Si te atendés particular, dejalo vacío.' : 'Una preferencia, una alergia, con quién venís.'} />
       </div>
 
-      <div className="tur-aviso" style={{ marginTop: 8 }}>
+      {!real && <div className="tur-aviso" style={{ marginTop: 8 }}>
         <BellRing size={21} aria-hidden style={{ flexShrink: 0, color: 'var(--color-text)' }} />
         <span style={{ flex: 1, minWidth: 0 }}>
           <b style={{ display: 'block', fontSize: 15, color: 'var(--color-text)' }}>Recordatorio por WhatsApp</b>
           <span style={{ display: 'block', fontSize: 13.5, lineHeight: 1.5, color: 'var(--color-muted)' }}>Te escribimos un día antes, con un link por si necesitás reprogramar.</span>
         </span>
         <Interruptor on={datos.recordatorio} onChange={v => onDatos({ ...datos, recordatorio: v })} etiqueta="Recordatorio por WhatsApp" />
-      </div>
+      </div>}
 
       {lista.length > 0 && (
         <div className="tur-cuenta" data-activa={cuenta !== 'invitado'}>

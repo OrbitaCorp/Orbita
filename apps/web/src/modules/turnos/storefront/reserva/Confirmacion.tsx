@@ -8,7 +8,8 @@ import Link from 'next/link'
 import { ArrowRight, BellRing, CalendarPlus, CalendarX2, Check, Gift, MessageCircle, Navigation } from 'lucide-react'
 import { duracionTxt, horaTxt, pesos, type RubroTurnos } from '@/modules/turnos/datos'
 import { beneficiosTxt, type BeneficiosCuenta, type Modalidad } from '@/modules/turnos/datos/negocio'
-import { QR } from '@/modules/turnos/_shared/components/QR'
+import { tenantUrl } from '@/lib/tenant'
+import { QR, entraEnQR } from '@/modules/turnos/_shared/components/QR'
 import { Marca, TarjetaSellos, rutaMiTurno, useForma, useRuta, useSitioReal } from '../piezas'
 import { useContacto } from '../ContactoDemo'
 import type { TemaNegocio } from '../tema'
@@ -62,9 +63,14 @@ export function Confirmacion({ rubro, t, servicio, fecha, inicio, duracion, recu
   const cuando = `${fechaLarga(fecha)} a las ${horaTxt(inicio)}`
   const direccion = [t.direccion, t.barrio].filter(Boolean).join(', ')
   // Dónde es el turno, para el calendario y para el mensaje que se comparte.
-  const dondeTxt = lugar === 'local' ? direccion : domicilio.trim() || 'A domicilio'
-  const mensaje = `Reservé ${servicio} en ${t.nombre}: ${cuando.toLowerCase()}. ${lugar === 'local' ? direccion : 'A domicilio'}.`
-  const cierre = lugar === 'local' ? 'Te esperamos' : 'Vamos a tu casa'
+  const dondeTxt = lugar === 'local' ? direccion || t.nombre : domicilio.trim() || 'A domicilio'
+  const mensaje = `Reservé ${servicio} en ${t.nombre}: ${cuando.toLowerCase()}. ${lugar === 'local' ? direccion || 'En el local' : 'A domicilio'}.`
+  const cierre = real?.pendiente ? 'Recibimos tu pedido' : lugar === 'local' ? 'Te esperamos' : 'Vamos a tu casa'
+  // El QR de un turno de verdad abre su enlace personal. El de la demo es una dirección de ejemplo
+  // armada con el nombre: en un sitio real podría ser el subdominio de otro negocio.
+  // Va el link corto del subdominio (el de los emails). Si no entra en un QR, no se muestra: el link está abajo.
+  const enlace = !sitio ? urlTurno(t.nombre) : real?.token ? tenantUrl(sitio.slug, `/mi-turno/${real.token}`) : null
+  const qr = enlace && entraEnQR(enlace) ? enlace : null
 
   const conCuenta = cuenta !== 'invitado'
   const sellos = beneficios.sellos
@@ -102,9 +108,13 @@ export function Confirmacion({ rubro, t, servicio, fecha, inicio, duracion, recu
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 22 }}>
               <Marca t={t} />
               <span className="tur-h" style={{ fontSize: 19, fontWeight: 700, flex: 1, minWidth: 0 }}>{t.nombre}</span>
-              <span className="tur-estado" style={{ color: 'var(--tur-ok)' }}>
-                <Check size={13} strokeWidth={3} aria-hidden /> Confirmado
-              </span>
+              {real?.pendiente
+                ? <span className="tur-estado" style={{ color: 'var(--color-body)' }}>Por confirmar</span>
+                : (
+                  <span className="tur-estado" style={{ color: 'var(--tur-ok)' }}>
+                    <Check size={13} strokeWidth={3} aria-hidden /> Confirmado
+                  </span>
+                )}
             </div>
             <div className="tur-rotulo">Servicio</div>
             <div className="tur-h" style={{ fontSize: 'clamp(26px, 4vw, 34px)', fontWeight: 700, margin: '6px 0 24px' }}>{servicio}</div>
@@ -119,18 +129,18 @@ export function Confirmacion({ rubro, t, servicio, fecha, inicio, duracion, recu
                   </span>
                 )} />
               )}
-              {lugar === 'local' && <Dato k="Dónde" v={t.direccion} sub={t.barrio} />}
+              {lugar === 'local' && <Dato k="Dónde" v={t.direccion || 'En el local'} sub={t.barrio} />}
               {lugar === 'domicilio' && <Dato k="Dónde" v="A domicilio" sub={domicilio.trim() || undefined} />}
               {sena > 0 && <Dato k="Seña" v={<span className="tur-num">{pesos(sena)} pagados</span>} sub={`Resta ${pesos(precio - sena)} el día del turno`} />}
               {real && real.senaAPagar > 0 && <Dato k="Seña" v={<span className="tur-num">{pesos(real.senaAPagar)} a pagar</span>} sub="La coordinás con el negocio" />}
             </div>
           </div>
           <div className="tur-entrada-talon">
-            <div className="tur-qr"><QR texto={urlTurno(t.nombre)} size={132} titulo={`Código QR de la reserva ${codigo}`} /></div>
+            {qr && <div className="tur-qr"><QR texto={qr} size={132} titulo={`Código QR de la reserva ${codigo}`} /></div>}
             <div>
               <div className="tur-rotulo">Reserva</div>
               <div className="tur-num" style={{ fontSize: 19, fontWeight: 600, letterSpacing: '0.06em', color: 'var(--color-text)', marginTop: 2 }}>{codigo}</div>
-              <div style={{ fontSize: 13.5, lineHeight: 1.45, color: 'var(--color-body)', marginTop: 6 }}>{lugar === 'local' ? 'Mostrá el QR cuando llegues.' : 'Es el comprobante de tu reserva.'}</div>
+              <div style={{ fontSize: 13.5, lineHeight: 1.45, color: 'var(--color-body)', marginTop: 6 }}>{sitio ? (qr ? 'Con el QR abrís tu turno en otro teléfono.' : 'Es el código de tu reserva.') : lugar === 'local' ? 'Mostrá el QR cuando llegues.' : 'Es el comprobante de tu reserva.'}</div>
             </div>
           </div>
         </div>
@@ -152,10 +162,10 @@ export function Confirmacion({ rubro, t, servicio, fecha, inicio, duracion, recu
         )}
 
         <div className="tur-acciones tur-entra" style={{ marginTop: 28, ['--i' as string]: 3 }}>
-          <button type="button" className="tur-btn" onClick={() => descargarICS({ titulo: `${servicio} · ${t.nombre}`, fecha, inicio, duracion, lugar: dondeTxt })}>
+          <button type="button" className="tur-btn" onClick={() => descargarICS({ titulo: `${servicio} · ${t.nombre}`, fecha, inicio, duracion, lugar: dondeTxt, codigo: real?.codigo })}>
             <CalendarPlus size={18} aria-hidden /> Agregar al calendario
           </button>
-          {lugar === 'local' && <a className="tur-btn tur-btn--sec" href={linkMapa(t.direccion, t.barrio)} target="_blank" rel="noopener noreferrer"><Navigation size={17} aria-hidden /> Cómo llegar</a>}
+          {lugar === 'local' && t.direccion && <a className="tur-btn tur-btn--sec" href={linkMapa(t.direccion, t.barrio)} target="_blank" rel="noopener noreferrer"><Navigation size={17} aria-hidden /> Cómo llegar</a>}
           <a className="tur-btn tur-btn--sec" href={linkWhatsApp(mensaje)} target="_blank" rel="noopener noreferrer"><MessageCircle size={17} aria-hidden /> Compartir por WhatsApp</a>
         </div>
 
@@ -212,6 +222,9 @@ export function SinAgenda({ rubro, t }: { rubro: RubroTurnos; t: TemaNegocio }) 
   const contactar = useContacto()
   const forma = useForma()
   const ruta = useRuta()
+  const real = useSitioReal()
+  // Sin un WhatsApp cargado no hay a quién escribirle: no se ofrece.
+  const conWhatsApp = !real || !!t.telefono.trim()
   return (
     <div className="tur" data-oscuro={t.oscuro} data-mayus={!!t.mayus}>
       <Fondo t={t} />
@@ -220,10 +233,10 @@ export function SinAgenda({ rubro, t }: { rubro: RubroTurnos; t: TemaNegocio }) 
           <OrbitaVacia><CalendarX2 size={40} strokeWidth={1.5} aria-hidden /></OrbitaVacia>
           <h1 className="tur-h tur-entra" style={{ fontSize: 'clamp(30px, 4.6vw, 44px)', fontWeight: 700, marginTop: 8 }}>Todavía no hay turnos para reservar</h1>
           <p className="tur-bajada tur-entra" style={{ margin: '14px auto 0', ['--i' as string]: 1 }}>
-            {t.nombre} está armando su agenda. Mientras tanto podés escribirles por WhatsApp y coordinar directo.
+            {t.nombre} está armando su agenda. {conWhatsApp ? 'Mientras tanto podés escribirles por WhatsApp y coordinar directo.' : 'Volvé a pasar en unos días.'}
           </p>
           <div className="tur-acciones tur-entra" style={{ marginTop: 28, ['--i' as string]: 2 }}>
-            <button type="button" className="tur-btn" onClick={() => contactar({ canal: 'whatsapp', texto: `Hola ${t.nombre}, quiero sacar un turno.` })}><MessageCircle size={18} aria-hidden /> Escribir por WhatsApp</button>
+            {conWhatsApp && <button type="button" className="tur-btn" onClick={() => contactar({ canal: 'whatsapp', texto: `Hola ${t.nombre}, quiero sacar un turno.` })}><MessageCircle size={18} aria-hidden /> Escribir por WhatsApp</button>}
             <Link href={ruta('inicio', rubro.key, { forma })} className="tur-btn tur-btn--sec">Volver al inicio</Link>
           </div>
           <div className="tur-entra" style={{ marginTop: 34, ['--i' as string]: 3 }}><FirmaOrbita texto="Reservas con Órbita" /></div>

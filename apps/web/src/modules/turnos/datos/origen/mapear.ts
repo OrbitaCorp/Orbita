@@ -375,7 +375,8 @@ export function estadoDeApi(r: Pick<Reserva, 'estado' | 'fecha' | 'inicioMinutos
 export function turnoDeApi(r: Reserva, hoy: ISO, minutos: number): TurnoAgenda | null {
   const estado = estadoDeApi(r, hoy, minutos)
   if (!estado) return null
-  const nota = r.notaInterna ?? r.notas ?? undefined
+  // Las dos: la del cliente puede traer su dirección (turnos a domicilio) y una nota del equipo no la tapa.
+  const nota = [r.notas, r.notaInterna].filter(Boolean).join(' · ')
   return {
     id: r.id,
     recursoId: r.recursoId,

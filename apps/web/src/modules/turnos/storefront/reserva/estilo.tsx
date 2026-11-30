@@ -95,6 +95,7 @@ export const CSS_RESERVA = `
     opacity: 0; transform: scale(0.4); transition: opacity 180ms ease, transform 260ms cubic-bezier(0.3, 1.5, 0.5, 1); pointer-events: none; }
   [aria-checked="true"] > .tur-tilde { opacity: 1; transform: scale(1); }
   .tur-foto { position: relative; display: block; overflow: hidden; background: var(--color-surface-alt); }
+  .tur-inicial { display: grid; place-items: center; width: 100%; height: 100%; font-size: 40px; font-weight: 700; color: var(--color-text); background: var(--color-primary-bg); }
   .tur-foto > img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform 600ms var(--tur-ease); }
   .tur-marca { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px; border-radius: 999px; background: var(--color-primary); color: var(--color-on-primary);
     font-size: 11px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; }
@@ -109,6 +110,7 @@ export const CSS_RESERVA = `
   .tur-servicios { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 16px; }
   .tur-serv { display: grid; grid-template-rows: auto 1fr; height: 100%; }
   .tur-serv .tur-foto { height: 136px; border-radius: calc(var(--tur-r) - 2px) calc(var(--tur-r) - 2px) 0 0; }
+  .tur-serv[data-sin-foto="true"] { grid-template-rows: 1fr; }
   .tur-serv-cuerpo { display: flex; flex-direction: column; gap: 14px; padding: 16px 18px 18px; min-width: 0; }
   .tur-serv-nombre { font-size: 21px; font-weight: 700; line-height: 1.2; }
   .tur-serv-pie { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: auto; }
@@ -116,6 +118,7 @@ export const CSS_RESERVA = `
   @media (max-width: 600px) {
     .tur-servicios { gap: 12px; }
     .tur-serv { grid-template-rows: none; grid-template-columns: 96px minmax(0, 1fr); }
+    .tur-serv[data-sin-foto="true"] { grid-template-columns: minmax(0, 1fr); }
     .tur-serv .tur-foto { height: 100%; min-height: 112px; border-radius: calc(var(--tur-r) - 2px) 0 0 calc(var(--tur-r) - 2px); }
     .tur-serv-cuerpo { padding: 14px 14px 14px 16px; gap: 10px; }
     .tur-serv-nombre { font-size: 18px; }

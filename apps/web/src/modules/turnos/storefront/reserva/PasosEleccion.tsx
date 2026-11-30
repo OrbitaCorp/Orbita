@@ -5,6 +5,7 @@
 import { Clock, Shuffle, Star } from 'lucide-react'
 import { pesos, duracionTxt, horaTxt, semanaDeRecurso, type RubroTurnos, type Recurso } from '@/modules/turnos/datos'
 import { diasTxt, tramosDe, tramosFrase } from '@/modules/turnos/horario'
+import { inicialesDe, useSitioReal } from '../piezas'
 import { RETRATOS, type TemaNegocio } from '../tema'
 import { teclasRadio } from './acciones'
 import { esHoy, nombreDiaCorto, proximosDias, type Fecha } from './calendario'
@@ -15,18 +16,20 @@ const escalon = (i: number) => ({ ['--i' as string]: Math.min(i, 8) }) as React.
 // ─── Servicio ─────────────────────────────────────────────────────────────────
 
 export function PasoServicio({ rubro, t, elegido, onElegir }: { rubro: RubroTurnos; t: TemaNegocio; elegido: number | null; onElegir: (i: number) => void }) {
+  // De un negocio real no hay fotos de sus servicios ni se sabe cuál es el más pedido: no se inventan.
+  const real = useSitioReal()
   return (
     <div role="radiogroup" aria-label="Servicios" className="tur-servicios" onKeyDown={teclasRadio}>
       {rubro.servicios.map((s, i) => {
         const sel = elegido === i
         return (
           <button key={s.nombre} type="button" role="radio" aria-checked={sel} tabIndex={sel || (elegido === null && i === 0) ? 0 : -1}
-            className="tur-op tur-serv tur-entra" style={escalon(i)} onClick={() => onElegir(i)}>
+            className="tur-op tur-serv tur-entra" data-sin-foto={!!real} style={escalon(i)} onClick={() => onElegir(i)}>
             <Tilde />
-            <span className="tur-foto"><img src={t.galeria[i % t.galeria.length]} alt="" loading="lazy" /></span>
+            {!real && <span className="tur-foto"><img src={t.galeria[i % t.galeria.length]} alt="" loading="lazy" /></span>}
             <span className="tur-serv-cuerpo">
               {/* El segundo de la lista es el más pedido del negocio de ejemplo */}
-              {i === 1 && <span className="tur-marca" style={{ alignSelf: 'flex-start' }}><Star size={11} fill="currentColor" aria-hidden /> Más elegido</span>}
+              {!real && i === 1 && <span className="tur-marca" style={{ alignSelf: 'flex-start' }}><Star size={11} fill="currentColor" aria-hidden /> Más elegido</span>}
               <span className="tur-h tur-serv-nombre">{s.nombre}</span>
               <span className="tur-serv-pie">
                 <span className="tur-pill"><Clock size={13} aria-hidden /> {duracionTxt(s.duracion)}</span>
@@ -57,6 +60,8 @@ export function PasoRecurso({ rubro, t, recursos, duracion, elegido, onElegir, s
   const proximo = (r: Recurso, i: number) => { if (sinProximos) return undefined; const l = libresDe(semanaDeRecurso(r, t.horarios)); return l[Math.min(i, l.length - 1)] }
   const primero = sinProximos ? undefined : libresDe(t.horarios)[0]
   // Solo se aclara cuándo atiende quien no sigue el horario completo del negocio.
+  // Las fotos son de modelos: en un negocio real, la cara de un desconocido no puede ser la de quien atiende.
+  const real = useSitioReal()
   const cuandoAtiende = (r: Recurso) => [r.horario ? tramosFrase(tramosDe(r.horario)) : '', r.atiende.length < t.horarios.filter(([, h]) => h).length ? diasTxt(r.atiende).toLowerCase() : ''].filter(Boolean).join(' · ')
 
   return (
@@ -66,7 +71,7 @@ export function PasoRecurso({ rubro, t, recursos, duracion, elegido, onElegir, s
         className="tur-op tur-cualquiera tur-entra" onClick={() => onElegir('cualquiera')}>
         <Tilde />
         <span className="tur-cualquiera-caras" aria-hidden>
-          {persona
+          {persona && !real
             ? RETRATOS.slice(0, 3).map(f => <img key={f} src={f} alt="" />)
             : <span><Shuffle size={20} /></span>}
         </span>
@@ -92,7 +97,9 @@ export function PasoRecurso({ rubro, t, recursos, duracion, elegido, onElegir, s
               className="tur-op tur-rec tur-entra" style={escalon(i + 1)} onClick={() => onElegir(r.id)}>
               <Tilde />
               <span className="tur-foto" style={{ aspectRatio: persona ? '1 / 1' : '16 / 10' }}>
-                <img src={persona ? RETRATOS[i % RETRATOS.length] : t.galeria[i % t.galeria.length]} alt="" loading="lazy" />
+                {real
+                  ? <span className="tur-inicial tur-h" aria-hidden>{inicialesDe(r.nombre)}</span>
+                  : <img src={persona ? RETRATOS[i % RETRATOS.length] : t.galeria[i % t.galeria.length]} alt="" loading="lazy" />}
               </span>
               <span className="tur-rec-cuerpo">
                 <span className="tur-h" style={{ display: 'block', fontSize: 19, fontWeight: 700 }}>{r.nombre}</span>

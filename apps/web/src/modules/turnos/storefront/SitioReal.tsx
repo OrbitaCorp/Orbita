@@ -14,14 +14,17 @@
 // de la demo. La foto de portada es la del rubro hasta que el dueño pueda subir
 // la suya.
 //
+// Lo que el negocio no cargó no se muestra: en un sitio de verdad, nada se
+// completa con los datos de ejemplo (IdentidadDemo.real, en tema.ts).
+//
 // Todo se pide desde el navegador y sin sesión: el servidor manda la página con
-// el estado de carga, y el día es el de Argentina.
-import { useEffect, useState, type ReactNode } from 'react'
+// el estado de carga, y el día y la hora son los de Argentina.
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { EstiloReservas } from '@/design-system/reservas/estilo'
 import { getStorefrontConfig, type StorefrontConfigResponse } from '@/lib/storefront/api'
 import { rubroPorKey, type RubroTurnos } from '@/modules/turnos/datos'
 import type { IdentidadDemo, Modalidad } from '@/modules/turnos/datos/negocio'
-import { indicePanel } from '@/modules/turnos/datos/origen/mapear'
+import { ahoraArgentina, indicePanel } from '@/modules/turnos/datos/origen/mapear'
 import { cargarSitio, SitioApiProvider, type SitioApi } from './origenSitio'
 import { SitioRealProvider } from './piezas'
 import PaginaSimple from './PaginaSimple'
@@ -42,6 +45,7 @@ export function rubroDelSitio(base: RubroTurnos, tienda: Tienda, s: Pick<SitioAp
   const b = tienda.business
   const modalidades = modalidadesDelNegocio(b)
   const alta: IdentidadDemo = {
+    real: true,
     rubro: base.key,
     nombre: tienda.appearance?.storeName?.trim() || b.name,
     descripcion: tienda.appearance?.tagline?.trim() ?? '',
@@ -53,7 +57,7 @@ export function rubroDelSitio(base: RubroTurnos, tienda: Tienda, s: Pick<SitioAp
     ciudad: '',
     zonas: '',
     horarios: s.semana,
-    servicios: s.rubro.servicios.length ? s.rubro.servicios : base.servicios,
+    servicios: s.rubro.servicios,
     sena: s.rubro.sena,
   }
   return { ...s.rubro, alta, horarios: s.semana }
@@ -65,18 +69,29 @@ export function diaDeSemana(hoy: string): number {
   return indicePanel(String(new Date(Date.UTC(a, m - 1, d)).getUTCDay()))
 }
 
-interface Carga { rubro: RubroTurnos; hoy: number }
+/** El día y la hora de ahora en Argentina, como los leen las piezas del sitio. */
+const relojDelSitio = () => {
+  const { hoy, minutos } = ahoraArgentina()
+  return { hoy: diaDeSemana(hoy), ahora: minutos }
+}
 
 export default function SitioReal({ slug, rubro: rubroKey, pagina }: { slug: string; rubro: string; pagina: 'inicio' | 'reserva' }) {
-  const [carga, setCarga] = useState<Carga | null>(null)
+  const [carga, setCarga] = useState<RubroTurnos | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [vuelta, setVuelta] = useState(0)
+  // "Abierto ahora" se pone al día solo. Se dibuja recién con los datos cargados: el servidor no lo usa.
+  const [reloj, setReloj] = useState(relojDelSitio)
+  useEffect(() => {
+    const x = window.setInterval(() => setReloj(relojDelSitio()), 60_000)
+    return () => window.clearInterval(x)
+  }, [])
+  const contexto = useMemo(() => ({ slug, ...reloj }), [slug, reloj])
 
   useEffect(() => {
     let vigente = true
     const base = rubroPorKey(rubroKey)
     Promise.all([getStorefrontConfig(slug), cargarSitio(slug, base)]).then(
-      ([tienda, s]) => { if (vigente) { setCarga({ rubro: rubroDelSitio(base, tienda, s), hoy: diaDeSemana(s.hoy) }); setError(null) } },
+      ([tienda, s]) => { if (vigente) { setCarga(rubroDelSitio(base, tienda, s)); setError(null) } },
       e => { if (vigente) setError(e instanceof Error && e.message ? e.message : 'No pudimos cargar el sitio. Probá de nuevo en un rato.') },
     )
     return () => { vigente = false }
@@ -95,9 +110,9 @@ export default function SitioReal({ slug, rubro: rubroKey, pagina }: { slug: str
   if (!carga) return <Marco><p role="status" aria-live="polite" style={{ margin: 0, color: 'var(--color-muted)' }}>Cargando…</p></Marco>
 
   return (
-    <SitioRealProvider value={{ slug, hoy: carga.hoy }}>
+    <SitioRealProvider value={contexto}>
       <SitioApiProvider slug={slug}>
-        {pagina === 'reserva' ? <Reserva rubro={carga.rubro} /> : <PaginaSimple rubro={carga.rubro} />}
+        {pagina === 'reserva' ? <Reserva rubro={carga} /> : <PaginaSimple rubro={carga} />}
       </SitioApiProvider>
     </SitioRealProvider>
   )

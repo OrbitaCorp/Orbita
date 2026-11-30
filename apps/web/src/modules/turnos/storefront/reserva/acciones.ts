@@ -2,8 +2,7 @@
 // acciones que hacen algo de verdad en la demo, y las tres salen del navegador
 // (un archivo .ics, un link a Maps, un link a wa.me): no dependen de ninguna API.
 import { generarICS, descargarICS as bajarICS } from '@/lib/reservas/ics'
-import { iso } from '@/lib/reservas/fechas'
-import type { Fecha } from './calendario'
+import { isoDe, type Fecha } from './calendario'
 
 export const CODIGO_DEMO = 'ORB-4F7K'
 
@@ -14,13 +13,18 @@ export const CODIGO_DEMO = 'ORB-4F7K'
  * aunque el teléfono esté en otra zona), líneas plegadas y la URL del archivo
  * liberada después de la descarga (si se libera en el acto, Safari la corta).
  */
-export function descargarICS({ titulo, fecha, inicio, duracion, lugar }: { titulo: string; fecha: Fecha; inicio: number; duracion: number; lugar: string }) {
-  const dia = iso(2026, fecha.mes, fecha.dia)
+export function descargarICS({ titulo, fecha, inicio, duracion, lugar, codigo }: {
+  titulo: string; fecha: Fecha; inicio: number; duracion: number; lugar: string
+  /** El código de una reserva de verdad. Sin él es la demo, con su código y su "ahora" fijos. */
+  codigo?: string
+}) {
+  // isoDe y no el año escrito: el mes 13 es enero del año que viene.
+  const dia = isoDe(fecha)
   const contenido = generarICS([{
-    uid: `${CODIGO_DEMO}-${dia}-${inicio}@orbita.site`, titulo, lugar,
+    uid: `${codigo ?? CODIGO_DEMO}-${dia}-${inicio}@orbita.site`, titulo, lugar,
     inicio: { fecha: dia, minuto: inicio },
     fin: { fecha: dia, minuto: Math.min(inicio + duracion, 23 * 60 + 59) },
-  }], { nombre: titulo, ahora: new Date(Date.UTC(2026, 8, 26, 13, 40)) }) // el "ahora" de la demo: sábado 26/09 a las 10:40
+  }], { nombre: titulo, ahora: codigo ? new Date() : new Date(Date.UTC(2026, 8, 26, 13, 40)) }) // el "ahora" de la demo: sábado 26/09 a las 10:40
   bajarICS(contenido, 'turno.ics')
 }
 

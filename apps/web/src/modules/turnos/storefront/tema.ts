@@ -377,6 +377,25 @@ export function temaConIdentidad(t: TemaNegocio, rubro: RubroTurnos, id: Identid
   if (!id || id.rubro !== rubro.key) return t
   const modalidades = id.modalidades.length ? id.modalidades : t.modalidades
   const conLocal = modalidades.includes('local')
+  if (id.real) {
+    // Un dato de ejemplo en un sitio de verdad es información falsa: la persona
+    // le escribiría a un desconocido o iría a una dirección que no es.
+    return {
+      ...t,
+      propio: true,
+      nombre: id.nombre,
+      tagline: id.descripcion || `${rubro.label} con turnos online`,
+      instagram: '',
+      telefono: id.telefono,
+      logo: id.logo,
+      modalidades,
+      direccion: conLocal ? id.direccion : '',
+      barrio: id.ciudad,
+      zonas: id.zonas,
+      horarios: id.horarios,
+      nosotros: { ...t.nosotros, desde: 0 },
+    }
+  }
   return {
     ...t,
     propio: true,
