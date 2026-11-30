@@ -3,7 +3,7 @@
 // o varios) con sus paquetes y fechas libres; propiedades con su precio por
 // noche o por mes y el detalle de cada una (galería, comodidades, mapa y
 // calendario, o la fecha de entrada y los meses).
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/router'
 import { ArrowRight, BedDouble, Bath, DoorOpen, Users, Check, ChevronLeft, Clock, MapPin, CalendarCheck, Sparkles, MousePointerClick } from 'lucide-react'
@@ -17,10 +17,16 @@ import { linkWhatsApp, politicaCancelacion } from '../datos/textos'
 import { Campo, Modal, Selector } from '@/design-system/reservas/piezas'
 import Sitio, { Horarios, Mapa, lineaNoches } from './Sitio'
 import { useSitio } from './rutas'
+import { proximosLibres, soloLoQueViene, type HorariosDelSitio } from './horarios'
 
-interface P { negocio: NegocioAlquiler; reservas: Reserva[] }
+interface P {
+  negocio: NegocioAlquiler
+  reservas: Reserva[]
+  /** El sitio real por hora: los horarios de cada cancha como los da el servidor (horarios.ts). La demo los calcula. */
+  horarios?: HorariosDelSitio
+}
 
-export default function Home({ negocio, reservas }: P) {
+export default function Home({ negocio, reservas, horarios }: P) {
   const router = useRouter()
   const { ruta } = useSitio()
   const tipo = negocio.tipo
@@ -32,7 +38,7 @@ export default function Home({ negocio, reservas }: P) {
     <Sitio negocio={negocio} pagina="inicio" cta={{ texto: palabras.verbo, href: ruta('reserva', tipo) }}>
       <div className="als-cont">
         <Hero negocio={negocio} reservas={reservas} />
-        {tipo === 'cancha' && <Canchas negocio={negocio} reservas={reservas} />}
+        {tipo === 'cancha' && <Canchas negocio={negocio} reservas={reservas} horarios={horarios} />}
         {tipo === 'bloque' && <Salones negocio={negocio} reservas={reservas} />}
         {tipo === 'estadia' && <Propiedades negocio={negocio} />}
         <ComoFunciona negocio={negocio} />
@@ -105,11 +111,20 @@ function Encabezado({ id, titulo, bajada, accion }: { id: string; titulo: string
 
 // ─── Canchas ─────────────────────────────────────────────────────────────────
 
-function Canchas({ negocio, reservas }: P) {
+function Canchas({ negocio, reservas, horarios }: P) {
   const { ruta } = useSitio()
   const palabras = palabrasDe(negocio)
+  // Sitio real: los horarios de hoy de cada cancha se le piden al servidor al entrar (un pedido por cancha).
+  const pedirLosDeHoy = useEffectEvent(() => { if (horarios) for (const u of negocio.unidades) horarios.pedir(u.id, HOY) })
+  useEffect(() => { pedirLosDeHoy() }, [negocio.unidades.length])
   // Los próximos horarios libres de cada cancha: hoy lo que queda y, si no alcanza, mañana.
+  // En el sitio real, solo los de hoy según el servidor: si no queda ninguno (o todavía no llegaron), la
+  // tarjeta muestra "Más horarios" y nada más.
   const proximos = (unidadId: string) => {
+    if (horarios) {
+      const h = horarios.de(unidadId, HOY)
+      return h?.estado === 'listo' ? proximosLibres(soloLoQueViene(h.franjas, HOY, HOY, AHORA), 3).map(f => ({ fecha: HOY, m: f.inicio })) : []
+    }
     const out: { fecha: ISO; m: number }[] = []
     for (let d = 0; d < 3 && out.length < 3; d++) {
       const fecha = sumarDias(HOY, d)
@@ -437,14 +452,24 @@ function Ubicacion({ negocio }: { negocio: NegocioAlquiler }) {
   const { real } = useSitio()
   const donde = [negocio.direccion, negocio.ciudad].filter(Boolean).join(', ')
   const wa = linkWhatsApp(negocio.telefono, `Hola, te escribo desde la página de ${negocio.nombre}.`)
+  // Un negocio real por hora carga su dirección pero no sus coordenadas: sin mapa (caería en cualquier lado),
+  // con la dirección y un enlace para abrirla en Google Maps.
+  const sinMapa = real && negocio.tipo !== 'estadia'
   return (
     <section className="als-sec" aria-labelledby="als-ubicacion">
-      <Encabezado id="als-ubicacion" titulo="Dónde y cuándo" />
+      <Encabezado id="als-ubicacion" titulo={sinMapa && !donde ? 'Cuándo' : 'Dónde y cuándo'} />
       <div className="als-ubicacion">
-        <div>
-          <Mapa latLng={negocio.latLng} titulo={negocio.nombre} />
-          {donde && <p style={{ margin: '10px 0 0', fontSize: 14 }}><MapPin size={14} aria-hidden style={{ verticalAlign: '-2px' }} /> {donde}</p>}
-        </div>
+        {sinMapa ? (donde && (
+          <div>
+            <p style={{ margin: 0, fontSize: 15 }}><MapPin size={15} aria-hidden style={{ verticalAlign: '-2px' }} /> {donde}</p>
+            <a className="als-link" style={{ display: 'inline-flex', marginTop: 10 }} href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(donde)}`} target="_blank" rel="noopener noreferrer">Cómo llegar <ArrowRight size={15} aria-hidden /></a>
+          </div>
+        )) : (
+          <div>
+            <Mapa latLng={negocio.latLng} titulo={negocio.nombre} />
+            {donde && <p style={{ margin: '10px 0 0', fontSize: 14 }}><MapPin size={14} aria-hidden style={{ verticalAlign: '-2px' }} /> {donde}</p>}
+          </div>
+        )}
         <div>
           <h3 className="rv-h3" style={{ marginBottom: 8 }}>{negocio.tipo === 'estadia' ? 'Atención' : 'Horarios'}</h3>
           {negocio.tipo === 'estadia'
