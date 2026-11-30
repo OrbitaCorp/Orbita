@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { codigoDe } from '../../index'
 import type { Bloqueo as BloqueoApi, Config, Recurso, Reserva as ReservaApi, Servicio } from '@/lib/reservasApi/tipos'
 import {
-  alquileresDeConfig, aperturaDeHorario, bloqueosDeApi, bloqueosDeNoches, calendarioDeApi, clienteIdDe, direccionDeConfig, ingresoDeApi, publicoDeConfig, clientesDeReservas, estadoDeApi, fechaArgentina, negocioDeApi,
+  alquileresDeConfig, aperturaDeHorario, bloqueosDeApi, franjasDeApi, bloqueosDeNoches, calendarioDeApi, clienteIdDe, direccionDeConfig, ingresoDeApi, publicoDeConfig, clientesDeReservas, estadoDeApi, fechaArgentina, negocioDeApi,
   negocioDelSitio, propiedadDeApi, reservaDeApi, salonDeApi, tipoDeRecurso, tipoDeRubro, unidadDeApi,
 } from '../mapear'
 
@@ -316,6 +316,36 @@ describe('negocioDelSitio', () => {
     const { negocio } = negocioDelSitio({ tienda, config: config(), recursos: [alojamiento('p1'), recurso({ id: 'c1', tipo: 'CANCHA' })], noches: [] })
     expect(negocio.propiedades.map(p => p.id)).toEqual(['p1'])
     expect(negocio.unidades).toEqual([])
+  })
+})
+
+describe('el sitio de un negocio por hora', () => {
+  const tienda = { business: { name: 'Complejo', subdomain: 'complejo', subrubros: ['canchas'] }, appearance: null, contact: { whatsapp: '0000 15-0000' }, payment: null }
+
+  it('franjasDeApi: las franjas del servidor tal cual, libres si queda lugar', () => {
+    expect(franjasDeApi({ fecha: '2026-12-05', recursoId: 'c1', duracionMinutos: 60, cerrado: false, franjas: [{ inicioMinutos: 1200, finMinutos: 1260, libres: 1, cupo: 1, seguidas: 2 }, { inicioMinutos: 1260, finMinutos: 1320, libres: 0, cupo: 1 }] }))
+      .toEqual([{ inicio: 1200, fin: 1260, libre: true }, { inicio: 1260, fin: 1320, libre: false }])
+  })
+  it('un día cerrado no tiene franjas, aunque el servidor mande alguna', () => {
+    expect(franjasDeApi({ fecha: '2026-12-05', recursoId: 'c1', duracionMinutos: 60, cerrado: true, franjas: [{ inicioMinutos: 1200, finMinutos: 1260, libres: 1, cupo: 1 }] })).toEqual([])
+  })
+  it('arma el negocio con sus canchas, el turno que tienen, sus extras y el horario', () => {
+    const cancha = recurso({ id: 'c1', nombre: 'Cancha 1', precio: 60000, duracionMinutos: 90, pasoMinutos: 90, maximoSeguidos: 2, datos: { foto: '/c.jpg', extras: [{ id: 'luz', nombre: 'Luz', precio: 5000 }] } })
+    const { tipo, negocio } = negocioDelSitio({ tienda, config: config({ horario: { '1': [[540, 1440]] } }), recursos: [cancha], noches: [] })
+    expect(tipo).toBe('cancha')
+    expect(negocio.unidades).toEqual([{ id: 'c1', nombre: 'Cancha 1', detalle: '', tarifaHora: 40000, foto: '/c.jpg' }])
+    // El sitio no ve `datos` de la config: el turno y los extras salen de las canchas.
+    expect([negocio.duracionMin, negocio.pasoMin, negocio.maxFranjas]).toEqual([90, 90, 2])
+    expect(negocio.extras).toEqual([{ id: 'luz', nombre: 'Luz', precio: 5000 }])
+    expect(negocio.apertura).toEqual({ dias: [0], desde: 540, hasta: 1440 })
+  })
+  it('muestra la dirección que el negocio cargó en su panel', () => {
+    const { negocio } = negocioDelSitio({ tienda, config: { ...config(), publico: { direccion: 'Av. Brasil 120', telefono: '0000 15-1111' } }, recursos: [recurso({ id: 'c1' })], noches: [] })
+    expect(negocio.direccion).toBe('Av. Brasil 120')
+    expect(negocio.telefono).toBe('0000 15-1111')
+  })
+  it('sin dirección cargada queda vacía (el sitio no muestra dónde)', () => {
+    expect(negocioDelSitio({ tienda, config: config(), recursos: [recurso({ id: 'c1' })], noches: [] }).negocio.direccion).toBe('')
   })
 })
 

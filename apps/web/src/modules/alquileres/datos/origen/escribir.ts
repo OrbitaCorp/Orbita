@@ -270,6 +270,41 @@ export interface PedidoSitio {
   clave: string
 }
 
+/** Lo que un visitante completa para reservar un turno (uno o varios seguidos) de una cancha, una sala o un box. */
+export interface PedidoDeTurno {
+  unidadId: string
+  fecha: string
+  /** La hora de inicio, en minutos desde las 00:00. */
+  inicio: number
+  /** Cuánto dura en total: turnos × largo del turno. */
+  duracionMin: number
+  extras: string[]
+  nombre: string
+  telefono: string
+  email: string
+  notas: string
+  /** Un uuid por intento: si el pedido se repite (doble toque, reintento), el servidor devuelve la misma reserva. */
+  clave: string
+}
+
+/** El pedido de un turno como lo recibe POST /storefront/:slug/reservas/reservar. Sin precio: lo calcula el servidor. */
+export function pedidoDeTurnoDelSitio(p: PedidoDeTurno): Reservar {
+  const notas = p.notas.trim()
+  const email = p.email.trim()
+  return {
+    modulo: 'ALQUILERES',
+    recursoId: p.unidadId,
+    fecha: p.fecha,
+    inicioMinutos: p.inicio,
+    duracionMinutos: p.duracionMin,
+    ...(p.extras.length ? { extras: p.extras } : {}),
+    clave: p.clave,
+    cliente: { nombre: p.nombre.trim(), telefono: p.telefono.trim(), ...(email ? { email } : {}) },
+    ...(notas ? { notas } : {}),
+    datos: { canal: 'sitio' },
+  }
+}
+
 /**
  * El pedido de un visitante como lo recibe POST /storefront/:slug/reservas/reservar.
  * Sin precio: lo calcula el servidor. Cuántos vienen y por dónde llegó la

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Bloqueo as BloqueoApi, Recurso, Reserva as ReservaApi } from '@/lib/reservasApi/tipos'
 import { precioTurnosSeguidos } from '@/lib/reservas/precio'
 import { NEGOCIOS_DEMO, precioDelTurno, type Bloqueo, type Propiedad, type Reserva, type Unidad } from '../../index'
-import { bloqueoDeDia, bloqueoParaApi, calendarioParaApi, cambiosDeCanchas, cambiosDePropiedades, configDeCambio, horarioDeApertura, idDeBloqueo, pasosDeCambio, pedidoDeReserva, pedidoDelSitio, recursoDeCancha, recursoDePropiedad } from '../escribir'
+import { bloqueoDeDia, bloqueoParaApi, calendarioParaApi, cambiosDeCanchas, cambiosDePropiedades, configDeCambio, horarioDeApertura, idDeBloqueo, pasosDeCambio, pedidoDeReserva, pedidoDeTurnoDelSitio, pedidoDelSitio, recursoDeCancha, recursoDePropiedad } from '../escribir'
 import { aperturaDeHorario, bloqueosDeApi, propiedadDeApi, unidadDeApi } from '../mapear'
 
 const PROP: Propiedad = { ...NEGOCIOS_DEMO.estadia.propiedades[0], id: 'p1', nombre: 'Cabaña Arrayán', modalidad: 'noche', checkIn: 900, checkOut: 600, tarifa: { precioNoche: 85000, temporadas: [], finDeSemanaPct: 0, limpieza: 0, minNoches: 2 } }
@@ -281,5 +281,21 @@ describe('bloqueoDeDia: bloquear una cancha', () => {
   it('ida y vuelta: el bloqueo que crea el servidor (de 00:00 a 24:00 de Argentina) se lee como ese día', () => {
     const delServidor = { id: 'b1', modulo: 'ALQUILERES', recursoId: 'u1', inicio: '2026-12-05T03:00:00.000Z', fin: '2026-12-06T03:00:00.000Z', motivo: 'Lluvia', origen: 'DUENO' } as BloqueoApi
     expect(bloqueosDeApi([delServidor], ['u1'])[0]).toMatchObject({ id: 'b1', unidadId: 'u1', desde: '2026-12-05', hasta: '2026-12-06', motivo: 'Lluvia', origen: 'dueno' })
+  })
+})
+
+describe('pedidoDeTurnoDelSitio: un turno reservado desde el sitio', () => {
+  const turno = { unidadId: 'u1', fecha: '2026-12-05', inicio: 1260, duracionMin: 120, extras: ['luz'], nombre: ' Leo Paz ', telefono: ' 0000 55-0102 ', email: '', notas: '', clave: 'k1' }
+
+  it('va con el día, la hora, la duración total, los extras y la clave del intento; sin precio', () => {
+    const p = pedidoDeTurnoDelSitio(turno)
+    expect(p).toEqual({ modulo: 'ALQUILERES', recursoId: 'u1', fecha: '2026-12-05', inicioMinutos: 1260, duracionMinutos: 120, extras: ['luz'], clave: 'k1', cliente: { nombre: 'Leo Paz', telefono: '0000 55-0102' }, datos: { canal: 'sitio' } })
+    expect(p).not.toHaveProperty('precio')
+  })
+  it('sin extras no manda la lista; el email y la nota, solo si los escribieron', () => {
+    const p = pedidoDeTurnoDelSitio({ ...turno, extras: [], email: ' leo@ejemplo.com ', notas: ' Somos diez ' })
+    expect(p).not.toHaveProperty('extras')
+    expect(p.cliente).toEqual({ nombre: 'Leo Paz', telefono: '0000 55-0102', email: 'leo@ejemplo.com' })
+    expect(p.notas).toBe('Somos diez')
   })
 })
