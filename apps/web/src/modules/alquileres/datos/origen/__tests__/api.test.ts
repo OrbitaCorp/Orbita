@@ -14,7 +14,7 @@ vi.mock('@/lib/reservasApi/cliente', () => ({ panel }))
 vi.mock('../alquileresApi', () => ({ alquileresPanel }))
 vi.mock('@/lib/api', () => ({ panelGetBusiness }))
 
-import { DIAS_POR_PEDIDO, armarCarga, canchasDesfasadas, cargarApi, conReservas, escriturasDe, gananciasDe, hayQueRefrescar, modoDeRecarga, origenApi, reservasEntre, traerCrudo, tramosDeFechas } from '../api'
+import { DIAS_POR_PEDIDO, armarCarga, canchasDesfasadas, cargarApi, conReservas, crearRecargador, type Crudo, escriturasDe, gananciasDe, hayQueRefrescar, modoDeRecarga, origenApi, reservasEntre, traerCrudo, tramosDeFechas } from '../api'
 import { HechoConAviso } from '../aviso'
 import type { Bloqueo, Propiedad, Reserva as ReservaPanel } from '../../index'
 
@@ -737,5 +737,88 @@ describe('ganancias de Airbnb en el panel real', () => {
     await gananciasDe(datos, recargar)!.borrar()
     expect(alquileresPanel.borrarLoDeAirbnb).toHaveBeenCalledTimes(1)
     expect(recargar).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('el recargador del panel: qué se aplica y cuándo se vuelven a montar los formularios', () => {
+  /** Un panel de canchas ya cargado, con el reloj y la API en manos del test. */
+  async function conRecargador() {
+    panelGetBusiness.mockResolvedValue({ id: 'b', name: 'Complejo', subdomain: 'complejo', description: null, industry: 'alquileres', subrubros: ['canchas'] })
+    panel.recursos.mockResolvedValue([recurso({ id: 'c1', tipo: 'CANCHA', nombre: 'Cancha 1', precio: 40000 })])
+    const inicial = await traerCrudo('2026-11-23')
+    let ahora = 1_000_000
+    const aplicar = vi.fn<(c: Crudo, o: { remontar: boolean }) => void>()
+    const traer = vi.fn<(reservas?: Reserva[]) => Promise<Crudo>>(async reservas => ({ ...inicial, reservasApi: reservas ?? inicial.reservasApi }))
+    const r = crearRecargador({ traer, ahora: () => ahora, aplicar })
+    r.empezar(inicial)
+    return { r, aplicar, traer, inicial, pasan: (ms: number) => { ahora += ms } }
+  }
+  const unaReserva = (id: string) => ({ id, recursoId: 'c1', estado: 'CONFIRMADA' }) as unknown as Reserva
+
+  it('después de guardar, los formularios se vuelven a montar con lo que quedó', async () => {
+    const { r, aplicar, traer, inicial } = await conRecargador()
+    await r.recargar({ sinReservas: true })
+    expect(traer).toHaveBeenCalledWith(inicial.reservasApi)
+    expect(aplicar).toHaveBeenLastCalledWith(expect.anything(), { remontar: true })
+  })
+
+  it('el refresco al volver a la pestaña trae todo pero NO vuelve a montar los formularios: lo que el dueño está escribiendo no se pierde', async () => {
+    const { r, aplicar, traer, pasan } = await conRecargador()
+    pasan(3 * 60_000)
+    await r.recargar({ sinRemontar: true })
+    expect(traer).toHaveBeenCalledWith()
+    expect(aplicar).toHaveBeenCalledTimes(1)
+    expect(aplicar).toHaveBeenLastCalledWith(expect.anything(), { remontar: false })
+  })
+
+  it('dice cuánto hace de la última carga completa, si ya cargó y si hay una recarga en curso', async () => {
+    const { r, traer, pasan } = await conRecargador()
+    pasan(90_000)
+    expect(r.estado()).toEqual({ cargado: true, msDesdeLaCompleta: 90_000, ocupado: false })
+    let soltar: (c: Crudo) => void = () => undefined
+    traer.mockImplementationOnce(() => new Promise<Crudo>(ok => { soltar = ok }))
+    const enCurso = r.recargar()
+    expect(r.estado().ocupado).toBe(true)
+    soltar((await conRecargador()).inicial)
+    await enCurso
+    expect(r.estado()).toMatchObject({ ocupado: false, msDesdeLaCompleta: 0 })
+  })
+
+  it('una recarga vieja que llega tarde no pisa lo que se escribió después', async () => {
+    const { r, aplicar, traer, inicial, pasan } = await conRecargador()
+    pasan(3 * 60_000)
+    let soltar: (c: Crudo) => void = () => undefined
+    traer.mockImplementationOnce(() => new Promise<Crudo>(ok => { soltar = ok }))
+    // El refresco al volver a la pestaña sale...
+    const refresco = r.recargar({ sinRemontar: true })
+    // ...y antes de que llegue se agenda un turno (después de más de dos minutos, eso también trae todo).
+    await r.recargar({ reservas: [unaReserva('nueva')] })
+    expect(aplicar).toHaveBeenCalledTimes(1)
+    // Llega el refresco, con lo que había antes del turno: se descarta.
+    soltar(inicial)
+    await refresco
+    expect(aplicar).toHaveBeenCalledTimes(1)
+  })
+
+  it('si una recarga que iba a volver a montar los formularios queda tapada por otra, la que se aplica los monta igual', async () => {
+    const { r, aplicar, traer, inicial, pasan } = await conRecargador()
+    let soltar: (c: Crudo) => void = () => undefined
+    traer.mockImplementationOnce(() => new Promise<Crudo>(ok => { soltar = ok }))
+    // Se guardó la config: su recarga (que monta de nuevo los formularios, con los ids que puso la API) está en camino...
+    const trasGuardar = r.recargar({ sinReservas: true })
+    // ...y en el medio entra el refresco silencioso, que termina primero.
+    pasan(3 * 60_000)
+    await r.recargar({ sinRemontar: true })
+    expect(aplicar).toHaveBeenLastCalledWith(expect.anything(), { remontar: true })
+    soltar(inicial)
+    await trasGuardar
+    expect(aplicar).toHaveBeenCalledTimes(1)
+  })
+
+  it('un turno recién agendado en un negocio por hora se aplica sin pedirle nada a la API', async () => {
+    const { r, aplicar, traer } = await conRecargador()
+    await r.recargar({ reservas: [unaReserva('nueva')] })
+    expect(traer).not.toHaveBeenCalled()
+    expect(aplicar.mock.calls[0][0].reservasApi.map(x => x.id)).toEqual(['nueva'])
   })
 })

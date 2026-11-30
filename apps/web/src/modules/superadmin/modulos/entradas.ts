@@ -4477,7 +4477,7 @@ ${comoQuedo('alquileres', ['Canchas, en el panel real · 1280', 'canchas-panel-r
 - **Sin mapa:** un negocio por hora carga su dirección (en Horarios) pero no sus coordenadas. El sitio muestra la dirección con un enlace para abrirla en Google Maps.
 - **El flujo es el de la demo** (primero la cancha, después el día y el horario). Buscar por horario entre todas las canchas queda para la etapa siguiente.
 
-**Lo que salió al mirar las capturas.** La portada decía "56 horarios libres hoy" con el día bloqueado: ese número se calculaba en el navegador. Ahora sale del servidor (ese día dice 0), y hasta saberlo muestra los días que abre. Y "Cómo funciona" hablaba de confirmar pagando la seña: se corrigió para el sitio real.
+**Lo que salió al mirar las capturas.** La portada decía "56 horarios libres hoy" con el día bloqueado: ese número se calculaba en el navegador. Ahora sale del servidor (ese día dice 0), y hasta saberlo muestra los días que abre. Y "Cómo funciona" hablaba de confirmar pagando la seña: se corrigió para el sitio real. Y la revisión final marcó que el refresco del panel al volver a la pestaña volvía a montar los formularios, con lo que se perdía lo que el dueño estaba escribiendo: ahora trae los datos sin tocar los formularios, y una recarga vieja que llega tarde no pisa lo que se guardó después.
 
 **Lo que no entra todavía:** buscar por horario, reprogramar desde Mi reserva, la seña online, los precios por horario (C3) y el sitio de los salones.
 

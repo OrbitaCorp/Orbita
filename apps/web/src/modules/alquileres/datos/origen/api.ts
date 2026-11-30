@@ -25,7 +25,7 @@
 // las reglas (cómo se arma un turno, hasta cuándo se cancela), la seña, turnos
 // a mano y días bloqueados. El turno y los extras son del negocio: viven en
 // la config y se copian a cada cancha. Los salones todavía no escriben.
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useState } from 'react'
 // panelGetBusiness y no getBusiness: getBusiness manda el token del alta (onboarding), no el de la sesión del panel.
 import { panelGetBusiness } from '@/lib/api'
 import { panel } from '@/lib/reservasApi/cliente'
@@ -238,8 +238,57 @@ export const hayQueRefrescar = (visible: boolean, msDesdeLaCompleta: number, car
  * Volver a traer el panel después de escribir. Sin opciones, todo.
  * - `sinReservas`: lo guardado no toca las reservas, así que no se vuelven a pedir.
  * - `reservas`: las reservas que esta escritura cambió, como las devolvió la API: se cambian en el lugar.
+ * - `sinRemontar`: no se guardó nada (el refresco al volver a la pestaña): los formularios no se vuelven a
+ *   montar, así lo que el dueño está escribiendo no se pierde.
  */
-export type Traer = (o?: { sinReservas?: boolean; reservas?: ReservaApi[] }) => Promise<void>
+export type Traer = (o?: { sinReservas?: boolean; reservas?: ReservaApi[]; sinRemontar?: boolean }) => Promise<void>
+
+/**
+ * Lo que decide qué se vuelve a pedir después de cada escritura y qué se aplica cuando llega. Vive afuera del
+ * hook para poder probarlo. Cuida dos cosas:
+ * - Una recarga vieja que llega tarde no pisa lo que se aplicó después (cada una tiene su turno; vale la última).
+ * - Los formularios se vuelven a montar (`remontar`) solo si hubo una escritura: con una cancha recién creada
+ *   hace falta, para que tome el id que le puso la API; con el refresco silencioso no, para no borrar lo tipeado.
+ *   Si una recarga que lo pedía queda tapada por otra, la que se aplica lo hace igual.
+ */
+export function crearRecargador(d: { traer: (reservasYaTraidas?: ReservaApi[]) => Promise<Crudo>; ahora: () => number; aplicar: (c: Crudo, o: { remontar: boolean }) => void }) {
+  let crudo: Crudo | null = null
+  let ultimaCompleta = 0
+  let turno = 0
+  let enCurso = 0
+  let faltaRemontar = false
+  const recargar: Traer = async o => {
+    const mio = ++turno
+    if (!o?.sinRemontar) faltaRemontar = true
+    enCurso++
+    try {
+      const antes = crudo
+      const modo = modoDeRecarga(o, antes?.tipo ?? null, d.ahora() - ultimaCompleta)
+      let nuevo: Crudo
+      if (modo === 'completa' || !antes) {
+        nuevo = await d.traer()
+        if (mio !== turno) return
+        ultimaCompleta = d.ahora()
+      } else {
+        const reservas = conReservas(antes.reservasApi, o?.reservas ?? [])
+        nuevo = modo === 'local' ? { ...antes, reservasApi: reservas } : await d.traer(reservas)
+        if (mio !== turno) return
+      }
+      crudo = nuevo
+      const remontar = faltaRemontar
+      faltaRemontar = false
+      d.aplicar(nuevo, { remontar })
+    } finally {
+      enCurso--
+    }
+  }
+  return {
+    /** Llegó la primera carga. */
+    empezar(c: Crudo) { crudo = c; ultimaCompleta = d.ahora() },
+    recargar,
+    estado: () => ({ cargado: crudo !== null, msDesdeLaCompleta: d.ahora() - ultimaCompleta, ocupado: enCurso > 0 }),
+  }
+}
 
 /**
  * Varias escrituras seguidas que forman un solo "guardar". Si falla la primera,
@@ -458,39 +507,30 @@ export const origenApi: OrigenAlquileres = {
     const [estado, setEstado] = useState<{ datos: CargaApi | null; error: string | null }>({ datos: null, error: null })
     const [intento, setIntento] = useState(0)
     const cargar = useEffectEvent(() => traerCrudo(hoyReal()))
-    // Lo que trajo la última carga, sin traducir, y cuándo fue la última completa: con eso, después de
-    // escribir se vuelve a pedir solo lo que hace falta (modoDeRecarga).
-    const crudo = useRef<Crudo | null>(null)
-    const ultimaCompleta = useRef(0)
+    // Después de escribir se trae de nuevo sin pasar por la silueta (lo que hay sigue a la vista), y solo lo
+    // que hace falta. `version` sube cuando los formularios tienen que volver a montarse con lo guardado.
+    const [version, setVersion] = useState(0)
+    const [recargador] = useState(() => crearRecargador({
+      traer: reservas => traerCrudo(hoyReal(), reservas),
+      ahora: () => Date.now(),
+      aplicar: (c, o) => { setEstado({ datos: armarCarga(c), error: null }); if (o.remontar) setVersion(v => v + 1) },
+    }))
     useEffect(() => {
       let vivo = true
       cargar().then(
-        c => { if (vivo) { crudo.current = c; ultimaCompleta.current = Date.now(); setEstado({ datos: armarCarga(c), error: null }) } },
+        c => { if (vivo) { recargador.empezar(c); setEstado({ datos: armarCarga(c), error: null }) } },
         (e: unknown) => { if (vivo) setEstado({ datos: null, error: mensajeDe(e) }) },
       )
       return () => { vivo = false }
-    }, [intento])
+    }, [intento, recargador])
     const reintentar = useCallback(() => { setEstado({ datos: null, error: null }); setIntento(n => n + 1) }, [])
-    // Después de escribir: se trae de nuevo sin pasar por la silueta (lo que hay sigue a la vista).
-    const [version, setVersion] = useState(0)
-    const recargar = useCallback<Traer>(async o => {
-      const antes = crudo.current
-      const modo = modoDeRecarga(o, antes?.tipo ?? null, Date.now() - ultimaCompleta.current)
-      let nuevo: Crudo
-      if (modo === 'completa' || !antes) {
-        nuevo = await traerCrudo(hoyReal())
-        ultimaCompleta.current = Date.now()
-      } else {
-        const reservas = conReservas(antes.reservasApi, o?.reservas ?? [])
-        nuevo = modo === 'local' ? { ...antes, reservasApi: reservas } : await traerCrudo(hoyReal(), reservas)
-      }
-      crudo.current = nuevo
-      setEstado({ datos: armarCarga(nuevo), error: null })
-      setVersion(v => v + 1)
-    }, [])
-    // Al volver a la pestaña después de un rato: se trae todo de nuevo, sin silueta. Si falla, queda lo que había.
+    const recargar = recargador.recargar
+    // Al volver a la pestaña después de un rato: se trae todo de nuevo, sin silueta y sin volver a montar los
+    // formularios (lo que el dueño esté escribiendo queda). Si ya hay una recarga en curso, no hace falta. Si
+    // falla, queda lo que había.
     const alVolver = useEffectEvent(() => {
-      if (hayQueRefrescar(document.visibilityState === 'visible', Date.now() - ultimaCompleta.current, crudo.current !== null)) void recargar().catch(() => undefined)
+      const e = recargador.estado()
+      if (!e.ocupado && hayQueRefrescar(document.visibilityState === 'visible', e.msDesdeLaCompleta, e.cargado)) void recargar({ sinRemontar: true }).catch(() => undefined)
     })
     useEffect(() => {
       const escuchar = () => alVolver()
