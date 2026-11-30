@@ -40,9 +40,10 @@ interface Props {
   beneficios: BeneficiosCuenta
   /**
    * Con la API: el código de la reserva de verdad, si la seña se paga después, si el negocio
-   * todavía la tiene que confirmar, su enlace personal (token) y a qué email se mandó el aviso.
+   * todavía la tiene que confirmar, su enlace personal (token), a qué email se mandó el aviso
+   * y si quedó guardada en la cuenta de quien reservó.
    */
-  real?: { codigo: string; senaAPagar: number; pendiente: boolean; token?: string; email?: string }
+  real?: { codigo: string; senaAPagar: number; pendiente: boolean; token?: string; email?: string; guardada?: boolean }
 }
 
 export function Confirmacion({ rubro, t, servicio, fecha, inicio, duracion, recurso, nombre, precio, sena, recordatorio, lugar, domicilio, cuenta, beneficios, real }: Props) {
@@ -200,6 +201,11 @@ export function Confirmacion({ rubro, t, servicio, fecha, inicio, duracion, recu
               ? miTurno && <Link href={miTurno} className="tur-enlace">Ver mi turno <ArrowRight size={15} aria-hidden /></Link>
               : <Link href={ruta('mis-turnos', rubro.key, { forma })} className="tur-enlace">Gestioná tus turnos <ArrowRight size={15} aria-hidden /></Link>}
           </p>
+          {sitio && real?.guardada && (
+            <p role="status" style={{ margin: 0, fontSize: 15, color: 'var(--color-body)', textAlign: 'center' }}>
+              Quedó guardado en tu cuenta. <Link href={ruta('mis-turnos', rubro.key)} className="tur-enlace">Mis turnos</Link>
+            </p>
+          )}
           <FirmaOrbita />
         </div>
       </div>

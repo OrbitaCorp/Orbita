@@ -16,7 +16,7 @@ import { mensajeDeError } from '@/lib/api'
 import type {
   AnotadaEnEspera, AnotarseEnEspera, Bloqueo, CalendarioExterno, CambioDeEstado, Cancelar, ConectarCalendario, Config, ConfigPublica, Confirmar, CrearBloqueo, CrearDesdePanel,
   DisponibilidadDia, DisponibilidadRango, Espera, FiltroAgenda, GuardarConfig, GuardarRecurso, GuardarServicio, Historial, MiEspera,
-  MiReserva, Modulo, Noches, Pago, Paginado, Recurso, Reprogramar, Reserva, ReservaConToken, Reservar, Resumen, Retener, SenaAlCancelar,
+  MiReserva, MisReservas, Modulo, Noches, Pago, Paginado, Recurso, Reprogramar, Reserva, ReservaConToken, Reservar, Resumen, Retener, SenaAlCancelar,
   Servicio,
 } from './tipos'
 
@@ -77,6 +77,14 @@ async function delPanel<T>(path: string, init: RequestInit = {}): Promise<T> {
 async function delSitio<T>(slug: string, path: string, init: RequestInit = {}): Promise<T> {
   const headers = { 'Content-Type': 'application/json', ...(init.headers as Record<string, string> | undefined) }
   return leer<T>(await fetch(`${API_BASE}/storefront/${encodeURIComponent(slug)}/reservas${path}`, { ...init, headers }))
+}
+
+/**
+ * El sitio con la sesión del cliente. Solo para las rutas que la exigen: sin
+ * sesión contestan 401, y así un acceso vencido se renueva y se reintenta.
+ */
+async function delCliente<T>(slug: string, path: string, init: RequestInit = {}): Promise<T> {
+  return leer<T>(await authedFetch(`${API_BASE}/storefront/${encodeURIComponent(slug)}/reservas${path}`, init))
 }
 
 // ─── Panel ───────────────────────────────────────────────────────────────────
@@ -176,6 +184,11 @@ export const sitio = (slug: string) => ({
   miReserva: (token: string) => delSitio<MiReserva>(slug, `/mi/${token}`),
   cancelar: (token: string, datos: Cancelar = {}) => delSitio<Cancelada>(slug, `/mi/${token}/cancelar`, json(datos)),
   reprogramar: (token: string, datos: Reprogramar) => delSitio<Reserva>(slug, `/mi/${token}/reprogramar`, json(datos)),
+
+  /** "Mis turnos": las reservas guardadas en la cuenta. Con la sesión del cliente; sin ella, 401. */
+  mias: (p: { modulo: Modulo; pagina?: number }) => delCliente<MisReservas>(slug, `/mias${query(p)}`),
+  /** Guarda esta reserva en la cuenta. Con la sesión del cliente. Repetirlo no falla; si ya es de otra cuenta, 409. */
+  guardar: (token: string) => delCliente<{ guardada: true }>(slug, `/mi/${token}/guardar`, { method: 'POST' }),
 
   /** Guardá el `token` de la respuesta: viene una sola vez. Si la persona ya esperaba ese horario llega `yaEstaba: true` y `token: null`. */
   anotarseEnEspera: (datos: AnotarseEnEspera) => delSitio<AnotadaEnEspera>(slug, '/espera', json(datos)),

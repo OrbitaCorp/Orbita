@@ -96,6 +96,16 @@ mira la restricción de exclusión de la base.
 | `POST reservar` | En un paso: lo de retener + `cliente` |
 | `GET mi/:token` | La reserva, su `politica` (qué puede hacer ahora y hasta cuándo), el recurso y el negocio |
 | `POST mi/:token/cancelar` · `POST mi/:token/reprogramar` | Según la política del negocio |
+| `GET mias?modulo=&pagina=` | **Exige la sesión de un cliente de ese negocio** (401 sin ella). Las reservas que guardó en su cuenta: `{ proximas, anteriores, hayMas }` (anteriores, de a 20). Sin notas ni datos de contacto |
+| `POST mi/:token/guardar` | **Exige la sesión.** Guarda esa reserva en la cuenta (`cuentaId`). Repetirlo no falla; si ya la guardó otra cuenta, 409 |
+
+**Dos columnas distintas.** `clienteId` es la ficha del negocio: se busca por email o teléfono y
+puede ser de otra persona (un teléfono compartido alcanza). Sirve para la agenda, **nunca para
+decidir quién ve una reserva**. Para eso está `cuentaId`, que se escribe en un solo lugar
+(`guardarEnCuenta`) y pide las dos pruebas: el token (la reserva es suya) y la sesión (la cuenta).
+
+| Ruta | Qué hace |
+|---|---|
 | `POST espera` · `GET espera/:token` · `DELETE espera/:token` | Lista de espera de una sesión llena. `POST` pide `cliente` con nombre y un teléfono o un email, y devuelve `{ id, token, yaEstaba, estado, posicion, inicio, fin }`: `token` es el enlace personal y viene solo la primera vez (`null` si `yaEstaba`). `DELETE` de alguien que ya tomó su lugar es 409 (lo que queda es cancelar la reserva) |
 
 ### Panel (`/api/v1/reservas`, token de miembro)

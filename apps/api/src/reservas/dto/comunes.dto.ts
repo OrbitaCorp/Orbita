@@ -40,6 +40,12 @@ export class ModuloQueryDto {
   modulo!: ReservaModulo;
 }
 
+/** "Mis turnos": el módulo y la página de las anteriores (las próximas vienen siempre). */
+export class MisReservasQueryDto extends ModuloQueryDto {
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(500)
+  pagina?: number;
+}
+
 /** Datos de contacto de quien reserva: el nombre es obligatorio y hace falta un teléfono o un email para avisarle. */
 export class ClienteDto {
   @Transform(recortarObligatorio)

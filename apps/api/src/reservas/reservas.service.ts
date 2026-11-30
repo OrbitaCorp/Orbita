@@ -14,7 +14,7 @@ import { diasEntre, esFecha, fechaYMinutos, instante } from './dominio/tiempo';
 import { generarCodigo, generarToken } from './dominio/codigos';
 import { tomarRecurso as tomarFilaDelRecurso, type FilaRecurso } from './candado';
 import type { PedidoReservaDto } from './dto/reservas.dto';
-import { PoliticaDto } from './reservas.types';
+import { miReservaDto, MisReservasDto, PoliticaDto } from './reservas.types';
 
 type Db = Prisma.TransactionClient | PrismaService;
 
@@ -69,6 +69,9 @@ const MENSAJE_TRABA: Record<Exclude<TrabaDeLugar, 'pausado'>, string> = {
 };
 
 const INTENTOS_CODIGO = 5;
+/** "Mis turnos": cuántas próximas se muestran como mucho, y cuántas anteriores por página. */
+const PROXIMAS_MAXIMAS = 50;
+const ANTERIORES_POR_PAGINA = 20;
 const HORA_MS = 3_600_000;
 const MAX_DIAS_LISTADO = 93;
 
@@ -282,6 +285,48 @@ export class ReservasService {
     return this.crear(businessId, pedido, {
       estado: config.confirmacion === 'MANUAL' ? 'PENDIENTE' : 'CONFIRMADA', origen: 'TIENDA', actor: 'CLIENTE', clave, cliente, notas, clienteId,
     }, ahora);
+  }
+
+  /**
+   * "Mis turnos": las reservas que esta cuenta guardó. Mira `cuentaId` y no
+   * `clienteId`: esa es la ficha que se busca por email o teléfono, y mostrar
+   * por ella le dejaría ver a una persona la reserva de otra (un teléfono
+   * compartido alcanza). Va solo lo que hace falta para la lista: ni notas ni
+   * datos de contacto; el detalle se abre con el enlace personal (token).
+   */
+  async misReservas(businessId: string, cuentaId: string, modulo: ReservaModulo, pagina = 1, ahora = new Date()): Promise<MisReservasDto> {
+    const base = { businessId, cuentaId, modulo };
+    const include = { recurso: { select: { nombre: true } } };
+    const saltar = (pagina - 1) * ANTERIORES_POR_PAGINA;
+    const [proximas, anteriores] = await Promise.all([
+      this.prisma.reserva.findMany({ where: { ...base, estado: { in: ['CONFIRMADA', 'PENDIENTE'] }, fin: { gte: ahora } }, include, orderBy: { inicio: 'asc' }, take: PROXIMAS_MAXIMAS }),
+      this.prisma.reserva.findMany({
+        where: { ...base, OR: [{ estado: { in: ['COMPLETADA', 'CANCELADA', 'AUSENTE'] } }, { estado: { in: ['CONFIRMADA', 'PENDIENTE'] }, fin: { lt: ahora } }] },
+        include, orderBy: [{ inicio: 'desc' }, { id: 'desc' }], skip: saltar, take: ANTERIORES_POR_PAGINA + 1,
+      }),
+    ]);
+    return {
+      proximas: proximas.map((r) => miReservaDto(r, r.recurso.nombre)),
+      anteriores: anteriores.slice(0, ANTERIORES_POR_PAGINA).map((r) => miReservaDto(r, r.recurso.nombre)),
+      hayMas: anteriores.length > ANTERIORES_POR_PAGINA,
+    };
+  }
+
+  /**
+   * Guarda una reserva en la cuenta de quien tiene la sesión. El token prueba
+   * que la reserva es suya y la sesión, de qué cuenta es: hacen falta las dos.
+   * La primera cuenta que la guarda se la queda; repetirlo no falla.
+   */
+  async guardarEnCuenta(businessId: string, token: string, cuentaId: string): Promise<{ guardada: true }> {
+    const r = await this.porTokenOFalla(businessId, token);
+    if (r.cuentaId === cuentaId) return { guardada: true };
+    if (r.estado === 'RETENIDA' || r.estado === 'VENCIDA') throw new ConflictException('Esta reserva no se terminó: no hay nada para guardar.');
+    const cambio = await this.prisma.reserva.updateMany({ where: { id: r.id, businessId, cuentaId: null }, data: { cuentaId } });
+    if (cambio.count === 0) {
+      const actual = await this.porTokenOFalla(businessId, token);
+      if (actual.cuentaId !== cuentaId) throw new ConflictException('Esta reserva ya está guardada en otra cuenta.');
+    }
+    return { guardada: true };
   }
 
   /** Sitio, paso 2: la retenida pasa a firme (o a pendiente si el negocio confirma a mano) con los datos de la persona. */

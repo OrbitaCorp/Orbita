@@ -1,8 +1,9 @@
-import { Body, Controller, Delete, Get, Header, NotFoundException, Param, Post, Query, UnprocessableEntityException } from '@nestjs/common';
+import { Body, Controller, Delete, ForbiddenException, Get, Header, NotFoundException, Param, Post, Query, UnprocessableEntityException } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { Public } from '../common/decorators/public.decorator';
 import { OptionalAuth } from '../common/decorators/optional-auth.decorator';
 import { CurrentBusiness } from '../common/decorators/current-business.decorator';
+import { assertCustomerContext } from '../common/utils/assert-customer-context';
 import { AuthContext } from '../common/types/auth-context.type';
 import { PrismaService } from '../prisma/prisma.service';
 import { StorefrontService } from '../storefront/storefront.service';
@@ -11,7 +12,7 @@ import { DisponibilidadService } from './disponibilidad.service';
 import { ReservasService } from './reservas.service';
 import { ReservasCalendariosService } from './calendarios/reservas-calendarios.service';
 import { esToken } from './dominio/codigos';
-import { ModuloQueryDto } from './dto/comunes.dto';
+import { MisReservasQueryDto, ModuloQueryDto } from './dto/comunes.dto';
 import {
   AnotarseEnEsperaDto, CancelarDto, ConfirmarRetenidaDto, DisponibilidadQueryDto, DisponibilidadRangoQueryDto, ReprogramarDto, ReservarDto, RetenerDto,
 } from './dto/reservas.dto';
@@ -159,6 +160,33 @@ export class ReservasPublicoController {
     return { ...reservaDto(r, { panel: false }), token: r.tokenAcceso };
   }
 
+  // ─── Mis turnos (con la sesión del cliente) ───────────────────────────────
+  // Sin @Public() ni @OptionalAuth(): sin sesión es un 401, que es lo que hace
+  // que el sitio renueve un acceso vencido en vez de seguir como anónimo.
+
+  /** La cuenta de la sesión, si es un cliente de ESTE negocio. */
+  private cuentaDe(ctx: AuthContext, businessId: string): string {
+    const { customerId, businessId: suyo } = assertCustomerContext(ctx);
+    if (suyo !== businessId) throw new ForbiddenException('Tu cuenta es de otro negocio.');
+    return customerId;
+  }
+
+  /** Las reservas que el cliente guardó en su cuenta. Como "mi reserva", se ven aunque el negocio esté pausado. */
+  @Get('mias')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  async mias(@Param('slug') slug: string, @CurrentBusiness() ctx: AuthContext, @Query() q: MisReservasQueryDto) {
+    const businessId = await this.storefront.resolveBusinessId(slug);
+    return this.reservas.misReservas(businessId, this.cuentaDe(ctx, businessId), q.modulo, q.pagina);
+  }
+
+  /** Guarda en la cuenta de la sesión la reserva de este enlace personal. */
+  @Post('mi/:token/guardar')
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  async guardar(@Param('slug') slug: string, @Param('token') token: string, @CurrentBusiness() ctx: AuthContext) {
+    const businessId = await this.storefront.resolveBusinessId(slug);
+    return this.reservas.guardarEnCuenta(businessId, this.token(token), this.cuentaDe(ctx, businessId));
+  }
+
   // ─── Mi reserva ───────────────────────────────────────────────────────────
 
   @Get('mi/:token')
@@ -176,6 +204,8 @@ export class ReservasPublicoController {
       politica: this.reservas.politica(r, config, new Date()),
       recurso,
       negocio: { nombre: negocio?.name ?? '' },
+      // Si alguna cuenta la guardó (nunca cuál): el enlace lo abre cualquiera que lo tenga.
+      guardada: !!r.cuentaId,
     };
   }
 

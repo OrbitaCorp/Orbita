@@ -1,12 +1,12 @@
-// El sitio público de un negocio real de Turnos: <slug>.orbita.site y su
-// /reserva (el enlace de cada turno, /mi-turno/<token>, va aparte: MiTurno.tsx).
+// El sitio público de un negocio real de Turnos: <slug>.orbita.site, su
+// /reserva y su /mis-turnos (el enlace de cada turno, /mi-turno/<token>, va aparte: MiTurno.tsx).
 // Son las mismas pantallas de la demo con los datos del negocio en vez de los
 // de ejemplo, como en Alquileres (modules/alquileres/storefront/SitioReal.tsx):
 //
 //   la marca      nombre, logo, descripción y WhatsApp de la config de su tienda
 //   dónde atiende local (con la dirección de su sucursal) o a domicilio
 //   la agenda     horario, seña, servicios y agendas de la API de reservas
-//   los links     los de su subdominio (useRuta, piezas.tsx), sin "Mis turnos"
+//   los links     los de su subdominio (useRuta, piezas.tsx)
 //
 // Por ahora el sitio es la página simple (portada con el botón de reservar).
 // El sitio completo (equipo, galería, opiniones) todavía arma su portada con
@@ -26,7 +26,9 @@ import { rubroPorKey, type RubroTurnos } from '@/modules/turnos/datos'
 import type { IdentidadDemo, Modalidad } from '@/modules/turnos/datos/negocio'
 import { ahoraArgentina, indicePanel } from '@/modules/turnos/datos/origen/mapear'
 import { cargarSitio, SitioApiProvider, type SitioApi } from './origenSitio'
+import { guardarSiSePuede, useCuenta } from './cuenta'
 import { SitioRealProvider } from './piezas'
+import MisTurnosReal from './MisTurnosReal'
 import PaginaSimple from './PaginaSimple'
 import Reserva from './Reserva'
 
@@ -75,7 +77,7 @@ const relojDelSitio = () => {
   return { hoy: diaDeSemana(hoy), ahora: minutos }
 }
 
-export default function SitioReal({ slug, rubro: rubroKey, pagina }: { slug: string; rubro: string; pagina: 'inicio' | 'reserva' }) {
+export default function SitioReal({ slug, rubro: rubroKey, pagina }: { slug: string; rubro: string; pagina: 'inicio' | 'reserva' | 'mis-turnos' }) {
   const [carga, setCarga] = useState<RubroTurnos | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [vuelta, setVuelta] = useState(0)
@@ -85,7 +87,12 @@ export default function SitioReal({ slug, rubro: rubroKey, pagina }: { slug: str
     const x = window.setInterval(() => setReloj(relojDelSitio()), 60_000)
     return () => window.clearInterval(x)
   }, [])
-  const contexto = useMemo(() => ({ slug, ...reloj }), [slug, reloj])
+  // Con sesión, el turno que se reserva queda en la cuenta (ver cuenta.ts).
+  const conCuenta = !!useCuenta(slug)
+  const contexto = useMemo(
+    () => ({ slug, ...reloj, ...(conCuenta ? { guardarTurno: (token: string) => guardarSiSePuede(slug, token) } : {}) }),
+    [slug, reloj, conCuenta],
+  )
 
   useEffect(() => {
     let vigente = true
@@ -112,7 +119,9 @@ export default function SitioReal({ slug, rubro: rubroKey, pagina }: { slug: str
   return (
     <SitioRealProvider value={contexto}>
       <SitioApiProvider slug={slug}>
-        {pagina === 'reserva' ? <Reserva rubro={carga} /> : <PaginaSimple rubro={carga} />}
+        {pagina === 'reserva' ? <Reserva rubro={carga} />
+          : pagina === 'mis-turnos' ? <MisTurnosReal slug={slug} rubro={carga} />
+            : <PaginaSimple rubro={carga} />}
       </SitioApiProvider>
     </SitioRealProvider>
   )

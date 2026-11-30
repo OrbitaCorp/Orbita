@@ -87,7 +87,7 @@ describe('sitio real de Turnos', () => {
     const ruta = rutaDelNegocio('rios')
     expect(ruta('inicio', 'barberia', { forma: 'simple' })).toBe('/tienda/rios')
     expect(ruta('reserva', 'barberia', { forma: 'simple', servicio: 2 })).toBe('/tienda/rios/reserva?servicio=2')
-    expect(ruta('mis-turnos', 'barberia')).toBe('/tienda/rios')
+    expect(ruta('mis-turnos', 'barberia', { forma: 'simple' })).toBe('/tienda/rios/mis-turnos')
     expect(rutaMiTurno('rios', 'tok')).toBe('/tienda/rios/mi-turno/tok')
   })
 })

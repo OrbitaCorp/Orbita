@@ -143,6 +143,8 @@ function Flujo({ rubro, t, simple, api }: { rubro: RubroTurnos; t: TemaNegocio; 
   const [intento, setIntento] = useState(false)
   const [enviando, setEnviando] = useState(false)
   const [listo, setListo] = useState(false)
+  const [guardada, setGuardada] = useState(false)
+  const guardarTurno = useSitioReal()?.guardarTurno
 
   const servicio = servicioIdx === null ? null : rubro.servicios[servicioIdx]
   const recurso = recursos.find(r => r.id === recursoId)
@@ -278,6 +280,8 @@ function Flujo({ rubro, t, simple, api }: { rubro: RubroTurnos; t: TemaNegocio; 
         nombre: datos.nombre.trim(), telefono: datos.tel.trim() || undefined, email: datos.email.trim() || undefined, notas: notasParaElNegocio(datos, lugar === 'domicilio'),
       })
       setHecha(r); setListo(true)
+      // Con sesión, queda en su cuenta. Va después y aparte: si falla, la reserva ya está hecha.
+      void guardarTurno?.(r.token).then(setGuardada)
     } catch (e) {
       const msg = e instanceof Error && e.message ? e.message : 'No pudimos reservar. Probá de nuevo.'
       if (e instanceof ReservasApiError && e.esConflicto) volverAElegir(msg)
@@ -298,7 +302,7 @@ function Flujo({ rubro, t, simple, api }: { rubro: RubroTurnos; t: TemaNegocio; 
         recurso={nombreRecurso ? { rotulo: rubro.modo === 'profesional' ? 'Con' : rotuloRecurso, nombre: nombreRecurso, retrato: !api && rubro.modo === 'profesional' && idxRecurso >= 0 ? RETRATOS[idxRecurso % RETRATOS.length] : undefined } : undefined}
         nombre={datos.nombre} precio={api ? hecha?.precio ?? aPagar : aPagar} sena={api ? 0 : sena} recordatorio={datos.recordatorio}
         lugar={lugar} domicilio={datos.domicilio} cuenta={cuenta} beneficios={beneficios}
-        real={api && hecha ? { codigo: hecha.codigo, senaAPagar: hecha.sena, pendiente: hecha.estado === 'PENDIENTE', token: hecha.token, email: datos.email.trim() || undefined } : undefined} />
+        real={api && hecha ? { codigo: hecha.codigo, senaAPagar: hecha.sena, pendiente: hecha.estado === 'PENDIENTE', token: hecha.token, email: datos.email.trim() || undefined, guardada } : undefined} />
     )
   }
 

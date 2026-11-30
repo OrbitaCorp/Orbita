@@ -63,8 +63,8 @@ export default function SitioNegocio({ rubro, pagina, forma = 'web', sobreFoto, 
   const t = useTema(rubro)
   const ruta = useRuta()
   const hoy = useHoy()
-  // El sitio de un negocio real (SitioReal.tsx): sin "Mis turnos" (todavía no hay cuenta de
-  // cliente en Turnos), con sus legales de verdad y su WhatsApp en vez del chat simulado.
+  // El sitio de un negocio real (SitioReal.tsx): con sus legales de verdad y su WhatsApp en vez
+  // del chat simulado.
   const real = useSitioReal()
   const simple = forma === 'simple'
   const [solido, setSolido] = useState(!sobreFoto)
@@ -188,7 +188,7 @@ export default function SitioNegocio({ rubro, pagina, forma = 'web', sobreFoto, 
               <BotonTema modulo="turnos" oscuro={t.oscuro} className="tu-tema" />
               {pagina === 'mis-turnos'
                 ? <Link href={ruta('reserva', rubro.key, { forma })} className="tu-btn" style={{ height: 44, padding: '0 18px' }}>{reservar}</Link>
-                : !real && <Link href={ruta('mis-turnos', rubro.key, { forma })} className="tu-nav-a"><CalendarCheck size={16} aria-hidden /> Mis turnos</Link>}
+                : <Link href={ruta('mis-turnos', rubro.key, { forma })} className="tu-nav-a"><CalendarCheck size={16} aria-hidden /> Mis turnos</Link>}
             </div>
           </div>
         </header>

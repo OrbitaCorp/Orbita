@@ -684,6 +684,7 @@ model Customer {
   personalDiscounts Discount[]
   gameSessions      GameSession[]
   reservas          Reserva[]
+  reservasGuardadas Reserva[]      @relation("ReservaCuenta")
   gimnasioAlumnos   GimnasioAlumno[]
 
   @@unique([businessId, email])
@@ -4164,6 +4165,10 @@ model Reserva {
   retenidaHasta DateTime? @map("retenida_hasta")
 
   clienteId       String? @map("cliente_id")
+  /// La cuenta que guardó esta reserva, con su sesión y el enlace personal (POST mi/:token/guardar).
+  /// No es `clienteId`: esa es la ficha del negocio, que se busca por email o teléfono y sirve para
+  /// su agenda, no para decidir quién puede ver la reserva. "Mis turnos" mira solo esta columna.
+  cuentaId        String? @map("cuenta_id")
   clienteNombre   String  @map("cliente_nombre") @db.VarChar(120)
   clienteTelefono String? @map("cliente_telefono") @db.VarChar(30)
   clienteEmail    String? @map("cliente_email") @db.VarChar(200)
@@ -4199,6 +4204,7 @@ model Reserva {
   business  Business           @relation(fields: [businessId], references: [id])
   recurso   ReservaRecurso     @relation(fields: [recursoId], references: [id])
   cliente   Customer?          @relation(fields: [clienteId], references: [id])
+  cuenta    Customer?          @relation("ReservaCuenta", fields: [cuentaId], references: [id], onDelete: SetNull)
   historial ReservaHistorial[]
 
   @@unique([businessId, codigo])
@@ -4208,6 +4214,7 @@ model Reserva {
   @@index([businessId, estado, inicio])
   @@index([estado, retenidaHasta])
   @@index([clienteId])
+  @@index([cuentaId, inicio])
   @@map("reservas")
 }
 

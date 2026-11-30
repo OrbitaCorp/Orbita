@@ -123,7 +123,7 @@ function Contenido({ rubro, t }: { rubro: RubroTurnos; t: TemaNegocio }) {
             )}
 
             <div className="tusp-links">
-              {!real && <Link href={ruta('mis-turnos', rubro.key, SIMPLE)} className="tu-btn-sec"><CalendarCheck size={16} aria-hidden /> Mis turnos</Link>}
+              <Link href={ruta('mis-turnos', rubro.key, SIMPLE)} className="tu-btn-sec"><CalendarCheck size={16} aria-hidden /> Mis turnos</Link>
               {(!real || t.telefono.trim()) && <button type="button" className="tu-btn-sec" onClick={() => contactar({ canal: 'whatsapp', texto: `Hola ${t.nombre}, quiero hacer una consulta.` })}><MessageCircle size={16} aria-hidden /> WhatsApp</button>}
             </div>
           </div>

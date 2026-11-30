@@ -155,6 +155,28 @@ export interface MiReserva {
   politica: Politica
   recurso: { id: string; nombre: string; tipo: TipoRecurso } | null
   negocio: { nombre: string }
+  /** Si alguna cuenta la guardó en "Mis turnos" (no dice cuál). Opcional: una API anterior no lo manda. */
+  guardada?: boolean
+}
+
+/** Una reserva en "Mis turnos": lo justo para la lista. El detalle se abre con su token. */
+export interface MiReservaEnLista {
+  token: string
+  codigo: string
+  estado: Estado
+  fecha: string
+  inicioMinutos: number
+  finMinutos: number
+  servicio: string | null
+  recurso: string
+  precio: number
+}
+
+/** Las reservas guardadas en la cuenta: las próximas (todas) y las anteriores (por página). */
+export interface MisReservas {
+  proximas: MiReservaEnLista[]
+  anteriores: MiReservaEnLista[]
+  hayMas: boolean
 }
 
 export interface Franja {

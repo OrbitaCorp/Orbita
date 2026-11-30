@@ -59,7 +59,7 @@ export function ruta(pagina: PaginaNegocio, rubro: string, extra: Record<string,
 // Alquileres (modules/alquileres/storefront/rutas.ts). Sin proveedor es la demo:
 // así /turnos-demo no cambia. En el sitio real, cada página pide sus links con
 // useRuta() y su día con useHoy(), y deja de mostrar lo que es solo de la demo
-// ("Mis turnos" sin cuenta, el próximo libre de ejemplo, los beneficios).
+// (el próximo libre de ejemplo, los beneficios de la cuenta).
 
 export interface SitioDelNegocio {
   slug: string
@@ -67,6 +67,8 @@ export interface SitioDelNegocio {
   hoy: number
   /** Minutos desde las 00:00 de hoy, en Argentina: de acá sale "Abierto ahora". */
   ahora: number
+  /** Con la sesión de un cliente de este negocio: guarda un turno en su cuenta (true si quedó). Sin sesión no está. */
+  guardarTurno?: (token: string) => Promise<boolean>
 }
 
 const SitioRealCtx = createContext<SitioDelNegocio | null>(null)
@@ -75,10 +77,9 @@ export const SitioRealProvider = SitioRealCtx.Provider
 export const useSitioReal = () => useContext(SitioRealCtx)
 
 /**
- * Los links del sitio de un negocio real: la portada y la reserva (en el
- * subdominio, el middleware reescribe / y /reserva a /tienda/<slug>). El rubro
- * y la forma no viajan: son los del negocio. "Mis turnos" todavía no existe sin
- * cuenta (cada turno se ve con su enlace personal), así que cae en la portada.
+ * Los links del sitio de un negocio real: la portada, la reserva y "Mis turnos"
+ * (en el subdominio, el middleware reescribe / y /reserva a /tienda/<slug>). El
+ * rubro y la forma no viajan: son los del negocio.
  */
 export function rutaDelNegocio(slug: string): typeof ruta {
   const base = `/tienda/${encodeURIComponent(slug)}`
@@ -86,7 +87,7 @@ export function rutaDelNegocio(slug: string): typeof ruta {
     const { forma: _forma, ...resto } = extra
     void _forma
     const q = new URLSearchParams(Object.entries(resto).map(([k, v]) => [k, String(v)])).toString()
-    return `${pagina === 'reserva' ? `${base}/reserva` : base}${q ? `?${q}` : ''}${ancla}`
+    return `${pagina === 'reserva' || pagina === 'mis-turnos' ? `${base}/${pagina}` : base}${q ? `?${q}` : ''}${ancla}`
   }
 }
 

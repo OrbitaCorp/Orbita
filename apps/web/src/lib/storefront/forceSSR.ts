@@ -404,9 +404,11 @@ export const getServerSidePropsCategoria = crearGetServerSideProps('categoria')
 export const getServerSidePropsProducto = crearGetServerSideProps('producto')
 export const getServerSidePropsAlquileres = soloAlquileres(crearGetServerSideProps())
 export const getServerSidePropsReserva = soloSitiosDeReservas(crearGetServerSideProps())
+/** Lo que es solo del sitio de un negocio de Turnos (Mis turnos). */
+export const getServerSidePropsTurnos = soloTurnos(crearGetServerSideProps())
 /** Como la anterior, con el token del enlace personal entre las props (ya resuelto para el primer render). */
 export const getServerSidePropsMiTurno: GetServerSideProps = async (ctx) => {
-  const res = await soloTurnos(crearGetServerSideProps())(ctx)
+  const res = await getServerSidePropsTurnos(ctx)
   if (!('props' in res)) return res
   const token = typeof ctx.params?.token === 'string' ? ctx.params.token : null
   return { props: { ...(await res.props), token } }

@@ -12,13 +12,15 @@
 // Va con un marco propio y simple (el kit de reservas): no depende de la
 // portada de Turnos, que todavía no tiene sus rutas de producción.
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { CalendarClock, Repeat, X } from 'lucide-react'
+import { BookmarkPlus, CalendarClock, Repeat, X } from 'lucide-react'
 import { ReservasApiError, sitio } from '@/lib/reservasApi/cliente'
 import type { Estado, MiReserva, SenaAlCancelar } from '@/lib/reservasApi/tipos'
 import { fechaLarga, hhmm, sumarDias, type ISO } from '@/lib/reservas/fechas'
 import { Chip, Modal } from '@/design-system/reservas/piezas'
 import { EstiloReservas } from '@/design-system/reservas/estilo'
 import { ahoraArgentina } from '@/modules/turnos/datos/origen/mapear'
+import { recordarPorGuardar, rutaIngresar, useCuenta } from './cuenta'
+import { rutaDelNegocio } from './piezas'
 
 const pesos = (n: number) => `$${Math.round(n).toLocaleString('es-AR')}`
 
@@ -117,6 +119,10 @@ export default function MiTurno({ slug, token }: { slug: string; token: string }
         </div>
       )}
 
+      {r.estado !== 'RETENIDA' && r.estado !== 'VENCIDA' && estado.datos.guardada !== undefined && (
+        <EnMiCuenta slug={slug} token={token} guardada={estado.datos.guardada} onGuardado={recargar} />
+      )}
+
       {confirmarCancelar && (
         <Modal titulo="¿Cancelás el turno?" bajada={`${fechaLarga(r.fecha)} a las ${hhmm(r.inicioMinutos)}. No se puede deshacer.`} onCerrar={() => setCancelandoConfirmar(false)}
           pie={<>
@@ -134,6 +140,48 @@ export default function MiTurno({ slug, token }: { slug: string; token: string }
           onListo={(f, m) => { setMoviendo(false); setAviso(`Listo: tu turno pasó al ${fechaLarga(f).toLowerCase()} a las ${hhmm(m)}.`); recargar() }} />
       )}
     </Marco>
+  )
+}
+
+/**
+ * Guardar el turno en "Mis turnos". Sin sesión se ingresa primero: el token no
+ * viaja en la URL, espera en la pestaña y lo guarda la página de Mis turnos.
+ * Si ya está guardado no se dice de quién es: el enlace puede abrirlo otra persona.
+ */
+function EnMiCuenta({ slug, token, guardada, onGuardado }: { slug: string; token: string; guardada: boolean; onGuardado: () => void }) {
+  const cuenta = useCuenta(slug)
+  const [guardando, setGuardando] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const misTurnos = rutaDelNegocio(slug)('mis-turnos', '')
+  if (cuenta === undefined) return null
+
+  const guardar = async () => {
+    setGuardando(true); setError(null)
+    try {
+      await sitio(slug).guardar(token)
+      onGuardado()
+    } catch (e) {
+      setError(e instanceof Error && e.message ? e.message : 'No pudimos guardarlo. Probá de nuevo.')
+    } finally {
+      setGuardando(false)
+    }
+  }
+
+  const pie = { marginTop: 20, paddingTop: 16, borderTop: '1px solid var(--color-border)' }
+  if (guardada) return cuenta ? <div style={pie}><a href={misTurnos} className="rv-btn" style={{ minHeight: 44 }}>Ver Mis turnos</a></div> : null
+  return (
+    <div style={pie}>
+      {cuenta ? (
+        <button type="button" className="rv-btn" style={{ minHeight: 44 }} disabled={guardando} onClick={() => void guardar()}>
+          <BookmarkPlus size={16} aria-hidden /> {guardando ? 'Guardando…' : 'Guardar en Mis turnos'}
+        </button>
+      ) : (
+        <a href={rutaIngresar(slug, misTurnos)} className="rv-btn" style={{ minHeight: 44 }} onClick={() => recordarPorGuardar(slug, token)}>
+          <BookmarkPlus size={16} aria-hidden /> Ingresar y guardar en Mis turnos
+        </a>
+      )}
+      {error && <p role="alert" style={{ margin: '10px 0 0', fontSize: 13.5, color: 'var(--color-error)' }}>{error}</p>}
+    </div>
   )
 }
 

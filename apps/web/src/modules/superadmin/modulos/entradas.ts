@@ -4542,4 +4542,52 @@ ${comoQuedo('alquileres', ['El sitio de un complejo de canchas · 1280', 'cancha
       'apps/api/test/unit/storefront.turnos-donde-atiende.unit-spec.ts:16',
     ],
   }),
+  entrada({
+    modulo: 'turnos', fecha: F30N, slug: 'mis-turnos', tipo: 'tarea', quien: 'Mateo',
+    titulo: 'Mis turnos: el cliente con cuenta ve los suyos, y nunca los de otro',
+    foco: 'El sitio de un negocio de Turnos tiene /mis-turnos, con la misma cuenta de cliente de Tienda: los próximos y los anteriores. Un turno queda en la cuenta al reservar con la sesión abierta o al guardarlo desde su enlace. No se usa la ficha del negocio, que se busca por email o teléfono y puede ser de otra persona. Suma una columna a las reservas (cuenta_id).',
+    que: `Tarea del 01/12 del plan, hecha el 30/11. Cierra el faltante 6 del mapa.
+
+**La cuenta es la de Tienda.** Se usan su ingreso, su registro y Google, sin cambios. Sin sesión, la página explica para qué sirve la cuenta y ofrece ingresar o crearla, sin redirigir: para reservar no hace falta. Con sesión se ve de quién es la cuenta y se puede cerrar ahí mismo (el equipo puede ser compartido). Cada turno se abre en /mi-turno, que es donde se cambia o se cancela.
+
+**Por qué no alcanzaba con la ficha (clienteId).** El motor asocia cada reserva a una ficha del negocio buscando por email y, si no está, por teléfono. Sirve para la agenda, pero no prueba de quién es: en la prueba, el turno de un cliente quedó en la ficha de otro que tenía el mismo teléfono. Mostrar los turnos por la ficha le habría dejado ver uno ajeno.
+
+**Cómo queda un turno en la cuenta** (\`cuentaId\`, aparte de la ficha). Se escribe en un solo lugar, \`guardarEnCuenta\`, que pide el enlace personal (prueba que el turno es suyo) y la sesión (dice de qué cuenta). La primera cuenta que lo guarda se lo queda, también si dos lo intentan a la vez. Hay dos formas:
+
+- **Al reservar con la sesión abierta:** el sitio lo guarda apenas se confirma. Va aparte de la reserva: si falla, la reserva ya está hecha. Las rutas de reservar no cambiaron (tampoco para Alquileres y Gimnasio): funcionan sin cuenta, así que con un acceso vencido seguirían como anónimas sin avisar. La de guardar exige la sesión, y por eso el acceso vencido se renueva.
+- **Desde el enlace del turno:** "Guardar en Mis turnos". Si hay que ingresar antes, el secreto del enlace no viaja en la URL: espera en esa pestaña, se usa una sola vez y vence a los 15 minutos.
+
+**La API** (motor compartido):
+
+- **GET mias:** las próximas y las anteriores (de a 20), sin notas ni datos de contacto: en un turno a domicilio, las notas llevan la dirección.
+- **POST mi/:token/guardar:** guarda el turno en la cuenta. Las dos rutas exigen la sesión de un cliente de ese negocio.
+- **GET mi/:token:** suma si el turno está guardado, nunca por quién.
+- **Migración \`20261130210000_reservas_cuenta\`:** una columna opcional, un índice y la referencia a la cuenta. Lo que ya existe no cambia.
+
+**Probado:**
+
+- **Unitarios:** 14 de la API y 9 del sitio.
+- **Contra la API local y la base de dev, con sesiones de clientes reales** (dos de ese negocio con el mismo teléfono y una de otro negocio): 25 chequeos. Una persona no ve el turno de la otra ni se lo queda con el enlace; sin sesión da 401; con la de otro negocio, 401 o 403; si dos cuentas lo guardan a la vez, gana una sola; al cancelarlo pasa a anteriores. Los turnos de prueba quedaron cancelados.
+- **Falta verlo en el navegador:** ingresar (también con Google) y volver, en celular y escritorio.
+
+**Lo que queda:**
+
+- **Los turnos que carga el negocio y los de la lista de espera** no aparecen solos: se guardan desde el enlace personal. Para eso, el cliente tiene que haberlo recibido (por email).
+- **El formulario de reserva** todavía no se completa con los datos de la cuenta.
+- **Los beneficios de la cuenta** (sellos, bienvenida) siguen siendo de la demo.`,
+    archivos: [
+      'apps/api/src/reservas/reservas.service.ts:297',
+      'apps/api/src/reservas/reservas-publico.controller.ts:175',
+      'apps/api/src/reservas/reservas.types.ts:262',
+      'apps/api/prisma/migrations/20261130210000_reservas_cuenta/migration.sql:4',
+      'apps/web/src/modules/turnos/storefront/MisTurnosReal.tsx:43',
+      'apps/web/src/modules/turnos/storefront/cuenta.ts:16',
+      'apps/web/src/modules/turnos/storefront/MiTurno.tsx:151',
+      'apps/web/src/modules/turnos/storefront/Reserva.tsx:284',
+      'apps/web/src/lib/reservasApi/cliente.ts:86',
+      'apps/web/src/pages/tienda/[slug]/mis-turnos.tsx:8',
+      'apps/api/test/unit/reservas-mis-turnos.unit-spec.ts:33',
+      'apps/web/src/modules/turnos/storefront/__tests__/cuenta.test.ts:24',
+    ],
+  }),
 ]

@@ -238,6 +238,37 @@ export function esperaDto(e: ReservaEspera): EsperaDto {
   };
 }
 
+/** Una reserva en "Mis turnos": lo justo para la lista. Sin notas ni datos de contacto. */
+export interface MiReservaEnLista {
+  token: string;
+  codigo: string;
+  estado: ReservaEstado;
+  fecha: string;
+  inicioMinutos: number;
+  finMinutos: number;
+  servicio: string | null;
+  recurso: string;
+  precio: number;
+}
+
+export interface MisReservasDto {
+  /** Las que vienen, de la más cercana a la más lejana. */
+  proximas: MiReservaEnLista[];
+  /** Las que pasaron o se cancelaron, de la más reciente a la más vieja, por página. */
+  anteriores: MiReservaEnLista[];
+  hayMas: boolean;
+}
+
+export function miReservaDto(r: Reserva, recurso: string): MiReservaEnLista {
+  const ini = fechaYMinutos(r.inicio);
+  const servicio = r.servicio as { nombre?: unknown } | null;
+  return {
+    token: r.tokenAcceso, codigo: r.codigo, estado: r.estado, fecha: r.fecha,
+    inicioMinutos: ini.minutos, finMinutos: ini.minutos + Math.round((r.fin.getTime() - r.inicio.getTime()) / 60_000),
+    servicio: typeof servicio?.nombre === 'string' ? servicio.nombre : null, recurso, precio: aNumero(r.precio),
+  };
+}
+
 export function reservaDto(r: Reserva, opciones: { panel: boolean }): ReservaDto {
   const ini = fechaYMinutos(r.inicio);
   const finMin = Math.round((r.fin.getTime() - r.inicio.getTime()) / 60_000) + ini.minutos;
