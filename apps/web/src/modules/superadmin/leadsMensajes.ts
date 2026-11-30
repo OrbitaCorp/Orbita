@@ -188,9 +188,9 @@ function bloquesPorTipo(lead: MarketingLead, tipo: TipoGuionTienda): string[] {
             ? 'con precios, talles y stock al día'
             : 'con precios y stock al día'
       return [
-        'Hola! Cómo andan? Soy Mateo, también de acá de Iguazú',
+        'Hola! Cómo andan? Soy Mateo',
         bloque2,
-        `Creamos Órbita, una plataforma bien simple donde subís tus productos y ya tenés tu link de tienda listo para dejar en redes (${detalle}). Si te sirve te muestro un ejemplo rápido por acá o paso un minuto por el local, cómo la ves?`,
+        `Creamos Órbita, una plataforma bien simple donde subís tus productos y ya tenés tu link de tienda listo para dejar en redes (${detalle}). Si te sirve te muestro un ejemplo rápido por acá o podemos coordinar, básicamente podés tener una página web súper rápido pagando 10k mensuales y ofreciéndote muchas herramientas que pueden ayudar a crecer el negocio o el público.`,
       ]
     }
     case 'SOLO_IG':

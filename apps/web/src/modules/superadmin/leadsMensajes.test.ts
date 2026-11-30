@@ -78,8 +78,20 @@ describe('leadsMensajes', () => {
       leadBase({ negocio: 'Alma Mía Zapatería', subrubro: 'Zapatería', instagram: null, localidad: 'Puerto Iguazú' }),
       'VAR_C_IGUAZU',
     )
+    expect(iguazuSinIg.bloques[0]).toBe('Hola! Cómo andan? Soy Mateo')
     expect(iguazuSinIg.bloques[1]).toBe('Vi el local de Alma Mía Zapatería acá en Iguazú y que todavía no tienen tienda web')
     expect(iguazuSinIg.bloques[2]).toContain('numeración y stock al día')
+    expect(iguazuSinIg.bloques[2]).toContain('podemos coordinar')
+    expect(iguazuSinIg.bloques[2]).toContain('10k mensuales')
+
+    const iguazuConIg = generarBloquesTienda(
+      leadBase({ negocio: 'Antonela Carvallo Modas Plus Size', subrubro: 'Tienda de talles grandes', instagram: '@antonelacarvallo', localidad: 'Puerto Iguazú' }),
+      'VAR_C_IGUAZU',
+    )
+    expect(iguazuConIg.bloques[0]).toBe('Hola! Cómo andan? Soy Mateo')
+    expect(iguazuConIg.bloques[1]).toBe('Vi el Instagram de Antonela Carvallo Modas Plus Size y que todavía venden sin tienda web')
+    expect(iguazuConIg.bloques[2]).toContain('con precios, talles y stock al día')
+    expect(iguazuConIg.bloques[2]).toContain('10k mensuales')
 
     const otro = generarBloquesTienda(
       leadBase({ negocio: 'Presentitos', subrubro: 'Regalería' }),
