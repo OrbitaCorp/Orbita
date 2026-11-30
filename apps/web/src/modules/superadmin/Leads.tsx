@@ -20,7 +20,7 @@ import {
 } from './ui'
 
 // Superadmin → Marketing → Leads: reemplaza a Prospección.
-// Reúne en base de datos compartida (para Mateo, Alan, Mili y Ale) las dos plantillas:
+// Reúne en base de datos compartida (para Mateo, Alan y Ale) las dos plantillas:
 // 1. Tiendas Online (Misiones, con Puerto Iguazú destacado como potencial cliente local).
 // 2. Nuevos rubros (Turnos, Alquileres, Gimnasios y POS), con tope de hasta 5 pilotos en Puerto Iguazú
 //    (cortesía máx. 3 meses) y el resto marcado como leads de venta cerrada.
@@ -49,7 +49,7 @@ const ESTADOS: { id: LeadEstado; texto: string }[] = [
   { id: 'NO_CONTACTAR', texto: 'No contactar' },
 ]
 
-const EQUIPO = ['Mateo', 'Alan', 'Mili', 'Ale'] as const
+const EQUIPO = ['Mateo', 'Alan', 'Ale'] as const
 
 const esIguazu = (loc: string) =>
   loc.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '') === 'puerto iguazu'
@@ -335,7 +335,7 @@ export function PanelLeads({ puedeEditar, setAviso }: { puedeEditar: boolean; se
       <Card
         title={plantilla === 'TIENDA' ? 'Tiendas Online — Misiones' : `${RUBROS_NUEVOS.find((r) => r.id === rubroNuevo)?.label} — Misiones`}
         subtitle={plantilla === 'TIENDA'
-          ? 'Tildá el check apenas contactes un comercio: se guarda para Mateo, Alan, Mili y Ale.'
+          ? 'Tildá el check apenas contactes un comercio: se guarda para Mateo, Alan y Ale.'
           : RUBROS_NUEVOS.find((r) => r.id === rubroNuevo)?.desc}
         action={(
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

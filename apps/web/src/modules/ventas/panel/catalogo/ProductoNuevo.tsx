@@ -1753,13 +1753,30 @@ export default function ProductoNuevo({ onVolver, onToast, editarId }: ProductoN
         ? filas.some(f => f.activa) && filas.filter(f => f.activa).every(f => Number(f.precio) > 0)
         : prod.precio !== '' && Number(prod.precio) > 0
 
-    // Con variantes no se muestra: el costo es un solo número pero cada
-    // variante puede tener un precio distinto, así que un "margen" único
-    // sería engañoso (¿margen contra cuál precio?). Sin variantes hay un
-    // único precio y el cálculo es inequívoco.
-    const margen = !prod.tieneVariantes && prod.costo && prod.precio
-        ? Math.round((1 - Number(prod.costo) / Number(prod.precio)) * 100)
-        : null
+    // Margen estimado: funciona tanto sin variantes como con variantes.
+    // Con variantes, usa los precios de las variantes activas (si comparten
+    // precio da un único %; si difieren muestra el rango min–max). Si todavía
+    // no hay filas activas con precio, toma el "Precio" de arriba si es > 0.
+    const costoNum = Number(prod.costo)
+    const margen = (() => {
+        if (!prod.costo || !Number.isFinite(costoNum) || costoNum <= 0) return null
+        if (!prod.tieneVariantes) {
+            const p = Number(prod.precio)
+            if (!Number.isFinite(p) || p <= 0) return null
+            const pct = Math.round((1 - costoNum / p) * 100)
+            return { min: pct, max: pct }
+        }
+        const precios = preciosVariantesActivas.length > 0
+            ? preciosVariantesActivas
+            : (Number(prod.precio) > 0 ? [Number(prod.precio)] : [])
+        if (precios.length === 0) return null
+        const pMin = Math.min(...precios)
+        const pMax = Math.max(...precios)
+        return {
+            min: Math.round((1 - costoNum / pMin) * 100),
+            max: Math.round((1 - costoNum / pMax) * 100),
+        }
+    })()
     const stockTotal = prod.tieneVariantes
         ? filas.filter(f => f.activa).reduce((s, f) => s + (Number(f.stock) || 0), 0)
         : Number(prod.stock) || 0
@@ -2292,8 +2309,10 @@ export default function ProductoNuevo({ onVolver, onToast, editarId }: ProductoN
                                             {/* Solo lo ve el vendedor; con un costo cargado se calcula el margen. */}
                                             <div style={{ fontSize: 11.5, color: 'var(--color-muted)', marginTop: 4 }}>
                                                 {margen != null
-                                                    ? <>Margen estimado <strong style={{ color: 'var(--color-success)', fontFamily: '"Geist Mono", monospace' }}>{margen}%</strong></>
-                                                    : 'Solo vos lo ves'}
+                                                    ? <>Margen estimado <strong style={{ color: margen.min <= 0 ? 'var(--color-error)' : 'var(--color-success)', fontFamily: '"Geist Mono", monospace' }}>{margen.min === margen.max ? `${margen.min}%` : `${margen.min}% – ${margen.max}%`}</strong></>
+                                                    : costoNum > 0
+                                                        ? 'Cargá el precio para ver el margen'
+                                                        : 'Solo vos lo ves'}
                                             </div>
                                         </div>
                                         <div id="pn-stock">
@@ -2970,22 +2989,6 @@ export default function ProductoNuevo({ onVolver, onToast, editarId }: ProductoN
                                         </Bloque>
                                     )}
 
-                                    {/* Al crear, el estado lo decide el botón (Publicar / Guardar borrador).
-                                        Al editar, se elige acá y "Guardar cambios" lo respeta. */}
-                                    {editando && (
-                                        <Bloque titulo="Estado">
-                                            <div style={{ display: 'flex', gap: 8 }}>
-                                                {([['PUBLISHED', 'Publicado'], ['DRAFT', 'Borrador']] as [ProductStatus, string][]).map(([id, l]) => {
-                                                    const a = prod.estado === id
-                                                    return (
-                                                        <button key={id} type="button" className="ds-hover" aria-pressed={a} onClick={() => set('estado', id)} style={{ height: 36, padding: '0 16px', borderRadius: 8, border: `1px solid ${a ? 'var(--color-primary)' : 'var(--color-border)'}`, background: a ? 'var(--color-primary-bg)' : 'transparent', color: a ? 'var(--color-primary)' : 'var(--color-body)', fontSize: 13, fontWeight: a ? 600 : 500, fontFamily: 'inherit', cursor: 'pointer' }}>
-                                                            {l}
-                                                        </button>
-                                                    )
-                                                })}
-                                            </div>
-                                        </Bloque>
-                                    )}
                                 </Desplegable>
                             </>
                         )}
@@ -3001,7 +3004,31 @@ export default function ProductoNuevo({ onVolver, onToast, editarId }: ProductoN
                                 boxShadow: 'var(--shadow-card)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap',
                             }}
                         >
-                            {!editando && (
+                            {editando ? (
+                                <span
+                                    style={{
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: 6,
+                                        fontSize: 12.5,
+                                        fontWeight: 500,
+                                        color: 'var(--color-muted)',
+                                        whiteSpace: 'nowrap',
+                                    }}
+                                >
+                                    <span
+                                        aria-hidden="true"
+                                        style={{
+                                            width: 7,
+                                            height: 7,
+                                            borderRadius: '50%',
+                                            background: prod.estado === 'PUBLISHED' ? '#10B981' : '#64748B',
+                                            flexShrink: 0,
+                                        }}
+                                    />
+                                    {prod.estado === 'PUBLISHED' ? 'Publicado' : 'Borrador'}
+                                </span>
+                            ) : (
                                 <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 12.5, color: 'var(--color-muted)', cursor: 'pointer' }}>
                                     <input
                                         type="checkbox"
@@ -3022,49 +3049,17 @@ export default function ProductoNuevo({ onVolver, onToast, editarId }: ProductoN
                             )}
                             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginLeft: 'auto', flexWrap: 'wrap' }}>
                                 {editando ? (
-                                    <>
-                                        {/* Selector de estado siempre visible al lado de los botones de guardado */}
-                                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 3, background: 'var(--color-bg)', padding: '3px 4px', borderRadius: 8, border: '1px solid var(--color-border)', marginRight: 4 }}>
-                                            <span style={{ fontSize: 12, color: 'var(--color-muted)', padding: '0 6px', fontWeight: 500 }}>Estado:</span>
-                                            <button
-                                                type="button"
-                                                className="ds-hover"
-                                                onClick={() => set('estado', 'PUBLISHED')}
-                                                style={{
-                                                    height: 32, padding: '0 12px', borderRadius: 6,
-                                                    border: prod.estado === 'PUBLISHED' ? '1px solid var(--color-primary)' : '1px solid transparent',
-                                                    background: prod.estado === 'PUBLISHED' ? 'var(--color-primary-bg)' : 'transparent',
-                                                    color: prod.estado === 'PUBLISHED' ? 'var(--color-primary)' : 'var(--color-muted)',
-                                                    fontSize: 12.5, fontWeight: prod.estado === 'PUBLISHED' ? 600 : 500, cursor: 'pointer', fontFamily: 'inherit'
-                                                }}
-                                            >
-                                                Publicado
-                                            </button>
-                                            <button
-                                                type="button"
-                                                className="ds-hover"
-                                                onClick={() => set('estado', 'DRAFT')}
-                                                style={{
-                                                    height: 32, padding: '0 12px', borderRadius: 6,
-                                                    border: prod.estado === 'DRAFT' ? '1px solid var(--color-border)' : '1px solid transparent',
-                                                    background: prod.estado === 'DRAFT' ? 'var(--color-surface)' : 'transparent',
-                                                    color: prod.estado === 'DRAFT' ? 'var(--color-text)' : 'var(--color-muted)',
-                                                    fontSize: 12.5, fontWeight: prod.estado === 'DRAFT' ? 600 : 500, cursor: 'pointer', fontFamily: 'inherit'
-                                                }}
-                                            >
-                                                Borrador
-                                            </button>
-                                        </div>
-
-                                        {prod.estado === 'DRAFT' ? (
-                                            <>
-                                                <Button variant="ghost" size="lg" onClick={() => intentarGuardar('DRAFT')}>Guardar borrador</Button>
-                                                <Button variant="primary" size="lg" onClick={() => intentarGuardar('PUBLISHED')}>Publicar</Button>
-                                            </>
-                                        ) : (
-                                            <Button variant="primary" size="lg" onClick={() => intentarGuardar(prod.estado)}>Guardar cambios</Button>
-                                        )}
-                                    </>
+                                    prod.estado === 'DRAFT' ? (
+                                        <>
+                                            <Button variant="ghost" size="lg" onClick={() => intentarGuardar('DRAFT')}>Guardar borrador</Button>
+                                            <Button variant="primary" size="lg" onClick={() => intentarGuardar('PUBLISHED')}>Publicar</Button>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <Button variant="ghost" size="lg" onClick={() => intentarGuardar('DRAFT')}>Pasar a borrador</Button>
+                                            <Button variant="primary" size="lg" onClick={() => intentarGuardar('PUBLISHED')}>Guardar cambios</Button>
+                                        </>
+                                    )
                                 ) : (
                                     <>
                                         <Button variant="ghost" onClick={() => intentarGuardar('DRAFT')}>Guardar borrador</Button>

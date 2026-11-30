@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" width="800" height="450" fill="none">
+  <defs>
+    <radialGradient id="glowVariantes" cx="50%" cy="15%" r="65%">
+      <stop offset="0%" stop-color="#3B82F6" stop-opacity="0.16" />
+      <stop offset="100%" stop-color="#05080F" stop-opacity="0" />
+    </radialGradient>
+    <filter id="thumbGlow" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#2563EB" flood-opacity="0.28" />
+    </filter>
+  </defs>
+
+  <rect width="800" height="450" fill="#05080F" />
+  <rect width="800" height="450" fill="url(#glowVariantes)" />
+
+  <!-- Card ficha de producto en tienda -->
+  <rect x="92" y="28" width="616" height="394" rx="16" fill="#0B101D" stroke="#1B2439" stroke-width="1.5" />
+
+  <!-- Tira de miniaturas agrupadas (izquierda) -->
+  <!-- Celda 1: Foto general -->
+  <g transform="translate(120, 62)">
+    <rect width="68" height="68" rx="10" fill="#05080F" stroke="#1B2439" stroke-width="1.4" />
+    <path d="M21 22 L28 19 Q34 23 40 19 L47 22 L54 29 L49 34 L45 30 L45 52 L23 52 L23 30 L19 34 L14 29 Z" fill="#1E293B" stroke="#475569" stroke-width="1.2" stroke-linejoin="round" />
+  </g>
+
+  <!-- Celda 2 (activa): Variante Verde con 2 fotos (badge 1/2) -->
+  <g transform="translate(120, 140)" filter="url(#thumbGlow)">
+    <rect width="68" height="68" rx="10" fill="#0E1D19" stroke="#3B82F6" stroke-width="2" />
+    <path d="M21 20 L28 17 Q34 21 40 17 L47 20 L54 27 L49 32 L45 28 L45 50 L23 50 L23 28 L19 32 L14 27 Z" fill="#065F46" stroke="#34D399" stroke-width="1.2" stroke-linejoin="round" />
+    <rect x="34" y="47" width="30" height="17" rx="8.5" fill="#0F172A" fill-opacity="0.92" />
+    <text x="49" y="59" fill="#FFFFFF" font-family="system-ui, -apple-system, sans-serif" font-size="9.5" font-weight="700" text-anchor="middle">1/2</text>
+  </g>
+
+  <!-- Celda 3: Variante Bordó con 2 fotos (badge 1/2) -->
+  <g transform="translate(120, 218)">
+    <rect width="68" height="68" rx="10" fill="#1C1017" stroke="#1B2439" stroke-width="1.4" />
+    <path d="M21 20 L28 17 Q34 21 40 17 L47 20 L54 27 L49 32 L45 28 L45 50 L23 50 L23 28 L19 32 L14 27 Z" fill="#7F1D1D" stroke="#F87171" stroke-width="1.2" stroke-linejoin="round" />
+    <rect x="34" y="47" width="30" height="17" rx="8.5" fill="#0F172A" fill-opacity="0.92" />
+    <text x="49" y="59" fill="#FFFFFF" font-family="system-ui, -apple-system, sans-serif" font-size="9.5" font-weight="700" text-anchor="middle">1/2</text>
+  </g>
+
+  <!-- Foto principal -->
+  <g transform="translate(202, 62)">
+    <rect width="268" height="310" rx="14" fill="#05080F" stroke="#1B2439" stroke-width="1.3" />
+    <rect x="12" y="12" width="244" height="286" rx="10" fill="#0C1715" />
+    <!-- Prenda protagonista Verde -->
+    <path d="M84 86 L108 76 Q134 90 160 76 L184 86 L214 114 L194 134 L178 118 L178 228 L90 228 L90 118 L74 134 L54 114 Z" fill="#065F46" fill-opacity="0.65" stroke="#34D399" stroke-width="2" stroke-linejoin="round" />
+    <path d="M108 76 Q134 92 160 76" stroke="#6EE7B7" stroke-width="1.6" stroke-linecap="round" />
+
+    <!-- Flechas izquierda / derecha -->
+    <circle cx="28" cy="155" r="14" fill="#E8EDF7" fill-opacity="0.92" />
+    <path d="M31 150 L25 155 L31 160" stroke="#0F172A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+    <circle cx="240" cy="155" r="14" fill="#E8EDF7" fill-opacity="0.92" />
+    <path d="M237 150 L243 155 L237 160" stroke="#0F172A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+
+    <!-- Pill inferior de ángulo actual -->
+    <rect x="78" y="256" width="112" height="24" rx="12" fill="#0F172A" fill-opacity="0.88" stroke="#1E293B" />
+    <text x="134" y="271.5" fill="#E8EDF7" font-family="system-ui, -apple-system, sans-serif" font-size="11" font-weight="600" text-anchor="middle">Frente · Foto 1 de 2</text>
+  </g>
+
+  <!-- Columna derecha: detalle del producto -->
+  <g transform="translate(494, 68)">
+    <text x="0" y="14" fill="#60A5FA" font-family="system-ui, -apple-system, sans-serif" font-size="11" font-weight="700" letter-spacing="0.06em">REMERAS</text>
+    <text x="0" y="40" fill="#E8EDF7" font-family="system-ui, -apple-system, sans-serif" font-size="18" font-weight="700">Remera Oversize</text>
+    <text x="0" y="64" fill="#7E89A6" font-family="system-ui, -apple-system, sans-serif" font-size="12">Algodón peinado pesado</text>
+
+    <text x="0" y="102" fill="#E8EDF7" font-family="system-ui, -apple-system, sans-serif" font-size="22" font-weight="700">$ 38.000</text>
+    <line x1="0" y1="120" x2="184" y2="120" stroke="#1B2439" />
+
+    <text x="0" y="146" fill="#7E89A6" font-family="system-ui, -apple-system, sans-serif" font-size="12">Color: <tspan fill="#E8EDF7" font-weight="600">Verde</tspan></text>
+
+    <!-- Swatches de variante -->
+    <circle cx="18" cy="176" r="15" fill="none" stroke="#3B82F6" stroke-width="2" />
+    <circle cx="18" cy="176" r="11" fill="#059669" />
+
+    <circle cx="56" cy="176" r="14" fill="none" stroke="#1B2439" stroke-width="1.2" />
+    <circle cx="56" cy="176" r="11" fill="#991B1B" />
+
+    <circle cx="94" cy="176" r="14" fill="none" stroke="#1B2439" stroke-width="1.2" />
+    <circle cx="94" cy="176" r="11" fill="#334155" />
+
+    <!-- Badge explicativo de galería agrupada -->
+    <rect x="0" y="212" width="184" height="50" rx="10" fill="#101A31" stroke="#1E3A8A" stroke-width="1.2" />
+    <text x="12" y="233" fill="#93C5FD" font-family="system-ui, -apple-system, sans-serif" font-size="11.5" font-weight="600">Varias fotos por color</text>
+    <text x="12" y="250" fill="#7E89A6" font-family="system-ui, -apple-system, sans-serif" font-size="10.5">Agrupadas en una celda (1/2 → 2/2)</text>
+
+    <!-- CTA decorativo -->
+    <rect x="0" y="278" width="184" height="36" rx="9" fill="#2563EB" />
+    <text x="92" y="301" fill="#FFFFFF" font-family="system-ui, -apple-system, sans-serif" font-size="12.5" font-weight="600" text-anchor="middle">Agregar al carrito</text>
+  </g>
+</svg>

@@ -53,7 +53,7 @@ type Canal = 'tiktok' | 'instagram' | 'whatsapp' | 'leads' | 'videos'
 type Tono = 'green' | 'amber' | 'gray'
 type Estado = { texto: string; tono: Tono }
 
-export function TabMarketing({ puedePublicar }: { puedePublicar: boolean }) {
+export function TabMarketing({ puedePublicar, puedeVerLeads = false }: { puedePublicar: boolean; puedeVerLeads?: boolean }) {
   const router = useRouter()
   const [tick, setTick] = useState(0)
   const { data: tiktok, loading: cargandoTiktok } = useFetch(() => platformApi.tiktokEstado(), [tick])
@@ -92,7 +92,7 @@ export function TabMarketing({ puedePublicar }: { puedePublicar: boolean }) {
     { id: 'tiktok', texto: 'TikTok', punto: tiktok?.conectado ? 'ok' : 'sin', grupo: 'canales' },
     { id: 'instagram', texto: 'Instagram', punto: ig?.conectado ? 'ok' : 'sin', cuenta: sinLeer, grupo: 'canales' },
     { id: 'whatsapp', texto: 'WhatsApp', grupo: 'canales' },
-    { id: 'leads', texto: 'Leads', grupo: 'herramientas' },
+    ...(puedeVerLeads ? [{ id: 'leads' as const, texto: 'Leads', grupo: 'herramientas' as const }] : []),
     { id: 'videos', texto: 'Videos', cuenta: porRevisar, grupo: 'herramientas' },
   ]
 
@@ -114,7 +114,12 @@ export function TabMarketing({ puedePublicar }: { puedePublicar: boolean }) {
         @media (prefers-reduced-motion: reduce) { .mk-tab { transition: none; } }
       `}</style>
 
-      <PageHeader title="Marketing" subtitle="Los canales de la empresa, los leads y pilotos por rubro, y los videos del equipo, en un solo lugar" />
+      <PageHeader
+        title="Marketing"
+        subtitle={puedeVerLeads
+          ? 'Los canales de la empresa, los leads y pilotos por rubro, y los videos del equipo, en un solo lugar'
+          : 'Los canales de la empresa y los videos del equipo, en un solo lugar'}
+      />
 
       <ConectarClaude puedeEditar={puedePublicar} setAviso={setAviso} />
 
@@ -135,7 +140,7 @@ export function TabMarketing({ puedePublicar }: { puedePublicar: boolean }) {
       {canal === 'tiktok' && <PanelTiktok estado={tiktok} puedePublicar={puedePublicar} refrescar={tick} onCambio={() => setTick((n) => n + 1)} onDesconectar={() => setConfirmar('tiktok')} setAviso={setAviso} />}
       {canal === 'instagram' && <PanelInstagram canales={canales} puedeVer={puedePublicar} onCambio={() => setTickCanales((n) => n + 1)} onDesconectar={() => setConfirmar('instagram')} setAviso={setAviso} />}
       {canal === 'whatsapp' && <PanelWhatsapp />}
-      {canal === 'leads' && <PanelLeads puedeEditar={puedePublicar} setAviso={setAviso} />}
+      {puedeVerLeads && canal === 'leads' && <PanelLeads puedeEditar={puedePublicar} setAviso={setAviso} />}
       {canal === 'videos' && <PanelVideos puedeEditar={puedePublicar} setAviso={setAviso} />}
 
       {confirmar === 'tiktok' && (

@@ -836,7 +836,7 @@ export type ApiSubscription = {
   grantReason: string | null
   // Precio congelado de una campaña: cuánto paga por mes y cuántos cobros a
   // ese precio le quedan. null si no tiene.
-  frozen?: { amount: number; chargesLeft: number } | null
+  frozen?: { amount: number; chargesLeft: number; amountBase?: number; amountAdvanced?: number } | null
 }
 
 export function panelGetSubscription() {
@@ -1949,6 +1949,13 @@ export function panelListProducts(filters: ProductListFilters = {}) {
   return panelRequest<{ data: ApiProductRow[]; total: number; page: number; limit: number }>(
     `/products${query ? `?${query}` : ''}`,
   )
+}
+
+export function panelReorderProducts(categoryId: string, productIds: string[]) {
+  return panelRequest<{ ok: boolean }>('/products/reorder', {
+    method: 'PATCH',
+    body: JSON.stringify({ categoryId, productIds }),
+  })
 }
 
 // Métricas del encabezado. `valorInventario` = costo cargado × stock, solo de

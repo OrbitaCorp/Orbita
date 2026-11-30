@@ -1309,7 +1309,7 @@ export class SubscriptionsService implements OnModuleInit {
     // Precio congelado de una campaña: mismo mecanismo, pero por los cobros
     // que le queden al negocio en vez de uno solo. No se combina con un código
     // (ya está pagando menos que la lista).
-    const congelado = this.congelamientoPendiente(sub, plan);
+    const congelado = await this.congelamientoPendiente(sub, plan);
     if (congelado && discountCode?.trim()) {
       throw new BadRequestException('Ya tenés el precio congelado en tu plan: no se combina con un código de descuento.');
     }
@@ -1398,22 +1398,42 @@ export class SubscriptionsService implements OnModuleInit {
     return this.prisma.subscriptionPlanCheckout.findUnique({ where: { mpPlanId } });
   }
 
+  // Precio congelado para el plan elegido: cuando hay campaña vinculada toma el
+  // monto de Base o Base + Avanzado según corresponda (un negocio que venía
+  // de cortesía o cambia de tier antes de activar tiene que pagar el monto de
+  // SU tier en la campaña, no el que quedó guardado antes del cambio).
+  private async precioCongeladoParaPlan(
+    sub: { campaignId?: string | null; frozenAmount: Prisma.Decimal | null },
+    plan: PlanKey,
+  ): Promise<number | null> {
+    if (!sub.frozenAmount) return null;
+    const tabla = (this.prisma as { priceCampaign?: PrismaService['priceCampaign'] }).priceCampaign;
+    if (sub.campaignId && tabla) {
+      const campania = await tabla.findUnique({
+        where: { id: sub.campaignId },
+        select: { priceBase: true, priceAdvanced: true },
+      });
+      if (campania) return Number(incluyeAvanzado(plan) ? campania.priceAdvanced : campania.priceBase);
+    }
+    return Number(sub.frozenAmount);
+  }
+
   // ¿A este negocio le quedan cobros a precio congelado para el plan que está
   // por activar? Solo vale para los planes de cobro mensual: el congelamiento
   // es "pagás $X por mes", y un semestral o un anual ya traen su propio
   // descuento por período. Si el dueño elige uno de esos, los meses congelados
   // que tenga no se usan (siguen ahí si después vuelve al mensual).
-  private congelamientoPendiente(
-    sub: { frozenAmount: Prisma.Decimal | null; frozenChargesLeft: number },
+  private async congelamientoPendiente(
+    sub: { campaignId?: string | null; frozenAmount: Prisma.Decimal | null; frozenChargesLeft: number },
     plan: PlanKey,
-  ): { amount: number; charges: number } | undefined {
+  ): Promise<{ amount: number; charges: number } | undefined> {
     if (!sub.frozenAmount || sub.frozenChargesLeft <= 0) return undefined;
     const ciclo = this.planes[plan];
     if (ciclo.frequency !== 1 || ciclo.frequencyType !== 'months') return undefined;
-    const amount = Number(sub.frozenAmount);
+    const amount = await this.precioCongeladoParaPlan(sub, plan);
     // Un "congelado" que no baja el precio (subió la lista por debajo, dato
     // corrupto) o que MP no puede cobrar no es un congelamiento: se cobra lista.
-    if (amount >= ciclo.amount || amount < this.montoMinimo) return undefined;
+    if (amount === null || amount >= ciclo.amount || amount < this.montoMinimo) return undefined;
     return { amount, charges: sub.frozenChargesLeft };
   }
 
@@ -1438,7 +1458,7 @@ export class SubscriptionsService implements OnModuleInit {
     if (!sub) throw new NotFoundException('Este negocio no tiene una suscripción');
     const plan = sub.nextPlan ?? sub.plan;
     if (!esPlanKey(plan)) throw new BadRequestException('Elegí un plan antes de aplicar un código');
-    if (this.congelamientoPendiente(sub, plan)) {
+    if (await this.congelamientoPendiente(sub, plan)) {
       throw new BadRequestException('Ya tenés el precio congelado en tu plan: no se combina con un código de descuento.');
     }
     const { amount } = this.cicloDelPlan(plan);
@@ -1522,6 +1542,7 @@ export class SubscriptionsService implements OnModuleInit {
         // Sin descuento, lo que MP tiene autorizado: si el dueño pidió el link
         // antes de un cambio de precios, paga el precio que aceptó.
         amount: planConDescuento && descuento ? descuento.amountFinal : Number(mp.auto_recurring?.transaction_amount ?? ciclo.amount),
+        ...(planConDescuento && descuento && !descuento.codeId ? { frozenAmount: descuento.amountFinal } : {}),
         currency: this.currency,
         currentPeriodStart: now,
         currentPeriodEnd: periodEnd,
@@ -3049,6 +3070,27 @@ export class SubscriptionsService implements OnModuleInit {
     await this.rescatarAlAbrirElPanel(businessId);
     const sub = await this.prisma.subscription.findUnique({ where: { businessId } });
     if (!sub) throw new NotFoundException('Este negocio no tiene una suscripción');
+    let frozen: { amount: number; chargesLeft: number; amountBase?: number; amountAdvanced?: number } | null = null;
+    if (sub.frozenAmount && sub.frozenChargesLeft > 0) {
+      const tabla = (this.prisma as { priceCampaign?: PrismaService['priceCampaign'] }).priceCampaign;
+      const campania =
+        sub.campaignId && tabla
+          ? await tabla.findUnique({
+              where: { id: sub.campaignId },
+              select: { priceBase: true, priceAdvanced: true },
+            })
+          : null;
+      const elegido = sub.nextPlan ?? sub.plan;
+      const planObjetivo: PlanKey = esPlanKey(elegido) ? elegido : 'mensual';
+      const amount = campania
+        ? Number(incluyeAvanzado(planObjetivo) ? campania.priceAdvanced : campania.priceBase)
+        : Number(sub.frozenAmount);
+      frozen = {
+        amount,
+        chargesLeft: sub.frozenChargesLeft,
+        ...(campania ? { amountBase: Number(campania.priceBase), amountAdvanced: Number(campania.priceAdvanced) } : {}),
+      };
+    }
     return {
       id: sub.id,
       origin: sub.origin,
@@ -3067,10 +3109,7 @@ export class SubscriptionsService implements OnModuleInit {
       grantReason: sub.grantReason,
       // Precio congelado de una campaña: cuánto paga por mes y cuántos cobros
       // a ese precio le quedan. null si no tiene (o ya los usó todos).
-      frozen:
-        sub.frozenAmount && sub.frozenChargesLeft > 0
-          ? { amount: Number(sub.frozenAmount), chargesLeft: sub.frozenChargesLeft }
-          : null,
+      frozen,
     };
   }
 
