@@ -23,6 +23,12 @@ describe('ejecutar: una escritura del panel y cómo se avisa', () => {
     expect(avisar).toHaveBeenLastCalledWith('No se pudo guardar', 'Pegá el enlace de Airbnb que termina en .ics', 'error')
   })
 
+  it('si el pedido ni llegó (sin conexión), no se muestra el texto en inglés del navegador', async () => {
+    const avisar = vi.fn()
+    await ejecutar(async () => { throw new TypeError('Failed to fetch') }, avisar, { real: true })
+    expect(avisar).toHaveBeenLastCalledWith('No se pudo guardar', 'No pudimos conectarnos.', 'error')
+  })
+
   it('un error sin mensaje dice qué hacer', async () => {
     const avisar = vi.fn()
     await ejecutar(async () => { throw new Error('') }, avisar, { real: true })

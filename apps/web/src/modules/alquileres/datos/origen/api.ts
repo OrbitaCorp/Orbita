@@ -33,7 +33,7 @@ import type { Recurso, Reserva as ReservaApi } from '@/lib/reservasApi/tipos'
 import { sumarDias, type ISO } from '@/lib/reservas/fechas'
 import { NEGOCIOS_DEMO, cuenta, type Bloqueo, type TipoAlquiler } from '../index'
 import { calendarioDeApi, clientesDeReservas, fechaArgentina, ingresoDeApi, negocioDeApi, reservaDeApi, soloPorNoche, tipoDeRecurso, tipoDeRubro } from './mapear'
-import { HechoConAviso } from './aviso'
+import { HechoConAviso, motivoDe } from './aviso'
 import { alquileresPanel, type IngresosApi, type ResumenDeGanancias } from './alquileresApi'
 import { bloqueoDeDia, bloqueoParaApi, calendarioParaApi, cambiosDeCanchas, cambiosDePropiedades, configDeCambio, idDeBloqueo, pasosDeCambio, pedidoDeReserva, recursoDeCancha, recursoDePropiedad, type Turno } from './escribir'
 import type { DatosPanelAlquiler, Escrituras, Ganancias, OrigenAlquileres } from './index'
@@ -251,7 +251,7 @@ function enOrden(traer: Traer) {
         return r
       } catch (e) {
         if (hechas === 0) throw e
-        const motivo = e instanceof Error && e.message ? e.message : 'Algo no se pudo guardar.'
+        const motivo = motivoDe(e, 'Algo no se pudo guardar.')
         // Lo guardado sigue guardado aunque no se pueda volver a traer. Pero sin volver a traer, el formulario
         // sigue con lo nuevo sin su id de la API: ahí lo que hay que hacer es recargar, no volver a guardar.
         const trajo = await traer().then(() => true, () => false)

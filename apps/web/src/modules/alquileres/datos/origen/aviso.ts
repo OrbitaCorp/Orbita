@@ -11,3 +11,11 @@ export class HechoConAviso extends Error {
     this.name = 'HechoConAviso'
   }
 }
+
+/**
+ * Por qué falló una escritura, listo para mostrar. La API ya contesta en
+ * castellano; un pedido que ni llegó (sin conexión) tira un TypeError con el
+ * texto del navegador ("Failed to fetch"), y eso se dice acá.
+ */
+export const motivoDe = (e: unknown, sinMotivo = 'Probá de nuevo.'): string =>
+  e instanceof TypeError ? 'No pudimos conectarnos.' : e instanceof Error && e.message ? e.message : sinMotivo

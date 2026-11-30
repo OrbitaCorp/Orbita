@@ -445,6 +445,13 @@ describe('lo que el panel real escribe en la API (canchas)', () => {
     expect((error as HechoConAviso).message).toBe('Se cortó la conexión. No pudimos actualizar la pantalla: recargá la página antes de volver a guardar, así no se duplica lo que ya entró.')
   })
 
+  it('si lo que cortó el guardado fue la conexión, el aviso lo dice en castellano', async () => {
+    const { datos, e } = await conCanchas()
+    panel.crearRecurso.mockResolvedValueOnce({ id: 'nueva-1' }).mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    const error = await rechazo(() => e.configurar('cancha', { unidades: [...datos.negocio.unidades, nuevaCancha('u-a', 'Cancha 3'), nuevaCancha('u-b', 'Cancha 4')] }))
+    expect((error as HechoConAviso).message).toBe('No pudimos conectarnos. Revisá cómo quedó y volvé a guardar lo que falte.')
+  })
+
   it('si falla la primera escritura es un rechazo común: llega el mensaje de la API y no se recarga', async () => {
     const { datos, e, recargar } = await conCanchas()
     panel.crearRecurso.mockRejectedValue(new Error('Ya hay un recurso con ese nombre.'))

@@ -4,7 +4,7 @@ import type { AvisoNav } from '@/design-system/reservas/LayoutPanel'
 import type { ISO } from '@/lib/reservas/fechas'
 import { cuenta, type Bloqueo, type CalendarioExterno } from '../datos'
 import { deCalendario } from '../datos/negocio'
-import { HechoConAviso } from '../datos/origen/aviso'
+import { HechoConAviso, motivoDe } from '../datos/origen/aviso'
 
 /** El aviso que se va solo (useAviso del kit). */
 export type Avisar = (titulo: string, descripcion?: string, variante?: 'success' | 'error') => void
@@ -26,7 +26,7 @@ export async function ejecutar(accion: () => void | Promise<void>, avisar: Avisa
     if (o.texto) avisar(o.texto, o.detalle)
     return true
   } catch (e) {
-    const motivo = e instanceof Error && e.message ? e.message : 'Probá de nuevo.'
+    const motivo = motivoDe(e)
     if (e instanceof HechoConAviso) {
       avisar(e.titulo, motivo, 'error')
       return true
