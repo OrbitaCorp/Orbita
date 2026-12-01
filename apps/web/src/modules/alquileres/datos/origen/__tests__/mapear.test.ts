@@ -333,7 +333,7 @@ describe('el sitio de un negocio por hora', () => {
     const cancha = recurso({ id: 'c1', nombre: 'Cancha 1', precio: 60000, duracionMinutos: 90, pasoMinutos: 90, maximoSeguidos: 2, datos: { foto: '/c.jpg', extras: [{ id: 'luz', nombre: 'Luz', precio: 5000 }] } })
     const { tipo, negocio } = negocioDelSitio({ tienda, config: config({ horario: { '1': [[540, 1440]] } }), recursos: [cancha], noches: [] })
     expect(tipo).toBe('cancha')
-    expect(negocio.unidades).toEqual([{ id: 'c1', nombre: 'Cancha 1', detalle: '', tarifaHora: 40000, foto: '/c.jpg' }])
+    expect(negocio.unidades).toEqual([{ id: 'c1', nombre: 'Cancha 1', detalle: '', tarifaHora: 40000, foto: '/c.jpg', propio: { duracionMin: 90, maxFranjas: 2, extras: [{ id: 'luz', nombre: 'Luz', precio: 5000 }], reglasPrecio: [] } }])
     // El sitio no ve `datos` de la config: el turno y los extras salen de las canchas.
     expect([negocio.duracionMin, negocio.pasoMin, negocio.maxFranjas]).toEqual([90, 90, 2])
     expect(negocio.extras).toEqual([{ id: 'luz', nombre: 'Luz', precio: 5000 }])
@@ -343,6 +343,23 @@ describe('el sitio de un negocio por hora', () => {
     const { negocio } = negocioDelSitio({ tienda, config: { ...config(), publico: { direccion: 'Av. Brasil 120', telefono: '0000 15-1111' } }, recursos: [recurso({ id: 'c1' })], noches: [] })
     expect(negocio.direccion).toBe('Av. Brasil 120')
     expect(negocio.telefono).toBe('0000 15-1111')
+  })
+  it('cada cancha trae lo que tiene guardado: después de un guardado a medias puede no coincidir con el resto', () => {
+    const LUZ = { id: 'luz', nombre: 'Luz', precio: 5000 }
+    const alDia = recurso({ id: 'c1', precio: 60000, duracionMinutos: 90, pasoMinutos: 90, maximoSeguidos: 2, datos: { foto: '', extras: [LUZ] }, orden: 0 })
+    const atrasada = recurso({ id: 'c2', precio: 40000, duracionMinutos: 60, pasoMinutos: 60, maximoSeguidos: 3, datos: { foto: '', extras: [] }, orden: 1 })
+    const { negocio } = negocioDelSitio({ tienda, config: config(), recursos: [alDia, atrasada], noches: [] })
+    expect(negocio.unidades.map(u => u.propio)).toEqual([
+      { duracionMin: 90, maxFranjas: 2, extras: [LUZ], reglasPrecio: [] },
+      { duracionMin: 60, maxFranjas: 3, extras: [], reglasPrecio: [] },
+    ])
+  })
+  it('el panel no lo necesita: sus canchas no lo traen', () => {
+    const n = negocioDeApi({ tipo: 'cancha', rubro: 'canchas', negocio: { nombre: 'C', slug: 'c', telefono: null }, config: config(), recursos: [recurso({ id: 'c1' })], servicios: [], bloqueos: [] })
+    expect(n.unidades[0]).not.toHaveProperty('propio')
+  })
+  it('un negocio real calcula la seña al peso, como el servidor', () => {
+    expect(negocioDelSitio({ tienda, config: config(), recursos: [recurso({ id: 'c1' })], noches: [] }).negocio.pagos.senaAlPeso).toBe(true)
   })
   it('sin dirección cargada queda vacía (el sitio no muestra dónde)', () => {
     expect(negocioDelSitio({ tienda, config: config(), recursos: [recurso({ id: 'c1' })], noches: [] }).negocio.direccion).toBe('')

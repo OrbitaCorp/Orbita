@@ -299,3 +299,13 @@ describe('pedidoDeTurnoDelSitio: un turno reservado desde el sitio', () => {
     expect(p.notas).toBe('Somos diez')
   })
 })
+
+describe('vaciar el detalle de una cancha o la descripción de una propiedad', () => {
+  it('vacío viaja como null, así la API lo borra (un texto vacío lo ignoraba y volvía el de antes)', () => {
+    expect(recursoDeCancha(cancha({ detalle: '   ' }), 0, TURNO, []).descripcion).toBeNull()
+    expect(recursoDePropiedad({ ...PROP, descripcion: '' }, 0).descripcion).toBeNull()
+  })
+  it('con texto, viaja recortado', () => {
+    expect(recursoDeCancha(cancha({ detalle: ' Pádel · techada ' }), 0, TURNO, []).descripcion).toBe('Pádel · techada')
+  })
+})

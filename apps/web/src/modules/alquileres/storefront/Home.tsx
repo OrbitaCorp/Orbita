@@ -7,7 +7,7 @@ import { useCallback, useEffect, useEffectEvent, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/router'
 import { ArrowRight, BedDouble, Bath, DoorOpen, Users, Check, ChevronLeft, Clock, MapPin, CalendarCheck, Sparkles, MousePointerClick } from 'lucide-react'
-import { fechaCorta, hhmm, sumarDias, diaSemana, rangoTxt, type ISO } from '@/lib/reservas/fechas'
+import { duracionTxt, fechaCorta, hhmm, sumarDias, diaSemana, rangoTxt, type ISO } from '@/lib/reservas/fechas'
 import { franjasDelDia } from '@/lib/reservas/disponibilidad'
 import { pesos } from '@/lib/reservas/precio'
 import { agruparNoches, motivoNoReservable, motivoNoReservableMes, nochesEntre, precioEstadia, precioMensual, primeraEntradaLibre, salidaMaxima, nochesOcupadas } from '@/lib/reservas/estadia'
@@ -140,7 +140,7 @@ function Canchas({ negocio, reservas, horarios }: P) {
   }
   return (
     <section className="als-sec" aria-labelledby="als-canchas">
-      <Encabezado id="als-canchas" titulo={capital(palabras.unidades)} bajada={`Reservás por hora, hasta ${negocio.maxFranjas} seguidas. ${negocio.senaPct ? `Con una seña del ${negocio.senaPct}% y el resto en el lugar.` : 'Sin seña.'}`} accion={{ label: 'Ver todos los horarios', href: ruta('reserva', 'cancha') }} />
+      <Encabezado id="als-canchas" titulo={capital(palabras.unidades)} bajada={`${negocio.maxFranjas > 1 ? `Reservás por hora, hasta ${negocio.maxFranjas} seguidas.` : `Reservás de a un turno de ${duracionTxt(negocio.duracionMin)}.`} ${negocio.senaPct ? `Con una seña del ${negocio.senaPct}% y el resto en el lugar.` : 'Sin seña.'}`} accion={{ label: 'Ver todos los horarios', href: ruta('reserva', 'cancha') }} />
       <div className="als-tarjetas">
         {negocio.unidades.map(u => (
           <div key={u.id} className="als-tarjeta">
@@ -434,7 +434,7 @@ function ComoFunciona({ negocio }: { negocio: NegocioAlquiler }) {
   const pasos = [
     { Icon: MousePointerClick,
       titulo: t === 'cancha' ? `Elegís ${palabras.genero === 'm' ? 'el' : 'la'} ${palabras.unidad} y el horario` : t === 'bloque' ? (varios ? `Elegís el ${palabras.unidad}, la fecha y el bloque` : 'Elegís la fecha y el bloque') : soloMes ? `Elegís ${palabras.genero === 'm' ? 'el' : 'la'} ${palabras.unidad} y desde cuándo` : `Elegís ${palabras.genero === 'm' ? 'el' : 'la'} ${palabras.unidad} y las fechas`,
-      texto: t === 'cancha' ? `Ves los horarios libres de cada ${palabras.unidad} y podés tomar varias horas seguidas.` : t === 'bloque' ? 'Después el paquete según los invitados y los extras que quieras.' : soloMes ? 'Con la fecha de entrada y los meses ves el precio final.' : real ? 'Con la entrada y la salida ves el precio final.' : 'Con la entrada y la salida ves el precio final, limpieza incluida.' },
+      texto: t === 'cancha' ? (negocio.maxFranjas > 1 ? `Ves los horarios libres de cada ${palabras.unidad} y podés tomar varios turnos seguidos.` : `Ves los horarios libres de cada ${palabras.unidad}.`) : t === 'bloque' ? 'Después el paquete según los invitados y los extras que quieras.' : soloMes ? 'Con la fecha de entrada y los meses ves el precio final.' : real ? 'Con la entrada y la salida ves el precio final.' : 'Con la entrada y la salida ves el precio final, limpieza incluida.' },
     // En el sitio real todavía no se cobra online: la seña se coordina con el negocio, que confirma la reserva.
     real && t === 'cancha'
       // Por hora, en el sitio real: no se paga nada al reservar. Con confirmación a mano el horario queda tomado y el negocio confirma; si no, queda confirmado al instante.

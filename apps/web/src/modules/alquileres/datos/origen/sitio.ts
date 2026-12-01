@@ -55,7 +55,8 @@ export async function cargarSitio(slug: string, hoy: ISO): Promise<CargaSitio> {
 /** Lo que el sitio usa de una reserva recién hecha: la reserva con la forma de las pantallas, su código y su token. */
 export interface HechaEnSitio { reserva: Reserva; codigo: string; token: string; pendiente: boolean }
 
-export type ResultadoDelPedido = { ok: true; hecha: HechaEnSitio } | { ok: false; mensaje: string; ocupado: boolean }
+/** `sinConexion`: el pedido ni llegó al servidor (con un rechazo del servidor, lo que se mostraba ya no vale y se vuelve a pedir). */
+export type ResultadoDelPedido = { ok: true; hecha: HechaEnSitio } | { ok: false; mensaje: string; ocupado: boolean; sinConexion?: true }
 
 export function hechaDeApi(r: ReservaConToken, huespedes: number, tipo: TipoAlquiler = 'estadia'): HechaEnSitio | null {
   const reserva = reservaDeApi(r, tipo)
@@ -74,7 +75,7 @@ export async function reservarEnSitio(slug: string, p: PedidoSitio): Promise<Res
     return hecha ? { ok: true, hecha } : { ok: false, mensaje: 'La reserva no quedó tomada. Probá de nuevo.', ocupado: false }
   } catch (e) {
     if (e instanceof ReservasApiError) return { ok: false, mensaje: e.message, ocupado: e.esConflicto }
-    return { ok: false, mensaje: 'No pudimos conectarnos. Revisá tu conexión y probá de nuevo: no se duplica la reserva.', ocupado: false }
+    return { ok: false, mensaje: 'No pudimos conectarnos. Revisá tu conexión y probá de nuevo: no se duplica la reserva.', ocupado: false, sinConexion: true }
   }
 }
 
@@ -100,6 +101,6 @@ export async function reservarTurnoEnSitio(slug: string, p: PedidoDeTurno): Prom
     return hecha ? { ok: true, hecha } : { ok: false, mensaje: 'La reserva no quedó tomada. Probá de nuevo.', ocupado: false }
   } catch (e) {
     if (e instanceof ReservasApiError) return { ok: false, mensaje: e.message, ocupado: e.esConflicto }
-    return { ok: false, mensaje: 'No pudimos conectarnos. Revisá tu conexión y probá de nuevo: no se duplica la reserva.', ocupado: false }
+    return { ok: false, mensaje: 'No pudimos conectarnos. Revisá tu conexión y probá de nuevo: no se duplica la reserva.', ocupado: false, sinConexion: true }
   }
 }

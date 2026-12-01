@@ -106,7 +106,15 @@ export default function Reserva({ negocio, reservas, onReservar, enviar, horario
   const propiedad = tipo === 'estadia' ? negocio.propiedades.find(p => p.id === unidadId) ?? null : null
   const mensual = !!propiedad && esMensual(propiedad) && !!propiedad.mensual
   const paquete = salon?.paquetes.find(p => p.id === paqueteId) ?? null
-  const listaExtras = tipo === 'estadia' ? [] : negocio.extras
+  // Lo de la cancha elegida: en el sitio real, lo que ella tiene guardado (es lo que cobra el servidor por ella);
+  // en la demo, o antes de elegir, lo del negocio.
+  const deLaCancha = {
+    duracionMin: unidad?.propio?.duracionMin ?? negocio.duracionMin,
+    maxFranjas: unidad?.propio?.maxFranjas ?? negocio.maxFranjas,
+    extras: unidad?.propio?.extras ?? negocio.extras,
+    reglasPrecio: unidad?.propio?.reglasPrecio ?? negocio.reglasPrecio,
+  }
+  const listaExtras = tipo === 'estadia' ? [] : deLaCancha.extras
 
   // En el sitio real los horarios de la cancha ese día los da el servidor; en la demo se calculan con lo guardado.
   const delServidor = horarios && unidad && fecha ? horarios.de(unidad.id, fecha) : null
@@ -116,11 +124,11 @@ export default function Reserva({ negocio, reservas, onReservar, enviar, horario
   useEffect(() => { if (faltaPedirlos) pedirHorarios() }, [faltaPedirlos, unidadId, fecha])
   const franjasDia = horarios
     ? (delServidor?.estado === 'listo' && fecha ? soloLoQueViene(delServidor.franjas, fecha, HOY, AHORA) : [])
-    : fecha && unidad ? franjasDelDia(aperturaDe(negocio, fecha), ocupadoDelDia(negocio, reservas, unidad.id, fecha), { paso: negocio.pasoMin, duracion: negocio.duracionMin, desde: fecha === HOY ? AHORA : undefined }) : []
+    : fecha && unidad ? franjasDelDia(aperturaDe(negocio, fecha), ocupadoDelDia(negocio, reservas, unidad.id, fecha), { paso: negocio.pasoMin, duracion: deLaCancha.duracionMin, desde: fecha === HOY ? AHORA : undefined }) : []
   // La hora cuenta solo si esa franja está libre: la que viene por la URL (?hora=) pudo haberse tomado.
   const horaLibre = horaPedida !== null && franjasDia.some(f => f.inicio === horaPedida && f.libre)
   const hora = horaLibre ? horaPedida : null
-  const maxSeguidas = hora !== null ? Math.min(negocio.maxFranjas, consecutivasDesde(franjasDia, hora, negocio.maxFranjas)) : 0
+  const maxSeguidas = hora !== null ? Math.min(deLaCancha.maxFranjas, consecutivasDesde(franjasDia, hora, deLaCancha.maxFranjas)) : 0
   const seguidas = Math.min(franjas, Math.max(1, maxSeguidas))
   const bloques = bloquesDe(negocio, salon ?? undefined)
   const bloquesDelDia = fecha && salon ? bloquesLibresEn(negocio, reservas, salon, fecha).map(b => b.id) : []
@@ -141,7 +149,7 @@ export default function Reserva({ negocio, reservas, onReservar, enviar, horario
     const elegidos = listaExtras.filter(e => extras.includes(e.id)).map(e => [e.nombre, e.precio] as [string, number])
     if (tipo === 'cancha' && unidad && fecha && hora !== null) {
       // Cada turno con el ajuste de su franja: si cambia en el medio (15 a 17 con el descuento hasta las 16), va una línea por tramo.
-      const p = precioTurnosSeguidos(unidad.tarifaHora, negocio.duracionMin, seguidas, diaSemana(fecha), hora, negocio.reglasPrecio)
+      const p = precioTurnosSeguidos(unidad.tarifaHora, deLaCancha.duracionMin, seguidas, diaSemana(fecha), hora, deLaCancha.reglasPrecio)
       const lineas = p.tramos.map(t => [`${unidad.nombre} · ${p.tramos.length > 1 ? `${hhmm(t.inicio)} a ${hhmm(t.fin)}` : duracionTxt(t.fin - t.inicio)}${t.ajuste ? ` (${t.ajuste > 0 ? '+' : ''}${t.ajuste}%)` : ''}`, t.final] as [string, number])
       return { total: precioBloque(p.final, listaExtras, extras).total, base: p.final, detalle: [...lineas, ...elegidos] }
     }
@@ -184,6 +192,7 @@ export default function Reserva({ negocio, reservas, onReservar, enviar, horario
   const ultimo = paso >= pasos.length - 1
 
   const titulo = useRef<HTMLHeadingElement>(null)
+  const zonaHorarios = useRef<HTMLDivElement>(null)
   const previo = useRef(actual)
   useEffect(() => {
     if (previo.current === actual) return
@@ -205,7 +214,7 @@ export default function Reserva({ negocio, reservas, onReservar, enviar, horario
       if (!unidad || !fecha || hora === null) return
       setEnviando(true)
       setFallo(null)
-      enviarTurno({ unidadId: unidad.id, fecha, inicio: hora, duracionMin: negocio.duracionMin * seguidas, extras, nombre: datos.nombre, telefono: datos.telefono, email: datos.email, notas: datos.notas })
+      enviarTurno({ unidadId: unidad.id, fecha, inicio: hora, duracionMin: deLaCancha.duracionMin * seguidas, extras, nombre: datos.nombre, telefono: datos.telefono, email: datos.email, notas: datos.notas })
         .then(res => {
           if (res.ok) { setHechaReal(res.hecha); return }
           setFallo(res.mensaje)
@@ -238,7 +247,7 @@ export default function Reserva({ negocio, reservas, onReservar, enviar, horario
       const cliente: Cliente = { id: clienteId, nombre: datos.nombre.trim(), telefono: datos.telefono.trim(), email: datos.email.trim() || undefined }
       const base = { id, unidadId: unidadId ?? '', clienteId, creada: HOY, extras, total, sena, senaPagada: sena > 0, saldoPagado: false, estado: 'confirmada' as const, nota: datos.notas.trim() || undefined }
       const r: ReservaT = tipo === 'cancha' && fecha && hora !== null
-        ? { ...base, fecha, inicio: hora, fin: hora + negocio.duracionMin * seguidas }
+        ? { ...base, fecha, inicio: hora, fin: hora + deLaCancha.duracionMin * seguidas }
         : tipo === 'bloque' && fecha && bloque
           ? { ...base, fecha, inicio: bloque.inicio, fin: bloque.fin, bloqueId: bloque.id, paqueteId: paquete?.id, evento: { agasajado: datos.agasajado.trim(), edad: datos.edad ? Number(datos.edad) : undefined, invitados: Number(datos.invitados), notas: datos.notas.trim() || undefined }, deposito: salon?.deposito || undefined, depositoRegistrado: false }
           : mensual && precioMes
@@ -254,7 +263,7 @@ export default function Reserva({ negocio, reservas, onReservar, enviar, horario
   if (hecha) return <Confirmacion negocio={negocio} reserva={hecha} datos={datos} />
 
   // ── Textos ──
-  const cuando = tipo === 'cancha' && fecha && hora !== null ? `${fechaLarga(fecha)} · ${hhmm(hora)} a ${hhmm(hora + negocio.duracionMin * seguidas)}`
+  const cuando = tipo === 'cancha' && fecha && hora !== null ? `${fechaLarga(fecha)} · ${hhmm(hora)} a ${hhmm(hora + deLaCancha.duracionMin * seguidas)}`
     : tipo === 'bloque' && fecha && bloque ? `${fechaLarga(fecha)} · ${bloque.nombre}, ${hhmm(bloque.inicio)} a ${hhmm(bloque.fin)}`
       : mensual && precioMes ? `Desde el ${fechaLarga(precioMes.entrada).toLowerCase()} · ${mesesTxt(precioMes.meses)}`
         : tipo === 'estadia' && rangoCompleto ? `${rangoTxt(rango.entrada!, rango.salida!)} · ${nochesTxt(nochesEntre(rango.entrada!, rango.salida!))}` : null
@@ -344,7 +353,7 @@ export default function Reserva({ negocio, reservas, onReservar, enviar, horario
             )}
 
             {actual === 'cuando' && tipo === 'cancha' && unidad && (
-              <Bloque refTitulo={titulo} titulo="Elegí día y horario" sub={`${unidad.nombre} · turnos de ${duracionTxt(negocio.duracionMin)}. ${negocio.maxFranjas > 1 ? `Podés tomar hasta ${negocio.maxFranjas} seguidas.` : ''}`}>
+              <Bloque refTitulo={titulo} titulo="Elegí día y horario" sub={`${unidad.nombre} · turnos de ${duracionTxt(deLaCancha.duracionMin)}. ${deLaCancha.maxFranjas > 1 ? `Podés tomar hasta ${deLaCancha.maxFranjas} seguidas.` : ''}`}>
                 <div className="alr-dos">
                   <CalendarioDia mes={mes} onMes={setMes} hoy={HOY} elegido={fecha} onElegir={f => { setFecha(f); setHora(null) }} minMes={HOY}
                     estadoDe={f => {
@@ -355,10 +364,17 @@ export default function Reserva({ negocio, reservas, onReservar, enviar, horario
                   <div>
                     <div className="rv-rotulo" style={{ marginBottom: 8 }}>{fecha ? fechaLarga(fecha) : 'Elegí un día'}</div>
                     {/* Sitio real: mientras el servidor contesta, o si no contestó, no se muestra ninguna grilla. */}
-                    {fecha && horarios && delServidor?.estado !== 'listo' && (delServidor?.estado === 'error'
-                      ? <div role="alert"><p className="rv-error" style={{ margin: '0 0 10px' }}>{delServidor.mensaje}</p><button type="button" className="rv-btn rv-btn--sm" onClick={() => horarios.pedir(unidad.id, fecha)}>Probar de nuevo</button></div>
-                      : <p className="rv-ayuda" role="status" aria-live="polite">Buscando horarios…</p>)}
-                    {fecha && horarios && delServidor?.estado === 'listo' && franjasDia.length > 0 && !franjasDia.some(f => f.libre) && <p className="rv-ayuda" style={{ marginTop: 0 }}>Ese día ya no quedan horarios libres. Probá con otro día o con {palabras.genero === 'm' ? 'otro' : 'otra'} {palabras.unidad}.</p>}
+                    {/* Sitio real: lo que pasa con los horarios se anuncia (la zona siempre está, así el lector la sigue), y
+                        "Probar de nuevo" deja el foco acá, no en un botón que desaparece. */}
+                    {horarios && (
+                      <div ref={zonaHorarios} tabIndex={-1} aria-live="polite" style={{ outline: 'none' }}>
+                        {fecha && (!delServidor || delServidor.estado === 'cargando') && <p className="rv-ayuda" style={{ marginTop: 0 }}>Buscando horarios…</p>}
+                        {fecha && delServidor?.estado === 'listo' && franjasDia.length > 0 && !franjasDia.some(f => f.libre) && <p className="rv-ayuda" style={{ marginTop: 0 }}>Ese día ya no quedan horarios libres. Probá con otro día o con {palabras.genero === 'm' ? 'otro' : 'otra'} {palabras.unidad}.</p>}
+                      </div>
+                    )}
+                    {fecha && horarios && delServidor?.estado === 'error' && (
+                      <div role="alert"><p className="rv-error" style={{ margin: '0 0 10px' }}>{delServidor.mensaje}</p><button type="button" className="rv-btn rv-btn--sm" onClick={() => { horarios.pedir(unidad.id, fecha); zonaHorarios.current?.focus() }}>Probar de nuevo</button></div>
+                    )}
                     {fecha && (!horarios || delServidor?.estado === 'listo') && (
                       franjasDia.length === 0 ? <p className="rv-ayuda">{horarios ? 'Ese día no hay horarios para reservar.' : 'Ese día está cerrado.'}</p> : bloqueoEn(negocio, unidad.id, fecha) ? <p className="rv-ayuda">{unidad.nombre} no está disponible ese día. Probá con otro día o con {palabras.genero === 'm' ? 'otro' : 'otra'} {palabras.unidad}.</p> : (
                         <div className="rv-franjas" role="radiogroup" aria-label="Horarios">
@@ -367,9 +383,9 @@ export default function Reserva({ negocio, reservas, onReservar, enviar, horario
                             const op = `${prefijo}-hora-${f.inicio}`
                             return (
                               // data-en-rango: con dos o tres turnos seguidos, también se marcan los que quedan adentro (no solo el de inicio).
-                              <div key={f.inicio} className="rv-franja rv-card--radio" data-elegido={hora === f.inicio} data-deshabilitado={!f.libre} data-en-rango={(hora !== null && f.inicio > hora && f.inicio < hora + negocio.duracionMin * seguidas) || undefined}>
-                                <input type="radio" name={`${prefijo}-hora`} value={f.inicio} checked={hora === f.inicio} disabled={!f.libre} onChange={() => { setHora(f.inicio); setFranjas(1) }} aria-label={hhmm(f.inicio)} aria-describedby={negocio.reglasPrecio.length ? `${op}-p` : undefined} />
-                                {hhmm(f.inicio)}{negocio.reglasPrecio.length ? <small id={`${op}-p`}>{(() => { const a = precioPorHora(unidad.tarifaHora, negocio.duracionMin, diaSemana(fecha), f.inicio, negocio.reglasPrecio); return a.ajuste ? `${a.ajuste > 0 ? '+' : ''}${a.ajuste}%` : pesos(a.final) })()}</small> : null}
+                              <div key={f.inicio} className="rv-franja rv-card--radio" data-elegido={hora === f.inicio} data-deshabilitado={!f.libre} data-en-rango={(hora !== null && f.inicio > hora && f.inicio < hora + deLaCancha.duracionMin * seguidas) || undefined}>
+                                <input type="radio" name={`${prefijo}-hora`} value={f.inicio} checked={hora === f.inicio} disabled={!f.libre} onChange={() => { setHora(f.inicio); setFranjas(1) }} aria-label={hhmm(f.inicio)} aria-describedby={deLaCancha.reglasPrecio.length ? `${op}-p` : undefined} />
+                                {hhmm(f.inicio)}{deLaCancha.reglasPrecio.length ? <small id={`${op}-p`}>{(() => { const a = precioPorHora(unidad.tarifaHora, deLaCancha.duracionMin, diaSemana(fecha), f.inicio, deLaCancha.reglasPrecio); return a.ajuste ? `${a.ajuste > 0 ? '+' : ''}${a.ajuste}%` : pesos(a.final) })()}</small> : null}
                               </div>
                             )
                           })}
@@ -380,9 +396,9 @@ export default function Reserva({ negocio, reservas, onReservar, enviar, horario
                       <div style={{ marginTop: 14 }}>
                         <div className="rv-rotulo" style={{ marginBottom: 8 }}>¿Cuánto tiempo?</div>
                         <div className="rv-seg" role="group" aria-label="Turnos seguidos">
-                          {Array.from({ length: maxSeguidas }, (_, i) => i + 1).map(n => <button key={n} type="button" aria-pressed={seguidas === n} onClick={() => setFranjas(n)}>{duracionTxt(negocio.duracionMin * n)}</button>)}
+                          {Array.from({ length: maxSeguidas }, (_, i) => i + 1).map(n => <button key={n} type="button" aria-pressed={seguidas === n} onClick={() => setFranjas(n)}>{duracionTxt(deLaCancha.duracionMin * n)}</button>)}
                         </div>
-                        <p className="rv-ayuda" style={{ marginTop: 6 }}>De {hhmm(hora)} a {hhmm(hora + negocio.duracionMin * seguidas)}.</p>
+                        <p className="rv-ayuda" style={{ marginTop: 6 }}>De {hhmm(hora)} a {hhmm(hora + deLaCancha.duracionMin * seguidas)}.</p>
                       </div>
                     )}
                   </div>

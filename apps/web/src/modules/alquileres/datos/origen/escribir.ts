@@ -17,7 +17,8 @@ export function recursoDePropiedad(p: Propiedad, orden: number): GuardarRecurso 
     modulo: 'ALQUILERES',
     tipo: 'ALOJAMIENTO',
     nombre: p.nombre.trim(),
-    descripcion: p.descripcion,
+    // Vacía viaja como null: la API ignora un texto vacío y volvía la de antes.
+    descripcion: p.descripcion.trim() || null,
     cupo: 1,
     precio: p.tarifa.precioNoche,
     orden,
@@ -82,7 +83,7 @@ export function recursoDeCancha(u: Unidad, orden: number, turno: Turno, extras: 
     modulo: 'ALQUILERES',
     tipo: 'CANCHA',
     nombre: u.nombre.trim(),
-    descripcion: u.detalle,
+    descripcion: u.detalle.trim() || null,
     cupo: 1,
     duracionMinutos: turno.duracionMin,
     pasoMinutos: turno.pasoMin,

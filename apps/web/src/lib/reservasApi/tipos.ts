@@ -340,7 +340,8 @@ export interface GuardarRecurso {
   modulo: Modulo
   tipo: TipoRecurso
   nombre: string
-  descripcion?: string
+  /** null la borra (un texto vacío la API lo ignora). */
+  descripcion?: string | null
   cupo?: number
   duracionMinutos?: number | null
   pasoMinutos?: number | null

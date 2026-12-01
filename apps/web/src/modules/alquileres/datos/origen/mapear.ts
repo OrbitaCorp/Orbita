@@ -29,6 +29,7 @@ import {
 } from '../index'
 
 import type { Turno } from './escribir'
+import type { ReglaFranja } from '@/lib/reservas/precio'
 import type { DisponibilidadDia } from '@/lib/reservasApi/tipos'
 import type { Franja } from '@/lib/reservas/disponibilidad'
 
@@ -55,6 +56,11 @@ const esExtra = (v: unknown): v is Extra => {
   return esTexto(x.id) && esTexto(x.nombre) && esNumero(x.precio)
 }
 const esExtras = (v: unknown): v is Extra[] => Array.isArray(v) && v.every(esExtra)
+const esRegla = (v: unknown): v is ReglaFranja => {
+  const x = comoDatos(v)
+  return Array.isArray(x.dias) && x.dias.every(esNumero) && esNumero(x.desde) && esNumero(x.hasta) && esNumero(x.ajuste)
+}
+export const esReglas = (v: unknown): v is ReglaFranja[] => Array.isArray(v) && v.every(esRegla)
 const esTemporadas = (v: unknown): v is Temporada[] => Array.isArray(v) && v.every(t => {
   const x = comoDatos(t)
   return esTexto(x.id) && esTexto(x.nombre) && esTexto(x.desde) && esTexto(x.hasta) && esNumero(x.precioNoche)
@@ -409,7 +415,7 @@ export function negocioDeApi(p: { tipo: TipoAlquiler; rubro: string; negocio: Da
     bloqueos: bloqueosDeApi(p.bloqueos, recursos.map(r => r.id)),
     calendariosExternos: [],
     mensajes: mensajesDeFabrica(tipo),
-    pagos: { senaSobre: 'total', formas: ['efectivo', 'transferencia'], alias: publico.alias, titular: publico.titular, mpConectado: false, cancelaATiempo: config.senaReembolsable ? 'devolver' : 'pierde', cancelaTarde: 'pierde' },
+    pagos: { senaSobre: 'total', formas: ['efectivo', 'transferencia'], alias: publico.alias, titular: publico.titular, mpConectado: false, cancelaATiempo: config.senaReembolsable ? 'devolver' : 'pierde', cancelaTarde: 'pierde', senaAlPeso: true },
     equipo: [],
   }
 }
@@ -448,10 +454,17 @@ export function negocioDelSitio(p: { tienda: TiendaDelSitio; config: ConfigDelNe
   })
   const propiedades = armado.propiedades.map(soloPorNoche)
   const ids = new Set(recursos.map(r => r.id))
+  // Cada cancha con lo que tiene guardado: el turno, los extras y los precios por horario que cobra el servidor por ella.
+  const porId = new Map(recursos.map(r => [r.id, r]))
+  const unidades = armado.unidades.map(u => {
+    const r = porId.get(u.id)
+    return r ? { ...u, propio: { duracionMin: r.duracionMinutos ?? armado.duracionMin, maxFranjas: r.maximoSeguidos, extras: campo(r.datos, 'extras', esExtras, []), reglasPrecio: campo(r.datos, 'reglasPrecio', esReglas, []) } } : u
+  })
   return {
     tipo,
     negocio: {
       ...armado,
+      unidades,
       propiedades,
       direccion: tipo === 'estadia' ? propiedades[0]?.direccion ?? '' : armado.direccion,
       ciudad: tipo === 'estadia' ? propiedades[0]?.ciudad ?? '' : armado.ciudad,
