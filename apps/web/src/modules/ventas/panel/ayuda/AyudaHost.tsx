@@ -29,9 +29,10 @@ import { panelEstadoVerificacionEmail, panelGetCategoriesFlat, panelGetProductSt
 import { useOrbiStore } from '@/components/orbi/useOrbiStore'
 import { RECORRIDO_ORBI, claveDeAyuda, recorridoDe } from './recorridos'
 import { escucharApariencia } from './avisosApariencia'
+import { marcarGuiaPrimerProducto, useProductoEnCamino } from './guiaPrimerProducto'
 import { puedeUsarModoPrueba, comandoDeQuery, cumplidasSimuladas } from './acceso'
 import {
-    COPY_CIERRE, COPY_PASO, DESTINO_DEL_PASO, NOMBRES_DE_PASOS, decidirPrimerosPasos, pasoInicial, type Tramo, type VistaPrimerosPasos,
+    COPY_CIERRE, COPY_PASO, DESTINO_DEL_PASO, NOMBRES_DE_PASOS, decidirPrimerosPasos, guiandoPrimerProducto, pasoInicial, type Tramo, type VistaPrimerosPasos,
 } from './primerosPasos'
 import {
     DESCARTADAS_PARA_SILENCIAR, ESPERA_INICIAL_MS, POSPONER_IGNORADA_MS, POSPONER_SUGERENCIA_MS, SILENCIO_MS,
@@ -87,6 +88,7 @@ export default function AyudaHost() {
     const [correoPendiente, setCorreoPendiente] = useState(false)
     // Apariencia tiene algo elegido sin guardar (ver avisosApariencia.ts).
     const [conCambios, setConCambios] = useState(false)
+    const { creandoProducto, creados } = useProductoEnCamino()
     // Con el chat de Orbi abierto no se le pone nada encima.
     const orbiAbierto = useOrbiStore(s => s.isOpen)
     // Sugerencia en pantalla, y la que se está confirmando ("No, mostrame").
@@ -212,11 +214,17 @@ export default function AyudaHost() {
         void revisar()
         const t = setInterval(() => void revisar(), 2500)
         return () => { vigente = false; clearInterval(t) }
-    }, [pasoDePrueba, actualizarAyuda])
+        // `creados`: apenas se confirma el producto se vuelve a contar, sin esperar la próxima vuelta.
+    }, [pasoDePrueba, creados, actualizarAyuda])
+
+    // Durante la guía, el primer producto vuelve siempre a la lista (ver guiaPrimerProducto.ts).
+    const guiandoProducto = esAdmin && guiandoPrimerProducto(cumplidas, !!ayuda?.enCurso)
+    useEffect(() => { marcarGuiaPrimerProducto(guiandoProducto) }, [guiandoProducto])
+    useEffect(() => () => marcarGuiaPrimerProducto(false), [])
 
     const primeros: VistaPrimerosPasos = !esAdmin || !ayuda
         ? { tipo: 'nada' }
-        : decidirPrimerosPasos({ cumplidas, seccion, vista, pospuesto, enCurso: ayuda.enCurso, tramo: ayuda.tramo, conCambios })
+        : decidirPrimerosPasos({ cumplidas, seccion, vista, pospuesto, enCurso: ayuda.enCurso, tramo: ayuda.tramo, conCambios, creandoProducto })
 
     // Quien llegó a ver el modal o la tira está "en curso": al crear el producto
     // sigue con Apariencia y el cierre. Quien ya tenía todo hecho antes nunca los ve.
@@ -234,6 +242,10 @@ export default function AyudaHost() {
         const t = setInterval(() => consultar(true), REVISAR_CADA_MS)
         return () => clearInterval(t)
     }, [hayQuePreguntar, consultar])
+    // Se confirmó el producto: se pregunta ya, así el paso 3 aparece enseguida.
+    useEffect(() => {
+        if (creados > 0 && guiandoProducto) consultar(true)
+    }, [creados, guiandoProducto, consultar])
 
     // Lo último: verificar el correo, solo si falta. Sin respuesta se asume
     // verificado: no se le pide verificar algo que no podemos comprobar. En la
@@ -509,7 +521,7 @@ export default function AyudaHost() {
         // la pantalla tiene que quedar nítida para ver cómo queda cada una.
         const foco = primeros.paso === 'categoria'
             ? { objetivo: 'nueva-categoria', texto: 'Tocá acá para crear tu primera categoría' }
-            : primeros.paso === 'apariencia' || vista === 'nuevo'
+            : primeros.paso === 'apariencia' || vista === 'nuevo' || creandoProducto
                 ? null
                 : { objetivo: 'crear-producto', texto: 'Tocá acá para cargar tu primer producto' }
         return (

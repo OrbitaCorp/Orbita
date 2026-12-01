@@ -5,7 +5,9 @@ import { SECCIONES_DEL_PANEL, VISTAS_DE_CONFIGURACION } from '../../secciones'
 import { soloConCheckout } from '../../vidriera'
 import { RECORRIDOS, RECORRIDO_ORBI, claveDeAyuda, recorridoDe } from '../recorridos'
 import { coincide, normalizar } from '../ubicar'
-import { COPY_CIERRE, COPY_PASO, DESTINO_DEL_PASO, NOMBRES_DE_PASOS, TRAMOS, decidirPrimerosPasos, pasoInicial, textoDeTira } from '../primerosPasos'
+import { COPY_CIERRE, COPY_PASO, DESTINO_DEL_PASO, NOMBRES_DE_PASOS, TRAMOS, decidirPrimerosPasos, guiandoPrimerProducto, pasoInicial, textoDeTira } from '../primerosPasos'
+import { guiaPrimerProductoActiva, hayProductoCreandose, marcarGuiaPrimerProducto, productosConfirmados } from '../guiaPrimerProducto'
+import { beginProductCreation, clearProductUpload, markProductCreated, markProductCreationFailed } from '@/lib/productUploadTracker'
 import { ESTADO_AYUDA_VACIO, parsear } from '../almacen'
 import { puedeUsarModoPrueba, comandoDeQuery, cumplidasSimuladas, siguientePasoDePrueba } from '../acceso'
 import { INTERVALO_MS, SUGERENCIAS, claveDeSugerencia, elegirSugerencia } from '../sugerencias'
@@ -135,6 +137,48 @@ describe('primeros pasos', () => {
             .toEqual({ tipo: 'modal', paso: 'producto' })
     })
 
+    it('mientras el producto se crea no le pide crearlo otra vez', () => {
+        const enLista = { ...base, cumplidas: ['categorias'], seccion: 'catalogo' }
+        const creando = decidirPrimerosPasos({ ...enLista, creandoProducto: true })
+        expect(creando.tipo === 'tira' && creando.texto).toContain('creando tu producto')
+        const quieto = decidirPrimerosPasos(enLista)
+        expect(quieto.tipo === 'tira' && quieto.texto).toContain('Crear producto')
+        // En el formulario se sigue explicando cómo completarlo.
+        const enFormulario = decidirPrimerosPasos({ ...enLista, vista: 'nuevo', creandoProducto: true })
+        expect(enFormulario.tipo === 'tira' && enFormulario.texto).toContain('Publicar')
+    })
+
+    it('el primer producto vuelve a la lista solo durante la guía (aunque esté tildado "Cargar otro después")', () => {
+        // También sin categoría: es opcional, y puede ir directo al producto.
+        expect(guiandoPrimerProducto([], true)).toBe(true)
+        expect(guiandoPrimerProducto(['categorias'], true)).toBe(true)
+        expect(guiandoPrimerProducto(['categorias', 'producto'], true)).toBe(false)
+        expect(guiandoPrimerProducto(['categorias'], false)).toBe(false)
+        expect(guiandoPrimerProducto(null, true)).toBe(false)
+
+        expect(guiaPrimerProductoActiva()).toBe(false)
+        marcarGuiaPrimerProducto(true)
+        expect(guiaPrimerProductoActiva()).toBe(true)
+        marcarGuiaPrimerProducto(false)
+        expect(guiaPrimerProductoActiva()).toBe(false)
+    })
+
+    it('sabe cuándo el producto se está creando, cuándo se confirmó y cuándo falló', () => {
+        const datos = { name: 'Remera', basePrice: 1, totalStock: 1, categoryName: null, status: 'PUBLISHED' as const }
+        expect([hayProductoCreandose(), productosConfirmados()]).toEqual([false, 0])
+        beginProductCreation('a', datos)
+        expect([hayProductoCreandose(), productosConfirmados()]).toEqual([true, 0])
+        // Confirmado aunque falten sus dos fotos.
+        markProductCreated('a', 'id-a', 2)
+        expect([hayProductoCreandose(), productosConfirmados()]).toEqual([true, 1])
+        clearProductUpload('a')
+        // Si falla, se le vuelve a pedir que lo cree.
+        beginProductCreation('b', datos)
+        markProductCreationFailed('b', 'sin red')
+        expect([hayProductoCreandose(), productosConfirmados()]).toEqual([false, 0])
+        clearProductUpload('b')
+    })
+
     it('lo que sigue al producto solo lo ve quien pasó por los pasos', () => {
         for (const tramo of TRAMOS) {
             expect(decidirPrimerosPasos({ ...base, cumplidas: ['producto'], tramo }), tramo).toEqual({ tipo: 'nada' })
@@ -181,7 +225,7 @@ describe('primeros pasos', () => {
             expect(textoDeTira(paso, undefined)).toContain(`Paso ${COPY_PASO[paso].numero} de ${total}`)
         }
         expect(textoDeTira('producto', 'nuevo')).toContain(`Paso 2 de ${total}`)
-        expect(textoDeTira('apariencia', 'apariencia', true)).toContain(`Paso 3 de ${total}`)
+        expect(textoDeTira('apariencia', 'apariencia', { conCambios: true })).toContain(`Paso 3 de ${total}`)
         expect(VISTAS_DE_CONFIGURACION as readonly string[]).toContain(DESTINO_DEL_PASO.apariencia.query?.vista)
     })
 

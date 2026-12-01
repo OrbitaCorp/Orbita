@@ -29,6 +29,11 @@ export function pasoInicial(cumplidas: readonly string[]): PasoInicial {
     return cumplidas.includes('categorias') ? 'producto' : 'categoria'
 }
 
+/** Está haciendo la guía y todavía no tiene su primer producto (ver guiaPrimerProducto.ts). */
+export function guiandoPrimerProducto(cumplidas: readonly string[] | null, enCurso: boolean): boolean {
+    return enCurso && cumplidas !== null && pasoInicial(cumplidas) !== 'listo'
+}
+
 /** Dónde se hace cada paso. */
 export const DESTINO_DEL_PASO: Record<PasoGuia, { seccion: string; query?: Record<string, string> }> = {
     categoria: { seccion: 'categorias' },
@@ -91,9 +96,16 @@ export const COPY_CIERRE = {
 } as const
 
 /** Frase corta de la tira que acompaña mientras la persona hace el paso. */
-export function textoDeTira(paso: PasoGuia, vista: string | undefined, conCambios = false): string {
+export function textoDeTira(
+    paso: PasoGuia,
+    vista: string | undefined,
+    { conCambios = false, creandoProducto = false }: { conCambios?: boolean; creandoProducto?: boolean } = {},
+): string {
     if (paso === 'categoria') return 'Paso 1 de 3 · Tocá "Nueva categoría" y ponele un nombre.'
     if (paso === 'producto') {
+        // Se crea en segundo plano: ya está en la lista y pedirle que lo cree
+        // otra vez parecía que no se había guardado.
+        if (creandoProducto && vista !== 'nuevo') return 'Paso 2 de 3 · Estamos creando tu producto. Enseguida seguimos con el paso 3.'
         return vista === 'nuevo'
             ? 'Paso 2 de 3 · Completá nombre, foto, precio y stock, y tocá "Publicar".'
             : 'Paso 2 de 3 · Tocá "Crear producto".'
@@ -129,6 +141,8 @@ export interface EntradaPrimerosPasos {
     tramo: Tramo
     /** Apariencia tiene algo elegido sin guardar. */
     conCambios?: boolean
+    /** Hay un producto creándose en segundo plano. */
+    creandoProducto?: boolean
 }
 
 export function decidirPrimerosPasos(e: EntradaPrimerosPasos): VistaPrimerosPasos {
@@ -137,7 +151,7 @@ export function decidirPrimerosPasos(e: EntradaPrimerosPasos): VistaPrimerosPaso
     if (paso === 'listo') return e.enCurso ? decidirTramo(e) : { tipo: 'nada' }
     // En la pantalla del paso, la tira acompaña aunque haya dicho "Más tarde":
     // si llegó solo hasta acá, guiarlo es lo que quiere.
-    if (e.seccion === DESTINO_DEL_PASO[paso].seccion) return { tipo: 'tira', paso, texto: textoDeTira(paso, e.vista) }
+    if (e.seccion === DESTINO_DEL_PASO[paso].seccion) return { tipo: 'tira', paso, texto: textoDeTira(paso, e.vista, e) }
     // El pedido de empezar sale en el Inicio ("apenas entrás al panel") y en un
     // solo lugar más: al volver de crear la categoría, que es justo cuando toca
     // el segundo paso. En el resto del panel no se interrumpe a nadie (puede
@@ -153,7 +167,7 @@ function decidirTramo(e: EntradaPrimerosPasos): VistaPrimerosPasos {
     const enInicio = e.seccion === 'dashboard'
     if (e.tramo !== 'apariencia') return enInicio ? { tipo: e.tramo } : { tipo: 'nada' }
     if (e.seccion === 'configuracion' && e.vista === 'apariencia') {
-        return { tipo: 'tira', paso: 'apariencia', texto: textoDeTira('apariencia', e.vista, e.conCambios) }
+        return { tipo: 'tira', paso: 'apariencia', texto: textoDeTira('apariencia', e.vista, e) }
     }
     // Al volver a la lista de productos, que es a donde lleva "Publicar". En el
     // formulario no: puede estar cargando otro, y la tarjeta se lo taparía.
