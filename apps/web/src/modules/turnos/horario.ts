@@ -102,6 +102,14 @@ export function cruzar(a: Tramo[], b: Tramo[]): Tramo[] {
   return out.sort((x, y) => x[0] - y[0])
 }
 
+/** Lo que queda de unos tramos después de sacarles otros (los ratos bloqueados). */
+export function restar(tramos: Tramo[], quitar: Tramo[]): Tramo[] {
+  return quitar.reduce<Tramo[]>((quedan, [q0, q1]) => quedan.flatMap(([a, b]): Tramo[] => {
+    if (q1 <= a || q0 >= b) return [[a, b]]
+    return [...(q0 > a ? [[a, q0] as Tramo] : []), ...(q1 < b ? [[q1, b] as Tramo] : [])]
+  }), tramos)
+}
+
 /** Los días de la semana que abre (0 = lunes). */
 export const diasAbiertos = (semana: Semana): number[] => semana.map(([, h], i) => (h ? i : -1)).filter(i => i >= 0)
 

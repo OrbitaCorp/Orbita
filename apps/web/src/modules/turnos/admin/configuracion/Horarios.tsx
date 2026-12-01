@@ -36,6 +36,8 @@ interface Props extends PropsTab {
   semana: Semana
   /** Con la API: el horario quedó guardado, con las agendas como quedaron. */
   onSemanaGuardada: (semana: Semana, recursos: Recurso[]) => void
+  /** Con la API: cambiaron los feriados o las vacaciones (o una parte, si falló en el medio). */
+  onDiasCerrados: () => void
 }
 
 // Los días especiales de ejemplo de la demo.
@@ -117,7 +119,7 @@ function HorariosApi({ horarios, ...props }: Props & { horarios: EscrituraHorari
   return <FormHorarios key={vuelta} {...props} inicial={() => cerrados} api={{ horarios, cerrados, recargar }} />
 }
 
-function FormHorarios({ rubro, avisar, semana, onSemanaGuardada, inicial, api }: Props & {
+function FormHorarios({ rubro, avisar, semana, onSemanaGuardada, onDiasCerrados, inicial, api }: Props & {
   inicial: () => DiasCerrados
   api?: { horarios: EscrituraHorarios; cerrados: DiasCerrados; recargar: () => void }
 }) {
@@ -204,6 +206,7 @@ function FormHorarios({ rubro, avisar, semana, onSemanaGuardada, inicial, api }:
       } catch (e) {
         setGuardando(false)
         avisar('No se guardaron todos los días especiales', `${e instanceof Error && e.message ? e.message : 'Probá de nuevo en un rato.'} Mirá cómo quedó y volvé a cargar lo que falte.`)
+        onDiasCerrados()
         recargar()
         return
       }
@@ -211,7 +214,7 @@ function FormHorarios({ rubro, avisar, semana, onSemanaGuardada, inicial, api }:
     setGuardando(false)
     avisar('Horarios guardados', partes.join(' '))
     // Los días nuevos ya tienen sus bloqueos: se vuelven a leer para poder editarlos o quitarlos.
-    if (tocaDias) recargar()
+    if (tocaDias) { onDiasCerrados(); recargar() }
   }
 
   return (

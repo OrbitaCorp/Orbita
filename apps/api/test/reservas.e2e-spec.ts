@@ -308,6 +308,13 @@ describe('Reservas (e2e)', () => {
       expect(res.status).toBe(200);
       expect(res.body.porEstado.CONFIRMADA).toBe(3);
       expect(res.body.porEstado.CANCELADA).toBe(1);
+      // Lo de cada recurso sale de la misma lectura: sumado, da el total.
+      const porRecurso = res.body.porRecurso as { recursoId: string; minutosAbiertos: number | null; porEstado: Record<string, { cantidad: number; minutos: number; precio: number }> }[];
+      const confirmadas = porRecurso.flatMap((r) => (r.porEstado.CONFIRMADA ? [r.porEstado.CONFIRMADA] : []));
+      expect(confirmadas.reduce((s, c) => s + c.cantidad, 0)).toBe(3);
+      expect(confirmadas.every((c) => c.minutos > 0 && typeof c.precio === 'number')).toBe(true);
+      // Una clase no se mide por tiempo.
+      expect(porRecurso.every((r) => r.minutosAbiertos === null)).toBe(true);
     });
   });
 

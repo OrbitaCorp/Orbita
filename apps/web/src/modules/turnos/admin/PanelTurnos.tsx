@@ -45,7 +45,7 @@ import { temaDe } from '@/modules/turnos/storefront/tema'
 import { useRubroDemo } from '@/modules/turnos/demo/BarraDemo'
 import { useNegocioDemo } from '@/modules/turnos/datos/negocio'
 import { ESTADO_TURNO, rubroPorKey, semanaDe, tramosDeRecurso, esSalud, horaTxt, duracionTxt, pesos, type EstadoTurno, type Turno, type Cliente, type Recurso, type RubroTurnos } from '@/modules/turnos/datos'
-import { AHORA, HOY_DIA, extremos, fijarReloj, tramosDelDia, type Semana, type Tramo } from '@/modules/turnos/horario'
+import { AHORA, HOY_DIA, extremos, fijarReloj, restar, tramosDelDia, type Semana, type Tramo } from '@/modules/turnos/horario'
 import ResumenDia from './KPIs'
 import ListaEspera from './ListaEspera'
 import Agenda from './Agenda'
@@ -68,9 +68,10 @@ import AvanzadoTurnos from './avanzado/AvanzadoTurnos'
 import { CSS_UI_CONFIG } from './configuracion/ui'
 import { SUBS_CONFIG, TABS_VIEJAS, type TabConfig } from './configuracion/datos'
 import { CSS_PIEZAS_PANEL, MensajeWhatsApp } from './piezasPanel'
-import { cuandoTxt, fechaLarga, indiceDia, libresPorTramo, tieneTelefono, type MensajeWA, type NuevoTurnoPre, type ServicioBase, type ServicioPanel, type TurnoAgenda } from '../datos/agenda'
+import { aEstaHora, ahoraCorto, cuandoTxt, fechaLarga, indiceDia, libresPorTramo, tieneTelefono, type MensajeWA, type NuevoTurnoPre, type ServicioBase, type ServicioPanel, type TurnoAgenda } from '../datos/agenda'
 import { clientesDeLaAgenda, pagadoHastaInicial, plata, puedeDe, taparTelefono, type Pago, type Persona, type Rol, type VerComo } from '../datos/equipo'
-import { useDatosPanel, useOrigenTurnos, type DatosPanel } from '../datos/origen'
+import { mismosTurnos, pedirResumenes, resumenesDeAgenda, type AgendaLocal, type Resumenes } from '../datos/resumen'
+import { useDatosPanel, useOrigenTurnos, type DatosPanel, type FuenteAgenda } from '../datos/origen'
 import { ahoraArgentina, type EnEspera } from '../datos/origen/mapear'
 import { seccionesVisibles, type Vista } from './secciones'
 
@@ -82,6 +83,9 @@ const CSS_PANEL = CSS_UI_CONFIG + CSS_PIEZAS_PANEL + CSS_ESPACIOS + CSS_PAGO + `
   .tu-como > span { flex: 1; min-width: 200px; }
   .tu-como b { font-weight: 600; }
 `
+
+/** Cuántos días para cada lado de hoy se arman de una: los mismos que trae la API (VENTANA_DIAS). */
+const DIAS_ARMADOS = 62
 
 type Agenda = { atiende: number[]; horario: string; dias: string }
 // La silueta de cada sección mientras llegan sus datos: la forma de la pantalla que viene
@@ -133,6 +137,13 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
   const [equipoGuardado, setEquipoGuardado] = useState<string | null>(null)
   // El reloj del panel: null es el de la demo; con la API, el de Argentina (ver fijarReloj en horario.ts).
   const [reloj, setReloj] = useState<{ hoy: string; minutos: number } | null>(null)
+  // Lo que se hizo con los turnos en este panel, encima de lo que trajo el origen.
+  const [cambios, setCambios] = useState<Record<string, Partial<Turno>>>({})
+  const [agregados, setAgregados] = useState<TurnoAgenda[]>([])
+  // Turnos de ejemplo que se movieron a otro día: en el suyo ya no van.
+  const [ocultos, setOcultos] = useState<string[]>([])
+  // Con la API, la agenda que se volvió a traer después de la carga (ver "La agenda al día").
+  const [agendaNueva, setAgendaNueva] = useState<FuenteAgenda | null>(null)
   if (carga.datos && carga.datos !== cargados) {
     // Se ajusta durante el render (no en un efecto), así la primera pantalla ya sale con los datos.
     setCargados(carga.datos)
@@ -144,7 +155,13 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
     setSemanaGuardada(null)
     setEquipoGuardado(JSON.stringify({ personas: carga.datos.personas, roles: carga.datos.roles }))
     setReloj(carga.datos.reloj ?? null)
+    // Los días de los turnos se cuentan desde hoy: si cambió el día, los de ayer ya no sirven.
+    setCambios({})
+    setAgregados([])
+    setOcultos([])
+    setAgendaNueva(null)
   }
+  const agenda = agendaNueva ?? cargados?.agenda ?? null
   // Antes que cualquier cálculo de este render y de las pantallas: es idempotente.
   fijarReloj(reloj)
   // Con la API la hora avanza: cada minuto se actualiza; si cambió el día, se vuelve a cargar
@@ -163,17 +180,13 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
   const rubro = useMemo(() => (cargados?.senaPct !== undefined ? { ...rubroBase, sena: cargados.senaPct } : rubroBase), [rubroBase, cargados])
   // El horario del negocio. En la demo cambia apenas se guarda otro en Configuración → Horarios;
   // con la API, es el que devolvió el último guardado o, si no, el que trajo la carga.
-  const semana = useMemo(() => semanaGuardada ?? (cargados ? cargados.agenda.semana(rubro) : semanaDe(rubro)), [semanaGuardada, cargados, rubro])
+  const semana = useMemo(() => semanaGuardada ?? (agenda ? agenda.semana(rubro) : semanaDe(rubro)), [semanaGuardada, agenda, rubro])
   // Los pausados de la demo viven en el navegador (el sitio los lee de ahí); los de la API llegan marcados.
   const nombresPausados = useMemo(() => (demo.pausados?.rubro === rubro.key ? demo.pausados.nombres : []), [demo.pausados, rubro.key])
   const servicios: ServicioPanel[] = useMemo(() => serviciosBase.map(({ pausado, ...s }) => ({ ...s, estado: pausado || nombresPausados.includes(s.nombre) ? 'pausado' : 'activo' })), [serviciosBase, nombresPausados])
   const serviciosActivos = servicios.filter(s => s.estado === 'activo')
   // Hasta qué día se le pagó a cada uno (los que no figuran: el último cierre según cada cuánto cobran).
   const [pagadoHasta, setPagadoHasta] = useState<Record<string, number>>({})
-  const [cambios, setCambios] = useState<Record<string, Partial<Turno>>>({})
-  const [agregados, setAgregados] = useState<TurnoAgenda[]>([])
-  // Turnos de ejemplo que se movieron a otro día: en el suyo ya no van.
-  const [ocultos, setOcultos] = useState<string[]>([])
   // Como quién se está mirando el panel. null = el dueño, con todo.
   const [como, setComo] = useState<VerComo | null>(null)
 
@@ -183,19 +196,23 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
   const porDia = useMemo(() => {
     // Un turno que el origen devolvió después de una acción (con la API, el mismo id) reemplaza al que trajo la carga.
     const propios = new Set(agregados.map(t => t.id))
-    const deOrigen = (dia: number): TurnoAgenda[] => (cargados ? cargados.agenda.delDia(dia, recursos, semana).filter(t => !propios.has(t.id)) : [])
+    const deOrigen = (dia: number): TurnoAgenda[] => (agenda ? agenda.delDia(dia, recursos, semana).filter(t => !propios.has(t.id)) : [])
     const armar = (dia: number): TurnoAgenda[] => [...deOrigen(dia), ...agregados.filter(t => t.dia === dia)]
       .filter(t => !ocultos.includes(t.id) && recursos.some(r => r.id === t.recursoId))
       .map(t => ({ ...t, ...cambios[t.id] }))
     const dias = new Map<number, TurnoAgenda[]>()
-    for (let d = -62; d <= 62; d++) dias.set(d, armar(d))
+    for (let d = -DIAS_ARMADOS; d <= DIAS_ARMADOS; d++) dias.set(d, armar(d))
     return { dias, armar }
-  }, [cargados, recursos, semana, agregados, ocultos, cambios])
-  const delDia = (dia: number): TurnoAgenda[] => porDia.dias.get(dia) ?? porDia.armar(dia)
-  /** En qué tramos atiende una agenda un día (contado desde hoy). */
+  }, [agenda, recursos, semana, agregados, ocultos, cambios])
+  const delDia = (dia: number): TurnoAgenda[] => {
+    const lista = porDia.dias.get(dia) ?? porDia.armar(dia)
+    // Con el reloj real, "En curso" sigue la hora sin volver a cargar.
+    return dia === 0 && reloj ? lista.map(t => aEstaHora(t, reloj.minutos)) : lista
+  }
+  /** En qué tramos atiende una agenda un día (contado desde hoy), sin feriados, vacaciones ni bloqueos. */
   const jornada = (recursoId: string, dia: number): Tramo[] => {
     const r = recursos.find(x => x.id === recursoId)
-    return r ? tramosDeRecurso(r, semana, indiceDia(dia)) : []
+    return r ? restar(tramosDeRecurso(r, semana, indiceDia(dia)), agenda?.cerrado?.(recursoId, dia) ?? []) : []
   }
   const tramosHoy = tramosDelDia(semana, HOY_DIA)
   const rangoHoy: Tramo = tramosHoy.length ? [tramosHoy[0][0], tramosHoy[tramosHoy.length - 1][1]] : extremos(semana)
@@ -230,6 +247,9 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
   const [avisar, aviso] = useAviso()
   // Numerador para lo que se crea en la demo (turnos, clientes). Arranca alto para no pisar los ids de ejemplo.
   const serie = useRef(1000)
+
+  // Sube con cada cambio en los turnos o en el horario: los indicadores y la agenda se piden de nuevo.
+  const [vueltaTurnos, setVueltaTurnos] = useState(0)
 
   const pendientes = turnos.filter(t => t.estado === 'pendiente').length
   // Señas por cobrar: los turnos de las próximas dos semanas que todavía no la pagaron. Solo si el
@@ -291,6 +311,7 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
   // ── Turnos ──
   // Con la API cada acción va al origen y el turno queda como lo devolvió (sin cambios locales encima).
   const aplicar = (t: TurnoAgenda) => {
+    setVueltaTurnos(n => n + 1)
     setAgregados(a => [...a.filter(x => x.id !== t.id), t])
     setCambios(c => { const resto = { ...c }; delete resto[t.id]; return resto })
   }
@@ -368,6 +389,8 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
     setNuevo(null)
     avisar('Turno agendado', `${clienteNuevo?.nombre ?? nombreDe(clienteId)} · ${cuandoTxt(t.dia ?? 0)} a las ${horaTxt(t.inicio)}`)
   }
+  /** Dónde reserva un cliente: en un negocio real, en su sitio (<slug>.orbita.site/reserva). */
+  const enlaceReserva = () => `${window.location.origin}${real ? '/reserva' : `/turnos-demo/reserva?rubro=${encodeURIComponent(rubro.key)}`}`
   // WhatsApp a un cliente: el texto sale del estado del turno. El envío es
   // simulado (MensajeWhatsApp): la demo nunca le escribe a un teléfono.
   const escribirPorTurno = (t: TurnoAgenda) => {
@@ -376,8 +399,7 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
     const pila = c.nombre.split(' ')[0]
     const d = t.dia ?? 0
     const cuando = `${d === 0 ? 'hoy' : d === 1 ? 'mañana' : d === -1 ? 'ayer' : `el ${fechaLarga(d).toLowerCase()}`} a las ${horaTxt(t.inicio)}`
-    // En un negocio real, la reserva de su sitio (<slug>.orbita.site/reserva).
-    const reservar = real ? `${window.location.origin}/reserva` : `${window.location.origin}/turnos-demo/reserva?rubro=${encodeURIComponent(rubro.key)}`
+    const reservar = enlaceReserva()
     const textos: Record<EstadoTurno, string> = {
       pendiente: `¡Hola ${pila}! Te escribimos de ${negocio}. Tenés un turno de ${t.servicio} ${cuando}. ¿Nos confirmás que venís?`,
       confirmado: `¡Hola ${pila}! Te recordamos tu turno de ${t.servicio} ${cuando} en ${negocio}. Si no podés venir, avisanos así le damos el lugar a otra persona.`,
@@ -448,6 +470,48 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
     setEsperas(l => l.filter(x => x.id !== e.id))
     avisar('Salió de la lista de espera', e.nombre)
   }
+
+  // ── Los indicadores del Resumen y la agenda al día ──
+  // Con la API, los indicadores se piden al abrir el Resumen y después de cada cambio. Si cuentan
+  // otros turnos que los del panel (entró una reserva desde el sitio, alguien cambió algo desde otra
+  // computadora), se vuelve a traer la agenda: lo que se lee arriba es lo que se ve en la lista. Si
+  // en el medio se hace otro cambio, la respuesta se descarta y se pide de nuevo.
+  const [resumen, setResumen] = useState<{ datos: Resumenes | null; error: string | null }>({ datos: null, error: null })
+  const [agendaVieja, setAgendaVieja] = useState(false)
+  const enResumen = vista === 'resumen'
+  const hoyReal = reloj?.hoy
+  const agendaLocal: AgendaLocal = { agendas: recursos.map(r => r.id), turnosDelDia: delDia, jornada }
+  const compararAgenda = useEffectEvent((datos: Resumenes) => { if (!mismosTurnos(datos, agendaLocal)) setAgendaVieja(true) })
+  useEffect(() => {
+    const pedir = origen.resumen
+    if (!pedir || !enResumen || !cargados) return
+    let vivo = true
+    pedirResumenes(pedir).then(
+      datos => { if (vivo) { setResumen({ datos, error: null }); compararAgenda(datos) } },
+      (e: unknown) => { if (vivo) setResumen({ datos: null, error: e instanceof Error && e.message ? e.message : 'Probá de nuevo en un rato.' }) },
+    )
+    return () => { vivo = false }
+  }, [origen, enResumen, cargados, hoyReal, vueltaTurnos])
+  const traerAgenda = useEffectEvent(() => origen.cargar(rubroBase))
+  const ponerAlDia = useEffectEvent((d: DatosPanel) => {
+    // Justo cambió el día: los turnos se contarían desde otro hoy. El reloj del panel vuelve a cargar todo.
+    if (d.reloj?.hoy !== hoyReal) return
+    setAgendaNueva(d.agenda)
+    setSemanaGuardada(null)
+    // La agenda nueva ya trae lo que se hizo acá; queda solo lo que está más lejos de lo que abarca.
+    setAgregados(a => a.filter(t => Math.abs(t.dia ?? 0) > DIAS_ARMADOS))
+    setCambios({})
+    setClientes(cs => [...cs, ...d.clientes.filter(c => !cs.some(x => x.id === c.id))])
+    setAgendaVieja(false)
+  })
+  useEffect(() => {
+    if (!agendaVieja) return
+    let vivo = true
+    // Si falla, queda la agenda que había y se vuelve a intentar con el próximo cambio o al volver al Resumen.
+    traerAgenda().then(d => { if (vivo) ponerAlDia(d) }, () => { /* sin aviso: el panel se usa igual */ })
+    return () => { vivo = false }
+  }, [agendaVieja, enResumen, vueltaTurnos])
+  const indicadores = !enResumen ? null : origen.resumen ? resumen.datos : resumenesDeAgenda(agendaLocal)
 
   // El equipo (personas, roles, cómo cobra cada uno) se guarda solo cuando cambia, en el origen
   // que lo sepa guardar (la API, en `datos` de la config). Se espera medio segundo para juntar
@@ -645,7 +709,7 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
       producto="Turnos"
       negocio={negocio}
       rubro={rubro.label}
-      fecha="Sáb 26 sep · 10:40"
+      fecha={real && !reloj ? undefined : ahoraCorto()}
       items={items}
       activo={vista}
       tab={vista === 'configuracion' ? tab : undefined}
@@ -678,8 +742,9 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
         <>
           {vista === 'resumen' && (
             <ResumenDia
-              negocio={negocio} saludo={como ? (yo?.nombre.split(' ')[0] ?? rolComo?.nombre ?? negocio) : negocio} rubro={rubro} turnos={turnos} turnosDelDia={delDiaVista} clientes={clientes} recursos={recursosVista}
-              jornada={id => jornada(id, 0)} duraciones={serviciosActivos.map(s => s.duracion)} puedeAgendar={puedeAgendar} verNumeros={verNumeros}
+              negocio={negocio} saludo={como ? (yo?.nombre.split(' ')[0] ?? rolComo?.nombre ?? negocio) : negocio} rubro={rubro} turnos={turnos} clientes={clientes} recursos={recursosVista}
+              indicadores={indicadores} error={origen.resumen ? resumen.error : null} onReintentar={() => { setResumen({ datos: null, error: null }); setVueltaTurnos(n => n + 1) }}
+              enlaceReserva={enlaceReserva} jornada={id => jornada(id, 0)} duraciones={serviciosActivos.map(s => s.duracion)} puedeAgendar={puedeAgendar} verNumeros={verNumeros}
               onAbrir={abrir} onIr={ir} onNuevo={agendar} onCompartir={setMensaje}
             />
           )}
@@ -717,7 +782,7 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
           {vista === 'mensajes' && <Mensajes {...config} turnosHoy={turnos} nombreDe={nombreDe} onAbrir={abrir} />}
           {vista === 'pagos' && <Pagos {...config} senas={senasPendientes} nombreDe={nombreDe} onAbrir={abrir} onRegistrar={registrarSena} onIr={ir} />}
           {vista === 'configuracion' && tab === 'negocio' && <Negocio {...config} />}
-          {vista === 'configuracion' && tab === 'horarios' && <Horarios {...config} semana={semana} onSemanaGuardada={(s, rs) => { setSemanaGuardada(s); setRecursos(rs) }} />}
+          {vista === 'configuracion' && tab === 'horarios' && <Horarios {...config} semana={semana} onSemanaGuardada={(s, rs) => { setSemanaGuardada(s); setRecursos(rs); setVueltaTurnos(n => n + 1) }} onDiasCerrados={() => { setAgendaVieja(true); setVueltaTurnos(n => n + 1) }} />}
           {vista === 'configuracion' && tab === 'apariencia' && <Apariencia {...config} />}
           {vista === 'configuracion' && tab === 'dominio' && <Dominio {...config} />}
           {vista === 'configuracion' && tab === 'suscripcion' && <Suscripcion {...config} />}

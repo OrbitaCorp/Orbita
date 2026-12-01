@@ -4646,4 +4646,62 @@ ${comoQuedo('alquileres', ['Precios por horario, en el panel real · 1280', 'can
       'apps/web/src/modules/turnos/storefront/__tests__/cuenta.test.ts:24',
     ],
   }),
+  entrada({
+    modulo: 'turnos', fecha: F01D, slug: 'resumen-sobre-la-api', tipo: 'tarea', quien: 'Mateo',
+    titulo: 'El Resumen del panel sale de la API y coincide con la agenda',
+    foco: 'Los indicadores de hoy, de la semana y la ocupación vienen de GET /reservas/resumen, que ahora también trae lo de cada agenda. Si entra una reserva desde el sitio, el panel vuelve a traer la agenda para que los dos digan lo mismo. Los feriados, las vacaciones y los bloqueos se descuentan en todo el panel. Sin migración.',
+    que: `Tarea del 02/12 del plan, hecha el 01/12.
+
+**La API** (motor compartido). GET resumen suma \`porRecurso\`; los campos que ya estaban no cambian y dan lo mismo.
+
+- **Por cada agenda y estado:** cuántas reservas hay, cuántos minutos ocupan, cuánto valen y cuánto se pagó. Todo sale de una sola lectura, así el total y lo de cada agenda no se contradicen.
+- **Minutos abiertos:** el horario de la agenda dentro del horario del negocio, sin lo bloqueado. Un feriado no baja la ocupación. Las clases y los alojamientos no se miden por tiempo y llevan null; las canchas y los salones, sí.
+- **Una agenda pausada o borrada** va solo si tiene reservas en esos días, sin minutos abiertos.
+
+**La pantalla:**
+
+- **Hoy:** turnos, ocupación, ausencias e ingresos estimados, contra el mismo día de la semana pasada. La ocupación ocupa el lugar de "Huecos libres"; las horas libres pasaron a "Huecos para ofrecer".
+- **Esta semana (nueva):** lo mismo, de lunes a domingo, al lado de la semana pasada. No lleva porcentaje: comparar una semana empezada con una entera daría siempre una baja.
+- **Quien ve solo su agenda** ve sus números, y sin permiso no ve los ingresos: por eso los datos van por agenda y se suman al mostrarlos.
+- **Mientras llegan,** una silueta, no ceros. **Si la API falla,** un aviso con "Reintentar"; no se reemplazan con una cuenta hecha en el navegador.
+- **La demo** usa la misma cuenta, con sus turnos de ejemplo.
+
+**Para que coincida con la agenda.** Los indicadores se piden al abrir el Resumen y después de cada cambio. Si cuentan otros turnos que los del panel (hoy o en la semana), el panel vuelve a traer la agenda sin cerrar nada. Si en el medio se hace otro cambio, esa respuesta se descarta y se pide de nuevo.
+
+**Lo que se corrigió en un negocio real:**
+
+- **Feriados, vacaciones y bloqueos:** el panel no los miraba y ofrecía horarios que la API después rechazaba. Ahora se descuentan en el Resumen, la Agenda, Nuevo turno, Equipo y Espacios.
+- **"En curso"** quedaba como al abrir el panel; ahora sigue la hora.
+- **"Compartir" los huecos** mandaba a los clientes el enlace de la demo; ahora lleva el de la reserva del negocio.
+- **La fecha del encabezado** estaba fija en la de la demo.
+- **Al cambiar el día con el panel abierto,** lo que se había hecho antes quedaba corrido un día.
+
+**Probado:**
+
+- **Unitarios:** 14 de la API y 20 del panel. Uno compara las dos cuentas, agenda por agenda, con los siete estados de una reserva y un feriado en el medio.
+- **Contra la API local y la base de dev,** con dos negocios creados para la prueba y borrados al final: 16 chequeos. Los importes dan exactos. Otro negocio y otro módulo no se mezclan; sin sesión da 401 y sin permiso, 403. El código real del panel y la API coinciden en los cuatro períodos, y siguen coincidiendo después de una ausencia, una cancelación, un feriado y un bloqueo. La prueba encontró restos de centavos en la cuenta del navegador: ya se redondea.
+- **Falta verlo en el navegador,** en celular y escritorio, en claro y oscuro. La prueba e2e se actualizó y no se corrió.
+
+**Lo que queda:**
+
+- **Con el Resumen abierto y sin tocar nada,** no se actualiza solo: hay que hacer un cambio o volver a entrar.
+- **Una agenda con horas distintas según el día:** la API las respeta, pero el panel maneja un solo horario por agenda, así que los huecos pueden no ser exactos.
+- **Los ingresos son estimados** (lo que valen los turnos). Lo cobrado va en Ganancias, el 09/12.`,
+    archivos: [
+      'apps/api/src/reservas/reservas.service.ts:660',
+      'apps/api/src/reservas/dominio/ocupacion.ts:14',
+      'apps/api/src/reservas/reservas.types.ts:272',
+      'apps/web/src/modules/turnos/datos/resumen.ts:40',
+      'apps/web/src/modules/turnos/datos/origen/api.ts:159',
+      'apps/web/src/modules/turnos/datos/origen/mapear.ts:188',
+      'apps/web/src/modules/turnos/admin/PanelTurnos.tsx:474',
+      'apps/web/src/modules/turnos/admin/KPIs.tsx:111',
+      'apps/web/src/modules/turnos/horario.ts:106',
+      'apps/web/src/modules/turnos/datos/agenda.ts:125',
+      'apps/api/test/unit/reservas-resumen.unit-spec.ts:30',
+      'apps/api/src/reservas/dominio/ocupacion.spec.ts:10',
+      'apps/web/src/modules/turnos/datos/__tests__/resumen.test.ts:64',
+      'apps/web/src/modules/turnos/admin/__tests__/resumen.test.ts:31',
+    ],
+  }),
 ]

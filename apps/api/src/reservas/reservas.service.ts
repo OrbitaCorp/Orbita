@@ -7,17 +7,24 @@ import { ReservasCatalogoService, datosAlojamiento } from './reservas-catalogo.s
 import { DisponibilidadService, type Modo, type ReglasDelRecurso } from './disponibilidad.service';
 import { ReservasAvisosService } from './reservas-avisos.service';
 import { desdeDonde, ETIQUETA, mensajeTransicion, OCUPAN } from './dominio/estados';
-import { aperturaDelDia, sesionesDelDia } from './dominio/horario';
+import { aperturaDelDia, horarioEfectivo, sesionesDelDia, type HorarioSemanal } from './dominio/horario';
+import { minutosAbiertos, seMidePorTiempo } from './dominio/ocupacion';
 import { extrasElegidos, precioTotal, sena as calcularSena, type ExtraElegido } from './dominio/precio';
 import { precioConReglas, reglasDePrecio } from './dominio/precio-por-horario';
 import { precioDeEstadia, tarifaDeAlojamiento } from './dominio/estadia';
-import { diasEntre, esFecha, fechaYMinutos, instante } from './dominio/tiempo';
+import { diasEntre, esFecha, fechaYMinutos, instante, MINUTOS_DIA } from './dominio/tiempo';
 import { generarCodigo, generarToken } from './dominio/codigos';
 import { tomarRecurso as tomarFilaDelRecurso, type FilaRecurso } from './candado';
 import type { PedidoReservaDto } from './dto/reservas.dto';
-import { miReservaDto, MisReservasDto, PoliticaDto } from './reservas.types';
+import { miReservaDto, MisReservasDto, PoliticaDto, ResumenDto, ResumenRecursoDto } from './reservas.types';
 
 type Db = Prisma.TransactionClient | PrismaService;
+
+/** Una fila del resumen: las reservas de un recurso en un estado. La plata llega como Decimal. */
+interface FilaResumen { recursoId: string; estado: ReservaEstado; cantidad: number; minutos: number; precio: Prisma.Decimal; pagado: Prisma.Decimal }
+
+/** Sumar plata con decimales deja restos (0.1 + 0.2): se redondea al centavo. */
+const aCentavos = (n: number): number => Math.round(n * 100) / 100;
 
 export interface DatosCliente {
   nombre: string;
@@ -642,17 +649,53 @@ export class ReservasService {
     return { data, total, page, limit };
   }
 
-  /** Cuántas hay por estado y cuánta plata, entre dos días (para los tableros de Hoy e Ingresos). */
-  async resumen(businessId: string, modulo: ReservaModulo, desde: string, hasta: string) {
+  /**
+   * Cuántas hay por estado y cuánta plata, entre dos días (para los tableros
+   * de Hoy e Ingresos), y lo mismo por recurso, con los minutos reservados y
+   * los que estuvo o está abierto: de ahí salen la ocupación y lo de cada uno.
+   * Todo sale de una sola lectura, así el total y lo de cada recurso no se
+   * contradicen. Un recurso activo sin reservas también va (con su tiempo
+   * abierto); uno pausado o borrado, solo si tiene reservas en esos días.
+   */
+  async resumen(businessId: string, modulo: ReservaModulo, desde: string, hasta: string): Promise<ResumenDto> {
     if (!esFecha(desde) || !esFecha(hasta) || hasta < desde) throw new BadRequestException('Revisá las fechas.');
     if (diasEntre(desde, hasta) > 400) throw new BadRequestException('Pedí hasta 400 días por vez.');
-    const where: Prisma.ReservaWhereInput = { businessId, modulo, fecha: { gte: desde, lte: hasta } };
-    const [porEstado, plata] = await Promise.all([
-      this.prisma.reserva.groupBy({ by: ['estado'], where, _count: { _all: true } }),
-      this.prisma.reserva.aggregate({ where: { ...where, estado: { in: ['CONFIRMADA', 'COMPLETADA'] } }, _sum: { precio: true, pagado: true } }),
+    const [filas, config, recursos, bloqueos] = await Promise.all([
+      this.prisma.$queryRaw<FilaResumen[]>`
+        SELECT "recurso_id" AS "recursoId", "estado"::text AS "estado", COUNT(*)::int AS "cantidad",
+          ROUND(SUM(EXTRACT(EPOCH FROM ("fin" - "inicio")) / 60))::int AS "minutos", SUM("precio") AS "precio", SUM("pagado") AS "pagado"
+        FROM "reservas"
+        WHERE "business_id" = ${businessId} AND "modulo" = ${modulo}::"ReservaModulo" AND "fecha" >= ${desde} AND "fecha" <= ${hasta}
+        GROUP BY "recurso_id", "estado"`,
+      this.catalogo.config(businessId, modulo),
+      this.catalogo.recursos(businessId, modulo),
+      this.prisma.reservaBloqueo.findMany({
+        where: { businessId, modulo, inicio: { lt: instante(hasta, MINUTOS_DIA) }, fin: { gt: instante(desde, 0) } },
+        select: { recursoId: true, inicio: true, fin: true },
+      }),
     ]);
-    const conteo = Object.fromEntries(porEstado.map((p) => [p.estado, p._count._all])) as Partial<Record<ReservaEstado, number>>;
-    return { desde, hasta, porEstado: conteo, ingresos: Number(plata._sum.precio ?? 0), cobrado: Number(plata._sum.pagado ?? 0) };
+
+    const porRecurso = new Map<string, ResumenRecursoDto>();
+    for (const r of recursos) {
+      const horario = horarioEfectivo(r.tipo, r.horario as HorarioSemanal | null, config?.horario as HorarioSemanal | null);
+      const suyos = bloqueos.filter((b) => !b.recursoId || b.recursoId === r.id);
+      porRecurso.set(r.id, { recursoId: r.id, minutosAbiertos: seMidePorTiempo(r.tipo) ? minutosAbiertos(horario, desde, hasta, suyos) : null, porEstado: {} });
+    }
+    const conteo: ResumenDto['porEstado'] = {};
+    let ingresos = 0;
+    let cobrado = 0;
+    for (const f of filas) {
+      const fila = { cantidad: f.cantidad, minutos: f.minutos, precio: Number(f.precio), pagado: Number(f.pagado) };
+      const r = porRecurso.get(f.recursoId) ?? { recursoId: f.recursoId, minutosAbiertos: null, porEstado: {} };
+      r.porEstado[f.estado] = fila;
+      porRecurso.set(f.recursoId, r);
+      conteo[f.estado] = (conteo[f.estado] ?? 0) + fila.cantidad;
+      if (f.estado === 'CONFIRMADA' || f.estado === 'COMPLETADA') {
+        ingresos += fila.precio;
+        cobrado += fila.pagado;
+      }
+    }
+    return { desde, hasta, porEstado: conteo, ingresos: aCentavos(ingresos), cobrado: aCentavos(cobrado), porRecurso: [...porRecurso.values()] };
   }
 
   // ─── Lista de espera ──────────────────────────────────────────────────────
