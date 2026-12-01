@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { rubroPorKey, type Recurso, type Turno } from '../../datos'
 import type { Indicadores, Resumenes } from '../../datos/resumen'
-import { fijarReloj } from '../../horario'
+import { fijarReloj, type Tramo } from '../../horario'
 import ResumenDia from '../KPIs'
 
 beforeEach(() => fijarReloj({ hoy: '2026-12-01', minutos: 11 * 60 }))
@@ -19,10 +19,12 @@ const INDICADORES: Resumenes = {
 }
 const recursos = [{ id: 'a', nombre: 'Martín', color: '#3B82F6' }, { id: 'b', nombre: 'Lucía', color: '#22C55E' }] as Recurso[]
 
+const PARTIDO: Tramo[] = [[540, 780], [960, 1200]]
+
 type Props = ComponentProps<typeof ResumenDia>
 const html = (p: Partial<Props> = {}) => renderToStaticMarkup(createElement(ResumenDia, {
   negocio: 'Barbería Norte', saludo: 'Barbería Norte', rubro: rubroPorKey('barberia'), turnos: [] as Turno[], indicadores: INDICADORES, error: null,
-  onReintentar: () => {}, enlaceReserva: () => 'https://norte.example/reserva', clientes: [], recursos, jornada: () => [[540, 780], [960, 1200]],
+  onReintentar: () => {}, enlaceReserva: () => 'https://norte.example/reserva', clientes: [], recursos, jornada: () => PARTIDO,
   duraciones: [30], puedeAgendar: true, verNumeros: true, onAbrir: () => {}, onIr: () => {}, onNuevo: () => {}, onCompartir: () => {}, ...p,
 }))
 /** El texto que se ve, sin etiquetas ni estilos. */

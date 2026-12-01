@@ -4701,7 +4701,7 @@ ${comoQuedo('alquileres', ['Precios por horario, en el panel real · 1280', 'can
       'apps/api/test/unit/reservas-resumen.unit-spec.ts:30',
       'apps/api/src/reservas/dominio/ocupacion.spec.ts:10',
       'apps/web/src/modules/turnos/datos/__tests__/resumen.test.ts:64',
-      'apps/web/src/modules/turnos/admin/__tests__/resumen.test.ts:31',
+      'apps/web/src/modules/turnos/admin/__tests__/resumen.test.ts:33',
     ],
   }),
 ]
