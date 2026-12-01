@@ -33,8 +33,21 @@ export class AuthController {
 
   @Post('register')
   @Public()
+  @Throttle({ default: { limit: 20, ttl: 900000 } }) // 20 intentos / 15 min
+  @UseGuards(AuthThrottlerGuard) // + balde por email, además del de IP (RBT-662)
   register(@Body() dto: RegisterDto, @Req() req: Request, @Headers('x-business-slug') businessSlug: string) {
     return this.authService.register(dto, businessSlug, deviceInfoFrom(req));
+  }
+
+  // El código para registrarse con un email que ya está en la tienda; después
+  // va en POST /auth/register. Responde igual exista o no. Mismos límites que
+  // forgot-password, que también manda un email.
+  @Post('register/code')
+  @Public()
+  @Throttle({ default: { limit: 5, ttl: 900000 } }) // 5 intentos / 15 min
+  @UseGuards(AuthThrottlerGuard) // + balde por email, además del de IP (RBT-662)
+  registerCode(@Body() dto: ForgotPasswordDto, @Headers('x-business-slug') businessSlug: string) {
+    return this.authService.enviarCodigoDeRegistro(dto, businessSlug);
   }
 
   @Post('login')

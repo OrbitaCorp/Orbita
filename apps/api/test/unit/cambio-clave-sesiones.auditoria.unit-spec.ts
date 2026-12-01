@@ -137,7 +137,7 @@ describe('Restablecer por link (resetPassword) cierra TODAS las sesiones', () =>
     const prisma = {
       passwordResetToken: { findMany: jest.fn().mockResolvedValue([stored]), updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
       member: { findFirst: jest.fn().mockResolvedValue({ id: 'm-1', status: 'ACTIVE', invitationTokenExpiresAt: null }), update: jest.fn().mockResolvedValue({}) },
-      customer: { findFirst: jest.fn().mockResolvedValue({ id: 'c-1' }), update: jest.fn().mockResolvedValue({}) },
+      customer: { findFirst: jest.fn().mockResolvedValue({ id: 'c-1' }), updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
       platformAdmin: { findUnique: jest.fn().mockResolvedValue({ id: 'a-1', isActive: true }), update: jest.fn().mockResolvedValue({}) },
       refreshToken: { updateMany: jest.fn().mockResolvedValue({ count: 3 }) },
       business: { findUnique: jest.fn().mockResolvedValue({ id: 'biz-1', name: 'Tienda', deletedAt: null, storefrontConfig: null }) },

@@ -4550,4 +4550,52 @@ ${comoQuedo('alquileres', ['Precios por horario, en el panel real · 1280', 'can
       'apps/web/src/modules/alquileres/admin/navegacion.ts:49',
     ],
   }),
+  entrada({
+    modulo: 'turnos', fecha: F30N, slug: 'sitio-real', tipo: 'tarea', quien: 'Mateo',
+    titulo: 'El sitio público de un negocio real de Turnos, sin nada inventado',
+    foco: 'El subdominio de un negocio de Turnos muestra su página y /reserva reserva sobre la API. Lo que el negocio no cargó no se muestra: nunca se completa con los datos de ejemplo. De paso se corrigió que la dirección del cliente no llegaba en los turnos a domicilio. Por ahora es la página simple; el sitio completo queda pendiente.',
+    que: `Hecho el 30/11, después del alta real: un negocio de Turnos ya tiene panel y sitio. Adelanta la parte del sitio de la tarea del 03/12 (sacar lo que quedó de la demo), que sigue abierta.
+
+**El sitio** (\`SitioReal.tsx\`). Sigue el patrón de Alquileres: las mismas pantallas de la demo, con un proveedor que da los links del negocio (\`useRuta\`), su día y su hora. \`sitioDelNegocio\` manda la portada y /reserva de un negocio de Turnos a su sitio. La marca y el WhatsApp salen de la config de su tienda; el horario, la seña, los servicios y las agendas, de la API de reservas. Los legales son los de su tienda. "Mis turnos" no aparece (falta la cuenta del cliente): cada turno se maneja desde su enlace personal. Se quitó la página local /turnos-demo/reserva-api, que esto reemplaza.
+
+**Dónde atiende** (API, compartida). La config pública de un negocio de Turnos suma si atiende en un local o a domicilio. La dirección sale solo si atiende en un local: la de quien trabaja a domicilio puede ser su casa. Los demás rubros no cambian.
+
+**Lo que se encontró al probarlo con un negocio de dev.** Los tipos y los tests pasaban, pero la pantalla mostraba como propios datos que el negocio nunca cargó:
+
+- **Teléfono, dirección, barrio, zonas e Instagram** se completaban con los de ejemplo: alguien podía escribirle a un desconocido. Con \`IdentidadDemo.real\`, lo que falta no se muestra. Un test lo cuida en los 23 rubros.
+- **"Abierto ahora"** usaba el reloj fijo de la demo. Ahora usa la hora de Argentina y se actualiza cada minuto.
+- **Fotos de modelos** como si fueran quienes atienden, fotos de archivo en los servicios, la etiqueta "Más elegido" y un recordatorio por WhatsApp que no existe: en un sitio real no están. Las agendas muestran sus iniciales.
+- **Un turno pendiente decía "Confirmado".** Ahora dice "Por confirmar".
+- **El QR** llevaba una dirección armada con el nombre, que podía ser el subdominio de otro negocio. Ahora abre el enlace personal del turno. Con ese enlace no entraba en el QR y fallaba la pantalla de confirmación (se vio antes de publicarlo): se agregó la versión 5 (hasta 106 bytes) y, si aun así no entra, el QR no se muestra. Se comprobó escaneándolo con OpenCV, también en el límite.
+- **El archivo de calendario** tenía fijo el año 2026, así que un turno de enero salía con una fecha inválida, y todos llevaban el código de la demo. Ahora usa la fecha y el código del turno.
+
+**La dirección del cliente.** En un turno a domicilio el formulario la pide, pero no se mandaba. Ahora va en las notas del turno ("A domicilio: …"), que es donde la muestra el panel. Además, el panel junta la nota del cliente con la del equipo: antes la del equipo tapaba la otra.
+
+**Probado:**
+
+- **Unitarios:** el sitio (9), el QR (2) y, en la API, cuándo sale la dirección (3).
+- **Contra la API local y la base de dev:** con dos negocios (una barbería y el consultorio creado con el alta real) se dibujaron la portada, los pasos de servicio, profesional y datos, y la confirmación, buscando restos de la demo. Se reservó un turno con dirección, se verificó en la base que llegó y se canceló.
+- **Falta verlo en el navegador,** en celular y en escritorio.
+
+**Lo que queda:**
+
+- **El sitio completo** (equipo, galería, opiniones): su portada todavía usa datos de ejemplo. Hasta entonces, todos los negocios tienen la página simple, aunque en el alta hayan elegido la web.
+- **La foto de portada** es una de archivo del rubro hasta que el dueño pueda subir la suya.
+- **"Abierto ahora" no conoce los feriados ni las vacaciones:** sale del horario semanal. La reserva sí los respeta.
+- **Un campo propio para la dirección del cliente** en la reserva, en lugar de las notas (toca el motor compartido).`,
+    archivos: [
+      'apps/web/src/modules/turnos/storefront/SitioReal.tsx:78',
+      'apps/web/src/modules/turnos/storefront/piezas.tsx:64',
+      'apps/web/src/modules/turnos/storefront/tema.ts:380',
+      'apps/web/src/modules/turnos/storefront/reserva/PasoDatos.tsx:30',
+      'apps/web/src/modules/turnos/storefront/reserva/Confirmacion.tsx:73',
+      'apps/web/src/modules/turnos/_shared/components/QR.tsx:21',
+      'apps/web/src/modules/turnos/datos/origen/mapear.ts:379',
+      'apps/web/src/lib/reservas/destinoPanel.ts:66',
+      'apps/api/src/storefront/storefront.service.ts:401',
+      'apps/web/src/modules/turnos/storefront/__tests__/sitioReal.test.ts:15',
+      'apps/web/src/modules/turnos/_shared/__tests__/qr.test.ts:11',
+      'apps/api/test/unit/storefront.turnos-donde-atiende.unit-spec.ts:16',
+    ],
+  }),
 ]

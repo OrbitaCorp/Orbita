@@ -3,6 +3,7 @@ import { useRouter } from 'next/router'
 import { Mail, Lock, Eye } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
 import { AuthError, googleLoginUrl } from '@/lib/auth/authClient'
+import { rutaInterna } from '@/lib/auth/rutaInterna'
 import { currentSlug, storefrontBase } from '@/lib/tenant'
 import { useNombreTienda } from './useNombreTienda'
 
@@ -13,7 +14,7 @@ export default function Login({ __storeMeta = null }: { __storeMeta?: { nombre?:
   const slug = (router.query.slug as string | undefined) ?? currentSlug() ?? ''
   const base = storefrontBase(slug)
   const nombreTienda = useNombreTienda(slug, __storeMeta?.nombre)
-  const returnTo = typeof router.query.returnTo === 'string' ? router.query.returnTo : ''
+  const returnTo = rutaInterna(router.query.returnTo)
 
   const [email,  setEmail]  = useState('')
   const [pw,     setPw]     = useState('')

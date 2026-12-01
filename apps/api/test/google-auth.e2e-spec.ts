@@ -126,18 +126,21 @@ describe('Google OAuth (e2e)', () => {
   });
 
   // ── 2. Vincula a customer existente con password (no duplica) ──────────
-  it('2. Login con Google en A, mismo email que customer con password en A → vincula (no duplica)', async () => {
+  it('2. Login con Google en A, mismo email que customer con password en A → vincula (no duplica); sin comprobar, queda solo con Google', async () => {
     const email = SEED_USERS.customerWithAccount.email; // cliente@zapatoslorena.test, ya tiene passwordHash
     const googleId = `google-link-${Date.now()}`;
 
     const { PrismaClient } = require('@prisma/client');
     const prisma = new PrismaClient();
+    let original: { id: string; passwordHash: string | null; googleId: string | null; emailVerified: boolean; emailProvenAt: Date | null } | null = null;
     try {
-      const before = await prisma.customer.findFirst({
+      original = await prisma.customer.findFirst({
         where: { email, business: { subdomain: SEED_BUSINESS_SLUG } },
+        select: { id: true, passwordHash: true, googleId: true, emailVerified: true, emailProvenAt: true },
       });
-      expect(before).not.toBeNull();
-      expect(before.passwordHash).not.toBeNull(); // precondición: ya tenía password
+      expect(original).not.toBeNull();
+      expect(original!.passwordHash).not.toBeNull(); // precondición: ya tenía password
+      const before = await prisma.customer.update({ where: { id: original!.id }, data: { emailProvenAt: null, googleId: null } });
       const countBefore = await prisma.customer.count({
         where: { email, business: { subdomain: SEED_BUSINESS_SLUG } },
       });
@@ -163,8 +166,14 @@ describe('Google OAuth (e2e)', () => {
 
       const after = await prisma.customer.findUnique({ where: { id: before.id } });
       expect(after.googleId).toBe(googleId); // vinculado
-      expect(after.passwordHash).toBe(before.passwordHash); // password intacto
+      expect(after.emailProvenAt).not.toBeNull(); // Google comprobó el email…
+      expect(after.passwordHash).toBeNull(); // …y lo anterior a eso dejó de valer
     } finally {
+      // Es el cliente del seed, que usan los demás e2e: se deja como estaba.
+      if (original) {
+        const { id, ...datos } = original;
+        await prisma.customer.update({ where: { id }, data: datos });
+      }
       await prisma.$disconnect();
     }
   });

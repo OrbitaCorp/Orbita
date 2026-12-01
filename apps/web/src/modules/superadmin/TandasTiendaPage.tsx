@@ -12,15 +12,20 @@ import {
   type LeadClasificacion,
   type MarketingLead,
 } from '@/lib/platform/api'
+import { getDirectorioTiendas } from '@/lib/storefront/api'
+import { urlDeTienda } from '@/lib/storefront/directorio'
 import {
   CATALOGO_GUIONES_TIENDA,
+  TIENDAS_ORBITA,
   armarNotaSeguimiento,
   esIguazuLead,
   generarBloquesTienda,
   guionRecomendadoParaLead,
   seleccionarTandaDelDia,
+  tiendaRecomendadaParaLead,
   whatsappConTexto,
   type CategoriaGuion,
+  type TiendaEjemplo,
   type TipoGuionTienda,
 } from './leadsMensajes'
 import {
@@ -44,6 +49,12 @@ const CATEGORIAS_GUION: { id: CategoriaGuion; label: string }[] = [
   { id: 'SEGUIMIENTO', label: 'Seguimiento' },
   { id: 'RESPUESTA', label: 'Respuestas rápidas' },
 ]
+
+/** Alto del cuadro de un bloque según sus renglones, para leerlo entero sin desplazarse. */
+function filasDeTexto(texto: string): number {
+  const filas = texto.split('\n').reduce((total, linea) => total + Math.max(1, Math.ceil(linea.length / 85)), 0)
+  return Math.max(2, filas)
+}
 
 export function TandasTiendaPage() {
   const { user } = useAuth()
@@ -74,6 +85,13 @@ export function TandasTiendaPage() {
 function ContenidoTandasTienda() {
   const [tick, setTick] = useState(0)
   const { data, loading, error } = useFetch(() => platformApi.leadsListar({ rubro: 'TIENDA' }), [tick])
+  // Las tiendas de clientes para mostrar: las mismas de orbita.site/tiendas (la primera página trae 48). Si no cargan,
+  // el guion manda el enlace al directorio.
+  const { data: directorio } = useFetch(() => getDirectorioTiendas(), [])
+  const tiendasEjemplo = useMemo<TiendaEjemplo[]>(
+    () => (directorio?.stores ?? []).map((t) => ({ nombre: t.name, descripcion: t.description, url: urlDeTienda(t) })),
+    [directorio],
+  )
   const [cambiosLocales, setCambiosLocales] = useState<Record<string, MarketingLead>>({})
   const [aviso, setAviso] = useState<Aviso | null>(null)
 
@@ -391,6 +409,7 @@ function ContenidoTandasTienda() {
       {colaLeads.length > 0 && (
         <ModalMensajesLead
           leads={colaLeads}
+          tiendas={tiendasEjemplo}
           indice={indiceCola}
           onCambiarIndice={setIndiceCola}
           onClose={() => {
@@ -432,12 +451,14 @@ function KpiMini({ label, value, accent }: { label: string; value: string; accen
 
 function ModalMensajesLead({
   leads,
+  tiendas,
   indice,
   onCambiarIndice,
   onClose,
   onGuardar,
 }: {
   leads: MarketingLead[]
+  tiendas: TiendaEjemplo[]
   indice: number
   onCambiarIndice: (n: number) => void
   onClose: () => void
@@ -456,6 +477,7 @@ function ModalMensajesLead({
       <CuerpoMensajeLead
         key={leadActual.id}
         lead={leadActual}
+        tiendas={tiendas}
         indice={indiceSeguro}
         total={leads.length}
         onCambiarIndice={onCambiarIndice}
@@ -468,6 +490,7 @@ function ModalMensajesLead({
 
 function CuerpoMensajeLead({
   lead,
+  tiendas,
   indice,
   total,
   onCambiarIndice,
@@ -475,6 +498,7 @@ function CuerpoMensajeLead({
   onGuardar,
 }: {
   lead: MarketingLead
+  tiendas: TiendaEjemplo[]
   indice: number
   total: number
   onCambiarIndice: (n: number) => void
@@ -484,6 +508,8 @@ function CuerpoMensajeLead({
   const tipoInicial = guionRecomendadoParaLead(lead)
   const [tipoGuion, setTipoGuion] = useState<TipoGuionTienda>(tipoInicial)
   const [bloques, setBloques] = useState<string[]>(() => generarBloquesTienda(lead, tipoInicial).bloques)
+  // La tienda que muestra RESP_EJEMPLO; null = el directorio completo.
+  const [ejemplo, setEjemplo] = useState<TiendaEjemplo | null>(null)
   const [nota, setNota] = useState<string>(() => armarNotaSeguimiento(lead, tipoInicial))
   const [notaEditada, setNotaEditada] = useState(false)
   const [copiadoIdx, setCopiadoIdx] = useState<number | null>(null)
@@ -502,10 +528,19 @@ function CuerpoMensajeLead({
   const wppBloque1 = whatsappConTexto(lead.whatsappUrl, bloques[0] ?? '')
 
   const cambiarGuion = (nuevoTipo: TipoGuionTienda) => {
+    const recomendada = nuevoTipo === 'RESP_EJEMPLO' ? tiendaRecomendadaParaLead(lead, tiendas) : null
     setTipoGuion(nuevoTipo)
-    setBloques(generarBloquesTienda(lead, nuevoTipo).bloques)
+    setEjemplo(recomendada)
+    setBloques(generarBloquesTienda(lead, nuevoTipo, recomendada).bloques)
     setCopiadoIdx(null)
     if (!notaEditada) setNota(armarNotaSeguimiento(lead, nuevoTipo))
+  }
+
+  const cambiarEjemplo = (url: string) => {
+    const elegida = tiendas.find((t) => t.url === url) ?? null
+    setEjemplo(elegida)
+    setBloques(generarBloquesTienda(lead, tipoGuion, elegida).bloques)
+    setCopiadoIdx(null)
   }
 
   const cambiarCategoria = (cat: CategoriaGuion) => {
@@ -701,6 +736,35 @@ function CuerpoMensajeLead({
         </div>
       </div>
 
+      {tipoGuion === 'RESP_EJEMPLO' && (
+        <div style={{ display: 'flex', alignItems: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
+          <div style={{ flex: '1 1 260px', minWidth: 0 }}>
+            <Field label="Tienda para mostrar">
+              <select
+                value={ejemplo?.url ?? ''}
+                onChange={(e) => cambiarEjemplo(e.target.value)}
+                className="tt-select"
+                style={{ width: '100%' }}
+              >
+                <option value="">Todas (orbita.site/tiendas)</option>
+                {tiendas.map((t) => (
+                  <option key={t.url} value={t.url}>{t.nombre}</option>
+                ))}
+              </select>
+            </Field>
+          </div>
+          <a
+            href={ejemplo?.url ?? TIENDAS_ORBITA}
+            target="_blank"
+            rel="noreferrer"
+            className="ds-hover"
+            style={{ ...btnGhostSm, height: 36, textDecoration: 'none' }}
+          >
+            <ExternalLink size={13} /> {ejemplo ? 'Ver tienda' : 'Ver tiendas'}
+          </a>
+        </div>
+      )}
+
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         {bloques.map((texto, idx) => (
           <div
@@ -755,7 +819,7 @@ function CuerpoMensajeLead({
                 const val = e.target.value
                 setBloques((prev) => prev.map((item, i) => (i === idx ? val : item)))
               }}
-              rows={texto.length > 130 ? 3 : 2}
+              rows={filasDeTexto(texto)}
               aria-label={`Texto del bloque ${idx + 1}`}
               style={{ ...inputStyle, height: 'auto', padding: '9px 11px', lineHeight: 1.45, fontSize: 13 }}
             />

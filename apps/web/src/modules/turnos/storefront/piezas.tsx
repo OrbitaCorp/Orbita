@@ -53,6 +53,55 @@ export function ruta(pagina: PaginaNegocio, rubro: string, extra: Record<string,
   return `${aLaSimple ? RUTA_SIMPLE : RUTAS[pagina]}?${q}${aLaSimple ? '' : ancla}`
 }
 
+// ─── El sitio de un negocio real ─────────────────────────────────────────────
+// Las mismas páginas sirven a la demo (/turnos-demo, con ?rubro=) y al sitio de
+// un negocio real (<slug>.orbita.site, ver SitioReal.tsx), igual que en
+// Alquileres (modules/alquileres/storefront/rutas.ts). Sin proveedor es la demo:
+// así /turnos-demo no cambia. En el sitio real, cada página pide sus links con
+// useRuta() y su día con useHoy(), y deja de mostrar lo que es solo de la demo
+// ("Mis turnos" sin cuenta, el próximo libre de ejemplo, los beneficios).
+
+export interface SitioDelNegocio {
+  slug: string
+  /** Hoy en una Semana (0 = lunes), en Argentina. */
+  hoy: number
+  /** Minutos desde las 00:00 de hoy, en Argentina: de acá sale "Abierto ahora". */
+  ahora: number
+}
+
+const SitioRealCtx = createContext<SitioDelNegocio | null>(null)
+export const SitioRealProvider = SitioRealCtx.Provider
+/** El negocio real cuyo sitio se está mirando, o null en la demo. */
+export const useSitioReal = () => useContext(SitioRealCtx)
+
+/**
+ * Los links del sitio de un negocio real: la portada y la reserva (en el
+ * subdominio, el middleware reescribe / y /reserva a /tienda/<slug>). El rubro
+ * y la forma no viajan: son los del negocio. "Mis turnos" todavía no existe sin
+ * cuenta (cada turno se ve con su enlace personal), así que cae en la portada.
+ */
+export function rutaDelNegocio(slug: string): typeof ruta {
+  const base = `/tienda/${encodeURIComponent(slug)}`
+  return (pagina, _rubro, extra = {}, ancla = '') => {
+    const { forma: _forma, ...resto } = extra
+    void _forma
+    const q = new URLSearchParams(Object.entries(resto).map(([k, v]) => [k, String(v)])).toString()
+    return `${pagina === 'reserva' ? `${base}/reserva` : base}${q ? `?${q}` : ''}${ancla}`
+  }
+}
+
+/** El enlace personal de un turno: el mismo que mandan los emails (pages/tienda/[slug]/mi-turno). */
+export const rutaMiTurno = (slug: string, token: string) => `/tienda/${encodeURIComponent(slug)}/mi-turno/${encodeURIComponent(token)}`
+
+/** `ruta` de la demo, o la del negocio real si la página está en su sitio. */
+export function useRuta(): typeof ruta {
+  const real = useSitioReal()
+  return useMemo(() => (real ? rutaDelNegocio(real.slug) : ruta), [real])
+}
+
+/** Hoy en una Semana (0 = lunes): el de la demo (sábado) o el de verdad en el sitio real. */
+export const useHoy = (): number => useSitioReal()?.hoy ?? HOY
+
 // ─── Forma del sitio e identidad ─────────────────────────────────────────────
 
 const FormaCtx = createContext<FormaSitio>('web')
@@ -76,8 +125,11 @@ export function useTema(rubro: RubroTurnos): TemaNegocio {
 export function Marca({ t, className = 'tu-mono' }: { t: TemaNegocio; className?: string }) {
   // eslint-disable-next-line @next/next/no-img-element -- logo en data URL, cargado en el alta
   if (t.logo) return <span className={`${className} tu-mono--logo`} aria-hidden><img src={t.logo} alt="" /></span>
-  return <span className={className} aria-hidden>{t.nombre.split(' ').filter(Boolean).map(p => p[0]).slice(0, 2).join('').toUpperCase()}</span>
+  return <span className={className} aria-hidden>{inicialesDe(t.nombre)}</span>
 }
+
+/** Las iniciales de un nombre ("Martín Ríos" → "MR"): el monograma del negocio y el de cada agenda sin foto. */
+export const inicialesDe = (nombre: string) => nombre.split(' ').filter(Boolean).map(p => p[0]).slice(0, 2).join('').toUpperCase()
 
 // ─── Ventanas ────────────────────────────────────────────────────────────────
 
@@ -235,7 +287,9 @@ export const estadoLocal = (t: TemaNegocio) => estadoA(tramosDelDia(t.horarios, 
 
 /** "Abierto ahora · cierra 13:00" o "Cerrado ahora · abre 16:00": punto que late + texto (el estado no depende del color). */
 export function Abierto({ t, corto, style }: { t: TemaNegocio; corto?: boolean; style?: CSSProperties }) {
-  const e = estadoLocal(t)
+  // En el sitio real, con la hora de verdad; en la demo, con su reloj fijo.
+  const real = useSitioReal()
+  const e = real ? estadoA(tramosDelDia(t.horarios, real.hoy), real.ahora) : estadoLocal(t)
   return (
     <span className="tu-abierto" data-abierto={e.abierto} style={style}>
       <span className={e.abierto ? 'tu-vivo' : 'tu-vivo tu-vivo--off'} aria-hidden />

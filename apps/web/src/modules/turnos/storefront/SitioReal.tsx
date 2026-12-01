@@ -1,0 +1,131 @@
+// El sitio público de un negocio real de Turnos: <slug>.orbita.site y su
+// /reserva (el enlace de cada turno, /mi-turno/<token>, va aparte: MiTurno.tsx).
+// Son las mismas pantallas de la demo con los datos del negocio en vez de los
+// de ejemplo, como en Alquileres (modules/alquileres/storefront/SitioReal.tsx):
+//
+//   la marca      nombre, logo, descripción y WhatsApp de la config de su tienda
+//   dónde atiende local (con la dirección de su sucursal) o a domicilio
+//   la agenda     horario, seña, servicios y agendas de la API de reservas
+//   los links     los de su subdominio (useRuta, piezas.tsx), sin "Mis turnos"
+//
+// Por ahora el sitio es la página simple (portada con el botón de reservar).
+// El sitio completo (equipo, galería, opiniones) todavía arma su portada con
+// los datos de ejemplo del rubro: se conecta con la tarea de sacar lo que quedó
+// de la demo. La foto de portada es la del rubro hasta que el dueño pueda subir
+// la suya.
+//
+// Lo que el negocio no cargó no se muestra: en un sitio de verdad, nada se
+// completa con los datos de ejemplo (IdentidadDemo.real, en tema.ts).
+//
+// Todo se pide desde el navegador y sin sesión: el servidor manda la página con
+// el estado de carga, y el día y la hora son los de Argentina.
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { EstiloReservas } from '@/design-system/reservas/estilo'
+import { getStorefrontConfig, type StorefrontConfigResponse } from '@/lib/storefront/api'
+import { rubroPorKey, type RubroTurnos } from '@/modules/turnos/datos'
+import type { IdentidadDemo, Modalidad } from '@/modules/turnos/datos/negocio'
+import { ahoraArgentina, indicePanel } from '@/modules/turnos/datos/origen/mapear'
+import { cargarSitio, SitioApiProvider, type SitioApi } from './origenSitio'
+import { SitioRealProvider } from './piezas'
+import PaginaSimple from './PaginaSimple'
+import Reserva from './Reserva'
+
+type Tienda = Pick<StorefrontConfigResponse, 'business' | 'appearance' | 'contact'>
+
+/** Cómo atiende: el local solo si tiene dirección (sin ella no hay a dónde ir), a domicilio si lo dijo. */
+export function modalidadesDelNegocio(b: Tienda['business']): Modalidad[] {
+  const m: Modalidad[] = []
+  if (b.operatesPhysical && b.direccion?.trim()) m.push('local')
+  if (b.operatesOnline) m.push('domicilio')
+  return m.length ? m : ['local']
+}
+
+/** El rubro de la demo vestido con el negocio: su identidad (la que lee el tema) y su agenda. */
+export function rubroDelSitio(base: RubroTurnos, tienda: Tienda, s: Pick<SitioApi, 'rubro' | 'semana' | 'slug'>): RubroTurnos {
+  const b = tienda.business
+  const modalidades = modalidadesDelNegocio(b)
+  const alta: IdentidadDemo = {
+    real: true,
+    rubro: base.key,
+    nombre: tienda.appearance?.storeName?.trim() || b.name,
+    descripcion: tienda.appearance?.tagline?.trim() ?? '',
+    telefono: tienda.contact?.whatsapp?.trim() ?? '',
+    slug: s.slug,
+    logo: tienda.appearance?.logoUrl ?? null,
+    modalidades,
+    direccion: modalidades.includes('local') ? b.direccion?.trim() ?? '' : '',
+    ciudad: '',
+    zonas: '',
+    horarios: s.semana,
+    servicios: s.rubro.servicios,
+    sena: s.rubro.sena,
+  }
+  return { ...s.rubro, alta, horarios: s.semana }
+}
+
+/** Hoy en una Semana (0 = lunes) a partir del día de Argentina (AAAA-MM-DD). */
+export function diaDeSemana(hoy: string): number {
+  const [a, m, d] = hoy.split('-').map(Number)
+  return indicePanel(String(new Date(Date.UTC(a, m - 1, d)).getUTCDay()))
+}
+
+/** El día y la hora de ahora en Argentina, como los leen las piezas del sitio. */
+const relojDelSitio = () => {
+  const { hoy, minutos } = ahoraArgentina()
+  return { hoy: diaDeSemana(hoy), ahora: minutos }
+}
+
+export default function SitioReal({ slug, rubro: rubroKey, pagina }: { slug: string; rubro: string; pagina: 'inicio' | 'reserva' }) {
+  const [carga, setCarga] = useState<RubroTurnos | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [vuelta, setVuelta] = useState(0)
+  // "Abierto ahora" se pone al día solo. Se dibuja recién con los datos cargados: el servidor no lo usa.
+  const [reloj, setReloj] = useState(relojDelSitio)
+  useEffect(() => {
+    const x = window.setInterval(() => setReloj(relojDelSitio()), 60_000)
+    return () => window.clearInterval(x)
+  }, [])
+  const contexto = useMemo(() => ({ slug, ...reloj }), [slug, reloj])
+
+  useEffect(() => {
+    let vigente = true
+    const base = rubroPorKey(rubroKey)
+    Promise.all([getStorefrontConfig(slug), cargarSitio(slug, base)]).then(
+      ([tienda, s]) => { if (vigente) { setCarga(rubroDelSitio(base, tienda, s)); setError(null) } },
+      e => { if (vigente) setError(e instanceof Error && e.message ? e.message : 'No pudimos cargar el sitio. Probá de nuevo en un rato.') },
+    )
+    return () => { vigente = false }
+  }, [slug, rubroKey, vuelta])
+
+  if (error && !carga) {
+    return (
+      <Marco>
+        <h1 className="rv-h1" style={{ fontSize: 24 }}>No se pueden pedir turnos en este momento</h1>
+        <p className="rv-bajada" role="alert" style={{ margin: '10px auto 0' }}>{error}</p>
+        <button type="button" className="rv-btn rv-btn--primario" style={{ marginTop: 18 }} onClick={() => { setError(null); setVuelta(v => v + 1) }}>Probar de nuevo</button>
+      </Marco>
+    )
+  }
+
+  if (!carga) return <Marco><p role="status" aria-live="polite" style={{ margin: 0, color: 'var(--color-muted)' }}>Cargando…</p></Marco>
+
+  return (
+    <SitioRealProvider value={contexto}>
+      <SitioApiProvider slug={slug}>
+        {pagina === 'reserva' ? <Reserva rubro={carga} /> : <PaginaSimple rubro={carga} />}
+      </SitioApiProvider>
+    </SitioRealProvider>
+  )
+}
+
+/** La página en blanco del sitio, para la carga y los avisos: sin datos del negocio. */
+function Marco({ children }: { children: ReactNode }) {
+  return (
+    <div className="rv" style={{ minHeight: '100vh', background: 'var(--color-bg, #fff)' }}>
+      <EstiloReservas />
+      <main style={{ minHeight: '70vh', display: 'grid', placeItems: 'center', textAlign: 'center', padding: '0 16px' }}>
+        <div>{children}</div>
+      </main>
+    </div>
+  )
+}

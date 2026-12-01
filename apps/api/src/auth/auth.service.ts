@@ -1,4 +1,5 @@
 import {
+  ConflictException,
   BadRequestException,
   ForbiddenException,
   Injectable,
@@ -22,6 +23,7 @@ import { errorDemo } from '../common/guards/demo.guard';
 import { DemoFechasService } from '../demo/demo-fechas.service';
 import { DEMO_SLUG_PANEL, DEMO_SLUGS, EMAIL_INVITADO_DEMO } from '../demo/demo.constants';
 import { GoogleIdentity } from './google-auth.service';
+import { Business, PasswordResetToken, Prisma } from '@prisma/client';
 import * as argon2 from 'argon2';
 import * as jwt from 'jsonwebtoken';
 import { createHash, randomBytes, randomInt } from 'crypto';
@@ -44,6 +46,13 @@ const REFRESH_ROTATION_GRACE_MS = 30 * 1000;
 // (10 min) — es un código que se usa en el momento, no un link de días.
 const PLATFORM_ADMIN_CODE_TTL_MS = 10 * 60 * 1000;
 const MAX_PLATFORM_ADMIN_CODE_ATTEMPTS = 5;
+
+/** Registrarse con un email que ya está en la tienda. Igual para cualquier cuenta o ficha, para no contar cuál es. */
+const emailEnUso = () =>
+  new BadRequestException({
+    error: 'EMAIL_EN_USO',
+    message: 'Ese email ya está en uso en esta tienda. Ingresá con tu cuenta o, si es tuyo, creá una contraseña con el código que te mandamos desde “¿Olvidaste tu contraseña?”.',
+  });
 
 export interface JwtPayload {
   sub: string;
@@ -178,23 +187,22 @@ export class AuthService implements OnModuleInit {
     // La demo pública no acumula clientes de visitantes (ver DemoGuard).
     if (business.isDemo) throw errorDemo();
 
-    const existingCustomer = await this.prisma.customer.findFirst({
+    // Segundo paso, con el código que pidió enviarCodigoDeRegistro().
+    if (dto.code) return this.entrarConCodigoDeRegistro(dto, dto.code, business, deviceInfo);
+
+    // Sin código, el registro solo CREA cuentas. Si el email ya está en la
+    // tienda (con contraseña, con Google o como ficha del negocio), hace falta
+    // el código por email. El mensaje es el mismo en los tres casos.
+    const existente = await this.prisma.customer.findFirst({
       where: { businessId: business.id, email: dto.email, deletedAt: null },
+      select: { id: true },
     });
-    if (existingCustomer?.passwordHash) {
-      throw new BadRequestException('Ya tenés cuenta en esta tienda. Iniciá sesión.');
-    }
+    if (existente) throw emailEnUso();
 
     const passwordHash = await argon2.hash(dto.password, { type: argon2.argon2id });
 
     let customerId: string;
-    if (existingCustomer) {
-      await this.prisma.customer.update({
-        where: { id: existingCustomer.id },
-        data: { passwordHash, firstName: dto.firstName, lastName: dto.lastName, phone: dto.phone, emailVerified: true },
-      });
-      customerId = existingCustomer.id;
-    } else {
+    try {
       const creado = await this.prisma.customer.create({
         data: {
           businessId: business.id,
@@ -203,10 +211,14 @@ export class AuthService implements OnModuleInit {
           email: dto.email,
           phone: dto.phone ?? null,
           passwordHash,
-          emailVerified: true,
+          emailVerified: false,
         },
       });
       customerId = creado.id;
+    } catch (e) {
+      // Dos registros a la vez con el mismo email: decide la unique de la base.
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') throw emailEnUso();
+      throw e;
     }
 
     const storeName = business.storefrontConfig?.storeName ?? business.name;
@@ -230,8 +242,77 @@ export class AuthService implements OnModuleInit {
       refreshToken,
       customer: {
         id: customerId, firstName: dto.firstName, lastName: dto.lastName ?? null, email: dto.email,
-        avatarUrl: existingCustomer?.avatarUrl ?? null,
+        avatarUrl: null,
       },
+      business: { id: business.id, name: business.name, subdomain: business.subdomain, mode: business.mode },
+    };
+  }
+
+  /**
+   * Código para quien se registra con un email que ya está en la tienda.
+   * Nunca dice si el email existe. Es siempre de la cuenta de CLIENTE de este
+   * negocio: si esa persona también es del equipo, su acceso al panel no se
+   * toca (forgotPassword() busca primero en el equipo, por eso no se usa acá).
+   */
+  async enviarCodigoDeRegistro(dto: ForgotPasswordDto, businessSlug: string): Promise<void> {
+    if (!businessSlug) throw new BadRequestException('Header X-Business-Slug requerido');
+    const business = await this.prisma.business.findUnique({
+      where: { subdomain: businessSlug },
+      include: { storefrontConfig: { select: { storeName: true } } },
+    });
+    if (!business || business.deletedAt || business.isDemo) return;
+
+    const customer = await this.prisma.customer.findFirst({
+      where: { businessId: business.id, email: dto.email, deletedAt: null },
+      select: { id: true },
+    });
+    if (!customer) return;
+
+    const storeName = business.storefrontConfig?.storeName ?? business.name;
+    await this.issuePasswordResetToken(dto.email, 'CUSTOMER', business.id, { customerId: customer.id }, storeName, true);
+  }
+
+  /**
+   * El email ya estaba en la tienda y quien se registra demostró con el código
+   * que es suyo: la contraseña que eligió pasa a ser la de esa cuenta y entra.
+   * La contraseña llega en el MISMO pedido que el código, nunca antes: así el
+   * código que recibe una persona no puede confirmar la que escribió otra.
+   * Los datos de la ficha (nombre, teléfono) no se tocan.
+   */
+  private async entrarConCodigoDeRegistro(
+    dto: RegisterDto,
+    code: string,
+    business: Pick<Business, 'id' | 'name' | 'subdomain' | 'mode'>,
+    deviceInfo?: DeviceInfo,
+  ): Promise<LoginResponse> {
+    const { stored, target } = await this.findValidResetCode(dto.email, code, { userType: 'CUSTOMER', businessId: business.id });
+    if (target.kind !== 'CUSTOMER') throw new BadRequestException('Código inválido o expirado');
+
+    const passwordHash = await argon2.hash(dto.password, { type: argon2.argon2id });
+    await this.gastarCodigo(stored);
+    await this.ponerClaveComprobada(target, stored.email, passwordHash);
+
+    const { customer } = target;
+    const storeName = target.business.storefrontConfig?.storeName ?? target.business.name;
+    const meta = { businessId: business.id, customerId: customer.id };
+    try {
+      // Si ya entraba de alguna forma, se le avisa que cambió la contraseña; si era solo una ficha, es una cuenta nueva.
+      if (customer.passwordHash || customer.googleId) {
+        await this.mail.sendPasswordChanged(stored.email, { storeName }, meta);
+      } else {
+        const frontend = process.env.FRONTEND_URL ?? 'http://localhost:3001';
+        await this.mail.sendWelcome(stored.email, { storeName, profileUrl: `${frontend}/tienda/${business.subdomain}/perfil` }, meta);
+      }
+    } catch {
+      // El aviso es informativo: la cuenta ya quedó lista.
+    }
+
+    const { token, refreshToken } = await this.issueSession(customer.id, 'customer', business.id, deviceInfo);
+    return {
+      type: 'customer',
+      token,
+      refreshToken,
+      customer: { id: customer.id, firstName: customer.firstName, lastName: customer.lastName, email: customer.email, avatarUrl: customer.avatarUrl },
       business: { id: business.id, name: business.name, subdomain: business.subdomain, mode: business.mode },
     };
   }
@@ -730,6 +811,7 @@ export class AuthService implements OnModuleInit {
     businessId: string | null,
     destinatario: { memberId?: string; customerId?: string },
     storeName?: string,
+    enRegistro = false,
   ): Promise<void> {
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
     const codeHash = this.hashToken(code);
@@ -753,7 +835,7 @@ export class AuthService implements OnModuleInit {
     void this.mail
       .sendPasswordReset(
         email,
-        { code, expiresIn: '15 minutos', ...(storeName ? { storeName } : {}) },
+        { code, expiresIn: '15 minutos', ...(storeName ? { storeName } : {}), ...(enRegistro ? { enRegistro } : {}) },
         { ...(businessId ? { businessId } : {}), ...destinatario },
       )
       .catch((e: unknown) => {
@@ -780,11 +862,13 @@ export class AuthService implements OnModuleInit {
    * Si ninguno coincide, suma un intento a cada uno de los comparados (no se
    * puede buscar directo por hash: el código no es @unique, ver el schema) y,
    * superado el límite, quedan invalidados. No marca `usedAt` — eso es
-   * responsabilidad exclusiva de resetPassword().
+   * responsabilidad de quien lo usa (ver gastarCodigo()).
+   *
+   * Con `soloDe`, valen únicamente los códigos de ese tipo de cuenta y negocio.
    */
-  private async findValidResetCode(email: string, code: string) {
+  private async findValidResetCode(email: string, code: string, soloDe?: { userType: 'CUSTOMER'; businessId: string }) {
     const vivos = await this.prisma.passwordResetToken.findMany({
-      where: { email, usedAt: null, expiresAt: { gt: new Date() }, attempts: { lt: MAX_RESET_CODE_ATTEMPTS } },
+      where: { email, ...soloDe, usedAt: null, expiresAt: { gt: new Date() }, attempts: { lt: MAX_RESET_CODE_ATTEMPTS } },
       orderBy: { createdAt: 'desc' },
     });
     if (vivos.length === 0) throw new BadRequestException('Código inválido o expirado');
@@ -837,21 +921,7 @@ export class AuthService implements OnModuleInit {
     const { stored, target } = await this.findValidResetCode(dto.email, dto.code);
 
     const passwordHash = await argon2.hash(dto.newPassword, { type: argon2.argon2id });
-
-    // El código se gasta de forma atómica ANTES de tocar la cuenta: dos pedidos
-    // simultáneos con el mismo código pasaban los dos por findValidResetCode y
-    // los dos cambiaban la contraseña. Con el updateMany condicionado, solo uno
-    // ve count 1. Y al gastarlo se invalidan también los otros códigos vivos de
-    // ESA misma cuenta.
-    const { count } = await this.prisma.passwordResetToken.updateMany({
-      where: { id: stored.id, usedAt: null },
-      data: { usedAt: new Date() },
-    });
-    if (count === 0) throw new BadRequestException('Código inválido o expirado');
-    await this.prisma.passwordResetToken.updateMany({
-      where: { email: stored.email, userType: stored.userType, businessId: stored.businessId, usedAt: null },
-      data: { usedAt: new Date() },
-    });
+    await this.gastarCodigo(stored);
 
     // Después de restablecer se cierran TODAS las sesiones de la cuenta, sin
     // preservar ninguna: quien restablece por el link no tiene sesión (o la
@@ -877,11 +947,7 @@ export class AuthService implements OnModuleInit {
       await this.revocarOtrasSesiones({ id: member.id, userType: 'MEMBER' });
       cambiado = { memberId: member.id };
     } else if (target.kind === 'CUSTOMER') {
-      await this.prisma.customer.update({
-        where: { id: target.customer.id },
-        data: { passwordHash, failedLoginAttempts: 0, lockedUntil: null, emailVerified: true },
-      });
-      await this.revocarOtrasSesiones({ id: target.customer.id, userType: 'CUSTOMER' });
+      await this.ponerClaveComprobada(target, stored.email, passwordHash);
       cambiado = { customerId: target.customer.id };
     } else {
       const { admin } = target;
@@ -910,6 +976,48 @@ export class AuthService implements OnModuleInit {
     return { userType: stored.userType as 'MEMBER' | 'CUSTOMER' | 'PLATFORM_ADMIN' };
   }
 
+  /**
+   * El código se gasta de forma atómica ANTES de tocar la cuenta: dos pedidos
+   * simultáneos con el mismo código pasaban los dos por findValidResetCode y
+   * los dos cambiaban la contraseña. Con el updateMany condicionado, solo uno
+   * ve count 1. Y al gastarlo se invalidan también los otros códigos vivos de
+   * ESA misma cuenta.
+   */
+  private async gastarCodigo(stored: Pick<PasswordResetToken, 'id' | 'email' | 'userType' | 'businessId'>): Promise<void> {
+    const { count } = await this.prisma.passwordResetToken.updateMany({
+      where: { id: stored.id, usedAt: null },
+      data: { usedAt: new Date() },
+    });
+    if (count === 0) throw new BadRequestException('Código inválido o expirado');
+    await this.prisma.passwordResetToken.updateMany({
+      where: { email: stored.email, userType: stored.userType, businessId: stored.businessId, usedAt: null },
+      data: { usedAt: new Date() },
+    });
+  }
+
+  /**
+   * La contraseña nueva de un cliente que comprobó su email con un código ya
+   * gastado. Cierra todas sus sesiones. Si nadie había comprobado este email,
+   * los accesos que ya tenía la cuenta no siguen: tampoco el de Google, que se
+   * vuelve a vincular al entrar. El email va en el where: si cambió mientras
+   * tanto, el código era de otro.
+   */
+  private async ponerClaveComprobada(
+    target: { customer: { id: string; emailProvenAt: Date | null }; business: { id: string } },
+    email: string,
+    passwordHash: string,
+  ): Promise<void> {
+    const { count } = await this.prisma.customer.updateMany({
+      where: { id: target.customer.id, businessId: target.business.id, email, deletedAt: null },
+      data: {
+        passwordHash, failedLoginAttempts: 0, lockedUntil: null, emailVerified: true, emailProvenAt: new Date(),
+        ...(target.customer.emailProvenAt ? {} : { googleId: null }),
+      },
+    });
+    if (count === 0) throw new BadRequestException('Código inválido o expirado');
+    await this.revocarOtrasSesiones({ id: target.customer.id, userType: 'CUSTOMER' });
+  }
+
   // ── Google OAuth ──────────────────────────────────────────────────────────
   // Mismo criterio de aislamiento que login()/register() con password: el
   // storefront resuelve SIEMPRE contra customer de ESE businessId; el apex
@@ -930,14 +1038,8 @@ export class AuthService implements OnModuleInit {
     }
 
     if (customer) {
-      // Vincula, nunca duplica. Solo setea googleId si todavía no tenía uno
-      // vinculado (no pisa un vínculo existente).
-      if (!customer.googleId) {
-        customer = await this.prisma.customer.update({
-          where: { id: customer.id },
-          data: { googleId: identity.googleId, emailVerified: true },
-        });
-      }
+      // Vincula, nunca duplica.
+      await this.asegurarCuentaConGoogle(business.id, customer, identity);
     } else {
       customer = await this.prisma.customer.create({
         data: {
@@ -947,6 +1049,7 @@ export class AuthService implements OnModuleInit {
           email: identity.email,
           googleId: identity.googleId,
           emailVerified: true,
+          emailProvenAt: new Date(),
         },
       });
     }
@@ -963,6 +1066,40 @@ export class AuthService implements OnModuleInit {
 
   // Devuelve null si no existe member (nunca crea negocio ni member acá — el
   // controller traduce eso en el mensaje "no tenés negocio, hacé onboarding").
+  /**
+   * Google comprueba el email de quien entra. Si es el de la cuenta, queda
+   * vinculada y comprobada. La primera vez que se comprueba (o si la cuenta
+   * estaba vinculada a otra cuenta de Google), los demás accesos dejan de
+   * valer: se borra la contraseña y se cierran las sesiones. Quien quiera
+   * volver a tener contraseña la crea con el código por email.
+   */
+  private async asegurarCuentaConGoogle(
+    businessId: string,
+    customer: { id: string; email: string | null; googleId: string | null; passwordHash: string | null; emailProvenAt: Date | null },
+    identity: GoogleIdentity,
+  ): Promise<void> {
+    // Entró por su vínculo, pero la cuenta usa otro email: de ese, Google no dice nada.
+    if (customer.email !== identity.email) return;
+    const mismaIdentidad = customer.googleId === identity.googleId;
+    if (mismaIdentidad && customer.emailProvenAt) return;
+
+    const otraIdentidad = !!customer.googleId && !mismaIdentidad;
+    const soloDesdeAhora = otraIdentidad || !customer.emailProvenAt;
+    // El email va en el where: si cambió mientras tanto, lo que comprobó Google ya no es de esta cuenta.
+    const { count } = await this.prisma.customer.updateMany({
+      where: { id: customer.id, businessId, email: identity.email, deletedAt: null },
+      data: {
+        googleId: identity.googleId, emailVerified: true, emailProvenAt: new Date(),
+        ...(soloDesdeAhora ? { passwordHash: null, failedLoginAttempts: 0, lockedUntil: null } : {}),
+      },
+    });
+    if (count === 0) throw new ConflictException('Tu cuenta cambió mientras ingresabas. Probá de nuevo.');
+    // Sin otra forma de entrar no había sesiones de nadie más.
+    if (soloDesdeAhora && (otraIdentidad || customer.passwordHash)) {
+      await this.revocarOtrasSesiones({ id: customer.id, userType: 'CUSTOMER' });
+    }
+  }
+
   async googleLoginApex(identity: GoogleIdentity): Promise<LoginResponse | PlatformAdminMfaChallenge | null> {
     // Precedencia (igual que login por password): PRIMERO super admin.
     let admin = await this.prisma.platformAdmin.findUnique({ where: { googleId: identity.googleId } });

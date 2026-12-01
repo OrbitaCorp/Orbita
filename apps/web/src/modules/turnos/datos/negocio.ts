@@ -41,6 +41,11 @@ export interface BeneficiosCuenta {
 
 /** Lo que el dueño cargó en el alta. Solo se aplica al rubro con el que la hizo. */
 export interface IdentidadDemo {
+  /**
+   * Un negocio de verdad (storefront/SitioReal.tsx). Lo que no cargó no se muestra:
+   * nunca se completa con el teléfono, la dirección o las zonas del de ejemplo.
+   */
+  real?: true
   rubro: string
   nombre: string
   /** Descripción corta. '' = se usa la del rubro. */

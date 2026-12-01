@@ -26,13 +26,17 @@ import type { FormaSitio } from '@/modules/turnos/datos/negocio'
 import { CSS_SITIO } from './estilos'
 import { ContactoProvider, DialogoContacto, type Contacto } from './ContactoDemo'
 import { Legales, LEGALES, type Legal } from './Legales'
-import { AnillosTema, FormaProvider, HOY, HorasDia, Marca, SelloOrbita, proximoLibre, ruta, useTema, type PaginaNegocio } from './piezas'
+import { AnillosTema, FormaProvider, HorasDia, Marca, SelloOrbita, proximoLibre, useHoy, useRuta, useSitioReal, useTema, type PaginaNegocio } from './piezas'
 import { linkMapa } from './reserva/acciones'
 import { variablesTema, type TemaNegocio } from './tema'
 import { BotonTema } from '@/design-system/reservas/modoSitio'
+import { openWpp } from '@/lib/storefront/utils'
 
 export { ruta, useReveal, Reveal } from './piezas'
 export type { PaginaNegocio } from './piezas'
+
+/** Los legales de un negocio real: las páginas de su tienda (con su razón social y CUIT), no el texto de ejemplo. */
+const LEGALES_REALES = [{ ruta: 'terminos', label: 'Términos y condiciones' }, { ruta: 'privacidad', label: 'Política de privacidad' }]
 
 interface Props {
   rubro: RubroTurnos
@@ -46,8 +50,22 @@ interface Props {
   children: (t: TemaNegocio) => ReactNode
 }
 
+/** En el sitio real, WhatsApp e Instagram abren los del negocio (en la demo, un chat simulado). */
+function contactoReal(t: TemaNegocio) {
+  return (c: Contacto) => {
+    if (c.canal === 'whatsapp') { if (t.telefono.trim()) openWpp(t.telefono, c.texto); return }
+    const usuario = t.instagram.replace(/^@/, '').trim()
+    if (usuario) window.open(`https://instagram.com/${encodeURIComponent(usuario)}`, '_blank', 'noopener')
+  }
+}
+
 export default function SitioNegocio({ rubro, pagina, forma = 'web', sobreFoto, ctaMovil = true, children }: Props) {
   const t = useTema(rubro)
+  const ruta = useRuta()
+  const hoy = useHoy()
+  // El sitio de un negocio real (SitioReal.tsx): sin "Mis turnos" (todavía no hay cuenta de
+  // cliente en Turnos), con sus legales de verdad y su WhatsApp en vez del chat simulado.
+  const real = useSitioReal()
   const simple = forma === 'simple'
   const [solido, setSolido] = useState(!sobreFoto)
   const [menu, setMenu] = useState(false)
@@ -170,7 +188,7 @@ export default function SitioNegocio({ rubro, pagina, forma = 'web', sobreFoto, 
               <BotonTema modulo="turnos" oscuro={t.oscuro} className="tu-tema" />
               {pagina === 'mis-turnos'
                 ? <Link href={ruta('reserva', rubro.key, { forma })} className="tu-btn" style={{ height: 44, padding: '0 18px' }}>{reservar}</Link>
-                : <Link href={ruta('mis-turnos', rubro.key, { forma })} className="tu-nav-a"><CalendarCheck size={16} aria-hidden /> Mis turnos</Link>}
+                : !real && <Link href={ruta('mis-turnos', rubro.key, { forma })} className="tu-nav-a"><CalendarCheck size={16} aria-hidden /> Mis turnos</Link>}
             </div>
           </div>
         </header>
@@ -178,13 +196,15 @@ export default function SitioNegocio({ rubro, pagina, forma = 'web', sobreFoto, 
 
       {/* Los botones de WhatsApp de las páginas abren el chat simulado de acá abajo. */}
       <FormaProvider value={forma}>
-        <ContactoProvider value={setContacto}><main>{children(t)}</main></ContactoProvider>
+        <ContactoProvider value={real ? contactoReal(t) : setContacto}><main>{children(t)}</main></ContactoProvider>
       </FormaProvider>
 
       {simple ? (
         <footer className="tu-pie tu-pie--simple">
           <div className="tu-cont tu-pie-base">
-            {LEGALES.map(l => <button key={l.id} type="button" className="tu-link-suave" onClick={() => setLegal(l.id)}>{l.label}</button>)}
+            {real
+              ? LEGALES_REALES.map(l => <Link key={l.ruta} href={`/tienda/${encodeURIComponent(real.slug)}/legales/${l.ruta}`} className="tu-link-suave">{l.label}</Link>)
+              : LEGALES.map(l => <button key={l.id} type="button" className="tu-link-suave" onClick={() => setLegal(l.id)}>{l.label}</button>)}
             {/* La portada simple no tiene cabecera: el sol o la luna van al pie (en las otras páginas ya está arriba). */}
             {pagina === 'inicio' && <BotonTema modulo="turnos" oscuro={t.oscuro} className="tu-tema tu-tema--pie" tamano={16} />}
             <SelloOrbita />
@@ -219,7 +239,7 @@ export default function SitioNegocio({ rubro, pagina, forma = 'web', sobreFoto, 
             <div className="tu-pie-col">
               <span className="tu-rotulo">Horarios</span>
               {t.horarios.map(([d, h], i) => (
-                <div key={d} className="tu-pie-hor" data-hoy={i === HOY} data-cerrado={!h}>
+                <div key={d} className="tu-pie-hor" data-hoy={i === hoy} data-cerrado={!h}>
                   <span>{d}</span><HorasDia texto={h} apilado />
                 </div>
               ))}
