@@ -213,7 +213,7 @@ const ALQUILERES = plan('alquileres', 'Alquileres', 'Alan',
     t('2026-11-06', 'Alan', 'Definir cómo entran al backend los paquetes por salón, las temporadas y el alquiler por mes (datos del recurso o tarifa nueva): lo decide Alan', 'Decisión de Alan registrada en Auditoría con la forma elegida; si toca lo compartido, avisada antes'),
     // Semana 2 · canchas
     documentada(t('2026-11-09', 'Alan', 'Canchas y extras como recursos CANCHA (duración de la franja, turnos seguidos, extras en datos)', 'Una cancha creada en el panel sale en GET /reservas/recursos con sus extras'), 'auditoria.alquileres.2026-11-28-canchas-panel-real'),
-    t('2026-11-10', 'Alan', 'Precios por horario sobre el recurso (franjas) y la seña de la config', 'El precio que muestra el sitio para una franja coincide con el del panel'),
+    documentada(t('2026-11-10', 'Alan', 'Precios por horario sobre el recurso (franjas) y la seña de la config', 'El precio que muestra el sitio para una franja coincide con el del panel'), 'auditoria.alquileres.2026-12-01-canchas-precios-por-horario'),
     documentada(t('2026-11-11', 'Alan', 'Calendario y agenda de canchas sobre GET agenda y la disponibilidad', 'La grilla del día muestra reservas reales y huecos libres por cancha'), 'auditoria.alquileres.2026-11-28-canchas-panel-real'),
     t('2026-11-12', 'Alan', 'Reserva a mano, confirmar, cancelar, reprogramar y pagos de canchas desde el panel', 'Cada acción cambia el estado; un 409 se muestra con el mensaje de la API'),
     documentada(t('2026-11-13', 'Alan', 'Bloqueos (mantenimiento, lluvia) sobre /reservas/bloqueos, por cancha o todas', 'Un bloqueo saca los horarios de la disponibilidad y avisa cuántas reservas afecta'), 'auditoria.alquileres.2026-11-28-canchas-panel-real'),
