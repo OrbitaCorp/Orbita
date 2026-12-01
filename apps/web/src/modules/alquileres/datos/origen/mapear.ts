@@ -377,7 +377,8 @@ export function negocioDeApi(p: { tipo: TipoAlquiler; rubro: string; negocio: Da
   const extras = new Map<string, Extra>()
   for (const c of canchas) for (const e of campo(c.datos, 'extras', esExtras, [])) if (!extras.has(e.id)) extras.set(e.id, e)
   const primera = canchas[0]
-  const fotoPortada = unidades[0]?.foto || salones[0]?.fotos[0] || propiedades[0]?.fotos[0] || ''
+  // La primera foto que haya: una cancha o una propiedad sin foto propia no deja la portada vacía si otra tiene.
+  const fotoPortada = unidades.find(u => u.foto)?.foto || salones.find(s => s.fotos[0])?.fotos[0] || propiedades.find(p => p.fotos[0])?.fotos[0] || ''
   return {
     tipo,
     rubro: p.rubro,

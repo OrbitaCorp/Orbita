@@ -296,7 +296,7 @@ export default function Reserva({ negocio, reservas, onReservar, enviar, horario
                     return (
                       <div key={u.id} className="alr-op rv-card--radio" data-elegido={sel}>
                         <input type="radio" name={`${prefijo}-cancha`} value={u.id} checked={sel} onChange={() => { setUnidadId(u.id); setHora(null) }} aria-labelledby={op} aria-describedby={`${op}-d ${op}-p`} />
-                        <img src={u.foto} alt="" loading="lazy" />
+                        {u.foto && <img src={u.foto} alt="" loading="lazy" />}
                         <span><b id={op}>{u.nombre}</b><small id={`${op}-d`}>{u.detalle}</small><span id={`${op}-p`} className="als-precio">{pesos(u.tarifaHora)} <small>la hora</small></span></span>
                         {sel && <Check size={18} aria-hidden className="alr-tilde" />}
                       </div>
@@ -333,7 +333,7 @@ export default function Reserva({ negocio, reservas, onReservar, enviar, horario
                     return (
                       <div key={p.id} className="alr-op rv-card--radio" data-elegido={sel}>
                         <input type="radio" name={`${prefijo}-propiedad`} value={p.id} checked={sel} onChange={() => { setUnidadId(p.id); setRango({ entrada: null, salida: null }); setMeses(0); setEntradaMes(primeraLibre(p.id)); setDatos({ ...datos, huespedes: String(Math.min(Number(datos.huespedes) || 1, p.huespedes)) }) }} aria-labelledby={op} aria-describedby={`${op}-d ${op}-p`} />
-                        <img src={p.fotos[0]} alt="" loading="lazy" />
+                        {p.fotos[0] && <img src={p.fotos[0]} alt="" loading="lazy" />}
                         <span><b id={op}>{p.nombre}</b><small id={`${op}-d`}>{p.tipo} · hasta {cuenta(p.huespedes, porMes ? 'persona' : 'huésped', porMes ? 'personas' : 'huéspedes')} · mínimo {porMes ? mesesTxt(p.mensual!.minMeses) : `${p.tarifa.minNoches} ${p.tarifa.minNoches === 1 ? 'noche' : 'noches'}`}</small><span id={`${op}-p`} className="als-precio">{porMes ? <>{pesos(p.mensual!.precioMes)} <small>el mes</small></> : <>{pesos(p.tarifa.precioNoche)} <small>la noche</small></>}</span></span>
                         {sel && <Check size={18} aria-hidden className="alr-tilde" />}
                       </div>

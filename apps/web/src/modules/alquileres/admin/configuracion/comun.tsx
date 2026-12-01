@@ -38,6 +38,12 @@ export const CSS_CONFIG = `
   .alc-horas { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
   .alc-fotos { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
   .alc-fotos img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 8px; display: block; background: var(--color-surface-alt); }
+  .alc-foto { display: flex; flex-direction: column; gap: 6px; }
+  .alc-foto-acciones { display: flex; gap: 6px; flex-wrap: wrap; }
+  .alc-foto-acciones .rv-btn { flex: 1 1 auto; min-height: 36px; }
+  .alc-foto-fila { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+  .alc-foto-fila img, .alc-foto-vacia { width: 96px; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 8px; display: block; background: var(--color-surface-alt); flex-shrink: 0; }
+  .alc-foto-vacia { display: grid; place-items: center; font-size: 12px; color: var(--color-muted); border: 1px dashed var(--color-border); }
   .alc .als-mapa { aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; border: 1px solid var(--color-border); background: var(--color-surface-alt); }
   .alc .als-mapa iframe { width: 100%; height: 100%; border: 0; display: block; }
   .alc-bloqueos { margin: 0 0 4px 28px; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--color-body); }

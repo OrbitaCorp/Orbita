@@ -85,8 +85,8 @@ function Hero({ negocio, reservas, horarios }: P) {
   const palabras = palabrasDe(negocio)
   const libresDelServidor = horarios ? libresHoy(negocio.unidades.map(u => horarios.de(u.id, HOY)), AHORA) : undefined
   return (
-    <section className="als-hero">
-      <div className="als-hero-foto"><img src={negocio.fotoPortada} alt="" /></div>
+    <section className={negocio.fotoPortada ? 'als-hero' : 'als-hero als-hero--sin-foto'}>
+      {negocio.fotoPortada && <div className="als-hero-foto"><img src={negocio.fotoPortada} alt="" /></div>}
       <div>
         <span className="rv-rotulo">{rubroPorKey(negocio.rubro).label}</span>
         <h1>{negocio.nombre}</h1>
@@ -144,7 +144,7 @@ function Canchas({ negocio, reservas, horarios }: P) {
       <div className="als-tarjetas">
         {negocio.unidades.map(u => (
           <div key={u.id} className="als-tarjeta">
-            <div className="als-tarjeta-foto"><img src={u.foto} alt="" loading="lazy" /></div>
+            {u.foto && <div className="als-tarjeta-foto"><img src={u.foto} alt="" loading="lazy" /></div>}
             <div className="als-tarjeta-cuerpo">
               <h3>{u.nombre}</h3>
               <span className="als-tarjeta-sub">{u.detalle}</span>
@@ -271,7 +271,7 @@ function Propiedades({ negocio }: { negocio: NegocioAlquiler }) {
       <div className="als-tarjetas">
         {negocio.propiedades.map(p => (
           <Link key={p.id} href={ruta('inicio', 'estadia', { propiedad: p.id })} className="als-tarjeta rv-card--accion">
-            <div className="als-tarjeta-foto"><img src={p.fotos[0]} alt="" loading="lazy" /></div>
+            {p.fotos[0] && <div className="als-tarjeta-foto"><img src={p.fotos[0]} alt="" loading="lazy" /></div>}
             <div className="als-tarjeta-cuerpo">
               <span className="rv-rotulo">{p.tipo}{esMensual(p) ? ' · por mes' : ''}</span>
               <h3>{p.nombre}</h3>
