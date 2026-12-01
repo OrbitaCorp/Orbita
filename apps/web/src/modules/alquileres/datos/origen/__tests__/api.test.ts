@@ -822,3 +822,42 @@ describe('el recargador del panel: qué se aplica y cuándo se vuelven a montar 
     expect(aplicar.mock.calls[0][0].reservasApi.map(x => x.id)).toEqual(['nueva'])
   })
 })
+
+describe('precios por horario en el panel real', () => {
+  const DESCUENTO = { dias: [0, 1, 2, 3, 4], desde: 600, hasta: 1020, ajuste: -15 }
+  const conRecursosYDatos = async (recursos: Recurso[], datos: Record<string, unknown> | null) => {
+    panelGetBusiness.mockResolvedValue({ id: 'b', name: 'Complejo', subdomain: 'complejo', description: null, industry: 'alquileres', subrubros: ['canchas'] })
+    panel.config.mockResolvedValue({ ...config, horario: { '1': [[540, 1440]] }, datos })
+    panel.recursos.mockResolvedValue(recursos)
+    const d = await cargarApi('2026-11-23')
+    const recargar = vi.fn().mockResolvedValue(undefined)
+    return { datos: d, recargar, e: escriturasDe(d, recargar) }
+  }
+  const cancha = (id: string, orden: number, datos: Record<string, unknown> = { foto: '', extras: [] }) => recurso({ id, tipo: 'CANCHA', nombre: `Cancha ${orden + 1}`, descripcion: 'Fútbol 5', precio: 40000, duracionMinutos: 60, pasoMinutos: 60, maximoSeguidos: 3, datos, orden })
+
+  it('guardar las reglas las deja en la config y en cada cancha', async () => {
+    const { e, recargar } = await conRecursosYDatos([cancha('c1', 0), cancha('c2', 1)], null)
+    await e.configurar('cancha', { reglasPrecio: [DESCUENTO] })
+    expect(panel.guardarConfig).toHaveBeenCalledWith({ modulo: 'ALQUILERES', datos: { alquileres: { reglasPrecio: [DESCUENTO] } } })
+    expect(panel.editarRecurso).toHaveBeenCalledTimes(2)
+    for (const id of ['c1', 'c2']) expect(panel.editarRecurso).toHaveBeenCalledWith(id, expect.objectContaining({ datos: { foto: '', extras: [], reglasPrecio: [DESCUENTO] }, precio: 40000 }))
+    expect(recargar).toHaveBeenCalledTimes(1)
+  })
+
+  it('quitarlas todas las saca de la config y de cada cancha', async () => {
+    const conReglas = { foto: '', extras: [], reglasPrecio: [DESCUENTO] }
+    const { e } = await conRecursosYDatos([cancha('c1', 0, conReglas)], { alquileres: { reglasPrecio: [DESCUENTO] } })
+    await e.configurar('cancha', { reglasPrecio: [] })
+    expect(panel.guardarConfig).toHaveBeenCalledWith({ modulo: 'ALQUILERES', datos: { alquileres: { reglasPrecio: [] } } })
+    expect(panel.editarRecurso).toHaveBeenCalledWith('c1', expect.objectContaining({ datos: { foto: '', extras: [] } }))
+  })
+
+  it('una cancha que no tiene las reglas del negocio cuenta como desfasada, y cualquier guardado la termina', async () => {
+    const conReglas = { foto: '', extras: [], reglasPrecio: [DESCUENTO] }
+    const { datos, e } = await conRecursosYDatos([cancha('c1', 0, conReglas), cancha('c2', 1)], { alquileres: { reglasPrecio: [DESCUENTO] } })
+    expect(canchasDesfasadas(datos)).toEqual(['c2'])
+    await e.configurar('cancha', {})
+    expect(panel.editarRecurso).toHaveBeenCalledTimes(1)
+    expect(panel.editarRecurso).toHaveBeenCalledWith('c2', expect.objectContaining({ datos: conReglas }))
+  })
+})

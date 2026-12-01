@@ -256,7 +256,7 @@ export default function Panel() {
           {vista === 'extras' && <Extras key={kForm} negocio={negocio} reservas={reservas} onGuardar={onGuardar} />}
           {/* En un negocio real por hora, Horarios es una sección (Configuración no se muestra); en la demo sigue adentro de Configuración. */}
           {vista === 'horarios' && <Horarios key={kForm} negocio={negocio} onGuardar={onGuardar} conDireccion />}
-          {vista === 'precios' && <Precios key={k} negocio={negocio} onGuardar={onGuardar} />}
+          {vista === 'precios' && <Precios key={kForm} negocio={negocio} onGuardar={onGuardar} />}
           {vista === 'salones' && <Salones key={k} negocio={negocio} reservas={reservas} onGuardar={onGuardar} onIr={irA} />}
           {vista === 'paquetes' && <Paquetes key={k} negocio={negocio} reservas={reservas} onGuardar={onGuardar} />}
           {vista === 'propiedades' && <Propiedades key={kForm} negocio={negocio} onGuardar={onGuardar} onIr={irA} real={real} />}

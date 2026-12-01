@@ -9,6 +9,7 @@ import { ReservasAvisosService } from './reservas-avisos.service';
 import { desdeDonde, ETIQUETA, mensajeTransicion, OCUPAN } from './dominio/estados';
 import { aperturaDelDia, sesionesDelDia } from './dominio/horario';
 import { extrasElegidos, precioTotal, sena as calcularSena, type ExtraElegido } from './dominio/precio';
+import { precioConReglas, reglasDePrecio } from './dominio/precio-por-horario';
 import { precioDeEstadia, tarifaDeAlojamiento } from './dominio/estadia';
 import { diasEntre, esFecha, fechaYMinutos, instante } from './dominio/tiempo';
 import { generarCodigo, generarToken } from './dominio/codigos';
@@ -190,9 +191,16 @@ export class ReservasService {
     const base = servicio ? Number(servicio.precio) : Number(recurso.precio);
     // Una estadía se cobra noche por noche (temporadas, fin de semana, limpieza: dominio/estadia.ts).
     // Sin tarifa cargada da lo de siempre: el precio del recurso por las noches.
+    // Una cancha (Alquileres) con precios por horario cobra cada turno con el ajuste de su franja
+    // (dominio/precio-por-horario.ts, el mismo cálculo que muestra el sitio). Sin reglas, lo de siempre.
+    const conReglas = recurso.tipo === 'CANCHA' && !servicio && pedido.inicioMinutos !== undefined
+      ? precioConReglas(base, reglas.duracionBase, unidades, pedido.fecha, pedido.inicioMinutos, reglasDePrecio(recurso.datos))
+      : null;
     const calculado = recurso.tipo === 'ALOJAMIENTO' && pedido.fechaHasta
       ? precioTotal(precioDeEstadia(pedido.fecha, pedido.fechaHasta, tarifaDeAlojamiento(base, recurso.datos)).total, 1, extras)
-      : precioTotal(base, recurso.tipo === 'CLASE' ? cantidad : unidades, extras);
+      : conReglas !== null
+        ? precioTotal(conReglas, 1, extras)
+        : precioTotal(base, recurso.tipo === 'CLASE' ? cantidad : unidades, extras);
     const precio = opciones.precioManual ?? calculado;
     return {
       reglas, inicio, fin, fecha: fechaYMinutos(inicio).fecha, cantidad, precio,

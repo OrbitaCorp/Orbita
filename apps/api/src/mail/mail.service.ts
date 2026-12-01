@@ -792,8 +792,9 @@ export class MailService {
 
   // `storeName` solo viaja cuando el mismo email tiene cuenta en varios negocios:
   // cada mail dice de cuál es el código.
-  async sendPasswordReset(to: string, data: { code: string; expiresIn: string; storeName?: string }, meta?: MailMeta) {
-    await this.sendOrLog(to, 'Recuperá tu contraseña', 'reset-password', data, meta);
+  // `enRegistro`: el código se pidió al registrarse con un email que ya está en la tienda, no por olvidar la contraseña.
+  async sendPasswordReset(to: string, data: { code: string; expiresIn: string; storeName?: string; enRegistro?: boolean }, meta?: MailMeta) {
+    await this.sendOrLog(to, data.enRegistro ? 'Confirmá tu email' : 'Recuperá tu contraseña', 'reset-password', data, meta);
   }
 
   // Aviso de seguridad: la contraseña ya se cambió (post reset o cambio

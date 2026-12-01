@@ -7,7 +7,7 @@ import { useCallback, useEffect, useEffectEvent, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/router'
 import { ArrowRight, BedDouble, Bath, DoorOpen, Users, Check, ChevronLeft, Clock, MapPin, CalendarCheck, Sparkles, MousePointerClick } from 'lucide-react'
-import { fechaCorta, hhmm, sumarDias, diaSemana, rangoTxt, type ISO } from '@/lib/reservas/fechas'
+import { duracionTxt, fechaCorta, hhmm, sumarDias, diaSemana, rangoTxt, type ISO } from '@/lib/reservas/fechas'
 import { franjasDelDia } from '@/lib/reservas/disponibilidad'
 import { pesos } from '@/lib/reservas/precio'
 import { agruparNoches, motivoNoReservable, motivoNoReservableMes, nochesEntre, precioEstadia, precioMensual, primeraEntradaLibre, salidaMaxima, nochesOcupadas } from '@/lib/reservas/estadia'
@@ -85,8 +85,8 @@ function Hero({ negocio, reservas, horarios }: P) {
   const palabras = palabrasDe(negocio)
   const libresDelServidor = horarios ? libresHoy(negocio.unidades.map(u => horarios.de(u.id, HOY)), AHORA) : undefined
   return (
-    <section className="als-hero">
-      <div className="als-hero-foto"><img src={negocio.fotoPortada} alt="" /></div>
+    <section className={negocio.fotoPortada ? 'als-hero' : 'als-hero als-hero--sin-foto'}>
+      {negocio.fotoPortada && <div className="als-hero-foto"><img src={negocio.fotoPortada} alt="" /></div>}
       <div>
         <span className="rv-rotulo">{rubroPorKey(negocio.rubro).label}</span>
         <h1>{negocio.nombre}</h1>
@@ -140,11 +140,11 @@ function Canchas({ negocio, reservas, horarios }: P) {
   }
   return (
     <section className="als-sec" aria-labelledby="als-canchas">
-      <Encabezado id="als-canchas" titulo={capital(palabras.unidades)} bajada={`Reservás por hora, hasta ${negocio.maxFranjas} seguidas. ${negocio.senaPct ? `Con una seña del ${negocio.senaPct}% y el resto en el lugar.` : 'Sin seña.'}`} accion={{ label: 'Ver todos los horarios', href: ruta('reserva', 'cancha') }} />
+      <Encabezado id="als-canchas" titulo={capital(palabras.unidades)} bajada={`${negocio.maxFranjas > 1 ? `Reservás por hora, hasta ${negocio.maxFranjas} seguidas.` : `Reservás de a un turno de ${duracionTxt(negocio.duracionMin)}.`} ${negocio.senaPct ? `Con una seña del ${negocio.senaPct}% y el resto en el lugar.` : 'Sin seña.'}`} accion={{ label: 'Ver todos los horarios', href: ruta('reserva', 'cancha') }} />
       <div className="als-tarjetas">
         {negocio.unidades.map(u => (
           <div key={u.id} className="als-tarjeta">
-            <div className="als-tarjeta-foto"><img src={u.foto} alt="" loading="lazy" /></div>
+            {u.foto && <div className="als-tarjeta-foto"><img src={u.foto} alt="" loading="lazy" /></div>}
             <div className="als-tarjeta-cuerpo">
               <h3>{u.nombre}</h3>
               <span className="als-tarjeta-sub">{u.detalle}</span>
@@ -271,7 +271,7 @@ function Propiedades({ negocio }: { negocio: NegocioAlquiler }) {
       <div className="als-tarjetas">
         {negocio.propiedades.map(p => (
           <Link key={p.id} href={ruta('inicio', 'estadia', { propiedad: p.id })} className="als-tarjeta rv-card--accion">
-            <div className="als-tarjeta-foto"><img src={p.fotos[0]} alt="" loading="lazy" /></div>
+            {p.fotos[0] && <div className="als-tarjeta-foto"><img src={p.fotos[0]} alt="" loading="lazy" /></div>}
             <div className="als-tarjeta-cuerpo">
               <span className="rv-rotulo">{p.tipo}{esMensual(p) ? ' · por mes' : ''}</span>
               <h3>{p.nombre}</h3>
@@ -287,10 +287,12 @@ function Propiedades({ negocio }: { negocio: NegocioAlquiler }) {
   )
 }
 
-function Galeria({ fotos }: { fotos: string[] }) {
+/** Las fotos de una propiedad. Sin fotos (una propiedad nueva del panel real) no se dibuja: la grilla vacía dejaba un hueco. */
+export function Galeria({ fotos }: { fotos: string[] }) {
   const [abierta, setAbierta] = useState<number | null>(null)
   // Estable a propósito: el modal vuelve a enfocar su caja cada vez que cambia onCerrar, y acá se pasa de foto sin cerrarlo.
   const cerrar = useCallback(() => setAbierta(null), [])
+  if (!fotos.length) return null
   return (
     <>
       <div className="als-galeria" data-n={Math.min(fotos.length, 5)}>
@@ -434,7 +436,7 @@ function ComoFunciona({ negocio }: { negocio: NegocioAlquiler }) {
   const pasos = [
     { Icon: MousePointerClick,
       titulo: t === 'cancha' ? `Elegís ${palabras.genero === 'm' ? 'el' : 'la'} ${palabras.unidad} y el horario` : t === 'bloque' ? (varios ? `Elegís el ${palabras.unidad}, la fecha y el bloque` : 'Elegís la fecha y el bloque') : soloMes ? `Elegís ${palabras.genero === 'm' ? 'el' : 'la'} ${palabras.unidad} y desde cuándo` : `Elegís ${palabras.genero === 'm' ? 'el' : 'la'} ${palabras.unidad} y las fechas`,
-      texto: t === 'cancha' ? `Ves los horarios libres de cada ${palabras.unidad} y podés tomar varias horas seguidas.` : t === 'bloque' ? 'Después el paquete según los invitados y los extras que quieras.' : soloMes ? 'Con la fecha de entrada y los meses ves el precio final.' : real ? 'Con la entrada y la salida ves el precio final.' : 'Con la entrada y la salida ves el precio final, limpieza incluida.' },
+      texto: t === 'cancha' ? (negocio.maxFranjas > 1 ? `Ves los horarios libres de cada ${palabras.unidad} y podés tomar varios turnos seguidos.` : `Ves los horarios libres de cada ${palabras.unidad}.`) : t === 'bloque' ? 'Después el paquete según los invitados y los extras que quieras.' : soloMes ? 'Con la fecha de entrada y los meses ves el precio final.' : real ? 'Con la entrada y la salida ves el precio final.' : 'Con la entrada y la salida ves el precio final, limpieza incluida.' },
     // En el sitio real todavía no se cobra online: la seña se coordina con el negocio, que confirma la reserva.
     real && t === 'cancha'
       // Por hora, en el sitio real: no se paga nada al reservar. Con confirmación a mano el horario queda tomado y el negocio confirma; si no, queda confirmado al instante.

@@ -181,6 +181,8 @@ const F26 = '2026-11-26'
 const F27N = '2026-11-27'
 const F28N = '2026-11-28'
 const F30N = '2026-11-30'
+// Martes 01/12: canchas C3 (precios por horario) y las fotos.
+const F01D = '2026-12-01'
 
 export const ENTRADAS: Entrada[] = [
   // ─── Transversal · la sección Módulos ───────────────────────────────────────
@@ -4492,6 +4494,60 @@ ${comoQuedo('alquileres', ['El sitio de un complejo de canchas · 1280', 'cancha
       'apps/web/src/modules/alquileres/storefront/MiReserva.tsx:1',
       'apps/web/src/modules/alquileres/datos/origen/sitio.ts:1',
       'apps/web/src/modules/alquileres/datos/origen/api.ts:1',
+    ],
+  }),
+  entrada({
+    modulo: 'alquileres', fecha: F01D, slug: 'canchas-fotos-y-sitio-por-hora', tipo: 'tarea', quien: 'Alan',
+    titulo: 'Fotos de las canchas y de las propiedades, y lo que faltaba del sitio por hora',
+    foco: 'Desde el panel real se sube la foto de cada cancha y las de cada propiedad. El sitio de un negocio por hora toma el turno, los extras y la seña de cada cancha tal como los cobra el servidor.',
+    que: `**Fotos.** En Canchas (panel real) cada cancha tiene "Subir foto", "Cambiar foto" y "Quitar foto". En Propiedades, "Agregar foto", quitar cada una y "Primera" para elegir la de portada. La subida es la misma de Apariencia en Tienda (el servidor la pasa a webp; hasta 10 MB, JPG, PNG o WebP) y queda guardada al tocar "Guardar cambios". Una cancha o una propiedad nueva nace sin foto (antes nacía con la de ejemplo), y cuando falta no queda una imagen rota ni un hueco: la portada toma la primera foto que haya, la ficha de una propiedad sin fotos arranca por sus datos y Qué hay libre muestra un recuadro vacío. Una foto que termina de subir se suma sin pisar lo que el dueño editó mientras subía.
+
+**Lo que faltaba del sitio por hora** (los pendientes menores de la revisión de C2):
+
+- El turno, los turnos seguidos y los extras salen de cada cancha, que es lo que cobra el servidor, y no de un valor del negocio que podía haber quedado viejo.
+- La seña estimada se redondea al peso, igual que el servidor (antes podía diferir en menos de $50).
+- Si al reservar se corta la conexión, el sitio no tira los horarios que ya tenía y ofrece "Probar de nuevo", anunciado para lectores de pantalla. Si el servidor rechaza la reserva y el horario ya no se ofrece (pasó la hora, el negocio bloqueó el día), "Confirmar" vuelve a Cuándo con el aviso, en lugar de quedar sin hacer nada.
+- Los textos de un negocio que deja tomar un solo turno por reserva ya no hablan de turnos seguidos.
+- **Vaciar el detalle de una cancha o de una propiedad** ahora se guarda: antes, borrar el texto no mandaba nada. Para eso el tipo compartido \`GuardarRecurso.descripcion\` de \`lib/reservasApi\` acepta \`null\`; Turnos y Gimnasio no cambian.
+
+**Verificado:** tests primero (lo que se puede subir, la seña al peso, el detalle vacío, lo propio de cada cancha, el pedido sin conexión). En local contra dev, con el negocio de prueba \`canchas-prueba\`: subir una foto de prueba a una cancha (la API respondió 201), verla en el panel y en la portada del sitio, y quitarla; y en las reservas de prueba de los precios por horario, la seña del sitio igual a la de la API ($10.800 y $24.300); un rechazo del servidor simulado en el paso de datos vuelve a Cuándo con "Ese horario ya pasó."; y Qué hay libre con una cancha sin foto, sin imagen vacía ni avisos en la consola. Sin errores, y dev quedó sin la foto de prueba. **Sin verificar en pantalla:** las fotos de las propiedades (el mismo componente), vaciar el detalle y "Probar de nuevo" sin conexión; tienen sus tests. Nada de esto está en producción todavía.
+
+${comoQuedo('alquileres', ['Canchas con su foto, en el panel real · 1280', 'canchas-fotos-panel-1280.webp'], ['Canchas con su foto, en el panel real · 390', 'canchas-fotos-panel-390.webp'], ['La foto en el sitio · 1280', 'canchas-fotos-sitio-1280.webp'])}`,
+    archivos: [
+      'apps/web/src/modules/alquileres/admin/configuracion/SubirFoto.tsx:1',
+      'apps/web/src/modules/alquileres/admin/configuracion/fotos.ts:1',
+      'apps/web/src/modules/alquileres/admin/configuracion/Canchas.tsx:50',
+      'apps/web/src/modules/alquileres/admin/configuracion/Propiedades.tsx:85',
+      'apps/web/src/modules/alquileres/storefront/Reserva.tsx:111',
+      'apps/web/src/modules/alquileres/datos/index.ts:776',
+      'apps/web/src/modules/alquileres/datos/origen/sitio.ts:59',
+      'apps/web/src/lib/reservasApi/tipos.ts:1',
+    ],
+  }),
+  entrada({
+    modulo: 'alquileres', fecha: F01D, slug: 'canchas-precios-por-horario', tipo: 'tarea', quien: 'Alan',
+    titulo: 'Canchas C3: precios por horario, cobrados por el servidor',
+    foco: 'Un negocio por hora carga en su panel real descuentos y recargos por franja horaria; el sitio muestra el precio de cada horario y el servidor cobra exactamente ese número.',
+    que: `**Qué se puede hacer ahora.** En el panel real de un negocio por hora, "Precios por horario" (entre Extras y Horarios): franjas con sus días, desde, hasta y un ajuste de −30 % a +30 %, y debajo "Así queda", lo que vale cada hora de una cancha en un día. En el sitio, cada horario con ajuste muestra el porcentaje y el resumen da el total con el descuento o el recargo. La reserva la cobra el servidor con las mismas franjas.
+
+**Lo que se decidió** (plan \`docs/superpowers/plans/2026-12-01-alquileres-canchas-c3.md\`):
+
+- **Las franjas son del negocio**, como el turno y los extras: se guardan en la config (\`datos.alquileres.reglasPrecio\`) y se copian a cada cancha (\`datos.reglasPrecio\`), que es de donde las leen el servidor y el sitio. Una cancha que quedó sin las franjas cuenta como desfasada y el próximo guardado la termina (el mismo "Terminar de guardar" de C1).
+- **El motor compartido calcula el precio** (\`apps/api/src/reservas/dominio/precio-por-horario.ts\`) con el mismo algoritmo y el mismo redondeo que el panel y el sitio: el ajuste de cada turno sobre su tramo, redondeado a cien. Solo cuenta en los recursos \`CANCHA\`: Turnos y Gimnasio no cambian, y una cancha sin franjas cobra lo de antes. Una franja mal guardada se ignora y no rompe la reserva. Es un cambio del motor compartido: Mateo y Ale se enteran antes de que llegue a \`main\`.
+- Los días: el panel guarda 0 = lunes y el motor convierte desde su 0 = domingo.
+- Al reprogramar no se recalcula el precio (política del motor: solo los alojamientos).
+
+**Verificado:** tests primero en el motor (la función pura, y \`resolverPedido\` con −20 % de 10 a 12 los martes, turnos que cruzan el borde, sin franjas, un recurso que no es cancha y el precio a mano) y en el panel (guardar, quitar todas, la cancha desfasada, el menú). Los tests de la API y de Alquileres, en verde. En local contra dev, con el negocio de prueba \`canchas-prueba\`: cargar −20 % de 9 a 11 (se guardaron la config y las cuatro canchas); el sitio mostró −20 % en 09:00 y 10:00 y $45.000 en 11:00; reservar 09:00 (el sitio decía $36.000 con seña de $10.800 y la API cobró lo mismo) y 10:00 por dos turnos, que cruza el borde ($81.000 = $36.000 + $45.000 con seña de $24.300, lo mismo en la API). Las dos reservas se cancelaron y la franja se quitó: dev quedó como estaba. Sin errores y sin scroll horizontal a 390. **Sin verificar:** turnos de 90 minutos en pantalla (tienen su test). Nada de esto está en producción todavía.
+
+${comoQuedo('alquileres', ['Precios por horario, en el panel real · 1280', 'canchas-precios-panel-1280.webp'], ['Precios por horario, en el panel real · 390', 'canchas-precios-panel-390.webp'], ['El descuento en el sitio · 1280', 'canchas-precios-sitio-1280.webp'], ['El descuento en el sitio · 390', 'canchas-precios-sitio-390.webp'])}`,
+    archivos: [
+      'apps/api/src/reservas/dominio/precio-por-horario.ts:1',
+      'apps/api/src/reservas/reservas.service.ts:194',
+      'apps/web/src/modules/alquileres/admin/configuracion/Precios.tsx:1',
+      'apps/web/src/modules/alquileres/datos/origen/escribir.ts:81',
+      'apps/web/src/modules/alquileres/datos/origen/api.ts:212',
+      'apps/web/src/modules/alquileres/datos/origen/mapear.ts:284',
+      'apps/web/src/modules/alquileres/admin/navegacion.ts:49',
     ],
   }),
   entrada({

@@ -1,6 +1,7 @@
 // Canchas (o salas, boxes, estudios: lo que se alquila por hora): cada una
-// con su detalle y su precio por hora, y cómo le fue este mes. Lo que no esté
-// acá no se puede reservar.
+// con su detalle, su precio por hora y, en un negocio real, su foto (la de su
+// tarjeta en el sitio). Y cómo le fue este mes. Lo que no esté acá no se puede
+// reservar.
 import { useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { MESES, duracionTxt, partes } from '@/lib/reservas/fechas'
@@ -8,6 +9,8 @@ import { conAjuste, pesos, redondearCien } from '@/lib/reservas/precio'
 import { BarraGuardar, Campo } from '@/design-system/reservas/piezas'
 import { HOY, TIPOS, cadaUna, capital, cuenta, palabrasDe, precioDelTurno, type Reserva, type Unidad } from '../../datos'
 import { PaginaForm, idNuevo, igual, num, type Form } from './comun'
+import SubirFoto from './SubirFoto'
+import { sinFoto } from './fotos'
 import { milesTxt } from '../../datos/textos'
 
 export default function Canchas({ negocio, reservas, onGuardar, real = false }: Form & { reservas: Reserva[]; real?: boolean }) {
@@ -23,7 +26,7 @@ export default function Canchas({ negocio, reservas, onGuardar, real = false }: 
   const alto = Math.max(0, ...ajustes)
   return (
     <PaginaForm rotulo={TIPOS.cancha.label} titulo={capital(palabras.unidades)} bajada={`${capital(cadaUna(palabras))} con su precio por hora. Lo que no esté acá no se puede reservar.`}
-      acciones={<button type="button" className="rv-btn rv-btn--sm" onClick={() => setLista([...lista, { id: idNuevo('u'), nombre: `${capital(palabras.unidad)} ${lista.length + 1}`, detalle: '', tarifaHora: 40000, foto: negocio.fotoPortada }])}><Plus size={15} aria-hidden /> Agregar {palabras.unidad}</button>}>
+      acciones={<button type="button" className="rv-btn rv-btn--sm" onClick={() => setLista([...lista, { id: idNuevo('u'), nombre: `${capital(palabras.unidad)} ${lista.length + 1}`, detalle: '', tarifaHora: 40000, foto: real ? '' : negocio.fotoPortada }])}><Plus size={15} aria-hidden /> Agregar {palabras.unidad}</button>}>
       <div className="rv-pila">
         {lista.map(u => {
           const delMes = reservas.filter(r => r.unidadId === u.id && r.estado !== 'cancelada' && (r.fecha ?? '').startsWith(mes))
@@ -42,6 +45,16 @@ export default function Canchas({ negocio, reservas, onGuardar, real = false }: 
                 {/* En un negocio real lo que se cobra es el turno, redondeado a cien: se dice cuánto sale cuando no dura una hora. */}
                 {real && negocio.duracionMin !== 60 && u.tarifaHora > 0 ? ` Un turno de ${duracionTxt(negocio.duracionMin)} sale ${pesos(precioDelTurno(u.tarifaHora, negocio.duracionMin))}.` : ''}
               </p>
+              {/* La foto de su tarjeta en el sitio. En la demo son fotos de ejemplo: no se cargan nuevas. */}
+              {real && (
+                <div className="alc-foto-fila">
+                  {sinFoto(u.foto)
+                    ? <span className="alc-foto-vacia">Sin foto</span>
+                    : <img src={u.foto} alt={`Foto de ${u.nombre}`} loading="lazy" />}
+                  <SubirFoto texto={sinFoto(u.foto) ? 'Subir foto' : 'Cambiar foto'} onSubida={url => editar(u.id, { foto: url })} />
+                  {!sinFoto(u.foto) && <button type="button" className="rv-btn rv-btn--sm rv-btn--fantasma" onClick={() => editar(u.id, { foto: '' })}>Quitar foto</button>}
+                </div>
+              )}
             </div>
           )
         })}

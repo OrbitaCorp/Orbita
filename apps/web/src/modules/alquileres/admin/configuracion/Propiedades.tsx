@@ -10,6 +10,8 @@ import { TIPOS, TIPOS_PROPIEDAD, capital, esMensual, palabrasDe, type Modalidad,
 import { Mapa } from '../../storefront/Sitio'
 import type { Vista } from '../navegacion'
 import { PaginaForm, idNuevo, igual, num, type Form } from './comun'
+import SubirFoto from './SubirFoto'
+import { sumarFoto } from './fotos'
 
 /** Las comodidades que se ofrecen para marcar; las que el dueño ya tenga cargadas se suman. */
 const COMODIDADES = ['Wi-Fi', 'Aire acondicionado', 'Calefacción', 'Pileta', 'Parrilla', 'Cocina equipada', 'Cocina', 'Estacionamiento', 'Ropa blanca', 'Ascensor', 'Lavarropas', 'TV', 'Mascotas permitidas', 'Expensas incluidas', 'Amoblado']
@@ -17,10 +19,7 @@ const COMODIDADES = ['Wi-Fi', 'Aire acondicionado', 'Calefacción', 'Pileta', 'P
 /** Lo que trae una propiedad que pasa a alquilarse por mes y no tenía precio por mes: un valor para arrancar. */
 const MENSUAL_INICIAL = { precioMes: 400000, minMeses: 1, maxMeses: 12, deposito: 400000 }
 
-/** Una foto de ejemplo para una propiedad recién creada en el panel real, hasta que exista la carga de fotos. */
-const FOTO_DE_EJEMPLO = '/plantillas/casa-interior.jpg'
-
-/** `real`: el panel de un negocio de verdad. Por ahora solo por noche y sin carga de fotos (la limpieza y las temporadas van en Temporadas y precios). */
+/** `real`: el panel de un negocio de verdad. Por ahora solo por noche (la limpieza y las temporadas van en Temporadas y precios). Las fotos se suben acá. */
 export default function Propiedades({ negocio, onGuardar, onIr, real = false }: Form & { onIr: (vista: Vista) => void; real?: boolean }) {
   const palabras = palabrasDe(negocio)
   const [lista, setLista] = useState<Propiedad[]>(negocio.propiedades)
@@ -31,7 +30,7 @@ export default function Propiedades({ negocio, onGuardar, onIr, real = false }: 
   const cambiarModalidad = (m: Modalidad) => p && editar({ modalidad: m, mensual: m === 'mes' ? p.mensual ?? { ...MENSUAL_INICIAL } : p.mensual })
   const agregar = () => {
     const id = idNuevo('c')
-    setLista([...lista, { id, nombre: `${capital(palabras.unidad)} nueva`, tipo: 'Casa', modalidad: 'noche', descripcion: '', huespedes: 4, ambientes: 2, camas: 2, banos: 1, comodidades: ['Wi-Fi'], fotos: [real ? FOTO_DE_EJEMPLO : negocio.fotoPortada], direccion: negocio.direccion, ciudad: negocio.ciudad, latLng: negocio.latLng, tarifa: { precioNoche: 50000, temporadas: [], finDeSemanaPct: 0, limpieza: real ? 0 : 15000, minNoches: 1 }, checkIn: 15 * 60, checkOut: 10 * 60 }])
+    setLista([...lista, { id, nombre: `${capital(palabras.unidad)} nueva`, tipo: 'Casa', modalidad: 'noche', descripcion: '', huespedes: 4, ambientes: 2, camas: 2, banos: 1, comodidades: ['Wi-Fi'], fotos: real ? [] : [negocio.fotoPortada], direccion: negocio.direccion, ciudad: negocio.ciudad, latLng: negocio.latLng, tarifa: { precioNoche: 50000, temporadas: [], finDeSemanaPct: 0, limpieza: real ? 0 : 15000, minNoches: 1 }, checkIn: 15 * 60, checkOut: 10 * 60 }])
     setAbierta(id)
   }
   return (
@@ -68,10 +67,25 @@ export default function Propiedades({ negocio, onGuardar, onIr, real = false }: 
             </div>
           </Seccion>
           <Seccion titulo="Fotos" bajada="La primera es la de la tarjeta en tu sitio.">
-            <div className="alc-fotos">
-              {p.fotos.map((f, i) => <img key={`${i}-${f}`} src={f} alt={`Foto ${i + 1} de ${p.nombre}`} loading="lazy" />)}
-            </div>
-            <p className="ala-pie-nota">{real ? 'Por ahora va una foto de ejemplo: la carga de fotos propias llega en la próxima etapa.' : 'En la demo son fotos de ejemplo: no se cargan nuevas.'}</p>
+            {p.fotos.length > 0 && (
+              <div className="alc-fotos">
+                {p.fotos.map((f, i) => real
+                  ? (
+                    <div key={`${i}-${f}`} className="alc-foto">
+                      <img src={f} alt={`Foto ${i + 1} de ${p.nombre}`} loading="lazy" />
+                      <div className="alc-foto-acciones">
+                        {i > 0 && <button type="button" className="rv-btn rv-btn--sm" onClick={() => editar({ fotos: [f, ...p.fotos.filter((_, k) => k !== i)] })} aria-label={`Poner primera la foto ${i + 1}`}>Primera</button>}
+                        <button type="button" className="rv-btn rv-btn--sm" onClick={() => editar({ fotos: p.fotos.filter((_, k) => k !== i) })} aria-label={`Quitar la foto ${i + 1}`}>Quitar</button>
+                      </div>
+                    </div>
+                  )
+                  : <img key={`${i}-${f}`} src={f} alt={`Foto ${i + 1} de ${p.nombre}`} loading="lazy" />)}
+              </div>
+            )}
+            {real
+              ? <div style={{ marginTop: p.fotos.length ? 12 : 0 }}><SubirFoto texto="Agregar foto" onSubida={url => setLista(l => sumarFoto(l, p.id, url))} /></div>
+              : <p className="ala-pie-nota">En la demo son fotos de ejemplo: no se cargan nuevas.</p>}
+            {real && p.fotos.length === 0 && <p className="ala-pie-nota">Todavía no tiene fotos: en tu sitio se ve sin imagen.</p>}
           </Seccion>
           <Seccion titulo="Ubicación" bajada={real ? 'La dirección que se muestra en tu sitio. El punto del mapa todavía no se mueve al cambiarla.' : 'Así se ve en tu sitio. En la demo el punto del mapa no se mueve al cambiar la dirección.'}>
             <div className="rv-dos">

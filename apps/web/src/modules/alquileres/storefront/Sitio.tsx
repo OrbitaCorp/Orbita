@@ -81,6 +81,7 @@ export const CSS_SITIO = `
 
   /* Hero: foto grande a la izquierda, texto a la derecha; en celular, apilado. */
   .als-hero { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); gap: 32px; align-items: center; padding: 32px 0 8px; }
+  .als-hero--sin-foto { grid-template-columns: minmax(0, 1fr); }
   .als-hero-foto { aspect-ratio: 4 / 3; border-radius: 16px; overflow: hidden; background: var(--color-surface-alt); }
   .als-hero-foto img { width: 100%; height: 100%; object-fit: cover; }
   .als-hero h1 { font-size: clamp(28px, 4vw, 40px); line-height: 1.08; font-weight: 700; letter-spacing: -0.03em; color: var(--color-text); margin: 10px 0 0; text-wrap: balance; }

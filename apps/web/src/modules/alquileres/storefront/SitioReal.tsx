@@ -105,8 +105,9 @@ export default function SitioReal({ slug, pagina, token }: P) {
     if (intentoDeTurno.current?.firma !== firma) intentoDeTurno.current = { firma, clave: claveDeIntento() }
     const res = await reservarTurnoEnSitio(slug, { ...p, clave: intentoDeTurno.current.clave })
     if (res.ok) { intentoDeTurno.current = null; guardarMiReserva(slug, res.hecha.token); setMiToken(res.hecha.token) }
-    // Quedó tomado o se lo llevó otro: en los dos casos los horarios de ese día cambiaron.
-    if (res.ok || res.ocupado) olvidarHorarios(p.unidadId, p.fecha)
+    // Quedó tomado, se lo llevó otro o el servidor lo rechazó (ya pasó, falta anticipación): lo que se mostraba de
+    // ese día ya no vale y se vuelve a pedir. Sin conexión no: se volvería a fallar.
+    if (res.ok || !res.sinConexion) olvidarHorarios(p.unidadId, p.fecha)
     return res
   }, [slug, olvidarHorarios])
 

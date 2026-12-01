@@ -146,10 +146,16 @@ describe('el sitio de un negocio por hora', () => {
     expect(await reservarTurnoEnSitio('complejo', turno)).toEqual({ ok: false, mensaje: 'Ese horario se acaba de ocupar. Elegí otro.', ocupado: true })
   })
 
+  it('si el servidor rechaza el turno (ya pasó, falta anticipación), lo dice y no es un problema de conexión', async () => {
+    api.reservar.mockRejectedValue(new ReservasApiError(400, 'Ese horario ya pasó.'))
+    const res = await reservarTurnoEnSitio('complejo', turno)
+    expect(res).toEqual({ ok: false, mensaje: 'Ese horario ya pasó.', ocupado: false })
+  })
+
   it('sin conexión no tira: explica que se puede reintentar sin duplicar', async () => {
     api.reservar.mockRejectedValue(new TypeError('Failed to fetch'))
     const res = await reservarTurnoEnSitio('complejo', turno)
-    expect(res).toMatchObject({ ok: false, ocupado: false })
+    expect(res).toMatchObject({ ok: false, ocupado: false, sinConexion: true })
     expect(res.ok === false && res.mensaje).toMatch(/no se duplica/)
   })
 })

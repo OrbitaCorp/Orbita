@@ -151,6 +151,11 @@ export interface Unidad {
   detalle: string
   tarifaHora: number
   foto: string
+  /**
+   * Sitio real: lo que esta cancha tiene guardado. Es lo que cobra el servidor por ella: después de un
+   * guardado a medias en el panel puede no coincidir con lo del negocio. El panel y la demo no lo traen.
+   */
+  propio?: { duracionMin: number; maxFranjas: number; extras: Extra[]; reglasPrecio: ReglaFranja[] }
 }
 
 export interface Paquete {
@@ -304,6 +309,8 @@ export interface Pagos {
   titular: string
   /** Mercado Pago conectado (en la demo se simula: no hay OAuth). */
   mpConectado: boolean
+  /** Negocio real: la seña se redondea al peso, como la cobra el servidor (la demo, a cien). */
+  senaAlPeso?: boolean
   /** Qué pasa con la seña si cancelan a tiempo (antes de `cancelaHastaHoras`) y si cancelan tarde. */
   /** 'pierde': lo que hoy guarda la API cuando la seña no se devuelve (no maneja crédito a favor). */
   cancelaATiempo: 'devolver' | 'credito' | 'pierde'
@@ -763,7 +770,12 @@ export const cuenta = (n: number, uno: string, varios: string) => `${n} ${n === 
  * sobre lo principal (la cancha, el paquete, las noches o el primer mes: sin
  * extras ni limpieza), según lo que diga Pagos y señas.
  */
-export const senaPara = (n: NegocioAlquiler, base: number, total: number) => senaDe(n.pagos.senaSobre === 'base' ? base : total, n.senaPct)
+export function senaPara(n: NegocioAlquiler, base: number, total: number): number {
+  const sobre = n.pagos.senaSobre === 'base' ? base : total
+  // Un negocio real: la misma cuenta que el servidor (al peso), así la seña que se ve antes de reservar es la que queda.
+  if (n.pagos.senaAlPeso) return n.senaPct <= 0 || sobre <= 0 ? 0 : Math.round((sobre * Math.min(100, n.senaPct)) / 100)
+  return senaDe(sobre, n.senaPct)
+}
 
 /**
  * Lo que vale UN turno de una cancha: la tarifa por hora por el largo del

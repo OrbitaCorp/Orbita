@@ -91,6 +91,40 @@ describe('ReservasService · resolverPedido (lo que se verifica antes del candad
     await expect(svc.resolverPedido(BIZ, pedido({ duracionMinutos: 90 }), 'publico', AHORA)).rejects.toThrow(/múltiplo de 60/);
   });
 
+  // ── Precios por horario de una cancha (Alquileres): el panel guarda los días con 0 = lunes; el 10/11 es martes. ──
+  const martesDe10a12 = [{ dias: [1], desde: 600, hasta: 720, ajuste: -20 }];
+
+  it('una cancha con precios por horario cobra con ellos, y la seña sale de ese total', async () => {
+    const { svc } = armar({ recurso: cancha({ datos: { extras: [{ id: 'pelotas', nombre: 'Pelotas', precio: 1000 }], reglasPrecio: martesDe10a12 } }) });
+    const p = await svc.resolverPedido(BIZ, pedido({ extras: ['pelotas'] }), 'publico', AHORA);
+    expect(p.precio).toBe(6400 + 1000); // 8000 −20 % + pelotas
+    expect(p.sena).toBe(3700);
+  });
+
+  it('dos turnos seguidos que cruzan el borde de la franja: cada uno con la suya', async () => {
+    const { svc } = armar({ recurso: cancha({ datos: { reglasPrecio: martesDe10a12 } }) });
+    const p = await svc.resolverPedido(BIZ, pedido({ inicioMinutos: 660, duracionMinutos: 120 }), 'publico', AHORA);
+    expect(p.precio).toBe(6400 + 8000);
+  });
+
+  it('fuera de la franja, o sin reglas, la cancha cobra como siempre', async () => {
+    const conReglas = armar({ recurso: cancha({ datos: { reglasPrecio: martesDe10a12 } }) });
+    expect((await conReglas.svc.resolverPedido(BIZ, pedido({ inicioMinutos: 840 }), 'publico', AHORA)).precio).toBe(8000);
+    const sinReglas = armar({ recurso: cancha({ datos: { reglasPrecio: 'no son reglas' } }) });
+    expect((await sinReglas.svc.resolverPedido(BIZ, pedido(), 'publico', AHORA)).precio).toBe(8000);
+  });
+
+  it('un recurso que no es una cancha (Turnos, Gimnasio) no usa reglas de precio aunque las tenga en datos', async () => {
+    const espacio = cancha({ tipo: 'ESPACIO', datos: { reglasPrecio: martesDe10a12 } });
+    const { svc } = armar({ recurso: espacio });
+    expect((await svc.resolverPedido(BIZ, pedido(), 'publico', AHORA)).precio).toBe(8000);
+  });
+
+  it('un precio cargado a mano desde el panel manda sobre las reglas', async () => {
+    const { svc } = armar({ recurso: cancha({ datos: { reglasPrecio: martesDe10a12 } }) });
+    expect((await svc.resolverPedido(BIZ, pedido(), 'panel', AHORA, { precioManual: 5000 })).precio).toBe(5000);
+  });
+
   it('fuera de la apertura, un día cerrado o fuera de la grilla: 400', async () => {
     const { svc } = armar();
     await expect(svc.resolverPedido(BIZ, pedido({ inicioMinutos: 1050 }), 'publico', AHORA)).rejects.toThrow(/fuera de la apertura/);

@@ -2,9 +2,10 @@ import { useState } from 'react'
 import { useRouter } from 'next/router'
 import { User, Mail, Phone, Lock, Eye } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
-import { AuthError, googleLoginUrl } from '@/lib/auth/authClient'
+import { AuthError, googleLoginUrl, pedirCodigoDeRegistro } from '@/lib/auth/authClient'
 import { rutaInterna } from '@/lib/auth/rutaInterna'
 import { currentSlug, storefrontBase } from '@/lib/tenant'
+import { CodigoRegistro } from './CodigoRegistro'
 import { useNombreTienda } from './useNombreTienda'
 
 export default function Registro({ __storeMeta = null }: { __storeMeta?: { nombre?: string | null } | null } = {}) {
@@ -17,6 +18,7 @@ export default function Registro({ __storeMeta = null }: { __storeMeta?: { nombr
   const nombreTienda = useNombreTienda(slug, __storeMeta?.nombre)
   // RBT-351 — a dónde volver después de autenticarse (checkout, home, etc.).
   const returnTo = rutaInterna(router.query.returnTo)
+  const hrefIngresar = `${base}/login${returnTo ? `?returnTo=${encodeURIComponent(returnTo)}` : ''}`
 
   // Prefill desde el mail de "invitación a crear cuenta" post-compra de
   // invitado — un link con `?email=` no debería obligar a retipearlo.
@@ -29,13 +31,33 @@ export default function Registro({ __storeMeta = null }: { __storeMeta?: { nombr
   const [acepta,   setAcepta]   = useState(true)
   const [showPw,   setShowPw]   = useState(false)
   const [error,    setError]    = useState('')
-  // El email ya está en la tienda: se entra a esa cuenta con un código, no registrándose de nuevo.
+  // El email ya está en la tienda: en vez de registrarse de nuevo, se confirma
+  // con un código en esta misma pantalla (`conCodigo`). Si no se pudo mandar,
+  // queda el camino de siempre: crear la contraseña desde "¿Olvidaste…?" (`enUso`).
+  const [conCodigo, setConCodigo] = useState(false)
   const [enUso,    setEnUso]    = useState(false)
   const [enviando, setEnviando] = useState(false)
 
   const strength      = pw.length === 0 ? 0 : pw.length < 6 ? 1 : pw.length < 10 ? 2 : pw.length < 14 ? 3 : 4
   const strengthLabel = ['', 'Débil', 'Regular', 'Buena', 'Excelente'][strength]
   const strengthColor = ['', 'var(--color-error)', 'var(--color-warning)', 'var(--color-warning)', 'var(--color-success)'][strength]
+
+  // Ya queda logueado (el backend abre la sesión al registrarse o al confirmar
+  // el código). Va directo a returnTo (RBT-351) o al home del storefront, sin
+  // volver a pedirle la contraseña que acaba de elegir. window.location
+  // (navegación dura) para que el middleware reescriba el subdominio correctamente.
+  async function registrarse(code?: string) {
+    const [first, ...rest] = nombre.trim().split(/\s+/)
+    await register({
+      firstName: first,
+      lastName: rest.join(' ') || undefined,
+      email: email.trim(),
+      phone: telefono.trim() || undefined,
+      password: pw,
+      ...(code ? { code } : {}),
+    })
+    window.location.href = returnTo || `${base}/`
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -50,25 +72,22 @@ export default function Registro({ __storeMeta = null }: { __storeMeta?: { nombr
       return
     }
 
-    const [first, ...rest] = nombre.trim().split(/\s+/)
     setEnviando(true)
     try {
-      await register({
-        firstName: first,
-        lastName: rest.join(' ') || undefined,
-        email: email.trim(),
-        phone: telefono.trim() || undefined,
-        password: pw,
-      })
-      // Éxito → ya queda logueado (el backend loguea directo al registrarse).
-      // Va directo a returnTo (RBT-351) o al home del storefront, sin volver a
-      // pedirle la contraseña que acaba de elegir. window.location (navegación
-      // dura) para que el middleware reescriba el subdominio correctamente.
-      window.location.href = returnTo || `${base}/`
+      await registrarse()
     } catch (err) {
       if (err instanceof AuthError && err.code === 'EMAIL_EN_USO') {
-        setError('Ese email ya está en uso en esta tienda. Ingresá con tu cuenta o, si es tuyo, creá una contraseña con un código que te mandamos por email.')
-        setEnUso(true)
+        try {
+          await pedirCodigoDeRegistro(email.trim())
+          setConCodigo(true)
+        } catch (errCodigo) {
+          if (errCodigo instanceof AuthError && errCodigo.status === 429) {
+            setError('Ese email ya está en uso en esta tienda y pediste varios códigos seguidos. Esperá unos minutos o ingresá con tu cuenta.')
+          } else {
+            setError('Ese email ya está en uso en esta tienda. Ingresá con tu cuenta o, si es tuyo, creá una contraseña con un código que te mandamos por email.')
+            setEnUso(true)
+          }
+        }
       } else if (err instanceof AuthError && err.status === 429) {
         setError('Demasiados intentos. Esperá unos minutos antes de volver a intentar.')
       } else if (err instanceof AuthError && err.status === 400) {
@@ -94,6 +113,16 @@ export default function Registro({ __storeMeta = null }: { __storeMeta?: { nombr
         borderRadius: 16, padding: 36,
         boxShadow: '0 1px 3px rgba(15,23,42,0.06)',
       }}>
+        {conCodigo ? (
+          <CodigoRegistro
+            email={email.trim()}
+            nombreTienda={nombreTienda}
+            hrefIngresar={hrefIngresar}
+            onConfirmar={registrarse}
+            onReenviar={() => pedirCodigoDeRegistro(email.trim())}
+            onVolver={() => setConCodigo(false)}
+          />
+        ) : <>
         <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--color-text)', textAlign: 'center', margin: '0 0 6px' }}>
           Creá tu cuenta
         </h1>
@@ -102,7 +131,7 @@ export default function Registro({ __storeMeta = null }: { __storeMeta?: { nombr
         </p>
         <div style={{ height: 1, background: 'var(--color-border)', marginBottom: 20 }} />
 
-        <button type="button" className="ds-hover" onClick={() => { window.location.href = googleLoginUrl(slug) }} style={{
+        <button type="button" className="ds-hover" onClick={() => { window.location.href = googleLoginUrl(slug, returnTo || undefined) }} style={{
           width: '100%', height: 44, borderRadius: 10, marginBottom: 20,
           background: 'var(--color-bg)', border: '1.5px solid var(--color-border)',
           fontSize: 13, fontWeight: 600, color: 'var(--color-text)',
@@ -208,10 +237,11 @@ export default function Registro({ __storeMeta = null }: { __storeMeta?: { nombr
 
         <div style={{ textAlign: 'center', marginTop: 20, fontSize: 13, color: 'var(--color-muted)' }}>
           ¿Ya tenés cuenta?{' '}
-          <a href={`${base}/login`} className="ds-link" style={{ color: 'var(--color-primary)', fontWeight: 600, textDecoration: 'none' }}>
+          <a href={hrefIngresar} className="ds-link" style={{ color: 'var(--color-primary)', fontWeight: 600, textDecoration: 'none' }}>
             Ingresá
           </a>
         </div>
+        </>}
       </div>
     </div>
   )
