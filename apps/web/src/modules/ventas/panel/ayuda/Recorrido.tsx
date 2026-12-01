@@ -73,7 +73,8 @@ export default function Recorrido({ recorrido, onCerrar, onAbrir }: Props) {
             {caja && paso.donde && <Penumbra caja={caja} />}
             <div className="ayu-rec" data-ayuda-ui role="dialog" aria-label={`Tutorial de ${recorrido.titulo}`} style={posicion}>
                 <div className="ayu-rec-cab">
-                    <span className="ayu-rec-n">{i + 1} de {pasos.length}</span>
+                    {/* Con un solo paso, "1 de 1" no dice nada. */}
+                    <span className="ayu-rec-n">{pasos.length > 1 && `${i + 1} de ${pasos.length}`}</span>
                     <button type="button" className="ayu-rec-omitir" onClick={onCerrar}>
                         Omitir <X size={13} strokeWidth={2} aria-hidden="true" />
                     </button>

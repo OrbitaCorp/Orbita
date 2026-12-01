@@ -283,6 +283,17 @@ export const RECORRIDOS: Record<string, Recorrido> = {
             { donde: { ayuda: 'plantilla-mensaje' }, titulo: 'El mensaje', texto: 'Escribí la respuesta. Con {nombre} o {id} se completa sola con los datos de cada cliente.', opcional: true },
         ],
     },
+    // La que abre el paso 3 de los primeros pasos: qué es Apariencia, por arriba,
+    // y lo único que hay que hacer ahora. La completa es 'configuracion/apariencia'.
+    'configuracion/apariencia/plantilla': {
+        titulo: 'elegir tu plantilla',
+        pregunta: '¿Te mostramos cómo elegir una plantilla?',
+        pasos: [
+            { titulo: 'Así se ve tu página', texto: 'En Apariencia elegís cómo ven tu tienda tus clientes: colores, letras, portada y secciones. Podés volver cuando quieras desde Configuración.' },
+            { donde: { ayuda: 'elegir-plantilla' }, titulo: 'Elegí una plantilla', texto: 'En "Plantillas por defecto" hay diseños ya armados. Tocá el que te guste para probarlo: tus textos y fotos no se tocan. Si ya te gusta como está, dejala así.' },
+            { donde: { boton: 'Guardar cambios' }, titulo: 'Guardá y seguimos', texto: 'Mirá cómo queda y tocá "Guardar cambios" para publicarla. Después te llevamos al Inicio para contarte qué más podés hacer.' },
+        ],
+    },
     'configuracion/equipo/invitar': {
         titulo: 'invitar a alguien',
         pregunta: '¿Querés ver cómo se invita a alguien del equipo?',
@@ -306,6 +317,17 @@ export function claveDeAyuda(seccion: string, vista?: string): string {
         return RECORRIDOS[`configuracion/${v}`] ? `configuracion/${v}` : seccion
     }
     return seccion
+}
+
+/**
+ * El final de los primeros pasos: el foco sobre el botón de Orbi. No es el
+ * tutorial de una pantalla (el botón está en todas), así que va aparte.
+ */
+export const RECORRIDO_ORBI: Recorrido = {
+    titulo: 'Orbi',
+    pasos: [
+        { donde: { ayuda: 'orbi' }, titulo: '¿Tenés dudas? Preguntale a Orbi', texto: 'Lo abrís con este botón desde cualquier pantalla. Sabe usar Órbita y conoce tu tienda: "¿cómo creo un descuento?", "¿cuánto vendí esta semana?".' },
+    ],
 }
 
 /** El recorrido de esa clave, o null si no tiene (manual, zona peligrosa…). */

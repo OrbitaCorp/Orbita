@@ -3,13 +3,14 @@
 // Reemplaza al tutorial de bienvenida anterior (cinco variantes que movían a la
 // persona de sección en sección). Dos reglas, pensadas para el celular:
 //   · NUNCA navega solo: el usuario toca un botón y recién ahí cambia de pantalla.
+//     Una sola excepción, a pedido: al guardar en el paso 3 vuelve al Inicio.
 //   · Una sola cosa a la vez: primeros pasos, o el aviso del módulo, o una sugerencia.
 //
-// 1. Primeros pasos (solo dueño/admin): UN flujo, "crear tu primer producto",
-//    que empieza por la categoría. Un modal que lo pide, una tira fina y un
-//    foco sobre el botón mientras lo hace, y un cierre cuando el producto
-//    existe: verificar el correo y, después, "¿seguir creando productos o
-//    personalizar tu página web?". Qué mostrar lo decide decidirPrimerosPasos.
+// 1. Primeros pasos (solo dueño/admin): UN flujo de tres pasos, categoría →
+//    producto → apariencia. Un modal que pide cada uno, y una tira fina y un
+//    foco (o una guía corta) mientras lo hace. Al guardar en Apariencia vuelve
+//    al Inicio: qué más hace Órbita, el foco sobre Orbi y, si falta, verificar
+//    el correo. Qué mostrar lo decide decidirPrimerosPasos.
 // 2. Aviso por módulo: la primera vez que se entra a un módulo, una tarjeta
 //    "¿Querés ver cómo funciona?" con [Ver tutorial] [Ahora no]. El tutorial es
 //    el Recorrido: pasos cortos que señalan la pantalla real, sin navegar ni
@@ -25,10 +26,12 @@ import { useRouter } from 'next/router'
 import { useAuth } from '@/lib/auth/AuthContext'
 import { adminPath } from '@/lib/tenant'
 import { panelEstadoVerificacionEmail, panelGetCategoriesFlat, panelGetProductStats, panelGetTutorial } from '@/lib/api'
-import { claveDeAyuda, recorridoDe } from './recorridos'
+import { useOrbiStore } from '@/components/orbi/useOrbiStore'
+import { RECORRIDO_ORBI, claveDeAyuda, recorridoDe } from './recorridos'
+import { escucharApariencia } from './avisosApariencia'
 import { puedeUsarModoPrueba, comandoDeQuery, cumplidasSimuladas } from './acceso'
 import {
-    COPY_PASO, NOMBRES_DE_PASOS, SECCION_DEL_PASO, decidirPrimerosPasos, pasoInicial, type VistaPrimerosPasos,
+    COPY_CIERRE, COPY_PASO, DESTINO_DEL_PASO, NOMBRES_DE_PASOS, decidirPrimerosPasos, pasoInicial, type Tramo, type VistaPrimerosPasos,
 } from './primerosPasos'
 import {
     DESCARTADAS_PARA_SILENCIAR, ESPERA_INICIAL_MS, POSPONER_IGNORADA_MS, POSPONER_SUGERENCIA_MS, SILENCIO_MS,
@@ -49,6 +52,15 @@ import { NOVEDADES, indiceInicialNovedades, novedadesSinVer, novedadesVigentes, 
 // categoría o el producto no cambia de ruta, y el cierre tiene que aparecer
 // solo cuando el dato ya existe.
 const REVISAR_CADA_MS = 3000
+
+// Paso 3: la guía que se abre sola al llegar a Apariencia, y cuánto se espera
+// después de guardar para volver al Inicio (que se llegue a leer "Cambios guardados").
+const APARIENCIA = 'configuracion/apariencia'
+const GUIA_APARIENCIA = 'configuracion/apariencia/plantilla'
+const VOLVER_AL_INICIO_MS = 1400
+
+/** Termina los primeros pasos. El tramo queda listo por si un día se empieza de nuevo. */
+const terminarPasos = (a: EstadoAyuda): EstadoAyuda => ({ ...a, enCurso: false, tramo: 'apariencia' })
 
 export default function AyudaHost() {
     const router = useRouter()
@@ -71,8 +83,12 @@ export default function AyudaHost() {
     // Clave del tutorial cuyo aviso se está mostrando ahora (no se vuelve a ofrecer).
     const [avisada, setAvisada] = useState<string | null>(null)
     const [avisoCerrado, setAvisoCerrado] = useState(false)
-    // null = todavía no se sabe.
-    const [correoVerificado, setCorreoVerificado] = useState<boolean | null>(null)
+    // true = se comprobó que falta verificar el correo.
+    const [correoPendiente, setCorreoPendiente] = useState(false)
+    // Apariencia tiene algo elegido sin guardar (ver avisosApariencia.ts).
+    const [conCambios, setConCambios] = useState(false)
+    // Con el chat de Orbi abierto no se le pone nada encima.
+    const orbiAbierto = useOrbiStore(s => s.isOpen)
     // Sugerencia en pantalla, y la que se está confirmando ("No, mostrame").
     const [sugerencia, setSugerencia] = useState<Sugerencia | null>(null)
     const [confirmando, setConfirmando] = useState<Sugerencia | null>(null)
@@ -160,12 +176,12 @@ export default function AyudaHost() {
         const { ayuda: _quitar, ...resto } = router.query
         void _quitar
         // eslint-disable-next-line react-hooks/set-state-in-effect
-        if (comando === 'salir') actualizarAyuda(a => ({ ...a, prueba: null, pruebaElegida: true }))
+        if (comando === 'salir') actualizarAyuda(a => ({ ...terminarPasos(a), prueba: null, pruebaElegida: true }))
         else actualizarAyuda(a => ({ ...ESTADO_AYUDA_VACIO, pruebaElegida: true, prueba: comando === 'probar' ? 'categoria' : a.prueba }))
         // Lo que estaba en pantalla de la vez anterior se descarta.
         setPospuesto(false)
         setAvisada(null); setAvisoCerrado(false); setHojaAbierta(false)
-        setSugerencia(null); setConfirmando(null); setPedida(null); setCorreoVerificado(null)
+        setSugerencia(null); setConfirmando(null); setPedida(null); setCorreoPendiente(false)
         // La orden se consume: recargar la página no vuelve a reiniciar.
         void router.replace({ pathname: router.pathname, query: resto }, undefined, { shallow: true })
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -200,54 +216,75 @@ export default function AyudaHost() {
 
     const primeros: VistaPrimerosPasos = !esAdmin || !ayuda
         ? { tipo: 'nada' }
-        : decidirPrimerosPasos({ cumplidas, seccion, vista, pospuesto, enCurso: ayuda.enCurso })
+        : decidirPrimerosPasos({ cumplidas, seccion, vista, pospuesto, enCurso: ayuda.enCurso, tramo: ayuda.tramo, conCambios })
 
     // Quien llegó a ver el modal o la tira está "en curso": al crear el producto
-    // se le muestra el cierre. Quien ya tenía todo hecho antes nunca lo ve.
+    // sigue con Apariencia y el cierre. Quien ya tenía todo hecho antes nunca los ve.
     const hayPasoVisible = primeros.tipo === 'modal' || primeros.tipo === 'tira'
     useEffect(() => {
         // eslint-disable-next-line react-hooks/set-state-in-effect
         if (hayPasoVisible && ayuda && !ayuda.enCurso) actualizarAyuda(a => ({ ...a, enCurso: true }))
     }, [hayPasoVisible, ayuda, actualizarAyuda])
 
-    // Con un paso a medias se revisa cada tanto si ya lo hizo.
+    // Con un paso a medias se revisa cada tanto si ya lo hizo. El de Apariencia
+    // no hace falta preguntarlo: avisa la propia pantalla al guardar.
+    const hayQuePreguntar = (primeros.tipo === 'modal' || primeros.tipo === 'tira') && primeros.paso !== 'apariencia'
     useEffect(() => {
-        if (!hayPasoVisible) return
+        if (!hayQuePreguntar) return
         const t = setInterval(() => consultar(true), REVISAR_CADA_MS)
         return () => clearInterval(t)
-    }, [hayPasoVisible, consultar])
+    }, [hayQuePreguntar, consultar])
 
-    // El cierre le avisa si falta verificar el correo; y si fue a verificarlo,
-    // se vuelve a mirar hasta que lo haga, para preguntarle qué quiere hacer ahora.
-    const hayCierre = primeros.tipo === 'listo'
-    const esperando = !!ayuda?.esperaCorreo
+    // Lo último: verificar el correo, solo si falta. Sin respuesta se asume
+    // verificado: no se le pide verificar algo que no podemos comprobar. En la
+    // prueba se muestra siempre, para poder ver ese paso.
+    const enPrueba = !!ayuda?.prueba
+    const tocaCorreo = primeros.tipo === 'correo'
     useEffect(() => {
-        if (!hayCierre && !esperando) return
+        if (!tocaCorreo || enPrueba) return
         let vigente = true
-        const revisar = () => {
-            panelEstadoVerificacionEmail()
-                .then(e => { if (vigente) setCorreoVerificado(e.emailVerified) })
-                // Sin respuesta se asume verificado: no se le pide verificar algo
-                // que no podemos comprobar.
-                .catch(() => { if (vigente) setCorreoVerificado(true) })
-        }
-        revisar()
-        if (!esperando) return () => { vigente = false }
-        const t = setInterval(revisar, REVISAR_CADA_MS)
-        window.addEventListener('focus', revisar)
-        return () => { vigente = false; clearInterval(t); window.removeEventListener('focus', revisar) }
-    }, [hayCierre, esperando])
+        const listo = () => { if (vigente) actualizarAyuda(terminarPasos) }
+        panelEstadoVerificacionEmail()
+            .then(e => { if (e.emailVerified) listo(); else if (vigente) setCorreoPendiente(true) })
+            .catch(listo)
+        return () => { vigente = false }
+    }, [tocaCorreo, enPrueba, actualizarAyuda])
 
-    // En la prueba el correo arranca "sin verificar" para poder ver ese paso; una
-    // vez que fue a Mi perfil (esperando) vale lo que diga el sistema.
-    const correoEf = ayuda?.prueba && !esperando ? false : correoVerificado
-    // Con el producto creado y el correo verificado: qué sigue.
-    const eleccionVisible = correoEf === true && (hayCierre || esperando)
+    const pasarA = useCallback((tramo: Tramo) => actualizarAyuda(a => ({ ...a, tramo })), [actualizarAyuda])
+
+    // Abrió Orbi (con el botón señalado, el del menú o el atajo): ya lo conoce.
+    const tocaOrbi = primeros.tipo === 'orbi'
+    useEffect(() => {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        if (tocaOrbi && orbiAbierto) pasarA('correo')
+    }, [tocaOrbi, orbiAbierto, pasarA])
 
     const ir = useCallback((destino: string, query?: Record<string, string>) => {
         const qs = query ? `?${new URLSearchParams(query).toString()}` : ''
         void router.push(`${adminPath(negocioId, 'ventas', destino)}${qs}`)
     }, [router, negocioId])
+
+    // ── Paso 3: Apariencia ──
+    const enPasoApariencia = primeros.tipo === 'tira' && primeros.paso === 'apariencia'
+    // Lo que miran los avisos de Apariencia y la vuelta al Inicio, que llegan después del render.
+    const aparienciaRef = useRef({ enPaso: false, conCambios: false, clave, ir })
+    useEffect(() => { aparienciaRef.current = { enPaso: enPasoApariencia, conCambios, clave, ir } })
+    useEffect(() => {
+        let vuelta: ReturnType<typeof setTimeout> | null = null
+        const dejar = escucharApariencia(aviso => {
+            if (aviso !== 'guardada') { setConCambios(aviso === 'con-cambios'); return }
+            if (!aparienciaRef.current.enPaso) return
+            setHojaAbierta(false)
+            actualizarAyuda(a => ({ ...a, tramo: 'cierre' }))
+            vuelta = setTimeout(() => {
+                // Si ya se fue, o siguió cambiando cosas, no se la mueve (perdería
+                // lo que no guardó): el cierre la espera en el Inicio.
+                const ahora = aparienciaRef.current
+                if (ahora.clave === APARIENCIA && !ahora.conCambios) ahora.ir('dashboard')
+            }, VOLVER_AL_INICIO_MS)
+        })
+        return () => { dejar(); if (vuelta) clearTimeout(vuelta) }
+    }, [actualizarAyuda])
 
     // ── Aviso por módulo ──
     // Espera a saber si hay primeros pasos pendientes (cumplidas o fallo) para
@@ -264,8 +301,22 @@ export default function AyudaHost() {
         setHojaAbierta(false)
     }, [clave])
 
+    // La guía del paso 3 se abre sola al llegar a Apariencia, una vez. Va después
+    // del efecto de arriba, que cierra la guía de la pantalla anterior. La
+    // completa de Apariencia se da por ofrecida: sería preguntar dos veces.
+    const abrirGuiaApariencia = enPasoApariencia && !ayuda?.vistos.includes(GUIA_APARIENCIA)
+    useEffect(() => {
+        if (!abrirGuiaApariencia) return
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setAvisada(GUIA_APARIENCIA)
+        setAvisoCerrado(true)
+        setSugerencia(null)
+        setHojaAbierta(true)
+        actualizarAyuda(a => ({ ...a, vistos: [...new Set([...a.vistos, APARIENCIA, GUIA_APARIENCIA])] }))
+    }, [abrirGuiaApariencia, actualizarAyuda])
+
     const hayNovedadesPendientes = esAdmin && seccion === 'dashboard' && !!ayuda && novedadesSinVer(ayuda.novedadesVistas).length > 0
-    const libre = esMember && listoParaAviso && primeros.tipo === 'nada' && !eleccionVisible && !!modulo && !novedadesAbiertas && !hayNovedadesPendientes
+    const libre = esMember && listoParaAviso && primeros.tipo === 'nada' && !orbiAbierto && !!modulo && !novedadesAbiertas && !hayNovedadesPendientes
     const ofrecer = libre && !ayuda?.vistos.includes(clave)
     // Pidió este tutorial desde una sugerencia: se abre directo, sin preguntarle de nuevo.
     const pedidaAqui = libre && pedida === clave
@@ -346,7 +397,7 @@ export default function AyudaHost() {
         return true
     }, [])
 
-    const mostrarNovedadesAuto = hayNovedadesPendientes && listoParaAviso && primeros.tipo === 'nada' && !eleccionVisible
+    const mostrarNovedadesAuto = hayNovedadesPendientes && listoParaAviso && primeros.tipo === 'nada' && !orbiAbierto
         && !novedadesAbiertas && !hojaAbierta && !eligiendo && !confirmando
 
     useEffect(() => {
@@ -377,7 +428,7 @@ export default function AyudaHost() {
     // Solo a quien ya terminó los primeros pasos y no tiene nada más en pantalla.
     const avisoVisible = avisada === clave && !avisoCerrado && !hojaAbierta && !novedadesAbiertas
     const puedeSugerir = esAdmin && !!ayuda && cumplidas !== null && pasoInicial(cumplidas) === 'listo'
-        && primeros.tipo === 'nada' && !eleccionVisible && !avisoVisible && !hojaAbierta && !confirmando && !eligiendo && !novedadesAbiertas
+        && primeros.tipo === 'nada' && !orbiAbierto && !avisoVisible && !hojaAbierta && !confirmando && !eligiendo && !novedadesAbiertas
     useEffect(() => {
         if (!puedeSugerir || sugerencia || !cumplidas) return
         // En la prueba no se espera 25 segundos ni se respeta el intervalo entre sugerencias.
@@ -420,6 +471,8 @@ export default function AyudaHost() {
     const recorridoAbierto = hojaAbierta ? recorridoDe(avisada ?? clave) : null
     const recorridoNodo = recorridoAbierto && (
         <Recorrido
+            // Otra guía arranca de su primer paso, aunque reemplace a una abierta.
+            key={avisada ?? clave}
             recorrido={recorridoAbierto}
             onCerrar={() => { setHojaAbierta(false); setAvisoCerrado(true) }}
             onAbrir={encadenar}
@@ -452,9 +505,13 @@ export default function AyudaHost() {
         // El foco resalta el botón de entrada de cada paso. Dentro del formulario
         // del producto no hay uno solo que tocar (son varios campos), así que ahí
         // acompaña únicamente la tira.
+        // Tampoco en Apariencia: ahí la guía corta señala las plantillas, y después
+        // la pantalla tiene que quedar nítida para ver cómo queda cada una.
         const foco = primeros.paso === 'categoria'
             ? { objetivo: 'nueva-categoria', texto: 'Tocá acá para crear tu primera categoría' }
-            : vista === 'nuevo' ? null : { objetivo: 'crear-producto', texto: 'Tocá acá para cargar tu primer producto' }
+            : primeros.paso === 'apariencia' || vista === 'nuevo'
+                ? null
+                : { objetivo: 'crear-producto', texto: 'Tocá acá para cargar tu primer producto' }
         return (
             <>
                 <div role="status" style={{
@@ -463,13 +520,21 @@ export default function AyudaHost() {
                     background: 'var(--color-surface-alt)', borderBottom: '1px solid var(--color-border)',
                 }}>
                     <span style={{ flex: '1 1 240px' }}>{primeros.texto}</span>
+                    <EstilosAyuda />
+                    {/* Sin cambios a medias, se puede seguir con la página como está. Con
+                        cambios no se ofrece: salir de Apariencia los pierde sin avisar. */}
+                    {primeros.paso === 'apariencia' && !conCambios && (
+                        <button type="button" className="ayu-btn ayu-btn-txt" style={{ minHeight: 44, padding: '0 10px', fontSize: 13 }}
+                            onClick={() => { setHojaAbierta(false); pasarA('cierre'); ir('dashboard') }}>
+                            Dejarla como está
+                        </button>
+                    )}
                     {/* Solo en el modo prueba: los pasos avanzan solos al crear la categoría y el
                         producto de verdad (se cuentan); esto es solo para salir. */}
                     {ayuda.prueba && (
                         <span style={{ display: 'inline-flex', gap: 6 }}>
-                            <EstilosAyuda />
                             <button type="button" className="ayu-btn ayu-btn-txt" style={{ minHeight: 32, padding: '0 10px', fontSize: 13 }}
-                                onClick={() => actualizarAyuda(a => ({ ...a, prueba: null, pruebaBase: null }))}>
+                                onClick={() => { setHojaAbierta(false); actualizarAyuda(a => ({ ...terminarPasos(a), prueba: null, pruebaBase: null })) }}>
                                 Salir de la prueba
                             </button>
                         </span>
@@ -500,39 +565,44 @@ export default function AyudaHost() {
                 {!novedadesAbiertas && (
                     <Tarjeta
                         pasos={{ actual: c.numero, nombres: NOMBRES_DE_PASOS }}
-                        etiqueta={`Paso ${c.numero} de 2`}
+                        etiqueta={`Paso ${c.numero} de ${NOMBRES_DE_PASOS.length}`}
                         titulo={c.titulo}
                         texto={c.texto}
                         boton={c.boton}
                         onBoton={() => {
-                            ir(SECCION_DEL_PASO[primeros.paso], primeros.paso === 'producto' ? { vista: 'nuevo' } : undefined)
-                            // En el formulario del producto la guía arranca sola; en Categorías primero se señala el botón.
+                            const destino = DESTINO_DEL_PASO[primeros.paso]
+                            ir(destino.seccion, destino.query)
+                            // En el formulario del producto y en Apariencia la guía arranca sola; en Categorías primero se señala el botón.
                             if (primeros.paso === 'producto') encadenar('catalogo/nuevo')
                         }}
-                        secundario="Más tarde"
-                        onSecundario={() => { setPospuesto(true); actualizarAyuda(a => ({ ...a, pospuestoHasta: Date.now() + POSPONER_MS })) }}
+                        secundario={c.despues}
+                        onSecundario={() => {
+                            // Apariencia se saltea y sigue el cierre; lo demás se vuelve a pedir otro día.
+                            if (primeros.paso === 'apariencia') { pasarA('cierre'); return }
+                            setPospuesto(true)
+                            actualizarAyuda(a => ({ ...a, pospuestoHasta: Date.now() + POSPONER_MS }))
+                        }}
                     />
                 )}
                 {novedadesNodo}
             </>
         )
     }
-    if (eleccionVisible) {
-        const cerrar = () => actualizarAyuda(a => ({ ...a, enCurso: false, esperaCorreo: false }))
+    if (primeros.tipo === 'cierre') {
+        const cerrar = () => actualizarAyuda(terminarPasos)
         return (
             <>
                 <EstilosAyuda />
                 {!novedadesAbiertas && (
                     <Tarjeta
                         etiqueta="Listo"
-                        titulo="¿Qué querés hacer ahora?"
-                        texto="Ya tenés tu primer producto y tu correo verificado. ¿Querés seguir creando productos o ver cómo personalizar tu página web?"
-                        boton="Seguir creando productos"
-                        onBoton={() => { cerrar(); ir('catalogo', { vista: 'nuevo' }) }}
-                        secundario="Personalizar mi página web"
-                        onSecundario={() => { cerrar(); setPedida('configuracion/apariencia'); ir('configuracion', { vista: 'apariencia' }) }}
-                        terciario="Ahora no"
-                        onTerciario={cerrar}
+                        titulo={COPY_CIERRE.titulo}
+                        texto={COPY_CIERRE.texto}
+                        puntos={COPY_CIERRE.puntos}
+                        boton={COPY_CIERRE.boton}
+                        onBoton={() => pasarA('orbi')}
+                        secundario={COPY_CIERRE.despues}
+                        onSecundario={cerrar}
                         cerrar={cerrar}
                     />
                 )}
@@ -540,21 +610,33 @@ export default function AyudaHost() {
             </>
         )
     }
-    if (primeros.tipo === 'listo') {
-        // Hasta saber si el correo está verificado no se muestra nada: evita un
-        // parpadeo del cierre equivocado.
-        if (correoEf === null) return novedadesNodo || null
-        const cerrar = () => actualizarAyuda(a => ({ ...a, enCurso: false }))
+    if (primeros.tipo === 'orbi') {
         return (
             <>
                 <EstilosAyuda />
-                {!novedadesAbiertas && (
+                {/* El foco no bloquea la pantalla: si tocó "Ver tutorial", primero eso. */}
+                {!novedadesAbiertas && !orbiAbierto && !eligiendo && !hojaAbierta && (
+                    <Recorrido recorrido={RECORRIDO_ORBI} onCerrar={() => pasarA('correo')} />
+                )}
+                {recorridoNodo}
+                {eleccionNodo}
+                {novedadesNodo}
+            </>
+        )
+    }
+    if (primeros.tipo === 'correo') {
+        const cerrar = () => actualizarAyuda(terminarPasos)
+        return (
+            <>
+                <EstilosAyuda />
+                {/* Si abrió Orbi, espera a que lo cierre para no taparle el chat. */}
+                {(correoPendiente || enPrueba) && !novedadesAbiertas && !orbiAbierto && (
                     <Tarjeta
-                        etiqueta="Listo"
-                        titulo="¡Ya tenés tu primer producto!"
-                        texto="Tu tienda ya tiene algo para mostrar. Último paso: verificá tu correo para poder recuperar tu cuenta si alguna vez perdés el acceso."
+                        etiqueta="Por último"
+                        titulo="Verificá tu correo"
+                        texto="Así podés recuperar tu cuenta si alguna vez perdés el acceso. Te mandamos un código y lo pegás en Mi perfil."
                         boton="Verificar mi correo"
-                        onBoton={() => { actualizarAyuda(a => ({ ...a, enCurso: false, esperaCorreo: true })); ir('perfil') }}
+                        onBoton={() => { cerrar(); ir('perfil') }}
                         secundario="Después"
                         onSecundario={cerrar}
                         cerrar={cerrar}

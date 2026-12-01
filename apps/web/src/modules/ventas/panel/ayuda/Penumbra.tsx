@@ -71,11 +71,16 @@ export function useCaja(donde: Donde | null | undefined, clave: string, movil: b
 }
 
 export function Penumbra({ caja }: { caja: Caja }) {
+    // Solo cuenta la parte que se ve: con algo más alto que la pantalla (una
+    // tarjeta larga en el celular), el centro de la caja entera cae afuera y
+    // quedaba oscuro justo lo señalado.
+    const arriba = Math.max(caja.top, 0)
+    const alto = Math.max(Math.min(caja.top + caja.height, window.innerHeight) - arriba, 0)
     const cx = caja.left + caja.width / 2
-    const cy = caja.top + caja.height / 2
+    const cy = arriba + alto / 2
     // El círculo nítido cubre lo señalado con un poco de aire; de ahí hacia afuera
     // se va oscureciendo y desenfocando de a poco.
-    const radio = Math.min(Math.hypot(caja.width, caja.height) / 2 + AIRE, 420)
+    const radio = Math.min(Math.hypot(caja.width, alto) / 2 + AIRE, 420)
     const mascara = `radial-gradient(circle at ${cx}px ${cy}px, transparent ${radio}px, #000 ${radio + 140}px)`
     return (
         <div aria-hidden="true" data-ayuda-ui className="ayu-penumbra" style={{ position: 'fixed', inset: 0, zIndex: 220, pointerEvents: 'none' }}>

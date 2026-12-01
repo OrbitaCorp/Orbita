@@ -16,6 +16,8 @@ interface PropsTarjeta {
     etiqueta: string
     titulo: string
     texto: string
+    /** Lista corta debajo del texto: qué es y para qué sirve. */
+    puntos?: readonly { nombre: string; texto: string }[]
     boton: string
     onBoton: () => void
     secundario?: string
@@ -32,7 +34,8 @@ interface PropsTarjeta {
 /** Tarjeta central (hoja desde abajo en el celular) para pedir una acción. */
 export function Tarjeta(p: PropsTarjeta) {
     const principal = useRef<HTMLButtonElement>(null)
-    useEffect(() => { principal.current?.focus() }, [])
+    // Sin mover el scroll: en una tarjeta más alta que la pantalla, el botón está al final.
+    useEffect(() => { principal.current?.focus({ preventScroll: true }) }, [])
     const alCerrar = p.cerrar ?? p.onSecundario
     return (
         <div className="ayu-velo" onClick={alCerrar}>
@@ -59,6 +62,16 @@ export function Tarjeta(p: PropsTarjeta) {
                 <div className="ayu-etiqueta">{p.etiqueta}</div>
                 <h2 className="ayu-h2">{p.titulo}</h2>
                 <p className="ayu-p">{p.texto}</p>
+                {p.puntos && (
+                    <dl className="ayu-puntos">
+                        {p.puntos.map(x => (
+                            <div key={x.nombre}>
+                                <dt>{x.nombre}</dt>
+                                <dd>{x.texto}</dd>
+                            </div>
+                        ))}
+                    </dl>
+                )}
                 <div className="ayu-botones">
                     <button ref={principal} type="button" onClick={p.onBoton} className="ayu-btn ayu-btn-prim ayu-btn-grande">
                         {p.boton}
@@ -154,6 +167,7 @@ const CSS_AYUDA = `
 @media (min-width: 640px) { .ayu-velo { align-items: center; } }
 .ayu-tarjeta {
     position: relative; width: 100%; max-width: 440px; box-sizing: border-box;
+    max-height: calc(100dvh - 24px); overflow-y: auto;
     background: var(--color-bg); color: var(--color-text);
     border: 1px solid var(--color-border); border-radius: 18px;
     padding: 22px 20px calc(20px + env(safe-area-inset-bottom));
@@ -171,6 +185,13 @@ const CSS_AYUDA = `
 .ayu-h2 { margin: 0 0 8px; font-size: 21px; font-weight: 650; letter-spacing: -0.02em; line-height: 1.3; }
 .ayu-p { margin: 0 0 20px; font-size: 15px; line-height: 1.6; color: var(--color-body); }
 .ayu-botones { display: flex; flex-direction: column; gap: 8px; }
+
+/* Lista del cierre: renglones separados por una línea, sin íconos ni cajas. */
+.ayu-puntos { margin: -6px 0 18px; }
+.ayu-puntos > div { display: grid; grid-template-columns: 108px 1fr; gap: 12px; padding: 9px 0; border-top: 1px solid var(--color-border); }
+.ayu-puntos > div:first-child { border-top: none; }
+.ayu-puntos dt { font-size: 14px; font-weight: 600; line-height: 1.45; }
+.ayu-puntos dd { margin: 0; font-size: 14px; line-height: 1.45; color: var(--color-body); }
 
 .ayu-pasos { display: flex; gap: 8px; margin: 0 36px 16px 0; }
 .ayu-paso { flex: 1; display: flex; flex-direction: column; gap: 5px; }

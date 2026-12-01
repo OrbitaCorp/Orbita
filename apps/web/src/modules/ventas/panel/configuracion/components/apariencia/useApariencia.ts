@@ -6,6 +6,7 @@ import { ApiError, panelGetAppearance, panelGetBusiness, panelUpdateAppearance, 
 import { AP_DEFAULTS, loadFont, type Apariencia as Ap } from '../../mock/apariencia.mock'
 import { apToUpdateDto, dtoToAp } from '../../mock/apariencia.mapper'
 import { PLANTILLAS } from '@/modules/ventas/panel/avanzado/plantillas/datos'
+import { avisarApariencia } from '@/modules/ventas/panel/ayuda/avisosApariencia'
 import { FOCO_POR_CAMPO, type ObjetivoPreview, type PedidoFoco } from './focoPreview'
 
 // Las plantillas tenían un cintillo PROPIO (y las recetas, además, un
@@ -159,6 +160,10 @@ export function useApariencia(onToast: (m: string) => void, editandoPlantilla = 
 
     useEffect(() => { loadFont(ap.fuenteHeading); loadFont(ap.fuenteBody) }, [ap.fuenteHeading, ap.fuenteBody])
 
+    // Le cuenta a la guía de primeros pasos si hay algo sin guardar.
+    useEffect(() => { avisarApariencia(dirty ? 'con-cambios' : 'sin-cambios') }, [dirty])
+    useEffect(() => () => avisarApariencia('sin-cambios'), [])
+
     async function guardar() {
         setGuardando(true)
         setErrorGuardado(null)
@@ -169,6 +174,7 @@ export function useApariencia(onToast: (m: string) => void, editandoPlantilla = 
             setPublicado(guardado)
             setDirty(false)
             onToast('Cambios guardados y publicados')
+            avisarApariencia('guardada')
         } catch (e) {
             setErrorGuardado(e instanceof ApiError ? e.message : 'No se pudo guardar la apariencia')
         } finally {
