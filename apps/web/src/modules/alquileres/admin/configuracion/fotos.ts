@@ -15,3 +15,12 @@ export function motivoFotoInvalida(archivo: { size: number; type: string }): str
 
 /** Una cancha o una propiedad sin foto propia: el sitio no muestra ninguna imagen (ni una rota). */
 export const sinFoto = (url: string | undefined | null) => !url?.trim()
+
+/**
+ * La foto que terminó de subir, sumada a su propiedad sobre la lista de ahora (no la del
+ * momento en que se eligió el archivo): lo que se editó mientras subía no se pierde, y si
+ * esa propiedad se quitó en el medio, no vuelve.
+ */
+export function sumarFoto<T extends { id: string; fotos: string[] }>(lista: T[], id: string, url: string): T[] {
+  return lista.map(x => (x.id === id ? { ...x, fotos: [...x.fotos, url] } : x))
+}

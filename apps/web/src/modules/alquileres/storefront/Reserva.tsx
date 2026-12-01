@@ -35,6 +35,7 @@ import { rutaMiReserva, useSitio } from './rutas'
 import { linkWhatsApp, politicaCancelacion } from '../datos/textos'
 import type { PedidoDeTurno, PedidoSitio } from '../datos/origen/escribir'
 import { soloLoQueViene, type HorariosDelSitio } from './horarios'
+import { primerPasoQueFalta } from './pasos'
 // Solo los tipos: el sitio real (SitioReal.tsx) es quien habla con la API.
 import type { HechaEnSitio as ReservaHecha, ResultadoDelPedido as ResultadoPedido } from '../datos/origen/sitio'
 
@@ -205,6 +206,9 @@ export default function Reserva({ negocio, reservas, onReservar, enviar, horario
   const ir = (p: number) => { if (!enviando) setPaso(Math.max(0, Math.min(p, pasos.length - 1))) }
   const siguiente = () => {
     if (enviando || !listo[actual]) return
+    // Un paso anterior dejó de estar listo (el servidor rechazó la reserva y el horario ya no se ofrece): a ese paso.
+    const falta = primerPasoQueFalta(pasos, listo, paso)
+    if (falta !== null) { ir(falta); return }
     if (actual === 'datos' && Object.keys(errores).length) { setIntento(true); document.getElementById(`alr-${Object.keys(errores)[0]}`)?.focus(); return }
     if (!ultimo) { ir(paso + 1); return }
     confirmar()

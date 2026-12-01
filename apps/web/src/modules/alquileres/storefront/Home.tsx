@@ -287,10 +287,12 @@ function Propiedades({ negocio }: { negocio: NegocioAlquiler }) {
   )
 }
 
-function Galeria({ fotos }: { fotos: string[] }) {
+/** Las fotos de una propiedad. Sin fotos (una propiedad nueva del panel real) no se dibuja: la grilla vacía dejaba un hueco. */
+export function Galeria({ fotos }: { fotos: string[] }) {
   const [abierta, setAbierta] = useState<number | null>(null)
   // Estable a propósito: el modal vuelve a enfocar su caja cada vez que cambia onCerrar, y acá se pasa de foto sin cerrarlo.
   const cerrar = useCallback(() => setAbierta(null), [])
+  if (!fotos.length) return null
   return (
     <>
       <div className="als-galeria" data-n={Math.min(fotos.length, 5)}>

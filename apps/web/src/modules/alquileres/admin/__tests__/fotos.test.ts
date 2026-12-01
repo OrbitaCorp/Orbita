@@ -1,5 +1,30 @@
 import { describe, expect, it } from 'vitest'
-import { MAXIMO_BYTES_FOTO, motivoFotoInvalida, sinFoto } from '../configuracion/fotos'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { MAXIMO_BYTES_FOTO, motivoFotoInvalida, sinFoto, sumarFoto } from '../configuracion/fotos'
+import { MiniFoto } from '../Disponibilidad'
+
+describe('una foto que termina de subir', () => {
+  it('se suma a su propiedad sobre lo que hay ahora: no pisa lo que se editó mientras subía', () => {
+    const a = { id: 'a', descripcion: 'Vista al río', fotos: ['1.webp'] }
+    const b = { id: 'b', descripcion: 'Editada mientras tanto', fotos: [] as string[] }
+    expect(sumarFoto([a, b], 'a', '2.webp')).toEqual([{ ...a, fotos: ['1.webp', '2.webp'] }, b])
+  })
+  it('si esa propiedad se quitó mientras subía, no la vuelve a traer', () => {
+    const b = { id: 'b', fotos: [] as string[] }
+    expect(sumarFoto([b], 'a', '2.webp')).toEqual([b])
+  })
+})
+
+describe('la miniatura de Qué hay libre', () => {
+  it('sin foto no dibuja una imagen vacía', () => {
+    expect(renderToStaticMarkup(createElement(MiniFoto, { src: '' }))).not.toContain('<img')
+    expect(renderToStaticMarkup(createElement(MiniFoto, { src: undefined }))).not.toContain('<img')
+  })
+  it('con foto, la foto', () => {
+    expect(renderToStaticMarkup(createElement(MiniFoto, { src: 'x.webp' }))).toContain('src="x.webp"')
+  })
+})
 
 describe('subir una foto de una cancha o una propiedad', () => {
   it('una imagen de hasta 10 MB se puede subir', () => {

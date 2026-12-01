@@ -15,6 +15,12 @@ import { chocaRango, motivoNoReservable, primeraEntradaLibre, salidaDeMeses, sal
 import { AHORA, HOY, aperturaDe, bloqueoEn, bloquesDe, bloquesLibresEn, clientePorId, cuenta, esMensual, mesesTxt, nochesTxt, ocupadoDelDia, palabrasDe, rangosOcupados, type Cliente, type NegocioAlquiler, type Propiedad, type Reserva, type Salon } from '../datos'
 import { Campo, Chip, Encabezado, Kpi, Selector, Vacio } from '@/design-system/reservas/piezas'
 import { CSS_TIRA, Detalle, NuevaReserva, TiraDias } from './Reservas'
+import { sinFoto } from './configuracion/fotos'
+
+/** La miniatura de cada cancha, salón o propiedad. Sin foto (una nueva del panel real), un recuadro vacío en lugar de una imagen rota. */
+export function MiniFoto({ src }: { src?: string | null }) {
+  return sinFoto(src) ? <span className="ald-sin-foto" aria-hidden /> : <img src={src ?? ''} alt="" loading="lazy" />
+}
 
 interface P {
   negocio: NegocioAlquiler
@@ -28,7 +34,7 @@ const CSS = `
   .ald-unidades { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
   .ald-unidad { display: flex; flex-direction: column; gap: 10px; }
   .ald-unidad-cab { display: flex; align-items: center; gap: 12px; }
-  .ald-unidad-cab img { width: 52px; height: 40px; border-radius: 8px; object-fit: cover; flex-shrink: 0; background: var(--color-surface-alt); }
+  .ald-unidad-cab img, .ald-sin-foto { display: block; width: 52px; height: 40px; border-radius: 8px; object-fit: cover; flex-shrink: 0; background: var(--color-surface-alt); }
   .ald-unidad-cab > div { flex: 1; min-width: 0; }
   .ald-unidad-cab b { display: block; font-size: 15px; color: var(--color-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ald-unidad-cab small { display: block; font-size: 12.5px; color: var(--color-muted); }
@@ -92,7 +98,7 @@ function LibrePorHora({ negocio, reservas, palabras, onNueva }: Sub) {
             return (
               <section key={u.id} className="rv-card rv-card--pad ald-unidad" aria-label={u.nombre}>
                 <div className="ald-unidad-cab">
-                  <img src={u.foto} alt="" loading="lazy" />
+                  <MiniFoto src={u.foto} />
                   <div><b>{u.nombre}</b><small>{u.detalle} · {pesos(u.tarifaHora)} la hora</small></div>
                   <Chip tono={b ? 'error' : libres.length ? 'ok' : 'gris'}>{b ? 'Bloqueada' : libres.length ? cuenta(libres.length, 'libre', 'libres') : 'Completa'}</Chip>
                 </div>
@@ -147,7 +153,7 @@ function LibrePorBloque({ negocio, reservas, palabras, onNueva }: Sub) {
             return (
               <section key={s.id} className="rv-card rv-card--pad ald-unidad" aria-label={s.nombre}>
                 <div className="ald-unidad-cab">
-                  <img src={s.fotos[0] ?? negocio.fotoPortada} alt="" loading="lazy" />
+                  <MiniFoto src={s.fotos[0] ?? negocio.fotoPortada} />
                   <div><b>{s.nombre}</b><small>{s.detalle || `Hasta ${s.capacidad} personas`} · desde {pesos(Math.min(...s.paquetes.map(x => x.precio)))}</small></div>
                   <Chip tono={b ? 'error' : libres.length ? 'ok' : 'gris'}>{b ? 'Bloqueado' : libres.length ? `${libres.length} de ${total} libres` : 'Completo'}</Chip>
                 </div>
@@ -208,7 +214,7 @@ function LibrePorPeriodo({ negocio, reservas, clientes, palabras, onNueva, onAbr
           return (
             <section key={p.id} className="rv-card rv-card--pad ald-unidad" aria-label={p.nombre}>
               <div className="ald-unidad-cab">
-                <img src={p.fotos[0]} alt="" loading="lazy" />
+                <MiniFoto src={p.fotos[0]} />
                 <div><b>{p.nombre}</b><small>{p.tipo} · {mensual ? 'por mes' : cuenta(p.huespedes, 'huésped', 'huéspedes')} · {precio}</small></div>
                 <Chip tono={libre ? 'ok' : choque ? (choque.tipo === 'bloqueo' ? 'gris' : 'aviso') : 'gris'}>{libre ? 'Libre' : choque ? (choque.tipo === 'bloqueo' ? 'Bloqueada' : mensual ? 'Alquilada' : 'Reservada') : 'No entra'}</Chip>
               </div>

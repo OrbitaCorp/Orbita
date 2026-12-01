@@ -11,6 +11,7 @@ import { Mapa } from '../../storefront/Sitio'
 import type { Vista } from '../navegacion'
 import { PaginaForm, idNuevo, igual, num, type Form } from './comun'
 import SubirFoto from './SubirFoto'
+import { sumarFoto } from './fotos'
 
 /** Las comodidades que se ofrecen para marcar; las que el dueño ya tenga cargadas se suman. */
 const COMODIDADES = ['Wi-Fi', 'Aire acondicionado', 'Calefacción', 'Pileta', 'Parrilla', 'Cocina equipada', 'Cocina', 'Estacionamiento', 'Ropa blanca', 'Ascensor', 'Lavarropas', 'TV', 'Mascotas permitidas', 'Expensas incluidas', 'Amoblado']
@@ -82,7 +83,7 @@ export default function Propiedades({ negocio, onGuardar, onIr, real = false }: 
               </div>
             )}
             {real
-              ? <div style={{ marginTop: p.fotos.length ? 12 : 0 }}><SubirFoto texto="Agregar foto" onSubida={url => editar({ fotos: [...p.fotos, url] })} /></div>
+              ? <div style={{ marginTop: p.fotos.length ? 12 : 0 }}><SubirFoto texto="Agregar foto" onSubida={url => setLista(l => sumarFoto(l, p.id, url))} /></div>
               : <p className="ala-pie-nota">En la demo son fotos de ejemplo: no se cargan nuevas.</p>}
             {real && p.fotos.length === 0 && <p className="ala-pie-nota">Todavía no tiene fotos: en tu sitio se ve sin imagen.</p>}
           </Seccion>
