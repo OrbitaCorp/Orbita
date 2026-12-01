@@ -41,13 +41,12 @@ const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
 /**
  * Lo que el panel real (con la API de reservas) todavía no guarda y por eso no
- * muestra: mensajes, la configuración del negocio y del equipo, y los precios
- * por horario (el servidor cobra un precio fijo por turno hasta la etapa C3 de
- * canchas); y, fuera de la estadía, los calendarios externos. Se suman a medida
- * que se conectan (planes 2026-11-23-alquileres-en-produccion y
- * 2026-11-28-alquileres-canchas-c1).
+ * muestra: mensajes y la configuración del negocio y del equipo; y, fuera de la
+ * estadía, los calendarios externos. Se suman a medida que se conectan (planes
+ * 2026-11-23-alquileres-en-produccion y los de canchas C1 a C3: desde C3 los
+ * precios por horario los cobra el servidor).
  */
-const SIN_API: Vista[] = ['mensajes', 'configuracion', 'precios']
+const SIN_API: Vista[] = ['mensajes', 'configuracion']
 
 /**
  * Lo que solo existe con la API: las ganancias de Airbnb se importan de un
@@ -68,9 +67,9 @@ export function seccionesDe(tipo: TipoAlquiler, palabras: Pick<Palabras, 'unidad
     .map(s => (s.id === 'calendarios' ? { ...s, label: 'Airbnb' } : s))
   if (tipo !== 'cancha') return reales
   // Lo que se alquila por hora necesita su horario (sin horario no hay turnos), y en el panel real
-  // Configuración no se muestra: Horarios es una sección propia, al lado de las canchas y los extras.
-  const extras = reales.findIndex(s => s.id === 'extras')
-  return [...reales.slice(0, extras + 1), { id: 'horarios', label: 'Horarios', grupo: reales[extras]?.grupo }, ...reales.slice(extras + 1)]
+  // Configuración no se muestra: Horarios es una sección propia, después de lo que se alquila y sus precios.
+  const ultima = Math.max(reales.findIndex(s => s.id === 'extras'), reales.findIndex(s => s.id === 'precios'))
+  return [...reales.slice(0, ultima + 1), { id: 'horarios', label: 'Horarios', grupo: reales[ultima]?.grupo }, ...reales.slice(ultima + 1)]
 }
 
 function todasLasSecciones(tipo: TipoAlquiler, palabras: Pick<Palabras, 'unidades' | 'clientes'>): SeccionNav[] {

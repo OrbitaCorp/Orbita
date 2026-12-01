@@ -242,9 +242,17 @@ describe('negocioDeApi: el turno, los extras y la dirección de un negocio por h
     expect(direccionDeConfig(null)).toBe('')
   })
   it('alquileresDeConfig lee con cuidado: lo que falta o no tiene la forma queda en null', () => {
-    expect(alquileresDeConfig({ alquileres: { turno: { duracionMin: 90, pasoMin: 30, maxFranjas: 2 }, extras: [LUZ] } })).toEqual({ turno: { duracionMin: 90, pasoMin: 30, maxFranjas: 2 }, extras: [LUZ] })
-    expect(alquileresDeConfig({ alquileres: { turno: { duracionMin: 90 } } })).toEqual({ turno: null, extras: null })
-    expect(alquileresDeConfig(null)).toEqual({ turno: null, extras: null })
+    const R = { dias: [5, 6], desde: 1080, hasta: 1440, ajuste: 20 }
+    expect(alquileresDeConfig({ alquileres: { turno: { duracionMin: 90, pasoMin: 30, maxFranjas: 2 }, extras: [LUZ], reglasPrecio: [R] } })).toEqual({ turno: { duracionMin: 90, pasoMin: 30, maxFranjas: 2 }, extras: [LUZ], reglasPrecio: [R] })
+    expect(alquileresDeConfig({ alquileres: { turno: { duracionMin: 90 }, reglasPrecio: [{ dias: 'finde' }] } })).toEqual({ turno: null, extras: null, reglasPrecio: null })
+    expect(alquileresDeConfig(null)).toEqual({ turno: null, extras: null, reglasPrecio: null })
+  })
+  it('las reglas de precio del negocio salen de la config; si no las tiene, de la primera cancha; si no, ninguna', () => {
+    const R = { dias: [5, 6], desde: 1080, hasta: 1440, ajuste: 20 }
+    const base = { tipo: 'cancha' as const, rubro: 'canchas', negocio: { nombre: 'C', slug: 'c', telefono: null }, servicios: [], bloqueos: [] }
+    expect(negocioDeApi({ ...base, recursos: [], config: { ...config(), datos: { alquileres: { reglasPrecio: [R] } } } }).reglasPrecio).toEqual([R])
+    expect(negocioDeApi({ ...base, recursos: [recurso({ datos: { reglasPrecio: [R] } })], config: config() }).reglasPrecio).toEqual([R])
+    expect(negocioDeApi({ ...base, recursos: [recurso()], config: config() }).reglasPrecio).toEqual([])
   })
 })
 

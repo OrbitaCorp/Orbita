@@ -309,3 +309,23 @@ describe('vaciar el detalle de una cancha o la descripción de una propiedad', (
     expect(recursoDeCancha(cancha({ detalle: ' Pádel · techada ' }), 0, TURNO, []).descripcion).toBe('Pádel · techada')
   })
 })
+
+describe('precios por horario: lo que se guarda', () => {
+  const pagos = NEGOCIOS_DEMO.cancha.pagos
+  const DESCUENTO = { dias: [0, 1, 2, 3, 4], desde: 600, hasta: 1020, ajuste: -15 }
+  const ACTUAL = { negocio: { telefono: '', pagos, reglasPrecio: [] }, datos: { alquileres: { extras: [] } } }
+
+  it('las reglas van a datos.alquileres.reglasPrecio, sin pisar lo demás', () => {
+    expect(configDeCambio({ reglasPrecio: [DESCUENTO] }, ACTUAL)?.datos).toEqual({ alquileres: { extras: [], reglasPrecio: [DESCUENTO] } })
+  })
+  it('quitarlas todas también se guarda', () => {
+    expect(configDeCambio({ reglasPrecio: [] }, { negocio: { ...ACTUAL.negocio, reglasPrecio: [DESCUENTO] }, datos: { alquileres: { reglasPrecio: [DESCUENTO] } } })?.datos).toEqual({ alquileres: { reglasPrecio: [] } })
+  })
+  it('si no cambiaron, no se manda nada', () => {
+    expect(configDeCambio({ reglasPrecio: [] }, ACTUAL)).toBeNull()
+  })
+  it('recursoDeCancha copia las reglas del negocio a la cancha (de ahí las lee el servidor); sin reglas, no pone la clave', () => {
+    expect(recursoDeCancha(cancha(), 0, TURNO, [], [DESCUENTO]).datos).toEqual({ foto: 'f.jpg', extras: [], reglasPrecio: [DESCUENTO] })
+    expect(recursoDeCancha(cancha(), 0, TURNO, []).datos).toEqual({ foto: 'f.jpg', extras: [] })
+  })
+})

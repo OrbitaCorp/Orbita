@@ -7,7 +7,7 @@
 // salones todavía no. El precio de una reserva no viaja nunca: lo calcula el
 // servidor (precio por noche × noches, o precio del turno × turnos).
 import type { ConectarCalendario, CrearBloqueo, CrearDesdePanel, GuardarConfig, GuardarRecurso, HorarioSemanal, Reserva as ReservaApi, Reservar } from '@/lib/reservasApi/tipos'
-import type { Extra } from '@/lib/reservas/precio'
+import type { Extra, ReglaFranja } from '@/lib/reservas/precio'
 import { sumarDias } from '@/lib/reservas/fechas'
 import { precioDelTurno, type Apertura, type Bloqueo, type CalendarioExterno, type Cliente, type NegocioAlquiler, type Propiedad, type Reserva, type TipoAlquiler, type Unidad } from '../index'
 
@@ -78,7 +78,7 @@ export interface Turno {
  * El `precio` es lo que vale un turno (precioDelTurno): la tarifa por hora no
  * se guarda aparte, se deriva de ese precio al leer (unidadDeApi).
  */
-export function recursoDeCancha(u: Unidad, orden: number, turno: Turno, extras: Extra[]): GuardarRecurso {
+export function recursoDeCancha(u: Unidad, orden: number, turno: Turno, extras: Extra[], reglasPrecio: ReglaFranja[] = []): GuardarRecurso {
   return {
     modulo: 'ALQUILERES',
     tipo: 'CANCHA',
@@ -91,7 +91,8 @@ export function recursoDeCancha(u: Unidad, orden: number, turno: Turno, extras: 
     precio: precioDelTurno(u.tarifaHora, turno.duracionMin),
     orden,
     activo: true,
-    datos: { foto: u.foto, extras },
+    // Los precios por horario del negocio: el servidor cobra con los de cada cancha. Sin reglas, sin la clave.
+    datos: { foto: u.foto, extras, ...(reglasPrecio.length ? { reglasPrecio } : {}) },
   }
 }
 
@@ -111,7 +112,7 @@ export function horarioDeApertura(a: Apertura): HorarioSemanal {
 
 /** Lo que hay guardado, para saber qué cambió y no pisar lo demás de `datos`. Lo de un negocio por hora es opcional: la estadía no lo usa. */
 export interface ActualDeConfig {
-  negocio: Pick<NegocioAlquiler, 'telefono' | 'pagos'> & Partial<Pick<NegocioAlquiler, 'direccion' | 'pasoMin' | 'duracionMin' | 'maxFranjas' | 'extras'>>
+  negocio: Pick<NegocioAlquiler, 'telefono' | 'pagos'> & Partial<Pick<NegocioAlquiler, 'direccion' | 'pasoMin' | 'duracionMin' | 'maxFranjas' | 'extras' | 'reglasPrecio'>>
   datos: Record<string, unknown> | null
 }
 
@@ -157,6 +158,12 @@ export function configDeCambio(cambio: Partial<NegocioAlquiler>, actual?: Actual
     if (tocaElTurno && turnoCompleto && cambioElTurno) {
       const d = base()
       datos = { ...d, alquileres: { ...objeto(d.alquileres), turno } }
+    }
+
+    // Los precios por horario del negocio.
+    if (cambio.reglasPrecio !== undefined && JSON.stringify(cambio.reglasPrecio) !== JSON.stringify(actual.negocio.reglasPrecio ?? [])) {
+      const d = base()
+      datos = { ...d, alquileres: { ...objeto(d.alquileres), reglasPrecio: cambio.reglasPrecio } }
     }
 
     // Los extras del negocio.

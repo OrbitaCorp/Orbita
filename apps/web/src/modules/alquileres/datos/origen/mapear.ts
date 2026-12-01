@@ -8,7 +8,7 @@
 //
 // Lo que la API todavía no guarda va con un valor fijo y queda anotado con su
 // faltante del diseño (docs/superpowers/specs/2026-11-18-alquileres-sobre-el-backend-design.md, § 6):
-//   F2  precios por horario        reglasPrecio = []
+//   F2  precios por horario        reglasPrecio: de la config o de las canchas (etapa C3)
 //   F3  paquetes por salón         los servicios limitados a cada salón
 //   F9  calendarios externos       calendariosExternos = []
 //   F10 mensajes                   los de fábrica del modo
@@ -281,11 +281,11 @@ export const direccionDeConfig = (publico: unknown): string => campo(publico, 'd
  * porque un negocio puede no tener ninguna cancha todavía; a cada cancha se
  * copia al guardar (escribir.ts). null = la config no lo tiene.
  */
-export function alquileresDeConfig(datos: unknown): { turno: Turno | null; extras: Extra[] | null } {
+export function alquileresDeConfig(datos: unknown): { turno: Turno | null; extras: Extra[] | null; reglasPrecio: ReglaFranja[] | null } {
   const a = comoDatos(comoDatos(datos).alquileres)
   const t = comoDatos(a.turno)
   const turno = esNumero(t.duracionMin) && esNumero(t.pasoMin) && esNumero(t.maxFranjas) ? { duracionMin: t.duracionMin, pasoMin: t.pasoMin, maxFranjas: t.maxFranjas } : null
-  return { turno, extras: esExtras(a.extras) ? a.extras : null }
+  return { turno, extras: esExtras(a.extras) ? a.extras : null, reglasPrecio: esReglas(a.reglasPrecio) ? a.reglasPrecio : null }
 }
 
 /** Lee `publico` con cuidado: lo que falte o no sea texto queda vacío. */
@@ -409,7 +409,8 @@ export function negocioDeApi(p: { tipo: TipoAlquiler; rubro: string; negocio: Da
     maxFranjas: delNegocio.turno?.maxFranjas ?? primera?.maximoSeguidos ?? 1,
     unidades,
     extras: delNegocio.extras ?? [...extras.values()],
-    reglasPrecio: [],
+    // Los precios por horario: los de la config; si no los tiene, los de la primera cancha (el sitio no ve la config).
+    reglasPrecio: delNegocio.reglasPrecio ?? campo(primera?.datos, 'reglasPrecio', esReglas, []),
     salones,
     propiedades,
     bloqueos: bloqueosDeApi(p.bloqueos, recursos.map(r => r.id)),

@@ -209,9 +209,10 @@ async function traerDeNuevo(recargar: () => Promise<void>, titulo = 'Se guardó,
 }
 
 /** Si una cancha, como está guardada, tiene ese turno y esos extras. */
-function alDia(r: Recurso, turno: Turno, extras: unknown): boolean {
-  const suyos = r.datos && typeof r.datos === 'object' ? (r.datos as Record<string, unknown>).extras ?? [] : []
-  return r.duracionMinutos === turno.duracionMin && r.pasoMinutos === turno.pasoMin && r.maximoSeguidos === turno.maxFranjas && JSON.stringify(suyos) === JSON.stringify(extras)
+function alDia(r: Recurso, turno: Turno, extras: unknown, reglasPrecio: unknown): boolean {
+  const datos = r.datos && typeof r.datos === 'object' ? (r.datos as Record<string, unknown>) : {}
+  return r.duracionMinutos === turno.duracionMin && r.pasoMinutos === turno.pasoMin && r.maximoSeguidos === turno.maxFranjas
+    && JSON.stringify(datos.extras ?? []) === JSON.stringify(extras) && JSON.stringify(datos.reglasPrecio ?? []) === JSON.stringify(reglasPrecio)
 }
 
 /**
@@ -223,7 +224,7 @@ function alDia(r: Recurso, turno: Turno, extras: unknown): boolean {
 export function canchasDesfasadas(d: Pick<CargaApi, 'tipo' | 'negocio' | 'recursosApi'>): string[] {
   if (d.tipo !== 'cancha') return []
   const n = d.negocio
-  return d.recursosApi.filter(r => !alDia(r, { duracionMin: n.duracionMin, pasoMin: n.pasoMin, maxFranjas: n.maxFranjas }, n.extras)).map(r => r.id)
+  return d.recursosApi.filter(r => !alDia(r, { duracionMin: n.duracionMin, pasoMin: n.pasoMin, maxFranjas: n.maxFranjas }, n.extras, n.reglasPrecio)).map(r => r.id)
 }
 
 /**
@@ -349,6 +350,7 @@ export function escriturasDe(d: CargaApi, traer: Traer): Escrituras & Required<P
     if (config) await w.correr(() => panel.guardarConfig(config))
     const turno: Turno = { duracionMin: cambio.duracionMin ?? n.duracionMin, pasoMin: cambio.pasoMin ?? n.pasoMin, maxFranjas: cambio.maxFranjas ?? n.maxFranjas }
     const extras = cambio.extras ?? n.extras
+    const reglasPrecio = cambio.reglasPrecio ?? n.reglasPrecio
     // Se reescriben las que cambiaron en el formulario y las que, como están guardadas, no tienen el turno y
     // los extras que valen: todas si eso es lo que cambió (el precio del turno depende de su largo, y el motor
     // saca de cada cancha el precio de un extra), y las que quedaron atrás si un guardado anterior falló por la
@@ -359,9 +361,9 @@ export function escriturasDe(d: CargaApi, traer: Traer): Escrituras & Required<P
     const guardada = new Map(d.recursosApi.map(r => [r.id, r]))
     const cambiaron = new Set(c.editar.map(u => u.id))
     const nuevas = new Set(c.crear.map(u => u.id))
-    const aEditar = lista.filter(u => { const r = guardada.get(u.id); return !nuevas.has(u.id) && (cambiaron.has(u.id) || (!!r && !alDia(r, turno, extras))) })
-    for (const u of c.crear) await w.correr(() => panel.crearRecurso(recursoDeCancha(u, orden(u.id), turno, extras)))
-    for (const u of aEditar) await w.correr(() => panel.editarRecurso(u.id, recursoDeCancha(u, orden(u.id), turno, extras)))
+    const aEditar = lista.filter(u => { const r = guardada.get(u.id); return !nuevas.has(u.id) && (cambiaron.has(u.id) || (!!r && !alDia(r, turno, extras, reglasPrecio))) })
+    for (const u of c.crear) await w.correr(() => panel.crearRecurso(recursoDeCancha(u, orden(u.id), turno, extras, reglasPrecio)))
+    for (const u of aEditar) await w.correr(() => panel.editarRecurso(u.id, recursoDeCancha(u, orden(u.id), turno, extras, reglasPrecio)))
     for (const id of c.borrar) await w.correr(() => panel.borrarRecurso(id))
     return !!config || !!cambio.unidades || aEditar.length > 0
   }
