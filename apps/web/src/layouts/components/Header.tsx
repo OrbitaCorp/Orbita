@@ -466,6 +466,7 @@ export default function Header({ onMenuClick }: Props) {
                             // un aria-controls a un id inexistente es inválido.
                             aria-controls={orbiAbierto ? ID_PANEL_ORBI : undefined}
                             title="Orbi AI"
+                            data-ayuda="orbi"
                             className="admin-orbi-btn"
                             style={{
                                 flexShrink: 0, fontFamily: 'inherit',

@@ -19,6 +19,7 @@ import { AYUDA_SECCIONES } from '../ayudas'
 import { Divider, SecCard } from '../Controles'
 import { PLANTILLAS_POR_DEFECTO, aplicarPlantilla, fondoDe, plantillaEnUso, type PlantillaPorDefecto } from '../plantillasPorDefecto'
 import { tieneTransparencia } from '../transparencia'
+import { avisarApariencia } from '@/modules/ventas/panel/ayuda/avisosApariencia'
 
 const DemoPlantillaPremium = dynamic(() => import('../DemoPlantillaPremium'), { ssr: false })
 
@@ -89,11 +90,14 @@ export function SeccionPlantillasPorDefecto({ ap, actualizar, dirty, ir, onToast
         setDemo(null)
         onToast(`Listo: tu tienda ya usa la plantilla ${PREMIUM.find(x => x.id === id)?.nombre ?? ''}`)
         onPlantillaActivada(id)
+        avisarApariencia('guardada')
     }
 
     const premiumVisibles = useMemo(() => (todasPremium ? PREMIUM : PREMIUM.slice(0, PREMIUM_A_LA_VISTA)), [todasPremium])
 
     return (
+        // data-ayuda: lo señala la guía del paso 3 de los primeros pasos.
+        <div data-ayuda="elegir-plantilla">
         <SecCard id="ap-sec-plantillas" title="Plantillas por defecto" icon={LayoutTemplate} ayuda={AYUDA_SECCIONES.plantillas}>
             <div style={{ fontSize: 13, color: 'var(--color-muted)', lineHeight: 1.55, marginBottom: 14 }}>
                 Combinaciones ya armadas de colores, letras, header, sliders, grilla, categorías y banners. Elegí una y
@@ -194,6 +198,7 @@ export function SeccionPlantillasPorDefecto({ ap, actualizar, dirty, ir, onToast
                 />
             )}
         </SecCard>
+        </div>
     )
 }
 

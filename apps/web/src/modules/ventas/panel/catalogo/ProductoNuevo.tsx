@@ -25,6 +25,7 @@ import { Modal } from '@/design-system/components/Modal'
 import { Skeleton } from '@/design-system/components/Skeleton'
 import { fmtMoney, formatMiles } from '@/lib/utils'
 import { adminPath, currentSlug } from '@/lib/tenant'
+import { useGuiaPrimerProducto } from '../ayuda/guiaPrimerProducto'
 import { esArchivoDeImagen, normalizarImagen, optimizarImagenParaScan, MAX_IMAGEN_MB, MAX_IMAGEN_BYTES } from '@/lib/heic'
 import { estandarizarImagenProducto } from '@/lib/imageStandardizer'
 import { parseVideoEmbed } from '@/lib/storefront/utils'
@@ -321,6 +322,9 @@ export default function ProductoNuevo({ onVolver, onToast, editarId }: ProductoN
         if (typeof window === 'undefined') return false
         try { return window.localStorage.getItem(CARGAR_OTRO_KEY) === '1' } catch { return false }
     })
+    // En la guía de primeros pasos se vuelve siempre a la lista, que es donde
+    // sigue (ver ayuda/guiaPrimerProducto.ts). No cambia lo que eligió la persona.
+    const enLaGuia = useGuiaPrimerProducto()
     const [enviados, setEnviados] = useState<string[]>([])
     // Cuántas fotos siguen esperando su fondo de "Fondo con IA" en segundo plano.
     // Mientras haya alguna no se puede guardar: se subiría la foto sin el fondo.
@@ -1562,7 +1566,7 @@ export default function ProductoNuevo({ onVolver, onToast, editarId }: ProductoN
                 status: estado as 'PUBLISHED' | 'DRAFT',
             })
             onToast(estado === 'PUBLISHED' ? 'Creando producto…' : 'Guardando borrador…')
-            if (cargarOtro) {
+            if (cargarOtro && !enLaGuia) {
                 setEnviados(prev => [...prev, tempId])
                 reiniciarFormulario()
             } else {
@@ -3028,7 +3032,7 @@ export default function ProductoNuevo({ onVolver, onToast, editarId }: ProductoN
                                     />
                                     {prod.estado === 'PUBLISHED' ? 'Publicado' : 'Borrador'}
                                 </span>
-                            ) : (
+                            ) : !enLaGuia && (
                                 <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 12.5, color: 'var(--color-muted)', cursor: 'pointer' }}>
                                     <input
                                         type="checkbox"

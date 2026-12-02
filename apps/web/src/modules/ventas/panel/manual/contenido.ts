@@ -107,7 +107,7 @@ export const CAPITULOS: Capitulo[] = [
                     { titulo: 'Definí cómo entregás', texto: 'Configuración → Envíos: envío a domicilio, retiro en el local, o los dos, con sus costos y zonas.' },
                     { titulo: 'Publicá la tienda', texto: 'Inicio → botón [[Publicar tienda]], arriba a la derecha. Ahí recién estás online.' },
                 ] },
-                { tipo: 'nota', variante: 'tip', texto: 'La primera vez que entrás al panel te guiamos para crear tu primera categoría y tu primer producto, que es el corazón de esta lista. Si preferís hacerlo por tu cuenta, tocá "Más tarde": no te lo vuelve a pedir hasta el día siguiente.' },
+                { tipo: 'nota', variante: 'tip', texto: 'La primera vez que entrás al panel te guiamos en tres pasos: crear tu primera categoría, crear tu primer producto y elegir una plantilla en **Configuración → Apariencia**. Cuando guardás la plantilla, volvés al Inicio: ahí te contamos qué más podés hacer y te mostramos dónde está Orbi para cuando tengas dudas. Si en los dos primeros pasos preferís seguir por tu cuenta, tocá "Más tarde": no te lo vuelve a pedir hasta el día siguiente. La plantilla también la podés saltear, con "Ahora no".' },
             ],
             ir: { label: 'Ir al Inicio', seccion: 'dashboard' },
         },
@@ -1074,7 +1074,7 @@ export const CAPITULOS: Capitulo[] = [
             bloques: [
                 { tipo: 'parrafo', texto: 'La primera vez que entrás a un módulo (Productos, Pedidos, Clientes…) te preguntamos si querés ver cómo funciona. Si tocás "Ver tutorial", elegís cómo verlo: "Video" (un video corto con voz, en YouTube; si la pantalla tiene varios, elegís cuál) o "Recorrido guiado", sobre la pantalla misma: un paso por vez, con la parte señalada nítida y el resto difuminado, y una explicación de dos renglones de qué es y cómo se hace. Con "Ahora no" o "Omitir" lo salteás sin perder nada.' },
                 { tipo: 'parrafo', texto: 'El botón "Ver tutorial" está siempre arriba a la derecha (en el celular, arriba del contenido de la pantalla), así que podés volver a verlo cuando quieras. Las pantallas que todavía no tienen video muestran la opción "Video" apagada.' },
-                { tipo: 'parrafo', texto: 'El tutorial no te mueve de pantalla ni hace nada por vos: solo señala y explica. Cada módulo lo ofrece una sola vez en cada dispositivo, y el detalle completo de todo está en este manual.' },
+                { tipo: 'parrafo', texto: 'El tutorial de cada módulo no te mueve de pantalla ni hace nada por vos: solo señala y explica. Cada módulo lo ofrece una sola vez en cada dispositivo, y el detalle completo de todo está en este manual.' },
                 { tipo: 'parrafo', texto: 'De vez en cuando, además, te preguntamos si ya sabés hacer algo que todavía no hiciste (por ejemplo, crear un descuento). Si contestás que sí, no te lo volvemos a preguntar; si contestás que no, te mostramos el tutorial. Lo que ya hiciste nunca se sugiere.' },
             ],
             ir: { label: 'Ir al Inicio', seccion: 'dashboard' },

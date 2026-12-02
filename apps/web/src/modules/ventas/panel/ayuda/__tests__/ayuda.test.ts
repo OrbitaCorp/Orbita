@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { SECCIONES_DEL_PANEL, VISTAS_DE_CONFIGURACION } from '../../secciones'
-import { RECORRIDOS, claveDeAyuda, recorridoDe } from '../recorridos'
+import { soloConCheckout } from '../../vidriera'
+import { RECORRIDOS, RECORRIDO_ORBI, claveDeAyuda, recorridoDe } from '../recorridos'
 import { coincide, normalizar } from '../ubicar'
-import { decidirPrimerosPasos, pasoInicial } from '../primerosPasos'
+import { COPY_CIERRE, COPY_PASO, DESTINO_DEL_PASO, NOMBRES_DE_PASOS, TRAMOS, decidirPrimerosPasos, guiandoPrimerProducto, pasoInicial, textoDeTira } from '../primerosPasos'
+import { guiaPrimerProductoActiva, hayProductoCreandose, marcarGuiaPrimerProducto, productosConfirmados } from '../guiaPrimerProducto'
+import { beginProductCreation, clearProductUpload, markProductCreated, markProductCreationFailed } from '@/lib/productUploadTracker'
 import { ESTADO_AYUDA_VACIO, parsear } from '../almacen'
 import { puedeUsarModoPrueba, comandoDeQuery, cumplidasSimuladas, siguientePasoDePrueba } from '../acceso'
 import { INTERVALO_MS, SUGERENCIAS, claveDeSugerencia, elegirSugerencia } from '../sugerencias'
@@ -94,7 +99,7 @@ describe('encontrar textos en la pantalla', () => {
 })
 
 describe('primeros pasos', () => {
-    const base = { seccion: 'dashboard', pospuesto: false, enCurso: false }
+    const base = { seccion: 'dashboard', pospuesto: false, enCurso: false, tramo: 'apariencia' as const }
 
     it('categoría → producto → listo, según lo que la API deduce', () => {
         expect(pasoInicial([])).toBe('categoria')
@@ -132,9 +137,115 @@ describe('primeros pasos', () => {
             .toEqual({ tipo: 'modal', paso: 'producto' })
     })
 
-    it('el cierre solo lo ve quien pasó por los pasos', () => {
-        expect(decidirPrimerosPasos({ ...base, cumplidas: ['producto'] })).toEqual({ tipo: 'nada' })
-        expect(decidirPrimerosPasos({ ...base, cumplidas: ['producto'], enCurso: true })).toEqual({ tipo: 'listo' })
+    it('mientras el producto se crea no le pide crearlo otra vez', () => {
+        const enLista = { ...base, cumplidas: ['categorias'], seccion: 'catalogo' }
+        const creando = decidirPrimerosPasos({ ...enLista, creandoProducto: true })
+        expect(creando.tipo === 'tira' && creando.texto).toContain('creando tu producto')
+        const quieto = decidirPrimerosPasos(enLista)
+        expect(quieto.tipo === 'tira' && quieto.texto).toContain('Crear producto')
+        // En el formulario se sigue explicando cómo completarlo.
+        const enFormulario = decidirPrimerosPasos({ ...enLista, vista: 'nuevo', creandoProducto: true })
+        expect(enFormulario.tipo === 'tira' && enFormulario.texto).toContain('Publicar')
+    })
+
+    it('el primer producto vuelve a la lista solo durante la guía (aunque esté tildado "Cargar otro después")', () => {
+        // También sin categoría: es opcional, y puede ir directo al producto.
+        expect(guiandoPrimerProducto([], true)).toBe(true)
+        expect(guiandoPrimerProducto(['categorias'], true)).toBe(true)
+        expect(guiandoPrimerProducto(['categorias', 'producto'], true)).toBe(false)
+        expect(guiandoPrimerProducto(['categorias'], false)).toBe(false)
+        expect(guiandoPrimerProducto(null, true)).toBe(false)
+
+        expect(guiaPrimerProductoActiva()).toBe(false)
+        marcarGuiaPrimerProducto(true)
+        expect(guiaPrimerProductoActiva()).toBe(true)
+        marcarGuiaPrimerProducto(false)
+        expect(guiaPrimerProductoActiva()).toBe(false)
+    })
+
+    it('sabe cuándo el producto se está creando, cuándo se confirmó y cuándo falló', () => {
+        const datos = { name: 'Remera', basePrice: 1, totalStock: 1, categoryName: null, status: 'PUBLISHED' as const }
+        expect([hayProductoCreandose(), productosConfirmados()]).toEqual([false, 0])
+        beginProductCreation('a', datos)
+        expect([hayProductoCreandose(), productosConfirmados()]).toEqual([true, 0])
+        // Confirmado aunque falten sus dos fotos.
+        markProductCreated('a', 'id-a', 2)
+        expect([hayProductoCreandose(), productosConfirmados()]).toEqual([true, 1])
+        clearProductUpload('a')
+        // Si falla, se le vuelve a pedir que lo cree.
+        beginProductCreation('b', datos)
+        markProductCreationFailed('b', 'sin red')
+        expect([hayProductoCreandose(), productosConfirmados()]).toEqual([false, 0])
+        clearProductUpload('b')
+    })
+
+    it('lo que sigue al producto solo lo ve quien pasó por los pasos', () => {
+        for (const tramo of TRAMOS) {
+            expect(decidirPrimerosPasos({ ...base, cumplidas: ['producto'], tramo }), tramo).toEqual({ tipo: 'nada' })
+        }
+        expect(decidirPrimerosPasos({ ...base, cumplidas: ['producto'], enCurso: true })).toEqual({ tipo: 'modal', paso: 'apariencia' })
+    })
+
+    describe('después del producto', () => {
+        const hecho = { ...base, cumplidas: ['categorias', 'producto'], enCurso: true }
+
+        it('pide Apariencia al volver a la lista de productos y en Inicio, no en el resto', () => {
+            for (const seccion of ['catalogo', 'dashboard']) {
+                expect(decidirPrimerosPasos({ ...hecho, seccion }), seccion).toEqual({ tipo: 'modal', paso: 'apariencia' })
+            }
+            for (const seccion of ['pedidos', 'perfil', 'categorias', 'configuracion']) {
+                expect(decidirPrimerosPasos({ ...hecho, seccion }), seccion).toEqual({ tipo: 'nada' })
+            }
+        })
+
+        it('no tapa el formulario de quien está cargando otro producto', () => {
+            expect(decidirPrimerosPasos({ ...hecho, seccion: 'catalogo', vista: 'nuevo' })).toEqual({ tipo: 'nada' })
+        })
+
+        it('en Apariencia acompaña, y con algo elegido pide guardar', () => {
+            const enApariencia = { ...hecho, seccion: 'configuracion', vista: 'apariencia' }
+            expect(decidirPrimerosPasos(enApariencia)).toMatchObject({ tipo: 'tira', paso: 'apariencia' })
+            const conCambios = decidirPrimerosPasos({ ...enApariencia, conCambios: true })
+            expect(conCambios.tipo === 'tira' && conCambios.texto).toContain('Guardar cambios')
+        })
+
+        it('el cierre, Orbi y el correo van en Inicio y en ningún otro lado', () => {
+            for (const tramo of ['cierre', 'orbi', 'correo'] as const) {
+                expect(decidirPrimerosPasos({ ...hecho, tramo }), tramo).toEqual({ tipo: tramo })
+                expect(decidirPrimerosPasos({ ...hecho, tramo, seccion: 'catalogo' }), tramo).toEqual({ tipo: 'nada' })
+                expect(decidirPrimerosPasos({ ...hecho, tramo, seccion: 'configuracion', vista: 'apariencia' }), tramo).toEqual({ tipo: 'nada' })
+            }
+        })
+    })
+
+    it('cada paso lleva a una pantalla que existe y dice bien su número', () => {
+        const total = NOMBRES_DE_PASOS.length
+        for (const paso of ['categoria', 'producto', 'apariencia'] as const) {
+            expect(SECCIONES_DEL_PANEL as readonly string[]).toContain(DESTINO_DEL_PASO[paso].seccion)
+            expect(textoDeTira(paso, undefined)).toContain(`Paso ${COPY_PASO[paso].numero} de ${total}`)
+        }
+        expect(textoDeTira('producto', 'nuevo')).toContain(`Paso 2 de ${total}`)
+        expect(textoDeTira('apariencia', 'apariencia', { conCambios: true })).toContain(`Paso 3 de ${total}`)
+        expect(VISTAS_DE_CONFIGURACION as readonly string[]).toContain(DESTINO_DEL_PASO.apariencia.query?.vista)
+    })
+
+    it('el cierre nombra módulos del menú, y todos sirven también en una vidriera', () => {
+        const menu = readFileSync(fileURLToPath(new URL('../../../../../layouts/components/Sidebar.tsx', import.meta.url)), 'utf8')
+        for (const { nombre } of COPY_CIERRE.puntos) {
+            const seccion = menu.match(new RegExp(`id: '[a-z]+', label: '${nombre}', Icon: \\w+, seccion: '([a-z]+)'`))?.[1]
+            expect(seccion, nombre).toBeTruthy()
+            expect(soloConCheckout(seccion), nombre).toBe(false)
+        }
+    })
+
+    it('la explicación de Orbi es breve y señala su botón de la barra', () => {
+        const barra = readFileSync(fileURLToPath(new URL('../../../../../layouts/components/Header.tsx', import.meta.url)), 'utf8')
+        expect(RECORRIDO_ORBI.pasos).toHaveLength(1)
+        const [paso] = RECORRIDO_ORBI.pasos
+        expect(paso.donde).toEqual({ ayuda: 'orbi' })
+        expect(barra).toContain('data-ayuda="orbi"')
+        expect(paso.titulo.length).toBeLessThanOrEqual(40)
+        expect(paso.texto.length).toBeLessThanOrEqual(190)
     })
 })
 
@@ -220,6 +331,10 @@ describe('quién puede usar el modo prueba', () => {
     it('lo guardado con prueba se lee; un valor inventado, no', () => {
         expect(parsear('{"prueba":"producto"}').prueba).toBe('producto')
         expect(parsear('{"prueba":"otro"}').prueba).toBeNull()
+        // Un tramo desconocido (o un estado guardado antes de que existiera) arranca en Apariencia.
+        expect(parsear('{"tramo":"orbi"}').tramo).toBe('orbi')
+        expect(parsear('{"tramo":"otro"}').tramo).toBe('apariencia')
+        expect(parsear('{"enCurso":true,"esperaCorreo":true}')).toEqual({ ...ESTADO_AYUDA_VACIO, enCurso: true })
         // Sin la marca, la tienda de pruebas todavía no arrancó sola.
         expect(parsear('{"prueba":"listo"}').pruebaElegida).toBe(false)
         expect(parsear('{"pruebaElegida":true}').pruebaElegida).toBe(true)
