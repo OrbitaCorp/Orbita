@@ -692,6 +692,8 @@ export interface OwnerRow {
   name: string
   email: string
   emailVerified: boolean
+  /** El teléfono que cargó en el alta (BusinessConfig.whatsapp); null si lo borró. */
+  phone: string | null
   lastAccessAt: string | null
   business: { id: string; name: string; subdomain: string; status: BusinessStatus } | null
 }

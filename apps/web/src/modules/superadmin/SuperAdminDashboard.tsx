@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/router'
 import { useAuth } from '@/hooks/useAuth'
 import { apexUrl } from '@/lib/tenant'
+import { normalizarWhatsApp } from '@/lib/utils'
 import {
   platformApi,
   type AdminRow,
@@ -515,12 +516,12 @@ function TabDuenos() {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       <PageHeader
         title="Dueños"
-        subtitle="Las personas que crearon un negocio en Órbita y su último ingreso al panel."
+        subtitle="Las personas que crearon un negocio en Órbita, cómo escribirles y su último ingreso al panel."
       />
       <Card noPad>
         <Table
-          head={['Dueño', 'Email', 'Negocio', 'Último acceso']}
-          alignRight={[3]}
+          head={['Dueño', 'Email', 'Celular', 'Negocio', 'Último acceso']}
+          alignRight={[4]}
           rows={data.map((o) => ({
             key: o.id,
             cells: [
@@ -529,6 +530,20 @@ function TabDuenos() {
                 <span style={{ color: 'var(--color-body)' }}>{o.email}</span>
                 {!o.emailVerified && <Chip text="Sin verificar" tone="amber" />}
               </span>,
+              // El teléfono que cargó en el alta. Abre WhatsApp con el número
+              // ya normalizado (549 + área), escriba como lo haya escrito.
+              o.phone && normalizarWhatsApp(o.phone) ? (
+                <a
+                  key="t"
+                  href={`https://wa.me/${normalizarWhatsApp(o.phone)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  title="Escribirle por WhatsApp"
+                  style={{ color: 'var(--color-primary)', textDecoration: 'none', fontFamily: '"Geist Mono", monospace', whiteSpace: 'nowrap' }}
+                >
+                  {o.phone}
+                </a>
+              ) : <span key="t" style={{ color: 'var(--color-subtle)' }}>Sin celular</span>,
               o.business ? (
                 <div key="b">
                   <div style={{ color: 'var(--color-text)', marginBottom: 2 }}>{o.business.name}</div>

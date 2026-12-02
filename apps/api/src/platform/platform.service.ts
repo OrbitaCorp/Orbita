@@ -432,6 +432,9 @@ export class PlatformService {
             subdomain: true,
             isActive: true,
             isPaused: true,
+            // El "Teléfono" que el dueño carga en el alta (obligatorio) se
+            // guarda acá; el superadmin lo usa para escribirle (Dueños).
+            businessConfig: { select: { whatsapp: true } },
             products: {
               select: { updatedAt: true, createdAt: true },
               orderBy: { updatedAt: 'desc' },
@@ -479,6 +482,7 @@ export class PlatformService {
         name: m.name,
         email: m.email,
         emailVerified: m.emailVerified,
+        phone: m.business?.businessConfig?.whatsapp?.trim() || null,
         lastAccessAt: ultimoAcceso,
         business: m.business
           ? {
