@@ -34,6 +34,7 @@ import {
     type ApiSubscription, type PlanKey,
 } from '@/lib/api'
 import { estadoCortesiaDe, notificarSuscripcionActualizada } from '@/lib/cortesia'
+import { cadaCuanto, fmtMonto, precioPorMes, resumenCobro, textosOpcion, type DescuentoAplicado } from './montoSuscripcion'
 
 // Todo lo que el add-on ADVANCED habilita de verdad en el backend (cada una de
 // estas funciones está detrás de AddonGuard / hasActiveAddon). Si se suma o se
@@ -100,13 +101,15 @@ const ESTADO_META: Record<string, { label: string; color: string; bg: string }> 
 // `nombre` es el nombre completo (paquete · período), el que se usa en las frases;
 // `corto` es solo el período, para las filas del selector, que ya están agrupadas
 // por paquete (Base / Base + Avanzado, como en el wizard de alta).
-const PLANES: Record<PlanKey, { nombre: string; corto: string; precioMes: number; total: number | null; periodo: string }> = {
-    mensual:           { nombre: 'Base · mensual',               corto: 'Mensual',   precioMes: 16500, total: null,   periodo: 'Sin compromiso' },
-    semestral:         { nombre: 'Base · semestral',             corto: 'Semestral', precioMes: 14667, total: 88000,  periodo: 'cada 6 meses' },
-    anual:             { nombre: 'Base · anual',                 corto: 'Anual',     precioMes: 13000, total: 156000, periodo: 'por año' },
-    mensualAvanzado:   { nombre: 'Base + Avanzado · mensual',    corto: 'Mensual',   precioMes: 21700, total: null,   periodo: 'Sin compromiso' },
-    semestralAvanzado: { nombre: 'Base + Avanzado · semestral',  corto: 'Semestral', precioMes: 19333, total: 116000, periodo: 'cada 6 meses' },
-    anualAvanzado:     { nombre: 'Base + Avanzado · anual',      corto: 'Anual',     precioMes: 17083, total: 205000, periodo: 'por año' },
+// `monto` es lo que cobra Mercado Pago cada `meses` meses (el total del
+// período); el precio por mes se calcula para comparar (ver montoSuscripcion.ts).
+const PLANES: Record<PlanKey, { nombre: string; corto: string; monto: number; meses: number }> = {
+    mensual:           { nombre: 'Base · mensual',               corto: 'Mensual',   monto: 16500,  meses: 1 },
+    semestral:         { nombre: 'Base · semestral',             corto: 'Semestral', monto: 88000,  meses: 6 },
+    anual:             { nombre: 'Base · anual',                 corto: 'Anual',     monto: 156000, meses: 12 },
+    mensualAvanzado:   { nombre: 'Base + Avanzado · mensual',    corto: 'Mensual',   monto: 21700,  meses: 1 },
+    semestralAvanzado: { nombre: 'Base + Avanzado · semestral',  corto: 'Semestral', monto: 116000, meses: 6 },
+    anualAvanzado:     { nombre: 'Base + Avanzado · anual',      corto: 'Anual',     monto: 205000, meses: 12 },
 }
 // Pisa los montos de PLANES con los precios de lista vigentes (se editan desde
 // el superadmin). PLANES es un dato de módulo que leen varios componentes de
@@ -116,9 +119,16 @@ function aplicarPreciosDeLista(plans: Record<PlanKey, { amount: number; months: 
     for (const k of Object.keys(PLANES) as PlanKey[]) {
         const p = plans[k]
         if (!p) continue
-        PLANES[k].precioMes = Math.round(p.amount / p.months)
-        PLANES[k].total = p.months === 1 ? null : p.amount
+        PLANES[k].monto = p.amount
+        PLANES[k].meses = p.months
     }
+}
+
+// "$ 13.000/mes ($ 156.000 por año)": el por mes para comparar y, si no es
+// mensual, el total que se cobra de verdad.
+function porMesYTotal(k: PlanKey): string {
+    const p = PLANES[k]
+    return p.meses === 1 ? `${fmtMonto(p.monto)}/mes` : `${fmtMonto(precioPorMes(p))}/mes (${fmtMonto(p.monto)} ${cadaCuanto(p.meses)})`
 }
 
 const PLAN_KEYS: PlanKey[] = ['mensual', 'semestral', 'anual', 'mensualAvanzado', 'semestralAvanzado', 'anualAvanzado']
@@ -143,9 +153,6 @@ function conAvanzado(plan: string | null | undefined): PlanKey {
     return 'mensualAvanzado'
 }
 
-function fmtPesos(n: number): string {
-    return new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(n)
-}
 
 // Cómo se llama el período que se pagó en el alta. Desde 2026-10 es un mes;
 // antes era el "beneficio de bienvenida" de 3 meses, y los negocios que
@@ -176,7 +183,7 @@ function ModalDetallePlanes({ abierto, onCerrar }: { abierto: boolean; onCerrar:
                 <div style={{ border: '1px solid var(--color-border)', borderRadius: 12, padding: 16, background: 'var(--color-bg)' }}>
                     <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--color-text)' }}>Base</div>
                     <div style={{ fontSize: 12.5, color: 'var(--color-muted)', marginTop: 2, marginBottom: 12 }}>
-                        {fmtPesos(PLANES.mensual.precioMes)}/mes · o desde {fmtPesos(PLANES.anual.precioMes)}/mes en plan anual
+                        {fmtMonto(PLANES.mensual.monto)}/mes · o desde {porMesYTotal('anual')} en plan anual
                     </div>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                         {DETALLE_BASE.map(item => (
@@ -199,7 +206,7 @@ function ModalDetallePlanes({ abierto, onCerrar }: { abierto: boolean; onCerrar:
                         </span>
                     </div>
                     <div style={{ fontSize: 12.5, color: 'var(--color-muted)', marginTop: 2, marginBottom: 12 }}>
-                        {fmtPesos(PLANES.mensualAvanzado.precioMes)}/mes · o desde {fmtPesos(PLANES.anualAvanzado.precioMes)}/mes en plan anual
+                        {fmtMonto(PLANES.mensualAvanzado.monto)}/mes · o desde {porMesYTotal('anualAvanzado')} en plan anual
                     </div>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                         {DETALLE_SOLO_AVANZADO.map(item => (
@@ -221,7 +228,15 @@ function ModalDetallePlanes({ abierto, onCerrar }: { abierto: boolean; onCerrar:
 // Selector compacto de plan — mismo uso en dos lugares (elegir el próximo
 // plan durante el beneficio, y pedir un cambio con un plan ya activo), así
 // que queda de una vez como pieza chica en vez de duplicar el markup.
-function SelectorPlan({ valor, onElegir, disabled }: { valor: PlanKey | null; onElegir: (p: PlanKey) => void; disabled?: boolean }) {
+// `congelado`: el precio de campaña de Base y de Base + Avanzado, si al negocio
+// le quedan cobros congelados. Solo cambia las filas mensuales (ver
+// textosOpcion): con semestral o anual se cobra la lista.
+function SelectorPlan({ valor, onElegir, disabled, congelado }: {
+    valor: PlanKey | null
+    onElegir: (p: PlanKey) => void
+    disabled?: boolean
+    congelado?: { base: number; avanzado: number } | null
+}) {
     const [verDetalle, setVerDetalle] = useState(false)
     // Dos grupos, para que se entienda qué cambia entre uno y otro: Base, o Base
     // más el paquete Avanzado. Cada grupo arranca con su título.
@@ -234,6 +249,7 @@ function SelectorPlan({ valor, onElegir, disabled }: { valor: PlanKey | null; on
             <div role="radiogroup" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 {PLAN_KEYS.map(key => {
                     const p = PLANES[key]
+                    const textos = textosOpcion(p, congelado ? ((CON_AVANZADO as string[]).includes(key) ? congelado.avanzado : congelado.base) : null)
                     const activo = key === valor
                     const titulo = TITULOS[key]
                     return (
@@ -263,15 +279,21 @@ function SelectorPlan({ valor, onElegir, disabled }: { valor: PlanKey | null; on
                                 style={{
                                     display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10,
                                     width: '100%', textAlign: 'left', cursor: disabled ? 'default' : 'pointer', fontFamily: 'inherit',
-                                    padding: '9px 12px', borderRadius: 10,
+                                    padding: '8px 12px', minHeight: 48, borderRadius: 10,
                                     border: `1.5px solid ${activo ? 'var(--color-primary)' : 'var(--color-border)'}`,
                                     background: activo ? 'var(--color-primary-bg)' : 'var(--color-bg)',
                                     opacity: disabled && !activo ? 0.55 : 1,
                                 }}
                             >
-                                <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text)' }}>{p.corto}</span>
-                                <span style={{ fontSize: 12.5, color: 'var(--color-muted)' }}>
-                                    {fmtPesos(p.precioMes)}{p.total ? '/mes' : ''} {!p.total && `· ${p.periodo}`}
+                                <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text)', flexShrink: 0 }}>{p.corto}</span>
+                                {/* Arriba el por mes, para comparar; abajo lo que se
+                                    cobra de verdad cada vez ("$ 156.000 por año"). */}
+                                <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', textAlign: 'right', lineHeight: 1.35, minWidth: 0 }}>
+                                    <span style={{ fontSize: 13, fontWeight: 500, color: 'var(--color-body)', whiteSpace: 'nowrap' }}>
+                                        {textos.porMes}
+                                        {textos.tachado && <s style={{ marginLeft: 6, fontSize: 12, fontWeight: 400, color: 'var(--color-muted)' }}>{textos.tachado}</s>}
+                                    </span>
+                                    <span style={{ fontSize: 12, color: 'var(--color-muted)' }}>{textos.detalle}</span>
                                 </span>
                             </button>
                         </div>
@@ -285,7 +307,7 @@ function SelectorPlan({ valor, onElegir, disabled }: { valor: PlanKey | null; on
 
 // Código ya validado por el backend. `amountFinal` es lo que se paga en el
 // PRIMER cobro; desde el segundo la suscripción vuelve al precio de lista.
-type DescuentoActivacion = { code: string; percentOff: number; amountBase: number; amountFinal: number }
+type DescuentoActivacion = DescuentoAplicado
 
 // Campo opcional de código de descuento para activar el plan. Mismo patrón que
 // el del alta (pages/onboarding/plan.tsx), pero contra el precio de lista del
@@ -320,9 +342,9 @@ function CodigoDescuento({ descuento, onAplicado, onQuitar, disabled }: {
             <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, margin: '0 0 12px' }}>
                 <Check size={15} strokeWidth={2.4} color="var(--color-success)" style={{ flexShrink: 0, marginTop: 2 }} />
                 <p style={{ flex: 1, margin: 0, fontSize: 12.5, lineHeight: 1.5, color: 'var(--color-body)' }}>
+                    {/* Los montos van en el resumen de arriba del botón: acá solo qué hace el código. */}
                     Código <strong style={{ fontFamily: '"Geist Mono", monospace' }}>{descuento.code}</strong> aplicado:{' '}
-                    pagás <strong style={{ color: 'var(--color-text)' }}>{fmtPesos(descuento.amountFinal)}</strong> el primer cobro
-                    y desde el segundo vuelve a {fmtPesos(descuento.amountBase)}.
+                    {descuento.percentOff}% de descuento en el primer cobro.
                 </p>
                 <button
                     type="button"
@@ -529,6 +551,21 @@ export default function Suscripcion() {
                 ? (sub.frozen.amountBase ?? sub.frozen.amount)
                 : sub.frozen.amount
         : null
+    // Precio congelado por tier, para el selector y el resumen del cobro.
+    const congeladoPorTier = sub?.frozen && sub.frozen.chargesLeft > 0
+        ? { base: sub.frozen.amountBase ?? sub.frozen.amount, avanzado: sub.frozen.amountAdvanced ?? sub.frozen.amount }
+        : null
+    // Lo que se le cobra al apretar "Activar …", con el código o el congelado
+    // ya aplicados: el mismo cálculo que activatePlan en la API.
+    const cobro = planMostrado
+        ? resumenCobro({
+            precio: PLANES[planMostrado],
+            descuento,
+            congelado: congeladoPorTier && sub?.frozen
+                ? { monto: (CON_AVANZADO as string[]).includes(planMostrado) ? congeladoPorTier.avanzado : congeladoPorTier.base, cobros: sub.frozen.chargesLeft }
+                : null,
+        })
+        : null
     // El bloque de activación ya trae el selector con "Base + Avanzado": mientras se
     // ve, la tarjeta del paquete de más abajo NO ofrece activarlo (era la misma
     // acción dos veces) y queda solo como explicación de qué suma.
@@ -577,7 +614,7 @@ export default function Suscripcion() {
                                         : cortesia.mostrarContador
                                             ? `Suscripción de cortesía, sin cargo · te quedan ${cortesia.tiempoRestante}.`
                                             : 'Suscripción de cortesía, sin cargo.'
-                                : `${sub.currency} ${sub.amount.toLocaleString('es-AR')} por período`}
+                                : `${fmtMonto(sub.amount)} ${PLANES[sub.plan as PlanKey] ? cadaCuanto(PLANES[sub.plan as PlanKey].meses) : 'por período'}`}
                         </div>
                         <div style={{ fontSize: 12.5, color: 'var(--color-subtle)', marginTop: 4 }}>
                             Período actual: {formatFecha(sub.currentPeriodStart)} — {formatFecha(sub.currentPeriodEnd)}
@@ -656,18 +693,31 @@ export default function Suscripcion() {
                                     vigente, y quien llegaba con el Avanzado guardado no tenía
                                     cómo volver a Base. */}
                                 <div style={{ margin: '0 0 14px' }}>
-                                    <SelectorPlan valor={planMostrado} onElegir={p => void elegirPlan(p)} disabled={guardandoPlan || activando} />
+                                    <SelectorPlan valor={planMostrado} onElegir={p => void elegirPlan(p)} disabled={guardandoPlan || activando} congelado={congeladoPorTier} />
                                     {errorPlan && <p role="alert" style={{ fontSize: 12.5, color: 'var(--color-error)', margin: '8px 0 0' }}>{errorPlan}</p>}
                                 </div>
                                 {/* Con precio congelado pendiente no hay código: el plan
                                     mensual ya sale a ese precio y el backend no los combina. */}
-                                {!(sub.frozen && planMostrado && PLANES[planMostrado].total === null) && (
+                                {cobro?.motivo !== 'congelado' && (
                                     <CodigoDescuento
                                         descuento={descuento}
                                         onAplicado={setDescuento}
                                         onQuitar={() => setDescuento(null)}
                                         disabled={activando}
                                     />
+                                )}
+                                {/* El monto exacto que se va a autorizar en Mercado Pago. */}
+                                {cobro && (
+                                    <div aria-live="polite" style={{ margin: '0 0 12px' }}>
+                                        <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
+                                            <span style={{ fontSize: 12.5, color: 'var(--color-body)' }}>Vas a pagar</span>
+                                            <strong style={{ fontSize: 18, fontWeight: 700, color: 'var(--color-text)', fontVariantNumeric: 'tabular-nums' }}>{fmtMonto(cobro.primerCobro)}</strong>
+                                            {cobro.primerCobro < cobro.lista && (
+                                                <s style={{ fontSize: 12.5, color: 'var(--color-muted)' }}>{fmtMonto(cobro.lista)}</s>
+                                            )}
+                                        </div>
+                                        <p style={{ margin: '2px 0 0', fontSize: 12.5, lineHeight: 1.5, color: 'var(--color-muted)' }}>{cobro.detalle}</p>
+                                    </div>
                                 )}
                                 {errorActivar && <p style={{ fontSize: 12.5, color: 'var(--color-error)', margin: '0 0 10px' }}>{errorActivar}</p>}
                                 <Button variant="primary" size="sm" onClick={() => activarPlan(descuento?.code)} disabled={activando || guardandoPlan || !planMostrado} icon={<ArrowRight size={13} strokeWidth={2.2} />}>
@@ -710,6 +760,7 @@ export default function Suscripcion() {
                                             valor={esCortesia ? planMostrado : planMostrado ?? 'semestral'}
                                             onElegir={elegirPlan}
                                             disabled={guardandoPlan}
+                                            congelado={congeladoPorTier}
                                         />
                                         <Button variant="ghost" size="sm" onClick={() => setEditandoPlan(false)} style={{ marginTop: 8 }}>
                                             Cerrar
@@ -763,7 +814,7 @@ export default function Suscripcion() {
                                         {/* El precio del plan que le tocaría a ESTE negocio, no el
                                             mensual fijo: quien está en semestral/anual pasa al
                                             combinado de su mismo período (ver conAvanzado). */}
-                                        {fmtPesos(PLANES[conAvanzado(sub?.plan)].precioMes)}/mes — reemplaza tu suscripción actual (no se cobra aparte)
+                                        {porMesYTotal(conAvanzado(sub?.plan))} — reemplaza tu suscripción actual (no se cobra aparte)
                                     </>}
                             </div>
                         </div>

@@ -959,6 +959,7 @@ export const CAPITULOS: Capitulo[] = [
             bloques: [
                 { tipo: 'parrafo', texto: 'Qué plan tenés, qué incluye, cuándo se renueva y cómo cambiarlo. Acá también se activa el **paquete Avanzado**, que se paga aparte de la suscripción mensual.' },
                 { tipo: 'parrafo', texto: 'Al registrarte pagás el **primer mes**. Cuando termina, desde acá elegís el plan (mensual, semestral o anual) y autorizás el débito automático en Mercado Pago. Lo podés autorizar con **cualquier cuenta de Mercado Pago** (no tiene que tener el mismo email con el que entrás a Órbita) o sin cuenta, con una tarjeta de crédito o débito. Si entraste con un **precio congelado**, esta pantalla te dice cuánto pagás por mes y cuántos cobros a ese precio te quedan; vale para el plan mensual y después pasás al precio de lista.' },
+                { tipo: 'parrafo', texto: 'Cada plan muestra el precio por mes para comparar y, debajo, **lo que se cobra de verdad**: el semestral se paga entero cada 6 meses y el anual una vez por año (por ejemplo, $ 156.000 por año). Arriba del botón para activar el plan dice **Vas a pagar** con el monto exacto que vas a autorizar en Mercado Pago, con el código de descuento o el precio congelado ya aplicados. El código vale solo para el primer cobro, y el precio congelado solo para el plan mensual: si elegís semestral o anual, pagás el precio de lista.' },
             ],
             ir: { label: 'Abrir Suscripción', seccion: 'configuracion', query: { vista: 'suscripcion' } },
         },
