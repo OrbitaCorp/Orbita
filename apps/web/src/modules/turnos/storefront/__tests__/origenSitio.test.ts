@@ -67,7 +67,9 @@ describe('el sitio con la API', () => {
 })
 
 describe('lo que el sitio dice de la seña', () => {
-  it('es lo mismo que dice el email: si se devuelve y hasta cuándo', async () => {
+  // Importa la pantalla de la reserva entera: con la suite completa corriendo en paralelo, eso solo
+  // pasó los 5 segundos de fábrica (02/12). El tiempo es para cargarla, no para la cuenta.
+  it('es lo mismo que dice el email: si se devuelve y hasta cuándo', { timeout: 20_000 }, async () => {
     const { senaDevolucionTxt } = await import('../Reserva')
     expect(senaDevolucionTxt({ senaSeDevuelve: true, politica: { cancelaHasta: 24 } })).toBe(' Si cancelás hasta 24 horas antes, se devuelve.')
     expect(senaDevolucionTxt({ senaSeDevuelve: true, politica: { cancelaHasta: 1 } })).toBe(' Si cancelás hasta 1 hora antes, se devuelve.')
