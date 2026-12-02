@@ -161,7 +161,7 @@ const TURNOS = plan('turnos', 'Turnos', 'Mateo',
     // Semana 5 · alta real, Mis turnos y Resumen
     documentada(t('2026-11-30', 'Mateo', 'El alta real de Turnos crea el negocio con su ReservaConfig y sus profesionales', 'Un alta de prueba en dev termina con la config y los recursos creados por la API'), 'auditoria.turnos.2026-11-26-alta-real'),
     documentada(t('2026-12-01', 'Mateo', 'Mis turnos del cliente con sesión (reservas vinculadas a la cuenta)', 'Un cliente logueado ve sus turnos futuros y pasados'), 'auditoria.turnos.2026-11-30-mis-turnos'),
-    t('2026-12-02', 'Mateo', 'Resumen del panel (hoy, semana, ocupación) sobre GET /reservas/resumen', 'Los indicadores del Resumen salen de la API y coinciden con la agenda'),
+    documentada(t('2026-12-02', 'Mateo', 'Resumen del panel (hoy, semana, ocupación) sobre GET /reservas/resumen', 'Los indicadores del Resumen salen de la API y coinciden con la agenda'), 'auditoria.turnos.2026-12-01-resumen-sobre-la-api'),
     t('2026-12-03', 'Mateo', 'Sacar lo que quedó de la demo en las secciones conectadas (datos del navegador, cálculos locales)', 'localStorage solo en la demo de modules/turnos; typecheck y eslint en cero'),
     t('2026-12-04', 'Mateo', 'Pasada en oscuro y a 390 px de las secciones conectadas del panel', 'Sin colores fijos ni scroll horizontal en Agenda, Servicios, Equipo, Espacios y Pagos'),
     // Semana 6 · mensajes, ganancias y clientes (el 08/12 es feriado)

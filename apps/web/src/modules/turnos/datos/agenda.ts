@@ -54,6 +54,8 @@ export function fechaLarga(dia: number) {
   const f = fechaDe(dia)
   return `${DIAS[indiceDia(dia)]} ${f.getDate()} de ${MESES[f.getMonth()]}`
 }
+/** "Sáb 26 sep · 10:40": el día y la hora del panel, para el encabezado. */
+export const ahoraCorto = () => `${DIAS[indiceDia(0)].slice(0, 3)} ${fechaDe(0).getDate()} ${MESES[fechaDe(0).getMonth()].slice(0, 3)} · ${horaTxt(AHORA)}`
 export function fechaCorta(dia: number) {
   const f = fechaDe(dia)
   return `${String(f.getDate()).padStart(2, '0')}/${String(f.getMonth() + 1).padStart(2, '0')}`
@@ -113,6 +115,17 @@ export function turnosDelDia(rubro: RubroTurnos, recursos: Recurso[], semana: Se
   return base
     .filter((t, i) => (i + n) % 3 !== 0 && t.estado !== 'cancelado')
     .map(t => ({ ...t, id: `${t.id}.${dia}`, dia, estado: dia < 0 ? 'completado' as const : t.estado === 'pendiente' && dia < 3 ? 'pendiente' as const : 'confirmado' as const, nota: undefined }))
+}
+
+/**
+ * Un turno de hoy con el estado que le toca a esta hora: uno confirmado está
+ * "En curso" mientras pasa y deja de estarlo cuando termina. El estado se
+ * calcula al cargar, y el panel puede quedar abierto todo el día.
+ */
+export function aEstaHora<T extends Turno>(t: T, minutos: number): T {
+  if (t.estado !== 'confirmado' && t.estado !== 'en-curso') return t
+  const estado = t.inicio <= minutos && minutos < t.inicio + t.duracion ? 'en-curso' : 'confirmado'
+  return estado === t.estado ? t : { ...t, estado }
 }
 
 /** Horarios de inicio donde entra un turno de esa duración sin pisar a otro, dentro de los tramos en que esa agenda atiende ese día. */

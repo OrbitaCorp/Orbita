@@ -299,12 +299,24 @@ export interface AnotadaEnEspera {
   fin: string
 }
 
+/** Las reservas de un recurso en un estado: cuántas, cuánto tiempo y cuánta plata. */
+export interface ResumenEstado { cantidad: number; minutos: number; precio: number; pagado: number }
+
+export interface ResumenRecurso {
+  recursoId: string
+  /** Minutos abiertos en esos días, sin lo bloqueado. null: no se mide por tiempo (clase, alojamiento) o ya no está activo. */
+  minutosAbiertos: number | null
+  porEstado: Partial<Record<Estado, ResumenEstado>>
+}
+
 export interface Resumen {
   desde: string
   hasta: string
   porEstado: Partial<Record<Estado, number>>
   ingresos: number
   cobrado: number
+  /** Lo mismo, por recurso. Opcional: una API anterior no lo manda. */
+  porRecurso?: ResumenRecurso[]
 }
 
 export interface Paginado<T> { data: T[]; total: number; page: number; limit: number }

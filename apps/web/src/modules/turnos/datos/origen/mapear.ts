@@ -180,6 +180,24 @@ export function diasCerradosDeBloqueos(bloqueos: Bloqueo[]): DiasCerrados {
   }
 }
 
+/**
+ * Los ratos en que una agenda no atiende un día (contado desde hoy) aunque su
+ * horario diga que sí: feriados, vacaciones y bloqueos, los de todo el negocio
+ * y los de esa agenda.
+ */
+export function cerradosPorDia(bloqueos: Bloqueo[], hoy: ISO): (recursoId: string, dia: number) => Tramo[] {
+  return (recursoId, dia) => {
+    const cero = Date.parse(`${fechaDe(dia, hoy)}T00:00:00-03:00`)
+    return bloqueos
+      .filter(b => !b.recursoId || b.recursoId === recursoId)
+      .map((b): Tramo => [
+        Math.max(0, Math.round((Date.parse(b.inicio) - cero) / 60_000)),
+        Math.min(FIN_DEL_DIA, Math.round((Date.parse(b.fin) - cero) / 60_000)),
+      ])
+      .filter(([a, z]) => z > a)
+  }
+}
+
 /** Los bloqueos que forman un día especial. */
 export function bloqueosDeDia(e: DiaEspecial): CrearBloqueo[] {
   const base = { modulo: 'TURNOS' as const, fechaDesde: e.fecha, ...(e.motivo.trim() ? { motivo: e.motivo.trim() } : {}) }

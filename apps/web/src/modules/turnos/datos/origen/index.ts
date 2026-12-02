@@ -29,9 +29,10 @@
 // la entrada "mapa-de-turnos-sobre-el-backend" de Auditoría.
 import { createContext, createElement, useCallback, useContext, useEffect, useEffectEvent, useState, type ReactNode } from 'react'
 import type { Cliente, EstadoTurno, Recurso, RubroTurnos } from '@/modules/turnos/datos'
-import type { Semana } from '@/modules/turnos/horario'
+import type { Semana, Tramo } from '@/modules/turnos/horario'
 import type { ServicioBase, TurnoAgenda } from '@/modules/turnos/datos/agenda'
 import type { Persona, Rol } from '@/modules/turnos/datos/equipo'
+import type { PorAgenda } from '@/modules/turnos/datos/resumen'
 import type { DiasCerrados, EnEspera, PasoTurno, ReglasApi } from './mapear'
 import type { ExtrasReglas } from './datosConfig'
 import { origenDemo } from './demo'
@@ -47,6 +48,8 @@ export interface FuenteAgenda {
   semana(rubro: RubroTurnos): Semana
   /** Los turnos de un día contado desde hoy (0 = hoy, -1 = ayer). */
   delDia(dia: number, recursos: Recurso[], semana: Semana): TurnoAgenda[]
+  /** Con la API: los feriados, las vacaciones y los bloqueos de una agenda ese día. La demo no tiene. */
+  cerrado?(recursoId: string, dia: number): Tramo[]
 }
 
 /** Todo lo que el panel necesita al abrir. */
@@ -163,6 +166,11 @@ export interface OrigenTurnos {
   tipo: 'demo' | 'api'
   /** Lo de cada sección, junto. Si falla, el error trae el mensaje para mostrar. */
   cargar(rubro: RubroTurnos): Promise<DatosPanel>
+  /**
+   * Los indicadores de cada agenda entre dos días contados desde hoy (incluidos). La demo no lo
+   * tiene: los calcula con sus turnos de ejemplo (datos/resumen.ts).
+   */
+  resumen?(desde: number, hasta: number): Promise<PorAgenda>
   servicios: EscrituraServicios
   agendas: EscrituraAgendas
   horarios?: EscrituraHorarios

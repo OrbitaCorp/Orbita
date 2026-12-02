@@ -259,6 +259,26 @@ export interface MisReservasDto {
   hayMas: boolean;
 }
 
+/** Las reservas de un recurso en un estado: cuántas, cuánto tiempo y cuánta plata. */
+export interface ResumenEstado { cantidad: number; minutos: number; precio: number; pagado: number }
+
+export interface ResumenRecursoDto {
+  recursoId: string;
+  /** Minutos abiertos en esos días, sin lo bloqueado. null: no se mide por tiempo (una clase, un alojamiento) o ya no está activo. */
+  minutosAbiertos: number | null;
+  porEstado: Partial<Record<ReservaEstado, ResumenEstado>>;
+}
+
+export interface ResumenDto {
+  desde: string;
+  hasta: string;
+  porEstado: Partial<Record<ReservaEstado, number>>;
+  /** Precio y pagado de las confirmadas y las atendidas. */
+  ingresos: number;
+  cobrado: number;
+  porRecurso: ResumenRecursoDto[];
+}
+
 export function miReservaDto(r: Reserva, recurso: string): MiReservaEnLista {
   const ini = fechaYMinutos(r.inicio);
   const servicio = r.servicio as { nombre?: unknown } | null;

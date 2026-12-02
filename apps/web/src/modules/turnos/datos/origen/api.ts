@@ -11,6 +11,9 @@
 // - Agenda: el horario del negocio sale de la config de Turnos y los turnos de
 //   las reservas de dos meses para atrás y dos para adelante, lo mismo que mira
 //   el panel (Ganancias del mes pasado, historial de cada cliente).
+//   Los feriados, las vacaciones y los bloqueos salen de /reservas/bloqueos y
+//   se descuentan del horario de cada agenda.
+// - Resumen: los indicadores de hoy y de la semana salen de /reservas/resumen.
 // - Clientes: salen de esas mismas reservas (una persona por ficha, teléfono o
 //   email). La API no tiene una lista de clientes de Turnos ni la obra social.
 // - Equipo: cada profesional es una persona con el rol de fábrica
@@ -18,14 +21,15 @@
 //   uno, ni quién es el dueño: hasta que se decida dónde viven, el equipo de la
 //   API es solo quien atiende.
 import { claveDeIntento, panel } from '@/lib/reservasApi/cliente'
-import type { Reserva } from '@/lib/reservasApi/tipos'
+import type { Bloqueo, Reserva } from '@/lib/reservasApi/tipos'
 import { sumarDias, type ISO } from '@/lib/reservas/fechas'
 import type { Cliente, Recurso, RubroTurnos } from '@/modules/turnos/datos'
 import type { Semana } from '@/modules/turnos/horario'
 import type { ServicioBase, TurnoAgenda } from '@/modules/turnos/datos/agenda'
 import { rolesDe, type Persona, type Rol } from '@/modules/turnos/datos/equipo'
+import { indicadoresDeApi } from '@/modules/turnos/datos/resumen'
 import {
-  ahoraArgentina, bloqueoDeVacaciones, bloqueosDeDia, claveDeDia, claveDeVacaciones, clientesDeReservas, configDeReglas, diasCerradosDeBloqueos, horarioDeSemana,
+  ahoraArgentina, bloqueoDeVacaciones, bloqueosDeDia, cerradosPorDia, claveDeDia, claveDeVacaciones, clientesDeReservas, configDeReglas, diasCerradosDeBloqueos, horarioDeSemana,
   enEsperaDeApi, pasosDeHistorial, porDia, recortarHorario, recursoDeApi, turnoDeApi, recursoParaApi, reglasDeConfig, rolIdDeApi, semanaDeHorario, servicioDeApi, servicioParaApi, tipoDeAgenda,
 } from './mapear'
 import type { DatosPanel, FuenteAgenda, OrigenTurnos } from './index'
@@ -94,9 +98,9 @@ export async function reservasEntre(desde: ISO, hasta: ISO): Promise<Reserva[]> 
 }
 
 /** Agenda: las reservas ya traídas, por día. La semana es la de la config (no depende del rubro). */
-export function agendaApi(reservas: Reserva[], semana: Semana, hoy: ISO, minutos: number): FuenteAgenda {
+export function agendaApi(reservas: Reserva[], semana: Semana, hoy: ISO, minutos: number, bloqueos: Bloqueo[] = []): FuenteAgenda {
   const dias = porDia(reservas, hoy, minutos)
-  return { semana: () => semana, delDia: dia => dias.get(dia) ?? [] }
+  return { semana: () => semana, delDia: dia => dias.get(dia) ?? [], cerrado: cerradosPorDia(bloqueos, hoy) }
 }
 
 /** Clientes: los que reservaron en la ventana de la agenda. */
@@ -135,19 +139,26 @@ export const origenApi: OrigenTurnos = {
     const { hoy, minutos } = ahoraArgentina()
     const config = await configApi()
     const semana = semanaDeHorario(config.horario)
-    const [catalogo, reservas] = await Promise.all([
+    const desde = sumarDias(hoy, -VENTANA_DIAS)
+    const hasta = sumarDias(hoy, VENTANA_DIAS)
+    const [catalogo, reservas, bloqueos] = await Promise.all([
       catalogoApi(rubro, semana),
-      reservasEntre(sumarDias(hoy, -VENTANA_DIAS), sumarDias(hoy, VENTANA_DIAS)),
+      reservasEntre(desde, hasta),
+      panel.bloqueos('TURNOS', desde, hasta),
     ])
     return {
       recursos: catalogo.recursos,
       servicios: catalogo.servicios,
       clientes: clientesApi(reservas),
       ...equipoApi(rubro, catalogo.recursos, catalogo.rolIds, leerDatos(config.datos).turnos.equipo),
-      agenda: agendaApi(reservas, semana, hoy, minutos),
+      agenda: agendaApi(reservas, semana, hoy, minutos, bloqueos),
       reloj: { hoy, minutos },
       senaPct: config.senaPorcentaje,
     }
+  },
+  async resumen(desde, hasta) {
+    const { hoy } = ahoraArgentina()
+    return indicadoresDeApi(await panel.resumen('TURNOS', sumarDias(hoy, desde), sumarDias(hoy, hasta)))
   },
   // /reservas/servicios (exige el permiso reservas.config). Borrar es una baja: las reservas ya
   // dadas conservan la foto del servicio. La API rechaza un nombre repetido con su mensaje.
