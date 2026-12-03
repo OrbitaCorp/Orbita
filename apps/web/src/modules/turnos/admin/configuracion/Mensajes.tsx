@@ -19,6 +19,7 @@ import { BarraGuardar, useBorrador } from '@/design-system/reservas/piezas'
 import { vozDe, iniciales, subdominioDe, cap, type Voz } from './datos'
 import { PLANTILLAS, VARIABLES as VARIABLES_WA, plantillasDeFabrica, type Plantilla, type Plantillas } from '@/modules/turnos/datos/mensajes'
 import type { Recordatorio } from '@/modules/turnos/datos/origen'
+import WhatsappTurnos from './WhatsappTurnos'
 
 type Canal = 'wa' | 'email'
 interface Mensaje { id: string; on: boolean; canales: Canal[]; cuando: string; texto: string }
@@ -393,6 +394,8 @@ function MensajesReal({ rubro, avisar, turnosHoy, nombreDe, onAbrir, real }: Pro
           )}
           <p className="rv-ayuda" style={{ margin: '12px 0 0' }}>Además, Órbita les manda un email cuando reservan, cuando confirmás, cuando cambia el horario y cuando se cancela.</p>
         </SecCard>
+
+        <WhatsappTurnos avisar={avisar} />
 
         <div className="rv-entre" style={{ margin: '8px 2px 0' }}>
           <h2 className="rv-h2">Mensajes por WhatsApp</h2>

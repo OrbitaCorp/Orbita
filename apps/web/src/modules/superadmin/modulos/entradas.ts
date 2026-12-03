@@ -4871,4 +4871,36 @@ Aplicada en dev. Va en producción antes de desplegar la API.
       'apps/api/test/unit/reservas-recordatorios.unit-spec.ts:27',
     ],
   }),
+  entrada({
+    modulo: 'turnos', fecha: F03D, slug: 'conectar-whatsapp', tipo: 'tarea', quien: 'Mateo',
+    titulo: 'Conectar WhatsApp Business desde el panel de Turnos',
+    foco: 'En Recordatorios y mensajes, un negocio de Turnos conecta su WhatsApp Business con el botón de Meta, ve qué número quedó y lo puede desconectar. Es la misma conexión que la bandeja de Tienda. Todavía no se manda nada por ese número: es la base del recordatorio por WhatsApp y de Orbi.',
+    que: `Fuera del plan: pedido de Mateo del 03/12 (integrar WhatsApp Business ahora que Meta aprobó a Órbita como proveedor de tecnología). Sin cambios en la API.
+
+**Cómo es.** Una tarjeta "WhatsApp Business" en Recordatorios y mensajes, con el mismo botón de Meta (Embedded Signup) y las mismas rutas que la bandeja de Tienda: \`/whatsapp/connection\` y \`/whatsapp/embedded-signup\`, solo dueño o admin. En producción WhatsApp está habilitado para todos los negocios (\`WHATSAPP_NEGOCIOS_HABILITADOS: "*"\`).
+
+- **Sin conectar:** pide el número de la app WhatsApp Business, avisa que Meta cobra los mensajes que manda el negocio (con una tarjeta en su cuenta de Meta) y ofrece conectar. Conectar no cuesta nada.
+- **Conectado:** muestra el número y deja desconectarlo en dos toques. La app del celular sigue igual.
+- **No disponible, cargando o con error:** lo dice, y el error se puede reintentar.
+
+**El número de la app, a propósito.** Turnos todavía no tiene bandeja de chats. Con el número de la app (coexistencia), los mensajes le siguen llegando al celular. Si conecta uno que no está en la app, lo que le escriban no lo vería en ningún lado: se le avisa apenas termina de conectar. La API no guarda ese dato; solo lo dice al conectar.
+
+**Probado:**
+
+- **Unitarios:** 6 nuevos, que dibujan la tarjeta en cada estado.
+- **Falta probarlo con una cuenta real de Meta:** conectar, ver el número y desconectar.
+
+**Lo que sigue:**
+
+- **El recordatorio por WhatsApp:** plantillas aprobadas por Meta en la cuenta de cada negocio y el envío desde el disparo de cada 5 minutos.
+- **Orbi atendiendo los WhatsApp de un negocio de Turnos:** las herramientas para servicios, horarios libres y turnos. Las de Tienda son de productos y pedidos.`,
+    archivos: [
+      'apps/web/src/modules/turnos/admin/configuracion/WhatsappTurnos.tsx:52',
+      'apps/web/src/modules/turnos/admin/configuracion/WhatsappTurnos.tsx:105',
+      'apps/web/src/modules/turnos/admin/configuracion/Mensajes.tsx:398',
+      'apps/web/src/modules/ventas/panel/mensajes/whatsapp/useConexionIntegrada.ts:17',
+      'apps/api/src/whatsapp/whatsapp.controller.ts:40',
+      'apps/web/src/modules/turnos/admin/__tests__/whatsappTurnos.test.ts:14',
+    ],
+  }),
 ]
