@@ -34,6 +34,7 @@ import type { ServicioBase, TurnoAgenda } from '@/modules/turnos/datos/agenda'
 import type { Persona, Rol } from '@/modules/turnos/datos/equipo'
 import type { PorAgenda } from '@/modules/turnos/datos/resumen'
 import type { Plantillas } from '@/modules/turnos/datos/mensajes'
+import type { CanalRecordatorio } from '@/lib/reservasApi/tipos'
 import type { DiasCerrados, EnEspera, PasoTurno, ReglasApi } from './mapear'
 import type { ExtrasReglas } from './datosConfig'
 import { origenDemo } from './demo'
@@ -67,7 +68,11 @@ export interface DatosPanel {
   senaPct?: number
   /** Con la API: las plantillas de WhatsApp que el dueño cambió. Las demás, de fábrica. */
   mensajes?: Partial<Plantillas>
+  /** Con la API: el recordatorio automático (por dónde sale y cuántas horas antes). */
+  recordatorio?: Recordatorio
 }
+
+export interface Recordatorio { canal: CanalRecordatorio; horas: number }
 
 /**
  * Lo que el panel guarda de los servicios. Pausar es editar con `pausado`.
@@ -169,6 +174,8 @@ export interface EscrituraTurnos {
 export interface EscrituraMensajes {
   /** Guarda las que cambió el dueño: las que vuelven al texto de fábrica no van. */
   guardar(plantillas: Partial<Plantillas>): Promise<void>
+  /** El recordatorio automático, en las columnas de la config (lo manda la API). */
+  recordatorio(r: Recordatorio): Promise<void>
 }
 
 export interface OrigenTurnos {

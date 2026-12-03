@@ -54,6 +54,9 @@ export interface ConfigDto {
   horario: unknown;
   /** Lo propio del módulo: el motor no lo interpreta. */
   datos: unknown;
+  /** El recordatorio automático: por dónde sale y cuántas horas antes. */
+  recordatorioCanal: ReservaConfig['recordatorioCanal'];
+  recordatorioHoras: number;
 }
 
 export interface ReservaDto {
@@ -210,6 +213,7 @@ export function configDto(c: ReservaConfig): ConfigDto {
     reprogramacionesMaximas: c.reprogramacionesMaximas, senaPorcentaje: c.senaPorcentaje, senaReembolsable: c.senaReembolsable,
     maximoActivasPorCliente: c.maximoActivasPorCliente, listaDeEspera: c.listaDeEspera, margenMinutos: c.margenMinutos, horario: c.horario,
     datos: c.datos ?? null,
+    recordatorioCanal: c.recordatorioCanal, recordatorioHoras: c.recordatorioHoras,
   };
 }
 

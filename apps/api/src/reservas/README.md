@@ -174,8 +174,12 @@ Cada módulo tiene que servir en su sitio la ruta de "mi reserva" (`RUTA_MI_RESE
 - No cobra: la seña y el pago se **registran** (`POST :id/pago`); el cobro online con Mercado Pago
   y la devolución automática quedan para después (hoy "DEVUELTA" es un aviso al negocio).
 - No avisa por WhatsApp ni en la campanita del panel: solo email (`sendCustomEmail`, en STUB en
-  local). Los recordatorios del día anterior tampoco: van colgados del cron de las 22 h cuando se
-  hagan.
+  local).
+- El **recordatorio** de antes sale solo por email, si el negocio lo eligió en la config
+  (`recordatorioCanal` = `EMAIL`, `recordatorioHoras` de 1 a 72; por defecto `NINGUNO`, y un alta
+  nueva de Turnos arranca con `EMAIL`). Lo manda `ReservasRecordatoriosService` desde el disparo de
+  cada 5 minutos: una vez por reserva confirmada con email (`recordatorioEnviadoEn`), y otra vez si
+  se reprograma. `WHATSAPP` existe en la base pero `PUT config` lo rechaza hasta que esté.
 - No crea negocios de Turnos/Alquileres/Gimnasio: el alta real los muestra como "Próximamente".
   La config se crea desde el panel (`PUT config`).
 

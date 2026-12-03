@@ -497,6 +497,8 @@ export class ReservasService {
             where: { id: r.id, businessId, estado: { in: ['CONFIRMADA', 'PENDIENTE'] }, ...(cambio.version ? { version: cambio.version } : {}) },
             data: {
               recursoId, inicio: p.inicio, fin: p.fin, fecha: p.fecha, version: { increment: 1 },
+              // Horario nuevo, recordatorio nuevo (ReservasRecordatoriosService).
+              recordatorioEnviadoEn: null,
               ...(o.actor === 'CLIENTE' ? { reprogramaciones: { increment: 1 } } : {}),
               ...(precioNuevo !== null ? { precio: precioNuevo, sena: p.sena } : {}),
             },

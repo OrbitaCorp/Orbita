@@ -4820,4 +4820,55 @@ ${comoQuedo('alquileres', ['Precios por horario, en el panel real · 1280', 'can
       'apps/web/src/modules/turnos/datos/__tests__/mensajes.test.ts:17',
     ],
   }),
+  entrada({
+    modulo: 'turnos', fecha: F03D, slug: 'recordatorio-por-email', tipo: 'tarea', quien: 'Mateo',
+    titulo: 'Recordatorio automático por email, a elección del negocio',
+    foco: 'El negocio elige en Recordatorios y mensajes si quiere recordatorio y por dónde: sin recordatorio o por email (gratis), y cuántas horas antes. WhatsApp aparece explicado y todavía no se elige: pide conectar el número y una tarjeta en Meta. La API manda el email sola, una vez por turno confirmado. Lleva una migración.',
+    que: `Fuera del plan: pedido de Mateo del 03/12 ("los recordatorios por WhatsApp pueden ser opcionales; en configuración, si quiere recordar por WhatsApp o por email"). Es la base de los recordatorios por WhatsApp.
+
+**Cómo se elige.** Recordatorios y mensajes → Recordatorio automático.
+
+- **Sin recordatorio.**
+- **Por email,** con cuándo sale: 2 días, 24, 12, 3 o 2 horas antes.
+- **Por WhatsApp:** dice "Próximamente" y qué pide (conectar el WhatsApp Business del negocio y cargar una tarjeta en Meta, que cobra cada mensaje).
+
+Se guarda en la config del motor: \`recordatorioCanal\` y \`recordatorioHoras\`. Es del motor compartido, así que Alquileres y Gimnasio lo pueden usar igual. La API rechaza WhatsApp hasta que esté.
+
+**Cómo sale.** Lo manda la API desde el disparo de cada 5 minutos que ya existe, sin un trabajo nuevo de Cloud Scheduler.
+
+- **A quién:** solo a reservas confirmadas, a quien dejó email, dentro de las horas elegidas.
+- **Una sola vez:** cada reserva se reclama antes de mandar (\`recordatorioEnviadoEn\`), así dos corridas a la vez no mandan dos.
+- **Reservada sobre la hora:** no se le manda, porque acaba de recibir la confirmación.
+- **Si se reprograma:** el recordatorio vuelve a salir para el horario nuevo.
+- **El email:** dice qué, cuándo y dónde, y lleva el enlace para cancelar o cambiar. En psicología no nombra el servicio, como los demás.
+
+**Valores por defecto.** Los negocios que ya existen quedan sin recordatorio: nadie empieza a recibir emails sin que el dueño lo elija. Un alta nueva de Turnos arranca con el recordatorio por email.
+
+**Migración \`20261203120000_reservas_recordatorio\`:**
+
+- **La config:** suma el canal (\`NINGUNO\` por defecto) y las horas (24 por defecto).
+- **La reserva:** suma cuándo salió su recordatorio.
+- **Índice:** por estado e inicio.
+
+Aplicada en dev. Va en producción antes de desplegar la API.
+
+**Probado:**
+
+- **Unitarios:** 10 de la API y 5 del panel. Cubren qué reservas se buscan, que se reclamen antes de mandar, una reclamada por otra corrida, la reservada sobre la hora, el email, que WhatsApp se rechaza y el disparo de cada 5 minutos aunque falle. En el panel, la tarjeta y lo que guarda.
+- **Contra la API local y la base de dev,** con un negocio creado para la prueba y borrado al final: 14 chequeos. Sale solo el que corresponde (no el de otro horario, sin email, pendiente, pasado ni reservado sobre la hora). La corrida siguiente no repite, tres corridas a la vez mandan uno solo y, al reprogramar, sale de nuevo.
+- **Falta:** verlo en el navegador y que llegue un email real (en local el correo es simulado).
+
+**Lo que sigue:** el recordatorio por WhatsApp. Usa la conexión de WhatsApp Business que ya existe en Tienda (Órbita es Tech Provider) y necesita plantillas aprobadas por Meta en la cuenta de cada negocio. Después, Orbi atendiendo los WhatsApp de un negocio de Turnos.`,
+    archivos: [
+      'apps/api/src/reservas/reservas-recordatorios.service.ts:38',
+      'apps/api/prisma/migrations/20261203120000_reservas_recordatorio/migration.sql:6',
+      'apps/api/src/reservas/reservas-avisos.service.ts:156',
+      'apps/api/src/reservas/reservas-catalogo.service.ts:71',
+      'apps/api/src/reservas/reservas.service.ts:501',
+      'apps/api/src/internal-cron/internal-cron.controller.ts:268',
+      'apps/api/src/onboarding/onboarding.service.ts:484',
+      'apps/web/src/modules/turnos/admin/configuracion/Mensajes.tsx:375',
+      'apps/api/test/unit/reservas-recordatorios.unit-spec.ts:27',
+    ],
+  }),
 ]

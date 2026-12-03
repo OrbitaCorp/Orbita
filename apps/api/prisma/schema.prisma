@@ -3968,6 +3968,12 @@ model MarketingVideoComentario {
 // - Toda transición de estado es compare-and-set sobre (id, businessId,
 //   estado actual, version): la segunda de dos acciones simultáneas recibe 409.
 
+enum ReservaRecordatorioCanal {
+  NINGUNO
+  EMAIL
+  WHATSAPP
+}
+
 enum ReservaModulo {
   TURNOS
   ALQUILERES
@@ -4053,6 +4059,10 @@ model ReservaConfig {
   /// Horario semanal por defecto de los recursos sin horario propio:
   /// { "1": [[540, 780], [900, 1200]], … } con 0 = domingo y minutos desde las 00:00 de Argentina.
   horario                   Json
+  /// Recordatorio automático antes de cada reserva confirmada: por dónde sale (NINGUNO = no se manda) y cuántas horas antes.
+  /// WHATSAPP todavía no se puede elegir (la API lo rechaza): necesita la cuenta de WhatsApp del negocio y plantillas aprobadas.
+  recordatorioCanal         ReservaRecordatorioCanal @default(NINGUNO) @map("recordatorio_canal")
+  recordatorioHoras         Int                      @default(24) @map("recordatorio_horas")
   /// Lo propio de cada módulo que el motor no interpreta (formas de pago, plantillas de mensajes…).
   /// Lo que esté adentro de `publico` es lo único que ve el sitio: { "publico": { "alias": "…" } }.
   datos                     Json?
@@ -4195,6 +4205,8 @@ model Reserva {
   canceladaPor      ReservaActor? @map("cancelada_por")
   motivoCancelacion String?       @map("motivo_cancelacion") @db.VarChar(300)
   reprogramaciones  Int           @default(0)
+  /// Cuándo salió el recordatorio automático (ReservasRecordatoriosService). Al reprogramar vuelve a null.
+  recordatorioEnviadoEn DateTime? @map("recordatorio_enviado_en")
 
   /// La manda quien reserva (un uuid por intento): repetir el pedido devuelve la misma reserva.
   claveIdempotencia String?  @map("clave_idempotencia") @db.VarChar(80)
@@ -4218,6 +4230,7 @@ model Reserva {
   @@index([estado, retenidaHasta])
   @@index([clienteId])
   @@index([cuentaId, inicio])
+  @@index([estado, inicio])
   @@map("reservas")
 }
 

@@ -32,6 +32,14 @@ describe('el número para WhatsApp', () => {
   })
 })
 
+describe('el recordatorio en la config', () => {
+  it('se guarda en sus columnas, sin tocar datos', async () => {
+    guardarConfig.mockClear()
+    await origenApi.mensajes!.recordatorio({ canal: 'EMAIL', horas: 12 })
+    expect(guardarConfig).toHaveBeenCalledWith({ modulo: 'TURNOS', recordatorioCanal: 'EMAIL', recordatorioHoras: 12 })
+  })
+})
+
 describe('las plantillas', () => {
   it('cada estado del turno tiene la suya; uno en curso usa la del confirmado', () => {
     expect(PLANTILLAS.map(p => p.id)).toEqual(['pendiente', 'confirmado', 'completado', 'ausente', 'cancelado'])
@@ -88,21 +96,37 @@ describe('la ventana de WhatsApp', () => {
 })
 
 describe('Recordatorios y mensajes en un negocio real', () => {
-  const pantalla = (real: boolean) => texto(renderToStaticMarkup(createElement(Mensajes, {
+  const pantalla = (real: boolean, canal: 'NINGUNO' | 'EMAIL' = 'EMAIL') => texto(renderToStaticMarkup(createElement(Mensajes, {
     rubro: rubroPorKey('barberia'), avisar: () => {}, turnosHoy: [], nombreDe: () => 'Ana', onAbrir: () => {},
-    ...(real ? { real: { negocio: 'Barbería Norte', plantillas: { confirmado: 'Te esperamos, {nombre}' }, servicio: 'Fade', enlaceReserva: () => 'https://norte.example/reserva', onGuardar: async () => {} } } : {}),
+    ...(real ? { real: {
+      negocio: 'Barbería Norte', plantillas: { confirmado: 'Te esperamos, {nombre}' }, servicio: 'Fade', enlaceReserva: () => 'https://norte.example/reserva', onGuardar: async () => {},
+      recordatorio: { canal, horas: 24 }, onRecordatorio: async () => {},
+    } } : {}),
   })))
 
-  it('dice lo que pasa de verdad: emails solos, WhatsApp desde el turno, sin recordatorios automáticos', () => {
+  it('dice lo que pasa de verdad: el recordatorio por email, los otros emails y WhatsApp desde el turno', () => {
     const t = pantalla(true)
-    expect(t).toContain('Qué les llega solo')
-    expect(t).toContain('Los recordatorios automáticos todavía no están')
+    expect(t).toContain('Recordatorio automático')
+    expect(t).toContain('Además, Órbita les manda un email cuando reservan')
     for (const p of PLANTILLAS) expect(t).toContain(p.titulo)
     for (const demo of ['Verificado', 'Mensajes automáticos', 'salió ayer', 'Número que envía', 'prendidos']) expect(t).not.toContain(demo)
   })
 
   it('abre con la plantilla del recordatorio y muestra la guardada por el dueño', () => {
     expect(pantalla(true)).toContain('Te esperamos, Ana')
+  })
+
+  it('el recordatorio se elige: sin él o por email (con cuándo sale); WhatsApp se explica y todavía no se elige', () => {
+    const conEmail = pantalla(true, 'EMAIL')
+    for (const op of ['Sin recordatorio', 'Por email', 'Por WhatsApp', 'Próximamente', 'cargar una tarjeta en Meta', 'Cuándo sale', '24 h antes', '2 días antes']) expect(conEmail).toContain(op)
+    expect(pantalla(true, 'NINGUNO')).not.toContain('Cuándo sale')
+    const h = renderToStaticMarkup(createElement(Mensajes, {
+      rubro: rubroPorKey('barberia'), avisar: () => {}, turnosHoy: [], nombreDe: () => 'Ana', onAbrir: () => {},
+      real: { negocio: 'N', plantillas: {}, enlaceReserva: () => '', onGuardar: async () => {}, recordatorio: { canal: 'EMAIL', horas: 24 }, onRecordatorio: async () => {} },
+    }))
+    expect(h.match(/role="radio"/g)).toHaveLength(2)
+    expect(h).toMatch(/aria-checked="true"[^>]*>.{0,40}Por email/)
+    expect(h).toContain('aria-disabled="true"')
   })
 
   it('la demo sigue con sus mensajes automáticos', () => {

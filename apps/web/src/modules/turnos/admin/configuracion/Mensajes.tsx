@@ -18,6 +18,7 @@ import { Encabezado, SecCard, Switch, Selector, Chip, FilaSwitch, Campo, BotonBo
 import { BarraGuardar, useBorrador } from '@/design-system/reservas/piezas'
 import { vozDe, iniciales, subdominioDe, cap, type Voz } from './datos'
 import { PLANTILLAS, VARIABLES as VARIABLES_WA, plantillasDeFabrica, type Plantilla, type Plantillas } from '@/modules/turnos/datos/mensajes'
+import type { Recordatorio } from '@/modules/turnos/datos/origen'
 
 type Canal = 'wa' | 'email'
 interface Mensaje { id: string; on: boolean; canales: Canal[]; cuando: string; texto: string }
@@ -74,6 +75,14 @@ const CSS = `
   @media (max-width: 480px) { .tuc-hoy { grid-template-columns: minmax(0, 1fr); } }
   /* Los canales van a la par del selector de "Cuándo": 42 px como el campo, 46 en celular (también el campo crece). */
   .rv-chip.tuc-canal { min-height: 42px; }
+  /* Por dónde sale el recordatorio (negocio real): una opción por renglón, elegida con borde y fondo del acento. */
+  .tuc-canales { display: grid; gap: 8px; }
+  .tuc-canal-op { display: flex; flex-direction: column; gap: 2px; width: 100%; min-height: 44px; padding: 11px 14px; text-align: left; font: inherit; border-radius: var(--rv-r-sm); border: 1px solid var(--color-border); background: var(--color-bg); color: var(--color-body); cursor: pointer; }
+  .tuc-canal-op b { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: var(--color-text); }
+  .tuc-canal-op span { font-size: 12.5px; color: var(--color-muted); line-height: 1.45; }
+  .tuc-canal-op[aria-checked='true'] { border-color: var(--color-primary); background: var(--color-primary-bg); }
+  .tuc-canal-op:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+  .tuc-canal-op[aria-disabled='true'] { cursor: default; background: var(--color-surface); }
   @media (max-width: 768px) { .rv-chip.tuc-canal { min-height: 46px; } }
 `
 
@@ -90,6 +99,9 @@ interface Props extends PropsTab {
     servicio?: string
     enlaceReserva: () => string
     onGuardar: (p: Partial<Plantillas>) => Promise<void>
+    /** El recordatorio automático guardado y cómo cambiarlo. */
+    recordatorio: Recordatorio
+    onRecordatorio: (r: Recordatorio) => Promise<void>
   }
 }
 
@@ -291,12 +303,16 @@ function BurbujaWA({ texto, ejemplo, negocio, firma }: { texto: string; ejemplo:
 
 // ─── Negocio real ────────────────────────────────────────────────────────────
 
+/** "24 h" o "2 días". */
+const horasTxt = (h: number) => (h >= 48 && h % 24 === 0 ? `${h / 24} días` : `${h} h`)
+
 const ICONO: Record<Plantilla, LucideIcon> = { pendiente: Clock, confirmado: BellRing, completado: CircleCheck, ausente: UserX, cancelado: CalendarX2 }
 
 function MensajesReal({ rubro, avisar, turnosHoy, nombreDe, onAbrir, real }: Props & { real: NonNullable<Props['real']> }) {
   const voz = vozDe(rubro)
   const fabrica = plantillasDeFabrica()
   const b = useBorrador<Plantillas>(() => ({ ...fabrica, ...real.plantillas }))
+  const r = useBorrador<Recordatorio>(() => real.recordatorio)
   const [abierto, setAbierto] = useState<Plantilla | null>('confirmado')
   const [guardando, setGuardando] = useState(false)
   const ejemplo: Record<string, string> = {
@@ -310,8 +326,21 @@ function MensajesReal({ rubro, avisar, turnosHoy, nombreDe, onAbrir, real }: Pro
 
   const guardar = async () => {
     // Solo van las que cambió el dueño: si mañana cambia un texto de fábrica, le llega a quien no tocó el suyo.
-    const cambiadas = Object.fromEntries(PLANTILLAS.map(p => p.id).filter(id => b.v[id].trim() && b.v[id] !== fabrica[id]).map(id => [id, b.v[id]])) as Partial<Plantillas>
     setGuardando(true)
+    if (r.cambiado) {
+      try { await real.onRecordatorio(r.v) } catch (e) {
+        setGuardando(false)
+        avisar('No se guardó el recordatorio', e instanceof Error && e.message ? e.message : 'Probá de nuevo en un rato.')
+        return
+      }
+      r.guardar()
+    }
+    if (!b.cambiado) {
+      setGuardando(false)
+      avisar('Recordatorio guardado', r.v.canal === 'EMAIL' ? `Sale ${horasTxt(r.v.horas)} antes de cada ${voz.turno} confirmado, a quien dejó su email.` : 'No se manda ningún recordatorio.')
+      return
+    }
+    const cambiadas = Object.fromEntries(PLANTILLAS.map(p => p.id).filter(id => b.v[id].trim() && b.v[id] !== fabrica[id]).map(id => [id, b.v[id]])) as Partial<Plantillas>
     try { await real.onGuardar(cambiadas) } catch (e) {
       setGuardando(false)
       avisar('No se guardaron los mensajes', e instanceof Error && e.message ? e.message : 'Probá de nuevo en un rato.')
@@ -343,10 +372,26 @@ function MensajesReal({ rubro, avisar, turnosHoy, nombreDe, onAbrir, real }: Pro
           </div>
         </SecCard>
 
-        <SecCard titulo="Qué les llega solo" Icon={Mail} bajada="Por email, a quien lo dejó al reservar.">
-          <p className="rv-ayuda" style={{ margin: 0 }}>
-            Órbita les manda un email cuando reservan, cuando confirmás, cuando cambia el horario y cuando se cancela, con el link para ver o cambiar su {voz.turno}. Los recordatorios automáticos todavía no están: mientras tanto, le escribís por WhatsApp desde el {voz.turno}.
-          </p>
+        <SecCard titulo="Recordatorio automático" Icon={BellRing} bajada={`Le llega solo antes de cada ${voz.turno} confirmado, con el link para cancelar o cambiar. Es lo que más ausencias evita.`}>
+          <div role="radiogroup" aria-label="Por dónde sale el recordatorio" className="tuc-canales">
+            {([
+              ['NINGUNO', 'Sin recordatorio', `Cada ${voz.cliente} se acuerda solo.`],
+              ['EMAIL', 'Por email', 'Gratis. A quien dejó su email al reservar.'],
+            ] as const).map(([id, titulo, ayuda]) => (
+              <button key={id} type="button" role="radio" aria-checked={r.v.canal === id} onClick={() => r.set('canal', id)} className="tuc-canal-op">
+                <b>{titulo}</b><span>{ayuda}</span>
+              </button>
+            ))}
+            <div className="tuc-canal-op" aria-disabled="true">
+              <b>Por WhatsApp <Chip>Próximamente</Chip></b>
+              <span>Desde tu número. Pide conectar tu WhatsApp Business y cargar una tarjeta en Meta, que cobra cada mensaje.</span>
+            </div>
+          </div>
+          {r.v.canal === 'EMAIL' && (
+            <Selector label="Cuándo sale" valor={r.v.horas} onChange={x => r.set('horas', x)} style={{ marginTop: 14, marginBottom: 0, maxWidth: 260 }}
+              opciones={[48, 24, 12, 3, 2].map(h => ({ id: h, label: `${horasTxt(h)} antes` }))} />
+          )}
+          <p className="rv-ayuda" style={{ margin: '12px 0 0' }}>Además, Órbita les manda un email cuando reservan, cuando confirmás, cuando cambia el horario y cuando se cancela.</p>
         </SecCard>
 
         <div className="rv-entre" style={{ margin: '8px 2px 0' }}>
@@ -361,7 +406,7 @@ function MensajesReal({ rubro, avisar, turnosHoy, nombreDe, onAbrir, real }: Pro
       </div>
 
       {/* Como Horarios: con un motivo, el botón de guardar queda apagado y se dice por qué. */}
-      <BarraGuardar cambiado={b.cambiado} onDescartar={b.descartar} onGuardar={() => { void guardar() }}
+      <BarraGuardar cambiado={b.cambiado || r.cambiado} onDescartar={() => { b.descartar(); r.descartar() }} onGuardar={() => { void guardar() }}
         motivo={guardando ? 'Guardando…' : vacio ? `“${vacio.titulo}” no puede quedar vacío.` : undefined} />
     </div>
   )

@@ -155,6 +155,8 @@ export const origenApi: OrigenTurnos = {
       reloj: { hoy, minutos },
       senaPct: config.senaPorcentaje,
       mensajes: leerDatos(config.datos).turnos.mensajes,
+      // Una API anterior no lo manda: sin recordatorio, que es lo que hace.
+      recordatorio: { canal: config.recordatorioCanal ?? 'NINGUNO', horas: config.recordatorioHoras ?? 24 },
     }
   },
   async resumen(desde, hasta) {
@@ -281,6 +283,7 @@ export const origenApi: OrigenTurnos = {
       const config = await configApi()
       await panel.guardarConfig({ modulo: 'TURNOS', datos: conCambios(config.datos, { turnos: { mensajes: plantillas } }) })
     },
+    recordatorio: async ({ canal, horas }) => { await panel.guardarConfig({ modulo: 'TURNOS', recordatorioCanal: canal, recordatorioHoras: horas }) },
   },
   equipo: {
     async guardar(personas, roles) {

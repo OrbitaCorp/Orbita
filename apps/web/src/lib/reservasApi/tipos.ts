@@ -10,6 +10,8 @@ export type Origen = 'TIENDA' | 'PANEL'
 export type Actor = 'CLIENTE' | 'NEGOCIO' | 'SISTEMA'
 export type Confirmacion = 'AUTOMATICA' | 'MANUAL'
 export type EstadoEspera = 'ESPERANDO' | 'TOMADA' | 'CANCELADA'
+/** Por dónde sale el recordatorio automático. WHATSAPP todavía no se puede elegir (la API lo rechaza). */
+export type CanalRecordatorio = 'NINGUNO' | 'EMAIL' | 'WHATSAPP'
 export type MetodoDePago = 'EFECTIVO' | 'TRANSFERENCIA' | 'TARJETA' | 'MERCADOPAGO' | 'OTRO'
 export type SenaAlCancelar = 'DEVUELTA' | 'PERDIDA' | 'SIN_SENA'
 
@@ -51,6 +53,9 @@ export interface Config {
   horario: HorarioSemanal
   /** Lo propio de cada módulo: el motor lo guarda sin interpretar. Lo que esté en `publico` lo ve el sitio. */
   datos?: Record<string, unknown> | null
+  /** El recordatorio automático antes de cada reserva confirmada. Opcional: una API anterior no lo manda. */
+  recordatorioCanal?: CanalRecordatorio
+  recordatorioHoras?: number
 }
 
 /** Lo que el sitio público ve de la config. */

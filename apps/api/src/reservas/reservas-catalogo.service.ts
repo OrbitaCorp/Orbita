@@ -16,7 +16,7 @@ import { tomarRecurso, TRANSACCION_CON_CANDADO } from './candado';
 const CAMPOS_CONFIG = [
   'activo', 'confirmacion', 'retencionMinutos', 'anticipacionMinimaMinutos', 'anticipacionMaximaDias', 'cancelacionHastaHoras',
   'reprogramacionHastaHoras', 'reprogramacionesMaximas', 'senaPorcentaje', 'senaReembolsable', 'maximoActivasPorCliente',
-  'listaDeEspera', 'margenMinutos', 'horario', 'datos',
+  'listaDeEspera', 'margenMinutos', 'horario', 'datos', 'recordatorioCanal', 'recordatorioHoras',
 ];
 const CAMPOS_RECURSO = ['nombre', 'descripcion', 'tipo', 'cupo', 'duracionMinutos', 'pasoMinutos', 'margenMinutos', 'maximoSeguidos', 'precio', 'horario', 'datos', 'memberId', 'orden', 'activo'];
 const CAMPOS_SERVICIO = ['nombre', 'descripcion', 'duracionMinutos', 'precio', 'reservableOnline', 'recursoIds', 'orden', 'activo'];
@@ -67,6 +67,8 @@ export class ReservasCatalogoService {
 
   async guardarConfig(businessId: string, memberId: string, dto: UpsertConfigDto): Promise<ReservaConfig> {
     const antes = await this.config(businessId, dto.modulo);
+    // El canal existe en la base para cuando esté, pero hoy un recordatorio por WhatsApp no saldría: no se deja elegir.
+    if (dto.recordatorioCanal === 'WHATSAPP') throw new BadRequestException('Los recordatorios por WhatsApp todavía no están. Elegí email o ninguno.');
     if (dto.horario !== undefined) {
       const error = errorDeHorario(dto.horario);
       if (error) throw new BadRequestException(error);

@@ -72,7 +72,7 @@ import { aEstaHora, ahoraCorto, cuandoTxt, fechaLarga, indiceDia, libresPorTramo
 import { clientesDeLaAgenda, pagadoHastaInicial, plata, puedeDe, taparTelefono, type Pago, type Persona, type Rol, type VerComo } from '../datos/equipo'
 import { armarMensaje, plantillaDe, plantillasDeFabrica, type Plantillas } from '../datos/mensajes'
 import { mismosTurnos, pedirResumenes, resumenesDeAgenda, type AgendaLocal, type Resumenes } from '../datos/resumen'
-import { useDatosPanel, useOrigenTurnos, type DatosPanel, type FuenteAgenda } from '../datos/origen'
+import { useDatosPanel, useOrigenTurnos, type DatosPanel, type FuenteAgenda, type Recordatorio } from '../datos/origen'
 import { ahoraArgentina, type EnEspera } from '../datos/origen/mapear'
 import { seccionesVisibles, type Vista } from './secciones'
 
@@ -147,6 +147,7 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
   const [nuevos, setNuevos] = useState<string[]>([])
   // Las plantillas de WhatsApp que el dueño cambió (las demás, de fábrica): con la API, las de la config.
   const [plantillas, setPlantillas] = useState<Partial<Plantillas>>({})
+  const [recordatorio, setRecordatorio] = useState<Recordatorio>({ canal: 'NINGUNO', horas: 24 })
   // Con la API, la agenda que se volvió a traer después de la carga (ver "La agenda al día").
   const [agendaNueva, setAgendaNueva] = useState<FuenteAgenda | null>(null)
   if (carga.datos && carga.datos !== cargados) {
@@ -167,6 +168,7 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
     setNuevos([])
     setAgendaNueva(null)
     setPlantillas(carga.datos.mensajes ?? {})
+    setRecordatorio(carga.datos.recordatorio ?? { canal: 'NINGUNO', horas: 24 })
   }
   const agenda = agendaNueva ?? cargados?.agenda ?? null
   // Antes que cualquier cálculo de este render y de las pantallas: es idempotente.
@@ -420,6 +422,10 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
   const guardarMensajes = async (p: Partial<Plantillas>) => {
     await origen.mensajes?.guardar(p)
     setPlantillas(p)
+  }
+  const guardarRecordatorio = async (r: Recordatorio) => {
+    await origen.mensajes?.recordatorio(r)
+    setRecordatorio(r)
   }
   const escribirACliente = (c: Cliente) => setMensaje({
     titulo: `Escribirle a ${c.nombre.split(' ')[0]}`, para: c.nombre, telefono: tieneTelefono(c.telefono) ? c.telefono : undefined,
@@ -793,7 +799,7 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
           {vista === 'reglas' && <Reservas {...config} servicios={serviciosActivos} />}
           {vista === 'mensajes' && (
             <Mensajes {...config} turnosHoy={turnos} nombreDe={nombreDe} onAbrir={abrir}
-              real={origen.mensajes ? { negocio, plantillas, servicio: serviciosActivos[0]?.nombre, enlaceReserva, onGuardar: guardarMensajes } : undefined} />
+              real={origen.mensajes ? { negocio, plantillas, servicio: serviciosActivos[0]?.nombre, enlaceReserva, onGuardar: guardarMensajes, recordatorio, onRecordatorio: guardarRecordatorio } : undefined} />
           )}
           {vista === 'pagos' && <Pagos {...config} real={!enDemo} senas={senasPendientes} nombreDe={nombreDe} onAbrir={abrir} onRegistrar={registrarSena} onIr={ir} />}
           {vista === 'configuracion' && tab === 'negocio' && <Negocio {...config} />}
