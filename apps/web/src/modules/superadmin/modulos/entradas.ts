@@ -183,6 +183,7 @@ const F28N = '2026-11-28'
 const F30N = '2026-11-30'
 // Martes 01/12: canchas C3 (precios por horario) y las fotos.
 const F01D = '2026-12-01'
+const F03D = '2026-12-03'
 
 export const ENTRADAS: Entrada[] = [
   // ─── Transversal · la sección Módulos ───────────────────────────────────────
@@ -4702,6 +4703,51 @@ ${comoQuedo('alquileres', ['Precios por horario, en el panel real · 1280', 'can
       'apps/api/src/reservas/dominio/ocupacion.spec.ts:10',
       'apps/web/src/modules/turnos/datos/__tests__/resumen.test.ts:64',
       'apps/web/src/modules/turnos/admin/__tests__/resumen.test.ts:33',
+    ],
+  }),
+  entrada({
+    modulo: 'turnos', fecha: F03D, slug: 'sin-restos-de-la-demo', tipo: 'tarea', quien: 'Mateo',
+    titulo: 'Las secciones conectadas del panel ya no muestran nada de la demo',
+    foco: 'En un negocio real, Reglas de reserva, Pagos, los avisos de cada turno, la campanita y los servicios pausados ya no toman datos del navegador de la demo ni prometen lo que el negocio no tiene (cobro con Mercado Pago, avisos por WhatsApp, recordatorios, beneficios de cuenta). Lo que sigue siendo demo está en secciones sin conectar, anotado abajo.',
+    que: `Tarea del 03/12 del plan. Sin cambios en la API.
+
+**Lo que tenía de la demo un negocio real, y cómo queda:**
+
+- **Reglas de reserva:**
+  - Lo que el negocio nunca guardó (la política de cancelación, la cuenta) se completaba con lo que hubiera quedado en ese navegador desde la demo. Ahora toma los valores de fábrica.
+  - El ejemplo de la seña y la vista previa usaban un servicio y unos días de ejemplo. Ahora usan sus servicios y la fecha de hoy.
+  - Ya no promete lo que no tiene: la seña "se coordina con el negocio" en lugar de pagarse con Mercado Pago, la confirmación manual llega "por email" en lugar de por WhatsApp, y se cambia desde el email de confirmación porque todavía no hay recordatorios.
+  - La tarjeta de cuenta y beneficios (bienvenida, sellos, promos) pasa a decir lo que hay: se reserva sin registrarse, y quien quiera usa la cuenta de la tienda y ve sus turnos en "Mis turnos".
+  - El texto de la política para copiar dice lo mismo.
+- **Pagos:** quedan las señas por cobrar, que son reales. Mercado Pago "conectado", los medios de pago y un CBU de ejemplo eran de la demo y no se guardaban; en su lugar se explica cómo se cobra hoy. El cobro online lo decide Ale.
+- **"Le avisamos a…":** al confirmar, mover, cancelar o dar un lugar de la lista de espera, el panel decía que se le avisó al cliente. La API avisa solo por email, y solo si lo dejó. Ahora el aviso dice cuál de los dos casos es ("Le avisamos por email" o "No dejó email: avisale vos").
+- **La campanita** decía "Turno nuevo" por cualquier turno tocado en el panel (confirmado, movido). Ahora solo por los que se dieron ahí: a mano o desde la lista de espera.
+- **Servicios pausados:** si en ese navegador se había pausado un servicio de la demo con el mismo nombre, el panel real lo mostraba pausado. Ahora eso es solo de la demo.
+
+**La demo no cambia.** Sigue igual, con sus datos de ejemplo.
+
+**Probado:**
+
+- **Unitarios:** 6 nuevos. Dibujan Reglas y Pagos como los ve un negocio real y como los ve la demo, y prueban que cada turno y cada persona en espera digan si dejaron email. Se actualizaron 2 que ya existían.
+- **Revisión:** tipos y ESLint de \`modules/turnos\` sin errores. Quedan 14 avisos por usar \`<img>\`.
+- **Falta verlo en el navegador.**
+
+**Lo que sigue siendo demo en un negocio real** (secciones sin conectar todavía):
+
+- **Para esta semana y la que viene:** Recordatorios y mensajes (07/12; el WhatsApp se simula), Ganancias (09/12; cálculos en el panel) y Clientes (10/12; la ficha se arma con las reservas, pero lo que se agrega a mano no se guarda).
+- **Configuración:** Negocio, Apariencia, Dominio y Suscripción no guardan en el negocio. Sus avisos dicen "Demo".
+- **Avanzado:** usa el negocio de la demo.
+- **Equipo:** los roles, cómo cobra cada uno y la invitación esperan las cuentas del equipo.
+- **Reglas → Datos del paciente** (DNI, obra social): se guarda, pero el sitio todavía no los pide.`,
+    archivos: [
+      'apps/web/src/modules/turnos/admin/configuracion/Reservas.tsx:23',
+      'apps/web/src/modules/turnos/admin/configuracion/Pagos.tsx:7',
+      'apps/web/src/modules/turnos/admin/PanelTurnos.tsx:322',
+      'apps/web/src/modules/turnos/admin/PanelTurnos.tsx:145',
+      'apps/web/src/modules/turnos/admin/PanelTurnos.tsx:188',
+      'apps/web/src/modules/turnos/datos/negocio.ts:220',
+      'apps/web/src/modules/turnos/datos/origen/mapear.ts:411',
+      'apps/web/src/modules/turnos/admin/__tests__/sinDemo.test.ts:18',
     ],
   }),
 ]

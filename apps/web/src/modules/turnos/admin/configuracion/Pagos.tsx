@@ -3,6 +3,12 @@
 // y los medios de pago del local (eso no pasa por Órbita, pero se muestra en el
 // sitio para que el cliente llegue sabiendo). Conectar/desconectar es visual:
 // no hay OAuth.
+//
+// En un negocio real (03/12) queda solo lo que es de verdad: las señas por
+// cobrar, que salen de su agenda y se registran en la API. Mercado Pago, los
+// medios de pago y los datos para transferir son de la demo (no se guardan ni
+// llegan al sitio), así que no se muestran: en su lugar se dice cómo se cobra
+// hoy. El cobro online lo decide Ale.
 import { Wallet, Store, Banknote, ArrowLeftRight, CreditCard, QrCode, Landmark, CircleCheck, Unplug, PlugZap, Copy, Check, Coins, CalendarCog } from 'lucide-react'
 import { useState } from 'react'
 import { temaDe } from '@/modules/turnos/storefront/tema'
@@ -34,9 +40,11 @@ interface Props extends PropsTab {
   onAbrir: (t: TurnoAgenda) => void
   onRegistrar: (t: TurnoAgenda) => void
   onIr: (vista: string) => void
+  /** Un negocio real: solo las señas por cobrar; lo demás es de la demo. */
+  real?: boolean
 }
 
-export default function Pagos({ rubro, avisar, senas, nombreDe, onAbrir, onRegistrar, onIr }: Props) {
+export default function Pagos({ rubro, avisar, senas, nombreDe, onAbrir, onRegistrar, onIr, real = false }: Props) {
   const voz = vozDe(rubro)
   const t = temaDe(rubro)
   const b = useBorrador(() => ({
@@ -53,7 +61,7 @@ export default function Pagos({ rubro, avisar, senas, nombreDe, onAbrir, onRegis
     <div className="rv-pagina rv-pagina--form">
       <style>{CSS}</style>
       <Encabezado
-        rotulo="Reservas" titulo="Pagos" bajada={`Lo que falta cobrar y cómo te pagan tus ${voz.clientes}: online al reservar y en el local.`}
+        rotulo="Reservas" titulo="Pagos" bajada={real ? `Las señas que te faltan cobrar de tus ${voz.clientes}.` : `Lo que falta cobrar y cómo te pagan tus ${voz.clientes}: online al reservar y en el local.`}
         acciones={rubro.sena > 0 ? <span className="rv-chip rv-chip--aviso" role="status"><Coins size={13} aria-hidden /> <b className="rv-num">{senas.length}</b> seña{senas.length === 1 ? '' : 's'} por cobrar</span> : undefined}
       />
       <div className="rv-pila">
@@ -95,6 +103,11 @@ export default function Pagos({ rubro, avisar, senas, nombreDe, onAbrir, onRegis
           </SecCard>
         )}
 
+        {real ? (
+          <SecCard titulo="Cobro online" Icon={Wallet} bajada={`Todavía no se cobra al reservar: la seña la coordinás con cada ${voz.cliente} (en el local o por transferencia) y la registrás acá cuando te la pagan.`}>
+            <p className="rv-ayuda" style={{ margin: 0 }}>El sitio y el email de confirmación dicen cuánto es la seña y que se coordina con vos.</p>
+          </SecCard>
+        ) : (<>
         <SecCard titulo="Mercado Pago" Icon={Wallet} badge={v.conectado ? <Chip tono="ok"><CircleCheck size={12} aria-hidden />Conectado</Chip> : <Chip tono="aviso">Sin conectar</Chip>}
           bajada="Lo necesitás para cobrar señas o el turno completo al reservar. La plata va directo a tu cuenta.">
           {v.conectado ? (
@@ -147,9 +160,10 @@ export default function Pagos({ rubro, avisar, senas, nombreDe, onAbrir, onRegis
             <FilaSwitch titulo="Mandar estos datos en la confirmación" ayuda={`Así el ${voz.cliente} puede transferir la seña o el total antes de venir.`} on={v.mostrarDatos} onChange={x => b.set('mostrarDatos', x)} />
           </SecCard>
         )}
+        </>)}
       </div>
 
-      <BarraGuardar cambiado={b.cambiado} onDescartar={b.descartar} onGuardar={() => { b.guardar(); avisar('Pagos guardados', 'Es una demo: no se guardó nada de verdad.') }} />
+      {!real && <BarraGuardar cambiado={b.cambiado} onDescartar={b.descartar} onGuardar={() => { b.guardar(); avisar('Pagos guardados', 'Es una demo: no se guardó nada de verdad.') }} />}
     </div>
   )
 }

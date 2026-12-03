@@ -19,6 +19,13 @@
 // quien faltó y el tiempo para aceptar un lugar de la lista de espera (el
 // motor se lo da al primero en el acto). La seña de monto fijo no deja
 // guardar: el motor cobra en porcentaje.
+//
+// Con la API nada sale de la demo (03/12): lo que el negocio nunca guardó toma
+// los valores de fábrica, no lo que haya quedado en el navegador; el ejemplo
+// de la seña y la vista previa usan sus servicios y la fecha de hoy; y no se
+// promete lo que un negocio real todavía no tiene: la seña no se cobra online
+// (se coordina con el negocio), la confirmación llega por email y la cuenta de
+// clientes no tiene beneficios (es la de la tienda, con "Mis turnos").
 import { useEffect, useState, type ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import {
@@ -26,7 +33,10 @@ import {
   Timer, ShieldCheck, Eye, Clock, CircleCheck, Gift, UserRound, UserRoundCheck, BellRing, AlarmClock, ScrollText, Copy,
 } from 'lucide-react'
 import { esSalud, pesos, duracionTxt, horaTxt } from '@/modules/turnos/datos'
-import { beneficiosTxt, plazoTxt, politicaTxt, useNegocioDemo, type BeneficiosCuenta, type PoliticaReserva } from '@/modules/turnos/datos/negocio'
+import { BENEFICIOS_INICIALES, POLITICA_INICIAL, beneficiosTxt, plazoTxt, politicaTxt, useNegocioDemo, type BeneficiosCuenta, type PoliticaReserva } from '@/modules/turnos/datos/negocio'
+import { DIAS } from '@/modules/turnos/datos'
+import { AHORA as AHORA_PANEL } from '@/modules/turnos/horario'
+import { fechaDe, indiceDia } from '@/modules/turnos/datos/agenda'
 import { temaDe } from '@/modules/turnos/storefront/tema'
 import { Encabezado, SecCard, Segmentado, Selector, Campo, Dos, FilaSwitch, Divisor, BotonBorde, Rotulo, OpcionTarjeta, Vacio, type PropsTab } from './ui'
 import { BarraGuardar, useBorrador } from '@/design-system/reservas/piezas'
@@ -78,13 +88,20 @@ interface Reglas {
   obraSocial: boolean; dni: boolean; motivo: boolean
 }
 
-export default function Reservas(props: PropsTab) {
+/** Un servicio para el ejemplo de la seña y la vista previa. */
+interface ServicioEjemplo { nombre: string; precio: number; duracion: number }
+type PropsReglas = PropsTab & {
+  /** Con la API: los servicios activos del negocio. Sin ellos, los de ejemplo del rubro. */
+  servicios?: ServicioEjemplo[]
+}
+
+export default function Reservas(props: PropsReglas) {
   const { reglas } = useOrigenTurnos()
   return reglas ? <ReservasApi {...props} reglas={reglas} /> : <FormReglas {...props} />
 }
 
 /** Con la API: trae las reglas guardadas antes de mostrar el formulario. */
-function ReservasApi({ reglas, ...props }: PropsTab & { reglas: EscrituraReglas }) {
+function ReservasApi({ reglas, ...props }: PropsReglas & { reglas: EscrituraReglas }) {
   const { rubro } = props
   const [estado, setEstado] = useState<{ guardadas: { reglas: ReglasApi; extras: Partial<ExtrasReglas> } | null; error: string | null }>({ guardadas: null, error: null })
   const [vuelta, setVuelta] = useState(0)
@@ -110,7 +127,7 @@ function ReservasApi({ reglas, ...props }: PropsTab & { reglas: EscrituraReglas 
   return <FormReglas {...props} api={{ reglas, guardadas: estado.guardadas }} />
 }
 
-function FormReglas({ rubro, avisar, api }: PropsTab & { api?: { reglas: EscrituraReglas; guardadas: { reglas: ReglasApi; extras: Partial<ExtrasReglas> } } }) {
+export function FormReglas({ rubro, avisar, servicios, api }: PropsReglas & { api?: { reglas: EscrituraReglas; guardadas: { reglas: ReglasApi; extras: Partial<ExtrasReglas> } } }) {
   const voz = vozDe(rubro)
   const salud = esSalud(rubro)
   const b = useBorrador<Reglas>(() => ({
@@ -126,7 +143,8 @@ function FormReglas({ rubro, avisar, api }: PropsTab & { api?: { reglas: Escritu
     ...(api ? reglasDeExtras(api.guardadas.extras) : {}),
   }))
   const v = b.v
-  const ejemplo = rubro.servicios.find(s => s.precio > 0) ?? rubro.servicios[0]
+  const propios = api ? servicios ?? [] : []
+  const ejemplo: ServicioEjemplo = propios.find(s => s.precio > 0) ?? propios[0] ?? rubro.servicios.find(s => s.precio > 0) ?? rubro.servicios[0]
   const senaMonto = v.senaTipo === 'pct' ? Math.round(ejemplo.precio * v.senaPct / 100 / 100) * 100 : Number(v.senaFijo) || 0
   const grillas = [15, 30, 60]
 
@@ -140,8 +158,8 @@ function FormReglas({ rubro, avisar, api }: PropsTab & { api?: { reglas: Escritu
     if (!api) return null
     const { extras, reglas: guardadas } = api.guardadas
     return {
-      cuentas: extras.cuentas ?? demo.cuentas,
-      politica: { ...demo.politica, cancelaHasta: guardadas.cancelaHasta, ...(extras.tolerancia !== undefined ? { tolerancia: extras.tolerancia } : {}), ...(extras.senaFueraDePlazo ? { senaFueraDePlazo: extras.senaFueraDePlazo } : {}) },
+      cuentas: extras.cuentas ?? BENEFICIOS_INICIALES,
+      politica: { ...POLITICA_INICIAL, cancelaHasta: guardadas.cancelaHasta, ...(extras.tolerancia !== undefined ? { tolerancia: extras.tolerancia } : {}), ...(extras.senaFueraDePlazo ? { senaFueraDePlazo: extras.senaFueraDePlazo } : {}) },
     }
   })
   const cuentasGuardadas = baseApi?.cuentas ?? demo.cuentas
@@ -157,7 +175,7 @@ function FormReglas({ rubro, avisar, api }: PropsTab & { api?: { reglas: Escritu
   const politica = politicaBorrador ?? politicaGuardada
   const politicaDirty = politicaBorrador !== null && JSON.stringify(politicaBorrador) !== JSON.stringify(politicaGuardada)
   const ponerPolitica = (cambio: Partial<PoliticaReserva>) => setPoliticaBorrador({ ...politica, ...cambio })
-  const textos = politicaTxt(politica)
+  const textos = politicaTxt(politica, { real: !!api })
   const copiarPolitica = () => {
     const texto = `Cambios y cancelaciones\n${textos.cambios}\n\nLlegadas tarde\n${textos.tarde}`
     navigator.clipboard?.writeText(texto).then(() => avisar('Política copiada', 'Pegala donde quieras: WhatsApp, Instagram o un cartel.'), () => avisar('No se pudo copiar', 'Seleccioná el texto y copialo a mano.'))
@@ -224,6 +242,17 @@ function FormReglas({ rubro, avisar, api }: PropsTab & { api?: { reglas: Escritu
             </div>
           </SecCard>
 
+          {api ? (
+            <SecCard titulo={`Cuenta de ${voz.clientes}`} Icon={UserRound} bajada="Para reservar nunca hace falta registrarse.">
+              <div className="tuc-sinreg">
+                <UserRoundCheck size={18} strokeWidth={1.8} aria-hidden />
+                <div>
+                  <strong>Se reserva sin registrarse</strong>
+                  <span>Alcanza con el nombre y el celular. Quien quiera entra con la misma cuenta de tu tienda y ve sus {voz.turnos} en “Mis turnos”.</span>
+                </div>
+              </div>
+            </SecCard>
+          ) : (
           <SecCard titulo={`Cuenta de ${voz.clientes} y beneficios`} Icon={Gift} bajada="Para reservar nunca hace falta registrarse. La cuenta es opcional y sirve para premiar a quien vuelve.">
             <div className="tuc-sinreg">
               <UserRoundCheck size={18} strokeWidth={1.8} aria-hidden />
@@ -240,6 +269,7 @@ function FormReglas({ rubro, avisar, api }: PropsTab & { api?: { reglas: Escritu
               <FilaSwitch Icon={BellRing} titulo="Promos por WhatsApp" ayuda="Les avisás primero cuando hay una promo o se libera un horario." on={cuentas.promos} onChange={x => ponerCuenta({ promos: x })} />
             </FilaSwitch>
           </SecCard>
+          )}
 
           <SecCard titulo={rubro.modo === 'profesional' ? `Elegir ${voz.recurso}` : 'Asignación de espacios'} Icon={Users}>
             {rubro.modo === 'recurso' ? (
@@ -251,7 +281,7 @@ function FormReglas({ rubro, avisar, api }: PropsTab & { api?: { reglas: Escritu
             )}
           </SecCard>
 
-          <SecCard titulo="Seña" Icon={Wallet} bajada={`Con seña, las ausencias bajan mucho. Se paga con Mercado Pago al reservar${rubro.sena ? ` (en ${rubro.label.toLowerCase()} lo típico es ${rubro.sena}%)` : ''}.`}>
+          <SecCard titulo="Seña" Icon={Wallet} bajada={`Con seña, las ausencias bajan mucho. ${api ? 'La coordinás con cada uno y la registrás en Pagos cuando te la pagan' : 'Se paga con Mercado Pago al reservar'}${rubro.sena ? ` (en ${rubro.label.toLowerCase()} lo típico es ${rubro.sena}%)` : ''}.`}>
             <FilaSwitch titulo="Pedir seña para reservar" on={v.sena} onChange={x => b.set('sena', x)}>
               <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap' }}>
                 <div>
@@ -279,10 +309,10 @@ function FormReglas({ rubro, avisar, api }: PropsTab & { api?: { reglas: Escritu
 
           <SecCard titulo="Cancelaciones y cambios" Icon={RotateCcw} bajada="Hasta cuándo se puede cancelar o mover, y qué pasa con la seña.">
             <Dos>
-              <Selector label="Se cancela sin cargo" ayuda="A tiempo, la seña se devuelve al mismo medio de pago." valor={politica.cancelaHasta} opciones={conActual(PLAZOS, politica.cancelaHasta, `${politica.cancelaHasta} horas antes`)} onChange={x => ponerPolitica({ cancelaHasta: x })} />
-              <Selector label={politica.cancelaHasta > 0 ? 'Fuera de plazo o si falta, la seña…' : 'Si falta, la seña…'} ayuda="Lo lee antes de pagar y en los Términos." valor={politica.senaFueraDePlazo} opciones={FUERA} onChange={x => ponerPolitica({ senaFueraDePlazo: x })} />
+              <Selector label="Se cancela sin cargo" ayuda={api ? 'A tiempo, le devolvés la seña.' : 'A tiempo, la seña se devuelve al mismo medio de pago.'} valor={politica.cancelaHasta} opciones={conActual(PLAZOS, politica.cancelaHasta, `${politica.cancelaHasta} horas antes`)} onChange={x => ponerPolitica({ cancelaHasta: x })} />
+              <Selector label={politica.cancelaHasta > 0 ? 'Fuera de plazo o si falta, la seña…' : 'Si falta, la seña…'} ayuda={api ? 'Lo lee al reservar.' : 'Lo lee antes de pagar y en los Términos.'} valor={politica.senaFueraDePlazo} opciones={FUERA} onChange={x => ponerPolitica({ senaFueraDePlazo: x })} />
             </Dos>
-            <FilaSwitch Icon={Repeat} titulo="Permitir reprogramar" ayuda={`Desde el link del recordatorio, sin escribirte. La seña pasa al nuevo ${voz.turno}.`} on={v.reprogramar} onChange={x => b.set('reprogramar', x)}>
+            <FilaSwitch Icon={Repeat} titulo="Permitir reprogramar" ayuda={api ? `Desde el link del email de confirmación, sin escribirte. La seña pasa al nuevo ${voz.turno}.` : `Desde el link del recordatorio, sin escribirte. La seña pasa al nuevo ${voz.turno}.`} on={v.reprogramar} onChange={x => b.set('reprogramar', x)}>
               <Dos>
                 <Selector label="Hasta" valor={v.reproHoras} opciones={conActual(CANCEL_H, v.reproHoras, `${v.reproHoras} horas antes`)} onChange={x => b.set('reproHoras', x)} />
                 <Selector label="Cuántas veces" valor={v.reproMax} opciones={conActual([1, 2, 3].map(n => ({ id: n, label: n === 1 ? '1 vez' : `${n} veces` })), v.reproMax, `${v.reproMax} veces`)} onChange={x => b.set('reproMax', x)} />
@@ -328,7 +358,7 @@ function FormReglas({ rubro, avisar, api }: PropsTab & { api?: { reglas: Escritu
         </div>
 
         <aside className="tuc-res-resumen" aria-label="Así lo ve tu cliente">
-          <Resumen v={v} rubro={rubro} senaMonto={senaMonto} cuentas={cuentas} politica={politica} motor={!!api} />
+          <Resumen v={v} rubro={rubro} ejemplo={ejemplo} senaMonto={senaMonto} cuentas={cuentas} politica={politica} motor={!!api} />
         </aside>
       </div>
 
@@ -352,25 +382,26 @@ const AHORA = 10 * 60 // la demo "está" a las 10:00
 // Tarjeta que imita el paso de elegir horario del sitio público, con los
 // textos que genera cada regla. Pinta con los colores del sitio del negocio
 // (tema.ts) para que se sienta "del otro lado del mostrador".
-function Resumen({ v, rubro, senaMonto, cuentas, politica, motor }: { v: Reglas; rubro: PropsTab['rubro']; senaMonto: number; cuentas: BeneficiosCuenta; politica: PoliticaReserva; motor: boolean }) {
+function Resumen({ v, rubro, ejemplo, senaMonto, cuentas, politica, motor }: { v: Reglas; rubro: PropsTab['rubro']; ejemplo: ServicioEjemplo; senaMonto: number; cuentas: BeneficiosCuenta; politica: PoliticaReserva; motor: boolean }) {
   const voz = vozDe(rubro)
   const t = temaDe(rubro)
-  const ejemplo = rubro.servicios.find(s => s.precio > 0) ?? rubro.servicios[0]
   const paso = v.grilla
   const slots = Array.from({ length: 12 }, (_, i) => 9 * 60 + i * paso).filter(m => m <= 19 * 60).slice(0, 9)
-  const primero = AHORA + v.minAnt
+  const primero = (motor ? AHORA_PANEL : AHORA) + v.minAnt
   const antTxt = v.minAnt === 0 ? 'hasta último momento' : `con al menos ${v.minAnt >= 1440 ? '1 día' : `${v.minAnt / 60} h`} de anticipación`
   const maxTxt = ANT_MAX.find(x => x.id === v.maxAnt)?.label ?? `${v.maxAnt} días`
   const fuera = politica.senaFueraDePlazo === 'se-pierde' ? 'la seña no se devuelve' : 'la seña te queda a favor'
-  const dias = ['Hoy', 'Mañana', 'Lun 28', 'Mar 29', 'Mié 30']
-  const beneficios = beneficiosTxt(cuentas, rubro)
+  // Hoy y los cuatro días que siguen, con la fecha del panel (la de la demo o la de hoy).
+  const dias = [0, 1, 2, 3, 4].map(d => (d === 0 ? 'Hoy' : d === 1 ? 'Mañana' : `${DIAS[indiceDia(d)].slice(0, 3)} ${fechaDe(d).getDate()}`))
+  // Los beneficios de la cuenta son de la demo: un negocio real todavía no los tiene.
+  const beneficios = motor ? [] : beneficiosTxt(cuentas, rubro)
 
   const lineas: [LucideIcon, ReactNode][] = [
     [UserRoundCheck, <>Reservás <b>sin registrarte</b>: solo tu nombre y tu celular.</>],
     [CalendarClock, <>Reservás {antTxt} y hasta <b>{maxTxt}</b> antes.</>],
-    [v.confirmacion === 'auto' ? CircleCheck : Clock, v.confirmacion === 'auto' ? <>Tu {voz.turno} queda <b>confirmado al instante</b>.</> : <>El negocio <b>confirma tu {voz.turno}</b> por WhatsApp.</>],
+    [v.confirmacion === 'auto' ? CircleCheck : Clock, v.confirmacion === 'auto' ? <>Tu {voz.turno} queda <b>confirmado al instante</b>.</> : motor ? <>El negocio <b>confirma tu {voz.turno}</b> y te avisa por email.</> : <>El negocio <b>confirma tu {voz.turno}</b> por WhatsApp.</>],
   ]
-  if (v.sena) lineas.push([Wallet, <>Para reservar pagás una <b>seña de {pesos(senaMonto)}</b> con Mercado Pago.</>])
+  if (v.sena) lineas.push([Wallet, motor ? <>Tu {voz.turno} lleva una <b>seña de {pesos(senaMonto)}</b>, que coordinás con el negocio.</> : <>Para reservar pagás una <b>seña de {pesos(senaMonto)}</b> con Mercado Pago.</>])
   lineas.push([RotateCcw, <>Cancelás sin cargo <b>{plazoTxt(politica.cancelaHasta)}</b>{v.sena ? <>; {politica.cancelaHasta > 0 ? 'después' : 'si faltás'}, {fuera}</> : ''}.</>])
   if (politica.tolerancia > 0) lineas.push([AlarmClock, <>Te esperamos <b>{politica.tolerancia} minutos</b>.</>])
   if (v.reprogramar) lineas.push([Repeat, <>Podés cambiar el horario hasta {v.reproMax === 1 ? '1 vez' : `${v.reproMax} veces`}.</>])

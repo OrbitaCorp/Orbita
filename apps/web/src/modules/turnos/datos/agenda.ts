@@ -10,7 +10,11 @@ import { DIAS, horaTxt, tramosDeRecurso, turnosDe, type Recurso, type RubroTurno
 import { AHORA, AHORA_DEMO, HOY_FECHA, type Semana, type Tramo } from '@/modules/turnos/horario'
 
 /** Turno con su día: `dia` son los días contados desde hoy (0 = hoy, -1 = ayer). */
-export type TurnoAgenda = Turno & { dia?: number }
+export type TurnoAgenda = Turno & {
+  dia?: number
+  /** Con la API: si el cliente dejó email, que es por donde la API le avisa de cada cambio. En la demo no va. */
+  conEmail?: boolean
+}
 /**
  * Un servicio tal como lo maneja el panel. `online`: se puede reservar desde el
  * sitio. `estado`: uno pausado sigue en la lista (con sus turnos ya dados) pero

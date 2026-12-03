@@ -82,7 +82,7 @@ export default function DetalleTurno({ turno, rubro, cliente, recurso, diasMover
 
   const pie = confirmarCancelar ? (
     <>
-      <span className="rv-modal-izq tu-det-cancelar">¿Cancelar el turno? {cliente ? `Le avisamos a ${nombrePila}.` : ''}</span>
+      <span className="rv-modal-izq tu-det-cancelar">¿Cancelar el turno? {!cliente ? '' : turno.conEmail === false ? `${nombrePila} no dejó email: avisale vos.` : turno.conEmail ? `Le avisamos a ${nombrePila} por email.` : `Le avisamos a ${nombrePila}.`}</span>
       <button type="button" onClick={() => setConfirmarCancelar(false)} className="rv-btn">Volver</button>
       <button type="button" onClick={() => { onEstado(turno.id, 'cancelado'); setConfirmarCancelar(false) }} className="rv-btn tu-borrar-si">Sí, cancelar</button>
     </>

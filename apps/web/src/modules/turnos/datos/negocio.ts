@@ -217,10 +217,14 @@ export const cancelacionTxt = (p: PoliticaReserva) => `Cancelación sin cargo ${
  * cancelaciones, y llegadas tarde. La misma que el dueño ve armarse en
  * Configuración → Reglas de reserva.
  */
-export function politicaTxt(p: PoliticaReserva): { cambios: string; tarde: string } {
+export function politicaTxt(p: PoliticaReserva, o: { real?: boolean } = {}): { cambios: string; tarde: string } {
   const fuera = p.senaFueraDePlazo === 'se-pierde' ? 'no se devuelve' : 'te queda a favor para otro turno'
+  // Un negocio real todavía no manda recordatorios ni cobra la seña online: se cambia desde el email de
+  // confirmación y la seña la devuelve el negocio, que es con quien se coordinó.
+  const desde = o.real ? 'desde Mis turnos o desde el link del email de confirmación' : 'desde Mis turnos o desde el link del recordatorio'
+  const devolucion = o.real ? 'Si dejaste una seña y cancelás a tiempo, el negocio te la devuelve.' : 'Si pagaste una seña y cancelás a tiempo, se devuelve al mismo medio de pago.'
   return {
-    cambios: `Podés cancelar o reprogramar sin cargo ${plazoTxt(p.cancelaHasta)}, desde Mis turnos o desde el link del recordatorio. Si pagaste una seña y cancelás a tiempo, se devuelve al mismo medio de pago.${p.cancelaHasta > 0 ? ` Pasado ese plazo, o si no venís, la seña ${fuera}.` : ` Si no venís, la seña ${fuera}.`}`,
+    cambios: `Podés cancelar o reprogramar sin cargo ${plazoTxt(p.cancelaHasta)}, ${desde}. ${devolucion}${p.cancelaHasta > 0 ? ` Pasado ese plazo, o si no venís, la seña ${fuera}.` : ` Si no venís, la seña ${fuera}.`}`,
     tarde: p.tolerancia > 0
       ? `Guardamos tu lugar ${p.tolerancia} minutos. Después de ese tiempo el turno puede darse a otra persona o acortarse para no demorar al siguiente.`
       : 'Los turnos empiezan a la hora reservada: si llegás tarde, puede acortarse para no demorar al siguiente.',

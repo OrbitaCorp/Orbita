@@ -408,6 +408,7 @@ export function turnoDeApi(r: Reserva, hoy: ISO, minutos: number): TurnoAgenda |
     sena: r.sena,
     ...(nota ? { nota } : {}),
     dia: diaDe(r.fecha, hoy),
+    conEmail: !!r.clienteEmail,
   }
 }
 
@@ -477,13 +478,13 @@ export function pasosDeHistorial(h: Historial[]): PasoTurno[] {
 }
 
 /** Alguien que espera un horario lleno. */
-export interface EnEspera { id: string; recursoId: string; dia: number; inicio: number; fin: number; nombre: string; telefono?: string }
+export interface EnEspera { id: string; recursoId: string; dia: number; inicio: number; fin: number; nombre: string; telefono?: string; /** Si dejó email: así le avisa la API cuando le dan el lugar. */ conEmail?: boolean }
 
 export function enEsperaDeApi(e: Espera, hoy: ISO): EnEspera {
   const a = enArgentina(e.inicio)
   const z = enArgentina(e.fin)
   return {
     id: e.id, recursoId: e.recursoId, dia: diaDe(a.fecha, hoy), inicio: a.minuto, fin: z.fecha === a.fecha ? z.minuto : 1440,
-    nombre: e.clienteNombre, ...(e.clienteTelefono ? { telefono: e.clienteTelefono } : {}),
+    nombre: e.clienteNombre, ...(e.clienteTelefono ? { telefono: e.clienteTelefono } : {}), conEmail: !!e.clienteEmail,
   }
 }
