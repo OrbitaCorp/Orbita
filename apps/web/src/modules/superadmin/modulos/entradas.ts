@@ -4778,4 +4778,46 @@ ${comoQuedo('alquileres', ['Precios por horario, en el panel real · 1280', 'can
       'apps/web/src/modules/turnos/datos/index.ts:259',
     ],
   }),
+  entrada({
+    modulo: 'turnos', fecha: F03D, slug: 'whatsapp-desde-el-turno', tipo: 'tarea', quien: 'Mateo',
+    titulo: 'WhatsApp desde el turno, con las plantillas del negocio',
+    foco: 'Desde el detalle de un turno, "WhatsApp" abre el WhatsApp del dueño con el número del cliente y el mensaje armado con la plantilla de ese estado. Las plantillas (cinco, una por estado) se editan en Recordatorios y mensajes y se guardan en la config. En un negocio real esa pantalla ya no muestra los mensajes automáticos de la demo, porque no existen.',
+    que: `Tarea del 07/12 del plan, hecha el 03/12. Sin cambios en la API.
+
+**Desde el turno.** El mensaje es la plantilla del estado del turno, con sus datos: nombre, servicio, cuándo, el negocio y el link para reservar.
+
+- **Sin confirmar:** pedir que confirme.
+- **Confirmado:** recordatorio. Un turno en curso usa este mismo.
+- **Atendido:** gracias por venir.
+- **Ausente:** ofrecerle otro horario.
+- **Cancelado:** el link para reservar otro.
+
+**Abrir WhatsApp.** Antes era un envío simulado. Ahora abre el WhatsApp del dueño con el número y el texto, y lo manda él. El número se pasa al formato de Argentina (549 + código de área + número). Si no se puede saber cuál es (sin código de área, con el 15 en el medio, de otro país), WhatsApp se abre igual para elegir el contacto: es mejor eso que escribirle a otro.
+
+**El link es el de reservar en el sitio, no el del turno.** El enlace personal del turno se le da una sola vez al cliente y el panel no lo tiene, a propósito.
+
+**Recordatorios y mensajes, en un negocio real:**
+
+- **Hoy:** cómo vino la confirmación de los turnos del día. Sale de la agenda.
+- **Qué les llega solo:** los emails que ya manda la API (al reservar, confirmar, cambiar y cancelar), a quien dejó su email. Dice que los recordatorios automáticos todavía no están.
+- **Mensajes por WhatsApp:** las cinco plantillas, con vista previa y "Volver al texto sugerido". Se guardan solo las que el dueño cambió, en la parte de la config que es del panel. Las demás siguen la de fábrica.
+- **Lo que era de la demo** (mensajes automáticos, canales, "Número verificado", "el recordatorio salió ayer") ya no aparece. La demo sigue igual.
+
+**Probado:**
+
+- **Unitarios:** 13 nuevos. Cubren el número en sus formas comunes y las que no se pueden leer, cómo se arma el mensaje, qué se acepta de lo guardado y que guardar no pisa las reglas, la grilla ni lo que puso otro. También dibujan la ventana de WhatsApp y la pantalla, como las ve un negocio real y como las ve la demo.
+- **Falta verlo en el navegador:** que WhatsApp se abra con el número y el texto, en celular y en escritorio.
+
+**Lo que sigue:** los recordatorios automáticos por WhatsApp. Meta ya aprobó la cuenta de WhatsApp Business, pero hacen falta plantillas aprobadas por Meta, conectar el número desde el panel de Turnos y el envío programado. Además, Mateo y Ale tienen que decidir quién paga cada mensaje y desde qué número sale.`,
+    archivos: [
+      'apps/web/src/modules/turnos/datos/mensajes.ts:28',
+      'apps/web/src/modules/turnos/datos/mensajes.ts:64',
+      'apps/web/src/modules/turnos/admin/PanelTurnos.tsx:414',
+      'apps/web/src/modules/turnos/admin/piezasPanel.tsx:396',
+      'apps/web/src/modules/turnos/admin/configuracion/Mensajes.tsx:296',
+      'apps/web/src/modules/turnos/datos/origen/api.ts:278',
+      'apps/web/src/modules/turnos/datos/origen/datosConfig.ts:94',
+      'apps/web/src/modules/turnos/datos/__tests__/mensajes.test.ts:17',
+    ],
+  }),
 ]

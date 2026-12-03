@@ -33,6 +33,7 @@ import type { Semana, Tramo } from '@/modules/turnos/horario'
 import type { ServicioBase, TurnoAgenda } from '@/modules/turnos/datos/agenda'
 import type { Persona, Rol } from '@/modules/turnos/datos/equipo'
 import type { PorAgenda } from '@/modules/turnos/datos/resumen'
+import type { Plantillas } from '@/modules/turnos/datos/mensajes'
 import type { DiasCerrados, EnEspera, PasoTurno, ReglasApi } from './mapear'
 import type { ExtrasReglas } from './datosConfig'
 import { origenDemo } from './demo'
@@ -64,6 +65,8 @@ export interface DatosPanel {
   reloj?: { hoy: string; minutos: number }
   /** Con la API: la seña de las reglas del negocio (en %). Sin ella, la del rubro. */
   senaPct?: number
+  /** Con la API: las plantillas de WhatsApp que el dueño cambió. Las demás, de fábrica. */
+  mensajes?: Partial<Plantillas>
 }
 
 /**
@@ -162,6 +165,12 @@ export interface EscrituraTurnos {
   quitarDeEspera(id: string): Promise<void>
 }
 
+/** Las plantillas de WhatsApp (Recordatorios y mensajes). Solo en la API: la demo las deja en la pantalla. */
+export interface EscrituraMensajes {
+  /** Guarda las que cambió el dueño: las que vuelven al texto de fábrica no van. */
+  guardar(plantillas: Partial<Plantillas>): Promise<void>
+}
+
 export interface OrigenTurnos {
   tipo: 'demo' | 'api'
   /** Lo de cada sección, junto. Si falla, el error trae el mensaje para mostrar. */
@@ -177,6 +186,7 @@ export interface OrigenTurnos {
   reglas?: EscrituraReglas
   equipo?: EscrituraEquipo
   turnos?: EscrituraTurnos
+  mensajes?: EscrituraMensajes
 }
 
 const Contexto = createContext<OrigenTurnos>(origenDemo)

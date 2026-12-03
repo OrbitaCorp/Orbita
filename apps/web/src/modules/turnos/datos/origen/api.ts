@@ -154,6 +154,7 @@ export const origenApi: OrigenTurnos = {
       agenda: agendaApi(reservas, semana, hoy, minutos, bloqueos),
       reloj: { hoy, minutos },
       senaPct: config.senaPorcentaje,
+      mensajes: leerDatos(config.datos).turnos.mensajes,
     }
   },
   async resumen(desde, hasta) {
@@ -273,6 +274,13 @@ export const origenApi: OrigenTurnos = {
     },
     darLugar: async id => aTurno(await panel.darLugar(id)),
     quitarDeEspera: async id => { await panel.quitarDeEspera(id) },
+  },
+  mensajes: {
+    // Como el equipo: `datos` se arma desde lo último guardado y cambia solo la parte de los mensajes.
+    async guardar(plantillas) {
+      const config = await configApi()
+      await panel.guardarConfig({ modulo: 'TURNOS', datos: conCambios(config.datos, { turnos: { mensajes: plantillas } }) })
+    },
   },
   equipo: {
     async guardar(personas, roles) {

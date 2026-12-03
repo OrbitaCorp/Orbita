@@ -70,6 +70,7 @@ import { SUBS_CONFIG, TABS_VIEJAS, type TabConfig } from './configuracion/datos'
 import { CSS_PIEZAS_PANEL, MensajeWhatsApp } from './piezasPanel'
 import { aEstaHora, ahoraCorto, cuandoTxt, fechaLarga, indiceDia, libresPorTramo, tieneTelefono, type MensajeWA, type NuevoTurnoPre, type ServicioBase, type ServicioPanel, type TurnoAgenda } from '../datos/agenda'
 import { clientesDeLaAgenda, pagadoHastaInicial, plata, puedeDe, taparTelefono, type Pago, type Persona, type Rol, type VerComo } from '../datos/equipo'
+import { armarMensaje, plantillaDe, plantillasDeFabrica, type Plantillas } from '../datos/mensajes'
 import { mismosTurnos, pedirResumenes, resumenesDeAgenda, type AgendaLocal, type Resumenes } from '../datos/resumen'
 import { useDatosPanel, useOrigenTurnos, type DatosPanel, type FuenteAgenda } from '../datos/origen'
 import { ahoraArgentina, type EnEspera } from '../datos/origen/mapear'
@@ -144,6 +145,8 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
   const [ocultos, setOcultos] = useState<string[]>([])
   // Los turnos que se dieron en este panel (a mano o desde la lista de espera): son los "nuevos" de la campanita.
   const [nuevos, setNuevos] = useState<string[]>([])
+  // Las plantillas de WhatsApp que el dueño cambió (las demás, de fábrica): con la API, las de la config.
+  const [plantillas, setPlantillas] = useState<Partial<Plantillas>>({})
   // Con la API, la agenda que se volvió a traer después de la carga (ver "La agenda al día").
   const [agendaNueva, setAgendaNueva] = useState<FuenteAgenda | null>(null)
   if (carga.datos && carga.datos !== cargados) {
@@ -163,6 +166,7 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
     setOcultos([])
     setNuevos([])
     setAgendaNueva(null)
+    setPlantillas(carga.datos.mensajes ?? {})
   }
   const agenda = agendaNueva ?? cargados?.agenda ?? null
   // Antes que cualquier cálculo de este render y de las pantallas: es idempotente.
@@ -407,16 +411,15 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
     const pila = c.nombre.split(' ')[0]
     const d = t.dia ?? 0
     const cuando = `${d === 0 ? 'hoy' : d === 1 ? 'mañana' : d === -1 ? 'ayer' : `el ${fechaLarga(d).toLowerCase()}`} a las ${horaTxt(t.inicio)}`
-    const reservar = enlaceReserva()
-    const textos: Record<EstadoTurno, string> = {
-      pendiente: `¡Hola ${pila}! Te escribimos de ${negocio}. Tenés un turno de ${t.servicio} ${cuando}. ¿Nos confirmás que venís?`,
-      confirmado: `¡Hola ${pila}! Te recordamos tu turno de ${t.servicio} ${cuando} en ${negocio}. Si no podés venir, avisanos así le damos el lugar a otra persona.`,
-      'en-curso': `¡Hola ${pila}! Te escribimos de ${negocio} por tu turno de ${t.servicio} de ${cuando}.`,
-      completado: `¡Hola ${pila}! Gracias por venir a ${negocio}. Cuando quieras tu próximo turno, lo reservás acá: ${reservar}`,
-      ausente: `¡Hola ${pila}! Te esperábamos ${cuando} para tu turno de ${t.servicio}. ¿Querés que te busquemos otro horario?`,
-      cancelado: `¡Hola ${pila}! Tu turno de ${t.servicio} de ${cuando} quedó cancelado. Si querés otro horario, lo reservás acá: ${reservar}`,
-    }
-    setMensaje({ titulo: `Escribirle a ${pila}`, para: c.nombre, telefono: tieneTelefono(c.telefono) ? c.telefono : undefined, texto: textos[t.estado] })
+    // El texto es la plantilla del estado del turno (Recordatorios y mensajes), con sus datos.
+    const id = plantillaDe(t.estado)
+    const texto = armarMensaje(plantillas[id] ?? plantillasDeFabrica()[id], { nombre: pila, servicio: t.servicio, cuando, negocio, link: enlaceReserva() })
+    setMensaje({ titulo: `Escribirle a ${pila}`, para: c.nombre, telefono: tieneTelefono(c.telefono) ? c.telefono : undefined, texto })
+  }
+  /** Guarda las plantillas en el origen (la config); si falla, el error trae su mensaje y quedan las de antes. */
+  const guardarMensajes = async (p: Partial<Plantillas>) => {
+    await origen.mensajes?.guardar(p)
+    setPlantillas(p)
   }
   const escribirACliente = (c: Cliente) => setMensaje({
     titulo: `Escribirle a ${c.nombre.split(' ')[0]}`, para: c.nombre, telefono: tieneTelefono(c.telefono) ? c.telefono : undefined,
@@ -788,7 +791,10 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
             />
           )}
           {vista === 'reglas' && <Reservas {...config} servicios={serviciosActivos} />}
-          {vista === 'mensajes' && <Mensajes {...config} turnosHoy={turnos} nombreDe={nombreDe} onAbrir={abrir} />}
+          {vista === 'mensajes' && (
+            <Mensajes {...config} turnosHoy={turnos} nombreDe={nombreDe} onAbrir={abrir}
+              real={origen.mensajes ? { negocio, plantillas, servicio: serviciosActivos[0]?.nombre, enlaceReserva, onGuardar: guardarMensajes } : undefined} />
+          )}
           {vista === 'pagos' && <Pagos {...config} real={!enDemo} senas={senasPendientes} nombreDe={nombreDe} onAbrir={abrir} onRegistrar={registrarSena} onIr={ir} />}
           {vista === 'configuracion' && tab === 'negocio' && <Negocio {...config} />}
           {vista === 'configuracion' && tab === 'horarios' && <Horarios {...config} semana={semana} onSemanaGuardada={(s, rs) => { setSemanaGuardada(s); setRecursos(rs); setVueltaTurnos(n => n + 1) }} onDiasCerrados={() => { setAgendaVieja(true); setVueltaTurnos(n => n + 1) }} />}
@@ -823,7 +829,7 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
       )}
 
       {nuevo && <NuevoTurno rubro={rubro} pre={nuevo} clientes={clientesVista.length ? clientesVista : clientes} recursos={recursosAgendables} servicios={serviciosActivos} turnosDelDia={delDia} jornada={jornada} verContacto={verContacto} onCerrar={() => setNuevo(null)} onCrear={crearTurno} />}
-      {mensaje && <MensajeWhatsApp key={mensaje.texto} mensaje={mensaje} onCerrar={() => setMensaje(null)} avisar={avisar} />}
+      {mensaje && <MensajeWhatsApp key={mensaje.texto} mensaje={mensaje} real={!enDemo} onCerrar={() => setMensaje(null)} avisar={avisar} />}
       {aviso}
     </LayoutPanel>
   )

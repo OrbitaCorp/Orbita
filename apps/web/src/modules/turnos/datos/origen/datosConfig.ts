@@ -8,9 +8,9 @@
 //            (sale en la config pública como `publico`): elegir profesional,
 //            qué datos se piden, tolerancia, qué pasa con la seña fuera de
 //            plazo y la cuenta de clientes.
-//   turnos   solo el panel: la grilla de horarios y el equipo (personas,
+//   turnos   solo el panel: la grilla de horarios, el equipo (personas,
 //            roles y cómo cobra cada uno) hasta que existan las cuentas del
-//            equipo.
+//            equipo, y las plantillas de WhatsApp (datos/mensajes.ts).
 //
 // El motor reemplaza `datos` entero en cada PUT, y lo escriben pantallas
 // distintas (Reglas, Equipo): por eso se escribe siempre leyendo lo último
@@ -21,6 +21,7 @@
 // esperada se ignora y vale lo de fábrica.
 import type { BeneficiosCuenta, PoliticaReserva } from '@/modules/turnos/datos/negocio'
 import type { Persona, Rol } from '@/modules/turnos/datos/equipo'
+import { leerPlantillas, type Plantillas } from '@/modules/turnos/datos/mensajes'
 
 export interface CamposPaciente { obraSocial: boolean; dni: boolean; motivo: boolean }
 
@@ -37,6 +38,8 @@ export interface PrivadoTurnos {
   /** Cada cuántos minutos arranca un turno; se aplica como `pasoMinutos` de cada agenda. */
   grilla?: number
   equipo?: { personas: Persona[]; roles: Rol[] }
+  /** Las plantillas de WhatsApp que el dueño cambió; las que no están, de fábrica. */
+  mensajes?: Partial<Plantillas>
 }
 
 export interface DatosTurnos { publico: PublicoTurnos; turnos: PrivadoTurnos }
@@ -88,6 +91,7 @@ export function leerDatos(datos: unknown): DatosTurnos {
       equipo: equipo && Array.isArray(equipo.personas) && Array.isArray(equipo.roles)
         ? { personas: equipo.personas as Persona[], roles: equipo.roles as Rol[] }
         : undefined,
+      mensajes: leerPlantillas(t.mensajes),
     }),
   }
 }

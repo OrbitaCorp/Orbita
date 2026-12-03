@@ -1,0 +1,111 @@
+// Los mensajes por WhatsApp desde el turno (07/12): plantillas, número y guardado en la config.
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it, vi } from 'vitest'
+import { armarMensaje, enlaceWhatsApp, leerPlantillas, numeroWhatsApp, plantillaDe, plantillasDeFabrica, PLANTILLAS } from '../mensajes'
+import { conCambios, leerDatos } from '../origen/datosConfig'
+
+const guardarConfig = vi.fn()
+vi.mock('@/lib/reservasApi/cliente', () => ({
+  panel: { config: async () => ({ datos: { publico: { tolerancia: 10 }, turnos: { grilla: 30 }, otraCosa: 1 } }), guardarConfig: (d: unknown) => guardarConfig(d) },
+}))
+const { origenApi } = await import('../origen/api')
+const { MensajeWhatsApp } = await import('../../admin/piezasPanel')
+const { default: Mensajes } = await import('../../admin/configuracion/Mensajes')
+const { rubroPorKey } = await import('../index')
+
+describe('el número para WhatsApp', () => {
+  it('pasa a 549 + código de área + número lo que se carga en Argentina', () => {
+    for (const [tel, wa] of [
+      ['11 5555-0101', '5491155550101'], ['011 5555 0101', '5491155550101'], ['3757 123456', '5493757123456'],
+      ['+54 9 11 5555 0101', '5491155550101'], ['54 11 5555 0101', '5491155550101'], ['(0376) 442-1234', '5493764421234'],
+    ]) expect(numeroWhatsApp(tel), tel).toBe(wa)
+  })
+
+  it('si no se puede saber cuál es, no inventa: sin código de área, con el 15, de otro país o vacío', () => {
+    for (const tel of ['5555-0101', '011 15 5555 0101', '+1 415 555 0101', '', null, undefined, 'Sin teléfono']) expect(numeroWhatsApp(tel), String(tel)).toBeNull()
+  })
+
+  it('el link lleva el texto codificado; sin número, abre WhatsApp para elegir el contacto', () => {
+    expect(enlaceWhatsApp('11 5555-0101', '¡Hola Ana! ¿Venís? 10 & 11 hs')).toBe(`https://wa.me/5491155550101?text=${encodeURIComponent('¡Hola Ana! ¿Venís? 10 & 11 hs')}`)
+    expect(enlaceWhatsApp('5555-0101', 'Hola')).toBe('https://wa.me/?text=Hola')
+  })
+})
+
+describe('las plantillas', () => {
+  it('cada estado del turno tiene la suya; uno en curso usa la del confirmado', () => {
+    expect(PLANTILLAS.map(p => p.id)).toEqual(['pendiente', 'confirmado', 'completado', 'ausente', 'cancelado'])
+    expect(plantillaDe('en-curso')).toBe('confirmado')
+    expect(plantillaDe('ausente')).toBe('ausente')
+  })
+
+  it('arma el texto con los datos del turno y deja como está lo que no conoce', () => {
+    const t = armarMensaje(plantillasDeFabrica().pendiente, { nombre: 'Ana', servicio: 'Control', cuando: 'mañana a las 10:00', negocio: 'Consultorio Sur' })
+    expect(t).toBe('¡Hola Ana! Te escribimos de Consultorio Sur. Tenés un turno de Control mañana a las 10:00. ¿Nos confirmás que venís?')
+    expect(armarMensaje('Hola {nombre}, {otra}', { nombre: 'Ana' })).toBe('Hola Ana, {otra}')
+  })
+
+  it('de lo guardado lee solo las que existen, con texto y de hasta 600 caracteres', () => {
+    expect(leerPlantillas({ confirmado: 'Hola {nombre}', inventada: 'x', ausente: '   ', cancelado: 'x'.repeat(601), pendiente: 3 })).toEqual({ confirmado: 'Hola {nombre}' })
+    for (const nada of [null, 'texto', [], {}]) expect(leerPlantillas(nada)).toBeUndefined()
+    expect(leerDatos({ turnos: { mensajes: { completado: 'Gracias' } } }).turnos.mensajes).toEqual({ completado: 'Gracias' })
+  })
+
+  it('se guardan en la config sin pisar las reglas, la grilla ni lo que puso otro', async () => {
+    await origenApi.mensajes!.guardar({ confirmado: 'Te esperamos, {nombre}' })
+    expect(guardarConfig).toHaveBeenCalledWith({
+      modulo: 'TURNOS',
+      datos: { publico: { tolerancia: 10 }, turnos: { grilla: 30, mensajes: { confirmado: 'Te esperamos, {nombre}' } }, otraCosa: 1 },
+    })
+    expect(conCambios({ turnos: { mensajes: { ausente: 'a' } } }, { turnos: { grilla: 15 } })).toEqual({ publico: {}, turnos: { mensajes: { ausente: 'a' }, grilla: 15 } })
+  })
+})
+
+const texto = (h: string) => h.replace(/<style>[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ').replace(/&quot;/g, '"').replace(/\s+/g, ' ')
+
+describe('la ventana de WhatsApp', () => {
+  const ventana = (real: boolean, telefono?: string) => texto(renderToStaticMarkup(createElement(MensajeWhatsApp, {
+    mensaje: { titulo: 'Escribirle a Ana', para: 'Ana Pérez', ...(telefono ? { telefono } : {}), texto: 'Hola Ana' }, onCerrar: () => {}, avisar: () => {}, real,
+  })))
+
+  it('en un negocio real abre WhatsApp, no simula un envío', () => {
+    const t = ventana(true, '11 5555-0101')
+    expect(t).toContain('Abrir WhatsApp')
+    expect(t).toContain('Lo mandás vos')
+    for (const demo of ['Enviar', 'demo', 'de mentira']) expect(t).not.toContain(demo)
+  })
+
+  it('con un número que no se puede leer, o sin teléfono, avisa que se elige el contacto', () => {
+    expect(ventana(true, '5555-0101')).toContain('No pudimos leer el número')
+    expect(ventana(true)).toContain('elijas el contacto')
+  })
+
+  it('la demo sigue simulando el envío', () => {
+    const t = ventana(false, '11 5555-0101')
+    expect(t).toContain('Enviar')
+    expect(t).not.toContain('Abrir WhatsApp')
+  })
+})
+
+describe('Recordatorios y mensajes en un negocio real', () => {
+  const pantalla = (real: boolean) => texto(renderToStaticMarkup(createElement(Mensajes, {
+    rubro: rubroPorKey('barberia'), avisar: () => {}, turnosHoy: [], nombreDe: () => 'Ana', onAbrir: () => {},
+    ...(real ? { real: { negocio: 'Barbería Norte', plantillas: { confirmado: 'Te esperamos, {nombre}' }, servicio: 'Fade', enlaceReserva: () => 'https://norte.example/reserva', onGuardar: async () => {} } } : {}),
+  })))
+
+  it('dice lo que pasa de verdad: emails solos, WhatsApp desde el turno, sin recordatorios automáticos', () => {
+    const t = pantalla(true)
+    expect(t).toContain('Qué les llega solo')
+    expect(t).toContain('Los recordatorios automáticos todavía no están')
+    for (const p of PLANTILLAS) expect(t).toContain(p.titulo)
+    for (const demo of ['Verificado', 'Mensajes automáticos', 'salió ayer', 'Número que envía', 'prendidos']) expect(t).not.toContain(demo)
+  })
+
+  it('abre con la plantilla del recordatorio y muestra la guardada por el dueño', () => {
+    expect(pantalla(true)).toContain('Te esperamos, Ana')
+  })
+
+  it('la demo sigue con sus mensajes automáticos', () => {
+    expect(pantalla(false)).toContain('Mensajes automáticos')
+  })
+})

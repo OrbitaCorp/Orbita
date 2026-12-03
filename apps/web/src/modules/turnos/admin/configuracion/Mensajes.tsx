@@ -3,14 +3,21 @@
 // confirmación de hoy (sale de la agenda), y después cada mensaje se puede
 // prender, elegir por dónde sale y editar, con una vista previa del chat que
 // reemplaza las variables por datos de ejemplo del rubro.
+//
+// En un negocio real (07/12) no hay mensajes automáticos por WhatsApp: lo
+// automático son los emails que manda la API. Ahí la pantalla muestra lo
+// que pasa de verdad: cómo vino la confirmación de hoy, qué les llega solo
+// (los emails) y las plantillas de WhatsApp que el dueño usa desde cada
+// turno (datos/mensajes.ts), que se guardan en la config.
 import { useRef, useState } from 'react'
 import type { LucideIcon } from 'lucide-react'
-import { MessageCircle, Mail, CalendarCheck, BellRing, Bell, CalendarX2, HeartHandshake, Hourglass, ChevronDown, CheckCheck, RotateCcw, ArrowRight, Sun } from 'lucide-react'
+import { MessageCircle, Mail, CalendarCheck, BellRing, Bell, CalendarX2, HeartHandshake, Hourglass, ChevronDown, CheckCheck, RotateCcw, ArrowRight, Sun, UserX, CircleCheck, Clock } from 'lucide-react'
 import { temaDe } from '@/modules/turnos/storefront/tema'
 import { recursosDe, CLIENTES, horaTxt, type Turno } from '@/modules/turnos/datos'
 import { Encabezado, SecCard, Switch, Selector, Chip, FilaSwitch, Campo, BotonBorde, type PropsTab } from './ui'
 import { BarraGuardar, useBorrador } from '@/design-system/reservas/piezas'
 import { vozDe, iniciales, subdominioDe, cap, type Voz } from './datos'
+import { PLANTILLAS, VARIABLES as VARIABLES_WA, plantillasDeFabrica, type Plantilla, type Plantillas } from '@/modules/turnos/datos/mensajes'
 
 type Canal = 'wa' | 'email'
 interface Mensaje { id: string; on: boolean; canales: Canal[]; cuando: string; texto: string }
@@ -75,9 +82,22 @@ interface Props extends PropsTab {
   turnosHoy: Turno[]
   nombreDe: (clienteId: string) => string
   onAbrir: (t: Turno) => void
+  /** Un negocio real: las plantillas de WhatsApp guardadas y cómo guardarlas. Sin esto, la demo. */
+  real?: {
+    negocio: string
+    plantillas: Partial<Plantillas>
+    /** Un servicio del negocio, para la vista previa. */
+    servicio?: string
+    enlaceReserva: () => string
+    onGuardar: (p: Partial<Plantillas>) => Promise<void>
+  }
 }
 
-export default function Mensajes({ rubro, avisar, turnosHoy, nombreDe, onAbrir }: Props) {
+export default function Mensajes(props: Props) {
+  return props.real ? <MensajesReal {...props} real={props.real} /> : <MensajesDemo {...props} />
+}
+
+function MensajesDemo({ rubro, avisar, turnosHoy, nombreDe, onAbrir }: Props) {
   const voz = vozDe(rubro)
   const lista = metas(voz).filter(m => m.id !== 'espera' || rubro.modo === 'profesional')
   const t = temaDe(rubro)
@@ -265,6 +285,137 @@ function BurbujaWA({ texto, ejemplo, negocio, firma }: { texto: string; ejemplo:
           <span className="rv-num" style={{ position: 'absolute', right: 8, bottom: 3, display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 10.5, color: 'var(--color-body)' }}>10:02 <CheckCheck size={13} aria-hidden style={{ color: 'var(--chip-primary-fg)' }} /></span>
         </div>
       </div>
+    </div>
+  )
+}
+
+// ─── Negocio real ────────────────────────────────────────────────────────────
+
+const ICONO: Record<Plantilla, LucideIcon> = { pendiente: Clock, confirmado: BellRing, completado: CircleCheck, ausente: UserX, cancelado: CalendarX2 }
+
+function MensajesReal({ rubro, avisar, turnosHoy, nombreDe, onAbrir, real }: Props & { real: NonNullable<Props['real']> }) {
+  const voz = vozDe(rubro)
+  const fabrica = plantillasDeFabrica()
+  const b = useBorrador<Plantillas>(() => ({ ...fabrica, ...real.plantillas }))
+  const [abierto, setAbierto] = useState<Plantilla | null>('confirmado')
+  const [guardando, setGuardando] = useState(false)
+  const ejemplo: Record<string, string> = {
+    nombre: 'Ana', servicio: (real.servicio ?? rubro.servicios[0].nombre).toLowerCase(), cuando: 'mañana a las 15:30',
+    negocio: real.negocio, link: real.enlaceReserva(),
+  }
+
+  const deHoy = turnosHoy.filter(t => t.estado !== 'cancelado')
+  const sinConfirmar = deHoy.filter(t => t.estado === 'pendiente').sort((a, b) => a.inicio - b.inicio)
+  const primero = sinConfirmar[0]
+
+  const guardar = async () => {
+    // Solo van las que cambió el dueño: si mañana cambia un texto de fábrica, le llega a quien no tocó el suyo.
+    const cambiadas = Object.fromEntries(PLANTILLAS.map(p => p.id).filter(id => b.v[id].trim() && b.v[id] !== fabrica[id]).map(id => [id, b.v[id]])) as Partial<Plantillas>
+    setGuardando(true)
+    try { await real.onGuardar(cambiadas) } catch (e) {
+      setGuardando(false)
+      avisar('No se guardaron los mensajes', e instanceof Error && e.message ? e.message : 'Probá de nuevo en un rato.')
+      return
+    }
+    setGuardando(false)
+    b.guardar()
+    avisar('Mensajes guardados', `Ya los usás desde cada ${voz.turno}: tocá WhatsApp en el detalle.`)
+  }
+  const vacio = PLANTILLAS.find(p => !b.v[p.id].trim())
+
+  return (
+    <div className="rv-pagina rv-pagina--form">
+      <style>{CSS}</style>
+      <Encabezado rotulo="Reservas" titulo="Recordatorios y mensajes" bajada={`Lo que les llega a tus ${voz.clientes} y los mensajes que les mandás por WhatsApp desde cada ${voz.turno}.`} />
+
+      <div className="rv-pila">
+        <SecCard titulo="Hoy" Icon={Sun} bajada={`Cómo vino la confirmación de los ${voz.turnos} de hoy. A quien no confirmó le escribís desde su ${voz.turno}.`}>
+          <div className="tuc-hoy">
+            <div className="tuc-hoy-tile"><small>{cap(voz.turnos)} de hoy</small><b>{deHoy.length}</b></div>
+            <div className="tuc-hoy-tile"><small>Confirmaron</small><b>{deHoy.length - sinConfirmar.length}</b></div>
+            <div className="tuc-hoy-tile" data-tono={sinConfirmar.length ? 'aviso' : undefined}><small>Sin confirmar</small><b>{sinConfirmar.length}</b></div>
+          </div>
+          <div className="tuc-hoy-pie">
+            <span>{primero
+              ? <>{nombreDe(primero.clienteId)} todavía no confirmó su {voz.turno} de las <span className="rv-num">{horaTxt(primero.inicio)}</span>{sinConfirmar.length > 1 ? ` y ${sinConfirmar.length - 1} más tampoco` : ''}.</>
+              : deHoy.length ? 'Todos confirmaron: no hay a quién escribirle.' : `Hoy no hay ${voz.turnos}.`}</span>
+            {primero && <BotonBorde Icon={ArrowRight} onClick={() => onAbrir(primero)}>Ver el {voz.turno}</BotonBorde>}
+          </div>
+        </SecCard>
+
+        <SecCard titulo="Qué les llega solo" Icon={Mail} bajada="Por email, a quien lo dejó al reservar.">
+          <p className="rv-ayuda" style={{ margin: 0 }}>
+            Órbita les manda un email cuando reservan, cuando confirmás, cuando cambia el horario y cuando se cancela, con el link para ver o cambiar su {voz.turno}. Los recordatorios automáticos todavía no están: mientras tanto, le escribís por WhatsApp desde el {voz.turno}.
+          </p>
+        </SecCard>
+
+        <div className="rv-entre" style={{ margin: '8px 2px 0' }}>
+          <h2 className="rv-h2">Mensajes por WhatsApp</h2>
+        </div>
+        <p className="rv-ayuda" style={{ margin: '-4px 2px 0' }}>Uno por cómo está el {voz.turno}. Desde el detalle, “WhatsApp” abre tu WhatsApp con el mensaje armado y lo mandás vos.</p>
+
+        {PLANTILLAS.map(p => (
+          <PlantillaWA key={p.id} id={p.id} titulo={p.titulo} ayuda={p.ayuda} texto={b.v[p.id]} original={fabrica[p.id]} abierto={abierto === p.id}
+            onAbrir={() => setAbierto(a => (a === p.id ? null : p.id))} onCambio={x => b.set(p.id, x)} ejemplo={ejemplo} negocio={real.negocio} />
+        ))}
+      </div>
+
+      {/* Como Horarios: con un motivo, el botón de guardar queda apagado y se dice por qué. */}
+      <BarraGuardar cambiado={b.cambiado} onDescartar={b.descartar} onGuardar={() => { void guardar() }}
+        motivo={guardando ? 'Guardando…' : vacio ? `“${vacio.titulo}” no puede quedar vacío.` : undefined} />
+    </div>
+  )
+}
+
+function PlantillaWA({ id, titulo, ayuda, texto, original, abierto, onAbrir, onCambio, ejemplo, negocio }: {
+  id: Plantilla; titulo: string; ayuda: string; texto: string; original: string; abierto: boolean; onAbrir: () => void
+  onCambio: (texto: string) => void; ejemplo: Record<string, string>; negocio: string
+}) {
+  const area = useRef<HTMLTextAreaElement>(null)
+  const idPanel = `tuc-wa-${id}`
+  const Icon = ICONO[id]
+  const insertar = (nombre: string) => {
+    const el = area.current
+    const token = `{${nombre}}`
+    const ini = el?.selectionStart ?? texto.length
+    const fin = el?.selectionEnd ?? texto.length
+    onCambio(texto.slice(0, ini) + token + texto.slice(fin))
+    requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(ini + token.length, ini + token.length) })
+  }
+  return (
+    <div role="group" aria-label={titulo} className="rv-card tuc-msj" data-on="true" data-abierto={abierto}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '14px 16px' }}>
+        <span aria-hidden className="tuc-msj-ico"><Icon size={16} strokeWidth={1.7} /></span>
+        <button type="button" onClick={onAbrir} aria-expanded={abierto} aria-controls={idPanel} className="tuc-msj-cab">
+          <span style={{ flex: 1, minWidth: 0 }}>
+            <span style={{ display: 'block', fontSize: 14, fontWeight: 600, color: 'var(--color-text)' }}>{titulo}</span>
+            <span style={{ display: 'block', fontSize: 12.5, color: 'var(--color-muted)', marginTop: 3 }}>{ayuda}</span>
+          </span>
+          <ChevronDown size={16} aria-hidden className="tuc-msj-flecha" />
+        </button>
+      </div>
+      {abierto && (
+        <div id={idPanel} className="tuc-msj-cuerpo">
+          <div style={{ minWidth: 0 }}>
+            <div className="rv-campo">
+              <label htmlFor={`${idPanel}-tx`}>Mensaje</label>
+              <textarea id={`${idPanel}-tx`} ref={area} value={texto} onChange={e => onCambio(e.target.value)} rows={5} maxLength={600} className="rv-textarea" />
+            </div>
+            <div className="tuc-ayuda" style={{ margin: '8px 0 6px' }}>Tocá un dato para sumarlo donde está el cursor:</div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+              {VARIABLES_WA.map(n => (
+                <button key={n} type="button" onClick={() => insertar(n)} aria-label={`Insertar ${n}`} className="rv-chip rv-chip--borde rv-num">{`{${n}}`}</button>
+              ))}
+            </div>
+            {texto !== original && (
+              <button type="button" onClick={() => onCambio(original)} className="tuc-link" style={{ marginTop: 10 }}>
+                <RotateCcw size={12} aria-hidden /> Volver al texto sugerido
+              </button>
+            )}
+          </div>
+          <BurbujaWA texto={texto} ejemplo={ejemplo} negocio={negocio} firma={false} />
+        </div>
+      )}
     </div>
   )
 }
