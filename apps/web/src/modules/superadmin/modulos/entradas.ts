@@ -4750,4 +4750,32 @@ ${comoQuedo('alquileres', ['Precios por horario, en el panel real · 1280', 'can
       'apps/web/src/modules/turnos/admin/__tests__/sinDemo.test.ts:18',
     ],
   }),
+  entrada({
+    modulo: 'turnos', fecha: F03D, slug: 'oscuro-y-390', tipo: 'tarea', quien: 'Mateo',
+    titulo: 'Pasada en oscuro y a 390 px de las secciones conectadas',
+    foco: 'Revisado en el código: Agenda, Servicios, Equipo, Espacios y Pagos no tienen colores fijos que se rompan en oscuro, y su CSS no deja nada más ancho que 390 px. Se corrigieron la lista de espera (botones de 44 px y nombres largos) y el historial del turno (motivos largos). Falta mirarlo en el navegador.',
+    que: `Tarea del 04/12 del plan, hecha el 03/12.
+
+**Cómo se revisó.** Sin abrir el navegador (las pruebas visuales las hace Mateo): se buscaron en el código los colores fijos y los anchos que no se achican.
+
+**Colores en oscuro.** Las cinco secciones usan los colores del tema. Quedan fijos tres casos, a propósito:
+
+- **El color de cada agenda:** lo elige el dueño, y el azul de respaldo solo aparece si una agenda no tiene uno.
+- **Los puntos de estado:** verde, ámbar, azul, gris y rojo medios, que se leen igual en claro y en oscuro.
+- **Las piezas compartidas del panel:** el fondo tiene su versión oscura; los velos y sombras son negros con transparencia; el punto de los interruptores y las iniciales de cada persona van en blanco sobre color.
+
+**A 390 px.** Lo que es más ancho se acomoda antes de llegar a 390. Las grillas de tarjetas pasan a una columna, la tabla de Pagos pasa a tarjetas y la lista de turnos cambia según su propio ancho. La agenda muestra una sola columna, y la semana y el mes se deslizan dentro de su recuadro, no la página. Se corrigió:
+
+- **Lista de espera:** los botones medían 40 px en celular; ahora miden 44 y ocupan todo el ancho. Un nombre largo sin espacios ya no empuja el ancho.
+- **Historial del turno:** un motivo largo sin espacios, como un enlace, ya no ensancha el detalle.
+
+**Falta mirarlo en el navegador,** a 390 px y en oscuro: la Agenda (día, semana y mes), la lista de espera con alguien anotado, Pagos con señas por cobrar, el detalle de un turno con historial, y Equipo y Espacios con tres o más agendas. No se agregaron tests: los cambios son de estilo.`,
+    archivos: [
+      'apps/web/src/modules/turnos/admin/ListaEspera.tsx:20',
+      'apps/web/src/modules/turnos/admin/Turnos.tsx:221',
+      'apps/web/src/modules/turnos/admin/Agenda.tsx:136',
+      'apps/web/src/modules/turnos/admin/Espacios.tsx:42',
+      'apps/web/src/modules/turnos/datos/index.ts:259',
+    ],
+  }),
 ]
