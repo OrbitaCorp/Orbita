@@ -9,7 +9,10 @@ import { costoDelTurno } from '../turno/costo-del-turno';
 import { vueltaDeTools } from '../turno/vuelta';
 import { mesArgentina, rangoDeMesArgentina } from '../../common/utils/hora-argentina';
 import { describeError } from '../../common/utils/describe-error.util';
-import { herramientasDelBot, HerramientasDelBot, type ContextoDelBot } from './herramientas';
+import { herramientasDelBot, HerramientasDelBot, type ContextoDelBot, type ResultadoDeHerramienta } from './herramientas';
+import { HERRAMIENTAS_DE_TURNOS, HerramientasDeTurnos, promptDeTurnos } from './turnos';
+import type { DisponibilidadService } from '../../reservas/disponibilidad.service';
+import type { LlmToolDefinition } from '../llm/llm-adapter.interface';
 import { ID_CAMBIAR, ID_CONFIRMAR, type PedidosPorChatService, borradorVigente, esAfirmativo, esNegativo, textoDelResumen } from './pedidos';
 import { NOMBRE_DEL_CANAL, orbiAtiendeElChat, type BotChatEstado, type BotModo, type CanalDeOrbi, type MensajeDeCliente } from './estado';
 import { MENSAJE_DE_DERIVACION, MENSAJE_SIN_MEDIOS, promptDelBot } from './prompt';
@@ -85,7 +88,8 @@ export interface EstadoComun {
   cupo: CupoDelMes;
 }
 
-export type Negocio = { name: string; subdomain: string };
+/** `industry`: un negocio de Turnos ('turnos') se atiende con sus herramientas (turnos.ts), no con las de la tienda. */
+export type Negocio = { name: string; subdomain: string; industry?: string | null };
 
 export interface TurnoParaGuardar {
   businessId: string;
@@ -117,6 +121,8 @@ export abstract class AtencionDeOrbi<Cfg extends ConfigDeAtencion> {
   protected abstract readonly logger: Logger;
   protected abstract readonly canal: CanalDeOrbi;
   protected readonly herramientas: HerramientasDelBot;
+  /** Las de un negocio de Turnos. Solo si el canal recibe la disponibilidad de reservas (hoy, WhatsApp). */
+  protected readonly herramientasDeTurnos?: HerramientasDeTurnos;
 
   constructor(
     protected readonly prisma: PrismaService,
@@ -125,8 +131,15 @@ export abstract class AtencionDeOrbi<Cfg extends ConfigDeAtencion> {
     protected readonly llm: Pick<LlmAdapter, 'streamChat'>,
     protected readonly pedidos?: PedidosPorChatService,
     protected readonly notificaciones?: NotificationsService,
+    disponibilidad?: Pick<DisponibilidadService, 'delDia'>,
   ) {
     this.herramientas = new HerramientasDelBot(this.prisma, storefront);
+    if (disponibilidad) this.herramientasDeTurnos = new HerramientasDeTurnos(this.prisma, storefront, disponibilidad);
+  }
+
+  /** Si el negocio es de Turnos y este canal sabe atenderlo: otras herramientas, otro prompt, sin menú ni pedidos. */
+  protected esDeTurnos(negocio: Negocio): boolean {
+    return negocio.industry === 'turnos' && !!this.herramientasDeTurnos;
   }
 
   // ── Lo que pone cada canal ─────────────────────────────────────────────────
@@ -337,8 +350,9 @@ export abstract class AtencionDeOrbi<Cfg extends ConfigDeAtencion> {
     const ahora = await this.leerChat(businessId, conversationId);
     if (!ahora || !orbiAtiendeElChat(cfg, ahora.botEstado)) return;
 
-    const negocio = await this.prisma.business.findFirst({ where: { id: businessId, isActive: true, isPaused: false, deletedAt: null }, select: { name: true, subdomain: true } });
+    const negocio = await this.prisma.business.findFirst({ where: { id: businessId, isActive: true, isPaused: false, deletedAt: null }, select: { name: true, subdomain: true, industry: true } });
     if (!negocio) return;
+    const deTurnos = this.esDeTurnos(negocio);
 
     const ctx: ContextoDelBot = { businessId, slug: negocio.subdomain, customerId: m.customerId, ...(this.canal !== 'WHATSAPP' ? { canal: this.canal } : {}) };
 
@@ -353,7 +367,7 @@ export abstract class AtencionDeOrbi<Cfg extends ConfigDeAtencion> {
     }
 
     // Pedidos: el cliente confirma o cambia el resumen que Orbi le mostró (con los botones o escribiendo "sí" / "cambiar").
-    if (this.tomaPedidos(cfg)) {
+    if (!deTurnos && this.tomaPedidos(cfg)) {
       const hayBorrador = borradorVigente(ahora.botBorrador) !== null;
       const dijo = m.esTexto && !m.opcionId ? m.texto ?? '' : '';
       if (m.opcionId === ID_CONFIRMAR || (hayBorrador && esAfirmativo(dijo))) return this.confirmarPedido(m, ahora.botBorrador, negocio);
@@ -364,7 +378,8 @@ export abstract class AtencionDeOrbi<Cfg extends ConfigDeAtencion> {
       }
     }
 
-    if (await this.atenderSinModelo(m, cfg, negocio, ctx)) return;
+    // El menú de opciones es de la tienda (catálogo, pedidos, promos): un negocio de Turnos conversa.
+    if (!deTurnos && (await this.atenderSinModelo(m, cfg, negocio, ctx))) return;
 
     if (!m.esTexto) {
       await this.contestar(m, MENSAJE_SIN_MEDIOS, { status: 'ok', derivar: null });
@@ -395,7 +410,8 @@ export abstract class AtencionDeOrbi<Cfg extends ConfigDeAtencion> {
       const cliente = await this.prisma.customer.findFirst({ where: { id: m.customerId, businessId }, select: { firstName: true } });
       const previas = await this.prisma.message.count({ where: { conversationId, viaOrbi: true, channel: this.canal } });
       const historial = await this.historial(conversationId);
-      const tomaPedidos = this.tomaPedidos(cfg);
+      const deTurnos = this.esDeTurnos(negocio);
+      const tomaPedidos = !deTurnos && this.tomaPedidos(cfg);
       const ctxIa: ContextoDelBot = {
         ...ctx,
         enviarFoto: this.enviadorDeFotos(m),
@@ -404,7 +420,9 @@ export abstract class AtencionDeOrbi<Cfg extends ConfigDeAtencion> {
       // Al tocar una opción, el último mensaje del cliente es solo el título ("Mis pedidos"): se le explica qué quiso decir.
       if (pedido && historial.length > 0 && historial[historial.length - 1].role === 'user') historial[historial.length - 1] = { role: 'user', content: pedido };
       const r = await this.correrModelo({
-        sistema: promptDelBot({
+        sistema: deTurnos
+          ? promptDeTurnos({ negocio: negocio.name, slug: negocio.subdomain, cliente: nombreDePila(cliente?.firstName), instrucciones: cfg.instrucciones, esPrimeraRespuesta: previas === 0 })
+          : promptDelBot({
           tienda: negocio.name,
           link: `https://${negocio.subdomain}.orbita.site`,
           cliente: nombreDePila(cliente?.firstName),
@@ -416,6 +434,7 @@ export abstract class AtencionDeOrbi<Cfg extends ConfigDeAtencion> {
         historial,
         ctx: ctxIa,
         tomaPedidos,
+        ...(deTurnos ? { tools: HERRAMIENTAS_DE_TURNOS, ejecutar: (n: string, a: Record<string, unknown>, c: ContextoDelBot) => this.herramientasDeTurnos!.ejecutar(n, a, c) } : {}),
       });
       const texto = r.texto.trim().slice(0, this.maxCaracteres());
       // El modelo tarda: mientras pensaba, el cliente pudo seguir escribiendo o contestar una persona. En ese caso esta
@@ -479,7 +498,11 @@ export abstract class AtencionDeOrbi<Cfg extends ConfigDeAtencion> {
   }
 
   /** El loop del modelo: hasta VUELTAS_MAX llamadas, con herramientas de lectura. Devuelve el texto, si derivó y lo que gastó. */
-  private async correrModelo(p: { sistema: string; historial: LlmMessage[]; ctx: ContextoDelBot; tomaPedidos?: boolean }) {
+  private async correrModelo(p: {
+    sistema: string; historial: LlmMessage[]; ctx: ContextoDelBot; tomaPedidos?: boolean
+    /** Otras herramientas (las de Turnos) y quién las corre. Sin esto, las de la tienda. */
+    tools?: LlmToolDefinition[]; ejecutar?: (nombre: string, args: Record<string, unknown>, ctx: ContextoDelBot) => Promise<ResultadoDeHerramienta>
+  }) {
     const progreso = nuevoProgresoDelTurno();
     const mensajes: LlmMessage[] = [{ role: 'system', content: p.sistema }, ...p.historial];
     const corte = AbortSignal.timeout(TIEMPO_MAX_MS);
@@ -492,7 +515,7 @@ export abstract class AtencionDeOrbi<Cfg extends ConfigDeAtencion> {
       const v = vueltaDeTools();
       let textoVuelta = '';
       let pidioTools = false;
-      for await (const ev of this.llm.streamChat({ messages: mensajes, tools: herramientasDelBot(!!p.tomaPedidos), model: this.modelo(), signal: corte })) {
+      for await (const ev of this.llm.streamChat({ messages: mensajes, tools: p.tools ?? herramientasDelBot(!!p.tomaPedidos), model: this.modelo(), signal: corte })) {
         if (ev.type === 'text') textoVuelta += ev.chunk;
         else if (ev.type === 'usage') {
           sumarConsumo(progreso.consumo, ev.usage);
@@ -505,7 +528,7 @@ export abstract class AtencionDeOrbi<Cfg extends ConfigDeAtencion> {
             derivar = motivo || 'Orbi pidió que lo atienda una persona.';
             v.responder(ev.call, JSON.stringify({ ok: true, datos: 'Listo: el equipo ya está avisado. Despedite en una línea.' }));
           } else {
-            const resultado = await this.herramientas.ejecutar(ev.call.name, ev.call.arguments, p.ctx);
+            const resultado = p.ejecutar ? await p.ejecutar(ev.call.name, ev.call.arguments, p.ctx) : await this.herramientas.ejecutar(ev.call.name, ev.call.arguments, p.ctx);
             if (ev.call.name === 'preparar_pedido' && resultado.ok) borradorListo = true;
             v.responder(ev.call, JSON.stringify(resultado));
           }

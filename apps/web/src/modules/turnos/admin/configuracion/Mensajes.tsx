@@ -20,6 +20,7 @@ import { vozDe, iniciales, subdominioDe, cap, type Voz } from './datos'
 import { PLANTILLAS, VARIABLES as VARIABLES_WA, plantillasDeFabrica, type Plantilla, type Plantillas } from '@/modules/turnos/datos/mensajes'
 import type { Recordatorio } from '@/modules/turnos/datos/origen'
 import WhatsappTurnos from './WhatsappTurnos'
+import OrbiTurnos from './OrbiTurnos'
 
 type Canal = 'wa' | 'email'
 interface Mensaje { id: string; on: boolean; canales: Canal[]; cuando: string; texto: string }
@@ -427,6 +428,7 @@ function MensajesReal({ rubro, avisar, turnosHoy, nombreDe, onAbrir, real }: Pro
         </SecCard>
 
         <WhatsappTurnos avisar={avisar} onConectado={setWaConectado} />
+        {waConectado && <OrbiTurnos avisar={avisar} />}
 
         <div className="rv-entre" style={{ margin: '8px 2px 0' }}>
           <h2 className="rv-h2">Mensajes por WhatsApp</h2>
