@@ -174,8 +174,13 @@ export interface EscrituraTurnos {
 export interface EscrituraMensajes {
   /** Guarda las que cambió el dueño: las que vuelven al texto de fábrica no van. */
   guardar(plantillas: Partial<Plantillas>): Promise<void>
-  /** El recordatorio automático, en las columnas de la config (lo manda la API). */
+  /**
+   * El recordatorio automático, en las columnas de la config (lo manda la API). Por WhatsApp, antes crea la plantilla
+   * en la cuenta de Meta del negocio (si ya estaba, no hace nada).
+   */
   recordatorio(r: Recordatorio): Promise<void>
+  /** Cómo va la plantilla de WhatsApp del recordatorio en Meta (null: no se creó o no hay WhatsApp conectado). */
+  plantillaWhatsapp(): Promise<{ estado: string; motivo: string | null } | null>
 }
 
 export interface OrigenTurnos {

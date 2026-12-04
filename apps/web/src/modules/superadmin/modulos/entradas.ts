@@ -4903,4 +4903,46 @@ Aplicada en dev. Va en producción antes de desplegar la API.
       'apps/web/src/modules/turnos/admin/__tests__/whatsappTurnos.test.ts:14',
     ],
   }),
+  entrada({
+    modulo: 'turnos', fecha: F03D, slug: 'recordatorio-por-whatsapp', tipo: 'tarea', quien: 'Mateo',
+    titulo: 'Recordatorio automático por WhatsApp, con email de respaldo',
+    foco: 'Con el WhatsApp Business conectado, el negocio puede elegir el recordatorio por WhatsApp. Órbita crea la plantilla del mensaje en su cuenta de Meta, pregunta cada 5 minutos si la aprobaron y, aprobada, manda el recordatorio desde su número. Mientras no lo está, o si el celular no se lee, sale por email. Lleva una migración.',
+    que: `Fuera del plan: pedido de Mateo del 03/12 (recordatorio opcional por WhatsApp o por email). Sigue a "Conectar WhatsApp Business desde el panel de Turnos".
+
+**Por qué una plantilla.** WhatsApp solo deja escribirle a alguien que no escribió en las últimas 24 h con un mensaje que Meta aprobó antes. El recordatorio es eso.
+
+- **Una por módulo y por cuenta:** \`orbita_recordatorio_turno\` (o \`_reserva\`, \`_clase\`), categoría utilidad, en español de Argentina.
+- **El texto:** "Hola {nombre}, te recordamos tu turno en {negocio}: {qué y cuándo}. Si no podés ir, cancelalo o cambialo desde el botón…"
+- **El botón:** lleva al enlace personal del turno.
+
+**Cómo funciona:**
+
+- **Elegirlo:** en Recordatorios y mensajes, "Por WhatsApp" se puede elegir recién con el número conectado (la API también lo exige). Al guardar, se crea la plantilla en la cuenta del negocio; si ya estaba, se usa esa.
+- **La revisión de Meta:** el disparo de cada 5 minutos pregunta cómo va. Así no hace falta configurar nada en el panel de Meta. El panel muestra el estado: en revisión, aprobada, rechazada (con el motivo) o pausada.
+- **El envío:** el mismo disparo manda los recordatorios, con las mismas reglas que el de email (una vez por turno, no al reservado sobre la hora y de nuevo si se reprograma).
+  - **Por WhatsApp:** con la plantilla aprobada y un celular que se lee (549 + área + número).
+  - **Por email:** si la plantilla no está aprobada, el celular no se lee o Meta rechaza el envío, a quien dejó su email.
+  - **Ni uno ni otro:** a quien no dejó ni celular ni email no se le manda nada.
+- **El costo:** cada mensaje lo cobra Meta a la cuenta del negocio.
+
+**Migración \`20261203150000_whatsapp_plantillas\`:** una tabla con las plantillas de cada cuenta y su estado en Meta, con RLS como el resto. Aplicada en dev. Va en producción antes de desplegar la API.
+
+**Probado:**
+
+- **Unitarios:** 17 de la API y 2 del panel. Cubren las reglas de Meta para la plantilla y el número; crearla una vez, tomar la que ya existía y volver a pedir una rechazada; la revisión en Meta; el envío; el respaldo por email en cada caso; y que sin WhatsApp conectado no se elige. En el panel, que la plantilla se crea antes de guardar el canal y lo que dice cada estado.
+- **Contra la API local y la base de dev:** 13 chequeos. La API arranca con el módulo de WhatsApp usando el de reservas. Sin conexión no se crea ni se elige; con conexión y la plantilla aprobada, salió por WhatsApp a quienes tenían celular, por email a quien no lo tenía o no se leía, y nada se repitió. El envío a Meta fue simulado.
+- **Falta probarlo con una cuenta real de Meta:** que Meta apruebe la plantilla (puede pedir cambios en el texto) y que el mensaje llegue con su botón.`,
+    archivos: [
+      'apps/api/src/whatsapp/whatsapp-recordatorios.service.ts:30',
+      'apps/api/src/whatsapp/plantillas.ts:31',
+      'apps/api/src/whatsapp/whatsapp.service.ts:778',
+      'apps/api/src/whatsapp/whatsapp.service.ts:815',
+      'apps/api/src/whatsapp/whatsapp.service.ts:845',
+      'apps/api/src/whatsapp/whatsapp.controller.ts:76',
+      'apps/api/src/reservas/reservas-recordatorios.service.ts:55',
+      'apps/api/prisma/migrations/20261203150000_whatsapp_plantillas/migration.sql:6',
+      'apps/web/src/modules/turnos/admin/configuracion/Mensajes.tsx:310',
+      'apps/api/test/unit/whatsapp-recordatorios.unit-spec.ts:122',
+    ],
+  }),
 ]

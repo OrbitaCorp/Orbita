@@ -20,6 +20,8 @@ import { InstagramPublicacionesService } from '../instagram/instagram-publicacio
 import { InstagramComentariosService } from '../instagram/instagram-comentarios.service';
 import { ReservasMantenimientoService } from '../reservas/reservas-mantenimiento.service';
 import { ReservasRecordatoriosService } from '../reservas/reservas-recordatorios.service';
+import { WhatsappRecordatoriosService } from '../whatsapp/whatsapp-recordatorios.service';
+import { WhatsappService } from '../whatsapp/whatsapp.service';
 import { ReservasCalendariosService } from '../reservas/calendarios/reservas-calendarios.service';
 
 /**
@@ -109,6 +111,9 @@ export class InternalCronController {
     private readonly domains?: DomainsService,
     // Recordatorios de reservas por email (cada 5 minutos, colgado del mismo disparo). Último y opcional, como los anteriores.
     private readonly reservasRecordatorios?: ReservasRecordatoriosService,
+    // Recordatorios por WhatsApp (con email de respaldo) y la revisión de las plantillas en Meta. Últimos y opcionales.
+    private readonly whatsappRecordatorios?: WhatsappRecordatoriosService,
+    private readonly whatsapp?: WhatsappService,
   ) {}
 
   // Antes: @Cron(EVERY_DAY_AT_3AM) + @Cron(EVERY_DAY_AT_4AM), por separado.
@@ -269,7 +274,16 @@ export class InternalCronController {
     } catch (e) {
       this.logger.error(`Recordatorios de reservas: no se pudo correr — ${describeError(e)}`);
     }
-    return { publicaciones, moderacion, reservas, dominios, calendarios, recordatorios };
+    // Primero se pregunta a Meta por las plantillas en revisión, así una que se aprobó ya se usa en esta corrida.
+    let plantillas: { revisadas: number; cambiaron: number } | undefined;
+    let porWhatsapp: Awaited<ReturnType<WhatsappRecordatoriosService['enviarPendientes']>> | undefined;
+    try {
+      plantillas = await this.whatsapp?.revisarPlantillasPendientes();
+      porWhatsapp = await this.whatsappRecordatorios?.enviarPendientes();
+    } catch (e) {
+      this.logger.error(`Recordatorios por WhatsApp: no se pudo correr — ${describeError(e)}`);
+    }
+    return { publicaciones, moderacion, reservas, dominios, calendarios, recordatorios, plantillas, porWhatsapp };
   }
 
   // Antes: @Cron('0 22 * * *')

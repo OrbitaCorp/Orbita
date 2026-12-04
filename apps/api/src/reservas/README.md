@@ -179,7 +179,9 @@ Cada módulo tiene que servir en su sitio la ruta de "mi reserva" (`RUTA_MI_RESE
   (`recordatorioCanal` = `EMAIL`, `recordatorioHoras` de 1 a 72; por defecto `NINGUNO`, y un alta
   nueva de Turnos arranca con `EMAIL`). Lo manda `ReservasRecordatoriosService` desde el disparo de
   cada 5 minutos: una vez por reserva confirmada con email (`recordatorioEnviadoEn`), y otra vez si
-  se reprograma. `WHATSAPP` existe en la base pero `PUT config` lo rechaza hasta que esté.
+  se reprograma. `WHATSAPP` pide la cuenta de WhatsApp conectada y lo manda `WhatsappRecordatoriosService`
+  (`whatsapp/`) con una plantilla que Meta aprueba en la cuenta del negocio; si no está aprobada o el
+  celular no se lee, sale por email.
 - No crea negocios de Turnos/Alquileres/Gimnasio: el alta real los muestra como "Próximamente".
   La config se crea desde el panel (`PUT config`).
 

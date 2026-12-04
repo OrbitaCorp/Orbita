@@ -6,12 +6,19 @@ import { armarMensaje, enlaceWhatsApp, leerPlantillas, numeroWhatsApp, plantilla
 import { conCambios, leerDatos } from '../origen/datosConfig'
 
 const guardarConfig = vi.fn()
+const orden: string[] = []
+const crearPlantilla = vi.fn(async (_modulo: string) => { void _modulo; orden.push('plantilla'); return { plantilla: { estado: 'PENDING', motivo: null } } })
+vi.mock('@/lib/api', async (original) => ({
+  ...(await original<typeof import('@/lib/api')>()),
+  crearPlantillaRecordatorio: (m: string) => crearPlantilla(m),
+  getPlantillaRecordatorio: async () => ({ plantilla: { estado: 'APPROVED', motivo: null } }),
+}))
 vi.mock('@/lib/reservasApi/cliente', () => ({
-  panel: { config: async () => ({ datos: { publico: { tolerancia: 10 }, turnos: { grilla: 30 }, otraCosa: 1 } }), guardarConfig: (d: unknown) => guardarConfig(d) },
+  panel: { config: async () => ({ datos: { publico: { tolerancia: 10 }, turnos: { grilla: 30 }, otraCosa: 1 } }), guardarConfig: (d: unknown) => { orden.push('config'); return guardarConfig(d) } },
 }))
 const { origenApi } = await import('../origen/api')
 const { MensajeWhatsApp } = await import('../../admin/piezasPanel')
-const { default: Mensajes } = await import('../../admin/configuracion/Mensajes')
+const { default: Mensajes, estadoPlantillaTxt } = await import('../../admin/configuracion/Mensajes')
 const { rubroPorKey } = await import('../index')
 
 describe('el número para WhatsApp', () => {
@@ -33,10 +40,30 @@ describe('el número para WhatsApp', () => {
 })
 
 describe('el recordatorio en la config', () => {
-  it('se guarda en sus columnas, sin tocar datos', async () => {
+  it('por WhatsApp, crea la plantilla en Meta antes de guardar el canal', async () => {
+    orden.length = 0
     guardarConfig.mockClear()
+    await origenApi.mensajes!.recordatorio({ canal: 'WHATSAPP', horas: 24 })
+    expect(crearPlantilla).toHaveBeenCalledWith('TURNOS')
+    expect(orden).toEqual(['plantilla', 'config'])
+    expect(guardarConfig).toHaveBeenCalledWith({ modulo: 'TURNOS', recordatorioCanal: 'WHATSAPP', recordatorioHoras: 24 })
+    await expect(origenApi.mensajes!.plantillaWhatsapp()).resolves.toEqual({ estado: 'APPROVED', motivo: null })
+  })
+
+  it('dice qué pasa con el recordatorio según cómo va la plantilla en Meta', () => {
+    expect(estadoPlantillaTxt({ estado: 'APPROVED', motivo: null })).toMatch(/sale por WhatsApp/)
+    expect(estadoPlantillaTxt({ estado: 'PENDING', motivo: null })).toMatch(/revisando.*sale por email/)
+    expect(estadoPlantillaTxt({ estado: 'REJECTED', motivo: 'INVALID_FORMAT' })).toMatch(/rechazó.*INVALID_FORMAT.*sale por email/)
+    expect(estadoPlantillaTxt({ estado: 'PAUSED', motivo: null })).toMatch(/pausó/)
+    expect(estadoPlantillaTxt(null)).toMatch(/guardá de nuevo/)
+  })
+
+  it('se guarda en sus columnas, sin tocar datos; por email no crea plantillas', async () => {
+    guardarConfig.mockClear()
+    crearPlantilla.mockClear()
     await origenApi.mensajes!.recordatorio({ canal: 'EMAIL', horas: 12 })
     expect(guardarConfig).toHaveBeenCalledWith({ modulo: 'TURNOS', recordatorioCanal: 'EMAIL', recordatorioHoras: 12 })
+    expect(crearPlantilla).not.toHaveBeenCalled()
   })
 })
 
@@ -100,7 +127,7 @@ describe('Recordatorios y mensajes en un negocio real', () => {
     rubro: rubroPorKey('barberia'), avisar: () => {}, turnosHoy: [], nombreDe: () => 'Ana', onAbrir: () => {},
     ...(real ? { real: {
       negocio: 'Barbería Norte', plantillas: { confirmado: 'Te esperamos, {nombre}' }, servicio: 'Fade', enlaceReserva: () => 'https://norte.example/reserva', onGuardar: async () => {},
-      recordatorio: { canal, horas: 24 }, onRecordatorio: async () => {},
+      recordatorio: { canal, horas: 24 }, onRecordatorio: async () => {}, plantillaWhatsapp: async () => null,
     } } : {}),
   })))
 
@@ -116,13 +143,13 @@ describe('Recordatorios y mensajes en un negocio real', () => {
     expect(pantalla(true)).toContain('Te esperamos, Ana')
   })
 
-  it('el recordatorio se elige: sin él o por email (con cuándo sale); WhatsApp se explica y todavía no se elige', () => {
+  it('el recordatorio se elige: sin él o por email (con cuándo sale); WhatsApp, recién con el número conectado', () => {
     const conEmail = pantalla(true, 'EMAIL')
-    for (const op of ['Sin recordatorio', 'Por email', 'Por WhatsApp', 'Próximamente', 'cargar una tarjeta en Meta', 'Cuándo sale', '24 h antes', '2 días antes']) expect(conEmail).toContain(op)
+    for (const op of ['Sin recordatorio', 'Por email', 'Por WhatsApp', 'Mirando si tenés WhatsApp conectado', 'Cuándo sale', '24 h antes', '2 días antes']) expect(conEmail).toContain(op)
     expect(pantalla(true, 'NINGUNO')).not.toContain('Cuándo sale')
     const h = renderToStaticMarkup(createElement(Mensajes, {
       rubro: rubroPorKey('barberia'), avisar: () => {}, turnosHoy: [], nombreDe: () => 'Ana', onAbrir: () => {},
-      real: { negocio: 'N', plantillas: {}, enlaceReserva: () => '', onGuardar: async () => {}, recordatorio: { canal: 'EMAIL', horas: 24 }, onRecordatorio: async () => {} },
+      real: { negocio: 'N', plantillas: {}, enlaceReserva: () => '', onGuardar: async () => {}, recordatorio: { canal: 'EMAIL', horas: 24 }, onRecordatorio: async () => {}, plantillaWhatsapp: async () => null },
     }))
     expect(h.match(/role="radio"/g)).toHaveLength(2)
     expect(h).toMatch(/aria-checked="true"[^>]*>.{0,40}Por email/)

@@ -105,6 +105,7 @@ model Business {
   payments             Payment[]
   mpCredentials        MpCredentials?
   whatsappConnection   WhatsappConnection?
+  whatsappPlantillas WhatsappPlantilla[]
   whatsappBotConfig    WhatsappBotConfig?
   whatsappBotTurns     WhatsappBotTurn[]
   instagramConnection  InstagramConnection?
@@ -1816,6 +1817,30 @@ enum InstagramEarlyAccessStatus {
 // Conexión de un negocio con WhatsApp Business (Cloud API de Meta). Una por
 // negocio. `accessToken` va CIFRADO con pgp_sym_encrypt (mismo criterio que
 // MpCredentials): el texto plano solo existe dentro de la query.
+/// Una plantilla de mensaje que Órbita creó en la cuenta de WhatsApp Business de un negocio (Meta la revisa).
+/// Por ahora, la del recordatorio de una reserva (whatsapp/plantillas.ts). Por cuenta: otra cuenta, otra plantilla.
+model WhatsappPlantilla {
+  id         String    @id @default(uuid())
+  businessId String    @map("business_id")
+  wabaId     String    @map("waba_id")
+  nombre     String    @db.VarChar(100)
+  idioma     String    @db.VarChar(10)
+  /// El id de la plantilla en Meta (con él se pregunta cómo va la revisión).
+  metaId     String?   @map("meta_id")
+  /// El estado de Meta tal cual: PENDING, APPROVED, REJECTED, PAUSED, DISABLED…
+  estado     String    @db.VarChar(30)
+  motivo     String?   @db.VarChar(300)
+  revisadaEn DateTime? @map("revisada_en")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  business Business @relation(fields: [businessId], references: [id])
+
+  @@unique([businessId, wabaId, nombre])
+  @@index([estado])
+  @@map("whatsapp_plantillas")
+}
+
 model WhatsappConnection {
   id            String                   @id @default(uuid())
   businessId    String                   @unique @map("business_id")

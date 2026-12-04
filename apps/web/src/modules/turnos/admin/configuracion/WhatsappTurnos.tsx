@@ -102,7 +102,10 @@ export function TarjetaWhatsapp({ estado, conexion, error, aviso, sinApp, confir
 }
 
 /** La tarjeta con la conexión real: la trae de la API, conecta con Meta y desconecta. */
-export default function WhatsappTurnos({ avisar }: Pick<PropsTab, 'avisar'>) {
+export default function WhatsappTurnos({ avisar, onConectado }: Pick<PropsTab, 'avisar'> & {
+  /** Avisa si hay un número conectado (para dejar elegir el recordatorio por WhatsApp). */
+  onConectado?: (conectado: boolean) => void
+}) {
   const [estado, setEstado] = useState<EstadoWhatsapp>({ caso: 'cargando' })
   const [vuelta, setVuelta] = useState(0)
   const [sinApp, setSinApp] = useState(false)
@@ -123,6 +126,11 @@ export default function WhatsappTurnos({ avisar }: Pick<PropsTab, 'avisar'>) {
     )
     return () => { vivo = false }
   }, [vuelta])
+
+  // Quien muestra el recordatorio necesita saber si hay número conectado.
+  useEffect(() => {
+    if (estado.caso === 'conectado' || estado.caso === 'sin-conectar' || estado.caso === 'no-disponible') onConectado?.(estado.caso === 'conectado')
+  }, [estado, onConectado])
 
   const meta = useConexionIntegrada({
     activo: estado.caso === 'sin-conectar',

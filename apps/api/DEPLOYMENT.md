@@ -1033,6 +1033,14 @@ Business desde Mensajes → WhatsApp con el botón de Meta, sin pegar datos a ma
 - **Probar sin un número real:** cuenta sandbox desde el panel de Meta (WhatsApp → Testear integraciones) o el formulario
   manual («Conectala a mano» en la pantalla de conectar).
 - **Cobro:** en Embedded Signup cada cliente agrega su propio medio de pago en Meta y paga ahí sus conversaciones.
+- **Recordatorio de reservas por WhatsApp (plantillas):** cuando un negocio elige el recordatorio por WhatsApp, el panel
+  llama a `POST /whatsapp/plantillas/recordatorio` y la API crea en **su** cuenta de WhatsApp la plantilla
+  `orbita_recordatorio_turno` (o `_reserva` / `_clase`; categoría UTILITY, `es_AR`, botón con el enlace personal de la
+  reserva). Queda en la tabla `whatsapp_plantillas` (migración `20261203150000_whatsapp_plantillas`, antes de desplegar la
+  API). Meta la revisa: el disparo de cada 5 minutos le pregunta cómo va (`revisarPlantillasPendientes`), así que **no
+  hace falta suscribir el webhook de plantillas** en el panel de Meta. Con la plantilla aprobada, el mismo disparo manda
+  los recordatorios (`WhatsappRecordatoriosService`); mientras no lo está, o si el celular no se lee o Meta rechaza el
+  envío, salen por email. Cada mensaje lo cobra Meta a la cuenta del negocio.
 
 ## Troubleshooting — problemas ya resueltos (para no repetir la pelea)
 

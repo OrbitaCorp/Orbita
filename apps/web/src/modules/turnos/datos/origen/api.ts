@@ -21,6 +21,7 @@
 //   uno, ni quién es el dueño: hasta que se decida dónde viven, el equipo de la
 //   API es solo quien atiende.
 import { claveDeIntento, panel } from '@/lib/reservasApi/cliente'
+import { crearPlantillaRecordatorio, getPlantillaRecordatorio } from '@/lib/api'
 import type { Bloqueo, Reserva } from '@/lib/reservasApi/tipos'
 import { sumarDias, type ISO } from '@/lib/reservas/fechas'
 import type { Cliente, Recurso, RubroTurnos } from '@/modules/turnos/datos'
@@ -283,7 +284,12 @@ export const origenApi: OrigenTurnos = {
       const config = await configApi()
       await panel.guardarConfig({ modulo: 'TURNOS', datos: conCambios(config.datos, { turnos: { mensajes: plantillas } }) })
     },
-    recordatorio: async ({ canal, horas }) => { await panel.guardarConfig({ modulo: 'TURNOS', recordatorioCanal: canal, recordatorioHoras: horas }) },
+    async recordatorio({ canal, horas }) {
+      // La plantilla primero: si Meta no la deja crear, no queda elegido un canal que no puede salir.
+      if (canal === 'WHATSAPP') await crearPlantillaRecordatorio('TURNOS')
+      await panel.guardarConfig({ modulo: 'TURNOS', recordatorioCanal: canal, recordatorioHoras: horas })
+    },
+    plantillaWhatsapp: async () => (await getPlantillaRecordatorio('TURNOS')).plantilla,
   },
   equipo: {
     async guardar(personas, roles) {

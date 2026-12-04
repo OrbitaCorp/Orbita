@@ -2,6 +2,11 @@ import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { ReservasAvisosService } from './reservas-avisos.service';
 
+import type { ReservaModulo } from '@prisma/client';
+
+/** Lo de la config que hace falta para el recordatorio. */
+export interface ConfigDeRecordatorio { businessId: string; modulo: ReservaModulo; recordatorioHoras: number }
+
 /** Cuántas reservas se miran por negocio en cada corrida: la próxima sigue con las que queden. */
 const POR_CORRIDA = 200;
 
@@ -23,8 +28,8 @@ const POR_CORRIDA = 200;
 // - Al reprogramar, `recordatorioEnviadoEn` vuelve a null (ReservasService):
 //   el recordatorio sale de nuevo para el horario nuevo.
 //
-// WhatsApp todavía no: necesita la cuenta del negocio conectada y plantillas
-// aprobadas por Meta. Recorre las configs de todos los negocios; las reservas
+// Por WhatsApp lo manda WhatsappRecordatoriosService (whatsapp/), con estas
+// mismas piezas: pendientesDe, reclamar y reservadaEnLaVentana. Recorre las configs de todos los negocios; las reservas
 // se buscan y se reclaman siempre con el businessId de cada config.
 @Injectable()
 export class ReservasRecordatoriosService {
@@ -35,32 +40,53 @@ export class ReservasRecordatoriosService {
     private readonly avisos: ReservasAvisosService,
   ) {}
 
-  async enviarPendientes(ahora = new Date()): Promise<{ enviados: number; salteados: number }> {
-    const configs = await this.prisma.reservaConfig.findMany({
-      where: { activo: true, recordatorioCanal: 'EMAIL' },
+  /** Las configs que mandan recordatorio por ese canal (de todos los negocios). */
+  configsCon(canal: 'EMAIL' | 'WHATSAPP') {
+    return this.prisma.reservaConfig.findMany({
+      where: { activo: true, recordatorioCanal: canal },
       select: { businessId: true, modulo: true, recordatorioHoras: true },
     });
+  }
+
+  /**
+   * Las reservas confirmadas de esa config que ya entraron en su ventana y no tienen recordatorio. Por email, solo las
+   * que tienen email; por WhatsApp, las que tienen teléfono o email (el email es el respaldo).
+   */
+  pendientesDe(c: ConfigDeRecordatorio, canal: 'EMAIL' | 'WHATSAPP', ahora: Date) {
+    return this.prisma.reserva.findMany({
+      where: {
+        businessId: c.businessId, modulo: c.modulo, estado: 'CONFIRMADA', recordatorioEnviadoEn: null,
+        ...(canal === 'EMAIL' ? { clienteEmail: { not: null } } : { OR: [{ clienteTelefono: { not: null } }, { clienteEmail: { not: null } }] }),
+        inicio: { gt: ahora, lte: new Date(ahora.getTime() + c.recordatorioHoras * 3_600_000) },
+      },
+      include: { recurso: { select: { nombre: true } } },
+      orderBy: { inicio: 'asc' },
+      take: POR_CORRIDA,
+    });
+  }
+
+  /** La toma para mandarle el recordatorio: solo si nadie la tomó antes (dos corridas a la vez mandan uno). */
+  async reclamar(r: { id: string; businessId: string }, ahora: Date): Promise<boolean> {
+    const reclamada = await this.prisma.reserva.updateMany({
+      where: { id: r.id, businessId: r.businessId, estado: 'CONFIRMADA', recordatorioEnviadoEn: null },
+      data: { recordatorioEnviadoEn: ahora },
+    });
+    return reclamada.count === 1;
+  }
+
+  /** Reservada dentro de la ventana: la confirmación acaba de llegar, un recordatorio encima sobra. */
+  static reservadaEnLaVentana(r: { createdAt: Date; inicio: Date }, horas: number): boolean {
+    return r.createdAt.getTime() > r.inicio.getTime() - horas * 3_600_000;
+  }
+
+  async enviarPendientes(ahora = new Date()): Promise<{ enviados: number; salteados: number }> {
+    const configs = await this.configsCon('EMAIL');
     let enviados = 0;
     let salteados = 0;
     for (const c of configs) {
-      const desde = new Date(ahora.getTime() + c.recordatorioHoras * 3_600_000);
-      const reservas = await this.prisma.reserva.findMany({
-        where: {
-          businessId: c.businessId, modulo: c.modulo, estado: 'CONFIRMADA', recordatorioEnviadoEn: null,
-          clienteEmail: { not: null }, inicio: { gt: ahora, lte: desde },
-        },
-        include: { recurso: { select: { nombre: true } } },
-        orderBy: { inicio: 'asc' },
-        take: POR_CORRIDA,
-      });
-      for (const r of reservas) {
-        const reclamada = await this.prisma.reserva.updateMany({
-          where: { id: r.id, businessId: c.businessId, estado: 'CONFIRMADA', recordatorioEnviadoEn: null },
-          data: { recordatorioEnviadoEn: ahora },
-        });
-        if (reclamada.count === 0) continue;
-        // Reservada dentro de la ventana: la confirmación acaba de llegar, un recordatorio encima sobra.
-        if (r.createdAt.getTime() > r.inicio.getTime() - c.recordatorioHoras * 3_600_000) { salteados++; continue; }
+      for (const r of await this.pendientesDe(c, 'EMAIL', ahora)) {
+        if (!(await this.reclamar(r, ahora))) continue;
+        if (ReservasRecordatoriosService.reservadaEnLaVentana(r, c.recordatorioHoras)) { salteados++; continue; }
         await this.avisos.recordatorio(r, r.recurso.nombre);
         enviados++;
       }

@@ -9,7 +9,7 @@
 // que pasa de verdad: cómo vino la confirmación de hoy, qué les llega solo
 // (los emails) y las plantillas de WhatsApp que el dueño usa desde cada
 // turno (datos/mensajes.ts), que se guardan en la config.
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { MessageCircle, Mail, CalendarCheck, BellRing, Bell, CalendarX2, HeartHandshake, Hourglass, ChevronDown, CheckCheck, RotateCcw, ArrowRight, Sun, UserX, CircleCheck, Clock } from 'lucide-react'
 import { temaDe } from '@/modules/turnos/storefront/tema'
@@ -103,6 +103,8 @@ interface Props extends PropsTab {
     /** El recordatorio automático guardado y cómo cambiarlo. */
     recordatorio: Recordatorio
     onRecordatorio: (r: Recordatorio) => Promise<void>
+    /** Cómo va la plantilla del recordatorio por WhatsApp en Meta. */
+    plantillaWhatsapp: () => Promise<{ estado: string; motivo: string | null } | null>
   }
 }
 
@@ -304,6 +306,15 @@ function BurbujaWA({ texto, ejemplo, negocio, firma }: { texto: string; ejemplo:
 
 // ─── Negocio real ────────────────────────────────────────────────────────────
 
+/** Qué pasa con el recordatorio por WhatsApp según cómo va la plantilla en Meta. */
+export function estadoPlantillaTxt(p: { estado: string; motivo: string | null } | null): string {
+  if (!p) return 'Todavía no se creó el mensaje en Meta: guardá de nuevo. Mientras tanto, sale por email.'
+  if (p.estado === 'APPROVED') return 'Meta aprobó el mensaje: el recordatorio sale por WhatsApp.'
+  if (p.estado === 'REJECTED') return `Meta rechazó el mensaje${p.motivo ? ` (${p.motivo})` : ''}: el recordatorio sale por email. Escribinos y lo revisamos.`
+  if (p.estado === 'PAUSED' || p.estado === 'DISABLED') return 'Meta pausó el mensaje: el recordatorio sale por email mientras tanto.'
+  return 'Meta está revisando el mensaje (suele tardar unos minutos). Mientras tanto, el recordatorio sale por email.'
+}
+
 /** "24 h" o "2 días". */
 const horasTxt = (h: number) => (h >= 48 && h % 24 === 0 ? `${h / 24} días` : `${h} h`)
 
@@ -314,6 +325,17 @@ function MensajesReal({ rubro, avisar, turnosHoy, nombreDe, onAbrir, real }: Pro
   const fabrica = plantillasDeFabrica()
   const b = useBorrador<Plantillas>(() => ({ ...fabrica, ...real.plantillas }))
   const r = useBorrador<Recordatorio>(() => real.recordatorio)
+  // Si hay un WhatsApp conectado (lo dice la tarjeta de WhatsApp Business) y cómo va la plantilla del recordatorio.
+  const [waConectado, setWaConectado] = useState<boolean | null>(null)
+  const [plantilla, setPlantilla] = useState<{ estado: string; motivo: string | null } | null>(null)
+  const [vueltaPlantilla, setVueltaPlantilla] = useState(0)
+  const pedirPlantilla = real.plantillaWhatsapp
+  useEffect(() => {
+    if (!waConectado) return
+    let vivo = true
+    pedirPlantilla().then(p => { if (vivo) setPlantilla(p) }, () => { /* sin el estado, la tarjeta igual dice que puede salir por email */ })
+    return () => { vivo = false }
+  }, [waConectado, pedirPlantilla, vueltaPlantilla])
   const [abierto, setAbierto] = useState<Plantilla | null>('confirmado')
   const [guardando, setGuardando] = useState(false)
   const ejemplo: Record<string, string> = {
@@ -335,10 +357,12 @@ function MensajesReal({ rubro, avisar, turnosHoy, nombreDe, onAbrir, real }: Pro
         return
       }
       r.guardar()
+      if (r.v.canal === 'WHATSAPP') setVueltaPlantilla(n => n + 1)
     }
     if (!b.cambiado) {
       setGuardando(false)
-      avisar('Recordatorio guardado', r.v.canal === 'EMAIL' ? `Sale ${horasTxt(r.v.horas)} antes de cada ${voz.turno} confirmado, a quien dejó su email.` : 'No se manda ningún recordatorio.')
+      avisar('Recordatorio guardado', r.v.canal === 'EMAIL' ? `Sale ${horasTxt(r.v.horas)} antes de cada ${voz.turno} confirmado, a quien dejó su email.`
+        : r.v.canal === 'WHATSAPP' ? 'Meta revisa el mensaje (suele tardar unos minutos). Mientras tanto, sale por email.' : 'No se manda ningún recordatorio.')
       return
     }
     const cambiadas = Object.fromEntries(PLANTILLAS.map(p => p.id).filter(id => b.v[id].trim() && b.v[id] !== fabrica[id]).map(id => [id, b.v[id]])) as Partial<Plantillas>
@@ -383,19 +407,26 @@ function MensajesReal({ rubro, avisar, turnosHoy, nombreDe, onAbrir, real }: Pro
                 <b>{titulo}</b><span>{ayuda}</span>
               </button>
             ))}
-            <div className="tuc-canal-op" aria-disabled="true">
-              <b>Por WhatsApp <Chip>Próximamente</Chip></b>
-              <span>Desde tu número. Pide conectar tu WhatsApp Business y cargar una tarjeta en Meta, que cobra cada mensaje.</span>
-            </div>
+            {waConectado ? (
+              <button type="button" role="radio" aria-checked={r.v.canal === 'WHATSAPP'} onClick={() => r.set('canal', 'WHATSAPP')} className="tuc-canal-op">
+                <b>Por WhatsApp</b><span>Desde tu número. Meta cobra cada mensaje a tu cuenta, con la tarjeta que cargues ahí. Si alguien no tiene un celular que se pueda leer, le llega por email.</span>
+              </button>
+            ) : (
+              <div className="tuc-canal-op" aria-disabled="true">
+                <b>Por WhatsApp</b>
+                <span>{waConectado === null ? 'Mirando si tenés WhatsApp conectado…' : 'Conectá tu WhatsApp Business (más abajo) para elegirlo. Meta cobra cada mensaje a tu cuenta, con una tarjeta que cargás ahí.'}</span>
+              </div>
+            )}
           </div>
-          {r.v.canal === 'EMAIL' && (
+          {r.v.canal === 'WHATSAPP' && !r.cambiado && <p className="rv-ayuda" role="status" style={{ margin: '12px 0 0' }}>{estadoPlantillaTxt(plantilla)}</p>}
+          {r.v.canal !== 'NINGUNO' && (
             <Selector label="Cuándo sale" valor={r.v.horas} onChange={x => r.set('horas', x)} style={{ marginTop: 14, marginBottom: 0, maxWidth: 260 }}
               opciones={[48, 24, 12, 3, 2].map(h => ({ id: h, label: `${horasTxt(h)} antes` }))} />
           )}
           <p className="rv-ayuda" style={{ margin: '12px 0 0' }}>Además, Órbita les manda un email cuando reservan, cuando confirmás, cuando cambia el horario y cuando se cancela.</p>
         </SecCard>
 
-        <WhatsappTurnos avisar={avisar} />
+        <WhatsappTurnos avisar={avisar} onConectado={setWaConectado} />
 
         <div className="rv-entre" style={{ margin: '8px 2px 0' }}>
           <h2 className="rv-h2">Mensajes por WhatsApp</h2>

@@ -21,6 +21,6 @@ import { ReservasCalendariosService } from './calendarios/reservas-calendarios.s
   controllers: [ReservasPanelController, ReservasPublicoController],
   providers: [ReservasCatalogoService, DisponibilidadService, ReservasService, ReservasAvisosService, ReservasMantenimientoService, ReservasRecordatoriosService, ReservasCalendariosService],
   // El mantenimiento y los calendarios los usa el job de cada 5 minutos (internal-cron).
-  exports: [ReservasMantenimientoService, ReservasRecordatoriosService, ReservasCalendariosService, ReservasService, ReservasCatalogoService, DisponibilidadService],
+  exports: [ReservasMantenimientoService, ReservasRecordatoriosService, ReservasAvisosService, ReservasCalendariosService, ReservasService, ReservasCatalogoService, DisponibilidadService],
 })
 export class ReservasModule {}

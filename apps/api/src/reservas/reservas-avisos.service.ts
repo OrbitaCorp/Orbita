@@ -152,6 +152,16 @@ export class ReservasAvisosService {
     );
   }
 
+  /**
+   * Lo que dice el recordatorio, para mandarlo por otro lado (WhatsApp): el negocio, qué y cuándo (con el mismo
+   * cuidado que el email: en psicología no se nombra el servicio) y el subdominio del enlace. null sin negocio.
+   */
+  async datosDelRecordatorio(r: Reserva, recursoNombre: string): Promise<{ negocio: string; subdomain: string; queYCuando: string } | null> {
+    const n = await this.negocio(r);
+    if (!n) return null;
+    return { negocio: n.name, subdomain: n.subdomain, queYCuando: `${this.queEs(r, recursoNombre, n)}, ${ReservasAvisosService.cuando(r)}` };
+  }
+
   /** El recordatorio de antes de una reserva confirmada (ReservasRecordatoriosService). */
   async recordatorio(r: Reserva, recursoNombre: string): Promise<void> {
     await this.mandar(r,

@@ -1,8 +1,6 @@
 // El recordatorio automático por email antes de cada reserva confirmada.
-import { BadRequestException } from '@nestjs/common';
 import { ReservasRecordatoriosService } from '../../src/reservas/reservas-recordatorios.service';
 import { ReservasAvisosService } from '../../src/reservas/reservas-avisos.service';
-import { ReservasCatalogoService } from '../../src/reservas/reservas-catalogo.service';
 import { InternalCronController } from '../../src/internal-cron/internal-cron.controller';
 
 const AHORA = new Date('2026-12-03T15:00:00Z');
@@ -101,19 +99,11 @@ describe('el email del recordatorio', () => {
   });
 });
 
-describe('la config del recordatorio', () => {
-  it('WhatsApp todavía no se puede elegir', async () => {
-    const prisma = { reservaConfig: { findUnique: jest.fn().mockResolvedValue(null), update: jest.fn(), create: jest.fn() } };
-    const svc = new ReservasCatalogoService(prisma as never);
-    await expect(svc.guardarConfig('b1', 'm1', { modulo: 'TURNOS', recordatorioCanal: 'WHATSAPP' } as never)).rejects.toBeInstanceOf(BadRequestException);
-    expect(prisma.reservaConfig.create).not.toHaveBeenCalled();
-  });
-});
-
 describe('el disparo de cada 5 minutos', () => {
   // El servicio va último en el constructor (los demás opcionales quedan vacíos).
   const ctrl = (recordatorios: object) => {
-    const args = [{}, {}, {}, {}, ...Array<undefined>(InternalCronController.length - 5).fill(undefined), recordatorios]
+    // Los recordatorios por email van antes de los dos de WhatsApp (los últimos del constructor).
+    const args = [{}, {}, {}, {}, ...Array<undefined>(InternalCronController.length - 7).fill(undefined), recordatorios, undefined, undefined]
     return new (InternalCronController as unknown as new (...a: unknown[]) => InternalCronController)(...args)
   };
 

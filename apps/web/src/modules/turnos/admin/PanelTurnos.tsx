@@ -799,7 +799,7 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
           {vista === 'reglas' && <Reservas {...config} servicios={serviciosActivos} />}
           {vista === 'mensajes' && (
             <Mensajes {...config} turnosHoy={turnos} nombreDe={nombreDe} onAbrir={abrir}
-              real={origen.mensajes ? { negocio, plantillas, servicio: serviciosActivos[0]?.nombre, enlaceReserva, onGuardar: guardarMensajes, recordatorio, onRecordatorio: guardarRecordatorio } : undefined} />
+              real={origen.mensajes ? { negocio, plantillas, servicio: serviciosActivos[0]?.nombre, enlaceReserva, onGuardar: guardarMensajes, recordatorio, onRecordatorio: guardarRecordatorio, plantillaWhatsapp: origen.mensajes.plantillaWhatsapp } : undefined} />
           )}
           {vista === 'pagos' && <Pagos {...config} real={!enDemo} senas={senasPendientes} nombreDe={nombreDe} onAbrir={abrir} onRegistrar={registrarSena} onIr={ir} />}
           {vista === 'configuracion' && tab === 'negocio' && <Negocio {...config} />}

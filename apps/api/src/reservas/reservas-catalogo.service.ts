@@ -67,8 +67,12 @@ export class ReservasCatalogoService {
 
   async guardarConfig(businessId: string, memberId: string, dto: UpsertConfigDto): Promise<ReservaConfig> {
     const antes = await this.config(businessId, dto.modulo);
-    // El canal existe en la base para cuando esté, pero hoy un recordatorio por WhatsApp no saldría: no se deja elegir.
-    if (dto.recordatorioCanal === 'WHATSAPP') throw new BadRequestException('Los recordatorios por WhatsApp todavía no están. Elegí email o ninguno.');
+    // Por WhatsApp hace falta la cuenta conectada (sale desde ese número). La plantilla la crea el panel antes de
+    // guardar (POST /whatsapp/plantillas/recordatorio); mientras Meta no la aprueba, el recordatorio sale por email.
+    if (dto.recordatorioCanal === 'WHATSAPP') {
+      const conexion = await this.prisma.whatsappConnection.findUnique({ where: { businessId }, select: { status: true } });
+      if (conexion?.status !== 'ACTIVE') throw new BadRequestException('Para el recordatorio por WhatsApp, conectá tu WhatsApp Business primero.');
+    }
     if (dto.horario !== undefined) {
       const error = errorDeHorario(dto.horario);
       if (error) throw new BadRequestException(error);
