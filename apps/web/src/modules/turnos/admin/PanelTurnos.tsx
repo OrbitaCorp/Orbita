@@ -843,10 +843,12 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
               onAbrir={abrir} onIr={ir} onNuevo={agendar} onCompartir={setMensaje}
             />
           )}
-          {vista === 'agenda' && esperas.length > 0 && (
-            <ListaEspera esperas={esperas} recursos={recursos} puedeEditar={puedeAgendar} verContacto={verContacto} onDarLugar={darLugar} onQuitar={quitarDeEspera} />
+          {vista === 'agenda' && (
+            <Agenda
+              rubro={rubro} semana={semana} recursos={recursosVista} turnosDelDia={delDiaVista} jornada={jornada} clientes={clientes} puedeAgendar={puedeAgendar} onAbrir={abrir} onNuevo={agendar}
+              arriba={esperas.length > 0 ? <ListaEspera esperas={esperas} recursos={recursos} puedeEditar={puedeAgendar} verContacto={verContacto} onDarLugar={darLugar} onQuitar={quitarDeEspera} /> : undefined}
+            />
           )}
-          {vista === 'agenda' && <Agenda rubro={rubro} semana={semana} recursos={recursosVista} turnosDelDia={delDiaVista} jornada={jornada} clientes={clientes} puedeAgendar={puedeAgendar} onAbrir={abrir} onNuevo={agendar} />}
           {vista === 'clientes' && (
             <Clientes
               rubro={rubro} clientes={clientesVista} selId={clienteSel} onSel={setClienteSel}

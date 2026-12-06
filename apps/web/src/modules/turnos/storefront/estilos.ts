@@ -248,7 +248,7 @@ export const CSS_SITIO = `
   .tu-marca-nombre { font-family: var(--tu-fh); font-weight: 700; font-size: 21px; line-height: 1.1; color: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tu-sitio[data-mayus="true"] .tu-marca-nombre { text-transform: uppercase; letter-spacing: .02em; font-size: 23px; }
   .tu-nav { display: flex; gap: 4px; margin-left: auto; }
-  .tu-nav-a { position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; color: inherit; text-decoration: none; opacity: .84; font-size: 14px; font-weight: 600; transition: opacity 150ms ease; }
+  .tu-nav-a { position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; color: inherit; text-decoration: none; opacity: .84; font-size: 14px; font-weight: 600; white-space: nowrap; flex-shrink: 0; transition: opacity 150ms ease; }
   .tu-nav-a::after { content: ''; position: absolute; left: 12px; right: 12px; bottom: 9px; height: 1.5px; background: currentColor; transform: scaleX(0); transform-origin: left; transition: transform 250ms var(--tu-ease); }
   .tu-nav-a[aria-current="page"] { opacity: 1; }
   .tu-nav-a[aria-current="page"]::after { transform: scaleX(1); }

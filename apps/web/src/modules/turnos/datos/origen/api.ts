@@ -138,7 +138,8 @@ export function equipoApi(rubro: RubroTurnos, recursos: Recurso[], rolIds: Recor
   const conAgenda = new Set(conocidas.map(p => p.recursoId).filter(Boolean))
   const nuevas: Persona[] = rubro.modo !== 'profesional' ? [] : recursos.filter(r => !conAgenda.has(r.id)).map(r => ({
     id: `p-${r.id}`, nombre: r.nombre, rolId: roles.some(x => x.id === rolIds[r.id]) ? rolIds[r.id] : 'profesional', email: '', telefono: '', color: r.color, recursoId: r.id,
-    // Cómo cobra cada uno no está en la API todavía: null es "lo que factura queda para el negocio".
+    // Sin ficha guardada no se sabe cómo cobra: null, que el panel muestra como "sin definir"
+    // (salvo al dueño) hasta que se cargue desde Equipo o Ganancias.
     pago: null,
   }))
   return { personas: [...conocidas, ...nuevas], roles }

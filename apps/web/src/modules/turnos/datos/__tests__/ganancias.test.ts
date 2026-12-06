@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type { Estado, Reserva, Resumen } from '@/lib/reservasApi/tipos'
 import { fijarReloj } from '../../horario'
 import { leerDatos, conCambios } from '../origen/datosConfig'
-import { leerPagosEquipo, pagadoHastaDe, pagosDe, pagadoHastaInicial, periodoTxt, rangoDe, type Cada, type Persona } from '../equipo'
+import { formaCorta, leerPagosEquipo, pagadoHastaDe, pagosDe, pagadoHastaInicial, pagoTxt, periodoTxt, rangoDe, sinPagoDefinido, type Cada, type Persona } from '../equipo'
 import { cobrosDeApi, sumarCobros } from '../resumen'
 
 afterEach(() => fijarReloj(null))
@@ -123,5 +123,31 @@ describe('lo cobrado, de /reservas/resumen', () => {
 
   it('una API anterior sin lo de cada agenda avisa en vez de dar cero', () => {
     expect(() => cobrosDeApi({ desde: '', hasta: '', porEstado: {}, ingresos: 0, cobrado: 0 })).toThrow(/actualizando/)
+  })
+})
+
+// QA del 06/12: una agenda que llegó sin su ficha (creada antes que el equipo) no tiene forma de
+// pago guardada. No es el dueño: figura "sin definir" hasta que se cargue, y no se le liquida nada.
+describe('quien todavía no tiene forma de pago', () => {
+  const sin = (rolId: string): Persona => ({ ...persona('semana'), rolId, pago: null })
+  it('un barbero sin pago guardado queda "sin definir", no como dueño', async () => {
+    const { equipoApi } = await import('../origen/api')
+    const { rubroPorKey } = await import('..')
+    const recurso = { id: 'r9', nombre: 'Lucas', rol: 'Barbero', color: '#8B5CF6' }
+    const { personas } = equipoApi(rubroPorKey('barberia'), [recurso as never], { r9: 'profesional' })
+    const lucas = personas.find(p => p.recursoId === 'r9')!
+    expect(lucas.pago).toBeNull()
+    expect(sinPagoDefinido(lucas)).toBe(true)
+    expect(formaCorta(lucas.pago, sinPagoDefinido(lucas))).toBe('Sin definir')
+    expect(pagoTxt(lucas.pago, rubroPorKey('barberia'), sinPagoDefinido(lucas))).toMatch(/no se definió/)
+  })
+  it('el dueño sin pago sigue siendo el dueño', async () => {
+    const { rubroPorKey } = await import('..')
+    expect(sinPagoDefinido(sin('dueno'))).toBe(false)
+    expect(formaCorta(null, sinPagoDefinido(sin('dueno')))).toBe('Dueño')
+    expect(pagoTxt(null, rubroPorKey('barberia'))).toMatch(/dueño/)
+  })
+  it('con pago cargado no está "sin definir"', () => {
+    expect(sinPagoDefinido(persona('mes'))).toBe(false)
   })
 })

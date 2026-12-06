@@ -24,7 +24,7 @@ import { Ocupacion, ResumenAgenda, ocupacionDe } from './Espacios'
 import RolesPermisos from './Roles'
 import { CamposPago } from './PagoPersona'
 import InvitarPersona from './InvitarPersona'
-import { CADA_TXT, COLORES_EQUIPO, lugarAlquiler, pagoInicialDe, plata, type Pago, type Persona, type Rol, type VerComo } from '../datos/equipo'
+import { CADA_TXT, COLORES_EQUIPO, lugarAlquiler, pagoInicialDe, plata, sinPagoDefinido, type Pago, type Persona, type Rol, type VerComo } from '../datos/equipo'
 
 const CSS = `
   .tu-per-tabs { margin-bottom: 16px; }
@@ -35,6 +35,7 @@ const CSS = `
   .tu-per-pago-tipo { display: block; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-muted); }
   .tu-per-pago-det { display: block; margin-top: 2px; font-size: 12.5px; line-height: 1.4; color: var(--color-body); }
   .tu-per-pago-valor { flex-shrink: 0; font-family: var(--rv-mono); font-size: 18px; font-weight: 600; letter-spacing: -0.02em; color: var(--color-text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .tu-per-pago-definir { flex-shrink: 0; font-size: 13px; font-weight: 600; color: var(--color-primary); }
   .tu-per-pago:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
   @media (max-width: 768px) {
     .tu-per-tabs > .rv-seg { display: flex; width: 100%; }
@@ -148,6 +149,14 @@ export default function Equipo({ rubro, semana, personas, roles, recursos, turno
                       <span className="tu-per-pago-det">{pg.detalle}</span>
                     </span>
                     <span className="tu-per-pago-valor">{pg.valor}</span>
+                  </button>
+                ) : sinPagoDefinido(p) ? (
+                  <button type="button" className="ds-hover tu-per-pago" onClick={() => setEditando(p)} aria-label={`Definir cómo cobra ${p.nombre}`}>
+                    <span className="tu-per-pago-txt">
+                      <span className="tu-per-pago-tipo">Cómo cobra: sin definir</span>
+                      <span className="tu-per-pago-det">Mientras tanto no se le liquida nada: lo que factura queda para el negocio.</span>
+                    </span>
+                    <span className="tu-per-pago-definir">Definir</span>
                   </button>
                 ) : (
                   <div className="tu-per-pago" data-fijo="true">

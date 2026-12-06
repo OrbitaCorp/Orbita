@@ -28,7 +28,7 @@ import { sumarCobros, type Cobros, type CobrosPorAgenda } from '../datos/resumen
 import { CamposPago } from './PagoPersona'
 import { fechaCorta, fechaLarga, type MensajeWA, type TurnoAgenda } from '../datos/agenda'
 import {
-  CADA_TXT, PERIODO_LABEL, aCobrar, aPagar, entreTxt, facturadoEntre, formaCorta, liquidarEntre, lugarAlquiler, hoyISO, pagadoHastaInicial, pagosDe, pagoTxt, periodoTxt, plata, rangoDe,
+  CADA_TXT, PERIODO_LABEL, aCobrar, aPagar, entreTxt, facturadoEntre, formaCorta, liquidarEntre, lugarAlquiler, hoyISO, pagadoHastaInicial, pagoInicialDe, pagosDe, pagoTxt, periodoTxt, plata, rangoDe, sinPagoDefinido,
   type Liquidacion, type Pago, type PagoEquipo, type Periodo, type Persona, type Rol,
 } from '../datos/equipo'
 
@@ -203,7 +203,7 @@ export default function Ganancias({ rubro, personas, roles, clientes, turnosDelD
           <>
             <Kpi label="Turnos atendidos" valor={yo.l.turnos} Icon={CalendarCheck} />
             <Kpi label="Facturaste" valor={plata(yo.l.facturado)} Icon={Wallet} />
-            <Kpi label="Te corresponde" valor={plata(yo.l.paraLaPersona)} Icon={HandCoins} nota={pagoTxt(yo.p.pago, rubro)} />
+            <Kpi label="Te corresponde" valor={plata(yo.l.paraLaPersona)} Icon={HandCoins} nota={pagoTxt(yo.p.pago, rubro, sinPagoDefinido(yo.p))} />
             {yo.p.pago?.forma === 'alquiler'
               ? <Kpi label="Alquiler por pagar" valor={plata(aCobrar(yo.p, yo.pend))} Icon={Clock3} nota={aCobrar(yo.p, yo.pend) > 0 ? `lo pagás ${CADA_TXT[yo.p.pago.cada]}` : 'Estás al día'} />
               : <Kpi label="Pendiente de cobro" valor={plata(aPagar(yo.p, yo.pend))} Icon={Clock3} nota={aPagar(yo.p, yo.pend) > 0 ? `se te liquida ${yo.p.pago ? CADA_TXT[yo.p.pago.cada] : ''}` : 'Estás al día'} />}
@@ -245,7 +245,7 @@ export default function Ganancias({ rubro, personas, roles, clientes, turnosDelD
         <div className={`tu-gan-mio${yo.p.recursoId ? '' : ' tu-gan-mio--solo'}`}>
           <section className="rv-card rv-card--pad" aria-label="Tu liquidación">
             <h2 className="rv-h2">Tu liquidación</h2>
-            <p className="rv-ayuda" style={{ margin: '4px 0 14px' }}>{pagoTxt(yo.p.pago, rubro)}{yo.p.pago ? ` · ${yo.p.pago.forma === 'alquiler' ? 'lo pagás' : 'se te liquida'} ${CADA_TXT[yo.p.pago.cada]}` : ''}</p>
+            <p className="rv-ayuda" style={{ margin: '4px 0 14px' }}>{pagoTxt(yo.p.pago, rubro, sinPagoDefinido(yo.p))}{yo.p.pago ? ` · ${yo.p.pago.forma === 'alquiler' ? 'lo pagás' : 'se te liquida'} ${CADA_TXT[yo.p.pago.cada]}` : ''}</p>
             <Cuenta fila={yo} rubro={rubro} propio />
             <EstadoPago fila={yo} propio />
           </section>
@@ -269,7 +269,7 @@ export default function Ganancias({ rubro, personas, roles, clientes, turnosDelD
             {filas.map(f => {
               const debe = aPagar(f.p, f.pend)
               const cobra = aCobrar(f.p, f.pend)
-              const estado = !f.p.pago ? <span className="rv-chip rv-chip--gris">No se liquida</span>
+              const estado = !f.p.pago ? (sinPagoDefinido(f.p) ? <span className="rv-chip rv-chip--aviso">Sin definir</span> : <span className="rv-chip rv-chip--gris">No se liquida</span>)
                 : f.p.pago.forma === 'alquiler' ? (cobra > 0 ? <span className="rv-chip rv-chip--aviso">Te debe <span className="rv-num">{plata(cobra)}</span></span> : <span className="rv-chip rv-chip--ok"><Check size={12} /> Al día</span>)
                   : debe > 0 ? <span className="rv-chip rv-chip--aviso">Pendiente <span className="rv-num">{plata(debe)}</span></span> : <span className="rv-chip rv-chip--ok"><Check size={12} /> Pagado</span>
               const corresponde = f.p.pago ? plata(f.l.paraLaPersona) : '—'
@@ -287,7 +287,7 @@ export default function Ganancias({ rubro, personas, roles, clientes, turnosDelD
                     <Sigla nombre={f.p.nombre} color={f.p.color} size={36} />
                     <span><b>{f.p.nombre}</b><small>{f.rol?.nombre ?? 'Sin rol'}</small></span>
                   </span>
-                  <span className="tu-gan-forma"><span className="rv-chip rv-chip--borde" style={{ height: 24, fontSize: 11.5 }}>{formaCorta(f.p.pago)}</span></span>
+                  <span className="tu-gan-forma"><span className="rv-chip rv-chip--borde" style={{ height: 24, fontSize: 11.5 }}>{formaCorta(f.p.pago, sinPagoDefinido(f.p))}</span></span>
                   {numeros.map(([k, v]) => <span key={k} className="tu-gan-num rv-num" style={{ color: rojo(k) }}>{k === 'Le corresponde' ? <b style={{ color: 'var(--color-text)' }}>{v}</b> : v}</span>)}
                   <span className="tu-gan-estado">{estado}</span>
                   <ChevronRight size={16} className="tu-gan-flecha" aria-hidden />
@@ -338,11 +338,11 @@ function DetalleLiquidacion({ fila, rubro, periodo, clientes, propio, puedeLiqui
       ancho={640}
       rotulo={`Liquidación · ${PERIODO_LABEL[periodo]}`}
       titulo={p.nombre}
-      bajada={<>{rol?.nombre ?? 'Sin rol'} · {pagoTxt(pago, rubro)}{pago ? ` · ${alquila ? 'paga' : 'se le liquida'} ${CADA_TXT[pago.cada]}` : ''}</>}
+      bajada={<>{rol?.nombre ?? 'Sin rol'} · {pagoTxt(pago, rubro, sinPagoDefinido(p))}{pago ? ` · ${alquila ? 'paga' : 'se le liquida'} ${CADA_TXT[pago.cada]}` : ''}</>}
       icono={<Sigla nombre={p.nombre} color={p.color} size={40} />}
       onCerrar={onCerrar}
       pie={<>
-        {puedeLiquidar && pago && <button type="button" onClick={onEditarPago} className="rv-btn rv-btn--fantasma rv-modal-izq"><Settings2 size={15} /> Cambiar cómo cobra</button>}
+        {puedeLiquidar && (pago || sinPagoDefinido(p)) && <button type="button" onClick={onEditarPago} className="rv-btn rv-btn--fantasma rv-modal-izq"><Settings2 size={15} /> {pago ? 'Cambiar cómo cobra' : 'Definir cómo cobra'}</button>}
         {!propio && pago && <button type="button" onClick={onAvisar} className="rv-btn"><MessageCircle size={15} /> Avisarle</button>}
         {puedeLiquidar && pago
           ? <button type="button" onClick={onPagar} disabled={debe <= 0 && cobra <= 0} className="rv-btn rv-btn--primario"><Check size={16} /> {alquila ? (cobra > 0 ? `Registrar cobro · ${plata(cobra)}` : 'Alquiler al día') : debe > 0 ? `Marcar como pagado · ${plata(debe)}` : 'Ya está pagado'}</button>
@@ -479,7 +479,8 @@ function Renglones({ l, pago, clientes, propio, conTitulo }: { l: Liquidacion; p
 
 /** Cambiar cómo cobra alguien, sin salir de Ganancias. Va encima de la liquidación. */
 function EditorPago({ persona, rubro, onCerrar, onGuardar }: { persona: Persona; rubro: RubroTurnos; onCerrar: () => void; onGuardar: (p: Pago) => void }) {
-  const [pago, setPago] = useState(persona.pago)
+  // Quien todavía no tiene forma de pago arranca de la de siempre (la misma que al sumarlo al equipo).
+  const [pago, setPago] = useState(persona.pago ?? (sinPagoDefinido(persona) ? pagoInicialDe() : null))
   if (!pago) return null
   return (
     <Modal

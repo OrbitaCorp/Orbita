@@ -5226,4 +5226,64 @@ Aplicada en dev. Va en producción antes de desplegar la API.
       'apps/api/src/orbi/manual/manual.generated.ts:1',
     ],
   }),
+  entrada({
+    modulo: 'turnos', fecha: F06D, slug: 'qa-responsive-y-oscuro', tipo: 'tarea', quien: 'Mateo',
+    titulo: 'QA de Turnos a 390, 768 y 1280 y en oscuro, con datos reales: seis fallas encontradas y arregladas',
+    foco: 'Tareas del 14 al 17/12, adelantadas. Un navegador sin ventana recorrió las 15 pantallas del panel y las 4 del sitio en cinco pasadas, contra la base de dev con la barbería de prueba llena de turnos. Ninguna pantalla desborda a lo ancho. Se arreglaron las seis fallas; dos cosas quedan para decidir.',
+    que: `Tareas del 14, 15, 16 y 17/12 del plan, hechas el 06/12.
+
+**Cómo se hizo.** API y web locales contra la base de **dev**, con la barbería de prueba (\`pnpm seed:turnos-prueba\`: tres barberos, cinco servicios y unos 500 turnos alrededor de hoy). Se le sumaron 30 turnos para hoy (era domingo y la barbería no abre los domingos), nombres largos, una nota larga y tres personas en lista de espera.
+
+Un Chromium sin ventana (Playwright) entró como el dueño y recorrió en cada pasada:
+
+- **El panel:** las 10 secciones y las 5 pestañas de Configuración.
+- **El sitio:** la portada, la reserva, Mis turnos y la página de un turno.
+
+Pasadas: 390 en claro, 768 en claro, 1280 en claro, 1280 en oscuro y 390 en oscuro. En cada página:
+
+- midió si algo desborda a lo ancho (con el criterio de que un elemento dentro de un contenedor con scroll propio no cuenta);
+- juntó los errores de consola;
+- sacó una captura de la página entera, que se revisó una por una.
+
+**Resultado.** Ninguna página desborda a lo ancho en ninguna pasada. Las fallas fueron de diseño y de datos, no de ancho:
+
+1. **Servicios, en celular:** el nombre del servicio quedaba pegado a la derecha, con media tarjeta vacía. La regla del kit para las celdas sin rótulo le ganaba a la de la primera celda. Se arregló en el kit de reservas (\`rv-tabla\`), así que también quedan bien las tablas de Alquileres y de Gimnasio que se vuelven tarjetas.
+2. **Equipo y Ganancias:** los barberos figuraban como **"Dueño · No se liquida"**. Una agenda que llegó sin su ficha del equipo no tiene forma de pago guardada, y el panel leía eso como "es el dueño". Ahora:
+   - figura **"Cómo cobra: sin definir"**, con **Definir**, en Equipo;
+   - figura **Sin definir** en Ganancias, con **Definir cómo cobra** en su liquidación;
+   - mientras tanto no se le liquida nada, igual que antes. El dueño sigue como "No se liquida".
+3. **Agenda:** la lista de espera aparecía antes del título de la página. Ahora va debajo del título, antes de la grilla.
+4. **El sitio, en celular:** "Mis turnos" se partía en dos renglones en el encabezado. Ahora va en uno, y el nombre del negocio se corta con puntos suspensivos.
+5. **Apariencia:** la vista previa quedaba vacía en todo negocio real. El iframe pide la demo (\`/turnos-demo/…\`) en el subdominio del negocio, y ahí se reescribía al storefront y daba 404. Ahora \`/turnos-demo\` pasa tal cual también en un subdominio, con \`X-Robots-Tag: noindex\` para que no se indexe como parte de la tienda.
+6. **Cuando la API corta por exceso de pedidos:** el panel mostraba "No pudimos abrir el panel · ThrottlerException: Too Many Requests". Ahora dice "Hubo demasiados pedidos seguidos. Esperá un minuto y probá de nuevo". El arreglo está en \`mensajeDeError\`, que comparten todos los paneles. Un 429 con mensaje propio, como el tope diario de fotos, se sigue mostrando como viene.
+
+**Para decidir:**
+
+- **La página de un turno.** La página (\`/mi-turno/…\`, el link del email) usa el kit genérico en claro, aunque el sitio del negocio sea oscuro. Es así desde que se hizo: no es una regresión. Vestirla con el tema del negocio es una tarea aparte.
+- **El límite de pedidos.** La API acepta 60 pedidos por minuto por IP, para toda la plataforma. Una carga entera del panel de Turnos hace unos 9 pedidos. Navegar dentro del panel no recarga todo, así que una persona sola no llega al límite. Varias personas del mismo local, con la misma conexión, recargando seguido, sí podrían llegar. No se tocó porque es de toda la plataforma.
+
+**Probado:**
+
+- **Cada falla, otra vez en el navegador sin ventana:** después del arreglo.
+- **Sin definir:** un barbero sin pago guardado queda "sin definir"; el dueño sigue siendo el dueño; con pago cargado no está "sin definir".
+- **El manual de Turnos:** dice dónde va la lista de espera y qué es "Sin definir". El artefacto está regenerado y el contrato de botones en verde.
+- **El mensaje del 429:** el del límite se traduce; uno con mensaje propio se respeta; los demás errores siguen igual.
+- **Las páginas que chocaron con el límite durante la QA** (el script recargaba todo en cada página): se repitieron despacio y salieron bien.
+- **La suite:** web en verde, typecheck limpio.`,
+    archivos: [
+      'apps/web/src/design-system/reservas/estilo.tsx:187',
+      'apps/web/src/modules/turnos/datos/equipo.ts:249',
+      'apps/web/src/modules/turnos/admin/Equipo.tsx:153',
+      'apps/web/src/modules/turnos/admin/Ganancias.tsx:272',
+      'apps/web/src/modules/turnos/admin/Ganancias.tsx:345',
+      'apps/web/src/modules/turnos/admin/Agenda.tsx:277',
+      'apps/web/src/modules/turnos/admin/PanelTurnos.tsx:849',
+      'apps/web/src/modules/turnos/storefront/estilos.ts:251',
+      'apps/web/src/middleware.ts:155',
+      'apps/web/src/lib/api.ts:64',
+      'apps/web/src/lib/__tests__/mensajeDeError.test.ts:6',
+      'apps/web/src/modules/turnos/datos/__tests__/ganancias.test.ts:131',
+      'apps/web/src/modules/turnos/manual.ts:276',
+    ],
+  }),
 ]

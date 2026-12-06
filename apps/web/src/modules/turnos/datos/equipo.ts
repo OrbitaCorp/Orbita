@@ -241,17 +241,24 @@ export const pagoInicialDe = (): Pago => PAGO_INICIAL
 
 export const plata = (n: number) => `${n < 0 ? '−' : ''}$${Math.abs(Math.round(n)).toLocaleString('es-AR')}`
 
+/**
+ * Sin forma de pago y sin ser el dueño: una agenda que llegó sin su ficha (creada antes que el
+ * equipo, o desde otro lado). Todavía no se definió cómo cobra; mientras tanto no se le liquida
+ * nada, pero no es "el dueño" (QA del 06/12: los barberos figuraban como dueños).
+ */
+export const sinPagoDefinido = (p: Pick<Persona, 'pago' | 'rolId'>): boolean => !p.pago && p.rolId !== 'dueno'
+
 /** La forma de pago, en una frase. */
-export function pagoTxt(p: Pago | null, r: RubroTurnos): string {
-  if (!p) return 'Es el dueño: no se liquida'
+export function pagoTxt(p: Pago | null, r: RubroTurnos, sinDefinir = false): string {
+  if (!p) return sinDefinir ? 'Todavía no se definió cómo cobra' : 'Es el dueño: no se liquida'
   if (p.forma === 'comision') return `Comisión del ${p.comision}%`
   if (p.forma === 'sueldo') return `Sueldo de ${plata(p.sueldo)}`
   if (p.forma === 'mixto') return `Sueldo de ${plata(p.sueldo)} + ${p.comision}%`
   return `Alquila ${lugarAlquiler(r)}: ${plata(p.alquiler)}`
 }
 /** La forma, en una o dos palabras (para el chip). */
-export const formaCorta = (p: Pago | null): string =>
-  !p ? 'Dueño' : p.forma === 'comision' ? `Comisión ${p.comision}%` : p.forma === 'sueldo' ? 'Sueldo fijo' : p.forma === 'mixto' ? `Sueldo + ${p.comision}%` : 'Alquila'
+export const formaCorta = (p: Pago | null, sinDefinir = false): string =>
+  !p ? (sinDefinir ? 'Sin definir' : 'Dueño') : p.forma === 'comision' ? `Comisión ${p.comision}%` : p.forma === 'sueldo' ? 'Sueldo fijo' : p.forma === 'mixto' ? `Sueldo + ${p.comision}%` : 'Alquila'
 
 // ─── Personas ────────────────────────────────────────────────────────────────
 

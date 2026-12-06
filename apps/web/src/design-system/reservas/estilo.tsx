@@ -184,7 +184,7 @@ export const CSS_RESERVAS = `
     .rv-tabla td::before { content: attr(data-label); font-size: 12px; color: var(--color-muted); flex-shrink: 0; text-align: left; }
     .rv-tabla td:first-child { text-align: left; padding-bottom: 6px; }
     .rv-tabla td:first-child::before, .rv-tabla td:not([data-label])::before { content: none; }
-    .rv-tabla td:not([data-label]) { justify-content: flex-end; }
+    .rv-tabla td:not([data-label]):not(:first-child) { justify-content: flex-end; }
   }
 
   /* ── Indicadores (la KpiCard de Tienda: rótulo, ícono en chip, valor mono y la variación) ── */

@@ -148,6 +148,16 @@ export async function middleware(request: NextRequest) {
     return conCsp(res)
   }
 
+  // La vista previa de Apariencia (panel de Turnos, en <slug>.orbita.site/panel) dibuja el sitio
+  // de la demo en un iframe que tiene que ser del mismo origen: lo lee para medirlo y ponerle el
+  // diseño elegido. Reescrita al storefront daba 404 y la vista previa quedaba vacía en todo
+  // negocio real (QA del 06/12). En un subdominio no se indexa: es la demo, no la tienda.
+  if (pathname === '/turnos-demo' || pathname.startsWith('/turnos-demo/')) {
+    const res = NextResponse.next()
+    res.headers.set('X-Robots-Tag', 'noindex, nofollow')
+    return conCsp(res)
+  }
+
   const url = request.nextUrl.clone()
   url.pathname = `/tienda/${slug}${pathname === '/' ? '' : pathname}`
 

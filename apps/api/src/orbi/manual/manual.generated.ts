@@ -10,7 +10,7 @@
 import type { ManualGenerado } from './manual.types';
 
 export const MANUAL_GENERADO: ManualGenerado = {
-  "version": "8cbda42344b4de51",
+  "version": "90d7ac68e040a3c9",
   "temas": [
     {
       "id": "panel-y-tienda",
@@ -1062,7 +1062,7 @@ export const MANUAL_GENERADO: ManualGenerado = {
           "capitulo": "El panel de Turnos",
           "titulo": "Las secciones del panel",
           "pista": "dónde está cada cosa, el menú de la izquierda",
-          "texto": "Todo está en la barra de la izquierda, agrupado en Hoy, Negocio y Reservas, más Configuración y Avanzado.\n\n- Resumen: Cómo viene el día: los turnos, la ocupación, los huecos libres y lo que falta confirmar.\n- Agenda: Los turnos por día, semana o mes, con quién atiende cada uno. Arriba, la lista de espera cuando hay alguien esperando.\n- Clientes o Pacientes: Cada persona que reservó, con sus visitas, lo que gastó y su historial.\n- Servicios: Lo que se ofrece, con su duración y su precio.\n- Equipo: Quién trabaja en el negocio, su agenda, su rol y cómo cobra.\n- Espacios: Solo en los negocios que agendan por sala, cabina o equipo (no por profesional): cada espacio es una columna de la agenda.\n- Ganancias: Lo facturado y cobrado, y la liquidación de cada persona del equipo.\n- Reglas de reserva: Cuándo se puede reservar, la confirmación, la seña y las cancelaciones.\n- Recordatorios y mensajes: El recordatorio automático, el WhatsApp del negocio y los mensajes para cada turno.\n- Pagos: Las señas que faltan cobrar.\n- Configuración: Datos del negocio, Horarios, Apariencia, Dominio y Suscripción.\n\nArriba está el buscador de turnos y clientes, y la campanita con lo que necesita atención: turnos por confirmar y turnos nuevos.\n\nOjo: Todavía no guardan en el negocio: Datos del negocio, Apariencia, Dominio y Suscripción (en Configuración) y todo Avanzado. Muestran cómo van a funcionar, y al guardar el aviso dice que es una demo: lo que se cambie ahí no queda."
+          "texto": "Todo está en la barra de la izquierda, agrupado en Hoy, Negocio y Reservas, más Configuración y Avanzado.\n\n- Resumen: Cómo viene el día: los turnos, la ocupación, los huecos libres y lo que falta confirmar.\n- Agenda: Los turnos por día, semana o mes, con quién atiende cada uno. Debajo del título, la lista de espera cuando hay alguien esperando.\n- Clientes o Pacientes: Cada persona que reservó, con sus visitas, lo que gastó y su historial.\n- Servicios: Lo que se ofrece, con su duración y su precio.\n- Equipo: Quién trabaja en el negocio, su agenda, su rol y cómo cobra.\n- Espacios: Solo en los negocios que agendan por sala, cabina o equipo (no por profesional): cada espacio es una columna de la agenda.\n- Ganancias: Lo facturado y cobrado, y la liquidación de cada persona del equipo.\n- Reglas de reserva: Cuándo se puede reservar, la confirmación, la seña y las cancelaciones.\n- Recordatorios y mensajes: El recordatorio automático, el WhatsApp del negocio y los mensajes para cada turno.\n- Pagos: Las señas que faltan cobrar.\n- Configuración: Datos del negocio, Horarios, Apariencia, Dominio y Suscripción.\n\nArriba está el buscador de turnos y clientes, y la campanita con lo que necesita atención: turnos por confirmar y turnos nuevos.\n\nOjo: Todavía no guardan en el negocio: Datos del negocio, Apariencia, Dominio y Suscripción (en Configuración) y todo Avanzado. Muestran cómo van a funcionar, y al guardar el aviso dice que es una demo: lo que se cambie ahí no queda."
         },
         {
           "id": "turnos.que-ve-cada-uno",
@@ -1125,7 +1125,7 @@ export const MANUAL_GENERADO: ManualGenerado = {
           "capitulo": "Agenda",
           "titulo": "La lista de espera",
           "pista": "alguien espera un lugar, darle el lugar",
-          "texto": "Cuando alguien espera un lugar, arriba de la Agenda aparece la Lista de espera, con el día y el horario que busca.\n\nSi se libera exactamente ese horario (mismo inicio y mismo fin), el lugar pasa solo al primero que esperaba. Si se libera otro rato en que entra, tocá \"Darle el lugar\": el panel mira si entra y le da el turno. El aviso dice si le llegó el email o si tenés que avisarle vos.\n\n\"Quitar\" lo saca de la lista."
+          "texto": "Cuando alguien espera un lugar, debajo del título de la Agenda aparece la Lista de espera, con el día y el horario que busca.\n\nSi se libera exactamente ese horario (mismo inicio y mismo fin), el lugar pasa solo al primero que esperaba. Si se libera otro rato en que entra, tocá \"Darle el lugar\": el panel mira si entra y le da el turno. El aviso dice si le llegó el email o si tenés que avisarle vos.\n\n\"Quitar\" lo saca de la lista."
         },
         {
           "id": "turnos.lista-de-clientes",
@@ -1181,7 +1181,7 @@ export const MANUAL_GENERADO: ManualGenerado = {
           "capitulo": "Ganancias",
           "titulo": "Ver lo facturado y lo cobrado",
           "pista": "cuánto ganó el negocio, cuánto se le debe a cada uno",
-          "texto": "Arriba elegís el período: Hoy, Esta semana, Este mes o Mes pasado.\n\n- Facturado: Lo que valen los turnos atendidos.\n- Cobrado: Lo que se registró como pagado en esos turnos, también las señas.\n- Para el equipo: Lo que le corresponde a cada persona según cómo cobra.\n\nDebajo, una fila por persona: cómo cobra, sus turnos, lo que facturó, lo que le corresponde y si está al día o tiene algo pendiente. Tocala para ver su liquidación.\n\nDato: Lo cobrado es lo registrado en Órbita: lo que se cobró en el local y no se marcó no aparece."
+          "texto": "Arriba elegís el período: Hoy, Esta semana, Este mes o Mes pasado.\n\n- Facturado: Lo que valen los turnos atendidos.\n- Cobrado: Lo que se registró como pagado en esos turnos, también las señas.\n- Para el equipo: Lo que le corresponde a cada persona según cómo cobra.\n\nDebajo, una fila por persona: cómo cobra, sus turnos, lo que facturó, lo que le corresponde y si está al día o tiene algo pendiente. Tocala para ver su liquidación.\n\nQuien todavía no tiene cargado cómo cobra figura Sin definir: no se le liquida nada hasta que lo cargues. Lo cargás desde su liquidación, con \"Definir cómo cobra\", o desde Equipo.\n\nDato: Lo cobrado es lo registrado en Órbita: lo que se cobró en el local y no se marcó no aparece."
         },
         {
           "id": "turnos.liquidar",

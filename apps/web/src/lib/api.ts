@@ -48,6 +48,7 @@ export class ApiError extends Error {
 }
 
 const ERROR_DEL_SERVIDOR = 'Hubo un problema en el servidor. Probá de nuevo en un rato.'
+const DEMASIADOS_PEDIDOS = 'Hubo demasiados pedidos seguidos. Esperá un minuto y probá de nuevo.'
 
 // Texto de error para mostrar en pantalla. El `message` de la API es siempre
 // uno nuestro (HttpException controlada); un error NO controlado del servidor
@@ -57,6 +58,10 @@ const ERROR_DEL_SERVIDOR = 'Hubo un problema en el servidor. Probá de nuevo en 
 export function mensajeDeError(status: number, body: unknown): string {
   const b = (body ?? {}) as { message?: unknown; error?: unknown }
   const m = b.message ?? (status >= 500 ? undefined : b.error)
+  // El límite de pedidos de la API contesta "ThrottlerException: Too Many Requests", y el panel lo
+  // mostraba tal cual (QA de Turnos del 06/12). Un 429 con mensaje propio (el tope diario de fotos,
+  // por ejemplo) se respeta.
+  if (status === 429 && (typeof m !== 'string' || !m || /ThrottlerException|Too Many Requests/i.test(m))) return DEMASIADOS_PEDIDOS
   if (Array.isArray(m)) return m.join(', ')
   if (typeof m === 'string' && m) return m
   return status >= 500 ? ERROR_DEL_SERVIDOR : `Error ${status}`

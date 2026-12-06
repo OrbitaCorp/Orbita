@@ -31,7 +31,7 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                         { tipo: 'parrafo', texto: 'Todo está en la barra de la izquierda, agrupado en **Hoy**, **Negocio** y **Reservas**, más Configuración y Avanzado.' },
                         { tipo: 'campos', items: [
                             { label: 'Resumen', texto: 'Cómo viene el día: los turnos, la ocupación, los huecos libres y lo que falta confirmar.' },
-                            { label: 'Agenda', texto: 'Los turnos por día, semana o mes, con quién atiende cada uno. Arriba, la lista de espera cuando hay alguien esperando.' },
+                            { label: 'Agenda', texto: 'Los turnos por día, semana o mes, con quién atiende cada uno. Debajo del título, la lista de espera cuando hay alguien esperando.' },
                             { label: 'Clientes o Pacientes', texto: 'Cada persona que reservó, con sus visitas, lo que gastó y su historial.' },
                             { label: 'Servicios', texto: 'Lo que se ofrece, con su duración y su precio.' },
                             { label: 'Equipo', texto: 'Quién trabaja en el negocio, su agenda, su rol y cómo cobra.' },
@@ -152,7 +152,7 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                     id: 'lista-de-espera', titulo: 'La lista de espera',
                     pista: 'alguien espera un lugar, darle el lugar',
                     bloques: [
-                        { tipo: 'parrafo', texto: 'Cuando alguien espera un lugar, arriba de la Agenda aparece la **Lista de espera**, con el día y el horario que busca.' },
+                        { tipo: 'parrafo', texto: 'Cuando alguien espera un lugar, debajo del título de la Agenda aparece la **Lista de espera**, con el día y el horario que busca.' },
                         { tipo: 'parrafo', texto: 'Si se libera exactamente ese horario (mismo inicio y mismo fin), **el lugar pasa solo** al primero que esperaba. Si se libera otro rato en que entra, tocá [[Darle el lugar]]: el panel mira si entra y le da el turno. El aviso dice si le llegó el email o si tenés que avisarle vos.' },
                         { tipo: 'parrafo', texto: '[[Quitar]] lo saca de la lista.' },
                     ],
@@ -273,6 +273,7 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                             { label: 'Para el equipo', texto: 'Lo que le corresponde a cada persona según cómo cobra.' },
                         ] },
                         { tipo: 'parrafo', texto: 'Debajo, una fila por persona: cómo cobra, sus turnos, lo que facturó, lo que le corresponde y si está al día o tiene algo pendiente. Tocala para ver su liquidación.' },
+                        { tipo: 'parrafo', texto: 'Quien todavía no tiene cargado cómo cobra figura **Sin definir**: no se le liquida nada hasta que lo cargues. Lo cargás desde su liquidación, con [[Definir cómo cobra]], o desde Equipo.' },
                         { tipo: 'nota', variante: 'dato', texto: 'Lo cobrado es lo registrado en Órbita: lo que se cobró en el local y no se marcó no aparece.' },
                     ],
                 },

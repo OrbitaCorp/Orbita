@@ -177,6 +177,8 @@ interface Props {
   /** Quien mira puede dar turnos. */
   puedeAgendar: boolean
   onAbrir: (t: TurnoAgenda) => void
+  /** Lo que va entre el título y la grilla (la lista de espera): debajo del título, no antes (QA del 06/12). */
+  arriba?: ReactNode
   onNuevo: (pre?: NuevoTurnoPre) => void
 }
 
@@ -193,7 +195,7 @@ function bandasCerradas(tramos: Tramo[], desde: number, hasta: number): { a: num
   return out
 }
 
-export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada, clientes, puedeAgendar, onAbrir, onNuevo }: Props) {
+export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada, clientes, puedeAgendar, onAbrir, onNuevo, arriba }: Props) {
   const [vista, setVista] = useState<Vista>('dia')
   const [dia, setDia] = useState(0)
   const [elegido, setElegido] = useState(recursos[0]?.id)
@@ -272,6 +274,7 @@ export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada,
         titulo="Agenda"
         acciones={puedeAgendar ? <button type="button" onClick={() => onNuevo({ dia: Math.max(0, dia), recursoId: recursoMovil })} className="rv-btn rv-btn--primario"><Plus size={16} /> Nuevo turno</button> : undefined}
       />
+      {arriba}
 
       {/* Vista, navegación de fecha y lo que se ve en números */}
       <div className="tu-ag-barra">
