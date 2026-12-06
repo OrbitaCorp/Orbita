@@ -4,6 +4,9 @@
 // La lista vive en PanelTurnos: quien se agrega acá aparece al dar un turno.
 // El historial de la ficha sale de la misma agenda (los turnos pasados de esa
 // persona), no de una lista aparte: lo que se ve acá es lo que se ve en Agenda.
+// En un negocio real, la lista y la ficha traen todo lo que la persona tuvo
+// (/reservas/clientes), no solo los dos meses de la agenda: un turno de antes
+// se ve en la ficha, pero no se abre (la agenda no lo tiene).
 // Desde la ficha se le agenda un turno (el mismo "Nuevo turno" de la agenda) o
 // se le escribe por WhatsApp (simulado: la demo no le manda nada a nadie).
 //
@@ -18,7 +21,7 @@ import { horaTxt, pesos, esSalud, type Cliente, type RubroTurnos } from '@/modul
 import { ChipEstado } from '@/modules/turnos/_shared/components/ChipEstado'
 import { Campo, Segmentado } from './configuracion/ui'
 import { ErrorCampo, Buscador } from './piezasPanel'
-import { cuandoTxt, fechaCorta, sinAcentos, tieneTelefono, type TurnoAgenda } from '../datos/agenda'
+import { cuandoTxt, fechaCorta, fechaDe, sinAcentos, tieneTelefono, type TurnoAgenda } from '../datos/agenda'
 import { taparTelefono } from '../datos/equipo'
 
 export const pluralCliente = (r: RubroTurnos) => esSalud(r) ? 'Pacientes' : 'Clientes'
@@ -53,9 +56,10 @@ const CSS = `
   .tu-cli-prox b { display: block; font-size: 14px; font-weight: 600; color: var(--color-text); }
   .tu-cli-prox small { display: block; font-size: 12.5px; color: var(--color-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tu-cli-hist { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 0; border: none; border-top: 1px solid var(--color-border); border-radius: 0; background: none; font: inherit; font-size: 13px; color: inherit; text-align: left; cursor: pointer; }
-  .tu-cli-hist:first-of-type { border-top: none; }
+  .tu-cli-hists > .tu-cli-hist:first-child { border-top: none; }
+  div.tu-cli-hist { cursor: default; }
   .tu-cli-hist:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; border-radius: 6px; }
-  .tu-cli-hist-cuando { width: 44px; flex-shrink: 0; color: var(--color-muted); }
+  .tu-cli-hist-cuando { min-width: 44px; flex-shrink: 0; color: var(--color-muted); }
   .tu-cli-hist-que { flex: 1; min-width: 0; color: var(--color-text); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tu-cli-hist-que > small { display: block; font-size: 12px; font-weight: 400; color: var(--color-muted); }
   .tu-cli-hist-precio { flex-shrink: 0; color: var(--color-muted); }
@@ -72,7 +76,8 @@ const CSS = `
     .tu-cli-filtros > .rv-seg { width: 100%; display: flex; }
     .tu-cli-filtros > .rv-seg > button { flex: 1; }
   }
-  @media (max-width: 480px) { .tu-cli-tiles { grid-template-columns: minmax(0, 1fr); } }
+  .tu-cli-tiles--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  @media (max-width: 480px) { .tu-cli-tiles { grid-template-columns: minmax(0, 1fr); } .tu-cli-tiles--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 `
 
 interface Props {
@@ -85,6 +90,10 @@ interface Props {
   proximo: (clienteId: string) => TurnoAgenda | null
   /** Los turnos pasados de alguien (atendidos o ausentes), del más reciente al más viejo. */
   historial: (clienteId: string) => TurnoAgenda[]
+  /** Si el historial de alguien es el de siempre (con la API) o el de los dos meses de la agenda. */
+  deSiempre?: (clienteId: string) => boolean
+  /** Si un turno del historial se puede abrir: uno de antes de la agenda no. */
+  abrible?: (t: TurnoAgenda) => boolean
   onAbrirTurno: (t: TurnoAgenda) => void
   onAgregar: (c: Cliente) => void
   onAgendar: (c: Cliente) => void
@@ -99,7 +108,7 @@ interface Props {
   soloLosSuyos: boolean
 }
 
-export default function Clientes({ rubro, clientes, selId, onSel, proximo, historial, onAbrirTurno, onAgregar, onAgendar, onWhatsApp, verContacto, verNumeros, puedeAgendar, soloLosSuyos }: Props) {
+export default function Clientes({ rubro, clientes, selId, onSel, proximo, historial, deSiempre, abrible, onAbrirTurno, onAgregar, onAgendar, onWhatsApp, verContacto, verNumeros, puedeAgendar, soloLosSuyos }: Props) {
   const [q, setQ] = useState('')
   const [filtro, setFiltro] = useState<Filtro>('todos')
   // null: formulario cerrado; si no, el nombre con el que arranca.
@@ -184,6 +193,8 @@ export default function Clientes({ rubro, clientes, selId, onSel, proximo, histo
           rubro={rubro}
           proximo={proximo(sel.id)}
           historial={historial(sel.id)}
+          deSiempre={deSiempre?.(sel.id) ?? false}
+          abrible={abrible ?? (() => true)}
           verContacto={verContacto} verNumeros={verNumeros} puedeAgendar={puedeAgendar}
           onCerrar={() => onSel(null)}
           onAbrirTurno={onAbrirTurno}
@@ -199,9 +210,15 @@ export default function Clientes({ rubro, clientes, selId, onSel, proximo, histo
   )
 }
 
+/** "12/10", o "12/10/25" si fue otro año: con la API el historial llega a años anteriores. */
+export function fechaDelHistorial(dia: number): string {
+  const f = fechaDe(dia)
+  return f.getFullYear() === fechaDe(0).getFullYear() ? fechaCorta(dia) : `${fechaCorta(dia)}/${String(f.getFullYear()).slice(-2)}`
+}
+
 /** Ficha de una persona: números, próximo turno, historial y acciones. */
-function FichaCliente({ cliente: c, rubro, proximo, historial, verContacto, verNumeros, puedeAgendar, onCerrar, onAbrirTurno, onAgendar, onWhatsApp }: {
-  cliente: Cliente; rubro: RubroTurnos; proximo: TurnoAgenda | null; historial: TurnoAgenda[]
+function FichaCliente({ cliente: c, rubro, proximo, historial, deSiempre, abrible, verContacto, verNumeros, puedeAgendar, onCerrar, onAbrirTurno, onAgendar, onWhatsApp }: {
+  cliente: Cliente; rubro: RubroTurnos; proximo: TurnoAgenda | null; historial: TurnoAgenda[]; deSiempre: boolean; abrible: (t: TurnoAgenda) => boolean
   verContacto: boolean; verNumeros: boolean; puedeAgendar: boolean
   onCerrar: () => void; onAbrirTurno: (t: TurnoAgenda) => void; onAgendar: () => void; onWhatsApp: () => void
 }) {
@@ -211,6 +228,12 @@ function FichaCliente({ cliente: c, rubro, proximo, historial, verContacto, verN
   const visibles = todos ? historial : historial.slice(0, A_LA_VISTA)
   // Las ausencias que la agenda recuerda, más la que figura en la nota de la ficha.
   const ausencias = historial.filter(t => t.estado === 'ausente').length + (c.nota?.includes('Faltó') ? 1 : 0)
+  const tiles: [string, string][] = [
+    ['Visitas', String(c.visitas)],
+    ['Última visita', c.ultima],
+    ['Ausencias', String(ausencias)],
+    ...(salud ? [['Cobertura', c.obraSocial ?? '—'] as [string, string]] : verNumeros ? [['Gastado', c.gastado ? pesos(c.gastado) : '—'] as [string, string]] : []),
+  ]
 
   return (
     <Modal
@@ -227,8 +250,8 @@ function FichaCliente({ cliente: c, rubro, proximo, historial, verContacto, verN
           : <button type="button" onClick={onCerrar} className="rv-btn rv-btn--primario">Listo</button>}
       </>}
     >
-      <div className="tu-cli-tiles">
-        {[['Visitas', String(c.visitas)], ['Ausencias', String(ausencias)], salud ? ['Cobertura', c.obraSocial ?? '—'] : verNumeros ? ['Gastado', c.gastado ? pesos(c.gastado) : '—'] : ['Última visita', c.ultima]].map(([k, v]) => (
+      <div className={`tu-cli-tiles${tiles.length === 4 ? ' tu-cli-tiles--4' : ''}`}>
+        {tiles.map(([k, v]) => (
           <div key={k} className="tu-cli-tile"><small>{k}</small><b className="rv-num">{v}</b></div>
         ))}
       </div>
@@ -247,18 +270,23 @@ function FichaCliente({ cliente: c, rubro, proximo, historial, verContacto, verN
 
       <div className="rv-entre" style={{ marginBottom: 6 }}>
         <span className="rv-rotulo">Historial</span>
-        {historial.length > 0 && <span className="rv-rotulo">{historial.length} turno{historial.length === 1 ? '' : 's'} en dos meses</span>}
+        {historial.length > 0 && <span className="rv-rotulo">{historial.length} turno{historial.length === 1 ? '' : 's'}{deSiempre ? '' : ' en dos meses'}</span>}
       </div>
-      {historial.length === 0 && <p className="rv-ayuda" style={{ margin: '4px 0 0', fontSize: 13 }}>{c.visitas > 0 ? 'En los últimos dos meses no tuvo turnos.' : 'Todavía no vino: el historial arranca con su primer turno.'}</p>}
+      {historial.length === 0 && <p className="rv-ayuda" style={{ margin: '4px 0 0', fontSize: 13 }}>{c.visitas > 0 && !deSiempre ? 'En los últimos dos meses no tuvo turnos.' : 'Todavía no vino: el historial arranca con su primer turno.'}</p>}
       {/* Cada turno pasado se abre como cualquier otro de la agenda. */}
-      {visibles.map(t => (
-        <button key={t.id} type="button" className="ds-hover tu-cli-hist" onClick={() => onAbrirTurno(t)} aria-label={`Ver el turno del ${fechaCorta(t.dia ?? 0)}, ${t.servicio}`}>
-          <span className="tu-cli-hist-cuando rv-num">{fechaCorta(t.dia ?? 0)}</span>
+      <div className="tu-cli-hists">
+      {visibles.map(t => {
+        const cuerpo = <>
+          <span className="tu-cli-hist-cuando rv-num">{fechaDelHistorial(t.dia ?? 0)}</span>
           <span className="tu-cli-hist-que">{t.servicio}<small className="rv-num">{horaTxt(t.inicio)}</small></span>
           {verNumeros && <span className="tu-cli-hist-precio rv-num">{pesos(t.precio)}</span>}
           <ChipEstado estado={t.estado} size="sm" />
-        </button>
-      ))}
+        </>
+        return abrible(t)
+          ? <button key={t.id} type="button" className="ds-hover tu-cli-hist" onClick={() => onAbrirTurno(t)} aria-label={`Ver el turno del ${fechaDelHistorial(t.dia ?? 0)}, ${t.servicio}`}>{cuerpo}</button>
+          : <div key={t.id} className="tu-cli-hist">{cuerpo}</div>
+      })}
+      </div>
       {historial.length > A_LA_VISTA && (
         <button type="button" onClick={() => setTodos(v => !v)} aria-expanded={todos} className="rv-btn rv-btn--sm rv-btn--fantasma" style={{ marginTop: 6, color: 'var(--chip-primary-fg)' }}>
           {todos ? 'Ver menos' : `Ver los ${historial.length} turnos`}

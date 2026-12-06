@@ -2,7 +2,7 @@ import { ReservaEstado, ReservaModulo } from '@prisma/client';
 import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize, IsArray, IsBoolean, IsDefined, IsEnum, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min,
-  ValidateNested,
+  MinLength, ValidateNested,
 } from 'class-validator';
 import { ClienteDto, JsonHasta, MAX_DATOS_RESERVA, MENSAJE_FECHA, MENSAJE_MODULO, PaginacionDto, RE_FECHA, recortar } from './comunes.dto';
 
@@ -263,6 +263,15 @@ export class ListarEsperaQueryDto {
 
   @IsOptional() @Matches(RE_FECHA, { message: MENSAJE_FECHA })
   fecha?: string;
+}
+
+/** El historial de una persona en el panel: la clave es la de GET /reservas/clientes. */
+export class HistorialClienteQueryDto {
+  @IsEnum(ReservaModulo, { message: MENSAJE_MODULO })
+  modulo!: ReservaModulo;
+
+  @IsString() @MinLength(3) @MaxLength(260)
+  clave!: string;
 }
 
 export class ResumenQueryDto {

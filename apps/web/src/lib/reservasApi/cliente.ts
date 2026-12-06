@@ -14,7 +14,7 @@
 import { authedFetch } from '@/lib/auth/authClient'
 import { mensajeDeError } from '@/lib/api'
 import type {
-  AnotadaEnEspera, AnotarseEnEspera, Bloqueo, CalendarioExterno, CambioDeEstado, Cancelar, ConectarCalendario, Config, ConfigPublica, Confirmar, CrearBloqueo, CrearDesdePanel,
+  AnotadaEnEspera, AnotarseEnEspera, Bloqueo, CalendarioExterno, CambioDeEstado, Cancelar, ClienteReservas, ConectarCalendario, Config, ConfigPublica, Confirmar, CrearBloqueo, CrearDesdePanel,
   DisponibilidadDia, DisponibilidadRango, Espera, FiltroAgenda, GuardarConfig, GuardarRecurso, GuardarServicio, Historial, MiEspera,
   MiReserva, MisReservas, Modulo, Noches, Pago, Paginado, Recurso, Reprogramar, Reserva, ReservaConToken, Reservar, Resumen, Retener, SenaAlCancelar,
   Servicio,
@@ -129,6 +129,9 @@ export const panel = {
   agenda: (f: FiltroAgenda = {}) => delPanel<Paginado<Reserva>>(query(f)),
   detalle: (id: string) => delPanel<Reserva & { historial: Historial[] }>(`/${id}`),
   resumen: (modulo: Modulo, desde: string, hasta: string) => delPanel<Resumen>(`/resumen${query({ modulo, desde, hasta })}`),
+  /** Quienes reservaron, con todo su historial; y lo que reservó una de esas personas, de lo más nuevo a lo más viejo. */
+  clientes: (modulo: Modulo) => delPanel<ClienteReservas[]>(`/clientes${query({ modulo })}`),
+  historialCliente: (modulo: Modulo, clave: string) => delPanel<Reserva[]>(`/clientes/historial${query({ modulo, clave })}`),
   crear: (datos: CrearDesdePanel) => delPanel<Reserva>('', json(datos)),
   confirmar: (id: string, datos: CambioDeEstado = {}) => delPanel<Reserva>(`/${id}/confirmar`, json(datos)),
   completar: (id: string, datos: CambioDeEstado = {}) => delPanel<Reserva>(`/${id}/completar`, json(datos)),

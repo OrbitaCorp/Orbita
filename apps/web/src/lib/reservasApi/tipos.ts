@@ -314,6 +314,21 @@ export interface ResumenRecurso {
   porEstado: Partial<Record<Estado, ResumenEstado>>
 }
 
+/**
+ * Una persona que reservó, con todo su historial en el módulo (GET /reservas/clientes). La clave es
+ * la misma con la que el panel junta sus reservas (clienteKey en modules/turnos/datos/origen/mapear.ts).
+ */
+export interface ClienteReservas {
+  clave: string
+  nombre: string
+  telefono: string | null
+  visitas: number
+  ausencias: number
+  /** AAAA-MM-DD de la última atendida. */
+  ultimaVisita: string | null
+  gastado: number
+}
+
 export interface Resumen {
   desde: string
   hasta: string

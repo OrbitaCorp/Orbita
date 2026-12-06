@@ -273,6 +273,25 @@ export interface ResumenRecursoDto {
   porEstado: Partial<Record<ReservaEstado, ResumenEstado>>;
 }
 
+/**
+ * Una persona que reservó, con todo lo que reservó en el módulo (sin las vencidas). `clave` es la
+ * misma con la que el panel junta las reservas de alguien: el id de su ficha, si no su teléfono
+ * (tel:<dígitos>), si no su email (mail:<email>), y si no dejó nada, la reserva sola (reserva:<id>).
+ * El nombre y el teléfono son los de su reserva más nueva.
+ */
+export interface ClienteDeReservasDto {
+  clave: string;
+  nombre: string;
+  telefono: string | null;
+  /** Las atendidas. */
+  visitas: number;
+  ausencias: number;
+  /** Fecha (AAAA-MM-DD) de la última atendida. */
+  ultimaVisita: string | null;
+  /** Lo pagado en las atendidas. */
+  gastado: number;
+}
+
 export interface ResumenDto {
   desde: string;
   hasta: string;

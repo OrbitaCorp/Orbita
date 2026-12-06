@@ -198,6 +198,8 @@ export interface OrigenTurnos {
   resumen?(desde: number, hasta: number): Promise<PorAgenda>
   /** Lo atendido y lo cobrado de cada agenda entre dos días contados desde hoy (Ganancias). La demo tampoco lo tiene. */
   cobros?(desde: number, hasta: number): Promise<CobrosPorAgenda>
+  /** Lo que ya tuvo un cliente (atendidos y ausencias), de siempre y no solo de la ventana de la agenda. La demo no lo tiene. */
+  historialCliente?(clienteId: string): Promise<TurnoAgenda[]>
   servicios: EscrituraServicios
   agendas: EscrituraAgendas
   horarios?: EscrituraHorarios

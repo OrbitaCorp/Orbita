@@ -6,7 +6,7 @@
 // hoy (`dia`, 0 = hoy), de minutos desde las 00:00, de días de la semana con
 // el lunes en 0 y de estados en minúscula. La API habla de fechas AAAA-MM-DD de
 // Argentina, del domingo en 0 y de estados en mayúscula. Acá se traduce.
-import type { Bloqueo, Config, CrearBloqueo, Espera, Historial, GuardarConfig, GuardarRecurso, GuardarServicio, HorarioSemanal, Recurso as RecursoApi, Reserva, Servicio as ServicioApi, TipoRecurso, Tramo } from '@/lib/reservasApi/tipos'
+import type { Bloqueo, ClienteReservas, Config, CrearBloqueo, Espera, Historial, GuardarConfig, GuardarRecurso, GuardarServicio, HorarioSemanal, Recurso as RecursoApi, Reserva, Servicio as ServicioApi, TipoRecurso, Tramo } from '@/lib/reservasApi/tipos'
 import { diasEntre, sumarDias, fechaNumerica, type ISO } from '@/lib/reservas/fechas'
 import { aMinutos, cruzar, diasAbiertos, diasTxt, hhmm, tramosDe, tramosDelDia, tramosTxt, type Semana } from '@/modules/turnos/horario'
 import { COLORES_EQUIPO } from '@/modules/turnos/datos/equipo'
@@ -363,6 +363,8 @@ export const servicioParaApi = (s: ServicioBase): GuardarServicio => ({
  * Quién reservó: la ficha de cliente si la hay; si no (reservó sin cuenta), su
  * teléfono, su email o, en el último caso, la reserva misma. Así dos reservas
  * de la misma persona caen en el mismo cliente aunque no tenga ficha.
+ * La API arma la misma clave en SQL (CLAVE_CLIENTE en apps/api/src/reservas/reservas.service.ts,
+ * para /reservas/clientes): si cambia una, cambia la otra.
  */
 export function clienteKey(r: Pick<Reserva, 'id' | 'clienteId' | 'clienteTelefono' | 'clienteEmail'>): string {
   if (r.clienteId) return r.clienteId
@@ -451,6 +453,34 @@ export function clientesDeReservas(reservas: Reserva[]): Cliente[] {
       gastado: atendidas.reduce((s, r) => s + r.pagado, 0),
     }
   }).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
+}
+
+/**
+ * Los clientes con todo su historial (GET /reservas/clientes): las visitas, la última y lo gastado
+ * de siempre, no solo de la ventana de la agenda. Alguien que está en la ventana y la API todavía
+ * no contó (reservó recién) va igual, con lo de la ventana.
+ */
+export function clientesDeApi(api: ClienteReservas[], deVentana: Cliente[], hoy: ISO): Cliente[] {
+  // "14/08", o "14/08/25" si fue otro año.
+  const ultima = (f: string) => (f.slice(0, 4) === hoy.slice(0, 4) ? fechaNumerica(f) : `${fechaNumerica(f)}/${f.slice(2, 4)}`)
+  const todos: Cliente[] = api.map(c => ({
+    id: c.clave,
+    nombre: c.nombre || 'Sin nombre',
+    telefono: c.telefono || 'Sin teléfono',
+    visitas: c.visitas,
+    ultima: c.ultimaVisita ? ultima(c.ultimaVisita) : '—',
+    gastado: c.gastado,
+  }))
+  const ids = new Set(todos.map(c => c.id))
+  return [...todos, ...deVentana.filter(c => !ids.has(c.id))].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
+}
+
+/** Lo que ya tuvo una persona (sus turnos atendidos y a los que faltó), de lo más nuevo a lo más viejo. */
+export function historialDeApi(reservas: Reserva[], hoy: ISO, minutos: number): TurnoAgenda[] {
+  return reservas
+    .map(r => turnoDeApi(r, hoy, minutos))
+    .filter((t): t is TurnoAgenda => !!t && (t.estado === 'completado' || t.estado === 'ausente'))
+    .sort((a, b) => (b.dia ?? 0) - (a.dia ?? 0) || b.inicio - a.inicio)
 }
 
 // ─── Historial y lista de espera ─────────────────────────────────────────────

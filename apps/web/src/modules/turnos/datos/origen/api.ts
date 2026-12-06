@@ -15,8 +15,10 @@
 //   se descuentan del horario de cada agenda.
 // - Resumen: los indicadores de hoy y de la semana salen de /reservas/resumen.
 // - Ganancias: lo atendido y lo cobrado de cada período, también de /reservas/resumen.
-// - Clientes: salen de esas mismas reservas (una persona por ficha, teléfono o
-//   email). La API no tiene una lista de clientes de Turnos ni la obra social.
+// - Clientes: de /reservas/clientes, una persona por ficha, teléfono o email,
+//   con todo su historial (visitas, última visita, lo gastado); la ficha trae
+//   sus turnos de /reservas/clientes/historial. Una API anterior no los tiene:
+//   entonces salen de las reservas de la ventana. La obra social no está.
 // - Equipo: cada profesional es una persona con el rol de fábrica
 //   "Profesional". La API no guarda roles propios de Turnos, ni cómo cobra cada
 //   uno, ni quién es el dueño: hasta que se decida dónde viven, el equipo de la
@@ -24,7 +26,7 @@
 //   registrados en Ganancias) va en `datos` de la config.
 import { claveDeIntento, panel } from '@/lib/reservasApi/cliente'
 import { crearPlantillaRecordatorio, getPlantillaRecordatorio } from '@/lib/api'
-import type { Bloqueo, Reserva } from '@/lib/reservasApi/tipos'
+import type { Bloqueo, ClienteReservas, Reserva } from '@/lib/reservasApi/tipos'
 import { sumarDias, type ISO } from '@/lib/reservas/fechas'
 import type { Cliente, Recurso, RubroTurnos } from '@/modules/turnos/datos'
 import type { Semana } from '@/modules/turnos/horario'
@@ -32,8 +34,8 @@ import type { ServicioBase, TurnoAgenda } from '@/modules/turnos/datos/agenda'
 import { PAGOS_GUARDADOS, rolesDe, type Persona, type Rol } from '@/modules/turnos/datos/equipo'
 import { cobrosDeApi, indicadoresDeApi } from '@/modules/turnos/datos/resumen'
 import {
-  ahoraArgentina, bloqueoDeVacaciones, bloqueosDeDia, cerradosPorDia, claveDeDia, claveDeVacaciones, clientesDeReservas, configDeReglas, diasCerradosDeBloqueos, horarioDeSemana,
-  enEsperaDeApi, pasosDeHistorial, porDia, recortarHorario, recursoDeApi, turnoDeApi, recursoParaApi, reglasDeConfig, rolIdDeApi, semanaDeHorario, servicioDeApi, servicioParaApi, tipoDeAgenda,
+  ahoraArgentina, bloqueoDeVacaciones, bloqueosDeDia, cerradosPorDia, claveDeDia, claveDeVacaciones, clientesDeApi, clientesDeReservas, configDeReglas, diasCerradosDeBloqueos, horarioDeSemana,
+  enEsperaDeApi, historialDeApi, pasosDeHistorial, porDia, recortarHorario, recursoDeApi, turnoDeApi, recursoParaApi, reglasDeConfig, rolIdDeApi, semanaDeHorario, servicioDeApi, servicioParaApi, tipoDeAgenda,
 } from './mapear'
 import type { DatosPanel, FuenteAgenda, OrigenTurnos } from './index'
 import { conCambios, extrasDeDatos, leerDatos } from './datosConfig'
@@ -106,8 +108,14 @@ export function agendaApi(reservas: Reserva[], semana: Semana, hoy: ISO, minutos
   return { semana: () => semana, delDia: dia => dias.get(dia) ?? [], cerrado: cerradosPorDia(bloqueos, hoy) }
 }
 
-/** Clientes: los que reservaron en la ventana de la agenda. */
-export const clientesApi = (reservas: Reserva[]): Cliente[] => clientesDeReservas(reservas)
+/**
+ * Clientes: los de la API, con todo su historial. Sin ellos (la web sale unos minutos antes que la
+ * API, o no contestó), los que reservaron en la ventana de la agenda.
+ */
+export function clientesApi(reservas: Reserva[], deApi: ClienteReservas[] | null, hoy: ISO): Cliente[] {
+  const deVentana = clientesDeReservas(reservas)
+  return deApi ? clientesDeApi(deApi, deVentana, hoy) : deVentana
+}
 
 /**
  * Equipo: el que el panel guardó en `datos` de la config (personas, roles y cómo cobra cada
@@ -144,15 +152,16 @@ export const origenApi: OrigenTurnos = {
     const semana = semanaDeHorario(config.horario)
     const desde = sumarDias(hoy, -VENTANA_DIAS)
     const hasta = sumarDias(hoy, VENTANA_DIAS)
-    const [catalogo, reservas, bloqueos] = await Promise.all([
+    const [catalogo, reservas, bloqueos, clientes] = await Promise.all([
       catalogoApi(rubro, semana),
       reservasEntre(desde, hasta),
       panel.bloqueos('TURNOS', desde, hasta),
+      panel.clientes('TURNOS').catch(() => null),
     ])
     return {
       recursos: catalogo.recursos,
       servicios: catalogo.servicios,
-      clientes: clientesApi(reservas),
+      clientes: clientesApi(reservas, clientes, hoy),
       ...equipoApi(rubro, catalogo.recursos, catalogo.rolIds, leerDatos(config.datos).turnos.equipo),
       agenda: agendaApi(reservas, semana, hoy, minutos, bloqueos),
       reloj: { hoy, minutos },
@@ -166,6 +175,10 @@ export const origenApi: OrigenTurnos = {
   async resumen(desde, hasta) {
     const { hoy } = ahoraArgentina()
     return indicadoresDeApi(await panel.resumen('TURNOS', sumarDias(hoy, desde), sumarDias(hoy, hasta)))
+  },
+  async historialCliente(clave) {
+    const { hoy, minutos } = ahoraArgentina()
+    return historialDeApi(await panel.historialCliente('TURNOS', clave), hoy, minutos)
   },
   async cobros(desde, hasta) {
     const { hoy } = ahoraArgentina()

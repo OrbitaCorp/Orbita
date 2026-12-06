@@ -452,6 +452,27 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
     return out
   }
 
+  // Con la API, la ficha de un cliente trae todo lo que tuvo (no solo los dos meses de la agenda).
+  // Se pide al abrirla y otra vez después de cada cambio de un turno; mientras llega, la de la agenda.
+  const [historialApi, setHistorialApi] = useState<{ clave: string; lista: TurnoAgenda[] } | null>(null)
+  const claveHistorial = clienteSel && origen.historialCliente ? `${clienteSel}|${vueltaTurnos}|${reloj?.hoy ?? ''}` : null
+  useEffect(() => {
+    const pedir = origen.historialCliente
+    if (!claveHistorial || !clienteSel || !pedir) return
+    let vivo = true
+    pedir(clienteSel).then(lista => { if (vivo) setHistorialApi({ clave: claveHistorial, lista }) }, () => { /* queda el de la agenda */ })
+    return () => { vivo = false }
+  }, [origen, clienteSel, claveHistorial])
+  const historialDeSiempre = (clienteId: string) => !!historialApi && historialApi.clave === claveHistorial && clienteSel === clienteId
+  const historialFicha = (clienteId: string): TurnoAgenda[] => {
+    if (!historialDeSiempre(clienteId)) return historialDe(clienteId)
+    // Lo mismo que la agenda: quien no la ve no ve turnos, y quien ve solo la suya, solo lo que atendió.
+    if (puede('agenda.ver') === 'no') return []
+    return historialApi!.lista.filter(t => !soloMiAgenda || t.recursoId === miRecurso)
+  }
+  // Un turno de antes de la agenda se ve en la ficha, pero no se abre: la agenda no lo tiene.
+  const enLaAgenda = (t: TurnoAgenda) => delDia(t.dia ?? 0).some(x => x.id === t.id)
+
   // ── Altas, cambios y bajas de lo demás ──
   const guardar = <T extends { id: string }>(lista: T[], item: T) => (lista.some(x => x.id === item.id) ? lista.map(x => (x.id === item.id ? item : x)) : [...lista, item])
   // Los servicios se guardan en el origen (la API, o nada en la demo) y recién si sale bien cambian en
@@ -780,7 +801,7 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
           {vista === 'clientes' && (
             <Clientes
               rubro={rubro} clientes={clientesVista} selId={clienteSel} onSel={setClienteSel}
-              proximo={proximoDe} historial={historialDe} onAbrirTurno={t => { setClienteSel(null); abrir(t) }}
+              proximo={proximoDe} historial={historialFicha} deSiempre={historialDeSiempre} abrible={enLaAgenda} onAbrirTurno={t => { setClienteSel(null); abrir(t) }}
               onAgregar={agregarCliente} onAgendar={c => agendar({ clienteId: c.id })} onWhatsApp={escribirACliente}
               verContacto={verContacto} verNumeros={verNumeros} puedeAgendar={puedeAgendar} soloLosSuyos={puede('clientes.ver') === 'propio'}
             />

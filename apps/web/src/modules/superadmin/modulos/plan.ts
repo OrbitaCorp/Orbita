@@ -167,7 +167,7 @@ const TURNOS = plan('turnos', 'Turnos', 'Mateo',
     // Semana 6 · mensajes, ganancias y clientes (el 08/12 es feriado)
     documentada(t('2026-12-07', 'Mateo', 'Recordatorios y mensajes: plantillas por evento y el texto para WhatsApp (wa.me) desde la reserva real', 'Desde una reserva se abre WhatsApp con el mensaje armado; las plantillas se guardan en la config'), 'auditoria.turnos.2026-12-03-whatsapp-desde-el-turno'),
     documentada(t('2026-12-09', 'Mateo', 'Ganancias sobre /reservas/resumen por período y por profesional', 'Ganancias del mes coincide con la suma de los pagos registrados'), 'auditoria.turnos.2026-12-05-ganancias-sobre-la-api'),
-    t('2026-12-10', 'Mateo', 'Clientes de Turnos a partir de las reservas reales (historial por cliente)', 'La ficha de un cliente lista sus turnos y su última visita'),
+    documentada(t('2026-12-10', 'Mateo', 'Clientes de Turnos a partir de las reservas reales (historial por cliente)', 'La ficha de un cliente lista sus turnos y su última visita'), 'auditoria.turnos.2026-12-05-clientes-con-todo-su-historial'),
     t('2026-12-11', 'Mateo', 'Entrada de auditoría de la conexión al backend, con capturas de panel y sitio', 'Entrada tipo diseño con antes (demo) y después (API) a 1280 y 390'),
     // Semana 7 · QA
     t('2026-12-14', 'Mateo', 'QA de Turnos a 390 px (panel y sitio) con datos reales', 'Lista de fallas a 390 px registrada en Auditoría; sin scroll horizontal'),

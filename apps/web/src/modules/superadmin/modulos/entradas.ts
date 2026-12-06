@@ -5040,4 +5040,64 @@ Aplicada en dev. Va en producción antes de desplegar la API.
       'apps/web/src/modules/turnos/datos/__tests__/ganancias.test.ts:98',
     ],
   }),
+  entrada({
+    modulo: 'turnos', fecha: F05D, slug: 'clientes-con-todo-su-historial', tipo: 'tarea', quien: 'Mateo',
+    titulo: 'Clientes de un negocio real con todo su historial',
+    foco: 'La lista de Clientes y la ficha de cada uno salen de todas las reservas del negocio, no solo de los dos meses de la agenda: visitas, última visita, ausencias, lo gastado y la lista de sus turnos. Dos rutas nuevas de solo lectura en /reservas. La demo sigue igual.',
+    que: `Tarea 10/12 del plan: "Clientes de Turnos a partir de las reservas reales (historial por cliente)". Criterio: "La ficha de un cliente lista sus turnos y su última visita". Sin migración.
+
+**Lo que pasaba.** Los clientes salían de las reservas que trae la agenda, dos meses para cada lado:
+
+- **Quien vino hace tres meses** y no volvió no aparecía.
+- **Con un turno próximo,** su "última visita" decía "—" aunque hubiera venido diez veces antes.
+- **La ficha** mostraba solo los turnos de esos dos meses.
+
+**En la API (solo lectura, permiso reservas.view).**
+
+- **\`GET /reservas/clientes?modulo=\`:** una fila por persona, con todo lo que reservó en el módulo.
+  - **Qué trae:** visitas (las atendidas), ausencias, la fecha de la última atendida y lo pagado en lo atendido.
+  - **Nombre y teléfono:** los de su reserva más nueva.
+  - **Límites:** sin las vencidas y hasta 2000 personas, las de reserva más reciente primero.
+- **\`GET /reservas/clientes/historial?modulo=&clave=\`:** todo lo que reservó una persona, de lo más nuevo a lo más viejo (hasta 300).
+- **La clave** es la misma con la que el panel ya juntaba las reservas de alguien (\`clienteKey\`): la ficha si tiene cuenta; si no, el teléfono con 6 dígitos o más (sin espacios ni signos); si no, el email en minúsculas; y si no dejó nada, la reserva sola. Si cambia una, tiene que cambiar la otra: las dos llevan el aviso.
+- **Aislamiento:** las dos filtran por el negocio del token y por el módulo.
+
+**En el panel.**
+
+- **La lista** usa lo de la API. Quien reservó recién y la API todavía no contó va igual, con lo de la agenda. Si la API no contesta, o es una anterior (la web sale unos minutos antes), queda lo de la agenda, como antes.
+- **Al abrir una ficha** se piden todos sus turnos (y otra vez con cada cambio de un turno); mientras llegan, se ven los de la agenda.
+  - **El historial dice cuántos son** ("14 turnos"), sin "en dos meses".
+  - **Un turno de otro año** lleva el año ("31/10/25").
+  - **Un turno de antes de la agenda** se ve pero no se abre: la agenda no lo tiene.
+- **"Última visita" va siempre en la ficha.** Antes, quien veía los números veía "Gastado" en su lugar; ahora van las dos. Quien ve solo su agenda ve solo los turnos que atendió.
+
+**Probado:**
+
+- **Unitarios:** 8 del panel. Cubren la lista con lo de siempre (la última visita de otro año, con el año), quien reservó recién, sin la API, la clave, el historial (solo atendidos y ausencias, en orden) y la ficha (con y sin la API, con y sin los números, los turnos que no se abren).
+- **Contra la API local y la base de dev:** dos negocios, con 7 formas en que llega una persona: con cuenta, el mismo teléfono escrito de dos formas, solo email (en mayúsculas y en minúsculas), un teléfono corto y sin nada. Hay turnos de hace un año, de hace tres meses y de la ventana, en todos los estados, y de otro módulo.
+  - **Claves:** cada reserva de la agenda tiene su clave en la lista de la API, o sea que las dos claves dan igual.
+  - **Cada persona:** visitas, ausencias, última visita, lo gastado y su historial completo dieron lo calculado a mano.
+  - **Lo viejo:** quien vino hace más de dos meses figura, con su última visita.
+  - **Lo que no entra:** las vencidas y el otro módulo no cuentan.
+  - **Permisos:** otro negocio no ve nada del primero, ni con su encabezado. Sin sesión da 401 y sin el permiso, 403. Sin módulo o sin clave da 400. Una clave con comillas no trae nada.
+- **No se miró en el navegador.**
+
+**Lo que queda:**
+
+- **Juntar fichas:** la misma persona con dos teléfonos distintos son dos clientes.
+- **La obra social** no está en la API.
+- **Lo gastado** es lo registrado en Órbita.`,
+    archivos: [
+      'apps/api/src/reservas/reservas.service.ts:35',
+      'apps/api/src/reservas/reservas.service.ts:901',
+      'apps/api/src/reservas/reservas.service.ts:924',
+      'apps/api/src/reservas/reservas-panel.controller.ts:201',
+      'apps/web/src/modules/turnos/datos/origen/mapear.ts:463',
+      'apps/web/src/modules/turnos/datos/origen/mapear.ts:479',
+      'apps/web/src/modules/turnos/datos/origen/api.ts:115',
+      'apps/web/src/modules/turnos/admin/PanelTurnos.tsx:467',
+      'apps/web/src/modules/turnos/admin/Clientes.tsx:231',
+      'apps/web/src/modules/turnos/admin/__tests__/clientes.test.ts:30',
+    ],
+  }),
 ]
