@@ -4,6 +4,7 @@ import type { Request } from 'express';
 import { Public } from '../common/decorators/public.decorator';
 import { WhatsappService, WaWebhookBody } from './whatsapp.service';
 import { WhatsappBotService } from './whatsapp-bot.service';
+import { WhatsappRuteoService } from './whatsapp-ruteo.service';
 
 // Webhook ÚNICO de WhatsApp para toda la plataforma (Meta lo registra una sola
 // vez en la app). Es público — Meta no tiene sesión —, así que la autenticidad
@@ -19,6 +20,7 @@ export class WhatsappWebhookController {
   constructor(
     private readonly whatsapp: WhatsappService,
     private readonly bot: WhatsappBotService,
+    private readonly ruteo: WhatsappRuteoService,
   ) {}
 
   // Verificación al registrar el webhook: Meta llama con hub.* y espera el
@@ -49,7 +51,13 @@ export class WhatsappWebhookController {
     const nuevos = await this.whatsapp.procesarWebhook(body);
     // Orbi atiende los chats donde corresponde. Va dentro del pedido (Cloud Run no le da CPU a lo que corre después de
     // contestar) y no puede tirar: el webhook siempre responde 200.
-    if (nuevos.length > 0) await this.bot.atender(nuevos);
+    // El número de la empresa lo atiende Orbi de la empresa (marketing/whatsapp-ventas): vende Órbita a los clientes y
+    // les contesta a los socios con datos internos. El resto, Orbi de cada tienda.
+    const deOrbi: typeof nuevos = [];
+    const deLaEmpresa: typeof nuevos = [];
+    for (const m of nuevos) (await this.ruteo.atiende(m) ? deLaEmpresa : deOrbi).push(m);
+    if (deOrbi.length > 0) await this.bot.atender(deOrbi);
+    if (deLaEmpresa.length > 0) await this.ruteo.atender(deLaEmpresa);
     return { received: true };
   }
 }

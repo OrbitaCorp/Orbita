@@ -1,0 +1,518 @@
+import { ForbiddenException, Inject, Injectable, Logger, OnModuleInit, Optional, UnprocessableEntityException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type { MarketingWhatsappBot } from '@prisma/client';
+import { PrismaService } from '../../prisma/prisma.service';
+import { MailService } from '../../mail/mail.service';
+import { SubscriptionsService } from '../../subscriptions/subscriptions.service';
+import { WhatsappService } from '../../whatsapp/whatsapp.service';
+import { WhatsappRuteoService, type AtencionDeLaEmpresa } from '../../whatsapp/whatsapp-ruteo.service';
+import { LLM_ADAPTER_BOT, type LlmAdapter, type LlmMessage } from '../../orbi/llm/llm-adapter.interface';
+import { vueltaDeTools } from '../../orbi/turno/vuelta';
+import type { MensajeEntrante } from '../../orbi/atencion/estado';
+import { dormir, partirEnBloques, pausaDeEscritura } from '../../orbi/atencion/bloques';
+import { describeError } from '../../common/utils/describe-error.util';
+import { escaparHtml } from '../../common/utils/html';
+import {
+  BIENVENIDA, DERIVAR_SIN_RESPUESTA, GRACIAS_AL_DERIVAR, MENU, OFRECE_DEMO, OPCION, PIDE_DATOS_AL_DERIVAR, PLAZO_DERIVADO_MS, SALUDO, TITULO_OPCION,
+  enlacesDe, esPedidoDeInfo, esSaludo, esSi, promptDeVentas, respuestaDe, type Opcion, type Precios,
+} from '../instagram-ventas/contenido';
+import { MOTIVO_ESCRIBIO_EL_EQUIPO, MOTIVO_PIDIO_PERSONA, MOTIVO_SIN_RESPUESTA, opcionDe } from '../instagram-ventas/instagram-ventas.service';
+import { DatosInternos, HERRAMIENTAS_DE_SOCIOS, promptDeSocios } from './datos-internos';
+import type { GuardarWhatsappVentasDto } from './dto/guardar-whatsapp-ventas.dto';
+
+// Orbi en el WhatsApp de la EMPRESA (Superadmin → Marketing → WhatsApp). El número sigue en la app WhatsApp Business
+// del celular (coexistencia): lo que el equipo escribe desde ahí llega como "eco" y calla al bot en esa charla.
+//
+// - A los clientes les contesta igual que el bot de ventas de Instagram (mismos textos, contenido.ts): menú, precios,
+//   demo y, para las preguntas sueltas, la IA con lo que dice la web. Ante la duda deriva al equipo y avisa por correo.
+// - Si escribe un SOCIO (su número está en la lista del super panel), le contesta con los datos internos de Órbita
+//   (datos-internos.ts): métricas, negocios, suscripciones y charlas del bot. Solo lectura.
+//
+// Meta no deja que un número entre a un grupo que ya existe, y su API de grupos no funciona con coexistencia: por eso
+// los socios le escriben por privado.
+
+const NEGOCIO_POR_DEFECTO = 'negocio';
+/** WhatsApp acepta hasta 4096 caracteres por mensaje: se corta antes, en un salto de línea. */
+const MAX_TEXTO = 3500;
+const IA_POR_CHARLA = 20;
+const IA_POR_DIA = 800;
+/** Preguntas de un socio por día (cada una puede ser varias consultas a la base y al modelo). */
+const PREGUNTAS_DE_SOCIO_POR_DIA = 150;
+const VUELTAS_MAX_SOCIOS = 6;
+const ESPERA_IA_MS = 20_000;
+const ESPERA_SOCIOS_MS = 50_000;
+const DIA_MS = 86_400_000;
+const DERIVAR = Symbol('derivar');
+
+export type Socio = { nombre: string; numero: string };
+
+/** Los dígitos de un número, como los manda WhatsApp (sin +, espacios ni guiones). */
+export function soloDigitos(numero: string): string {
+  return numero.replace(/\D/g, '');
+}
+
+/**
+ * ¿Es el mismo teléfono? Se comparan los últimos 10 dígitos: en Argentina WhatsApp manda 549 + característica + número,
+ * y en el super panel se puede cargar con o sin el 54, el 9 o el 15.
+ */
+export function mismoNumero(a: string, b: string): boolean {
+  const x = soloDigitos(a);
+  const y = soloDigitos(b);
+  if (x.length < 8 || y.length < 8) return false;
+  return x.slice(-10) === y.slice(-10);
+}
+
+export function sociosDe(valor: unknown): Socio[] {
+  if (!Array.isArray(valor)) return [];
+  return valor.flatMap((s) => {
+    const o = s as Partial<Socio> | null;
+    const numero = typeof o?.numero === 'string' ? soloDigitos(o.numero) : '';
+    if (numero.length < 8) return [];
+    return [{ nombre: typeof o?.nombre === 'string' ? o.nombre.trim().slice(0, 60) : '', numero }];
+  });
+}
+
+/** Corta un texto largo en mensajes de WhatsApp, en saltos de línea. */
+export function partirParaWhatsapp(texto: string, max = MAX_TEXTO): string[] {
+  const partes: string[] = [];
+  let resto = texto.trim();
+  while (resto.length > max) {
+    let corte = resto.lastIndexOf('\n', max);
+    if (corte < max / 2) corte = resto.lastIndexOf(' ', max);
+    if (corte < max / 2) corte = max;
+    partes.push(resto.slice(0, corte).trim());
+    resto = resto.slice(corte).trim();
+  }
+  if (resto) partes.push(resto);
+  return partes;
+}
+
+@Injectable()
+export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit {
+  private readonly logger = new Logger(WhatsappVentasService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly config: ConfigService,
+    private readonly whatsapp: WhatsappService,
+    private readonly ruteo: WhatsappRuteoService,
+    private readonly suscripciones: SubscriptionsService,
+    @Inject(LLM_ADAPTER_BOT) private readonly llm: Pick<LlmAdapter, 'streamChat'>,
+    @Optional() private readonly mail?: MailService,
+  ) {}
+
+  onModuleInit() {
+    this.ruteo.registrar(this);
+  }
+
+  // ── Negocio de la empresa y configuración ─────────────────────────────────
+
+  async negocioId(): Promise<string | null> {
+    const subdominio = this.config.get<string>('MARKETING_NEGOCIO')?.trim().toLowerCase() || NEGOCIO_POR_DEFECTO;
+    const n = await this.prisma.business.findFirst({ where: { subdomain: subdominio, deletedAt: null }, select: { id: true } });
+    return n?.id ?? null;
+  }
+
+  private leer(businessId: string) {
+    return this.prisma.marketingWhatsappBot.findUnique({ where: { businessId } });
+  }
+
+  private async numeroConectado(businessId: string): Promise<string | null> {
+    const c = await this.prisma.whatsappConnection.findUnique({ where: { businessId }, select: { status: true, phoneNumberId: true } });
+    return c?.status === 'ACTIVE' ? c.phoneNumberId : null;
+  }
+
+  /** ¿Atiende este mensaje? Solo en el negocio de la empresa y con el número con que se prendió. */
+  async atiende(m: MensajeEntrante): Promise<boolean> {
+    const cfg = await this.leer(m.businessId);
+    if (!cfg || (!cfg.activo && !cfg.sociosActivo) || !cfg.numero) return false;
+    // Doble seguro: aunque una fila quedara en otro negocio, solo atiende el de la empresa.
+    if ((await this.negocioId()) !== m.businessId) return false;
+    // Si el negocio conectó otro número, ese lo atiende Orbi como a cualquier tienda hasta que se vuelva a guardar.
+    if (cfg.numero !== (await this.numeroConectado(m.businessId))) return false;
+    if (cfg.sociosActivo && this.esSocio(cfg, m.waId)) return true;
+    return cfg.activo;
+  }
+
+  private esSocio(cfg: Pick<MarketingWhatsappBot, 'socios'>, waId: string): Socio | null {
+    return sociosDe(cfg.socios).find((s) => mismoNumero(s.numero, waId)) ?? null;
+  }
+
+  /** Lo que muestra el super panel. Sin fila todavía, los valores por defecto (apagado). */
+  async estado() {
+    const businessId = await this.negocioId();
+    if (!businessId) return null;
+    const [cfg, conexion] = await Promise.all([
+      this.leer(businessId),
+      this.prisma.whatsappConnection.findUnique({ where: { businessId }, select: { status: true, displayPhone: true, phoneNumberId: true, createdAt: true } }),
+    ]);
+    const conectado = conexion?.status === 'ACTIVE';
+    const socios = sociosDe(cfg?.socios);
+    const sinSocios = socios.length ? { NOT: { customer: { whatsappId: { in: socios.map((s) => s.numero) } } } } : {};
+    const desde = new Date(Date.now() - 7 * DIA_MS);
+    const [charlas, respuestas] = await Promise.all([
+      this.prisma.conversation.findMany({
+        where: { businessId, ...sinSocios, botEstado: { in: ['DERIVADO', 'PAUSADO'] }, messages: { some: { channel: 'WHATSAPP' } } },
+        orderBy: { botCambiadoAt: 'desc' },
+        take: 30,
+        select: {
+          id: true, botEstado: true, botMotivo: true, botCambiadoAt: true,
+          customer: { select: { firstName: true, whatsappId: true } },
+          messages: { where: { sender: 'CUSTOMER' }, orderBy: { createdAt: 'desc' }, take: 1, select: { text: true, createdAt: true } },
+        },
+      }),
+      this.prisma.message.count({ where: { channel: 'WHATSAPP', viaOrbi: true, createdAt: { gte: desde }, conversation: { businessId, ...sinSocios } } }),
+    ]);
+    return {
+      conexion: conectado ? { conectado: true as const, numero: conexion.displayPhone, desde: conexion.createdAt } : { conectado: false as const },
+      activo: cfg?.activo ?? false,
+      usarIa: cfg?.usarIa ?? true,
+      correosAviso: cfg?.correosAviso ?? [],
+      sociosActivo: cfg?.sociosActivo ?? false,
+      socios,
+      // Prendido con otro número: no contesta en el conectado hasta volver a guardarlo.
+      prendidoConOtroNumero: !!cfg && (cfg.activo || cfg.sociosActivo) && conectado && cfg.numero !== conexion.phoneNumberId,
+      resumen: { charlasEsperandoAlEquipo: charlas.filter((c) => c.botEstado === 'DERIVADO').length, respuestasUltimos7Dias: respuestas },
+      charlasDelEquipo: charlas.map((c) => ({
+        id: c.id,
+        nombre: c.customer.firstName,
+        telefono: c.customer.whatsappId,
+        estado: c.botEstado as 'DERIVADO' | 'PAUSADO',
+        motivo: c.botMotivo,
+        desde: c.botCambiadoAt,
+        ultimoMensaje: c.messages[0]?.text.slice(0, 200) ?? null,
+        ultimoMensajeAt: c.messages[0]?.createdAt ?? null,
+      })),
+    };
+  }
+
+  /**
+   * `rol`: los socios ven los datos internos (cobros e ingresos incluidos), que el rol MARKETING tiene cerrados en el super
+   * panel. Por eso solo un superadmin puede prender esas respuestas o cambiar la lista; marketing maneja lo de clientes.
+   */
+  async guardar(adminId: string, dto: GuardarWhatsappVentasDto, rol: string = 'SUPERADMIN') {
+    const businessId = await this.negocioId();
+    if (!businessId) throw new UnprocessableEntityException('No se encontró el negocio de la empresa');
+    const limpiar = (xs: string[] | undefined) => [...new Set((xs ?? []).map((x) => x.trim()).filter(Boolean))];
+    const socios = sociosDe(dto.socios);
+    if (rol !== 'SUPERADMIN') {
+      const antes = await this.leer(businessId);
+      const igual = (antes?.sociosActivo ?? false) === dto.sociosActivo && JSON.stringify(sociosDe(antes?.socios)) === JSON.stringify(socios);
+      if (!igual) throw new ForbiddenException('Las respuestas a socios y su lista las cambia solo un superadmin.');
+    }
+    if (dto.sociosActivo && socios.length === 0) throw new UnprocessableEntityException('Cargá al menos un número de socio para prender las respuestas a socios.');
+    const numero = await this.numeroConectado(businessId);
+    if ((dto.activo || dto.sociosActivo) && !numero) throw new UnprocessableEntityException('Primero conectá el número de WhatsApp de la empresa.');
+    const data = {
+      activo: dto.activo,
+      usarIa: dto.usarIa,
+      correosAviso: limpiar(dto.correosAviso).map((c) => c.toLowerCase()),
+      sociosActivo: dto.sociosActivo,
+      socios,
+      // Prenderlo (o guardarlo prendido) lo deja atendiendo el número conectado en este momento.
+      ...(dto.activo || dto.sociosActivo ? { numero } : {}),
+    };
+    await this.prisma.marketingWhatsappBot.upsert({ where: { businessId }, create: { businessId, ...data }, update: data });
+    await this.prisma.platformAdminLog
+      .create({ data: { adminId, action: 'whatsapp_bot_empresa', targetType: 'marketing_whatsapp', targetId: businessId, details: { activo: dto.activo, sociosActivo: dto.sociosActivo, socios: socios.length } } })
+      .catch(() => undefined);
+    return this.estado();
+  }
+
+  /** Volver a poner a Orbi en una charla que estaba en manos del equipo. */
+  async reactivar(conversationId: string) {
+    const businessId = await this.negocioId();
+    if (!businessId) throw new UnprocessableEntityException('No se encontró el negocio de la empresa');
+    await this.prisma.conversation.updateMany({
+      where: { id: conversationId, businessId },
+      data: { botEstado: 'DEFAULT', botMotivo: null, botCambiadoAt: new Date() },
+    });
+    return { ok: true };
+  }
+
+  async pausarPorPersona(businessId: string, conversationId: string): Promise<void> {
+    const cfg = await this.leer(businessId);
+    if (!cfg?.activo || (await this.negocioId()) !== businessId) return;
+    // Con un socio no hay nada que pausar: no es una charla de ventas.
+    const conv = await this.prisma.conversation.findFirst({ where: { id: conversationId, businessId }, select: { customer: { select: { whatsappId: true } } } });
+    if (conv?.customer.whatsappId && this.esSocio(cfg, conv.customer.whatsappId)) return;
+    await this.prisma.conversation.updateMany({
+      where: { id: conversationId, businessId, botEstado: { in: ['DEFAULT', 'ON'] } },
+      data: { botEstado: 'PAUSADO', botMotivo: MOTIVO_ESCRIBIO_EL_EQUIPO, botCambiadoAt: new Date() },
+    });
+  }
+
+  // ── Mensajes ──────────────────────────────────────────────────────────────
+
+  async atender(mensajes: MensajeEntrante[]): Promise<void> {
+    for (const m of mensajes) {
+      try {
+        const cfg = await this.leer(m.businessId);
+        if (!cfg) continue;
+        const socio = cfg.sociosActivo ? this.esSocio(cfg, m.waId) : null;
+        if (socio) await this.atenderSocio(m, cfg, socio);
+        else if (cfg.activo) await this.atenderCliente(m, cfg);
+      } catch (e) {
+        this.logger.error(`No se pudo contestar en ${m.conversationId}: ${describeError(e)}`);
+      }
+    }
+  }
+
+  // ── Clientes: lo mismo que el bot de ventas de Instagram ──────────────────
+
+  private async atenderCliente(m: MensajeEntrante, cfg: MarketingWhatsappBot): Promise<void> {
+    const conv = await this.prisma.conversation.findFirst({ where: { id: m.conversationId, businessId: m.businessId }, select: { botEstado: true } });
+    if (!conv) return;
+    if (conv.botEstado === 'DERIVADO' && !(await this.atenderDerivada(m, cfg))) return;
+    if (conv.botEstado === 'PAUSADO' || conv.botEstado === 'OFF') return;
+
+    const opcion = opcionDe(m) ?? (await this.aceptoLaDemo(m));
+    if (opcion) return this.responderOpcion(m, cfg, opcion);
+    // Fotos, audios y archivos no los lee: los ve el equipo en la app del celular.
+    if (!m.esTexto || !m.texto) return;
+    if (esSaludo(m.texto)) return this.enviarBloques(m, [SALUDO, BIENVENIDA], MENU);
+    if (esPedidoDeInfo(m.texto)) return this.responderOpcion(m, cfg, OPCION.COMO);
+
+    if (cfg.usarIa && (await this.quedaIa(m.businessId, m.conversationId))) {
+      await this.mostrarEscribiendo(m);
+      const respuesta = await this.preguntarIa(m);
+      if (respuesta === DERIVAR) return this.derivar(m, cfg, MOTIVO_SIN_RESPUESTA, [DERIVAR_SIN_RESPUESTA]);
+      if (!respuesta) return this.enviarBloques(m, [BIENVENIDA], MENU, { primeroYa: true });
+      return this.enviarBloques(m, partirEnBloques(respuesta), MENU, { primeroYa: true });
+    }
+    return this.enviarBloques(m, [BIENVENIDA], MENU);
+  }
+
+  private async aceptoLaDemo(m: MensajeEntrante): Promise<Opcion | null> {
+    if (!m.esTexto || !m.texto || !esSi(m.texto)) return null;
+    const ultimo = await this.ultimoDelNegocio(m);
+    return ultimo?.viaOrbi && ultimo.text.trim().endsWith(OFRECE_DEMO) ? OPCION.DEMO : null;
+  }
+
+  private ultimoDelNegocio(m: MensajeEntrante) {
+    return this.prisma.message.findFirst({
+      where: { conversationId: m.conversationId, conversation: { businessId: m.businessId }, sender: 'STORE' },
+      orderBy: { createdAt: 'desc' },
+      select: { viaOrbi: true, text: true, createdAt: true },
+    });
+  }
+
+  private async responderOpcion(m: MensajeEntrante, cfg: MarketingWhatsappBot, opcion: Opcion): Promise<void> {
+    const r = respuestaDe(opcion, this.enlaces(), await this.precios());
+    // Las tarjetas son de Instagram: en WhatsApp alcanza con el texto de al lado, que ya trae los enlaces.
+    const textos = r.piezas.flatMap((p) => ('texto' in p ? [p.texto] : []));
+    if (r.derivar) return this.derivar(m, cfg, MOTIVO_PIDIO_PERSONA, textos);
+    return this.enviarBloques(m, textos, r.siguientes);
+  }
+
+  /** Varios mensajes cortos con "escribiendo…" antes de cada uno; los botones van en el último. */
+  private async enviarBloques(m: MensajeEntrante, textos: string[], siguientes: Opcion[], o: { primeroYa?: boolean } = {}): Promise<void> {
+    for (let i = 0; i < textos.length; i++) {
+      if (i > 0 || !o.primeroYa) {
+        await this.mostrarEscribiendo(m);
+        await dormir(pausaDeEscritura(textos[i], this.config));
+      }
+      await this.enviarTexto(m, textos[i], i === textos.length - 1 ? siguientes : []);
+    }
+  }
+
+  private async derivar(m: MensajeEntrante, cfg: MarketingWhatsappBot, motivo: string, textos: string[]): Promise<void> {
+    await this.enviarBloques(m, textos, []);
+    await this.prisma.conversation.updateMany({
+      where: { id: m.conversationId, businessId: m.businessId },
+      data: { botEstado: 'DERIVADO', botMotivo: motivo, botCambiadoAt: new Date(), isUnread: true },
+    });
+    await this.avisarAlEquipo(cfg, m, motivo);
+  }
+
+  /** Igual que en Instagram (ver InstagramVentasService.atenderDerivada). Devuelve true si el bot vuelve a atender. */
+  private async atenderDerivada(m: MensajeEntrante, cfg: MarketingWhatsappBot): Promise<boolean> {
+    const ultimo = await this.ultimoDelNegocio(m);
+    if (!ultimo?.viaOrbi) return false;
+    const reciente = Date.now() - new Date(ultimo.createdAt).getTime() < PLAZO_DERIVADO_MS;
+    const saludo = !!m.texto && esSaludo(m.texto);
+    if (reciente && !saludo) {
+      if (!m.esTexto || !m.texto) return false;
+      if (ultimo.text !== PIDE_DATOS_AL_DERIVAR && ultimo.text !== DERIVAR_SIN_RESPUESTA) return false;
+      await this.enviarTexto(m, GRACIAS_AL_DERIVAR, []);
+      await this.avisarAlEquipo(cfg, m, 'Contó más sobre lo que necesita.');
+      return false;
+    }
+    await this.prisma.conversation.updateMany({
+      where: { id: m.conversationId, businessId: m.businessId, botEstado: 'DERIVADO' },
+      data: { botEstado: 'DEFAULT', botMotivo: null, botCambiadoAt: new Date() },
+    });
+    return true;
+  }
+
+  private async avisarAlEquipo(cfg: MarketingWhatsappBot, m: MensajeEntrante, motivo: string): Promise<void> {
+    if (!this.mail || cfg.correosAviso.length === 0) return;
+    const cliente = await this.prisma.customer.findFirst({ where: { id: m.customerId, businessId: m.businessId }, select: { firstName: true } });
+    const nombre = cliente?.firstName ?? 'Alguien';
+    const sitio = (this.config.get<string>('FRONTEND_URL') ?? 'https://orbita.site').replace(/\/+$/, '');
+    const html = `<p>${escaparHtml(nombre)} (+${escaparHtml(m.waId)}) escribió al WhatsApp de Órbita. ${escaparHtml(motivo)}</p>`
+      + (m.texto ? `<p>Su último mensaje: «${escaparHtml(m.texto.slice(0, 500))}»</p>` : '')
+      + '<p>Respondele desde la app WhatsApp Business del celular de la empresa: el bot ya no contesta en esa charla. '
+      + `Para volver a ponerlo, entrá a <a href="${sitio}/superadmin?seccion=marketing">Superadmin → Marketing → WhatsApp</a>. WhatsApp deja contestar dentro de las 24 horas de su último mensaje.</p>`;
+    for (const correo of cfg.correosAviso) {
+      try {
+        await this.mail.sendCustomEmail(correo, `WhatsApp: ${nombre} quiere hablar con alguien`, html);
+      } catch (e) {
+        this.logger.warn(`No se pudo avisar a ${correo}: ${describeError(e)}`);
+      }
+    }
+  }
+
+  // ── Socios: datos internos ────────────────────────────────────────────────
+
+  private async atenderSocio(m: MensajeEntrante, cfg: MarketingWhatsappBot, socio: { nombre: string; numero: string }): Promise<void> {
+    if (!m.esTexto || !m.texto) {
+      await this.enviarTexto(m, 'Por ahora solo leo texto: escribime la pregunta.', []);
+      return;
+    }
+    const desde = new Date(Date.now() - DIA_MS);
+    const hoy = await this.prisma.message.count({ where: { conversationId: m.conversationId, viaOrbi: true, createdAt: { gte: desde } } });
+    if (hoy >= PREGUNTAS_DE_SOCIO_POR_DIA) {
+      await this.enviarTexto(m, 'Llegamos al tope de preguntas de hoy. Mañana sigo; mientras tanto, todo está en el super panel.', []);
+      return;
+    }
+    await this.mostrarEscribiendo(m);
+
+    const previos = await this.prisma.message.findMany({
+      where: { conversationId: m.conversationId, conversation: { businessId: m.businessId } },
+      orderBy: { createdAt: 'desc' },
+      take: 12,
+      select: { sender: true, text: true },
+    });
+    const historial: LlmMessage[] = previos.reverse().map((x) => ({ role: x.sender === 'CUSTOMER' ? 'user' : 'assistant', content: x.text }));
+    if (historial.length === 0 || historial[historial.length - 1].role !== 'user') historial.push({ role: 'user', content: m.texto });
+
+    const datos = new DatosInternos(this.prisma, () => this.negocioId(), sociosDe(cfg.socios).map((s) => s.numero));
+    const mensajes: LlmMessage[] = [{ role: 'system', content: promptDeSocios(socio.nombre || null) }, ...historial];
+    const corte = AbortSignal.timeout(ESPERA_SOCIOS_MS);
+    let texto = '';
+    try {
+      for (let vuelta = 1; vuelta <= VUELTAS_MAX_SOCIOS; vuelta++) {
+        const v = vueltaDeTools();
+        let textoVuelta = '';
+        let pidioTools = false;
+        for await (const ev of this.llm.streamChat({ messages: mensajes, tools: HERRAMIENTAS_DE_SOCIOS, signal: corte })) {
+          if (ev.type === 'text') textoVuelta += ev.chunk;
+          else if (ev.type === 'tool_call') {
+            pidioTools = true;
+            v.responder(ev.call, JSON.stringify(await datos.ejecutar(ev.call.name, ev.call.arguments)));
+          }
+        }
+        texto = textoVuelta;
+        if (!pidioTools) break;
+        v.volcarEn(mensajes);
+      }
+    } catch (e) {
+      this.logger.warn(`La IA no respondió al socio en ${m.conversationId}: ${describeError(e)}`);
+    }
+    const limpio = texto.trim();
+    const partes = partirParaWhatsapp(limpio || 'No pude armar la respuesta ahora. Probá de nuevo en un rato, o preguntámelo de otra forma.');
+    for (const parte of partes) await this.enviarTexto(m, parte, []);
+  }
+
+  // ── Envío ─────────────────────────────────────────────────────────────────
+
+  private async mostrarEscribiendo(m: MensajeEntrante): Promise<void> {
+    const entrante = await this.prisma.message.findUnique({ where: { id: m.messageId }, select: { externalId: true, conversationId: true } });
+    if (entrante?.externalId && entrante.conversationId === m.conversationId) await this.whatsapp.mostrarEscribiendo(m.businessId, entrante.externalId);
+  }
+
+  /**
+   * Un texto y, si hay siguientes, las opciones: hasta 3 van como botones y más de 3 como lista (WhatsApp no deja más
+   * de 3 botones). Si WhatsApp no acepta el interactivo, sale el texto solo (que ya nombra las opciones).
+   */
+  private async enviarTexto(m: MensajeEntrante, texto: string, siguientes: Opcion[]): Promise<void> {
+    const t = texto.slice(0, MAX_TEXTO);
+    let externalId: string;
+    if (siguientes.length > 0) {
+      try {
+        externalId = await this.whatsapp.enviarInteractivo(m.businessId, m.conversationId, m.waId, interactivoDe(t, siguientes));
+      } catch (e) {
+        if (e instanceof UnprocessableEntityException) throw e;
+        this.logger.warn(`WhatsApp no aceptó las opciones en ${m.conversationId}; va solo el texto: ${describeError(e)}`);
+        externalId = await this.whatsapp.enviarTexto(m.businessId, m.conversationId, m.waId, t);
+      }
+    } else {
+      externalId = await this.whatsapp.enviarTexto(m.businessId, m.conversationId, m.waId, t);
+    }
+    await this.prisma.message.create({
+      data: { conversationId: m.conversationId, sender: 'STORE', text: t, channel: 'WHATSAPP', externalId, viaOrbi: true, deliveryStatus: 'sent' },
+    });
+    await this.prisma.conversation.updateMany({ where: { id: m.conversationId, businessId: m.businessId }, data: { updatedAt: new Date() } });
+  }
+
+  // ── IA para clientes ──────────────────────────────────────────────────────
+
+  private async quedaIa(businessId: string, conversationId: string): Promise<boolean> {
+    const desde = new Date(Date.now() - DIA_MS);
+    const [enLaCharla, enElDia] = await Promise.all([
+      this.prisma.message.count({ where: { conversationId, conversation: { businessId }, viaOrbi: true, createdAt: { gte: desde } } }),
+      this.prisma.message.count({ where: { channel: 'WHATSAPP', viaOrbi: true, createdAt: { gte: desde }, conversation: { businessId } } }),
+    ]);
+    return enLaCharla < IA_POR_CHARLA && enElDia < IA_POR_DIA;
+  }
+
+  /** La respuesta de la IA, DERIVAR si dijo que no sabe, o null si falló o no dijo nada. */
+  private async preguntarIa(m: MensajeEntrante): Promise<string | typeof DERIVAR | null> {
+    const previos = await this.prisma.message.findMany({
+      where: { conversationId: m.conversationId, conversation: { businessId: m.businessId }, channel: 'WHATSAPP' },
+      orderBy: { createdAt: 'desc' },
+      take: 10,
+      select: { sender: true, text: true },
+    });
+    const historial: LlmMessage[] = previos.reverse().map((x) => ({ role: x.sender === 'CUSTOMER' ? 'user' : 'assistant', content: x.text }));
+    if (historial.length === 0 || historial[historial.length - 1].role !== 'user') historial.push({ role: 'user', content: m.texto ?? '' });
+
+    const corte = AbortSignal.timeout(ESPERA_IA_MS);
+    let texto = '';
+    try {
+      const sistema = promptDeVentas(this.enlaces(), await this.precios(), 'WhatsApp');
+      for await (const ev of this.llm.streamChat({ messages: [{ role: 'system', content: sistema }, ...historial], signal: corte })) {
+        if (ev.type === 'text') texto += ev.chunk;
+      }
+    } catch (e) {
+      this.logger.warn(`La IA no respondió en ${m.conversationId}: ${describeError(e)}`);
+      return null;
+    }
+    const limpio = texto.replace(/\*+/g, '').trim();
+    if (limpio.includes('[DERIVAR]')) return DERIVAR;
+    return limpio || null;
+  }
+
+  // ── Datos de Órbita ───────────────────────────────────────────────────────
+
+  private enlaces() {
+    return enlacesDe(this.config.get<string>('FRONTEND_URL') ?? 'https://orbita.site', 'whatsapp');
+  }
+
+  private async precios(): Promise<Precios> {
+    const o = await this.suscripciones.ofertaPublica();
+    return {
+      base: o.list.base,
+      avanzado: o.list.avanzado,
+      campania: o.campaign ? { base: o.campaign.priceBase, avanzado: o.campaign.priceAdvanced, meses: o.campaign.months } : null,
+    };
+  }
+}
+
+/** El mensaje interactivo de WhatsApp para un texto con opciones: botones (hasta 3) o lista. */
+export function interactivoDe(texto: string, opciones: Opcion[]): Record<string, unknown> {
+  const cuerpo = { text: texto.slice(0, 1024) };
+  if (opciones.length <= 3) {
+    return {
+      type: 'button',
+      body: cuerpo,
+      action: { buttons: opciones.map((o) => ({ type: 'reply', reply: { id: o, title: TITULO_OPCION[o].slice(0, 20) } })) },
+    };
+  }
+  return {
+    type: 'list',
+    body: cuerpo,
+    action: { button: 'Ver opciones', sections: [{ title: 'Órbita', rows: opciones.slice(0, 10).map((o) => ({ id: o, title: TITULO_OPCION[o].slice(0, 24) })) }] },
+  };
+}

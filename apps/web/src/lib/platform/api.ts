@@ -212,6 +212,31 @@ export type IgBotVentas = {
   resumen: { charlasEsperandoAlEquipo: number; respuestasUltimos7Dias: number }
 }
 export type IgBotVentasInput = Omit<IgBotVentas, 'estadoMeta' | 'comentariosRecientes' | 'resumen' | 'prendidoConOtraCuenta' | 'cuentaConectada'>
+
+// Superadmin → Marketing → WhatsApp: el número de la empresa y Orbi atendiéndolo (apps/api/src/marketing/whatsapp-ventas).
+export type WaSocio = { nombre: string; numero: string }
+export type WaCharlaDelEquipo = {
+  id: string
+  nombre: string
+  telefono: string | null
+  estado: 'DERIVADO' | 'PAUSADO'
+  motivo: string | null
+  desde: string | null
+  ultimoMensaje: string | null
+  ultimoMensajeAt: string | null
+}
+export type WaBotEmpresa = {
+  conexion: { conectado: true; numero: string | null; desde: string } | { conectado: false }
+  activo: boolean
+  usarIa: boolean
+  correosAviso: string[]
+  sociosActivo: boolean
+  socios: WaSocio[]
+  prendidoConOtroNumero: boolean
+  resumen: { charlasEsperandoAlEquipo: number; respuestasUltimos7Dias: number }
+  charlasDelEquipo: WaCharlaDelEquipo[]
+}
+export type WaBotEmpresaInput = Pick<WaBotEmpresa, 'activo' | 'usarIa' | 'correosAviso' | 'sociosActivo' | 'socios'>
 export type IgMensaje = { id: string; sender: 'CUSTOMER' | 'STORE'; text: string; channel: string; createdAt: string }
 export type TiktokEstado = {
   configurado: boolean
@@ -1350,6 +1375,12 @@ export const platformApi = {
   igBot: () => getJSON<IgBotVentas | null>('/platform/marketing/instagram/bot'),
   igGuardarBot: (input: IgBotVentasInput) => sendJSON<IgBotVentas>('/platform/marketing/instagram/bot', 'PUT', input),
   igReactivarBot: (conversationId: string) => sendJSON<{ ok: true }>(`/platform/marketing/instagram/conversations/${conversationId}/bot`, 'POST'),
+  waBot: () => getJSON<WaBotEmpresa | null>('/platform/marketing/whatsapp/bot'),
+  waGuardarBot: (input: WaBotEmpresaInput) => sendJSON<WaBotEmpresa>('/platform/marketing/whatsapp/bot', 'PUT', input),
+  waReactivarBot: (conversationId: string) => sendJSON<{ ok: true }>(`/platform/marketing/whatsapp/conversations/${conversationId}/bot`, 'POST'),
+  waConectar: (input: { code: string; phoneNumberId?: string; wabaId: string; businessId?: string }) =>
+    sendJSON<{ connected: true; displayPhone: string | null; suscripta: boolean; coexistencia: boolean }>('/platform/marketing/whatsapp/embedded-signup', 'POST', input),
+  waDesconectar: () => sendJSON<{ connected: false }>('/platform/marketing/whatsapp/connection', 'DELETE'),
   // Contenido de la cuenta: publicaciones, comentarios y estadísticas (mismas formas que Difusión en el panel de un negocio).
   igPublicacionesDeLaCuenta: () => getJSONConMensaje<IgPublicacionDeLaCuenta[]>('/platform/marketing/instagram/posts/account'),
   igPublicacionesDeOrbita: () => getJSONConMensaje<InstagramPublicacion[]>('/platform/marketing/instagram/posts'),

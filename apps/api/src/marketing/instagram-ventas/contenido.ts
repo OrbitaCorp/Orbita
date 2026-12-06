@@ -96,8 +96,11 @@ export interface Enlaces {
   imagen: (archivo: string) => string;
 }
 
-/** Las direcciones salen del sitio público de Órbita; el alta lleva el origen para medir lo que sale del chat. */
-export function enlacesDe(sitio: string): Enlaces {
+/**
+ * Las direcciones salen del sitio público de Órbita; el alta lleva el origen para medir lo que sale del chat. `origen`:
+ * de qué chat sale (el bot de ventas de Instagram o Orbi en el WhatsApp de la empresa).
+ */
+export function enlacesDe(sitio: string, origen: 'instagram' | 'whatsapp' = 'instagram'): Enlaces {
   const base = sitio.replace(/\/+$/, '');
   let dominio = 'orbita.site';
   try {
@@ -108,7 +111,7 @@ export function enlacesDe(sitio: string): Enlaces {
   const protocolo = base.startsWith('http://') ? 'http' : 'https';
   return {
     sitio: base,
-    alta: `${base}/onboarding/rubro?utm_source=instagram&utm_medium=dm&utm_campaign=bot`,
+    alta: `${base}/onboarding/rubro?utm_source=${origen}&utm_medium=dm&utm_campaign=bot`,
     planes: `${base}/planes`,
     demoTienda: `${protocolo}://demo-moda.${dominio}/`,
     demoPanel: `${protocolo}://demo.${dominio}/panel`,
@@ -259,13 +262,13 @@ export const PRESTACIONES_DE_LA_WEB: string[] = [
   'Solo con el paquete Avanzado: plantillas de portada, modales de anuncios, juegos con premio, prueba social, 2x1 y 3x2, oferta relámpago y fotos sin fondo automáticas.',
 ];
 
-export function promptDeVentas(e: Enlaces, p: Precios): string {
+export function promptDeVentas(e: Enlaces, p: Precios, canal: 'Instagram' | 'WhatsApp' = 'Instagram'): string {
   const c = p.campania;
   const precios = c
     ? `Base: ${pesos(c.base)} por mes y Base + Avanzado: ${pesos(c.avanzado)} por mes, como precio promocional por ${c.meses} meses; después ${pesos(p.base)} y ${pesos(p.avanzado)}.`
     : `Base: ${pesos(p.base)} por mes. Base + Avanzado: ${pesos(p.avanzado)} por mes.`;
   return [
-    'Sos el asistente de Órbita en Instagram. Órbita es una plataforma argentina para tener una tienda online con panel de administración, stock y pedidos, sin comisiones por venta.',
+    `Sos el asistente de Órbita en ${canal}. Órbita es una plataforma argentina para tener una tienda online con panel de administración, stock y pedidos, sin comisiones por venta.`,
     'Respondés a personas que pueden querer usar Órbita para su negocio. Tu objetivo es ayudarlas a decidir y, si les sirve, que creen su cuenta.',
     '',
     'Reglas:',

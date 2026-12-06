@@ -16,6 +16,7 @@ import { createHmac, randomUUID, timingSafeEqual } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { describeError } from '../common/utils/describe-error.util';
 import { ConnectWhatsappDto } from './dto/connect-whatsapp.dto';
+import { WhatsappRuteoService } from './whatsapp-ruteo.service';
 import type { EmbeddedSignupDto } from './dto/embedded-signup.dto';
 import { WhatsappMediosService } from './whatsapp-medios.service';
 import type { ReservaModulo } from '@prisma/client';
@@ -139,6 +140,8 @@ export class WhatsappService {
     private readonly config: ConfigService,
     // Opcional: guarda las imágenes (las que llegan y las que se mandan). Sin él, las imágenes entran como etiqueta.
     @Optional() private readonly medios?: WhatsappMediosService,
+    // Opcional: el número de la empresa lo atiende Orbi de la empresa, que también se calla cuando escribe el equipo.
+    @Optional() private readonly ruteo?: WhatsappRuteoService,
   ) {}
 
   private get graph(): string {
@@ -366,6 +369,7 @@ export class WhatsappService {
     } catch (err) {
       this.logger.warn(`No se pudo pausar a Orbi en ${conv.id}: ${describeError(err)}`);
     }
+    await this.ruteo?.pausarPorPersona(businessId, conv.id);
   }
 
   /**

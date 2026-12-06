@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ApiError, connectWhatsappIntegrado } from '@/lib/api'
-import { ErrorDeSignup, iniciarEmbeddedSignup, precargarSdk } from '@/lib/meta/embeddedSignup'
+import { ErrorDeSignup, iniciarEmbeddedSignup, precargarSdk, type ResultadoDeSignup } from '@/lib/meta/embeddedSignup'
 
 // Conectar WhatsApp con el botón de Meta (Embedded Signup): abre el flujo de Meta, y cuando el cliente termina manda
 // el código y los ids a la API, que deja la cuenta conectada. Esta pieza lleva el estado de ese camino para la pantalla.
@@ -12,9 +12,11 @@ interface Opciones {
   activo: boolean
   /** Se conectó: que la pantalla vuelva a mirar el estado de la cuenta. `coexistencia`: el número sigue en la app del celular. */
   onConectado: (r: { coexistencia: boolean }) => void
+  /** A dónde se manda el resultado de Meta. Por defecto, la conexión del negocio del panel; el super panel usa la suya. */
+  guardar?: (r: ResultadoDeSignup) => Promise<{ suscripta: boolean; coexistencia: boolean }>
 }
 
-export function useConexionIntegrada({ activo, onConectado }: Opciones) {
+export function useConexionIntegrada({ activo, onConectado, guardar = connectWhatsappIntegrado }: Opciones) {
   const [estado, setEstado] = useState<EstadoDeConexion>('libre')
   const [error, setError] = useState<string | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
@@ -40,7 +42,7 @@ export function useConexionIntegrada({ activo, onConectado }: Opciones) {
     flujo
       .then(async (r) => {
         if (montado.current) setEstado('guardando')
-        const res = await connectWhatsappIntegrado(r)
+        const res = await guardar(r)
         if (!montado.current) return
         if (!res.suscripta) setAviso('Quedó conectada, pero no pudimos suscribir la app a tu cuenta de WhatsApp: no vas a recibir mensajes hasta que se resuelva. Probá desconectar y volver a conectar.')
         onConectado({ coexistencia: res.coexistencia })
