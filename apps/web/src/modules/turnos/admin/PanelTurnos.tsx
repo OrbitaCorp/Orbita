@@ -69,11 +69,11 @@ import { CSS_UI_CONFIG } from './configuracion/ui'
 import { SUBS_CONFIG, TABS_VIEJAS, type TabConfig } from './configuracion/datos'
 import { CSS_PIEZAS_PANEL, MensajeWhatsApp } from './piezasPanel'
 import { aEstaHora, ahoraCorto, cuandoTxt, fechaLarga, indiceDia, libresPorTramo, tieneTelefono, type MensajeWA, type NuevoTurnoPre, type ServicioBase, type ServicioPanel, type TurnoAgenda } from '../datos/agenda'
-import { clientesDeLaAgenda, pagadoHastaDe, pagadoHastaInicial, plata, puedeDe, taparTelefono, type Pago, type Persona, type Rol, type VerComo } from '../datos/equipo'
+import { clientesDeLaAgenda, hoyISO, pagadoHastaDe, pagadoHastaInicial, plata, puedeDe, taparTelefono, type Pago, type PagoEquipo, type Persona, type Rol, type VerComo } from '../datos/equipo'
 import { armarMensaje, plantillaDe, plantillasDeFabrica, type Plantillas } from '../datos/mensajes'
 import { mismosTurnos, pedirResumenes, resumenesDeAgenda, type AgendaLocal, type Resumenes } from '../datos/resumen'
 import { useDatosPanel, useOrigenTurnos, type DatosPanel, type FuenteAgenda, type Recordatorio } from '../datos/origen'
-import { ahoraArgentina, type EnEspera } from '../datos/origen/mapear'
+import { ahoraArgentina, principalDe, unidasA, type EnEspera, type Unidos } from '../datos/origen/mapear'
 import { seccionesVisibles, type Vista } from './secciones'
 
 // Las hojas que comparten varias pantallas se montan una sola vez acá; lo propio de cada pantalla lo monta ella.
@@ -148,9 +148,11 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
   // Las plantillas de WhatsApp que el dueño cambió (las demás, de fábrica): con la API, las de la config.
   const [plantillas, setPlantillas] = useState<Partial<Plantillas>>({})
   const [recordatorio, setRecordatorio] = useState<Recordatorio>({ canal: 'NINGUNO', horas: 24 })
-  // Hasta qué día se le pagó a cada uno contado desde hoy (los que no figuran: el último cierre
-  // según cada cuánto cobran). Con la API sale de los pagos registrados en Ganancias.)
-  const [pagadoHasta, setPagadoHasta] = useState<Record<string, number>>({})
+  // Los pagos al equipo registrados en Ganancias (con la API, guardados): de ahí sale hasta cuándo
+  // está al día cada uno; quien no tiene ninguno, hasta el último cierre según cada cuánto cobra.
+  const [pagosEquipo, setPagosEquipo] = useState<PagoEquipo[]>([])
+  // Con la API: las fichas de clientes unidas a otra (sus turnos se ven en la que queda).
+  const [unidos, setUnidos] = useState<Unidos>({})
   // Con la API, la agenda que se volvió a traer después de la carga (ver "La agenda al día").
   const [agendaNueva, setAgendaNueva] = useState<FuenteAgenda | null>(null)
   if (carga.datos && carga.datos !== cargados) {
@@ -172,7 +174,8 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
     setAgendaNueva(null)
     setPlantillas(carga.datos.mensajes ?? {})
     setRecordatorio(carga.datos.recordatorio ?? { canal: 'NINGUNO', horas: 24 })
-    setPagadoHasta(carga.datos.pagosEquipo && carga.datos.reloj ? pagadoHastaDe(carga.datos.pagosEquipo, carga.datos.reloj.hoy) : {})
+    setPagosEquipo(carga.datos.pagosEquipo ?? [])
+    setUnidos(carga.datos.unidos ?? {})
   }
   const agenda = agendaNueva ?? cargados?.agenda ?? null
   // Antes que cualquier cálculo de este render y de las pantallas: es idempotente.
@@ -210,11 +213,12 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
     const deOrigen = (dia: number): TurnoAgenda[] => (agenda ? agenda.delDia(dia, recursos, semana).filter(t => !propios.has(t.id)) : [])
     const armar = (dia: number): TurnoAgenda[] => [...deOrigen(dia), ...agregados.filter(t => t.dia === dia)]
       .filter(t => !ocultos.includes(t.id) && recursos.some(r => r.id === t.recursoId))
-      .map(t => ({ ...t, ...cambios[t.id] }))
+      // Un turno de una ficha unida a otra es de la que queda.
+      .map(t => ({ ...t, ...cambios[t.id], clienteId: principalDe(unidos, t.clienteId) }))
     const dias = new Map<number, TurnoAgenda[]>()
     for (let d = -DIAS_ARMADOS; d <= DIAS_ARMADOS; d++) dias.set(d, armar(d))
     return { dias, armar }
-  }, [agenda, recursos, semana, agregados, ocultos, cambios])
+  }, [agenda, recursos, semana, agregados, ocultos, cambios, unidos])
   const delDia = (dia: number): TurnoAgenda[] => {
     const lista = porDia.dias.get(dia) ?? porDia.armar(dia)
     // Con el reloj real, "En curso" sigue la hora sin volver a cargar.
@@ -460,15 +464,15 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
     const pedir = origen.historialCliente
     if (!claveHistorial || !clienteSel || !pedir) return
     let vivo = true
-    pedir(clienteSel).then(lista => { if (vivo) setHistorialApi({ clave: claveHistorial, lista }) }, () => { /* queda el de la agenda */ })
+    pedir([clienteSel, ...unidasA(unidos, clienteSel)]).then(lista => { if (vivo) setHistorialApi({ clave: claveHistorial, lista }) }, () => { /* queda el de la agenda */ })
     return () => { vivo = false }
-  }, [origen, clienteSel, claveHistorial])
+  }, [origen, clienteSel, claveHistorial, unidos])
   const historialDeSiempre = (clienteId: string) => !!historialApi && historialApi.clave === claveHistorial && clienteSel === clienteId
   const historialFicha = (clienteId: string): TurnoAgenda[] => {
     if (!historialDeSiempre(clienteId)) return historialDe(clienteId)
     // Lo mismo que la agenda: quien no la ve no ve turnos, y quien ve solo la suya, solo lo que atendió.
     if (puede('agenda.ver') === 'no') return []
-    return historialApi!.lista.filter(t => !soloMiAgenda || t.recursoId === miRecurso)
+    return historialApi!.lista.map(t => ({ ...t, clienteId: clienteId })).filter(t => !soloMiAgenda || t.recursoId === miRecurso)
   }
   // Un turno de antes de la agenda se ve en la ficha, pero no se abre: la agenda no lo tiene.
   const enLaAgenda = (t: TurnoAgenda) => delDia(t.dia ?? 0).some(x => x.id === t.id)
@@ -617,6 +621,27 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
     setPersonas(l => l.map(p => (p.recursoId === id ? { id: p.id, nombre: p.nombre, rolId: p.rolId, email: p.email, telefono: p.telefono, color: p.color, pago: p.pago, ...(p.pendiente ? { pendiente: true } : {}) } : p)))
     avisar('Eliminado de la agenda', r?.nombre)
   }
+  // Unir dos fichas de la misma persona: la otra pasa a ser parte de la abierta. Se puede separar.
+  const unirClientes = async (otraId: string, aId: string) => {
+    const otra = clientes.find(c => c.id === otraId)
+    const a = clientes.find(c => c.id === aId)
+    if (!origen.clientes || !otra || !a) return
+    try {
+      const r = await origen.clientes.unir(otraId, aId, { nombre: otra.nombre, telefono: otra.telefono === 'Sin teléfono' ? null : otra.telefono })
+      setUnidos(r.unidos); setClientes(r.clientes); setVueltaTurnos(n => n + 1)
+      avisar('Fichas unidas', `Lo de ${otra.nombre} ahora está en la ficha de ${a.nombre}.`)
+    } catch (e) { noSePudo('No se unieron las fichas', e) }
+  }
+  const separarCliente = async (clave: string) => {
+    const u = unidos[clave]
+    if (!origen.clientes || !u) return
+    try {
+      const r = await origen.clientes.separar(clave)
+      setUnidos(r.unidos); setClientes(r.clientes); setVueltaTurnos(n => n + 1)
+      avisar('Ficha separada', `${u.nombre} vuelve a tener su ficha.`)
+    } catch (e) { noSePudo('No se separó la ficha', e) }
+  }
+
   const agregarCliente = (c: Cliente) => {
     setClientes(l => [...l, c])
     avisar(`Agregado a tus ${pluralCliente(rubro).toLowerCase()}`, c.nombre)
@@ -695,14 +720,26 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
   }
   const registrarPago = async (personaId: string, monto: number) => {
     const p = personas.find(x => x.id === personaId)
-    const titulo = p?.pago?.forma === 'alquiler' ? 'Cobro registrado' : 'Pago registrado'
-    // Con la API se guarda (hasta hoy); en la demo queda en la pantalla.
-    if (origen.equipo && reloj) {
-      try { await origen.equipo.pago({ personaId, monto, hasta: reloj.hoy }) } catch (e) { noSePudo(p?.pago?.forma === 'alquiler' ? 'No se registró el cobro' : 'No se registró el pago', e); return }
+    const cobro = p?.pago?.forma === 'alquiler'
+    const nuevo: PagoEquipo = { id: crypto.randomUUID(), personaId, monto, hasta: hoyISO() }
+    // Con la API se guarda; en la demo queda en la pantalla.
+    if (origen.equipo) {
+      try { await origen.equipo.pago(nuevo) } catch (e) { noSePudo(cobro ? 'No se registró el cobro' : 'No se registró el pago', e); return }
     }
-    setPagadoHasta(m => ({ ...m, [personaId]: 0 }))
-    avisar(titulo, `${plata(monto)} · ${p?.nombre ?? ''}. Queda al día hasta hoy.`)
+    setPagosEquipo(l => [...l, nuevo])
+    avisar(cobro ? 'Cobro registrado' : 'Pago registrado', `${plata(monto)} · ${p?.nombre ?? ''}. Queda al día hasta hoy.`)
   }
+  const deshacerPago = async (id: string) => {
+    const pago = pagosEquipo.find(x => x.id === id)
+    const p = personas.find(x => x.id === pago?.personaId)
+    const cobro = p?.pago?.forma === 'alquiler'
+    if (origen.equipo) {
+      try { await origen.equipo.quitarPago(id) } catch (e) { noSePudo(cobro ? 'No se deshizo el cobro' : 'No se deshizo el pago', e); return }
+    }
+    setPagosEquipo(l => l.filter(x => x.id !== id))
+    avisar(cobro ? 'Cobro deshecho' : 'Pago deshecho', `${pago ? plata(pago.monto) : ''} · ${p?.nombre ?? ''}. Vuelve a figurar como pendiente.`)
+  }
+
 
   // ── Ver el panel como alguien del equipo ──
   const verComo = (c: VerComo) => {
@@ -801,7 +838,11 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
           {vista === 'clientes' && (
             <Clientes
               rubro={rubro} clientes={clientesVista} selId={clienteSel} onSel={setClienteSel}
-              proximo={proximoDe} historial={historialFicha} deSiempre={historialDeSiempre} abrible={enLaAgenda} onAbrirTurno={t => { setClienteSel(null); abrir(t) }}
+              proximo={proximoDe} historial={historialFicha} deSiempre={historialDeSiempre} abrible={enLaAgenda}
+              unidas={id => unidasA(unidos, id).map(clave => ({ clave, nombre: unidos[clave].nombre, telefono: unidos[clave].telefono }))}
+              onUnir={origen.clientes && puede('clientes.ver') === 'todo' && puedeAgendar ? unirClientes : undefined}
+              onSeparar={origen.clientes && puede('clientes.ver') === 'todo' && puedeAgendar ? separarCliente : undefined}
+              onAbrirTurno={t => { setClienteSel(null); abrir(t) }}
               onAgregar={agregarCliente} onAgendar={c => agendar({ clienteId: c.id })} onWhatsApp={escribirACliente}
               verContacto={verContacto} verNumeros={verNumeros} puedeAgendar={puedeAgendar} soloLosSuyos={puede('clientes.ver') === 'propio'}
             />
@@ -819,7 +860,8 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
           {vista === 'ganancias' && veSeccion('ganancias') && (
             <Ganancias
               rubro={rubro} personas={puede('ganancias.ver') === 'propio' ? (yo ? [yo] : []) : personas} roles={roles} clientes={clientes} turnosDelDia={delDia}
-              pagadoHasta={Object.fromEntries(personas.map(p => [p.id, pagadoHasta[p.id] ?? pagadoHastaInicial(p)]))}
+              pagadoHasta={((hasta: Record<string, number>) => Object.fromEntries(personas.map(p => [p.id, hasta[p.id] ?? pagadoHastaInicial(p)])))(pagadoHastaDe(pagosEquipo, hoyISO()))}
+              pagos={pagosEquipo} onDeshacer={deshacerPago}
               alcance={puede('ganancias.ver') === 'propio' ? 'propio' : 'todo'} puedeLiquidar={puede('ganancias.liquidar') !== 'no'}
               onPagar={registrarPago} onPago={guardarPago} onAvisar={setMensaje}
               pedirCobros={origen.cobros} vuelta={vueltaTurnos}

@@ -10,8 +10,9 @@
 //            plazo y la cuenta de clientes.
 //   turnos   solo el panel: la grilla de horarios, el equipo (personas,
 //            roles y cómo cobra cada uno) hasta que existan las cuentas del
-//            equipo, las plantillas de WhatsApp (datos/mensajes.ts) y los
-//            pagos al equipo registrados en Ganancias.
+//            equipo, las plantillas de WhatsApp (datos/mensajes.ts), los
+//            pagos al equipo registrados en Ganancias y las fichas de
+//            clientes unidas.
 //
 // El motor reemplaza `datos` entero en cada PUT, y lo escriben pantallas
 // distintas (Reglas, Equipo): por eso se escribe siempre leyendo lo último
@@ -23,6 +24,7 @@
 import type { BeneficiosCuenta, PoliticaReserva } from '@/modules/turnos/datos/negocio'
 import { leerPagosEquipo, type PagoEquipo, type Persona, type Rol } from '@/modules/turnos/datos/equipo'
 import { leerPlantillas, type Plantillas } from '@/modules/turnos/datos/mensajes'
+import type { Unidos } from './mapear'
 
 export interface CamposPaciente { obraSocial: boolean; dni: boolean; motivo: boolean }
 
@@ -43,6 +45,8 @@ export interface PrivadoTurnos {
   mensajes?: Partial<Plantillas>
   /** Los pagos al equipo registrados en Ganancias (los últimos PAGOS_GUARDADOS): de ahí sale hasta cuándo está al día cada uno. */
   pagosEquipo?: PagoEquipo[]
+  /** Las fichas de clientes unidas a otra (mapear.ts, "Fichas unidas"). */
+  unidos?: Unidos
 }
 
 export interface DatosTurnos { publico: PublicoTurnos; turnos: PrivadoTurnos }
@@ -96,8 +100,22 @@ export function leerDatos(datos: unknown): DatosTurnos {
         : undefined,
       mensajes: leerPlantillas(t.mensajes),
       pagosEquipo: leerPagosEquipo(t.pagosEquipo),
+      unidos: leerUnidos(t.unidos),
     }),
   }
+}
+
+/** Las fichas unidas que sirven: clave → { a, nombre, teléfono }. Lo que no tiene esa forma queda afuera. */
+function leerUnidos(x: unknown): Unidos | undefined {
+  const o = obj(x)
+  if (!o) return undefined
+  const out: Unidos = {}
+  for (const [k, v] of Object.entries(o)) {
+    const u = obj(v)
+    if (!u || typeof u.a !== 'string' || !u.a || u.a === k || typeof u.nombre !== 'string') continue
+    out[k] = { a: u.a, nombre: u.nombre, telefono: typeof u.telefono === 'string' ? u.telefono : null }
+  }
+  return out
 }
 
 /**

@@ -6,7 +6,8 @@
 // Tocar una fila abre su liquidación: la cuenta paso a paso, los turnos que la
 // componen y el botón para registrar el pago. Lo pagado se lleva por fecha
 // ("pagado hasta el domingo 20"), así el mismo pago se ve bien en la semana y
-// en el mes.
+// en el mes. La liquidación lista los pagos hechos, y el último se puede
+// deshacer (por si se marcó por error).
 //
 // Quien entra con un rol que ve "solo las suyas" llega a esta misma pantalla
 // con lo suyo a la vista: su cuenta, lo que tiene pendiente de cobro y los
@@ -17,17 +18,18 @@
 // turnos (señas y pagos), y ocupa el lugar de "Queda para el negocio", que ya
 // está en "Cómo se reparte". Los pagos al equipo se guardan (datos/equipo.ts).
 import { useEffect, useState } from 'react'
-import { Banknote, Building2, CalendarCheck, Check, ChevronRight, Clock3, HandCoins, MessageCircle, Settings2, Users, Wallet } from 'lucide-react'
+import { Banknote, Building2, CalendarCheck, Check, ChevronRight, Clock3, HandCoins, MessageCircle, Settings2, Undo2, Users, Wallet } from 'lucide-react'
 import { Encabezado, Kpi, Modal, Sigla, Vacio } from '@/design-system/reservas/piezas'
 import { horaTxt, type Cliente, type RubroTurnos } from '@/modules/turnos/datos'
 import { Segmentado } from './configuracion/ui'
 import { DatoFila } from './piezasPanel'
+import { diasEntre } from '@/lib/reservas/fechas'
 import { sumarCobros, type Cobros, type CobrosPorAgenda } from '../datos/resumen'
 import { CamposPago } from './PagoPersona'
 import { fechaCorta, fechaLarga, type MensajeWA, type TurnoAgenda } from '../datos/agenda'
 import {
-  CADA_TXT, PERIODO_LABEL, aCobrar, aPagar, entreTxt, facturadoEntre, formaCorta, liquidarEntre, lugarAlquiler, pagadoHastaInicial, pagoTxt, periodoTxt, plata, rangoDe,
-  type Liquidacion, type Pago, type Periodo, type Persona, type Rol,
+  CADA_TXT, PERIODO_LABEL, aCobrar, aPagar, entreTxt, facturadoEntre, formaCorta, liquidarEntre, lugarAlquiler, hoyISO, pagadoHastaInicial, pagosDe, pagoTxt, periodoTxt, plata, rangoDe,
+  type Liquidacion, type Pago, type PagoEquipo, type Periodo, type Persona, type Rol,
 } from '../datos/equipo'
 
 // La tabla se acomoda al ancho que le toca (container query): con menos de
@@ -57,6 +59,9 @@ const CSS = `
   .tu-gan-tile > b { display: block; font-family: var(--rv-mono); font-size: 15px; font-weight: 600; color: var(--color-text); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tu-gan-renglon { display: grid; grid-template-columns: 92px minmax(0, 1fr) 92px 92px; gap: 10px; align-items: center; padding: 9px 0; border-top: 1px solid var(--color-border); font-size: 13px; }
   .tu-gan-renglon:first-child { border-top: none; }
+  .tu-gan-pago { display: grid; grid-template-columns: minmax(0, 1fr) auto 86px; gap: 12px; align-items: center; min-height: 40px; padding: 6px 0; border-top: 1px solid var(--color-border); font-size: 13px; color: var(--color-body); }
+  .tu-gan-pago:first-of-type { border-top: none; }
+  .tu-gan-pago > .rv-link { justify-self: end; min-height: 32px; }
   .tu-gan-renglon > span:nth-child(n+3) { text-align: right; }
   .tu-gan-mio { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 16px; align-items: start; }
   .tu-gan-mio--solo { grid-template-columns: minmax(0, 640px); }
@@ -96,6 +101,10 @@ interface Props {
   onPagar: (personaId: string, monto: number) => void
   onPago: (personaId: string, pago: Pago) => void
   onAvisar: (m: MensajeWA) => void
+  /** Los pagos al equipo registrados, para listarlos en la liquidación de cada uno. */
+  pagos?: PagoEquipo[]
+  /** Deshace un pago (el último de alguien). */
+  onDeshacer?: (id: string) => void
   /** Con la API: lo atendido y lo cobrado de cada agenda en el período. Sin él (la demo), lo facturado sale de la agenda. */
   pedirCobros?: (desde: number, hasta: number) => Promise<CobrosPorAgenda>
   /** Cambia con cada cambio de un turno: lo cobrado se vuelve a pedir. */
@@ -107,7 +116,7 @@ type EstadoCobros = { clave: string; datos: Cobros | null; error: string | null 
 
 const PERIODOS: Periodo[] = ['hoy', 'semana', 'mes', 'anterior']
 
-export default function Ganancias({ rubro, personas, roles, clientes, turnosDelDia, pagadoHasta, alcance, puedeLiquidar, onPagar, onPago, onAvisar, pedirCobros, vuelta = 0 }: Props) {
+export default function Ganancias({ rubro, personas, roles, clientes, turnosDelDia, pagadoHasta, alcance, puedeLiquidar, onPagar, onPago, onAvisar, pagos = [], onDeshacer, pedirCobros, vuelta = 0 }: Props) {
   const [periodo, setPeriodo] = useState<Periodo>('semana')
   const [abierta, setAbierta] = useState<string | null>(null)
   const [editando, setEditando] = useState<string | null>(null)
@@ -301,6 +310,7 @@ export default function Ganancias({ rubro, personas, roles, clientes, turnosDelD
           onPagar={() => onPagar(fila.p.id, aPagar(fila.p, fila.pend) || aCobrar(fila.p, fila.pend))}
           onEditarPago={() => setEditando(fila.p.id)}
           onAvisar={() => avisar(fila)}
+          pagos={pagosDe(pagos, fila.p.id)} onDeshacer={onDeshacer}
         />
       )}
       {aEditar && <EditorPago key={aEditar.id} persona={aEditar} rubro={rubro} onCerrar={() => setEditando(null)} onGuardar={pago => { onPago(aEditar.id, pago); setEditando(null) }} />}
@@ -311,9 +321,10 @@ export default function Ganancias({ rubro, personas, roles, clientes, turnosDelD
 const A_LA_VISTA = 6
 
 /** La liquidación de una persona: la cuenta, lo que está pendiente y los turnos que la componen. */
-function DetalleLiquidacion({ fila, rubro, periodo, clientes, propio, puedeLiquidar, onCerrar, onPagar, onEditarPago, onAvisar }: {
+function DetalleLiquidacion({ fila, rubro, periodo, clientes, propio, puedeLiquidar, onCerrar, onPagar, onEditarPago, onAvisar, pagos, onDeshacer }: {
   fila: Fila; rubro: RubroTurnos; periodo: Periodo; clientes: Cliente[]; propio: boolean; puedeLiquidar: boolean
   onCerrar: () => void; onPagar: () => void; onEditarPago: () => void; onAvisar: () => void
+  pagos: PagoEquipo[]; onDeshacer?: (id: string) => void
 }) {
   const { p, rol, l, pend } = fila
   const pago = p.pago
@@ -346,6 +357,7 @@ function DetalleLiquidacion({ fila, rubro, periodo, clientes, propio, puedeLiqui
 
       <Cuenta fila={fila} rubro={rubro} propio={propio} />
       <EstadoPago fila={fila} propio={propio} />
+      {pago && pagos.length > 0 && <PagosHechos pagos={pagos} alquila={alquila} propio={propio} onDeshacer={puedeLiquidar ? onDeshacer : undefined} />}
       {l.renglones.length > 0 && <Renglones l={l} pago={pago} clientes={clientes} propio={propio} conTitulo />}
     </Modal>
   )
@@ -396,6 +408,41 @@ function EstadoPago({ fila: { p, l, pend, hastaPago }, propio }: { fila: Fila; p
       <Check size={15} aria-hidden />
       <span><b>{alquila ? 'Alquiler al día.' : propio ? 'Estás al día.' : 'Está pagado.'}</b> {hastaPago >= l.hasta ? `Hasta el ${fechaLarga(Math.min(hastaPago, 0)).toLowerCase()} no queda nada pendiente.` : 'En este período no hay nada para liquidar.'}</span>
     </div>
+  )
+}
+
+const PAGOS_A_LA_VISTA = 4
+
+/**
+ * Los pagos que se le registraron (o los cobros del alquiler), del más nuevo al más viejo. El último
+ * se puede deshacer, por si se marcó por error: vuelve a figurar como pendiente lo que cubría.
+ */
+export function PagosHechos({ pagos, alquila, propio, onDeshacer }: { pagos: PagoEquipo[]; alquila: boolean; propio: boolean; onDeshacer?: (id: string) => void }) {
+  const [todos, setTodos] = useState(false)
+  const hoy = hoyISO()
+  const visibles = todos ? pagos : pagos.slice(0, PAGOS_A_LA_VISTA)
+  const titulo = alquila ? (propio ? 'Alquileres pagados' : 'Cobros del alquiler') : propio ? 'Lo que cobraste' : 'Pagos registrados'
+  return (
+    <section aria-label={titulo} style={{ marginBottom: 16 }}>
+      <div className="rv-entre" style={{ marginBottom: 4 }}>
+        <span className="rv-rotulo">{titulo}</span>
+        <span className="rv-rotulo">{pagos.length}</span>
+      </div>
+      {visibles.map((x, i) => (
+        <div key={x.id} className="tu-gan-pago">
+          <span>Al día hasta el {fechaLarga(diasEntre(hoy, x.hasta)).toLowerCase()}</span>
+          <span className="rv-num" style={{ color: 'var(--color-text)', fontWeight: 600 }}>{plata(x.monto)}</span>
+          {i === 0 && onDeshacer
+            ? <button type="button" className="rv-link" onClick={() => onDeshacer(x.id)} aria-label={`Deshacer el ${alquila ? 'cobro' : 'pago'} de ${plata(x.monto)}`}><Undo2 size={13} aria-hidden /> Deshacer</button>
+            : <span />}
+        </div>
+      ))}
+      {pagos.length > PAGOS_A_LA_VISTA && (
+        <button type="button" onClick={() => setTodos(t => !t)} aria-expanded={todos} className="rv-btn rv-btn--sm rv-btn--fantasma" style={{ marginTop: 6, color: 'var(--chip-primary-fg)' }}>
+          {todos ? 'Ver menos' : `Ver los ${pagos.length}`}
+        </button>
+      )}
+    </section>
   )
 }
 

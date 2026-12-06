@@ -5025,19 +5025,19 @@ Aplicada en dev. Va en producción antes de desplegar la API.
 
 **Lo que queda:**
 
-- **Un pago al equipo no se puede deshacer** desde el panel, ni hay una lista de los pagos hechos: queda guardado el último hasta cuándo.
+- **Deshacer un pago y la lista de pagos hechos:** resuelto el mismo día (entrada "deshacer-pagos-y-unir-fichas").
 - **Lo cobrado es lo registrado en Órbita.** Lo que se cobró en el local y no se marcó no aparece.`,
     archivos: [
       'apps/web/src/modules/turnos/datos/equipo.ts:316',
       'apps/web/src/modules/turnos/datos/equipo.ts:402',
-      'apps/web/src/modules/turnos/datos/equipo.ts:418',
+      'apps/web/src/modules/turnos/datos/equipo.ts:425',
       'apps/web/src/modules/turnos/datos/resumen.ts:140',
-      'apps/web/src/modules/turnos/datos/origen/api.ts:170',
-      'apps/web/src/modules/turnos/datos/origen/api.ts:307',
-      'apps/web/src/modules/turnos/admin/Ganancias.tsx:122',
-      'apps/web/src/modules/turnos/admin/Ganancias.tsx:207',
-      'apps/web/src/modules/turnos/admin/PanelTurnos.tsx:675',
-      'apps/web/src/modules/turnos/datos/__tests__/ganancias.test.ts:98',
+      'apps/web/src/modules/turnos/datos/origen/api.ts:205',
+      'apps/web/src/modules/turnos/datos/origen/api.ts:342',
+      'apps/web/src/modules/turnos/admin/Ganancias.tsx:131',
+      'apps/web/src/modules/turnos/admin/Ganancias.tsx:216',
+      'apps/web/src/modules/turnos/admin/PanelTurnos.tsx:721',
+      'apps/web/src/modules/turnos/datos/__tests__/ganancias.test.ts:105',
     ],
   }),
   entrada({
@@ -5084,7 +5084,7 @@ Aplicada en dev. Va en producción antes de desplegar la API.
 
 **Lo que queda:**
 
-- **Juntar fichas:** la misma persona con dos teléfonos distintos son dos clientes.
+- **Juntar fichas** (la misma persona con dos teléfonos): resuelto el mismo día (entrada "deshacer-pagos-y-unir-fichas").
 - **La obra social** no está en la API.
 - **Lo gastado** es lo registrado en Órbita.`,
     archivos: [
@@ -5092,12 +5092,59 @@ Aplicada en dev. Va en producción antes de desplegar la API.
       'apps/api/src/reservas/reservas.service.ts:901',
       'apps/api/src/reservas/reservas.service.ts:924',
       'apps/api/src/reservas/reservas-panel.controller.ts:201',
-      'apps/web/src/modules/turnos/datos/origen/mapear.ts:463',
-      'apps/web/src/modules/turnos/datos/origen/mapear.ts:479',
+      'apps/web/src/modules/turnos/datos/origen/mapear.ts:504',
+      'apps/web/src/modules/turnos/datos/origen/mapear.ts:520',
       'apps/web/src/modules/turnos/datos/origen/api.ts:115',
-      'apps/web/src/modules/turnos/admin/PanelTurnos.tsx:467',
-      'apps/web/src/modules/turnos/admin/Clientes.tsx:231',
+      'apps/web/src/modules/turnos/admin/PanelTurnos.tsx:471',
+      'apps/web/src/modules/turnos/admin/Clientes.tsx:255',
       'apps/web/src/modules/turnos/admin/__tests__/clientes.test.ts:30',
+    ],
+  }),
+  entrada({
+    modulo: 'turnos', fecha: F05D, slug: 'deshacer-pagos-y-unir-fichas', tipo: 'tarea', quien: 'Mateo',
+    titulo: 'Ganancias y Clientes: deshacer un pago al equipo y unir dos fichas de la misma persona',
+    foco: 'Lo que quedaba de Ganancias y Clientes (pedido de Mateo del 05/12). La liquidación de cada persona lista los pagos hechos y el último se puede deshacer. Dos fichas de la misma persona se unen desde la ficha y se pueden separar. Sin migración.',
+    que: `Fuera del plan: lo que había quedado en "Lo que queda" de las entradas de Ganancias y de Clientes del mismo día.
+
+**Ganancias: los pagos al equipo.**
+
+- **La lista.** La liquidación de cada persona lista los pagos registrados (o los cobros del alquiler), del más nuevo al más viejo, con hasta qué día dejó al día cada uno y el monto. Se ven 4, con "Ver los N".
+- **Deshacer.** Solo el último se puede deshacer: los anteriores ya no mueven hasta cuándo está al día. Al deshacerlo, vuelve a figurar como pendiente lo que cubría, y si no queda ninguno, cuenta el último cierre según cada cuánto cobra.
+  - Lo ve y lo usa quien puede liquidar. Quien mira lo suyo ve la lista sin deshacer.
+  - Si no se guarda, el panel lo dice y no lo da por deshecho.
+- **Cada pago tiene ahora un id.** Los pagos van en el estado del panel también en la demo, así que la lista y el deshacer andan igual en los dos (en la demo, sin guardar).
+
+**Clientes: unir fichas.**
+
+- **El caso.** La misma persona puede llegar con dos claves: reservó con dos teléfonos, o una vez con email y otra con teléfono.
+- **Cómo se une.** Desde la ficha, "Unir con otra ficha": se busca la otra por nombre o teléfono, se confirma y la elegida pasa a ser parte de la abierta.
+  - Se suman las visitas, las ausencias y lo gastado, y queda la última visita más nueva.
+  - El historial trae los turnos de las dos, y en la agenda sus turnos son de la ficha que queda.
+- **Separar.** La ficha muestra las unidas con su nombre y su teléfono, y "Separar" las deja como estaban.
+- **Dónde vive.** Las uniones van en \`datos\` de la config (\`turnos.unidos\`, la clave que se une → la que queda); la API no se entera.
+  - Las cadenas (A en B, B en C) se siguen hasta la que queda.
+  - Unir al revés dos fichas ya unidas no se puede.
+- **Quién puede.** Solo con la API, y quien ve todos los clientes y puede dar turnos.
+
+**Probado:**
+
+- **Unitarios:** 10 del panel. Cubren los pagos de cada uno en orden, deshacer el último y quedarse sin ninguno, la lista en la liquidación (con y sin permiso, alquiler), las uniones (cadenas, vueltas, la suma en la lista de la API y en la de la agenda, guardarlas y leerlas) y la ficha con las unidas.
+- **Contra la API local y la base de dev:**
+  - **Unir:** se unió una ficha de teléfono con una de email; la que queda sumó las visitas y lo gastado y la otra salió de la lista. Al volver a cargar seguía unida, y el historial trajo los turnos de las dos.
+  - **Al revés:** unir en sentido contrario no se pudo.
+  - **Separar:** dejó las dos como estaban.
+  - **Deshacer:** el último pago al equipo volvió al anterior, y quedó guardado.
+- **No se miró en el navegador.**`,
+    archivos: [
+      'apps/web/src/modules/turnos/admin/Ganancias.tsx:420',
+      'apps/web/src/modules/turnos/admin/PanelTurnos.tsx:732',
+      'apps/web/src/modules/turnos/datos/origen/mapear.ts:470',
+      'apps/web/src/modules/turnos/datos/origen/mapear.ts:480',
+      'apps/web/src/modules/turnos/datos/origen/api.ts:194',
+      'apps/web/src/modules/turnos/admin/Clientes.tsx:342',
+      'apps/web/src/modules/turnos/admin/PanelTurnos.tsx:625',
+      'apps/web/src/modules/turnos/datos/__tests__/clientes.test.ts:61',
+      'apps/web/src/modules/turnos/admin/__tests__/ganancias.test.ts:47',
     ],
   }),
 ]

@@ -1,7 +1,8 @@
 // Clientes con todo su historial, de /reservas/clientes (10/12).
 import { describe, expect, it } from 'vitest'
 import type { ClienteReservas, Estado, Reserva } from '@/lib/reservasApi/tipos'
-import { clienteKey, clientesDeApi, clientesDeReservas, historialDeApi } from '../origen/mapear'
+import { clienteKey, clientesDeApi, clientesDeReservas, historialDeApi, principalDe, unidasA, unirDeApi, type Unidos } from '../origen/mapear'
+import { conCambios, leerDatos } from '../origen/datosConfig'
 import { clientesApi } from '../origen/api'
 
 let serie = 0
@@ -54,5 +55,46 @@ describe('el historial de un cliente', () => {
       reserva('2026-11-20', 'CANCELADA'),
     ], '2026-12-05', 11 * 60)
     expect(lista.map(t => [t.dia, t.estado])).toEqual([[-4, 'completado'], [-120, 'ausente'], [-402, 'completado']])
+  })
+})
+
+describe('fichas unidas', () => {
+  const u = (a: string, nombre = 'Otra'): Unidos[string] => ({ a, nombre, telefono: null })
+  const unidos: Unidos = { 'tel:111111': u('tel:222222'), 'mail:x@y.com': u('tel:111111'), 'tel:999999': u('tel:999999') }
+
+  it('cada clave lleva a la que queda, aunque haya cadenas, y sin dar vueltas', () => {
+    expect(principalDe(unidos, 'mail:x@y.com')).toBe('tel:222222')
+    expect(principalDe(unidos, 'tel:222222')).toBe('tel:222222')
+    expect(principalDe({ a: u('b'), b: u('a') }, 'a')).toMatch(/^[ab]$/)
+    expect(unidasA(unidos, 'tel:222222').sort()).toEqual(['mail:x@y.com', 'tel:111111'])
+  })
+
+  it('en la lista de la API se suman y queda la última visita más nueva, con el nombre de la que queda', () => {
+    const api: ClienteReservas[] = [
+      { clave: 'tel:111111', nombre: 'Ana (otro cel)', telefono: '111111', visitas: 2, ausencias: 1, ultimaVisita: '2026-11-30', gastado: 20000.1 },
+      { clave: 'tel:222222', nombre: 'Ana Paz', telefono: '222222', visitas: 5, ausencias: 0, ultimaVisita: '2026-10-01', gastado: 50000.2 },
+      { clave: 'mail:x@y.com', nombre: 'ana', telefono: null, visitas: 1, ausencias: 2, ultimaVisita: null, gastado: 0 },
+      { clave: 'ficha-b', nombre: 'Beto', telefono: null, visitas: 1, ausencias: 0, ultimaVisita: '2026-12-01', gastado: 1000 },
+    ]
+    expect(unirDeApi(api, unidos)).toEqual([
+      { clave: 'tel:222222', nombre: 'Ana Paz', telefono: '222222', visitas: 8, ausencias: 3, ultimaVisita: '2026-11-30', gastado: 70000.3 },
+      api[3],
+    ])
+    expect(clientesDeApi(api, [], '2026-12-05', unidos).map(c => [c.nombre, c.visitas, c.ultima])).toEqual([['Ana Paz', 8, '30/11'], ['Beto', 1, '01/12']])
+  })
+
+  it('con la ventana de la agenda también se juntan', () => {
+    const lista = clientesDeReservas([
+      reserva('2026-12-01', 'COMPLETADA', { clienteTelefono: '111111' }),
+      reserva('2026-12-02', 'COMPLETADA', { clienteTelefono: '222222' }),
+    ], unidos)
+    expect(lista.map(c => [c.id, c.visitas])).toEqual([['tel:222222', 2]])
+  })
+
+  it('se guardan en `datos` y lo que no tiene forma de unión queda afuera', () => {
+    const datos = conCambios({ turnos: { grilla: 15 } }, { turnos: { unidos } })
+    expect(leerDatos(datos).turnos.unidos).toEqual({ 'tel:111111': u('tel:222222'), 'mail:x@y.com': u('tel:111111') })
+    expect(leerDatos({ turnos: { unidos: { a: { a: 'b' }, c: 'd', e: { a: 'f', nombre: 'F', telefono: '1' } } } }).turnos.unidos).toEqual({ e: { a: 'f', nombre: 'F', telefono: '1' } })
+    expect(leerDatos(datos).turnos.grilla).toBe(15)
   })
 })

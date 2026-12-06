@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type { Estado, Reserva, Resumen } from '@/lib/reservasApi/tipos'
 import { fijarReloj } from '../../horario'
 import { leerDatos, conCambios } from '../origen/datosConfig'
-import { leerPagosEquipo, pagadoHastaDe, pagadoHastaInicial, periodoTxt, rangoDe, type Cada, type Persona } from '../equipo'
+import { leerPagosEquipo, pagadoHastaDe, pagosDe, pagadoHastaInicial, periodoTxt, rangoDe, type Cada, type Persona } from '../equipo'
 import { cobrosDeApi, sumarCobros } from '../resumen'
 
 afterEach(() => fijarReloj(null))
@@ -59,21 +59,28 @@ describe('hasta cuándo está pagado cada uno', () => {
 
   it('con pagos registrados, el último que cubre a cada uno', () => {
     const pagos = [
-      { personaId: 'p1', monto: 1000, hasta: '2026-11-30' },
-      { personaId: 'p1', monto: 2000, hasta: '2026-12-04' },
-      { personaId: 'p1', monto: 500, hasta: '2026-11-15' },
-      { personaId: 'p2', monto: 800, hasta: '2026-12-05' },
+      { id: 'a', personaId: 'p1', monto: 1000, hasta: '2026-11-30' },
+      { id: 'b', personaId: 'p1', monto: 2000, hasta: '2026-12-04' },
+      { id: 'c', personaId: 'p1', monto: 500, hasta: '2026-11-15' },
+      { id: 'd', personaId: 'p2', monto: 800, hasta: '2026-12-05' },
+      { id: 'e', personaId: 'p1', monto: 300, hasta: '2026-12-04' },
     ]
     expect(pagadoHastaDe(pagos, '2026-12-05')).toEqual({ p1: -1, p2: 0 })
+    // Del más nuevo al más viejo (el mismo día, el último registrado primero): el primero es el que se puede deshacer.
+    expect(pagosDe(pagos, 'p1').map(p => p.id)).toEqual(['e', 'b', 'a', 'c'])
+    // Deshacer el último vuelve al anterior; sin ninguno, al último cierre.
+    expect(pagadoHastaDe(pagos.filter(p => p.id !== 'e' && p.id !== 'b'), '2026-12-05')).toEqual({ p1: -5, p2: 0 })
+    expect(pagadoHastaDe([], '2026-12-05')).toEqual({})
   })
 
   it('de `datos` se leen solo los pagos con forma de pago, y guardarlos no toca lo demás', () => {
     expect(leerPagosEquipo(undefined)).toBeUndefined()
-    expect(leerPagosEquipo([{ personaId: 'p1', monto: 10, hasta: '2026-12-05' }, { personaId: 'p1', monto: 'diez', hasta: '2026-12-05' }, { personaId: 'p1', monto: 10, hasta: 'ayer' }, null]))
-      .toEqual([{ personaId: 'p1', monto: 10, hasta: '2026-12-05' }])
+    const bien = { id: 'x', personaId: 'p1', monto: 10, hasta: '2026-12-05' }
+    expect(leerPagosEquipo([bien, { ...bien, monto: 'diez' }, { ...bien, hasta: 'ayer' }, { personaId: 'p1', monto: 10, hasta: '2026-12-05' }, null]))
+      .toEqual([bien])
     const guardado = { turnos: { grilla: 15 }, otraCosa: 1 }
-    const nuevo = conCambios(guardado, { turnos: { pagosEquipo: [{ personaId: 'p1', monto: 10, hasta: '2026-12-05' }] } })
-    expect(leerDatos(nuevo).turnos).toMatchObject({ grilla: 15, pagosEquipo: [{ personaId: 'p1', monto: 10, hasta: '2026-12-05' }] })
+    const nuevo = conCambios(guardado, { turnos: { pagosEquipo: [bien] } })
+    expect(leerDatos(nuevo).turnos).toMatchObject({ grilla: 15, pagosEquipo: [bien] })
     expect(nuevo.otraCosa).toBe(1)
   })
 })

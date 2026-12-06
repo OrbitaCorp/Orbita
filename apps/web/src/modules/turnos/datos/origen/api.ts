@@ -34,7 +34,7 @@ import type { ServicioBase, TurnoAgenda } from '@/modules/turnos/datos/agenda'
 import { PAGOS_GUARDADOS, rolesDe, type Persona, type Rol } from '@/modules/turnos/datos/equipo'
 import { cobrosDeApi, indicadoresDeApi } from '@/modules/turnos/datos/resumen'
 import {
-  ahoraArgentina, bloqueoDeVacaciones, bloqueosDeDia, cerradosPorDia, claveDeDia, claveDeVacaciones, clientesDeApi, clientesDeReservas, configDeReglas, diasCerradosDeBloqueos, horarioDeSemana,
+  ahoraArgentina, bloqueoDeVacaciones, bloqueosDeDia, cerradosPorDia, claveDeDia, claveDeVacaciones, clientesDeApi, clientesDeReservas, principalDe, type Unidos, configDeReglas, diasCerradosDeBloqueos, horarioDeSemana,
   enEsperaDeApi, historialDeApi, pasosDeHistorial, porDia, recortarHorario, recursoDeApi, turnoDeApi, recursoParaApi, reglasDeConfig, rolIdDeApi, semanaDeHorario, servicioDeApi, servicioParaApi, tipoDeAgenda,
 } from './mapear'
 import type { DatosPanel, FuenteAgenda, OrigenTurnos } from './index'
@@ -112,9 +112,17 @@ export function agendaApi(reservas: Reserva[], semana: Semana, hoy: ISO, minutos
  * Clientes: los de la API, con todo su historial. Sin ellos (la web sale unos minutos antes que la
  * API, o no contestó), los que reservaron en la ventana de la agenda.
  */
-export function clientesApi(reservas: Reserva[], deApi: ClienteReservas[] | null, hoy: ISO): Cliente[] {
-  const deVentana = clientesDeReservas(reservas)
-  return deApi ? clientesDeApi(deApi, deVentana, hoy) : deVentana
+export function clientesApi(reservas: Reserva[], deApi: ClienteReservas[] | null, hoy: ISO, unidos: Unidos = {}): Cliente[] {
+  const deVentana = clientesDeReservas(reservas, unidos)
+  return deApi ? clientesDeApi(deApi, deVentana, hoy, unidos) : deVentana
+}
+
+/** Guarda las uniones y trae la lista de clientes como queda. */
+async function guardarUnidos(cambiar: (antes: Unidos) => Unidos): Promise<{ clientes: Cliente[]; unidos: Unidos }> {
+  const config = await configApi()
+  const unidos = cambiar(leerDatos(config.datos).turnos.unidos ?? {})
+  await panel.guardarConfig({ modulo: 'TURNOS', datos: conCambios(config.datos, { turnos: { unidos } }) })
+  return { clientes: clientesDeApi(await panel.clientes('TURNOS'), [], ahoraArgentina().hoy, unidos), unidos }
 }
 
 /**
@@ -161,7 +169,7 @@ export const origenApi: OrigenTurnos = {
     return {
       recursos: catalogo.recursos,
       servicios: catalogo.servicios,
-      clientes: clientesApi(reservas, clientes, hoy),
+      clientes: clientesApi(reservas, clientes, hoy, leerDatos(config.datos).turnos.unidos),
       ...equipoApi(rubro, catalogo.recursos, catalogo.rolIds, leerDatos(config.datos).turnos.equipo),
       agenda: agendaApi(reservas, semana, hoy, minutos, bloqueos),
       reloj: { hoy, minutos },
@@ -170,15 +178,29 @@ export const origenApi: OrigenTurnos = {
       // Una API anterior no lo manda: sin recordatorio, que es lo que hace.
       recordatorio: { canal: config.recordatorioCanal ?? 'NINGUNO', horas: config.recordatorioHoras ?? 24 },
       pagosEquipo: leerDatos(config.datos).turnos.pagosEquipo,
+      unidos: leerDatos(config.datos).turnos.unidos ?? {},
     }
   },
   async resumen(desde, hasta) {
     const { hoy } = ahoraArgentina()
     return indicadoresDeApi(await panel.resumen('TURNOS', sumarDias(hoy, desde), sumarDias(hoy, hasta)))
   },
-  async historialCliente(clave) {
+  async historialCliente(claves) {
     const { hoy, minutos } = ahoraArgentina()
-    return historialDeApi(await panel.historialCliente('TURNOS', clave), hoy, minutos)
+    const listas = await Promise.all(claves.map(clave => panel.historialCliente('TURNOS', clave)))
+    return historialDeApi(listas.flat(), hoy, minutos)
+  },
+  clientes: {
+    unir: (clave, a, { nombre, telefono }) => guardarUnidos(antes => {
+      // Unir A con B cuando B ya estaba dentro de A daría una vuelta: no se puede.
+      if (principalDe(antes, a) === clave) throw new Error('Esas fichas ya están unidas.')
+      return { ...antes, [clave]: { a, nombre, telefono } }
+    }),
+    separar: clave => guardarUnidos(antes => {
+      const resto = { ...antes }
+      delete resto[clave]
+      return resto
+    }),
   },
   async cobros(desde, hasta) {
     const { hoy } = ahoraArgentina()
@@ -321,6 +343,11 @@ export const origenApi: OrigenTurnos = {
       const config = await configApi()
       const antes = leerDatos(config.datos).turnos.pagosEquipo ?? []
       await panel.guardarConfig({ modulo: 'TURNOS', datos: conCambios(config.datos, { turnos: { pagosEquipo: [...antes, p].slice(-PAGOS_GUARDADOS) } }) })
+    },
+    async quitarPago(id) {
+      const config = await configApi()
+      const antes = leerDatos(config.datos).turnos.pagosEquipo ?? []
+      await panel.guardarConfig({ modulo: 'TURNOS', datos: conCambios(config.datos, { turnos: { pagosEquipo: antes.filter(p => p.id !== id) } }) })
     },
   },
 }

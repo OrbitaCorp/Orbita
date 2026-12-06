@@ -35,7 +35,7 @@ import type { PagoEquipo, Persona, Rol } from '@/modules/turnos/datos/equipo'
 import type { CobrosPorAgenda, PorAgenda } from '@/modules/turnos/datos/resumen'
 import type { Plantillas } from '@/modules/turnos/datos/mensajes'
 import type { CanalRecordatorio } from '@/lib/reservasApi/tipos'
-import type { DiasCerrados, EnEspera, PasoTurno, ReglasApi } from './mapear'
+import type { DiasCerrados, EnEspera, PasoTurno, ReglasApi, Unidos } from './mapear'
 import type { ExtrasReglas } from './datosConfig'
 import { origenDemo } from './demo'
 
@@ -72,6 +72,8 @@ export interface DatosPanel {
   recordatorio?: Recordatorio
   /** Con la API: los pagos al equipo registrados en Ganancias. */
   pagosEquipo?: PagoEquipo[]
+  /** Con la API: las fichas de clientes unidas a otra. */
+  unidos?: Unidos
 }
 
 export interface Recordatorio { canal: CanalRecordatorio; horas: number }
@@ -143,6 +145,18 @@ export interface EscrituraEquipo {
   guardar(personas: Persona[], roles: Rol[]): Promise<void>
   /** Registra un pago (o el cobro de un alquiler) desde Ganancias. */
   pago(p: PagoEquipo): Promise<void>
+  /** Deshace uno (el último de alguien, cargado por error). */
+  quitarPago(id: string): Promise<void>
+}
+
+/**
+ * Unir dos fichas de la misma persona (o separarlas). Cada una devuelve la lista de clientes como
+ * queda y las uniones guardadas. Solo con la API.
+ */
+export interface EscrituraClientes {
+  /** La ficha `clave` pasa a ser parte de `a` (la que queda). */
+  unir(clave: string, a: string, como: { nombre: string; telefono: string | null }): Promise<{ clientes: Cliente[]; unidos: Unidos }>
+  separar(clave: string): Promise<{ clientes: Cliente[]; unidos: Unidos }>
 }
 
 /** Quién reserva un turno dado desde el panel: alguien de la lista (con su ficha o sus datos) o alguien nuevo. */
@@ -198,8 +212,12 @@ export interface OrigenTurnos {
   resumen?(desde: number, hasta: number): Promise<PorAgenda>
   /** Lo atendido y lo cobrado de cada agenda entre dos días contados desde hoy (Ganancias). La demo tampoco lo tiene. */
   cobros?(desde: number, hasta: number): Promise<CobrosPorAgenda>
-  /** Lo que ya tuvo un cliente (atendidos y ausencias), de siempre y no solo de la ventana de la agenda. La demo no lo tiene. */
-  historialCliente?(clienteId: string): Promise<TurnoAgenda[]>
+  /**
+   * Lo que ya tuvo un cliente (atendidos y ausencias), de siempre y no solo de la ventana de la agenda: el de cada clave
+   * (la suya y las unidas a ella), junto. La demo no lo tiene.
+   */
+  historialCliente?(claves: string[]): Promise<TurnoAgenda[]>
+  clientes?: EscrituraClientes
   servicios: EscrituraServicios
   agendas: EscrituraAgendas
   horarios?: EscrituraHorarios

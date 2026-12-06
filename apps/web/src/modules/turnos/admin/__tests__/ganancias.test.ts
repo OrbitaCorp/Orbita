@@ -6,7 +6,7 @@ import { rubroPorKey } from '../../datos'
 import { fijarReloj } from '../../horario'
 import type { TurnoAgenda } from '../../datos/agenda'
 import { rolesDe, type Persona } from '../../datos/equipo'
-import Ganancias from '../Ganancias'
+import Ganancias, { PagosHechos } from '../Ganancias'
 
 const rubro = rubroPorKey('barberia')
 const texto = (h: string) => h.replace(/<style>[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
@@ -20,9 +20,9 @@ const lu: Persona = {
 const turno = (dia: number, precio: number): TurnoAgenda => ({ id: `t${dia}`, recursoId: 'r1', estado: 'completado', precio, inicio: 600, duracion: 30, clienteId: 'c1', servicio: 'Corte' }) as unknown as TurnoAgenda
 const turnos: Record<number, TurnoAgenda[]> = { [-1]: [turno(-1, 10000)], [-3]: [turno(-3, 15000)] }
 
-const ganancias = (pedirCobros?: () => Promise<never>) => texto(renderToStaticMarkup(createElement(Ganancias, {
+const ganancias = (pedirCobros?: () => Promise<never>, extra: Record<string, unknown> = {}) => texto(renderToStaticMarkup(createElement(Ganancias, {
   rubro, personas: [lu], roles: rolesDe(rubro), clientes: [], turnosDelDia: (d: number) => turnos[d] ?? [], pagadoHasta: { p1: -6 },
-  alcance: 'todo', puedeLiquidar: true, onPagar: () => {}, onPago: () => {}, onAvisar: () => {}, pedirCobros,
+  alcance: 'todo', puedeLiquidar: true, onPagar: () => {}, onPago: () => {}, onAvisar: () => {}, pedirCobros, ...extra,
 })))
 
 describe('Ganancias', () => {
@@ -41,5 +41,28 @@ describe('Ganancias', () => {
     const t = ganancias()
     expect(t).toContain('Queda para el negocio')
     expect(t).not.toContain('Cobrado')
+  })
+})
+
+describe('los pagos registrados en la liquidación', () => {
+  const pagos = [
+    { id: 'b', personaId: 'p1', monto: 18000, hasta: '2026-12-05' },
+    { id: 'a', personaId: 'p1', monto: 21000, hasta: '2026-11-29' },
+  ]
+  const lista = (onDeshacer?: (id: string) => void, alquila = false) => renderToStaticMarkup(createElement(PagosHechos, { pagos, alquila, propio: false, onDeshacer }))
+
+  it('lista cada pago con hasta cuándo dejó al día, y solo el último se deshace', () => {
+    const h = lista(() => {})
+    const t = texto(h)
+    expect(t).toContain('Pagos registrados 2')
+    expect(t).toContain('Al día hasta el sábado 5 de diciembre $18.000')
+    expect(t).toContain('Al día hasta el domingo 29 de noviembre $21.000')
+    expect(h.match(/Deshacer el pago/g)).toHaveLength(1)
+    expect(h).toContain('Deshacer el pago de $18.000')
+  })
+
+  it('quien no puede liquidar los ve sin deshacer; un alquiler dice cobros', () => {
+    expect(lista()).not.toContain('Deshacer')
+    expect(texto(lista(() => {}, true))).toContain('Cobros del alquiler')
   })
 })

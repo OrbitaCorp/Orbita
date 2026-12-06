@@ -433,11 +433,11 @@ export function porDia(reservas: Reserva[], hoy: ISO, minutos: number): Map<numb
  * sus visitas (turnos atendidos), la última y lo que gastó (lo cobrado en
  * esos turnos). El nombre y el teléfono, los de su reserva más nueva.
  */
-export function clientesDeReservas(reservas: Reserva[]): Cliente[] {
+export function clientesDeReservas(reservas: Reserva[], unidos: Unidos = {}): Cliente[] {
   const porCliente = new Map<string, Reserva[]>()
   for (const r of reservas) {
     if (r.estado === 'VENCIDA') continue
-    const k = clienteKey(r)
+    const k = principalDe(unidos, clienteKey(r))
     porCliente.set(k, [...(porCliente.get(k) ?? []), r])
   }
   return [...porCliente.entries()].map(([id, lista]) => {
@@ -455,15 +455,56 @@ export function clientesDeReservas(reservas: Reserva[]): Cliente[] {
   }).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
 }
 
+// ─── Fichas unidas ───────────────────────────────────────────────────────────
+//
+// La misma persona puede llegar con dos claves (reservó con dos teléfonos, o una vez con email y otra
+// con teléfono). El dueño las une desde la ficha: la clave que se une apunta a la que queda, con el
+// nombre y el teléfono que tenía para poder mostrarla y separarla después. Vive en `datos` de la
+// config (turnos.unidos); la API no se entera: el panel junta lo de las dos.
+
+/** Una ficha unida a otra: a cuál (`a`) y cómo se llamaba. */
+export interface Unido { a: string; nombre: string; telefono: string | null }
+export type Unidos = Record<string, Unido>
+
+/** La clave que queda de una persona: sigue las uniones (A → B → C) sin quedar dando vueltas. */
+export function principalDe(unidos: Unidos, clave: string): string {
+  let k = clave
+  for (let i = 0; i < 20 && unidos[k] && unidos[k].a !== k; i++) k = unidos[k].a
+  return k
+}
+
+/** Las claves unidas a una ficha (directa o indirectamente), sin la suya. */
+export const unidasA = (unidos: Unidos, clave: string): string[] => Object.keys(unidos).filter(k => k !== clave && principalDe(unidos, k) === clave)
+
+/** Los clientes de la API con las fichas unidas juntas: se suman las visitas, las ausencias y lo gastado, y queda la última visita más nueva. */
+export function unirDeApi(api: ClienteReservas[], unidos: Unidos): ClienteReservas[] {
+  const por = new Map<string, ClienteReservas>()
+  // Primero las que quedan, así el nombre y el teléfono son los suyos.
+  const orden = [...api].sort((a, b) => Number(principalDe(unidos, a.clave) !== a.clave) - Number(principalDe(unidos, b.clave) !== b.clave))
+  for (const c of orden) {
+    const k = principalDe(unidos, c.clave)
+    const ya = por.get(k)
+    if (!ya) { por.set(k, { ...c, clave: k }); continue }
+    por.set(k, {
+      ...ya,
+      visitas: ya.visitas + c.visitas,
+      ausencias: ya.ausencias + c.ausencias,
+      ultimaVisita: !ya.ultimaVisita || (c.ultimaVisita && c.ultimaVisita > ya.ultimaVisita) ? c.ultimaVisita : ya.ultimaVisita,
+      gastado: Math.round((ya.gastado + c.gastado) * 100) / 100,
+    })
+  }
+  return [...por.values()]
+}
+
 /**
  * Los clientes con todo su historial (GET /reservas/clientes): las visitas, la última y lo gastado
  * de siempre, no solo de la ventana de la agenda. Alguien que está en la ventana y la API todavía
  * no contó (reservó recién) va igual, con lo de la ventana.
  */
-export function clientesDeApi(api: ClienteReservas[], deVentana: Cliente[], hoy: ISO): Cliente[] {
+export function clientesDeApi(api: ClienteReservas[], deVentana: Cliente[], hoy: ISO, unidos: Unidos = {}): Cliente[] {
   // "14/08", o "14/08/25" si fue otro año.
   const ultima = (f: string) => (f.slice(0, 4) === hoy.slice(0, 4) ? fechaNumerica(f) : `${fechaNumerica(f)}/${f.slice(2, 4)}`)
-  const todos: Cliente[] = api.map(c => ({
+  const todos: Cliente[] = unirDeApi(api, unidos).map(c => ({
     id: c.clave,
     nombre: c.nombre || 'Sin nombre',
     telefono: c.telefono || 'Sin teléfono',

@@ -11,7 +11,7 @@
 // Todo es de ejemplo y vive en el estado de PanelTurnos: no hay cuentas ni
 // invitaciones de verdad.
 import { esSalud, type Recurso, type RubroTurnos } from '@/modules/turnos/datos'
-import { diasEntre, esISO, type ISO } from '@/lib/reservas/fechas'
+import { diasEntre, esISO, iso, type ISO } from '@/lib/reservas/fechas'
 import { fechaDe, fechaLarga, lunesDe, type TurnoAgenda } from './agenda'
 
 // ─── Permisos ────────────────────────────────────────────────────────────────
@@ -409,7 +409,14 @@ export function pagadoHastaInicial(p: Persona): number {
 }
 
 /** Un pago (o un cobro de alquiler) registrado desde Ganancias: deja a la persona al día hasta `hasta`. */
-export interface PagoEquipo { personaId: string; monto: number; hasta: ISO }
+export interface PagoEquipo { id: string; personaId: string; monto: number; hasta: ISO }
+
+/** Hoy como AAAA-MM-DD, del reloj del panel (en la demo, el sábado 26/09). */
+export const hoyISO = (): ISO => { const f = fechaDe(0); return iso(f.getFullYear(), f.getMonth() + 1, f.getDate()) }
+
+/** Los pagos de una persona, del más nuevo al más viejo. Solo el primero se puede deshacer: los de antes ya no mueven hasta cuándo está al día. */
+export const pagosDe = (pagos: PagoEquipo[], personaId: string): PagoEquipo[] =>
+  pagos.map((p, i) => ({ p, i })).filter(x => x.p.personaId === personaId).sort((a, b) => b.p.hasta.localeCompare(a.p.hasta) || b.i - a.i).map(x => x.p)
 
 /** Los pagos que se guardan: los últimos, que alcanzan para saber hasta cuándo está al día cada uno. */
 export const PAGOS_GUARDADOS = 300
@@ -429,7 +436,7 @@ export function leerPagosEquipo(x: unknown): PagoEquipo[] | undefined {
   if (!Array.isArray(x)) return undefined
   return x.filter((p): p is PagoEquipo => {
     const o = p as Partial<PagoEquipo> | null
-    return !!o && typeof o.personaId === 'string' && typeof o.monto === 'number' && Number.isFinite(o.monto) && typeof o.hasta === 'string' && esISO(o.hasta)
+    return !!o && typeof o.id === 'string' && typeof o.personaId === 'string' && typeof o.monto === 'number' && Number.isFinite(o.monto) && typeof o.hasta === 'string' && esISO(o.hasta)
   })
 }
 

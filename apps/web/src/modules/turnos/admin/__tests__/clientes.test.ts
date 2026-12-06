@@ -19,11 +19,11 @@ const turno = (id: string, dia: number, estado: TurnoAgenda['estado']): TurnoAge
 // Uno de la agenda (hace una semana) y dos de antes: uno de agosto y uno del año pasado.
 const historial = [turno('t1', -7, 'completado'), turno('t2', -120, 'ausente'), turno('t3', -400, 'completado')]
 
-const ficha = (deSiempre: boolean, verNumeros = true) => renderToStaticMarkup(createElement(Clientes, {
+const ficha = (deSiempre: boolean, verNumeros = true, extra: Record<string, unknown> = {}) => renderToStaticMarkup(createElement(Clientes, {
   rubro, clientes: [ana], selId: ana.id, onSel: () => {}, proximo: () => null, historial: () => historial,
   deSiempre: () => deSiempre, abrible: (t: TurnoAgenda) => (t.dia ?? 0) >= -62,
   onAbrirTurno: () => {}, onAgregar: () => {}, onAgendar: () => {}, onWhatsApp: () => {},
-  verContacto: true, verNumeros, puedeAgendar: true, soloLosSuyos: false,
+  verContacto: true, verNumeros, puedeAgendar: true, soloLosSuyos: false, ...extra,
 }))
 
 describe('la ficha de un cliente', () => {
@@ -56,5 +56,24 @@ describe('la ficha de un cliente', () => {
   it('las fechas del historial', () => {
     expect(fechaDelHistorial(-7)).toBe('28/11')
     expect(fechaDelHistorial(-400)).toBe('31/10/25')
+  })
+})
+
+describe('unir fichas', () => {
+  const unidas = () => [{ clave: 'tel:1199998888', nombre: 'Ana P.', telefono: '11 9999-8888' }]
+
+  it('la ficha muestra las unidas, con separar, y ofrece unir otra', () => {
+    const h = ficha(true, true, { unidas, onUnir: () => {}, onSeparar: () => {} })
+    const t = texto(h)
+    expect(t).toContain('Ficha unida Ana P. 11 9999-8888')
+    expect(h).toContain('Separar la ficha de Ana P.')
+    expect(t).toContain('Unir con otra ficha')
+  })
+
+  it('sin permiso (o en la demo) no hay unir ni separar', () => {
+    const t = texto(ficha(true, true, { unidas }))
+    expect(t).toContain('Ficha unida')
+    expect(t).not.toContain('Separar')
+    expect(texto(ficha(true))).not.toContain('Unir con otra ficha')
   })
 })
