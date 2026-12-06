@@ -4,6 +4,7 @@ import { platformApi, type MarketingCanales, type TiktokCreador, type TiktokEsta
 import { Toast, type ToastVariant } from '@/design-system/components/Toast'
 import { InstagramBandeja } from './InstagramBandeja'
 import { InstagramBotVentas } from './InstagramBotVentas'
+import { WhatsappEmpresa } from './WhatsappEmpresa'
 import { InstagramComentarios, InstagramEstadisticas, InstagramPublicaciones } from './InstagramContenido'
 import { TiktokContenido } from './TiktokContenido'
 import { PanelLeads } from './Leads'
@@ -17,8 +18,8 @@ import {
 // Marketing: los canales de la empresa para llegar a más gente (TikTok, Instagram y WhatsApp).
 // Arriba, una tarjeta por canal con su estado; abajo, el detalle del canal elegido.
 //
-// TikTok e Instagram se manejan desde acá: se conecta la cuenta de la empresa (sin pasar por el panel de ningún negocio)
-// y se contestan o publican mensajes. WhatsApp se conecta por negocio desde su bandeja de mensajes: acá se ve su estado.
+// TikTok, Instagram y WhatsApp se manejan desde acá: se conecta la cuenta de la empresa (sin pasar por el panel de ningún
+// negocio). En WhatsApp, Orbi atiende el número de la empresa y les contesta a los socios (WhatsappEmpresa.tsx).
 //
 // Publicar en TikTok:
 // La pantalla de publicar sigue las reglas de TikTok para la Content Posting API (es lo que revisan
@@ -53,7 +54,8 @@ type Canal = 'tiktok' | 'instagram' | 'whatsapp' | 'leads' | 'videos'
 type Tono = 'green' | 'amber' | 'gray'
 type Estado = { texto: string; tono: Tono }
 
-export function TabMarketing({ puedePublicar, puedeVerLeads = false }: { puedePublicar: boolean; puedeVerLeads?: boolean }) {
+// puedeEditarSocios: la lista de socios del WhatsApp de la empresa da acceso a los datos internos (cobros incluidos): solo superadmin.
+export function TabMarketing({ puedePublicar, puedeVerLeads = false, puedeEditarSocios = false }: { puedePublicar: boolean; puedeVerLeads?: boolean; puedeEditarSocios?: boolean }) {
   const router = useRouter()
   const [tick, setTick] = useState(0)
   const { data: tiktok, loading: cargandoTiktok } = useFetch(() => platformApi.tiktokEstado(), [tick])
@@ -139,7 +141,7 @@ export function TabMarketing({ puedePublicar, puedeVerLeads = false }: { puedePu
 
       {canal === 'tiktok' && <PanelTiktok estado={tiktok} puedePublicar={puedePublicar} refrescar={tick} onCambio={() => setTick((n) => n + 1)} onDesconectar={() => setConfirmar('tiktok')} setAviso={setAviso} />}
       {canal === 'instagram' && <PanelInstagram canales={canales} puedeVer={puedePublicar} onCambio={() => setTickCanales((n) => n + 1)} onDesconectar={() => setConfirmar('instagram')} setAviso={setAviso} />}
-      {canal === 'whatsapp' && <PanelWhatsapp />}
+      {canal === 'whatsapp' && <WhatsappEmpresa permitido={puedePublicar} puedeEditarSocios={puedeEditarSocios} />}
       {puedeVerLeads && canal === 'leads' && <PanelLeads puedeEditar={puedePublicar} setAviso={setAviso} />}
       {canal === 'videos' && <PanelVideos puedeEditar={puedePublicar} setAviso={setAviso} />}
 
@@ -366,21 +368,6 @@ function PanelInstagram({ canales, puedeVer, onCambio, onDesconectar, setAviso }
         />
       </Card>
     </>
-  )
-}
-
-// ─── WhatsApp ───────────────────────────────────────────────────────────────────
-
-function PanelWhatsapp() {
-  return (
-    <Card title="WhatsApp" subtitle="Atención por mensajes a clientes y contactos">
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 560 }}>
-        <div><Chip text="Próximamente" tone="gray" dot /></div>
-        <div style={{ fontSize: 13.5, color: 'var(--color-body)', lineHeight: 1.6 }}>
-          Para usar WhatsApp con la cuenta de la empresa hace falta una cuenta de WhatsApp Business con un número exclusivo. Cuando la tengamos, los mensajes van a llegar y contestarse desde esta pantalla, igual que los de Instagram.
-        </div>
-      </div>
-    </Card>
   )
 }
 

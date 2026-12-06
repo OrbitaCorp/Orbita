@@ -9,6 +9,7 @@ import { InstagramAdminController } from '../../src/instagram/instagram-admin.co
 import { InstagramBandejaController } from '../../src/marketing/instagram-bandeja.controller';
 import { InstagramContenidoController } from '../../src/marketing/instagram-contenido.controller';
 import { InstagramVentasController } from '../../src/marketing/instagram-ventas/instagram-ventas.controller';
+import { WhatsappVentasController } from '../../src/marketing/whatsapp-ventas/whatsapp-ventas.controller';
 import { LeadsController } from '../../src/marketing/leads/leads.controller';
 import { MarketingController } from '../../src/marketing/marketing.controller';
 import { McpConsentimientoController } from '../../src/marketing/prospeccion/mcp/mcp.controller';
@@ -30,7 +31,7 @@ import { SupportAdminController } from '../../src/support/support-admin.controll
 // habilita un endpoint más (o se le cierra uno), este test se rompe y obliga a decidirlo a conciencia.
 
 const CONTROLADORES = [
-  InstagramAdminController, InstagramBandejaController, InstagramContenidoController, InstagramVentasController, LeadsController, MarketingController, McpConsentimientoController,
+  InstagramAdminController, InstagramBandejaController, InstagramContenidoController, InstagramVentasController, WhatsappVentasController, LeadsController, MarketingController, McpConsentimientoController,
   ProspeccionController, TiktokController, VideosController, TutorialesController, PlatformAuditController, CorreoPlataformaController,
   CostsController, OrbiSaludController, ConversacionesPlataformaController, OrbiUsoPlataformaController, PlatformController, SupportAdminController,
   SeguimientoController,
@@ -84,7 +85,7 @@ describe('Rol MARKETING — acceso por lista cerrada', () => {
 
   it('lo que sí puede es exactamente la lista de lo habilitado (redes, videos, correo, prospección, conector, resumen)', () => {
     // Los de videos, tutoriales, TikTok e Instagram contenido se listan aparte por tamaño; el resto está pinchado arriba.
-    const aparte = abiertas.filter((n) => /^(VideosController|TutorialesController|TiktokController|InstagramContenidoController|InstagramBandejaController|InstagramVentasController)\./.test(n));
+    const aparte = abiertas.filter((n) => /^(VideosController|TutorialesController|TiktokController|InstagramContenidoController|InstagramBandejaController|InstagramVentasController|WhatsappVentasController)\./.test(n));
     expect(abiertas.filter((n) => !aparte.includes(n))).toEqual(ABIERTO_A_MARKETING);
     expect(aparte.filter((n) => n.startsWith('VideosController.'))).toEqual(
       rutasDe(VideosController).map((m) => `VideosController.${m}`).sort(),
@@ -96,6 +97,9 @@ describe('Rol MARKETING — acceso por lista cerrada', () => {
     expect(aparte.filter((n) => n.startsWith('InstagramBandejaController.')).length).toBe(rutasDe(InstagramBandejaController).length);
     // Las respuestas automáticas de la cuenta de la empresa (bot de ventas): mismo criterio que la bandeja.
     expect(aparte.filter((n) => n.startsWith('InstagramVentasController.')).length).toBe(rutasDe(InstagramVentasController).length);
+    // El WhatsApp de la empresa (conexión y Orbi atendiendo a los clientes), igual que Instagram. La lista de socios, que da
+    // acceso a los datos internos (cobros incluidos), solo la cambia un superadmin: lo controla el servicio.
+    expect(aparte.filter((n) => n.startsWith('WhatsappVentasController.')).length).toBe(rutasDe(WhatsappVentasController).length);
   });
 
   it('nunca le abre lo que toca plata, accesos o cuentas de la empresa', () => {

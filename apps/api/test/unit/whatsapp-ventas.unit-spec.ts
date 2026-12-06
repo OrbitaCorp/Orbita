@@ -1,0 +1,270 @@
+import { MENU, OPCION, OPCIONES, TITULO_OPCION, enlacesDe, promptDeVentas, respuestaDe, type Opcion } from '../../src/marketing/instagram-ventas/contenido';
+import { MOTIVO_ESCRIBIO_EL_EQUIPO } from '../../src/marketing/instagram-ventas/instagram-ventas.service';
+import { DatosInternos, HERRAMIENTAS_DE_SOCIOS, promptDeSocios } from '../../src/marketing/whatsapp-ventas/datos-internos';
+import { WhatsappVentasService, interactivoDe, mismoNumero, partirParaWhatsapp, sociosDe } from '../../src/marketing/whatsapp-ventas/whatsapp-ventas.service';
+
+const NEGOCIO = 'neg-1';
+const NUMERO = 'PN-EMPRESA';
+const SOCIO = '5493757111222';
+const CLIENTE = '5491155554444';
+
+describe('Orbi en el WhatsApp de la empresa: piezas', () => {
+  it('reconoce el número de un socio cargado con o sin 54, 9 o 15', () => {
+    expect(mismoNumero('+54 9 3757 111222', SOCIO)).toBe(true);
+    expect(mismoNumero('3757 111222', SOCIO)).toBe(true);
+    expect(mismoNumero('543757111222', SOCIO)).toBe(true);
+    expect(mismoNumero('3757 111223', SOCIO)).toBe(false);
+    expect(mismoNumero('123', '123')).toBe(false);
+  });
+
+  it('guarda los socios con solo dígitos y descarta los que no son números', () => {
+    expect(sociosDe([{ nombre: ' Ale ', numero: '+54 9 (3757) 11-1222' }, { nombre: 'x', numero: '12' }, null, 'otra cosa'])).toEqual([{ nombre: 'Ale', numero: '5493757111222' }]);
+    expect(sociosDe(null)).toEqual([]);
+  });
+
+  it('respeta los límites de WhatsApp: hasta 3 botones de 20 caracteres, si no lista de hasta 10 filas de 24', () => {
+    const botones = interactivoDe('Hola', [OPCION.DEMO, OPCION.PRECIOS, OPCION.PERSONA]) as { type: string; action: { buttons: { reply: { title: string } }[] } };
+    expect(botones.type).toBe('button');
+    for (const b of botones.action.buttons) expect(b.reply.title.length).toBeLessThanOrEqual(20);
+    const lista = interactivoDe('Hola', MENU) as { type: string; action: { button: string; sections: { rows: { id: string; title: string }[] }[] } };
+    expect(MENU.length).toBeGreaterThan(3);
+    expect(lista.type).toBe('list');
+    expect(lista.action.button.length).toBeLessThanOrEqual(20);
+    expect(lista.action.sections[0].rows.map((r) => r.id)).toEqual(MENU);
+    for (const o of OPCIONES) expect(TITULO_OPCION[o as Opcion].length).toBeLessThanOrEqual(20);
+  });
+
+  it('corta los textos largos en mensajes de WhatsApp, en saltos de línea', () => {
+    const largo = Array.from({ length: 200 }, (_, i) => `Línea ${i} con algo de texto`).join('\n');
+    const partes = partirParaWhatsapp(largo, 1000);
+    expect(partes.length).toBeGreaterThan(1);
+    for (const p of partes) expect(p.length).toBeLessThanOrEqual(1000);
+    expect(partes.join('\n')).toBe(largo);
+    expect(partirParaWhatsapp('corto')).toEqual(['corto']);
+  });
+
+  it('el alta que manda lleva el origen de WhatsApp y la IA sabe en qué canal está', () => {
+    const enlaces = enlacesDe('https://orbita.site', 'whatsapp');
+    const precios = { base: 16500, avanzado: 21700, campania: null };
+    expect(JSON.stringify(respuestaDe(OPCION.EMPEZAR, enlaces, precios).piezas)).toContain('utm_source=whatsapp');
+    expect(promptDeVentas(enlaces, precios, 'WhatsApp')).toContain('Sos el asistente de Órbita en WhatsApp');
+    // Instagram sigue igual.
+    expect(promptDeVentas(enlacesDe('https://orbita.site'), precios)).toContain('Sos el asistente de Órbita en Instagram');
+  });
+
+  it('las herramientas de socios son solo de lectura y el prompt lo dice', () => {
+    for (const h of HERRAMIENTAS_DE_SOCIOS) expect(h.name).toMatch(/^(resumen|negocios|buscar|datos|charlas)_/);
+    expect(promptDeSocios('Ale')).toContain('Ale');
+    expect(promptDeSocios(null)).toContain('Solo leés');
+  });
+});
+
+function armar(o: { cfg?: Record<string, unknown> | null; botEstado?: string; negocio?: string; numeroConectado?: string; textos?: string[]; tool?: { name: string; arguments: Record<string, unknown> } } = {}) {
+  const cfg = o.cfg === null ? null : {
+    businessId: NEGOCIO, activo: true, usarIa: true, correosAviso: ['equipo@orbita.test'], sociosActivo: true,
+    socios: [{ nombre: 'Ale', numero: SOCIO }], numero: NUMERO,
+    ...o.cfg,
+  };
+  const prisma = {
+    business: { findFirst: jest.fn().mockResolvedValue({ id: o.negocio ?? NEGOCIO }), count: jest.fn().mockResolvedValue(42) },
+    marketingWhatsappBot: { findUnique: jest.fn().mockResolvedValue(cfg), upsert: jest.fn().mockResolvedValue({}) },
+    whatsappConnection: { findUnique: jest.fn().mockResolvedValue({ status: 'ACTIVE', phoneNumberId: o.numeroConectado ?? NUMERO, displayPhone: '+54 9 3757 000000', createdAt: new Date() }) },
+    platformAdminLog: { create: jest.fn().mockResolvedValue({}) },
+    conversation: {
+      findFirst: jest.fn().mockResolvedValue({ botEstado: o.botEstado ?? 'DEFAULT', customer: { whatsappId: CLIENTE } }),
+      findMany: jest.fn().mockResolvedValue([]),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+    },
+    message: {
+      create: jest.fn().mockResolvedValue({}), count: jest.fn().mockResolvedValue(0),
+      findMany: jest.fn().mockResolvedValue([{ sender: 'CUSTOMER', text: 'hola' }]),
+      findFirst: jest.fn().mockResolvedValue(null),
+      findUnique: jest.fn().mockResolvedValue({ externalId: 'wamid-1', conversationId: 'conv-1' }),
+    },
+    customer: { findFirst: jest.fn().mockResolvedValue({ firstName: 'Lu' }) },
+  };
+  const config = { get: jest.fn((k: string) => ({ FRONTEND_URL: 'https://orbita.site', ORBI_PAUSA_BLOQUES_MS: '0' } as Record<string, string>)[k]) };
+  const whatsapp = {
+    enviarTexto: jest.fn().mockResolvedValue('wamid-t'),
+    enviarInteractivo: jest.fn().mockResolvedValue('wamid-i'),
+    mostrarEscribiendo: jest.fn().mockResolvedValue(undefined),
+  };
+  const ruteo = { registrar: jest.fn() };
+  const suscripciones = { ofertaPublica: jest.fn().mockResolvedValue({ list: { base: 16500, avanzado: 21700 }, campaign: null }) };
+  const textos = [...(o.textos ?? ['Sí, podés vender por metro.'])];
+  let vuelta = 0;
+  const llm = {
+    streamChat: jest.fn(async function* () {
+      vuelta++;
+      if (o.tool && vuelta === 1) {
+        yield { type: 'tool_call', call: { id: 'c1', ...o.tool } };
+        yield { type: 'done' };
+        return;
+      }
+      yield { type: 'text', chunk: textos.shift() ?? '' };
+      yield { type: 'done' };
+    }),
+  };
+  const mail = { sendCustomEmail: jest.fn().mockResolvedValue(true) };
+  const svc = new WhatsappVentasService(prisma as never, config as never, whatsapp as never, ruteo as never, suscripciones as never, llm as never, mail as never);
+  return { svc, prisma, whatsapp, llm, mail };
+}
+
+/** El cambio de estado de la charla (las otras llamadas a updateMany solo tocan updatedAt). */
+const estadoNuevo = (prisma: { conversation: { updateMany: jest.Mock } }) =>
+  prisma.conversation.updateMany.mock.calls.map((c) => c[0].data.botEstado).find(Boolean);
+
+const mensaje = (extra: Record<string, unknown> = {}) => ({ businessId: NEGOCIO, conversationId: 'conv-1', customerId: 'cli-1', messageId: 'm1', waId: CLIENTE, esTexto: true, texto: 'hola', ...extra });
+
+describe('Orbi en el WhatsApp de la empresa: a quién atiende', () => {
+  it('atiende el número de la empresa con el que se prendió, y nada más', async () => {
+    expect(await armar().svc.atiende(mensaje())).toBe(true);
+    expect(await armar({ negocio: 'otro' }).svc.atiende(mensaje())).toBe(false);
+    expect(await armar({ numeroConectado: 'PN-OTRO' }).svc.atiende(mensaje())).toBe(false);
+    expect(await armar({ cfg: { numero: null } }).svc.atiende(mensaje())).toBe(false);
+    expect(await armar({ cfg: null }).svc.atiende(mensaje())).toBe(false);
+  });
+
+  it('con los clientes apagados atiende solo a los socios (el resto sigue con Orbi de la tienda)', async () => {
+    const { svc } = armar({ cfg: { activo: false } });
+    expect(await svc.atiende(mensaje({ waId: SOCIO }))).toBe(true);
+    expect(await svc.atiende(mensaje())).toBe(false);
+    const apagado = armar({ cfg: { activo: false, sociosActivo: false } }).svc;
+    expect(await apagado.atiende(mensaje({ waId: SOCIO }))).toBe(false);
+  });
+
+  it('guardarlo prendido lo deja atendiendo el número conectado; pide número y socios para prender', async () => {
+    const { svc, prisma } = armar({ numeroConectado: 'PN-NUEVO' });
+    expect((await svc.estado())?.prendidoConOtroNumero).toBe(true);
+    await svc.guardar('admin-1', { activo: true, usarIa: true, correosAviso: [], sociosActivo: true, socios: [{ nombre: 'Ale', numero: '+54 9 3757 111222' }] });
+    const update = prisma.marketingWhatsappBot.upsert.mock.calls[0][0].update;
+    expect(update.numero).toBe('PN-NUEVO');
+    expect(update.socios).toEqual([{ nombre: 'Ale', numero: '5493757111222' }]);
+    await expect(svc.guardar('admin-1', { activo: false, usarIa: true, correosAviso: [], sociosActivo: true, socios: [] })).rejects.toThrow('número de socio');
+    prisma.whatsappConnection.findUnique.mockResolvedValue(null);
+    await expect(svc.guardar('admin-1', { activo: true, usarIa: true, correosAviso: [], sociosActivo: false, socios: [] })).rejects.toThrow('conectá el número');
+  });
+});
+
+describe('Orbi en el WhatsApp de la empresa: quién cambia los socios', () => {
+  it('el rol MARKETING maneja lo de clientes pero no puede tocar los socios (dan acceso a los cobros)', async () => {
+    const { svc, prisma } = armar();
+    const base = { activo: false, usarIa: true, correosAviso: [], sociosActivo: true, socios: [{ nombre: 'Ale', numero: SOCIO }] };
+    await svc.guardar('mkt-1', base, 'MARKETING');
+    expect(prisma.marketingWhatsappBot.upsert).toHaveBeenCalledTimes(1);
+    await expect(svc.guardar('mkt-1', { ...base, socios: [...base.socios, { nombre: 'Yo', numero: '5491100000000' }] }, 'MARKETING')).rejects.toThrow('solo un superadmin');
+    await expect(svc.guardar('mkt-1', { ...base, sociosActivo: false }, 'MARKETING')).rejects.toThrow('solo un superadmin');
+    await svc.guardar('admin-1', { ...base, socios: [...base.socios, { nombre: 'Juan', numero: '5491100000000' }] }, 'SUPERADMIN');
+    expect(prisma.marketingWhatsappBot.upsert).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('Orbi en el WhatsApp de la empresa: clientes', () => {
+  it('un saludo recibe la bienvenida y el menú como lista, sin gastar IA', async () => {
+    const { svc, whatsapp, llm, prisma } = armar();
+    await svc.atender([mensaje({ texto: 'Hola!' })]);
+    expect(llm.streamChat).not.toHaveBeenCalled();
+    expect(whatsapp.enviarTexto).toHaveBeenCalledTimes(1);
+    expect(whatsapp.enviarInteractivo).toHaveBeenCalledTimes(1);
+    expect(whatsapp.enviarInteractivo.mock.calls[0][3].type).toBe('list');
+    expect(prisma.message.create).toHaveBeenCalledTimes(2);
+    expect(prisma.message.create.mock.calls[0][0].data).toMatchObject({ channel: 'WHATSAPP', viaOrbi: true, sender: 'STORE' });
+  });
+
+  it('una opción tocada manda sus mensajes con los botones al final (sin tarjetas: los links van en el texto)', async () => {
+    const { svc, whatsapp } = armar();
+    await svc.atender([mensaje({ texto: 'Ver la demo', opcionId: OPCION.DEMO })]);
+    const enviados = [...whatsapp.enviarTexto.mock.calls.map((c) => c[3] as string), JSON.stringify(whatsapp.enviarInteractivo.mock.calls[0][3])].join(' ');
+    expect(enviados).toContain('demo-moda.orbita.site');
+    expect(whatsapp.enviarInteractivo.mock.calls[0][3].type).toBe('button');
+  });
+
+  it('pedir una persona deriva, avisa por correo y deja de contestar', async () => {
+    const { svc, prisma, mail } = armar();
+    await svc.atender([mensaje({ opcionId: OPCION.PERSONA, texto: 'Hablar con alguien' })]);
+    expect(estadoNuevo(prisma)).toBe('DERIVADO');
+    expect(mail.sendCustomEmail).toHaveBeenCalledTimes(1);
+    expect(mail.sendCustomEmail.mock.calls[0][2]).toContain('WhatsApp Business del celular');
+
+    const callado = armar({ botEstado: 'PAUSADO' });
+    await callado.svc.atender([mensaje({ texto: '¿sirve para ferreterías?' })]);
+    expect(callado.whatsapp.enviarTexto).not.toHaveBeenCalled();
+  });
+
+  it('una pregunta suelta la contesta la IA; si no sabe, deriva', async () => {
+    const { svc, whatsapp } = armar({ textos: ['Sí, podés vender por metro.'] });
+    await svc.atender([mensaje({ texto: '¿puedo vender telas por metro?' })]);
+    expect(whatsapp.mostrarEscribiendo).toHaveBeenCalledWith(NEGOCIO, 'wamid-1');
+    expect(JSON.stringify(whatsapp.enviarInteractivo.mock.calls[0][3])).toContain('por metro');
+
+    const noSabe = armar({ textos: ['[DERIVAR]'] });
+    await noSabe.svc.atender([mensaje({ texto: '¿me hacen factura A?' })]);
+    expect(estadoNuevo(noSabe.prisma)).toBe('DERIVADO');
+  });
+
+  it('cuando escribe el equipo desde el celular se calla en esa charla, pero no en la de un socio', async () => {
+    const { svc, prisma } = armar();
+    await svc.pausarPorPersona(NEGOCIO, 'conv-1');
+    expect(prisma.conversation.updateMany.mock.calls[0][0].data).toMatchObject({ botEstado: 'PAUSADO', botMotivo: MOTIVO_ESCRIBIO_EL_EQUIPO });
+
+    const conSocio = armar();
+    conSocio.prisma.conversation.findFirst.mockResolvedValue({ botEstado: 'DEFAULT', customer: { whatsappId: SOCIO } });
+    await conSocio.svc.pausarPorPersona(NEGOCIO, 'conv-1');
+    expect(conSocio.prisma.conversation.updateMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('Orbi en el WhatsApp de la empresa: socios', () => {
+  it('a un socio le contesta con datos internos usando las herramientas', async () => {
+    const { svc, whatsapp, llm, prisma } = armar({ tool: { name: 'buscar_negocio', arguments: { texto: 'venus' } }, textos: ['Hoy hay *42* negocios.'] });
+    prisma.message.findMany.mockResolvedValue([]);
+    Object.assign(prisma.business, { findMany: jest.fn().mockResolvedValue([{ id: 'b1', name: 'Venus', subdomain: 'venustyle', industry: 'Ropa', isActive: true, isPaused: false, isTest: false, isDemo: false }]) });
+    await svc.atender([mensaje({ waId: SOCIO, texto: '@orbi cómo viene venus?' })]);
+    expect(llm.streamChat).toHaveBeenCalledTimes(2);
+    const primera = llm.streamChat.mock.calls[0] as unknown as [{ tools: { name: string }[]; messages: { role: string; content: string }[] }];
+    expect(primera[0].tools.map((t) => t.name)).toContain('buscar_negocio');
+    expect(primera[0].messages[0].content).toContain('Ale');
+    // La segunda vuelta recibe el resultado de la herramienta.
+    const segunda = llm.streamChat.mock.calls[1] as unknown as [{ messages: { role: string; content: string }[] }];
+    expect(segunda[0].messages.some((m) => m.role === 'tool' && m.content.includes('venustyle'))).toBe(true);
+    expect(whatsapp.enviarTexto).toHaveBeenCalledWith(NEGOCIO, 'conv-1', SOCIO, 'Hoy hay *42* negocios.');
+    expect(whatsapp.enviarInteractivo).not.toHaveBeenCalled();
+  });
+
+  it('con las respuestas a socios apagadas, el socio es un cliente más', async () => {
+    const { svc, llm } = armar({ cfg: { sociosActivo: false } });
+    await svc.atender([mensaje({ waId: SOCIO, texto: 'Hola' })]);
+    expect(llm.streamChat).not.toHaveBeenCalled();
+  });
+
+  it('si la IA falla, el socio recibe un aviso y no silencio', async () => {
+    const { svc, whatsapp, llm } = armar();
+    llm.streamChat.mockImplementation(async function* () {
+      throw new Error('caído');
+    });
+    await svc.atender([mensaje({ waId: SOCIO, texto: 'ventas de ayer?' })]);
+    expect(whatsapp.enviarTexto.mock.calls[0][3]).toContain('No pude armar la respuesta');
+  });
+});
+
+describe('datos internos para socios', () => {
+  it('valida los argumentos antes de leer la base', async () => {
+    const datos = new DatosInternos({} as never, async () => NEGOCIO);
+    expect(await datos.ejecutar('buscar_negocio', { texto: 'a' })).toMatchObject({ ok: false });
+    expect(await datos.ejecutar('datos_de_un_negocio', { negocio_id: 'no-es-un-id' })).toMatchObject({ ok: false });
+    expect(await datos.ejecutar('borrar_todo', {})).toMatchObject({ ok: false });
+  });
+
+  it('busca negocios por nombre o subdominio y marca los de prueba', async () => {
+    const prisma = { business: { findMany: jest.fn().mockResolvedValue([{ id: 'b1', name: 'Venus', subdomain: 'venustyle', industry: 'Ropa', isActive: true, isPaused: false, isTest: false, isDemo: true }]) } };
+    const r = await new DatosInternos(prisma as never, async () => NEGOCIO).ejecutar('buscar_negocio', { texto: 'Venus' });
+    expect(r).toEqual({ ok: true, datos: [{ id: 'b1', nombre: 'Venus', subdominio: 'venustyle', rubro: 'Ropa', estado: 'activo', dePrueba: true }] });
+    expect(JSON.stringify(prisma.business.findMany.mock.calls[0][0].where)).toContain('venus');
+  });
+
+  it('un error de la base vuelve como error de la herramienta, sin tirar', async () => {
+    const prisma = { business: { findMany: jest.fn().mockRejectedValue(new Error('timeout')), count: jest.fn() } };
+    const r = await new DatosInternos(prisma as never, async () => NEGOCIO).ejecutar('negocios_recientes', { dias: 7 });
+    expect(r).toMatchObject({ ok: false });
+  });
+});

@@ -4,6 +4,7 @@ import { WhatsappWebhookController } from './whatsapp-webhook.controller';
 import { WhatsappMediosService } from './whatsapp-medios.service';
 import { WhatsappService } from './whatsapp.service';
 import { WhatsappBotService } from './whatsapp-bot.service';
+import { WhatsappRuteoService } from './whatsapp-ruteo.service';
 import { AtencionOrbiModule } from '../orbi/atencion/atencion.module';
 
 @Module({
@@ -11,7 +12,9 @@ import { AtencionOrbiModule } from '../orbi/atencion/atencion.module';
   // catálogo de la tienda y los avisos al dueño).
   imports: [AtencionOrbiModule],
   controllers: [WhatsappController, WhatsappWebhookController],
-  providers: [WhatsappService, WhatsappMediosService, WhatsappBotService],
-  exports: [WhatsappService, WhatsappBotService], // ConversationsService responde por WhatsApp; la bandeja enciende y apaga Orbi por chat
+  providers: [WhatsappService, WhatsappMediosService, WhatsappBotService, WhatsappRuteoService],
+  // ConversationsService responde por WhatsApp; la bandeja enciende y apaga Orbi por chat. WhatsappRuteoService y la IA del
+  // bot (AtencionOrbiModule): Orbi en el WhatsApp de la empresa (marketing/whatsapp-ventas).
+  exports: [WhatsappService, WhatsappBotService, WhatsappRuteoService, AtencionOrbiModule],
 })
 export class WhatsappModule {}

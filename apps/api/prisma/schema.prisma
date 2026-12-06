@@ -114,6 +114,7 @@ model Business {
   instagramBotConfig   InstagramBotConfig?
   marketingInstagramBot MarketingInstagramBot?
   marketingInstagramComentarios MarketingInstagramComentario[]
+  marketingWhatsappBot MarketingWhatsappBot?
   discounts            Discount[]
   discountRedemptions  DiscountRedemption[]
   returns              Return[]
@@ -1959,6 +1960,28 @@ model MarketingInstagramBot {
   business Business @relation(fields: [businessId], references: [id])
 
   @@map("marketing_instagram_bots")
+}
+
+// Orbi en el WhatsApp de la EMPRESA (Superadmin → Marketing → WhatsApp). Una fila, la del negocio de la empresa
+// (MARKETING_NEGOCIO). Atiende a los clientes como el bot de ventas de Instagram y, si el número que escribe es de un
+// socio, contesta con los datos internos de Órbita (métricas, negocios, charlas del bot).
+model MarketingWhatsappBot {
+  id           String   @id @default(uuid())
+  businessId   String   @unique @map("business_id")
+  activo       Boolean  @default(false) // atiende a los clientes
+  usarIa       Boolean  @default(true) @map("usar_ia")
+  correosAviso String[] @default([]) @map("correos_aviso")
+  sociosActivo Boolean  @default(false) @map("socios_activo") // contesta a los socios con datos internos
+  // [{ nombre, numero }]: el número en dígitos, con código de país (como lo manda WhatsApp).
+  socios       Json     @default("[]")
+  // El número (phone_number_id) con el que se prendió: si el negocio conecta otro, el bot no lo atiende.
+  numero       String?
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  business Business @relation(fields: [businessId], references: [id])
+
+  @@map("marketing_whatsapp_bots")
 }
 
 // Comentarios a los que el bot de ventas ya les mandó el mensaje privado. commentId único: Meta reintenta el aviso y
