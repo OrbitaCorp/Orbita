@@ -43,6 +43,7 @@ import { PasoDatos, PasoPago, notasParaElNegocio, validar, idCampo, DATOS_VACIOS
 import { Ticket, HojaResumen, type FilaTicket } from './reserva/Ticket'
 import { Confirmacion, SinAgenda } from './reserva/Confirmacion'
 import { BotonCarga, Bloque, Fondo } from './reserva/piezas'
+import { completarConCuenta } from './cuenta'
 
 export default function Reserva({ rubro }: { rubro: RubroTurnos }) {
   const router = useRouter()
@@ -144,7 +145,17 @@ function Flujo({ rubro, t, simple, api }: { rubro: RubroTurnos; t: TemaNegocio; 
   const [enviando, setEnviando] = useState(false)
   const [listo, setListo] = useState(false)
   const [guardada, setGuardada] = useState(false)
-  const guardarTurno = useSitioReal()?.guardarTurno
+  const sitioReal = useSitioReal()
+  const guardarTurno = sitioReal?.guardarTurno
+  // Con sesión, el nombre y el email salen de la cuenta. La sesión puede llegar después del primer
+  // render: se completa en el render en que aparece (o cambia), sin un effect.
+  const cuentaSitio = sitioReal?.cliente
+  const claveCuenta = cuentaSitio ? `${cuentaSitio.nombre}|${cuentaSitio.email ?? ''}` : null
+  const [cuentaAplicada, setCuentaAplicada] = useState<string | null>(null)
+  if (claveCuenta !== cuentaAplicada) {
+    setCuentaAplicada(claveCuenta)
+    if (cuentaSitio) setDatos(d => completarConCuenta(d, cuentaSitio))
+  }
 
   const servicio = servicioIdx === null ? null : rubro.servicios[servicioIdx]
   const recurso = recursos.find(r => r.id === recursoId)

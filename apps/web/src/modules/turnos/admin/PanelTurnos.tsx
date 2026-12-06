@@ -87,6 +87,8 @@ const CSS_PANEL = CSS_UI_CONFIG + CSS_PIEZAS_PANEL + CSS_ESPACIOS + CSS_PAGO + `
 
 /** Cuántos días para cada lado de hoy se arman de una: los mismos que trae la API (VENTANA_DIAS). */
 const DIAS_ARMADOS = 62
+/** Cada cuánto se vuelve a pedir el Resumen abierto (con la API). */
+const RESUMEN_CADA_MS = 2 * 60_000
 
 type Agenda = { atiende: number[]; horario: string; dias: string }
 // La silueta de cada sección mientras llegan sus datos: la forma de la pantalla que viene
@@ -527,6 +529,16 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
   const hoyReal = reloj?.hoy
   const agendaLocal: AgendaLocal = { agendas: recursos.map(r => r.id), turnosDelDia: delDia, jornada }
   const compararAgenda = useEffectEvent((datos: Resumenes) => { if (!mismosTurnos(datos, agendaLocal)) setAgendaVieja(true) })
+  // Con el Resumen abierto y sin tocar nada, se vuelve a pedir cada 2 minutos mientras la pestaña está
+  // a la vista, y apenas se vuelve a ella: así entra lo que se reservó desde el sitio o desde otra computadora.
+  const [pulsoResumen, setPulsoResumen] = useState(0)
+  useEffect(() => {
+    if (!origen.resumen || !enResumen || !cargados) return
+    const latir = () => { if (document.visibilityState === 'visible') setPulsoResumen(n => n + 1) }
+    const id = setInterval(latir, RESUMEN_CADA_MS)
+    document.addEventListener('visibilitychange', latir)
+    return () => { clearInterval(id); document.removeEventListener('visibilitychange', latir) }
+  }, [origen, enResumen, cargados])
   useEffect(() => {
     const pedir = origen.resumen
     if (!pedir || !enResumen || !cargados) return
@@ -536,7 +548,7 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
       (e: unknown) => { if (vivo) setResumen({ datos: null, error: e instanceof Error && e.message ? e.message : 'Probá de nuevo en un rato.' }) },
     )
     return () => { vivo = false }
-  }, [origen, enResumen, cargados, hoyReal, vueltaTurnos])
+  }, [origen, enResumen, cargados, hoyReal, vueltaTurnos, pulsoResumen])
   const traerAgenda = useEffectEvent(() => origen.cargar(rubroBase))
   const ponerAlDia = useEffectEvent((d: DatosPanel) => {
     // Justo cambió el día: los turnos se contarían desde otro hoy. El reloj del panel vuelve a cargar todo.
@@ -552,10 +564,10 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
   useEffect(() => {
     if (!agendaVieja) return
     let vivo = true
-    // Si falla, queda la agenda que había y se vuelve a intentar con el próximo cambio o al volver al Resumen.
+    // Si falla, queda la agenda que había y se vuelve a intentar con el próximo cambio, el próximo pulso o al volver al Resumen.
     traerAgenda().then(d => { if (vivo) ponerAlDia(d) }, () => { /* sin aviso: el panel se usa igual */ })
     return () => { vivo = false }
-  }, [agendaVieja, enResumen, vueltaTurnos])
+  }, [agendaVieja, enResumen, vueltaTurnos, pulsoResumen])
   const indicadores = !enResumen ? null : origen.resumen ? resumen.datos : resumenesDeAgenda(agendaLocal)
 
   // El equipo (personas, roles, cómo cobra cada uno) se guarda solo cuando cambia, en el origen

@@ -4631,7 +4631,7 @@ ${comoQuedo('alquileres', ['Precios por horario, en el panel real · 1280', 'can
 **Lo que queda:**
 
 - **Los turnos que carga el negocio y los de la lista de espera** no aparecen solos: se guardan desde el enlace personal. Para eso, el cliente tiene que haberlo recibido (por email).
-- **El formulario de reserva** todavía no se completa con los datos de la cuenta.
+- **El formulario de reserva** todavía no se completa con los datos de la cuenta: resuelto el 05/12 (entrada "reserva-con-cuenta-y-resumen-al-dia").
 - **Los beneficios de la cuenta** (sellos, bienvenida) siguen siendo de la demo.`,
     archivos: [
       'apps/api/src/reservas/reservas.service.ts:297',
@@ -4686,7 +4686,7 @@ ${comoQuedo('alquileres', ['Precios por horario, en el panel real · 1280', 'can
 
 **Lo que queda:**
 
-- **Con el Resumen abierto y sin tocar nada,** no se actualiza solo: hay que hacer un cambio o volver a entrar.
+- **Con el Resumen abierto y sin tocar nada,** no se actualiza solo: hay que hacer un cambio o volver a entrar. Resuelto el 05/12 (entrada "reserva-con-cuenta-y-resumen-al-dia").
 - **Una agenda con horas distintas según el día:** la API las respeta, pero el panel maneja un solo horario por agenda, así que los huecos pueden no ser exactos.
 - **Los ingresos son estimados** (lo que valen los turnos). Lo cobrado va en Ganancias, el 09/12.`,
     archivos: [
@@ -5036,7 +5036,7 @@ Aplicada en dev. Va en producción antes de desplegar la API.
       'apps/web/src/modules/turnos/datos/origen/api.ts:342',
       'apps/web/src/modules/turnos/admin/Ganancias.tsx:131',
       'apps/web/src/modules/turnos/admin/Ganancias.tsx:216',
-      'apps/web/src/modules/turnos/admin/PanelTurnos.tsx:721',
+      'apps/web/src/modules/turnos/admin/PanelTurnos.tsx:733',
       'apps/web/src/modules/turnos/datos/__tests__/ganancias.test.ts:105',
     ],
   }),
@@ -5095,7 +5095,7 @@ Aplicada en dev. Va en producción antes de desplegar la API.
       'apps/web/src/modules/turnos/datos/origen/mapear.ts:504',
       'apps/web/src/modules/turnos/datos/origen/mapear.ts:520',
       'apps/web/src/modules/turnos/datos/origen/api.ts:115',
-      'apps/web/src/modules/turnos/admin/PanelTurnos.tsx:471',
+      'apps/web/src/modules/turnos/admin/PanelTurnos.tsx:473',
       'apps/web/src/modules/turnos/admin/Clientes.tsx:255',
       'apps/web/src/modules/turnos/admin/__tests__/clientes.test.ts:30',
     ],
@@ -5137,14 +5137,47 @@ Aplicada en dev. Va en producción antes de desplegar la API.
 - **No se miró en el navegador.**`,
     archivos: [
       'apps/web/src/modules/turnos/admin/Ganancias.tsx:420',
-      'apps/web/src/modules/turnos/admin/PanelTurnos.tsx:732',
+      'apps/web/src/modules/turnos/admin/PanelTurnos.tsx:744',
       'apps/web/src/modules/turnos/datos/origen/mapear.ts:470',
       'apps/web/src/modules/turnos/datos/origen/mapear.ts:480',
       'apps/web/src/modules/turnos/datos/origen/api.ts:194',
       'apps/web/src/modules/turnos/admin/Clientes.tsx:342',
-      'apps/web/src/modules/turnos/admin/PanelTurnos.tsx:625',
+      'apps/web/src/modules/turnos/admin/PanelTurnos.tsx:637',
       'apps/web/src/modules/turnos/datos/__tests__/clientes.test.ts:61',
       'apps/web/src/modules/turnos/admin/__tests__/ganancias.test.ts:47',
+    ],
+  }),
+  entrada({
+    modulo: 'turnos', fecha: F05D, slug: 'reserva-con-cuenta-y-resumen-al-dia', tipo: 'tarea', quien: 'Mateo',
+    titulo: 'La reserva se completa con la cuenta y el Resumen se pone al día solo',
+    foco: 'Dos pendientes chicos de tareas ya hechas (Mis turnos y Resumen). Con sesión, la reserva arranca con el nombre y el email de la cuenta. El Resumen abierto se vuelve a pedir cada 2 minutos y al volver a la pestaña. Sin cambios en la API.',
+    que: `Fuera del plan: dos cosas que habían quedado en "Lo que queda" de las entradas de Mis turnos y del Resumen.
+
+**La reserva con la cuenta.**
+
+- **Qué cambia.** En el sitio real, quien reserva con la sesión de su cuenta encuentra el nombre y apellido y el email ya escritos.
+  - Solo se completa lo vacío. Si ya había escrito otro nombre (reserva para otra persona), queda el suyo.
+  - El celular no: la cuenta no lo tiene.
+- **La sesión puede llegar tarde.** Se completa en el render en que aparece, sin un effect.
+- **En la demo** no cambia nada: la cuenta de ejemplo sigue como estaba.
+
+**El Resumen al día.**
+
+- **Antes:** con el Resumen abierto y sin tocar nada, lo que entraba desde el sitio o desde otra computadora no aparecía.
+- **Ahora:** con la API, los indicadores se vuelven a pedir cada 2 minutos mientras la pestaña está a la vista, y apenas se vuelve a ella. Si cuentan otros turnos que los del panel, se trae la agenda de nuevo, como ya pasaba después de cada cambio.
+- **Si traer la agenda falla,** se reintenta en el pulso siguiente.
+
+**Probado:**
+
+- **Unitarios:** 2 nuevos de la cuenta (nombre y apellido, y completar sin pisar lo escrito).
+- **El pulso del Resumen** no tiene test propio: el panel no tiene tests de render. Typecheck y eslint sin errores.
+- **No se miró en el navegador.**`,
+    archivos: [
+      'apps/web/src/modules/turnos/storefront/cuenta.ts:33',
+      'apps/web/src/modules/turnos/storefront/SitioReal.tsx:91',
+      'apps/web/src/modules/turnos/storefront/Reserva.tsx:150',
+      'apps/web/src/modules/turnos/admin/PanelTurnos.tsx:532',
+      'apps/web/src/modules/turnos/storefront/__tests__/cuenta.test.ts:79',
     ],
   }),
 ]
