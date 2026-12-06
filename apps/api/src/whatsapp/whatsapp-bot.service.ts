@@ -9,6 +9,7 @@ import { describeError } from '../common/utils/describe-error.util';
 import type { ContextoDelBot } from '../orbi/atencion/herramientas';
 import { ID_CAMBIAR, ID_CONFIRMAR, PedidosPorChatService } from '../orbi/atencion/pedidos';
 import { NotificationsService } from '../notifications/notifications.service';
+import { DisponibilidadService } from '../reservas/disponibilidad.service';
 import { AtencionDeOrbi, type CambiosComunes, type EstadoComun, type FotoEnviada, type Negocio } from '../orbi/atencion/atencion-de-orbi';
 import type { MensajeDeCliente, MensajeEntrante } from '../orbi/atencion/estado';
 import { MAX_CARACTERES_RESPUESTA, MENSAJE_DE_DERIVACION } from '../orbi/atencion/prompt';
@@ -49,8 +50,10 @@ export class WhatsappBotService extends AtencionDeOrbi<WhatsappBotConfig> {
     // Opcionales por compatibilidad con los specs anteriores; Nest los inyecta siempre (AtencionOrbiModule / NotificationsModule).
     @Optional() pedidos?: PedidosPorChatService,
     @Optional() notificaciones?: NotificationsService,
+    // Para atender un negocio de Turnos (horarios libres): viene de ReservasModule, que importa WhatsappModule.
+    @Optional() disponibilidad?: DisponibilidadService,
   ) {
-    super(prisma, config, storefront, llm, pedidos, notificaciones);
+    super(prisma, config, storefront, llm, pedidos, notificaciones, disponibilidad);
   }
 
   // ── Configuración del negocio (panel) ──────────────────────────────────────

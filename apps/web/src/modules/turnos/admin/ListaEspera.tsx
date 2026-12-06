@@ -17,10 +17,13 @@ const CSS = `
   .tu-esp-fila { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 0; border-top: 1px solid var(--color-border); }
   .tu-esp-fila:first-child { border-top: none; }
   .tu-esp-quien { flex: 1 1 220px; min-width: 0; }
-  .tu-esp-quien b { display: block; font-size: 14px; font-weight: 600; color: var(--color-text); }
-  .tu-esp-quien span { display: block; margin-top: 2px; font-size: 12.5px; color: var(--color-muted); }
+  /* Un nombre largo sin espacios (un email cargado como nombre) corta en vez de empujar el ancho a 390. */
+  .tu-esp-quien b { display: block; font-size: 14px; font-weight: 600; color: var(--color-text); overflow-wrap: anywhere; }
+  .tu-esp-quien span { display: block; margin-top: 2px; font-size: 12.5px; color: var(--color-muted); overflow-wrap: anywhere; }
   .tu-esp-acciones { display: flex; gap: 8px; flex-wrap: wrap; }
   .tu-esp-acciones .rv-btn { min-height: 40px; }
+  /* En celular, botones de 44 px de alto (lo mínimo para el dedo) y a lo ancho. */
+  @media (max-width: 768px) { .tu-esp-acciones { flex: 1 1 100%; } .tu-esp-acciones .rv-btn { min-height: 44px; flex: 1; } }
 `
 
 export default function ListaEspera({ esperas, recursos, puedeEditar, verContacto, onDarLugar, onQuitar }: {

@@ -111,6 +111,6 @@ describe('historial y lista de espera', () => {
     ])
     const { panel } = await import('@/lib/reservasApi/cliente')
     ;(panel as unknown as Record<string, unknown>).espera = espera
-    expect(await turnos.espera()).toEqual([{ id: 'e1', recursoId: 'rec1', dia: 1, inicio: 600, fin: 630, nombre: 'Ana', telefono: '11 0000-0101' }])
+    expect(await turnos.espera()).toEqual([{ id: 'e1', recursoId: 'rec1', dia: 1, inicio: 600, fin: 630, nombre: 'Ana', telefono: '11 0000-0101', conEmail: false }])
   })
 })

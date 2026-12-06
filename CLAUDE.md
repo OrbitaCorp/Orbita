@@ -58,12 +58,20 @@ negocio y `customer` en otro, con contraseñas distintas. Fuente de verdad:
 Cuando alguien pida "hacé commit y pusheá", "subilo", "metelo en producción" o similar, el objetivo
 es que quede **en producción**, no en un preview. Este orden, sin saltear pasos:
 
+0. **Sesiones, antes de empezar.** Si el cambio toca `apps/api/`, `gcloud auth print-access-token`
+   y `gh auth status`. Si gcloud pide reautenticarse, pedirle a la persona `gcloud auth login` **una
+   sola vez, en una sola terminal**, y esperar el "You are now logged in as…": dos a la vez se
+   pisan el puerto y fallan con "CSRF Warning! State not equal" (si se repite:
+   `gcloud auth login --no-browser`). Descubrirlo al final frena la publicación con todo listo.
 1. **Commitear en la rama de trabajo.** Antes, `git fetch origin` y, si `origin/main` avanzó,
    `git merge origin/main` y resolver conflictos. Typecheck (`tsc --noEmit` en `apps/web` y
-   `apps/api`) y tests unitarios de la API si se tocó `apps/api`.
+   `apps/api`) y tests unitarios de la API si se tocó `apps/api`. **Una sola corrida completa
+   sobre el commit final:** si ese mismo sha ya pasó (y el árbol está limpio), no se repite antes
+   del push; se vuelve a correr solo si el código cambió, también por un merge de `origin/main`
+   que trajo algo. Son unos 10 minutos cada vez, y después CI corre lo mismo.
 2. **Migraciones (`apps/api/prisma/migrations/`): dos bases, dos aplicaciones.** Ahora, en la rama,
    en **dev** (`cd apps/api && pnpm exec prisma migrate deploy`) y probar ahí. La de producción, en
-   el paso 5. Si es destructiva (borra o renombra), leer antes `DEPLOYMENT.md` § Rollback. Si el
+   el paso 4. Si es destructiva (borra o renombra), leer antes `DEPLOYMENT.md` § Rollback. Si el
    cambio toca algo que solo Postgres prueba (por ejemplo Orbi: acciones, cuota, historial),
    correr sus e2e contra dev (`DEPLOYMENT.md` § Correr los e2e contra dev; nunca contra producción).
 3. **Se pushea SOLO `main`; la rama de trabajo NO.** Vercel construye cada commit una sola vez: si
@@ -76,23 +84,29 @@ es que quede **en producción**, no en un preview. Este orden, sin saltear pasos
    Pushear la rama solo si lo piden explícitamente (para un PR, por ejemplo). Si ya se pusheó antes
    que `main`: `git commit --allow-empty -m "chore: forzar deploy de producción"` en `main` y
    pushearlo. (Staging no tiene este problema: `staging.sh` no pushea nada.)
-4. **Verificar que fue a producción y esperar CI verde.** "Vercel success" no alcanza (un preview
-   también da success):
+4. **Si se tocó `apps/api/src/` o `apps/api/prisma/`: la API, apenas se pushea, sin esperar a mano
+   al CI.**
+   - **Migraciones aditivas** (solo `CREATE TABLE`/`TYPE`/`INDEX`, `ADD COLUMN` que acepta null o
+     tiene `DEFAULT`): aplicarlas ya, mientras corre el CI, con `./deploy/prisma-prod.sh migrate
+     deploy` y confirmar con `migrate status`. La API vieja no las ve, así que no rompen nada
+     aunque el CI falle. **Las destructivas** (borran, renombran, cambian un tipo, `NOT NULL` sin
+     `DEFAULT`) esperan el CI verde y siguen `DEPLOYMENT.md` § Rollback (dos releases).
+   - Enseguida, `cd apps/api && ./deploy/deploy.sh`: su preflight espera solo a que el CI de ese sha
+     dé verde (hasta 15 minutos) y corta si da rojo, así que no hace falta esperarlo antes. Con
+     esto la API sale casi junto con el frontend.
+   - Verificar con `gcloud run services describe orbita-api --region southamerica-east1 --project
+     orbita-api-corp` que la revisión nueva tenga el 100% del tráfico.
+   - Si el storefront rompe sin un endpoint nuevo y ni esos minutos se toleran, la excepción es
+     desplegar la API primero, desde `main` ya pusheado, con `DEPLOY_SIN_PREFLIGHT=1` (lo corre una
+     persona; decirlo en el reporte).
+5. **Verificar que el frontend fue a producción y que el CI quedó verde** (en paralelo con el paso
+   4). "Vercel success" no alcanza (un preview también da success):
    ```
    gh api "repos/OrbitaCorp/Orbita/deployments?sha=<sha completo de main>" --jq '.[] | "\(.environment) \(.sha[0:5])"'
    gh api "repos/OrbitaCorp/Orbita/commits/<sha completo de main>/check-runs" --jq '.check_runs[] | "\(.name) \(.status) \(.conclusion)"'
    ```
    Tiene que decir `Production`, y `API — typecheck + tests` y `Web — typecheck` tienen que estar
    en `completed success` (`Web — lint (informativo)` puede fallar: no bloquea).
-5. **Si se tocó `apps/api/src/` o `apps/api/prisma/`: desplegar la API RECIÉN AHORA.** Si hay
-   migraciones: `./deploy/prisma-prod.sh migrate deploy` y confirmar con `migrate status`. Después
-   `cd apps/api && ./deploy/deploy.sh` (sin sesión de gcloud, pedir `! gcloud auth login`), y
-   verificar con `gcloud run services describe orbita-api --region southamerica-east1 --project
-   orbita-api-corp` que la revisión nueva tenga el 100% del tráfico. Con este orden el frontend
-   sale unos minutos antes que la API: si necesita un endpoint nuevo, correr `deploy.sh` apenas CI
-   dé verde. Si ni esa ventana se tolera (el storefront rompe sin el endpoint), la excepción es
-   desplegar la API primero, desde `main` ya pusheado, con `DEPLOY_SIN_PREFLIGHT=1` (lo corre una
-   persona; decirlo en el reporte).
 6. **Reportar:** sha en `main`, entorno del deployment de Vercel, CI, y si aplica la revisión de
    Cloud Run y si la migración quedó aplicada en **producción** (y en dev).
 

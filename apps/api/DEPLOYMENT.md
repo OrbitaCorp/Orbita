@@ -102,10 +102,12 @@ Desde el 2026-09-20 hay dos proyectos Supabase. El `.env` local de `apps/api` ap
 cd apps/api
 # 1. En dev, al escribir la migración (el .env es dev):
 pnpm exec prisma migrate deploy
-# 2. Con el cambio ya en main y CI verde, en PRODUCCIÓN:
+# 2. Con el cambio ya en main, en PRODUCCIÓN. Si es aditiva (CREATE, ADD COLUMN que acepta
+#    null o tiene DEFAULT), apenas se pushea, sin esperar el CI: la API vieja no la ve.
+#    Si es destructiva, con CI verde y siguiendo § Rollback (dos releases).
 ./deploy/prisma-prod.sh migrate deploy
 ./deploy/prisma-prod.sh migrate status      # tiene que decir "Database schema is up to date"
-# 3. Recién ahora:
+# 3. Enseguida (el preflight espera solo a que el CI de ese sha dé verde):
 ./deploy/deploy.sh
 ```
 
@@ -904,7 +906,7 @@ request como cualquier otra.
 | `nightly-subscriptions-maintenance` | 03:00 diario | `reconcileOverdueSubscriptions()` + `cleanupExpiredPendingSignups()` (antes eran 2 `@Cron` separados a las 3am/4am — se juntaron en 1 solo disparo, sin razón de negocio para separarlos). También sincroniza los costos de proveedores (`CostsService.syncAll()`) para la pantalla Costos del super admin |
 | `resumen-diario` | 22:00 diario | `resumenDiario()` |
 | `reporte-semanal` | 09:00 lunes | `reporteSemanal()` |
-| `instagram-cada-5-minutos` | cada 5 minutos | `instagramCada5Minutos()`: lanza las publicaciones de Instagram **programadas** (Difusión → Publicaciones) que ya llegaron a su hora, sigue avanzando las que se están procesando y modera los comentarios de los negocios que prendieron la moderación. También vence las reservas retenidas y **verifica solos los dominios propios pendientes** (`DomainsService.verificarPendientes()`: los pasa a activos apenas el DNS apunta y hay certificado, sin que el dueño toque "Verificar"; además CORS verifica en el momento el dominio por el que entra un visitante). **Es un 4º job: cuesta ~US$0.10/mes** (ver abajo). Sin este job, las publicaciones programadas no salen |
+| `instagram-cada-5-minutos` | cada 5 minutos | `instagramCada5Minutos()`: lanza las publicaciones de Instagram **programadas** (Difusión → Publicaciones) que ya llegaron a su hora, sigue avanzando las que se están procesando y modera los comentarios de los negocios que prendieron la moderación. También vence las reservas retenidas, **manda los recordatorios de reservas por email** (`ReservasRecordatoriosService`: a los negocios que lo eligieron, las horas antes que pusieron; una vez por reserva) y **verifica solos los dominios propios pendientes** (`DomainsService.verificarPendientes()`: los pasa a activos apenas el DNS apunta y hay certificado, sin que el dueño toque "Verificar"; además CORS verifica en el momento el dominio por el que entra un visitante). **Es un 4º job: cuesta ~US$0.10/mes** (ver abajo). Sin este job, las publicaciones programadas no salen |
 
 **Por qué son 3 jobs y no 4:** Cloud Scheduler regala **3 jobs gratis por
 proyecto/mes**; del 4to en adelante cobra **US$0.10/job/mes**. Consolidando
@@ -1033,6 +1035,14 @@ Business desde Mensajes → WhatsApp con el botón de Meta, sin pegar datos a ma
 - **Probar sin un número real:** cuenta sandbox desde el panel de Meta (WhatsApp → Testear integraciones) o el formulario
   manual («Conectala a mano» en la pantalla de conectar).
 - **Cobro:** en Embedded Signup cada cliente agrega su propio medio de pago en Meta y paga ahí sus conversaciones.
+- **Recordatorio de reservas por WhatsApp (plantillas):** cuando un negocio elige el recordatorio por WhatsApp, el panel
+  llama a `POST /whatsapp/plantillas/recordatorio` y la API crea en **su** cuenta de WhatsApp la plantilla
+  `orbita_recordatorio_turno` (o `_reserva` / `_clase`; categoría UTILITY, `es_AR`, botón con el enlace personal de la
+  reserva). Queda en la tabla `whatsapp_plantillas` (migración `20261203150000_whatsapp_plantillas`, antes de desplegar la
+  API). Meta la revisa: el disparo de cada 5 minutos le pregunta cómo va (`revisarPlantillasPendientes`), así que **no
+  hace falta suscribir el webhook de plantillas** en el panel de Meta. Con la plantilla aprobada, el mismo disparo manda
+  los recordatorios (`WhatsappRecordatoriosService`); mientras no lo está, o si el celular no se lee o Meta rechaza el
+  envío, salen por email. Cada mensaje lo cobra Meta a la cuenta del negocio.
 
 ## Troubleshooting — problemas ya resueltos (para no repetir la pelea)
 

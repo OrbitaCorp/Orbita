@@ -10,7 +10,14 @@
 import { useAuth } from '@/hooks/useAuth'
 import { sitio } from '@/lib/reservasApi/cliente'
 
-export interface CuentaCliente { id: string; nombre: string; email: string | null }
+export interface CuentaCliente {
+  id: string
+  /** El nombre de pila, para saludar. */
+  nombre: string
+  /** Nombre y apellido, para completar la reserva. */
+  nombreCompleto: string
+  email: string | null
+}
 
 /** La sesión de un cliente de este negocio: `undefined` mientras se averigua, `null` si no hay. */
 export function useCuenta(slug: string): CuentaCliente | null | undefined {
@@ -18,7 +25,19 @@ export function useCuenta(slug: string): CuentaCliente | null | undefined {
   if (status === 'loading') return undefined
   // La sesión del dueño, o la de un cliente de otro negocio, no es una cuenta de acá.
   if (user?.type !== 'customer' || user.business.subdomain !== slug) return null
-  return { id: user.customer.id, nombre: user.customer.firstName, email: user.customer.email }
+  const { id, firstName, lastName, email } = user.customer
+  return { id, nombre: firstName, nombreCompleto: [firstName, lastName].filter(Boolean).join(' ').trim(), email }
+}
+
+/**
+ * La reserva con sesión arranca con el nombre y el email de la cuenta. Solo completa lo vacío:
+ * lo que la persona ya escribió no se pisa (puede reservar para otra persona).
+ */
+export function completarConCuenta<T extends { nombre: string; email: string }>(datos: T, cuenta: { nombre: string; email: string | null } | null | undefined): T {
+  if (!cuenta) return datos
+  const nombre = datos.nombre.trim() ? datos.nombre : cuenta.nombre
+  const email = datos.email.trim() ? datos.email : (cuenta.email ?? '')
+  return nombre === datos.nombre && email === datos.email ? datos : { ...datos, nombre, email }
 }
 
 /** Ingresar (o crear la cuenta) y volver a `volverA`, que nunca lleva el token de un turno. */

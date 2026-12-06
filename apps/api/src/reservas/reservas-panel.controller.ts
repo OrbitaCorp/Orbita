@@ -13,7 +13,7 @@ import { CrearBloqueoDto, ListarBloqueosQueryDto, ListarCatalogoQueryDto, Upsert
 import { ModuloQueryDto } from './dto/comunes.dto';
 import {
   AnotarseEnEsperaDto, CambioDeEstadoDto, CancelarDto, CrearReservaPanelDto, DisponibilidadQueryDto, DisponibilidadRangoQueryDto, ListarEsperaQueryDto,
-  ListarReservasQueryDto, NotaInternaDto, RegistrarPagoDto, ReprogramarDto, ResumenQueryDto,
+  HistorialClienteQueryDto, ListarReservasQueryDto, NotaInternaDto, RegistrarPagoDto, ReprogramarDto, ResumenQueryDto,
 } from './dto/reservas.dto';
 import { configDto, esperaDto, recursoDto, reservaDto, servicioDto } from './reservas.types';
 
@@ -195,6 +195,22 @@ export class ReservasPanelController {
   resumen(@CurrentBusiness() ctx: AuthContext, @Query() q: ResumenQueryDto) {
     const m = assertMemberContext(ctx);
     return this.reservas.resumen(m.businessId, q.modulo, q.desde, q.hasta);
+  }
+
+  /** Quienes reservaron, con todo su historial (Clientes del panel de Turnos). Antes de `:id`: si no, "clientes" sería un id. */
+  @Get('clientes')
+  @RequirePermission('reservas.view')
+  clientes(@CurrentBusiness() ctx: AuthContext, @Query() q: ModuloQueryDto) {
+    const m = assertMemberContext(ctx);
+    return this.reservas.clientes(m.businessId, q.modulo);
+  }
+
+  /** Lo que reservó una persona, de lo más nuevo a lo más viejo (la ficha de un cliente). */
+  @Get('clientes/historial')
+  @RequirePermission('reservas.view')
+  async historialDeCliente(@CurrentBusiness() ctx: AuthContext, @Query() q: HistorialClienteQueryDto) {
+    const m = assertMemberContext(ctx);
+    return (await this.reservas.historialDeCliente(m.businessId, q.modulo, q.clave)).map((x) => reservaDto(x, { panel: true }));
   }
 
   @Get('espera')

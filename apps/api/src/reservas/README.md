@@ -112,7 +112,7 @@ decidir quién ve una reserva**. Para eso está `cuentaId`, que se escribe en un
 
 | Permiso | Rutas |
 |---|---|
-| `reservas.view` | `GET config`, `GET recursos`, `GET servicios`, `GET bloqueos`, `GET calendarios`, `GET disponibilidad[/rango|/noches]`, `GET /` (agenda, por `desde`/`hasta`/`recursoId`/`estado`/`q`; hasta 93 días por pedido, paginada con `page` y `limit` de hasta 500, en orden de `inicio` y de `id`), `GET :id` (con historial), `GET resumen` (cuántas hay por estado y la plata entre dos días; `porRecurso` trae lo mismo de cada recurso, con los minutos reservados y los abiertos sin lo bloqueado), `GET espera` (con `fecha`, los de ese día; sin `fecha`, los de hoy en adelante) |
+| `reservas.view` | `GET config`, `GET recursos`, `GET servicios`, `GET bloqueos`, `GET calendarios`, `GET disponibilidad[/rango|/noches]`, `GET /` (agenda, por `desde`/`hasta`/`recursoId`/`estado`/`q`; hasta 93 días por pedido, paginada con `page` y `limit` de hasta 500, en orden de `inicio` y de `id`), `GET :id` (con historial), `GET resumen` (cuántas hay por estado y la plata entre dos días; `porRecurso` trae lo mismo de cada recurso, con los minutos reservados y los abiertos sin lo bloqueado), `GET espera` (con `fecha`, los de ese día; sin `fecha`, los de hoy en adelante), `GET clientes` (quienes reservaron en el módulo con todo su historial: visitas, ausencias, última visita y lo pagado en lo atendido; la clave de cada uno es la del panel: la ficha, el teléfono, el email o la reserva sola; hasta 2000), `GET clientes/historial` (con `clave`, lo que reservó esa persona, de lo más nuevo a lo más viejo; hasta 300) |
 | `reservas.manage` | `POST /` (nace `CONFIRMADA` o `PENDIENTE`), `POST :id/confirmar|completar|ausente|cancelar|reprogramar|pago`, `PATCH :id/nota`, `POST espera` (el negocio anota a alguien en un horario lleno, hasta que empieza), `POST espera/:id/lugar` ("Darle el lugar": pasa a reserva confirmada si entra; 409 si no queda lugar; 400 si el horario ya empezó, está bloqueado o el recurso está pausado; repetirlo devuelve la misma reserva), `DELETE espera/:id` (409 si ya tomó su lugar), `POST|DELETE bloqueos` (cerrar un día es del día a día: lo hace un encargado), `POST calendarios/:id/sincronizar` |
 | `reservas.config` | `PUT config`, `POST|PUT|DELETE recursos` (editar y borrar cuidan lo reservado: ver arriba), `POST|PUT|DELETE servicios`, `POST calendarios`, `DELETE calendarios/:id` (y el `precio` a mano al crear) |
 
@@ -174,8 +174,14 @@ Cada módulo tiene que servir en su sitio la ruta de "mi reserva" (`RUTA_MI_RESE
 - No cobra: la seña y el pago se **registran** (`POST :id/pago`); el cobro online con Mercado Pago
   y la devolución automática quedan para después (hoy "DEVUELTA" es un aviso al negocio).
 - No avisa por WhatsApp ni en la campanita del panel: solo email (`sendCustomEmail`, en STUB en
-  local). Los recordatorios del día anterior tampoco: van colgados del cron de las 22 h cuando se
-  hagan.
+  local).
+- El **recordatorio** de antes sale solo por email, si el negocio lo eligió en la config
+  (`recordatorioCanal` = `EMAIL`, `recordatorioHoras` de 1 a 72; por defecto `NINGUNO`, y un alta
+  nueva de Turnos arranca con `EMAIL`). Lo manda `ReservasRecordatoriosService` desde el disparo de
+  cada 5 minutos: una vez por reserva confirmada con email (`recordatorioEnviadoEn`), y otra vez si
+  se reprograma. `WHATSAPP` pide la cuenta de WhatsApp conectada y lo manda `WhatsappRecordatoriosService`
+  (`whatsapp/`) con una plantilla que Meta aprueba en la cuenta del negocio; si no está aprobada o el
+  celular no se lee, sale por email.
 - No crea negocios de Turnos/Alquileres/Gimnasio: el alta real los muestra como "Próximamente".
   La config se crea desde el panel (`PUT config`).
 

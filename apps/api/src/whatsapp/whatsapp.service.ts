@@ -19,6 +19,11 @@ import { ConnectWhatsappDto } from './dto/connect-whatsapp.dto';
 import { WhatsappRuteoService } from './whatsapp-ruteo.service';
 import type { EmbeddedSignupDto } from './dto/embedded-signup.dto';
 import { WhatsappMediosService } from './whatsapp-medios.service';
+import type { ReservaModulo } from '@prisma/client';
+import { EN_REVISION, IDIOMA, nombreRecordatorio, plantillaRecordatorio } from './plantillas';
+
+/** Cómo va la plantilla de recordatorio de un negocio en Meta. */
+export interface EstadoPlantilla { estado: string; motivo: string | null }
 
 // WhatsApp Business (Cloud API de Meta) dentro de la bandeja de Mensajes.
 //
@@ -747,6 +752,113 @@ export class WhatsappService {
         throw new ConflictException('La conexión con WhatsApp venció o fue revocada. Volvé a conectar tu cuenta: tres puntitos de la lista de chats → Administrar la cuenta conectada.');
       }
       const sin9 = /^549(\d{10})$/.exec(waId);
+      if (sin9 && e instanceof GraphError && e.code === ERR_DESTINATARIO_NO_PERMITIDO) res = await enviar(`54${sin9[1]}`);
+      else throw e;
+    }
+    const id = res.messages?.[0]?.id;
+    if (!id) throw new BadGatewayException('WhatsApp no confirmó el envío');
+    return id;
+  }
+
+  // ── Plantillas (mensajes fuera de las 24 h) ──────────────────────────────
+
+  /** La plantilla de recordatorio del módulo en la cuenta conectada, o null si todavía no se creó (o no hay cuenta). */
+  async estadoPlantillaRecordatorio(businessId: string, modulo: ReservaModulo): Promise<EstadoPlantilla | null> {
+    const c = await this.prisma.whatsappConnection.findUnique({ where: { businessId }, select: { wabaId: true, status: true } });
+    if (!c || c.status !== 'ACTIVE') return null;
+    const p = await this.prisma.whatsappPlantilla.findUnique({
+      where: { businessId_wabaId_nombre: { businessId, wabaId: c.wabaId, nombre: nombreRecordatorio(modulo) } },
+      select: { estado: true, motivo: true },
+    });
+    return p ?? null;
+  }
+
+  /**
+   * Crea en la cuenta de WhatsApp del negocio la plantilla de recordatorio del módulo, si todavía no está, y devuelve
+   * cómo va. Meta la revisa (suele tardar minutos): el disparo de cada 5 minutos pregunta hasta que la aprueba o la
+   * rechaza (revisarPlantillasPendientes). Si Meta ya la tenía (la creó antes otra conexión de la misma cuenta), se
+   * toma esa.
+   */
+  async asegurarPlantillaRecordatorio(businessId: string, modulo: ReservaModulo): Promise<EstadoPlantilla> {
+    // Primero si hay conexión (sin descifrar nada): sin cuenta, la respuesta es la misma en cualquier entorno.
+    const conexion = await this.prisma.whatsappConnection.findUnique({ where: { businessId }, select: { status: true } });
+    const cred = conexion?.status === 'ACTIVE' ? await this.credenciales(businessId) : null;
+    if (!cred) throw new BadRequestException('Conectá tu WhatsApp Business primero.');
+    const nombre = nombreRecordatorio(modulo);
+    const donde = { businessId_wabaId_nombre: { businessId, wabaId: cred.waba_id, nombre } };
+    const ya = await this.prisma.whatsappPlantilla.findUnique({ where: donde, select: { estado: true, motivo: true } });
+    if (ya && ya.estado !== 'REJECTED') return ya;
+    const negocio = await this.prisma.business.findUnique({ where: { id: businessId }, select: { subdomain: true } });
+    if (!negocio) throw new NotFoundException('Negocio no encontrado');
+
+    let creada: { id?: string; status?: string };
+    try {
+      creada = await this.graphCall(`/${cred.waba_id}/message_templates`, cred.access_token, { method: 'POST', body: JSON.stringify(plantillaRecordatorio(modulo, negocio.subdomain)) });
+    } catch (e) {
+      // Ya existía en la cuenta (otra conexión anterior la creó): se busca por nombre.
+      const existente = await this.plantillaPorNombre(cred.waba_id, cred.access_token, nombre).catch(() => null);
+      if (!existente) throw e;
+      creada = existente;
+    }
+    const estado = creada.status ?? 'PENDING';
+    const fila = { metaId: creada.id ?? null, estado, motivo: null, idioma: IDIOMA, revisadaEn: new Date() };
+    await this.prisma.whatsappPlantilla.upsert({ where: donde, create: { businessId, wabaId: cred.waba_id, nombre, ...fila }, update: fila });
+    return { estado, motivo: null };
+  }
+
+  private async plantillaPorNombre(wabaId: string, token: string, nombre: string): Promise<{ id?: string; status?: string; rejected_reason?: string } | null> {
+    const r = await this.graphCall<{ data?: { id?: string; name?: string; status?: string; rejected_reason?: string; language?: string }[] }>(
+      `/${wabaId}/message_templates?name=${encodeURIComponent(nombre)}&fields=id,name,status,rejected_reason,language`, token, { method: 'GET' });
+    return r.data?.find((p) => p.name === nombre && (!p.language || p.language === IDIOMA)) ?? null;
+  }
+
+  /**
+   * Pregunta a Meta cómo van las plantillas que todavía están en revisión (de todos los negocios: lo llama el disparo
+   * de cada 5 minutos). Así no hace falta suscribir el webhook de plantillas en el panel de Meta. Si una falla, sigue.
+   */
+  async revisarPlantillasPendientes(ahora = new Date()): Promise<{ revisadas: number; cambiaron: number }> {
+    const pendientes = await this.prisma.whatsappPlantilla.findMany({
+      where: { estado: { in: [...EN_REVISION] } },
+      select: { id: true, businessId: true, wabaId: true, nombre: true, metaId: true, estado: true },
+      take: 50,
+    });
+    let cambiaron = 0;
+    for (const p of pendientes) {
+      try {
+        const cred = await this.credenciales(p.businessId);
+        // Desconectó, o conectó otra cuenta: esta plantilla ya no se usa.
+        if (!cred || cred.waba_id !== p.wabaId) continue;
+        const meta = p.metaId
+          ? await this.graphCall<{ status?: string; rejected_reason?: string }>(`/${p.metaId}?fields=status,rejected_reason`, cred.access_token, { method: 'GET' })
+          : await this.plantillaPorNombre(p.wabaId, cred.access_token, p.nombre);
+        const estado = meta?.status ?? p.estado;
+        const motivo = meta?.rejected_reason && meta.rejected_reason !== 'NONE' ? meta.rejected_reason.slice(0, 300) : null;
+        await this.prisma.whatsappPlantilla.update({ where: { id: p.id }, data: { estado, motivo, revisadaEn: ahora } });
+        if (estado !== p.estado) cambiaron++;
+      } catch (e) {
+        this.logger.warn(`Plantilla de WhatsApp ${p.nombre} (${p.businessId}): no se pudo revisar — ${describeError(e)}`);
+      }
+    }
+    return { revisadas: pendientes.length, cambiaron };
+  }
+
+  /**
+   * Manda un mensaje con una plantilla aprobada a un número (549…). No mira la ventana de 24 h: es para lo que la
+   * plantilla permite (un recordatorio). Devuelve el id del mensaje en Meta; si Meta lo rechaza, tira el error.
+   */
+  async enviarPlantilla(businessId: string, numero: string, nombre: string, componentes: unknown[]): Promise<string> {
+    const cred = await this.credenciales(businessId);
+    if (!cred) throw new BadRequestException('WhatsApp no está conectado');
+    const enviar = (to: string) => this.graphCall<{ messages?: { id: string }[] }>(`/${cred.phone_number_id}/messages`, cred.access_token, {
+      method: 'POST',
+      body: JSON.stringify({ messaging_product: 'whatsapp', recipient_type: 'individual', to, type: 'template', template: { name: nombre, language: { code: IDIOMA }, components: componentes } }),
+    });
+    let res: { messages?: { id: string }[] };
+    try {
+      res = await enviar(numero);
+    } catch (e) {
+      // Igual que en enviarCarga: un número de prueba que tiene en su lista el 54… sin el 9.
+      const sin9 = /^549(\d{10})$/.exec(numero);
       if (sin9 && e instanceof GraphError && e.code === ERR_DESTINATARIO_NO_PERMITIDO) res = await enviar(`54${sin9[1]}`);
       else throw e;
     }

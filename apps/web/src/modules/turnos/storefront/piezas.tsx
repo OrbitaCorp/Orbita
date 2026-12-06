@@ -69,6 +69,8 @@ export interface SitioDelNegocio {
   ahora: number
   /** Con la sesión de un cliente de este negocio: guarda un turno en su cuenta (true si quedó). Sin sesión no está. */
   guardarTurno?: (token: string) => Promise<boolean>
+  /** Con sesión: el nombre y el email de la cuenta, para completar la reserva. Sin sesión no está. */
+  cliente?: { nombre: string; email: string | null }
 }
 
 const SitioRealCtx = createContext<SitioDelNegocio | null>(null)

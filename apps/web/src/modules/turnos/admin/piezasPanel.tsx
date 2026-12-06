@@ -10,12 +10,13 @@
 // del kit que ya trae su hover y su foco.
 import { useId, useState, type ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
-import { ArrowLeft, Copy, Check, CheckCheck, Clock3, Search, Send, Share2, Trash2, PhoneOff, Sun, Sunset, CalendarX } from 'lucide-react'
+import { ArrowLeft, Copy, Check, CheckCheck, Clock3, Search, Send, Share2, Trash2, PhoneOff, Sun, Sunset, CalendarX, MessageCircle } from 'lucide-react'
 import { Modal } from '@/design-system/reservas/piezas'
 import { DIAS, DIAS_CORTOS, horaTxt, type Recurso, type Turno } from '@/modules/turnos/datos'
 import { AHORA, MEDIAS_HORAS, diasAbiertos, diasTxt, errorJornada, hhmm, jornadaDe, jornadaTxt, tramosDe, type Bloque, type Jornada, type Semana, type Tramo } from '@/modules/turnos/horario'
 import { Segmentado } from './configuracion/ui'
 import { copiar, fechaDe, indiceDia, type Avisar, type GrupoLibres, type MensajeWA } from '../datos/agenda'
+import { enlaceWhatsApp, numeroWhatsApp } from '../datos/mensajes'
 
 export const CSS_PIEZAS_PANEL = `
   .tu-error { display: flex; align-items: center; gap: 6px; margin: -8px 0 14px; font-size: 12.5px; font-weight: 500; color: var(--color-error); }
@@ -375,8 +376,13 @@ const iniciales = (nombre: string) => nombre.split(' ').filter(Boolean).slice(0,
  * teléfono: los de la demo son inventados y podrían ser de alguien real.
  * Sin `para` es un mensaje para compartir (los huecos del día): abre el menú
  * de compartir del equipo y, si el navegador no lo tiene, lo copia.
+ *
+ * En un negocio real (`real`, 07/12), a una persona se le escribe de verdad:
+ * "Abrir WhatsApp" abre WhatsApp con su número y el texto, y lo manda el
+ * dueño desde su WhatsApp. Si el número no se puede leer, WhatsApp se abre
+ * igual y el dueño elige el contacto: mejor eso que escribirle a otro.
  */
-export function MensajeWhatsApp({ mensaje, onCerrar, avisar }: { mensaje: MensajeWA; onCerrar: () => void; avisar: Avisar }) {
+export function MensajeWhatsApp({ mensaje, onCerrar, avisar, real = false }: { mensaje: MensajeWA; onCerrar: () => void; avisar: Avisar; real?: boolean }) {
   const [texto, setTexto] = useState(mensaje.texto)
   // null: todavía no se copió; false: el navegador no dejó copiar.
   const [copiado, setCopiado] = useState<boolean | null>(null)
@@ -385,6 +391,13 @@ export function MensajeWhatsApp({ mensaje, onCerrar, avisar }: { mensaje: Mensaj
   const persona = mensaje.para
   const vacio = !texto.trim()
   const sinTelefono = !!persona && !mensaje.telefono
+  // Con un teléfono que no se puede pasar a WhatsApp, se abre para elegir el contacto.
+  const sinNumero = real && !!persona && !!mensaje.telefono && !numeroWhatsApp(mensaje.telefono)
+  const abrirWhatsApp = () => {
+    window.open(enlaceWhatsApp(mensaje.telefono, texto), '_blank', 'noopener,noreferrer')
+    avisar('WhatsApp abierto', `El mensaje para ${persona?.split(' ')[0] ?? ''} está listo: lo mandás desde WhatsApp.`)
+    onCerrar()
+  }
 
   const copiarTexto = async () => setCopiado(await copiar(texto))
   const compartirTexto = () => {
@@ -399,7 +412,9 @@ export function MensajeWhatsApp({ mensaje, onCerrar, avisar }: { mensaje: Mensaj
     ? <button type="button" onClick={onCerrar} className="rv-btn rv-btn--primario"><Check size={16} /> Listo</button>
     : <>
       <button type="button" onClick={copiarTexto} disabled={vacio} className="rv-btn">{copiado ? <Check size={16} /> : <Copy size={16} />} {copiado ? 'Copiado' : 'Copiar'}</button>
-      {persona
+      {persona && real
+        ? <button type="button" onClick={abrirWhatsApp} disabled={vacio} className="rv-btn rv-btn--primario"><MessageCircle size={16} /> Abrir WhatsApp</button>
+        : persona
         ? <button type="button" onClick={() => setEnviado(true)} disabled={vacio || sinTelefono} className="rv-btn rv-btn--primario"><Send size={16} /> Enviar</button>
         : <button type="button" onClick={compartirTexto} disabled={vacio} className="rv-btn rv-btn--primario"><Share2 size={16} /> Compartir</button>}
     </>
@@ -441,13 +456,19 @@ export function MensajeWhatsApp({ mensaje, onCerrar, avisar }: { mensaje: Mensaj
           {sinTelefono && (
             <div role="status" className="rv-nota rv-nota--aviso" style={{ marginBottom: 14 }}>
               <PhoneOff size={15} aria-hidden />
-              <span>{persona} no tiene un teléfono cargado. Copiá el mensaje y mandáselo por otro lado.</span>
+              <span>{persona} no tiene un teléfono cargado. {real ? 'WhatsApp se abre para que elijas el contacto, o copiá el mensaje.' : 'Copiá el mensaje y mandáselo por otro lado.'}</span>
+            </div>
+          )}
+          {sinNumero && (
+            <div role="status" className="rv-nota rv-nota--aviso" style={{ marginBottom: 14 }}>
+              <PhoneOff size={15} aria-hidden />
+              <span>No pudimos leer el número <span className="rv-num">{mensaje.telefono}</span> para WhatsApp: se abre para que elijas el contacto.</span>
             </div>
           )}
           <div className="rv-campo">
             <label htmlFor={idTexto}>Mensaje{persona ? ` para ${persona.split(' ')[0]}` : ''}</label>
             <textarea id={idTexto} className="rv-textarea" rows={6} value={texto} onChange={e => { setTexto(e.target.value); setCopiado(null) }} style={{ minHeight: 140 }} />
-            <span className="rv-ayuda">{persona ? 'Podés cambiar el texto antes de mandarlo. En la demo el envío es de mentira: no le llega a nadie.' : 'Podés cambiar el texto antes de compartirlo.'}</span>
+            <span className="rv-ayuda">{persona ? (real ? 'Podés cambiar el texto antes de abrir WhatsApp. Lo mandás vos, desde tu WhatsApp.' : 'Podés cambiar el texto antes de mandarlo. En la demo el envío es de mentira: no le llega a nadie.') : 'Podés cambiar el texto antes de compartirlo.'}</span>
           </div>
           {copiado === true && <p role="status" className="rv-ayuda" style={{ display: 'flex', alignItems: 'center', gap: 6, margin: '10px 0 0', color: 'var(--chip-success-fg)', fontWeight: 500 }}><Check size={13} /> Copiado: pegalo en el chat que quieras.</p>}
           {copiado === false && <div style={{ marginTop: 18 }}><ErrorCampo>No se pudo copiar. Seleccioná el texto y copialo a mano.</ErrorCampo></div>}

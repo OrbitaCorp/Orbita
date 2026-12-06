@@ -29,7 +29,8 @@ describe('alta de Turnos', () => {
     const { service, tx } = armar();
     await expect(service.sembrarTurnos('b1', 'm1', alta())).resolves.toEqual({ creado: true });
     expect(tx.reservaConfig.create).toHaveBeenCalledWith({
-      data: { businessId: 'b1', modulo: 'TURNOS', activo: true, horario: alta().horario, senaPorcentaje: 30 },
+      // El recordatorio por email arranca prendido en un negocio nuevo (03/12).
+      data: { businessId: 'b1', modulo: 'TURNOS', activo: true, recordatorioCanal: 'EMAIL', horario: alta().horario, senaPorcentaje: 30 },
     });
     expect(tx.reservaRecurso.create).toHaveBeenCalledWith({
       data: {

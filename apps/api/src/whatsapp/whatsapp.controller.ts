@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Patch, Post, Query } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { Roles } from '../common/decorators/roles.decorator';
 import { CurrentBusiness } from '../common/decorators/current-business.decorator';
@@ -8,6 +8,7 @@ import { WhatsappService } from './whatsapp.service';
 import { ConnectWhatsappDto } from './dto/connect-whatsapp.dto';
 import { EmbeddedSignupDto } from './dto/embedded-signup.dto';
 import { UpdateWhatsappBotDto } from './dto/update-whatsapp-bot.dto';
+import { PlantillaRecordatorioDto } from './dto/plantilla-recordatorio.dto';
 import { WhatsappBotService } from './whatsapp-bot.service';
 
 // Conexión de WhatsApp del negocio, desde el panel. Conectar y desconectar son
@@ -61,6 +62,24 @@ export class WhatsappController {
     const { businessId } = assertMemberContext(ctx);
     await this.whatsapp.asegurarHabilitado(businessId);
     return this.bot.guardar(businessId, dto);
+  }
+
+  // La plantilla del recordatorio de reservas en la cuenta conectada: cómo va (null si no se creó) y crearla.
+  @Get('plantillas/recordatorio')
+  @Roles('owner', 'admin')
+  async plantillaRecordatorio(@CurrentBusiness() ctx: AuthContext, @Query() q: PlantillaRecordatorioDto) {
+    const { businessId } = assertMemberContext(ctx);
+    await this.whatsapp.asegurarHabilitado(businessId);
+    return { plantilla: await this.whatsapp.estadoPlantillaRecordatorio(businessId, q.modulo) };
+  }
+
+  @Post('plantillas/recordatorio')
+  @Roles('owner', 'admin')
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  async crearPlantillaRecordatorio(@CurrentBusiness() ctx: AuthContext, @Body() dto: PlantillaRecordatorioDto) {
+    const { businessId } = assertMemberContext(ctx);
+    await this.whatsapp.asegurarHabilitado(businessId);
+    return { plantilla: await this.whatsapp.asegurarPlantillaRecordatorio(businessId, dto.modulo) };
   }
 
   @Delete('connection')

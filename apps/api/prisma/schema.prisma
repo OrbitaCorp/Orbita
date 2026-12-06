@@ -105,6 +105,7 @@ model Business {
   payments             Payment[]
   mpCredentials        MpCredentials?
   whatsappConnection   WhatsappConnection?
+  whatsappPlantillas WhatsappPlantilla[]
   whatsappBotConfig    WhatsappBotConfig?
   whatsappBotTurns     WhatsappBotTurn[]
   instagramConnection  InstagramConnection?
@@ -1817,6 +1818,30 @@ enum InstagramEarlyAccessStatus {
 // Conexión de un negocio con WhatsApp Business (Cloud API de Meta). Una por
 // negocio. `accessToken` va CIFRADO con pgp_sym_encrypt (mismo criterio que
 // MpCredentials): el texto plano solo existe dentro de la query.
+/// Una plantilla de mensaje que Órbita creó en la cuenta de WhatsApp Business de un negocio (Meta la revisa).
+/// Por ahora, la del recordatorio de una reserva (whatsapp/plantillas.ts). Por cuenta: otra cuenta, otra plantilla.
+model WhatsappPlantilla {
+  id         String    @id @default(uuid())
+  businessId String    @map("business_id")
+  wabaId     String    @map("waba_id")
+  nombre     String    @db.VarChar(100)
+  idioma     String    @db.VarChar(10)
+  /// El id de la plantilla en Meta (con él se pregunta cómo va la revisión).
+  metaId     String?   @map("meta_id")
+  /// El estado de Meta tal cual: PENDING, APPROVED, REJECTED, PAUSED, DISABLED…
+  estado     String    @db.VarChar(30)
+  motivo     String?   @db.VarChar(300)
+  revisadaEn DateTime? @map("revisada_en")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  business Business @relation(fields: [businessId], references: [id])
+
+  @@unique([businessId, wabaId, nombre])
+  @@index([estado])
+  @@map("whatsapp_plantillas")
+}
+
 model WhatsappConnection {
   id            String                   @id @default(uuid())
   businessId    String                   @unique @map("business_id")
@@ -3991,6 +4016,12 @@ model MarketingVideoComentario {
 // - Toda transición de estado es compare-and-set sobre (id, businessId,
 //   estado actual, version): la segunda de dos acciones simultáneas recibe 409.
 
+enum ReservaRecordatorioCanal {
+  NINGUNO
+  EMAIL
+  WHATSAPP
+}
+
 enum ReservaModulo {
   TURNOS
   ALQUILERES
@@ -4076,6 +4107,10 @@ model ReservaConfig {
   /// Horario semanal por defecto de los recursos sin horario propio:
   /// { "1": [[540, 780], [900, 1200]], … } con 0 = domingo y minutos desde las 00:00 de Argentina.
   horario                   Json
+  /// Recordatorio automático antes de cada reserva confirmada: por dónde sale (NINGUNO = no se manda) y cuántas horas antes.
+  /// WHATSAPP todavía no se puede elegir (la API lo rechaza): necesita la cuenta de WhatsApp del negocio y plantillas aprobadas.
+  recordatorioCanal         ReservaRecordatorioCanal @default(NINGUNO) @map("recordatorio_canal")
+  recordatorioHoras         Int                      @default(24) @map("recordatorio_horas")
   /// Lo propio de cada módulo que el motor no interpreta (formas de pago, plantillas de mensajes…).
   /// Lo que esté adentro de `publico` es lo único que ve el sitio: { "publico": { "alias": "…" } }.
   datos                     Json?
@@ -4218,6 +4253,8 @@ model Reserva {
   canceladaPor      ReservaActor? @map("cancelada_por")
   motivoCancelacion String?       @map("motivo_cancelacion") @db.VarChar(300)
   reprogramaciones  Int           @default(0)
+  /// Cuándo salió el recordatorio automático (ReservasRecordatoriosService). Al reprogramar vuelve a null.
+  recordatorioEnviadoEn DateTime? @map("recordatorio_enviado_en")
 
   /// La manda quien reserva (un uuid por intento): repetir el pedido devuelve la misma reserva.
   claveIdempotencia String?  @map("clave_idempotencia") @db.VarChar(80)
@@ -4241,6 +4278,7 @@ model Reserva {
   @@index([estado, retenidaHasta])
   @@index([clienteId])
   @@index([cuentaId, inicio])
+  @@index([estado, inicio])
   @@map("reservas")
 }
 

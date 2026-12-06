@@ -10,6 +10,8 @@ export type Origen = 'TIENDA' | 'PANEL'
 export type Actor = 'CLIENTE' | 'NEGOCIO' | 'SISTEMA'
 export type Confirmacion = 'AUTOMATICA' | 'MANUAL'
 export type EstadoEspera = 'ESPERANDO' | 'TOMADA' | 'CANCELADA'
+/** Por dónde sale el recordatorio automático. WHATSAPP todavía no se puede elegir (la API lo rechaza). */
+export type CanalRecordatorio = 'NINGUNO' | 'EMAIL' | 'WHATSAPP'
 export type MetodoDePago = 'EFECTIVO' | 'TRANSFERENCIA' | 'TARJETA' | 'MERCADOPAGO' | 'OTRO'
 export type SenaAlCancelar = 'DEVUELTA' | 'PERDIDA' | 'SIN_SENA'
 
@@ -51,6 +53,9 @@ export interface Config {
   horario: HorarioSemanal
   /** Lo propio de cada módulo: el motor lo guarda sin interpretar. Lo que esté en `publico` lo ve el sitio. */
   datos?: Record<string, unknown> | null
+  /** El recordatorio automático antes de cada reserva confirmada. Opcional: una API anterior no lo manda. */
+  recordatorioCanal?: CanalRecordatorio
+  recordatorioHoras?: number
 }
 
 /** Lo que el sitio público ve de la config. */
@@ -307,6 +312,21 @@ export interface ResumenRecurso {
   /** Minutos abiertos en esos días, sin lo bloqueado. null: no se mide por tiempo (clase, alojamiento) o ya no está activo. */
   minutosAbiertos: number | null
   porEstado: Partial<Record<Estado, ResumenEstado>>
+}
+
+/**
+ * Una persona que reservó, con todo su historial en el módulo (GET /reservas/clientes). La clave es
+ * la misma con la que el panel junta sus reservas (clienteKey en modules/turnos/datos/origen/mapear.ts).
+ */
+export interface ClienteReservas {
+  clave: string
+  nombre: string
+  telefono: string | null
+  visitas: number
+  ausencias: number
+  /** AAAA-MM-DD de la última atendida. */
+  ultimaVisita: string | null
+  gastado: number
 }
 
 export interface Resumen {

@@ -183,6 +183,8 @@ const F28N = '2026-11-28'
 const F30N = '2026-11-30'
 // Martes 01/12: canchas C3 (precios por horario) y las fotos.
 const F01D = '2026-12-01'
+const F03D = '2026-12-03'
+const F05D = '2026-12-05'
 
 export const ENTRADAS: Entrada[] = [
   // ─── Transversal · la sección Módulos ───────────────────────────────────────
@@ -4629,7 +4631,7 @@ ${comoQuedo('alquileres', ['Precios por horario, en el panel real · 1280', 'can
 **Lo que queda:**
 
 - **Los turnos que carga el negocio y los de la lista de espera** no aparecen solos: se guardan desde el enlace personal. Para eso, el cliente tiene que haberlo recibido (por email).
-- **El formulario de reserva** todavía no se completa con los datos de la cuenta.
+- **El formulario de reserva** todavía no se completa con los datos de la cuenta: resuelto el 05/12 (entrada "reserva-con-cuenta-y-resumen-al-dia").
 - **Los beneficios de la cuenta** (sellos, bienvenida) siguen siendo de la demo.`,
     archivos: [
       'apps/api/src/reservas/reservas.service.ts:297',
@@ -4684,7 +4686,7 @@ ${comoQuedo('alquileres', ['Precios por horario, en el panel real · 1280', 'can
 
 **Lo que queda:**
 
-- **Con el Resumen abierto y sin tocar nada,** no se actualiza solo: hay que hacer un cambio o volver a entrar.
+- **Con el Resumen abierto y sin tocar nada,** no se actualiza solo: hay que hacer un cambio o volver a entrar. Resuelto el 05/12 (entrada "reserva-con-cuenta-y-resumen-al-dia").
 - **Una agenda con horas distintas según el día:** la API las respeta, pero el panel maneja un solo horario por agenda, así que los huecos pueden no ser exactos.
 - **Los ingresos son estimados** (lo que valen los turnos). Lo cobrado va en Ganancias, el 09/12.`,
     archivos: [
@@ -4702,6 +4704,480 @@ ${comoQuedo('alquileres', ['Precios por horario, en el panel real · 1280', 'can
       'apps/api/src/reservas/dominio/ocupacion.spec.ts:10',
       'apps/web/src/modules/turnos/datos/__tests__/resumen.test.ts:64',
       'apps/web/src/modules/turnos/admin/__tests__/resumen.test.ts:33',
+    ],
+  }),
+  entrada({
+    modulo: 'turnos', fecha: F03D, slug: 'sin-restos-de-la-demo', tipo: 'tarea', quien: 'Mateo',
+    titulo: 'Las secciones conectadas del panel ya no muestran nada de la demo',
+    foco: 'En un negocio real, Reglas de reserva, Pagos, los avisos de cada turno, la campanita y los servicios pausados ya no toman datos del navegador de la demo ni prometen lo que el negocio no tiene (cobro con Mercado Pago, avisos por WhatsApp, recordatorios, beneficios de cuenta). Lo que sigue siendo demo está en secciones sin conectar, anotado abajo.',
+    que: `Tarea del 03/12 del plan. Sin cambios en la API.
+
+**Lo que tenía de la demo un negocio real, y cómo queda:**
+
+- **Reglas de reserva:**
+  - Lo que el negocio nunca guardó (la política de cancelación, la cuenta) se completaba con lo que hubiera quedado en ese navegador desde la demo. Ahora toma los valores de fábrica.
+  - El ejemplo de la seña y la vista previa usaban un servicio y unos días de ejemplo. Ahora usan sus servicios y la fecha de hoy.
+  - Ya no promete lo que no tiene: la seña "se coordina con el negocio" en lugar de pagarse con Mercado Pago, la confirmación manual llega "por email" en lugar de por WhatsApp, y se cambia desde el email de confirmación porque todavía no hay recordatorios.
+  - La tarjeta de cuenta y beneficios (bienvenida, sellos, promos) pasa a decir lo que hay: se reserva sin registrarse, y quien quiera usa la cuenta de la tienda y ve sus turnos en "Mis turnos".
+  - El texto de la política para copiar dice lo mismo.
+- **Pagos:** quedan las señas por cobrar, que son reales. Mercado Pago "conectado", los medios de pago y un CBU de ejemplo eran de la demo y no se guardaban; en su lugar se explica cómo se cobra hoy. El cobro online lo decide Ale.
+- **"Le avisamos a…":** al confirmar, mover, cancelar o dar un lugar de la lista de espera, el panel decía que se le avisó al cliente. La API avisa solo por email, y solo si lo dejó. Ahora el aviso dice cuál de los dos casos es ("Le avisamos por email" o "No dejó email: avisale vos").
+- **La campanita** decía "Turno nuevo" por cualquier turno tocado en el panel (confirmado, movido). Ahora solo por los que se dieron ahí: a mano o desde la lista de espera.
+- **Servicios pausados:** si en ese navegador se había pausado un servicio de la demo con el mismo nombre, el panel real lo mostraba pausado. Ahora eso es solo de la demo.
+
+**La demo no cambia.** Sigue igual, con sus datos de ejemplo.
+
+**Probado:**
+
+- **Unitarios:** 6 nuevos. Dibujan Reglas y Pagos como los ve un negocio real y como los ve la demo, y prueban que cada turno y cada persona en espera digan si dejaron email. Se actualizaron 2 que ya existían.
+- **Revisión:** tipos y ESLint de \`modules/turnos\` sin errores. Quedan 14 avisos por usar \`<img>\`.
+- **Falta verlo en el navegador.**
+
+**Lo que sigue siendo demo en un negocio real** (secciones sin conectar todavía):
+
+- **Para esta semana y la que viene:** Recordatorios y mensajes (07/12; el WhatsApp se simula), Ganancias (09/12; cálculos en el panel) y Clientes (10/12; la ficha se arma con las reservas, pero lo que se agrega a mano no se guarda).
+- **Configuración:** Negocio, Apariencia, Dominio y Suscripción no guardan en el negocio. Sus avisos dicen "Demo".
+- **Avanzado:** usa el negocio de la demo.
+- **Equipo:** los roles, cómo cobra cada uno y la invitación esperan las cuentas del equipo.
+- **Reglas → Datos del paciente** (DNI, obra social): se guarda, pero el sitio todavía no los pide.`,
+    archivos: [
+      'apps/web/src/modules/turnos/admin/configuracion/Reservas.tsx:23',
+      'apps/web/src/modules/turnos/admin/configuracion/Pagos.tsx:7',
+      'apps/web/src/modules/turnos/admin/PanelTurnos.tsx:322',
+      'apps/web/src/modules/turnos/admin/PanelTurnos.tsx:145',
+      'apps/web/src/modules/turnos/admin/PanelTurnos.tsx:188',
+      'apps/web/src/modules/turnos/datos/negocio.ts:220',
+      'apps/web/src/modules/turnos/datos/origen/mapear.ts:411',
+      'apps/web/src/modules/turnos/admin/__tests__/sinDemo.test.ts:18',
+    ],
+  }),
+  entrada({
+    modulo: 'turnos', fecha: F03D, slug: 'oscuro-y-390', tipo: 'tarea', quien: 'Mateo',
+    titulo: 'Pasada en oscuro y a 390 px de las secciones conectadas',
+    foco: 'Revisado en el código: Agenda, Servicios, Equipo, Espacios y Pagos no tienen colores fijos que se rompan en oscuro, y su CSS no deja nada más ancho que 390 px. Se corrigieron la lista de espera (botones de 44 px y nombres largos) y el historial del turno (motivos largos). Falta mirarlo en el navegador.',
+    que: `Tarea del 04/12 del plan, hecha el 03/12.
+
+**Cómo se revisó.** Sin abrir el navegador (las pruebas visuales las hace Mateo): se buscaron en el código los colores fijos y los anchos que no se achican.
+
+**Colores en oscuro.** Las cinco secciones usan los colores del tema. Quedan fijos tres casos, a propósito:
+
+- **El color de cada agenda:** lo elige el dueño, y el azul de respaldo solo aparece si una agenda no tiene uno.
+- **Los puntos de estado:** verde, ámbar, azul, gris y rojo medios, que se leen igual en claro y en oscuro.
+- **Las piezas compartidas del panel:** el fondo tiene su versión oscura; los velos y sombras son negros con transparencia; el punto de los interruptores y las iniciales de cada persona van en blanco sobre color.
+
+**A 390 px.** Lo que es más ancho se acomoda antes de llegar a 390. Las grillas de tarjetas pasan a una columna, la tabla de Pagos pasa a tarjetas y la lista de turnos cambia según su propio ancho. La agenda muestra una sola columna, y la semana y el mes se deslizan dentro de su recuadro, no la página. Se corrigió:
+
+- **Lista de espera:** los botones medían 40 px en celular; ahora miden 44 y ocupan todo el ancho. Un nombre largo sin espacios ya no empuja el ancho.
+- **Historial del turno:** un motivo largo sin espacios, como un enlace, ya no ensancha el detalle.
+
+**Falta mirarlo en el navegador,** a 390 px y en oscuro: la Agenda (día, semana y mes), la lista de espera con alguien anotado, Pagos con señas por cobrar, el detalle de un turno con historial, y Equipo y Espacios con tres o más agendas. No se agregaron tests: los cambios son de estilo.`,
+    archivos: [
+      'apps/web/src/modules/turnos/admin/ListaEspera.tsx:20',
+      'apps/web/src/modules/turnos/admin/Turnos.tsx:221',
+      'apps/web/src/modules/turnos/admin/Agenda.tsx:136',
+      'apps/web/src/modules/turnos/admin/Espacios.tsx:42',
+      'apps/web/src/modules/turnos/datos/index.ts:259',
+    ],
+  }),
+  entrada({
+    modulo: 'turnos', fecha: F03D, slug: 'whatsapp-desde-el-turno', tipo: 'tarea', quien: 'Mateo',
+    titulo: 'WhatsApp desde el turno, con las plantillas del negocio',
+    foco: 'Desde el detalle de un turno, "WhatsApp" abre el WhatsApp del dueño con el número del cliente y el mensaje armado con la plantilla de ese estado. Las plantillas (cinco, una por estado) se editan en Recordatorios y mensajes y se guardan en la config. En un negocio real esa pantalla ya no muestra los mensajes automáticos de la demo, porque no existen.',
+    que: `Tarea del 07/12 del plan, hecha el 03/12. Sin cambios en la API.
+
+**Desde el turno.** El mensaje es la plantilla del estado del turno, con sus datos: nombre, servicio, cuándo, el negocio y el link para reservar.
+
+- **Sin confirmar:** pedir que confirme.
+- **Confirmado:** recordatorio. Un turno en curso usa este mismo.
+- **Atendido:** gracias por venir.
+- **Ausente:** ofrecerle otro horario.
+- **Cancelado:** el link para reservar otro.
+
+**Abrir WhatsApp.** Antes era un envío simulado. Ahora abre el WhatsApp del dueño con el número y el texto, y lo manda él. El número se pasa al formato de Argentina (549 + código de área + número). Si no se puede saber cuál es (sin código de área, con el 15 en el medio, de otro país), WhatsApp se abre igual para elegir el contacto: es mejor eso que escribirle a otro.
+
+**El link es el de reservar en el sitio, no el del turno.** El enlace personal del turno se le da una sola vez al cliente y el panel no lo tiene, a propósito.
+
+**Recordatorios y mensajes, en un negocio real:**
+
+- **Hoy:** cómo vino la confirmación de los turnos del día. Sale de la agenda.
+- **Qué les llega solo:** los emails que ya manda la API (al reservar, confirmar, cambiar y cancelar), a quien dejó su email. Dice que los recordatorios automáticos todavía no están.
+- **Mensajes por WhatsApp:** las cinco plantillas, con vista previa y "Volver al texto sugerido". Se guardan solo las que el dueño cambió, en la parte de la config que es del panel. Las demás siguen la de fábrica.
+- **Lo que era de la demo** (mensajes automáticos, canales, "Número verificado", "el recordatorio salió ayer") ya no aparece. La demo sigue igual.
+
+**Probado:**
+
+- **Unitarios:** 13 nuevos. Cubren el número en sus formas comunes y las que no se pueden leer, cómo se arma el mensaje, qué se acepta de lo guardado y que guardar no pisa las reglas, la grilla ni lo que puso otro. También dibujan la ventana de WhatsApp y la pantalla, como las ve un negocio real y como las ve la demo.
+- **Falta verlo en el navegador:** que WhatsApp se abra con el número y el texto, en celular y en escritorio.
+
+**Lo que sigue:** los recordatorios automáticos por WhatsApp. Meta ya aprobó la cuenta de WhatsApp Business, pero hacen falta plantillas aprobadas por Meta, conectar el número desde el panel de Turnos y el envío programado. Además, Mateo y Ale tienen que decidir quién paga cada mensaje y desde qué número sale.`,
+    archivos: [
+      'apps/web/src/modules/turnos/datos/mensajes.ts:28',
+      'apps/web/src/modules/turnos/datos/mensajes.ts:64',
+      'apps/web/src/modules/turnos/admin/PanelTurnos.tsx:414',
+      'apps/web/src/modules/turnos/admin/piezasPanel.tsx:396',
+      'apps/web/src/modules/turnos/admin/configuracion/Mensajes.tsx:296',
+      'apps/web/src/modules/turnos/datos/origen/api.ts:278',
+      'apps/web/src/modules/turnos/datos/origen/datosConfig.ts:94',
+      'apps/web/src/modules/turnos/datos/__tests__/mensajes.test.ts:17',
+    ],
+  }),
+  entrada({
+    modulo: 'turnos', fecha: F03D, slug: 'recordatorio-por-email', tipo: 'tarea', quien: 'Mateo',
+    titulo: 'Recordatorio automático por email, a elección del negocio',
+    foco: 'El negocio elige en Recordatorios y mensajes si quiere recordatorio y por dónde: sin recordatorio o por email (gratis), y cuántas horas antes. WhatsApp aparece explicado y todavía no se elige: pide conectar el número y una tarjeta en Meta. La API manda el email sola, una vez por turno confirmado. Lleva una migración.',
+    que: `Fuera del plan: pedido de Mateo del 03/12 ("los recordatorios por WhatsApp pueden ser opcionales; en configuración, si quiere recordar por WhatsApp o por email"). Es la base de los recordatorios por WhatsApp.
+
+**Cómo se elige.** Recordatorios y mensajes → Recordatorio automático.
+
+- **Sin recordatorio.**
+- **Por email,** con cuándo sale: 2 días, 24, 12, 3 o 2 horas antes.
+- **Por WhatsApp:** dice "Próximamente" y qué pide (conectar el WhatsApp Business del negocio y cargar una tarjeta en Meta, que cobra cada mensaje).
+
+Se guarda en la config del motor: \`recordatorioCanal\` y \`recordatorioHoras\`. Es del motor compartido, así que Alquileres y Gimnasio lo pueden usar igual. La API rechaza WhatsApp hasta que esté.
+
+**Cómo sale.** Lo manda la API desde el disparo de cada 5 minutos que ya existe, sin un trabajo nuevo de Cloud Scheduler.
+
+- **A quién:** solo a reservas confirmadas, a quien dejó email, dentro de las horas elegidas.
+- **Una sola vez:** cada reserva se reclama antes de mandar (\`recordatorioEnviadoEn\`), así dos corridas a la vez no mandan dos.
+- **Reservada sobre la hora:** no se le manda, porque acaba de recibir la confirmación.
+- **Si se reprograma:** el recordatorio vuelve a salir para el horario nuevo.
+- **El email:** dice qué, cuándo y dónde, y lleva el enlace para cancelar o cambiar. En psicología no nombra el servicio, como los demás.
+
+**Valores por defecto.** Los negocios que ya existen quedan sin recordatorio: nadie empieza a recibir emails sin que el dueño lo elija. Un alta nueva de Turnos arranca con el recordatorio por email.
+
+**Migración \`20261203120000_reservas_recordatorio\`:**
+
+- **La config:** suma el canal (\`NINGUNO\` por defecto) y las horas (24 por defecto).
+- **La reserva:** suma cuándo salió su recordatorio.
+- **Índice:** por estado e inicio.
+
+Aplicada en dev. Va en producción antes de desplegar la API.
+
+**Probado:**
+
+- **Unitarios:** 10 de la API y 5 del panel. Cubren qué reservas se buscan, que se reclamen antes de mandar, una reclamada por otra corrida, la reservada sobre la hora, el email, que WhatsApp se rechaza y el disparo de cada 5 minutos aunque falle. En el panel, la tarjeta y lo que guarda.
+- **Contra la API local y la base de dev,** con un negocio creado para la prueba y borrado al final: 14 chequeos. Sale solo el que corresponde (no el de otro horario, sin email, pendiente, pasado ni reservado sobre la hora). La corrida siguiente no repite, tres corridas a la vez mandan uno solo y, al reprogramar, sale de nuevo.
+- **Falta:** verlo en el navegador y que llegue un email real (en local el correo es simulado).
+
+**Lo que sigue:** el recordatorio por WhatsApp. Usa la conexión de WhatsApp Business que ya existe en Tienda (Órbita es Tech Provider) y necesita plantillas aprobadas por Meta en la cuenta de cada negocio. Después, Orbi atendiendo los WhatsApp de un negocio de Turnos.`,
+    archivos: [
+      'apps/api/src/reservas/reservas-recordatorios.service.ts:38',
+      'apps/api/prisma/migrations/20261203120000_reservas_recordatorio/migration.sql:6',
+      'apps/api/src/reservas/reservas-avisos.service.ts:156',
+      'apps/api/src/reservas/reservas-catalogo.service.ts:71',
+      'apps/api/src/reservas/reservas.service.ts:501',
+      'apps/api/src/internal-cron/internal-cron.controller.ts:268',
+      'apps/api/src/onboarding/onboarding.service.ts:484',
+      'apps/web/src/modules/turnos/admin/configuracion/Mensajes.tsx:375',
+      'apps/api/test/unit/reservas-recordatorios.unit-spec.ts:27',
+    ],
+  }),
+  entrada({
+    modulo: 'turnos', fecha: F03D, slug: 'conectar-whatsapp', tipo: 'tarea', quien: 'Mateo',
+    titulo: 'Conectar WhatsApp Business desde el panel de Turnos',
+    foco: 'En Recordatorios y mensajes, un negocio de Turnos conecta su WhatsApp Business con el botón de Meta, ve qué número quedó y lo puede desconectar. Es la misma conexión que la bandeja de Tienda. Todavía no se manda nada por ese número: es la base del recordatorio por WhatsApp y de Orbi.',
+    que: `Fuera del plan: pedido de Mateo del 03/12 (integrar WhatsApp Business ahora que Meta aprobó a Órbita como proveedor de tecnología). Sin cambios en la API.
+
+**Cómo es.** Una tarjeta "WhatsApp Business" en Recordatorios y mensajes, con el mismo botón de Meta (Embedded Signup) y las mismas rutas que la bandeja de Tienda: \`/whatsapp/connection\` y \`/whatsapp/embedded-signup\`, solo dueño o admin. En producción WhatsApp está habilitado para todos los negocios (\`WHATSAPP_NEGOCIOS_HABILITADOS: "*"\`).
+
+- **Sin conectar:** pide el número de la app WhatsApp Business, avisa que Meta cobra los mensajes que manda el negocio (con una tarjeta en su cuenta de Meta) y ofrece conectar. Conectar no cuesta nada.
+- **Conectado:** muestra el número y deja desconectarlo en dos toques. La app del celular sigue igual.
+- **No disponible, cargando o con error:** lo dice, y el error se puede reintentar.
+
+**El número de la app, a propósito.** Turnos todavía no tiene bandeja de chats. Con el número de la app (coexistencia), los mensajes le siguen llegando al celular. Si conecta uno que no está en la app, lo que le escriban no lo vería en ningún lado: se le avisa apenas termina de conectar. La API no guarda ese dato; solo lo dice al conectar.
+
+**Probado:**
+
+- **Unitarios:** 6 nuevos, que dibujan la tarjeta en cada estado.
+- **Falta probarlo con una cuenta real de Meta:** conectar, ver el número y desconectar.
+
+**Lo que sigue:**
+
+- **El recordatorio por WhatsApp:** plantillas aprobadas por Meta en la cuenta de cada negocio y el envío desde el disparo de cada 5 minutos.
+- **Orbi atendiendo los WhatsApp de un negocio de Turnos:** las herramientas para servicios, horarios libres y turnos. Las de Tienda son de productos y pedidos.`,
+    archivos: [
+      'apps/web/src/modules/turnos/admin/configuracion/WhatsappTurnos.tsx:52',
+      'apps/web/src/modules/turnos/admin/configuracion/WhatsappTurnos.tsx:105',
+      'apps/web/src/modules/turnos/admin/configuracion/Mensajes.tsx:398',
+      'apps/web/src/modules/ventas/panel/mensajes/whatsapp/useConexionIntegrada.ts:17',
+      'apps/api/src/whatsapp/whatsapp.controller.ts:40',
+      'apps/web/src/modules/turnos/admin/__tests__/whatsappTurnos.test.ts:14',
+    ],
+  }),
+  entrada({
+    modulo: 'turnos', fecha: F03D, slug: 'recordatorio-por-whatsapp', tipo: 'tarea', quien: 'Mateo',
+    titulo: 'Recordatorio automático por WhatsApp, con email de respaldo',
+    foco: 'Con el WhatsApp Business conectado, el negocio puede elegir el recordatorio por WhatsApp. Órbita crea la plantilla del mensaje en su cuenta de Meta, pregunta cada 5 minutos si la aprobaron y, aprobada, manda el recordatorio desde su número. Mientras no lo está, o si el celular no se lee, sale por email. Lleva una migración.',
+    que: `Fuera del plan: pedido de Mateo del 03/12 (recordatorio opcional por WhatsApp o por email). Sigue a "Conectar WhatsApp Business desde el panel de Turnos".
+
+**Por qué una plantilla.** WhatsApp solo deja escribirle a alguien que no escribió en las últimas 24 h con un mensaje que Meta aprobó antes. El recordatorio es eso.
+
+- **Una por módulo y por cuenta:** \`orbita_recordatorio_turno\` (o \`_reserva\`, \`_clase\`), categoría utilidad, en español de Argentina.
+- **El texto:** "Hola {nombre}, te recordamos tu turno en {negocio}: {qué y cuándo}. Si no podés ir, cancelalo o cambialo desde el botón…"
+- **El botón:** lleva al enlace personal del turno.
+
+**Cómo funciona:**
+
+- **Elegirlo:** en Recordatorios y mensajes, "Por WhatsApp" se puede elegir recién con el número conectado (la API también lo exige). Al guardar, se crea la plantilla en la cuenta del negocio; si ya estaba, se usa esa.
+- **La revisión de Meta:** el disparo de cada 5 minutos pregunta cómo va. Así no hace falta configurar nada en el panel de Meta. El panel muestra el estado: en revisión, aprobada, rechazada (con el motivo) o pausada.
+- **El envío:** el mismo disparo manda los recordatorios, con las mismas reglas que el de email (una vez por turno, no al reservado sobre la hora y de nuevo si se reprograma).
+  - **Por WhatsApp:** con la plantilla aprobada y un celular que se lee (549 + área + número).
+  - **Por email:** si la plantilla no está aprobada, el celular no se lee o Meta rechaza el envío, a quien dejó su email.
+  - **Ni uno ni otro:** a quien no dejó ni celular ni email no se le manda nada.
+- **El costo:** cada mensaje lo cobra Meta a la cuenta del negocio.
+
+**Migración \`20261203150000_whatsapp_plantillas\`:** una tabla con las plantillas de cada cuenta y su estado en Meta, con RLS como el resto. Aplicada en dev. Va en producción antes de desplegar la API.
+
+**Probado:**
+
+- **Unitarios:** 17 de la API y 2 del panel. Cubren las reglas de Meta para la plantilla y el número; crearla una vez, tomar la que ya existía y volver a pedir una rechazada; la revisión en Meta; el envío; el respaldo por email en cada caso; y que sin WhatsApp conectado no se elige. En el panel, que la plantilla se crea antes de guardar el canal y lo que dice cada estado.
+- **Contra la API local y la base de dev:** 13 chequeos. La API arranca con el módulo de WhatsApp usando el de reservas. Sin conexión no se crea ni se elige; con conexión y la plantilla aprobada, salió por WhatsApp a quienes tenían celular, por email a quien no lo tenía o no se leía, y nada se repitió. El envío a Meta fue simulado.
+- **Falta probarlo con una cuenta real de Meta:** que Meta apruebe la plantilla (puede pedir cambios en el texto) y que el mensaje llegue con su botón.`,
+    archivos: [
+      'apps/api/src/whatsapp/whatsapp-recordatorios.service.ts:30',
+      'apps/api/src/whatsapp/plantillas.ts:31',
+      'apps/api/src/whatsapp/whatsapp.service.ts:778',
+      'apps/api/src/whatsapp/whatsapp.service.ts:815',
+      'apps/api/src/whatsapp/whatsapp.service.ts:845',
+      'apps/api/src/whatsapp/whatsapp.controller.ts:76',
+      'apps/api/src/reservas/reservas-recordatorios.service.ts:55',
+      'apps/api/prisma/migrations/20261203150000_whatsapp_plantillas/migration.sql:6',
+      'apps/web/src/modules/turnos/admin/configuracion/Mensajes.tsx:310',
+      'apps/api/test/unit/whatsapp-recordatorios.unit-spec.ts:122',
+    ],
+  }),
+  entrada({
+    modulo: 'turnos', fecha: F05D, slug: 'orbi-en-whatsapp', tipo: 'tarea', quien: 'Mateo',
+    titulo: 'Orbi atiende los WhatsApp de un negocio de Turnos',
+    foco: 'Con el WhatsApp conectado y el paquete Avanzado, Orbi contesta los mensajes de un negocio de Turnos: servicios, precios y horarios libres, y pasa el link para reservar. No da turnos ni ve los de nadie, y ante la duda deriva. Se prende desde Recordatorios y mensajes. La tienda sigue igual.',
+    que: `Fuera del plan: pedido de Mateo del 03/12 ("integrar Orbi también a WhatsApp, como está en tienda online"). Sin migración.
+
+**Cómo es.** Es el mismo Orbi de la bandeja de Tienda: el mismo flujo (cuándo contesta, el cupo, derivar y avisar al dueño por email) y el mismo número. Con un negocio de Turnos (\`industry: turnos\`) cambia lo que puede consultar y lo que sabe:
+
+- **Servicios:** los que se reservan online, cuánto duran, cuánto salen y con quién se hacen.
+- **Horarios libres:** de un servicio un día, por profesional. Son los mismos que ofrece la reserva del sitio (anticipación, ventana, bloqueos y turnos ya dados).
+- **Datos del negocio:** horario, dirección (solo si atiende en un local), seña, hasta cuándo se cancela y el link para reservar.
+- **Derivar a una persona.**
+
+**Lo que sabe.** Lo que sabe sale de \`promptDeTurnos\`: la fecha de hoy (para "mañana" o "el jueves"), que no da ni guarda turnos (pasa el link), que no ve los turnos de nadie (el teléfono de una reserva lo escribió quien reservó: el mismo criterio que Mis turnos), que no da consejos de salud, y cuándo derivar.
+
+**Sin el menú ni los pedidos de la tienda,** aunque estén elegidos: son de catálogo y pedidos.
+
+**En el panel.** En Recordatorios y mensajes, con el WhatsApp conectado, la tarjeta "Orbi en WhatsApp" lo prende y lo apaga y guarda indicaciones; también muestra el cupo del mes. Contesta en todos los chats y solo conversando: sin bandeja de chats, no hay cómo elegir chats. Lo que escribe se ve en la app WhatsApp Business del dueño.
+
+**Pide el paquete Avanzado, como en Tienda.** El precio de Turnos todavía no se decidió; para probar, el Superadmin lo puede dar de cortesía.
+
+**Probado:**
+
+- **Unitarios:** 14 de la API y 5 del panel. Cubren las herramientas (solo lo que se reserva online, los horarios con las reglas del sitio, los errores del motor sin datos internos, la dirección solo con local), lo que sabe Orbi, que el flujo use las de Turnos solo con un negocio de Turnos (sin menú ni pedidos) y que la tienda siga igual. En el panel, la tarjeta en cada estado.
+- **Contra la API local y la base de dev:** 10 chequeos, con la IA y el envío por WhatsApp simulados. Sin el paquete no se prende y con él sí; Orbi usó las herramientas de Turnos, solo ofreció el servicio reservable con la profesional activa, no ofreció el horario ya dado, contestó por WhatsApp y quedó registrado.
+- **Falta probarlo con un número real y la IA de verdad.**
+
+**Lo que queda:**
+
+- **Instagram:** un negocio de Turnos todavía se atiende con las herramientas de la tienda.
+- **Dar el turno desde el chat:** pide un paso de confirmación, como los pedidos de Tienda.
+- **Un chat derivado** no se puede volver a encender desde Turnos: no hay bandeja.`,
+    archivos: [
+      'apps/api/src/orbi/atencion/turnos.ts:20',
+      'apps/api/src/orbi/atencion/turnos.ts:77',
+      'apps/api/src/orbi/atencion/turnos.ts:193',
+      'apps/api/src/orbi/atencion/atencion-de-orbi.ts:141',
+      'apps/api/src/whatsapp/whatsapp-bot.service.ts:54',
+      'apps/web/src/modules/turnos/admin/configuracion/OrbiTurnos.tsx:31',
+      'apps/api/test/unit/orbi-turnos.unit-spec.ts:161',
+      'apps/web/src/modules/turnos/admin/__tests__/orbiTurnos.test.ts:22',
+    ],
+  }),
+  entrada({
+    modulo: 'turnos', fecha: F05D, slug: 'ganancias-sobre-la-api', tipo: 'tarea', quien: 'Mateo',
+    titulo: 'Ganancias de un negocio real: el calendario de hoy, lo cobrado y los pagos al equipo',
+    foco: 'En un negocio real, Ganancias cuenta con el calendario de hoy (la semana desde el lunes, el mes desde el 1 y el mes pasado entero), trae de la API lo facturado y lo cobrado de cada período, y guarda los pagos al equipo. La demo sigue igual.',
+    que: `Tarea 09/12 del plan: "Ganancias sobre /reservas/resumen por período y por profesional". Criterio: "Ganancias del mes coincide con la suma de los pagos registrados". Sin migración: la API ya mandaba lo pagado de cada agenda y estado.
+
+**Lo que estaba mal en un negocio real.**
+
+- **Los períodos estaban fijos en la fecha de la demo** (el sábado 26/09): "Este mes" eran siempre 26 días para atrás y "Mes pasado" iba del día -56 al -26, cayera donde cayera.
+- **No había nada de lo cobrado:** lo facturado salía de los turnos atendidos y nada más.
+- **Un pago al equipo se perdía al recargar:** la persona volvía a figurar con el pago pendiente.
+
+**Cómo queda.**
+
+- **Períodos (\`rangoDe\`).** Hoy, la semana desde el lunes, el mes desde el 1 y el mes pasado con los días que tuvo, febrero bisiesto incluido. En la demo dan los mismos números de antes.
+- **El último cierre** de quien no tiene pagos registrados también sigue al calendario: el domingo pasado, el 15 o el último del mes pasado, según cada cuánto cobra.
+- **Facturado y Cobrado de la API.** Ganancias pide \`/reservas/resumen\` del período, y otra vez con cada cambio de un turno.
+  - **Facturado:** lo que valen los turnos atendidos.
+  - **Cobrado:** lo que se registró como pagado en los turnos del período (señas y pagos), en cualquier estado. La seña de una ausencia o de una cancelación también entró, y la API no devuelve plata.
+  - **"Cobrado" ocupa el lugar de "Queda para el negocio",** que sigue en "Cómo se reparte". Si la API no contesta, la tarjeta lo dice con "Reintentar"; mientras tanto, lo facturado es el de la agenda (son los mismos turnos).
+- **Pagos al equipo.** "Registrar pago" (o el cobro de un alquiler) se guarda en \`datos\` de la config, con el monto y hasta qué día deja a la persona al día. Quedan los últimos 300. Al cargar, cada uno está al día hasta el último pago que lo cubre. Si no se guarda, el panel lo dice y no lo da por pagado.
+- **Por profesional.** Las filas siguen saliendo de la agenda del panel, que trae dos meses para cada lado, así que el mes pasado entra entero. Contra la API dieron lo mismo en cada período.
+
+**Probado:**
+
+- **Unitarios:** 10 del panel.
+  - Los períodos en la demo y con fechas reales: un lunes, el 1, febrero bisiesto y enero mirado desde marzo.
+  - El último cierre y el último pago de cada uno.
+  - Leer y guardar los pagos sin tocar el resto de \`datos\`.
+  - Lo cobrado de la API: la suma de lo pagado en todos los estados, al centavo.
+  - La pantalla, con la API y en la demo.
+- **Contra la API local y la base de dev:** un negocio con 313 turnos de dos meses, en todos los estados y con pagos parciales. En hoy, la semana, el mes y el mes pasado, lo cobrado dio exactamente la suma de lo pagado de las reservas del período, y lo facturado y los turnos atendidos dieron lo mismo que la agenda. Un pago registrado desde el panel sumó al mes en el acto. Los pagos al equipo quedaron guardados, y guardar el equipo después no los borró ni tocó lo demás de \`datos\`.
+- **No se miró en el navegador.**
+
+**Lo que queda:**
+
+- **Deshacer un pago y la lista de pagos hechos:** resuelto el mismo día (entrada "deshacer-pagos-y-unir-fichas").
+- **Lo cobrado es lo registrado en Órbita.** Lo que se cobró en el local y no se marcó no aparece.`,
+    archivos: [
+      'apps/web/src/modules/turnos/datos/equipo.ts:316',
+      'apps/web/src/modules/turnos/datos/equipo.ts:402',
+      'apps/web/src/modules/turnos/datos/equipo.ts:425',
+      'apps/web/src/modules/turnos/datos/resumen.ts:140',
+      'apps/web/src/modules/turnos/datos/origen/api.ts:205',
+      'apps/web/src/modules/turnos/datos/origen/api.ts:342',
+      'apps/web/src/modules/turnos/admin/Ganancias.tsx:131',
+      'apps/web/src/modules/turnos/admin/Ganancias.tsx:216',
+      'apps/web/src/modules/turnos/admin/PanelTurnos.tsx:733',
+      'apps/web/src/modules/turnos/datos/__tests__/ganancias.test.ts:105',
+    ],
+  }),
+  entrada({
+    modulo: 'turnos', fecha: F05D, slug: 'clientes-con-todo-su-historial', tipo: 'tarea', quien: 'Mateo',
+    titulo: 'Clientes de un negocio real con todo su historial',
+    foco: 'La lista de Clientes y la ficha de cada uno salen de todas las reservas del negocio, no solo de los dos meses de la agenda: visitas, última visita, ausencias, lo gastado y la lista de sus turnos. Dos rutas nuevas de solo lectura en /reservas. La demo sigue igual.',
+    que: `Tarea 10/12 del plan: "Clientes de Turnos a partir de las reservas reales (historial por cliente)". Criterio: "La ficha de un cliente lista sus turnos y su última visita". Sin migración.
+
+**Lo que pasaba.** Los clientes salían de las reservas que trae la agenda, dos meses para cada lado:
+
+- **Quien vino hace tres meses** y no volvió no aparecía.
+- **Con un turno próximo,** su "última visita" decía "—" aunque hubiera venido diez veces antes.
+- **La ficha** mostraba solo los turnos de esos dos meses.
+
+**En la API (solo lectura, permiso reservas.view).**
+
+- **\`GET /reservas/clientes?modulo=\`:** una fila por persona, con todo lo que reservó en el módulo.
+  - **Qué trae:** visitas (las atendidas), ausencias, la fecha de la última atendida y lo pagado en lo atendido.
+  - **Nombre y teléfono:** los de su reserva más nueva.
+  - **Límites:** sin las vencidas y hasta 2000 personas, las de reserva más reciente primero.
+- **\`GET /reservas/clientes/historial?modulo=&clave=\`:** todo lo que reservó una persona, de lo más nuevo a lo más viejo (hasta 300).
+- **La clave** es la misma con la que el panel ya juntaba las reservas de alguien (\`clienteKey\`): la ficha si tiene cuenta; si no, el teléfono con 6 dígitos o más (sin espacios ni signos); si no, el email en minúsculas; y si no dejó nada, la reserva sola. Si cambia una, tiene que cambiar la otra: las dos llevan el aviso.
+- **Aislamiento:** las dos filtran por el negocio del token y por el módulo.
+
+**En el panel.**
+
+- **La lista** usa lo de la API. Quien reservó recién y la API todavía no contó va igual, con lo de la agenda. Si la API no contesta, o es una anterior (la web sale unos minutos antes), queda lo de la agenda, como antes.
+- **Al abrir una ficha** se piden todos sus turnos (y otra vez con cada cambio de un turno); mientras llegan, se ven los de la agenda.
+  - **El historial dice cuántos son** ("14 turnos"), sin "en dos meses".
+  - **Un turno de otro año** lleva el año ("31/10/25").
+  - **Un turno de antes de la agenda** se ve pero no se abre: la agenda no lo tiene.
+- **"Última visita" va siempre en la ficha.** Antes, quien veía los números veía "Gastado" en su lugar; ahora van las dos. Quien ve solo su agenda ve solo los turnos que atendió.
+
+**Probado:**
+
+- **Unitarios:** 8 del panel. Cubren la lista con lo de siempre (la última visita de otro año, con el año), quien reservó recién, sin la API, la clave, el historial (solo atendidos y ausencias, en orden) y la ficha (con y sin la API, con y sin los números, los turnos que no se abren).
+- **Contra la API local y la base de dev:** dos negocios, con 7 formas en que llega una persona: con cuenta, el mismo teléfono escrito de dos formas, solo email (en mayúsculas y en minúsculas), un teléfono corto y sin nada. Hay turnos de hace un año, de hace tres meses y de la ventana, en todos los estados, y de otro módulo.
+  - **Claves:** cada reserva de la agenda tiene su clave en la lista de la API, o sea que las dos claves dan igual.
+  - **Cada persona:** visitas, ausencias, última visita, lo gastado y su historial completo dieron lo calculado a mano.
+  - **Lo viejo:** quien vino hace más de dos meses figura, con su última visita.
+  - **Lo que no entra:** las vencidas y el otro módulo no cuentan.
+  - **Permisos:** otro negocio no ve nada del primero, ni con su encabezado. Sin sesión da 401 y sin el permiso, 403. Sin módulo o sin clave da 400. Una clave con comillas no trae nada.
+- **No se miró en el navegador.**
+
+**Lo que queda:**
+
+- **Juntar fichas** (la misma persona con dos teléfonos): resuelto el mismo día (entrada "deshacer-pagos-y-unir-fichas").
+- **La obra social** no está en la API.
+- **Lo gastado** es lo registrado en Órbita.`,
+    archivos: [
+      'apps/api/src/reservas/reservas.service.ts:35',
+      'apps/api/src/reservas/reservas.service.ts:901',
+      'apps/api/src/reservas/reservas.service.ts:924',
+      'apps/api/src/reservas/reservas-panel.controller.ts:201',
+      'apps/web/src/modules/turnos/datos/origen/mapear.ts:504',
+      'apps/web/src/modules/turnos/datos/origen/mapear.ts:520',
+      'apps/web/src/modules/turnos/datos/origen/api.ts:115',
+      'apps/web/src/modules/turnos/admin/PanelTurnos.tsx:473',
+      'apps/web/src/modules/turnos/admin/Clientes.tsx:255',
+      'apps/web/src/modules/turnos/admin/__tests__/clientes.test.ts:30',
+    ],
+  }),
+  entrada({
+    modulo: 'turnos', fecha: F05D, slug: 'deshacer-pagos-y-unir-fichas', tipo: 'tarea', quien: 'Mateo',
+    titulo: 'Ganancias y Clientes: deshacer un pago al equipo y unir dos fichas de la misma persona',
+    foco: 'Lo que quedaba de Ganancias y Clientes (pedido de Mateo del 05/12). La liquidación de cada persona lista los pagos hechos y el último se puede deshacer. Dos fichas de la misma persona se unen desde la ficha y se pueden separar. Sin migración.',
+    que: `Fuera del plan: lo que había quedado en "Lo que queda" de las entradas de Ganancias y de Clientes del mismo día.
+
+**Ganancias: los pagos al equipo.**
+
+- **La lista.** La liquidación de cada persona lista los pagos registrados (o los cobros del alquiler), del más nuevo al más viejo, con hasta qué día dejó al día cada uno y el monto. Se ven 4, con "Ver los N".
+- **Deshacer.** Solo el último se puede deshacer: los anteriores ya no mueven hasta cuándo está al día. Al deshacerlo, vuelve a figurar como pendiente lo que cubría, y si no queda ninguno, cuenta el último cierre según cada cuánto cobra.
+  - Lo ve y lo usa quien puede liquidar. Quien mira lo suyo ve la lista sin deshacer.
+  - Si no se guarda, el panel lo dice y no lo da por deshecho.
+- **Cada pago tiene ahora un id.** Los pagos van en el estado del panel también en la demo, así que la lista y el deshacer andan igual en los dos (en la demo, sin guardar).
+
+**Clientes: unir fichas.**
+
+- **El caso.** La misma persona puede llegar con dos claves: reservó con dos teléfonos, o una vez con email y otra con teléfono.
+- **Cómo se une.** Desde la ficha, "Unir con otra ficha": se busca la otra por nombre o teléfono, se confirma y la elegida pasa a ser parte de la abierta.
+  - Se suman las visitas, las ausencias y lo gastado, y queda la última visita más nueva.
+  - El historial trae los turnos de las dos, y en la agenda sus turnos son de la ficha que queda.
+- **Separar.** La ficha muestra las unidas con su nombre y su teléfono, y "Separar" las deja como estaban.
+- **Dónde vive.** Las uniones van en \`datos\` de la config (\`turnos.unidos\`, la clave que se une → la que queda); la API no se entera.
+  - Las cadenas (A en B, B en C) se siguen hasta la que queda.
+  - Unir al revés dos fichas ya unidas no se puede.
+- **Quién puede.** Solo con la API, y quien ve todos los clientes y puede dar turnos.
+
+**Probado:**
+
+- **Unitarios:** 10 del panel. Cubren los pagos de cada uno en orden, deshacer el último y quedarse sin ninguno, la lista en la liquidación (con y sin permiso, alquiler), las uniones (cadenas, vueltas, la suma en la lista de la API y en la de la agenda, guardarlas y leerlas) y la ficha con las unidas.
+- **Contra la API local y la base de dev:**
+  - **Unir:** se unió una ficha de teléfono con una de email; la que queda sumó las visitas y lo gastado y la otra salió de la lista. Al volver a cargar seguía unida, y el historial trajo los turnos de las dos.
+  - **Al revés:** unir en sentido contrario no se pudo.
+  - **Separar:** dejó las dos como estaban.
+  - **Deshacer:** el último pago al equipo volvió al anterior, y quedó guardado.
+- **No se miró en el navegador.**`,
+    archivos: [
+      'apps/web/src/modules/turnos/admin/Ganancias.tsx:420',
+      'apps/web/src/modules/turnos/admin/PanelTurnos.tsx:744',
+      'apps/web/src/modules/turnos/datos/origen/mapear.ts:470',
+      'apps/web/src/modules/turnos/datos/origen/mapear.ts:480',
+      'apps/web/src/modules/turnos/datos/origen/api.ts:194',
+      'apps/web/src/modules/turnos/admin/Clientes.tsx:342',
+      'apps/web/src/modules/turnos/admin/PanelTurnos.tsx:637',
+      'apps/web/src/modules/turnos/datos/__tests__/clientes.test.ts:61',
+      'apps/web/src/modules/turnos/admin/__tests__/ganancias.test.ts:47',
+    ],
+  }),
+  entrada({
+    modulo: 'turnos', fecha: F05D, slug: 'reserva-con-cuenta-y-resumen-al-dia', tipo: 'tarea', quien: 'Mateo',
+    titulo: 'La reserva se completa con la cuenta y el Resumen se pone al día solo',
+    foco: 'Dos pendientes chicos de tareas ya hechas (Mis turnos y Resumen). Con sesión, la reserva arranca con el nombre y el email de la cuenta. El Resumen abierto se vuelve a pedir cada 2 minutos y al volver a la pestaña. Sin cambios en la API.',
+    que: `Fuera del plan: dos cosas que habían quedado en "Lo que queda" de las entradas de Mis turnos y del Resumen.
+
+**La reserva con la cuenta.**
+
+- **Qué cambia.** En el sitio real, quien reserva con la sesión de su cuenta encuentra el nombre y apellido y el email ya escritos.
+  - Solo se completa lo vacío. Si ya había escrito otro nombre (reserva para otra persona), queda el suyo.
+  - El celular no: la cuenta no lo tiene.
+- **La sesión puede llegar tarde.** Se completa en el render en que aparece, sin un effect.
+- **En la demo** no cambia nada: la cuenta de ejemplo sigue como estaba.
+
+**El Resumen al día.**
+
+- **Antes:** con el Resumen abierto y sin tocar nada, lo que entraba desde el sitio o desde otra computadora no aparecía.
+- **Ahora:** con la API, los indicadores se vuelven a pedir cada 2 minutos mientras la pestaña está a la vista, y apenas se vuelve a ella. Si cuentan otros turnos que los del panel, se trae la agenda de nuevo, como ya pasaba después de cada cambio.
+- **Si traer la agenda falla,** se reintenta en el pulso siguiente.
+
+**Probado:**
+
+- **Unitarios:** 2 nuevos de la cuenta (nombre y apellido, y completar sin pisar lo escrito).
+- **El pulso del Resumen** no tiene test propio: el panel no tiene tests de render. Typecheck y eslint sin errores.
+- **No se miró en el navegador.**`,
+    archivos: [
+      'apps/web/src/modules/turnos/storefront/cuenta.ts:33',
+      'apps/web/src/modules/turnos/storefront/SitioReal.tsx:91',
+      'apps/web/src/modules/turnos/storefront/Reserva.tsx:150',
+      'apps/web/src/modules/turnos/admin/PanelTurnos.tsx:532',
+      'apps/web/src/modules/turnos/storefront/__tests__/cuenta.test.ts:79',
     ],
   }),
 ]

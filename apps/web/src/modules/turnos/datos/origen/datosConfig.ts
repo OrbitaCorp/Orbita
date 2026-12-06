@@ -8,9 +8,11 @@
 //            (sale en la config pública como `publico`): elegir profesional,
 //            qué datos se piden, tolerancia, qué pasa con la seña fuera de
 //            plazo y la cuenta de clientes.
-//   turnos   solo el panel: la grilla de horarios y el equipo (personas,
+//   turnos   solo el panel: la grilla de horarios, el equipo (personas,
 //            roles y cómo cobra cada uno) hasta que existan las cuentas del
-//            equipo.
+//            equipo, las plantillas de WhatsApp (datos/mensajes.ts), los
+//            pagos al equipo registrados en Ganancias y las fichas de
+//            clientes unidas.
 //
 // El motor reemplaza `datos` entero en cada PUT, y lo escriben pantallas
 // distintas (Reglas, Equipo): por eso se escribe siempre leyendo lo último
@@ -20,7 +22,9 @@
 // versión vieja del panel o estar incompleto. Lo que no tiene la forma
 // esperada se ignora y vale lo de fábrica.
 import type { BeneficiosCuenta, PoliticaReserva } from '@/modules/turnos/datos/negocio'
-import type { Persona, Rol } from '@/modules/turnos/datos/equipo'
+import { leerPagosEquipo, type PagoEquipo, type Persona, type Rol } from '@/modules/turnos/datos/equipo'
+import { leerPlantillas, type Plantillas } from '@/modules/turnos/datos/mensajes'
+import type { Unidos } from './mapear'
 
 export interface CamposPaciente { obraSocial: boolean; dni: boolean; motivo: boolean }
 
@@ -37,6 +41,12 @@ export interface PrivadoTurnos {
   /** Cada cuántos minutos arranca un turno; se aplica como `pasoMinutos` de cada agenda. */
   grilla?: number
   equipo?: { personas: Persona[]; roles: Rol[] }
+  /** Las plantillas de WhatsApp que el dueño cambió; las que no están, de fábrica. */
+  mensajes?: Partial<Plantillas>
+  /** Los pagos al equipo registrados en Ganancias (los últimos PAGOS_GUARDADOS): de ahí sale hasta cuándo está al día cada uno. */
+  pagosEquipo?: PagoEquipo[]
+  /** Las fichas de clientes unidas a otra (mapear.ts, "Fichas unidas"). */
+  unidos?: Unidos
 }
 
 export interface DatosTurnos { publico: PublicoTurnos; turnos: PrivadoTurnos }
@@ -88,8 +98,24 @@ export function leerDatos(datos: unknown): DatosTurnos {
       equipo: equipo && Array.isArray(equipo.personas) && Array.isArray(equipo.roles)
         ? { personas: equipo.personas as Persona[], roles: equipo.roles as Rol[] }
         : undefined,
+      mensajes: leerPlantillas(t.mensajes),
+      pagosEquipo: leerPagosEquipo(t.pagosEquipo),
+      unidos: leerUnidos(t.unidos),
     }),
   }
+}
+
+/** Las fichas unidas que sirven: clave → { a, nombre, teléfono }. Lo que no tiene esa forma queda afuera. */
+function leerUnidos(x: unknown): Unidos | undefined {
+  const o = obj(x)
+  if (!o) return undefined
+  const out: Unidos = {}
+  for (const [k, v] of Object.entries(o)) {
+    const u = obj(v)
+    if (!u || typeof u.a !== 'string' || !u.a || u.a === k || typeof u.nombre !== 'string') continue
+    out[k] = { a: u.a, nombre: u.nombre, telefono: typeof u.telefono === 'string' ? u.telefono : null }
+  }
+  return out
 }
 
 /**

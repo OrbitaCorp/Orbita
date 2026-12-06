@@ -82,7 +82,7 @@ export default function DetalleTurno({ turno, rubro, cliente, recurso, diasMover
 
   const pie = confirmarCancelar ? (
     <>
-      <span className="rv-modal-izq tu-det-cancelar">¿Cancelar el turno? {cliente ? `Le avisamos a ${nombrePila}.` : ''}</span>
+      <span className="rv-modal-izq tu-det-cancelar">¿Cancelar el turno? {!cliente ? '' : turno.conEmail === false ? `${nombrePila} no dejó email: avisale vos.` : turno.conEmail ? `Le avisamos a ${nombrePila} por email.` : `Le avisamos a ${nombrePila}.`}</span>
       <button type="button" onClick={() => setConfirmarCancelar(false)} className="rv-btn">Volver</button>
       <button type="button" onClick={() => { onEstado(turno.id, 'cancelado'); setConfirmarCancelar(false) }} className="rv-btn tu-borrar-si">Sí, cancelar</button>
     </>
@@ -218,7 +218,8 @@ function Historial({ id, cargar }: { id: string; cargar: (id: string) => Promise
               <span style={{ minWidth: 0 }}>
                 <span style={{ color: 'var(--color-text)', fontWeight: 500 }}>{p.titulo}</span>
                 <span style={{ color: 'var(--color-muted)' }}> · {p.quien}</span>
-                {p.motivo && <span style={{ display: 'block', color: 'var(--color-muted)', fontSize: 12.5 }}>{p.motivo}</span>}
+                {/* Un motivo sin espacios (un enlace) corta en vez de ensanchar el detalle en celular. */}
+                {p.motivo && <span style={{ display: 'block', color: 'var(--color-muted)', fontSize: 12.5, overflowWrap: 'anywhere' }}>{p.motivo}</span>}
               </span>
               <span className="rv-num" style={{ color: 'var(--color-muted)', flexShrink: 0 }}>{p.cuando}</span>
             </div>

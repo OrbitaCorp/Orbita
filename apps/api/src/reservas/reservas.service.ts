@@ -16,12 +16,32 @@ import { diasEntre, esFecha, fechaYMinutos, instante, MINUTOS_DIA } from './domi
 import { generarCodigo, generarToken } from './dominio/codigos';
 import { tomarRecurso as tomarFilaDelRecurso, type FilaRecurso } from './candado';
 import type { PedidoReservaDto } from './dto/reservas.dto';
-import { miReservaDto, MisReservasDto, PoliticaDto, ResumenDto, ResumenRecursoDto } from './reservas.types';
+import { ClienteDeReservasDto, miReservaDto, MisReservasDto, PoliticaDto, ResumenDto, ResumenRecursoDto } from './reservas.types';
 
 type Db = Prisma.TransactionClient | PrismaService;
 
 /** Una fila del resumen: las reservas de un recurso en un estado. La plata llega como Decimal. */
 interface FilaResumen { recursoId: string; estado: ReservaEstado; cantidad: number; minutos: number; precio: Prisma.Decimal; pagado: Prisma.Decimal }
+
+interface FilaCliente {
+  clave: string; nombre: string; telefono: string | null; visitas: number; ausencias: number; ultimaVisita: string | null; gastado: Prisma.Decimal | null;
+}
+
+/**
+ * La clave de la persona de una reserva, la misma que arma el panel (clienteKey en
+ * apps/web/src/modules/turnos/datos/origen/mapear.ts): la ficha, el teléfono con 6 dígitos o
+ * más, el email en minúsculas o la reserva sola. Si cambia una, cambia la otra.
+ */
+const CLAVE_CLIENTE = Prisma.sql`COALESCE(
+  "cliente_id",
+  CASE WHEN length(regexp_replace(COALESCE("cliente_telefono", ''), '[^0-9]', '', 'g')) >= 6 THEN 'tel:' || regexp_replace("cliente_telefono", '[^0-9]', '', 'g') END,
+  CASE WHEN COALESCE("cliente_email", '') <> '' THEN 'mail:' || lower("cliente_email") END,
+  'reserva:' || "id"
+)`;
+
+/** Hasta cuántas personas trae la lista de clientes (las que reservaron hace menos), y cuántas reservas el historial de una. */
+export const MAX_CLIENTES = 2000;
+export const MAX_HISTORIAL_CLIENTE = 300;
 
 /** Sumar plata con decimales deja restos (0.1 + 0.2): se redondea al centavo. */
 const aCentavos = (n: number): number => Math.round(n * 100) / 100;
@@ -497,6 +517,8 @@ export class ReservasService {
             where: { id: r.id, businessId, estado: { in: ['CONFIRMADA', 'PENDIENTE'] }, ...(cambio.version ? { version: cambio.version } : {}) },
             data: {
               recursoId, inicio: p.inicio, fin: p.fin, fecha: p.fecha, version: { increment: 1 },
+              // Horario nuevo, recordatorio nuevo (ReservasRecordatoriosService).
+              recordatorioEnviadoEn: null,
               ...(o.actor === 'CLIENTE' ? { reprogramaciones: { increment: 1 } } : {}),
               ...(precioNuevo !== null ? { precio: precioNuevo, sena: p.sena } : {}),
             },
@@ -867,6 +889,46 @@ export class ReservasService {
       where: { businessId, modulo, estado: 'ESPERANDO', ...(recursoId ? { recursoId } : {}), inicio },
       orderBy: [{ inicio: 'asc' }, { createdAt: 'asc' }],
     });
+  }
+
+  // ─── Clientes ─────────────────────────────────────────────────────────────
+
+  /**
+   * Quienes reservaron en el módulo, con todo su historial: cuántas veces vinieron, cuántas
+   * faltaron, la última visita y lo que pagaron en lo atendido. El panel de Turnos los muestra en
+   * Clientes. Las vencidas (una retención que nadie terminó) no cuentan.
+   */
+  async clientes(businessId: string, modulo: ReservaModulo): Promise<ClienteDeReservasDto[]> {
+    const filas = await this.prisma.$queryRaw<FilaCliente[]>`
+      SELECT "clave",
+        (array_agg("cliente_nombre" ORDER BY "created_at" DESC))[1] AS "nombre",
+        (array_agg("cliente_telefono" ORDER BY "created_at" DESC))[1] AS "telefono",
+        (COUNT(*) FILTER (WHERE "estado" = 'COMPLETADA'))::int AS "visitas",
+        (COUNT(*) FILTER (WHERE "estado" = 'AUSENTE'))::int AS "ausencias",
+        MAX("fecha") FILTER (WHERE "estado" = 'COMPLETADA') AS "ultimaVisita",
+        SUM("pagado") FILTER (WHERE "estado" = 'COMPLETADA') AS "gastado"
+      FROM (
+        SELECT *, ${CLAVE_CLIENTE} AS "clave" FROM "reservas"
+        WHERE "business_id" = ${businessId} AND "modulo" = ${modulo}::"ReservaModulo" AND "estado" <> 'VENCIDA'
+      ) r
+      GROUP BY "clave"
+      ORDER BY MAX("fecha") DESC
+      LIMIT ${MAX_CLIENTES}`;
+    return filas.map((f) => ({
+      clave: f.clave, nombre: f.nombre, telefono: f.telefono, visitas: f.visitas, ausencias: f.ausencias,
+      ultimaVisita: f.ultimaVisita, gastado: aCentavos(Number(f.gastado ?? 0)),
+    }));
+  }
+
+  /** Lo que reservó una persona (la clave de `clientes`), de lo más nuevo a lo más viejo, sin las vencidas. */
+  async historialDeCliente(businessId: string, modulo: ReservaModulo, clave: string): Promise<Reserva[]> {
+    const ids = await this.prisma.$queryRaw<{ id: string }[]>`
+      SELECT "id" FROM "reservas"
+      WHERE "business_id" = ${businessId} AND "modulo" = ${modulo}::"ReservaModulo" AND "estado" <> 'VENCIDA' AND ${CLAVE_CLIENTE} = ${clave}
+      ORDER BY "inicio" DESC
+      LIMIT ${MAX_HISTORIAL_CLIENTE}`;
+    if (!ids.length) return [];
+    return this.prisma.reserva.findMany({ where: { businessId, id: { in: ids.map((x) => x.id) } }, orderBy: [{ inicio: 'desc' }, { id: 'asc' }] });
   }
 
   // ─── Lo privado ───────────────────────────────────────────────────────────

@@ -31,9 +31,11 @@ import { createContext, createElement, useCallback, useContext, useEffect, useEf
 import type { Cliente, EstadoTurno, Recurso, RubroTurnos } from '@/modules/turnos/datos'
 import type { Semana, Tramo } from '@/modules/turnos/horario'
 import type { ServicioBase, TurnoAgenda } from '@/modules/turnos/datos/agenda'
-import type { Persona, Rol } from '@/modules/turnos/datos/equipo'
-import type { PorAgenda } from '@/modules/turnos/datos/resumen'
-import type { DiasCerrados, EnEspera, PasoTurno, ReglasApi } from './mapear'
+import type { PagoEquipo, Persona, Rol } from '@/modules/turnos/datos/equipo'
+import type { CobrosPorAgenda, PorAgenda } from '@/modules/turnos/datos/resumen'
+import type { Plantillas } from '@/modules/turnos/datos/mensajes'
+import type { CanalRecordatorio } from '@/lib/reservasApi/tipos'
+import type { DiasCerrados, EnEspera, PasoTurno, ReglasApi, Unidos } from './mapear'
 import type { ExtrasReglas } from './datosConfig'
 import { origenDemo } from './demo'
 
@@ -64,7 +66,17 @@ export interface DatosPanel {
   reloj?: { hoy: string; minutos: number }
   /** Con la API: la seña de las reglas del negocio (en %). Sin ella, la del rubro. */
   senaPct?: number
+  /** Con la API: las plantillas de WhatsApp que el dueño cambió. Las demás, de fábrica. */
+  mensajes?: Partial<Plantillas>
+  /** Con la API: el recordatorio automático (por dónde sale y cuántas horas antes). */
+  recordatorio?: Recordatorio
+  /** Con la API: los pagos al equipo registrados en Ganancias. */
+  pagosEquipo?: PagoEquipo[]
+  /** Con la API: las fichas de clientes unidas a otra. */
+  unidos?: Unidos
 }
+
+export interface Recordatorio { canal: CanalRecordatorio; horas: number }
 
 /**
  * Lo que el panel guarda de los servicios. Pausar es editar con `pausado`.
@@ -131,6 +143,20 @@ export interface EscrituraReglas {
  */
 export interface EscrituraEquipo {
   guardar(personas: Persona[], roles: Rol[]): Promise<void>
+  /** Registra un pago (o el cobro de un alquiler) desde Ganancias. */
+  pago(p: PagoEquipo): Promise<void>
+  /** Deshace uno (el último de alguien, cargado por error). */
+  quitarPago(id: string): Promise<void>
+}
+
+/**
+ * Unir dos fichas de la misma persona (o separarlas). Cada una devuelve la lista de clientes como
+ * queda y las uniones guardadas. Solo con la API.
+ */
+export interface EscrituraClientes {
+  /** La ficha `clave` pasa a ser parte de `a` (la que queda). */
+  unir(clave: string, a: string, como: { nombre: string; telefono: string | null }): Promise<{ clientes: Cliente[]; unidos: Unidos }>
+  separar(clave: string): Promise<{ clientes: Cliente[]; unidos: Unidos }>
 }
 
 /** Quién reserva un turno dado desde el panel: alguien de la lista (con su ficha o sus datos) o alguien nuevo. */
@@ -162,6 +188,19 @@ export interface EscrituraTurnos {
   quitarDeEspera(id: string): Promise<void>
 }
 
+/** Las plantillas de WhatsApp (Recordatorios y mensajes). Solo en la API: la demo las deja en la pantalla. */
+export interface EscrituraMensajes {
+  /** Guarda las que cambió el dueño: las que vuelven al texto de fábrica no van. */
+  guardar(plantillas: Partial<Plantillas>): Promise<void>
+  /**
+   * El recordatorio automático, en las columnas de la config (lo manda la API). Por WhatsApp, antes crea la plantilla
+   * en la cuenta de Meta del negocio (si ya estaba, no hace nada).
+   */
+  recordatorio(r: Recordatorio): Promise<void>
+  /** Cómo va la plantilla de WhatsApp del recordatorio en Meta (null: no se creó o no hay WhatsApp conectado). */
+  plantillaWhatsapp(): Promise<{ estado: string; motivo: string | null } | null>
+}
+
 export interface OrigenTurnos {
   tipo: 'demo' | 'api'
   /** Lo de cada sección, junto. Si falla, el error trae el mensaje para mostrar. */
@@ -171,12 +210,21 @@ export interface OrigenTurnos {
    * tiene: los calcula con sus turnos de ejemplo (datos/resumen.ts).
    */
   resumen?(desde: number, hasta: number): Promise<PorAgenda>
+  /** Lo atendido y lo cobrado de cada agenda entre dos días contados desde hoy (Ganancias). La demo tampoco lo tiene. */
+  cobros?(desde: number, hasta: number): Promise<CobrosPorAgenda>
+  /**
+   * Lo que ya tuvo un cliente (atendidos y ausencias), de siempre y no solo de la ventana de la agenda: el de cada clave
+   * (la suya y las unidas a ella), junto. La demo no lo tiene.
+   */
+  historialCliente?(claves: string[]): Promise<TurnoAgenda[]>
+  clientes?: EscrituraClientes
   servicios: EscrituraServicios
   agendas: EscrituraAgendas
   horarios?: EscrituraHorarios
   reglas?: EscrituraReglas
   equipo?: EscrituraEquipo
   turnos?: EscrituraTurnos
+  mensajes?: EscrituraMensajes
 }
 
 const Contexto = createContext<OrigenTurnos>(origenDemo)

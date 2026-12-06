@@ -4,21 +4,27 @@
 // La lista vive en PanelTurnos: quien se agrega acá aparece al dar un turno.
 // El historial de la ficha sale de la misma agenda (los turnos pasados de esa
 // persona), no de una lista aparte: lo que se ve acá es lo que se ve en Agenda.
+// En un negocio real, la lista y la ficha traen todo lo que la persona tuvo
+// (/reservas/clientes), no solo los dos meses de la agenda: un turno de antes
+// se ve en la ficha, pero no se abre (la agenda no lo tiene).
 // Desde la ficha se le agenda un turno (el mismo "Nuevo turno" de la agenda) o
 // se le escribe por WhatsApp (simulado: la demo no le manda nada a nadie).
+// Con la API, dos fichas de la misma persona (reservó con dos teléfonos) se
+// unen desde la ficha: la otra pasa a ser parte de la abierta, con sus turnos
+// y sus números, y se puede separar después.
 //
 // Lo que se ve depende del rol de quien mira: sin permiso para ver contactos el
 // teléfono va tapado y no hay WhatsApp; sin permiso para ver los números del
 // negocio, tampoco cuánto gastó cada uno.
 import { useState } from 'react'
-import { Phone, MessageCircle, ShieldCheck, ChevronRight, CalendarPlus, CalendarClock, UserPlus, Check, Lock } from 'lucide-react'
+import { Phone, MessageCircle, ShieldCheck, ChevronRight, CalendarPlus, CalendarClock, UserPlus, Check, Lock, Merge } from 'lucide-react'
 import { Avatar } from '@/design-system/components/Avatar'
 import { Encabezado, Modal, Vacio } from '@/design-system/reservas/piezas'
 import { horaTxt, pesos, esSalud, type Cliente, type RubroTurnos } from '@/modules/turnos/datos'
 import { ChipEstado } from '@/modules/turnos/_shared/components/ChipEstado'
 import { Campo, Segmentado } from './configuracion/ui'
 import { ErrorCampo, Buscador } from './piezasPanel'
-import { cuandoTxt, fechaCorta, sinAcentos, tieneTelefono, type TurnoAgenda } from '../datos/agenda'
+import { cuandoTxt, fechaCorta, fechaDe, sinAcentos, tieneTelefono, type TurnoAgenda } from '../datos/agenda'
 import { taparTelefono } from '../datos/equipo'
 
 export const pluralCliente = (r: RubroTurnos) => esSalud(r) ? 'Pacientes' : 'Clientes'
@@ -53,9 +59,10 @@ const CSS = `
   .tu-cli-prox b { display: block; font-size: 14px; font-weight: 600; color: var(--color-text); }
   .tu-cli-prox small { display: block; font-size: 12.5px; color: var(--color-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tu-cli-hist { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 0; border: none; border-top: 1px solid var(--color-border); border-radius: 0; background: none; font: inherit; font-size: 13px; color: inherit; text-align: left; cursor: pointer; }
-  .tu-cli-hist:first-of-type { border-top: none; }
+  .tu-cli-hists > .tu-cli-hist:first-child { border-top: none; }
+  div.tu-cli-hist { cursor: default; }
   .tu-cli-hist:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; border-radius: 6px; }
-  .tu-cli-hist-cuando { width: 44px; flex-shrink: 0; color: var(--color-muted); }
+  .tu-cli-hist-cuando { min-width: 44px; flex-shrink: 0; color: var(--color-muted); }
   .tu-cli-hist-que { flex: 1; min-width: 0; color: var(--color-text); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tu-cli-hist-que > small { display: block; font-size: 12px; font-weight: 400; color: var(--color-muted); }
   .tu-cli-hist-precio { flex-shrink: 0; color: var(--color-muted); }
@@ -72,7 +79,15 @@ const CSS = `
     .tu-cli-filtros > .rv-seg { width: 100%; display: flex; }
     .tu-cli-filtros > .rv-seg > button { flex: 1; }
   }
-  @media (max-width: 480px) { .tu-cli-tiles { grid-template-columns: minmax(0, 1fr); } }
+  .tu-cli-unida { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; padding: 8px 0; border: none; border-top: 1px solid var(--color-border); background: none; font: inherit; color: inherit; text-align: left; }
+  .tu-cli-unida:first-of-type, .rv-rotulo + .tu-cli-unida { border-top: none; }
+  .tu-cli-unida > span:first-child { min-width: 0; }
+  .tu-cli-unida b { display: block; font-size: 13.5px; font-weight: 600; color: var(--color-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tu-cli-unida small { display: block; font-size: 12px; color: var(--color-muted); }
+  .tu-cli-unida--elegir { cursor: pointer; border-radius: 0; }
+  .tu-cli-unida--elegir:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; border-radius: 6px; }
+  .tu-cli-tiles--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  @media (max-width: 480px) { .tu-cli-tiles { grid-template-columns: minmax(0, 1fr); } .tu-cli-tiles--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 `
 
 interface Props {
@@ -85,6 +100,15 @@ interface Props {
   proximo: (clienteId: string) => TurnoAgenda | null
   /** Los turnos pasados de alguien (atendidos o ausentes), del más reciente al más viejo. */
   historial: (clienteId: string) => TurnoAgenda[]
+  /** Si el historial de alguien es el de siempre (con la API) o el de los dos meses de la agenda. */
+  deSiempre?: (clienteId: string) => boolean
+  /** Si un turno del historial se puede abrir: uno de antes de la agenda no. */
+  abrible?: (t: TurnoAgenda) => boolean
+  /** Las fichas unidas a la de alguien. */
+  unidas?: (clienteId: string) => FichaUnida[]
+  /** Une la ficha `otraId` a la de `aId`. Sin él, no se ofrece. */
+  onUnir?: (otraId: string, aId: string) => void
+  onSeparar?: (clave: string) => void
   onAbrirTurno: (t: TurnoAgenda) => void
   onAgregar: (c: Cliente) => void
   onAgendar: (c: Cliente) => void
@@ -99,7 +123,10 @@ interface Props {
   soloLosSuyos: boolean
 }
 
-export default function Clientes({ rubro, clientes, selId, onSel, proximo, historial, onAbrirTurno, onAgregar, onAgendar, onWhatsApp, verContacto, verNumeros, puedeAgendar, soloLosSuyos }: Props) {
+/** Una ficha unida a otra, como se llamaba. */
+export interface FichaUnida { clave: string; nombre: string; telefono: string | null }
+
+export default function Clientes({ rubro, clientes, selId, onSel, proximo, historial, deSiempre, abrible, unidas, onUnir, onSeparar, onAbrirTurno, onAgregar, onAgendar, onWhatsApp, verContacto, verNumeros, puedeAgendar, soloLosSuyos }: Props) {
   const [q, setQ] = useState('')
   const [filtro, setFiltro] = useState<Filtro>('todos')
   // null: formulario cerrado; si no, el nombre con el que arranca.
@@ -184,6 +211,12 @@ export default function Clientes({ rubro, clientes, selId, onSel, proximo, histo
           rubro={rubro}
           proximo={proximo(sel.id)}
           historial={historial(sel.id)}
+          deSiempre={deSiempre?.(sel.id) ?? false}
+          abrible={abrible ?? (() => true)}
+          unidas={unidas?.(sel.id) ?? []}
+          otras={clientes.filter(c => c.id !== sel.id)}
+          onUnir={onUnir ? otraId => onUnir(otraId, sel.id) : undefined}
+          onSeparar={onSeparar}
           verContacto={verContacto} verNumeros={verNumeros} puedeAgendar={puedeAgendar}
           onCerrar={() => onSel(null)}
           onAbrirTurno={onAbrirTurno}
@@ -199,18 +232,32 @@ export default function Clientes({ rubro, clientes, selId, onSel, proximo, histo
   )
 }
 
+/** "12/10", o "12/10/25" si fue otro año: con la API el historial llega a años anteriores. */
+export function fechaDelHistorial(dia: number): string {
+  const f = fechaDe(dia)
+  return f.getFullYear() === fechaDe(0).getFullYear() ? fechaCorta(dia) : `${fechaCorta(dia)}/${String(f.getFullYear()).slice(-2)}`
+}
+
 /** Ficha de una persona: números, próximo turno, historial y acciones. */
-function FichaCliente({ cliente: c, rubro, proximo, historial, verContacto, verNumeros, puedeAgendar, onCerrar, onAbrirTurno, onAgendar, onWhatsApp }: {
-  cliente: Cliente; rubro: RubroTurnos; proximo: TurnoAgenda | null; historial: TurnoAgenda[]
+function FichaCliente({ cliente: c, rubro, proximo, historial, deSiempre, abrible, unidas, otras, onUnir, onSeparar, verContacto, verNumeros, puedeAgendar, onCerrar, onAbrirTurno, onAgendar, onWhatsApp }: {
+  cliente: Cliente; rubro: RubroTurnos; proximo: TurnoAgenda | null; historial: TurnoAgenda[]; deSiempre: boolean; abrible: (t: TurnoAgenda) => boolean
+  unidas: FichaUnida[]; otras: Cliente[]; onUnir?: (otraId: string) => void; onSeparar?: (clave: string) => void
   verContacto: boolean; verNumeros: boolean; puedeAgendar: boolean
   onCerrar: () => void; onAbrirTurno: (t: TurnoAgenda) => void; onAgendar: () => void; onWhatsApp: () => void
 }) {
   const salud = esSalud(rubro)
   const pila = c.nombre.split(' ')[0]
   const [todos, setTodos] = useState(false)
+  const [uniendo, setUniendo] = useState(false)
   const visibles = todos ? historial : historial.slice(0, A_LA_VISTA)
   // Las ausencias que la agenda recuerda, más la que figura en la nota de la ficha.
   const ausencias = historial.filter(t => t.estado === 'ausente').length + (c.nota?.includes('Faltó') ? 1 : 0)
+  const tiles: [string, string][] = [
+    ['Visitas', String(c.visitas)],
+    ['Última visita', c.ultima],
+    ['Ausencias', String(ausencias)],
+    ...(salud ? [['Cobertura', c.obraSocial ?? '—'] as [string, string]] : verNumeros ? [['Gastado', c.gastado ? pesos(c.gastado) : '—'] as [string, string]] : []),
+  ]
 
   return (
     <Modal
@@ -221,18 +268,31 @@ function FichaCliente({ cliente: c, rubro, proximo, historial, verContacto, verN
       icono={<Avatar name={c.nombre} size={44} />}
       onCerrar={onCerrar}
       pie={<>
+        {onUnir && <button type="button" onClick={() => setUniendo(true)} className="rv-btn rv-btn--fantasma rv-modal-izq"><Merge size={15} /> Unir con otra ficha</button>}
         {verContacto && <button type="button" onClick={onWhatsApp} className="rv-btn" aria-label={`Escribirle a ${pila} por WhatsApp`}><MessageCircle size={16} /> WhatsApp</button>}
         {puedeAgendar
           ? <button type="button" onClick={onAgendar} className="rv-btn rv-btn--primario"><CalendarPlus size={16} /> Agendar turno</button>
           : <button type="button" onClick={onCerrar} className="rv-btn rv-btn--primario">Listo</button>}
       </>}
     >
-      <div className="tu-cli-tiles">
-        {[['Visitas', String(c.visitas)], ['Ausencias', String(ausencias)], salud ? ['Cobertura', c.obraSocial ?? '—'] : verNumeros ? ['Gastado', c.gastado ? pesos(c.gastado) : '—'] : ['Última visita', c.ultima]].map(([k, v]) => (
+      <div className={`tu-cli-tiles${tiles.length === 4 ? ' tu-cli-tiles--4' : ''}`}>
+        {tiles.map(([k, v]) => (
           <div key={k} className="tu-cli-tile"><small>{k}</small><b className="rv-num">{v}</b></div>
         ))}
       </div>
       {c.nota && <p className="tu-cli-nota">{c.nota}</p>}
+
+      {unidas.length > 0 && (
+        <section aria-label="Fichas unidas" style={{ marginBottom: 18 }}>
+          <div className="rv-rotulo" style={{ marginBottom: 4 }}>{unidas.length === 1 ? 'Ficha unida' : 'Fichas unidas'}</div>
+          {unidas.map(u => (
+            <div key={u.clave} className="tu-cli-unida">
+              <span><b>{u.nombre}</b><small className="rv-num">{u.telefono ? (verContacto ? u.telefono : taparTelefono(u.telefono)) : 'Sin teléfono'}</small></span>
+              {onSeparar && <button type="button" className="rv-link" onClick={() => onSeparar(u.clave)} aria-label={`Separar la ficha de ${u.nombre}`}>Separar</button>}
+            </div>
+          ))}
+        </section>
+      )}
 
       <div className="rv-rotulo" style={{ marginBottom: 8 }}>Próximo turno</div>
       {proximo ? (
@@ -247,24 +307,78 @@ function FichaCliente({ cliente: c, rubro, proximo, historial, verContacto, verN
 
       <div className="rv-entre" style={{ marginBottom: 6 }}>
         <span className="rv-rotulo">Historial</span>
-        {historial.length > 0 && <span className="rv-rotulo">{historial.length} turno{historial.length === 1 ? '' : 's'} en dos meses</span>}
+        {historial.length > 0 && <span className="rv-rotulo">{historial.length} turno{historial.length === 1 ? '' : 's'}{deSiempre ? '' : ' en dos meses'}</span>}
       </div>
-      {historial.length === 0 && <p className="rv-ayuda" style={{ margin: '4px 0 0', fontSize: 13 }}>{c.visitas > 0 ? 'En los últimos dos meses no tuvo turnos.' : 'Todavía no vino: el historial arranca con su primer turno.'}</p>}
+      {historial.length === 0 && <p className="rv-ayuda" style={{ margin: '4px 0 0', fontSize: 13 }}>{c.visitas > 0 && !deSiempre ? 'En los últimos dos meses no tuvo turnos.' : 'Todavía no vino: el historial arranca con su primer turno.'}</p>}
       {/* Cada turno pasado se abre como cualquier otro de la agenda. */}
-      {visibles.map(t => (
-        <button key={t.id} type="button" className="ds-hover tu-cli-hist" onClick={() => onAbrirTurno(t)} aria-label={`Ver el turno del ${fechaCorta(t.dia ?? 0)}, ${t.servicio}`}>
-          <span className="tu-cli-hist-cuando rv-num">{fechaCorta(t.dia ?? 0)}</span>
+      <div className="tu-cli-hists">
+      {visibles.map(t => {
+        const cuerpo = <>
+          <span className="tu-cli-hist-cuando rv-num">{fechaDelHistorial(t.dia ?? 0)}</span>
           <span className="tu-cli-hist-que">{t.servicio}<small className="rv-num">{horaTxt(t.inicio)}</small></span>
           {verNumeros && <span className="tu-cli-hist-precio rv-num">{pesos(t.precio)}</span>}
           <ChipEstado estado={t.estado} size="sm" />
-        </button>
-      ))}
+        </>
+        return abrible(t)
+          ? <button key={t.id} type="button" className="ds-hover tu-cli-hist" onClick={() => onAbrirTurno(t)} aria-label={`Ver el turno del ${fechaDelHistorial(t.dia ?? 0)}, ${t.servicio}`}>{cuerpo}</button>
+          : <div key={t.id} className="tu-cli-hist">{cuerpo}</div>
+      })}
+      </div>
       {historial.length > A_LA_VISTA && (
         <button type="button" onClick={() => setTodos(v => !v)} aria-expanded={todos} className="rv-btn rv-btn--sm rv-btn--fantasma" style={{ marginTop: 6, color: 'var(--chip-primary-fg)' }}>
           {todos ? 'Ver menos' : `Ver los ${historial.length} turnos`}
         </button>
       )}
+      {uniendo && onUnir && <UnirFicha cliente={c} otras={otras} verContacto={verContacto} onCerrar={() => setUniendo(false)} onUnir={id => { setUniendo(false); onUnir(id) }} />}
       {salud && <p className="rv-ayuda" style={{ display: 'flex', gap: 7, margin: '16px 0 0' }}><ShieldCheck size={14} style={{ flexShrink: 0, marginTop: 1 }} /> Datos de salud: solo visibles para el equipo del consultorio.</p>}
+    </Modal>
+  )
+}
+
+/**
+ * Elegir la otra ficha de la misma persona (se busca por nombre o teléfono) y confirmar. La elegida
+ * pasa a ser parte de la abierta: sus turnos, visitas y lo gastado se ven acá.
+ */
+function UnirFicha({ cliente: c, otras, verContacto, onCerrar, onUnir }: {
+  cliente: Cliente; otras: Cliente[]; verContacto: boolean; onCerrar: () => void; onUnir: (otraId: string) => void
+}) {
+  const [q, setQ] = useState('')
+  const [elegida, setElegida] = useState<Cliente | null>(null)
+  const texto = sinAcentos(q.trim())
+  const digitos = q.replace(/\D/g, '')
+  const lista = otras
+    .filter(o => !texto || sinAcentos(o.nombre).includes(texto) || (verContacto && digitos.length >= 3 && o.telefono.replace(/\D/g, '').includes(digitos)))
+    .slice(0, 8)
+  const pila = c.nombre.split(' ')[0]
+  return (
+    <Modal
+      encima
+      ancho={520}
+      rotulo="Unir fichas"
+      titulo={elegida ? `¿Unir a ${elegida.nombre} con ${c.nombre}?` : `La otra ficha de ${pila}`}
+      bajada={elegida
+        ? `Sus turnos, visitas y lo gastado pasan a la ficha de ${c.nombre}. Si te equivocaste, la separás desde ahí.`
+        : 'Por si reservó con otro teléfono u otro email. Buscala por nombre o teléfono.'}
+      onCerrar={onCerrar}
+      pie={elegida ? <>
+        <button type="button" onClick={() => setElegida(null)} className="rv-btn">Volver</button>
+        <button type="button" onClick={() => onUnir(elegida.id)} className="rv-btn rv-btn--primario"><Merge size={16} /> Unir</button>
+      </> : <button type="button" onClick={onCerrar} className="rv-btn">Cancelar</button>}
+    >
+      {!elegida && (
+        <>
+          <Buscador value={q} onChange={setQ} placeholder="Nombre o teléfono" label="Buscar la otra ficha" />
+          <div style={{ marginTop: 10 }}>
+            {lista.length === 0 && <p className="rv-ayuda" style={{ margin: '8px 0 0', fontSize: 13 }}>No hay otra ficha con ese nombre o teléfono.</p>}
+            {lista.map(o => (
+              <button key={o.id} type="button" className="ds-hover tu-cli-unida tu-cli-unida--elegir" onClick={() => setElegida(o)} aria-label={`Elegir a ${o.nombre}`}>
+                <span><b>{o.nombre}</b><small className="rv-num">{verContacto ? o.telefono : taparTelefono(o.telefono)}</small></span>
+                <span className="rv-num" style={{ fontSize: 12.5, color: 'var(--color-muted)' }}>{o.visitas} visita{o.visitas === 1 ? '' : 's'}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
     </Modal>
   )
 }

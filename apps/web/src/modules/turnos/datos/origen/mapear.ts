@@ -6,7 +6,7 @@
 // hoy (`dia`, 0 = hoy), de minutos desde las 00:00, de días de la semana con
 // el lunes en 0 y de estados en minúscula. La API habla de fechas AAAA-MM-DD de
 // Argentina, del domingo en 0 y de estados en mayúscula. Acá se traduce.
-import type { Bloqueo, Config, CrearBloqueo, Espera, Historial, GuardarConfig, GuardarRecurso, GuardarServicio, HorarioSemanal, Recurso as RecursoApi, Reserva, Servicio as ServicioApi, TipoRecurso, Tramo } from '@/lib/reservasApi/tipos'
+import type { Bloqueo, ClienteReservas, Config, CrearBloqueo, Espera, Historial, GuardarConfig, GuardarRecurso, GuardarServicio, HorarioSemanal, Recurso as RecursoApi, Reserva, Servicio as ServicioApi, TipoRecurso, Tramo } from '@/lib/reservasApi/tipos'
 import { diasEntre, sumarDias, fechaNumerica, type ISO } from '@/lib/reservas/fechas'
 import { aMinutos, cruzar, diasAbiertos, diasTxt, hhmm, tramosDe, tramosDelDia, tramosTxt, type Semana } from '@/modules/turnos/horario'
 import { COLORES_EQUIPO } from '@/modules/turnos/datos/equipo'
@@ -363,6 +363,8 @@ export const servicioParaApi = (s: ServicioBase): GuardarServicio => ({
  * Quién reservó: la ficha de cliente si la hay; si no (reservó sin cuenta), su
  * teléfono, su email o, en el último caso, la reserva misma. Así dos reservas
  * de la misma persona caen en el mismo cliente aunque no tenga ficha.
+ * La API arma la misma clave en SQL (CLAVE_CLIENTE en apps/api/src/reservas/reservas.service.ts,
+ * para /reservas/clientes): si cambia una, cambia la otra.
  */
 export function clienteKey(r: Pick<Reserva, 'id' | 'clienteId' | 'clienteTelefono' | 'clienteEmail'>): string {
   if (r.clienteId) return r.clienteId
@@ -408,6 +410,7 @@ export function turnoDeApi(r: Reserva, hoy: ISO, minutos: number): TurnoAgenda |
     sena: r.sena,
     ...(nota ? { nota } : {}),
     dia: diaDe(r.fecha, hoy),
+    conEmail: !!r.clienteEmail,
   }
 }
 
@@ -430,11 +433,11 @@ export function porDia(reservas: Reserva[], hoy: ISO, minutos: number): Map<numb
  * sus visitas (turnos atendidos), la última y lo que gastó (lo cobrado en
  * esos turnos). El nombre y el teléfono, los de su reserva más nueva.
  */
-export function clientesDeReservas(reservas: Reserva[]): Cliente[] {
+export function clientesDeReservas(reservas: Reserva[], unidos: Unidos = {}): Cliente[] {
   const porCliente = new Map<string, Reserva[]>()
   for (const r of reservas) {
     if (r.estado === 'VENCIDA') continue
-    const k = clienteKey(r)
+    const k = principalDe(unidos, clienteKey(r))
     porCliente.set(k, [...(porCliente.get(k) ?? []), r])
   }
   return [...porCliente.entries()].map(([id, lista]) => {
@@ -450,6 +453,75 @@ export function clientesDeReservas(reservas: Reserva[]): Cliente[] {
       gastado: atendidas.reduce((s, r) => s + r.pagado, 0),
     }
   }).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
+}
+
+// ─── Fichas unidas ───────────────────────────────────────────────────────────
+//
+// La misma persona puede llegar con dos claves (reservó con dos teléfonos, o una vez con email y otra
+// con teléfono). El dueño las une desde la ficha: la clave que se une apunta a la que queda, con el
+// nombre y el teléfono que tenía para poder mostrarla y separarla después. Vive en `datos` de la
+// config (turnos.unidos); la API no se entera: el panel junta lo de las dos.
+
+/** Una ficha unida a otra: a cuál (`a`) y cómo se llamaba. */
+export interface Unido { a: string; nombre: string; telefono: string | null }
+export type Unidos = Record<string, Unido>
+
+/** La clave que queda de una persona: sigue las uniones (A → B → C) sin quedar dando vueltas. */
+export function principalDe(unidos: Unidos, clave: string): string {
+  let k = clave
+  for (let i = 0; i < 20 && unidos[k] && unidos[k].a !== k; i++) k = unidos[k].a
+  return k
+}
+
+/** Las claves unidas a una ficha (directa o indirectamente), sin la suya. */
+export const unidasA = (unidos: Unidos, clave: string): string[] => Object.keys(unidos).filter(k => k !== clave && principalDe(unidos, k) === clave)
+
+/** Los clientes de la API con las fichas unidas juntas: se suman las visitas, las ausencias y lo gastado, y queda la última visita más nueva. */
+export function unirDeApi(api: ClienteReservas[], unidos: Unidos): ClienteReservas[] {
+  const por = new Map<string, ClienteReservas>()
+  // Primero las que quedan, así el nombre y el teléfono son los suyos.
+  const orden = [...api].sort((a, b) => Number(principalDe(unidos, a.clave) !== a.clave) - Number(principalDe(unidos, b.clave) !== b.clave))
+  for (const c of orden) {
+    const k = principalDe(unidos, c.clave)
+    const ya = por.get(k)
+    if (!ya) { por.set(k, { ...c, clave: k }); continue }
+    por.set(k, {
+      ...ya,
+      visitas: ya.visitas + c.visitas,
+      ausencias: ya.ausencias + c.ausencias,
+      ultimaVisita: !ya.ultimaVisita || (c.ultimaVisita && c.ultimaVisita > ya.ultimaVisita) ? c.ultimaVisita : ya.ultimaVisita,
+      gastado: Math.round((ya.gastado + c.gastado) * 100) / 100,
+    })
+  }
+  return [...por.values()]
+}
+
+/**
+ * Los clientes con todo su historial (GET /reservas/clientes): las visitas, la última y lo gastado
+ * de siempre, no solo de la ventana de la agenda. Alguien que está en la ventana y la API todavía
+ * no contó (reservó recién) va igual, con lo de la ventana.
+ */
+export function clientesDeApi(api: ClienteReservas[], deVentana: Cliente[], hoy: ISO, unidos: Unidos = {}): Cliente[] {
+  // "14/08", o "14/08/25" si fue otro año.
+  const ultima = (f: string) => (f.slice(0, 4) === hoy.slice(0, 4) ? fechaNumerica(f) : `${fechaNumerica(f)}/${f.slice(2, 4)}`)
+  const todos: Cliente[] = unirDeApi(api, unidos).map(c => ({
+    id: c.clave,
+    nombre: c.nombre || 'Sin nombre',
+    telefono: c.telefono || 'Sin teléfono',
+    visitas: c.visitas,
+    ultima: c.ultimaVisita ? ultima(c.ultimaVisita) : '—',
+    gastado: c.gastado,
+  }))
+  const ids = new Set(todos.map(c => c.id))
+  return [...todos, ...deVentana.filter(c => !ids.has(c.id))].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
+}
+
+/** Lo que ya tuvo una persona (sus turnos atendidos y a los que faltó), de lo más nuevo a lo más viejo. */
+export function historialDeApi(reservas: Reserva[], hoy: ISO, minutos: number): TurnoAgenda[] {
+  return reservas
+    .map(r => turnoDeApi(r, hoy, minutos))
+    .filter((t): t is TurnoAgenda => !!t && (t.estado === 'completado' || t.estado === 'ausente'))
+    .sort((a, b) => (b.dia ?? 0) - (a.dia ?? 0) || b.inicio - a.inicio)
 }
 
 // ─── Historial y lista de espera ─────────────────────────────────────────────
@@ -477,13 +549,13 @@ export function pasosDeHistorial(h: Historial[]): PasoTurno[] {
 }
 
 /** Alguien que espera un horario lleno. */
-export interface EnEspera { id: string; recursoId: string; dia: number; inicio: number; fin: number; nombre: string; telefono?: string }
+export interface EnEspera { id: string; recursoId: string; dia: number; inicio: number; fin: number; nombre: string; telefono?: string; /** Si dejó email: así le avisa la API cuando le dan el lugar. */ conEmail?: boolean }
 
 export function enEsperaDeApi(e: Espera, hoy: ISO): EnEspera {
   const a = enArgentina(e.inicio)
   const z = enArgentina(e.fin)
   return {
     id: e.id, recursoId: e.recursoId, dia: diaDe(a.fecha, hoy), inicio: a.minuto, fin: z.fecha === a.fecha ? z.minuto : 1440,
-    nombre: e.clienteNombre, ...(e.clienteTelefono ? { telefono: e.clienteTelefono } : {}),
+    nombre: e.clienteNombre, ...(e.clienteTelefono ? { telefono: e.clienteTelefono } : {}), conEmail: !!e.clienteEmail,
   }
 }

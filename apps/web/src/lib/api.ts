@@ -3534,6 +3534,14 @@ export function connectWhatsappIntegrado(input: { code: string; phoneNumberId?: 
   return panelRequest<{ connected: true; displayPhone: string | null; suscripta: boolean; coexistencia: boolean }>('/whatsapp/embedded-signup', { method: 'POST', body: JSON.stringify(input) })
 }
 export function disconnectWhatsapp() { return panelRequest<{ connected: false }>('/whatsapp/connection', { method: 'DELETE' }) }
+// La plantilla del recordatorio de reservas en la cuenta conectada (Meta la revisa): cómo va y crearla.
+export type PlantillaWhatsapp = { estado: string; motivo: string | null }
+export function getPlantillaRecordatorio(modulo: 'TURNOS' | 'ALQUILERES' | 'GIMNASIO') {
+  return panelRequest<{ plantilla: PlantillaWhatsapp | null }>(`/whatsapp/plantillas/recordatorio?modulo=${modulo}`)
+}
+export function crearPlantillaRecordatorio(modulo: 'TURNOS' | 'ALQUILERES' | 'GIMNASIO') {
+  return panelRequest<{ plantilla: PlantillaWhatsapp }>('/whatsapp/plantillas/recordatorio', { method: 'POST', body: JSON.stringify({ modulo }) })
+}
 
 // Instagram — conexión del negocio (solo propietario/admin). Conectar devuelve la
 // dirección del login de Instagram: el panel redirige al dueño ahí y Instagram lo

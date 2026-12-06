@@ -7,6 +7,7 @@ import { DisponibilidadService } from './disponibilidad.service';
 import { ReservasService } from './reservas.service';
 import { ReservasAvisosService } from './reservas-avisos.service';
 import { ReservasMantenimientoService } from './reservas-mantenimiento.service';
+import { ReservasRecordatoriosService } from './reservas-recordatorios.service';
 import { ReservasCalendariosService } from './calendarios/reservas-calendarios.service';
 
 // El backend compartido de Turnos, Alquileres y Gimnasio (ver README.md).
@@ -18,8 +19,8 @@ import { ReservasCalendariosService } from './calendarios/reservas-calendarios.s
 @Module({
   imports: [StorefrontModule],
   controllers: [ReservasPanelController, ReservasPublicoController],
-  providers: [ReservasCatalogoService, DisponibilidadService, ReservasService, ReservasAvisosService, ReservasMantenimientoService, ReservasCalendariosService],
+  providers: [ReservasCatalogoService, DisponibilidadService, ReservasService, ReservasAvisosService, ReservasMantenimientoService, ReservasRecordatoriosService, ReservasCalendariosService],
   // El mantenimiento y los calendarios los usa el job de cada 5 minutos (internal-cron).
-  exports: [ReservasMantenimientoService, ReservasCalendariosService, ReservasService, ReservasCatalogoService, DisponibilidadService],
+  exports: [ReservasMantenimientoService, ReservasRecordatoriosService, ReservasAvisosService, ReservasCalendariosService, ReservasService, ReservasCatalogoService, DisponibilidadService],
 })
 export class ReservasModule {}

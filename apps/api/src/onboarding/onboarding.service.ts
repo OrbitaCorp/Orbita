@@ -480,7 +480,8 @@ export class OnboardingService {
       const ya = await tx.reservaConfig.findUnique({ where: { businessId_modulo: { businessId, modulo: 'TURNOS' } } });
       if (ya) return { creado: false };
       await tx.reservaConfig.create({
-        data: { businessId, modulo: 'TURNOS', activo: true, horario: dto.horario as Prisma.InputJsonValue, senaPorcentaje: dto.senaPorcentaje },
+        // Un negocio nuevo de Turnos arranca con el recordatorio por email prendido: es lo que más ausencias evita.
+        data: { businessId, modulo: 'TURNOS', activo: true, recordatorioCanal: 'EMAIL', horario: dto.horario as Prisma.InputJsonValue, senaPorcentaje: dto.senaPorcentaje },
       });
       const persona = dto.agenda.tipo === 'PROFESIONAL';
       await tx.reservaRecurso.create({

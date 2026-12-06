@@ -1,4 +1,4 @@
-import { ReservaConfirmacion, ReservaModulo, ReservaRecursoTipo } from '@prisma/client';
+import { ReservaConfirmacion, ReservaModulo, ReservaRecordatorioCanal, ReservaRecursoTipo } from '@prisma/client';
 import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize, IsArray, IsBoolean, IsDefined, IsEnum, IsInt, IsNumber, IsObject, IsOptional, IsString, IsUUID,
@@ -12,6 +12,13 @@ import { JsonHasta, MAX_DATOS_CONFIG, MENSAJE_FECHA, MENSAJE_MODULO, RE_FECHA, r
 export class UpsertConfigDto {
   @IsEnum(ReservaModulo, { message: MENSAJE_MODULO })
   modulo!: ReservaModulo;
+
+  /** Por dónde sale el recordatorio. WHATSAPP todavía no: ReservasCatalogoService.guardarConfig lo rechaza con su mensaje. */
+  @IsOptional() @IsEnum(ReservaRecordatorioCanal, { message: 'El recordatorio sale por NINGUNO, EMAIL o WHATSAPP.' })
+  recordatorioCanal?: ReservaRecordatorioCanal;
+
+  @IsOptional() @IsInt() @Min(1) @Max(72)
+  recordatorioHoras?: number;
 
   @IsOptional() @IsBoolean()
   activo?: boolean;

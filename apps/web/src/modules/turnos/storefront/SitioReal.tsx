@@ -88,10 +88,17 @@ export default function SitioReal({ slug, rubro: rubroKey, pagina }: { slug: str
     return () => window.clearInterval(x)
   }, [])
   // Con sesión, el turno que se reserva queda en la cuenta (ver cuenta.ts).
-  const conCuenta = !!useCuenta(slug)
+  // Y la reserva arranca con su nombre y su email.
+  const cuenta = useCuenta(slug)
+  const conCuenta = !!cuenta
+  const nombreCuenta = cuenta?.nombreCompleto ?? ''
+  const emailCuenta = cuenta?.email ?? null
   const contexto = useMemo(
-    () => ({ slug, ...reloj, ...(conCuenta ? { guardarTurno: (token: string) => guardarSiSePuede(slug, token) } : {}) }),
-    [slug, reloj, conCuenta],
+    () => ({
+      slug, ...reloj,
+      ...(conCuenta ? { guardarTurno: (token: string) => guardarSiSePuede(slug, token), cliente: { nombre: nombreCuenta, email: emailCuenta } } : {}),
+    }),
+    [slug, reloj, conCuenta, nombreCuenta, emailCuenta],
   )
 
   useEffect(() => {

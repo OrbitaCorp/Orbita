@@ -14,23 +14,28 @@
 //   Los feriados, las vacaciones y los bloqueos salen de /reservas/bloqueos y
 //   se descuentan del horario de cada agenda.
 // - Resumen: los indicadores de hoy y de la semana salen de /reservas/resumen.
-// - Clientes: salen de esas mismas reservas (una persona por ficha, teléfono o
-//   email). La API no tiene una lista de clientes de Turnos ni la obra social.
+// - Ganancias: lo atendido y lo cobrado de cada período, también de /reservas/resumen.
+// - Clientes: de /reservas/clientes, una persona por ficha, teléfono o email,
+//   con todo su historial (visitas, última visita, lo gastado); la ficha trae
+//   sus turnos de /reservas/clientes/historial. Una API anterior no los tiene:
+//   entonces salen de las reservas de la ventana. La obra social no está.
 // - Equipo: cada profesional es una persona con el rol de fábrica
 //   "Profesional". La API no guarda roles propios de Turnos, ni cómo cobra cada
 //   uno, ni quién es el dueño: hasta que se decida dónde viven, el equipo de la
-//   API es solo quien atiende.
+//   API es solo quien atiende. Lo que el panel guarda del equipo (y los pagos
+//   registrados en Ganancias) va en `datos` de la config.
 import { claveDeIntento, panel } from '@/lib/reservasApi/cliente'
-import type { Bloqueo, Reserva } from '@/lib/reservasApi/tipos'
+import { crearPlantillaRecordatorio, getPlantillaRecordatorio } from '@/lib/api'
+import type { Bloqueo, ClienteReservas, Reserva } from '@/lib/reservasApi/tipos'
 import { sumarDias, type ISO } from '@/lib/reservas/fechas'
 import type { Cliente, Recurso, RubroTurnos } from '@/modules/turnos/datos'
 import type { Semana } from '@/modules/turnos/horario'
 import type { ServicioBase, TurnoAgenda } from '@/modules/turnos/datos/agenda'
-import { rolesDe, type Persona, type Rol } from '@/modules/turnos/datos/equipo'
-import { indicadoresDeApi } from '@/modules/turnos/datos/resumen'
+import { PAGOS_GUARDADOS, rolesDe, type Persona, type Rol } from '@/modules/turnos/datos/equipo'
+import { cobrosDeApi, indicadoresDeApi } from '@/modules/turnos/datos/resumen'
 import {
-  ahoraArgentina, bloqueoDeVacaciones, bloqueosDeDia, cerradosPorDia, claveDeDia, claveDeVacaciones, clientesDeReservas, configDeReglas, diasCerradosDeBloqueos, horarioDeSemana,
-  enEsperaDeApi, pasosDeHistorial, porDia, recortarHorario, recursoDeApi, turnoDeApi, recursoParaApi, reglasDeConfig, rolIdDeApi, semanaDeHorario, servicioDeApi, servicioParaApi, tipoDeAgenda,
+  ahoraArgentina, bloqueoDeVacaciones, bloqueosDeDia, cerradosPorDia, claveDeDia, claveDeVacaciones, clientesDeApi, clientesDeReservas, principalDe, type Unidos, configDeReglas, diasCerradosDeBloqueos, horarioDeSemana,
+  enEsperaDeApi, historialDeApi, pasosDeHistorial, porDia, recortarHorario, recursoDeApi, turnoDeApi, recursoParaApi, reglasDeConfig, rolIdDeApi, semanaDeHorario, servicioDeApi, servicioParaApi, tipoDeAgenda,
 } from './mapear'
 import type { DatosPanel, FuenteAgenda, OrigenTurnos } from './index'
 import { conCambios, extrasDeDatos, leerDatos } from './datosConfig'
@@ -103,8 +108,22 @@ export function agendaApi(reservas: Reserva[], semana: Semana, hoy: ISO, minutos
   return { semana: () => semana, delDia: dia => dias.get(dia) ?? [], cerrado: cerradosPorDia(bloqueos, hoy) }
 }
 
-/** Clientes: los que reservaron en la ventana de la agenda. */
-export const clientesApi = (reservas: Reserva[]): Cliente[] => clientesDeReservas(reservas)
+/**
+ * Clientes: los de la API, con todo su historial. Sin ellos (la web sale unos minutos antes que la
+ * API, o no contestó), los que reservaron en la ventana de la agenda.
+ */
+export function clientesApi(reservas: Reserva[], deApi: ClienteReservas[] | null, hoy: ISO, unidos: Unidos = {}): Cliente[] {
+  const deVentana = clientesDeReservas(reservas, unidos)
+  return deApi ? clientesDeApi(deApi, deVentana, hoy, unidos) : deVentana
+}
+
+/** Guarda las uniones y trae la lista de clientes como queda. */
+async function guardarUnidos(cambiar: (antes: Unidos) => Unidos): Promise<{ clientes: Cliente[]; unidos: Unidos }> {
+  const config = await configApi()
+  const unidos = cambiar(leerDatos(config.datos).turnos.unidos ?? {})
+  await panel.guardarConfig({ modulo: 'TURNOS', datos: conCambios(config.datos, { turnos: { unidos } }) })
+  return { clientes: clientesDeApi(await panel.clientes('TURNOS'), [], ahoraArgentina().hoy, unidos), unidos }
+}
 
 /**
  * Equipo: el que el panel guardó en `datos` de la config (personas, roles y cómo cobra cada
@@ -141,24 +160,51 @@ export const origenApi: OrigenTurnos = {
     const semana = semanaDeHorario(config.horario)
     const desde = sumarDias(hoy, -VENTANA_DIAS)
     const hasta = sumarDias(hoy, VENTANA_DIAS)
-    const [catalogo, reservas, bloqueos] = await Promise.all([
+    const [catalogo, reservas, bloqueos, clientes] = await Promise.all([
       catalogoApi(rubro, semana),
       reservasEntre(desde, hasta),
       panel.bloqueos('TURNOS', desde, hasta),
+      panel.clientes('TURNOS').catch(() => null),
     ])
     return {
       recursos: catalogo.recursos,
       servicios: catalogo.servicios,
-      clientes: clientesApi(reservas),
+      clientes: clientesApi(reservas, clientes, hoy, leerDatos(config.datos).turnos.unidos),
       ...equipoApi(rubro, catalogo.recursos, catalogo.rolIds, leerDatos(config.datos).turnos.equipo),
       agenda: agendaApi(reservas, semana, hoy, minutos, bloqueos),
       reloj: { hoy, minutos },
       senaPct: config.senaPorcentaje,
+      mensajes: leerDatos(config.datos).turnos.mensajes,
+      // Una API anterior no lo manda: sin recordatorio, que es lo que hace.
+      recordatorio: { canal: config.recordatorioCanal ?? 'NINGUNO', horas: config.recordatorioHoras ?? 24 },
+      pagosEquipo: leerDatos(config.datos).turnos.pagosEquipo,
+      unidos: leerDatos(config.datos).turnos.unidos ?? {},
     }
   },
   async resumen(desde, hasta) {
     const { hoy } = ahoraArgentina()
     return indicadoresDeApi(await panel.resumen('TURNOS', sumarDias(hoy, desde), sumarDias(hoy, hasta)))
+  },
+  async historialCliente(claves) {
+    const { hoy, minutos } = ahoraArgentina()
+    const listas = await Promise.all(claves.map(clave => panel.historialCliente('TURNOS', clave)))
+    return historialDeApi(listas.flat(), hoy, minutos)
+  },
+  clientes: {
+    unir: (clave, a, { nombre, telefono }) => guardarUnidos(antes => {
+      // Unir A con B cuando B ya estaba dentro de A daría una vuelta: no se puede.
+      if (principalDe(antes, a) === clave) throw new Error('Esas fichas ya están unidas.')
+      return { ...antes, [clave]: { a, nombre, telefono } }
+    }),
+    separar: clave => guardarUnidos(antes => {
+      const resto = { ...antes }
+      delete resto[clave]
+      return resto
+    }),
+  },
+  async cobros(desde, hasta) {
+    const { hoy } = ahoraArgentina()
+    return cobrosDeApi(await panel.resumen('TURNOS', sumarDias(hoy, desde), sumarDias(hoy, hasta)))
   },
   // /reservas/servicios (exige el permiso reservas.config). Borrar es una baja: las reservas ya
   // dadas conservan la foto del servicio. La API rechaza un nombre repetido con su mensaje.
@@ -274,10 +320,34 @@ export const origenApi: OrigenTurnos = {
     darLugar: async id => aTurno(await panel.darLugar(id)),
     quitarDeEspera: async id => { await panel.quitarDeEspera(id) },
   },
+  mensajes: {
+    // Como el equipo: `datos` se arma desde lo último guardado y cambia solo la parte de los mensajes.
+    async guardar(plantillas) {
+      const config = await configApi()
+      await panel.guardarConfig({ modulo: 'TURNOS', datos: conCambios(config.datos, { turnos: { mensajes: plantillas } }) })
+    },
+    async recordatorio({ canal, horas }) {
+      // La plantilla primero: si Meta no la deja crear, no queda elegido un canal que no puede salir.
+      if (canal === 'WHATSAPP') await crearPlantillaRecordatorio('TURNOS')
+      await panel.guardarConfig({ modulo: 'TURNOS', recordatorioCanal: canal, recordatorioHoras: horas })
+    },
+    plantillaWhatsapp: async () => (await getPlantillaRecordatorio('TURNOS')).plantilla,
+  },
   equipo: {
     async guardar(personas, roles) {
       const config = await configApi()
       await panel.guardarConfig({ modulo: 'TURNOS', datos: conCambios(config.datos, { turnos: { equipo: { personas, roles } } }) })
+    },
+    // Se suma a los que ya estaban (de lo último guardado) y quedan los últimos: alcanzan para saber hasta cuándo está al día cada uno.
+    async pago(p) {
+      const config = await configApi()
+      const antes = leerDatos(config.datos).turnos.pagosEquipo ?? []
+      await panel.guardarConfig({ modulo: 'TURNOS', datos: conCambios(config.datos, { turnos: { pagosEquipo: [...antes, p].slice(-PAGOS_GUARDADOS) } }) })
+    },
+    async quitarPago(id) {
+      const config = await configApi()
+      const antes = leerDatos(config.datos).turnos.pagosEquipo ?? []
+      await panel.guardarConfig({ modulo: 'TURNOS', datos: conCambios(config.datos, { turnos: { pagosEquipo: antes.filter(p => p.id !== id) } }) })
     },
   },
 }

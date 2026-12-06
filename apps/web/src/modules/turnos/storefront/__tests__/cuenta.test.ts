@@ -6,7 +6,7 @@ vi.mock('@/lib/reservasApi/cliente', () => ({ sitio: () => ({ guardar }), Reserv
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => sesion }))
 
 let sesion: { status: string; user: unknown } = { status: 'loading', user: null }
-const { guardarSiSePuede, recordarPorGuardar, rutaIngresar, tomarPorGuardar, useCuenta } = await import('../cuenta')
+const { completarConCuenta, guardarSiSePuede, recordarPorGuardar, rutaIngresar, tomarPorGuardar, useCuenta } = await import('../cuenta')
 const { diaConAnio, estadoEnLista } = await import('../MisTurnosReal')
 const { rutaDelNegocio } = await import('../piezas')
 
@@ -63,12 +63,26 @@ describe('la sesión', () => {
     sesion = { status: 'loading', user: null }
     expect(useCuenta('rios')).toBeUndefined()
     sesion = { status: 'authenticated', user: cliente('rios') }
-    expect(useCuenta('rios')).toEqual({ id: 'c1', nombre: 'Ana', email: 'ana@example.com' })
+    expect(useCuenta('rios')).toEqual({ id: 'c1', nombre: 'Ana', nombreCompleto: 'Ana', email: 'ana@example.com' })
     expect(useCuenta('otro')).toBeNull()
     sesion = { status: 'authenticated', user: { type: 'member', business: { subdomain: 'rios' } } }
     expect(useCuenta('rios')).toBeNull()
     sesion = { status: 'unauthenticated', user: null }
     expect(useCuenta('rios')).toBeNull()
+  })
+
+  it('con apellido, la reserva lleva nombre y apellido', () => {
+    sesion = { status: 'authenticated', user: { ...cliente('rios'), customer: { id: 'c1', firstName: 'Ana', lastName: 'Ríos', email: null, avatarUrl: null } } }
+    expect(useCuenta('rios')).toMatchObject({ nombre: 'Ana', nombreCompleto: 'Ana Ríos', email: null })
+  })
+
+  it('la reserva se completa con la cuenta sin pisar lo que ya se escribió', () => {
+    const vacio = { nombre: '', email: '', tel: '' }
+    expect(completarConCuenta(vacio, { nombre: 'Ana Ríos', email: 'ana@example.com' })).toEqual({ nombre: 'Ana Ríos', email: 'ana@example.com', tel: '' })
+    expect(completarConCuenta({ ...vacio, nombre: 'Juan Paz' }, { nombre: 'Ana Ríos', email: null })).toEqual({ nombre: 'Juan Paz', email: '', tel: '' })
+    const escrito = { nombre: 'Juan Paz', email: 'juan@example.com', tel: '' }
+    expect(completarConCuenta(escrito, { nombre: 'Ana Ríos', email: 'ana@example.com' })).toBe(escrito)
+    expect(completarConCuenta(vacio, null)).toBe(vacio)
   })
 
   it('si guardar falla, la reserva no se entera', async () => {

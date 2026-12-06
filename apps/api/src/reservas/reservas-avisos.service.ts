@@ -8,7 +8,8 @@ import { describeError } from '../common/utils/describe-error.util';
 import { cuandoEs } from './dominio/tiempo';
 
 // Los avisos por email de una reserva: confirmada, pendiente, cancelada,
-// reprogramada, y el lugar que se liberó para alguien de la lista de espera.
+// reprogramada, el lugar que se liberó para alguien de la lista de espera y el
+// recordatorio de antes (lo manda ReservasRecordatoriosService).
 // Nunca tiran: un mail que no sale se registra y la reserva sigue. Sin email
 // del cliente no hay nada que mandar (el teléfono queda para WhatsApp manual
 // desde el panel).
@@ -147,6 +148,29 @@ export class ReservasAvisosService {
         `<p>Hola ${escaparHtml(r.clienteNombre)}, tu ${QUE[r.modulo]} en <strong>${escaparHtml(n.name)}</strong> pasó de ` +
         `${escaparHtml(ReservasAvisosService.cuando(antes))} a <strong>${escaparHtml(ReservasAvisosService.cuando(r))}</strong>.</p>` +
         `<p>${escaparHtml(this.queEs(r, recursoNombre, n))}</p>` +
+        this.pie(link, r.codigo),
+    );
+  }
+
+  /**
+   * Lo que dice el recordatorio, para mandarlo por otro lado (WhatsApp): el negocio, qué y cuándo (con el mismo
+   * cuidado que el email: en psicología no se nombra el servicio) y el subdominio del enlace. null sin negocio.
+   */
+  async datosDelRecordatorio(r: Reserva, recursoNombre: string): Promise<{ negocio: string; subdomain: string; queYCuando: string } | null> {
+    const n = await this.negocio(r);
+    if (!n) return null;
+    return { negocio: n.name, subdomain: n.subdomain, queYCuando: `${this.queEs(r, recursoNombre, n)}, ${ReservasAvisosService.cuando(r)}` };
+  }
+
+  /** El recordatorio de antes de una reserva confirmada (ReservasRecordatoriosService). */
+  async recordatorio(r: Reserva, recursoNombre: string): Promise<void> {
+    await this.mandar(r,
+      (n) => `Te esperamos: tu ${QUE[r.modulo]} en ${n.name}`,
+      (n, link) =>
+        `<p>Hola ${escaparHtml(r.clienteNombre)}, te recordamos tu ${QUE[r.modulo]} en <strong>${escaparHtml(n.name)}</strong>.</p>` +
+        `<p><strong>${escaparHtml(this.queEs(r, recursoNombre, n))}</strong><br>${escaparHtml(ReservasAvisosService.cuando(r))}</p>` +
+        this.plata(r, n) +
+        `<p>Si no podés ir, cancelalo o cambialo desde el enlace: así el lugar le queda a otra persona.</p>` +
         this.pie(link, r.codigo),
     );
   }
