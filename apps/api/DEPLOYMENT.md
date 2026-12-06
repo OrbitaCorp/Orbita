@@ -102,10 +102,12 @@ Desde el 2026-09-20 hay dos proyectos Supabase. El `.env` local de `apps/api` ap
 cd apps/api
 # 1. En dev, al escribir la migración (el .env es dev):
 pnpm exec prisma migrate deploy
-# 2. Con el cambio ya en main y CI verde, en PRODUCCIÓN:
+# 2. Con el cambio ya en main, en PRODUCCIÓN. Si es aditiva (CREATE, ADD COLUMN que acepta
+#    null o tiene DEFAULT), apenas se pushea, sin esperar el CI: la API vieja no la ve.
+#    Si es destructiva, con CI verde y siguiendo § Rollback (dos releases).
 ./deploy/prisma-prod.sh migrate deploy
 ./deploy/prisma-prod.sh migrate status      # tiene que decir "Database schema is up to date"
-# 3. Recién ahora:
+# 3. Enseguida (el preflight espera solo a que el CI de ese sha dé verde):
 ./deploy/deploy.sh
 ```
 
