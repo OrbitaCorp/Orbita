@@ -14,12 +14,14 @@
 //   Los feriados, las vacaciones y los bloqueos salen de /reservas/bloqueos y
 //   se descuentan del horario de cada agenda.
 // - Resumen: los indicadores de hoy y de la semana salen de /reservas/resumen.
+// - Ganancias: lo atendido y lo cobrado de cada período, también de /reservas/resumen.
 // - Clientes: salen de esas mismas reservas (una persona por ficha, teléfono o
 //   email). La API no tiene una lista de clientes de Turnos ni la obra social.
 // - Equipo: cada profesional es una persona con el rol de fábrica
 //   "Profesional". La API no guarda roles propios de Turnos, ni cómo cobra cada
 //   uno, ni quién es el dueño: hasta que se decida dónde viven, el equipo de la
-//   API es solo quien atiende.
+//   API es solo quien atiende. Lo que el panel guarda del equipo (y los pagos
+//   registrados en Ganancias) va en `datos` de la config.
 import { claveDeIntento, panel } from '@/lib/reservasApi/cliente'
 import { crearPlantillaRecordatorio, getPlantillaRecordatorio } from '@/lib/api'
 import type { Bloqueo, Reserva } from '@/lib/reservasApi/tipos'
@@ -27,8 +29,8 @@ import { sumarDias, type ISO } from '@/lib/reservas/fechas'
 import type { Cliente, Recurso, RubroTurnos } from '@/modules/turnos/datos'
 import type { Semana } from '@/modules/turnos/horario'
 import type { ServicioBase, TurnoAgenda } from '@/modules/turnos/datos/agenda'
-import { rolesDe, type Persona, type Rol } from '@/modules/turnos/datos/equipo'
-import { indicadoresDeApi } from '@/modules/turnos/datos/resumen'
+import { PAGOS_GUARDADOS, rolesDe, type Persona, type Rol } from '@/modules/turnos/datos/equipo'
+import { cobrosDeApi, indicadoresDeApi } from '@/modules/turnos/datos/resumen'
 import {
   ahoraArgentina, bloqueoDeVacaciones, bloqueosDeDia, cerradosPorDia, claveDeDia, claveDeVacaciones, clientesDeReservas, configDeReglas, diasCerradosDeBloqueos, horarioDeSemana,
   enEsperaDeApi, pasosDeHistorial, porDia, recortarHorario, recursoDeApi, turnoDeApi, recursoParaApi, reglasDeConfig, rolIdDeApi, semanaDeHorario, servicioDeApi, servicioParaApi, tipoDeAgenda,
@@ -158,11 +160,16 @@ export const origenApi: OrigenTurnos = {
       mensajes: leerDatos(config.datos).turnos.mensajes,
       // Una API anterior no lo manda: sin recordatorio, que es lo que hace.
       recordatorio: { canal: config.recordatorioCanal ?? 'NINGUNO', horas: config.recordatorioHoras ?? 24 },
+      pagosEquipo: leerDatos(config.datos).turnos.pagosEquipo,
     }
   },
   async resumen(desde, hasta) {
     const { hoy } = ahoraArgentina()
     return indicadoresDeApi(await panel.resumen('TURNOS', sumarDias(hoy, desde), sumarDias(hoy, hasta)))
+  },
+  async cobros(desde, hasta) {
+    const { hoy } = ahoraArgentina()
+    return cobrosDeApi(await panel.resumen('TURNOS', sumarDias(hoy, desde), sumarDias(hoy, hasta)))
   },
   // /reservas/servicios (exige el permiso reservas.config). Borrar es una baja: las reservas ya
   // dadas conservan la foto del servicio. La API rechaza un nombre repetido con su mensaje.
@@ -295,6 +302,12 @@ export const origenApi: OrigenTurnos = {
     async guardar(personas, roles) {
       const config = await configApi()
       await panel.guardarConfig({ modulo: 'TURNOS', datos: conCambios(config.datos, { turnos: { equipo: { personas, roles } } }) })
+    },
+    // Se suma a los que ya estaban (de lo último guardado) y quedan los últimos: alcanzan para saber hasta cuándo está al día cada uno.
+    async pago(p) {
+      const config = await configApi()
+      const antes = leerDatos(config.datos).turnos.pagosEquipo ?? []
+      await panel.guardarConfig({ modulo: 'TURNOS', datos: conCambios(config.datos, { turnos: { pagosEquipo: [...antes, p].slice(-PAGOS_GUARDADOS) } }) })
     },
   },
 }

@@ -11,7 +11,8 @@
 // Todo es de ejemplo y vive en el estado de PanelTurnos: no hay cuentas ni
 // invitaciones de verdad.
 import { esSalud, type Recurso, type RubroTurnos } from '@/modules/turnos/datos'
-import { fechaDe, fechaLarga, type TurnoAgenda } from './agenda'
+import { diasEntre, esISO, type ISO } from '@/lib/reservas/fechas'
+import { fechaDe, fechaLarga, lunesDe, type TurnoAgenda } from './agenda'
 
 // ─── Permisos ────────────────────────────────────────────────────────────────
 
@@ -308,12 +309,18 @@ export function personasDe(r: RubroTurnos, recursos: Recurso[], dominio: string)
 
 export type Periodo = 'hoy' | 'semana' | 'mes' | 'anterior'
 
-/** Cada período, como días contados desde hoy (sábado 26/09): [desde, hasta]. */
-export const RANGO: Record<Periodo, [number, number]> = {
-  hoy: [0, 0],
-  semana: [-5, 0],      // del lunes 21 a hoy
-  mes: [-25, 0],        // del 1 de septiembre a hoy
-  anterior: [-56, -26], // agosto entero
+/**
+ * Cada período, como días contados desde hoy: [desde, hasta]. Sale del calendario de hoy (en la
+ * demo, el sábado 26/09: la semana va del lunes 21, el mes del 1 y el mes pasado es agosto entero).
+ */
+export function rangoDe(p: Periodo): [number, number] {
+  const dia = fechaDe(0).getDate()
+  switch (p) {
+    case 'hoy': return [0, 0]
+    case 'semana': return [lunesDe(0), 0]
+    case 'mes': return [1 - dia, 0]
+    case 'anterior': return [-dia + 1 - diasDelMes(-dia), -dia]
+  }
 }
 export const PERIODO_LABEL: Record<Periodo, string> = { hoy: 'Hoy', semana: 'Esta semana', mes: 'Este mes', anterior: 'Mes pasado' }
 
@@ -324,10 +331,10 @@ export function entreTxt(desde: number, hasta: number): string {
   const a = fechaDe(desde), b = fechaDe(hasta)
   return a.getMonth() === b.getMonth() ? `Del ${a.getDate()} al ${b.getDate()} de ${mesDe(b)}` : `Del ${a.getDate()} de ${mesDe(a)} al ${b.getDate()} de ${mesDe(b)}`
 }
-export const periodoTxt = (p: Periodo) => entreTxt(...RANGO[p])
+export const periodoTxt = (p: Periodo) => entreTxt(...rangoDe(p))
 
 /** Los días que tiene el mes en el que cae ese día: un sueldo mensual se reparte entre todos. */
-const diasDelMes = (dia: number) => { const f = fechaDe(dia); return new Date(f.getFullYear(), f.getMonth() + 1, 0).getDate() }
+function diasDelMes(dia: number) { const f = fechaDe(dia); return new Date(f.getFullYear(), f.getMonth() + 1, 0).getDate() }
 
 export interface Renglon { dia: number; inicio: number; clienteId: string; servicio: string; precio: number; /** Lo que le toca a la persona de ese turno. */ parte: number }
 
@@ -384,14 +391,47 @@ export function liquidarEntre(persona: Persona, desde: number, hasta: number, tu
 }
 
 export const liquidar = (persona: Persona, periodo: Periodo, turnosDelDia: (dia: number) => TurnoAgenda[]) =>
-  liquidarEntre(persona, RANGO[periodo][0], RANGO[periodo][1], turnosDelDia)
+  liquidarEntre(persona, ...rangoDe(periodo), turnosDelDia)
 
 /**
- * Hasta qué día (contado desde hoy) se le pagó a alguien cuando arranca la demo:
- * el último cierre según cada cuánto cobra. Por semana, el domingo 20; por
- * quincena, el 15; por mes, el 31 de agosto. De ahí en adelante está pendiente.
+ * Hasta qué día (contado desde hoy) se le pagó a alguien de quien no hay ningún pago registrado:
+ * el último cierre según cada cuánto cobra. Por semana, el domingo pasado; por quincena, el 15 o
+ * el último del mes pasado; por mes, el último del mes pasado. De ahí en adelante está pendiente.
+ * (En la demo: el domingo 20, el 15 y el 31 de agosto.)
  */
-export const pagadoHastaInicial = (p: Persona): number => (p.pago?.cada === 'semana' ? -6 : p.pago?.cada === 'quincena' ? -11 : -26)
+export function pagadoHastaInicial(p: Persona): number {
+  const dia = fechaDe(0).getDate()
+  switch (p.pago?.cada) {
+    case 'semana': return lunesDe(0) - 1
+    case 'quincena': return dia > 15 ? 15 - dia : -dia
+    default: return -dia
+  }
+}
+
+/** Un pago (o un cobro de alquiler) registrado desde Ganancias: deja a la persona al día hasta `hasta`. */
+export interface PagoEquipo { personaId: string; monto: number; hasta: ISO }
+
+/** Los pagos que se guardan: los últimos, que alcanzan para saber hasta cuándo está al día cada uno. */
+export const PAGOS_GUARDADOS = 300
+
+/** Hasta qué día (contado desde hoy) está al día cada uno según los pagos registrados: el último que lo cubre. */
+export function pagadoHastaDe(pagos: PagoEquipo[], hoy: ISO): Record<string, number> {
+  const out: Record<string, number> = {}
+  for (const p of pagos) {
+    const d = diasEntre(hoy, p.hasta)
+    if (!(p.personaId in out) || d > out[p.personaId]) out[p.personaId] = d
+  }
+  return out
+}
+
+/** Los pagos registrados que sirven, de lo que haya en `datos`: lo que no tiene la forma de un pago queda afuera. */
+export function leerPagosEquipo(x: unknown): PagoEquipo[] | undefined {
+  if (!Array.isArray(x)) return undefined
+  return x.filter((p): p is PagoEquipo => {
+    const o = p as Partial<PagoEquipo> | null
+    return !!o && typeof o.personaId === 'string' && typeof o.monto === 'number' && Number.isFinite(o.monto) && typeof o.hasta === 'string' && esISO(o.hasta)
+  })
+}
 
 /** La plata que se mueve entre el negocio y la persona: el negocio le paga (comisión o sueldo) o ella le paga el alquiler. */
 export const aPagar = (persona: Persona, l: Liquidacion) => (!persona.pago || persona.pago.forma === 'alquiler' ? 0 : l.paraLaPersona)

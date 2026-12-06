@@ -10,7 +10,8 @@
 //            plazo y la cuenta de clientes.
 //   turnos   solo el panel: la grilla de horarios, el equipo (personas,
 //            roles y cómo cobra cada uno) hasta que existan las cuentas del
-//            equipo, y las plantillas de WhatsApp (datos/mensajes.ts).
+//            equipo, las plantillas de WhatsApp (datos/mensajes.ts) y los
+//            pagos al equipo registrados en Ganancias.
 //
 // El motor reemplaza `datos` entero en cada PUT, y lo escriben pantallas
 // distintas (Reglas, Equipo): por eso se escribe siempre leyendo lo último
@@ -20,7 +21,7 @@
 // versión vieja del panel o estar incompleto. Lo que no tiene la forma
 // esperada se ignora y vale lo de fábrica.
 import type { BeneficiosCuenta, PoliticaReserva } from '@/modules/turnos/datos/negocio'
-import type { Persona, Rol } from '@/modules/turnos/datos/equipo'
+import { leerPagosEquipo, type PagoEquipo, type Persona, type Rol } from '@/modules/turnos/datos/equipo'
 import { leerPlantillas, type Plantillas } from '@/modules/turnos/datos/mensajes'
 
 export interface CamposPaciente { obraSocial: boolean; dni: boolean; motivo: boolean }
@@ -40,6 +41,8 @@ export interface PrivadoTurnos {
   equipo?: { personas: Persona[]; roles: Rol[] }
   /** Las plantillas de WhatsApp que el dueño cambió; las que no están, de fábrica. */
   mensajes?: Partial<Plantillas>
+  /** Los pagos al equipo registrados en Ganancias (los últimos PAGOS_GUARDADOS): de ahí sale hasta cuándo está al día cada uno. */
+  pagosEquipo?: PagoEquipo[]
 }
 
 export interface DatosTurnos { publico: PublicoTurnos; turnos: PrivadoTurnos }
@@ -92,6 +95,7 @@ export function leerDatos(datos: unknown): DatosTurnos {
         ? { personas: equipo.personas as Persona[], roles: equipo.roles as Rol[] }
         : undefined,
       mensajes: leerPlantillas(t.mensajes),
+      pagosEquipo: leerPagosEquipo(t.pagosEquipo),
     }),
   }
 }

@@ -4989,4 +4989,55 @@ Aplicada en dev. Va en producción antes de desplegar la API.
       'apps/web/src/modules/turnos/admin/__tests__/orbiTurnos.test.ts:22',
     ],
   }),
+  entrada({
+    modulo: 'turnos', fecha: F05D, slug: 'ganancias-sobre-la-api', tipo: 'tarea', quien: 'Mateo',
+    titulo: 'Ganancias de un negocio real: el calendario de hoy, lo cobrado y los pagos al equipo',
+    foco: 'En un negocio real, Ganancias cuenta con el calendario de hoy (la semana desde el lunes, el mes desde el 1 y el mes pasado entero), trae de la API lo facturado y lo cobrado de cada período, y guarda los pagos al equipo. La demo sigue igual.',
+    que: `Tarea 09/12 del plan: "Ganancias sobre /reservas/resumen por período y por profesional". Criterio: "Ganancias del mes coincide con la suma de los pagos registrados". Sin migración: la API ya mandaba lo pagado de cada agenda y estado.
+
+**Lo que estaba mal en un negocio real.**
+
+- **Los períodos estaban fijos en la fecha de la demo** (el sábado 26/09): "Este mes" eran siempre 26 días para atrás y "Mes pasado" iba del día -56 al -26, cayera donde cayera.
+- **No había nada de lo cobrado:** lo facturado salía de los turnos atendidos y nada más.
+- **Un pago al equipo se perdía al recargar:** la persona volvía a figurar con el pago pendiente.
+
+**Cómo queda.**
+
+- **Períodos (\`rangoDe\`).** Hoy, la semana desde el lunes, el mes desde el 1 y el mes pasado con los días que tuvo, febrero bisiesto incluido. En la demo dan los mismos números de antes.
+- **El último cierre** de quien no tiene pagos registrados también sigue al calendario: el domingo pasado, el 15 o el último del mes pasado, según cada cuánto cobra.
+- **Facturado y Cobrado de la API.** Ganancias pide \`/reservas/resumen\` del período, y otra vez con cada cambio de un turno.
+  - **Facturado:** lo que valen los turnos atendidos.
+  - **Cobrado:** lo que se registró como pagado en los turnos del período (señas y pagos), en cualquier estado. La seña de una ausencia o de una cancelación también entró, y la API no devuelve plata.
+  - **"Cobrado" ocupa el lugar de "Queda para el negocio",** que sigue en "Cómo se reparte". Si la API no contesta, la tarjeta lo dice con "Reintentar"; mientras tanto, lo facturado es el de la agenda (son los mismos turnos).
+- **Pagos al equipo.** "Registrar pago" (o el cobro de un alquiler) se guarda en \`datos\` de la config, con el monto y hasta qué día deja a la persona al día. Quedan los últimos 300. Al cargar, cada uno está al día hasta el último pago que lo cubre. Si no se guarda, el panel lo dice y no lo da por pagado.
+- **Por profesional.** Las filas siguen saliendo de la agenda del panel, que trae dos meses para cada lado, así que el mes pasado entra entero. Contra la API dieron lo mismo en cada período.
+
+**Probado:**
+
+- **Unitarios:** 10 del panel.
+  - Los períodos en la demo y con fechas reales: un lunes, el 1, febrero bisiesto y enero mirado desde marzo.
+  - El último cierre y el último pago de cada uno.
+  - Leer y guardar los pagos sin tocar el resto de \`datos\`.
+  - Lo cobrado de la API: la suma de lo pagado en todos los estados, al centavo.
+  - La pantalla, con la API y en la demo.
+- **Contra la API local y la base de dev:** un negocio con 313 turnos de dos meses, en todos los estados y con pagos parciales. En hoy, la semana, el mes y el mes pasado, lo cobrado dio exactamente la suma de lo pagado de las reservas del período, y lo facturado y los turnos atendidos dieron lo mismo que la agenda. Un pago registrado desde el panel sumó al mes en el acto. Los pagos al equipo quedaron guardados, y guardar el equipo después no los borró ni tocó lo demás de \`datos\`.
+- **No se miró en el navegador.**
+
+**Lo que queda:**
+
+- **Un pago al equipo no se puede deshacer** desde el panel, ni hay una lista de los pagos hechos: queda guardado el último hasta cuándo.
+- **Lo cobrado es lo registrado en Órbita.** Lo que se cobró en el local y no se marcó no aparece.`,
+    archivos: [
+      'apps/web/src/modules/turnos/datos/equipo.ts:316',
+      'apps/web/src/modules/turnos/datos/equipo.ts:402',
+      'apps/web/src/modules/turnos/datos/equipo.ts:418',
+      'apps/web/src/modules/turnos/datos/resumen.ts:140',
+      'apps/web/src/modules/turnos/datos/origen/api.ts:170',
+      'apps/web/src/modules/turnos/datos/origen/api.ts:307',
+      'apps/web/src/modules/turnos/admin/Ganancias.tsx:122',
+      'apps/web/src/modules/turnos/admin/Ganancias.tsx:207',
+      'apps/web/src/modules/turnos/admin/PanelTurnos.tsx:675',
+      'apps/web/src/modules/turnos/datos/__tests__/ganancias.test.ts:98',
+    ],
+  }),
 ]

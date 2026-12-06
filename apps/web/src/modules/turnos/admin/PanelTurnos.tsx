@@ -69,7 +69,7 @@ import { CSS_UI_CONFIG } from './configuracion/ui'
 import { SUBS_CONFIG, TABS_VIEJAS, type TabConfig } from './configuracion/datos'
 import { CSS_PIEZAS_PANEL, MensajeWhatsApp } from './piezasPanel'
 import { aEstaHora, ahoraCorto, cuandoTxt, fechaLarga, indiceDia, libresPorTramo, tieneTelefono, type MensajeWA, type NuevoTurnoPre, type ServicioBase, type ServicioPanel, type TurnoAgenda } from '../datos/agenda'
-import { clientesDeLaAgenda, pagadoHastaInicial, plata, puedeDe, taparTelefono, type Pago, type Persona, type Rol, type VerComo } from '../datos/equipo'
+import { clientesDeLaAgenda, pagadoHastaDe, pagadoHastaInicial, plata, puedeDe, taparTelefono, type Pago, type Persona, type Rol, type VerComo } from '../datos/equipo'
 import { armarMensaje, plantillaDe, plantillasDeFabrica, type Plantillas } from '../datos/mensajes'
 import { mismosTurnos, pedirResumenes, resumenesDeAgenda, type AgendaLocal, type Resumenes } from '../datos/resumen'
 import { useDatosPanel, useOrigenTurnos, type DatosPanel, type FuenteAgenda, type Recordatorio } from '../datos/origen'
@@ -148,6 +148,9 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
   // Las plantillas de WhatsApp que el dueño cambió (las demás, de fábrica): con la API, las de la config.
   const [plantillas, setPlantillas] = useState<Partial<Plantillas>>({})
   const [recordatorio, setRecordatorio] = useState<Recordatorio>({ canal: 'NINGUNO', horas: 24 })
+  // Hasta qué día se le pagó a cada uno contado desde hoy (los que no figuran: el último cierre
+  // según cada cuánto cobran). Con la API sale de los pagos registrados en Ganancias.)
+  const [pagadoHasta, setPagadoHasta] = useState<Record<string, number>>({})
   // Con la API, la agenda que se volvió a traer después de la carga (ver "La agenda al día").
   const [agendaNueva, setAgendaNueva] = useState<FuenteAgenda | null>(null)
   if (carga.datos && carga.datos !== cargados) {
@@ -169,6 +172,7 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
     setAgendaNueva(null)
     setPlantillas(carga.datos.mensajes ?? {})
     setRecordatorio(carga.datos.recordatorio ?? { canal: 'NINGUNO', horas: 24 })
+    setPagadoHasta(carga.datos.pagosEquipo && carga.datos.reloj ? pagadoHastaDe(carga.datos.pagosEquipo, carga.datos.reloj.hoy) : {})
   }
   const agenda = agendaNueva ?? cargados?.agenda ?? null
   // Antes que cualquier cálculo de este render y de las pantallas: es idempotente.
@@ -194,8 +198,6 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
   const nombresPausados = useMemo(() => (origen.tipo === 'demo' && demo.pausados?.rubro === rubro.key ? demo.pausados.nombres : []), [origen.tipo, demo.pausados, rubro.key])
   const servicios: ServicioPanel[] = useMemo(() => serviciosBase.map(({ pausado, ...s }) => ({ ...s, estado: pausado || nombresPausados.includes(s.nombre) ? 'pausado' : 'activo' })), [serviciosBase, nombresPausados])
   const serviciosActivos = servicios.filter(s => s.estado === 'activo')
-  // Hasta qué día se le pagó a cada uno (los que no figuran: el último cierre según cada cuánto cobran).
-  const [pagadoHasta, setPagadoHasta] = useState<Record<string, number>>({})
   // Como quién se está mirando el panel. null = el dueño, con todo.
   const [como, setComo] = useState<VerComo | null>(null)
 
@@ -670,10 +672,15 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
     setPersonas(l => l.map(p => (p.id === personaId ? { ...p, pago } : p)))
     avisar('Forma de pago actualizada', personas.find(p => p.id === personaId)?.nombre)
   }
-  const registrarPago = (personaId: string, monto: number) => {
+  const registrarPago = async (personaId: string, monto: number) => {
     const p = personas.find(x => x.id === personaId)
+    const titulo = p?.pago?.forma === 'alquiler' ? 'Cobro registrado' : 'Pago registrado'
+    // Con la API se guarda (hasta hoy); en la demo queda en la pantalla.
+    if (origen.equipo && reloj) {
+      try { await origen.equipo.pago({ personaId, monto, hasta: reloj.hoy }) } catch (e) { noSePudo(p?.pago?.forma === 'alquiler' ? 'No se registró el cobro' : 'No se registró el pago', e); return }
+    }
     setPagadoHasta(m => ({ ...m, [personaId]: 0 }))
-    avisar(p?.pago?.forma === 'alquiler' ? 'Cobro registrado' : 'Pago registrado', `${plata(monto)} · ${p?.nombre ?? ''}. Queda al día hasta hoy.`)
+    avisar(titulo, `${plata(monto)} · ${p?.nombre ?? ''}. Queda al día hasta hoy.`)
   }
 
   // ── Ver el panel como alguien del equipo ──
@@ -794,6 +801,7 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
               pagadoHasta={Object.fromEntries(personas.map(p => [p.id, pagadoHasta[p.id] ?? pagadoHastaInicial(p)]))}
               alcance={puede('ganancias.ver') === 'propio' ? 'propio' : 'todo'} puedeLiquidar={puede('ganancias.liquidar') !== 'no'}
               onPagar={registrarPago} onPago={guardarPago} onAvisar={setMensaje}
+              pedirCobros={origen.cobros} vuelta={vueltaTurnos}
             />
           )}
           {vista === 'reglas' && <Reservas {...config} servicios={serviciosActivos} />}

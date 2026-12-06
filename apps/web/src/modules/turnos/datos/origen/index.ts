@@ -31,8 +31,8 @@ import { createContext, createElement, useCallback, useContext, useEffect, useEf
 import type { Cliente, EstadoTurno, Recurso, RubroTurnos } from '@/modules/turnos/datos'
 import type { Semana, Tramo } from '@/modules/turnos/horario'
 import type { ServicioBase, TurnoAgenda } from '@/modules/turnos/datos/agenda'
-import type { Persona, Rol } from '@/modules/turnos/datos/equipo'
-import type { PorAgenda } from '@/modules/turnos/datos/resumen'
+import type { PagoEquipo, Persona, Rol } from '@/modules/turnos/datos/equipo'
+import type { CobrosPorAgenda, PorAgenda } from '@/modules/turnos/datos/resumen'
 import type { Plantillas } from '@/modules/turnos/datos/mensajes'
 import type { CanalRecordatorio } from '@/lib/reservasApi/tipos'
 import type { DiasCerrados, EnEspera, PasoTurno, ReglasApi } from './mapear'
@@ -70,6 +70,8 @@ export interface DatosPanel {
   mensajes?: Partial<Plantillas>
   /** Con la API: el recordatorio automático (por dónde sale y cuántas horas antes). */
   recordatorio?: Recordatorio
+  /** Con la API: los pagos al equipo registrados en Ganancias. */
+  pagosEquipo?: PagoEquipo[]
 }
 
 export interface Recordatorio { canal: CanalRecordatorio; horas: number }
@@ -139,6 +141,8 @@ export interface EscrituraReglas {
  */
 export interface EscrituraEquipo {
   guardar(personas: Persona[], roles: Rol[]): Promise<void>
+  /** Registra un pago (o el cobro de un alquiler) desde Ganancias. */
+  pago(p: PagoEquipo): Promise<void>
 }
 
 /** Quién reserva un turno dado desde el panel: alguien de la lista (con su ficha o sus datos) o alguien nuevo. */
@@ -192,6 +196,8 @@ export interface OrigenTurnos {
    * tiene: los calcula con sus turnos de ejemplo (datos/resumen.ts).
    */
   resumen?(desde: number, hasta: number): Promise<PorAgenda>
+  /** Lo atendido y lo cobrado de cada agenda entre dos días contados desde hoy (Ganancias). La demo tampoco lo tiene. */
+  cobros?(desde: number, hasta: number): Promise<CobrosPorAgenda>
   servicios: EscrituraServicios
   agendas: EscrituraAgendas
   horarios?: EscrituraHorarios

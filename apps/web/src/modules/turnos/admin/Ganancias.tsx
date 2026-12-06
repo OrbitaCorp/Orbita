@@ -11,16 +11,22 @@
 // Quien entra con un rol que ve "solo las suyas" llega a esta misma pantalla
 // con lo suyo a la vista: su cuenta, lo que tiene pendiente de cobro y los
 // turnos que atendió. Lo que queda para el negocio y lo de los demás no se ve.
-import { useState } from 'react'
-import { Building2, CalendarCheck, Check, ChevronRight, Clock3, HandCoins, MessageCircle, Settings2, Users, Wallet } from 'lucide-react'
+//
+// En un negocio real (con la API) lo facturado y lo cobrado del período salen
+// de /reservas/resumen: "Cobrado" es lo que se registró como pagado en los
+// turnos (señas y pagos), y ocupa el lugar de "Queda para el negocio", que ya
+// está en "Cómo se reparte". Los pagos al equipo se guardan (datos/equipo.ts).
+import { useEffect, useState } from 'react'
+import { Banknote, Building2, CalendarCheck, Check, ChevronRight, Clock3, HandCoins, MessageCircle, Settings2, Users, Wallet } from 'lucide-react'
 import { Encabezado, Kpi, Modal, Sigla, Vacio } from '@/design-system/reservas/piezas'
 import { horaTxt, type Cliente, type RubroTurnos } from '@/modules/turnos/datos'
 import { Segmentado } from './configuracion/ui'
 import { DatoFila } from './piezasPanel'
+import { sumarCobros, type Cobros, type CobrosPorAgenda } from '../datos/resumen'
 import { CamposPago } from './PagoPersona'
 import { fechaCorta, fechaLarga, type MensajeWA, type TurnoAgenda } from '../datos/agenda'
 import {
-  CADA_TXT, PERIODO_LABEL, RANGO, aCobrar, aPagar, entreTxt, facturadoEntre, formaCorta, liquidarEntre, lugarAlquiler, pagadoHastaInicial, pagoTxt, periodoTxt, plata,
+  CADA_TXT, PERIODO_LABEL, aCobrar, aPagar, entreTxt, facturadoEntre, formaCorta, liquidarEntre, lugarAlquiler, pagadoHastaInicial, pagoTxt, periodoTxt, plata, rangoDe,
   type Liquidacion, type Pago, type Periodo, type Persona, type Rol,
 } from '../datos/equipo'
 
@@ -90,16 +96,39 @@ interface Props {
   onPagar: (personaId: string, monto: number) => void
   onPago: (personaId: string, pago: Pago) => void
   onAvisar: (m: MensajeWA) => void
+  /** Con la API: lo atendido y lo cobrado de cada agenda en el período. Sin él (la demo), lo facturado sale de la agenda. */
+  pedirCobros?: (desde: number, hasta: number) => Promise<CobrosPorAgenda>
+  /** Cambia con cada cambio de un turno: lo cobrado se vuelve a pedir. */
+  vuelta?: number
 }
+
+/** Lo cobrado del período: null mientras se pide. */
+type EstadoCobros = { clave: string; datos: Cobros | null; error: string | null }
 
 const PERIODOS: Periodo[] = ['hoy', 'semana', 'mes', 'anterior']
 
-export default function Ganancias({ rubro, personas, roles, clientes, turnosDelDia, pagadoHasta, alcance, puedeLiquidar, onPagar, onPago, onAvisar }: Props) {
+export default function Ganancias({ rubro, personas, roles, clientes, turnosDelDia, pagadoHasta, alcance, puedeLiquidar, onPagar, onPago, onAvisar, pedirCobros, vuelta = 0 }: Props) {
   const [periodo, setPeriodo] = useState<Periodo>('semana')
   const [abierta, setAbierta] = useState<string | null>(null)
   const [editando, setEditando] = useState<string | null>(null)
-  const [desde, hasta] = RANGO[periodo]
+  const [desde, hasta] = rangoDe(periodo)
   const propio = alcance === 'propio'
+
+  // Lo cobrado se pide por período, y otra vez si cambia un turno, el día o se reintenta.
+  const [intento, setIntento] = useState(0)
+  const [cobros, setCobros] = useState<EstadoCobros | null>(null)
+  const conCobros = !!pedirCobros && !propio
+  const clave = `${periodoTxt(periodo)}|${vuelta}|${intento}`
+  useEffect(() => {
+    if (!pedirCobros || propio) return
+    let vivo = true
+    pedirCobros(desde, hasta).then(
+      d => { if (vivo) setCobros({ clave, datos: sumarCobros(d), error: null }) },
+      (e: unknown) => { if (vivo) setCobros({ clave, datos: null, error: e instanceof Error && e.message ? e.message : 'Probá de nuevo en un rato.' }) },
+    )
+    return () => { vivo = false }
+  }, [pedirCobros, propio, desde, hasta, clave])
+  const cobrosAhora = cobros?.clave === clave ? cobros : null
 
   const filas: Fila[] = personas.map(p => {
     const hastaPago = pagadoHasta[p.id] ?? pagadoHastaInicial(p)
@@ -109,7 +138,10 @@ export default function Ganancias({ rubro, personas, roles, clientes, turnosDelD
       pend: liquidarEntre(p, Math.max(desde, hastaPago + 1), hasta, turnosDelDia),
     }
   })
-  const negocioTotal = facturadoEntre(desde, hasta, turnosDelDia)
+  const deAgenda = facturadoEntre(desde, hasta, turnosDelDia)
+  // Con la API, lo facturado es el de la API (si todavía no llegó, el de la agenda: son los mismos turnos).
+  const api = cobrosAhora?.datos ?? null
+  const negocioTotal = api ? { total: api.facturado, turnos: api.atendidos } : deAgenda
   const equipo = filas.reduce((s, f) => s + f.l.paraLaPersona, 0)
   const negocio = negocioTotal.total - equipo
   const pendiente = filas.reduce((s, f) => s + aPagar(f.p, f.pend), 0)
@@ -170,8 +202,17 @@ export default function Ganancias({ rubro, personas, roles, clientes, turnosDelD
         ) : (
           <>
             <Kpi label="Facturado" valor={plata(negocioTotal.total)} Icon={Wallet} nota={`${negocioTotal.turnos} turno${negocioTotal.turnos === 1 ? '' : 's'} atendido${negocioTotal.turnos === 1 ? '' : 's'}`} />
+            {conCobros && (
+              <Kpi
+                label="Cobrado" Icon={Banknote}
+                valor={api ? plata(api.cobrado) : '—'}
+                nota={api ? 'señas y pagos registrados'
+                  : cobrosAhora?.error ? <>No se pudo traer. <button type="button" className="rv-link" onClick={() => setIntento(n => n + 1)}>Reintentar</button></>
+                    : 'Cargando…'}
+              />
+            )}
             <Kpi label="Para el equipo" valor={plata(equipo)} Icon={Users} nota="comisiones y sueldos" />
-            <Kpi label="Queda para el negocio" valor={plata(negocio)} Icon={Building2} nota={negocioTotal.total > 0 ? `${Math.round((negocio / negocioTotal.total) * 100)}% de lo facturado` : undefined} />
+            {!conCobros && <Kpi label="Queda para el negocio" valor={plata(negocio)} Icon={Building2} nota={negocioTotal.total > 0 ? `${Math.round((negocio / negocioTotal.total) * 100)}% de lo facturado` : undefined} />}
             <Kpi label="Pendiente de pago" valor={plata(pendiente)} Icon={Clock3} nota={conPendiente ? `a ${conPendiente} persona${conPendiente === 1 ? '' : 's'}` : 'Estás al día'} />
           </>
         )}

@@ -119,3 +119,41 @@ export function mismosTurnos(api: Resumenes, agenda: AgendaLocal): boolean {
     })
   })
 }
+
+// ─── Ganancias ───────────────────────────────────────────────────────────────
+//
+// Con la API, lo que se atendió y lo que se cobró en el período también sale de /reservas/resumen:
+//
+//   atendidos  los turnos COMPLETADA
+//   facturado  lo que valen esos turnos
+//   cobrado    lo que se registró como pagado en los turnos del período (señas y pagos), en
+//              cualquier estado: la seña de una ausencia o de una cancelación también entró.
+//              La API no devuelve plata: lo registrado no baja.
+
+export interface Cobros { atendidos: number; facturado: number; cobrado: number }
+export type CobrosPorAgenda = Record<string, Cobros>
+
+const SIN_COBROS: Cobros = { atendidos: 0, facturado: 0, cobrado: 0 }
+const centavos = (n: number) => Math.round(n * 100) / 100
+
+/** Lo atendido y lo cobrado de cada agenda, de lo que mandó la API. */
+export function cobrosDeApi(r: Resumen): CobrosPorAgenda {
+  if (!r.porRecurso) throw new Error('Los indicadores se están actualizando. Probá de nuevo en unos minutos.')
+  const out: CobrosPorAgenda = {}
+  for (const { recursoId, porEstado } of r.porRecurso) {
+    const c = { ...SIN_COBROS }
+    for (const [estado, e] of Object.entries(porEstado) as [Estado, { cantidad: number; precio: number; pagado: number }][]) {
+      c.cobrado += e.pagado
+      if (estado === 'COMPLETADA') { c.atendidos += e.cantidad; c.facturado += e.precio }
+    }
+    out[recursoId] = { ...c, facturado: centavos(c.facturado), cobrado: centavos(c.cobrado) }
+  }
+  return out
+}
+
+/** Lo de todas las agendas juntas. */
+export function sumarCobros(porAgenda: CobrosPorAgenda): Cobros {
+  const t = { ...SIN_COBROS }
+  for (const c of Object.values(porAgenda)) { t.atendidos += c.atendidos; t.facturado += c.facturado; t.cobrado += c.cobrado }
+  return { ...t, facturado: centavos(t.facturado), cobrado: centavos(t.cobrado) }
+}
