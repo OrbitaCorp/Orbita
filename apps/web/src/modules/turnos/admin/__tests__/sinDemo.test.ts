@@ -9,6 +9,8 @@ import { enEsperaDeApi, turnoDeApi } from '../../datos/origen/mapear'
 import type { ReglasApi } from '../../datos/origen/mapear'
 import Pagos from '../configuracion/Pagos'
 import { FormReglas } from '../configuracion/Reservas'
+import InvitarPersona from '../InvitarPersona'
+import { pagoInicialDe } from '../../datos/equipo'
 
 const rubro = { ...rubroPorKey('barberia'), sena: 30 }
 const texto = (h: string) => h.replace(/<style>[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
@@ -78,5 +80,22 @@ describe('a quién le llega el aviso', () => {
     expect(turnoDeApi(r(null), '2026-12-03', 0)?.conEmail).toBe(false)
     const espera = (clienteEmail: string | null) => enEsperaDeApi({ id: 'e1', recursoId: 'a', inicio: '2026-12-04T13:00:00.000Z', fin: '2026-12-04T13:30:00.000Z', clienteNombre: 'Ana', clienteTelefono: null, clienteEmail } as never, '2026-12-03')
     expect([espera('ana@example.com').conEmail, espera(null).conEmail]).toEqual([true, false])
+  })
+})
+
+describe('Sumar a alguien al equipo en un negocio real (QA del 06/12)', () => {
+  const invitar = (real: boolean) => texto(renderToStaticMarkup(createElement(InvitarPersona, {
+    rubro, roles: [], personas: [], pago: pagoInicialDe(), onCerrar: () => {}, onInvitar: () => {}, onConfigurar: () => {}, real,
+  })))
+
+  it('no promete un email ni una contraseña que no existen', () => {
+    const t = invitar(true)
+    expect(t).toContain('Sumar al equipo')
+    for (const demo of ['Enviar invitación', 'contraseña temporal', 'Le llega un mail']) expect(t).not.toContain(demo)
+  })
+
+  it('la demo sigue como estaba', () => {
+    const t = invitar(false)
+    for (const demo of ['Enviar invitación', 'contraseña temporal']) expect(t).toContain(demo)
   })
 })

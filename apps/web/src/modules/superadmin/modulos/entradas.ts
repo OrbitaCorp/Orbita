@@ -185,6 +185,7 @@ const F30N = '2026-11-30'
 const F01D = '2026-12-01'
 const F03D = '2026-12-03'
 const F05D = '2026-12-05'
+const F06D = '2026-12-06'
 
 export const ENTRADAS: Entrada[] = [
   // ─── Transversal · la sección Módulos ───────────────────────────────────────
@@ -5178,6 +5179,51 @@ Aplicada en dev. Va en producción antes de desplegar la API.
       'apps/web/src/modules/turnos/storefront/Reserva.tsx:150',
       'apps/web/src/modules/turnos/admin/PanelTurnos.tsx:532',
       'apps/web/src/modules/turnos/storefront/__tests__/cuenta.test.ts:79',
+    ],
+  }),
+  entrada({
+    modulo: 'turnos', fecha: F06D, slug: 'manual-de-turnos', tipo: 'tarea', quien: 'Mateo',
+    titulo: 'El manual de Turnos para Orbi: cada pantalla del panel y del sitio, con los botones exactos',
+    foco: 'Tarea del 21/12, adelantada. 29 temas en 9 capítulos (panel, agenda, clientes, servicios, equipo, ganancias, reservas, configuración y sitio), con los nombres exactos de los botones y lo que todavía no guarda dicho como tal. Artefacto regenerado. De paso, la pantalla de invitar dejaba de mentir en un negocio real.',
+    que: `Tarea del 21/12 del plan, hecha el 06/12. Sin cambios en la API más allá del artefacto regenerado.
+
+**Qué es.** El manual que lee Orbi, igual que el de Gimnasio: \`modules/turnos/manual.ts\`, sumado a los manuales de módulos del artefacto. Orbi todavía no lo usa en el panel (los módulos no usan Orbi); queda escrito y al día.
+
+**Qué cubre.** 29 temas en 9 capítulos:
+
+- **Panel:** las secciones, qué ve cada persona del equipo, el Resumen.
+- **Agenda:** verla, dar un turno, los estados, confirmar o atender, mover o cancelar, la seña y la lista de espera.
+- **Clientes:** la lista y la ficha, y unir fichas.
+- **Servicios, Equipo y espacios, Ganancias:** crear, pausar, sumar gente, roles, liquidar y deshacer un pago.
+- **Reservas:** las reglas, el recordatorio automático, WhatsApp y Orbi, los mensajes de cada turno y las señas.
+- **Configuración:** el horario, los feriados y las vacaciones.
+- **El sitio:** cómo reserva un cliente, cómo cambia o cancela su turno, y Mis turnos.
+
+**Cómo se escribió.** Contra el negocio real, no contra la demo:
+
+- Los textos de cada pantalla se sacaron con el parser, igual que lo hace el contrato.
+- Cada afirmación dudosa se miró en el código: cuándo aparece cada botón del turno, qué guarda el equipo, qué contesta Orbi.
+- **Lo que todavía no guarda se dice:** Datos del negocio, Apariencia, Dominio, Suscripción y Avanzado, la invitación por email al equipo, la seña de monto fijo y el cobro online.
+- Un botón cuyo texto lleva un dato (por ejemplo, "Marcar como pagado · $…") va en negrita y no entre corchetes, porque el contrato no lo puede ver.
+
+**Arreglado de paso.** En un negocio real, "Invitar miembro" decía "Le mandamos un email con el acceso al panel" y mostraba una contraseña temporal inventada. No se mandaba nada. Ahora el formulario se llama "Sumar al equipo" y la pantalla que sigue dice que quedó en el equipo y que la invitación llega con las cuentas del equipo. La demo sigue igual.
+
+**Probado:**
+
+- **El contrato:** cada botón del manual existe en el panel, en el sitio o en el kit de reservas.
+- **Para Orbi:** los temas tienen ids únicos y texto plano, y están los de cada sección.
+- **Invitar:** en un negocio real no promete un email ni una contraseña, y la demo sigue como estaba.
+- **La suite:** el artefacto regenerado y la suite web en verde.
+- **No se miró en el navegador.**`,
+    archivos: [
+      'apps/web/src/modules/turnos/manual.ts:19',
+      'apps/web/src/modules/turnos/manual.ts:28',
+      'apps/web/src/modules/turnos/manual.ts:223',
+      'apps/web/src/modules/orbi/manual/artefacto.ts:24',
+      'apps/web/src/modules/turnos/__tests__/manual.test.ts:16',
+      'apps/web/src/modules/turnos/admin/InvitarPersona.tsx:88',
+      'apps/web/src/modules/turnos/admin/__tests__/sinDemo.test.ts:86',
+      'apps/api/src/orbi/manual/manual.generated.ts:1',
     ],
   }),
 ]

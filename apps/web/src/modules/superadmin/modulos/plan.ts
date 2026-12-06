@@ -182,7 +182,7 @@ const TURNOS = plan('turnos', 'Turnos', 'Mateo',
     // Sumada el 04/11 (pedido de Ale: "tener mucho cuidado" con los rubros): el sidebar cambia según el modo de agenda.
     documentada(t('2026-11-06', 'Mateo', 'Revisar qué muestra el sidebar del panel en cada rubro de Turnos (por profesional: Equipo; por sala o cabina: Espacios) y dejarlo escrito', 'Tabla rubro → secciones del sidebar en Auditoría, con lo que cambia por modo y por modalidad (a domicilio); ninguna sección vacía en ningún rubro'), 'auditoria.turnos.2026-11-16-sidebar-por-rubro'),
     // Sumadas el 04/11 (pedido de Ale): todo cambio en conocimiento de Orbi, sin usar Orbi; y los tutoriales del módulo al terminar, como los de Tienda.
-    t('2026-12-21', 'Mateo', 'El manual de Turnos en Orbi: cada pantalla del panel y del sitio con su tema y los nombres exactos de los botones, regenerado (sin tools ni llamadas a Orbi)', 'Orbi tiene cada pantalla de Turnos en el manual; pnpm test de apps/web en verde con el artefacto regenerado'),
+    documentada(t('2026-12-21', 'Mateo', 'El manual de Turnos en Orbi: cada pantalla del panel y del sitio con su tema y los nombres exactos de los botones, regenerado (sin tools ni llamadas a Orbi)', 'Orbi tiene cada pantalla de Turnos en el manual; pnpm test de apps/web en verde con el artefacto regenerado'), 'auditoria.turnos.2026-12-06-manual-de-turnos'),
     t('2026-12-22', 'Mateo', 'Tutoriales de Turnos: la lista en Marketing → Videos → Tutoriales y los videos como los de Tienda', 'La lista de Turnos cargada con grupos y pantallas, y cada tutorial con su link de YouTube (No listado) cargado por el conector, o en proceso con quién lo hace'),
   ])
 

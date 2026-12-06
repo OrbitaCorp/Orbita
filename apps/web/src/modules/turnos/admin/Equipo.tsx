@@ -71,9 +71,11 @@ interface Props {
   onGuardarRol: (r: Rol) => void
   onBorrarRol: (id: string) => void
   onVerComo: (c: VerComo) => void
+  /** Un negocio real: todavía sin cuentas del equipo (ver InvitarPersona). */
+  real?: boolean
 }
 
-export default function Equipo({ rubro, semana, personas, roles, recursos, turnos, jornada, rango, onGuardar, onBorrar, onGuardarRol, onBorrarRol, onVerComo }: Props) {
+export default function Equipo({ rubro, semana, personas, roles, recursos, turnos, jornada, rango, onGuardar, onBorrar, onGuardarRol, onBorrarRol, onVerComo, real = false }: Props) {
   const [tab, setTab] = useState<'personas' | 'roles'>('personas')
   const [editando, setEditando] = useState<Persona | null>(null)
   const [invitando, setInvitando] = useState(false)
@@ -173,7 +175,7 @@ export default function Equipo({ rubro, semana, personas, roles, recursos, turno
 
       {invitando && (
         <InvitarPersona
-          rubro={rubro} roles={roles} personas={personas} pago={pagoInicialDe()}
+          rubro={rubro} roles={roles} personas={personas} pago={pagoInicialDe()} real={real}
           onCerrar={() => setInvitando(false)}
           onInvitar={invitar}
           onConfigurar={() => { setInvitando(false); setEditando(personas.find(p => p.id === invitadaId) ?? null) }}

@@ -7,7 +7,10 @@
 // con la agenda del negocio y la forma de pago típica del rubro, y desde la
 // pantalla de éxito se puede seguir a "Agenda y pago" para ajustarlo.
 //
-// Es una demo: no se manda ningún mail y la contraseña se inventa en el navegador.
+// En la demo no se manda ningún mail y la contraseña se inventa en el navegador.
+// En un negocio real (`real`) todavía no hay cuentas del equipo: la persona se
+// suma con sus datos y su agenda, y la pantalla lo dice así, sin prometer un
+// email ni mostrar una contraseña que no existe (QA del 06/12).
 import { useState } from 'react'
 import { Check, Copy } from 'lucide-react'
 import type { RubroTurnos } from '@/modules/turnos/datos'
@@ -34,7 +37,7 @@ const CSS = `
   @media (max-width: 560px) { .tu-inv-roles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 `
 
-export default function InvitarPersona({ rubro, roles, personas, pago, onCerrar, onInvitar, onConfigurar }: {
+export default function InvitarPersona({ rubro, roles, personas, pago, onCerrar, onInvitar, onConfigurar, real = false }: {
   rubro: RubroTurnos
   roles: Rol[]
   personas: Persona[]
@@ -45,6 +48,8 @@ export default function InvitarPersona({ rubro, roles, personas, pago, onCerrar,
   onInvitar: (datos: { nombre: string; email: string; rolId: string }) => void
   /** Sigue a su ficha para ajustar agenda y pago. */
   onConfigurar: () => void
+  /** Un negocio real: sin cuentas del equipo todavía, no se manda nada ni hay contraseña. */
+  real?: boolean
 }) {
   const elegibles = roles.filter(r => !r.fijo)
   const [nombre, setNombre] = useState('')
@@ -80,6 +85,21 @@ export default function InvitarPersona({ rubro, roles, personas, pago, onCerrar,
     } catch { /* portapapeles bloqueado: la clave queda a la vista para copiarla a mano */ }
   }
 
+  if (resultado && real) {
+    return (
+      <Modal rotulo="Equipo" titulo="Sumado al equipo" ancho={480} onCerrar={onCerrar}
+        pie={<><button type="button" className="rv-btn" onClick={onConfigurar}>Agenda y pago</button><button type="button" className="rv-btn rv-btn--primario" onClick={onCerrar}>Listo</button></>}>
+        <div className="rv-nota tu-nota--ok" style={{ marginBottom: 12 }}>
+          <Check size={16} aria-hidden />
+          <span><b>{resultado.nombre}</b> quedó en tu equipo, con su rol y su agenda.</span>
+        </div>
+        <p className="rv-ayuda" style={{ margin: 0 }}>
+          Todavía no le llega ningún email: la invitación para que entre al panel con su cuenta llega con las cuentas del equipo. Entra con la agenda del negocio y cobra así: <b style={{ color: 'var(--color-body)' }}>{pagoTxt(pago, rubro).toLowerCase()}</b>. Lo cambiás en “Agenda y pago”.
+        </p>
+      </Modal>
+    )
+  }
+
   if (resultado) {
     return (
       <Modal rotulo="Equipo" titulo="Invitación enviada" ancho={480} onCerrar={onCerrar}
@@ -103,8 +123,9 @@ export default function InvitarPersona({ rubro, roles, personas, pago, onCerrar,
   }
 
   return (
-    <Modal rotulo="Equipo" titulo="Invitar nuevo miembro" bajada="Le llega un mail con el acceso a su panel. Después ajustás su agenda y cómo cobra." ancho={560} onCerrar={onCerrar} onEnviar={enviar}
-      pie={<><button type="button" className="rv-btn" onClick={onCerrar}>Cancelar</button><button type="submit" className="rv-btn rv-btn--primario">Enviar invitación</button></>}>
+    <Modal rotulo="Equipo" titulo={real ? 'Sumar al equipo' : 'Invitar nuevo miembro'} ancho={560} onCerrar={onCerrar} onEnviar={enviar}
+      bajada={real ? 'Se suma con su rol y la agenda del negocio. Después ajustás su agenda y cómo cobra.' : 'Le llega un mail con el acceso a su panel. Después ajustás su agenda y cómo cobra.'}
+      pie={<><button type="button" className="rv-btn" onClick={onCerrar}>Cancelar</button><button type="submit" className="rv-btn rv-btn--primario">{real ? 'Sumar al equipo' : 'Enviar invitación'}</button></>}>
       <style>{CSS}</style>
       <Campo label="Nombre completo" value={nombre} onChange={v => { setNombre(v); setErr(e => ({ ...e, nombre: undefined })) }} placeholder="Julián Acosta" maxLength={40} />
       {err.nombre && <ErrorCampo>{err.nombre}</ErrorCampo>}
@@ -122,7 +143,7 @@ export default function InvitarPersona({ rubro, roles, personas, pago, onCerrar,
         </div>
       )}
 
-      <p className="rv-ayuda" style={{ margin: '16px 0 0' }}>El miembro recibe un email con el acceso y una contraseña temporal generada automáticamente, que deberá cambiar en su primer ingreso. Al enviarla, la vas a poder copiar desde acá también.</p>
+      {!real && <p className="rv-ayuda" style={{ margin: '16px 0 0' }}>El miembro recibe un email con el acceso y una contraseña temporal generada automáticamente, que deberá cambiar en su primer ingreso. Al enviarla, la vas a poder copiar desde acá también.</p>}
     </Modal>
   )
 }

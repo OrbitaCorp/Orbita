@@ -1,0 +1,435 @@
+// El manual de Turnos que lee Orbi: lo que hace cada pantalla del panel y del
+// sitio de reservas, con los nombres exactos de los botones (entre [[ ]]).
+// Mismo vocabulario que el de Tienda (lib/manual), sin importar a Tienda. Lo
+// junta el generador del artefacto (modules/orbi/manual/artefacto.ts) y viaja
+// aparte de los temas de Tienda: Orbi todavía no lo usa en el panel (los
+// módulos no usan Orbi, no se paga IA por ellos), pero queda escrito y al día.
+//
+// Regla del equipo (.claude/rules/modulos.md § 4): todo cambio de pantalla,
+// botón, paso o sección de Turnos se corrige acá. El test
+// __tests__/manual.test.ts falla si un [[botón]] no existe en el panel o en el
+// sitio. Un botón cuyo texto se arma con un dato ("Marcar como pagado · $
+// 12.000") va en **negrita**, no entre [[ ]]: el contrato no lo puede ver.
+//
+// Cómo se llama a quien viene depende del rubro (Clientes en una barbería,
+// Pacientes en un consultorio): el manual dice "cliente o paciente". Describe
+// el negocio real, no la demo: lo que todavía no guarda se dice como tal.
+import type { ManualDeModulo } from '@/lib/manual/modulos'
+
+export const MANUAL_TURNOS: ManualDeModulo = {
+    modulo: 'turnos',
+    nombre: 'Turnos',
+    capitulos: [
+        {
+            id: 'panel', titulo: 'El panel de Turnos',
+            resumen: 'Qué hay en cada sección, qué ve cada persona del equipo y qué todavía no guarda.',
+            temas: [
+                {
+                    id: 'secciones', titulo: 'Las secciones del panel',
+                    pista: 'dónde está cada cosa, el menú de la izquierda',
+                    bloques: [
+                        { tipo: 'parrafo', texto: 'Todo está en la barra de la izquierda, agrupado en **Hoy**, **Negocio** y **Reservas**, más Configuración y Avanzado.' },
+                        { tipo: 'campos', items: [
+                            { label: 'Resumen', texto: 'Cómo viene el día: los turnos, la ocupación, los huecos libres y lo que falta confirmar.' },
+                            { label: 'Agenda', texto: 'Los turnos por día, semana o mes, con quién atiende cada uno. Arriba, la lista de espera cuando hay alguien esperando.' },
+                            { label: 'Clientes o Pacientes', texto: 'Cada persona que reservó, con sus visitas, lo que gastó y su historial.' },
+                            { label: 'Servicios', texto: 'Lo que se ofrece, con su duración y su precio.' },
+                            { label: 'Equipo', texto: 'Quién trabaja en el negocio, su agenda, su rol y cómo cobra.' },
+                            { label: 'Espacios', texto: 'Solo en los negocios que agendan por sala, cabina o equipo (no por profesional): cada espacio es una columna de la agenda.' },
+                            { label: 'Ganancias', texto: 'Lo facturado y cobrado, y la liquidación de cada persona del equipo.' },
+                            { label: 'Reglas de reserva', texto: 'Cuándo se puede reservar, la confirmación, la seña y las cancelaciones.' },
+                            { label: 'Recordatorios y mensajes', texto: 'El recordatorio automático, el WhatsApp del negocio y los mensajes para cada turno.' },
+                            { label: 'Pagos', texto: 'Las señas que faltan cobrar.' },
+                            { label: 'Configuración', texto: 'Datos del negocio, Horarios, Apariencia, Dominio y Suscripción.' },
+                        ] },
+                        { tipo: 'parrafo', texto: 'Arriba está el buscador de turnos y clientes, y la campanita con lo que necesita atención: turnos por confirmar y turnos nuevos.' },
+                        { tipo: 'nota', variante: 'aviso', texto: 'Todavía no guardan en el negocio: Datos del negocio, Apariencia, Dominio y Suscripción (en Configuración) y todo Avanzado. Muestran cómo van a funcionar, y al guardar el aviso dice que es una demo: lo que se cambie ahí no queda.' },
+                    ],
+                },
+                {
+                    id: 'que-ve-cada-uno', titulo: 'Qué ve cada persona del equipo',
+                    pista: 'permisos, por qué alguien no ve una sección, ver el panel como otro',
+                    bloques: [
+                        { tipo: 'parrafo', texto: 'Cada persona ve solo lo que le permite su rol. El dueño ve todo. Alguien que solo atiende ve **Mi agenda**, sus clientes y **Mis ganancias**, y no ve los números de teléfono si su rol no lo permite.' },
+                        { tipo: 'parrafo', texto: 'Para ver el panel como lo ve alguien, en Equipo tocá [[Ver su panel]] al lado de esa persona o de un rol. Arriba aparece una franja que dice como quién estás mirando, y [[Volver a mi panel]] te devuelve al tuyo.' },
+                        { tipo: 'nota', variante: 'dato', texto: 'Los roles y sus permisos se arman en Equipo → Roles y permisos.' },
+                    ],
+                },
+                {
+                    id: 'resumen', titulo: 'El Resumen del día',
+                    pista: 'indicadores, ocupación, ingresos estimados, huecos libres para ofrecer',
+                    bloques: [
+                        { tipo: 'parrafo', texto: 'Es la primera pantalla. Arriba dice cuántos turnos hay hoy y si alguno falta confirmar: tocándolo se abre para confirmarlo o mandarle un recordatorio.' },
+                        { tipo: 'campos', items: [
+                            { label: 'Turnos hoy', texto: 'Los turnos del día.' },
+                            { label: 'Ocupación de hoy', texto: 'El tiempo tomado sobre el horario de atención de cada agenda.' },
+                            { label: 'Ausencias', texto: 'Los que no vinieron.' },
+                            { label: 'Ingresos estimados', texto: 'Lo que valen los turnos según el precio de cada servicio. Lo cobrado de verdad está en Ganancias.' },
+                        ] },
+                        { tipo: 'parrafo', texto: 'Más abajo están el turno en curso, los próximos, la semana contra la pasada y los **huecos para ofrecer**: los ratos libres de acá al cierre en cada agenda. [[Compartir]] arma un mensaje con esos huecos y el link de reservas para mandarlo por WhatsApp o copiarlo.' },
+                        { tipo: 'nota', variante: 'dato', texto: 'El Resumen se actualiza solo cada dos minutos mientras está abierto, y al volver a la pestaña: así entra lo que se reservó desde el sitio. Si no pudo traer los números, tocá [[Reintentar]].' },
+                    ],
+                },
+            ],
+        },
+        {
+            id: 'agenda', titulo: 'Agenda',
+            resumen: 'Los turnos del día, dar un turno, y qué hacer con cada uno.',
+            temas: [
+                {
+                    id: 'ver-la-agenda', titulo: 'Ver la agenda',
+                    pista: 'día, semana, mes, turnos de otro día, de otra persona',
+                    bloques: [
+                        { tipo: 'parrafo', texto: 'Arriba elegís cómo verla: [[Día]], [[Semana]] o [[Mes]]. Las flechas pasan al anterior o al siguiente y [[Hoy]] vuelve al día de hoy. En el día, cada agenda (cada profesional o cada espacio) es una columna.' },
+                        { tipo: 'parrafo', texto: 'Cada turno dice la hora, el cliente y el servicio, con el color de su estado. Tocalo para abrirlo. Los días y horarios cerrados se ven grisados, igual que los días especiales y las vacaciones cargados en Horarios.' },
+                        { tipo: 'nota', variante: 'tip', texto: 'En el día, tocar un horario libre abre el turno nuevo con esa hora y esa agenda ya elegidas.' },
+                    ],
+                },
+                {
+                    id: 'dar-un-turno', titulo: 'Dar un turno a mano',
+                    pista: 'agendar, reservar por alguien que llamó o escribió, cliente nuevo',
+                    bloques: [
+                        { tipo: 'pasos', items: [
+                            { titulo: 'Abrí el turno nuevo', texto: 'Tocá [[Nuevo turno]] (en la Agenda o en el Resumen), o un horario libre de la agenda del día.' },
+                            { titulo: 'Elegí para quién es', texto: 'Escribí el nombre o el teléfono para buscarlo en tu lista. Si viene por primera vez, tocá **Agregar a "…"** y cargá su nombre y su teléfono: se suma a tu lista.' },
+                            { titulo: 'Elegí el servicio, el día y el horario', texto: 'Solo aparecen los horarios en que entra ese servicio entero. Si hay más de una agenda, elegí también con quién o dónde.' },
+                            { titulo: 'Sumá una nota, si hace falta', texto: 'Opcional, y solo la ve tu equipo.' },
+                            { titulo: 'Agendalo', texto: 'Tocá [[Agendar turno]]. El turno aparece en la agenda, ya confirmado.' },
+                        ] },
+                        { tipo: 'nota', variante: 'dato', texto: 'Quien atiende con un rol que solo ve su agenda da turnos solo en la suya.' },
+                    ],
+                },
+                {
+                    id: 'estados', titulo: 'Los estados de un turno',
+                    pista: 'pendiente, por confirmar, confirmado, atendido, ausente, cancelado',
+                    bloques: [
+                        { tipo: 'campos', items: [
+                            { label: 'Pendiente', texto: 'Reservó, pero el negocio todavía no lo aceptó. Pasa cuando en Reglas de reserva la confirmación es "La reviso yo".' },
+                            { label: 'Confirmado', texto: 'El turno está en pie.' },
+                            { label: 'Atendido', texto: 'Vino y se lo atendió: cuenta para lo facturado.' },
+                            { label: 'Ausente', texto: 'No vino.' },
+                            { label: 'Cancelado', texto: 'Se canceló: el horario quedó libre.' },
+                        ] },
+                    ],
+                },
+                {
+                    id: 'que-hacer-con-un-turno', titulo: 'Confirmar, atender o marcar ausente',
+                    pista: 'aceptar un turno, cerrar el turno, no vino',
+                    bloques: [
+                        { tipo: 'parrafo', texto: 'Al abrir un turno, abajo están las acciones. Cambian según el momento:' },
+                        { tipo: 'campos', items: [
+                            { label: 'Confirmar turno', texto: 'Aparece mientras está pendiente. [[Confirmar turno]] lo acepta y le avisa por email, si dejó uno.' },
+                            { label: 'Marcar atendido', texto: 'Aparece cuando el turno ya empezó. [[Marcar atendido]] lo pasa a atendido.' },
+                            { label: 'Ausente', texto: 'También desde que empezó. [[Ausente]] lo marca como que no vino y el horario vuelve a quedar libre.' },
+                            { label: 'Mandar recordatorio', texto: 'En un turno confirmado que todavía no llegó, [[Mandar recordatorio]] abre el mensaje de WhatsApp armado (ver Recordatorios y mensajes).' },
+                        ] },
+                        { tipo: 'parrafo', texto: 'Cuando el turno ya está atendido, ausente o cancelado, el botón de abajo es [[Agendar otro turno]], con la misma persona ya elegida.' },
+                        { tipo: 'nota', variante: 'dato', texto: 'Más abajo, el detalle muestra la ficha del cliente (visitas, última visita) y el historial del turno: cuándo se reservó, se confirmó, se movió o se canceló, y quién lo hizo.' },
+                    ],
+                },
+                {
+                    id: 'mover-o-cancelar', titulo: 'Mover o cancelar un turno',
+                    pista: 'reprogramar, cambiar el horario, cambiar de día',
+                    bloques: [
+                        { tipo: 'pasos', items: [
+                            { titulo: 'Abrí el turno', texto: 'Desde la Agenda, el Resumen o la ficha del cliente.' },
+                            { titulo: 'Tocá Mover', texto: 'Tocá [[Mover]]. Aparece la tira de días y los horarios libres de esa misma agenda en que entra el turno entero.' },
+                            { titulo: 'Elegí día y horario', texto: 'El botón de abajo dice adónde va (por ejemplo, **Mover a mañana, a las 10:30**). Tocalo para moverlo. [[Dejarlo como está]] vuelve sin cambiar nada.' },
+                        ] },
+                        { tipo: 'parrafo', texto: 'Para cancelarlo, tocá [[Cancelar turno]] y confirmá con [[Sí, cancelar]]. Arriba dice si a la persona le llega el aviso por email o si tenés que avisarle vos. [[Volver]] lo deja como estaba.' },
+                        { tipo: 'nota', variante: 'aviso', texto: 'Cancelar no se deshace: el horario queda libre para otra persona. Si fue un error, hay que darle el turno de nuevo.' },
+                    ],
+                },
+                {
+                    id: 'sena-de-un-turno', titulo: 'Registrar la seña de un turno',
+                    pista: 'me pagó la seña, seña pendiente',
+                    bloques: [
+                        { tipo: 'parrafo', texto: 'Si el negocio pide seña, el detalle del turno dice si está **Pagada** o **Pendiente**. Cuando te la pagan (en el local o por transferencia), tocá **Registrar la seña de $…** en el turno, o [[Registrar]] en Pagos.' },
+                        { tipo: 'nota', variante: 'dato', texto: 'La seña todavía no se cobra online al reservar: se coordina con cada persona, y el sitio y el email de confirmación dicen cuánto es.' },
+                    ],
+                },
+                {
+                    id: 'lista-de-espera', titulo: 'La lista de espera',
+                    pista: 'alguien espera un lugar, darle el lugar',
+                    bloques: [
+                        { tipo: 'parrafo', texto: 'Cuando alguien espera un lugar, arriba de la Agenda aparece la **Lista de espera**, con el día y el horario que busca.' },
+                        { tipo: 'parrafo', texto: 'Si se libera exactamente ese horario (mismo inicio y mismo fin), **el lugar pasa solo** al primero que esperaba. Si se libera otro rato en que entra, tocá [[Darle el lugar]]: el panel mira si entra y le da el turno. El aviso dice si le llegó el email o si tenés que avisarle vos.' },
+                        { tipo: 'parrafo', texto: '[[Quitar]] lo saca de la lista.' },
+                    ],
+                },
+            ],
+        },
+        {
+            id: 'clientes', titulo: 'Clientes o pacientes',
+            resumen: 'La lista de quienes reservaron, su ficha y su historial, y unir fichas de la misma persona.',
+            temas: [
+                {
+                    id: 'lista-de-clientes', titulo: 'La lista de clientes',
+                    pista: 'buscar a alguien, frecuentes, nuevos, cuánto gastó',
+                    bloques: [
+                        { tipo: 'parrafo', texto: 'Están todas las personas que alguna vez reservaron, con sus visitas, su última visita y lo que gastaron. Se buscan por nombre o teléfono, y el filtro separa **Frecuentes** y **Nuevos**.' },
+                        { tipo: 'parrafo', texto: 'Tocá a alguien para abrir su ficha: su próximo turno, su historial completo (también los turnos de hace años), las veces que faltó, y los botones [[WhatsApp]] y [[Agendar turno]].' },
+                        { tipo: 'nota', variante: 'dato', texto: 'Una persona se reconoce por su teléfono o, si no lo dejó, por su email: si reserva siempre con el mismo, todo queda en una sola ficha.' },
+                        { tipo: 'nota', variante: 'aviso', texto: '[[Agregar]] suma a alguien a la lista para darle un turno enseguida, pero la ficha queda guardada recién cuando tiene su primer turno.' },
+                    ],
+                },
+                {
+                    id: 'unir-fichas', titulo: 'Unir dos fichas de la misma persona',
+                    pista: 'cliente repetido, reservó con dos teléfonos, separar fichas',
+                    bloques: [
+                        { tipo: 'parrafo', texto: 'Si la misma persona reservó con dos teléfonos, o una vez con el email y otra con el teléfono, aparece dos veces. Se juntan así:' },
+                        { tipo: 'pasos', items: [
+                            { titulo: 'Abrí la ficha que querés que quede', texto: 'Desde Clientes.' },
+                            { titulo: 'Tocá Unir con otra ficha', texto: 'Tocá [[Unir con otra ficha]] y buscá la otra por nombre o teléfono.' },
+                            { titulo: 'Confirmá', texto: 'Elegila y tocá [[Unir]]. La otra deja de aparecer en la lista: sus visitas, sus ausencias, lo gastado y su historial pasan a la ficha abierta.' },
+                        ] },
+                        { tipo: 'parrafo', texto: 'La ficha muestra abajo las **Fichas unidas**. [[Separar]] deja cada una como estaba.' },
+                        { tipo: 'nota', variante: 'dato', texto: 'Solo lo puede hacer quien ve todos los clientes y puede dar turnos.' },
+                    ],
+                },
+            ],
+        },
+        {
+            id: 'servicios', titulo: 'Servicios',
+            resumen: 'Lo que se ofrece: crearlo, cambiarlo, pausarlo o borrarlo.',
+            temas: [
+                {
+                    id: 'crear-servicio', titulo: 'Crear o cambiar un servicio',
+                    pista: 'agregar un servicio, cambiar el precio, la duración',
+                    bloques: [
+                        { tipo: 'pasos', items: [
+                            { titulo: 'Abrí el formulario', texto: 'Tocá [[Nuevo servicio]], o [[Editar]] en uno que ya existe.' },
+                            { titulo: 'Completá', texto: 'El nombre (así lo ven tus clientes al reservar), la duración y el precio. Si está incluido en un abono o no se cobra, dejá el precio en 0.' },
+                            { titulo: 'Elegí quién lo reserva', texto: '**Se reserva online** lo muestra en tu página de reservas; **Solo lo agendás vos** lo deja solo para dar desde el panel.' },
+                            { titulo: 'Guardalo', texto: 'Tocá [[Crear servicio]] o [[Guardar cambios]].' },
+                        ] },
+                    ],
+                },
+                {
+                    id: 'pausar-servicio', titulo: 'Pausar o borrar un servicio',
+                    pista: 'dejar de ofrecer un servicio por un tiempo, eliminarlo',
+                    bloques: [
+                        { tipo: 'parrafo', texto: '[[Pausar]] lo saca de la página de reservas sin perderlo, y [[Reanudar]] lo vuelve a ofrecer. [[Eliminar servicio]] (dentro de Editar) lo borra.' },
+                        { tipo: 'nota', variante: 'aviso', texto: 'El único servicio activo no se puede pausar: sin él no habría nada para reservar. Creá otro antes.' },
+                    ],
+                },
+            ],
+        },
+        {
+            id: 'equipo', titulo: 'Equipo y espacios',
+            resumen: 'Quién trabaja, su agenda y su rol; los espacios donde se atiende.',
+            temas: [
+                {
+                    id: 'sumar-persona', titulo: 'Sumar a alguien al equipo',
+                    pista: 'agregar un profesional, un empleado, invitar',
+                    bloques: [
+                        { tipo: 'pasos', items: [
+                            { titulo: 'Abrí el formulario', texto: 'En Equipo, tocá [[Invitar miembro]].' },
+                            { titulo: 'Completá sus datos', texto: 'Nombre completo y email.' },
+                            { titulo: 'Elegí su rol', texto: 'De eso depende qué ve cuando entra al panel; abajo se ve qué puede hacer. Si su rol atiende turnos, entra con su agenda, en los días y el horario del negocio.' },
+                            { titulo: 'Sumalo', texto: 'Tocá [[Sumar al equipo]]. Su agenda aparece como una columna más.' },
+                            { titulo: 'Ajustá su agenda y cómo cobra', texto: 'Desde la pantalla que sigue, [[Agenda y pago]] abre su ficha: sus días y su horario, dónde atiende y cómo cobra (comisión, sueldo fijo, sueldo más comisión o alquiler, y cada cuánto se le liquida, que es lo que usa Ganancias). Guardalo con [[Guardar cambios]], o tocá [[Listo]] para dejarlo como entró.' },
+                        ] },
+                        { tipo: 'nota', variante: 'aviso', texto: 'Todavía no le llega ningún email para entrar con su propia cuenta: sus datos, su rol y su agenda quedan guardados, y la invitación llega con las cuentas del equipo.' },
+                        { tipo: 'parrafo', texto: 'Para cambiar sus datos, tocá [[Editar]]. [[Sacar del equipo]] lo quita y borra su agenda. La única persona que atiende no se puede sacar.' },
+                    ],
+                },
+                {
+                    id: 'roles', titulo: 'Roles y permisos',
+                    pista: 'qué puede ver o hacer cada uno, crear un rol',
+                    bloques: [
+                        { tipo: 'parrafo', texto: 'En Equipo, [[Roles y permisos]] lista los roles: qué puede hacer cada uno y quién lo tiene. Un rol se edita y vale para todos los que lo tienen.' },
+                        { tipo: 'pasos', items: [
+                            { titulo: 'Creá el rol', texto: 'Tocá [[Crear un rol]], ponele un nombre y, si querés, para qué es.' },
+                            { titulo: 'Elegí desde dónde empezar', texto: 'De cero (solo ve su agenda) o copiando uno que ya existe.' },
+                            { titulo: 'Prendé lo que puede', texto: 'Cada permiso dice si no lo ve, si ve solo lo suyo o si ve todo.' },
+                            { titulo: 'Guardalo', texto: 'Tocá [[Crear rol]]. Ya se lo podés dar a alguien.' },
+                        ] },
+                        { tipo: 'nota', variante: 'dato', texto: 'Un rol no se puede eliminar mientras alguien lo tenga: primero pasá a esas personas a otro.' },
+                    ],
+                },
+                {
+                    id: 'espacios', titulo: 'Espacios: salas, cabinas o equipos',
+                    pista: 'agregar una cabina, un consultorio, una sala',
+                    bloques: [
+                        { tipo: 'parrafo', texto: 'Está en los negocios que agendan por espacio. Cada espacio tiene su columna en la agenda. [[Agregar]] suma uno (con su nombre y un tipo que se muestra debajo), [[Editar]] lo cambia y [[Eliminar]] lo borra.' },
+                        { tipo: 'nota', variante: 'dato', texto: 'La agenda necesita al menos un espacio: el último no se puede eliminar.' },
+                    ],
+                },
+            ],
+        },
+        {
+            id: 'ganancias', titulo: 'Ganancias',
+            resumen: 'Lo facturado y lo cobrado, y cuánto le toca a cada persona del equipo.',
+            temas: [
+                {
+                    id: 'ver-ganancias', titulo: 'Ver lo facturado y lo cobrado',
+                    pista: 'cuánto ganó el negocio, cuánto se le debe a cada uno',
+                    bloques: [
+                        { tipo: 'parrafo', texto: 'Arriba elegís el período: **Hoy**, **Esta semana**, **Este mes** o **Mes pasado**.' },
+                        { tipo: 'campos', items: [
+                            { label: 'Facturado', texto: 'Lo que valen los turnos atendidos.' },
+                            { label: 'Cobrado', texto: 'Lo que se registró como pagado en esos turnos, también las señas.' },
+                            { label: 'Para el equipo', texto: 'Lo que le corresponde a cada persona según cómo cobra.' },
+                        ] },
+                        { tipo: 'parrafo', texto: 'Debajo, una fila por persona: cómo cobra, sus turnos, lo que facturó, lo que le corresponde y si está al día o tiene algo pendiente. Tocala para ver su liquidación.' },
+                        { tipo: 'nota', variante: 'dato', texto: 'Lo cobrado es lo registrado en Órbita: lo que se cobró en el local y no se marcó no aparece.' },
+                    ],
+                },
+                {
+                    id: 'liquidar', titulo: 'Pagarle a alguien del equipo',
+                    pista: 'liquidar, marcar como pagado, deshacer un pago, alquiler',
+                    bloques: [
+                        { tipo: 'pasos', items: [
+                            { titulo: 'Abrí su liquidación', texto: 'Tocá a la persona en Ganancias. Se ve la cuenta renglón por renglón y los turnos que la componen.' },
+                            { titulo: 'Registrá el pago', texto: 'Tocá **Marcar como pagado · $…**. Queda al día hasta hoy y lo pendiente vuelve a cero.' },
+                        ] },
+                        { tipo: 'parrafo', texto: 'Si la persona alquila el lugar, es al revés: ella le paga al negocio, y el botón es **Registrar cobro · $…**.' },
+                        { tipo: 'parrafo', texto: 'Abajo de la liquidación está la lista de pagos hechos, del más nuevo al más viejo. Si el último se registró por error, [[Deshacer]] lo borra y lo que cubría vuelve a figurar como pendiente. Solo se puede deshacer el último.' },
+                        { tipo: 'parrafo', texto: '[[Cambiar cómo cobra]] cambia su forma de pago, y [[Avisarle]] arma un mensaje con su liquidación para mandarle por WhatsApp.' },
+                        { tipo: 'nota', variante: 'dato', texto: 'Quien solo ve lo suyo ve **Mis ganancias**: su liquidación y sus pagos, sin poder registrar ni deshacer.' },
+                    ],
+                },
+            ],
+        },
+        {
+            id: 'reservas', titulo: 'Reservas',
+            resumen: 'Las reglas para reservar, los recordatorios y mensajes, y las señas.',
+            temas: [
+                {
+                    id: 'reglas', titulo: 'Reglas de reserva',
+                    pista: 'anticipación, confirmar a mano, pedir seña, política de cancelación',
+                    bloques: [
+                        { tipo: 'campos', items: [
+                            { label: 'Cuándo se puede reservar', texto: 'La anticipación mínima, hasta cuánto antes se ve la agenda, cada cuánto se ofrecen horarios y el margen entre turnos.' },
+                            { label: 'Confirmación', texto: '**Automática**, o **La reviso yo**: el turno queda pendiente hasta que lo aceptás desde la agenda.' },
+                            { label: 'Seña', texto: 'Pedir seña para reservar, como porcentaje del precio. Se coordina con cada persona y se registra en Pagos.' },
+                            { label: 'Cancelaciones y cambios', texto: 'Hasta cuándo se cancela sin cargo, si se puede reprogramar y cuántas veces, y qué pasa con la seña.' },
+                            { label: 'Llegadas tarde', texto: 'La tolerancia.' },
+                            { label: 'Lista de espera', texto: 'El tiempo para aceptar un lugar antes de que pase al siguiente.' },
+                        ] },
+                        { tipo: 'parrafo', texto: '**Tu política, en palabras** arma el texto de cancelaciones y cambios: [[Copiar el texto]] lo copia para pegarlo en WhatsApp, Instagram o un cartel.' },
+                        { tipo: 'parrafo', texto: 'Los cambios se guardan con [[Guardar cambios]] en la barra de abajo, y [[Descartar]] vuelve a lo guardado. Valen para las reservas nuevas.' },
+                        { tipo: 'nota', variante: 'aviso', texto: 'La seña de monto fijo todavía no se guarda: usá un porcentaje.' },
+                    ],
+                },
+                {
+                    id: 'recordatorio-automatico', titulo: 'El recordatorio automático',
+                    pista: 'avisar antes del turno, que no falten, recordatorio por email o WhatsApp',
+                    bloques: [
+                        { tipo: 'parrafo', texto: 'En Recordatorios y mensajes, el **Recordatorio automático** le llega solo a cada persona antes de su turno confirmado, con el link para cancelar o cambiar.' },
+                        { tipo: 'campos', items: [
+                            { label: 'Sin recordatorio', texto: 'No se manda nada.' },
+                            { label: 'Por email', texto: 'Gratis, a quien dejó su email al reservar.' },
+                            { label: 'Por WhatsApp', texto: 'Desde el número del negocio. Hace falta tener WhatsApp Business conectado (más abajo en la misma pantalla), y Meta cobra cada mensaje a la cuenta del negocio. A quien no tiene un celular que se pueda usar le llega por email.' },
+                        ] },
+                        { tipo: 'parrafo', texto: 'En **Cuándo sale** elegís cuántas horas antes. Se guarda con [[Guardar cambios]].' },
+                        { tipo: 'nota', variante: 'dato', texto: 'Por WhatsApp, el mensaje lo tiene que aprobar Meta: la pantalla dice si ya está aprobado. Mientras tanto, o si Meta lo pausa, sale por email.' },
+                        { tipo: 'nota', variante: 'dato', texto: 'Además, Órbita manda un email cuando reservan, cuando se confirma, cuando cambia el horario y cuando se cancela.' },
+                    ],
+                },
+                {
+                    id: 'whatsapp-y-orbi', titulo: 'Conectar WhatsApp y que Orbi conteste',
+                    pista: 'WhatsApp Business, número del negocio, respuestas automáticas',
+                    bloques: [
+                        { tipo: 'pasos', items: [
+                            { titulo: 'Conectá el número', texto: 'En Recordatorios y mensajes, en WhatsApp Business, tocá [[Conectar con Meta]] y seguí los pasos en la ventana de Meta. La app del celular sigue funcionando igual.' },
+                            { titulo: 'Prendé a Orbi, si querés', texto: 'Con el número conectado aparece **Orbi en WhatsApp**: contesta los mensajes con los servicios, los precios y los horarios libres. Es del paquete Avanzado.' },
+                            { titulo: 'Dale indicaciones', texto: 'Opcional: escribí cómo querés que conteste y tocá [[Guardar indicaciones]].' },
+                        ] },
+                        { tipo: 'parrafo', texto: 'Todo lo que escribe Orbi se ve en la app WhatsApp Business. Para desconectar el número, [[Desconectar]].' },
+                    ],
+                },
+                {
+                    id: 'mensajes-whatsapp', titulo: 'Los mensajes de WhatsApp de cada turno',
+                    pista: 'escribirle a un cliente, pedir que confirme, gracias por venir, cambiar el texto',
+                    bloques: [
+                        { tipo: 'parrafo', texto: 'Hay un mensaje armado para cada estado del turno: **Pedir que confirme**, **Recordatorio**, **Gracias por venir**, **No vino** y **Turno cancelado**. Desde el detalle de un turno, el botón de WhatsApp abre tu WhatsApp con el mensaje que corresponde, listo para mandar.' },
+                        { tipo: 'pasos', items: [
+                            { titulo: 'Abrí el mensaje', texto: 'En Recordatorios y mensajes, tocá el que querés cambiar.' },
+                            { titulo: 'Escribilo a tu manera', texto: 'Tocá un dato (el nombre, la hora, el servicio, el link) para sumarlo donde está el cursor. Al lado se ve cómo queda.' },
+                            { titulo: 'Guardalo', texto: 'Tocá [[Guardar cambios]]. [[Volver al texto sugerido]] recupera el original.' },
+                        ] },
+                        { tipo: 'nota', variante: 'dato', texto: 'Estos mensajes los mandás vos desde tu WhatsApp: no salen solos.' },
+                    ],
+                },
+                {
+                    id: 'senas', titulo: 'Las señas por cobrar',
+                    pista: 'quién debe la seña, cobrar señas',
+                    bloques: [
+                        { tipo: 'parrafo', texto: 'En Pagos están las señas de los próximos turnos que todavía no se pagaron. La fecha abre el turno y [[Registrar]] la marca como pagada.' },
+                        { tipo: 'parrafo', texto: 'Si el negocio no pide seña, la pantalla lo dice y [[Pedir seña desde Reglas de reserva]] lleva a configurarla.' },
+                        { tipo: 'nota', variante: 'dato', texto: 'Todavía no se cobra online al reservar: la seña se coordina con cada persona, en el local o por transferencia.' },
+                    ],
+                },
+            ],
+        },
+        {
+            id: 'configuracion', titulo: 'Configuración',
+            resumen: 'El horario del negocio, los días especiales y las vacaciones.',
+            temas: [
+                {
+                    id: 'horarios', titulo: 'El horario de atención',
+                    pista: 'cambiar el horario, qué días abro, horario de mañana y tarde',
+                    bloques: [
+                        { tipo: 'parrafo', texto: 'En Configuración → Horarios elegís **El mismo todos los días** o **Un horario por día**, los días que abrís y el horario de cada uno (mañana y tarde, si cortás al mediodía). [[Copiar a los demás días]] repite un horario en todos los que abrís.' },
+                        { tipo: 'parrafo', texto: 'Se guarda con [[Guardar cambios]]: la agenda y la reserva del sitio usan el horario nuevo enseguida.' },
+                        { tipo: 'nota', variante: 'dato', texto: 'Cada persona o espacio puede tener un horario propio, dentro del del negocio: se elige en Equipo o en Espacios.' },
+                    ],
+                },
+                {
+                    id: 'dias-especiales', titulo: 'Feriados, días especiales y vacaciones',
+                    pista: 'cerrar un día, feriado, horario distinto un día, me voy de vacaciones',
+                    bloques: [
+                        { tipo: 'parrafo', texto: 'En Horarios, en **Días especiales y feriados**, tocá [[Agregar día]], elegí la fecha y si ese día está **Cerrado** o tiene **Otro horario**. [[Quitar]] lo borra.' },
+                        { tipo: 'parrafo', texto: 'Para cerrar varios días seguidos sin tocar el horario de siempre, tocá [[Me voy de vacaciones]] y elegí desde cuándo hasta cuándo.' },
+                        { tipo: 'nota', variante: 'dato', texto: 'Esos días dejan de poder reservarse en el sitio y se ven cerrados en la agenda. Los turnos que ya estaban dados no se cancelan solos: movelos o cancelalos desde la agenda.' },
+                    ],
+                },
+            ],
+        },
+        {
+            id: 'sitio', titulo: 'El sitio de reservas',
+            resumen: 'Lo que ve quien reserva: la página del negocio, la reserva, su turno y sus turnos.',
+            temas: [
+                {
+                    id: 'reservar-desde-el-sitio', titulo: 'Cómo reserva un cliente desde el sitio',
+                    pista: 'reservar online, los pasos de la reserva, sin registrarse',
+                    bloques: [
+                        { tipo: 'parrafo', texto: 'En la página del negocio, [[Reservar turno]] abre la reserva. No hace falta registrarse.' },
+                        { tipo: 'pasos', items: [
+                            { titulo: 'El servicio', texto: 'Elige qué se quiere hacer. El precio que ve es el final.' },
+                            { titulo: 'Con quién o dónde', texto: 'Si hay más de una agenda, elige con quién atenderse o "Cualquiera disponible", que es la opción con más horarios.' },
+                            { titulo: 'Día y horario', texto: 'Solo se ofrecen los horarios libres en que entra el servicio, según el horario del negocio y las reglas de reserva.' },
+                            { titulo: 'Sus datos', texto: 'Nombre y apellido, celular y, si quiere, email (ahí le llegan la confirmación y el link para cambiar el turno). Si entró con su cuenta, el nombre y el email ya están escritos.' },
+                            { titulo: 'Confirmar', texto: 'Toca [[Confirmar reserva]].' },
+                        ] },
+                        { tipo: 'parrafo', texto: 'Al terminar ve su turno **Confirmado**, o **Por confirmar** si el negocio confirma a mano, con un QR y los botones [[Ver mi turno]], [[Agregar al calendario]], [[Cómo llegar]] y [[Compartir por WhatsApp]]. En el panel el turno aparece en la agenda.' },
+                        { tipo: 'nota', variante: 'dato', texto: 'Si el negocio pide seña, el sitio dice cuánto es y que se coordina con el negocio: todavía no se paga online.' },
+                    ],
+                },
+                {
+                    id: 'cambiar-o-cancelar-desde-el-sitio', titulo: 'Cómo cambia o cancela su turno un cliente',
+                    pista: 'el cliente quiere reprogramar o cancelar, el link del turno',
+                    bloques: [
+                        { tipo: 'parrafo', texto: 'Con el link de su turno (está en el email de confirmación y en "Ver mi turno") la persona ve su turno y puede:' },
+                        { tipo: 'campos', items: [
+                            { label: 'Cambiar el horario', texto: '[[Cambiar el horario]], elige otro día y hora libres y toca [[Cambiar]].' },
+                            { label: 'Cancelar', texto: '[[Cancelar el turno]] y [[Sí, cancelar]]. El horario queda libre.' },
+                        ] },
+                        { tipo: 'nota', variante: 'dato', texto: 'Solo puede hacerlo dentro del plazo y las veces que permiten las Reglas de reserva. Fuera de eso, tiene que escribirle al negocio.' },
+                    ],
+                },
+                {
+                    id: 'mis-turnos', titulo: 'Mis turnos: la cuenta del cliente',
+                    pista: 'el cliente quiere ver todos sus turnos, cuenta, iniciar sesión',
+                    bloques: [
+                        { tipo: 'parrafo', texto: 'En [[Mis turnos]] el cliente entra con su cuenta del sitio (la misma de la tienda del negocio) y ve sus turnos **Próximos** y **Anteriores**.' },
+                        { tipo: 'parrafo', texto: 'Un turno queda en su cuenta si lo reservó con la sesión abierta, o si lo guarda desde su link con [[Guardar en Mis turnos]] (o [[Ingresar y guardar en Mis turnos]] si todavía no entró).' },
+                        { tipo: 'nota', variante: 'dato', texto: 'Los turnos que da el negocio a mano no aparecen solos en su cuenta: se guardan desde el link del turno, que le llega por email.' },
+                    ],
+                },
+            ],
+        },
+    ],
+}

@@ -18,9 +18,10 @@
 import { armarManualParaOrbi, versionDe } from '@/modules/ventas/panel/manual/paraOrbi'
 import { manualDeModuloParaOrbi, type ManualDeModulo, type ManualDeModuloParaOrbi } from '@/lib/manual/modulos'
 import { MANUAL_GIMNASIO } from '@/modules/gimnasio/manual'
+import { MANUAL_TURNOS } from '@/modules/turnos/manual'
 
-/** Los manuales de los módulos nuevos que van en el artefacto. Turnos y Alquileres suman el suyo cuando lo escriban. */
-export const MANUALES_DE_MODULOS: ManualDeModulo[] = [MANUAL_GIMNASIO]
+/** Los manuales de los módulos nuevos que van en el artefacto. Alquileres suma el suyo cuando lo escriba. */
+export const MANUALES_DE_MODULOS: ManualDeModulo[] = [MANUAL_TURNOS, MANUAL_GIMNASIO]
 
 type DeTienda = Omit<ReturnType<typeof armarManualParaOrbi>, 'version'>
 /** La misma forma que ManualGenerado (apps/api/src/orbi/manual/manual.types.ts). */

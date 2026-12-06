@@ -10,7 +10,7 @@
 import type { ManualGenerado } from './manual.types';
 
 export const MANUAL_GENERADO: ManualGenerado = {
-  "version": "e97da5d984a81eac",
+  "version": "8cbda42344b4de51",
   "temas": [
     {
       "id": "panel-y-tienda",
@@ -1053,6 +1053,215 @@ export const MANUAL_GENERADO: ManualGenerado = {
     }
   ],
   "modulos": [
+    {
+      "modulo": "turnos",
+      "nombre": "Turnos",
+      "temas": [
+        {
+          "id": "turnos.secciones",
+          "capitulo": "El panel de Turnos",
+          "titulo": "Las secciones del panel",
+          "pista": "dónde está cada cosa, el menú de la izquierda",
+          "texto": "Todo está en la barra de la izquierda, agrupado en Hoy, Negocio y Reservas, más Configuración y Avanzado.\n\n- Resumen: Cómo viene el día: los turnos, la ocupación, los huecos libres y lo que falta confirmar.\n- Agenda: Los turnos por día, semana o mes, con quién atiende cada uno. Arriba, la lista de espera cuando hay alguien esperando.\n- Clientes o Pacientes: Cada persona que reservó, con sus visitas, lo que gastó y su historial.\n- Servicios: Lo que se ofrece, con su duración y su precio.\n- Equipo: Quién trabaja en el negocio, su agenda, su rol y cómo cobra.\n- Espacios: Solo en los negocios que agendan por sala, cabina o equipo (no por profesional): cada espacio es una columna de la agenda.\n- Ganancias: Lo facturado y cobrado, y la liquidación de cada persona del equipo.\n- Reglas de reserva: Cuándo se puede reservar, la confirmación, la seña y las cancelaciones.\n- Recordatorios y mensajes: El recordatorio automático, el WhatsApp del negocio y los mensajes para cada turno.\n- Pagos: Las señas que faltan cobrar.\n- Configuración: Datos del negocio, Horarios, Apariencia, Dominio y Suscripción.\n\nArriba está el buscador de turnos y clientes, y la campanita con lo que necesita atención: turnos por confirmar y turnos nuevos.\n\nOjo: Todavía no guardan en el negocio: Datos del negocio, Apariencia, Dominio y Suscripción (en Configuración) y todo Avanzado. Muestran cómo van a funcionar, y al guardar el aviso dice que es una demo: lo que se cambie ahí no queda."
+        },
+        {
+          "id": "turnos.que-ve-cada-uno",
+          "capitulo": "El panel de Turnos",
+          "titulo": "Qué ve cada persona del equipo",
+          "pista": "permisos, por qué alguien no ve una sección, ver el panel como otro",
+          "texto": "Cada persona ve solo lo que le permite su rol. El dueño ve todo. Alguien que solo atiende ve Mi agenda, sus clientes y Mis ganancias, y no ve los números de teléfono si su rol no lo permite.\n\nPara ver el panel como lo ve alguien, en Equipo tocá \"Ver su panel\" al lado de esa persona o de un rol. Arriba aparece una franja que dice como quién estás mirando, y \"Volver a mi panel\" te devuelve al tuyo.\n\nDato: Los roles y sus permisos se arman en Equipo → Roles y permisos."
+        },
+        {
+          "id": "turnos.resumen",
+          "capitulo": "El panel de Turnos",
+          "titulo": "El Resumen del día",
+          "pista": "indicadores, ocupación, ingresos estimados, huecos libres para ofrecer",
+          "texto": "Es la primera pantalla. Arriba dice cuántos turnos hay hoy y si alguno falta confirmar: tocándolo se abre para confirmarlo o mandarle un recordatorio.\n\n- Turnos hoy: Los turnos del día.\n- Ocupación de hoy: El tiempo tomado sobre el horario de atención de cada agenda.\n- Ausencias: Los que no vinieron.\n- Ingresos estimados: Lo que valen los turnos según el precio de cada servicio. Lo cobrado de verdad está en Ganancias.\n\nMás abajo están el turno en curso, los próximos, la semana contra la pasada y los huecos para ofrecer: los ratos libres de acá al cierre en cada agenda. \"Compartir\" arma un mensaje con esos huecos y el link de reservas para mandarlo por WhatsApp o copiarlo.\n\nDato: El Resumen se actualiza solo cada dos minutos mientras está abierto, y al volver a la pestaña: así entra lo que se reservó desde el sitio. Si no pudo traer los números, tocá \"Reintentar\"."
+        },
+        {
+          "id": "turnos.ver-la-agenda",
+          "capitulo": "Agenda",
+          "titulo": "Ver la agenda",
+          "pista": "día, semana, mes, turnos de otro día, de otra persona",
+          "texto": "Arriba elegís cómo verla: \"Día\", \"Semana\" o \"Mes\". Las flechas pasan al anterior o al siguiente y \"Hoy\" vuelve al día de hoy. En el día, cada agenda (cada profesional o cada espacio) es una columna.\n\nCada turno dice la hora, el cliente y el servicio, con el color de su estado. Tocalo para abrirlo. Los días y horarios cerrados se ven grisados, igual que los días especiales y las vacaciones cargados en Horarios.\n\nConsejo: En el día, tocar un horario libre abre el turno nuevo con esa hora y esa agenda ya elegidas."
+        },
+        {
+          "id": "turnos.dar-un-turno",
+          "capitulo": "Agenda",
+          "titulo": "Dar un turno a mano",
+          "pista": "agendar, reservar por alguien que llamó o escribió, cliente nuevo",
+          "texto": "1. Abrí el turno nuevo: Tocá \"Nuevo turno\" (en la Agenda o en el Resumen), o un horario libre de la agenda del día.\n2. Elegí para quién es: Escribí el nombre o el teléfono para buscarlo en tu lista. Si viene por primera vez, tocá Agregar a \"…\" y cargá su nombre y su teléfono: se suma a tu lista.\n3. Elegí el servicio, el día y el horario: Solo aparecen los horarios en que entra ese servicio entero. Si hay más de una agenda, elegí también con quién o dónde.\n4. Sumá una nota, si hace falta: Opcional, y solo la ve tu equipo.\n5. Agendalo: Tocá \"Agendar turno\". El turno aparece en la agenda, ya confirmado.\n\nDato: Quien atiende con un rol que solo ve su agenda da turnos solo en la suya."
+        },
+        {
+          "id": "turnos.estados",
+          "capitulo": "Agenda",
+          "titulo": "Los estados de un turno",
+          "pista": "pendiente, por confirmar, confirmado, atendido, ausente, cancelado",
+          "texto": "- Pendiente: Reservó, pero el negocio todavía no lo aceptó. Pasa cuando en Reglas de reserva la confirmación es \"La reviso yo\".\n- Confirmado: El turno está en pie.\n- Atendido: Vino y se lo atendió: cuenta para lo facturado.\n- Ausente: No vino.\n- Cancelado: Se canceló: el horario quedó libre."
+        },
+        {
+          "id": "turnos.que-hacer-con-un-turno",
+          "capitulo": "Agenda",
+          "titulo": "Confirmar, atender o marcar ausente",
+          "pista": "aceptar un turno, cerrar el turno, no vino",
+          "texto": "Al abrir un turno, abajo están las acciones. Cambian según el momento:\n\n- Confirmar turno: Aparece mientras está pendiente. \"Confirmar turno\" lo acepta y le avisa por email, si dejó uno.\n- Marcar atendido: Aparece cuando el turno ya empezó. \"Marcar atendido\" lo pasa a atendido.\n- Ausente: También desde que empezó. \"Ausente\" lo marca como que no vino y el horario vuelve a quedar libre.\n- Mandar recordatorio: En un turno confirmado que todavía no llegó, \"Mandar recordatorio\" abre el mensaje de WhatsApp armado (ver Recordatorios y mensajes).\n\nCuando el turno ya está atendido, ausente o cancelado, el botón de abajo es \"Agendar otro turno\", con la misma persona ya elegida.\n\nDato: Más abajo, el detalle muestra la ficha del cliente (visitas, última visita) y el historial del turno: cuándo se reservó, se confirmó, se movió o se canceló, y quién lo hizo."
+        },
+        {
+          "id": "turnos.mover-o-cancelar",
+          "capitulo": "Agenda",
+          "titulo": "Mover o cancelar un turno",
+          "pista": "reprogramar, cambiar el horario, cambiar de día",
+          "texto": "1. Abrí el turno: Desde la Agenda, el Resumen o la ficha del cliente.\n2. Tocá Mover: Tocá \"Mover\". Aparece la tira de días y los horarios libres de esa misma agenda en que entra el turno entero.\n3. Elegí día y horario: El botón de abajo dice adónde va (por ejemplo, Mover a mañana, a las 10:30). Tocalo para moverlo. \"Dejarlo como está\" vuelve sin cambiar nada.\n\nPara cancelarlo, tocá \"Cancelar turno\" y confirmá con \"Sí, cancelar\". Arriba dice si a la persona le llega el aviso por email o si tenés que avisarle vos. \"Volver\" lo deja como estaba.\n\nOjo: Cancelar no se deshace: el horario queda libre para otra persona. Si fue un error, hay que darle el turno de nuevo."
+        },
+        {
+          "id": "turnos.sena-de-un-turno",
+          "capitulo": "Agenda",
+          "titulo": "Registrar la seña de un turno",
+          "pista": "me pagó la seña, seña pendiente",
+          "texto": "Si el negocio pide seña, el detalle del turno dice si está Pagada o Pendiente. Cuando te la pagan (en el local o por transferencia), tocá Registrar la seña de $… en el turno, o \"Registrar\" en Pagos.\n\nDato: La seña todavía no se cobra online al reservar: se coordina con cada persona, y el sitio y el email de confirmación dicen cuánto es."
+        },
+        {
+          "id": "turnos.lista-de-espera",
+          "capitulo": "Agenda",
+          "titulo": "La lista de espera",
+          "pista": "alguien espera un lugar, darle el lugar",
+          "texto": "Cuando alguien espera un lugar, arriba de la Agenda aparece la Lista de espera, con el día y el horario que busca.\n\nSi se libera exactamente ese horario (mismo inicio y mismo fin), el lugar pasa solo al primero que esperaba. Si se libera otro rato en que entra, tocá \"Darle el lugar\": el panel mira si entra y le da el turno. El aviso dice si le llegó el email o si tenés que avisarle vos.\n\n\"Quitar\" lo saca de la lista."
+        },
+        {
+          "id": "turnos.lista-de-clientes",
+          "capitulo": "Clientes o pacientes",
+          "titulo": "La lista de clientes",
+          "pista": "buscar a alguien, frecuentes, nuevos, cuánto gastó",
+          "texto": "Están todas las personas que alguna vez reservaron, con sus visitas, su última visita y lo que gastaron. Se buscan por nombre o teléfono, y el filtro separa Frecuentes y Nuevos.\n\nTocá a alguien para abrir su ficha: su próximo turno, su historial completo (también los turnos de hace años), las veces que faltó, y los botones \"WhatsApp\" y \"Agendar turno\".\n\nDato: Una persona se reconoce por su teléfono o, si no lo dejó, por su email: si reserva siempre con el mismo, todo queda en una sola ficha.\n\nOjo: \"Agregar\" suma a alguien a la lista para darle un turno enseguida, pero la ficha queda guardada recién cuando tiene su primer turno."
+        },
+        {
+          "id": "turnos.unir-fichas",
+          "capitulo": "Clientes o pacientes",
+          "titulo": "Unir dos fichas de la misma persona",
+          "pista": "cliente repetido, reservó con dos teléfonos, separar fichas",
+          "texto": "Si la misma persona reservó con dos teléfonos, o una vez con el email y otra con el teléfono, aparece dos veces. Se juntan así:\n\n1. Abrí la ficha que querés que quede: Desde Clientes.\n2. Tocá Unir con otra ficha: Tocá \"Unir con otra ficha\" y buscá la otra por nombre o teléfono.\n3. Confirmá: Elegila y tocá \"Unir\". La otra deja de aparecer en la lista: sus visitas, sus ausencias, lo gastado y su historial pasan a la ficha abierta.\n\nLa ficha muestra abajo las Fichas unidas. \"Separar\" deja cada una como estaba.\n\nDato: Solo lo puede hacer quien ve todos los clientes y puede dar turnos."
+        },
+        {
+          "id": "turnos.crear-servicio",
+          "capitulo": "Servicios",
+          "titulo": "Crear o cambiar un servicio",
+          "pista": "agregar un servicio, cambiar el precio, la duración",
+          "texto": "1. Abrí el formulario: Tocá \"Nuevo servicio\", o \"Editar\" en uno que ya existe.\n2. Completá: El nombre (así lo ven tus clientes al reservar), la duración y el precio. Si está incluido en un abono o no se cobra, dejá el precio en 0.\n3. Elegí quién lo reserva: Se reserva online lo muestra en tu página de reservas; Solo lo agendás vos lo deja solo para dar desde el panel.\n4. Guardalo: Tocá \"Crear servicio\" o \"Guardar cambios\"."
+        },
+        {
+          "id": "turnos.pausar-servicio",
+          "capitulo": "Servicios",
+          "titulo": "Pausar o borrar un servicio",
+          "pista": "dejar de ofrecer un servicio por un tiempo, eliminarlo",
+          "texto": "\"Pausar\" lo saca de la página de reservas sin perderlo, y \"Reanudar\" lo vuelve a ofrecer. \"Eliminar servicio\" (dentro de Editar) lo borra.\n\nOjo: El único servicio activo no se puede pausar: sin él no habría nada para reservar. Creá otro antes."
+        },
+        {
+          "id": "turnos.sumar-persona",
+          "capitulo": "Equipo y espacios",
+          "titulo": "Sumar a alguien al equipo",
+          "pista": "agregar un profesional, un empleado, invitar",
+          "texto": "1. Abrí el formulario: En Equipo, tocá \"Invitar miembro\".\n2. Completá sus datos: Nombre completo y email.\n3. Elegí su rol: De eso depende qué ve cuando entra al panel; abajo se ve qué puede hacer. Si su rol atiende turnos, entra con su agenda, en los días y el horario del negocio.\n4. Sumalo: Tocá \"Sumar al equipo\". Su agenda aparece como una columna más.\n5. Ajustá su agenda y cómo cobra: Desde la pantalla que sigue, \"Agenda y pago\" abre su ficha: sus días y su horario, dónde atiende y cómo cobra (comisión, sueldo fijo, sueldo más comisión o alquiler, y cada cuánto se le liquida, que es lo que usa Ganancias). Guardalo con \"Guardar cambios\", o tocá \"Listo\" para dejarlo como entró.\n\nOjo: Todavía no le llega ningún email para entrar con su propia cuenta: sus datos, su rol y su agenda quedan guardados, y la invitación llega con las cuentas del equipo.\n\nPara cambiar sus datos, tocá \"Editar\". \"Sacar del equipo\" lo quita y borra su agenda. La única persona que atiende no se puede sacar."
+        },
+        {
+          "id": "turnos.roles",
+          "capitulo": "Equipo y espacios",
+          "titulo": "Roles y permisos",
+          "pista": "qué puede ver o hacer cada uno, crear un rol",
+          "texto": "En Equipo, \"Roles y permisos\" lista los roles: qué puede hacer cada uno y quién lo tiene. Un rol se edita y vale para todos los que lo tienen.\n\n1. Creá el rol: Tocá \"Crear un rol\", ponele un nombre y, si querés, para qué es.\n2. Elegí desde dónde empezar: De cero (solo ve su agenda) o copiando uno que ya existe.\n3. Prendé lo que puede: Cada permiso dice si no lo ve, si ve solo lo suyo o si ve todo.\n4. Guardalo: Tocá \"Crear rol\". Ya se lo podés dar a alguien.\n\nDato: Un rol no se puede eliminar mientras alguien lo tenga: primero pasá a esas personas a otro."
+        },
+        {
+          "id": "turnos.espacios",
+          "capitulo": "Equipo y espacios",
+          "titulo": "Espacios: salas, cabinas o equipos",
+          "pista": "agregar una cabina, un consultorio, una sala",
+          "texto": "Está en los negocios que agendan por espacio. Cada espacio tiene su columna en la agenda. \"Agregar\" suma uno (con su nombre y un tipo que se muestra debajo), \"Editar\" lo cambia y \"Eliminar\" lo borra.\n\nDato: La agenda necesita al menos un espacio: el último no se puede eliminar."
+        },
+        {
+          "id": "turnos.ver-ganancias",
+          "capitulo": "Ganancias",
+          "titulo": "Ver lo facturado y lo cobrado",
+          "pista": "cuánto ganó el negocio, cuánto se le debe a cada uno",
+          "texto": "Arriba elegís el período: Hoy, Esta semana, Este mes o Mes pasado.\n\n- Facturado: Lo que valen los turnos atendidos.\n- Cobrado: Lo que se registró como pagado en esos turnos, también las señas.\n- Para el equipo: Lo que le corresponde a cada persona según cómo cobra.\n\nDebajo, una fila por persona: cómo cobra, sus turnos, lo que facturó, lo que le corresponde y si está al día o tiene algo pendiente. Tocala para ver su liquidación.\n\nDato: Lo cobrado es lo registrado en Órbita: lo que se cobró en el local y no se marcó no aparece."
+        },
+        {
+          "id": "turnos.liquidar",
+          "capitulo": "Ganancias",
+          "titulo": "Pagarle a alguien del equipo",
+          "pista": "liquidar, marcar como pagado, deshacer un pago, alquiler",
+          "texto": "1. Abrí su liquidación: Tocá a la persona en Ganancias. Se ve la cuenta renglón por renglón y los turnos que la componen.\n2. Registrá el pago: Tocá Marcar como pagado · $…. Queda al día hasta hoy y lo pendiente vuelve a cero.\n\nSi la persona alquila el lugar, es al revés: ella le paga al negocio, y el botón es Registrar cobro · $….\n\nAbajo de la liquidación está la lista de pagos hechos, del más nuevo al más viejo. Si el último se registró por error, \"Deshacer\" lo borra y lo que cubría vuelve a figurar como pendiente. Solo se puede deshacer el último.\n\n\"Cambiar cómo cobra\" cambia su forma de pago, y \"Avisarle\" arma un mensaje con su liquidación para mandarle por WhatsApp.\n\nDato: Quien solo ve lo suyo ve Mis ganancias: su liquidación y sus pagos, sin poder registrar ni deshacer."
+        },
+        {
+          "id": "turnos.reglas",
+          "capitulo": "Reservas",
+          "titulo": "Reglas de reserva",
+          "pista": "anticipación, confirmar a mano, pedir seña, política de cancelación",
+          "texto": "- Cuándo se puede reservar: La anticipación mínima, hasta cuánto antes se ve la agenda, cada cuánto se ofrecen horarios y el margen entre turnos.\n- Confirmación: Automática, o La reviso yo: el turno queda pendiente hasta que lo aceptás desde la agenda.\n- Seña: Pedir seña para reservar, como porcentaje del precio. Se coordina con cada persona y se registra en Pagos.\n- Cancelaciones y cambios: Hasta cuándo se cancela sin cargo, si se puede reprogramar y cuántas veces, y qué pasa con la seña.\n- Llegadas tarde: La tolerancia.\n- Lista de espera: El tiempo para aceptar un lugar antes de que pase al siguiente.\n\nTu política, en palabras arma el texto de cancelaciones y cambios: \"Copiar el texto\" lo copia para pegarlo en WhatsApp, Instagram o un cartel.\n\nLos cambios se guardan con \"Guardar cambios\" en la barra de abajo, y \"Descartar\" vuelve a lo guardado. Valen para las reservas nuevas.\n\nOjo: La seña de monto fijo todavía no se guarda: usá un porcentaje."
+        },
+        {
+          "id": "turnos.recordatorio-automatico",
+          "capitulo": "Reservas",
+          "titulo": "El recordatorio automático",
+          "pista": "avisar antes del turno, que no falten, recordatorio por email o WhatsApp",
+          "texto": "En Recordatorios y mensajes, el Recordatorio automático le llega solo a cada persona antes de su turno confirmado, con el link para cancelar o cambiar.\n\n- Sin recordatorio: No se manda nada.\n- Por email: Gratis, a quien dejó su email al reservar.\n- Por WhatsApp: Desde el número del negocio. Hace falta tener WhatsApp Business conectado (más abajo en la misma pantalla), y Meta cobra cada mensaje a la cuenta del negocio. A quien no tiene un celular que se pueda usar le llega por email.\n\nEn Cuándo sale elegís cuántas horas antes. Se guarda con \"Guardar cambios\".\n\nDato: Por WhatsApp, el mensaje lo tiene que aprobar Meta: la pantalla dice si ya está aprobado. Mientras tanto, o si Meta lo pausa, sale por email.\n\nDato: Además, Órbita manda un email cuando reservan, cuando se confirma, cuando cambia el horario y cuando se cancela."
+        },
+        {
+          "id": "turnos.whatsapp-y-orbi",
+          "capitulo": "Reservas",
+          "titulo": "Conectar WhatsApp y que Orbi conteste",
+          "pista": "WhatsApp Business, número del negocio, respuestas automáticas",
+          "texto": "1. Conectá el número: En Recordatorios y mensajes, en WhatsApp Business, tocá \"Conectar con Meta\" y seguí los pasos en la ventana de Meta. La app del celular sigue funcionando igual.\n2. Prendé a Orbi, si querés: Con el número conectado aparece Orbi en WhatsApp: contesta los mensajes con los servicios, los precios y los horarios libres. Es del paquete Avanzado.\n3. Dale indicaciones: Opcional: escribí cómo querés que conteste y tocá \"Guardar indicaciones\".\n\nTodo lo que escribe Orbi se ve en la app WhatsApp Business. Para desconectar el número, \"Desconectar\"."
+        },
+        {
+          "id": "turnos.mensajes-whatsapp",
+          "capitulo": "Reservas",
+          "titulo": "Los mensajes de WhatsApp de cada turno",
+          "pista": "escribirle a un cliente, pedir que confirme, gracias por venir, cambiar el texto",
+          "texto": "Hay un mensaje armado para cada estado del turno: Pedir que confirme, Recordatorio, Gracias por venir, No vino y Turno cancelado. Desde el detalle de un turno, el botón de WhatsApp abre tu WhatsApp con el mensaje que corresponde, listo para mandar.\n\n1. Abrí el mensaje: En Recordatorios y mensajes, tocá el que querés cambiar.\n2. Escribilo a tu manera: Tocá un dato (el nombre, la hora, el servicio, el link) para sumarlo donde está el cursor. Al lado se ve cómo queda.\n3. Guardalo: Tocá \"Guardar cambios\". \"Volver al texto sugerido\" recupera el original.\n\nDato: Estos mensajes los mandás vos desde tu WhatsApp: no salen solos."
+        },
+        {
+          "id": "turnos.senas",
+          "capitulo": "Reservas",
+          "titulo": "Las señas por cobrar",
+          "pista": "quién debe la seña, cobrar señas",
+          "texto": "En Pagos están las señas de los próximos turnos que todavía no se pagaron. La fecha abre el turno y \"Registrar\" la marca como pagada.\n\nSi el negocio no pide seña, la pantalla lo dice y \"Pedir seña desde Reglas de reserva\" lleva a configurarla.\n\nDato: Todavía no se cobra online al reservar: la seña se coordina con cada persona, en el local o por transferencia."
+        },
+        {
+          "id": "turnos.horarios",
+          "capitulo": "Configuración",
+          "titulo": "El horario de atención",
+          "pista": "cambiar el horario, qué días abro, horario de mañana y tarde",
+          "texto": "En Configuración → Horarios elegís El mismo todos los días o Un horario por día, los días que abrís y el horario de cada uno (mañana y tarde, si cortás al mediodía). \"Copiar a los demás días\" repite un horario en todos los que abrís.\n\nSe guarda con \"Guardar cambios\": la agenda y la reserva del sitio usan el horario nuevo enseguida.\n\nDato: Cada persona o espacio puede tener un horario propio, dentro del del negocio: se elige en Equipo o en Espacios."
+        },
+        {
+          "id": "turnos.dias-especiales",
+          "capitulo": "Configuración",
+          "titulo": "Feriados, días especiales y vacaciones",
+          "pista": "cerrar un día, feriado, horario distinto un día, me voy de vacaciones",
+          "texto": "En Horarios, en Días especiales y feriados, tocá \"Agregar día\", elegí la fecha y si ese día está Cerrado o tiene Otro horario. \"Quitar\" lo borra.\n\nPara cerrar varios días seguidos sin tocar el horario de siempre, tocá \"Me voy de vacaciones\" y elegí desde cuándo hasta cuándo.\n\nDato: Esos días dejan de poder reservarse en el sitio y se ven cerrados en la agenda. Los turnos que ya estaban dados no se cancelan solos: movelos o cancelalos desde la agenda."
+        },
+        {
+          "id": "turnos.reservar-desde-el-sitio",
+          "capitulo": "El sitio de reservas",
+          "titulo": "Cómo reserva un cliente desde el sitio",
+          "pista": "reservar online, los pasos de la reserva, sin registrarse",
+          "texto": "En la página del negocio, \"Reservar turno\" abre la reserva. No hace falta registrarse.\n\n1. El servicio: Elige qué se quiere hacer. El precio que ve es el final.\n2. Con quién o dónde: Si hay más de una agenda, elige con quién atenderse o \"Cualquiera disponible\", que es la opción con más horarios.\n3. Día y horario: Solo se ofrecen los horarios libres en que entra el servicio, según el horario del negocio y las reglas de reserva.\n4. Sus datos: Nombre y apellido, celular y, si quiere, email (ahí le llegan la confirmación y el link para cambiar el turno). Si entró con su cuenta, el nombre y el email ya están escritos.\n5. Confirmar: Toca \"Confirmar reserva\".\n\nAl terminar ve su turno Confirmado, o Por confirmar si el negocio confirma a mano, con un QR y los botones \"Ver mi turno\", \"Agregar al calendario\", \"Cómo llegar\" y \"Compartir por WhatsApp\". En el panel el turno aparece en la agenda.\n\nDato: Si el negocio pide seña, el sitio dice cuánto es y que se coordina con el negocio: todavía no se paga online."
+        },
+        {
+          "id": "turnos.cambiar-o-cancelar-desde-el-sitio",
+          "capitulo": "El sitio de reservas",
+          "titulo": "Cómo cambia o cancela su turno un cliente",
+          "pista": "el cliente quiere reprogramar o cancelar, el link del turno",
+          "texto": "Con el link de su turno (está en el email de confirmación y en \"Ver mi turno\") la persona ve su turno y puede:\n\n- Cambiar el horario: \"Cambiar el horario\", elige otro día y hora libres y toca \"Cambiar\".\n- Cancelar: \"Cancelar el turno\" y \"Sí, cancelar\". El horario queda libre.\n\nDato: Solo puede hacerlo dentro del plazo y las veces que permiten las Reglas de reserva. Fuera de eso, tiene que escribirle al negocio."
+        },
+        {
+          "id": "turnos.mis-turnos",
+          "capitulo": "El sitio de reservas",
+          "titulo": "Mis turnos: la cuenta del cliente",
+          "pista": "el cliente quiere ver todos sus turnos, cuenta, iniciar sesión",
+          "texto": "En \"Mis turnos\" el cliente entra con su cuenta del sitio (la misma de la tienda del negocio) y ve sus turnos Próximos y Anteriores.\n\nUn turno queda en su cuenta si lo reservó con la sesión abierta, o si lo guarda desde su link con \"Guardar en Mis turnos\" (o \"Ingresar y guardar en Mis turnos\" si todavía no entró).\n\nDato: Los turnos que da el negocio a mano no aparecen solos en su cuenta: se guardan desde el link del turno, que le llega por email."
+        }
+      ]
+    },
     {
       "modulo": "gimnasio",
       "nombre": "Gimnasio",
