@@ -184,6 +184,7 @@ const F30N = '2026-11-30'
 // Martes 01/12: canchas C3 (precios por horario) y las fotos.
 const F01D = '2026-12-01'
 const F03D = '2026-12-03'
+const F05D = '2026-12-05'
 
 export const ENTRADAS: Entrada[] = [
   // ─── Transversal · la sección Módulos ───────────────────────────────────────
@@ -4943,6 +4944,49 @@ Aplicada en dev. Va en producción antes de desplegar la API.
       'apps/api/prisma/migrations/20261203150000_whatsapp_plantillas/migration.sql:6',
       'apps/web/src/modules/turnos/admin/configuracion/Mensajes.tsx:310',
       'apps/api/test/unit/whatsapp-recordatorios.unit-spec.ts:122',
+    ],
+  }),
+  entrada({
+    modulo: 'turnos', fecha: F05D, slug: 'orbi-en-whatsapp', tipo: 'tarea', quien: 'Mateo',
+    titulo: 'Orbi atiende los WhatsApp de un negocio de Turnos',
+    foco: 'Con el WhatsApp conectado y el paquete Avanzado, Orbi contesta los mensajes de un negocio de Turnos: servicios, precios y horarios libres, y pasa el link para reservar. No da turnos ni ve los de nadie, y ante la duda deriva. Se prende desde Recordatorios y mensajes. La tienda sigue igual.',
+    que: `Fuera del plan: pedido de Mateo del 03/12 ("integrar Orbi también a WhatsApp, como está en tienda online"). Sin migración.
+
+**Cómo es.** Es el mismo Orbi de la bandeja de Tienda: el mismo flujo (cuándo contesta, el cupo, derivar y avisar al dueño por email) y el mismo número. Con un negocio de Turnos (\`industry: turnos\`) cambia lo que puede consultar y lo que sabe:
+
+- **Servicios:** los que se reservan online, cuánto duran, cuánto salen y con quién se hacen.
+- **Horarios libres:** de un servicio un día, por profesional. Son los mismos que ofrece la reserva del sitio (anticipación, ventana, bloqueos y turnos ya dados).
+- **Datos del negocio:** horario, dirección (solo si atiende en un local), seña, hasta cuándo se cancela y el link para reservar.
+- **Derivar a una persona.**
+
+**Lo que sabe.** Lo que sabe sale de \`promptDeTurnos\`: la fecha de hoy (para "mañana" o "el jueves"), que no da ni guarda turnos (pasa el link), que no ve los turnos de nadie (el teléfono de una reserva lo escribió quien reservó: el mismo criterio que Mis turnos), que no da consejos de salud, y cuándo derivar.
+
+**Sin el menú ni los pedidos de la tienda,** aunque estén elegidos: son de catálogo y pedidos.
+
+**En el panel.** En Recordatorios y mensajes, con el WhatsApp conectado, la tarjeta "Orbi en WhatsApp" lo prende y lo apaga y guarda indicaciones; también muestra el cupo del mes. Contesta en todos los chats y solo conversando: sin bandeja de chats, no hay cómo elegir chats. Lo que escribe se ve en la app WhatsApp Business del dueño.
+
+**Pide el paquete Avanzado, como en Tienda.** El precio de Turnos todavía no se decidió; para probar, el Superadmin lo puede dar de cortesía.
+
+**Probado:**
+
+- **Unitarios:** 14 de la API y 5 del panel. Cubren las herramientas (solo lo que se reserva online, los horarios con las reglas del sitio, los errores del motor sin datos internos, la dirección solo con local), lo que sabe Orbi, que el flujo use las de Turnos solo con un negocio de Turnos (sin menú ni pedidos) y que la tienda siga igual. En el panel, la tarjeta en cada estado.
+- **Contra la API local y la base de dev:** 10 chequeos, con la IA y el envío por WhatsApp simulados. Sin el paquete no se prende y con él sí; Orbi usó las herramientas de Turnos, solo ofreció el servicio reservable con la profesional activa, no ofreció el horario ya dado, contestó por WhatsApp y quedó registrado.
+- **Falta probarlo con un número real y la IA de verdad.**
+
+**Lo que queda:**
+
+- **Instagram:** un negocio de Turnos todavía se atiende con las herramientas de la tienda.
+- **Dar el turno desde el chat:** pide un paso de confirmación, como los pedidos de Tienda.
+- **Un chat derivado** no se puede volver a encender desde Turnos: no hay bandeja.`,
+    archivos: [
+      'apps/api/src/orbi/atencion/turnos.ts:20',
+      'apps/api/src/orbi/atencion/turnos.ts:77',
+      'apps/api/src/orbi/atencion/turnos.ts:193',
+      'apps/api/src/orbi/atencion/atencion-de-orbi.ts:141',
+      'apps/api/src/whatsapp/whatsapp-bot.service.ts:54',
+      'apps/web/src/modules/turnos/admin/configuracion/OrbiTurnos.tsx:31',
+      'apps/api/test/unit/orbi-turnos.unit-spec.ts:161',
+      'apps/web/src/modules/turnos/admin/__tests__/orbiTurnos.test.ts:22',
     ],
   }),
 ]
