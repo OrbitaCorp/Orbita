@@ -27,7 +27,7 @@ function coincide(f: Fila, where: Record<string, unknown>): boolean {
   });
 }
 
-function armar(o: { iaResponde?: string; iaFalla?: boolean; emailUsado?: boolean; subdominioUsado?: boolean; creadasHoy?: number; tope?: string; crearFalla?: boolean } = {}) {
+function armar(o: { iaResponde?: string; iaDuda?: string; iaFalla?: boolean; emailUsado?: boolean; subdominioUsado?: boolean; creadasHoy?: number; tope?: string; crearFalla?: boolean } = {}) {
   const filas: Fila[] = [];
   let n = 0;
   const altaWhatsapp = {
@@ -77,9 +77,11 @@ function armar(o: { iaResponde?: string; iaFalla?: boolean; emailUsado?: boolean
   };
   const auth = { crearAccesoPorWhatsapp: jest.fn().mockResolvedValue({ email: 'lu@gmail.com', code: '123456' }) };
   const llm = {
-    streamChat: jest.fn(async function* () {
+    streamChat: jest.fn(async function* (pedido: { messages: { role: string; content: string }[] }) {
       if (o.iaFalla) throw new Error('caída');
-      yield { type: 'text', chunk: o.iaResponde ?? '{"rubros":["indumentaria"]}' };
+      // Dos usos de la IA en el alta: interpretar una respuesta con sus palabras (el prompt dice el paso) o clasificar el rubro.
+      const esDuda = pedido.messages[0].content.includes('Paso actual');
+      yield { type: 'text', chunk: esDuda ? (o.iaDuda ?? '{"opcion":null,"respuesta":null}') : (o.iaResponde ?? '{"rubros":["indumentaria"]}') };
       yield { type: 'done' };
     }),
   };
@@ -267,6 +269,97 @@ describe('Alta por WhatsApp: la charla', () => {
     await a.escribe('Ahora no', BOTON.NO_ACEPTO);
     expect(a.suscripciones.crearNegocioDePrueba).not.toHaveBeenCalled();
     expect(a.filas[0].estado).toBe('CANCELADA');
+  });
+});
+
+describe('Alta por WhatsApp: respuestas con sus palabras y dudas', () => {
+  /** Lleva el alta hasta "¿Cómo querés vender?". */
+  async function hastaModo(a: ReturnType<typeof armar>) {
+    await a.empieza();
+    await a.escribe('Empezar', BOTON.EMPEZAR);
+    await a.escribe('Ropa Lucía');
+    await a.escribe('Sí, ese', BOTON.LINK_SI);
+    await a.escribe('ropa de mujer');
+    await a.escribe('Sí', BOTON.RUBRO_SI);
+  }
+
+  it('pide una recomendación en vez de elegir: la contesta, vuelve a mostrar los botones y no cuenta como error', async () => {
+    const a = armar({ iaDuda: '{"opcion":null,"respuesta":"Te conviene Solo catálogo: tus clientes ven todo y te consultan por WhatsApp, sin pagar en la tienda."}' });
+    await hastaModo(a);
+    await a.escribe('Osea si no deseo que mis clientes me pague sino que solo quiero que vean lo que tengo cual me recomiendas?');
+    expect(a.dichos.slice(-2)).toEqual([
+      'Te conviene Solo catálogo: tus clientes ven todo y te consultan por WhatsApp, sin pagar en la tienda.',
+      `¿Cuál elegís? [${BOTON.MODO_FULL}|${BOTON.MODO_CATALOGO}]`,
+    ]);
+    expect(a.filas[0]).toMatchObject({ paso: 'modo', datos: expect.objectContaining({ fallos: 0, dudas: 1 }) });
+    // La IA sabe el paso y las opciones, además de lo que sabe el bot de ventas.
+    const prompt = a.llm.streamChat.mock.calls.at(-1)![0].messages[0].content;
+    expect(prompt).toContain(BOTON.MODO_CATALOGO);
+    expect(prompt).toContain('¿Cómo querés vender?');
+    await a.escribe('Solo catálogo', BOTON.MODO_CATALOGO);
+    expect(a.filas[0]).toMatchObject({ paso: 'email', datos: expect.objectContaining({ modo: 'SHOWCASE' }) });
+  });
+
+  it('una frase larga con negación no se toma por la palabra clave: la decide la IA', async () => {
+    const a = armar({ iaDuda: `{"opcion":"${BOTON.MODO_CATALOGO}","respuesta":null}` });
+    await hastaModo(a);
+    await a.escribe('no quiero que me paguen por la página, solo mostrar');
+    expect(a.filas[0]).toMatchObject({ paso: 'email', datos: expect.objectContaining({ modo: 'SHOWCASE' }) });
+  });
+
+  it('una opción inventada por la IA no vale: cuenta como respuesta que no sirve', async () => {
+    const a = armar({ iaDuda: '{"opcion":"ALTA_ACEPTO","respuesta":null}' });
+    await hastaModo(a);
+    await a.escribe('mmm no sé bien todavía la verdad');
+    expect(a.filas[0]).toMatchObject({ paso: 'modo', datos: expect.objectContaining({ fallos: 1 }) });
+  });
+
+  it('"no" escrito en el paso del link pide otro link (sin pasar por la IA)', async () => {
+    const a = armar();
+    await a.empieza();
+    await a.escribe('Empezar', BOTON.EMPEZAR);
+    await a.escribe('Ropa Lucía');
+    const consultas = a.llm.streamChat.mock.calls.length;
+    await a.escribe('No');
+    expect(a.filas[0].paso).toBe('link_propio');
+    expect(a.llm.streamChat.mock.calls.length).toBe(consultas);
+  });
+
+  it('una pregunta en el paso del nombre no se vuelve el nombre de la tienda', async () => {
+    const a = armar({ iaDuda: '{"opcion":null,"respuesta":"Es el nombre que van a ver tus clientes; lo podés cambiar después."}' });
+    await a.empieza();
+    await a.escribe('Empezar', BOTON.EMPEZAR);
+    await a.escribe('¿Tiene que ser el nombre de mi local?');
+    expect(a.filas[0].paso).toBe('nombre');
+    expect(a.filas[0].datos.nombre).toBeUndefined();
+    expect(a.dichos.at(-2)).toContain('lo podés cambiar después');
+  });
+
+  it('un nombre que empieza como pregunta ("Como en casa") se toma como nombre si la IA no ve una duda', async () => {
+    const a = armar();
+    await a.empieza();
+    await a.escribe('Empezar', BOTON.EMPEZAR);
+    await a.escribe('Como en casa');
+    expect(a.filas[0]).toMatchObject({ paso: 'link', datos: expect.objectContaining({ nombre: 'Como en casa' }) });
+  });
+
+  it('en los Términos la IA contesta dudas pero nunca acepta por la persona', async () => {
+    const a = armar({ iaDuda: '{"opcion":"ALTA_ACEPTO","respuesta":"Son las reglas de uso de Órbita; las podés leer en el link."}' });
+    await hastaTerminos(a);
+    await a.escribe('qué dicen los términos? si está bien acepto');
+    expect(a.suscripciones.crearNegocioDePrueba).not.toHaveBeenCalled();
+    expect(a.filas[0].terminosAceptadosAt).toBeNull();
+    expect(a.ultimo()).toBe(`¿Aceptás para crear tu tienda? [${BOTON.ACEPTO}|${BOTON.NO_ACEPTO}]`);
+  });
+
+  it('pasado el tope de dudas no se consulta más a la IA', async () => {
+    const a = armar({ iaDuda: '{"opcion":null,"respuesta":"Cualquiera de las dos te sirve."}' });
+    await hastaModo(a);
+    for (let i = 0; i < 5; i++) await a.escribe('¿y cuál es mejor para mí?');
+    const consultas = a.llm.streamChat.mock.calls.length;
+    await a.escribe('¿y cuál es mejor para mí?');
+    expect(a.llm.streamChat.mock.calls.length).toBe(consultas);
+    expect(a.ultimo()).toContain('Elegí una de las dos opciones');
   });
 });
 

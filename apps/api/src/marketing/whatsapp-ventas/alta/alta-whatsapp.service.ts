@@ -9,6 +9,7 @@ import { LLM_ADAPTER_BOT, type LlmAdapter } from '../../../orbi/llm/llm-adapter.
 import type { MensajeEntrante } from '../../../orbi/atencion/estado';
 import { describeError } from '../../../common/utils/describe-error.util';
 import { escaparHtml } from '../../../common/utils/html';
+import { enlacesDe, promptDeVentas } from '../../instagram-ventas/contenido';
 import * as T from './textos';
 import {
   RUBROS_COMUNES, RUBRO_OTRO, aSubdominio, nombreDeRubro, nombrePermitido, normalizar, promptDeRubros, rubrosDeRespuesta, rubrosPorPalabras,
@@ -49,6 +50,8 @@ interface Datos {
   fallos?: number;
   /** Ya recibió el recordatorio de "¿seguimos?" (va uno solo por alta). */
   recordada?: boolean;
+  /** Dudas que interpretó la IA en esta alta (tope MAX_DUDAS, por costo). */
+  dudas?: number;
 }
 
 export const BOTON = {
@@ -70,6 +73,8 @@ const DIA_MS = 86_400_000;
 /** Un alta sin novedades por más de esto se da por abandonada: el próximo mensaje lo atiende el bot de siempre. */
 const ABANDONO_MS = 7 * DIA_MS;
 const MAX_FALLOS = 3;
+/** Respuestas con sus palabras o preguntas que interpreta la IA por alta. Pasado el tope, cuentan como respuesta que no sirve. */
+const MAX_DUDAS = 5;
 const HORAS_ACCESO = 72;
 const ESPERA_IA_MS = 15_000;
 /**
@@ -90,6 +95,28 @@ const esPedidoDeAcceso = (t: string) => PEDIDOS_DE_ACCESO.some((p) => normalizar
 const esPedidoDePago = (t: string) => PEDIDOS_DE_PAGO.some((p) => normalizar(t).includes(p));
 const esSi = (t: string) => /^(si|sii+|dale|ok|okey|de una|listo|bueno|perfecto|empezar|arranquemos|vamos)\b/.test(normalizar(t).trim());
 const esAcepto = (t: string) => /^(acepto|si acepto|si|dale|ok)\b/.test(normalizar(t).trim());
+/**
+ * ¿Es una respuesta corta? En los pasos con botones solo estas se toman al pie de la letra ("sí", "carrito"): una frase
+ * larga puede traer negaciones o dudas ("no quiero que me paguen, ¿cuál me recomendás?") y la interpreta la IA.
+ */
+const esCorta = (t: string) => normalizar(t).split(/\s+/).filter(Boolean).length <= 3 && !/[?¿]/.test(t);
+/** ¿Pregunta algo en vez de contestar? */
+const esPregunta = (t: string) =>
+  /[?¿]/.test(t) || /^(que|como|cual|cuanto|cuando|donde|para que|por que|porque|no entiendo|no se|explicame|me explicas|recomenda|me recomenda)\b/.test(normalizar(t).trim());
+
+/** Lee el JSON de la IA en `interpretar`. Una opción que no es del paso se descarta; la respuesta se limpia y se acota. */
+export function leerInterpretacion(salida: string, opcionesValidas: string[]): { opcion: string | null; respuesta: string | null } {
+  const json = salida.match(/\{[\s\S]*\}/)?.[0];
+  if (!json) return { opcion: null, respuesta: null };
+  try {
+    const r = JSON.parse(json) as { opcion?: unknown; respuesta?: unknown };
+    const opcion = typeof r.opcion === 'string' && opcionesValidas.includes(r.opcion) ? r.opcion : null;
+    const texto = typeof r.respuesta === 'string' ? r.respuesta.replace(/\[DERIVAR\]/g, '').trim() : '';
+    return { opcion, respuesta: texto.length >= 2 ? texto.slice(0, 600) : null };
+  } catch {
+    return { opcion: null, respuesta: null };
+  }
+}
 
 @Injectable()
 export class AltaWhatsappService {
@@ -220,32 +247,34 @@ export class AltaWhatsappService {
       }
 
       case 'nombre': {
-        const nombre = texto.replace(/\s+/g, ' ');
-        if (nombre.length < 2 || nombre.length > 60) return this.fallo(m, canal, alta, datos, T.NOMBRE_INVALIDO);
-        if (!nombrePermitido(nombre)) return this.fallo(m, canal, alta, datos, T.NOMBRE_NO_PERMITIDO);
-        const [sugerido] = await this.onboarding.suggestSubdomains(nombre, 1);
-        const nuevos = { ...datos, nombre, subdominio: sugerido, fallos: 0 };
-        return this.ir(m, canal, alta, sugerido ? 'link' : 'link_propio', nuevos);
+        const tomar = () => this.tomarNombre(m, canal, alta, datos, texto);
+        if (esPregunta(texto)) return this.duda(m, canal, alta, datos, texto, T.NOMBRE_INVALIDO, tomar);
+        return tomar();
       }
 
       case 'link': {
-        if (boton === BOTON.LINK_SI || (!boton && esSi(texto))) return this.ir(m, canal, alta, 'rubro', { ...datos, fallos: 0 });
-        if (boton === BOTON.LINK_OTRO || /^no/.test(normalizar(texto))) return this.ir(m, canal, alta, 'link_propio', datos);
-        // Escribió directamente el link que quiere.
-        return this.elegirLink(m, canal, alta, datos, texto);
+        const corta = !boton && esCorta(texto);
+        if (boton === BOTON.LINK_SI || (corta && esSi(texto))) return this.ir(m, canal, alta, 'rubro', { ...datos, fallos: 0 });
+        if (boton === BOTON.LINK_OTRO || (corta && /^no\b/.test(normalizar(texto)))) return this.ir(m, canal, alta, 'link_propio', datos);
+        // Una sola palabra: escribió directamente el link que quiere. Si no, es una duda o lo dijo con sus palabras.
+        if (!boton && !/\s/.test(texto) && !esPregunta(texto)) return this.elegirLink(m, canal, alta, datos, texto);
+        return this.duda(m, canal, alta, datos, texto, 'Tocá "Sí, ese" o "Quiero otro".');
       }
 
       case 'link_propio':
+        if (esPregunta(texto)) return this.duda(m, canal, alta, datos, texto, T.PIDE_LINK, () => this.elegirLink(m, canal, alta, datos, texto));
         return this.elegirLink(m, canal, alta, datos, texto);
 
       case 'rubro':
+        if (esPregunta(texto)) return this.duda(m, canal, alta, datos, texto, T.PIDE_RUBRO, () => this.proponerRubros(m, canal, alta, datos, texto));
         return this.proponerRubros(m, canal, alta, datos, texto);
 
       case 'rubro_confirma': {
-        if (boton === BOTON.RUBRO_SI || (!boton && esSi(texto))) {
+        if (boton === BOTON.RUBRO_SI || (!boton && esCorta(texto) && esSi(texto))) {
           return this.ir(m, canal, alta, 'modo', { ...datos, rubros: datos.rubrosPropuestos, fallos: 0 });
         }
         if (boton === BOTON.RUBRO_LISTA) return this.ir(m, canal, alta, 'rubro_lista', datos);
+        if (esPregunta(texto)) return this.duda(m, canal, alta, datos, texto, T.PIDE_RUBRO, () => this.proponerRubros(m, canal, alta, datos, texto));
         return this.proponerRubros(m, canal, alta, datos, texto);
       }
 
@@ -254,18 +283,25 @@ export class AltaWhatsappService {
           const key = boton.slice(PREFIJO_RUBRO.length);
           return this.ir(m, canal, alta, 'modo', { ...datos, rubros: [key], fallos: 0 });
         }
+        if (esPregunta(texto)) return this.duda(m, canal, alta, datos, texto, T.ELEGI_RUBRO, () => this.proponerRubros(m, canal, alta, datos, texto));
         return this.proponerRubros(m, canal, alta, datos, texto);
       }
 
       case 'modo': {
+        // Solo una respuesta corta se toma al pie de la letra: "no quiero que me paguen" no es "con pago".
         const t = normalizar(texto);
-        const modo = boton === BOTON.MODO_FULL || /carrito|pago|compr/.test(t) ? 'FULL' : boton === BOTON.MODO_CATALOGO || /catalogo|consult/.test(t) ? 'SHOWCASE' : null;
-        if (!modo) return this.fallo(m, canal, alta, datos, 'Elegí una de las dos opciones: con carrito o solo catálogo.');
+        const corta = !boton && esCorta(texto);
+        const modo =
+          boton === BOTON.MODO_FULL || (corta && /carrito|pago|compr/.test(t)) ? 'FULL'
+            : boton === BOTON.MODO_CATALOGO || (corta && /catalogo|consult/.test(t)) ? 'SHOWCASE'
+              : null;
+        if (!modo) return this.duda(m, canal, alta, datos, texto, 'Elegí una de las dos opciones: con carrito o solo catálogo.');
         return this.ir(m, canal, alta, 'email', { ...datos, modo, fallos: 0 });
       }
 
       case 'email': {
         const email = texto.match(/[^\s@<>()]+@[^\s@<>()]+\.[^\s@<>().,;]+/)?.[0]?.toLowerCase();
+        if (!email && esPregunta(texto)) return this.duda(m, canal, alta, datos, texto, T.EMAIL_INVALIDO);
         if (!email) return this.fallo(m, canal, alta, datos, T.EMAIL_INVALIDO);
         const { available } = await this.onboarding.checkEmail(email);
         if (!available) {
@@ -280,16 +316,26 @@ export class AltaWhatsappService {
           await this.guardar(alta, { terminosAceptadosAt: new Date(), terminosVersion: T.TERMINOS_VERSION });
           return this.crear(m, canal, alta.id);
         }
-        if (boton === BOTON.NO_ACEPTO || /^no\b/.test(normalizar(texto))) {
+        if (boton === BOTON.NO_ACEPTO || (!boton && esCorta(texto) && /^no\b/.test(normalizar(texto)))) {
           await this.cerrar(alta, 'CANCELADA');
           return canal.texto(m, T.SIN_TERMINOS);
         }
-        return this.fallo(m, canal, alta, datos, 'Para crear la tienda necesito que toques "Acepto".');
+        // Aceptar tiene que ser explícito: la IA solo contesta dudas sobre los Términos, nunca acepta por la persona.
+        return this.duda(m, canal, alta, datos, texto, 'Para crear la tienda necesito que toques "Acepto".');
       }
 
       case 'lista':
         return;
     }
+  }
+
+  private async tomarNombre(m: MensajeEntrante, canal: CanalDeAlta, alta: AltaWhatsapp, datos: Datos, texto: string): Promise<void> {
+    const nombre = texto.replace(/\s+/g, ' ');
+    if (nombre.length < 2 || nombre.length > 60) return this.fallo(m, canal, alta, datos, T.NOMBRE_INVALIDO);
+    if (!nombrePermitido(nombre)) return this.fallo(m, canal, alta, datos, T.NOMBRE_NO_PERMITIDO);
+    const [sugerido] = await this.onboarding.suggestSubdomains(nombre, 1);
+    const nuevos = { ...datos, nombre, subdominio: sugerido, fallos: 0 };
+    return this.ir(m, canal, alta, sugerido ? 'link' : 'link_propio', nuevos);
   }
 
   private async elegirLink(m: MensajeEntrante, canal: CanalDeAlta, alta: AltaWhatsapp, datos: Datos, texto: string): Promise<void> {
@@ -360,6 +406,122 @@ export class AltaWhatsappService {
           { id: BOTON.NO_ACEPTO, titulo: 'Ahora no' },
         ]);
     }
+  }
+
+  /**
+   * La persona contestó con sus palabras o preguntó algo en vez de tocar un botón. La IA decide: si eligió claramente una
+   * opción, se sigue como si la hubiera tocado; si tiene una duda (o pide una recomendación), se la contesta y se vuelve
+   * a hacer la pregunta del paso. Si la IA no ve ni una cosa ni la otra: `siNoEsDuda` (en los pasos de texto, tomarlo
+   * como la respuesta: "Como en casa" es un nombre, no una pregunta) o, si no hay, una respuesta que no sirve.
+   */
+  private async duda(
+    m: MensajeEntrante,
+    canal: CanalDeAlta,
+    alta: AltaWhatsapp,
+    datos: Datos,
+    texto: string,
+    aviso: string,
+    siNoEsDuda?: () => Promise<void>,
+  ): Promise<void> {
+    const dudas = (datos.dudas ?? 0) + 1;
+    if (dudas > MAX_DUDAS || texto.length < 2) return siNoEsDuda ? siNoEsDuda() : this.fallo(m, canal, alta, datos, aviso);
+    await canal.escribiendo(m);
+    const paso = alta.paso as Paso;
+    const r = await this.interpretar(paso, datos, texto);
+    if (r.opcion) {
+      // guardar() deja los datos nuevos en `alta`: el paso sigue como si hubiera tocado el botón.
+      await this.guardar(alta, { datos: { ...datos, dudas } });
+      return this.seguir({ ...m, opcionId: r.opcion, texto: '' }, canal, alta);
+    }
+    if (!r.respuesta) return siNoEsDuda ? siNoEsDuda() : this.fallo(m, canal, alta, datos, aviso);
+    await this.guardar(alta, { datos: { ...datos, dudas, fallos: 0 } });
+    await canal.texto(m, r.respuesta);
+    await this.repreguntar(m, canal, paso, datos);
+  }
+
+  /** Las opciones de un paso, como se las explica la IA. Sin opciones = paso de texto (solo contesta dudas). */
+  private opcionesDe(paso: Paso): { id: string; significa: string }[] {
+    switch (paso) {
+      case 'link':
+        return [
+          { id: BOTON.LINK_SI, significa: 'quedarse con el link que se le propuso' },
+          { id: BOTON.LINK_OTRO, significa: 'elegir otro link' },
+        ];
+      case 'rubro_confirma':
+        return [
+          { id: BOTON.RUBRO_SI, significa: 'confirmar el rubro propuesto' },
+          { id: BOTON.RUBRO_LISTA, significa: 'elegir otro rubro de una lista' },
+        ];
+      case 'modo':
+        return [
+          { id: BOTON.MODO_FULL, significa: 'con carrito: sus clientes arman el pedido y lo compran desde la tienda' },
+          { id: BOTON.MODO_CATALOGO, significa: 'solo catálogo: sus clientes ven los productos y le consultan por WhatsApp; no compran ni pagan en la tienda' },
+        ];
+      default:
+        // Los Términos incluidos: aceptarlos tiene que ser explícito, nunca lo decide la IA.
+        return [];
+    }
+  }
+
+  private preguntaParaIa(paso: Paso, datos: Datos): string {
+    switch (paso) {
+      case 'link': return T.ofreceLink(this.urlDeTienda(datos.subdominio ?? ''));
+      case 'rubro_confirma': return T.confirmaRubro((datos.rubrosPropuestos ?? []).map(nombreDeRubro));
+      case 'rubro_lista': return T.ELEGI_RUBRO;
+      case 'modo': return `${T.PIDE_MODO[0]} ${T.PIDE_MODO[1]}`;
+      case 'terminos': return T.terminos(this.sitio);
+      default: return this.preguntaDe(paso);
+    }
+  }
+
+  private async interpretar(paso: Paso, datos: Datos, texto: string): Promise<{ opcion: string | null; respuesta: string | null }> {
+    const opciones = this.opcionesDe(paso);
+    const precios = await this.precios().catch(() => null);
+    const sabe = precios ? promptDeVentas(enlacesDe(this.sitio, 'whatsapp'), precios, 'WhatsApp', { dias: this.dias }) : '';
+    const instrucciones = [
+      'AHORA la persona está creando su tienda de Órbita en esta charla, paso por paso. Lo de arriba es lo que sabés de Órbita; para responder seguí estas reglas, no las de formato de arriba.',
+      `Paso actual, lo que se le preguntó: "${this.preguntaParaIa(paso, datos)}"`,
+      opciones.length
+        ? `Opciones (id: qué significa):\n${opciones.map((o) => `- ${o.id}: ${o.significa}`).join('\n')}`
+        : 'En este paso la persona tiene que escribir su respuesta; no hay opciones para elegir.',
+      'Leé su último mensaje y respondé SOLO un JSON, sin nada alrededor: {"opcion": "<id o null>", "respuesta": "<texto o null>"}',
+      '- "opcion": el id SOLO si eligió claramente una de las opciones. Si pide una recomendación o duda, no elijas por ella: null.',
+      '- "respuesta": si preguntó algo o pidió una recomendación, contestale en 1 o 2 oraciones cortas, en español rioplatense, sin emojis ni listas. Si pide una recomendación, recomendá la opción que mejor encaje con lo que contó y decí por qué. No termines con una pregunta: después de tu respuesta se le vuelven a mostrar las opciones. Si el mensaje no es una pregunta (es la respuesta al paso) o no sabés contestarlo con lo de arriba: null.',
+      '- Nunca pidas contraseñas, DNI ni datos de tarjeta.',
+    ].join('\n');
+    let salida = '';
+    try {
+      for await (const ev of this.llm.streamChat({
+        messages: [
+          { role: 'system', content: sabe ? `${sabe}\n\n${instrucciones}` : instrucciones },
+          { role: 'user', content: texto.slice(0, 500) },
+        ],
+        signal: AbortSignal.timeout(ESPERA_IA_MS),
+      })) {
+        if (ev.type === 'text') salida += ev.chunk;
+      }
+    } catch (e) {
+      this.logger.warn(`La IA no interpretó la respuesta del paso ${paso}: ${describeError(e)}`);
+      return { opcion: null, respuesta: null };
+    }
+    return leerInterpretacion(salida, opciones.map((o) => o.id));
+  }
+
+  /** Después de contestar una duda: la pregunta del paso, más corta que la primera vez. */
+  private async repreguntar(m: MensajeEntrante, canal: CanalDeAlta, paso: Paso, datos: Datos): Promise<void> {
+    if (paso === 'modo') {
+      return canal.botones(m, '¿Cuál elegís?', [
+        { id: BOTON.MODO_FULL, titulo: 'Carrito y pago' },
+        { id: BOTON.MODO_CATALOGO, titulo: 'Solo catálogo' },
+      ]);
+    }
+    if (paso === 'terminos') {
+      return canal.botones(m, '¿Aceptás para crear tu tienda?', [
+        { id: BOTON.ACEPTO, titulo: 'Acepto' },
+        { id: BOTON.NO_ACEPTO, titulo: 'Ahora no' },
+      ]);
+    }
+    return this.preguntar(m, canal, paso, datos);
   }
 
   /** Una respuesta que no sirve: lo dice y vuelve a preguntar. A la tercera seguida, pasa la charla al equipo. */
