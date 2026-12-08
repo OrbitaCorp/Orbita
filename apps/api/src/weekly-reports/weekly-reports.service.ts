@@ -108,6 +108,10 @@ export class WeeklyReportsService {
         isDemo: false,
         deletedAt: null,
         cancelledAt: null,
+        // Solo tiendas: el reporte habla de productos vistos, pedidos y visitas a la
+        // tienda. Un negocio de Turnos, Alquileres o Gimnasio (tiene su ReservaConfig)
+        // lo recibiría vacío. Cuando esos módulos tengan su propio reporte, va aparte.
+        reservasConfig: { none: {} },
         ...(empresa ? { id: { not: empresa } } : {}),
       },
       select: {

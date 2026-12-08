@@ -86,7 +86,7 @@ describe('WeeklyReportsService.enviarSemana', () => {
     const r = await servicio.enviarSemana(new Date('2026-12-07T12:00:00Z'));
 
     // La empresa no se manda a sí misma ni entra la demo.
-    expect(prisma.business.findMany.mock.calls[0][0].where).toMatchObject({ isDemo: false, id: { not: EMPRESA } });
+    expect(prisma.business.findMany.mock.calls[0][0].where).toMatchObject({ isDemo: false, reservasConfig: { none: {} }, id: { not: EMPRESA } });
     expect(r.reportes).toBe(4);
     expect(Object.keys(r.enlaces)).toEqual(['n1', 'n2', 'n3', 'n4']);
     expect(r.enlaces.n1).toMatch(/\/reporte\/tok-n1$/);
