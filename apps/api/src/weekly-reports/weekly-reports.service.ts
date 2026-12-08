@@ -1,10 +1,22 @@
-import { GoneException, Injectable, NotFoundException } from '@nestjs/common';
+import { GoneException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { randomBytes } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { soloClientesReales } from '../customers/clientes-visibles';
 import { pickPrimaryImageUrl } from '../common/utils/product-image.util';
 import { diaYHoraArgentina, fechaArgentina, inicioDeDiaArgentina } from '../common/utils/hora-argentina';
+import { escaparHtml } from '../common/utils/html';
+import { fmtPesos } from '../common/utils/pesos';
+import { describeError } from '../common/utils/describe-error.util';
+import { WhatsappService } from '../whatsapp/whatsapp.service';
+import { MailService } from '../mail/mail.service';
+import {
+  NOMBRE_REPORTE_SEMANAL,
+  componentesReporteSemanal,
+  numeroWhatsApp,
+  plantillaReporteSemanal,
+} from '../whatsapp/plantillas';
+import { ROLES_PROPIETARIO } from '../notifications/notification-events';
 import type { ProductoDelReporte, ReporteSemanalData } from './reporte-semanal.types';
 
 const DIA_MS = 24 * 60 * 60 * 1000;
@@ -17,6 +29,9 @@ const MIN_VISTAS_SIN_VENTA = 3;
 // Debajo de esto la semana tuvo "pocas visitas" y el consejo es difundir.
 const POCAS_VISITAS = 20;
 const NOMBRES_DIA = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+// El negocio de la EMPRESA (el que tiene conectado el WhatsApp de Órbita): mismo
+// criterio que marketing/whatsapp-ventas (MARKETING_NEGOCIO, por defecto "negocio").
+const NEGOCIO_EMPRESA_POR_DEFECTO = 'negocio';
 // Mismo criterio que el panel (ReportsService): todo lo no cancelado es venta.
 const VENDIDO: Prisma.EnumOrderStatusFilter = { not: 'CANCELLED' };
 
@@ -39,9 +54,166 @@ function comoFecha(fecha: string): Date {
 
 // Reporte semanal del dueño: lo que pasó en su tienda de lunes a domingo, con
 // un link que se abre sin iniciar sesión (ver WeeklyReport en el schema).
+export type ResultadoEnvio = {
+  reportes: number;
+  porWhatsapp: number;
+  porEmail: number;
+  sinCanal: number;
+  plantilla: string | null;
+  // businessId → link del reporte, para sumarlo al aviso del panel.
+  enlaces: Record<string, string>;
+};
+
 @Injectable()
 export class WeeklyReportsService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly logger = new Logger(WeeklyReportsService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    // Opcionales: el script de prueba (prisma/reporte-semanal.ts) arma el
+    // servicio solo con Prisma, para generar un reporte sin mandar nada.
+    @Optional() private readonly whatsapp?: WhatsappService,
+    @Optional() private readonly mail?: MailService,
+  ) {}
+
+  /** La base de los links que se mandan (la web de Órbita), sin barra final. */
+  static web(): string {
+    return (process.env.FRONTEND_URL ?? 'https://orbita.site').replace(/\/+$/, '');
+  }
+
+  // El envío de los lunes (lo dispara internal-cron/reporte-semanal, una vez
+  // por semana). A cada tienda activa le arma el reporte de la semana que
+  // terminó y se lo manda al dueño:
+  //   - por WhatsApp, desde el número de la EMPRESA, con la plantilla
+  //     orbita_reporte_semanal y el botón al link — si la plantilla ya está
+  //     aprobada, el celular del alta (BusinessConfig.whatsapp) se entiende y el
+  //     dueño no apagó "Reporte semanal por WhatsApp" en Notificaciones;
+  //   - si no sale por ahí, por email a los dueños (owner/admin) — salvo que ya
+  //     les llegue el email del aviso "Reporte semanal", que ahora lleva el link.
+  // La primera vez crea la plantilla en Meta: queda en revisión y esa semana
+  // sale por email; el disparo de cada 5 minutos pregunta hasta que se aprueba.
+  // Cada mensaje lo cobra Meta a la cuenta de la empresa (~US$0,03).
+  async enviarSemana(ahora = new Date()): Promise<ResultadoEnvio> {
+    const resultado: ResultadoEnvio = { reportes: 0, porWhatsapp: 0, porEmail: 0, sinCanal: 0, plantilla: null, enlaces: {} };
+    const empresa = await this.negocioDeLaEmpresa();
+    const plantilla = empresa ? await this.asegurarPlantilla(empresa) : null;
+    resultado.plantilla = plantilla;
+    const semana = sumarDias(lunesDe(ahora), -7);
+    const web = WeeklyReportsService.web();
+
+    const negocios = await this.prisma.business.findMany({
+      where: {
+        isActive: true,
+        isPaused: false,
+        isDemo: false,
+        deletedAt: null,
+        cancelledAt: null,
+        ...(empresa ? { id: { not: empresa } } : {}),
+      },
+      select: {
+        id: true,
+        name: true,
+        businessConfig: { select: { whatsapp: true } },
+        notificationConfig: { select: { matrix: true } },
+      },
+    });
+
+    // Los números que alguna tienda tiene conectados a Órbita (WhatsApp con Orbi).
+    // A esos no se les manda: el mensaje entraría a la bandeja de esa tienda y su
+    // Orbi le contestaría al de la empresa, que le contestaría de vuelta.
+    const conectados = new Set(
+      (await this.prisma.whatsappConnection.findMany({ where: { status: 'ACTIVE' }, select: { displayPhone: true } }))
+        .map((c) => soloDigitos(c.displayPhone))
+        .filter((d) => d.length >= 10),
+    );
+    const esConectado = (numero: string) => [...conectados].some((d) => d.slice(-10) === numero.slice(-10));
+
+    for (const n of negocios) {
+      let token: string;
+      let data: ReporteSemanalData;
+      try {
+        ({ token, data } = await this.generar(n.id, semana));
+      } catch (e) {
+        this.logger.error(`Reporte semanal de ${n.id}: no se pudo armar — ${describeError(e)}`);
+        continue;
+      }
+      resultado.reportes++;
+      const link = `${web}/reporte/${token}`;
+      resultado.enlaces[n.id] = link;
+
+      const prefs = ((n.notificationConfig?.matrix ?? {}) as Record<string, { email?: boolean; whatsapp?: boolean }>).reporte_semanal;
+      // Prendido salvo que el dueño lo haya apagado a propósito.
+      if (prefs?.whatsapp === false) continue;
+
+      const numero = numeroWhatsApp(n.businessConfig?.whatsapp);
+      if (empresa && plantilla === 'APPROVED' && numero && !esConectado(numero) && this.whatsapp) {
+        try {
+          await this.whatsapp.enviarPlantilla(
+            empresa,
+            numero,
+            NOMBRE_REPORTE_SEMANAL,
+            componentesReporteSemanal({ negocio: n.name, resumen: resumenCorto(data), token }),
+          );
+          resultado.porWhatsapp++;
+          continue;
+        } catch (e) {
+          this.logger.warn(`Reporte semanal de ${n.id} por WhatsApp: no salió, va por email — ${describeError(e)}`);
+        }
+      }
+      // El aviso "Reporte semanal" por email ya lleva el link: no se manda dos veces.
+      if (prefs?.email) continue;
+      if (await this.porEmail(n.id, n.name, data, link)) resultado.porEmail++;
+      else resultado.sinCanal++;
+    }
+
+    this.logger.log(
+      `Reporte semanal: ${resultado.reportes} armados, ${resultado.porWhatsapp} por WhatsApp, ${resultado.porEmail} por email (plantilla ${plantilla ?? 'sin WhatsApp de la empresa'})`,
+    );
+    return resultado;
+  }
+
+  private async negocioDeLaEmpresa(): Promise<string | null> {
+    const subdominio = process.env.MARKETING_NEGOCIO?.trim().toLowerCase() || NEGOCIO_EMPRESA_POR_DEFECTO;
+    const n = await this.prisma.business.findFirst({ where: { subdomain: subdominio, deletedAt: null }, select: { id: true } });
+    return n?.id ?? null;
+  }
+
+  // El estado de la plantilla en la cuenta de la empresa; si no está (o Meta la
+  // rechazó), la crea. null sin WhatsApp de la empresa conectado o si falla.
+  private async asegurarPlantilla(empresa: string): Promise<string | null> {
+    if (!this.whatsapp) return null;
+    try {
+      const ya = await this.whatsapp.estadoPlantilla(empresa, NOMBRE_REPORTE_SEMANAL);
+      if (ya && ya.estado !== 'REJECTED') return ya.estado;
+      const creada = await this.whatsapp.asegurarPlantilla(empresa, plantillaReporteSemanal(WeeklyReportsService.web()));
+      return creada.estado;
+    } catch (e) {
+      this.logger.warn(`Reporte semanal: no se pudo preparar la plantilla de WhatsApp — ${describeError(e)}`);
+      return null;
+    }
+  }
+
+  // Mail de respaldo a los dueños (owner/admin activos). true si salió al menos uno.
+  private async porEmail(businessId: string, negocio: string, data: ReporteSemanalData, link: string): Promise<boolean> {
+    if (!this.mail) return false;
+    const duenos = await this.prisma.member.findMany({
+      where: { businessId, status: 'ACTIVE', role: { name: { in: ROLES_PROPIETARIO } } },
+      select: { email: true },
+    });
+    const cuerpo =
+      `<p>Ya está el resumen de la semana de <strong>${escaparHtml(negocio)}</strong>: ${escaparHtml(resumenCorto(data))}.</p>` +
+      `<p>Mirá lo que más miraron, lo que más se vendió y qué conviene hacer esta semana:</p>` +
+      `<p><a href="${escaparHtml(link)}" style="color:#2563eb; font-weight:600;">Ver mi reporte de la semana</a></p>`;
+    let alguno = false;
+    for (const d of duenos) {
+      try {
+        if (await this.mail.sendCustomEmail(d.email, `Tu semana en ${negocio}`, cuerpo, { businessId })) alguno = true;
+      } catch (e) {
+        this.logger.warn(`Reporte semanal de ${businessId} por email: no salió — ${describeError(e)}`);
+      }
+    }
+    return alguno;
+  }
 
   // Arma (o vuelve a armar) el reporte de la semana en la que cae `semana`
   // ("YYYY-MM-DD"). Sin `semana`, la última semana completa. Devuelve
@@ -265,8 +437,28 @@ function conversion(pedidos: number, visitas: number): number | null {
   return valor > 100 ? null : valor;
 }
 
+function soloDigitos(s: string | null | undefined): string {
+  return (s ?? '').replace(/\D/g, '');
+}
+
 function redondear(n: number) {
   return Math.round(n * 100) / 100;
+}
+
+// La frase del medio del mensaje: "vendiste $120.000 en 6 pedidos y entraron
+// 340 personas a tu tienda". Corta, sin saltos de línea (regla de Meta).
+export function resumenCorto(d: ReporteSemanalData): string {
+  const ventas =
+    d.ventas.pedidos > 0
+      ? `vendiste ${fmtPesos(Math.round(d.ventas.total))} en ${d.ventas.pedidos} ${d.ventas.pedidos === 1 ? 'pedido' : 'pedidos'}`
+      : 'esta semana no hubo ventas';
+  const visitas =
+    d.visitas.total > 0
+      ? d.visitas.total === 1
+        ? 'entró 1 persona a tu tienda'
+        : `entraron ${d.visitas.total} personas a tu tienda`
+      : 'no entró nadie a tu tienda';
+  return `${ventas} y ${visitas}`;
 }
 
 // Hasta tres consejos concretos, del más urgente al más general. Reglas fijas

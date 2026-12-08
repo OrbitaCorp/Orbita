@@ -64,6 +64,8 @@ const postventaTocada = (config: Record<string, unknown>): boolean =>
 // verdad — el despacho era un stub que solo logueaba — y tener el toggle
 // prometía algo que el producto no hace. Sigue aceptándose en la ENTRADA por
 // compatibilidad (matrices viejas guardadas con la clave), pero se ignora.
+// Excepción (08/12): `reporte_semanal.whatsapp` es el interruptor "Reporte
+// semanal por WhatsApp" (WeeklyReportsService): sin guardar, va prendido.
 const NOTIFICATION_CHANNELS = ['panel', 'email'] as const;
 const NOTIFICATION_CHANNELS_LEGACY = ['whatsapp'] as const;
 

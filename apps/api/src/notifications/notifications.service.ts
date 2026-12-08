@@ -13,7 +13,9 @@ import { ListNotificationsQueryDto } from './dto/list-notifications-query.dto';
 
 // WhatsApp se sacó como canal (19/08): el despacho era un stub que solo
 // logueaba, así que el aviso nunca llegaba. La clave se sigue tolerando en
-// matrices guardadas de antes, pero no se despacha nada por ahí.
+// matrices guardadas de antes, pero no se despacha nada por ahí. La única
+// excepción es `reporte_semanal.whatsapp`, que no pasa por dispatch(): la lee
+// WeeklyReportsService para mandar el link del reporte al celular del dueño.
 export type NotificationChannels = { panel: boolean; email: boolean; whatsapp?: boolean };
 
 export type DispatchPayload = {
@@ -379,7 +381,9 @@ export class NotificationsService {
   }
 
   // Ya NO es @Cron — mismo motivo que resumenDiario() arriba.
-  async reporteSemanal() {
+  // `enlaces`: businessId → link al reporte completo (WeeklyReportsService), que
+  // se suma al final del aviso. Sin link, el aviso sale como siempre.
+  async reporteSemanal(enlaces: Record<string, string> = {}) {
     const negocios = await this.negociosConEventoHabilitado('reporte_semanal');
     const hoy = new Date();
     const inicioSemana = new Date(hoy);
@@ -397,9 +401,10 @@ export class NotificationsService {
         : null;
       const cambioTexto = cambio === null ? '' : ` (${cambio >= 0 ? '+' : ''}${cambio}% vs. semana anterior)`;
 
+      const link = enlaces[businessId];
       await this.dispatch('reporte_semanal', businessId, {
         title: `Reporte semanal`,
-        body: `Ventas de la semana: $${semana.total.toFixed(2)}${cambioTexto}. Pedidos: ${semana.pedidos}.`,
+        body: `Ventas de la semana: $${semana.total.toFixed(2)}${cambioTexto}. Pedidos: ${semana.pedidos}.${link ? `\nReporte completo: ${link}` : ''}`,
       });
     }
   }

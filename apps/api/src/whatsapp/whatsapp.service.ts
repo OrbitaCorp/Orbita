@@ -764,10 +764,15 @@ export class WhatsappService {
 
   /** La plantilla de recordatorio del módulo en la cuenta conectada, o null si todavía no se creó (o no hay cuenta). */
   async estadoPlantillaRecordatorio(businessId: string, modulo: ReservaModulo): Promise<EstadoPlantilla | null> {
+    return this.estadoPlantilla(businessId, nombreRecordatorio(modulo));
+  }
+
+  /** Cómo va una plantilla (por nombre) en la cuenta conectada del negocio, o null si todavía no se creó (o no hay cuenta). */
+  async estadoPlantilla(businessId: string, nombre: string): Promise<EstadoPlantilla | null> {
     const c = await this.prisma.whatsappConnection.findUnique({ where: { businessId }, select: { wabaId: true, status: true } });
     if (!c || c.status !== 'ACTIVE') return null;
     const p = await this.prisma.whatsappPlantilla.findUnique({
-      where: { businessId_wabaId_nombre: { businessId, wabaId: c.wabaId, nombre: nombreRecordatorio(modulo) } },
+      where: { businessId_wabaId_nombre: { businessId, wabaId: c.wabaId, nombre } },
       select: { estado: true, motivo: true },
     });
     return p ?? null;
@@ -782,18 +787,28 @@ export class WhatsappService {
   async asegurarPlantillaRecordatorio(businessId: string, modulo: ReservaModulo): Promise<EstadoPlantilla> {
     // Primero si hay conexión (sin descifrar nada): sin cuenta, la respuesta es la misma en cualquier entorno.
     const conexion = await this.prisma.whatsappConnection.findUnique({ where: { businessId }, select: { status: true } });
+    if (conexion?.status !== 'ACTIVE') throw new BadRequestException('Conectá tu WhatsApp Business primero.');
+    const negocio = await this.prisma.business.findUnique({ where: { id: businessId }, select: { subdomain: true } });
+    if (!negocio) throw new NotFoundException('Negocio no encontrado');
+    return this.asegurarPlantilla(businessId, plantillaRecordatorio(modulo, negocio.subdomain));
+  }
+
+  /**
+   * Crea una plantilla en la cuenta de WhatsApp del negocio si todavía no está (o si Meta la rechazó), y devuelve cómo
+   * va. Misma revisión que la de recordatorio: el disparo de cada 5 minutos pregunta hasta que Meta decide.
+   */
+  async asegurarPlantilla(businessId: string, definicion: { name: string }): Promise<EstadoPlantilla> {
+    const conexion = await this.prisma.whatsappConnection.findUnique({ where: { businessId }, select: { status: true } });
     const cred = conexion?.status === 'ACTIVE' ? await this.credenciales(businessId) : null;
     if (!cred) throw new BadRequestException('Conectá tu WhatsApp Business primero.');
-    const nombre = nombreRecordatorio(modulo);
+    const nombre = definicion.name;
     const donde = { businessId_wabaId_nombre: { businessId, wabaId: cred.waba_id, nombre } };
     const ya = await this.prisma.whatsappPlantilla.findUnique({ where: donde, select: { estado: true, motivo: true } });
     if (ya && ya.estado !== 'REJECTED') return ya;
-    const negocio = await this.prisma.business.findUnique({ where: { id: businessId }, select: { subdomain: true } });
-    if (!negocio) throw new NotFoundException('Negocio no encontrado');
 
     let creada: { id?: string; status?: string };
     try {
-      creada = await this.graphCall(`/${cred.waba_id}/message_templates`, cred.access_token, { method: 'POST', body: JSON.stringify(plantillaRecordatorio(modulo, negocio.subdomain)) });
+      creada = await this.graphCall(`/${cred.waba_id}/message_templates`, cred.access_token, { method: 'POST', body: JSON.stringify(definicion) });
     } catch (e) {
       // Ya existía en la cuenta (otra conexión anterior la creó): se busca por nombre.
       const existente = await this.plantillaPorNombre(cred.waba_id, cred.access_token, nombre).catch(() => null);
