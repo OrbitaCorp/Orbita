@@ -49,6 +49,8 @@ function isPassthrough(pathname: string): boolean {
     pathname.startsWith('/aceptar-invitacion') ||
     // Ídem: el link del mail de reset de contraseña de un miembro.
     pathname.startsWith('/restablecer-contrasena') ||
+    // Ídem: el link para activar una prueba gratis (mails de vencimiento y Orbi por WhatsApp).
+    pathname.startsWith('/activar/') ||
     pathname.startsWith('/tienda') // ya está en la forma final
   )
 }

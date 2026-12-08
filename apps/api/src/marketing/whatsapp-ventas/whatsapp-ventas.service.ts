@@ -143,6 +143,44 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     return sociosDe(cfg.socios).find((s) => mismoNumero(s.numero, waId)) ?? null;
   }
 
+  /**
+   * Cron de 5 minutos: un único "¿seguimos con tu tienda?" a quien dejó el alta por la mitad, entre 20 y 23 h después
+   * de su último mensaje (AltaWhatsappService.paraRecordar). Dentro de las 24 h de WhatsApp: texto común, sin plantilla
+   * ni costo. No escribe si la charla la tiene el equipo o si el alta por WhatsApp está apagada.
+   */
+  async recordarAltasAbandonadas(): Promise<{ enviados: number }> {
+    if (!this.alta) return { enviados: 0 };
+    const businessId = await this.negocioId();
+    if (!businessId) return { enviados: 0 };
+    const cfg = await this.leer(businessId);
+    if (!cfg?.activo || !cfg.altaActiva || !cfg.numero || cfg.numero !== (await this.numeroConectado(businessId))) return { enviados: 0 };
+    let enviados = 0;
+    for (const alta of await this.alta.paraRecordar(businessId)) {
+      try {
+        const charla = await this.prisma.conversation.findFirst({
+          where: { id: alta.conversationId, businessId },
+          select: {
+            customerId: true, botEstado: true,
+            messages: { where: { sender: 'CUSTOMER' }, orderBy: { createdAt: 'desc' }, take: 1, select: { id: true, createdAt: true } },
+          },
+        });
+        const ultimo = charla?.messages[0];
+        // Fuera de las 24 h (o la charla la tomó el equipo): no se manda nada, y no se vuelve a mirar.
+        if (!charla || !ultimo || Date.now() - ultimo.createdAt.getTime() > 23.5 * 3_600_000 || charla.botEstado === 'DERIVADO' || charla.botEstado === 'PAUSADO') {
+          await this.alta.marcarRecordada(alta);
+          continue;
+        }
+        const m: MensajeEntrante = { businessId, conversationId: alta.conversationId, customerId: charla.customerId, messageId: ultimo.id, waId: alta.waId, esTexto: true };
+        // Sin "escribiendo…": se marca sobre un mensaje de hace casi un día.
+        await this.alta.recordar(alta, m, { ...this.canalDeAlta(cfg), escribiendo: async () => undefined });
+        enviados++;
+      } catch (e) {
+        this.logger.warn(`No se pudo recordar el alta ${alta.id}: ${describeError(e)}`);
+      }
+    }
+    return { enviados };
+  }
+
   /** Lo que muestra el super panel. Sin fila todavía, los valores por defecto (apagado). */
   async estado() {
     const businessId = await this.negocioId();

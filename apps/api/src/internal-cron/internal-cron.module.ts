@@ -14,9 +14,10 @@ import { TiktokModule } from '../marketing/tiktok/tiktok.module';
 import { InstagramModule } from '../instagram/instagram.module';
 import { WhatsappModule } from '../whatsapp/whatsapp.module';
 import { ReservasModule } from '../reservas/reservas.module';
+import { MarketingModule } from '../marketing/marketing.module';
 
 @Module({
-  imports: [SubscriptionsModule, NotificationsModule, WizardAnalyticsModule, DomainsModule, MemberProfileModule, CostsModule, SearchConsoleModule, TiktokModule, InstagramModule, ReservasModule, WhatsappModule],
+  imports: [SubscriptionsModule, NotificationsModule, WizardAnalyticsModule, DomainsModule, MemberProfileModule, CostsModule, SearchConsoleModule, TiktokModule, InstagramModule, ReservasModule, WhatsappModule, MarketingModule],
   controllers: [InternalCronController],
   providers: [InternalCronSecretGuard, CronRunsService, RetencionLogsService],
 })

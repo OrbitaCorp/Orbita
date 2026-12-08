@@ -16,7 +16,7 @@ import {
   InvalidWebhookSignatureError,
 } from 'mercadopago';
 import { Prisma } from '@prisma/client';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { OnboardingService } from '../onboarding/onboarding.service';
 import { BusinessesService } from '../businesses/businesses.service';
@@ -1288,6 +1288,80 @@ export class SubscriptionsService implements OnModuleInit {
     const amount = Number(incluyeAvanzado(plan) ? campania.priceAdvanced : campania.priceBase);
     if (amount < this.montoMinimo) return undefined;
     return { amount, charges: campania.months, campaignId: campania.id };
+  }
+
+  // ── Link para activar una prueba sin iniciar sesión (alta por WhatsApp, Etapa 2) ──
+  //
+  // `orbita.site/activar/{token}`: lo llevan los mails de vencimiento de una prueba (urlParaActivar) y lo manda Orbi
+  // por WhatsApp si el dueño pide pagar. No vence ni se guarda: el token es el id del negocio firmado con HMAC
+  // (JWT_SECRET). Lo único que deja hacer es elegir Base o Avanzado y pedir el link de Mercado Pago del propio
+  // negocio, lo mismo que el botón del panel; tenerlo no da acceso a nada más.
+
+  private firmaDeActivacion(businessId: string): string {
+    const secreto = this.config.get<string>('JWT_SECRET') ?? '';
+    return createHmac('sha256', secreto).update(`activar-prueba:${businessId}`).digest('base64url').slice(0, 32);
+  }
+
+  linkDeActivacion(businessId: string): string {
+    const token = `${Buffer.from(businessId, 'utf8').toString('base64url')}.${this.firmaDeActivacion(businessId)}`;
+    return `${this.frontendUrlBase().replace(/\/+$/, '')}/activar/${token}`;
+  }
+
+  private negocioDelToken(token: string): string | null {
+    if (typeof token !== 'string' || token.length > 200) return null;
+    const [parte, firma] = token.split('.');
+    if (!parte || !firma) return null;
+    const businessId = Buffer.from(parte, 'base64url').toString('utf8');
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(businessId)) return null;
+    const esperada = Buffer.from(this.firmaDeActivacion(businessId));
+    const dada = Buffer.from(firma);
+    return esperada.length === dada.length && timingSafeEqual(esperada, dada) ? businessId : null;
+  }
+
+  private async pruebaDelToken(token: string) {
+    const businessId = this.negocioDelToken(token);
+    const sub = businessId ? await this.prisma.subscription.findUnique({ where: { businessId } }) : null;
+    // Solo las pruebas gratis: una cortesía común o un plan pago se manejan desde el panel.
+    if (!businessId || !sub?.esPrueba) throw new NotFoundException('Este link no es válido. Escribinos y te mandamos uno nuevo.');
+    const pagado = sub.origin === 'PAID' && sub.planActive && !!sub.mpPreapprovalId;
+    // Misma ventana que el botón del panel (activatePlan): los últimos días de la prueba o ya vencida.
+    const desde = new Date(sub.currentPeriodEnd.getTime() - CORTESIA_VENTANA_PAGO_DIAS * 86_400_000);
+    return { businessId, sub, pagado, desde, puedeActivar: !pagado && Date.now() >= desde.getTime() };
+  }
+
+  /** Lo que muestra la página /activar/{token}: la tienda, hasta cuándo es gratis y cuánto sale cada plan. */
+  async activacionDePrueba(token: string) {
+    const { businessId, sub, pagado, desde, puedeActivar } = await this.pruebaDelToken(token);
+    const [business, oferta] = await Promise.all([
+      this.prisma.business.findUnique({ where: { id: businessId }, select: { name: true, subdomain: true } }),
+      this.ofertaPublica(),
+    ]);
+    return {
+      negocio: business?.name ?? '',
+      subdominio: business?.subdomain ?? null,
+      vence: sub.currentPeriodEnd.toISOString(),
+      pausada: sub.status === 'SUSPENDED',
+      activo: pagado,
+      puedeActivar,
+      desde: desde.toISOString(),
+      planElegido: (sub.nextPlan ?? sub.plan) === 'mensualAvanzado' ? ('avanzado' as const) : ('base' as const),
+      precios: oferta.list,
+      campania: oferta.campaign ? { base: oferta.campaign.priceBase, avanzado: oferta.campaign.priceAdvanced, meses: oferta.campaign.months } : null,
+    };
+  }
+
+  /**
+   * Elegir el plan desde /activar/{token} y, si ya se puede pagar, el link de Mercado Pago. Antes de la ventana de pago
+   * solo guarda la elección (initPoint null): el link de MP se pide recién cuando se puede autorizar.
+   */
+  async activarPrueba(token: string, plan: 'base' | 'avanzado'): Promise<{ initPoint: string | null; plan: string }> {
+    const { businessId, pagado, puedeActivar } = await this.pruebaDelToken(token);
+    if (pagado) throw new BadRequestException('Tu plan ya está activo.');
+    const elegido: PlanKey = plan === 'avanzado' ? 'mensualAvanzado' : 'mensual';
+    await this.changePlan(businessId, elegido);
+    if (!puedeActivar) return { initPoint: null, plan: elegido };
+    // activatePlan no usa el miembro (queda en audit_logs como cambio sin actor, igual que el cron).
+    return this.activatePlan(businessId, '');
   }
 
   private decodeDataUrl(dataUrl: string): { buffer: Buffer; mimetype: string; originalname: string } {
@@ -2737,6 +2811,14 @@ export class SubscriptionsService implements OnModuleInit {
     return `https://${subdomain}.orbita.site/admin/ventas/configuracion?vista=suscripcion`;
   }
 
+  /**
+   * A dónde manda el botón de los mails de vencimiento. Una prueba gratis (alta por WhatsApp) va al link propio de
+   * activación, que no pide iniciar sesión: ese dueño quizás nunca eligió su contraseña. El resto, al panel.
+   */
+  private urlParaActivar(sub: { businessId: string; esPrueba?: boolean }, subdomain: string): string {
+    return sub.esPrueba ? this.linkDeActivacion(sub.businessId) : this.manageUrl(subdomain);
+  }
+
   // Avisos por mail del ciclo de vida (RBT, 2026-09) — corre después de
   // reconcileOverdueSubscriptions() en el mismo disparo nocturno. Se separó
   // en un método aparte (en vez de mandar cada mail en el momento exacto de
@@ -2801,7 +2883,7 @@ export class SubscriptionsService implements OnModuleInit {
           timeZone: 'America/Argentina/Buenos_Aires',
         });
         const daysLeftText = hito === 1 ? '1 día' : `${hito} días`;
-        const manageUrl = this.manageUrl(business.subdomain);
+        const manageUrl = this.urlParaActivar(sub, business.subdomain);
         for (const email of emails) {
           await this.mail.sendSubscriptionEndingSoon(
             email,
@@ -2826,7 +2908,7 @@ export class SubscriptionsService implements OnModuleInit {
 
         if (sub.status === 'SUSPENDED') {
           if (await this.reservarAviso(sub.id, 'SUSPENDIDA', sub.currentPeriodEnd)) {
-            const reactivateUrl = this.manageUrl(business.subdomain);
+            const reactivateUrl = this.urlParaActivar(sub, business.subdomain);
             for (const email of emails) {
               await this.mail.sendSubscriptionSuspended(email, { businessName: business.name, reactivateUrl }, { businessId: sub.businessId });
             }
@@ -2839,7 +2921,7 @@ export class SubscriptionsService implements OnModuleInit {
         // null = plan pago ya activo cuyo cobro automático falló (no es fin
         // de bienvenida ni de cortesía) — motivo genérico en ese caso.
         const motivo = sub.origin === 'COMP' ? (sub.esPrueba ? 'Tu prueba gratis' : 'Tu período de cortesía') : !sub.planActive ? 'Tu primer período' : 'Tu suscripción';
-        const manageUrl = this.manageUrl(business.subdomain);
+        const manageUrl = this.urlParaActivar(sub, business.subdomain);
 
         if (await this.reservarAviso(sub.id, 'GRACIA_INICIO', sub.currentPeriodEnd)) {
           for (const email of emails) {

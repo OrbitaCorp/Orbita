@@ -40,22 +40,24 @@ function armar() {
       updateMany: jest.fn().mockResolvedValue({ count: 0 }),
     },
     member: { findFirst: jest.fn().mockResolvedValue({ email: 'lu@x.com' }) },
-    business: { findUnique: jest.fn().mockResolvedValue({ subdomain: 'ropalucia' }) },
+    business: { findUnique: jest.fn().mockResolvedValue({ name: 'Ropa Lucía', subdomain: 'ropalucia' }) },
+    subscriptionLifecycleNotice: { create: jest.fn().mockResolvedValue({}) },
   };
-  const cfg: any = { get: jest.fn((k: string) => ({ MP_ACCESS_TOKEN: 'tok', FRONTEND_URL: 'https://orbita.site' } as Record<string, string>)[k]) };
+  const cfg: any = { get: jest.fn((k: string) => ({ MP_ACCESS_TOKEN: 'tok', FRONTEND_URL: 'https://orbita.site', JWT_SECRET: 'x'.repeat(40) } as Record<string, string>)[k]) };
   const onboarding: any = {
     registerBusiness: jest.fn().mockResolvedValue({ business: { id: 'b1', subdomain: 'auto' }, member: { id: 'm1' }, branch: { id: 'br1' } }),
     updateDraft: jest.fn().mockResolvedValue({ subdomain: 'ropalucia' }),
   };
   const businesses: any = { updateConfig: jest.fn().mockResolvedValue({}), publish: jest.fn().mockResolvedValue({}) };
-  const service = new SubscriptionsService(prisma, cfg, onboarding, businesses, {} as any, {} as any, { sendCustomEmail: jest.fn() } as any);
+  const mail: any = { sendCustomEmail: jest.fn(), sendSubscriptionEndingSoon: jest.fn().mockResolvedValue(undefined), sendSubscriptionSuspended: jest.fn().mockResolvedValue(undefined) };
+  const service = new SubscriptionsService(prisma, cfg, onboarding, businesses, {} as any, {} as any, mail);
   const preapproval = { get: jest.fn(), update: jest.fn().mockResolvedValue({}), create: jest.fn() };
   const preapprovalPlan = { create: jest.fn().mockResolvedValue({ id: 'PLAN-1', init_point: 'https://mp/debito' }), update: jest.fn().mockResolvedValue({}) };
   (service as any)._preapproval = preapproval;
   (service as any)._preapprovalPlan = preapprovalPlan;
   const addon = jest.spyOn(service as any, 'syncAddonAvanzado').mockResolvedValue(undefined);
   jest.spyOn(service as any, 'notificarReactivacion').mockResolvedValue(undefined);
-  return { service, prisma, onboarding, businesses, preapproval, preapprovalPlan, addon };
+  return { service, prisma, onboarding, businesses, preapproval, preapprovalPlan, addon, mail };
 }
 
 const datos = (extra: Record<string, unknown> = {}) => ({
@@ -170,5 +172,64 @@ describe('pagar al terminar la prueba', () => {
       data: { campaignId: 'camp-1', frozenAmount: 10000, frozenChargesLeft: 3 },
     });
     expect(prisma.priceCampaign.update).toHaveBeenCalledWith({ where: { id: 'camp-1' }, data: { usedSlots: { increment: 1 } } });
+  });
+});
+
+const NEGOCIO = '3f1c2b4a-1111-4222-8333-444455556666';
+const tokenDe = (service: SubscriptionsService, id = NEGOCIO) => service.linkDeActivacion(id).split('/activar/')[1];
+
+describe('link para activar la prueba sin iniciar sesión', () => {
+  it('el link es del sitio y su token solo vale para ese negocio', async () => {
+    const { service, prisma } = armar();
+    expect(service.linkDeActivacion(NEGOCIO)).toMatch(/^https:\/\/orbita\.site\/activar\/[\w-]+\.[\w-]+$/);
+    prisma.subscription.findUnique.mockResolvedValue(prueba({ businessId: NEGOCIO }));
+    await expect(service.activacionDePrueba(tokenDe(service))).resolves.toMatchObject({ negocio: 'Ropa Lucía', planElegido: 'base', puedeActivar: true });
+    expect(prisma.subscription.findUnique).toHaveBeenCalledWith({ where: { businessId: NEGOCIO } });
+
+    // Firma cambiada, otro negocio con la firma de este, o basura: no vale.
+    const [parte, firma] = tokenDe(service).split('.');
+    const otro = Buffer.from('3f1c2b4a-1111-4222-8333-999999999999').toString('base64url');
+    for (const malo of [`${parte}.${firma.slice(0, -1)}x`, `${otro}.${firma}`, 'cualquiera', '']) {
+      await expect(service.activacionDePrueba(malo)).rejects.toThrow('no es válido');
+    }
+  });
+
+  it('solo para pruebas gratis: una cortesía común se maneja desde el panel', async () => {
+    const { service, prisma } = armar();
+    prisma.subscription.findUnique.mockResolvedValue(prueba({ esPrueba: false }));
+    await expect(service.activacionDePrueba(tokenDe(service))).rejects.toThrow('no es válido');
+  });
+
+  it('antes de los últimos días solo guarda el plan elegido; después devuelve el link de Mercado Pago', async () => {
+    const { service, prisma, preapprovalPlan } = armar();
+    prisma.subscription.findUnique.mockResolvedValue(prueba({ currentPeriodEnd: new Date(Date.now() + 10 * 86_400_000) }));
+    await expect(service.activarPrueba(tokenDe(service), 'avanzado')).resolves.toEqual({ initPoint: null, plan: 'mensualAvanzado' });
+    expect(preapprovalPlan.create).not.toHaveBeenCalled();
+    expect(prisma.subscription.update).toHaveBeenCalledWith({ where: { id: 'sub1' }, data: { nextPlan: null } });
+
+    prisma.subscription.findUnique.mockResolvedValue(prueba());
+    await expect(service.activarPrueba(tokenDe(service), 'base')).resolves.toMatchObject({ initPoint: 'https://mp/debito', plan: 'mensual' });
+  });
+
+  it('con el plan ya pago no arma otro link', async () => {
+    const { service, prisma } = armar();
+    prisma.subscription.findUnique.mockResolvedValue(prueba({ origin: 'PAID', mpPreapprovalId: 'PRE-1' }));
+    await expect(service.activarPrueba(tokenDe(service), 'base')).rejects.toThrow('ya está activo');
+  });
+
+  it('los mails de vencimiento de una prueba llevan este link; los de una cortesía común, el panel', async () => {
+    const { service, prisma, mail } = armar();
+    jest.spyOn(service as any, 'ownerEmails').mockResolvedValue(['lu@x.com']);
+    (prisma as any).emailLog = { findFirst: jest.fn().mockResolvedValue(null) };
+    prisma.subscription.findMany = jest.fn()
+      .mockResolvedValueOnce([prueba({ businessId: NEGOCIO }), prueba({ id: 'sub2', businessId: 'b2', esPrueba: false })])
+      .mockResolvedValueOnce([prueba({ businessId: NEGOCIO, status: 'SUSPENDED', currentPeriodEnd: new Date(Date.now() - 86_400_000) })]);
+
+    await service.processLifecycleNotices();
+
+    const [deLaPrueba, deLaCortesia] = mail.sendSubscriptionEndingSoon.mock.calls.map((c: any[]) => c[1]);
+    expect(deLaPrueba).toMatchObject({ motivo: 'Tu prueba gratis', manageUrl: service.linkDeActivacion(NEGOCIO) });
+    expect(deLaCortesia.manageUrl).toContain('ropalucia.orbita.site/admin');
+    expect(mail.sendSubscriptionSuspended.mock.calls[0][1].reactivateUrl).toBe(service.linkDeActivacion(NEGOCIO));
   });
 });

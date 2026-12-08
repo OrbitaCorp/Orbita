@@ -911,6 +911,33 @@ export function confirmPlanActivation(mpPreapprovalId: string) {
   )
 }
 
+// Página /activar/{token} de una prueba gratis creada por WhatsApp (docs/producto/ALTA-POR-WHATSAPP.md, Etapa 2):
+// sin sesión. El token lo firma la API (SubscriptionsService.linkDeActivacion) y lo llevan los mails de vencimiento.
+export type ActivacionDePrueba = {
+  negocio: string
+  subdominio: string | null
+  vence: string
+  pausada: boolean
+  activo: boolean
+  puedeActivar: boolean
+  desde: string
+  planElegido: 'base' | 'avanzado'
+  precios: { base: number; avanzado: number }
+  campania: { base: number; avanzado: number; meses: number } | null
+}
+
+export function getActivacionDePrueba(token: string) {
+  return request<ActivacionDePrueba>(`/subscription/activar/${encodeURIComponent(token)}`)
+}
+
+/** initPoint null = todavía no se puede pagar: solo quedó guardado el plan elegido. */
+export function activarPrueba(token: string, plan: 'base' | 'avanzado') {
+  return request<{ initPoint: string | null; plan: PlanKey }>(`/subscription/activar/${encodeURIComponent(token)}`, {
+    method: 'POST',
+    body: JSON.stringify({ plan }),
+  })
+}
+
 // ─── Panel: Dominios propios (Configuración → Dominios) ─────────────────────
 // LINKED = el negocio ya es dueño del dominio, solo lo apunta a Órbita (real,
 // habla con la API de Vercel del lado del backend). PURCHASED = comprar un
