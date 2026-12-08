@@ -22,7 +22,7 @@ type Form = { activo: boolean; usarIa: boolean; altaActiva: boolean; correosAvis
 const aForm = (b: WaBotEmpresa): Form => ({
   activo: b.activo,
   usarIa: b.usarIa,
-  altaActiva: b.altaActiva,
+  altaActiva: b.altaActiva ?? false,
   correosAviso: b.correosAviso.join(', '),
   sociosActivo: b.sociosActivo,
   socios: b.socios.map((s) => ({ ...s, numero: `+${s.numero}` })),
@@ -172,11 +172,12 @@ export function WhatsappEmpresa({ permitido, puedeEditarSocios }: { permitido: b
                     texto="Contestar las preguntas sueltas con IA"
                     detalle="Solo con lo que dice la web de Órbita. Si no sabe, no inventa: le avisa al equipo."
                   />
-                  <Interruptor
+                  {/* Una API anterior al alta por WhatsApp no manda `alta`: sin ella el interruptor no se guardaría. */}
+                  {bot.alta !== undefined && <Interruptor
                     marcado={form.altaActiva} onChange={(v) => set('altaActiva', v)} deshabilitado={deshabilitado}
                     texto="Crear tiendas por WhatsApp"
                     detalle={`Quien escribe «crear mi tienda» (o lo elige del menú) la arma en la charla: nombre, link, rubro, carrito o catálogo y email. Queda publicada con ${bot.alta?.dias ?? 25} días gratis, sin tarjeta; desde el primer mensaje se le dice cuánto sale después. Recibe el link para elegir su contraseña: nunca se escribe en el chat.`}
-                  />
+                  />}
                 </div>
               )}
               <div style={{ fontSize: 12.5, color: 'var(--color-muted)', marginTop: 4 }}>

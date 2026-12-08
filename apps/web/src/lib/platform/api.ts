@@ -236,8 +236,9 @@ export type WaBotEmpresa = {
   resumen: { charlasEsperandoAlEquipo: number; respuestasUltimos7Dias: number }
   charlasDelEquipo: WaCharlaDelEquipo[]
   /** Crear tiendas charlando (docs/producto/ALTA-POR-WHATSAPP.md). */
-  altaActiva: boolean
-  alta: WaAltaResumen | null
+  altaActiva?: boolean
+  /** undefined = la API todavía no tiene el alta por WhatsApp. */
+  alta?: WaAltaResumen | null
 }
 export type WaAltaResumen = {
   dias: number
