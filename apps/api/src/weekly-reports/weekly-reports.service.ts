@@ -176,6 +176,20 @@ export class WeeklyReportsService {
     return resultado;
   }
 
+  /**
+   * Pide a Meta la plantilla del reporte si todavía no se pidió nunca (lo llama el disparo de cada 5 minutos).
+   * Si ya existe, en el estado que sea, no hace nada: la revisión la sigue revisarPlantillasPendientes y una
+   * rechazada se vuelve a pedir recién el lunes, en enviarSemana. Devuelve el estado, o null sin WhatsApp de la empresa.
+   */
+  async prepararPlantilla(): Promise<string | null> {
+    if (!this.whatsapp) return null;
+    const empresa = await this.negocioDeLaEmpresa();
+    if (!empresa) return null;
+    const ya = await this.whatsapp.estadoPlantilla(empresa, NOMBRE_REPORTE_SEMANAL);
+    if (ya) return ya.estado;
+    return this.asegurarPlantilla(empresa);
+  }
+
   private async negocioDeLaEmpresa(): Promise<string | null> {
     const subdominio = process.env.MARKETING_NEGOCIO?.trim().toLowerCase() || NEGOCIO_EMPRESA_POR_DEFECTO;
     const n = await this.prisma.business.findFirst({ where: { subdomain: subdominio, deletedAt: null }, select: { id: true } });

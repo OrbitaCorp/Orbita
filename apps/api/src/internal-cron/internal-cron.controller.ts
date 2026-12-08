@@ -298,7 +298,15 @@ export class InternalCronController {
     } catch (e) {
       this.logger.error(`Recordatorio de altas por WhatsApp: no se pudo correr — ${describeError(e)}`);
     }
-    return { publicaciones, moderacion, reservas, dominios, calendarios, recordatorios, plantillas, porWhatsapp, altasRecordadas };
+    // La plantilla del reporte semanal se pide a Meta apenas existe la API nueva, no recién el lunes: así llega
+    // aprobada al primer envío. Una vez creada es una lectura de la base (el lunes ya no la vuelve a pedir).
+    let plantillaReporte: string | null | undefined;
+    try {
+      plantillaReporte = await this.weeklyReports?.prepararPlantilla();
+    } catch (e) {
+      this.logger.error(`Plantilla del reporte semanal: no se pudo preparar — ${describeError(e)}`);
+    }
+    return { publicaciones, moderacion, reservas, dominios, calendarios, recordatorios, plantillas, porWhatsapp, altasRecordadas, plantillaReporte };
   }
 
   // Antes: @Cron('0 22 * * *')

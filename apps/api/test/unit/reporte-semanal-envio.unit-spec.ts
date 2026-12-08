@@ -124,6 +124,15 @@ describe('WeeklyReportsService.enviarSemana', () => {
     expect(r.porEmail).toBe(2);
   });
 
+  it('prepararPlantilla la pide a Meta una sola vez, aunque después la rechacen', async () => {
+    const nueva = armar(null);
+    expect(await nueva.servicio.prepararPlantilla()).toBe('PENDING');
+    expect(nueva.whatsapp.asegurarPlantilla).toHaveBeenCalledTimes(1);
+    const rechazada = armar('REJECTED');
+    expect(await rechazada.servicio.prepararPlantilla()).toBe('REJECTED');
+    expect(rechazada.whatsapp.asegurarPlantilla).not.toHaveBeenCalled();
+  });
+
   it('si Meta rechaza el envío, cae al email', async () => {
     const { servicio, whatsapp, mail } = armar('APPROVED');
     whatsapp.enviarPlantilla.mockRejectedValueOnce(new Error('(#131026) Message undeliverable'));
