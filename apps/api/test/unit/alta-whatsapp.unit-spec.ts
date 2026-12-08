@@ -1,0 +1,304 @@
+import { AltaWhatsappService, BOTON, esPedidoDeAlta, type CanalDeAlta } from '../../src/marketing/whatsapp-ventas/alta/alta-whatsapp.service';
+import { RUBROS_COMUNES, aSubdominio, nombrePermitido, rubrosDeRespuesta, rubrosPorPalabras } from '../../src/marketing/whatsapp-ventas/alta/rubros';
+import { condiciones } from '../../src/marketing/whatsapp-ventas/alta/textos';
+
+// Alta de tiendas por WhatsApp (docs/producto/ALTA-POR-WHATSAPP.md, Etapa 1): la charla paso a paso contra una base en
+// memoria, sin WhatsApp ni IA reales.
+
+const EMPRESA = 'neg-empresa';
+const NUMERO = '5493757123456';
+
+type Fila = {
+  id: string; businessId: string; waId: string; conversationId: string; estado: string; paso: string; datos: Record<string, unknown>;
+  terminosAceptadosAt: Date | null; terminosVersion: string | null; tiendaId: string | null; creadaAt: Date | null; createdAt: Date; updatedAt: Date;
+};
+
+function coincide(f: Fila, where: Record<string, unknown>): boolean {
+  return Object.entries(where).every(([k, v]) => {
+    const actual = (f as unknown as Record<string, unknown>)[k];
+    if (v && typeof v === 'object' && !(v instanceof Date)) {
+      const cond = v as { not?: unknown; gte?: Date };
+      if ('not' in cond) return actual !== cond.not;
+      if (cond.gte) return actual instanceof Date && actual >= cond.gte;
+    }
+    return actual === v;
+  });
+}
+
+function armar(o: { iaResponde?: string; iaFalla?: boolean; emailUsado?: boolean; subdominioUsado?: boolean; creadasHoy?: number; tope?: string; crearFalla?: boolean } = {}) {
+  const filas: Fila[] = [];
+  let n = 0;
+  const altaWhatsapp = {
+    findFirst: jest.fn(async ({ where }: { where: Record<string, unknown> }) => {
+      const r = filas.filter((f) => coincide(f, where));
+      return r.length ? { ...r[r.length - 1], datos: { ...r[r.length - 1].datos } } : null;
+    }),
+    create: jest.fn(async ({ data }: { data: Partial<Fila> }) => {
+      const f: Fila = {
+        id: `alta-${++n}`, estado: 'EN_CURSO', datos: {}, terminosAceptadosAt: null, terminosVersion: null, tiendaId: null, creadaAt: null,
+        createdAt: new Date(), updatedAt: new Date(), businessId: '', waId: '', conversationId: '', paso: '', ...data,
+      } as Fila;
+      filas.push(f);
+      return f;
+    }),
+    updateMany: jest.fn(async ({ where, data }: { where: Record<string, unknown>; data: Partial<Fila> }) => {
+      const r = filas.filter((f) => coincide(f, where));
+      for (const f of r) Object.assign(f, data, { updatedAt: new Date() });
+      return { count: r.length };
+    }),
+    count: jest.fn(async ({ where }: { where: Record<string, unknown> }) => {
+      const reales = filas.filter((f) => coincide(f, where)).length;
+      return where.creadaAt ? reales + (o.creadasHoy ?? 0) : reales;
+    }),
+  };
+  const prisma = {
+    altaWhatsapp,
+    customer: { findFirst: jest.fn().mockResolvedValue({ firstName: 'Lucía' }) },
+    member: { findFirst: jest.fn().mockResolvedValue({ id: 'miembro-1' }) },
+  };
+  const config = {
+    get: jest.fn((k: string) => ({ FRONTEND_URL: 'https://www.orbita.site', ALTA_WHATSAPP_DIAS_PRUEBA: '25', ALTA_WHATSAPP_TOPE_DIARIO: o.tope ?? '30' } as Record<string, string>)[k]),
+  };
+  const vence = new Date('2027-01-02T12:00:00Z');
+  const suscripciones = {
+    ofertaPublica: jest.fn().mockResolvedValue({ list: { base: 16500, avanzado: 21700 }, campaign: { priceBase: 9900, priceAdvanced: 13900, months: 3 } }),
+    crearNegocioDePrueba: o.crearFalla
+      ? jest.fn().mockRejectedValue(new Error('subdominio tomado'))
+      : jest.fn().mockResolvedValue({ businessId: 'tienda-1', memberId: 'miembro-1', subdomain: 'ropalucia', vence }),
+  };
+  const onboarding = {
+    suggestSubdomains: jest.fn().mockResolvedValue(['ropalucia']),
+    checkSubdomain: jest.fn().mockResolvedValue(o.subdominioUsado ? { available: false, reason: 'Ese link ya está usado' } : { available: true }),
+    checkEmail: jest.fn().mockResolvedValue({ available: !o.emailUsado }),
+  };
+  const auth = { crearAccesoPorWhatsapp: jest.fn().mockResolvedValue({ email: 'lu@gmail.com', code: '123456' }) };
+  const llm = {
+    streamChat: jest.fn(async function* () {
+      if (o.iaFalla) throw new Error('caída');
+      yield { type: 'text', chunk: o.iaResponde ?? '{"rubros":["indumentaria"]}' };
+      yield { type: 'done' };
+    }),
+  };
+  const svc = new AltaWhatsappService(prisma as never, config as never, suscripciones as never, onboarding as never, auth as never, llm as never);
+
+  const dichos: string[] = [];
+  const canal = {
+    escribiendo: jest.fn().mockResolvedValue(undefined),
+    texto: jest.fn(async (_m: unknown, t: string) => void dichos.push(t)),
+    botones: jest.fn(async (_m: unknown, t: string, b: { id: string }[]) => void dichos.push(`${t} [${b.map((x) => x.id).join('|')}]`)),
+    lista: jest.fn(async (_m: unknown, t: string) => void dichos.push(`${t} [lista]`)),
+    derivar: jest.fn(async (_m: unknown, _motivo: string, t: string[]) => void dichos.push(...t)),
+    avisarAlEquipo: jest.fn().mockResolvedValue(undefined),
+  } satisfies Record<keyof CanalDeAlta, jest.Mock>;
+  const msg = (texto: string, opcionId?: string) => ({
+    businessId: EMPRESA, conversationId: 'conv-1', customerId: 'cli-1', messageId: `m-${Math.random()}`, waId: NUMERO, esTexto: true, texto, opcionId,
+  });
+  /** Manda un mensaje como si lo escribiera la persona; devuelve si lo atendió el alta. */
+  const escribe = (texto: string, opcionId?: string) => svc.atender(msg(texto, opcionId), canal);
+  const empieza = () => svc.empezar(msg('Crear mi tienda'), canal);
+  const ultimo = () => dichos[dichos.length - 1] ?? '';
+  return { svc, filas, prisma, suscripciones, onboarding, auth, llm, canal, dichos, escribe, empieza, ultimo, vence };
+}
+
+/** Lleva el alta hasta los términos con respuestas válidas. */
+async function hastaTerminos(a: ReturnType<typeof armar>) {
+  await a.empieza();
+  await a.escribe('Empezar', BOTON.EMPEZAR);
+  await a.escribe('Ropa Lucía');
+  await a.escribe('Sí, ese', BOTON.LINK_SI);
+  await a.escribe('ropa de mujer');
+  await a.escribe('Sí', BOTON.RUBRO_SI);
+  await a.escribe('Carrito y pago', BOTON.MODO_FULL);
+  await a.escribe('Lu@Gmail.com');
+}
+
+describe('Alta por WhatsApp: piezas', () => {
+  it('reconoce el pedido de crear una tienda', () => {
+    expect(esPedidoDeAlta('Hola, quiero crear mi tienda!')).toBe(true);
+    expect(esPedidoDeAlta('Cómo hago para crear una tienda')).toBe(true);
+    expect(esPedidoDeAlta('cuánto sale?')).toBe(false);
+  });
+
+  it('dice desde el primer mensaje los días gratis y el precio, con la campaña si hay', () => {
+    const con = condiciones(25, { base: 16500, avanzado: 21700, campania: { base: 9900, avanzado: 13900, meses: 3 } }).join(' ');
+    expect(con).toContain('25 días son gratis');
+    expect(con).toMatch(/\$9\.900/);
+    expect(con).toMatch(/\$16\.500/);
+    const sin = condiciones(25, { base: 16500, avanzado: 21700, campania: null }).join(' ');
+    expect(sin).not.toContain('lanzamiento');
+    expect(sin).toMatch(/\$16\.500 por mes/);
+  });
+
+  it('arma subdominios válidos y frena nombres prohibidos sin falsos positivos', () => {
+    expect(aSubdominio('Ropa Lucía & Cía!')).toMatch(/^[a-z0-9-]+$/);
+    expect(aSubdominio('Ropa Lucía')).toBe('ropalucia');
+    expect(nombrePermitido('Computadoras del Sur')).toBe(true);
+    expect(nombrePermitido('La puta tienda')).toBe(false);
+  });
+
+  it('entiende los rubros por palabras y por la respuesta de la IA', () => {
+    expect(rubrosPorPalabras('vendo zapatillas y ropa')).toEqual(expect.arrayContaining(['calzado', 'indumentaria']));
+    expect(rubrosDeRespuesta('```json\n{"rubros":["indumentaria","inventado"]}\n```')).toEqual(['indumentaria']);
+    expect(rubrosDeRespuesta('no sé')).toEqual([]);
+    for (const k of RUBROS_COMUNES) expect(k).toMatch(/^[a-z]+$/);
+  });
+});
+
+describe('Alta por WhatsApp: la charla', () => {
+  it('de punta a punta: crea la tienda de prueba y manda el link de la tienda y el del panel', async () => {
+    const a = armar();
+    await hastaTerminos(a);
+    expect(a.ultimo()).toContain(BOTON.ACEPTO);
+    await a.escribe('Acepto', BOTON.ACEPTO);
+
+    expect(a.suscripciones.crearNegocioDePrueba).toHaveBeenCalledWith({
+      ownerName: 'Lucía', email: 'lu@gmail.com', businessName: 'Ropa Lucía', subdominio: 'ropalucia',
+      subrubros: ['indumentaria'], modo: 'FULL', whatsapp: NUMERO, dias: 25,
+    });
+    const fila = a.filas[0];
+    expect(fila).toMatchObject({ estado: 'CREADA', tiendaId: 'tienda-1', terminosVersion: expect.any(String) });
+    expect(fila.terminosAceptadosAt).toBeInstanceOf(Date);
+    const todo = a.dichos.join('\n');
+    expect(todo).toContain('https://ropalucia.orbita.site');
+    expect(todo).toContain('https://www.orbita.site/restablecer-contrasena?email=lu%40gmail.com&code=123456');
+    expect(a.auth.crearAccesoPorWhatsapp).toHaveBeenCalledWith('miembro-1', 'tienda-1', 72);
+    expect(a.ultimo()).toContain(BOTON.COMO_CARGO);
+    expect(a.canal.avisarAlEquipo).toHaveBeenCalledTimes(1);
+    // La contraseña nunca pasa por el chat.
+    expect(todo.toLowerCase()).not.toMatch(/contraseña: \S/);
+  });
+
+  it('una pregunta en vez de "Empezar" deja el alta y la contesta el bot de ventas', async () => {
+    const a = armar();
+    await a.empieza();
+    expect(await a.escribe('¿Y sirve para vender comida?')).toBe(false);
+    expect(a.filas[0].estado).toBe('CANCELADA');
+    // Sin alta en curso, el bot de ventas atiende lo demás.
+    expect(await a.escribe('hola')).toBe(false);
+  });
+
+  it('"cancelar" en cualquier paso cierra el alta', async () => {
+    const a = armar();
+    await a.empieza();
+    await a.escribe('Empezar', BOTON.EMPEZAR);
+    expect(await a.escribe('Cancelar')).toBe(true);
+    expect(a.filas[0].estado).toBe('CANCELADA');
+  });
+
+  it('si vuelve a pedir la tienda a mitad de camino, retoma donde quedó', async () => {
+    const a = armar();
+    await a.empieza();
+    await a.escribe('Empezar', BOTON.EMPEZAR);
+    await a.escribe('Ropa Lucía');
+    await a.empieza();
+    expect(a.filas).toHaveLength(1);
+    expect(a.ultimo()).toContain(BOTON.LINK_SI);
+  });
+
+  it('elegir otro link: lo valida y, si está usado, lo dice', async () => {
+    const a = armar({ subdominioUsado: true });
+    await a.empieza();
+    await a.escribe('Empezar', BOTON.EMPEZAR);
+    await a.escribe('Ropa Lucía');
+    await a.escribe('Quiero otro', BOTON.LINK_OTRO);
+    await a.escribe('lucia');
+    expect(a.ultimo()).toContain('ya está usado');
+    expect(a.filas[0].paso).toBe('link_propio');
+  });
+
+  it('si la IA no entiende el rubro (o se cae), usa palabras clave; si tampoco, muestra la lista', async () => {
+    const a = armar({ iaFalla: true });
+    await a.empieza();
+    await a.escribe('Empezar', BOTON.EMPEZAR);
+    await a.escribe('Ropa Lucía');
+    await a.escribe('Sí, ese', BOTON.LINK_SI);
+    await a.escribe('zapatillas');
+    expect(a.filas[0].datos.rubrosPropuestos).toEqual(['calzado']);
+
+    const b = armar({ iaResponde: '{"rubros":[]}' });
+    await b.empieza();
+    await b.escribe('Empezar', BOTON.EMPEZAR);
+    await b.escribe('Ropa Lucía');
+    await b.escribe('Sí, ese', BOTON.LINK_SI);
+    await b.escribe('cosas raras');
+    expect(b.ultimo()).toContain('[lista]');
+    await b.escribe('Hogar', 'ALTA_RUBRO_K_hogar');
+    expect(b.filas[0].datos.rubros).toEqual(['hogar']);
+    expect(b.filas[0].paso).toBe('modo');
+  });
+
+  it('un email que ya tiene cuenta no avanza y explica cómo entrar', async () => {
+    const a = armar({ emailUsado: true });
+    await hastaTerminos(a);
+    expect(a.filas[0].paso).toBe('email');
+    expect(a.ultimo()).toContain('https://www.orbita.site/login');
+  });
+
+  it('tres respuestas que no sirven seguidas pasan la charla al equipo', async () => {
+    const a = armar();
+    await a.empieza();
+    await a.escribe('Empezar', BOTON.EMPEZAR);
+    await a.escribe('x');
+    await a.escribe('y');
+    expect(a.canal.derivar).not.toHaveBeenCalled();
+    await a.escribe('z');
+    expect(a.canal.derivar).toHaveBeenCalledTimes(1);
+    expect(a.filas[0].estado).toBe('ABANDONADA');
+  });
+
+  it('no acepta los términos: no crea nada', async () => {
+    const a = armar();
+    await hastaTerminos(a);
+    await a.escribe('Ahora no', BOTON.NO_ACEPTO);
+    expect(a.suscripciones.crearNegocioDePrueba).not.toHaveBeenCalled();
+    expect(a.filas[0].estado).toBe('CANCELADA');
+  });
+});
+
+describe('Alta por WhatsApp: frenos', () => {
+  it('una tienda por número: si ya creó una, se la recuerda en vez de crear otra', async () => {
+    const a = armar();
+    await hastaTerminos(a);
+    await a.escribe('Acepto', BOTON.ACEPTO);
+    await a.empieza();
+    expect(a.ultimo()).toContain('ropalucia.orbita.site');
+    expect(a.filas).toHaveLength(1);
+    expect(a.suscripciones.crearNegocioDePrueba).toHaveBeenCalledTimes(1);
+  });
+
+  it('con el tope diario lleno no crea y deriva al equipo', async () => {
+    const a = armar({ creadasHoy: 30 });
+    await hastaTerminos(a);
+    await a.escribe('Acepto', BOTON.ACEPTO);
+    expect(a.suscripciones.crearNegocioDePrueba).not.toHaveBeenCalled();
+    expect(a.canal.derivar).toHaveBeenCalledTimes(1);
+  });
+
+  it('si falla la creación, lo dice y pasa la charla al equipo', async () => {
+    const a = armar({ crearFalla: true });
+    await hastaTerminos(a);
+    await a.escribe('Acepto', BOTON.ACEPTO);
+    expect(a.canal.derivar).toHaveBeenCalledTimes(1);
+    expect(a.filas[0].estado).toBe('ABANDONADA');
+    expect(a.auth.crearAccesoPorWhatsapp).not.toHaveBeenCalled();
+  });
+
+  it('el link del panel se reenvía solo a quien creó una tienda con ese número', async () => {
+    const sinTienda = armar();
+    expect(await sinTienda.escribe('no puedo entrar al panel')).toBe(false);
+    expect(sinTienda.auth.crearAccesoPorWhatsapp).not.toHaveBeenCalled();
+
+    const a = armar();
+    await hastaTerminos(a);
+    await a.escribe('Acepto', BOTON.ACEPTO);
+    a.auth.crearAccesoPorWhatsapp.mockClear();
+    expect(await a.escribe('mandame el link del panel')).toBe(true);
+    expect(a.auth.crearAccesoPorWhatsapp).toHaveBeenCalledWith('miembro-1', 'tienda-1', 72);
+  });
+
+  it('los botones del menú de ventas nunca los toma el alta', async () => {
+    const a = armar();
+    await a.empieza();
+    expect(await a.escribe('Ver la demo', 'ORB_DEMO')).toBe(false);
+  });
+});

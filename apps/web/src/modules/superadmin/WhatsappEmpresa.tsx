@@ -10,21 +10,33 @@ import { Card, ConfirmModal, Loader, ErrorBox, btnGhostSm, btnPrimary, inputStyl
 // - A los clientes les contesta igual que el bot de ventas de Instagram (mismos textos).
 // - A los socios (su número en la lista) les contesta con los datos internos de Órbita. Meta no deja sumar el número a
 //   un grupo que ya existe, así que cada socio le escribe por privado.
+// - Con «Crear tiendas por WhatsApp» (altaActiva) cualquiera arma su tienda en la charla, con días de prueba gratis
+//   (docs/producto/ALTA-POR-WHATSAPP.md). Necesita la atención a clientes prendida.
 
 const etiqueta: React.CSSProperties = { display: 'block', fontSize: 12.5, color: 'var(--color-muted)', marginBottom: 5 }
 const titulo: React.CSSProperties = { fontSize: 14, fontWeight: 600, color: 'var(--color-text)', margin: '0 0 10px' }
 const avisoAmarillo: React.CSSProperties = { marginTop: 10, padding: '10px 14px', borderRadius: 10, background: 'var(--color-warning-bg)', color: 'var(--chip-warning-fg)', fontSize: 12.5, lineHeight: 1.5 }
 
-type Form = { activo: boolean; usarIa: boolean; correosAviso: string; sociosActivo: boolean; socios: WaSocio[] }
+type Form = { activo: boolean; usarIa: boolean; altaActiva: boolean; correosAviso: string; sociosActivo: boolean; socios: WaSocio[] }
 
 const aForm = (b: WaBotEmpresa): Form => ({
   activo: b.activo,
   usarIa: b.usarIa,
+  altaActiva: b.altaActiva ?? false,
   correosAviso: b.correosAviso.join(', '),
   sociosActivo: b.sociosActivo,
   socios: b.socios.map((s) => ({ ...s, numero: `+${s.numero}` })),
 })
 const fecha = (iso: string) => new Date(iso).toLocaleString('es-AR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+const dia = (iso: string) => new Date(iso).toLocaleDateString('es-AR', { day: 'numeric', month: 'short' })
+
+/** En qué anda la tienda: pagó, sigue en la prueba (hasta cuándo) o ya se le venció sin pagar. */
+function estadoDeTienda(t: { pago: boolean; venceAt: string | null; estado: string | null }): string {
+  if (t.pago) return 'Pagó'
+  if (t.estado === 'SUSPENDED' || t.estado === 'CANCELED') return 'Pausada, no pagó'
+  if (!t.venceAt) return 'Sin suscripción'
+  return new Date(t.venceAt).getTime() < Date.now() ? `Prueba vencida el ${dia(t.venceAt)}` : `En prueba hasta el ${dia(t.venceAt)}`
+}
 
 function Interruptor({ marcado, onChange, texto, detalle, deshabilitado }: { marcado: boolean; onChange: (v: boolean) => void; texto: string; detalle?: string; deshabilitado?: boolean }) {
   return (
@@ -72,13 +84,15 @@ export function WhatsappEmpresa({ permitido, puedeEditarSocios }: { permitido: b
       const b = await platformApi.waGuardarBot({
         activo: form.activo,
         usarIa: form.usarIa,
+        // Sin la atención a clientes no hay quién arme la tienda: se guarda apagado.
+        altaActiva: form.activo && form.altaActiva,
         correosAviso: form.correosAviso.split(/[,\s]+/).map((x) => x.trim()).filter(Boolean),
         sociosActivo: form.sociosActivo,
         socios: form.socios.filter((s) => s.numero.trim()).map((s) => ({ nombre: s.nombre.trim(), numero: s.numero.trim() })),
       })
       setBot(b)
       setForm(aForm(b))
-      const partes = [b.activo && 'atiende a los clientes', b.sociosActivo && 'contesta a los socios'].filter(Boolean)
+      const partes = [b.activo && 'atiende a los clientes', b.altaActiva && 'crea tiendas', b.sociosActivo && 'contesta a los socios'].filter(Boolean)
       setMensaje({ ok: true, texto: partes.length ? `Guardado. Orbi ${partes.join(' y ')}.` : 'Guardado. Orbi está apagado en este número.' })
     } catch (e) {
       setMensaje({ ok: false, texto: e instanceof PlatformApiError ? e.message : 'No se pudo guardar.' })
@@ -158,6 +172,12 @@ export function WhatsappEmpresa({ permitido, puedeEditarSocios }: { permitido: b
                     texto="Contestar las preguntas sueltas con IA"
                     detalle="Solo con lo que dice la web de Órbita. Si no sabe, no inventa: le avisa al equipo."
                   />
+                  {/* Una API anterior al alta por WhatsApp no manda `alta`: sin ella el interruptor no se guardaría. */}
+                  {bot.alta !== undefined && <Interruptor
+                    marcado={form.altaActiva} onChange={(v) => set('altaActiva', v)} deshabilitado={deshabilitado}
+                    texto="Crear tiendas por WhatsApp"
+                    detalle={`Quien escribe «crear mi tienda» (o lo elige del menú) la arma en la charla: nombre, link, rubro, carrito o catálogo y email. Queda publicada con ${bot.alta?.dias ?? 25} días gratis, sin tarjeta; desde el primer mensaje se le dice cuánto sale después. Recibe el link para elegir su contraseña: nunca se escribe en el chat.`}
+                  />}
                 </div>
               )}
               <div style={{ fontSize: 12.5, color: 'var(--color-muted)', marginTop: 4 }}>
@@ -211,6 +231,32 @@ export function WhatsappEmpresa({ permitido, puedeEditarSocios }: { permitido: b
               </div>
             )}
           </div>
+        </Card>
+      )}
+
+      {conectado && bot.alta && (bot.altaActiva || bot.alta.tiendas.length > 0) && (
+        <Card
+          title="Tiendas creadas por WhatsApp"
+          subtitle={`Últimos 30 días: ${bot.alta.ultimos30Dias.empezadas} ${bot.alta.ultimos30Dias.empezadas === 1 ? 'empezó' : 'empezaron'}, ${bot.alta.ultimos30Dias.creadas} ${bot.alta.ultimos30Dias.creadas === 1 ? 'creada' : 'creadas'}, ${bot.alta.ultimos30Dias.canceladas} ${bot.alta.ultimos30Dias.canceladas === 1 ? 'dejó' : 'dejaron'} a mitad${bot.alta.ultimos30Dias.enCurso ? `, ${bot.alta.ultimos30Dias.enCurso} en curso` : ''}.`}
+        >
+          {bot.alta.tiendas.length === 0 ? (
+            <div style={{ padding: '4px 20px 20px', fontSize: 13, color: 'var(--color-muted)' }}>Todavía ninguna.</div>
+          ) : (
+            <div role="list">
+              {bot.alta.tiendas.map((t, i) => (
+                <div key={`${t.telefono}-${i}`} role="listitem" style={{ padding: '11px 20px', borderTop: '1px solid var(--color-border)', display: 'flex', gap: 14, alignItems: 'baseline', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: 13.5, color: 'var(--color-text)', minWidth: 0, flex: '1 1 280px' }}>
+                    <b style={{ fontWeight: 600 }}>{t.nombre || 'Sin nombre'}</b>
+                    {t.url && <> · <a href={t.url} target="_blank" rel="noreferrer" style={{ color: 'var(--color-primary)' }}>{t.url.replace(/^https:\/\//, '')}</a></>}
+                    <span style={{ display: 'block', fontSize: 12.5, color: 'var(--color-muted)' }}>
+                      +{t.telefono}{t.creadaAt ? ` · creada el ${dia(t.creadaAt)}` : ''}
+                    </span>
+                  </span>
+                  <span style={{ fontSize: 12.5, color: t.pago ? 'var(--color-text)' : 'var(--color-muted)' }}>{estadoDeTienda(t)}</span>
+                </div>
+              ))}
+            </div>
+          )}
         </Card>
       )}
 

@@ -16,6 +16,9 @@ import { InstagramVentasController } from './instagram-ventas/instagram-ventas.c
 import { InstagramVentasService } from './instagram-ventas/instagram-ventas.service';
 import { WhatsappVentasController } from './whatsapp-ventas/whatsapp-ventas.controller';
 import { WhatsappVentasService } from './whatsapp-ventas/whatsapp-ventas.service';
+import { AltaWhatsappService } from './whatsapp-ventas/alta/alta-whatsapp.service';
+import { OnboardingModule } from '../onboarding/onboarding.module';
+import { AuthModule } from '../auth/auth.module';
 import { WhatsappModule } from '../whatsapp/whatsapp.module';
 import { LeadsController } from './leads/leads.controller';
 import { LeadsDiscoveryService } from './leads/leads-discovery.service';
@@ -24,8 +27,8 @@ import { LeadsService } from './leads/leads.service';
 // Pantalla Marketing del super panel. TikTok tiene su propio módulo (marketing/tiktok).
 @Module({
   // WhatsappModule: Orbi en el WhatsApp de la empresa (marketing/whatsapp-ventas).
-  imports: [ConversationsModule, InstagramModule, WhatsappModule, TiktokModule, VideosModule, SubscriptionsModule], // SubscriptionsModule: los precios que dice el bot de ventas // contestar y desconectar Instagram con los mismos servicios del panel
+  imports: [ConversationsModule, InstagramModule, WhatsappModule, TiktokModule, VideosModule, SubscriptionsModule, OnboardingModule, AuthModule], // SubscriptionsModule: los precios que dice el bot de ventas // contestar y desconectar Instagram con los mismos servicios del panel
   controllers: [MarketingController, InstagramBandejaController, InstagramContenidoController, InstagramVentasController, WhatsappVentasController, VideosController, TutorialesController, TutorialesPanelController, LeadsController],
-  providers: [CanalesService, InstagramBandejaService, InstagramContenidoService, InstagramVentasService, WhatsappVentasService, VideosPublicarService, LeadsService, LeadsDiscoveryService],
+  providers: [CanalesService, InstagramBandejaService, InstagramContenidoService, InstagramVentasService, WhatsappVentasService, AltaWhatsappService, VideosPublicarService, LeadsService, LeadsDiscoveryService],
 })
 export class MarketingModule {}

@@ -41,7 +41,7 @@ const CATEGORIAS = [
   { key: 'eventos', label: 'Eventos', icon: 'PartyPopper' },
 ] as const;
 
-const TIENDA_SUBRUBROS = [
+export const TIENDA_SUBRUBROS = [
   // 'detodo' va primero a pedido: es la opción "no encaja en ninguna de las
   // otras", y quien vende de todo un poco no debería tener que escanear las
   // demás tarjetas para encontrarla al final.

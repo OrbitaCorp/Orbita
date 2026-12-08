@@ -805,6 +805,34 @@ export class AuthService implements OnModuleInit {
     return member.status === 'PENDING' && (!member.invitationTokenExpiresAt || member.invitationTokenExpiresAt < new Date());
   }
 
+  /**
+   * El primer ingreso de un dueño que creó su tienda por WhatsApp (marketing/whatsapp-ventas/alta): un código de
+   * restablecer contraseña que viaja en un link por WhatsApp en vez de por mail, y que dura `horas` en vez de 15
+   * minutos (decisión D4). Sigue valiendo el tope de intentos de siempre (MAX_RESET_CODE_ATTEMPTS), así que adivinarlo
+   * no es práctico aunque dure más. Pedir uno nuevo anula los anteriores de WhatsApp de esa cuenta. Usarlo NO marca el
+   * email como verificado (ver resetPassword).
+   */
+  async crearAccesoPorWhatsapp(memberId: string, businessId: string, horas = 72): Promise<{ email: string; code: string }> {
+    const member = await this.prisma.member.findFirst({ where: { id: memberId, businessId }, select: { email: true } });
+    if (!member) throw new BadRequestException('No se encontró la cuenta');
+    await this.prisma.passwordResetToken.updateMany({
+      where: { email: member.email, businessId, porWhatsapp: true, usedAt: null },
+      data: { usedAt: new Date() },
+    });
+    const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+    await this.prisma.passwordResetToken.create({
+      data: {
+        codeHash: this.hashToken(code),
+        email: member.email,
+        userType: 'MEMBER',
+        businessId,
+        porWhatsapp: true,
+        expiresAt: new Date(Date.now() + horas * 60 * 60 * 1000),
+      },
+    });
+    return { email: member.email, code };
+  }
+
   private async issuePasswordResetToken(
     email: string,
     userType: 'MEMBER' | 'CUSTOMER' | 'PLATFORM_ADMIN',
@@ -940,7 +968,8 @@ export class AuthService implements OnModuleInit {
         where: { id: member.id },
         data: {
           passwordHash, hasTempPassword: false, tempPasswordExpiresAt: null, failedLoginAttempts: 0, lockedUntil: null,
-          emailVerified: true, emailVerifyDueAt: null,
+          // Un código que llegó por WhatsApp (alta por WhatsApp) prueba que tiene el teléfono, no el email.
+          ...(stored.porWhatsapp ? {} : { emailVerified: true, emailVerifyDueAt: null }),
           ...(member.status === 'PENDING' ? { status: 'ACTIVE' as const, invitationToken: null, invitationTokenExpiresAt: null } : {}),
         },
       });

@@ -16,7 +16,7 @@ import {
   InvalidWebhookSignatureError,
 } from 'mercadopago';
 import { Prisma } from '@prisma/client';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { OnboardingService } from '../onboarding/onboarding.service';
 import { BusinessesService } from '../businesses/businesses.service';
@@ -1188,6 +1188,108 @@ export class SubscriptionsService implements OnModuleInit {
     };
   }
 
+  // ── Prueba gratis (alta por WhatsApp, docs/producto/ALTA-POR-WHATSAPP.md) ──
+
+  /**
+   * Crea un negocio YA PUBLICADO con una prueba gratis de `dias` días, sin cobrar nada antes (el alta web, en cambio,
+   * cobra el primer mes antes de crear la cuenta: ver confirmAndCreate). La prueba es una cortesía (origin COMP) marcada
+   * con `esPrueba`:
+   *   - Durante la prueba tiene todo, Avanzado incluido (decisión D2): `plan` = mensualAvanzado y el addon hasta el
+   *     vencimiento. Al activar se cobra Base (`nextPlan` = mensual) salvo que el dueño elija Avanzado (changePlan).
+   *   - No entra a ninguna campaña al crearse: el lugar se ocupa recién al pagar, si la campaña sigue abierta (D1, ver
+   *     congelamientoDePrueba y confirmPlanActivation). Así una prueba que no paga no gasta un lugar.
+   *   - Vence como toda cortesía: avisos por mail, gracia y pausa (processLifecycleNotices / reconcileOverdueSubscriptions).
+   *
+   * No pasa por confirmAndCreate a propósito: ese es el camino del cobro (PendingSignup, pago aprobado, códigos,
+   * campañas, logo, sucursal, Turnos) y acá no aplica nada de eso. Lo que sí comparten es lo de fondo: registerBusiness,
+   * updateDraft, updateConfig, syncAddonAvanzado y publish.
+   */
+  async crearNegocioDePrueba(d: {
+    ownerName: string;
+    email: string;
+    businessName: string;
+    subdominio: string;
+    subrubros: string[];
+    modo: 'FULL' | 'SHOWCASE';
+    /** El número del dueño (dígitos, con código de país): queda como WhatsApp de contacto de la tienda. */
+    whatsapp: string;
+    dias: number;
+  }): Promise<{ businessId: string; memberId: string; subdomain: string; vence: Date }> {
+    await this.cargarPrecios();
+    // Nadie conoce esta contraseña: el dueño elige la suya con el link que le llega por WhatsApp
+    // (AuthService.crearAccesoPorWhatsapp). Así nunca se escribe una contraseña en el chat.
+    const passwordHash = await argon2.hash(randomBytes(32).toString('base64url'), { type: argon2.argon2id });
+    const cuenta: RegisterBusinessDto = { ownerName: d.ownerName, email: d.email, businessName: d.businessName, password: '' };
+    const { business, member } = await this.onboardingService.registerBusiness(cuenta, passwordHash);
+
+    // Lo mismo que hace el alta web (confirmAndCreate). Si el subdominio elegido se lo llevó otro en estos segundos,
+    // queda el que generó registerBusiness: la tienda igual se crea y el link que se le manda es el real.
+    let subdomain = business.subdomain;
+    try {
+      const actualizado = await this.onboardingService.updateDraft(business.id, {
+        industry: 'tienda',
+        subrubros: d.subrubros,
+        subdomain: d.subdominio,
+        mode: d.modo,
+        operatesPhysical: false,
+        operatesOnline: true,
+      });
+      subdomain = (actualizado as { subdomain?: string }).subdomain ?? subdomain;
+    } catch (err) {
+      this.logger.warn(`crearNegocioDePrueba — updateDraft falló para ${business.id}: ${describeError(err)}`);
+    }
+    await this.businessesService
+      .updateConfig(business.id, {
+        email: d.email,
+        whatsapp: d.whatsapp,
+        // Con carrito, el cliente puede comprar desde el primer día: el pago queda "a coordinar" hasta que el dueño
+        // conecte Mercado Pago o cargue sus medios de pago en el panel (decisión D3).
+        ...(d.modo === 'FULL' ? { acceptsCoordinateLater: true } : {}),
+      })
+      .catch((err) => this.logger.warn(`crearNegocioDePrueba — updateConfig falló para ${business.id}: ${describeError(err)}`));
+
+    const ahora = new Date();
+    const vence = new Date(ahora.getTime() + d.dias * 86_400_000);
+    // Antes de publish(), que exige que exista la suscripción (ver el comentario equivalente en confirmAndCreate).
+    await this.prisma.subscription.create({
+      data: {
+        businessId: business.id,
+        origin: 'COMP',
+        esPrueba: true,
+        status: 'ACTIVE',
+        plan: 'mensualAvanzado',
+        nextPlan: 'mensual',
+        planActive: true,
+        amount: new Prisma.Decimal(0),
+        currency: this.currency,
+        currentPeriodStart: ahora,
+        currentPeriodEnd: vence,
+        grantReason: `Prueba gratis de ${d.dias} días (alta por WhatsApp)`,
+      },
+    });
+    await this.syncAddonAvanzado(this.prisma, business.id, 'mensualAvanzado', vence);
+    await this.businessesService.publish(business.id);
+    return { businessId: business.id, memberId: member.id, subdomain, vence };
+  }
+
+  /**
+   * El precio de la campaña pública vigente para una prueba que todavía no entró a ninguna (D1: el lugar se ocupa al
+   * pagar). Mismas reglas que el alta web: solo planes mensuales y solo si la campaña rebaja el precio de lista.
+   */
+  private async congelamientoDePrueba(
+    sub: { esPrueba?: boolean; campaignId?: string | null },
+    plan: PlanKey,
+  ): Promise<{ amount: number; charges: number; campaignId: string } | undefined> {
+    if (!sub.esPrueba || sub.campaignId) return undefined;
+    const ciclo = this.planes[plan];
+    if (ciclo.frequency !== 1 || ciclo.frequencyType !== 'months') return undefined;
+    const campania = this.siRebaja(await this.campaniaPublicaVigente(), plan);
+    if (!campania) return undefined;
+    const amount = Number(incluyeAvanzado(plan) ? campania.priceAdvanced : campania.priceBase);
+    if (amount < this.montoMinimo) return undefined;
+    return { amount, charges: campania.months, campaignId: campania.id };
+  }
+
   private decodeDataUrl(dataUrl: string): { buffer: Buffer; mimetype: string; originalname: string } {
     const [header, base64] = dataUrl.split(',');
     const mimetype = header.match(/data:(.*);base64/)?.[1] ?? 'image/png';
@@ -1309,7 +1411,9 @@ export class SubscriptionsService implements OnModuleInit {
     // Precio congelado de una campaña: mismo mecanismo, pero por los cobros
     // que le queden al negocio en vez de uno solo. No se combina con un código
     // (ya está pagando menos que la lista).
-    const congelado = await this.congelamientoPendiente(sub, plan);
+    // Una prueba gratis (esPrueba) que todavía no entró a una campaña toma la vigente acá, al pagar (D1).
+    const congelado: { amount: number; charges: number; campaignId?: string } | undefined =
+      (await this.congelamientoPendiente(sub, plan)) ?? (await this.congelamientoDePrueba(sub, plan));
     if (congelado && discountCode?.trim()) {
       throw new BadRequestException('Ya tenés el precio congelado en tu plan: no se combina con un código de descuento.');
     }
@@ -1359,7 +1463,7 @@ export class SubscriptionsService implements OnModuleInit {
         amountFinal: new Prisma.Decimal(montoACobrar),
         discounted: !!(descuento || congelado),
         codeId: descuento?.codeId ?? null,
-        campaignId: congelado ? sub.campaignId : null,
+        campaignId: congelado ? (congelado.campaignId ?? sub.campaignId) : null,
         chargesTotal: congelado?.charges ?? 1,
       },
     });
@@ -1550,6 +1654,17 @@ export class SubscriptionsService implements OnModuleInit {
     });
     if (planConDescuento && descuento && descuento.status === 'PENDING') {
       await this.marcarDescuentoActivado(descuento, businessId);
+    }
+    // Una prueba gratis entra a la campaña recién ahora, que pagó (D1): queda con el precio congelado del link y ocupa
+    // su lugar. Sin tope en el UPDATE, mismo criterio que confirmAndCreate (a quien ya pagó se le respeta el precio).
+    if (sub.esPrueba && !sub.campaignId && checkout?.campaignId && planConDescuento) {
+      await this.prisma.subscription.update({
+        where: { id: sub.id },
+        data: { campaignId: checkout.campaignId, frozenAmount: checkout.amountFinal, frozenChargesLeft: checkout.chargesTotal },
+      });
+      await this.prisma.priceCampaign
+        .update({ where: { id: checkout.campaignId }, data: { usedSlots: { increment: 1 } } })
+        .catch((err) => this.logger.error(`No se pudo contar el lugar de la campaña para la prueba ${businessId}: ${describeError(err)}`));
     }
     if (checkout) {
       await this.prisma.subscriptionPlanCheckout.update({
@@ -2678,7 +2793,7 @@ export class SubscriptionsService implements OnModuleInit {
 
         const { business, emails } = await this.destinatarios(sub.businessId);
         if (!business || emails.length === 0) continue;
-        const motivo = sub.origin === 'COMP' ? 'Tu período de cortesía' : !sub.planActive ? 'Tu primer período' : 'Tu suscripción';
+        const motivo = sub.origin === 'COMP' ? (sub.esPrueba ? 'Tu prueba gratis' : 'Tu período de cortesía') : !sub.planActive ? 'Tu primer período' : 'Tu suscripción';
         const endDate = sub.currentPeriodEnd.toLocaleDateString('es-AR', {
           day: '2-digit',
           month: '2-digit',
@@ -2723,7 +2838,7 @@ export class SubscriptionsService implements OnModuleInit {
         const graceDaysLeft = Math.max(sub.gracePeriodDays - diasEnGracia, 0);
         // null = plan pago ya activo cuyo cobro automático falló (no es fin
         // de bienvenida ni de cortesía) — motivo genérico en ese caso.
-        const motivo = sub.origin === 'COMP' ? 'Tu período de cortesía' : !sub.planActive ? 'Tu primer período' : 'Tu suscripción';
+        const motivo = sub.origin === 'COMP' ? (sub.esPrueba ? 'Tu prueba gratis' : 'Tu período de cortesía') : !sub.planActive ? 'Tu primer período' : 'Tu suscripción';
         const manageUrl = this.manageUrl(business.subdomain);
 
         if (await this.reservarAviso(sub.id, 'GRACIA_INICIO', sub.currentPeriodEnd)) {

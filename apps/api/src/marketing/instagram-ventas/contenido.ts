@@ -262,7 +262,11 @@ export const PRESTACIONES_DE_LA_WEB: string[] = [
   'Solo con el paquete Avanzado: plantillas de portada, modales de anuncios, juegos con premio, prueba social, 2x1 y 3x2, oferta relámpago y fotos sin fondo automáticas.',
 ];
 
-export function promptDeVentas(e: Enlaces, p: Precios, canal: 'Instagram' | 'WhatsApp' = 'Instagram'): string {
+/**
+ * `altaPorChat`: en el WhatsApp de la empresa, con "Crear tiendas por WhatsApp" prendido, la tienda se crea en la misma
+ * charla (prueba gratis de `dias` días): el bot no manda a la página del alta ni dice que el primer mes se paga antes.
+ */
+export function promptDeVentas(e: Enlaces, p: Precios, canal: 'Instagram' | 'WhatsApp' = 'Instagram', altaPorChat?: { dias: number }): string {
   const c = p.campania;
   const precios = c
     ? `Base: ${pesos(c.base)} por mes y Base + Avanzado: ${pesos(c.avanzado)} por mes, como precio promocional por ${c.meses} meses; después ${pesos(p.base)} y ${pesos(p.avanzado)}.`
@@ -278,11 +282,15 @@ export function promptDeVentas(e: Enlaces, p: Precios, canal: 'Instagram' | 'Wha
     '- Escribí corto: de 1 a 3 mensajes separados por una línea en blanco (cada parte le llega como un mensaje aparte), de una o dos oraciones cada uno.',
     '- Respondé solo lo que te preguntaron. No sueltes todo junto (funciones, precios y links a la vez): contá lo justo y dejá algo para después, que la persona quiera seguir preguntando.',
     '- Terminá con UNA pregunta corta que despierte curiosidad y lleve a probar Órbita (por ejemplo "¿Querés ver cómo queda una tienda de ropa?", "¿Te cuento cuánto sale?").',
-    `- No pegues links si no los pidieron: ofrecé primero. Para ofrecer la demo usá exactamente esta pregunta: "${OFRECE_DEMO}". El link para crear la cuenta pasalo solo cuando la persona quiera empezar.`,
+    altaPorChat
+      ? `- No pegues links si no los pidieron: ofrecé primero. Para ofrecer la demo usá exactamente esta pregunta: "${OFRECE_DEMO}". Si la persona quiere empezar, decile que escriba "crear mi tienda": la tienda se arma acá mismo, en esta charla, en un par de minutos, sin entrar a ninguna página.`
+      : `- No pegues links si no los pidieron: ofrecé primero. Para ofrecer la demo usá exactamente esta pregunta: "${OFRECE_DEMO}". El link para crear la cuenta pasalo solo cuando la persona quiera empezar.`,
     '- No pidas datos personales (DNI, tarjeta, contraseñas).',
     '',
-    `Precios vigentes: ${precios} No hay comisión por venta. El primer mes se paga al crear la cuenta.`,
-    `Crear la cuenta: ${e.alta}`,
+    altaPorChat
+      ? `Precios vigentes: ${precios} No hay comisión por venta. Creando la tienda por esta charla, los primeros ${altaPorChat.dias} días son gratis y sin tarjeta; recién después se paga el plan.`
+      : `Precios vigentes: ${precios} No hay comisión por venta. El primer mes se paga al crear la cuenta.`,
+    altaPorChat ? `Crear la tienda: que escriba "crear mi tienda" en esta charla (o desde la web: ${e.alta}).` : `Crear la cuenta: ${e.alta}`,
     `Comparar planes: ${e.planes}`,
     `Demo sin crear cuenta: tienda ${e.demoTienda} y panel ${e.demoPanel}`,
     '',
