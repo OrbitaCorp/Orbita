@@ -317,6 +317,26 @@ export default function Notificaciones({ ir }: { ir: (v: VistaConfig) => void })
                 )}
             </Card>
 
+            {/* 08/12 — El reporte semanal sale también por WhatsApp, desde el número
+                de Órbita al "WhatsApp de atención" de la tienda (Configuración →
+                General → Contacto). Es el único aviso con ese canal: va aparte y
+                no en la grilla para no volver a prometer WhatsApp en todo. */}
+            <Card padding="sm" style={{ marginTop: 16 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                        <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--color-text)' }}>Reporte semanal por WhatsApp</div>
+                        <div style={{ fontSize: 12, color: 'var(--color-muted)', marginTop: 2, lineHeight: 1.45 }}>
+                            Los lunes te escribimos al WhatsApp de atención de tu tienda con cómo te fue en la semana y un link al reporte completo: lo que más miraron, lo que más se vendió y qué conviene hacer.
+                        </div>
+                    </div>
+                    <Toggle
+                        on={matriz.reporte_semanal?.whatsapp !== false}
+                        disabled={cargando && original === ''}
+                        onChange={(v: boolean) => setMatriz(m => ({ ...m, reporte_semanal: { ...m.reporte_semanal, whatsapp: v } }))}
+                    />
+                </div>
+            </Card>
+
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: 'var(--color-muted)', marginTop: 12 }}>
                 <Check size={13} strokeWidth={2.2} color="var(--color-success)" />
                 <span>Los avisos por email les llegan a vos y a todo tu equipo activo — excepto "Invitación a crear cuenta", que le llega al cliente.</span>
@@ -333,10 +353,13 @@ export default function Notificaciones({ ir }: { ir: (v: VistaConfig) => void })
 
 // Saca la clave `whatsapp` de las matrices guardadas antes de que el canal se
 // diera de baja: si la dejáramos, el "¿hay cambios?" comparando JSON marcaría
-// diferencia sola apenas se toca cualquier toggle.
+// diferencia sola apenas se toca cualquier toggle. La excepción es el reporte
+// semanal, que sí sale por WhatsApp: prendido salvo que el dueño lo apague.
 function limpiar(m: ApiNotificationMatrix): ApiNotificationMatrix {
     return Object.fromEntries(
-        Object.entries(m).map(([k, v]) => [k, { panel: !!v?.panel, email: !!v?.email }]),
+        Object.entries(m).map(([k, v]) => [k, k === 'reporte_semanal'
+            ? { panel: !!v?.panel, email: !!v?.email, whatsapp: v?.whatsapp !== false }
+            : { panel: !!v?.panel, email: !!v?.email }]),
     ) as ApiNotificationMatrix
 }
 

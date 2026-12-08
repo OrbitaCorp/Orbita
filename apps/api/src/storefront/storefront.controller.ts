@@ -92,6 +92,16 @@ export class StorefrontController {
     return this.storefrontService.getProduct(slug, id);
   }
 
+  // Suma una vista a la ficha de un producto (una por producto y sesión: el
+  // navegador no repite el aviso). Alimenta "lo más visto" del reporte semanal
+  // del dueño. Nunca falla hacia el visitante: responde { ok } y listo.
+  @Post(':slug/products/:id/view')
+  @Public()
+  @Throttle({ default: { limit: 120, ttl: 60000 } })
+  recordProductView(@Param('slug') slug: string, @Param('id') id: string) {
+    return this.storefrontService.recordProductView(slug, id);
+  }
+
   @Get(':slug/categories')
   @Public()
   categories(@Param('slug') slug: string) {

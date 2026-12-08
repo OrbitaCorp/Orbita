@@ -68,3 +68,36 @@ export function numeroWhatsApp(telefono?: string | null): string | null {
 
 /** Los estados de Meta en los que la plantilla todavía puede cambiar (se vuelve a preguntar). */
 export const EN_REVISION: readonly string[] = ['PENDING', 'IN_APPEAL', 'PENDING_DELETION'];
+
+// ── Reporte semanal del dueño ──────────────────────────────────────────────
+// Esta NO va en la cuenta de cada negocio: sale del WhatsApp de la EMPRESA
+// (el número de Órbita, ver marketing/whatsapp-ventas) hacia el celular de cada
+// dueño, los lunes, con el link a su reporte (WeeklyReportsService). Categoría
+// UTILITY porque es información de su cuenta, no una promoción: si Meta la
+// pasa a MARKETING, cada mensaje cuesta más del doble.
+
+export const NOMBRE_REPORTE_SEMANAL = 'orbita_reporte_semanal';
+
+const CUERPO_REPORTE_SEMANAL =
+  'Hola, ya está el resumen de la semana de {{1}}: {{2}}. Tocá el botón para ver lo que más miraron, lo que más se vendió y qué conviene hacer esta semana.';
+
+/** Lo que se manda a Meta para crear la plantilla del reporte semanal. `web`: la base del link, sin barra final. */
+export function plantillaReporteSemanal(web: string) {
+  return {
+    name: NOMBRE_REPORTE_SEMANAL,
+    language: IDIOMA,
+    category: 'UTILITY',
+    components: [
+      { type: 'BODY', text: CUERPO_REPORTE_SEMANAL, example: { body_text: [['Nébula Moda', 'vendiste $120.000 en 6 pedidos y entraron 340 personas a tu tienda']] } },
+      { type: 'BUTTONS', buttons: [{ type: 'URL', text: 'Ver mi reporte', url: `${web}/reporte/{{1}}`, example: [`${web}/reporte/Ab3x9KqLmNoPqRsTuVwXyZ0123456789AbCdEfGhIj`] }] },
+    ],
+  };
+}
+
+/** Los componentes del mensaje del reporte semanal. */
+export function componentesReporteSemanal(v: { negocio: string; resumen: string; token: string }) {
+  return [
+    { type: 'body', parameters: [v.negocio, v.resumen].map((text) => ({ type: 'text', text: limpiarParametro(text) })) },
+    { type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: v.token }] },
+  ];
+}

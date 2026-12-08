@@ -942,6 +942,7 @@ export const CAPITULOS: Capitulo[] = [
                 { tipo: 'campos', titulo: 'Resúmenes', items: [
                     { label: 'Resumen diario', texto: 'Cómo cerró el día, todas las noches.' },
                     { label: 'Reporte semanal', texto: 'Los números de la semana, los lunes.' },
+                    { label: 'Reporte semanal por WhatsApp', texto: 'Un interruptor aparte, debajo de la grilla, prendido de entrada. Los lunes Órbita le escribe al **WhatsApp de atención** de la tienda (el que se carga en Configuración → General → Contacto) con cuánto vendió y cuánta gente entró, y un botón que abre el reporte completo: lo que más miraron, lo que más se vendió, lo que miran y no compran, lo que se quedó sin stock y dos o tres consejos para la semana. Si la tienda no cargó ese número, o el número es el mismo que tiene conectado a Orbi, el reporte le llega por email. El link dura 90 días y lo puede abrir cualquiera que lo tenga.' },
                 ] },
                 { tipo: 'nota', variante: 'tip', texto: 'Si recién arrancás, dejá "Nuevo pedido" por mail: es el aviso que no querés perderte. El resto lo vas afinando cuando el volumen crezca.' },
             ],

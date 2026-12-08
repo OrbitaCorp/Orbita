@@ -15,7 +15,7 @@ import { fmt, descuento, quedanPocas, imagenParaVariante, variantePrincipal, ope
 import { useCart } from '@/lib/storefront/CartContext'
 import { useAuth } from '@/hooks/useAuth'
 import {
-  getStorefrontConfig, getStorefrontProduct, getStorefrontProducts, getProductReviews,
+  getStorefrontConfig, getStorefrontProduct, recordProductView, getStorefrontProducts, getProductReviews,
   toTiendaConfig, toProducto,
   type StorefrontConfigResponse, type StorefrontProductDetail, type StorefrontProductReview,
 } from '@/lib/storefront/api'
@@ -187,6 +187,7 @@ export default function ProductoDetalle() {
       .then(p => {
         if (cancelado) return
         setProducto(p)
+        recordProductView(slug, p.id)
         // Preselecciona el primer valor disponible de cada opción.
         setSeleccion(Object.fromEntries(p.options.map(o => [o.id, o.values[0]?.id]).filter(([, v]) => v)))
         setImgIdx(0)

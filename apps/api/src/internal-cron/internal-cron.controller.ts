@@ -24,6 +24,7 @@ import { WhatsappRecordatoriosService } from '../whatsapp/whatsapp-recordatorios
 import { WhatsappService } from '../whatsapp/whatsapp.service';
 import { ReservasCalendariosService } from '../reservas/calendarios/reservas-calendarios.service';
 import { WhatsappVentasService } from '../marketing/whatsapp-ventas/whatsapp-ventas.service';
+import { WeeklyReportsService } from '../weekly-reports/weekly-reports.service';
 
 /**
  * Reemplazo de los @Cron() que tenía el backend antes de migrar a Cloud Run.
@@ -115,9 +116,11 @@ export class InternalCronController {
     // Recordatorios por WhatsApp (con email de respaldo) y la revisión de las plantillas en Meta. Últimos y opcionales.
     private readonly whatsappRecordatorios?: WhatsappRecordatoriosService,
     private readonly whatsapp?: WhatsappService,
-    // Alta de tiendas por WhatsApp: el "¿seguimos?" a quien la dejó por la mitad. Último y opcional, como los anteriores
+    // Alta de tiendas por WhatsApp: el "¿seguimos?" a quien la dejó por la mitad. Opcional, como los anteriores
     // (test/unit/reservas-recordatorios.unit-spec.ts arma el controller contando desde el final).
     private readonly whatsappVentas?: WhatsappVentasService,
+    // Reporte semanal del dueño con link (los lunes, por WhatsApp desde el número de la empresa). Último y opcional.
+    private readonly weeklyReports?: WeeklyReportsService,
   ) {}
 
   // Antes: @Cron(EVERY_DAY_AT_3AM) + @Cron(EVERY_DAY_AT_4AM), por separado.
@@ -295,7 +298,15 @@ export class InternalCronController {
     } catch (e) {
       this.logger.error(`Recordatorio de altas por WhatsApp: no se pudo correr — ${describeError(e)}`);
     }
-    return { publicaciones, moderacion, reservas, dominios, calendarios, recordatorios, plantillas, porWhatsapp, altasRecordadas };
+    // La plantilla del reporte semanal se pide a Meta apenas existe la API nueva, no recién el lunes: así llega
+    // aprobada al primer envío. Una vez creada es una lectura de la base (el lunes ya no la vuelve a pedir).
+    let plantillaReporte: string | null | undefined;
+    try {
+      plantillaReporte = await this.weeklyReports?.prepararPlantilla();
+    } catch (e) {
+      this.logger.error(`Plantilla del reporte semanal: no se pudo preparar — ${describeError(e)}`);
+    }
+    return { publicaciones, moderacion, reservas, dominios, calendarios, recordatorios, plantillas, porWhatsapp, altasRecordadas, plantillaReporte };
   }
 
   // Antes: @Cron('0 22 * * *')
@@ -311,8 +322,15 @@ export class InternalCronController {
   @Post('reporte-semanal')
   async reporteSemanal() {
     this.logger.log('Disparado por Cloud Scheduler: reporteSemanal');
-    return this.corridas.correrUnaVez('reporte-semanal', CronRunsService.claveDeLaSemana(), () =>
-      this.notifications.reporteSemanal(),
-    );
+    return this.corridas.correrUnaVez('reporte-semanal', CronRunsService.claveDeLaSemana(), async () => {
+      // Primero el reporte con link (y su WhatsApp); si falla, el aviso de siempre sale igual, sin link.
+      let enlaces: Record<string, string> = {};
+      try {
+        enlaces = (await this.weeklyReports?.enviarSemana())?.enlaces ?? {};
+      } catch (e) {
+        this.logger.error(`Reporte semanal con link: no se pudo correr — ${describeError(e)}`);
+      }
+      return this.notifications.reporteSemanal(enlaces);
+    });
   }
 }
