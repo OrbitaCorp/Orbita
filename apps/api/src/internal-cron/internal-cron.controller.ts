@@ -23,6 +23,7 @@ import { ReservasRecordatoriosService } from '../reservas/reservas-recordatorios
 import { WhatsappRecordatoriosService } from '../whatsapp/whatsapp-recordatorios.service';
 import { WhatsappService } from '../whatsapp/whatsapp.service';
 import { ReservasCalendariosService } from '../reservas/calendarios/reservas-calendarios.service';
+import { WhatsappVentasService } from '../marketing/whatsapp-ventas/whatsapp-ventas.service';
 import { WeeklyReportsService } from '../weekly-reports/weekly-reports.service';
 
 /**
@@ -115,6 +116,9 @@ export class InternalCronController {
     // Recordatorios por WhatsApp (con email de respaldo) y la revisión de las plantillas en Meta. Últimos y opcionales.
     private readonly whatsappRecordatorios?: WhatsappRecordatoriosService,
     private readonly whatsapp?: WhatsappService,
+    // Alta de tiendas por WhatsApp: el "¿seguimos?" a quien la dejó por la mitad. Opcional, como los anteriores
+    // (test/unit/reservas-recordatorios.unit-spec.ts arma el controller contando desde el final).
+    private readonly whatsappVentas?: WhatsappVentasService,
     // Reporte semanal del dueño con link (los lunes, por WhatsApp desde el número de la empresa). Último y opcional.
     private readonly weeklyReports?: WeeklyReportsService,
   ) {}
@@ -286,7 +290,15 @@ export class InternalCronController {
     } catch (e) {
       this.logger.error(`Recordatorios por WhatsApp: no se pudo correr — ${describeError(e)}`);
     }
-    return { publicaciones, moderacion, reservas, dominios, calendarios, recordatorios, plantillas, porWhatsapp };
+    // Alta de tiendas por WhatsApp: un "¿seguimos?" a quien la dejó por la mitad, dentro de las 24 h (texto común, sin
+    // plantilla ni costo). Mismo criterio: si falla, se anota y sigue.
+    let altasRecordadas: { enviados: number } | undefined;
+    try {
+      altasRecordadas = await this.whatsappVentas?.recordarAltasAbandonadas();
+    } catch (e) {
+      this.logger.error(`Recordatorio de altas por WhatsApp: no se pudo correr — ${describeError(e)}`);
+    }
+    return { publicaciones, moderacion, reservas, dominios, calendarios, recordatorios, plantillas, porWhatsapp, altasRecordadas };
   }
 
   // Antes: @Cron('0 22 * * *')

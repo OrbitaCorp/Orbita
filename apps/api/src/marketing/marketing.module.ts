@@ -30,5 +30,7 @@ import { LeadsService } from './leads/leads.service';
   imports: [ConversationsModule, InstagramModule, WhatsappModule, TiktokModule, VideosModule, SubscriptionsModule, OnboardingModule, AuthModule], // SubscriptionsModule: los precios que dice el bot de ventas // contestar y desconectar Instagram con los mismos servicios del panel
   controllers: [MarketingController, InstagramBandejaController, InstagramContenidoController, InstagramVentasController, WhatsappVentasController, VideosController, TutorialesController, TutorialesPanelController, LeadsController],
   providers: [CanalesService, InstagramBandejaService, InstagramContenidoService, InstagramVentasService, WhatsappVentasService, AltaWhatsappService, VideosPublicarService, LeadsService, LeadsDiscoveryService],
+  // El cron de 5 minutos manda el recordatorio de las altas por WhatsApp abandonadas (internal-cron).
+  exports: [WhatsappVentasService],
 })
 export class MarketingModule {}

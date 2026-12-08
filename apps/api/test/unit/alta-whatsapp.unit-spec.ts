@@ -17,9 +17,11 @@ function coincide(f: Fila, where: Record<string, unknown>): boolean {
   return Object.entries(where).every(([k, v]) => {
     const actual = (f as unknown as Record<string, unknown>)[k];
     if (v && typeof v === 'object' && !(v instanceof Date)) {
-      const cond = v as { not?: unknown; gte?: Date };
+      const cond = v as { not?: unknown; gte?: Date; lte?: Date };
       if ('not' in cond) return actual !== cond.not;
-      if (cond.gte) return actual instanceof Date && actual >= cond.gte;
+      if (cond.gte || cond.lte) {
+        return actual instanceof Date && (!cond.gte || actual >= cond.gte) && (!cond.lte || actual <= cond.lte);
+      }
     }
     return actual === v;
   });
@@ -46,6 +48,7 @@ function armar(o: { iaResponde?: string; iaFalla?: boolean; emailUsado?: boolean
       for (const f of r) Object.assign(f, data, { updatedAt: new Date() });
       return { count: r.length };
     }),
+    findMany: jest.fn(async ({ where }: { where: Record<string, unknown> }) => filas.filter((f) => coincide(f, where)).map((f) => ({ ...f, datos: { ...f.datos } }))),
     count: jest.fn(async ({ where }: { where: Record<string, unknown> }) => {
       const reales = filas.filter((f) => coincide(f, where)).length;
       return where.creadaAt ? reales + (o.creadasHoy ?? 0) : reales;
@@ -65,6 +68,7 @@ function armar(o: { iaResponde?: string; iaFalla?: boolean; emailUsado?: boolean
     crearNegocioDePrueba: o.crearFalla
       ? jest.fn().mockRejectedValue(new Error('subdominio tomado'))
       : jest.fn().mockResolvedValue({ businessId: 'tienda-1', memberId: 'miembro-1', subdomain: 'ropalucia', vence }),
+    linkDeActivacion: jest.fn((id: string) => `https://orbita.site/activar/tok-${id}`),
   };
   const onboarding = {
     suggestSubdomains: jest.fn().mockResolvedValue(['ropalucia']),
@@ -164,8 +168,19 @@ describe('Alta por WhatsApp: la charla', () => {
     expect(a.auth.crearAccesoPorWhatsapp).toHaveBeenCalledWith('miembro-1', 'tienda-1', 72);
     expect(a.ultimo()).toContain(BOTON.COMO_CARGO);
     expect(a.canal.avisarAlEquipo).toHaveBeenCalledTimes(1);
-    // La contraseña nunca pasa por el chat.
-    expect(todo.toLowerCase()).not.toMatch(/contraseña: \S/);
+    // El resumen: rubro, modo, email, hasta cuándo es gratis y cuánto sale después (con la campaña).
+    expect(todo).toContain('Indumentaria');
+    expect(todo).toContain('Con carrito');
+    expect(todo).toContain('Email de la cuenta: lu@gmail.com');
+    expect(todo).toContain('2 de enero');
+    expect(todo).toMatch(/\$9\.900 por mes los primeros 3 meses/);
+    // El acceso: usuario, link para elegir la contraseña y por dónde entra después.
+    expect(todo).toContain('Usuario: lu@gmail.com');
+    expect(todo).toContain('https://www.orbita.site/login');
+    // Primeros pasos: con carrito, cargar cómo cobra.
+    expect(a.ultimo()).toContain('Configuración → Pagos');
+    // La contraseña nunca pasa por el chat: la única línea que la nombra es la del link para elegirla.
+    expect(todo.match(/contraseña: .*/gi)).toEqual(['Contraseña: la elegís vos con este link (vale 72 horas): https://www.orbita.site/restablecer-contrasena?email=lu%40gmail.com&code=123456']);
   });
 
   it('una pregunta en vez de "Empezar" deja el alta y la contesta el bot de ventas', async () => {
@@ -255,6 +270,41 @@ describe('Alta por WhatsApp: la charla', () => {
   });
 });
 
+describe('Alta por WhatsApp: recordatorio a quien la dejó por la mitad', () => {
+  const haceHoras = (h: number) => new Date(Date.now() - h * 3_600_000);
+
+  it('recuerda una sola vez, entre 20 y 23 h después, y vuelve a hacer la pregunta del paso', async () => {
+    const a = armar();
+    await a.empieza();
+    await a.escribe('Empezar', BOTON.EMPEZAR);
+    await a.escribe('Ropa Lucía');
+    a.filas[0].updatedAt = haceHoras(21);
+
+    const pendientes = await a.svc.paraRecordar(EMPRESA);
+    expect(pendientes).toHaveLength(1);
+    const m = { businessId: EMPRESA, conversationId: 'conv-1', customerId: 'cli-1', messageId: 'm-x', waId: NUMERO, esTexto: true };
+    await a.svc.recordar(pendientes[0], m, a.canal);
+    expect(a.dichos[a.dichos.length - 2]).toContain('¿seguimos con tu tienda?');
+    expect(a.ultimo()).toContain(BOTON.LINK_SI);
+
+    a.filas[0].updatedAt = haceHoras(21);
+    expect(await a.svc.paraRecordar(EMPRESA)).toHaveLength(0);
+  });
+
+  it('no recuerda antes de las 20 h, después de las 23 h ni a quien no pasó de la presentación', async () => {
+    const a = armar();
+    await a.empieza();
+    a.filas[0].updatedAt = haceHoras(21);
+    expect(await a.svc.paraRecordar(EMPRESA)).toHaveLength(0);
+
+    await a.escribe('Empezar', BOTON.EMPEZAR);
+    a.filas[0].updatedAt = haceHoras(5);
+    expect(await a.svc.paraRecordar(EMPRESA)).toHaveLength(0);
+    a.filas[0].updatedAt = haceHoras(23.5);
+    expect(await a.svc.paraRecordar(EMPRESA)).toHaveLength(0);
+  });
+});
+
 describe('Alta por WhatsApp: frenos', () => {
   it('una tienda por número: si ya creó una, se la recuerda en vez de crear otra', async () => {
     const a = armar();
@@ -294,6 +344,17 @@ describe('Alta por WhatsApp: frenos', () => {
     a.auth.crearAccesoPorWhatsapp.mockClear();
     expect(await a.escribe('mandame el link del panel')).toBe(true);
     expect(a.auth.crearAccesoPorWhatsapp).toHaveBeenCalledWith('miembro-1', 'tienda-1', 72);
+  });
+
+  it('"quiero pagar" manda el link de activación solo a quien creó una tienda con ese número', async () => {
+    const sinTienda = armar();
+    expect(await sinTienda.escribe('quiero pagar')).toBe(false);
+
+    const a = armar();
+    await hastaTerminos(a);
+    await a.escribe('Acepto', BOTON.ACEPTO);
+    expect(await a.escribe('Hola, ¿cómo pago el plan? quiero pagar')).toBe(true);
+    expect(a.ultimo()).toContain('https://orbita.site/activar/tok-tienda-1');
   });
 
   it('los botones del menú de ventas nunca los toma el alta', async () => {

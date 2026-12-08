@@ -1,8 +1,7 @@
 # Alta de tiendas por WhatsApp
 
-> Plan por etapas. Estado: **Etapa 1 hecha** (08/12/2026), **apagada** hasta prenderla en Superadmin → Marketing →
-> WhatsApp → «Crear tiendas por WhatsApp». La Etapa 2 (aviso de fin de prueba y cobro) tiene que salir antes de que
-> venzan las primeras pruebas: 25 días después de prenderla.
+> Plan por etapas. Estado: **Etapas 1 y 2 hechas** (08/12/2026), **apagadas** hasta prenderlas en Superadmin →
+> Marketing → WhatsApp → «Crear tiendas por WhatsApp». La API todavía no está desplegada: sale junto con lo demás.
 > Rama de trabajo: `feat/alta-whatsapp`.
 >
 > Dónde está la Etapa 1: `apps/api/src/marketing/whatsapp-ventas/alta/` (charla, textos y rubros),
@@ -188,30 +187,37 @@ el superadmin y el dueño entra al panel con el link.
 
 ---
 
-## Etapa 2: fin de la prueba y cobro (mediana)
+## Etapa 2: fin de la prueba y cobro (hecha 08/12/2026)
 
 **Objetivo:** que pagar sea tan fácil como fue crear la tienda.
 
-1. **Plantilla de WhatsApp** en el número de la empresa (categoría UTILITY, español). Algo como "Hola {{1}}, tu prueba
-   de Órbita vence el {{2}}. Para que {{3}} siga online, activá tu plan acá:", con un botón al link. Se crea por la
-   API como las de recordatorio y la aprueba Meta.
-2. **Avisos desde el cron nocturno existente** (sin sumar jobs a Cloud Scheduler):
-   - **3 días antes** (coincide con `CORTESIA_VENTANA_PAGO_DIAS`, desde cuando `activatePlan` ya permite pagar):
-     plantilla con el link de pago.
-   - **El último día:** recordatorio.
-   - **Al vencer:** la tienda pasa a pausa (lo que ya hace hoy una cortesía vencida) y se avisa "Tu tienda quedó en
-     pausa; no se borró nada; activala cuando quieras".
-3. **Link de pago que no vence.** El plan de MP se genera en el momento. Se manda un link propio
-   (`orbita.site/activar/{token}`) que al abrirlo llama a `activatePlan` y redirige a Mercado Pago. Así el link
-   funciona aunque lo abran días después. La confirmación ya está resuelta (webhook + cron + `confirmPlanActivation`).
-4. **Si escribe dentro de la ventana de 24 h:** "quiero pagar" o "¿cuánto debo?" lo atiende Orbi con texto común y el
-   mismo link, sin plantilla.
-5. **Elegir Avanzado:** un botón "Quiero el plan Avanzado" usa `changePlan` antes de generar el link.
-6. **Charla abandonada:** si alguien deja el alta por la mitad, a las ~20 h (todavía dentro de la ventana, sin
-   plantilla) Orbi manda un solo mensaje: "¿Seguimos con tu tienda? Te faltaba {paso}".
+**Decisión del usuario (08/12):** los avisos de vencimiento van **por email**, no por WhatsApp, para no pagar
+plantillas. Esos emails ya existían para toda cortesía (`processLifecycleNotices`: 7, 4, 2 y 1 días antes, al vencer,
+a mitad de la gracia y al pausar). No hay plantilla de WhatsApp.
 
-**Terminado cuando:** una prueba que vence en dev recibe los avisos, paga con el link y queda ACTIVE con el precio de
-campaña.
+1. **Link de pago que no pide sesión ni vence:** `orbita.site/activar/{token}`. El token es el id del negocio firmado
+   con HMAC (`SubscriptionsService.linkDeActivacion`); no se guarda en la base. La página
+   (`apps/web/src/pages/activar/[token].tsx`) muestra hasta cuándo es gratis y deja elegir **Base o Base + Avanzado**
+   con su precio (y el de la campaña). En los últimos 3 días de la prueba, o ya vencida, el botón lleva a Mercado
+   Pago (`activatePlan`); antes, solo guarda el plan elegido (`changePlan`). La confirmación es la de siempre
+   (webhook, cron y `/onboarding/plan-activado`). Solo vale para suscripciones `esPrueba`.
+2. **Los emails de vencimiento de una prueba llevan ese link** en vez del panel (`urlParaActivar`): el dueño que creó
+   la tienda por WhatsApp quizás nunca eligió su contraseña. Las cortesías comunes siguen yendo al panel.
+3. **"Quiero pagar" en el chat:** si escribe eso (o "link de pago", "activar mi plan"…) desde el número con que creó
+   la tienda, Orbi le contesta con el mismo link. Es una respuesta a su mensaje: texto común, sin plantilla.
+4. **Charla abandonada:** quien deja el alta por la mitad recibe **un solo** "¿Seguimos con tu tienda?" y la pregunta
+   del paso donde quedó, entre 20 y 23 h después de su último mensaje (dentro de las 24 h de WhatsApp: sin plantilla
+   ni costo). Lo manda el cron de 5 minutos (`WhatsappVentasService.recordarAltasAbandonadas`). No escribe si la
+   charla la tomó el equipo.
+5. **Cierre del alta (pedido del usuario 08/12):** al crear la tienda Orbi manda tres mensajes:
+   - un **resumen**: link de la tienda, rubro, carrito o catálogo, email de la cuenta, hasta cuándo es gratis y cuánto
+     sale después;
+   - el **acceso al panel**: usuario, link para elegir la contraseña (72 h), dónde entrar después y cómo pedir otro
+     link;
+   - los **primeros pasos**: cargar productos con foto, confirmar el email (ahí llegan los avisos), Apariencia y, con
+     carrito, cómo cobra. Lleva el botón "Cómo cargo productos".
+
+**Falta probar con datos reales:** el recorrido entero en dev con un número de prueba, y un pago real con el link.
 
 ---
 

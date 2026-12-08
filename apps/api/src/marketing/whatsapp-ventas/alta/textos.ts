@@ -1,6 +1,7 @@
 // Lo que dice Orbi en el alta por WhatsApp (docs/producto/ALTA-POR-WHATSAPP.md). Aparte de la lógica para poder ajustar el
 // tono sin tocar la máquina de estados. Mismo estilo que el bot de ventas (contenido.ts de instagram-ventas): mensajes
-// cortos, de a uno, sin listas ni emojis. Los precios NUNCA van escritos acá: salen de SubscriptionsService.ofertaPublica()
+// cortos, de a uno, sin emojis. La única excepción a "sin listas" es el resumen final (resumenDeLaTienda, accesoAlPanel
+// y primerosPasos), que el dueño va a querer volver a leer. Los precios NUNCA van escritos acá: salen de SubscriptionsService.ofertaPublica()
 // (el repo es público y la campaña se prende y apaga desde el super panel).
 
 /** Precios que dice Orbi: los de lista y, si hay, la campaña vigente. */
@@ -22,11 +23,16 @@ export function fechaCorta(d: Date): string {
   return d.toLocaleDateString('es-AR', { day: 'numeric', month: 'long', timeZone: 'America/Argentina/Buenos_Aires' });
 }
 
+/** Cuánto sale el plan Base después de la prueba, con el precio de la campaña si hay. */
+function precioDespues(p: PreciosDeAlta): string {
+  return p.campania
+    ? `${pesos(p.campania.base)} por mes los primeros ${p.campania.meses} ${p.campania.meses === 1 ? 'mes' : 'meses'} (precio de lanzamiento, mientras queden lugares) y luego ${pesos(p.base)}`
+    : `${pesos(p.base)} por mes`;
+}
+
 /** Paso 1: qué se hace y cuánto sale. Desde el primer mensaje (pedido del usuario, 08/12). */
 export function condiciones(dias: number, p: PreciosDeAlta): string[] {
-  const despues = p.campania
-    ? `Después, el plan sale ${pesos(p.campania.base)} por mes los primeros ${p.campania.meses} ${p.campania.meses === 1 ? 'mes' : 'meses'} (precio de lanzamiento, mientras queden lugares) y luego ${pesos(p.base)}.`
-    : `Después, el plan sale ${pesos(p.base)} por mes.`;
+  const despues = `Después, el plan sale ${precioDespues(p)}.`;
   return [
     'Te armo tu tienda online acá mismo, en un par de minutos.',
     `Los primeros ${dias} días son gratis y sin tarjeta, con todo incluido. ${despues} Sin permanencia: si no te sirve, no pagás nada.`,
@@ -62,12 +68,55 @@ export const terminos = (sitio: string) =>
   `Último paso: para crearla tenés que aceptar los Términos (${sitio}/terminos) y la Política de privacidad (${sitio}/privacidad).`;
 
 export const CREANDO = 'Perfecto, estoy creando tu tienda...';
-export const tiendaLista = (url: string) => `¡Listo! Tu tienda ya está online: ${url}`;
-export const accesoAlPanel = (link: string, horas: number) =>
-  `Para entrar a tu panel y elegir tu contraseña, abrí este link (vale ${horas} horas): ${link}`;
-export const pruebaHasta = (dias: number, vence: Date) =>
-  `Tenés ${dias} días gratis con todo incluido, hasta el ${fechaCorta(vence)}. Unos días antes te aviso para activar tu plan.`;
-export const NUEVO_ACCESO = 'Te mando un link nuevo para entrar a tu panel:';
+
+/** Cierre del alta, mensaje 1 de 3: qué quedó creado (pedido del usuario: "un breve resumen"). */
+export function resumenDeLaTienda(t: {
+  nombre: string; url: string; rubros: string[]; modo: 'FULL' | 'SHOWCASE'; email: string; vence: Date; precios: PreciosDeAlta;
+}): string {
+  const modo = t.modo === 'FULL'
+    ? 'Con carrito: te compran desde la tienda. El pago queda "a coordinar" por WhatsApp hasta que cargues cómo cobrás o conectes Mercado Pago.'
+    : 'Solo catálogo: ven tus productos y te consultan por WhatsApp a este número.';
+  return [
+    `¡Listo! *${t.nombre}* ya está online: ${t.url}`,
+    '',
+    'Te dejo el resumen:',
+    `- Rubro: ${t.rubros.join(', ')}`,
+    `- ${modo}`,
+    `- Email de la cuenta: ${t.email}`,
+    `- Gratis hasta el ${fechaCorta(t.vence)}, sin tarjeta. Después, ${precioDespues(t.precios)}. Antes de que venza te avisamos por email con el link para activarlo.`,
+  ].join('\n');
+}
+
+/** Cierre del alta, mensaje 2 de 3: cómo entra al panel. La contraseña la elige con el link: nunca pasa por el chat. */
+export const accesoAlPanel = (t: { email: string; link: string; horas: number; sitio: string }) =>
+  [
+    '*Tu acceso al panel*',
+    `Usuario: ${t.email}`,
+    `Contraseña: la elegís vos con este link (vale ${t.horas} horas): ${t.link}`,
+    '',
+    `Después entrás siempre desde ${t.sitio}/login. Si se te vence el link o te olvidás la contraseña, escribime "link del panel".`,
+  ].join('\n');
+
+/** Cierre del alta, mensaje 3 de 3 (lleva el botón "Cómo cargo productos"). */
+export function primerosPasos(modo: 'FULL' | 'SHOWCASE'): string {
+  const pasos = [
+    'Cargá tus productos: con una foto, Orbi te completa el nombre y la descripción.',
+    'Confirmá tu email en Mi perfil (te llega un código): ahí te avisamos antes de que termine la prueba.',
+    'Elegí colores y logo en Configuración → Apariencia.',
+    ...(modo === 'FULL' ? ['Cargá cómo cobrás (transferencia, efectivo o Mercado Pago) en Configuración → Pagos.'] : []),
+  ];
+  return [
+    '*Primeros pasos*',
+    ...pasos.map((p, i) => `${i + 1}. ${p}`),
+    '',
+    'Compartí el link en tu Instagram y en tu estado de WhatsApp. Cualquier duda, escribime por acá.',
+  ].join('\n');
+}
+
+export const accesoNuevo = (link: string, horas: number) =>
+  `Abrí este link para elegir tu contraseña (vale ${horas} horas): ${link}`;
+export const linkDePago = (link: string) =>
+  `Para activar tu plan abrí este link: elegís Base o Avanzado y pagás con Mercado Pago. ${link}`;
 
 export const COMO_CARGO = [
   'Entrá a tu panel, andá a Productos y tocá "Nuevo producto".',
@@ -76,6 +125,8 @@ export const COMO_CARGO = [
 
 export const yaTenesTienda = (nombre: string, url: string) =>
   `Con este número ya creaste ${nombre}: ${url}. Si necesitás entrar a tu panel, escribime "link del panel".`;
+
+export const RECORDATORIO = 'Hola, ¿seguimos con tu tienda? Quedó a mitad de camino. Si preferís dejarlo, escribí "cancelar".';
 
 export const CANCELADA = 'Listo, lo dejamos acá. Cuando quieras retomarlo, escribí "crear mi tienda".';
 export const SIN_TERMINOS = 'Sin problema. Si después querés crearla, escribí "crear mi tienda" y seguimos.';

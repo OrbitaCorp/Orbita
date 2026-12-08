@@ -11,6 +11,7 @@ import { ConfirmSubscriptionDto } from './dto/confirm-subscription.dto';
 import { StartPendingCheckoutDto } from './dto/start-pending-checkout.dto';
 import { ChangePlanDto } from './dto/change-plan.dto';
 import { ActivatePlanDto } from './dto/activate-plan.dto';
+import { ActivarPruebaDto } from './dto/activar-prueba.dto';
 import { ConfirmPlanActivationDto } from './dto/confirm-plan-activation.dto';
 
 // Entero positivo acotado para la paginación: `?limit=1e9` o `?page=abc`
@@ -113,6 +114,23 @@ export class SubscriptionsController {
   activatePlan(@CurrentBusiness() ctx: AuthContext, @Body() dto?: ActivatePlanDto) {
     const member = assertMemberContext(ctx);
     return this.subscriptionsService.activatePlan(member.businessId, member.memberId, dto?.discountCode);
+  }
+
+  // Página /activar/{token} de una prueba gratis (alta por WhatsApp): sin sesión, porque ese dueño quizás nunca eligió
+  // su contraseña. El token es el id del negocio firmado (ver SubscriptionsService.linkDeActivacion) y solo deja
+  // elegir Base o Avanzado y pedir el link de MP de ese negocio. Throttle como /checkout: cada POST habla con MP.
+  @Get('activar/:token')
+  @Public()
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
+  activacionDePrueba(@Param('token') token: string) {
+    return this.subscriptionsService.activacionDePrueba(token);
+  }
+
+  @Post('activar/:token')
+  @Public()
+  @Throttle({ default: { limit: 10, ttl: 600000 } })
+  activarPrueba(@Param('token') token: string, @Body() dto: ActivarPruebaDto) {
+    return this.subscriptionsService.activarPrueba(token, dto.plan);
   }
 
   // Previsualiza un código de descuento ANTES de mandar al dueño a Mercado

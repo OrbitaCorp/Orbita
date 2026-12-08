@@ -47,6 +47,8 @@ interface Datos {
   email?: string;
   /** Respuestas que no se entendieron seguidas: a las 3 pasa al equipo. */
   fallos?: number;
+  /** Ya recibió el recordatorio de "¿seguimos?" (va uno solo por alta). */
+  recordada?: boolean;
 }
 
 export const BOTON = {
@@ -70,14 +72,22 @@ const ABANDONO_MS = 7 * DIA_MS;
 const MAX_FALLOS = 3;
 const HORAS_ACCESO = 72;
 const ESPERA_IA_MS = 15_000;
+/**
+ * El recordatorio a quien dejó el alta por la mitad sale entre 20 y 23 h después de su último mensaje: todavía dentro
+ * de las 24 h en que WhatsApp deja contestar sin plantilla (y sin costo). Pasadas las 24 h no se manda nada.
+ */
+const RECORDAR_DESDE_MS = 20 * 3_600_000;
+const RECORDAR_HASTA_MS = 23 * 3_600_000;
 
 const PALABRAS_CANCELAR = ['cancelar', 'cancela', 'salir', 'no quiero', 'chau', 'dejalo', 'basta'];
 const PEDIDOS_DE_ALTA = ['crear mi tienda', 'crear una tienda', 'crear tienda', 'abrir mi tienda', 'armar mi tienda', 'quiero mi tienda', 'quiero una tienda', 'crear mi cuenta', 'crear cuenta', 'registrarme', 'darme de alta'];
 const PEDIDOS_DE_ACCESO = ['link del panel', 'entrar al panel', 'entrar a mi panel', 'contrasena', 'no puedo entrar', 'clave'];
+const PEDIDOS_DE_PAGO = ['quiero pagar', 'activar mi plan', 'activar el plan', 'link de pago', 'como pago', 'pagar el plan', 'cuanto debo', 'pagar la suscripcion'];
 
 const esCancelar = (t: string) => PALABRAS_CANCELAR.includes(normalizar(t).replace(/[¿?¡!.]/g, '').trim());
 export const esPedidoDeAlta = (t: string) => PEDIDOS_DE_ALTA.some((p) => normalizar(t).includes(p));
 const esPedidoDeAcceso = (t: string) => PEDIDOS_DE_ACCESO.some((p) => normalizar(t).includes(p));
+const esPedidoDePago = (t: string) => PEDIDOS_DE_PAGO.some((p) => normalizar(t).includes(p));
 const esSi = (t: string) => /^(si|sii+|dale|ok|okey|de una|listo|bueno|perfecto|empezar|arranquemos|vamos)\b/.test(normalizar(t).trim());
 const esAcepto = (t: string) => /^(acepto|si acepto|si|dale|ok)\b/.test(normalizar(t).trim());
 
@@ -136,6 +146,7 @@ export class AltaWhatsappService {
         await this.enviarVarios(m, canal, T.COMO_CARGO);
         return true;
       }
+      if (m.texto && esPedidoDePago(m.texto)) return this.mandarLinkDePago(m, canal);
       if (m.texto && esPedidoDeAcceso(m.texto)) return this.reenviarAcceso(m, canal);
       if (m.opcionId?.startsWith('ALTA_')) {
         // Un botón de un alta vieja (cancelada o abandonada): se arranca de nuevo.
@@ -417,10 +428,19 @@ export class AltaWhatsappService {
       datos: { ...d, subdominio: creado.subdomain },
     });
 
+    // El cierre: resumen, acceso al panel y primeros pasos (pedido del usuario 08/12: "un breve resumen, sus
+    // credenciales, su tienda funcionando y otras cosas extras").
     const url = this.urlDeTienda(creado.subdomain);
-    await this.decir(m, canal, T.tiendaLista(url));
-    await this.enviarAcceso(m, canal, creado.memberId, creado.businessId);
-    await canal.botones(m, T.pruebaHasta(this.dias, creado.vence), [{ id: BOTON.COMO_CARGO, titulo: 'Cómo cargo productos' }]);
+    const precios = await this.precios().catch(() => null);
+    const rubros = (d.rubros?.length ? d.rubros : [RUBRO_OTRO]).map(nombreDeRubro);
+    if (precios) {
+      await this.decir(m, canal, T.resumenDeLaTienda({ nombre: d.nombre, url, rubros, modo: d.modo, email: d.email, vence: creado.vence, precios }));
+    } else {
+      await this.decir(m, canal, `¡Listo! *${d.nombre}* ya está online: ${url}. Es gratis hasta el ${T.fechaCorta(creado.vence)}.`);
+    }
+    const { email, code } = await this.auth.crearAccesoPorWhatsapp(creado.memberId, creado.businessId, HORAS_ACCESO);
+    await this.decir(m, canal, T.accesoAlPanel({ email, link: this.linkDeAcceso(email, code), horas: HORAS_ACCESO, sitio: this.sitio }));
+    await canal.botones(m, T.primerosPasos(d.modo), [{ id: BOTON.COMO_CARGO, titulo: 'Cómo cargo productos' }]);
 
     await canal
       .avisarAlEquipo(
@@ -432,18 +452,29 @@ export class AltaWhatsappService {
       .catch(() => undefined);
   }
 
-  private async enviarAcceso(m: MensajeEntrante, canal: CanalDeAlta, memberId: string, tiendaId: string): Promise<void> {
-    const { email, code } = await this.auth.crearAccesoPorWhatsapp(memberId, tiendaId, HORAS_ACCESO);
-    const link = `${this.sitio}/restablecer-contrasena?email=${encodeURIComponent(email)}&code=${code}`;
-    await this.decir(m, canal, T.accesoAlPanel(link, HORAS_ACCESO));
+  private linkDeAcceso(email: string, code: string): string {
+    return `${this.sitio}/restablecer-contrasena?email=${encodeURIComponent(email)}&code=${code}`;
   }
 
-  /** "Mandame el link del panel": solo a quien creó una tienda con ESTE número (tener el teléfono es la prueba). */
-  private async reenviarAcceso(m: MensajeEntrante, canal: CanalDeAlta): Promise<boolean> {
-    const creada = await this.prisma.altaWhatsapp.findFirst({
+  /** La tienda que se creó con ESTE número (tener el teléfono es la prueba de que es el dueño), o null. */
+  private tiendaDelNumero(m: MensajeEntrante) {
+    return this.prisma.altaWhatsapp.findFirst({
       where: { businessId: m.businessId, waId: m.waId, estado: 'CREADA', tiendaId: { not: null } },
       orderBy: { creadaAt: 'desc' },
     });
+  }
+
+  /** "Quiero pagar": el link de /activar de su tienda (elige Base o Avanzado y paga). Sin plantilla: contesta a su mensaje. */
+  private async mandarLinkDePago(m: MensajeEntrante, canal: CanalDeAlta): Promise<boolean> {
+    const creada = await this.tiendaDelNumero(m);
+    if (!creada?.tiendaId) return false;
+    await canal.texto(m, T.linkDePago(this.suscripciones.linkDeActivacion(creada.tiendaId)));
+    return true;
+  }
+
+  /** "Mandame el link del panel": solo a quien creó una tienda con ESTE número. */
+  private async reenviarAcceso(m: MensajeEntrante, canal: CanalDeAlta): Promise<boolean> {
+    const creada = await this.tiendaDelNumero(m);
     if (!creada?.tiendaId) return false;
     const duenio = await this.prisma.member.findFirst({
       where: { businessId: creada.tiendaId, role: { name: 'owner' }, status: 'ACTIVE' },
@@ -451,8 +482,8 @@ export class AltaWhatsappService {
       select: { id: true },
     });
     if (!duenio) return false;
-    await canal.texto(m, T.NUEVO_ACCESO);
-    await this.enviarAcceso(m, canal, duenio.id, creada.tiendaId);
+    const { email, code } = await this.auth.crearAccesoPorWhatsapp(duenio.id, creada.tiendaId, HORAS_ACCESO);
+    await canal.texto(m, T.accesoNuevo(this.linkDeAcceso(email, code), HORAS_ACCESO));
     return true;
   }
 
@@ -476,6 +507,35 @@ export class AltaWhatsappService {
     }
     const deIa = rubrosDeRespuesta(respuesta).filter((k) => k !== RUBRO_OTRO);
     return deIa.length ? deIa : rubrosPorPalabras(texto);
+  }
+
+  // ── Recordatorio a quien dejó a mitad de camino ───────────────────────────
+
+  /** Las altas en curso que toca recordar (ver RECORDAR_DESDE_MS). Las que no pasaron de la presentación, no. */
+  async paraRecordar(businessId: string): Promise<AltaWhatsapp[]> {
+    const ahora = Date.now();
+    const filas = await this.prisma.altaWhatsapp.findMany({
+      where: {
+        businessId,
+        estado: 'EN_CURSO',
+        updatedAt: { lte: new Date(ahora - RECORDAR_DESDE_MS), gte: new Date(ahora - RECORDAR_HASTA_MS) },
+      },
+      orderBy: { updatedAt: 'asc' },
+      take: 20,
+    });
+    return filas.filter((a) => a.paso !== 'condiciones' && !(a.datos as Datos).recordada);
+  }
+
+  /** Marca el alta como recordada (antes de mandar: si el envío falla, no se reintenta en la próxima pasada). */
+  async marcarRecordada(alta: AltaWhatsapp): Promise<void> {
+    await this.guardar(alta, { datos: { ...((alta.datos ?? {}) as Datos), recordada: true } });
+  }
+
+  /** "¿Seguimos?" y la pregunta del paso donde quedó. */
+  async recordar(alta: AltaWhatsapp, m: MensajeEntrante, canal: CanalDeAlta): Promise<void> {
+    await this.marcarRecordada(alta);
+    await canal.texto(m, T.RECORDATORIO);
+    await this.preguntar(m, canal, alta.paso as Paso, (alta.datos ?? {}) as Datos);
   }
 
   // ── Base ──────────────────────────────────────────────────────────────────
