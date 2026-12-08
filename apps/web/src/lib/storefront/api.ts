@@ -957,3 +957,18 @@ export async function recordStorefrontVisit(slug: string, data: { domain?: strin
   }
 }
 
+// Avisa que alguien abrió la ficha de un producto, UNA vez por producto y
+// sesión del navegador: recargar o volver atrás no suma. Alimenta "lo más
+// visto" del reporte semanal del dueño. Nunca falla hacia el visitante.
+export function recordProductView(slug: string, productId: string): void {
+  try {
+    const clave = `orbita_pv_${slug}_${productId}`
+    if (sessionStorage.getItem(clave)) return
+    sessionStorage.setItem(clave, '1')
+  } catch {
+    // sessionStorage bloqueado (incógnito estricto): se cuenta igual.
+  }
+  storefrontRequest<{ ok: boolean }>(`/${slug}/products/${productId}/view`, { method: 'POST', keepalive: true })
+    .catch(() => {})
+}
+

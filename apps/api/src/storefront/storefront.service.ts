@@ -6,6 +6,7 @@ import { buscarSucursalPrincipal, whereSucursalPrincipal } from '../common/utils
 import { StorefrontProductsQueryDto } from './dto/storefront-products-query.dto';
 import { MercadopagoService } from '../mercadopago/mercadopago.service';
 import { DiscountsService } from '../discounts/discounts.service';
+import { fechaArgentina } from '../common/utils/hora-argentina';
 
 // Un negocio pausado o inactivo no debería ni resolver — mismo criterio que
 // "no revelar de más" que ya usa auth.service.ts con businessSlug.
@@ -264,6 +265,34 @@ export class StorefrontService {
         },
       });
 
+      return { ok: true };
+    } catch {
+      return { ok: false };
+    }
+  }
+
+  // Suma una vista del día (de Argentina) a la ficha de un producto publicado.
+  // Un solo INSERT … ON CONFLICT: atómico aunque lleguen dos vistas a la vez, y
+  // una fila por producto y día (ver ProductViewDaily en el schema). Igual que
+  // recordVisit, tolera fallos en silencio: contar no puede romper la tienda.
+  async recordProductView(slug: string, productId: string): Promise<{ ok: boolean }> {
+    try {
+      if (!/^[0-9a-f-]{36}$/i.test(productId)) return { ok: false };
+      const producto = await this.prisma.product.findFirst({
+        where: {
+          id: productId,
+          deletedAt: null,
+          status: { not: 'DRAFT' },
+          business: { subdomain: slug, deletedAt: null },
+        },
+        select: { id: true, businessId: true },
+      });
+      if (!producto) return { ok: false };
+      const dia = fechaArgentina(new Date());
+      await this.prisma.$executeRaw`
+        INSERT INTO product_views_daily (business_id, product_id, day, views)
+        VALUES (${producto.businessId}, ${producto.id}, ${dia}::date, 1)
+        ON CONFLICT (product_id, day) DO UPDATE SET views = product_views_daily.views + 1`;
       return { ok: true };
     } catch {
       return { ok: false };

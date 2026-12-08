@@ -143,6 +143,8 @@ model Business {
   manualFeedback       ManualFeedback[]
   usageEvents          UsageEvent[]
   visits               StoreVisit[]
+  productViews         ProductViewDaily[]
+  weeklyReports        WeeklyReport[]
   // Orbi fase 1: acciones pendientes de confirmar y telemetría por turno.
   orbiPendingActions   OrbiPendingAction[]
   orbiTurns            OrbiTurn[]
@@ -928,6 +930,7 @@ model Product {
   variants    ProductVariant[]
   images      ProductImage[]
   reviews     Review[]
+  dailyViews  ProductViewDaily[]
 
   @@index([businessId])
   @@index([categoryId])
@@ -3479,6 +3482,51 @@ model StoreVisit {
   @@index([businessId, createdAt])
   @@index([businessId, isCustom])
   @@map("store_visits")
+}
+
+// Vistas de la ficha de cada producto, sumadas por día (día de Argentina).
+// StoreVisit cuenta UNA visita por sesión y solo la página de entrada, así que
+// no sirve para saber qué productos se miran: esto sí. Una fila por producto y
+// día (no una por vista) para que la tabla no crezca con el tráfico. El
+// navegador avisa una vez por producto y sesión (ver ProductoDetalle.tsx), así
+// que `views` se lee como "personas que abrieron la ficha", no recargas.
+// Lo usa el reporte semanal del dueño (WeeklyReportsService).
+model ProductViewDaily {
+  businessId String   @map("business_id")
+  productId  String   @map("product_id")
+  day        DateTime @db.Date
+  views      Int      @default(0)
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  product  Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@id([productId, day])
+  @@index([businessId, day])
+  @@map("product_views_daily")
+}
+
+// Reporte semanal del dueño, que se abre por link sin iniciar sesión
+// (orbita.site/reporte/<token>) y que le llega por WhatsApp. Los números se
+// congelan al generarlo (`data`): el link muestra siempre "la semana del X",
+// aunque después cambien pedidos o productos. Uno por negocio y semana:
+// regenerar la misma semana pisa `data` y conserva el token (el link ya
+// mandado sigue andando). Ver WeeklyReportsService.
+model WeeklyReport {
+  id         String   @id @default(uuid())
+  businessId String   @map("business_id")
+  // Lunes (día de Argentina) en que arranca la semana del reporte.
+  weekStart  DateTime @map("week_start") @db.Date
+  // Secreto del link: quien lo tiene ve las ventas del negocio. 32 bytes al azar.
+  token      String   @unique
+  data       Json
+  expiresAt  DateTime @map("expires_at")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, weekStart])
+  @@map("weekly_reports")
 }
 
 // Pruebas de IA de la demo pública (demo.orbita.site): cuántas veces usó cada
