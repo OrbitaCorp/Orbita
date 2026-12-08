@@ -1,6 +1,6 @@
 import type { Provider } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { LLM_ADAPTER, LLM_ADAPTER_BOT, type LlmAdapter } from './llm-adapter.interface';
+import { LLM_ADAPTER, LLM_ADAPTER_BOT, LLM_ADAPTER_DUENO, type LlmAdapter } from './llm-adapter.interface';
 import { GeminiAdapter } from './gemini.adapter';
 import { GroqAdapter } from './groq.adapter';
 import { FallbackLlmAdapter } from './fallback.adapter';
@@ -44,6 +44,25 @@ export function cadenaDeRespaldos(proveedores: { nombre: string; adapter: LlmAda
   }
   return cadena;
 }
+
+/**
+ * LLM de Orbi cuando le escribe el DUEÑO para manejar su tienda: del más barato al más caro (Groq, Workers AI y
+ * Gemini al final). No es el orden del bot de atención (que va primero con Workers AI): este es el que se evaluó. El turno está armado en dos pasos (ver whatsapp-dueno-turno.ts) justamente para que los modelos
+ * baratos alcancen: con Groq solo, 19 de 20 casos en la evaluación (`pnpm test:evals:dueno`).
+ */
+export const llmAdapterDelDuenoProvider: Provider = {
+  provide: LLM_ADAPTER_DUENO,
+  useFactory: (config: ConfigService) => {
+    const workers = new WorkersAiAdapter(config);
+    return cadenaDeRespaldos([
+      { nombre: 'Groq', adapter: new GroqAdapter(config), disponible: !!config.get<string>('GROQ_API_KEY') },
+      { nombre: 'Workers AI', adapter: workers, disponible: workers.configurado },
+      // Último aunque no tenga clave: si no hay ninguna otra, falla con un error claro en vez de no arrancar.
+      { nombre: 'Gemini', adapter: new GeminiAdapter(config), disponible: true },
+    ]);
+  },
+  inject: [ConfigService],
+};
 
 /**
  * LLM del bot de atención (Orbi en WhatsApp e Instagram, y el bot de ventas de Órbita): primero Workers AI (Cloudflare,

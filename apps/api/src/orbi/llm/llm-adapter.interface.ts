@@ -76,3 +76,5 @@ export interface LlmAdapter {
 export const LLM_ADAPTER = Symbol('LLM_ADAPTER');
 /** El modelo del bot de atención (WhatsApp, Instagram y el bot de ventas): cadena Workers AI (Cloudflare) → Groq → Gemini. */
 export const LLM_ADAPTER_BOT = Symbol('LLM_ADAPTER_BOT');
+/** El modelo de Orbi cuando le escribe el dueño para cargar productos: Groq → Workers AI → Gemini, como el del bot de atención. */
+export const LLM_ADAPTER_DUENO = Symbol('LLM_ADAPTER_DUENO');

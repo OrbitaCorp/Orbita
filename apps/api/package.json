@@ -26,7 +26,8 @@
     "test:src": "jest --config ./test/jest-src.json",
     "test:e2e": "jest --config ./test/jest-e2e.json --forceExit --detectOpenHandles --runInBand",
     "test:evals": "ts-node -P tsconfig.json test/evals/run.ts",
-    "test:evals:panel": "ts-node -P tsconfig.json test/evals/panel/run.ts"
+    "test:evals:panel": "ts-node -P tsconfig.json test/evals/panel/run.ts",
+    "test:evals:dueno": "ts-node -P tsconfig.json test/evals/dueno/run.ts"
   },
   "prisma": {
     "seed": "ts-node prisma/seed.ts"

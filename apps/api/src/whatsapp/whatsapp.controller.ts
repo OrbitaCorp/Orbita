@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Patch, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Param, Patch, Post, Query } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { Roles } from '../common/decorators/roles.decorator';
 import { CurrentBusiness } from '../common/decorators/current-business.decorator';
@@ -10,6 +10,7 @@ import { EmbeddedSignupDto } from './dto/embedded-signup.dto';
 import { UpdateWhatsappBotDto } from './dto/update-whatsapp-bot.dto';
 import { PlantillaRecordatorioDto } from './dto/plantilla-recordatorio.dto';
 import { WhatsappBotService } from './whatsapp-bot.service';
+import { WhatsappDuenosService } from './whatsapp-duenos';
 
 // Conexión de WhatsApp del negocio, desde el panel. Conectar y desconectar son
 // cosa de propietario/admin (igual que Mercado Pago): cambian a dónde llegan
@@ -19,6 +20,7 @@ export class WhatsappController {
   constructor(
     private readonly whatsapp: WhatsappService,
     private readonly bot: WhatsappBotService,
+    private readonly duenos: WhatsappDuenosService,
   ) {}
 
   @Get('connection')
@@ -88,5 +90,46 @@ export class WhatsappController {
     const { businessId } = assertMemberContext(ctx);
     await this.whatsapp.asegurarHabilitado(businessId);
     return this.whatsapp.desconectar(businessId);
+  }
+  // Los otros números de WhatsApp (el celular personal del dueño, un socio, un empleado) desde los que se le escribe al número del
+  // negocio para cargar productos. Se vinculan con un código de un solo uso.
+  @Get('duenos')
+  @Roles('owner', 'admin')
+  async numerosDelDueno(@CurrentBusiness() ctx: AuthContext) {
+    const { businessId } = assertMemberContext(ctx);
+    await this.whatsapp.asegurarHabilitado(businessId);
+    return this.estadoDeLosNumeros(businessId);
+  }
+
+  private async estadoDeLosNumeros(businessId: string) {
+    const [estado, conexion, pack] = await Promise.all([this.duenos.estado(businessId), this.whatsapp.estado(businessId), this.bot.tienePack(businessId)]);
+    return { ...estado, disponible: pack, conectado: conexion.connected, numeroDelNegocio: conexion.connected ? (conexion.displayPhone ?? null) : null };
+  }
+
+  @Post('duenos/codigo')
+  @Roles('owner', 'admin')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  async codigoParaVincular(@CurrentBusiness() ctx: AuthContext) {
+    const { businessId, memberId } = assertMemberContext(ctx);
+    await this.whatsapp.asegurarHabilitado(businessId);
+    if (!(await this.bot.tienePack(businessId))) throw new BadRequestException('Cargar productos desde WhatsApp es una función del paquete Avanzado.');
+    if (!(await this.whatsapp.estado(businessId)).connected) throw new BadRequestException('Primero conectá tu cuenta de WhatsApp Business.');
+    return this.duenos.generarCodigo(businessId, memberId ?? null);
+  }
+
+  @Patch('duenos/:id')
+  @Roles('owner', 'admin')
+  async renombrarNumero(@CurrentBusiness() ctx: AuthContext, @Param('id') id: string, @Body() body: { nombre?: string }) {
+    const { businessId } = assertMemberContext(ctx);
+    await this.duenos.renombrar(businessId, id, typeof body?.nombre === 'string' ? body.nombre : '');
+    return this.estadoDeLosNumeros(businessId);
+  }
+
+  @Delete('duenos/:id')
+  @Roles('owner', 'admin')
+  async quitarNumero(@CurrentBusiness() ctx: AuthContext, @Param('id') id: string) {
+    const { businessId } = assertMemberContext(ctx);
+    await this.duenos.quitar(businessId, id);
+    return this.estadoDeLosNumeros(businessId);
   }
 }

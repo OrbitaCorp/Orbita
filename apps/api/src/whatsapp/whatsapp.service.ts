@@ -1,4 +1,5 @@
 import { pausarSiAtendiaOrbi, type MensajeEntrante } from '../orbi/atencion/estado';
+import { codigoDeVinculo, pareceIntentoDeVinculo, WhatsappDuenosService, type MensajeDelDueno } from './whatsapp-duenos';
 import {
   BadGatewayException,
   BadRequestException,
@@ -142,6 +143,8 @@ export class WhatsappService {
     @Optional() private readonly medios?: WhatsappMediosService,
     // Opcional: el número de la empresa lo atiende Orbi de la empresa, que también se calla cuando escribe el equipo.
     @Optional() private readonly ruteo?: WhatsappRuteoService,
+    // Opcional: los números del dueño (cargar productos desde su WhatsApp). Sin él, todo mensaje es de un cliente.
+    @Optional() private readonly duenos?: WhatsappDuenosService,
   ) {}
 
   private get graph(): string {
@@ -186,8 +189,11 @@ export class WhatsappService {
 
   // ── Webhook: eventos ───────────────────────────────────────────────────────
 
-  /** Procesa el aviso de Meta. Devuelve los mensajes de clientes que entraron (nuevos), para que Orbi los atienda. */
-  async procesarWebhook(body: WaWebhookBody): Promise<MensajeEntrante[]> {
+  /**
+   * Procesa el aviso de Meta. Devuelve los mensajes de clientes que entraron (nuevos), para que Orbi los atienda. Los que llegan
+   * de un número vinculado del dueño no son de un cliente: no se guardan en la bandeja y se agregan a `delDueno`.
+   */
+  async procesarWebhook(body: WaWebhookBody, delDueno: MensajeDelDueno[] = []): Promise<MensajeEntrante[]> {
     const nuevos: MensajeEntrante[] = [];
     if (body.object !== 'whatsapp_business_account') return nuevos;
     for (const entry of body.entry ?? []) {
@@ -228,6 +234,7 @@ export class WhatsappService {
         const nombres = new Map((change.value.contacts ?? []).map((c) => [c.wa_id ?? '', c.profile?.name]));
         for (const m of change.value.messages ?? []) {
           try {
+            if (await this.atenderNumeroDelDueno(conexion.businessId, m, nombres.get(m.from), delDueno)) continue;
             const guardado = await this.guardarEntrante(conexion.businessId, m, nombres.get(m.from));
             if (guardado) nuevos.push(guardado);
           } catch (e) {
@@ -246,6 +253,43 @@ export class WhatsappService {
       }
     }
     return nuevos;
+  }
+
+  /**
+   * ¿El mensaje es del dueño? Es de un número vinculado (se le pasa al asistente del dueño) o trae el código para vincular uno
+   * (se canjea y se le contesta). Devuelve true si lo manejó: entonces no es un mensaje de cliente.
+   */
+  private async atenderNumeroDelDueno(businessId: string, m: WaMessage, nombrePerfil: string | undefined, delDueno: MensajeDelDueno[]): Promise<boolean> {
+    if (!this.duenos) return false;
+    const texto = m.type === 'text' ? m.text?.body : undefined;
+    const vinculado = await this.duenos.deNumero(businessId, m.from);
+    if (vinculado) {
+      // Meta reintenta si no recibe el 200 a tiempo: lo ya contestado no se contesta de nuevo.
+      if (pareceIntentoDeVinculo(texto)) {
+        await this.responderAlNumero(businessId, m.from, 'Este número ya está vinculado ✅.', new Date()).catch((e) => this.logger.warn(`No se pudo contestar: ${describeError(e)}`));
+        return true;
+      }
+      await this.duenos.registrarEntrada(businessId, vinculado.id);
+      // Lo que dijo: el texto, el pie de la foto o el título del botón que tocó.
+      const textoDelDueno = (texto ?? m.image?.caption ?? m.interactive?.button_reply?.title ?? m.interactive?.list_reply?.title ?? '').trim();
+      const opcionId = m.interactive?.list_reply?.id ?? m.interactive?.button_reply?.id;
+      delDueno.push({
+        businessId, numero: { ...vinculado, lastInboundAt: new Date() }, messageId: m.id, tipo: m.type, ...(textoDelDueno ? { texto: textoDelDueno } : {}),
+        ...(m.image?.id ? { mediaId: m.image.id } : {}), ...(opcionId ? { opcionId } : {}),
+      });
+      return true;
+    }
+    if (!pareceIntentoDeVinculo(texto)) return false;
+
+    const codigo = codigoDeVinculo(texto);
+    const r = codigo ? await this.duenos.vincular(businessId, m.from, codigo, nombrePerfil) : null;
+    const respuesta = r?.ok
+      ? 'Listo, tu número quedó vinculado ✅. Desde acá vas a poder cargar productos a tu tienda.'
+      : r && r.motivo === 'limite'
+        ? 'Ya hay el máximo de números vinculados. Quitá uno desde Órbita para sumar este.'
+        : 'Ese código no es válido o ya venció. Generá uno nuevo desde Órbita (Mensajes → WhatsApp → Cargar productos) y mandalo de nuevo.';
+    await this.responderAlNumero(businessId, m.from, respuesta, new Date()).catch((e) => this.logger.warn(`No se pudo contestar el vínculo: ${describeError(e)}`));
+    return true;
   }
 
   private textoDe(m: WaMessage): string | null {
@@ -717,6 +761,30 @@ export class WhatsappService {
     }
   }
 
+  /**
+   * Le contesta a un número que no es un cliente (un número del dueño): sin chat en la bandeja, así que el plazo de 24 horas se
+   * mide con `ultimaEntrada`, el último mensaje que ese número mandó.
+   */
+  async responderAlNumero(businessId: string, waId: string, texto: string, ultimaEntrada: Date | null): Promise<string> {
+    if (!ultimaEntrada || Date.now() - ultimaEntrada.getTime() > VENTANA_MS) {
+      throw new UnprocessableEntityException('Pasaron más de 24 horas desde el último mensaje de ese número. WhatsApp solo permite responder dentro de ese plazo.');
+    }
+    return this.enviarSinChat(businessId, waId, { type: 'text', text: { body: texto, preview_url: false } });
+  }
+
+  /** Un mensaje interactivo (botones o lista) a un número que no es un cliente. Mismas reglas de plazo que `responderAlNumero`. */
+  async enviarInteractivoAlNumero(businessId: string, waId: string, interactive: Record<string, unknown>, ultimaEntrada: Date | null): Promise<string> {
+    if (!ultimaEntrada || Date.now() - ultimaEntrada.getTime() > VENTANA_MS) {
+      throw new UnprocessableEntityException('Pasaron más de 24 horas desde el último mensaje de ese número. WhatsApp solo permite responder dentro de ese plazo.');
+    }
+    return this.enviarSinChat(businessId, waId, { type: 'interactive', interactive });
+  }
+
+  /** La foto que mandó el dueño: se baja de Meta y se guarda (la dirección de Meta vence). Null si no se pudo. */
+  guardarFotoDelDueno(businessId: string, mediaId: string): Promise<string | null> {
+    return this.descargarImagen(businessId, mediaId);
+  }
+
   private async enviarCarga(businessId: string, conversationId: string, waId: string, carga: Record<string, unknown>): Promise<string> {
     const ultimo = await this.prisma.message.findFirst({
       where: { conversationId, channel: 'WHATSAPP', sender: 'CUSTOMER' },
@@ -729,6 +797,11 @@ export class WhatsappService {
       );
     }
 
+    return this.enviarSinChat(businessId, waId, carga);
+  }
+
+  /** El envío a Meta: credenciales, el reintento con el número argentino sin el 9 y los errores. El plazo de 24 h lo controla quien llama. */
+  private async enviarSinChat(businessId: string, waId: string, carga: Record<string, unknown>): Promise<string> {
     const cred = await this.credenciales(businessId);
     if (!cred) throw new BadRequestException('WhatsApp no está conectado');
 

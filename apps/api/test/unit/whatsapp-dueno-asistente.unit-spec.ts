@@ -1,0 +1,358 @@
+import type { LlmEvent, LlmMessage } from '../../src/orbi/llm/llm-adapter.interface';
+import { WhatsappAsistenteDelDuenoService } from '../../src/whatsapp/whatsapp-dueno-asistente';
+import { ID_CAMBIAR, ID_COMO_BORRADOR, ID_PUBLICAR, MAX_FOTOS_POR_WHATSAPP, borradorVacio, type BorradorProducto } from '../../src/whatsapp/whatsapp-dueno-borrador';
+import type { MensajeDelDueno, NumeroDelDueno } from '../../src/whatsapp/whatsapp-duenos';
+
+// Orbi cuando le escribe el dueño para cargar un producto: junta las fotos y los textos, la IA arma el borrador con herramientas que
+// validan, el sistema muestra el resumen con botones y recién al tocar "Publicar" se crea el producto.
+
+const BIZ = 'biz-1';
+const PERSONAL = '5491155556666';
+const uso = (): LlmEvent => ({ type: 'usage', usage: { model: 'gemini-3-flash', promptTokens: 1500, completionTokens: 200, provider: 'gemini' } });
+const llamada = (name: string, args: Record<string, unknown> = {}, id = `c-${name}`): LlmEvent => ({ type: 'tool_call', call: { id, name, arguments: args } });
+const vuelta = (...e: LlmEvent[]): LlmEvent[] => [...e, uso(), { type: 'done' }];
+const texto = (t: string) => vuelta({ type: 'text', chunk: t });
+
+interface Opciones {
+  borrador?: BorradorProducto | null;
+  borradorHace?: number;
+  eventos?: LlmEvent[][];
+  pack?: boolean;
+  usados?: number;
+  claim?: number;
+  creacion?: unknown;
+  yaEstaban?: string[];
+  vidriera?: boolean;
+  respuestasRecientes?: boolean;
+  falloBotones?: boolean;
+}
+
+function armar(o: Opciones = {}) {
+  let reloj = Date.now();
+  const mensajes: any[] = [];
+  const numero: any = {
+    id: 'n1', businessId: BIZ, waId: PERSONAL, nombre: 'Lucía', lastInboundAt: new Date(), lastReplyAt: o.respuestasRecientes ? new Date() : null,
+    borrador: o.borrador === null ? null : (o.borrador ?? null), borradorAt: null,
+  };
+  const esUuid = (x: any) => x && typeof x === 'object';
+  const prisma: any = {
+    whatsappOwnerMessage: {
+      findUnique: jest.fn().mockImplementation(async ({ where }: any) => mensajes.find((m) => m.externalId === where.externalId) ?? (o.yaEstaban?.includes(where.externalId) ? { id: 'previo' } : null)),
+      create: jest.fn().mockImplementation(async ({ data }: any) => {
+        const fila = { id: `m${mensajes.length + 1}`, createdAt: new Date(++reloj), procesadoAt: null, opcionId: null, ...data, adjuntos: Array.isArray(data.adjuntos) ? data.adjuntos : null };
+        mensajes.push(fila);
+        return fila;
+      }),
+      findFirst: jest.fn().mockImplementation(async ({ where }: any) => mensajes.find((m) => m.direction === where.direction && m.createdAt > where.createdAt.gt) ?? null),
+      findMany: jest.fn().mockImplementation(async ({ where, orderBy, take }: any) => {
+        let f = mensajes.filter((m) => m.ownerNumberId === where.ownerNumberId);
+        if (where.procesadoAt === null) f = f.filter((m) => m.direction === 'IN' && !m.procesadoAt);
+        f = [...f].sort((a, b) => (orderBy.createdAt === 'asc' ? 1 : -1) * (a.createdAt.getTime() - b.createdAt.getTime()));
+        return take ? f.slice(0, take) : f;
+      }),
+      updateMany: jest.fn().mockImplementation(async ({ where, data }: any) => {
+        const f = mensajes.filter((m) => where.id.in.includes(m.id) && !m.procesadoAt);
+        f.forEach((m) => Object.assign(m, data));
+        return { count: f.length };
+      }),
+    },
+    whatsappOwnerNumber: {
+      findFirst: jest.fn().mockImplementation(async () => ({ ...numero })),
+      updateMany: jest.fn().mockImplementation(async ({ where, data }: any) => {
+        if (where.borrador) { // el "reclamo" del borrador
+          if (!numero.borrador || o.claim === 0) return { count: 0 };
+          numero.borrador = null;
+          return { count: 1 };
+        }
+        // Prisma.DbNull (el "nulo" de JSON) llega como un objeto sin campos de borrador.
+        const { borrador, ...resto } = data;
+        Object.assign(numero, resto, 'borrador' in data ? { borrador: borrador && (borrador as { fase?: string }).fase ? borrador : null } : {});
+        return { count: 1 };
+      }),
+    },
+    whatsappBotConfig: { findUnique: jest.fn().mockResolvedValue({ topeCreditos: null }) },
+    whatsappBotTurn: { create: jest.fn().mockResolvedValue({}) },
+    business: { findFirst: jest.fn().mockResolvedValue({ name: 'Rama', subdomain: 'rama' }) },
+  };
+  void esUuid;
+  const config: any = { get: (k: string) => ({ WHATSAPP_DUENO_ESPERA_MS: '0' } as Record<string, string>)[k] };
+  const whatsapp: any = {
+    guardarFotoDelDueno: jest.fn().mockImplementation(async (_b: string, mediaId: string) => `https://almacen/whatsapp-media/${BIZ}/chats/${mediaId}.jpg`),
+    responderAlNumero: jest.fn().mockResolvedValue('wamid.OUT'),
+    enviarInteractivoAlNumero: o.falloBotones ? jest.fn().mockRejectedValue(new Error('no acepta botones')) : jest.fn().mockResolvedValue('wamid.BOTONES'),
+  };
+  const duenos: any = { registrarRespuesta: jest.fn().mockResolvedValue(undefined) };
+  const bot: any = { tienePack: jest.fn().mockResolvedValue(o.pack !== false), cupo: jest.fn().mockResolvedValue({ usados: o.usados ?? 0, limite: 2000 }) };
+  const productos: any = {
+    esVidriera: jest.fn().mockResolvedValue(!!o.vidriera),
+    cargarCategorias: jest.fn().mockResolvedValue([{ id: 'cat-1', name: 'Calzado' }, { id: 'cat-2', name: 'Ropa' }]),
+    crearCategoria: jest.fn().mockImplementation(async (n: string) => ({ id: 'cat-n', name: n })),
+    crear: jest.fn().mockResolvedValue(o.creacion ?? { ok: true, id: 'abcdef12-0000-4000-8000-000000000000', estado: 'PUBLISHED', fotosSubidas: 2, fotosTotal: 2 }),
+  };
+  const vueltas = [...(o.eventos ?? [texto('Hola Lucía, ¿cómo se llama el producto y a qué precio?')])];
+  const historiales: LlmMessage[][] = [];
+  const llm: any = {
+    streamChat: jest.fn().mockImplementation(async function* ({ messages }: { messages: LlmMessage[] }) {
+      historiales.push(messages.map((m) => ({ ...m })));
+      for (const ev of vueltas.shift() ?? texto('ok')) yield ev;
+    }),
+  };
+  const svc = new WhatsappAsistenteDelDuenoService(prisma, config, whatsapp, duenos, bot, productos, llm);
+  return { svc, prisma, numero, mensajes, whatsapp, duenos, bot, productos, llm, historiales };
+}
+
+let seq = 0;
+const NUMERO: NumeroDelDueno = { id: 'n1', waId: PERSONAL, nombre: 'Lucía', lastInboundAt: new Date(), lastReplyAt: null };
+const msg = (extra: Partial<MensajeDelDueno> = {}): MensajeDelDueno => ({ businessId: BIZ, numero: NUMERO, messageId: `wamid.${++seq}`, tipo: 'text', texto: 'hola', ...extra });
+const foto = (mediaId: string, pie = ''): MensajeDelDueno => msg({ tipo: 'image', mediaId, texto: pie });
+
+const completo = (extra: Partial<BorradorProducto> = {}): BorradorProducto => ({
+  ...borradorVacio(), nombre: 'Zapatillas Nike', precio: 45000, categoria: { id: 'cat-1', nombre: 'Calzado' }, stock: 3, fotos: [{ url: `https://almacen/whatsapp-media/${BIZ}/chats/f1.jpg` }], fase: 'CONFIRMANDO', ...extra,
+});
+
+describe('armar el producto', () => {
+  it('con fotos y datos sueltos, la IA los guarda y el sistema muestra el resumen con los tres botones', async () => {
+    const t = armar({
+      eventos: [vuelta(llamada('actualizar_borrador', { nombre: 'Zapatillas Nike', precio: 45000, stock: 3, categoria: 'calzado', descripcion: 'Zapatillas Nike cómodas.' }))],
+    });
+    await t.svc.atender([foto('img1'), foto('img2', 'zapatillas nike 45 mil, 3 en stock')]);
+
+    expect(t.llm.streamChat).toHaveBeenCalledTimes(1); // solo la extracción: el resumen lo muestra el sistema, sin conversar
+    // Lo manda el sistema, no el modelo: con botones y el resumen validado.
+    expect(t.whatsapp.enviarInteractivoAlNumero).toHaveBeenCalledTimes(1);
+    const [biz, waId, interactivo] = t.whatsapp.enviarInteractivoAlNumero.mock.calls[0];
+    expect([biz, waId]).toEqual([BIZ, PERSONAL]);
+    expect(interactivo.action.buttons.map((b: any) => b.reply.id)).toEqual([ID_PUBLICAR, ID_COMO_BORRADOR, ID_CAMBIAR]);
+    expect(interactivo.action.buttons.map((b: any) => b.reply.title)).toEqual(['Publicar', 'Guardar borrador', 'Cambiar']);
+    expect(interactivo.body.text).toContain('*Zapatillas Nike*');
+    expect(interactivo.body.text).toContain('Fotos: 2');
+    expect(t.whatsapp.responderAlNumero).not.toHaveBeenCalled(); // el texto del modelo no se manda además del resumen
+    // El borrador quedó guardado, esperando confirmación, con las dos fotos.
+    expect(t.numero.borrador).toMatchObject({ nombre: 'Zapatillas Nike', precio: 45000, stock: 3, fase: 'CONFIRMANDO', categoria: { id: 'cat-1' } });
+    expect(t.numero.borrador.fotos).toHaveLength(2);
+    expect(t.productos.crear).not.toHaveBeenCalled(); // nada se crea sin que el dueño lo confirme
+  });
+
+  it('con solo fotos, la IA pregunta lo que falta y las fotos quedan en el borrador', async () => {
+    const t = armar({ eventos: [texto('Recibí las fotos 📸 ¿Cómo se llama el producto y a qué precio?')] });
+    await t.svc.atender([foto('a'), foto('b'), foto('c')]);
+    expect(t.whatsapp.responderAlNumero).toHaveBeenCalledWith(BIZ, PERSONAL, expect.stringContaining('¿Cómo se llama'), expect.any(Date));
+    expect(t.numero.borrador.fotos).toHaveLength(3);
+    expect(t.historiales[0].at(-1)?.content.match(/\[mandó una foto\]/g)).toHaveLength(3); // la IA sabe que llegaron
+    expect(t.historiales[0][0].content).toContain('llegaron 3 fotos');
+  });
+
+  it('las fotos se guardan con la dirección de la carpeta del negocio y las guarda el servicio de WhatsApp', async () => {
+    const t = armar();
+    await t.svc.atender([foto('mediaX')]);
+    expect(t.whatsapp.guardarFotoDelDueno).toHaveBeenCalledWith(BIZ, 'mediaX');
+    expect(t.numero.borrador.fotos[0].url).toContain(`/${BIZ}/chats/mediaX.jpg`);
+  });
+
+  it('no pasa de 10 fotos por producto y avisa', async () => {
+    const t = armar({ eventos: [texto('Listo.')] });
+    await t.svc.atender(Array.from({ length: MAX_FOTOS_POR_WHATSAPP + 2 }, (_, i) => foto(`f${i}`)));
+    expect(t.numero.borrador.fotos).toHaveLength(MAX_FOTOS_POR_WHATSAPP);
+    expect(t.whatsapp.responderAlNumero.mock.calls[0][2]).toContain('las 2 de más');
+  });
+
+  it('un dato inválido que manda la IA vuelve como error y no entra al borrador', async () => {
+    const t = armar({ eventos: [vuelta(llamada('actualizar_borrador', { nombre: 'Remera', precio: '45 mil' })), texto('¿A qué precio, en números?')] });
+    await t.svc.atender([msg({ texto: 'remera a 45 mil' })]);
+    expect(t.numero.borrador).toMatchObject({ nombre: 'Remera' });
+    expect(t.numero.borrador.precio).toBeUndefined();
+    // La conversación se entera de lo que el sistema no pudo guardar, para resolverlo con el dueño.
+    expect(t.historiales[1][0].content).toContain('NO pudo guardar');
+    expect(t.historiales[1][0].content).toContain('El precio tiene que ser un número');
+    expect(t.whatsapp.responderAlNumero.mock.calls[0][2]).toContain('¿A qué precio');
+  });
+
+  it('el estado actual del borrador va en el prompt, para que la IA no tenga que acordarse', async () => {
+    const t = armar({ borrador: completo({ fase: 'RECOLECTANDO', actualizadoEn: new Date().toISOString() }) });
+    await t.svc.atender([msg({ texto: 'ponele 50 mil' })]);
+    expect(t.historiales[0][0].content).toContain('"nombre":"Zapatillas Nike"');
+    expect(t.historiales[0][0].content).toContain('"precio":45000');
+  });
+
+  it('un borrador que quedó quieto más de 2 horas arranca de cero', async () => {
+    const t = armar({ borrador: { ...completo(), actualizadoEn: new Date(Date.now() - 3 * 3600_000).toISOString() } });
+    await t.svc.atender([msg({ texto: 'hola' })]);
+    expect(t.historiales[0][0].content).toContain('"nombre":null');
+  });
+
+  it('descartar_borrador lo borra del número', async () => {
+    const t = armar({ borrador: completo({ fase: 'RECOLECTANDO', actualizadoEn: new Date().toISOString() }), eventos: [texto(''), vuelta(llamada('descartar_borrador')), texto('Listo, lo descarté.')] });
+    await t.svc.atender([msg({ texto: 'no, mejor cancelá' })]);
+    expect(t.numero.borrador).toBeNull();
+  });
+});
+
+describe('confirmar y crear', () => {
+  const conResumen = (o: Opciones = {}) => armar({ ...o, borrador: completo({ actualizadoEn: new Date().toISOString() }) });
+
+  it('"Publicar" crea el producto publicado con el servicio del formulario y contesta con el link', async () => {
+    const t = conResumen();
+    await t.svc.atender([msg({ tipo: 'interactive', texto: 'Publicar', opcionId: ID_PUBLICAR })]);
+    expect(t.llm.streamChat).not.toHaveBeenCalled(); // un botón no pasa por la IA
+    expect(t.productos.crear).toHaveBeenCalledWith(BIZ, expect.objectContaining({ nombre: 'Zapatillas Nike', precio: 45000 }), true);
+    const respuesta = t.whatsapp.responderAlNumero.mock.calls[0][2];
+    expect(respuesta).toContain('ya está publicado');
+    expect(respuesta).toContain('https://rama.orbita.site/p/abcdef12');
+    expect(t.numero.borrador).toBeNull();
+  });
+
+  it('un "sí" suelto con el resumen a la vista también publica', async () => {
+    const t = conResumen();
+    await t.svc.atender([msg({ texto: 'dale' })]);
+    expect(t.productos.crear).toHaveBeenCalledWith(BIZ, expect.anything(), true);
+    expect(t.llm.streamChat).not.toHaveBeenCalled();
+  });
+
+  it('"Guardar borrador" lo crea como borrador y lo aclara', async () => {
+    const t = conResumen({ creacion: { ok: true, id: 'p-1', estado: 'DRAFT', fotosSubidas: 1, fotosTotal: 1 } });
+    await t.svc.atender([msg({ tipo: 'interactive', texto: 'Guardar borrador', opcionId: ID_COMO_BORRADOR })]);
+    expect(t.productos.crear).toHaveBeenCalledWith(BIZ, expect.anything(), false);
+    expect(t.whatsapp.responderAlNumero.mock.calls[0][2]).toContain('quedó guardado como borrador');
+  });
+
+  it('tocar dos veces el botón no crea dos productos', async () => {
+    const t = conResumen({ claim: 0 });
+    await t.svc.atender([msg({ tipo: 'interactive', texto: 'Publicar', opcionId: ID_PUBLICAR })]);
+    expect(t.productos.crear).not.toHaveBeenCalled();
+    expect(t.whatsapp.responderAlNumero.mock.calls[0][2]).toContain('ya se cargó');
+  });
+
+  it('si el formulario lo rechaza (por ejemplo, nombre repetido), el dueño lo sabe y el borrador no se pierde', async () => {
+    const t = conResumen({ creacion: { ok: false, error: 'Ya existe un producto con ese nombre' } });
+    await t.svc.atender([msg({ tipo: 'interactive', texto: 'Publicar', opcionId: ID_PUBLICAR })]);
+    expect(t.whatsapp.responderAlNumero.mock.calls[0][2]).toContain('Ya existe un producto con ese nombre');
+    expect(t.numero.borrador).toMatchObject({ nombre: 'Zapatillas Nike', fase: 'RECOLECTANDO' });
+  });
+
+  it('avisa si no pudo guardar todas las fotos', async () => {
+    const t = conResumen({ creacion: { ok: true, id: 'p-1', estado: 'PUBLISHED', fotosSubidas: 1, fotosTotal: 3 } });
+    await t.svc.atender([msg({ texto: 'sí' })]);
+    expect(t.whatsapp.responderAlNumero.mock.calls[0][2]).toContain('solo pude guardar 1 de 3 fotos');
+  });
+
+  it('"Cambiar" pregunta qué cambiar, sin gastar IA, y vuelve a recolectar', async () => {
+    const t = conResumen();
+    await t.svc.atender([msg({ tipo: 'interactive', texto: 'Cambiar', opcionId: ID_CAMBIAR })]);
+    expect(t.llm.streamChat).not.toHaveBeenCalled();
+    expect(t.whatsapp.responderAlNumero.mock.calls[0][2]).toContain('qué querés cambiar');
+    expect(t.numero.borrador.fase).toBe('RECOLECTANDO');
+  });
+
+  it('un "Publicar" viejo, cuando el resumen ya no es el vigente, no publica', async () => {
+    const t = armar({ borrador: completo({ fase: 'RECOLECTANDO', actualizadoEn: new Date().toISOString() }), eventos: [texto('¿Querés que te muestre el resumen de nuevo?')] });
+    await t.svc.atender([msg({ tipo: 'interactive', texto: 'Publicar', opcionId: ID_PUBLICAR })]);
+    expect(t.productos.crear).not.toHaveBeenCalled();
+  });
+
+  it('con fotos nuevas después del resumen, un "sí" no publica sin que lo vea de nuevo', async () => {
+    const t = conResumen();
+    t.llm.streamChat.mockImplementationOnce(async function* () { for (const e of texto('Sumé la foto. ¿Lo publico?')) yield e; });
+    await t.svc.atender([foto('nueva'), msg({ texto: 'dale' })]);
+    expect(t.productos.crear).not.toHaveBeenCalled();
+  });
+
+  it('si WhatsApp no deja mandar los botones, el resumen va en texto con "sí"', async () => {
+    const t = armar({ falloBotones: true, eventos: [vuelta(llamada('actualizar_borrador', { nombre: 'Remera', precio: 9000, stock: 2, categoria: 'ropa' }))] });
+    await t.svc.atender([msg({ texto: 'remera 9000, 2 unidades, ropa' })]);
+    expect(t.whatsapp.responderAlNumero.mock.calls[0][2]).toContain('Respondé *sí* para publicarlo');
+  });
+});
+
+describe('cuándo no hace nada o avisa', () => {
+  it('un mensaje que ya se procesó (Meta reintenta) no se procesa de nuevo', async () => {
+    const t = armar({ yaEstaban: ['wamid.repetido'] });
+    await t.svc.atender([msg({ messageId: 'wamid.repetido' })]);
+    expect(t.llm.streamChat).not.toHaveBeenCalled();
+    expect(t.whatsapp.responderAlNumero).not.toHaveBeenCalled();
+  });
+
+  it('si llegó otro mensaje mientras esperaba, deja el turno a ese', async () => {
+    const t = armar();
+    const primero = msg({ texto: 'zapatillas' });
+    // Un mensaje más nuevo entra justo mientras el primero espera.
+    const original = t.prisma.whatsappOwnerMessage.findFirst;
+    t.prisma.whatsappOwnerMessage.findFirst = jest.fn().mockImplementation(async (args: any) => {
+      await t.prisma.whatsappOwnerMessage.create({ data: { businessId: BIZ, ownerNumberId: 'n1', externalId: 'wamid.mas-nuevo', direction: 'IN', tipo: 'text', texto: 'nike' } });
+      return original(args);
+    });
+    await t.svc.atender([primero]);
+    expect(t.llm.streamChat).not.toHaveBeenCalled();
+  });
+
+  it('varios mensajes seguidos se atienden en un solo turno de la IA', async () => {
+    const t = armar({ eventos: [vuelta(llamada('actualizar_borrador', { nombre: 'Zapatillas Nike', precio: 45000 })), texto('Dale, ¿en qué categoría va?')] });
+    await t.svc.atender([msg({ texto: 'zapatillas nike' }), foto('a'), msg({ texto: '45 mil' })]);
+    expect(t.llm.streamChat).toHaveBeenCalledTimes(2); // extraer + conversar, una sola vez para los tres mensajes
+    expect(t.historiales[0].at(-1)?.content).toContain('zapatillas nike');
+    expect(t.historiales[0].at(-1)?.content).toContain('45 mil');
+  });
+
+  it('sin el paquete Avanzado explica que es una función del paquete (una vez por hora)', async () => {
+    const t = armar({ pack: false });
+    await t.svc.atender([msg()]);
+    expect(t.whatsapp.responderAlNumero.mock.calls[0][2]).toContain('paquete Avanzado');
+    expect(t.llm.streamChat).not.toHaveBeenCalled();
+    const seguido = armar({ pack: false, respuestasRecientes: true });
+    await seguido.svc.atender([msg()]);
+    expect(seguido.whatsapp.responderAlNumero).not.toHaveBeenCalled();
+  });
+
+  it('con el cupo del mes agotado no gasta IA y lo manda al panel', async () => {
+    const t = armar({ usados: 5000 });
+    await t.svc.atender([msg()]);
+    expect(t.llm.streamChat).not.toHaveBeenCalled();
+    expect(t.whatsapp.responderAlNumero.mock.calls[0][2]).toContain('cupo mensual');
+  });
+
+  it('un audio (o video, documento) todavía no se entiende: se lo dice sin gastar IA', async () => {
+    const t = armar();
+    await t.svc.atender([msg({ tipo: 'audio', texto: '' })]);
+    expect(t.llm.streamChat).not.toHaveBeenCalled();
+    expect(t.whatsapp.responderAlNumero.mock.calls[0][2]).toContain('solo entiendo texto y fotos');
+  });
+
+  it('si la IA falla, contesta con un aviso y no pierde las fotos', async () => {
+    const t = armar();
+    t.llm.streamChat.mockImplementation(async function* () { throw new Error('429'); });
+    await t.svc.atender([foto('a'), foto('b')]);
+    expect(t.whatsapp.responderAlNumero.mock.calls[0][2]).toContain('Tuve un problema');
+    expect(t.numero.borrador.fotos).toHaveLength(2);
+    expect(t.prisma.whatsappBotTurn.create.mock.calls[0][0].data).toMatchObject({ status: 'error', errorCategory: 'modelo' });
+  });
+
+  it('si desvincularon el número mientras tanto, no hace nada', async () => {
+    const t = armar();
+    t.prisma.whatsappOwnerNumber.findFirst.mockResolvedValue(null);
+    await t.svc.atender([msg()]);
+    expect(t.llm.streamChat).not.toHaveBeenCalled();
+  });
+
+  it('si no puede contestar (ventana vencida, token) no tira', async () => {
+    const t = armar();
+    t.whatsapp.responderAlNumero.mockRejectedValue(new Error('token vencido'));
+    await expect(t.svc.atender([msg()])).resolves.toBeUndefined();
+  });
+});
+
+describe('cuentas', () => {
+  it('cada turno de la IA queda anotado con su costo, junto con el resto de Orbi en WhatsApp', async () => {
+    const t = armar();
+    await t.svc.atender([msg({ texto: 'hola' })]);
+    const turno = t.prisma.whatsappBotTurn.create.mock.calls[0][0].data;
+    expect(turno).toMatchObject({ businessId: BIZ, conversationId: null, status: 'ok', rounds: 2 }); // extraer + conversar
+    expect(turno.credits).toBeGreaterThan(0);
+  });
+
+  it('lo que Orbi contesta queda en la charla del dueño (memoria), no en la bandeja de clientes', async () => {
+    const t = armar({ eventos: [texto(''), texto('¿Cómo se llama?')] });
+    await t.svc.atender([msg({ texto: 'quiero cargar un producto' })]);
+    expect(t.mensajes.map((m) => m.direction)).toEqual(['IN', 'OUT']);
+    expect(t.mensajes[1]).toMatchObject({ direction: 'OUT', texto: '¿Cómo se llama?', externalId: 'wamid.OUT' });
+    expect(t.duenos.registrarRespuesta).toHaveBeenCalledWith(BIZ, 'n1');
+  });
+});

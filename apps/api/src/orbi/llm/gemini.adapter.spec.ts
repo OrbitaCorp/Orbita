@@ -71,6 +71,32 @@ describe('GeminiAdapter', () => {
     ]);
   });
 
+  describe('llamadas a herramientas armadas por otro proveedor', () => {
+    const historial = (firmas: (string | undefined)[]) => [
+      { role: 'user' as const, content: 'cambiá el precio' },
+      { role: 'assistant' as const, content: '', toolCalls: firmas.map((f, i) => ({ id: `c${i}`, name: 'actualizar', arguments: { n: i }, thoughtSignature: f })) },
+      ...firmas.map((_, i) => ({ role: 'tool' as const, content: '{"ok":true}', toolCallId: `c${i}` })),
+    ];
+    const partesDelModelo = async (messages: any[]) => {
+      configService.get.mockReturnValue('test-key');
+      const generar = mockStream(adapter, [textChunk('ok')]);
+      for await (const _ of adapter.streamChat({ messages })) void _;
+      return generar.mock.calls[0][0].contents.find((c: any) => c.role === 'model').parts;
+    };
+
+    it('sin firma (la llamada la hizo Groq), la primera lleva la de relleno para que Gemini no rechace el pedido', async () => {
+      const partes = await partesDelModelo(historial([undefined, undefined]));
+      expect(partes[0].thoughtSignature).toBe('skip_thought_signature_validator');
+      expect(partes[1].thoughtSignature).toBeUndefined(); // solo la primera de cada turno
+    });
+
+    it('con la firma que dio Gemini, la devuelve tal cual (no la reemplaza)', async () => {
+      const partes = await partesDelModelo(historial(['FIRMA-REAL', undefined]));
+      expect(partes[0].thoughtSignature).toBe('FIRMA-REAL');
+      expect(partes[1].thoughtSignature).toBeUndefined();
+    });
+  });
+
   it('captura y devuelve el thoughtSignature del functionCall (Gemini 3.x)', async () => {
     configService.get.mockReturnValue('test-key');
     mockStream(adapter, [
@@ -246,7 +272,7 @@ describe('GeminiAdapter', () => {
 
     expect(gen.mock.calls[0][0].contents).toEqual([
       { role: 'user', parts: [{ text: 'x' }] },
-      { role: 'model', parts: [{ functionCall: { name: 'listProducts', args: {} } }] },
+      { role: 'model', parts: [{ functionCall: { name: 'listProducts', args: {} }, thoughtSignature: 'skip_thought_signature_validator' }] },
       { role: 'user', parts: [{ functionResponse: { name: 'listProducts', response: { output: { ok: 1 } } } }, { text: 'y ahora?' }] },
     ]);
   });
@@ -269,9 +295,9 @@ describe('GeminiAdapter', () => {
 
     expect(gen.mock.calls[0][0].contents).toEqual([
       { role: 'user', parts: [{ text: 'x' }] },
-      { role: 'model', parts: [{ functionCall: { name: 'listProducts', args: {} } }] },
+      { role: 'model', parts: [{ functionCall: { name: 'listProducts', args: {} }, thoughtSignature: 'skip_thought_signature_validator' }] },
       { role: 'user', parts: [{ functionResponse: { name: 'listProducts', response: { output: { ok: 1 } } } }] },
-      { role: 'model', parts: [{ functionCall: { name: 'listOrders', args: {} } }] },
+      { role: 'model', parts: [{ functionCall: { name: 'listOrders', args: {} }, thoughtSignature: 'skip_thought_signature_validator' }] },
       { role: 'user', parts: [{ functionResponse: { name: 'listOrders', response: { output: { ok: 2 } } } }] },
     ]);
   });

@@ -91,6 +91,26 @@ export class WhatsappMediosService {
   }
 
   /**
+   * Los bytes de una foto que YA guardamos en los chats de ESTE negocio (la que mandó el dueño, por ejemplo), para pasarla al producto. Solo
+   * se lee de nuestro almacenamiento y de la carpeta del negocio: ninguna otra dirección ni el chat de otro negocio.
+   */
+  async leerFotoPropia(businessId: string, url: string): Promise<Buffer | null> {
+    try {
+      const destino = new URL(url);
+      const nuestro = this.hostDelAlmacenamiento();
+      if (destino.protocol !== 'https:' || !nuestro || destino.hostname.toLowerCase() !== nuestro) return null;
+      if (!destino.pathname.includes(`/${BUCKET_WHATSAPP}/${businessId}/chats/`)) return null;
+      const res = await fetch(destino, { signal: AbortSignal.timeout(15_000) });
+      if (!res.ok) return null;
+      const bytes = Buffer.from(await res.arrayBuffer());
+      return bytes.length > MAX_BYTES_DESCARGA ? null : bytes;
+    } catch (e) {
+      this.logger.warn(`No se pudo leer una foto guardada: ${describeError(e)}`);
+      return null;
+    }
+  }
+
+  /**
    * La foto de un producto de la tienda, lista para mandarla por WhatsApp. Las fotos del catálogo están en WebP y WhatsApp
    * solo acepta JPG y PNG, así que se convierte una vez y se guarda con una ruta que sale de la foto original: la próxima
    * vez que se pida la misma foto ya está lista. Solo se baja de nuestro propio almacenamiento. Mejor esfuerzo: si algo

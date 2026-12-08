@@ -1030,6 +1030,25 @@ Business desde Mensajes → WhatsApp con el botón de Meta, sin pegar datos a ma
   no las acepta como imagen, así que `WhatsappMediosService.prepararFotoDeProducto` las baja (solo del host de `SUPABASE_URL`), las convierte a
   JPEG y las guarda en el bucket `whatsapp-media` en `<negocio>/productos/<hash de la URL>.jpg`: se convierte una sola vez por foto. No usa IA
   extra, pero cada foto es un mensaje de WhatsApp más (cuenta para los 1.000 gratis por mes). Se guarda en el chat con `attachments` y `viaOrbi`.
+- **Números del dueño (cargar productos desde su WhatsApp):** tablas `whatsapp_owner_numbers` y `whatsapp_owner_codes` (migración
+  `20261029010000_whatsapp_numeros_del_dueno`, con RLS). El dueño vincula OTROS números (hasta 5) desde Mensajes → WhatsApp → Orbi
+  (`GET/POST/PATCH/DELETE /whatsapp/duenos`, solo owner/admin, paquete Avanzado): el panel genera un código de 6 dígitos (se guarda
+  hasheado, 15 min, 5 intentos) y la persona manda `VINCULAR 123 456` por WhatsApp desde ese número. El webhook (`procesarWebhook`,
+  `atenderNumeroDelDueno`) canjea el código y, para un número ya vinculado, NO guarda el mensaje como chat de cliente (no entra a la
+  bandeja ni lo atiende el Orbi de atención al público): lo pasa a `WhatsappAsistenteDelDuenoService`. Se le contesta con
+  `responderAlNumero` (ventana de 24 h medida con `last_inbound_at`). El número del negocio no puede escribirse a sí mismo: por eso se
+  necesita otro número. Probable en el sandbox de Meta: el número de prueba hace de negocio y el celular personal, de dueño.
+- **Cargar un producto por WhatsApp** (`whatsapp-dueno-*.ts`): migración `20261029020000_whatsapp_dueno_carga_de_productos`
+  (`whatsapp_owner_numbers.borrador` + tabla `whatsapp_owner_messages`, con RLS). El dueño manda fotos y texto; se esperan ~3,5 s
+  (`WHATSAPP_DUENO_ESPERA_MS`) y se atiende en UN turno (`whatsapp-dueno-turno.ts`, dos pasos: **extraer** los datos con una sola herramienta y
+  **conversar**; si el borrador queda completo el SISTEMA muestra el resumen con botones, sin IA). El producto se crea recién al tocar
+  Publicar / Guardar borrador, con `ProductsService.create` + `addImage` (mismo servicio y DTO que el formulario). Las fotos se bajan de Meta a
+  `whatsapp-media/<negocio>/chats/` y de ahí se leen (solo esa carpeta) al crear. IA: `LLM_ADAPTER_DUENO` = Groq → Workers AI → Gemini (como el bot de atención)
+  (`llmAdapterDelDuenoProvider`; `ORBI_MODEL_DUENO` para fijar el modelo). Cada turno cuenta en `whatsapp_bot_turns` (cupo del mes). Por ahora
+  solo productos sin variantes. **Evaluación con el modelo de verdad:** `cd apps/api && pnpm test:evals:dueno` (20 casos; `--proveedor=gemini|groq|workers`,
+  `--repeticiones=N`, `--caso=texto`); correrla antes y después de tocar `whatsapp-dueno-prompt.ts` o de cambiar de modelo. Con Groq solo,
+  19 de 20 (el caso restante, una regex floja del propio caso, ya se corrigió). Aviso: la clave de Gemini del `.env` de desarrollo es de capa
+  gratuita (20 pedidos por día), no sirve para medir Gemini.
 - **Eliminar pedidos del listado:** `DELETE /orders/:id` (permiso `orders.manage`) hace soft-delete (`deletedAt`) y deja registro en
   `audit_logs`. Es solo de pantalla: no devuelve stock ni anula cobros; el pedido sigue en la base y sale de lista, detalle y reportes.
 - **Probar sin un número real:** cuenta sandbox desde el panel de Meta (WhatsApp → Testear integraciones) o el formulario

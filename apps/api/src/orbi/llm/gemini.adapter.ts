@@ -4,6 +4,9 @@ import type { Content, GoogleGenAI, Part } from '@google/genai';
 import { createGeminiClient, DEFAULT_MODEL, thinkingLevelFor } from './gemini-client';
 import type { LlmAdapter, LlmEvent, LlmMessage, LlmToolDefinition } from './llm-adapter.interface';
 
+/** Firma de relleno para llamadas a herramientas que no hizo Gemini (ver arriba). Valor documentado por Google. */
+const FIRMA_DE_OTRO_PROVEEDOR = 'skip_thought_signature_validator';
+
 // Migrado de Groq a Gemini el 2026-09-08, SDK nativo @google/genai (no el
 // endpoint OpenAI-compat: rechaza las API keys nuevas `AQ.`). El baseline de
 // evals de RBT-686 era contra Groq: hay que re-correr `pnpm test:evals
@@ -96,10 +99,14 @@ export class GeminiAdapter implements LlmAdapter {
       if (m.role === 'assistant') {
         const parts: Part[] = [];
         if (m.content?.trim()) parts.push({ text: m.content });
-        for (const tc of m.toolCalls ?? []) {
+        for (const [i, tc] of (m.toolCalls ?? []).entries()) {
+          // Gemini 3 exige la firma en la primera llamada de cada turno del modelo. Si la llamada la hizo OTRO proveedor (la cadena
+          // de respaldos pasó de Groq a Gemini a mitad de una charla), no hay firma y Gemini rechaza todo el pedido con un 400: para
+          // ese caso Google documenta este valor, que salta la validación.
+          const firma = tc.thoughtSignature ?? (i === 0 ? FIRMA_DE_OTRO_PROVEEDOR : undefined);
           parts.push({
             functionCall: { name: tc.name, args: tc.arguments },
-            ...(tc.thoughtSignature ? { thoughtSignature: tc.thoughtSignature } : {}),
+            ...(firma ? { thoughtSignature: firma } : {}),
           });
         }
         if (!parts.length) continue;
