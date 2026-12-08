@@ -19,6 +19,7 @@ import {
 import { MOTIVO_ESCRIBIO_EL_EQUIPO, MOTIVO_PIDIO_PERSONA, MOTIVO_SIN_RESPUESTA, opcionDe } from '../instagram-ventas/instagram-ventas.service';
 import { DatosInternos, HERRAMIENTAS_DE_SOCIOS, promptDeSocios } from './datos-internos';
 import type { GuardarWhatsappVentasDto } from './dto/guardar-whatsapp-ventas.dto';
+import { AltaWhatsappService, esPedidoDeAlta, type CanalDeAlta } from './alta/alta-whatsapp.service';
 
 // Orbi en el WhatsApp de la EMPRESA (Superadmin → Marketing → WhatsApp). El número sigue en la app WhatsApp Business
 // del celular (coexistencia): lo que el equipo escribe desde ahí llega como "eco" y calla al bot en esa charla.
@@ -28,8 +29,11 @@ import type { GuardarWhatsappVentasDto } from './dto/guardar-whatsapp-ventas.dto
 // - Si escribe un SOCIO (su número está en la lista del super panel), le contesta con los datos internos de Órbita
 //   (datos-internos.ts): métricas, negocios, suscripciones y charlas del bot. Solo lectura.
 //
-// Meta no deja que un número entre a un grupo que ya existe, y su API de grupos no funciona con coexistencia: por eso
-// los socios le escriben por privado.
+// - Si está prendido "Crear tiendas por WhatsApp" (altaActiva), cualquiera puede crear su tienda en la charla
+//   (alta/alta-whatsapp.service.ts, docs/producto/ALTA-POR-WHATSAPP.md): el bot suma "Crear mi tienda" al menú.
+//
+// La coexistencia no manda a la API los mensajes de grupos (aunque el número esté en uno): por eso los socios le
+// escriben por privado.
 
 const NEGOCIO_POR_DEFECTO = 'negocio';
 /** WhatsApp acepta hasta 4096 caracteres por mensaje: se corta antes, en un salto de línea. */
@@ -99,6 +103,7 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     private readonly suscripciones: SubscriptionsService,
     @Inject(LLM_ADAPTER_BOT) private readonly llm: Pick<LlmAdapter, 'streamChat'>,
     @Optional() private readonly mail?: MailService,
+    @Optional() private readonly alta?: AltaWhatsappService,
   ) {}
 
   onModuleInit() {
@@ -167,6 +172,8 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
       conexion: conectado ? { conectado: true as const, numero: conexion.displayPhone, desde: conexion.createdAt } : { conectado: false as const },
       activo: cfg?.activo ?? false,
       usarIa: cfg?.usarIa ?? true,
+      altaActiva: cfg?.altaActiva ?? false,
+      alta: this.alta ? await this.alta.resumen(businessId) : null,
       correosAviso: cfg?.correosAviso ?? [],
       sociosActivo: cfg?.sociosActivo ?? false,
       socios,
@@ -206,6 +213,7 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     const data = {
       activo: dto.activo,
       usarIa: dto.usarIa,
+      altaActiva: dto.altaActiva ?? false,
       correosAviso: limpiar(dto.correosAviso).map((c) => c.toLowerCase()),
       sociosActivo: dto.sociosActivo,
       socios,
@@ -214,7 +222,7 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     };
     await this.prisma.marketingWhatsappBot.upsert({ where: { businessId }, create: { businessId, ...data }, update: data });
     await this.prisma.platformAdminLog
-      .create({ data: { adminId, action: 'whatsapp_bot_empresa', targetType: 'marketing_whatsapp', targetId: businessId, details: { activo: dto.activo, sociosActivo: dto.sociosActivo, socios: socios.length } } })
+      .create({ data: { adminId, action: 'whatsapp_bot_empresa', targetType: 'marketing_whatsapp', targetId: businessId, details: { activo: dto.activo, altaActiva: dto.altaActiva ?? false, sociosActivo: dto.sociosActivo, socios: socios.length } } })
       .catch(() => undefined);
     return this.estado();
   }
@@ -266,21 +274,56 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     if (conv.botEstado === 'DERIVADO' && !(await this.atenderDerivada(m, cfg))) return;
     if (conv.botEstado === 'PAUSADO' || conv.botEstado === 'OFF') return;
 
+    // Crear la tienda por WhatsApp: si está prendido, el alta atiende primero (botones del alta, un alta en curso o el
+    // pedido del link del panel) y el menú suma "Crear mi tienda".
+    const alta = cfg.altaActiva && this.alta ? this.alta : null;
+    const canal = alta ? this.canalDeAlta(cfg) : null;
+    if (alta && canal && (await alta.atender(m, canal))) return;
+    const menu = alta ? [OPCION.EMPEZAR, ...MENU] : MENU;
+    const titulos: Titulos | undefined = alta ? { [OPCION.EMPEZAR]: 'Crear mi tienda' } : undefined;
+
     const opcion = opcionDe(m) ?? (await this.aceptoLaDemo(m));
-    if (opcion) return this.responderOpcion(m, cfg, opcion);
+    if (opcion === OPCION.EMPEZAR && alta && canal) return alta.empezar(m, canal);
+    if (opcion) return this.responderOpcion(m, cfg, opcion, titulos);
     // Fotos, audios y archivos no los lee: los ve el equipo en la app del celular.
     if (!m.esTexto || !m.texto) return;
-    if (esSaludo(m.texto)) return this.enviarBloques(m, [SALUDO, BIENVENIDA], MENU);
-    if (esPedidoDeInfo(m.texto)) return this.responderOpcion(m, cfg, OPCION.COMO);
+    if (alta && canal && esPedidoDeAlta(m.texto)) return alta.empezar(m, canal);
+    if (esSaludo(m.texto)) return this.enviarBloques(m, [SALUDO, BIENVENIDA], menu, { titulos });
+    if (esPedidoDeInfo(m.texto)) return this.responderOpcion(m, cfg, OPCION.COMO, titulos);
 
     if (cfg.usarIa && (await this.quedaIa(m.businessId, m.conversationId))) {
       await this.mostrarEscribiendo(m);
-      const respuesta = await this.preguntarIa(m);
+      const respuesta = await this.preguntarIa(m, alta ? { dias: alta.diasDePrueba } : undefined);
       if (respuesta === DERIVAR) return this.derivar(m, cfg, MOTIVO_SIN_RESPUESTA, [DERIVAR_SIN_RESPUESTA]);
-      if (!respuesta) return this.enviarBloques(m, [BIENVENIDA], MENU, { primeroYa: true });
-      return this.enviarBloques(m, partirEnBloques(respuesta), MENU, { primeroYa: true });
+      if (!respuesta) return this.enviarBloques(m, [BIENVENIDA], menu, { primeroYa: true, titulos });
+      return this.enviarBloques(m, partirEnBloques(respuesta), menu, { primeroYa: true, titulos });
     }
-    return this.enviarBloques(m, [BIENVENIDA], MENU);
+    return this.enviarBloques(m, [BIENVENIDA], menu, { titulos });
+  }
+
+  /** Cómo habla el alta por WhatsApp: con el mismo envío del bot (queda en la charla, con "escribiendo…"). */
+  private canalDeAlta(cfg: MarketingWhatsappBot): CanalDeAlta {
+    return {
+      escribiendo: (m) => this.mostrarEscribiendo(m),
+      texto: (m, texto) => this.enviar(m, texto, null),
+      botones: (m, texto, botones) =>
+        this.enviar(m, texto, {
+          type: 'button',
+          body: { text: texto.slice(0, 1024) },
+          action: { buttons: botones.slice(0, 3).map((b) => ({ type: 'reply', reply: { id: b.id, title: b.titulo.slice(0, 20) } })) },
+        }),
+      lista: (m, texto, boton, filas) =>
+        this.enviar(m, texto, {
+          type: 'list',
+          body: { text: texto.slice(0, 1024) },
+          action: {
+            button: boton.slice(0, 20),
+            sections: [{ title: 'Rubros', rows: filas.slice(0, 10).map((f) => ({ id: f.id, title: f.titulo.slice(0, 24), ...(f.descripcion ? { description: f.descripcion.slice(0, 72) } : {}) })) }],
+          },
+        }),
+      derivar: (m, motivo, textos) => this.derivar(m, cfg, motivo, textos),
+      avisarAlEquipo: (asunto, html) => this.mandarAlEquipo(cfg, asunto, html),
+    };
   }
 
   private async aceptoLaDemo(m: MensajeEntrante): Promise<Opcion | null> {
@@ -297,22 +340,22 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     });
   }
 
-  private async responderOpcion(m: MensajeEntrante, cfg: MarketingWhatsappBot, opcion: Opcion): Promise<void> {
+  private async responderOpcion(m: MensajeEntrante, cfg: MarketingWhatsappBot, opcion: Opcion, titulos?: Titulos): Promise<void> {
     const r = respuestaDe(opcion, this.enlaces(), await this.precios());
     // Las tarjetas son de Instagram: en WhatsApp alcanza con el texto de al lado, que ya trae los enlaces.
     const textos = r.piezas.flatMap((p) => ('texto' in p ? [p.texto] : []));
     if (r.derivar) return this.derivar(m, cfg, MOTIVO_PIDIO_PERSONA, textos);
-    return this.enviarBloques(m, textos, r.siguientes);
+    return this.enviarBloques(m, textos, r.siguientes, { titulos });
   }
 
   /** Varios mensajes cortos con "escribiendo…" antes de cada uno; los botones van en el último. */
-  private async enviarBloques(m: MensajeEntrante, textos: string[], siguientes: Opcion[], o: { primeroYa?: boolean } = {}): Promise<void> {
+  private async enviarBloques(m: MensajeEntrante, textos: string[], siguientes: Opcion[], o: { primeroYa?: boolean; titulos?: Titulos } = {}): Promise<void> {
     for (let i = 0; i < textos.length; i++) {
       if (i > 0 || !o.primeroYa) {
         await this.mostrarEscribiendo(m);
         await dormir(pausaDeEscritura(textos[i], this.config));
       }
-      await this.enviarTexto(m, textos[i], i === textos.length - 1 ? siguientes : []);
+      await this.enviarTexto(m, textos[i], i === textos.length - 1 ? siguientes : [], o.titulos);
     }
   }
 
@@ -343,6 +386,18 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
       data: { botEstado: 'DEFAULT', botMotivo: null, botCambiadoAt: new Date() },
     });
     return true;
+  }
+
+  /** Un correo a la lista de avisos del super panel. */
+  private async mandarAlEquipo(cfg: MarketingWhatsappBot, asunto: string, html: string): Promise<void> {
+    if (!this.mail) return;
+    for (const correo of cfg.correosAviso) {
+      try {
+        await this.mail.sendCustomEmail(correo, asunto, html);
+      } catch (e) {
+        this.logger.warn(`No se pudo avisar a ${correo}: ${describeError(e)}`);
+      }
+    }
   }
 
   private async avisarAlEquipo(cfg: MarketingWhatsappBot, m: MensajeEntrante, motivo: string): Promise<void> {
@@ -426,12 +481,18 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
    * Un texto y, si hay siguientes, las opciones: hasta 3 van como botones y más de 3 como lista (WhatsApp no deja más
    * de 3 botones). Si WhatsApp no acepta el interactivo, sale el texto solo (que ya nombra las opciones).
    */
-  private async enviarTexto(m: MensajeEntrante, texto: string, siguientes: Opcion[]): Promise<void> {
+  private enviarTexto(m: MensajeEntrante, texto: string, siguientes: Opcion[], titulos?: Titulos): Promise<void> {
+    const t = texto.slice(0, MAX_TEXTO);
+    return this.enviar(m, t, siguientes.length > 0 ? interactivoDe(t, siguientes, titulos) : null);
+  }
+
+  /** Manda un texto, o un interactivo (botones o lista) con ese texto, y lo deja guardado en la charla. */
+  private async enviar(m: MensajeEntrante, texto: string, interactivo: Record<string, unknown> | null): Promise<void> {
     const t = texto.slice(0, MAX_TEXTO);
     let externalId: string;
-    if (siguientes.length > 0) {
+    if (interactivo) {
       try {
-        externalId = await this.whatsapp.enviarInteractivo(m.businessId, m.conversationId, m.waId, interactivoDe(t, siguientes));
+        externalId = await this.whatsapp.enviarInteractivo(m.businessId, m.conversationId, m.waId, interactivo);
       } catch (e) {
         if (e instanceof UnprocessableEntityException) throw e;
         this.logger.warn(`WhatsApp no aceptó las opciones en ${m.conversationId}; va solo el texto: ${describeError(e)}`);
@@ -458,7 +519,7 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
   }
 
   /** La respuesta de la IA, DERIVAR si dijo que no sabe, o null si falló o no dijo nada. */
-  private async preguntarIa(m: MensajeEntrante): Promise<string | typeof DERIVAR | null> {
+  private async preguntarIa(m: MensajeEntrante, altaPorChat?: { dias: number }): Promise<string | typeof DERIVAR | null> {
     const previos = await this.prisma.message.findMany({
       where: { conversationId: m.conversationId, conversation: { businessId: m.businessId }, channel: 'WHATSAPP' },
       orderBy: { createdAt: 'desc' },
@@ -471,7 +532,7 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     const corte = AbortSignal.timeout(ESPERA_IA_MS);
     let texto = '';
     try {
-      const sistema = promptDeVentas(this.enlaces(), await this.precios(), 'WhatsApp');
+      const sistema = promptDeVentas(this.enlaces(), await this.precios(), 'WhatsApp', altaPorChat);
       for await (const ev of this.llm.streamChat({ messages: [{ role: 'system', content: sistema }, ...historial], signal: corte })) {
         if (ev.type === 'text') texto += ev.chunk;
       }
@@ -500,19 +561,23 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
   }
 }
 
+/** Títulos propios de WhatsApp para algunas opciones (ej. "Crear mi tienda" en vez de "Empezar ahora"). */
+type Titulos = Partial<Record<Opcion, string>>;
+
 /** El mensaje interactivo de WhatsApp para un texto con opciones: botones (hasta 3) o lista. */
-export function interactivoDe(texto: string, opciones: Opcion[]): Record<string, unknown> {
+export function interactivoDe(texto: string, opciones: Opcion[], titulos?: Titulos): Record<string, unknown> {
   const cuerpo = { text: texto.slice(0, 1024) };
+  const titulo = (o: Opcion) => titulos?.[o] ?? TITULO_OPCION[o];
   if (opciones.length <= 3) {
     return {
       type: 'button',
       body: cuerpo,
-      action: { buttons: opciones.map((o) => ({ type: 'reply', reply: { id: o, title: TITULO_OPCION[o].slice(0, 20) } })) },
+      action: { buttons: opciones.map((o) => ({ type: 'reply', reply: { id: o, title: titulo(o).slice(0, 20) } })) },
     };
   }
   return {
     type: 'list',
     body: cuerpo,
-    action: { button: 'Ver opciones', sections: [{ title: 'Órbita', rows: opciones.slice(0, 10).map((o) => ({ id: o, title: TITULO_OPCION[o].slice(0, 24) })) }] },
+    action: { button: 'Ver opciones', sections: [{ title: 'Órbita', rows: opciones.slice(0, 10).map((o) => ({ id: o, title: titulo(o).slice(0, 24) })) }] },
   };
 }

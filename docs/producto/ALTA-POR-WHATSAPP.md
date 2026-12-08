@@ -1,0 +1,303 @@
+# Alta de tiendas por WhatsApp
+
+> Plan por etapas. Estado: **Etapa 1 hecha** (08/12/2026), **apagada** hasta prenderla en Superadmin → Marketing →
+> WhatsApp → «Crear tiendas por WhatsApp». La Etapa 2 (aviso de fin de prueba y cobro) tiene que salir antes de que
+> venzan las primeras pruebas: 25 días después de prenderla.
+> Rama de trabajo: `feat/alta-whatsapp`.
+>
+> Dónde está la Etapa 1: `apps/api/src/marketing/whatsapp-ventas/alta/` (charla, textos y rubros),
+> `SubscriptionsService.crearNegocioDePrueba` (tienda + prueba), `AuthService.crearAccesoPorWhatsapp` (link para elegir
+> la contraseña), migración `20261208130000_alta_por_whatsapp`, variables `ALTA_WHATSAPP_DIAS_PRUEBA` y
+> `ALTA_WHATSAPP_TOPE_DIARIO` (`deploy/env-vars.yaml`). Tests: `test/unit/alta-whatsapp.unit-spec.ts` y
+> `test/subscriptions-prueba-gratis.unit-spec.ts`.
+>
+> Antes de la Etapa 3: la rama `feat/kit-difusion` (sin publicar) trae las migraciones
+> `whatsapp_numeros_del_dueno` y `whatsapp_dueno_carga_de_productos`, ya aplicadas en dev. Mirar qué hacen antes de
+> diseñar la vinculación del número del dueño, para no duplicarlo.
+
+## La idea
+
+El alta web pide muchos pasos y mucha gente abandona antes de terminar. La propuesta es que alcance con escribirle al
+**WhatsApp de la empresa** y que **Orbi cree la tienda en la charla**: unas pocas preguntas, casi todas con botones, y
+al final la tienda queda publicada con su link.
+
+- La tienda se crea **antes de cobrar**: el dueño tiene **25 días gratis** para verla y usarla.
+- **Desde el primer mensaje** se le dice que tiene 25 días gratis y cuánto va a pagar después. Si hay una campaña
+  activa, se le muestra el precio de la campaña.
+- Al terminar la prueba le llega por WhatsApp el **link de pago**, el de Mercado Pago que funciona con cualquier cuenta.
+- Más adelante: **cargar productos con una foto** y **editar precios y stock por chat**.
+
+## Lo que ya existe y se reutiliza
+
+| Pieza | Dónde está | Para qué sirve acá |
+|---|---|---|
+| Orbi atendiendo el número de la empresa | `apps/api/src/marketing/whatsapp-ventas/` | Ahí entra la opción "Crear mi tienda" y desde ahí se deriva al alta |
+| Mensajes con botones y listas | `interactivoDe()` en `whatsapp-ventas.service.ts` | Cada paso del alta se responde tocando |
+| Creación del negocio | `OnboardingService.registerBusiness` / `updateDraft` / `checkSubdomain` / `suggestSubdomains` / `checkEmail` | Lo mismo que usa el alta web |
+| Alta completa (negocio, configuración, suscripción y publicación) | `SubscriptionsService.confirmAndCreate` | Se separa en una función que usen la web y WhatsApp |
+| Cortesías (gratis por un tiempo, con vencimiento) | `Subscription.origin = COMP`, `CORTESIA_VENTANA_PAGO_DIAS = 3` | La prueba de 25 días es una cortesía con vencimiento |
+| Precio de campaña congelado para una cortesía | `campaignId` / `frozenAmount` / `frozenChargesLeft` + `congelamientoPendiente()` | Al pagar, se cobra el precio de la campaña (como en «Primeros 30») |
+| Precios y campaña vigente | `SubscriptionsService.ofertaPublica()` | Los textos de Orbi salen de ahí, nunca escritos a mano |
+| Link de pago con cualquier cuenta de MP | `activatePlan()` (crea un plan de MP); se confirma por webhook y por el cron (`confirmPlanActivation`) | Se puede mandar por WhatsApp sin que el dueño entre al panel |
+| Links para elegir la contraseña | `password_reset_tokens` + `/restablecer-contrasena` | Primer ingreso al panel sin escribir la contraseña en el chat |
+| Plantillas de WhatsApp creadas por la API | `asegurarPlantillaRecordatorio()` / `enviarPlantilla()` | Avisos fuera de la ventana de 24 h (fin de la prueba) |
+| Fotos que llegan por WhatsApp | `descargarImagen()` en `whatsapp.service.ts` | Etapa 3 |
+| Escaneo de productos con IA | `ProductAiService.scanProductImage()` | Etapa 3 |
+| Acciones de Orbi sobre productos | `apps/api/src/orbi/tools/` + `permisos-orbi.ts` | Etapa 4 |
+
+**Diferencias con el alta web que hay que tener en cuenta:**
+- El alta web **cobra el primer mes al empezar**: el negocio se crea recién cuando Mercado Pago confirma el pago. Por
+  WhatsApp se crea primero y se cobra a los 25 días. Hay que decidir si la web también pasa a 25 días gratis
+  (decisión D5).
+- La aceptación de los Términos **no se guarda hoy en ningún lado**: en la web es solo un tilde. Por WhatsApp se
+  guarda con fecha, versión y número.
+- La cuenta del dueño **exige email** (`Member.email` es obligatorio): el email se pide en la charla.
+- Los rubros de tienda son **28** (`subrubrosTienda.ts`) y una lista de WhatsApp acepta hasta 10 filas, así que el
+  rubro se pide en texto libre y la IA lo traduce.
+
+---
+
+## Etapa 0: medir el alta web (chica, antes o en paralelo)
+
+**Objetivo:** saber en qué paso se cae hoy el alta web, para comparar después con WhatsApp.
+
+- Revisar los eventos que ya se registran (`track('checkout_start', …)` y los de cada paso) y armar el embudo por
+  paso: módulo → qué vendés → negocio → ubicación → cuenta → pago → pago confirmado.
+- Si falta algún evento, sumarlo. No hace falta cambiar ninguna pantalla.
+
+**Terminado cuando:** hay un número por paso de las últimas semanas. Si la gente se cae en el **pago**, WhatsApp con
+prueba gratis ataca justo eso. Si se cae antes, también ayuda, porque la charla es más corta.
+
+---
+
+## Etapa 1: crear la tienda por WhatsApp (el núcleo)
+
+### La charla, paso a paso
+
+Para cada paso: lo que manda Orbi, lo que puede contestar la persona (botones o texto) y qué pasa con la respuesta.
+
+**0. Cómo se arranca.** En el menú del bot de ventas se suma el botón **"Crear mi tienda"**, y la IA lo ofrece
+cuando alguien escribe cosas como "quiero abrir mi tienda" o "¿cómo me registro?".
+
+**1. Presentación con las condiciones.** Orbi explica que en 2 minutos arma la tienda y la deja publicada, que son
+**25 días gratis**, sin tarjeta, y cuánto sale después. Si hay campaña, la nombra con su precio, por cuántos meses y
+que los lugares son limitados.
+- Botones: "Empezar" / "Tengo dudas".
+- "Tengo dudas" vuelve al bot de ventas de siempre.
+
+**2. Nombre del negocio.** "¿Cómo se llama tu negocio?"
+- Responde con texto libre.
+- Orbi valida el largo, chequea las palabras prohibidas y propone el link con `suggestSubdomains` + `checkSubdomain`.
+
+**3. Link de la tienda.** "Tu tienda va a estar en `nombre.orbita.site`. ¿Te gusta?"
+- Botones: "Sí" / "Quiero otro".
+- Si elige otro, lo escribe y Orbi lo valida con `checkSubdomain`.
+
+**4. Qué vende.** "¿Qué vendés? Contámelo como quieras."
+- Responde con texto libre ("ropa de mujer y accesorios").
+- La IA lo traduce a 1 a 3 rubros de la lista cerrada de `subrubrosTienda.ts` y Orbi pide confirmación con botones:
+  "Sí" / "Elegir de la lista".
+- "Elegir de la lista" muestra los 9 rubros más comunes más "Otro". "Otro" queda como "De todo un poco".
+
+**5. Cómo vende.** "¿Querés que te compren con carrito y pago online, o solo mostrar los productos y que te
+consulten?"
+- Botones: "Carrito y pago" / "Solo catálogo".
+- Se guarda como `mode` FULL o SHOWCASE. Ver la decisión D3.
+
+**6. Email.** "¿A qué email te mandamos los avisos de tu cuenta?"
+- Responde con texto libre.
+- Se valida el formato y `checkEmail`. Si ya tiene cuenta, se le pasa el link para entrar y se corta acá.
+
+**7. Términos.** "Para crearla tenés que aceptar los Términos y la Privacidad: orbita.site/terminos ·
+orbita.site/privacidad"
+- Botones: "Acepto" / "Ahora no".
+- Se guarda la fecha, la versión de los Términos y el número.
+
+**8. Creación.** "Creando tu tienda…" (indicador de "escribiendo").
+- Se crea el negocio, la suscripción de prueba y se publica la tienda (detalle abajo).
+
+**9. Listo.** "¡Listo! Tu tienda ya está online: {link}. Entrá a tu panel y elegí tu contraseña: {link de un solo uso}.
+Tenés 25 días gratis, hasta el {fecha}. Después sale {precio}/mes {si hay campaña: "por {n} meses, precio de
+lanzamiento"}."
+- Botones: "Cómo cargo productos" / "Tengo dudas".
+
+**Reglas de la charla:**
+- **Los pasos fijos van con botones; la IA se usa solo para el nombre y para traducir "qué vendés" a rubros.** Así
+  baja el costo y se evitan malentendidos.
+- **Se puede retomar:** el estado se guarda en la base. Si vuelve a escribir dentro de la ventana de 24 h, sigue
+  donde quedó.
+- **Se puede cancelar en cualquier paso** con "cancelar" o "salir".
+- **Nada de contraseñas en el chat.** El primer ingreso es con un link de un solo uso de `password_reset_tokens`
+  (vencimiento de 72 h, a decidir), que lleva a `/restablecer-contrasena` en el subdominio de la tienda.
+- **Lo que no se pregunta** (logo, dirección, medios de pago, horarios) se completa después en el panel. El tutorial
+  de primeros pasos ya guía eso.
+- **Si en algún paso no entiende dos veces seguidas**, pasa a una persona (`derivar()`, como hoy).
+
+### Backend
+
+1. **Tabla nueva `AltaWhatsapp`** (migración aditiva con RLS, como `marketing_whatsapp_bots`): `id`, `waId`,
+   `conversationId`, `paso`, `datos` (Json: nombre, subdominio, rubros, modo, email), `terminosAceptadosAt`,
+   `terminosVersion`, `estado` (EN_CURSO / CREADA / CANCELADA / ABANDONADA), `businessId?`, `memberId?`, `createdAt`,
+   `updatedAt`, `creadaAt?`. Índice por `waId`.
+2. **`AltaWhatsappService`** (`apps/api/src/marketing/whatsapp-ventas/alta/`): una máquina de estados, un método por
+   paso, con validaciones y textos en un archivo aparte (`textos.ts`) para poder ajustar el tono sin tocar la lógica.
+3. **Ruteo.** En `WhatsappVentasService.atenderCliente`, si ese `waId` tiene un alta `EN_CURSO`, el mensaje lo atiende
+   `AltaWhatsappService`. Si no, lo atiende el bot de siempre, que ahora suma el botón "Crear mi tienda".
+4. **Una sola forma de crear negocios.** Se extrae de `confirmAndCreate` una función `crearNegocioDesdeAlta(cuenta,
+   wizard, suscripcion)` (registerBusiness → updateDraft → updateConfig → suscripción → syncAddonAvanzado → publish).
+   La usan el alta web paga, el alta web gratis (código del 100%) y WhatsApp. Es el cambio más delicado de la etapa:
+   la cubren los tests actuales de `confirmAndCreate` más tests nuevos.
+5. **Prueba gratis.** `crearPruebaGratis(businessId, { dias: 25 })`: suscripción `origin: COMP`, `planActive: true`,
+   `plan: 'mensual'` (o el que se decida en D2), `currentPeriodEnd = hoy + 25 días`. Si hay campaña pública vigente:
+   `campaignId`, `frozenAmount` y `frozenChargesLeft = months`, igual que se cargó a mano para «Primeros 30». El lugar
+   de la campaña se ocupa según la decisión D1. Los días de prueba van en `deploy/env-vars.yaml`
+   (`ALTA_WHATSAPP_DIAS_PRUEBA=25`), no en el código.
+6. **Cuenta sin contraseña elegida.** `registerBusiness` exige una contraseña de al menos 8 caracteres. Se le pasa el
+   hash de una contraseña aleatoria que nadie conoce (`passwordHashPrevio`, que ya existe para esto) y el dueño
+   elige la suya con el link del paso 9.
+7. **Frenos contra el abuso:**
+   - una prueba por número de WhatsApp y una por email;
+   - un tope global de altas por día (`ALTA_WHATSAPP_TOPE_DIARIO`, por ejemplo 30) que, al llegar, deriva a una
+     persona;
+   - nombres con palabras prohibidas rechazados;
+   - las tiendas nuevas pasan por la misma moderación del directorio que hoy.
+8. **Aviso al equipo:** un mail a `correosAviso` (los mismos del bot) con "Se creó {tienda} por WhatsApp".
+9. **Textos de los mails de cortesía.** Hoy dicen "Tu período de cortesía". Para una prueba gratis tienen que decir
+   "Tu prueba gratis" (`notifications.service.ts`). Se distingue porque el negocio tiene un `AltaWhatsapp` con estado
+   CREADA, o con un campo nuevo `Subscription.esPrueba` si conviene que sirva también para la web.
+
+### Panel y superadmin
+
+- **Superadmin → Negocios:** una marca "Alta por WhatsApp" y el día en que vence la prueba.
+- **Superadmin → Marketing → WhatsApp:** un contador de altas iniciadas, creadas, canceladas y pagadas en los
+  últimos 7 o 30 días.
+- **Panel del dueño → Suscripción:** "Prueba gratis hasta el {fecha}" y lo que va a pagar después. Si se toca esa
+  pantalla hay que actualizar el manual (`contenido.ts` + `pnpm manual:generar`); recordar que cambiar el manual de
+  Suscripción obliga a regrabar `orbi-turno-grabado`.
+
+### Tests
+
+- Unitarios: la máquina de estados (cada paso, retomar, cancelar, errores), `crearPruebaGratis` con y sin campaña,
+  la regla de una prueba por número y por email, y el tope diario.
+- Los tests guardianes de siempre: `aislamiento-consultas` (toda consulta filtra por negocio o lleva su justificación)
+  y `platform.rol-marketing` (si se suma un controlador).
+- Un e2e contra **dev**: alta completa → negocio publicado → suscripción COMP a 25 días.
+
+**Terminado cuando:** desde un número de prueba se crea una tienda de punta a punta en dev y en producción, aparece en
+el superadmin y el dueño entra al panel con el link.
+
+---
+
+## Etapa 2: fin de la prueba y cobro (mediana)
+
+**Objetivo:** que pagar sea tan fácil como fue crear la tienda.
+
+1. **Plantilla de WhatsApp** en el número de la empresa (categoría UTILITY, español). Algo como "Hola {{1}}, tu prueba
+   de Órbita vence el {{2}}. Para que {{3}} siga online, activá tu plan acá:", con un botón al link. Se crea por la
+   API como las de recordatorio y la aprueba Meta.
+2. **Avisos desde el cron nocturno existente** (sin sumar jobs a Cloud Scheduler):
+   - **3 días antes** (coincide con `CORTESIA_VENTANA_PAGO_DIAS`, desde cuando `activatePlan` ya permite pagar):
+     plantilla con el link de pago.
+   - **El último día:** recordatorio.
+   - **Al vencer:** la tienda pasa a pausa (lo que ya hace hoy una cortesía vencida) y se avisa "Tu tienda quedó en
+     pausa; no se borró nada; activala cuando quieras".
+3. **Link de pago que no vence.** El plan de MP se genera en el momento. Se manda un link propio
+   (`orbita.site/activar/{token}`) que al abrirlo llama a `activatePlan` y redirige a Mercado Pago. Así el link
+   funciona aunque lo abran días después. La confirmación ya está resuelta (webhook + cron + `confirmPlanActivation`).
+4. **Si escribe dentro de la ventana de 24 h:** "quiero pagar" o "¿cuánto debo?" lo atiende Orbi con texto común y el
+   mismo link, sin plantilla.
+5. **Elegir Avanzado:** un botón "Quiero el plan Avanzado" usa `changePlan` antes de generar el link.
+6. **Charla abandonada:** si alguien deja el alta por la mitad, a las ~20 h (todavía dentro de la ventana, sin
+   plantilla) Orbi manda un solo mensaje: "¿Seguimos con tu tienda? Te faltaba {paso}".
+
+**Terminado cuando:** una prueba que vence en dev recibe los avisos, paga con el link y queda ACTIVE con el precio de
+campaña.
+
+---
+
+## Etapa 3: cargar productos con una foto (mediana o grande)
+
+**Objetivo:** que el dueño mande una foto y un texto ("remera negra 15000, talles S M L") y el producto quede cargado.
+
+1. **Vincular el número del dueño con su negocio.**
+   - Los que se dieron de alta por WhatsApp ya quedan vinculados.
+   - Los de la web lo hacen desde el panel con "Vincular mi WhatsApp": el panel muestra un código de 6 dígitos y el
+     dueño se lo manda al número de Órbita, lo que prueba que el número es suyo.
+   - Tabla `DuenoWhatsapp`: `waId` único, `memberId`, `businessId`, `verificadoAt`, `desvinculadoAt?`.
+2. **Ruteo:** si el número es de un dueño vinculado, el mensaje no lo atiende el bot de ventas sino un servicio nuevo,
+   `OrbiDuenoService`.
+3. **Las fotos tienen que llegar a Orbi.** Hoy `MensajeEntrante` solo trae texto (`esTexto: false` para imágenes).
+   Hay que sumar `imagen` (id de Meta o URL ya guardada por `descargarImagen`).
+4. **Del mensaje al producto:**
+   - foto → `scanProductImage` (nombre, categoría, descripción);
+   - la IA saca del texto el precio, las variantes y el stock;
+   - se crea el producto **en borrador** y Orbi muestra el resumen con botones "Publicar" / "Cambiar algo" /
+     "Descartar".
+5. **Fondo:** se ofrece sacarlo si el plan lo incluye (hoy es parte de Avanzado; ver D2 para la prueba).
+6. **Costos:** cada foto consume el cupo de Orbi del negocio (`orbi/cupo/`). Si se agota, Orbi lo dice y manda a
+   cargar desde el panel.
+
+**Terminado cuando:** un dueño vinculado manda 3 fotos y las 3 quedan publicadas en su tienda sin entrar al panel.
+
+---
+
+## Etapa 4: editar la tienda desde el chat (mediana)
+
+**Objetivo:** "subí 10% todo lo de remeras", "no tengo más la campera azul", "¿cuánto vendí hoy?".
+
+1. `OrbiDuenoService` usa **las mismas herramientas de Orbi del panel** (`orbi/tools/`): buscar producto, cambiar
+   precio, cambiar stock, pausar o publicar, ajustar precios por categoría, y consultas de ventas y pedidos. Se
+   aplican los mismos permisos (`permisos-orbi.ts`) según el rol del miembro.
+2. **Toda escritura pide confirmación con botones** y muestra el antes y el después. Las acciones masivas muestran
+   cuántos productos tocan.
+3. **Queda registrado** en el historial de cambios con origen "WhatsApp".
+4. **Más adelante:** aviso de pedido nuevo por WhatsApp al dueño (requiere otra plantilla).
+
+**Terminado cuando:** las cuatro frases de ejemplo funcionan de punta a punta con confirmación y quedan en el
+historial.
+
+---
+
+## Decisiones a tomar antes de empezar
+
+| # | Pregunta | Recomendación |
+|---|---|---|
+| D1 | ¿El lugar de la campaña se ocupa al **crear** la tienda o al **pagar**? | **Al pagar.** Los lugares son pocos y una prueba que no paga no debería gastar uno. El mensaje del paso 1 aclara "mientras queden lugares" |
+| D2 | ¿Con qué plan es la prueba: Base o Avanzado? | **Avanzado**, para que vea todo (plantillas, juegos, fotos sin fondo, escaneo con IA). Al pagar, el link es de Base con un botón para elegir Avanzado |
+| D3 | ¿Se pregunta "carrito o catálogo" y cómo cobra? | Preguntar carrito o catálogo (un botón). **Los medios de pago se cargan en el panel**: si eligió carrito, Orbi avisa que falta conectarlos y la tienda arranca con "a coordinar por WhatsApp" hasta que los cargue |
+| D4 | ¿Cuánto dura el link para elegir la contraseña? | 72 h, y desde el chat se puede pedir uno nuevo ("mandame el link del panel") |
+| D5 | ¿El alta web también pasa a 25 días gratis? | Primero medir WhatsApp 2 a 4 semanas y comparar. Si funciona, pasar la web al mismo modelo (es reutilizar `crearPruebaGratis`) |
+| D6 | ¿Una prueba por número y por email, para siempre? | Sí, y que el superadmin pueda dar otra a mano |
+
+## Riesgos
+
+- **Tiendas basura o spam:** se controla con los frenos del punto 7 de la Etapa 1 y la moderación del directorio.
+  Una prueba sin pagar se pausa sola al día 25.
+- **Reputación del número de la empresa:** Orbi solo escribe en charlas que empezó la persona, y fuera de la ventana
+  de 24 h usa únicamente plantillas UTILITY. Nada de mensajes masivos.
+- **Costo de IA:** los pasos fijos van con botones; la IA se usa en 2 pasos de la Etapa 1. En las Etapas 3 y 4 vale
+  el cupo de Orbi de cada negocio.
+- **Plantillas de Meta:** la aprobación puede tardar o rechazarse. Si se demora, la Etapa 2 manda los avisos por mail
+  (ya existen) mientras tanto.
+- **Repo público:** en el código no van precios ni condiciones comerciales escritas a mano; todo sale de
+  `ofertaPublica()` y de la campaña en la base.
+
+## Cómo sabemos si funciona
+
+- De las charlas que tocan "Crear mi tienda", **qué porcentaje termina con la tienda creada** (comparar con el embudo
+  web de la Etapa 0).
+- De las pruebas que vencen, **qué porcentaje paga**.
+- **Tiempo** desde el primer mensaje hasta la tienda online (objetivo: menos de 3 minutos).
+- De los dueños de WhatsApp, **cuántos cargan al menos un producto** en la primera semana.
+
+## Orden de trabajo y publicación
+
+1. Etapa 0 (si hay datos) y las decisiones D1 a D6.
+2. Etapa 1 completa, en dev. Se prueba con un número de prueba y después se publica siguiendo `CLAUDE.md` (migración
+   en dev → `main` → CI verde → migración en producción → `deploy.sh`).
+3. Etapa 2, publicada antes de que venza la primera prueba real, o sea dentro de los 22 días siguientes al lanzamiento
+   de la Etapa 1.
+4. Etapas 3 y 4, cuando la 1 y la 2 estén andando con dueños reales.
+
+Si se tocan pantallas del panel, actualizar el manual de Orbi. Si se tocan el bot o el conector, actualizar
+`docs/marketing/FLUJO-PROSPECCION-Y-VIDEOS.md` solo si cambia algo de lo que ahí se describe.

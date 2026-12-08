@@ -116,6 +116,7 @@ model Business {
   marketingInstagramBot MarketingInstagramBot?
   marketingInstagramComentarios MarketingInstagramComentario[]
   marketingWhatsappBot MarketingWhatsappBot?
+  altasWhatsapp        AltaWhatsapp[]
   discounts            Discount[]
   discountRedemptions  DiscountRedemption[]
   returns              Return[]
@@ -786,6 +787,8 @@ model PasswordResetToken {
   attempts   Int       @default(0) // intentos fallidos de verificación — lockea el código tras MAX_CODE_ATTEMPTS
   expiresAt  DateTime  @map("expires_at")
   usedAt     DateTime? @map("used_at")
+  // Mandado por WhatsApp (alta por WhatsApp), no por mail: usarlo NO prueba que el email sea suyo.
+  porWhatsapp Boolean  @default(false) @map("por_whatsapp")
   createdAt  DateTime  @default(now()) @map("created_at")
 
   business Business? @relation(fields: [businessId], references: [id])
@@ -2001,12 +2004,48 @@ model MarketingWhatsappBot {
   socios       Json     @default("[]")
   // El número (phone_number_id) con el que se prendió: si el negocio conecta otro, el bot no lo atiende.
   numero       String?
+  // Crear tiendas por WhatsApp (marketing/whatsapp-ventas/alta): apagado hasta que se prenda desde el super panel.
+  altaActiva   Boolean  @default(false) @map("alta_activa")
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
 
   business Business @relation(fields: [businessId], references: [id])
 
   @@map("marketing_whatsapp_bots")
+}
+
+// Una tienda que alguien crea charlando con Orbi en el WhatsApp de la empresa (marketing/whatsapp-ventas/alta). La
+// fila es del negocio de la EMPRESA (businessId), que es donde está la charla; la tienda que se crea queda en tiendaId
+// (sin FK a propósito: es otro negocio, y si se borra la fila sigue sirviendo de registro). Guarda en qué paso va, lo
+// que contestó y cuándo aceptó los Términos (en la web es solo un tilde: acá queda la prueba).
+model AltaWhatsapp {
+  id                  String          @id @default(uuid())
+  businessId          String          @map("business_id")
+  waId                String          @map("wa_id") // el número, como lo manda WhatsApp
+  conversationId      String          @map("conversation_id")
+  estado              AltaWhatsappEstado @default(EN_CURSO)
+  paso                String
+  // { nombre, subdominio, rubros, modo, email, fallos }
+  datos               Json            @default("{}")
+  terminosAceptadosAt DateTime?       @map("terminos_aceptados_at")
+  terminosVersion     String?         @map("terminos_version")
+  tiendaId            String?         @map("tienda_id")
+  creadaAt            DateTime?       @map("creada_at")
+  createdAt           DateTime        @default(now()) @map("created_at")
+  updatedAt           DateTime        @updatedAt @map("updated_at")
+
+  business Business @relation(fields: [businessId], references: [id])
+
+  @@index([businessId, waId])
+  @@index([businessId, estado, creadaAt])
+  @@map("altas_whatsapp")
+}
+
+enum AltaWhatsappEstado {
+  EN_CURSO
+  CREADA
+  CANCELADA
+  ABANDONADA
 }
 
 // Comentarios a los que el bot de ventas ya les mandó el mensaje privado. commentId único: Meta reintenta el aviso y
@@ -2202,6 +2241,11 @@ model Subscription {
   campaignId        String?  @map("campaign_id")
   frozenAmount      Decimal? @map("frozen_amount") @db.Decimal(12, 2)
   frozenChargesLeft Int      @default(0) @map("frozen_charges_left")
+
+  // Prueba gratis (alta por WhatsApp, 2026-12): una cortesía (origin COMP) que vence sola a los N días y que el dueño
+  // activa pagando. Sin campaña al crearse: el lugar de una campaña se ocupa recién al pagar (ver activatePlan y
+  // confirmPlanActivation). Queda en true después de pagar, como marca de por dónde entró.
+  esPrueba Boolean @default(false) @map("es_prueba")
 
   // Licencia cedida (solo si origin = comp)
   grantedBy   String? @map("granted_by") // FK → platform_admins (qué admin la otorgó)

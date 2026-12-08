@@ -121,3 +121,7 @@ INSTAGRAM_NEGOCIOS_HABILITADOS: "negocio"
 # Conectarse desde Difusión pide también el permiso de publicar (kit de difusión). Si la app sale a producción
 # con ese permiso SIN aprobar, descomentar esta línea: de lo contrario el login falla para los clientes reales.
 # INSTAGRAM_PEDIR_PUBLICAR: "false"
+# Alta de tiendas por WhatsApp (docs/producto/ALTA-POR-WHATSAPP.md): dias de prueba gratis y tope de tiendas
+# creadas por dia (freno contra abuso; al llegar, la charla pasa al equipo). Se prende desde Superadmin -> Marketing.
+ALTA_WHATSAPP_DIAS_PRUEBA: "25"
+ALTA_WHATSAPP_TOPE_DIARIO: "30"

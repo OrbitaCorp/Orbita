@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsBoolean, IsEmail, IsString, Matches, MaxLength, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsOptional, IsEmail, IsString, Matches, MaxLength, ValidateNested } from 'class-validator';
 
 export class SocioDto {
   @IsString() @MaxLength(60)
@@ -14,6 +14,8 @@ export class SocioDto {
 export class GuardarWhatsappVentasDto {
   @IsBoolean() activo!: boolean;
   @IsBoolean() usarIa!: boolean;
+  /** Crear tiendas por WhatsApp (alta/alta-whatsapp.service.ts). Opcional para no romper a quien no lo manda. */
+  @IsOptional() @IsBoolean() altaActiva?: boolean;
 
   @IsArray() @ArrayMaxSize(10) @IsEmail({}, { each: true, message: 'Uno de los correos no es válido' })
   correosAviso!: string[];

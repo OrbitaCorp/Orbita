@@ -1,0 +1,174 @@
+import { SubscriptionsService } from '../src/subscriptions/subscriptions.service';
+
+// Prueba gratis del alta por WhatsApp (docs/producto/ALTA-POR-WHATSAPP.md): la tienda se crea sin cobrar, como una
+// cortesía marcada `esPrueba`, con Avanzado durante la prueba y Base al activar (D2). El lugar de la campaña se ocupa
+// recién al pagar (D1): estos tests fijan que crear no gasta un lugar y que pagar sí, al precio congelado.
+
+const LISTA_BASE = 16500;
+
+const campania = (extra: Record<string, unknown> = {}) => ({
+  id: 'camp-1', name: 'Primeros 30', code: null, isActive: true, priceBase: 10000, priceAdvanced: 13000, months: 3,
+  maxSlots: 30, usedSlots: 4, showCounter: true, startsAt: null, endsAt: null, createdAt: new Date('2026-10-01'), ...extra,
+});
+
+function armar() {
+  const prisma: any = {
+    priceCampaign: {
+      findUnique: jest.fn().mockResolvedValue(null),
+      findMany: jest.fn().mockResolvedValue([]),
+      update: jest.fn().mockResolvedValue({}),
+    },
+    platformDiscountCode: { findUnique: jest.fn().mockResolvedValue(null) },
+    subscription: {
+      findUnique: jest.fn(),
+      create: jest.fn().mockResolvedValue({}),
+      update: jest.fn().mockResolvedValue({}),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+    },
+    subscriptionActivationDiscount: {
+      findUnique: jest.fn().mockResolvedValue(null),
+      findFirst: jest.fn(),
+      create: jest.fn().mockImplementation(({ data }: any) => Promise.resolve({ id: 'd1', ...data })),
+      update: jest.fn().mockImplementation(({ where, data }: any) => Promise.resolve({ id: where.id, ...data })),
+      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
+    subscriptionPlanCheckout: {
+      create: jest.fn().mockImplementation(({ data }: any) => Promise.resolve({ id: 'chk-1', ...data })),
+      findMany: jest.fn().mockResolvedValue([]),
+      findUnique: jest.fn().mockResolvedValue(null),
+      update: jest.fn().mockResolvedValue({}),
+      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
+    member: { findFirst: jest.fn().mockResolvedValue({ email: 'lu@x.com' }) },
+    business: { findUnique: jest.fn().mockResolvedValue({ subdomain: 'ropalucia' }) },
+  };
+  const cfg: any = { get: jest.fn((k: string) => ({ MP_ACCESS_TOKEN: 'tok', FRONTEND_URL: 'https://orbita.site' } as Record<string, string>)[k]) };
+  const onboarding: any = {
+    registerBusiness: jest.fn().mockResolvedValue({ business: { id: 'b1', subdomain: 'auto' }, member: { id: 'm1' }, branch: { id: 'br1' } }),
+    updateDraft: jest.fn().mockResolvedValue({ subdomain: 'ropalucia' }),
+  };
+  const businesses: any = { updateConfig: jest.fn().mockResolvedValue({}), publish: jest.fn().mockResolvedValue({}) };
+  const service = new SubscriptionsService(prisma, cfg, onboarding, businesses, {} as any, {} as any, { sendCustomEmail: jest.fn() } as any);
+  const preapproval = { get: jest.fn(), update: jest.fn().mockResolvedValue({}), create: jest.fn() };
+  const preapprovalPlan = { create: jest.fn().mockResolvedValue({ id: 'PLAN-1', init_point: 'https://mp/debito' }), update: jest.fn().mockResolvedValue({}) };
+  (service as any)._preapproval = preapproval;
+  (service as any)._preapprovalPlan = preapprovalPlan;
+  const addon = jest.spyOn(service as any, 'syncAddonAvanzado').mockResolvedValue(undefined);
+  jest.spyOn(service as any, 'notificarReactivacion').mockResolvedValue(undefined);
+  return { service, prisma, onboarding, businesses, preapproval, preapprovalPlan, addon };
+}
+
+const datos = (extra: Record<string, unknown> = {}) => ({
+  ownerName: 'Lucía', email: 'lu@x.com', businessName: 'Ropa Lucía', subdominio: 'ropalucia', subrubros: ['indumentaria'],
+  modo: 'FULL' as const, whatsapp: '5493757123456', dias: 25, ...extra,
+});
+
+/** Una prueba en sus últimos días (cuando ya se puede activar el plan). */
+const prueba = (extra: Record<string, unknown> = {}) => ({
+  id: 'sub1', businessId: 'b1', origin: 'COMP', esPrueba: true, status: 'ACTIVE', plan: 'mensualAvanzado', nextPlan: 'mensual',
+  planActive: true, mpPreapprovalId: null, campaignId: null, frozenAmount: null, frozenChargesLeft: null,
+  currentPeriodEnd: new Date(Date.now() + 86_400_000), ...extra,
+});
+
+describe('crear la tienda de prueba', () => {
+  it('queda publicada con una cortesía de prueba: Avanzado hasta que vence y Base al activar', async () => {
+    const { service, prisma, onboarding, businesses, addon } = armar();
+    const antes = Date.now();
+    const r = await service.crearNegocioDePrueba(datos());
+
+    expect(r).toMatchObject({ businessId: 'b1', memberId: 'm1', subdomain: 'ropalucia' });
+    const dias = (r.vence.getTime() - antes) / 86_400_000;
+    expect(dias).toBeGreaterThan(24.99);
+    expect(dias).toBeLessThan(25.01);
+    // Nadie conoce la contraseña: es un hash de algo al azar.
+    expect(onboarding.registerBusiness.mock.calls[0][1]).toMatch(/^\$argon2id\$/);
+    expect(onboarding.updateDraft.mock.calls[0][1]).toMatchObject({ industry: 'tienda', subrubros: ['indumentaria'], subdomain: 'ropalucia', mode: 'FULL' });
+    expect(businesses.updateConfig.mock.calls[0][1]).toMatchObject({ email: 'lu@x.com', whatsapp: '5493757123456', acceptsCoordinateLater: true });
+    expect(prisma.subscription.create.mock.calls[0][0].data).toMatchObject({
+      origin: 'COMP', esPrueba: true, plan: 'mensualAvanzado', nextPlan: 'mensual', planActive: true,
+    });
+    expect(Number(prisma.subscription.create.mock.calls[0][0].data.amount)).toBe(0);
+    expect(addon).toHaveBeenCalledWith(prisma, 'b1', 'mensualAvanzado', r.vence);
+    expect(businesses.publish).toHaveBeenCalledWith('b1');
+  });
+
+  it('crear no ocupa un lugar de la campaña aunque haya una vigente', async () => {
+    const { service, prisma } = armar();
+    prisma.priceCampaign.findMany.mockResolvedValue([campania()]);
+    await service.crearNegocioDePrueba(datos());
+    expect(prisma.priceCampaign.update).not.toHaveBeenCalled();
+    expect(prisma.subscription.create.mock.calls[0][0].data.campaignId).toBeUndefined();
+  });
+
+  it('solo catálogo no prende el pago "a coordinar"', async () => {
+    const { service, businesses } = armar();
+    await service.crearNegocioDePrueba(datos({ modo: 'SHOWCASE' }));
+    expect(businesses.updateConfig.mock.calls[0][1].acceptsCoordinateLater).toBeUndefined();
+  });
+
+  it('si el subdominio elegido ya no está, se crea igual con el que asignó el alta y devuelve ese', async () => {
+    const { service, onboarding } = armar();
+    onboarding.updateDraft.mockRejectedValue(new Error('subdominio tomado'));
+    await expect(service.crearNegocioDePrueba(datos())).resolves.toMatchObject({ subdomain: 'auto' });
+  });
+});
+
+describe('pagar al terminar la prueba', () => {
+  it('con campaña vigente, el link sale al precio congelado de Base por todos los meses de la campaña', async () => {
+    const { service, prisma, preapprovalPlan } = armar();
+    prisma.subscription.findUnique.mockResolvedValue(prueba());
+    prisma.priceCampaign.findMany.mockResolvedValue([campania()]);
+
+    await service.activatePlan('b1', 'm1');
+
+    expect(preapprovalPlan.create.mock.calls[0][0].body.auto_recurring.transaction_amount).toBe(10000);
+    const fila = prisma.subscriptionPlanCheckout.create.mock.calls[0][0].data;
+    expect(fila).toMatchObject({ plan: 'mensual', discounted: true, campaignId: 'camp-1', chargesTotal: 3 });
+    // Pedir el link no ocupa el lugar: puede no pagarlo nunca.
+    expect(prisma.priceCampaign.update).not.toHaveBeenCalled();
+  });
+
+  it('sin campaña (o agotada) sale a precio de lista', async () => {
+    const { service, prisma, preapprovalPlan } = armar();
+    prisma.subscription.findUnique.mockResolvedValue(prueba());
+    prisma.priceCampaign.findMany.mockResolvedValue([campania({ usedSlots: 30 })]);
+
+    await service.activatePlan('b1', 'm1');
+
+    expect(preapprovalPlan.create.mock.calls[0][0].body.auto_recurring.transaction_amount).toBe(LISTA_BASE);
+    expect(prisma.subscriptionPlanCheckout.create.mock.calls[0][0].data).toMatchObject({ discounted: false, campaignId: null });
+  });
+
+  it('una cortesía común (no de prueba) no toma la campaña al activar', async () => {
+    const { service, prisma, preapprovalPlan } = armar();
+    prisma.subscription.findUnique.mockResolvedValue(prueba({ esPrueba: false }));
+    prisma.priceCampaign.findMany.mockResolvedValue([campania()]);
+
+    await service.activatePlan('b1', 'm1');
+
+    expect(preapprovalPlan.create.mock.calls[0][0].body.auto_recurring.transaction_amount).toBe(LISTA_BASE);
+  });
+
+  it('al pagar entra a la campaña: guarda el precio congelado, los cobros y ocupa su lugar', async () => {
+    const { service, prisma, preapproval } = armar();
+    preapproval.get.mockResolvedValue({
+      status: 'authorized', preapproval_plan_id: 'PLAN-1',
+      auto_recurring: { transaction_amount: 10000, frequency: 1, frequency_type: 'months', currency_id: 'ARS' },
+    });
+    prisma.subscriptionPlanCheckout.findUnique.mockResolvedValue({
+      id: 'chk-1', businessId: 'b1', mpPlanId: 'PLAN-1', plan: 'mensual', amountList: LISTA_BASE, amountFinal: 10000,
+      discounted: true, codeId: null, campaignId: 'camp-1', chargesTotal: 3, status: 'PENDING', usedAt: null,
+    });
+    prisma.subscription.findUnique.mockResolvedValue(prueba());
+
+    const r = await service.confirmPlanActivation('PRE-1');
+
+    expect(r).toMatchObject({ activated: true, plan: 'mensual' });
+    expect(prisma.subscription.update.mock.calls[0][0].data).toMatchObject({ origin: 'PAID', plan: 'mensual', amount: 10000 });
+    expect(prisma.subscription.update).toHaveBeenCalledWith({
+      where: { id: 'sub1' },
+      data: { campaignId: 'camp-1', frozenAmount: 10000, frozenChargesLeft: 3 },
+    });
+    expect(prisma.priceCampaign.update).toHaveBeenCalledWith({ where: { id: 'camp-1' }, data: { usedSlots: { increment: 1 } } });
+  });
+});
