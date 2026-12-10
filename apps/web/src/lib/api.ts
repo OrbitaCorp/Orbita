@@ -2050,6 +2050,8 @@ export type ApiProductFull = {
     sku: string | null
     price: number
     comparePrice: number | null
+    /** Costo propio de la variante; null = usa el del producto. */
+    cost?: number | null
     isDefault: boolean
     isActive: boolean
     /** false = el negocio (vidriera) dejó el stock en blanco: no se muestra en la tienda. */
@@ -2086,6 +2088,8 @@ export type UpsertProductInput = {
     sku?: string
     price: number
     comparePrice?: number
+    // Costo propio (un talle que se repuso a otro precio). null = usa el del producto; omitido al editar = no cambia.
+    cost?: number | null
     optionValues: string[]
     // En alta es el stock inicial; al editar una variante que ya existe, es el
     // stock al que tiene que quedar (el backend registra el ajuste).

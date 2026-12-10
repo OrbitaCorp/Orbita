@@ -3,18 +3,28 @@
 // avanzado, así los dos muestran el mismo número.
 //
 // Reglas (las mismas que ya tenía el "Valor de inventario" del encabezado):
-// - El costo es UNO por producto y vale para todas sus variantes; el precio de
-//   venta, en cambio, es de cada variante.
-// - Un producto con stock pero sin costo cargado NO entra en ningún total (no se
-//   estima con el precio de venta: mezclaría plata invertida con plata a cobrar)
-//   y se cuenta aparte en `sinCosto` para avisarle al dueño.
+// - El costo de una variante es el suyo propio si lo tiene y, si no, el del
+//   producto (ver costoDeVariante); el precio de venta es de cada variante.
+// - Una variante con stock pero sin costo (ni propio ni del producto) NO entra en
+//   ningún total (no se estima con el precio de venta: mezclaría plata invertida
+//   con plata a cobrar) y su producto se cuenta aparte en `sinCosto` para
+//   avisarle al dueño.
 // - El stock negativo (sobreventa) no resta valor: cuenta como cero.
 
 type Numerico = number | { toString(): string } | null | undefined;
 
 export interface ProductoValorizable {
   cost: Numerico;
-  variants: { price?: Numerico; stock: { quantity: number }[] }[];
+  variants: { price?: Numerico; cost?: Numerico; stock: { quantity: number }[] }[];
+}
+
+/**
+ * El costo que vale para una variante: el suyo si lo tiene (un talle que se
+ * repuso a otro precio) y, si no, el del producto. Null = no hay costo cargado.
+ */
+export function costoDeVariante<T>(costoVariante: T | null | undefined, costoProducto: T | null | undefined): T | null {
+  if (costoVariante !== null && costoVariante !== undefined) return costoVariante;
+  return costoProducto ?? null;
 }
 
 export interface ValorInventario {
@@ -46,15 +56,18 @@ export function valorizarInventario(productos: ProductoValorizable[]): ValorInve
   for (const p of productos) {
     const unidadesPorVariante = p.variants.map((v) => Math.max(0, v.stock.reduce((s, st) => s + st.quantity, 0)));
     if (unidadesPorVariante.every((u) => u === 0)) continue;
-    if (p.cost === null || p.cost === undefined) {
-      sinCosto++;
-      continue;
-    }
-    const costo = aNumero(p.cost);
+    let faltaCosto = false;
     p.variants.forEach((v, i) => {
-      valorCosto += unidadesPorVariante[i] * costo;
+      if (unidadesPorVariante[i] === 0) return;
+      const costo = costoDeVariante(v.cost, p.cost);
+      if (costo === null) {
+        faltaCosto = true;
+        return;
+      }
+      valorCosto += unidadesPorVariante[i] * aNumero(costo);
       valorVenta += unidadesPorVariante[i] * aNumero(v.price);
     });
+    if (faltaCosto) sinCosto++;
   }
 
   return {

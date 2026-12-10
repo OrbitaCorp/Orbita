@@ -17,6 +17,12 @@ describe('renglonesNetosDe', () => {
     expect(r.costo).toBe(1200);
   });
 
+  it('el costo propio de la variante le gana al del producto', () => {
+    const conCostoPropio = { ...item(2, 1000, 600), variant: { cost: costo(700), product: { cost: costo(600) } } };
+    const [r] = renglonesNetosDe({ discountTotal: 0, items: [conCostoPropio] });
+    expect(r.costo).toBe(1400);
+  });
+
   it('reparte el descuento del pedido en proporción al precio de cada ítem', () => {
     const rs = renglonesNetosDe({ discountTotal: 300, items: [item(1, 1000, 500), item(1, 2000, 500)] });
     expect(rs.map((r) => Math.round(r.neto))).toEqual([900, 1800]);

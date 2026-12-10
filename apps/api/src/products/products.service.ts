@@ -284,6 +284,7 @@ export class ProductsService {
               sku: v.sku ?? null,
               price: v.price,
               comparePrice: v.comparePrice ?? null,
+              cost: v.cost ?? null,
               isDefault: isSingleDefault,
               isActive: v.isActive ?? true,
               showStock: porPedido ? false : vidriera ? (v.showStock ?? true) : true,
@@ -498,6 +499,8 @@ export class ProductsService {
               where: { id: v.id },
               data: {
                 sku: v.sku ?? null, price: v.price, comparePrice: v.comparePrice ?? null, isActive: v.isActive ?? true,
+                // Ausente = no se toca (otros callers, como Orbi, no lo mandan); null = vuelve a usar el del producto.
+                ...(v.cost !== undefined ? { cost: v.cost } : {}),
                 // Por pedido = nunca muestra stock; una tienda con checkout normal lo vuelve a mostrar (por si se destildó).
                 ...(porPedido ? { showStock: false } : vidriera ? (v.showStock !== undefined ? { showStock: v.showStock } : {}) : { showStock: true }),
               },
@@ -537,6 +540,7 @@ export class ProductsService {
               sku: v.sku ?? null,
               price: v.price,
               comparePrice: v.comparePrice ?? null,
+              cost: v.cost ?? null,
               isDefault: opciones.length === 0 && dto.variants.length === 1,
               isActive: v.isActive ?? true,
               showStock: porPedido ? false : vidriera ? (v.showStock ?? true) : true,
@@ -605,6 +609,14 @@ export class ProductsService {
       if (v.id && preciosAntes.has(v.id) && preciosAntes.get(v.id) !== Number(v.price)) {
         cambios.push({ field: `variante ${v.sku ?? v.id}: precio`, before: preciosAntes.get(v.id), after: Number(v.price) });
       }
+      const antes = v.id ? existingById.get(v.id) : undefined;
+      if (antes && v.cost !== undefined) {
+        const costoAntes = antes.cost !== null ? Number(antes.cost) : null;
+        const costoDespues = v.cost ?? null;
+        if (costoAntes !== costoDespues) {
+          cambios.push({ field: `variante ${v.sku ?? v.id}: costo`, before: costoAntes, after: costoDespues });
+        }
+      }
     }
     if (cambios.length > 0) {
       await this.audit?.registrar({ businessId, memberId, entityType: 'product', entityId: id, action: 'UPDATE', changes: cambios });
@@ -639,7 +651,7 @@ export class ProductsService {
       select: {
         status: true,
         cost: true,
-        variants: { where: { deletedAt: null, isActive: true }, select: { price: true, stock: { select: { quantity: true } } } },
+        variants: { where: { deletedAt: null, isActive: true }, select: { price: true, cost: true, stock: { select: { quantity: true } } } },
       },
     });
 
@@ -778,6 +790,7 @@ export class ProductsService {
             sku: v.sku ? `${v.sku}-COPIA` : null,
             price: v.price,
             comparePrice: v.comparePrice,
+            cost: v.cost,
             isDefault: v.isDefault,
             isActive: v.isActive,
             showStock: v.showStock,
@@ -1306,6 +1319,8 @@ export class ProductsService {
         sku: v.sku,
         price: Number(v.price),
         comparePrice: v.comparePrice ? Number(v.comparePrice) : null,
+        // Solo el propio: null = usa el del producto (`cost` de arriba).
+        cost: v.cost !== null ? Number(v.cost) : null,
         isDefault: v.isDefault,
         isActive: v.isActive,
         showStock: v.showStock,

@@ -92,6 +92,9 @@ interface FilaVariante {
     id?: string
     sku: string
     precio: string
+    // Costo propio de esta combinación (un talle que se repuso a otro precio).
+    // '' = usa el "Costo" de arriba (se manda null y la base cae al del producto).
+    costo: string
     stock: string
     stockMin: string
     // false = esta combinación no se ofrece (ej. "Azul" no viene en "XL").
@@ -625,6 +628,7 @@ export default function ProductoNuevo({ onVolver, onToast, editarId }: ProductoN
                             id: v.id,
                             sku: v.sku ?? '',
                             precio: String(Math.round(Number(v.price))),
+                            costo: v.cost != null ? String(Math.round(Number(v.cost))) : '',
                             stock: v.showStock === false ? '' : String(v.stock.reduce((s, st) => s + st.quantity, 0)),
                             stockMin: String(v.stock[0]?.stockMin ?? 0),
                             activa: v.isActive,
@@ -721,11 +725,13 @@ export default function ProductoNuevo({ onVolver, onToast, editarId }: ProductoN
                     clave: c.clave,
                     valores: c.valores,
                     sku: `${prod.sku || generarSKU(prod.nombre)}-${sufijo}`,
-                    // Vacíos: el "0" se ve solo como placeholder gris, para escribir el
-                    // número directo sin borrar nada. Vacío vale 0 al guardar y al sumar
-                    // (Number('') || 0; en la vidriera el stock vacío es "sin stock cargado").
                     precio: precioHeredado || prod.precio || '',
-                    stock: '',
+                    // Vacío = el "Costo" de arriba (se ve de placeholder).
+                    costo: '',
+                    // Si cargás un talle es porque tenés al menos uno: arranca en 1 y se
+                    // corrige si son más. En la vidriera no: ahí vacío es "sin stock
+                    // cargado" (no muestra unidades) y es lo que corresponde de entrada.
+                    stock: vidriera ? '' : '1',
                     stockMin: prod.stockMinimo || '0',
                     activa: true,
                 }
@@ -1440,6 +1446,7 @@ export default function ProductoNuevo({ onVolver, onToast, editarId }: ProductoN
                 ...(f.id ? { id: f.id } : {}),
                 sku: f.sku || undefined,
                 price: Number(f.precio) || precio,
+                cost: f.costo !== '' ? Number(f.costo) : null,
                 optionValues: f.valores,
                 ...stockDeLaVariante(f.stock),
                 stockMin: Number(f.stockMin) || 0,
@@ -1763,6 +1770,19 @@ export default function ProductoNuevo({ onVolver, onToast, editarId }: ProductoN
     // no hay filas activas con precio, toma el "Precio" de arriba si es > 0.
     const costoNum = Number(prod.costo)
     const margen = (() => {
+        // Con costos propios por talle: el margen de cada combinación activa con
+        // su precio y su costo (o el de arriba si no tiene), y el rango min–max.
+        if (prod.tieneVariantes && filas.some(f => f.activa && f.costo !== '')) {
+            const pcts = filas
+                .filter(f => f.activa)
+                .map(f => {
+                    const p = Number(f.precio) || Number(prod.precio)
+                    const c = f.costo !== '' ? Number(f.costo) : costoNum
+                    return p > 0 && c > 0 ? Math.round((1 - c / p) * 100) : null
+                })
+                .filter((x): x is number => x !== null)
+            return pcts.length ? { min: Math.min(...pcts), max: Math.max(...pcts) } : null
+        }
         if (!prod.costo || !Number.isFinite(costoNum) || costoNum <= 0) return null
         if (!prod.tieneVariantes) {
             const p = Number(prod.precio)
@@ -2022,7 +2042,7 @@ export default function ProductoNuevo({ onVolver, onToast, editarId }: ProductoN
                 .pn-fondoia:active:not(:disabled) { transform: translateY(0); }
                 .pn-fondoia:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
                 .pn-fondoia:disabled { opacity: .5; cursor: not-allowed; box-shadow: none; }
-                .pn-vgrid   { display: grid; grid-template-columns: minmax(0,1.6fr) 108px 84px 30px; align-items: center; gap: 8px; }
+                .pn-vgrid   { display: grid; grid-template-columns: minmax(0,1.6fr) 108px 108px 84px 30px; align-items: center; gap: 8px; }
                 .pn-vgrid-sku { display: grid; grid-template-columns: minmax(0,1.2fr) minmax(0,1.6fr) 80px; align-items: center; gap: 8px; }
                 @media (max-width: 1080px) {
                     .pn-layout  { grid-template-columns: minmax(0,1fr) !important; }
@@ -2033,7 +2053,7 @@ export default function ProductoNuevo({ onVolver, onToast, editarId }: ProductoN
                     /* Precio y stock lado a lado; la categoría, a lo ancho. */
                     .pn-3col { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
                     .pn-3col > :last-child { grid-column: 1 / -1; }
-                    .pn-vgrid { grid-template-columns: minmax(0,1fr) 92px 64px 28px !important; gap: 6px !important; }
+                    .pn-vgrid { grid-template-columns: minmax(0,1fr) 72px 72px 48px 26px !important; gap: 4px !important; }
                     .pn-vgrid-sku { grid-template-columns: minmax(0,1fr) 88px !important; }
                     .pn-vgrid-sku > :nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
                     /* Celular: la vista previa iba al final de todo, después del botón de guardar —
@@ -2574,7 +2594,7 @@ export default function ProductoNuevo({ onVolver, onToast, editarId }: ProductoN
                                                             <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text)' }}>{combos.length} {combos.length === 1 ? 'combinación' : 'combinaciones'}</span>
                                                             {puedeGrilla ? (
                                                                 <span role="group" aria-label="Qué cargar en las combinaciones" style={{ display: 'inline-flex', gap: 4 }}>
-                                                                    {([['grilla', 'Solo stock'], ['lista', 'Precio y stock']] as const).map(([id, l]) => {
+                                                                    {([['grilla', 'Solo stock'], ['lista', 'Precio, costo y stock']] as const).map(([id, l]) => {
                                                                         const a = vista === id
                                                                         return (
                                                                             <button key={id} type="button" className="ds-hover" aria-pressed={a} onClick={() => setVista(id)} style={{ height: 26, padding: '0 11px', borderRadius: 9999, border: `1px solid ${a ? 'var(--color-primary)' : 'var(--color-border)'}`, background: a ? 'var(--color-primary-bg)' : 'transparent', color: a ? 'var(--color-primary)' : 'var(--color-body)', fontSize: 12, fontWeight: a ? 600 : 500, fontFamily: 'inherit', cursor: 'pointer' }}>
@@ -2584,7 +2604,7 @@ export default function ProductoNuevo({ onVolver, onToast, editarId }: ProductoN
                                                                     })}
                                                                 </span>
                                                             ) : (
-                                                                <span style={{ fontSize: 11.5, color: 'var(--color-muted)' }}>Todas usan el precio de arriba; cambialo en la que cueste distinto.</span>
+                                                                <span style={{ fontSize: 11.5, color: 'var(--color-muted)' }}>Todas usan el precio y el costo de arriba; cambialos en la que sea distinta.</span>
                                                             )}
                                                         </div>
                                                         {vistaGrilla ? (
@@ -2614,18 +2634,19 @@ export default function ProductoNuevo({ onVolver, onToast, editarId }: ProductoN
                                                                     onStock={(clave, valor) => setFilas(prev => prev.map(f => f.clave === clave ? { ...f, stock: valor.replace(/\D/g, '') } : f))}
                                                                 />
                                                                 <div style={{ fontSize: 11.5, color: 'var(--color-muted)', marginTop: 6 }}>
-                                                                    Escribí cuántas unidades tenés de cada combinación. Para cambiar el precio de una o dejar de ofrecerla, elegí &quot;Precio y stock&quot;.
+                                                                    Escribí cuántas unidades tenés de cada combinación. Para cambiar el precio o el costo de una, o dejar de ofrecerla, elegí &quot;Precio, costo y stock&quot;.
                                                                 </div>
                                                             </>
                                                         ) : (
                                                         <>
                                                         <div style={{ background: 'var(--color-bg)', border: '1px solid var(--color-border)', borderRadius: 10, overflow: 'hidden' }}>
                                                             <div className="pn-vgrid" style={{ padding: '0 12px', height: 34, background: 'var(--color-surface)', borderBottom: '1px solid var(--color-border)', fontSize: 11.5, fontWeight: 600, color: 'var(--color-muted)' }}>
-                                                                <span>Variante</span><span>Precio</span><span>Stock</span><span />
+                                                                <span>Variante</span><span>Precio</span><span>Costo</span><span>Stock</span><span />
                                                             </div>
                                                             {filas.length > 1 && (
                                                                 <div className="pn-vgrid" style={{ padding: '6px 12px', borderBottom: '1px solid var(--color-border)', background: 'var(--color-surface)' }}>
                                                                     <span style={{ fontSize: 12, color: 'var(--color-muted)' }}>Todas</span>
+                                                                    <span />
                                                                     <span />
                                                                     <input
                                                                         className="ds-field"
@@ -2650,6 +2671,17 @@ export default function ProductoNuevo({ onVolver, onToast, editarId }: ProductoN
                                                                         onChange={v => setFilas(prev => prev.map((x, j) => j === i ? { ...x, precio: v } : x))}
                                                                         style={{ ...celdaGrande, ...(errorPrecioFila(f) ? { borderColor: 'var(--color-error)' } : {}) }}
                                                                         placeholder="0"
+                                                                        mono
+                                                                    />
+                                                                    {/* Vacío = el costo de arriba, que se ve de placeholder. */}
+                                                                    <InputPrecio
+                                                                        className="ds-field"
+                                                                        value={f.costo}
+                                                                        disabled={!f.activa}
+                                                                        onChange={v => setFilas(prev => prev.map((x, j) => j === i ? { ...x, costo: v } : x))}
+                                                                        style={celdaGrande}
+                                                                        placeholder={prod.costo ? formatMiles(prod.costo) : '—'}
+                                                                        ariaLabel={`Costo de ${f.clave}`}
                                                                         mono
                                                                     />
                                                                     <input
@@ -4261,6 +4293,7 @@ interface InputPrecioProps {
     mono?: boolean
     autoFocus?: boolean
     id?: string
+    ariaLabel?: string
 }
 
 function posicionarCursor(input: HTMLInputElement, nuevoTexto: string, digitosAntes: number) {
@@ -4293,6 +4326,7 @@ function InputPrecio({
     mono,
     autoFocus,
     id,
+    ariaLabel,
 }: InputPrecioProps) {
     const displayValue = formatMiles(value)
 
@@ -4359,6 +4393,7 @@ function InputPrecio({
             onChange={handleChange}
             onKeyDown={handleKeyDown}
             placeholder={placeholder}
+            aria-label={ariaLabel}
             disabled={disabled}
             autoFocus={autoFocus}
             style={{

@@ -4,7 +4,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { soloClientesReales } from '../customers/clientes-visibles';
 import { pickPrimaryImageUrl } from '../common/utils/product-image.util';
 import { diaYHoraArgentina, fechaArgentina, inicioDeDiaArgentina, inicioDeMesArgentina } from '../common/utils/hora-argentina';
-import { redondear2, valorizarInventario } from '../common/utils/inventario';
+import { costoDeVariante, redondear2, valorizarInventario } from '../common/utils/inventario';
 
 const DIA_MS = 24 * 60 * 60 * 1000;
 const SOLO_DIA = /^\d{4}-\d{2}-\d{2}$/;
@@ -39,8 +39,9 @@ const ESTADOS_VENDIDOS: Prisma.EnumOrderStatusFilter = { not: 'CANCELLED' };
 // El ingreso neto es cantidad × precio de lista menos TODOS los descuentos del
 // pedido (los de cada ítem y los del ticket, repartidos en proporción al precio
 // de cada ítem); el envío y los ítems libres (isConcept, sin costo) quedan
-// afuera. El costo es el que el producto tiene HOY (el pedido no guarda un
-// costo congelado) y es null cuando el producto no tiene costo cargado.
+// afuera. El costo es el que la variante tiene HOY (el suyo o, si no tiene, el
+// del producto; el pedido no guarda un costo congelado) y es null cuando no hay
+// costo cargado.
 type OrdenConRenglones = {
   discountTotal: Prisma.Decimal | number;
   items: {
@@ -48,6 +49,7 @@ type OrdenConRenglones = {
     unitPrice: Prisma.Decimal | number;
     isConcept: boolean;
     variant: {
+      cost?: Prisma.Decimal | null;
       product: {
         cost: Prisma.Decimal | null;
         categoryId?: string | null;
@@ -63,7 +65,7 @@ export function renglonesNetosDe(o: OrdenConRenglones) {
   return o.items
     .filter((it) => !it.isConcept)
     .map((it) => {
-      const costoUnitario = it.variant.product.cost;
+      const costoUnitario = costoDeVariante(it.variant.cost, it.variant.product.cost);
       return {
         unidades: it.quantity,
         neto: it.quantity * Number(it.unitPrice) * factor,
@@ -110,21 +112,24 @@ export class ReportsService {
         quantity: true,
         unitPrice: true,
         discountAmount: true,
-        // El costo vive en el producto (uno solo para todas sus variantes). OJO:
+        // El costo es el de la variante o, si no tiene, el del producto. OJO:
         // es el costo de HOY, no el de cuando se vendió — el pedido no guarda un
         // costo congelado, solo el precio. Si el dueño lo corrigió después, la
         // ganancia de ventas viejas se recalcula con el costo nuevo.
-        variant: { select: { productId: true, product: { select: { cost: true } } } },
+        variant: { select: { productId: true, cost: true, product: { select: { cost: true } } } },
       },
     });
 
+    // `costo` es el total de lo vendido (cada talle con su costo); null si
+    // alguna unidad vendida no tiene costo cargado.
     const acumPorProducto = new Map<string, { unidades: number; importe: number; costo: number | null }>();
     for (const it of items) {
       const key = it.variant.productId;
-      const costoUnitario = it.variant.product.cost !== null ? Number(it.variant.product.cost) : null;
-      const previo = acumPorProducto.get(key) ?? { unidades: 0, importe: 0, costo: costoUnitario };
+      const costoUnitario = costoDeVariante(it.variant.cost, it.variant.product.cost);
+      const previo = acumPorProducto.get(key) ?? { unidades: 0, importe: 0, costo: 0 };
       previo.unidades += it.quantity;
       previo.importe += it.quantity * Number(it.unitPrice) - Number(it.discountAmount);
+      previo.costo = previo.costo !== null && costoUnitario !== null ? previo.costo + it.quantity * Number(costoUnitario) : null;
       acumPorProducto.set(key, previo);
     }
 
@@ -147,6 +152,7 @@ export class ReportsService {
             id: true,
             sku: true,
             price: true,
+            cost: true,
             showStock: true,
             stock: { select: { quantity: true, stockMin: true } },
             // Para poder distinguir en el listado de stock crítico qué talle o
@@ -170,7 +176,7 @@ export class ReportsService {
           importe: Math.round(acum.importe * 100) / 100,
           // Null cuando el producto no tiene costo cargado: no se inventa un
           // costo de cero, que mostraría una ganancia del 100%.
-          ganancia: acum.costo !== null ? Math.round((acum.importe - acum.unidades * acum.costo) * 100) / 100 : null,
+          ganancia: acum.costo !== null ? Math.round((acum.importe - acum.costo) * 100) / 100 : null,
         };
       })
       .filter((p) => p.unidades > 0)
@@ -234,7 +240,8 @@ export class ReportsService {
       entrada.productos += 1;
       for (const v of p.variants) {
         const cantidad = v.stock.reduce((s, st) => s + st.quantity, 0);
-        const unitario = p.cost !== null ? Number(p.cost) : Number(v.price);
+        const costo = costoDeVariante(v.cost, p.cost);
+        const unitario = costo !== null ? Number(costo) : Number(v.price);
         entrada.valor += cantidad * unitario;
       }
       porCategoriaMap.set(key, entrada);
@@ -258,7 +265,7 @@ export class ReportsService {
         continue;
       }
       importeConCosto += a.importe;
-      gananciaVendida += a.importe - a.unidades * a.costo;
+      gananciaVendida += a.importe - a.costo;
     }
     // Ganancia potencial del stock que hay hoy ((precio − costo) × unidades).
     const inventario = valorizarInventario(productos);
@@ -428,7 +435,7 @@ export class ReportsService {
                 quantity: true,
                 unitPrice: true,
                 isConcept: true,
-                variant: { select: { product: { select: { cost: true } } } },
+                variant: { select: { cost: true, product: { select: { cost: true } } } },
               },
             },
           },
@@ -726,7 +733,7 @@ export class ReportsService {
               quantity: true,
               unitPrice: true,
               isConcept: true,
-              variant: { select: { product: { select: { cost: true, categoryId: true, category: { select: { name: true } } } } } },
+              variant: { select: { cost: true, product: { select: { cost: true, categoryId: true, category: { select: { name: true } } } } } },
             },
           },
         },
@@ -737,7 +744,7 @@ export class ReportsService {
       this.prisma.storeVisit.count({ where: { businessId, createdAt: { gte: desdeAnterior, lt: desde } } }),
       this.prisma.product.findMany({
         where: { businessId, deletedAt: null },
-        select: { cost: true, variants: { where: { deletedAt: null }, select: { price: true, stock: { select: { quantity: true } } } } },
+        select: { cost: true, variants: { where: { deletedAt: null }, select: { price: true, cost: true, stock: { select: { quantity: true } } } } },
       }),
     ]);
 

@@ -43,6 +43,24 @@ describe('valorizarInventario', () => {
     expect(r.gananciaPotencial).toBe(-100);
   });
 
+  it('una variante con costo propio usa el suyo; las demás, el del producto', () => {
+    const r = valorizarInventario([
+      // talle M repuesto a 130; el L sigue con el costo del producto (100)
+      { cost: 100, variants: [{ ...variante(200, 2), cost: 130 }, variante(200, 3)] },
+    ]);
+    expect(r.valorCosto).toBe(560); // 2×130 + 3×100
+    expect(r.sinCosto).toBe(0);
+  });
+
+  it('sin costo en el producto, valoriza los talles que tienen el suyo y avisa por el resto', () => {
+    const r = valorizarInventario([
+      { cost: null, variants: [{ ...variante(200, 2), cost: 120 }, variante(200, 5)] },
+    ]);
+    expect(r.valorCosto).toBe(240);
+    expect(r.valorVenta).toBe(400); // solo lo que tiene costo
+    expect(r.sinCosto).toBe(1);
+  });
+
   it('tolera una variante sin precio sin romper en NaN', () => {
     const r = valorizarInventario([{ cost: 100, variants: [variante(undefined, 2)] }]);
     expect(Number.isNaN(r.gananciaPotencial)).toBe(false);

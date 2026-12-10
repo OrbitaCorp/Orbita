@@ -999,6 +999,9 @@ model ProductVariant {
   barcode      String?
   price        Decimal  @db.Decimal(12, 2) // puede override basePrice del producto
   comparePrice Decimal? @map("compare_price") @db.Decimal(12, 2)
+  // Costo propio de esta variante (privado, para margen): cuando una reposición sale a otro precio o un talle cuesta
+  // distinto. null = usa el costo del producto (Product.cost). El costo que vale es `costoDeVariante()`.
+  cost         Decimal? @db.Decimal(12, 2)
   isDefault    Boolean  @default(false) @map("is_default") // variante default de productos sin variación
   // false = combinación no ofrecida (ej. "Azul" no viene en talle "XL"). La fila
   // se conserva siempre — nunca se borra por esto — así no se pierde stock ni

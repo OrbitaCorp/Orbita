@@ -22,6 +22,8 @@ class ProductVariantInput {
   @IsOptional() @IsString() @MaxLength(64) sku?: string;
   @IsNumber() @Min(0.01, { message: 'El precio de la variante debe ser mayor a $0' }) @Max(MAX_PRECIO) price!: number;
   @IsOptional() @IsNumber() @Min(0.01, { message: 'El precio de comparación de la variante debe ser mayor a $0' }) @Max(MAX_PRECIO) comparePrice?: number;
+  // Costo propio de esta variante (un talle que se repuso a otro precio). Ausente o null = usa el costo del producto.
+  @IsOptional() @IsNumber() @Min(0, { message: 'El costo de la variante no puede ser negativo' }) @Max(MAX_PRECIO) cost?: number | null;
   @IsArray() @ArrayMaxSize(5) @IsString({ each: true }) @MaxLength(60, { each: true }) optionValues!: string[];
   // En POST es el stock con el que nace la variante. En PUT, para una variante
   // que ya existe, es el stock al que debe QUEDAR: el service calcula el delta
