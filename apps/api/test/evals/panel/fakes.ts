@@ -613,6 +613,13 @@ function claseDeTool(archivo: string, clase: string): (new (...args: never[]) =>
   return (require(ruta) as Record<string, new (...args: never[]) => OrbiTool>)[clase];
 }
 
+/** Un servicio que escribe: en una eval no se tiene que llamar nunca. */
+const NO_ESCRIBE = new Proxy({}, {
+  get: (_t, metodo) => () => {
+    throw new Error(`una eval llamó a ${String(metodo)}: las evals no ejecutan escrituras`);
+  },
+});
+
 /** Cómo construir cada tool del panel con los fakes. Una tool nueva del módulo que no esté acá hace fallar el armado. */
 const FABRICAS: Record<string, (f: Fakes) => OrbiTool | undefined> = {
   NavigationTool: () => new NavigationTool(),
@@ -661,6 +668,20 @@ const FABRICAS: Record<string, (f: Fakes) => OrbiTool | undefined> = {
   GetResumenDelPeriodoTool: (f) => {
     const C = claseDeTool('periodo.tools', 'GetResumenDelPeriodoTool');
     return C ? new C(f.reports as never, (() => f.ahora) as never) : undefined;
+  },
+  // Las de editar lo que existe (tienda por WhatsApp, 2026-12-09). Las evals validan y arman la tarjeta, nunca
+  // ejecutan: los servicios que escriben fallan si se los llama.
+  UpdateProductTool: (f) => {
+    const C = claseDeTool('gestion.tools', 'UpdateProductTool');
+    return C ? new C(f.prisma as never, NO_ESCRIBE as never, NO_ESCRIBE as never, NO_ESCRIBE as never) : undefined;
+  },
+  AdjustPricesTool: (f) => {
+    const C = claseDeTool('gestion.tools', 'AdjustPricesTool');
+    return C ? new C(f.prisma as never, NO_ESCRIBE as never) : undefined;
+  },
+  SetDiscountStatusTool: (f) => {
+    const C = claseDeTool('gestion.tools', 'SetDiscountStatusTool');
+    return C ? new C(f.prisma as never, NO_ESCRIBE as never, NO_ESCRIBE as never) : undefined;
   },
 };
 

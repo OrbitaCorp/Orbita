@@ -160,7 +160,8 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
 
   /** Pagar el plan, el acceso al panel o "Cómo cargo productos": lo resuelve el alta, también para quien ya maneja su tienda por acá. */
   async atajoDelDueno(tiendaId: string, waId: string, e: { texto?: string; opcionId?: string }): Promise<string[] | null> {
-    return this.alta ? this.alta.atajoDelDueno(tiendaId, waId, e) : null;
+    const empresaId = this.alta ? await this.negocioId() : null;
+    return this.alta && empresaId ? this.alta.atajoDelDueno(empresaId, tiendaId, waId, e) : null;
   }
 
   private esSocio(cfg: Pick<MarketingWhatsappBot, 'socios'>, waId: string): Socio | null {

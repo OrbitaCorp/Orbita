@@ -635,14 +635,14 @@ export class AltaWhatsappService {
   /**
    * El dueño ya maneja su tienda por este número (whatsapp-dueno-asistente): lo que sigue resolviendo el alta. El link de
    * pago sirve a cualquier número vinculado a la tienda (solo lleva a pagar); el acceso al panel, solo al número con que
-   * se creó la tienda, porque abre la cuenta del dueño.
+   * se creó la tienda, porque abre la cuenta del dueño. `empresaId`: el negocio de Órbita, dueño de las altas.
    */
-  async atajoDelDueno(tiendaId: string, waId: string, e: { texto?: string; opcionId?: string }): Promise<string[] | null> {
+  async atajoDelDueno(empresaId: string, tiendaId: string, waId: string, e: { texto?: string; opcionId?: string }): Promise<string[] | null> {
     if (e.opcionId === BOTON.COMO_CARGO) return T.COMO_CARGO_POR_WHATSAPP;
     if (!e.texto) return null;
     if (esPedidoDePago(e.texto)) return [T.linkDePago(this.suscripciones.linkDeActivacion(tiendaId))];
     if (!esPedidoDeAcceso(e.texto)) return null;
-    const creada = await this.prisma.altaWhatsapp.findFirst({ where: { waId, tiendaId, estado: 'CREADA' }, select: { id: true } });
+    const creada = await this.prisma.altaWhatsapp.findFirst({ where: { businessId: empresaId, waId, tiendaId, estado: 'CREADA' }, select: { id: true } });
     if (!creada) return null;
     const duenio = await this.prisma.member.findFirst({
       where: { businessId: tiendaId, role: { name: 'owner' }, status: 'ACTIVE' },
