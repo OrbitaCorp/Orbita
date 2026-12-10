@@ -264,6 +264,50 @@ historial.
 
 ---
 
+## Etapas 3 y 4 como quedaron: «la tienda por WhatsApp» (hecha 09/12/2026)
+
+El dueño le escribe **al número de Órbita** (el mismo del alta) y maneja su tienda desde ahí. Antes, la carga con
+fotos solo andaba por el número propio de la tienda con el paquete de WhatsApp; ahora anda por el de Órbita para
+cualquier plan.
+
+**Cómo se prende:** Superadmin → Marketing → WhatsApp, interruptor «Los dueños manejan su tienda por acá»
+(`MarketingWhatsappBot.duenosActivo`). Es independiente del alta. Apagado, el número de Órbita no atiende dueños.
+
+**Vínculo del número:**
+- El que creó la tienda por el alta queda vinculado solo (`vincularDesdeAlta`).
+- El resto, desde el panel: Inicio → tarjeta «Manejá tu tienda por WhatsApp» → «Vincular mi WhatsApp». Muestra un
+  código de 6 dígitos y abre el chat con «VINCULAR 123456» escrito. Se canjea en `vincularPorOrbita`, que busca el
+  código entre todos los negocios. Tiene un tope de 5 intentos fallidos por número y por día.
+- Un número con varias tiendas atiende la última con la que habló. «Cambiar de tienda» manda la lista para elegir.
+- Un número vinculado a una tienda tiene prioridad sobre el modo socio del número de la empresa.
+
+**Qué hace con cada mensaje** (`whatsapp-dueno-asistente.ts`):
+
+| Llega | Va a | Escribe |
+|---|---|---|
+| Fotos, «cargar un producto», o seguir un borrador | el armado de productos (Etapa 3) | con «Publicar» / «Guardar borrador» |
+| Un Excel o un .csv (hasta 5 MB y 300 productos), o filas copiadas de una planilla | la misma lectura que «Importar Excel» del panel (`products/importacion/excel-productos.ts`) | solo con «Importar». Lo leído queda 30 min en `importacion` |
+| Cualquier otra cosa | Orbi del panel (`orbi/whatsapp/orbi-para-el-dueno.service.ts`), con los permisos del miembro que vinculó | cada cambio llega con «Confirmar» / «Cancelar». Un «sí» escrito confirma el último |
+| «Quiero pagar», «no puedo entrar» | los atajos del alta (link de pago; acceso solo al número que creó la tienda) | — |
+
+**Tools nuevas de Orbi** (`orbi/tools/definitions/gestion.tools.ts`), que también sirven en el panel:
+- `updateProduct`: precio, stock (el total, solo con un solo producto sin variantes y una sola sucursal) y
+  publicar u ocultar.
+- `adjustPrices`: porcentaje para una categoría o para toda la tienda, redondeado al peso.
+- `setDiscountStatus`: pausar o activar un descuento (por nombre) o un cupón (por código).
+
+Escriben con los mismos servicios que las pantallas, así que quedan en la auditoría.
+
+**Costos:**
+- Todo va dentro de la ventana de 24 h, así que los mensajes no cuestan.
+- La IA consume el cupo de Orbi del negocio.
+- El armado con fotos por el número de Órbita tiene un tope propio de 150 turnos por día por tienda.
+
+**Falta probar con una cuenta real:** vincular desde el panel, una foto, un Excel, «subí 10% las remeras» y «pausá
+el cupón X».
+
+---
+
 ## Decisiones a tomar antes de empezar
 
 | # | Pregunta | Recomendación |

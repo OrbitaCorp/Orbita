@@ -98,9 +98,11 @@ export const accesoAlPanel = (t: { email: string; link: string; horas: number; s
   ].join('\n');
 
 /** Cierre del alta, mensaje 3 de 3 (lleva el botón "Cómo cargo productos"). */
-export function primerosPasos(modo: 'FULL' | 'SHOWCASE'): string {
+export function primerosPasos(modo: 'FULL' | 'SHOWCASE', porWhatsapp = false): string {
   const pasos = [
-    'Cargá tus productos: con una foto, Orbi te completa el nombre y la descripción.',
+    porWhatsapp
+      ? 'Cargá tus productos desde este chat: mandame una foto con el nombre y el precio. También podés pedirme cambios de precio, stock, descuentos y cupones, o mandarme un Excel.'
+      : 'Cargá tus productos: con una foto, Orbi te completa el nombre y la descripción.',
     'Confirmá tu email en Mi perfil (te llega un código): ahí te avisamos antes de que termine la prueba.',
     'Elegí colores y logo en Configuración → Apariencia.',
     ...(modo === 'FULL' ? ['Cargá cómo cobrás (transferencia, efectivo o Mercado Pago) en Configuración → Pagos.'] : []),
@@ -121,6 +123,12 @@ export const linkDePago = (link: string) =>
 export const COMO_CARGO = [
   'Entrá a tu panel, andá a Productos y tocá "Nuevo producto".',
   'Podés sacarle una foto al producto y Orbi te completa el nombre, la categoría y la descripción. Después ponés el precio y listo.',
+];
+
+/** "Cómo cargo productos" cuando el dueño puede manejar la tienda desde este mismo chat. */
+export const COMO_CARGO_POR_WHATSAPP = [
+  'Mandame una foto del producto acá mismo, con el nombre y el precio (por ejemplo: "Remera lisa, 15 mil"). Te armo la ficha y antes de publicarla te la muestro para que la confirmes.',
+  'Si son muchos, mandame el Excel (o pegá las filas copiadas). Y para cambiar precios, stock, descuentos o cupones, pedímelo como a una persona: "subí 10% los precios de remeras".',
 ];
 
 export const yaTenesTienda = (nombre: string, url: string) =>

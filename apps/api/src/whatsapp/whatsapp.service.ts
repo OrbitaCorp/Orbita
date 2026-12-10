@@ -1,5 +1,5 @@
 import { pausarSiAtendiaOrbi, type MensajeEntrante } from '../orbi/atencion/estado';
-import { codigoDeVinculo, pareceIntentoDeVinculo, WhatsappDuenosService, type MensajeDelDueno } from './whatsapp-duenos';
+import { codigoDeVinculo, ID_ELEGIR_TIENDA, pareceIntentoDeVinculo, WhatsappDuenosService, type MensajeDelDueno } from './whatsapp-duenos';
 import {
   BadGatewayException,
   BadRequestException,
@@ -262,6 +262,7 @@ export class WhatsappService {
   private async atenderNumeroDelDueno(businessId: string, m: WaMessage, nombrePerfil: string | undefined, delDueno: MensajeDelDueno[]): Promise<boolean> {
     if (!this.duenos) return false;
     const texto = m.type === 'text' ? m.text?.body : undefined;
+    if (await this.ruteo?.duenosPorEsteNumero(businessId)) return this.atenderDuenoPorOrbita(businessId, m, nombrePerfil, delDueno);
     const vinculado = await this.duenos.deNumero(businessId, m.from);
     if (vinculado) {
       // Meta reintenta si no recibe el 200 a tiempo: lo ya contestado no se contesta de nuevo.
@@ -273,10 +274,7 @@ export class WhatsappService {
       // Lo que dijo: el texto, el pie de la foto o el título del botón que tocó.
       const textoDelDueno = (texto ?? m.image?.caption ?? m.interactive?.button_reply?.title ?? m.interactive?.list_reply?.title ?? '').trim();
       const opcionId = m.interactive?.list_reply?.id ?? m.interactive?.button_reply?.id;
-      delDueno.push({
-        businessId, numero: { ...vinculado, lastInboundAt: new Date() }, messageId: m.id, tipo: m.type, ...(textoDelDueno ? { texto: textoDelDueno } : {}),
-        ...(m.image?.id ? { mediaId: m.image.id } : {}), ...(opcionId ? { opcionId } : {}),
-      });
+      delDueno.push({ ...this.mensajeDelDueno(m), businessId, canalId: businessId, numero: { ...vinculado, lastInboundAt: new Date() } });
       return true;
     }
     if (!pareceIntentoDeVinculo(texto)) return false;
@@ -290,6 +288,53 @@ export class WhatsappService {
         : 'Ese código no es válido o ya venció. Generá uno nuevo desde Órbita (Mensajes → WhatsApp → Cargar productos) y mandalo de nuevo.';
     await this.responderAlNumero(businessId, m.from, respuesta, new Date()).catch((e) => this.logger.warn(`No se pudo contestar el vínculo: ${describeError(e)}`));
     return true;
+  }
+
+  /**
+   * El número de ÓRBITA, con "Manejar la tienda por WhatsApp" prendido: si quien escribe es dueño de alguna tienda (número
+   * vinculado, o el número con que la creó por WhatsApp), lo atiende el asistente del dueño de ESA tienda; si manda
+   * "VINCULAR 123456", se vincula. Cualquier otro sigue con Orbi de la empresa (ventas, alta, socios).
+   */
+  private async atenderDuenoPorOrbita(canalId: string, m: WaMessage, nombrePerfil: string | undefined, delDueno: MensajeDelDueno[]): Promise<boolean> {
+    if (!this.duenos) return false;
+    const texto = m.type === 'text' ? m.text?.body : undefined;
+    const contestar = (t: string) => this.responderAlNumero(canalId, m.from, t, new Date()).catch((e) => this.logger.warn(`No se pudo contestar el vínculo: ${describeError(e)}`));
+    if (pareceIntentoDeVinculo(texto)) {
+      const codigo = codigoDeVinculo(texto);
+      const r = codigo ? await this.duenos.vincularPorOrbita(m.from, codigo, nombrePerfil) : null;
+      const tienda = r?.ok && r.businessId ? await this.prisma.business.findUnique({ where: { id: r.businessId }, select: { name: true } }) : null;
+      await contestar(
+        r?.ok
+          ? `Listo, tu número quedó vinculado a *${tienda?.name ?? 'tu tienda'}* ✅\n\nDesde este chat podés:\n• Cargar un producto: mandame una foto con el nombre y el precio.\n• Cambiar precios, stock, descuentos y cupones: pedímelo como a una persona.\n• Ver pedidos y ventas.\n• Importar muchos productos: mandame el Excel o pegá las filas.\n\nTodo cambio te lo confirmo antes de hacerlo.`
+          : r && r.motivo === 'limite'
+            ? 'Esa tienda ya tiene el máximo de números vinculados. Quitá uno desde el panel para sumar este.'
+            : 'Ese código no es válido o ya venció. Generá uno nuevo desde el panel (Mensajes → Manejá tu tienda por WhatsApp) y mandalo de nuevo.',
+      );
+      return true;
+    }
+    const tiendas = await this.duenos.enTiendas(m.from);
+    if (tiendas.length === 0) return false;
+    // Eligió otra tienda en la lista de "cambiar de tienda": esa pasa a ser la de esta charla (la última usada).
+    const opcionId = m.interactive?.list_reply?.id ?? m.interactive?.button_reply?.id;
+    const elegida = opcionId?.startsWith(ID_ELEGIR_TIENDA) ? tiendas.find((t) => t.id === opcionId.slice(ID_ELEGIR_TIENDA.length)) : undefined;
+    const t = elegida ?? tiendas[0];
+    await this.duenos.registrarEntrada(t.businessId, t.id);
+    const { businessId, tienda: _nombre, ...numero } = t;
+    delDueno.push({
+      ...this.mensajeDelDueno(m), businessId, canalId, numero: { ...numero, lastInboundAt: new Date() },
+      ...(tiendas.length > 1 ? { tiendas: tiendas.map((x) => ({ numeroId: x.id, businessId: x.businessId, nombre: x.tienda })) } : {}),
+    });
+    return true;
+  }
+
+  /** Lo que dijo el dueño: el texto, el pie de la foto o del archivo, o el título del botón que tocó; y la foto o el archivo. */
+  private mensajeDelDueno(m: WaMessage): Pick<MensajeDelDueno, 'messageId' | 'tipo' | 'texto' | 'mediaId' | 'opcionId' | 'documento'> {
+    const texto = (m.text?.body ?? m.image?.caption ?? m.document?.caption ?? m.interactive?.button_reply?.title ?? m.interactive?.list_reply?.title ?? m.button?.text ?? '').trim();
+    const opcionId = m.interactive?.list_reply?.id ?? m.interactive?.button_reply?.id;
+    return {
+      messageId: m.id, tipo: m.type, ...(texto ? { texto } : {}), ...(m.image?.id ? { mediaId: m.image.id } : {}), ...(opcionId ? { opcionId } : {}),
+      ...(m.document?.id ? { documento: { mediaId: m.document.id, nombre: m.document.filename ?? 'archivo' } } : {}),
+    };
   }
 
   private textoDe(m: WaMessage): string | null {
@@ -780,9 +825,37 @@ export class WhatsappService {
     return this.enviarSinChat(businessId, waId, { type: 'interactive', interactive });
   }
 
-  /** La foto que mandó el dueño: se baja de Meta y se guarda (la dirección de Meta vence). Null si no se pudo. */
-  guardarFotoDelDueno(businessId: string, mediaId: string): Promise<string | null> {
-    return this.descargarImagen(businessId, mediaId);
+  /**
+   * La foto que mandó el dueño: se baja de Meta y se guarda (la dirección de Meta vence). Null si no se pudo.
+   * `canalId` es el negocio dueño del número que la recibió (con sus credenciales se baja): el de la tienda, o el de
+   * Órbita si el dueño le escribió al número de la empresa. Se guarda siempre en la carpeta de la tienda (`tiendaId`),
+   * que es donde la busca después el alta del producto.
+   */
+  async guardarFotoDelDueno(canalId: string, mediaId: string, tiendaId: string = canalId): Promise<string | null> {
+    try {
+      const cred = await this.credenciales(canalId);
+      if (!cred || !this.medios) return null;
+      const meta = await this.graphCall<{ url?: string }>(`/${mediaId}`, cred.access_token, { method: 'GET' });
+      if (!meta.url) return null;
+      return await this.medios.guardarImagenDeMeta(tiendaId, meta.url, cred.access_token);
+    } catch (e) {
+      this.logger.warn(`No se pudo bajar la foto del dueño ${mediaId}: ${describeError(e)}`);
+      return null;
+    }
+  }
+
+  /** Un documento que mandó el dueño (el Excel para importar), en memoria. Null si no se pudo o pesa más de `maxBytes`. */
+  async bajarDocumentoDelDueno(canalId: string, mediaId: string, maxBytes: number): Promise<Buffer | null> {
+    try {
+      const cred = await this.credenciales(canalId);
+      if (!cred || !this.medios) return null;
+      const meta = await this.graphCall<{ url?: string; file_size?: number }>(`/${mediaId}`, cred.access_token, { method: 'GET' });
+      if (!meta.url || (meta.file_size ?? 0) > maxBytes) return null;
+      return await this.medios.bajarDeMeta(meta.url, cred.access_token, maxBytes);
+    } catch (e) {
+      this.logger.warn(`No se pudo bajar el documento del dueño ${mediaId}: ${describeError(e)}`);
+      return null;
+    }
   }
 
   private async enviarCarga(businessId: string, conversationId: string, waId: string, carga: Record<string, unknown>): Promise<string> {

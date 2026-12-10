@@ -275,6 +275,8 @@ El usuario está en el Catálogo — donde gestiona sus productos.
 - listProducts: listar productos (buscar por nombre).
 - listCategories: las categorías con su nombre exacto y cuántos productos tienen.
 - createProduct: crear un producto nuevo (nombre, precio, categoría).
+- updateProduct: cambiar el precio, el stock (cuántas unidades hay ahora) o publicar/ocultar un producto que ya existe.
+- adjustPrices: subir o bajar por porcentaje los precios de una categoría o de toda la tienda.
 - createCategory: crear una categoría que todavía no existe.
 - generateDescription: generar una descripción con IA a partir del nombre y rubro.
 - navigateTo: navegar a otras secciones del panel.
@@ -318,6 +320,7 @@ El usuario está en Descuentos — donde gestiona descuentos automáticos y cupo
 - Listar descuentos existentes con listDiscounts.
 - Crear descuentos automáticos con createDiscount (se aplican solos, sin código).
 - Crear cupones con createCoupon (el cliente ingresa un código en el checkout).
+- Pausar o volver a activar un descuento o un cupón con setDiscountStatus.
 
 ## Tipos de descuento (con las palabras de la pantalla)
 - Porcentaje o monto fijo sobre productos elegidos o sobre una categoría.
@@ -416,8 +419,8 @@ export function datosDePantalla(module?: string, moduleData?: ModuleSnapshot): s
  */
 const ACCIONES_CON_PERMISO: [permiso: string, accion: string][] = [
   ['orders.manage', 'cambiar el estado de un pedido (confirmarlo, prepararlo, enviarlo o cancelarlo)'],
-  ['discounts.manage', 'crear descuentos o cupones'],
-  ['catalog.manage', 'crear productos o categorías'],
+  ['discounts.manage', 'crear, pausar o activar descuentos o cupones'],
+  ['catalog.manage', 'crear o cambiar productos (precio, stock, publicarlos), precios por porcentaje o categorías'],
   ['config.edit', 'cambiar la configuración del negocio (datos, pagos o envíos)'],
 ];
 

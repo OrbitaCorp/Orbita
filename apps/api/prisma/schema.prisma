@@ -1935,12 +1935,17 @@ model WhatsappOwnerNumber {
   // El producto que está armando por WhatsApp (ver whatsapp-dueno-borrador.ts): se vence solo si queda quieto.
   borrador      Json?
   borradorAt    DateTime? @map("borrador_at")
+  // Lo que mandó para importar (un Excel o filas pegadas), ya leído y validado, esperando el "Importar".
+  importacion   Json?
+  importacionAt DateTime? @map("importacion_at")
   createdAt     DateTime  @default(now()) @map("created_at")
 
   business Business              @relation(fields: [businessId], references: [id])
   mensajes WhatsappOwnerMessage[]
 
   @@unique([businessId, waId])
+  // Por el número de Órbita llega solo el waId: de ahí se sabe de qué tiendas es.
+  @@index([waId])
   @@map("whatsapp_owner_numbers")
 }
 
@@ -2075,6 +2080,8 @@ model MarketingWhatsappBot {
   numero       String?
   // Crear tiendas por WhatsApp (marketing/whatsapp-ventas/alta): apagado hasta que se prenda desde el super panel.
   altaActiva   Boolean  @default(false) @map("alta_activa")
+  // Los dueños manejan su tienda escribiéndole a este número (whatsapp/whatsapp-dueno-*): apagado hasta prenderlo.
+  duenosActivo Boolean  @default(false) @map("duenos_activo")
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
 

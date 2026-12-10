@@ -1,0 +1,248 @@
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { randomUUID } from 'crypto';
+import { PrismaService } from '../../prisma/prisma.service';
+import { CuotaService } from '../../common/cuota/cuota.service';
+import { describeError } from '../../common/utils/describe-error.util';
+import { OrbiSurface, type OrbiChatDto } from '../dto/orbi-chat.dto';
+import { LLM_ADAPTER, type LlmAdapter, type LlmMessage } from '../llm/llm-adapter.interface';
+import { OrbiTurnService, type EstadoDelTurno } from '../orbi-turn.service';
+import { OrbiSaludService } from '../salud/orbi-salud.service';
+import { CupoOrbiService, MENSAJE_CUPO_MIEMBRO, MENSAJE_CUPO_NEGOCIO } from '../cupo/cupo-orbi.service';
+import { ContextBuilderService } from '../context/context-builder.service';
+import { ToolRegistryService } from '../tools/tool-registry.service';
+import type { ToolExecutionContext, ToolResult } from '../tools/tool.interface';
+import { PendingActionService } from '../tools/pending-action.service';
+import { pantallaDe } from '../tools/acciones/nota-conversacion';
+import { ejecutarAccionConfirmada } from '../tools/acciones/ejecutar-confirmada';
+import { permisosDeOrbi } from '../permisos-orbi';
+import { mensajesDelTurno } from '../turno/mensajes-del-turno';
+import { correrTurno, nuevoProgresoDelTurno, type EmisorDelTurno } from '../turno/motor-de-turno';
+import { costoDelTurno } from '../turno/costo-del-turno';
+import { proveedorDelTurno, totalesDelConsumo } from '../turno/ficha-del-turno';
+import { clasificarError } from '../salud/clasificar-error';
+
+/**
+ * Orbi del panel, cuando el dueño le escribe por WhatsApp (al número de Órbita o al de su propia tienda) para manejar
+ * la tienda: precios, stock, descuentos, cupones, pedidos, ventas. Es el MISMO Orbi del panel: las mismas herramientas,
+ * los mismos permisos del miembro, la misma cuota y las mismas acciones pendientes. Lo único que cambia es la puerta:
+ * en vez de la tarjeta con "Confirmar" del panel, cada escritura le llega al dueño como un mensaje con botones, y el
+ * botón trae solo el id de la propuesta (la herramienta y los argumentos viven en el servidor).
+ *
+ * No manda nada por WhatsApp: devuelve el texto y las propuestas, y el asistente del dueño (whatsapp/) los envía.
+ */
+
+/** Lo que el panel no tiene sentido ofrecer por WhatsApp. Crear un producto va por el armado con fotos (whatsapp-dueno-*). */
+const HERRAMIENTAS_FUERA_DE_WHATSAPP = new Set(['navigateTo', 'createProduct', 'fillWizardField', 'selectWizardOption']);
+const TURNOS_DIA_NEGOCIO = 300; // la misma cuota diaria que el panel: es el mismo Orbi
+const MAX_PROPUESTAS = 3;
+
+export const MENSAJE_CUOTA_DIARIA = 'Llegaste al máximo de mensajes a Orbi por hoy. Mañana se renueva.';
+export const MENSAJE_FALLA = 'Tuve un problema para procesar tu mensaje. Probá de nuevo en un rato.';
+
+/** Cómo hablar por WhatsApp: va con el contexto del turno, así el sistema (y su caché) queda igual que en el panel. */
+const POR_WHATSAPP = [
+  'IMPORTANTE: esta charla NO es en el panel. El dueño te escribe por WhatsApp desde su celular.',
+  '- Mensajes cortos de WhatsApp: sin títulos, sin tablas ni markdown (solo *negrita*). Listas de hasta 8 renglones.',
+  '- No le digas que toque botones de la pantalla ni que vaya a una sección del panel, salvo que lo que pide solo se pueda hacer ahí: entonces decíselo en una frase.',
+  '- Cuando propongas un cambio, el sistema le manda el resumen con los botones Confirmar y Cancelar: no los describas ni le pidas que escriba "sí".',
+  '- Para cargar un producto NUEVO no uses herramientas: decile que te mande una foto del producto (o que escriba "cargar producto" con el nombre y el precio).',
+  '- Para importar muchos productos juntos: que te mande el Excel (.xlsx o .csv) o que pegue las filas copiadas del Excel.',
+  '- Lo que podés hacer desde acá, si su usuario tiene el permiso: cambiar el precio, el stock o publicar/ocultar un producto (updateProduct); subir o bajar precios por porcentaje (adjustPrices); crear descuentos y cupones (createDiscount, createCoupon) y pausarlos o activarlos (setDiscountStatus); ver y cambiar el estado de pedidos (listOrders, getOrderDetail, updateOrderStatus); ver ventas, productos y clientes (getResumenDelPeriodo, getProductReport, listProducts, listCustomers).',
+  '- Antes de cambiar un producto que nombra a medias, buscalo con listProducts y usá su nombre exacto.',
+].join('\n');
+
+export interface PropuestaParaElDueno {
+  actionId: string;
+  resumen: string;
+}
+
+export interface TurnoDelDueno {
+  texto: string;
+  propuestas: PropuestaParaElDueno[];
+}
+
+export type ResultadoDeConfirmacion = { ok: true; mensaje: string } | { ok: false; mensaje: string };
+
+interface Miembro {
+  memberId: string;
+  roleName: string;
+  permissions: string[];
+  readOnly: boolean;
+}
+
+@Injectable()
+export class OrbiParaElDuenoService {
+  private readonly logger = new Logger(OrbiParaElDuenoService.name);
+
+  constructor(
+    @Inject(LLM_ADAPTER) private readonly llm: LlmAdapter,
+    private readonly config: ConfigService,
+    private readonly prisma: PrismaService,
+    private readonly contextBuilder: ContextBuilderService,
+    private readonly toolRegistry: ToolRegistryService,
+    private readonly pendingActions: PendingActionService,
+    private readonly cuota: CuotaService,
+    private readonly orbiTurns: OrbiTurnService,
+    private readonly salud: OrbiSaludService,
+    private readonly cupoOrbi: CupoOrbiService,
+  ) {}
+
+  /**
+   * Un turno de Orbi con lo que escribió el dueño. `historial` es la charla reciente por WhatsApp (sin el último
+   * mensaje, que va en `mensaje`). Nunca tira: si algo falla, devuelve un texto para mandarle.
+   */
+  async turno(e: { businessId: string; memberId: string | null; mensaje: string; historial: LlmMessage[] }): Promise<TurnoDelDueno> {
+    const miembro = await this.miembro(e.businessId, e.memberId);
+    if (!miembro) return { texto: 'No encuentro tu usuario en la tienda. Pedile al dueño que te vuelva a vincular desde el panel.', propuestas: [] };
+    if (miembro.readOnly) return { texto: 'Esta cuenta es de solo lectura.', propuestas: [] };
+
+    const turnId = randomUUID();
+    const base = { id: turnId, businessId: e.businessId, memberId: miembro.memberId, conversationId: null, section: 'whatsapp' };
+    try {
+      await this.salud.exigirDisponible('panel');
+    } catch {
+      return { texto: 'Orbi está en mantenimiento un rato. Probá de nuevo más tarde.', propuestas: [] };
+    }
+    const agotado = await this.cupoOrbi.motivoDeBloqueo(e.businessId, miembro.memberId);
+    if (agotado) {
+      void this.orbiTurns.registrar({ ...base, latencyMs: 0, rounds: 0, toolsUsed: [], actionsProposed: 0, writesRejected: 0, status: 'quota', errorCategory: 'cupo_mensual' });
+      return { texto: agotado === 'negocio' ? MENSAJE_CUPO_NEGOCIO : MENSAJE_CUPO_MIEMBRO, propuestas: [] };
+    }
+    if (!(await this.cuota.consumir(`orbi-panel:${e.businessId}`, TURNOS_DIA_NEGOCIO))) {
+      void this.orbiTurns.registrar({ ...base, latencyMs: 0, rounds: 0, toolsUsed: [], actionsProposed: 0, writesRejected: 0, status: 'quota', errorCategory: 'tope_diario' });
+      return { texto: MENSAJE_CUOTA_DIARIA, propuestas: [] };
+    }
+
+    const permisos = permisosDeOrbi(miembro);
+    const arrancoEn = Date.now();
+    const progreso = nuevoProgresoDelTurno();
+    let estado: EstadoDelTurno = 'ok';
+    let errorCategory: string | undefined;
+    let texto = '';
+    const propuestas: PropuestaParaElDueno[] = [];
+    try {
+      const dto = {
+        message: e.mensaje,
+        context: { surface: OrbiSurface.PANEL, module: 'ventas', section: 'whatsapp', businessId: e.businessId },
+      } as OrbiChatDto;
+      const prompt = await this.contextBuilder.armarPrompt(dto, permisos);
+      const messages = mensajesDelTurno({ sistema: prompt.sistema, contexto: `${prompt.contexto}\n\n${POR_WHATSAPP}`, historial: e.historial, mensaje: e.mensaje });
+      const tools = this.toolRegistry.getTools(OrbiSurface.PANEL, permisos).filter((t) => !HERRAMIENTAS_FUERA_DE_WHATSAPP.has(t.name));
+      const toolCtx: ToolExecutionContext = {
+        businessId: e.businessId, userId: miembro.memberId, surface: OrbiSurface.PANEL, permissions: permisos, roleName: miembro.roleName, turnId,
+      };
+      const emisor: EmisorDelTurno = {
+        texto: (chunk) => void (texto += chunk),
+        reiniciarTexto: () => void (texto = ''),
+        propuesta: (p) => void propuestas.push({ actionId: p.actionId, resumen: p.resumen }),
+        lecturaInicio: () => undefined,
+        lecturaFin: () => undefined,
+        fin: () => undefined,
+      };
+      await correrTurno({
+        llm: this.llm,
+        registry: this.toolRegistry,
+        messages,
+        tools,
+        modelo: this.config.get<string>('ORBI_MODEL_PANEL') ?? this.config.get<string>('ORBI_MODEL') ?? undefined,
+        toolCtx,
+        soloLectura: false,
+        signal: AbortSignal.timeout(90_000),
+        crearPendiente: ({ call, resumen }) => this.pendingActions.crear({
+          tool: call.name, args: call.arguments, businessId: e.businessId, memberId: miembro.memberId, conversationId: null, turnId, resumen,
+        }),
+        emisor,
+        progreso,
+        inicio: arrancoEn,
+      });
+      if (progreso.estado === 'max_rounds') estado = 'max_rounds';
+      void this.salud.registrarOk();
+    } catch (error) {
+      estado = 'error';
+      errorCategory = clasificarError(error).categoria;
+      this.logger.error(`Orbi por WhatsApp falló (${e.businessId}): ${describeError(error)}`);
+      await this.salud.avisoDeFalla({ error, surface: 'panel', actor: e.businessId }).catch(() => undefined);
+      void this.cuota.devolver(`orbi-panel:${e.businessId}`);
+      texto = MENSAJE_FALLA;
+    } finally {
+      const totales = totalesDelConsumo(progreso.consumo);
+      const sinConsumo = progreso.consumo.size === 0 && progreso.consumoDeTools.size === 0;
+      const costo = sinConsumo ? undefined : costoDelTurno(progreso.consumo, progreso.consumoDeTools, new Date());
+      void this.orbiTurns.registrar({
+        ...base,
+        model: progreso.modeloReportado,
+        promptTokens: totales.promptTokens || undefined,
+        completionTokens: totales.completionTokens || undefined,
+        provider: proveedorDelTurno(progreso.consumo),
+        cachedTokens: totales.cachedTokens || undefined,
+        costUsd: costo?.costUsd,
+        toolsCostUsd: costo?.toolsCostUsd,
+        credits: costo?.credits,
+        errorCategory,
+        steps: progreso.pasos,
+        writesRejected: progreso.escriturasRechazadas,
+        latencyMs: Date.now() - arrancoEn,
+        rounds: progreso.llamadasAlModelo,
+        toolsUsed: progreso.toolsPedidas,
+        actionsProposed: progreso.propuestas,
+        status: estado,
+      });
+    }
+    // Más propuestas que botones razonables en un chat: las de más se cancelan, para no dejar acciones colgadas.
+    for (const sobra of propuestas.slice(MAX_PROPUESTAS)) await this.pendingActions.rechazar(sobra.actionId, e.businessId, miembro.memberId).catch(() => undefined);
+    return { texto: texto.trim(), propuestas: propuestas.slice(0, MAX_PROPUESTAS) };
+  }
+
+  /** El dueño tocó "Confirmar". Idempotente: tocarlo dos veces no aplica dos veces. */
+  async confirmar(actionId: string, businessId: string, memberId: string | null): Promise<ResultadoDeConfirmacion> {
+    const miembro = await this.miembro(businessId, memberId);
+    if (!miembro || miembro.readOnly) return { ok: false, mensaje: 'Esa acción ya no está disponible.' };
+    const consumo = await this.pendingActions.consumir(actionId, businessId, miembro.memberId);
+    switch (consumo.tipo) {
+      case 'resuelta':
+        return consumo.result.success ? { ok: true, mensaje: 'Eso ya estaba hecho ✅' } : { ok: false, mensaje: 'Eso ya se intentó y no se pudo aplicar.' };
+      case 'aplicando':
+        return { ok: false, mensaje: 'Se está aplicando. Esperá unos segundos.' };
+      case 'desconocido':
+        return { ok: false, mensaje: `No sé si se aplicó; revisalo en ${pantallaDe(consumo.tool)}.` };
+      case 'no_disponible':
+        return { ok: false, mensaje: 'Esa acción ya no está disponible (vence a los pocos minutos). Pedímela de nuevo.' };
+    }
+    const accion = consumo.accion;
+    const ctx: ToolExecutionContext = {
+      businessId, userId: miembro.memberId, surface: OrbiSurface.PANEL, permissions: permisosDeOrbi(miembro), roleName: miembro.roleName,
+    };
+    const result = await ejecutarAccionConfirmada({ toolRegistry: this.toolRegistry, pendingActions: this.pendingActions, logger: this.logger }, accion, ctx, false);
+    if (accion.turnId) void this.orbiTurns.contarDesenlace(accion.turnId, 'confirmada');
+    return result.success ? { ok: true, mensaje: `Listo ✅ ${accion.summary}` } : { ok: false, mensaje: `No se pudo: ${mensajeDeError(result)}` };
+  }
+
+  /** El dueño tocó "Cancelar". */
+  async cancelar(actionId: string, businessId: string, memberId: string | null): Promise<string> {
+    const miembro = await this.miembro(businessId, memberId);
+    if (!miembro) return 'Esa acción ya no está disponible.';
+    const r = await this.pendingActions.rechazar(actionId, businessId, miembro.memberId);
+    if (r.tipo === 'ok' && r.accion.turnId) void this.orbiTurns.contarDesenlace(r.accion.turnId, 'rechazada');
+    if (r.tipo === 'ya_aplicada') return 'Eso ya se había aplicado: no se puede cancelar.';
+    return 'Listo, no hice nada.';
+  }
+
+  /**
+   * El miembro con su rol y permisos de ahora (no los de cuando se vinculó el número). `memberId` es quien generó el
+   * código del número; si no hay (el número se vinculó al crear la tienda por WhatsApp) o ya no está activo, actúa el
+   * dueño de la tienda, que es quien tiene ese WhatsApp.
+   */
+  private async miembro(businessId: string, memberId: string | null): Promise<Miembro | null> {
+    const select = { id: true, readOnly: true, role: { select: { name: true, rolePermissions: { select: { permission: { select: { code: true } } } } } } } as const;
+    const m =
+      (memberId ? await this.prisma.member.findFirst({ where: { id: memberId, businessId, status: 'ACTIVE' }, select }) : null) ??
+      (await this.prisma.member.findFirst({ where: { businessId, status: 'ACTIVE', role: { name: 'owner' } }, select, orderBy: { createdAt: 'asc' } }));
+    if (!m) return null;
+    return { memberId: m.id, roleName: m.role.name, permissions: m.role.rolePermissions.map((rp) => rp.permission.code), readOnly: m.readOnly === true };
+  }
+}
+
+function mensajeDeError(r: ToolResult): string {
+  return (r.error ?? 'no se pudo aplicar').slice(0, 300);
+}

@@ -14,17 +14,21 @@ import { WhatsappDuenoProductosService } from './whatsapp-dueno-productos';
 import { ProductsModule } from '../products/products.module';
 import { CategoriesModule } from '../categories/categories.module';
 import { llmAdapterDelDuenoProvider } from '../orbi/llm/llm-adapter.provider';
+import { OrbiModule } from '../orbi/orbi.module';
+import { WhatsappDuenoImportacionService } from './whatsapp-dueno-importacion';
 
 @Module({
   // AtencionOrbiModule: lo de Orbi que es igual en todos los canales (pedidos por chat, la cadena de IA del bot, el
   // catálogo de la tienda y los avisos al dueño).
   // ReservasModule: el recordatorio de reservas por WhatsApp usa sus piezas (qué reservas, el reclamo y el email de respaldo).
   // ProductsModule y CategoriesModule: el dueño maneja sus productos por WhatsApp con los mismos servicios que el panel.
-  imports: [AtencionOrbiModule, ReservasModule, ProductsModule, CategoriesModule],
+  // OrbiModule: lo demás que pide por WhatsApp (precios, stock, descuentos, cupones, pedidos) lo resuelve el mismo Orbi del
+  // panel, con sus herramientas, permisos, cuota y acciones que se confirman (OrbiParaElDuenoService).
+  imports: [AtencionOrbiModule, ReservasModule, ProductsModule, CategoriesModule, OrbiModule],
   controllers: [WhatsappController, WhatsappWebhookController],
   providers: [
     WhatsappService, WhatsappMediosService, WhatsappBotService, WhatsappRecordatoriosService, WhatsappRuteoService,
-    WhatsappDuenosService, WhatsappAsistenteDelDuenoService, WhatsappDuenoProductosService, llmAdapterDelDuenoProvider,
+    WhatsappDuenosService, WhatsappAsistenteDelDuenoService, WhatsappDuenoProductosService, WhatsappDuenoImportacionService, llmAdapterDelDuenoProvider,
   ],
   // ConversationsService responde por WhatsApp; la bandeja enciende y apaga Orbi por chat. WhatsappRuteoService y la IA del
   // bot (AtencionOrbiModule): Orbi en el WhatsApp de la empresa (marketing/whatsapp-ventas). WhatsappDuenosService y el

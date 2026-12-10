@@ -237,6 +237,8 @@ export type WaBotEmpresa = {
   charlasDelEquipo: WaCharlaDelEquipo[]
   /** Crear tiendas charlando (docs/producto/ALTA-POR-WHATSAPP.md). */
   altaActiva?: boolean
+  /** Los dueños manejan su tienda escribiéndole a este número. undefined = la API todavía no lo tiene. */
+  duenosActivo?: boolean
   /** undefined = la API todavía no tiene el alta por WhatsApp. */
   alta?: WaAltaResumen | null
 }
@@ -245,7 +247,7 @@ export type WaAltaResumen = {
   ultimos30Dias: { empezadas: number; creadas: number; canceladas: number; enCurso: number }
   tiendas: { nombre: string; url: string | null; telefono: string; creadaAt: string | null; pago: boolean; venceAt: string | null; estado: string | null }[]
 }
-export type WaBotEmpresaInput = Pick<WaBotEmpresa, 'activo' | 'usarIa' | 'correosAviso' | 'sociosActivo' | 'socios' | 'altaActiva'>
+export type WaBotEmpresaInput = Pick<WaBotEmpresa, 'activo' | 'usarIa' | 'correosAviso' | 'sociosActivo' | 'socios' | 'altaActiva' | 'duenosActivo'>
 export type IgMensaje = { id: string; sender: 'CUSTOMER' | 'STORE'; text: string; channel: string; createdAt: string }
 export type TiktokEstado = {
   configurado: boolean

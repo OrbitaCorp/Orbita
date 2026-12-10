@@ -16,6 +16,8 @@ export class GuardarWhatsappVentasDto {
   @IsBoolean() usarIa!: boolean;
   /** Crear tiendas por WhatsApp (alta/alta-whatsapp.service.ts). Opcional para no romper a quien no lo manda. */
   @IsOptional() @IsBoolean() altaActiva?: boolean;
+  /** Los dueños manejan su tienda escribiéndole a este número (whatsapp/whatsapp-dueno-asistente.ts). Opcional, como altaActiva. */
+  @IsOptional() @IsBoolean() duenosActivo?: boolean;
 
   @IsArray() @ArrayMaxSize(10) @IsEmail({}, { each: true, message: 'Uno de los correos no es válido' })
   correosAviso!: string[];

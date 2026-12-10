@@ -843,8 +843,8 @@ describe('ContextBuilderService', () => {
         const empleado = await service.armarPrompt(dto, ['orders.view', 'catalog.manage']);
         expect(empleado.sistema).toBe(FIJO);
         expect(empleado.contexto).toContain('Permisos de esta persona: su usuario no puede cambiar el estado de un pedido');
-        expect(empleado.contexto).toContain('crear descuentos o cupones');
-        expect(empleado.contexto).not.toContain('crear productos o categorías');
+        expect(empleado.contexto).toContain('crear, pausar o activar descuentos o cupones');
+        expect(empleado.contexto).not.toContain('crear o cambiar productos');
 
         const dueno = await service.armarPrompt(dto, ['orders.manage', 'discounts.manage', 'catalog.manage', 'config.edit']);
         expect(dueno.contexto).not.toContain('Permisos de esta persona');

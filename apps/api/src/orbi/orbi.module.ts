@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { OrbiParaElDuenoService } from './whatsapp/orbi-para-el-dueno.service';
 import { ConfigService } from '@nestjs/config';
 import { OrbiController } from './orbi.controller';
 import { llmAdapterProvider } from './llm/llm-adapter.provider';
@@ -23,6 +24,10 @@ import { GetSalesReportTool, GetProductReportTool, GetCustomerReportTool } from 
 import { GetResumenDelPeriodoTool } from './tools/definitions/periodo.tools';
 import { SuggestBusinessNameTool, SuggestDescriptionTool, SuggestSubdomainTool, SelectWizardOptionTool, FillWizardFieldTool } from './tools/definitions/wizard.tools';
 import { ProductsModule } from '../products/products.module';
+import { PreciosLoteService } from '../products/precios-lote.service';
+import { InventoryModule } from '../inventory/inventory.module';
+import { InventoryService } from '../inventory/inventory.service';
+import { UpdateProductTool, AdjustPricesTool, SetDiscountStatusTool } from './tools/definitions/gestion.tools';
 import { ProductsService } from '../products/products.service';
 import { ProductAiService } from '../products/product-ai.service';
 import { CategoriesModule } from '../categories/categories.module';
@@ -53,6 +58,7 @@ import { PrismaService } from '../prisma/prisma.service';
 @Module({
   imports: [
     ProductsModule,
+    InventoryModule,
     CategoriesModule,
     DiscountsModule,
     CouponsModule,
@@ -76,7 +82,10 @@ import { PrismaService } from '../prisma/prisma.service';
     PendingActionService,
     OrbiTurnService,
     SesionesService,
+    OrbiParaElDuenoService,
   ],
+  // El mismo Orbi del panel, para el dueño que maneja su tienda por WhatsApp (whatsapp/whatsapp-dueno-asistente.ts).
+  exports: [OrbiParaElDuenoService],
 })
 export class OrbiModule {
   constructor(
@@ -100,6 +109,8 @@ export class OrbiModule {
     private readonly prisma: PrismaService,
     // CostsModule exporta el medidor de consumo: lo usan las tools del alta que llaman al LLM.
     private readonly usageMetering: UsageMeteringService,
+    private readonly preciosLote: PreciosLoteService,
+    private readonly inventoryService: InventoryService,
   ) {
     // Zona prohibida (ver spec): NO se registra ninguna tool que borre el
     // negocio, cambie de plan, modifique credenciales o remueva miembros.
@@ -111,10 +122,13 @@ export class OrbiModule {
     this.toolRegistry.register(new GenerateDescriptionTool(this.productAiService, this.cuotaService));
     this.toolRegistry.register(new ListCategoriesTool(this.categoriesService));
     this.toolRegistry.register(new CreateCategoryTool(this.categoriesService, this.prisma));
+    this.toolRegistry.register(new UpdateProductTool(this.prisma, this.preciosLote, this.productsService, this.inventoryService));
+    this.toolRegistry.register(new AdjustPricesTool(this.prisma, this.preciosLote));
 
     this.toolRegistry.register(new ListDiscountsTool(this.discountsService));
     this.toolRegistry.register(new CreateDiscountTool(this.discountsService, this.prisma));
     this.toolRegistry.register(new CreateCouponTool(this.couponsService, this.prisma));
+    this.toolRegistry.register(new SetDiscountStatusTool(this.prisma, this.discountsService, this.couponsService));
 
     this.toolRegistry.register(new ListOrdersTool(this.ordersService));
     this.toolRegistry.register(new GetOrderDetailTool(this.ordersService));

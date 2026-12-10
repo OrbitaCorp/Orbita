@@ -3557,6 +3557,15 @@ export function getWhatsappDuenos() { return panelRequest<DuenosEstado>('/whatsa
 /** Un código de un solo uso (vence a los 15 minutos) para vincular un número: el único momento en que se ve. */
 export function crearCodigoDuenos() { return panelRequest<{ codigo: string; expiraAt: string }>('/whatsapp/duenos/codigo', { method: 'POST' }) }
 export function quitarNumeroDueno(id: string) { return panelRequest<DuenosEstado>(`/whatsapp/duenos/${id}`, { method: 'DELETE' }) }
+/** Manejar la tienda escribiéndole al WhatsApp de Órbita (todos los planes). `numero` null = no está disponible. */
+export interface PorOrbitaEstado {
+  limite: number
+  numeros: { id: string; waId: string; nombre: string | null; vinculadoAt: string }[]
+  codigoVigenteHasta: string | null
+  numero: string | null
+}
+export function getWhatsappPorOrbita() { return panelRequest<PorOrbitaEstado>('/whatsapp/orbita') }
+export function crearCodigoPorOrbita() { return panelRequest<{ codigo: string; expiraAt: string; numero: string }>('/whatsapp/orbita/codigo', { method: 'POST' }) }
 
 /** Enciende (ON, también reactiva un chat pausado o derivado) o apaga (OFF) a Orbi en un chat de WhatsApp. */
 export function setConversationBot(id: string, estado: 'ON' | 'OFF') {

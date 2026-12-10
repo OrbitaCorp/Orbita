@@ -32,6 +32,14 @@ export class CuotaService {
     return filas.length > 0;
   }
 
+  /** ¿Queda lugar en `clave` hoy? Solo mira, no suma: para topes de lo que falla (se suma con `consumir` recién al fallar). */
+  async disponible(clave: string, limite: number): Promise<boolean> {
+    const dia = fechaArgentina(new Date());
+    const filas = await this.prisma.$queryRaw<{ count: number }[]>`
+      SELECT count FROM daily_quota WHERE key = ${clave} AND day = ${dia}`;
+    return (filas[0]?.count ?? 0) < limite;
+  }
+
   /** Devuelve un uso del día (un mensaje que no se pudo atender). Nunca baja de 0. Best-effort. */
   async devolver(clave: string): Promise<void> {
     const dia = fechaArgentina(new Date());

@@ -139,6 +139,30 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     return cfg.activo;
   }
 
+  /**
+   * ¿Los dueños manejan su tienda escribiéndole a este número? Solo el de la empresa, con "Manejar la tienda por WhatsApp"
+   * prendido y el número con que se guardó. Se pregunta por cada mensaje que llega a cualquier número: para una tienda es
+   * una lectura por clave que no encuentra nada.
+   */
+  async duenosPorEsteNumero(businessId: string): Promise<boolean> {
+    const cfg = await this.leer(businessId);
+    if (!cfg?.duenosActivo || !cfg.numero) return false;
+    if ((await this.negocioId()) !== businessId) return false;
+    return cfg.numero === (await this.numeroConectado(businessId));
+  }
+
+  async numeroParaDuenos(): Promise<string | null> {
+    const businessId = await this.negocioId();
+    if (!businessId || !(await this.duenosPorEsteNumero(businessId))) return null;
+    const c = await this.prisma.whatsappConnection.findUnique({ where: { businessId }, select: { displayPhone: true } });
+    return c?.displayPhone ?? null;
+  }
+
+  /** Pagar el plan, el acceso al panel o "Cómo cargo productos": lo resuelve el alta, también para quien ya maneja su tienda por acá. */
+  async atajoDelDueno(tiendaId: string, waId: string, e: { texto?: string; opcionId?: string }): Promise<string[] | null> {
+    return this.alta ? this.alta.atajoDelDueno(tiendaId, waId, e) : null;
+  }
+
   private esSocio(cfg: Pick<MarketingWhatsappBot, 'socios'>, waId: string): Socio | null {
     return sociosDe(cfg.socios).find((s) => mismoNumero(s.numero, waId)) ?? null;
   }
@@ -211,12 +235,13 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
       activo: cfg?.activo ?? false,
       usarIa: cfg?.usarIa ?? true,
       altaActiva: cfg?.altaActiva ?? false,
+      duenosActivo: cfg?.duenosActivo ?? false,
       alta: this.alta ? await this.alta.resumen(businessId) : null,
       correosAviso: cfg?.correosAviso ?? [],
       sociosActivo: cfg?.sociosActivo ?? false,
       socios,
       // Prendido con otro número: no contesta en el conectado hasta volver a guardarlo.
-      prendidoConOtroNumero: !!cfg && (cfg.activo || cfg.sociosActivo) && conectado && cfg.numero !== conexion.phoneNumberId,
+      prendidoConOtroNumero: !!cfg && (cfg.activo || cfg.sociosActivo || cfg.duenosActivo) && conectado && cfg.numero !== conexion.phoneNumberId,
       resumen: { charlasEsperandoAlEquipo: charlas.filter((c) => c.botEstado === 'DERIVADO').length, respuestasUltimos7Dias: respuestas },
       charlasDelEquipo: charlas.map((c) => ({
         id: c.id,
@@ -247,20 +272,21 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     }
     if (dto.sociosActivo && socios.length === 0) throw new UnprocessableEntityException('Cargá al menos un número de socio para prender las respuestas a socios.');
     const numero = await this.numeroConectado(businessId);
-    if ((dto.activo || dto.sociosActivo) && !numero) throw new UnprocessableEntityException('Primero conectá el número de WhatsApp de la empresa.');
+    if ((dto.activo || dto.sociosActivo || dto.duenosActivo) && !numero) throw new UnprocessableEntityException('Primero conectá el número de WhatsApp de la empresa.');
     const data = {
       activo: dto.activo,
       usarIa: dto.usarIa,
       altaActiva: dto.altaActiva ?? false,
+      duenosActivo: dto.duenosActivo ?? false,
       correosAviso: limpiar(dto.correosAviso).map((c) => c.toLowerCase()),
       sociosActivo: dto.sociosActivo,
       socios,
       // Prenderlo (o guardarlo prendido) lo deja atendiendo el número conectado en este momento.
-      ...(dto.activo || dto.sociosActivo ? { numero } : {}),
+      ...(dto.activo || dto.sociosActivo || dto.duenosActivo ? { numero } : {}),
     };
     await this.prisma.marketingWhatsappBot.upsert({ where: { businessId }, create: { businessId, ...data }, update: data });
     await this.prisma.platformAdminLog
-      .create({ data: { adminId, action: 'whatsapp_bot_empresa', targetType: 'marketing_whatsapp', targetId: businessId, details: { activo: dto.activo, altaActiva: dto.altaActiva ?? false, sociosActivo: dto.sociosActivo, socios: socios.length } } })
+      .create({ data: { adminId, action: 'whatsapp_bot_empresa', targetType: 'marketing_whatsapp', targetId: businessId, details: { activo: dto.activo, altaActiva: dto.altaActiva ?? false, duenosActivo: dto.duenosActivo ?? false, sociosActivo: dto.sociosActivo, socios: socios.length } } })
       .catch(() => undefined);
     return this.estado();
   }
@@ -361,6 +387,7 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
         }),
       derivar: (m, motivo, textos) => this.derivar(m, cfg, motivo, textos),
       avisarAlEquipo: (asunto, html) => this.mandarAlEquipo(cfg, asunto, html),
+      duenosPorWhatsapp: cfg.duenosActivo,
     };
   }
 

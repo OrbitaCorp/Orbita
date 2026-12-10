@@ -95,7 +95,7 @@ function armar(o: { iaResponde?: string; iaDuda?: string; iaFalla?: boolean; ema
     lista: jest.fn(async (_m: unknown, t: string) => void dichos.push(`${t} [lista]`)),
     derivar: jest.fn(async (_m: unknown, _motivo: string, t: string[]) => void dichos.push(...t)),
     avisarAlEquipo: jest.fn().mockResolvedValue(undefined),
-  } satisfies Record<keyof CanalDeAlta, jest.Mock>;
+  } satisfies Record<Exclude<keyof CanalDeAlta, 'duenosPorWhatsapp'>, jest.Mock>;
   const msg = (texto: string, opcionId?: string) => ({
     businessId: EMPRESA, conversationId: 'conv-1', customerId: 'cli-1', messageId: `m-${Math.random()}`, waId: NUMERO, esTexto: true, texto, opcionId,
   });

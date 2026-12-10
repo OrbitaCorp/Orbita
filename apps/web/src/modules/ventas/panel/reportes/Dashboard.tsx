@@ -33,6 +33,7 @@ import {
 
 import { TopProductos } from './components/TopProductos'
 import { MetricasAvanzadas } from './components/MetricasAvanzadas'
+import { ManejaPorWhatsapp } from './components/ManejaPorWhatsapp'
 import type { Pedido } from '../pedidos/types/pedidos.types'
 
 // Misma traducción de estados que usan las pantallas de pedidos.
@@ -516,6 +517,9 @@ export default function Dashboard() {
                     </div>
                 </Card>
             )}
+
+            {/* Manejar la tienda escribiéndole a Orbi por WhatsApp (solo si está disponible) */}
+            <ManejaPorWhatsapp onToast={setToast} />
 
             {/* 4. Ventas semana + Top */}
             <div className="dash-charts" style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.7fr) minmax(0,1fr)', gap: 16, marginBottom: 16 }}>

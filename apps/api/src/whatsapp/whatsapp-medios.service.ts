@@ -156,6 +156,22 @@ export class WhatsappMediosService {
    * temporal que da la API de Meta y se baja con el token del negocio. Mejor esfuerzo: si algo falla devuelve null y
    * el mensaje se guarda igual, como etiqueta.
    */
+  /** Baja un archivo de Meta (solo de sus dominios) a memoria, sin guardarlo. Null si no se pudo o pesa más de `maxBytes`. */
+  async bajarDeMeta(urlDeMeta: string, token: string, maxBytes: number): Promise<Buffer | null> {
+    try {
+      const destino = new URL(urlDeMeta);
+      const host = destino.hostname.toLowerCase();
+      if (destino.protocol !== 'https:' || !HOSTS_DE_META.some((h) => host === h || host.endsWith(`.${h}`))) return null;
+      const res = await fetch(destino, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(20_000) });
+      if (!res.ok) return null;
+      const archivo = Buffer.from(await res.arrayBuffer());
+      return archivo.length > Math.min(maxBytes, MAX_BYTES_DESCARGA) ? null : archivo;
+    } catch (e) {
+      this.logger.warn(`No se pudo bajar un archivo recibido por WhatsApp: ${describeError(e)}`);
+      return null;
+    }
+  }
+
   async guardarImagenDeMeta(businessId: string, urlDeMeta: string, token: string): Promise<string | null> {
     try {
       const destino = new URL(urlDeMeta);

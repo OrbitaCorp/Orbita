@@ -211,6 +211,19 @@ export const CAPITULOS: Capitulo[] = [
             ir: { label: 'Ir a Pedidos', seccion: 'pedidos' },
         },
         {
+            id: 'whatsapp-de-orbita', titulo: 'Manejar la tienda por WhatsApp',
+            bloques: [
+                { tipo: 'parrafo', texto: 'Debajo de las alertas puede aparecer la tarjeta **Manejá tu tienda por WhatsApp** (la ven el propietario y los administradores, en todos los planes). Con [[Vincular mi WhatsApp]] te muestra un código de un solo uso que vence a los 15 minutos: lo mandás desde tu celular al WhatsApp de Órbita con [[Abrir WhatsApp]] (o [[Copiar mensaje]] y lo pegás) y en unos segundos queda vinculado. Si creaste tu tienda por WhatsApp, ese número ya está vinculado. Con [[Vincular otro número]] sumás el de un socio o un empleado (hasta 5), y con [[Abrir el chat]] vas directo a la charla.' },
+                { tipo: 'campos', items: [
+                    { label: 'Cargar un producto', texto: 'Le mandás una o más fotos con el nombre y el precio ("remera lisa, 15 mil, tengo 4"). Orbi pregunta lo que falte y te muestra el resumen con [[Publicar]], [[Guardar borrador]] y [[Cambiar]]. Por ahora sin variantes.' },
+                    { label: 'Cambiar lo que ya existe', texto: 'Precio, stock, publicar u ocultar un producto, subir o bajar precios por porcentaje (de una categoría o de todo), crear descuentos y cupones, pausarlos o activarlos, y cambiar el estado de un pedido. Cada cambio te llega con [[Confirmar]] y [[Cancelar]]: nada se hace sin que lo toques.' },
+                    { label: 'Consultar', texto: 'Ventas de hoy o del mes, lo más vendido, pedidos pendientes y clientes, con los mismos números que el panel.' },
+                    { label: 'Importar muchos productos', texto: 'Le mandás el Excel de la plantilla de Productos → Importar (o un .csv), o pegás las filas copiadas de la planilla. Te muestra cuántos productos leyó y los errores, y los crea al tocar [[Importar]]. Hasta 300 por vez.' },
+                ] },
+                { tipo: 'parrafo', texto: 'Orbi actúa con los permisos de quien generó el código: si a ese usuario le falta un permiso (por ejemplo, gestionar descuentos), por WhatsApp tampoco lo puede hacer. Si tenés más de una tienda vinculada al mismo número, escribí "cambiar de tienda" para elegir cuál manejás.' },
+            ],
+        },
+        {
             id: 'grafico-semana', titulo: 'Ventas de la semana',
             bloques: [
                 { tipo: 'parrafo', texto: 'El gráfico de línea del medio: cuánto vendiste cada día. Sirve para ver tu ritmo real — qué días tirás y qué días se te muere el negocio — y para decidir cuándo conviene lanzar una promo.' },

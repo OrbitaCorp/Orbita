@@ -17,12 +17,13 @@ const etiqueta: React.CSSProperties = { display: 'block', fontSize: 12.5, color:
 const titulo: React.CSSProperties = { fontSize: 14, fontWeight: 600, color: 'var(--color-text)', margin: '0 0 10px' }
 const avisoAmarillo: React.CSSProperties = { marginTop: 10, padding: '10px 14px', borderRadius: 10, background: 'var(--color-warning-bg)', color: 'var(--chip-warning-fg)', fontSize: 12.5, lineHeight: 1.5 }
 
-type Form = { activo: boolean; usarIa: boolean; altaActiva: boolean; correosAviso: string; sociosActivo: boolean; socios: WaSocio[] }
+type Form = { activo: boolean; usarIa: boolean; altaActiva: boolean; duenosActivo: boolean; correosAviso: string; sociosActivo: boolean; socios: WaSocio[] }
 
 const aForm = (b: WaBotEmpresa): Form => ({
   activo: b.activo,
   usarIa: b.usarIa,
   altaActiva: b.altaActiva ?? false,
+  duenosActivo: b.duenosActivo ?? false,
   correosAviso: b.correosAviso.join(', '),
   sociosActivo: b.sociosActivo,
   socios: b.socios.map((s) => ({ ...s, numero: `+${s.numero}` })),
@@ -86,13 +87,14 @@ export function WhatsappEmpresa({ permitido, puedeEditarSocios }: { permitido: b
         usarIa: form.usarIa,
         // Sin la atención a clientes no hay quién arme la tienda: se guarda apagado.
         altaActiva: form.activo && form.altaActiva,
+        ...(bot?.duenosActivo !== undefined ? { duenosActivo: form.duenosActivo } : {}),
         correosAviso: form.correosAviso.split(/[,\s]+/).map((x) => x.trim()).filter(Boolean),
         sociosActivo: form.sociosActivo,
         socios: form.socios.filter((s) => s.numero.trim()).map((s) => ({ nombre: s.nombre.trim(), numero: s.numero.trim() })),
       })
       setBot(b)
       setForm(aForm(b))
-      const partes = [b.activo && 'atiende a los clientes', b.altaActiva && 'crea tiendas', b.sociosActivo && 'contesta a los socios'].filter(Boolean)
+      const partes = [b.activo && 'atiende a los clientes', b.altaActiva && 'crea tiendas', b.duenosActivo && 'atiende a los dueños', b.sociosActivo && 'contesta a los socios'].filter(Boolean)
       setMensaje({ ok: true, texto: partes.length ? `Guardado. Orbi ${partes.join(' y ')}.` : 'Guardado. Orbi está apagado en este número.' })
     } catch (e) {
       setMensaje({ ok: false, texto: e instanceof PlatformApiError ? e.message : 'No se pudo guardar.' })
@@ -180,10 +182,15 @@ export function WhatsappEmpresa({ permitido, puedeEditarSocios }: { permitido: b
                   />}
                 </div>
               )}
+              {bot.duenosActivo !== undefined && <Interruptor
+                marcado={form.duenosActivo} onChange={(v) => set('duenosActivo', v)} deshabilitado={deshabilitado}
+                texto="Los dueños manejan su tienda por acá"
+                detalle="Quien vinculó su número (desde el Inicio del panel, o al crear su tienda por WhatsApp) le escribe a este número para cargar productos con fotos, cambiar precios, stock, descuentos y cupones, ver pedidos o importar un Excel. Cada cambio lo confirma con un botón. Para todos los planes. Un socio con una tienda vinculada habla con su tienda, no con las respuestas de socios."
+              />}
               <div style={{ fontSize: 12.5, color: 'var(--color-muted)', marginTop: 4 }}>
                 En los últimos 7 días respondió {bot.resumen.respuestasUltimos7Dias} {bot.resumen.respuestasUltimos7Dias === 1 ? 'mensaje' : 'mensajes'} a clientes
               </div>
-              {(bot.activo || bot.sociosActivo) && bot.prendidoConOtroNumero && (
+              {(bot.activo || bot.sociosActivo || bot.duenosActivo) && bot.prendidoConOtroNumero && (
                 <div role="status" style={avisoAmarillo}>Lo prendiste con otro número, así que no está contestando en el conectado. Guardá para que lo atienda.</div>
               )}
             </div>

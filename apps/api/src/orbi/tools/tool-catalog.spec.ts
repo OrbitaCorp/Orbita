@@ -12,6 +12,7 @@ import { ListCustomersTool, GetCustomerDetailTool } from './definitions/customer
 import { UpdateBusinessInfoTool, UpdatePaymentMethodsTool, UpdateShippingTool } from './definitions/config.tools';
 import { GetSalesReportTool, GetProductReportTool, GetCustomerReportTool } from './definitions/report.tools';
 import { SuggestBusinessNameTool, SuggestDescriptionTool, SuggestSubdomainTool, SelectWizardOptionTool, FillWizardFieldTool } from './definitions/wizard.tools';
+import { UpdateProductTool, AdjustPricesTool, SetDiscountStatusTool } from './definitions/gestion.tools';
 import { getWizardPrompt } from '../prompts/wizard';
 import { CODIGOS_DEL_CATALOGO } from '../../common/permisos/catalogo';
 
@@ -42,7 +43,9 @@ const prismaFalso = {
     })),
   },
   category: { findMany: conNombres('centinela-categoria', 'otro-categoria', 'a1', 'a2', 'a3') },
-  product: { findMany: conNombres('a1', 'a2', 'a3') },
+  product: { findMany: conNombres('a1', 'a2', 'a3', 'centinela-producto', 'otro-producto') },
+  // Descuentos y cupones (setDiscountStatus): se nombran por nombre o por código.
+  discount: { findMany: jest.fn(async () => ['centinela-nombre', 'otro-nombre'].map((name, i) => ({ id: `d-${i}`, name, code: null, isActive: i === 0 }))) },
   tag: { findMany: conNombres('a1', 'a2', 'a3') },
 } as any;
 
@@ -61,6 +64,9 @@ describe('Orbi — catálogo completo de tools', () => {
     registry.register(new ListDiscountsTool(stub));
     registry.register(new CreateDiscountTool(altaValida, prismaFalso));
     registry.register(new CreateCouponTool(altaValida, prismaFalso));
+    registry.register(new UpdateProductTool(prismaFalso, stub, stub, stub));
+    registry.register(new AdjustPricesTool(prismaFalso, stub));
+    registry.register(new SetDiscountStatusTool(prismaFalso, stub, stub));
     registry.register(new ListOrdersTool(stub));
     registry.register(new GetOrderDetailTool(stub));
     registry.register(new UpdateOrderStatusTool(stub, prismaFalso));
@@ -84,9 +90,9 @@ describe('Orbi — catálogo completo de tools', () => {
 
   const PANEL_TOOL_NAMES = [
     'navigateTo',
-    'listProducts', 'createProduct', 'generateDescription',
+    'listProducts', 'createProduct', 'generateDescription', 'updateProduct', 'adjustPrices',
     'listCategories', 'createCategory',
-    'listDiscounts', 'createDiscount', 'createCoupon',
+    'listDiscounts', 'createDiscount', 'createCoupon', 'setDiscountStatus',
     'listOrders', 'getOrderDetail', 'updateOrderStatus',
     'listCustomers', 'getCustomerDetail',
     'updateBusinessInfo', 'updatePaymentMethods', 'updateShipping',
@@ -104,7 +110,7 @@ describe('Orbi — catálogo completo de tools', () => {
   // como tool, sin importar qué permisos tenga el usuario.
   const FORBIDDEN_TOOL_NAMES = ['deleteBusiness', 'changePlan', 'updateCredentials', 'removeMember'];
 
-  it('registra las 29 tools del catálogo completo', () => {
+  it('registra las 32 tools del catálogo completo', () => {
     const allWithAllPerms = new Set([
       ...registry.getTools(OrbiSurface.PANEL, CODIGOS_DEL_CATALOGO).map(t => t.name),
       ...registry.getTools(OrbiSurface.WIZARD, [], PASO_CON_TODAS_LAS_WIZARD_TOOLS).map(t => t.name),
@@ -217,6 +223,7 @@ describe('Orbi — catálogo completo de tools', () => {
   const ESCRIBEN = [
     'createProduct', 'createCategory', 'createDiscount', 'createCoupon', 'updateOrderStatus',
     'updateBusinessInfo', 'updatePaymentMethods', 'updateShipping',
+    'updateProduct', 'adjustPrices', 'setDiscountStatus',
   ];
 
   it('invariante 1: todo permiso que pide una tool existe en el catálogo real', () => {
@@ -282,6 +289,9 @@ describe('Orbi — catálogo completo de tools', () => {
   it('el mapeo de permisos por tool es el del spec (§3.1)', () => {
     const esperado: Record<string, string[]> = {
       createProduct: ['catalog.manage'],
+      updateProduct: ['catalog.manage'],
+      adjustPrices: ['catalog.manage'],
+      setDiscountStatus: ['discounts.manage'],
       createCategory: ['catalog.manage'],
       listCategories: ['catalog.view'],
       generateDescription: ['catalog.manage'],
@@ -316,7 +326,7 @@ describe('Orbi — catálogo completo de tools', () => {
     // Sin describirAccion el botón diría el nombre de la función, que es
     // exactamente lo que la persona no puede evaluar. Tiene que poder leer los
     // valores concretos y decidir si el modelo entendió bien.
-    for (const nombre of ['createProduct', 'createCategory', 'createDiscount', 'createCoupon', 'updateOrderStatus', 'updateBusinessInfo', 'updatePaymentMethods', 'updateShipping']) {
+    for (const nombre of ESCRIBEN) {
       const tool = (registry as any).tools.get(nombre);
       expect({ nombre, describe: typeof tool?.describirAccion === 'function' })
         .toEqual({ nombre, describe: true });
@@ -399,6 +409,7 @@ describe('Orbi — catálogo completo de tools', () => {
     it.each([
       'createProduct', 'createCategory', 'createDiscount', 'createCoupon', 'updateOrderStatus',
       'updateBusinessInfo', 'updatePaymentMethods', 'updateShipping',
+      'updateProduct', 'adjustPrices', 'setDiscountStatus',
     ])('%s', async (nombre) => {
       const tool = (registry as any).tools.get(nombre);
       expect(tool.requiresConfirmation).toBe(true);

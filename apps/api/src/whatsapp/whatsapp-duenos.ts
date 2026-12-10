@@ -1,6 +1,7 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, Optional } from '@nestjs/common';
 import { createHash, randomInt } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
+import { CuotaService } from '../common/cuota/cuota.service';
 
 // Los números del dueño: los OTROS números de WhatsApp (su celular personal, el de un socio o un empleado) desde los que le escribe
 // al WhatsApp del negocio para cargar productos. El número del negocio no puede escribirse a sí mismo, por eso hace falta otro.
@@ -11,9 +12,13 @@ import { PrismaService } from '../prisma/prisma.service';
 // anula tras 5 intentos fallidos.
 
 export const MAX_NUMEROS_DEL_DUENO = 5;
+/** Id de la opción de la lista "Cambiar de tienda" (por el número de Órbita): va seguido del id del número vinculado. */
+export const ID_ELEGIR_TIENDA = 'dueno-tienda:';
 export const VIGENCIA_DEL_CODIGO_MS = 15 * 60 * 1000;
 export const MAX_INTENTOS_DEL_CODIGO = 5;
 const MAX_CODIGOS_POR_HORA = 6;
+/** Códigos equivocados por día que puede mandar un número al WhatsApp de Órbita (ahí no se sabe de qué tienda es el código). */
+export const MAX_FALLOS_POR_NUMERO_DIA = 5;
 
 /** El código dentro de "VINCULAR 483920" (con o sin espacio o guion en el medio), o null si el texto no es eso. */
 export function codigoDeVinculo(texto: string | undefined | null): string | null {
@@ -30,13 +35,21 @@ export interface NumeroDelDueno {
   id: string;
   waId: string;
   nombre: string | null;
+  /** Quien generó el código en el panel (null si se vinculó al crear la tienda por WhatsApp): con sus permisos actúa Orbi. */
+  createdBy?: string | null;
   lastInboundAt: Date | null;
   lastReplyAt: Date | null;
 }
 
 /** Un mensaje que llegó de un número del dueño: lo que el webhook le pasa al asistente del dueño. */
 export interface MensajeDelDueno {
+  /** La tienda del dueño. */
   businessId: string;
+  /**
+   * El negocio dueño del número de WhatsApp que recibió el mensaje: la misma tienda, o Órbita si el dueño le escribió al
+   * número de la empresa. Con sus credenciales se contesta y se bajan las fotos y los Excel.
+   */
+  canalId: string;
   numero: NumeroDelDueno;
   /** Id del mensaje en Meta (wamid). */
   messageId: string;
@@ -46,13 +59,20 @@ export interface MensajeDelDueno {
   mediaId?: string;
   /** Si tocó una opción de un menú (lista o botón): su id. */
   opcionId?: string;
+  /** Si mandó un archivo (el Excel para importar): su id en Meta y el nombre con que lo mandó. */
+  documento?: { mediaId: string; nombre: string };
+  /** Por el número de Órbita, si el número es dueño de más de una tienda: todas, para poder cambiar de una a otra. */
+  tiendas?: { numeroId: string; businessId: string; nombre: string }[];
 }
 
 export type ResultadoDeVinculo = { ok: true; numero: NumeroDelDueno; yaEstaba: boolean } | { ok: false; motivo: 'codigo' | 'limite' };
 
 @Injectable()
 export class WhatsappDuenosService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly cuota?: CuotaService,
+  ) {}
 
   /** Los números vinculados del negocio y, si hay un código vigente, cuándo vence (para el panel). */
   async estado(businessId: string) {
@@ -95,24 +115,79 @@ export class WhatsappDuenosService {
     const ahora = new Date();
     const vigentes = await this.prisma.whatsappOwnerCode.findMany({
       where: { businessId, usedAt: null, intentos: { lt: MAX_INTENTOS_DEL_CODIGO }, expiresAt: { gt: ahora } },
-      select: { id: true, codeHash: true },
+      select: { id: true, codeHash: true, createdBy: true },
     });
     const bueno = vigentes.find((c) => c.codeHash === hashDelCodigo(businessId, codigo));
     if (!bueno) {
       if (vigentes.length > 0) await this.prisma.whatsappOwnerCode.updateMany({ where: { businessId, id: { in: vigentes.map((c) => c.id) } }, data: { intentos: { increment: 1 } } });
       return { ok: false, motivo: 'codigo' };
     }
-    // Se "gasta" de forma atómica: si dos mensajes llegan a la vez, solo uno lo canjea.
-    const gastado = await this.prisma.whatsappOwnerCode.updateMany({ where: { id: bueno.id, businessId, usedAt: null }, data: { usedAt: ahora } });
+    return this.canjear(businessId, bueno, waId, nombre);
+  }
+
+  /**
+   * El código llegó al WhatsApp de ÓRBITA: no se sabe de qué tienda es, así que se busca entre los vigentes de todas (son
+   * pocos: duran 15 minutos). Como no hay a qué tienda anotarle el intento fallido, el límite es por número que escribe.
+   */
+  async vincularPorOrbita(waId: string, codigo: string, nombre?: string): Promise<ResultadoDeVinculo & { businessId?: string }> {
+    const clave = `vincular-orbita:${waId}`;
+    if (this.cuota && !(await this.cuota.disponible(clave, MAX_FALLOS_POR_NUMERO_DIA))) return { ok: false, motivo: 'codigo' };
+    const vigentes = await this.prisma.whatsappOwnerCode.findMany({
+      where: { usedAt: null, intentos: { lt: MAX_INTENTOS_DEL_CODIGO }, expiresAt: { gt: new Date() } },
+      select: { id: true, businessId: true, codeHash: true, createdBy: true },
+      take: 500,
+    });
+    const bueno = vigentes.find((c) => c.codeHash === hashDelCodigo(c.businessId, codigo));
+    if (!bueno) {
+      if (this.cuota) await this.cuota.consumir(clave, MAX_FALLOS_POR_NUMERO_DIA);
+      return { ok: false, motivo: 'codigo' };
+    }
+    return { ...(await this.canjear(bueno.businessId, bueno, waId, nombre)), businessId: bueno.businessId };
+  }
+
+  /** Gasta el código (de forma atómica: si dos mensajes llegan a la vez, solo uno lo canjea) y vincula el número. */
+  private async canjear(businessId: string, codigo: { id: string; createdBy?: string | null }, waId: string, nombre?: string): Promise<ResultadoDeVinculo> {
+    const ahora = new Date();
+    const gastado = await this.prisma.whatsappOwnerCode.updateMany({ where: { id: codigo.id, businessId, usedAt: null }, data: { usedAt: ahora } });
     if (gastado.count === 0) return { ok: false, motivo: 'codigo' };
 
     const existente = await this.prisma.whatsappOwnerNumber.findUnique({ where: { businessId_waId: { businessId, waId } } });
-    if (existente) return { ok: true, numero: existente, yaEstaba: true };
+    if (existente) {
+      await this.prisma.whatsappOwnerNumber.updateMany({ where: { id: existente.id, businessId }, data: { lastInboundAt: ahora } });
+      return { ok: true, numero: { ...existente, lastInboundAt: ahora }, yaEstaba: true };
+    }
     if ((await this.prisma.whatsappOwnerNumber.count({ where: { businessId } })) >= MAX_NUMEROS_DEL_DUENO) return { ok: false, motivo: 'limite' };
     const numero = await this.prisma.whatsappOwnerNumber.create({
-      data: { businessId, waId, nombre: nombre?.trim().slice(0, 60) || null, createdBy: null, lastInboundAt: ahora },
+      // createdBy: quien generó el código en el panel. Con sus permisos actúa Orbi cuando este número pide cambios.
+      data: { businessId, waId, nombre: nombre?.trim().slice(0, 60) || null, createdBy: codigo.createdBy ?? null, lastInboundAt: ahora },
     });
     return { ok: true, numero, yaEstaba: false };
+  }
+
+  /**
+   * La tienda se creó por WhatsApp (alta-whatsapp): ese número ya es del dueño, sin código. Nunca tira: si falla, el dueño
+   * lo vincula después desde el panel.
+   */
+  async vincularDesdeAlta(businessId: string, waId: string, memberId: string | null, nombre?: string | null): Promise<void> {
+    await this.prisma.whatsappOwnerNumber.upsert({
+      where: { businessId_waId: { businessId, waId } },
+      create: { businessId, waId, nombre: nombre?.trim().slice(0, 60) || null, createdBy: memberId, lastInboundAt: new Date() },
+      update: {},
+    });
+  }
+
+  /**
+   * Las tiendas de las que es dueño este número (para el WhatsApp de Órbita), la que usó por última vez primero. Solo
+   * tiendas vivas: una dada de baja no se maneja por chat.
+   */
+  async enTiendas(waId: string): Promise<(NumeroDelDueno & { businessId: string; tienda: string })[]> {
+    const filas = await this.prisma.whatsappOwnerNumber.findMany({
+      where: { waId, business: { deletedAt: null } },
+      orderBy: [{ lastInboundAt: { sort: 'desc', nulls: 'last' } }, { createdAt: 'asc' }],
+      select: { id: true, businessId: true, waId: true, nombre: true, createdBy: true, lastInboundAt: true, lastReplyAt: true, business: { select: { name: true } } },
+      take: 10,
+    });
+    return filas.map(({ business, ...n }) => ({ ...n, tienda: business.name }));
   }
 
   /** ¿Este número es de un dueño de ESTE negocio? */

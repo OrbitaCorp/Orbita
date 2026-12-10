@@ -17,6 +17,6 @@ import { CostsModule } from '../platform/costs/costs.module';
   imports: [CategoriesModule, TagsModule, BackgroundRemovalModule, BusinessesModule, CostsModule],
   controllers: [ProductsController],
   providers: [ProductsService, ProductAiService, ProductImageSearchService, PreciosLoteService],
-  exports: [ProductsService, ProductAiService, ProductImageSearchService],
+  exports: [ProductsService, ProductAiService, ProductImageSearchService, PreciosLoteService],
 })
 export class ProductsModule {}

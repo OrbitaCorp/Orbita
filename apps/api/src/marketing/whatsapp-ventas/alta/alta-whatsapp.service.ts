@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Prisma, type AltaWhatsapp } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
@@ -8,6 +8,7 @@ import { AuthService } from '../../../auth/auth.service';
 import { LLM_ADAPTER_BOT, type LlmAdapter } from '../../../orbi/llm/llm-adapter.interface';
 import type { MensajeEntrante } from '../../../orbi/atencion/estado';
 import { describeError } from '../../../common/utils/describe-error.util';
+import { WhatsappDuenosService } from '../../../whatsapp/whatsapp-duenos';
 import { escaparHtml } from '../../../common/utils/html';
 import { enlacesDe, promptDeVentas } from '../../instagram-ventas/contenido';
 import * as T from './textos';
@@ -35,6 +36,8 @@ export interface CanalDeAlta {
   /** Pasa la charla al equipo (deja de contestar el bot y avisa por correo). */
   derivar(m: MensajeEntrante, motivo: string, textos: string[]): Promise<void>;
   avisarAlEquipo(asunto: string, html: string): Promise<void>;
+  /** ¿El dueño puede manejar su tienda escribiéndole a este mismo número? Cambia los primeros pasos del cierre. */
+  duenosPorWhatsapp?: boolean;
 }
 
 type Paso = 'condiciones' | 'nombre' | 'link' | 'link_propio' | 'rubro' | 'rubro_confirma' | 'rubro_lista' | 'modo' | 'email' | 'terminos' | 'lista';
@@ -129,6 +132,7 @@ export class AltaWhatsappService {
     private readonly onboarding: OnboardingService,
     private readonly auth: AuthService,
     @Inject(LLM_ADAPTER_BOT) private readonly llm: Pick<LlmAdapter, 'streamChat'>,
+    @Optional() private readonly duenos?: WhatsappDuenosService,
   ) {}
 
   // ── Configuración ─────────────────────────────────────────────────────────
@@ -589,6 +593,8 @@ export class AltaWhatsappService {
       creadaAt: new Date(),
       datos: { ...d, subdominio: creado.subdomain },
     });
+    // Este número ya es del dueño: puede manejar la tienda desde este chat (whatsapp-dueno-asistente) sin vincularlo.
+    await this.duenos?.vincularDesdeAlta(creado.businessId, m.waId, creado.memberId).catch((e) => this.logger.warn(`No se vinculó el número del alta ${alta.id}: ${describeError(e)}`));
 
     // El cierre: resumen, acceso al panel y primeros pasos (pedido del usuario 08/12: "un breve resumen, sus
     // credenciales, su tienda funcionando y otras cosas extras").
@@ -602,7 +608,7 @@ export class AltaWhatsappService {
     }
     const { email, code } = await this.auth.crearAccesoPorWhatsapp(creado.memberId, creado.businessId, HORAS_ACCESO);
     await this.decir(m, canal, T.accesoAlPanel({ email, link: this.linkDeAcceso(email, code), horas: HORAS_ACCESO, sitio: this.sitio }));
-    await canal.botones(m, T.primerosPasos(d.modo), [{ id: BOTON.COMO_CARGO, titulo: 'Cómo cargo productos' }]);
+    await canal.botones(m, T.primerosPasos(d.modo, canal.duenosPorWhatsapp === true), [{ id: BOTON.COMO_CARGO, titulo: 'Cómo cargo productos' }]);
 
     await canal
       .avisarAlEquipo(
@@ -624,6 +630,28 @@ export class AltaWhatsappService {
       where: { businessId: m.businessId, waId: m.waId, estado: 'CREADA', tiendaId: { not: null } },
       orderBy: { creadaAt: 'desc' },
     });
+  }
+
+  /**
+   * El dueño ya maneja su tienda por este número (whatsapp-dueno-asistente): lo que sigue resolviendo el alta. El link de
+   * pago sirve a cualquier número vinculado a la tienda (solo lleva a pagar); el acceso al panel, solo al número con que
+   * se creó la tienda, porque abre la cuenta del dueño.
+   */
+  async atajoDelDueno(tiendaId: string, waId: string, e: { texto?: string; opcionId?: string }): Promise<string[] | null> {
+    if (e.opcionId === BOTON.COMO_CARGO) return T.COMO_CARGO_POR_WHATSAPP;
+    if (!e.texto) return null;
+    if (esPedidoDePago(e.texto)) return [T.linkDePago(this.suscripciones.linkDeActivacion(tiendaId))];
+    if (!esPedidoDeAcceso(e.texto)) return null;
+    const creada = await this.prisma.altaWhatsapp.findFirst({ where: { waId, tiendaId, estado: 'CREADA' }, select: { id: true } });
+    if (!creada) return null;
+    const duenio = await this.prisma.member.findFirst({
+      where: { businessId: tiendaId, role: { name: 'owner' }, status: 'ACTIVE' },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true },
+    });
+    if (!duenio) return null;
+    const { email, code } = await this.auth.crearAccesoPorWhatsapp(duenio.id, tiendaId, HORAS_ACCESO);
+    return [T.accesoNuevo(this.linkDeAcceso(email, code), HORAS_ACCESO)];
   }
 
   /** "Quiero pagar": el link de /activar de su tienda (elige Base o Avanzado y paga). Sin plantilla: contesta a su mensaje. */

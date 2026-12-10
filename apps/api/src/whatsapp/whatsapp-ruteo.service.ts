@@ -13,6 +13,15 @@ export interface AtencionDeLaEmpresa {
   atender(mensajes: MensajeEntrante[]): Promise<void>;
   /** Escribió una persona del equipo (desde la app del celular, por coexistencia): el bot se calla en esa charla. */
   pausarPorPersona(businessId: string, conversationId: string): Promise<void>;
+  /** ¿Este número (el de la empresa) atiende también a los dueños que manejan su tienda por WhatsApp? */
+  duenosPorEsteNumero?(businessId: string): Promise<boolean>;
+  /**
+   * Lo que un dueño le pide al número de la empresa y resuelve la empresa, no su tienda: el link para pagar el plan, el
+   * acceso al panel o el botón "Cómo cargo productos" del cierre del alta. Los textos a mandar, o null si no es eso.
+   */
+  atajoDelDueno?(tiendaId: string, waId: string, e: { texto?: string; opcionId?: string }): Promise<string[] | null>;
+  /** El número (para mostrar y armar el link de wa.me) al que los dueños le escriben, o null si está apagado. */
+  numeroParaDuenos?(): Promise<string | null>;
 }
 
 @Injectable()
@@ -41,6 +50,37 @@ export class WhatsappRuteoService {
       await this.alternativa.atender(mensajes);
     } catch (e) {
       this.logger.error(`Orbi de la empresa falló al atender: ${describeError(e)}`);
+    }
+  }
+
+  /** Nunca tira: ante la duda, el número de la empresa atiende como siempre (los dueños escriben a su tienda). */
+  async duenosPorEsteNumero(businessId: string): Promise<boolean> {
+    if (!this.alternativa?.duenosPorEsteNumero) return false;
+    try {
+      return await this.alternativa.duenosPorEsteNumero(businessId);
+    } catch (e) {
+      this.logger.warn(`No se pudo saber si ${businessId} atiende dueños: ${describeError(e)}`);
+      return false;
+    }
+  }
+
+  async atajoDelDueno(tiendaId: string, waId: string, e: { texto?: string; opcionId?: string }): Promise<string[] | null> {
+    if (!this.alternativa?.atajoDelDueno) return null;
+    try {
+      return await this.alternativa.atajoDelDueno(tiendaId, waId, e);
+    } catch (err) {
+      this.logger.warn(`No se pudo resolver el atajo del dueño (${tiendaId}): ${describeError(err)}`);
+      return null;
+    }
+  }
+
+  async numeroParaDuenos(): Promise<string | null> {
+    if (!this.alternativa?.numeroParaDuenos) return null;
+    try {
+      return await this.alternativa.numeroParaDuenos();
+    } catch (e) {
+      this.logger.warn(`No se pudo leer el número para dueños: ${describeError(e)}`);
+      return null;
     }
   }
 

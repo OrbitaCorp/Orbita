@@ -11,6 +11,7 @@ import { UpdateWhatsappBotDto } from './dto/update-whatsapp-bot.dto';
 import { PlantillaRecordatorioDto } from './dto/plantilla-recordatorio.dto';
 import { WhatsappBotService } from './whatsapp-bot.service';
 import { WhatsappDuenosService } from './whatsapp-duenos';
+import { WhatsappRuteoService } from './whatsapp-ruteo.service';
 
 // Conexión de WhatsApp del negocio, desde el panel. Conectar y desconectar son
 // cosa de propietario/admin (igual que Mercado Pago): cambian a dónde llegan
@@ -21,6 +22,7 @@ export class WhatsappController {
     private readonly whatsapp: WhatsappService,
     private readonly bot: WhatsappBotService,
     private readonly duenos: WhatsappDuenosService,
+    private readonly ruteo: WhatsappRuteoService,
   ) {}
 
   @Get('connection')
@@ -115,6 +117,27 @@ export class WhatsappController {
     if (!(await this.bot.tienePack(businessId))) throw new BadRequestException('Cargar productos desde WhatsApp es una función del paquete Avanzado.');
     if (!(await this.whatsapp.estado(businessId)).connected) throw new BadRequestException('Primero conectá tu cuenta de WhatsApp Business.');
     return this.duenos.generarCodigo(businessId, memberId ?? null);
+  }
+
+  // Manejar la tienda por WhatsApp escribiéndole al número de ÓRBITA: para todos los planes y sin conectar nada. Lo prende
+  // el superadmin (Marketing → WhatsApp); apagado, `numero` es null y el panel no muestra la tarjeta. Sin el filtro de
+  // WHATSAPP_NEGOCIOS_HABILITADOS: la tienda no conecta su WhatsApp, usa el de Órbita.
+  @Get('orbita')
+  @Roles('owner', 'admin')
+  async porOrbita(@CurrentBusiness() ctx: AuthContext) {
+    const { businessId } = assertMemberContext(ctx);
+    const [estado, numero] = await Promise.all([this.duenos.estado(businessId), this.ruteo.numeroParaDuenos()]);
+    return { ...estado, numero };
+  }
+
+  @Post('orbita/codigo')
+  @Roles('owner', 'admin')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  async codigoPorOrbita(@CurrentBusiness() ctx: AuthContext) {
+    const { businessId, memberId } = assertMemberContext(ctx);
+    const numero = await this.ruteo.numeroParaDuenos();
+    if (!numero) throw new BadRequestException('Manejar la tienda por WhatsApp todavía no está disponible.');
+    return { ...(await this.duenos.generarCodigo(businessId, memberId ?? null)), numero };
   }
 
   @Patch('duenos/:id')
