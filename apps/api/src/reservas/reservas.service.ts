@@ -18,6 +18,9 @@ import { tomarRecurso as tomarFilaDelRecurso, type FilaRecurso } from './candado
 import type { PedidoReservaDto } from './dto/reservas.dto';
 import { ClienteDeReservasDto, miReservaDto, MisReservasDto, PoliticaDto, ResumenDto, ResumenRecursoDto } from './reservas.types';
 
+/** Lo que hace falta de la config para calcular la seña: el porcentaje o el monto fijo. */
+type ReglaDeSena = { senaPorcentaje: number; senaMonto: number };
+
 type Db = Prisma.TransactionClient | PrismaService;
 
 /** Una fila del resumen: las reservas de un recurso en un estado. La plata llega como Decimal. */
@@ -231,7 +234,7 @@ export class ReservasService {
     const precio = opciones.precioManual ?? calculado;
     return {
       reglas, inicio, fin, fecha: fechaYMinutos(inicio).fecha, cantidad, precio,
-      sena: calcularSena(precio, config.senaPorcentaje), extras,
+      sena: calcularSena(precio, config.senaPorcentaje, config.senaMonto), extras,
       servicio: servicio ? { id: servicio.id, nombre: servicio.nombre, duracionMinutos: servicio.duracionMinutos, precio: Number(servicio.precio) } : null,
     };
   }
@@ -441,7 +444,7 @@ export class ReservasService {
           data: { businessId, reservaId: r.id, de: r.estado, a: 'CANCELADA', quien: o.actor, memberId: o.memberId ?? null, motivo: o.motivo ?? null, datos: { sena, pagado: Number(r.pagado) } },
         });
         const promovida = config.listaDeEspera && r.estado !== 'RETENIDA'
-          ? await this.promoverEspera(tx, businessId, this.recursoDeEspera(recurso, config), fila, r.inicio, r.fin, config.senaPorcentaje, ahora)
+          ? await this.promoverEspera(tx, businessId, this.recursoDeEspera(recurso, config), fila, r.inicio, r.fin, config, ahora)
           : null;
         const reserva = await tx.reserva.findFirstOrThrow({ where: { id: r.id, businessId } });
         return { reserva, promovida };
@@ -811,7 +814,7 @@ export class ReservasService {
           await this.vencerRetenidasDe(tx, businessId, recurso.id, ahora);
           const traba = await this.trabaDeLugar(tx, businessId, deEspera, fila, espera.inicio, espera.fin, ahora);
           if (traba) throw new BadRequestException(traba === 'pausado' ? `${fila.nombre} no está disponible por el momento.` : MENSAJE_TRABA[traba]);
-          const r = await this.tomarLugarDeEspera(tx, businessId, deEspera, fila.cupo, espera, config.senaPorcentaje, ahora, { quien: 'NEGOCIO', origen: 'PANEL', memberId });
+          const r = await this.tomarLugarDeEspera(tx, businessId, deEspera, fila.cupo, espera, config, ahora, { quien: 'NEGOCIO', origen: 'PANEL', memberId });
           if (r === 'sin-lugar') throw new ConflictException('No queda lugar en ese horario.');
           if (r === 'ya-no-espera') throw new ConflictException('Esa persona ya salió de la lista de espera.');
           return r;
@@ -997,12 +1000,12 @@ export class ReservasService {
    * espera recibiría un "es tuyo" de una clase que ya empezó o de un día que
    * el negocio cerró.
    */
-  private async promoverEspera(tx: Prisma.TransactionClient, businessId: string, recurso: RecursoDeEspera, fila: FilaRecurso, inicio: Date, fin: Date, senaPorcentaje: number, ahora: Date): Promise<Reserva | null> {
+  private async promoverEspera(tx: Prisma.TransactionClient, businessId: string, recurso: RecursoDeEspera, fila: FilaRecurso, inicio: Date, fin: Date, senaDe: ReglaDeSena, ahora: Date): Promise<Reserva | null> {
     if (await this.trabaDeLugar(tx, businessId, recurso, fila, inicio, fin, ahora)) return null;
     for (let intento = 0; intento < 5; intento++) {
       const espera = await tx.reservaEspera.findFirst({ where: { businessId, recursoId: recurso.id, inicio, fin, estado: 'ESPERANDO' }, orderBy: { createdAt: 'asc' } });
       if (!espera) return null;
-      const r = await this.tomarLugarDeEspera(tx, businessId, recurso, fila.cupo, espera, senaPorcentaje, ahora, { quien: 'SISTEMA', origen: 'TIENDA' });
+      const r = await this.tomarLugarDeEspera(tx, businessId, recurso, fila.cupo, espera, senaDe, ahora, { quien: 'SISTEMA', origen: 'TIENDA' });
       if (r === 'sin-lugar') return null;
       if (r !== 'ya-no-espera') return r;
     }
@@ -1024,7 +1027,7 @@ export class ReservasService {
     recurso: RecursoDeEspera,
     cupo: number,
     espera: ReservaEspera,
-    senaPorcentaje: number,
+    senaDe: ReglaDeSena,
     ahora: Date,
     por: { quien: ReservaActor; origen: ReservaOrigen; memberId?: string },
   ): Promise<Reserva | 'sin-lugar' | 'ya-no-espera'> {
@@ -1050,7 +1053,7 @@ export class ReservasService {
         ...(servicio ? { servicioId: servicio.id, servicio: { id: servicio.id, nombre: servicio.nombre, duracionMinutos: servicio.duracionMinutos, precio } } : {}),
         estado: 'CONFIRMADA', origen: por.origen, inicio, fin, fecha: fechaYMinutos(inicio).fecha, cantidad: 1, exclusivo: cupo === 1,
         clienteId: espera.clienteId, clienteNombre: espera.clienteNombre, clienteTelefono: espera.clienteTelefono, clienteEmail: espera.clienteEmail,
-        precio, sena: calcularSena(precio, senaPorcentaje), confirmadaEn: ahora, creadaPorMemberId: por.memberId ?? null,
+        precio, sena: calcularSena(precio, senaDe.senaPorcentaje, senaDe.senaMonto), confirmadaEn: ahora, creadaPorMemberId: por.memberId ?? null,
       },
     });
     await tx.reservaHistorial.create({ data: { businessId, reservaId: reserva.id, de: null, a: 'CONFIRMADA', quien: por.quien, memberId: por.memberId ?? null, motivo: 'Tomó el lugar desde la lista de espera.' } });

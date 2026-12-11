@@ -15,7 +15,7 @@ import { tomarRecurso, TRANSACCION_CON_CANDADO } from './candado';
 
 const CAMPOS_CONFIG = [
   'activo', 'confirmacion', 'retencionMinutos', 'anticipacionMinimaMinutos', 'anticipacionMaximaDias', 'cancelacionHastaHoras',
-  'reprogramacionHastaHoras', 'reprogramacionesMaximas', 'senaPorcentaje', 'senaReembolsable', 'maximoActivasPorCliente',
+  'reprogramacionHastaHoras', 'reprogramacionesMaximas', 'senaPorcentaje', 'senaMonto', 'senaReembolsable', 'maximoActivasPorCliente',
   'listaDeEspera', 'margenMinutos', 'horario', 'datos', 'recordatorioCanal', 'recordatorioHoras',
 ];
 const CAMPOS_RECURSO = ['nombre', 'descripcion', 'tipo', 'cupo', 'duracionMinutos', 'pasoMinutos', 'margenMinutos', 'maximoSeguidos', 'precio', 'horario', 'datos', 'memberId', 'orden', 'activo'];

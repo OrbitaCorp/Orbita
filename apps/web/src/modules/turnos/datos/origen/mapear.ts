@@ -254,7 +254,10 @@ export interface ReglasApi {
   buffer: number
   confirmacion: 'auto' | 'manual'
   sena: boolean
+  senaTipo: 'pct' | 'fijo'
   senaPct: number
+  /** Monto de la seña fija, en pesos. */
+  senaFijo: number
   reprogramar: boolean
   reproHoras: number
   reproMax: number
@@ -273,8 +276,10 @@ export const reglasDeConfig = (c: Config, senaDelRubro: number): ReglasApi => ({
   maxAnt: c.anticipacionMaximaDias,
   buffer: c.margenMinutos,
   confirmacion: c.confirmacion === 'MANUAL' ? 'manual' : 'auto',
-  sena: c.senaPorcentaje > 0,
+  sena: c.senaPorcentaje > 0 || (c.senaMonto ?? 0) > 0,
+  senaTipo: (c.senaMonto ?? 0) > 0 ? 'fijo' : 'pct',
   senaPct: c.senaPorcentaje || senaDelRubro || 30,
+  senaFijo: c.senaMonto || 5000,
   reprogramar: c.reprogramacionesMaximas > 0,
   reproHoras: c.reprogramacionHastaHoras,
   reproMax: c.reprogramacionesMaximas || 2,
@@ -290,7 +295,8 @@ export const configDeReglas = (r: ReglasApi): GuardarConfig => ({
   anticipacionMaximaDias: r.maxAnt,
   margenMinutos: r.buffer,
   confirmacion: r.confirmacion === 'manual' ? 'MANUAL' : 'AUTOMATICA',
-  senaPorcentaje: r.sena ? r.senaPct : 0,
+  senaPorcentaje: r.sena && r.senaTipo === 'pct' ? r.senaPct : 0,
+  senaMonto: r.sena && r.senaTipo === 'fijo' ? r.senaFijo : 0,
   reprogramacionHastaHoras: r.reproHoras,
   reprogramacionesMaximas: r.reprogramar ? r.reproMax : 0,
   maximoActivasPorCliente: r.limite,

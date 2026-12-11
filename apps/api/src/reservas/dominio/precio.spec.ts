@@ -21,6 +21,14 @@ describe('reservas · precio', () => {
     expect(sena(100, 150)).toBe(100); // nunca más del total
   });
 
+  it('una seña de monto fijo manda sobre el porcentaje y nunca pasa del total', () => {
+    expect(sena(10_000, 30, 5000)).toBe(5000);
+    expect(sena(10_000, 0, 5000)).toBe(5000);
+    expect(sena(3000, 0, 5000)).toBe(3000);
+    expect(sena(0, 0, 5000)).toBe(0); // gratis: sin seña
+    expect(sena(10_000, 30, 0)).toBe(3000);
+  });
+
   it('los extras salen del catálogo del recurso, nunca del pedido', () => {
     const catalogo = [{ id: 'a', nombre: 'Asador', precio: 2000 }, { id: 'b', nombre: 'Vajilla', precio: 1000 }, { id: 'roto', precio: 'gratis' }];
     expect(extrasElegidos(catalogo, ['b', 'a', 'b', 'inventado', 'roto'])).toEqual([

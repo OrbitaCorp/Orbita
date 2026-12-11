@@ -26,7 +26,7 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/router'
 import type { ParsedUrlQuery } from 'querystring'
 import { ArrowRight, CalendarClock, ChevronLeft, Clock, Home, Lock, MapPin, ShieldCheck, Sparkles, UserRound } from 'lucide-react'
-import { pesos, duracionTxt, horaTxt, recursosDe, semanaDeRecurso, type RubroTurnos } from '@/modules/turnos/datos'
+import { pesos, duracionTxt, horaTxt, pideSena as pideSenaRubro, recursosDe, semanaDeRecurso, senaDe, senaTxt, type RubroTurnos } from '@/modules/turnos/datos'
 import { cancelacionTxt, useNegocioDemo, type FormaSitio, type Modalidad } from '@/modules/turnos/datos/negocio'
 import { fijarReloj, tramosDe, tramosFrase } from '@/modules/turnos/horario'
 import { ReservasApiError, claveDeIntento } from '@/lib/reservasApi/cliente'
@@ -171,8 +171,8 @@ function Flujo({ rubro, t, simple, api }: { rubro: RubroTurnos; t: TemaNegocio; 
   const descuento = cuenta === 'nueva' && beneficios.bienvenida > 0 ? Math.round((precio * beneficios.bienvenida) / 100) : 0
   const aPagar = precio - descuento
   // La seña se pide si el rubro la usa y hay algo que cobrar.
-  const pideSena = rubro.sena > 0 && !(elegido && precio === 0)
-  const sena = pideSena && aPagar ? Math.round((aPagar * rubro.sena) / 100) : 0
+  const pideSena = pideSenaRubro(rubro) && !(elegido && precio === 0)
+  const sena = pideSena && aPagar ? senaDe(aPagar, rubro) : 0
 
   // Con la API la seña no se cobra en línea todavía: no hay paso de pago (se coordina con el negocio).
   const pasos: Paso[] = ['servicio', ...(simple ? [] : ['recurso' as Paso]), 'fecha', 'datos', ...(pideSena && !api ? ['pago' as Paso] : [])]
@@ -377,9 +377,9 @@ function Flujo({ rubro, t, simple, api }: { rubro: RubroTurnos; t: TemaNegocio; 
 
             {actual === 'servicio' && (
               <Bloque refTitulo={titulo} titulo={rubro.familia === 'salud' ? '¿Qué turno necesitás?' : '¿Qué te querés hacer?'}
-                sub={!rubro.sena ? 'Elegí un servicio. El precio que ves es el final.'
-                  : api ? `Se pide una seña del ${rubro.sena}%, que coordinás con el negocio y se descuenta del total.${senaDevolucionTxt(api)}`
-                    : `Para reservar se pide una seña del ${rubro.sena}%, que se descuenta del total.`}>
+                sub={!pideSenaRubro(rubro) ? 'Elegí un servicio. El precio que ves es el final.'
+                  : api ? `Se pide una seña ${senaTxt(rubro)}, que coordinás con el negocio y se descuenta del total.${senaDevolucionTxt(api)}`
+                    : `Para reservar se pide una seña ${senaTxt(rubro)}, que se descuenta del total.`}>
                 <PasoServicio rubro={rubro} t={t} elegido={servicioIdx} onElegir={i => { setServicioIdx(i); setFecha(null); setHora(null); avanzar() }} />
               </Bloque>
             )}

@@ -18,7 +18,7 @@ import {
   ArrowRight, CalendarClock, CalendarPlus, Check, ChevronLeft, Clock, Coins, Gift, Home, Hourglass, LogOut, MapPin, MessageCircle,
   Navigation, RotateCcw, ShieldCheck, X,
 } from 'lucide-react'
-import { recursosDe, semanaDeRecurso, horaTxt, duracionTxt, pesos, type RubroTurnos } from '@/modules/turnos/datos'
+import { recursosDe, semanaDeRecurso, horaTxt, duracionTxt, pesos, pideSena, type RubroTurnos } from '@/modules/turnos/datos'
 import { beneficiosTxt, plazoTxt, useNegocioDemo, type FormaSitio } from '@/modules/turnos/datos/negocio'
 import type { Semana } from '@/modules/turnos/horario'
 import { QR } from '@/modules/turnos/_shared/components/QR'
@@ -224,7 +224,7 @@ function Panel({ rubro, t, onSalir }: { rubro: RubroTurnos; t: TemaNegocio; onSa
   )
 
   const [turnos, setTurnos] = useState<TurnoCliente[]>(() => sinNada ? [] : [
-    { id: 'a', servicio: 1, recurso: 1, fecha: { mes: 9, dia: 29 }, hora: 16 * 60, estado: 'confirmado', sena: rubro.sena > 0 },
+    { id: 'a', servicio: 1, recurso: 1, fecha: { mes: 9, dia: 29 }, hora: 16 * 60, estado: 'confirmado', sena: pideSena(rubro) },
     { id: 'b', servicio: 0, recurso: 0, fecha: { mes: 10, dia: 13 }, hora: 11 * 60, estado: 'confirmado' },
   ])
   const [reprog, setReprog] = useState<TurnoCliente | null>(null)

@@ -10,7 +10,7 @@
 import { useId, useState } from 'react'
 import { Plus, Globe, Pencil, Check, Pause, Play } from 'lucide-react'
 import { Encabezado, Modal, Vacio } from '@/design-system/reservas/piezas'
-import { pesos, duracionTxt, type RubroTurnos } from '@/modules/turnos/datos'
+import { pesos, duracionTxt, pideSena, senaDe, senaRotulo, senaTxt, type RubroTurnos } from '@/modules/turnos/datos'
 import { Campo, Selector, Segmentado } from './configuracion/ui'
 import { ErrorCampo, Borrar, Buscador, Llave } from './piezasPanel'
 import { sinAcentos, type ServicioPanel } from '../datos/agenda'
@@ -62,7 +62,7 @@ export default function Servicios({ rubro, servicios, onGuardar, onBorrar, onPau
   const lista = servicios
     .filter(s => filtro === 'todos' || (filtro === 'publicados' ? s.estado === 'activo' : s.estado === 'pausado'))
     .filter(s => !texto || sinAcentos(s.nombre).includes(texto))
-  const conSena = rubro.sena > 0
+  const conSena = pideSena(rubro)
   const nuevo = (nombre = '') => setEditando({ id: '', nombre, duracion: 30, precio: 0, online: true, estado: 'activo' })
 
   return (
@@ -96,7 +96,7 @@ export default function Servicios({ rubro, servicios, onGuardar, onBorrar, onPau
                 <th scope="col">Servicio</th>
                 <th scope="col">Duración</th>
                 <th scope="col">Precio</th>
-                {conSena && <th scope="col">Seña {rubro.sena}%</th>}
+                {conSena && <th scope="col">{senaRotulo(rubro)}</th>}
                 <th scope="col">Reserva online</th>
                 <th scope="col"><span className="rv-sr">Acciones</span></th>
               </tr>
@@ -104,7 +104,7 @@ export default function Servicios({ rubro, servicios, onGuardar, onBorrar, onPau
             <tbody>
               {lista.map(s => {
                 const pausado = s.estado === 'pausado'
-                const sena = conSena && s.precio ? Math.round(s.precio * rubro.sena / 100) : 0
+                const sena = conSena && s.precio ? senaDe(s.precio, rubro) : 0
                 return (
                   <tr key={s.id} data-pausado={pausado}>
                     <td>
@@ -118,7 +118,7 @@ export default function Servicios({ rubro, servicios, onGuardar, onBorrar, onPau
                     </td>
                     <td data-label="Duración"><span className="rv-num">{duracionTxt(s.duracion)}</span></td>
                     <td data-label="Precio"><span className="rv-num">{pesos(s.precio)}</span></td>
-                    {conSena && <td data-label={`Seña ${rubro.sena}%`}><span className="rv-num">{sena ? pesos(sena) : '—'}</span></td>}
+                    {conSena && <td data-label={senaRotulo(rubro)}><span className="rv-num">{sena ? pesos(sena) : '—'}</span></td>}
                     <td data-label="Reserva online">
                       {/* Pausado no se reserva de ninguna forma: la llave queda apagada y trabada. */}
                       <Llave on={s.online && !pausado} disabled={pausado} onChange={v => onGuardar({ ...s, online: v }, true)} label={`Reserva online de ${s.nombre}`} />
@@ -165,7 +165,7 @@ function FormServicio({ inicial, rubro, onCerrar, onGuardar, onPausar, onBorrar 
   const esNuevo = !inicial.id
   const pausado = inicial.estado === 'pausado'
   const monto = Math.max(0, Math.round(Number(precio.replace(',', '.')) || 0))
-  const sena = rubro.sena && monto ? Math.round(monto * rubro.sena / 100) : 0
+  const sena = monto ? senaDe(monto, rubro) : 0
   const duraciones = (DURACIONES.includes(inicial.duracion) ? DURACIONES : [...DURACIONES, inicial.duracion].sort((a, b) => a - b))
     .map(d => ({ id: d, label: duracionTxt(d) }))
 
@@ -191,7 +191,7 @@ function FormServicio({ inicial, rubro, onCerrar, onGuardar, onPausar, onBorrar 
       <Selector label="Duración" valor={duracion} onChange={setDuracion} opciones={duraciones} />
       <Campo
         label="Precio" type="number" mono prefijo="$" value={precio} onChange={setPrecio} placeholder="0"
-        ayuda={sena > 0 ? `Al reservar se pide una seña del ${rubro.sena}%: ${pesos(sena)}.` : 'Dejalo en 0 si está incluido en el abono o no se cobra.'}
+        ayuda={sena > 0 ? `Al reservar se pide una seña ${senaTxt(rubro)}: ${pesos(sena)}.` : 'Dejalo en 0 si está incluido en el abono o no se cobra.'}
       />
       <div className="tu-sv-estado">
         <Globe size={16} aria-hidden color={online ? 'var(--color-primary)' : 'var(--color-subtle)'} />

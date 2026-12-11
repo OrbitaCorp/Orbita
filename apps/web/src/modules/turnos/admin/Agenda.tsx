@@ -19,7 +19,7 @@
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { CalendarDays, ChevronLeft, ChevronRight, Plus, Coins, MoonStar } from 'lucide-react'
 import { Encabezado, Sigla } from '@/design-system/reservas/piezas'
-import { ESTADO_TURNO, DIAS, DIAS_CORTOS, horaTxt, type Recurso, type Cliente, type RubroTurnos } from '@/modules/turnos/datos'
+import { ESTADO_TURNO, DIAS, DIAS_CORTOS, horaTxt, pideSena, type Recurso, type Cliente, type RubroTurnos } from '@/modules/turnos/datos'
 import { AHORA, diasAbiertos, extremos, minutosAbiertos, tramosDelDia, tramosFrase, type Semana, type Tramo } from '@/modules/turnos/horario'
 import { IconoRecurso } from './piezasPanel'
 import { fechaCorta, fechaDe, fechaLarga, grillaDelMes, indiceDia, lunesDe, mesTxt, mismoMes, moverMes, rangoSemana, type NuevoTurnoPre, type TurnoAgenda } from '../datos/agenda'
@@ -457,7 +457,7 @@ export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada,
                       {alto > 58 && (
                         <span className="tu-ag-serv">
                           {t.servicio}
-                          {rubro.sena > 0 && t.senaPagada && <Coins size={11} aria-label="Seña pagada" style={{ flexShrink: 0, color: 'var(--color-success)' }} />}
+                          {pideSena(rubro) && t.senaPagada && <Coins size={11} aria-label="Seña pagada" style={{ flexShrink: 0, color: 'var(--color-success)' }} />}
                         </span>
                       )}
                     </button>

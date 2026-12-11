@@ -66,6 +66,8 @@ export interface DatosPanel {
   reloj?: { hoy: string; minutos: number }
   /** Con la API: la seña de las reglas del negocio (en %). Sin ella, la del rubro. */
   senaPct?: number
+  /** Con la API: la seña de monto fijo (en pesos, 0 = va por porcentaje). */
+  senaFija?: number
   /** Con la API: las plantillas de WhatsApp que el dueño cambió. Las demás, de fábrica. */
   mensajes?: Partial<Plantillas>
   /** Con la API: el recordatorio automático (por dónde sale y cuántas horas antes). */

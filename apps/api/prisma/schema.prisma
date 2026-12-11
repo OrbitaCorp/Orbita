@@ -4265,6 +4265,8 @@ model ReservaConfig {
   reprogramacionesMaximas   Int                 @default(2) @map("reprogramaciones_maximas")
   /// Seña: porcentaje del precio (0 = sin seña) y si se devuelve cuando se cancela a tiempo.
   senaPorcentaje            Int                 @default(0) @map("sena_porcentaje")
+  /// Seña de monto fijo, en pesos. Mayor a 0 manda sobre el porcentaje (nunca pasa del precio).
+  senaMonto                 Int                 @default(0) @map("sena_monto")
   senaReembolsable          Boolean             @default(true) @map("sena_reembolsable")
   /// Reservas activas (futuras) que una misma persona puede tener a la vez desde el sitio. 0 = sin tope.
   maximoActivasPorCliente   Int                 @default(3) @map("maximo_activas_por_cliente")

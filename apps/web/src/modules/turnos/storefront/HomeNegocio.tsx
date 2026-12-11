@@ -13,7 +13,7 @@ import {
   ArrowRight, Clock, MapPin, Navigation, MessageCircle, CalendarCheck, BellRing, ShieldCheck, Sparkles, Phone, AtSign, MousePointerClick,
   ChevronLeft, ChevronRight, X, Check, Percent, Gift, Home, UserRoundCheck,
 } from 'lucide-react'
-import { duracionTxt, horaTxt, recursosDe, semanaDe, semanaDeRecurso, type RubroTurnos } from '@/modules/turnos/datos'
+import { duracionTxt, horaTxt, pideSena, recursosDe, semanaDe, semanaDeRecurso, senaTxt, type RubroTurnos } from '@/modules/turnos/datos'
 import { beneficiosTxt, useNegocioDemo, type BeneficioTxt } from '@/modules/turnos/datos/negocio'
 import SitioNegocio from './SitioNegocio'
 import { CSS_PORTADA } from './estilos'
@@ -300,9 +300,9 @@ function Confianza({ rubro, t }: P) {
         </li>
         <li>
           <div className="tup-dato">
-            <span className="tup-dato-ico">{rubro.sena ? <ShieldCheck size={18} aria-hidden /> : <BellRing size={18} aria-hidden />}</span>
-            {rubro.sena
-              ? <span><span className="tup-dato-tit">Seña del <span className="tu-num">{rubro.sena}%</span></span><span className="tup-dato-txt">Se descuenta del total</span></span>
+            <span className="tup-dato-ico">{pideSena(rubro) ? <ShieldCheck size={18} aria-hidden /> : <BellRing size={18} aria-hidden />}</span>
+            {pideSena(rubro)
+              ? <span><span className="tup-dato-tit">Seña <span className="tu-num">{senaTxt(rubro)}</span></span><span className="tup-dato-txt">Se descuenta del total</span></span>
               : <span><span className="tup-dato-tit">Recordatorio</span><span className="tup-dato-txt">Por WhatsApp, el día antes</span></span>}
           </div>
         </li>
@@ -603,7 +603,7 @@ function Beneficios({ rubro, t }: P) {
 function ComoFunciona({ rubro }: { rubro: RubroTurnos }) {
   const pasos = [
     { Icon: MousePointerClick, titulo: 'Elegís el servicio', texto: rubro.modo === 'profesional' ? 'Y con quién te querés atender. Ves precio y duración antes de reservar.' : 'Ves precio, duración y lugares disponibles antes de reservar.' },
-    { Icon: CalendarCheck, titulo: 'Reservás el horario', texto: rubro.sena ? `Confirmás con una seña del ${rubro.sena}% que se descuenta del total.` : 'La confirmación es inmediata, sin llamadas ni esperas.' },
+    { Icon: CalendarCheck, titulo: 'Reservás el horario', texto: pideSena(rubro) ? `Confirmás con una seña ${senaTxt(rubro)} que se descuenta del total.` : 'La confirmación es inmediata, sin llamadas ni esperas.' },
     { Icon: BellRing, titulo: 'Te recordamos', texto: 'Un día antes te llega un WhatsApp. Si no podés ir, reprogramás desde el mismo link.' },
   ]
   return (

@@ -46,6 +46,8 @@ export interface Config {
   reprogramacionHastaHoras: number
   reprogramacionesMaximas: number
   senaPorcentaje: number
+  /** Seña de monto fijo en pesos: mayor a 0 manda sobre el porcentaje. Opcional: una API anterior no lo manda. */
+  senaMonto?: number
   senaReembolsable: boolean
   maximoActivasPorCliente: number
   listaDeEspera: boolean
@@ -61,7 +63,7 @@ export interface Config {
 /** Lo que el sitio público ve de la config. */
 export type ConfigPublica = Pick<Config,
   'modulo' | 'confirmacion' | 'retencionMinutos' | 'anticipacionMinimaMinutos' | 'anticipacionMaximaDias' | 'cancelacionHastaHoras'
-  | 'reprogramacionHastaHoras' | 'reprogramacionesMaximas' | 'senaPorcentaje' | 'senaReembolsable' | 'listaDeEspera' | 'horario'>
+  | 'reprogramacionHastaHoras' | 'reprogramacionesMaximas' | 'senaPorcentaje' | 'senaMonto' | 'senaReembolsable' | 'listaDeEspera' | 'horario'>
   /** Lo que el módulo puso en `datos.publico` de la config (el alias para transferir, el WhatsApp…). */
   & { publico?: Record<string, unknown> | null }
 

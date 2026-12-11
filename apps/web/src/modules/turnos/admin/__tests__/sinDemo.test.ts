@@ -37,7 +37,7 @@ describe('Pagos en un negocio real', () => {
 
 describe('Reglas de reserva en un negocio real', () => {
   const guardadas: ReglasApi = {
-    minAnt: 60, maxAnt: 30, buffer: 0, confirmacion: 'manual', sena: true, senaPct: 30, reprogramar: true, reproHoras: 24, reproMax: 2,
+    minAnt: 60, maxAnt: 30, buffer: 0, confirmacion: 'manual', sena: true, senaTipo: 'pct', senaPct: 30, senaFijo: 5000, reprogramar: true, reproHoras: 24, reproMax: 2,
     limite: 2, espera: true, cancelaHasta: 24,
   }
   const reglas = (api: boolean) => texto(renderToStaticMarkup(createElement(FormReglas, {

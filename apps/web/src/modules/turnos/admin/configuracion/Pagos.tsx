@@ -12,7 +12,7 @@
 import { Wallet, Store, Banknote, ArrowLeftRight, CreditCard, QrCode, Landmark, CircleCheck, Unplug, PlugZap, Copy, Check, Coins, CalendarCog } from 'lucide-react'
 import { useState } from 'react'
 import { temaDe } from '@/modules/turnos/storefront/tema'
-import { horaTxt, pesos } from '@/modules/turnos/datos'
+import { horaTxt, pesos, pideSena, senaDe as senaDePrecio, senaTxt } from '@/modules/turnos/datos'
 import { Encabezado, SecCard, FilaSwitch, Campo, Dos, Selector, Chip, BotonBorde, Boton, type PropsTab } from './ui'
 import { BarraGuardar, useBorrador } from '@/design-system/reservas/piezas'
 import { subdominioDe, vozDe } from './datos'
@@ -48,13 +48,13 @@ export default function Pagos({ rubro, avisar, senas, nombreDe, onAbrir, onRegis
   const voz = vozDe(rubro)
   const t = temaDe(rubro)
   const b = useBorrador(() => ({
-    conectado: rubro.sena > 0, plazo: 'inmediato' as 'inmediato' | '10d' | '18d', cobroOnline: 'sena' as 'sena' | 'total' | 'elige',
+    conectado: pideSena(rubro), plazo: 'inmediato' as 'inmediato' | '10d' | '18d', cobroOnline: 'sena' as 'sena' | 'total' | 'elige',
     efectivo: true, transferencia: true, debito: true, credito: rubro.familia !== 'clases', qr: true,
     alias: `${subdominioDe(t.nombre).slice(0, 14)}.mp`, cbu: '0000003100012345678901', titular: t.nombre, mostrarDatos: true,
   }))
   const v = b.v
   const [copiado, setCopiado] = useState(false)
-  const senaDe = (x: TurnoAgenda) => x.sena ?? Math.round(x.precio * rubro.sena / 100)
+  const senaDe = (x: TurnoAgenda) => x.sena ?? senaDePrecio(x.precio, rubro)
   const totalSenas = senas.reduce((s, x) => s + senaDe(x), 0)
 
   return (
@@ -62,13 +62,13 @@ export default function Pagos({ rubro, avisar, senas, nombreDe, onAbrir, onRegis
       <style>{CSS}</style>
       <Encabezado
         rotulo="Reservas" titulo="Pagos" bajada={real ? `Las señas que te faltan cobrar de tus ${voz.clientes}.` : `Lo que falta cobrar y cómo te pagan tus ${voz.clientes}: online al reservar y en el local.`}
-        acciones={rubro.sena > 0 ? <span className="rv-chip rv-chip--aviso" role="status"><Coins size={13} aria-hidden /> <b className="rv-num">{senas.length}</b> seña{senas.length === 1 ? '' : 's'} por cobrar</span> : undefined}
+        acciones={pideSena(rubro) ? <span className="rv-chip rv-chip--aviso" role="status"><Coins size={13} aria-hidden /> <b className="rv-num">{senas.length}</b> seña{senas.length === 1 ? '' : 's'} por cobrar</span> : undefined}
       />
       <div className="rv-pila">
 
-        {rubro.sena > 0 ? (
+        {pideSena(rubro) ? (
           <SecCard titulo="Señas por cobrar" Icon={Coins} badge={totalSenas > 0 ? <Chip tono="aviso"><span className="rv-num">{pesos(totalSenas)}</span></Chip> : <Chip tono="ok"><CircleCheck size={12} aria-hidden />Al día</Chip>}
-            bajada={`Los ${voz.turnos} de las próximas dos semanas que todavía no pagaron la seña del ${rubro.sena}%. Cuando te la pagan en el local o por transferencia, la registrás acá.`}>
+            bajada={`Los ${voz.turnos} de las próximas dos semanas que todavía no pagaron la seña ${senaTxt(rubro)}. Cuando te la pagan en el local o por transferencia, la registrás acá.`}>
             {senas.length === 0 ? (
               <p className="rv-ayuda" style={{ margin: 0 }}>Todas las señas de los próximos {voz.turnos} están pagas.</p>
             ) : (

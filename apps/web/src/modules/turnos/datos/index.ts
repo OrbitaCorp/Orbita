@@ -50,6 +50,8 @@ export interface RubroTurnos {
   modo: ModoAgenda
   /** Seña sugerida al reservar, en % del precio. 0 = no pide seña. */
   sena: number
+  /** Seña de monto fijo, en pesos (la carga el negocio). Mayor a 0 manda sobre el porcentaje. */
+  senaFija?: number
   /** Cómo se llama a quien atiende y a quien reserva en este rubro. */
   profesional: string
   cliente: string
@@ -247,6 +249,30 @@ export const esSalud = (r: RubroTurnos) => r.familia === 'salud'
 // ─── Formato ──────────────────────────────────────────────────────────────────
 
 export const pesos = (n: number) => n === 0 ? 'Incluido' : `$${n.toLocaleString('es-AR')}`
+
+/** Si el negocio pide seña al reservar: un porcentaje o un monto fijo. */
+export const pideSena = (r: Pick<RubroTurnos, 'sena' | 'senaFija'>): boolean => r.sena > 0 || (r.senaFija ?? 0) > 0
+
+/**
+ * La seña de un precio, como la calcula el motor (reservas/dominio/precio.ts): el monto
+ * fijo si hay (nunca más que el precio) o el porcentaje, al peso. Gratis = sin seña.
+ */
+export function senaDe(precio: number, r: Pick<RubroTurnos, 'sena' | 'senaFija'>): number {
+  if (precio <= 0) return 0
+  const fija = r.senaFija ?? 0
+  if (fija > 0) return Math.round(Math.min(fija, precio))
+  return r.sena > 0 ? Math.round((precio * Math.min(100, r.sena)) / 100) : 0
+}
+
+const montoTxt = (n: number) => `$${n.toLocaleString('es-AR')}`
+
+/** Cómo se nombra la seña en una frase: "del 30%" o "de $5.000". */
+export const senaTxt = (r: Pick<RubroTurnos, 'sena' | 'senaFija'>): string =>
+  (r.senaFija ?? 0) > 0 ? `de ${montoTxt(r.senaFija ?? 0)}` : `del ${r.sena}%`
+
+/** El rótulo corto de la seña: "Seña 30%" o "Seña $5.000". */
+export const senaRotulo = (r: Pick<RubroTurnos, 'sena' | 'senaFija'>): string =>
+  (r.senaFija ?? 0) > 0 ? `Seña ${montoTxt(r.senaFija ?? 0)}` : `Seña ${r.sena}%`
 export const duracionTxt = (min: number) =>
   min < 60 ? `${min} min` : min % 60 === 0 ? `${min / 60} h` : `${Math.floor(min / 60)} h ${min % 60} min`
 

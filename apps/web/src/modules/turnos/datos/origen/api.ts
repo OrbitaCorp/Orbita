@@ -175,6 +175,7 @@ export const origenApi: OrigenTurnos = {
       agenda: agendaApi(reservas, semana, hoy, minutos, bloqueos),
       reloj: { hoy, minutos },
       senaPct: config.senaPorcentaje,
+      senaFija: config.senaMonto ?? 0,
       mensajes: leerDatos(config.datos).turnos.mensajes,
       // Una API anterior no lo manda: sin recordatorio, que es lo que hace.
       recordatorio: { canal: config.recordatorioCanal ?? 'NINGUNO', horas: config.recordatorioHoras ?? 24 },

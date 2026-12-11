@@ -12,7 +12,7 @@
 import { useRef, useState, type KeyboardEvent } from 'react'
 import { CalendarPlus, CalendarX, Search, UserPlus, X } from 'lucide-react'
 import { Avatar } from '@/design-system/components/Avatar'
-import { duracionTxt, horaTxt, pesos, type Cliente, type Recurso, type RubroTurnos } from '@/modules/turnos/datos'
+import { duracionTxt, horaTxt, pesos, senaDe, senaRotulo, type Cliente, type Recurso, type RubroTurnos } from '@/modules/turnos/datos'
 import type { Tramo } from '@/modules/turnos/horario'
 import { Campo, Dos, Selector } from './configuracion/ui'
 import { ErrorCampo, DatoFila, TiraDias, HorasLibres } from './piezasPanel'
@@ -102,7 +102,7 @@ export default function NuevoTurno({ rubro, pre, clientes, recursos, servicios, 
   const grupos = servicio ? libresPorTramo(turnosDelDia(dia), jornada(recursoId, dia), recursoId, servicio.duracion, dia) : []
   // Si el horario elegido dejó de estar libre (cambió el día, el servicio o la agenda), hay que elegir de nuevo.
   const inicio = hora !== null && grupos.some(g => g.libres.includes(hora)) ? hora : null
-  const sena = servicio && rubro.sena ? Math.round(servicio.precio * rubro.sena / 100) : 0
+  const sena = servicio ? senaDe(servicio.precio, rubro) : 0
 
   // ── Buscador de clientes ──
   const texto = sinAcentos(q.trim())
@@ -289,7 +289,7 @@ export default function NuevoTurno({ rubro, pre, clientes, recursos, servicios, 
           <DatoFila label="Cuándo">{fechaLarga(dia)} · <span className="rv-num">{horaTxt(inicio)} – {horaTxt(inicio + servicio.duracion)}</span></DatoFila>
           {recurso && <DatoFila label={rubro.modo === 'profesional' ? rubro.profesional : 'Dónde'}>{recurso.nombre}</DatoFila>}
           <DatoFila label="Precio"><span className="rv-num">{pesos(servicio.precio)}</span></DatoFila>
-          {sena > 0 && <DatoFila label={`Seña ${rubro.sena}%`}><span className="rv-num">{pesos(sena)}</span> · pendiente</DatoFila>}
+          {sena > 0 && <DatoFila label={senaRotulo(rubro)}><span className="rv-num">{pesos(sena)}</span> · pendiente</DatoFila>}
         </div>
       )}
     </Modal>

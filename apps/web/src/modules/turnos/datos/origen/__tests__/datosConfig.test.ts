@@ -50,7 +50,7 @@ describe('leer y escribir datos de la config', () => {
 })
 
 describe('reglas extra', () => {
-  const reglas = { minAnt: 60, maxAnt: 60, buffer: 0, confirmacion: 'auto' as const, sena: false, senaPct: 30, reprogramar: true, reproHoras: 24, reproMax: 2, limite: 2, espera: true, cancelaHasta: 24 }
+  const reglas = { minAnt: 60, maxAnt: 60, buffer: 0, confirmacion: 'auto' as const, sena: false, senaTipo: 'pct' as const, senaPct: 30, senaFijo: 5000, reprogramar: true, reproHoras: 24, reproMax: 2, limite: 2, espera: true, cancelaHasta: 24 }
   const extras = { grilla: 15, elegirRecurso: true, cualquiera: false, campos: { obraSocial: false, dni: false, motivo: false }, tolerancia: 10, senaFueraDePlazo: 'se-pierde' as const, cuentas: { activo: true, bienvenida: 10, sellos: 0, promos: false } }
 
   it('van en una sola escritura de la config, sin pisar el equipo, y la grilla va a cada agenda', async () => {

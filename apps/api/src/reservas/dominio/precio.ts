@@ -19,9 +19,14 @@ export function precioTotal(base: number, unidades: number, extras: ExtraElegido
   return redondear(Math.max(0, base) * Math.max(1, unidades) + extrasTotal);
 }
 
-/** La seña: un porcentaje del total, al peso. 0 % = sin seña. */
-export function sena(total: number, porcentaje: number): number {
-  if (porcentaje <= 0 || total <= 0) return 0;
+/**
+ * La seña, al peso: un monto fijo si el negocio lo cargó (nunca más que el total) o,
+ * si no, un porcentaje del total. Sin ninguno de los dos (o gratis), no hay seña.
+ */
+export function sena(total: number, porcentaje: number, montoFijo = 0): number {
+  if (total <= 0) return 0;
+  if (montoFijo > 0) return redondear(Math.min(montoFijo, total));
+  if (porcentaje <= 0) return 0;
   return redondear((total * Math.min(100, porcentaje)) / 100);
 }
 

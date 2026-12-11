@@ -47,6 +47,7 @@ export interface ConfigDto {
   reprogramacionHastaHoras: number;
   reprogramacionesMaximas: number;
   senaPorcentaje: number;
+  senaMonto: number;
   senaReembolsable: boolean;
   maximoActivasPorCliente: number;
   listaDeEspera: boolean;
@@ -210,7 +211,7 @@ export function configDto(c: ReservaConfig): ConfigDto {
     modulo: c.modulo, activo: c.activo, confirmacion: c.confirmacion, retencionMinutos: c.retencionMinutos,
     anticipacionMinimaMinutos: c.anticipacionMinimaMinutos, anticipacionMaximaDias: c.anticipacionMaximaDias,
     cancelacionHastaHoras: c.cancelacionHastaHoras, reprogramacionHastaHoras: c.reprogramacionHastaHoras,
-    reprogramacionesMaximas: c.reprogramacionesMaximas, senaPorcentaje: c.senaPorcentaje, senaReembolsable: c.senaReembolsable,
+    reprogramacionesMaximas: c.reprogramacionesMaximas, senaPorcentaje: c.senaPorcentaje, senaMonto: c.senaMonto, senaReembolsable: c.senaReembolsable,
     maximoActivasPorCliente: c.maximoActivasPorCliente, listaDeEspera: c.listaDeEspera, margenMinutos: c.margenMinutos, horario: c.horario,
     datos: c.datos ?? null,
     recordatorioCanal: c.recordatorioCanal, recordatorioHoras: c.recordatorioHoras,
@@ -229,7 +230,7 @@ export function configPublicaDto(c: ReservaConfig) {
     modulo: c.modulo, confirmacion: c.confirmacion, retencionMinutos: c.retencionMinutos,
     anticipacionMinimaMinutos: c.anticipacionMinimaMinutos, anticipacionMaximaDias: c.anticipacionMaximaDias,
     cancelacionHastaHoras: c.cancelacionHastaHoras, reprogramacionHastaHoras: c.reprogramacionHastaHoras,
-    reprogramacionesMaximas: c.reprogramacionesMaximas, senaPorcentaje: c.senaPorcentaje, senaReembolsable: c.senaReembolsable,
+    reprogramacionesMaximas: c.reprogramacionesMaximas, senaPorcentaje: c.senaPorcentaje, senaMonto: c.senaMonto, senaReembolsable: c.senaReembolsable,
     listaDeEspera: c.listaDeEspera, horario: c.horario, publico: datosPublicos(c.datos),
   };
 }

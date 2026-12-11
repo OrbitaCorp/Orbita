@@ -44,7 +44,7 @@ import { SkeletonVista, useCargaSimulada, type FormaSkeleton } from '@/design-sy
 import { temaDe } from '@/modules/turnos/storefront/tema'
 import { useRubroDemo } from '@/modules/turnos/demo/BarraDemo'
 import { useNegocioDemo } from '@/modules/turnos/datos/negocio'
-import { ESTADO_TURNO, rubroPorKey, semanaDe, tramosDeRecurso, esSalud, horaTxt, duracionTxt, pesos, type EstadoTurno, type Turno, type Cliente, type Recurso, type RubroTurnos } from '@/modules/turnos/datos'
+import { ESTADO_TURNO, rubroPorKey, semanaDe, tramosDeRecurso, esSalud, horaTxt, duracionTxt, pesos, pideSena, senaDe, type EstadoTurno, type Turno, type Cliente, type Recurso, type RubroTurnos } from '@/modules/turnos/datos'
 import { AHORA, HOY_DIA, extremos, fijarReloj, restar, tramosDelDia, type Semana, type Tramo } from '@/modules/turnos/horario'
 import ResumenDia from './KPIs'
 import ListaEspera from './ListaEspera'
@@ -195,7 +195,7 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
     return () => clearInterval(id)
   }, [reloj])
   // En un negocio real la seña es la de sus reglas, no la típica del rubro de la demo.
-  const rubro = useMemo(() => (cargados?.senaPct !== undefined ? { ...rubroBase, sena: cargados.senaPct } : rubroBase), [rubroBase, cargados])
+  const rubro = useMemo(() => (cargados?.senaPct !== undefined ? { ...rubroBase, sena: cargados.senaPct, senaFija: cargados.senaFija ?? 0 } : rubroBase), [rubroBase, cargados])
   // El horario del negocio. En la demo cambia apenas se guarda otro en Configuración → Horarios;
   // con la API, es el que devolvió el último guardado o, si no, el que trajo la carga.
   const semana = useMemo(() => semanaGuardada ?? (agenda ? agenda.semana(rubro) : semanaDe(rubro)), [semanaGuardada, agenda, rubro])
@@ -271,7 +271,7 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
   const pendientes = turnos.filter(t => t.estado === 'pendiente').length
   // Señas por cobrar: los turnos de las próximas dos semanas que todavía no la pagaron. Solo si el
   // negocio pide seña; es lo que Pagos lista para cobrar y lo que cuenta el badge del menú.
-  const senasPendientes: TurnoAgenda[] = rubro.sena > 0
+  const senasPendientes: TurnoAgenda[] = pideSena(rubro)
     ? Array.from({ length: 14 }, (_, d) => delDia(d).filter(t => !t.senaPagada && (t.estado === 'confirmado' || t.estado === 'pendiente') && (d > 0 || t.inicio > AHORA)).sort((a, b) => a.inicio - b.inicio)).flat()
     : []
   // Qué secciones hay sale de secciones.ts (la tabla rubro → sidebar); acá cada una toma su nombre,
@@ -380,7 +380,7 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
     if (origen.turnos) {
       try { aplicar(await origen.turnos.sena(t.id)) } catch (e) { noSePudo('No se registró la seña', e); return }
     } else setCambios(c => ({ ...c, [t.id]: { ...c[t.id], senaPagada: true } }))
-    avisar('Seña registrada', `${pesos(t.sena ?? Math.round(t.precio * rubro.sena / 100))} de ${nombreDe(t.clienteId)}`)
+    avisar('Seña registrada', `${pesos(t.sena ?? senaDe(t.precio, rubro))} de ${nombreDe(t.clienteId)}`)
   }
   const crearTurno = async (t: Omit<TurnoAgenda, 'id'>, clienteNuevo?: { nombre: string; telefono: string }) => {
     if (origen.turnos) {

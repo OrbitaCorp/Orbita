@@ -58,7 +58,7 @@ export async function cargarSitio(slug: string, rubro: RubroTurnos): Promise<Sit
 
   return {
     slug, semana, hoy, minutos, recursos: agendas,
-    rubro: { ...rubro, sena: config.senaPorcentaje, servicios: activos.map(s => ({ nombre: s.nombre, duracion: s.duracionMinutos, precio: s.precio })) },
+    rubro: { ...rubro, sena: config.senaPorcentaje, senaFija: config.senaMonto ?? 0, servicios: activos.map(s => ({ nombre: s.nombre, duracion: s.duracionMinutos, precio: s.precio })) },
     servicioIds: activos.map(s => s.id),
     senaSeDevuelve: config.senaReembolsable,
     politica: {

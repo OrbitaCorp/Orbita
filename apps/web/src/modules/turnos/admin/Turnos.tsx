@@ -15,7 +15,7 @@ import { useEffect, useState } from 'react'
 import { History, Phone, MessageCircle, CalendarClock, Check, UserX, Ban, Coins, FileText, ShieldCheck, Timer, Wallet, StickyNote, Lock } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Avatar } from '@/design-system/components/Avatar'
-import { DIAS, horaTxt, duracionTxt, pesos, esSalud, type Cliente, type Recurso, type RubroTurnos, type EstadoTurno } from '@/modules/turnos/datos'
+import { DIAS, horaTxt, duracionTxt, pesos, esSalud, pideSena, senaDe, senaRotulo, type Cliente, type Recurso, type RubroTurnos, type EstadoTurno } from '@/modules/turnos/datos'
 import type { PasoTurno } from '../datos/origen/mapear'
 import { ChipEstado } from '@/modules/turnos/_shared/components/ChipEstado'
 import { AHORA } from '@/modules/turnos/horario'
@@ -74,7 +74,7 @@ export default function DetalleTurno({ turno, rubro, cliente, recurso, diasMover
   const cerrado = turno.estado === 'cancelado' || turno.estado === 'completado' || turno.estado === 'ausente'
   const nombrePila = cliente?.nombre.split(' ')[0]
   const porVenir = dia > 0 || (dia === 0 && turno.inicio > AHORA)
-  const senaMonto = turno.sena ?? (rubro.sena > 0 ? Math.round(turno.precio * rubro.sena / 100) : 0)
+  const senaMonto = turno.sena ?? senaDe(turno.precio, rubro)
   const grupos = moviendo ? libresMover(aDia) : []
   const elegida = aHora !== null && grupos.some(g => g.libres.includes(aHora)) ? aHora : null
   // "a las", "a mañana, a las", "al lunes 28, a las": adónde va el turno, para el botón.
@@ -125,8 +125,8 @@ export default function DetalleTurno({ turno, rubro, cliente, recurso, diasMover
         <div className="tu-det-datos">
           <Dato Icon={Timer} label="Duración" valor={duracionTxt(turno.duracion)} />
           <Dato Icon={Wallet} label="Precio" valor={pesos(turno.precio)} mono />
-          {rubro.sena > 0
-            ? <Dato Icon={Coins} label={`Seña ${rubro.sena}%`} valor={turno.senaPagada ? 'Pagada' : 'Pendiente'} tono={turno.senaPagada ? 'var(--chip-success-fg)' : 'var(--chip-warning-fg)'} />
+          {pideSena(rubro)
+            ? <Dato Icon={Coins} label={senaRotulo(rubro)} valor={turno.senaPagada ? 'Pagada' : 'Pendiente'} tono={turno.senaPagada ? 'var(--chip-success-fg)' : 'var(--chip-warning-fg)'} />
             : <Dato Icon={Coins} label="Seña" valor="No pide" />}
         </div>
         {senaMonto > 0 && !turno.senaPagada && !cerrado && puedeCobrar && (

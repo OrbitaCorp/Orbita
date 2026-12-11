@@ -139,13 +139,16 @@ export function FormReglas({ rubro, avisar, servicios, api }: PropsReglas & { ap
     limite: 2, espera: rubro.modo === 'profesional', esperaMin: 30, ausentes: true,
     // El motivo de la consulta va apagado en todos los rubros de salud (alcance en salud, 15/11).
     obraSocial: salud, dni: salud, motivo: false,
-    ...(api ? (({ cancelaHasta, ...resto }) => { void cancelaHasta; return resto })(api.guardadas.reglas) : {}),
+    ...(api ? (({ cancelaHasta, senaFijo, ...resto }) => { void cancelaHasta; return { ...resto, senaFijo: String(senaFijo) } })(api.guardadas.reglas) : {}),
     ...(api ? reglasDeExtras(api.guardadas.extras) : {}),
   }))
   const v = b.v
   const propios = api ? servicios ?? [] : []
   const ejemplo: ServicioEjemplo = propios.find(s => s.precio > 0) ?? propios[0] ?? rubro.servicios.find(s => s.precio > 0) ?? rubro.servicios[0]
-  const senaMonto = v.senaTipo === 'pct' ? Math.round(ejemplo.precio * v.senaPct / 100 / 100) * 100 : Number(v.senaFijo) || 0
+  // Con la API, la misma cuenta que el motor (al peso, el fijo nunca pasa del precio); en la demo, redondeada a cientos.
+  const senaMonto = v.senaTipo === 'fijo'
+    ? Math.min(Number(v.senaFijo) || 0, ejemplo.precio || Infinity)
+    : api ? Math.round(ejemplo.precio * v.senaPct / 100) : Math.round(ejemplo.precio * v.senaPct / 100 / 100) * 100
   const grillas = [15, 30, 60]
 
   // La cuenta de clientes. null = sin tocar: vale lo guardado en el negocio de la
@@ -182,13 +185,13 @@ export function FormReglas({ rubro, avisar, servicios, api }: PropsReglas & { ap
   }
 
   const seAplica = cuentasDirty || politicaDirty
-  // La API solo guarda la seña en porcentaje: con monto fijo no se deja guardar.
-  const senaFijaSinApi = !!api && v.sena && v.senaTipo === 'fijo'
+  // Una seña fija necesita un monto: en $0 no se deja guardar.
+  const senaFijaSinMonto = v.sena && v.senaTipo === 'fijo' && !(Number(v.senaFijo) > 0)
   const guardarEnApi = async ({ reglas }: NonNullable<typeof api>) => {
     setGuardando(true)
     try {
       await reglas.guardar({
-        minAnt: v.minAnt, maxAnt: v.maxAnt, buffer: v.buffer, confirmacion: v.confirmacion, sena: v.sena, senaPct: v.senaPct,
+        minAnt: v.minAnt, maxAnt: v.maxAnt, buffer: v.buffer, confirmacion: v.confirmacion, sena: v.sena, senaTipo: v.senaTipo, senaPct: v.senaPct, senaFijo: Number(v.senaFijo) || 0,
         reprogramar: v.reprogramar, reproHoras: v.reproHoras, reproMax: v.reproMax, limite: v.limite, espera: v.espera,
         cancelaHasta: politica.cancelaHasta,
       }, {
@@ -363,7 +366,7 @@ export function FormReglas({ rubro, avisar, servicios, api }: PropsReglas & { ap
       </div>
 
       <BarraGuardar cambiado={b.cambiado || seAplica} onDescartar={descartar} onGuardar={guardar}
-        motivo={guardando ? 'Guardando…' : senaFijaSinApi ? 'La seña de monto fijo todavía no se guarda: usá porcentaje.' : undefined}
+        motivo={guardando ? 'Guardando…' : senaFijaSinMonto ? 'Poné el monto de la seña.' : undefined}
  />
     </div>
   )

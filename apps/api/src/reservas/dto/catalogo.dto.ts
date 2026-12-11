@@ -47,6 +47,10 @@ export class UpsertConfigDto {
   @IsOptional() @IsInt() @Min(0) @Max(100)
   senaPorcentaje?: number;
 
+  /** Seña de monto fijo en pesos: mayor a 0 manda sobre el porcentaje. */
+  @IsOptional() @IsInt() @Min(0) @Max(10_000_000)
+  senaMonto?: number;
+
   @IsOptional() @IsBoolean()
   senaReembolsable?: boolean;
 

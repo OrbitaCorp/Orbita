@@ -8,7 +8,7 @@
 import { useId, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { Search, Clock, ChevronDown, ArrowRight, Coins, X, MapPin, Users, MessageCircle, SearchX } from 'lucide-react'
-import { pesos, duracionTxt, recursosDe, type RubroTurnos } from '@/modules/turnos/datos'
+import { pesos, duracionTxt, pideSena, recursosDe, senaDe, senaTxt, type RubroTurnos } from '@/modules/turnos/datos'
 import SitioNegocio from './SitioNegocio'
 import { CSS_SERVICIOS } from './estilos'
 import { AnillosTema, Foto, Precio, ProximoLibre, Reveal, ruta } from './piezas'
@@ -70,7 +70,7 @@ function Catalogo({ rubro, t }: { rubro: RubroTurnos; t: TemaNegocio }) {
               <span className="tu-linea"><span style={{ animationDelay: '140ms' }}><em>y precios</em></span></span>
             </h1>
             <p className="tu-entra" style={{ ['--i' as string]: 3 }}>
-              Precios finales{rubro.sena ? <>. Para reservar se pide una seña del <span className="tu-num">{rubro.sena}%</span>, que se descuenta del total</> : ''}. Tocá un servicio para ver el detalle y reservarlo.
+              Precios finales{pideSena(rubro) ? <>. Para reservar se pide una seña <span className="tu-num">{senaTxt(rubro)}</span>, que se descuenta del total</> : ''}. Tocá un servicio para ver el detalle y reservarlo.
             </p>
             <dl className="tus-resumen tu-entra" style={{ ['--i' as string]: 4 }}>
               <div><dd className="tu-num">{rubro.servicios.length}</dd><dt className="tu-rotulo">{cosa}</dt></div>
@@ -114,7 +114,7 @@ function Catalogo({ rubro, t }: { rubro: RubroTurnos; t: TemaNegocio }) {
               const open = abierto === i
               const foto = t.galeria[i % t.galeria.length]
               const quienes = equipo.filter((_, j) => (j + i) % 3 !== 2)
-              const sena = rubro.sena > 0 && s.precio > 0 ? Math.round(s.precio * rubro.sena / 100) : 0
+              const sena = senaDe(s.precio, rubro)
               return (
                 <li key={s.nombre}>
                   <Reveal delay={Math.min(k, 6) * 50}>

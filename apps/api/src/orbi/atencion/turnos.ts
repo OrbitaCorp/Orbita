@@ -169,7 +169,7 @@ export class HerramientasDeTurnos {
       this.tienda.getConfig(ctx.slug),
       this.prisma.reservaConfig.findUnique({
         where: { businessId_modulo: { businessId: ctx.businessId, modulo: 'TURNOS' } },
-        select: { horario: true, senaPorcentaje: true, senaReembolsable: true, cancelacionHastaHoras: true, confirmacion: true, anticipacionMaximaDias: true },
+        select: { horario: true, senaPorcentaje: true, senaMonto: true, senaReembolsable: true, cancelacionHastaHoras: true, confirmacion: true, anticipacionMaximaDias: true },
       }),
     ]);
     const negocio = c.business as { name: string; operatesPhysical?: boolean; operatesOnline?: boolean; direccion?: string | null };
@@ -181,7 +181,7 @@ export class HerramientasDeTurnos {
       direccion: negocio.operatesPhysical ? (negocio.direccion ?? null) : null,
       va_a_domicilio: negocio.operatesOnline ?? null,
       contacto: { email: c.contact?.email ?? null, instagram: c.contact?.instagram ?? null },
-      sena: cfg && cfg.senaPorcentaje > 0 ? { porcentaje: cfg.senaPorcentaje, se_devuelve_si_cancela_a_tiempo: cfg.senaReembolsable, se_coordina_con_el_negocio: true } : null,
+      sena: cfg && (cfg.senaMonto > 0 || cfg.senaPorcentaje > 0) ? { ...(cfg.senaMonto > 0 ? { monto_fijo_en_pesos: cfg.senaMonto } : { porcentaje: cfg.senaPorcentaje }), se_devuelve_si_cancela_a_tiempo: cfg.senaReembolsable, se_coordina_con_el_negocio: true } : null,
       cancelacion_sin_cargo_hasta_horas_antes: cfg?.cancelacionHastaHoras ?? null,
       el_negocio_confirma_cada_turno: cfg?.confirmacion === 'MANUAL',
       se_reserva_hasta_dias_adelante: cfg?.anticipacionMaximaDias ?? null,

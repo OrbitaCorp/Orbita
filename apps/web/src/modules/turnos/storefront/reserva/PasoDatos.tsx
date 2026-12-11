@@ -8,7 +8,7 @@
 // con la que ya se tenía. Las dos cosas son opcionales y no frenan la reserva.
 import { useState } from 'react'
 import { BellRing, Check, Gift, Home, Info, Lock, MapPin, ShieldCheck, Store, UserRoundCheck, Wallet } from 'lucide-react'
-import { pesos, esSalud, type RubroTurnos } from '@/modules/turnos/datos'
+import { pesos, esSalud, senaTxt, type RubroTurnos } from '@/modules/turnos/datos'
 import { MODALIDAD_TXT, beneficiosTxt, plazoTxt, type BeneficiosCuenta, type Modalidad, type PoliticaReserva } from '@/modules/turnos/datos/negocio'
 import { useSitioReal } from '../piezas'
 import type { TemaNegocio } from '../tema'
@@ -216,14 +216,16 @@ export function PasoDatos({ rubro, t, datos, onDatos, intento, conSena, onEnviar
 
 export function PasoPago({ rubro, precio, sena, pagando, onPagar, politica }: { rubro: RubroTurnos; precio: number; sena: number; pagando: boolean; onPagar: () => void; politica: PoliticaReserva }) {
   const resto = precio - sena
+  // La barra muestra qué parte del total es la seña, sea un porcentaje o un monto fijo.
+  const parte = precio > 0 ? Math.round((sena / precio) * 100) : 0
   return (
     <>
       <div className="tur-pago">
         <div style={{ padding: '26px 26px 24px' }}>
-          <div className="tur-rotulo">Pagás ahora · seña del {rubro.sena}%</div>
+          <div className="tur-rotulo">Pagás ahora · seña {senaTxt(rubro)}</div>
           <div className="tur-num" style={{ fontSize: 'clamp(40px, 9vw, 54px)', fontWeight: 600, lineHeight: 1.1, color: 'var(--color-text)', margin: '8px 0 20px' }}>{pesos(sena)}</div>
-          <div className="tur-pago-barra" role="img" aria-label={`La seña es el ${rubro.sena}% del total`}>
-            <span style={{ width: `${rubro.sena}%` }} />
+          <div className="tur-pago-barra" role="img" aria-label={`La seña es el ${parte}% del total`}>
+            <span style={{ width: `${parte}%` }} />
           </div>
           <div className="tur-pago-partes">
             <div>
