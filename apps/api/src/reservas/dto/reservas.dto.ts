@@ -105,6 +105,12 @@ export class CrearReservaPanelDto extends PedidoReservaDto {
   clave?: string;
 }
 
+/** Al volver de Mercado Pago: el id del pago que trae la URL, para acreditarlo sin esperar el aviso. */
+export class ConfirmarSenaDto {
+  @IsString() @MaxLength(40) @Matches(/^\d+$/)
+  pago!: string;
+}
+
 export class CancelarDto {
   @Transform(recortar) @IsOptional() @IsString() @MaxLength(300)
   motivo?: string;

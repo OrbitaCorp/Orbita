@@ -187,6 +187,10 @@ export const sitio = (slug: string) => ({
   miReserva: (token: string) => delSitio<MiReserva>(slug, `/mi/${token}`),
   cancelar: (token: string, datos: Cancelar = {}) => delSitio<Cancelada>(slug, `/mi/${token}/cancelar`, json(datos)),
   reprogramar: (token: string, datos: Reprogramar) => delSitio<Reserva>(slug, `/mi/${token}/reprogramar`, json(datos)),
+  /** El link de Mercado Pago para pagar lo que falta de la seña (vuelve al enlace personal con ?sena=mp). */
+  pagarSena: (token: string) => delSitio<{ url: string; monto: number }>(slug, `/mi/${token}/sena`, json({})),
+  /** Al volver de Mercado Pago, con el id del pago de la URL: lo acredita si MP dice que está aprobado. */
+  confirmarSena: (token: string, pago: string) => delSitio<{ acreditada: boolean; reserva: Reserva }>(slug, `/mi/${token}/sena/confirmar`, json({ pago })),
 
   /** "Mis turnos": las reservas guardadas en la cuenta. Con la sesión del cliente; sin ella, 401. */
   mias: (p: { modulo: Modulo; pagina?: number }) => delCliente<MisReservas>(slug, `/mias${query(p)}`),

@@ -4,13 +4,17 @@
 // sitio para que el cliente llegue sabiendo). Conectar/desconectar es visual:
 // no hay OAuth.
 //
-// En un negocio real (03/12) queda solo lo que es de verdad: las señas por
-// cobrar, que salen de su agenda y se registran en la API. Mercado Pago, los
-// medios de pago y los datos para transferir son de la demo (no se guardan ni
-// llegan al sitio), así que no se muestran: en su lugar se dice cómo se cobra
-// hoy. El cobro online lo decide Ale.
+// En un negocio real queda solo lo que es de verdad: las señas por cobrar
+// (salen de su agenda y se registran en la API) y el cobro online de la seña
+// (11/12): conectar la cuenta de Mercado Pago del negocio (la misma OAuth de la
+// tienda) y prenderlo. Con eso el sitio ofrece pagar la seña al reservar y la
+// seña paga se suma sola al turno (apps/api/src/reservas/reservas-sena.service.ts).
+// Los medios de pago del local y los datos para transferir siguen siendo de la
+// demo (no llegan al sitio), así que no se muestran.
 import { Wallet, Store, Banknote, ArrowLeftRight, CreditCard, QrCode, Landmark, CircleCheck, Unplug, PlugZap, Copy, Check, Coins, CalendarCog } from 'lucide-react'
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { panelDisconnectMercadopago, panelGetMercadopagoConnectUrl, panelGetMercadopagoStatus } from '@/lib/api'
+import { panel } from '@/lib/reservasApi/cliente'
 import { temaDe } from '@/modules/turnos/storefront/tema'
 import { horaTxt, pesos, pideSena, senaDe as senaDePrecio, senaTxt } from '@/modules/turnos/datos'
 import { Encabezado, SecCard, FilaSwitch, Campo, Dos, Selector, Chip, BotonBorde, Boton, type PropsTab } from './ui'
@@ -103,11 +107,7 @@ export default function Pagos({ rubro, avisar, senas, nombreDe, onAbrir, onRegis
           </SecCard>
         )}
 
-        {real ? (
-          <SecCard titulo="Cobro online" Icon={Wallet} bajada={`Todavía no se cobra al reservar: la seña la coordinás con cada ${voz.cliente} (en el local o por transferencia) y la registrás acá cuando te la pagan.`}>
-            <p className="rv-ayuda" style={{ margin: 0 }}>El sitio y el email de confirmación dicen cuánto es la seña y que se coordina con vos.</p>
-          </SecCard>
-        ) : (<>
+        {real ? <CobroOnline cliente={voz.cliente} turno={voz.turno} pideSena={pideSena(rubro)} avisar={avisar} onIr={onIr} /> : (<>
         <SecCard titulo="Mercado Pago" Icon={Wallet} badge={v.conectado ? <Chip tono="ok"><CircleCheck size={12} aria-hidden />Conectado</Chip> : <Chip tono="aviso">Sin conectar</Chip>}
           bajada="Lo necesitás para cobrar señas o el turno completo al reservar. La plata va directo a tu cuenta.">
           {v.conectado ? (
@@ -165,5 +165,112 @@ export default function Pagos({ rubro, avisar, senas, nombreDe, onAbrir, onRegis
 
       {!real && <BarraGuardar cambiado={b.cambiado} onDescartar={b.descartar} onGuardar={() => { b.guardar(); avisar('Pagos guardados', 'Es una demo: no se guardó nada de verdad.') }} />}
     </div>
+  )
+}
+
+/**
+ * El cobro online de la seña en un negocio real: la cuenta de Mercado Pago del
+ * negocio (conectar, desconectar) y el interruptor que lo prende en el sitio.
+ * Se guarda al tocarlo, sin barra: es una sola decisión.
+ */
+function CobroOnline({ cliente, turno, pideSena: conSena, avisar, onIr }: { cliente: string; turno: string; pideSena: boolean; avisar: PropsTab['avisar']; onIr: (vista: string) => void }) {
+  const [mp, setMp] = useState<{ conectado: boolean; cuenta: string | null } | null>(null)
+  const [online, setOnline] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [ocupado, setOcupado] = useState<'conectar' | 'desconectar' | 'online' | null>(null)
+
+  const cargar = useCallback(() => {
+    setError(null)
+    Promise.all([panelGetMercadopagoStatus(), panel.config('TURNOS')]).then(
+      ([st, cfg]) => { setMp({ conectado: st.connected, cuenta: st.mpUserName }); setOnline(!!cfg?.senaOnline) },
+      (e: unknown) => setError(e instanceof Error && e.message ? e.message : 'No pudimos ver tu cuenta de Mercado Pago.'),
+    )
+  }, [])
+  useEffect(() => { cargar() }, [cargar])
+
+  // De vuelta de Mercado Pago (?mp=connected): se avisa una vez y se limpia la URL.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search)
+    if (q.get('mp') !== 'connected') return
+    q.delete('mp')
+    window.history.replaceState(null, '', `${window.location.pathname}${q.toString() ? `?${q}` : ''}`)
+    avisar('Mercado Pago conectado', 'Ya podés cobrar la seña online.')
+  }, [avisar])
+
+  const conectar = async () => {
+    setOcupado('conectar')
+    try {
+      const { authUrl } = await panelGetMercadopagoConnectUrl()
+      window.location.href = authUrl
+    } catch (e) {
+      setOcupado(null)
+      avisar('No se pudo conectar', e instanceof Error && e.message ? e.message : 'Probá de nuevo en un rato.')
+    }
+  }
+  const desconectar = async () => {
+    setOcupado('desconectar')
+    try {
+      await panelDisconnectMercadopago()
+      setMp({ conectado: false, cuenta: null })
+      avisar('Mercado Pago desconectado', online ? 'Mientras tanto, la seña se coordina con cada uno.' : '')
+    } catch (e) {
+      avisar('No se pudo desconectar', e instanceof Error && e.message ? e.message : 'Probá de nuevo en un rato.')
+    } finally {
+      setOcupado(null)
+    }
+  }
+  const cambiarOnline = async (x: boolean) => {
+    setOcupado('online')
+    try {
+      const cfg = await panel.guardarConfig({ modulo: 'TURNOS', senaOnline: x })
+      setOnline(!!cfg?.senaOnline)
+      avisar(x ? 'Cobro online prendido' : 'Cobro online apagado', x ? 'Tu sitio ofrece pagar la seña con Mercado Pago al reservar.' : `La seña vuelve a coordinarse con cada ${cliente}.`)
+    } catch (e) {
+      avisar('No se guardó', e instanceof Error && e.message ? e.message : 'Probá de nuevo en un rato.')
+    } finally {
+      setOcupado(null)
+    }
+  }
+
+  const activo = !!mp?.conectado && online
+  return (
+    <SecCard titulo="Cobro online" Icon={Wallet}
+      badge={mp ? (activo ? <Chip tono="ok"><CircleCheck size={12} aria-hidden />Activo</Chip> : mp.conectado ? <Chip>Apagado</Chip> : <Chip tono="aviso">Sin conectar</Chip>) : undefined}
+      bajada={`La seña se paga con Mercado Pago al reservar y la plata va directo a tu cuenta. Cuando se paga, el ${turno} queda con la seña registrada.`}>
+      {error ? (
+        <div className="rv-pila" style={{ gap: 8 }}>
+          <p role="alert" className="rv-ayuda" style={{ margin: 0 }}>{error}</p>
+          <div><BotonBorde onClick={cargar}>Reintentar</BotonBorde></div>
+        </div>
+      ) : !mp ? (
+        <p aria-busy="true" className="rv-ayuda" style={{ margin: 0 }}>Viendo tu cuenta de Mercado Pago…</p>
+      ) : mp.conectado ? (
+        <>
+          <div className="tuc-renglon tuc-mp">
+            <span aria-hidden className="tuc-mp-ico"><Wallet size={18} /></span>
+            <div>
+              <b>Mercado Pago conectado</b>
+              <small>{mp.cuenta ?? 'Tu cuenta'}</small>
+            </div>
+            <BotonBorde Icon={Unplug} onClick={() => { if (ocupado === null) void desconectar() }}>{ocupado === 'desconectar' ? 'Desconectando…' : 'Desconectar'}</BotonBorde>
+          </div>
+          {conSena ? (
+            <FilaSwitch titulo="Cobrar la seña online" ayuda={`Tu sitio ofrece pagarla al reservar. Si no la pagan, el ${turno} queda igual y lo cancelás vos si querés.`}
+              on={online} onChange={x => { if (ocupado === null) void cambiarOnline(x) }} />
+          ) : (
+            <p className="rv-ayuda" style={{ margin: 0 }}>Para cobrar online primero pedí seña. <button type="button" className="tuc-link" onClick={() => onIr('reglas')}>Ir a Reglas de reserva</button></p>
+          )}
+        </>
+      ) : (
+        <div className="tuc-renglon tuc-mp tuc-mp--conectar" style={{ marginBottom: 0 }}>
+          <span aria-hidden className="tuc-mp-ico"><PlugZap size={20} /></span>
+          <div>
+            <b>Conectá tu cuenta en 1 minuto</b>
+            <small>Te lleva a Mercado Pago, aceptás y volvés. Es la misma cuenta para todo Órbita.</small>
+          </div>
+          <Boton variant="primary" icon={<PlugZap size={15} aria-hidden />} disabled={ocupado !== null} onClick={() => void conectar()}>{ocupado === 'conectar' ? 'Abriendo…' : 'Conectar Mercado Pago'}</Boton>
+        </div>
+      )}
+    </SecCard>
   )
 }

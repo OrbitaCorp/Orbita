@@ -115,7 +115,7 @@ describe('guardar un turno en la cuenta', () => {
 describe('las rutas piden la sesión de un cliente de ese negocio', () => {
   const reservas = { misReservas: jest.fn().mockResolvedValue({}), guardarEnCuenta: jest.fn().mockResolvedValue({ guardada: true }) };
   const controller = new ReservasPublicoController(
-    {} as never, { resolveBusinessId: jest.fn().mockResolvedValue('b1') } as never, {} as never, {} as never, reservas as never, {} as never,
+    {} as never, { resolveBusinessId: jest.fn().mockResolvedValue('b1') } as never, {} as never, {} as never, reservas as never, {} as never, {} as never,
   );
   const cliente = (businessId: string) => ({ type: 'customer', customerId: 'cuenta-1', businessId, businessMode: 'FULL' }) as never;
   beforeEach(() => jest.clearAllMocks());

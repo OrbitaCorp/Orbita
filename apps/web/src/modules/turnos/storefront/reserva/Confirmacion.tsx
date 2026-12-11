@@ -17,6 +17,7 @@ import { CODIGO_DEMO, descargarICS, linkMapa, linkWhatsApp, urlTurno } from './a
 import { fechaLarga, type Fecha } from './calendario'
 import { SELLOS_DEMO, type Cuenta } from './PasoDatos'
 import { FirmaOrbita, Fondo } from './piezas'
+import { PagarSena } from './PagarSena'
 
 interface Props {
   rubro: RubroTurnos
@@ -43,7 +44,7 @@ interface Props {
    * todavía la tiene que confirmar, su enlace personal (token), a qué email se mandó el aviso
    * y si quedó guardada en la cuenta de quien reservó.
    */
-  real?: { codigo: string; senaAPagar: number; pendiente: boolean; token?: string; email?: string; guardada?: boolean }
+  real?: { codigo: string; senaAPagar: number; senaOnline?: boolean; pendiente: boolean; token?: string; email?: string; guardada?: boolean }
 }
 
 export function Confirmacion({ rubro, t, servicio, fecha, inicio, duracion, recurso, nombre, precio, sena, recordatorio, lugar, domicilio, cuenta, beneficios, real }: Props) {
@@ -67,6 +68,8 @@ export function Confirmacion({ rubro, t, servicio, fecha, inicio, duracion, recu
   const dondeTxt = lugar === 'local' ? direccion || t.nombre : domicilio.trim() || 'A domicilio'
   const mensaje = `Reservé ${servicio} en ${t.nombre}: ${cuando.toLowerCase()}. ${lugar === 'local' ? direccion || 'En el local' : 'A domicilio'}.`
   const cierre = real?.pendiente ? 'Recibimos tu pedido' : lugar === 'local' ? 'Te esperamos' : 'Vamos a tu casa'
+  // La seña online: el botón lleva a Mercado Pago y vuelve al enlace personal, que la acredita.
+  const pagaOnline = !!(sitio && real?.token && real.senaOnline && real.senaAPagar > 0)
   // El QR de un turno de verdad abre su enlace personal. El de la demo es una dirección de ejemplo
   // armada con el nombre: en un sitio real podría ser el subdominio de otro negocio.
   // Va el link corto del subdominio (el de los emails). Si no entra en un QR, no se muestra: el link está abajo.
@@ -99,9 +102,10 @@ export function Confirmacion({ rubro, t, servicio, fecha, inicio, duracion, recu
           </h1>
           <p className="tur-bajada tur-entra" style={{ margin: '14px auto 0', maxWidth: 470, fontSize: 17, ['--i' as string]: 1 }}>
             {real
-              ? `${real.pendiente ? `Pediste tu turno para ${cuando.toLowerCase()}: el negocio lo confirma y te avisa.` : `Tu turno quedó reservado para ${cuando.toLowerCase()}.`}${real.senaAPagar > 0 ? ` La seña de ${pesos(real.senaAPagar)} la coordinás con el negocio.` : ''}`
+              ? `${real.pendiente ? `Pediste tu turno para ${cuando.toLowerCase()}: el negocio lo confirma y te avisa.` : `Tu turno quedó reservado para ${cuando.toLowerCase()}.`}${real.senaAPagar > 0 ? (pagaOnline ? ` Falta pagar la seña de ${pesos(real.senaAPagar)}.` : ` La seña de ${pesos(real.senaAPagar)} la coordinás con el negocio.`) : ''}`
               : `${sena ? `Recibimos tu seña de ${pesos(sena)}. ` : ''}Tu turno quedó reservado para ${cuando.toLowerCase()}.`}
           </p>
+          {pagaOnline && sitio && real?.token && <PagarSena slug={sitio.slug} token={real.token} monto={real.senaAPagar} />}
         </div>
 
         <div className="tur-entrada tur-entra" style={{ marginTop: 36, ['--i' as string]: 2 }}>
@@ -133,7 +137,7 @@ export function Confirmacion({ rubro, t, servicio, fecha, inicio, duracion, recu
               {lugar === 'local' && <Dato k="Dónde" v={t.direccion || 'En el local'} sub={t.barrio} />}
               {lugar === 'domicilio' && <Dato k="Dónde" v="A domicilio" sub={domicilio.trim() || undefined} />}
               {sena > 0 && <Dato k="Seña" v={<span className="tur-num">{pesos(sena)} pagados</span>} sub={`Resta ${pesos(precio - sena)} el día del turno`} />}
-              {real && real.senaAPagar > 0 && <Dato k="Seña" v={<span className="tur-num">{pesos(real.senaAPagar)} a pagar</span>} sub="La coordinás con el negocio" />}
+              {real && real.senaAPagar > 0 && <Dato k="Seña" v={<span className="tur-num">{pesos(real.senaAPagar)} a pagar</span>} sub={pagaOnline ? 'Con Mercado Pago' : 'La coordinás con el negocio'} />}
             </div>
           </div>
           <div className="tur-entrada-talon">

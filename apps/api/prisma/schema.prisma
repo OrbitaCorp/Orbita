@@ -4268,6 +4268,8 @@ model ReservaConfig {
   /// Seña de monto fijo, en pesos. Mayor a 0 manda sobre el porcentaje (nunca pasa del precio).
   senaMonto                 Int                 @default(0) @map("sena_monto")
   senaReembolsable          Boolean             @default(true) @map("sena_reembolsable")
+  /// La seña se paga online con el Mercado Pago del negocio (reservas-sena.service.ts). Sin MP conectado no se ofrece.
+  senaOnline                Boolean             @default(false) @map("sena_online")
   /// Reservas activas (futuras) que una misma persona puede tener a la vez desde el sitio. 0 = sin tope.
   maximoActivasPorCliente   Int                 @default(3) @map("maximo_activas_por_cliente")
   /// Si al cancelar una reserva de un recurso lleno, el primero de la lista de espera toma el lugar.

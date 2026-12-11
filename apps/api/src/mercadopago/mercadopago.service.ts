@@ -593,6 +593,19 @@ export class MercadopagoService {
     const mpPaymentId = data?.id ?? (body?.id as string | undefined);
     const orderId = typeof query.orderId === 'string' ? query.orderId : undefined;
 
+    // La seña de una reserva de Turnos (ver createReservaSenaPreference): la acredita el módulo de reservas.
+    const reservaId = typeof query.reservaId === 'string' ? query.reservaId : undefined;
+    if (reservaId) {
+      try {
+        if (!mpPaymentId) this.logger.warn(`Webhook de seña de la reserva ${reservaId} sin payment id — se ignora`);
+        else if (!this.alPagarReserva) this.logger.error(`Webhook de seña de la reserva ${reservaId}: el módulo de reservas no está registrado`);
+        else await this.alPagarReserva(reservaId, mpPaymentId);
+      } catch (err) {
+        this.logger.error(`Webhook de seña ${mpPaymentId} (reserva ${reservaId}) falló`, err as Error);
+      }
+      return { received: true };
+    }
+
     try {
       await this.handlePaymentWebhook(orderId, mpPaymentId);
     } catch (err) {
@@ -601,6 +614,76 @@ export class MercadopagoService {
       this.logger.error(`Webhook de pago ${mpPaymentId} (pedido ${orderId}) falló`, err as Error);
     }
     return { received: true };
+  }
+
+  // ── Seña de una reserva (Turnos) ──────────────────────────────────────────
+  // Mismo circuito que un pedido: preferencia con el token del negocio, el
+  // webhook trae el id propio en la query y nunca se confía en su contenido.
+  // El dominio (cuánto falta, en qué estado está la reserva, el historial) es
+  // de reservas/reservas-sena.service.ts, que se registra acá al arrancar: así
+  // este módulo no depende del de reservas.
+
+  private alPagarReserva?: (reservaId: string, mpPaymentId: string) => Promise<void>;
+
+  /** Lo llama el módulo de reservas al arrancar: quién acredita la seña cuando llega el webhook. */
+  registrarPagoDeReserva(fn: (reservaId: string, mpPaymentId: string) => Promise<void>): void {
+    this.alPagarReserva = fn;
+  }
+
+  /**
+   * A dónde vuelve un negocio de Turnos después de conectar su cuenta: Pagos de su
+   * panel (<sub>.<dominio>/panel/turnos). null si no es de Turnos, o en local
+   * (localhost no tiene subdominios: vuelve como cualquier negocio).
+   */
+  async panelDeTurnos(businessId: string, subdomain: string): Promise<string | null> {
+    const b = await this.prisma.business.findUnique({ where: { id: businessId }, select: { industry: true } });
+    if (b?.industry !== 'turnos') return null;
+    try {
+      const u = new URL(this.frontendUrl);
+      if (u.hostname === 'localhost' || /^[\d.]+$/.test(u.hostname)) return null;
+      return `${u.protocol}//${subdomain}.${u.hostname.replace(/^www\./, '')}${u.port ? `:${u.port}` : ''}/panel/turnos?vista=pagos&mp=connected`;
+    } catch {
+      return null;
+    }
+  }
+
+  /** La base del sitio del negocio para volver de Mercado Pago (el mismo criterio que un pedido). */
+  baseDeRetorno(subdomain: string, originHeader?: string): string {
+    return this.resolverBaseDeRetorno(subdomain, originHeader);
+  }
+
+  async createReservaSenaPreference(
+    businessId: string,
+    o: { reservaId: string; titulo: string; monto: number; volverA: string },
+  ): Promise<{ initPoint: string }> {
+    const accessToken = await this.getValidAccessToken(businessId);
+    if (!accessToken) throw new UnprocessableEntityException('Este negocio no tiene Mercado Pago conectado.');
+    const response = await new Preference(new MercadoPagoConfig({ accessToken })).create({
+      body: {
+        items: [{ id: o.reservaId, title: o.titulo.slice(0, 120), quantity: 1, unit_price: o.monto, currency_id: 'ARS' }],
+        external_reference: `reserva:${o.reservaId}`,
+        notification_url: `${this.paymentsWebhookUrl}?reservaId=${o.reservaId}`,
+        back_urls: { success: o.volverA, pending: o.volverA, failure: o.volverA },
+        auto_return: 'approved',
+      },
+    });
+    if (!response.id || !response.init_point) throw new UnprocessableEntityException('Mercado Pago no devolvió una preferencia válida');
+    return { initPoint: response.init_point };
+  }
+
+  /**
+   * Un pago de la seña de una reserva, preguntado a Mercado Pago con el token del negocio.
+   * null si el negocio ya no tiene token o si el pago no es de esta reserva (otro external_reference).
+   */
+  async pagoDeReserva(businessId: string, reservaId: string, mpPaymentId: string): Promise<{ estado: string | null; monto: number; moneda: string | null } | null> {
+    const accessToken = await this.getValidAccessToken(businessId);
+    if (!accessToken) return null;
+    const pago = await new Payment(new MercadoPagoConfig({ accessToken })).get({ id: mpPaymentId });
+    if (String(pago.external_reference ?? '') !== `reserva:${reservaId}`) {
+      this.logger.warn(`Pago ${mpPaymentId} no corresponde a la reserva ${reservaId} (external_reference: ${pago.external_reference ?? 'ninguna'}) — se ignora`);
+      return null;
+    }
+    return { estado: pago.status ?? null, monto: Number(pago.transaction_amount ?? 0), moneda: pago.currency_id ?? null };
   }
 
   // Headers/query de Nest pueden traer un string o un array de strings

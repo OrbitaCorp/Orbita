@@ -49,6 +49,8 @@ export interface Config {
   /** Seña de monto fijo en pesos: mayor a 0 manda sobre el porcentaje. Opcional: una API anterior no lo manda. */
   senaMonto?: number
   senaReembolsable: boolean
+  /** Cobrar la seña online con el Mercado Pago del negocio. En el sitio, ya resuelto: solo si además tiene MP conectado. Opcional: una API anterior no lo manda. */
+  senaOnline?: boolean
   maximoActivasPorCliente: number
   listaDeEspera: boolean
   margenMinutos: number
@@ -63,7 +65,7 @@ export interface Config {
 /** Lo que el sitio público ve de la config. */
 export type ConfigPublica = Pick<Config,
   'modulo' | 'confirmacion' | 'retencionMinutos' | 'anticipacionMinimaMinutos' | 'anticipacionMaximaDias' | 'cancelacionHastaHoras'
-  | 'reprogramacionHastaHoras' | 'reprogramacionesMaximas' | 'senaPorcentaje' | 'senaMonto' | 'senaReembolsable' | 'listaDeEspera' | 'horario'>
+  | 'reprogramacionHastaHoras' | 'reprogramacionesMaximas' | 'senaPorcentaje' | 'senaMonto' | 'senaReembolsable' | 'senaOnline' | 'listaDeEspera' | 'horario'>
   /** Lo que el módulo puso en `datos.publico` de la config (el alias para transferir, el WhatsApp…). */
   & { publico?: Record<string, unknown> | null }
 
@@ -164,6 +166,8 @@ export interface MiReserva {
   negocio: { nombre: string }
   /** Si alguna cuenta la guardó en "Mis turnos" (no dice cuál). Opcional: una API anterior no lo manda. */
   guardada?: boolean
+  /** Si la seña que falta se puede pagar online desde acá. Opcional: una API anterior no lo manda. */
+  senaOnline?: boolean
 }
 
 /** Una reserva en "Mis turnos": lo justo para la lista. El detalle se abre con su token. */

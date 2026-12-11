@@ -22,11 +22,13 @@ describe('Pagos en un negocio real', () => {
     rubro, avisar: () => {}, senas: [], nombreDe: () => 'Ana', onAbrir: () => {}, onRegistrar: () => {}, onIr: () => {}, real,
   })))
 
-  it('muestra las señas por cobrar y cómo se cobra hoy, sin Mercado Pago, medios ni CBU de mentira', () => {
+  it('muestra las señas por cobrar y el cobro online real, sin medios ni CBU de mentira', () => {
     const t = pagos(true)
     expect(t).toContain('Señas por cobrar')
-    expect(t).toContain('Todavía no se cobra al reservar')
-    for (const demo of ['Mercado Pago', 'Conectar', 'CBU', 'Alias', 'Efectivo', 'Guardar']) expect(t).not.toContain(demo)
+    // El cobro online (11/12) es de verdad: la cuenta de Mercado Pago del negocio se lee de la API.
+    expect(t).toContain('Cobro online')
+    expect(t).toContain('Viendo tu cuenta de Mercado Pago')
+    for (const demo of ['CBU', 'Alias', 'Efectivo', 'Guardar', 'conectada el 02/09/2026']) expect(t).not.toContain(demo)
   })
 
   it('la demo sigue como estaba', () => {
@@ -53,14 +55,14 @@ describe('Reglas de reserva en un negocio real', () => {
     expect(t).not.toContain('Corte clásico')
   })
 
-  it('no promete lo que no tiene: ni Mercado Pago, ni confirmación por WhatsApp, ni beneficios de cuenta', () => {
+  it('no promete lo que no tiene: ni confirmación por WhatsApp ni beneficios de cuenta; la seña online depende de Pagos', () => {
     const t = reglas(true)
-    expect(t).toContain('que coordinás con el negocio')
+    expect(t).toContain('que pagás con Mercado Pago o coordinás con el negocio')
     expect(t).toContain('te avisa por email')
     expect(t).toContain('Mis turnos')
     expect(t).toContain('desde el link del email de confirmación')
     expect(t).toContain('el negocio te la devuelve')
-    for (const demo of ['Mercado Pago', 'por WhatsApp', 'Tarjeta de sellos', 'Descuento de bienvenida', 'Promos por WhatsApp', 'recordatorio', 'medio de pago', 'antes de pagar']) expect(t).not.toContain(demo)
+    for (const demo of ['por WhatsApp', 'Tarjeta de sellos', 'Descuento de bienvenida', 'Promos por WhatsApp', 'recordatorio', 'medio de pago', 'antes de pagar']) expect(t).not.toContain(demo)
   })
 
   it('la demo sigue con su cuenta, sus beneficios y Mercado Pago', () => {

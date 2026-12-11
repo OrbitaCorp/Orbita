@@ -54,6 +54,10 @@ export class UpsertConfigDto {
   @IsOptional() @IsBoolean()
   senaReembolsable?: boolean;
 
+  /** Cobrar la seña online con el Mercado Pago del negocio. */
+  @IsOptional() @IsBoolean()
+  senaOnline?: boolean;
+
   @IsOptional() @IsInt() @Min(0) @Max(50)
   maximoActivasPorCliente?: number;
 

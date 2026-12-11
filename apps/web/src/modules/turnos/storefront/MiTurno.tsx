@@ -9,6 +9,9 @@
 // cancelar, con confirmación porque no se deshace. Si la política no lo deja,
 // se dice por qué con el texto de la API.
 //
+// Si el negocio cobra la seña online, acá se paga (Mercado Pago) y acá se
+// vuelve: la URL trae ?sena=mp&payment_id=…, que se acredita al abrir.
+//
 // Va con un marco propio y simple (el kit de reservas): no depende de la
 // portada de Turnos, que todavía no tiene sus rutas de producción.
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
@@ -21,6 +24,7 @@ import { EstiloReservas } from '@/design-system/reservas/estilo'
 import { ahoraArgentina } from '@/modules/turnos/datos/origen/mapear'
 import { recordarPorGuardar, rutaIngresar, useCuenta } from './cuenta'
 import { rutaDelNegocio } from './piezas'
+import { PagarSena } from './reserva/PagarSena'
 
 const pesos = (n: number) => `$${Math.round(n).toLocaleString('es-AR')}`
 
@@ -53,6 +57,28 @@ export default function MiTurno({ slug, token }: { slug: string; token: string }
   const [confirmarCancelar, setCancelandoConfirmar] = useState(false)
   const recargar = useCallback(() => setVuelta(n => n + 1), [])
 
+  // De vuelta de Mercado Pago: se acredita el pago (MP decide si está aprobado) y se limpia la URL.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search)
+    if (q.get('sena') !== 'mp') return
+    const pago = q.get('payment_id') ?? q.get('collection_id')
+    const estadoMp = q.get('status') ?? q.get('collection_status')
+    window.history.replaceState(null, '', window.location.pathname)
+    if (!pago || !/^\d+$/.test(pago)) { if (estadoMp !== 'null') setAviso('No se completó el pago de la seña. Podés intentarlo de nuevo.'); return }
+    let vivo = true
+    sitio(slug).confirmarSena(token, pago).then(
+      r => {
+        if (!vivo) return
+        setAviso(r.acreditada ? 'Listo: recibimos tu seña.' : estadoMp === 'pending' || estadoMp === 'in_process'
+          ? 'Tu pago está en proceso: cuando Mercado Pago lo apruebe, la seña queda paga.'
+          : 'Mercado Pago no aprobó el pago. Podés intentarlo de nuevo.')
+        recargar()
+      },
+      () => { if (vivo) setAviso('No pudimos confirmar el pago todavía. Si lo pagaste, en unos minutos aparece acá.') },
+    )
+    return () => { vivo = false }
+  }, [slug, token, recargar])
+
   useEffect(() => {
     let vivo = true
     sitio(slug).miReserva(token).then(
@@ -69,6 +95,8 @@ export default function MiTurno({ slug, token }: { slug: string; token: string }
   const e = ESTADO_TXT[r.estado]
   const activo = r.estado === 'CONFIRMADA' || r.estado === 'PENDIENTE'
   const sena = senaAlCancelarTxt(p.senaSiCancela, r.sena, r.pagado)
+  const faltaSena = Math.max(0, r.sena - r.pagado)
+  const pagaOnline = activo && faltaSena > 0 && !!estado.datos.senaOnline
 
   const cancelar = async () => {
     setCancelando(true)
@@ -97,11 +125,13 @@ export default function MiTurno({ slug, token }: { slug: string; token: string }
 
       <dl style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '8px 16px', margin: '20px 0 0', fontSize: 14 }}>
         <dt style={{ color: 'var(--color-muted)' }}>Precio</dt><dd className="rv-num" style={{ margin: 0 }}>{r.precio > 0 ? pesos(r.precio) : 'Sin cargo'}</dd>
-        {r.sena > 0 && <><dt style={{ color: 'var(--color-muted)' }}>Seña</dt><dd className="rv-num" style={{ margin: 0 }}>{pesos(r.sena)} · {r.pagado >= r.sena ? 'pagada' : 'a coordinar con el negocio'}</dd></>}
+        {r.sena > 0 && <><dt style={{ color: 'var(--color-muted)' }}>Seña</dt><dd className="rv-num" style={{ margin: 0 }}>{pesos(r.sena)} · {faltaSena <= 0 ? 'pagada' : pagaOnline ? (r.pagado > 0 ? `faltan ${pesos(faltaSena)}` : 'sin pagar') : 'a coordinar con el negocio'}</dd></>}
         {r.reprogramaciones > 0 && <><dt style={{ color: 'var(--color-muted)' }}>Cambios</dt><dd style={{ margin: 0 }}>Lo cambiaste {r.reprogramaciones === 1 ? '1 vez' : `${r.reprogramaciones} veces`}</dd></>}
       </dl>
 
       {aviso && <p role="status" style={{ margin: '20px 0 0', fontSize: 14, color: 'var(--color-text)' }}>{aviso}</p>}
+
+      {pagaOnline && <PagarSena slug={slug} token={token} monto={faltaSena} className="rv-btn rv-btn--primario rv-btn--ancho" />}
 
       {activo && (
         <div style={{ marginTop: 24, display: 'flex', flexDirection: 'column', gap: 12 }}>

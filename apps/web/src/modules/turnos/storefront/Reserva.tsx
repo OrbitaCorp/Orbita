@@ -21,7 +21,8 @@
 // En el sitio de un negocio real (adentro de SitioApiProvider, origenSitio.ts)
 // los servicios, las agendas, los días y los horarios libres salen de la API,
 // y confirmar retiene el horario y lo confirma con los datos de la persona. La
-// seña no se cobra todavía en línea: se muestra y se coordina con el negocio.
+// seña se muestra y, si el negocio cobra online, se paga con Mercado Pago al
+// terminar (Confirmacion → "Pagar la seña"); si no, se coordina con el negocio.
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/router'
 import type { ParsedUrlQuery } from 'querystring'
@@ -174,7 +175,7 @@ function Flujo({ rubro, t, simple, api }: { rubro: RubroTurnos; t: TemaNegocio; 
   const pideSena = pideSenaRubro(rubro) && !(elegido && precio === 0)
   const sena = pideSena && aPagar ? senaDe(aPagar, rubro) : 0
 
-  // Con la API la seña no se cobra en línea todavía: no hay paso de pago (se coordina con el negocio).
+  // Con la API no hay paso de pago: la seña se paga al terminar (Mercado Pago) o se coordina con el negocio.
   const pasos: Paso[] = ['servicio', ...(simple ? [] : ['recurso' as Paso]), 'fecha', 'datos', ...(pideSena && !api ? ['pago' as Paso] : [])]
   const rotuloRecurso = rubro.modo === 'profesional' ? rubro.profesional : 'Espacio'
   const NOMBRE: Record<Paso, string> = { servicio: 'Servicio', recurso: rotuloRecurso, fecha: 'Día y hora', datos: 'Tus datos', pago: 'Seña' }
@@ -313,7 +314,7 @@ function Flujo({ rubro, t, simple, api }: { rubro: RubroTurnos; t: TemaNegocio; 
         recurso={nombreRecurso ? { rotulo: rubro.modo === 'profesional' ? 'Con' : rotuloRecurso, nombre: nombreRecurso, retrato: !api && rubro.modo === 'profesional' && idxRecurso >= 0 ? RETRATOS[idxRecurso % RETRATOS.length] : undefined } : undefined}
         nombre={datos.nombre} precio={api ? hecha?.precio ?? aPagar : aPagar} sena={api ? 0 : sena} recordatorio={datos.recordatorio}
         lugar={lugar} domicilio={datos.domicilio} cuenta={cuenta} beneficios={beneficios}
-        real={api && hecha ? { codigo: hecha.codigo, senaAPagar: hecha.sena, pendiente: hecha.estado === 'PENDIENTE', token: hecha.token, email: datos.email.trim() || undefined, guardada } : undefined} />
+        real={api && hecha ? { codigo: hecha.codigo, senaAPagar: hecha.sena, senaOnline: api.senaOnline, pendiente: hecha.estado === 'PENDIENTE', token: hecha.token, email: datos.email.trim() || undefined, guardada } : undefined} />
     )
   }
 
@@ -378,7 +379,7 @@ function Flujo({ rubro, t, simple, api }: { rubro: RubroTurnos; t: TemaNegocio; 
             {actual === 'servicio' && (
               <Bloque refTitulo={titulo} titulo={rubro.familia === 'salud' ? '¿Qué turno necesitás?' : '¿Qué te querés hacer?'}
                 sub={!pideSenaRubro(rubro) ? 'Elegí un servicio. El precio que ves es el final.'
-                  : api ? `Se pide una seña ${senaTxt(rubro)}, que coordinás con el negocio y se descuenta del total.${senaDevolucionTxt(api)}`
+                  : api ? `Se pide una seña ${senaTxt(rubro)}, que ${api.senaOnline ? 'pagás con Mercado Pago al reservar' : 'coordinás con el negocio'} y se descuenta del total.${senaDevolucionTxt(api)}`
                     : `Para reservar se pide una seña ${senaTxt(rubro)}, que se descuenta del total.`}>
                 <PasoServicio rubro={rubro} t={t} elegido={servicioIdx} onElegir={i => { setServicioIdx(i); setFecha(null); setHora(null); avanzar() }} />
               </Bloque>

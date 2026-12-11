@@ -11,20 +11,19 @@
 //
 // En un negocio real todo va a la config de Turnos (origen.reglas): lo que el
 // motor aplica en sus columnas (anticipación, margen, confirmación, seña en
-// porcentaje, cancelación, reprogramación, tope por persona y lista de espera)
+// porcentaje o de monto fijo, cancelación, reprogramación, tope por persona y lista de espera)
 // y lo demás en su `datos` (datosConfig.ts): la grilla, que el motor aplica
 // como paso de cada agenda, y lo que lee el sitio (elegir profesional, datos
 // del paciente, tolerancia, seña fuera de plazo, cuenta de clientes). Dos
 // cosas no se muestran con la API porque el motor no las hace: pedir seña a
 // quien faltó y el tiempo para aceptar un lugar de la lista de espera (el
-// motor se lo da al primero en el acto). La seña de monto fijo no deja
-// guardar: el motor cobra en porcentaje.
+// motor se lo da al primero en el acto).
 //
 // Con la API nada sale de la demo (03/12): lo que el negocio nunca guardó toma
 // los valores de fábrica, no lo que haya quedado en el navegador; el ejemplo
 // de la seña y la vista previa usan sus servicios y la fecha de hoy; y no se
-// promete lo que un negocio real todavía no tiene: la seña no se cobra online
-// (se coordina con el negocio), la confirmación llega por email y la cuenta de
+// promete lo que un negocio real todavía no tiene: la seña se cobra online solo
+// si el negocio lo prende en Pagos (Mercado Pago), la confirmación llega por email y la cuenta de
 // clientes no tiene beneficios (es la de la tienda, con "Mis turnos").
 import { useEffect, useState, type ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
@@ -284,7 +283,7 @@ export function FormReglas({ rubro, avisar, servicios, api }: PropsReglas & { ap
             )}
           </SecCard>
 
-          <SecCard titulo="Seña" Icon={Wallet} bajada={`Con seña, las ausencias bajan mucho. ${api ? 'La coordinás con cada uno y la registrás en Pagos cuando te la pagan' : 'Se paga con Mercado Pago al reservar'}${rubro.sena ? ` (en ${rubro.label.toLowerCase()} lo típico es ${rubro.sena}%)` : ''}.`}>
+          <SecCard titulo="Seña" Icon={Wallet} bajada={`Con seña, las ausencias bajan mucho. ${api ? 'Se paga con Mercado Pago al reservar si prendés el cobro online en Pagos; si no, la coordinás con cada uno y la registrás ahí' : 'Se paga con Mercado Pago al reservar'}${rubro.sena ? ` (en ${rubro.label.toLowerCase()} lo típico es ${rubro.sena}%)` : ''}.`}>
             <FilaSwitch titulo="Pedir seña para reservar" on={v.sena} onChange={x => b.set('sena', x)}>
               <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap' }}>
                 <div>
@@ -404,7 +403,7 @@ function Resumen({ v, rubro, ejemplo, senaMonto, cuentas, politica, motor }: { v
     [CalendarClock, <>Reservás {antTxt} y hasta <b>{maxTxt}</b> antes.</>],
     [v.confirmacion === 'auto' ? CircleCheck : Clock, v.confirmacion === 'auto' ? <>Tu {voz.turno} queda <b>confirmado al instante</b>.</> : motor ? <>El negocio <b>confirma tu {voz.turno}</b> y te avisa por email.</> : <>El negocio <b>confirma tu {voz.turno}</b> por WhatsApp.</>],
   ]
-  if (v.sena) lineas.push([Wallet, motor ? <>Tu {voz.turno} lleva una <b>seña de {pesos(senaMonto)}</b>, que coordinás con el negocio.</> : <>Para reservar pagás una <b>seña de {pesos(senaMonto)}</b> con Mercado Pago.</>])
+  if (v.sena) lineas.push([Wallet, motor ? <>Tu {voz.turno} lleva una <b>seña de {pesos(senaMonto)}</b>, que pagás con Mercado Pago o coordinás con el negocio.</> : <>Para reservar pagás una <b>seña de {pesos(senaMonto)}</b> con Mercado Pago.</>])
   lineas.push([RotateCcw, <>Cancelás sin cargo <b>{plazoTxt(politica.cancelaHasta)}</b>{v.sena ? <>; {politica.cancelaHasta > 0 ? 'después' : 'si faltás'}, {fuera}</> : ''}.</>])
   if (politica.tolerancia > 0) lineas.push([AlarmClock, <>Te esperamos <b>{politica.tolerancia} minutos</b>.</>])
   if (v.reprogramar) lineas.push([Repeat, <>Podés cambiar el horario hasta {v.reproMax === 1 ? '1 vez' : `${v.reproMax} veces`}.</>])

@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, ForbiddenException, Get, Header, NotFoundException, Param, Post, Query, UnprocessableEntityException } from '@nestjs/common';
+import { Body, Controller, Delete, ForbiddenException, Get, Header, Headers, NotFoundException, Param, Post, Query, UnprocessableEntityException } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { Public } from '../common/decorators/public.decorator';
 import { OptionalAuth } from '../common/decorators/optional-auth.decorator';
@@ -12,9 +12,10 @@ import { DisponibilidadService } from './disponibilidad.service';
 import { ReservasService } from './reservas.service';
 import { ReservasCalendariosService } from './calendarios/reservas-calendarios.service';
 import { esToken } from './dominio/codigos';
+import { ReservasSenaService } from './reservas-sena.service';
 import { MisReservasQueryDto, ModuloQueryDto } from './dto/comunes.dto';
 import {
-  AnotarseEnEsperaDto, CancelarDto, ConfirmarRetenidaDto, DisponibilidadQueryDto, DisponibilidadRangoQueryDto, ReprogramarDto, ReservarDto, RetenerDto,
+  AnotarseEnEsperaDto, CancelarDto, ConfirmarRetenidaDto, ConfirmarSenaDto, DisponibilidadQueryDto, DisponibilidadRangoQueryDto, ReprogramarDto, ReservarDto, RetenerDto,
 } from './dto/reservas.dto';
 import { configPublicaDto, recursoDto, reservaDto, servicioDto } from './reservas.types';
 
@@ -37,6 +38,7 @@ export class ReservasPublicoController {
     private readonly disponibilidad: DisponibilidadService,
     private readonly reservas: ReservasService,
     private readonly calendarios: ReservasCalendariosService,
+    private readonly sena: ReservasSenaService,
   ) {}
 
   /** El negocio del slug, si existe y está publicado y sin pausar. */
@@ -66,7 +68,8 @@ export class ReservasPublicoController {
     const businessId = await this.negocioAbierto(slug);
     const c = await this.catalogo.configOFalla(businessId, q.modulo);
     if (!c.activo) throw new NotFoundException('Las reservas online están pausadas por el momento.');
-    return configPublicaDto(c);
+    // senaOnline, ya resuelto: solo si además tiene Mercado Pago conectado.
+    return { ...configPublicaDto(c), senaOnline: c.senaOnline && (await this.sena.cobraOnline(businessId, c.modulo)) };
   }
 
   @Get('recursos')
@@ -206,7 +209,31 @@ export class ReservasPublicoController {
       negocio: { nombre: negocio?.name ?? '' },
       // Si alguna cuenta la guardó (nunca cuál): el enlace lo abre cualquiera que lo tenga.
       guardada: !!r.cuentaId,
+      // Si se puede pagar la seña online desde acá (y cuánto falta).
+      senaOnline: ReservasSenaService.falta(r) > 0 && (r.estado === 'PENDIENTE' || r.estado === 'CONFIRMADA') && (await this.sena.cobraOnline(businessId, r.modulo)),
     };
+  }
+
+  /** El link de Mercado Pago para pagar lo que falta de la seña. Vuelve al enlace personal (/mi-turno/<token> en Turnos). */
+  @Post('mi/:token/sena')
+  @Public()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  async pagarSena(@Param('slug') slug: string, @Param('token') token: string, @Headers('origin') origin?: string) {
+    const businessId = await this.negocioAbierto(slug);
+    const r = await this.reservas.porTokenOFalla(businessId, this.token(token));
+    return this.sena.pagar(businessId, r, origin);
+  }
+
+  /** Al volver de Mercado Pago: acredita el pago sin esperar el aviso (MP decide si está aprobado). */
+  @Post('mi/:token/sena/confirmar')
+  @Public()
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  async confirmarSena(@Param('slug') slug: string, @Param('token') token: string, @Body() dto: ConfirmarSenaDto) {
+    const businessId = await this.storefront.resolveBusinessId(slug);
+    const r = await this.reservas.porTokenOFalla(businessId, this.token(token));
+    const acreditada = await this.sena.acreditar(r.id, dto.pago);
+    const final = await this.reservas.porTokenOFalla(businessId, r.tokenAcceso);
+    return { acreditada, reserva: reservaDto(final, { panel: false }) };
   }
 
   @Post('mi/:token/cancelar')

@@ -37,7 +37,7 @@ const SERVICIO_RESERVADO: ReadonlySet<string> = new Set(['psico']);
 interface Negocio {
   id: string; name: string; subdomain: string; industry: string; subrubros: string[];
   /** De la config del módulo de la reserva: si la seña se devuelve al cancelar a tiempo y hasta cuántas horas antes. */
-  config: { senaReembolsable: boolean; cancelacionHastaHoras: number } | null
+  config: { senaReembolsable: boolean; cancelacionHastaHoras: number; senaOnline?: boolean } | null
 }
 
 @Injectable()
@@ -61,7 +61,7 @@ export class ReservasAvisosService {
   private async negocio(r: Pick<Reserva, 'businessId' | 'modulo'>): Promise<Negocio | null> {
     const [b, config] = await Promise.all([
       this.prisma.business.findUnique({ where: { id: r.businessId }, select: { id: true, name: true, subdomain: true, industry: true, subrubros: true } }),
-      this.prisma.reservaConfig.findUnique({ where: { businessId_modulo: { businessId: r.businessId, modulo: r.modulo } }, select: { senaReembolsable: true, cancelacionHastaHoras: true } }),
+      this.prisma.reservaConfig.findUnique({ where: { businessId_modulo: { businessId: r.businessId, modulo: r.modulo } }, select: { senaReembolsable: true, cancelacionHastaHoras: true, senaOnline: true } }),
     ]);
     return b ? { ...b, subrubros: b.subrubros ?? [], config } : null;
   }
@@ -85,7 +85,7 @@ export class ReservasAvisosService {
       : !n.config.senaReembolsable ? ' La seña no se devuelve si cancelás.'
         : n.config.cancelacionHastaHoras > 0 ? ` Si cancelás hasta ${n.config.cancelacionHastaHoras} ${n.config.cancelacionHastaHoras === 1 ? 'hora' : 'horas'} antes, la seña se devuelve.`
           : ' Si cancelás, la seña se devuelve.';
-    return `<p>Total: ${fmtPesos(total)} · Seña: ${fmtPesos(sena)} (${pagada ? 'pagada' : 'a pagar: la coordinás con el negocio'}).${devolucion}</p>`;
+    return `<p>Total: ${fmtPesos(total)} · Seña: ${fmtPesos(sena)} (${pagada ? 'pagada' : n.config?.senaOnline ? 'a pagar: la pagás con Mercado Pago desde el link de tu reserva' : 'a pagar: la coordinás con el negocio'}).${devolucion}</p>`;
   }
 
   private async mandar(r: Reserva, asunto: (n: Negocio) => string, cuerpo: (n: Negocio, link: string) => string): Promise<void> {

@@ -41,6 +41,8 @@ export interface SitioApi {
   politica: Partial<PoliticaReserva> & { cancelaHasta: number }
   /** Si la seña se devuelve al cancelar a tiempo (config del motor). */
   senaSeDevuelve: boolean
+  /** Si la seña se paga online con Mercado Pago (el negocio lo pidió y tiene MP conectado). */
+  senaOnline: boolean
   /** Cuántos lugares hay cada día, desde `desde`, sumando las agendas pedidas. */
   rango(recursoIds: string[], servicioId: string, desde: ISO, dias: number): Promise<Map<ISO, { libres: number; cerrado: boolean }>>
   horarios(recursoIds: string[], servicioId: string, fecha: ISO): Promise<HorarioLibre[]>
@@ -68,6 +70,7 @@ export async function cargarSitio(slug: string, rubro: RubroTurnos): Promise<Sit
       servicios: activos.map(s => ({ nombre: s.nombre, duracion: s.duracionMinutos, precio: s.precio })) },
     servicioIds: activos.map(s => s.id),
     senaSeDevuelve: config.senaReembolsable,
+    senaOnline: config.senaOnline ?? false,
     politica: {
       cancelaHasta: config.cancelacionHastaHoras,
       ...(publico.tolerancia !== undefined ? { tolerancia: publico.tolerancia } : {}),
