@@ -145,7 +145,7 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                     pista: 'me pagó la seña, seña pendiente',
                     bloques: [
                         { tipo: 'parrafo', texto: 'Si el negocio pide seña, el detalle del turno dice si está **Pagada** o **Pendiente**. Cuando te la pagan (en el local o por transferencia), tocá **Registrar la seña de $…** en el turno, o [[Registrar]] en Pagos.' },
-                        { tipo: 'nota', variante: 'dato', texto: 'La seña todavía no se cobra online al reservar: se coordina con cada persona, y el sitio y el email de confirmación dicen cuánto es.' },
+                        { tipo: 'nota', variante: 'dato', texto: 'Si prendiste el cobro online en Pagos, la seña que pagan con Mercado Pago se registra sola. Si no, se coordina con cada persona.' },
                     ],
                 },
                 {
@@ -227,10 +227,10 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                             { titulo: 'Abrí el formulario', texto: 'En Equipo, tocá [[Invitar miembro]].' },
                             { titulo: 'Completá sus datos', texto: 'Nombre completo y email.' },
                             { titulo: 'Elegí su rol', texto: 'De eso depende qué ve cuando entra al panel; abajo se ve qué puede hacer. Si su rol atiende turnos, entra con su agenda, en los días y el horario del negocio.' },
-                            { titulo: 'Sumalo', texto: 'Tocá [[Sumar al equipo]]. Su agenda aparece como una columna más.' },
+                            { titulo: 'Invitalo', texto: 'Tocá [[Enviar invitación]]. Le llega un email con el acceso y una contraseña temporal, que también podés copiar. Su agenda aparece como una columna más.' },
                             { titulo: 'Ajustá su agenda y cómo cobra', texto: 'Desde la pantalla que sigue, [[Agenda y pago]] abre su ficha: sus días y su horario, dónde atiende y cómo cobra (comisión, sueldo fijo, sueldo más comisión o alquiler, y cada cuánto se le liquida, que es lo que usa Ganancias). Guardalo con [[Guardar cambios]], o tocá [[Listo]] para dejarlo como entró.' },
                         ] },
-                        { tipo: 'nota', variante: 'aviso', texto: 'Todavía no le llega ningún email para entrar con su propia cuenta: sus datos, su rol y su agenda quedan guardados, y la invitación llega con las cuentas del equipo.' },
+                        { tipo: 'nota', variante: 'aviso', texto: 'Entra al panel con su usuario y ve solo lo que su rol le permite. Si cambiás su rol o lo sacás del equipo, su cuenta cambia también.' },
                         { tipo: 'parrafo', texto: 'Para cambiar sus datos, tocá [[Editar]]. [[Sacar del equipo]] lo quita y borra su agenda. La única persona que atiende no se puede sacar.' },
                     ],
                 },
@@ -304,14 +304,13 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                         { tipo: 'campos', items: [
                             { label: 'Cuándo se puede reservar', texto: 'La anticipación mínima, hasta cuánto antes se ve la agenda, cada cuánto se ofrecen horarios y el margen entre turnos.' },
                             { label: 'Confirmación', texto: '**Automática**, o **La reviso yo**: el turno queda pendiente hasta que lo aceptás desde la agenda.' },
-                            { label: 'Seña', texto: 'Pedir seña para reservar, como porcentaje del precio. Se coordina con cada persona y se registra en Pagos.' },
+                            { label: 'Seña', texto: 'Pedir seña para reservar: un porcentaje del precio o un monto fijo. Se cobra online si lo prendés en Pagos; si no, se coordina y se registra ahí.' },
                             { label: 'Cancelaciones y cambios', texto: 'Hasta cuándo se cancela sin cargo, si se puede reprogramar y cuántas veces, y qué pasa con la seña.' },
                             { label: 'Llegadas tarde', texto: 'La tolerancia.' },
                             { label: 'Lista de espera', texto: 'El tiempo para aceptar un lugar antes de que pase al siguiente.' },
                         ] },
                         { tipo: 'parrafo', texto: '**Tu política, en palabras** arma el texto de cancelaciones y cambios: [[Copiar el texto]] lo copia para pegarlo en WhatsApp, Instagram o un cartel.' },
                         { tipo: 'parrafo', texto: 'Los cambios se guardan con [[Guardar cambios]] en la barra de abajo, y [[Descartar]] vuelve a lo guardado. Valen para las reservas nuevas.' },
-                        { tipo: 'nota', variante: 'aviso', texto: 'La seña de monto fijo todavía no se guarda: usá un porcentaje.' },
                     ],
                 },
                 {
@@ -360,7 +359,7 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                     bloques: [
                         { tipo: 'parrafo', texto: 'En Pagos están las señas de los próximos turnos que todavía no se pagaron. La fecha abre el turno y [[Registrar]] la marca como pagada.' },
                         { tipo: 'parrafo', texto: 'Si el negocio no pide seña, la pantalla lo dice y [[Pedir seña desde Reglas de reserva]] lleva a configurarla.' },
-                        { tipo: 'nota', variante: 'dato', texto: 'Todavía no se cobra online al reservar: la seña se coordina con cada persona, en el local o por transferencia.' },
+                        { tipo: 'nota', variante: 'dato', texto: 'Para cobrarla online, en Cobro online tocá [[Conectar Mercado Pago]] y prendé **Cobrar la seña online**. La plata va directo a tu cuenta.' },
                     ],
                 },
             ],
@@ -406,7 +405,7 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                             { titulo: 'Confirmar', texto: 'Toca [[Confirmar reserva]].' },
                         ] },
                         { tipo: 'parrafo', texto: 'Al terminar ve su turno **Confirmado**, o **Por confirmar** si el negocio confirma a mano, con un QR y los botones [[Ver mi turno]], [[Agregar al calendario]], [[Cómo llegar]] y [[Compartir por WhatsApp]]. En el panel el turno aparece en la agenda.' },
-                        { tipo: 'nota', variante: 'dato', texto: 'Si el negocio pide seña, el sitio dice cuánto es y que se coordina con el negocio: todavía no se paga online.' },
+                        { tipo: 'nota', variante: 'dato', texto: 'Si el negocio pide seña y cobra online, al terminar aparece **Pagar la seña con Mercado Pago** (también en el link del turno). Si no, el sitio dice que se coordina con el negocio.' },
                     ],
                 },
                 {

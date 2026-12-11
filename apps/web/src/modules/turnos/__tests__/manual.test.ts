@@ -18,7 +18,7 @@ describe('manual de Turnos', () => {
     const botones = botonesDelManual(MANUAL_TURNOS)
     expect(botones.length).toBeGreaterThan(30)
     expect(botonesQueFaltan(botones, [PANEL, SITIO, KIT])).toEqual([])
-    expect(botones).toEqual(expect.arrayContaining(['Nuevo turno', 'Confirmar turno', 'Unir con otra ficha', 'Deshacer', 'Sumar al equipo', 'Confirmar reserva', 'Cambiar el horario']))
+    expect(botones).toEqual(expect.arrayContaining(['Nuevo turno', 'Confirmar turno', 'Unir con otra ficha', 'Deshacer', 'Enviar invitación', 'Confirmar reserva', 'Cambiar el horario']))
     // El contrato muerde: un botón que no existe se detecta.
     expect(botonesQueFaltan(['Un botón que no existe'], [PANEL, SITIO])).toEqual(['Un botón que no existe'])
   })
@@ -41,6 +41,6 @@ describe('manual de Turnos', () => {
     ]))
     // Lo que todavía no guarda se dice: Orbi no puede prometerlo.
     expect(m.temas.find(t => t.id === 'turnos.secciones')?.texto).toMatch(/Todavía no guardan/)
-    expect(m.temas.find(t => t.id === 'turnos.sumar-persona')?.texto).toMatch(/no le llega ningún email/)
+    expect(m.temas.find(t => t.id === 'turnos.sumar-persona')?.texto).toMatch(/Entra al panel con su usuario/)
   })
 })

@@ -10,7 +10,7 @@
 import type { ManualGenerado } from './manual.types';
 
 export const MANUAL_GENERADO: ManualGenerado = {
-  "version": "390851d4c5c139e4",
+  "version": "092d7d305b209980",
   "temas": [
     {
       "id": "panel-y-tienda",
@@ -1128,7 +1128,7 @@ export const MANUAL_GENERADO: ManualGenerado = {
           "capitulo": "Agenda",
           "titulo": "Registrar la seña de un turno",
           "pista": "me pagó la seña, seña pendiente",
-          "texto": "Si el negocio pide seña, el detalle del turno dice si está Pagada o Pendiente. Cuando te la pagan (en el local o por transferencia), tocá Registrar la seña de $… en el turno, o \"Registrar\" en Pagos.\n\nDato: La seña todavía no se cobra online al reservar: se coordina con cada persona, y el sitio y el email de confirmación dicen cuánto es."
+          "texto": "Si el negocio pide seña, el detalle del turno dice si está Pagada o Pendiente. Cuando te la pagan (en el local o por transferencia), tocá Registrar la seña de $… en el turno, o \"Registrar\" en Pagos.\n\nDato: Si prendiste el cobro online en Pagos, la seña que pagan con Mercado Pago se registra sola. Si no, se coordina con cada persona."
         },
         {
           "id": "turnos.lista-de-espera",
@@ -1170,7 +1170,7 @@ export const MANUAL_GENERADO: ManualGenerado = {
           "capitulo": "Equipo y espacios",
           "titulo": "Sumar a alguien al equipo",
           "pista": "agregar un profesional, un empleado, invitar",
-          "texto": "1. Abrí el formulario: En Equipo, tocá \"Invitar miembro\".\n2. Completá sus datos: Nombre completo y email.\n3. Elegí su rol: De eso depende qué ve cuando entra al panel; abajo se ve qué puede hacer. Si su rol atiende turnos, entra con su agenda, en los días y el horario del negocio.\n4. Sumalo: Tocá \"Sumar al equipo\". Su agenda aparece como una columna más.\n5. Ajustá su agenda y cómo cobra: Desde la pantalla que sigue, \"Agenda y pago\" abre su ficha: sus días y su horario, dónde atiende y cómo cobra (comisión, sueldo fijo, sueldo más comisión o alquiler, y cada cuánto se le liquida, que es lo que usa Ganancias). Guardalo con \"Guardar cambios\", o tocá \"Listo\" para dejarlo como entró.\n\nOjo: Todavía no le llega ningún email para entrar con su propia cuenta: sus datos, su rol y su agenda quedan guardados, y la invitación llega con las cuentas del equipo.\n\nPara cambiar sus datos, tocá \"Editar\". \"Sacar del equipo\" lo quita y borra su agenda. La única persona que atiende no se puede sacar."
+          "texto": "1. Abrí el formulario: En Equipo, tocá \"Invitar miembro\".\n2. Completá sus datos: Nombre completo y email.\n3. Elegí su rol: De eso depende qué ve cuando entra al panel; abajo se ve qué puede hacer. Si su rol atiende turnos, entra con su agenda, en los días y el horario del negocio.\n4. Invitalo: Tocá \"Enviar invitación\". Le llega un email con el acceso y una contraseña temporal, que también podés copiar. Su agenda aparece como una columna más.\n5. Ajustá su agenda y cómo cobra: Desde la pantalla que sigue, \"Agenda y pago\" abre su ficha: sus días y su horario, dónde atiende y cómo cobra (comisión, sueldo fijo, sueldo más comisión o alquiler, y cada cuánto se le liquida, que es lo que usa Ganancias). Guardalo con \"Guardar cambios\", o tocá \"Listo\" para dejarlo como entró.\n\nOjo: Entra al panel con su usuario y ve solo lo que su rol le permite. Si cambiás su rol o lo sacás del equipo, su cuenta cambia también.\n\nPara cambiar sus datos, tocá \"Editar\". \"Sacar del equipo\" lo quita y borra su agenda. La única persona que atiende no se puede sacar."
         },
         {
           "id": "turnos.roles",
@@ -1205,7 +1205,7 @@ export const MANUAL_GENERADO: ManualGenerado = {
           "capitulo": "Reservas",
           "titulo": "Reglas de reserva",
           "pista": "anticipación, confirmar a mano, pedir seña, política de cancelación",
-          "texto": "- Cuándo se puede reservar: La anticipación mínima, hasta cuánto antes se ve la agenda, cada cuánto se ofrecen horarios y el margen entre turnos.\n- Confirmación: Automática, o La reviso yo: el turno queda pendiente hasta que lo aceptás desde la agenda.\n- Seña: Pedir seña para reservar, como porcentaje del precio. Se coordina con cada persona y se registra en Pagos.\n- Cancelaciones y cambios: Hasta cuándo se cancela sin cargo, si se puede reprogramar y cuántas veces, y qué pasa con la seña.\n- Llegadas tarde: La tolerancia.\n- Lista de espera: El tiempo para aceptar un lugar antes de que pase al siguiente.\n\nTu política, en palabras arma el texto de cancelaciones y cambios: \"Copiar el texto\" lo copia para pegarlo en WhatsApp, Instagram o un cartel.\n\nLos cambios se guardan con \"Guardar cambios\" en la barra de abajo, y \"Descartar\" vuelve a lo guardado. Valen para las reservas nuevas.\n\nOjo: La seña de monto fijo todavía no se guarda: usá un porcentaje."
+          "texto": "- Cuándo se puede reservar: La anticipación mínima, hasta cuánto antes se ve la agenda, cada cuánto se ofrecen horarios y el margen entre turnos.\n- Confirmación: Automática, o La reviso yo: el turno queda pendiente hasta que lo aceptás desde la agenda.\n- Seña: Pedir seña para reservar: un porcentaje del precio o un monto fijo. Se cobra online si lo prendés en Pagos; si no, se coordina y se registra ahí.\n- Cancelaciones y cambios: Hasta cuándo se cancela sin cargo, si se puede reprogramar y cuántas veces, y qué pasa con la seña.\n- Llegadas tarde: La tolerancia.\n- Lista de espera: El tiempo para aceptar un lugar antes de que pase al siguiente.\n\nTu política, en palabras arma el texto de cancelaciones y cambios: \"Copiar el texto\" lo copia para pegarlo en WhatsApp, Instagram o un cartel.\n\nLos cambios se guardan con \"Guardar cambios\" en la barra de abajo, y \"Descartar\" vuelve a lo guardado. Valen para las reservas nuevas."
         },
         {
           "id": "turnos.recordatorio-automatico",
@@ -1233,7 +1233,7 @@ export const MANUAL_GENERADO: ManualGenerado = {
           "capitulo": "Reservas",
           "titulo": "Las señas por cobrar",
           "pista": "quién debe la seña, cobrar señas",
-          "texto": "En Pagos están las señas de los próximos turnos que todavía no se pagaron. La fecha abre el turno y \"Registrar\" la marca como pagada.\n\nSi el negocio no pide seña, la pantalla lo dice y \"Pedir seña desde Reglas de reserva\" lleva a configurarla.\n\nDato: Todavía no se cobra online al reservar: la seña se coordina con cada persona, en el local o por transferencia."
+          "texto": "En Pagos están las señas de los próximos turnos que todavía no se pagaron. La fecha abre el turno y \"Registrar\" la marca como pagada.\n\nSi el negocio no pide seña, la pantalla lo dice y \"Pedir seña desde Reglas de reserva\" lleva a configurarla.\n\nDato: Para cobrarla online, en Cobro online tocá \"Conectar Mercado Pago\" y prendé Cobrar la seña online. La plata va directo a tu cuenta."
         },
         {
           "id": "turnos.horarios",
@@ -1254,7 +1254,7 @@ export const MANUAL_GENERADO: ManualGenerado = {
           "capitulo": "El sitio de reservas",
           "titulo": "Cómo reserva un cliente desde el sitio",
           "pista": "reservar online, los pasos de la reserva, sin registrarse",
-          "texto": "En la página del negocio, \"Reservar turno\" abre la reserva. No hace falta registrarse.\n\n1. El servicio: Elige qué se quiere hacer. El precio que ve es el final.\n2. Con quién o dónde: Si hay más de una agenda, elige con quién atenderse o \"Cualquiera disponible\", que es la opción con más horarios.\n3. Día y horario: Solo se ofrecen los horarios libres en que entra el servicio, según el horario del negocio y las reglas de reserva.\n4. Sus datos: Nombre y apellido, celular y, si quiere, email (ahí le llegan la confirmación y el link para cambiar el turno). Si entró con su cuenta, el nombre y el email ya están escritos.\n5. Confirmar: Toca \"Confirmar reserva\".\n\nAl terminar ve su turno Confirmado, o Por confirmar si el negocio confirma a mano, con un QR y los botones \"Ver mi turno\", \"Agregar al calendario\", \"Cómo llegar\" y \"Compartir por WhatsApp\". En el panel el turno aparece en la agenda.\n\nDato: Si el negocio pide seña, el sitio dice cuánto es y que se coordina con el negocio: todavía no se paga online."
+          "texto": "En la página del negocio, \"Reservar turno\" abre la reserva. No hace falta registrarse.\n\n1. El servicio: Elige qué se quiere hacer. El precio que ve es el final.\n2. Con quién o dónde: Si hay más de una agenda, elige con quién atenderse o \"Cualquiera disponible\", que es la opción con más horarios.\n3. Día y horario: Solo se ofrecen los horarios libres en que entra el servicio, según el horario del negocio y las reglas de reserva.\n4. Sus datos: Nombre y apellido, celular y, si quiere, email (ahí le llegan la confirmación y el link para cambiar el turno). Si entró con su cuenta, el nombre y el email ya están escritos.\n5. Confirmar: Toca \"Confirmar reserva\".\n\nAl terminar ve su turno Confirmado, o Por confirmar si el negocio confirma a mano, con un QR y los botones \"Ver mi turno\", \"Agregar al calendario\", \"Cómo llegar\" y \"Compartir por WhatsApp\". En el panel el turno aparece en la agenda.\n\nDato: Si el negocio pide seña y cobra online, al terminar aparece Pagar la seña con Mercado Pago (también en el link del turno). Si no, el sitio dice que se coordina con el negocio."
         },
         {
           "id": "turnos.cambiar-o-cancelar-desde-el-sitio",
