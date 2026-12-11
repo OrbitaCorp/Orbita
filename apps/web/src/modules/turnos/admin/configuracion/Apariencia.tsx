@@ -9,17 +9,23 @@
 // Antes que todo eso va el tipo de página: sitio web completo o página simple
 // (y, si es simple, cuál de sus cinco diseños).
 //
-// Qué se guarda de verdad (datos/negocio.ts) y se ve en el sitio: el tipo de
-// página, el diseño de la página simple y la plantilla con sus ajustes (acento,
-// letra, bordes y foto). El botón, el logo, las secciones y los textos siguen
-// siendo una demo en memoria.
+// Qué se guarda de verdad y se ve en el sitio: el tipo de página, el diseño de la
+// página simple y la plantilla con sus ajustes (acento, letra, bordes y foto). En
+// la demo va al navegador (datos/negocio.ts); en un negocio real, a la config de
+// reservas (origen.apariencia → negocioApi.ts), y la foto se sube al storage.
+// Un negocio real muestra solo eso: su sitio es la página simple, y el nombre, la
+// descripción y el logo se cargan en Datos del negocio. En la demo, el botón, el
+// logo, las secciones y los textos siguen siendo de muestra, en memoria.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   Sparkles, Droplets, Type, Square, Image as ImageIcon, LayoutTemplate, PanelsTopLeft, AlignLeft,
   Check, Upload, GripVertical, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Lock, Eye, X, Trash2, Info, RotateCcw,
   MonitorSmartphone, Smartphone, type LucideIcon,
 } from 'lucide-react'
-import { useNegocioDemo, type DisenoSimple, type FormaSitio } from '@/modules/turnos/datos/negocio'
+import { DISENOS_SIMPLE, useNegocioDemo, type AparienciaDemo, type DisenoSimple, type FormaSitio } from '@/modules/turnos/datos/negocio'
+import { useOrigenTurnos } from '@/modules/turnos/datos/origen'
+import type { AparienciaGuardada, EscrituraApariencia } from '@/modules/turnos/datos/origen/negocioApi'
+import { SkeletonVista } from '@/design-system/reservas/skeleton'
 import { achicarFoto } from '@/lib/achicarImagen'
 import { temaDe } from '@/modules/turnos/storefront/tema'
 import {
@@ -27,7 +33,7 @@ import {
   TIPOGRAFIAS, tipografiaPorId, RADIOS, radioDeTema, ESTILOS_BOTON, seccionesIniciales, fotosPara,
   botonesSugeridos, esHex, iniciales, subdominioDe, vozDe, type EstiloBoton, type Paleta, type PlantillaSitio,
 } from './datos'
-import { Encabezado, SecCard, Rotulo, Switch, Campo, Chip, Boton, type PropsTab } from './ui'
+import { Encabezado, SecCard, Rotulo, Switch, Campo, Chip, Boton, Vacio, type PropsTab } from './ui'
 import { BarraGuardar, useBorrador } from '@/design-system/reservas/piezas'
 import VistaPrevia, { armarPisar, CSS_VISTA_PREVIA } from './VistaPrevia'
 import { MiniSitio, TarjetaPlantilla, datosMini, CSS_MINI, CSS_PLANTILLA } from './MiniSitio'
@@ -74,7 +80,36 @@ const DISENOS: { id: DisenoSimple; titulo: string; texto: string }[] = [
 /** Los valores de fábrica de una plantilla: lo que se pisa al elegirla. */
 const deFabrica = (p: PlantillaSitio): Vestido => ({ plantilla: p.id, color: p.c.primary, tipo: p.tipo, radio: p.radio, foto: '' })
 
-export default function Apariencia({ rubro, avisar }: PropsTab) {
+/** Un negocio real: lo guardado en la API y cómo escribirlo. */
+interface ApReal { guardado: AparienciaGuardada; escritura: EscrituraApariencia; alGuardar: (a: AparienciaGuardada) => void }
+
+export default function Apariencia(props: PropsTab) {
+  const origen = useOrigenTurnos()
+  return origen.apariencia ? <AparienciaReal {...props} escritura={origen.apariencia} /> : <Editor {...props} />
+}
+
+/** Trae lo guardado antes de abrir el editor: sin eso, el editor arrancaría con la plantilla de fábrica. */
+function AparienciaReal({ escritura, ...props }: PropsTab & { escritura: EscrituraApariencia }) {
+  const [guardado, setGuardado] = useState<AparienciaGuardada | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [vuelta, setVuelta] = useState(0)
+  useEffect(() => {
+    let vigente = true
+    escritura.leer().then(g => { if (vigente) setGuardado(g) }, e => { if (vigente) setError(e instanceof Error && e.message ? e.message : 'Probá de nuevo en un rato.') })
+    return () => { vigente = false }
+  }, [escritura, vuelta])
+  if (error) {
+    return (
+      <div className="rv-pagina">
+        <Vacio Icon={Sparkles} titulo="No pudimos abrir la apariencia" accion={<Boton variant="outline" onClick={() => { setError(null); setVuelta(n => n + 1) }}>Reintentar</Boton>}>{error}</Vacio>
+      </div>
+    )
+  }
+  if (!guardado) return <SkeletonVista forma="formulario" nombre="Apariencia" />
+  return <Editor {...props} real={{ guardado, escritura, alGuardar: setGuardado }} />
+}
+
+function Editor({ rubro, avisar, real }: PropsTab & { real?: ApReal }) {
   const voz = vozDe(rubro)
   const orden = useMemo(() => plantillasPara(rubro), [rubro])
 
@@ -83,19 +118,24 @@ export default function Apariencia({ rubro, avisar }: PropsTab) {
   // (que llega del navegador recién después de hidratar, por eso no se copia a un
   // estado al montar).
   const { demo, guardar: guardarDemo } = useNegocioDemo()
+  // Un negocio real tiene, por ahora, la página simple (storefront/SitioReal.tsx).
+  const base: { forma: FormaSitio; simple: DisenoSimple; apariencia: AparienciaDemo | null } = real
+    ? { forma: 'simple', simple: real.guardado.simple ?? DISENOS_SIMPLE[0], apariencia: real.guardado.plantilla ? { rubro: rubro.key, ...real.guardado.plantilla } : null }
+    : { forma: demo.forma, simple: demo.simple, apariencia: demo.apariencia }
+  const [guardando, setGuardando] = useState(false)
   const [formaBorrador, setFormaBorrador] = useState<FormaSitio | null>(null)
-  const forma = formaBorrador ?? demo.forma
-  const formaDirty = formaBorrador !== null && formaBorrador !== demo.forma
+  const forma = formaBorrador ?? base.forma
+  const formaDirty = formaBorrador !== null && formaBorrador !== base.forma
   const simple = forma === 'simple'
   const [disenoBorrador, setDisenoBorrador] = useState<DisenoSimple | null>(null)
-  const diseno = disenoBorrador ?? demo.simple
-  const disenoDirty = disenoBorrador !== null && disenoBorrador !== demo.simple
+  const diseno = disenoBorrador ?? base.simple
+  const disenoDirty = disenoBorrador !== null && disenoBorrador !== base.simple
 
   const guardado = useMemo<Vestido>(() => {
-    const p = plantillaEnUso(rubro, demo.apariencia)
-    const g = demo.apariencia?.rubro === rubro.key && demo.apariencia.plantilla === p.id ? demo.apariencia : null
+    const p = plantillaEnUso(rubro, base.apariencia)
+    const g = base.apariencia?.rubro === rubro.key && base.apariencia.plantilla === p.id ? base.apariencia : null
     return g ? { plantilla: p.id, color: esHex(g.color) ? g.color : p.c.primary, tipo: g.tipo || p.tipo, radio: g.radio > 0 ? g.radio : p.radio, foto: g.foto } : deFabrica(p)
-  }, [rubro, demo.apariencia])
+  }, [rubro, base.apariencia])
   const [vestidoBorrador, setVestidoBorrador] = useState<Vestido | null>(null)
   const vestido = vestidoBorrador ?? guardado
   const vestidoDirty = vestidoBorrador !== null && JSON.stringify(vestidoBorrador) !== JSON.stringify(guardado)
@@ -153,6 +193,20 @@ export default function Apariencia({ rubro, avisar }: PropsTab) {
   const cambiado = b.cambiado || seAplica
   const guardar = () => {
     if (!esHex(vestido.color)) { avisar('Revisá el color de acento', 'Escribilo como #RRGGBB, por ejemplo #C9A36A.'); return }
+    if (real) {
+      if (guardando) return
+      const nuevo: AparienciaGuardada = { plantilla: vestido, simple: diseno }
+      setGuardando(true)
+      real.escritura.guardar(nuevo).then(
+        () => {
+          real.alGuardar(nuevo)
+          setDisenoBorrador(null); setVestidoBorrador(null)
+          avisar('Apariencia guardada', `Tu página ya se ve con ${plantilla.nombre}.`)
+        },
+        (e: unknown) => avisar('No se guardó la apariencia', e instanceof Error && e.message ? e.message : 'Probá de nuevo en un rato.'),
+      ).finally(() => setGuardando(false))
+      return
+    }
     b.guardar()
     if (seAplica) guardarDemo({ forma, simple: diseno, apariencia: { rubro: rubro.key, ...vestido } })
     setFormaBorrador(null); setDisenoBorrador(null); setVestidoBorrador(null)
@@ -165,7 +219,10 @@ export default function Apariencia({ rubro, avisar }: PropsTab) {
   const subirFoto = (archivo: File | undefined) => {
     if (!archivo) return
     // Achicada y como data URL: así entra en el navegador y la ve también el sitio.
-    achicarFoto(archivo).then(url => { setFotosSubidas(s => [url, ...s]); vestir({ foto: url }) })
+    const subida = real
+      ? achicarFoto(archivo).then(async dato => real.escritura.subirFoto(await (await fetch(dato)).blob(), archivo.name || 'portada.jpg'))
+      : achicarFoto(archivo)
+    subida.then(url => { setFotosSubidas(s => [url, ...s]); vestir({ foto: url }) })
       .catch(() => avisar('No pudimos leer esa foto', 'Probá con un JPG o un PNG.'))
   }
   const correr = (d: -1 | 1) => {
@@ -201,8 +258,8 @@ export default function Apariencia({ rubro, avisar }: PropsTab) {
         </>}
       />
 
-      {/* ── Tipo de página ─────────────────────────────────────────────────── */}
-      <section aria-labelledby="tuc-forma-tit" className="tuc-forma-zona">
+      {/* ── Tipo de página (un negocio real, por ahora, tiene la página simple) ── */}
+      {!real && <section aria-labelledby="tuc-forma-tit" className="tuc-forma-zona">
         <h2 id="tuc-forma-tit" className="rv-h2" style={{ display: 'flex', alignItems: 'center', gap: 8 }}><MonitorSmartphone size={16} aria-hidden style={{ color: 'var(--color-primary)' }} />Tipo de página</h2>
         <p className="tuc-card-bajada">Lo que ven tus {voz.clientes} al entrar a tu link. Las dos llevan tus colores y el botón de reservar, y en las dos se reserva sin registrarse.</p>
         <div role="radiogroup" aria-labelledby="tuc-forma-tit" className="tuc-grid-2 tuc-formas">
@@ -220,7 +277,7 @@ export default function Apariencia({ rubro, avisar }: PropsTab) {
             )
           })}
         </div>
-      </section>
+      </section>}
 
       {/* ── Riel de plantillas ─────────────────────────────────────────────── */}
       <section aria-label="Plantilla" className="tuc-riel-zona">
@@ -341,6 +398,7 @@ export default function Apariencia({ rubro, avisar }: PropsTab) {
                 )
               })}
             </div>
+            {!real && <>
             <div style={{ height: 18 }} />
             <Rotulo>Estilo del botón</Rotulo>
             <div role="radiogroup" aria-label="Estilo del botón" className="tuc-grid-3">
@@ -358,11 +416,12 @@ export default function Apariencia({ rubro, avisar }: PropsTab) {
                 )
               })}
             </div>
+            </>}
           </SecCard>
 
-          <SecCard titulo="Logo" Icon={ImageIcon} bajada="Va en el encabezado del sitio y en los mensajes de WhatsApp.">
+          {!real && <SecCard titulo="Logo" Icon={ImageIcon} bajada="Va en el encabezado del sitio y en los mensajes de WhatsApp.">
             <Logo ap={ap} tipoFh={tipo.fh} color={paleta.primary} sobre={paleta.onPrimary} onLogo={v => b.set('logo', v)} onMonograma={v => b.set('monograma', v)} />
-          </SecCard>
+          </SecCard>}
 
           <SecCard titulo="Portada" Icon={LayoutTemplate} bajada="Lo primero que ven al entrar: la foto grande y el botón para reservar.">
             {/* La página simple tiene una sola composición: la foto arriba y todo lo demás debajo. */}
@@ -449,6 +508,11 @@ export default function Apariencia({ rubro, avisar }: PropsTab) {
             </ol>
           </SecCard>
 
+          {real ? (
+            <SecCard titulo="Nombre, descripción y logo" Icon={AlignLeft} bajada="Son los de tu negocio: se cambian en Configuración → Datos del negocio y se ven acá y en tu página.">
+              <a className="tuc-link" href="?vista=configuracion&tab=negocio">Ir a Datos del negocio</a>
+            </SecCard>
+          ) : (
           <SecCard titulo="Textos" Icon={AlignLeft} bajada="Lo que dice la portada. Cortito se lee mejor en el celular.">
             <Campo label="Nombre visible" value={ap.nombre} onChange={v => b.set('nombre', v)} maxLength={40} ayuda="Puede ser distinto de la razón social." />
             <Campo label={simple ? 'Descripción corta' : 'Frase principal'} value={ap.frase} onChange={v => b.set('frase', v)} maxLength={90} area />
@@ -459,6 +523,7 @@ export default function Apariencia({ rubro, avisar }: PropsTab) {
               ))}
             </div>
           </SecCard>
+          )}
         </div>
 
         <aside className="tuc-ap-preview" aria-label="Vista previa">
@@ -467,7 +532,7 @@ export default function Apariencia({ rubro, avisar }: PropsTab) {
         </aside>
       </div>
 
-      <BarraGuardar cambiado={cambiado} onDescartar={descartar} onGuardar={guardar} />
+      <BarraGuardar cambiado={cambiado} onDescartar={descartar} onGuardar={guardar} motivo={guardando ? 'Guardando…' : undefined} />
 
       {previewAbierta && (
         <div role="dialog" aria-modal="true" aria-label="Vista previa del sitio" className="tuc-velo" onClick={() => setPreviewAbierta(false)}

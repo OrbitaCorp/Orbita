@@ -21,7 +21,7 @@
 // Lo que se lee se valida campo por campo: es JSON libre, puede venir de una
 // versión vieja del panel o estar incompleto. Lo que no tiene la forma
 // esperada se ignora y vale lo de fábrica.
-import type { BeneficiosCuenta, PoliticaReserva } from '@/modules/turnos/datos/negocio'
+import type { AparienciaDemo, BeneficiosCuenta, DisenoSimple, PoliticaReserva } from '@/modules/turnos/datos/negocio'
 import { leerPagosEquipo, type PagoEquipo, type Persona, type Rol } from '@/modules/turnos/datos/equipo'
 import { leerPlantillas, type Plantillas } from '@/modules/turnos/datos/mensajes'
 import type { Unidos } from './mapear'
@@ -35,7 +35,14 @@ export interface PublicoTurnos {
   tolerancia?: number
   senaFueraDePlazo?: PoliticaReserva['senaFueraDePlazo']
   cuentas?: BeneficiosCuenta
+  /** La plantilla del sitio y sus ajustes (Apariencia). La lee el sitio: negocioApi.ts → plantillaDeDatos. */
+  apariencia?: PlantillaGuardada
+  /** El diseño de la página simple. */
+  simple?: DisenoSimple
 }
+
+/** La plantilla del sitio con sus ajustes (sin el rubro: vale para el del negocio). */
+export type PlantillaGuardada = Omit<AparienciaDemo, 'rubro'>
 
 export interface PrivadoTurnos {
   /** Cada cuántos minutos arranca un turno; se aplica como `pasoMinutos` de cada agenda. */

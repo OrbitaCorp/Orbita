@@ -66,6 +66,8 @@ export interface IdentidadDemo {
   servicios: ServicioTipo[]
   /** Seña al reservar, en % del precio. 0 = sin seña. */
   sena: number
+  /** En un negocio real: el usuario de Instagram que cargó (sin @). */
+  instagram?: string
 }
 
 /** La plantilla elegida en Apariencia y sus ajustes. Solo vale para el rubro con el que se guardó. */

@@ -13,6 +13,7 @@
 // Con "Cualquiera" se pregunta a todas las agendas y gana la primera libre.
 // La demo (/turnos-demo) no usa nada de esto: arma todo con los datos de ejemplo.
 import { createContext, createElement, useContext, type ReactNode } from 'react'
+import { plantillaDeDatos } from '@/modules/turnos/datos/origen/negocioApi'
 import { sitio } from '@/lib/reservasApi/cliente'
 import { sumarDias as sumarIso, type ISO } from '@/lib/reservas/fechas'
 import type { Recurso, RubroTurnos } from '@/modules/turnos/datos'
@@ -55,10 +56,16 @@ export async function cargarSitio(slug: string, rubro: RubroTurnos): Promise<Sit
   const tipo = tipoDeAgenda(rubro)
   const agendas = recursos.filter(r => r.tipo === tipo).sort((a, b) => a.orden - b.orden).map((r, i) => recursoDeApi(r, rubro, semana, i))
   const publico = leerDatos({ publico: (config as { publico?: unknown }).publico }).publico
+  // La plantilla y el diseño que el dueño guardó en Apariencia (sin ellos, los de fábrica del rubro).
+  const vestido = plantillaDeDatos((config as { publico?: Record<string, unknown> | null }).publico)
 
   return {
     slug, semana, hoy, minutos, recursos: agendas,
-    rubro: { ...rubro, sena: config.senaPorcentaje, senaFija: config.senaMonto ?? 0, servicios: activos.map(s => ({ nombre: s.nombre, duracion: s.duracionMinutos, precio: s.precio })) },
+    rubro: {
+      ...rubro, sena: config.senaPorcentaje, senaFija: config.senaMonto ?? 0,
+      ...(vestido.plantilla ? { apariencia: { rubro: rubro.key, ...vestido.plantilla } } : {}),
+      ...(vestido.simple ? { simple: vestido.simple } : {}),
+      servicios: activos.map(s => ({ nombre: s.nombre, duracion: s.duracionMinutos, precio: s.precio })) },
     servicioIds: activos.map(s => s.id),
     senaSeDevuelve: config.senaReembolsable,
     politica: {

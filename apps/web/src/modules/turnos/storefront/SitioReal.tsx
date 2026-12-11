@@ -52,6 +52,7 @@ export function rubroDelSitio(base: RubroTurnos, tienda: Tienda, s: Pick<SitioAp
     nombre: tienda.appearance?.storeName?.trim() || b.name,
     descripcion: tienda.appearance?.tagline?.trim() ?? '',
     telefono: tienda.contact?.whatsapp?.trim() ?? '',
+    instagram: tienda.contact?.instagram?.trim().replace(/^@/, '') ?? '',
     slug: s.slug,
     logo: tienda.appearance?.logoUrl ?? null,
     modalidades,

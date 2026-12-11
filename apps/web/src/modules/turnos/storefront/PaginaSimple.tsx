@@ -42,7 +42,7 @@ function Contenido({ rubro, t }: { rubro: RubroTurnos; t: TemaNegocio }) {
   // beneficios que guardó el visitante en su navegador, ni el próximo libre de ejemplo.
   const real = useSitioReal()
   const pedido = router.query.diseno as DisenoSimple
-  const diseno = DISENOS_SIMPLE.includes(pedido) ? pedido : real ? DISENOS_SIMPLE[0] : demo.simple
+  const diseno = DISENOS_SIMPLE.includes(pedido) ? pedido : real ? rubro.simple ?? DISENOS_SIMPLE[0] : demo.simple
   const [verHorarios, setVerHorarios] = useState(false)
   const prox = real ? null : proximoLibre(rubro)
   const beneficios: BeneficioTxt[] = real ? [] : beneficiosTxt(demo.cuentas, rubro)

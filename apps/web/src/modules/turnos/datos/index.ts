@@ -14,7 +14,7 @@
 // cabina. Las clases con cupo son de Gimnasio y las canchas, de Alquileres:
 // cada módulo tiene su propia capa de datos y no se mezclan.
 import type { LucideIcon } from 'lucide-react'
-import type { AparienciaDemo, IdentidadDemo } from './negocio'
+import type { AparienciaDemo, DisenoSimple, IdentidadDemo } from './negocio'
 import {
   AHORA_DEMO, HOY_SEMANA, SEMANA_PARTIDA, cruzar, diasAbiertos, diasTxt, tramosDe, tramosDelDia, tramosTxt,
   type Semana, type Tramo,
@@ -70,6 +70,8 @@ export interface RubroTurnos {
   horarios?: Semana
   /** La plantilla que el dueño eligió en Configuración → Apariencia para este rubro, con sus ajustes. */
   apariencia?: AparienciaDemo
+  /** En un negocio real: el diseño de la página simple que eligió en Apariencia. */
+  simple?: DisenoSimple
 }
 
 export const FAMILIAS: { id: FamiliaId; label: string; descripcion: string; Icon: LucideIcon }[] = [

@@ -385,7 +385,7 @@ export function temaConIdentidad(t: TemaNegocio, rubro: RubroTurnos, id: Identid
       propio: true,
       nombre: id.nombre,
       tagline: id.descripcion || `${rubro.label} con turnos online`,
-      instagram: '',
+      instagram: id.instagram ?? '',
       telefono: id.telefono,
       logo: id.logo,
       modalidades,

@@ -2,6 +2,9 @@
 // Mismo look que las de Tienda (Dominios.tsx, Suscripcion.tsx) pero sin la
 // lógica real de cada una: acá alcanza con que se entienda qué hay y cómo se ve.
 import { useEffect, useRef, useState } from 'react'
+import dynamic from 'next/dynamic'
+import { useOrigenTurnos } from '@/modules/turnos/datos/origen'
+import { SkeletonVista } from '@/design-system/reservas/skeleton'
 import { Globe, Link2, Copy, Check, Server, Crown, CreditCard, Receipt, CalendarDays, CircleCheck } from 'lucide-react'
 import { temaDe } from '@/modules/turnos/storefront/tema'
 import { Encabezado, SecCard, Campo, Dos, Chip, BotonBorde, Boton, type PropsTab } from './ui'
@@ -10,7 +13,25 @@ import { subdominioDe, vozDe, cap } from './datos'
 
 // ─── Dominio ─────────────────────────────────────────────────────────────────
 
-export function Dominio({ rubro, avisar }: PropsTab) {
+// En un negocio real, Dominio y Suscripción son los del negocio (no tienen nada propio
+// de Turnos): se usan las mismas pantallas que la tienda, que ya conectan dominios
+// propios y cobran el plan. Se cargan aparte para no sumar su peso a la demo.
+const DominiosReal = dynamic(() => import('@/modules/ventas/panel/configuracion/Dominios'), { ssr: false, loading: () => <SkeletonVista forma="formulario" nombre="Dominio" /> })
+const SuscripcionReal = dynamic(() => import('@/modules/ventas/panel/configuracion/Suscripcion'), { ssr: false, loading: () => <SkeletonVista forma="formulario" nombre="Suscripción" /> })
+
+export function Dominio(props: PropsTab) {
+  if (useOrigenTurnos().tipo === 'api') {
+    return (
+      <div className="rv-pagina rv-pagina--form">
+        <Encabezado titulo="Dominio" bajada="La dirección de tu sitio de reservas: tu link de Órbita o un dominio propio." />
+        <DominiosReal />
+      </div>
+    )
+  }
+  return <DominioDemo {...props} />
+}
+
+function DominioDemo({ rubro, avisar }: PropsTab) {
   const t = temaDe(rubro)
   const b = useBorrador(() => ({ sub: subdominioDe(t.nombre), propio: '' }))
   const [conectando, setConectando] = useState<string | null>(null)
@@ -102,7 +123,19 @@ const CSS_SUSCRIPCION = `
   @media (max-width: 560px) { .tuc-planes { grid-template-columns: minmax(0, 1fr); } }
 `
 
-export function Suscripcion({ rubro, avisar }: PropsTab) {
+export function Suscripcion(props: PropsTab) {
+  if (useOrigenTurnos().tipo === 'api') {
+    return (
+      <div className="rv-pagina rv-pagina--form">
+        <Encabezado titulo="Suscripción" bajada="Tu plan de Órbita y tus pagos." />
+        <SuscripcionReal />
+      </div>
+    )
+  }
+  return <SuscripcionDemo {...props} />
+}
+
+function SuscripcionDemo({ rubro, avisar }: PropsTab) {
   const voz = vozDe(rubro)
   const [plan, setPlan] = useState('mensual')
   const actual = PLANES.find(p => p.id === plan) ?? PLANES[0]

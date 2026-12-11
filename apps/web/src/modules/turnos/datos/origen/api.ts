@@ -38,6 +38,7 @@ import {
   enEsperaDeApi, historialDeApi, pasosDeHistorial, porDia, recortarHorario, recursoDeApi, turnoDeApi, recursoParaApi, reglasDeConfig, rolIdDeApi, semanaDeHorario, servicioDeApi, servicioParaApi, tipoDeAgenda,
 } from './mapear'
 import type { DatosPanel, FuenteAgenda, OrigenTurnos } from './index'
+import { aparienciaApi, negocioApi } from './negocioApi'
 import { conCambios, extrasDeDatos, leerDatos } from './datosConfig'
 
 /** Cuántos días para cada lado de hoy trae la agenda: los mismos que arma el panel. */
@@ -155,6 +156,8 @@ function aTurno(r: Reserva): TurnoAgenda {
 
 export const origenApi: OrigenTurnos = {
   tipo: 'api',
+  negocio: negocioApi,
+  apariencia: aparienciaApi,
   async cargar(rubro): Promise<DatosPanel> {
     const { hoy, minutos } = ahoraArgentina()
     const config = await configApi()

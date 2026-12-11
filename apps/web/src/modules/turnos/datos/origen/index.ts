@@ -28,6 +28,7 @@
 // horarios (13/11). El mapa completo, con lo que el backend no cubre, está en
 // la entrada "mapa-de-turnos-sobre-el-backend" de Auditoría.
 import { createContext, createElement, useCallback, useContext, useEffect, useEffectEvent, useState, type ReactNode } from 'react'
+import type { EscrituraApariencia, EscrituraNegocio } from './negocioApi'
 import type { Cliente, EstadoTurno, Recurso, RubroTurnos } from '@/modules/turnos/datos'
 import type { Semana, Tramo } from '@/modules/turnos/horario'
 import type { ServicioBase, TurnoAgenda } from '@/modules/turnos/datos/agenda'
@@ -227,6 +228,10 @@ export interface OrigenTurnos {
   equipo?: EscrituraEquipo
   turnos?: EscrituraTurnos
   mensajes?: EscrituraMensajes
+  /** Datos del negocio (nombre, contacto, dirección, logo). La demo no lo tiene: se edita en memoria. */
+  negocio?: EscrituraNegocio
+  /** La plantilla del sitio. La demo la guarda en el navegador (useNegocioDemo). */
+  apariencia?: EscrituraApariencia
 }
 
 const Contexto = createContext<OrigenTurnos>(origenDemo)
