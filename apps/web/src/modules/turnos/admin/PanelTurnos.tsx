@@ -102,7 +102,12 @@ const FORMAS: Record<Vista, FormaSkeleton> = {
 const esVista = (v: string): v is Vista => v in FORMAS
 
 /** El negocio real del panel (pages/panel/turnos.tsx): su rubro de Turnos (Business.subrubros) y su nombre. */
-export interface NegocioReal { rubro: string; nombre: string }
+export interface NegocioReal {
+  rubro: string
+  nombre: string
+  /** Con qué cuenta se entró. `completo`: el dueño o un administrador, que ven todo. */
+  cuenta?: { memberId: string; email: string; completo: boolean }
+}
 
 export default function PanelTurnos({ real }: { real?: NegocioReal }) {
   const [demo] = useRubroDemo()
@@ -204,7 +209,15 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
   const servicios: ServicioPanel[] = useMemo(() => serviciosBase.map(({ pausado, ...s }) => ({ ...s, estado: pausado || nombresPausados.includes(s.nombre) ? 'pausado' : 'activo' })), [serviciosBase, nombresPausados])
   const serviciosActivos = servicios.filter(s => s.estado === 'activo')
   // Como quién se está mirando el panel. null = el dueño, con todo.
-  const [como, setComo] = useState<VerComo | null>(null)
+  const [comoElegido, setComo] = useState<VerComo | null>(null)
+  // Quien entra con su cuenta del equipo ve el panel con su rol, siempre (no es un "ver como" del dueño).
+  // Se lo reconoce por su cuenta o, si se sumó antes de las cuentas, por su mail. Sin ficha en el equipo, no ve nada.
+  const cuentaEquipo = real?.cuenta && !real.cuenta.completo ? real.cuenta : null
+  const miPersona = cuentaEquipo
+    ? personas.find(p => p.memberId === cuentaEquipo.memberId) ?? personas.find(p => !!p.email && p.email.toLowerCase() === cuentaEquipo.email.toLowerCase()) ?? null
+    : null
+  const comoFijo: VerComo | null = !cuentaEquipo ? null : miPersona ? { rolId: miPersona.rolId, personaId: miPersona.id } : { rolId: 'sin-equipo' }
+  const como = comoFijo ?? comoElegido
 
   // Los turnos de cada día (0 = hoy): los de ejemplo, más los agendados acá, con
   // sus cambios. Se arman una vez para dos meses para atrás y dos para adelante:
@@ -570,6 +583,21 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
   }, [agendaVieja, enResumen, vueltaTurnos, pulsoResumen])
   const indicadores = !enResumen ? null : origen.resumen ? resumen.datos : resumenesDeAgenda(agendaLocal)
 
+  // Las invitaciones aceptadas: quien ya entró con su cuenta deja de figurar como pendiente.
+  // Solo el dueño (o un administrador) ve las cuentas del negocio.
+  useEffect(() => {
+    const cuentasEq = origen.equipo?.cuentas
+    if (!cuentasEq || !cargados || cuentaEquipo) return
+    let vivo = true
+    cuentasEq.estados().then(estados => {
+      if (!vivo) return
+      setPersonas(l => (l.some(p => p.memberId && p.pendiente && estados[p.memberId] === 'ACTIVE')
+        ? l.map(p => (p.memberId && p.pendiente && estados[p.memberId] === 'ACTIVE' ? (({ pendiente, ...resto }) => { void pendiente; return resto })(p) : p))
+        : l))
+    }, () => { /* sin permiso para ver las cuentas: quedan como estaban */ })
+    return () => { vivo = false }
+  }, [origen.equipo, cargados, cuentaEquipo])
+
   // El equipo (personas, roles, cómo cobra cada uno) se guarda solo cuando cambia, en el origen
   // que lo sepa guardar (la API, en `datos` de la config). Se espera medio segundo para juntar
   // los cambios seguidos; si falla, el aviso lo dice y el próximo cambio vuelve a intentar.
@@ -666,8 +694,23 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
   // roles no tienen dónde guardarse en la API todavía: quedan en este panel
   // hasta que estén las cuentas del equipo (faltante 4 del mapa de Turnos).
   const sinCuentas = (conAgenda: boolean) => (enDemo ? 'Demo: no se mandó ninguna invitación.'
-    : `${conAgenda ? 'Su agenda y sus datos quedaron guardados' : 'Quedó guardado en tu equipo'}. La invitación para que entre con su cuenta llega con las cuentas del equipo.`)
-  const guardarPersona = async (p: Persona, agenda: Agenda | null) => {
+    : `${conAgenda ? 'Su agenda y sus datos quedaron guardados' : 'Quedó guardado en tu equipo'}. Sin mail no entra al panel: agregáselo cuando quieras.`)
+  /** Con la API: invita a quien tiene mail y todavía no tiene cuenta, o le cambia el rol a la suya. */
+  const cuentaDe = async (persona: Persona): Promise<{ persona: Persona; clave?: string }> => {
+    const cuentasEq = origen.equipo?.cuentas
+    const rol = rolDe(persona.rolId)
+    if (!cuentasEq || !rol || rol.fijo) return { persona }
+    const anotar = (cuentaRolId: string) => { if (rol.cuentaRolId !== cuentaRolId) setRoles(l => l.map(x => (x.id === rol.id ? { ...x, cuentaRolId } : x))) }
+    if (persona.email && !persona.memberId) {
+      const r = await cuentasEq.invitar(persona, rol)
+      anotar(r.cuentaRolId)
+      return { persona: { ...persona, memberId: r.memberId, pendiente: true }, clave: r.clave }
+    }
+    const antes = personas.find(x => x.id === persona.id)
+    if (persona.memberId && antes && antes.rolId !== persona.rolId) anotar(await cuentasEq.cambiarRol(persona.memberId, rol))
+    return { persona }
+  }
+  const guardarPersona = async (p: Persona, agenda: Agenda | null): Promise<{ clave?: string; error?: string } | undefined> => {
     const era = personas.some(x => x.id === p.id)
     let persona = p
     let conAgenda = false
@@ -691,14 +734,33 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
         persona = { id: p.id, nombre: p.nombre, rolId: p.rolId, email: p.email, telefono: p.telefono, color: p.color, pago: p.pago, ...(p.pendiente ? { pendiente: true } : {}) }
       }
     }
+    // La cuenta va después de la agenda: si la invitación falla, la persona igual queda en el equipo.
+    let clave: string | undefined
+    let errorCuenta: string | undefined
+    if (!enDemo) {
+      try { ({ persona, clave } = await cuentaDe(persona)) } catch (e) { errorCuenta = e instanceof Error && e.message ? e.message : 'Probá de nuevo en un rato.' }
+    }
     setPersonas(l => guardar(l, persona))
+    if (errorCuenta) {
+      avisar(era ? 'Se guardó, pero no su cuenta' : `${p.nombre} quedó en el equipo, sin invitación`, errorCuenta)
+      return { error: errorCuenta }
+    }
+    if (clave) {
+      avisar(era ? 'Invitación enviada' : 'Sumado al equipo', `Le mandamos un mail a ${persona.email} para que entre a su panel.`)
+      return { clave }
+    }
     // En la demo, el aviso de siempre; con la API, además, qué quedó guardado y qué no.
     const detalle = enDemo ? (era ? p.nombre : `${p.nombre} · ${rolDe(p.rolId)?.nombre ?? ''}${p.email ? `. ${sinCuentas(conAgenda)}` : ''}`)
-      : `${p.nombre}${era ? '' : ` · ${rolDe(p.rolId)?.nombre ?? ''}`}. ${sinCuentas(conAgenda)}`
+      : `${p.nombre}${era ? '' : ` · ${rolDe(p.rolId)?.nombre ?? ''}`}.${persona.email ? '' : ` ${sinCuentas(conAgenda)}`}`
     avisar(era ? 'Cambios guardados' : 'Sumado al equipo', detalle)
+    return undefined
   }
   const borrarPersona = async (id: string) => {
     const p = personas.find(x => x.id === id)
+    // Primero la cuenta: si no se puede sacar, sigue en el equipo (y con acceso) y se avisa.
+    if (p?.memberId && origen.equipo?.cuentas) {
+      try { await origen.equipo.cuentas.quitar(p.memberId) } catch (e) { noSePudo(`No se le sacó el acceso a ${p.nombre}`, e); return }
+    }
     if (rubro.modo === 'profesional' && p?.recursoId) {
       const suAgenda = p.recursoId
       try { await origen.agendas.borrar(suAgenda) } catch (e) { noSePudo(`No se sacó a ${p.nombre} del equipo`, e); return }
@@ -710,6 +772,9 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
   const guardarRol = async (r: Rol) => {
     const era = roles.some(x => x.id === r.id)
     setRoles(l => guardar(l, r))
+    if (r.cuentaRolId && origen.equipo?.cuentas) {
+      try { await origen.equipo.cuentas.sincronizarRol(r) } catch (e) { noSePudo('El rol cambió, pero no los permisos de sus cuentas', e); return }
+    }
     // El nombre del rol es lo que se lee debajo de cada agenda: en la API vive en cada agenda.
     if (rubro.modo === 'profesional') {
       const afectadas = recursos.filter(x => x.rol !== r.nombre && personas.some(p => p.recursoId === x.id && p.rolId === r.id))
@@ -814,10 +879,15 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
       busqueda={busqueda}
       buscar="Buscar turno o cliente"
       usuario={usuario}
-      cuentas={cuentas}
-      viendoComo={como ? usuario.id : null}
+      cuentas={cuentaEquipo ? [] : cuentas}
+      viendoComo={comoElegido ? usuario.id : null}
       onCuenta={id => { const p = id ? personas.find(x => x.id === id) : null; if (p) verComo({ rolId: p.rolId, personaId: p.id }); else volverAMiPanel() }}
-      franja={como && (
+      franja={cuentaEquipo && !miPersona && cargados ? (
+        <div className="tu-como" role="status">
+          <Eye size={15} aria-hidden />
+          <span>Tu cuenta todavía no está en el equipo de Turnos. Pedile al dueño que te sume en Equipo con <b>{cuentaEquipo.email}</b>.</span>
+        </div>
+      ) : comoElegido && !cuentaEquipo && (
         <div className="tu-como" role="status">
           <Eye size={15} aria-hidden />
           <span>Estás viendo el panel como <b>{usuario.nombre}</b>{yo ? <> · {usuario.rol}</> : null}. Ve solo lo que su rol le permite.</span>

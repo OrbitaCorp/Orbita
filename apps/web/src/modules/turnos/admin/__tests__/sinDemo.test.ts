@@ -83,15 +83,14 @@ describe('a quién le llega el aviso', () => {
   })
 })
 
-describe('Sumar a alguien al equipo en un negocio real (QA del 06/12)', () => {
+describe('Invitar a alguien al equipo (cuentas del equipo, 11/12)', () => {
   const invitar = (real: boolean) => texto(renderToStaticMarkup(createElement(InvitarPersona, {
     rubro, roles: [], personas: [], pago: pagoInicialDe(), onCerrar: () => {}, onInvitar: () => {}, onConfigurar: () => {}, real,
   })))
 
-  it('no promete un email ni una contraseña que no existen', () => {
+  it('en un negocio real la invitación es de verdad: mail y contraseña temporal', () => {
     const t = invitar(true)
-    expect(t).toContain('Sumar al equipo')
-    for (const demo of ['Enviar invitación', 'contraseña temporal', 'Le llega un mail']) expect(t).not.toContain(demo)
+    for (const real of ['Enviar invitación', 'contraseña temporal', 'Le llega un mail']) expect(t).toContain(real)
   })
 
   it('la demo sigue como estaba', () => {

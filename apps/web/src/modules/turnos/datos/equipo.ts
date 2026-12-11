@@ -124,6 +124,8 @@ export interface Rol {
   /** Quien tiene este rol atiende turnos: tiene agenda propia. */
   atiende: boolean
   permisos: Permisos
+  /** En un negocio real: el rol del negocio que tienen las cuentas con este rol (origen/cuentasApi.ts). */
+  cuentaRolId?: string
 }
 
 type RolExtra = [id: string, nombre: string, descripcion: string, base: keyof typeof BASE, atiende: boolean]
@@ -275,6 +277,8 @@ export interface Persona {
   pago: Pago | null
   /** Se la invitó y todavía no entró. */
   pendiente?: boolean
+  /** En un negocio real: su cuenta (el miembro del negocio con el que entra al panel). */
+  memberId?: string
 }
 
 export const COLORES_EQUIPO = ['#3B82F6', '#8B5CF6', '#10B981', '#F59E0B', '#EC4899', '#06B6D4', '#EF4444']
@@ -474,7 +478,8 @@ export interface VerComo { rolId: string; personaId?: string }
 /** Lo que puede quien está mirando el panel. Sin `como` es el dueño: todo. */
 export function puedeDe(como: VerComo | null, roles: Rol[]): (id: PermisoId) => Alcance {
   const rol = como ? roles.find(r => r.id === como.rolId) : null
-  return id => (rol ? rol.permisos[id] ?? 'no' : 'todo')
+  // Sin "ver como", el panel completo. Con un rol que no existe (una cuenta que no está en el equipo), nada.
+  return id => (rol ? rol.permisos[id] ?? 'no' : como ? 'no' : 'todo')
 }
 
 /** El teléfono con los números tapados (quedan los dos últimos): para quien no puede ver cómo contactar. */

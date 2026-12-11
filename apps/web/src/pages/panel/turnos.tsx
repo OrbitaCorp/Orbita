@@ -32,7 +32,12 @@ function SoloTurnos() {
   const negocio = user?.type === 'member' ? user.business : null
   const rubro = negocio ? rubroDeTurnos(negocio.industry, negocio.subrubros) : null
   const nombre = negocio?.name ?? ''
-  const real = useMemo(() => (rubro ? { rubro, nombre } : null), [rubro, nombre])
+  // Quién entra: el dueño (o un administrador del negocio) ve todo; alguien del equipo, lo de su rol.
+  const miembro = user?.type === 'member' ? user.member : null
+  const completo = user?.type === 'member' && (user.role === 'owner' || user.role === 'admin')
+  const memberId = miembro?.id ?? ''
+  const email = miembro?.email ?? ''
+  const real = useMemo(() => (rubro ? { rubro, nombre, cuenta: { memberId, email, completo } } : null), [rubro, nombre, memberId, email, completo])
   useEffect(() => {
     // Un negocio que no es de Turnos no tiene nada que hacer acá: a su panel.
     if (negocio && !rubro) window.location.replace('/panel')

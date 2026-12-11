@@ -39,6 +39,7 @@ import {
 } from './mapear'
 import type { DatosPanel, FuenteAgenda, OrigenTurnos } from './index'
 import { aparienciaApi, negocioApi } from './negocioApi'
+import { cuentasApi } from './cuentasApi'
 import { conCambios, extrasDeDatos, leerDatos } from './datosConfig'
 
 /** Cuántos días para cada lado de hoy trae la agenda: los mismos que arma el panel. */
@@ -339,6 +340,7 @@ export const origenApi: OrigenTurnos = {
     plantillaWhatsapp: async () => (await getPlantillaRecordatorio('TURNOS')).plantilla,
   },
   equipo: {
+    cuentas: cuentasApi,
     async guardar(personas, roles) {
       const config = await configApi()
       await panel.guardarConfig({ modulo: 'TURNOS', datos: conCambios(config.datos, { turnos: { equipo: { personas, roles } } }) })

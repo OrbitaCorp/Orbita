@@ -67,12 +67,13 @@ interface Props {
   /** De la primera apertura al último cierre del negocio hoy. */
   rango: Tramo
   /** `agenda` son los días y el horario de quien atiende (rubros por profesional); null = no tiene agenda propia. */
-  onGuardar: (p: Persona, agenda: Agenda | null) => void
+  /** Con la API devuelve la contraseña temporal de la invitación (o el error de la cuenta). */
+  onGuardar: (p: Persona, agenda: Agenda | null) => void | Promise<{ clave?: string; error?: string } | undefined>
   onBorrar: (id: string) => void
   onGuardarRol: (r: Rol) => void
   onBorrarRol: (id: string) => void
   onVerComo: (c: VerComo) => void
-  /** Un negocio real: todavía sin cuentas del equipo (ver InvitarPersona). */
+  /** Un negocio real: la invitación es de verdad (ver InvitarPersona). */
   real?: boolean
 }
 
@@ -84,15 +85,16 @@ export default function Equipo({ rubro, semana, personas, roles, recursos, turno
   const [invitadaId, setInvitadaId] = useState('')
   const porPersona = rubro.modo === 'profesional'
   const rolDe = (id: string) => roles.find(r => r.id === id)
-  const invitar = ({ nombre, email, rolId }: { nombre: string; email: string; rolId: string }) => {
+  const invitar = async ({ nombre, email, rolId }: { nombre: string; email: string; rolId: string }) => {
     const id = `p${Date.now()}`
     const persona: Persona = {
       id, nombre, email, telefono: '', rolId, pago: pagoInicialDe(), pendiente: true,
       color: COLORES_EQUIPO.find(c => !personas.some(p => p.color === c)) ?? COLORES_EQUIPO[personas.length % COLORES_EQUIPO.length],
     }
     // Si su rol atiende, entra con la agenda del negocio: todos los días que abre, en su horario.
-    onGuardar(persona, porPersona && rolDe(rolId)?.atiende ? agendaDeForm(agendaFormDe(null, semana)) : null)
+    const r = await onGuardar(persona, porPersona && rolDe(rolId)?.atiende ? agendaDeForm(agendaFormDe(null, semana)) : null)
     setInvitadaId(id)
+    return r ?? undefined
   }
 
   return (

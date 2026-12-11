@@ -29,6 +29,7 @@
 // la entrada "mapa-de-turnos-sobre-el-backend" de Auditoría.
 import { createContext, createElement, useCallback, useContext, useEffect, useEffectEvent, useState, type ReactNode } from 'react'
 import type { EscrituraApariencia, EscrituraNegocio } from './negocioApi'
+import type { EscrituraCuentas } from './cuentasApi'
 import type { Cliente, EstadoTurno, Recurso, RubroTurnos } from '@/modules/turnos/datos'
 import type { Semana, Tramo } from '@/modules/turnos/horario'
 import type { ServicioBase, TurnoAgenda } from '@/modules/turnos/datos/agenda'
@@ -146,6 +147,8 @@ export interface EscrituraReglas {
  */
 export interface EscrituraEquipo {
   guardar(personas: Persona[], roles: Rol[]): Promise<void>
+  /** Las cuentas para entrar al panel (un negocio real). La demo no las tiene. */
+  cuentas?: EscrituraCuentas
   /** Registra un pago (o el cobro de un alquiler) desde Ganancias. */
   pago(p: PagoEquipo): Promise<void>
   /** Deshace uno (el último de alguien, cargado por error). */
