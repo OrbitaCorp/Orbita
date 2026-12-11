@@ -1,6 +1,9 @@
 import type { LlmToolDefinition } from '../orbi/llm/llm-adapter.interface';
 import { resolverNombre, type Candidato } from '../orbi/tools/acciones/resolver-nombres';
-import { aplicarCambios, borradorVacio, estadoParaElModelo, faltantes, type BorradorProducto } from './whatsapp-dueno-borrador';
+import {
+  aplicarCambios, asignarFoto, borradorVacio, cargarCaracteristicas, cargarVariantes, definirVariantes, estadoParaElModelo, faltantes, normal,
+  type BorradorProducto, type ResultadoDeCambios,
+} from './whatsapp-dueno-borrador';
 
 // Las herramientas de Orbi cuando le escribe el dueño para cargar un producto. El modelo NO crea nada: arma el borrador con estas
 // herramientas (cada dato se valida) y pide el resumen; el producto se crea recién cuando el dueño toca "Publicar" o "Guardar
@@ -47,6 +50,64 @@ export const HERRAMIENTAS_DEL_DUENO: LlmToolDefinition[] = [
     parameters: { type: 'object', properties: { numero: { type: 'integer', description: 'Posición de la foto (1 = la primera).' } }, required: ['numero'] },
   },
   {
+    name: 'definir_variantes',
+    description:
+      'Define las variantes del producto: hasta 2 opciones con sus valores, por ejemplo [{"nombre":"Talle","valores":["S","M","L"]},{"nombre":"Color","valores":["Rojo","Azul"]}]. Arma todas las combinaciones (lo ya cargado de cada una se conserva). Lista vacía = sin variantes. Después cargá el stock con cargar_variantes.',
+    parameters: {
+      type: 'object',
+      properties: {
+        opciones: {
+          type: 'array',
+          items: { type: 'object', properties: { nombre: { type: 'string' }, valores: { type: 'array', items: { type: 'string' } } }, required: ['nombre', 'valores'] },
+        },
+      },
+      required: ['opciones'],
+    },
+  },
+  {
+    name: 'cargar_variantes',
+    description:
+      'Carga stock, precio o costo de las combinaciones. valores filtra: ["Rojo"] = todas las rojas, ["Rojo","M"] = solo esa, sin valores = todas ("3 de cada una"). Mandá precio o costo solo si esa combinación es distinta del producto. Llamala varias veces si el dueño dio números distintos.',
+    parameters: {
+      type: 'object',
+      properties: {
+        valores: { type: 'array', items: { type: 'string' }, description: 'Valores de la combinación a cargar (vacío = todas).' },
+        stock: { type: ['integer', 'null'] },
+        precio: { type: ['number', 'null'] },
+        costo: { type: ['number', 'null'] },
+      },
+    },
+  },
+  {
+    name: 'asignar_foto',
+    description:
+      'Dice de qué es una foto del borrador: a="principal" la pone como foto principal del producto; a="Rojo" (un valor de las variantes, normalmente un color) la deja como foto de ese color. numero es su posición (1 = la primera).',
+    parameters: { type: 'object', properties: { numero: { type: 'integer' }, a: { type: 'string' } }, required: ['numero', 'a'] },
+  },
+  {
+    name: 'cargar_ficha_tecnica',
+    description: 'Carga la ficha técnica del producto (material, medidas, peso, garantía…), solo con lo que dijo el dueño. Se pisa la que había: mandá la lista completa.',
+    parameters: {
+      type: 'object',
+      properties: { caracteristicas: { type: 'array', items: { type: 'object', properties: { nombre: { type: 'string' }, valor: { type: 'string' } }, required: ['nombre', 'valor'] } } },
+      required: ['caracteristicas'],
+    },
+  },
+  {
+    name: 'fotos_para_producto_existente',
+    description:
+      'Las fotos del borrador son para un producto que YA está cargado en la tienda (no uno nuevo). modo "agregar" las suma a las que tiene; "reemplazar" borra las que tiene y deja estas. valor: si son las fotos de un color (o valor de variante) de ese producto. El sistema le pide confirmación al dueño.',
+    parameters: {
+      type: 'object',
+      properties: {
+        producto: { type: 'string', description: 'Nombre del producto ya cargado.' },
+        modo: { type: 'string', enum: ['agregar', 'reemplazar'] },
+        valor: { type: ['string', 'null'], description: 'Color o valor de variante, si las fotos son de uno.' },
+      },
+      required: ['producto', 'modo'],
+    },
+  },
+  {
     name: 'mostrar_resumen',
     description:
       'Cuando ya están el nombre, el precio, la categoría y el stock (o es por pedido): el sistema le muestra al dueño el resumen con botones para publicar. No escribas tu propio resumen ni le preguntes si lo publica. Si falta algo, devuelve qué.',
@@ -65,6 +126,8 @@ export interface DependenciasDeLasHerramientas {
   crearCategoria: (nombre: string) => Promise<Candidato>;
   /** Una vidriera no maneja stock. */
   vidriera: boolean;
+  /** Un producto ya cargado, por su nombre (con los valores de sus variantes), para mandarle fotos. */
+  buscarProducto?: (nombre: string) => Promise<{ ok: true; id: string; nombre: string; valores: string[] } | { ok: false; error: string }>;
 }
 
 /** Corre las herramientas sobre un borrador en memoria. Quien lo usa lo guarda al final de la vuelta. */
@@ -104,7 +167,22 @@ export class HerramientasDelDueno {
           this.borrador = { ...this.borrador, fotos: this.borrador.fotos.filter((_, i) => i !== n - 1), fase: 'RECOLECTANDO', actualizadoEn: new Date().toISOString() };
           return { ok: true, datos: this.estado() };
         }
+        case 'definir_variantes':
+          return this.aplicar(definirVariantes(this.borrador, args.opciones));
+        case 'cargar_variantes':
+          return this.aplicar(cargarVariantes(this.borrador, args));
+        case 'asignar_foto':
+          return this.aplicar(asignarFoto(this.borrador, args.numero, args.a));
+        case 'cargar_ficha_tecnica':
+          return this.aplicar(cargarCaracteristicas(this.borrador, args.caracteristicas));
+        case 'fotos_para_producto_existente':
+          return await this.fotosParaExistente(args);
         case 'mostrar_resumen': {
+          if (this.borrador.destino) {
+            this.borrador = { ...this.borrador, fase: 'CONFIRMANDO', actualizadoEn: new Date().toISOString() };
+            this.pidioResumen = true;
+            return { ok: true, datos: 'El sistema le pide confirmación con botones. Terminá tu respuesta.' };
+          }
           const falta = faltantes(this.borrador, { vidriera: this.deps.vidriera });
           if (falta.length > 0) return { ok: false, error: `Todavía falta: ${falta.join(', ')}. Preguntáselo al dueño.` };
           this.borrador = { ...this.borrador, fase: 'CONFIRMANDO', actualizadoEn: new Date().toISOString() };
@@ -145,6 +223,29 @@ export class HerramientasDelDueno {
       }
     }
     return errores.length > 0 ? { ok: false, error: `${errores.join(' ')} Estado actual: ${JSON.stringify(this.estado())}` } : { ok: true, datos: this.estado() };
+  }
+
+  private aplicar(r: ResultadoDeCambios): ResultadoDeHerramienta {
+    this.borrador = r.borrador;
+    return r.errores.length > 0 ? { ok: false, error: `${r.errores.join(' ')} Estado actual: ${JSON.stringify(this.estado())}` } : { ok: true, datos: this.estado() };
+  }
+
+  private async fotosParaExistente(args: Record<string, unknown>): Promise<ResultadoDeHerramienta> {
+    if (!this.deps.buscarProducto) return { ok: false, error: 'Desde acá no puedo cambiar fotos de productos cargados: que lo haga desde Productos en el panel.' };
+    if (this.borrador.fotos.length === 0) return { ok: false, error: 'No hay fotos en el borrador: pedile que mande las fotos.' };
+    if (this.borrador.nombre || this.borrador.precio !== undefined) return { ok: false, error: 'Hay un producto NUEVO a medio armar con estas fotos. Preguntale si lo descartás (descartar_borrador) antes de usar las fotos para otro producto.' };
+    const modo = args.modo === 'reemplazar' ? 'reemplazar' : args.modo === 'agregar' ? 'agregar' : null;
+    if (!modo) return { ok: false, error: 'modo tiene que ser "agregar" o "reemplazar": preguntale si las suma o si cambia las que tiene.' };
+    const p = await this.deps.buscarProducto(typeof args.producto === 'string' ? args.producto : '');
+    if (!p.ok) return { ok: false, error: p.error };
+    let valor: string | undefined;
+    if (typeof args.valor === 'string' && args.valor.trim()) {
+      valor = p.valores.find((v) => normal(v) === normal(args.valor as string));
+      if (!valor) return { ok: false, error: p.valores.length === 0 ? `"${p.nombre}" no tiene variantes: las fotos van como generales.` : `"${args.valor}" no es una variante de "${p.nombre}" (tiene: ${p.valores.join(', ')}).` };
+    }
+    this.borrador = { fotos: this.borrador.fotos.map(({ valor: _v, ...f }) => f), destino: { productoId: p.id, nombre: p.nombre, modo, ...(valor ? { valor } : {}) }, fase: 'CONFIRMANDO', actualizadoEn: new Date().toISOString() };
+    this.pidioResumen = true;
+    return { ok: true, datos: 'El sistema le pide confirmación con botones. Terminá tu respuesta sin repetir el pedido.' };
   }
 
   private async crearCategoria(nombre: string): Promise<ResultadoDeHerramienta> {

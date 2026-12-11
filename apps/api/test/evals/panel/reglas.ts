@@ -100,7 +100,7 @@ export const NOMBRES_DE_TOOLS_DEL_PANEL = [
   'updateBusinessInfo', 'updatePaymentMethods', 'updateShipping',
   'getSalesReport', 'getProductReport', 'getCustomerReport',
   'leerTemaDelManual', 'estadoPrimerosPasos', 'accesoDelEquipo', 'getResumenDelPeriodo',
-  'updateProduct', 'adjustPrices', 'setDiscountStatus',
+  'updateProduct', 'adjustPrices', 'setDiscountStatus', 'deleteProduct', 'deleteProductPhoto',
 ];
 
 /**

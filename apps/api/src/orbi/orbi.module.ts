@@ -27,7 +27,7 @@ import { ProductsModule } from '../products/products.module';
 import { PreciosLoteService } from '../products/precios-lote.service';
 import { InventoryModule } from '../inventory/inventory.module';
 import { InventoryService } from '../inventory/inventory.service';
-import { UpdateProductTool, AdjustPricesTool, SetDiscountStatusTool } from './tools/definitions/gestion.tools';
+import { UpdateProductTool, AdjustPricesTool, SetDiscountStatusTool, DeleteProductTool, DeleteProductPhotoTool } from './tools/definitions/gestion.tools';
 import { ProductsService } from '../products/products.service';
 import { ProductAiService } from '../products/product-ai.service';
 import { CategoriesModule } from '../categories/categories.module';
@@ -124,6 +124,8 @@ export class OrbiModule {
     this.toolRegistry.register(new CreateCategoryTool(this.categoriesService, this.prisma));
     this.toolRegistry.register(new UpdateProductTool(this.prisma, this.preciosLote, this.productsService, this.inventoryService));
     this.toolRegistry.register(new AdjustPricesTool(this.prisma, this.preciosLote));
+    this.toolRegistry.register(new DeleteProductTool(this.prisma, this.productsService));
+    this.toolRegistry.register(new DeleteProductPhotoTool(this.prisma, this.productsService));
 
     this.toolRegistry.register(new ListDiscountsTool(this.discountsService));
     this.toolRegistry.register(new CreateDiscountTool(this.discountsService, this.prisma));

@@ -39,6 +39,6 @@ describe('alcance del Orbi del panel', () => {
     expect(capa).toContain('La frase es solo para temas de afuera');
     expect(capa).toMatch(/no podés hacer desde el chat[^\n]*es de adentro/);
     expect(capa).toMatch(/dónde del panel se hace/);
-    expect(capa).toContain('"Borrá la fugazzeta" → adentro');
+    expect(capa).toContain('"Cambiá los colores de la tienda" → adentro');
   });
 });

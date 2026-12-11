@@ -115,3 +115,94 @@ describe('WhatsappDuenoProductosService.crear', () => {
     expect(t.productos.create).not.toHaveBeenCalled();
   });
 });
+
+describe('WhatsappDuenoProductosService: variantes, ficha y fotos por color', () => {
+  const conVariantes = (): BorradorProducto => borrador({
+    stock: undefined,
+    precioAnterior: 50000,
+    opciones: [{ nombre: 'Talle', valores: ['38', '40'] }, { nombre: 'Color', valores: ['Negro', 'Blanco'] }],
+    variantes: [
+      { valores: ['38', 'Negro'], stock: 2 }, { valores: ['38', 'Blanco'], stock: 0 },
+      { valores: ['40', 'Negro'], stock: 1, precio: 48000, costo: 21000 }, { valores: ['40', 'Blanco'], stock: 4, precio: 55000 },
+    ],
+    caracteristicas: [{ nombre: 'Material', valor: 'Cuero' }],
+    fotos: [
+      { url: `https://x.supabase.co/storage/v1/object/public/whatsapp-media/${BIZ}/chats/a.jpg` },
+      { url: `https://x.supabase.co/storage/v1/object/public/whatsapp-media/${BIZ}/chats/b.jpg`, valor: 'Blanco' },
+    ],
+  });
+
+  it('manda opciones (Color como visual), una variante por combinación y la ficha técnica', async () => {
+    const t = armar();
+    t.prisma.productOptionValue = { findMany: jest.fn().mockResolvedValue([{ id: 'ov-negro', value: 'Negro' }, { id: 'ov-blanco', value: 'Blanco' }]) };
+    const r = await t.svc.crear(BIZ, conVariantes(), true);
+    expect(r).toMatchObject({ ok: true, fotosSubidas: 2 });
+    const dto = t.productos.create.mock.calls[0][1];
+    expect(dto.options).toEqual([{ name: 'Talle', values: ['38', '40'], isVisual: false }, { name: 'Color', values: ['Negro', 'Blanco'], isVisual: true }]);
+    expect(dto.specs).toEqual([{ label: 'Material', value: 'Cuero' }]);
+    expect(dto.variants).toEqual([
+      { price: 45000, comparePrice: 50000, optionValues: ['38', 'Negro'], initialStock: 2, stockMin: 0 },
+      { price: 45000, comparePrice: 50000, optionValues: ['38', 'Blanco'], initialStock: 0, stockMin: 0 },
+      { price: 48000, comparePrice: 50000, cost: 21000, optionValues: ['40', 'Negro'], initialStock: 1, stockMin: 0 },
+      // El precio anterior no se tacha si no es mayor que el de la variante.
+      { price: 55000, optionValues: ['40', 'Blanco'], initialStock: 4, stockMin: 0 },
+    ]);
+    // La general es la principal; la de Blanco va con su valor.
+    expect(t.productos.addImage.mock.calls.map((c: any[]) => c[2])).toEqual([{ isPrimary: true }, { isPrimary: false, optionValueId: 'ov-blanco' }]);
+    expect(t.prisma.productOptionValue.findMany.mock.calls[0][0].where.option.product).toEqual({ businessId: BIZ });
+  });
+});
+
+describe('WhatsappDuenoProductosService.aplicarFotos', () => {
+  const FOTO = (n: string) => ({ url: `https://x.supabase.co/storage/v1/object/public/whatsapp-media/${BIZ}/chats/${n}.jpg` });
+  function conProducto(producto: any) {
+    const t = armar();
+    t.productos.removeImage = jest.fn().mockResolvedValue({});
+    t.prisma.product = { findFirst: jest.fn().mockResolvedValue(producto) };
+    t.prisma.productOption = { updateMany: jest.fn().mockResolvedValue({ count: 1 }) };
+    return t;
+  }
+  const remera = (o: { visual?: boolean } = {}) => ({
+    id: 'p1',
+    images: [{ id: 'i1', optionValueId: null, isPrimary: true }, { id: 'i2', optionValueId: 'ov-rojo', isPrimary: false }],
+    options: [{ id: 'o1', isVisual: o.visual ?? true, values: [{ id: 'ov-rojo', value: 'Rojo' }, { id: 'ov-azul', value: 'Azul' }] }],
+  });
+
+  it('agregar generales: no pisa la principal que ya tiene', async () => {
+    const t = conProducto(remera());
+    const r = await t.svc.aplicarFotos(BIZ, { productoId: 'p1', nombre: 'Remera', modo: 'agregar' }, [FOTO('a'), FOTO('b')]);
+    expect(r).toEqual({ ok: true, subidas: 2, total: 2, borradas: 0 });
+    expect(t.productos.addImage.mock.calls.map((c: any[]) => c[2])).toEqual([{ isPrimary: false }, { isPrimary: false }]);
+    expect(t.prisma.product.findFirst.mock.calls[0][0].where).toMatchObject({ id: 'p1', businessId: BIZ });
+  });
+
+  it('reemplazar las de Rojo: borra solo esas y sube las nuevas con su valor', async () => {
+    const t = conProducto(remera());
+    const r = await t.svc.aplicarFotos(BIZ, { productoId: 'p1', nombre: 'Remera', modo: 'reemplazar', valor: 'rojo' }, [FOTO('a')]);
+    expect(r).toEqual({ ok: true, subidas: 1, total: 1, borradas: 1 });
+    expect(t.productos.removeImage).toHaveBeenCalledWith(BIZ, 'p1', 'i2');
+    expect(t.productos.addImage.mock.calls[0][2]).toEqual({ isPrimary: false, optionValueId: 'ov-rojo' });
+  });
+
+  it('reemplazar las generales: la primera nueva queda principal', async () => {
+    const t = conProducto(remera());
+    await t.svc.aplicarFotos(BIZ, { productoId: 'p1', nombre: 'Remera', modo: 'reemplazar' }, [FOTO('a'), FOTO('b')]);
+    expect(t.productos.removeImage).toHaveBeenCalledTimes(1);
+    expect(t.productos.removeImage).toHaveBeenCalledWith(BIZ, 'p1', 'i1');
+    expect(t.productos.addImage.mock.calls.map((c: any[]) => c[2].isPrimary)).toEqual([true, false]);
+  });
+
+  it('si ninguna opción es visual, la del color pasa a serlo', async () => {
+    const t = conProducto(remera({ visual: false }));
+    await t.svc.aplicarFotos(BIZ, { productoId: 'p1', nombre: 'Remera', modo: 'agregar', valor: 'Azul' }, [FOTO('a')]);
+    expect(t.prisma.productOption.updateMany).toHaveBeenCalledWith({ where: { id: 'o1', productId: 'p1', product: { businessId: BIZ } }, data: { isVisual: true } });
+  });
+
+  it('producto borrado o color que ya no está: no toca nada', async () => {
+    const t = conProducto(null);
+    expect(await t.svc.aplicarFotos(BIZ, { productoId: 'p1', nombre: 'Remera', modo: 'agregar' }, [FOTO('a')])).toMatchObject({ ok: false });
+    const t2 = conProducto(remera());
+    expect(await t2.svc.aplicarFotos(BIZ, { productoId: 'p1', nombre: 'Remera', modo: 'agregar', valor: 'Verde' }, [FOTO('a')])).toMatchObject({ ok: false });
+    expect(t2.productos.addImage).not.toHaveBeenCalled();
+  });
+});

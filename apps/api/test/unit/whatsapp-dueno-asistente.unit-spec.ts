@@ -1,6 +1,6 @@
 import type { LlmEvent, LlmMessage } from '../../src/orbi/llm/llm-adapter.interface';
 import { WhatsappAsistenteDelDuenoService } from '../../src/whatsapp/whatsapp-dueno-asistente';
-import { ID_CAMBIAR, ID_COMO_BORRADOR, ID_PUBLICAR, MAX_FOTOS_POR_WHATSAPP, borradorVacio, type BorradorProducto } from '../../src/whatsapp/whatsapp-dueno-borrador';
+import { ID_CAMBIAR, ID_COMO_BORRADOR, ID_FOTOS_NO, ID_FOTOS_OK, ID_PUBLICAR, MAX_FOTOS_POR_WHATSAPP, borradorVacio, type BorradorProducto } from '../../src/whatsapp/whatsapp-dueno-borrador';
 import type { MensajeDelDueno, NumeroDelDueno } from '../../src/whatsapp/whatsapp-duenos';
 
 // Orbi cuando le escribe el dueño para cargar un producto: junta las fotos y los textos, la IA arma el borrador con herramientas que
@@ -106,6 +106,8 @@ function armar(o: Opciones = {}) {
     cargarCategorias: jest.fn().mockResolvedValue([{ id: 'cat-1', name: 'Calzado' }, { id: 'cat-2', name: 'Ropa' }]),
     crearCategoria: jest.fn().mockImplementation(async (n: string) => ({ id: 'cat-n', name: n })),
     crear: jest.fn().mockResolvedValue(o.creacion ?? { ok: true, id: 'abcdef12-0000-4000-8000-000000000000', estado: 'PUBLISHED', fotosSubidas: 2, fotosTotal: 2 }),
+    buscarProducto: jest.fn().mockResolvedValue({ ok: true, id: 'abcdef12-0000-4000-8000-000000000000', nombre: 'Remera Lisa', valores: ['Rojo', 'Azul'] }),
+    aplicarFotos: jest.fn().mockResolvedValue({ ok: true, subidas: 2, total: 2, borradas: 0 }),
   };
   const vueltas = [...(o.eventos ?? [texto('Hola Lucía, ¿cómo se llama el producto y a qué precio?')])];
   const historiales: LlmMessage[][] = [];
@@ -491,5 +493,61 @@ describe('importar muchos productos', () => {
     await t.svc.atender([msg({ tipo: 'interactive', texto: 'Importar', opcionId: 'dueno-importar' })]);
     expect(t.importacion.importar).toHaveBeenCalledTimes(1);
     expect(t.whatsapp.responderAlNumero.mock.calls.at(-1)[2]).toContain('ya se hizo o venció');
+  });
+});
+
+describe('fotos para un producto que ya existe', () => {
+  const pendientes = (extra: Partial<BorradorProducto> = {}): BorradorProducto => ({
+    ...borradorVacio(), fotos: [{ url: `https://almacen/whatsapp-media/${BIZ}/chats/f1.jpg` }, { url: `https://almacen/whatsapp-media/${BIZ}/chats/f2.jpg` }],
+    fase: 'CONFIRMANDO', destino: { productoId: 'abcdef12-0000-4000-8000-000000000000', nombre: 'Remera Lisa', modo: 'reemplazar', valor: 'Rojo' }, ...extra,
+  });
+
+  it('con el nombre del producto en el mensaje, la IA lo apunta y el sistema pide Confirmar o Cancelar', async () => {
+    const t = armar({
+      eventos: [texto(''), vuelta(llamada('fotos_para_producto_existente', { producto: 'remera lisa', modo: 'reemplazar', valor: 'rojo' }))],
+    });
+    await t.svc.atender([foto('a', 'fotos nuevas de la remera lisa roja'), foto('b')]);
+    expect(t.productos.buscarProducto).toHaveBeenCalledWith(BIZ, 'remera lisa');
+    const interactivo = t.whatsapp.enviarInteractivoAlNumero.mock.calls.at(-1)[2];
+    expect(interactivo.action.buttons.map((b: any) => b.reply.id)).toEqual([ID_FOTOS_OK, ID_FOTOS_NO]);
+    expect(interactivo.body.text).toContain('Cambiar las fotos de Rojo de *Remera Lisa* por estas 2 fotos');
+    expect(t.numero.borrador).toMatchObject({ fase: 'CONFIRMANDO', destino: { modo: 'reemplazar', valor: 'Rojo' } });
+    expect(t.productos.aplicarFotos).not.toHaveBeenCalled();
+  });
+
+  it('Confirmar las sube una sola vez y contesta con el link', async () => {
+    const t = armar({ borrador: pendientes() });
+    await t.svc.atender([msg({ tipo: 'interactive', texto: 'Confirmar', opcionId: ID_FOTOS_OK })]);
+    expect(t.llm.streamChat).not.toHaveBeenCalled();
+    expect(t.productos.aplicarFotos).toHaveBeenCalledWith(BIZ, expect.objectContaining({ productoId: 'abcdef12-0000-4000-8000-000000000000', modo: 'reemplazar' }), expect.any(Array));
+    const r = t.whatsapp.responderAlNumero.mock.calls[0][2];
+    expect(r).toContain('Cambié las 2 fotos de Rojo en *Remera Lisa*');
+    expect(r).toContain('https://rama.orbita.site/p/abcdef12');
+    expect(t.numero.borrador).toBeNull();
+    // Un segundo toque no las sube de nuevo.
+    await t.svc.atender([msg({ tipo: 'interactive', texto: 'Confirmar', opcionId: ID_FOTOS_OK })]);
+    expect(t.productos.aplicarFotos).toHaveBeenCalledTimes(1);
+  });
+
+  it('un "sí" escrito también confirma', async () => {
+    const t = armar({ borrador: pendientes() });
+    await t.svc.atender([msg({ texto: 'si' })]);
+    expect(t.productos.aplicarFotos).toHaveBeenCalledTimes(1);
+    expect(t.productos.crear).not.toHaveBeenCalled();
+  });
+
+  it('Cancelar las descarta sin tocar el producto', async () => {
+    const t = armar({ borrador: pendientes() });
+    await t.svc.atender([msg({ tipo: 'interactive', texto: 'Cancelar', opcionId: ID_FOTOS_NO })]);
+    expect(t.productos.aplicarFotos).not.toHaveBeenCalled();
+    expect(t.whatsapp.responderAlNumero.mock.calls[0][2]).toContain('no cambié ninguna foto');
+    expect(t.numero.borrador).toBeNull();
+  });
+
+  it('la leyenda de la foto queda con ella y asigna el color si el producto nuevo ya tiene variantes', async () => {
+    const conColores = { ...borradorVacio(), opciones: [{ nombre: 'Color', valores: ['Rojo', 'Azul'] }], variantes: [{ valores: ['Rojo'] }, { valores: ['Azul'] }] } as BorradorProducto;
+    const t = armar({ borrador: conColores, eventos: [texto('¿Cómo se llama?')] });
+    await t.svc.atender([foto('a', 'la azul')]);
+    expect(t.numero.borrador.fotos).toEqual([{ url: `https://almacen/whatsapp-media/${BIZ}/chats/a.jpg`, leyenda: 'la azul', valor: 'Azul' }]);
   });
 });

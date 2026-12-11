@@ -1,5 +1,6 @@
 import {
-  VIGENCIA_DEL_BORRADOR_MS, aplicarCambios, borradorVacio, borradorVigente, esConfirmacion, estadoParaElModelo, faltantes, resumenDelBorrador, type BorradorProducto,
+  VIGENCIA_DEL_BORRADOR_MS, aplicarCambios, asignarFoto, autoAsignarFotos, borradorVacio, borradorVigente, cargarCaracteristicas, cargarVariantes, definirVariantes,
+  esConfirmacion, estadoParaElModelo, faltantes, opcionalesQueFaltan, resumenDelBorrador, type BorradorProducto,
 } from '../../src/whatsapp/whatsapp-dueno-borrador';
 import { HerramientasDelDueno } from '../../src/whatsapp/whatsapp-dueno-tools';
 
@@ -146,7 +147,8 @@ describe('esConfirmacion', () => {
 describe('estadoParaElModelo', () => {
   it('muestra el borrador y qué falta, sin las direcciones de las fotos', () => {
     const e = estadoParaElModelo(completo({ stock: undefined }), { vidriera: false });
-    expect(e).toMatchObject({ nombre: 'Zapatillas Nike', precio: 45000, categoria: 'Calzado', cantidad_de_fotos: 2, falta: ['el stock (cuántas unidades hay)'] });
+    expect(e).toMatchObject({ nombre: 'Zapatillas Nike', precio: 45000, categoria: 'Calzado', falta: ['el stock (cuántas unidades hay)'] });
+    expect(e.fotos).toEqual([{ numero: 1, es: 'principal' }, { numero: 2, es: 'general' }]);
     expect(JSON.stringify(e)).not.toContain('https://');
   });
 });
@@ -239,5 +241,103 @@ describe('HerramientasDelDueno', () => {
 
   it('una herramienta que no existe se rechaza sin tirar', async () => {
     expect((await armar().h.ejecutar('borrar_todo', {})).ok).toBe(false);
+  });
+});
+
+describe('variantes por WhatsApp', () => {
+  const talleYColor = [{ nombre: 'Talle', valores: ['S', 'M', 'm', 'L'] }, { nombre: 'Color', valores: ['Rojo', 'Negro'] }];
+
+  it('definir_variantes arma todas las combinaciones (sin repetidos) y saca el stock general', () => {
+    const r = definirVariantes(completo(), talleYColor);
+    expect(r.errores).toEqual([]);
+    expect(r.borrador.opciones).toEqual([{ nombre: 'Talle', valores: ['S', 'M', 'L'] }, { nombre: 'Color', valores: ['Rojo', 'Negro'] }]);
+    expect(r.borrador.variantes).toHaveLength(6);
+    expect(r.borrador.stock).toBeUndefined();
+    expect(faltantes(r.borrador, { vidriera: false })).toEqual(['el stock de cada variante']);
+  });
+
+  it('más de 2 opciones o demasiadas combinaciones van al panel', () => {
+    expect(definirVariantes(completo(), [...talleYColor, { nombre: 'Tela', valores: ['A'] }]).errores[0]).toContain('panel');
+    const muchos = Array.from({ length: 20 }, (_, i) => `v${i}`);
+    expect(definirVariantes(completo(), [{ nombre: 'A', valores: muchos }, { nombre: 'B', valores: muchos.slice(0, 4) }]).errores[0]).toContain('combinaciones');
+  });
+
+  it('cargar_variantes: stock a todas, precio a las rojas, costo a una', () => {
+    let b = definirVariantes(completo(), talleYColor).borrador;
+    b = cargarVariantes(b, { stock: 2 }).borrador;
+    b = cargarVariantes(b, { valores: ['rojo'], precio: 50000 }).borrador;
+    b = cargarVariantes(b, { valores: ['L', 'Negro'], costo: 20000 }).borrador;
+    expect(faltantes(b, { vidriera: false })).toEqual([]);
+    expect(b.variantes!.filter((v) => v.precio === 50000).map((v) => v.valores.join('/'))).toEqual(['S/Rojo', 'M/Rojo', 'L/Rojo']);
+    expect(b.variantes!.find((v) => v.costo)?.valores).toEqual(['L', 'Negro']);
+    const resumen = resumenDelBorrador(b);
+    expect(resumen).toContain('Variantes: Talle (S, M, L) · Color (Rojo, Negro)');
+    expect(resumen).toContain('Stock: 2 de cada una');
+    expect(resumen).toContain('Otro precio: S / Rojo $50.000');
+    expect(resumen).toContain('Costo propio: L / Negro $20.000 (privado)');
+    expect(cargarVariantes(b, { valores: ['Verde'], stock: 1 }).errores[0]).toContain('Ninguna variante');
+  });
+
+  it('con variantes, el stock general es un error', () => {
+    const b = definirVariantes(completo(), talleYColor).borrador;
+    expect(aplicarCambios(b, { stock: 4 }).errores[0]).toContain('por variante');
+  });
+
+  it('redefinir las variantes conserva lo cargado de las combinaciones que siguen', () => {
+    let b = definirVariantes(completo(), talleYColor).borrador;
+    b = cargarVariantes(b, { valores: ['M', 'Rojo'], stock: 7 }).borrador;
+    b = definirVariantes(b, [{ nombre: 'Talle', valores: ['M', 'XL'] }, { nombre: 'Color', valores: ['Rojo'] }]).borrador;
+    expect(b.variantes).toEqual([{ valores: ['M', 'Rojo'], stock: 7 }, { valores: ['XL', 'Rojo'] }]);
+  });
+});
+
+describe('fotos: principal o de un color', () => {
+  const conColores = () => definirVariantes(completo({ fotos: [] }), [{ nombre: 'Talle', valores: ['S', 'M'] }, { nombre: 'Color', valores: ['Rojo', 'Azul'] }]).borrador;
+
+  it('la leyenda que nombra un color asigna la foto; "principal" la pone primera', () => {
+    const b = autoAsignarFotos({ ...conColores(), fotos: [{ url: 'u1', leyenda: 'esta es la roja, talle M' }, { url: 'u2', leyenda: 'la azul' }, { url: 'u3', leyenda: 'esta es la principal' }, { url: 'u4' }] });
+    expect(b.fotos.map((f) => [f.url, f.valor])).toEqual([['u3', undefined], ['u1', 'Rojo'], ['u2', 'Azul'], ['u4', undefined]]);
+  });
+
+  it('una leyenda que nombra dos colores no asigna nada', () => {
+    expect(autoAsignarFotos({ ...conColores(), fotos: [{ url: 'u1', leyenda: 'Rojo' }] }).fotos[0].valor).toBe('Rojo');
+    expect(autoAsignarFotos({ ...conColores(), fotos: [{ url: 'u1', leyenda: 'roja y azul' }] }).fotos[0].valor).toBeUndefined();
+  });
+
+  it('asignar_foto: a un color, a principal, y rechaza un valor que no existe', () => {
+    let b: BorradorProducto = { ...conColores(), fotos: [{ url: 'u1' }, { url: 'u2' }, { url: 'u3' }] };
+    b = asignarFoto(b, 2, 'azul').borrador;
+    expect(b.fotos[1].valor).toBe('Azul');
+    b = asignarFoto(b, 3, 'principal').borrador;
+    expect(b.fotos[0].url).toBe('u3');
+    expect(asignarFoto(b, 1, 'Verde').errores[0]).toContain('no es un valor');
+    expect(asignarFoto(b, 9, 'Rojo').errores[0]).toContain('No hay una foto 9');
+    expect(asignarFoto(b, 1, 'M').errores[0]).toContain('no se pueden mezclar');
+    expect(resumenDelBorrador(b)).toContain('Fotos: 3 (2 generales, 1 de Azul)');
+    expect(estadoParaElModelo(b, { vidriera: false }).fotos[2]).toEqual({ numero: 3, es: 'de Azul' });
+  });
+});
+
+describe('ficha técnica y opcionales', () => {
+  it('carga la ficha y el resumen la muestra', () => {
+    const r = cargarCaracteristicas(completo(), [{ nombre: 'Material', valor: 'Cuero' }, { nombre: 'Peso', valor: 300 }, { nombre: '', valor: 'x' }]);
+    expect(r.borrador.caracteristicas).toEqual([{ nombre: 'Material', valor: 'Cuero' }, { nombre: 'Peso', valor: '300' }]);
+    expect(resumenDelBorrador(r.borrador)).toContain('Ficha técnica: Material: Cuero · Peso: 300');
+    expect(cargarCaracteristicas(r.borrador, []).borrador.caracteristicas).toBeUndefined();
+  });
+
+  it('el resumen ofrece lo opcional que falta, sin pedirlo', () => {
+    expect(opcionalesQueFaltan(completo())).toEqual(['el costo (así ves tu ganancia)', 'un precio anterior, si está en oferta', 'talles o colores', 'la ficha técnica (material, medidas…)']);
+    expect(resumenDelBorrador(completo())).toContain('Si querés, también le sumo el costo');
+    expect(opcionalesQueFaltan(completo({ costo: 1, precioAnterior: 2, caracteristicas: [{ nombre: 'a', valor: 'b' }], opciones: [{ nombre: 'T', valores: ['S'] }], variantes: [{ valores: ['S'], stock: 1 }] }))).toEqual([]);
+  });
+});
+
+describe('fotos para un producto que ya existe', () => {
+  it('el resumen dice qué se suma o se reemplaza, y el modelo no ve faltantes', () => {
+    const b: BorradorProducto = { ...borradorVacio(), fotos: [{ url: 'u1' }, { url: 'u2' }], fase: 'CONFIRMANDO', destino: { productoId: 'p1', nombre: 'Remera Lisa', modo: 'agregar' } };
+    expect(resumenDelBorrador(b)).toBe('Sumar estas 2 fotos a *Remera Lisa*.\n\n¿Confirmo?');
+    expect(resumenDelBorrador({ ...b, destino: { ...b.destino!, modo: 'reemplazar', valor: 'Rojo' } })).toContain('Cambiar las fotos de Rojo de *Remera Lisa*');
+    expect(estadoParaElModelo(b, { vidriera: false }).falta).toEqual([]);
   });
 });

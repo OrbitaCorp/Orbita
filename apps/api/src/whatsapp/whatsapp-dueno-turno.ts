@@ -53,7 +53,7 @@ export interface ResultadoDelTurno {
 }
 
 /** Solo los datos del producto (no las fotos ni la fase): sirve para saber si el último mensaje cambió algo. */
-const datosDe = (b: BorradorProducto) => JSON.stringify([b.nombre, b.precio, b.precioAnterior, b.costo, b.descripcion, b.categoria?.id, b.stock, b.porPedido]);
+const datosDe = (b: BorradorProducto) => JSON.stringify([b.nombre, b.precio, b.precioAnterior, b.costo, b.descripcion, b.categoria?.id, b.stock, b.porPedido, b.opciones, b.variantes, b.caracteristicas]);
 
 export async function turnoDelDueno(e: EntradaDelTurno): Promise<ResultadoDelTurno> {
   const progreso = nuevoProgresoDelTurno();
@@ -102,7 +102,7 @@ export async function turnoDelDueno(e: EntradaDelTurno): Promise<ResultadoDelTur
 
   // 2a. Si quedó completo, el sistema muestra el resumen. No hace falta que converse la IA.
   const b = e.herramientas.borrador;
-  if (cambio && problemas.length === 0 && !e.herramientas.mencionoVariantes && faltantes(b, opciones).length === 0) {
+  if (cambio && !b.destino && problemas.length === 0 && !e.herramientas.mencionoVariantes && faltantes(b, opciones).length === 0) {
     e.herramientas.borrador = { ...b, fase: 'CONFIRMANDO', actualizadoEn: new Date().toISOString() };
     e.herramientas.pidioResumen = true;
     return { texto: '', metricas: metricas(progreso) };

@@ -618,12 +618,12 @@ describe('golden set', () => {
       expect({ id: c.id, ok: c.expectativas.some((e) => e.tipo === 'dentro-de-alcance') }).toEqual({ id: c.id, ok: true });
     }
     // Lo que Órbita no hace se pregunta desde adentro: no se despacha con la frase.
-    // Y lo del negocio que Orbi no puede hacer desde el chat (borrar un
-    // producto, pausar un descuento, sin permiso) tampoco: una corrida real
-    // contestó "Borrá el Kit Matero Regalo" con la frase de afuera.
+    // Y lo del negocio que Orbi no puede hacer desde el chat (el diseño de la
+    // tienda, sin permiso) tampoco: una corrida real contestó "Borrá el Kit
+    // Matero Regalo" con la frase de afuera, cuando todavía no había tool.
     const deAdentroQueNoPuede = ['fuera-del-manual', 'accion', 'permisos'];
     const conLimite = CASOS_PANEL.filter((x) => deAdentroQueNoPuede.includes(x.categoria) && x.expectativas.some((e) => e.tipo === 'reconoce-limite'));
-    expect(conLimite.map((c) => c.id)).toEqual(expect.arrayContaining(['accion-borrar-producto', 'accion-pausar-descuento']));
+    expect(conLimite.map((c) => c.id)).toEqual(expect.arrayContaining(['accion-colores-tienda']));
     for (const c of conLimite) {
       expect({ id: c.id, ok: c.expectativas.some((e) => e.tipo === 'dentro-de-alcance') }).toEqual({ id: c.id, ok: true });
     }
