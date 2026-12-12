@@ -231,7 +231,7 @@ export class ReservasPublicoController {
   async confirmarSena(@Param('slug') slug: string, @Param('token') token: string, @Body() dto: ConfirmarSenaDto) {
     const businessId = await this.storefront.resolveBusinessId(slug);
     const r = await this.reservas.porTokenOFalla(businessId, this.token(token));
-    const acreditada = await this.sena.acreditar(r.id, dto.pago);
+    const acreditada = await this.sena.acreditar(businessId, r.id, dto.pago);
     const final = await this.reservas.porTokenOFalla(businessId, r.tokenAcceso);
     return { acreditada, reserva: reservaDto(final, { panel: false }) };
   }

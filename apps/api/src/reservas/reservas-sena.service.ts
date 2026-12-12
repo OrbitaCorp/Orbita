@@ -34,7 +34,7 @@ export class ReservasSenaService implements OnModuleInit {
   ) {}
 
   onModuleInit() {
-    this.mp.registrarPagoDeReserva((reservaId, mpPaymentId) => this.acreditar(reservaId, mpPaymentId).then(() => undefined));
+    this.mp.registrarPagoDeReserva((businessId, reservaId, mpPaymentId) => this.acreditar(businessId, reservaId, mpPaymentId).then(() => undefined));
   }
 
   /** Lo que falta pagar de la seña (0 si no hay seña o ya está paga). */
@@ -71,15 +71,15 @@ export class ReservasSenaService implements OnModuleInit {
    * Lo llaman el webhook y el sitio al volver de MP (con el id que trae la URL).
    * Devuelve si quedó acreditado (ahora o antes).
    */
-  async acreditar(reservaId: string, mpPaymentId: string): Promise<boolean> {
-    const r = await this.prisma.reserva.findUnique({ where: { id: reservaId } });
+  async acreditar(businessId: string, reservaId: string, mpPaymentId: string): Promise<boolean> {
+    const r = await this.prisma.reserva.findFirst({ where: { id: reservaId, businessId } });
     if (!r) {
-      this.logger.warn(`Seña ${mpPaymentId}: la reserva ${reservaId} no existe`);
+      this.logger.warn(`Seña ${mpPaymentId}: la reserva ${reservaId} no existe en el negocio ${businessId}`);
       return false;
     }
-    if (await this.yaAcreditado(r.businessId, r.id, mpPaymentId)) return true;
+    if (await this.yaAcreditado(businessId, r.id, mpPaymentId)) return true;
 
-    const pago = await this.mp.pagoDeReserva(r.businessId, r.id, mpPaymentId);
+    const pago = await this.mp.pagoDeReserva(businessId, r.id, mpPaymentId);
     if (!pago || pago.estado !== 'approved') return false;
     if (pago.moneda !== 'ARS' || pago.monto <= 0) {
       this.logger.error(`Seña ${mpPaymentId} de la reserva ${r.id}: MP cobró ${pago.moneda ?? '?'} ${pago.monto} — no se acredita`);
@@ -89,17 +89,17 @@ export class ReservasSenaService implements OnModuleInit {
     // El monto que cobró MP, sin pasarse del precio. Con el pagado de la lectura como
     // candado: si alguien registró un pago al mismo tiempo, se vuelve a leer (una vez).
     for (let intento = 0; intento < 2; intento++) {
-      const actual = intento === 0 ? r : await this.prisma.reserva.findUnique({ where: { id: r.id } });
+      const actual = intento === 0 ? r : await this.prisma.reserva.findFirst({ where: { id: r.id, businessId } });
       if (!actual) return false;
       const antes = Number(actual.pagado);
       const tope = Number(actual.precio) > 0 ? Number(actual.precio) : antes + pago.monto;
       const pagado = Math.min(tope, Math.round((antes + pago.monto) * 100) / 100);
       const acreditado = await this.prisma.$transaction(async (tx) => {
-        const cambio = await tx.reserva.updateMany({ where: { id: r.id, pagado: actual.pagado }, data: { pagado, pagoMetodo: METODO } });
+        const cambio = await tx.reserva.updateMany({ where: { id: r.id, businessId, pagado: actual.pagado }, data: { pagado, pagoMetodo: METODO } });
         if (cambio.count === 0) return false;
         await tx.reservaHistorial.create({
           data: {
-            businessId: r.businessId, reservaId: r.id, de: actual.estado, a: actual.estado, quien: 'CLIENTE',
+            businessId, reservaId: r.id, de: actual.estado, a: actual.estado, quien: 'CLIENTE',
             motivo: `Seña pagada con Mercado Pago: ${pago.monto}.`,
             datos: { monto: pago.monto, metodo: METODO, mpPaymentId: String(mpPaymentId), en: new Date().toISOString() },
           },
@@ -113,7 +113,7 @@ export class ReservasSenaService implements OnModuleInit {
         }
         return true;
       }
-      if (await this.yaAcreditado(r.businessId, r.id, mpPaymentId)) return true;
+      if (await this.yaAcreditado(businessId, r.id, mpPaymentId)) return true;
     }
     this.logger.error(`Seña ${mpPaymentId} de la reserva ${r.id}: no se pudo acreditar (cambios al mismo tiempo)`);
     return false;

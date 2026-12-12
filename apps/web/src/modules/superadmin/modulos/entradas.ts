@@ -5370,14 +5370,14 @@ Pasadas: 390 en claro, 768 en claro, 1280 en claro, 1280 en oscuro y 390 en oscu
 **Probado:**
 
 - **Contra Postgres de dev**, con Mercado Pago simulado: el aviso y dos vueltas del cliente a la vez suman el pago una sola vez, con la seña de monto fijo. Los 24 casos del e2e de reservas en verde.
-- **Unitarios:** pago pendiente, de otra reserva, en otra moneda, repetido y por encima del precio.
+- **Unitarios:** pago pendiente, de otra reserva, de otro negocio, en otra moneda, repetido y por encima del precio.
 - **Falta** un pago real con una cuenta conectada.`,
     archivos: [
       'apps/api/src/reservas/reservas-sena.service.ts:53',
       'apps/api/src/reservas/reservas-sena.service.ts:74',
       'apps/api/src/reservas/dominio/precio.ts:23',
-      'apps/api/src/mercadopago/mercadopago.service.ts:655',
-      'apps/api/src/mercadopago/mercadopago.service.ts:678',
+      'apps/api/src/mercadopago/mercadopago.service.ts:656',
+      'apps/api/src/mercadopago/mercadopago.service.ts:679',
       'apps/api/prisma/schema.prisma:4269',
       'apps/api/test/reservas.e2e-spec.ts:218',
       'apps/api/test/unit/reservas-sena-online.unit-spec.ts:1',

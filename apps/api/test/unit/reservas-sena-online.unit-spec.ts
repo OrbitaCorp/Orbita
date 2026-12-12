@@ -16,7 +16,7 @@ function armar(o: { pago?: { estado: string | null; monto: number; moneda: strin
     reservaHistorial: { create: jest.fn().mockResolvedValue({}) },
   };
   const prisma = {
-    reserva: { findUnique: jest.fn().mockResolvedValue(r) },
+    reserva: { findFirst: jest.fn((q: { where: { businessId: string } }) => Promise.resolve(q.where.businessId === r.businessId ? r : null)) },
     reservaHistorial: { findFirst: jest.fn().mockResolvedValue(o.yaAcreditado ? { id: 'h1' } : null) },
     reservaConfig: { findFirst: jest.fn().mockResolvedValue({ senaOnline: o.senaOnline ?? true }) },
     business: { findUnique: jest.fn().mockResolvedValue({ subdomain: 'rios', name: 'Ríos Barbería' }) },
@@ -55,21 +55,28 @@ describe('seña online: el link de pago', () => {
 describe('seña online: acreditar el pago', () => {
   it('un pago aprobado se suma a lo pagado y queda en el historial con su id', async () => {
     const { service, tx } = armar();
-    await expect(service.acreditar('r1', '123')).resolves.toBe(true);
-    expect(tx.reserva.updateMany).toHaveBeenCalledWith({ where: { id: 'r1', pagado: 0 }, data: { pagado: 6000, pagoMetodo: 'mercadopago' } });
+    await expect(service.acreditar('b1', 'r1', '123')).resolves.toBe(true);
+    expect(tx.reserva.updateMany).toHaveBeenCalledWith({ where: { id: 'r1', businessId: 'b1', pagado: 0 }, data: { pagado: 6000, pagoMetodo: 'mercadopago' } });
     expect(tx.reservaHistorial.create).toHaveBeenCalledWith({ data: expect.objectContaining({ quien: 'CLIENTE', datos: expect.objectContaining({ mpPaymentId: '123', monto: 6000 }) }) });
   });
 
   it('el mismo pago dos veces no suma dos veces', async () => {
     const { service, mp, tx } = armar({ yaAcreditado: true });
-    await expect(service.acreditar('r1', '123')).resolves.toBe(true);
+    await expect(service.acreditar('b1', 'r1', '123')).resolves.toBe(true);
+    expect(mp.pagoDeReserva).not.toHaveBeenCalled();
+    expect(tx.reserva.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('una reserva de otro negocio no se toca', async () => {
+    const { service, mp, tx } = armar();
+    await expect(service.acreditar('b2', 'r1', '123')).resolves.toBe(false);
     expect(mp.pagoDeReserva).not.toHaveBeenCalled();
     expect(tx.reserva.updateMany).not.toHaveBeenCalled();
   });
 
   it('nunca pasa del precio', async () => {
     const { service, tx } = armar({ r: { pagado: 18000 } });
-    await service.acreditar('r1', '123');
+    await service.acreditar('b1', 'r1', '123');
     expect(tx.reserva.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { pagado: 20000, pagoMetodo: 'mercadopago' } }));
   });
 
@@ -79,7 +86,7 @@ describe('seña online: acreditar el pago', () => {
     ['de otra reserva (MP no lo devuelve)', null],
   ])('un pago %s no se acredita', async (_n, pago) => {
     const { service, tx } = armar({ pago });
-    await expect(service.acreditar('r1', '123')).resolves.toBe(false);
+    await expect(service.acreditar('b1', 'r1', '123')).resolves.toBe(false);
     expect(tx.reserva.updateMany).not.toHaveBeenCalled();
   });
 });

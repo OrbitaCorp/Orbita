@@ -256,7 +256,7 @@ describe('Reservas (e2e)', () => {
     it('el aviso de Mercado Pago y la vuelta del cliente a la vez suman el pago una sola vez', async () => {
       const sena = app.get(ReservasSenaService);
       const volver = () => http().post(`${PUBLICO}/mi/${token}/sena/confirmar`).send({ pago: '987654321' });
-      const [aviso, vuelta, otraVuelta] = await Promise.all([sena.acreditar(reservaId, '987654321'), volver(), volver()]);
+      const [aviso, vuelta, otraVuelta] = await Promise.all([sena.acreditar(businessId, reservaId, '987654321'), volver(), volver()]);
       expect(aviso).toBe(true);
       expect([vuelta.body.acreditada, otraVuelta.body.acreditada]).toEqual([true, true]);
       expect((await volver()).body.acreditada).toBe(true);

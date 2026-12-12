@@ -596,10 +596,11 @@ export class MercadopagoService {
     // La seña de una reserva de Turnos (ver createReservaSenaPreference): la acredita el módulo de reservas.
     const reservaId = typeof query.reservaId === 'string' ? query.reservaId : undefined;
     if (reservaId) {
+      const negocioId = typeof query.businessId === 'string' ? query.businessId : undefined;
       try {
-        if (!mpPaymentId) this.logger.warn(`Webhook de seña de la reserva ${reservaId} sin payment id — se ignora`);
+        if (!mpPaymentId || !negocioId) this.logger.warn(`Webhook de seña de la reserva ${reservaId} sin negocio o payment id — se ignora`);
         else if (!this.alPagarReserva) this.logger.error(`Webhook de seña de la reserva ${reservaId}: el módulo de reservas no está registrado`);
-        else await this.alPagarReserva(reservaId, mpPaymentId);
+        else await this.alPagarReserva(negocioId, reservaId, mpPaymentId);
       } catch (err) {
         this.logger.error(`Webhook de seña ${mpPaymentId} (reserva ${reservaId}) falló`, err as Error);
       }
@@ -623,10 +624,10 @@ export class MercadopagoService {
   // de reservas/reservas-sena.service.ts, que se registra acá al arrancar: así
   // este módulo no depende del de reservas.
 
-  private alPagarReserva?: (reservaId: string, mpPaymentId: string) => Promise<void>;
+  private alPagarReserva?: (businessId: string, reservaId: string, mpPaymentId: string) => Promise<void>;
 
   /** Lo llama el módulo de reservas al arrancar: quién acredita la seña cuando llega el webhook. */
-  registrarPagoDeReserva(fn: (reservaId: string, mpPaymentId: string) => Promise<void>): void {
+  registrarPagoDeReserva(fn: (businessId: string, reservaId: string, mpPaymentId: string) => Promise<void>): void {
     this.alPagarReserva = fn;
   }
 
@@ -662,7 +663,7 @@ export class MercadopagoService {
       body: {
         items: [{ id: o.reservaId, title: o.titulo.slice(0, 120), quantity: 1, unit_price: o.monto, currency_id: 'ARS' }],
         external_reference: `reserva:${o.reservaId}`,
-        notification_url: `${this.paymentsWebhookUrl}?reservaId=${o.reservaId}`,
+        notification_url: `${this.paymentsWebhookUrl}?businessId=${businessId}&reservaId=${o.reservaId}`,
         back_urls: { success: o.volverA, pending: o.volverA, failure: o.volverA },
         auto_return: 'approved',
       },
