@@ -10,7 +10,7 @@
 import type { ManualGenerado } from './manual.types';
 
 export const MANUAL_GENERADO: ManualGenerado = {
-  "version": "77e4d39d92db70dc",
+  "version": "03b665184a80213c",
   "temas": [
     {
       "id": "panel-y-tienda",
@@ -1177,7 +1177,7 @@ export const MANUAL_GENERADO: ManualGenerado = {
           "capitulo": "Equipo y espacios",
           "titulo": "Roles y permisos",
           "pista": "qué puede ver o hacer cada uno, crear un rol",
-          "texto": "En Equipo, \"Roles y permisos\" lista los roles: qué puede hacer cada uno y quién lo tiene. Un rol se edita y vale para todos los que lo tienen.\n\n1. Creá el rol: Tocá \"Crear un rol\", ponele un nombre y, si querés, para qué es.\n2. Elegí desde dónde empezar: De cero (solo ve su agenda) o copiando uno que ya existe.\n3. Prendé lo que puede: Cada permiso dice si no lo ve, si ve solo lo suyo o si ve todo.\n4. Guardalo: Tocá \"Crear rol\". Ya se lo podés dar a alguien.\n\nDato: Un rol no se puede eliminar mientras alguien lo tenga: primero pasá a esas personas a otro."
+          "texto": "En Equipo, \"Roles y permisos\" lista los roles: qué puede hacer cada uno y quién lo tiene. Un rol se edita y vale para todos los que lo tienen.\n\n1. Creá el rol: Tocá \"Crear un rol\", ponele un nombre y, si querés, para qué es.\n2. Elegí desde dónde empezar: De cero (solo ve su agenda) o copiando uno que ya existe.\n3. Prendé lo que puede: Cada permiso dice si no lo ve, si ve solo lo suyo o si ve todo.\n4. Guardalo: Tocá \"Crear rol\". Ya se lo podés dar a alguien.\n\nDato: Quien maneja el equipo sin ser el dueño solo puede dar permisos que su propio rol tiene.\n\nDato: Un rol no se puede eliminar mientras alguien lo tenga: primero pasá a esas personas a otro."
         },
         {
           "id": "turnos.espacios",

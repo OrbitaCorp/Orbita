@@ -245,6 +245,7 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                             { titulo: 'Prendé lo que puede', texto: 'Cada permiso dice si no lo ve, si ve solo lo suyo o si ve todo.' },
                             { titulo: 'Guardalo', texto: 'Tocá [[Crear rol]]. Ya se lo podés dar a alguien.' },
                         ] },
+                        { tipo: 'nota', variante: 'dato', texto: 'Quien maneja el equipo sin ser el dueño solo puede dar permisos que su propio rol tiene.' },
                         { tipo: 'nota', variante: 'dato', texto: 'Un rol no se puede eliminar mientras alguien lo tenga: primero pasá a esas personas a otro.' },
                     ],
                 },

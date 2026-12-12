@@ -287,7 +287,7 @@ export const origenApi: OrigenTurnos = {
     async crear(t, cliente, servicioId) {
       const { hoy } = ahoraArgentina()
       // Alguien que ya tiene ficha va por su id; el resto, con sus datos (la API arma o encuentra la ficha).
-      const conFicha = cliente.id && !/^(tel|mail|reserva):/.test(cliente.id)
+      const conFicha = cliente.id && !/^(tel|mail|reserva|oculta):/.test(cliente.id)
       const r = await panel.crear({
         modulo: 'TURNOS', recursoId: t.recursoId, servicioId, fecha: sumarDias(hoy, t.dia ?? 0), inicioMinutos: t.inicio,
         estado: t.estado === 'pendiente' ? 'PENDIENTE' : 'CONFIRMADA', clave: claveDeIntento(),

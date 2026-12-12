@@ -187,6 +187,7 @@ const F03D = '2026-12-03'
 const F05D = '2026-12-05'
 const F06D = '2026-12-06'
 const F11D = '2026-12-11'
+const F12D = '2026-12-12'
 
 export const ENTRADAS: Entrada[] = [
   // ─── Transversal · la sección Módulos ───────────────────────────────────────
@@ -5385,6 +5386,41 @@ Pasadas: 390 en claro, 768 en claro, 1280 en claro, 1280 en oscuro y 390 en oscu
       'apps/web/src/modules/turnos/admin/configuracion/Reservas.tsx:291',
       'apps/web/src/modules/turnos/storefront/PagarSena.tsx:1',
       'apps/web/src/modules/turnos/storefront/MiTurno.tsx:61',
+    ],
+  }),
+  entrada({
+    modulo: 'turnos', fecha: F12D, slug: 'cada-uno-ve-lo-suyo-en-la-api', tipo: 'tarea', quien: 'Mateo',
+    titulo: 'Cada empleado alcanza solo lo suyo también en la API, no solo en el panel',
+    foco: 'La API reconoce la ficha y el rol de cada cuenta de Turnos, y corta ahí: agenda, clientes, teléfonos, cobros, equipo y configuración. El dueño y los administradores no cambian, y Alquileres y Gimnasio tampoco. Sin migración.',
+    que: `Cierra lo que quedó para decidir el 11/12 en las cuentas del equipo.
+
+**Qué ve cada uno:**
+
+- **Turnos, resumen y lista de espera:** las agendas que su rol le deja ver. El turno de otra persona responde como si no existiera.
+- **Clientes:** con "solo los suyos", quienes reservaron en su agenda. Sin permiso de contacto, el teléfono y el email llegan tapados, y la búsqueda no los mira.
+- **Equipo y pagos:** lo que cobra el resto, sus contactos y sus pagos no se mandan a quien no los puede ver.
+
+**Qué puede cambiar:** dar, mover y cancelar turnos solo en las agendas que maneja; cobrar, servicios, agendas, días cerrados y reglas piden el permiso de cada cosa.
+
+**Al guardar el equipo o la configuración,** la API cambia solo las partes que el rol permite, sobre lo último guardado: lo que a esa persona le llegó tapado no se borra. Nadie puede dar, ni darse, permisos que no tiene.
+
+**En el panel:** quien maneja el equipo sin ver las ganancias ya no ve "Cómo cobra", y unir fichas pide ver los teléfonos.
+
+**Límites:**
+
+- El precio de cada turno viaja con el turno: lo ve quien ve esa agenda.
+- El rol "Ver los números del negocio" recibe los turnos de todos, sin el nombre del cliente si no ve esa agenda.
+
+**Probado:** 15 casos de las reglas y 7 contra la base de dev con dos empleados de prueba que piden lo ajeno directo a la API. No se recorrió en el navegador.`,
+    archivos: [
+      'apps/api/src/reservas/dominio/alcance-turnos.ts:64',
+      'apps/api/src/reservas/dominio/alcance-turnos.ts:122',
+      'apps/api/src/reservas/dominio/alcance-turnos.ts:193',
+      'apps/api/src/reservas/reservas-alcance.service.ts:61',
+      'apps/api/src/reservas/reservas-panel.controller.ts:41',
+      'apps/api/src/reservas/dominio/alcance-turnos.spec.ts:1',
+      'apps/api/test/reservas-alcance.e2e-spec.ts:1',
+      'apps/web/src/modules/turnos/admin/Equipo.tsx:80',
     ],
   }),
 ]

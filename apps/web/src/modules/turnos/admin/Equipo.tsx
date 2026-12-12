@@ -76,9 +76,11 @@ interface Props {
   onVerComo: (c: VerComo) => void
   /** Un negocio real: la invitación es de verdad (ver InvitarPersona). */
   real?: boolean
+  /** Si se ve y se cambia cómo cobra cada uno. Sin el permiso de ganancias, la API no lo manda. */
+  verPago?: boolean
 }
 
-export default function Equipo({ rubro, semana, personas, roles, recursos, turnos, jornada, rango, onGuardar, onBorrar, onGuardarRol, onBorrarRol, onVerComo, real = false }: Props) {
+export default function Equipo({ rubro, semana, personas, roles, recursos, turnos, jornada, rango, onGuardar, onBorrar, onGuardarRol, onBorrarRol, onVerComo, real = false, verPago = true }: Props) {
   const [tab, setTab] = useState<'personas' | 'roles'>('personas')
   const [editando, setEditando] = useState<Persona | null>(null)
   const [invitando, setInvitando] = useState(false)
@@ -145,7 +147,7 @@ export default function Equipo({ rubro, semana, personas, roles, recursos, turno
                   {p.email && <span><Mail size={14} /> <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.email}</span></span>}
                 </div>
 
-                {pg ? (
+                {!verPago ? null : pg ? (
                   <button type="button" className="ds-hover tu-per-pago" onClick={() => setEditando(p)} aria-label={`Cómo cobra ${p.nombre}: ${pg.tipo}, ${pg.valor}. ${pg.detalle}. Cambiar`}>
                     <span className="tu-per-pago-txt">
                       <span className="tu-per-pago-tipo">{pg.tipo}</span>
@@ -198,6 +200,7 @@ export default function Equipo({ rubro, semana, personas, roles, recursos, turno
         <FormPersona
           key={editando.id || 'nueva'}
           inicial={editando}
+          verPago={verPago}
           rubro={rubro}
           semana={semana}
           roles={roles}
@@ -214,8 +217,8 @@ export default function Equipo({ rubro, semana, personas, roles, recursos, turno
 }
 
 /** Alta y edición de una persona: sus datos, el rol, cuándo atiende y cómo cobra. Sin `id` es alguien nuevo. */
-function FormPersona({ inicial, rubro, semana, roles, recursos, personas, turnosHoy, onCerrar, onGuardar, onBorrar }: {
-  inicial: Persona; rubro: RubroTurnos; semana: Semana; roles: Rol[]; recursos: Recurso[]; personas: Persona[]; turnosHoy: number
+function FormPersona({ inicial, verPago, rubro, semana, roles, recursos, personas, turnosHoy, onCerrar, onGuardar, onBorrar }: {
+  inicial: Persona; verPago: boolean; rubro: RubroTurnos; semana: Semana; roles: Rol[]; recursos: Recurso[]; personas: Persona[]; turnosHoy: number
   onCerrar: () => void; onGuardar: (p: Persona, agenda: Agenda | null) => void; onBorrar: (id: string) => void
 }) {
   const esNueva = !inicial.id
@@ -249,7 +252,7 @@ function FormPersona({ inicial, rubro, semana, roles, recursos, personas, turnos
     if (esLaUnicaAgenda && !atiende) { setError({ en: 'agenda', texto: 'Es la única persona que atiende: con ese rol la agenda quedaría vacía.' }); return }
     const persona: Persona = {
       id: inicial.id || `p${Date.now()}`, nombre: limpio, email: mail, telefono: telefono.trim(), rolId, color: inicial.color,
-      pago: esDueno ? null : pago,
+      pago: esDueno ? null : verPago ? pago : inicial.pago,
       ...(porPersona ? (inicial.recursoId ? { recursoId: inicial.recursoId } : {}) : atiende && cabina ? { recursoId: cabina } : {}),
       ...(esNueva && mail ? { pendiente: true } : inicial.pendiente ? { pendiente: true } : {}),
       ...(inicial.memberId ? { memberId: inicial.memberId } : {}),
@@ -299,7 +302,7 @@ function FormPersona({ inicial, rubro, semana, roles, recursos, personas, turnos
       )}
       {error?.en === 'agenda' && <ErrorCampo>{error.texto}</ErrorCampo>}
 
-      {!esDueno && (
+      {!esDueno && verPago && (
         <div className="tu-seccion">
           <span className="rv-rotulo">Cómo cobra</span>
           <CamposPago pago={pago} onChange={setPago} rubro={rubro} nombre={nombre} />

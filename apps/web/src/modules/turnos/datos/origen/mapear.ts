@@ -371,8 +371,11 @@ export const servicioParaApi = (s: ServicioBase): GuardarServicio => ({
  * de la misma persona caen en el mismo cliente aunque no tenga ficha.
  * La API arma la misma clave en SQL (CLAVE_CLIENTE en apps/api/src/reservas/reservas.service.ts,
  * para /reservas/clientes): si cambia una, cambia la otra.
+ *
+ * A quien no ve los teléfonos le llegan tapados, y con eso no se puede armar: la API manda la clave hecha.
  */
-export function clienteKey(r: Pick<Reserva, 'id' | 'clienteId' | 'clienteTelefono' | 'clienteEmail'>): string {
+export function clienteKey(r: Pick<Reserva, 'id' | 'clienteId' | 'clienteTelefono' | 'clienteEmail' | 'clienteClave'>): string {
+  if (r.clienteClave) return r.clienteClave
   if (r.clienteId) return r.clienteId
   const tel = (r.clienteTelefono ?? '').replace(/\D/g, '')
   if (tel.length >= 6) return `tel:${tel}`

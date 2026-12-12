@@ -124,6 +124,8 @@ describe('clientes', () => {
     expect(clienteKey(reserva())).toBe('tel:1155550101')
     expect(clienteKey(reserva({ clienteTelefono: null, clienteEmail: 'Sofi@Mail.com' }))).toBe('mail:sofi@mail.com')
     expect(clienteKey(reserva({ clienteTelefono: null }))).toBe('reserva:r1')
+    // A quien no ve los teléfonos la API le manda la clave hecha: el teléfono tapado no alcanza.
+    expect(clienteKey(reserva({ clienteTelefono: '••••••••01', clienteClave: 'oculta:abc' }))).toBe('oculta:abc')
   })
   it('un cliente por persona, con sus visitas atendidas, la última y lo que gastó', () => {
     const [sofia] = clientesDeReservas([

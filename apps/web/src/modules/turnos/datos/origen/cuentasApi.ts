@@ -5,8 +5,9 @@
 // (las mismas cuentas que el equipo de la tienda, POST /members/invite). El mail de
 // invitación, la contraseña temporal y el login son los de siempre.
 //
-// Los permisos finos (solo su agenda, ver teléfonos, liquidar) son de Turnos y los
-// aplica el panel (equipo.ts → puedeDe). Para que la API lo deje hacer lo suyo, cada
+// Los permisos finos (solo su agenda, ver teléfonos, liquidar) son de Turnos: los
+// aplica el panel (equipo.ts → puedeDe) y también la API, con la misma ficha y el mismo
+// rol (apps/api/src/reservas/dominio/alcance-turnos.ts). Para llegar a esas rutas, cada
 // rol de Turnos tiene un rol del negocio con los permisos de reservas que necesita
 // (`Turnos · <rol>`, su id queda en el rol: `cuentaRolId`).
 import {

@@ -120,6 +120,23 @@ Los roles de fábrica: `owner`/`admin` tienen los tres; `empleado` ve y gestiona
 (migración `20261103120000_reservas` para los negocios existentes; `common/permisos/catalogo.ts`
 y `onboarding.service.ts` para los nuevos).
 
+**En Turnos, además, cada cuenta alcanza lo que dice su rol del panel** (`dominio/alcance-turnos.ts`
+tiene las reglas; `ReservasAlcanceService` las busca y las aplica en cada ruta). La ficha y el rol
+salen de `datos.turnos.equipo` de la config; `owner` y `admin` no tienen límite, y una cuenta sin
+ficha no alcanza nada. Alquileres y Gimnasio siguen solo con los tres permisos.
+
+- **Leer:** la lista, el detalle, el resumen y la espera traen las agendas que ve (la suya o
+  todas); `clientes` y su historial, los suyos si su rol dice "solo los suyos". Sin permiso de
+  contacto, el teléfono y el email van tapados, la búsqueda no mira esos campos y la persona se
+  reconoce por `clienteClave`. Una reserva que no puede ver responde 404.
+- **Cambiar:** dar, mover, cancelar, anotar y la espera, solo en las agendas que maneja; registrar
+  un pago pide "Cobrar"; servicios, recursos y bloqueos, el permiso de cada uno. Si no, 403.
+- **La config:** se lee sin lo que cobra el resto, sus contactos ni los pagos que no ve. Al
+  guardar, la API toma lo guardado y le cambia solo las partes que su rol puede, así lo que
+  llegó tapado no borra nada. Nadie da (ni se da) permisos que no tiene.
+
+Un permiso nuevo en `apps/web/src/modules/turnos/datos/equipo.ts` se suma también acá.
+
 Fechas: días `AAAA-MM-DD` y horas en minutos desde las 00:00, **siempre de Argentina**; la API
 traduce a instantes y devuelve las dos cosas (`inicio` ISO y `fecha` + `inicioMinutos`).
 Errores: `{ error, statusCode, message }` con el `message` listo para mostrar.

@@ -939,8 +939,8 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
               rubro={rubro} clientes={clientesVista} selId={clienteSel} onSel={setClienteSel}
               proximo={proximoDe} historial={historialFicha} deSiempre={historialDeSiempre} abrible={enLaAgenda}
               unidas={id => unidasA(unidos, id).map(clave => ({ clave, nombre: unidos[clave].nombre, telefono: unidos[clave].telefono }))}
-              onUnir={origen.clientes && puede('clientes.ver') === 'todo' && puedeAgendar ? unirClientes : undefined}
-              onSeparar={origen.clientes && puede('clientes.ver') === 'todo' && puedeAgendar ? separarCliente : undefined}
+              onUnir={origen.clientes && puede('clientes.ver') === 'todo' && verContacto && puedeAgendar ? unirClientes : undefined}
+              onSeparar={origen.clientes && puede('clientes.ver') === 'todo' && verContacto && puedeAgendar ? separarCliente : undefined}
               onAbrirTurno={t => { setClienteSel(null); abrir(t) }}
               onAgregar={agregarCliente} onAgendar={c => agendar({ clienteId: c.id })} onWhatsApp={escribirACliente}
               verContacto={verContacto} verNumeros={verNumeros} puedeAgendar={puedeAgendar} soloLosSuyos={puede('clientes.ver') === 'propio'}
@@ -950,7 +950,7 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
           {vista === 'equipo' && veSeccion('equipo') && (
             <Equipo
               rubro={rubro} semana={semana} personas={personas} roles={roles} recursos={recursos} turnos={delDia(0)} jornada={id => jornada(id, 0)} rango={rangoHoy}
-              onGuardar={guardarPersona} onBorrar={borrarPersona} onGuardarRol={guardarRol} onBorrarRol={borrarRol} onVerComo={verComo} real={!enDemo}
+              onGuardar={guardarPersona} onBorrar={borrarPersona} onGuardarRol={guardarRol} onBorrarRol={borrarRol} onVerComo={verComo} real={!enDemo} verPago={puede('ganancias.ver') === 'todo'}
             />
           )}
           {vista === 'espacios' && veSeccion('espacios') && (

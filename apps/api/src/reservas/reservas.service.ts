@@ -33,7 +33,8 @@ interface FilaCliente {
 /**
  * La clave de la persona de una reserva, la misma que arma el panel (clienteKey en
  * apps/web/src/modules/turnos/datos/origen/mapear.ts): la ficha, el teléfono con 6 dígitos o
- * más, el email en minúsculas o la reserva sola. Si cambia una, cambia la otra.
+ * más, el email en minúsculas o la reserva sola. Si cambia una, cambia la otra (y la tercera:
+ * claveDeCliente en dominio/alcance-turnos.ts).
  */
 const CLAVE_CLIENTE = Prisma.sql`COALESCE(
   "cliente_id",
@@ -41,6 +42,8 @@ const CLAVE_CLIENTE = Prisma.sql`COALESCE(
   CASE WHEN COALESCE("cliente_email", '') <> '' THEN 'mail:' || lower("cliente_email") END,
   'reserva:' || "id"
 )`;
+
+const soloDe = (recursoId?: string) => (recursoId ? Prisma.sql`AND "recurso_id" = ${recursoId}` : Prisma.empty);
 
 /** Hasta cuántas personas trae la lista de clientes (las que reservaron hace menos), y cuántas reservas el historial de una. */
 export const MAX_CLIENTES = 2000;
@@ -645,7 +648,7 @@ export class ReservasService {
     };
   }
 
-  async listar(businessId: string, q: { modulo?: ReservaModulo; desde?: string; hasta?: string; recursoId?: string; clienteId?: string; estado?: ReservaEstado[]; q?: string; page?: number; limit?: number }, ahora = new Date()) {
+  async listar(businessId: string, q: { modulo?: ReservaModulo; desde?: string; hasta?: string; recursoId?: string; clienteId?: string; estado?: ReservaEstado[]; q?: string; page?: number; limit?: number; /** Sin `modulo`, uno que no va. */ menosModulo?: ReservaModulo; /** Por dónde busca `q`: quien no ve teléfonos no puede dar con uno probando números. */ buscaPor?: 'todo' | 'nombre' | 'codigo' }, ahora = new Date()) {
     const hoy = fechaYMinutos(ahora).fecha;
     const desde = q.desde ?? hoy;
     const hasta = q.hasta ?? (q.desde ? q.desde : hoy);
@@ -657,12 +660,18 @@ export class ReservasService {
     const where: Prisma.ReservaWhereInput = {
       businessId,
       fecha: { gte: desde, lte: hasta },
-      ...(q.modulo ? { modulo: q.modulo } : {}),
+      ...(q.modulo ? { modulo: q.modulo } : q.menosModulo ? { modulo: { not: q.menosModulo } } : {}),
       ...(q.recursoId ? { recursoId: q.recursoId } : {}),
       ...(q.clienteId ? { clienteId: q.clienteId } : {}),
       ...(q.estado?.length ? { estado: { in: q.estado } } : {}),
       ...(q.q
-        ? { OR: [{ clienteNombre: { contains: q.q, mode: 'insensitive' } }, { clienteTelefono: { contains: q.q } }, { clienteEmail: { contains: q.q, mode: 'insensitive' } }, { codigo: { equals: q.q.toUpperCase() } }] }
+        ? {
+          OR: [
+            { codigo: { equals: q.q.toUpperCase() } },
+            ...(q.buscaPor === 'codigo' ? [] : [{ clienteNombre: { contains: q.q, mode: 'insensitive' as const } }]),
+            ...(q.buscaPor === undefined || q.buscaPor === 'todo' ? [{ clienteTelefono: { contains: q.q } }, { clienteEmail: { contains: q.q, mode: 'insensitive' as const } }] : []),
+          ],
+        }
         : {}),
     };
     // El id desempata: todas las reservas de una clase empiezan a la misma hora y, sin un orden
@@ -681,11 +690,12 @@ export class ReservasService {
    * Todo sale de una sola lectura, así el total y lo de cada recurso no se
    * contradicen. Un recurso activo sin reservas también va (con su tiempo
    * abierto); uno pausado o borrado, solo si tiene reservas en esos días.
+   * Con `ve`, solo las agendas que dice, también en los totales.
    */
-  async resumen(businessId: string, modulo: ReservaModulo, desde: string, hasta: string): Promise<ResumenDto> {
+  async resumen(businessId: string, modulo: ReservaModulo, desde: string, hasta: string, ve: (recursoId: string) => boolean = () => true): Promise<ResumenDto> {
     if (!esFecha(desde) || !esFecha(hasta) || hasta < desde) throw new BadRequestException('Revisá las fechas.');
     if (diasEntre(desde, hasta) > 400) throw new BadRequestException('Pedí hasta 400 días por vez.');
-    const [filas, config, recursos, bloqueos] = await Promise.all([
+    const [todas, config, todos, bloqueos] = await Promise.all([
       this.prisma.$queryRaw<FilaResumen[]>`
         SELECT "recurso_id" AS "recursoId", "estado"::text AS "estado", COUNT(*)::int AS "cantidad",
           ROUND(SUM(EXTRACT(EPOCH FROM ("fin" - "inicio")) / 60))::int AS "minutos", SUM("precio") AS "precio", SUM("pagado") AS "pagado"
@@ -699,6 +709,9 @@ export class ReservasService {
         select: { recursoId: true, inicio: true, fin: true },
       }),
     ]);
+
+    const filas = todas.filter((f) => ve(f.recursoId));
+    const recursos = todos.filter((r) => ve(r.id));
 
     const porRecurso = new Map<string, ResumenRecursoDto>();
     for (const r of recursos) {
@@ -848,6 +861,12 @@ export class ReservasService {
     return r;
   }
 
+  async esperaOFalla(businessId: string, id: string): Promise<ReservaEspera> {
+    const e = await this.prisma.reservaEspera.findFirst({ where: { id, businessId } });
+    if (!e) throw new NotFoundException('Esa persona no está en la lista de espera.');
+    return e;
+  }
+
   async posicionEnEspera(businessId: string, token: string): Promise<{ espera: ReservaEspera; posicion: number | null; reserva: Reserva | null }> {
     const espera = await this.prisma.reservaEspera.findFirst({ where: { tokenAcceso: token, businessId } });
     if (!espera) throw new NotFoundException('No estás en ninguna lista de espera.');
@@ -899,9 +918,10 @@ export class ReservasService {
   /**
    * Quienes reservaron en el módulo, con todo su historial: cuántas veces vinieron, cuántas
    * faltaron, la última visita y lo que pagaron en lo atendido. El panel de Turnos los muestra en
-   * Clientes. Las vencidas (una retención que nadie terminó) no cuentan.
+   * Clientes. Las vencidas (una retención que nadie terminó) no cuentan. Con `recursoId`, solo lo
+   * de esa agenda (un empleado que ve a sus clientes y no a los del resto).
    */
-  async clientes(businessId: string, modulo: ReservaModulo): Promise<ClienteDeReservasDto[]> {
+  async clientes(businessId: string, modulo: ReservaModulo, recursoId?: string): Promise<ClienteDeReservasDto[]> {
     const filas = await this.prisma.$queryRaw<FilaCliente[]>`
       SELECT "clave",
         (array_agg("cliente_nombre" ORDER BY "created_at" DESC))[1] AS "nombre",
@@ -912,7 +932,7 @@ export class ReservasService {
         SUM("pagado") FILTER (WHERE "estado" = 'COMPLETADA') AS "gastado"
       FROM (
         SELECT *, ${CLAVE_CLIENTE} AS "clave" FROM "reservas"
-        WHERE "business_id" = ${businessId} AND "modulo" = ${modulo}::"ReservaModulo" AND "estado" <> 'VENCIDA'
+        WHERE "business_id" = ${businessId} AND "modulo" = ${modulo}::"ReservaModulo" AND "estado" <> 'VENCIDA' ${soloDe(recursoId)}
       ) r
       GROUP BY "clave"
       ORDER BY MAX("fecha") DESC
@@ -924,10 +944,10 @@ export class ReservasService {
   }
 
   /** Lo que reservó una persona (la clave de `clientes`), de lo más nuevo a lo más viejo, sin las vencidas. */
-  async historialDeCliente(businessId: string, modulo: ReservaModulo, clave: string): Promise<Reserva[]> {
+  async historialDeCliente(businessId: string, modulo: ReservaModulo, clave: string, recursoId?: string): Promise<Reserva[]> {
     const ids = await this.prisma.$queryRaw<{ id: string }[]>`
       SELECT "id" FROM "reservas"
-      WHERE "business_id" = ${businessId} AND "modulo" = ${modulo}::"ReservaModulo" AND "estado" <> 'VENCIDA' AND ${CLAVE_CLIENTE} = ${clave}
+      WHERE "business_id" = ${businessId} AND "modulo" = ${modulo}::"ReservaModulo" AND "estado" <> 'VENCIDA' AND ${CLAVE_CLIENTE} = ${clave} ${soloDe(recursoId)}
       ORDER BY "inicio" DESC
       LIMIT ${MAX_HISTORIAL_CLIENTE}`;
     if (!ids.length) return [];

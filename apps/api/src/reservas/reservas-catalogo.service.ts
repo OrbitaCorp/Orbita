@@ -349,6 +349,12 @@ export class ReservasCatalogoService {
     });
   }
 
+  async bloqueoOFalla(businessId: string, id: string): Promise<{ modulo: ReservaModulo; recursoId: string | null }> {
+    const b = await this.prisma.reservaBloqueo.findFirst({ where: { id, businessId }, select: { modulo: true, recursoId: true } });
+    if (!b) throw new NotFoundException('Ese bloqueo no existe.');
+    return b;
+  }
+
   /** Crea el bloqueo y dice cuántas reservas activas quedaron adentro: no las cancela, el panel decide. */
   async crearBloqueo(businessId: string, memberId: string, dto: CrearBloqueoDto): Promise<{ id: string; inicio: Date; fin: Date; afectadas: number }> {
     await this.configOFalla(businessId, dto.modulo);

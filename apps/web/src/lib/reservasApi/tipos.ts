@@ -126,6 +126,8 @@ export interface Reserva {
   clienteTelefono: string | null
   clienteEmail: string | null
   notas: string | null
+  /** Turnos, a quien no ve los datos de contacto: de quién es, sin decir su teléfono ni su email. */
+  clienteClave?: string
   /** Solo en el panel. */
   notaInterna?: string | null
   servicio: ServicioFoto | null

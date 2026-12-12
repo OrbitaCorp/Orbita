@@ -10,6 +10,7 @@ import { ReservasAvisosService } from './reservas-avisos.service';
 import { ReservasMantenimientoService } from './reservas-mantenimiento.service';
 import { ReservasRecordatoriosService } from './reservas-recordatorios.service';
 import { ReservasCalendariosService } from './calendarios/reservas-calendarios.service';
+import { ReservasAlcanceService } from './reservas-alcance.service';
 import { ReservasSenaService } from './reservas-sena.service';
 
 // El backend compartido de Turnos, Alquileres y Gimnasio (ver README.md).
@@ -22,7 +23,7 @@ import { ReservasSenaService } from './reservas-sena.service';
 @Module({
   imports: [StorefrontModule, MercadopagoModule],
   controllers: [ReservasPanelController, ReservasPublicoController],
-  providers: [ReservasCatalogoService, DisponibilidadService, ReservasService, ReservasAvisosService, ReservasMantenimientoService, ReservasRecordatoriosService, ReservasCalendariosService, ReservasSenaService],
+  providers: [ReservasCatalogoService, DisponibilidadService, ReservasService, ReservasAvisosService, ReservasMantenimientoService, ReservasRecordatoriosService, ReservasCalendariosService, ReservasSenaService, ReservasAlcanceService],
   // El mantenimiento y los calendarios los usa el job de cada 5 minutos (internal-cron).
   exports: [ReservasMantenimientoService, ReservasRecordatoriosService, ReservasAvisosService, ReservasCalendariosService, ReservasService, ReservasCatalogoService, DisponibilidadService],
 })
