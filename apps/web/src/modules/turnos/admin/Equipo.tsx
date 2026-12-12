@@ -19,6 +19,7 @@ import { Encabezado, Modal, Sigla } from '@/design-system/reservas/piezas'
 import { type Recurso, type RubroTurnos, type Turno } from '@/modules/turnos/datos'
 import type { Semana, Tramo } from '@/modules/turnos/horario'
 import { Campo, Dos, Selector } from './configuracion/ui'
+import type { ResultadoCuenta } from '../datos/origen/cuentasApi'
 import { ErrorCampo, Borrar, CamposAgenda, agendaDeForm, agendaFormDe, errorAgenda } from './piezasPanel'
 import { Ocupacion, ResumenAgenda, ocupacionDe } from './Espacios'
 import RolesPermisos from './Roles'
@@ -68,7 +69,7 @@ interface Props {
   rango: Tramo
   /** `agenda` son los días y el horario de quien atiende (rubros por profesional); null = no tiene agenda propia. */
   /** Con la API devuelve la contraseña temporal de la invitación (o el error de la cuenta). */
-  onGuardar: (p: Persona, agenda: Agenda | null) => void | Promise<{ clave?: string; error?: string } | undefined>
+  onGuardar: (p: Persona, agenda: Agenda | null) => void | Promise<ResultadoCuenta | undefined>
   onBorrar: (id: string) => void
   onGuardarRol: (r: Rol) => void
   onBorrarRol: (id: string) => void
@@ -251,6 +252,7 @@ function FormPersona({ inicial, rubro, semana, roles, recursos, personas, turnos
       pago: esDueno ? null : pago,
       ...(porPersona ? (inicial.recursoId ? { recursoId: inicial.recursoId } : {}) : atiende && cabina ? { recursoId: cabina } : {}),
       ...(esNueva && mail ? { pendiente: true } : inicial.pendiente ? { pendiente: true } : {}),
+      ...(inicial.memberId ? { memberId: inicial.memberId } : {}),
     }
     onGuardar(persona, porPersona && atiende ? agendaDeForm(agenda) : null)
   }
@@ -271,7 +273,7 @@ function FormPersona({ inicial, rubro, semana, roles, recursos, personas, turnos
     >
       <Campo label="Nombre y apellido" value={nombre} onChange={v => { setNombre(v); setError(null) }} placeholder="Ej.: Julián Acosta" maxLength={40} />
       <Dos>
-        <Campo label="Mail" ayuda={esNueva ? 'Ahí le llega la invitación para entrar a su panel.' : undefined} type="email" value={email} onChange={v => { setEmail(v); setError(null) }} placeholder="nombre@mail.com" />
+        <Campo label="Mail" ayuda={inicial.memberId ? 'Es con el que entra al panel: no se cambia desde acá.' : esNueva ? 'Ahí le llega la invitación para entrar a su panel.' : undefined} readOnly={!!inicial.memberId} type="email" value={email} onChange={v => { setEmail(v); setError(null) }} placeholder="nombre@mail.com" />
         <Campo label="Teléfono" ayuda={esNueva ? 'Opcional.' : undefined} type="tel" mono value={telefono} onChange={setTelefono} placeholder="11 5555-0000" />
       </Dos>
       {error?.en === 'datos' && <ErrorCampo>{error.texto}</ErrorCampo>}

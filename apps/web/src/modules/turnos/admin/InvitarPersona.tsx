@@ -12,6 +12,7 @@
 // (origen/cuentasApi.ts): le llega el mail y la contraseña temporal es la que
 // devuelve la API. Si la cuenta no se pudo crear, la persona igual queda en el
 // equipo y la pantalla dice por qué.
+import type { ResultadoCuenta } from '../datos/origen/cuentasApi'
 import { useState } from 'react'
 import { Check, Copy } from 'lucide-react'
 import type { RubroTurnos } from '@/modules/turnos/datos'
@@ -46,7 +47,7 @@ export default function InvitarPersona({ rubro, roles, personas, pago, onCerrar,
   pago: Pago
   onCerrar: () => void
   /** Suma a la persona al equipo, con invitación pendiente. Con la API devuelve la contraseña temporal o el error. */
-  onInvitar: (datos: { nombre: string; email: string; rolId: string }) => void | Promise<{ clave?: string; error?: string } | undefined>
+  onInvitar: (datos: { nombre: string; email: string; rolId: string }) => void | Promise<ResultadoCuenta | undefined>
   /** Sigue a su ficha para ajustar agenda y pago. */
   onConfigurar: () => void
   /** Un negocio real: el mail y la contraseña son los de la API. */
@@ -57,7 +58,7 @@ export default function InvitarPersona({ rubro, roles, personas, pago, onCerrar,
   const [email, setEmail] = useState('')
   const [rolId, setRolId] = useState(elegibles.find(r => r.atiende)?.id ?? elegibles[0]?.id ?? '')
   const [err, setErr] = useState<{ nombre?: string; email?: string }>({})
-  const [resultado, setResultado] = useState<{ email: string; nombre: string; clave: string; error?: string } | null>(null)
+  const [resultado, setResultado] = useState<{ email: string; nombre: string; clave: string; error?: string; yaTenia?: boolean } | null>(null)
   const [enviando, setEnviando] = useState(false)
   const [copiada, setCopiada] = useState(false)
 
@@ -83,7 +84,9 @@ export default function InvitarPersona({ rubro, roles, personas, pago, onCerrar,
     setEnviando(true)
     const r = await onInvitar({ nombre: limpio, email: mail, rolId: rol.id })
     setEnviando(false)
-    setResultado({ email: mail, nombre: limpio, clave: r?.clave ?? '', ...(r?.error ? { error: r.error } : {}) })
+    // Ni siquiera quedó en el equipo: se sigue en el formulario, con el motivo.
+    if (r?.noSumado) { setErr({ email: r.error }); return }
+    setResultado({ ...(r?.yaTenia ? { yaTenia: true } : {}), email: mail, nombre: limpio, clave: r?.clave ?? '', ...(r?.error ? { error: r.error } : {}) })
   }
 
   const copiar = async () => {
@@ -93,6 +96,18 @@ export default function InvitarPersona({ rubro, roles, personas, pago, onCerrar,
       setCopiada(true)
       setTimeout(() => setCopiada(false), 2000)
     } catch { /* portapapeles bloqueado: la clave queda a la vista para copiarla a mano */ }
+  }
+
+  if (resultado?.yaTenia) {
+    return (
+      <Modal rotulo="Equipo" titulo="Sumado al equipo" ancho={480} onCerrar={onCerrar}
+        pie={<><button type="button" className="rv-btn" onClick={onConfigurar}>Agenda y pago</button><button type="button" className="rv-btn rv-btn--primario" onClick={onCerrar}>Listo</button></>}>
+        <div className="rv-nota tu-nota--ok">
+          <Check size={16} aria-hidden />
+          <span><b>{resultado.nombre}</b> ya tenía su cuenta con {resultado.email}: entra con la misma, con el rol que elegiste. No se le mandó otra invitación.</span>
+        </div>
+      </Modal>
+    )
   }
 
   if (resultado?.error) {

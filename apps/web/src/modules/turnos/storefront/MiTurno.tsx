@@ -64,19 +64,18 @@ export default function MiTurno({ slug, token }: { slug: string; token: string }
     const pago = q.get('payment_id') ?? q.get('collection_id')
     const estadoMp = q.get('status') ?? q.get('collection_status')
     window.history.replaceState(null, '', window.location.pathname)
-    if (!pago || !/^\d+$/.test(pago)) { if (estadoMp !== 'null') setAviso('No se completó el pago de la seña. Podés intentarlo de nuevo.'); return }
-    let vivo = true
+    if (!pago || !/^\d+$/.test(pago)) { setAviso('No se completó el pago de la seña. Podés intentarlo de nuevo.'); return }
+    // Sin corte al desmontar: la URL ya se limpió, así que una segunda pasada del efecto no lo repetiría.
     sitio(slug).confirmarSena(token, pago).then(
       r => {
-        if (!vivo) return
         setAviso(r.acreditada ? 'Listo: recibimos tu seña.' : estadoMp === 'pending' || estadoMp === 'in_process'
           ? 'Tu pago está en proceso: cuando Mercado Pago lo apruebe, la seña queda paga.'
-          : 'Mercado Pago no aprobó el pago. Podés intentarlo de nuevo.')
+          : estadoMp === 'approved' ? 'Estamos confirmando tu pago con Mercado Pago. En unos minutos la seña aparece como pagada: no hace falta pagarla de nuevo.'
+            : 'Mercado Pago no aprobó el pago. Podés intentarlo de nuevo.')
         recargar()
       },
-      () => { if (vivo) setAviso('No pudimos confirmar el pago todavía. Si lo pagaste, en unos minutos aparece acá.') },
+      () => setAviso('No pudimos confirmar el pago todavía. Si lo pagaste, en unos minutos aparece acá.'),
     )
-    return () => { vivo = false }
   }, [slug, token, recargar])
 
   useEffect(() => {

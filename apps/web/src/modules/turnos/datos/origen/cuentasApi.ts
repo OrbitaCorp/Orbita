@@ -17,9 +17,19 @@ import type { Rol } from '@/modules/turnos/datos/equipo'
 
 export type EstadoCuenta = 'PENDING' | 'ACTIVE'
 
+/** Cómo terminó guardar a alguien con mail: la contraseña temporal de la invitación, o qué falló. */
+export interface ResultadoCuenta {
+  clave?: string
+  /** Ya tenía su cuenta de Turnos en el negocio: se usó esa, sin mandar otra invitación. */
+  yaTenia?: boolean
+  error?: string
+  /** Falló antes: ni siquiera quedó en el equipo. */
+  noSumado?: boolean
+}
+
 export interface EscrituraCuentas {
   /** Invita a la persona con su rol: le llega el mail. Devuelve el id del miembro y el del rol del negocio. */
-  invitar(p: { nombre: string; email: string }, rol: Rol): Promise<{ memberId: string; cuentaRolId: string; clave: string }>
+  invitar(p: { nombre: string; email: string }, rol: Rol): Promise<{ memberId: string; cuentaRolId: string; clave: string; yaTenia?: boolean }>
   /** Le cambia el rol a quien ya tiene cuenta. Devuelve el id del rol del negocio. */
   cambiarRol(memberId: string, rol: Rol): Promise<string>
   /** Saca la cuenta: ya no entra al panel. */
@@ -39,10 +49,13 @@ export function permisosDeCuenta(rol: Rol): string[] {
   // El equipo, los pagos al equipo, los servicios y las reglas se guardan en la config de reservas.
   if (algo('servicios.editar', 'config.editar', 'equipo.editar', 'ganancias.liquidar')) out.push('reservas.config')
   if (algo('equipo.editar')) out.push('config.team.view')
+  // "Configuración, sitio y suscripción": los datos del negocio, la apariencia y el dominio son del negocio, no de reservas.
+  if (algo('config.editar')) out.push('config.edit', 'config.domains.manage')
   return out
 }
 
-export const nombreDeCuenta = (rol: Rol) => `Turnos · ${rol.nombre}`.slice(0, 60)
+const PREFIJO = 'Turnos · '
+export const nombreDeCuenta = (rol: Rol) => `${PREFIJO}${rol.nombre}`.slice(0, 60)
 
 const mismos = (a: string[], b: string[]) => a.length === b.length && [...a].sort().join() === [...b].sort().join()
 
@@ -66,7 +79,15 @@ export const cuentasApi: EscrituraCuentas = {
   async invitar(p, rol) {
     if (esDueno(rol)) throw new Error('El dueño ya entra con su cuenta.')
     const cuentaRolId = await rolDelNegocio(rol)
-    const m = await inviteMember({ name: p.nombre.trim(), email: p.email.trim().toLowerCase(), roleId: cuentaRolId })
+    const email = p.email.trim().toLowerCase()
+    // Si ya tiene una cuenta de Turnos (la invitación salió y el panel no llegó a guardarla), se usa esa.
+    // Una cuenta con otro rol del negocio (un administrador, alguien de la tienda) no se toca: la API rechaza la invitación y se avisa.
+    const suya = (await getMembers()).find(m => m.email.toLowerCase() === email && m.role.name.startsWith(PREFIJO))
+    if (suya) {
+      if (suya.role.id !== cuentaRolId) await updateMember(suya.id, { roleId: cuentaRolId })
+      return { memberId: suya.id, cuentaRolId, clave: '', yaTenia: true }
+    }
+    const m = await inviteMember({ name: p.nombre.trim(), email, roleId: cuentaRolId })
     return { memberId: m.id, cuentaRolId, clave: m.tempPassword }
   },
   async cambiarRol(memberId, rol) {

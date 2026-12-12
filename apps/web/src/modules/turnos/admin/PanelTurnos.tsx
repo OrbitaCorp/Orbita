@@ -35,6 +35,7 @@
 // equipo: el menú, la agenda, los clientes y las ganancias se recortan a lo que
 // su rol le permite. Es la forma de ver, sin cuentas de verdad, que cada
 // persona tiene su propio panel.
+import type { ResultadoCuenta } from '../datos/origen/cuentasApi'
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/router'
 import { LayoutDashboard, CalendarDays, Users, Contact, Settings, Sparkles, BellRing, UserX, Ban, CalendarClock, HandCoins, LayoutGrid, Eye, CalendarCog, Bell, Wallet } from 'lucide-react'
@@ -691,12 +692,12 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
   // En los rubros por profesional, quien atiende ES una agenda: guardar a la
   // persona guarda también su columna (nombre, color, días y horario), y eso
   // va al origen. Lo demás de la persona (email, teléfono, cómo cobra) y los
-  // roles no tienen dónde guardarse en la API todavía: quedan en este panel
-  // hasta que estén las cuentas del equipo (faltante 4 del mapa de Turnos).
+  // roles van a la config de Turnos (origen.equipo), y quien tiene mail tiene
+  // además su cuenta para entrar al panel (origen/cuentasApi.ts).
   const sinCuentas = (conAgenda: boolean) => (enDemo ? 'Demo: no se mandó ninguna invitación.'
     : `${conAgenda ? 'Su agenda y sus datos quedaron guardados' : 'Quedó guardado en tu equipo'}. Sin mail no entra al panel: agregáselo cuando quieras.`)
   /** Con la API: invita a quien tiene mail y todavía no tiene cuenta, o le cambia el rol a la suya. */
-  const cuentaDe = async (persona: Persona): Promise<{ persona: Persona; clave?: string }> => {
+  const cuentaDe = async (persona: Persona): Promise<{ persona: Persona; clave?: string; yaTenia?: boolean }> => {
     const cuentasEq = origen.equipo?.cuentas
     const rol = rolDe(persona.rolId)
     if (!cuentasEq || !rol || rol.fijo) return { persona }
@@ -704,15 +705,17 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
     if (persona.email && !persona.memberId) {
       const r = await cuentasEq.invitar(persona, rol)
       anotar(r.cuentaRolId)
-      return { persona: { ...persona, memberId: r.memberId, pendiente: true }, clave: r.clave }
+      return { persona: { ...persona, memberId: r.memberId, pendiente: true }, clave: r.clave, yaTenia: r.yaTenia }
     }
     const antes = personas.find(x => x.id === persona.id)
     if (persona.memberId && antes && antes.rolId !== persona.rolId) anotar(await cuentasEq.cambiarRol(persona.memberId, rol))
     return { persona }
   }
-  const guardarPersona = async (p: Persona, agenda: Agenda | null): Promise<{ clave?: string; error?: string } | undefined> => {
-    const era = personas.some(x => x.id === p.id)
+  const guardarPersona = async (p: Persona, agenda: Agenda | null): Promise<ResultadoCuenta | undefined> => {
+    const antes = personas.find(x => x.id === p.id)
+    const era = !!antes
     let persona = p
+    const fallo = (e: unknown): ResultadoCuenta => ({ error: e instanceof Error && e.message ? e.message : 'Probá de nuevo en un rato.', noSumado: !era })
     let conAgenda = false
     if (rubro.modo === 'profesional') {
       if (agenda) {
@@ -723,27 +726,36 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
         let guardado: Recurso
         try {
           guardado = existente ? await origen.agendas.editar(r, ctxAgenda(p.rolId)) : await origen.agendas.crear(r, { ...ctxAgenda(p.rolId), orden: recursos.length })
-        } catch (e) { noSePudo(era ? 'No se guardaron los cambios' : 'No se sumó al equipo', e); return }
+        } catch (e) { noSePudo(era ? 'No se guardaron los cambios' : 'No se sumó al equipo', e); return fallo(e) }
         setRecursos(l => (existente ? l.map(x => (x.id === r.id ? guardado : x)) : [...l, guardado]))
         persona = { ...p, recursoId: guardado.id }
         conAgenda = true
       } else if (p.recursoId) {
         const sinAgenda = p.recursoId
-        try { await origen.agendas.borrar(sinAgenda) } catch (e) { noSePudo('No se le sacó la agenda', e); return }
+        try { await origen.agendas.borrar(sinAgenda) } catch (e) { noSePudo('No se le sacó la agenda', e); return fallo(e) }
         setRecursos(l => l.filter(x => x.id !== sinAgenda))
-        persona = { id: p.id, nombre: p.nombre, rolId: p.rolId, email: p.email, telefono: p.telefono, color: p.color, pago: p.pago, ...(p.pendiente ? { pendiente: true } : {}) }
+        persona = { id: p.id, nombre: p.nombre, rolId: p.rolId, email: p.email, telefono: p.telefono, color: p.color, pago: p.pago, ...(p.pendiente ? { pendiente: true } : {}), ...(p.memberId ? { memberId: p.memberId } : {}) }
       }
     }
     // La cuenta va después de la agenda: si la invitación falla, la persona igual queda en el equipo.
     let clave: string | undefined
+    let yaTenia: boolean | undefined
     let errorCuenta: string | undefined
     if (!enDemo) {
-      try { ({ persona, clave } = await cuentaDe(persona)) } catch (e) { errorCuenta = e instanceof Error && e.message ? e.message : 'Probá de nuevo en un rato.' }
+      try { ({ persona, clave, yaTenia } = await cuentaDe(persona)) } catch (e) {
+        errorCuenta = fallo(e).error
+        // Su cuenta sigue con el rol de antes: la ficha también, para que se pueda volver a intentar.
+        if (antes && persona.memberId) persona = { ...persona, rolId: antes.rolId }
+      }
     }
     setPersonas(l => guardar(l, persona))
     if (errorCuenta) {
       avisar(era ? 'Se guardó, pero no su cuenta' : `${p.nombre} quedó en el equipo, sin invitación`, errorCuenta)
       return { error: errorCuenta }
+    }
+    if (yaTenia) {
+      avisar(era ? 'Cambios guardados' : 'Sumado al equipo', `${p.nombre} ya tenía su cuenta: entra con la misma, con el rol que elegiste.`)
+      return { yaTenia }
     }
     if (clave) {
       avisar(era ? 'Invitación enviada' : 'Sumado al equipo', `Le mandamos un mail a ${persona.email} para que entre a su panel.`)
@@ -769,8 +781,11 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
     setPersonas(l => l.filter(x => x.id !== id))
     avisar('Ya no está en el equipo', p?.nombre)
   }
-  const guardarRol = async (r: Rol) => {
-    const era = roles.some(x => x.id === r.id)
+  const guardarRol = async (nuevo: Rol) => {
+    const antes = roles.find(x => x.id === nuevo.id)
+    const era = !!antes
+    // "Volver a como venía" trae el rol de fábrica, sin su rol del negocio: se le conserva.
+    const r: Rol = antes?.cuentaRolId ? { ...nuevo, cuentaRolId: antes.cuentaRolId } : nuevo
     setRoles(l => guardar(l, r))
     if (r.cuentaRolId && origen.equipo?.cuentas) {
       try { await origen.equipo.cuentas.sincronizarRol(r) } catch (e) { noSePudo('El rol cambió, pero no los permisos de sus cuentas', e); return }
