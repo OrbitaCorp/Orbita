@@ -16,6 +16,7 @@
 //     pestaña con sendBeacon (que sobrevive a la navegación).
 
 import type { WizardEventType } from './wizardEvents'
+import { pixelEvento, type EventoPixel } from './metaPixel'
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000/api/v1'
 const ENDPOINT = `${API}/wizard-analytics/events`
@@ -91,8 +92,19 @@ function dispositivo(): 'mobile' | 'desktop' {
 
 // ─── Cola y envío ─────────────────────────────────────────────────────────────
 
+// Hitos del alta que además van al píxel de Meta (metaPixel.ts), para que las
+// campañas optimicen hacia gente que avanza, no hacia clics. El alta
+// completada (pago confirmado) se manda desde pages/onboarding/pago-retorno.tsx.
+const AL_PIXEL: Partial<Record<WizardEventType, EventoPixel>> = {
+  wizard_complete: 'Lead',
+  checkout_start: 'InitiateCheckout',
+}
+
 export function track(type: WizardEventType, evento: Omit<EventoEnCola, 'type'> = {}): void {
   try {
+    const alPixel = AL_PIXEL[type]
+    if (alPixel) pixelEvento(alPixel)
+
     if (!rastreoHabilitado()) return
 
     cola.push({ type, ...evento })

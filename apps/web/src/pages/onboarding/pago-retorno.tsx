@@ -4,6 +4,7 @@ import { Check, AlertTriangle, ArrowRight } from 'lucide-react'
 import { tenantUrl, sesionViajaASubdominios } from '@/lib/tenant'
 import { useOnboardingStore } from '@/modules/onboarding/useOnboardingStore'
 import { borrarAlta } from '@/modules/onboarding/alta/estadoAlta'
+import { pixelEvento } from '@/lib/analytics/metaPixel'
 
 // Pantalla a la que MercadoPago devuelve al dueño después de pagar (o no) el
 // beneficio de bienvenida — un Checkout Pro de pago único (ver
@@ -101,6 +102,8 @@ export default function PagoRetornoPage() {
           // como si lo hubiera hecho confunde y suena a que va a llegar un cobro.
           setGratis(!!data.free)
           setEstado('ok')
+          // Alta completa: la conversión que miran los anuncios (metaPixel.ts).
+          pixelEvento('CompleteRegistration', preapprovalId)
           // Recién ACÁ, con el pago confirmado de verdad y la cuenta ya
           // creada, se limpia el wizard — antes se limpiaba en plan.tsx justo
           // antes de salir a MercadoPago (optimista, sin saber si iba a
@@ -114,6 +117,7 @@ export default function PagoRetornoPage() {
           // está acreditado: solo falta que entre con el mail y la contraseña
           // que eligió en el alta.
           setEstado('creada')
+          pixelEvento('CompleteRegistration', preapprovalId)
           resetWizard()
           borrarAlta()
         } else if (preapprovalId.startsWith('FREE-')) {
