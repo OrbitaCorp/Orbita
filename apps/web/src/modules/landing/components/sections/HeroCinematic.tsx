@@ -15,6 +15,7 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 import { BotonVideoUnDia } from '@/modules/landing/components/v2/VideoUnDia';
+import { DIAS_GRATIS, IconoWhatsapp, LINK_CREAR, VERDE } from '@/modules/landing/components/v2/whatsappOrbita';
 
 // Acá abajo había un carrusel de testimonios, pero eran INVENTADOS: Órbita
 // todavía no tiene clientes con citas reales para mostrar, y una landing que
@@ -138,26 +139,34 @@ export function HeroCinematic() {
                             <path d="M5 12h14M12 5l7 7-7 7" />
                         </svg>
                     </a>
-                    {/* Lleva a la vista propia de la demo (/demo, v2/DemoEntrada.tsx),
-                        donde se elige entrar a la tienda o al panel. La sección
-                        #demo del home sigue estando. Antes era "Ver cómo funciona". */}
+                    {/* La otra puerta para crear la tienda: charlando con Orbi por WhatsApp (v2/PorWhatsapp.tsx).
+                        Ocupa el lugar que tenía «Probá la demo», que pasó a ser un link debajo. */}
                     <a
-                        href="/demo"
-                        className="oc-ghost inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl px-6 text-[15px] font-semibold text-white/90 transition-colors duration-200 hover:bg-white/10 sm:w-auto"
+                        href={LINK_CREAR}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="oc-ghost inline-flex w-full cursor-pointer items-center justify-center gap-2.5 rounded-xl px-6 text-[15px] font-semibold text-white/90 transition-colors duration-200 hover:bg-white/10 sm:w-auto"
                         style={{ minHeight: 48, border: '1px solid var(--oc-ghost-bd)', background: 'var(--oc-ghost-bg)' }}
                     >
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                            <polygon points="5 3 19 12 5 21 5 3" />
-                        </svg>
-                        Probá la demo
+                        <IconoWhatsapp size={18} color={VERDE} />
+                        Crear por WhatsApp
                     </a>
                 </div>
+                <p className="mt-4 text-[14px]" style={{ ...aparece(540), color: 'var(--oc-text-2)' }}>
+                    Por WhatsApp arrancás con {DIAS_GRATIS} días gratis, sin tarjeta.
+                </p>
 
-                {/* El video «Un día con Órbita» (4 min): un acceso más chico que los dos
-                    botones, para no competir con «Crear tu espacio». Abre un modal
-                    (v2/VideoUnDia.tsx). */}
-                <div style={aparece(600)}>
+                {/* Dos accesos más chicos que los botones, para no competir con crear la tienda: el video «Un día con
+                    Órbita» (4 min, abre un modal: v2/VideoUnDia.tsx) y la demo (/demo, v2/DemoEntrada.tsx). */}
+                <div className="flex flex-col items-center sm:flex-row sm:gap-5" style={aparece(600)}>
                     <BotonVideoUnDia />
+                    <a
+                        href="/demo"
+                        className="inline-flex cursor-pointer items-center rounded-lg px-2 text-[14px] font-medium text-slate-300 underline-offset-4 transition-colors duration-200 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-300 sm:mt-6"
+                        style={{ minHeight: 44 }}
+                    >
+                        Probá la demo
+                    </a>
                 </div>
             </div>
 

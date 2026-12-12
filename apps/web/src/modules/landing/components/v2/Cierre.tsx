@@ -18,11 +18,16 @@ import { Reveal, Seccion, Encabezado, Card } from './Reveal';
 // que se declaran una sola vez. Acá quedan solo el precio y las preguntas.
 import { fmt, precioCongelado, meses, lugares, anuncio } from './planesDatos';
 import { useOferta } from './useOferta';
+import { DIAS_GRATIS, IconoWhatsapp, LINK_CREAR, VERDE } from './whatsappOrbita';
 
 const FAQS = [
     {
         q: '¿Necesito saber de tecnología?',
         a: 'No. Elegís tu rubro, cargás tus productos o servicios y tu tienda queda publicada. No hay nada que instalar ni servidores que configurar.',
+    },
+    {
+        q: '¿Puedo crear mi tienda por WhatsApp?',
+        a: `Sí. Le escribís a Orbi, te hace unas pocas preguntas y te deja la tienda online. Tenés ${DIAS_GRATIS} días gratis, sin tarjeta, y antes de que terminen te avisamos por mail cómo seguir. Después podés cargar productos, cambiar precios y consultar tus ventas desde el mismo chat, o entrar al panel cuando quieras.`,
     },
     {
         q: '¿Órbita se queda con una parte de mis ventas?',
@@ -193,6 +198,13 @@ export function Precios() {
                     Al registrarte pagás solo el primer mes. Antes de que termine te avisamos por mail
                     y autorizás el débito automático desde tu panel. Cancelás cuando quieras.
                 </p>
+                <p className="mt-3 text-[14px] text-slate-300">
+                    ¿Querés probar antes de pagar?{' '}
+                    <a href={LINK_CREAR} target="_blank" rel="noopener noreferrer" className="cursor-pointer text-blue-300 underline underline-offset-4 transition-colors hover:text-blue-200">
+                        Creala por WhatsApp
+                    </a>{' '}
+                    y tenés {DIAS_GRATIS} días gratis.
+                </p>
             </Reveal>
         </Seccion>
     );
@@ -259,11 +271,14 @@ export function CierreCta() {
                         </svg>
                     </a>
                     <a
-                        href="#precios"
-                        className="oc-ghost inline-flex w-full items-center justify-center rounded-xl px-7 text-[15px] font-semibold text-white/90 transition-colors duration-200 hover:bg-white/10 cursor-pointer sm:w-auto"
+                        href={LINK_CREAR}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="oc-ghost inline-flex w-full items-center justify-center gap-2.5 rounded-xl px-7 text-[15px] font-semibold text-white/90 transition-colors duration-200 hover:bg-white/10 cursor-pointer sm:w-auto"
                         style={{ minHeight: 50, border: '1px solid var(--oc-ghost-bd)' }}
                     >
-                        Ver el precio
+                        <IconoWhatsapp size={18} color={VERDE} />
+                        Crear por WhatsApp
                     </a>
                 </div>
             </Reveal>
