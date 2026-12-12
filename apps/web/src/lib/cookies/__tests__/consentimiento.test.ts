@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   EVENTO_ABRIR, EVENTO_CAMBIO, abrirPreferenciasDeCookies, estadisticasPermitidas,
-  guardarConsentimiento, leerConsentimiento,
+  guardarConsentimiento, leerConsentimiento, publicidadPermitida,
 } from '../consentimiento'
 
 function entorno() {
@@ -58,5 +58,26 @@ describe('consentimiento de cookies', () => {
     ctx.eventos.addEventListener(EVENTO_ABRIR, oyente)
     abrirPreferenciasDeCookies()
     expect(oyente).toHaveBeenCalledTimes(1)
+  })
+
+  it('publicidad (píxel de orbita.site): sin elección corre; "Solo necesarias" la apaga', () => {
+    expect(publicidadPermitida()).toBe(true)
+    guardarConsentimiento(false, false)
+    expect(publicidadPermitida()).toBe(false)
+    guardarConsentimiento(true, true)
+    expect(publicidadPermitida()).toBe(true)
+  })
+
+  it('el aviso de una tienda no pisa la elección de publicidad', () => {
+    guardarConsentimiento(true, false)
+    guardarConsentimiento(true)
+    expect(leerConsentimiento()?.publicidad).toBe(false)
+  })
+
+  it('un consentimiento viejo, sin publicidad, sigue valiendo para las tiendas', () => {
+    ctx.datos.set('orbita-cookies', JSON.stringify({ estadisticas: false, version: 1, fecha: '' }))
+    expect(leerConsentimiento()?.estadisticas).toBe(false)
+    expect(leerConsentimiento()?.publicidad).toBeUndefined()
+    expect(publicidadPermitida()).toBe(true)
   })
 })
