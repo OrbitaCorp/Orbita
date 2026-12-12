@@ -94,6 +94,39 @@ export function plantillaReporteSemanal(web: string) {
   };
 }
 
+// ── Terminó la prueba gratis ───────────────────────────────────────────────
+// Para quien creó su tienda por WhatsApp: UN solo mensaje, el día que se le terminan los días gratis, desde el número de
+// la EMPRESA (los avisos previos van por email: decisión del usuario, 11/12/2026, por costo). Los botones son respuestas
+// rápidas: Meta los devuelve como texto y los atiende Orbi (marketing/whatsapp-ventas/alta/pago.ts). UTILITY, igual que
+// el reporte: dentro de las 24 h de un mensaje del dueño no tiene costo.
+
+export const NOMBRE_PRUEBA_VENCIDA = 'orbita_prueba_vencida';
+
+const cuerpoPruebaVencida = (negocio: string, hasta: string) =>
+  `Hola, terminaron los días gratis de tu tienda ${negocio}. Sigue online hasta el ${hasta}; después queda en pausa, sin que se borre nada. ¿Querés activar el plan para que siga funcionando?`;
+
+/** Lo que se manda a Meta para crear la plantilla. Los títulos de los botones salen de alta/pago.ts. */
+export function plantillaPruebaVencida(botones: string[]) {
+  return {
+    name: NOMBRE_PRUEBA_VENCIDA,
+    language: IDIOMA,
+    category: 'UTILITY',
+    components: [
+      { type: 'BODY', text: cuerpoPruebaVencida('{{1}}', '{{2}}'), example: { body_text: [['Nébula Moda', '9 de enero']] } },
+      { type: 'BUTTONS', buttons: botones.map((text) => ({ type: 'QUICK_REPLY', text })) },
+    ],
+  };
+}
+
+/** Los componentes del mensaje, y el mismo texto para dejarlo guardado en la charla. */
+export function mensajePruebaVencida(v: { negocio: string; hasta: string }) {
+  const valores = [v.negocio, v.hasta].map((x) => limpiarParametro(x));
+  return {
+    componentes: [{ type: 'body', parameters: valores.map((text) => ({ type: 'text', text })) }],
+    texto: cuerpoPruebaVencida(valores[0], valores[1]),
+  };
+}
+
 /** Los componentes del mensaje del reporte semanal. */
 export function componentesReporteSemanal(v: { negocio: string; resumen: string; token: string }) {
   return [

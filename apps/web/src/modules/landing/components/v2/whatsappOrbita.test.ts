@@ -17,6 +17,8 @@ describe('WhatsApp de Órbita en la landing', () => {
 
     it('promete los mismos días gratis que da la API', () => {
         const produccion = readFileSync(path.resolve(process.cwd(), '../api/deploy/env-vars.yaml'), 'utf8');
+        const faq = readFileSync(path.resolve(process.cwd(), 'src/modules/landing/components/v2/Cierre.tsx'), 'utf8');
+        expect(faq).toContain(`Tenés ${DIAS_GRATIS} días gratis, sin tarjeta`);
         expect(produccion).toContain(`ALTA_WHATSAPP_DIAS_PRUEBA: "${DIAS_GRATIS}"`);
         expect(alta).toContain(`ALTA_WHATSAPP_DIAS_PRUEBA') ?? ${DIAS_GRATIS})`);
     });

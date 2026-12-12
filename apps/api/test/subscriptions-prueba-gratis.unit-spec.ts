@@ -233,3 +233,19 @@ describe('link para activar la prueba sin iniciar sesión', () => {
     expect(mail.sendSubscriptionSuspended.mock.calls[0][1].reactivateUrl).toBe(service.linkDeActivacion(NEGOCIO));
   });
 });
+
+describe('cómo paga cada negocio (lo contesta Orbi por WhatsApp)', () => {
+  it('una prueba sin pagar lleva el link sin sesión; si ya pagó, o no es una prueba, va al panel', async () => {
+    const { service, prisma } = armar();
+    const vence = new Date('2027-01-02T12:00:00Z');
+    prisma.subscription.findUnique.mockResolvedValue(prueba({ currentPeriodEnd: vence, gracePeriodDays: 7 }));
+    const p = await service.comoPagar('b1');
+    expect(p).toMatchObject({ nombre: 'Ropa Lucía', esPrueba: true, alDia: false, hasta: new Date('2027-01-09T12:00:00Z') });
+    expect(p?.link).toContain('https://orbita.site/activar/');
+
+    prisma.subscription.findUnique.mockResolvedValue(prueba({ origin: 'PAID', mpPreapprovalId: 'pre-1', gracePeriodDays: 7 }));
+    const pagada = await service.comoPagar('b1');
+    expect(pagada).toMatchObject({ esPrueba: false, alDia: true });
+    expect(pagada?.link).toContain('/admin/ventas/configuracion');
+  });
+});

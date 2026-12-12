@@ -8,6 +8,7 @@
 // por WhatsApp», y el número conectado ahí tiene que ser este (NEXT_PUBLIC_WHATSAPP_ORBITA lo cambia sin tocar código).
 
 import { DEMO_WHATSAPP } from '@/lib/demo/whatsapp';
+import { pixelEvento } from '@/lib/analytics/metaPixel';
 
 export const WHATSAPP_ORBITA = (process.env.NEXT_PUBLIC_WHATSAPP_ORBITA || DEMO_WHATSAPP).replace(/\D/g, '');
 
@@ -20,6 +21,9 @@ export const DIAS_GRATIS = 25;
 const link = (mensaje: string) => `https://wa.me/${WHATSAPP_ORBITA}?text=${encodeURIComponent(mensaje)}`;
 export const LINK_CREAR = link(MENSAJE_CREAR);
 export const LINK_CONSULTA = link(MENSAJE_CONSULTA);
+
+/** Cuánta gente de un anuncio abre WhatsApp: lo que pasa después, en el chat, el píxel no lo ve. Va en todos los botones. */
+export const contarContacto = () => pixelEvento('Contact');
 
 /** El verde de la marca WhatsApp: solo en lo que abre WhatsApp. */
 export const VERDE = '#25D366';

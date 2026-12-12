@@ -117,8 +117,22 @@ export function primerosPasos(modo: 'FULL' | 'SHOWCASE', porWhatsapp = false): s
 
 export const accesoNuevo = (link: string, horas: number) =>
   `Abrí este link para elegir tu contraseña (vale ${horas} horas): ${link}`;
-export const linkDePago = (link: string) =>
-  `Para activar tu plan abrí este link: elegís Base o Avanzado y pagás con Mercado Pago. ${link}`;
+export const linkDePago = (nombre: string, link: string) =>
+  `Para activar el plan de *${nombre}* abrí este link: elegís Base o Avanzado y pagás con Mercado Pago. ${link}`;
+export const planYaActivo = (nombre: string, link: string) =>
+  `El plan de *${nombre}* ya está activo: no tenés que pagar nada más por ahora. Si querés cambiarlo, es desde tu panel, en Configuración → Suscripción: ${link}`;
+/** Una tienda que no es una prueba gratis (se creó desde la web): su pago se maneja desde el panel. */
+export const pagoDesdeElPanel = (nombre: string, link: string) =>
+  `El plan de *${nombre}* lo manejás desde tu panel, en Configuración → Suscripción: ${link}`;
+/** Contestó "No quiero pagar" al aviso del día que se terminó la prueba. */
+export const noPaga = (nombre: string, hasta: Date, pausada: boolean) =>
+  [
+    'Listo, no se te cobra nada.',
+    pausada
+      ? `*${nombre}* está en pausa, pero no se borró nada.`
+      : `*${nombre}* sigue online hasta el ${fechaCorta(hasta)} y después queda en pausa, sin que se borre nada.`,
+    'Si cambiás de idea, escribime "quiero pagar" y te mando el link.',
+  ].join(' ');
 
 export const COMO_CARGO = [
   'Entrá a tu panel, andá a Productos y tocá "Nuevo producto".',

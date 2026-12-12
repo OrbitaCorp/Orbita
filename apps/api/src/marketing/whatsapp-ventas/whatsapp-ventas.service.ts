@@ -20,6 +20,10 @@ import { MOTIVO_ESCRIBIO_EL_EQUIPO, MOTIVO_PIDIO_PERSONA, MOTIVO_SIN_RESPUESTA, 
 import { DatosInternos, HERRAMIENTAS_DE_SOCIOS, promptDeSocios } from './datos-internos';
 import type { GuardarWhatsappVentasDto } from './dto/guardar-whatsapp-ventas.dto';
 import { AltaWhatsappService, esPedidoDeAlta, type CanalDeAlta } from './alta/alta-whatsapp.service';
+import { BOTON_NO_PAGAR, BOTON_PAGAR, esBotonDePago } from './alta/pago';
+import { fechaCorta } from './alta/textos';
+import { NOMBRE_PRUEBA_VENCIDA, mensajePruebaVencida, plantillaPruebaVencida } from '../../whatsapp/plantillas';
+import { diaYHoraArgentina } from '../../common/utils/hora-argentina';
 
 // Orbi en el WhatsApp de la EMPRESA (Superadmin → Marketing → WhatsApp). El número sigue en la app WhatsApp Business
 // del celular (coexistencia): lo que el equipo escribe desde ahí llega como "eco" y calla al bot en esa charla.
@@ -206,6 +210,55 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     return { enviados };
   }
 
+  /**
+   * Cron de 5 minutos: el día que se le terminan los días gratis a quien creó su tienda por WhatsApp, UN mensaje con
+   * "Quiero pagar" y "No quiero pagar" (los avisos previos van por email). Va con plantilla porque casi siempre pasaron
+   * más de 24 h desde su último mensaje. De día (9 a 21 h): si vence de noche, sale a la mañana siguiente. La plantilla
+   * se pide a Meta apenas hay un número conectado, así está aprobada antes del primer vencimiento.
+   */
+  async avisarPruebasVencidas(ahora = new Date()): Promise<{ enviados: number; plantilla: string | null }> {
+    const nada = { enviados: 0, plantilla: null };
+    if (!this.alta) return nada;
+    const businessId = await this.negocioId();
+    const cfg = businessId ? await this.leer(businessId) : null;
+    // Con el bot apagado nadie contestaría los botones.
+    if (!businessId || !cfg?.activo || !cfg.numero || cfg.numero !== (await this.numeroConectado(businessId))) return nada;
+    const plantilla = (await this.whatsapp.estadoPlantilla(businessId, NOMBRE_PRUEBA_VENCIDA)) ?? (await this.whatsapp.asegurarPlantilla(businessId, plantillaPruebaVencida([BOTON_PAGAR, BOTON_NO_PAGAR])));
+    const r = { enviados: 0, plantilla: plantilla.estado };
+    const { hhmm } = diaYHoraArgentina(ahora);
+    if (plantilla.estado !== 'APPROVED' || hhmm < '09:00' || hhmm >= '21:00') return r;
+
+    const pendientes = await this.alta.pruebasPorAvisar(businessId, ahora);
+    if (pendientes.length === 0) return r;
+    // Si el dueño conectó ese mismo número a su tienda, el mensaje entraría a SU bandeja y le contestaría su propio Orbi.
+    const conectados = (await this.prisma.whatsappConnection.findMany({ where: { status: 'ACTIVE' }, select: { displayPhone: true } })).map((c) => c.displayPhone);
+    for (const { alta, tiendaId, vence } of pendientes) {
+      if (conectados.some((c) => mismoNumero(c ?? '', alta.waId))) continue;
+      try {
+        // Quizás acaba de pagar y la confirmación de Mercado Pago no llegó: se pregunta antes de escribirle.
+        await this.suscripciones.rescatarActivacionesPendientes(tiendaId);
+        const p = await this.suscripciones.comoPagar(tiendaId);
+        if (!p?.esPrueba || p.vence.getTime() !== vence.getTime()) continue;
+        if (!(await this.alta.tomarAviso(alta, vence))) continue;
+        const { componentes, texto } = mensajePruebaVencida({ negocio: p.nombre, hasta: fechaCorta(p.hasta) });
+        let externalId: string;
+        try {
+          externalId = await this.whatsapp.enviarPlantilla(businessId, alta.waId, NOMBRE_PRUEBA_VENCIDA, componentes);
+        } catch (e) {
+          await this.alta.soltarAviso(alta);
+          throw e;
+        }
+        r.enviados++;
+        await this.prisma.message.create({
+          data: { conversationId: alta.conversationId, sender: 'STORE', text: texto, channel: 'WHATSAPP', externalId, viaOrbi: true, deliveryStatus: 'sent' },
+        });
+      } catch (e) {
+        this.logger.warn(`Aviso de prueba vencida de ${tiendaId}: ${describeError(e)}`);
+      }
+    }
+    return r;
+  }
+
   /** Lo que muestra el super panel. Sin fila todavía, los valores por defecto (apagado). */
   async estado() {
     const businessId = await this.negocioId();
@@ -336,6 +389,9 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
   private async atenderCliente(m: MensajeEntrante, cfg: MarketingWhatsappBot): Promise<void> {
     const conv = await this.prisma.conversation.findFirst({ where: { id: m.conversationId, businessId: m.businessId }, select: { botEstado: true } });
     if (!conv) return;
+    // Los botones del aviso de "terminaron tus días gratis" se contestan siempre: aunque la charla la tenga el equipo o
+    // se haya apagado el alta, quien toca "Quiero pagar" tiene que recibir el link.
+    if (this.alta && m.texto && esBotonDePago(m.texto) && (await this.alta.atenderPago(m, this.canalDeAlta(cfg)))) return;
     if (conv.botEstado === 'DERIVADO' && !(await this.atenderDerivada(m, cfg))) return;
     if (conv.botEstado === 'PAUSADO' || conv.botEstado === 'OFF') return;
 

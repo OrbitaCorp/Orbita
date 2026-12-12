@@ -306,7 +306,15 @@ export class InternalCronController {
     } catch (e) {
       this.logger.error(`Plantilla del reporte semanal: no se pudo preparar — ${describeError(e)}`);
     }
-    return { publicaciones, moderacion, reservas, dominios, calendarios, recordatorios, plantillas, porWhatsapp, altasRecordadas, plantillaReporte };
+    // El día que se le terminan los días gratis a quien creó su tienda por WhatsApp: un mensaje con "Quiero pagar".
+    let pruebasVencidas: { enviados: number; plantilla: string | null } | undefined;
+    try {
+      pruebasVencidas = await this.whatsappVentas?.avisarPruebasVencidas();
+      if (pruebasVencidas?.enviados) this.logger.log(`Pruebas vencidas avisadas por WhatsApp: ${pruebasVencidas.enviados}`);
+    } catch (e) {
+      this.logger.error(`Aviso de pruebas vencidas por WhatsApp: no se pudo correr — ${describeError(e)}`);
+    }
+    return { publicaciones, moderacion, reservas, dominios, calendarios, recordatorios, plantillas, porWhatsapp, altasRecordadas, plantillaReporte, pruebasVencidas };
   }
 
   // Antes: @Cron('0 22 * * *')

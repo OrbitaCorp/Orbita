@@ -268,3 +268,80 @@ describe('datos internos para socios', () => {
     expect(r).toMatchObject({ ok: false });
   });
 });
+
+describe('Orbi en el WhatsApp de la empresa: el día que termina la prueba gratis', () => {
+  const VENCE = new Date('2027-01-02T12:00:00Z');
+  const DE_DIA = new Date('2027-01-02T15:00:00Z'); // 12:00 en Argentina
+
+  function preparar(o: { estado?: string | null; cfg?: Record<string, unknown>; botEstado?: string; pago?: Record<string, unknown>; conectados?: string[] } = {}) {
+    const a = armar({ cfg: o.cfg, botEstado: o.botEstado });
+    const fila = { id: 'alta-1', businessId: NEGOCIO, waId: CLIENTE, conversationId: 'conv-1' };
+    const alta = {
+      pruebasPorAvisar: jest.fn().mockResolvedValue([{ alta: fila, tiendaId: 'tienda-1', vence: VENCE }]),
+      tomarAviso: jest.fn().mockResolvedValue(true),
+      soltarAviso: jest.fn().mockResolvedValue(undefined),
+      atenderPago: jest.fn().mockResolvedValue(true),
+      atender: jest.fn().mockResolvedValue(false),
+    };
+    const suscripciones = {
+      rescatarActivacionesPendientes: jest.fn().mockResolvedValue(0),
+      comoPagar: jest.fn().mockResolvedValue({ nombre: 'Ropa Lucía', esPrueba: true, alDia: false, pausada: false, vence: VENCE, hasta: new Date('2027-01-09T12:00:00Z'), link: 'x', ...o.pago }),
+    };
+    const plantillas = {
+      estadoPlantilla: jest.fn().mockResolvedValue(o.estado === null ? null : { estado: o.estado ?? 'APPROVED', motivo: null }),
+      asegurarPlantilla: jest.fn().mockResolvedValue({ estado: 'PENDING', motivo: null }),
+      enviarPlantilla: jest.fn().mockResolvedValue('wamid-p'),
+    };
+    Object.assign(a.whatsapp, plantillas);
+    Object.assign(a.svc, { alta, suscripciones });
+    Object.assign(a.prisma.whatsappConnection, { findMany: jest.fn().mockResolvedValue((o.conectados ?? []).map((displayPhone) => ({ displayPhone }))) });
+    return { ...a, alta, plantillas };
+  }
+
+  it('manda un mensaje al número con que creó la tienda, con su nombre y hasta cuándo queda online, y lo guarda en la charla', async () => {
+    const t = preparar();
+    expect(await t.svc.avisarPruebasVencidas(DE_DIA)).toEqual({ enviados: 1, plantilla: 'APPROVED' });
+    const [negocio, numero, nombre, componentes] = t.plantillas.enviarPlantilla.mock.calls[0];
+    expect([negocio, numero, nombre]).toEqual([NEGOCIO, CLIENTE, 'orbita_prueba_vencida']);
+    expect(componentes[0].parameters.map((p: { text: string }) => p.text)).toEqual(['Ropa Lucía', '9 de enero']);
+    expect(t.prisma.message.create.mock.calls[0][0].data).toMatchObject({ conversationId: 'conv-1', externalId: 'wamid-p', viaOrbi: true });
+  });
+
+  it('la primera vez pide la plantilla a Meta y no manda nada hasta que la aprueban', async () => {
+    const t = preparar({ estado: null });
+    expect(await t.svc.avisarPruebasVencidas(DE_DIA)).toEqual({ enviados: 0, plantilla: 'PENDING' });
+    expect(t.plantillas.asegurarPlantilla.mock.calls[0][1].name).toBe('orbita_prueba_vencida');
+    expect(t.plantillas.enviarPlantilla).not.toHaveBeenCalled();
+  });
+
+  it('no le escribe a quien ya pagó, de noche, con el bot apagado, ni si ese número es el de una tienda conectada', async () => {
+    const casos = [
+      { t: preparar({ pago: { esPrueba: false, alDia: true } }), cuando: DE_DIA },
+      { t: preparar({ pago: { vence: new Date('2027-02-01T12:00:00Z') } }), cuando: DE_DIA },
+      { t: preparar(), cuando: new Date('2027-01-02T06:00:00Z') },
+      { t: preparar({ cfg: { activo: false } }), cuando: DE_DIA },
+      { t: preparar({ conectados: ['+54 9 11 5555-4444'] }), cuando: DE_DIA },
+    ];
+    for (const { t, cuando } of casos) {
+      expect((await t.svc.avisarPruebasVencidas(cuando)).enviados).toBe(0);
+      expect(t.plantillas.enviarPlantilla).not.toHaveBeenCalled();
+    }
+  });
+
+  it('si otra corrida ya lo tomó no lo repite, y si el envío falla lo suelta para reintentar', async () => {
+    const t = preparar();
+    t.alta.tomarAviso.mockResolvedValueOnce(false);
+    expect((await t.svc.avisarPruebasVencidas(DE_DIA)).enviados).toBe(0);
+    t.plantillas.enviarPlantilla.mockRejectedValueOnce(new Error('Meta caído'));
+    expect((await t.svc.avisarPruebasVencidas(DE_DIA)).enviados).toBe(0);
+    expect(t.alta.soltarAviso).toHaveBeenCalledTimes(1);
+  });
+
+  it('"Quiero pagar" se contesta aunque la charla la tenga el equipo', async () => {
+    const t = preparar({ botEstado: 'PAUSADO' });
+    await t.svc.atender([mensaje({ texto: 'Quiero pagar' })]);
+    expect(t.alta.atenderPago).toHaveBeenCalled();
+    await t.svc.atender([mensaje({ texto: '¿cómo pago?' })]);
+    expect(t.alta.atenderPago).toHaveBeenCalledTimes(1);
+  });
+});

@@ -193,7 +193,10 @@ el superadmin y el dueño entra al panel con el link.
 
 **Decisión del usuario (08/12):** los avisos de vencimiento van **por email**, no por WhatsApp, para no pagar
 plantillas. Esos emails ya existían para toda cortesía (`processLifecycleNotices`: 7, 4, 2 y 1 días antes, al vencer,
-a mitad de la gracia y al pausar). No hay plantilla de WhatsApp.
+a mitad de la gracia y al pausar).
+
+**Cambio (11/12/2026, decisión del usuario):** los emails quedan como avisos preventivos y por WhatsApp sale **un solo
+mensaje, el día que se terminan los días gratis** (punto 6).
 
 1. **Link de pago que no pide sesión ni vence:** `orbita.site/activar/{token}`. El token es el id del negocio firmado
    con HMAC (`SubscriptionsService.linkDeActivacion`); no se guarda en la base. La página
@@ -216,6 +219,20 @@ a mitad de la gracia y al pausar). No hay plantilla de WhatsApp.
      link;
    - los **primeros pasos**: cargar productos con foto, confirmar el email (ahí llegan los avisos), Apariencia y, con
      carrito, cómo cobra. Lleva el botón "Cómo cargo productos".
+
+6. **El día que termina la prueba, un WhatsApp** (`WhatsappVentasService.avisarPruebasVencidas`, cron de 5 minutos): al
+   número con que creó la tienda, con los botones "Quiero pagar" y "No quiero pagar".
+   - **"Quiero pagar"** contesta con el link de activación. **"No quiero pagar"**, que no se le cobra nada, hasta cuándo
+     queda online y que no se borra nada. Se reconocen por el texto (`alta/pago.ts`), que también entiende otras formas
+     de pedirlo ("¿cómo hago para pagar?", "se me venció la prueba"). Los botones se contestan aunque la charla la tenga
+     el equipo o el dueño tenga un producto a medio cargar.
+   - Va con la plantilla `orbita_prueba_vencida` (UTILITY). Se pide sola a Meta apenas se despliega, con el bot prendido y
+     un número conectado; hasta que la aprueben no sale nada y quedan los emails. Meta no la cobra si el dueño escribió en
+     las últimas 24 h.
+   - Sale de 9 a 21 h: si la prueba vence de noche, a la mañana siguiente. Uno por vencimiento (queda en
+     `altas_whatsapp.datos.avisoVencida`), con hasta 3 intentos si Meta falla y nunca pasados 3 días.
+   - No se manda a quien ya pagó, ni a un número que está conectado a Órbita como WhatsApp de una tienda.
+   - Si quien escribe "quiero pagar" maneja una tienda que no es una prueba, el link es el de Suscripción de su panel.
 
 **Falta probar con datos reales:** el recorrido entero en dev con un número de prueba, y un pago real con el link.
 

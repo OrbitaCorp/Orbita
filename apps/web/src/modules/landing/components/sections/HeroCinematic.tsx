@@ -15,7 +15,7 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 import { BotonVideoUnDia } from '@/modules/landing/components/v2/VideoUnDia';
-import { DIAS_GRATIS, IconoWhatsapp, LINK_CREAR, VERDE } from '@/modules/landing/components/v2/whatsappOrbita';
+import { DIAS_GRATIS, IconoWhatsapp, contarContacto, LINK_CREAR, VERDE } from '@/modules/landing/components/v2/whatsappOrbita';
 
 // Acá abajo había un carrusel de testimonios, pero eran INVENTADOS: Órbita
 // todavía no tiene clientes con citas reales para mostrar, y una landing que
@@ -142,7 +142,7 @@ export function HeroCinematic() {
                     {/* La otra puerta para crear la tienda: charlando con Orbi por WhatsApp (v2/PorWhatsapp.tsx).
                         Ocupa el lugar que tenía «Probá la demo», que pasó a ser un link debajo. */}
                     <a
-                        href={LINK_CREAR}
+                        href={LINK_CREAR} onClick={contarContacto}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="oc-ghost inline-flex w-full cursor-pointer items-center justify-center gap-2.5 rounded-xl px-6 text-[15px] font-semibold text-white/90 transition-colors duration-200 hover:bg-white/10 sm:w-auto"

@@ -449,6 +449,16 @@ describe('manejar la tienda (Orbi del panel)', () => {
     expect(t.whatsapp.responderAlNumero).toHaveBeenCalledWith('orbita', PERSONAL, 'Para activar tu plan abrí este link', expect.any(Date));
   });
 
+  it('el botón "Quiero pagar" del aviso se contesta aunque haya un producto a medio cargar', async () => {
+    const t = armar({ gestion: true });
+    await t.svc.atender([msg({ canalId: 'orbita', texto: 'quiero cargar un producto nuevo' })]);
+    t.llm.streamChat.mockClear();
+    t.ruteo.atajoDelDueno.mockResolvedValueOnce(['Para activar el plan abrí este link']);
+    await t.svc.atender([msg({ canalId: 'orbita', tipo: 'button', texto: 'Quiero pagar' })]);
+    expect(t.whatsapp.responderAlNumero).toHaveBeenLastCalledWith('orbita', PERSONAL, 'Para activar el plan abrí este link', expect.any(Date));
+    expect(t.llm.streamChat).not.toHaveBeenCalled();
+  });
+
   it('con varias tiendas, "cambiar de tienda" manda la lista para elegir', async () => {
     const t = armar({ gestion: true });
     const tiendas = [{ numeroId: 'n1', businessId: BIZ, nombre: 'Rama' }, { numeroId: 'n2', businessId: 'biz-2', nombre: 'Otra' }];

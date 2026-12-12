@@ -8,7 +8,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { OrbitaLogo } from '@/design-system/components/OrbitaLogo';
 import { Reveal, Seccion, Encabezado } from './Reveal';
-import { DIAS_GRATIS, IconoWhatsapp, LINK_CONSULTA, LINK_CREAR, VERDE } from './whatsappOrbita';
+import { DIAS_GRATIS, IconoWhatsapp, contarContacto, LINK_CONSULTA, LINK_CREAR, VERDE } from './whatsappOrbita';
 
 interface Mensaje { de: 'vos' | 'orbi'; texto: ReactNode; foto?: string; botones?: string[] }
 interface Ejemplo { titulo: string; texto: string; charla: Mensaje[] }
@@ -151,7 +151,7 @@ export function PorWhatsapp() {
 
             <Reveal className="mt-10 flex flex-col items-center text-center">
                 <a
-                    href={LINK_CREAR}
+                    href={LINK_CREAR} onClick={contarContacto}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="pw-btn inline-flex w-full max-w-[320px] cursor-pointer items-center justify-center gap-2.5 rounded-xl px-7 text-[15px] font-bold sm:w-auto"
@@ -162,7 +162,7 @@ export function PorWhatsapp() {
                 </a>
                 <p className="mt-4 text-[14px] text-slate-400">
                     {DIAS_GRATIS} días gratis, sin tarjeta. ¿Tenés dudas?{' '}
-                    <a href={LINK_CONSULTA} target="_blank" rel="noopener noreferrer"
+                    <a href={LINK_CONSULTA} onClick={contarContacto} target="_blank" rel="noopener noreferrer"
                         className="pw-link cursor-pointer text-blue-300 underline underline-offset-4 transition-colors hover:text-blue-200">
                         Preguntanos antes
                     </a>
@@ -185,7 +185,7 @@ export function WhatsappFlotante() {
 
     return (
         <a
-            href={LINK_CONSULTA}
+            href={LINK_CONSULTA} onClick={contarContacto}
             target="_blank"
             rel="noopener noreferrer"
             aria-label="Escribinos por WhatsApp"

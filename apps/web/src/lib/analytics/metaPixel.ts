@@ -34,7 +34,7 @@ const RUTAS_EXACTAS = new Set(['/', '/nosotros', '/planes', '/tiendas', '/demo',
 const PREFIJOS = ['/onboarding/']
 
 /** Eventos estándar de Meta que usa Órbita. */
-export type EventoPixel = 'Lead' | 'InitiateCheckout' | 'CompleteRegistration'
+export type EventoPixel = 'Lead' | 'InitiateCheckout' | 'CompleteRegistration' | 'Contact'
 
 type Fbq = ((...args: unknown[]) => void) & {
   callMethod?: (...args: unknown[]) => void
