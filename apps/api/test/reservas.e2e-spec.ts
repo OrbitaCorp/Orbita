@@ -3,6 +3,8 @@ import { INestApplication } from '@nestjs/common';
 import { createTestApp, closeTestApp } from './helpers/test-app';
 import { SEED_USERS, SEED_BUSINESS_SLUG } from './helpers/test-users';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { MercadopagoService } from '../src/mercadopago/mercadopago.service';
+import { ReservasSenaService } from '../src/reservas/reservas-sena.service';
 import { fechaYMinutos, instante, sumarDias } from '../src/reservas/dominio/tiempo';
 
 // El motor de reservas contra Postgres de verdad: lo que ningún mock prueba.
@@ -15,6 +17,8 @@ import { fechaYMinutos, instante, sumarDias } from '../src/reservas/dominio/tiem
 // - La restricción de exclusión de la base rechaza dos reservas pisadas
 //   aunque alguien se saltee el service.
 // - Política de cancelación, reprogramación, permisos del panel.
+// - La seña online: el aviso de Mercado Pago y la vuelta del cliente a la vez
+//   suman el pago una sola vez (Mercado Pago está simulado).
 //
 // Usa el negocio seed (zapatoslorena) y limpia todo lo que crea en afterAll.
 const PUBLICO = `/api/v1/storefront/${SEED_BUSINESS_SLUG}/reservas`;
@@ -211,6 +215,57 @@ describe('Reservas (e2e)', () => {
       expect(otraVez.status).toBe(201);
       expect(otraVez.body.estado).toBe('CANCELADA');
       await http().put(`${PANEL}/config`).set(owner()).send({ modulo: 'ALQUILERES', cancelacionHastaHoras: 0 });
+    });
+  });
+
+  describe('la seña online (Mercado Pago simulado)', () => {
+    const conSena = (datos: Record<string, unknown>) => http().put(`${PANEL}/config`).set(owner()).send({ modulo: 'ALQUILERES', ...datos });
+    let token: string;
+    let reservaId: string;
+    let conectado: jest.SpyInstance;
+
+    beforeAll(async () => {
+      const mp = app.get(MercadopagoService);
+      conectado = jest.spyOn(mp, 'getStatus').mockResolvedValue({ connected: true, mpUserId: null, mpUserName: null, scopes: [] });
+      jest.spyOn(mp, 'createReservaSenaPreference').mockResolvedValue({ initPoint: 'https://mp.invalid/pagar' });
+      jest.spyOn(mp, 'pagoDeReserva').mockResolvedValue({ estado: 'approved', monto: 3000, moneda: 'ARS' });
+      expect((await conSena({ senaMonto: 3000, senaOnline: true })).status).toBe(200);
+      const res = await http().post(`${PUBLICO}/reservar`).send({
+        modulo: 'ALQUILERES', recursoId: canchaId, fecha: sumarDias(hoy, 9), inicioMinutos: 900, clave: uuid(), cliente: { nombre: 'Seña', email: mail('sena') },
+      });
+      expect(res.status).toBe(201);
+      expect(Number(res.body.sena)).toBe(3000); // monto fijo, no porcentaje
+      token = res.body.token;
+      reservaId = res.body.id;
+    });
+    afterAll(async () => {
+      jest.restoreAllMocks();
+      await conSena({ senaMonto: 0, senaOnline: false });
+    });
+
+    it('el sitio ofrece pagarla solo con Mercado Pago conectado', async () => {
+      expect((await http().get(`${PUBLICO}/config`).query({ modulo: 'ALQUILERES' })).body.senaOnline).toBe(true);
+      expect((await http().get(`${PUBLICO}/mi/${token}`)).body.senaOnline).toBe(true);
+      const link = await http().post(`${PUBLICO}/mi/${token}/sena`).send({});
+      expect(link.body).toEqual({ url: 'https://mp.invalid/pagar', monto: 3000 });
+
+      conectado.mockResolvedValueOnce({ connected: false, mpUserId: null, mpUserName: null, scopes: [] });
+      expect((await http().post(`${PUBLICO}/mi/${token}/sena`).send({})).status).toBe(422);
+    });
+
+    it('el aviso de Mercado Pago y la vuelta del cliente a la vez suman el pago una sola vez', async () => {
+      const sena = app.get(ReservasSenaService);
+      const volver = () => http().post(`${PUBLICO}/mi/${token}/sena/confirmar`).send({ pago: '987654321' });
+      const [aviso, vuelta, otraVuelta] = await Promise.all([sena.acreditar(reservaId, '987654321'), volver(), volver()]);
+      expect(aviso).toBe(true);
+      expect([vuelta.body.acreditada, otraVuelta.body.acreditada]).toEqual([true, true]);
+      expect((await volver()).body.acreditada).toBe(true);
+      const r = await prisma.reserva.findUniqueOrThrow({ where: { id: reservaId } });
+      expect(Number(r.pagado)).toBe(3000);
+      expect(await prisma.reservaHistorial.count({ where: { reservaId, datos: { path: ['mpPaymentId'], equals: '987654321' } } })).toBe(1);
+      // Ya paga: no se ofrece ni se puede pagar de nuevo.
+      expect((await http().get(`${PUBLICO}/mi/${token}`)).body.senaOnline).toBe(false);
+      expect((await http().post(`${PUBLICO}/mi/${token}/sena`).send({})).status).toBe(409);
     });
   });
 
