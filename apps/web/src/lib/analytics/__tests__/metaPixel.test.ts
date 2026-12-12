@@ -35,7 +35,7 @@ describe('píxel de Meta', () => {
     const { pixelPageView, META_PIXEL_ID } = await import('../metaPixel')
     pixelPageView()
     expect(scripts).toEqual(['https://connect.facebook.net/en_US/fbevents.js'])
-    expect(llamadas(win)).toEqual([`init ${META_PIXEL_ID}`, 'track PageView'])
+    expect(llamadas(win)).toEqual(['set autoConfig', `init ${META_PIXEL_ID}`, 'track PageView'])
   })
 
   it('manda las conversiones del alta', async () => {
@@ -72,6 +72,6 @@ describe('píxel de Meta', () => {
     pixelPageView()
     guardarConsentimiento(false, false)
     pixelPageView()
-    expect(llamadas(win)).toEqual([expect.stringMatching(/^init /), 'track PageView', 'consent revoke'])
+    expect(llamadas(win)).toEqual(['set autoConfig', expect.stringMatching(/^init /), 'track PageView', 'consent revoke'])
   })
 })

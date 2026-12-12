@@ -24,9 +24,11 @@
 
 import { EVENTO_CAMBIO, publicidadPermitida } from '@/lib/cookies/consentimiento'
 
-// Conjunto de datos "Orbita" del Administrador de eventos de Meta. No es un
+// Píxel web "Órbita web" del Administrador de eventos de Meta. Ojo: NO es el ID de
+// la app de Meta (1634368494718041, WhatsApp), que aparece en la misma lista como
+// "Orbita" pero no recibe eventos de la web. No es un
 // secreto: viaja en cada request del píxel. Se puede pisar por env.
-export const META_PIXEL_ID = process.env.NEXT_PUBLIC_META_PIXEL_ID || '1634368494718041'
+export const META_PIXEL_ID = process.env.NEXT_PUBLIC_META_PIXEL_ID || '1148642221498820'
 
 const HOSTS_PRODUCCION = new Set(['orbita.site', 'www.orbita.site'])
 
@@ -104,6 +106,9 @@ export function pixelPageView(): void {
     if (!iniciado) {
       if (!publicidadPermitida()) return
       cargar()
+      // Sin la captura automática de Meta (clics en botones y datos de la página):
+      // solo salen los eventos de este archivo, como promete la Política de cookies.
+      window.fbq!('set', 'autoConfig', false, META_PIXEL_ID)
       window.fbq!('init', META_PIXEL_ID)
       iniciado = true
     }
