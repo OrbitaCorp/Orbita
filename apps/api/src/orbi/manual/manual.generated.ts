@@ -10,7 +10,7 @@
 import type { ManualGenerado } from './manual.types';
 
 export const MANUAL_GENERADO: ManualGenerado = {
-  "version": "092d7d305b209980",
+  "version": "eb6d0c411554b2f4",
   "temas": [
     {
       "id": "panel-y-tienda",
@@ -1072,7 +1072,7 @@ export const MANUAL_GENERADO: ManualGenerado = {
           "capitulo": "El panel de Turnos",
           "titulo": "Las secciones del panel",
           "pista": "dónde está cada cosa, el menú de la izquierda",
-          "texto": "Todo está en la barra de la izquierda, agrupado en Hoy, Negocio y Reservas, más Configuración y Avanzado.\n\n- Resumen: Cómo viene el día: los turnos, la ocupación, los huecos libres y lo que falta confirmar.\n- Agenda: Los turnos por día, semana o mes, con quién atiende cada uno. Debajo del título, la lista de espera cuando hay alguien esperando.\n- Clientes o Pacientes: Cada persona que reservó, con sus visitas, lo que gastó y su historial.\n- Servicios: Lo que se ofrece, con su duración y su precio.\n- Equipo: Quién trabaja en el negocio, su agenda, su rol y cómo cobra.\n- Espacios: Solo en los negocios que agendan por sala, cabina o equipo (no por profesional): cada espacio es una columna de la agenda.\n- Ganancias: Lo facturado y cobrado, y la liquidación de cada persona del equipo.\n- Reglas de reserva: Cuándo se puede reservar, la confirmación, la seña y las cancelaciones.\n- Recordatorios y mensajes: El recordatorio automático, el WhatsApp del negocio y los mensajes para cada turno.\n- Pagos: Las señas que faltan cobrar.\n- Configuración: Datos del negocio, Horarios, Apariencia, Dominio y Suscripción.\n\nArriba está el buscador de turnos y clientes, y la campanita con lo que necesita atención: turnos por confirmar y turnos nuevos.\n\nOjo: Todavía no guardan en el negocio: Datos del negocio, Apariencia, Dominio y Suscripción (en Configuración) y todo Avanzado. Muestran cómo van a funcionar, y al guardar el aviso dice que es una demo: lo que se cambie ahí no queda."
+          "texto": "Todo está en la barra de la izquierda, agrupado en Hoy, Negocio y Reservas, más Configuración y Avanzado.\n\n- Resumen: Cómo viene el día: los turnos, la ocupación, los huecos libres y lo que falta confirmar.\n- Agenda: Los turnos por día, semana o mes, con quién atiende cada uno. Debajo del título, la lista de espera cuando hay alguien esperando.\n- Clientes o Pacientes: Cada persona que reservó, con sus visitas, lo que gastó y su historial.\n- Servicios: Lo que se ofrece, con su duración y su precio.\n- Equipo: Quién trabaja en el negocio, su agenda, su rol y cómo cobra.\n- Espacios: Solo en los negocios que agendan por sala, cabina o equipo (no por profesional): cada espacio es una columna de la agenda.\n- Ganancias: Lo facturado y cobrado, y la liquidación de cada persona del equipo.\n- Reglas de reserva: Cuándo se puede reservar, la confirmación, la seña y las cancelaciones.\n- Recordatorios y mensajes: El recordatorio automático, el WhatsApp del negocio y los mensajes para cada turno.\n- Pagos: Las señas que faltan cobrar, y el cobro online de la seña con Mercado Pago.\n- Configuración: Datos del negocio, Horarios, Apariencia, Dominio y Suscripción.\n\nArriba está el buscador de turnos y clientes, y la campanita con lo que necesita atención: turnos por confirmar y turnos nuevos.\n\nOjo: Lo único que todavía no guarda en el negocio es Avanzado. Muestra cómo va a funcionar, y al guardar el aviso dice que es una demo: lo que se cambie ahí no queda."
         },
         {
           "id": "turnos.que-ve-cada-uno",
@@ -1170,7 +1170,7 @@ export const MANUAL_GENERADO: ManualGenerado = {
           "capitulo": "Equipo y espacios",
           "titulo": "Sumar a alguien al equipo",
           "pista": "agregar un profesional, un empleado, invitar",
-          "texto": "1. Abrí el formulario: En Equipo, tocá \"Invitar miembro\".\n2. Completá sus datos: Nombre completo y email.\n3. Elegí su rol: De eso depende qué ve cuando entra al panel; abajo se ve qué puede hacer. Si su rol atiende turnos, entra con su agenda, en los días y el horario del negocio.\n4. Invitalo: Tocá \"Enviar invitación\". Le llega un email con el acceso y una contraseña temporal, que también podés copiar. Su agenda aparece como una columna más.\n5. Ajustá su agenda y cómo cobra: Desde la pantalla que sigue, \"Agenda y pago\" abre su ficha: sus días y su horario, dónde atiende y cómo cobra (comisión, sueldo fijo, sueldo más comisión o alquiler, y cada cuánto se le liquida, que es lo que usa Ganancias). Guardalo con \"Guardar cambios\", o tocá \"Listo\" para dejarlo como entró.\n\nOjo: Entra al panel con su usuario y ve solo lo que su rol le permite. Si cambiás su rol o lo sacás del equipo, su cuenta cambia también.\n\nPara cambiar sus datos, tocá \"Editar\". \"Sacar del equipo\" lo quita y borra su agenda. La única persona que atiende no se puede sacar."
+          "texto": "1. Abrí el formulario: En Equipo, tocá \"Invitar miembro\".\n2. Completá sus datos: Nombre completo y email.\n3. Elegí su rol: De eso depende qué ve cuando entra al panel; abajo se ve qué puede hacer. Si su rol atiende turnos, entra con su agenda, en los días y el horario del negocio.\n4. Invitalo: Tocá \"Enviar invitación\". Le llega un email con el acceso y una contraseña temporal, que también podés copiar. Su agenda aparece como una columna más.\n5. Ajustá su agenda y cómo cobra: Desde la pantalla que sigue, \"Agenda y pago\" abre su ficha: sus días y su horario, dónde atiende y cómo cobra (comisión, sueldo fijo, sueldo más comisión o alquiler, y cada cuánto se le liquida, que es lo que usa Ganancias). Guardalo con \"Guardar cambios\", o tocá \"Listo\" para dejarlo como entró.\n\nOjo: Entra al panel con su usuario y ve solo lo que su rol le permite. Si cambiás su rol o lo sacás del equipo, su cuenta cambia también. El email con el que entra no se cambia desde su ficha. Las invitaciones las manda el dueño del negocio.\n\nPara cambiar sus datos, tocá \"Editar\". \"Sacar del equipo\" lo quita y borra su agenda. La única persona que atiende no se puede sacar."
         },
         {
           "id": "turnos.roles",
@@ -1234,6 +1234,27 @@ export const MANUAL_GENERADO: ManualGenerado = {
           "titulo": "Las señas por cobrar",
           "pista": "quién debe la seña, cobrar señas",
           "texto": "En Pagos están las señas de los próximos turnos que todavía no se pagaron. La fecha abre el turno y \"Registrar\" la marca como pagada.\n\nSi el negocio no pide seña, la pantalla lo dice y \"Pedir seña desde Reglas de reserva\" lleva a configurarla.\n\nDato: Para cobrarla online, en Cobro online tocá \"Conectar Mercado Pago\" y prendé Cobrar la seña online. La plata va directo a tu cuenta."
+        },
+        {
+          "id": "turnos.datos-del-negocio",
+          "capitulo": "Configuración",
+          "titulo": "Los datos del negocio, el link y el QR",
+          "pista": "cambiar el nombre, la dirección, el WhatsApp o el logo, compartir el link de reservas, QR para el mostrador",
+          "texto": "En Configuración → Datos del negocio están el nombre, la descripción, el logo, la dirección, el WhatsApp, el email y el Instagram. Es lo que se ve en tu página de reservas.\n\nPara el logo, tocá \"Subir logo\" y elegí la imagen. Los cambios quedan al tocar \"Guardar cambios\"; \"Descartar\" vuelve a lo último guardado.\n\nArriba está tu link de reservas: \"Copiar link\" lo copia para compartirlo, y \"Ver QR\" muestra el código para el mostrador, que se baja con \"Descargar PNG\".\n\nDato: Si atendés solo a domicilio, dejá la dirección vacía."
+        },
+        {
+          "id": "turnos.apariencia",
+          "capitulo": "Configuración",
+          "titulo": "Cómo se ve la página de reservas",
+          "pista": "cambiar el diseño, los colores, la letra, la foto de portada, la plantilla",
+          "texto": "En Configuración → Apariencia elegís la plantilla y, debajo, los Colores, la Tipografía, los Bordes y botones y la Portada. La vista previa muestra cada cambio antes de guardarlo.\n\nNada cambia en tu página hasta que tocás \"Guardar cambios\".\n\nDato: El nombre, la descripción y el logo no se cambian acá: salen de Datos del negocio."
+        },
+        {
+          "id": "turnos.dominio-y-suscripcion",
+          "capitulo": "Configuración",
+          "titulo": "El dominio y la suscripción",
+          "pista": "usar mi propio dominio, pagar Órbita, ver mi plan, cambiar la tarjeta",
+          "texto": "En Configuración → Dominio ves la dirección de tu página y podés conectar un dominio propio (por ejemplo, uno de NIC Argentina).\n\nEn Configuración → Suscripción ves tu plan de Órbita, cuánto vas a pagar y cómo lo pagás."
         },
         {
           "id": "turnos.horarios",

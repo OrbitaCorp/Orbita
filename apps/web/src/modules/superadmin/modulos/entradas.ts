@@ -186,6 +186,7 @@ const F01D = '2026-12-01'
 const F03D = '2026-12-03'
 const F05D = '2026-12-05'
 const F06D = '2026-12-06'
+const F11D = '2026-12-11'
 
 export const ENTRADAS: Entrada[] = [
   // ─── Transversal · la sección Módulos ───────────────────────────────────────
@@ -5284,6 +5285,106 @@ Pasadas: 390 en claro, 768 en claro, 1280 en claro, 1280 en oscuro y 390 en oscu
       'apps/web/src/lib/__tests__/mensajeDeError.test.ts:6',
       'apps/web/src/modules/turnos/datos/__tests__/ganancias.test.ts:131',
       'apps/web/src/modules/turnos/manual.ts:276',
+    ],
+  }),
+  entrada({
+    modulo: 'turnos', fecha: F11D, slug: 'configuracion-real', tipo: 'tarea', quien: 'Mateo',
+    titulo: 'Configuración de Turnos guarda de verdad: Datos del negocio, Apariencia, Dominio y Suscripción',
+    foco: 'Las cuatro pestañas que quedaban de demo ya leen y guardan en el negocio. Los datos van donde los lee el sitio, la apariencia va en la config de reservas, y Dominio y Suscripción son las pantallas reales de la tienda. En Turnos solo queda de demo Avanzado.',
+    que: `Pedido de Mateo.
+
+- **Datos del negocio:** el nombre, la descripción y el logo se guardan en la tienda del negocio; el WhatsApp, el email y el Instagram, en su contacto; la dirección, en su sucursal principal. El link y el QR son los de su subdominio.
+- **Apariencia:** la plantilla, sus ajustes y el diseño de la página simple van en \`datos.publico\` de la config de reservas, y el sitio los usa. La foto de portada se sube al storage. Lo que el sitio real no usa (tipo de página, estilo del botón, textos) no se muestra.
+- **Dominio y Suscripción:** se reusan las pantallas de la tienda, que ya eran reales. No hay una segunda versión para mantener.
+
+**Probado:** tests de lectura y guardado de los datos y la apariencia, typecheck limpio y el manual al día. No se recorrió en el navegador.
+
+**Límite:** en Dominio, el botón de soporte lleva a una sección que el panel de Turnos no tiene.`,
+    archivos: [
+      'apps/web/src/modules/turnos/datos/origen/negocioApi.ts:60',
+      'apps/web/src/modules/turnos/datos/origen/negocioApi.ts:113',
+      'apps/web/src/modules/turnos/admin/configuracion/Negocio.tsx:185',
+      'apps/web/src/modules/turnos/admin/configuracion/Apariencia.tsx:92',
+      'apps/web/src/modules/turnos/admin/configuracion/Cuenta.tsx:19',
+      'apps/web/src/modules/turnos/datos/origen/__tests__/negocioApi.test.ts:1',
+      'apps/web/src/modules/turnos/manual.ts:368',
+    ],
+  }),
+  entrada({
+    modulo: 'turnos', fecha: F11D, slug: 'cuentas-del-equipo', tipo: 'tarea', quien: 'Mateo',
+    titulo: 'Cuentas del equipo: quien se suma recibe el email y entra al panel con su usuario',
+    foco: 'Sumar a alguien con email le crea su cuenta en el negocio, con un rol propio de Turnos, y ve solo lo que ese rol le permite. Cambiar su rol o sacarlo cambia también su cuenta. Queda para decidir si lo de "ve solo lo suyo" tiene que cortarlo también la API.',
+    que: `Pedido de Mateo.
+
+- **La cuenta:** es la misma de todo Órbita (Member), con su invitación por email y su contraseña temporal, que vence a las 24 horas.
+- **El rol:** cada rol de Turnos tiene el suyo en el negocio ("Turnos · Profesional"), con los permisos de la API que necesita. Al cambiar los permisos en el panel, se actualiza.
+- **Al entrar:** el panel busca la ficha de esa persona y aplica su rol. Si no tiene ficha, no ve nada.
+- **Si algo falla:** si la invitación no sale, la persona queda en el equipo y el aviso dice por qué. Si su cuenta de Turnos ya existía, se usa esa.
+
+**Corregido al revisarlo:**
+
+- Editar la ficha de alguien con cuenta le borraba el vínculo: se lo volvía a invitar y la cuenta quedaba suelta.
+- El email con el que entra se podía editar en la ficha sin que cambiara en su cuenta. Ahora queda fijo.
+- El permiso "Configuración, sitio y suscripción" no alcanzaba para guardar los datos del negocio.
+
+**Para decidir:**
+
+- **"Solo lo suyo" lo aplica el panel, no la API.** Quien tiene permiso para ver reservas puede pedirle a la API las de todos, y también la config, que incluye cómo cobra cada persona y sus emails. No se ve en pantalla, pero alguien con conocimientos técnicos podría leerlo. Cerrarlo pide que la API conozca la ficha de cada cuenta.
+- **Solo el dueño o un administrador del negocio puede invitar.** Un rol de Turnos con permiso para manejar el equipo ve las pantallas, pero la API le rechaza la invitación.
+
+**Probado:** seis casos de las cuentas en la suite, typecheck limpio. Falta la prueba con una invitación real y en el navegador.`,
+    archivos: [
+      'apps/web/src/modules/turnos/datos/origen/cuentasApi.ts:44',
+      'apps/web/src/modules/turnos/datos/origen/cuentasApi.ts:79',
+      'apps/web/src/modules/turnos/admin/PanelTurnos.tsx:216',
+      'apps/web/src/modules/turnos/admin/PanelTurnos.tsx:699',
+      'apps/web/src/modules/turnos/admin/Equipo.tsx:222',
+      'apps/web/src/modules/turnos/admin/InvitarPersona.tsx:84',
+      'apps/web/src/modules/turnos/datos/origen/__tests__/cuentasApi.test.ts:18',
+    ],
+  }),
+  entrada({
+    modulo: 'turnos', fecha: F11D, slug: 'sena-fija-y-cobro-online', tipo: 'tarea', quien: 'Mateo',
+    titulo: 'La seña puede ser un monto fijo y se puede pagar online con Mercado Pago',
+    foco: 'El negocio elige porcentaje o monto fijo, y puede cobrar la seña online con su propia cuenta de Mercado Pago. El pago se anota solo en el turno, una sola vez aunque el aviso llegue repetido. Dos migraciones nuevas, aplicadas en dev. Falta el primer cobro real.',
+    que: `Pedido de Mateo, que decidió hacerlo dentro de Turnos.
+
+**Monto fijo.** La columna \`sena_monto\` de la config: si es mayor a 0 manda sobre el porcentaje, y nunca pasa del precio. El motor la calcula igual al reservar y al pasar a alguien de la lista de espera.
+
+**Cobro online.**
+
+- **Se activa en Pagos**, con Mercado Pago conectado. La plata va directo a la cuenta del negocio.
+- **El cliente la paga** al terminar la reserva o desde el link de su turno.
+- **Se acredita por dos caminos:** el aviso de Mercado Pago y la vuelta del cliente al sitio. El que llegue primero la suma; el otro no suma nada.
+- **Lo que se acredita** se le pregunta siempre a Mercado Pago: estado, monto y a qué reserva corresponde. No se confía en lo que viene en la URL.
+
+**Cómo quedó, para revisar:**
+
+- Pagar la seña **no confirma** un turno que el negocio confirma a mano.
+- Un turno sin seña paga **no se libera** solo.
+- Cancelar un turno **no devuelve** la seña: se devuelve a mano desde Mercado Pago.
+- Un pago en efectivo queda pendiente en Mercado Pago, y mientras tanto el botón de pagar sigue a la vista.
+
+**Corregido al revisarlo:** al volver de Mercado Pago sin pagar no aparecía ningún aviso, y un pago aprobado que todavía no se había acreditado se mostraba como rechazado.
+
+**Probado:**
+
+- **Contra Postgres de dev**, con Mercado Pago simulado: el aviso y dos vueltas del cliente a la vez suman el pago una sola vez, con la seña de monto fijo. Los 24 casos del e2e de reservas en verde.
+- **Unitarios:** pago pendiente, de otra reserva, en otra moneda, repetido y por encima del precio.
+- **Falta** un pago real con una cuenta conectada.`,
+    archivos: [
+      'apps/api/src/reservas/reservas-sena.service.ts:53',
+      'apps/api/src/reservas/reservas-sena.service.ts:74',
+      'apps/api/src/reservas/dominio/precio.ts:23',
+      'apps/api/src/mercadopago/mercadopago.service.ts:655',
+      'apps/api/src/mercadopago/mercadopago.service.ts:678',
+      'apps/api/prisma/schema.prisma:4269',
+      'apps/api/test/reservas.e2e-spec.ts:218',
+      'apps/api/test/unit/reservas-sena-online.unit-spec.ts:1',
+      'apps/web/src/modules/turnos/admin/configuracion/Pagos.tsx:176',
+      'apps/web/src/modules/turnos/admin/configuracion/Reservas.tsx:291',
+      'apps/web/src/modules/turnos/storefront/PagarSena.tsx:1',
+      'apps/web/src/modules/turnos/storefront/MiTurno.tsx:61',
     ],
   }),
 ]

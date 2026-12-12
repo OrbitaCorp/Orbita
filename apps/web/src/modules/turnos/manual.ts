@@ -39,11 +39,11 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                             { label: 'Ganancias', texto: 'Lo facturado y cobrado, y la liquidación de cada persona del equipo.' },
                             { label: 'Reglas de reserva', texto: 'Cuándo se puede reservar, la confirmación, la seña y las cancelaciones.' },
                             { label: 'Recordatorios y mensajes', texto: 'El recordatorio automático, el WhatsApp del negocio y los mensajes para cada turno.' },
-                            { label: 'Pagos', texto: 'Las señas que faltan cobrar.' },
+                            { label: 'Pagos', texto: 'Las señas que faltan cobrar, y el cobro online de la seña con Mercado Pago.' },
                             { label: 'Configuración', texto: 'Datos del negocio, Horarios, Apariencia, Dominio y Suscripción.' },
                         ] },
                         { tipo: 'parrafo', texto: 'Arriba está el buscador de turnos y clientes, y la campanita con lo que necesita atención: turnos por confirmar y turnos nuevos.' },
-                        { tipo: 'nota', variante: 'aviso', texto: 'Todavía no guardan en el negocio: Datos del negocio, Apariencia, Dominio y Suscripción (en Configuración) y todo Avanzado. Muestran cómo van a funcionar, y al guardar el aviso dice que es una demo: lo que se cambie ahí no queda.' },
+                        { tipo: 'nota', variante: 'aviso', texto: 'Lo único que todavía no guarda en el negocio es Avanzado. Muestra cómo va a funcionar, y al guardar el aviso dice que es una demo: lo que se cambie ahí no queda.' },
                     ],
                 },
                 {
@@ -230,7 +230,7 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                             { titulo: 'Invitalo', texto: 'Tocá [[Enviar invitación]]. Le llega un email con el acceso y una contraseña temporal, que también podés copiar. Su agenda aparece como una columna más.' },
                             { titulo: 'Ajustá su agenda y cómo cobra', texto: 'Desde la pantalla que sigue, [[Agenda y pago]] abre su ficha: sus días y su horario, dónde atiende y cómo cobra (comisión, sueldo fijo, sueldo más comisión o alquiler, y cada cuánto se le liquida, que es lo que usa Ganancias). Guardalo con [[Guardar cambios]], o tocá [[Listo]] para dejarlo como entró.' },
                         ] },
-                        { tipo: 'nota', variante: 'aviso', texto: 'Entra al panel con su usuario y ve solo lo que su rol le permite. Si cambiás su rol o lo sacás del equipo, su cuenta cambia también.' },
+                        { tipo: 'nota', variante: 'aviso', texto: 'Entra al panel con su usuario y ve solo lo que su rol le permite. Si cambiás su rol o lo sacás del equipo, su cuenta cambia también. El email con el que entra no se cambia desde su ficha. Las invitaciones las manda el dueño del negocio.' },
                         { tipo: 'parrafo', texto: 'Para cambiar sus datos, tocá [[Editar]]. [[Sacar del equipo]] lo quita y borra su agenda. La única persona que atiende no se puede sacar.' },
                     ],
                 },
@@ -366,8 +366,35 @@ export const MANUAL_TURNOS: ManualDeModulo = {
         },
         {
             id: 'configuracion', titulo: 'Configuración',
-            resumen: 'El horario del negocio, los días especiales y las vacaciones.',
+            resumen: 'Los datos del negocio, el horario, cómo se ve la página, el dominio y la suscripción.',
             temas: [
+                {
+                    id: 'datos-del-negocio', titulo: 'Los datos del negocio, el link y el QR',
+                    pista: 'cambiar el nombre, la dirección, el WhatsApp o el logo, compartir el link de reservas, QR para el mostrador',
+                    bloques: [
+                        { tipo: 'parrafo', texto: 'En Configuración → Datos del negocio están el nombre, la descripción, el logo, la dirección, el WhatsApp, el email y el Instagram. Es lo que se ve en tu página de reservas.' },
+                        { tipo: 'parrafo', texto: 'Para el logo, tocá [[Subir logo]] y elegí la imagen. Los cambios quedan al tocar [[Guardar cambios]]; [[Descartar]] vuelve a lo último guardado.' },
+                        { tipo: 'parrafo', texto: 'Arriba está **tu link de reservas**: [[Copiar link]] lo copia para compartirlo, y [[Ver QR]] muestra el código para el mostrador, que se baja con [[Descargar PNG]].' },
+                        { tipo: 'nota', variante: 'dato', texto: 'Si atendés solo a domicilio, dejá la dirección vacía.' },
+                    ],
+                },
+                {
+                    id: 'apariencia', titulo: 'Cómo se ve la página de reservas',
+                    pista: 'cambiar el diseño, los colores, la letra, la foto de portada, la plantilla',
+                    bloques: [
+                        { tipo: 'parrafo', texto: 'En Configuración → Apariencia elegís la plantilla y, debajo, los **Colores**, la **Tipografía**, los **Bordes y botones** y la **Portada**. La vista previa muestra cada cambio antes de guardarlo.' },
+                        { tipo: 'parrafo', texto: 'Nada cambia en tu página hasta que tocás [[Guardar cambios]].' },
+                        { tipo: 'nota', variante: 'dato', texto: 'El nombre, la descripción y el logo no se cambian acá: salen de Datos del negocio.' },
+                    ],
+                },
+                {
+                    id: 'dominio-y-suscripcion', titulo: 'El dominio y la suscripción',
+                    pista: 'usar mi propio dominio, pagar Órbita, ver mi plan, cambiar la tarjeta',
+                    bloques: [
+                        { tipo: 'parrafo', texto: 'En Configuración → Dominio ves la dirección de tu página y podés conectar un dominio propio (por ejemplo, uno de NIC Argentina).' },
+                        { tipo: 'parrafo', texto: 'En Configuración → Suscripción ves tu plan de Órbita, cuánto vas a pagar y cómo lo pagás.' },
+                    ],
+                },
                 {
                     id: 'horarios', titulo: 'El horario de atención',
                     pista: 'cambiar el horario, qué días abro, horario de mañana y tarde',

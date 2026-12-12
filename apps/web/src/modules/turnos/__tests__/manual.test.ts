@@ -36,11 +36,11 @@ describe('manual de Turnos', () => {
     expect(ids).toEqual(expect.arrayContaining([
       'turnos.resumen', 'turnos.dar-un-turno', 'turnos.mover-o-cancelar', 'turnos.lista-de-espera', 'turnos.unir-fichas',
       'turnos.crear-servicio', 'turnos.sumar-persona', 'turnos.roles', 'turnos.liquidar', 'turnos.reglas',
-      'turnos.recordatorio-automatico', 'turnos.senas', 'turnos.horarios', 'turnos.dias-especiales',
+      'turnos.recordatorio-automatico', 'turnos.senas', 'turnos.datos-del-negocio', 'turnos.apariencia', 'turnos.dominio-y-suscripcion', 'turnos.horarios', 'turnos.dias-especiales',
       'turnos.reservar-desde-el-sitio', 'turnos.cambiar-o-cancelar-desde-el-sitio', 'turnos.mis-turnos',
     ]))
     // Lo que todavía no guarda se dice: Orbi no puede prometerlo.
-    expect(m.temas.find(t => t.id === 'turnos.secciones')?.texto).toMatch(/Todavía no guardan/)
+    expect(m.temas.find(t => t.id === 'turnos.secciones')?.texto).toMatch(/todavía no guarda en el negocio es Avanzado/)
     expect(m.temas.find(t => t.id === 'turnos.sumar-persona')?.texto).toMatch(/Entra al panel con su usuario/)
   })
 })
