@@ -7,11 +7,15 @@
 //     preferencias del navegador. Siempre activas, no se pueden apagar.
 //   - Estadísticas: el contador de visitas de la tienda (una marca en la
 //     pestaña y un registro anónimo en el servidor: tienda, dominio, ruta y
-//     hora; sin IP ni identificador). Es lo único opcional que hay hoy.
+//     hora; sin IP ni identificador). Solo en las tiendas.
+//   - Publicidad: el píxel de Meta de orbita.site (lib/analytics/metaPixel.ts),
+//     que mide qué trae cada anuncio. Solo en orbita.site, nunca en las tiendas.
+//     Se guarda aparte (`publicidad`) para no volver a preguntarle a todos los
+//     visitantes de todas las tiendas: un consentimiento viejo sin el campo
+//     sigue valiendo para las tiendas, y orbita.site vuelve a mostrar el aviso.
 //
-// Mientras el visitante no eligió, las estadísticas cuentan (el contador no
-// usa cookies ni datos personales); si elige "Solo necesarias", esa visita y
-// las siguientes de ese navegador ya no se cuentan.
+// Mientras el visitante no eligió, las dos están activas; si elige "Solo
+// necesarias", esa visita y las siguientes de ese navegador ya no se cuentan.
 //
 // Subir VERSION cuando cambie qué se usa o para qué: obliga a volver a preguntar.
 
@@ -21,7 +25,7 @@ const VERSION = 1
 export const EVENTO_CAMBIO = 'orbita:cookies-cambio'
 export const EVENTO_ABRIR = 'orbita:cookies-abrir'
 
-export type Consentimiento = { estadisticas: boolean; version: number; fecha: string }
+export type Consentimiento = { estadisticas: boolean; publicidad?: boolean; version: number; fecha: string }
 
 export function leerConsentimiento(): Consentimiento | null {
   try {
@@ -29,14 +33,25 @@ export function leerConsentimiento(): Consentimiento | null {
     if (!crudo) return null
     const c = JSON.parse(crudo) as Partial<Consentimiento>
     if (c.version !== VERSION || typeof c.estadisticas !== 'boolean') return null
-    return { estadisticas: c.estadisticas, version: VERSION, fecha: c.fecha ?? '' }
+    const publicidad = typeof c.publicidad === 'boolean' ? { publicidad: c.publicidad } : {}
+    return { estadisticas: c.estadisticas, ...publicidad, version: VERSION, fecha: c.fecha ?? '' }
   } catch {
     return null
   }
 }
 
-export function guardarConsentimiento(estadisticas: boolean): Consentimiento {
-  const c: Consentimiento = { estadisticas, version: VERSION, fecha: new Date().toISOString() }
+/**
+ * `publicidad` solo lo pasa el aviso de orbita.site; si no viene, se conserva
+ * lo que ya había elegido (el aviso de una tienda no lo pregunta).
+ */
+export function guardarConsentimiento(estadisticas: boolean, publicidad?: boolean): Consentimiento {
+  const previa = publicidad === undefined ? leerConsentimiento()?.publicidad : publicidad
+  const c: Consentimiento = {
+    estadisticas,
+    ...(previa === undefined ? {} : { publicidad: previa }),
+    version: VERSION,
+    fecha: new Date().toISOString(),
+  }
   try {
     localStorage.setItem(CLAVE, JSON.stringify(c))
   } catch {
@@ -49,6 +64,11 @@ export function guardarConsentimiento(estadisticas: boolean): Consentimiento {
 /** ¿Se puede contar la visita? Sí, salvo que haya elegido "Solo necesarias". */
 export function estadisticasPermitidas(): boolean {
   return leerConsentimiento()?.estadisticas ?? true
+}
+
+/** ¿Puede correr el píxel de Meta? Sí, salvo que haya elegido "Solo necesarias" en orbita.site. */
+export function publicidadPermitida(): boolean {
+  return leerConsentimiento()?.publicidad ?? true
 }
 
 /** Vuelve a mostrar el banner (enlace "Preferencias de cookies" del pie). */

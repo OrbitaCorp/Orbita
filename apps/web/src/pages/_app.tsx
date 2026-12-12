@@ -26,6 +26,7 @@ import { TEMA_SCRIPT } from '@/lib/csp'
 import { iniciarDemo } from '@/lib/demo'
 import { BannerCookies } from '@/components/shared/BannerCookies'
 import { EVENTO_CAMBIO, estadisticasPermitidas } from '@/lib/cookies/consentimiento'
+import { pixelPageView } from '@/lib/analytics/metaPixel'
 
 const queryClient = new QueryClient()
 iniciarDemo(queryClient)
@@ -169,6 +170,14 @@ export default function App({ Component, pageProps }: AppProps) {
     }
     registrar()
   }, [isStorefront, router.query.slug])
+
+  // Píxel de Meta: cuenta la página al entrar y en cada navegación. Él decide
+  // si corre (solo orbita.site, solo landing y alta, y salvo "Solo necesarias").
+  useEffect(() => {
+    pixelPageView()
+    router.events.on('routeChangeComplete', pixelPageView)
+    return () => router.events.off('routeChangeComplete', pixelPageView)
+  }, [router.events])
 
   // Aviso de cookies: en toda tienda en funcionamiento y en las páginas públicas
   // de orbita.site (ver PAGINAS_PUBLICAS_ORBITA).

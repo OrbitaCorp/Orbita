@@ -17,7 +17,8 @@ function coincide(f: Fila, where: Record<string, unknown>): boolean {
   return Object.entries(where).every(([k, v]) => {
     const actual = (f as unknown as Record<string, unknown>)[k];
     if (v && typeof v === 'object' && !(v instanceof Date)) {
-      const cond = v as { not?: unknown; gte?: Date; lte?: Date };
+      const cond = v as { not?: unknown; gte?: Date; lte?: Date; in?: unknown[] };
+      if (cond.in) return cond.in.includes(actual);
       if ('not' in cond) return actual !== cond.not;
       if (cond.gte || cond.lte) {
         return actual instanceof Date && (!cond.gte || actual >= cond.gte) && (!cond.lte || actual <= cond.lte);
@@ -68,7 +69,8 @@ function armar(o: { iaResponde?: string; iaDuda?: string; iaFalla?: boolean; ema
     crearNegocioDePrueba: o.crearFalla
       ? jest.fn().mockRejectedValue(new Error('subdominio tomado'))
       : jest.fn().mockResolvedValue({ businessId: 'tienda-1', memberId: 'miembro-1', subdomain: 'ropalucia', vence }),
-    linkDeActivacion: jest.fn((id: string) => `https://orbita.site/activar/tok-${id}`),
+    comoPagar: jest.fn(async (id: string) => ({ nombre: 'Ropa Lucía', esPrueba: true, alDia: false, pausada: false, vence, hasta: new Date(vence.getTime() + 7 * 86_400_000), link: `https://orbita.site/activar/tok-${id}` })),
+    pruebasVencidas: jest.fn().mockResolvedValue([]),
   };
   const onboarding = {
     suggestSubdomains: jest.fn().mockResolvedValue(['ropalucia']),
@@ -448,6 +450,60 @@ describe('Alta por WhatsApp: frenos', () => {
     await a.escribe('Acepto', BOTON.ACEPTO);
     expect(await a.escribe('Hola, ¿cómo pago el plan? quiero pagar')).toBe(true);
     expect(a.ultimo()).toContain('https://orbita.site/activar/tok-tienda-1');
+  });
+
+  it('"No quiero pagar" no manda el link: dice que no se cobra nada y hasta cuándo queda online', async () => {
+    const a = armar();
+    await hastaTerminos(a);
+    await a.escribe('Acepto', BOTON.ACEPTO);
+    expect(await a.escribe('No quiero pagar')).toBe(true);
+    expect(a.ultimo()).toContain('no se te cobra nada');
+    expect(a.ultimo()).toContain('9 de enero');
+    expect(a.ultimo()).not.toContain('activar/');
+  });
+
+  it('el dueño que maneja otra tienda: el botón paga la que creó por WhatsApp, y una tienda de la web va al panel', async () => {
+    const a = armar();
+    await hastaTerminos(a);
+    await a.escribe('Acepto', BOTON.ACEPTO);
+    const deLaWeb = { nombre: 'Otra', esPrueba: false, alDia: false, pausada: false, vence: a.vence, hasta: a.vence, link: 'https://otra.orbita.site/admin' };
+    const dePrueba = { ...deLaWeb, nombre: 'Ropa Lucía', esPrueba: true, link: 'https://orbita.site/activar/tok-tienda-1' };
+    a.suscripciones.comoPagar.mockImplementation(async (id: string) => (id === 'tienda-1' ? dePrueba : deLaWeb) as never);
+    expect((await a.svc.atajoDelDueno(EMPRESA, 'otra', NUMERO, { texto: 'Quiero pagar' }))?.[0]).toContain('activar/tok-tienda-1');
+    expect((await a.svc.atajoDelDueno(EMPRESA, 'otra', '5491100000000', { texto: '¿cómo hago para pagar?' }))?.[0]).toContain('https://otra.orbita.site/admin');
+    expect(await a.svc.atajoDelDueno(EMPRESA, 'otra', '5491100000000', { texto: 'qué pedidos están pendientes de pago' })).toBeNull();
+  });
+
+  it('el aviso de prueba vencida se toma una sola vez por vencimiento, y si falla el envío se reintenta hasta 3 veces', async () => {
+    const a = armar();
+    await hastaTerminos(a);
+    await a.escribe('Acepto', BOTON.ACEPTO);
+    const vence = new Date('2027-01-02T12:00:00Z');
+    a.suscripciones.pruebasVencidas.mockResolvedValue([{ businessId: 'tienda-1', vence }, { businessId: 'de-otro-lado', vence }]);
+    const pendientes = () => a.svc.pruebasPorAvisar(EMPRESA, new Date('2027-01-02T13:00:00Z'));
+    for (let i = 0; i < 3; i++) {
+      const [p, ...resto] = await pendientes();
+      expect(resto).toEqual([]);
+      expect(await a.svc.tomarAviso(p.alta, vence)).toBe(true);
+      expect(await pendientes()).toEqual([]);
+      if (i < 2) await a.svc.soltarAviso(p.alta);
+    }
+    await a.svc.soltarAviso(a.filas[0] as never);
+    expect(await pendientes()).toEqual([]);
+    // Si se extiende la prueba, el vencimiento nuevo se avisa de nuevo.
+    a.suscripciones.pruebasVencidas.mockResolvedValue([{ businessId: 'tienda-1', vence: new Date('2027-02-01T12:00:00Z') }]);
+    expect(await pendientes()).toHaveLength(1);
+  });
+
+  it('dos corridas a la vez: una sola toma el aviso', async () => {
+    const a = armar();
+    await hastaTerminos(a);
+    await a.escribe('Acepto', BOTON.ACEPTO);
+    const vence = new Date('2027-01-02T12:00:00Z');
+    a.suscripciones.pruebasVencidas.mockResolvedValue([{ businessId: 'tienda-1', vence }]);
+    const [uno] = await a.svc.pruebasPorAvisar(EMPRESA, vence);
+    a.filas[0].updatedAt = new Date(Date.now() + 1000); // la otra corrida ya la tomó
+    expect(await a.svc.tomarAviso(uno.alta, vence)).toBe(false);
   });
 
   it('los botones del menú de ventas nunca los toma el alta', async () => {

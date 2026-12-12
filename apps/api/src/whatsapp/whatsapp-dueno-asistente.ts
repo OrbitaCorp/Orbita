@@ -191,6 +191,10 @@ export class WhatsappAsistenteDelDuenoService {
       return;
     }
 
+    // Un botón de una plantilla ("Quiero pagar" del aviso de prueba vencida) llega como texto: se mira antes del armado,
+    // que con un producto a medio cargar lo tomaría como parte del producto.
+    if (ultimo.tipo === 'button' && (await this.atenderAtajo(c, ultimo, ultimo.texto))) return;
+
     // 9. Fotos, un producto a medio armar, sus botones o "cargar producto": el armado del producto nuevo.
     const borradorActivo = borradorVigente(actual.borrador);
     const armando =
@@ -227,13 +231,7 @@ export class WhatsappAsistenteDelDuenoService {
       return;
     }
     // Por el número de Órbita, pagar el plan y el acceso al panel los resuelve la empresa (alta por WhatsApp).
-    if (c.canalId !== c.businessId && this.ruteo) {
-      const atajo = await this.ruteo.atajoDelDueno(c.businessId, c.numero.waId, { texto, ...(ultimo.opcionId ? { opcionId: ultimo.opcionId } : {}) });
-      if (atajo) {
-        for (const t of atajo) await this.contestar(c, t);
-        return;
-      }
-    }
+    if (await this.atenderAtajo(c, ultimo, texto)) return;
     if (ultimo.externalId) await this.whatsapp.mostrarEscribiendo(c.canalId, ultimo.externalId);
     const historial = await this.historial(c.businessId, c.numero.id);
     while (historial.length > 0 && historial[historial.length - 1].role === 'user') historial.pop(); // lo de ahora va en `mensaje`
@@ -241,6 +239,15 @@ export class WhatsappAsistenteDelDuenoService {
     if (turno.texto) await this.contestar(c, turno.texto);
     for (const p of turno.propuestas) await this.enviarPropuesta(c, p);
     if (!turno.texto && turno.propuestas.length === 0) await this.contestar(c, 'No logré entenderte. ¿Me lo decís de otra forma?');
+  }
+
+  /** Lo que resuelve la empresa y no la tienda (solo por el número de Órbita). Devuelve si lo contestó. */
+  private async atenderAtajo(c: Charla, ultimo: Entrante, texto: string): Promise<boolean> {
+    if (c.canalId === c.businessId || !this.ruteo) return false;
+    const atajo = await this.ruteo.atajoDelDueno(c.businessId, c.numero.waId, { texto, ...(ultimo.opcionId ? { opcionId: ultimo.opcionId } : {}) });
+    if (!atajo) return false;
+    for (const t of atajo) await this.contestar(c, t);
+    return true;
   }
 
   /** Cada cambio que propuso Orbi, con "Confirmar" y "Cancelar". El botón lleva solo el id: lo que se aplica vive en el servidor. */

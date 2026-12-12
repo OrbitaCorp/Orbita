@@ -240,6 +240,7 @@ export function esSi(texto: string): boolean {
 
 export const PREGUNTAS_DE_LA_WEB: { q: string; a: string }[] = [
   { q: '¿Necesito saber de tecnología?', a: 'No. Elegís tu rubro, cargás tus productos o servicios y tu tienda queda publicada. No hay nada que instalar ni servidores que configurar.' },
+  { q: '¿Puedo crear mi tienda por WhatsApp?', a: 'Sí. Le escribís a Orbi, te hace unas pocas preguntas y te deja la tienda online. Tenés 25 días gratis, sin tarjeta, y antes de que terminen te avisamos por mail cómo seguir. Después podés cargar productos, cambiar precios y consultar tus ventas desde el mismo chat, o entrar al panel cuando quieras.' },
   { q: '¿Órbita se queda con una parte de mis ventas?', a: 'No. La comisión por venta es 0%: cobrás vos, en tu cuenta de Mercado Pago. Lo único que pagás es la suscripción del panel.' },
   { q: '¿Puedo usar mi propio dominio?', a: 'Sí. Podés conectar un dominio que ya tengas, sin importar dónde lo hayas comprado, o comprar uno nuevo desde el panel y queda vinculado solo.' },
   { q: '¿Y si doy turnos o tengo un gimnasio?', a: 'Hoy Órbita resuelve tiendas con productos y stock. Turnos y agenda (gimnasios incluido) es lo próximo que llega: cuando esté, tu cuenta lo va a tener sin que migres nada.' },

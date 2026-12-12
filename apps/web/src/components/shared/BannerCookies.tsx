@@ -4,9 +4,10 @@
 //
 // Qué se pregunta y qué significa cada opción: lib/cookies/consentimiento.ts.
 // En una tienda hay algo opcional (las estadísticas de visitas), así que ofrece
-// "Aceptar", "Solo necesarias" y "Personalizar". En orbita.site no hay nada
-// opcional que apagar (no usa cookies de estadísticas ni de publicidad), así que
-// solo informa y pide "Aceptar".
+// "Aceptar", "Solo necesarias" y "Personalizar". En orbita.site lo opcional es
+// el píxel de Meta (lib/analytics/metaPixel.ts), que corre mientras no se elija
+// "Solo necesarias": ofrece "Aceptar" y "Solo necesarias". A quien ya había
+// aceptado el aviso viejo (sin píxel) se le vuelve a mostrar.
 //
 // No es un muro: no bloquea la página ni le roba el foco a nadie; aparece un
 // instante después de cargar y se puede ignorar. Con "reducir movimiento"
@@ -39,10 +40,11 @@ export function BannerCookies({ variante, hrefPolitica }: Props) {
     // Adentro de la vista previa del panel (Apariencia) no se pregunta nada.
     if (esPreview()) return
     const guardado = leerConsentimiento()
-    if (guardado) { setEstadisticas(guardado.estadisticas); return }
+    // En orbita.site, un "Aceptar" de antes del píxel no cuenta como elección sobre él.
+    if (guardado && (conDetalle || guardado.publicidad !== undefined)) { setEstadisticas(guardado.estadisticas); return }
     const t = window.setTimeout(() => setAbierto(true), reducido() ? 0 : DEMORA_MS)
     return () => window.clearTimeout(t)
-  }, [])
+  }, [conDetalle])
 
   // "Preferencias de cookies" del pie: vuelve a mostrar el aviso, ya abierto en el detalle.
   useEffect(() => {
@@ -65,7 +67,10 @@ export function BannerCookies({ variante, hrefPolitica }: Props) {
   }, [])
 
   const decidir = (conEstadisticas: boolean) => {
-    guardarConsentimiento(conEstadisticas)
+    // El aviso de una tienda no pregunta por publicidad (se conserva lo que haya);
+    // el de orbita.site decide las dos cosas juntas.
+    if (conDetalle) guardarConsentimiento(conEstadisticas)
+    else guardarConsentimiento(conEstadisticas, conEstadisticas)
     cerrar()
   }
 
@@ -87,7 +92,7 @@ export function BannerCookies({ variante, hrefPolitica }: Props) {
       <p className="ckb-texto">
         {conDetalle
           ? 'Usamos cookies necesarias para que la tienda funcione (tu sesión y tu carrito) y, si nos dejás, contamos las visitas de forma anónima para mejorarla.'
-          : 'Usamos cookies necesarias para que el sitio funcione y recordar tus preferencias. No usamos cookies de publicidad ni te seguimos por otros sitios.'}
+          : 'Usamos cookies necesarias para que el sitio funcione y el píxel de Meta para saber qué nos traen nuestros anuncios en Instagram y Facebook. Si no querés que lo usemos, elegí "Solo necesarias".'}
       </p>
 
       {conDetalle && (
@@ -123,13 +128,9 @@ export function BannerCookies({ variante, hrefPolitica }: Props) {
         <button ref={primerBoton} type="button" className="ckb-btn ckb-btn--principal" onClick={() => decidir(conDetalle && detalle ? estadisticas : true)}>
           {conDetalle && detalle ? 'Guardar elección' : 'Aceptar'}
         </button>
-        {conDetalle ? (
-          <button type="button" className="ckb-btn ckb-btn--suave" onClick={() => decidir(detalle ? true : false)}>
-            {detalle ? 'Aceptar todo' : 'Solo necesarias'}
-          </button>
-        ) : (
-          <a className="ckb-btn ckb-btn--suave" href={hrefPolitica}>Ver política</a>
-        )}
+        <button type="button" className="ckb-btn ckb-btn--suave" onClick={() => decidir(conDetalle && detalle ? true : false)}>
+          {conDetalle && detalle ? 'Aceptar todo' : 'Solo necesarias'}
+        </button>
       </div>
 
       <div className="ckb-pie">
@@ -138,7 +139,7 @@ export function BannerCookies({ variante, hrefPolitica }: Props) {
             Personalizar <ChevronDown size={13} strokeWidth={2.2} className={detalle ? 'girada' : ''} />
           </button>
         )}
-        {conDetalle && <a className="ckb-link" href={hrefPolitica}>Política de cookies</a>}
+        <a className="ckb-link" href={hrefPolitica}>Política de cookies</a>
       </div>
     </div>
   )

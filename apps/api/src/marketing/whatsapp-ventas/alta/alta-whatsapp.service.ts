@@ -15,6 +15,7 @@ import * as T from './textos';
 import {
   RUBROS_COMUNES, RUBRO_OTRO, aSubdominio, nombreDeRubro, nombrePermitido, normalizar, promptDeRubros, rubrosDeRespuesta, rubrosPorPalabras,
 } from './rubros';
+import { esBotonDePago, esNoQuierePagar, esPedidoDePago } from './pago';
 
 // Crear una tienda charlando con Orbi en el WhatsApp de la empresa (docs/producto/ALTA-POR-WHATSAPP.md, Etapa 1).
 //
@@ -55,6 +56,8 @@ interface Datos {
   recordada?: boolean;
   /** Dudas que interpretó la IA en esta alta (tope MAX_DUDAS, por costo). */
   dudas?: number;
+  /** El aviso del día que venció la prueba: de qué vencimiento es (si se extiende la prueba, vuelve a avisar), si salió y los intentos. */
+  avisoVencida?: { vence: string; enviado: boolean; intentos: number };
 }
 
 export const BOTON = {
@@ -87,15 +90,17 @@ const ESPERA_IA_MS = 15_000;
 const RECORDAR_DESDE_MS = 20 * 3_600_000;
 const RECORDAR_HASTA_MS = 23 * 3_600_000;
 
+/** Hasta cuándo sale el aviso de "terminaron tus días gratis": si en 3 días no se pudo mandar, ya están los emails. */
+const AVISAR_VENCIDA_HASTA_MS = 3 * DIA_MS;
+const MAX_INTENTOS_DE_AVISO = 3;
+
 const PALABRAS_CANCELAR = ['cancelar', 'cancela', 'salir', 'no quiero', 'chau', 'dejalo', 'basta'];
 const PEDIDOS_DE_ALTA = ['crear mi tienda', 'crear una tienda', 'crear tienda', 'abrir mi tienda', 'armar mi tienda', 'quiero mi tienda', 'quiero una tienda', 'crear mi cuenta', 'crear cuenta', 'registrarme', 'darme de alta'];
 const PEDIDOS_DE_ACCESO = ['link del panel', 'entrar al panel', 'entrar a mi panel', 'contrasena', 'no puedo entrar', 'clave'];
-const PEDIDOS_DE_PAGO = ['quiero pagar', 'activar mi plan', 'activar el plan', 'link de pago', 'como pago', 'pagar el plan', 'cuanto debo', 'pagar la suscripcion'];
 
 const esCancelar = (t: string) => PALABRAS_CANCELAR.includes(normalizar(t).replace(/[¿?¡!.]/g, '').trim());
 export const esPedidoDeAlta = (t: string) => PEDIDOS_DE_ALTA.some((p) => normalizar(t).includes(p));
 const esPedidoDeAcceso = (t: string) => PEDIDOS_DE_ACCESO.some((p) => normalizar(t).includes(p));
-const esPedidoDePago = (t: string) => PEDIDOS_DE_PAGO.some((p) => normalizar(t).includes(p));
 const esSi = (t: string) => /^(si|sii+|dale|ok|okey|de una|listo|bueno|perfecto|empezar|arranquemos|vamos)\b/.test(normalizar(t).trim());
 const esAcepto = (t: string) => /^(acepto|si acepto|si|dale|ok)\b/.test(normalizar(t).trim());
 /**
@@ -177,7 +182,7 @@ export class AltaWhatsappService {
         await this.enviarVarios(m, canal, T.COMO_CARGO);
         return true;
       }
-      if (m.texto && esPedidoDePago(m.texto)) return this.mandarLinkDePago(m, canal);
+      if (await this.atenderPago(m, canal)) return true;
       if (m.texto && esPedidoDeAcceso(m.texto)) return this.reenviarAcceso(m, canal);
       if (m.opcionId?.startsWith('ALTA_')) {
         // Un botón de un alta vieja (cancelada o abandonada): se arranca de nuevo.
@@ -640,7 +645,8 @@ export class AltaWhatsappService {
   async atajoDelDueno(empresaId: string, tiendaId: string, waId: string, e: { texto?: string; opcionId?: string }): Promise<string[] | null> {
     if (e.opcionId === BOTON.COMO_CARGO) return T.COMO_CARGO_POR_WHATSAPP;
     if (!e.texto) return null;
-    if (esPedidoDePago(e.texto)) return [T.linkDePago(this.suscripciones.linkDeActivacion(tiendaId))];
+    const pago = await this.respuestaDePago(empresaId, waId, e.texto, tiendaId);
+    if (pago) return [pago];
     if (!esPedidoDeAcceso(e.texto)) return null;
     const creada = await this.prisma.altaWhatsapp.findFirst({ where: { businessId: empresaId, waId, tiendaId, estado: 'CREADA' }, select: { id: true } });
     if (!creada) return null;
@@ -654,12 +660,78 @@ export class AltaWhatsappService {
     return [T.accesoNuevo(this.linkDeAcceso(email, code), HORAS_ACCESO)];
   }
 
-  /** "Quiero pagar": el link de /activar de su tienda (elige Base o Avanzado y paga). Sin plantilla: contesta a su mensaje. */
-  private async mandarLinkDePago(m: MensajeEntrante, canal: CanalDeAlta): Promise<boolean> {
-    const creada = await this.tiendaDelNumero(m);
-    if (!creada?.tiendaId) return false;
-    await canal.texto(m, T.linkDePago(this.suscripciones.linkDeActivacion(creada.tiendaId)));
+  /**
+   * "Quiero pagar" / "No quiero pagar" (los botones del aviso del día que venció la prueba, o escrito): contesta con el
+   * link de pago o con qué pasa si no paga. Solo a quien creó una tienda con este número; a los demás, false. Sin
+   * plantilla ni costo: es la respuesta a su mensaje.
+   */
+  async atenderPago(m: MensajeEntrante, canal: CanalDeAlta): Promise<boolean> {
+    const respuesta = m.texto ? await this.respuestaDePago(m.businessId, m.waId, m.texto) : null;
+    if (!respuesta) return false;
+    await canal.texto(m, respuesta);
     return true;
+  }
+
+  /** Lo que se contesta, o null si no habla de pagar el plan. `tiendaId`: la tienda que el dueño está manejando, si se sabe. */
+  private async respuestaDePago(empresaId: string, waId: string, texto: string, tiendaId?: string): Promise<string | null> {
+    const noPaga = esNoQuierePagar(texto);
+    if (!noPaga && !esPedidoDePago(texto)) return null;
+    const creada = await this.prisma.altaWhatsapp.findFirst({
+      where: { businessId: empresaId, waId, estado: 'CREADA', tiendaId: { not: null } },
+      orderBy: { creadaAt: 'desc' },
+    });
+    // Puede manejar varias tiendas: los botones hablan de la que creó por WhatsApp; lo escrito, de la que está manejando.
+    const ids = (esBotonDePago(texto) ? [creada?.tiendaId, tiendaId] : [tiendaId, creada?.tiendaId]).filter((x): x is string => !!x);
+    const opciones = [];
+    for (const id of new Set(ids)) {
+      const p = await this.suscripciones.comoPagar(id);
+      if (p) opciones.push(p);
+    }
+    const elegida = opciones.find((p) => p.esPrueba) ?? opciones[0];
+    if (!elegida) return null;
+    if (elegida.alDia) return T.planYaActivo(elegida.nombre, elegida.link);
+    if (!elegida.esPrueba) return noPaga ? null : T.pagoDesdeElPanel(elegida.nombre, elegida.link);
+    return noPaga ? T.noPaga(elegida.nombre, elegida.hasta, elegida.pausada) : T.linkDePago(elegida.nombre, elegida.link);
+  }
+
+  // ── El día que termina la prueba ──────────────────────────────────────────
+
+  /** Las altas cuya prueba venció en los últimos días y todavía no recibieron el aviso de ESE vencimiento. */
+  async pruebasPorAvisar(empresaId: string, ahora: Date): Promise<{ alta: AltaWhatsapp; tiendaId: string; vence: Date }[]> {
+    const vencidas = await this.suscripciones.pruebasVencidas(new Date(ahora.getTime() - AVISAR_VENCIDA_HASTA_MS), ahora);
+    if (vencidas.length === 0) return [];
+    const altas = await this.prisma.altaWhatsapp.findMany({
+      where: { businessId: empresaId, estado: 'CREADA', tiendaId: { in: vencidas.map((v) => v.businessId) } },
+    });
+    return vencidas.flatMap((v) => {
+      const alta = altas.find((a) => a.tiendaId === v.businessId);
+      if (!alta) return [];
+      const aviso = ((alta.datos ?? {}) as Datos).avisoVencida;
+      const ya = aviso?.vence === v.vence.toISOString() && (aviso.enviado || aviso.intentos >= MAX_INTENTOS_DE_AVISO);
+      return ya ? [] : [{ alta, tiendaId: v.businessId, vence: v.vence }];
+    });
+  }
+
+  /**
+   * Toma el aviso ANTES de mandarlo: si dos corridas del cron llegan juntas, la segunda no encuentra la fila como la
+   * leyó y no manda nada. Si después el envío falla, `soltarAviso` deja reintentarlo (hasta MAX_INTENTOS_DE_AVISO).
+   */
+  async tomarAviso(alta: AltaWhatsapp, vence: Date): Promise<boolean> {
+    const datos = (alta.datos ?? {}) as Datos;
+    const antes = datos.avisoVencida?.vence === vence.toISOString() ? datos.avisoVencida.intentos : 0;
+    const avisoVencida = { vence: vence.toISOString(), enviado: true, intentos: antes + 1 };
+    const r = await this.prisma.altaWhatsapp.updateMany({
+      where: { id: alta.id, businessId: alta.businessId, updatedAt: alta.updatedAt },
+      data: { datos: { ...datos, avisoVencida } as unknown as Prisma.InputJsonValue },
+    });
+    if (r.count === 0) return false;
+    alta.datos = { ...datos, avisoVencida } as unknown as Prisma.JsonValue;
+    return true;
+  }
+
+  async soltarAviso(alta: AltaWhatsapp): Promise<void> {
+    const datos = (alta.datos ?? {}) as Datos;
+    if (datos.avisoVencida) await this.guardar(alta, { datos: { ...datos, avisoVencida: { ...datos.avisoVencida, enviado: false } } });
   }
 
   /** "Mandame el link del panel": solo a quien creó una tienda con ESTE número. */

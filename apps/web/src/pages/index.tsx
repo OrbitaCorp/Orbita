@@ -16,6 +16,7 @@ import { Seo } from '@/modules/landing/components/Seo';
 import { SEO_CANONICAL_HOST } from '@/lib/tenant';
 import { PaginaV2 } from '@/modules/landing/components/v2/PaginaV2';
 import { HeroCinematic } from '@/modules/landing/components/sections/HeroCinematic';
+import { PorWhatsapp, WhatsappFlotante } from '@/modules/landing/components/v2/PorWhatsapp';
 import { Modulos } from '@/modules/landing/components/v2/Modulos';
 import { ComoFunciona } from '@/modules/landing/components/v2/ComoFunciona';
 import { Demo } from '@/modules/landing/components/v2/Demo';
@@ -56,6 +57,7 @@ export default function HomePage() {
                 />
             </Head>
             <HeroCinematic />
+            <PorWhatsapp />
             <Modulos />
             <ComoFunciona />
             <Demo />
@@ -66,6 +68,7 @@ export default function HomePage() {
             <Precios />
             <Faq />
             <CierreCta />
+            <WhatsappFlotante />
         </PaginaV2>
     );
 }

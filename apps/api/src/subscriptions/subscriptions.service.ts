@@ -1329,6 +1329,45 @@ export class SubscriptionsService implements OnModuleInit {
     return { businessId, sub, pagado, desde, puedeActivar: !pagado && Date.now() >= desde.getTime() };
   }
 
+  /**
+   * Cómo paga su plan un negocio, para contestarlo por WhatsApp: una prueba gratis que todavía no pagó (`esPrueba`), con
+   * su link de activación, que no pide sesión; cualquier otra suscripción, desde el panel. `hasta` es el último día
+   * online si no paga (con la gracia).
+   */
+  async comoPagar(businessId: string): Promise<{ nombre: string; esPrueba: boolean; alDia: boolean; pausada: boolean; vence: Date; hasta: Date; link: string } | null> {
+    const [sub, business] = await Promise.all([
+      this.prisma.subscription.findUnique({ where: { businessId } }),
+      this.prisma.business.findUnique({ where: { id: businessId }, select: { name: true, subdomain: true } }),
+    ]);
+    if (!sub || !business) return null;
+    // Igual que en pruebaDelToken: una prueba que ya pagó sigue marcada `esPrueba`, pero su link de activación no sirve más.
+    const pagado = sub.origin === 'PAID' && sub.planActive && !!sub.mpPreapprovalId;
+    const esPrueba = sub.esPrueba && !pagado;
+    return {
+      nombre: business.name,
+      esPrueba,
+      alDia: pagado && sub.status === 'ACTIVE',
+      pausada: sub.status === 'SUSPENDED',
+      vence: sub.currentPeriodEnd,
+      hasta: new Date(sub.currentPeriodEnd.getTime() + sub.gracePeriodDays * 86_400_000),
+      link: this.urlParaActivar({ businessId, esPrueba }, business.subdomain),
+    };
+  }
+
+  /** Las pruebas gratis que vencieron entre esas fechas y siguen sin pagar (para el aviso de WhatsApp de ese día). */
+  async pruebasVencidas(desde: Date, hasta: Date): Promise<{ businessId: string; vence: Date }[]> {
+    const subs = await this.prisma.subscription.findMany({
+      where: {
+        esPrueba: true, origin: 'COMP', status: { in: ['ACTIVE', 'PAST_DUE'] }, currentPeriodEnd: { gte: desde, lte: hasta },
+        business: { deletedAt: null, cancelledAt: null, isDemo: false },
+      },
+      orderBy: { currentPeriodEnd: 'asc' },
+      take: 50,
+      select: { businessId: true, currentPeriodEnd: true },
+    });
+    return subs.map((s) => ({ businessId: s.businessId, vence: s.currentPeriodEnd }));
+  }
+
   /** Lo que muestra la página /activar/{token}: la tienda, hasta cuándo es gratis y cuánto sale cada plan. */
   async activacionDePrueba(token: string) {
     const { businessId, sub, pagado, desde, puedeActivar } = await this.pruebaDelToken(token);
