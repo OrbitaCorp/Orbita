@@ -5,12 +5,12 @@
 // incluyendo esa frase o la persona cae en el menú de consultas. whatsappOrbita.test.ts lo cuida.
 //
 // Para que estos botones sirvan, en Superadmin → Marketing → WhatsApp tienen que estar prendidos Orbi y «Crear tiendas
-// por WhatsApp», y el número conectado ahí tiene que ser este (NEXT_PUBLIC_WHATSAPP_ORBITA lo cambia sin tocar código).
+// por WhatsApp», y el número conectado ahí tiene que ser este, que no es el de la demo (lib/demo/whatsapp.ts).
+// NEXT_PUBLIC_WHATSAPP_ORBITA lo cambia sin tocar código.
 
-import { DEMO_WHATSAPP } from '@/lib/demo/whatsapp';
 import { pixelEvento } from '@/lib/analytics/metaPixel';
 
-export const WHATSAPP_ORBITA = (process.env.NEXT_PUBLIC_WHATSAPP_ORBITA || DEMO_WHATSAPP).replace(/\D/g, '');
+export const WHATSAPP_ORBITA = (process.env.NEXT_PUBLIC_WHATSAPP_ORBITA || '5493757314451').replace(/\D/g, '');
 
 export const MENSAJE_CREAR = 'Hola! Quiero crear mi tienda';
 export const MENSAJE_CONSULTA = 'Hola! Tengo una consulta sobre Órbita';
