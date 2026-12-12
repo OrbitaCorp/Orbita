@@ -14,7 +14,8 @@ import { WhatsappDuenoProductosService } from './whatsapp-dueno-productos';
 import { MAX_BYTES_EXCEL, WhatsappDuenoImportacionService, textoDelResultado, type ImportacionPendiente } from './whatsapp-dueno-importacion';
 import { pareceTablaPegada } from '../products/importacion/excel-productos';
 import {
-  ID_CAMBIAR, ID_COMO_BORRADOR, ID_PUBLICAR, MAX_FOTOS_POR_WHATSAPP, borradorVacio, borradorVigente, esConfirmacion, faltantes, resumenDelBorrador, type BorradorProducto,
+  ID_CAMBIAR, ID_COMO_BORRADOR, ID_FOTOS_NO, ID_FOTOS_OK, ID_PUBLICAR, MAX_FOTOS_POR_WHATSAPP, autoAsignarFotos, borradorVacio, borradorVigente, esConfirmacion, faltantes, resumenDelBorrador,
+  type BorradorProducto,
 } from './whatsapp-dueno-borrador';
 import { HerramientasDelDueno } from './whatsapp-dueno-tools';
 import { MENSAJE_CUPO_AGOTADO, MENSAJE_FALLA_TECNICA, MENSAJE_SIN_ENTENDER } from './whatsapp-dueno-prompt';
@@ -52,7 +53,7 @@ export const ID_IMPORTAR = 'dueno-importar';
 export const ID_NO_IMPORTAR = 'dueno-no-importar';
 
 const tieneContenido = (b: BorradorProducto) =>
-  b.fotos.length > 0 || b.nombre !== undefined || b.precio !== undefined || b.categoria !== undefined || b.stock !== undefined || b.descripcion !== undefined || b.porPedido !== undefined;
+  b.fotos.length > 0 || b.nombre !== undefined || b.precio !== undefined || b.categoria !== undefined || b.stock !== undefined || b.descripcion !== undefined || b.porPedido !== undefined || b.variantes !== undefined || b.caracteristicas !== undefined;
 
 /** "Cargar producto", "subir un producto nuevo", "quiero agregar un producto"…: va al armado con fotos, no a Orbi del panel. */
 export const esPedidoDeCarga = (t: string): boolean =>
@@ -195,7 +196,7 @@ export class WhatsappAsistenteDelDuenoService {
     const armando =
       entrantes.some((e) => fotosDe(e.adjuntos).length > 0) ||
       (!!borradorActivo && tieneContenido(borradorActivo)) ||
-      [ID_PUBLICAR, ID_COMO_BORRADOR, ID_CAMBIAR].includes(ultimo.opcionId ?? '') ||
+      [ID_PUBLICAR, ID_COMO_BORRADOR, ID_CAMBIAR, ID_FOTOS_OK, ID_FOTOS_NO].includes(ultimo.opcionId ?? '') ||
       esPedidoDeCarga(textoJunto) ||
       !this.orbi;
     if (armando) {
@@ -376,17 +377,31 @@ export class WhatsappAsistenteDelDuenoService {
     let fotosNuevas = 0;
     let fotosDeMas = 0;
     for (const e of entrantes) {
+      // Lo que escribió con la foto ("la roja", "esta es la principal") queda con ella: sirve para saber de qué es.
+      const leyenda = e.texto.trim().slice(0, 200);
       for (const url of fotosDe(e.adjuntos)) {
         if (borrador.fotos.length >= MAX_FOTOS_POR_WHATSAPP) fotosDeMas++;
         else {
-          borrador = { ...borrador, fotos: [...borrador.fotos, { url }], fase: 'RECOLECTANDO', actualizadoEn: new Date().toISOString() };
+          borrador = { ...borrador, fotos: [...borrador.fotos, { url, ...(leyenda ? { leyenda } : {}) }], fase: 'RECOLECTANDO', actualizadoEn: new Date().toISOString() };
           fotosNuevas++;
         }
       }
     }
+    if (fotosNuevas > 0) borrador = autoAsignarFotos(borrador);
 
     // Un botón (o un "sí") con el resumen a la vista se resuelve sin pasar por la IA.
     const ultimo = entrantes[entrantes.length - 1];
+    if (borrador.destino && borrador.fase === 'CONFIRMANDO' && fotosNuevas === 0) {
+      if (ultimo.opcionId === ID_FOTOS_OK || (!ultimo.opcionId && esConfirmacion(ultimo.texto))) {
+        await this.aplicarFotos(c, borrador, negocio.subdomain);
+        return;
+      }
+      if (ultimo.opcionId === ID_FOTOS_NO) {
+        await this.guardarBorrador(businessId, actual.id, null);
+        await respuesta('Listo, no cambié ninguna foto.');
+        return;
+      }
+    }
     const resumenVigente = borrador.fase === 'CONFIRMANDO' && fotosNuevas === 0 && faltantes(borrador, { vidriera }).length === 0;
     if (resumenVigente && (ultimo.opcionId === ID_PUBLICAR || (!ultimo.opcionId && esConfirmacion(ultimo.texto)))) {
       await this.finalizar(businessId, actual, borrador, true, negocio.subdomain, respuesta);
@@ -407,6 +422,7 @@ export class WhatsappAsistenteDelDuenoService {
     const herramientas = new HerramientasDelDueno(borrador, {
       categorias: () => this.productos.cargarCategorias(businessId),
       crearCategoria: (nombre) => this.productos.crearCategoria(businessId, nombre),
+      buscarProducto: (nombre) => this.productos.buscarProducto(businessId, nombre),
       vidriera,
     });
     const inicio = Date.now();
@@ -435,6 +451,23 @@ export class WhatsappAsistenteDelDuenoService {
     const avisoDeFotos = fotosDeMas > 0 ? `\n\nOjo: por WhatsApp entran hasta ${MAX_FOTOS_POR_WHATSAPP} fotos por producto; las ${fotosDeMas} de más no las guardé.` : '';
     if (herramientas.pidioResumen) await this.enviarResumen(c, borrador, avisoDeFotos);
     else await respuesta(`${turno.texto.trim() || MENSAJE_SIN_ENTENDER}${avisoDeFotos}`);
+  }
+
+  /** Confirmó las fotos para un producto que ya existe. Se "reclama" el borrador (tocar dos veces no las sube dos veces). */
+  private async aplicarFotos(c: Charla, borrador: BorradorProducto, subdominio: string): Promise<void> {
+    const reclamado = await this.prisma.whatsappOwnerNumber.updateMany({ where: { id: c.numero.id, businessId: c.businessId, borrador: { not: Prisma.DbNull } }, data: { borrador: Prisma.DbNull, borradorAt: null } });
+    if (reclamado.count === 0 || !borrador.destino) {
+      await this.contestar(c, 'Esas fotos ya se cargaron o se descartaron.');
+      return;
+    }
+    const d = borrador.destino;
+    const r = await this.productos.aplicarFotos(c.businessId, d, borrador.fotos);
+    if (!r.ok) {
+      await this.contestar(c, `No pude cambiar las fotos: ${r.error}`);
+      return;
+    }
+    const cuantas = r.subidas === r.total ? `${r.total === 1 ? 'la foto' : `las ${r.total} fotos`}` : `${r.subidas} de ${r.total} fotos (las otras no se pudieron guardar)`;
+    await this.contestar(c, `Listo ✅ ${d.modo === 'reemplazar' ? 'Cambié' : 'Sumé'} ${cuantas}${d.valor ? ` de ${d.valor}` : ''} en *${d.nombre}*.\nVerlo: https://${subdominio}.orbita.site/p/${d.productoId.slice(0, 8)}`);
   }
 
   /** El dueño confirmó. Se "reclama" el borrador (tocar dos veces el botón no crea dos productos) y se crea con el servicio del formulario. */
@@ -506,6 +539,15 @@ export class WhatsappAsistenteDelDuenoService {
   /** El resumen del producto con los botones "Publicar", "Guardar borrador" y "Cambiar" (o, si WhatsApp no deja los botones, en texto). */
   private async enviarResumen(c: Charla, borrador: BorradorProducto, extra: string): Promise<void> {
     const resumen = resumenDelBorrador(borrador);
+    if (borrador.destino) {
+      const fotos = {
+        type: 'button',
+        body: { text: `${resumen}${extra}`.slice(0, 1024) },
+        action: { buttons: [{ type: 'reply', reply: { id: ID_FOTOS_OK, title: 'Confirmar' } }, { type: 'reply', reply: { id: ID_FOTOS_NO, title: 'Cancelar' } }] },
+      };
+      await this.enviarInteractivo(c, fotos, resumen, null, `${resumen}\n\nRespondé *sí* para confirmarlo.${extra}`);
+      return;
+    }
     const interactivo = {
       type: 'button',
       body: { text: `${resumen}${extra}`.slice(0, 1024) },
@@ -590,5 +632,7 @@ function etiquetaDeLaOpcion(id: string): string {
   if (id.startsWith(ID_CANCELAR)) return 'Cancelar';
   if (id === ID_IMPORTAR) return 'Importar';
   if (id === ID_NO_IMPORTAR) return 'Cancelar la importación';
+  if (id === ID_FOTOS_OK) return 'Confirmar las fotos';
+  if (id === ID_FOTOS_NO) return 'Cancelar las fotos';
   return id === ID_PUBLICAR ? 'Publicar' : id === ID_COMO_BORRADOR ? 'Guardar borrador' : id === ID_CAMBIAR ? 'Cambiar' : 'una opción';
 }

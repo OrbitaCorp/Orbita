@@ -9,33 +9,62 @@ import type { InventoryService } from '../../../inventory/inventory.service';
 import type { DiscountsService } from '../../../discounts/discounts.service';
 import type { CouponsService } from '../../../coupons/coupons.service';
 import { AccionInvalida, type ArgsInvalidos, type Invalido, type ResultadoDeValidacion } from '../acciones/validar-args';
-import { entreComillas, monto, presente } from '../acciones/formato';
+import { entreComillas, limpio, monto, presente } from '../acciones/formato';
 import { fallaDeDatos, tieneValor } from '../acciones/requisitos';
 import { CATEGORIA, PRODUCTO, cargarCategorias, cargarProductos, invalidoDeResolucion, resolverNombre, type Candidato } from '../acciones/resolver-nombres';
 
-// Editar lo que ya existe: el precio, el stock o el estado de un producto; los precios de una categoría (o de todo) por
-// porcentaje; y pausar o activar un descuento o un cupón. Nacieron para manejar la tienda por WhatsApp
-// (orbi/whatsapp/orbi-para-el-dueno.service.ts), pero son del panel: Orbi las usa en las dos puertas.
+// Editar lo que ya existe: un producto (precio, stock, estado, descripción, una variante puntual), sus fotos, borrarlo; los
+// precios de muchos productos a la vez (porcentaje, multiplicar, sumar o fijar, con redondeo); y pausar o activar un descuento o
+// un cupón. Nacieron para manejar la tienda por WhatsApp (orbi/whatsapp/orbi-para-el-dueno.service.ts), pero son del panel: Orbi
+// las usa en las dos puertas.
 //
-// Cada una escribe con el MISMO servicio que la pantalla equivalente (precios en lote, ajuste de inventario, publicar,
-// el interruptor de descuentos y cupones), así que valen las mismas reglas: no se publica sin stock, el stock no queda
-// negativo y todo queda en la auditoría. Y todas se confirman: la tarjeta (o el mensaje con "Confirmar") muestra cada valor.
+// Cada una escribe con el MISMO servicio que la pantalla equivalente (precios en lote, ajuste de inventario, publicar, borrar
+// producto o foto, el interruptor de descuentos y cupones), así que valen las mismas reglas: no se publica sin stock, el stock no
+// queda negativo y todo queda en la auditoría. Y todas se confirman: la tarjeta (o el mensaje con "Confirmar") muestra cada valor.
 
 const MAX_PRECIO = 1_000_000_000; // el de create-product.dto.ts
 const MAX_STOCK = 1_000_000; // el de stock-adjustment.dto.ts
+/** Entra entera en el mensaje de confirmación de WhatsApp (1024 caracteres). */
+const MAX_DESCRIPCION = 800;
 const MOTIVO_DEL_AJUSTE = 'Cambio pedido a Orbi';
+const REDONDEOS = [1, 10, 50, 100, 500, 1000];
 
 const ESTADOS: Record<string, string> = { PUBLISHED: 'publicado en la tienda', DRAFT: 'oculto (como borrador)' };
 
-type Variante = { id: string; price: unknown; stock: { branchId: string; quantity: number }[] };
+type Variante = { id: string; price: unknown; nombre: string; stock: { branchId: string; quantity: number }[] };
 
-/** Las variantes activas del producto, con su stock por sucursal. Siempre del negocio de la sesión. */
-function variantesDe(prisma: PrismaService, businessId: string, productId: string): Promise<Variante[]> {
-  return prisma.productVariant.findMany({
+const normal = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+
+/** Las variantes activas del producto, con su nombre ("Rojo / M") y su stock por sucursal. Siempre del negocio de la sesión. */
+async function variantesDe(prisma: PrismaService, businessId: string, productId: string): Promise<Variante[]> {
+  const filas = await prisma.productVariant.findMany({
     where: { productId, isActive: true, deletedAt: null, product: { businessId, deletedAt: null } },
-    select: { id: true, price: true, stock: { select: { branchId: true, quantity: true } } },
+    select: {
+      id: true, price: true,
+      stock: { select: { branchId: true, quantity: true } },
+      optionValues: { select: { optionValue: { select: { value: true, option: { select: { position: true } } } } } },
+    },
   });
+  return filas.map((v) => ({
+    id: v.id,
+    price: v.price,
+    stock: v.stock,
+    nombre: (v.optionValues ?? []).slice().sort((a, b) => a.optionValue.option.position - b.optionValue.option.position).map((x) => x.optionValue.value).join(' / '),
+  }));
 }
+
+/**
+ * Las variantes que nombra el dueño: "Rojo / M" es una, "M" son todas las M. Cada parte tiene que ser un valor de la variante;
+ * si separado por barras no coincide nada, se prueba separado por espacios ("rojo m").
+ */
+function variantesQueCoinciden(variantes: Variante[], buscada: string): Variante[] {
+  const valoresDe = (v: Variante) => v.nombre.split(' / ').map(normal);
+  const coinciden = (partes: string[]) => variantes.filter((v) => partes.length > 0 && partes.every((p) => valoresDe(v).includes(p)));
+  const porBarras = coinciden(normal(buscada).split(/\s*[/,]\s*/).filter(Boolean));
+  return porBarras.length > 0 ? porBarras : coinciden(normal(buscada).split(/[\s/,]+/).filter(Boolean));
+}
+
+const nombresDe = (vs: Variante[]) => vs.slice(0, 12).map((v) => v.nombre).join(', ') + (vs.length > 12 ? '…' : '');
 
 const mensajeDe = (e: unknown): string => {
   if (e instanceof HttpException) {
@@ -46,26 +75,29 @@ const mensajeDe = (e: unknown): string => {
   return 'no se pudo aplicar';
 };
 
-// ── Un producto: precio, stock o estado ──────────────────────────────────────
-
 async function resolverProducto(args: Record<string, unknown>, ctx: ToolExecutionContext, prisma: PrismaService): Promise<{ ok: true; producto: Candidato } | ArgsInvalidos> {
   if (!tieneValor(args.producto)) return fallaDeDatos(['producto']);
   const r = resolverNombre(String(args.producto), await cargarProductos(prisma, ctx.businessId));
   return r.ok ? { ok: true, producto: r.entidad } : fallaDeDatos([], [invalidoDeResolucion('producto', String(args.producto), r, PRODUCTO)]);
 }
 
+// ── Un producto: precio, stock, estado, descripción ──────────────────────────
+
 export class UpdateProductTool implements OrbiTool {
   name = 'updateProduct';
   description =
-    'Cambiar el precio, el stock o el estado (publicado u oculto) de UN producto que ya existe. Mandá el nombre del producto (el que devolvió listProducts) y SOLO lo que cambia. ' +
-    'El stock es cuántas unidades hay AHORA (el total), no cuántas sumar. Si el producto tiene variantes (talles, colores), el precio nuevo va a todas y el stock se cambia desde el panel.';
+    'Cambiar UN producto que ya existe: precio, stock, estado (publicado u oculto) o descripción. Mandá el nombre del producto (el que devolvió listProducts) y SOLO lo que cambia. ' +
+    'El stock es cuántas unidades hay AHORA (el total), no cuántas sumar. Si el producto tiene variantes (talles, colores), mandá variante con sus valores ("Rojo / M", o "M" para todas las M): ' +
+    'el stock se cambia de a una variante; el precio, de las que nombres (sin variante, de todas). La descripción la escribís vos con lo que pidió el dueño, completa.';
   parameters = {
     type: 'object',
     properties: {
       producto: { type: 'string', description: 'Nombre del producto' },
+      variante: { type: 'string', description: 'Solo si tiene variantes: valores de la variante, ej. "Rojo / M" (opcional)' },
       precio: { type: 'number', description: 'Precio nuevo en pesos (opcional)' },
       stock: { type: 'number', description: 'Unidades que hay ahora, en total (opcional)' },
       estado: { type: 'string', enum: ['PUBLISHED', 'DRAFT'], description: 'PUBLISHED = visible en la tienda; DRAFT = oculto, pausado (opcional)' },
+      descripcion: { type: 'string', description: `Descripción nueva, completa, hasta ${MAX_DESCRIPCION} caracteres (opcional)` },
     },
     required: ['producto'],
   };
@@ -76,7 +108,7 @@ export class UpdateProductTool implements OrbiTool {
   constructor(
     private readonly prisma: PrismaService,
     private readonly preciosLote: Pick<PreciosLoteService, 'actualizar'>,
-    private readonly productos: Pick<ProductsService, 'updateStatus'>,
+    private readonly productos: Pick<ProductsService, 'updateStatus' | 'actualizarDescripcion'>,
     private readonly inventario: Pick<InventoryService, 'adjustment'>,
   ) {}
 
@@ -91,27 +123,40 @@ export class UpdateProductTool implements OrbiTool {
     if (presente(args.precio)) cambios.push(`precio a ${monto(args.precio)}`);
     if (presente(args.stock)) cambios.push(`stock a ${args.stock} unidades`);
     if (presente(args.estado)) cambios.push(ESTADOS[String(args.estado)] ?? String(args.estado));
-    return `Cambiar ${entreComillas(r.producto.name)}: ${cambios.join(', ') || 'nada'}`;
+    if (presente(args.descripcion)) cambios.push(`descripción: "${limpio(args.descripcion)}"`);
+    const variante = presente(args.variante) ? ` (variante ${entreComillas(args.variante)})` : '';
+    return `Cambiar ${entreComillas(r.producto.name)}${variante}: ${cambios.join(', ') || 'nada'}`;
   }
 
   async validarArgs(args: Record<string, unknown>, ctx: ToolExecutionContext): Promise<ResultadoDeValidacion> {
     const r = await resolverProducto(args, ctx, this.prisma);
     if (!r.ok) return r;
-    if (!presente(args.precio) && !presente(args.stock) && !presente(args.estado)) return fallaDeDatos(['qué cambiar: precio, stock o estado']);
+    if (!presente(args.precio) && !presente(args.stock) && !presente(args.estado) && !presente(args.descripcion)) return fallaDeDatos(['qué cambiar: precio, stock, estado o descripción']);
     const invalidos: Invalido[] = [];
     const precio = args.precio;
     if (presente(precio) && (typeof precio !== 'number' || !Number.isFinite(precio) || precio <= 0 || precio > MAX_PRECIO)) {
       invalidos.push({ campo: 'precio', motivo: 'tiene que ser un número mayor a 0' });
     }
+    if (presente(args.descripcion)) {
+      const d = String(args.descripcion).trim();
+      if (d.length < 1 || d.length > MAX_DESCRIPCION) invalidos.push({ campo: 'descripción', motivo: `tiene que tener entre 1 y ${MAX_DESCRIPCION} caracteres` });
+    }
+    const variantes = await variantesDe(this.prisma, ctx.businessId, r.producto.id);
+    const conVariantes = variantes.length > 1 || variantes.some((v) => v.nombre);
+    let elegidas = variantes;
+    if (presente(args.variante)) {
+      if (!conVariantes) invalidos.push({ campo: 'variante', motivo: 'el producto no tiene variantes: no mandes variante' });
+      else {
+        elegidas = variantesQueCoinciden(variantes, String(args.variante));
+        if (elegidas.length === 0) invalidos.push({ campo: 'variante', motivo: `no hay una variante "${limpio(args.variante)}". Las que hay: ${nombresDe(variantes)}` });
+      }
+    }
     const stock = args.stock;
     if (presente(stock)) {
       if (typeof stock !== 'number' || !Number.isInteger(stock) || stock < 0 || stock > MAX_STOCK) invalidos.push({ campo: 'stock', motivo: 'tiene que ser un número entero, 0 o más' });
       else if (!ctx.permissions.includes('inventory.manage')) invalidos.push({ campo: 'stock', motivo: 'su usuario no puede cambiar el stock (le falta "Gestionar inventario")' });
-      else {
-        const variantes = await variantesDe(this.prisma, ctx.businessId, r.producto.id);
-        if (variantes.length !== 1) invalidos.push({ campo: 'stock', motivo: 'el producto tiene variantes (talles, colores): el stock de cada una se cambia desde el panel' });
-        else if (new Set(variantes[0].stock.map((s) => s.branchId)).size > 1) invalidos.push({ campo: 'stock', motivo: 'el producto tiene stock en varias sucursales: se cambia desde Inventario en el panel' });
-      }
+      else if (elegidas.length > 1) invalidos.push({ campo: 'stock', motivo: `el stock va de a una variante: decime cuál (${nombresDe(elegidas)})` });
+      else if (elegidas.length === 1 && new Set(elegidas[0].stock.map((s) => s.branchId)).size > 1) invalidos.push({ campo: 'stock', motivo: 'tiene stock en varias sucursales: se cambia desde Inventario en el panel' });
     }
     if (presente(args.estado) && !ESTADOS[String(args.estado)]) invalidos.push({ campo: 'estado', motivo: 'tiene que ser publicado u oculto' });
     return invalidos.length ? fallaDeDatos([], invalidos) : { ok: true };
@@ -122,7 +167,9 @@ export class UpdateProductTool implements OrbiTool {
     if (!r.ok) return { success: false, error: r.error, label: 'No encontré el producto' };
     const hecho: string[] = [];
     try {
-      const variantes = await variantesDe(this.prisma, ctx.businessId, r.producto.id);
+      const todas = await variantesDe(this.prisma, ctx.businessId, r.producto.id);
+      const variantes = presente(args.variante) ? variantesQueCoinciden(todas, String(args.variante)) : todas;
+      if (variantes.length === 0) return { success: false, error: 'No encontré esa variante', label: 'No encontré la variante' };
       if (presente(args.precio)) {
         const precio = Number(args.precio);
         const distintas = variantes.filter((v) => Number(v.price) !== precio);
@@ -134,6 +181,10 @@ export class UpdateProductTool implements OrbiTool {
         const delta = Number(args.stock) - actual;
         if (delta !== 0) await this.inventario.adjustment(ctx.businessId, ctx.userId, { variantId: variantes[0].id, quantity: delta, reason: MOTIVO_DEL_AJUSTE });
         hecho.push(`stock ${args.stock}`);
+      }
+      if (presente(args.descripcion)) {
+        await this.productos.actualizarDescripcion(ctx.businessId, r.producto.id, String(args.descripcion).trim(), ctx.userId);
+        hecho.push('descripción');
       }
       // Después del stock: publicar exige tener stock.
       if (presente(args.estado)) {
@@ -148,26 +199,169 @@ export class UpdateProductTool implements OrbiTool {
   }
 }
 
-// ── Precios por porcentaje ───────────────────────────────────────────────────
+// ── Borrar un producto ───────────────────────────────────────────────────────
 
-async function alcanceDePrecios(args: Record<string, unknown>, ctx: ToolExecutionContext, prisma: PrismaService): Promise<{ ok: true; categoria: Candidato | null } | ArgsInvalidos> {
-  if (!tieneValor(args.categoria)) return { ok: true, categoria: null };
-  const r = resolverNombre(String(args.categoria), await cargarCategorias(prisma, ctx.businessId));
-  return r.ok ? { ok: true, categoria: r.entidad } : fallaDeDatos([], [invalidoDeResolucion('categoría', String(args.categoria), r, CATEGORIA)]);
+export class DeleteProductTool implements OrbiTool {
+  name = 'deleteProduct';
+  description = 'Borrar UN producto de la tienda (deja de verse y de venderse; los pedidos que ya lo tienen no cambian). Mandá su nombre exacto (buscalo antes con listProducts). Uno por vez.';
+  parameters = { type: 'object', properties: { producto: { type: 'string', description: 'Nombre del producto a borrar' } }, required: ['producto'] };
+  surfaces = [OrbiSurface.PANEL];
+  requiredPermissions = ['catalog.manage'];
+  requiresConfirmation = true;
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly productos: Pick<ProductsService, 'remove'>,
+  ) {}
+
+  toLlmDefinition(): LlmToolDefinition {
+    return { name: this.name, description: this.description, parameters: this.parameters };
+  }
+
+  async describirAccion(args: Record<string, unknown>, ctx: ToolExecutionContext): Promise<string> {
+    const r = await resolverProducto(args, ctx, this.prisma);
+    if (!r.ok) throw new AccionInvalida(r.error, r);
+    return `Borrar el producto ${entreComillas(r.producto.name)}. Deja de verse en la tienda; los pedidos que ya lo tienen no cambian.`;
+  }
+
+  async validarArgs(args: Record<string, unknown>, ctx: ToolExecutionContext): Promise<ResultadoDeValidacion> {
+    const r = await resolverProducto(args, ctx, this.prisma);
+    return r.ok ? { ok: true } : r;
+  }
+
+  async execute(args: Record<string, unknown>, ctx: ToolExecutionContext): Promise<ToolResult> {
+    const r = await resolverProducto(args, ctx, this.prisma);
+    if (!r.ok) return { success: false, error: r.error, label: 'No encontré el producto' };
+    try {
+      await this.productos.remove(ctx.businessId, r.producto.id, ctx.userId);
+      return { success: true, label: `Borré "${r.producto.name}"` };
+    } catch (e) {
+      return { success: false, error: mensajeDe(e), label: 'No pude borrar el producto' };
+    }
+  }
+}
+
+// ── Sacar una foto de un producto ────────────────────────────────────────────
+
+async function fotosDe(prisma: PrismaService, businessId: string, productId: string) {
+  return prisma.productImage.findMany({ where: { productId, product: { businessId, deletedAt: null } }, orderBy: { position: 'asc' }, select: { id: true } });
+}
+
+export class DeleteProductPhotoTool implements OrbiTool {
+  name = 'deleteProductPhoto';
+  description = 'Sacar UNA foto de un producto que ya existe. foto es su número en el orden en que se ven (1 = la primera). Para sumar o cambiar fotos, el dueño las manda por WhatsApp o las sube desde el panel.';
+  parameters = {
+    type: 'object',
+    properties: {
+      producto: { type: 'string', description: 'Nombre del producto' },
+      foto: { type: 'number', description: 'Número de la foto (1 = la primera)' },
+    },
+    required: ['producto', 'foto'],
+  };
+  surfaces = [OrbiSurface.PANEL];
+  requiredPermissions = ['catalog.manage'];
+  requiresConfirmation = true;
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly productos: Pick<ProductsService, 'removeImage'>,
+  ) {}
+
+  toLlmDefinition(): LlmToolDefinition {
+    return { name: this.name, description: this.description, parameters: this.parameters };
+  }
+
+  async describirAccion(args: Record<string, unknown>, ctx: ToolExecutionContext): Promise<string> {
+    const r = await resolverProducto(args, ctx, this.prisma);
+    if (!r.ok) throw new AccionInvalida(r.error, r);
+    return `Sacar la foto ${args.foto} de ${entreComillas(r.producto.name)}`;
+  }
+
+  async validarArgs(args: Record<string, unknown>, ctx: ToolExecutionContext): Promise<ResultadoDeValidacion> {
+    const r = await resolverProducto(args, ctx, this.prisma);
+    if (!r.ok) return r;
+    const n = args.foto;
+    const fotos = await fotosDe(this.prisma, ctx.businessId, r.producto.id);
+    if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > fotos.length) {
+      return fallaDeDatos([], [{ campo: 'foto', motivo: fotos.length === 0 ? 'el producto no tiene fotos' : `tiene que ser un número de 1 a ${fotos.length} (el producto tiene ${fotos.length} foto${fotos.length === 1 ? '' : 's'})` }]);
+    }
+    return { ok: true };
+  }
+
+  async execute(args: Record<string, unknown>, ctx: ToolExecutionContext): Promise<ToolResult> {
+    const r = await resolverProducto(args, ctx, this.prisma);
+    if (!r.ok) return { success: false, error: r.error, label: 'No encontré el producto' };
+    const fotos = await fotosDe(this.prisma, ctx.businessId, r.producto.id);
+    const foto = fotos[Number(args.foto) - 1];
+    if (!foto) return { success: false, error: 'Esa foto ya no está', label: 'No encontré la foto' };
+    try {
+      await this.productos.removeImage(ctx.businessId, r.producto.id, foto.id);
+      return { success: true, label: `Saqué la foto ${args.foto} de "${r.producto.name}"` };
+    } catch (e) {
+      return { success: false, error: mensajeDe(e), label: 'No pude sacar la foto' };
+    }
+  }
+}
+
+// ── Precios de muchos productos a la vez ─────────────────────────────────────
+
+type Operacion = 'porcentaje' | 'multiplicar' | 'sumar' | 'fijar';
+
+interface Alcance {
+  productos: Candidato[];
+  categoria: Candidato | null;
+}
+
+async function alcanceDePrecios(args: Record<string, unknown>, ctx: ToolExecutionContext, prisma: PrismaService): Promise<{ ok: true; alcance: Alcance } | ArgsInvalidos> {
+  const invalidos: Invalido[] = [];
+  let categoria: Candidato | null = null;
+  if (tieneValor(args.categoria)) {
+    const r = resolverNombre(String(args.categoria), await cargarCategorias(prisma, ctx.businessId));
+    if (r.ok) categoria = r.entidad; else invalidos.push(invalidoDeResolucion('categoría', String(args.categoria), r, CATEGORIA));
+  }
+  const productos: Candidato[] = [];
+  const nombres = Array.isArray(args.productos) ? args.productos.filter((x) => tieneValor(x)).map(String) : [];
+  if (nombres.length > 0) {
+    const todos = await cargarProductos(prisma, ctx.businessId);
+    for (const n of nombres) {
+      const r = resolverNombre(n, todos);
+      if (r.ok) { if (!productos.some((p) => p.id === r.entidad.id)) productos.push(r.entidad); } else invalidos.push(invalidoDeResolucion('producto', n, r, PRODUCTO));
+    }
+  }
+  return invalidos.length ? fallaDeDatos([], invalidos) : { ok: true, alcance: { productos, categoria } };
+}
+
+/** Productos y categoría juntos suman ("la remera y todo lo de buzos"). Sin ninguno: toda la tienda. */
+function filtroDeProductos(businessId: string, a: Alcance) {
+  const o: Record<string, unknown>[] = [];
+  if (a.productos.length) o.push({ id: { in: a.productos.map((p) => p.id) } });
+  if (a.categoria) o.push({ categoryId: a.categoria.id });
+  return { businessId, deletedAt: null, ...(o.length ? { OR: o } : {}) };
+}
+
+function precioNuevo(precio: number, op: Operacion, valor: number, redondeo: number): number {
+  const crudo = op === 'porcentaje' ? precio * (1 + valor / 100) : op === 'multiplicar' ? precio * valor : op === 'sumar' ? precio + valor : valor;
+  return Math.max(redondeo, Math.round(crudo / redondeo) * redondeo);
 }
 
 export class AdjustPricesTool implements OrbiTool {
   name = 'adjustPrices';
   description =
-    'Subir o bajar por PORCENTAJE los precios de todos los productos de una categoría, o de toda la tienda si no se nombra una categoría. ' +
-    'Ej.: "subí 10% las remeras" → porcentaje 10, categoria "Remeras"; "bajá 5% todo" → porcentaje -5. Los precios nuevos se redondean al peso.';
+    'Cambiar el precio de MUCHOS productos a la vez: los de una categoría, una lista de productos, o toda la tienda (sin categoría ni productos). operacion: ' +
+    '"porcentaje" (valor 10 = sube 10%, -5 = baja 5%), "multiplicar" (valor 1.5, 2 para duplicar), "sumar" (valor en pesos, negativo resta) o "fijar" (todos quedan en ese precio). ' +
+    'redondear_a redondea el resultado (1, 10, 50, 100, 500 o 1000; sin él, al peso). Ej.: "subí 10% las remeras" → porcentaje 10, categoria "Remeras"; ' +
+    '"duplicá todo" → multiplicar 2; "aumentá $500 la remera y el buzo" → sumar 500, productos ["Remera","Buzo"]; "poné todas las medias a 3000" → fijar 3000; ' +
+    '"redondeá todos los precios a la centena" → multiplicar 1, redondear_a 100. Para un solo producto usá updateProduct.';
   parameters = {
     type: 'object',
     properties: {
-      porcentaje: { type: 'number', description: 'Cuánto cambian, en %: positivo sube, negativo baja' },
-      categoria: { type: 'string', description: 'Nombre de la categoría (opcional: sin categoría, toda la tienda)' },
+      operacion: { type: 'string', enum: ['porcentaje', 'multiplicar', 'sumar', 'fijar'], description: 'Cómo cambian los precios' },
+      valor: { type: 'number', description: 'El porcentaje, el factor, los pesos a sumar o el precio fijo' },
+      categoria: { type: 'string', description: 'Nombre de la categoría (opcional)' },
+      productos: { type: 'array', items: { type: 'string' }, description: 'Nombres de productos (opcional)' },
+      redondear_a: { type: 'number', description: 'Redondeo del resultado: 1, 10, 50, 100, 500 o 1000 (opcional)' },
     },
-    required: ['porcentaje'],
+    required: ['operacion', 'valor'],
   };
   surfaces = [OrbiSurface.PANEL];
   requiredPermissions = ['catalog.manage'];
@@ -182,43 +376,59 @@ export class AdjustPricesTool implements OrbiTool {
     return { name: this.name, description: this.description, parameters: this.parameters };
   }
 
-  private productos(businessId: string, categoria: Candidato | null) {
-    return this.prisma.product.findMany({ where: { businessId, deletedAt: null, ...(categoria ? { categoryId: categoria.id } : {}) }, select: { id: true } });
-  }
-
   async describirAccion(args: Record<string, unknown>, ctx: ToolExecutionContext): Promise<string> {
     const a = await alcanceDePrecios(args, ctx, this.prisma);
     if (!a.ok) throw new AccionInvalida(a.error, a);
-    const n = (await this.productos(ctx.businessId, a.categoria)).length;
-    const p = Number(args.porcentaje);
-    const donde = a.categoria ? `de la categoría ${entreComillas(a.categoria.name)}` : 'de toda la tienda';
-    return `${p < 0 ? 'Bajar' : 'Subir'} ${Math.abs(p)}% los precios ${donde} (${n} producto${n === 1 ? '' : 's'}), redondeados al peso`;
+    const n = (await this.prisma.product.findMany({ where: filtroDeProductos(ctx.businessId, a.alcance), select: { id: true } })).length;
+    const v = Number(args.valor);
+    const que =
+      args.operacion === 'porcentaje' ? `${v < 0 ? 'Bajar' : 'Subir'} ${Math.abs(v)}% el precio`
+        : args.operacion === 'multiplicar' ? `Multiplicar por ${v} el precio`
+          : args.operacion === 'sumar' ? `${v < 0 ? 'Restar' : 'Sumar'} ${monto(Math.abs(v))} al precio`
+            : `Poner en ${monto(v)} el precio`;
+    const partes: string[] = [];
+    if (a.alcance.productos.length) partes.push(`${a.alcance.productos.length === 1 ? 'el producto' : 'los productos'} ${a.alcance.productos.map((p) => entreComillas(p.name)).join(', ')}`);
+    if (a.alcance.categoria) partes.push(`la categoría ${entreComillas(a.alcance.categoria.name)}`);
+    const donde = partes.length ? `de ${partes.join(' y de ')}` : 'de toda la tienda';
+    const redondeo = presente(args.redondear_a) ? `, redondeado a ${monto(args.redondear_a)}` : ', redondeado al peso';
+    return `${que} ${donde} (${n} producto${n === 1 ? '' : 's'})${redondeo}`;
   }
 
   async validarArgs(args: Record<string, unknown>, ctx: ToolExecutionContext): Promise<ResultadoDeValidacion> {
-    if (!presente(args.porcentaje)) return fallaDeDatos(['porcentaje']);
-    const p = args.porcentaje;
-    if (typeof p !== 'number' || !Number.isFinite(p) || p === 0 || p <= -90 || p > 300) {
-      return fallaDeDatos([], [{ campo: 'porcentaje', motivo: 'tiene que ser un número distinto de 0, entre -90 y 300' }]);
-    }
+    const op = args.operacion;
+    if (!['porcentaje', 'multiplicar', 'sumar', 'fijar'].includes(String(op))) return fallaDeDatos(['operacion: porcentaje, multiplicar, sumar o fijar']);
+    if (!presente(args.valor)) return fallaDeDatos(['valor']);
+    const v = args.valor;
+    const r = args.redondear_a;
+    const invalidos: Invalido[] = [];
+    if (presente(r) && !REDONDEOS.includes(Number(r))) invalidos.push({ campo: 'redondeo', motivo: `tiene que ser ${REDONDEOS.join(', ')}` });
+    if (typeof v !== 'number' || !Number.isFinite(v)) invalidos.push({ campo: 'valor', motivo: 'tiene que ser un número' });
+    else if (op === 'porcentaje' && (v === 0 || v <= -90 || v > 300)) invalidos.push({ campo: 'valor', motivo: 'el porcentaje tiene que ser distinto de 0, entre -90 y 300' });
+    else if (op === 'multiplicar' && (v <= 0 || v > 10 || (v === 1 && !(Number(r) > 1)))) invalidos.push({ campo: 'valor', motivo: 'el factor tiene que ser mayor a 0 y hasta 10 (1 solo para redondear)' });
+    else if (op === 'sumar' && (v === 0 || Math.abs(v) > MAX_PRECIO)) invalidos.push({ campo: 'valor', motivo: 'los pesos a sumar tienen que ser distintos de 0' });
+    else if (op === 'fijar' && (v <= 0 || v > MAX_PRECIO)) invalidos.push({ campo: 'valor', motivo: 'el precio tiene que ser mayor a 0' });
+    if (invalidos.length) return fallaDeDatos([], invalidos);
     const a = await alcanceDePrecios(args, ctx, this.prisma);
     if (!a.ok) return a;
-    if ((await this.productos(ctx.businessId, a.categoria)).length === 0) return fallaDeDatos([], [{ campo: 'categoría', motivo: 'no hay productos para cambiar' }]);
+    const productos = await this.prisma.product.findMany({ where: filtroDeProductos(ctx.businessId, a.alcance), select: { id: true } });
+    if (productos.length === 0) return fallaDeDatos([], [{ campo: 'productos', motivo: 'no hay productos para cambiar' }]);
     return { ok: true };
   }
 
   async execute(args: Record<string, unknown>, ctx: ToolExecutionContext): Promise<ToolResult> {
     const a = await alcanceDePrecios(args, ctx, this.prisma);
-    if (!a.ok) return { success: false, error: a.error, label: 'No encontré la categoría' };
-    const factor = 1 + Number(args.porcentaje) / 100;
+    if (!a.ok) return { success: false, error: a.error, label: 'No encontré lo que había que cambiar' };
+    const op = args.operacion as Operacion;
+    const valor = Number(args.valor);
+    const redondeo = presente(args.redondear_a) ? Number(args.redondear_a) : 1;
     try {
       const variantes = await this.prisma.productVariant.findMany({
-        where: { isActive: true, deletedAt: null, product: { businessId: ctx.businessId, deletedAt: null, ...(a.categoria ? { categoryId: a.categoria.id } : {}) } },
+        where: { isActive: true, deletedAt: null, product: filtroDeProductos(ctx.businessId, a.alcance) },
         select: { id: true, price: true },
       });
       const items = variantes
-        .map((v) => ({ variantId: v.id, price: Math.max(1, Math.round(Number(v.price) * factor)) }))
-        .filter((it, i) => it.price !== Number(variantes[i].price));
+        .map((v) => ({ variantId: v.id, price: precioNuevo(Number(v.price), op, valor, redondeo) }))
+        .filter((it, i) => it.price !== Number(variantes[i].price) && it.price <= MAX_PRECIO);
       if (items.length === 0) return { success: true, label: 'Los precios ya estaban así', data: { cambiados: 0 } };
       const r = await this.preciosLote.actualizar(ctx.businessId, ctx.userId, { items });
       const productos = new Set(r.cambios.map((c) => c.productId)).size;

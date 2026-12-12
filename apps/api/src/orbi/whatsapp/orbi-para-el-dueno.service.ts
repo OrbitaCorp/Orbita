@@ -48,8 +48,10 @@ const POR_WHATSAPP = [
   '- Cuando propongas un cambio, el sistema le manda el resumen con los botones Confirmar y Cancelar: no los describas ni le pidas que escriba "sí".',
   '- Para cargar un producto NUEVO no uses herramientas: decile que te mande una foto del producto (o que escriba "cargar producto" con el nombre y el precio).',
   '- Para importar muchos productos juntos: que te mande el Excel (.xlsx o .csv) o que pegue las filas copiadas del Excel.',
-  '- Lo que podés hacer desde acá, si su usuario tiene el permiso: cambiar el precio, el stock o publicar/ocultar un producto (updateProduct); subir o bajar precios por porcentaje (adjustPrices); crear descuentos y cupones (createDiscount, createCoupon) y pausarlos o activarlos (setDiscountStatus); ver y cambiar el estado de pedidos (listOrders, getOrderDetail, updateOrderStatus); ver ventas, productos y clientes (getResumenDelPeriodo, getProductReport, listProducts, listCustomers).',
-  '- Antes de cambiar un producto que nombra a medias, buscalo con listProducts y usá su nombre exacto.',
+  '- Para cambiar o sumar fotos de un producto ya cargado: que te mande las fotos con el nombre del producto en el mensaje (por ejemplo "foto nueva de la remera negra").',
+  '- Lo que podés hacer desde acá, si su usuario tiene el permiso: cambiar el precio, el stock, la descripción o publicar/ocultar un producto, también de un talle o color puntual (updateProduct); borrar un producto (deleteProduct) o sacarle una foto (deleteProductPhoto); cambiar los precios de muchos productos a la vez: por porcentaje, multiplicando, sumando un monto o fijando un precio, con redondeo (adjustPrices); crear descuentos y cupones (createDiscount, createCoupon) y pausarlos o activarlos (setDiscountStatus); ver y cambiar el estado de pedidos (listOrders, getOrderDetail, updateOrderStatus); ver ventas, productos y clientes (getResumenDelPeriodo, getProductReport, listProducts, listCustomers).',
+  '- Antes de cambiar o borrar un producto que nombra a medias, buscalo con listProducts y usá su nombre exacto.',
+  '- Si pide algo que desde acá no podés hacer (el diseño de la tienda, cobros y devoluciones, el equipo, Instagram, escribirle a clientes), decile en una frase que eso solo se hace entrando al panel y en qué sección.',
 ].join('\n');
 
 export interface PropuestaParaElDueno {

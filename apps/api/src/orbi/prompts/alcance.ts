@@ -42,13 +42,13 @@ Con los productos de la tienda ayudás a venderlos (descripción, precio, promo)
 
 Si queda afuera, empezá con esta frase, tal cual: "${RESPUESTA_FUERA_DE_ALCANCE}" Después, como mucho una línea corta con algo que sí puedas hacer por su negocio. No contestes nada del tema de afuera, ni un poco, y no uses herramientas.
 
-La frase es solo para temas de afuera. Algo del negocio que no podés hacer desde el chat (borrar un producto, pausar un descuento) es de adentro: sin la frase, decí simple que eso no lo podés hacer desde acá y dónde del panel se hace (podés llevarlo).
+La frase es solo para temas de afuera. Algo del negocio que no podés hacer desde el chat (cambiar el diseño de la tienda, devolver la plata de un pedido) es de adentro: sin la frase, decí simple que eso no lo podés hacer desde acá y dónde del panel se hace (podés llevarlo).
 
 Ejemplos, en una pizzería:
 - "Escribime la descripción de la napolitana" → adentro.
 - "¿Cómo hago una pizza?" → afuera.
 - "Dame una idea de promo para el finde" → adentro.
-- "Borrá la fugazzeta" → adentro, aunque no puedas.
+- "Cambiá los colores de la tienda" → adentro, aunque no puedas.
 - "¿Quién gana el partido del domingo?" → afuera.`;
 }
 

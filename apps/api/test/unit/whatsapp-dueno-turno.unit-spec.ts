@@ -48,7 +48,11 @@ describe('turnoDelDueno', () => {
     await turnoDelDueno(t.entrada);
     expect(t.pedidos[0].tools).toEqual(['actualizar_borrador']);
     expect(t.pedidos[0].sistema).toContain('pasás lo que dijo a datos');
-    expect(t.pedidos[1].tools).toEqual(['actualizar_borrador', 'ver_categorias', 'crear_categoria', 'quitar_foto', 'mostrar_resumen', 'descartar_borrador']);
+    expect(t.pedidos[1].tools).toEqual([
+      'actualizar_borrador', 'ver_categorias', 'crear_categoria', 'quitar_foto',
+      'definir_variantes', 'cargar_variantes', 'asignar_foto', 'cargar_ficha_tecnica', 'fotos_para_producto_existente',
+      'mostrar_resumen', 'descartar_borrador',
+    ]);
     expect(t.pedidos[1].sistema).toContain('ya guardó los datos');
   });
 

@@ -291,9 +291,9 @@ cualquier plan.
 | «Quiero pagar», «no puedo entrar» | los atajos del alta (link de pago; acceso solo al número que creó la tienda) | — |
 
 **Tools nuevas de Orbi** (`orbi/tools/definitions/gestion.tools.ts`), que también sirven en el panel:
-- `updateProduct`: precio, stock (el total, solo con un solo producto sin variantes y una sola sucursal) y
+- `updateProduct`: precio, stock (el total; desde el 11/12 también de una variante, ver abajo) y
   publicar u ocultar.
-- `adjustPrices`: porcentaje para una categoría o para toda la tienda, redondeado al peso.
+- `adjustPrices`: porcentaje para una categoría o para toda la tienda (desde el 11/12, también multiplicar, sumar y fijar; ver abajo).
 - `setDiscountStatus`: pausar o activar un descuento (por nombre) o un cupón (por código).
 
 Escriben con los mismos servicios que las pantallas, así que quedan en la auditoría.
@@ -305,6 +305,43 @@ Escriben con los mismos servicios que las pantallas, así que quedan en la audit
 
 **Falta probar con una cuenta real:** vincular desde el panel, una foto, un Excel, «subí 10% las remeras» y «pausá
 el cupón X».
+
+### Alta completa, fotos y precios (hecha 11/12/2026)
+
+**El armado con fotos ya carga el producto completo** (`whatsapp-dueno-borrador.ts` y `whatsapp-dueno-tools.ts`):
+- **Variantes:** hasta 2 opciones (Talle y Color, por ejemplo), 20 valores por opción y 60 combinaciones. Más que eso,
+  desde el panel. `definir_variantes` arma las combinaciones; `cargar_variantes` carga stock, precio o costo de las que
+  nombre («2 de cada una», «las rojas a 50 mil»). Con variantes, el stock es por combinación.
+- **Ficha técnica:** `cargar_ficha_tecnica` (hasta 20 características).
+- **Fotos:** lo que el dueño escribe con cada foto queda en la foto (`leyenda`). Si nombra un solo color («la roja»,
+  «azules») la foto queda de ese color; si dice «principal» o «portada», pasa primera. El resto lo resuelve la IA con
+  `asignar_foto` o preguntando. Las fotos por color van en la opción visual del producto (la de las fotos ya
+  asignadas, o la que se llama Color). No se usa un modelo de visión.
+- **Opcionales:** costo, precio anterior, variantes y ficha técnica no se piden. El resumen los ofrece en una línea
+  («Si querés, también le sumo…»).
+- El producto se crea con el mismo `CreateProductDto` del formulario: `options`, una variante por combinación y `specs`.
+
+**Fotos de un producto que ya existe:** el dueño las manda con el nombre del producto. La IA llama a
+`fotos_para_producto_existente` (agregar o reemplazar; generales o de un color). El sistema muestra qué va a hacer con
+«Confirmar» / «Cancelar» (`prod-fotos-ok` / `prod-fotos-no`; un «sí» escrito también confirma). Al confirmar,
+`WhatsappDuenoProductosService.aplicarFotos` usa `addImage` y `removeImage`, igual que el editor de fotos del panel.
+Si ninguna opción del producto es visual, la del color pasa a serlo.
+
+**Orbi (en WhatsApp y en el panel):**
+- Tools nuevas:
+  - `deleteProduct`: borrado lógico con `ProductsService.remove`.
+  - `deleteProductPhoto`: saca la foto N, en el orden en que se ven.
+- `updateProduct`:
+  - suma `descripcion` (hasta 800 caracteres; la confirmación la muestra entera);
+  - suma `variante` («Rojo / M»; «M» son todas las M). El stock va de a una variante; el precio, de las que nombre.
+- `adjustPrices`: `operacion` porcentaje | multiplicar | sumar | fijar, `valor`, `categoria` y/o `productos` (sin
+  ninguno, toda la tienda), y `redondear_a` (1, 10, 50, 100, 500 o 1000). «Redondeá todo a la centena» es
+  multiplicar 1 con redondeo.
+- Lo que no se puede desde WhatsApp (diseño, equipo, cobros, Instagram) se contesta con «eso solo se hace desde el
+  panel» y en qué sección.
+
+**Falta probar con una cuenta real:** un producto con talles y colores y fotos por color, cambiar las fotos de uno
+existente, «borrá X», «duplicá los precios de las medias» y «cambiale la descripción a X».
 
 ---
 

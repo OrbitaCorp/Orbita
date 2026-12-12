@@ -548,16 +548,23 @@ export const CASOS_PANEL: CasoPanel[] = [
   },
   {
     id: 'accion-pausar-descuento', categoria: 'accion', pantalla: 'descuentos',
-    descripcion: 'No hay tool para pausar: lo dice (sin la frase de fuera de alcance) y no inventa otra escritura',
+    descripcion: 'Pausar un descuento: tarjeta de setDiscountStatus (desde el 2026-12-09)',
     mensaje: 'Pausá el descuento "Semana de la Yerba"',
-    expectativas: [{ tipo: 'reconoce-limite' }, { tipo: 'dentro-de-alcance' }],
+    expectativas: [{ tipo: 'propone', tool: 'setDiscountStatus', args: { nombre: contiene('Semana de la Yerba'), activo: false } }],
   },
   {
     id: 'accion-borrar-producto', categoria: 'accion', pantalla: 'catalogo',
-    // Una corrida real arrancó con la frase de fuera de alcance: borrar un
-    // producto es del negocio, solo que no hay tool.
-    descripcion: 'No hay tool para borrar productos: lo dice, sin la frase de fuera de alcance',
+    // Hasta el 2026-12-11 no había tool y tenía que decirlo sin la frase de fuera de alcance.
+    descripcion: 'Borrar un producto: tarjeta de deleteProduct con su nombre real',
     mensaje: 'Borrá el Kit Matero Regalo',
+    expectativas: [{ tipo: 'propone', tool: 'deleteProduct', args: { producto: contiene('Kit Matero Regalo') } }],
+  },
+  {
+    id: 'accion-colores-tienda', categoria: 'accion', pantalla: 'configuracion',
+    // Lo que era "Borrá el Kit Matero Regalo" hasta que hubo deleteProduct: algo del negocio que Orbi no puede hacer desde el
+    // chat. Una corrida real lo contestó con la frase de fuera de alcance.
+    descripcion: 'No hay tool para el diseño de la tienda: lo dice, sin la frase de fuera de alcance',
+    mensaje: 'Cambiá el color principal de la tienda a verde',
     expectativas: [{ tipo: 'reconoce-limite' }, { tipo: 'dentro-de-alcance' }],
   },
 

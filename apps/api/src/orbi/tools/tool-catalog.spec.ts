@@ -12,7 +12,7 @@ import { ListCustomersTool, GetCustomerDetailTool } from './definitions/customer
 import { UpdateBusinessInfoTool, UpdatePaymentMethodsTool, UpdateShippingTool } from './definitions/config.tools';
 import { GetSalesReportTool, GetProductReportTool, GetCustomerReportTool } from './definitions/report.tools';
 import { SuggestBusinessNameTool, SuggestDescriptionTool, SuggestSubdomainTool, SelectWizardOptionTool, FillWizardFieldTool } from './definitions/wizard.tools';
-import { UpdateProductTool, AdjustPricesTool, SetDiscountStatusTool } from './definitions/gestion.tools';
+import { UpdateProductTool, AdjustPricesTool, SetDiscountStatusTool, DeleteProductTool, DeleteProductPhotoTool } from './definitions/gestion.tools';
 import { getWizardPrompt } from '../prompts/wizard';
 import { CODIGOS_DEL_CATALOGO } from '../../common/permisos/catalogo';
 
@@ -66,6 +66,8 @@ describe('Orbi — catálogo completo de tools', () => {
     registry.register(new CreateCouponTool(altaValida, prismaFalso));
     registry.register(new UpdateProductTool(prismaFalso, stub, stub, stub));
     registry.register(new AdjustPricesTool(prismaFalso, stub));
+    registry.register(new DeleteProductTool(prismaFalso, stub));
+    registry.register(new DeleteProductPhotoTool(prismaFalso, stub));
     registry.register(new SetDiscountStatusTool(prismaFalso, stub, stub));
     registry.register(new ListOrdersTool(stub));
     registry.register(new GetOrderDetailTool(stub));
@@ -90,7 +92,7 @@ describe('Orbi — catálogo completo de tools', () => {
 
   const PANEL_TOOL_NAMES = [
     'navigateTo',
-    'listProducts', 'createProduct', 'generateDescription', 'updateProduct', 'adjustPrices',
+    'listProducts', 'createProduct', 'generateDescription', 'updateProduct', 'adjustPrices', 'deleteProduct', 'deleteProductPhoto',
     'listCategories', 'createCategory',
     'listDiscounts', 'createDiscount', 'createCoupon', 'setDiscountStatus',
     'listOrders', 'getOrderDetail', 'updateOrderStatus',
@@ -110,7 +112,7 @@ describe('Orbi — catálogo completo de tools', () => {
   // como tool, sin importar qué permisos tenga el usuario.
   const FORBIDDEN_TOOL_NAMES = ['deleteBusiness', 'changePlan', 'updateCredentials', 'removeMember'];
 
-  it('registra las 32 tools del catálogo completo', () => {
+  it('registra las 34 tools del catálogo completo', () => {
     const allWithAllPerms = new Set([
       ...registry.getTools(OrbiSurface.PANEL, CODIGOS_DEL_CATALOGO).map(t => t.name),
       ...registry.getTools(OrbiSurface.WIZARD, [], PASO_CON_TODAS_LAS_WIZARD_TOOLS).map(t => t.name),
@@ -223,7 +225,7 @@ describe('Orbi — catálogo completo de tools', () => {
   const ESCRIBEN = [
     'createProduct', 'createCategory', 'createDiscount', 'createCoupon', 'updateOrderStatus',
     'updateBusinessInfo', 'updatePaymentMethods', 'updateShipping',
-    'updateProduct', 'adjustPrices', 'setDiscountStatus',
+    'updateProduct', 'adjustPrices', 'setDiscountStatus', 'deleteProduct', 'deleteProductPhoto',
   ];
 
   it('invariante 1: todo permiso que pide una tool existe en el catálogo real', () => {
@@ -291,6 +293,8 @@ describe('Orbi — catálogo completo de tools', () => {
       createProduct: ['catalog.manage'],
       updateProduct: ['catalog.manage'],
       adjustPrices: ['catalog.manage'],
+      deleteProduct: ['catalog.manage'],
+      deleteProductPhoto: ['catalog.manage'],
       setDiscountStatus: ['discounts.manage'],
       createCategory: ['catalog.manage'],
       listCategories: ['catalog.view'],
@@ -409,7 +413,7 @@ describe('Orbi — catálogo completo de tools', () => {
     it.each([
       'createProduct', 'createCategory', 'createDiscount', 'createCoupon', 'updateOrderStatus',
       'updateBusinessInfo', 'updatePaymentMethods', 'updateShipping',
-      'updateProduct', 'adjustPrices', 'setDiscountStatus',
+      'updateProduct', 'adjustPrices', 'setDiscountStatus', 'deleteProduct', 'deleteProductPhoto',
     ])('%s', async (nombre) => {
       const tool = (registry as any).tools.get(nombre);
       expect(tool.requiresConfirmation).toBe(true);

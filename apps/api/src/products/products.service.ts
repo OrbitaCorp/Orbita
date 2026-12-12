@@ -625,6 +625,18 @@ export class ProductsService {
     return this.findOne(businessId, id);
   }
 
+  /** Solo la descripción (Orbi, "cambiale la descripción a…"). El resto del producto no se toca y queda en la auditoría. */
+  async actualizarDescripcion(businessId: string, id: string, descripcion: string, memberId?: string) {
+    const producto = await this.findOneRaw(businessId, id);
+    const { count } = await this.prisma.product.updateMany({ where: { id, businessId, deletedAt: null }, data: { description: descripcion } });
+    if (count === 0) throw new NotFoundException('Producto no encontrado');
+    await this.audit?.registrar({
+      businessId, memberId, entityType: 'product', entityId: id, action: 'UPDATE',
+      changes: [{ field: 'description', before: producto.description ?? null, after: descripcion }],
+    });
+    return { ok: true };
+  }
+
   async remove(businessId: string, id: string, memberId?: string) {
     const producto = await this.findOneRaw(businessId, id);
     const { count } = await this.prisma.product.updateMany({
