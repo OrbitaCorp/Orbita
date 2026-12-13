@@ -15,9 +15,7 @@
 // (equipo-1 es vertical y equipo-2 horizontal) y se las forzaba a 4/5 y a
 // cuadrada —una además bajada 32px—, la sección se veía desprolija.
 //
-// La misión y la visión son un PRIMER BORRADOR escrito a partir de lo que el
-// producto hace hoy. Están para que el dueño las corrija con sus palabras, no
-// para publicarlas tal cual sin leerlas.
+// La bajada, la misión y la visión las aprobó el dueño el 2026-12-13.
 
 import { useState, type ReactNode } from 'react';
 import { TarjetaContacto } from './Contacto';
@@ -60,8 +58,11 @@ const FOTOS = [
     { src: '/nosotros/equipo-2.jpg', alt: 'Órbita en el día a día',         encuadre: '50% 45%' },
 ];
 
-const MISION = 'Que cualquier negocio pueda vender online en serio, con catálogo, stock y cobros de verdad, sin pagar comisiones por venta y sin depender de alguien que sepa de tecnología.';
-const VISION = 'Que abrir la tienda de tu negocio sea tan simple como abrir una cuenta en una red social, y que el panel donde la manejás entienda tu rubro en vez de obligarte a adaptarte vos.';
+// Tono institucional y genérico (2026-12-13): Órbita es para cualquier rubro, no
+// solo tiendas, pero acá no se nombran los rubros. "Lista para usar" es a propósito:
+// que no se lea como software a medida para cada negocio.
+const MISION = 'Ofrecer una plataforma integral, lista para usar, para que emprendimientos de cualquier rubro gestionen y hagan crecer su negocio desde un solo lugar, de forma simple y accesible.';
+const VISION = 'Ser la plataforma de referencia para emprendedores y comercios de Latinoamérica, capaz de adaptarse a cualquier rubro y acompañar a los negocios en todas sus etapas.';
 
 const ICONO_MISION = (
     <><circle cx="12" cy="12" r="10" /><circle cx="12" cy="12" r="6" /><circle cx="12" cy="12" r="2" /></>
@@ -77,7 +78,7 @@ export function Nosotros() {
                 eyebrow="Sobre nosotros"
                 titulo="Detrás de Órbita"
                 resalte="hay gente que también emprende."
-                bajada="No somos una empresa grande vendiéndole software a comercios. Empezamos como compañeros de la facultad y hoy somos el equipo detrás de Órbita. Nos cansamos de ver a los negocios de al lado perder ventas por no tener dónde mostrarlas."
+                bajada="Órbita nace de un equipo que conoce de cerca los desafíos de emprender. Desarrollamos tecnología para que los negocios, sin importar su tamaño o rubro, cuenten con las mismas herramientas que las grandes empresas."
             />
 
             {/* Misión y visión: lo primero y lo más grande de la sección. */}
