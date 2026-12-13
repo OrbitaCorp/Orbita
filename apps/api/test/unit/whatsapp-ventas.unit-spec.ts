@@ -1,4 +1,4 @@
-import { MENU, OPCION, OPCIONES, TITULO_OPCION, enlacesDe, promptDeVentas, respuestaDe, type Opcion } from '../../src/marketing/instagram-ventas/contenido';
+import { MENU, OPCION, OPCIONES, TITULO_OPCION, enlacesDe, promptDeVentas, respuestaDe, textosAlDerivar, type Opcion } from '../../src/marketing/instagram-ventas/contenido';
 import { MOTIVO_ESCRIBIO_EL_EQUIPO } from '../../src/marketing/instagram-ventas/instagram-ventas.service';
 import { DatosInternos, HERRAMIENTAS_DE_SOCIOS, promptDeSocios } from '../../src/marketing/whatsapp-ventas/datos-internos';
 import { WhatsappVentasService, interactivoDe, mismoNumero, partirParaWhatsapp, sociosDe } from '../../src/marketing/whatsapp-ventas/whatsapp-ventas.service';
@@ -200,6 +200,12 @@ describe('Orbi en el WhatsApp de la empresa: clientes', () => {
     const noSabe = armar({ textos: ['[DERIVAR]'] });
     await noSabe.svc.atender([mensaje({ texto: '¿me hacen factura A?' })]);
     expect(estadoNuevo(noSabe.prisma)).toBe('DERIVADO');
+    expect(noSabe.whatsapp.enviarTexto.mock.calls.map((c: unknown[]) => c[3])).toEqual(textosAlDerivar('NO_SABE', null));
+
+    const propuesta = armar({ textos: ['[PROPUESTA]'] });
+    await propuesta.svc.atender([mensaje({ texto: 'Hola, los invitamos a un evento' })]);
+    expect(estadoNuevo(propuesta.prisma)).toBe('DERIVADO');
+    expect(propuesta.whatsapp.enviarTexto.mock.calls.map((c: unknown[]) => c[3])).toEqual(textosAlDerivar('PROPUESTA', null));
   });
 
   it('cuando escribe el equipo desde el celular se calla en esa charla, pero no en la de un socio', async () => {

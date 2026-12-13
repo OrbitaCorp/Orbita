@@ -13,10 +13,10 @@ import { dormir, partirEnBloques, pausaDeEscritura } from '../../orbi/atencion/b
 import { describeError } from '../../common/utils/describe-error.util';
 import { escaparHtml } from '../../common/utils/html';
 import {
-  BIENVENIDA, DERIVAR_SIN_RESPUESTA, GRACIAS_AL_DERIVAR, MENU, OFRECE_DEMO, OPCION, PIDE_DATOS_AL_DERIVAR, PLAZO_DERIVADO_MS, SALUDO, TITULO_OPCION,
+  BIENVENIDA, GRACIAS_AL_DERIVAR, MENU, OFRECE_DEMO, OPCION, PLAZO_DERIVADO_MS, SALUDO, TITULO_OPCION, ULTIMOS_DEL_BOT_AL_DERIVAR, derivacionDe, textosAlDerivar,
   enlacesDe, esPedidoDeInfo, esSaludo, esSi, promptDeVentas, respuestaDe, type Opcion, type Precios,
 } from '../instagram-ventas/contenido';
-import { MOTIVO_ESCRIBIO_EL_EQUIPO, MOTIVO_PIDIO_PERSONA, MOTIVO_SIN_RESPUESTA, opcionDe } from '../instagram-ventas/instagram-ventas.service';
+import { MOTIVO_AL_DERIVAR, MOTIVO_ESCRIBIO_EL_EQUIPO, MOTIVO_PIDIO_PERSONA, opcionDe } from '../instagram-ventas/instagram-ventas.service';
 import { DatosInternos, HERRAMIENTAS_DE_SOCIOS, promptDeSocios } from './datos-internos';
 import type { GuardarWhatsappVentasDto } from './dto/guardar-whatsapp-ventas.dto';
 import { AltaWhatsappService, esPedidoDeAlta, type CanalDeAlta } from './alta/alta-whatsapp.service';
@@ -50,7 +50,6 @@ const VUELTAS_MAX_SOCIOS = 6;
 const ESPERA_IA_MS = 20_000;
 const ESPERA_SOCIOS_MS = 50_000;
 const DIA_MS = 86_400_000;
-const DERIVAR = Symbol('derivar');
 
 export type Socio = { nombre: string; numero: string };
 
@@ -415,7 +414,8 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     if (cfg.usarIa && (await this.quedaIa(m.businessId, m.conversationId))) {
       await this.mostrarEscribiendo(m);
       const respuesta = await this.preguntarIa(m, alta ? { dias: alta.diasDePrueba } : undefined);
-      if (respuesta === DERIVAR) return this.derivar(m, cfg, MOTIVO_SIN_RESPUESTA, [DERIVAR_SIN_RESPUESTA]);
+      const derivacion = respuesta ? derivacionDe(respuesta) : null;
+      if (derivacion) return this.derivar(m, cfg, MOTIVO_AL_DERIVAR[derivacion], textosAlDerivar(derivacion, (await this.ultimoDelNegocio(m))?.createdAt));
       if (!respuesta) return this.enviarBloques(m, [BIENVENIDA], menu, { primeroYa: true, titulos });
       return this.enviarBloques(m, partirEnBloques(respuesta), menu, { primeroYa: true, titulos });
     }
@@ -498,7 +498,7 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     const saludo = !!m.texto && esSaludo(m.texto);
     if (reciente && !saludo) {
       if (!m.esTexto || !m.texto) return false;
-      if (ultimo.text !== PIDE_DATOS_AL_DERIVAR && ultimo.text !== DERIVAR_SIN_RESPUESTA) return false;
+      if (!ULTIMOS_DEL_BOT_AL_DERIVAR.includes(ultimo.text)) return false;
       await this.enviarTexto(m, GRACIAS_AL_DERIVAR, []);
       await this.avisarAlEquipo(cfg, m, 'Contó más sobre lo que necesita.');
       return false;
@@ -640,8 +640,8 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     return enLaCharla < IA_POR_CHARLA && enElDia < IA_POR_DIA;
   }
 
-  /** La respuesta de la IA, DERIVAR si dijo que no sabe, o null si falló o no dijo nada. */
-  private async preguntarIa(m: MensajeEntrante, altaPorChat?: { dias: number }): Promise<string | typeof DERIVAR | null> {
+  /** La respuesta de la IA (o la marca para pasarlo al equipo: ver derivacionDe), o null si falló o no dijo nada. */
+  private async preguntarIa(m: MensajeEntrante, altaPorChat?: { dias: number }): Promise<string | null> {
     const previos = await this.prisma.message.findMany({
       where: { conversationId: m.conversationId, conversation: { businessId: m.businessId }, channel: 'WHATSAPP' },
       orderBy: { createdAt: 'desc' },
@@ -663,7 +663,6 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
       return null;
     }
     const limpio = texto.replace(/\*+/g, '').trim();
-    if (limpio.includes('[DERIVAR]')) return DERIVAR;
     return limpio || null;
   }
 

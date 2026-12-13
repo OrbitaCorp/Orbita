@@ -3,9 +3,9 @@ import { join } from 'path';
 import { Prisma } from '@prisma/client';
 import {
   GRACIAS_AL_DERIVAR, MENU, OPCION, OPCIONES, PIDE_DATOS_AL_DERIVAR, PREGUNTAS_DE_LA_WEB, PREGUNTAS_FRECUENTES, TITULO_OPCION, enlacesDe, promptDeVentas, respuestaDe,
-  BIENVENIDA, OFRECE_DEMO, SALUDO, esPedidoDeInfo, esSaludo, esSi, tienePalabraClave, type Opcion,
+  BIENVENIDA, OFRECE_DEMO, PRESENTACION_AL_DERIVAR, SALUDO, TEXTO_AL_DERIVAR, textosAlDerivar, esPedidoDeInfo, esSaludo, esSi, tienePalabraClave, type Opcion,
 } from '../../src/marketing/instagram-ventas/contenido';
-import { InstagramVentasService, opcionDe } from '../../src/marketing/instagram-ventas/instagram-ventas.service';
+import { InstagramVentasService, MOTIVO_PROPUESTA, opcionDe } from '../../src/marketing/instagram-ventas/instagram-ventas.service';
 import { FUNCIONALIDADES, funcionalidadesParaPrompt } from '../../src/marketing/instagram-ventas/funcionalidades';
 
 const enlaces = enlacesDe('https://orbita.site');
@@ -84,6 +84,7 @@ describe('bot de ventas de Instagram: contenido', () => {
     }
     const prompt = promptDeVentas(enlaces, precios);
     expect(prompt).toContain('[DERIVAR]');
+    expect(prompt).toContain('[PROPUESTA]');
     expect(prompt).toContain('$16.500');
   });
 
@@ -224,9 +225,32 @@ describe('bot de ventas de Instagram: mensajes', () => {
   it('si la IA no sabe, deriva al equipo, marca la charla y avisa por correo', async () => {
     const { svc, instagram, prisma, mail } = armar({ ia: '[DERIVAR]' });
     await svc.atender([mensaje({ texto: '¿me hacen una factura A?' })]);
-    expect(instagram.enviarTexto.mock.calls[0][3]).toContain('prefiero no inventarte');
+    expect(instagram.enviarTexto.mock.calls.map((c: unknown[]) => c[3])).toEqual([PRESENTACION_AL_DERIVAR, TEXTO_AL_DERIVAR.NO_SABE]);
     expect(prisma.conversation.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ botEstado: 'DERIVADO' }) }));
     expect(mail.sendCustomEmail).toHaveBeenCalledWith('equipo@orbita.test', expect.any(String), expect.stringContaining('factura A'));
+  });
+
+  it('a una propuesta la saluda, se presenta como asistente y la pasa al equipo, que se entera por qué', async () => {
+    const { svc, instagram, prisma, mail } = armar({ ia: '[PROPUESTA]' });
+    await svc.atender([mensaje({ texto: 'Chicos, ¿cómo están? Soy de una comunidad de Iguazú, quisiera saber si quieren sumarse' })]);
+    expect(instagram.enviarTexto.mock.calls.map((c: unknown[]) => c[3])).toEqual([PRESENTACION_AL_DERIVAR, TEXTO_AL_DERIVAR.PROPUESTA]);
+    expect(prisma.conversation.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ botEstado: 'DERIVADO', botMotivo: MOTIVO_PROPUESTA }) }));
+    expect(mail.sendCustomEmail).toHaveBeenCalledWith('equipo@orbita.test', expect.any(String), expect.stringContaining('puede ser una propuesta'));
+  });
+
+  it('si ya venían hablando no se presenta de nuevo; al otro día, sí', async () => {
+    const { svc, instagram, prisma } = armar({ ia: '[DERIVAR]' });
+    prisma.message.findFirst.mockResolvedValue({ viaOrbi: true, text: BIENVENIDA, createdAt: new Date() });
+    await svc.atender([mensaje({ texto: '¿me hacen una factura A?' })]);
+    expect(instagram.enviarTexto.mock.calls.map((c: unknown[]) => c[3])).toEqual([TEXTO_AL_DERIVAR.NO_SABE]);
+    expect(textosAlDerivar('NO_SABE', new Date(Date.now() - 24 * 3_600_000))).toHaveLength(2);
+  });
+
+  it('después de pasar una propuesta, si cuenta más le agradece una vez', async () => {
+    const { svc, instagram, prisma } = armar({ botEstado: 'DERIVADO' });
+    prisma.message.findFirst.mockResolvedValueOnce({ viaOrbi: true, text: TEXTO_AL_DERIVAR.PROPUESTA, createdAt: new Date() });
+    await svc.atender([mensaje({ texto: 'Nos juntamos los jueves' })]);
+    expect(instagram.enviarTexto.mock.calls[0][3]).toBe(GRACIAS_AL_DERIVAR);
   });
 
   it('pedir una persona deriva y avisa', async () => {

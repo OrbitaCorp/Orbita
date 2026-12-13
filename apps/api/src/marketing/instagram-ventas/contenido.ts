@@ -187,14 +187,42 @@ export function respuestaDe(opcion: Opcion, e: Enlaces, p: Precios): Respuesta {
   }
 }
 
-export const DERIVAR_SIN_RESPUESTA = 'Esa no la sé con seguridad, y prefiero no inventarte. Le paso tu pregunta al equipo y te responden por acá.';
+// Cuando la IA deja un mensaje para el equipo (pedido del equipo, 12/12/2026): saluda, dice que es un asistente y avisa que
+// lo pasa. Antes contestaba "Esa no la sé con seguridad…" a secas, también a quien escribía para proponer algo.
 
 /**
- * Después de derivar, el bot se calla. Pero si lo último que dijo fue una pregunta (o un "le paso tu pregunta") y la
+ * Por qué la IA lo deja para el equipo. NO_SABE: una consulta que no puede responder. PROPUESTA: no es una consulta sobre
+ * Órbita (una invitación, una colaboración, prensa, trabajo, alguien que ofrece un servicio).
+ */
+export type Derivacion = 'NO_SABE' | 'PROPUESTA';
+
+export const PRESENTACION_AL_DERIVAR = '¡Hola! ¿Qué tal? Soy el asistente virtual de Órbita.';
+export const TEXTO_AL_DERIVAR: Record<Derivacion, string> = {
+  NO_SABE: 'Esto prefiero que te lo responda una persona. Ahí le paso tu mensaje al equipo y te contestan por acá.',
+  PROPUESTA: '¡Gracias por escribirnos! Ahí le paso tu mensaje al equipo, así lo ven y te responden por acá.',
+};
+
+/** Pasado este tiempo sin mensajes nuestros, es otra charla: vuelve a saludar y a presentarse. */
+export const PLAZO_PRESENTACION_MS = 12 * 3_600_000;
+
+/** Lo que se le dice al derivar. Se presenta solo si no venía hablando (`ultimoNuestro`: cuándo fue el último mensaje de Órbita). */
+export function textosAlDerivar(tipo: Derivacion, ultimoNuestro: Date | null | undefined, ahora = Date.now()): string[] {
+  const enCharla = !!ultimoNuestro && ahora - new Date(ultimoNuestro).getTime() < PLAZO_PRESENTACION_MS;
+  return enCharla ? [TEXTO_AL_DERIVAR[tipo]] : [PRESENTACION_AL_DERIVAR, TEXTO_AL_DERIVAR[tipo]];
+}
+
+/** ¿La IA pidió pasarlo al equipo? Las marcas están en promptDeVentas. */
+export function derivacionDe(respuesta: string): Derivacion | null {
+  if (/\[\s*PROPUESTA\s*\]/i.test(respuesta)) return 'PROPUESTA';
+  return /\[\s*DERIVAR\s*\]/i.test(respuesta) ? 'NO_SABE' : null;
+}
+
+/**
+ * Después de derivar, el bot se calla. Pero si lo último que dijo fue una pregunta (o un "le paso tu mensaje al equipo") y la
  * persona contesta, quedarse mudo se lee como que nadie la leyó: agradece UNA vez y le pasa al equipo lo que contó.
  */
 export const GRACIAS_AL_DERIVAR = '¡Gracias! Ya se lo pasé al equipo con lo que me contaste. Te responden por acá en cuanto puedan.';
-export const ULTIMOS_DEL_BOT_AL_DERIVAR = [DERIVAR_SIN_RESPUESTA];
+export const ULTIMOS_DEL_BOT_AL_DERIVAR: readonly string[] = [PIDE_DATOS_AL_DERIVAR, ...Object.values(TEXTO_AL_DERIVAR)];
 
 /**
  * Cuánto vale la pregunta de "¿qué vendés?" después de derivar. Pasado este plazo (o si el equipo todavía no contestó
@@ -279,6 +307,8 @@ export function promptDeVentas(e: Enlaces, p: Precios, canal: 'Instagram' | 'Wha
     'Reglas:',
     '- Respondé SOLO con la información de abajo. No inventes funciones, integraciones, plazos, descuentos ni precios.',
     '- Si la respuesta no está abajo, o te piden algo que solo puede resolver una persona (un caso puntual, un reclamo, una factura), respondé exactamente [DERIVAR] y nada más.',
+    '- Si no te escribe alguien interesado en tener su tienda, sino para otra cosa (una invitación, una propuesta de colaboración, una comunidad o un evento, prensa, trabajo, alguien que ofrece un servicio, un mensaje personal para el equipo), respondé exactamente [PROPUESTA] y nada más.',
+    '- Si en su mensaje saluda o se presenta, devolvele el saludo en una frase corta antes de contestar.',
     '- Español rioplatense, cálido y natural, como una persona del equipo que contesta por chat. Sin listas, sin asteriscos ni negritas, sin emojis.',
     '- Escribí corto: de 1 a 3 mensajes separados por una línea en blanco (cada parte le llega como un mensaje aparte), de una o dos oraciones cada uno.',
     '- Respondé solo lo que te preguntaron. No sueltes todo junto (funciones, precios y links a la vez): contá lo justo y dejá algo para después, que la persona quiera seguir preguntando.',

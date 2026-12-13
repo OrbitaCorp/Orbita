@@ -15,7 +15,7 @@ import { dormir, partirEnBloques, pausaDeEscritura } from '../../orbi/atencion/b
 import { describeError } from '../../common/utils/describe-error.util';
 import { escaparHtml } from '../../common/utils/html';
 import {
-  BIENVENIDA, DERIVAR_SIN_RESPUESTA, GRACIAS_AL_DERIVAR, MENU, OFRECE_DEMO, PIDE_DATOS_AL_DERIVAR, PLAZO_DERIVADO_MS, SALUDO, esPedidoDeInfo, esSaludo, esSi, OPCION, OPCIONES, PALABRAS_CLAVE_POR_DEFECTO, PREGUNTAS_FRECUENTES,
+  BIENVENIDA, GRACIAS_AL_DERIVAR, MENU, OFRECE_DEMO, PLAZO_DERIVADO_MS, SALUDO, ULTIMOS_DEL_BOT_AL_DERIVAR, derivacionDe, textosAlDerivar, type Derivacion, esPedidoDeInfo, esSaludo, esSi, OPCION, OPCIONES, PALABRAS_CLAVE_POR_DEFECTO, PREGUNTAS_FRECUENTES,
   RESPUESTAS_PUBLICAS_POR_DEFECTO, SALUDO_COMENTARIO_POR_DEFECTO, TITULO_OPCION, enlacesDe, normalizar, promptDeVentas,
   respuestaDe, tienePalabraClave, type Opcion, type Precios, type Tarjeta,
 } from './contenido';
@@ -41,10 +41,11 @@ const IA_POR_CHARLA = 20;
 const IA_POR_DIA = 800;
 const ESPERA_IA_MS = 20_000;
 const DIA_MS = 86_400_000;
-const DERIVAR = Symbol('derivar');
 
 export const MOTIVO_PIDIO_PERSONA = 'Pidió hablar con una persona.';
 export const MOTIVO_SIN_RESPUESTA = 'El bot no supo responder y la pasó al equipo.';
+export const MOTIVO_PROPUESTA = 'No parece una consulta para abrir una tienda: puede ser una propuesta o una invitación.';
+export const MOTIVO_AL_DERIVAR: Record<Derivacion, string> = { NO_SABE: MOTIVO_SIN_RESPUESTA, PROPUESTA: MOTIVO_PROPUESTA };
 export const MOTIVO_ESCRIBIO_EL_EQUIPO = 'Respondió alguien del equipo, así que el bot dejó de contestar en esta charla.';
 
 export type EstadoMeta = { preguntasFrecuentes: string; suscripcion: string; al: string };
@@ -225,7 +226,8 @@ export class InstagramVentasService implements AtencionAlternativa, OnModuleInit
       // Mientras la IA piensa, la persona ve "escribiendo…".
       await this.instagram.mostrarEscribiendo(m.businessId, m.destinatario);
       const respuesta = await this.preguntarIa(m);
-      if (respuesta === DERIVAR) return this.derivar(m, cfg, MOTIVO_SIN_RESPUESTA, [DERIVAR_SIN_RESPUESTA]);
+      const derivacion = respuesta ? derivacionDe(respuesta) : null;
+      if (derivacion) return this.derivar(m, cfg, MOTIVO_AL_DERIVAR[derivacion], textosAlDerivar(derivacion, (await this.ultimoNuestro(m))?.createdAt));
       // Si la IA falló o no dijo nada, "no la sé" sería mentira: va el menú.
       if (!respuesta) return this.enviarBloques(m, [BIENVENIDA], MENU, { primeroYa: true });
       return this.enviarBloques(m, partirEnBloques(respuesta), MENU, { primeroYa: true });
@@ -236,12 +238,17 @@ export class InstagramVentasService implements AtencionAlternativa, OnModuleInit
   /** Contestó que sí a la pregunta de la demo (lo último que dijo el bot): le llega la demo. */
   private async aceptoLaDemo(m: MensajeDeCliente): Promise<Opcion | null> {
     if (!m.esTexto || !m.texto || !esSi(m.texto)) return null;
-    const ultimo = await this.prisma.message.findFirst({
+    const ultimo = await this.ultimoNuestro(m);
+    return ultimo?.viaOrbi && ultimo.text.trim().endsWith(OFRECE_DEMO) ? OPCION.DEMO : null;
+  }
+
+  /** Lo último que se le mandó en esta charla (el bot o alguien del equipo). */
+  private ultimoNuestro(m: MensajeDeCliente) {
+    return this.prisma.message.findFirst({
       where: { conversationId: m.conversationId, conversation: { businessId: m.businessId }, sender: 'STORE' },
       orderBy: { createdAt: 'desc' },
-      select: { viaOrbi: true, text: true },
+      select: { viaOrbi: true, text: true, createdAt: true },
     });
-    return ultimo?.viaOrbi && ultimo.text.trim().endsWith(OFRECE_DEMO) ? OPCION.DEMO : null;
   }
 
   private async responderOpcion(m: MensajeDeCliente, cfg: MarketingInstagramBot, opcion: Opcion): Promise<void> {
@@ -292,17 +299,13 @@ export class InstagramVentasService implements AtencionAlternativa, OnModuleInit
    *   siempre. El equipo ya tiene el aviso y la charla sigue sin leer en la bandeja.
    */
   private async atenderDerivada(m: MensajeDeCliente, cfg: MarketingInstagramBot): Promise<boolean> {
-    const ultimo = await this.prisma.message.findFirst({
-      where: { conversationId: m.conversationId, conversation: { businessId: m.businessId }, sender: 'STORE' },
-      orderBy: { createdAt: 'desc' },
-      select: { viaOrbi: true, text: true, createdAt: true },
-    });
+    const ultimo = await this.ultimoNuestro(m);
     if (!ultimo?.viaOrbi) return false;
     const reciente = !!ultimo.createdAt && Date.now() - new Date(ultimo.createdAt).getTime() < PLAZO_DERIVADO_MS;
     const saludo = !!m.texto && esSaludo(m.texto);
     if (reciente && !saludo) {
       if (!m.esTexto || !m.texto) return false;
-      if (ultimo.text !== PIDE_DATOS_AL_DERIVAR && ultimo.text !== DERIVAR_SIN_RESPUESTA) return false;
+      if (!ULTIMOS_DEL_BOT_AL_DERIVAR.includes(ultimo.text)) return false;
       await this.enviarTexto(m, GRACIAS_AL_DERIVAR, []);
       await this.avisarAlEquipo(cfg, m, 'Contó más sobre lo que necesita.');
       return false;
@@ -451,9 +454,8 @@ export class InstagramVentasService implements AtencionAlternativa, OnModuleInit
     return enLaCharla < IA_POR_CHARLA && enElDia < IA_POR_DIA;
   }
 
-  /** La respuesta de la IA, o null si no la sabe (o falló): entonces se deriva al equipo. */
-  /** La respuesta de la IA, DERIVAR si dijo que no sabe, o null si falló o no dijo nada. */
-  private async preguntarIa(m: MensajeDeCliente): Promise<string | typeof DERIVAR | null> {
+  /** La respuesta de la IA (o la marca para pasarlo al equipo: ver derivacionDe), o null si falló o no dijo nada. */
+  private async preguntarIa(m: MensajeDeCliente): Promise<string | null> {
     const previos = await this.prisma.message.findMany({
       where: { conversationId: m.conversationId, conversation: { businessId: m.businessId }, channel: 'INSTAGRAM' },
       orderBy: { createdAt: 'desc' },
@@ -480,7 +482,6 @@ export class InstagramVentasService implements AtencionAlternativa, OnModuleInit
       clearTimeout(reloj);
     }
     const limpio = texto.replace(/\*+/g, '').trim();
-    if (limpio.includes('[DERIVAR]')) return DERIVAR;
     return limpio || null;
   }
 
