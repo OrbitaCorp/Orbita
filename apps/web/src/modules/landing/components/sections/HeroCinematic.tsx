@@ -16,7 +16,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { MousePointerClick } from 'lucide-react';
 import { BotonVideoUnDia } from '@/modules/landing/components/v2/VideoUnDia';
-import { DIAS_GRATIS, IconoWhatsapp, contarContacto, LINK_CREAR, VERDE } from '@/modules/landing/components/v2/whatsappOrbita';
+import { PromoGratis } from '@/modules/landing/components/v2/PromoGratis';
+import { IconoWhatsapp, contarContacto, LINK_CREAR, VERDE } from '@/modules/landing/components/v2/whatsappOrbita';
 
 // Acá abajo había un carrusel de testimonios, pero eran INVENTADOS: Órbita
 // todavía no tiene clientes con citas reales para mostrar, y una landing que
@@ -121,13 +122,20 @@ export function HeroCinematic() {
                     sin comisiones por venta y con tu propio dominio.
                 </p>
 
+                {/* Los días gratis, como cupón: en una línea de texto gris no se veían (pedido del usuario, 13/12). En el
+                    celular va ARRIBA de los botones: debajo de los tres quedaba fuera de la primera pantalla, tapado por el
+                    aviso de cookies. De md en adelante baja (md:order-1) y queda justo debajo de «Crear por WhatsApp». */}
+                <div className="flex w-full justify-center md:order-1" style={aparece(440)}>
+                    <PromoGratis />
+                </div>
+
                 {/* En mobile los botones van apilados y a ancho completo e
                     igualado (columna centrada de 320px máx): con ancho-según-
                     contenido caían uno debajo del otro con anchos distintos y se
                     veía roto. De md en adelante (con tres no entran antes) vuelven a ser fila de ancho
                     automático. */}
                 <div
-                    className="mt-9 flex w-full max-w-[320px] flex-col items-stretch gap-3 md:w-auto md:max-w-none md:flex-row md:items-center md:justify-center"
+                    className="mt-5 md:mt-9 flex w-full max-w-[320px] flex-col items-stretch gap-3 md:w-auto md:max-w-none md:flex-row md:items-center md:justify-center"
                     style={aparece(480)}
                 >
                     <a
@@ -162,13 +170,10 @@ export function HeroCinematic() {
                         Probá la demo
                     </a>
                 </div>
-                <p className="mt-4 text-[14px]" style={{ ...aparece(540), color: 'var(--oc-text-2)' }}>
-                    Por WhatsApp arrancás con {DIAS_GRATIS} días gratis, sin tarjeta.
-                </p>
 
                 {/* El video «Un día con Órbita» (4 min): un acceso más chico que los botones, para no competir con crear la
                     tienda. Abre un modal (v2/VideoUnDia.tsx). */}
-                <div style={aparece(600)}>
+                <div className="md:order-2" style={aparece(600)}>
                     <BotonVideoUnDia />
                 </div>
             </div>

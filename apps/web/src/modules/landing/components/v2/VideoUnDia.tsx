@@ -34,6 +34,8 @@ export function BotonVideoUnDia() {
             <style>{`
                 .vud-btn { color: var(--oc-text-2, rgba(255,255,255,.78)); }
                 .vud-btn:hover { color: var(--oc-text, #fff); }
+                /* En el tema claro el texto es oscuro y el botón cae sobre el planeta, que también lo es: va con fondo. */
+                html.light .vud-btn { background: var(--oc-panel, #fff) !important; }
                 .vud-btn:hover .vud-circulo { background: var(--oc-ghost-hover, rgba(255,255,255,.16)); border-color: var(--oc-accent-bd, rgba(255,255,255,.42)); }
                 .vud-btn:focus-visible { outline: 2px solid #93c5fd; outline-offset: 4px; border-radius: 999px; }
             `}</style>
