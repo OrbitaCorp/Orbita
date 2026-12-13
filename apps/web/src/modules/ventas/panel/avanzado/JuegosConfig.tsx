@@ -25,7 +25,7 @@
 // donde ese modal aparece.
 
 import { useEffect, useState } from 'react'
-import { ArrowUpRight, Trophy, Goal, Crosshair, Fish, Flag, Scissors, Award, X, RotateCcw, BarChart3, Info } from 'lucide-react'
+import { ArrowUpRight, Trophy, Goal, Crosshair, Fish, Flag, Scissors, Gift, Award, X, RotateCcw, BarChart3, Info } from 'lucide-react'
 import { Volver } from '../_shared/Volver'
 import type { ComponentType } from 'react'
 import { Card } from '@/design-system/components/Card'
@@ -42,7 +42,7 @@ import { toastEsError } from '@/lib/utils'
 import { currentSlug, tenantUrl } from '@/lib/tenant'
 import { fechaDeVigencia, hoyISO } from '../descuentos/utils'
 import { TEMAS } from '@/modules/ventas/cliente/juegos/JuegoInline'
-import { MiniEscena } from '@/modules/ventas/promos/escenasTematicas'
+import { JUEGOS_CON_DISENO_PROPIO, MiniEscena } from '@/modules/ventas/promos/escenasTematicas'
 import { GaleriaTematicas, VistaPreviaJuego } from '@/modules/ventas/promos/PanelPromos'
 import { PRESENTACIONES } from '@/modules/ventas/promos/catalogo'
 
@@ -58,6 +58,7 @@ const MECANICAS: { tipo: string; label: string; desc: string; Icon: IconType }[]
     { tipo: 'FISH', label: 'Pescá el premio', desc: 'Enganchar el pez justo cuando pica el anzuelo.', Icon: Fish },
     { tipo: 'GOLF', label: 'Hoyo en uno', desc: 'Meter la pelota de un solo golpe, con el swing justo.', Icon: Flag },
     { tipo: 'CUT', label: 'Cortá el hilo', desc: 'Cortar el globo justo para que el descuento caiga en la caja.', Icon: Scissors },
+    { tipo: 'SANTA', label: 'Papá Noel', desc: 'Soltar el regalo del trineo justo sobre la chimenea. Para Navidad.', Icon: Gift },
 ]
 
 const CONFIG_VACIA = { name: '', isActive: false, percentPerWin: '1', maxPercent: '15', timeLimitSeconds: '4', maxAttempts: '5', startDate: '', endDate: '', theme: 'clasico', presentation: 'centro' }
@@ -123,15 +124,18 @@ export default function JuegosConfig({ onVolver }: { onVolver: () => void }) {
     // configuró — nunca mezcla valores de una mecánica con otra.
     useEffect(() => {
         const existente = configuradas[tipoSeleccionado]
+        // Los juegos con dibujo propio (Papá Noel) no eligen temática: la
+        // ventana va siempre con la suya (ver JUEGOS_CON_DISENO_PROPIO).
+        const temaPropio = JUEGOS_CON_DISENO_PROPIO[tipoSeleccionado]
         const cargado = existente
             ? {
                 name: existente.name ?? '', isActive: existente.isActive, percentPerWin: String(existente.percentPerWin), maxPercent: String(existente.maxPercent), timeLimitSeconds: String(existente.timeLimitSeconds), maxAttempts: String(existente.maxAttempts),
                 // El backend devuelve ISO completo — RangoFechasPicker espera solo 'YYYY-MM-DD'.
                 // fechaDeVigencia: el fin es 23:59 de Argentina (en UTC, ya el día siguiente).
                 startDate: existente.startDate ? fechaDeVigencia(existente.startDate) : '', endDate: existente.endDate ? fechaDeVigencia(existente.endDate) : '',
-                theme: existente.theme ?? 'clasico', presentation: existente.presentation ?? 'centro',
+                theme: temaPropio ?? existente.theme ?? 'clasico', presentation: existente.presentation ?? 'centro',
             }
-            : CONFIG_VACIA
+            : { ...CONFIG_VACIA, theme: temaPropio ?? CONFIG_VACIA.theme }
         setNombre(cargado.name)
         setActivo(cargado.isActive)
         setPorcentajeAcierto(cargado.percentPerWin)
@@ -326,11 +330,11 @@ export default function JuegosConfig({ onVolver }: { onVolver: () => void }) {
                             </div>
                         </Card>
 
-                        <Card padding="md">
+                        {!JUEGOS_CON_DISENO_PROPIO[tipoSeleccionado] && <Card padding="md">
                             <div style={tituloSeccion}>Temática</div>
                             <div style={ayudaSeccion}>El mismo juego con otra piel. Las de temporada aparecen según la fecha.</div>
                             <GaleriaTematicas tipo={tipoSeleccionado} valor={tematica} onCambio={setTematica} />
-                        </Card>
+                        </Card>}
 
                         <Card padding="md">
                             <div style={tituloSeccion}>Cómo aparece en la tienda</div>

@@ -23,7 +23,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/router'
-import { Trophy, Target, Goal, Crosshair, Fish, Flag, PartyPopper, X, AlertCircle, Copy, Check, ShoppingBag } from 'lucide-react'
+import { Trophy, Target, Goal, Crosshair, Fish, Flag, Gift, PartyPopper, X, AlertCircle, Copy, Check, ShoppingBag } from 'lucide-react'
 import type { ComponentType } from 'react'
 import { Skeleton, SkeletonText, SkeletonCircle } from '@/design-system/components/Skeleton'
 import { Loader } from '@/design-system/components/Loader'
@@ -79,6 +79,11 @@ export const TEMAS: Record<string, TemaJuego> = {
         titulo: 'Cortá y ganá',
         instrucciones: 'El globo pasea tu descuento de un lado al otro, frenando y acelerando. Cortá el hilo justo cuando esté sobre la caja: lo que caiga adentro es tuyo.',
         Icon: TijeraIcon,
+    },
+    SANTA: {
+        titulo: '¡Ayudá a Papá Noel!',
+        instrucciones: 'Papá Noel pasa en su trineo de un lado al otro. Soltá el regalo justo cuando esté sobre la chimenea: cada regalo que entra te suma descuento.',
+        Icon: Gift,
     },
 }
 // Zona con onda ('HOOP') si el `tipo` no matchea ningún tema conocido —

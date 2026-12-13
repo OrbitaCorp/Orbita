@@ -132,11 +132,17 @@ const Svg = ({ html, w, h, vb, style }: { html: string; w: number | string; h: n
 
 const cache = new Map<string, EscenaConfig>()
 
+// Juegos que ya nacen con su propio dibujo de temporada (Papá Noel) y no se
+// visten con temáticas: siempre se ven como en escenas.tsx. La temática que
+// tengan guardada solo cambia los colores y la letra de la ventana
+// (MarcoJuego), y el panel les guarda 'navidad' sin mostrar la galería.
+export const JUEGOS_CON_DISENO_PROPIO: Record<string, string> = { SANTA: 'navidad' }
+
 // Con cache porque React compara los componentes por identidad: si esto armara
 // uno nuevo en cada render, la escena se remontaría en cada cuadro del juego.
 export function escenaDe(tipo: string, temaId?: string | null): EscenaConfig {
     const original = ESCENAS[tipo] ?? ESCENAS.HOOP
-    if (!esTematicaConPiel(temaId)) return original
+    if (!esTematicaConPiel(temaId) || JUEGOS_CON_DISENO_PROPIO[tipo]) return original
     const juego = JUEGOS[tipo] ?? JUEGOS.HOOP
     const clave = `${ESCENAS[tipo] ? tipo : 'HOOP'}:${temaId}`
     const hecha = cache.get(clave)

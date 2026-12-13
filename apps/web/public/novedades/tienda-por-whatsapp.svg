@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" width="800" height="450" fill="none" font-family="system-ui, -apple-system, sans-serif">
+  <rect width="800" height="450" fill="#05080F" />
+
+  <!-- Ventana del chat -->
+  <clipPath id="chat"><rect x="190" y="18" width="420" height="414" rx="16" /></clipPath>
+  <g clip-path="url(#chat)">
+    <rect x="190" y="18" width="420" height="414" fill="#0B141A" />
+
+    <!-- Encabezado -->
+    <rect x="190" y="18" width="420" height="54" fill="#202C33" />
+    <circle cx="222" cy="45" r="16" fill="#3B82F6" />
+    <text x="222" y="50" text-anchor="middle" fill="#fff" font-size="14" font-weight="700">O</text>
+    <text x="248" y="41" fill="#E9EDEF" font-size="14" font-weight="600">Orbi · Órbita</text>
+    <text x="248" y="58" fill="#8696A0" font-size="11.5">en línea</text>
+
+    <!-- 1. El dueño manda una foto con el dato -->
+    <rect x="356" y="86" width="238" height="70" rx="9" fill="#005C4B" />
+    <rect x="364" y="94" width="54" height="54" rx="6" fill="#1F2C34" />
+    <path d="M378 106 L385 102 H397 L404 106 L410 113 L404 117 V140 H378 V117 L372 113 Z" fill="#E9EDEF" opacity="0.9" />
+    <text x="428" y="110" fill="#E9EDEF" font-size="12.5">Remera oversize negra,</text>
+    <text x="428" y="127" fill="#E9EDEF" font-size="12.5">$18.000, talles S, M y L</text>
+    <text x="584" y="148" text-anchor="end" fill="#8FB8AE" font-size="10">11:02</text>
+
+    <!-- 2. Orbi arma el producto y pide confirmar -->
+    <rect x="206" y="166" width="262" height="76" rx="9" fill="#202C33" />
+    <text x="218" y="187" fill="#E9EDEF" font-size="12.5">Listo, armé el producto:</text>
+    <text x="218" y="207" fill="#E9EDEF" font-size="12.5" font-weight="600">Remera oversize negra · $18.000</text>
+    <text x="218" y="225" fill="#B6C2CA" font-size="12">Talles S, M y L · Remeras</text>
+    <rect x="206" y="246" width="129" height="30" rx="8" fill="#202C33" />
+    <text x="270.5" y="265" text-anchor="middle" fill="#53BDEB" font-size="12.5" font-weight="600">Publicar</text>
+    <rect x="339" y="246" width="129" height="30" rx="8" fill="#202C33" />
+    <text x="403.5" y="265" text-anchor="middle" fill="#53BDEB" font-size="12.5" font-weight="600">Guardar borrador</text>
+
+    <!-- 3. Cambio de precio -->
+    <rect x="374" y="290" width="220" height="34" rx="9" fill="#005C4B" />
+    <text x="386" y="312" fill="#E9EDEF" font-size="12.5">Poné la campera puffer a $49.500</text>
+
+    <!-- 4. Orbi muestra el cambio antes de hacerlo -->
+    <rect x="206" y="336" width="262" height="40" rx="9" fill="#202C33" />
+    <text x="218" y="361" fill="#E9EDEF" font-size="12.5">Campera puffer: de $45.000 a $49.500</text>
+    <rect x="206" y="380" width="129" height="30" rx="8" fill="#202C33" />
+    <text x="270.5" y="399" text-anchor="middle" fill="#53BDEB" font-size="12.5" font-weight="600">Confirmar</text>
+    <rect x="339" y="380" width="129" height="30" rx="8" fill="#202C33" />
+    <text x="403.5" y="399" text-anchor="middle" fill="#53BDEB" font-size="12.5" font-weight="600">Cancelar</text>
+  </g>
+  <rect x="190.5" y="18.5" width="419" height="413" rx="16" stroke="#1B2439" />
+</svg>

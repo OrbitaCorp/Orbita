@@ -42,6 +42,57 @@ export interface Novedad {
 
 export const NOVEDADES: readonly Novedad[] = [
     {
+        // Le aparece a todos los dueños: sin el paquete, el botón lleva a
+        // Avanzado con las tarjetas bloqueadas y "Ver qué incluye".
+        id: '2026-12-juego-papa-noel',
+        etiqueta: 'Nuevo',
+        modulo: 'Avanzado',
+        titulo: 'Nuevo juego de Navidad: Papá Noel',
+        descripcion: 'Papá Noel pasa en su trineo y tus clientes tienen que soltar el regalo justo sobre la chimenea. Cada regalo que entra les suma descuento.',
+        puntos: [
+            'Viene con su propio dibujo navideño, listo para usar',
+            'Vos elegís el descuento por acierto, el tope y los intentos',
+            'Probalo en la vista previa antes de activarlo, sin gastar premios',
+        ],
+        imagenes: [
+            {
+                src: '/novedades/juego-papa-noel.svg',
+                epigrafe: 'El regalo tiene que caer adentro de la chimenea',
+            },
+        ],
+        irA: {
+            texto: 'Ver el juego',
+            seccion: 'avanzado',
+            query: { vista: 'juegos' },
+        },
+    },
+    {
+        // La tarjeta de Inicio que vincula el celular solo se muestra si el
+        // superadmin prendió "Tienda por WhatsApp" (ManejaPorWhatsapp.tsx).
+        id: '2026-12-tienda-por-whatsapp',
+        etiqueta: 'Nuevo',
+        modulo: 'Inicio',
+        titulo: 'Manejá tu tienda desde WhatsApp',
+        descripcion: 'Vinculá tu celular y escribile a Orbi al WhatsApp de Órbita, como le escribirías a un empleado. Antes de hacer cualquier cambio te lo muestra para que lo confirmes.',
+        puntos: [
+            'Cargá un producto con una foto y un mensaje, con talles, colores y categoría',
+            'Cambiá precios y stock, y creá descuentos y cupones',
+            'Consultá tus pedidos y tus ventas',
+            'Mandá un Excel para cargar muchos productos de una vez',
+            'Disponible en todos los planes',
+        ],
+        imagenes: [
+            {
+                src: '/novedades/tienda-por-whatsapp.svg',
+                epigrafe: 'Orbi arma el producto y te pide confirmar cada cambio',
+            },
+        ],
+        irA: {
+            texto: 'Vincular mi WhatsApp',
+            seccion: 'dashboard',
+        },
+    },
+    {
         id: '2026-11-varias-fotos-por-variante',
         etiqueta: 'Nuevo',
         modulo: 'Productos',

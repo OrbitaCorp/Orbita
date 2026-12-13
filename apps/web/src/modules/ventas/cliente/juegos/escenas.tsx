@@ -672,6 +672,176 @@ export function TijeraIcon({ size = 24, color = 'currentColor' }: { size?: numbe
     )
 }
 
+// ─── SANTA · Papá Noel tira regalos ───────────────────────────────────────
+// Juego de temporada (2026-12-13), traído del que se hizo para una tienda
+// cliente: Papá Noel pasa en su trineo de un lado al otro con un regalo
+// colgando y hay que soltarlo justo sobre la chimenea. Es la misma mecánica
+// que la tijera (direccion 'cortar'): el regalo cae desde donde estaba el
+// trineo, así fallar se VE — cae en el techo, al costado de la chimenea.
+//
+// Igual que la caja de la tijera, la boca de la chimenea mide exactamente la
+// zona de acierto (x 152→248 = 38%-62%). Va en dos capas: el borde de atrás y
+// el hueco en el Fondo, y el borde de adelante con el cuerpo de ladrillos en
+// FondoFrenteNavidad, que tapa el regalo cuando entra.
+//
+// El trineo se dibuja de frente y simétrico (sin renos): va y viene, y uno
+// mirando hacia un costado se vería andar marcha atrás la mitad del tiempo.
+//
+// Tiene su propio dibujo navideño y no acepta temáticas (ver
+// JUEGOS_CON_DISENO_PROPIO en escenasTematicas.tsx).
+
+// Copos que caen. Posiciones fijas (nada de Math.random: el SVG se renderiza
+// también en el servidor y tiene que salir igual). La animación es solo CSS y
+// se apaga con prefers-reduced-motion.
+const COPOS: [number, number, number, number][] = [
+    [18, 30, 1.6, 0], [52, 90, 1.2, 1.8], [84, 12, 2, 0.6], [118, 140, 1.4, 2.6], [146, 60, 1.8, 1.1],
+    [176, 110, 1.2, 3.1], [214, 40, 1.6, 0.3], [242, 150, 2, 2.2], [270, 80, 1.3, 1.5], [298, 20, 1.8, 2.9],
+    [326, 120, 1.4, 0.9], [356, 64, 2, 1.9], [384, 150, 1.2, 0.4], [34, 180, 1.4, 2.4], [362, 196, 1.6, 1.3],
+]
+
+function FondoNavidad() {
+    return (
+        <svg width="100%" height="100%" viewBox="0 0 400 290" preserveAspectRatio="none" style={{ position: 'absolute', inset: 0 }}>
+            <defs>
+                <linearGradient id="orbCieloNavidad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#0b1d3a" /><stop offset="70%" stopColor="#1d3a63" /><stop offset="100%" stopColor="#2c4f7c" />
+                </linearGradient>
+                <style>{`
+                    @keyframes orbSantaCopo { from { transform: translateY(-40px) } to { transform: translateY(330px) } }
+                    .orbSantaCopo { animation: orbSantaCopo 9s linear infinite }
+                    @media (prefers-reduced-motion: reduce) { .orbSantaCopo { animation: none } }
+                `}</style>
+            </defs>
+            <rect width="400" height="290" fill="url(#orbCieloNavidad)" />
+            {/* luna */}
+            <circle cx="344" cy="40" r="18" fill="#fdf6d8" />
+            <circle cx="352" cy="35" r="15" fill="#13284a" />
+            {/* estrellas */}
+            <g fill="#fff">
+                {[[26, 22, 1.1], [70, 48, .8], [104, 18, 1], [160, 34, .9], [232, 16, 1.1],
+                  [258, 56, .8], [296, 30, 1], [388, 70, .9], [130, 70, .8], [200, 62, .7]].map(([x, y, r], i) => (
+                    <circle key={i} cx={x} cy={y} r={r} opacity={0.55 + (i % 3) * 0.15} />
+                ))}
+            </g>
+            {/* casas lejanas, con nieve en el techo y ventanas encendidas */}
+            <g fill="#132a4b">
+                <path d="M0 200 L30 176 L60 200 V290 H0 Z" /><path d="M54 212 L92 182 L130 212 V290 H54 Z" />
+                <path d="M270 206 L306 178 L342 206 V290 H270 Z" /><path d="M336 196 L368 170 L400 196 V290 H336 Z" />
+            </g>
+            <g fill="#e8eef5" opacity="0.85">
+                <path d="M0 200 L30 176 L60 200 L56 203 L30 182 L4 203 Z" /><path d="M54 212 L92 182 L130 212 L126 215 L92 188 L58 215 Z" />
+                <path d="M270 206 L306 178 L342 206 L338 209 L306 184 L274 209 Z" /><path d="M336 196 L368 170 L400 196 L396 199 L368 176 L340 199 Z" />
+            </g>
+            <g fill="#f6c453">
+                {[[18, 214], [36, 214], [72, 226], [104, 226], [88, 244], [288, 222], [318, 222], [352, 210], [376, 210], [362, 230]].map(([x, y], i) => (
+                    <rect key={i} x={x} y={y} width="9" height="11" rx="1" opacity={i % 3 === 0 ? 0.6 : 0.9} />
+                ))}
+            </g>
+            {/* techo de la casa de adelante */}
+            <rect y="262" width="400" height="28" fill="#5a2a26" />
+            <g stroke="rgba(0,0,0,0.22)" strokeWidth="1">
+                <path d="M0 276 H400 M0 286 H400" />
+            </g>
+            <path d="M0 266 Q10 258 20 264 T40 264 T60 264 T80 264 T100 264 T120 264 T140 264 T160 264 T180 264 T200 264 T220 264 T240 264 T260 264 T280 264 T300 264 T320 264 T340 264 T360 264 T380 264 T400 264 V260 H0 Z" fill="#f4f8fb" />
+            {/* Chimenea, capa de ATRÁS: borde nevado de atrás y el hueco. */}
+            <rect x="152" y="232" width="96" height="12" rx="6" fill="#f4f8fb" />
+            <ellipse cx="200" cy="241" rx="40" ry="5" fill="#1a0f0c" />
+            {/* nieve cayendo */}
+            <g fill="#fff" opacity="0.85">
+                {COPOS.map(([x, y, r, d], i) => (
+                    <circle key={i} cx={x} cy={y} r={r} className="orbSantaCopo" style={{ animationDelay: `${-d * 3}s` }} />
+                ))}
+            </g>
+        </svg>
+    )
+}
+
+// Borde de adelante y cuerpo de ladrillos de la chimenea: van POR DELANTE del
+// regalo que cae, así se lo ve entrar en vez de quedar apoyado arriba.
+function FondoFrenteNavidad() {
+    return (
+        <svg width="100%" height="100%" viewBox="0 0 400 290" preserveAspectRatio="none" style={{ position: 'absolute', inset: 0 }}>
+            <defs>
+                <pattern id="orbLadrilloChimenea" width="26" height="12" patternUnits="userSpaceOnUse" x="161" y="248">
+                    <rect width="26" height="12" fill="#a3402f" />
+                    <path d="M0 11.5 H26 M13 0 V6 M0 6 H26 M0 6 V12 M26 6 V12" stroke="rgba(0,0,0,0.28)" strokeWidth="1" />
+                </pattern>
+            </defs>
+            <rect x="160" y="246" width="80" height="24" fill="url(#orbLadrilloChimenea)" />
+            <rect x="160" y="246" width="80" height="4" fill="rgba(0,0,0,0.25)" />
+            {/* borde nevado de adelante */}
+            <path d="M152 241 Q200 248 248 241 V246 Q248 251 242 251 H158 Q152 251 152 246 Z" fill="#f4f8fb" />
+            {/* nieve acumulada al pie, sobre el techo */}
+            <path d="M154 270 Q170 262 186 268 Q200 262 214 268 Q230 262 246 270 Z" fill="#f4f8fb" />
+        </svg>
+    )
+}
+
+// El regalo, igual colgando del trineo que cayendo: caja roja con moño dorado
+// y el descuento escrito en la caja. 44×40.
+function DibujoRegalo({ etiqueta }: { etiqueta?: string }) {
+    return (
+        <>
+            <rect x="4" y="13" width="36" height="27" rx="3" fill="#c41e31" />
+            <rect x="2" y="10" width="40" height="8" rx="2" fill="#a3172b" />
+            <rect x="2" y="15" width="40" height="3" fill="#e8b84a" />
+            <path d="M22 10 C14 0 6 4 12 9 Z M22 10 C30 0 38 4 32 9 Z" fill="#e8b84a" />
+            <circle cx="22" cy="10" r="3" fill="#d4a03a" />
+            <text x="22" y="34" textAnchor="middle" fontSize="12" fontWeight="800" fill="#fff" fontFamily="system-ui, sans-serif">{etiqueta ?? '%'}</text>
+        </>
+    )
+}
+
+// Papá Noel de frente en su trineo, con el regalo colgando de una cinta. El
+// borde de abajo del regalo cae justo en y=132, que es de donde la mecánica
+// hace salir el proyectil en 'cortar' (JuegoInline: origenY).
+function TrineoPapaNoel({ estado, etiqueta }: { estado: EstadoTiro; etiqueta?: string }) {
+    // Al soltar el regalo, el trineo sube un poco, aliviado del peso.
+    const solto = estado !== 'moviendo'
+    return (
+        <svg width="140" height="150" viewBox="0 0 140 150" fill="none" style={{ display: 'block' }}>
+            <g style={{ transform: solto ? 'translateY(-8px)' : 'none', transition: 'transform 320ms ease-out' }}>
+                {/* bolsas de regalos a los costados */}
+                <circle cx="40" cy="44" r="13" fill="#7a4b2a" />
+                <circle cx="100" cy="44" r="13" fill="#7a4b2a" />
+                <path d="M36 32 Q40 28 44 32 M96 32 Q100 28 104 32" stroke="#e8b84a" strokeWidth="2" />
+                {/* Papá Noel: cuerpo, cinturón, cara, barba y gorro */}
+                <circle cx="70" cy="46" r="16" fill="#c41e31" />
+                <rect x="55" y="48" width="30" height="5" fill="#1f1a17" />
+                <rect x="66" y="47" width="8" height="7" rx="1" fill="none" stroke="#e8b84a" strokeWidth="1.6" />
+                <circle cx="70" cy="22" r="10" fill="#f1c9a5" />
+                <path d="M59 22 Q60 40 70 42 Q80 40 81 22 Q76 30 70 30 Q64 30 59 22 Z" fill="#fff" />
+                <circle cx="66" cy="20" r="1.4" fill="#2b1d16" /><circle cx="74" cy="20" r="1.4" fill="#2b1d16" />
+                <circle cx="70" cy="25" r="2" fill="#e88a7a" />
+                <path d="M59 15 Q62 0 74 2 Q84 4 88 12 L80 14 Z" fill="#c41e31" />
+                <circle cx="89" cy="12" r="3.5" fill="#fff" />
+                <rect x="57" y="12" width="26" height="6" rx="3" fill="#fff" />
+                {/* trineo, simétrico */}
+                <path d="M22 54 H118 Q122 54 121 60 L117 74 Q116 78 112 78 H28 Q24 78 23 74 L19 60 Q18 54 22 54 Z" fill="#b3122b" />
+                <path d="M24 60 H116" stroke="#e8b84a" strokeWidth="3" />
+                <path d="M36 78 V86 M104 78 V86" stroke="#e8b84a" strokeWidth="2.5" />
+                <path d="M14 82 Q10 90 18 90 H122 Q130 90 126 82" stroke="#e8b84a" strokeWidth="3" fill="none" strokeLinecap="round" />
+            </g>
+            {/* cinta y regalo — desaparecen al soltarlo */}
+            {!solto && (
+                <>
+                    <path d="M70 90 V94" stroke="#e8b84a" strokeWidth="1.6" />
+                    <g transform="translate(48 92)"><DibujoRegalo etiqueta={etiqueta} /></g>
+                </>
+            )}
+        </svg>
+    )
+}
+
+// El regalo que cae hacia la chimenea.
+function RegaloCayendo({ etiqueta }: { etiqueta?: string }) {
+    return (
+        <svg width="44" height="40" viewBox="0 0 44 40" fill="none" style={{ display: 'block' }}>
+            <DibujoRegalo etiqueta={etiqueta} />
+        </svg>
+    )
+}
+
 // ─── Registro ─────────────────────────────────────────────────────────────
 
 // OJO con `destinoY`: es dónde TERMINA el proyectil, y tiene que caer justo
@@ -743,5 +913,17 @@ export const ESCENAS: Record<string, EscenaConfig> = {
         direccion: 'cortar', ritmo: 'irregular',
         Fondo: FondoCiudad, FondoFrente: FondoFrenteCiudad,
         Objetivo: GloboDescuento, Proyectil: EtiquetaCayendo,
+    },
+    SANTA: {
+        instruccion: 'Tocá para soltar el regalo',
+        // El regalo cuelga con el borde de abajo en y=132 del trineo (origen
+        // de 'cortar'). destinoY 24: el borde de abajo termina en y=266,
+        // detrás del cuerpo de la chimenea, y apenas asoma el moño sobre el
+        // borde nevado. Fallar cae a la misma altura, que es el techo (y≈262):
+        // el regalo queda apoyado al costado de la chimenea.
+        objetivoTop: 8, amplitud: 34, destinoY: 24, pico: 0, picoFallo: 0,
+        direccion: 'cortar',
+        Fondo: FondoNavidad, FondoFrente: FondoFrenteNavidad,
+        Objetivo: TrineoPapaNoel, Proyectil: RegaloCayendo,
     },
 }
