@@ -5,6 +5,7 @@
 // pierde sin decir nada. Los dos archivos se editan juntos.
 
 export const WIZARD_EVENT_TYPES = [
+  'landing_view', // entró a orbita.site (una vez por pestaña), con de dónde vino: origenVisita.ts
   'session_start',
   'step_view',
   'step_next',

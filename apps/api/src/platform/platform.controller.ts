@@ -59,6 +59,12 @@ export class PlatformController {
     return this.wizardAnalytics.funnel(query.days ?? 30);
   }
 
+  // De dónde llega la gente a orbita.site (anuncio de Instagram, Google, directo…) y cuánto avanza en el alta.
+  @Get('wizard/origenes')
+  wizardOrigenes(@Query() query: SeriesQueryDto) {
+    return this.wizardAnalytics.origenes(query.days ?? 30);
+  }
+
   @Get('wizard/friction')
   wizardFriction(@Query() query: SeriesQueryDto) {
     return this.wizardAnalytics.friction(query.days ?? 30);

@@ -13,7 +13,7 @@
 
 import { useState } from 'react'
 import { AlertTriangle, ThumbsDown, ThumbsUp } from 'lucide-react'
-import { platformApi, type WizardFriction, type WizardFieldFriction, type WizardFunnelStep } from '@/lib/platform/api'
+import { platformApi, type WizardFriction, type WizardFieldFriction, type WizardFunnelStep, type WizardOrigenes } from '@/lib/platform/api'
 import { useFetch, Grid, Card, Kpi, Table, Pill, Loader, ErrorBox, Empty, PageHeader } from './ui'
 import { BarDistribution, ChartSkeleton, RangePicker, useRange } from './charts'
 
@@ -63,6 +63,7 @@ export function TabWizard() {
   const { data: funnel, error: errorFunnel, loading: cargandoFunnel } = useFetch(
     () => platformApi.wizardFunnel(rango), [rango],
   )
+  const { data: origenes, loading: cargandoOrigenes } = useFetch(() => platformApi.wizardOrigenes(rango), [rango])
   const { data: friccion, loading: cargandoFriccion } = useFetch(
     () => platformApi.wizardFriction(rango), [rango],
   )
@@ -80,11 +81,14 @@ export function TabWizard() {
       />
 
       <Grid>
+        <Kpi label="Visitaron la web" value={cargandoOrigenes ? '—' : String(origenes?.personas ?? 0)} hint="Personas distintas en orbita.site" />
         <Kpi label="Entraron al wizard" value={cargandoFunnel ? '—' : String(funnel?.sesiones ?? 0)} hint="Visitas distintas al recorrido" />
         <Kpi label="Llegaron al pago" value={cargandoFunnel ? '—' : String(funnel?.completaron ?? 0)} />
         <Kpi label="Conversión" value={cargandoFunnel ? '—' : `${funnel?.pctConversion ?? 0}%`} accent hint="De los que entran, cuántos terminan el wizard" />
         <Kpi label="Usaron a Orbi" value={cargandoIa ? '—' : `${ia?.pctAdopcion ?? 0}%`} hint={ia ? `${ia.sesionesConOrbi} sesiones le escribieron` : undefined} />
       </Grid>
+
+      <Origenes datos={origenes} cargando={cargandoOrigenes} />
 
       <Embudo pasos={funnel?.pasos ?? []} cargando={cargandoFunnel} />
 
@@ -98,6 +102,42 @@ export function TabWizard() {
         rango={rango}
       />
     </div>
+  )
+}
+
+// ─── 0. De dónde viene la gente ──────────────────────────────────────────────
+// Visitas a orbita.site por origen (anuncio de Instagram, Google, WhatsApp, directo…) y cuánto avanza cada grupo en
+// el alta. Cada persona cuenta por el origen de su primera visita del período. Lo registra origenVisita.ts desde el
+// 14/12/2026; la categoría la decide la API (wizard-analytics/origen.ts).
+
+function Origenes({ datos, cargando }: { datos: WizardOrigenes | null | undefined; cargando: boolean }) {
+  const filas = datos?.filas ?? []
+  const pctDe = (parte: number, total: number) => (total ? `${Math.round((parte / total) * 100)}%` : '—')
+  return (
+    <Card
+      title="De dónde viene la gente"
+      subtitle={'Cada persona, por cómo llegó la primera vez. Para separar un anuncio del resto, su link tiene que llevar utm_medium=paid (por ejemplo orbita.site/?utm_source=instagram&utm_medium=paid&utm_campaign=reel).'}
+      noPad
+    >
+      {cargando ? <div style={{ padding: 18 }}><ChartSkeleton alto={160} /></div> : filas.length === 0 ? (
+        <Empty text="Todavía no hay visitas registradas en este período. Se cuentan desde el 14/12/2026." />
+      ) : (
+        <Table
+          head={['Origen', 'Personas', 'Entraron al alta', 'Llegaron al pago', 'Salieron a pagar']}
+          alignRight={[1, 2, 3, 4]}
+          rows={filas.map((f) => ({
+            key: f.origen,
+            cells: [
+              f.etiqueta,
+              String(f.personas),
+              `${f.entraron} (${pctDe(f.entraron, f.personas)})`,
+              String(f.completaron),
+              String(f.salieronAPagar),
+            ],
+          }))}
+        />
+      )}
+    </Card>
   )
 }
 

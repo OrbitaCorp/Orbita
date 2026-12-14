@@ -27,6 +27,7 @@ import { iniciarDemo } from '@/lib/demo'
 import { BannerCookies } from '@/components/shared/BannerCookies'
 import { EVENTO_CAMBIO, estadisticasPermitidas } from '@/lib/cookies/consentimiento'
 import { pixelPageView } from '@/lib/analytics/metaPixel'
+import { registrarVisitaWeb } from '@/lib/analytics/origenVisita'
 
 const queryClient = new QueryClient()
 iniciarDemo(queryClient)
@@ -173,10 +174,16 @@ export default function App({ Component, pageProps }: AppProps) {
 
   // Píxel de Meta: cuenta la página al entrar y en cada navegación. Él decide
   // si corre (solo orbita.site, solo landing y alta, y salvo "Solo necesarias").
+  // De paso, la visita a la web con de dónde vino (origenVisita.ts), una vez por pestaña: es lo que el Superadmin →
+  // Wizard muestra en «De dónde viene la gente».
   useEffect(() => {
-    pixelPageView()
-    router.events.on('routeChangeComplete', pixelPageView)
-    return () => router.events.off('routeChangeComplete', pixelPageView)
+    const alNavegar = () => {
+      pixelPageView()
+      registrarVisitaWeb()
+    }
+    alNavegar()
+    router.events.on('routeChangeComplete', alNavegar)
+    return () => router.events.off('routeChangeComplete', alNavegar)
   }, [router.events])
 
   // Aviso de cookies: en toda tienda en funcionamiento y en las páginas públicas
