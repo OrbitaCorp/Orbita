@@ -132,6 +132,17 @@ class GraphError extends BadGatewayException {
   }
 }
 
+/** Lo que el dueño puede hacer por el WhatsApp de Órbita: se le muestra al vincularse, con código o solo por su celular. */
+const QUE_PODES_HACER =
+  'Desde este chat podés:\n• Cargar un producto: mandame una foto con el nombre y el precio.\n• Cambiar precios, stock, descuentos y cupones: pedímelo como a una persona.\n• Ver pedidos y ventas.\n• Importar muchos productos: mandame el Excel o pegá las filas.\n\nTodo cambio te lo confirmo antes de hacerlo.';
+
+/** "Hola", "buenas tardes", "qué tal": un saludo sin pedido, que no hace falta pasarle al asistente. */
+export function esSoloSaludo(m: Pick<WaMessage, 'type' | 'text'>): boolean {
+  if (m.type !== 'text') return false;
+  const t = (m.text?.body ?? '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/^[\u00a1\u00bf\s]+/, '');
+  return /^(hola+|holis|buenas|buen dia|buenos dias|buenas tardes|buenas noches|que tal|hey)( orbi)?[\s!.,?¡¿]*$/.test(t);
+}
+
 @Injectable()
 export class WhatsappService {
   private readonly logger = new Logger(WhatsappService.name);
@@ -305,15 +316,27 @@ export class WhatsappService {
       const tienda = r?.ok && r.businessId ? await this.prisma.business.findUnique({ where: { id: r.businessId }, select: { name: true } }) : null;
       await contestar(
         r?.ok
-          ? `Listo, tu número quedó vinculado a *${tienda?.name ?? 'tu tienda'}* ✅\n\nDesde este chat podés:\n• Cargar un producto: mandame una foto con el nombre y el precio.\n• Cambiar precios, stock, descuentos y cupones: pedímelo como a una persona.\n• Ver pedidos y ventas.\n• Importar muchos productos: mandame el Excel o pegá las filas.\n\nTodo cambio te lo confirmo antes de hacerlo.`
+          ? `Listo, tu número quedó vinculado a *${tienda?.name ?? 'tu tienda'}* ✅\n\n${QUE_PODES_HACER}`
           : r && r.motivo === 'limite'
             ? 'Esa tienda ya tiene el máximo de números vinculados. Quitá uno desde el panel para sumar este.'
             : 'Ese código no es válido o ya venció. Generá uno nuevo desde el panel (Mensajes → Manejá tu tienda por WhatsApp) y mandalo de nuevo.',
       );
       return true;
     }
-    const tiendas = await this.duenos.enTiendas(m.from);
-    if (tiendas.length === 0) return false;
+    let tiendas = await this.duenos.enTiendas(m.from);
+    if (tiendas.length === 0) {
+      // ¿Es el celular que el dueño cargó al crear su tienda? Entonces se lo reconoce solo, sin código. Los socios de
+      // Órbita no: siguen con su Orbi (si quieren manejar una tienda, la vinculan con el código).
+      if (await this.ruteo?.esSocioDeLaEmpresa(m.from)) return false;
+      const nuevas = await this.duenos.vincularPorCelular(m.from, nombrePerfil);
+      if (nuevas.length === 0) return false;
+      const nombres = nuevas.map((n) => `*${n.tienda}*`);
+      const cuales = nombres.length === 1 ? `es el de ${nombres[0]}` : `es el de ${nombres.slice(0, -1).join(', ')} y ${nombres[nombres.length - 1]}`;
+      await contestar(`¡Hola! Reconocí tu número: ${cuales} ✅\n\n${QUE_PODES_HACER}`);
+      tiendas = await this.duenos.enTiendas(m.from);
+      // Con un saludo alcanza la bienvenida; una foto o un pedido sigue con el asistente, como cualquier mensaje del dueño.
+      if (tiendas.length === 0 || esSoloSaludo(m)) return true;
+    }
     // Eligió otra tienda en la lista de "cambiar de tienda": esa pasa a ser la de esta charla (la última usada).
     const opcionId = m.interactive?.list_reply?.id ?? m.interactive?.button_reply?.id;
     const elegida = opcionId?.startsWith(ID_ELEGIR_TIENDA) ? tiendas.find((t) => t.id === opcionId.slice(ID_ELEGIR_TIENDA.length)) : undefined;

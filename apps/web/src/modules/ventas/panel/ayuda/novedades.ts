@@ -67,19 +67,21 @@ export const NOVEDADES: readonly Novedad[] = [
         },
     },
     {
-        // La tarjeta de Inicio que vincula el celular solo se muestra si el
-        // superadmin prendió "Tienda por WhatsApp" (ManejaPorWhatsapp.tsx).
-        id: '2026-12-tienda-por-whatsapp',
+        // Sin vincular nada: Orbi reconoce el celular que el dueño cargó en la
+        // tienda (WhatsappDuenosService#vincularPorCelular). La tarjeta de
+        // Inicio con el número solo se muestra si el superadmin prendió
+        // "Tienda por WhatsApp" (ManejaPorWhatsapp.tsx).
+        id: '2026-12-tienda-por-whatsapp-sin-vincular',
         etiqueta: 'Nuevo',
         modulo: 'Inicio',
         titulo: 'Manejá tu tienda desde WhatsApp',
-        descripcion: 'Vinculá tu celular y escribile a Orbi al WhatsApp de Órbita, como le escribirías a un empleado. Antes de hacer cualquier cambio te lo muestra para que lo confirmes.',
+        descripcion: 'Escribile a Orbi al WhatsApp de Órbita desde el celular que cargaste en tu tienda, como le escribirías a un empleado. Te reconoce solo, sin configurar nada, y antes de hacer cualquier cambio te lo muestra para que lo confirmes.',
         puntos: [
             'Cargá un producto con una foto y un mensaje, con talles, colores y categoría',
             'Cambiá precios y stock, y creá descuentos y cupones',
             'Consultá tus pedidos y tus ventas',
             'Mandá un Excel para cargar muchos productos de una vez',
-            'Disponible en todos los planes',
+            'Disponible en todos los planes. Desde otro celular, sumalo en Inicio',
         ],
         imagenes: [
             {
@@ -88,7 +90,7 @@ export const NOVEDADES: readonly Novedad[] = [
             },
         ],
         irA: {
-            texto: 'Vincular mi WhatsApp',
+            texto: 'Ver el número de Orbi',
             seccion: 'dashboard',
         },
     },

@@ -207,6 +207,12 @@ model BusinessConfig {
 
   // Contacto
   whatsapp     String?
+  // El número (waId) que el dueño QUITÓ de «Manejá tu tienda por WhatsApp» en
+  // el panel. Si escribe al WhatsApp de Órbita desde el celular de `whatsapp`,
+  // se lo reconoce como dueño solo (WhatsappDuenosService#vincularPorCelular),
+  // salvo que sea este: sin esto, quitarlo no serviría, volvería al próximo
+  // mensaje.
+  whatsappDuenoQuitado String? @map("whatsapp_dueno_quitado")
   email        String?
   scheduleText String? @map("schedule_text") // "Lun a Vie 9-18"
   // Identificación fiscal del Comercio para los Términos y la Privacidad de

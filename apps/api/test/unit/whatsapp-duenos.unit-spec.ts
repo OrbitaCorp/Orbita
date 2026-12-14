@@ -26,6 +26,7 @@ function memoria() {
   const prisma: any = {
     whatsappOwnerNumber: {
       findMany: async ({ where }: any) => numeros.filter((n) => coincide(n, where)),
+      findFirst: async ({ where }: any) => numeros.find((n) => coincide(n, where)) ?? null,
       count: async ({ where }: any) => numeros.filter((n) => coincide(n, where)).length,
       findUnique: async ({ where }: any) => numeros.find((n) => n.businessId === where.businessId_waId.businessId && n.waId === where.businessId_waId.waId) ?? null,
       create: async ({ data }: any) => {
@@ -44,6 +45,8 @@ function memoria() {
         return { count: f.length };
       },
     },
+    // Sin celular cargado: quitar un número nunca lo anota como "quitado" (eso se prueba en whatsapp-dueno-por-celular).
+    businessConfig: { findUnique: async () => null, update: async () => ({}) },
     whatsappOwnerCode: {
       count: async ({ where }: any) => codigos.filter((c) => coincide(c, where)).length,
       findMany: async ({ where }: any) => codigos.filter((c) => coincide(c, where)),

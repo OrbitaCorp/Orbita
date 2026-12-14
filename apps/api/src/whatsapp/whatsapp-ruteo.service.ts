@@ -22,6 +22,8 @@ export interface AtencionDeLaEmpresa {
   atajoDelDueno?(tiendaId: string, waId: string, e: { texto?: string; opcionId?: string }): Promise<string[] | null>;
   /** El número (para mostrar y armar el link de wa.me) al que los dueños le escriben, o null si está apagado. */
   numeroParaDuenos?(): Promise<string | null>;
+  /** ¿Es un socio de Órbita? A ellos no se los vincula solos a una tienda por su celular: siguen con el Orbi de socios. */
+  esSocioDeLaEmpresa?(waId: string): Promise<boolean>;
 }
 
 @Injectable()
@@ -71,6 +73,17 @@ export class WhatsappRuteoService {
     } catch (err) {
       this.logger.warn(`No se pudo resolver el atajo del dueño (${tiendaId}): ${describeError(err)}`);
       return null;
+    }
+  }
+
+  /** Ante la duda dice que sí: lo peor es que un socio tenga que vincularse con el código, no que pierda su Orbi. */
+  async esSocioDeLaEmpresa(waId: string): Promise<boolean> {
+    if (!this.alternativa?.esSocioDeLaEmpresa) return false;
+    try {
+      return await this.alternativa.esSocioDeLaEmpresa(waId);
+    } catch (e) {
+      this.logger.warn(`No se pudo saber si ${waId.slice(-4)} es socio: ${describeError(e)}`);
+      return true;
     }
   }
 

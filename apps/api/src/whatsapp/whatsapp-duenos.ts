@@ -29,7 +29,36 @@ export function codigoDeVinculo(texto: string | undefined | null): string | null
 /** ¿Parece que alguien quiso mandar un código ("VINCULAR 12…")? Sirve para avisarle que no sirvió, sin tocar el resto de los mensajes. */
 export const pareceIntentoDeVinculo = (texto: string | undefined | null): boolean => /^\s*vincular\s+\d/i.test(texto ?? '');
 
-const hashDelCodigo = (businessId: string, codigo: string) => createHash('sha256').update(`${businessId}:${codigo}`).digest('hex');
+const soloDigitos = (s: string) => s.replace(/\D/g, '');
+
+/**
+ * Las formas de 10 dígitos (área + número, sin 0 ni 15) en que pudo quedar escrito un celular argentino. El "Teléfono" del
+ * alta es texto libre: "3757 31-4451", "+54 9 3757 314451", "03757 15 314451"… Con el 15 intercalado no se sabe dónde termina
+ * el código de área sin una tabla, así que se prueban los tres cortes posibles (áreas de 2, 3 y 4 dígitos).
+ */
+function formasNacionales(valor: string): string[] {
+  let d = soloDigitos(valor);
+  if (d.startsWith('54')) d = d.slice(2);
+  if (d.startsWith('9') && d.length === 11) d = d.slice(1);
+  d = d.replace(/^0/, '');
+  if (d.length === 10) return [d];
+  if (d.length === 12) return [2, 3, 4].filter((a) => d.slice(a, a + 2) === '15').map((a) => d.slice(0, a) + d.slice(a + 2));
+  return [];
+}
+
+/**
+ * ¿El celular cargado en la tienda es el número de WhatsApp que escribe? `waId` viene de Meta: solo dígitos y con código de
+ * país (los celulares argentinos, 549 + 10 dígitos). Fuera de Argentina se compara el número entero.
+ */
+export function mismoCelular(guardado: string | null | undefined, waId: string): boolean {
+  if (!guardado) return false;
+  const wa = soloDigitos(waId);
+  if (!wa.startsWith('54')) return wa.length >= 8 && soloDigitos(guardado) === wa;
+  const nacional = wa.slice(-10);
+  return nacional.length === 10 && formasNacionales(guardado).includes(nacional);
+}
+
+const hashDelCodigo =(businessId: string, codigo: string) => createHash('sha256').update(`${businessId}:${codigo}`).digest('hex');
 
 export interface NumeroDelDueno {
   id: string;
@@ -177,6 +206,39 @@ export class WhatsappDuenosService {
   }
 
   /**
+   * Por el WhatsApp de Órbita escribe un número que no está vinculado a ninguna tienda: si es el celular que el dueño cargó
+   * en el alta (BusinessConfig.whatsapp), se lo vincula solo, sin código. Ese número lo cargó el propio dueño, y quien
+   * escribe desde él lo tiene en la mano (Meta garantiza el remitente). Se saltea la tienda que lo quitó a propósito
+   * (`whatsappDuenoQuitado`) y la que ya tiene el máximo. Devuelve las tiendas vinculadas ahora.
+   *
+   * El filtro por los últimos 6 dígitos (en SQL, sobre el número sin separadores) achica la lista; la comparación de verdad
+   * es `mismoCelular`. Los 6 últimos son los mismos escriba o no el 15.
+   */
+  async vincularPorCelular(waId: string, nombre?: string): Promise<{ businessId: string; tienda: string }[]> {
+    const wa = soloDigitos(waId);
+    if (wa.length < 8) return [];
+    const candidatas = await this.prisma.$queryRaw<{ business_id: string; whatsapp: string; quitado: string | null; name: string }[]>`
+      SELECT c.business_id, c.whatsapp, c.whatsapp_dueno_quitado AS quitado, b.name
+      FROM business_config c JOIN businesses b ON b.id = c.business_id
+      WHERE b.deleted_at IS NULL AND c.whatsapp IS NOT NULL
+        AND regexp_replace(c.whatsapp, '[^0-9]', '', 'g') LIKE ${'%' + wa.slice(-6)}
+      LIMIT 20`;
+    const vinculadas: { businessId: string; tienda: string }[] = [];
+    for (const c of candidatas) {
+      if (!mismoCelular(c.whatsapp, wa) || c.quitado === wa) continue;
+      if ((await this.prisma.whatsappOwnerNumber.count({ where: { businessId: c.business_id } })) >= MAX_NUMEROS_DEL_DUENO) continue;
+      await this.prisma.whatsappOwnerNumber.upsert({
+        where: { businessId_waId: { businessId: c.business_id, waId: wa } },
+        create: { businessId: c.business_id, waId: wa, nombre: nombre?.trim().slice(0, 60) || null, createdBy: null, lastInboundAt: new Date() },
+        update: {},
+      });
+      vinculadas.push({ businessId: c.business_id, tienda: c.name });
+      if (vinculadas.length >= 10) break;
+    }
+    return vinculadas;
+  }
+
+  /**
    * Las tiendas de las que es dueño este número (para el WhatsApp de Órbita), la que usó por última vez primero. Solo
    * tiendas vivas: una dada de baja no se maneja por chat.
    */
@@ -209,7 +271,15 @@ export class WhatsappDuenosService {
   }
 
   async quitar(businessId: string, id: string): Promise<void> {
+    const numero = await this.prisma.whatsappOwnerNumber.findFirst({ where: { id, businessId }, select: { waId: true } });
     const r = await this.prisma.whatsappOwnerNumber.deleteMany({ where: { id, businessId } });
     if (r.count === 0) throw new BadRequestException('Ese número no está vinculado.');
+    // Si era el celular de la tienda, que no vuelva a vincularse solo en el próximo mensaje (ver vincularPorCelular).
+    if (numero) {
+      const cfg = await this.prisma.businessConfig.findUnique({ where: { businessId }, select: { whatsapp: true } });
+      if (mismoCelular(cfg?.whatsapp, numero.waId)) {
+        await this.prisma.businessConfig.update({ where: { businessId }, data: { whatsappDuenoQuitado: numero.waId } });
+      }
+    }
   }
 }

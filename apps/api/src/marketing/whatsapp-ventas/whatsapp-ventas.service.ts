@@ -161,6 +161,13 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     return c?.displayPhone ?? null;
   }
 
+  /** Esté prendido o no el Orbi de socios: un socio nunca se vincula solo a una tienda por su celular. */
+  async esSocioDeLaEmpresa(waId: string): Promise<boolean> {
+    const businessId = await this.negocioId();
+    const cfg = businessId ? await this.leer(businessId) : null;
+    return !!cfg && !!this.esSocio(cfg, waId);
+  }
+
   /** Pagar el plan, el acceso al panel o "Cómo cargo productos": lo resuelve el alta, también para quien ya maneja su tienda por acá. */
   async atajoDelDueno(tiendaId: string, waId: string, e: { texto?: string; opcionId?: string }): Promise<string[] | null> {
     const empresaId = this.alta ? await this.negocioId() : null;

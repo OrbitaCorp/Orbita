@@ -6,8 +6,9 @@ import { Button } from '@/design-system/components/Button'
 import { Modal } from '@/design-system/components/Modal'
 import { esTiendaDemo } from '@/lib/demo/modo'
 
-// Inicio → «Manejá tu tienda por WhatsApp»: el dueño vincula su celular escribiéndole «VINCULAR 123456» al WhatsApp de
-// ÓRBITA, y desde ahí carga productos con fotos, cambia precios, stock, descuentos y cupones, ve pedidos e importa un Excel
+// Inicio → «Manejá tu tienda por WhatsApp»: el dueño le escribe al WhatsApp de ÓRBITA desde el celular que cargó en la
+// tienda y lo reconoce solo (WhatsappDuenosService#vincularPorCelular); otro celular (un socio, un empleado) se suma con
+// «Sumar otro número», que da el código «VINCULAR 123456». Desde ahí carga productos con fotos, cambia precios, stock, descuentos y cupones, ve pedidos e importa un Excel
 // (apps/api/src/whatsapp/whatsapp-dueno-asistente.ts). Para todos los planes y sin conectar nada. Solo se muestra si el
 // superadmin lo prendió (el número viene null si no) y a propietario o administrador (el resto recibe 403 y no ve nada).
 
@@ -89,10 +90,9 @@ export function ManejaPorWhatsapp({ onToast }: Props) {
 
   if (!estado?.numero) return null
   const numero = estado.numero
-  const vinculados = estado.numeros.length
   const faltan = codigo ? Math.max(0, Math.round((new Date(codigo.expiraAt).getTime() - ahora) / 1000)) : 0
   const vencio = !!codigo && faltan === 0 && !listo
-  const lleno = vinculados >= estado.limite
+  const lleno = estado.numeros.length >= estado.limite
 
   return (
     <Card padding="sm" style={{ marginBottom: 16 }}>
@@ -101,18 +101,15 @@ export function ManejaPorWhatsapp({ onToast }: Props) {
         <div className="mpw-texto">
           <p className="mpw-titulo">Manejá tu tienda por WhatsApp</p>
           <p className="mpw-desc">
-            {vinculados > 0
-              ? <>Tenés {vinculados === 1 ? 'un número vinculado' : `${vinculados} números vinculados`}. Escribile a Orbi al <strong>{numero}</strong>: cargá productos con una foto, cambiá precios, stock, descuentos y cupones, o mandale un Excel.</>
-              : <>Cargá productos con una foto, cambiá precios, stock, descuentos y cupones, o mandá un Excel, escribiéndole a Orbi desde tu celular. Todo cambio te lo confirma antes de hacerlo.</>}
+            Escribile a Orbi al <strong>{numero}</strong> desde el celular que cargaste en tu tienda y te reconoce solo: cargá productos con una foto, cambiá precios, stock, descuentos y cupones, o mandale un Excel. Todo cambio te lo confirma antes de hacerlo.
           </p>
         </div>
         <div className="mpw-acciones">
-          {vinculados > 0 && (
-            <a className="mpw-link" href={enlace(numero)} target="_blank" rel="noreferrer"><ExternalLink size={14} aria-hidden /> Abrir el chat</a>
-          )}
+          <a className="mpw-link" href={enlace(numero)} target="_blank" rel="noreferrer"><ExternalLink size={14} aria-hidden /> Abrir el chat</a>
+          {/* Otro celular (un socio, un empleado, o el tuyo si cargaste otro número en la tienda): ese sí necesita el código. */}
           {!lleno && (
-            <Button size="sm" variant={vinculados > 0 ? 'outline' : 'primary'} onClick={abrir}>
-              {vinculados > 0 ? 'Vincular otro número' : 'Vincular mi WhatsApp'}
+            <Button size="sm" variant="outline" onClick={abrir}>
+              Sumar otro número
             </Button>
           )}
         </div>
@@ -121,7 +118,7 @@ export function ManejaPorWhatsapp({ onToast }: Props) {
       <Modal
         isOpen={abierto}
         onClose={() => { setAbierto(false); void cargar() }}
-        title="Vincular tu WhatsApp"
+        title="Sumar otro número"
         variant={listo ? 'success' : 'default'}
         maxWidth={480}
         footer={<Button size="sm" variant={listo ? 'primary' : 'outline'} onClick={() => { setAbierto(false); void cargar() }}>{listo ? 'Listo' : 'Cerrar'}</Button>}
@@ -130,7 +127,7 @@ export function ManejaPorWhatsapp({ onToast }: Props) {
           <p className="mpw-p">Tu número quedó vinculado. Ya le podés escribir a Orbi al <strong>{numero}</strong> para manejar tu tienda.</p>
         ) : (
           <div className="mpw-modal">
-            <p className="mpw-p">Desde el celular con el que querés manejar la tienda, mandá este mensaje al WhatsApp de Órbita (<strong>{numero}</strong>):</p>
+            <p className="mpw-p">Desde el celular que querés sumar (el de un socio, un empleado u otro tuyo), mandá este mensaje al WhatsApp de Órbita (<strong>{numero}</strong>):</p>
             {generando && !codigo && <p className="mpw-p">Generando el código…</p>}
             {codigo && (
               <>
