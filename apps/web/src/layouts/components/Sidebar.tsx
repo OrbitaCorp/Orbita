@@ -18,10 +18,10 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/router'
-import { LayoutDashboard, ShoppingBag, Users, Package, MessageSquare, Megaphone, Tag, Settings, BookOpen, Sparkles, Maximize2, Minimize2, MousePointer, ChevronDown } from 'lucide-react'
+import { LayoutDashboard, ShoppingBag, Users, Package, MessageSquare, Megaphone, Tag, Settings, BookOpen, Receipt, Sparkles, Maximize2, Minimize2, MousePointer, ChevronDown } from 'lucide-react'
 import type { ComponentType } from 'react'
 
-import { getUnreadConversationsCount, getInstagramNoLeidos, ApiError } from '@/lib/api'
+import { getUnreadConversationsCount, getInstagramNoLeidos, panelArcaEstado, ApiError } from '@/lib/api'
 import { useAuth } from '@/hooks/useAuth'
 import { OrbitaLogo } from '@/design-system/components/OrbitaLogo'
 import { OrbiTrigger } from '@/components/orbi/OrbiTrigger'
@@ -51,6 +51,8 @@ const MODULOS: Modulo[] = [
             { label: 'Nuevo +', seccion: 'pedidos', vista: 'nuevo', permisos: ['orders.manage'] },
         ],
     },
+    // Solo aparece si la facturación con ARCA está disponible en el servidor.
+    { id: 'facturacion', label: 'Facturación', Icon: Receipt, seccion: 'facturacion' },
     {
         id: 'clientes', label: 'Clientes', Icon: Users, seccion: 'clientes',
         subs: [
@@ -161,7 +163,17 @@ export default function Sidebar({ isOpen, onClose }: Props) {
     const rol = user?.type === 'member' ? user.role : null
     // Vidriera digital: sin las pantallas que solo sirven con checkout (vidriera.ts).
     const vidriera = user?.type === 'member' && esVidriera(user.business?.mode)
+    // Facturación electrónica: sin certificado de Órbita en el servidor no existe.
+    const [hayArca, setHayArca] = useState(false)
+    useEffect(() => {
+        if (user?.type !== 'member') return
+        let cancelado = false
+        panelArcaEstado().then(r => { if (!cancelado) setHayArca(r.disponible) }).catch(() => {})
+        return () => { cancelado = true }
+    }, [user?.type])
+
     const modulosVisibles = MODULOS.filter(m => {
+        if (m.id === 'facturacion' && !hayArca) return false
         if (vidriera && soloConCheckout(m.seccion)) return false
         const roles = ROLES_MODULO[m.id]
         if (roles && rol && !roles.includes(rol)) return false

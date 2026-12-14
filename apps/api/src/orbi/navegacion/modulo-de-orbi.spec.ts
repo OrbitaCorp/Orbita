@@ -20,6 +20,7 @@ describe('moduloDeOrbiParaSeccion', () => {
     perfil: undefined,
     avanzado: undefined,
     manual: undefined,
+    facturacion: undefined,
   };
 
   it('la tabla del test cubre exactamente SECCIONES_DEL_PANEL', () => {

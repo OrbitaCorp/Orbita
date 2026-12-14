@@ -119,6 +119,13 @@ export const RECORRIDOS: Record<string, Recorrido> = {
             { donde: { boton: 'Ver qué incluye' }, titulo: 'Mirá antes de activar', texto: 'Tocá acá para ver qué trae cada herramienta.', opcional: true },
         ],
     },
+    facturacion: {
+        titulo: 'Facturación',
+        pasos: [
+            { titulo: 'Facturá con ARCA', texto: 'Acá activás la factura electrónica con tu CUIT y ves lo que emitiste. Es opcional.' },
+            { donde: { boton: 'Quiero facturar' }, titulo: 'Activalo una sola vez', texto: 'Te muestra qué hacer en ARCA y qué datos cargar.', opcional: true },
+        ],
+    },
     perfil: {
         titulo: 'Mi perfil',
         pasos: [

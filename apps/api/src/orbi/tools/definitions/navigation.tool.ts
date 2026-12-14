@@ -24,6 +24,7 @@ const QUE_ES: Record<SeccionDelPanel, string> = {
   difusion: 'difusión en redes (Instagram)',
   perfil: 'perfil de la persona',
   avanzado: 'opciones avanzadas',
+  facturacion: 'facturación con ARCA',
   manual: 'manual de uso',
 };
 

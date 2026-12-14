@@ -68,6 +68,7 @@ import { InternalCronModule } from './internal-cron/internal-cron.module';
 import { WizardAnalyticsModule } from './wizard-analytics/wizard-analytics.module';
 import { SupportModule } from './support/support.module';
 import { ImageStudioModule } from './image-studio/image-studio.module';
+import { ArcaModule } from './arca/arca.module';
 import { ReservasModule } from './reservas/reservas.module';
 import { GimnasioModule } from './gimnasio/gimnasio.module';
 import { AlquileresModule } from './alquileres/alquileres.module';
@@ -135,6 +136,8 @@ import { AlquileresModule } from './alquileres/alquileres.module';
     WizardAnalyticsModule,
     SupportModule,
     ImageStudioModule,
+    // Facturación electrónica ARCA de las ventas de cada negocio (14/12/2026). Apagada sin certificado.
+    ArcaModule,
     // Reservas: el backend compartido de Turnos, Alquileres y Gimnasio (03/11/2026).
     ReservasModule,
     // Gimnasio: lo que no es una reserva (planes, alumnos y el plan de cada alumno), al lado del motor (24/11/2026).

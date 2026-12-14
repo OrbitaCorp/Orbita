@@ -171,6 +171,8 @@ model Business {
   gimnasioPlanes       GimnasioPlan[]
   gimnasioAlumnos      GimnasioAlumno[]
   gimnasioAbonos       GimnasioSuscripcion[]
+  arcaConfig        ArcaConfig?
+  arcaComprobantes  ArcaComprobante[]
 
   @@map("businesses")
 }
@@ -1185,6 +1187,7 @@ model Order {
   stockMovements       StockMovement[]
   reviews              Review[]
   cancellationRequests CancellationRequest[]
+  arcaComprobantes     ArcaComprobante[]
 
   @@unique([businessId, orderNumber])
   @@index([businessId])
@@ -4846,4 +4849,111 @@ model MarketingLeadBusqueda {
 
   @@index([rubro, localidad])
   @@map("marketing_lead_busquedas")
+}
+
+// ── Facturación electrónica ARCA (14/12/2026) ────────────────────────────
+// Órbita emite con UN certificado propio y cada negocio delega el web service
+// en ese CUIT: la factura sale a nombre del negocio. Ver src/arca/.
+
+enum ArcaCondicionEmisor {
+  MONOTRIBUTO
+  RESPONSABLE_INSCRIPTO
+}
+
+enum ArcaEstado {
+  PENDIENTE // se pidió (o se va a pedir) el CAE y no hay respuesta confirmada
+  AUTORIZADA // con CAE: existe ante ARCA
+  RECHAZADA // ARCA la rechazó: no consumió número
+}
+
+model ArcaConfig {
+  businessId        String              @id @map("business_id")
+  cuit              String              @db.VarChar(11)
+  condicionIva      ArcaCondicionEmisor @map("condicion_iva")
+  puntoVenta        Int                 @map("punto_venta")
+  razonSocial       String              @map("razon_social")
+  domicilio         String
+  ingresosBrutos    String?             @map("ingresos_brutos")
+  inicioActividades String?             @map("inicio_actividades") // "AAAA-MM-DD"
+  concepto          Int                 @default(1) // 1 productos, 2 servicios, 3 ambos
+  // El equipo de Órbita confirma que ese CUIT es de este negocio (superadmin).
+  // Sin esto no se emite: el certificado de Órbita puede facturar por
+  // CUALQUIER CUIT que haya delegado, así que cargar un CUIT ajeno no puede
+  // alcanzar. Cambiar el CUIT vuelve a dejarlo en null.
+  habilitadaAt      DateTime?           @map("habilitada_at")
+  createdAt         DateTime            @default(now()) @map("created_at")
+  updatedAt         DateTime            @updatedAt @map("updated_at")
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([cuit])
+  @@map("arca_config")
+}
+
+model ArcaComprobante {
+  id                String     @id @default(uuid())
+  businessId        String     @map("business_id")
+  orderId           String     @map("order_id")
+  entorno           String // "homologacion" | "produccion"
+  cuit              String     @db.VarChar(11)
+  puntoVenta        Int        @map("punto_venta")
+  tipo              Int // código ARCA: 1/6/11 facturas A/B/C, 3/8/13 notas de crédito
+  numero            Int? // null hasta que se asigna; vuelve a null si ARCA rechaza
+  estado            ArcaEstado @default(PENDIENTE)
+  anulada           Boolean    @default(false) // factura con nota de crédito autorizada
+  asociadoId        String?    @map("asociado_id") // en una nota de crédito, la factura que anula
+  fecha             String // "AAAA-MM-DD"
+  concepto          Int
+  docTipo           Int        @map("doc_tipo")
+  docNro            String     @map("doc_nro")
+  condicionReceptor Int        @map("condicion_receptor")
+  receptorNombre    String?    @map("receptor_nombre")
+  total             Decimal    @db.Decimal(12, 2)
+  neto              Decimal    @db.Decimal(12, 2)
+  iva               Decimal    @db.Decimal(12, 2)
+  alicuotaId        Int?       @map("alicuota_id")
+  emisor            Json // foto de los datos del emisor al emitir (para el PDF)
+  items             Json // foto del detalle: [{ descripcion, cantidad, precio, importe }]
+  cae               String?
+  caeVencimiento    String?    @map("cae_vencimiento") // "AAAA-MM-DD"
+  mensaje           String? // lo que respondió ARCA (error u observaciones)
+  memberId          String?    @map("member_id")
+  createdAt         DateTime   @default(now()) @map("created_at")
+  updatedAt         DateTime   @updatedAt @map("updated_at")
+
+  business Business @relation(fields: [businessId], references: [id])
+  order    Order    @relation(fields: [orderId], references: [id])
+
+  // Además, en la migración: índices únicos parciales para que un pedido no
+  // tenga dos facturas vivas ni una factura dos notas de crédito.
+  @@unique([entorno, cuit, puntoVenta, tipo, numero])
+  @@index([businessId, createdAt])
+  @@index([orderId])
+  @@map("arca_comprobantes")
+}
+
+// Ticket de acceso de WSAA (dura ~12 h), compartido entre instancias: ARCA no
+// entrega otro mientras haya uno vigente.
+model ArcaTicket {
+  entorno  String
+  servicio String
+  token    String
+  sign     String
+  venceAt  DateTime @map("vence_at")
+
+  @@id([entorno, servicio])
+  @@map("arca_tickets")
+}
+
+// Candado por (CUIT, punto de venta, tipo): la numeración es correlativa y dos
+// emisiones a la vez pedirían el mismo número.
+model ArcaSecuencia {
+  entorno        String
+  cuit           String    @db.VarChar(11)
+  puntoVenta     Int       @map("punto_venta")
+  tipo           Int
+  bloqueadaHasta DateTime? @map("bloqueada_hasta")
+
+  @@id([entorno, cuit, puntoVenta, tipo])
+  @@map("arca_secuencias")
 }

@@ -6,6 +6,7 @@ import { Reflector } from '@nestjs/core';
 import { PlatformAdminGuard } from '../../src/common/guards/platform-admin.guard';
 import { PLATFORM_ROLE_KEY } from '../../src/common/decorators/platform-role.decorator';
 import { InstagramAdminController } from '../../src/instagram/instagram-admin.controller';
+import { ArcaPlataformaController } from '../../src/arca/arca-plataforma.controller';
 import { InstagramBandejaController } from '../../src/marketing/instagram-bandeja.controller';
 import { InstagramContenidoController } from '../../src/marketing/instagram-contenido.controller';
 import { InstagramVentasController } from '../../src/marketing/instagram-ventas/instagram-ventas.controller';
@@ -34,7 +35,7 @@ const CONTROLADORES = [
   InstagramAdminController, InstagramBandejaController, InstagramContenidoController, InstagramVentasController, WhatsappVentasController, LeadsController, MarketingController, McpConsentimientoController,
   ProspeccionController, TiktokController, VideosController, TutorialesController, PlatformAuditController, CorreoPlataformaController,
   CostsController, OrbiSaludController, ConversacionesPlataformaController, OrbiUsoPlataformaController, PlatformController, SupportAdminController,
-  SeguimientoController,
+  SeguimientoController, ArcaPlataformaController,
 ];
 
 type Clase = { name: string; prototype: object };

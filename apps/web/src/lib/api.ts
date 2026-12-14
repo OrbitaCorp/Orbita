@@ -3928,3 +3928,102 @@ export function panelMarkNotificationRead(id: string) {
 export function panelMarkAllNotificationsRead() {
   return panelRequest<{ ok: boolean }>('/notifications/read-all', { method: 'PATCH' })
 }
+
+// ─── Facturación electrónica ARCA ───────────────────────────────────────────
+
+export type ArcaCondicion = 'MONOTRIBUTO' | 'RESPONSABLE_INSCRIPTO'
+
+export interface ArcaConfigInput {
+  cuit: string
+  condicionIva: ArcaCondicion
+  puntoVenta: number
+  razonSocial: string
+  domicilio: string
+  ingresosBrutos?: string
+  inicioActividades?: string
+  concepto?: number
+}
+
+export type ArcaEstado =
+  | { disponible: false }
+  | {
+      disponible: true
+      entorno: 'homologacion' | 'produccion'
+      cuitRepresentante: string
+      topeConsumidorFinal: number
+      config: (ArcaConfigInput & { ingresosBrutos: string | null; inicioActividades: string | null; concepto: number }) | null
+      habilitada: boolean
+      sugerido: { cuit: string; razonSocial: string }
+    }
+
+export interface ArcaComprobante {
+  id: string
+  orderId: string
+  letra: 'A' | 'B' | 'C'
+  esNotaDeCredito: boolean
+  numero: string | null
+  estado: 'PENDIENTE' | 'AUTORIZADA' | 'RECHAZADA'
+  anulada: boolean
+  asociadoId: string | null
+  fecha: string
+  total: number
+  receptorNombre: string | null
+  cae: string | null
+  caeVencimiento: string | null
+  mensaje: string | null
+  dePrueba: boolean
+}
+
+export type ArcaDelPedido =
+  | { activa: false }
+  | {
+      activa: true
+      habilitada: boolean
+      condicionEmisor: ArcaCondicion
+      topeConsumidorFinal: number
+      total: number
+      nombreSugerido: string
+      comprobantes: ArcaComprobante[]
+    }
+
+export interface ArcaReceptorInput {
+  docTipo?: 80 | 96 | 99
+  docNro?: string
+  condicion?: 1 | 4 | 5 | 6
+  nombre?: string
+}
+
+export function panelArcaEstado() {
+  return panelRequest<ArcaEstado>('/arca/estado')
+}
+export function panelArcaGuardar(input: ArcaConfigInput) {
+  return panelRequest('/arca/config', { method: 'PUT', body: JSON.stringify(input) })
+}
+export function panelArcaVerificar() {
+  return panelRequest<{ listo: boolean; pasos: { clave: string; titulo: string; ok: boolean; detalle: string | null }[] }>('/arca/verificar', { method: 'POST' })
+}
+export function panelArcaListar() {
+  return panelRequest<(ArcaComprobante & { orderNumber: number })[]>('/arca/comprobantes')
+}
+export function panelArcaDelPedido(orderId: string) {
+  return panelRequest<ArcaDelPedido>(`/arca/pedidos/${orderId}`)
+}
+export function panelArcaFacturar(orderId: string, receptor: ArcaReceptorInput) {
+  return panelRequest<ArcaComprobante>(`/arca/pedidos/${orderId}/factura`, { method: 'POST', body: JSON.stringify(receptor) })
+}
+export function panelArcaReintentar(id: string) {
+  return panelRequest<ArcaComprobante>(`/arca/comprobantes/${id}/reintentar`, { method: 'POST' })
+}
+export function panelArcaAnular(id: string) {
+  return panelRequest<ArcaComprobante>(`/arca/comprobantes/${id}/anular`, { method: 'POST' })
+}
+export async function panelArcaDescargarPdf(c: ArcaComprobante) {
+  const res = await authedFetch(`${API_BASE}/arca/comprobantes/${c.id}/pdf`)
+  if (!res.ok) throw new ApiError(res.status, mensajeDeError(res.status, await res.json().catch(() => null)))
+  const url = URL.createObjectURL(await res.blob())
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `${c.esNotaDeCredito ? 'nota-de-credito' : 'factura'}-${c.letra}-${c.numero}.pdf`
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 10_000)
+}

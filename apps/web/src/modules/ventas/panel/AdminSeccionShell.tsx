@@ -44,6 +44,7 @@ const componentMap: Record<string, Record<SeccionDelPanel, ComponentType>> = {
         perfil:         dynamic(() => import('@/modules/ventas/panel/perfil/MiPerfil'), { ssr: false }),
         avanzado:       dynamic(() => import('@/modules/ventas/panel/avanzado/Avanzado'), { ssr: false }),
         manual:         dynamic(() => import('@/modules/ventas/panel/manual/Manual'), { ssr: false }),
+        facturacion:    dynamic(() => import('@/modules/ventas/panel/facturacion/Facturacion'), { ssr: false }),
     },
 }
 

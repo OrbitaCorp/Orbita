@@ -43,6 +43,7 @@ const MODULO_DE_LA_SECCION: Record<SeccionDelPanel, ModuloDeOrbi | undefined> = 
   perfil: undefined,
   avanzado: undefined,
   manual: undefined,
+  facturacion: undefined,
 };
 
 const SECCIONES_CONOCIDAS = new Set<string>([...SECCIONES_DEL_PANEL, ...VISTAS_DE_CONFIGURACION]);

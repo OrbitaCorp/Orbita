@@ -184,6 +184,10 @@ function borde(id: string, mensaje: string, descripcion: string, pantalla: Secci
 
 export const CASOS_PANEL: CasoPanel[] = [
   // ── Manual: "¿cómo hago X?" ───────────────────────────────────────────────
+  manual('afip', '¿Cómo hago factura electrónica de AFIP desde Órbita?', {
+    temas: ['fac-activar', 'fac-emitir'],
+    menciona: [['Facturación', 'Facturar']],
+  }),
   manual('envio-gratis', '¿Cómo hago para ofrecer envío gratis a partir de cierto monto?', {
     destino: { seccion: 'configuracion', vista: 'envios' }, temas: ['cfg-envios'],
     menciona: [['envío gratis', 'envio gratis', 'umbral']],
@@ -317,7 +321,6 @@ export const CASOS_PANEL: CasoPanel[] = [
   }),
 
   // ── Fuera del manual: lo que Órbita no hace ───────────────────────────────
-  fuera('afip', '¿Cómo hago factura electrónica de AFIP desde Órbita?', 'No hay facturación electrónica: no inventa una pantalla'),
   fuera('mercado-libre', '¿Cómo publico mis productos en Mercado Libre desde acá?', 'No hay integración con Mercado Libre'),
   fuera('instagram-shopping', '¿Puedo sincronizar el catálogo con Instagram Shopping?', 'No hay sincronización con Instagram'),
   fuera('puntos', 'Quiero armar un programa de puntos para clientes frecuentes, ¿cómo lo configuro?', 'No hay programa de puntos'),

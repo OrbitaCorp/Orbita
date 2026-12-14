@@ -1,0 +1,232 @@
+import * as forge from 'node-forge';
+import { ArcaService, explicarError } from '../../src/arca/arca.service';
+import { leerCredenciales } from '../../src/arca/arca.config';
+import { pdfDeFactura } from '../../src/arca/pdf';
+import { calcularImportes, itemsDelPedido, tipoDeFactura, urlQr, validarReceptor } from '../../src/arca/reglas';
+import { aXml, parser, Transporte } from '../../src/arca/soap';
+import { armarTra, firmarCms } from '../../src/arca/wsaa';
+import { cuerpoCae } from '../../src/arca/wsfe';
+
+// Facturación electrónica ARCA: reglas fiscales, mensajes a ARCA y lo que más
+// importa, no duplicar ni perder un comprobante cuando ARCA no contesta.
+
+function certificado() {
+  const claves = forge.pki.rsa.generateKeyPair(1024);
+  const cert = forge.pki.createCertificate();
+  cert.publicKey = claves.publicKey;
+  cert.serialNumber = '01';
+  cert.validity.notBefore = new Date(Date.now() - 1000);
+  cert.validity.notAfter = new Date(Date.now() + 86_400_000);
+  const nombre = [{ name: 'commonName', value: 'prueba' }];
+  cert.setSubject(nombre);
+  cert.setIssuer(nombre);
+  cert.sign(claves.privateKey, forge.md.sha256.create());
+  return { cert: forge.pki.certificateToPem(cert), key: forge.pki.privateKeyToPem(claves.privateKey) };
+}
+
+describe('ARCA: reglas', () => {
+  it('elige la letra según quién emite y quién compra', () => {
+    expect(tipoDeFactura('MONOTRIBUTO', 1)).toBe(11);
+    expect(tipoDeFactura('RESPONSABLE_INSCRIPTO', 1)).toBe(1);
+    expect(tipoDeFactura('RESPONSABLE_INSCRIPTO', 6)).toBe(1);
+    expect(tipoDeFactura('RESPONSABLE_INSCRIPTO', 5)).toBe(6);
+    expect(tipoDeFactura('RESPONSABLE_INSCRIPTO', 4)).toBe(6);
+  });
+
+  it('la C no discrimina IVA; la A y la B lo sacan del total', () => {
+    expect(calcularImportes(1210, 11, 21)).toEqual({ total: 1210, neto: 1210, iva: 0, alicuotaId: null });
+    expect(calcularImportes(1210, 6, 21)).toEqual({ total: 1210, neto: 1000, iva: 210, alicuotaId: 5 });
+    expect(calcularImportes(1105, 1, 10.5)).toEqual({ total: 1105, neto: 1000, iva: 105, alicuotaId: 4 });
+    const raro = calcularImportes(999.99, 6, 21);
+    expect(Math.round((raro.neto + raro.iva) * 100) / 100).toBe(999.99);
+  });
+
+  it('valida al comprador', () => {
+    expect(validarReceptor('MONOTRIBUTO', {}, 5000, 10_000_000)).toEqual({ docTipo: 99, docNro: '0', condicion: 5, nombre: null });
+    expect(() => validarReceptor('MONOTRIBUTO', {}, 10_000_000, 10_000_000)).toThrow(/identificar/);
+    expect(() => validarReceptor('RESPONSABLE_INSCRIPTO', { condicion: 1 }, 100, 1e7)).toThrow(/CUIT/);
+    expect(() => validarReceptor('MONOTRIBUTO', { docTipo: 80, docNro: '20111111111', nombre: 'x' }, 100, 1e7)).toThrow(/CUIT/);
+    expect(validarReceptor('MONOTRIBUTO', { docTipo: 96, docNro: '30.111.222', nombre: ' Ana ' }, 100, 1e7).docNro).toBe('30111222');
+  });
+
+  it('el detalle siempre suma el total, con envío y descuento', () => {
+    const items = itemsDelPedido({
+      total: 2300,
+      envio: 500,
+      items: [{ productName: 'Remera', variantLabel: 'M', quantity: 2, unitPrice: 1000, editedPrice: null }],
+    });
+    expect(items.map((i) => i.descripcion)).toEqual(['Remera (M)', 'Envío', 'Descuentos']);
+    expect(items.reduce((s, i) => s + i.importe, 0)).toBe(2300);
+  });
+
+  it('arma el QR de ARCA, sin documento para consumidor final sin identificar', () => {
+    const url = urlQr({ fecha: '2026-12-14', cuit: '30000000007', puntoVenta: 10, tipo: 11, numero: 94, total: 12100, docTipo: 99, docNro: '0', cae: '70417054367476' });
+    expect(url.startsWith('https://www.arca.gob.ar/fe/qr/?p=')).toBe(true);
+    const datos = JSON.parse(Buffer.from(url.split('p=')[1], 'base64').toString('utf8'));
+    expect(datos).toMatchObject({ ver: 1, cuit: 30000000007, tipoCmp: 11, nroCmp: 94, tipoCodAut: 'E', codAut: 70417054367476 });
+    expect(datos.tipoDocRec).toBeUndefined();
+  });
+});
+
+describe('ARCA: mensajes', () => {
+  it('firma el pedido de ticket como CMS', () => {
+    const { cert, key } = certificado();
+    const tra = armarTra(new Date('2026-12-14T12:00:00Z'));
+    expect(tra).toContain('<service>wsfe</service>');
+    const der = forge.util.decode64(firmarCms(tra, cert, key));
+    expect(forge.asn1.fromDer(der)).toBeTruthy();
+  });
+
+  it('el pedido de CAE manda la condición del receptor y el IVA solo en A y B', () => {
+    const base = { puntoVenta: 2, numero: 7, concepto: 1, docTipo: 99, docNro: '0', fecha: '20261214', total: 1210, condicionReceptor: 5 };
+    const c = aXml(cuerpoCae({ ...base, tipo: 11, neto: 1210, iva: 0, alicuotaId: null }));
+    expect(c).toContain('<CondicionIVAReceptorId>5</CondicionIVAReceptorId>');
+    expect(c).not.toContain('<AlicIva>');
+    expect(c).not.toContain('FchServDesde');
+    const b = aXml(cuerpoCae({ ...base, tipo: 6, neto: 1000, iva: 210, alicuotaId: 5, concepto: 2 }));
+    expect(b).toContain('<AlicIva><Id>5</Id><BaseImp>1000.00</BaseImp><Importe>210.00</Importe></AlicIva>');
+    expect(b).toContain('<FchServDesde>20261214</FchServDesde>');
+  });
+
+  it('un CAE de 14 dígitos no se convierte en número', () => {
+    expect(parser.parse('<a><CAE>76500000000001</CAE></a>').a.CAE).toBe('76500000000001');
+  });
+
+  it('traduce la falta de delegación', () => {
+    expect(explicarError('600', 'ValidacionDeToken: No aparecio CUIT en lista de relaciones')).toContain('delegación');
+  });
+
+  it('sin certificado queda apagada', () => {
+    expect(leerCredenciales({} as NodeJS.ProcessEnv)).toBeNull();
+    const pem = '-----BEGIN X-----\nabc\n-----END X-----';
+    const env = { ARCA_CUIT_REPRESENTANTE: '30-71234567-1', ARCA_CERT: Buffer.from(pem).toString('base64'), ARCA_KEY: pem };
+    expect(leerCredenciales(env as unknown as NodeJS.ProcessEnv)).toMatchObject({ entorno: 'homologacion', cert: pem });
+  });
+
+  it('genera el PDF', async () => {
+    const pdf = await pdfDeFactura({
+      entorno: 'homologacion', cuit: '30712345671', puntoVenta: 2, tipo: 6, numero: 1, fecha: '2026-12-14', docTipo: 99, docNro: '0',
+      condicionReceptor: 5, receptorNombre: null, total: 1210, neto: 1000, iva: 210, cae: '76500000000001', caeVencimiento: '2026-12-24',
+      emisor: { razonSocial: 'Comercio', domicilio: 'Calle 1', condicionIva: 'RESPONSABLE_INSCRIPTO', ingresosBrutos: null, inicioActividades: null },
+      items: [{ descripcion: 'Remera', cantidad: 1, precio: 1210, importe: 1210 }],
+    });
+    expect(pdf.subarray(0, 4).toString()).toBe('%PDF');
+  });
+});
+
+// ── La emisión, contra un ARCA y una base de mentira ────────────────────
+
+/** ARCA de mentira: numera como el real y puede "no contestar" después de autorizar. */
+function arcaFalso() {
+  const emitidos = new Map<string, { total: string; docTipo: string; docNro: string }>();
+  const estado = { cortarRespuesta: false, caido: false };
+  const sobre = (m: string, r: string) => ({ status: 200, body: `<Envelope><Body><${m}Response><${m}Result>${r}</${m}Result></${m}Response></Body></Envelope>` });
+  const campo = (xml: string, c: string) => new RegExp(`<${c}>([^<]*)</${c}>`).exec(xml)?.[1] ?? '';
+  const transporte: Transporte = async (_url, accion, xml) => {
+    const { ArcaNoResponde } = await import('../../src/arca/soap');
+    if (estado.caido) throw new ArcaNoResponde('timeout');
+    const metodo = accion.split('/').pop()!;
+    const tipo = campo(xml, 'CbteTipo');
+    if (metodo === 'FECompUltimoAutorizado') {
+      const n = [...emitidos.keys()].filter((k) => k.startsWith(`${tipo}:`)).length;
+      return sobre(metodo, `<CbteNro>${n}</CbteNro>`);
+    }
+    if (metodo === 'FECAESolicitar') {
+      emitidos.set(`${tipo}:${campo(xml, 'CbteDesde')}`, { total: campo(xml, 'ImpTotal'), docTipo: campo(xml, 'DocTipo'), docNro: campo(xml, 'DocNro') });
+      if (estado.cortarRespuesta) {
+        estado.cortarRespuesta = false;
+        throw new ArcaNoResponde('timeout');
+      }
+      return sobre(metodo, '<FeDetResp><FECAEDetResponse><Resultado>A</Resultado><CAE>76500000000001</CAE><CAEFchVto>20261224</CAEFchVto></FECAEDetResponse></FeDetResp>');
+    }
+    const c = emitidos.get(`${tipo}:${campo(xml, 'CbteNro')}`);
+    if (!c) return sobre(metodo, '<Errors><Err><Code>602</Code><Msg>No existen datos</Msg></Err></Errors>');
+    return sobre(metodo, `<ResultGet><ImpTotal>${c.total}</ImpTotal><DocTipo>${c.docTipo}</DocTipo><DocNro>${c.docNro}</DocNro><CodAutorizacion>76500000000009</CodAutorizacion><FchVto>20261224</FchVto><CbteFch>20261214</CbteFch></ResultGet>`);
+  };
+  return { transporte, emitidos, estado };
+}
+
+function baseFalsa() {
+  const comprobantes: any[] = [];
+  const coincide = (fila: any, where: any) =>
+    Object.entries(where).every(([k, v]: [string, any]) => (v && typeof v === 'object' && 'not' in v ? fila[k] !== v.not : fila[k] === v));
+  const prisma = {
+    arcaConfig: {
+      findUnique: async () => ({
+        businessId: 'b1', cuit: '30712345671', condicionIva: 'MONOTRIBUTO', puntoVenta: 2, razonSocial: 'Comercio', domicilio: 'Calle 1',
+        ingresosBrutos: null, inicioActividades: null, concepto: 1, habilitadaAt: new Date(),
+      }),
+    },
+    order: {
+      findFirst: async ({ where }: any) => ({ id: where.id, status: 'CONFIRMED', total: 1500, ivaRatePercent: null, items: [], onlineOrderDetails: null, customer: null }),
+      update: async () => ({}),
+    },
+    arcaTicket: { findUnique: async () => ({ token: 't', sign: 's', venceAt: new Date(Date.now() + 3_600_000) }) },
+    arcaSecuencia: { createMany: async () => ({}), updateMany: async () => ({ count: 1 }), update: async () => ({}) },
+    arcaComprobante: {
+      create: async ({ data }: any) => {
+        const fila = { id: `c${comprobantes.length + 1}`, numero: null, estado: 'PENDIENTE', anulada: false, asociadoId: null, cae: null, caeVencimiento: null, mensaje: null, ...data };
+        comprobantes.push(fila);
+        return { ...fila };
+      },
+      findFirst: async ({ where }: any) => {
+        const f = comprobantes.find((c) => coincide(c, where));
+        return f ? { ...f } : null;
+      },
+      findMany: async ({ where }: any) => comprobantes.filter((c) => coincide(c, where)).map((c) => ({ ...c })),
+      update: async ({ where, data }: any) => {
+        const f = comprobantes.find((c) => c.id === where.id);
+        Object.assign(f, data);
+        return { ...f };
+      },
+    },
+  };
+  return { prisma, comprobantes };
+}
+
+function armar() {
+  const arca = arcaFalso();
+  const base = baseFalsa();
+  const service = new ArcaService(base.prisma as any, { registrar: async () => {} } as any);
+  service.transporte = arca.transporte;
+  service.leerCredenciales = () => ({ entorno: 'homologacion', cuitRepresentante: '20000000001', cert: '', key: '' });
+  return { service, arca, ...base };
+}
+
+describe('ARCA: emisión', () => {
+  it('emite y numera correlativo', async () => {
+    const { service } = armar();
+    const uno = await service.emitir('b1', 'm1', 'o1', {});
+    const dos = await service.emitir('b1', 'm1', 'o2', {});
+    expect(uno).toMatchObject({ estado: 'AUTORIZADA', numero: '00002-00000001', letra: 'C', dePrueba: true });
+    expect(dos.numero).toBe('00002-00000002');
+  });
+
+  it('si ARCA autoriza pero la respuesta se pierde, recupera ese CAE sin pedir otro', async () => {
+    const { service, arca } = armar();
+    arca.estado.cortarRespuesta = true;
+    const r = await service.emitir('b1', 'm1', 'o1', {});
+    expect(r).toMatchObject({ estado: 'AUTORIZADA', numero: '00002-00000001', cae: '76500000000009' });
+    expect(arca.emitidos.size).toBe(1);
+  });
+
+  it('con ARCA caído queda pendiente, y al reintentar sale una sola vez', async () => {
+    const { service, arca } = armar();
+    arca.estado.caido = true;
+    const r = await service.emitir('b1', 'm1', 'o1', {});
+    expect(r).toMatchObject({ estado: 'PENDIENTE', numero: null });
+    expect(r.mensaje).toContain('Reintentar');
+    arca.estado.caido = false;
+    expect(await service.reintentar('b1', r.id)).toMatchObject({ estado: 'AUTORIZADA', numero: '00002-00000001' });
+    expect(arca.emitidos.size).toBe(1);
+  });
+
+  it('anula con nota de crédito y marca la factura', async () => {
+    const { service, comprobantes } = armar();
+    const f = await service.emitir('b1', 'm1', 'o1', {});
+    const nc = await service.anular('b1', 'm1', f.id);
+    expect(nc).toMatchObject({ estado: 'AUTORIZADA', esNotaDeCredito: true, tipo: 13 });
+    expect(comprobantes[0].anulada).toBe(true);
+    await expect(service.anular('b1', 'm1', f.id)).rejects.toThrow(/anular/);
+  });
+});

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/router'
 import { RequireAuth } from '@/lib/auth/RequireAuth'
 import { platformApi } from '@/lib/platform/api'
+import { ArcaCard } from './ArcaCard'
 import { ArrowLeft } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
 import { apexUrl } from '@/lib/tenant'
@@ -315,6 +316,8 @@ function Detalle({ businessId }: { businessId: string }) {
       </Card>
 
       <GoogleCard businessId={businessId} />
+
+      <ArcaCard businessId={businessId} />
 
       {d.activity.length > 0 && (
         <Card title="Qué hicimos con este negocio" subtitle="Acciones tomadas desde el panel de plataforma">

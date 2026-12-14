@@ -664,6 +664,50 @@ Código en `src/marketing/videos/`; tablas `marketing_videos`, `marketing_video_
 Para agregar el conector en Claude (una vez por persona): Configuración → Conectores → «Agregar conector personalizado»
 con `https://api.orbita.site/api/v1/mcp`. Requiere un plan de Claude que permita conectores personalizados.
 
+## Facturación ARCA (cada negocio factura con su CUIT)
+
+Cómo funciona: `src/arca/README.md`. Sin las variables de abajo el módulo **no aparece** en el panel.
+
+| Variable | Qué es | Dónde va |
+|---|---|---|
+| `ARCA_ENTORNO` | `homologacion` (default) o `produccion` | `deploy/env-vars*.yaml` |
+| `ARCA_CUIT_REPRESENTANTE` | CUIT dueño del certificado, 11 dígitos | Secret Manager |
+| `ARCA_CERT` | certificado en PEM (o base64) | Secret Manager |
+| `ARCA_KEY` | clave privada en PEM (o base64). **Nunca** en el repo ni en un chat | Secret Manager |
+| `ARCA_TOPE_CONSUMIDOR_FINAL` | opcional: desde qué total hay que identificar al comprador | `deploy/env-vars*.yaml` |
+
+> Los secrets se agregan a `SECRETS=` de `deploy.sh` / `staging.sh` **recién cuando existen** en Secret Manager: nombrar uno que no existe hace fallar el deploy.
+
+### 1. Clave y pedido de certificado
+
+Fuera del repo, en una carpeta propia:
+
+```
+openssl genrsa -out arca.key 2048
+openssl req -new -key arca.key -subj "/C=AR/O=Orbita/CN=orbita/serialNumber=CUIT <11 dígitos>" -out arca.csr
+```
+
+### 2. Homologación (pruebas, sin validez fiscal)
+
+1. ARCA con clave fiscal → servicio **WSASS** (se adhiere desde el Administrador de Relaciones).
+2. "Nuevo certificado": pegar `arca.csr`. Guardar el certificado que devuelve como `arca.crt`.
+3. "Crear autorización a servicio": ese certificado, el mismo CUIT, servicio `wsfe`.
+4. En `apps/api/.env`: `ARCA_ENTORNO=homologacion`, `ARCA_CUIT_REPRESENTANTE`, `ARCA_CERT`, `ARCA_KEY`.
+5. Probar de punta a punta: activar Facturación en una tienda de prueba, habilitar su CUIT en el superadmin y emitir una factura y su nota de crédito.
+
+### 3. Producción
+
+1. **Administración de Certificados Digitales** → agregar alias → subir el CSR (se puede generar otra clave).
+2. **Administrador de Relaciones** → nueva relación → servicio "Facturación Electrónica" → representante: el certificado (computador fiscal).
+3. Cargar los secrets, agregarlos a `deploy.sh`, `ARCA_ENTORNO=produccion` en `env-vars.yaml`, migrar (`./deploy/prisma-prod.sh migrate deploy`) y desplegar.
+4. Anotar el vencimiento del certificado (2 años) y renovarlo 30 días antes: `openssl x509 -in arca.crt -noout -enddate`.
+
+### 4. Por cada negocio que activa
+
+El negocio (lo ve paso a paso en el panel): crea un punto de venta para web services ("Factura Electrónica - Monotributo - Web Services", o "RECE para aplicativo y web services" si es responsable inscripto), delega "Facturación Electrónica" al CUIT representante y carga sus datos.
+
+Órbita: aceptar la delegación en el Administrador de Relaciones, asociar ese CUIT al certificado (computador fiscal) con el servicio `wsfe`, confirmar que el CUIT es de ese negocio y recién entonces **Habilitar CUIT** en el superadmin.
+
 ## Ver logs
 
 ```bash

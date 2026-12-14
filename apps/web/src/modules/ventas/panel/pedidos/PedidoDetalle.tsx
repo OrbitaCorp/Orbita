@@ -25,6 +25,7 @@ import type { VistaPedido } from './components/PedidoTabs'
 import { ProductoThumb } from './components/ProductoThumb'
 import { ModalComprobante } from './components/ModalComprobante'
 import { ModalEmail } from './components/ModalEmail'
+import { FacturaPedido } from '../facturacion/FacturaPedido'
 import type { EstadoPedido } from './types/pedidos.types'
 import { Volver } from '../_shared/Volver'
 
@@ -817,6 +818,8 @@ export default function PedidoDetalle({ id, ir }: PedidoDetalleProps) {
                             </div>
                         ))}
                     </Card>
+
+                    <FacturaPedido orderId={pedido.id} cancelado={pedido.status === 'CANCELLED'} />
 
                     <Card>
                         <div style={{ fontSize:14, fontWeight:600, color:'var(--color-text)', marginBottom:8 }}>Entrega</div>
