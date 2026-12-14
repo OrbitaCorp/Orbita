@@ -99,4 +99,8 @@ export class StartPendingCheckoutDto {
   // como cambio de plan desde el panel, no en el alta (ver ChangePlanDto).
   @IsIn(['mensual', 'mensualAvanzado'])
   plan!: 'mensual' | 'mensualAvanzado';
+
+  // Empezar con los días gratis (los mismos que el alta por WhatsApp), sin pagar ni dar una tarjeta. `plan` queda como el
+  // plan que se le propone al terminar. Sin esto, el alta de siempre: se paga el primer mes.
+  @IsOptional() @IsBoolean() prueba?: boolean;
 }

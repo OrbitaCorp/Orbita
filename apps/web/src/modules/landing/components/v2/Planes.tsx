@@ -207,7 +207,7 @@ export function Planes() {
 
             <Reveal className="mx-auto mt-8 max-w-[620px] text-center">
                 <p className="text-[12.5px] leading-relaxed text-slate-400">
-                    Al registrarte pagás el primer mes; después autorizás el débito automático desde tu panel y elegís el período.
+                    Empezás con 25 días gratis, sin tarjeta; si querés seguir, autorizás el débito automático desde tu panel y elegís el período.
                     Podés cambiarlo, sumar o sacar el paquete Avanzado, o cancelar cuando quieras.
                 </p>
             </Reveal>

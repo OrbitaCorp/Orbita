@@ -261,3 +261,57 @@ describe('cómo paga cada negocio (lo contesta Orbi por WhatsApp)', () => {
     expect(pagada?.link).toContain('https://orbita.site/activar/');
   });
 });
+
+describe('prueba gratis desde la web (sin pagar ni tarjeta)', () => {
+  const alta = (extra: Record<string, unknown> = {}) => ({
+    account: { ownerName: 'Lucía', email: 'lu@x.com', businessName: 'Ropa Lucía', password: 'una-clave-larga' },
+    wizard: { rubro: 'tienda', subrubros: ['indumentaria'], subdominio: 'ropalucia', modoVenta: 'ecommerce' },
+    plan: 'mensual' as const, prueba: true, ...extra,
+  });
+  function conAlta(hoy = 0) {
+    const t = armar();
+    t.onboarding.checkEmail = jest.fn().mockResolvedValue({ available: true });
+    t.prisma.pendingSignup = { create: jest.fn().mockResolvedValue({}), findUnique: jest.fn(), deleteMany: jest.fn().mockResolvedValue({}) };
+    t.prisma.subscription.count = jest.fn().mockResolvedValue(hoy);
+    t.prisma.subscription.upsert = jest.fn();
+    (t.service as any).authService = { issueSession: jest.fn().mockResolvedValue({ token: 'tok', refreshToken: 'ref' }) };
+    (t.service as any).branchesService = { update: jest.fn() };
+    (t.service as any)._preference = { create: jest.fn() };
+    return t;
+  }
+
+  it('no pasa por Mercado Pago y guarda los días de la prueba', async () => {
+    const t = conAlta();
+    const r = await t.service.startCheckoutPending(alta() as any);
+    expect(r).toMatchObject({ free: true });
+    expect(r.initPoint).toContain('/onboarding/pago-retorno?preapproval_id=FREE-');
+    expect((t.service as any)._preference.create).not.toHaveBeenCalled();
+    const guardado = t.prisma.pendingSignup.create.mock.calls[0][0].data.payload;
+    expect(guardado.prueba).toEqual({ dias: 25 });
+    expect(guardado.passwordHash).toBeTruthy();
+    expect(JSON.stringify(guardado)).not.toContain('una-clave-larga');
+  });
+
+  it('con un código, o pasado el tope del día, no hay prueba', async () => {
+    await expect(conAlta().service.startCheckoutPending(alta({ discountCode: 'HOLA' }) as any)).rejects.toThrow('código');
+    await expect(conAlta(40).service.startCheckoutPending(alta() as any)).rejects.toThrow('no quedan pruebas');
+  });
+
+  it('al confirmar, la tienda nace como prueba: Avanzado incluido, 25 días y el plan elegido para después', async () => {
+    const t = conAlta();
+    await t.service.startCheckoutPending(alta({ plan: 'mensualAvanzado' }) as any);
+    const { preapprovalId, payload } = t.prisma.pendingSignup.create.mock.calls[0][0].data;
+    t.prisma.pendingSignup.findUnique.mockResolvedValue({ preapprovalId, payload });
+    const antes = Date.now();
+    const r: any = await t.service.confirmAndCreate(preapprovalId);
+    expect(r).toMatchObject({ activated: true, free: true, subdomain: 'ropalucia', accessToken: 'tok' });
+    const sub = t.prisma.subscription.create.mock.calls[0][0].data;
+    expect(sub).toMatchObject({ origin: 'COMP', esPrueba: true, plan: 'mensualAvanzado', nextPlan: 'mensualAvanzado', planActive: true, grantReason: 'Prueba gratis de 25 días (alta web)' });
+    const dias = (sub.currentPeriodEnd.getTime() - antes) / 86_400_000;
+    expect(dias).toBeGreaterThan(24.99);
+    expect(dias).toBeLessThan(25.01);
+    expect(t.prisma.subscription.upsert).not.toHaveBeenCalled();
+    expect(t.addon).toHaveBeenCalledWith(t.prisma, 'b1', 'mensualAvanzado', sub.currentPeriodEnd);
+    expect(t.businesses.publish).toHaveBeenCalledWith('b1');
+  });
+});

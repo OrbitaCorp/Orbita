@@ -126,6 +126,9 @@ export interface Precios {
   campania: { base: number; avanzado: number; meses: number } | null;
 }
 
+/** Los días gratis del alta, en la web y por WhatsApp (ALTA_WHATSAPP_DIAS_PRUEBA en la API; los dice también la web). */
+export const DIAS_PRUEBA = 25;
+
 const pesos = (n: number) => `$${Math.round(n).toLocaleString('es-AR')}`;
 
 export function respuestaDe(opcion: Opcion, e: Enlaces, p: Precios): Respuesta {
@@ -268,6 +271,7 @@ export function esSi(texto: string): boolean {
 
 export const PREGUNTAS_DE_LA_WEB: { q: string; a: string }[] = [
   { q: '¿Necesito saber de tecnología?', a: 'No. Elegís tu rubro, cargás tus productos o servicios y tu tienda queda publicada. No hay nada que instalar ni servidores que configurar.' },
+  { q: '¿Tengo que pagar para empezar?', a: 'No. Tenés 25 días gratis, sin tarjeta, tanto si creás tu espacio en la web como por WhatsApp. Antes de que terminen te avisamos por mail; si querés seguir, elegís el plan y lo pagás desde tu panel. Si no, la tienda queda en pausa, sin que se borre nada.' },
   { q: '¿Puedo crear mi tienda por WhatsApp?', a: 'Sí. Le escribís a Orbi, te hace unas pocas preguntas y te deja la tienda online. Tenés 25 días gratis, sin tarjeta, y antes de que terminen te avisamos por mail cómo seguir. Después podés cargar productos, cambiar precios y consultar tus ventas desde el mismo chat, o entrar al panel cuando quieras.' },
   { q: '¿Órbita se queda con una parte de mis ventas?', a: 'No. La comisión por venta es 0%: cobrás vos, en tu cuenta de Mercado Pago. Lo único que pagás es la suscripción del panel.' },
   { q: '¿Puedo usar mi propio dominio?', a: 'Sí. Podés conectar un dominio que ya tengas, sin importar dónde lo hayas comprado, o comprar uno nuevo desde el panel y queda vinculado solo.' },
@@ -293,7 +297,7 @@ export const PRESTACIONES_DE_LA_WEB: string[] = [
 
 /**
  * `altaPorChat`: en el WhatsApp de la empresa, con "Crear tiendas por WhatsApp" prendido, la tienda se crea en la misma
- * charla (prueba gratis de `dias` días): el bot no manda a la página del alta ni dice que el primer mes se paga antes.
+ * charla (prueba gratis de `dias` días): el bot no manda a la página del alta.
  */
 export function promptDeVentas(e: Enlaces, p: Precios, canal: 'Instagram' | 'WhatsApp' = 'Instagram', altaPorChat?: { dias: number }): string {
   const c = p.campania;
@@ -319,8 +323,8 @@ export function promptDeVentas(e: Enlaces, p: Precios, canal: 'Instagram' | 'Wha
     '- No pidas datos personales (DNI, tarjeta, contraseñas).',
     '',
     altaPorChat
-      ? `Precios vigentes: ${precios} No hay comisión por venta. Creando la tienda por esta charla, los primeros ${altaPorChat.dias} días son gratis y sin tarjeta; recién después se paga el plan.`
-      : `Precios vigentes: ${precios} No hay comisión por venta. El primer mes se paga al crear la cuenta.`,
+      ? `Precios vigentes: ${precios} No hay comisión por venta. Creando la tienda por esta charla (o en la web), los primeros ${altaPorChat.dias} días son gratis y sin tarjeta; recién después se paga el plan.`
+      : `Precios vigentes: ${precios} No hay comisión por venta. Creando la cuenta en la web (o por WhatsApp), los primeros ${DIAS_PRUEBA} días son gratis y sin tarjeta; recién después se paga el plan.`,
     altaPorChat ? `Crear la tienda: que escriba "crear mi tienda" en esta charla (o desde la web: ${e.alta}).` : `Crear la cuenta: ${e.alta}`,
     `Comparar planes: ${e.planes}`,
     `Demo sin crear cuenta: tienda ${e.demoTienda} y panel ${e.demoPanel}`,

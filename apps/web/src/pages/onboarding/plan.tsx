@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/router'
 import { Check, ChevronLeft, Shield, ShoppingBag, Zap, HeadphonesIcon, Globe, Percent, FileText, Printer, ArrowRight } from 'lucide-react'
+import { DIAS_GRATIS } from '@/modules/landing/components/v2/whatsappOrbita'
 import { completeOnboarding, publishBusiness, uploadLogo, dataUrlToBlob, startPendingCheckout, previewDiscountCode, getOfertaPublica, ApiError, type PlanKey, type OfertaCampania } from '@/lib/api'
 import { track, trackPaso, flush as flushAnalitica } from '@/lib/analytics/wizardTracker'
 import { useOnboardingStore, useOnboardingHidratado } from '@/modules/onboarding/useOnboardingStore'
@@ -268,8 +269,10 @@ function CampoDescuento({ descuento, onAplicar, onQuitar }: {
   )
 }
 
-function PlanScreen({ onPagar, onOmitir, error, descuento, faltaPassword, onVolver, onAplicarDescuento, onQuitarDescuento, plan, onCambiarPlan, campania }: {
+function PlanScreen({ onPagar, onEmpezarGratis, onOmitir, error, descuento, faltaPassword, onVolver, onAplicarDescuento, onQuitarDescuento, plan, onCambiarPlan, campania }: {
   onPagar: () => void
+  /** Los días gratis, sin pagar ni dar una tarjeta: lo principal de esta pantalla desde el 14/12/2026. */
+  onEmpezarGratis: () => void
   onOmitir: () => void
   error?: string
   descuento: DescuentoAplicado | null
@@ -288,6 +291,9 @@ function PlanScreen({ onPagar, onOmitir, error, descuento, faltaPassword, onVolv
   // la línea de seguridad — mandarlo a "Pagar con MercadoPago" para terminar en
   // una pantalla de $0 sería confuso y encima MP la rechaza.
   const esGratis = !!descuento && descuento.amountFinal === 0
+  // Sin código: lo que se ofrece primero son los días gratis (lo mismo que por WhatsApp). Con un código, el camino de
+  // siempre: se paga el primer mes con ese precio, o no se paga nada si es del 100%.
+  const enPrueba = !descuento
   const cardActual = CARDS.find(c => c.key === plan) ?? CARDS[0]
   // Tres cosas distintas pueden bajar el precio, y la pantalla tiene que decir
   // cuál y por cuánto tiempo:
@@ -334,8 +340,10 @@ function PlanScreen({ onPagar, onOmitir, error, descuento, faltaPassword, onVolv
       }}>
         {/* Mismo título que los demás pasos del alta. */}
         <div className="tuob-titulo">
-          <h1 className="tuob-h1">Último paso: <em>tu plan.</em></h1>
-          <p>Tu negocio está configurado. Elegí el plan de inicio para publicar tu espacio en Órbita.</p>
+          <h1 className="tuob-h1">Último paso: <em>{enPrueba ? 'empezá gratis.' : 'tu plan.'}</em></h1>
+          <p>{enPrueba
+            ? `Tu negocio está configurado. Tenés ${DIAS_GRATIS} días gratis, sin tarjeta y con todo incluido.`
+            : 'Tu negocio está configurado. Elegí el plan de inicio para publicar tu espacio en Órbita.'}</p>
         </div>
 
         {error && (
@@ -368,9 +376,9 @@ function PlanScreen({ onPagar, onOmitir, error, descuento, faltaPassword, onVolv
               justifyContent: 'space-between', gap: 8, marginBottom: 8,
             }}>
               <div style={{ fontSize: 13, fontWeight: 600, color: 'rgba(255,255,255,0.7)' }}>
-                Tu primer mes
+                {enPrueba ? `Tus primeros ${DIAS_GRATIS} días` : 'Tu primer mes'}
               </div>
-              {mesesCongelados && (
+              {mesesCongelados && !enPrueba && (
                 <div style={{
                   background: 'rgba(255,255,255,0.18)', backdropFilter: 'blur(6px)',
                   borderRadius: 999, padding: '4px 12px',
@@ -382,15 +390,15 @@ function PlanScreen({ onPagar, onOmitir, error, descuento, faltaPassword, onVolv
               )}
             </div>
             <div style={{ display: 'flex', alignItems: 'flex-end', gap: 8, marginBottom: 4, flexWrap: 'wrap' }}>
-              {hoy < cardActual.precioLista && (
+              {!enPrueba && hoy < cardActual.precioLista && (
                 <span style={{ fontSize: 22, fontWeight: 700, color: 'rgba(255,255,255,0.5)', textDecoration: 'line-through', lineHeight: 1, paddingBottom: 4 }}>
                   {fmtPesos(cardActual.precioLista)}
                 </span>
               )}
               <span style={{ fontSize: 42, fontWeight: 900, color: 'white', letterSpacing: '-0.03em', lineHeight: 1 }}>
-                {esGratis ? 'Gratis' : fmtPesos(hoy)}
+                {esGratis || enPrueba ? 'Gratis' : fmtPesos(hoy)}
               </span>
-              {!esGratis && (
+              {!esGratis && !enPrueba && (
                 // Con un código de porcentaje el número grande vale solo para
                 // este mes, y "/mes" al lado lo haría pasar por la tarifa.
                 <span style={{ fontSize: 14, color: 'rgba(255,255,255,0.65)', paddingBottom: 6 }}>
@@ -399,7 +407,9 @@ function PlanScreen({ onPagar, onOmitir, error, descuento, faltaPassword, onVolv
               )}
             </div>
             <div style={{ fontSize: 12.5, color: 'rgba(255,255,255,0.85)', fontWeight: 600, marginBottom: 3 }}>
-              {esGratis
+              {enPrueba
+                ? 'Sin tarjeta y con todo incluido'
+                : esGratis
                 ? `Con el código ${descuento!.code} no pagás nada`
                 : codigoDePorcentaje
                   ? `Con el código ${descuento!.code}: ${descuento!.percentOff}% menos en tu primer mes`
@@ -407,7 +417,12 @@ function PlanScreen({ onPagar, onOmitir, error, descuento, faltaPassword, onVolv
                     ? `Pagás ${fmtPesos(precioCongelado)} por mes durante ${mesesTxt(mesesCongelados)}`
                     : 'Hoy pagás solo el primer mes'}
             </div>
-            {!esGratis && (
+            {enPrueba && (
+              <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)' }}>
+                Después, si querés seguir: {fmtPesos(precioDeCampania)}/mes{mesesCongelados ? ` por ${mesesTxt(mesesCongelados)}` : ''}, sin permanencia
+              </div>
+            )}
+            {!esGratis && !enPrueba && (
               <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)' }}>
                 {mesesCongelados && codigoDePorcentaje
                   ? `Después ${fmtPesos(precioCongelado)}/mes hasta completar ${mesesTxt(mesesCongelados)}, y luego ${fmtPesos(cardActual.precioLista)}/mes`
@@ -426,7 +441,7 @@ function PlanScreen({ onPagar, onOmitir, error, descuento, faltaPassword, onVolv
                 qué plan se activa después del primer mes. Se puede cambiar
                 después desde el panel (Configuración → Suscripción). */}
             <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--color-body)', marginBottom: 9 }}>
-              Elegí tu plan
+              {enPrueba ? 'Elegí tu plan para después de la prueba' : 'Elegí tu plan'}
             </div>
             <style>{`
               .oc-wizard-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -509,7 +524,9 @@ function PlanScreen({ onPagar, onOmitir, error, descuento, faltaPassword, onVolv
                 débito automático lo autoriza el dueño después desde el panel
                 (activatePlan/confirmPlanActivation). */}
             <p style={{ fontSize: 11.5, color: 'var(--color-subtle)', margin: '0 0 16px', lineHeight: 1.5 }}>
-              {esGratis
+              {enPrueba
+                ? `No te pedimos ninguna tarjeta. Antes de que terminen los ${DIAS_GRATIS} días te avisamos por mail y, si querés seguir, pagás el plan desde tu panel. Si no, la tienda queda en pausa, sin que se borre nada.`
+                : esGratis
                 ? 'No hay ningún cobro: tu cuenta queda activa por el período que indica el código.'
                 : 'Hoy pagás solo el primer mes. Antes de que termine te avisamos por mail y autorizás el débito automático desde tu panel.'}
             </p>
@@ -533,6 +550,35 @@ function PlanScreen({ onPagar, onOmitir, error, descuento, faltaPassword, onVolv
                 Volver a poner la contraseña
                 <ArrowRight size={16} strokeWidth={2.5} />
               </button>
+            ) : enPrueba ? (
+            <>
+              <button
+                onClick={onEmpezarGratis}
+                className="ds-hover"
+                style={{
+                  width: '100%', height: 52, borderRadius: 12, border: 'none',
+                  background: '#10B981', color: 'white',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10,
+                  fontSize: 15, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit',
+                  boxShadow: '0 4px 16px rgba(16,185,129,0.40)',
+                }}
+              >
+                Empezar mis {DIAS_GRATIS} días gratis
+                <ArrowRight size={16} strokeWidth={2.5} />
+              </button>
+              {/* Quien prefiere pagar ya (por ejemplo, para asegurarse el precio de una campaña) sigue pudiendo. */}
+              <button
+                type="button"
+                onClick={onPagar}
+                style={{
+                  width: '100%', marginTop: 10, minHeight: 44, background: 'none', border: 'none', cursor: 'pointer',
+                  fontSize: 13, fontWeight: 600, color: 'var(--color-muted)', fontFamily: 'inherit',
+                  textDecoration: 'underline', textUnderlineOffset: 3,
+                }}
+              >
+                Prefiero pagar ya el primer mes con Mercado Pago
+              </button>
+            </>
             ) : (
             <button
               onClick={onPagar}
@@ -555,7 +601,7 @@ function PlanScreen({ onPagar, onOmitir, error, descuento, faltaPassword, onVolv
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, marginTop: 10 }}>
               <Shield size={11} strokeWidth={2} color="var(--color-subtle)" />
               <span style={{ fontSize: 11, color: 'var(--color-subtle)' }}>
-                {esGratis
+                {esGratis || enPrueba
                   ? 'No te vamos a pedir ninguna tarjeta'
                   : 'Pago 100% seguro · Encriptado por MercadoPago'}
               </span>
@@ -921,6 +967,7 @@ function PlanContenido() {
   const [estado, setEstado] = useState<'plan' | 'procesando' | 'exito'>('plan')
   const [descuento, setDescuento] = useState<DescuentoAplicado | null>(null)
   const [errorPago, setErrorPago] = useState('')
+  const [gratisEnCurso, setGratisEnCurso] = useState(false)
   const [subdominioListo, setSubdominioListo] = useState('')
   // Tarjeta elegida — determina el monto que se cobra ACÁ y qué plan se
   // activa después (se puede volver a cambiar desde el panel). Default
@@ -1055,12 +1102,13 @@ function PlanContenido() {
     setDescuento(null)
   }
 
-  function pagar() {
+  function pagar(prueba = false) {
     if (passwordLost) {
       setErrorPago(MENSAJE_PASSWORD_PERDIDA)
       return
     }
     setErrorPago('')
+    setGratisEnCurso(prueba || descuento?.amountFinal === 0)
     setEstado('procesando')
     const account = {
       ownerName: wizard.ownerName,
@@ -1068,11 +1116,11 @@ function PlanContenido() {
       password: wizard.ownerPassword,
       businessName: wizard.nombre,
     }
-    track('checkout_start', { step: 5, stepName: 'pago', rubro: wizard.rubro })
+    track('checkout_start', { step: 5, stepName: prueba ? 'prueba' : 'pago', rubro: wizard.rubro })
     // Se va del sitio a MercadoPago: si la cola no se descarga acá, se pierde.
     flushAnalitica()
 
-    startPendingCheckout(account, wizard, plan, descuento?.code)
+    startPendingCheckout(account, wizard, plan, prueba ? undefined : descuento?.code, prueba)
       .then(({ initPoint }) => {
         // OJO: acá NO se llama resetWizard() todavía, a propósito — aunque
         // los datos ya viajaron al backend (PendingSignup) y no hacen falta
@@ -1118,14 +1166,15 @@ function PlanContenido() {
     window.location.href = subdominioListo ? tenantUrl(subdominioListo, '/panel') : next
   }
 
-  if (estado === 'procesando') return <ProcesandoScreen gratis={descuento?.amountFinal === 0} />
+  if (estado === 'procesando') return <ProcesandoScreen gratis={gratisEnCurso} />
   if (estado === 'exito') {
     const card = CARDS.find(c => c.key === plan) ?? CARDS[0]
     return <ExitoScreen irAlPanel={irAlPanel} cardComprada={card} pagado={descuento ? descuento.amountFinal : precioMensual(card, campania)} />
   }
   return (
     <PlanScreen
-      onPagar={pagar}
+      onPagar={() => pagar(false)}
+      onEmpezarGratis={() => pagar(true)}
       onOmitir={omitirPago}
       error={errorPago || (passwordLost ? MENSAJE_PASSWORD_PERDIDA : '')}
       descuento={descuento}

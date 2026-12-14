@@ -17,7 +17,7 @@ export const FUNCIONALIDADES: Area[] = [
   {
     area: 'Crear tu negocio y salir a vender',
     items: [
-      { nombre: 'Alta guiada', que: 'registro en pocos pasos (qué vendés, datos del negocio, ubicación, tu cuenta y el pago del primer mes); Orbi ayuda a elegir nombre, dirección web y descripción', plan: 'Base' },
+      { nombre: 'Alta guiada', que: 'registro en pocos pasos (qué vendés, datos del negocio, ubicación, tu cuenta y el plan, con 25 días gratis sin tarjeta); Orbi ayuda a elegir nombre, dirección web y descripción', plan: 'Base' },
       { nombre: 'Tienda online o vidriera', que: 'tienda con carrito y cobro online, o vidriera (catálogo) donde te consultan por WhatsApp; se puede cambiar después', plan: 'Base' },
       { nombre: 'Dirección web incluida', que: 'tunegocio.orbita.site desde el primer día', plan: 'Base' },
       { nombre: 'Dominio propio', que: 'comprás un dominio desde el panel o conectás uno que ya tengas en cualquier proveedor; el candado de seguridad se emite solo', plan: 'Base' },
