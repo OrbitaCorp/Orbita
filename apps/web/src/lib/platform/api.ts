@@ -1014,6 +1014,22 @@ export interface WizardFunnelStep {
   peorPaso: boolean
 }
 
+/** De dónde llega la gente a orbita.site y cuánto avanza en el alta (wizard-analytics/origen.ts). */
+export interface WizardOrigen {
+  origen: string
+  etiqueta: string
+  visitas: number
+  personas: number
+  entraron: number
+  completaron: number
+  salieronAPagar: number
+}
+export interface WizardOrigenes {
+  personas: number
+  visitas: number
+  filas: WizardOrigen[]
+}
+
 export interface WizardFunnel {
   pasos: WizardFunnelStep[]
   sesiones: number
@@ -1525,6 +1541,7 @@ export const platformApi = {
   businessReviews: (id: string) => getJSON<{ data: BusinessReviewRow[] }>(`/platform/businesses/${id}/reviews`),
 
   wizardFunnel: (days?: SeriesRange) => getJSON<WizardFunnel>(`/platform/wizard/funnel${days ? `?days=${days}` : ''}`),
+  wizardOrigenes: (days?: SeriesRange) => getJSON<WizardOrigenes>(`/platform/wizard/origenes${days ? `?days=${days}` : ''}`),
   wizardFriction: (days?: SeriesRange) => getJSON<WizardFriction>(`/platform/wizard/friction${days ? `?days=${days}` : ''}`),
   wizardAi: (days?: SeriesRange) => getJSON<WizardAiOverview>(`/platform/wizard/ai${days ? `?days=${days}` : ''}`),
   wizardAiTopics: (days?: SeriesRange) => getJSON<WizardAiTopics>(`/platform/wizard/ai-topics${days ? `?days=${days}` : ''}`),

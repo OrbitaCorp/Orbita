@@ -7,6 +7,7 @@ import { medirConsumoDeTexto } from '../platform/costs/medir-texto';
 import { IngestEventsDto } from './dto/ingest-events.dto';
 import { esEventoConocido } from './events';
 import { redact } from './redact';
+import { clasificarOrigen, ETIQUETA_ORIGEN, type Origen, type SenalesDeOrigen } from './origen';
 import {
   buildFriction,
   buildFunnel,
@@ -178,6 +179,35 @@ export class WizardAnalyticsService {
     };
   }
 
+  // ── Lectura: de dónde viene la gente ──────────────────────────────────────
+
+  /**
+   * Las visitas a orbita.site agrupadas por de dónde llegaron (origen.ts), y cuántas de esas personas entraron al
+   * alta, la terminaron y salieron a pagar. Una persona es un navegador (anonId) y se cuenta por el origen de su
+   * PRIMERA visita del período: si llegó por el anuncio y volvió al otro día escribiendo la dirección, el alta se la
+   * lleva el anuncio.
+   */
+  async origenes(days: number) {
+    const desde = this.desde(days);
+    const visitas = await this.prisma.$queryRaw<{ anon_id: string; meta: SenalesDeOrigen | null }[]>`
+      SELECT anon_id, meta FROM wizard_events
+      WHERE created_at >= ${desde} AND type = 'landing_view'
+      ORDER BY created_at ASC
+    `;
+    const avance = await this.prisma.$queryRaw<{ anon_id: string; entro: boolean; completo: boolean; pago: boolean }[]>`
+      SELECT anon_id,
+        BOOL_OR(type IN ('session_start', 'step_view')) AS entro,
+        BOOL_OR(type = 'wizard_complete') AS completo,
+        BOOL_OR(type = 'checkout_start') AS pago
+      FROM wizard_events
+      WHERE created_at >= ${desde} AND anon_id IN (
+        SELECT anon_id FROM wizard_events WHERE created_at >= ${desde} AND type = 'landing_view'
+      )
+      GROUP BY anon_id
+    `;
+    return armarOrigenes(visitas, avance);
+  }
+
   /** El ranking de "qué dato le cuesta más a la gente". */
   async friction(days: number) {
     const desde = this.desde(days);
@@ -288,7 +318,7 @@ export class WizardAnalyticsService {
           SELECT session_id,
             BOOL_OR(type = 'orbi_message') AS uso_orbi,
             BOOL_OR(type = 'wizard_complete') AS completo
-          FROM wizard_events WHERE created_at >= ${desde} GROUP BY session_id
+          FROM wizard_events WHERE created_at >= ${desde} AND type <> 'landing_view' GROUP BY session_id
         )
         SELECT uso_orbi, COUNT(*)::int AS sesiones,
                COUNT(*) FILTER (WHERE completo)::int AS completaron
@@ -471,9 +501,11 @@ export class WizardAnalyticsService {
     return new Date(Date.now() - days * DIA_MS);
   }
 
+  // Sin `type`, las sesiones que pisaron el wizard: la visita a la web (landing_view) va por la misma tabla y comparte
+  // la sesión de la pestaña, pero no es haber entrado al alta.
   private async contarSesiones(desde: Date, type?: string): Promise<number> {
     const filas = await this.prisma.wizardEvent.findMany({
-      where: { createdAt: { gte: desde }, ...(type ? { type } : {}) },
+      where: { createdAt: { gte: desde }, type: type ?? { not: 'landing_view' } },
       distinct: ['sessionId'],
       select: { sessionId: true },
     });
@@ -503,4 +535,53 @@ function sanitizarMeta(meta?: Record<string, unknown>): Prisma.InputJsonObject |
     }
   }
   return Object.keys(limpio).length ? (limpio as Prisma.InputJsonObject) : undefined;
+}
+
+export interface FilaDeOrigen {
+  origen: Origen;
+  etiqueta: string;
+  visitas: number;
+  personas: number;
+  entraron: number;
+  completaron: number;
+  salieronAPagar: number;
+}
+
+/** La cuenta de origenes(), aparte para poder probarla sin base. */
+export function armarOrigenes(
+  visitas: { anon_id: string; meta: SenalesDeOrigen | null }[],
+  avance: { anon_id: string; entro: boolean; completo: boolean; pago: boolean }[],
+): { personas: number; visitas: number; filas: FilaDeOrigen[] } {
+  const filas = new Map<Origen, FilaDeOrigen>();
+  const fila = (o: Origen) => {
+    let f = filas.get(o);
+    if (!f) {
+      f = { origen: o, etiqueta: ETIQUETA_ORIGEN[o], visitas: 0, personas: 0, entraron: 0, completaron: 0, salieronAPagar: 0 };
+      filas.set(o, f);
+    }
+    return f;
+  };
+  // Las visitas llegan en orden: la primera de cada navegador define su origen.
+  const origenDe = new Map<string, Origen>();
+  for (const v of visitas) {
+    const o = clasificarOrigen(v.meta);
+    fila(o).visitas++;
+    if (!origenDe.has(v.anon_id)) {
+      origenDe.set(v.anon_id, o);
+      fila(o).personas++;
+    }
+  }
+  for (const a of avance) {
+    const o = origenDe.get(a.anon_id);
+    if (!o) continue;
+    const f = fila(o);
+    if (a.entro) f.entraron++;
+    if (a.completo) f.completaron++;
+    if (a.pago) f.salieronAPagar++;
+  }
+  return {
+    personas: origenDe.size,
+    visitas: visitas.length,
+    filas: [...filas.values()].sort((x, y) => y.personas - x.personas || y.visitas - x.visitas),
+  };
 }

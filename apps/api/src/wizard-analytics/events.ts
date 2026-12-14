@@ -7,6 +7,9 @@
 // Si agregás un evento, agregalo en los dos lados.
 
 export const WIZARD_EVENT_TYPES = [
+  // ── La web ──
+  'landing_view', // entró a orbita.site (una vez por pestaña); meta = de dónde vino (origen.ts)
+
   // ── Recorrido ──
   'session_start', // primera vez que se pisa el wizard en esta visita
   'step_view', // entró a ver un paso
