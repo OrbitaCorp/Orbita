@@ -162,7 +162,7 @@ export class ArcaService {
       await this.mail.sendCustomEmail(
         dueno.email,
         'Ya podés facturar con ARCA',
-        '<p>Habilitamos tu CUIT. Entrá a tu panel, abrí <strong>Facturación</strong> y tocá «Probar conexión con ARCA».</p>' +
+        '<p>Habilitamos tu CUIT. Entrá a tu panel, abrí <strong>Facturas</strong> y tocá «Probar conexión con ARCA».</p>' +
           '<p>Si está todo bien, abrí un pedido y tocá «Facturar».</p>',
       );
     } catch (e) {

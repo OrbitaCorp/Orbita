@@ -52,7 +52,7 @@ const MODULOS: Modulo[] = [
         ],
     },
     // Solo aparece si la facturación con ARCA está disponible en el servidor.
-    { id: 'facturacion', label: 'Facturación', Icon: Receipt, seccion: 'facturacion' },
+    { id: 'facturacion', label: 'Facturas', Icon: Receipt, seccion: 'facturacion' },
     {
         id: 'clientes', label: 'Clientes', Icon: Users, seccion: 'clientes',
         subs: [

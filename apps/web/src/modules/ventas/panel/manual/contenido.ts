@@ -1006,15 +1006,15 @@ export const CAPITULOS: Capitulo[] = [
 },
 
 {
-    id: 'facturacion', titulo: 'Facturación', Icon: Receipt,
+    id: 'facturacion', titulo: 'Facturas', Icon: Receipt,
     resumen: 'Factura electrónica de ARCA con tu CUIT, desde cada pedido. Es opcional.',
-    ir: { label: 'Ir a Facturación', seccion: 'facturacion' },
+    ir: { label: 'Ir a Facturas', seccion: 'facturacion' },
     temas: [
         {
             id: 'fac-activar', titulo: 'Activar la facturación con ARCA',
             pista: 'factura electrónica, AFIP, CAE, punto de venta, delegar',
             bloques: [
-                { tipo: 'parrafo', texto: 'Con esto emitís facturas A, B o C con tu CUIT sin entrar a la página de ARCA. El módulo Facturación aparece en el menú solo cuando el servicio está habilitado: si no lo ves, todavía no está disponible.' },
+                { tipo: 'parrafo', texto: 'Con esto emitís facturas A, B o C con tu CUIT sin entrar a la página de ARCA. El módulo Facturas aparece en el menú solo cuando el servicio está habilitado: si no lo ves, todavía no está disponible.' },
                 { tipo: 'lista', items: [
                     'Tocá [[Quiero facturar]].',
                     'En ARCA, creá un punto de venta para web services (con clave fiscal nivel 3).',
@@ -1030,7 +1030,7 @@ export const CAPITULOS: Capitulo[] = [
             bloques: [
                 { tipo: 'parrafo', texto: 'Se factura desde el detalle del pedido: tocá [[Facturar]], elegí a nombre de quién y confirmá con [[Emitir factura]]. La letra la elige Órbita según tu condición y la del comprador. Nunca se factura sola.' },
                 { tipo: 'parrafo', texto: 'Con [[Descargar PDF]] bajás la factura con su CAE y su código QR. Para anularla usá [[Anular con nota de crédito]]: es por el total y no se puede deshacer.' },
-                { tipo: 'parrafo', texto: 'Si ARCA no responde, la factura queda pendiente: tocá [[Reintentar]] más tarde y no se duplica. Todo lo emitido está en Facturación.' },
+                { tipo: 'parrafo', texto: 'Si ARCA no responde, la factura queda pendiente: tocá [[Reintentar]] más tarde y no se duplica. Todo lo emitido está en Facturas.' },
             ],
         },
     ],

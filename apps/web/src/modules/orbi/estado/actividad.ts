@@ -108,7 +108,7 @@ export function resumenPlegado(acciones: OrbiAction[]): { texto: string; tiempo?
 export const NOMBRE_DE_SECCION: Record<string, string> = {
   dashboard: 'Inicio', pedidos: 'Pedidos', catalogo: 'Productos', categorias: 'Categorías', clientes: 'Clientes',
   reportes: 'Reportes', configuracion: 'Configuración', descuentos: 'Descuentos', cupones: 'Cupones',
-  mensajes: 'Mensajes', perfil: 'Mi perfil', avanzado: 'Avanzado', manual: 'Manual', facturacion: 'Facturación',
+  mensajes: 'Mensajes', perfil: 'Mi perfil', avanzado: 'Avanzado', manual: 'Manual', facturacion: 'Facturas',
 }
 
 /** Los botones "Ir a …" del mensaje, sin repetir destino. */

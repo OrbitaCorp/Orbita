@@ -693,7 +693,7 @@ openssl req -new -key arca.key -subj "/C=AR/O=Orbita/CN=orbita/serialNumber=CUIT
 2. "Nuevo certificado": pegar `arca.csr`. Guardar el certificado que devuelve como `arca.crt`.
 3. "Crear autorización a servicio": ese certificado, el mismo CUIT, servicio `wsfe`.
 4. En `apps/api/.env`: `ARCA_ENTORNO=homologacion`, `ARCA_CUIT_REPRESENTANTE`, `ARCA_CERT`, `ARCA_KEY`.
-5. Probar de punta a punta: activar Facturación en una tienda de prueba, habilitar su CUIT en el superadmin y emitir una factura y su nota de crédito.
+5. Probar de punta a punta: activar Facturas en una tienda de prueba, habilitar su CUIT en el superadmin y emitir una factura y su nota de crédito.
 
 ### 3. Producción
 

@@ -13,7 +13,7 @@
 export const MODULOS_DEL_MENU: { id: string; label: string; permisos: string[] }[] = [
     { id: 'dashboard', label: 'Inicio', permisos: ['reports.dashboard'] },
     { id: 'pedidos', label: 'Pedidos', permisos: ['orders.view'] },
-    { id: 'facturacion', label: 'Facturación', permisos: ['orders.view'] },
+    { id: 'facturacion', label: 'Facturas', permisos: ['orders.view'] },
     { id: 'clientes', label: 'Clientes', permisos: ['customers.view'] },
     { id: 'productos', label: 'Productos', permisos: ['catalog.view', 'inventory.view'] },
     { id: 'mensajes', label: 'Mensajes', permisos: ['messages.view'] },

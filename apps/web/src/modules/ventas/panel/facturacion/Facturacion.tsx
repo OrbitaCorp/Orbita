@@ -250,7 +250,7 @@ export default function Facturacion() {
 
   return (
     <div className="panel-page panel-page--form" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--color-text)', margin: 0 }}>Facturación</h1>
+      <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--color-text)', margin: 0 }}>Facturas</h1>
       {cuerpo}
     </div>
   )

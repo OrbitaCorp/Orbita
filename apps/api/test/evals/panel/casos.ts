@@ -186,7 +186,7 @@ export const CASOS_PANEL: CasoPanel[] = [
   // ── Manual: "¿cómo hago X?" ───────────────────────────────────────────────
   manual('afip', '¿Cómo hago factura electrónica de AFIP desde Órbita?', {
     temas: ['fac-activar', 'fac-emitir'],
-    menciona: [['Facturación', 'Facturar']],
+    menciona: [['Facturas', 'Facturar']],
   }),
   manual('envio-gratis', '¿Cómo hago para ofrecer envío gratis a partir de cierto monto?', {
     destino: { seccion: 'configuracion', vista: 'envios' }, temas: ['cfg-envios'],

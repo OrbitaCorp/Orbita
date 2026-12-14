@@ -10,7 +10,7 @@
 import type { ManualGenerado } from './manual.types';
 
 export const MANUAL_GENERADO: ManualGenerado = {
-  "version": "0adc9c5e112bf042",
+  "version": "629fbb422840be4b",
   "temas": [
     {
       "id": "panel-y-tienda",
@@ -690,24 +690,24 @@ export const MANUAL_GENERADO: ManualGenerado = {
     },
     {
       "id": "fac-activar",
-      "capitulo": "Facturación",
+      "capitulo": "Facturas",
       "titulo": "Activar la facturación con ARCA",
       "pista": "factura electrónica, AFIP, CAE, punto de venta, delegar",
-      "texto": "Con esto emitís facturas A, B o C con tu CUIT sin entrar a la página de ARCA. El módulo Facturación aparece en el menú solo cuando el servicio está habilitado: si no lo ves, todavía no está disponible.\n\n- Tocá \"Quiero facturar\".\n- En ARCA, creá un punto de venta para web services (con clave fiscal nivel 3).\n- En ARCA, delegá \"Facturación Electrónica\" al CUIT de Órbita que muestra la pantalla.\n- Completá tus datos fiscales y tocá \"Guardar datos\".\n- El equipo de Órbita revisa la delegación y habilita tu CUIT. Después, con \"Probar conexión con ARCA\" ves si falta algo.",
+      "texto": "Con esto emitís facturas A, B o C con tu CUIT sin entrar a la página de ARCA. El módulo Facturas aparece en el menú solo cuando el servicio está habilitado: si no lo ves, todavía no está disponible.\n\n- Tocá \"Quiero facturar\".\n- En ARCA, creá un punto de venta para web services (con clave fiscal nivel 3).\n- En ARCA, delegá \"Facturación Electrónica\" al CUIT de Órbita que muestra la pantalla.\n- Completá tus datos fiscales y tocá \"Guardar datos\".\n- El equipo de Órbita revisa la delegación y habilita tu CUIT. Después, con \"Probar conexión con ARCA\" ves si falta algo.",
       "destino": {
         "seccion": "facturacion",
-        "label": "Ir a Facturación"
+        "label": "Ir a Facturas"
       }
     },
     {
       "id": "fac-emitir",
-      "capitulo": "Facturación",
+      "capitulo": "Facturas",
       "titulo": "Emitir, anular y descargar facturas",
       "pista": "facturar un pedido, nota de crédito, PDF, factura pendiente",
-      "texto": "Se factura desde el detalle del pedido: tocá \"Facturar\", elegí a nombre de quién y confirmá con \"Emitir factura\". La letra la elige Órbita según tu condición y la del comprador. Nunca se factura sola.\n\nCon \"Descargar PDF\" bajás la factura con su CAE y su código QR. Para anularla usá \"Anular con nota de crédito\": es por el total y no se puede deshacer.\n\nSi ARCA no responde, la factura queda pendiente: tocá \"Reintentar\" más tarde y no se duplica. Todo lo emitido está en Facturación.",
+      "texto": "Se factura desde el detalle del pedido: tocá \"Facturar\", elegí a nombre de quién y confirmá con \"Emitir factura\". La letra la elige Órbita según tu condición y la del comprador. Nunca se factura sola.\n\nCon \"Descargar PDF\" bajás la factura con su CAE y su código QR. Para anularla usá \"Anular con nota de crédito\": es por el total y no se puede deshacer.\n\nSi ARCA no responde, la factura queda pendiente: tocá \"Reintentar\" más tarde y no se duplica. Todo lo emitido está en Facturas.",
       "destino": {
         "seccion": "facturacion",
-        "label": "Ir a Facturación"
+        "label": "Ir a Facturas"
       }
     },
     {
@@ -1025,7 +1025,7 @@ export const MANUAL_GENERADO: ManualGenerado = {
     },
     {
       "id": "facturacion",
-      "label": "Facturación",
+      "label": "Facturas",
       "permisos": [
         "orders.view"
       ]
