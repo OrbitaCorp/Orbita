@@ -2943,32 +2943,27 @@ export class SubscriptionsService implements OnModuleInit {
   async processLifecycleNotices(): Promise<void> {
     const now = new Date();
 
-    // ── PRE_AVISO: avisos previos (7, 4, 2 y 1 días antes) de que venza un
-    // período que requiere activación/pago — o sea, el beneficio de
-    // bienvenida (planActive=false), una cortesía (origin COMP) o una cuenta
-    // sin preapproval automática activa.
+    // ── PRE_AVISO: UN solo aviso, el último día de una cortesía (también la prueba gratis y las tiendas sumadas a una
+    // campaña), que no tiene débito automático y hay que pagar a mano.
+    //
+    // Hasta el 14/12/2026 eran cuatro (7, 4, 2 y 1 días antes) y también iban a la primera cuota de un plan pago sin
+    // preapproval. Pedido del usuario: los dueños leían «está por vencer» una semana antes, querían pagar y el link no
+    // los dejaba (una cortesía se paga recién en sus últimos CORTESIA_VENTANA_PAGO_DIAS días; un plan pago, desde que
+    // vence), y terminaban escribiendo para preguntar. Ahora, como hacen los servicios grandes: un aviso cuando ya se
+    // puede pagar, el último día, y después los de gracia (el día que vence, a mitad de la gracia y al suspender).
+    // Un plan pago sin preapproval no recibe este: recién puede pagar al vencer, y ese día le llega GRACIA_INICIO.
+    // Con débito automático (PAID + preapproval) nunca hubo aviso previo: si el cobro falla, avisa el webhook de pago.
     const DIA_MS = 24 * 60 * 60 * 1000;
-    const enSieteDias = new Date(now.getTime() + 7 * DIA_MS);
     const porVencer = await this.prisma.subscription.findMany({
       where: {
         status: 'ACTIVE',
-        currentPeriodEnd: { gt: now, lte: enSieteDias },
-        OR: [{ origin: 'COMP' }, { planActive: false }, { mpPreapprovalId: null }],
+        origin: 'COMP',
+        currentPeriodEnd: { gt: now, lte: new Date(now.getTime() + DIA_MS) },
       },
     });
     for (const sub of porVencer) {
       try {
-        const msRestantes = sub.currentPeriodEnd.getTime() - now.getTime();
-        const diasRestantes = Math.ceil(msRestantes / DIA_MS);
-
-        let hito: number | null = null;
-        if (diasRestantes <= 1) hito = 1;
-        else if (diasRestantes <= 2) hito = 2;
-        else if (diasRestantes <= 4) hito = 4;
-        else if (diasRestantes <= 7) hito = 7;
-
-        if (hito === null) continue;
-
+        const hito = 1;
         const inicioHito = new Date(sub.currentPeriodEnd.getTime() - hito * DIA_MS);
 
         if ((this.prisma as any).emailLog?.findFirst) {
@@ -2995,7 +2990,7 @@ export class SubscriptionsService implements OnModuleInit {
           year: 'numeric',
           timeZone: 'America/Argentina/Buenos_Aires',
         });
-        const daysLeftText = hito === 1 ? '1 día' : `${hito} días`;
+        const daysLeftText = '1 día';
         const manageUrl = this.urlParaActivar(sub, business.subdomain);
         for (const email of emails) {
           await this.mail.sendSubscriptionEndingSoon(

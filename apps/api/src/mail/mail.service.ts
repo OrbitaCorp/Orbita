@@ -1194,7 +1194,7 @@ export class MailService {
 
   // ── Ciclo de vida de suscripciones (RBT, 2026-09) ─────
 
-  // 3 días antes de que termine la bienvenida o una cortesía (PRE_AVISO).
+  // El último día de una cortesía o prueba, cuando ya se puede pagar (PRE_AVISO, uno solo desde el 14/12/2026).
   // `motivo` ya viene armado en texto por el llamador ("Tu período de
   // bienvenida" / "Tu período de cortesía") para no tener que decidir
   // gramática dentro de la plantilla.

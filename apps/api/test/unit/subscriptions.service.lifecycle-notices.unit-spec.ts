@@ -68,6 +68,25 @@ describe('SubscriptionsService.processLifecycleNotices (unit)', () => {
     expect(mail.sendSubscriptionEndingSoon).toHaveBeenCalledTimes(1);
   });
 
+  it('PRE_AVISO es uno solo: busca solo cortesías que vencen dentro de las próximas 24 h, nunca planes pagos', async () => {
+    // 14/12/2026: antes eran 7, 4, 2 y 1 días antes, y mandaban a pagar cuando el link todavía no dejaba.
+    const { svc, prisma } = makeService();
+    prisma.subscription.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+    const antes = Date.now();
+    await svc.processLifecycleNotices();
+    const where = prisma.subscription.findMany.mock.calls[0][0].where;
+    expect(where.origin).toBe('COMP');
+    expect(where.OR).toBeUndefined();
+    const hasta = where.currentPeriodEnd.lte.getTime() - antes;
+    expect(hasta).toBeGreaterThanOrEqual(24 * 60 * 60 * 1000);
+    expect(hasta).toBeLessThan(24 * 60 * 60 * 1000 + 5_000);
+  });
+
+  it('el último día de una cortesía ya se puede pagar: el aviso nunca llega antes que el link', async () => {
+    const { CORTESIA_VENTANA_PAGO_DIAS } = await import('../../src/subscriptions/subscriptions.service');
+    expect(CORTESIA_VENTANA_PAGO_DIAS).toBeGreaterThanOrEqual(1);
+  });
+
   it('GRACIA_INICIO usa "Tu primer período" cuando planActive=false, y "Tu suscripción" para un plan pago activo', async () => {
     const { svc, prisma, mail } = makeService();
     const vencidaHaceUnDia = new Date(Date.now() - 1 * 24 * 60 * 60 * 1000);

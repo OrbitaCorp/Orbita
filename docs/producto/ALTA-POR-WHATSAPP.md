@@ -193,7 +193,8 @@ el superadmin y el dueño entra al panel con el link.
 
 **Decisión del usuario (08/12):** los avisos de vencimiento van **por email**, no por WhatsApp, para no pagar
 plantillas. Esos emails ya existían para toda cortesía (`processLifecycleNotices`: 7, 4, 2 y 1 días antes, al vencer,
-a mitad de la gracia y al pausar).
+a mitad de la gracia y al pausar). Desde el 14/12 el aviso previo es uno solo, el último día, cuando ya se puede pagar
+(los anteriores mandaban a pagar antes de que el link lo permitiera).
 
 **Cambio (11/12/2026, decisión del usuario):** los emails quedan como avisos preventivos y por WhatsApp sale **un solo
 mensaje, el día que se terminan los días gratis** (punto 6).
