@@ -274,7 +274,7 @@ export function WhatsappEmpresa({ permitido, puedeEditarSocios }: { permitido: b
       {conectado && puedeEditarSocios && <AvisoDuenosWhatsapp />}
 
       {conectado && (
-        <Card title="Charlas en manos del equipo" subtitle="Orbi no contesta en estas hasta que lo vuelvas a poner. Se responden desde la app del celular.">
+        <Card title="Charlas en manos del equipo" subtitle="Se responden desde la app del celular. Orbi vuelve solo si la persona escribe 12 horas después del último mensaje del equipo (es otra consulta), o antes si tocás «Volver a Orbi».">
           {bot.charlasDelEquipo.length === 0 ? (
             <div style={{ padding: '4px 20px 20px', fontSize: 13, color: 'var(--color-muted)' }}>Ninguna.</div>
           ) : (

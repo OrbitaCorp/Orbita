@@ -233,6 +233,18 @@ export const ULTIMOS_DEL_BOT_AL_DERIVAR: readonly string[] = [PIDE_DATOS_AL_DERI
  */
 export const PLAZO_DERIVADO_MS = 2 * 3_600_000;
 
+/**
+ * Cuando ya contestó una persona del equipo, el bot vuelve solo si la persona escribe de nuevo y pasó este plazo desde
+ * el último mensaje del equipo: es otra consulta. Antes no volvía nunca, salvo que alguien tocara «Que vuelva a atender»
+ * en el superadmin (pedido del usuario, 14/12/2026). Mientras la charla con el equipo sigue viva, el bot no se mete.
+ */
+export const PLAZO_EQUIPO_MS = 12 * 3_600_000;
+
+/** ¿El bot retoma una charla que tenía el equipo? Sí, si lo último nuestro lo escribió una persona hace más del plazo. */
+export function vuelveTrasElEquipo(ultimoNuestro: { viaOrbi: boolean; createdAt: Date } | null, ahora = Date.now()): boolean {
+  return !!ultimoNuestro && !ultimoNuestro.viaOrbi && ahora - new Date(ultimoNuestro.createdAt).getTime() >= PLAZO_EQUIPO_MS;
+}
+
 const PALABRAS_DE_SALUDO = new Set([
   'hola', 'holi', 'buenas', 'buen', 'buenos', 'dia', 'dias', 'tardes', 'noches', 'que', 'tal', 'como', 'estas', 'andas',
   'va', 'todo', 'bien', 'hey', 'ey', 'saludos', 'hi', 'hello',

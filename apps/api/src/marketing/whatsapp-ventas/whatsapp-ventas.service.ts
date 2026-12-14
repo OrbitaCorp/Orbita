@@ -13,7 +13,7 @@ import { dormir, partirEnBloques, pausaDeEscritura } from '../../orbi/atencion/b
 import { describeError } from '../../common/utils/describe-error.util';
 import { escaparHtml } from '../../common/utils/html';
 import {
-  BIENVENIDA, GRACIAS_AL_DERIVAR, MENU, OFRECE_DEMO, OPCION, PLAZO_DERIVADO_MS, SALUDO, TITULO_OPCION, ULTIMOS_DEL_BOT_AL_DERIVAR, derivacionDe, textosAlDerivar,
+  BIENVENIDA, GRACIAS_AL_DERIVAR, MENU, OFRECE_DEMO, OPCION, PLAZO_DERIVADO_MS, SALUDO, vuelveTrasElEquipo, TITULO_OPCION, ULTIMOS_DEL_BOT_AL_DERIVAR, derivacionDe, textosAlDerivar,
   enlacesDe, esPedidoDeInfo, esSaludo, esSi, promptDeVentas, respuestaDe, type Opcion, type Precios,
 } from '../instagram-ventas/contenido';
 import { MOTIVO_AL_DERIVAR, MOTIVO_ESCRIBIO_EL_EQUIPO, MOTIVO_PIDIO_PERSONA, opcionDe } from '../instagram-ventas/instagram-ventas.service';
@@ -606,7 +606,17 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     // Los botones del aviso de "terminaron tus días gratis" se contestan siempre: aunque la charla la tenga el equipo o
     // se haya apagado el alta, quien toca "Quiero pagar" tiene que recibir el link.
     if (this.alta && m.texto && esBotonDePago(m.texto) && (await this.alta.atenderPago(m, this.canalDeAlta(cfg)))) return;
-    if (conv.botEstado === 'DERIVADO' && !(await this.atenderDerivada(m, cfg))) return;
+    // El equipo ya la atendió y la persona vuelve a escribir mucho después: es otra consulta y la toma el bot.
+    // Lo último nuestro se lee una sola vez y lo usa también atenderDerivada.
+    const ultimo = conv.botEstado === 'DERIVADO' || conv.botEstado === 'PAUSADO' ? await this.ultimoDelNegocio(m) : null;
+    if (vuelveTrasElEquipo(ultimo)) {
+      await this.prisma.conversation.updateMany({
+        where: { id: m.conversationId, businessId: m.businessId, botEstado: conv.botEstado },
+        data: { botEstado: 'DEFAULT', botMotivo: null, botCambiadoAt: new Date() },
+      });
+      conv.botEstado = 'DEFAULT';
+    }
+    if (conv.botEstado === 'DERIVADO' && !(await this.atenderDerivada(m, cfg, ultimo))) return;
     if (conv.botEstado === 'PAUSADO' || conv.botEstado === 'OFF') return;
 
     // Crear la tienda por WhatsApp: si está prendido, el alta atiende primero (botones del alta, un alta en curso o el
@@ -706,8 +716,7 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
   }
 
   /** Igual que en Instagram (ver InstagramVentasService.atenderDerivada). Devuelve true si el bot vuelve a atender. */
-  private async atenderDerivada(m: MensajeEntrante, cfg: MarketingWhatsappBot): Promise<boolean> {
-    const ultimo = await this.ultimoDelNegocio(m);
+  private async atenderDerivada(m: MensajeEntrante, cfg: MarketingWhatsappBot, ultimo: Awaited<ReturnType<typeof this.ultimoDelNegocio>>): Promise<boolean> {
     if (!ultimo?.viaOrbi) return false;
     const reciente = Date.now() - new Date(ultimo.createdAt).getTime() < PLAZO_DERIVADO_MS;
     const saludo = !!m.texto && esSaludo(m.texto);

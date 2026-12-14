@@ -15,7 +15,7 @@ import { dormir, partirEnBloques, pausaDeEscritura } from '../../orbi/atencion/b
 import { describeError } from '../../common/utils/describe-error.util';
 import { escaparHtml } from '../../common/utils/html';
 import {
-  BIENVENIDA, GRACIAS_AL_DERIVAR, MENU, OFRECE_DEMO, PLAZO_DERIVADO_MS, SALUDO, ULTIMOS_DEL_BOT_AL_DERIVAR, derivacionDe, textosAlDerivar, type Derivacion, esPedidoDeInfo, esSaludo, esSi, OPCION, OPCIONES, PALABRAS_CLAVE_POR_DEFECTO, PREGUNTAS_FRECUENTES,
+  BIENVENIDA, GRACIAS_AL_DERIVAR, MENU, OFRECE_DEMO, PLAZO_DERIVADO_MS, SALUDO, vuelveTrasElEquipo, ULTIMOS_DEL_BOT_AL_DERIVAR, derivacionDe, textosAlDerivar, type Derivacion, esPedidoDeInfo, esSaludo, esSi, OPCION, OPCIONES, PALABRAS_CLAVE_POR_DEFECTO, PREGUNTAS_FRECUENTES,
   RESPUESTAS_PUBLICAS_POR_DEFECTO, SALUDO_COMENTARIO_POR_DEFECTO, TITULO_OPCION, enlacesDe, normalizar, promptDeVentas,
   respuestaDe, tienePalabraClave, type Opcion, type Precios, type Tarjeta,
 } from './contenido';
@@ -209,7 +209,17 @@ export class InstagramVentasService implements AtencionAlternativa, OnModuleInit
     if (!cfg?.activo) return;
     const conv = await this.prisma.conversation.findFirst({ where: { id: m.conversationId, businessId: m.businessId }, select: { botEstado: true } });
     if (!conv) return;
-    if (conv.botEstado === 'DERIVADO' && !(await this.atenderDerivada(m, cfg))) return;
+    // El equipo ya la atendió y la persona vuelve a escribir mucho después: es otra consulta y la toma el bot.
+    // Lo último nuestro se lee una sola vez y lo usa también atenderDerivada.
+    const ultimo = conv.botEstado === 'DERIVADO' || conv.botEstado === 'PAUSADO' ? await this.ultimoNuestro(m) : null;
+    if (vuelveTrasElEquipo(ultimo)) {
+      await this.prisma.conversation.updateMany({
+        where: { id: m.conversationId, businessId: m.businessId, botEstado: conv.botEstado },
+        data: { botEstado: 'DEFAULT', botMotivo: null, botCambiadoAt: new Date() },
+      });
+      conv.botEstado = 'DEFAULT';
+    }
+    if (conv.botEstado === 'DERIVADO' && !(await this.atenderDerivada(m, cfg, ultimo))) return;
     if (conv.botEstado === 'PAUSADO' || conv.botEstado === 'OFF') return;
 
     const opcion = opcionDe(m) ?? (await this.aceptoLaDemo(m));
@@ -298,8 +308,7 @@ export class InstagramVentasService implements AtencionAlternativa, OnModuleInit
    * - Si saluda, o si pasó el plazo, lo nuevo ya no es la respuesta a esa pregunta: el bot vuelve a atender como
    *   siempre. El equipo ya tiene el aviso y la charla sigue sin leer en la bandeja.
    */
-  private async atenderDerivada(m: MensajeDeCliente, cfg: MarketingInstagramBot): Promise<boolean> {
-    const ultimo = await this.ultimoNuestro(m);
+  private async atenderDerivada(m: MensajeDeCliente, cfg: MarketingInstagramBot, ultimo: Awaited<ReturnType<typeof this.ultimoNuestro>>): Promise<boolean> {
     if (!ultimo?.viaOrbi) return false;
     const reciente = !!ultimo.createdAt && Date.now() - new Date(ultimo.createdAt).getTime() < PLAZO_DERIVADO_MS;
     const saludo = !!m.texto && esSaludo(m.texto);

@@ -191,6 +191,22 @@ describe('Orbi en el WhatsApp de la empresa: clientes', () => {
     expect(callado.whatsapp.enviarTexto).not.toHaveBeenCalled();
   });
 
+  it('una charla que atendió el equipo la retoma el bot si la persona vuelve a escribir 12 horas después', async () => {
+    const horas = (n: number) => new Date(Date.now() - n * 3_600_000);
+    for (const botEstado of ['PAUSADO', 'DERIVADO']) {
+      const reciente = armar({ botEstado });
+      reciente.prisma.message.findFirst.mockResolvedValue({ viaOrbi: false, text: 'Te paso el link', createdAt: horas(3) });
+      await reciente.svc.atender([mensaje({ texto: '¿sirve para ferreterías?' })]);
+      expect(reciente.whatsapp.enviarTexto).not.toHaveBeenCalled();
+
+      const otraConsulta = armar({ botEstado });
+      otraConsulta.prisma.message.findFirst.mockResolvedValue({ viaOrbi: false, text: 'Te paso el link', createdAt: horas(13) });
+      await otraConsulta.svc.atender([mensaje({ texto: 'hola' })]);
+      expect(otraConsulta.prisma.conversation.updateMany.mock.calls[0][0].data).toMatchObject({ botEstado: 'DEFAULT', botMotivo: null });
+      expect(otraConsulta.whatsapp.enviarTexto).toHaveBeenCalled();
+    }
+  });
+
   it('una pregunta suelta la contesta la IA; si no sabe, deriva', async () => {
     const { svc, whatsapp } = armar({ textos: ['Sí, podés vender por metro.'] });
     await svc.atender([mensaje({ texto: '¿puedo vender telas por metro?' })]);
