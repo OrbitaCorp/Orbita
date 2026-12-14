@@ -691,6 +691,18 @@ const FABRICAS: Record<string, (f: Fakes) => OrbiTool | undefined> = {
     const C = claseDeTool('gestion.tools', 'SetDiscountStatusTool');
     return C ? new C(f.prisma as never, NO_ESCRIBE as never, NO_ESCRIBE as never) : undefined;
   },
+  ListCouponsTool: (f) => {
+    const C = claseDeTool('discount.tools', 'ListCouponsTool');
+    return C ? new C(f.coupons as never) : undefined;
+  },
+  UpdatePromoTool: (f) => {
+    const C = claseDeTool('discount.tools', 'UpdatePromoTool');
+    return C ? new C(f.prisma as never, NO_ESCRIBE as never, NO_ESCRIBE as never) : undefined;
+  },
+  DeletePromoTool: (f) => {
+    const C = claseDeTool('discount.tools', 'DeletePromoTool');
+    return C ? new C(f.prisma as never, NO_ESCRIBE as never, NO_ESCRIBE as never) : undefined;
+  },
 };
 
 const DEL_WIZARD = ['SuggestBusinessNameTool', 'SuggestDescriptionTool', 'SuggestSubdomainTool', 'SelectWizardOptionTool', 'FillWizardFieldTool'];
