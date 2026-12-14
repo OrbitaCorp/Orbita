@@ -109,7 +109,7 @@ function Formulario({ estado, onGuardado }: { estado: Activa; onGuardado: () => 
       </label>
       <div style={{ gridColumn: '1 / -1', display: 'flex', alignItems: 'center', gap: 12 }}>
         <Button type="submit" variant="primary" disabled={guardando}>{guardando ? 'Guardando…' : 'Guardar datos'}</Button>
-        {aviso && <span style={{ fontSize: 13, color: aviso.ok ? 'var(--color-success)' : 'var(--color-error)' }}>{aviso.texto}</span>}
+        {aviso && <span role={aviso.ok ? 'status' : 'alert'} style={{ fontSize: 13, color: aviso.ok ? 'var(--color-success)' : 'var(--color-error)' }}>{aviso.texto}</span>}
       </div>
     </form>
   )
@@ -137,9 +137,9 @@ function Verificacion() {
       <Button variant="outline" onClick={() => void probar()} disabled={probando}>
         {probando ? 'Probando…' : 'Probar conexión con ARCA'}
       </Button>
-      {error && <div style={{ ...texto, color: 'var(--color-error)', marginTop: 10 }}>{error}</div>}
+      {error && <div role="alert" style={{ ...texto, color: 'var(--color-error)', marginTop: 10 }}>{error}</div>}
       {res && (
-        <ul style={{ ...texto, listStyle: 'none', margin: '12px 0 0', padding: 0 }}>
+        <ul role="status" style={{ ...texto, listStyle: 'none', margin: '12px 0 0', padding: 0 }}>
           {res.pasos.map((p) => (
             <li key={p.clave} style={{ padding: '4px 0' }}>
               <span style={{ color: p.ok ? 'var(--color-success)' : 'var(--color-error)', fontWeight: 600 }}>{p.ok ? '✓' : '✕'}</span> {p.titulo}
@@ -179,7 +179,7 @@ export default function Facturacion() {
 
   let cuerpo
   if (error) {
-    cuerpo = <Card><div style={{ ...texto, color: 'var(--color-error)' }}>{error}</div></Card>
+    cuerpo = <Card><div role="alert" style={{ ...texto, color: 'var(--color-error)' }}>{error}</div></Card>
   } else if (!estado) {
     cuerpo = <Card><Skeleton height={120} /></Card>
   } else if (!estado.disponible) {
@@ -233,7 +233,7 @@ export default function Facturacion() {
                   {c.esNotaDeCredito ? 'Nota de crédito' : 'Factura'} {c.letra} {c.numero ?? '(pendiente)'}
                 </span>
                 {c.anulada && <span style={{ color: 'var(--color-muted)' }}>anulada</span>}
-                <button type="button" onClick={() => verPedido(c.orderId)} style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', color: 'var(--color-primary)', font: 'inherit' }}>
+                <button type="button" className="ds-link" onClick={() => verPedido(c.orderId)} style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', color: 'var(--color-primary)', font: 'inherit' }}>
                   Pedido #{c.orderNumber}
                 </button>
                 <span style={{ marginLeft: 'auto', color: 'var(--color-text)' }}>{fmtMoney(c.total)}</span>

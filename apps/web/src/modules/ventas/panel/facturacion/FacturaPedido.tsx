@@ -163,7 +163,7 @@ export function FacturaPedido({ orderId, cancelado }: { orderId: string; cancela
 
       {!factura && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {rechazo && <div style={{ ...texto, color: 'var(--color-error)' }}>{rechazo}</div>}
+          {rechazo && <div role="alert" style={{ ...texto, color: 'var(--color-error)' }}>{rechazo}</div>}
           {!datos.habilitada ? (
             <div style={texto}>Falta que habilitemos tu CUIT para facturar.</div>
           ) : cancelado ? (
@@ -177,12 +177,12 @@ export function FacturaPedido({ orderId, cancelado }: { orderId: string; cancela
       )}
 
       {historial.map((c) => (
-        <button key={c.id} type="button" onClick={pdf(c)} style={{ display: 'block', marginTop: 10, background: 'none', border: 0, padding: 0, cursor: 'pointer', font: 'inherit', fontSize: 12.5, color: 'var(--color-muted)', textDecoration: 'underline' }}>
+        <button key={c.id} type="button" className="ds-link" onClick={pdf(c)} style={{ display: 'block', marginTop: 10, background: 'none', border: 0, padding: 0, cursor: 'pointer', font: 'inherit', fontSize: 12.5, color: 'var(--color-muted)', textDecoration: 'underline' }}>
           {nombreDe(c)} {c.numero}{c.anulada ? ' (anulada)' : ''}
         </button>
       ))}
 
-      {error && <div style={{ ...texto, color: 'var(--color-error)', marginTop: 10 }}>{error}</div>}
+      {error && <div role="alert" style={{ ...texto, color: 'var(--color-error)', marginTop: 10 }}>{error}</div>}
 
       {modal === 'facturar' && (
         <ModalFacturar datos={datos} emitiendo={trabajando} onCerrar={() => setModal(null)} onEmitir={(r) => void hacer(() => panelArcaFacturar(orderId, r))} />
