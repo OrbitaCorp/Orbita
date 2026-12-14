@@ -411,12 +411,16 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     return tiendas.length <= 1 ? (tiendas[0] ?? '') : `${tiendas.slice(0, -1).join(', ')} y ${tiendas[tiendas.length - 1]}`;
   }
 
-  async estadoDelAviso(): Promise<{ plantilla: string | null; motivo: string | null; destinatarios: number; yaEnviados: number; ejemplo: string }> {
+  /** `revisar`: preguntarle a Meta en el momento (el botón «Ver si ya lo aprobó»), no solo leer la última revisión. */
+  async estadoDelAviso(revisar = false): Promise<{ plantilla: string | null; motivo: string | null; destinatarios: number; yaEnviados: number; ejemplo: string }> {
     const empresa = await this.negocioId();
     const ejemplo = mensajeAvisoTiendaPorWhatsapp('Nébula Moda').texto;
     if (!empresa) return { plantilla: null, motivo: null, destinatarios: 0, yaEnviados: 0, ejemplo };
     const [estado, destinatarios, enviados] = await Promise.all([
-      this.whatsapp.estadoPlantilla(empresa, NOMBRE_AVISO_TIENDA_POR_WHATSAPP).catch(() => null),
+      (revisar
+        ? this.whatsapp.revisarPlantillaAhora(empresa, NOMBRE_AVISO_TIENDA_POR_WHATSAPP)
+        : this.whatsapp.estadoPlantilla(empresa, NOMBRE_AVISO_TIENDA_POR_WHATSAPP)
+      ).catch(() => null),
       this.destinatariosDelAviso(empresa),
       this.prisma.whatsappPlantillaEnviada.findMany({ where: { businessId: empresa, plantilla: NOMBRE_AVISO_TIENDA_POR_WHATSAPP }, select: { waId: true } }),
     ]);

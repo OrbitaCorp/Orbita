@@ -111,6 +111,22 @@ describe('WhatsappService: la plantilla en la cuenta del negocio', () => {
     expect(prisma.whatsappPlantilla.update.mock.calls[0][0]).toMatchObject({ where: { id: 'p1' }, data: { estado: 'REJECTED', motivo: 'INVALID_FORMAT' } });
   });
 
+  it('«ver si ya la aprobó» le pregunta a Meta en el momento y guarda la respuesta', async () => {
+    const { svc, prisma, llamadas } = armar({
+      fila: { id: 'p1', businessId: 'b1', wabaId: 'waba1', nombre: 'orbita_aviso', metaId: 'tpl1', estado: 'PENDING', motivo: null },
+      meta: () => ({ status: 'APPROVED' }),
+    });
+    await expect(svc.revisarPlantillaAhora('b1', 'orbita_aviso')).resolves.toEqual({ estado: 'APPROVED', motivo: null });
+    expect(llamadas[0].url).toMatch(/\/tpl1\?fields=status,rejected_reason/);
+    expect(prisma.whatsappPlantilla.update.mock.calls[0][0]).toMatchObject({ where: { id: 'p1' }, data: { estado: 'APPROVED' } });
+  });
+
+  it('«ver si ya la aprobó» no le pregunta a Meta si ya está decidida', async () => {
+    const { svc, llamadas } = armar({ fila: { id: 'p1', businessId: 'b1', wabaId: 'waba1', nombre: 'orbita_aviso', metaId: 'tpl1', estado: 'APPROVED', motivo: null } });
+    await expect(svc.revisarPlantillaAhora('b1', 'orbita_aviso')).resolves.toEqual({ estado: 'APPROVED', motivo: null });
+    expect(llamadas).toHaveLength(0);
+  });
+
   it('manda la plantilla al número, sin mirar la ventana de 24 h', async () => {
     const { svc, llamadas } = armar({ meta: () => ({ messages: [{ id: 'wamid.1' }] }) });
     await expect(svc.enviarPlantilla('b1', '5491155550101', 'orbita_recordatorio_turno', [{ type: 'body', parameters: [] }])).resolves.toBe('wamid.1');

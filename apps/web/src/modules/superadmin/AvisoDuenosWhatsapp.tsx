@@ -23,6 +23,10 @@ export function AvisoDuenosWhatsapp() {
   const [pidiendo, setPidiendo] = useState(false)
   const [confirmar, setConfirmar] = useState(false)
   const [resultado, setResultado] = useState<string | null>(null)
+  const [revisando, setRevisando] = useState(false)
+  // Qué contestó Meta la última vez que se tocó «Ver si ya lo aprobó»: sin esto, si seguía en revisión no cambiaba nada
+  // en pantalla y el botón parecía no andar.
+  const [revisado, setRevisado] = useState<string | null>(null)
 
   const cargar = useCallback(() => {
     platformApi.waAvisoDuenos()
@@ -30,6 +34,23 @@ export function AvisoDuenosWhatsapp() {
       .catch((e) => setError(e instanceof PlatformApiError ? e.message : 'No se pudo cargar el aviso'))
   }, [])
   useEffect(() => { cargar() }, [cargar])
+
+  async function revisar() {
+    setRevisando(true)
+    setError(null)
+    try {
+      const e = await platformApi.waAvisoDuenos(true)
+      setEstado(e)
+      const hora = new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })
+      setRevisado(e.plantilla === 'APPROVED'
+        ? null
+        : `Le preguntamos a Meta a las ${hora}: ${e.plantilla ? (ESTADO_PLANTILLA[e.plantilla] ?? e.plantilla).toLowerCase() : 'no tiene el mensaje'}. Se vuelve a revisar solo cada 5 minutos.`)
+    } catch (e) {
+      setError(e instanceof PlatformApiError ? e.message : 'No se pudo consultar a Meta')
+    } finally {
+      setRevisando(false)
+    }
+  }
 
   async function pedir() {
     setPidiendo(true)
@@ -65,6 +86,7 @@ export function AvisoDuenosWhatsapp() {
             <div>Dueños con celular: <b style={{ color: 'var(--color-text)' }}>{estado.destinatarios}</b>{estado.yaEnviados > 0 ? `, ya lo recibieron ${estado.yaEnviados}` : ''}</div>
             <div style={{ fontSize: 12.5, color: 'var(--color-muted)' }}>Meta lo cobra como mensaje de marketing a la cuenta de la empresa, unos US$0,06 cada uno.</div>
           </div>
+          {revisado && <div role="status" style={{ fontSize: 12.5, color: 'var(--color-muted)' }}>{revisado}</div>}
           {resultado && <div role="status" style={{ fontSize: 13.5, color: 'var(--color-text)' }}>{resultado}</div>}
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             {(!estado.plantilla || estado.plantilla === 'REJECTED') && (
@@ -73,7 +95,9 @@ export function AvisoDuenosWhatsapp() {
               </button>
             )}
             {estado.plantilla && !aprobada && estado.plantilla !== 'REJECTED' && (
-              <button type="button" onClick={cargar} className="ds-hover" style={btnGhostSm}>Ver si ya lo aprobó</button>
+              <button type="button" onClick={revisar} disabled={revisando} className="ds-hover" style={btnGhostSm}>
+                {revisando ? 'Consultando a Meta…' : 'Ver si ya lo aprobó'}
+              </button>
             )}
             {aprobada && faltan > 0 && (
               <button type="button" onClick={() => setConfirmar(true)} className="ds-hover" style={btnPrimary}>

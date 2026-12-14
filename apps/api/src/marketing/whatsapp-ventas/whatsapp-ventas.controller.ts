@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Put, Req, UnprocessableEntityException, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Put, Query, Req, UnprocessableEntityException, UseGuards } from '@nestjs/common';
 import { PlatformAdminGuard } from '../../common/guards/platform-admin.guard';
 import { SoloSuperadmin, SuperadminYMarketing } from '../../common/decorators/platform-role.decorator';
 import { PlatformAdminContext } from '../../common/types/auth-context.type';
@@ -36,8 +36,8 @@ export class WhatsappVentasController {
   // Aviso único a los dueños: "tu tienda se maneja por WhatsApp". Lo dispara una persona; nunca sale solo.
   @Get('aviso-duenos')
   @SoloSuperadmin()
-  estadoDelAviso() {
-    return this.ventas.estadoDelAviso();
+  estadoDelAviso(@Query('revisar') revisar?: string) {
+    return this.ventas.estadoDelAviso(revisar === '1');
   }
 
   @Post('aviso-duenos/plantilla')

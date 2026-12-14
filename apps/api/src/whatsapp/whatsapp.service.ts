@@ -1036,21 +1036,45 @@ export class WhatsappService {
     let cambiaron = 0;
     for (const p of pendientes) {
       try {
-        const cred = await this.credenciales(p.businessId);
-        // Desconectó, o conectó otra cuenta: esta plantilla ya no se usa.
-        if (!cred || cred.waba_id !== p.wabaId) continue;
-        const meta = p.metaId
-          ? await this.graphCall<{ status?: string; rejected_reason?: string }>(`/${p.metaId}?fields=status,rejected_reason`, cred.access_token, { method: 'GET' })
-          : await this.plantillaPorNombre(p.wabaId, cred.access_token, p.nombre);
-        const estado = meta?.status ?? p.estado;
-        const motivo = meta?.rejected_reason && meta.rejected_reason !== 'NONE' ? meta.rejected_reason.slice(0, 300) : null;
-        await this.prisma.whatsappPlantilla.update({ where: { id: p.id }, data: { estado, motivo, revisadaEn: ahora } });
-        if (estado !== p.estado) cambiaron++;
+        const r = await this.revisarConMeta(p, ahora);
+        if (r && r.estado !== p.estado) cambiaron++;
       } catch (e) {
         this.logger.warn(`Plantilla de WhatsApp ${p.nombre} (${p.businessId}): no se pudo revisar — ${describeError(e)}`);
       }
     }
     return { revisadas: pendientes.length, cambiaron };
+  }
+
+  /**
+   * Le pregunta a Meta, en el momento, cómo va una plantilla que sigue en revisión (para un «ver si ya la aprobó»: sin
+   * esto, la pantalla solo veía lo que dejó la última revisión de cada 5 minutos). Si no está en revisión, la deja igual.
+   */
+  async revisarPlantillaAhora(businessId: string, nombre: string): Promise<EstadoPlantilla | null> {
+    const c = await this.prisma.whatsappConnection.findUnique({ where: { businessId }, select: { wabaId: true, status: true } });
+    if (!c || c.status !== 'ACTIVE') return null;
+    const p = await this.prisma.whatsappPlantilla.findUnique({
+      where: { businessId_wabaId_nombre: { businessId, wabaId: c.wabaId, nombre } },
+      select: { id: true, businessId: true, wabaId: true, nombre: true, metaId: true, estado: true, motivo: true },
+    });
+    if (!p) return null;
+    if (!EN_REVISION.includes(p.estado)) return { estado: p.estado, motivo: p.motivo };
+    return (await this.revisarConMeta(p, new Date())) ?? { estado: p.estado, motivo: p.motivo };
+  }
+
+  private async revisarConMeta(
+    p: { id: string; businessId: string; wabaId: string; nombre: string; metaId: string | null; estado: string },
+    ahora: Date,
+  ): Promise<EstadoPlantilla | null> {
+    const cred = await this.credenciales(p.businessId);
+    // Desconectó, o conectó otra cuenta: esta plantilla ya no se usa.
+    if (!cred || cred.waba_id !== p.wabaId) return null;
+    const meta = p.metaId
+      ? await this.graphCall<{ status?: string; rejected_reason?: string }>(`/${p.metaId}?fields=status,rejected_reason`, cred.access_token, { method: 'GET' })
+      : await this.plantillaPorNombre(p.wabaId, cred.access_token, p.nombre);
+    const estado = meta?.status ?? p.estado;
+    const motivo = meta?.rejected_reason && meta.rejected_reason !== 'NONE' ? meta.rejected_reason.slice(0, 300) : null;
+    await this.prisma.whatsappPlantilla.update({ where: { id: p.id }, data: { estado, motivo, revisadaEn: ahora } });
+    return { estado, motivo };
   }
 
   /**

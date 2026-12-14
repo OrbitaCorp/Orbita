@@ -1407,7 +1407,8 @@ export const platformApi = {
   waBandeja: () => getJSONConMensaje<{ charlas: WaCharlaResumen[] }>('/platform/marketing/whatsapp/bandeja'),
   waCharla: (waId: string) => getJSONConMensaje<{ waId: string; mensajes: WaMensajeBandeja[] }>(`/platform/marketing/whatsapp/bandeja/${encodeURIComponent(waId)}`),
   // Aviso único a los dueños ("tu tienda se maneja por WhatsApp"): estado, pedir la plantilla a Meta y enviarlo.
-  waAvisoDuenos: () => getJSONConMensaje<{ plantilla: string | null; motivo: string | null; destinatarios: number; yaEnviados: number; ejemplo: string }>('/platform/marketing/whatsapp/aviso-duenos'),
+  /** `revisar`: le pregunta a Meta en el momento cómo va el mensaje (si no, lo de la última revisión de cada 5 minutos). */
+  waAvisoDuenos: (revisar = false) => getJSONConMensaje<{ plantilla: string | null; motivo: string | null; destinatarios: number; yaEnviados: number; ejemplo: string }>(`/platform/marketing/whatsapp/aviso-duenos${revisar ? '?revisar=1' : ''}`),
   waAvisoPedirPlantilla: () => sendJSON<{ plantilla: string }>('/platform/marketing/whatsapp/aviso-duenos/plantilla', 'POST'),
   waAvisoEnviar: () => sendJSON<{ enviados: number; fallaron: number; yaLoTenian: number }>('/platform/marketing/whatsapp/aviso-duenos/enviar', 'POST'),
   waReactivarBot: (conversationId: string) => sendJSON<{ ok: true }>(`/platform/marketing/whatsapp/conversations/${conversationId}/bot`, 'POST'),
