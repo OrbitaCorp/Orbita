@@ -21,7 +21,7 @@
     "reporte:semanal": "ts-node prisma/reporte-semanal.ts",
     "seed:turnos-prueba": "ts-node prisma/seed-turnos-prueba.ts",
     "seed:alquileres-prueba": "ts-node prisma/seed-alquileres-prueba.ts",
-    "test": "jest --config ./test/jest-unit.json && jest --config ./test/jest-src.json",
+    "test": "tsc --noEmit && jest --config ./test/jest-unit.json && jest --config ./test/jest-src.json",
     "test:unit": "jest --config ./test/jest-unit.json",
     "test:src": "jest --config ./test/jest-src.json",
     "test:e2e": "jest --config ./test/jest-e2e.json --forceExit --detectOpenHandles --runInBand",

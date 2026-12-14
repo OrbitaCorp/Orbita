@@ -4,10 +4,11 @@
   "testEnvironment": "node",
   "testRegex": ".unit-spec.ts$",
   "transform": {
-    "^.+\\.ts$": ["ts-jest", { "tsconfig": "<rootDir>/../tsconfig.json" }]
+    "^.+\\.ts$": ["ts-jest", { "tsconfig": "<rootDir>/tsconfig.jest.json" }]
   },
   "moduleNameMapper": {
     "^src/(.*)$": "<rootDir>/../src/$1"
   },
-  "testTimeout": 10000
+  "testTimeout": 10000,
+  "maxWorkers": 4
 }

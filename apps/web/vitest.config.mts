@@ -8,6 +8,9 @@ export default defineConfig({
   test: {
     include: ['src/**/*.test.ts'],
     environment: 'node',
+    // Sin tope, vitest abre un proceso por núcleo: en una notebook de 32 núcleos eran 35 procesos y 2,7 GB para
+    // terminar casi en el mismo tiempo que con 4 (1 GB). En CI (4 núcleos) no cambia nada.
+    maxWorkers: 4,
   },
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },

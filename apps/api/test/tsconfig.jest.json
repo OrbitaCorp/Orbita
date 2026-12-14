@@ -1,0 +1,12 @@
+{
+  // Lo usa solo jest (ts-jest), en jest-unit.json y jest-src.json. Es el tsconfig de la API con isolatedModules:
+  // ts-jest pasa cada archivo a JS sin armar el programa de TypeScript entero en cada proceso. Antes cada proceso
+  // de jest chequeaba los tipos de todo el proyecto por su cuenta: 19 GB de RAM con 31 procesos (14/12/2026).
+  //
+  // Los tipos se siguen chequeando, una sola vez y completos (src y test): `pnpm test` corre `pnpm typecheck`
+  // (tsc --noEmit con ../tsconfig.json) antes de los tests, y CI y deploy.sh también lo corren aparte.
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "isolatedModules": true
+  }
+}

@@ -5,10 +5,11 @@
   "setupFiles": ["reflect-metadata"],
   "testRegex": "\\.spec\\.ts$",
   "transform": {
-    "^.+\\.ts$": ["ts-jest", { "tsconfig": "<rootDir>/../tsconfig.json" }]
+    "^.+\\.ts$": ["ts-jest", { "tsconfig": "<rootDir>/../test/tsconfig.jest.json" }]
   },
   "moduleNameMapper": {
     "^src/(.*)$": "<rootDir>/$1"
   },
-  "testTimeout": 10000
+  "testTimeout": 10000,
+  "maxWorkers": 4
 }
