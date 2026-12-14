@@ -35,6 +35,15 @@ async function bootstrap(): Promise<void> {
     }),
   );
 
+  // Ninguna respuesta de la API se guarda en el CDN de Firebase Hosting. Sin esto, un 404 sin Cache-Control (el
+  // "Cannot GET" de Express, o un NotFoundException) lo guardaba 10 minutos (max-age=600) y lo seguía sirviendo aunque
+  // la respuesta ya fuera otra: pasó el 14/12 con una ruta nueva pedida segundos antes de que terminara el deploy. El
+  // "no-store" de firebase.json no alcanza a esas respuestas. Un handler que necesite otra cosa la pone encima.
+  app.use((_req: import('express').Request, res: import('express').Response, next: () => void) => {
+    res.setHeader('Cache-Control', 'no-store');
+    next();
+  });
+
   // CORS va PRIMERO (después de los headers de seguridad), antes que cualquier otro middleware — si algo más abajo
   // (body-parser, un guard, lo que sea) tira una excepción antes de llegar al
   // handler, la respuesta de error igual necesita los headers de CORS ya
