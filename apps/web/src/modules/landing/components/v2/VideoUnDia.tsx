@@ -32,8 +32,11 @@ export function BotonVideoUnDia() {
     return (
         <>
             <style>{`
-                .vud-btn { color: var(--oc-text-2, rgba(255,255,255,.78)); }
-                .vud-btn:hover { color: var(--oc-text, #fff); }
+                /* Cápsula oscura y texto blanco: caen sobre el borde azul del planeta y, transparentes, se perdían
+                   (pedido del usuario, 14/12). Siguen siendo más chicos que los botones de crear el espacio. */
+                .vud-btn { color: var(--oc-text, #fff); background: rgba(6,10,24,.62); border: 1px solid var(--oc-ghost-bd, rgba(255,255,255,.16)); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+                .vud-btn:hover { background: rgba(6,10,24,.78); border-color: var(--oc-accent-bd, rgba(255,255,255,.42)); }
+                .vud-sufijo { color: var(--oc-text-3, #94a3b8); }
                 /* En el tema claro el texto es oscuro y el botón cae sobre el planeta, que también lo es: va con fondo. */
                 html.light .vud-btn { background: var(--oc-panel, #fff) !important; }
                 .vud-btn:hover .vud-circulo { background: var(--oc-ghost-hover, rgba(255,255,255,.16)); border-color: var(--oc-accent-bd, rgba(255,255,255,.42)); }
@@ -42,8 +45,7 @@ export function BotonVideoUnDia() {
             <button
                 type="button"
                 onClick={() => setAbierto(true)}
-                className="vud-btn mt-6 inline-flex cursor-pointer items-center gap-3 rounded-full py-1 pl-1 pr-3 text-[14px] font-medium transition-colors duration-200"
-                style={{ background: 'transparent', border: 'none' }}
+                className="vud-btn mt-6 inline-flex cursor-pointer items-center gap-3 rounded-full py-1 pl-1 pr-4 text-[14px] font-medium transition-colors duration-200"
                 aria-haspopup="dialog"
             >
                 <span
@@ -54,7 +56,7 @@ export function BotonVideoUnDia() {
                 </span>
                 <span>
                     Mirá cómo es un día con Órbita
-                    <span style={{ color: 'var(--oc-text-4, rgba(255,255,255,.5))' }}> · {VIDEO_UN_DIA.duracion}</span>
+                    <span className="vud-sufijo"> · {VIDEO_UN_DIA.duracion}</span>
                 </span>
             </button>
             {abierto && <ModalVideo onCerrar={() => setAbierto(false)} />}

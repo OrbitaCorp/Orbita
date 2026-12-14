@@ -168,7 +168,7 @@ export function HeroCinematic() {
                     <BotonVideoUnDia />
                     <a
                         href="/demo"
-                        className="vud-btn mt-3 inline-flex cursor-pointer items-center gap-3 rounded-full py-1 pl-1 pr-3 text-[14px] font-medium transition-colors duration-200 sm:mt-6"
+                        className="vud-btn mt-3 inline-flex cursor-pointer items-center gap-3 rounded-full py-1 pl-1 pr-4 text-[14px] font-medium transition-colors duration-200 sm:mt-6"
                     >
                         <span
                             className="vud-circulo inline-flex items-center justify-center rounded-full transition-colors duration-200"
@@ -178,7 +178,7 @@ export function HeroCinematic() {
                         </span>
                         <span>
                             Probá la demo
-                            <span style={{ color: 'var(--oc-text-4, rgba(255,255,255,.5))' }}> · sin registrarte</span>
+                            <span className="vud-sufijo"> · sin registrarte</span>
                         </span>
                     </a>
                 </div>
