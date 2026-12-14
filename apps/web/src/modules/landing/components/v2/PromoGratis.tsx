@@ -1,10 +1,18 @@
 // El cupón de los días gratis del hero, pegado a los botones. No es un botón (pedido del usuario, 14/12/2026: había
 // demasiados): avisa que los días gratis valen por las dos puertas, «Crear tu espacio» en la web (pages/onboarding/
 // plan.tsx) y «Crear por WhatsApp». Sirve igual en el tema claro y en el oscuro.
+// Desde el 14/12 dice también cuánto sale después, y solo eso (pedido del usuario): el precio del plan Base con la
+// campaña prendida (useOferta, el vigente del superadmin), o el de lista del Base mensual si no hay campaña. Que la
+// campaña dura unos meses lo dicen Planes y Cierre, no el cupón (decisión del usuario).
 
 import { DIAS_GRATIS, VERDE } from './whatsappOrbita';
+import { useOferta } from './useOferta';
+import { fmt, precioCongelado } from './planesDatos';
 
 export function PromoGratis() {
+    const { campania, periodos } = useOferta();
+    const mensual = periodos.find(p => p.key === 'mensual') ?? periodos[0];
+    const despues = campania ? precioCongelado('base', campania) : mensual.porMes.base;
     return (
         <>
             <style>{`
@@ -40,8 +48,7 @@ export function PromoGratis() {
                     <span className="pg-corte absolute inset-y-3" aria-hidden="true" />
                     <span className="flex flex-1 items-center gap-3 py-3 pl-5 pr-4 text-left sm:pr-5">
                         <span className="flex-1">
-                            <span className="block text-[15px] font-extrabold leading-tight">Sin tarjeta</span>{' '}
-                            <span className="mt-0.5 block text-[13px] font-medium leading-snug">En la web o por WhatsApp</span>
+                            <span className="block text-[15px] font-extrabold leading-tight">Después, {fmt(despues)} por mes</span>
                         </span>
                     </span>
                     <span className="pg-brillo pointer-events-none absolute inset-y-0 left-0" aria-hidden="true" />
