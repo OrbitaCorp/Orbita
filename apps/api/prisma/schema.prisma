@@ -1973,11 +1973,36 @@ model WhatsappOwnerMessage {
   procesadoAt   DateTime? @map("procesado_at")
   createdAt     DateTime  @default(now()) @map("created_at")
 
+  // El negocio dueño del número por el que pasó (el de la tienda, o el de Órbita si el dueño le escribió al de la
+  // empresa). Null en los mensajes de antes del 14/12. Lo usa la bandeja del superadmin (Marketing → WhatsApp).
+  canalId       String?   @map("canal_id")
+
   business Business            @relation(fields: [businessId], references: [id])
   numero   WhatsappOwnerNumber @relation(fields: [ownerNumberId], references: [id], onDelete: Cascade)
 
   @@index([ownerNumberId, createdAt])
+  @@index([canalId, createdAt])
   @@map("whatsapp_owner_messages")
+}
+
+// Cada mensaje con plantilla que manda la API (el reporte semanal, el aviso de la prueba vencida, los recordatorios de
+// turnos): no tienen chat en la bandeja y, con coexistencia, tampoco aparecen en la app del celular (14/12). Quedan acá
+// para verlos en el superadmin (Marketing → WhatsApp → Bandeja), con el estado que va avisando Meta.
+model WhatsappPlantillaEnviada {
+  id         String   @id @default(uuid())
+  businessId String   @map("business_id") // el negocio dueño del número que la mandó
+  waId       String   @map("wa_id")
+  plantilla  String
+  texto      String   @default("") // los valores que llevó (el cuerpo de la plantilla vive en Meta)
+  externalId String   @unique @map("external_id")
+  estado     String   @default("sent") // sent | delivered | read | failed
+  error      String?
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@index([businessId, createdAt])
+  @@index([businessId, waId, createdAt])
+  @@map("whatsapp_plantillas_enviadas")
 }
 
 // El código de un solo uso (6 dígitos, se guarda hasheado) que el dueño genera en el panel y manda por WhatsApp desde el número que
@@ -3390,6 +3415,7 @@ enum SupportMessageAuthor {
 enum SupportRequestSource {
   PANEL // Configuración → Soporte del panel, con sesión de miembro
   LANDING // formulario público de orbita.site, sin sesión
+  WHATSAPP // un dueño lo contó por el WhatsApp de Órbita (un error o una sugerencia); Orbi lo detecta y lo carga
 }
 
 model SupportRequest {

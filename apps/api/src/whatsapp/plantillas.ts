@@ -127,6 +127,36 @@ export function mensajePruebaVencida(v: { negocio: string; hasta: string }) {
   };
 }
 
+// ── Aviso a los dueños: la tienda se maneja por WhatsApp ───────────────────
+// Un envío único (14/12/2026) desde el número de la EMPRESA a cada dueño de tienda, para contarle que puede escribirle a
+// Orbi por ahí. Lo dispara una persona desde el superadmin (Marketing → WhatsApp); nunca sale solo. MARKETING porque es
+// una novedad, no información de su cuenta: si se declara UTILITY, Meta la recategoriza igual.
+
+export const NOMBRE_AVISO_TIENDA_POR_WHATSAPP = 'orbita_tienda_por_whatsapp';
+/** El botón: al tocarlo vuelve como texto y abre las 24 h para contestarle (whatsapp.service, atenderDuenoPorOrbita). */
+export const BOTON_AVISO_QUE_PUEDO_HACER = 'Ver qué puedo hacer';
+
+const cuerpoAvisoTiendaPorWhatsapp = (tienda: string) =>
+  `Hola, te escribimos de Órbita. Desde hoy podés manejar tu tienda ${tienda} escribiéndole a Orbi por este mismo WhatsApp, como le escribirías a un empleado. Le mandás una foto y carga el producto, y también cambia precios y stock, crea descuentos, te muestra pedidos y ventas y te pasa el link para pagar tu plan. Antes de cambiar algo te lo muestra para que lo confirmes.\n\nSi encontrás algún error o tenés una idea, contáselo acá mismo así lo mejoramos.`;
+
+export function plantillaAvisoTiendaPorWhatsapp() {
+  return {
+    name: NOMBRE_AVISO_TIENDA_POR_WHATSAPP,
+    language: IDIOMA,
+    category: 'MARKETING',
+    components: [
+      { type: 'BODY', text: cuerpoAvisoTiendaPorWhatsapp('{{1}}'), example: { body_text: [['Nébula Moda']] } },
+      { type: 'BUTTONS', buttons: [{ type: 'QUICK_REPLY', text: BOTON_AVISO_QUE_PUEDO_HACER }] },
+    ],
+  };
+}
+
+/** Los componentes del aviso, y el texto tal como le llega (para mostrarlo antes de enviar). */
+export function mensajeAvisoTiendaPorWhatsapp(tienda: string) {
+  const valor = limpiarParametro(tienda);
+  return { componentes: [{ type: 'body', parameters: [{ type: 'text', text: valor }] }], texto: cuerpoAvisoTiendaPorWhatsapp(valor) };
+}
+
 /** Los componentes del mensaje del reporte semanal. */
 export function componentesReporteSemanal(v: { negocio: string; resumen: string; token: string }) {
   return [

@@ -21,7 +21,7 @@ import { WhatsappRuteoService } from './whatsapp-ruteo.service';
 import type { EmbeddedSignupDto } from './dto/embedded-signup.dto';
 import { WhatsappMediosService } from './whatsapp-medios.service';
 import type { ReservaModulo } from '@prisma/client';
-import { EN_REVISION, IDIOMA, nombreRecordatorio, plantillaRecordatorio } from './plantillas';
+import { BOTON_AVISO_QUE_PUEDO_HACER, EN_REVISION, IDIOMA, nombreRecordatorio, plantillaRecordatorio } from './plantillas';
 
 /** Cómo va la plantilla de recordatorio de un negocio en Meta. */
 export interface EstadoPlantilla { estado: string; motivo: string | null }
@@ -135,6 +135,12 @@ class GraphError extends BadGatewayException {
 /** Lo que el dueño puede hacer por el WhatsApp de Órbita: se le muestra al vincularse, con código o solo por su celular. */
 const QUE_PODES_HACER =
   'Desde este chat podés:\n• Cargar un producto: mandame una foto con el nombre y el precio.\n• Cambiar precios, stock, descuentos y cupones: pedímelo como a una persona.\n• Ver pedidos y ventas.\n• Importar muchos productos: mandame el Excel o pegá las filas.\n\nTodo cambio te lo confirmo antes de hacerlo.';
+
+/** El botón "Ver qué puedo hacer" del aviso a los dueños (llega como botón de plantilla, o escrito igual). */
+export function esBotonDelAviso(m: Pick<WaMessage, 'type' | 'text' | 'button'>): boolean {
+  const t = (m.type === 'button' ? m.button?.text : m.type === 'text' ? m.text?.body : undefined)?.trim().toLowerCase();
+  return t === BOTON_AVISO_QUE_PUEDO_HACER.toLowerCase();
+}
 
 /** "Hola", "buenas tardes", "qué tal": un saludo sin pedido, que no hace falta pasarle al asistente. */
 export function esSoloSaludo(m: Pick<WaMessage, 'type' | 'text'>): boolean {
@@ -256,7 +262,7 @@ export class WhatsappService {
         }
         for (const s of change.value.statuses ?? []) {
           try {
-            await this.actualizarEstado(s);
+            await this.actualizarEstado(s, conexion.businessId);
           } catch (e) {
             this.logger.error(`No se pudo actualizar el estado de ${s.id}: ${describeError(e)}`);
           }
@@ -335,7 +341,11 @@ export class WhatsappService {
       await contestar(`¡Hola! Reconocí tu número: ${cuales} ✅\n\n${QUE_PODES_HACER}`);
       tiendas = await this.duenos.enTiendas(m.from);
       // Con un saludo alcanza la bienvenida; una foto o un pedido sigue con el asistente, como cualquier mensaje del dueño.
-      if (tiendas.length === 0 || esSoloSaludo(m)) return true;
+      if (tiendas.length === 0 || esSoloSaludo(m) || esBotonDelAviso(m)) return true;
+    } else if (esBotonDelAviso(m)) {
+      // Tocó "Ver qué puedo hacer" en el aviso a los dueños (plantillas.ts): la lista, sin pasar por el asistente.
+      await contestar(`${tiendas.length > 1 ? `Manejás ${tiendas.map((t) => `*${t.tienda}*`).join(', ')}. ` : ''}${QUE_PODES_HACER}\n\nY si encontrás un error o tenés una idea, contámelo acá: lo anoto para el equipo de Órbita.`);
+      return true;
     }
     // Eligió otra tienda en la lista de "cambiar de tienda": esa pasa a ser la de esta charla (la última usada).
     const opcionId = m.interactive?.list_reply?.id ?? m.interactive?.button_reply?.id;
@@ -566,9 +576,12 @@ export class WhatsappService {
     return creado.id;
   }
 
-  private async actualizarEstado(s: WaStatus): Promise<void> {
+  private async actualizarEstado(s: WaStatus, businessId?: string): Promise<void> {
     const msg = await this.prisma.message.findUnique({ where: { externalId: s.id }, select: { id: true, deliveryStatus: true } });
-    if (!msg) return;
+    if (!msg) {
+      if (businessId) await this.actualizarEstadoDePlantilla(s, businessId);
+      return;
+    }
     if (s.status === 'failed') {
       const causa = s.errors?.[0];
       if (causa) this.logger.warn(`WhatsApp no entregó ${s.id}: ${causa.code} ${causa.title ?? ''}`);
@@ -576,6 +589,20 @@ export class WhatsappService {
       return; // Meta no garantiza el orden: nunca se retrocede (read → delivered)
     }
     await this.prisma.message.update({ where: { id: msg.id }, data: { deliveryStatus: s.status } });
+  }
+
+  /** El estado de una plantilla enviada (bandeja del superadmin). Mismas reglas: nunca se retrocede, un fallo queda con su motivo. */
+  private async actualizarEstadoDePlantilla(s: WaStatus, businessId: string): Promise<void> {
+    const fila = await this.prisma.whatsappPlantillaEnviada.findFirst({ where: { externalId: s.id, businessId }, select: { id: true, estado: true } });
+    if (!fila) return;
+    if (s.status === 'failed') {
+      const causa = s.errors?.[0];
+      if (causa) this.logger.warn(`WhatsApp no entregó la plantilla ${s.id}: ${causa.code} ${causa.title ?? ''}`);
+      await this.prisma.whatsappPlantillaEnviada.updateMany({ where: { id: fila.id, businessId }, data: { estado: 'failed', error: causa ? `${causa.code ?? ''} ${causa.title ?? ''}`.trim().slice(0, 300) : null } });
+      return;
+    }
+    if ((ORDEN_ESTADO[s.status] ?? 0) <= (ORDEN_ESTADO[fila.estado] ?? 0)) return;
+    await this.prisma.whatsappPlantillaEnviada.updateMany({ where: { id: fila.id, businessId }, data: { estado: s.status } });
   }
 
   // ── Conexión del negocio ───────────────────────────────────────────────────
@@ -1048,7 +1075,26 @@ export class WhatsappService {
     }
     const id = res.messages?.[0]?.id;
     if (!id) throw new BadGatewayException('WhatsApp no confirmó el envío');
+    await this.anotarPlantilla(businessId, numero, nombre, componentes, id);
     return id;
+  }
+
+  /**
+   * Deja registro de una plantilla enviada, para verla en la bandeja del superadmin (no tiene chat, y con coexistencia
+   * tampoco aparece en el celular). Nunca tira: el mensaje ya salió.
+   */
+  private async anotarPlantilla(businessId: string, waId: string, plantilla: string, componentes: unknown[], externalId: string): Promise<void> {
+    try {
+      const valores = (componentes as { type?: string; parameters?: { type?: string; text?: string }[] }[])
+        .filter((c) => c?.type === 'body' || c?.type === 'header')
+        .flatMap((c) => (c.parameters ?? []).map((p) => (p?.type === 'text' ? p.text ?? '' : '')))
+        .filter(Boolean);
+      await this.prisma.whatsappPlantillaEnviada.create({
+        data: { businessId, waId: waId.replace(/\D/g, ''), plantilla, texto: valores.join(' · ').slice(0, 2000), externalId },
+      });
+    } catch (e) {
+      this.logger.warn(`No se pudo anotar la plantilla ${plantilla} enviada: ${describeError(e)}`);
+    }
   }
 
   // ── Llamadas a la Graph API ────────────────────────────────────────────────

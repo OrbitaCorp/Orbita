@@ -22,7 +22,10 @@ import type { GuardarWhatsappVentasDto } from './dto/guardar-whatsapp-ventas.dto
 import { AltaWhatsappService, esPedidoDeAlta, type CanalDeAlta } from './alta/alta-whatsapp.service';
 import { BOTON_NO_PAGAR, BOTON_PAGAR, esBotonDePago } from './alta/pago';
 import { fechaCorta } from './alta/textos';
-import { NOMBRE_PRUEBA_VENCIDA, mensajePruebaVencida, plantillaPruebaVencida } from '../../whatsapp/plantillas';
+import {
+  NOMBRE_AVISO_TIENDA_POR_WHATSAPP, NOMBRE_PRUEBA_VENCIDA, mensajeAvisoTiendaPorWhatsapp, mensajePruebaVencida, numeroWhatsApp,
+  plantillaAvisoTiendaPorWhatsapp, plantillaPruebaVencida,
+} from '../../whatsapp/plantillas';
 import { diaYHoraArgentina } from '../../common/utils/hora-argentina';
 
 // Orbi en el WhatsApp de la EMPRESA (Superadmin → Marketing → WhatsApp). El número sigue en la app WhatsApp Business
@@ -50,6 +53,31 @@ const VUELTAS_MAX_SOCIOS = 6;
 const ESPERA_IA_MS = 20_000;
 const ESPERA_SOCIOS_MS = 50_000;
 const DIA_MS = 86_400_000;
+
+/** Una charla en la lista de la bandeja: el número, quién es (si se sabe) y el último mensaje. */
+export interface ResumenDeCharla {
+  waId: string;
+  nombre: string | null;
+  /** La tienda, si es un dueño que la maneja por acá. */
+  tienda: string | null;
+  ultimo: string;
+  fecha: string;
+  deNosotros: boolean;
+}
+
+export interface MensajeDeBandeja {
+  id: string;
+  fecha: string;
+  deNosotros: boolean;
+  texto: string;
+  /** chat: clientes, altas y socios. dueno: un dueño manejando su tienda. plantilla: la mandó la API (reporte, aviso). */
+  origen: 'chat' | 'dueno' | 'plantilla';
+  estado?: string | null;
+  error?: string | null;
+  plantilla?: string;
+  tienda?: string;
+  porOrbi?: boolean;
+}
 
 export type Socio = { nombre: string; numero: string };
 
@@ -352,6 +380,182 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
   }
 
   /** Volver a poner a Orbi en una charla que estaba en manos del equipo. */
+  // ── Aviso a los dueños: "tu tienda se maneja por WhatsApp" (envío único, 14/12) ──
+  //
+  // Lo dispara una persona desde el superadmin; nunca sale solo. Primero se pide la plantilla a Meta (revisión de minutos a
+  // horas), y con la plantilla aprobada se manda UNA vez a cada número: el que ya lo recibió (queda en
+  // WhatsappPlantillaEnviada) no lo vuelve a recibir aunque se toque "Enviar" de nuevo. Mismos destinatarios que el reporte
+  // semanal: tiendas vivas (sin Turnos/Alquileres), no demo, con un celular válido y que no sea un número conectado a
+  // Órbita (le contestaría su propio Orbi). Un dueño con dos tiendas recibe un solo mensaje con las dos.
+
+  private async destinatariosDelAviso(empresa: string): Promise<{ numero: string; tiendas: string[] }[]> {
+    const [negocios, conexiones] = await Promise.all([
+      this.prisma.business.findMany({
+        where: { isActive: true, isPaused: false, isDemo: false, deletedAt: null, cancelledAt: null, reservasConfig: { none: {} }, id: { not: empresa } },
+        orderBy: { createdAt: 'asc' },
+        select: { name: true, businessConfig: { select: { whatsapp: true } } },
+      }),
+      this.prisma.whatsappConnection.findMany({ where: { status: 'ACTIVE' }, select: { displayPhone: true } }),
+    ]);
+    const conectados = conexiones.map((c) => soloDigitos(c.displayPhone ?? '')).filter((d) => d.length >= 10).map((d) => d.slice(-10));
+    const porNumero = new Map<string, string[]>();
+    for (const n of negocios) {
+      const numero = numeroWhatsApp(n.businessConfig?.whatsapp);
+      if (!numero || conectados.includes(numero.slice(-10))) continue;
+      porNumero.set(numero, [...(porNumero.get(numero) ?? []), n.name]);
+    }
+    return [...porNumero.entries()].map(([numero, tiendas]) => ({ numero, tiendas }));
+  }
+
+  private static tiendasEnTexto(tiendas: string[]): string {
+    return tiendas.length <= 1 ? (tiendas[0] ?? '') : `${tiendas.slice(0, -1).join(', ')} y ${tiendas[tiendas.length - 1]}`;
+  }
+
+  async estadoDelAviso(): Promise<{ plantilla: string | null; motivo: string | null; destinatarios: number; yaEnviados: number; ejemplo: string }> {
+    const empresa = await this.negocioId();
+    const ejemplo = mensajeAvisoTiendaPorWhatsapp('Nébula Moda').texto;
+    if (!empresa) return { plantilla: null, motivo: null, destinatarios: 0, yaEnviados: 0, ejemplo };
+    const [estado, destinatarios, enviados] = await Promise.all([
+      this.whatsapp.estadoPlantilla(empresa, NOMBRE_AVISO_TIENDA_POR_WHATSAPP).catch(() => null),
+      this.destinatariosDelAviso(empresa),
+      this.prisma.whatsappPlantillaEnviada.findMany({ where: { businessId: empresa, plantilla: NOMBRE_AVISO_TIENDA_POR_WHATSAPP }, select: { waId: true } }),
+    ]);
+    const ya = new Set(enviados.map((e) => e.waId));
+    return {
+      plantilla: estado?.estado ?? null,
+      motivo: estado?.motivo ?? null,
+      destinatarios: destinatarios.length,
+      yaEnviados: destinatarios.filter((d) => ya.has(d.numero)).length,
+      ejemplo,
+    };
+  }
+
+  /** Pide a Meta la plantilla del aviso (o la vuelve a pedir si la rechazó). */
+  async pedirPlantillaDelAviso(): Promise<{ plantilla: string }> {
+    const empresa = await this.negocioId();
+    if (!empresa) throw new UnprocessableEntityException('Primero conectá el número de WhatsApp de la empresa.');
+    const r = await this.whatsapp.asegurarPlantilla(empresa, plantillaAvisoTiendaPorWhatsapp());
+    return { plantilla: r.estado };
+  }
+
+  async enviarAviso(adminId: string): Promise<{ enviados: number; fallaron: number; yaLoTenian: number }> {
+    const empresa = await this.negocioId();
+    if (!empresa) throw new UnprocessableEntityException('Primero conectá el número de WhatsApp de la empresa.');
+    const estado = await this.whatsapp.estadoPlantilla(empresa, NOMBRE_AVISO_TIENDA_POR_WHATSAPP);
+    if (estado?.estado !== 'APPROVED') throw new UnprocessableEntityException('Meta todavía no aprobó el mensaje. Probá de nuevo cuando diga "Aprobada".');
+    const destinatarios = await this.destinatariosDelAviso(empresa);
+    const ya = new Set(
+      (await this.prisma.whatsappPlantillaEnviada.findMany({ where: { businessId: empresa, plantilla: NOMBRE_AVISO_TIENDA_POR_WHATSAPP }, select: { waId: true } })).map((e) => e.waId),
+    );
+    const r = { enviados: 0, fallaron: 0, yaLoTenian: 0 };
+    for (const d of destinatarios) {
+      if (ya.has(d.numero)) {
+        r.yaLoTenian++;
+        continue;
+      }
+      try {
+        const { componentes } = mensajeAvisoTiendaPorWhatsapp(WhatsappVentasService.tiendasEnTexto(d.tiendas));
+        await this.whatsapp.enviarPlantilla(empresa, d.numero, NOMBRE_AVISO_TIENDA_POR_WHATSAPP, componentes);
+        r.enviados++;
+      } catch (e) {
+        r.fallaron++;
+        this.logger.warn(`Aviso a dueños: no salió a …${d.numero.slice(-4)}: ${describeError(e)}`);
+      }
+    }
+    this.logger.log(`Aviso "tienda por WhatsApp" (admin ${adminId}): ${r.enviados} enviados, ${r.fallaron} fallaron, ${r.yaLoTenian} ya lo tenían`);
+    return r;
+  }
+
+  // ── Bandeja (Superadmin → Marketing → WhatsApp) ─────────────────────────────
+  //
+  // Todo lo que pasó por el número de la empresa, en un solo lugar y de solo lectura: las charlas con clientes, altas y
+  // socios (Conversation), las de los dueños que manejan su tienda (WhatsappOwnerMessage con canalId de la empresa) y
+  // las plantillas que mandó la API (WhatsappPlantillaEnviada). Pedido de Mateo (14/12): con coexistencia, lo que manda
+  // la API no aparece en la app del celular, y los reportes semanales no se veían en ningún lado.
+
+  async bandeja(): Promise<{ charlas: ResumenDeCharla[] }> {
+    const businessId = await this.negocioId();
+    if (!businessId) return { charlas: [] };
+    const [convs, deDuenos, plantillas] = await Promise.all([
+      this.prisma.conversation.findMany({
+        where: { businessId, customer: { whatsappId: { not: null } }, messages: { some: { channel: 'WHATSAPP' } } },
+        orderBy: { updatedAt: 'desc' },
+        take: 80,
+        select: {
+          customer: { select: { firstName: true, lastName: true, whatsappId: true } },
+          messages: { where: { channel: 'WHATSAPP' }, orderBy: { createdAt: 'desc' }, take: 1, select: { text: true, createdAt: true, sender: true } },
+        },
+      }),
+      this.prisma.whatsappOwnerMessage.findMany({
+        where: { canalId: businessId },
+        orderBy: { createdAt: 'desc' },
+        take: 400,
+        select: { texto: true, direction: true, createdAt: true, numero: { select: { waId: true, nombre: true } }, business: { select: { name: true } } },
+      }),
+      this.prisma.whatsappPlantillaEnviada.findMany({
+        where: { businessId },
+        orderBy: { createdAt: 'desc' },
+        take: 400,
+        select: { waId: true, plantilla: true, texto: true, estado: true, createdAt: true },
+      }),
+    ]);
+    const porNumero = new Map<string, ResumenDeCharla>();
+    const sumar = (r: ResumenDeCharla) => {
+      const ya = porNumero.get(r.waId);
+      if (!ya) return void porNumero.set(r.waId, r);
+      if (!ya.nombre && r.nombre) ya.nombre = r.nombre;
+      if (r.tienda && !ya.tienda) ya.tienda = r.tienda;
+      if (new Date(r.fecha) > new Date(ya.fecha)) Object.assign(ya, { fecha: r.fecha, ultimo: r.ultimo, deNosotros: r.deNosotros });
+    };
+    for (const c of convs) {
+      const m = c.messages[0];
+      const waId = soloDigitos(c.customer.whatsappId ?? '');
+      if (!m || !waId) continue;
+      const nombre = [c.customer.firstName, c.customer.lastName].filter(Boolean).join(' ').trim() || null;
+      sumar({ waId, nombre, tienda: null, ultimo: m.text, fecha: m.createdAt.toISOString(), deNosotros: m.sender !== 'CUSTOMER' });
+    }
+    for (const m of deDuenos) {
+      sumar({ waId: m.numero.waId, nombre: m.numero.nombre, tienda: m.business.name, ultimo: m.texto, fecha: m.createdAt.toISOString(), deNosotros: m.direction === 'OUT' });
+    }
+    for (const p of plantillas) {
+      sumar({ waId: p.waId, nombre: null, tienda: null, ultimo: `[${p.plantilla}] ${p.texto}`.trim(), fecha: p.createdAt.toISOString(), deNosotros: true });
+    }
+    const charlas = [...porNumero.values()].sort((x, y) => y.fecha.localeCompare(x.fecha)).slice(0, 100);
+    return { charlas: charlas.map((c) => ({ ...c, ultimo: c.ultimo.slice(0, 140) })) };
+  }
+
+  async charla(waIdCrudo: string): Promise<{ waId: string; mensajes: MensajeDeBandeja[] }> {
+    const waId = soloDigitos(waIdCrudo);
+    const businessId = await this.negocioId();
+    if (!businessId || waId.length < 8) return { waId, mensajes: [] };
+    const [deChat, deDuenos, plantillas] = await Promise.all([
+      this.prisma.message.findMany({
+        where: { channel: 'WHATSAPP', conversation: { businessId, customer: { whatsappId: waId } } },
+        orderBy: { createdAt: 'desc' },
+        take: 200,
+        select: { id: true, text: true, sender: true, createdAt: true, deliveryStatus: true, viaOrbi: true },
+      }),
+      this.prisma.whatsappOwnerMessage.findMany({
+        where: { canalId: businessId, numero: { waId } },
+        orderBy: { createdAt: 'desc' },
+        take: 200,
+        select: { id: true, texto: true, direction: true, createdAt: true, business: { select: { name: true } } },
+      }),
+      this.prisma.whatsappPlantillaEnviada.findMany({
+        where: { businessId, waId },
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+        select: { id: true, plantilla: true, texto: true, estado: true, error: true, createdAt: true },
+      }),
+    ]);
+    const mensajes: MensajeDeBandeja[] = [
+      ...deChat.map((m) => ({ id: m.id, fecha: m.createdAt.toISOString(), deNosotros: m.sender !== 'CUSTOMER', texto: m.text, origen: 'chat' as const, estado: m.deliveryStatus, porOrbi: m.viaOrbi })),
+      ...deDuenos.map((m) => ({ id: m.id, fecha: m.createdAt.toISOString(), deNosotros: m.direction === 'OUT', texto: m.texto, origen: 'dueno' as const, tienda: m.business.name, porOrbi: m.direction === 'OUT' })),
+      ...plantillas.map((p) => ({ id: p.id, fecha: p.createdAt.toISOString(), deNosotros: true, texto: p.texto, origen: 'plantilla' as const, plantilla: p.plantilla, estado: p.estado, error: p.error })),
+    ].sort((x, y) => x.fecha.localeCompare(y.fecha));
+    return { waId, mensajes: mensajes.slice(-300) };
+  }
+
   async reactivar(conversationId: string) {
     const businessId = await this.negocioId();
     if (!businessId) throw new UnprocessableEntityException('No se encontró el negocio de la empresa');

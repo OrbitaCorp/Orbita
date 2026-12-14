@@ -98,8 +98,11 @@ describe('Rol MARKETING — acceso por lista cerrada', () => {
     // Las respuestas automáticas de la cuenta de la empresa (bot de ventas): mismo criterio que la bandeja.
     expect(aparte.filter((n) => n.startsWith('InstagramVentasController.')).length).toBe(rutasDe(InstagramVentasController).length);
     // El WhatsApp de la empresa (conexión y Orbi atendiendo a los clientes), igual que Instagram. La lista de socios, que da
-    // acceso a los datos internos (cobros incluidos), solo la cambia un superadmin: lo controla el servicio.
-    expect(aparte.filter((n) => n.startsWith('WhatsappVentasController.')).length).toBe(rutasDe(WhatsappVentasController).length);
+    // acceso a los datos internos (cobros incluidos), solo la cambia un superadmin: lo controla el servicio. La bandeja
+    // (tiene las charlas de los socios) y el aviso a los dueños (manda mensajes pagos a todos) son solo del superadmin.
+    const soloSuperadmin = ['bandeja', 'charla', 'estadoDelAviso', 'pedirPlantillaDelAviso', 'enviarAviso'];
+    expect(aparte.filter((n) => n.startsWith('WhatsappVentasController.')).length).toBe(rutasDe(WhatsappVentasController).length - soloSuperadmin.length);
+    for (const m of soloSuperadmin) expect(aparte).not.toContain(`WhatsappVentasController.${m}`);
   });
 
   it('nunca le abre lo que toca plata, accesos o cuentas de la empresa', () => {

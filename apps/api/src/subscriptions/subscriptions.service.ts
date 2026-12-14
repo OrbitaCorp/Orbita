@@ -1321,11 +1321,14 @@ export class SubscriptionsService implements OnModuleInit {
   private async pruebaDelToken(token: string) {
     const businessId = this.negocioDelToken(token);
     const sub = businessId ? await this.prisma.subscription.findUnique({ where: { businessId } }) : null;
-    // Solo las pruebas gratis: una cortesía común o un plan pago se manejan desde el panel.
-    if (!businessId || !sub?.esPrueba) throw new NotFoundException('Este link no es válido. Escribinos y te mandamos uno nuevo.');
-    const pagado = sub.origin === 'PAID' && sub.planActive && !!sub.mpPreapprovalId;
-    // Misma ventana que el botón del panel (activatePlan): los últimos días de la prueba o ya vencida.
-    const desde = new Date(sub.currentPeriodEnd.getTime() - CORTESIA_VENTANA_PAGO_DIAS * 86_400_000);
+    // Desde el 14/12 sirve para cualquier tienda, no solo las pruebas gratis: un dueño que no se acuerda cómo entrar al
+    // panel paga igual (el link se lo da Orbi por WhatsApp o el superadmin). Lo único que deja hacer sigue siendo elegir
+    // el plan y pedir el link de Mercado Pago de ESE negocio.
+    if (!businessId || !sub) throw new NotFoundException('Este link no es válido. Escribinos y te mandamos uno nuevo.');
+    const pagado = sub.origin === 'PAID' && sub.planActive && !!sub.mpPreapprovalId && sub.status === 'ACTIVE';
+    // Misma regla que activatePlan: una cortesía (la prueba lo es) se paga desde los últimos días; lo demás, ya vencido.
+    const ventana = sub.origin === 'COMP' ? CORTESIA_VENTANA_PAGO_DIAS * 86_400_000 : 0;
+    const desde = new Date(sub.currentPeriodEnd.getTime() - ventana);
     return { businessId, sub, pagado, desde, puedeActivar: !pagado && Date.now() >= desde.getTime() };
   }
 
@@ -1350,7 +1353,8 @@ export class SubscriptionsService implements OnModuleInit {
       pausada: sub.status === 'SUSPENDED',
       vence: sub.currentPeriodEnd,
       hasta: new Date(sub.currentPeriodEnd.getTime() + sub.gracePeriodDays * 86_400_000),
-      link: this.urlParaActivar({ businessId, esPrueba }, business.subdomain),
+      // El link sin sesión para todas: el del panel pide entrar, y es justo lo que a algunos no les sale.
+      link: this.linkDeActivacion(businessId),
     };
   }
 
@@ -1378,6 +1382,7 @@ export class SubscriptionsService implements OnModuleInit {
     return {
       negocio: business?.name ?? '',
       subdominio: business?.subdomain ?? null,
+      esPrueba: sub.esPrueba,
       vence: sub.currentPeriodEnd.toISOString(),
       pausada: sub.status === 'SUSPENDED',
       activo: pagado,

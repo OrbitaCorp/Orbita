@@ -690,7 +690,7 @@ export class AltaWhatsappService {
     const elegida = opciones.find((p) => p.esPrueba) ?? opciones[0];
     if (!elegida) return null;
     if (elegida.alDia) return T.planYaActivo(elegida.nombre, elegida.link);
-    if (!elegida.esPrueba) return noPaga ? null : T.pagoDesdeElPanel(elegida.nombre, elegida.link);
+    if (!elegida.esPrueba) return noPaga ? null : T.linkDePagoDelPlan(elegida.nombre, elegida.link);
     return noPaga ? T.noPaga(elegida.nombre, elegida.hasta, elegida.pausada) : T.linkDePago(elegida.nombre, elegida.link);
   }
 

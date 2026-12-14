@@ -121,9 +121,9 @@ export const linkDePago = (nombre: string, link: string) =>
   `Para activar el plan de *${nombre}* abrí este link: elegís Base o Avanzado y pagás con Mercado Pago. ${link}`;
 export const planYaActivo = (nombre: string, link: string) =>
   `El plan de *${nombre}* ya está activo: no tenés que pagar nada más por ahora. Si querés cambiarlo, es desde tu panel, en Configuración → Suscripción: ${link}`;
-/** Una tienda que no es una prueba gratis (se creó desde la web): su pago se maneja desde el panel. */
-export const pagoDesdeElPanel = (nombre: string, link: string) =>
-  `El plan de *${nombre}* lo manejás desde tu panel, en Configuración → Suscripción: ${link}`;
+/** Una tienda que no es una prueba gratis (se creó desde la web): el mismo link sin sesión, sin hablar de "activar". */
+export const linkDePagoDelPlan = (nombre: string, link: string) =>
+  `Para pagar el plan de *${nombre}* abrí este link: elegís Base o Avanzado y pagás con Mercado Pago, sin entrar al panel. ${link}`;
 /** Contestó "No quiero pagar" al aviso del día que se terminó la prueba. */
 export const noPaga = (nombre: string, hasta: Date, pausada: boolean) =>
   [

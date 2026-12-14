@@ -7,5 +7,7 @@ import { SupportService } from './support.service';
 @Module({
   controllers: [SupportController, SupportAdminController],
   providers: [SupportService],
+  // El asistente del dueño por WhatsApp carga ahí lo que reporta (SupportService.desdeWhatsapp).
+  exports: [SupportService],
 })
 export class SupportModule {}

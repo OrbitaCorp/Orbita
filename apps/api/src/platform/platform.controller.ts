@@ -241,6 +241,14 @@ export class PlatformController {
     return this.negociosAlquileres.crear(req.user.adminId, dto);
   }
 
+  // El link para pagar el plan sin iniciar sesión (/activar/{token}): para pasárselo a un dueño que no se acuerda cómo
+  // entrar al panel. Solo deja elegir el plan y pagar en Mercado Pago, pero igual es del superadmin.
+  @Get('subscriptions/:businessId/link-de-pago')
+  @SoloSuperadmin()
+  linkDePago(@Param('businessId') businessId: string) {
+    return this.platformService.linkDePago(businessId);
+  }
+
   @Post('subscriptions/:businessId/grant-comp')
   @SoloSuperadmin()
   grantComp(

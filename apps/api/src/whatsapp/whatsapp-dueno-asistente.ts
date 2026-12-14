@@ -18,6 +18,8 @@ import {
   type BorradorProducto,
 } from './whatsapp-dueno-borrador';
 import { HerramientasDelDueno } from './whatsapp-dueno-tools';
+import { gracias, tipoDeFeedback } from './whatsapp-dueno-feedback';
+import { SupportService } from '../support/support.service';
 import { MENSAJE_CUPO_AGOTADO, MENSAJE_FALLA_TECNICA, MENSAJE_SIN_ENTENDER } from './whatsapp-dueno-prompt';
 import { turnoDelDueno, type ResultadoDelTurno } from './whatsapp-dueno-turno';
 
@@ -89,6 +91,7 @@ export class WhatsappAsistenteDelDuenoService {
     @Optional() private readonly orbi?: OrbiParaElDuenoService,
     @Optional() private readonly ruteo?: WhatsappRuteoService,
     @Optional() private readonly cuota?: CuotaService,
+    @Optional() private readonly soporte?: SupportService,
   ) {}
 
   /** Llamado por el webhook con lo que escribieron los números vinculados. Nunca tira: el webhook tiene que contestar 200. */
@@ -232,6 +235,19 @@ export class WhatsappAsistenteDelDuenoService {
     }
     // Por el número de Órbita, pagar el plan y el acceso al panel los resuelve la empresa (alta por WhatsApp).
     if (await this.atenderAtajo(c, ultimo, texto)) return;
+    // Un error o una idea sobre Órbita: queda en Soporte del superadmin y se avisa por mail. Una sugerencia termina acá;
+    // un error sigue a Orbi, que a lo mejor lo resuelve en el momento ("no me deja cargar" puede ser un dato que falta).
+    const feedback = tipoDeFeedback(texto);
+    if (feedback && this.soporte) {
+      const numero = await this.soporte.desdeWhatsapp(c.businessId, c.numero.waId, texto, feedback).catch((e) => {
+        this.logger.warn(`No se pudo anotar el reporte de ${c.businessId}: ${e instanceof Error ? e.message : e}`);
+        return null;
+      });
+      if (numero) {
+        await this.contestar(c, gracias(feedback, numero));
+        if (feedback === 'sugerencia') return;
+      }
+    }
     if (ultimo.externalId) await this.whatsapp.mostrarEscribiendo(c.canalId, ultimo.externalId);
     const historial = await this.historial(c.businessId, c.numero.id);
     while (historial.length > 0 && historial[historial.length - 1].role === 'user') historial.pop(); // lo de ahora va en `mensaje`
@@ -509,14 +525,14 @@ export class WhatsappAsistenteDelDuenoService {
     // El archivo NO se baja acá: se guarda su id de Meta y se baja recién al leerlo (vale días; su dirección, minutos).
     const adjuntos = url ? [{ tipo: 'image', url }] : m.documento ? [{ tipo: 'documento', mediaId: m.documento.mediaId, nombre: m.documento.nombre }] : null;
     const fila = await this.prisma.whatsappOwnerMessage.create({
-      data: { businessId, ownerNumberId: numero.id, externalId: m.messageId, direction: 'IN', tipo: m.tipo, texto, opcionId: m.opcionId ?? null, adjuntos: adjuntos ?? Prisma.DbNull },
+      data: { businessId, canalId, ownerNumberId: numero.id, externalId: m.messageId, direction: 'IN', tipo: m.tipo, texto, opcionId: m.opcionId ?? null, adjuntos: adjuntos ?? Prisma.DbNull },
     });
     return { id: fila.id, externalId: fila.externalId, tipo: m.tipo, texto, opcionId: m.opcionId ?? null, adjuntos: fila.adjuntos, createdAt: fila.createdAt };
   }
 
   private async guardarSaliente(c: Charla, texto: string, externalId: string | null, opcionId?: string | null): Promise<void> {
     await this.prisma.whatsappOwnerMessage.create({
-      data: { businessId: c.businessId, ownerNumberId: c.numero.id, externalId, direction: 'OUT', tipo: 'text', texto, opcionId: opcionId ?? null, procesadoAt: new Date() },
+      data: { businessId: c.businessId, canalId: c.canalId, ownerNumberId: c.numero.id, externalId, direction: 'OUT', tipo: 'text', texto, opcionId: opcionId ?? null, procesadoAt: new Date() },
     });
   }
 

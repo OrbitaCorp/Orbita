@@ -220,6 +220,7 @@ function Detalle({ businessId }: { businessId: string }) {
                 </div>
               </div>
             )}
+            <LinkDePago businessId={d.id} />
           </div>
         ) : (
           <Empty text="Este negocio todavía no tiene ninguna suscripción." />
@@ -635,5 +636,53 @@ function SuspendModal({ businessName, onCancel, onConfirm }: { businessName: str
         </button>
       </div>
     </ModalShell>
+  )
+}
+
+// El link para que el dueño pague el plan sin iniciar sesión (lo mismo que le da Orbi por WhatsApp si escribe "quiero
+// pagar"). Sirve cuando no se acuerda cómo entrar al panel: se copia y se le manda.
+function LinkDePago({ businessId }: { businessId: string }) {
+  const [link, setLink] = useState<string | null>(null)
+  const [estado, setEstado] = useState<'nada' | 'cargando' | 'copiado' | 'error'>('nada')
+  const [error, setError] = useState('')
+
+  async function copiar() {
+    setEstado('cargando')
+    try {
+      const l = link ?? (await platformApi.linkDePago(businessId)).link
+      setLink(l)
+      try {
+        await navigator.clipboard.writeText(l)
+        setEstado('copiado')
+      } catch {
+        setEstado('nada') // sin permiso para el portapapeles: queda a la vista para copiarlo a mano
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'No se pudo generar el link')
+      setEstado('error')
+    }
+  }
+
+  return (
+    <div style={{ borderTop: '1px solid var(--color-border)', paddingTop: 12 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+        <button onClick={copiar} disabled={estado === 'cargando'} className="ds-hover" style={btnGhostSm}>
+          {estado === 'cargando' ? 'Generando…' : 'Copiar link de pago'}
+        </button>
+        <span style={{ fontSize: 12.5, color: 'var(--color-muted)' }}>
+          {estado === 'copiado' ? 'Copiado. Mandáselo al dueño: paga sin entrar al panel.' : 'Para el dueño que no puede entrar al panel.'}
+        </span>
+      </div>
+      {link && (
+        <input
+          readOnly
+          value={link}
+          onFocus={(e) => e.currentTarget.select()}
+          aria-label="Link de pago"
+          style={{ marginTop: 8, width: '100%', fontSize: 12.5, padding: '6px 8px', borderRadius: 8, border: '1px solid var(--color-border)', background: 'var(--color-surface)', color: 'var(--color-text)', fontFamily: '"Geist Mono", monospace' }}
+        />
+      )}
+      {estado === 'error' && <p role="alert" style={{ margin: '8px 0 0', fontSize: 12.5, color: 'var(--color-error)' }}>{error}</p>}
+    </div>
   )
 }

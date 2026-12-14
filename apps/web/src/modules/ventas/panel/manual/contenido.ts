@@ -222,6 +222,7 @@ export const CAPITULOS: Capitulo[] = [
                     { label: 'Importar muchos productos', texto: 'Le mandás el Excel de la plantilla de Productos → Importar (o un .csv), o pegás las filas copiadas de la planilla. Te muestra cuántos productos leyó y los errores, y los crea al tocar [[Importar]]. Hasta 300 por vez.' },
                 ] },
                 { tipo: 'parrafo', texto: 'Orbi actúa con los permisos de quien generó el código (desde el celular de la tienda, con los del propietario): si a ese usuario le falta un permiso (por ejemplo, gestionar descuentos), por WhatsApp tampoco lo puede hacer. Si tenés más de una tienda vinculada al mismo número, escribí "cambiar de tienda" para elegir cuál manejás. Lo que no se puede por WhatsApp (el diseño de la tienda, el equipo, los cobros) te lo dice y te indica en qué parte del panel se hace.' },
+                { tipo: 'parrafo', texto: 'Por ese mismo chat podés pagar el plan: escribí "quiero pagar" y Orbi te manda un link para elegir Base o Avanzado y pagar con Mercado Pago, sin entrar al panel. Y si encontrás un error o tenés una idea para mejorar Órbita, contáselo a Orbi ahí mismo: queda anotado para el equipo de Órbita con un número de consulta.' },
             ],
         },
         {

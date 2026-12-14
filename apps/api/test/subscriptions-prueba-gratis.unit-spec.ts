@@ -194,9 +194,21 @@ describe('link para activar la prueba sin iniciar sesión', () => {
     }
   });
 
-  it('solo para pruebas gratis: una cortesía común se maneja desde el panel', async () => {
+  it('desde el 14/12 sirve para cualquier tienda: un plan pago vencido se paga sin entrar al panel', async () => {
     const { service, prisma } = armar();
     prisma.subscription.findUnique.mockResolvedValue(prueba({ esPrueba: false }));
+    await expect(service.activacionDePrueba(tokenDe(service))).resolves.toMatchObject({ esPrueba: false, activo: false });
+    // Pago pero con el cobro caído (PAST_DUE) y el período vencido: puede volver a pagar.
+    prisma.subscription.findUnique.mockResolvedValue(prueba({ esPrueba: false, origin: 'PAID', mpPreapprovalId: 'PRE-1', status: 'PAST_DUE', currentPeriodEnd: new Date(Date.now() - 86_400_000) }));
+    await expect(service.activacionDePrueba(tokenDe(service))).resolves.toMatchObject({ activo: false, puedeActivar: true });
+    // Pago con el período en curso (sin la ventana de una cortesía): todavía no hay nada que pagar.
+    prisma.subscription.findUnique.mockResolvedValue(prueba({ esPrueba: false, origin: 'PAID', planActive: false, currentPeriodEnd: new Date(Date.now() + 5 * 86_400_000) }));
+    await expect(service.activacionDePrueba(tokenDe(service))).resolves.toMatchObject({ activo: false, puedeActivar: false });
+  });
+
+  it('una tienda inexistente o sin suscripción: el link no vale', async () => {
+    const { service, prisma } = armar();
+    prisma.subscription.findUnique.mockResolvedValue(null);
     await expect(service.activacionDePrueba(tokenDe(service))).rejects.toThrow('no es válido');
   });
 
@@ -235,7 +247,7 @@ describe('link para activar la prueba sin iniciar sesión', () => {
 });
 
 describe('cómo paga cada negocio (lo contesta Orbi por WhatsApp)', () => {
-  it('una prueba sin pagar lleva el link sin sesión; si ya pagó, o no es una prueba, va al panel', async () => {
+  it('todas llevan el link sin sesión (desde el 14/12 también las tiendas de la web); si ya pagó, figura al día', async () => {
     const { service, prisma } = armar();
     const vence = new Date('2027-01-02T12:00:00Z');
     prisma.subscription.findUnique.mockResolvedValue(prueba({ currentPeriodEnd: vence, gracePeriodDays: 7 }));
@@ -246,6 +258,6 @@ describe('cómo paga cada negocio (lo contesta Orbi por WhatsApp)', () => {
     prisma.subscription.findUnique.mockResolvedValue(prueba({ origin: 'PAID', mpPreapprovalId: 'pre-1', gracePeriodDays: 7 }));
     const pagada = await service.comoPagar('b1');
     expect(pagada).toMatchObject({ esPrueba: false, alDia: true });
-    expect(pagada?.link).toContain('/admin/ventas/configuracion');
+    expect(pagada?.link).toContain('https://orbita.site/activar/');
   });
 });

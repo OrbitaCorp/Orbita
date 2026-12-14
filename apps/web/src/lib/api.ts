@@ -916,6 +916,8 @@ export function confirmPlanActivation(mpPreapprovalId: string) {
 export type ActivacionDePrueba = {
   negocio: string
   subdominio: string | null
+  // false: una tienda que no está en prueba (desde el 14/12 el link sirve para todas). Ausente con una API anterior.
+  esPrueba?: boolean
   vence: string
   pausada: boolean
   activo: boolean

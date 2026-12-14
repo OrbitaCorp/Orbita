@@ -292,6 +292,9 @@ export function TabSoporte({ onCambio }: { currentAdminId: string; onCambio?: ()
                       {r.source === 'LANDING' && r.business && (
                         <div style={{ fontSize: 12, color: 'var(--color-muted)', marginTop: 2 }}>Formulario de la web</div>
                       )}
+                      {r.source === 'WHATSAPP' && (
+                        <div style={{ fontSize: 12, color: 'var(--color-muted)', marginTop: 2 }}>Por WhatsApp, con Orbi</div>
+                      )}
                     </div>,
                     <div key="s" style={{ minWidth: 240, maxWidth: 420 }}>
                       <div style={{ fontWeight: 600, color: 'var(--color-text)', marginBottom: 5 }}>{r.subject}</div>
@@ -688,6 +691,14 @@ function FichaConsulta({ data, onIrAlNegocio }: { data: AdminSupportDetail; onIr
   const enlace: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 5, color: 'var(--color-primary)', fontWeight: 600, textDecoration: 'none', minHeight: 24 }
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '14px 16px', background: 'var(--color-bg)', border: '1px solid var(--color-border)', borderRadius: 12 }}>
+      {data.source === 'WHATSAPP' && (
+        <div style={fila}>
+          <span style={etiqueta}>Origen</span>
+          <span style={{ color: 'var(--color-body)' }}>
+            Se lo contó a Orbi por el WhatsApp de Órbita{data.contactPhone ? ` desde el ${data.contactPhone}` : ''}. Tu respuesta le llega al mail del propietario.
+          </span>
+        </div>
+      )}
       {data.source === 'LANDING' && (
         <div style={fila}>
           <span style={etiqueta}>Origen</span>

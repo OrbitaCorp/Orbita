@@ -462,15 +462,17 @@ describe('Alta por WhatsApp: frenos', () => {
     expect(a.ultimo()).not.toContain('activar/');
   });
 
-  it('el dueño que maneja otra tienda: el botón paga la que creó por WhatsApp, y una tienda de la web va al panel', async () => {
+  it('el dueño que maneja otra tienda: el botón paga la que creó por WhatsApp, y una tienda de la web recibe su link sin sesión', async () => {
     const a = armar();
     await hastaTerminos(a);
     await a.escribe('Acepto', BOTON.ACEPTO);
-    const deLaWeb = { nombre: 'Otra', esPrueba: false, alDia: false, pausada: false, vence: a.vence, hasta: a.vence, link: 'https://otra.orbita.site/admin' };
+    const deLaWeb = { nombre: 'Otra', esPrueba: false, alDia: false, pausada: false, vence: a.vence, hasta: a.vence, link: 'https://orbita.site/activar/tok-otra' };
     const dePrueba = { ...deLaWeb, nombre: 'Ropa Lucía', esPrueba: true, link: 'https://orbita.site/activar/tok-tienda-1' };
     a.suscripciones.comoPagar.mockImplementation(async (id: string) => (id === 'tienda-1' ? dePrueba : deLaWeb) as never);
     expect((await a.svc.atajoDelDueno(EMPRESA, 'otra', NUMERO, { texto: 'Quiero pagar' }))?.[0]).toContain('activar/tok-tienda-1');
-    expect((await a.svc.atajoDelDueno(EMPRESA, 'otra', '5491100000000', { texto: '¿cómo hago para pagar?' }))?.[0]).toContain('https://otra.orbita.site/admin');
+    const web = (await a.svc.atajoDelDueno(EMPRESA, 'otra', '5491100000000', { texto: '¿cómo hago para pagar?' }))?.[0];
+    expect(web).toContain('activar/tok-otra');
+    expect(web).toContain('sin entrar al panel');
     expect(await a.svc.atajoDelDueno(EMPRESA, 'otra', '5491100000000', { texto: 'qué pedidos están pendientes de pago' })).toBeNull();
   });
 

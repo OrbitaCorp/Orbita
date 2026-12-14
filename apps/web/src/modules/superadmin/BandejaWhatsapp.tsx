@@ -1,0 +1,143 @@
+import { useCallback, useEffect, useState } from 'react'
+import { RefreshCw } from 'lucide-react'
+import { platformApi, PlatformApiError, type WaCharlaResumen, type WaMensajeBandeja } from '@/lib/platform/api'
+import { Card, Loader, ErrorBox, btnGhostSm } from './ui'
+
+// Marketing → WhatsApp → Bandeja: todo lo que pasó por el número de la empresa, de solo lectura (pedido de Mateo, 14/12).
+// Con coexistencia, lo que manda la API (los reportes semanales, los avisos, Orbi hablando con los dueños) no aparece en
+// la app del celular: acá sí. Clientes, altas y socios vienen de la bandeja común; los dueños, de su chat con Orbi; las
+// plantillas, del registro de envíos con el estado que avisa Meta. Se contesta desde el celular, no desde acá.
+
+const hora = (iso: string) => new Date(iso).toLocaleString('es-AR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+
+const ESTADO: Record<string, string> = { sent: 'Enviado', delivered: 'Entregado', read: 'Leído', failed: 'No se entregó' }
+
+const NOMBRE_PLANTILLA: Record<string, string> = {
+  orbita_reporte_semanal: 'Reporte semanal',
+  orbita_prueba_vencida: 'Aviso de prueba vencida',
+}
+
+function etiquetaPlantilla(nombre?: string): string {
+  if (!nombre) return 'Plantilla'
+  return NOMBRE_PLANTILLA[nombre] ?? nombre.replace(/_/g, ' ')
+}
+
+export function BandejaWhatsapp() {
+  const [charlas, setCharlas] = useState<WaCharlaResumen[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [abierta, setAbierta] = useState<string | null>(null)
+  const [mensajes, setMensajes] = useState<WaMensajeBandeja[] | null>(null)
+  const [errorCharla, setErrorCharla] = useState<string | null>(null)
+
+  const cargar = useCallback(() => {
+    setError(null)
+    platformApi.waBandeja()
+      .then((r) => setCharlas(r.charlas))
+      .catch((e) => setError(e instanceof PlatformApiError ? e.message : 'No se pudo cargar la bandeja'))
+  }, [])
+
+  useEffect(() => { cargar() }, [cargar])
+
+  useEffect(() => {
+    if (!abierta) return
+    setMensajes(null)
+    setErrorCharla(null)
+    platformApi.waCharla(abierta)
+      .then((r) => setMensajes(r.mensajes))
+      .catch((e) => setErrorCharla(e instanceof PlatformApiError ? e.message : 'No se pudo abrir la charla'))
+  }, [abierta])
+
+  const seleccionada = charlas?.find((c) => c.waId === abierta) ?? null
+
+  return (
+    <Card
+      title="Bandeja"
+      subtitle="Todo lo que pasó por el número, también lo que manda la API (reportes, avisos, Orbi con los dueños), que no aparece en el celular. Se contesta desde la app."
+      action={<button type="button" onClick={() => { cargar(); if (abierta) { const a = abierta; setAbierta(null); setTimeout(() => setAbierta(a), 0) } }} className="ds-hover" style={btnGhostSm} aria-label="Actualizar la bandeja"><RefreshCw size={14} aria-hidden /> Actualizar</button>}
+      noPad
+    >
+      <style>{CSS}</style>
+      {error && <div style={{ padding: 16 }}><ErrorBox msg={error} /></div>}
+      {!charlas && !error && <div style={{ padding: 20 }}><Loader /></div>}
+      {charlas && charlas.length === 0 && <div style={{ padding: '4px 20px 20px', fontSize: 13, color: 'var(--color-muted)' }}>Todavía no hay mensajes.</div>}
+      {charlas && charlas.length > 0 && (
+        <div className="bwa">
+          <div className="bwa-lista" role="list" aria-label="Charlas">
+            {charlas.map((c) => (
+              <button
+                key={c.waId}
+                type="button"
+                role="listitem"
+                onClick={() => setAbierta(c.waId)}
+                aria-current={abierta === c.waId ? 'true' : undefined}
+                className="bwa-item"
+              >
+                <span className="bwa-fila">
+                  <b>{c.nombre || `+${c.waId}`}</b>
+                  <span className="bwa-hora">{hora(c.fecha)}</span>
+                </span>
+                {(c.tienda || c.nombre) && <span className="bwa-sub">{c.tienda ? `Dueño de ${c.tienda}` : `+${c.waId}`}</span>}
+                <span className="bwa-ultimo">{c.deNosotros ? 'Vos: ' : ''}{c.ultimo || '…'}</span>
+              </button>
+            ))}
+          </div>
+          <div className="bwa-hilo" aria-live="polite">
+            {!abierta && <p className="bwa-vacio">Elegí una charla para verla.</p>}
+            {abierta && (
+              <>
+                <div className="bwa-cabecera">
+                  <b>{seleccionada?.nombre || `+${abierta}`}</b>
+                  <span>+{abierta}{seleccionada?.tienda ? ` · ${seleccionada.tienda}` : ''}</span>
+                </div>
+                {errorCharla && <ErrorBox msg={errorCharla} />}
+                {!mensajes && !errorCharla && <Loader />}
+                {mensajes && mensajes.length === 0 && <p className="bwa-vacio">Sin mensajes.</p>}
+                {mensajes && mensajes.map((m) => (
+                  <div key={`${m.origen}-${m.id}`} className={`bwa-msj${m.deNosotros ? ' bwa-nuestro' : ''}`}>
+                    {m.origen === 'plantilla' && <span className="bwa-meta">{etiquetaPlantilla(m.plantilla)} · plantilla de la API</span>}
+                    {m.origen === 'dueno' && m.tienda && <span className="bwa-meta">{m.deNosotros ? 'Orbi' : 'Dueño'} · {m.tienda}</span>}
+                    {m.origen === 'chat' && m.deNosotros && <span className="bwa-meta">{m.porOrbi ? 'Orbi' : 'Equipo'}</span>}
+                    <span className="bwa-texto">{m.texto || '[sin texto]'}</span>
+                    <span className="bwa-pie">
+                      {hora(m.fecha)}
+                      {m.deNosotros && m.estado ? ` · ${ESTADO[m.estado] ?? m.estado}` : ''}
+                      {m.error ? ` · ${m.error}` : ''}
+                    </span>
+                  </div>
+                ))}
+              </>
+            )}
+          </div>
+        </div>
+      )}
+    </Card>
+  )
+}
+
+const CSS = `
+.bwa { display: grid; grid-template-columns: minmax(240px, 320px) minmax(0, 1fr); border-top: 1px solid var(--color-border); min-height: 420px; }
+.bwa-lista { border-right: 1px solid var(--color-border); max-height: 560px; overflow-y: auto; }
+.bwa-item { display: flex; flex-direction: column; gap: 2px; width: 100%; text-align: left; padding: 11px 16px; border: none; border-bottom: 1px solid var(--color-border); background: none; cursor: pointer; font: inherit; color: var(--color-text); min-height: 44px; transition: background 150ms; }
+.bwa-item:hover { background: var(--color-surface); }
+.bwa-item[aria-current="true"] { background: var(--color-surface); box-shadow: inset 2px 0 0 var(--color-primary); }
+.bwa-item:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
+.bwa-fila { display: flex; justify-content: space-between; gap: 8px; font-size: 13.5px; }
+.bwa-fila b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bwa-hora { font-size: 12px; color: var(--color-muted); white-space: nowrap; }
+.bwa-sub { font-size: 12px; color: var(--color-muted); }
+.bwa-ultimo { font-size: 13px; color: var(--color-body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bwa-hilo { padding: 16px; display: flex; flex-direction: column; gap: 8px; max-height: 560px; overflow-y: auto; background: var(--color-surface); }
+.bwa-cabecera { display: flex; flex-direction: column; gap: 2px; padding-bottom: 10px; margin-bottom: 4px; border-bottom: 1px solid var(--color-border); font-size: 13.5px; color: var(--color-text); }
+.bwa-cabecera span { font-size: 12.5px; color: var(--color-muted); }
+.bwa-vacio { margin: auto; font-size: 13px; color: var(--color-muted); }
+.bwa-msj { align-self: flex-start; max-width: 78%; display: flex; flex-direction: column; gap: 3px; padding: 9px 12px; border-radius: 12px; background: var(--color-bg); border: 1px solid var(--color-border); }
+.bwa-nuestro { align-self: flex-end; }
+.bwa-meta { font-size: 11.5px; color: var(--color-muted); }
+.bwa-texto { font-size: 13.5px; color: var(--color-text); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; }
+.bwa-pie { font-size: 11.5px; color: var(--color-muted); align-self: flex-end; }
+@media (max-width: 760px) {
+  .bwa { grid-template-columns: 1fr; }
+  .bwa-lista { border-right: none; max-height: 280px; }
+}
+@media (prefers-reduced-motion: reduce) { .bwa-item { transition: none; } }
+`

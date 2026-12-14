@@ -5,10 +5,10 @@ import { activarPrueba, ApiError, getActivacionDePrueba, type ActivacionDePrueba
 import { fmtMoney } from '@/lib/utils'
 import { tenantUrl } from '@/lib/tenant'
 
-// Activar el plan de una prueba gratis sin iniciar sesión (docs/producto/ALTA-POR-WHATSAPP.md, Etapa 2).
+// Pagar el plan sin iniciar sesión (docs/producto/ALTA-POR-WHATSAPP.md, Etapa 2).
 //
-// Llegan acá los dueños que crearon su tienda por WhatsApp: desde los mails de vencimiento de la prueba y desde Orbi
-// cuando escriben "quiero pagar". Quizás nunca eligieron su contraseña, por eso no se pide sesión: el token de la URL
+// Llegan acá los dueños que crearon su tienda por WhatsApp (mails de vencimiento de la prueba), y desde el 14/12 cualquier
+// dueño: Orbi da este link por WhatsApp si escribe "quiero pagar", y el superadmin lo copia de la ficha del negocio. Quizás nunca eligieron su contraseña, por eso no se pide sesión: el token de la URL
 // es el id del negocio firmado por la API y solo deja elegir Base o Avanzado y pagar en Mercado Pago (que vuelve a
 // /onboarding/plan-activado, como el botón del panel).
 
@@ -104,9 +104,13 @@ export default function ActivarPruebaPage() {
               <p style={{ fontSize: 15, color: 'var(--color-body)', margin: '0 0 22px', lineHeight: 1.55 }}>
                 {datos.pausada
                   ? 'Tu tienda está en pausa, pero no se borró nada. Activá el plan y vuelve a estar online al instante.'
-                  : new Date(datos.vence).getTime() > Date.now()
-                    ? `Tu prueba gratis termina el ${fecha(datos.vence)}. Elegí tu plan para que la tienda siga online sin cortes.`
-                    : 'Tu prueba gratis terminó. Activá el plan para que la tienda siga online.'}
+                  : datos.esPrueba === false
+                    ? new Date(datos.vence).getTime() > Date.now()
+                      ? `Tu plan está cubierto hasta el ${fecha(datos.vence)}. Elegí cómo seguís.`
+                      : 'Tu plan venció. Pagalo para que la tienda siga online.'
+                    : new Date(datos.vence).getTime() > Date.now()
+                      ? `Tu prueba gratis termina el ${fecha(datos.vence)}. Elegí tu plan para que la tienda siga online sin cortes.`
+                      : 'Tu prueba gratis terminó. Activá el plan para que la tienda siga online.'}
               </p>
 
               <fieldset style={{ border: 'none', margin: '0 0 20px', padding: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -127,7 +131,7 @@ export default function ActivarPruebaPage() {
                         <span style={{ display: 'block', fontSize: 15, fontWeight: 600, color: 'var(--color-text)' }}>{p === 'base' ? 'Base' : 'Base + Avanzado'}</span>
                         <span style={{ display: 'block', fontSize: 15, color: 'var(--color-text)', marginTop: 2 }}>{precio.principal}</span>
                         {precio.detalle && <span style={{ display: 'block', fontSize: 13, color: 'var(--color-muted)', marginTop: 2, lineHeight: 1.45 }}>{precio.detalle}</span>}
-                        {p === 'avanzado' && <span style={{ display: 'block', fontSize: 13, color: 'var(--color-muted)', marginTop: 2, lineHeight: 1.45 }}>Es lo que tuviste durante la prueba.</span>}
+                        {p === 'avanzado' && datos.esPrueba !== false && <span style={{ display: 'block', fontSize: 13, color: 'var(--color-muted)', marginTop: 2, lineHeight: 1.45 }}>Es lo que tuviste durante la prueba.</span>}
                       </span>
                     </label>
                   )
@@ -145,7 +149,7 @@ export default function ActivarPruebaPage() {
                   </button>
                   {!datos.puedeActivar && (
                     <p style={{ fontSize: 13, color: 'var(--color-muted)', margin: '10px 0 0', lineHeight: 1.5 }}>
-                      El pago se habilita el {fecha(datos.desde)}, los últimos días de la prueba.
+                      {datos.esPrueba !== false ? `El pago se habilita el ${fecha(datos.desde)}, los últimos días de la prueba.` : `El pago se habilita el ${fecha(datos.desde)}, cuando termina el período que ya está cubierto.`}
                     </p>
                   )}
                 </>

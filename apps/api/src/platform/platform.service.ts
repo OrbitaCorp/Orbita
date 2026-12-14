@@ -682,6 +682,13 @@ export class PlatformService {
     return { ok: true, scheduledDeletionAt };
   }
 
+  /** El link sin sesión para pagar el plan de un negocio (ver SubscriptionsService.linkDeActivacion). */
+  async linkDePago(businessId: string): Promise<{ link: string }> {
+    const sub = await this.prisma.subscription.findUnique({ where: { businessId }, select: { id: true } });
+    if (!sub) throw new NotFoundException('Ese negocio no tiene suscripción');
+    return { link: this.subscriptions.linkDeActivacion(businessId) };
+  }
+
   async grantComp(adminId: string, businessId: string, dto: GrantCompDto) {
     const business = await this.prisma.business.findUnique({ where: { id: businessId } });
     if (!business) throw new NotFoundException('Negocio no encontrado');

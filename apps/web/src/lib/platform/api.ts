@@ -213,6 +213,21 @@ export type IgBotVentas = {
 }
 export type IgBotVentasInput = Omit<IgBotVentas, 'estadoMeta' | 'comentariosRecientes' | 'resumen' | 'prendidoConOtraCuenta' | 'cuentaConectada'>
 
+// Bandeja del WhatsApp de la empresa (WhatsappVentasService.bandeja / charla).
+export type WaCharlaResumen = { waId: string; nombre: string | null; tienda: string | null; ultimo: string; fecha: string; deNosotros: boolean }
+export type WaMensajeBandeja = {
+  id: string
+  fecha: string
+  deNosotros: boolean
+  texto: string
+  origen: 'chat' | 'dueno' | 'plantilla'
+  estado?: string | null
+  error?: string | null
+  plantilla?: string
+  tienda?: string
+  porOrbi?: boolean
+}
+
 // Superadmin → Marketing → WhatsApp: el número de la empresa y Orbi atendiéndolo (apps/api/src/marketing/whatsapp-ventas).
 export type WaSocio = { nombre: string; numero: string }
 export type WaCharlaDelEquipo = {
@@ -1182,7 +1197,7 @@ export interface AdminSupportRow {
   messagesCount: number
   // PANEL: Configuración → Soporte con sesión. LANDING: formulario público de
   // orbita.site, sin sesión.
-  source: 'PANEL' | 'LANDING'
+  source: 'PANEL' | 'LANDING' | 'WHATSAPP'
   // Si el email de quien escribe tiene cuenta de miembro en algún negocio.
   // Es el filtro "Con cuenta / Sin cuenta".
   hasAccount: boolean
@@ -1388,6 +1403,13 @@ export const platformApi = {
   igReactivarBot: (conversationId: string) => sendJSON<{ ok: true }>(`/platform/marketing/instagram/conversations/${conversationId}/bot`, 'POST'),
   waBot: () => getJSON<WaBotEmpresa | null>('/platform/marketing/whatsapp/bot'),
   waGuardarBot: (input: WaBotEmpresaInput) => sendJSON<WaBotEmpresa>('/platform/marketing/whatsapp/bot', 'PUT', input),
+  // Bandeja del número de la empresa (solo lectura, solo superadmin): charlas, dueños y plantillas que mandó la API.
+  waBandeja: () => getJSONConMensaje<{ charlas: WaCharlaResumen[] }>('/platform/marketing/whatsapp/bandeja'),
+  waCharla: (waId: string) => getJSONConMensaje<{ waId: string; mensajes: WaMensajeBandeja[] }>(`/platform/marketing/whatsapp/bandeja/${encodeURIComponent(waId)}`),
+  // Aviso único a los dueños ("tu tienda se maneja por WhatsApp"): estado, pedir la plantilla a Meta y enviarlo.
+  waAvisoDuenos: () => getJSONConMensaje<{ plantilla: string | null; motivo: string | null; destinatarios: number; yaEnviados: number; ejemplo: string }>('/platform/marketing/whatsapp/aviso-duenos'),
+  waAvisoPedirPlantilla: () => sendJSON<{ plantilla: string }>('/platform/marketing/whatsapp/aviso-duenos/plantilla', 'POST'),
+  waAvisoEnviar: () => sendJSON<{ enviados: number; fallaron: number; yaLoTenian: number }>('/platform/marketing/whatsapp/aviso-duenos/enviar', 'POST'),
   waReactivarBot: (conversationId: string) => sendJSON<{ ok: true }>(`/platform/marketing/whatsapp/conversations/${conversationId}/bot`, 'POST'),
   waConectar: (input: { code: string; phoneNumberId?: string; wabaId: string; businessId?: string }) =>
     sendJSON<{ connected: true; displayPhone: string | null; suscripta: boolean; coexistencia: boolean }>('/platform/marketing/whatsapp/embedded-signup', 'POST', input),
@@ -1485,6 +1507,8 @@ export const platformApi = {
   // Crea un negocio de Alquileres (oculto de buscadores, con cortesía y con la contraseña del dueño que se elige acá).
   createAlquileresBusiness: (input: { nombre: string; subdominio: string; rubro: string; duenoNombre: string; duenoEmail: string; contrasena: string }) =>
     sendJSON<{ business: { id: string; name: string; subdomain: string }; owner: { email: string } }>('/platform/businesses/alquileres', 'POST', input),
+  // El link para pagar el plan sin iniciar sesión (orbita.site/activar/…), para pasárselo al dueño por WhatsApp.
+  linkDePago: (businessId: string) => getJSONConMensaje<{ link: string }>(`/platform/subscriptions/${businessId}/link-de-pago`),
   grantComp: (businessId: string, input: GrantCompInput) => sendJSON<SubscriptionRow>(`/platform/subscriptions/${businessId}/grant-comp`, 'POST', input),
   // Extender o acortar una cortesía ya cedida (hasta hoy, no antes).
   updateComp: (businessId: string, input: { currentPeriodEnd: string; grantReason?: string }) =>

@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { platformApi, PlatformApiError, type WaBotEmpresa, type WaSocio } from '@/lib/platform/api'
 import { useConexionIntegrada } from '@/modules/ventas/panel/mensajes/whatsapp/useConexionIntegrada'
 import { Card, ConfirmModal, Loader, ErrorBox, btnGhostSm, btnPrimary, inputStyle } from './ui'
+import { BandejaWhatsapp } from './BandejaWhatsapp'
+import { AvisoDuenosWhatsapp } from './AvisoDuenosWhatsapp'
 
 // Marketing → WhatsApp: el número de WhatsApp de Órbita y Orbi atendiéndolo (apps/api/src/marketing/whatsapp-ventas).
 //
@@ -266,6 +268,10 @@ export function WhatsappEmpresa({ permitido, puedeEditarSocios }: { permitido: b
           )}
         </Card>
       )}
+
+      {/* La bandeja tiene las charlas de los socios (datos internos): solo superadmin, igual que la lista de socios. */}
+      {conectado && puedeEditarSocios && <BandejaWhatsapp />}
+      {conectado && puedeEditarSocios && <AvisoDuenosWhatsapp />}
 
       {conectado && (
         <Card title="Charlas en manos del equipo" subtitle="Orbi no contesta en estas hasta que lo vuelvas a poner. Se responden desde la app del celular.">

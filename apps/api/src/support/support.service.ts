@@ -109,6 +109,77 @@ export class SupportService {
     private readonly supabase: SupabaseService,
   ) {}
 
+  // ── Desde el WhatsApp de Órbita ───────────────────────────────────────────
+
+  /**
+   * Un dueño contó por WhatsApp un error o una sugerencia (lo detecta el asistente del dueño, ver
+   * whatsapp-dueno-feedback.ts). Entra a la misma bandeja de Soporte del superadmin, colgada del negocio y de su
+   * propietario (la respuesta del equipo le llega por mail, como cualquier consulta), y avisa por mail a la dirección
+   * (ALERTAS_PLATAFORMA_EMAIL, contacto@orbita-corp.com por defecto: pedido de Mateo, 14/12).
+   *
+   * Si ese negocio ya tiene una consulta de WhatsApp abierta de las últimas 2 horas, se suma al hilo en vez de abrir otra:
+   * quien cuenta un problema suele mandarlo en varios mensajes. Devuelve el número de la consulta, o null si no se pudo.
+   */
+  async desdeWhatsapp(businessId: string, waId: string, texto: string, tipo: 'error' | 'sugerencia', destino?: string): Promise<number | null> {
+    const cuerpo = texto.trim().slice(0, 4000);
+    if (!cuerpo) return null;
+    const [business, owner] = await Promise.all([
+      this.prisma.business.findUnique({ where: { id: businessId }, select: { name: true, subdomain: true } }),
+      this.prisma.member.findFirst({ where: { businessId, role: { name: 'owner' }, status: 'ACTIVE' }, orderBy: { createdAt: 'asc' }, select: { id: true, name: true, email: true } }),
+    ]);
+    if (!business) return null;
+    const ahora = new Date();
+    const abierta = await this.prisma.supportRequest.findFirst({
+      where: { businessId, source: 'WHATSAPP', status: { not: 'CLOSED' }, lastMessageAt: { gte: new Date(ahora.getTime() - 2 * 3_600_000) } },
+      orderBy: { lastMessageAt: 'desc' },
+      select: { id: true },
+    });
+    const req = abierta
+      ? await this.prisma.supportRequest.update({
+          where: { id: abierta.id },
+          data: { status: 'OPEN', lastMessageAt: ahora, messages: { create: { author: 'MEMBER', memberId: owner?.id ?? null, body: cuerpo, attachments: [] } } },
+          select: { id: true, number: true, subject: true, category: true, contactPhone: true, businessId: true, memberId: true },
+        })
+      : await this.prisma.supportRequest.create({
+          data: {
+            source: 'WHATSAPP',
+            businessId,
+            memberId: owner?.id ?? null,
+            hasAccount: true,
+            category: tipo === 'error' ? 'TECNICO' : 'OTRO',
+            subject: `${tipo === 'error' ? 'Error' : 'Sugerencia'} por WhatsApp: ${this.extracto(cuerpo).slice(0, 90)}`,
+            contactPhone: `+${waId.replace(/\D/g, '')}`,
+            lastMessageAt: ahora,
+            messages: { create: { author: 'MEMBER', memberId: owner?.id ?? null, body: cuerpo, attachments: [] } },
+          },
+          select: { id: true, number: true, subject: true, category: true, contactPhone: true, businessId: true, memberId: true },
+        });
+    const para = destino ?? process.env.ALERTAS_PLATAFORMA_EMAIL ?? 'contacto@orbita-corp.com';
+    try {
+      const ok = await this.mail.sendSupportRequest(
+        para,
+        {
+          number: req.number,
+          businessName: business.name,
+          businessSlug: business.subdomain,
+          memberName: owner?.name ?? 'El dueño',
+          memberEmail: owner?.email ?? '',
+          category: `${this.CATEGORY_LABEL[req.category]} (por WhatsApp)`,
+          subject: req.subject,
+          message: cuerpo,
+          contactPhone: req.contactPhone ?? undefined,
+          isReply: !!abierta,
+          adminUrl: this.urlDelSuperadmin(),
+        },
+        { businessId, memberId: owner?.id },
+      );
+      if (!ok) this.logger.warn(`El aviso de la consulta #${req.number} (WhatsApp) no salió (ver email_logs); quedó guardada`);
+    } catch (e) {
+      this.logger.error(`No se pudo avisar la consulta #${req.number} (WhatsApp, quedó guardada): ${e instanceof Error ? e.message : e}`);
+    }
+    return req.number;
+  }
+
   // ── Panel del negocio ─────────────────────────────────────────────────────
 
   async create(businessId: string, memberId: string, dto: SendSupportRequestDto): Promise<SupportRequestDetail> {
