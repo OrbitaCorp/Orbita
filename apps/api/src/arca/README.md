@@ -22,6 +22,10 @@ Cada negocio factura con **su** CUIT. Órbita firma con **un solo certificado** 
 - Una factura por pedido y una nota de crédito por factura (índices únicos parciales en la migración).
 - La clave privada no va al repo ni a los logs. Los logs nunca llevan token, sign ni clave.
 
+## Avisos
+
+Correo a `ALERTAS_PLATAFORMA_EMAIL` cuando un negocio carga un CUIT nuevo, y al dueño cuando se lo habilita.
+
 ## Lo que no hace todavía
 
 Notas de débito, logo en el PDF, emisión automática al pagar y reintento por cron (los pendientes se resuelven con «Reintentar» o en la siguiente emisión de la misma numeración).

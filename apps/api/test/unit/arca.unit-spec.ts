@@ -187,11 +187,52 @@ function baseFalsa() {
 function armar() {
   const arca = arcaFalso();
   const base = baseFalsa();
-  const service = new ArcaService(base.prisma as any, { registrar: async () => {} } as any);
+  const correos: { to: string; asunto: string; html: string }[] = [];
+  const mail = { sendCustomEmail: async (to: string, asunto: string, html: string) => !!correos.push({ to, asunto, html }) };
+  const service = new ArcaService(base.prisma as any, { registrar: async () => {} } as any, mail as any);
   service.transporte = arca.transporte;
   service.leerCredenciales = () => ({ entorno: 'homologacion', cuitRepresentante: '20000000001', cert: '', key: '' });
-  return { service, arca, ...base };
+  return { service, arca, correos, ...base };
 }
+
+describe('ARCA: avisos por correo', () => {
+  const datos = { cuit: '30712345671', condicionIva: 'MONOTRIBUTO' as const, puntoVenta: 2, razonSocial: 'Comercio <b>', domicilio: 'Calle 1' };
+
+  function conConfig(previa: any) {
+    const t = armar();
+    const prisma = t.prisma as any;
+    prisma.arcaConfig.findUnique = async () => previa;
+    prisma.arcaConfig.upsert = async ({ create }: any) => create;
+    prisma.arcaConfig.update = async () => ({});
+    prisma.business = { findUnique: async () => ({ name: 'Mi tienda' }) };
+    prisma.member = { findFirst: async () => ({ email: 'dueno@ejemplo.com' }) };
+    prisma.platformAdminLog = { create: async () => ({}) };
+    return t;
+  }
+
+  it('avisa a Órbita cuando aparece un CUIT nuevo, con lo que escribió el comercio escapado', async () => {
+    const { service, correos } = conConfig(null);
+    await service.guardarConfig('b1', 'm1', datos);
+    expect(correos).toHaveLength(1);
+    expect(correos[0].asunto).toBe('Mi tienda quiere facturar con ARCA');
+    expect(correos[0].html).toContain('Comercio &lt;b&gt;');
+  });
+
+  it('no repite el aviso si el CUIT es el mismo', async () => {
+    const { service, correos } = conConfig({ cuit: '30712345671', habilitadaAt: null });
+    await service.guardarConfig('b1', 'm1', datos);
+    expect(correos).toHaveLength(0);
+  });
+
+  it('avisa al dueño solo la vez que se lo habilita', async () => {
+    const nuevo = conConfig({ cuit: '30712345671', habilitadaAt: null });
+    await nuevo.service.habilitar('a1', 'b1', true);
+    expect(nuevo.correos.map((c) => c.to)).toEqual(['dueno@ejemplo.com']);
+    const yaEstaba = conConfig({ cuit: '30712345671', habilitadaAt: new Date() });
+    await yaEstaba.service.habilitar('a1', 'b1', true);
+    expect(yaEstaba.correos).toHaveLength(0);
+  });
+});
 
 describe('ARCA: emisión', () => {
   it('emite y numera correlativo', async () => {

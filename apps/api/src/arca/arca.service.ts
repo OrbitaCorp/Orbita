@@ -11,6 +11,7 @@ import { ArcaComprobante, ArcaConfig, Prisma } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import { cuitValido, limpiarCuit } from '../common/utils/cuit';
 import { fechaArgentina } from '../common/utils/hora-argentina';
+import { MailService } from '../mail/mail.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CredencialesArca, leerCredenciales, topeConsumidorFinal } from './arca.config';
 import { EmitirFacturaDto, GuardarConfigArcaDto } from './dto/arca.dto';
@@ -27,7 +28,7 @@ import {
   tipoDeFactura,
   validarReceptor,
 } from './reglas';
-import { ArcaError, ArcaNoResponde, Transporte, transporteHttps } from './soap';
+import { ArcaError, ArcaNoResponde, Transporte, escaparXml, transporteHttps } from './soap';
 import { Ticket, pedirTicket } from './wsaa';
 import { AuthWsfe, Wsfe, authDe } from './wsfe';
 
@@ -62,6 +63,7 @@ export class ArcaService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly mail: MailService,
   ) {}
 
   private credenciales(): CredencialesArca {
@@ -120,7 +122,52 @@ export class ArcaService {
       action: previa ? 'UPDATE' : 'CREATE',
       changes: AuditService.diferencias({ ...previa }, { ...config }, ['cuit', 'condicionIva', 'puntoVenta']),
     });
+    if (!previa || previa.cuit !== cuit) await this.avisarAOrbita(businessId, config);
     return config;
+  }
+
+  // ── Avisos ─────────────────────────────────────────────────────────────
+  // Habilitar un CUIT es manual: sin estos correos nadie se entera de que hay
+  // uno esperando, ni el comercio de que ya puede facturar. Nunca tiran.
+
+  private async avisarAOrbita(businessId: string, config: ArcaConfig) {
+    try {
+      const negocio = await this.prisma.business.findUnique({ where: { id: businessId }, select: { name: true } });
+      const nombre = negocio?.name ?? 'Un negocio';
+      const web = process.env.FRONTEND_URL ?? 'https://orbita.site';
+      await this.mail.sendCustomEmail(
+        process.env.ALERTAS_PLATAFORMA_EMAIL ?? 'contacto@orbita-corp.com',
+        `${nombre} quiere facturar con ARCA`,
+        `<p>CUIT <strong>${escaparXml(config.cuit)}</strong> · ${escaparXml(config.razonSocial)} · punto de venta ${config.puntoVenta}</p>` +
+          '<ol>' +
+          '<li>En ARCA, aceptá la delegación de ese CUIT (Aceptación de designación).</li>' +
+          '<li>En el Administrador de Relaciones, representando a ese CUIT, asociá el certificado al servicio Facturación Electrónica.</li>' +
+          '<li>Confirmá que el CUIT es de este negocio y habilitalo.</li>' +
+          '</ol>' +
+          `<p><a href="${escaparXml(web)}/superadmin/negocios/${escaparXml(businessId)}">Abrir el negocio en el superadmin</a></p>`,
+      );
+    } catch (e) {
+      this.logger.warn(`No se pudo avisar la activación de ARCA: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+
+  private async avisarAlDueno(businessId: string) {
+    try {
+      const dueno = await this.prisma.member.findFirst({
+        where: { businessId, role: { name: 'owner' }, status: 'ACTIVE' },
+        orderBy: { createdAt: 'asc' },
+        select: { email: true },
+      });
+      if (!dueno) return;
+      await this.mail.sendCustomEmail(
+        dueno.email,
+        'Ya podés facturar con ARCA',
+        '<p>Habilitamos tu CUIT. Entrá a tu panel, abrí <strong>Facturación</strong> y tocá «Probar conexión con ARCA».</p>' +
+          '<p>Si está todo bien, abrí un pedido y tocá «Facturar».</p>',
+      );
+    } catch (e) {
+      this.logger.warn(`No se pudo avisar al dueño que ya puede facturar: ${e instanceof Error ? e.message : String(e)}`);
+    }
   }
 
   /** Chequeo de punta a punta: qué falta para poder facturar. */
@@ -579,6 +626,7 @@ export class ArcaService {
     await this.prisma.platformAdminLog.create({
       data: { adminId, action: habilitar ? 'habilitar_arca' : 'deshabilitar_arca', targetType: 'business', targetId: businessId, details: { cuit: config.cuit } },
     });
+    if (habilitar && !config.habilitadaAt) await this.avisarAlDueno(businessId);
     return { ok: true };
   }
 }
