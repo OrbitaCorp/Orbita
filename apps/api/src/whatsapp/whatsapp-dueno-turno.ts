@@ -152,7 +152,7 @@ function ultimoTexto(historial: LlmMessage[]): string {
   return '';
 }
 
-function metricas(progreso: ReturnType<typeof nuevoProgresoDelTurno>): MetricasDelTurno {
+export function metricas(progreso: ReturnType<typeof nuevoProgresoDelTurno>): MetricasDelTurno {
   const costo = costoDelTurno(progreso.consumo, new Map(), new Date());
   const proveedores = [...progreso.consumo.keys()];
   let promptTokens = 0;

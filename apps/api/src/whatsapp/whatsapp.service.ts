@@ -876,6 +876,43 @@ export class WhatsappService {
   }
 
   /**
+   * Un archivo (la plantilla de productos, su Excel acomodado) a un número que no es un cliente. Se sube a Meta y se manda como
+   * documento, con `leyenda` abajo. Mismas reglas de plazo que `responderAlNumero`.
+   */
+  async enviarDocumentoAlNumero(
+    businessId: string,
+    waId: string,
+    archivo: { buffer: Buffer; nombre: string; mimetype: string },
+    leyenda: string,
+    ultimaEntrada: Date | null,
+  ): Promise<string> {
+    if (!ultimaEntrada || Date.now() - ultimaEntrada.getTime() > VENTANA_MS) {
+      throw new UnprocessableEntityException('Pasaron más de 24 horas desde el último mensaje de ese número. WhatsApp solo permite responder dentro de ese plazo.');
+    }
+    const cred = await this.credenciales(businessId);
+    if (!cred) throw new BadRequestException('WhatsApp no está conectado');
+    const form = new FormData();
+    form.append('messaging_product', 'whatsapp');
+    form.append('type', archivo.mimetype);
+    form.append('file', new Blob([new Uint8Array(archivo.buffer)], { type: archivo.mimetype }), archivo.nombre);
+    let res: Response;
+    try {
+      // Sin Content-Type a mano: fetch arma el multipart con su separador.
+      res = await fetch(`${this.graph}/${cred.phone_number_id}/media`, { method: 'POST', headers: { Authorization: `Bearer ${cred.access_token}` }, body: form, signal: AbortSignal.timeout(30_000) });
+    } catch (e) {
+      this.logger.error(`WhatsApp (red, subir archivo): ${describeError(e)}`);
+      throw new BadGatewayException('No se pudo comunicar con WhatsApp. Probá de nuevo en un momento.');
+    }
+    const json = (await res.json().catch(() => ({}))) as { id?: string; error?: { message?: string; code?: number } };
+    if (!res.ok || !json.id) {
+      const err = new GraphError(json.error?.message ?? `HTTP ${res.status}`, json.error?.code);
+      this.logger.warn(`WhatsApp POST /media → ${res.status} código ${json.error?.code ?? '?'}: ${err.message}`);
+      throw err;
+    }
+    return this.enviarSinChat(businessId, waId, { type: 'document', document: { id: json.id, filename: archivo.nombre, ...(leyenda ? { caption: leyenda.slice(0, 1024) } : {}) } });
+  }
+
+  /**
    * La foto que mandó el dueño: se baja de Meta y se guarda (la dirección de Meta vence). Null si no se pudo.
    * `canalId` es el negocio dueño del número que la recibió (con sus credenciales se baja): el de la tienda, o el de
    * Órbita si el dueño le escribió al número de la empresa. Se guarda siempre en la carpeta de la tienda (`tiendaId`),

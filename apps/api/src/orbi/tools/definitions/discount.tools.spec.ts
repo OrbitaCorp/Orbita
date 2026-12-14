@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { CreateDiscountTool, CreateCouponTool } from './discount.tools';
+import { CreateDiscountTool, CreateCouponTool, DeletePromoTool, ListCouponsTool, UpdatePromoTool } from './discount.tools';
 import { ToolRegistryService } from '../tool-registry.service';
 import { OrbiSurface } from '../../dto/orbi-chat.dto';
 import type { ToolExecutionContext } from '../tool.interface';
@@ -280,5 +280,94 @@ describe('createDiscount y createCoupon — lo que iba a fallar al confirmar se 
       expect(props(tool).productos.description).toContain('Nunca un id inventado');
       expect(props(tool).productIds).toBeUndefined();
     }
+  });
+});
+
+describe('cambiar, borrar y listar descuentos y cupones', () => {
+  const inicio = new Date('2026-12-01T03:00:00.000Z');
+  const fin = new Date('2027-01-01T02:59:59.999Z');
+  const filas = {
+    d1: { id: 'd1', name: 'Promo Invierno', code: null, type: 'PERCENT_PRODUCT', value: 15, scope: 'CATEGORY', productLevel: null, minQuantity: null, minAmount: null, application: 'AUTOMATIC', startDate: inicio, endDate: fin, activeDays: [5], startTime: null, endTime: null, maxUsesTotal: null, maxUsesPerCustomer: null, isPrivate: false, priority: 2, linkActive: false, linkRedirect: null, isActive: true, products: [], categories: [{ categoryId: C2 }] },
+    c1: { id: 'c1', name: 'Cupón verano', code: 'VERANO', type: 'AMOUNT_TICKET', value: 2000, scope: 'TICKET', productLevel: null, minQuantity: null, minAmount: 10000, application: 'AUTOMATIC', startDate: inicio, endDate: null, activeDays: [], startTime: null, endTime: null, maxUsesTotal: 100, maxUsesPerCustomer: 1, isPrivate: true, priority: 0, linkActive: true, linkRedirect: '/catalogo', isActive: true, products: [], categories: [] },
+  } as Record<string, any>;
+  function armar() {
+    const prisma: any = {
+      ...prismaFalso(),
+      discount: {
+        findMany: jest.fn().mockResolvedValue(Object.values(filas).map((f) => ({ id: f.id, name: f.name, code: f.code, isActive: f.isActive, type: f.type }))),
+        findFirst: jest.fn().mockImplementation(async ({ where }: any) => (where.businessId === 'biz-1' ? filas[where.id] ?? null : null)),
+      },
+    };
+    const descuentos = { update: jest.fn().mockResolvedValue({}), remove: jest.fn().mockResolvedValue({}) };
+    const cupones = { update: jest.fn().mockResolvedValue({}), remove: jest.fn().mockResolvedValue({}), findAll: jest.fn() };
+    return { prisma, descuentos, cupones, editar: new UpdatePromoTool(prisma, descuentos as any, cupones as any), borrar: new DeletePromoTool(prisma, descuentos as any, cupones as any) };
+  }
+
+  it('cambiar el valor de un cupón: la tarjeta lo muestra en pesos y el resto del cupón viaja igual', async () => {
+    const t = armar();
+    expect(await t.editar.describirAccion({ nombre: 'verano', valor: 3000, hasta: '2027-02-28' }, ctx)).toBe('Cambiar el cupón "VERANO": valor a $3000, hasta 2027-02-28');
+    expect((await t.editar.validarArgs({ nombre: 'verano', valor: 3000, hasta: '2027-02-28' }, ctx)).ok).toBe(true);
+    await t.editar.execute({ nombre: 'verano', valor: 3000, hasta: '2027-02-28' }, ctx);
+    expect(t.cupones.update).toHaveBeenCalledWith('biz-1', 'c1', expect.objectContaining({
+      code: 'VERANO', name: 'Cupón verano', type: 'AMOUNT_TICKET', value: 3000, scope: 'TICKET', endDate: '2027-02-28', minAmount: 10000,
+      maxUsesTotal: 100, maxUsesPerCustomer: 1, isPrivate: true, linkActive: true, linkRedirect: '/catalogo', startDate: inicio.toISOString(),
+    }), 'user-1');
+    expect(t.descuentos.update).not.toHaveBeenCalled();
+  });
+
+  it('un descuento conserva sus días, prioridad y categorías; 0 saca la compra mínima y los topes', async () => {
+    const t = armar();
+    await t.editar.execute({ nombre: 'promo invierno', valor: 20, compraMinima: 0, usosTotales: 0, sinFechaDeFin: true }, ctx);
+    const dto = t.descuentos.update.mock.calls[0][2];
+    expect(dto).toMatchObject({ name: 'Promo Invierno', value: 20, scope: 'CATEGORY', categoryIds: [C2], activeDays: [5], priority: 2 });
+    expect(dto).not.toHaveProperty('endDate');
+    expect(dto).not.toHaveProperty('minAmount');
+    expect(dto).not.toHaveProperty('maxUsesTotal');
+  });
+
+  it('pasar un descuento a toda la compra cambia el tipo y saca las categorías', async () => {
+    const t = armar();
+    await t.editar.execute({ nombre: 'promo invierno', todaLaCompra: true }, ctx);
+    const dto = t.descuentos.update.mock.calls[0][2];
+    expect(dto).toMatchObject({ type: 'PERCENT_TICKET', scope: 'TICKET' });
+    expect(dto).not.toHaveProperty('categoryIds');
+  });
+
+  it('pasarlo a productos elegidos los resuelve por nombre y marca el nivel', async () => {
+    const t = armar();
+    await t.editar.execute({ nombre: 'verano', productos: ['mate imperial'] }, ctx);
+    expect(t.cupones.update.mock.calls[0][2]).toMatchObject({ type: 'AMOUNT_PRODUCT', scope: 'PRODUCT', productIds: [P2], productLevel: 'padre' });
+  });
+
+  it('valores imposibles no pasan: 100%, fin antes del inicio, código en un descuento automático, nada que cambiar', async () => {
+    const t = armar();
+    expect((await t.editar.validarArgs({ nombre: 'promo invierno', valor: 100 }, ctx)).ok).toBe(false);
+    expect((await t.editar.validarArgs({ nombre: 'promo invierno', hasta: '2026-11-01' }, ctx)).ok).toBe(false);
+    expect((await t.editar.validarArgs({ nombre: 'promo invierno', nuevoCodigo: 'INV' }, ctx)).ok).toBe(false);
+    expect((await t.editar.validarArgs({ nombre: 'promo invierno' }, ctx)).ok).toBe(false);
+    expect((await t.editar.validarArgs({ nombre: 'no existe', valor: 10 }, ctx)).ok).toBe(false);
+  });
+
+  it('si el service lo rechaza (nombre repetido), vuelve el motivo', async () => {
+    const t = armar();
+    t.cupones.update.mockRejectedValueOnce(new BadRequestException('Ya existe un cupón con ese nombre.'));
+    const r = await t.editar.execute({ nombre: 'verano', nuevoNombre: 'Otro' }, ctx);
+    expect(r).toMatchObject({ success: false, error: expect.stringContaining('Ya existe un cupón') });
+  });
+
+  it('borrar usa la baja de cada pantalla', async () => {
+    const t = armar();
+    expect(await t.borrar.describirAccion({ nombre: 'VERANO' }, ctx)).toContain('Borrar el cupón "VERANO"');
+    await t.borrar.execute({ nombre: 'VERANO' }, ctx);
+    await t.borrar.execute({ nombre: 'Promo Invierno' }, ctx);
+    expect(t.cupones.remove).toHaveBeenCalledWith('biz-1', 'c1', 'user-1');
+    expect(t.descuentos.remove).toHaveBeenCalledWith('biz-1', 'd1', 'user-1');
+  });
+
+  it('listar cupones muestra el código, el valor legible y los usos', async () => {
+    const findAll = jest.fn().mockResolvedValue({ total: 1, data: [{ code: 'VERANO', name: 'Cupón verano', type: 'AMOUNT_TICKET', value: 2000, alcanceResumen: 'Toda la compra', estado: 'activo', usesConsumed: 7, maxUsesTotal: 100, endDate: null }] });
+    const r = await new ListCouponsTool({ findAll } as any).execute({}, ctx);
+    expect(findAll).toHaveBeenCalledWith('biz-1', expect.objectContaining({ page: 1 }));
+    expect((r.data as any).cupones[0]).toEqual({ codigo: 'VERANO', nombre: 'Cupón verano', valor: '$2000 off sobre el total de la compra', aplica: 'Toda la compra', estado: 'activo', usos: '7 de 100', hasta: null });
   });
 });

@@ -275,7 +275,7 @@ El usuario está en el Catálogo — donde gestiona sus productos.
 - listProducts: listar productos (buscar por nombre).
 - listCategories: las categorías con su nombre exacto y cuántos productos tienen.
 - createProduct: crear un producto nuevo (nombre, precio, categoría).
-- updateProduct: cambiar el precio, el stock (cuántas unidades hay ahora), la descripción o publicar/ocultar un producto que ya existe (o un talle/color puntual).
+- updateProduct: cambiar un producto que ya existe: precio, stock (cuántas unidades hay ahora), descripción, publicar/ocultar, nombre, categoría, costo, precio anterior (el tachado de una oferta) o "por pedido"; también un talle/color puntual, y sumarle o sacarle talles o colores.
 - adjustPrices: cambiar los precios de muchos productos a la vez (porcentaje, multiplicar, sumar un monto o fijar un precio, con redondeo), de una categoría, de varios productos o de toda la tienda.
 - deleteProduct: borrar un producto.
 - deleteProductPhoto: sacar una foto de un producto.
@@ -319,10 +319,11 @@ function descuentos(): string {
 El usuario está en Descuentos — donde gestiona descuentos automáticos y cupones.
 
 ## Qué podés hacer acá
-- Listar descuentos existentes con listDiscounts.
+- Listar descuentos existentes con listDiscounts, y cupones con listCoupons (con sus usos).
 - Crear descuentos automáticos con createDiscount (se aplican solos, sin código).
 - Crear cupones con createCoupon (el cliente ingresa un código en el checkout).
-- Pausar o volver a activar un descuento o un cupón con setDiscountStatus.
+- Cambiar un descuento o un cupón que ya existe (valor, fechas, compra mínima, topes de uso, nombre, código o a qué aplica) con updatePromo.
+- Pausar o volver a activar un descuento o un cupón con setDiscountStatus, o borrarlo con deletePromo.
 
 ## Tipos de descuento (con las palabras de la pantalla)
 - Porcentaje o monto fijo sobre productos elegidos o sobre una categoría.

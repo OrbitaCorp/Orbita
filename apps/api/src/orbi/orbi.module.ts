@@ -16,7 +16,7 @@ import { LeerTemaDelManualTool } from './tools/definitions/manual.tools';
 import { EstadoPrimerosPasosTool, AccesoDelEquipoTool } from './tools/definitions/estado.tools';
 import { ListProductsTool, CreateProductTool, GenerateDescriptionTool } from './tools/definitions/product.tools';
 import { ListCategoriesTool, CreateCategoryTool } from './tools/definitions/category.tools';
-import { ListDiscountsTool, CreateDiscountTool, CreateCouponTool } from './tools/definitions/discount.tools';
+import { ListDiscountsTool, CreateDiscountTool, CreateCouponTool, ListCouponsTool, UpdatePromoTool, DeletePromoTool } from './tools/definitions/discount.tools';
 import { ListOrdersTool, GetOrderDetailTool, UpdateOrderStatusTool } from './tools/definitions/order.tools';
 import { ListCustomersTool, GetCustomerDetailTool } from './tools/definitions/customer.tools';
 import { UpdateBusinessInfoTool, UpdatePaymentMethodsTool, UpdateShippingTool } from './tools/definitions/config.tools';
@@ -131,6 +131,9 @@ export class OrbiModule {
     this.toolRegistry.register(new CreateDiscountTool(this.discountsService, this.prisma));
     this.toolRegistry.register(new CreateCouponTool(this.couponsService, this.prisma));
     this.toolRegistry.register(new SetDiscountStatusTool(this.prisma, this.discountsService, this.couponsService));
+    this.toolRegistry.register(new ListCouponsTool(this.couponsService));
+    this.toolRegistry.register(new UpdatePromoTool(this.prisma, this.discountsService, this.couponsService));
+    this.toolRegistry.register(new DeletePromoTool(this.prisma, this.discountsService, this.couponsService));
 
     this.toolRegistry.register(new ListOrdersTool(this.ordersService));
     this.toolRegistry.register(new GetOrderDetailTool(this.ordersService));

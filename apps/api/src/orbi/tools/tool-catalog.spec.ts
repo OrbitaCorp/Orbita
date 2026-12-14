@@ -6,7 +6,7 @@ import { EstadoPrimerosPasosTool, AccesoDelEquipoTool } from './definitions/esta
 import { GetResumenDelPeriodoTool } from './definitions/periodo.tools';
 import { ListProductsTool, CreateProductTool, GenerateDescriptionTool } from './definitions/product.tools';
 import { ListCategoriesTool, CreateCategoryTool } from './definitions/category.tools';
-import { ListDiscountsTool, CreateDiscountTool, CreateCouponTool } from './definitions/discount.tools';
+import { ListDiscountsTool, CreateDiscountTool, CreateCouponTool, ListCouponsTool, UpdatePromoTool, DeletePromoTool } from './definitions/discount.tools';
 import { ListOrdersTool, GetOrderDetailTool, UpdateOrderStatusTool } from './definitions/order.tools';
 import { ListCustomersTool, GetCustomerDetailTool } from './definitions/customer.tools';
 import { UpdateBusinessInfoTool, UpdatePaymentMethodsTool, UpdateShippingTool } from './definitions/config.tools';
@@ -69,6 +69,9 @@ describe('Orbi — catálogo completo de tools', () => {
     registry.register(new DeleteProductTool(prismaFalso, stub));
     registry.register(new DeleteProductPhotoTool(prismaFalso, stub));
     registry.register(new SetDiscountStatusTool(prismaFalso, stub, stub));
+    registry.register(new ListCouponsTool(stub));
+    registry.register(new UpdatePromoTool(prismaFalso, stub, stub));
+    registry.register(new DeletePromoTool(prismaFalso, stub, stub));
     registry.register(new ListOrdersTool(stub));
     registry.register(new GetOrderDetailTool(stub));
     registry.register(new UpdateOrderStatusTool(stub, prismaFalso));
@@ -94,7 +97,7 @@ describe('Orbi — catálogo completo de tools', () => {
     'navigateTo',
     'listProducts', 'createProduct', 'generateDescription', 'updateProduct', 'adjustPrices', 'deleteProduct', 'deleteProductPhoto',
     'listCategories', 'createCategory',
-    'listDiscounts', 'createDiscount', 'createCoupon', 'setDiscountStatus',
+    'listDiscounts', 'createDiscount', 'createCoupon', 'setDiscountStatus', 'listCoupons', 'updatePromo', 'deletePromo',
     'listOrders', 'getOrderDetail', 'updateOrderStatus',
     'listCustomers', 'getCustomerDetail',
     'updateBusinessInfo', 'updatePaymentMethods', 'updateShipping',
@@ -216,7 +219,7 @@ describe('Orbi — catálogo completo de tools', () => {
   const SOLO_LECTURA = [
     'navigateTo',
     'listProducts', 'generateDescription', 'listCategories',
-    'listDiscounts',
+    'listDiscounts', 'listCoupons',
     'listOrders', 'getOrderDetail',
     'listCustomers', 'getCustomerDetail',
     'getSalesReport', 'getProductReport', 'getCustomerReport',
@@ -225,7 +228,7 @@ describe('Orbi — catálogo completo de tools', () => {
   const ESCRIBEN = [
     'createProduct', 'createCategory', 'createDiscount', 'createCoupon', 'updateOrderStatus',
     'updateBusinessInfo', 'updatePaymentMethods', 'updateShipping',
-    'updateProduct', 'adjustPrices', 'setDiscountStatus', 'deleteProduct', 'deleteProductPhoto',
+    'updateProduct', 'adjustPrices', 'setDiscountStatus', 'deleteProduct', 'deleteProductPhoto', 'updatePromo', 'deletePromo',
   ];
 
   it('invariante 1: todo permiso que pide una tool existe en el catálogo real', () => {
@@ -296,6 +299,8 @@ describe('Orbi — catálogo completo de tools', () => {
       deleteProduct: ['catalog.manage'],
       deleteProductPhoto: ['catalog.manage'],
       setDiscountStatus: ['discounts.manage'],
+      updatePromo: ['discounts.manage'],
+      deletePromo: ['discounts.manage'],
       createCategory: ['catalog.manage'],
       listCategories: ['catalog.view'],
       generateDescription: ['catalog.manage'],
@@ -413,7 +418,7 @@ describe('Orbi — catálogo completo de tools', () => {
     it.each([
       'createProduct', 'createCategory', 'createDiscount', 'createCoupon', 'updateOrderStatus',
       'updateBusinessInfo', 'updatePaymentMethods', 'updateShipping',
-      'updateProduct', 'adjustPrices', 'setDiscountStatus', 'deleteProduct', 'deleteProductPhoto',
+      'updateProduct', 'adjustPrices', 'setDiscountStatus', 'deleteProduct', 'deleteProductPhoto', 'updatePromo', 'deletePromo',
     ])('%s', async (nombre) => {
       const tool = (registry as any).tools.get(nombre);
       expect(tool.requiresConfirmation).toBe(true);

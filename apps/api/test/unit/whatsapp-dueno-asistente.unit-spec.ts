@@ -73,7 +73,7 @@ function armar(o: Opciones = {}) {
           return { count: 1 };
         }
         if ('importacion' in data) {
-          numero.importacion = data.importacion && (data.importacion as { productos?: unknown }).productos ? data.importacion : null;
+          numero.importacion = data.importacion && ((data.importacion as { productos?: unknown }).productos || (data.importacion as { ronda?: unknown }).ronda) ? data.importacion : null;
           numero.importacionAt = data.importacionAt;
           return { count: 1 };
         }
@@ -91,6 +91,7 @@ function armar(o: Opciones = {}) {
     whatsappBotConfig: { findUnique: jest.fn().mockResolvedValue({ topeCreditos: null }) },
     whatsappBotTurn: { create: jest.fn().mockResolvedValue({}) },
     business: { findFirst: jest.fn().mockResolvedValue({ name: 'Rama', subdomain: 'rama' }) },
+    category: { findMany: jest.fn().mockResolvedValue([{ name: 'Ropa' }]) },
   };
   void esUuid;
   const config: any = { get: (k: string) => ({ WHATSAPP_DUENO_ESPERA_MS: '0' } as Record<string, string>)[k] };
@@ -98,6 +99,7 @@ function armar(o: Opciones = {}) {
     guardarFotoDelDueno: jest.fn().mockImplementation(async (_b: string, mediaId: string) => `https://almacen/whatsapp-media/${BIZ}/chats/${mediaId}.jpg`),
     responderAlNumero: jest.fn().mockResolvedValue('wamid.OUT'),
     enviarInteractivoAlNumero: o.falloBotones ? jest.fn().mockRejectedValue(new Error('no acepta botones')) : jest.fn().mockResolvedValue('wamid.BOTONES'),
+    enviarDocumentoAlNumero: jest.fn().mockResolvedValue('wamid.DOC'),
   };
   const duenos: any = { registrarRespuesta: jest.fn().mockResolvedValue(undefined) };
   const bot: any = { tienePack: jest.fn().mockResolvedValue(o.pack !== false), cupo: jest.fn().mockResolvedValue({ usados: o.usados ?? 0, limite: 2000 }) };
@@ -559,5 +561,92 @@ describe('fotos para un producto que ya existe', () => {
     const t = armar({ borrador: conColores, eventos: [texto('¿Cómo se llama?')] });
     await t.svc.atender([foto('a', 'la azul')]);
     expect(t.numero.borrador.fotos).toEqual([{ url: `https://almacen/whatsapp-media/${BIZ}/chats/a.jpg`, leyenda: 'la azul', valor: 'Azul' }]);
+  });
+});
+
+describe('carga masiva: plantilla, listas, Excel acomodado y fotos de a uno', () => {
+  const pendienteAcomodada = () => ({
+    acomodado: true,
+    creadaAt: new Date().toISOString(),
+    productos: [
+      { nombre: 'Remera lisa', categoria: 'Ropa', fila: 1, input: { name: 'Remera lisa', basePrice: 15000, status: 'DRAFT', options: [{ name: 'Talle', values: ['S', 'M'] }], variants: [{ price: 15000, optionValues: ['S'], initialStock: 2 }, { price: 15000, optionValues: ['M'], initialStock: 5 }] } },
+      { nombre: 'Gorra', categoria: 'Accesorios', fila: 2, input: { name: 'Gorra', basePrice: 9000, cost: 4000, status: 'DRAFT', variants: [{ price: 9000, optionValues: [], initialStock: 3 }] } },
+    ],
+  });
+
+  it('"mandame la plantilla" manda el Excel de la plantilla como archivo, sin pasar por la IA', async () => {
+    const t = armar({ gestion: true });
+    await t.svc.atender([msg({ texto: 'me mandás la plantilla para cargar productos?' })]);
+    expect(t.whatsapp.enviarDocumentoAlNumero).toHaveBeenCalledWith(BIZ, PERSONAL, expect.objectContaining({ nombre: 'plantilla-productos.xlsx', buffer: expect.any(Buffer) }), expect.stringContaining('plantilla'), expect.any(Date));
+    expect(t.llm.streamChat).not.toHaveBeenCalled();
+    expect(t.orbi.turno).not.toHaveBeenCalled();
+  });
+
+  it('si no se puede mandar el archivo, le dice dónde bajarla en el panel', async () => {
+    const t = armar({ gestion: true });
+    t.whatsapp.enviarDocumentoAlNumero.mockRejectedValueOnce(new Error('Meta'));
+    await t.svc.atender([msg({ texto: 'pasame el formato del excel' })]);
+    expect(t.whatsapp.responderAlNumero.mock.calls.at(-1)[2]).toContain('Descargar plantilla');
+  });
+
+  it('una lista escrita (bloc de notas) va a la importación, no a Orbi del panel', async () => {
+    const t = armar({ gestion: true });
+    const lista = 'Remera lisa S M L 15000\nBuzo canguro 28 mil\nGorra $9.000';
+    await t.svc.atender([msg({ texto: lista })]);
+    expect(t.importacion.leer).toHaveBeenCalledWith(BIZ, { texto: lista });
+    expect(t.whatsapp.responderAlNumero.mock.calls[0][2]).toContain('leo la lista');
+    expect(t.orbi.turno).not.toHaveBeenCalled();
+  });
+
+  it('lo que escribe con el archivo le llega a la lectura (categoría o ganancia para todos)', async () => {
+    const t = armar({ gestion: true });
+    await t.svc.atender([msg({ tipo: 'document', texto: 'todos van en Ropa', documento: { mediaId: 'doc9', nombre: 'lista.xlsx' } })]);
+    expect(t.importacion.leer).toHaveBeenCalledWith(BIZ, { archivo: expect.any(Buffer), nombre: 'lista.xlsx', pistas: 'todos van en Ropa' });
+  });
+
+  it('si Orbi lo acomodó, el resumen ofrece "Ver en Excel" y el botón manda la plantilla con sus productos', async () => {
+    const t = armar({ gestion: true });
+    t.importacion.leer.mockResolvedValueOnce({ ok: true, resumen: 'Leí *2 productos*', pendiente: pendienteAcomodada(), usos: [] });
+    await t.svc.atender([msg({ tipo: 'document', texto: '', documento: { mediaId: 'doc3', nombre: 'stock.xlsx' } })]);
+    const [, , interactivo] = t.whatsapp.enviarInteractivoAlNumero.mock.calls[0];
+    expect(interactivo.action.buttons.map((b: any) => b.reply.title)).toEqual(['Importar', 'Ver en Excel', 'Cancelar']);
+
+    await t.svc.atender([msg({ tipo: 'interactive', texto: 'Ver en Excel', opcionId: 'dueno-ver-excel' })]);
+    const [, , archivo] = t.whatsapp.enviarDocumentoAlNumero.mock.calls[0];
+    expect(archivo.nombre).toBe('productos-acomodados.xlsx');
+    // Es la plantilla de verdad: la importación del panel la vuelve a leer igual.
+    const { leerExcel, armarProductos } = await import('../../src/products/importacion/excel-productos');
+    const lectura = armarProductos(await leerExcel(archivo.buffer));
+    expect(lectura.productos.map((p) => p.nombre)).toEqual(['Remera lisa', 'Gorra']);
+    expect(lectura.productos[1].input.cost).toBe(4000);
+    expect(t.importacion.importar).not.toHaveBeenCalled();
+  });
+
+  it('después de importar pide las fotos de cada producto nuevo, de a uno, y las suma a ese producto', async () => {
+    const t = armar({ gestion: true, importacion: { productos: [{ nombre: 'Remera' }, { nombre: 'Buzo' }], creadaAt: new Date().toISOString() } });
+    t.importacion.importar.mockResolvedValueOnce({ creados: 2, nuevos: [{ id: 'p1', nombre: 'Remera' }, { id: 'p2', nombre: 'Buzo' }], fallidos: [], categoriasNuevas: [] });
+    await t.svc.atender([msg({ tipo: 'interactive', texto: 'Importar', opcionId: 'dueno-importar' })]);
+    const pedido = t.whatsapp.enviarInteractivoAlNumero.mock.calls.at(-1)[2];
+    expect(pedido.body.text).toContain('*Remera* (1 de 2)');
+    expect(pedido.action.buttons.map((b: any) => b.reply.title)).toEqual(['Saltar', 'Terminar']);
+
+    await t.svc.atender([foto('r1'), foto('r2')]);
+    expect(t.productos.aplicarFotos).toHaveBeenCalledWith(BIZ, { productoId: 'p1', nombre: 'Remera', modo: 'agregar' }, [
+      { url: expect.stringContaining('r1.jpg') }, { url: expect.stringContaining('r2.jpg') },
+    ]);
+    expect(t.llm.streamChat).not.toHaveBeenCalled(); // no arma un producto nuevo con esas fotos
+    expect(t.whatsapp.enviarInteractivoAlNumero.mock.calls.at(-1)[2].body.text).toContain('*Buzo* (2 de 2)');
+
+    await t.svc.atender([msg({ tipo: 'interactive', texto: 'Saltar', opcionId: 'dueno-fotos-saltar' })]);
+    expect(t.whatsapp.responderAlNumero.mock.calls.at(-1)[2]).toContain('Quedan 1 sin fotos');
+    expect(t.numero.importacion).toBeNull();
+  });
+
+  it('"terminar" corta la ronda en cualquier momento', async () => {
+    const t = armar({ gestion: true, importacion: { ronda: { productos: [{ id: 'p1', nombre: 'Remera' }, { id: 'p2', nombre: 'Buzo' }], indice: 0, conFotos: 0 }, creadaAt: new Date().toISOString() } });
+    await t.svc.atender([msg({ texto: 'terminar' })]);
+    expect(t.whatsapp.responderAlNumero.mock.calls.at(-1)[2]).toContain('Quedan 2 sin fotos');
+    expect(t.numero.importacion).toBeNull();
+    expect(t.productos.aplicarFotos).not.toHaveBeenCalled();
   });
 });

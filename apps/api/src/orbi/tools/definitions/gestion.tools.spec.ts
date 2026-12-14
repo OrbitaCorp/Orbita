@@ -228,3 +228,90 @@ describe('SetDiscountStatusTool', () => {
     expect(r.label).toContain('ya estaba activo');
   });
 });
+
+describe('UpdateProductTool: nombre, categoría, costo, oferta y variantes (guardando el producto entero)', () => {
+  const V1 = '22222222-2222-4222-8222-222222222221';
+  const V2 = '22222222-2222-4222-8222-222222222222';
+  const C2 = '44444444-4444-4444-8444-444444444445';
+  const detalle = (extra: Record<string, unknown> = {}) => ({
+    id: P1, name: 'Remera Lisa', description: 'De algodón', categoryId: C1, basePrice: 4000, comparePrice: null, cost: 1500, status: 'PUBLISHED',
+    photoType: 'flat', byOrder: false, specs: [], videoUrl: null, tags: [],
+    options: [{ id: 'o1', name: 'Talle', position: 0, isVisual: false, values: [{ id: 'ov-s', value: 'S', position: 0 }, { id: 'ov-m', value: 'M', position: 1 }] }],
+    variants: [
+      { id: V1, sku: 'REM-S', price: 4000, comparePrice: null, cost: null, isDefault: false, isActive: true, showStock: true, optionValues: [{ optionValueId: 'ov-s', value: 'S' }], stock: [{ branchId: 'b1', quantity: 3 }] },
+      { id: V2, sku: 'REM-M', price: 4000, comparePrice: null, cost: null, isDefault: false, isActive: true, showStock: true, optionValues: [{ optionValueId: 'ov-m', value: 'M' }], stock: [{ branchId: 'b1', quantity: 1 }] },
+    ],
+    ...extra,
+  });
+  function armar(det = detalle(), repetido = false) {
+    const prisma: any = {
+      ...prismaFalso({ variantes: [{ id: V1, price: 4000, stock: [{ branchId: 'b1', quantity: 3 }] }, { id: V2, price: 4000, stock: [{ branchId: 'b1', quantity: 1 }] }] }),
+      category: { findMany: jest.fn().mockResolvedValue([{ id: C1, name: 'Remeras' }, { id: C2, name: 'Ofertas' }]) },
+    };
+    prisma.product.findFirst = jest.fn().mockResolvedValue(repetido ? { id: 'otro' } : null);
+    const productos = { findOne: jest.fn().mockResolvedValue(det), update: jest.fn().mockResolvedValue({}), updateStatus: jest.fn(), actualizarDescripcion: jest.fn() };
+    const precios = { actualizar: jest.fn() };
+    const inventario = { adjustment: jest.fn() };
+    return { tool: new UpdateProductTool(prisma, precios as any, productos as any, inventario as any), productos, precios, inventario };
+  }
+
+  it('sumar un talle: las variantes que ya están van con su id y sin stock; la nueva, con el stock pedido', async () => {
+    const t = armar();
+    const args = { producto: 'Remera Lisa', opcionVariante: 'talle', agregarValores: ['XL'], stockDeLosNuevos: 2 };
+    expect(await t.tool.describirAccion(args, ctx)).toBe('Cambiar "Remera Lisa": sumar de "talle": XL (2 unidades de cada una)');
+    expect((await t.tool.validarArgs(args, ctx)).ok).toBe(true);
+    expect((await t.tool.execute(args, ctx)).success).toBe(true);
+    const dto = t.productos.update.mock.calls[0][3];
+    expect(dto.options).toEqual([{ name: 'Talle', values: ['S', 'M', 'XL'] }]);
+    expect(dto.variants.map((v: any) => [v.id ?? 'nueva', v.optionValues, v.initialStock])).toEqual([[V1, ['S'], undefined], [V2, ['M'], undefined], ['nueva', ['XL'], 2]]);
+    expect(dto).toMatchObject({ name: 'Remera Lisa', categoryId: C1, cost: 1500, status: 'PUBLISHED', description: 'De algodón' });
+    expect(t.precios.actualizar).not.toHaveBeenCalled();
+  });
+
+  it('sacar un talle deja afuera sus variantes (el service archiva las que tienen ventas)', async () => {
+    const t = armar();
+    await t.tool.execute({ producto: 'Remera Lisa', quitarValores: ['M'] }, ctx);
+    const dto = t.productos.update.mock.calls[0][3];
+    expect(dto.options[0].values).toEqual(['S']);
+    expect(dto.variants.map((v: any) => v.id)).toEqual([V1]);
+  });
+
+  it('nombre, categoría, costo y precio anterior van juntos en un solo guardado', async () => {
+    const t = armar();
+    const args = { producto: 'Remera Lisa', nuevoNombre: 'Remera Básica', categoria: 'ofertas', costo: 1800, precioAnterior: 5000 };
+    expect(await t.tool.describirAccion(args, ctx)).toBe('Cambiar "Remera Lisa": nombre a "Remera Básica", categoría a "ofertas", costo $1800, precio anterior (tachado) $5000');
+    await t.tool.execute(args, ctx);
+    const dto = t.productos.update.mock.calls[0][3];
+    expect(dto).toMatchObject({ name: 'Remera Básica', categoryId: C2, cost: 1800, comparePrice: 5000 });
+    expect(dto.variants.every((v: any) => v.comparePrice === 5000)).toBe(true);
+  });
+
+  it('el precio anterior tiene que ser mayor al precio; 0 lo saca', async () => {
+    const t = armar();
+    expect((await t.tool.validarArgs({ producto: 'Remera Lisa', precioAnterior: 3000 }, ctx)).ok).toBe(false);
+    expect((await t.tool.validarArgs({ producto: 'Remera Lisa', precioAnterior: 3000, precio: 2500 }, ctx)).ok).toBe(true);
+    const conOferta = armar(detalle({ comparePrice: 6000 }));
+    await conOferta.tool.execute({ producto: 'Remera Lisa', precioAnterior: 0 }, ctx);
+    expect(conOferta.productos.update.mock.calls[0][3].comparePrice).toBeUndefined();
+  });
+
+  it('un nombre que ya usa otro producto de la categoría, o una categoría que no existe, no pasan', async () => {
+    expect((await armar(detalle(), true).tool.validarArgs({ producto: 'Remera Lisa', nuevoNombre: 'Buzo' }, ctx)).ok).toBe(false);
+    const r = await armar().tool.validarArgs({ producto: 'Remera Lisa', categoria: 'Zapatillas' }, ctx);
+    expect(r).toMatchObject({ ok: false, error: expect.stringContaining('createCategory') });
+  });
+
+  it('a un producto sin variantes se le pueden sumar, pero pide cuántas hay de cada una', async () => {
+    const sinVariantes = detalle({
+      options: [],
+      variants: [{ id: V1, sku: 'REM', price: 4000, comparePrice: null, cost: null, isDefault: true, isActive: true, showStock: true, optionValues: [], stock: [{ branchId: 'b1', quantity: 3 }] }],
+    });
+    const t = armar(sinVariantes);
+    const sinStock = await t.tool.validarArgs({ producto: 'Remera Lisa', opcionVariante: 'Talle', agregarValores: ['S', 'M'] }, ctx);
+    expect(sinStock).toMatchObject({ ok: false, error: expect.stringContaining('cuántas unidades') });
+    await t.tool.execute({ producto: 'Remera Lisa', opcionVariante: 'Talle', agregarValores: ['S', 'M'], stockDeLosNuevos: 2 }, ctx);
+    const dto = t.productos.update.mock.calls[0][3];
+    expect(dto.options).toEqual([{ name: 'Talle', values: ['S', 'M'] }]);
+    expect(dto.variants.map((v: any) => [v.id, v.optionValues, v.initialStock])).toEqual([[undefined, ['S'], 2], [undefined, ['M'], 2]]);
+  });
+});

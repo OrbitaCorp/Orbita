@@ -11,8 +11,13 @@ import { WhatsappBotService } from './whatsapp-bot.service';
 import { WhatsappRuteoService } from './whatsapp-ruteo.service';
 import { ID_ELEGIR_TIENDA, WhatsappDuenosService, type MensajeDelDueno, type NumeroDelDueno } from './whatsapp-duenos';
 import { WhatsappDuenoProductosService } from './whatsapp-dueno-productos';
-import { MAX_BYTES_EXCEL, WhatsappDuenoImportacionService, textoDelResultado, type ImportacionPendiente } from './whatsapp-dueno-importacion';
+import {
+  MAX_BYTES_EXCEL, WhatsappDuenoImportacionService, esImportacionPendiente, esRondaDeFotos, textoDelResultado, type ImportacionPendiente, type RondaDeFotos,
+} from './whatsapp-dueno-importacion';
 import { pareceTablaPegada } from '../products/importacion/excel-productos';
+import { armarPlantilla, filasDePendiente } from '../products/importacion/tabla-libre';
+import { metricasDeUsos, pareceListaDeProductos } from './whatsapp-dueno-lectura-ia';
+import type { LlmUsage } from '../orbi/llm/llm-adapter.interface';
 import {
   ID_CAMBIAR, ID_COMO_BORRADOR, ID_FOTOS_NO, ID_FOTOS_OK, ID_PUBLICAR, MAX_FOTOS_POR_WHATSAPP, autoAsignarFotos, borradorVacio, borradorVigente, esConfirmacion, faltantes, resumenDelBorrador,
   type BorradorProducto,
@@ -31,7 +36,9 @@ import { turnoDelDueno, type ResultadoDelTurno } from './whatsapp-dueno-turno';
 //   SISTEMA le muestra el resumen con botones; recién cuando toca "Publicar" o "Guardar borrador" se crea, con el mismo servicio
 //   que usa el formulario del panel.
 // - Un Excel (.xlsx o .csv) o filas pegadas de una planilla: se leen con la lógica de Importar del panel, se le muestra el
-//   resumen y recién con "Importar" se crean (whatsapp-dueno-importacion.ts).
+//   resumen y recién con "Importar" se crean (whatsapp-dueno-importacion.ts). Si no es la plantilla (otras columnas, una lista del
+//   bloc de notas, un texto largo), la IA lo acomoda y se ofrece "Ver en Excel". Después de importar, Orbi pide las fotos de cada
+//   producto nuevo, de a uno. Si pide "la plantilla", se la manda como archivo.
 // - Todo lo demás (precios, stock, descuentos, cupones, pedidos, ventas): el MISMO Orbi del panel, con sus herramientas, permisos
 //   y cuota (OrbiParaElDuenoService). Cada cambio le llega como un mensaje con "Confirmar" y "Cancelar".
 //
@@ -46,6 +53,9 @@ const AVISO_SIN_PACK_CADA_MS = 3600_000;
 const TURNOS_DE_ARMADO_POR_DIA = 150;
 /** El resumen de una importación o de un cambio vale este tiempo: después hay que volver a pedirlo. */
 const VIGENCIA_DEL_RESUMEN_MS = 30 * 60_000;
+/** La ronda de fotos después de importar: puede mandarlas a la tarde. */
+const VIGENCIA_DE_LA_RONDA_MS = 12 * 3600_000;
+const MIME_XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const TIPOS_QUE_ENTIENDE = new Set(['text', 'image', 'interactive', 'button', 'document']);
 const dormir = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -53,6 +63,19 @@ export const ID_CONFIRMAR = 'dueno-ok:';
 export const ID_CANCELAR = 'dueno-no:';
 export const ID_IMPORTAR = 'dueno-importar';
 export const ID_NO_IMPORTAR = 'dueno-no-importar';
+export const ID_VER_EXCEL = 'dueno-ver-excel';
+export const ID_RONDA_SALTAR = 'dueno-fotos-saltar';
+export const ID_RONDA_FIN = 'dueno-fotos-fin';
+
+/** "Mandame la plantilla", "¿tenés el formato del Excel?", "pasame la planilla para cargar productos". */
+export const esPedidoDePlantilla = (t: string): boolean =>
+  t.length <= 200 && /\b(plantilla|planilla|formato|modelo)\b/i.test(t) && /\b(mand|pas|envi|dame|dame|quiero|necesit|ten[eé]s|tienen|baj|descarg|d[oó]nde|c[oó]mo|cu[aá]l|hay)\w*/i.test(t) && !/\b(precio|stock|descuento|cup[oó]n)\b/i.test(t);
+
+/** "Mandámelo en Excel", "pasalo a la planilla", "quiero verlo en el excel": con una importación a la vista, el Excel acomodado. */
+const esPedidoDelExcel = (t: string): boolean => t.length <= 200 && /\b(excel|planilla|plantilla|archivo)\b/i.test(t) && /\b(mand|pas|envi|ver|quiero|acomod|devol)\w*/i.test(t);
+
+const esSaltar = (t: string): boolean => /^\s*(saltar|salte[aá]|siguiente|pas[aá]|no tengo( fotos?)?|despu[eé]s)\s*[.!]*\s*$/i.test(t);
+const esTerminarRonda = (t: string): boolean => /^\s*(terminar|termin[eé]|listo|ya est[aá]|basta|fin|no m[aá]s( fotos)?)\s*[.!]*\s*$/i.test(t);
 
 const tieneContenido = (b: BorradorProducto) =>
   b.fotos.length > 0 || b.nombre !== undefined || b.precio !== undefined || b.categoria !== undefined || b.stock !== undefined || b.descripcion !== undefined || b.porPedido !== undefined || b.variantes !== undefined || b.caracteristicas !== undefined;
@@ -175,6 +198,15 @@ export class WhatsappAsistenteDelDuenoService {
       await this.importar(c);
       return;
     }
+    if (ultimo.opcionId === ID_VER_EXCEL || (!ultimo.opcionId && importacionVigente(actual) && esPedidoDelExcel(ultimo.texto))) {
+      await this.enviarExcelAcomodado(c);
+      return;
+    }
+    const ronda = rondaVigente(actual);
+    if (ultimo.opcionId === ID_RONDA_SALTAR || ultimo.opcionId === ID_RONDA_FIN || (ronda && !ultimo.opcionId && (esSaltar(ultimo.texto) || esTerminarRonda(ultimo.texto)))) {
+      await this.seguirRonda(c, ultimo.opcionId === ID_RONDA_FIN || (!ultimo.opcionId && esTerminarRonda(ultimo.texto)) ? 'terminar' : 'saltar');
+      return;
+    }
 
     // 7. Audios, videos, stickers…: por ahora no.
     if (entrantes.every((e) => !TIPOS_QUE_ENTIENDE.has(e.tipo))) {
@@ -183,14 +215,33 @@ export class WhatsappAsistenteDelDuenoService {
     }
 
     // 8. Un Excel (o un .csv) o filas pegadas de una planilla: importación masiva.
+    const textoJunto = entrantes.filter((e) => !e.opcionId && e.texto.trim()).map((e) => e.texto).join('\n');
     const documento = [...entrantes].reverse().map((e) => documentoDe(e.adjuntos)).find(Boolean);
     if (documento) {
-      await this.leerImportacion(c, documento);
+      // Lo que escribió con el archivo ("van todos en Ropa", "ponele 40% de ganancia") lo usa la lectura.
+      const pistas = entrantes.filter((e) => !e.opcionId && e.texto.trim() && !e.texto.startsWith('[Archivo ')).map((e) => e.texto).join('\n');
+      await this.leerImportacion(c, { ...documento, ...(pistas ? { pistas } : {}) });
       return;
     }
-    const textoJunto = entrantes.filter((e) => !e.opcionId && e.texto.trim()).map((e) => e.texto).join('\n');
     if (pareceTablaPegada(textoJunto)) {
       await this.leerImportacion(c, { texto: textoJunto });
+      return;
+    }
+    const conFotos = entrantes.some((e) => fotosDe(e.adjuntos).length > 0);
+    if (!conFotos && esPedidoDePlantilla(textoJunto)) {
+      await this.enviarPlantilla(c);
+      return;
+    }
+    // Una lista escrita (bloc de notas, un mensaje largo): con un producto a medio armar, solo si es claramente una lista.
+    const borradorEnCurso = borradorVigente(actual.borrador);
+    if (!conFotos && pareceListaDeProductos(textoJunto, { estricto: !!borradorEnCurso && tieneContenido(borradorEnCurso) })) {
+      if (!(await this.hayCupo(c, porOrbita))) return;
+      await this.leerImportacion(c, { texto: textoJunto, lista: true });
+      return;
+    }
+    // Las fotos que llegan en la ronda después de importar son del producto que se pidió (si no hay otro a medio armar).
+    if (conFotos && ronda && !(borradorEnCurso && tieneContenido(borradorEnCurso))) {
+      await this.fotosDeRonda(c, ronda, entrantes);
       return;
     }
 
@@ -316,14 +367,16 @@ export class WhatsappAsistenteDelDuenoService {
 
   // ── Importar muchos productos ──────────────────────────────────────────────
 
-  private async leerImportacion(c: Charla, fuente: { mediaId: string; nombre: string } | { texto: string }): Promise<void> {
+  private async leerImportacion(c: Charla, fuente: { mediaId: string; nombre: string; pistas?: string } | { texto: string; lista?: boolean }): Promise<void> {
     if (!this.importacion) return;
     let lectura: Awaited<ReturnType<WhatsappDuenoImportacionService['leer']>>;
+    const inicio = Date.now();
     if ('texto' in fuente) {
+      if (fuente.lista) await this.contestar(c, 'Dale, leo la lista y te muestro cómo quedan los productos antes de cargarlos…');
       lectura = await this.importacion.leer(c.businessId, { texto: fuente.texto });
     } else {
       if (!/\.(xlsx|csv|txt)$/i.test(fuente.nombre)) {
-        await this.contestar(c, 'Ese archivo no lo puedo leer. Para importar productos mandame el Excel de la plantilla (.xlsx) o un .csv. La plantilla la bajás desde Productos → Importar en el panel.');
+        await this.contestar(c, 'Ese archivo no lo puedo leer. Mandame un Excel (.xlsx), un .csv, o escribime la lista de productos (uno por renglón, con su precio). Si querés la plantilla, pedime "la plantilla".');
         return;
       }
       const archivo = await this.whatsapp.bajarDocumentoDelDueno(c.canalId, fuente.mediaId, MAX_BYTES_EXCEL);
@@ -331,8 +384,9 @@ export class WhatsappAsistenteDelDuenoService {
         await this.contestar(c, `No pude bajar el archivo (tiene que pesar menos de ${MAX_BYTES_EXCEL / 1024 / 1024} MB). Probá mandarlo de nuevo.`);
         return;
       }
-      lectura = await this.importacion.leer(c.businessId, { archivo, nombre: fuente.nombre });
+      lectura = await this.importacion.leer(c.businessId, { archivo, nombre: fuente.nombre, ...(fuente.pistas ? { pistas: fuente.pistas } : {}) });
     }
+    await this.anotarLectura(c.businessId, lectura.usos ?? [], Date.now() - inicio);
     if (!lectura.ok) {
       await this.contestar(c, lectura.error);
       return;
@@ -347,11 +401,139 @@ export class WhatsappAsistenteDelDuenoService {
       action: {
         buttons: [
           { type: 'reply', reply: { id: ID_IMPORTAR, title: 'Importar' } },
+          ...(lectura.pendiente.acomodado ? [{ type: 'reply', reply: { id: ID_VER_EXCEL, title: 'Ver en Excel' } }] : []),
           { type: 'reply', reply: { id: ID_NO_IMPORTAR, title: 'Cancelar' } },
         ],
       },
     };
-    await this.enviarInteractivo(c, interactivo, lectura.resumen, null, `${lectura.resumen}\n\nRespondé *importar* para cargarlos.`);
+    const enTexto = `${lectura.resumen}\n\nRespondé *importar* para cargarlos${lectura.pendiente.acomodado ? ', o "mandame el excel" para revisarlo antes' : ''}.`;
+    await this.enviarInteractivo(c, interactivo, lectura.resumen, null, enTexto);
+  }
+
+  /** Lo que gastó la IA al leer una planilla o una lista: un turno más de Orbi en WhatsApp. */
+  private async anotarLectura(businessId: string, usos: LlmUsage[], latencyMs: number): Promise<void> {
+    if (usos.length === 0) return;
+    await this.registrarTurno(businessId, { status: 'ok', latencyMs, ...metricasDeUsos(usos, 'leer_productos') });
+  }
+
+  /** La plantilla para completar, con las categorías de la tienda en la lista desplegable. */
+  private async enviarPlantilla(c: Charla): Promise<void> {
+    const categorias = (await this.prisma.category.findMany({ where: { businessId: c.businessId }, select: { name: true }, orderBy: { name: 'asc' }, take: 200 })).map((x) => x.name);
+    const leyenda = 'Acá tenés la plantilla. Una fila por producto (las grises son ejemplos). Si tiene talles o colores, va en la misma fila: "Talle" y "S, M, L". Cuando la completes, mandámela por acá y te muestro cómo quedan antes de cargarlos.';
+    await this.enviarArchivo(c, await armarPlantilla(categorias), 'plantilla-productos.xlsx', leyenda);
+  }
+
+  /** Tocó "Ver en Excel": los productos que acomodó Orbi, en la plantilla, para revisarlos (o corregirlos y volver a mandarlo). */
+  private async enviarExcelAcomodado(c: Charla): Promise<void> {
+    const pendiente = c.numero.importacion && importacionVigente(c.numero) ? (c.numero.importacion as unknown as ImportacionPendiente) : null;
+    if (!pendiente) {
+      await this.contestar(c, 'Esa lista ya venció o ya se importó. Mandámela de nuevo y te la paso a la plantilla.');
+      return;
+    }
+    const categorias = (await this.prisma.category.findMany({ where: { businessId: c.businessId }, select: { name: true }, orderBy: { name: 'asc' }, take: 200 })).map((x) => x.name);
+    const nuevas = [...new Set(pendiente.productos.map((p) => p.categoria))].filter((n) => !categorias.includes(n));
+    const leyenda = 'Así quedan tus productos en la plantilla. Si está bien, tocá *Importar* en el mensaje anterior. Si querés cambiar algo, corregilo en el Excel y mandámelo de nuevo.';
+    await this.enviarArchivo(c, await armarPlantilla([...categorias, ...nuevas], filasDePendiente(pendiente.productos)), 'productos-acomodados.xlsx', leyenda);
+  }
+
+  private async enviarArchivo(c: Charla, buffer: Buffer, nombre: string, leyenda: string): Promise<void> {
+    try {
+      const id = await this.whatsapp.enviarDocumentoAlNumero(c.canalId, c.numero.waId, { buffer, nombre, mimetype: MIME_XLSX }, leyenda, c.ultimaEntrada);
+      await this.guardarSaliente(c, `[Archivo ${nombre}] ${leyenda}`, id);
+      await this.duenos.registrarRespuesta(c.businessId, c.numero.id);
+    } catch (e) {
+      this.logger.warn(`No se pudo mandar el archivo al dueño (${c.businessId}): ${describeError(e)}`);
+      await this.contestar(c, 'No pude mandarte el archivo por acá. La plantilla la bajás desde el panel: Productos → Importar Excel → Descargar plantilla.');
+    }
+  }
+
+  // ── Fotos de los productos importados, de a uno ────────────────────────────
+
+  private async empezarRonda(c: Charla, nuevos: { id: string; nombre: string }[]): Promise<void> {
+    const ronda: RondaDeFotos = { ronda: { productos: nuevos.slice(0, MAX_PRODUCTOS_EN_RONDA), indice: 0, conFotos: 0 }, creadaAt: new Date().toISOString() };
+    await this.guardarRonda(c, ronda);
+    await this.pedirFotos(c, ronda, 'Ahora sumemos las fotos, de a un producto. ');
+  }
+
+  private async guardarRonda(c: Charla, ronda: RondaDeFotos | null): Promise<void> {
+    await this.prisma.whatsappOwnerNumber.updateMany({
+      where: { id: c.numero.id, businessId: c.businessId },
+      data: ronda ? { importacion: ronda as unknown as Prisma.InputJsonValue, importacionAt: new Date() } : { importacion: Prisma.DbNull, importacionAt: null },
+    });
+    c.numero = { ...c.numero, importacion: (ronda as unknown as Prisma.JsonValue) ?? null, importacionAt: ronda ? new Date() : null };
+  }
+
+  private async pedirFotos(c: Charla, r: RondaDeFotos, antes = ''): Promise<void> {
+    const { productos, indice } = r.ronda;
+    const p = productos[indice];
+    const texto = `${antes}Mandame las fotos de *${p.nombre}* (${indice + 1} de ${productos.length}). La primera queda de portada.`;
+    const interactivo = {
+      type: 'button',
+      body: { text: texto.slice(0, 1024) },
+      action: {
+        buttons: [
+          { type: 'reply', reply: { id: ID_RONDA_SALTAR, title: 'Saltar' } },
+          { type: 'reply', reply: { id: ID_RONDA_FIN, title: 'Terminar' } },
+        ],
+      },
+    };
+    await this.enviarInteractivo(c, interactivo, texto, null, `${texto}\nSi no tenés, escribí *saltar*; para dejarlo acá, *terminar*.`);
+  }
+
+  private async seguirRonda(c: Charla, accion: 'saltar' | 'terminar'): Promise<void> {
+    const ronda = rondaVigente(c.numero);
+    if (!ronda) {
+      await this.contestar(c, 'Listo. Cuando quieras sumarle fotos a un producto, mandámelas y decime de cuál son.');
+      return;
+    }
+    await this.avanzarRonda(c, ronda, accion);
+  }
+
+  private async avanzarRonda(c: Charla, ronda: RondaDeFotos, accion: 'saltar' | 'terminar' | 'listo', antes = ''): Promise<void> {
+    const siguiente = ronda.ronda.indice + 1;
+    if (accion === 'terminar' || siguiente >= ronda.ronda.productos.length) {
+      await this.guardarRonda(c, null);
+      const { conFotos, productos } = ronda.ronda;
+      const faltan = productos.length - conFotos;
+      const cierre = faltan > 0
+        ? `${conFotos > 0 ? `Listo, cargué fotos a ${conFotos}. ` : ''}Quedan ${faltan} sin fotos: cuando las tengas, mandámelas y decime de qué producto son. Los que estén en borrador los publicás cuando quieras ("publicá la remera").`
+        : 'Listo, todos tienen fotos 🙌 Los que estén en borrador los publicás cuando quieras ("publicá todo" o "publicá la remera").';
+      await this.contestar(c, `${antes}${cierre}`);
+      return;
+    }
+    const nueva: RondaDeFotos = { ...ronda, ronda: { ...ronda.ronda, indice: siguiente } };
+    await this.guardarRonda(c, nueva);
+    await this.pedirFotos(c, nueva, antes);
+  }
+
+  /** Llegaron fotos en la ronda: se suman al producto que se pidió, con el mismo método que el editor de fotos del panel. */
+  private async fotosDeRonda(c: Charla, ronda: RondaDeFotos, entrantes: Entrante[]): Promise<void> {
+    const actual = ronda.ronda.productos[ronda.ronda.indice];
+    const fotos = entrantes.flatMap((e) => fotosDe(e.adjuntos).map((url) => ({ url, ...(e.texto.trim() ? { leyenda: e.texto.trim().slice(0, 200) } : {}) }))).slice(0, MAX_FOTOS_POR_WHATSAPP);
+    const r = await this.productos.aplicarFotos(c.businessId, { productoId: actual.id, nombre: actual.nombre, modo: 'agregar' }, fotos);
+    if (!r.ok) {
+      await this.avanzarRonda(c, ronda, 'saltar', `${r.error} `);
+      return;
+    }
+    const conFotos = ronda.ronda.conFotos + (r.subidas > 0 ? 1 : 0);
+    const antes = r.subidas > 0 ? `✅ ${r.subidas === 1 ? 'Cargué la foto' : `Cargué ${r.subidas} fotos`} de ${actual.nombre}.${r.subidas < r.total ? ` (${r.total - r.subidas} no se pudieron guardar.)` : ''}\n` : 'No pude guardar esas fotos. ';
+    await this.avanzarRonda(c, { ...ronda, ronda: { ...ronda.ronda, conFotos } }, 'listo', antes);
+  }
+
+  /** Por el número de su tienda gasta del paquete; por el de Órbita, del tope diario. Si no hay, lo avisa y devuelve false. */
+  private async hayCupo(c: Charla, porOrbita: boolean): Promise<boolean> {
+    if (!porOrbita) {
+      const cfg = await this.prisma.whatsappBotConfig.findUnique({ where: { businessId: c.businessId }, select: { topeCreditos: true } });
+      const cupo = await this.bot.cupo(c.businessId, cfg?.topeCreditos ?? null);
+      if (cupo.usados >= cupo.limite) {
+        await this.contestar(c, MENSAJE_CUPO_AGOTADO);
+        return false;
+      }
+    } else if (this.cuota && !(await this.cuota.consumir(`whatsapp-dueno:${c.businessId}`, TURNOS_DE_ARMADO_POR_DIA))) {
+      await this.contestar(c, 'Llegaste al máximo de cargas por WhatsApp por hoy. Mañana se renueva; mientras, podés cargarlos desde Productos en el panel.');
+      return false;
+    }
+    return true;
   }
 
   /** Tocó "Importar": se "reclama" la importación (tocar dos veces no importa dos veces) y se crean los productos. */
@@ -370,6 +552,7 @@ export class WhatsappAsistenteDelDuenoService {
     const r = await this.importacion.importar(c.businessId, pendiente);
     const negocio = await this.prisma.business.findFirst({ where: { id: c.businessId }, select: { subdomain: true } });
     await this.contestar(c, textoDelResultado(r, negocio?.subdomain ?? ''));
+    if (r.nuevos?.length) await this.empezarRonda(c, r.nuevos);
   }
 
   // ── Cargar un producto nuevo (armado con fotos) ────────────────────────────
@@ -636,8 +819,14 @@ interface Charla {
   ultimaEntrada: Date;
 }
 
+const MAX_PRODUCTOS_EN_RONDA = 300;
+
+function rondaVigente(n: { importacion: unknown; importacionAt: Date | null }): RondaDeFotos | null {
+  return esRondaDeFotos(n.importacion) && !!n.importacionAt && Date.now() - n.importacionAt.getTime() <= VIGENCIA_DE_LA_RONDA_MS ? n.importacion : null;
+}
+
 function importacionVigente(n: { importacion: unknown; importacionAt: Date | null }): boolean {
-  return !!n.importacion && !!n.importacionAt && Date.now() - n.importacionAt.getTime() <= VIGENCIA_DEL_RESUMEN_MS;
+  return esImportacionPendiente(n.importacion) && !!n.importacionAt && Date.now() - n.importacionAt.getTime() <= VIGENCIA_DEL_RESUMEN_MS;
 }
 
 function fotosDe(adjuntos: unknown): string[] {

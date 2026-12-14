@@ -8,7 +8,8 @@ import type { ProductsService } from '../../../products/products.service';
 import type { InventoryService } from '../../../inventory/inventory.service';
 import type { DiscountsService } from '../../../discounts/discounts.service';
 import type { CouponsService } from '../../../coupons/coupons.service';
-import { AccionInvalida, type ArgsInvalidos, type Invalido, type ResultadoDeValidacion } from '../acciones/validar-args';
+import { AccionInvalida, validarConDto, type ArgsInvalidos, type Invalido, type ResultadoDeValidacion } from '../acciones/validar-args';
+import { CreateProductDto } from '../../../products/dto/create-product.dto';
 import { entreComillas, limpio, monto, presente } from '../acciones/formato';
 import { fallaDeDatos, tieneValor } from '../acciones/requisitos';
 import { CATEGORIA, PRODUCTO, cargarCategorias, cargarProductos, invalidoDeResolucion, resolverNombre, type Candidato } from '../acciones/resolver-nombres';
@@ -81,14 +82,177 @@ async function resolverProducto(args: Record<string, unknown>, ctx: ToolExecutio
   return r.ok ? { ok: true, producto: r.entidad } : fallaDeDatos([], [invalidoDeResolucion('producto', String(args.producto), r, PRODUCTO)]);
 }
 
-// ── Un producto: precio, stock, estado, descripción ──────────────────────────
+// ── Lo que se cambia guardando el producto entero (como el formulario) ───────
+//
+// Nombre, categoría, costo, precio anterior, "por pedido" y los valores de las variantes (sumar un talle, sacar un color) no tienen
+// un atajo propio: se guarda el producto ENTERO con el mismo update() del formulario del panel, armado con lo que el producto tiene
+// hoy y el cambio encima. Las variantes que ya existen van con su id y sin stock: el service no les toca el stock ni el costo.
+
+type Detalle = Awaited<ReturnType<ProductsService['findOne']>>;
+const CAMPOS_DE_ESTRUCTURA = ['nuevoNombre', 'categoria', 'costo', 'precioAnterior', 'porPedido', 'agregarValores', 'quitarValores'];
+const MAX_VARIANTES = 200;
+const MAX_VALORES = 50;
+
+const lista = (v: unknown): string[] => (Array.isArray(v) ? v : []).map((x) => String(x).trim()).filter(Boolean);
+
+async function armarEstructura(
+  args: Record<string, unknown>,
+  ctx: ToolExecutionContext,
+  prisma: PrismaService,
+  det: Detalle,
+): Promise<{ ok: true; dto: CreateProductDto } | ArgsInvalidos> {
+  const invalidos: Invalido[] = [];
+  const faltan: string[] = [];
+  const opciones = det.options
+    .slice()
+    .sort((a, b) => a.position - b.position)
+    .map((o) => ({ name: o.name, isVisual: o.isVisual, values: o.values.slice().sort((a, b) => a.position - b.position).map((v) => ({ id: v.id, value: v.value })) }));
+  const posDeValor = new Map<string, number>();
+  opciones.forEach((o, i) => o.values.forEach((v) => posDeValor.set(v.id, i)));
+  let variantes = det.variants.map((v) => {
+    const valores: string[] = new Array(opciones.length).fill('');
+    for (const ov of v.optionValues) {
+      const i = posDeValor.get(ov.optionValueId);
+      if (i !== undefined) valores[i] = ov.value;
+    }
+    return {
+      id: v.id as string | undefined, sku: v.sku ?? undefined, price: v.price, comparePrice: v.comparePrice ?? undefined,
+      optionValues: valores.filter(Boolean), isActive: v.isActive, showStock: v.showStock,
+      initialStock: undefined as number | undefined,
+    };
+  });
+  let nombresDeOpciones = opciones.map((o) => ({ name: o.name, isVisual: o.isVisual, values: o.values.map((v) => v.value) }));
+
+  // Categoría y nombre.
+  let categoryId = det.categoryId ?? undefined;
+  if (tieneValor(args.categoria)) {
+    const r = resolverNombre(String(args.categoria), await cargarCategorias(prisma, ctx.businessId));
+    if (r.ok) categoryId = r.entidad.id;
+    else invalidos.push({ ...invalidoDeResolucion('categoria', String(args.categoria), r, CATEGORIA), motivo: `no hay una categoría "${limpio(args.categoria)}" (si es nueva, creala primero con createCategory)` });
+  }
+  const name = tieneValor(args.nuevoNombre) ? String(args.nuevoNombre).trim().slice(0, 150) : det.name;
+  if ((tieneValor(args.nuevoNombre) || tieneValor(args.categoria)) && !invalidos.length) {
+    const repetido = await prisma.product.findFirst({
+      where: { businessId: ctx.businessId, deletedAt: null, categoryId: categoryId ?? null, name: { equals: name, mode: 'insensitive' }, id: { not: det.id } },
+      select: { id: true },
+    });
+    if (repetido) invalidos.push({ campo: 'nombre', motivo: 'ya hay otro producto con ese nombre en esa categoría' });
+  }
+
+  // Valores de variantes: sumar o sacar.
+  const agregar = lista(args.agregarValores);
+  const quitar = lista(args.quitarValores);
+  const opcionPedida = tieneValor(args.opcionVariante) ? String(args.opcionVariante).trim() : '';
+  const stockNuevos = args.stockDeLosNuevos;
+  if (presente(stockNuevos) && (typeof stockNuevos !== 'number' || !Number.isInteger(stockNuevos) || stockNuevos < 0 || stockNuevos > MAX_STOCK)) {
+    invalidos.push({ campo: 'stockDeLosNuevos', motivo: 'tiene que ser un número entero, 0 o más' });
+  }
+  const precioNuevo = presente(args.precio) ? Number(args.precio) : undefined;
+  const precioDeLosNuevos = precioNuevo ?? det.basePrice;
+  const porPedido = typeof args.porPedido === 'boolean' ? args.porPedido : det.byOrder;
+  if (agregar.length) {
+    const i = nombresDeOpciones.findIndex((o) => normal(o.name) === normal(opcionPedida));
+    if (nombresDeOpciones.length === 0) {
+      // Un producto sin variantes pasa a tenerlas: la variante única se reemplaza por una por valor.
+      if (!opcionPedida) faltan.push('qué variante es (por ejemplo Talle o Color)');
+      else if (!presente(stockNuevos) && !porPedido) faltan.push('cuántas unidades hay de cada una (stockDeLosNuevos)');
+      else {
+        nombresDeOpciones = [{ name: opcionPedida.slice(0, 40), isVisual: /^(color|colores|modelo|diseno|estampa)/.test(normal(opcionPedida)), values: agregar }];
+        variantes = agregar.map((valor) => ({ id: undefined, sku: undefined, price: precioDeLosNuevos, comparePrice: det.comparePrice ?? undefined, optionValues: [valor], isActive: true, showStock: true, initialStock: (stockNuevos as number | undefined) ?? 0 }));
+      }
+    } else if (i < 0) {
+      invalidos.push({ campo: 'opcionVariante', motivo: `el producto tiene variantes de ${nombresDeOpciones.map((o) => o.name).join(' y ')}: decime a cuál le sumás valores` });
+    } else {
+      const op = nombresDeOpciones[i];
+      const nuevos = agregar.filter((v) => !op.values.some((x) => normal(x) === normal(v)));
+      if (nuevos.length === 0) invalidos.push({ campo: 'agregarValores', motivo: `${op.name} ya tiene esos valores` });
+      op.values = [...op.values, ...nuevos];
+      const otra = nombresDeOpciones.length === 2 ? nombresDeOpciones[1 - i].values : [null];
+      for (const valor of nuevos) {
+        for (const o of otra) {
+          const combinacion = o === null ? [valor] : i === 0 ? [valor, o] : [o, valor];
+          variantes.push({ id: undefined, sku: undefined, price: precioDeLosNuevos, comparePrice: det.comparePrice ?? undefined, optionValues: combinacion, isActive: true, showStock: true, initialStock: (stockNuevos as number | undefined) ?? 0 });
+        }
+      }
+    }
+  }
+  if (quitar.length) {
+    for (const valor of quitar) {
+      const i = opcionPedida ? nombresDeOpciones.findIndex((o) => normal(o.name) === normal(opcionPedida)) : nombresDeOpciones.findIndex((o) => o.values.some((x) => normal(x) === normal(valor)));
+      const op = nombresDeOpciones[i];
+      if (!op || !op.values.some((x) => normal(x) === normal(valor))) {
+        invalidos.push({ campo: 'quitarValores', motivo: `no hay una variante "${limpio(valor)}"${nombresDeOpciones.length ? ` (las que hay: ${nombresDeOpciones.map((o) => `${o.name}: ${o.values.join(', ')}`).join(' · ')})` : ''}` });
+        continue;
+      }
+      op.values = op.values.filter((x) => normal(x) !== normal(valor));
+      if (op.values.length === 0) invalidos.push({ campo: 'quitarValores', motivo: `${op.name} se quedaría sin valores: para sacarle las variantes al producto, hacelo desde el panel` });
+      variantes = variantes.filter((v) => normal(v.optionValues[i] ?? '') !== normal(valor));
+    }
+  }
+  if (nombresDeOpciones.some((o) => o.values.length > MAX_VALORES)) invalidos.push({ campo: 'agregarValores', motivo: `cada variante puede tener hasta ${MAX_VALORES} valores` });
+  if (variantes.length > MAX_VARIANTES) invalidos.push({ campo: 'agregarValores', motivo: `el producto quedaría con ${variantes.length} combinaciones: el máximo es ${MAX_VARIANTES}` });
+
+  // Precio (el de las que nombra, o de todas), costo y precio anterior.
+  let elegidas = variantes;
+  if (presente(args.variante)) {
+    const buscadas = normal(String(args.variante)).split(/[\s/,]+/).filter(Boolean);
+    elegidas = variantes.filter((v) => buscadas.every((p) => v.optionValues.map(normal).includes(p)));
+  }
+  if (precioNuevo !== undefined) for (const v of elegidas) v.price = precioNuevo;
+  const basePrice = precioNuevo !== undefined && !presente(args.variante) ? precioNuevo : det.basePrice;
+  let comparePrice = det.comparePrice ?? undefined;
+  if (presente(args.precioAnterior)) {
+    const pa = args.precioAnterior;
+    if (typeof pa !== 'number' || !Number.isFinite(pa) || pa < 0 || pa > MAX_PRECIO) invalidos.push({ campo: 'precioAnterior', motivo: 'tiene que ser un monto (0 = sacarlo)' });
+    else {
+      const valor = pa === 0 ? undefined : pa;
+      if (!presente(args.variante)) comparePrice = valor;
+      for (const v of elegidas) v.comparePrice = valor;
+      if (valor !== undefined && elegidas.some((v) => valor <= v.price)) invalidos.push({ campo: 'precioAnterior', motivo: 'tiene que ser mayor al precio actual (si no, no se ve como oferta)' });
+    }
+  }
+  let cost = det.cost ?? undefined;
+  if (presente(args.costo)) {
+    const c = args.costo;
+    if (typeof c !== 'number' || !Number.isFinite(c) || c < 0 || c > MAX_PRECIO) invalidos.push({ campo: 'costo', motivo: 'tiene que ser un monto (0 = sin costo)' });
+    else cost = c === 0 ? undefined : c;
+  }
+  if (faltan.length || invalidos.length) return fallaDeDatos(faltan, invalidos);
+
+  const dto = {
+    name,
+    ...(presente(args.descripcion) ? { description: String(args.descripcion).trim() } : det.description ? { description: det.description } : {}),
+    categoryId,
+    basePrice,
+    ...(comparePrice !== undefined ? { comparePrice } : {}),
+    ...(cost !== undefined ? { cost } : {}),
+    status: det.status,
+    photoType: det.photoType ?? undefined,
+    byOrder: porPedido,
+    tagIds: det.tags.map((t) => t.id),
+    ...(nombresDeOpciones.length ? { options: nombresDeOpciones.map((o) => ({ name: o.name, values: o.values, ...(o.isVisual ? { isVisual: true } : {}) })) } : {}),
+    variants: variantes.map((v) => ({
+      ...(v.id ? { id: v.id } : {}), ...(v.sku ? { sku: v.sku } : {}), price: v.price, ...(v.comparePrice !== undefined ? { comparePrice: v.comparePrice } : {}),
+      optionValues: v.optionValues, isActive: v.isActive, showStock: v.showStock, ...(v.initialStock !== undefined ? { initialStock: v.initialStock } : {}),
+    })),
+    specs: det.specs,
+    ...(det.videoUrl ? { videoUrl: det.videoUrl } : {}),
+  };
+  const forma = await validarConDto(CreateProductDto, dto as Record<string, unknown>);
+  if (!forma.ok) return forma;
+  return { ok: true, dto: forma.valor as CreateProductDto };
+}
+
+// ── Un producto: precio, stock, estado, descripción, nombre, categoría, costo, variantes ──
 
 export class UpdateProductTool implements OrbiTool {
   name = 'updateProduct';
   description =
-    'Cambiar UN producto que ya existe: precio, stock, estado (publicado u oculto) o descripción. Mandá el nombre del producto (el que devolvió listProducts) y SOLO lo que cambia. ' +
+    'Cambiar UN producto que ya existe: precio, stock, estado (publicado u oculto), descripción, nombre, categoría, costo, precio anterior (el tachado de una oferta), si se hace por pedido, ' +
+    'o sumarle o sacarle valores a sus variantes (un talle o un color nuevo). Mandá el nombre del producto (el que devolvió listProducts) y SOLO lo que cambia. ' +
     'El stock es cuántas unidades hay AHORA (el total), no cuántas sumar. Si el producto tiene variantes (talles, colores), mandá variante con sus valores ("Rojo / M", o "M" para todas las M): ' +
-    'el stock se cambia de a una variante; el precio, de las que nombres (sin variante, de todas). La descripción la escribís vos con lo que pidió el dueño, completa.';
+    'el stock se cambia de a una variante; el precio, de las que nombres (sin variante, de todas). La descripción la escribís vos con lo que pidió el dueño, completa. ' +
+    'Para sumar talles o colores: opcionVariante (Talle, Color…), agregarValores y stockDeLosNuevos (las unidades de cada combinación nueva). La categoría tiene que existir (si no, createCategory primero).';
   parameters = {
     type: 'object',
     properties: {
@@ -98,6 +262,15 @@ export class UpdateProductTool implements OrbiTool {
       stock: { type: 'number', description: 'Unidades que hay ahora, en total (opcional)' },
       estado: { type: 'string', enum: ['PUBLISHED', 'DRAFT'], description: 'PUBLISHED = visible en la tienda; DRAFT = oculto, pausado (opcional)' },
       descripcion: { type: 'string', description: `Descripción nueva, completa, hasta ${MAX_DESCRIPCION} caracteres (opcional)` },
+      nuevoNombre: { type: 'string', description: 'Nombre nuevo del producto (opcional)' },
+      categoria: { type: 'string', description: 'Categoría a la que pasa, una que ya exista (opcional)' },
+      costo: { type: 'number', description: 'Lo que le cuesta al dueño, en pesos; 0 = sacarlo (opcional)' },
+      precioAnterior: { type: 'number', description: 'El precio "antes" tachado de una oferta, mayor al precio; 0 = sacarlo (opcional)' },
+      porPedido: { type: 'boolean', description: 'true = se hace por pedido (sin stock); false = se vende con stock (opcional)' },
+      opcionVariante: { type: 'string', description: 'La variante a la que se suman o sacan valores: Talle, Color… (opcional)' },
+      agregarValores: { type: 'array', items: { type: 'string' }, description: 'Valores nuevos de esa variante, ej. ["XL"] (opcional)' },
+      quitarValores: { type: 'array', items: { type: 'string' }, description: 'Valores que se sacan, ej. ["Rojo"] (opcional)' },
+      stockDeLosNuevos: { type: 'number', description: 'Unidades de cada combinación nueva que se agrega (opcional)' },
     },
     required: ['producto'],
   };
@@ -108,9 +281,13 @@ export class UpdateProductTool implements OrbiTool {
   constructor(
     private readonly prisma: PrismaService,
     private readonly preciosLote: Pick<PreciosLoteService, 'actualizar'>,
-    private readonly productos: Pick<ProductsService, 'updateStatus' | 'actualizarDescripcion'>,
+    private readonly productos: Pick<ProductsService, 'updateStatus' | 'actualizarDescripcion' | 'findOne' | 'update'>,
     private readonly inventario: Pick<InventoryService, 'adjustment'>,
   ) {}
+
+  private estructural(args: Record<string, unknown>): boolean {
+    return CAMPOS_DE_ESTRUCTURA.some((k) => (k === 'agregarValores' || k === 'quitarValores' ? lista(args[k]).length > 0 : presente(args[k])));
+  }
 
   toLlmDefinition(): LlmToolDefinition {
     return { name: this.name, description: this.description, parameters: this.parameters };
@@ -124,6 +301,17 @@ export class UpdateProductTool implements OrbiTool {
     if (presente(args.stock)) cambios.push(`stock a ${args.stock} unidades`);
     if (presente(args.estado)) cambios.push(ESTADOS[String(args.estado)] ?? String(args.estado));
     if (presente(args.descripcion)) cambios.push(`descripción: "${limpio(args.descripcion)}"`);
+    if (tieneValor(args.nuevoNombre)) cambios.push(`nombre a ${entreComillas(args.nuevoNombre)}`);
+    if (tieneValor(args.categoria)) cambios.push(`categoría a ${entreComillas(args.categoria)}`);
+    if (presente(args.costo)) cambios.push(args.costo === 0 ? 'sin costo' : `costo ${monto(args.costo)}`);
+    if (presente(args.precioAnterior)) cambios.push(args.precioAnterior === 0 ? 'sin precio anterior' : `precio anterior (tachado) ${monto(args.precioAnterior)}`);
+    if (typeof args.porPedido === 'boolean') cambios.push(args.porPedido ? 'se hace por pedido' : 'se vende con stock (no por pedido)');
+    const op = tieneValor(args.opcionVariante) ? ` de ${entreComillas(args.opcionVariante)}` : '';
+    if (lista(args.agregarValores).length) {
+      cambios.push(`sumar${op}: ${lista(args.agregarValores).map(limpio).join(', ')}${presente(args.stockDeLosNuevos) ? ` (${args.stockDeLosNuevos} unidades de cada una)` : ''}`);
+    } else if (presente(args.stockDeLosNuevos)) cambios.push(`${args.stockDeLosNuevos} unidades de cada variante nueva`);
+    if (lista(args.quitarValores).length) cambios.push(`sacar${op}: ${lista(args.quitarValores).map(limpio).join(', ')}`);
+    else if (!lista(args.agregarValores).length && op) cambios.push(`variante${op}`);
     const variante = presente(args.variante) ? ` (variante ${entreComillas(args.variante)})` : '';
     return `Cambiar ${entreComillas(r.producto.name)}${variante}: ${cambios.join(', ') || 'nada'}`;
   }
@@ -131,7 +319,16 @@ export class UpdateProductTool implements OrbiTool {
   async validarArgs(args: Record<string, unknown>, ctx: ToolExecutionContext): Promise<ResultadoDeValidacion> {
     const r = await resolverProducto(args, ctx, this.prisma);
     if (!r.ok) return r;
-    if (!presente(args.precio) && !presente(args.stock) && !presente(args.estado) && !presente(args.descripcion)) return fallaDeDatos(['qué cambiar: precio, stock, estado o descripción']);
+    if (!presente(args.precio) && !presente(args.stock) && !presente(args.estado) && !presente(args.descripcion) && !this.estructural(args)) {
+      return fallaDeDatos(['qué cambiar: precio, stock, estado, descripción, nombre, categoría, costo, precio anterior o variantes']);
+    }
+    if (this.estructural(args)) {
+      if (presente(args.stock) && (lista(args.agregarValores).length || lista(args.quitarValores).length)) {
+        return fallaDeDatos([], [{ campo: 'stock', motivo: 'primero sumá o sacá las variantes, y el stock de cada una cambialo en otro paso' }]);
+      }
+      const e = await armarEstructura(args, ctx, this.prisma, await this.productos.findOne(ctx.businessId, r.producto.id));
+      if (!e.ok) return e;
+    }
     const invalidos: Invalido[] = [];
     const precio = args.precio;
     if (presente(precio) && (typeof precio !== 'number' || !Number.isFinite(precio) || precio <= 0 || precio > MAX_PRECIO)) {
@@ -170,7 +367,17 @@ export class UpdateProductTool implements OrbiTool {
       const todas = await variantesDe(this.prisma, ctx.businessId, r.producto.id);
       const variantes = presente(args.variante) ? variantesQueCoinciden(todas, String(args.variante)) : todas;
       if (variantes.length === 0) return { success: false, error: 'No encontré esa variante', label: 'No encontré la variante' };
-      if (presente(args.precio)) {
+      // Nombre, categoría, costo, oferta, por pedido o variantes: se guarda el producto entero (con el precio y la descripción, si
+      // vinieron), con el mismo update() del formulario.
+      if (this.estructural(args)) {
+        const e = await armarEstructura(args, ctx, this.prisma, await this.productos.findOne(ctx.businessId, r.producto.id));
+        if (!e.ok) return { success: false, error: e.error, label: 'No pude cambiar el producto' };
+        await this.productos.update(ctx.businessId, ctx.userId, r.producto.id, e.dto);
+        hecho.push('datos del producto');
+        if (presente(args.precio)) hecho.push(`precio ${monto(Number(args.precio))}`);
+        if (presente(args.descripcion)) hecho.push('descripción');
+      }
+      if (presente(args.precio) && !this.estructural(args)) {
         const precio = Number(args.precio);
         const distintas = variantes.filter((v) => Number(v.price) !== precio);
         if (distintas.length) await this.preciosLote.actualizar(ctx.businessId, ctx.userId, { items: distintas.map((v) => ({ variantId: v.id, price: precio })) });
@@ -182,7 +389,7 @@ export class UpdateProductTool implements OrbiTool {
         if (delta !== 0) await this.inventario.adjustment(ctx.businessId, ctx.userId, { variantId: variantes[0].id, quantity: delta, reason: MOTIVO_DEL_AJUSTE });
         hecho.push(`stock ${args.stock}`);
       }
-      if (presente(args.descripcion)) {
+      if (presente(args.descripcion) && !this.estructural(args)) {
         await this.productos.actualizarDescripcion(ctx.businessId, r.producto.id, String(args.descripcion).trim(), ctx.userId);
         hecho.push('descripción');
       }
@@ -441,13 +648,13 @@ export class AdjustPricesTool implements OrbiTool {
 
 // ── Pausar o activar un descuento o un cupón ─────────────────────────────────
 
-type Promo = Candidato & { esCupon: boolean; isActive: boolean };
+type Promo = Candidato & { esCupon: boolean; isActive: boolean; type?: string };
 
-async function resolverPromo(args: Record<string, unknown>, ctx: ToolExecutionContext, prisma: PrismaService): Promise<{ ok: true; promo: Promo } | ArgsInvalidos> {
+export async function resolverPromo(args: Record<string, unknown>, ctx: ToolExecutionContext, prisma: PrismaService): Promise<{ ok: true; promo: Promo } | ArgsInvalidos> {
   if (!tieneValor(args.nombre)) return fallaDeDatos(['nombre']);
-  const filas = await prisma.discount.findMany({ where: { businessId: ctx.businessId, deletedAt: null }, select: { id: true, name: true, code: true, isActive: true }, take: 5000 });
+  const filas = await prisma.discount.findMany({ where: { businessId: ctx.businessId, deletedAt: null }, select: { id: true, name: true, code: true, isActive: true, type: true }, take: 5000 });
   // Un cupón se nombra por su código (lo que escribe el cliente); un descuento automático, por su nombre.
-  const candidatos: Promo[] = filas.map((f) => ({ id: f.id, name: f.code ?? f.name, esCupon: f.code !== null, isActive: f.isActive }));
+  const candidatos: Promo[] = filas.map((f) => ({ id: f.id, name: f.code ?? f.name, esCupon: f.code !== null, isActive: f.isActive, type: f.type }));
   const r = resolverNombre(String(args.nombre), candidatos);
   return r.ok
     ? { ok: true, promo: r.entidad }

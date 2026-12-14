@@ -18,6 +18,8 @@ import {
   resolverLista,
   type Candidato,
 } from '../acciones/resolver-nombres';
+import { resolverPromo } from './gestion.tools';
+import { vigenciaDe } from '../../../discounts/discount-status.util';
 
 export class ListDiscountsTool implements OrbiTool {
   name = 'listDiscounts';
@@ -383,6 +385,308 @@ export class CreateCouponTool implements OrbiTool {
     } catch (error: any) {
       const msg = error?.response?.message ?? error?.message ?? String(error);
       return { success: false, error: `No pude crear el cupón: ${msg}`, label: 'Error creando cupón' };
+    }
+  }
+}
+
+// ── Cupones: listar ──────────────────────────────────────────────────────────
+
+export class ListCouponsTool implements OrbiTool {
+  name = 'listCoupons';
+  description = 'Listar los cupones del negocio (con código), con su valor, a qué aplican, su vigencia y cuántas veces se usaron. Úsalo para mostrar qué cupones hay o antes de cambiar o borrar uno.';
+  surfaces = [OrbiSurface.PANEL];
+  requiredPermissions = ['discounts.view'];
+  parameters = {
+    type: 'object',
+    properties: {
+      search: { type: 'string', description: 'Texto para buscar por código o nombre (opcional)' },
+    },
+  };
+
+  constructor(private readonly couponsService: Pick<CouponsService, 'findAll'>) {}
+
+  toLlmDefinition(): LlmToolDefinition {
+    return { name: this.name, description: this.description, parameters: this.parameters };
+  }
+
+  async execute(args: Record<string, unknown>, ctx: ToolExecutionContext): Promise<ToolResult> {
+    try {
+      const r = await this.couponsService.findAll(ctx.businessId, { search: typeof args.search === 'string' ? args.search : undefined, page: 1, limit: 20 } as never);
+      return {
+        success: true,
+        label: `Encontré ${r.total} cupón${r.total === 1 ? '' : 'es'}`,
+        data: {
+          cupones: r.data.map((c) => ({
+            codigo: c.code, nombre: c.name, valor: formatearValor(c.type, c.value), aplica: c.alcanceResumen, estado: c.estado,
+            usos: c.maxUsesTotal ? `${c.usesConsumed} de ${c.maxUsesTotal}` : `${c.usesConsumed}`,
+            hasta: c.endDate ? new Date(c.endDate).toISOString().slice(0, 10) : null,
+          })),
+          total: r.total,
+        },
+      };
+    } catch (error) {
+      return { success: false, error: `Error al listar cupones: ${error}`, label: 'Error listando cupones' };
+    }
+  }
+}
+
+// ── Descuentos y cupones: cambiar y borrar ───────────────────────────────────
+
+const TIPOS_SIMPLES = [...TIPOS_DE_PRODUCTO, ...TIPOS_DE_TICKET];
+const FECHA = /^\d{4}-\d{2}-\d{2}$/;
+const aTicket = (t: string) => t.replace('_PRODUCT', '_TICKET');
+const aProducto = (t: string) => t.replace('_TICKET', '_PRODUCT');
+
+type Edicion = { esCupon: boolean; id: string; nombre: string; dto: UpsertDiscountDto | UpsertCouponDto };
+
+/**
+ * Lo que queda guardado después del cambio: la promo como está (leída de la base, del negocio de la sesión) con lo que pidió el
+ * dueño encima. Se manda entera al mismo update() que usa la pantalla de Descuentos o Cupones; lo que no se tocó viaja igual.
+ */
+async function armarEdicion(args: Record<string, unknown>, ctx: ToolExecutionContext, prisma: PrismaService): Promise<{ ok: true; edicion: Edicion } | ArgsInvalidos> {
+  const r = await resolverPromo(args, ctx, prisma);
+  if (!r.ok) return r;
+  const d = await prisma.discount.findFirst({
+    where: { id: r.promo.id, businessId: ctx.businessId, deletedAt: null },
+    include: { products: { select: { productId: true } }, categories: { select: { categoryId: true } } },
+  });
+  if (!d) return fallaDeDatos([], [{ campo: 'nombre', motivo: 'ese descuento o cupón ya no existe' }]);
+  const esCupon = d.code !== null;
+  const cambia = ['valor', 'tipo', 'nuevoNombre', 'nuevoCodigo', 'desde', 'hasta', 'sinFechaDeFin', 'compraMinima', 'usosTotales', 'usosPorCliente', 'productos', 'categorias', 'todaLaCompra'].some((k) => presente(args[k]));
+  if (!cambia) return fallaDeDatos(['qué cambiar: el valor, las fechas, la compra mínima, los usos, el nombre o a qué aplica']);
+
+  const invalidos: Invalido[] = [];
+  let type: string = d.type;
+  let scope: string = d.scope;
+  let productIds = d.products.map((p) => p.productId);
+  let categoryIds = d.categories.map((c) => c.categoryId);
+  let productLevel: string | undefined = d.productLevel ?? undefined;
+
+  if (presente(args.tipo)) {
+    if (!TIPOS_SIMPLES.includes(String(args.tipo))) invalidos.push({ campo: 'tipo', motivo: 'no es un tipo válido', opciones: TIPOS_SIMPLES });
+    else if (d.type === 'BUY_X_PAY_Y') invalidos.push({ campo: 'tipo', motivo: 'un 2x1 no cambia de tipo: creá un descuento nuevo' });
+    else type = String(args.tipo);
+  }
+  const elegidos = await resolverElegidos(args, ctx, prisma, FICHAS.createDiscount);
+  invalidos.push(...elegidos.invalidos);
+  if (args.todaLaCompra === true) {
+    if (elegidos.productos.length || elegidos.categorias.length) invalidos.push({ campo: A_QUE_APLICA, motivo: 'o es sobre toda la compra, o es para productos o categorías: no las dos' });
+    scope = 'TICKET';
+  } else if (elegidos.productos.length && elegidos.categorias.length) {
+    invalidos.push({ campo: A_QUE_APLICA, motivo: 'va productos o categorías, no las dos a la vez' });
+  } else if (elegidos.productos.length) {
+    scope = 'PRODUCT';
+  } else if (elegidos.categorias.length) {
+    scope = 'CATEGORY';
+  } else if (presente(args.tipo) && TIPOS_DE_TICKET.includes(type)) {
+    scope = 'TICKET';
+  }
+  if (type !== 'BUY_X_PAY_Y') type = scope === 'TICKET' ? aTicket(type) : aProducto(type);
+  if (scope === 'TICKET') {
+    productIds = [];
+    categoryIds = [];
+    productLevel = undefined;
+  } else if (elegidos.productos.length) {
+    productIds = elegidos.productos.map((p) => p.id);
+    categoryIds = [];
+    productLevel = 'padre';
+  } else if (elegidos.categorias.length) {
+    categoryIds = elegidos.categorias.map((c) => c.id);
+    productIds = [];
+    productLevel = undefined;
+  }
+  if (scope !== 'TICKET' && !productIds.length && !categoryIds.length) invalidos.push({ campo: A_QUE_APLICA, motivo: 'decime a qué productos o categorías aplica, o si es sobre toda la compra' });
+
+  const value = presente(args.valor) ? (args.valor as number) : Number(d.value);
+  if (presente(args.valor) && (typeof args.valor !== 'number' || !Number.isFinite(args.valor))) invalidos.push({ campo: 'valor', motivo: 'tiene que ser un número' });
+  else if (type.startsWith('PERCENT') && (value <= 0 || value > 99)) invalidos.push({ campo: 'valor', motivo: 'el porcentaje tiene que estar entre 1 y 99' });
+  else if (type.startsWith('AMOUNT') && value <= 0) invalidos.push({ campo: 'valor', motivo: 'el monto tiene que ser mayor a 0' });
+
+  for (const k of ['desde', 'hasta'] as const) if (presente(args[k]) && !FECHA.test(String(args[k]))) invalidos.push({ campo: k, motivo: 'la fecha va como AAAA-MM-DD' });
+  const startDate = presente(args.desde) ? String(args.desde) : d.startDate.toISOString();
+  const endDate = args.sinFechaDeFin === true ? undefined : presente(args.hasta) ? String(args.hasta) : d.endDate?.toISOString();
+  if (endDate && !invalidos.some((i) => i.campo === 'desde' || i.campo === 'hasta')) {
+    const { startDate: ini, endDate: fin } = vigenciaDe({ startDate, endDate });
+    if (fin && fin <= ini) invalidos.push({ campo: 'hasta', motivo: 'la fecha de fin tiene que ser posterior a la de inicio' });
+  }
+  const entero = (k: string, max: number) => {
+    const v = args[k];
+    if (!presente(v)) return undefined;
+    if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v > max) {
+      invalidos.push({ campo: k, motivo: 'tiene que ser un número entero, 0 o más (0 = sin tope)' });
+      return undefined;
+    }
+    return v === 0 ? null : v;
+  };
+  const usosTotales = entero('usosTotales', 10_000_000);
+  const usosPorCliente = entero('usosPorCliente', 10_000);
+  if (presente(args.compraMinima) && (typeof args.compraMinima !== 'number' || args.compraMinima < 0)) invalidos.push({ campo: 'compra mínima', motivo: 'tiene que ser un monto, 0 = sin mínimo' });
+  if (presente(args.nuevoCodigo) && !esCupon) invalidos.push({ campo: 'nuevoCodigo', motivo: 'un descuento automático no tiene código: si querés uno con código, creá un cupón' });
+  if (invalidos.length) return fallaDeDatos([], invalidos);
+
+  const minAmount = presente(args.compraMinima) ? (args.compraMinima === 0 ? undefined : (args.compraMinima as number)) : d.minAmount != null ? Number(d.minAmount) : undefined;
+  const comun = {
+    name: tieneValor(args.nuevoNombre) ? String(args.nuevoNombre).trim() : d.name,
+    type, value, scope, productLevel, startDate, endDate, minAmount,
+    maxUsesTotal: usosTotales === undefined ? d.maxUsesTotal ?? undefined : usosTotales ?? undefined,
+    maxUsesPerCustomer: usosPorCliente === undefined ? d.maxUsesPerCustomer ?? undefined : usosPorCliente ?? undefined,
+    isPrivate: d.isPrivate,
+    linkActive: d.linkActive,
+    productIds: productIds.length ? productIds : undefined,
+    categoryIds: categoryIds.length ? categoryIds : undefined,
+  };
+  const dto: UpsertDiscountDto | UpsertCouponDto = esCupon
+    ? { ...comun, code: tieneValor(args.nuevoCodigo) ? String(args.nuevoCodigo).trim() : (d.code as string), ...(d.linkRedirect ? { linkRedirect: d.linkRedirect } : {}) }
+    : {
+        ...comun,
+        ...(d.minQuantity != null ? { minQuantity: d.minQuantity } : {}),
+        application: d.application,
+        activeDays: d.activeDays,
+        ...(d.startTime ? { startTime: d.startTime } : {}),
+        ...(d.endTime ? { endTime: d.endTime } : {}),
+        priority: d.priority,
+      };
+  for (const k of Object.keys(dto) as (keyof typeof dto)[]) if (dto[k] === undefined) delete dto[k];
+  const forma = await validarConDto((esCupon ? UpsertCouponDto : UpsertDiscountDto) as new () => object, { ...dto } as Record<string, unknown>);
+  if (!forma.ok) return forma;
+  return { ok: true, edicion: { esCupon, id: d.id, nombre: d.code ?? d.name, dto } };
+}
+
+const TIPO_EN_PALABRAS: Record<string, string> = {
+  PERCENT_PRODUCT: 'porcentaje en cada producto', AMOUNT_PRODUCT: 'monto fijo en cada producto',
+  PERCENT_TICKET: 'porcentaje sobre el total de la compra', AMOUNT_TICKET: 'monto fijo sobre el total de la compra',
+};
+
+const PARAMETROS_DE_EDICION = {
+  type: 'object',
+  properties: {
+    nombre: { type: 'string', description: 'Nombre del descuento, o código del cupón (el que devolvió listDiscounts o listCoupons)' },
+    valor: { type: 'number', description: 'Valor nuevo: el porcentaje (20 = 20%) o el monto en pesos (opcional)' },
+    tipo: { type: 'string', enum: TIPOS_SIMPLES, description: 'Solo si cambia de porcentaje a monto fijo o al revés (opcional)' },
+    nuevoNombre: { type: 'string', description: 'Nombre nuevo (opcional)' },
+    nuevoCodigo: { type: 'string', description: 'Solo cupones: código nuevo (opcional)' },
+    desde: { type: 'string', description: 'Fecha de inicio nueva, AAAA-MM-DD (opcional)' },
+    hasta: { type: 'string', description: 'Fecha de fin nueva, AAAA-MM-DD (opcional)' },
+    sinFechaDeFin: { type: 'boolean', description: 'true = que no venza (opcional)' },
+    compraMinima: { type: 'number', description: 'Compra mínima en pesos; 0 = sin mínimo (opcional)' },
+    usosTotales: { type: 'number', description: 'Tope de usos en total; 0 = sin tope (opcional)' },
+    usosPorCliente: { type: 'number', description: 'Tope de usos por cliente; 0 = sin tope (opcional)' },
+    productos: { type: 'array', items: { type: 'string' }, description: 'Si cambia a qué productos aplica: la lista nueva, por nombre (opcional)' },
+    categorias: { type: 'array', items: { type: 'string' }, description: 'Si cambia a qué categorías aplica: la lista nueva, por nombre (opcional)' },
+    todaLaCompra: { type: 'boolean', description: 'true = pasa a ser sobre el total de la compra (opcional)' },
+  },
+  required: ['nombre'],
+};
+
+export class UpdatePromoTool implements OrbiTool {
+  name = 'updatePromo';
+  description =
+    'Cambiar un descuento automático (por su nombre) o un cupón (por su código) que ya existe: el valor, las fechas, la compra mínima, los topes de uso, el nombre, el código o a qué aplica. ' +
+    'Mandá SOLO lo que cambia. Para pausarlo o activarlo usá setDiscountStatus; para ver cuáles hay, listDiscounts o listCoupons.';
+  parameters = PARAMETROS_DE_EDICION;
+  surfaces = [OrbiSurface.PANEL];
+  requiredPermissions = ['discounts.manage'];
+  requiresConfirmation = true;
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly descuentos: Pick<DiscountsService, 'update'>,
+    private readonly cupones: Pick<CouponsService, 'update'>,
+  ) {}
+
+  toLlmDefinition(): LlmToolDefinition {
+    return { name: this.name, description: this.description, parameters: this.parameters };
+  }
+
+  async describirAccion(args: Record<string, unknown>, ctx: ToolExecutionContext): Promise<string> {
+    const r = await resolverPromo(args, ctx, this.prisma);
+    if (!r.ok) throw new AccionInvalida(r.error, r);
+    const v = await resolverElegidos(args, ctx, this.prisma, FICHAS.createDiscount);
+    if (v.invalidos.length) {
+      const falla = fallaDeDatos([], v.invalidos);
+      throw new AccionInvalida(falla.error, falla);
+    }
+    const c: string[] = [];
+    const enMonto = String(args.tipo ?? r.promo.type ?? '').startsWith('AMOUNT');
+    if (presente(args.valor)) c.push(`valor a ${enMonto ? monto(args.valor) : `${dato(args.valor)}%`}`);
+    if (presente(args.tipo)) c.push(`tipo: ${TIPO_EN_PALABRAS[String(args.tipo)] ?? dato(args.tipo)}`);
+    if (tieneValor(args.nuevoNombre)) c.push(`nombre a ${entreComillas(args.nuevoNombre)}`);
+    if (tieneValor(args.nuevoCodigo)) c.push(`código a ${entreComillas(args.nuevoCodigo)}`);
+    if (presente(args.desde)) c.push(`desde ${dato(args.desde)}`);
+    if (presente(args.hasta)) c.push(`hasta ${dato(args.hasta)}`);
+    if (args.sinFechaDeFin === true) c.push('sin fecha de fin');
+    if (presente(args.compraMinima)) c.push(args.compraMinima === 0 ? 'sin compra mínima' : `compra mínima ${monto(args.compraMinima)}`);
+    if (presente(args.usosTotales)) c.push(args.usosTotales === 0 ? 'sin tope de usos' : `hasta ${dato(args.usosTotales)} usos en total`);
+    if (presente(args.usosPorCliente)) c.push(args.usosPorCliente === 0 ? 'sin tope por cliente' : `hasta ${dato(args.usosPorCliente)} por cliente`);
+    if (v.productos.length) c.push(`para ${v.productos.length === 1 ? 'el producto' : `${v.productos.length} productos:`} ${nombresEnLista(v.productos)}`);
+    if (v.categorias.length) c.push(`para ${v.categorias.length === 1 ? 'la categoría' : `${v.categorias.length} categorías:`} ${nombresEnLista(v.categorias)}`);
+    if (args.todaLaCompra === true) c.push('para toda la compra');
+    return `Cambiar ${r.promo.esCupon ? 'el cupón' : 'el descuento'} ${entreComillas(r.promo.name)}: ${c.join(', ') || 'nada'}`;
+  }
+
+  async validarArgs(args: Record<string, unknown>, ctx: ToolExecutionContext): Promise<ResultadoDeValidacion> {
+    const r = await armarEdicion(args, ctx, this.prisma);
+    return r.ok ? { ok: true } : r;
+  }
+
+  async execute(args: Record<string, unknown>, ctx: ToolExecutionContext): Promise<ToolResult> {
+    try {
+      const r = await armarEdicion(args, ctx, this.prisma);
+      if (!r.ok) return { success: false, error: r.error, label: 'No pude cambiarlo' };
+      const { edicion: e } = r;
+      if (e.esCupon) await this.cupones.update(ctx.businessId, e.id, e.dto as UpsertCouponDto, ctx.userId);
+      else await this.descuentos.update(ctx.businessId, e.id, e.dto as UpsertDiscountDto, ctx.userId);
+      return { success: true, label: `${e.esCupon ? 'Cupón' : 'Descuento'} "${e.nombre}" actualizado` };
+    } catch (error: any) {
+      const msg = error?.response?.message ?? error?.message ?? String(error);
+      return { success: false, error: `No pude cambiarlo: ${Array.isArray(msg) ? msg.join('. ') : msg}`, label: 'No pude cambiarlo' };
+    }
+  }
+}
+
+export class DeletePromoTool implements OrbiTool {
+  name = 'deletePromo';
+  description = 'Borrar un descuento automático (por su nombre) o un cupón (por su código). Deja de aplicarse; las ventas donde ya se usó no cambian. Si solo quiere frenarlo un tiempo, mejor pausarlo con setDiscountStatus.';
+  parameters = {
+    type: 'object',
+    properties: { nombre: { type: 'string', description: 'Nombre del descuento, o código del cupón' } },
+    required: ['nombre'],
+  };
+  surfaces = [OrbiSurface.PANEL];
+  requiredPermissions = ['discounts.manage'];
+  requiresConfirmation = true;
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly descuentos: Pick<DiscountsService, 'remove'>,
+    private readonly cupones: Pick<CouponsService, 'remove'>,
+  ) {}
+
+  toLlmDefinition(): LlmToolDefinition {
+    return { name: this.name, description: this.description, parameters: this.parameters };
+  }
+
+  async describirAccion(args: Record<string, unknown>, ctx: ToolExecutionContext): Promise<string> {
+    const r = await resolverPromo(args, ctx, this.prisma);
+    if (!r.ok) throw new AccionInvalida(r.error, r);
+    return `Borrar ${r.promo.esCupon ? 'el cupón' : 'el descuento'} ${entreComillas(r.promo.name)}: deja de aplicarse (las ventas donde se usó no cambian)`;
+  }
+
+  async validarArgs(args: Record<string, unknown>, ctx: ToolExecutionContext): Promise<ResultadoDeValidacion> {
+    const r = await resolverPromo(args, ctx, this.prisma);
+    return r.ok ? { ok: true } : r;
+  }
+
+  async execute(args: Record<string, unknown>, ctx: ToolExecutionContext): Promise<ToolResult> {
+    const r = await resolverPromo(args, ctx, this.prisma);
+    if (!r.ok) return { success: false, error: r.error, label: 'No lo encontré' };
+    try {
+      if (r.promo.esCupon) await this.cupones.remove(ctx.businessId, r.promo.id, ctx.userId);
+      else await this.descuentos.remove(ctx.businessId, r.promo.id, ctx.userId);
+      return { success: true, label: `${r.promo.esCupon ? 'Cupón' : 'Descuento'} "${r.promo.name}" borrado` };
+    } catch (error: any) {
+      const msg = error?.response?.message ?? error?.message ?? String(error);
+      return { success: false, error: `No pude borrarlo: ${msg}`, label: 'No pude borrarlo' };
     }
   }
 }
