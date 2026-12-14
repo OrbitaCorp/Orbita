@@ -202,7 +202,12 @@ export class ArcaService {
         ok ? null : puntos.length ? `Tus puntos de venta de web services son: ${puntos.join(', ')}.` : 'ARCA no encuentra un punto de venta de web services en tu CUIT.',
       );
     } catch (e) {
-      const detalle = e instanceof ArcaError ? explicarError(e.codigo, e.message) : 'ARCA no respondió. Probá de nuevo en unos minutos.';
+      const detalle =
+        e instanceof ArcaError
+          ? explicarError(e.codigo, e.message)
+          : e instanceof ServiceUnavailableException
+            ? e.message // problema del certificado de Órbita, no del comercio
+            : 'ARCA no respondió. Probá de nuevo en unos minutos.';
       paso('delegacion', 'Delegación en ARCA', false, detalle);
     }
     return fin();
