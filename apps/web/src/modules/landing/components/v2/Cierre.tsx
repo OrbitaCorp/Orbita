@@ -8,8 +8,8 @@
 // Sin campaña se ve el precio de lista y nada más. La campaña se prende, se
 // edita y se apaga desde el superadmin, sin tocar este archivo.
 //
-// En el alta se paga el primer mes (pages/onboarding/plan.tsx); el débito
-// automático se autoriza después, desde el panel.
+// Desde el 14/12/2026 el alta web empieza con los mismos días gratis que la de WhatsApp (pages/onboarding/plan.tsx,
+// sin tarjeta); quien quiere puede pagar ya el primer mes. El débito automático se autoriza después, desde el panel.
 
 import { TarjetaContacto } from './Contacto';
 import { Reveal, Seccion, Encabezado, Card } from './Reveal';
@@ -24,6 +24,10 @@ const FAQS = [
     {
         q: '¿Necesito saber de tecnología?',
         a: 'No. Elegís tu rubro, cargás tus productos o servicios y tu tienda queda publicada. No hay nada que instalar ni servidores que configurar.',
+    },
+    {
+        q: '¿Tengo que pagar para empezar?',
+        a: 'No. Tenés 25 días gratis, sin tarjeta, tanto si creás tu espacio en la web como por WhatsApp. Antes de que terminen te avisamos por mail; si querés seguir, elegís el plan y lo pagás desde tu panel. Si no, la tienda queda en pausa, sin que se borre nada.',
     },
     {
         q: '¿Puedo crear mi tienda por WhatsApp?',
@@ -195,15 +199,15 @@ export function Precios() {
 
             <Reveal className="mx-auto mt-8 max-w-[640px] text-center">
                 <p className="text-[12.5px] text-slate-400">
-                    Al registrarte pagás solo el primer mes. Antes de que termine te avisamos por mail
-                    y autorizás el débito automático desde tu panel. Cancelás cuando quieras.
+                    Empezás con {DIAS_GRATIS} días gratis, sin tarjeta. Antes de que terminen te avisamos por mail
+                    y, si querés seguir, autorizás el débito automático desde tu panel. Cancelás cuando quieras.
                 </p>
                 <p className="mt-3 text-[14px] text-slate-300">
-                    ¿Querés probar antes de pagar?{' '}
+                    ¿Preferís hacerlo charlando?{' '}
                     <a href={LINK_CREAR} onClick={contarContacto} target="_blank" rel="noopener noreferrer" className="cursor-pointer text-blue-300 underline underline-offset-4 transition-colors hover:text-blue-200">
                         Creala por WhatsApp
                     </a>{' '}
-                    y tenés {DIAS_GRATIS} días gratis.
+                    con los mismos días gratis.
                 </p>
             </Reveal>
         </Seccion>

@@ -424,6 +424,8 @@ export function startPendingCheckout(
   wizard: WizardData,
   plan: PlanKey,
   discountCode?: string,
+  /** Empezar con los días gratis, sin pagar ni dar una tarjeta (`plan` queda para cuando termine la prueba). */
+  prueba = false,
 ) {
   return request<{ preapprovalId: string; initPoint: string; free: boolean }>('/subscription/checkout', {
     method: 'POST',
@@ -431,6 +433,7 @@ export function startPendingCheckout(
       account,
       plan,
       ...(discountCode ? { discountCode } : {}),
+      ...(prueba ? { prueba: true } : {}),
       wizard: {
         rubro: wizard.rubro,
         subrubros: wizard.subrubros,

@@ -37,6 +37,11 @@ export interface Novedad {
         texto: string
         seccion: SeccionDelPanel
         query?: Record<string, string>
+        /**
+         * Abre el chat con Orbi en el WhatsApp de Órbita en vez de ir a una sección (ver whatsapp/orbiPorWhatsapp.ts). Si
+         * la función está apagada, va a `seccion`.
+         */
+        whatsappOrbi?: boolean
     }
 }
 
@@ -90,8 +95,9 @@ export const NOVEDADES: readonly Novedad[] = [
             },
         ],
         irA: {
-            texto: 'Ver el número de Orbi',
+            texto: 'Abrir el WhatsApp de Orbi',
             seccion: 'dashboard',
+            whatsappOrbi: true,
         },
     },
     {

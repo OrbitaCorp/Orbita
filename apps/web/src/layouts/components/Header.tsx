@@ -18,6 +18,7 @@ import { useOrbiStore } from '@/components/orbi/useOrbiStore'
 import { OrbiPet } from '@/components/orbi/pet/OrbiPet'
 import AyudaBoton from '@/modules/ventas/panel/ayuda/AyudaBoton'
 import NovedadesBoton from '@/modules/ventas/panel/ayuda/NovedadesBoton'
+import BotonWhatsappOrbi from '@/modules/ventas/panel/whatsapp/BotonWhatsappOrbi'
 import { ID_PANEL_ORBI } from '@/components/orbi/types'
 
 const seccionLabels: Record<string, string> = {
@@ -481,6 +482,9 @@ export default function Header({ onMenuClick }: Props) {
                     )}
 
                     <span className="admin-header-sep" aria-hidden style={{ width: 1, height: 20, background: 'var(--color-border)', flexShrink: 0, margin: '0 2px' }} />
+
+                    {/* Manejar la tienda por WhatsApp con Orbi: abre el chat en el número de Órbita. */}
+                    <BotonWhatsappOrbi />
 
                     {/* Tutorial de la pantalla en la que estás (solo donde hay uno). */}
                     <AyudaBoton />

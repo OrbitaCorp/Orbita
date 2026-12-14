@@ -123,8 +123,8 @@ export function HeroCinematic() {
                 </p>
 
                 {/* Los días gratis, como cupón: en una línea de texto gris no se veían (pedido del usuario, 13/12). En el
-                    celular va ARRIBA de los botones: debajo de los tres quedaba fuera de la primera pantalla, tapado por el
-                    aviso de cookies. De md en adelante baja (md:order-1) y queda justo debajo de «Crear por WhatsApp». */}
+                    celular va ARRIBA de los botones: debajo quedaba fuera de la primera pantalla, tapado por el aviso de
+                    cookies. De md en adelante baja (md:order-1) y queda justo debajo de los botones. Vale para los dos. */}
                 <div className="flex w-full justify-center md:order-1" style={aparece(440)}>
                     <PromoGratis />
                 </div>
@@ -132,7 +132,7 @@ export function HeroCinematic() {
                 {/* En mobile los botones van apilados y a ancho completo e
                     igualado (columna centrada de 320px máx): con ancho-según-
                     contenido caían uno debajo del otro con anchos distintos y se
-                    veía roto. De md en adelante (con tres no entran antes) vuelven a ser fila de ancho
+                    veía roto. De md en adelante vuelven a ser fila de ancho
                     automático. */}
                 <div
                     className="mt-5 md:mt-9 flex w-full max-w-[320px] flex-col items-stretch gap-3 md:w-auto md:max-w-none md:flex-row md:items-center md:justify-center"
@@ -159,22 +159,28 @@ export function HeroCinematic() {
                         <IconoWhatsapp size={18} color={VERDE} />
                         Crear por WhatsApp
                     </a>
-                    {/* La demo (/demo, v2/DemoEntrada.tsx): un botón más, con el borde azul. Como link suelto debajo no se
-                        veía (pedido del usuario, 12/12). Sin ícono de play: es el del video, que está justo abajo. */}
-                    <a
-                        href="/demo"
-                        className="oc-ghost inline-flex w-full cursor-pointer items-center justify-center gap-2.5 rounded-xl px-6 text-[15px] font-semibold text-white/90 transition-colors duration-200 hover:bg-white/10 md:w-auto"
-                        style={{ minHeight: 48, border: '1px solid var(--oc-accent-bd)', background: 'var(--oc-accent-soft)' }}
-                    >
-                        <MousePointerClick size={18} strokeWidth={2} aria-hidden="true" />
-                        Probá la demo
-                    </a>
                 </div>
 
-                {/* El video «Un día con Órbita» (4 min): un acceso más chico que los botones, para no competir con crear la
-                    tienda. Abre un modal (v2/VideoUnDia.tsx). */}
-                <div className="md:order-2" style={aparece(600)}>
+                {/* Dos accesos más chicos que los botones, para no competir con crear el espacio (pedido del usuario, 14/12:
+                    con tres botones y el cupón había demasiado): el video «Un día con Órbita» (abre un modal, v2/VideoUnDia.tsx)
+                    y la demo (/demo, v2/DemoEntrada.tsx). Los dos con su círculo, para que la demo no se pierda como un link. */}
+                <div className="flex flex-col items-center sm:flex-row sm:gap-6 md:order-2" style={aparece(600)}>
                     <BotonVideoUnDia />
+                    <a
+                        href="/demo"
+                        className="vud-btn mt-3 inline-flex cursor-pointer items-center gap-3 rounded-full py-1 pl-1 pr-3 text-[14px] font-medium transition-colors duration-200 sm:mt-6"
+                    >
+                        <span
+                            className="vud-circulo inline-flex items-center justify-center rounded-full transition-colors duration-200"
+                            style={{ width: 36, height: 36, border: '1px solid var(--oc-accent-bd, rgba(255,255,255,.26))', background: 'var(--oc-accent-soft, rgba(255,255,255,.08))', color: 'var(--oc-text, #fff)' }}
+                        >
+                            <MousePointerClick size={16} strokeWidth={2} aria-hidden="true" />
+                        </span>
+                        <span>
+                            Probá la demo
+                            <span style={{ color: 'var(--oc-text-4, rgba(255,255,255,.5))' }}> · sin registrarte</span>
+                        </span>
+                    </a>
                 </div>
             </div>
 

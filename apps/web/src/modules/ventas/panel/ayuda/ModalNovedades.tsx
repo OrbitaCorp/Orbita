@@ -6,6 +6,7 @@ import {
 } from 'lucide-react'
 import type { SeccionDelPanel } from '../secciones'
 import type { Novedad } from './novedades'
+import { enlaceDeOrbi, useNumeroDeOrbi } from '../whatsapp/orbiPorWhatsapp'
 
 interface Props {
     novedades: readonly Novedad[]
@@ -25,6 +26,8 @@ export default function ModalNovedades({ novedades, indiceInicial = 0, onCerrar,
 
     const novedad = novedades[idx]
     const total = novedades.length
+    // El número de Orbi, solo si alguna novedad abre su WhatsApp (se pide una vez por carga del panel).
+    const numeroOrbi = useNumeroDeOrbi(novedades.some(n => n.irA?.whatsappOrbi))
 
     // Leída = su diapositiva estuvo en pantalla. Antes se marcaban todas al
     // abrir el modal, aunque se mirara solo la primera.
@@ -278,7 +281,17 @@ export default function ModalNovedades({ novedades, indiceInicial = 0, onCerrar,
                         </div>
 
                         <div className="nov-pie-der">
-                            {novedad.irA && (
+                            {novedad.irA?.whatsappOrbi && numeroOrbi ? (
+                                <a
+                                    href={enlaceDeOrbi(numeroOrbi)}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="nov-btn nov-btn-sec"
+                                >
+                                    <span>{novedad.irA.texto}</span>
+                                    <ArrowUpRight size={13} strokeWidth={2} aria-hidden="true" />
+                                </a>
+                            ) : novedad.irA && (
                                 <button
                                     type="button"
                                     onClick={() => {

@@ -211,6 +211,8 @@ type PendingPayload = {
   // persona vio y pagó. Ausente en las altas pedidas antes de 2026-10 (ver
   // BIENVENIDA_LEGADO).
   primerCobro?: CicloConfig & { currency: string };
+  // Alta con días gratis (sin pago ni tarjeta): la suscripción nace como la del alta por WhatsApp (crearNegocioDePrueba).
+  prueba?: { dias: number };
   // Campaña de precio por la que entra esta alta, si hay una.
   campaign?: { id: string; name: string; frozenAmount: number; months: number };
   // Descuento de plataforma aplicado en el checkout. Se resuelve UNA vez, al
@@ -548,6 +550,22 @@ export class SubscriptionsService implements OnModuleInit {
     // Sin código, o con uno de descuento, entra por la campaña pública si hay
     // una prendida y con lugares.
     await this.cargarPrecios();
+    const frontendUrlPrueba = this.config.get<string>('FRONTEND_URL') ?? 'http://localhost:3001';
+
+    // Los días gratis (decisión del usuario, 14/12/2026: también desde la web, no solo por WhatsApp). No pasa por
+    // Mercado Pago ni toma códigos o campañas: eso se aplica al pagar, cuando termina la prueba (/activar). Usa el mismo
+    // camino que un código del 100% (PendingSignup con id sintético → pago-retorno → confirmAndCreate).
+    if (dto.prueba) {
+      if (dto.discountCode) throw new BadRequestException('Con un código no hace falta la prueba gratis: quitá el código o pagá con él.');
+      await this.verificarCupoDePruebas();
+      const ref = `${FREE_SIGNUP_PREFIX}${randomUUID()}`;
+      const payload = await this.armarPayload(dto, undefined, this.primerCobroParaPlan(dto.plan, undefined), undefined);
+      await this.prisma.pendingSignup.create({
+        data: { preapprovalId: ref, payload: { ...payload, prueba: { dias: this.diasDePrueba } } as unknown as Prisma.InputJsonValue },
+      });
+      return { preapprovalId: ref, initPoint: `${frontendUrlPrueba}/onboarding/pago-retorno?preapproval_id=${ref}`, free: true };
+    }
+
     const { campania: candidata, codigoDescuento } = await this.resolverCampania(dto.discountCode);
     const campania = this.siRebaja(candidata, dto.plan);
     const primerCobro = this.primerCobroParaPlan(dto.plan, campania);
@@ -914,7 +932,7 @@ export class SubscriptionsService implements OnModuleInit {
     // vencido y con usos disponibles) y quedó registrado en el PendingSignup,
     // que es de un solo uso — así que llegar acá con este id ES la autorización.
     const esGratis = ref.startsWith(FREE_SIGNUP_PREFIX);
-    const { account, passwordHash, wizard, plan, discount, primerCobro, campaign } = pending.payload as unknown as PendingPayload;
+    const { account, passwordHash, wizard, plan, discount, primerCobro, campaign, prueba } = pending.payload as unknown as PendingPayload;
     // Lo que se mandó a cobrar al pedir el link. Un alta pedida antes de las
     // campañas de precio no lo trae: pagó la bienvenida vieja de 3 meses.
     const cobro = primerCobro ?? this.bienvenidaLegado(plan);
@@ -1100,6 +1118,36 @@ export class SubscriptionsService implements OnModuleInit {
     // 2026-09-08): BusinessesService.publish() exige que exista una fila de
     // Subscription antes de dejar `isActive: true` — es el único gate real
     // contra activar una tienda sin haber pasado por acá (ver publish()).
+    if (prueba) {
+      // Igual que crearNegocioDePrueba: Avanzado incluido durante la prueba y, al pagar, el plan que eligió.
+      const vence = new Date(now.getTime() + prueba.dias * 86_400_000);
+      await this.prisma.subscription.create({
+        data: {
+          businessId: business.id,
+          origin: 'COMP',
+          esPrueba: true,
+          status: 'ACTIVE',
+          plan: 'mensualAvanzado',
+          nextPlan: plan,
+          planActive: true,
+          amount: new Prisma.Decimal(0),
+          currency,
+          currentPeriodStart: now,
+          currentPeriodEnd: vence,
+          grantReason: `Prueba gratis de ${prueba.dias} días (alta web)`,
+        },
+      });
+      await this.syncAddonAvanzado(this.prisma, business.id, 'mensualAvanzado', vence);
+      await this.businessesService.publish(business.id);
+      const sesion = await this.authService.issueSession(memberId, 'member', business.id);
+      await this.prisma.pendingSignup.deleteMany({ where: { preapprovalId: ref } });
+      return {
+        activated: true, subdomain: subdomainFinal, businessId: business.id, free: true, frozen: null,
+        prueba: { dias: prueba.dias, vence: vence.toISOString() },
+        accessToken: sesion.token, refreshToken: sesion.refreshToken,
+      };
+    }
+
     const subscription = await this.prisma.subscription.upsert({
       where: { businessId: business.id },
       update: { status: 'ACTIVE', currentPeriodStart: now, currentPeriodEnd: periodEnd },
@@ -1270,6 +1318,27 @@ export class SubscriptionsService implements OnModuleInit {
     await this.syncAddonAvanzado(this.prisma, business.id, 'mensualAvanzado', vence);
     await this.businessesService.publish(business.id);
     return { businessId: business.id, memberId: member.id, subdomain, vence };
+  }
+
+  /** Los días gratis: los mismos para el alta web y la de WhatsApp (ALTA_WHATSAPP_DIAS_PRUEBA). */
+  get diasDePrueba(): number {
+    const n = Number(this.config.get<string>('ALTA_WHATSAPP_DIAS_PRUEBA') ?? 25);
+    return Number.isFinite(n) && n >= 1 && n <= 90 ? Math.round(n) : 25;
+  }
+
+  /**
+   * Un tope de pruebas gratis por día desde la web (PRUEBAS_WEB_TOPE_DIARIO, 40 por defecto; 0 las apaga), contra alguien
+   * que cree tiendas en serie con emails inventados. Pasado el tope, se puede seguir pagando el primer mes.
+   */
+  private async verificarCupoDePruebas(): Promise<void> {
+    const n = Number(this.config.get<string>('PRUEBAS_WEB_TOPE_DIARIO') ?? 40);
+    const tope = Number.isFinite(n) && n >= 0 ? Math.round(n) : 40;
+    const hoy = await this.prisma.subscription.count({
+      where: { esPrueba: true, grantReason: { endsWith: '(alta web)' }, createdAt: { gte: new Date(Date.now() - 86_400_000) } },
+    });
+    if (hoy >= tope) {
+      throw new BadRequestException('Por hoy no quedan pruebas gratis. Podés crear tu espacio pagando el primer mes, o volver mañana.');
+    }
   }
 
   /**

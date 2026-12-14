@@ -35,6 +35,8 @@ export default function PagoRetornoPage() {
   const [mensaje, setMensaje] = useState('')
   const [subdominio, setSubdominio] = useState('')
   const [gratis, setGratis] = useState(false)
+  // Los días gratis del alta (sin código): la pantalla dice hasta cuándo, no que hubo un código.
+  const [prueba, setPrueba] = useState<{ dias: number; vence: string } | null>(null)
   const [businessId, setBusinessId] = useState('')
   // La confirmación borra el PendingSignup al consumirlo — un segundo llamado
   // con el mismo preapprovalId ya no encuentra nada que confirmar y devuelve
@@ -81,7 +83,7 @@ export default function PagoRetornoPage() {
           body: JSON.stringify({ preapprovalId }),
         })
         const data = (await res.json().catch(() => null)) as
-          | { activated: boolean; subdomain?: string; businessId?: string; status?: string; free?: boolean }
+          | { activated: boolean; subdomain?: string; businessId?: string; status?: string; free?: boolean; prueba?: { dias: number; vence: string } | null }
           | { error: string; message?: string }
           | null
 
@@ -101,6 +103,7 @@ export default function PagoRetornoPage() {
           // Un alta con código del 100% no configura ningún débito: contarlo
           // como si lo hubiera hecho confunde y suena a que va a llegar un cobro.
           setGratis(!!data.free)
+          if (data.prueba) setPrueba(data.prueba)
           setEstado('ok')
           // Alta completa: la conversión que miran los anuncios (metaPixel.ts).
           pixelEvento('CompleteRegistration', preapprovalId)
@@ -214,7 +217,9 @@ export default function PagoRetornoPage() {
               {gratis ? '¡Tu espacio está listo!' : '¡Suscripción activa!'}
             </h1>
             <p style={{ fontSize: 14, color: 'var(--color-muted)', margin: '0 0 28px', lineHeight: 1.5 }}>
-              {gratis
+              {prueba
+                ? `Ya está publicado. Tenés ${prueba.dias} días gratis, hasta el ${new Date(prueba.vence).toLocaleDateString('es-AR', { day: 'numeric', month: 'long' })}. Antes te avisamos por mail.`
+                : gratis
                 ? 'Ya está publicado. Con tu código no se cobra nada, así que no hay ningún débito agendado.'
                 : 'Tu espacio ya está publicado y el débito automático quedó configurado.'}
             </p>
