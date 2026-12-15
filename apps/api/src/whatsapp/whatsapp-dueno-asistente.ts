@@ -24,6 +24,23 @@ import {
 } from './whatsapp-dueno-borrador';
 import { HerramientasDelDueno } from './whatsapp-dueno-tools';
 import { gracias, tipoDeFeedback } from './whatsapp-dueno-feedback';
+import {
+  ID_LOTE_CANCELAR,
+  ID_LOTE_CONSULTAR,
+  ID_LOTE_CORREGIR,
+  ID_LOTE_PRECIOS,
+  ID_LOTE_PUBLICAR,
+  MAX_FOTOS_LOTE_TURISMO,
+  WhatsappTurismoLoteService,
+  aplicarCorreccionesAlLote,
+  aplicarPreciosAlLote,
+  esCancelacionDeLote,
+  esLoteTurismoPendiente,
+  esLoteVisualDeDestinos,
+  esTodosAConsultarTexto,
+  resumenDelLote,
+  type LoteTurismoPendiente,
+} from './whatsapp-turismo-lote';
 import { SupportService } from '../support/support.service';
 import { MENSAJE_CUPO_AGOTADO, MENSAJE_FALLA_TECNICA, MENSAJE_SIN_ENTENDER } from './whatsapp-dueno-prompt';
 import { turnoDelDueno, type ResultadoDelTurno } from './whatsapp-dueno-turno';
@@ -121,6 +138,7 @@ export class WhatsappAsistenteDelDuenoService {
     @Optional() private readonly ruteo?: WhatsappRuteoService,
     @Optional() private readonly cuota?: CuotaService,
     @Optional() private readonly soporte?: SupportService,
+    @Optional() private readonly turismoLote?: WhatsappTurismoLoteService,
   ) {}
 
   /** Llamado por el webhook con lo que escribieron los números vinculados. Nunca tira: el webhook tiene que contestar 200. */
@@ -213,6 +231,34 @@ export class WhatsappAsistenteDelDuenoService {
       await this.seguirRonda(c, ultimo.opcionId === ID_RONDA_FIN || (!ultimo.opcionId && esTerminarRonda(ultimo.texto)) ? 'terminar' : 'saltar');
       return;
     }
+    const loteTurismo = loteTurismoVigente(actual);
+    if (ultimo.opcionId === ID_LOTE_CANCELAR || (loteTurismo && !ultimo.opcionId && esCancelacionDeLote(ultimo.texto))) {
+      await this.prisma.whatsappOwnerNumber.updateMany({ where: { id: actual.id, businessId }, data: { importacion: Prisma.DbNull, importacionAt: null } });
+      await respuesta('Listo, cancelé la carga de destinos.');
+      return;
+    }
+    if (ultimo.opcionId === ID_LOTE_CONSULTAR || ultimo.opcionId === ID_LOTE_PUBLICAR) {
+      await this.publicarLoteTurismo(c, ultimo.opcionId === ID_LOTE_CONSULTAR);
+      return;
+    }
+    if (ultimo.opcionId === ID_LOTE_PRECIOS) {
+      if (!loteTurismo) {
+        await respuesta('Ese lote ya venció o se publicó. Mandame las fotos de nuevo si querés cargarlo.');
+        return;
+      }
+      await this.guardarLoteTurismo(c, { ...loteTurismo, fase: 'ESPERANDO_PRECIOS' });
+      await respuesta('Pasame las tarifas por número, por ejemplo:\n`1: 25000, 2: 40 mil`\n\nLos que no nombres quedan *A consultar por WhatsApp*.');
+      return;
+    }
+    if (ultimo.opcionId === ID_LOTE_CORREGIR) {
+      if (!loteTurismo) {
+        await respuesta('Ese lote ya venció o se publicó. Mandame las fotos de nuevo si querés cargarlo.');
+        return;
+      }
+      await this.guardarLoteTurismo(c, { ...loteTurismo, fase: 'CORRIGIENDO' });
+      await respuesta('Decime qué corregir por número, por ejemplo:\n`3: Represa de Itaipú (Brasil)`\n`sacar 2`');
+      return;
+    }
 
     // 7. Audios, videos, stickers…: por ahora no.
     if (entrantes.every((e) => !TIPOS_QUE_ENTIENDE.has(e.tipo))) {
@@ -234,6 +280,38 @@ export class WhatsappAsistenteDelDuenoService {
       return;
     }
     const conFotos = entrantes.some((e) => fotosDe(e.adjuntos).length > 0);
+    if (loteTurismo && !ultimo.opcionId && !conFotos && textoJunto.trim()) {
+      if (loteTurismo.fase === 'ESPERANDO_PRECIOS') {
+        const res = aplicarPreciosAlLote(loteTurismo.destinos, textoJunto);
+        if (!res.ok) {
+          await respuesta(res.error);
+          return;
+        }
+        const actualizado: LoteTurismoPendiente = { ...loteTurismo, fase: 'ELIGIENDO_TARIFA', destinos: res.destinos };
+        await this.guardarLoteTurismo(c, actualizado);
+        if (res.todosAConsultar) {
+          await this.publicarLoteTurismo(c, true);
+          return;
+        }
+        await this.enviarResumenLoteTurismo(c, actualizado);
+        return;
+      }
+      if (loteTurismo.fase === 'CORRIGIENDO') {
+        const res = aplicarCorreccionesAlLote(loteTurismo.destinos, textoJunto);
+        if (!res.ok) {
+          await respuesta(res.error);
+          return;
+        }
+        const actualizado: LoteTurismoPendiente = { ...loteTurismo, fase: 'ELIGIENDO_TARIFA', destinos: res.destinos };
+        await this.guardarLoteTurismo(c, actualizado);
+        await this.enviarResumenLoteTurismo(c, actualizado);
+        return;
+      }
+      if (loteTurismo.fase === 'ELIGIENDO_TARIFA' && esTodosAConsultarTexto(textoJunto)) {
+        await this.publicarLoteTurismo(c, true);
+        return;
+      }
+    }
     if (!conFotos && esPedidoDePlantilla(textoJunto)) {
       const bizRubro = await this.prisma.business.findFirst({ where: { id: businessId }, select: { industry: true } });
       if ((bizRubro?.industry ?? '').toLowerCase() !== 'turismo') {
@@ -286,6 +364,11 @@ export class WhatsappAsistenteDelDuenoService {
             .join('\n');
           const mensajeParaOrbi = [textoJunto, notaFotos].filter(Boolean).join('\n');
           await this.gestionar(c, entrantes, mensajeParaOrbi);
+          return;
+        }
+        if (this.turismoLote && !(borradorActivo && tieneContenido(borradorActivo)) && esLoteVisualDeDestinos(urlsFotos.length, textoJunto)) {
+          if (!(await this.hayCupo(c, porOrbita))) return;
+          await this.analizarLoteTurismo(c, urlsFotos, textoJunto, ultimo.externalId);
           return;
         }
       }
@@ -678,10 +761,19 @@ export class WhatsappAsistenteDelDuenoService {
     try {
       const historial = await this.historial(businessId, actual.id);
       const categorias = (await this.productos.cargarCategorias(businessId)).map((x) => x.name);
+      let prefiereConsultar = false;
+      if (esTurismo && this.prisma.product?.findMany) {
+        const existentes = await this.prisma.product.findMany({
+          where: { businessId, deletedAt: null },
+          select: { basePrice: true },
+          take: 20,
+        });
+        prefiereConsultar = existentes.length > 0 && existentes.every((p) => Number(p.basePrice) === 0);
+      }
       const hayTexto = entrantes.some((e) => e.texto.trim() !== '' && !e.opcionId && e.tipo !== 'interactive' && e.tipo !== 'button');
       turno = await turnoDelDueno({
         llm: this.llm, modelo: this.config.get<string>('ORBI_MODEL_DUENO') ?? undefined, herramientas, historial, hayTexto,
-        tienda: negocio.name, nombreDelDueno: actual.nombre, vidriera, esTurismo, categorias, fotosNuevas,
+        tienda: negocio.name, nombreDelDueno: actual.nombre, vidriera, esTurismo, prefiereConsultar, categorias, fotosNuevas,
       });
     } catch (e) {
       this.logger.error(`La IA falló al armar un producto (${businessId}): ${describeError(e)}`);
@@ -740,9 +832,88 @@ export class WhatsappAsistenteDelDuenoService {
       ? `ya está publicado en tu ${esTurismo ? 'página' : 'tienda'}${fotos}.\nVerlo: https://${subdominio}.orbita.site${esTurismo ? '' : `/p/${r.id.slice(0, 8)}`}`
       : `quedó guardado como borrador${fotos}. Lo ves en ${esTurismo ? 'Destinos' : 'Productos'}, en el panel, y lo publicás cuando quieras.`;
     const cierre = esTurismo
-      ? '¿Cargamos otro destino o querés armar tu sección *Sobre nosotros* (tu historia y foto del vehículo)?'
+      ? '¿Cargamos más? Tip: podés mandarme *varias fotos juntas* (hasta 10) de tus otros destinos y detecto cada lugar solo para publicarlos de una. O si preferís, armamos tu sección *Sobre nosotros* (tu historia y foto del vehículo).'
       : '¿Cargamos otro? Mandame las fotos y los datos.';
     await respuesta(`Listo ✅ *${borrador.nombre}* ${donde}\n\n${cierre}`);
+  }
+
+  // ── Lote visual de destinos en Turismo ────────────────────────────────────
+
+  private async analizarLoteTurismo(c: Charla, urls: string[], textoExtra: string, externalId: string | null): Promise<void> {
+    if (!this.turismoLote) return;
+    if (externalId) await this.whatsapp.mostrarEscribiendo(c.canalId, externalId);
+    const total = Math.min(urls.length, MAX_FOTOS_LOTE_TURISMO);
+    await this.contestar(c, `Recibí ${total} fotos 📸 Analizo los destinos y enseguida te armo la lista…`);
+    const inicio = Date.now();
+    const res = await this.turismoLote.analizarFotos(c.businessId, urls, textoExtra);
+    await this.anotarLectura(c.businessId, res.usos, Date.now() - inicio);
+    if (!res.ok) {
+      await this.contestar(c, res.error);
+      return;
+    }
+    await this.guardarLoteTurismo(c, res.lote);
+    const aviso = res.omitidas > 0 ? `Ojo: por envío analizo hasta ${MAX_FOTOS_LOTE_TURISMO} fotos; las ${res.omitidas} de más mandalas aparte.` : '';
+    await this.enviarResumenLoteTurismo(c, res.lote, aviso);
+  }
+
+  private async guardarLoteTurismo(c: Charla, lote: LoteTurismoPendiente | null): Promise<void> {
+    await this.prisma.whatsappOwnerNumber.updateMany({
+      where: { id: c.numero.id, businessId: c.businessId },
+      data: lote ? { importacion: lote as unknown as Prisma.InputJsonValue, importacionAt: new Date() } : { importacion: Prisma.DbNull, importacionAt: null },
+    });
+    c.numero = { ...c.numero, importacion: (lote as unknown as Prisma.JsonValue) ?? null, importacionAt: lote ? new Date() : null };
+  }
+
+  private async enviarResumenLoteTurismo(c: Charla, lote: LoteTurismoPendiente, extra = ''): Promise<void> {
+    const cuerpo = resumenDelLote(lote, extra);
+    const todosTienenPrecio = lote.destinos.every((d) => d.precio !== null);
+    const botones = todosTienenPrecio
+      ? [
+          { type: 'reply', reply: { id: ID_LOTE_PUBLICAR, title: 'Publicar todos' } },
+          { type: 'reply', reply: { id: ID_LOTE_CORREGIR, title: 'Corregir lista' } },
+          { type: 'reply', reply: { id: ID_LOTE_CANCELAR, title: 'Cancelar' } },
+        ]
+      : [
+          { type: 'reply', reply: { id: ID_LOTE_CONSULTAR, title: 'Todos a consultar' } },
+          { type: 'reply', reply: { id: ID_LOTE_PRECIOS, title: 'Poner precios' } },
+          { type: 'reply', reply: { id: ID_LOTE_CORREGIR, title: 'Corregir lista' } },
+        ];
+    const interactivo = { type: 'button', body: { text: cuerpo }, action: { buttons: botones } };
+    const enTexto = todosTienenPrecio
+      ? `${cuerpo}\n\nRespondé *publicar* para cargarlos o *cancelar*.`
+      : `${cuerpo}\n\nRespondé *todos a consultar* para publicarlos directo.`;
+    await this.enviarInteractivo(c, interactivo, cuerpo, null, enTexto);
+  }
+
+  private async publicarLoteTurismo(c: Charla, forzarAConsultar: boolean): Promise<void> {
+    if (!this.turismoLote) return;
+    const fila = await this.prisma.whatsappOwnerNumber.findFirst({
+      where: { id: c.numero.id, businessId: c.businessId },
+      select: { importacion: true, importacionAt: true },
+    });
+    const lote = fila ? loteTurismoVigente(fila) : null;
+    const reclamado = lote
+      ? await this.prisma.whatsappOwnerNumber.updateMany({
+          where: { id: c.numero.id, businessId: c.businessId, importacion: { not: Prisma.DbNull } },
+          data: { importacion: Prisma.DbNull, importacionAt: null },
+        })
+      : { count: 0 };
+    if (!lote || reclamado.count === 0) {
+      await this.contestar(c, 'Ese lote ya se publicó o venció. Mandame las fotos de nuevo si querés cargarlo.');
+      return;
+    }
+    const n = lote.destinos.length;
+    await this.contestar(c, `Publicando ${n} destino${n === 1 ? '' : 's'} en tu página…`);
+    const r = await this.turismoLote.publicarLote(c.businessId, lote, forzarAConsultar);
+    const negocio = await this.prisma.business.findFirst({ where: { id: c.businessId }, select: { subdomain: true } });
+    const sub = negocio?.subdomain ?? 'destino-iguazu';
+    const listaOk = r.creados.map((x) => `• *${x.nombre}*${x.precio > 0 ? ` (\$${Math.round(x.precio).toLocaleString('es-AR')} est.)` : ' (a consultar)'}`).join('\n');
+    const listaErr = r.fallidos.length > 0 ? `\n\nNo pude cargar:\n${r.fallidos.map((f) => `• ${f.nombre}: ${f.error}`).join('\n')}` : '';
+    const okMsg =
+      r.creados.length > 0
+        ? `Listo ✅ Publiqué *${r.creados.length}* destino${r.creados.length === 1 ? '' : 's'} en tu página:\n${listaOk}\n\nVerlos: https://${sub}.orbita.site${listaErr}\n\n¿Mandás otra tanda de fotos o armamos tu sección *Sobre nosotros*?`
+        : `No pude publicar los destinos.${listaErr}`;
+    await this.contestar(c, okMsg);
   }
 
   // ── Mensajes ───────────────────────────────────────────────────────────────
@@ -876,6 +1047,10 @@ function importacionVigente(n: { importacion: unknown; importacionAt: Date | nul
   return esImportacionPendiente(n.importacion) && !!n.importacionAt && Date.now() - n.importacionAt.getTime() <= VIGENCIA_DEL_RESUMEN_MS;
 }
 
+function loteTurismoVigente(n: { importacion: unknown; importacionAt: Date | null }): LoteTurismoPendiente | null {
+  return esLoteTurismoPendiente(n.importacion) && !!n.importacionAt && Date.now() - n.importacionAt.getTime() <= VIGENCIA_DEL_RESUMEN_MS ? n.importacion : null;
+}
+
 function fotosDe(adjuntos: unknown): string[] {
   return Array.isArray(adjuntos) ? adjuntos.filter((a): a is { tipo: string; url: string } => !!a && typeof a === 'object' && (a as { tipo?: unknown }).tipo === 'image' && typeof (a as { url?: unknown }).url === 'string').map((a) => a.url) : [];
 }
@@ -891,6 +1066,11 @@ function etiquetaDeLaOpcion(id: string): string {
   if (id.startsWith(ID_CANCELAR)) return 'Cancelar';
   if (id === ID_IMPORTAR) return 'Importar';
   if (id === ID_NO_IMPORTAR) return 'Cancelar la importación';
+  if (id === ID_LOTE_CONSULTAR) return 'Todos a consultar';
+  if (id === ID_LOTE_PRECIOS) return 'Poner precios';
+  if (id === ID_LOTE_CORREGIR) return 'Corregir lista';
+  if (id === ID_LOTE_PUBLICAR) return 'Publicar todos';
+  if (id === ID_LOTE_CANCELAR) return 'Cancelar lote';
   if (id === ID_FOTOS_OK) return 'Confirmar las fotos';
   if (id === ID_FOTOS_NO) return 'Cancelar las fotos';
   return id === ID_PUBLICAR ? 'Publicar' : id === ID_COMO_BORRADOR ? 'Guardar borrador' : id === ID_CAMBIAR ? 'Cambiar' : 'una opción';
