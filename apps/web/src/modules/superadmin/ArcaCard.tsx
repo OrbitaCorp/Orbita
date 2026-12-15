@@ -9,6 +9,7 @@ export function ArcaCard({ businessId }: { businessId: string }) {
   const [fila, setFila] = useState<Fila | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [guardando, setGuardando] = useState(false)
+  const [aviso, setAviso] = useState<string | null>(null)
 
   const cargar = useCallback(() => {
     platformApi.arcaList()
@@ -22,8 +23,10 @@ export function ArcaCard({ businessId }: { businessId: string }) {
   async function cambiar(habilitar: boolean) {
     setGuardando(true)
     setError(null)
+    setAviso(null)
     try {
-      await platformApi.arcaHabilitar(businessId, habilitar)
+      const r = await platformApi.arcaHabilitar(businessId, habilitar)
+      setAviso(r.aviso)
       cargar()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudo guardar')
@@ -38,14 +41,15 @@ export function ArcaCard({ businessId }: { businessId: string }) {
       subtitle={fila.habilitadaAt ? 'CUIT habilitado para emitir' : 'Pendiente: aceptá la delegación en ARCA y confirmá que el CUIT es de este negocio'}
       action={
         <button className="ds-hover" style={btnGhostSm} disabled={guardando} onClick={() => cambiar(!fila.habilitadaAt)}>
-          {fila.habilitadaAt ? 'Deshabilitar' : 'Habilitar CUIT'}
+          {fila.habilitadaAt ? 'Deshabilitar' : guardando ? 'Comprobando en ARCA…' : 'Habilitar CUIT'}
         </button>
       }
     >
       <div style={{ fontSize: 13.5, color: 'var(--color-body)' }}>
         {fila.razonSocial} · CUIT {fila.cuit} · punto de venta {fila.puntoVenta}
       </div>
-      {error && <div style={{ fontSize: 13, color: 'var(--color-error)', marginTop: 8 }}>{error}</div>}
+      {aviso && <div role="status" style={{ fontSize: 13, color: 'var(--color-body)', marginTop: 8 }}>{aviso}</div>}
+      {error && <div role="alert" style={{ fontSize: 13, color: 'var(--color-error)', marginTop: 8 }}>{error}</div>}
     </Card>
   )
 }

@@ -135,23 +135,30 @@ export class ArcaService {
       const negocio = await this.prisma.business.findUnique({ where: { id: businessId }, select: { name: true } });
       const nombre = negocio?.name ?? 'Un negocio';
       const web = process.env.FRONTEND_URL ?? 'https://orbita.site';
+      const cuit = escaparXml(config.cuit);
       await this.mail.sendCustomEmail(
         process.env.ALERTAS_PLATAFORMA_EMAIL ?? 'contacto@orbita-corp.com',
         `${nombre} quiere facturar con ARCA`,
-        `<p>CUIT <strong>${escaparXml(config.cuit)}</strong> · ${escaparXml(config.razonSocial)} · punto de venta ${config.puntoVenta}</p>` +
-          '<ol>' +
-          '<li>En ARCA, aceptá la delegación de ese CUIT (Aceptación de designación).</li>' +
-          '<li>En el Administrador de Relaciones, representando a ese CUIT, asociá el certificado al servicio Facturación Electrónica.</li>' +
-          '<li>Confirmá que el CUIT es de este negocio y habilitalo.</li>' +
-          '</ol>' +
-          `<p><a href="${escaparXml(web)}/superadmin/negocios/${escaparXml(businessId)}">Abrir el negocio en el superadmin</a></p>`,
+        `<p>${escaparXml(config.razonSocial)} · punto de venta ${config.puntoVenta}</p>` +
+          `<p>CUIT del cliente: <strong style="font-size:20px">${cuit}</strong></p>` +
+          '<p><a href="https://auth.afip.gob.ar/contribuyente_/login.xhtml"><strong>1. Entrar a ARCA</strong></a> con tu CUIT.</p>' +
+          '<p><strong>2. Aceptación de Designación</strong> → <strong>Aceptar</strong> la de ese CUIT.</p>' +
+          '<p><strong>3. Administrador de Relaciones</strong> → <strong>Nueva Relación</strong>:</p>' +
+          '<ul>' +
+          `<li>Representado: ${cuit}</li>` +
+          '<li>Servicio → Buscar: ARCA → WebServices → Facturación Electrónica</li>' +
+          '<li>Representante → Buscar: tu computador fiscal</li>' +
+          '<li>Confirmar</li>' +
+          '</ul>' +
+          `<p><a href="${escaparXml(web)}/superadmin/negocios/${escaparXml(businessId)}"><strong>4. Abrir el negocio y tocar «Habilitar CUIT»</strong></a> ` +
+          '(antes, mirá que el CUIT sea de este negocio). Órbita comprueba sola que ARCA haya quedado bien y le avisa al comercio.</p>',
       );
     } catch (e) {
       this.logger.warn(`No se pudo avisar la activación de ARCA: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
 
-  private async avisarAlDueno(businessId: string) {
+  private async avisarAlDueno(businessId: string, faltaPuntoVenta: boolean) {
     try {
       const dueno = await this.prisma.member.findFirst({
         where: { businessId, role: { name: 'owner' }, status: 'ACTIVE' },
@@ -162,8 +169,9 @@ export class ArcaService {
       await this.mail.sendCustomEmail(
         dueno.email,
         'Ya podés facturar con ARCA',
-        '<p>Habilitamos tu CUIT. Entrá a tu panel, abrí <strong>Facturas</strong> y tocá «Probar conexión con ARCA».</p>' +
-          '<p>Si está todo bien, abrí un pedido y tocá «Facturar».</p>',
+        faltaPuntoVenta
+          ? '<p>Habilitamos tu CUIT, pero falta el punto de venta. Entrá a tu panel, abrí <strong>Facturas</strong> y tocá «Probar conexión con ARCA» para ver qué corregir.</p>'
+          : '<p>Habilitamos tu CUIT y ya comprobamos la conexión con ARCA.</p><p>Abrí un pedido y tocá «Facturar».</p>',
       );
     } catch (e) {
       this.logger.warn(`No se pudo avisar al dueño que ya puede facturar: ${e instanceof Error ? e.message : String(e)}`);
@@ -624,14 +632,49 @@ export class ArcaService {
     }));
   }
 
+  /**
+   * ¿ARCA ya deja facturar por este CUIT? Tira con el motivo si no. Devuelve un
+   * aviso si la delegación está bien pero falta el punto de venta (eso lo
+   * arregla el comercio, no frena la habilitación).
+   */
+  private async comprobarEnArca(config: ArcaConfig): Promise<string | null> {
+    const cred = this.credenciales();
+    const wsfe = new Wsfe(cred, this.transporte);
+    let puntos: number[];
+    try {
+      try {
+        puntos = await wsfe.puntosDeVenta(await this.auth(cred, config.cuit));
+      } catch (e) {
+        // El acceso guardado puede ser anterior a la delegación: se pide otro.
+        if (!(e instanceof ArcaError)) throw e;
+        // Si no se puede pedir otro, vale el rechazo de ARCA.
+        const nuevo = await this.auth(cred, config.cuit, true).catch(() => Promise.reject(e));
+        puntos = await wsfe.puntosDeVenta(nuevo);
+      }
+    } catch (e) {
+      if (e instanceof ServiceUnavailableException) throw e; // certificado de Órbita
+      if (e instanceof ArcaError) {
+        throw new UnprocessableEntityException(
+          `ARCA todavía no deja facturar por el CUIT ${config.cuit}. Revisá la aceptación y la Nueva Relación; si las acabás de hacer, esperá un rato y probá de nuevo. (ARCA ${e.codigo}: ${e.message})`,
+        );
+      }
+      throw new ServiceUnavailableException('ARCA no respondió. Probá de nuevo en unos minutos.');
+    }
+    // En homologación ARCA no lista puntos de venta: cualquiera sirve.
+    if (puntos.includes(config.puntoVenta) || (cred.entorno === 'homologacion' && puntos.length === 0)) return null;
+    return `ARCA aceptó la delegación, pero no encuentra el punto de venta ${config.puntoVenta} de web services. Ya se lo avisamos al comercio.`;
+  }
+
   async habilitar(adminId: string, businessId: string, habilitar: boolean) {
     const config = await this.prisma.arcaConfig.findUnique({ where: { businessId } });
     if (!config) throw new NotFoundException('Ese negocio no cargó sus datos fiscales');
+    const primeraVez = habilitar && !config.habilitadaAt;
+    const aviso = primeraVez ? await this.comprobarEnArca(config) : null;
     await this.prisma.arcaConfig.update({ where: { businessId }, data: { habilitadaAt: habilitar ? new Date() : null } });
     await this.prisma.platformAdminLog.create({
       data: { adminId, action: habilitar ? 'habilitar_arca' : 'deshabilitar_arca', targetType: 'business', targetId: businessId, details: { cuit: config.cuit } },
     });
-    if (habilitar && !config.habilitadaAt) await this.avisarAlDueno(businessId);
-    return { ok: true };
+    if (primeraVez) await this.avisarAlDueno(businessId, aviso !== null);
+    return { ok: true, aviso };
   }
 }

@@ -127,6 +127,7 @@ function arcaFalso() {
     if (estado.caido) throw new ArcaNoResponde('timeout');
     const metodo = accion.split('/').pop()!;
     const tipo = campo(xml, 'CbteTipo');
+    if (metodo === 'FEParamGetPtosVenta') return sobre(metodo, '<Errors><Err><Code>602</Code><Msg>Sin Resultados</Msg></Err></Errors>');
     if (metodo === 'FECompUltimoAutorizado') {
       const n = [...emitidos.keys()].filter((k) => k.startsWith(`${tipo}:`)).length;
       return sobre(metodo, `<CbteNro>${n}</CbteNro>`);
@@ -222,6 +223,30 @@ describe('ARCA: avisos por correo', () => {
     const { service, correos } = conConfig({ cuit: '30712345671', habilitadaAt: null });
     await service.guardarConfig('b1', 'm1', datos);
     expect(correos).toHaveLength(0);
+  });
+
+  it('no habilita si ARCA todavía no tiene la delegación', async () => {
+    const t = conConfig({ cuit: '30712345671', puntoVenta: 2, habilitadaAt: null });
+    let guardado = false;
+    (t.prisma as any).arcaConfig.update = async () => (guardado = true);
+    (t.prisma as any).arcaTicket.upsert = async () => ({});
+    t.service.transporte = async () => ({
+      status: 200,
+      body: '<Envelope><Body><FEParamGetPtosVentaResponse><FEParamGetPtosVentaResult><Errors><Err><Code>600</Code><Msg>ValidacionDeToken: No aparecio CUIT en lista de relaciones</Msg></Err></Errors></FEParamGetPtosVentaResult></FEParamGetPtosVentaResponse></Body></Envelope>',
+    });
+    await expect(t.service.habilitar('a1', 'b1', true)).rejects.toThrow(/todavía no deja facturar/);
+    expect(guardado).toBe(false);
+    expect(t.correos).toHaveLength(0);
+  });
+
+  it('habilita aunque falte el punto de venta, y lo avisa', async () => {
+    const t = conConfig({ cuit: '30712345671', puntoVenta: 2, habilitadaAt: null });
+    t.service.transporte = async () => ({
+      status: 200,
+      body: '<Envelope><Body><FEParamGetPtosVentaResponse><FEParamGetPtosVentaResult><ResultGet><PtoVenta><Nro>5</Nro><Bloqueado>N</Bloqueado><FchBaja>NULL</FchBaja></PtoVenta></ResultGet></FEParamGetPtosVentaResult></FEParamGetPtosVentaResponse></Body></Envelope>',
+    });
+    expect((await t.service.habilitar('a1', 'b1', true)).aviso).toContain('punto de venta 2');
+    expect(t.correos[0].html).toContain('falta el punto de venta');
   });
 
   it('avisa al dueño solo la vez que se lo habilita', async () => {
