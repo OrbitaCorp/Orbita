@@ -929,6 +929,117 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     }
   }
 
+  /** Un dueño que escribe al WhatsApp de Órbita pidió consulta humana: pausa a Orbi en esa charla y avisa por mail. */
+  async derivarDuenoAHumano(
+    empresaId: string,
+    tiendaId: string,
+    waId: string,
+    nombreDueno: string | null,
+    texto: string,
+  ): Promise<boolean> {
+    if ((await this.negocioId()) !== empresaId) return false;
+    const variantes = variantesWaId(waId);
+    const buscados = variantes.length > 0 ? variantes : [waId];
+    const ahora = new Date();
+
+    let conv = await this.prisma.conversation.findFirst({
+      where: { businessId: empresaId, customer: { whatsappId: { in: buscados } } },
+      orderBy: { updatedAt: 'desc' },
+      select: { id: true },
+    });
+
+    if (!conv) {
+      let customer = await this.prisma.customer.findFirst({
+        where: { businessId: empresaId, whatsappId: { in: buscados } },
+        select: { id: true },
+      });
+      if (!customer) {
+        customer = await this.prisma.customer.create({
+          data: {
+            businessId: empresaId,
+            firstName: nombreDueno?.trim() || `+${waId}`,
+            phone: `+${waId}`,
+            whatsappId: waId,
+            isChatContact: true,
+          },
+          select: { id: true },
+        });
+      }
+      conv = await this.prisma.conversation.create({
+        data: {
+          businessId: empresaId,
+          customerId: customer.id,
+          botEstado: 'PAUSADO',
+          botMotivo: MOTIVO_PIDIO_PERSONA,
+          botCambiadoAt: ahora,
+          isUnread: true,
+        },
+        select: { id: true },
+      });
+    } else {
+      await this.prisma.conversation.updateMany({
+        where: { id: conv.id, businessId: empresaId },
+        data: {
+          botEstado: 'PAUSADO',
+          botMotivo: MOTIVO_PIDIO_PERSONA,
+          botCambiadoAt: ahora,
+          isUnread: true,
+          isArchived: false,
+        },
+      });
+    }
+
+    if (texto.trim() && this.prisma.message?.create) {
+      await this.prisma.message
+        .create({
+          data: {
+            conversationId: conv.id,
+            sender: 'CUSTOMER',
+            text: texto.trim().slice(0, 4000),
+            channel: 'WHATSAPP',
+            createdAt: ahora,
+          },
+        })
+        .catch(() => undefined);
+    }
+
+    const [cfg, tienda, dueno] = await Promise.all([
+      this.leer(empresaId),
+      this.prisma.business.findUnique({ where: { id: tiendaId }, select: { name: true, subdomain: true } }),
+      this.prisma.member.findFirst({
+        where: { businessId: tiendaId, role: { name: 'owner' }, status: 'ACTIVE' },
+        orderBy: { createdAt: 'asc' },
+        select: { name: true, email: true },
+      }),
+    ]);
+
+    const principal = (this.config.get<string>('ALERTAS_PLATAFORMA_EMAIL') ?? 'contacto@orbita-corp.com').trim();
+    const destinatarios = [...new Set([principal, ...(cfg?.correosAviso ?? [])].map((c) => c.trim()).filter(Boolean))];
+    if (this.mail && destinatarios.length > 0) {
+      const sitio = (this.config.get<string>('FRONTEND_URL') ?? 'https://orbita.site').replace(/\/+$/, '');
+      const nombreNegocio = tienda?.name ?? 'Negocio en Órbita';
+      const urlNegocio = tienda?.subdomain ? `https://${tienda.subdomain}.orbita.site` : '';
+      const nombrePersona = dueno?.name ?? nombreDueno ?? 'Dueño/a';
+      const emailCuenta = dueno?.email ?? '';
+      const html =
+        `<p><strong>${escaparHtml(nombrePersona)}</strong> de <strong>${escaparHtml(nombreNegocio)}</strong> (+${escaparHtml(waId)}` +
+        `${emailCuenta ? ` · ${escaparHtml(emailCuenta)}` : ''}) pidió <strong>consulta humana</strong> por WhatsApp.</p>` +
+        (urlNegocio ? `<p>Página: <a href="${escaparHtml(urlNegocio)}">${escaparHtml(urlNegocio)}</a></p>` : '') +
+        (texto.trim() ? `<p>Mensaje: «${escaparHtml(texto.trim().slice(0, 800))}»</p>` : '') +
+        '<p>Orbi dejó de responder en ese chat para que puedas atender directo desde WhatsApp Business. ' +
+        `Para reactivar a Orbi más adelante, entrá a <a href="${sitio}/superadmin?seccion=marketing">Superadmin → Marketing → WhatsApp</a>.</p>`;
+      const asunto = `WhatsApp: ${nombreNegocio} pidió consulta humana`;
+      for (const correo of destinatarios) {
+        try {
+          await this.mail.sendCustomEmail(correo, asunto, html);
+        } catch (e) {
+          this.logger.warn(`No se pudo avisar consulta humana a ${correo}: ${describeError(e)}`);
+        }
+      }
+    }
+    return true;
+  }
+
   private async avisarAlEquipo(cfg: MarketingWhatsappBot, m: MensajeEntrante, motivo: string): Promise<void> {
     if (!this.mail || cfg.correosAviso.length === 0) return;
     const cliente = await this.prisma.customer.findFirst({ where: { id: m.customerId, businessId: m.businessId }, select: { firstName: true } });

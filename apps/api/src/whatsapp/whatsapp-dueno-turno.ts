@@ -31,6 +31,8 @@ export interface EntradaDelTurno {
   nombreDelDueno: string | null;
   vidriera: boolean;
   esTurismo?: boolean;
+  /** En Turismo: todos sus destinos previos están "a consultar" (precio 0), así que asumimos 0 si no da un monto. */
+  prefiereConsultar?: boolean;
   /** Nombres de las categorías de la tienda. */
   categorias: string[];
   fotosNuevas: number;
@@ -59,7 +61,7 @@ const datosDe = (b: BorradorProducto) => JSON.stringify([b.nombre, b.precio, b.p
 export async function turnoDelDueno(e: EntradaDelTurno): Promise<ResultadoDelTurno> {
   const progreso = nuevoProgresoDelTurno();
   const corte = AbortSignal.timeout(TIEMPO_MAX_MS);
-  const opciones = { vidriera: e.vidriera };
+  const opciones = { vidriera: e.vidriera, esTurismo: e.esTurismo };
 
   // 1. Extraer los datos del último mensaje.
   let cambio = false;
@@ -101,6 +103,12 @@ export async function turnoDelDueno(e: EntradaDelTurno): Promise<ResultadoDelTur
     cambio = datosDe(e.herramientas.borrador) !== antes;
   }
 
+  // En Turismo, si sus destinos anteriores van todos "a consultar" (precio 0) y no mencionó un monto, lo completamos solo.
+  if (e.esTurismo && e.prefiereConsultar && !e.herramientas.borrador.destino && e.herramientas.borrador.nombre && e.herramientas.borrador.categoria && e.herramientas.borrador.precio === undefined) {
+    e.herramientas.borrador = { ...e.herramientas.borrador, precio: 0 };
+    cambio = true;
+  }
+
   // 2a. Si quedó completo, el sistema muestra el resumen. No hace falta que converse la IA.
   const b = e.herramientas.borrador;
   if (cambio && !b.destino && problemas.length === 0 && !e.herramientas.mencionoVariantes && faltantes(b, opciones).length === 0) {
@@ -111,7 +119,7 @@ export async function turnoDelDueno(e: EntradaDelTurno): Promise<ResultadoDelTur
 
   // 2b. Si falta algo o pidió otra cosa, conversa la IA, con los datos ya guardados.
   const mensajes: LlmMessage[] = [
-    { role: 'system', content: promptDelDueno({ tienda: e.tienda, nombreDelDueno: e.nombreDelDueno, borrador: e.herramientas.estado(), fotosNuevas: e.fotosNuevas, vidriera: e.vidriera, esTurismo: e.esTurismo, problemas, mencionoVariantes: e.herramientas.mencionoVariantes }) },
+    { role: 'system', content: promptDelDueno({ tienda: e.tienda, nombreDelDueno: e.nombreDelDueno, borrador: e.herramientas.estado(), fotosNuevas: e.fotosNuevas, vidriera: e.vidriera, esTurismo: e.esTurismo, prefiereConsultar: e.prefiereConsultar, problemas, mencionoVariantes: e.herramientas.mencionoVariantes }) },
     ...e.historial,
   ];
   let texto = '';

@@ -494,3 +494,62 @@ describe('aviso a los dueños: sale solo cuando Meta lo aprueba', () => {
     expect(await a.svc.enviarAviso()).toMatchObject({ enviados: 1, yaLoTenian: 1 });
   });
 });
+
+describe('derivarDuenoAHumano: pausa a Orbi y avisa por mail a contacto@orbita-corp.com', () => {
+  it('pausa la charla existente y manda mail sin repetir destinatarios', async () => {
+    const a = armar({ cfg: { correosAviso: ['equipo@orbita.test'] } });
+    const prisma = a.prisma as unknown as Record<string, Record<string, jest.Mock>>;
+    prisma.conversation.findFirst.mockResolvedValue({ id: 'conv-dueno' });
+    prisma.business.findUnique = jest.fn().mockResolvedValue({ name: 'Destino Iguazú', subdomain: 'destino-iguazu' });
+    prisma.member = { findFirst: jest.fn().mockResolvedValue({ name: 'Damaris', email: 'damariscura005@gmail.com' }) };
+
+    const ok = await a.svc.derivarDuenoAHumano(NEGOCIO, 'tienda-1', CLIENTE, 'Damaris', 'Consulta humana');
+    expect(ok).toBe(true);
+    expect(prisma.conversation.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'conv-dueno', businessId: NEGOCIO },
+        data: expect.objectContaining({ botEstado: 'PAUSADO', isUnread: true }),
+      }),
+    );
+    expect(prisma.message.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ conversationId: 'conv-dueno', sender: 'CUSTOMER', text: 'Consulta humana' }),
+      }),
+    );
+    expect(a.mail.sendCustomEmail).toHaveBeenCalledWith(
+      'contacto@orbita-corp.com',
+      'WhatsApp: Destino Iguazú pidió consulta humana',
+      expect.stringContaining('destino-iguazu.orbita.site'),
+    );
+    expect(a.mail.sendCustomEmail).toHaveBeenCalledWith(
+      'equipo@orbita.test',
+      'WhatsApp: Destino Iguazú pidió consulta humana',
+      expect.stringContaining('damariscura005@gmail.com'),
+    );
+  });
+
+  it('si no existía charla en la empresa, crea contacto y conversación ya en PAUSADO', async () => {
+    const a = armar({ cfg: { correosAviso: [] } });
+    const prisma = a.prisma as unknown as Record<string, Record<string, jest.Mock>>;
+    prisma.conversation.findFirst.mockResolvedValue(null);
+    prisma.customer.findFirst.mockResolvedValue(null);
+    prisma.customer.create = jest.fn().mockResolvedValue({ id: 'cust-nuevo' });
+    prisma.conversation.create = jest.fn().mockResolvedValue({ id: 'conv-nueva' });
+    prisma.business.findUnique = jest.fn().mockResolvedValue({ name: 'Destino Iguazú', subdomain: 'destino-iguazu' });
+    prisma.member = { findFirst: jest.fn().mockResolvedValue({ name: 'Damaris', email: 'damariscura005@gmail.com' }) };
+
+    const ok = await a.svc.derivarDuenoAHumano(NEGOCIO, 'tienda-1', '5493757367481', 'Damaris', 'Quiero hablar con una persona');
+    expect(ok).toBe(true);
+    expect(prisma.conversation.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ businessId: NEGOCIO, customerId: 'cust-nuevo', botEstado: 'PAUSADO', isUnread: true }),
+      }),
+    );
+    expect(a.mail.sendCustomEmail).toHaveBeenCalledTimes(1);
+    expect(a.mail.sendCustomEmail).toHaveBeenCalledWith(
+      'contacto@orbita-corp.com',
+      'WhatsApp: Destino Iguazú pidió consulta humana',
+      expect.stringContaining('Quiero hablar con una persona'),
+    );
+  });
+});

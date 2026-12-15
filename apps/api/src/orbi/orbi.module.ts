@@ -32,6 +32,7 @@ import { UpdateProductTool, AdjustPricesTool, SetDiscountStatusTool, DeleteProdu
 import {
   ActualizarSobreNosotrosTurismoTool,
   CambiarPlantillaTurismoTool,
+  GestionarChoferesTurismoTool,
   ListarTestimoniosTool,
   ModerarTestimonioTool,
 } from './tools/definitions/turismo.tools';
@@ -158,6 +159,7 @@ export class OrbiModule {
     this.toolRegistry.register(new UpdateShippingTool(this.businessesService));
     this.toolRegistry.register(new CambiarPlantillaTurismoTool(this.businessesService));
     this.toolRegistry.register(new ActualizarSobreNosotrosTurismoTool(this.businessesService));
+    this.toolRegistry.register(new GestionarChoferesTurismoTool(this.businessesService));
     this.toolRegistry.register(new ListarTestimoniosTool(this.testimonialsService));
     this.toolRegistry.register(new ModerarTestimonioTool(this.testimonialsService, this.prisma));
 

@@ -296,3 +296,127 @@ export class ActualizarSobreNosotrosTurismoTool implements OrbiTool {
     }
   }
 }
+
+const ACCIONES_CHOFERES = ['activar', 'desactivar', 'agregar', 'actualizar', 'eliminar'] as const;
+
+export class GestionarChoferesTurismoTool implements OrbiTool {
+  name = 'gestionarChoferesTurismo';
+  description =
+    'Activa o desactiva la sección opcional de Choferes de la página de Turismo, y permite agregar, actualizar o eliminar choferes con su foto, vehículo, descripción, idiomas y WhatsApp opcional.';
+  surfaces = [OrbiSurface.PANEL];
+  requiredPermissions = ['config.edit'];
+  requiresConfirmation = true;
+  parameters = {
+    type: 'object',
+    properties: {
+      accion: {
+        type: 'string',
+        enum: [...ACCIONES_CHOFERES],
+        description: 'Acción a realizar sobre la sección Choferes: activar, desactivar, agregar, actualizar o eliminar.',
+      },
+      nombre: {
+        type: 'string',
+        description: 'Nombre del chofer o unidad (ej. "Chófer 01 — Damaris"). Obligatorio para agregar, actualizar o eliminar.',
+      },
+      vehiculo: {
+        type: 'string',
+        description: 'Vehículo del chofer (ej. "Chevrolet Spin blanco · A/C").',
+      },
+      descripcion: {
+        type: 'string',
+        description: 'Presentación breve del chofer (hasta 280 caracteres).',
+      },
+      foto: {
+        type: 'string',
+        description: 'URL https de la foto del chofer o su auto (usá exactamente la URL adjunta cuando mandó la foto por WhatsApp).',
+      },
+      idiomas: {
+        type: 'string',
+        description: 'Insignia o idiomas cortos (ej. "Esp / Port").',
+      },
+      whatsapp: {
+        type: 'string',
+        description: 'WhatsApp directo opcional del chofer si difiere del general.',
+      },
+    },
+    required: ['accion'],
+  };
+
+  constructor(private readonly businessesService: BusinessesService) {}
+
+  toLlmDefinition(): LlmToolDefinition {
+    return { name: this.name, description: this.description, parameters: this.parameters };
+  }
+
+  describirAccion(args: Record<string, unknown>): string {
+    const accion = String(args.accion ?? '');
+    const verbo: Record<string, string> = {
+      activar: 'Activar la sección Choferes',
+      desactivar: 'Desactivar la sección Choferes',
+      agregar: 'Agregar chofer',
+      actualizar: 'Actualizar chofer',
+      eliminar: 'Eliminar chofer',
+    };
+    const detalles: string[] = [];
+    for (const [k, et] of [
+      ['nombre', 'nombre'],
+      ['vehiculo', 'vehículo'],
+      ['descripcion', 'descripción'],
+      ['idiomas', 'idiomas'],
+      ['whatsapp', 'WhatsApp'],
+      ['foto', 'foto'],
+    ] as const) {
+      if (typeof args[k] === 'string' && args[k].trim()) {
+        detalles.push(`${et}: ${args[k].trim()}`);
+      }
+    }
+    const base = verbo[accion] ?? `Gestionar choferes (${accion})`;
+    return detalles.length > 0 ? `${base} (${detalles.join(' · ')})` : base;
+  }
+
+  async validarArgs(args: Record<string, unknown>): Promise<ResultadoDeValidacion> {
+    const accion = typeof args.accion === 'string' ? args.accion : '';
+    if (!(ACCIONES_CHOFERES as readonly string[]).includes(accion)) {
+      return fallaDeDatos([], [{ campo: 'accion', motivo: `tiene que ser una de: ${ACCIONES_CHOFERES.join(', ')}` }]);
+    }
+    const nombre = typeof args.nombre === 'string' ? args.nombre.trim() : '';
+    if ((accion === 'agregar' || accion === 'actualizar' || accion === 'eliminar') && !nombre) {
+      return fallaDeDatos(['nombre'], []);
+    }
+    const foto = typeof args.foto === 'string' ? args.foto.trim() : '';
+    if (foto && !/^https?:\/\/\S+$/i.test(foto)) {
+      return fallaDeDatos([], [{ campo: 'foto', motivo: 'tiene que ser una URL http/https válida' }]);
+    }
+    if (nombre.length > 80) {
+      return fallaDeDatos([], [{ campo: 'nombre', motivo: 'no puede superar los 80 caracteres' }]);
+    }
+    return { ok: true };
+  }
+
+  async execute(args: Record<string, unknown>, ctx: ToolExecutionContext): Promise<ToolResult> {
+    try {
+      const accion = String(args.accion ?? '') as (typeof ACCIONES_CHOFERES)[number];
+      const str = (k: string) => (typeof args[k] === 'string' ? args[k].trim() : undefined);
+      const res = await this.businessesService.gestionarTurismoChoferes(ctx.businessId, {
+        accion,
+        ...(str('nombre') !== undefined ? { nombre: str('nombre') } : {}),
+        ...(str('vehiculo') !== undefined ? { vehiculo: str('vehiculo') } : {}),
+        ...(str('descripcion') !== undefined ? { descripcion: str('descripcion') } : {}),
+        ...(str('foto') !== undefined ? { foto: str('foto') } : {}),
+        ...(str('idiomas') !== undefined ? { idiomas: str('idiomas') } : {}),
+        ...(str('whatsapp') !== undefined ? { whatsapp: str('whatsapp') } : {}),
+      });
+      return {
+        success: true,
+        label: accion === 'desactivar' ? 'Sección Choferes desactivada' : `Choferes actualizados (${res.total})`,
+        data: res,
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : String(error),
+        label: 'No se pudo actualizar la sección Choferes',
+      };
+    }
+  }
+}

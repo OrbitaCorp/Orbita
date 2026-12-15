@@ -15,6 +15,14 @@ export interface AtencionDeLaEmpresa {
   pausarPorPersona(businessId: string, conversationId: string): Promise<void>;
   /** ¿Una persona del equipo está atendiendo este número (o pausó a Orbi)? También frena al asistente del dueño. */
   estaEnManosDelEquipo?(businessId: string, waId: string): Promise<boolean>;
+  /** Un dueño que escribe al WhatsApp de Órbita pidió consulta humana: pausa a Orbi en esa charla y avisa por mail. */
+  derivarDuenoAHumano?(
+    empresaId: string,
+    tiendaId: string,
+    waId: string,
+    nombreDueno: string | null,
+    texto: string,
+  ): Promise<boolean>;
   /** ¿Este número (el de la empresa) atiende también a los dueños que manejan su tienda por WhatsApp? */
   duenosPorEsteNumero?(businessId: string): Promise<boolean>;
   /**
@@ -114,6 +122,22 @@ export class WhatsappRuteoService {
       return await this.alternativa.estaEnManosDelEquipo(businessId, waId);
     } catch (e) {
       this.logger.warn(`No se pudo saber si el equipo atiende a ${waId.slice(-4)} (${businessId}): ${describeError(e)}`);
+      return false;
+    }
+  }
+
+  async derivarDuenoAHumano(
+    empresaId: string,
+    tiendaId: string,
+    waId: string,
+    nombreDueno: string | null,
+    texto: string,
+  ): Promise<boolean> {
+    if (!this.alternativa?.derivarDuenoAHumano) return false;
+    try {
+      return await this.alternativa.derivarDuenoAHumano(empresaId, tiendaId, waId, nombreDueno, texto);
+    } catch (e) {
+      this.logger.warn(`No se pudo derivar a humano al dueño (${tiendaId}): ${describeError(e)}`);
       return false;
     }
   }

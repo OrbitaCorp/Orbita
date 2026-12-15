@@ -10,6 +10,7 @@ import {
   mensajeWhatsappCotizador,
   leerConfigTurismo,
   serializarConfigTurismo,
+  mensajeWhatsappChofer,
 } from './tipos'
 
 describe('Rubro Turismo — tipos, 5 plantillas y helpers', () => {
@@ -71,5 +72,57 @@ describe('Rubro Turismo — tipos, 5 plantillas y helpers', () => {
     expect(secciones.turismoHero.titulo).toBe('Traslados en Puerto Iguazú')
     expect(secciones.turismoCotizador.activo).toBe('false')
     expect(secciones.turismoSobreMi.badge).toBe('+10 años de experiencia')
+    expect(secciones.turismoChoferes.activo).toBe('false')
+  })
+
+  it('serializa y lee choferes opcionales purgando los eliminados', () => {
+    const base = leerConfigTurismo(null)
+    expect(base.mostrarChoferes).toBe(false)
+    expect(base.choferes).toEqual([])
+
+    const conDos = {
+      ...base,
+      mostrarChoferes: true,
+      choferesTitulo: 'Nuestros choferes',
+      choferes: [
+        {
+          id: 'c1',
+          nombre: 'Chófer 01 — Damaris',
+          vehiculo: 'Chevrolet Spin blanco · A/C',
+          descripcion: 'Puntual y conocedora de Iguazú.',
+          foto: 'https://img.test/damaris.jpg',
+          whatsapp: '5493757367481',
+          idiomas: 'Español / Portugués',
+        },
+        {
+          id: 'c2',
+          nombre: 'Chófer 02 — Lucas',
+          vehiculo: 'Toyota Corolla',
+          descripcion: 'Traslados ejecutivos.',
+          foto: 'https://img.test/lucas.jpg',
+          whatsapp: '',
+          idiomas: '',
+        },
+      ],
+    }
+
+    const sec1 = serializarConfigTurismo({ turismoChofer_5: { id: 'viejo', nombre: 'Viejo' } }, conDos)
+    expect(sec1.turismoChoferes.activo).toBe('true')
+    expect(sec1.turismoChoferes.cantidad).toBe('2')
+    expect(sec1.turismoChofer_0.nombre).toBe('Chófer 01 — Damaris')
+    expect(sec1.turismoChofer_1.nombre).toBe('Chófer 02 — Lucas')
+    expect(sec1.turismoChofer_5).toBeUndefined()
+
+    const leido = leerConfigTurismo({
+      business: { id: 'b', name: 'Destino Iguazú', subdomain: 'destino-iguazu', mode: 'SHOWCASE', industry: 'turismo', isActive: true, isPaused: false },
+      appearance: { homeTemplateData: { secciones: sec1 } },
+    } as never)
+    expect(leido.mostrarChoferes).toBe(true)
+    expect(leido.choferes).toHaveLength(2)
+    expect(leido.choferes[0].vehiculo).toBe('Chevrolet Spin blanco · A/C')
+
+    const msg = mensajeWhatsappChofer('Chófer 01 — Damaris', 'Chevrolet Spin blanco')
+    expect(msg).toContain('Chófer 01 — Damaris')
+    expect(msg).toContain('Chevrolet Spin blanco')
   })
 })

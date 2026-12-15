@@ -34,6 +34,7 @@ import {
   urlWhatsappMensaje,
   mensajeWhatsappDestino,
   mensajeWhatsappCotizador,
+  mensajeWhatsappChofer,
   type PlantillaTurismoDef,
   type PlantillaTurismoId,
 } from '../tipos'
@@ -154,6 +155,7 @@ export function TurismoHome({
   }, [cfg.heroImagen, tema.heroDefaultImg])
 
   const sobreImg = cfg.sobreImagen || tema.sobreDefaultImg
+  const mostrarSeccionChoferes = cfg.mostrarChoferes && cfg.choferes.length > 0
 
   const urlWppGeneral = urlWhatsappMensaje(
     wppNumero,
@@ -374,6 +376,8 @@ export function TurismoHome({
         .tur-card-img { width: 100%; height: 100%; object-fit: cover; transition: transform 420ms ease; display: block; }
         .tur-card:hover .tur-card-img { transform: scale(1.04); }
         .tur-about-grid { display: grid; grid-template-columns: 1fr 1.1fr; gap: 44px; align-items: center; }
+        .tur-choferes-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; }
+        .tur-choferes-grid--few { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 380px)); justify-content: center; gap: 24px; }
         .tur-dif-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 24px; }
         .tur-test-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
         .tur-pill { padding: 8px 16px; border-radius: 999px; font-size: 13px; font-weight: 600; border: 1px solid; cursor: pointer; transition: all 160ms ease; white-space: nowrap; }
@@ -383,7 +387,7 @@ export function TurismoHome({
         .tur-fab-wpp:hover { transform: scale(1.07); }
         @media (max-width: 960px) {
           .tur-hero-split { grid-template-columns: 1fr; }
-          .tur-grid-destinos, .tur-grid-destinos--editorial { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+          .tur-grid-destinos, .tur-grid-destinos--editorial, .tur-choferes-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
           .tur-quote-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
           .tur-about-grid { grid-template-columns: 1fr; gap: 28px; }
           .tur-test-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -391,7 +395,7 @@ export function TurismoHome({
         @media (max-width: 640px) {
           .tur-nav-links { display: none; }
           .tur-mobile-btn { display: inline-flex; }
-          .tur-grid-destinos, .tur-grid-destinos--editorial, .tur-test-grid, .tur-dif-grid, .tur-quote-grid, .tur-quote-grid--2 { grid-template-columns: 1fr; }
+          .tur-grid-destinos, .tur-grid-destinos--editorial, .tur-choferes-grid, .tur-choferes-grid--few, .tur-test-grid, .tur-dif-grid, .tur-quote-grid, .tur-quote-grid--2 { grid-template-columns: 1fr; }
         }
         @media (prefers-reduced-motion: reduce) {
           .tur-card, .tur-card-img, .tur-btn-primary, .tur-fab-wpp { transition: none !important; transform: none !important; }
@@ -472,6 +476,9 @@ export function TurismoHome({
 
           <nav className="tur-nav-links" aria-label="Navegación principal">
             <a href="#destinos" className="tur-nav-link" style={{ color: tema.text }}>Destinos</a>
+            {mostrarSeccionChoferes && (
+              <a href="#choferes" className="tur-nav-link" style={{ color: tema.text }}>Choferes</a>
+            )}
             <a href="#sobre-nosotros" className="tur-nav-link" style={{ color: tema.text }}>Nosotros</a>
             <a href="#testimonios" className="tur-nav-link" style={{ color: tema.text }}>Testimonios</a>
             {urlWppGeneral && (
@@ -508,6 +515,9 @@ export function TurismoHome({
         {menuAbierto && (
           <div style={{ background: tema.surface, borderTop: `1px solid ${tema.border}`, padding: '14px 20px 18px', display: 'flex', flexDirection: 'column', gap: 12 }}>
             <a href="#destinos" onClick={() => setMenuAbierto(false)} style={{ color: tema.text, fontWeight: 600, textDecoration: 'none', padding: '6px 0' }}>Destinos</a>
+            {mostrarSeccionChoferes && (
+              <a href="#choferes" onClick={() => setMenuAbierto(false)} style={{ color: tema.text, fontWeight: 600, textDecoration: 'none', padding: '6px 0' }}>Choferes</a>
+            )}
             <a href="#sobre-nosotros" onClick={() => setMenuAbierto(false)} style={{ color: tema.text, fontWeight: 600, textDecoration: 'none', padding: '6px 0' }}>Sobre nosotros</a>
             <a href="#testimonios" onClick={() => setMenuAbierto(false)} style={{ color: tema.text, fontWeight: 600, textDecoration: 'none', padding: '6px 0' }}>Testimonios</a>
             {urlWppGeneral && (
@@ -916,6 +926,135 @@ export function TurismoHome({
           )}
         </div>
       </section>
+
+      {/* ─── Equipo de choferes (sección opcional) ─── */}
+      {mostrarSeccionChoferes && (
+        <section id="choferes" style={{ padding: '68px 0 76px', background: tema.bg }}>
+          <div className="tur-container">
+            <div style={{ maxWidth: 680, margin: '0 auto 36px', textAlign: 'center' }}>
+              <p style={{ margin: 0, fontSize: 12, fontWeight: 700, letterSpacing: '0.09em', textTransform: 'uppercase', color: tema.accent }}>
+                Equipo y vehículos
+              </p>
+              <h2 style={{ margin: '6px 0 0', fontFamily: tema.fontHeading, fontSize: 'clamp(26px, 3.2vw, 38px)', fontWeight: 800, lineHeight: 1.15 }}>
+                {cfg.choferesTitulo}
+              </h2>
+              {cfg.choferesSubtitulo && (
+                <p style={{ margin: '10px 0 0', fontSize: 15, lineHeight: 1.6, color: tema.muted }}>
+                  {cfg.choferesSubtitulo}
+                </p>
+              )}
+            </div>
+
+            <div className={cfg.choferes.length < 3 ? 'tur-choferes-grid--few' : 'tur-choferes-grid'}>
+              {cfg.choferes.map((ch) => {
+                const wppChofer = urlWhatsappMensaje(
+                  ch.whatsapp || wppNumero,
+                  mensajeWhatsappChofer(ch.nombre || nombreNegocio, ch.vehiculo),
+                )
+                return (
+                  <article
+                    key={ch.id}
+                    style={{
+                      background: tema.surface,
+                      border: `1px solid ${tema.border}`,
+                      borderRadius: tema.radius,
+                      overflow: 'hidden',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      boxShadow: tema.oscuro
+                        ? '0 14px 36px rgba(0,0,0,0.34)'
+                        : '0 8px 28px rgba(15, 23, 42, 0.06)',
+                    }}
+                  >
+                    <div style={{ position: 'relative', aspectRatio: '4 / 3', overflow: 'hidden', background: tema.surfaceSoft }}>
+                      {ch.foto ? (
+                        <img
+                          src={ch.foto}
+                          alt={ch.nombre || 'Chofer'}
+                          loading="lazy"
+                          style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                        />
+                      ) : (
+                        <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: tema.muted }}>
+                          <Car size={44} />
+                        </div>
+                      )}
+                      <span
+                        style={{
+                          position: 'absolute', top: 12, left: 12,
+                          padding: '5px 11px', borderRadius: 999,
+                          fontSize: 11.5, fontWeight: 700,
+                          background: tema.oscuro ? 'rgba(11, 15, 23, 0.84)' : 'rgba(255, 255, 255, 0.94)',
+                          color: tema.text,
+                          display: 'inline-flex', alignItems: 'center', gap: 5,
+                          backdropFilter: 'blur(6px)',
+                        }}
+                      >
+                        <ShieldCheck size={13} style={{ color: tema.accent }} aria-hidden="true" />
+                        <span>{ch.idiomas || 'Chofer habilitado'}</span>
+                      </span>
+                    </div>
+
+                    <div style={{ padding: 20, display: 'flex', flexDirection: 'column', flex: 1 }}>
+                      <h3 style={{ margin: 0, fontFamily: tema.fontHeading, fontSize: 20, fontWeight: 700, lineHeight: 1.25 }}>
+                        {ch.nombre}
+                      </h3>
+
+                      {ch.vehiculo && (
+                        <div
+                          style={{
+                            marginTop: 10,
+                            padding: '7px 11px',
+                            borderRadius: 10,
+                            background: tema.surfaceSoft,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 7,
+                            fontSize: 13,
+                            fontWeight: 600,
+                            color: tema.text,
+                          }}
+                        >
+                          <Car size={15} style={{ color: tema.primary, flexShrink: 0 }} aria-hidden="true" />
+                          <span>{ch.vehiculo}</span>
+                        </div>
+                      )}
+
+                      {ch.descripcion && (
+                        <p style={{ margin: '12px 0 0', fontSize: 13.5, lineHeight: 1.58, color: tema.muted }}>
+                          {ch.descripcion}
+                        </p>
+                      )}
+
+                      {wppChofer && (
+                        <div style={{ marginTop: 'auto', paddingTop: 16 }}>
+                          <a
+                            href={esPreview ? undefined : wppChofer}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="tur-btn-primary"
+                            style={{
+                              width: '100%',
+                              padding: '10px 16px',
+                              fontSize: 13.5,
+                              background: tema.primary,
+                              color: tema.onPrimary,
+                              borderRadius: tema.cardLayout === 'boutique' ? 999 : 10,
+                            }}
+                          >
+                            <MessageCircle size={15} aria-hidden="true" />
+                            <span>Consultar disponibilidad</span>
+                          </a>
+                        </div>
+                      )}
+                    </div>
+                  </article>
+                )
+              })}
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* ─── Sobre nosotros y diferenciales ─── */}
       <section

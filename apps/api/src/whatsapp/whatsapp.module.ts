@@ -16,6 +16,7 @@ import { CategoriesModule } from '../categories/categories.module';
 import { llmAdapterDelDuenoProvider } from '../orbi/llm/llm-adapter.provider';
 import { OrbiModule } from '../orbi/orbi.module';
 import { WhatsappDuenoImportacionService } from './whatsapp-dueno-importacion';
+import { WhatsappTurismoLoteService } from './whatsapp-turismo-lote';
 import { SupportModule } from '../support/support.module';
 
 @Module({
@@ -29,7 +30,7 @@ import { SupportModule } from '../support/support.module';
   controllers: [WhatsappController, WhatsappWebhookController],
   providers: [
     WhatsappService, WhatsappMediosService, WhatsappBotService, WhatsappRecordatoriosService, WhatsappRuteoService,
-    WhatsappDuenosService, WhatsappAsistenteDelDuenoService, WhatsappDuenoProductosService, WhatsappDuenoImportacionService, llmAdapterDelDuenoProvider,
+    WhatsappDuenosService, WhatsappAsistenteDelDuenoService, WhatsappDuenoProductosService, WhatsappDuenoImportacionService, WhatsappTurismoLoteService, llmAdapterDelDuenoProvider,
   ],
   // ConversationsService responde por WhatsApp; la bandeja enciende y apaga Orbi por chat. WhatsappRuteoService y la IA del
   // bot (AtencionOrbiModule): Orbi en el WhatsApp de la empresa (marketing/whatsapp-ventas). WhatsappDuenosService y el

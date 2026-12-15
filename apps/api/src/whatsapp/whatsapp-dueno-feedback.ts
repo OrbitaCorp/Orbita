@@ -40,3 +40,23 @@ export const gracias = (tipo: 'error' | 'sugerencia', numero: number) =>
   tipo === 'error'
     ? `Gracias por avisarnos. Lo anoté para el equipo de Órbita (consulta #${numero}) y lo vamos a revisar. Si necesitamos más datos, te escribimos.`
     : `¡Gracias por la idea! La anoté para el equipo de Órbita (consulta #${numero}).`;
+
+const PEDIDO_HUMANO = [
+  /\b(consulta|atencion|soporte|ayuda|asistencia|operador|asesor|agente)\s+human[oa]\b/,
+  /\b(hablar|comunicarme|contactar|chatear)\s+con\s+(una?\s+)?(persona|humano|alguien|asesor|agente|operador|soporte|el\s+equipo|mateo)\b/,
+  /\b(pasame|conectame|derivame|derivar|transferime)\s+(con|a)\s+(una?\s+)?(persona|humano|alguien|asesor|agente|operador|soporte|el\s+equipo)\b/,
+  /\b(quiero|necesito)\s+(una?\s+)?(persona\s+real|humano|atencion\s+humana|consulta\s+humana|soporte\s+humano)\b/,
+  /\bque\s+me\s+atienda\s+(una?\s+)?(persona|humano|alguien)\b/,
+  /^\s*(humano|persona\s+real|agente\s+humano|hablar\s+con\s+humano)\s*[!?.]*\s*$/,
+];
+
+/** ¿El dueño pidió hablar con una persona de Órbita? Pausa a Orbi en esa charla y avisa por mail al equipo. */
+export function esPedidoDeHumano(texto: string | undefined): boolean {
+  if (!texto) return false;
+  const t = limpio(texto);
+  if (!t || t.length > 260) return false;
+  return PEDIDO_HUMANO.some((r) => r.test(t));
+}
+
+export const MENSAJE_DERIVADO_A_HUMANO =
+  'Listo, ya le avisé al equipo de Órbita. Una persona te va a responder por este mismo chat a la brevedad 🙌';
