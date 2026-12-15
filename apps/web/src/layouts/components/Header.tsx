@@ -20,6 +20,7 @@ import AyudaBoton from '@/modules/ventas/panel/ayuda/AyudaBoton'
 import NovedadesBoton from '@/modules/ventas/panel/ayuda/NovedadesBoton'
 import BotonWhatsappOrbi from '@/modules/ventas/panel/whatsapp/BotonWhatsappOrbi'
 import { ID_PANEL_ORBI } from '@/components/orbi/types'
+import { esRubroTurismo } from '@/modules/turismo/tipos'
 
 const seccionLabels: Record<string, string> = {
     dashboard: 'Inicio',
@@ -86,6 +87,7 @@ export default function Header({ onMenuClick }: Props) {
     // (nombre, rol, email, iniciales) salen de la sesión real en vez de estar
     // hardcodeados.
     const { logout, user } = useAuth()
+    const esTurismo = user?.type === 'member' && esRubroTurismo(user.business.industry)
 
     // Orbi en la barra, al lado de la búsqueda (en escritorio y en el celular,
     // donde el trigger del menú lateral queda dentro del drawer cerrado). Mismo
@@ -227,6 +229,15 @@ export default function Header({ onMenuClick }: Props) {
     }
 
     const buildBreadcrumb = (): BcItem[] => {
+        if (esTurismo) {
+            if (seccion === 'catalogo') return [{ label: 'Destinos' }]
+            if (seccion === 'categorias') return [{ label: 'Zonas y categorías' }]
+            if (seccion === 'testimonios') return [{ label: 'Testimonios' }]
+            if (seccion === 'configuracion') {
+                if (vista === 'apariencia') return [{ label: 'Mi Página' }]
+                if (vista === 'negocio' || !vista) return [{ label: 'Mi negocio y WhatsApp' }]
+            }
+        }
         if (seccion === 'mensajes') {
             // Conversación abierta: "← <nombre del cliente>", la flecha vuelve a la lista.
             const conv = query.conv as string | undefined
@@ -372,7 +383,7 @@ export default function Header({ onMenuClick }: Props) {
 
                 {/* Breadcrumb completo — solo desktop */}
                 <div className="admin-bc-full items-center gap-2 text-sm" style={{ flex: 1, minWidth: 0 }}>
-                    <span style={{ color: 'var(--color-muted)', whiteSpace: 'nowrap' }} className="capitalize">{moduloPadre}</span>
+                    <span style={{ color: 'var(--color-muted)', whiteSpace: 'nowrap' }} className="capitalize">{esTurismo ? 'Turismo' : moduloPadre}</span>
                     {bcItems.map((item, i) => (
                         <span key={i} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                             <span style={{ color: 'var(--color-muted)' }}>›</span>

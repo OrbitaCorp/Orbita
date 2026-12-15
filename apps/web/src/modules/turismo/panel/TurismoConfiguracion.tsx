@@ -96,14 +96,14 @@ export default function TurismoConfiguracion() {
   }
 
   if (cargando) {
-    return <div style={{ padding: 24, color: 'var(--orbita-muted, #6b7280)' }}>Cargando configuración...</div>
+    return <div style={{ padding: 24, color: 'var(--color-muted, #6b7280)' }}>Cargando configuración...</div>
   }
 
   return (
-    <div style={{ maxWidth: 740, margin: '0 auto', padding: '8px 4px 40px' }}>
+    <div style={{ maxWidth: 740, margin: '0 auto', padding: '8px 4px 40px', color: 'var(--color-text, #111827)' }}>
       <div style={{ marginBottom: 20 }}>
         <h1 style={{ margin: 0, fontSize: 24, fontWeight: 800 }}>Mi negocio y WhatsApp</h1>
-        <p style={{ margin: '4px 0 0', fontSize: 14, color: 'var(--orbita-muted, #6b7280)' }}>
+        <p style={{ margin: '4px 0 0', fontSize: 14, color: 'var(--color-muted, #6b7280)' }}>
           Solo los datos esenciales que aparecen en tu página y adonde llegan las consultas de tus pasajeros.
         </p>
       </div>
@@ -121,17 +121,17 @@ export default function TurismoConfiguracion() {
 
       <form onSubmit={handleGuardar} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
         {/* Identidad */}
-        <div style={{ background: 'var(--orbita-surface, #fff)', border: '1px solid var(--orbita-border, #e5e7eb)', borderRadius: 14, padding: 20, display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div style={{ background: 'var(--color-surface, #fff)', border: '1px solid var(--color-border, #e5e7eb)', borderRadius: 14, padding: 20, display: 'flex', flexDirection: 'column', gap: 14 }}>
           <strong style={{ fontSize: 15.5 }}>Identidad visible</strong>
           <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
             {logoUrl ? (
-              <img src={logoUrl} alt="Logo" style={{ width: 64, height: 64, borderRadius: 14, objectFit: 'cover', border: '1px solid #e5e7eb' }} />
+              <img src={logoUrl} alt="Logo" style={{ width: 64, height: 64, borderRadius: 14, objectFit: 'cover', border: '1px solid var(--color-border, #e5e7eb)' }} />
             ) : (
               <div style={{ width: 64, height: 64, borderRadius: 14, background: '#14532D', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, fontSize: 20 }}>
                 {(nombre || 'TU').slice(0, 2).toUpperCase()}
               </div>
             )}
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, padding: '9px 14px', borderRadius: 9, border: '1px solid #cbd5e1', background: '#f8fafc', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, padding: '9px 14px', borderRadius: 9, border: '1px solid var(--color-border-strong, #cbd5e1)', background: 'var(--color-surface-alt, #f8fafc)', color: 'var(--color-text, #111827)', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
               <Upload size={15} />
               <span>{subiendoLogo ? 'Subiendo...' : logoUrl ? 'Cambiar logo' : 'Subir logo (opcional)'}</span>
               <input
@@ -151,13 +151,13 @@ export default function TurismoConfiguracion() {
               value={nombre}
               onChange={(e) => setNombre(e.target.value)}
               placeholder="Ej: Destino Iguazú"
-              style={{ padding: '10px 12px', borderRadius: 10, border: '1px solid #d1d5db', fontSize: 14.5 }}
+              style={{ padding: '10px 12px', borderRadius: 10, border: '1px solid var(--color-border, #d1d5db)', background: 'var(--color-bg, #fff)', color: 'var(--color-text, #111827)', fontSize: 14.5 }}
             />
           </label>
         </div>
 
         {/* Contacto directo */}
-        <div style={{ background: 'var(--orbita-surface, #fff)', border: '1px solid var(--orbita-border, #e5e7eb)', borderRadius: 14, padding: 20, display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div style={{ background: 'var(--color-surface, #fff)', border: '1px solid var(--color-border, #e5e7eb)', borderRadius: 14, padding: 20, display: 'flex', flexDirection: 'column', gap: 14 }}>
           <strong style={{ fontSize: 15.5 }}>WhatsApp y ubicación</strong>
 
           <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13.5, fontWeight: 600 }}>
@@ -169,9 +169,9 @@ export default function TurismoConfiguracion() {
               value={whatsapp}
               onChange={(e) => setWhatsapp(e.target.value)}
               placeholder="Ej: 5493757614539"
-              style={{ padding: '10px 12px', borderRadius: 10, border: '1px solid #d1d5db', fontSize: 14.5 }}
+              style={{ padding: '10px 12px', borderRadius: 10, border: '1px solid var(--color-border, #d1d5db)', background: 'var(--color-bg, #fff)', color: 'var(--color-text, #111827)', fontSize: 14.5 }}
             />
-            <span style={{ fontSize: 12, fontWeight: 400, color: 'var(--orbita-muted, #6b7280)' }}>
+            <span style={{ fontSize: 12, fontWeight: 400, color: 'var(--color-muted, #6b7280)' }}>
               Incluí código de país y área (ej. 5493757...). Todos los botones y el cotizador abren este chat.
             </span>
           </label>
@@ -185,7 +185,7 @@ export default function TurismoConfiguracion() {
                 value={ciudad}
                 onChange={(e) => setCiudad(e.target.value)}
                 placeholder="Ej: Puerto Iguazú, Misiones"
-                style={{ padding: '10px 12px', borderRadius: 10, border: '1px solid #d1d5db', fontSize: 14 }}
+                style={{ padding: '10px 12px', borderRadius: 10, border: '1px solid var(--color-border, #d1d5db)', background: 'var(--color-bg, #fff)', color: 'var(--color-text, #111827)', fontSize: 14 }}
               />
             </label>
 
@@ -195,7 +195,7 @@ export default function TurismoConfiguracion() {
                 value={instagram}
                 onChange={(e) => setInstagram(e.target.value)}
                 placeholder="Ej: @destino.iguazu"
-                style={{ padding: '10px 12px', borderRadius: 10, border: '1px solid #d1d5db', fontSize: 14 }}
+                style={{ padding: '10px 12px', borderRadius: 10, border: '1px solid var(--color-border, #d1d5db)', background: 'var(--color-bg, #fff)', color: 'var(--color-text, #111827)', fontSize: 14 }}
               />
             </label>
           </div>
@@ -206,7 +206,7 @@ export default function TurismoConfiguracion() {
               value={horario}
               onChange={(e) => setHorario(e.target.value)}
               placeholder="Ej: Atención 24/7 con reserva previa"
-              style={{ padding: '10px 12px', borderRadius: 10, border: '1px solid #d1d5db', fontSize: 14 }}
+              style={{ padding: '10px 12px', borderRadius: 10, border: '1px solid var(--color-border, #d1d5db)', background: 'var(--color-bg, #fff)', color: 'var(--color-text, #111827)', fontSize: 14 }}
             />
           </label>
         </div>
@@ -222,7 +222,7 @@ export default function TurismoConfiguracion() {
             }}
           >
             <Save size={16} />
-            <span>{guardando ? 'Guardando...' : 'Guardar configuración'}</span>
+            <span>{guardando ? 'Guardando...' : 'Guardar cambios'}</span>
           </button>
         </div>
       </form>

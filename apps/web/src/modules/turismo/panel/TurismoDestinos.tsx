@@ -231,17 +231,18 @@ export default function TurismoDestinos() {
     : destinos
 
   return (
-    <div style={{ maxWidth: 1080, margin: '0 auto', padding: '8px 4px 40px' }}>
+    <div style={{ maxWidth: 1080, margin: '0 auto', padding: '8px 4px 40px', color: 'var(--color-text, #111827)' }}>
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 14, marginBottom: 20 }}>
         <div>
           <h1 style={{ margin: 0, fontSize: 24, fontWeight: 800 }}>Destinos y Traslados</h1>
-          <p style={{ margin: '4px 0 0', fontSize: 14, color: 'var(--orbita-muted, #6b7280)' }}>
+          <p style={{ margin: '4px 0 0', fontSize: 14, color: 'var(--color-muted, #6b7280)' }}>
             Subí fotos de tus destinos y elegí si mostrar precio estimado o consulta directa por WhatsApp.
           </p>
         </div>
 
         <button
           type="button"
+          data-ayuda="turismo-nuevo-destino"
           onClick={abrirNuevo}
           style={{
             display: 'inline-flex', alignItems: 'center', gap: 7,
@@ -249,7 +250,7 @@ export default function TurismoDestinos() {
             background: '#14532D', color: '#FFFFFF', fontSize: 14, fontWeight: 700, cursor: 'pointer',
           }}
         >
-          <Plus size={17} /> Agregar destino
+          <Plus size={17} /> Nuevo destino
         </button>
       </div>
 
@@ -261,9 +262,9 @@ export default function TurismoDestinos() {
             onClick={() => setZonaFiltro('')}
             style={{
               padding: '7px 14px', borderRadius: 999, fontSize: 13, fontWeight: 600, cursor: 'pointer',
-              border: `1px solid ${!zonaFiltro ? '#14532D' : 'var(--orbita-border, #e5e7eb)'}`,
-              background: !zonaFiltro ? '#14532D' : 'var(--orbita-surface, #fff)',
-              color: !zonaFiltro ? '#FFFFFF' : 'var(--orbita-text, #111827)',
+              border: `1px solid ${!zonaFiltro ? '#14532D' : 'var(--color-border, #e5e7eb)'}`,
+              background: !zonaFiltro ? '#14532D' : 'var(--color-surface, #fff)',
+              color: !zonaFiltro ? '#FFFFFF' : 'var(--color-text, #111827)',
             }}
           >
             Todos ({destinos.length})
@@ -275,9 +276,9 @@ export default function TurismoDestinos() {
               onClick={() => setZonaFiltro(z.id)}
               style={{
                 padding: '7px 14px', borderRadius: 999, fontSize: 13, fontWeight: 600, cursor: 'pointer',
-                border: `1px solid ${zonaFiltro === z.id ? '#14532D' : 'var(--orbita-border, #e5e7eb)'}`,
-                background: zonaFiltro === z.id ? '#14532D' : 'var(--orbita-surface, #fff)',
-                color: zonaFiltro === z.id ? '#FFFFFF' : 'var(--orbita-text, #111827)',
+                border: `1px solid ${zonaFiltro === z.id ? '#14532D' : 'var(--color-border, #e5e7eb)'}`,
+                background: zonaFiltro === z.id ? '#14532D' : 'var(--color-surface, #fff)',
+                color: zonaFiltro === z.id ? '#FFFFFF' : 'var(--color-text, #111827)',
               }}
             >
               {z.name}
@@ -293,17 +294,17 @@ export default function TurismoDestinos() {
       )}
 
       {cargando ? (
-        <p style={{ color: 'var(--orbita-muted, #6b7280)' }}>Cargando destinos...</p>
+        <p style={{ color: 'var(--color-muted, #6b7280)' }}>Cargando destinos...</p>
       ) : filtrados.length === 0 ? (
         <div
           style={{
-            background: 'var(--orbita-surface, #fff)', border: '1px dashed var(--orbita-border, #d1d5db)',
+            background: 'var(--color-surface, #fff)', border: '1px dashed var(--color-border, #d1d5db)',
             borderRadius: 16, padding: '48px 24px', textAlign: 'center',
           }}
         >
-          <MapPin size={32} style={{ color: '#9ca3af', marginBottom: 10 }} />
+          <MapPin size={32} style={{ color: 'var(--color-muted, #9ca3af)', marginBottom: 10 }} />
           <p style={{ margin: 0, fontWeight: 700, fontSize: 16 }}>Todavía no cargaste ningún destino</p>
-          <p style={{ margin: '6px 0 18px', fontSize: 14, color: 'var(--orbita-muted, #6b7280)' }}>
+          <p style={{ margin: '6px 0 18px', fontSize: 14, color: 'var(--color-muted, #6b7280)' }}>
             Empezá cargando tus traslados principales (ej. Aeropuerto, Cataratas del Iguazú, Ciudad del Este).
           </p>
           <button
@@ -326,12 +327,12 @@ export default function TurismoDestinos() {
               <div
                 key={d.id}
                 style={{
-                  background: 'var(--orbita-surface, #fff)',
-                  border: '1px solid var(--orbita-border, #e5e7eb)',
+                  background: 'var(--color-surface, #fff)',
+                  border: '1px solid var(--color-border, #e5e7eb)',
                   borderRadius: 14, overflow: 'hidden', display: 'flex', flexDirection: 'column',
                 }}
               >
-                <div style={{ position: 'relative', aspectRatio: '16 / 10', background: '#f3f4f6' }}>
+                <div style={{ position: 'relative', aspectRatio: '16 / 10', background: 'var(--color-surface-alt, #f3f4f6)' }}>
                   {d.primaryImageUrl ? (
                     <img src={d.primaryImageUrl} alt={d.name} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
                   ) : (
@@ -359,7 +360,7 @@ export default function TurismoDestinos() {
                   )}
                   <strong style={{ fontSize: 16.5, marginTop: 3 }}>{d.name}</strong>
                   {d.description && (
-                    <p style={{ margin: '6px 0 0', fontSize: 13, color: 'var(--orbita-muted, #6b7280)', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                    <p style={{ margin: '6px 0 0', fontSize: 13, color: 'var(--color-muted, #6b7280)', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
                       {d.description}
                     </p>
                   )}
@@ -369,7 +370,7 @@ export default function TurismoDestinos() {
                       style={{
                         display: 'inline-flex', alignItems: 'center', gap: 5,
                         fontSize: 13, fontWeight: 700,
-                        color: pInfo.tienePrecio ? '#14532D' : '#C2410C',
+                        color: pInfo.tienePrecio ? '#16A34A' : '#F97316',
                       }}
                     >
                       {!pInfo.tienePrecio && <MessageCircle size={14} />}
@@ -377,14 +378,14 @@ export default function TurismoDestinos() {
                     </span>
                   </div>
 
-                  <div style={{ display: 'flex', gap: 8, marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--orbita-border, #e5e7eb)' }}>
+                  <div style={{ display: 'flex', gap: 8, marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--color-border, #e5e7eb)' }}>
                     <button
                       type="button"
                       onClick={() => abrirEditar(d.id)}
                       style={{
                         flex: 1, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6,
-                        padding: '8px 10px', borderRadius: 8, border: '1px solid var(--orbita-border, #e5e7eb)',
-                        background: 'var(--orbita-surface-soft, #f9fafb)', fontSize: 12.5, fontWeight: 600, cursor: 'pointer',
+                        padding: '8px 10px', borderRadius: 8, border: '1px solid var(--color-border, #e5e7eb)',
+                        background: 'var(--color-surface-alt, #f9fafb)', color: 'var(--color-text, #111827)', fontSize: 12.5, fontWeight: 600, cursor: 'pointer',
                       }}
                     >
                       <Pencil size={13} /> Editar
@@ -394,8 +395,8 @@ export default function TurismoDestinos() {
                       onClick={() => toggleEstado(d)}
                       title={d.status === 'PUBLISHED' ? 'Pasar a borrador' : 'Publicar'}
                       style={{
-                        padding: '8px 10px', borderRadius: 8, border: '1px solid var(--orbita-border, #e5e7eb)',
-                        background: 'var(--orbita-surface-soft, #f9fafb)', cursor: 'pointer',
+                        padding: '8px 10px', borderRadius: 8, border: '1px solid var(--color-border, #e5e7eb)',
+                        background: 'var(--color-surface-alt, #f9fafb)', color: 'var(--color-text, #111827)', cursor: 'pointer',
                       }}
                     >
                       {d.status === 'PUBLISHED' ? <EyeOff size={14} /> : <Eye size={14} />}
@@ -432,14 +433,14 @@ export default function TurismoDestinos() {
             onClick={(e) => e.stopPropagation()}
             style={{
               width: '100%', maxWidth: 620, maxHeight: '92vh', overflowY: 'auto',
-              background: '#FFFFFF', borderRadius: 18, padding: 24, boxShadow: '0 24px 60px rgba(0,0,0,0.28)',
+              background: 'var(--color-surface, #FFFFFF)', color: 'var(--color-text, #111827)', border: '1px solid var(--color-border, #e5e7eb)', borderRadius: 18, padding: 24, boxShadow: '0 24px 60px rgba(0,0,0,0.28)',
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18 }}>
               <h2 style={{ margin: 0, fontSize: 20, fontWeight: 800 }}>
                 {editId ? 'Editar destino' : 'Nuevo destino o traslado'}
               </h2>
-              <button type="button" onClick={() => setAbierto(false)} style={{ background: 'none', border: 'none', cursor: 'pointer' }}>
+              <button type="button" onClick={() => setAbierto(false)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--color-text, #111827)' }}>
                 <X size={20} />
               </button>
             </div>
@@ -453,7 +454,7 @@ export default function TurismoDestinos() {
                   value={nombre}
                   onChange={(e) => setNombre(e.target.value)}
                   placeholder="Ej: Cataratas del Iguazú — Lado Argentino"
-                  style={{ padding: '10px 12px', borderRadius: 10, border: '1px solid #d1d5db', fontSize: 14.5 }}
+                  style={{ padding: '10px 12px', borderRadius: 10, border: '1px solid var(--color-border, #d1d5db)', background: 'var(--color-bg, #fff)', color: 'var(--color-text, #111827)', fontSize: 14.5 }}
                 />
               </label>
 
@@ -464,7 +465,7 @@ export default function TurismoDestinos() {
                   <button
                     type="button"
                     onClick={() => setMostrarNuevaZona((v) => !v)}
-                    style={{ background: 'none', border: 'none', color: '#14532D', fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}
+                    style={{ background: 'none', border: 'none', color: '#16A34A', fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}
                   >
                     + Crear zona nueva
                   </button>
@@ -474,7 +475,7 @@ export default function TurismoDestinos() {
                   <select
                     value={zonaId}
                     onChange={(e) => setZonaId(e.target.value)}
-                    style={{ width: '100%', padding: '10px 12px', borderRadius: 10, border: '1px solid #d1d5db', fontSize: 14 }}
+                    style={{ width: '100%', padding: '10px 12px', borderRadius: 10, border: '1px solid var(--color-border, #d1d5db)', background: 'var(--color-bg, #fff)', color: 'var(--color-text, #111827)', fontSize: 14 }}
                   >
                     {zonas.map((z) => (
                       <option key={z.id} value={z.id}>{z.name}</option>
@@ -488,7 +489,7 @@ export default function TurismoDestinos() {
                       value={nuevaZonaNombre}
                       onChange={(e) => setNuevaZonaNombre(e.target.value)}
                       placeholder="Ej: Argentina, Brasil, Aeropuertos..."
-                      style={{ flex: 1, padding: '9px 12px', borderRadius: 9, border: '1px solid #d1d5db', fontSize: 13.5 }}
+                      style={{ flex: 1, padding: '9px 12px', borderRadius: 9, border: '1px solid var(--color-border, #d1d5db)', background: 'var(--color-bg, #fff)', color: 'var(--color-text, #111827)', fontSize: 13.5 }}
                     />
                     <button
                       type="button"
@@ -513,8 +514,8 @@ export default function TurismoDestinos() {
                 <label
                   style={{
                     display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
-                    padding: '16px 14px', borderRadius: 12, border: '1.5px dashed #cbd5e1',
-                    background: '#f8fafc', cursor: 'pointer', fontSize: 13.5, fontWeight: 600, color: '#334155',
+                    padding: '16px 14px', borderRadius: 12, border: '1.5px dashed var(--color-border-strong, #cbd5e1)',
+                    background: 'var(--color-surface-alt, #f8fafc)', cursor: 'pointer', fontSize: 13.5, fontWeight: 600, color: 'var(--color-text, #334155)',
                   }}
                 >
                   <Upload size={17} />
@@ -581,12 +582,12 @@ export default function TurismoDestinos() {
                   value={descripcion}
                   onChange={(e) => setDescripcion(e.target.value)}
                   placeholder="Ej: Traslado ida y vuelta desde tu hotel hasta el Parque Nacional Iguazú con espera sin apuro."
-                  style={{ padding: '10px 12px', borderRadius: 10, border: '1px solid #d1d5db', fontSize: 14, resize: 'vertical' }}
+                  style={{ padding: '10px 12px', borderRadius: 10, border: '1px solid var(--color-border, #d1d5db)', background: 'var(--color-bg, #fff)', color: 'var(--color-text, #111827)', fontSize: 14, resize: 'vertical' }}
                 />
               </label>
 
               {/* Precio estimado opcional vs Consulta directa por WhatsApp */}
-              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 12, padding: 14 }}>
+              <div style={{ background: 'var(--color-surface-alt, #f8fafc)', border: '1px solid var(--color-border, #e2e8f0)', borderRadius: 12, padding: 14 }}>
                 <span style={{ display: 'block', fontSize: 13.5, fontWeight: 700, marginBottom: 10 }}>
                   Tarifa en la página
                 </span>
@@ -596,9 +597,9 @@ export default function TurismoDestinos() {
                     onClick={() => setModoPrecio('consultar')}
                     style={{
                       padding: '10px 12px', borderRadius: 10, fontSize: 13, fontWeight: 700, cursor: 'pointer',
-                      border: `1.5px solid ${modoPrecio === 'consultar' ? '#14532D' : '#cbd5e1'}`,
-                      background: modoPrecio === 'consultar' ? '#ECFDF5' : '#FFFFFF',
-                      color: modoPrecio === 'consultar' ? '#14532D' : '#475569',
+                      border: `1.5px solid ${modoPrecio === 'consultar' ? '#14532D' : 'var(--color-border-strong, #cbd5e1)'}`,
+                      background: modoPrecio === 'consultar' ? '#ECFDF5' : 'var(--color-bg, #FFFFFF)',
+                      color: modoPrecio === 'consultar' ? '#14532D' : 'var(--color-muted, #475569)',
                     }}
                   >
                     Consulta directa por WhatsApp
@@ -608,9 +609,9 @@ export default function TurismoDestinos() {
                     onClick={() => setModoPrecio('estimado')}
                     style={{
                       padding: '10px 12px', borderRadius: 10, fontSize: 13, fontWeight: 700, cursor: 'pointer',
-                      border: `1.5px solid ${modoPrecio === 'estimado' ? '#14532D' : '#cbd5e1'}`,
-                      background: modoPrecio === 'estimado' ? '#ECFDF5' : '#FFFFFF',
-                      color: modoPrecio === 'estimado' ? '#14532D' : '#475569',
+                      border: `1.5px solid ${modoPrecio === 'estimado' ? '#14532D' : 'var(--color-border-strong, #cbd5e1)'}`,
+                      background: modoPrecio === 'estimado' ? '#ECFDF5' : 'var(--color-bg, #FFFFFF)',
+                      color: modoPrecio === 'estimado' ? '#14532D' : 'var(--color-muted, #475569)',
                     }}
                   >
                     Mostrar precio estimado
@@ -627,7 +628,7 @@ export default function TurismoDestinos() {
                       value={precioEstimado}
                       onChange={(e) => setPrecioEstimado(e.target.value)}
                       placeholder="Ej: 25000"
-                      style={{ padding: '10px 12px', borderRadius: 9, border: '1px solid #cbd5e1', fontSize: 15, fontWeight: 700 }}
+                      style={{ padding: '10px 12px', borderRadius: 9, border: '1px solid var(--color-border-strong, #cbd5e1)', background: 'var(--color-bg, #fff)', color: 'var(--color-text, #111827)', fontSize: 15, fontWeight: 700 }}
                     />
                   </label>
                 )}

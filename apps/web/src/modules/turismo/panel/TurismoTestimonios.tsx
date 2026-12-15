@@ -119,11 +119,11 @@ export default function TurismoTestimonios() {
   }
 
   return (
-    <div style={{ maxWidth: 1020, margin: '0 auto', padding: '8px 4px 40px' }}>
+    <div style={{ maxWidth: 1020, margin: '0 auto', padding: '8px 4px 40px', color: 'var(--color-text, #111827)' }}>
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 14, marginBottom: 20 }}>
         <div>
           <h1 style={{ margin: 0, fontSize: 24, fontWeight: 800 }}>Testimonios de pasajeros</h1>
-          <p style={{ margin: '4px 0 0', fontSize: 14, color: 'var(--orbita-muted, #6b7280)' }}>
+          <p style={{ margin: '4px 0 0', fontSize: 14, color: 'var(--color-muted, #6b7280)' }}>
             Los comentarios que dejan tus pasajeros entran como pendientes para que vos decidas cuáles hacer públicos.
           </p>
         </div>
@@ -145,8 +145,8 @@ export default function TurismoTestimonios() {
       {urlOpinar && (
         <div
           style={{
-            background: 'var(--orbita-surface, #fff)',
-            border: '1px solid var(--orbita-border, #e5e7eb)',
+            background: 'var(--color-surface, #fff)',
+            border: '1px solid var(--color-border, #e5e7eb)',
             borderRadius: 14, padding: '16px 20px',
             display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 14,
             marginBottom: 22,
@@ -154,18 +154,19 @@ export default function TurismoTestimonios() {
         >
           <div>
             <strong style={{ display: 'block', fontSize: 14.5 }}>Link directo para pedir testimonios</strong>
-            <span style={{ fontSize: 13, color: 'var(--orbita-muted, #6b7280)' }}>
+            <span style={{ fontSize: 13, color: 'var(--color-muted, #6b7280)' }}>
               Mandalo por WhatsApp al pasajero cuando termina el viaje: <code style={{ fontWeight: 600 }}>{urlOpinar}</code>
             </span>
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
             <button
               type="button"
+              data-ayuda="turismo-copiar-opinar"
               onClick={copiarLink}
               style={{
                 display: 'inline-flex', alignItems: 'center', gap: 6,
-                padding: '9px 14px', borderRadius: 9, border: '1px solid var(--orbita-border, #e5e7eb)',
-                background: 'var(--orbita-surface-soft, #f3f4f6)', fontSize: 13, fontWeight: 600, cursor: 'pointer',
+                padding: '9px 14px', borderRadius: 9, border: '1px solid var(--color-border, #e5e7eb)',
+                background: 'var(--color-surface-alt, #f3f4f6)', color: 'var(--color-text, #111827)', fontSize: 13, fontWeight: 600, cursor: 'pointer',
               }}
             >
               {copiado ? <Check size={15} /> : <Copy size={15} />}
@@ -200,9 +201,9 @@ export default function TurismoTestimonios() {
             onClick={() => setTab(t.id)}
             style={{
               padding: '9px 16px', borderRadius: 999, fontSize: 13.5, fontWeight: 700, cursor: 'pointer',
-              border: `1px solid ${tab === t.id ? '#14532D' : 'var(--orbita-border, #e5e7eb)'}`,
-              background: tab === t.id ? '#14532D' : 'var(--orbita-surface, #fff)',
-              color: tab === t.id ? '#FFFFFF' : 'var(--orbita-text, #111827)',
+              border: `1px solid ${tab === t.id ? '#14532D' : 'var(--color-border, #e5e7eb)'}`,
+              background: tab === t.id ? '#14532D' : 'var(--color-surface, #fff)',
+              color: tab === t.id ? '#FFFFFF' : 'var(--color-text, #111827)',
             }}
           >
             {t.label}
@@ -217,18 +218,18 @@ export default function TurismoTestimonios() {
       )}
 
       {cargando ? (
-        <p style={{ color: 'var(--orbita-muted, #6b7280)', fontSize: 14 }}>Cargando testimonios...</p>
+        <p style={{ color: 'var(--color-muted, #6b7280)', fontSize: 14 }}>Cargando testimonios...</p>
       ) : items.length === 0 ? (
         <div
           style={{
-            background: 'var(--orbita-surface, #fff)', border: '1px dashed var(--orbita-border, #d1d5db)',
+            background: 'var(--color-surface, #fff)', border: '1px dashed var(--color-border, #d1d5db)',
             borderRadius: 14, padding: '42px 24px', textAlign: 'center',
           }}
         >
           <p style={{ margin: 0, fontWeight: 700, fontSize: 15 }}>
             {tab === 'PENDING' ? 'No tenés testimonios pendientes por revisar' : tab === 'APPROVED' ? 'Todavía no publicaste testimonios' : 'No hay testimonios ocultos'}
           </p>
-          <p style={{ margin: '6px 0 0', fontSize: 13.5, color: 'var(--orbita-muted, #6b7280)' }}>
+          <p style={{ margin: '6px 0 0', fontSize: 13.5, color: 'var(--color-muted, #6b7280)' }}>
             Compartí tu link /opinar con tus pasajeros o cargá uno manualmente.
           </p>
         </div>
@@ -238,8 +239,8 @@ export default function TurismoTestimonios() {
             <div
               key={t.id}
               style={{
-                background: 'var(--orbita-surface, #fff)',
-                border: '1px solid var(--orbita-border, #e5e7eb)',
+                background: 'var(--color-surface, #fff)',
+                border: '1px solid var(--color-border, #e5e7eb)',
                 borderRadius: 14, padding: 18, display: 'flex', flexDirection: 'column', gap: 10,
               }}
             >
@@ -249,7 +250,7 @@ export default function TurismoTestimonios() {
                     <Star key={n} size={15} fill={n <= t.rating ? '#F59E0B' : 'none'} />
                   ))}
                 </span>
-                <span style={{ fontSize: 12, color: 'var(--orbita-muted, #6b7280)' }}>
+                <span style={{ fontSize: 12, color: 'var(--color-muted, #6b7280)' }}>
                   {new Date(t.createdAt).toLocaleDateString('es-AR')}
                 </span>
               </div>
@@ -258,15 +259,15 @@ export default function TurismoTestimonios() {
 
               <div style={{ fontSize: 13 }}>
                 <strong>{t.authorName}</strong>
-                {t.authorOrigin && <span style={{ color: 'var(--orbita-muted, #6b7280)' }}> · {t.authorOrigin}</span>}
+                {t.authorOrigin && <span style={{ color: 'var(--color-muted, #6b7280)' }}> · {t.authorOrigin}</span>}
                 {t.serviceName && (
-                  <span style={{ display: 'block', fontSize: 12, color: '#047857', marginTop: 2 }}>
+                  <span style={{ display: 'block', fontSize: 12, color: '#16A34A', marginTop: 2 }}>
                     Destino: {t.serviceName}
                   </span>
                 )}
               </div>
 
-              <div style={{ display: 'flex', gap: 8, paddingTop: 10, borderTop: '1px solid var(--orbita-border, #e5e7eb)' }}>
+              <div style={{ display: 'flex', gap: 8, paddingTop: 10, borderTop: '1px solid var(--color-border, #e5e7eb)' }}>
                 {t.status !== 'APPROVED' && (
                   <button
                     type="button"
@@ -286,8 +287,8 @@ export default function TurismoTestimonios() {
                     onClick={() => cambiarEstado(t.id, 'HIDDEN')}
                     style={{
                       flex: 1, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6,
-                      padding: '8px 10px', borderRadius: 8, border: '1px solid var(--orbita-border, #e5e7eb)',
-                      background: 'var(--orbita-surface-soft, #f3f4f6)', fontSize: 12.5, fontWeight: 600, cursor: 'pointer',
+                      padding: '8px 10px', borderRadius: 8, border: '1px solid var(--color-border, #e5e7eb)',
+                      background: 'var(--color-surface-alt, #f3f4f6)', color: 'var(--color-text, #111827)', fontSize: 12.5, fontWeight: 600, cursor: 'pointer',
                     }}
                   >
                     <EyeOff size={14} /> Ocultar
@@ -322,13 +323,13 @@ export default function TurismoTestimonios() {
           <div
             onClick={(e) => e.stopPropagation()}
             style={{
-              width: '100%', maxWidth: 480, background: '#FFFFFF', borderRadius: 16, padding: 24,
+              width: '100%', maxWidth: 480, background: 'var(--color-surface, #FFFFFF)', color: 'var(--color-text, #111827)', border: '1px solid var(--color-border, #e5e7eb)', borderRadius: 16, padding: 24,
               boxShadow: '0 24px 60px rgba(0,0,0,0.25)',
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
               <h2 style={{ margin: 0, fontSize: 19, fontWeight: 800 }}>Cargar testimonio manual</h2>
-              <button type="button" onClick={() => setModalManual(false)} style={{ background: 'none', border: 'none', cursor: 'pointer' }}>
+              <button type="button" onClick={() => setModalManual(false)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--color-text, #111827)' }}>
                 <X size={20} />
               </button>
             </div>
@@ -342,7 +343,7 @@ export default function TurismoTestimonios() {
                       key={n}
                       type="button"
                       onClick={() => setMRating(n)}
-                      style={{ padding: '6px 10px', borderRadius: 8, border: '1px solid #e5e7eb', background: '#f9fafb', cursor: 'pointer', color: '#F59E0B' }}
+                      style={{ padding: '6px 10px', borderRadius: 8, border: '1px solid var(--color-border, #e5e7eb)', background: 'var(--color-surface-alt, #f9fafb)', cursor: 'pointer', color: '#F59E0B' }}
                     >
                       <Star size={18} fill={n <= mRating ? '#F59E0B' : 'none'} />
                     </button>
@@ -352,23 +353,23 @@ export default function TurismoTestimonios() {
 
               <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 13, fontWeight: 600 }}>
                 Nombre del pasajero *
-                <input required minLength={2} maxLength={80} value={mNombre} onChange={(e) => setMNombre(e.target.value)} placeholder="Ej: Carlos M." style={{ padding: '10px 12px', borderRadius: 9, border: '1px solid #d1d5db', fontSize: 14 }} />
+                <input required minLength={2} maxLength={80} value={mNombre} onChange={(e) => setMNombre(e.target.value)} placeholder="Ej: Carlos M." style={{ padding: '10px 12px', borderRadius: 9, border: '1px solid var(--color-border, #d1d5db)', background: 'var(--color-bg, #fff)', color: 'var(--color-text, #111827)', fontSize: 14 }} />
               </label>
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                 <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 13, fontWeight: 600 }}>
                   Origen (opcional)
-                  <input maxLength={80} value={mOrigen} onChange={(e) => setMOrigen(e.target.value)} placeholder="Ej: Buenos Aires" style={{ padding: '10px 12px', borderRadius: 9, border: '1px solid #d1d5db', fontSize: 14 }} />
+                  <input maxLength={80} value={mOrigen} onChange={(e) => setMOrigen(e.target.value)} placeholder="Ej: Buenos Aires" style={{ padding: '10px 12px', borderRadius: 9, border: '1px solid var(--color-border, #d1d5db)', background: 'var(--color-bg, #fff)', color: 'var(--color-text, #111827)', fontSize: 14 }} />
                 </label>
                 <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 13, fontWeight: 600 }}>
                   Destino (opcional)
-                  <input maxLength={100} value={mServicio} onChange={(e) => setMServicio(e.target.value)} placeholder="Ej: Cataratas" style={{ padding: '10px 12px', borderRadius: 9, border: '1px solid #d1d5db', fontSize: 14 }} />
+                  <input maxLength={100} value={mServicio} onChange={(e) => setMServicio(e.target.value)} placeholder="Ej: Cataratas" style={{ padding: '10px 12px', borderRadius: 9, border: '1px solid var(--color-border, #d1d5db)', background: 'var(--color-bg, #fff)', color: 'var(--color-text, #111827)', fontSize: 14 }} />
                 </label>
               </div>
 
               <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 13, fontWeight: 600 }}>
                 Comentario *
-                <textarea required rows={4} minLength={5} maxLength={800} value={mTexto} onChange={(e) => setMTexto(e.target.value)} placeholder="Pegá o escribí el testimonio del pasajero..." style={{ padding: '10px 12px', borderRadius: 9, border: '1px solid #d1d5db', fontSize: 14, resize: 'vertical' }} />
+                <textarea required rows={4} minLength={5} maxLength={800} value={mTexto} onChange={(e) => setMTexto(e.target.value)} placeholder="Pegá o escribí el testimonio del pasajero..." style={{ padding: '10px 12px', borderRadius: 9, border: '1px solid var(--color-border, #d1d5db)', background: 'var(--color-bg, #fff)', color: 'var(--color-text, #111827)', fontSize: 14, resize: 'vertical' }} />
               </label>
 
               <button
