@@ -74,7 +74,8 @@ Instagram **no deja mandar un primer mensaje por API** (solo contestar dentro de
 decide a quién y cuándo, y **lo manda una persona desde la app**: en Superadmin → Marketing → WhatsApp → «Captación de
 tiendas» aparece la cola «Instagram: para escribir hoy», con el mensaje listo para copiar, el enlace que abre el chat
 (`ig.me/m/usuario`) y los botones *Ya lo mandé*, *Respondió* y *Pidió la baja*. Hasta 10 por día, de lunes a sábado.
-Las mismas reglas de permiso que WhatsApp.
+Las mismas reglas de permiso que WhatsApp. Las que tenían solo Instagram quedaron con permiso el 15/12 por la migración
+`20261215130000_captacion_permiso_instagram` (misma declaración que la de las que tienen celular).
 
 ```mermaid
 flowchart TD
