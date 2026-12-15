@@ -23,8 +23,8 @@ const NEGOCIO_POR_DEFECTO = 'negocio';
 const HORA_MS = 3_600_000;
 const RECORDAR_DESDE_MS = 72 * HORA_MS;
 const RECORDAR_HASTA_MS = 7 * 24 * HORA_MS;
-// A la mañana: uno de los mensajes dice "Buen día".
-const HORARIO = { desde: '09:30', hasta: '12:30' };
+// Dos tandas, cuando los comercios están abriendo (a la mañana y después de la siesta). Cada una con su cupo.
+const TANDAS = [{ desde: '09:00', hasta: '11:00', manana: true }, { desde: '17:00', hasta: '19:00', manana: false }];
 const HORA_RESUMEN = '20:00';
 const ULTIMOS_PARA_EL_FRENO = 20;
 const BAJAS_QUE_FRENAN = 2;
@@ -139,7 +139,7 @@ export class CaptacionService {
 
   /**
    * Manda a lo sumo UN mensaje por corrida (salen espaciados, que es mejor para el número): primero las tiendas nuevas
-   * hasta el cupo del día y después los recordatorios. De lunes a sábado, de 9:30 a 12:30. Las plantillas se piden a Meta
+   * hasta el cupo de la tanda y después los recordatorios. De lunes a sábado, a las 9 y a las 17. Las plantillas se piden a Meta
    * recién cuando alguien la prende.
    */
   async enviarTanda(ahora = new Date()): Promise<{ enviados: number; motivo?: string }> {
@@ -153,7 +153,8 @@ export class CaptacionService {
     const recordatorio = await this.plantilla(businessId, plantillaRecordatorioCaptacion());
     if (cfg.captacionPausa) return { enviados: 0, motivo: 'pausada' };
     const { dia, hhmm } = diaYHoraArgentina(ahora);
-    if (dia === 0 || hhmm < HORARIO.desde || hhmm >= HORARIO.hasta) return { enviados: 0, motivo: 'fuera-de-horario' };
+    const tanda = TANDAS.find((t) => hhmm >= t.desde && hhmm < t.hasta);
+    if (dia === 0 || !tanda) return { enviados: 0, motivo: 'fuera-de-horario' };
     if (aprobadas.length === 0) return { enviados: 0, motivo: 'plantilla-sin-aprobar' };
 
     await this.anotarLosQueNoLlegaron(businessId);
@@ -163,14 +164,16 @@ export class CaptacionService {
       return { enviados: 0, motivo: 'pausada' };
     }
 
-    const hoy = inicioDeDiaArgentina(fechaArgentina(ahora));
-    const nuevosHoy = await this.prisma.marketingLead.count({ where: { envioAt: { gte: hoy } } });
-    if (nuevosHoy < cfg.captacionPorDia) {
+    const desde = new Date(`${fechaArgentina(ahora)}T${tanda.desde}:00.000-03:00`);
+    const enLaTanda = await this.prisma.marketingLead.count({ where: { envioAt: { gte: desde } } });
+    // "Buen día" no sale a la tarde.
+    const usables = tanda.manana ? aprobadas : aprobadas.filter((v) => !v.soloManana);
+    if (usables.length && enLaTanda < cfg.captacionPorDia) {
       const lead = (await this.candidatos(businessId, cfg)).find((l) => l.permisoAt);
       if (lead) {
         // Las variantes se turnan.
         const enviados = await this.prisma.marketingLead.count({ where: { envioAt: { not: null } } });
-        return this.enviarPrimero(businessId, cfg, lead, aprobadas[enviados % aprobadas.length], ahora);
+        return this.enviarPrimero(businessId, cfg, lead, usables[enviados % usables.length], ahora);
       }
     }
     if (recordatorio !== 'APPROVED') return { enviados: 0, motivo: 'sin-pendientes' };

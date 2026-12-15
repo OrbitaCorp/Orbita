@@ -95,7 +95,7 @@ export function CaptacionWhatsapp() {
           )}
 
           <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-            <label htmlFor="captacion-por-dia" style={texto}>Nuevas por día</label>
+            <label htmlFor="captacion-por-dia" style={texto}>Nuevas por tanda</label>
             <input id="captacion-por-dia" type="number" min={1} max={30} value={porDia} onChange={(e) => setPorDia(Math.min(30, Math.max(1, Number(e.target.value) || 1)))} style={{ ...inputStyle, width: 90 }} />
             {andando ? (
               <>
@@ -110,7 +110,7 @@ export function CaptacionWhatsapp() {
           </div>
           <div style={suave}>
             {estado.botListo
-              ? 'Sale de lunes a sábado, de 9:30 a 12:30, de a uno. Se frena sola si 2 de 20 piden la baja o si Meta baja la calidad del número.'
+              ? 'Sale de lunes a sábado en dos tandas, a las 9 y a las 17, de a uno. Se frena sola si 2 de 20 piden la baja o si Meta baja la calidad del número.'
               : 'Para prenderla, primero tiene que estar Orbi atendiendo a los clientes en este número.'}
           </div>
         </div>

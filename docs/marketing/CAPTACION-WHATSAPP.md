@@ -17,7 +17,7 @@ Superadmin → Marketing → WhatsApp → «Captación de tiendas».**
 
 ```mermaid
 flowchart TD
-  A[Lista de tiendas con permiso] --> B[Tanda del día: 10 tiendas]
+  A[Lista de tiendas con permiso] --> B[Dos tandas por día: 10 a las 9 y 10 a las 17]
   B --> C[Primer mensaje desde el WhatsApp de Órbita]
   C --> D{¿Qué pasa?}
   C -. el número no tiene WhatsApp .-> X[Visita o Instagram]
@@ -72,7 +72,7 @@ Meta tiene que aprobar las tres variantes y el recordatorio antes del primer env
 | 3 | Posadas y Oberá |
 | 4 | El resto de la provincia |
 
-Con 10 por día, las tiendas cargadas hoy se cubren en unos diez días de envío. Los demás rubros
+Con 20 por día, las tiendas cargadas hoy se cubren en unos cinco días de envío. Los demás rubros
 (Turnos, Gimnasios, Alquileres, POS) entran cuando sus módulos estén listos.
 
 ## Frenos
@@ -90,9 +90,10 @@ En Superadmin → Marketing → WhatsApp → «Captación de tiendas» (solo sup
 
 1. La primera vez que se prende, los mensajes se piden a Meta; empiezan a salir cuando figuran «aprobado».
 2. Escribir cómo dieron el permiso y confirmarlo. Queda con tu nombre y la fecha.
-3. Elegir cuántas nuevas por día (10) y tocar **Prender**.
+3. Elegir cuántas nuevas por tanda (10) y tocar **Prender**.
 
-Sale de lunes a sábado, de 9:30 a 12:30, un mensaje por vez. A las 20 llega el resumen por correo.
+Sale de lunes a sábado en dos tandas (9 y 17), un mensaje cada 5 minutos. La variante B («Buen día»)
+sale solo a la mañana. A las 20 llega el resumen por correo.
 
 ## Quién hace qué
 

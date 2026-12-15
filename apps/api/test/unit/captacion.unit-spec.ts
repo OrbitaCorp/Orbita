@@ -3,8 +3,8 @@ import {
   VARIANTES, bloquesDeRespuesta, esBaja, esElUltimoBloque, esRespuestaAutomatica, loVaAPensar, mensajeDeVariante, plantillaDeVariante, plantillaRecordatorioCaptacion, preguntaElPrecio,
 } from '../../src/marketing/captacion/mensajes';
 
-// Martes 15/12/2026 a las 11:00 de Argentina.
-const AHORA = new Date('2026-12-15T14:00:00.000Z');
+// Martes 15/12/2026 a las 10:00 de Argentina.
+const AHORA = new Date('2026-12-15T13:00:00.000Z');
 
 const lead = (extra: Record<string, unknown> = {}) => ({
   id: 'l1', negocio: 'Tienda Uno', localidad: 'Puerto Iguazú', telefono: '03757 40-0001', whatsappUrl: null, permisoAt: new Date(), ...extra,
@@ -99,6 +99,13 @@ describe('Captación: la tanda', () => {
     expect(prisma.message.create).toHaveBeenCalled();
   });
 
+  it('a la tarde hay otra tanda y no sale el "Buen día"', async () => {
+    const tarde = new Date('2026-12-15T20:30:00.000Z'); // 17:30
+    const { svc, whatsapp } = armar({ nuevosHoy: 1 });
+    await svc.enviarTanda(tarde);
+    expect(whatsapp.enviarPlantilla).toHaveBeenCalledWith('emp', expect.anything(), 'orbita_captacion_c', expect.anything());
+  });
+
   it('no escribe a quien no tiene permiso cargado', async () => {
     const { svc, whatsapp } = armar({ leads: [lead({ permisoAt: null })] });
     await svc.enviarTanda(AHORA);
@@ -121,9 +128,10 @@ describe('Captación: la tanda', () => {
   it('respeta el cupo del día, el horario, el domingo, el apagado y la pausa', async () => {
     for (const [o, cuando] of [
       [{ nuevosHoy: 10 }, AHORA],
-      [{}, new Date('2026-12-15T12:00:00.000Z')], // 09:00
+      [{}, new Date('2026-12-15T11:00:00.000Z')], // 08:00
+      [{}, new Date('2026-12-15T17:00:00.000Z')], // 14:00
       [{}, new Date('2026-12-15T22:00:00.000Z')], // 19:00
-      [{}, new Date('2026-12-13T14:00:00.000Z')], // domingo
+      [{}, new Date('2026-12-13T13:00:00.000Z')], // domingo
       [{ cfg: { captacionActiva: false } }, AHORA],
       [{ cfg: { captacionPausa: 'algo' } }, AHORA],
       [{ cfg: { activo: false } }, AHORA],

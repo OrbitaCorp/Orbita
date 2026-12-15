@@ -18,6 +18,8 @@ interface Variante {
   cuerpo: string;
   /** Qué va en cada variable, en orden. */
   variables: (keyof Datos)[];
+  /** El texto solo tiene sentido a la mañana. */
+  soloManana?: boolean;
 }
 
 // Meta no acepta una variable al principio ni al final del cuerpo.
@@ -31,6 +33,7 @@ export const VARIANTES: Variante[] = [
   {
     id: 'B',
     nombre: 'orbita_captacion_b',
+    soloManana: true,
     cuerpo: 'Buen día! Somos del equipo de Órbita. Pregunta rápida para {{1}}: les pasa que les preguntan precios todo el día por mensaje?',
     variables: ['negocio'],
   },
