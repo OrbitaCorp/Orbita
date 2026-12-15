@@ -35,11 +35,16 @@ flowchart TD
 ## Los mensajes
 
 Siempre desde "el equipo de Órbita", sin nombres propios. El primero es uno solo (WhatsApp no deja mandar
-más hasta que contesten) y hay tres variantes que se turnan:
+más hasta que contesten) y hay cuatro variantes que se turnan:
 
 - **A:** Hola! Cómo andan? Les escribimos del equipo de Órbita. Una consulta, en {negocio} tienen página para ver los productos o venden todo por WhatsApp e Insta?
 - **B:** Buen día! Somos del equipo de Órbita. Pregunta rápida para {negocio}: les pasa que les preguntan precios todo el día por mensaje?
-- **C:** Hola, qué tal? Somos del equipo de Órbita, estamos armando tiendas online para comercios de {localidad}. Les pasamos una de ejemplo para que vean cómo quedaría {negocio} en internet?
+- **C:** Hola, qué tal? Somos del equipo de Órbita. Con Órbita cualquier negocio se arma su tienda online solo, subiendo las fotos y los precios. Les paso una de ejemplo para que la vean?
+- **D:** Hola, qué tal? Somos del equipo de Órbita. Una pregunta: a {negocio} le serviría tener su tienda online, con las fotos y los precios, y que se arme sola en un rato?
+
+La C y la D ofrecen algo: un "no" a esas es un "no" y se despide. Una versión anterior de la C ("estamos armando tiendas
+online para comercios de…") sonaba a tienda hecha a medida y se reemplazó antes de salir; no volver a ese tono: Órbita
+es una herramienta que cada negocio usa solo.
 
 Al pie, en gris: *Respondé BAJA si no querés recibir más mensajes.* Sin botón de baja.
 

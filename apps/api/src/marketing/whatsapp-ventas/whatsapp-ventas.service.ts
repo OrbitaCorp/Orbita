@@ -22,7 +22,7 @@ import type { GuardarWhatsappVentasDto } from './dto/guardar-whatsapp-ventas.dto
 import { AltaWhatsappService, esPedidoDeAlta, type CanalDeAlta } from './alta/alta-whatsapp.service';
 import { CaptacionService } from '../captacion/captacion.service';
 import {
-  DESPEDIDA_NO, DESPEDIDA_PENSARLO, INSTAGRAM, RESPUESTA_A_LA_BAJA, bloquesDeRespuesta, esElUltimoBloque, esUnNo, loVaAPensar, preguntaElPrecio,
+  DESPEDIDA_NO, DESPEDIDA_PENSARLO, INSTAGRAM, RESPUESTA_A_LA_BAJA, bloquesDeRespuesta, esElUltimoBloque, esOfertaDeTienda, esUnNo, loVaAPensar, preguntaElPrecio,
 } from '../captacion/mensajes';
 import { BOTON_NO_PAGAR, BOTON_PAGAR, esBotonDePago } from './alta/pago';
 import { fechaCorta } from './alta/textos';
@@ -810,8 +810,8 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     if (primera) {
       // Pide la tienda o pregunta el precio: se le contesta eso, sin la presentación.
       if ((alta && esPedidoDeAlta(texto)) || preguntaElPrecio(texto)) return false;
-      // Un "no" a "¿les pasamos una de ejemplo?" es un no. A "¿tienen página?" sigue la charla.
-      if (esUnNo(texto) && ultimo?.text.includes('una de ejemplo para que vean')) {
+      // Un "no" a una oferta ("¿les paso una de ejemplo?") es un no. A "¿tienen página?" sigue la charla.
+      if (esUnNo(texto) && ultimo && esOfertaDeTienda(ultimo.text)) {
         await this.enviarBloques(m, [DESPEDIDA_NO], []);
         return true;
       }

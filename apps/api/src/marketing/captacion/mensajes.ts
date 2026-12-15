@@ -12,7 +12,7 @@ export const INSTAGRAM = 'https://www.instagram.com/orbita.site/';
 type Datos = { negocio: string; localidad: string };
 
 interface Variante {
-  id: 'A' | 'B' | 'C';
+  id: 'A' | 'B' | 'C' | 'D';
   nombre: string;
   /** El cuerpo con {{1}}, {{2}}… como se le manda a Meta. */
   cuerpo: string;
@@ -37,13 +37,24 @@ export const VARIANTES: Variante[] = [
     cuerpo: 'Buen día! Somos del equipo de Órbita. Pregunta rápida para {{1}}: les pasa que les preguntan precios todo el día por mensaje?',
     variables: ['negocio'],
   },
+  // La "c" original sonaba a que armábamos la tienda a medida (14/12, Mateo): se cambió por estas dos, que dicen que cada
+  // negocio se la arma solo. La plantilla vieja (orbita_captacion_c) quedó en Meta sin usar.
   {
     id: 'C',
-    nombre: 'orbita_captacion_c',
-    cuerpo: 'Hola, qué tal? Somos del equipo de Órbita, estamos armando tiendas online para comercios de {{1}}. Les pasamos una de ejemplo para que vean cómo quedaría {{2}} en internet?',
-    variables: ['localidad', 'negocio'],
+    nombre: 'orbita_captacion_c2',
+    cuerpo: 'Hola, qué tal? Somos del equipo de Órbita. Con Órbita cualquier negocio se arma su tienda online solo, subiendo las fotos y los precios. Les paso una de ejemplo para que la vean?',
+    variables: [],
+  },
+  {
+    id: 'D',
+    nombre: 'orbita_captacion_d',
+    cuerpo: 'Hola, qué tal? Somos del equipo de Órbita. Una pregunta: a {{1}} le serviría tener su tienda online, con las fotos y los precios, y que se arme sola en un rato?',
+    variables: ['negocio'],
   },
 ];
+
+/** El texto que mandamos ofrecía algo (un "no" es un no); en A y B es una pregunta de charla y un "no" sigue la conversación. */
+export const esOfertaDeTienda = (texto: string) => /una de ejemplo para que la vean|le serviría tener su tienda online/.test(texto);
 
 export const NOMBRE_RECORDATORIO = 'orbita_captacion_recordatorio';
 const CUERPO_RECORDATORIO = 'Hola! Capaz se perdió el mensaje que le mandamos a {{1}}. Si no les sirve, todo bien.';
@@ -57,7 +68,8 @@ const plantilla = (name: string, text: string, ejemplo: string[]) => ({
   language: IDIOMA,
   category: 'MARKETING',
   components: [
-    { type: 'BODY', text, example: { body_text: [ejemplo] } },
+    // Meta rechaza un ejemplo en un cuerpo sin variables.
+    { type: 'BODY', text, ...(ejemplo.length ? { example: { body_text: [ejemplo] } } : {}) },
     { type: 'FOOTER', text: PIE },
   ],
 });
@@ -69,7 +81,7 @@ function armarMensaje(cuerpo: string, variables: (keyof Datos)[], datos: Datos) 
   const porDefecto: Datos = { negocio: 'su comercio', localidad: 'Misiones' };
   const valores = variables.map((k) => limpiarParametro(datos[k], porDefecto[k]));
   return {
-    componentes: [{ type: 'body', parameters: valores.map((text) => ({ type: 'text', text })) }],
+    componentes: valores.length ? [{ type: 'body', parameters: valores.map((text) => ({ type: 'text', text })) }] : [],
     texto: completar(cuerpo, valores),
   };
 }

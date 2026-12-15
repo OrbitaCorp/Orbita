@@ -1,6 +1,6 @@
 import { CaptacionService, numeroDelLead, ordenDe } from '../../src/marketing/captacion/captacion.service';
 import {
-  VARIANTES, bloquesDeRespuesta, esBaja, esElUltimoBloque, esRespuestaAutomatica, loVaAPensar, mensajeDeVariante, plantillaDeVariante, plantillaRecordatorioCaptacion, preguntaElPrecio,
+  VARIANTES, bloquesDeRespuesta, esBaja, esElUltimoBloque, esOfertaDeTienda, esRespuestaAutomatica, loVaAPensar, mensajeDeVariante, plantillaDeVariante, plantillaRecordatorioCaptacion, preguntaElPrecio,
 } from '../../src/marketing/captacion/mensajes';
 
 // Martes 15/12/2026 a las 10:00 de Argentina.
@@ -54,9 +54,28 @@ describe('Captación: los mensajes', () => {
 
   it('cada variante se completa con los datos del comercio', () => {
     for (const v of VARIANTES) {
-      const { texto } = mensajeDeVariante(v, { negocio: 'Tienda Uno', localidad: 'Eldorado' });
-      expect(texto).toContain('Tienda Uno');
+      const { texto, componentes } = mensajeDeVariante(v, { negocio: 'Tienda Uno', localidad: 'Eldorado' });
+      // La que no lleva variables no manda componente de cuerpo (WhatsApp lo rechaza vacío).
+      if (v.variables.length) expect(texto).toContain('Tienda Uno');
+      else expect(componentes).toEqual([]);
       expect(texto).not.toContain('{{');
+    }
+  });
+
+  it('a la oferta de tienda un "no" es un no; a las preguntas de charla no', () => {
+    const [a, b, c, d] = VARIANTES.map((v) => mensajeDeVariante(v, { negocio: 'Tienda Uno', localidad: 'Eldorado' }).texto);
+    expect([a, b].map(esOfertaDeTienda)).toEqual([false, false]);
+    expect([c, d].map(esOfertaDeTienda)).toEqual([true, true]);
+  });
+
+  it('no suena a algo hecho a medida', () => {
+    for (const v of VARIANTES) expect(v.cuerpo).not.toMatch(/armando|a medida|cómo quedaría/i);
+  });
+
+  it('las plantillas sin variables no llevan ejemplo (Meta lo rechaza)', () => {
+    for (const v of VARIANTES) {
+      const cuerpo = plantillaDeVariante(v).components[0] as { example?: unknown };
+      expect('example' in cuerpo).toBe(v.variables.length > 0);
     }
   });
 
@@ -103,7 +122,7 @@ describe('Captación: la tanda', () => {
     const tarde = new Date('2026-12-15T20:30:00.000Z'); // 17:30
     const { svc, whatsapp } = armar({ nuevosHoy: 1 });
     await svc.enviarTanda(tarde);
-    expect(whatsapp.enviarPlantilla).toHaveBeenCalledWith('emp', expect.anything(), 'orbita_captacion_c', expect.anything());
+    expect(whatsapp.enviarPlantilla).toHaveBeenCalledWith('emp', expect.anything(), 'orbita_captacion_c2', expect.anything());
   });
 
   it('no escribe a quien no tiene permiso cargado', async () => {
