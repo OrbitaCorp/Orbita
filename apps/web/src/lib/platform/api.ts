@@ -1438,6 +1438,8 @@ export const platformApi = {
     sendJSON<{ ok: true; waId: string; botEstado: WaBotEstado; botMotivo: string | null }>(`/platform/marketing/whatsapp/bandeja/${encodeURIComponent(waId)}/bot`, 'PUT', { activo }),
   waCaptacion: () => getJSONConMensaje<CaptacionEstado | null>('/platform/marketing/whatsapp/captacion'),
   waCaptacionGuardar: (input: { activa: boolean; porDia: number }) => sendJSON<CaptacionEstado | null>('/platform/marketing/whatsapp/captacion', 'PUT', input),
+  waCaptacionInstagram: (id: string, accion: 'enviado' | 'respondio' | 'baja') =>
+    sendJSON<CaptacionEstado | null>(`/platform/marketing/whatsapp/captacion/instagram/${encodeURIComponent(id)}`, 'POST', { accion }),
   waReactivarBot: (conversationId: string) => sendJSON<{ ok: true }>(`/platform/marketing/whatsapp/conversations/${conversationId}/bot`, 'POST'),
   waConectar: (input: { code: string; phoneNumberId?: string; wabaId: string; businessId?: string }) =>
     sendJSON<{ connected: true; displayPhone: string | null; suscripta: boolean; coexistencia: boolean }>('/platform/marketing/whatsapp/embedded-signup', 'POST', input),
@@ -1687,5 +1689,24 @@ export interface CaptacionEstado {
   sinPermiso: number
   proximos: { id: string; negocio: string; localidad: string; telefono: string | null }[]
   enviadosHoy: number
-  totales: { enviados: number; recordatorios: number; respondieron: number; bajas: number; noLlego: number; tiendas: number; esperando: number }
+  totales: { enviados: number; recordatorios: number; respondieron: number; bajas: number; noLlego: number; tiendas: number; esperando: number; porInstagram: number }
+  instagram: CaptacionInstagram
+}
+
+// Instagram no deja un primer mensaje por API: el sistema arma la cola del día y una persona lo manda desde la app.
+export type CaptacionInstagramTipo = 'primero' | 'despues-de-whatsapp' | 'recordatorio'
+export interface CaptacionInstagramTarea {
+  id: string
+  tipo: CaptacionInstagramTipo
+  negocio: string
+  localidad: string
+  usuario: string
+  enlace: string
+  texto: string
+}
+export interface CaptacionInstagram {
+  cupo: number
+  hechasHoy: number
+  esperanPermiso: number
+  tareas: CaptacionInstagramTarea[]
 }

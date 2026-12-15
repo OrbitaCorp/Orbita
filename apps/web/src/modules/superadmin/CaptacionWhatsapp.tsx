@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { platformApi, PlatformApiError, type CaptacionEstado } from '@/lib/platform/api'
+import { platformApi, PlatformApiError, type CaptacionEstado, type CaptacionInstagramTarea } from '@/lib/platform/api'
 import { Card, Loader, ErrorBox, btnGhostSm, btnPrimary, inputStyle } from './ui'
 
 // Marketing → WhatsApp → «Captación de tiendas» (docs/marketing/CAPTACION-WHATSAPP.md): las tiendas de la lista de leads que
@@ -14,11 +14,18 @@ const ESTADO_PLANTILLA: Record<string, string> = {
   DISABLED: 'desactivado por Meta',
 }
 
+const PASO_DE_INSTAGRAM: Record<CaptacionInstagramTarea['tipo'], string> = {
+  primero: 'Primer mensaje (solo Instagram)',
+  'despues-de-whatsapp': 'Ya se le escribió por WhatsApp',
+  recordatorio: 'Recordatorio',
+}
+
 export function CaptacionWhatsapp() {
   const [estado, setEstado] = useState<CaptacionEstado | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [porDia, setPorDia] = useState(10)
   const [ocupado, setOcupado] = useState(false)
+  const [copiado, setCopiado] = useState<string | null>(null)
 
   const aplicar = useCallback((e: CaptacionEstado | null) => {
     setEstado(e)
@@ -39,6 +46,15 @@ export function CaptacionWhatsapp() {
       setError(e instanceof PlatformApiError ? e.message : 'No se pudo guardar')
     } finally {
       setOcupado(false)
+    }
+  }
+
+  async function copiar(t: CaptacionInstagramTarea) {
+    try {
+      await navigator.clipboard.writeText(t.texto)
+      setCopiado(t.id)
+    } catch {
+      setError('No se pudo copiar el mensaje. Seleccionalo y copialo a mano.')
     }
   }
 
@@ -66,7 +82,7 @@ export function CaptacionWhatsapp() {
           <div style={texto}>
             <div>Con permiso, por escribir: <b style={{ color: 'var(--color-text)' }}>{estado.conPermiso}</b>{estado.sinPermiso > 0 ? `. Sin permiso cargado: ${estado.sinPermiso}` : ''}</div>
             <div>Enviados hoy: <b style={{ color: 'var(--color-text)' }}>{estado.enviadosHoy}</b></div>
-            <div>En total: {estado.totales.enviados} contactadas, {estado.totales.respondieron} respondieron, {estado.totales.tiendas} crearon su tienda, {estado.totales.bajas} pidieron la baja, {estado.totales.noLlego} no les llegó</div>
+            <div>En total: {estado.totales.enviados} contactadas, {estado.totales.respondieron} respondieron, {estado.totales.tiendas} crearon su tienda, {estado.totales.bajas} pidieron la baja, {estado.totales.noLlego} no les llegó, {estado.totales.porInstagram} mensajes por Instagram</div>
             <div style={suave}>Recordatorio: {ESTADO_PLANTILLA[estado.recordatorio ?? ''] ?? 'todavía sin pedir a Meta'}.</div>
           </div>
 
@@ -78,6 +94,33 @@ export function CaptacionWhatsapp() {
               </ul>
             </div>
           )}
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxWidth: 560 }}>
+            <div style={suave}>
+              Instagram: para escribir hoy ({estado.instagram.hechasHoy} de {estado.instagram.cupo} hechos). Instagram no deja mandar el primer mensaje
+              desde el sistema: lo mandás vos desde la app. Con WhatsApp e Instagram, el de Instagram toca un día después del de WhatsApp.
+            </div>
+            {estado.instagram.tareas.length === 0 && (
+              <div style={texto}>
+                {estado.instagram.hechasHoy >= estado.instagram.cupo ? 'Ya están los de hoy.' : 'Hoy no hay nadie para escribir por Instagram.'}
+                {estado.instagram.esperanPermiso > 0 ? ` ${estado.instagram.esperanPermiso} con Instagram esperan que se confirme su permiso.` : ''}
+              </div>
+            )}
+            {estado.instagram.tareas.map((t) => (
+              <div key={t.id} style={{ padding: '12px 14px', borderRadius: 12, border: '1px solid var(--color-border)', background: 'var(--color-surface)' }}>
+                <div style={{ fontSize: 13.5, color: 'var(--color-text)' }}><b>{t.negocio}</b> · {t.localidad} · {t.usuario}</div>
+                <div style={{ ...suave, marginBottom: 8 }}>{PASO_DE_INSTAGRAM[t.tipo]}</div>
+                <div style={{ fontSize: 13.5, lineHeight: 1.5, color: 'var(--color-text)', marginBottom: 10 }}>{t.texto}</div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <button type="button" className="ds-hover" style={btnGhostSm} onClick={() => copiar(t)}>{copiado === t.id ? 'Copiado' : 'Copiar mensaje'}</button>
+                  <a className="ds-hover" style={{ ...btnGhostSm, textDecoration: 'none', display: 'inline-flex', alignItems: 'center' }} href={t.enlace} target="_blank" rel="noopener noreferrer">Abrir chat</a>
+                  <button type="button" className="ds-hover" style={btnPrimary} disabled={ocupado} onClick={() => hacer(() => platformApi.waCaptacionInstagram(t.id, 'enviado'))}>Ya lo mandé</button>
+                  <button type="button" className="ds-hover" style={btnGhostSm} disabled={ocupado} onClick={() => hacer(() => platformApi.waCaptacionInstagram(t.id, 'respondio'))}>Respondió</button>
+                  <button type="button" className="ds-hover" style={btnGhostSm} disabled={ocupado} onClick={() => hacer(() => platformApi.waCaptacionInstagram(t.id, 'baja'))}>Pidió la baja</button>
+                </div>
+              </div>
+            ))}
+          </div>
 
           <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
             <label htmlFor="captacion-por-dia" style={texto}>Nuevas por tanda</label>

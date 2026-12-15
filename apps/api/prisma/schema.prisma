@@ -4834,6 +4834,9 @@ model MarketingLead {
   waId          String?   @map("wa_id") // el número al que se le escribió
   envioAt       DateTime? @map("envio_at") // primer mensaje
   recordatorioAt DateTime? @map("recordatorio_at")
+  // Captación por Instagram: lo manda una persona desde la app (Instagram no deja un primer mensaje por API); acá queda cuándo.
+  instagramEnvioAt DateTime? @map("instagram_envio_at")
+  instagramRecordatorioAt DateTime? @map("instagram_recordatorio_at")
   respondioAt   DateTime? @map("respondio_at")
   bajaAt        DateTime? @map("baja_at")
   envioError    String?   @map("envio_error") // no se le pudo entregar

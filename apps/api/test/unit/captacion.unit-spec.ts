@@ -1,6 +1,6 @@
-import { CaptacionService, numeroDelLead, ordenDe } from '../../src/marketing/captacion/captacion.service';
+import { CaptacionService, numeroDelLead, ordenDe, pasoDeInstagram } from '../../src/marketing/captacion/captacion.service';
 import {
-  VARIANTES, bloquesDeRespuesta, esBaja, esElUltimoBloque, esOfertaDeTienda, esRespuestaAutomatica, loVaAPensar, mensajeDeVariante, plantillaDeVariante, plantillaRecordatorioCaptacion, preguntaElPrecio,
+  VARIANTES, bloquesDeRespuesta, enlaceDeInstagram, mensajeDeInstagram, esBaja, esElUltimoBloque, esOfertaDeTienda, esRespuestaAutomatica, loVaAPensar, mensajeDeVariante, plantillaDeVariante, plantillaRecordatorioCaptacion, preguntaElPrecio,
 } from '../../src/marketing/captacion/mensajes';
 
 // Martes 15/12/2026 a las 10:00 de Argentina.
@@ -24,9 +24,11 @@ function armar(o: { cfg?: Record<string, unknown>; leads?: unknown[]; nuevosHoy?
     conversation: { findFirst: jest.fn().mockResolvedValue(null), create: jest.fn().mockResolvedValue({ id: 'conv1' }) },
     message: { create: jest.fn().mockResolvedValue({}) },
     whatsappPlantillaEnviada: { findMany: lista() },
+    platformAdminLog: { create: jest.fn().mockResolvedValue({}) },
     marketingLead: {
       findMany: jest.fn(({ where }: { where?: { rubro?: string } }) => Promise.resolve(where?.rubro ? (o.leads ?? [lead()]) : (o.ultimos ?? []))),
       findFirst: jest.fn().mockResolvedValue(o.aRecordar ?? null),
+      findUnique: jest.fn().mockResolvedValue(null),
       count: jest.fn().mockResolvedValue(o.nuevosHoy ?? 0),
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
@@ -208,5 +210,126 @@ describe('Captación: las respuestas', () => {
     const { svc, prisma } = armar({ aRecordar: { id: 'l1', estado: 'CONTACTADO', respondioAt: null, bajaAt: null } });
     expect(await svc.alResponder('543757400001', 'contame más', AHORA)).toBe('primera');
     expect(prisma.marketingLead.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ estado: 'RESPONDIO' }) }));
+  });
+});
+
+// ── Instagram ───────────────────────────────────────────────────────────────
+
+const HORAS = 3_600_000;
+const hace = (h: number) => new Date(AHORA.getTime() - h * HORAS);
+const paso = (extra: Record<string, unknown> = {}, tieneWhatsApp = true) =>
+  pasoDeInstagram({ envioAt: null, envioError: null, instagramEnvioAt: null, instagramRecordatorioAt: null, ...extra }, tieneWhatsApp, AHORA);
+
+describe('Captación por Instagram: qué toca y cuándo', () => {
+  it('con WhatsApp y sin enviar todavía, primero va el WhatsApp', () => {
+    expect(paso()).toBeNull();
+  });
+
+  it('con WhatsApp enviado, al día siguiente toca Instagram, y no antes', () => {
+    expect(paso({ envioAt: hace(5) })).toBeNull();
+    expect(paso({ envioAt: hace(25) })).toBe('despues-de-whatsapp');
+    // Pasada la semana ya no se insiste.
+    expect(paso({ envioAt: hace(24 * 8) })).toBeNull();
+  });
+
+  it('sin WhatsApp, Instagram arranca ya y a los 3 días va un recordatorio, una sola vez', () => {
+    expect(paso({}, false)).toBe('primero');
+    expect(paso({ instagramEnvioAt: hace(10) }, false)).toBeNull();
+    expect(paso({ instagramEnvioAt: hace(73) }, false)).toBe('recordatorio');
+    expect(paso({ instagramEnvioAt: hace(73), instagramRecordatorioAt: hace(1) }, false)).toBeNull();
+  });
+
+  it('si el WhatsApp no les llegó, Instagram es el único canal', () => {
+    expect(paso({ envioAt: hace(30), envioError: 'sin WhatsApp' })).toBe('primero');
+    expect(paso({ envioAt: hace(30), envioError: 'sin WhatsApp', instagramEnvioAt: hace(80) })).toBe('recordatorio');
+  });
+
+  it('si ya recibió el WhatsApp, el recordatorio es el de WhatsApp: Instagram no repite', () => {
+    expect(paso({ envioAt: hace(100), instagramEnvioAt: hace(80) })).toBeNull();
+  });
+});
+
+describe('Captación por Instagram: la cola del día', () => {
+  const instagramLead = (extra: Record<string, unknown> = {}) => lead({
+    rubro: 'TIENDA', instagram: '@tienda.uno', telefono: null, estado: 'NUEVO', contactado: false, envioAt: null, envioError: null,
+    instagramEnvioAt: null, instagramRecordatorioAt: null, createdAt: new Date('2026-12-01'), ...extra,
+  });
+  const cola = async (leads: unknown[], hechasHoy = 0, ahora = AHORA) => {
+    const { svc, prisma } = armar({ leads, nuevosHoy: hechasHoy });
+    return svc.instagramParaHoy({ businessId: 'emp', cfg: await prisma.marketingWhatsappBot.findUnique() }, ahora);
+  };
+
+  it('arma la tarea con el enlace al chat y el texto completo', async () => {
+    const r = await cola([instagramLead()]);
+    expect(r.tareas).toHaveLength(1);
+    expect(r.tareas[0]).toMatchObject({ tipo: 'primero', usuario: '@tienda.uno', enlace: 'https://ig.me/m/tienda.uno' });
+    expect(r.tareas[0].texto).not.toMatch(/\{\{/);
+  });
+
+  it('primero a quienes ya recibieron el WhatsApp, después a los que solo tienen Instagram', async () => {
+    const r = await cola([
+      instagramLead({ id: 'a', negocio: 'Solo IG' }),
+      instagramLead({ id: 'b', negocio: 'Con WA', telefono: '03757 40-0002', envioAt: hace(30), instagram: '@con.wa' }),
+    ]);
+    expect(r.tareas.map((t) => [t.id, t.tipo])).toEqual([['b', 'despues-de-whatsapp'], ['a', 'primero']]);
+    expect(r.tareas[0].texto).toContain('por WhatsApp');
+  });
+
+  it('respeta el cupo del día y el domingo', async () => {
+    const muchos = Array.from({ length: 15 }, (_, i) => instagramLead({ id: `x${i}`, negocio: `N${i}`, instagram: `@n${i}` }));
+    expect((await cola(muchos)).tareas).toHaveLength(10);
+    expect((await cola(muchos, 4)).tareas).toHaveLength(6);
+    expect((await cola(muchos, 10)).tareas).toHaveLength(0);
+    // Domingo 13/12/2026.
+    expect((await cola(muchos, 0, new Date('2026-12-13T13:00:00.000Z'))).tareas).toHaveLength(0);
+  });
+
+  it('no incluye a quien ya es cliente (su número es conocido)', async () => {
+    const { svc, prisma } = armar({ leads: [instagramLead({ telefono: '03757 40-0001' })], conocidos: ['543757400001'] });
+    const r = await svc.instagramParaHoy({ businessId: 'emp', cfg: await prisma.marketingWhatsappBot.findUnique() }, AHORA);
+    expect(r.tareas).toHaveLength(0);
+  });
+
+  it('los textos de Instagram siguen el tono: sin "a medida", sin nombres propios, completos', () => {
+    for (const tipo of ['primero', 'despues-de-whatsapp', 'recordatorio'] as const) {
+      for (const turno of [0, 1, 2, 3]) {
+        const t = mensajeDeInstagram(tipo, { negocio: 'Nébula Moda', localidad: 'Puerto Iguazú' }, { turno, manana: false });
+        expect(t).not.toMatch(/\{\{|armando|a medida|Mateo|undefined/);
+      }
+    }
+    expect(mensajeDeInstagram('primero', { negocio: 'X', localidad: 'Y' }, { turno: 1, manana: false })).not.toMatch(/Buen día/);
+    expect(enlaceDeInstagram('@@abc')).toBe('https://ig.me/m/abc');
+  });
+});
+
+describe('Captación por Instagram: lo que anota la persona y lo que contestan', () => {
+  it('"enviado" anota el primer mensaje y marca la tienda como contactada', async () => {
+    const { svc, prisma } = armar();
+    prisma.marketingLead.findUnique = jest.fn().mockResolvedValue({ id: 'l1', rubro: 'TIENDA', estado: 'NUEVO', contactado: false, telefono: null, whatsappUrl: null, envioAt: null, envioError: null, instagramEnvioAt: null, instagramRecordatorioAt: null });
+    prisma.marketingLead.updateMany = jest.fn().mockResolvedValue({ count: 1 });
+    jest.spyOn(svc, 'estado').mockResolvedValue(null);
+    await svc.marcarInstagram('adm', 'l1', 'enviado', AHORA);
+    expect(prisma.marketingLead.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'l1', instagramEnvioAt: null },
+      data: expect.objectContaining({ instagramEnvioAt: AHORA, estado: 'CONTACTADO', contactadoPor: 'Instagram' }),
+    }));
+  });
+
+  it('un doble clic en "enviado" no cuenta dos veces', async () => {
+    const { svc, prisma } = armar();
+    prisma.marketingLead.findUnique = jest.fn().mockResolvedValue({ id: 'l1', rubro: 'TIENDA', estado: 'CONTACTADO', contactado: true, telefono: null, whatsappUrl: null, envioAt: null, envioError: null, instagramEnvioAt: null, instagramRecordatorioAt: null });
+    prisma.marketingLead.updateMany = jest.fn().mockResolvedValue({ count: 0 });
+    await expect(svc.marcarInstagram('adm', 'l1', 'enviado', AHORA)).rejects.toThrow(/ya estaba anotado/);
+  });
+
+  it('una respuesta por Instagram corta los recordatorios; una baja, todo', async () => {
+    const { svc, prisma } = armar();
+    prisma.marketingLead.findMany = jest.fn().mockResolvedValue([{ id: 'l1', negocio: 'Nébula Moda', estado: 'CONTACTADO' }]);
+    prisma.marketingLead.updateMany = jest.fn().mockResolvedValue({ count: 1 });
+    expect(await svc.alResponderInstagram('Nebula Moda', 'hola, cuánto sale?', AHORA)).toBe(true);
+    expect(prisma.marketingLead.updateMany).toHaveBeenLastCalledWith(expect.objectContaining({ data: expect.objectContaining({ respondioAt: AHORA, estado: 'RESPONDIO' }) }));
+    expect(await svc.alResponderInstagram('Nebula Moda', 'baja', AHORA)).toBe(true);
+    expect(prisma.marketingLead.updateMany).toHaveBeenLastCalledWith(expect.objectContaining({ data: expect.objectContaining({ bajaAt: AHORA, estado: 'NO_CONTACTAR' }) }));
+    expect(await svc.alResponderInstagram('Otra Tienda', 'hola', AHORA)).toBe(false);
   });
 });

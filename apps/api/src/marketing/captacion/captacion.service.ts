@@ -9,15 +9,21 @@ import { describeError } from '../../common/utils/describe-error.util';
 import { escaparHtml } from '../../common/utils/html';
 import { diaYHoraArgentina, fechaArgentina, inicioDeDiaArgentina } from '../../common/utils/hora-argentina';
 import { LeadsService } from '../leads/leads.service';
+import { normalizarInstagram } from '../leads/leads-seed.data';
 import {
-  NOMBRE_RECORDATORIO, PIE, VARIANTES, ejemploDe, esBaja, esRespuestaAutomatica, mensajeDeVariante, mensajeRecordatorio,
-  plantillaDeVariante, plantillaRecordatorioCaptacion,
+  NOMBRE_RECORDATORIO, PIE, VARIANTES, ejemploDe, enlaceDeInstagram, esBaja, esRespuestaAutomatica, mensajeDeInstagram, mensajeDeVariante,
+  mensajeRecordatorio, plantillaDeVariante, plantillaRecordatorioCaptacion, type TipoInstagram,
 } from './mensajes';
 
 // Captación de tiendas por WhatsApp (docs/marketing/CAPTACION-WHATSAPP.md). Desde el número de la empresa, a las tiendas
 // de la lista de leads que DIERON PERMISO: N nuevas por día, un solo recordatorio a los 3 días, y BAJA para siempre. Se
 // frena sola si piden la baja demasiados, si Meta baja la calidad del número o si Meta rechaza un envío, porque ese
 // número es el mismo que atiende el alta, a los dueños y los reportes.
+//
+// Instagram (14/12): no deja mandar un primer mensaje por API, así que ahí el sistema decide a quién y cuándo (la cola
+// «para escribir hoy») y lo manda una persona desde la app. Con WhatsApp y Instagram: WhatsApp el día 0, Instagram al
+// día siguiente y el recordatorio de WhatsApp a los 3 días. Solo con Instagram (o si el WhatsApp no les llegó): Instagram
+// el día 0 y un recordatorio a los 3 días. Quien responde por cualquier canal, o pide la baja, sale de todo.
 
 const NEGOCIO_POR_DEFECTO = 'negocio';
 const HORA_MS = 3_600_000;
@@ -26,6 +32,9 @@ const RECORDAR_HASTA_MS = 7 * 24 * HORA_MS;
 // Dos tandas, cuando los comercios están abriendo (a la mañana y después de la siesta). Cada una con su cupo.
 const TANDAS = [{ desde: '09:00', hasta: '11:00', manana: true }, { desde: '17:00', hasta: '19:00', manana: false }];
 const HORA_RESUMEN = '20:00';
+/** Instagram: mensajes por día (los manda una persona; más que esto es lo que Instagram suele castigar). */
+export const INSTAGRAM_POR_DIA = 10;
+const INSTAGRAM_DESPUES_DE_WHATSAPP_MS = 24 * HORA_MS;
 const ULTIMOS_PARA_EL_FRENO = 20;
 const BAJAS_QUE_FRENAN = 2;
 export const DIAS_DE_PRUEBA_POR_DEFECTO = 25;
@@ -55,6 +64,40 @@ const NOMBRES_PRIMEROS = VARIANTES.map((v) => v.nombre);
 const ultimos10 = (s: string | null | undefined) => (s ?? '').replace(/\D/g, '').slice(-10);
 
 type Candidato = MarketingLead & { numero: string };
+
+export interface TareaInstagram {
+  id: string;
+  tipo: TipoInstagram;
+  negocio: string;
+  localidad: string;
+  usuario: string;
+  enlace: string;
+  texto: string;
+}
+
+type DatosDeInstagram = Pick<MarketingLead, 'envioAt' | 'envioError' | 'instagramEnvioAt' | 'instagramRecordatorioAt'>;
+
+/**
+ * Qué le toca a este lead por Instagram, o null si por ahora nada. `tieneWhatsApp`: se le puede escribir por WhatsApp
+ * (hay un celular que se puede interpretar).
+ */
+export function pasoDeInstagram(l: DatosDeInstagram, tieneWhatsApp: boolean, ahora: Date): TipoInstagram | null {
+  const hace = (d: Date) => ahora.getTime() - d.getTime();
+  const whatsappLlego = !!l.envioAt && !l.envioError;
+  // Sin WhatsApp (sin celular, o el mensaje no les llegó), Instagram es el único canal.
+  const soloInstagram = !tieneWhatsApp || !!l.envioError;
+  if (!l.instagramEnvioAt) {
+    if (whatsappLlego) {
+      // El WhatsApp salió: un día después se le escribe también por Instagram, si sigue sin contestar.
+      return hace(l.envioAt!) >= INSTAGRAM_DESPUES_DE_WHATSAPP_MS && hace(l.envioAt!) <= RECORDAR_HASTA_MS ? 'despues-de-whatsapp' : null;
+    }
+    // Con celular y sin enviar todavía: va primero el WhatsApp.
+    return soloInstagram ? 'primero' : null;
+  }
+  // Un recordatorio a los 3 días, una sola vez; si también hay WhatsApp, ese canal ya tiene el suyo.
+  if (soloInstagram && !l.instagramRecordatorioAt && hace(l.instagramEnvioAt) >= RECORDAR_DESDE_MS && hace(l.instagramEnvioAt) <= RECORDAR_HASTA_MS) return 'recordatorio';
+  return null;
+}
 
 @Injectable()
 export class CaptacionService {
@@ -349,10 +392,10 @@ export class CaptacionService {
     const e = await this.empresa();
     if (!e?.cfg?.captacionActiva) return;
     const n = await this.numeros(e.businessId, inicioDeDiaArgentina(fechaArgentina(ahora)));
-    if (n.enviados + n.recordatorios + n.respondieron + n.bajas + n.noLlego + n.tiendas + n.esperando === 0) return;
+    if (n.enviados + n.recordatorios + n.respondieron + n.bajas + n.noLlego + n.tiendas + n.esperando + n.porInstagram === 0) return;
     const filas = [
       ['Tiendas nuevas contactadas', n.enviados], ['Recordatorios', n.recordatorios], ['Respondieron', n.respondieron],
-      ['Pidieron la baja', n.bajas], ['No les llegó', n.noLlego], ['Crearon su tienda', n.tiendas], ['Esperan a una persona', n.esperando],
+      ['Mensajes por Instagram', n.porInstagram], ['Pidieron la baja', n.bajas], ['No les llegó', n.noLlego], ['Crearon su tienda', n.tiendas], ['Esperan a una persona', n.esperando],
     ].map(([k, v]) => `<li>${k}: <b>${v}</b></li>`).join('');
     const pausa = e.cfg.captacionPausa ? `<p><b>Está frenada:</b> ${escaparHtml(e.cfg.captacionPausa)}</p>` : '';
     await this.avisar(e.cfg, 'Captación por WhatsApp: resumen de hoy', `${pausa}<ul>${filas}</ul>`);
@@ -360,13 +403,14 @@ export class CaptacionService {
 
   private async numeros(businessId: string, desde: Date | null) {
     const rango = desde ? { gte: desde } : { not: null };
-    const [enviados, recordatorios, respondieron, bajas, noLlego, escritos] = await Promise.all([
+    const [enviados, recordatorios, respondieron, bajas, noLlego, escritos, porInstagram] = await Promise.all([
       this.prisma.marketingLead.count({ where: { envioAt: rango } }),
       this.prisma.marketingLead.count({ where: { recordatorioAt: rango } }),
       this.prisma.marketingLead.count({ where: { respondioAt: rango, bajaAt: null } }),
       this.prisma.marketingLead.count({ where: { bajaAt: rango } }),
       this.prisma.marketingLead.count({ where: { envioAt: rango, envioError: { not: null } } }),
       this.prisma.marketingLead.findMany({ where: { waId: { not: null }, envioAt: { not: null } }, select: { waId: true } }),
+      this.prisma.marketingLead.count({ where: { OR: [{ instagramEnvioAt: rango }, { instagramRecordatorioAt: rango }] } }),
     ]);
     const waIds = escritos.flatMap((l) => variantesWaId(l.waId ?? ''));
     const [tiendas, esperando] = waIds.length
@@ -375,7 +419,117 @@ export class CaptacionService {
           this.prisma.conversation.count({ where: { businessId, botEstado: 'DERIVADO', customer: { whatsappId: { in: waIds } } } }),
         ])
       : [0, 0];
-    return { enviados, recordatorios, respondieron, bajas, noLlego, tiendas, esperando };
+    return { enviados, recordatorios, respondieron, bajas, noLlego, tiendas, esperando, porInstagram };
+  }
+
+  // ── Instagram: la cola de cada día ────────────────────────────────────────
+
+  /**
+   * Lo que toca escribir hoy por Instagram, de lunes a sábado y hasta el cupo del día: primero a quienes ya se les
+   * escribió por WhatsApp y no contestaron, después a quienes solo tienen Instagram y al final los recordatorios.
+   * Mismas reglas de permiso que WhatsApp.
+   */
+  async instagramParaHoy(e: { businessId: string; cfg: MarketingWhatsappBot | null }, ahora = new Date()) {
+    const { dia, hhmm } = diaYHoraArgentina(ahora);
+    const desde = inicioDeDiaArgentina(fechaArgentina(ahora));
+    const [hechasHoy, leads, conocidos, esperanPermiso] = await Promise.all([
+      this.prisma.marketingLead.count({ where: { OR: [{ instagramEnvioAt: { gte: desde } }, { instagramRecordatorioAt: { gte: desde } }] } }),
+      this.prisma.marketingLead.findMany({
+        where: {
+          rubro: 'TIENDA', instagram: { not: null }, permisoAt: { not: null }, bajaAt: null, respondioAt: null,
+          estado: { in: ['NUEVO', 'CONTACTADO'] }, instagramRecordatorioAt: null,
+          // Si lo contactó una persona por su cuenta, no se le insiste desde acá.
+          OR: [{ contactado: false }, { contactadoPor: { in: ['Orbi', 'Instagram'] } }],
+        },
+        orderBy: [{ createdAt: 'asc' }, { negocio: 'asc' }],
+        take: 1000,
+      }),
+      this.numerosYaConocidos(e.businessId, e.cfg),
+      // Con Instagram y sin permiso cargado: esperan a que alguien lo confirme.
+      this.prisma.marketingLead.count({ where: { rubro: 'TIENDA', instagram: { not: null }, permisoAt: null, bajaAt: null, respondioAt: null, instagramEnvioAt: null, estado: { in: ['NUEVO', 'CONTACTADO'] } } }),
+    ]);
+    const cupo = INSTAGRAM_POR_DIA;
+    const base = { cupo, hechasHoy, esperanPermiso, tareas: [] as TareaInstagram[] };
+    if (dia === 0 || hechasHoy >= cupo) return base;
+
+    const prioridad: Record<TipoInstagram, number> = { 'despues-de-whatsapp': 0, primero: 1, recordatorio: 2 };
+    const pendientes = leads.flatMap((l) => {
+      const numero = numeroDelLead(l);
+      if (numero && conocidos.has(ultimos10(numero))) return [];
+      const tipo = pasoDeInstagram(l, !!numero, ahora);
+      const usuario = normalizarInstagram(l.instagram);
+      return tipo && usuario ? [{ l, tipo, usuario }] : [];
+    });
+    pendientes.sort((a, b) => prioridad[a.tipo] - prioridad[b.tipo] || ordenDe(a.l.localidad) - ordenDe(b.l.localidad));
+    // Las variantes del primer mensaje se turnan, igual que en WhatsApp.
+    const yaEscritos = await this.prisma.marketingLead.count({ where: { instagramEnvioAt: { not: null } } });
+    let turno = yaEscritos;
+    const manana = hhmm < '14:00';
+    const tareas = pendientes.slice(0, cupo - hechasHoy).map(({ l, tipo, usuario }) => ({
+      id: l.id,
+      tipo,
+      negocio: l.negocio,
+      localidad: l.localidad,
+      usuario,
+      enlace: enlaceDeInstagram(usuario),
+      texto: mensajeDeInstagram(tipo, l, { turno: tipo === 'primero' ? turno++ : 0, manana }),
+    }));
+    return { ...base, tareas };
+  }
+
+  /** La persona mandó el mensaje desde Instagram, el negocio contestó o pidió que no le escriban más. */
+  async marcarInstagram(adminId: string, leadId: string, accion: 'enviado' | 'respondio' | 'baja', ahora = new Date()) {
+    const e = await this.empresa();
+    if (!e) throw new UnprocessableEntityException('No está el negocio de la empresa.');
+    const lead = await this.prisma.marketingLead.findUnique({ where: { id: leadId } });
+    if (!lead || lead.rubro !== 'TIENDA') throw new UnprocessableEntityException('No encontramos esa tienda.');
+    if (accion === 'enviado') {
+      const tipo = pasoDeInstagram(lead, !!numeroDelLead(lead), ahora);
+      if (!tipo) throw new UnprocessableEntityException('A esa tienda no le toca un mensaje por Instagram ahora.');
+      // Atómico: un doble clic no cuenta dos veces.
+      const tomado = await this.prisma.marketingLead.updateMany({
+        where: tipo === 'recordatorio' ? { id: lead.id, instagramRecordatorioAt: null } : { id: lead.id, instagramEnvioAt: null },
+        data: {
+          ...(tipo === 'recordatorio' ? { instagramRecordatorioAt: ahora } : { instagramEnvioAt: ahora }),
+          ...(lead.estado === 'NUEVO' ? { estado: 'CONTACTADO' } : {}),
+          ...(lead.contactado ? {} : { contactado: true, contactadoPor: 'Instagram', contactadoAt: ahora }),
+        },
+      });
+      if (tomado.count === 0) throw new UnprocessableEntityException('Ese mensaje ya estaba anotado.');
+    } else if (accion === 'respondio') {
+      await this.prisma.marketingLead.updateMany({
+        where: { id: lead.id, respondioAt: null },
+        data: { respondioAt: ahora, ...(lead.estado === 'CONTACTADO' || lead.estado === 'NUEVO' ? { estado: 'RESPONDIO' } : {}) },
+      });
+    } else {
+      await this.prisma.marketingLead.updateMany({ where: { id: lead.id }, data: { bajaAt: lead.bajaAt ?? ahora, respondioAt: lead.respondioAt ?? ahora, estado: 'NO_CONTACTAR' } });
+    }
+    await this.anotarAccion(adminId, e.businessId, 'captacion_instagram', { leadId, accion });
+    return this.estado();
+  }
+
+  /**
+   * Alguien escribió a la cuenta de Instagram de la empresa. Si es una tienda a la que se le escribió por ahí, queda como
+   * respondida (no hay recordatorio, ni por WhatsApp) y si pide la baja no se le escribe más. Se reconoce por el usuario
+   * (@algo) o por el nombre del perfil, que en los comercios suele ser el del negocio.
+   */
+  async alResponderInstagram(perfil: string | null | undefined, texto?: string | null, ahora = new Date()): Promise<boolean> {
+    const nombre = perfil?.trim();
+    if (!nombre) return false;
+    const usuario = nombre.startsWith('@') ? normalizarInstagram(nombre) : null;
+    const abiertos = await this.prisma.marketingLead.findMany({
+      where: { instagramEnvioAt: { not: null }, respondioAt: null, bajaAt: null, ...(usuario ? { instagram: usuario } : {}) },
+      select: { id: true, negocio: true, estado: true },
+      take: 500,
+    });
+    const lead = usuario ? abiertos[0] : abiertos.find((l) => sinAcentos(l.negocio) === sinAcentos(nombre));
+    if (!lead) return false;
+    if (texto && esBaja(texto)) {
+      await this.prisma.marketingLead.updateMany({ where: { id: lead.id }, data: { bajaAt: ahora, respondioAt: ahora, estado: 'NO_CONTACTAR' } });
+    } else {
+      await this.prisma.marketingLead.updateMany({ where: { id: lead.id, respondioAt: null }, data: { respondioAt: ahora, ...(lead.estado === 'CONTACTADO' ? { estado: 'RESPONDIO' } : {}) } });
+    }
+    return true;
   }
 
   // ── Superadmin ────────────────────────────────────────────────────────────
@@ -385,11 +539,12 @@ export class CaptacionService {
     if (!e) return null;
     await this.leads?.asegurarSemilla();
     const estadoDe = async (nombre: string) => (await this.whatsapp.estadoPlantilla(e.businessId, nombre).catch(() => null))?.estado ?? null;
-    const [candidatos, totales, mensajes, recordatorio] = await Promise.all([
+    const [candidatos, totales, mensajes, recordatorio, instagram] = await Promise.all([
       this.candidatos(e.businessId, e.cfg),
       this.numeros(e.businessId, null),
       Promise.all(VARIANTES.map(async (v) => ({ id: v.id, texto: ejemploDe(v), estado: await estadoDe(v.nombre) }))),
       estadoDe(NOMBRE_RECORDATORIO),
+      this.instagramParaHoy(e),
     ]);
     const conPermiso = candidatos.filter((c) => c.permisoAt);
     const enviadosHoy = await this.prisma.marketingLead.count({ where: { envioAt: { gte: inicioDeDiaArgentina(fechaArgentina(new Date())) } } });
@@ -406,6 +561,7 @@ export class CaptacionService {
       proximos: (conPermiso.length ? conPermiso : candidatos).slice(0, 10).map((c) => ({ id: c.id, negocio: c.negocio, localidad: c.localidad, telefono: c.telefono })),
       enviadosHoy,
       totales,
+      instagram,
     };
   }
 
