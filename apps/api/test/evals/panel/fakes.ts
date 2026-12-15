@@ -711,6 +711,10 @@ const FABRICAS: Record<string, (f: Fakes) => OrbiTool | undefined> = {
     const C = claseDeTool('turismo.tools', 'CambiarPlantillaTurismoTool');
     return C ? new C(NO_ESCRIBE as never) : undefined;
   },
+  ActualizarSobreNosotrosTurismoTool: () => {
+    const C = claseDeTool('turismo.tools', 'ActualizarSobreNosotrosTurismoTool');
+    return C ? new C(NO_ESCRIBE as never) : undefined;
+  },
   ListarTestimoniosTool: () => {
     const C = claseDeTool('turismo.tools', 'ListarTestimoniosTool');
     return C ? new C({ listForPanel: async () => ({ items: [], counts: { PENDING: 0, APPROVED: 0, HIDDEN: 0 } }) } as never) : undefined;

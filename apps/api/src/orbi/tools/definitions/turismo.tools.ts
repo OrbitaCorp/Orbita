@@ -213,3 +213,86 @@ export class ModerarTestimonioTool implements OrbiTool {
     }
   }
 }
+
+export class ActualizarSobreNosotrosTurismoTool implements OrbiTool {
+  name = 'actualizarSobreNosotrosTurismo';
+  description =
+    'Actualiza la sección "Sobre nosotros" de la página de Turismo: tu historia/presentación (sobreTexto) y/o la foto del chofer o vehículo (sobreImagen).';
+  surfaces = [OrbiSurface.PANEL];
+  requiredPermissions = ['config.edit'];
+  requiresConfirmation = true;
+  parameters = {
+    type: 'object',
+    properties: {
+      sobreTexto: {
+        type: 'string',
+        description:
+          'Tu historia o presentación para "Sobre nosotros" (quién maneja, el vehículo, cómo trabajan). Hasta 800 caracteres.',
+      },
+      sobreImagen: {
+        type: 'string',
+        description:
+          'URL https de la foto del chofer o vehículo (usá exactamente la URL que el sistema adjunta cuando la dueña manda una foto para Sobre nosotros).',
+      },
+    },
+  };
+
+  constructor(private readonly businessesService: BusinessesService) {}
+
+  toLlmDefinition(): LlmToolDefinition {
+    return { name: this.name, description: this.description, parameters: this.parameters };
+  }
+
+  describirAccion(args: Record<string, unknown>): string {
+    const partes: string[] = [];
+    if (typeof args.sobreTexto === 'string' && args.sobreTexto.trim()) {
+      partes.push(`historia: "${args.sobreTexto.trim()}"`);
+    }
+    if (typeof args.sobreImagen === 'string' && args.sobreImagen.trim()) {
+      partes.push(`foto: ${args.sobreImagen.trim()}`);
+    }
+    return partes.length > 0
+      ? `Actualizar "Sobre nosotros" (${partes.join(' · ')})`
+      : 'Actualizar "Sobre nosotros"';
+  }
+
+  async validarArgs(args: Record<string, unknown>): Promise<ResultadoDeValidacion> {
+    const texto = typeof args.sobreTexto === 'string' ? args.sobreTexto.trim() : '';
+    const imagen = typeof args.sobreImagen === 'string' ? args.sobreImagen.trim() : '';
+    if (!texto && !imagen) {
+      return fallaDeDatos(['sobreTexto o sobreImagen'], []);
+    }
+    if (texto.length > 800) {
+      return fallaDeDatos([], [{ campo: 'sobreTexto', motivo: 'no puede superar los 800 caracteres' }]);
+    }
+    if (imagen && !/^https?:\/\/\S+$/i.test(imagen)) {
+      return fallaDeDatos([], [{ campo: 'sobreImagen', motivo: 'tiene que ser una URL http/https válida' }]);
+    }
+    if (imagen.length > 1000) {
+      return fallaDeDatos([], [{ campo: 'sobreImagen', motivo: 'la URL es demasiado larga' }]);
+    }
+    return { ok: true };
+  }
+
+  async execute(args: Record<string, unknown>, ctx: ToolExecutionContext): Promise<ToolResult> {
+    try {
+      const texto = typeof args.sobreTexto === 'string' ? args.sobreTexto.trim() : '';
+      const imagen = typeof args.sobreImagen === 'string' ? args.sobreImagen.trim() : '';
+      const data = await this.businessesService.updateTurismoSobreNosotros(ctx.businessId, {
+        ...(texto ? { sobreTexto: texto } : {}),
+        ...(imagen ? { sobreImagen: imagen } : {}),
+      });
+      return {
+        success: true,
+        label: 'Sobre nosotros actualizado',
+        data,
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : String(error),
+        label: 'No se pudo actualizar Sobre nosotros',
+      };
+    }
+  }
+}

@@ -688,6 +688,59 @@ export class BusinessesService {
     return this.toAppearanceResponse(config);
   }
 
+  async updateTurismoSobreNosotros(
+    businessId: string,
+    dto: { sobreTexto?: string; sobreImagen?: string },
+  ) {
+    const business = await this.prisma.business.findUnique({
+      where: { id: businessId },
+      select: { industry: true },
+    });
+    if (!business) throw new NotFoundException('Negocio no encontrado');
+    if ((business.industry ?? '').toLowerCase() !== 'turismo') {
+      throw new ForbiddenException('La sección Sobre nosotros de Turismo solo está disponible para negocios de rubro Turismo');
+    }
+    const current = await this.prisma.storefrontConfig.findUnique({
+      where: { businessId },
+      select: { homeTemplateData: true },
+    });
+    if (!current) throw new NotFoundException('Configuración de apariencia no encontrada');
+
+    const actualData =
+      current.homeTemplateData && typeof current.homeTemplateData === 'object' && !Array.isArray(current.homeTemplateData)
+        ? (current.homeTemplateData as Record<string, unknown>)
+        : {};
+    const actualSecciones =
+      actualData.secciones && typeof actualData.secciones === 'object' && !Array.isArray(actualData.secciones)
+        ? (actualData.secciones as Record<string, Record<string, string>>)
+        : {};
+    const actualSobre =
+      actualSecciones.turismoSobreMi && typeof actualSecciones.turismoSobreMi === 'object'
+        ? { ...actualSecciones.turismoSobreMi }
+        : {};
+
+    if (dto.sobreTexto !== undefined) actualSobre.texto = dto.sobreTexto.trim();
+    if (dto.sobreImagen !== undefined) actualSobre.imagen = dto.sobreImagen.trim();
+
+    const nextHomeTemplateData = {
+      ...actualData,
+      secciones: {
+        ...actualSecciones,
+        turismoSobreMi: actualSobre,
+      },
+    };
+
+    await this.prisma.storefrontConfig.update({
+      where: { businessId },
+      data: { homeTemplateData: nextHomeTemplateData as Prisma.InputJsonValue },
+    });
+
+    return {
+      sobreTexto: actualSobre.texto ?? '',
+      sobreImagen: actualSobre.imagen ?? '',
+    };
+  }
+
   // El schema mapea el toggle como `showRating`; la API lo expone como `showReviews`
   // (ver nota en CONTRATO_API.md sobre el renombre showRating → showReviews).
   private toAppearanceResponse(config: {

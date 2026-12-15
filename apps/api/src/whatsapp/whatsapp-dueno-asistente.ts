@@ -84,6 +84,12 @@ const tieneContenido = (b: BorradorProducto) =>
 export const esPedidoDeCarga = (t: string): boolean =>
   /\b(carg\w*|sub\w*|agreg\w*|crea\w*|publica\w*|nuevo)\b[^.?!\n]{0,25}\b(productos?|destinos?|traslados?|excursi[oó]n(?:es)?|tours?|paseos?)\b/i.test(t) && !/\b(import|excel|planilla|varios|muchos|masiv)/i.test(t);
 
+export const esFotoParaSobreNosotros = (t: string): boolean =>
+  /\b(sobre\s+nosotros|sobre\s+m[ií]|mi\s+foto|foto\s+m[ií]a|foto\s+(de\s+m[ií]|del\s+auto|de\s+mi\s+auto|del\s+veh[ií]culo|de\s+mi\s+veh[ií]culo|del\s+chofer|de\s+la\s+chofer|del\s+taxi|de\s+mi\s+taxi|de\s+presentaci[oó]n|de\s+perfil)|mi\s+(auto|veh[ií]culo|taxi|camioneta|historia|presentaci[oó]n))\b/i.test(t);
+
+export const ultimoMensajePidioFotoSobreNosotros = (t: string | null | undefined): boolean =>
+  !!t && /\bsobre\s+nosotros\b/i.test(t) && /\b(foto|imagen|auto|veh[ií]culo|chofer|tuya)\b/i.test(t);
+
 export const esCambiarDeTienda = (t: string): boolean => /\b(cambiar|otra|elegir|cambi[aá])\b\s*(de\s+)?(la\s+)?tienda\b/i.test(t);
 
 const esImportar = (t: string): boolean => /^\s*(importar|importalos|importá|dale importar|s[ií],? importar)\s*[.!]*\s*$/i.test(t);
@@ -252,10 +258,41 @@ export class WhatsappAsistenteDelDuenoService {
     // que con un producto a medio cargar lo tomaría como parte del producto.
     if (ultimo.tipo === 'button' && (await this.atenderAtajo(c, ultimo, ultimo.texto))) return;
 
-    // 9. Fotos, un producto a medio armar, sus botones o "cargar producto": el armado del producto nuevo.
+    // 9. Fotos, un producto a medio armar, sus botones o "cargar producto": el armado del producto nuevo
+    // (salvo en Turismo cuando manda una foto suya/del vehículo para "Sobre nosotros", que la atiende Orbi).
     const borradorActivo = borradorVigente(actual.borrador);
+    const urlsFotos = entrantes.flatMap((e) => fotosDe(e.adjuntos));
+    if (urlsFotos.length > 0 && this.orbi) {
+      const bizRubro = await this.prisma.business.findFirst({ where: { id: businessId }, select: { industry: true } });
+      if ((bizRubro?.industry ?? '').toLowerCase() === 'turismo') {
+        let esSobreNosotros = esFotoParaSobreNosotros(textoJunto);
+        if (!esSobreNosotros && !(borradorActivo && tieneContenido(borradorActivo))) {
+          const ultimoSaliente = await this.prisma.whatsappOwnerMessage.findFirst({
+            where: { businessId, ownerNumberId: actual.id, direction: 'OUT' },
+            orderBy: { createdAt: 'desc' },
+            select: { texto: true, createdAt: true },
+          });
+          if (
+            ultimoSaliente &&
+            Date.now() - ultimoSaliente.createdAt.getTime() <= VIGENCIA_DEL_RESUMEN_MS &&
+            ultimoMensajePidioFotoSobreNosotros(ultimoSaliente.texto)
+          ) {
+            esSobreNosotros = true;
+          }
+        }
+        if (esSobreNosotros) {
+          const notaFotos = urlsFotos
+            .map((u, i) => `[Foto ${urlsFotos.length > 1 ? `${i + 1} ` : ''}adjunta subida por la dueña para Sobre nosotros: ${u}]`)
+            .join('\n');
+          const mensajeParaOrbi = [textoJunto, notaFotos].filter(Boolean).join('\n');
+          await this.gestionar(c, entrantes, mensajeParaOrbi);
+          return;
+        }
+      }
+    }
+
     const armando =
-      entrantes.some((e) => fotosDe(e.adjuntos).length > 0) ||
+      conFotos ||
       (!!borradorActivo && tieneContenido(borradorActivo)) ||
       [ID_PUBLICAR, ID_COMO_BORRADOR, ID_CAMBIAR, ID_FOTOS_OK, ID_FOTOS_NO].includes(ultimo.opcionId ?? '') ||
       esPedidoDeCarga(textoJunto) ||
@@ -702,7 +739,10 @@ export class WhatsappAsistenteDelDuenoService {
     const donde = r.estado === 'PUBLISHED'
       ? `ya está publicado en tu ${esTurismo ? 'página' : 'tienda'}${fotos}.\nVerlo: https://${subdominio}.orbita.site${esTurismo ? '' : `/p/${r.id.slice(0, 8)}`}`
       : `quedó guardado como borrador${fotos}. Lo ves en ${esTurismo ? 'Destinos' : 'Productos'}, en el panel, y lo publicás cuando quieras.`;
-    await respuesta(`Listo ✅ *${borrador.nombre}* ${donde}\n\n¿Cargamos otro? Mandame las fotos y los datos.`);
+    const cierre = esTurismo
+      ? '¿Cargamos otro destino o querés armar tu sección *Sobre nosotros* (tu historia y foto del vehículo)?'
+      : '¿Cargamos otro? Mandame las fotos y los datos.';
+    await respuesta(`Listo ✅ *${borrador.nombre}* ${donde}\n\n${cierre}`);
   }
 
   // ── Mensajes ───────────────────────────────────────────────────────────────

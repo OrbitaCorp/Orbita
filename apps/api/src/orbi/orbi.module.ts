@@ -29,7 +29,12 @@ import { PreciosLoteService } from '../products/precios-lote.service';
 import { InventoryModule } from '../inventory/inventory.module';
 import { InventoryService } from '../inventory/inventory.service';
 import { UpdateProductTool, AdjustPricesTool, SetDiscountStatusTool, DeleteProductTool, DeleteProductPhotoTool } from './tools/definitions/gestion.tools';
-import { CambiarPlantillaTurismoTool, ListarTestimoniosTool, ModerarTestimonioTool } from './tools/definitions/turismo.tools';
+import {
+  ActualizarSobreNosotrosTurismoTool,
+  CambiarPlantillaTurismoTool,
+  ListarTestimoniosTool,
+  ModerarTestimonioTool,
+} from './tools/definitions/turismo.tools';
 import { ProductsService } from '../products/products.service';
 import { ProductAiService } from '../products/product-ai.service';
 import { CategoriesModule } from '../categories/categories.module';
@@ -152,6 +157,7 @@ export class OrbiModule {
     this.toolRegistry.register(new UpdatePaymentMethodsTool(this.businessesService));
     this.toolRegistry.register(new UpdateShippingTool(this.businessesService));
     this.toolRegistry.register(new CambiarPlantillaTurismoTool(this.businessesService));
+    this.toolRegistry.register(new ActualizarSobreNosotrosTurismoTool(this.businessesService));
     this.toolRegistry.register(new ListarTestimoniosTool(this.testimonialsService));
     this.toolRegistry.register(new ModerarTestimonioTool(this.testimonialsService, this.prisma));
 

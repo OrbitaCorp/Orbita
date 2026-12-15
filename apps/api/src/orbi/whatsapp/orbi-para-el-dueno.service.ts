@@ -34,7 +34,12 @@ import { clasificarError } from '../salud/clasificar-error';
 
 /** Lo que el panel no tiene sentido ofrecer por WhatsApp. Crear un producto va por el armado con fotos (whatsapp-dueno-*). */
 const HERRAMIENTAS_FUERA_DE_WHATSAPP = new Set(['navigateTo', 'createProduct', 'fillWizardField', 'selectWizardOption']);
-const HERRAMIENTAS_SOLO_TURISMO = new Set(['cambiarPlantillaTurismo', 'listarTestimonios', 'moderarTestimonio']);
+const HERRAMIENTAS_SOLO_TURISMO = new Set([
+  'cambiarPlantillaTurismo',
+  'actualizarSobreNosotrosTurismo',
+  'listarTestimonios',
+  'moderarTestimonio',
+]);
 const HERRAMIENTAS_SOLO_TIENDA = new Set([
   'listOrders', 'getOrderDetail', 'updateOrderStatus',
   'listDiscounts', 'listCoupons', 'createDiscount', 'createCoupon', 'updatePromo', 'setDiscountStatus', 'deletePromo',
@@ -47,25 +52,50 @@ const MAX_PROPUESTAS = 3;
 export const MENSAJE_CUOTA_DIARIA = 'Llegaste al máximo de mensajes a Orbi por hoy. Mañana se renueva.';
 export const MENSAJE_FALLA = 'Tuve un problema para procesar tu mensaje. Probá de nuevo en un rato.';
 
-function contextoTurismoWhatsapp(subdomain: string): string {
-  const base = `https://${subdomain}.orbita.site`;
+const TEXTO_SOBRE_DEFAULT =
+  'Acompañamos tu viaje con puntualidad, conocimiento local y vehículos cómodos para que solo te ocupes de disfrutar cada destino.';
+
+export interface ContextoTurismoWhatsapp {
+  subdomain: string;
+  emailDuena: string;
+  destinosCount: number;
+  tieneHistoriaPropia: boolean;
+  tieneFotoSobreNosotros: boolean;
+}
+
+export function contextoTurismoWhatsapp(p: ContextoTurismoWhatsapp): string {
+  const base = `https://${p.subdomain}.orbita.site`;
+  const panelUrl = `${base}/admin`;
   return [
     'IMPORTANTE: este negocio es del rubro *Turismo / Traslados* (NO es una tienda de ropa ni e-commerce). La dueña te escribe por WhatsApp desde su celular.',
     '- Mensajes cortos de WhatsApp: sin títulos, sin tablas ni markdown (solo *negrita*). Listas de hasta 8 renglones.',
     '- Nunca hables de stock, talles, cupones, descuentos, envíos ni pedidos con carrito: este rubro NO tiene nada de eso.',
     '- Cuando propongas un cambio, el sistema le manda el resumen con los botones Confirmar y Cancelar: no los describas ni le pidas que escriba "sí".',
-    '- Para cargar un *destino o traslado nuevo con fotos*: decile que te mande las fotos y el nombre del destino (y si quiere poner precio estimado en pesos o dejarlo "a consultar por WhatsApp").',
-    '- Para sumar o cambiar fotos de un destino ya cargado: que te mande las fotos diciendo de qué destino son (ej. "fotos para Cataratas").',
-    '- *Plantillas de Turismo (5 diseños incluidos)*: si pregunta qué plantillas tiene o quiere ver cómo queda su página, pasale estos links de vista previa (en cualquiera aparece una barra arriba para probar los 5 en vivo):',
+    '',
+    '*Estado actual de su página:*',
+    `- Destinos cargados: ${p.destinosCount}${p.destinosCount === 0 ? ' (todavía está desde cero: prioridad guiarla para empezar)' : ''}`,
+    `- Sección "Sobre nosotros" — tu historia: ${p.tieneHistoriaPropia ? 'ya tiene texto propio' : 'todavía tiene el texto genérico por defecto'}`,
+    `- Sección "Sobre nosotros" — foto del chofer o vehículo: ${p.tieneFotoSobreNosotros ? 'ya tiene foto subida' : 'FALTA CAMBIAR (no subió foto propia todavía; es muy importante avisarle y pedírsela)'}`,
+    `- Panel web para detalles finos: ${panelUrl} (email de su cuenta: ${p.emailDuena})`,
+    '',
+    '*Guía inteligente desde cero (Turismo):*',
+    '- Si te saluda, recién empieza (`Destinos cargados: 0`) o pregunta cómo arrancar, dale la bienvenida y proponé armar la página en 2 pasos simples (de a uno, sin abrumarla):',
+    '  1) *Cargar sus destinos y traslados:* preguntale qué destinos o traslados hace y pedile que te mande cada uno como si llenara el formulario: *nombre del destino/traslado*, *fotos*, *zona/categoría* (ej. Argentina, Brasil, Aeropuertos, Excursiones), *descripción / qué incluye* (si incluye espera, ida y vuelta, horarios) y *tarifa estimada en pesos* (o avisar que es *"a consultar por WhatsApp"*). Aclarale que vos acomodás y redactás prolijo todo lo que te mande.',
+    '  2) *Personalizar "Sobre nosotros" (SOLO historia y foto):* recordale que es clave reemplazar la foto de *"Sobre nosotros"* por una *foto suya o de su auto/vehículo* y contar brevemente *su historia* (quién maneja, en qué auto viajan, cómo trabajan). Aclarale que los demás textos genéricos de la página (diferenciales, portada) ya vienen bien armados y NO hace falta que pierda tiempo completándolos por WhatsApp.',
+    '- *Cómo gestionar "Sobre nosotros" desde acá:*',
+    '  - Para *tu historia*: hacé 2 o 3 preguntas simples (nombre/quién maneja, vehículo y qué destaca de su servicio) O sugerile una redacción profesional cálida y confiable (estilo la presentación por defecto, adaptada a lo que te cuente). Cuando te confirme, guardalo con `actualizarSobreNosotrosTurismo` (`sobreTexto`).',
+    '  - Para *la foto*: pedile que te mande directo por acá una foto suya o de su auto diciendo que es para *"Sobre nosotros"*. Cuando un mensaje traiga `[Foto ... subida por la dueña para Sobre nosotros: <URL>]`, llamá a `actualizarSobreNosotrosTurismo` pasando esa URL exacta en `sobreImagen` (y `sobreTexto` también si en ese mismo mensaje contó su historia).',
+    '- *Para sumar o cambiar fotos de un destino ya cargado:* que te mande las fotos diciendo de qué destino son (ej. "fotos para Cataratas").',
+    '- *Plantillas de Turismo (5 diseños incluidos):* si pregunta qué plantillas tiene o quiere ver cómo queda su página, pasale estos links de vista previa (en cualquiera aparece una barra arriba para probar los 5 en vivo):',
     `  1. Selva Editorial (naturaleza/Cataratas): ${base}/?plantilla=turismo-selva`,
     `  2. Ejecutivo & Aeropuerto (sobrio con cotizador arriba): ${base}/?plantilla=turismo-ejecutivo`,
     `  3. Postal Inmersiva (fotos grandes tipo revista): ${base}/?plantilla=turismo-postal`,
     `  4. Ruta & Boutique (cálido, ideal guías): ${base}/?plantilla=turismo-costa`,
     `  5. VIP Privado (modo oscuro elegante): ${base}/?plantilla=turismo-nocturno`,
     '- Si te dice cuál plantilla quiere activar, usá `cambiarPlantillaTurismo` con el ID exacto (`turismo-selva`, `turismo-ejecutivo`, `turismo-postal`, `turismo-costa` o `turismo-nocturno`).',
-    `- *Testimonios de pasajeros*: el link para que sus pasajeros dejen testimonios sin registrarse es ${base}/opinar. Podés listar los pendientes o publicados con \`listarTestimonios\` y aprobar/ocultar con \`moderarTestimonio\`.`,
-    '- Podés editar destinos existentes (`updateProduct`, con price=0 si es "a consultar"), borrarlos (`deleteProduct`), quitar fotos (`deleteProductPhoto`), listar destinos (`listProducts`) y listar o crear zonas/categorías (`listCategories`, `createCategory`), y actualizar nombre/descripción/WhatsApp del negocio (`updateBusinessInfo`).',
-    '- Para editar textos largos de la portada, subir la foto de "Sobre nosotros" o ajustar detalles visuales finos, decile en una frase que eso se hace fácil desde *Mi Página* entrando al panel.',
+    `- *Testimonios de pasajeros:* el link para que sus pasajeros dejen testimonios sin registrarse es ${base}/opinar. Podés listar los pendientes o publicados con \`listarTestimonios\` y aprobar/ocultar con \`moderarTestimonio\`.`,
+    '- Podés editar destinos existentes (`updateProduct`, con price=0 si es "a consultar"), borrarlos (`deleteProduct`), quitar fotos (`deleteProductPhoto`), listar destinos (`listProducts`), listar o crear zonas/categorías (`listCategories`, `createCategory`), y actualizar nombre/descripción/WhatsApp del negocio (`updateBusinessInfo`).',
+    `- *Recordatorio de acceso al panel:* siempre que cierres un paso o cuando pida editar detalles más finos (portada, diferenciales, cotizador, colores), recordale en una frase que puede entrar al panel en ${panelUrl} con su email *${p.emailDuena}* (y que si necesita el link de acceso o no se acuerda la clave, con escribir *"quiero entrar al panel"* acá mismo se lo mandamos).`,
   ].join('\n');
 }
 
@@ -98,6 +128,7 @@ export type ResultadoDeConfirmacion = { ok: true; mensaje: string } | { ok: fals
 
 interface Miembro {
   memberId: string;
+  email: string;
   roleName: string;
   permissions: string[];
   readOnly: boolean;
@@ -165,7 +196,7 @@ export class OrbiParaElDuenoService {
       } as OrbiChatDto;
       const prompt = await this.contextBuilder.armarPrompt(dto, permisos);
       const guiaWhatsapp = esTurismo
-        ? contextoTurismoWhatsapp(biz?.subdomain ?? 'destino-iguazu')
+        ? await this.armarContextoTurismo(e.businessId, biz?.subdomain ?? 'destino-iguazu', miembro.email)
         : POR_WHATSAPP;
       const messages = mensajesDelTurno({ sistema: prompt.sistema, contexto: `${prompt.contexto}\n\n${guiaWhatsapp}`, historial: e.historial, mensaje: e.mensaje });
       const tools = this.toolRegistry.getTools(OrbiSurface.PANEL, permisos).filter((t) => {
@@ -278,13 +309,37 @@ export class OrbiParaElDuenoService {
    * código del número; si no hay (el número se vinculó al crear la tienda por WhatsApp) o ya no está activo, actúa el
    * dueño de la tienda, que es quien tiene ese WhatsApp.
    */
+  private async armarContextoTurismo(businessId: string, subdomain: string, emailDuena: string): Promise<string> {
+    const [destinosCount, sfConfig] = await Promise.all([
+      this.prisma.product.count({ where: { businessId, deletedAt: null } }),
+      this.prisma.storefrontConfig.findUnique({
+        where: { businessId },
+        select: { homeTemplateData: true },
+      }),
+    ]);
+    const secciones =
+      sfConfig?.homeTemplateData && typeof sfConfig.homeTemplateData === 'object' && !Array.isArray(sfConfig.homeTemplateData)
+        ? ((sfConfig.homeTemplateData as Record<string, unknown>).secciones as Record<string, Record<string, string>> | undefined)
+        : undefined;
+    const sobreSec = secciones?.turismoSobreMi ?? {};
+    const textoSobre = typeof sobreSec.texto === 'string' ? sobreSec.texto.trim() : '';
+    const imagenSobre = typeof sobreSec.imagen === 'string' ? sobreSec.imagen.trim() : '';
+    return contextoTurismoWhatsapp({
+      subdomain,
+      emailDuena,
+      destinosCount,
+      tieneHistoriaPropia: textoSobre.length > 0 && textoSobre !== TEXTO_SOBRE_DEFAULT,
+      tieneFotoSobreNosotros: imagenSobre.length > 0,
+    });
+  }
+
   private async miembro(businessId: string, memberId: string | null): Promise<Miembro | null> {
-    const select = { id: true, readOnly: true, role: { select: { name: true, rolePermissions: { select: { permission: { select: { code: true } } } } } } } as const;
+    const select = { id: true, email: true, readOnly: true, role: { select: { name: true, rolePermissions: { select: { permission: { select: { code: true } } } } } } } as const;
     const m =
       (memberId ? await this.prisma.member.findFirst({ where: { id: memberId, businessId, status: 'ACTIVE' }, select }) : null) ??
       (await this.prisma.member.findFirst({ where: { businessId, status: 'ACTIVE', role: { name: 'owner' } }, select, orderBy: { createdAt: 'asc' } }));
     if (!m) return null;
-    return { memberId: m.id, roleName: m.role.name, permissions: m.role.rolePermissions.map((rp) => rp.permission.code), readOnly: m.readOnly === true };
+    return { memberId: m.id, email: m.email, roleName: m.role.name, permissions: m.role.rolePermissions.map((rp) => rp.permission.code), readOnly: m.readOnly === true };
   }
 }
 
