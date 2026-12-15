@@ -56,18 +56,21 @@ export function CaptacionWhatsapp() {
       {estado && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           {estado.pausa && <ErrorBox msg={`Se frenó sola: ${estado.pausa}`} />}
-          <div>
-            <div style={{ ...suave, marginBottom: 6 }}>Así le llega</div>
-            <div style={{ fontSize: 13.5, lineHeight: 1.5, color: 'var(--color-text)', padding: '12px 14px', borderRadius: 12, border: '1px solid var(--color-border)', background: 'var(--color-surface)', maxWidth: 520 }}>
-              {estado.ejemplo}
-              <div style={{ ...suave, marginTop: 8 }}>Respondé BAJA si no querés recibir más mensajes.</div>
-            </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxWidth: 520 }}>
+            <div style={suave}>Primer mensaje: las variantes se turnan</div>
+            {estado.mensajes.map((m) => (
+              <div key={m.id} style={{ fontSize: 13.5, lineHeight: 1.5, color: 'var(--color-text)', padding: '12px 14px', borderRadius: 12, border: '1px solid var(--color-border)', background: 'var(--color-surface)' }}>
+                {m.texto}
+                <div style={{ ...suave, marginTop: 8 }}>{estado.pie}</div>
+                <div style={{ ...suave, marginTop: 4 }}>{m.id}: {ESTADO_PLANTILLA[m.estado ?? ''] ?? 'todavía sin pedir a Meta'}</div>
+              </div>
+            ))}
           </div>
           <div style={texto}>
             <div>Con permiso, por escribir: <b style={{ color: 'var(--color-text)' }}>{estado.conPermiso}</b>{estado.sinPermiso > 0 ? `. Sin permiso cargado: ${estado.sinPermiso}` : ''}</div>
             <div>Enviados hoy: <b style={{ color: 'var(--color-text)' }}>{estado.enviadosHoy}</b></div>
             <div>En total: {estado.totales.enviados} contactadas, {estado.totales.respondieron} respondieron, {estado.totales.tiendas} crearon su tienda, {estado.totales.bajas} pidieron la baja, {estado.totales.noLlego} no les llegó</div>
-            <div style={suave}>Primer mensaje {ESTADO_PLANTILLA[estado.plantillas.primero ?? ''] ?? 'todavía sin pedir'}; recordatorio {ESTADO_PLANTILLA[estado.plantillas.recordatorio ?? ''] ?? 'todavía sin pedir'}.</div>
+            <div style={suave}>Recordatorio: {ESTADO_PLANTILLA[estado.recordatorio ?? ''] ?? 'todavía sin pedir a Meta'}.</div>
           </div>
 
           {estado.proximos.length > 0 && (
@@ -107,7 +110,7 @@ export function CaptacionWhatsapp() {
           </div>
           <div style={suave}>
             {estado.botListo
-              ? 'Sale de lunes a sábado, de 10 a 18, de a uno. Se frena sola si 2 de 20 piden la baja o si Meta baja la calidad del número.'
+              ? 'Sale de lunes a sábado, de 9:30 a 12:30, de a uno. Se frena sola si 2 de 20 piden la baja o si Meta baja la calidad del número.'
               : 'Para prenderla, primero tiene que estar Orbi atendiendo a los clientes en este número.'}
           </div>
         </div>

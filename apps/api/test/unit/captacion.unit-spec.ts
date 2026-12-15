@@ -1,6 +1,7 @@
 import { CaptacionService, numeroDelLead, ordenDe } from '../../src/marketing/captacion/captacion.service';
-import { esBaja, mensajeCaptacion, plantillaPrimero } from '../../src/marketing/captacion/mensajes';
-import { OFRECE_DEMO } from '../../src/marketing/instagram-ventas/contenido';
+import {
+  VARIANTES, bloquesDeRespuesta, esBaja, esElUltimoBloque, esRespuestaAutomatica, loVaAPensar, mensajeDeVariante, plantillaDeVariante, plantillaRecordatorioCaptacion, preguntaElPrecio,
+} from '../../src/marketing/captacion/mensajes';
 
 // Martes 15/12/2026 a las 11:00 de Argentina.
 const AHORA = new Date('2026-12-15T14:00:00.000Z');
@@ -43,11 +44,38 @@ function armar(o: { cfg?: Record<string, unknown>; leads?: unknown[]; nuevosHoy?
 }
 
 describe('Captación: los mensajes', () => {
-  it('terminan ofreciendo la demo, para que un "sí" la reciba, y la baja va en el pie sin botones', () => {
-    expect(mensajeCaptacion('primero', 'Tienda Uno', 25).texto.endsWith(OFRECE_DEMO)).toBe(true);
-    expect(mensajeCaptacion('recordatorio', 'Tienda Uno', 25).texto.endsWith(OFRECE_DEMO)).toBe(true);
-    const tipos = plantillaPrimero(25).components.map((c) => c.type);
-    expect(tipos).toEqual(['BODY', 'FOOTER']);
+  it('van sin botones, sin nombres propios y sin variables en las puntas (Meta las rechaza)', () => {
+    for (const p of [...VARIANTES.map(plantillaDeVariante), plantillaRecordatorioCaptacion()]) {
+      expect(p.components.map((c) => c.type)).toEqual(['BODY', 'FOOTER']);
+      const cuerpo = p.components[0].text as string;
+      expect(cuerpo).not.toMatch(/^\{\{|\}\}[?!.]*$|Mateo/);
+    }
+  });
+
+  it('cada variante se completa con los datos del comercio', () => {
+    for (const v of VARIANTES) {
+      const { texto } = mensajeDeVariante(v, { negocio: 'Tienda Uno', localidad: 'Eldorado' });
+      expect(texto).toContain('Tienda Uno');
+      expect(texto).not.toContain('{{');
+    }
+  });
+
+  it('a la respuesta van mensajes cortos; sin alta por chat no la ofrece', () => {
+    const con = bloquesDeRespuesta({ demo: 'https://demo', sitio: 'https://www.orbita.site/', dias: 25, alta: true });
+    expect(con).toHaveLength(5);
+    expect(con[3]).toContain('quiero crear mi tienda');
+    expect(esElUltimoBloque(con[4])).toBe(true);
+    expect(con[4]).toContain('orbita.site. En los dos casos tienen 25 días gratis');
+    expect(bloquesDeRespuesta({ demo: 'x', sitio: 'x', dias: 25, alta: false }).join(' ')).not.toContain('quiero crear');
+  });
+
+  it('distingue el saludo automático, el precio y el "lo pienso"', () => {
+    expect(esRespuestaAutomatica('¡Gracias por comunicarte con Friki! En breve te respondemos')).toBe(true);
+    expect(esRespuestaAutomatica('sí, todo el día preguntan precios')).toBe(false);
+    expect(preguntaElPrecio('¿cuánto sale?')).toBe(true);
+    expect(preguntaElPrecio('sí, preguntan precios todo el día')).toBe(false);
+    expect(loVaAPensar('lo voy a pensar')).toBe(true);
+    expect(loVaAPensar('dale, mostrame')).toBe(false);
   });
 
   it('reconoce la baja y no confunde otras respuestas', () => {
@@ -67,7 +95,7 @@ describe('Captación: la tanda', () => {
   it('manda un mensaje y deja la charla guardada', async () => {
     const { svc, prisma, whatsapp } = armar();
     expect(await svc.enviarTanda(AHORA)).toEqual({ enviados: 1 });
-    expect(whatsapp.enviarPlantilla).toHaveBeenCalledWith('emp', '5493757400001', 'orbita_captacion_tienda', expect.anything());
+    expect(whatsapp.enviarPlantilla).toHaveBeenCalledWith('emp', '5493757400001', 'orbita_captacion_a', expect.anything());
     expect(prisma.message.create).toHaveBeenCalled();
   });
 
@@ -143,9 +171,15 @@ describe('Captación: las respuestas', () => {
     expect(prisma.marketingLead.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ estado: 'NO_CONTACTAR' }) }));
   });
 
-  it('cualquier otra respuesta lo marca como respondido y no frena a Orbi', async () => {
+  it('el saludo automático del comercio no cuenta como respuesta', async () => {
     const { svc, prisma } = armar({ aRecordar: { id: 'l1', estado: 'CONTACTADO', respondioAt: null, bajaAt: null } });
-    expect(await svc.alResponder('543757400001', 'contame más', AHORA)).toBeNull();
+    expect(await svc.alResponder('5493757400001', 'Gracias por escribirnos, a la brevedad te contestamos', AHORA)).toBe('automatica');
+    expect(prisma.marketingLead.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('la primera respuesta lo marca como respondido', async () => {
+    const { svc, prisma } = armar({ aRecordar: { id: 'l1', estado: 'CONTACTADO', respondioAt: null, bajaAt: null } });
+    expect(await svc.alResponder('543757400001', 'contame más', AHORA)).toBe('primera');
     expect(prisma.marketingLead.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ estado: 'RESPONDIO' }) }));
   });
 });

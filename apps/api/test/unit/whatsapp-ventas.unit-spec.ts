@@ -434,3 +434,29 @@ describe('Orbi en el WhatsApp de la empresa: el día que termina la prueba grati
     expect(t.alta.atenderPago).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('Orbi en el WhatsApp de la empresa: responde una tienda contactada (captación)', () => {
+  const conCaptacion = (resultado: string) => {
+    const a = armar();
+    (a.svc as unknown as { captacion: unknown }).captacion = { alResponder: jest.fn().mockResolvedValue(resultado) };
+    return a;
+  };
+  const enviados = (a: ReturnType<typeof armar>) => a.prisma.message.create.mock.calls.map((c) => (c[0] as { data: { text: string } }).data.text);
+
+  it('a la primera respuesta se presenta de a un mensaje, con la tienda de ejemplo', async () => {
+    const a = conCaptacion('primera');
+    await a.svc.atender([mensaje({ texto: 'hola, por ahora solo whatsapp' })]);
+    expect(enviados(a)[0]).toBe('Genial, gracias por responder 🙌');
+    expect(enviados(a).join(' ')).toContain('demo-moda');
+    expect(enviados(a).length).toBe(5);
+  });
+
+  it('confirma la baja y no contesta un saludo automático', async () => {
+    const baja = conCaptacion('baja');
+    await baja.svc.atender([mensaje({ texto: 'BAJA' })]);
+    expect(enviados(baja)).toEqual(['Listo, no te escribimos más. ¡Que te vaya muy bien!']);
+    const auto = conCaptacion('automatica');
+    await auto.svc.atender([mensaje({ texto: 'Gracias por comunicarte' })]);
+    expect(enviados(auto)).toEqual([]);
+  });
+});

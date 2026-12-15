@@ -32,15 +32,36 @@ flowchart TD
   H --> I[Link de pago al vencer la prueba]
 ```
 
-## El primer mensaje
+## Los mensajes
 
-> Hola, soy Orbi, de Órbita. Armamos tiendas online para comercios de Misiones. {negocio} puede
-> tener la suya desde este chat, con 25 días gratis. ¿Querés ver una tienda de ejemplo?
->
-> <sub>Respondé BAJA si no querés recibir más mensajes.</sub>
+Siempre desde "el equipo de Órbita", sin nombres propios. El primero es uno solo (WhatsApp no deja mandar
+más hasta que contesten) y hay tres variantes que se turnan:
 
-Sin botón de baja: la última línea es el pie gris del mensaje. Meta tiene que aprobar el texto
-antes del primer envío.
+- **A:** Hola! Cómo andan? Les escribimos del equipo de Órbita. Una consulta, en {negocio} tienen página para ver los productos o venden todo por WhatsApp e Insta?
+- **B:** Buen día! Somos del equipo de Órbita. Pregunta rápida para {negocio}: les pasa que les preguntan precios todo el día por mensaje?
+- **C:** Hola, qué tal? Somos del equipo de Órbita, estamos armando tiendas online para comercios de {localidad}. Les pasamos una de ejemplo para que vean cómo quedaría {negocio} en internet?
+
+Al pie, en gris: *Respondé BAJA si no querés recibir más mensajes.* Sin botón de baja.
+
+**Cuando contestan**, de a un mensaje:
+
+> Genial, gracias por responder 🙌
+
+> Es simple: suben las fotos con el precio y les queda un link para pasar a los clientes
+
+> Miren esta de ejemplo: (link a la demo)
+
+> Si les gusta, la armamos acá mismo. Escriban "quiero crear mi tienda" y les voy preguntando de a poco. Soy Orbi, el asistente del equipo
+
+> O si prefieren hacerla por su cuenta, entran a orbita.site. En los dos casos tienen 25 días gratis
+
+Si preguntan el precio, Orbi contesta eso directo. Si dicen que lo van a pensar, se despide y les deja el
+Instagram. Ese Instagram también se le pasa a todo el que crea su tienda por WhatsApp.
+
+**Si no contestan**, a los 3 días y una sola vez: *Hola! Capaz se perdió el mensaje que le mandamos a
+{negocio}. Si no les sirve, todo bien.*
+
+Meta tiene que aprobar las tres variantes y el recordatorio antes del primer envío.
 
 ## Orden de la primera vuelta
 
@@ -67,11 +88,11 @@ Meta lo limita, se cae todo eso. Por eso:
 
 En Superadmin → Marketing → WhatsApp → «Captación de tiendas» (solo superadmin):
 
-1. Ver que los dos mensajes digan «aprobado por Meta».
+1. La primera vez que se prende, los mensajes se piden a Meta; empiezan a salir cuando figuran «aprobado».
 2. Escribir cómo dieron el permiso y confirmarlo. Queda con tu nombre y la fecha.
 3. Elegir cuántas nuevas por día (10) y tocar **Prender**.
 
-Sale de lunes a sábado, de 10 a 18, un mensaje por vez. A las 20 llega el resumen por correo.
+Sale de lunes a sábado, de 9:30 a 12:30, un mensaje por vez. A las 20 llega el resumen por correo.
 
 ## Quién hace qué
 

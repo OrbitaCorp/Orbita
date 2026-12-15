@@ -1686,8 +1686,9 @@ export interface CaptacionEstado {
   activa: boolean
   porDia: number
   pausa: string | null
-  plantillas: { primero: string | null; recordatorio: string | null }
-  ejemplo: string
+  mensajes: { id: string; texto: string; estado: string | null }[]
+  recordatorio: string | null
+  pie: string
   conPermiso: number
   sinPermiso: number
   proximos: { id: string; negocio: string; localidad: string; telefono: string | null }[]

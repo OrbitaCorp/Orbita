@@ -95,7 +95,7 @@ const AVISAR_VENCIDA_HASTA_MS = 3 * DIA_MS;
 const MAX_INTENTOS_DE_AVISO = 3;
 
 const PALABRAS_CANCELAR = ['cancelar', 'cancela', 'salir', 'no quiero', 'chau', 'dejalo', 'basta'];
-const PEDIDOS_DE_ALTA = ['crear mi tienda', 'crear una tienda', 'crear tienda', 'abrir mi tienda', 'armar mi tienda', 'quiero mi tienda', 'quiero una tienda', 'crear mi cuenta', 'crear cuenta', 'registrarme', 'darme de alta'];
+const PEDIDOS_DE_ALTA = ['crear mi tienda', 'crear una tienda', 'crear tienda', 'abrir mi tienda', 'armar mi tienda', 'quiero mi tienda', 'quiero una tienda', 'crear mi cuenta', 'crear cuenta', 'registrarme', 'darme de alta', 'quiero crearla', 'quiero armarla', 'armemos la tienda'];
 const PEDIDOS_DE_ACCESO = ['link del panel', 'entrar al panel', 'entrar a mi panel', 'contrasena', 'no puedo entrar', 'clave'];
 
 const esCancelar = (t: string) => PALABRAS_CANCELAR.includes(normalizar(t).replace(/[¿?¡!.]/g, '').trim());
@@ -613,6 +613,7 @@ export class AltaWhatsappService {
     }
     const { email, code } = await this.auth.crearAccesoPorWhatsapp(creado.memberId, creado.businessId, HORAS_ACCESO);
     await this.decir(m, canal, T.accesoAlPanel({ email, link: this.linkDeAcceso(email, code), horas: HORAS_ACCESO, sitio: this.sitio }));
+    await this.decir(m, canal, T.SEGUINOS);
     await canal.botones(m, T.primerosPasos(d.modo, canal.duenosPorWhatsapp === true), [{ id: BOTON.COMO_CARGO, titulo: 'Cómo cargo productos' }]);
 
     await canal

@@ -14,14 +14,16 @@ import { describeError } from '../../common/utils/describe-error.util';
 import { escaparHtml } from '../../common/utils/html';
 import {
   BIENVENIDA, GRACIAS_AL_DERIVAR, MENU, OFRECE_DEMO, OPCION, PLAZO_DERIVADO_MS, PLAZO_EQUIPO_MS, SALUDO, vuelveTrasElEquipo, TITULO_OPCION, ULTIMOS_DEL_BOT_AL_DERIVAR, derivacionDe, textosAlDerivar,
-  enlacesDe, esPedidoDeInfo, esSaludo, esSi, promptDeVentas, respuestaDe, type Opcion, type Precios,
+  DIAS_PRUEBA, enlacesDe, esPedidoDeInfo, esSaludo, esSi, promptDeVentas, respuestaDe, type Opcion, type Precios,
 } from '../instagram-ventas/contenido';
 import { MOTIVO_AL_DERIVAR, MOTIVO_ESCRIBIO_EL_EQUIPO, MOTIVO_PIDIO_PERSONA, opcionDe } from '../instagram-ventas/instagram-ventas.service';
 import { DatosInternos, HERRAMIENTAS_DE_SOCIOS, promptDeSocios } from './datos-internos';
 import type { GuardarWhatsappVentasDto } from './dto/guardar-whatsapp-ventas.dto';
 import { AltaWhatsappService, esPedidoDeAlta, type CanalDeAlta } from './alta/alta-whatsapp.service';
 import { CaptacionService } from '../captacion/captacion.service';
-import { RESPUESTA_A_LA_BAJA } from '../captacion/mensajes';
+import {
+  DESPEDIDA_NO, DESPEDIDA_PENSARLO, INSTAGRAM, RESPUESTA_A_LA_BAJA, bloquesDeRespuesta, esElUltimoBloque, esUnNo, loVaAPensar, preguntaElPrecio,
+} from '../captacion/mensajes';
 import { BOTON_NO_PAGAR, BOTON_PAGAR, esBotonDePago } from './alta/pago';
 import { fechaCorta } from './alta/textos';
 import {
@@ -753,7 +755,9 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     const conv = await this.prisma.conversation.findFirst({ where: { id: m.conversationId, businessId: m.businessId }, select: { botEstado: true, botCambiadoAt: true } });
     if (!conv) return;
     // Una tienda a la que le escribimos (captación): queda como respondida, y la BAJA vale aunque la charla la tenga el equipo.
-    if (this.captacion && (await this.captacion.alResponder(m.waId, m.texto)) === 'baja') return this.enviarTexto(m, RESPUESTA_A_LA_BAJA, []);
+    const captada = this.captacion ? await this.captacion.alResponder(m.waId, m.texto) : null;
+    if (captada === 'baja') return this.enviarTexto(m, RESPUESTA_A_LA_BAJA, []);
+    if (captada === 'automatica') return;
     // Los botones del aviso de "terminaron tus días gratis" se contestan siempre: aunque la charla la tenga el equipo o
     // se haya apagado el alta, quien toca "Quiero pagar" tiene que recibir el link.
     if (this.alta && m.texto && esBotonDePago(m.texto) && (await this.alta.atenderPago(m, this.canalDeAlta(cfg)))) return;
@@ -783,6 +787,7 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     const alta = cfg.altaActiva && this.alta ? this.alta : null;
     const canal = alta ? this.canalDeAlta(cfg) : null;
     if (alta && canal && (await alta.atender(m, canal))) return;
+    if (captada && (await this.atenderCaptada(m, captada === 'primera', ultimo, alta, canal))) return;
     const menu = alta ? [OPCION.EMPEZAR, ...MENU] : MENU;
     const titulos: Titulos | undefined = alta ? { [OPCION.EMPEZAR]: 'Crear mi tienda' } : undefined;
 
@@ -804,6 +809,40 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
       return this.enviarBloques(m, partirEnBloques(respuesta), menu, { primeroYa: true, titulos });
     }
     return this.enviarBloques(m, [BIENVENIDA], menu, { titulos });
+  }
+
+  /**
+   * Una tienda a la que le escribimos (captación). A la primera respuesta, la presentación de a un mensaje; después, un
+   * "sí" arranca el alta y un "lo voy a pensar" se despide dejando el Instagram. Devuelve false si sigue Orbi como siempre.
+   */
+  private async atenderCaptada(
+    m: MensajeEntrante, primera: boolean, ultimo: { text: string } | null, alta: AltaWhatsappService | null, canal: CanalDeAlta | null,
+  ): Promise<boolean> {
+    const texto = m.texto ?? '';
+    if (loVaAPensar(texto)) {
+      // Una sola vez: si ya le pasamos el Instagram, que conteste Orbi.
+      const ya = await this.prisma.message.findFirst({ where: { conversationId: m.conversationId, sender: 'STORE', text: { contains: INSTAGRAM } }, select: { id: true } });
+      if (ya) return false;
+      await this.enviarBloques(m, [DESPEDIDA_PENSARLO], []);
+      return true;
+    }
+    if (primera) {
+      // Pide la tienda o pregunta el precio: se le contesta eso, sin la presentación.
+      if ((alta && esPedidoDeAlta(texto)) || preguntaElPrecio(texto)) return false;
+      // Un "no" a "¿les pasamos una de ejemplo?" es un no. A "¿tienen página?" sigue la charla.
+      if (esUnNo(texto) && ultimo?.text.includes('una de ejemplo para que vean')) {
+        await this.enviarBloques(m, [DESPEDIDA_NO], []);
+        return true;
+      }
+      const enlaces = this.enlaces();
+      await this.enviarBloques(m, bloquesDeRespuesta({ demo: enlaces.demoTienda, sitio: enlaces.sitio, dias: alta?.diasDePrueba ?? DIAS_PRUEBA, alta: !!alta }), []);
+      return true;
+    }
+    if (alta && canal && ultimo && esElUltimoBloque(ultimo.text) && esSi(texto)) {
+      await alta.empezar(m, canal);
+      return true;
+    }
+    return false;
   }
 
   /** Cómo habla el alta por WhatsApp: con el mismo envío del bot (queda en la charla, con "escribiendo…"). */

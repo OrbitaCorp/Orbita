@@ -88,6 +88,9 @@ export function resumenDeLaTienda(t: {
 }
 
 /** Cierre del alta, mensaje 2 de 3: cómo entra al panel. La contraseña la elige con el link: nunca pasa por el chat. */
+/** Después de crear la tienda (pedido del equipo, 14/12). */
+export const SEGUINOS = '¿Nos seguís en Instagram? Nos ayuda un montón: https://www.instagram.com/orbita.site/';
+
 export const accesoAlPanel = (t: { email: string; link: string; horas: number; sitio: string }) =>
   [
     '*Tu acceso al panel*',
