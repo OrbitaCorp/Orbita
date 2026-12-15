@@ -463,10 +463,11 @@ describe('Orbi en el WhatsApp de la empresa: responde una tienda contactada (cap
 
 describe('aviso a los dueños: sale solo cuando Meta lo aprueba', () => {
   const MARTES_10 = new Date('2026-12-15T13:00:00.000Z');
-  const conAviso = (o: Parameters<typeof armar>[0] = {}, estado = 'APPROVED') => {
+  const conAviso = (o: Parameters<typeof armar>[0] = {}, estado: string | null = 'APPROVED') => {
     const a = armar({ ...o, cfg: { duenosActivo: true, ...o?.cfg } });
     const whatsapp = (a.svc as unknown as { whatsapp: Record<string, jest.Mock> }).whatsapp;
-    whatsapp.estadoPlantilla = jest.fn().mockResolvedValue({ estado });
+    whatsapp.estadoPlantilla = jest.fn().mockResolvedValue(estado === null ? null : { estado });
+    whatsapp.asegurarPlantilla = jest.fn().mockResolvedValue({ estado: 'PENDING', motivo: null });
     whatsapp.enviarPlantilla = jest.fn().mockResolvedValue('wamid-a');
     const prisma = a.prisma as unknown as Record<string, Record<string, jest.Mock>>;
     prisma.business.findMany = jest.fn().mockResolvedValue([
@@ -483,6 +484,20 @@ describe('aviso a los dueños: sale solo cuando Meta lo aprueba', () => {
     expect(await conAviso({}, 'PENDING').svc.avisoListoParaSalir(MARTES_10)).toBe(false);
     expect(await conAviso().svc.avisoListoParaSalir(new Date('2026-12-15T05:00:00.000Z'))).toBe(false); // 02:00
     expect(await conAviso({ cfg: { duenosActivo: false } }).svc.avisoListoParaSalir(MARTES_10)).toBe(false);
+  });
+
+  it('si la cuenta conectada no tiene la plantilla, la pide (a cualquier hora) y no manda nada todavía', async () => {
+    const a = conAviso({}, null);
+    expect(await a.svc.avisoListoParaSalir(new Date('2026-12-15T05:00:00.000Z'))).toBe(false); // 02:00
+    expect(a.whatsapp.asegurarPlantilla).toHaveBeenCalledTimes(1);
+    expect(a.whatsapp.asegurarPlantilla.mock.calls[0][1].name).toBe('orbita_tienda_por_whatsapp');
+    // Con la plantilla ya pedida no la vuelve a pedir; apagado, ni la pide.
+    const pedida = conAviso({}, 'PENDING');
+    await pedida.svc.avisoListoParaSalir(MARTES_10);
+    expect(pedida.whatsapp.asegurarPlantilla).not.toHaveBeenCalled();
+    const apagado = conAviso({ cfg: { duenosActivo: false } }, null);
+    await apagado.svc.avisoListoParaSalir(MARTES_10);
+    expect(apagado.whatsapp.asegurarPlantilla).not.toHaveBeenCalled();
   });
 
   it('no le repite el mensaje a quien ya lo recibió', async () => {

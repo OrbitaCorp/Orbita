@@ -28,7 +28,7 @@ import { BOTON_NO_PAGAR, BOTON_PAGAR, esBotonDePago } from './alta/pago';
 import { fechaCorta } from './alta/textos';
 import {
   NOMBRE_AVISO_TIENDA_POR_WHATSAPP, NOMBRE_PRUEBA_VENCIDA, mensajeAvisoTiendaPorWhatsapp, mensajePruebaVencida, numeroWhatsApp,
-  plantillaPruebaVencida,
+  plantillaAvisoTiendaPorWhatsapp, plantillaPruebaVencida,
 } from '../../whatsapp/plantillas';
 import { diaYHoraArgentina } from '../../common/utils/hora-argentina';
 
@@ -431,16 +431,22 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
   /**
    * ¿Toca mandarlo? De lunes a sábado de 9 a 19 (Meta puede aprobar de madrugada), con Orbi atendiendo a los dueños en
    * este número (el mensaje se lo promete) y la plantilla aprobada.
+   *
+   * Si la cuenta de WhatsApp conectada todavía no tiene la plantilla, la pide acá, a cualquier hora: las aprobaciones de
+   * Meta son por cuenta, y al reconectar el número en otra cuenta (15/12/2026) el aviso se quedó sin plantilla y sin
+   * nadie que la pidiera (el botón del panel se sacó el 14/12). Lo mismo que hacen el reporte semanal y la prueba vencida.
    */
   async avisoListoParaSalir(ahora = new Date()): Promise<boolean> {
-    const { dia, hhmm } = diaYHoraArgentina(ahora);
-    if (dia === 0 || hhmm < '09:00' || hhmm >= '19:00') return false;
     const empresa = await this.negocioId();
     if (!empresa) return false;
     const cfg = await this.leer(empresa);
     if (!cfg?.activo || !cfg.duenosActivo) return false;
-    const estado = await this.whatsapp.estadoPlantilla(empresa, NOMBRE_AVISO_TIENDA_POR_WHATSAPP);
-    return estado?.estado === 'APPROVED';
+    const estado =
+      (await this.whatsapp.estadoPlantilla(empresa, NOMBRE_AVISO_TIENDA_POR_WHATSAPP)) ??
+      (await this.whatsapp.asegurarPlantilla(empresa, plantillaAvisoTiendaPorWhatsapp()));
+    if (estado.estado !== 'APPROVED') return false;
+    const { dia, hhmm } = diaYHoraArgentina(ahora);
+    return dia !== 0 && hhmm >= '09:00' && hhmm < '19:00';
   }
 
   async enviarAviso(): Promise<{ enviados: number; fallaron: number; yaLoTenian: number }> {
