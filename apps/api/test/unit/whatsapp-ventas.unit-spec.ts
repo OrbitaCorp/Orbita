@@ -460,3 +460,37 @@ describe('Orbi en el WhatsApp de la empresa: responde una tienda contactada (cap
     expect(enviados(auto)).toEqual([]);
   });
 });
+
+describe('aviso a los dueños: sale solo cuando Meta lo aprueba', () => {
+  const MARTES_10 = new Date('2026-12-15T13:00:00.000Z');
+  const conAviso = (o: Parameters<typeof armar>[0] = {}, estado = 'APPROVED') => {
+    const a = armar({ ...o, cfg: { duenosActivo: true, ...o?.cfg } });
+    const whatsapp = (a.svc as unknown as { whatsapp: Record<string, jest.Mock> }).whatsapp;
+    whatsapp.estadoPlantilla = jest.fn().mockResolvedValue({ estado });
+    whatsapp.enviarPlantilla = jest.fn().mockResolvedValue('wamid-a');
+    const prisma = a.prisma as unknown as Record<string, Record<string, jest.Mock>>;
+    prisma.business.findMany = jest.fn().mockResolvedValue([
+      { name: 'Tienda Uno', businessConfig: { whatsapp: '3757 400001' } },
+      { name: 'Tienda Dos', businessConfig: { whatsapp: '3757 400002' } },
+    ]);
+    prisma.whatsappConnection.findMany = jest.fn().mockResolvedValue([]);
+    prisma.whatsappPlantillaEnviada = { findMany: jest.fn().mockResolvedValue([]) };
+    return { ...a, whatsapp, prisma };
+  };
+
+  it('espera a que esté aprobado, a que sea de día y a que Orbi atienda a los dueños', async () => {
+    expect(await conAviso().svc.avisoListoParaSalir(MARTES_10)).toBe(true);
+    expect(await conAviso({}, 'PENDING').svc.avisoListoParaSalir(MARTES_10)).toBe(false);
+    expect(await conAviso().svc.avisoListoParaSalir(new Date('2026-12-15T05:00:00.000Z'))).toBe(false); // 02:00
+    expect(await conAviso({ cfg: { duenosActivo: false } }).svc.avisoListoParaSalir(MARTES_10)).toBe(false);
+  });
+
+  it('no le repite el mensaje a quien ya lo recibió', async () => {
+    const a = conAviso();
+    await a.svc.enviarAviso();
+    expect(a.whatsapp.enviarPlantilla).toHaveBeenCalledTimes(2);
+    const primero = a.whatsapp.enviarPlantilla.mock.calls[0][1] as string;
+    a.prisma.whatsappPlantillaEnviada.findMany.mockResolvedValue([{ waId: primero }]);
+    expect(await a.svc.enviarAviso()).toMatchObject({ enviados: 1, yaLoTenian: 1 });
+  });
+});

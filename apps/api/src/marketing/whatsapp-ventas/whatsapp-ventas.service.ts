@@ -28,7 +28,7 @@ import { BOTON_NO_PAGAR, BOTON_PAGAR, esBotonDePago } from './alta/pago';
 import { fechaCorta } from './alta/textos';
 import {
   NOMBRE_AVISO_TIENDA_POR_WHATSAPP, NOMBRE_PRUEBA_VENCIDA, mensajeAvisoTiendaPorWhatsapp, mensajePruebaVencida, numeroWhatsApp,
-  plantillaAvisoTiendaPorWhatsapp, plantillaPruebaVencida,
+  plantillaPruebaVencida,
 } from '../../whatsapp/plantillas';
 import { diaYHoraArgentina } from '../../common/utils/hora-argentina';
 
@@ -400,11 +400,10 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
   /** Volver a poner a Orbi en una charla que estaba en manos del equipo. */
   // ── Aviso a los dueños: "tu tienda se maneja por WhatsApp" (envío único, 14/12) ──
   //
-  // Lo dispara una persona desde el superadmin; nunca sale solo. Primero se pide la plantilla a Meta (revisión de minutos a
-  // horas), y con la plantilla aprobada se manda UNA vez a cada número: el que ya lo recibió (queda en
-  // WhatsappPlantillaEnviada) no lo vuelve a recibir aunque se toque "Enviar" de nuevo. Mismos destinatarios que el reporte
-  // semanal: tiendas vivas (sin Turnos/Alquileres), no demo, con un celular válido y que no sea un número conectado a
-  // Órbita (le contestaría su propio Orbi). Un dueño con dos tiendas recibe un solo mensaje con las dos.
+  // Sale solo (pedido de Mateo, 14/12): el disparo de cada 5 minutos lo manda, una única vez, cuando Meta aprueba la
+  // plantilla. Cada número lo recibe UNA vez: el que ya lo recibió queda en WhatsappPlantillaEnviada. Mismos destinatarios
+  // que el reporte semanal: tiendas vivas (sin Turnos/Alquileres), no demo, con un celular válido y que no sea un número
+  // conectado a Órbita (le contestaría su propio Orbi). Un dueño con dos tiendas recibe un solo mensaje con las dos.
 
   private async destinatariosDelAviso(empresa: string): Promise<{ numero: string; tiendas: string[] }[]> {
     const [negocios, conexiones] = await Promise.all([
@@ -429,47 +428,29 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     return tiendas.length <= 1 ? (tiendas[0] ?? '') : `${tiendas.slice(0, -1).join(', ')} y ${tiendas[tiendas.length - 1]}`;
   }
 
-  /** `revisar`: preguntarle a Meta en el momento (el botón «Ver si ya lo aprobó»), no solo leer la última revisión. */
-  async estadoDelAviso(revisar = false): Promise<{ plantilla: string | null; motivo: string | null; destinatarios: number; yaEnviados: number; ejemplo: string }> {
+  /**
+   * ¿Toca mandarlo? De lunes a sábado de 9 a 19 (Meta puede aprobar de madrugada), con Orbi atendiendo a los dueños en
+   * este número (el mensaje se lo promete) y la plantilla aprobada.
+   */
+  async avisoListoParaSalir(ahora = new Date()): Promise<boolean> {
+    const { dia, hhmm } = diaYHoraArgentina(ahora);
+    if (dia === 0 || hhmm < '09:00' || hhmm >= '19:00') return false;
     const empresa = await this.negocioId();
-    const ejemplo = mensajeAvisoTiendaPorWhatsapp('Nébula Moda').texto;
-    if (!empresa) return { plantilla: null, motivo: null, destinatarios: 0, yaEnviados: 0, ejemplo };
-    const [estado, destinatarios, enviados] = await Promise.all([
-      (revisar
-        ? this.whatsapp.revisarPlantillaAhora(empresa, NOMBRE_AVISO_TIENDA_POR_WHATSAPP)
-        : this.whatsapp.estadoPlantilla(empresa, NOMBRE_AVISO_TIENDA_POR_WHATSAPP)
-      ).catch(() => null),
-      this.destinatariosDelAviso(empresa),
-      this.prisma.whatsappPlantillaEnviada.findMany({ where: { businessId: empresa, plantilla: NOMBRE_AVISO_TIENDA_POR_WHATSAPP }, select: { waId: true } }),
-    ]);
-    const ya = new Set(enviados.map((e) => e.waId));
-    return {
-      plantilla: estado?.estado ?? null,
-      motivo: estado?.motivo ?? null,
-      destinatarios: destinatarios.length,
-      yaEnviados: destinatarios.filter((d) => ya.has(d.numero)).length,
-      ejemplo,
-    };
-  }
-
-  /** Pide a Meta la plantilla del aviso (o la vuelve a pedir si la rechazó). */
-  async pedirPlantillaDelAviso(): Promise<{ plantilla: string }> {
-    const empresa = await this.negocioId();
-    if (!empresa) throw new UnprocessableEntityException('Primero conectá el número de WhatsApp de la empresa.');
-    const r = await this.whatsapp.asegurarPlantilla(empresa, plantillaAvisoTiendaPorWhatsapp());
-    return { plantilla: r.estado };
-  }
-
-  async enviarAviso(adminId: string): Promise<{ enviados: number; fallaron: number; yaLoTenian: number }> {
-    const empresa = await this.negocioId();
-    if (!empresa) throw new UnprocessableEntityException('Primero conectá el número de WhatsApp de la empresa.');
+    if (!empresa) return false;
+    const cfg = await this.leer(empresa);
+    if (!cfg?.activo || !cfg.duenosActivo) return false;
     const estado = await this.whatsapp.estadoPlantilla(empresa, NOMBRE_AVISO_TIENDA_POR_WHATSAPP);
-    if (estado?.estado !== 'APPROVED') throw new UnprocessableEntityException('Meta todavía no aprobó el mensaje. Probá de nuevo cuando diga "Aprobada".');
+    return estado?.estado === 'APPROVED';
+  }
+
+  async enviarAviso(): Promise<{ enviados: number; fallaron: number; yaLoTenian: number }> {
+    const r = { enviados: 0, fallaron: 0, yaLoTenian: 0 };
+    const empresa = await this.negocioId();
+    if (!empresa) return r;
     const destinatarios = await this.destinatariosDelAviso(empresa);
     const ya = new Set(
       (await this.prisma.whatsappPlantillaEnviada.findMany({ where: { businessId: empresa, plantilla: NOMBRE_AVISO_TIENDA_POR_WHATSAPP }, select: { waId: true } })).map((e) => e.waId),
     );
-    const r = { enviados: 0, fallaron: 0, yaLoTenian: 0 };
     for (const d of destinatarios) {
       if (ya.has(d.numero)) {
         r.yaLoTenian++;
@@ -484,7 +465,7 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
         this.logger.warn(`Aviso a dueños: no salió a …${d.numero.slice(-4)}: ${describeError(e)}`);
       }
     }
-    this.logger.log(`Aviso "tienda por WhatsApp" (admin ${adminId}): ${r.enviados} enviados, ${r.fallaron} fallaron, ${r.yaLoTenian} ya lo tenían`);
+    this.logger.log(`Aviso "tienda por WhatsApp": ${r.enviados} enviados, ${r.fallaron} fallaron, ${r.yaLoTenian} ya lo tenían`);
     return r;
   }
 

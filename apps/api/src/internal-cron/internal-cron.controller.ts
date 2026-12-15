@@ -327,6 +327,16 @@ export class InternalCronController {
     } catch (e) {
       this.logger.error(`Captación por WhatsApp: no se pudo correr — ${describeError(e)}`);
     }
+    // Aviso a los dueños ("tu tienda se maneja por WhatsApp"): una sola vez, cuando Meta lo aprueba.
+    try {
+      if (await this.whatsappVentas?.avisoListoParaSalir()) {
+        await this.corridas.correrUnaVez('aviso-duenos', 'unico', async () => {
+          await this.whatsappVentas!.enviarAviso();
+        });
+      }
+    } catch (e) {
+      this.logger.error(`Aviso a los dueños por WhatsApp: no se pudo correr — ${describeError(e)}`);
+    }
     return { publicaciones, moderacion, reservas, dominios, calendarios, recordatorios, plantillas, porWhatsapp, altasRecordadas, plantillaReporte, pruebasVencidas, captacion };
   }
 

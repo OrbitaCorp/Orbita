@@ -129,7 +129,7 @@ export function mensajePruebaVencida(v: { negocio: string; hasta: string }) {
 
 // ── Aviso a los dueños: la tienda se maneja por WhatsApp ───────────────────
 // Un envío único (14/12/2026) desde el número de la EMPRESA a cada dueño de tienda, para contarle que puede escribirle a
-// Orbi por ahí. Lo dispara una persona desde el superadmin (Marketing → WhatsApp); nunca sale solo. MARKETING porque es
+// Orbi por ahí. Sale solo cuando Meta lo aprueba (whatsapp-ventas.service, avisoListoParaSalir). MARKETING porque es
 // una novedad, no información de su cuenta: si se declara UTILITY, Meta la recategoriza igual.
 
 export const NOMBRE_AVISO_TIENDA_POR_WHATSAPP = 'orbita_tienda_por_whatsapp';

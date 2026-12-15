@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Put, Query, Req, UnprocessableEntityException, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Put, Req, UnprocessableEntityException, UseGuards } from '@nestjs/common';
 import { PlatformAdminGuard } from '../../common/guards/platform-admin.guard';
 import { SoloSuperadmin, SuperadminYMarketing } from '../../common/decorators/platform-role.decorator';
 import { PlatformAdminContext } from '../../common/types/auth-context.type';
@@ -32,25 +32,6 @@ export class WhatsappVentasController {
   @Put('bot')
   guardar(@Req() req: RequestWithAdmin, @Body() dto: GuardarWhatsappVentasDto) {
     return this.ventas.guardar(req.user.adminId, dto, req.user.adminRole);
-  }
-
-  // Aviso único a los dueños: "tu tienda se maneja por WhatsApp". Lo dispara una persona; nunca sale solo.
-  @Get('aviso-duenos')
-  @SoloSuperadmin()
-  estadoDelAviso(@Query('revisar') revisar?: string) {
-    return this.ventas.estadoDelAviso(revisar === '1');
-  }
-
-  @Post('aviso-duenos/plantilla')
-  @SoloSuperadmin()
-  pedirPlantillaDelAviso() {
-    return this.ventas.pedirPlantillaDelAviso();
-  }
-
-  @Post('aviso-duenos/enviar')
-  @SoloSuperadmin()
-  enviarAviso(@Req() req: RequestWithAdmin) {
-    return this.ventas.enviarAviso(req.user.adminId);
   }
 
   // La bandeja del número de la empresa (solo lectura). Solo superadmin: tiene las charlas de los socios con datos internos.

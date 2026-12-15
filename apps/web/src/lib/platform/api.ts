@@ -1436,11 +1436,6 @@ export const platformApi = {
     getJSONConMensaje<{ waId: string; mensajes: WaMensajeBandeja[]; botEstado?: WaBotEstado; botMotivo?: string | null; esSocio?: boolean }>(`/platform/marketing/whatsapp/bandeja/${encodeURIComponent(waId)}`),
   waCambiarBotCharla: (waId: string, activo: boolean) =>
     sendJSON<{ ok: true; waId: string; botEstado: WaBotEstado; botMotivo: string | null }>(`/platform/marketing/whatsapp/bandeja/${encodeURIComponent(waId)}/bot`, 'PUT', { activo }),
-  // Aviso único a los dueños ("tu tienda se maneja por WhatsApp"): estado, pedir la plantilla a Meta y enviarlo.
-  /** `revisar`: le pregunta a Meta en el momento cómo va el mensaje (si no, lo de la última revisión de cada 5 minutos). */
-  waAvisoDuenos: (revisar = false) => getJSONConMensaje<{ plantilla: string | null; motivo: string | null; destinatarios: number; yaEnviados: number; ejemplo: string }>(`/platform/marketing/whatsapp/aviso-duenos${revisar ? '?revisar=1' : ''}`),
-  waAvisoPedirPlantilla: () => sendJSON<{ plantilla: string }>('/platform/marketing/whatsapp/aviso-duenos/plantilla', 'POST'),
-  waAvisoEnviar: () => sendJSON<{ enviados: number; fallaron: number; yaLoTenian: number }>('/platform/marketing/whatsapp/aviso-duenos/enviar', 'POST'),
   waCaptacion: () => getJSONConMensaje<CaptacionEstado | null>('/platform/marketing/whatsapp/captacion'),
   waCaptacionGuardar: (input: { activa: boolean; porDia: number }) => sendJSON<CaptacionEstado | null>('/platform/marketing/whatsapp/captacion', 'PUT', input),
   waReactivarBot: (conversationId: string) => sendJSON<{ ok: true }>(`/platform/marketing/whatsapp/conversations/${conversationId}/bot`, 'POST'),
