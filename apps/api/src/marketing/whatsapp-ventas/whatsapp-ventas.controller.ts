@@ -5,6 +5,7 @@ import { PlatformAdminContext } from '../../common/types/auth-context.type';
 import { WhatsappService } from '../../whatsapp/whatsapp.service';
 import { EmbeddedSignupDto } from '../../whatsapp/dto/embedded-signup.dto';
 import { GuardarWhatsappVentasDto } from './dto/guardar-whatsapp-ventas.dto';
+import { CambiarBotCharlaDto } from './dto/cambiar-bot-charla.dto';
 import { WhatsappVentasService } from './whatsapp-ventas.service';
 
 interface RequestWithAdmin {
@@ -63,6 +64,13 @@ export class WhatsappVentasController {
   @SoloSuperadmin()
   charla(@Param('waId') waId: string) {
     return this.ventas.charla(waId);
+  }
+
+  // Pausar o volver a activar la IA en una charla puntual desde la bandeja (clientes y dueños).
+  @Put('bandeja/:waId/bot')
+  @SoloSuperadmin()
+  cambiarBotDeCharla(@Param('waId') waId: string, @Body() dto: CambiarBotCharlaDto) {
+    return this.ventas.cambiarBotDeCharla(waId, dto.activo);
   }
 
   // Volver a poner a Orbi en una charla que estaba en manos del equipo.

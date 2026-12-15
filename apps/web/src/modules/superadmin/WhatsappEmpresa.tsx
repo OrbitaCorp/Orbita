@@ -270,7 +270,7 @@ export function WhatsappEmpresa({ permitido, puedeEditarSocios }: { permitido: b
       )}
 
       {/* La bandeja tiene las charlas de los socios (datos internos): solo superadmin, igual que la lista de socios. */}
-      {conectado && puedeEditarSocios && <BandejaWhatsapp />}
+      {conectado && puedeEditarSocios && <BandejaWhatsapp onCambioBot={cargar} />}
       {conectado && puedeEditarSocios && <AvisoDuenosWhatsapp />}
 
       {conectado && (
@@ -285,7 +285,7 @@ export function WhatsappEmpresa({ permitido, puedeEditarSocios }: { permitido: b
                     <b style={{ fontWeight: 600 }}>{c.nombre}</b>{c.telefono && <span style={{ color: 'var(--color-muted)' }}> · +{c.telefono}</span>}
                     {c.ultimoMensaje && <span style={{ display: 'block', color: 'var(--color-body)', fontSize: 13 }}>«{c.ultimoMensaje}»</span>}
                     <span style={{ display: 'block', fontSize: 12.5, color: 'var(--color-muted)' }}>
-                      {c.estado === 'DERIVADO' ? 'Espera al equipo' : 'Contestó alguien del equipo'}{c.motivo ? ` · ${c.motivo}` : ''}{c.desde ? ` · ${fecha(c.desde)}` : ''}
+                      {c.estado === 'DERIVADO' ? 'Espera al equipo' : c.estado === 'OFF' ? 'IA pausada manualmente' : 'Contestó alguien del equipo'}{c.motivo ? ` · ${c.motivo}` : ''}{c.desde ? ` · ${fecha(c.desde)}` : ''}
                     </span>
                   </span>
                   {permitido && (

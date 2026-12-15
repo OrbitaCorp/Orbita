@@ -98,6 +98,44 @@ describe('mensajes que el dueño escribe desde el celular (smb_message_echoes)',
     await svc.procesarWebhook(cambio('smb_message_echoes', { message_echoes: [eco()] }));
     expect(prisma.message.create).not.toHaveBeenCalled();
   });
+
+  it('un eco argentino sin el 9 (54...) encuentra al cliente guardado con el 9 (549...) y pausa la misma charla', async () => {
+    const ruteo = { pausarPorPersona: jest.fn().mockResolvedValue(undefined) };
+    const { prisma } = armar();
+    prisma.customer.findUnique.mockImplementation(async ({ where }: any) =>
+      where.businessId_whatsappId.whatsappId === '5493757367481' ? { id: 'cli-ar', deletedAt: null } : null,
+    );
+    const config: any = { get: (k: string) => ({ WHATSAPP_APP_ID: 'app-1', WHATSAPP_APP_SECRET: 'secreto', WHATSAPP_TOKEN_KEY: 'clave' } as Record<string, string>)[k] };
+    const svc = new WhatsappService(prisma, config, undefined, ruteo as any);
+    await svc.procesarWebhook(cambio('smb_message_echoes', { message_echoes: [eco({ to: '543757367481' })] }));
+    expect(prisma.customer.create).not.toHaveBeenCalled();
+    expect(ruteo.pausarPorPersona).toHaveBeenCalledWith(BIZ, 'cv-1');
+  });
+
+  it('si el equipo intervino la charla de un dueño, su respuesta no dispara el asistente del dueño sino que queda en el hilo', async () => {
+    const ruteo = {
+      duenosPorEsteNumero: jest.fn().mockResolvedValue(true),
+      estaEnManosDelEquipo: jest.fn().mockResolvedValue(true),
+    };
+    const duenos = {
+      enTiendas: jest.fn().mockResolvedValue([{ id: 'n-1', businessId: 'tienda-1', waId: '5493757367481', nombre: 'Juan', tienda: 'Tienda Juan', lastInboundAt: null, lastReplyAt: null }]),
+      vincularPorCelular: jest.fn(),
+    };
+    const { prisma } = armar();
+    prisma.$transaction.mockResolvedValue([{ id: 'msg-1' }]);
+    const config: any = { get: (k: string) => ({ WHATSAPP_APP_ID: 'app-1', WHATSAPP_APP_SECRET: 'secreto', WHATSAPP_TOKEN_KEY: 'clave' } as Record<string, string>)[k] };
+    const svc = new WhatsappService(prisma, config, undefined, ruteo as any, duenos as any);
+    const delDueno: any[] = [];
+    const nuevos = await svc.procesarWebhook(
+      cambio('messages', { messages: [{ id: 'wamid.D1', from: '5493757367481', timestamp: '1790000100', type: 'text', text: { body: 'Dale Mateo, ahí te confirmo' } }] }),
+      delDueno,
+    );
+    expect(delDueno).toHaveLength(0);
+    expect(duenos.enTiendas).not.toHaveBeenCalled();
+    expect(duenos.vincularPorCelular).not.toHaveBeenCalled();
+    expect(nuevos).toHaveLength(1);
+    expect(nuevos[0]).toMatchObject({ waId: '5493757367481', texto: 'Dale Mateo, ahí te confirmo' });
+  });
 });
 
 describe('historial de chats (history)', () => {
