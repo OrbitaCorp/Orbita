@@ -4,7 +4,7 @@
 // rápido a WhatsApp y los 4 diferenciales del servicio.
 
 import { useEffect, useState } from 'react'
-import { Check, Eye, Save, Upload, X } from 'lucide-react'
+import { Check, Eye, Plus, Save, Trash2, Upload, Users, X } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
 import { currentSlug } from '@/lib/tenant'
 import {
@@ -24,9 +24,11 @@ import {
 } from '@/lib/storefront/api'
 import type { Producto } from '@/lib/storefront/types'
 import {
+  MAX_CHOFERES_TURISMO,
   PLANTILLAS_TURISMO,
   leerConfigTurismo,
   serializarConfigTurismo,
+  type ChoferTurismo,
   type ConfigTurismo,
   type PlantillaTurismoId,
 } from '../tipos'
@@ -46,6 +48,7 @@ export default function TurismoMiPagina() {
   const [guardando, setGuardando] = useState(false)
   const [subiendoHero, setSubiendoHero] = useState(false)
   const [subiendoSobre, setSubiendoSobre] = useState(false)
+  const [subiendoChoferIdx, setSubiendoChoferIdx] = useState<number | null>(null)
   const [mensaje, setMensaje] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -202,6 +205,38 @@ export default function TurismoMiPagina() {
       if (campo === 'heroImagen') setSubiendoHero(false)
       else setSubiendoSobre(false)
     }
+  }
+
+  const subirFotoChofer = async (file: File, idx: number) => {
+    setSubiendoChoferIdx(idx)
+    setError(null)
+    try {
+      const { url } = await panelUploadStorefrontImage(file, file.name)
+      setCfg((prev) => {
+        const next = [...prev.choferes]
+        if (next[idx]) next[idx] = { ...next[idx], foto: url }
+        return { ...prev, choferes: next }
+      })
+      avisarApariencia('con-cambios')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo subir la imagen')
+    } finally {
+      setSubiendoChoferIdx(null)
+    }
+  }
+
+  const agregarChofer = () => {
+    if (cfg.choferes.length >= MAX_CHOFERES_TURISMO) return
+    const nuevo: ChoferTurismo = {
+      id: `chofer-${Date.now()}`,
+      nombre: '',
+      vehiculo: '',
+      descripcion: '',
+      foto: '',
+      whatsapp: '',
+      idiomas: '',
+    }
+    actualizarCfg({ ...cfg, mostrarChoferes: true, choferes: [...cfg.choferes, nuevo] })
   }
 
   const guardarContenido = async (e: React.FormEvent) => {
@@ -473,6 +508,213 @@ export default function TurismoMiPagina() {
               </div>
             ))}
           </div>
+        </div>
+
+        {/* Equipo de choferes (opcional) */}
+        <div style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', boxShadow: 'var(--shadow-card)', borderRadius: 14, padding: 20 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 10 }}>
+            <div>
+              <h2 style={{ margin: 0, fontSize: 17, fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                <Users size={18} /> 5. Equipo de choferes (opcional)
+              </h2>
+              <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--color-muted)' }}>
+                Activala solo si querés mostrar a tus choferes y vehículos en una sección aparte de tu página.
+              </p>
+            </div>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13.5, fontWeight: 700, cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={cfg.mostrarChoferes}
+                onChange={(e) => actualizarCfg({ ...cfg, mostrarChoferes: e.target.checked })}
+              />
+              Mostrar sección en mi página
+            </label>
+          </div>
+
+          {cfg.mostrarChoferes && (
+            <div style={{ marginTop: 14, display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 12 }}>
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 13, fontWeight: 600 }}>
+                  Título de la sección
+                  <input
+                    value={cfg.choferesTitulo}
+                    onChange={(e) => actualizarCfg({ ...cfg, choferesTitulo: e.target.value })}
+                    maxLength={100}
+                    style={{ padding: '10px 12px', borderRadius: 9, border: '1px solid var(--color-border-strong)', background: 'var(--color-bg)', color: 'var(--color-text)', fontSize: 14 }}
+                  />
+                </label>
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 13, fontWeight: 600 }}>
+                  Subtítulo
+                  <input
+                    value={cfg.choferesSubtitulo}
+                    onChange={(e) => actualizarCfg({ ...cfg, choferesSubtitulo: e.target.value })}
+                    maxLength={200}
+                    style={{ padding: '10px 12px', borderRadius: 9, border: '1px solid var(--color-border-strong)', background: 'var(--color-bg)', color: 'var(--color-text)', fontSize: 14 }}
+                  />
+                </label>
+              </div>
+
+              {cfg.choferes.length === 0 ? (
+                <div style={{ padding: 18, borderRadius: 12, border: '1px dashed var(--color-border-strong)', background: 'var(--color-surface-alt)', textAlign: 'center' }}>
+                  <p style={{ margin: '0 0 10px', fontSize: 13.5, color: 'var(--color-muted)' }}>
+                    Todavía no agregaste choferes. Sumá al menos uno para que la sección aparezca en tu página.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={agregarChofer}
+                    style={{
+                      display: 'inline-flex', alignItems: 'center', gap: 6,
+                      padding: '8px 14px', borderRadius: 9, border: '1px solid var(--color-border-strong)',
+                      background: 'var(--color-surface)', color: 'var(--color-text)', fontSize: 13, fontWeight: 700, cursor: 'pointer',
+                    }}
+                  >
+                    <Plus size={15} /> Agregar primer chofer
+                  </button>
+                </div>
+              ) : (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))', gap: 14 }}>
+                  {cfg.choferes.map((ch, idx) => (
+                    <div
+                      key={ch.id}
+                      style={{
+                        background: 'var(--color-surface-alt)',
+                        border: '1px solid var(--color-border)',
+                        borderRadius: 12,
+                        padding: 14,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 10,
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                        <strong style={{ fontSize: 13.5 }}>Chofer #{idx + 1}</strong>
+                        <button
+                          type="button"
+                          onClick={() => actualizarCfg({ ...cfg, choferes: cfg.choferes.filter((_, j) => j !== idx) })}
+                          style={{
+                            display: 'inline-flex', alignItems: 'center', gap: 4,
+                            padding: '4px 8px', borderRadius: 7, border: '1px solid var(--color-border)',
+                            background: 'var(--color-surface)', color: 'var(--color-muted)', fontSize: 12, cursor: 'pointer',
+                          }}
+                        >
+                          <Trash2 size={13} /> Quitar
+                        </button>
+                      </div>
+
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                        {ch.foto && (
+                          <img src={ch.foto} alt={ch.nombre || `Chofer ${idx + 1}`} style={{ width: 76, height: 58, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--color-border)' }} />
+                        )}
+                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '7px 12px', borderRadius: 8, border: '1px solid var(--color-border-strong)', background: 'var(--color-surface)', color: 'var(--color-text)', fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}>
+                          <Upload size={14} />
+                          <span>{subiendoChoferIdx === idx ? 'Subiendo...' : ch.foto ? 'Cambiar foto' : 'Subir foto del chofer / auto'}</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            style={{ display: 'none' }}
+                            onChange={(e) => { const f = e.target.files?.[0]; if (f) subirFotoChofer(f, idx); e.target.value = '' }}
+                          />
+                        </label>
+                      </div>
+
+                      <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12.5, fontWeight: 600 }}>
+                        Nombre o unidad
+                        <input
+                          value={ch.nombre}
+                          placeholder="Ej: Chófer 01 — Damaris"
+                          maxLength={80}
+                          onChange={(e) => {
+                            const next = [...cfg.choferes]
+                            next[idx] = { ...next[idx], nombre: e.target.value }
+                            actualizarCfg({ ...cfg, choferes: next })
+                          }}
+                          style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid var(--color-border-strong)', background: 'var(--color-bg)', color: 'var(--color-text)', fontSize: 13.5 }}
+                        />
+                      </label>
+
+                      <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12.5, fontWeight: 600 }}>
+                        Vehículo
+                        <input
+                          value={ch.vehiculo}
+                          placeholder="Ej: Chevrolet Spin blanco · A/C · 4 pasajeros"
+                          maxLength={100}
+                          onChange={(e) => {
+                            const next = [...cfg.choferes]
+                            next[idx] = { ...next[idx], vehiculo: e.target.value }
+                            actualizarCfg({ ...cfg, choferes: next })
+                          }}
+                          style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid var(--color-border-strong)', background: 'var(--color-bg)', color: 'var(--color-text)', fontSize: 13.5 }}
+                        />
+                      </label>
+
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                        <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, fontWeight: 600 }}>
+                          Idiomas / Insignia (opc.)
+                          <input
+                            value={ch.idiomas}
+                            placeholder="Ej: Esp / Port"
+                            maxLength={50}
+                            onChange={(e) => {
+                              const next = [...cfg.choferes]
+                              next[idx] = { ...next[idx], idiomas: e.target.value }
+                              actualizarCfg({ ...cfg, choferes: next })
+                            }}
+                            style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid var(--color-border-strong)', background: 'var(--color-bg)', color: 'var(--color-text)', fontSize: 13 }}
+                          />
+                        </label>
+                        <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, fontWeight: 600 }}>
+                          WhatsApp directo (opc.)
+                          <input
+                            value={ch.whatsapp}
+                            placeholder="Si usa el general, dejá vacío"
+                            maxLength={30}
+                            onChange={(e) => {
+                              const next = [...cfg.choferes]
+                              next[idx] = { ...next[idx], whatsapp: e.target.value }
+                              actualizarCfg({ ...cfg, choferes: next })
+                            }}
+                            style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid var(--color-border-strong)', background: 'var(--color-bg)', color: 'var(--color-text)', fontSize: 13 }}
+                          />
+                        </label>
+                      </div>
+
+                      <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12.5, fontWeight: 600 }}>
+                        Presentación breve
+                        <textarea
+                          rows={2}
+                          value={ch.descripcion}
+                          placeholder="Experiencia, puntualidad, traslados al aeropuerto y frontera..."
+                          maxLength={280}
+                          onChange={(e) => {
+                            const next = [...cfg.choferes]
+                            next[idx] = { ...next[idx], descripcion: e.target.value }
+                            actualizarCfg({ ...cfg, choferes: next })
+                          }}
+                          style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid var(--color-border-strong)', background: 'var(--color-bg)', color: 'var(--color-text)', fontSize: 13, resize: 'vertical' }}
+                        />
+                      </label>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {cfg.choferes.length > 0 && cfg.choferes.length < MAX_CHOFERES_TURISMO && (
+                <div>
+                  <button
+                    type="button"
+                    onClick={agregarChofer}
+                    style={{
+                      display: 'inline-flex', alignItems: 'center', gap: 6,
+                      padding: '8px 14px', borderRadius: 9, border: '1px solid var(--color-border-strong)',
+                      background: 'var(--color-surface-alt)', color: 'var(--color-text)', fontSize: 13, fontWeight: 700, cursor: 'pointer',
+                    }}
+                  >
+                    <Plus size={15} /> Agregar otro chofer
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         <div style={{ display: 'flex', justifyContent: 'flex-end' }}>

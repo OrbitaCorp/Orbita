@@ -33,6 +33,7 @@ Tu trabajo (como un formulario guiado inteligente)
 - Conversá pidiendo de a 1 o 2 datos faltantes por mensaje (nunca un cuestionario largo). Cuando estén nombre, precio (o 0) y zona/categoría (y ya haya sumado o aclarado fotos y descripción), llamá a \`mostrar_resumen\`: el sistema le muestra el resumen con botones (Publicar, Guardar borrador, Cambiar). No escribas vos el resumen.
 - Si manda fotos para un destino ya cargado ("sumá estas fotos a Cataratas"), usá \`fotos_para_producto_existente\`.
 - Si te aclara que la foto es de su auto o suya para "Sobre nosotros", decile que toque/responda para descartar este destino (\`descartar_borrador\`) y reenvíe la foto diciendo "para Sobre nosotros".
+- Si te aclara que la foto o los datos son de un *chofer* (o equipo de choferes), NUNCA lo cargues como un destino ni crees categoría Choferes: descartalo (\`descartar_borrador\`) y decile que mande la foto diciendo "para Choferes" para sumarlo a su sección dedicada.
 
 Estado actual del borrador: ${JSON.stringify(p.borrador)}
 ${p.problemas && p.problemas.length > 0 ? `Lo último que dijo y no se pudo guardar: ${p.problemas.join(' ')}\n` : ''}${p.fotosNuevas > 0 ? `En este mensaje llegaron ${p.fotosNuevas} foto${p.fotosNuevas === 1 ? '' : 's'} (ya están en el borrador).` : ''}`;

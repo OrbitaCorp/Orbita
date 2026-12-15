@@ -17,6 +17,7 @@ import { UpdateProductTool, AdjustPricesTool, SetDiscountStatusTool, DeleteProdu
 import {
   ActualizarSobreNosotrosTurismoTool,
   CambiarPlantillaTurismoTool,
+  GestionarChoferesTurismoTool,
   ListarTestimoniosTool,
   ModerarTestimonioTool,
 } from './definitions/turismo.tools';
@@ -96,6 +97,7 @@ describe('Orbi — catálogo completo de tools', () => {
     registry.register(new UpdateShippingTool(stub));
     registry.register(new CambiarPlantillaTurismoTool(stub));
     registry.register(new ActualizarSobreNosotrosTurismoTool(stub));
+    registry.register(new GestionarChoferesTurismoTool(stub));
     registry.register(new ListarTestimoniosTool(stub));
     registry.register(new ModerarTestimonioTool(stub, prismaFalso));
     registry.register(new GetSalesReportTool(stub));
@@ -120,7 +122,7 @@ describe('Orbi — catálogo completo de tools', () => {
     'listOrders', 'getOrderDetail', 'updateOrderStatus',
     'listCustomers', 'getCustomerDetail',
     'updateBusinessInfo', 'updatePaymentMethods', 'updateShipping',
-    'cambiarPlantillaTurismo', 'actualizarSobreNosotrosTurismo', 'listarTestimonios', 'moderarTestimonio',
+    'cambiarPlantillaTurismo', 'actualizarSobreNosotrosTurismo', 'gestionarChoferesTurismo', 'listarTestimonios', 'moderarTestimonio',
     'getSalesReport', 'getProductReport', 'getCustomerReport',
     'leerTemaDelManual', 'estadoPrimerosPasos', 'accesoDelEquipo', 'getResumenDelPeriodo', 'getVistasDeProductos',
   ];
@@ -250,7 +252,7 @@ describe('Orbi — catálogo completo de tools', () => {
     'createProduct', 'createCategory', 'createDiscount', 'createCoupon', 'updateOrderStatus',
     'updateBusinessInfo', 'updatePaymentMethods', 'updateShipping',
     'updateProduct', 'adjustPrices', 'setDiscountStatus', 'deleteProduct', 'deleteProductPhoto', 'updatePromo', 'deletePromo',
-    'cambiarPlantillaTurismo', 'actualizarSobreNosotrosTurismo', 'moderarTestimonio',
+    'cambiarPlantillaTurismo', 'actualizarSobreNosotrosTurismo', 'gestionarChoferesTurismo', 'moderarTestimonio',
   ];
 
   it('invariante 1: todo permiso que pide una tool existe en el catálogo real', () => {
@@ -349,6 +351,7 @@ describe('Orbi — catálogo completo de tools', () => {
       getVistasDeProductos: ['reports.view'],
       cambiarPlantillaTurismo: ['config.edit'],
       actualizarSobreNosotrosTurismo: ['config.edit'],
+      gestionarChoferesTurismo: ['config.edit'],
       listarTestimonios: ['catalog.view'],
       moderarTestimonio: ['config.edit'],
     };
@@ -446,7 +449,7 @@ describe('Orbi — catálogo completo de tools', () => {
       'createProduct', 'createCategory', 'createDiscount', 'createCoupon', 'updateOrderStatus',
       'updateBusinessInfo', 'updatePaymentMethods', 'updateShipping',
       'updateProduct', 'adjustPrices', 'setDiscountStatus', 'deleteProduct', 'deleteProductPhoto', 'updatePromo', 'deletePromo',
-      'cambiarPlantillaTurismo', 'actualizarSobreNosotrosTurismo', 'moderarTestimonio',
+      'cambiarPlantillaTurismo', 'actualizarSobreNosotrosTurismo', 'gestionarChoferesTurismo', 'moderarTestimonio',
     ])('%s', async (nombre) => {
       const tool = (registry as any).tools.get(nombre);
       expect(tool.requiresConfirmation).toBe(true);

@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import {
   ActualizarSobreNosotrosTurismoTool,
   CambiarPlantillaTurismoTool,
+  GestionarChoferesTurismoTool,
   ListarTestimoniosTool,
   ModerarTestimonioTool,
 } from '../../src/orbi/tools/definitions/turismo.tools';
@@ -10,8 +11,11 @@ import { contextoTurismoWhatsapp } from '../../src/orbi/whatsapp/orbi-para-el-du
 import { aplicarCambios, borradorVacio, resumenDelBorrador } from '../../src/whatsapp/whatsapp-dueno-borrador';
 import {
   WhatsappAsistenteDelDuenoService,
+  esCambioDeFotoEnBorrador,
+  esFotoParaChofer,
   esFotoParaSobreNosotros,
   esPedidoDeCarga,
+  ultimoMensajePidioFotoChofer,
   ultimoMensajePidioFotoSobreNosotros,
 } from '../../src/whatsapp/whatsapp-dueno-asistente';
 import { MENSAJE_DERIVADO_A_HUMANO } from '../../src/whatsapp/whatsapp-dueno-feedback';
@@ -579,5 +583,188 @@ describe('Orbi Turismo (tools + WhatsApp dueño)', () => {
     expect(whatsapp.responderAlNumero.mock.calls[0][2]).not.toMatch(/Configuraci[oó]n|Soporte|admin/i);
     expect(orbi.turno).not.toHaveBeenCalled();
     expect(llm.streamChat).not.toHaveBeenCalled();
+  });
+
+  it('GestionarChoferesTurismoTool valida, describe cada campo y llama a BusinessesService', async () => {
+    const bizService = {
+      gestionarTurismoChoferes: jest.fn().mockResolvedValue({
+        activo: true,
+        total: 1,
+        choferes: [{ id: 'c1', nombre: 'Chófer 01 — Damaris' }],
+      }),
+    };
+    const tool = new GestionarChoferesTurismoTool(bizService as never);
+
+    expect((await tool.validarArgs({ accion: 'agregar' })).ok).toBe(false);
+    expect((await tool.validarArgs({ accion: 'agregar', nombre: 'Chófer 01', foto: 'invalida' })).ok).toBe(false);
+    expect(
+      (await tool.validarArgs({
+        accion: 'agregar',
+        nombre: 'Chófer 01 — Damaris',
+        vehiculo: 'Chevrolet Spin',
+        foto: 'https://almacen.test/spin.jpg',
+      })).ok,
+    ).toBe(true);
+
+    const desc = tool.describirAccion({
+      accion: 'agregar',
+      nombre: 'Chófer 01 — Damaris',
+      vehiculo: 'Chevrolet Spin',
+      foto: 'https://almacen.test/spin.jpg',
+    });
+    expect(desc).toContain('Agregar chofer');
+    expect(desc).toContain('Chófer 01 — Damaris');
+    expect(desc).toContain('Chevrolet Spin');
+    expect(desc).toContain('https://almacen.test/spin.jpg');
+
+    const res = await tool.execute(
+      { accion: 'agregar', nombre: 'Chófer 01 — Damaris', vehiculo: 'Chevrolet Spin', foto: 'https://almacen.test/spin.jpg' },
+      ctx,
+    );
+    expect(res.success).toBe(true);
+    expect(bizService.gestionarTurismoChoferes).toHaveBeenCalledWith('biz-turismo', {
+      accion: 'agregar',
+      nombre: 'Chófer 01 — Damaris',
+      vehiculo: 'Chevrolet Spin',
+      foto: 'https://almacen.test/spin.jpg',
+    });
+  });
+
+  it('detecta fotos de Choferes y nunca las mezcla con Sobre nosotros ni destinos', () => {
+    expect(esFotoParaChofer('Chófer 01')).toBe(true);
+    expect(esFotoParaChofer('esta es la foto del chofer Damaris')).toBe(true);
+    expect(esFotoParaChofer('foto del chofer para sobre nosotros')).toBe(false);
+    expect(esFotoParaChofer('Cataratas del Iguazú')).toBe(false);
+
+    expect(ultimoMensajePidioFotoChofer('¿Querés activar la sección de Choferes? Mandame una foto y el nombre.')).toBe(true);
+    expect(ultimoMensajePidioFotoChofer('Mandame una foto para Sobre nosotros')).toBe(false);
+    expect(esCambioDeFotoEnBorrador('otra foto para Ciudad del Este')).toBe(true);
+    expect(esCambioDeFotoEnBorrador('Aeropuerto Foz')).toBe(false);
+  });
+
+  it('no mezcla fotos viejas: "Chófer 01" va a Choferes y un destino nuevo con caption distinto reinicia el borrador anterior', async () => {
+    let seq = 0;
+    const mensajes: any[] = [];
+    const borradorParaguay: any = {
+      ...borradorVacio(),
+      nombre: 'Ciudad del Este, Paraguay',
+      precio: 0,
+      categoria: { id: 'cat-py', nombre: 'Paraguay' },
+      fotos: [
+        { url: 'https://almacen.test/puente-amistad.jpg' },
+        { url: 'https://almacen.test/shopping-py.jpg' },
+      ],
+      fase: 'CONFIRMANDO',
+      actualizadoEn: new Date().toISOString(),
+    };
+    const numero: any = {
+      id: 'n1',
+      businessId: 'biz-turismo',
+      waId: '5493757367481',
+      nombre: 'Damaris',
+      lastInboundAt: new Date(),
+      lastReplyAt: null,
+      borrador: borradorParaguay,
+      borradorAt: new Date(),
+      createdBy: 'mem-1',
+      importacion: null,
+      importacionAt: null,
+    };
+    const prisma: any = {
+      whatsappOwnerMessage: {
+        findUnique: jest.fn().mockResolvedValue(null),
+        create: jest.fn().mockImplementation(async ({ data }: any) => {
+          const fila = { id: `m${++seq}`, createdAt: new Date(), procesadoAt: null, opcionId: null, ...data, adjuntos: data.adjuntos ?? null };
+          mensajes.push(fila);
+          return fila;
+        }),
+        findFirst: jest.fn().mockImplementation(async ({ where }: any) => (
+          where.createdAt
+            ? mensajes.find((m) => m.direction === where.direction && m.createdAt > where.createdAt.gt)
+            : mensajes.filter((m) => m.direction === where.direction).at(-1)
+        ) ?? null),
+        findMany: jest.fn().mockImplementation(async ({ where }: any) =>
+          where.procesadoAt === null ? mensajes.filter((m) => m.direction === 'IN' && !m.procesadoAt) : [...mensajes].reverse(),
+        ),
+        updateMany: jest.fn().mockImplementation(async ({ where, data }: any) => {
+          mensajes.filter((m) => where.id.in.includes(m.id)).forEach((m) => Object.assign(m, data));
+          if (data.borrador) numero.borrador = data.borrador;
+          return { count: 1 };
+        }),
+      },
+      whatsappOwnerNumber: {
+        findFirst: jest.fn().mockImplementation(async () => ({ ...numero })),
+        updateMany: jest.fn().mockImplementation(async ({ data }: any) => {
+          if ('borrador' in data) numero.borrador = data.borrador?.fase ? data.borrador : null;
+          return { count: 1 };
+        }),
+      },
+      whatsappBotConfig: { findUnique: jest.fn().mockResolvedValue({ topeCreditos: null }) },
+      whatsappBotTurn: { create: jest.fn().mockResolvedValue({}) },
+      business: { findFirst: jest.fn().mockResolvedValue({ name: 'Destino Iguazú', subdomain: 'destino-iguazu', industry: 'turismo' }) },
+      category: { findMany: jest.fn().mockResolvedValue([{ name: 'Aeropuertos' }]) },
+    };
+    const whatsapp: any = {
+      guardarFotoDelDueno: jest.fn().mockImplementation(async (_c: string, mId: string) => `https://almacen.test/${mId}.jpg`),
+      responderAlNumero: jest.fn().mockResolvedValue('wamid.out'),
+      enviarInteractivoAlNumero: jest.fn().mockResolvedValue('wamid.btn'),
+      mostrarEscribiendo: jest.fn().mockResolvedValue(undefined),
+    };
+    const orbi: any = {
+      turno: jest.fn().mockResolvedValue({ texto: 'Sumo a Chófer 01 a tu sección de Choferes.', propuestas: [] }),
+    };
+    const llm: any = {
+      streamChat: jest.fn().mockImplementation(async function* () {
+        yield { type: 'text', chunk: '¿En qué zona va Aeropuerto Foz?' };
+        yield { type: 'usage', usage: { model: 'gemini-3-flash', promptTokens: 100, completionTokens: 20, provider: 'gemini' } };
+        yield { type: 'done' };
+      }),
+    };
+    const svc = new WhatsappAsistenteDelDuenoService(
+      prisma,
+      { get: (k: string) => (k === 'WHATSAPP_DUENO_ESPERA_MS' ? '0' : undefined) } as never,
+      whatsapp,
+      { registrarRespuesta: jest.fn().mockResolvedValue(undefined) } as never,
+      { tienePack: jest.fn().mockResolvedValue(true), cupo: jest.fn().mockResolvedValue({ usados: 0, limite: 2000 }) } as never,
+      { esVidriera: jest.fn().mockResolvedValue(true), esTurismo: jest.fn().mockResolvedValue(true), cargarCategorias: jest.fn().mockResolvedValue([]) } as never,
+      llm,
+      undefined,
+      orbi,
+      undefined,
+    );
+
+    const num = { id: 'n1', waId: '5493757367481', nombre: 'Damaris', lastInboundAt: new Date(), lastReplyAt: null };
+    await svc.atender([
+      { businessId: 'biz-turismo', canalId: 'biz-turismo', numero: num, messageId: 'w.chofer', tipo: 'image', mediaId: 'spin', texto: 'Chófer 01' },
+    ]);
+
+    expect(orbi.turno).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mensaje: expect.stringContaining('sección Choferes: https://almacen.test/spin.jpg'),
+      }),
+    );
+    expect(llm.streamChat).not.toHaveBeenCalled();
+
+    // Si en vez de chofer manda un destino distinto estando Paraguay abierto en CONFIRMANDO, arranca limpio sin las 2 fotos viejas.
+    await svc.atender([
+      { businessId: 'biz-turismo', canalId: 'biz-turismo', numero: num, messageId: 'w.foz', tipo: 'image', mediaId: 'foz', texto: 'Aeropuerto Foz' },
+    ]);
+    expect(numero.borrador.fotos).toEqual([{ url: 'https://almacen.test/foz.jpg', leyenda: 'Aeropuerto Foz' }]);
+  });
+
+  it('contextoTurismoWhatsapp incluye estado e instrucciones de la sección opcional Choferes', () => {
+    const prompt = contextoTurismoWhatsapp({
+      subdomain: 'destino-iguazu',
+      emailDuena: 'damariscura005@gmail.com',
+      destinosCount: 3,
+      tieneHistoriaPropia: true,
+      tieneFotoSobreNosotros: true,
+      choferesActivo: false,
+      choferesCount: 0,
+      choferesNombres: [],
+    });
+    expect(prompt).toContain('gestionarChoferesTurismo');
+    expect(prompt).toContain('Sección opcional "Choferes"');
+    expect(prompt).toContain('desactivada');
   });
 });

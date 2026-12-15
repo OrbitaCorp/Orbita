@@ -229,6 +229,18 @@ export const DESTINOS_EJEMPLO_MISIONES: Producto[] = [
 
 // ─── Contenido editable de Turismo (vive en homeTemplateData.secciones) ─────
 
+export const MAX_CHOFERES_TURISMO = 12
+
+export interface ChoferTurismo {
+  id: string
+  nombre: string
+  vehiculo: string
+  descripcion: string
+  foto: string
+  whatsapp: string
+  idiomas: string
+}
+
 export interface ConfigTurismo {
   heroEtiqueta: string
   heroTitulo: string
@@ -243,6 +255,10 @@ export interface ConfigTurismo {
   sobreImagen: string
   experienciaBadge: string
   diferenciales: { titulo: string; texto: string }[]
+  mostrarChoferes: boolean
+  choferesTitulo: string
+  choferesSubtitulo: string
+  choferes: ChoferTurismo[]
 }
 
 export const DIFERENCIALES_DEFAULT: { titulo: string; texto: string }[] = [
@@ -258,6 +274,7 @@ export function leerConfigTurismo(config?: StorefrontConfigResponse | null): Con
   const sobreSec = sec.turismoSobreMi ?? {}
   const cotSec = sec.turismoCotizador ?? {}
   const difSec = sec.turismoDiferenciales ?? {}
+  const choferesSec = sec.turismoChoferes ?? {}
 
   const primerSlide = (config?.appearance?.heroSlides ?? [])[0]
   const nombre = config?.appearance?.storeName || config?.business?.name || 'Traslados y Turismo'
@@ -267,6 +284,24 @@ export function leerConfigTurismo(config?: StorefrontConfigResponse | null): Con
     titulo: (difSec[`t${i}`] ?? '').trim() || DIFERENCIALES_DEFAULT[i].titulo,
     texto: (difSec[`d${i}`] ?? '').trim() || DIFERENCIALES_DEFAULT[i].texto,
   }))
+
+  const choferes: ChoferTurismo[] = []
+  for (let i = 0; i < MAX_CHOFERES_TURISMO; i++) {
+    const ch = sec[`turismoChofer_${i}`]
+    if (!ch || typeof ch !== 'object') continue
+    const nombreCh = (ch.nombre ?? '').trim()
+    const fotoCh = (ch.foto ?? '').trim()
+    if (!nombreCh && !fotoCh) continue
+    choferes.push({
+      id: (ch.id ?? '').trim() || `chofer-${i + 1}`,
+      nombre: nombreCh,
+      vehiculo: (ch.vehiculo ?? '').trim(),
+      descripcion: (ch.descripcion ?? '').trim(),
+      foto: fotoCh,
+      whatsapp: (ch.whatsapp ?? '').trim(),
+      idiomas: (ch.idiomas ?? '').trim(),
+    })
+  }
 
   return {
     heroEtiqueta: (heroSec.etiqueta ?? '').trim() || 'Traslados seguros y a medida',
@@ -288,6 +323,12 @@ export function leerConfigTurismo(config?: StorefrontConfigResponse | null): Con
     sobreImagen: (sobreSec.imagen ?? '').trim() || '',
     experienciaBadge: (sobreSec.badge ?? '').trim() || 'Atención personalizada',
     diferenciales,
+    mostrarChoferes: choferesSec.activo === 'true',
+    choferesTitulo: (choferesSec.titulo ?? '').trim() || 'Nuestro equipo de choferes',
+    choferesSubtitulo:
+      (choferesSec.subtitulo ?? '').trim() ||
+      'Conocé a quienes te acompañan en cada traslado, con vehículos cómodos y atención directa.',
+    choferes,
   }
 }
 
@@ -300,8 +341,27 @@ export function serializarConfigTurismo(
     dif[`t${i}`] = d.titulo.trim()
     dif[`d${i}`] = d.texto.trim()
   })
+  const baseLimpias: Record<string, Record<string, string>> = {}
+  for (const [k, v] of Object.entries(actual ?? {})) {
+    if (!/^turismoChofer_\d+$/.test(k)) baseLimpias[k] = v
+  }
+  const lista = cfg.choferes
+    .slice(0, MAX_CHOFERES_TURISMO)
+    .filter((c) => c.nombre.trim() || c.foto.trim())
+  const choferesMap: Record<string, Record<string, string>> = {}
+  lista.forEach((c, i) => {
+    choferesMap[`turismoChofer_${i}`] = {
+      id: (c.id || `chofer-${i + 1}`).trim(),
+      nombre: c.nombre.trim(),
+      vehiculo: c.vehiculo.trim(),
+      descripcion: c.descripcion.trim(),
+      foto: c.foto.trim(),
+      whatsapp: c.whatsapp.trim(),
+      idiomas: c.idiomas.trim(),
+    }
+  })
   return {
-    ...(actual ?? {}),
+    ...baseLimpias,
     turismoHero: {
       etiqueta: cfg.heroEtiqueta.trim(),
       titulo: cfg.heroTitulo.trim(),
@@ -321,6 +381,13 @@ export function serializarConfigTurismo(
       badge: cfg.experienciaBadge.trim(),
     },
     turismoDiferenciales: dif,
+    turismoChoferes: {
+      activo: cfg.mostrarChoferes ? 'true' : 'false',
+      titulo: cfg.choferesTitulo.trim(),
+      subtitulo: cfg.choferesSubtitulo.trim(),
+      cantidad: String(lista.length),
+    },
+    ...choferesMap,
   }
 }
 
@@ -370,4 +437,9 @@ export function mensajeWhatsappCotizador(datos: {
   if (datos.pasajeros?.trim()) lineas.push(`• Pasajeros: ${datos.pasajeros.trim()}`)
   if (datos.notas?.trim()) lineas.push(`• Detalle: ${datos.notas.trim()}`)
   return lineas.join('\n')
+}
+
+export function mensajeWhatsappChofer(nombreChofer: string, vehiculo?: string): string {
+  const veh = vehiculo?.trim() ? ` (${vehiculo.trim()})` : ''
+  return `¡Hola! Quiero consultar disponibilidad para un traslado con *${nombreChofer.trim()}*${veh}.`
 }

@@ -19,7 +19,7 @@ import { armarPlantilla, filasDePendiente } from '../products/importacion/tabla-
 import { metricasDeUsos, pareceListaDeProductos } from './whatsapp-dueno-lectura-ia';
 import type { LlmUsage } from '../orbi/llm/llm-adapter.interface';
 import {
-  ID_CAMBIAR, ID_COMO_BORRADOR, ID_FOTOS_NO, ID_FOTOS_OK, ID_PUBLICAR, MAX_FOTOS_POR_WHATSAPP, autoAsignarFotos, borradorVacio, borradorVigente, esConfirmacion, faltantes, resumenDelBorrador,
+  ID_CAMBIAR, ID_COMO_BORRADOR, ID_FOTOS_NO, ID_FOTOS_OK, ID_PUBLICAR, MAX_FOTOS_POR_WHATSAPP, autoAsignarFotos, borradorVacio, borradorVigente, esConfirmacion, faltantes, normal, resumenDelBorrador,
   type BorradorProducto,
 } from './whatsapp-dueno-borrador';
 import { HerramientasDelDueno } from './whatsapp-dueno-tools';
@@ -100,6 +100,15 @@ const tieneContenido = (b: BorradorProducto) =>
 /** "Cargar producto", "subir un destino nuevo", "quiero agregar un traslado"…: va al armado con fotos, no a Orbi del panel. */
 export const esPedidoDeCarga = (t: string): boolean =>
   /\b(carg\w*|sub\w*|agreg\w*|crea\w*|publica\w*|nuevo)\b[^.?!\n]{0,25}\b(productos?|destinos?|traslados?|excursi[oó]n(?:es)?|tours?|paseos?)\b/i.test(t) && !/\b(import|excel|planilla|varios|muchos|masiv)/i.test(t);
+
+export const esFotoParaChofer = (t: string): boolean =>
+  /\b(ch[oó]fer(?:es)?|conductor(?:es|a)?|mi\s+flota|flota\s+de\s+autos|equipo\s+de\s+choferes)\b/i.test(t) && !/\bsobre\s+nosotros\b/i.test(t);
+
+export const ultimoMensajePidioFotoChofer = (t: string | null | undefined): boolean =>
+  !!t && /\bch[oó]fer(?:es)?\b/i.test(t) && /\b(foto|imagen|auto|veh[ií]culo|sumar|agregar|cargar)\b/i.test(t) && !/\bsobre\s+nosotros\b/i.test(t);
+
+export const esCambioDeFotoEnBorrador = (t: string): boolean =>
+  /\b(otra\s+foto|m[aá]s\s+fotos?|sum[aá]|agreg[aá]|cambi[aá]|reemplaz[aá]|principal|portada|esta\s+tambi[eé]n|del\s+mismo|este\s+mismo)\b/i.test(t);
 
 export const esFotoParaSobreNosotros = (t: string): boolean =>
   /\b(sobre\s+nosotros|sobre\s+m[ií]|mi\s+foto|foto\s+m[ií]a|foto\s+(de\s+m[ií]|del\s+auto|de\s+mi\s+auto|del\s+veh[ií]culo|de\s+mi\s+veh[ií]culo|del\s+chofer|de\s+la\s+chofer|del\s+taxi|de\s+mi\s+taxi|de\s+presentaci[oó]n|de\s+perfil)|mi\s+(auto|veh[ií]culo|taxi|camioneta|historia|presentaci[oó]n))\b/i.test(t);
@@ -350,20 +359,26 @@ export class WhatsappAsistenteDelDuenoService {
     if (urlsFotos.length > 0 && this.orbi) {
       const bizRubro = await this.prisma.business.findFirst({ where: { id: businessId }, select: { industry: true } });
       if ((bizRubro?.industry ?? '').toLowerCase() === 'turismo') {
-        let esSobreNosotros = esFotoParaSobreNosotros(textoJunto);
-        if (!esSobreNosotros && !(borradorActivo && tieneContenido(borradorActivo))) {
+        let esChofer = esFotoParaChofer(textoJunto);
+        let esSobreNosotros = !esChofer && esFotoParaSobreNosotros(textoJunto);
+        if (!esChofer && !esSobreNosotros && !(borradorActivo && tieneContenido(borradorActivo))) {
           const ultimoSaliente = await this.prisma.whatsappOwnerMessage.findFirst({
             where: { businessId, ownerNumberId: actual.id, direction: 'OUT' },
             orderBy: { createdAt: 'desc' },
             select: { texto: true, createdAt: true },
           });
-          if (
-            ultimoSaliente &&
-            Date.now() - ultimoSaliente.createdAt.getTime() <= VIGENCIA_DEL_RESUMEN_MS &&
-            ultimoMensajePidioFotoSobreNosotros(ultimoSaliente.texto)
-          ) {
-            esSobreNosotros = true;
+          if (ultimoSaliente && Date.now() - ultimoSaliente.createdAt.getTime() <= VIGENCIA_DEL_RESUMEN_MS) {
+            if (ultimoMensajePidioFotoChofer(ultimoSaliente.texto)) esChofer = true;
+            else if (ultimoMensajePidioFotoSobreNosotros(ultimoSaliente.texto)) esSobreNosotros = true;
           }
+        }
+        if (esChofer) {
+          const notaFotos = urlsFotos
+            .map((u, i) => `[Foto ${urlsFotos.length > 1 ? `${i + 1} ` : ''}adjunta subida por la dueña para la sección Choferes: ${u}]`)
+            .join('\n');
+          const mensajeParaOrbi = [textoJunto, notaFotos].filter(Boolean).join('\n');
+          await this.gestionar(c, entrantes, mensajeParaOrbi);
+          return;
         }
         if (esSobreNosotros) {
           const notaFotos = urlsFotos
@@ -709,6 +724,14 @@ export class WhatsappAsistenteDelDuenoService {
     const vidriera = await this.productos.esVidriera(businessId);
     const esTurismo = (negocio.industry ?? '').toLowerCase() === 'turismo';
     let borrador = borradorVigente(actual.borrador) ?? borradorVacio();
+
+    // Si en Turismo quedó un borrador ya confirmado de otro destino y manda una foto nueva con título distinto, arrancamos limpio para no mezclar fotos.
+    if (esTurismo && borrador.fase === 'CONFIRMANDO' && borrador.nombre && !borrador.destino) {
+      const captionFoto = entrantes.find((e) => fotosDe(e.adjuntos).length > 0 && e.texto.trim() !== '')?.texto.trim();
+      if (captionFoto && !esCambioDeFotoEnBorrador(captionFoto) && !normal(captionFoto).includes(normal(borrador.nombre))) {
+        borrador = borradorVacio();
+      }
+    }
 
     // Las fotos que llegaron se suman al borrador (hasta el tope).
     let fotosNuevas = 0;
