@@ -214,7 +214,18 @@ export type IgBotVentas = {
 export type IgBotVentasInput = Omit<IgBotVentas, 'estadoMeta' | 'comentariosRecientes' | 'resumen' | 'prendidoConOtraCuenta' | 'cuentaConectada'>
 
 // Bandeja del WhatsApp de la empresa (WhatsappVentasService.bandeja / charla).
-export type WaCharlaResumen = { waId: string; nombre: string | null; tienda: string | null; ultimo: string; fecha: string; deNosotros: boolean }
+export type WaBotEstado = 'DEFAULT' | 'ON' | 'OFF' | 'PAUSADO' | 'DERIVADO'
+export type WaCharlaResumen = {
+  waId: string
+  nombre: string | null
+  tienda: string | null
+  ultimo: string
+  fecha: string
+  deNosotros: boolean
+  botEstado?: WaBotEstado
+  botMotivo?: string | null
+  esSocio?: boolean
+}
 export type WaMensajeBandeja = {
   id: string
   fecha: string
@@ -234,7 +245,7 @@ export type WaCharlaDelEquipo = {
   id: string
   nombre: string
   telefono: string | null
-  estado: 'DERIVADO' | 'PAUSADO'
+  estado: 'DERIVADO' | 'PAUSADO' | 'OFF'
   motivo: string | null
   desde: string | null
   ultimoMensaje: string | null
@@ -1421,7 +1432,10 @@ export const platformApi = {
   waGuardarBot: (input: WaBotEmpresaInput) => sendJSON<WaBotEmpresa>('/platform/marketing/whatsapp/bot', 'PUT', input),
   // Bandeja del número de la empresa (solo lectura, solo superadmin): charlas, dueños y plantillas que mandó la API.
   waBandeja: () => getJSONConMensaje<{ charlas: WaCharlaResumen[] }>('/platform/marketing/whatsapp/bandeja'),
-  waCharla: (waId: string) => getJSONConMensaje<{ waId: string; mensajes: WaMensajeBandeja[] }>(`/platform/marketing/whatsapp/bandeja/${encodeURIComponent(waId)}`),
+  waCharla: (waId: string) =>
+    getJSONConMensaje<{ waId: string; mensajes: WaMensajeBandeja[]; botEstado?: WaBotEstado; botMotivo?: string | null; esSocio?: boolean }>(`/platform/marketing/whatsapp/bandeja/${encodeURIComponent(waId)}`),
+  waCambiarBotCharla: (waId: string, activo: boolean) =>
+    sendJSON<{ ok: true; waId: string; botEstado: WaBotEstado; botMotivo: string | null }>(`/platform/marketing/whatsapp/bandeja/${encodeURIComponent(waId)}/bot`, 'PUT', { activo }),
   // Aviso único a los dueños ("tu tienda se maneja por WhatsApp"): estado, pedir la plantilla a Meta y enviarlo.
   /** `revisar`: le pregunta a Meta en el momento cómo va el mensaje (si no, lo de la última revisión de cada 5 minutos). */
   waAvisoDuenos: (revisar = false) => getJSONConMensaje<{ plantilla: string | null; motivo: string | null; destinatarios: number; yaEnviados: number; ejemplo: string }>(`/platform/marketing/whatsapp/aviso-duenos${revisar ? '?revisar=1' : ''}`),

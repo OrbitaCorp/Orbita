@@ -142,6 +142,17 @@ export function esBotonDelAviso(m: Pick<WaMessage, 'type' | 'text' | 'button'>):
   return t === BOTON_AVISO_QUE_PUEDO_HACER.toLowerCase();
 }
 
+/** Las formas en que Meta puede mandar un mismo celular argentino (con o sin el 9 tras el 54). */
+export function variantesWaId(waIdCrudo: string): string[] {
+  const wa = waIdCrudo.replace(/\D/g, '');
+  if (!wa) return [];
+  const arCon9 = /^549(\d{10})$/.exec(wa);
+  if (arCon9) return [wa, `54${arCon9[1]}`];
+  const arSin9 = /^54(\d{10})$/.exec(wa);
+  if (arSin9) return [wa, `549${arSin9[1]}`];
+  return [wa];
+}
+
 /** "Hola", "buenas tardes", "qué tal": un saludo sin pedido, que no hace falta pasarle al asistente. */
 export function esSoloSaludo(m: Pick<WaMessage, 'type' | 'text'>): boolean {
   if (m.type !== 'text') return false;
@@ -230,9 +241,12 @@ export class WhatsappService {
         }
         // Lo que el dueño escribe desde el celular (coexistencia).
         if (campo === 'smb_message_echoes') {
-          for (const e of change.value.message_echoes ?? []) {
+          const ecos = change.value.message_echoes ?? [];
+          const contactoFallback = change.value.contacts?.[0]?.wa_id;
+          if (ecos.length > 0) this.logger.log(`Eco del celular recibido (${ecos.length}) para negocio ${conexion.businessId}`);
+          for (const e of ecos) {
             try {
-              await this.guardarEco(conexion.businessId, e);
+              await this.guardarEco(conexion.businessId, e, contactoFallback);
             } catch (err) {
               this.logger.error(`No se pudo guardar el mensaje del celular ${e.id}: ${describeError(err)}`);
             }
@@ -329,6 +343,9 @@ export class WhatsappService {
       );
       return true;
     }
+    // Si alguien del equipo intervino esta charla desde el celular o pausó la IA, Orbi no contesta ni vincula solo el
+    // número: el mensaje entra al hilo común (Conversation) para que siga la persona.
+    if (await this.ruteo?.estaEnManosDelEquipo(canalId, m.from)) return false;
     let tiendas = await this.duenos.enTiendas(m.from);
     if (tiendas.length === 0) {
       // ¿Es el celular que el dueño cargó al crear su tienda? Entonces se lo reconoce solo, sin código. Los socios de
@@ -449,7 +466,7 @@ export class WhatsappService {
    * Un mensaje que el dueño escribió desde la app WhatsApp Business (o la edita o la borra): queda en el hilo del
    * cliente como mensaje del negocio. No marca la charla como sin leer: lo escribió el propio negocio.
    */
-  private async guardarEco(businessId: string, e: WaEco): Promise<void> {
+  private async guardarEco(businessId: string, e: WaEco, contactoFallback?: string): Promise<void> {
     // Editar o borrar un mensaje que ya está guardado (siempre de ESTE negocio).
     if (e.type === 'edit' || e.type === 'revoke') {
       const original = e.type === 'edit' ? e.edit?.original_message_id : e.revoke?.original_message_id;
@@ -463,19 +480,22 @@ export class WhatsappService {
       return;
     }
 
-    const textoBase = this.textoDe({ id: e.id, from: e.to, type: e.type, text: e.text, image: e.image, video: e.video, document: e.document });
+    const destinatario = (e.to || contactoFallback || '').replace(/\D/g, '');
+    if (!destinatario) return;
+    const textoBase = this.textoDe({ id: e.id, from: destinatario, type: e.type, text: e.text, image: e.image, video: e.video, document: e.document });
     if (!textoBase) return;
     if (await this.prisma.message.findUnique({ where: { externalId: e.id }, select: { id: true } })) return;
     const adjuntos = await this.adjuntosDe(businessId, e.type, e.image);
     const texto = this.textoConAdjuntos(adjuntos, e.image, textoBase);
 
-    const customerId = await this.resolverCliente(businessId, e.to);
+    const customerId = await this.resolverCliente(businessId, destinatario);
     if (!customerId) return;
     const conv =
       (await this.prisma.conversation.findFirst({ where: { businessId, customerId }, select: { id: true } })) ??
       (await this.prisma.conversation.create({ data: { businessId, customerId, isUnread: false }, select: { id: true } }));
 
-    const creado = e.timestamp ? new Date(Number(e.timestamp) * 1000) : new Date();
+    const ts = e.timestamp ? Number(e.timestamp) : NaN;
+    const creado = Number.isFinite(ts) && ts > 0 ? new Date(ts > 1e12 ? ts : ts * 1000) : new Date();
     await this.prisma.$transaction([
       this.prisma.message.create({
         data: {
@@ -544,18 +564,23 @@ export class WhatsappService {
   // wa_id. Si ya había un cliente con ese teléfono (compró por la tienda, o
   // está cargado a mano) se lo vincula en vez de duplicarlo — solo si el match
   // es único: ante la duda, un cliente nuevo es mejor que mezclar dos personas. El nuevo es solo el dueño técnico de\r\n  // la charla: va marcado isChatContact y no aparece en Clientes mientras no compre (ver soloClientesReales).
-  private async resolverCliente(businessId: string, waId: string, nombrePerfil?: string): Promise<string | null> {
-    const existente = await this.prisma.customer.findUnique({
-      where: { businessId_whatsappId: { businessId, whatsappId: waId } },
-      select: { id: true, deletedAt: true },
-    });
-    if (existente) {
-      if (existente.deletedAt) {
-        // Cliente eliminado: no se lo resucita (se borraron sus datos a pedido).
-        this.logger.warn(`Mensaje de WhatsApp de un cliente eliminado (negocio ${businessId})`);
-        return null;
+  private async resolverCliente(businessId: string, waIdCrudo: string, nombrePerfil?: string): Promise<string | null> {
+    const variantes = variantesWaId(waIdCrudo);
+    const waId = variantes[0];
+    if (!waId) return null;
+    for (const candidato of variantes) {
+      const existente = await this.prisma.customer.findUnique({
+        where: { businessId_whatsappId: { businessId, whatsappId: candidato } },
+        select: { id: true, deletedAt: true },
+      });
+      if (existente) {
+        if (existente.deletedAt) {
+          // Cliente eliminado: no se lo resucita (se borraron sus datos a pedido).
+          this.logger.warn(`Mensaje de WhatsApp de un cliente eliminado (negocio ${businessId})`);
+          return null;
+        }
+        return existente.id;
       }
-      return existente.id;
     }
 
     const ultimos10 = waId.slice(-10);

@@ -4,7 +4,7 @@ import type { MarketingWhatsappBot } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { MailService } from '../../mail/mail.service';
 import { SubscriptionsService } from '../../subscriptions/subscriptions.service';
-import { WhatsappService } from '../../whatsapp/whatsapp.service';
+import { WhatsappService, variantesWaId } from '../../whatsapp/whatsapp.service';
 import { WhatsappRuteoService, type AtencionDeLaEmpresa } from '../../whatsapp/whatsapp-ruteo.service';
 import { LLM_ADAPTER_BOT, type LlmAdapter, type LlmMessage } from '../../orbi/llm/llm-adapter.interface';
 import { vueltaDeTools } from '../../orbi/turno/vuelta';
@@ -13,7 +13,7 @@ import { dormir, partirEnBloques, pausaDeEscritura } from '../../orbi/atencion/b
 import { describeError } from '../../common/utils/describe-error.util';
 import { escaparHtml } from '../../common/utils/html';
 import {
-  BIENVENIDA, GRACIAS_AL_DERIVAR, MENU, OFRECE_DEMO, OPCION, PLAZO_DERIVADO_MS, SALUDO, vuelveTrasElEquipo, TITULO_OPCION, ULTIMOS_DEL_BOT_AL_DERIVAR, derivacionDe, textosAlDerivar,
+  BIENVENIDA, GRACIAS_AL_DERIVAR, MENU, OFRECE_DEMO, OPCION, PLAZO_DERIVADO_MS, PLAZO_EQUIPO_MS, SALUDO, vuelveTrasElEquipo, TITULO_OPCION, ULTIMOS_DEL_BOT_AL_DERIVAR, derivacionDe, textosAlDerivar,
   enlacesDe, esPedidoDeInfo, esSaludo, esSi, promptDeVentas, respuestaDe, type Opcion, type Precios,
 } from '../instagram-ventas/contenido';
 import { MOTIVO_AL_DERIVAR, MOTIVO_ESCRIBIO_EL_EQUIPO, MOTIVO_PIDIO_PERSONA, opcionDe } from '../instagram-ventas/instagram-ventas.service';
@@ -53,8 +53,18 @@ const VUELTAS_MAX_SOCIOS = 6;
 const ESPERA_IA_MS = 20_000;
 const ESPERA_SOCIOS_MS = 50_000;
 const DIA_MS = 86_400_000;
+export const MOTIVO_PAUSA_MANUAL = 'Pausada manualmente desde el panel.';
 
-/** Una charla en la lista de la bandeja: el número, quién es (si se sabe) y el último mensaje. */
+export type BotEstadoCharla = 'DEFAULT' | 'ON' | 'OFF' | 'PAUSADO' | 'DERIVADO';
+
+/** Clave para unificar un mismo celular argentino en la bandeja (con o sin el 9 tras el 54). */
+function claveNumero(waId: string): string {
+  const d = soloDigitos(waId);
+  const ar = /^549?(\d{10})$/.exec(d);
+  return ar ? `549${ar[1]}` : d;
+}
+
+/** Una charla en la lista de la bandeja: el número, quién es (si se sabe), estado de la IA y el último mensaje. */
 export interface ResumenDeCharla {
   waId: string;
   nombre: string | null;
@@ -63,6 +73,9 @@ export interface ResumenDeCharla {
   ultimo: string;
   fecha: string;
   deNosotros: boolean;
+  botEstado: BotEstadoCharla;
+  botMotivo: string | null;
+  esSocio: boolean;
 }
 
 export interface MensajeDeBandeja {
@@ -307,7 +320,7 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     const desde = new Date(Date.now() - 7 * DIA_MS);
     const [charlas, respuestas] = await Promise.all([
       this.prisma.conversation.findMany({
-        where: { businessId, ...sinSocios, botEstado: { in: ['DERIVADO', 'PAUSADO'] }, messages: { some: { channel: 'WHATSAPP' } } },
+        where: { businessId, ...sinSocios, botEstado: { in: ['DERIVADO', 'PAUSADO', 'OFF'] }, messages: { some: { channel: 'WHATSAPP' } } },
         orderBy: { botCambiadoAt: 'desc' },
         take: 30,
         select: {
@@ -335,7 +348,7 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
         id: c.id,
         nombre: c.customer.firstName,
         telefono: c.customer.whatsappId,
-        estado: c.botEstado as 'DERIVADO' | 'PAUSADO',
+        estado: c.botEstado as 'DERIVADO' | 'PAUSADO' | 'OFF',
         motivo: c.botMotivo,
         desde: c.botCambiadoAt,
         ultimoMensaje: c.messages[0]?.text.slice(0, 200) ?? null,
@@ -480,15 +493,23 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
   async bandeja(): Promise<{ charlas: ResumenDeCharla[] }> {
     const businessId = await this.negocioId();
     if (!businessId) return { charlas: [] };
-    const [convs, deDuenos, plantillas] = await Promise.all([
+    const [cfg, convs, pausadas, deDuenos, plantillas] = await Promise.all([
+      this.leer(businessId),
       this.prisma.conversation.findMany({
         where: { businessId, customer: { whatsappId: { not: null } }, messages: { some: { channel: 'WHATSAPP' } } },
         orderBy: { updatedAt: 'desc' },
         take: 80,
         select: {
+          botEstado: true, botMotivo: true,
           customer: { select: { firstName: true, lastName: true, whatsappId: true } },
           messages: { where: { channel: 'WHATSAPP' }, orderBy: { createdAt: 'desc' }, take: 1, select: { text: true, createdAt: true, sender: true } },
         },
+      }),
+      this.prisma.conversation.findMany({
+        where: { businessId, botEstado: { in: ['PAUSADO', 'DERIVADO', 'OFF'] }, customer: { whatsappId: { not: null } } },
+        orderBy: { updatedAt: 'desc' },
+        take: 200,
+        select: { botEstado: true, botMotivo: true, customer: { select: { whatsappId: true } } },
       }),
       this.prisma.whatsappOwnerMessage.findMany({
         where: { canalId: businessId },
@@ -503,12 +524,29 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
         select: { waId: true, plantilla: true, texto: true, estado: true, createdAt: true },
       }),
     ]);
+    const estadoPorClave = new Map<string, { botEstado: BotEstadoCharla; botMotivo: string | null }>();
+    for (const p of pausadas) {
+      const clave = claveNumero(p.customer.whatsappId ?? '');
+      if (clave && !estadoPorClave.has(clave)) {
+        estadoPorClave.set(clave, { botEstado: p.botEstado as BotEstadoCharla, botMotivo: p.botMotivo });
+      }
+    }
     const porNumero = new Map<string, ResumenDeCharla>();
-    const sumar = (r: ResumenDeCharla) => {
-      const ya = porNumero.get(r.waId);
-      if (!ya) return void porNumero.set(r.waId, r);
+    const sumar = (r: Omit<ResumenDeCharla, 'botEstado' | 'botMotivo' | 'esSocio'> & Partial<Pick<ResumenDeCharla, 'botEstado' | 'botMotivo'>>) => {
+      const clave = claveNumero(r.waId);
+      if (!clave) return;
+      const pausa = estadoPorClave.get(clave);
+      const botEstado = pausa?.botEstado ?? r.botEstado ?? 'DEFAULT';
+      const botMotivo = pausa?.botMotivo ?? r.botMotivo ?? null;
+      const esSocio = !!cfg && !!this.esSocio(cfg, r.waId);
+      const ya = porNumero.get(clave);
+      if (!ya) return void porNumero.set(clave, { ...r, botEstado, botMotivo, esSocio });
       if (!ya.nombre && r.nombre) ya.nombre = r.nombre;
       if (r.tienda && !ya.tienda) ya.tienda = r.tienda;
+      if (ya.botEstado === 'DEFAULT' && botEstado !== 'DEFAULT') {
+        ya.botEstado = botEstado;
+        ya.botMotivo = botMotivo;
+      }
       if (new Date(r.fecha) > new Date(ya.fecha)) Object.assign(ya, { fecha: r.fecha, ultimo: r.ultimo, deNosotros: r.deNosotros });
     };
     for (const c of convs) {
@@ -516,7 +554,10 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
       const waId = soloDigitos(c.customer.whatsappId ?? '');
       if (!m || !waId) continue;
       const nombre = [c.customer.firstName, c.customer.lastName].filter(Boolean).join(' ').trim() || null;
-      sumar({ waId, nombre, tienda: null, ultimo: m.text, fecha: m.createdAt.toISOString(), deNosotros: m.sender !== 'CUSTOMER' });
+      sumar({
+        waId, nombre, tienda: null, ultimo: m.text, fecha: m.createdAt.toISOString(), deNosotros: m.sender !== 'CUSTOMER',
+        botEstado: c.botEstado as BotEstadoCharla, botMotivo: c.botMotivo,
+      });
     }
     for (const m of deDuenos) {
       sumar({ waId: m.numero.waId, nombre: m.numero.nombre, tienda: m.business.name, ultimo: m.texto, fecha: m.createdAt.toISOString(), deNosotros: m.direction === 'OUT' });
@@ -528,25 +569,32 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     return { charlas: charlas.map((c) => ({ ...c, ultimo: c.ultimo.slice(0, 140) })) };
   }
 
-  async charla(waIdCrudo: string): Promise<{ waId: string; mensajes: MensajeDeBandeja[] }> {
-    const waId = soloDigitos(waIdCrudo);
+  async charla(waIdCrudo: string): Promise<{ waId: string; mensajes: MensajeDeBandeja[]; botEstado: BotEstadoCharla; botMotivo: string | null; esSocio: boolean }> {
+    const variantes = variantesWaId(waIdCrudo);
+    const waId = variantes[0] ?? '';
     const businessId = await this.negocioId();
-    if (!businessId || waId.length < 8) return { waId, mensajes: [] };
-    const [deChat, deDuenos, plantillas] = await Promise.all([
+    if (!businessId || waId.length < 8) return { waId, mensajes: [], botEstado: 'DEFAULT', botMotivo: null, esSocio: false };
+    const [cfg, conv, deChat, deDuenos, plantillas] = await Promise.all([
+      this.leer(businessId),
+      this.prisma.conversation.findFirst({
+        where: { businessId, customer: { whatsappId: { in: variantes } } },
+        orderBy: { updatedAt: 'desc' },
+        select: { botEstado: true, botMotivo: true },
+      }),
       this.prisma.message.findMany({
-        where: { channel: 'WHATSAPP', conversation: { businessId, customer: { whatsappId: waId } } },
+        where: { channel: 'WHATSAPP', conversation: { businessId, customer: { whatsappId: { in: variantes } } } },
         orderBy: { createdAt: 'desc' },
         take: 200,
         select: { id: true, text: true, sender: true, createdAt: true, deliveryStatus: true, viaOrbi: true },
       }),
       this.prisma.whatsappOwnerMessage.findMany({
-        where: { canalId: businessId, numero: { waId } },
+        where: { canalId: businessId, numero: { waId: { in: variantes } } },
         orderBy: { createdAt: 'desc' },
         take: 200,
         select: { id: true, texto: true, direction: true, createdAt: true, business: { select: { name: true } } },
       }),
       this.prisma.whatsappPlantillaEnviada.findMany({
-        where: { businessId, waId },
+        where: { businessId, waId: { in: variantes } },
         orderBy: { createdAt: 'desc' },
         take: 100,
         select: { id: true, plantilla: true, texto: true, estado: true, error: true, createdAt: true },
@@ -557,7 +605,47 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
       ...deDuenos.map((m) => ({ id: m.id, fecha: m.createdAt.toISOString(), deNosotros: m.direction === 'OUT', texto: m.texto, origen: 'dueno' as const, tienda: m.business.name, porOrbi: m.direction === 'OUT' })),
       ...plantillas.map((p) => ({ id: p.id, fecha: p.createdAt.toISOString(), deNosotros: true, texto: p.texto, origen: 'plantilla' as const, plantilla: p.plantilla, estado: p.estado, error: p.error })),
     ].sort((x, y) => x.fecha.localeCompare(y.fecha));
-    return { waId, mensajes: mensajes.slice(-300) };
+    return {
+      waId,
+      mensajes: mensajes.slice(-300),
+      botEstado: (conv?.botEstado ?? 'DEFAULT') as BotEstadoCharla,
+      botMotivo: conv?.botMotivo ?? null,
+      esSocio: !!cfg && !!this.esSocio(cfg, waId),
+    };
+  }
+
+  /** Pausar (OFF) o volver a activar (DEFAULT) a Orbi en un chat puntual de la bandeja, por número. */
+  async cambiarBotDeCharla(waIdCrudo: string, activo: boolean): Promise<{ ok: true; waId: string; botEstado: BotEstadoCharla; botMotivo: string | null }> {
+    const businessId = await this.negocioId();
+    if (!businessId) throw new UnprocessableEntityException('No se encontró el negocio de la empresa');
+    const variantes = variantesWaId(waIdCrudo);
+    const waId = variantes[0] ?? '';
+    if (waId.length < 8) throw new UnprocessableEntityException('El número no es válido');
+    const ahora = new Date();
+    if (activo) {
+      await this.prisma.conversation.updateMany({
+        where: { businessId, customer: { whatsappId: { in: variantes } } },
+        data: { botEstado: 'DEFAULT', botMotivo: null, botCambiadoAt: ahora },
+      });
+      return { ok: true, waId, botEstado: 'DEFAULT', botMotivo: null };
+    }
+    const cfg = await this.leer(businessId);
+    if (cfg && this.esSocio(cfg, waId)) {
+      throw new UnprocessableEntityException('Este número está en la lista de socios. Para que no le conteste, quitalo de Socios.');
+    }
+    const r = await this.prisma.conversation.updateMany({
+      where: { businessId, customer: { whatsappId: { in: variantes } } },
+      data: { botEstado: 'OFF', botMotivo: MOTIVO_PAUSA_MANUAL, botCambiadoAt: ahora },
+    });
+    if (r.count === 0) {
+      const cliente =
+        (await this.prisma.customer.findFirst({ where: { businessId, whatsappId: { in: variantes }, deletedAt: null }, select: { id: true } })) ??
+        (await this.prisma.customer.create({ data: { businessId, firstName: `+${waId}`, phone: `+${waId}`, whatsappId: waId, isChatContact: true }, select: { id: true } }));
+      await this.prisma.conversation.create({
+        data: { businessId, customerId: cliente.id, isUnread: false, botEstado: 'OFF', botMotivo: MOTIVO_PAUSA_MANUAL, botCambiadoAt: ahora },
+      });
+    }
+    return { ok: true, waId, botEstado: 'OFF', botMotivo: MOTIVO_PAUSA_MANUAL };
   }
 
   async reactivar(conversationId: string) {
@@ -571,15 +659,73 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
   }
 
   async pausarPorPersona(businessId: string, conversationId: string): Promise<void> {
+    if ((await this.negocioId()) !== businessId) return;
     const cfg = await this.leer(businessId);
-    if (!cfg?.activo || (await this.negocioId()) !== businessId) return;
-    // Con un socio no hay nada que pausar: no es una charla de ventas.
+    // Con un socio no hay nada que pausar: no es una charla de clientes ni de dueños.
     const conv = await this.prisma.conversation.findFirst({ where: { id: conversationId, businessId }, select: { customer: { select: { whatsappId: true } } } });
-    if (conv?.customer.whatsappId && this.esSocio(cfg, conv.customer.whatsappId)) return;
+    if (cfg && conv?.customer.whatsappId && this.esSocio(cfg, conv.customer.whatsappId)) return;
     await this.prisma.conversation.updateMany({
-      where: { id: conversationId, businessId, botEstado: { in: ['DEFAULT', 'ON'] } },
+      where: { id: conversationId, businessId, botEstado: { not: 'OFF' } },
       data: { botEstado: 'PAUSADO', botMotivo: MOTIVO_ESCRIBIO_EL_EQUIPO, botCambiadoAt: new Date() },
     });
+  }
+
+  /**
+   * ¿Una persona del equipo intervino esta charla (escribió desde el celular o pausó la IA)?
+   * Se consulta también antes de pasarle un mensaje al asistente del dueño, para que Orbi no se meta cuando el equipo le
+   * escribió a un dueño desde la app del celular.
+   */
+  async estaEnManosDelEquipo(businessId: string, waId: string): Promise<boolean> {
+    if ((await this.negocioId()) !== businessId) return false;
+    const variantes = variantesWaId(waId);
+    if (variantes.length === 0) return false;
+    const conv = await this.prisma.conversation.findFirst({
+      where: { businessId, customer: { whatsappId: { in: variantes } } },
+      orderBy: { updatedAt: 'desc' },
+      select: { id: true, botEstado: true, botCambiadoAt: true },
+    });
+    if (!conv) return false;
+    if (conv.botEstado === 'OFF') return true;
+    const ultimo = await this.ultimoDelNegocioPorId(businessId, conv.id);
+    if (conv.botEstado === 'PAUSADO' || conv.botEstado === 'DERIVADO') {
+      if (this.debeRetomarTrasEquipo(conv, ultimo)) {
+        await this.prisma.conversation.updateMany({
+          where: { id: conv.id, businessId, botEstado: conv.botEstado },
+          data: { botEstado: 'DEFAULT', botMotivo: null, botCambiadoAt: new Date() },
+        });
+        return false;
+      }
+      return true;
+    }
+    if (conv.botEstado === 'DEFAULT' && this.hayMensajeHumanoReciente(conv, ultimo)) {
+      await this.prisma.conversation.updateMany({
+        where: { id: conv.id, businessId, botEstado: 'DEFAULT' },
+        data: { botEstado: 'PAUSADO', botMotivo: MOTIVO_ESCRIBIO_EL_EQUIPO, botCambiadoAt: new Date() },
+      });
+      return true;
+    }
+    return false;
+  }
+
+  private debeRetomarTrasEquipo(
+    conv: { botEstado: string; botCambiadoAt?: Date | null },
+    ultimo: { viaOrbi: boolean; createdAt: Date } | null,
+    ahora = Date.now(),
+  ): boolean {
+    if (conv.botEstado !== 'PAUSADO' && conv.botEstado !== 'DERIVADO') return false;
+    if (!vuelveTrasElEquipo(ultimo, ahora)) return false;
+    return !conv.botCambiadoAt || ahora - new Date(conv.botCambiadoAt).getTime() >= PLAZO_EQUIPO_MS;
+  }
+
+  private hayMensajeHumanoReciente(
+    conv: { botCambiadoAt?: Date | null },
+    ultimo: { viaOrbi: boolean; createdAt: Date } | null,
+    ahora = Date.now(),
+  ): boolean {
+    if (!ultimo || ultimo.viaOrbi) return false;
+    // Si alguien reactivó a Orbi manualmente después de ese mensaje humano, manda la reactivación.
+    if (conv.botCambiadoAt && new Date(ultimo.createdAt).getTime() <= new Date(conv.botCambiadoAt).getTime()) return false;
+    return !vuelveTrasElEquipo(ultimo, ahora);
   }
 
   // ── Mensajes ──────────────────────────────────────────────────────────────
@@ -601,23 +747,31 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
   // ── Clientes: lo mismo que el bot de ventas de Instagram ──────────────────
 
   private async atenderCliente(m: MensajeEntrante, cfg: MarketingWhatsappBot): Promise<void> {
-    const conv = await this.prisma.conversation.findFirst({ where: { id: m.conversationId, businessId: m.businessId }, select: { botEstado: true } });
+    const conv = await this.prisma.conversation.findFirst({ where: { id: m.conversationId, businessId: m.businessId }, select: { botEstado: true, botCambiadoAt: true } });
     if (!conv) return;
     // Los botones del aviso de "terminaron tus días gratis" se contestan siempre: aunque la charla la tenga el equipo o
     // se haya apagado el alta, quien toca "Quiero pagar" tiene que recibir el link.
     if (this.alta && m.texto && esBotonDePago(m.texto) && (await this.alta.atenderPago(m, this.canalDeAlta(cfg)))) return;
+    if (conv.botEstado === 'OFF') return;
     // El equipo ya la atendió y la persona vuelve a escribir mucho después: es otra consulta y la toma el bot.
-    // Lo último nuestro se lee una sola vez y lo usa también atenderDerivada.
-    const ultimo = conv.botEstado === 'DERIVADO' || conv.botEstado === 'PAUSADO' ? await this.ultimoDelNegocio(m) : null;
-    if (vuelveTrasElEquipo(ultimo)) {
+    // Lo último nuestro se lee una sola vez y sirve también para detectar mensajes humanos recientes aunque botEstado siga en DEFAULT.
+    const ultimo = await this.ultimoDelNegocio(m);
+    if (this.debeRetomarTrasEquipo(conv, ultimo)) {
       await this.prisma.conversation.updateMany({
         where: { id: m.conversationId, businessId: m.businessId, botEstado: conv.botEstado },
         data: { botEstado: 'DEFAULT', botMotivo: null, botCambiadoAt: new Date() },
       });
       conv.botEstado = 'DEFAULT';
     }
+    if (conv.botEstado === 'DEFAULT' && this.hayMensajeHumanoReciente(conv, ultimo)) {
+      await this.prisma.conversation.updateMany({
+        where: { id: m.conversationId, businessId: m.businessId, botEstado: 'DEFAULT' },
+        data: { botEstado: 'PAUSADO', botMotivo: MOTIVO_ESCRIBIO_EL_EQUIPO, botCambiadoAt: new Date() },
+      });
+      return;
+    }
     if (conv.botEstado === 'DERIVADO' && !(await this.atenderDerivada(m, cfg, ultimo))) return;
-    if (conv.botEstado === 'PAUSADO' || conv.botEstado === 'OFF') return;
+    if (conv.botEstado === 'PAUSADO') return;
 
     // Crear la tienda por WhatsApp: si está prendido, el alta atiende primero (botones del alta, un alta en curso o el
     // pedido del link del panel) y el menú suma "Crear mi tienda".
@@ -680,8 +834,12 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
   }
 
   private ultimoDelNegocio(m: MensajeEntrante) {
+    return this.ultimoDelNegocioPorId(m.businessId, m.conversationId);
+  }
+
+  private ultimoDelNegocioPorId(businessId: string, conversationId: string) {
     return this.prisma.message.findFirst({
-      where: { conversationId: m.conversationId, conversation: { businessId: m.businessId }, sender: 'STORE' },
+      where: { conversationId, conversation: { businessId }, sender: 'STORE' },
       orderBy: { createdAt: 'desc' },
       select: { viaOrbi: true, text: true, createdAt: true },
     });

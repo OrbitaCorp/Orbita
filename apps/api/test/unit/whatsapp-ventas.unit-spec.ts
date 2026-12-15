@@ -224,15 +224,82 @@ describe('Orbi en el WhatsApp de la empresa: clientes', () => {
     expect(propuesta.whatsapp.enviarTexto.mock.calls.map((c: unknown[]) => c[3])).toEqual(textosAlDerivar('PROPUESTA', null));
   });
 
-  it('cuando escribe el equipo desde el celular se calla en esa charla, pero no en la de un socio', async () => {
-    const { svc, prisma } = armar();
+  it('cuando escribe el equipo desde el celular se calla en esa charla (aunque activo esté apagado), pero no en la de un socio', async () => {
+    const { svc, prisma } = armar({ cfg: { activo: false, duenosActivo: true } });
     await svc.pausarPorPersona(NEGOCIO, 'conv-1');
-    expect(prisma.conversation.updateMany.mock.calls[0][0].data).toMatchObject({ botEstado: 'PAUSADO', botMotivo: MOTIVO_ESCRIBIO_EL_EQUIPO });
+    expect(prisma.conversation.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'conv-1', businessId: NEGOCIO, botEstado: { not: 'OFF' } },
+      data: expect.objectContaining({ botEstado: 'PAUSADO', botMotivo: MOTIVO_ESCRIBIO_EL_EQUIPO }),
+    }));
 
     const conSocio = armar();
     conSocio.prisma.conversation.findFirst.mockResolvedValue({ botEstado: 'DEFAULT', customer: { whatsappId: SOCIO } });
     await conSocio.svc.pausarPorPersona(NEGOCIO, 'conv-1');
     expect(conSocio.prisma.conversation.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('si hay un mensaje humano reciente y botEstado quedó en DEFAULT, se calla y pausa; si el equipo reactivó la IA después, vuelve a contestar', async () => {
+    const hace1h = new Date(Date.now() - 3_600_000);
+    const hace5min = new Date(Date.now() - 300_000);
+    const bloqueada = armar({ botEstado: 'DEFAULT' });
+    bloqueada.prisma.message.findFirst.mockResolvedValue({ viaOrbi: false, text: 'Hola, te escribe Mateo', createdAt: hace1h });
+    await bloqueada.svc.atender([mensaje({ texto: 'Hola Mateo, todo bien!' })]);
+    expect(bloqueada.whatsapp.enviarTexto).not.toHaveBeenCalled();
+    expect(estadoNuevo(bloqueada.prisma)).toBe('PAUSADO');
+
+    // Si alguien reactivó la IA manualmente después de ese mensaje humano (botCambiadoAt > createdAt), contesta.
+    const reactivada = armar({ botEstado: 'DEFAULT' });
+    reactivada.prisma.conversation.findFirst.mockResolvedValue({ botEstado: 'DEFAULT', botCambiadoAt: hace5min, customer: { whatsappId: CLIENTE } });
+    reactivada.prisma.message.findFirst.mockResolvedValue({ viaOrbi: false, text: 'Hola, te escribe Mateo', createdAt: hace1h });
+    await reactivada.svc.atender([mensaje({ texto: 'Hola' })]);
+    expect(reactivada.whatsapp.enviarTexto).toHaveBeenCalled();
+  });
+
+  it('una charla pausada manualmente (OFF) no se reactiva sola después de 12 h', async () => {
+    const hace20h = new Date(Date.now() - 20 * 3_600_000);
+    const apagada = armar({ botEstado: 'OFF' });
+    apagada.prisma.message.findFirst.mockResolvedValue({ viaOrbi: false, text: 'Te respondo luego', createdAt: hace20h });
+    await apagada.svc.atender([mensaje({ texto: 'Hola' })]);
+    expect(apagada.whatsapp.enviarTexto).not.toHaveBeenCalled();
+    expect(await apagada.svc.estaEnManosDelEquipo(NEGOCIO, CLIENTE)).toBe(true);
+  });
+
+  it('estaEnManosDelEquipo detecta pausas de clientes/dueños y libera cuando pasan 12 h o se reactiva', async () => {
+    const hace2h = new Date(Date.now() - 2 * 3_600_000);
+    const hace15h = new Date(Date.now() - 15 * 3_600_000);
+
+    const pausada = armar({ botEstado: 'PAUSADO' });
+    pausada.prisma.conversation.findFirst.mockResolvedValue({ id: 'conv-1', botEstado: 'PAUSADO', botCambiadoAt: hace2h });
+    pausada.prisma.message.findFirst.mockResolvedValue({ viaOrbi: false, text: 'Hola', createdAt: hace2h });
+    expect(await pausada.svc.estaEnManosDelEquipo(NEGOCIO, CLIENTE)).toBe(true);
+
+    const vencida = armar({ botEstado: 'PAUSADO' });
+    vencida.prisma.conversation.findFirst.mockResolvedValue({ id: 'conv-1', botEstado: 'PAUSADO', botCambiadoAt: hace15h });
+    vencida.prisma.message.findFirst.mockResolvedValue({ viaOrbi: false, text: 'Hola', createdAt: hace15h });
+    expect(await vencida.svc.estaEnManosDelEquipo(NEGOCIO, CLIENTE)).toBe(false);
+    expect(estadoNuevo(vencida.prisma)).toBe('DEFAULT');
+  });
+
+  it('cambiarBotDeCharla pausa (creando la charla si no existía, ej. un dueño) y vuelve a activar por número', async () => {
+    const { svc, prisma } = armar();
+    const crearConv = jest.fn().mockResolvedValue({ id: 'conv-nueva' });
+    const crearCliente = jest.fn().mockResolvedValue({ id: 'cli-nuevo' });
+    Object.assign(prisma.conversation, { create: crearConv });
+    Object.assign(prisma.customer, { create: crearCliente });
+    prisma.conversation.updateMany.mockResolvedValueOnce({ count: 0 });
+    prisma.customer.findFirst.mockResolvedValueOnce(null);
+
+    const pausada = await svc.cambiarBotDeCharla(CLIENTE, false);
+    expect(pausada).toMatchObject({ ok: true, waId: CLIENTE, botEstado: 'OFF' });
+    expect(crearConv).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ businessId: NEGOCIO, botEstado: 'OFF' }),
+    }));
+
+    const activada = await svc.cambiarBotDeCharla(CLIENTE, true);
+    expect(activada).toMatchObject({ ok: true, waId: CLIENTE, botEstado: 'DEFAULT', botMotivo: null });
+    expect(prisma.conversation.updateMany).toHaveBeenLastCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ botEstado: 'DEFAULT', botMotivo: null }),
+    }));
   });
 });
 

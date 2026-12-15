@@ -13,6 +13,8 @@ export interface AtencionDeLaEmpresa {
   atender(mensajes: MensajeEntrante[]): Promise<void>;
   /** Escribió una persona del equipo (desde la app del celular, por coexistencia): el bot se calla en esa charla. */
   pausarPorPersona(businessId: string, conversationId: string): Promise<void>;
+  /** ¿Una persona del equipo está atendiendo este número (o pausó a Orbi)? También frena al asistente del dueño. */
+  estaEnManosDelEquipo?(businessId: string, waId: string): Promise<boolean>;
   /** ¿Este número (el de la empresa) atiende también a los dueños que manejan su tienda por WhatsApp? */
   duenosPorEsteNumero?(businessId: string): Promise<boolean>;
   /**
@@ -103,6 +105,16 @@ export class WhatsappRuteoService {
       await this.alternativa.pausarPorPersona(businessId, conversationId);
     } catch (e) {
       this.logger.warn(`No se pudo pausar a Orbi de la empresa en ${conversationId}: ${describeError(e)}`);
+    }
+  }
+
+  async estaEnManosDelEquipo(businessId: string, waId: string): Promise<boolean> {
+    if (!this.alternativa?.estaEnManosDelEquipo) return false;
+    try {
+      return await this.alternativa.estaEnManosDelEquipo(businessId, waId);
+    } catch (e) {
+      this.logger.warn(`No se pudo saber si el equipo atiende a ${waId.slice(-4)} (${businessId}): ${describeError(e)}`);
+      return false;
     }
   }
 }

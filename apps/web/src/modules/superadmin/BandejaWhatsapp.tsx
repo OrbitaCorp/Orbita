@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
-import { RefreshCw } from 'lucide-react'
-import { platformApi, PlatformApiError, type WaCharlaResumen, type WaMensajeBandeja } from '@/lib/platform/api'
-import { Card, Loader, ErrorBox, btnGhostSm } from './ui'
+import { Bot, PauseCircle, PlayCircle, RefreshCw } from 'lucide-react'
+import { platformApi, PlatformApiError, type WaBotEstado, type WaCharlaResumen, type WaMensajeBandeja } from '@/lib/platform/api'
+import { Card, Chip, Loader, ErrorBox, btnGhostSm, btnPrimary } from './ui'
 
 // Marketing → WhatsApp → Bandeja: todo lo que pasó por el número de la empresa, de solo lectura (pedido de Mateo, 14/12).
 // Con coexistencia, lo que manda la API (los reportes semanales, los avisos, Orbi hablando con los dueños) no aparece en
@@ -22,12 +22,26 @@ function etiquetaPlantilla(nombre?: string): string {
   return NOMBRE_PLANTILLA[nombre] ?? nombre.replace(/_/g, ' ')
 }
 
-export function BandejaWhatsapp() {
+function estaPausada(estado?: WaBotEstado): boolean {
+  return estado === 'PAUSADO' || estado === 'DERIVADO' || estado === 'OFF'
+}
+
+function descripcionEstadoIa(estado: WaBotEstado | undefined, motivo: string | null | undefined): string {
+  if (estado === 'OFF') return motivo || 'IA pausada manualmente. Orbi no contesta hasta que la vuelvas a activar.'
+  if (estado === 'DERIVADO') return motivo || 'Orbi derivó esta charla al equipo.'
+  if (estado === 'PAUSADO') return `${motivo || 'Contestó alguien del equipo.'} Orbi se reactiva solo a las 12 h sin respuesta del equipo, o ahora mismo.`
+  return 'Orbi contesta automáticamente en esta charla.'
+}
+
+export function BandejaWhatsapp({ onCambioBot }: { onCambioBot?: () => void } = {}) {
   const [charlas, setCharlas] = useState<WaCharlaResumen[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [abierta, setAbierta] = useState<string | null>(null)
   const [mensajes, setMensajes] = useState<WaMensajeBandeja[] | null>(null)
+  const [estadoCharla, setEstadoCharla] = useState<{ botEstado: WaBotEstado; botMotivo: string | null; esSocio: boolean } | null>(null)
   const [errorCharla, setErrorCharla] = useState<string | null>(null)
+  const [cambiandoBot, setCambiandoBot] = useState(false)
+  const [errorBot, setErrorBot] = useState<string | null>(null)
 
   const cargar = useCallback(() => {
     setError(null)
@@ -41,13 +55,42 @@ export function BandejaWhatsapp() {
   useEffect(() => {
     if (!abierta) return
     setMensajes(null)
+    setEstadoCharla(null)
     setErrorCharla(null)
+    setErrorBot(null)
     platformApi.waCharla(abierta)
-      .then((r) => setMensajes(r.mensajes))
+      .then((r) => {
+        setMensajes(r.mensajes)
+        setEstadoCharla({
+          botEstado: r.botEstado ?? 'DEFAULT',
+          botMotivo: r.botMotivo ?? null,
+          esSocio: r.esSocio ?? false,
+        })
+      })
       .catch((e) => setErrorCharla(e instanceof PlatformApiError ? e.message : 'No se pudo abrir la charla'))
   }, [abierta])
 
   const seleccionada = charlas?.find((c) => c.waId === abierta) ?? null
+  const botEstadoActual = estadoCharla?.botEstado ?? seleccionada?.botEstado ?? 'DEFAULT'
+  const botMotivoActual = estadoCharla?.botMotivo ?? seleccionada?.botMotivo ?? null
+  const esSocioActual = estadoCharla?.esSocio ?? seleccionada?.esSocio ?? false
+  const pausada = estaPausada(botEstadoActual)
+
+  async function cambiarEstadoIa(activar: boolean) {
+    if (!abierta || cambiandoBot) return
+    setCambiandoBot(true)
+    setErrorBot(null)
+    try {
+      const r = await platformApi.waCambiarBotCharla(abierta, activar)
+      setEstadoCharla((prev) => ({ botEstado: r.botEstado, botMotivo: r.botMotivo, esSocio: prev?.esSocio ?? esSocioActual }))
+      setCharlas((prev) => prev?.map((c) => (c.waId === abierta ? { ...c, botEstado: r.botEstado, botMotivo: r.botMotivo } : c)) ?? prev)
+      onCambioBot?.()
+    } catch (e) {
+      setErrorBot(e instanceof PlatformApiError ? e.message : 'No se pudo cambiar el estado de la IA.')
+    } finally {
+      setCambiandoBot(false)
+    }
+  }
 
   return (
     <Card
@@ -76,7 +119,12 @@ export function BandejaWhatsapp() {
                   <b>{c.nombre || `+${c.waId}`}</b>
                   <span className="bwa-hora">{hora(c.fecha)}</span>
                 </span>
-                {(c.tienda || c.nombre) && <span className="bwa-sub">{c.tienda ? `Dueño de ${c.tienda}` : `+${c.waId}`}</span>}
+                {(c.tienda || c.nombre || (!c.esSocio && estaPausada(c.botEstado))) && (
+                  <span className="bwa-sub-fila">
+                    <span className="bwa-sub">{c.tienda ? `Dueño de ${c.tienda}` : c.nombre ? `+${c.waId}` : ''}</span>
+                    {!c.esSocio && estaPausada(c.botEstado) && <span className="bwa-pausa-tag">IA pausada</span>}
+                  </span>
+                )}
                 <span className="bwa-ultimo">{c.deNosotros ? 'Vos: ' : ''}{c.ultimo || '…'}</span>
               </button>
             ))}
@@ -86,9 +134,33 @@ export function BandejaWhatsapp() {
             {abierta && (
               <>
                 <div className="bwa-cabecera">
-                  <b>{seleccionada?.nombre || `+${abierta}`}</b>
-                  <span>+{abierta}{seleccionada?.tienda ? ` · ${seleccionada.tienda}` : ''}</span>
+                  <div>
+                    <b>{seleccionada?.nombre || `+${abierta}`}</b>
+                    <span>+{abierta}{seleccionada?.tienda ? ` · ${seleccionada.tienda}` : ''}</span>
+                  </div>
+                  {!esSocioActual && (
+                    <Chip text={pausada ? 'IA pausada' : 'IA activa'} tone={pausada ? 'amber' : 'green'} dot />
+                  )}
                 </div>
+                {!esSocioActual && (
+                  <div role="status" className={`bwa-ia-bar${pausada ? ' bwa-ia-bar-pausada' : ''}`}>
+                    <div className="bwa-ia-info">
+                      <Bot size={15} aria-hidden style={{ flexShrink: 0, marginTop: 1 }} />
+                      <span>{descripcionEstadoIa(botEstadoActual, botMotivoActual)}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void cambiarEstadoIa(pausada)}
+                      disabled={cambiandoBot}
+                      className="ds-hover"
+                      style={{ ...(pausada ? btnPrimary : btnGhostSm), height: 34, padding: '0 12px', fontSize: 12.5, display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0, opacity: cambiandoBot ? 0.6 : 1 }}
+                    >
+                      {pausada ? <PlayCircle size={14} aria-hidden /> : <PauseCircle size={14} aria-hidden />}
+                      {cambiandoBot ? (pausada ? 'Activando…' : 'Pausando…') : (pausada ? 'Volver a activar IA' : 'Pausar IA')}
+                    </button>
+                  </div>
+                )}
+                {errorBot && <div role="alert" className="bwa-ia-err">{errorBot}</div>}
                 {errorCharla && <ErrorBox msg={errorCharla} />}
                 {!mensajes && !errorCharla && <Loader />}
                 {mensajes && mensajes.length === 0 && <p className="bwa-vacio">Sin mensajes.</p>}
@@ -124,11 +196,18 @@ const CSS = `
 .bwa-fila { display: flex; justify-content: space-between; gap: 8px; font-size: 13.5px; }
 .bwa-fila b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bwa-hora { font-size: 12px; color: var(--color-muted); white-space: nowrap; }
-.bwa-sub { font-size: 12px; color: var(--color-muted); }
+.bwa-sub-fila { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.bwa-sub { font-size: 12px; color: var(--color-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bwa-pausa-tag { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 99px; background: var(--color-warning-bg); color: var(--chip-warning-fg); white-space: nowrap; flex-shrink: 0; }
 .bwa-ultimo { font-size: 13px; color: var(--color-body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bwa-hilo { padding: 16px; display: flex; flex-direction: column; gap: 8px; max-height: 560px; overflow-y: auto; background: var(--color-surface); }
-.bwa-cabecera { display: flex; flex-direction: column; gap: 2px; padding-bottom: 10px; margin-bottom: 4px; border-bottom: 1px solid var(--color-border); font-size: 13.5px; color: var(--color-text); }
-.bwa-cabecera span { font-size: 12.5px; color: var(--color-muted); }
+.bwa-cabecera { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding-bottom: 10px; margin-bottom: 4px; border-bottom: 1px solid var(--color-border); font-size: 13.5px; color: var(--color-text); }
+.bwa-cabecera > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.bwa-cabecera > div span { font-size: 12.5px; color: var(--color-muted); }
+.bwa-ia-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--color-border); background: var(--color-bg); font-size: 12.5px; color: var(--color-body); line-height: 1.45; }
+.bwa-ia-bar-pausada { background: var(--color-warning-bg); border-color: transparent; color: var(--chip-warning-fg); }
+.bwa-ia-info { display: flex; align-items: flex-start; gap: 7px; min-width: 0; flex: 1 1 220px; }
+.bwa-ia-err { font-size: 12.5px; color: var(--color-error); padding: 2px 4px; }
 .bwa-vacio { margin: auto; font-size: 13px; color: var(--color-muted); }
 .bwa-msj { align-self: flex-start; max-width: 78%; display: flex; flex-direction: column; gap: 3px; padding: 9px 12px; border-radius: 12px; background: var(--color-bg); border: 1px solid var(--color-border); }
 .bwa-nuestro { align-self: flex-end; }
