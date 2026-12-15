@@ -183,7 +183,10 @@ export class CaptacionService {
   /** Se pide una sola vez: si Meta la rechaza no se reintenta sola (hay que cambiar el texto). */
   private async plantilla(businessId: string, definicion: { name: string }): Promise<string> {
     const ya = await this.whatsapp.estadoPlantilla(businessId, definicion.name);
-    return (ya ?? (await this.whatsapp.asegurarPlantilla(businessId, definicion))).estado;
+    if (ya) return ya.estado;
+    const { estado } = await this.whatsapp.asegurarPlantilla(businessId, definicion);
+    this.logger.log(`Captación: plantilla ${definicion.name} pedida a Meta (${estado})`);
+    return estado;
   }
 
   private async enviarPrimero(businessId: string, cfg: MarketingWhatsappBot, lead: Candidato, variante: (typeof VARIANTES)[number], ahora: Date) {
@@ -404,21 +407,6 @@ export class CaptacionService {
       enviadosHoy,
       totales,
     };
-  }
-
-  /** Una persona confirma que las tiendas pendientes dieron permiso, y cómo. Queda con su nombre y la fecha. */
-  async confirmarPermiso(adminId: string, como: string) {
-    const e = await this.empresa();
-    if (!e) throw new UnprocessableEntityException('No se encontró el negocio de la empresa');
-    const texto = como.trim();
-    if (texto.length < 10) throw new UnprocessableEntityException('Contá cómo dieron el permiso (al menos una frase).');
-    const ids = (await this.candidatos(e.businessId, e.cfg)).filter((c) => !c.permisoAt).map((c) => c.id);
-    const admin = await this.prisma.platformAdmin.findUnique({ where: { id: adminId }, select: { name: true } });
-    if (ids.length) {
-      await this.prisma.marketingLead.updateMany({ where: { id: { in: ids } }, data: { permisoAt: new Date(), permisoPor: admin?.name ?? adminId, permisoComo: texto.slice(0, 300) } });
-    }
-    await this.anotarAccion(adminId, e.businessId, 'captacion_permiso', { tiendas: ids.length, como: texto.slice(0, 300) });
-    return this.estado();
   }
 
   async guardar(adminId: string, dto: { activa: boolean; porDia: number }) {

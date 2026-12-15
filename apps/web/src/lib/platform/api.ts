@@ -1443,7 +1443,6 @@ export const platformApi = {
   waAvisoEnviar: () => sendJSON<{ enviados: number; fallaron: number; yaLoTenian: number }>('/platform/marketing/whatsapp/aviso-duenos/enviar', 'POST'),
   waCaptacion: () => getJSONConMensaje<CaptacionEstado | null>('/platform/marketing/whatsapp/captacion'),
   waCaptacionGuardar: (input: { activa: boolean; porDia: number }) => sendJSON<CaptacionEstado | null>('/platform/marketing/whatsapp/captacion', 'PUT', input),
-  waCaptacionPermiso: (como: string) => sendJSON<CaptacionEstado | null>('/platform/marketing/whatsapp/captacion/permiso', 'POST', { como }),
   waReactivarBot: (conversationId: string) => sendJSON<{ ok: true }>(`/platform/marketing/whatsapp/conversations/${conversationId}/bot`, 'POST'),
   waConectar: (input: { code: string; phoneNumberId?: string; wabaId: string; businessId?: string }) =>
     sendJSON<{ connected: true; displayPhone: string | null; suscripta: boolean; coexistencia: boolean }>('/platform/marketing/whatsapp/embedded-signup', 'POST', input),

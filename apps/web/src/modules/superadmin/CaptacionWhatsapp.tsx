@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { platformApi, PlatformApiError, type CaptacionEstado } from '@/lib/platform/api'
-import { Card, ConfirmModal, Loader, ErrorBox, btnGhostSm, btnPrimary, inputStyle } from './ui'
+import { Card, Loader, ErrorBox, btnGhostSm, btnPrimary, inputStyle } from './ui'
 
 // Marketing → WhatsApp → «Captación de tiendas» (docs/marketing/CAPTACION-WHATSAPP.md): las tiendas de la lista de leads que
 // dieron permiso reciben, desde el número de Órbita, un primer mensaje (N por día) y un solo recordatorio. Arranca apagada.
@@ -17,9 +17,7 @@ const ESTADO_PLANTILLA: Record<string, string> = {
 export function CaptacionWhatsapp() {
   const [estado, setEstado] = useState<CaptacionEstado | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [como, setComo] = useState('')
   const [porDia, setPorDia] = useState(10)
-  const [confirmar, setConfirmar] = useState(false)
   const [ocupado, setOcupado] = useState(false)
 
   const aplicar = useCallback((e: CaptacionEstado | null) => {
@@ -45,12 +43,11 @@ export function CaptacionWhatsapp() {
   }
 
   const andando = !!estado?.activa && !estado.pausa
-  const tiendas = (n: number) => `${n} ${n === 1 ? 'tienda' : 'tiendas'}`
   const texto = { fontSize: 13.5, color: 'var(--color-body)', lineHeight: 1.6 } as const
   const suave = { fontSize: 12.5, color: 'var(--color-muted)' } as const
 
   return (
-    <Card title="Captación de tiendas" subtitle="Mensajes diarios a las tiendas de la lista que dieron permiso. Arranca apagada.">
+    <Card title="Captación de tiendas" subtitle="Mensajes diarios a las tiendas de la lista.">
       {!estado && !error && <Loader />}
       {error && <div style={{ marginBottom: 12 }}><ErrorBox msg={error} /></div>}
       {estado && (
@@ -82,18 +79,6 @@ export function CaptacionWhatsapp() {
             </div>
           )}
 
-          {estado.sinPermiso > 0 && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxWidth: 520 }}>
-              <label htmlFor="captacion-permiso" style={texto}>¿Cómo dieron el permiso? Queda guardado con tu nombre y la fecha.</label>
-              <input id="captacion-permiso" value={como} onChange={(e) => setComo(e.target.value)} maxLength={300} style={inputStyle} placeholder="Ej.: nos lo dieron en persona al visitarlos" />
-              <div>
-                <button type="button" className="ds-hover" style={btnGhostSm} disabled={ocupado || como.trim().length < 10} onClick={() => setConfirmar(true)}>
-                  Confirmar permiso de {tiendas(estado.sinPermiso)}
-                </button>
-              </div>
-            </div>
-          )}
-
           <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
             <label htmlFor="captacion-por-dia" style={texto}>Nuevas por tanda</label>
             <input id="captacion-por-dia" type="number" min={1} max={30} value={porDia} onChange={(e) => setPorDia(Math.min(30, Math.max(1, Number(e.target.value) || 1)))} style={{ ...inputStyle, width: 90 }} />
@@ -114,20 +99,6 @@ export function CaptacionWhatsapp() {
               : 'Para prenderla, primero tiene que estar Orbi atendiendo a los clientes en este número.'}
           </div>
         </div>
-      )}
-      {confirmar && estado && (
-        <ConfirmModal
-          title="Confirmar permiso"
-          body={`Vas a dejar asentado que ${tiendas(estado.sinPermiso)} dieron permiso para que Órbita les escriba por WhatsApp. Si alguna no lo dio y denuncia el mensaje, Meta puede limitar el número de la empresa.`}
-          confirmLabel="Sí, dieron permiso"
-          onCancel={() => setConfirmar(false)}
-          onConfirm={async () => {
-            const e = await platformApi.waCaptacionPermiso(como)
-            setConfirmar(false)
-            setComo('')
-            aplicar(e)
-          }}
-        />
       )}
     </Card>
   )

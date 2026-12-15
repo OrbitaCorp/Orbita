@@ -112,7 +112,7 @@ describe('Rol MARKETING — acceso por lista cerrada', () => {
       [PlatformController, 'revenueSeries'], [PlatformController, 'listSubscriptions'], [PlatformController, 'listBusinesses'], [PlatformController, 'getBusiness'], [PlatformController, 'businessSeries'], [PlatformController, 'listOwners'], [PlatformController, 'listAdmins'], [PlatformController, 'listLogs'],
       [CostsController, 'overview'], [InstagramAdminController, 'pedidos'],
       [CorreoPlataformaController, 'crearCasilla'], [CorreoPlataformaController, 'borrarCasilla'],
-      [CaptacionController, 'estado'], [CaptacionController, 'guardar'], [CaptacionController, 'confirmarPermiso'],
+      [CaptacionController, 'estado'], [CaptacionController, 'guardar'],
       [LeadsController, 'listar'], [LeadsController, 'buscarMas'], [LeadsController, 'crear'], [LeadsController, 'actualizar'], [LeadsController, 'eliminar'],
     ];
     for (const [c, m] of cerrado) {

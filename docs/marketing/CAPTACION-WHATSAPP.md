@@ -84,13 +84,15 @@ Meta lo limita, se cae todo eso. Por eso:
 - Se **pausan solos** si 2 de cada 20 piden la baja, o si Meta baja la calidad del número.
 - Un solo recordatorio. Después no se insiste.
 
-## Cómo se prende
+## Permiso y encendido
 
-En Superadmin → Marketing → WhatsApp → «Captación de tiendas» (solo superadmin):
+El permiso de las tiendas que estaban en la lista al 14/12 se cargó una sola vez
+(migración `20261215010000_captacion_permiso_inicial`), y ahí quedó prendida.
+**Las tiendas que se sumen después no tienen permiso y no se les escribe.**
 
-1. La primera vez que se prende, los mensajes se piden a Meta; empiezan a salir cuando figuran «aprobado».
-2. Escribir cómo dieron el permiso y confirmarlo. Queda con tu nombre y la fecha.
-3. Elegir cuántas nuevas por tanda (10) y tocar **Prender**.
+Se apaga, se prende y se cambia cuántas salen por tanda en Superadmin → Marketing → WhatsApp →
+«Captación de tiendas» (solo superadmin). Los mensajes se piden a Meta la primera vez y empiezan a salir
+cuando figuran «aprobado».
 
 Sale de lunes a sábado en dos tandas (9 y 17), un mensaje cada 5 minutos. La variante B («Buen día»)
 sale solo a la mañana. A las 20 llega el resumen por correo.
