@@ -4,6 +4,7 @@ import { NavigationTool } from './definitions/navigation.tool';
 import { LeerTemaDelManualTool } from './definitions/manual.tools';
 import { EstadoPrimerosPasosTool, AccesoDelEquipoTool } from './definitions/estado.tools';
 import { GetResumenDelPeriodoTool } from './definitions/periodo.tools';
+import { GetVistasDeProductosTool } from './definitions/vistas.tools';
 import { ListProductsTool, CreateProductTool, GenerateDescriptionTool } from './definitions/product.tools';
 import { ListCategoriesTool, CreateCategoryTool } from './definitions/category.tools';
 import { ListDiscountsTool, CreateDiscountTool, CreateCouponTool, ListCouponsTool, UpdatePromoTool, DeletePromoTool } from './definitions/discount.tools';
@@ -84,6 +85,7 @@ describe('Orbi — catálogo completo de tools', () => {
     registry.register(new GetProductReportTool(stub));
     registry.register(new GetCustomerReportTool(stub));
     registry.register(new GetResumenDelPeriodoTool(stub));
+    registry.register(new GetVistasDeProductosTool(stub));
     registry.register(new EstadoPrimerosPasosTool(stub, stub));
     registry.register(new AccesoDelEquipoTool(stub));
     registry.register(new SuggestBusinessNameTool(stub, stub));
@@ -102,7 +104,7 @@ describe('Orbi — catálogo completo de tools', () => {
     'listCustomers', 'getCustomerDetail',
     'updateBusinessInfo', 'updatePaymentMethods', 'updateShipping',
     'getSalesReport', 'getProductReport', 'getCustomerReport',
-    'leerTemaDelManual', 'estadoPrimerosPasos', 'accesoDelEquipo', 'getResumenDelPeriodo',
+    'leerTemaDelManual', 'estadoPrimerosPasos', 'accesoDelEquipo', 'getResumenDelPeriodo', 'getVistasDeProductos',
   ];
   // Todas las tools del wizard están limitadas por paso (`steps`), así que
   // pedirlas sin stepName devuelve una lista vacía — no el catálogo. 'tu-negocio'
@@ -223,7 +225,7 @@ describe('Orbi — catálogo completo de tools', () => {
     'listOrders', 'getOrderDetail',
     'listCustomers', 'getCustomerDetail',
     'getSalesReport', 'getProductReport', 'getCustomerReport',
-    'leerTemaDelManual', 'estadoPrimerosPasos', 'accesoDelEquipo', 'getResumenDelPeriodo',
+    'leerTemaDelManual', 'estadoPrimerosPasos', 'accesoDelEquipo', 'getResumenDelPeriodo', 'getVistasDeProductos',
   ];
   const ESCRIBEN = [
     'createProduct', 'createCategory', 'createDiscount', 'createCoupon', 'updateOrderStatus',
@@ -324,6 +326,7 @@ describe('Orbi — catálogo completo de tools', () => {
       estadoPrimerosPasos: ['reports.dashboard'],
       accesoDelEquipo: ['config.team.view'],
       getResumenDelPeriodo: ['reports.dashboard'],
+      getVistasDeProductos: ['reports.view'],
     };
     for (const [nombre, permisos] of Object.entries(esperado)) {
       const tool = (registry as any).tools.get(nombre);

@@ -22,6 +22,7 @@ import { ListCustomersTool, GetCustomerDetailTool } from './tools/definitions/cu
 import { UpdateBusinessInfoTool, UpdatePaymentMethodsTool, UpdateShippingTool } from './tools/definitions/config.tools';
 import { GetSalesReportTool, GetProductReportTool, GetCustomerReportTool } from './tools/definitions/report.tools';
 import { GetResumenDelPeriodoTool } from './tools/definitions/periodo.tools';
+import { GetVistasDeProductosTool } from './tools/definitions/vistas.tools';
 import { SuggestBusinessNameTool, SuggestDescriptionTool, SuggestSubdomainTool, SelectWizardOptionTool, FillWizardFieldTool } from './tools/definitions/wizard.tools';
 import { ProductsModule } from '../products/products.module';
 import { PreciosLoteService } from '../products/precios-lote.service';
@@ -150,6 +151,7 @@ export class OrbiModule {
     this.toolRegistry.register(new GetProductReportTool(this.reportsService));
     this.toolRegistry.register(new GetCustomerReportTool(this.reportsService));
     this.toolRegistry.register(new GetResumenDelPeriodoTool(this.reportsService));
+    this.toolRegistry.register(new GetVistasDeProductosTool(this.prisma));
 
     // El estado real del negocio para las dudas del manual (fase 6).
     this.toolRegistry.register(new EstadoPrimerosPasosTool(this.businessesService, this.prisma));

@@ -669,6 +669,10 @@ const FABRICAS: Record<string, (f: Fakes) => OrbiTool | undefined> = {
     const C = claseDeTool('periodo.tools', 'GetResumenDelPeriodoTool');
     return C ? new C(f.reports as never, (() => f.ahora) as never) : undefined;
   },
+  GetVistasDeProductosTool: (f) => {
+    const C = claseDeTool('vistas.tools', 'GetVistasDeProductosTool');
+    return C ? new C(f.prisma as never, (() => f.ahora) as never) : undefined;
+  },
   // Las de editar lo que existe (tienda por WhatsApp, 2026-12-09). Las evals validan y arman la tarjeta, nunca
   // ejecutan: los servicios que escriben fallan si se los llama.
   UpdateProductTool: (f) => {
