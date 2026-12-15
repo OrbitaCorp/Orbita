@@ -80,9 +80,9 @@ const esTerminarRonda = (t: string): boolean => /^\s*(terminar|termin[eé]|listo
 const tieneContenido = (b: BorradorProducto) =>
   b.fotos.length > 0 || b.nombre !== undefined || b.precio !== undefined || b.categoria !== undefined || b.stock !== undefined || b.descripcion !== undefined || b.porPedido !== undefined || b.variantes !== undefined || b.caracteristicas !== undefined;
 
-/** "Cargar producto", "subir un producto nuevo", "quiero agregar un producto"…: va al armado con fotos, no a Orbi del panel. */
+/** "Cargar producto", "subir un destino nuevo", "quiero agregar un traslado"…: va al armado con fotos, no a Orbi del panel. */
 export const esPedidoDeCarga = (t: string): boolean =>
-  /\b(carg\w*|sub\w*|agreg\w*|crea\w*|publica\w*|nuevo)\b[^.?!\n]{0,25}\bproductos?\b/i.test(t) && !/\b(import|excel|planilla|varios|muchos|masiv)/i.test(t);
+  /\b(carg\w*|sub\w*|agreg\w*|crea\w*|publica\w*|nuevo)\b[^.?!\n]{0,25}\b(productos?|destinos?|traslados?|excursi[oó]n(?:es)?|tours?|paseos?)\b/i.test(t) && !/\b(import|excel|planilla|varios|muchos|masiv)/i.test(t);
 
 export const esCambiarDeTienda = (t: string): boolean => /\b(cambiar|otra|elegir|cambi[aá])\b\s*(de\s+)?(la\s+)?tienda\b/i.test(t);
 
@@ -229,8 +229,11 @@ export class WhatsappAsistenteDelDuenoService {
     }
     const conFotos = entrantes.some((e) => fotosDe(e.adjuntos).length > 0);
     if (!conFotos && esPedidoDePlantilla(textoJunto)) {
-      await this.enviarPlantilla(c);
-      return;
+      const bizRubro = await this.prisma.business.findFirst({ where: { id: businessId }, select: { industry: true } });
+      if ((bizRubro?.industry ?? '').toLowerCase() !== 'turismo') {
+        await this.enviarPlantilla(c);
+        return;
+      }
     }
     // Una lista escrita (bloc de notas, un mensaje largo): con un producto a medio armar, solo si es claramente una lista.
     const borradorEnCurso = borradorVigente(actual.borrador);
@@ -574,9 +577,10 @@ export class WhatsappAsistenteDelDuenoService {
       return;
     }
 
-    const negocio = await this.prisma.business.findFirst({ where: { id: businessId }, select: { name: true, subdomain: true } });
+    const negocio = await this.prisma.business.findFirst({ where: { id: businessId }, select: { name: true, subdomain: true, industry: true } });
     if (!negocio) return;
     const vidriera = await this.productos.esVidriera(businessId);
+    const esTurismo = (negocio.industry ?? '').toLowerCase() === 'turismo';
     let borrador = borradorVigente(actual.borrador) ?? borradorVacio();
 
     // Las fotos que llegaron se suman al borrador (hasta el tope).
@@ -608,13 +612,13 @@ export class WhatsappAsistenteDelDuenoService {
         return;
       }
     }
-    const resumenVigente = borrador.fase === 'CONFIRMANDO' && fotosNuevas === 0 && faltantes(borrador, { vidriera }).length === 0;
+    const resumenVigente = borrador.fase === 'CONFIRMANDO' && fotosNuevas === 0 && faltantes(borrador, { vidriera, esTurismo }).length === 0;
     if (resumenVigente && (ultimo.opcionId === ID_PUBLICAR || (!ultimo.opcionId && esConfirmacion(ultimo.texto)))) {
-      await this.finalizar(businessId, actual, borrador, true, negocio.subdomain, respuesta);
+      await this.finalizar(businessId, actual, borrador, true, negocio.subdomain, respuesta, esTurismo);
       return;
     }
     if (resumenVigente && ultimo.opcionId === ID_COMO_BORRADOR) {
-      await this.finalizar(businessId, actual, borrador, false, negocio.subdomain, respuesta);
+      await this.finalizar(businessId, actual, borrador, false, negocio.subdomain, respuesta, esTurismo);
       return;
     }
     if (ultimo.opcionId === ID_CAMBIAR && borrador.fase === 'CONFIRMANDO') {
@@ -630,6 +634,7 @@ export class WhatsappAsistenteDelDuenoService {
       crearCategoria: (nombre) => this.productos.crearCategoria(businessId, nombre),
       buscarProducto: (nombre) => this.productos.buscarProducto(businessId, nombre),
       vidriera,
+      esTurismo,
     });
     const inicio = Date.now();
     let turno: ResultadoDelTurno;
@@ -639,7 +644,7 @@ export class WhatsappAsistenteDelDuenoService {
       const hayTexto = entrantes.some((e) => e.texto.trim() !== '' && !e.opcionId && e.tipo !== 'interactive' && e.tipo !== 'button');
       turno = await turnoDelDueno({
         llm: this.llm, modelo: this.config.get<string>('ORBI_MODEL_DUENO') ?? undefined, herramientas, historial, hayTexto,
-        tienda: negocio.name, nombreDelDueno: actual.nombre, vidriera, categorias, fotosNuevas,
+        tienda: negocio.name, nombreDelDueno: actual.nombre, vidriera, esTurismo, categorias, fotosNuevas,
       });
     } catch (e) {
       this.logger.error(`La IA falló al armar un producto (${businessId}): ${describeError(e)}`);
@@ -655,7 +660,7 @@ export class WhatsappAsistenteDelDuenoService {
     await this.registrarTurno(businessId, { status: 'ok', latencyMs: Date.now() - inicio, ...turno.metricas });
 
     const avisoDeFotos = fotosDeMas > 0 ? `\n\nOjo: por WhatsApp entran hasta ${MAX_FOTOS_POR_WHATSAPP} fotos por producto; las ${fotosDeMas} de más no las guardé.` : '';
-    if (herramientas.pidioResumen) await this.enviarResumen(c, borrador, avisoDeFotos);
+    if (herramientas.pidioResumen) await this.enviarResumen(c, borrador, avisoDeFotos, esTurismo);
     else await respuesta(`${turno.texto.trim() || MENSAJE_SIN_ENTENDER}${avisoDeFotos}`);
   }
 
@@ -677,7 +682,7 @@ export class WhatsappAsistenteDelDuenoService {
   }
 
   /** El dueño confirmó. Se "reclama" el borrador (tocar dos veces el botón no crea dos productos) y se crea con el servicio del formulario. */
-  private async finalizar(businessId: string, numero: NumeroDelDueno, borrador: BorradorProducto, publicar: boolean, subdominio: string, respuesta: (t: string) => Promise<void>) {
+  private async finalizar(businessId: string, numero: NumeroDelDueno, borrador: BorradorProducto, publicar: boolean, subdominio: string, respuesta: (t: string) => Promise<void>, esTurismo = false) {
     const reclamado = await this.prisma.whatsappOwnerNumber.updateMany({
       where: { id: numero.id, businessId, borrador: { not: Prisma.DbNull } },
       data: { borrador: Prisma.DbNull, borradorAt: null },
@@ -694,7 +699,9 @@ export class WhatsappAsistenteDelDuenoService {
       return;
     }
     const fotos = r.fotosTotal === 0 ? '' : r.fotosSubidas === r.fotosTotal ? ` con ${r.fotosTotal} foto${r.fotosTotal === 1 ? '' : 's'}` : `. Ojo: solo pude guardar ${r.fotosSubidas} de ${r.fotosTotal} fotos, sumá el resto desde el panel`;
-    const donde = r.estado === 'PUBLISHED' ? `ya está publicado en tu tienda${fotos}.\nVerlo: https://${subdominio}.orbita.site/p/${r.id.slice(0, 8)}` : `quedó guardado como borrador${fotos}. Lo ves en Productos, en el panel, y lo publicás cuando quieras.`;
+    const donde = r.estado === 'PUBLISHED'
+      ? `ya está publicado en tu ${esTurismo ? 'página' : 'tienda'}${fotos}.\nVerlo: https://${subdominio}.orbita.site${esTurismo ? '' : `/p/${r.id.slice(0, 8)}`}`
+      : `quedó guardado como borrador${fotos}. Lo ves en ${esTurismo ? 'Destinos' : 'Productos'}, en el panel, y lo publicás cuando quieras.`;
     await respuesta(`Listo ✅ *${borrador.nombre}* ${donde}\n\n¿Cargamos otro? Mandame las fotos y los datos.`);
   }
 
@@ -743,8 +750,8 @@ export class WhatsappAsistenteDelDuenoService {
   }
 
   /** El resumen del producto con los botones "Publicar", "Guardar borrador" y "Cambiar" (o, si WhatsApp no deja los botones, en texto). */
-  private async enviarResumen(c: Charla, borrador: BorradorProducto, extra: string): Promise<void> {
-    const resumen = resumenDelBorrador(borrador);
+  private async enviarResumen(c: Charla, borrador: BorradorProducto, extra: string, esTurismo = false): Promise<void> {
+    const resumen = resumenDelBorrador(borrador, { esTurismo });
     if (borrador.destino) {
       const fotos = {
         type: 'button',

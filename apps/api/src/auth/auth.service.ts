@@ -408,7 +408,7 @@ export class AuthService implements OnModuleInit {
           member: { id: member.id, name: member.name, email: member.email, status: member.status, hasTempPassword: member.hasTempPassword },
           role: member.role.name,
           permissions: member.role.rolePermissions.map((rp) => rp.permission.code),
-          business: { id: business.id, name: business.name, subdomain: business.subdomain, mode: business.mode },
+          business: { id: business.id, name: business.name, subdomain: business.subdomain, mode: business.mode, industry: business.industry, subrubros: business.subrubros },
         };
       }
 
@@ -577,6 +577,8 @@ export class AuthService implements OnModuleInit {
         name: member.business.name,
         subdomain: member.business.subdomain,
         mode: member.business.mode,
+        industry: member.business.industry,
+        subrubros: member.business.subrubros,
       },
     };
   }
@@ -1190,6 +1192,8 @@ export class AuthService implements OnModuleInit {
         name: member.business.name,
         subdomain: member.business.subdomain,
         mode: member.business.mode,
+        industry: member.business.industry,
+        subrubros: member.business.subrubros,
       },
     };
   }

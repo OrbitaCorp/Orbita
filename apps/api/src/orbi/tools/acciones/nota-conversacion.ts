@@ -30,6 +30,8 @@ const ACCIONES: Record<string, { etiqueta: string; pantalla: string }> = {
   updateBusinessInfo: { etiqueta: 'Actualizar los datos del negocio', pantalla: 'Configuración' },
   updatePaymentMethods: { etiqueta: 'Actualizar los medios de pago', pantalla: 'Configuración' },
   updateShipping: { etiqueta: 'Actualizar los envíos', pantalla: 'Configuración' },
+  cambiarPlantillaTurismo: { etiqueta: 'Cambiar plantilla de Turismo', pantalla: 'Mi Página' },
+  moderarTestimonio: { etiqueta: 'Moderar testimonio', pantalla: 'Testimonios' },
 };
 
 // Una tool que no está en la lista no se nombra: el nombre guardado vino de la

@@ -213,9 +213,9 @@ export class ProductsService {
     this.validateVariantShape(dto);
     this.validateVisualOption(dto);
     this.validateNoDuplicateVariants(dto);
-    this.validatePricing(dto);
-    const vidriera = await this.esVidriera(businessId);
-    const porPedido = dto.byOrder === true;
+    const { vidriera, esTurismo } = await this.obtenerModoYRubro(businessId);
+    this.validatePricing(dto, esTurismo);
+    const porPedido = esTurismo || dto.byOrder === true;
     this.validateStockOnPublish(dto, undefined, vidriera || porPedido);
 
     const defaultBranch = await this.getDefaultBranch(businessId);
@@ -345,10 +345,10 @@ export class ProductsService {
     this.validateVariantShape(dto);
     this.validateVisualOption(dto);
     this.validateNoDuplicateVariants(dto);
-    this.validatePricing(dto);
-    const vidriera = await this.esVidriera(businessId);
+    const { vidriera, esTurismo } = await this.obtenerModoYRubro(businessId);
+    this.validatePricing(dto, esTurismo);
     // Un PUT que no menciona byOrder (el stock rápido, Orbi…) lo deja como estaba.
-    const porPedido = dto.byOrder ?? existing.byOrder;
+    const porPedido = esTurismo || (dto.byOrder ?? existing.byOrder);
     this.validateStockOnPublish(dto, existing, vidriera || porPedido);
 
     const defaultBranch = await this.getDefaultBranch(businessId);
@@ -1446,13 +1446,19 @@ export class ProductsService {
   // revés (o directamente no se mostraría, según cómo se calcule el badge),
   // sin que el dueño se entere al guardar. Se valida a nivel producto y por
   // variante (cada variante puede tener su propio precio/comparePrice).
-  private validatePricing(dto: CreateProductDto) {
+  private validatePricing(dto: CreateProductDto, permitePrecioCero = false) {
+    if (!permitePrecioCero && dto.basePrice < 0.01) {
+      throw new BadRequestException('El precio debe ser mayor a $0');
+    }
     if (dto.comparePrice !== undefined && dto.comparePrice <= dto.basePrice) {
       throw new BadRequestException(
         'El precio de comparación (el "antes" tachado) debe ser mayor al precio actual, si no, no se ve como oferta.',
       );
     }
     for (const v of dto.variants) {
+      if (!permitePrecioCero && v.price < 0.01) {
+        throw new BadRequestException('El precio de la variante debe ser mayor a $0');
+      }
       if (v.comparePrice !== undefined && v.comparePrice <= v.price) {
         throw new BadRequestException(
           `El precio de comparación de una variante (precio $${v.price}) debe ser mayor a su precio actual.`,
@@ -1555,9 +1561,17 @@ export class ProductsService {
   // La definición de "principal" es una sola para todo el backend y vive en
   // `buscarSucursalPrincipal()` — ver ahí el porqué de `isDefault`.
   /** ¿La tienda es una vidriera digital (sin checkout)? Ahí el stock es opcional (ver ProductVariant.showStock). */
+  private async obtenerModoYRubro(businessId: string): Promise<{ vidriera: boolean; esTurismo: boolean }> {
+    const negocio = await this.prisma.business.findUnique({ where: { id: businessId }, select: { mode: true, industry: true } });
+    return {
+      vidriera: negocio?.mode === 'SHOWCASE',
+      esTurismo: (negocio?.industry ?? '').toLowerCase() === 'turismo',
+    };
+  }
+
   private async esVidriera(businessId: string): Promise<boolean> {
-    const negocio = await this.prisma.business.findUnique({ where: { id: businessId }, select: { mode: true } });
-    return negocio?.mode === 'SHOWCASE';
+    const { vidriera } = await this.obtenerModoYRubro(businessId);
+    return vidriera;
   }
 
   private async getDefaultBranch(businessId: string) {

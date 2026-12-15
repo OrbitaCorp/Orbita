@@ -1318,6 +1318,67 @@ export function panelSetHomeTemplate(template: string | null) {
   })
 }
 
+export function panelSetTurismoTemplate(template: string) {
+  return panelRequest<ApiAppearanceConfig>('/business/storefront-config/turismo-template', {
+    method: 'POST',
+    body: JSON.stringify({ template }),
+  })
+}
+
+// ─── Testimonios públicos de pasajeros (Turismo y rubros sin órdenes) ───────
+
+export type ApiTestimonialStatus = 'PENDING' | 'APPROVED' | 'HIDDEN'
+
+export interface ApiTestimonial {
+  id: string
+  businessId: string
+  authorName: string
+  authorOrigin: string | null
+  serviceName: string | null
+  rating: number
+  text: string
+  status: ApiTestimonialStatus
+  createdAt: string
+  updatedAt: string
+}
+
+export interface ApiTestimonialListResponse {
+  items: ApiTestimonial[]
+  counts: { PENDING: number; APPROVED: number; HIDDEN: number }
+}
+
+export function panelListTestimonials(status?: ApiTestimonialStatus) {
+  const qs = status ? `?status=${status}` : ''
+  return panelRequest<ApiTestimonialListResponse>(`/testimonials${qs}`)
+}
+
+export function panelCreateTestimonial(input: {
+  authorName: string
+  authorOrigin?: string
+  serviceName?: string
+  rating: number
+  text: string
+  status?: ApiTestimonialStatus
+}) {
+  return panelRequest<ApiTestimonial>('/testimonials', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
+}
+
+export function panelUpdateTestimonialStatus(id: string, status: ApiTestimonialStatus) {
+  return panelRequest<ApiTestimonial>(`/testimonials/${id}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status }),
+  })
+}
+
+export function panelDeleteTestimonial(id: string) {
+  return panelRequest<{ deleted: boolean }>(`/testimonials/${id}`, {
+    method: 'DELETE',
+  })
+}
+
 // Genérico: favicon e imágenes de los slides del hero. El logo sigue usando
 // uploadLogo() (arriba) porque además escribe storefrontConfig.logoUrl solo.
 // removeBackground: solo lo usa el editor de slides — corre el modelo local

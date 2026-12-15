@@ -972,3 +972,36 @@ export function recordProductView(slug: string, productId: string): void {
     .catch(() => {})
 }
 
+// ─── Testimonios públicos de pasajeros (Turismo y rubros sin órdenes) ───────
+
+export type PublicTestimonial = {
+  id: string
+  authorName: string
+  authorOrigin: string | null
+  serviceName: string | null
+  rating: number
+  text: string
+  createdAt: string
+}
+
+export type PublicTestimonialsResponse = {
+  items: PublicTestimonial[]
+  total: number
+  avgRating: number
+}
+
+export function getStorefrontTestimonials(slug: string) {
+  return storefrontRequest<PublicTestimonialsResponse>(`/${slug}/testimonials`)
+}
+
+export function createPublicTestimonial(
+  slug: string,
+  payload: { authorName: string; authorOrigin?: string; serviceName?: string; rating: number; text: string; website?: string },
+) {
+  return storefrontRequest<{ id: string; status: string; message: string }>(`/${slug}/testimonials`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+}
+

@@ -29,6 +29,7 @@ import { PreciosLoteService } from '../products/precios-lote.service';
 import { InventoryModule } from '../inventory/inventory.module';
 import { InventoryService } from '../inventory/inventory.service';
 import { UpdateProductTool, AdjustPricesTool, SetDiscountStatusTool, DeleteProductTool, DeleteProductPhotoTool } from './tools/definitions/gestion.tools';
+import { CambiarPlantillaTurismoTool, ListarTestimoniosTool, ModerarTestimonioTool } from './tools/definitions/turismo.tools';
 import { ProductsService } from '../products/products.service';
 import { ProductAiService } from '../products/product-ai.service';
 import { CategoriesModule } from '../categories/categories.module';
@@ -43,6 +44,8 @@ import { CustomersModule } from '../customers/customers.module';
 import { CustomersService } from '../customers/customers.service';
 import { BusinessesModule } from '../businesses/businesses.module';
 import { BusinessesService } from '../businesses/businesses.service';
+import { TestimonialsModule } from '../testimonials/testimonials.module';
+import { TestimonialsService } from '../testimonials/testimonials.service';
 import { ReportsModule } from '../reports/reports.module';
 import { ReportsService } from '../reports/reports.service';
 import { WizardAnalyticsModule } from '../wizard-analytics/wizard-analytics.module';
@@ -66,6 +69,7 @@ import { PrismaService } from '../prisma/prisma.service';
     OrdersModule,
     CustomersModule,
     BusinessesModule,
+    TestimonialsModule,
     ReportsModule,
     WizardAnalyticsModule,
     OnboardingModule,
@@ -100,6 +104,7 @@ export class OrbiModule {
     private readonly ordersService: OrdersService,
     private readonly customersService: CustomersService,
     private readonly businessesService: BusinessesService,
+    private readonly testimonialsService: TestimonialsService,
     private readonly reportsService: ReportsService,
     private readonly onboardingService: OnboardingService,
     // CuotaModule es global: la cuota diaria de la IA de productos.
@@ -146,6 +151,9 @@ export class OrbiModule {
     this.toolRegistry.register(new UpdateBusinessInfoTool(this.businessesService));
     this.toolRegistry.register(new UpdatePaymentMethodsTool(this.businessesService));
     this.toolRegistry.register(new UpdateShippingTool(this.businessesService));
+    this.toolRegistry.register(new CambiarPlantillaTurismoTool(this.businessesService));
+    this.toolRegistry.register(new ListarTestimoniosTool(this.testimonialsService));
+    this.toolRegistry.register(new ModerarTestimonioTool(this.testimonialsService, this.prisma));
 
     this.toolRegistry.register(new GetSalesReportTool(this.reportsService));
     this.toolRegistry.register(new GetProductReportTool(this.reportsService));

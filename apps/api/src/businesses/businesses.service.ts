@@ -23,7 +23,7 @@ import { BackgroundRemovalService } from '../background-removal/background-remov
 import { UpdateBusinessDto } from './dto/update-business.dto';
 import { UpdateBusinessConfigDto, CARRIERS, MAX_MONTO } from './dto/update-business-config.dto';
 import { UpdateStorefrontConfigDto } from './dto/update-storefront-config.dto';
-import { HOME_TEMPLATES_DISPONIBLES, SetHomeTemplateDto, esPlantillaLibre } from './dto/set-home-template.dto';
+import { HOME_TEMPLATES_DISPONIBLES, SetHomeTemplateDto, SetTurismoTemplateDto, TURISMO_HOME_TEMPLATES, esPlantillaLibre } from './dto/set-home-template.dto';
 import { UpdateNotificationConfigDto } from './dto/update-notification-config.dto';
 import { NOTIFICATION_EVENTS } from '../notifications/notification-events';
 import { TutorialStateDto, UpdateTutorialDto } from './dto/update-tutorial.dto';
@@ -665,6 +665,25 @@ export class BusinessesService {
     const config = await this.prisma.storefrontConfig.update({
       where: { businessId },
       data: { homeTemplate: dto.template, ...(heroSlides ? { heroSlides } : {}) },
+    });
+    return this.toAppearanceResponse(config);
+  }
+
+  async setTurismoTemplate(businessId: string, dto: SetTurismoTemplateDto) {
+    const business = await this.prisma.business.findUnique({
+      where: { id: businessId },
+      select: { industry: true },
+    });
+    if (!business) throw new NotFoundException('Negocio no encontrado');
+    if ((business.industry ?? '').toLowerCase() !== 'turismo') {
+      throw new ForbiddenException('Las plantillas de Turismo solo están disponibles para negocios de rubro Turismo');
+    }
+    if (!TURISMO_HOME_TEMPLATES.includes(dto.template)) {
+      throw new BadRequestException(`Plantilla de turismo desconocida: ${dto.template}`);
+    }
+    const config = await this.prisma.storefrontConfig.update({
+      where: { businessId },
+      data: { homeTemplate: dto.template },
     });
     return this.toAppearanceResponse(config);
   }

@@ -14,6 +14,7 @@ import { UpdateBusinessInfoTool, UpdatePaymentMethodsTool, UpdateShippingTool } 
 import { GetSalesReportTool, GetProductReportTool, GetCustomerReportTool } from './definitions/report.tools';
 import { SuggestBusinessNameTool, SuggestDescriptionTool, SuggestSubdomainTool, SelectWizardOptionTool, FillWizardFieldTool } from './definitions/wizard.tools';
 import { UpdateProductTool, AdjustPricesTool, SetDiscountStatusTool, DeleteProductTool, DeleteProductPhotoTool } from './definitions/gestion.tools';
+import { CambiarPlantillaTurismoTool, ListarTestimoniosTool, ModerarTestimonioTool } from './definitions/turismo.tools';
 import { getWizardPrompt } from '../prompts/wizard';
 import { CODIGOS_DEL_CATALOGO } from '../../common/permisos/catalogo';
 
@@ -48,6 +49,13 @@ const prismaFalso = {
   // Descuentos y cupones (setDiscountStatus): se nombran por nombre o por código.
   discount: { findMany: jest.fn(async () => ['centinela-nombre', 'otro-nombre'].map((name, i) => ({ id: `d-${i}`, name, code: null, isActive: i === 0 }))) },
   tag: { findMany: conNombres('a1', 'a2', 'a3') },
+  testimonial: {
+    findFirst: jest.fn(async ({ where }: { where: { id: string } }) => ({
+      id: where.id,
+      authorName: `Pasajero ${where.id}`,
+      rating: 5,
+    })),
+  },
 } as any;
 
 describe('Orbi — catálogo completo de tools', () => {
@@ -81,6 +89,9 @@ describe('Orbi — catálogo completo de tools', () => {
     registry.register(new UpdateBusinessInfoTool(stub));
     registry.register(new UpdatePaymentMethodsTool(stub));
     registry.register(new UpdateShippingTool(stub));
+    registry.register(new CambiarPlantillaTurismoTool(stub));
+    registry.register(new ListarTestimoniosTool(stub));
+    registry.register(new ModerarTestimonioTool(stub, prismaFalso));
     registry.register(new GetSalesReportTool(stub));
     registry.register(new GetProductReportTool(stub));
     registry.register(new GetCustomerReportTool(stub));
@@ -103,6 +114,7 @@ describe('Orbi — catálogo completo de tools', () => {
     'listOrders', 'getOrderDetail', 'updateOrderStatus',
     'listCustomers', 'getCustomerDetail',
     'updateBusinessInfo', 'updatePaymentMethods', 'updateShipping',
+    'cambiarPlantillaTurismo', 'listarTestimonios', 'moderarTestimonio',
     'getSalesReport', 'getProductReport', 'getCustomerReport',
     'leerTemaDelManual', 'estadoPrimerosPasos', 'accesoDelEquipo', 'getResumenDelPeriodo', 'getVistasDeProductos',
   ];
@@ -226,11 +238,13 @@ describe('Orbi — catálogo completo de tools', () => {
     'listCustomers', 'getCustomerDetail',
     'getSalesReport', 'getProductReport', 'getCustomerReport',
     'leerTemaDelManual', 'estadoPrimerosPasos', 'accesoDelEquipo', 'getResumenDelPeriodo', 'getVistasDeProductos',
+    'listarTestimonios',
   ];
   const ESCRIBEN = [
     'createProduct', 'createCategory', 'createDiscount', 'createCoupon', 'updateOrderStatus',
     'updateBusinessInfo', 'updatePaymentMethods', 'updateShipping',
     'updateProduct', 'adjustPrices', 'setDiscountStatus', 'deleteProduct', 'deleteProductPhoto', 'updatePromo', 'deletePromo',
+    'cambiarPlantillaTurismo', 'moderarTestimonio',
   ];
 
   it('invariante 1: todo permiso que pide una tool existe en el catálogo real', () => {
@@ -327,6 +341,9 @@ describe('Orbi — catálogo completo de tools', () => {
       accesoDelEquipo: ['config.team.view'],
       getResumenDelPeriodo: ['reports.dashboard'],
       getVistasDeProductos: ['reports.view'],
+      cambiarPlantillaTurismo: ['config.edit'],
+      listarTestimonios: ['catalog.view'],
+      moderarTestimonio: ['config.edit'],
     };
     for (const [nombre, permisos] of Object.entries(esperado)) {
       const tool = (registry as any).tools.get(nombre);
@@ -422,6 +439,7 @@ describe('Orbi — catálogo completo de tools', () => {
       'createProduct', 'createCategory', 'createDiscount', 'createCoupon', 'updateOrderStatus',
       'updateBusinessInfo', 'updatePaymentMethods', 'updateShipping',
       'updateProduct', 'adjustPrices', 'setDiscountStatus', 'deleteProduct', 'deleteProductPhoto', 'updatePromo', 'deletePromo',
+      'cambiarPlantillaTurismo', 'moderarTestimonio',
     ])('%s', async (nombre) => {
       const tool = (registry as any).tools.get(nombre);
       expect(tool.requiresConfirmation).toBe(true);

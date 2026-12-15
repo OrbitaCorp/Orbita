@@ -25,6 +25,7 @@ const QUE_ES: Record<SeccionDelPanel, string> = {
   perfil: 'perfil de la persona',
   avanzado: 'opciones avanzadas',
   manual: 'manual de uso',
+  testimonios: 'testimonios de pasajeros',
 };
 
 const SECCIONES_TXT = SECCIONES_DEL_PANEL.map(s => `${s} (${QUE_ES[s]})`).join(', ');
