@@ -1,0 +1,81 @@
+# Captación de tiendas por WhatsApp
+
+Cómo Órbita contacta comercios, les da seguimiento y los acompaña hasta que pagan.
+
+**Estado: en construcción (14/12/2026). Todavía no se envía nada.**
+
+## A quién se le escribe
+
+- Solo comercios del rubro **Tienda** de Misiones, con celular.
+- Solo quienes **dieron permiso** para recibir mensajes de Órbita por WhatsApp. Queda anotado
+  quién lo confirmó, cuándo y cómo se dio. Tener el número publicado en Google Maps, en
+  Instagram o en el cartel del local **no** es permiso.
+- Nunca a quien ya es cliente, ya nos escribió o pidió que no le escribamos.
+
+## El flujo
+
+```mermaid
+flowchart TD
+  A[Lista de tiendas con permiso] --> B[Tanda del día: 10 tiendas]
+  B --> C[Primer mensaje desde el WhatsApp de Órbita]
+  C --> D{¿Qué pasa?}
+  C -. el número no tiene WhatsApp .-> X[Visita o Instagram]
+  D -- responde --> F[Orbi conversa: explica y pregunta qué vende]
+  D -- no contesta --> E[Un solo recordatorio a los 3 días]
+  D -- BAJA --> Z[No se le escribe nunca más]
+  E -- responde --> F
+  E -- sigue sin contestar --> Y[Queda cerrado]
+  F -- pide una persona --> P[Aviso a un socio]
+  F --> G[Tienda creada, 25 días gratis]
+  G --> H[Carga productos, publica, primera venta]
+  H --> I[Link de pago al vencer la prueba]
+```
+
+## El primer mensaje
+
+> Hola, soy Orbi, de Órbita. Armamos tiendas online para comercios de Misiones. {negocio} puede
+> tener la suya desde este chat, con 25 días gratis. ¿Te muestro un ejemplo?
+>
+> <sub>Respondé BAJA si no querés recibir más mensajes.</sub>
+
+Sin botón de baja: la última línea es el pie gris del mensaje. Meta tiene que aprobar el texto
+antes del primer envío.
+
+## Orden de la primera vuelta
+
+| Orden | Zona |
+|---|---|
+| 1 | Puerto Iguazú, Puerto Esperanza, Puerto Libertad y Wanda |
+| 2 | Eldorado y Montecarlo |
+| 3 | Posadas y Oberá |
+| 4 | El resto de la provincia |
+
+Con 10 por día, las tiendas cargadas hoy se cubren en unos diez días de envío. Los demás rubros
+(Turnos, Gimnasios, Alquileres, POS) entran cuando sus módulos estén listos.
+
+## Frenos
+
+El número es el mismo que atiende el alta, a los dueños de tiendas y los reportes semanales. Si
+Meta lo limita, se cae todo eso. Por eso:
+
+- Los envíos **arrancan apagados** y se prenden desde el Superadmin.
+- Se **pausan solos** si 2 de cada 20 piden la baja, o si Meta baja la calidad del número.
+- Un solo recordatorio. Después no se insiste.
+
+## Quién hace qué
+
+| Paso | Quién |
+|---|---|
+| Elegir la tanda, enviar, recordar y anotar | Automático |
+| Contestar, explicar y crear la tienda | Orbi |
+| Atender a quien pide una persona | Un socio, avisado por correo |
+| Visitar a quien no tiene WhatsApp | Un socio |
+
+Lo que sale por la API **no aparece en el celular**: se ve en Superadmin → Marketing → WhatsApp.
+
+## Antes de prender
+
+1. Plantillas aprobadas por Meta.
+2. Alta por WhatsApp probada de punta a punta con un número real.
+3. Correo de aviso bien cargado, para enterarse cuando alguien pide una persona.
+4. Permiso anotado para las tiendas que se van a contactar.
