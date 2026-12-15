@@ -25,6 +25,7 @@ import { WhatsappService } from '../whatsapp/whatsapp.service';
 import { ReservasCalendariosService } from '../reservas/calendarios/reservas-calendarios.service';
 import { WhatsappVentasService } from '../marketing/whatsapp-ventas/whatsapp-ventas.service';
 import { WeeklyReportsService } from '../weekly-reports/weekly-reports.service';
+import { CaptacionService } from '../marketing/captacion/captacion.service';
 
 /**
  * Reemplazo de los @Cron() que tenía el backend antes de migrar a Cloud Run.
@@ -121,6 +122,8 @@ export class InternalCronController {
     private readonly whatsappVentas?: WhatsappVentasService,
     // Reporte semanal del dueño con link (los lunes, por WhatsApp desde el número de la empresa). Último y opcional.
     private readonly weeklyReports?: WeeklyReportsService,
+    // Captación de tiendas por WhatsApp: a lo sumo un mensaje por corrida. Último y opcional.
+    private readonly captacion?: CaptacionService,
   ) {}
 
   // Antes: @Cron(EVERY_DAY_AT_3AM) + @Cron(EVERY_DAY_AT_4AM), por separado.
@@ -314,7 +317,17 @@ export class InternalCronController {
     } catch (e) {
       this.logger.error(`Aviso de pruebas vencidas por WhatsApp: no se pudo correr — ${describeError(e)}`);
     }
-    return { publicaciones, moderacion, reservas, dominios, calendarios, recordatorios, plantillas, porWhatsapp, altasRecordadas, plantillaReporte, pruebasVencidas };
+    // Captación de tiendas: un mensaje por corrida y, después de las 20, el resumen del día una sola vez.
+    let captacion: { enviados: number; motivo?: string } | undefined;
+    try {
+      captacion = await this.captacion?.enviarTanda();
+      if (this.captacion?.tocaResumen()) {
+        await this.corridas.correrUnaVez('captacion-resumen', CronRunsService.claveDelDia(), () => this.captacion!.resumenDelDia());
+      }
+    } catch (e) {
+      this.logger.error(`Captación por WhatsApp: no se pudo correr — ${describeError(e)}`);
+    }
+    return { publicaciones, moderacion, reservas, dominios, calendarios, recordatorios, plantillas, porWhatsapp, altasRecordadas, plantillaReporte, pruebasVencidas, captacion };
   }
 
   // Antes: @Cron('0 22 * * *')

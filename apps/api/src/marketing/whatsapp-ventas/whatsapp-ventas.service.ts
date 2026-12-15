@@ -20,6 +20,8 @@ import { MOTIVO_AL_DERIVAR, MOTIVO_ESCRIBIO_EL_EQUIPO, MOTIVO_PIDIO_PERSONA, opc
 import { DatosInternos, HERRAMIENTAS_DE_SOCIOS, promptDeSocios } from './datos-internos';
 import type { GuardarWhatsappVentasDto } from './dto/guardar-whatsapp-ventas.dto';
 import { AltaWhatsappService, esPedidoDeAlta, type CanalDeAlta } from './alta/alta-whatsapp.service';
+import { CaptacionService } from '../captacion/captacion.service';
+import { RESPUESTA_A_LA_BAJA } from '../captacion/mensajes';
 import { BOTON_NO_PAGAR, BOTON_PAGAR, esBotonDePago } from './alta/pago';
 import { fechaCorta } from './alta/textos';
 import {
@@ -148,6 +150,7 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     @Inject(LLM_ADAPTER_BOT) private readonly llm: Pick<LlmAdapter, 'streamChat'>,
     @Optional() private readonly mail?: MailService,
     @Optional() private readonly alta?: AltaWhatsappService,
+    @Optional() private readonly captacion?: CaptacionService,
   ) {}
 
   onModuleInit() {
@@ -749,6 +752,8 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
   private async atenderCliente(m: MensajeEntrante, cfg: MarketingWhatsappBot): Promise<void> {
     const conv = await this.prisma.conversation.findFirst({ where: { id: m.conversationId, businessId: m.businessId }, select: { botEstado: true, botCambiadoAt: true } });
     if (!conv) return;
+    // Una tienda a la que le escribimos (captación): queda como respondida, y la BAJA vale aunque la charla la tenga el equipo.
+    if (this.captacion && (await this.captacion.alResponder(m.waId, m.texto)) === 'baja') return this.enviarTexto(m, RESPUESTA_A_LA_BAJA, []);
     // Los botones del aviso de "terminaron tus días gratis" se contestan siempre: aunque la charla la tenga el equipo o
     // se haya apagado el alta, quien toca "Quiero pagar" tiene que recibir el link.
     if (this.alta && m.texto && esBotonDePago(m.texto) && (await this.alta.atenderPago(m, this.canalDeAlta(cfg)))) return;

@@ -1441,6 +1441,9 @@ export const platformApi = {
   waAvisoDuenos: (revisar = false) => getJSONConMensaje<{ plantilla: string | null; motivo: string | null; destinatarios: number; yaEnviados: number; ejemplo: string }>(`/platform/marketing/whatsapp/aviso-duenos${revisar ? '?revisar=1' : ''}`),
   waAvisoPedirPlantilla: () => sendJSON<{ plantilla: string }>('/platform/marketing/whatsapp/aviso-duenos/plantilla', 'POST'),
   waAvisoEnviar: () => sendJSON<{ enviados: number; fallaron: number; yaLoTenian: number }>('/platform/marketing/whatsapp/aviso-duenos/enviar', 'POST'),
+  waCaptacion: () => getJSONConMensaje<CaptacionEstado | null>('/platform/marketing/whatsapp/captacion'),
+  waCaptacionGuardar: (input: { activa: boolean; porDia: number }) => sendJSON<CaptacionEstado | null>('/platform/marketing/whatsapp/captacion', 'PUT', input),
+  waCaptacionPermiso: (como: string) => sendJSON<CaptacionEstado | null>('/platform/marketing/whatsapp/captacion/permiso', 'POST', { como }),
   waReactivarBot: (conversationId: string) => sendJSON<{ ok: true }>(`/platform/marketing/whatsapp/conversations/${conversationId}/bot`, 'POST'),
   waConectar: (input: { code: string; phoneNumberId?: string; wabaId: string; businessId?: string }) =>
     sendJSON<{ connected: true; displayPhone: string | null; suscripta: boolean; coexistencia: boolean }>('/platform/marketing/whatsapp/embedded-signup', 'POST', input),
@@ -1675,4 +1678,19 @@ export const platformApi = {
   correosRecibidos: () => getJSON<CorreoRecibido[]>('/platform/correo/recibidos'),
   correoRecibidoDetalle: (folderId: string, messageId: string) =>
     getJSON<{ html: string }>(`/platform/correo/recibidos/${encodeURIComponent(folderId)}/${encodeURIComponent(messageId)}`),
+}
+
+// Marketing → WhatsApp → Captación de tiendas.
+export interface CaptacionEstado {
+  botListo: boolean
+  activa: boolean
+  porDia: number
+  pausa: string | null
+  plantillas: { primero: string | null; recordatorio: string | null }
+  ejemplo: string
+  conPermiso: number
+  sinPermiso: number
+  proximos: { id: string; negocio: string; localidad: string; telefono: string | null }[]
+  enviadosHoy: number
+  totales: { enviados: number; recordatorios: number; respondieron: number; bajas: number; noLlego: number; tiendas: number; esperando: number }
 }

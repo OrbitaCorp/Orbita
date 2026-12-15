@@ -23,14 +23,16 @@ import { WhatsappModule } from '../whatsapp/whatsapp.module';
 import { LeadsController } from './leads/leads.controller';
 import { LeadsDiscoveryService } from './leads/leads-discovery.service';
 import { LeadsService } from './leads/leads.service';
+import { CaptacionController } from './captacion/captacion.controller';
+import { CaptacionService } from './captacion/captacion.service';
 
 // Pantalla Marketing del super panel. TikTok tiene su propio módulo (marketing/tiktok).
 @Module({
   // WhatsappModule: Orbi en el WhatsApp de la empresa (marketing/whatsapp-ventas).
   imports: [ConversationsModule, InstagramModule, WhatsappModule, TiktokModule, VideosModule, SubscriptionsModule, OnboardingModule, AuthModule], // SubscriptionsModule: los precios que dice el bot de ventas // contestar y desconectar Instagram con los mismos servicios del panel
-  controllers: [MarketingController, InstagramBandejaController, InstagramContenidoController, InstagramVentasController, WhatsappVentasController, VideosController, TutorialesController, TutorialesPanelController, LeadsController],
-  providers: [CanalesService, InstagramBandejaService, InstagramContenidoService, InstagramVentasService, WhatsappVentasService, AltaWhatsappService, VideosPublicarService, LeadsService, LeadsDiscoveryService],
+  controllers: [MarketingController, InstagramBandejaController, InstagramContenidoController, InstagramVentasController, WhatsappVentasController, VideosController, TutorialesController, TutorialesPanelController, LeadsController, CaptacionController],
+  providers: [CanalesService, InstagramBandejaService, InstagramContenidoService, InstagramVentasService, WhatsappVentasService, AltaWhatsappService, VideosPublicarService, LeadsService, LeadsDiscoveryService, CaptacionService],
   // El cron de 5 minutos manda el recordatorio de las altas por WhatsApp abandonadas (internal-cron).
-  exports: [WhatsappVentasService],
+  exports: [WhatsappVentasService, CaptacionService],
 })
 export class MarketingModule {}

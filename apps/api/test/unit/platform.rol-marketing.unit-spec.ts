@@ -11,6 +11,7 @@ import { InstagramContenidoController } from '../../src/marketing/instagram-cont
 import { InstagramVentasController } from '../../src/marketing/instagram-ventas/instagram-ventas.controller';
 import { WhatsappVentasController } from '../../src/marketing/whatsapp-ventas/whatsapp-ventas.controller';
 import { LeadsController } from '../../src/marketing/leads/leads.controller';
+import { CaptacionController } from '../../src/marketing/captacion/captacion.controller';
 import { MarketingController } from '../../src/marketing/marketing.controller';
 import { McpConsentimientoController } from '../../src/marketing/prospeccion/mcp/mcp.controller';
 import { ProspeccionController } from '../../src/marketing/prospeccion/prospeccion.controller';
@@ -31,7 +32,7 @@ import { SupportAdminController } from '../../src/support/support-admin.controll
 // habilita un endpoint más (o se le cierra uno), este test se rompe y obliga a decidirlo a conciencia.
 
 const CONTROLADORES = [
-  InstagramAdminController, InstagramBandejaController, InstagramContenidoController, InstagramVentasController, WhatsappVentasController, LeadsController, MarketingController, McpConsentimientoController,
+  InstagramAdminController, InstagramBandejaController, InstagramContenidoController, InstagramVentasController, WhatsappVentasController, LeadsController, CaptacionController, MarketingController, McpConsentimientoController,
   ProspeccionController, TiktokController, VideosController, TutorialesController, PlatformAuditController, CorreoPlataformaController,
   CostsController, OrbiSaludController, ConversacionesPlataformaController, OrbiUsoPlataformaController, PlatformController, SupportAdminController,
   SeguimientoController,
@@ -111,6 +112,7 @@ describe('Rol MARKETING — acceso por lista cerrada', () => {
       [PlatformController, 'revenueSeries'], [PlatformController, 'listSubscriptions'], [PlatformController, 'listBusinesses'], [PlatformController, 'getBusiness'], [PlatformController, 'businessSeries'], [PlatformController, 'listOwners'], [PlatformController, 'listAdmins'], [PlatformController, 'listLogs'],
       [CostsController, 'overview'], [InstagramAdminController, 'pedidos'],
       [CorreoPlataformaController, 'crearCasilla'], [CorreoPlataformaController, 'borrarCasilla'],
+      [CaptacionController, 'estado'], [CaptacionController, 'guardar'], [CaptacionController, 'confirmarPermiso'],
       [LeadsController, 'listar'], [LeadsController, 'buscarMas'], [LeadsController, 'crear'], [LeadsController, 'actualizar'], [LeadsController, 'eliminar'],
     ];
     for (const [c, m] of cerrado) {

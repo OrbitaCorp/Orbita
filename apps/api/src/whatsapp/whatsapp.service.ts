@@ -1139,6 +1139,14 @@ export class WhatsappService {
     return { estado, motivo };
   }
 
+  /** Cómo califica Meta al número conectado: GREEN, YELLOW, RED o UNKNOWN. La captación se frena si baja. */
+  async calidadDelNumero(businessId: string): Promise<string | null> {
+    const cred = await this.credenciales(businessId);
+    if (!cred) return null;
+    const r = await this.graphCall<{ quality_rating?: string }>(`/${cred.phone_number_id}?fields=quality_rating`, cred.access_token, { method: 'GET' });
+    return r.quality_rating ?? null;
+  }
+
   /**
    * Manda un mensaje con una plantilla aprobada a un número (549…). No mira la ventana de 24 h: es para lo que la
    * plantilla permite (un recordatorio). Devuelve el id del mensaje en Meta; si Meta lo rechaza, tira el error.

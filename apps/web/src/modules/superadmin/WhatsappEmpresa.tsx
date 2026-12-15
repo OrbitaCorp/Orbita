@@ -4,6 +4,7 @@ import { useConexionIntegrada } from '@/modules/ventas/panel/mensajes/whatsapp/u
 import { Card, ConfirmModal, Loader, ErrorBox, btnGhostSm, btnPrimary, inputStyle } from './ui'
 import { BandejaWhatsapp } from './BandejaWhatsapp'
 import { AvisoDuenosWhatsapp } from './AvisoDuenosWhatsapp'
+import { CaptacionWhatsapp } from './CaptacionWhatsapp'
 
 // Marketing → WhatsApp: el número de WhatsApp de Órbita y Orbi atendiéndolo (apps/api/src/marketing/whatsapp-ventas).
 //
@@ -271,6 +272,7 @@ export function WhatsappEmpresa({ permitido, puedeEditarSocios }: { permitido: b
 
       {/* La bandeja tiene las charlas de los socios (datos internos): solo superadmin, igual que la lista de socios. */}
       {conectado && puedeEditarSocios && <BandejaWhatsapp onCambioBot={cargar} />}
+      {conectado && puedeEditarSocios && <CaptacionWhatsapp />}
       {conectado && puedeEditarSocios && <AvisoDuenosWhatsapp />}
 
       {conectado && (

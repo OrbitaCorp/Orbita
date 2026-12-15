@@ -2,7 +2,8 @@
 
 Cómo Órbita contacta comercios, les da seguimiento y los acompaña hasta que pagan.
 
-**Estado: en construcción (14/12/2026). Todavía no se envía nada.**
+**Estado (14/12/2026): construido y apagado. No sale ningún mensaje hasta que alguien lo prenda en
+Superadmin → Marketing → WhatsApp → «Captación de tiendas».**
 
 ## A quién se le escribe
 
@@ -34,7 +35,7 @@ flowchart TD
 ## El primer mensaje
 
 > Hola, soy Orbi, de Órbita. Armamos tiendas online para comercios de Misiones. {negocio} puede
-> tener la suya desde este chat, con 25 días gratis. ¿Te muestro un ejemplo?
+> tener la suya desde este chat, con 25 días gratis. ¿Querés ver una tienda de ejemplo?
 >
 > <sub>Respondé BAJA si no querés recibir más mensajes.</sub>
 
@@ -61,6 +62,16 @@ Meta lo limita, se cae todo eso. Por eso:
 - Los envíos **arrancan apagados** y se prenden desde el Superadmin.
 - Se **pausan solos** si 2 de cada 20 piden la baja, o si Meta baja la calidad del número.
 - Un solo recordatorio. Después no se insiste.
+
+## Cómo se prende
+
+En Superadmin → Marketing → WhatsApp → «Captación de tiendas» (solo superadmin):
+
+1. Ver que los dos mensajes digan «aprobado por Meta».
+2. Escribir cómo dieron el permiso y confirmarlo. Queda con tu nombre y la fecha.
+3. Elegir cuántas nuevas por día (10) y tocar **Prender**.
+
+Sale de lunes a sábado, de 10 a 18, un mensaje por vez. A las 20 llega el resumen por correo.
 
 ## Quién hace qué
 
