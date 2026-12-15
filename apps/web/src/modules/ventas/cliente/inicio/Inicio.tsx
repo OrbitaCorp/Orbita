@@ -46,6 +46,8 @@ import { Home as PlantillaHome } from '@/modules/ventas/panel/avanzado/plantilla
 import { definicionPlantilla, plantillaReal, slidesPorDefecto, degradeAutomatico } from './plantillaReal'
 import { contraste } from '@/lib/storefront/primarioTema'
 import { EsqueletoPlantilla } from '@/modules/ventas/panel/avanzado/plantillas/esqueleto'
+import { TurismoHome } from '@/modules/turismo/storefront/TurismoHome'
+import { esRubroTurismo, esPlantillaTurismo } from '@/modules/turismo/tipos'
 
 // Fallback si el negocio nunca guardó su propia barra de stats (Apariencia →
 // statsBar) — mismos valores decorativos que antes eran 100% hardcodeados.
@@ -527,6 +529,26 @@ export default function Inicio({ __homeTemplate = null, __storeMeta = null }: { 
     // cintillo o SU cartel corriendo arriba del navbar, parte de su diseño, y
     // el banner de Apariencia quedaba encima como una segunda franja (bug
     // visto al aplicar Atleta: dos carteles apilados).
+    // Rubro Turismo (Traslados / Excursiones / Agencia): portada dedicada con
+    // las 5 plantillas de turismo, destinos con galería de fotos, cotizador a
+    // WhatsApp y testimonios públicos — sin carrito, stock ni chrome de tienda.
+    // También acepta `?plantilla=turismo-...` para compartir vista previa por WhatsApp.
+    const plantillaQuery = typeof router.query.plantilla === 'string' && esPlantillaTurismo(router.query.plantilla)
+        ? router.query.plantilla
+        : null
+    if (config && (esRubroTurismo(config.business.industry) || esPlantillaTurismo(homeTemplate) || plantillaQuery)) {
+        return (
+            <TurismoHome
+                slug={slug}
+                config={config}
+                categorias={categorias}
+                destinos={productos}
+                plantillaOverride={plantillaQuery}
+                previewLinkMode={!!plantillaQuery}
+            />
+        )
+    }
+
     return (
         <StorefrontChrome
             tienda={tienda}

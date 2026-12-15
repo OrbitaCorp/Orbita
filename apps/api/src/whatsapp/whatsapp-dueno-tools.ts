@@ -126,6 +126,8 @@ export interface DependenciasDeLasHerramientas {
   crearCategoria: (nombre: string) => Promise<Candidato>;
   /** Una vidriera no maneja stock. */
   vidriera: boolean;
+  /** Rubro Turismo: permite tarifa 0 ("A consultar por WhatsApp") y omite stock/talles. */
+  esTurismo?: boolean;
   /** Un producto ya cargado, por su nombre (con los valores de sus variantes), para mandarle fotos. */
   buscarProducto?: (nombre: string) => Promise<{ ok: true; id: string; nombre: string; valores: string[] } | { ok: false; error: string }>;
 }
@@ -207,7 +209,7 @@ export class HerramientasDelDueno {
     const categoria = categoriaCruda === null ? undefined : categoriaCruda;
     if (variantes === true) this.mencionoVariantes = true;
     const errores: string[] = [];
-    const r = aplicarCambios(this.borrador, resto);
+    const r = aplicarCambios(this.borrador, resto, new Date(), { esTurismo: this.deps.esTurismo });
     this.borrador = r.borrador;
     errores.push(...r.errores);
 

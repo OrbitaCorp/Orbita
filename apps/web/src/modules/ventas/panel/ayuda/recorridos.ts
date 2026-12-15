@@ -119,6 +119,13 @@ export const RECORRIDOS: Record<string, Recorrido> = {
             { donde: { boton: 'Ver qué incluye' }, titulo: 'Mirá antes de activar', texto: 'Tocá acá para ver qué trae cada herramienta.', opcional: true },
         ],
     },
+    testimonios: {
+        titulo: 'Testimonios',
+        pasos: [
+            { titulo: 'Opiniones de tus pasajeros', texto: 'Acá recibís los testimonios que te dejan desde tu página. Publicá los que quieras mostrar u ocultalos en un toque.' },
+            { titulo: 'Pedí más reseñas', texto: 'Copiá o compartí por WhatsApp tu enlace para que cada pasajero deje su experiencia al terminar el viaje.', opcional: true },
+        ],
+    },
     perfil: {
         titulo: 'Mi perfil',
         pasos: [

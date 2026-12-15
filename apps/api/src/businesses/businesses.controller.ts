@@ -11,7 +11,7 @@ import { BusinessesService } from './businesses.service';
 import { UpdateBusinessDto } from './dto/update-business.dto';
 import { UpdateBusinessConfigDto } from './dto/update-business-config.dto';
 import { UpdateStorefrontConfigDto } from './dto/update-storefront-config.dto';
-import { SetHomeTemplateDto } from './dto/set-home-template.dto';
+import { SetHomeTemplateDto, SetTurismoTemplateDto } from './dto/set-home-template.dto';
 import { UploadStorefrontImageDto } from './dto/upload-storefront-image.dto';
 import { UpdateNotificationConfigDto } from './dto/update-notification-config.dto';
 import { PauseBusinessDto } from './dto/pause-business.dto';
@@ -105,6 +105,17 @@ export class BusinessesController {
     const member = assertMemberContext(ctx);
     await this.businessesService.puedeElegirPlantilla(member, dto.template);
     return this.businessesService.setHomeTemplate(member.businessId, dto);
+  }
+
+  // Selector de plantilla para el rubro Turismo (5 plantillas incluidas en el
+  // plan base del rubro). Verifica `business.industry === 'turismo'` en el
+  // service: una tienda online común no puede usar este endpoint para saltar
+  // el addon Avanzado.
+  @Post('storefront-config/turismo-template')
+  @RequirePermission('config.edit')
+  setTurismoTemplate(@CurrentBusiness() ctx: AuthContext, @Body() dto: SetTurismoTemplateDto) {
+    const member = assertMemberContext(ctx);
+    return this.businessesService.setTurismoTemplate(member.businessId, dto);
   }
 
   // Sube el archivo a Supabase Storage y guarda la URL en storefrontConfig.logoUrl

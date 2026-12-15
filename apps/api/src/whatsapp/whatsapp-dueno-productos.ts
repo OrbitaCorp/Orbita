@@ -45,11 +45,17 @@ export class WhatsappDuenoProductosService {
     return n?.mode === 'SHOWCASE';
   }
 
+  async esTurismo(businessId: string): Promise<boolean> {
+    const n = await this.prisma.business.findUnique({ where: { id: businessId }, select: { industry: true } });
+    return (n?.industry ?? '').toLowerCase() === 'turismo';
+  }
+
   /** El producto del borrador, publicado o como borrador. Si algo no pasa las validaciones del formulario, devuelve el motivo y NO crea nada. */
   async crear(businessId: string, b: BorradorProducto, publicar: boolean): Promise<ResultadoDeCrear> {
     if (!b.nombre || b.precio === undefined || !b.categoria) return { ok: false, error: 'Todavía faltan datos del producto.' };
     const vidriera = await this.esVidriera(businessId);
-    const porPedido = b.porPedido === true;
+    const turismo = await this.esTurismo(businessId);
+    const porPedido = turismo || b.porPedido === true;
     // Misma forma que arma el formulario: el stock de cada fila (en una vidriera, vacío = no se muestra).
     const stockDe = (s: number | undefined) => (porPedido ? {} : vidriera && s === undefined ? { showStock: false } : { initialStock: s ?? 0, ...(vidriera ? { showStock: true } : {}) });
     const opciones = b.opciones ?? [];

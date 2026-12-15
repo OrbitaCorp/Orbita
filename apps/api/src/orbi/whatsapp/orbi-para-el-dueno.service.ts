@@ -34,11 +34,40 @@ import { clasificarError } from '../salud/clasificar-error';
 
 /** Lo que el panel no tiene sentido ofrecer por WhatsApp. Crear un producto va por el armado con fotos (whatsapp-dueno-*). */
 const HERRAMIENTAS_FUERA_DE_WHATSAPP = new Set(['navigateTo', 'createProduct', 'fillWizardField', 'selectWizardOption']);
+const HERRAMIENTAS_SOLO_TURISMO = new Set(['cambiarPlantillaTurismo', 'listarTestimonios', 'moderarTestimonio']);
+const HERRAMIENTAS_SOLO_TIENDA = new Set([
+  'listOrders', 'getOrderDetail', 'updateOrderStatus',
+  'listDiscounts', 'listCoupons', 'createDiscount', 'createCoupon', 'updatePromo', 'setDiscountStatus', 'deletePromo',
+  'adjustPrices', 'getSalesReport', 'getProductReport', 'getCustomerReport', 'getResumenDelPeriodo', 'getVistasDeProductos',
+  'listCustomers', 'getCustomerDetail', 'updatePaymentMethods', 'updateShipping',
+]);
 const TURNOS_DIA_NEGOCIO = 300; // la misma cuota diaria que el panel: es el mismo Orbi
 const MAX_PROPUESTAS = 3;
 
 export const MENSAJE_CUOTA_DIARIA = 'Llegaste al máximo de mensajes a Orbi por hoy. Mañana se renueva.';
 export const MENSAJE_FALLA = 'Tuve un problema para procesar tu mensaje. Probá de nuevo en un rato.';
+
+function contextoTurismoWhatsapp(subdomain: string): string {
+  const base = `https://${subdomain}.orbita.site`;
+  return [
+    'IMPORTANTE: este negocio es del rubro *Turismo / Traslados* (NO es una tienda de ropa ni e-commerce). La dueña te escribe por WhatsApp desde su celular.',
+    '- Mensajes cortos de WhatsApp: sin títulos, sin tablas ni markdown (solo *negrita*). Listas de hasta 8 renglones.',
+    '- Nunca hables de stock, talles, cupones, descuentos, envíos ni pedidos con carrito: este rubro NO tiene nada de eso.',
+    '- Cuando propongas un cambio, el sistema le manda el resumen con los botones Confirmar y Cancelar: no los describas ni le pidas que escriba "sí".',
+    '- Para cargar un *destino o traslado nuevo con fotos*: decile que te mande las fotos y el nombre del destino (y si quiere poner precio estimado en pesos o dejarlo "a consultar por WhatsApp").',
+    '- Para sumar o cambiar fotos de un destino ya cargado: que te mande las fotos diciendo de qué destino son (ej. "fotos para Cataratas").',
+    '- *Plantillas de Turismo (5 diseños incluidos)*: si pregunta qué plantillas tiene o quiere ver cómo queda su página, pasale estos links de vista previa (en cualquiera aparece una barra arriba para probar los 5 en vivo):',
+    `  1. Selva Editorial (naturaleza/Cataratas): ${base}/?plantilla=turismo-selva`,
+    `  2. Ejecutivo & Aeropuerto (sobrio con cotizador arriba): ${base}/?plantilla=turismo-ejecutivo`,
+    `  3. Postal Inmersiva (fotos grandes tipo revista): ${base}/?plantilla=turismo-postal`,
+    `  4. Ruta & Boutique (cálido, ideal guías): ${base}/?plantilla=turismo-costa`,
+    `  5. VIP Privado (modo oscuro elegante): ${base}/?plantilla=turismo-nocturno`,
+    '- Si te dice cuál plantilla quiere activar, usá `cambiarPlantillaTurismo` con el ID exacto (`turismo-selva`, `turismo-ejecutivo`, `turismo-postal`, `turismo-costa` o `turismo-nocturno`).',
+    `- *Testimonios de pasajeros*: el link para que sus pasajeros dejen testimonios sin registrarse es ${base}/opinar. Podés listar los pendientes o publicados con \`listarTestimonios\` y aprobar/ocultar con \`moderarTestimonio\`.`,
+    '- Podés editar destinos existentes (`updateProduct`, con price=0 si es "a consultar"), borrarlos (`deleteProduct`), quitar fotos (`deleteProductPhoto`), listar destinos (`listProducts`) y listar o crear zonas/categorías (`listCategories`, `createCategory`), y actualizar nombre/descripción/WhatsApp del negocio (`updateBusinessInfo`).',
+    '- Para editar textos largos de la portada, subir la foto de "Sobre nosotros" o ajustar detalles visuales finos, decile en una frase que eso se hace fácil desde *Mi Página* entrando al panel.',
+  ].join('\n');
+}
 
 /** Cómo hablar por WhatsApp: va con el contexto del turno, así el sistema (y su caché) queda igual que en el panel. */
 const POR_WHATSAPP = [
@@ -125,13 +154,26 @@ export class OrbiParaElDuenoService {
     let texto = '';
     const propuestas: PropuestaParaElDueno[] = [];
     try {
+      const biz = await this.prisma.business.findUnique({
+        where: { id: e.businessId },
+        select: { industry: true, subdomain: true },
+      });
+      const esTurismo = (biz?.industry ?? '').toLowerCase() === 'turismo';
       const dto = {
         message: e.mensaje,
         context: { surface: OrbiSurface.PANEL, module: 'ventas', section: 'whatsapp', businessId: e.businessId },
       } as OrbiChatDto;
       const prompt = await this.contextBuilder.armarPrompt(dto, permisos);
-      const messages = mensajesDelTurno({ sistema: prompt.sistema, contexto: `${prompt.contexto}\n\n${POR_WHATSAPP}`, historial: e.historial, mensaje: e.mensaje });
-      const tools = this.toolRegistry.getTools(OrbiSurface.PANEL, permisos).filter((t) => !HERRAMIENTAS_FUERA_DE_WHATSAPP.has(t.name));
+      const guiaWhatsapp = esTurismo
+        ? contextoTurismoWhatsapp(biz?.subdomain ?? 'destino-iguazu')
+        : POR_WHATSAPP;
+      const messages = mensajesDelTurno({ sistema: prompt.sistema, contexto: `${prompt.contexto}\n\n${guiaWhatsapp}`, historial: e.historial, mensaje: e.mensaje });
+      const tools = this.toolRegistry.getTools(OrbiSurface.PANEL, permisos).filter((t) => {
+        if (HERRAMIENTAS_FUERA_DE_WHATSAPP.has(t.name)) return false;
+        if (esTurismo && HERRAMIENTAS_SOLO_TIENDA.has(t.name)) return false;
+        if (!esTurismo && HERRAMIENTAS_SOLO_TURISMO.has(t.name)) return false;
+        return true;
+      });
       const toolCtx: ToolExecutionContext = {
         businessId: e.businessId, userId: miembro.memberId, surface: OrbiSurface.PANEL, permissions: permisos, roleName: miembro.roleName, turnId,
       };

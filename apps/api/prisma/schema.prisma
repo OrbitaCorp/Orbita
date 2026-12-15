@@ -128,6 +128,7 @@ model Business {
   conversations        Conversation[]
   messageTemplates     MessageTemplate[]
   reviews              Review[]
+  testimonials         Testimonial[]
   auditLogs            AuditLog[]
   emailLogs            EmailLog[]
   subscription         Subscription?
@@ -4863,4 +4864,32 @@ model MarketingLeadBusqueda {
 
   @@index([rubro, localidad])
   @@map("marketing_lead_busquedas")
+}
+
+// Testimonios públicos del negocio (Turismo / Traslados y cualquier rubro en
+// modo Vidriera sin órdenes de compra): un pasajero o cliente deja su
+// experiencia sin login desde la web o el link `/opinar`, entra en PENDING y
+// el dueño decide con un clic si publicarlo (APPROVED) u ocultarlo (HIDDEN).
+model Testimonial {
+  id           String            @id @default(uuid())
+  businessId   String            @map("business_id")
+  authorName   String            @map("author_name")
+  authorOrigin String?           @map("author_origin")
+  serviceName  String?           @map("service_name")
+  rating       Int               @default(5)
+  text         String
+  status       TestimonialStatus @default(PENDING)
+  createdAt    DateTime          @default(now()) @map("created_at")
+  updatedAt    DateTime          @updatedAt @map("updated_at")
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, status, createdAt])
+  @@map("testimonials")
+}
+
+enum TestimonialStatus {
+  PENDING
+  APPROVED
+  HIDDEN
 }

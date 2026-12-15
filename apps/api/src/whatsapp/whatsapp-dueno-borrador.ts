@@ -164,7 +164,12 @@ const tieneVariantes = (b: BorradorProducto) => (b.variantes?.length ?? 0) > 0;
  * con los mismos topes que el formulario; lo que no pasa se devuelve como error (para que el modelo se lo pregunte al dueño) y no
  * toca el borrador. La categoría se resuelve aparte (necesita las de la tienda). Cualquier cambio vuelve a pedir confirmación.
  */
-export function aplicarCambios(actual: BorradorProducto, args: Record<string, unknown>, ahora = new Date()): ResultadoDeCambios {
+export function aplicarCambios(
+  actual: BorradorProducto,
+  args: Record<string, unknown>,
+  ahora = new Date(),
+  opciones: { esTurismo?: boolean } = {},
+): ResultadoDeCambios {
   const b: BorradorProducto = { ...actual, fotos: [...actual.fotos] };
   const errores: string[] = [];
   // null es "sin dato" (los modelos lo mandan por los campos que no corresponden): se ignora. Solo precio_anterior y costo lo usan para sacarse.
@@ -177,7 +182,11 @@ export function aplicarCambios(actual: BorradorProducto, args: Record<string, un
   }
   if (tiene('precio')) {
     const p = comoNumero(args.precio);
-    if (p !== null && p > 0 && p <= MAX_PRECIO) { b.precio = Math.round(p * 100) / 100; cambio = true; } else errores.push('El precio tiene que ser un número mayor a 0 (por ejemplo 45000, sin puntos ni signos).');
+    const minOk = opciones.esTurismo ? p !== null && p >= 0 : p !== null && p > 0;
+    if (minOk && p! <= MAX_PRECIO) { b.precio = Math.round(p! * 100) / 100; cambio = true; }
+    else errores.push(opciones.esTurismo
+      ? 'El precio estimado tiene que ser un número desde 0 (0 = a consultar por WhatsApp).'
+      : 'El precio tiene que ser un número mayor a 0 (por ejemplo 45000, sin puntos ni signos).');
   }
   if (tiene('precio_anterior')) {
     if (args.precio_anterior === null) { delete b.precioAnterior; cambio = true; } else {
@@ -390,15 +399,15 @@ export function cargarCaracteristicas(actual: BorradorProducto, crudas: unknown,
 
 // ── Lo que falta, el resumen y lo que ve el modelo ───────────────────────────
 
-const llevaStock = (b: BorradorProducto, vidriera: boolean) => !b.porPedido && !vidriera;
+const llevaStock = (b: BorradorProducto, vidriera: boolean, esTurismo?: boolean) => !b.porPedido && !vidriera && !esTurismo;
 
-/** Lo que falta para poder mostrar el resumen. El stock solo se pide si el producto lleva stock (no es por pedido ni de una vidriera). */
-export function faltantes(b: BorradorProducto, opciones: { vidriera: boolean }): string[] {
+/** Lo que falta para poder mostrar el resumen. El stock solo se pide si el producto lleva stock (no es por pedido, ni vidriera, ni turismo). */
+export function faltantes(b: BorradorProducto, opciones: { vidriera: boolean; esTurismo?: boolean }): string[] {
   const f: string[] = [];
   if (!b.nombre) f.push('el nombre');
   if (b.precio === undefined) f.push('el precio');
   if (!b.categoria) f.push('la categoría');
-  if (llevaStock(b, opciones.vidriera)) {
+  if (llevaStock(b, opciones.vidriera, opciones.esTurismo)) {
     if (tieneVariantes(b)) {
       const sin = b.variantes!.filter((v) => v.stock === undefined).map(nombreDeVariante);
       if (sin.length > 0) f.push(`el stock de ${sin.length === b.variantes!.length ? 'cada variante' : sin.slice(0, 5).join(', ') + (sin.length > 5 ? ` y ${sin.length - 5} más` : '')}`);
@@ -447,8 +456,18 @@ export function opcionalesQueFaltan(b: BorradorProducto): string[] {
 }
 
 /** El resumen que ve el dueño antes de publicar. Armado por el sistema con los datos validados, nunca por el modelo. */
-export function resumenDelBorrador(b: BorradorProducto): string {
+export function resumenDelBorrador(b: BorradorProducto, opciones: { esTurismo?: boolean } = {}): string {
   if (b.destino) return resumenDeFotos(b);
+  if (opciones.esTurismo) {
+    const lineas = [`*${b.nombre ?? 'Sin nombre'}*`];
+    const tarifa = b.precio === undefined ? '—' : b.precio === 0 ? 'A consultar por WhatsApp' : `Desde ${plata(b.precio)} est.`;
+    lineas.push(`Tarifa: ${tarifa}`);
+    lineas.push(`Zona / Categoría: ${b.categoria?.nombre ?? '—'}`);
+    lineas.push(lineaDeFotos(b));
+    if (b.descripcion) lineas.push('', b.descripcion.length > 240 ? `${b.descripcion.slice(0, 239)}…` : b.descripcion);
+    lineas.push('', '¿Publico este destino?');
+    return lineas.join('\n');
+  }
   const lineas = [`*${b.nombre ?? 'Sin nombre'}*`];
   lineas.push(`Precio: ${b.precio !== undefined ? plata(b.precio) : '—'}${b.precioAnterior !== undefined ? ` (antes ${plata(b.precioAnterior)})` : ''}`);
   lineas.push(`Categoría: ${b.categoria?.nombre ?? '—'}`);
@@ -481,7 +500,7 @@ export function resumenDeFotos(b: BorradorProducto): string {
 }
 
 /** El borrador tal como lo ve el modelo en cada vuelta (para que no tenga que acordarse de nada). */
-export function estadoParaElModelo(b: BorradorProducto, opciones: { vidriera: boolean }) {
+export function estadoParaElModelo(b: BorradorProducto, opciones: { vidriera: boolean; esTurismo?: boolean }) {
   return {
     nombre: b.nombre ?? null,
     precio: b.precio ?? null,

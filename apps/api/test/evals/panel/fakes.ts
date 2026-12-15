@@ -707,6 +707,18 @@ const FABRICAS: Record<string, (f: Fakes) => OrbiTool | undefined> = {
     const C = claseDeTool('discount.tools', 'DeletePromoTool');
     return C ? new C(f.prisma as never, NO_ESCRIBE as never, NO_ESCRIBE as never) : undefined;
   },
+  CambiarPlantillaTurismoTool: () => {
+    const C = claseDeTool('turismo.tools', 'CambiarPlantillaTurismoTool');
+    return C ? new C(NO_ESCRIBE as never) : undefined;
+  },
+  ListarTestimoniosTool: () => {
+    const C = claseDeTool('turismo.tools', 'ListarTestimoniosTool');
+    return C ? new C({ listForPanel: async () => ({ items: [], counts: { PENDING: 0, APPROVED: 0, HIDDEN: 0 } }) } as never) : undefined;
+  },
+  ModerarTestimonioTool: () => {
+    const C = claseDeTool('turismo.tools', 'ModerarTestimonioTool');
+    return C ? new C(NO_ESCRIBE as never) : undefined;
+  },
 };
 
 const DEL_WIZARD = ['SuggestBusinessNameTool', 'SuggestDescriptionTool', 'SuggestSubdomainTool', 'SelectWizardOptionTool', 'FillWizardFieldTool'];
