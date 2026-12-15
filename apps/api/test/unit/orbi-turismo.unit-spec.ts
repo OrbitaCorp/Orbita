@@ -7,7 +7,7 @@ import {
   ModerarTestimonioTool,
 } from '../../src/orbi/tools/definitions/turismo.tools';
 import { OrbiSurface } from '../../src/orbi/dto/orbi-chat.dto';
-import { contextoTurismoWhatsapp } from '../../src/orbi/whatsapp/orbi-para-el-dueno.service';
+import { OrbiParaElDuenoService, contextoTurismoWhatsapp, limpiarResumenParaWhatsapp } from '../../src/orbi/whatsapp/orbi-para-el-dueno.service';
 import { aplicarCambios, borradorVacio, resumenDelBorrador } from '../../src/whatsapp/whatsapp-dueno-borrador';
 import {
   WhatsappAsistenteDelDuenoService,
@@ -766,5 +766,80 @@ describe('Orbi Turismo (tools + WhatsApp dueño)', () => {
     expect(prompt).toContain('gestionarChoferesTurismo');
     expect(prompt).toContain('Sección opcional "Choferes"');
     expect(prompt).toContain('desactivada');
+  });
+
+  it('limpiarResumenParaWhatsapp oculta URLs crudas de storage y conserva links públicos', () => {
+    expect(
+      limpiarResumenParaWhatsapp(
+        'Agregar chofer (nombre: Chófer 03 — Ever · vehículo: Volkswagen Virtus · foto: https://dgergykdihtvsglfumsb.supabase.co/storage/v1/object/public/whatsapp-media/cc309c04/chats/12aee.jpg)',
+      ),
+    ).toBe('Agregar chofer (nombre: Chófer 03 — Ever · vehículo: Volkswagen Virtus · con foto)');
+
+    expect(
+      limpiarResumenParaWhatsapp('Actualizar "Sobre nosotros" (foto: https://dgergykdihtvsglfumsb.supabase.co/storage/v1/object/public/whatsapp-media/auto.jpg)'),
+    ).toBe('Actualizar "Sobre nosotros" (con foto)');
+
+    expect(
+      limpiarResumenParaWhatsapp('Verlo en https://destino-iguazu.orbita.site'),
+    ).toBe('Verlo en https://destino-iguazu.orbita.site');
+  });
+
+  it('OrbiParaElDuenoService.confirmar oculta URL cruda de foto y suma link de la página en Turismo', async () => {
+    const tool = new GestionarChoferesTurismoTool({
+      gestionarTurismoChoferes: jest.fn().mockResolvedValue({ activo: true, total: 1 }),
+    } as never);
+    const accion = {
+      id: 'act-1',
+      businessId: 'biz-turismo',
+      tool: 'gestionarChoferesTurismo',
+      args: {
+        accion: 'agregar',
+        nombre: 'Chófer 03 — Ever',
+        vehiculo: 'Volkswagen Virtus',
+        foto: 'https://dgergykdihtvsglfumsb.supabase.co/storage/v1/object/public/whatsapp-media/cc309c04/chats/12aee.jpg',
+      },
+      summary:
+        'Agregar chofer (nombre: Chófer 03 — Ever · vehículo: Volkswagen Virtus · foto: https://dgergykdihtvsglfumsb.supabase.co/storage/v1/object/public/whatsapp-media/cc309c04/chats/12aee.jpg)',
+      turnId: 'turn-1',
+    };
+    const prisma: any = {
+      member: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'mem-1',
+          email: 'damariscura005@gmail.com',
+          readOnly: false,
+          role: { name: 'owner', rolePermissions: [{ permission: { code: 'config.edit' } }] },
+        }),
+      },
+      business: {
+        findUnique: jest.fn().mockResolvedValue({ subdomain: 'destino-iguazu' }),
+      },
+    };
+    const svc = new OrbiParaElDuenoService(
+      {} as never,
+      { get: () => undefined } as never,
+      prisma,
+      {} as never,
+      {
+        sigueVigente: jest.fn().mockResolvedValue(true),
+        execute: jest.fn().mockImplementation(async (_name: string, args: Record<string, unknown>, execCtx: any) =>
+          tool.execute(args, execCtx),
+        ),
+      } as never,
+      {
+        consumir: jest.fn().mockResolvedValue({ tipo: 'ok', accion }),
+        resolver: jest.fn().mockResolvedValue(undefined),
+      } as never,
+      {} as never,
+      { contarDesenlace: jest.fn().mockResolvedValue(undefined) } as never,
+      {} as never,
+      {} as never,
+    );
+
+    const res = await svc.confirmar('act-1', 'biz-turismo', 'mem-1');
+    expect(res.ok).toBe(true);
+    expect(res.mensaje).toContain('Listo ✅ Agregar chofer (nombre: Chófer 03 — Ever · vehículo: Volkswagen Virtus · con foto)');
+    expect(res.mensaje).toContain('https://destino-iguazu.orbita.site');
+    expect(res.mensaje).not.toContain('supabase.co');
   });
 });

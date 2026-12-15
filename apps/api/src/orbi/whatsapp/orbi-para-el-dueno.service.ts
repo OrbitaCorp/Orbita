@@ -78,6 +78,7 @@ export function contextoTurismoWhatsapp(p: ContextoTurismoWhatsapp): string {
     'IMPORTANTE: este negocio es del rubro *Turismo / Traslados* (NO es una tienda de ropa ni e-commerce). La dueña te escribe por WhatsApp desde su celular.',
     '- Mensajes cortos de WhatsApp: sin títulos, sin tablas ni markdown (solo *negrita*). Listas de hasta 8 renglones.',
     '- Nunca hables de stock, talles, cupones, descuentos, envíos ni pedidos con carrito: este rubro NO tiene nada de eso.',
+    '- Nunca pegues ni muestres links internos de fotos (URLs de storage/supabase) en tus mensajes; para confirmar, con que la dueña lo revise en su página alcanza.',
     '- Cuando propongas un cambio, el sistema le manda el resumen con los botones Confirmar y Cancelar: no los describas ni le pidas que escriba "sí".',
     '',
     '*Estado actual de su página:*',
@@ -225,7 +226,7 @@ export class OrbiParaElDuenoService {
       const emisor: EmisorDelTurno = {
         texto: (chunk) => void (texto += chunk),
         reiniciarTexto: () => void (texto = ''),
-        propuesta: (p) => void propuestas.push({ actionId: p.actionId, resumen: p.resumen }),
+        propuesta: (p) => void propuestas.push({ actionId: p.actionId, resumen: limpiarResumenParaWhatsapp(p.resumen) }),
         lecturaInicio: () => undefined,
         lecturaFin: () => undefined,
         fin: () => undefined,
@@ -281,7 +282,7 @@ export class OrbiParaElDuenoService {
     }
     // Más propuestas que botones razonables en un chat: las de más se cancelan, para no dejar acciones colgadas.
     for (const sobra of propuestas.slice(MAX_PROPUESTAS)) await this.pendingActions.rechazar(sobra.actionId, e.businessId, miembro.memberId).catch(() => undefined);
-    return { texto: texto.trim(), propuestas: propuestas.slice(0, MAX_PROPUESTAS) };
+    return { texto: limpiarResumenParaWhatsapp(texto.trim()), propuestas: propuestas.slice(0, MAX_PROPUESTAS) };
   }
 
   /** El dueño tocó "Confirmar". Idempotente: tocarlo dos veces no aplica dos veces. */
@@ -305,7 +306,20 @@ export class OrbiParaElDuenoService {
     };
     const result = await ejecutarAccionConfirmada({ toolRegistry: this.toolRegistry, pendingActions: this.pendingActions, logger: this.logger }, accion, ctx, false);
     if (accion.turnId) void this.orbiTurns.contarDesenlace(accion.turnId, 'confirmada');
-    return result.success ? { ok: true, mensaje: `Listo ✅ ${accion.summary}` } : { ok: false, mensaje: `No se pudo: ${mensajeDeError(result)}` };
+    if (!result.success) return { ok: false, mensaje: `No se pudo: ${mensajeDeError(result)}` };
+    const resumenLimpio = limpiarResumenParaWhatsapp(accion.summary);
+    if (HERRAMIENTAS_SOLO_TURISMO.has(accion.tool)) {
+      const biz = await this.prisma.business
+        .findUnique({ where: { id: businessId }, select: { subdomain: true } })
+        .catch(() => null);
+      if (biz?.subdomain) {
+        return {
+          ok: true,
+          mensaje: `Listo ✅ ${resumenLimpio}\nPodés revisarlo en tu página: https://${biz.subdomain}.orbita.site`,
+        };
+      }
+    }
+    return { ok: true, mensaje: `Listo ✅ ${resumenLimpio}` };
   }
 
   /** El dueño tocó "Cancelar". */
@@ -370,4 +384,19 @@ export class OrbiParaElDuenoService {
 
 function mensajeDeError(r: ToolResult): string {
   return (r.error ?? 'no se pudo aplicar').slice(0, 300);
+}
+
+/** Saca URLs internas de almacenamiento de los resúmenes/textos enviados por WhatsApp sin tocar links públicos de orbita.site. */
+export function limpiarResumenParaWhatsapp(texto: string): string {
+  if (!texto) return '';
+  return texto
+    .replace(/\b(?:foto|imagen)\s*:\s*https?:\/\/[^\s)]+/gi, 'con foto')
+    .replace(/https?:\/\/[^\s)]*(?:supabase\.co\/storage\/|r2\.dev\/)[^\s)]*/gi, '')
+    .replace(/\(\s*·\s*/g, '(')
+    .replace(/\s*·\s*\)/g, ')')
+    .replace(/\s*·(?:\s*·)+/g, ' ·')
+    .replace(/\(\s*\)/g, '')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/[ \t]+([,.)])/g, '$1')
+    .trim();
 }
