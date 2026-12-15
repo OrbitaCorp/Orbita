@@ -9,6 +9,8 @@ import { HelpCircle } from 'lucide-react'
 import { useRouter } from 'next/router'
 import { useAuth } from '@/lib/auth/AuthContext'
 import { claveDeAyuda, recorridoDe } from './recorridos'
+import { esRubroTurismo } from '@/modules/turismo/tipos'
+import { recorridoTurismoDe } from '@/modules/turismo/panel/ayudaTurismo'
 
 export const EVENTO_ABRIR_AYUDA = 'orbita:abrir-ayuda'
 
@@ -20,7 +22,9 @@ export default function AyudaBoton() {
     const segmentos = router.asPath.split(/[?#]/)[0].split('/').filter(Boolean)
     const seccion = segmentos[segmentos.length - 1] ?? ''
     const vista = typeof router.query.vista === 'string' ? router.query.vista : undefined
-    if (!recorridoDe(claveDeAyuda(seccion, vista))) return null
+    const c = claveDeAyuda(seccion, vista)
+    const tieneRecorrido = esRubroTurismo(user.business.industry) ? recorridoTurismoDe(c) : recorridoDe(c)
+    if (!tieneRecorrido) return null
 
     return (
         <>

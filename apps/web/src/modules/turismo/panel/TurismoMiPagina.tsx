@@ -31,6 +31,7 @@ import {
   type PlantillaTurismoId,
 } from '../tipos'
 import { TurismoHome } from '../storefront/TurismoHome'
+import { avisarApariencia } from '@/modules/ventas/panel/ayuda/avisosApariencia'
 
 export default function TurismoMiPagina() {
   const { user } = useAuth()
@@ -163,6 +164,13 @@ export default function TurismoMiPagina() {
     return () => { cancelado = true }
   }, [slug, business?.id, business?.name])
 
+  useEffect(() => () => avisarApariencia('sin-cambios'), [])
+
+  const actualizarCfg = (next: ConfigTurismo) => {
+    setCfg(next)
+    avisarApariencia('con-cambios')
+  }
+
   const elegirPlantilla = async (id: PlantillaTurismoId) => {
     setAplicando(id)
     setError(null)
@@ -172,6 +180,7 @@ export default function TurismoMiPagina() {
       setAppearance(updated)
       setPlantillaActiva(id)
       setMensaje(`Plantilla "${PLANTILLAS_TURISMO.find((p) => p.id === id)?.nombre}" aplicada.`)
+      avisarApariencia('guardada')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo cambiar la plantilla')
     } finally {
@@ -186,6 +195,7 @@ export default function TurismoMiPagina() {
     try {
       const { url } = await panelUploadStorefrontImage(file, file.name)
       setCfg((prev) => ({ ...prev, [campo]: url }))
+      avisarApariencia('con-cambios')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo subir la imagen')
     } finally {
@@ -224,6 +234,7 @@ export default function TurismoMiPagina() {
         })
       }
       setMensaje('Cambios guardados y publicados en tu página.')
+      avisarApariencia('guardada')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudieron guardar los cambios')
     } finally {
@@ -232,14 +243,14 @@ export default function TurismoMiPagina() {
   }
 
   if (cargando) {
-    return <div style={{ padding: 24, color: 'var(--orbita-muted, #6b7280)' }}>Cargando diseño de tu página...</div>
+    return <div style={{ padding: 24, color: 'var(--color-muted, #6b7280)' }}>Cargando diseño de tu página...</div>
   }
 
   return (
-    <div style={{ maxWidth: 1080, margin: '0 auto', padding: '8px 4px 48px' }}>
+    <div style={{ maxWidth: 1080, margin: '0 auto', padding: '8px 4px 48px', color: 'var(--color-text, #111827)' }}>
       <div style={{ marginBottom: 22 }}>
         <h1 style={{ margin: 0, fontSize: 24, fontWeight: 800 }}>Mi Página de Turismo</h1>
-        <p style={{ margin: '4px 0 0', fontSize: 14, color: 'var(--orbita-muted, #6b7280)' }}>
+        <p style={{ margin: '4px 0 0', fontSize: 14, color: 'var(--color-muted, #6b7280)' }}>
           Elegí una de las 5 plantillas pensadas para turismo y personalizá tu portada, historia y cotizador.
         </p>
       </div>
@@ -256,7 +267,7 @@ export default function TurismoMiPagina() {
       )}
 
       {/* ─── Selector de las 5 plantillas ─── */}
-      <section style={{ marginBottom: 28 }}>
+      <section data-ayuda="turismo-plantillas" style={{ marginBottom: 28 }}>
         <h2 style={{ margin: '0 0 12px', fontSize: 17, fontWeight: 800 }}>1. Elegí tu plantilla (5 diseños incluidos)</h2>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 14 }}>
           {PLANTILLAS_TURISMO.map((p) => {
@@ -265,8 +276,8 @@ export default function TurismoMiPagina() {
               <div
                 key={p.id}
                 style={{
-                  background: 'var(--orbita-surface, #fff)',
-                  border: `2px solid ${activa ? '#14532D' : 'var(--orbita-border, #e5e7eb)'}`,
+                  background: 'var(--color-surface, #fff)',
+                  border: `2px solid ${activa ? '#14532D' : 'var(--color-border, #e5e7eb)'}`,
                   borderRadius: 14, overflow: 'hidden', display: 'flex', flexDirection: 'column',
                 }}
               >
@@ -298,7 +309,7 @@ export default function TurismoMiPagina() {
                       </span>
                     )}
                   </div>
-                  <p style={{ margin: '5px 0 6px', fontSize: 12.5, color: 'var(--orbita-muted, #6b7280)', lineHeight: 1.45 }}>
+                  <p style={{ margin: '5px 0 6px', fontSize: 12.5, color: 'var(--color-muted, #6b7280)', lineHeight: 1.45 }}>
                     {p.subtitulo}
                   </p>
                   <p style={{ margin: '0 0 12px', fontSize: 11.5, color: '#047857', fontWeight: 600 }}>
@@ -312,8 +323,8 @@ export default function TurismoMiPagina() {
                         onClick={() => setPreviewId(p.id)}
                         style={{
                           flex: 1, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5,
-                          padding: '8px 10px', borderRadius: 8, border: '1px solid var(--orbita-border, #e5e7eb)',
-                          background: 'var(--orbita-surface-soft, #f3f4f6)', fontSize: 12.5, fontWeight: 600, cursor: 'pointer',
+                          padding: '8px 10px', borderRadius: 8, border: '1px solid var(--color-border, #e5e7eb)',
+                          background: 'var(--color-surface-alt, #f3f4f6)', color: 'var(--color-text, #111827)', fontSize: 12.5, fontWeight: 600, cursor: 'pointer',
                         }}
                       >
                         <Eye size={14} /> Vista previa
@@ -325,8 +336,8 @@ export default function TurismoMiPagina() {
                       onClick={() => elegirPlantilla(p.id)}
                       style={{
                         flex: 1, padding: '8px 10px', borderRadius: 8, border: 'none',
-                        background: activa ? '#e5e7eb' : '#14532D',
-                        color: activa ? '#6b7280' : '#FFFFFF',
+                        background: activa ? 'var(--color-surface-alt, #e5e7eb)' : '#14532D',
+                        color: activa ? 'var(--color-muted, #6b7280)' : '#FFFFFF',
                         fontSize: 12.5, fontWeight: 700, cursor: activa ? 'default' : 'pointer',
                       }}
                     >
@@ -343,32 +354,32 @@ export default function TurismoMiPagina() {
       {/* ─── Editor de contenido de la página ─── */}
       <form onSubmit={guardarContenido} style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
         {/* Portada */}
-        <div style={{ background: 'var(--orbita-surface, #fff)', border: '1px solid var(--orbita-border, #e5e7eb)', borderRadius: 14, padding: 20 }}>
+        <div style={{ background: 'var(--color-surface, #fff)', border: '1px solid var(--color-border, #e5e7eb)', borderRadius: 14, padding: 20 }}>
           <h2 style={{ margin: '0 0 14px', fontSize: 17, fontWeight: 800 }}>2. Portada principal (Hero)</h2>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14 }}>
             <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 13, fontWeight: 600 }}>
               Etiqueta superior
-              <input value={cfg.heroEtiqueta} onChange={(e) => setCfg({ ...cfg, heroEtiqueta: e.target.value })} maxLength={80} style={{ padding: '10px 12px', borderRadius: 9, border: '1px solid #d1d5db', fontSize: 14 }} />
+              <input value={cfg.heroEtiqueta} onChange={(e) => actualizarCfg({ ...cfg, heroEtiqueta: e.target.value })} maxLength={80} style={{ padding: '10px 12px', borderRadius: 9, border: '1px solid var(--color-border, #d1d5db)', background: 'var(--color-bg, #fff)', color: 'var(--color-text, #111827)', fontSize: 14 }} />
             </label>
             <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 13, fontWeight: 600 }}>
               Texto del botón principal
-              <input value={cfg.heroCta} onChange={(e) => setCfg({ ...cfg, heroCta: e.target.value })} maxLength={60} style={{ padding: '10px 12px', borderRadius: 9, border: '1px solid #d1d5db', fontSize: 14 }} />
+              <input value={cfg.heroCta} onChange={(e) => actualizarCfg({ ...cfg, heroCta: e.target.value })} maxLength={60} style={{ padding: '10px 12px', borderRadius: 9, border: '1px solid var(--color-border, #d1d5db)', background: 'var(--color-bg, #fff)', color: 'var(--color-text, #111827)', fontSize: 14 }} />
             </label>
           </div>
           <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 13, fontWeight: 600, marginTop: 12 }}>
             Título grande de bienvenida
-            <input value={cfg.heroTitulo} onChange={(e) => setCfg({ ...cfg, heroTitulo: e.target.value })} maxLength={120} style={{ padding: '10px 12px', borderRadius: 9, border: '1px solid #d1d5db', fontSize: 14 }} />
+            <input value={cfg.heroTitulo} onChange={(e) => actualizarCfg({ ...cfg, heroTitulo: e.target.value })} maxLength={120} style={{ padding: '10px 12px', borderRadius: 9, border: '1px solid var(--color-border, #d1d5db)', background: 'var(--color-bg, #fff)', color: 'var(--color-text, #111827)', fontSize: 14 }} />
           </label>
           <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 13, fontWeight: 600, marginTop: 12 }}>
             Subtítulo descriptivo
-            <textarea rows={2} value={cfg.heroSubtitulo} onChange={(e) => setCfg({ ...cfg, heroSubtitulo: e.target.value })} maxLength={260} style={{ padding: '10px 12px', borderRadius: 9, border: '1px solid #d1d5db', fontSize: 14 }} />
+            <textarea rows={2} value={cfg.heroSubtitulo} onChange={(e) => actualizarCfg({ ...cfg, heroSubtitulo: e.target.value })} maxLength={260} style={{ padding: '10px 12px', borderRadius: 9, border: '1px solid var(--color-border, #d1d5db)', background: 'var(--color-bg, #fff)', color: 'var(--color-text, #111827)', fontSize: 14 }} />
           </label>
 
           <div style={{ marginTop: 14, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 14 }}>
             {cfg.heroImagen && (
-              <img src={cfg.heroImagen} alt="Portada" style={{ width: 130, height: 76, objectFit: 'cover', borderRadius: 10, border: '1px solid #e5e7eb' }} />
+              <img src={cfg.heroImagen} alt="Portada" style={{ width: 130, height: 76, objectFit: 'cover', borderRadius: 10, border: '1px solid var(--color-border, #e5e7eb)' }} />
             )}
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, padding: '9px 14px', borderRadius: 9, border: '1px solid #cbd5e1', background: '#f8fafc', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, padding: '9px 14px', borderRadius: 9, border: '1px solid var(--color-border-strong, #cbd5e1)', background: 'var(--color-surface-alt, #f8fafc)', color: 'var(--color-text, #111827)', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
               <Upload size={15} />
               <span>{subiendoHero ? 'Subiendo foto...' : cfg.heroImagen ? 'Cambiar foto de portada' : 'Subir foto de portada'}</span>
               <input
@@ -382,48 +393,48 @@ export default function TurismoMiPagina() {
         </div>
 
         {/* Cotizador WhatsApp */}
-        <div style={{ background: 'var(--orbita-surface, #fff)', border: '1px solid var(--orbita-border, #e5e7eb)', borderRadius: 14, padding: 20 }}>
+        <div style={{ background: 'var(--color-surface, #fff)', border: '1px solid var(--color-border, #e5e7eb)', borderRadius: 14, padding: 20 }}>
           <h2 style={{ margin: '0 0 12px', fontSize: 17, fontWeight: 800 }}>3. Cotizador rápido por WhatsApp</h2>
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 14, fontWeight: 600, cursor: 'pointer', marginBottom: 12 }}>
             <input
               type="checkbox"
               checked={cfg.mostrarCotizador}
-              onChange={(e) => setCfg({ ...cfg, mostrarCotizador: e.target.checked })}
+              onChange={(e) => actualizarCfg({ ...cfg, mostrarCotizador: e.target.checked })}
             />
             Mostrar formulario rápido (Destino + Fecha + Pasajeros → WhatsApp)
           </label>
           {cfg.mostrarCotizador && (
             <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 13, fontWeight: 600 }}>
               Título del cotizador
-              <input value={cfg.cotizadorTitulo} onChange={(e) => setCfg({ ...cfg, cotizadorTitulo: e.target.value })} maxLength={100} style={{ padding: '10px 12px', borderRadius: 9, border: '1px solid #d1d5db', fontSize: 14 }} />
+              <input value={cfg.cotizadorTitulo} onChange={(e) => actualizarCfg({ ...cfg, cotizadorTitulo: e.target.value })} maxLength={100} style={{ padding: '10px 12px', borderRadius: 9, border: '1px solid var(--color-border, #d1d5db)', background: 'var(--color-bg, #fff)', color: 'var(--color-text, #111827)', fontSize: 14 }} />
             </label>
           )}
         </div>
 
         {/* Sobre nosotros y diferenciales */}
-        <div style={{ background: 'var(--orbita-surface, #fff)', border: '1px solid var(--orbita-border, #e5e7eb)', borderRadius: 14, padding: 20 }}>
+        <div style={{ background: 'var(--color-surface, #fff)', border: '1px solid var(--color-border, #e5e7eb)', borderRadius: 14, padding: 20 }}>
           <h2 style={{ margin: '0 0 14px', fontSize: 17, fontWeight: 800 }}>4. Sobre nosotros y diferenciales</h2>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14 }}>
             <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 13, fontWeight: 600 }}>
               Título de presentación
-              <input value={cfg.sobreTitulo} onChange={(e) => setCfg({ ...cfg, sobreTitulo: e.target.value })} maxLength={120} style={{ padding: '10px 12px', borderRadius: 9, border: '1px solid #d1d5db', fontSize: 14 }} />
+              <input value={cfg.sobreTitulo} onChange={(e) => actualizarCfg({ ...cfg, sobreTitulo: e.target.value })} maxLength={120} style={{ padding: '10px 12px', borderRadius: 9, border: '1px solid var(--color-border, #d1d5db)', background: 'var(--color-bg, #fff)', color: 'var(--color-text, #111827)', fontSize: 14 }} />
             </label>
             <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 13, fontWeight: 600 }}>
               Insignia de confianza
-              <input value={cfg.experienciaBadge} onChange={(e) => setCfg({ ...cfg, experienciaBadge: e.target.value })} maxLength={60} placeholder="Ej: +5 años en Puerto Iguazú" style={{ padding: '10px 12px', borderRadius: 9, border: '1px solid #d1d5db', fontSize: 14 }} />
+              <input value={cfg.experienciaBadge} onChange={(e) => actualizarCfg({ ...cfg, experienciaBadge: e.target.value })} maxLength={60} placeholder="Ej: +5 años en Puerto Iguazú" style={{ padding: '10px 12px', borderRadius: 9, border: '1px solid var(--color-border, #d1d5db)', background: 'var(--color-bg, #fff)', color: 'var(--color-text, #111827)', fontSize: 14 }} />
             </label>
           </div>
 
           <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 13, fontWeight: 600, marginTop: 12 }}>
             Tu historia / presentación (quién maneja, el vehículo, cómo trabajan)
-            <textarea rows={3} value={cfg.sobreTexto} onChange={(e) => setCfg({ ...cfg, sobreTexto: e.target.value })} maxLength={800} style={{ padding: '10px 12px', borderRadius: 9, border: '1px solid #d1d5db', fontSize: 14 }} />
+            <textarea rows={3} value={cfg.sobreTexto} onChange={(e) => actualizarCfg({ ...cfg, sobreTexto: e.target.value })} maxLength={800} style={{ padding: '10px 12px', borderRadius: 9, border: '1px solid var(--color-border, #d1d5db)', background: 'var(--color-bg, #fff)', color: 'var(--color-text, #111827)', fontSize: 14 }} />
           </label>
 
           <div style={{ marginTop: 14, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 14 }}>
             {cfg.sobreImagen && (
-              <img src={cfg.sobreImagen} alt="Sobre nosotros" style={{ width: 110, height: 76, objectFit: 'cover', borderRadius: 10, border: '1px solid #e5e7eb' }} />
+              <img src={cfg.sobreImagen} alt="Sobre nosotros" style={{ width: 110, height: 76, objectFit: 'cover', borderRadius: 10, border: '1px solid var(--color-border, #e5e7eb)' }} />
             )}
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, padding: '9px 14px', borderRadius: 9, border: '1px solid #cbd5e1', background: '#f8fafc', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, padding: '9px 14px', borderRadius: 9, border: '1px solid var(--color-border-strong, #cbd5e1)', background: 'var(--color-surface-alt, #f8fafc)', color: 'var(--color-text, #111827)', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
               <Upload size={15} />
               <span>{subiendoSobre ? 'Subiendo foto...' : cfg.sobreImagen ? 'Cambiar foto del chofer / vehículo' : 'Subir foto del chofer o vehículo'}</span>
               <input
@@ -437,16 +448,16 @@ export default function TurismoMiPagina() {
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12, marginTop: 18 }}>
             {cfg.diferenciales.map((d, idx) => (
-              <div key={idx} style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 10, padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div key={idx} style={{ background: 'var(--color-surface-alt, #f8fafc)', border: '1px solid var(--color-border, #e2e8f0)', borderRadius: 10, padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
                 <input
                   value={d.titulo}
                   onChange={(e) => {
                     const next = [...cfg.diferenciales]
                     next[idx] = { ...next[idx], titulo: e.target.value }
-                    setCfg({ ...cfg, diferenciales: next })
+                    actualizarCfg({ ...cfg, diferenciales: next })
                   }}
                   placeholder={`Diferencial ${idx + 1}`}
-                  style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid #d1d5db', fontSize: 13.5, fontWeight: 700 }}
+                  style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid var(--color-border, #d1d5db)', background: 'var(--color-bg, #fff)', color: 'var(--color-text, #111827)', fontSize: 13.5, fontWeight: 700 }}
                 />
                 <textarea
                   rows={2}
@@ -454,9 +465,9 @@ export default function TurismoMiPagina() {
                   onChange={(e) => {
                     const next = [...cfg.diferenciales]
                     next[idx] = { ...next[idx], texto: e.target.value }
-                    setCfg({ ...cfg, diferenciales: next })
+                    actualizarCfg({ ...cfg, diferenciales: next })
                   }}
-                  style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid #d1d5db', fontSize: 12.5, resize: 'none' }}
+                  style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid var(--color-border, #d1d5db)', background: 'var(--color-bg, #fff)', color: 'var(--color-text, #111827)', fontSize: 12.5, resize: 'none' }}
                 />
               </div>
             ))}
@@ -474,7 +485,7 @@ export default function TurismoMiPagina() {
             }}
           >
             <Save size={17} />
-            <span>{guardando ? 'Guardando...' : 'Guardar cambios de Mi Página'}</span>
+            <span>{guardando ? 'Guardando...' : 'Guardar cambios'}</span>
           </button>
         </div>
       </form>
@@ -492,10 +503,10 @@ export default function TurismoMiPagina() {
             onClick={(e) => e.stopPropagation()}
             style={{
               maxWidth: 1240, width: '100%', margin: '0 auto', height: '94vh',
-              background: '#ffffff', borderRadius: 16, overflow: 'hidden', display: 'flex', flexDirection: 'column',
+              background: 'var(--color-surface, #ffffff)', color: 'var(--color-text, #111827)', borderRadius: 16, overflow: 'hidden', display: 'flex', flexDirection: 'column',
             }}
           >
-            <div style={{ padding: '12px 18px', borderBottom: '1px solid #e5e7eb', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+            <div style={{ padding: '12px 18px', borderBottom: '1px solid var(--color-border, #e5e7eb)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                 <strong>Vista previa:</strong>
                 {PLANTILLAS_TURISMO.map((p) => (
@@ -505,9 +516,9 @@ export default function TurismoMiPagina() {
                     onClick={() => setPreviewId(p.id)}
                     style={{
                       padding: '5px 11px', borderRadius: 999, fontSize: 12, fontWeight: 700, cursor: 'pointer',
-                      border: `1px solid ${previewId === p.id ? '#14532D' : '#e5e7eb'}`,
-                      background: previewId === p.id ? '#14532D' : '#f9fafb',
-                      color: previewId === p.id ? '#fff' : '#374151',
+                      border: `1px solid ${previewId === p.id ? '#14532D' : 'var(--color-border, #e5e7eb)'}`,
+                      background: previewId === p.id ? '#14532D' : 'var(--color-surface-alt, #f9fafb)',
+                      color: previewId === p.id ? '#fff' : 'var(--color-text, #374151)',
                     }}
                   >
                     {p.nombre}
@@ -525,7 +536,7 @@ export default function TurismoMiPagina() {
                 >
                   Aplicar esta plantilla
                 </button>
-                <button type="button" onClick={() => setPreviewId(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 4 }}>
+                <button type="button" onClick={() => setPreviewId(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 4, color: 'var(--color-text, #111827)' }}>
                   <X size={20} />
                 </button>
               </div>

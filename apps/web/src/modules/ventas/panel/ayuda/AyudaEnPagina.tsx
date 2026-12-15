@@ -10,6 +10,8 @@ import { useRouter } from 'next/router'
 import { useAuth } from '@/lib/auth/AuthContext'
 import { EVENTO_ABRIR_AYUDA } from './AyudaBoton'
 import { claveDeAyuda, recorridoDe } from './recorridos'
+import { esRubroTurismo } from '@/modules/turismo/tipos'
+import { recorridoTurismoDe } from '@/modules/turismo/panel/ayudaTurismo'
 
 export default function AyudaEnPagina() {
     const router = useRouter()
@@ -20,7 +22,9 @@ export default function AyudaEnPagina() {
     const seccion = segmentos[segmentos.length - 1] ?? ''
     const vista = typeof router.query.vista === 'string' ? router.query.vista : undefined
     // Una pantalla de Orbi o del manual no la necesita; sin recorrido no hay botón.
-    if (!recorridoDe(claveDeAyuda(seccion, vista))) return null
+    const c = claveDeAyuda(seccion, vista)
+    const tieneRecorrido = esRubroTurismo(user.business.industry) ? recorridoTurismoDe(c) : recorridoDe(c)
+    if (!tieneRecorrido) return null
 
     return (
         <div className="ayu-enpagina">
