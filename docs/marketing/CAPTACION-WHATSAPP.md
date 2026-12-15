@@ -68,35 +68,14 @@ Instagram. Ese Instagram también se le pasa a todo el que crea su tienda por Wh
 
 Meta tiene que aprobar las tres variantes y el recordatorio antes del primer envío.
 
-## Por Instagram (15/12/2026)
+## Instagram: no se automatiza
 
-Instagram **no deja mandar un primer mensaje por API** (solo contestar dentro de las 24 h). Por eso ahí el sistema
-decide a quién y cuándo, y **lo manda una persona desde la app**: en Superadmin → Marketing → WhatsApp → «Captación de
-tiendas» aparece la cola «Instagram: para escribir hoy», con el mensaje listo para copiar, el enlace que abre el chat
-(`ig.me/m/usuario`) y los botones *Ya lo mandé*, *Respondió* y *Pidió la baja*. Hasta 10 por día, de lunes a sábado.
-Las mismas reglas de permiso que WhatsApp. Las que tenían solo Instagram quedaron con permiso el 15/12 por la migración
-`20261215130000_captacion_permiso_instagram` (misma declaración que la de las que tienen celular).
-
-```mermaid
-flowchart TD
-  L[Tienda con permiso] --> Q{¿Qué canales tiene?}
-  Q -- solo WhatsApp --> W1[Día 0: WhatsApp] --> W3[Día 3: recordatorio de WhatsApp]
-  Q -- WhatsApp e Instagram --> B0[Día 0: WhatsApp] --> B1[Día 1: Instagram, lo manda una persona] --> B3[Día 3: recordatorio de WhatsApp]
-  Q -- solo Instagram --> I0[Día 0: Instagram] --> I3[Día 3: recordatorio de Instagram]
-  Q -- el WhatsApp no le llegó --> I0
-  W1 & B0 & I0 -. contesta por cualquier canal .-> R[Orbi o una persona conversa; no hay más recordatorios]
-  W1 & B0 & I0 -. BAJA .-> Z[No se le escribe nunca más, por ningún canal]
-```
-
-- **Con WhatsApp e Instagram:** WhatsApp el día 0, Instagram al día siguiente (si no contestó) y el recordatorio de
-  WhatsApp a los 3 días. Instagram no repite el recordatorio: ese canal ya tuvo el suyo.
-- **Solo Instagram, o el WhatsApp no les llegó:** Instagram el día 0 y un recordatorio a los 3 días, una sola vez.
-- Los textos son los mismos de arriba (las variantes se turnan; la «B» solo a la mañana) y, después de un WhatsApp, uno
-  que dice que se les escribió por ahí y ofrece un ejemplo. Sin plantillas ni aprobación de Meta.
-- Si alguien escribe a la cuenta de Instagram de la empresa y se lo reconoce (por el @usuario o por el nombre del
-  perfil), queda como respondido y cortan los recordatorios en los dos canales. Si lo reconocen mal, el botón
-  *Respondió* lo corrige a mano.
-- Quien está en `numerosYaConocidos` (clientes, dueños, quien ya nos escribió) tampoco entra en la cola de Instagram.
+Instagram no deja mandar un primer mensaje por API (solo contestar dentro de las 24 h a quien escribió), así que la captación
+**es solo por WhatsApp** (decidido el 15/12/2026). Se armó una cola «para escribir a mano» y se sacó el mismo día. Las tiendas
+que solo tienen Instagram quedan fuera hasta que se consiga su celular (por ejemplo, cuando escriben al Instagram de la
+empresa, donde el bot de ventas ya contesta). Las columnas `instagram_envio_at` y `instagram_recordatorio_at` de
+`marketing_leads` quedaron sin uso: borrarlas en una migración aparte, ya sin código que las lea. Esas tiendas tienen
+permiso cargado (`20261215130000_captacion_permiso_instagram`), por si más adelante se les consigue el celular.
 
 ## Orden de la primera vuelta
 

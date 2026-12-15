@@ -20,7 +20,6 @@ import {
   respuestaDe, tienePalabraClave, type Opcion, type Precios, type Tarjeta,
 } from './contenido';
 import type { GuardarBotDeVentasDto } from './dto/guardar-bot-de-ventas.dto';
-import { CaptacionService } from '../captacion/captacion.service';
 
 // El bot de ventas de Órbita en Instagram: contesta los mensajes y los comentarios de la cuenta de la EMPRESA para
 // llevar a la persona a crear su cuenta. Es un bot armado (botones y tarjetas, contenido.ts) y, para las preguntas
@@ -64,7 +63,6 @@ export class InstagramVentasService implements AtencionAlternativa, OnModuleInit
     private readonly suscripciones: SubscriptionsService,
     @Inject(LLM_ADAPTER_BOT) private readonly llm: Pick<LlmAdapter, 'streamChat'>,
     @Optional() private readonly mail?: MailService,
-    @Optional() private readonly captacion?: CaptacionService,
   ) {}
 
   onModuleInit() {
@@ -207,7 +205,6 @@ export class InstagramVentasService implements AtencionAlternativa, OnModuleInit
   }
 
   private async atenderUno(m: MensajeDeCliente): Promise<void> {
-    await this.anotarRespuestaDeCaptacion(m);
     const cfg = await this.leer(m.businessId);
     if (!cfg?.activo) return;
     const conv = await this.prisma.conversation.findFirst({ where: { id: m.conversationId, businessId: m.businessId }, select: { botEstado: true } });
@@ -246,17 +243,6 @@ export class InstagramVentasService implements AtencionAlternativa, OnModuleInit
       return this.enviarBloques(m, partirEnBloques(respuesta), MENU, { primeroYa: true });
     }
     return this.enviarBloques(m, [BIENVENIDA], MENU);
-  }
-
-  /** Si quien escribe es una tienda a la que se le escribió por Instagram (captación), queda como respondida; no frena al bot. */
-  private async anotarRespuestaDeCaptacion(m: MensajeDeCliente): Promise<void> {
-    if (!this.captacion) return;
-    try {
-      const cliente = await this.prisma.customer.findFirst({ where: { id: m.customerId, businessId: m.businessId }, select: { firstName: true } });
-      await this.captacion.alResponderInstagram(cliente?.firstName, m.texto);
-    } catch (e) {
-      this.logger.warn(`Captación: no se pudo anotar la respuesta de Instagram: ${describeError(e)}`);
-    }
   }
 
   /** Contestó que sí a la pregunta de la demo (lo último que dijo el bot): le llega la demo. */

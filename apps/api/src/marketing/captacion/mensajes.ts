@@ -135,27 +135,3 @@ export const esUnNo = (texto: string) => /^(no|nop|nope|no no)$/.test(normalizar
 export const DESPEDIDA_PENSARLO = `Dale, sin apuro. Si quieren, nos siguen en Instagram? Nos ayuda un montón: ${INSTAGRAM}`;
 export const DESPEDIDA_NO = 'Dale, sin problema. Que anden muy bien!';
 export const RESPUESTA_A_LA_BAJA = 'Listo, no te escribimos más. ¡Que te vaya muy bien!';
-
-// ── Instagram ───────────────────────────────────────────────────────────────
-// Instagram no deja mandar un primer mensaje por API (solo contestar dentro de las 24 h): estos textos los copia y los
-// manda una persona desde la app, con el mismo tono de arriba. Sin plantillas ni aprobación de Meta.
-
-export type TipoInstagram = 'primero' | 'despues-de-whatsapp' | 'recordatorio';
-
-const TEXTO_DESPUES_DE_WHATSAPP =
-  'Hola! Les escribimos por WhatsApp, del equipo de Órbita. Por si les queda más cómodo por acá: es una herramienta para que {{1}} tenga su tienda online, subiendo las fotos y los precios. Les paso un ejemplo?';
-
-/** El enlace que abre el chat con la cuenta en la app de Instagram. */
-export const enlaceDeInstagram = (usuario: string) => `https://ig.me/m/${usuario.replace(/^@+/, '')}`;
-
-/**
- * El mensaje de Instagram de cada paso. `primero`: sin WhatsApp (o no les llegó), se turnan las mismas variantes de
- * arriba (la "B" solo a la mañana). `despues-de-whatsapp`: el mismo negocio por el otro canal. `recordatorio`: el de
- * WhatsApp.
- */
-export function mensajeDeInstagram(tipo: TipoInstagram, datos: Datos, o: { turno: number; manana: boolean }): string {
-  if (tipo === 'recordatorio') return mensajeRecordatorio(datos).texto;
-  if (tipo === 'despues-de-whatsapp') return armarMensaje(TEXTO_DESPUES_DE_WHATSAPP, ['negocio'], datos).texto;
-  const usables = VARIANTES.filter((v) => o.manana || !v.soloManana);
-  return mensajeDeVariante(usables[o.turno % usables.length], datos).texto;
-}
