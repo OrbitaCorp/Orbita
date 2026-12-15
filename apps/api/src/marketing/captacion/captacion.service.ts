@@ -136,16 +136,16 @@ export class CaptacionService {
   /**
    * Manda a lo sumo UN mensaje por corrida (salen espaciados, que es mejor para el número): primero las tiendas nuevas
    * hasta el cupo del día y después los recordatorios. De lunes a sábado, de 10 a 18. Las plantillas se piden a Meta
-   * aunque esté apagada, así están aprobadas cuando se prende.
+   * recién cuando alguien la prende.
    */
   async enviarTanda(ahora = new Date()): Promise<{ enviados: number; motivo?: string }> {
     const e = await this.empresa();
     if (!e || !this.botListo(e)) return { enviados: 0, motivo: 'sin-bot' };
     const { businessId, cfg } = e as { businessId: string; cfg: MarketingWhatsappBot };
+    // Apagada no se le pide nada a Meta: los textos se revisan antes.
+    if (!cfg.captacionActiva) return { enviados: 0, motivo: 'apagada' };
     const primero = await this.plantilla(businessId, plantillaPrimero(this.dias));
     const recordatorio = await this.plantilla(businessId, plantillaRecordatorioCaptacion());
-
-    if (!cfg.captacionActiva) return { enviados: 0, motivo: 'apagada' };
     if (cfg.captacionPausa) return { enviados: 0, motivo: 'pausada' };
     const { dia, hhmm } = diaYHoraArgentina(ahora);
     if (dia === 0 || hhmm < HORARIO.desde || hhmm >= HORARIO.hasta) return { enviados: 0, motivo: 'fuera-de-horario' };

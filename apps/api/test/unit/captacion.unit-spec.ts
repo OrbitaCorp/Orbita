@@ -83,6 +83,13 @@ describe('Captación: la tanda', () => {
     expect(whatsapp.enviarPlantilla).not.toHaveBeenCalled();
   });
 
+  it('apagada no le pide ninguna plantilla a Meta', async () => {
+    const { svc, whatsapp } = armar({ cfg: { captacionActiva: false } });
+    whatsapp.estadoPlantilla.mockResolvedValue(null);
+    await svc.enviarTanda(AHORA);
+    expect(whatsapp.asegurarPlantilla).not.toHaveBeenCalled();
+  });
+
   it('respeta el cupo del día, el horario, el domingo, el apagado y la pausa', async () => {
     for (const [o, cuando] of [
       [{ nuevosHoy: 10 }, AHORA],
