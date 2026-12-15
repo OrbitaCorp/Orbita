@@ -23,7 +23,7 @@ import {
   type BorradorProducto,
 } from './whatsapp-dueno-borrador';
 import { HerramientasDelDueno } from './whatsapp-dueno-tools';
-import { gracias, tipoDeFeedback } from './whatsapp-dueno-feedback';
+import { MENSAJE_DERIVADO_A_HUMANO, esPedidoDeHumano, gracias, tipoDeFeedback } from './whatsapp-dueno-feedback';
 import {
   ID_LOTE_CANCELAR,
   ID_LOTE_CONSULTAR,
@@ -266,8 +266,15 @@ export class WhatsappAsistenteDelDuenoService {
       return;
     }
 
-    // 8. Un Excel (o un .csv) o filas pegadas de una planilla: importación masiva.
+    // 8. Pedido explícito de consulta humana (por el WhatsApp de Órbita): pausa Orbi y avisa por mail al equipo.
     const textoJunto = entrantes.filter((e) => !e.opcionId && e.texto.trim()).map((e) => e.texto).join('\n');
+    if (porOrbita && !ultimo.opcionId && esPedidoDeHumano(textoJunto)) {
+      await this.ruteo?.derivarDuenoAHumano(c.canalId, c.businessId, c.numero.waId, c.numero.nombre, textoJunto);
+      await respuesta(MENSAJE_DERIVADO_A_HUMANO);
+      return;
+    }
+
+    // 9. Un Excel (o un .csv) o filas pegadas de una planilla: importación masiva.
     const documento = [...entrantes].reverse().map((e) => documentoDe(e.adjuntos)).find(Boolean);
     if (documento) {
       // Lo que escribió con el archivo ("van todos en Ropa", "ponele 40% de ganancia") lo usa la lectura.

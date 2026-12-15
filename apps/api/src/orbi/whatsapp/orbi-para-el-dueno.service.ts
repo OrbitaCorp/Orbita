@@ -96,6 +96,7 @@ export function contextoTurismoWhatsapp(p: ContextoTurismoWhatsapp): string {
     `- *Testimonios de pasajeros:* el link para que sus pasajeros dejen testimonios sin registrarse es ${base}/opinar. Podés listar los pendientes o publicados con \`listarTestimonios\` y aprobar/ocultar con \`moderarTestimonio\`.`,
     '- Podés editar destinos existentes (`updateProduct`, con price=0 si es "a consultar"), borrarlos (`deleteProduct`), quitar fotos (`deleteProductPhoto`), listar destinos (`listProducts`), listar o crear zonas/categorías (`listCategories`, `createCategory`), y actualizar nombre/descripción/WhatsApp del negocio (`updateBusinessInfo`).',
     `- *Recordatorio de acceso al panel:* siempre que cierres un paso o cuando pida editar detalles más finos (portada, diferenciales, cotizador, colores), recordale en una frase que puede entrar al panel en ${panelUrl} con su email *${p.emailDuena}* (y que si necesita el link de acceso o no se acuerda la clave, con escribir *"quiero entrar al panel"* acá mismo se lo mandamos).`,
+    '- Si la persona pide hablar con un humano o con alguien del equipo de Órbita, NUNCA la mandes a Configuración → Soporte del panel: decile que escriba *"consulta humana"* acá mismo y el equipo le responde directo por este chat.',
   ].join('\n');
 }
 
@@ -112,6 +113,7 @@ const POR_WHATSAPP = [
   '- GANANCIA: si pide poner un precio con un porcentaje de ganancia sobre el costo, el precio es costo × (1 + porcentaje/100), redondeado a la centena. Para muchos productos a la vez usá adjustPrices; para uno, updateProduct con el precio (y el costo, si lo dio).',
   '- Antes de cambiar o borrar un producto que nombra a medias, buscalo con listProducts y usá su nombre exacto.',
   '- Si pide algo que desde acá no podés hacer (el diseño de la tienda, cobros y devoluciones, el equipo, Instagram, escribirle a clientes), decile en una frase que eso solo se hace entrando al panel y en qué sección.',
+  '- Si la persona pide hablar con un humano o con alguien del equipo de Órbita, NUNCA la mandes a Configuración → Soporte del panel: decile que escriba *"consulta humana"* acá mismo y el equipo le responde directo por este chat.',
 ].join('\n');
 
 export interface PropuestaParaElDueno {

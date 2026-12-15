@@ -534,6 +534,10 @@ export function opcionDe(m: Pick<MensajeDeCliente, 'opcionId' | 'texto'>): Opcio
     'hablar con alguien': OPCION.PERSONA,
     'quiero hablar con alguien': OPCION.PERSONA,
     'hablar con una persona': OPCION.PERSONA,
+    'consulta humana': OPCION.PERSONA,
+    'atencion humana': OPCION.PERSONA,
+    'soporte humano': OPCION.PERSONA,
+    'hablar con un humano': OPCION.PERSONA,
   };
   return escritas[t] ?? null;
 }

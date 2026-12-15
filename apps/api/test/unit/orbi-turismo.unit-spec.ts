@@ -14,6 +14,7 @@ import {
   esPedidoDeCarga,
   ultimoMensajePidioFotoSobreNosotros,
 } from '../../src/whatsapp/whatsapp-dueno-asistente';
+import { MENSAJE_DERIVADO_A_HUMANO } from '../../src/whatsapp/whatsapp-dueno-feedback';
 import { HerramientasDelDueno } from '../../src/whatsapp/whatsapp-dueno-tools';
 import { turnoDelDueno } from '../../src/whatsapp/whatsapp-dueno-turno';
 import {
@@ -494,5 +495,89 @@ describe('Orbi Turismo (tools + WhatsApp dueño)', () => {
     expect(herramientas.pidioResumen).toBe(true);
     expect(herramientas.borrador.precio).toBe(0);
     expect(llm.streamChat).toHaveBeenCalledTimes(1);
+  });
+
+  it('cuando la dueña pide "Consulta humana" por el WhatsApp de Órbita, pausa a Orbi, avisa por mail y no manda a Soporte', async () => {
+    let seq = 0;
+    const mensajes: any[] = [];
+    const prisma: any = {
+      whatsappOwnerMessage: {
+        findUnique: jest.fn().mockResolvedValue(null),
+        create: jest.fn().mockImplementation(async ({ data }: any) => {
+          const fila = { id: `m${++seq}`, createdAt: new Date(), procesadoAt: null, opcionId: null, ...data, adjuntos: null };
+          mensajes.push(fila);
+          return fila;
+        }),
+        findFirst: jest.fn().mockResolvedValue(null),
+        findMany: jest.fn().mockImplementation(async () => mensajes.filter((m) => m.direction === 'IN' && !m.procesadoAt)),
+        updateMany: jest.fn().mockImplementation(async ({ where, data }: any) => {
+          mensajes.filter((m) => where.id.in.includes(m.id)).forEach((m) => Object.assign(m, data));
+          return { count: 1 };
+        }),
+      },
+      whatsappOwnerNumber: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'n1',
+          businessId: 'biz-turismo',
+          waId: '5493757367481',
+          nombre: 'Damaris',
+          lastInboundAt: new Date(),
+          lastReplyAt: null,
+          borrador: null,
+          borradorAt: null,
+          createdBy: 'mem-1',
+          importacion: null,
+          importacionAt: null,
+        }),
+      },
+    };
+    const whatsapp: any = {
+      responderAlNumero: jest.fn().mockResolvedValue('wamid.out'),
+      enviarInteractivoAlNumero: jest.fn(),
+    };
+    const orbi: any = { turno: jest.fn() };
+    const llm: any = { streamChat: jest.fn() };
+    const ruteo: any = { derivarDuenoAHumano: jest.fn().mockResolvedValue(true) };
+
+    const svc = new WhatsappAsistenteDelDuenoService(
+      prisma,
+      { get: (k: string) => (k === 'WHATSAPP_DUENO_ESPERA_MS' ? '0' : undefined) } as never,
+      whatsapp,
+      { registrarRespuesta: jest.fn().mockResolvedValue(undefined) } as never,
+      { tienePack: jest.fn().mockResolvedValue(true), cupo: jest.fn() } as never,
+      {} as never,
+      llm,
+      undefined,
+      orbi,
+      ruteo,
+    );
+
+    await svc.atender([
+      {
+        businessId: 'biz-turismo',
+        canalId: 'biz-orbita-empresa',
+        numero: { id: 'n1', waId: '5493757367481', nombre: 'Damaris', lastInboundAt: new Date(), lastReplyAt: null },
+        messageId: 'w.humano.1',
+        tipo: 'text',
+        texto: 'Consulta humana',
+      },
+    ]);
+
+    expect(ruteo.derivarDuenoAHumano).toHaveBeenCalledWith(
+      'biz-orbita-empresa',
+      'biz-turismo',
+      '5493757367481',
+      'Damaris',
+      'Consulta humana',
+    );
+    expect(whatsapp.responderAlNumero).toHaveBeenCalledWith(
+      'biz-orbita-empresa',
+      '5493757367481',
+      MENSAJE_DERIVADO_A_HUMANO,
+      expect.any(Date),
+    );
+    expect(whatsapp.responderAlNumero.mock.calls[0][2]).not.toMatch(/Configuraci[oó]n|Soporte|admin/i);
+    expect(orbi.turno).not.toHaveBeenCalled();
+    expect(llm.streamChat).not.toHaveBeenCalled();
   });
 });

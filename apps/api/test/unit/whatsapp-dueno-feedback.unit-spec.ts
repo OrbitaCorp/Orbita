@@ -1,4 +1,4 @@
-import { gracias, tipoDeFeedback } from '../../src/whatsapp/whatsapp-dueno-feedback';
+import { MENSAJE_DERIVADO_A_HUMANO, esPedidoDeHumano, gracias, tipoDeFeedback } from '../../src/whatsapp/whatsapp-dueno-feedback';
 import { SupportService } from '../../src/support/support.service';
 
 // Lo que un dueño le cuenta a Orbi por WhatsApp sobre Órbita: queda en Soporte del superadmin y se avisa por mail
@@ -111,5 +111,32 @@ describe('aviso a los dueños: la tienda se maneja por WhatsApp', () => {
     expect(esBotonDelAviso({ type: 'button', button: { text: 'Ver qué puedo hacer' } })).toBe(true);
     expect(esBotonDelAviso({ type: 'text', text: { body: ' ver qué puedo hacer ' } })).toBe(true);
     expect(esBotonDelAviso({ type: 'text', text: { body: 'qué puedo hacer con descuentos' } })).toBe(false);
+  });
+});
+
+describe('esPedidoDeHumano', () => {
+  it.each([
+    'Consulta humana',
+    'consulta humana por favor',
+    'Quiero hablar con una persona',
+    'necesito atención humana',
+    'Pasame con un asesor',
+    'hablar con alguien',
+  ])('"%s" pide consulta humana', (t) => {
+    expect(esPedidoDeHumano(t)).toBe(true);
+  });
+
+  it.each([
+    'Atención personalizada',
+    'Traslado para 4 personas',
+    'Cargar producto nuevo',
+    'Mandame un mensaje',
+    undefined,
+  ])('"%s" no es pedido de humano', (t) => {
+    expect(esPedidoDeHumano(t)).toBe(false);
+  });
+
+  it('el mensaje de derivación no manda a Configuración ni Soporte', () => {
+    expect(MENSAJE_DERIVADO_A_HUMANO).not.toMatch(/Configuraci[oó]n|Soporte/i);
   });
 });
