@@ -79,7 +79,7 @@ export function TabMarketing({ puedePublicar, puedeVerLeads = false, puedeEditar
     const r = router.query.ig
     if (r === 'conectado') setAviso({ variant: 'success', title: 'Cuenta de Instagram conectada' })
     else if (r === 'sin-suscripcion') setAviso({ variant: 'error', title: 'Instagram quedó conectada, pero sin recibir mensajes', description: 'No se pudo suscribir la cuenta a los mensajes. Probá "Renovar la conexión".' })
-    else if (r === 'error') setAviso({ variant: 'error', title: 'No se pudo conectar Instagram', description: 'Probá de nuevo. Mientras la app de Meta esté en modo de pruebas, la cuenta tiene que tener un rol en la app (por ejemplo, evaluador).' })
+    else if (r === 'error') setAviso({ variant: 'error', title: 'No se pudo conectar Instagram', description: 'Probá de nuevo y asegurate de iniciar sesión con una cuenta profesional de Instagram.' })
     if (r) { setCanal('instagram'); setTickCanales((n) => n + 1); void router.replace('/superadmin?seccion=marketing', undefined, { shallow: true }) }
   }, [router.query.ig]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -327,7 +327,7 @@ function PanelInstagram({ canales, puedeVer, onCambio, onDesconectar, setAviso }
       {ig.conectado && faltaKit && puedeVer && (
         <div role="status" style={{ padding: '12px 16px', borderRadius: 12, background: 'var(--color-warning-bg)', color: 'var(--chip-warning-fg)', fontSize: 12.5, lineHeight: 1.55 }}>
           A la cuenta le faltan permisos para {[!ig.permisos.publicar && 'publicar', !ig.permisos.comentarios && 'ver y contestar comentarios', !ig.permisos.estadisticas && 'ver las estadísticas'].filter(Boolean).join(', ')}.
-          Tocá «Renovar la conexión» y aceptá todos los permisos que pide Instagram. Mientras la app de Meta esté en modo de pruebas, la cuenta tiene que tener un rol en la app.
+          Tocá «Renovar la conexión» y aceptá todos los permisos que pide Instagram.
         </div>
       )}
 

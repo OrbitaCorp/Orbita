@@ -12,17 +12,15 @@ import { Tablero } from './Tablero'
 import { InstagramModal, Marca } from '../mensajes/components/InstagramModal'
 import { useInstagramEstado } from '../mensajes/components/InstagramConexion'
 import type { InstagramEstado } from '@/lib/api'
-import { abreElModalSolo, pasosHechos } from './conexion'
 import { esVisitanteDemo } from '@/lib/demo/modo'
 import { SoloConTienda, VideoDeFuncion } from '@/modules/demo/SoloConTienda'
 
-// Difusión: darle a conocer el negocio en redes. Hoy está la conexión con Instagram (la misma que
-// se ve en Mensajes); publicar productos, responder comentarios y ver estadísticas se suman acá
-// a medida que se construyan. Cada pantalla es una ?vista= (ver Sidebar.tsx).
+// Difusión: darle a conocer el negocio en redes (mensajes directos, publicaciones, sugeridas por
+// Orbi, calendario, comentarios y estadísticas de Instagram). Cada pantalla es una ?vista=
+// (ver Sidebar.tsx).
 //
-// Sin conectar, la pantalla principal muestra el video de cómo funciona Difusión (el de la demo). El
-// modal de Instagram se abre solo nada más que en el paso 3 (ya puede conectar, ver conexion.ts): en
-// los pasos anteriores no hay nada que hacer en el momento y abrirlo molestaba en cada visita.
+// Sin conectar, la pantalla principal muestra el video de cómo funciona Difusión (el de la demo) y
+// el modal de Instagram se abre solo al entrar para conectar la cuenta profesional en un paso.
 
 type Vista = 'instagram' | 'mensajes' | 'publicaciones' | 'sugeridas' | 'calendario' | 'comentarios' | 'estadisticas'
 type Funcion = Exclude<Vista, 'instagram'>
@@ -49,13 +47,13 @@ export default function Difusion() {
   const [yaSeOfrecio, setYaSeOfrecio] = useState(false)
   const [resultadoIg, setResultadoIg] = useState<string | null>(null)
 
-  // Al entrar a Difusión en el paso 3, el modal se abre solo. Si se cierra, no vuelve a abrirse hasta
-  // volver a entrar al módulo o tocar el botón.
+  // Al entrar a Difusión sin la conexión lista, el modal se abre solo. Si se cierra, no vuelve a
+  // abrirse hasta volver a entrar al módulo o tocar el botón.
   // Demo pública: Difusión pide la cuenta de Instagram del negocio; se explica en vez de ofrecer conectar.
   const demo = esVisitanteDemo()
   useEffect(() => {
     if (demo) return
-    if (visible && abreElModalSolo(estado) && !yaSeOfrecio) {
+    if (visible && estado && !estado.connected && !yaSeOfrecio) {
       setAbierto(true)
       setYaSeOfrecio(true)
     }
@@ -127,17 +125,14 @@ export default function Difusion() {
 // ─── Estado de la conexión ─────────────────────────────────────────────────────
 
 function EstadoInstagram({ estado, onAbrir }: { estado: InstagramEstado | null; onAbrir: () => void }) {
-  const hechos = pasosHechos(estado)
   const conectado = estado?.connected === true
-  const usuario = estado?.connected ? estado.username : estado?.habilitado === false ? estado.solicitud?.username : null
+  const usuario = estado?.connected ? estado.username : null
 
   const linea =
     estado === null ? 'Cargando…'
       : conectado ? `Conectado${usuario ? ` · @${usuario}` : ''}`
-        : hechos === 1 ? `Pendiente de confirmación${usuario ? ` · @${usuario}` : ''}`
-          : hechos === 2 ? 'Listo para conectar'
-            : 'Sin conectar'
-  const boton = conectado ? 'Administrar' : hechos === 1 ? 'Ver estado' : hechos === 2 ? 'Conectar' : 'Empezar'
+        : 'Sin conectar'
+  const boton = conectado ? 'Administrar' : 'Conectar Instagram'
 
   return (
     <section className="dif-tarjeta dif-estado" aria-label="Estado de Instagram">
@@ -148,14 +143,6 @@ function EstadoInstagram({ estado, onAbrir }: { estado: InstagramEstado | null; 
           {conectado && <span className="dif-punto" aria-hidden />}
           {linea}
         </p>
-        {!conectado && estado !== null && (
-          <div className="dif-avance" role="img" aria-label={`Conexión: ${hechos} de 3 pasos`}>
-            {[0, 1, 2].map((i) => (
-              <span key={i} className={`dif-tramo${i < hechos ? ' dif-tramo-hecho' : i === hechos ? ' dif-tramo-actual' : ''}`} />
-            ))}
-            <span className="dif-avance-texto">Paso {Math.min(hechos + 1, 3)} de 3</span>
-          </div>
-        )}
       </div>
       <Button size="md" variant={conectado ? 'secondary' : 'primary'} disabled={estado === null} onClick={onAbrir}>{boton}</Button>
     </section>
@@ -210,11 +197,6 @@ const CSS = `
 .dif-estado-nombre { margin: 0; font-size: 15px; font-weight: 600; color: var(--color-text); }
 .dif-estado-linea { display: flex; align-items: center; gap: 7px; margin: 2px 0 0; font-size: 13px; color: var(--color-muted); }
 .dif-punto { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; background: var(--color-success); box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.16); }
-.dif-avance { display: flex; align-items: center; gap: 5px; margin-top: 10px; }
-.dif-tramo { width: 34px; height: 5px; border-radius: 5px; background: var(--color-border); }
-.dif-tramo-hecho { background: var(--color-success); }
-.dif-tramo-actual { background: var(--color-primary); }
-.dif-avance-texto { margin-left: 6px; font-size: 12px; color: var(--color-muted); }
 
 .dif-presentacion { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 24px; align-items: center; margin-top: 16px; padding: 18px; }
 .dif-presentacion-video .sct-video { margin-top: 0; box-shadow: none; border: 1px solid var(--color-border); }

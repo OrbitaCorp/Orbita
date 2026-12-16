@@ -5,7 +5,6 @@ import { ExecutionContext, ForbiddenException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { PlatformAdminGuard } from '../../src/common/guards/platform-admin.guard';
 import { PLATFORM_ROLE_KEY } from '../../src/common/decorators/platform-role.decorator';
-import { InstagramAdminController } from '../../src/instagram/instagram-admin.controller';
 import { InstagramBandejaController } from '../../src/marketing/instagram-bandeja.controller';
 import { InstagramContenidoController } from '../../src/marketing/instagram-contenido.controller';
 import { InstagramVentasController } from '../../src/marketing/instagram-ventas/instagram-ventas.controller';
@@ -32,7 +31,7 @@ import { SupportAdminController } from '../../src/support/support-admin.controll
 // habilita un endpoint más (o se le cierra uno), este test se rompe y obliga a decidirlo a conciencia.
 
 const CONTROLADORES = [
-  InstagramAdminController, InstagramBandejaController, InstagramContenidoController, InstagramVentasController, WhatsappVentasController, LeadsController, CaptacionController, MarketingController, McpConsentimientoController,
+  InstagramBandejaController, InstagramContenidoController, InstagramVentasController, WhatsappVentasController, LeadsController, CaptacionController, MarketingController, McpConsentimientoController,
   ProspeccionController, TiktokController, VideosController, TutorialesController, PlatformAuditController, CorreoPlataformaController,
   CostsController, OrbiSaludController, ConversacionesPlataformaController, OrbiUsoPlataformaController, PlatformController, SupportAdminController,
   SeguimientoController,
@@ -110,7 +109,7 @@ describe('Rol MARKETING — acceso por lista cerrada', () => {
     const cerrado: [Clase, string][] = [
       [PlatformController, 'suspend'], [PlatformController, 'grantComp'], [PlatformController, 'updateComp'], [PlatformController, 'createAdmin'], [PlatformController, 'updateAdmin'], [PlatformController, 'removeAdmin'],
       [PlatformController, 'revenueSeries'], [PlatformController, 'listSubscriptions'], [PlatformController, 'listBusinesses'], [PlatformController, 'getBusiness'], [PlatformController, 'businessSeries'], [PlatformController, 'listOwners'], [PlatformController, 'listAdmins'], [PlatformController, 'listLogs'],
-      [CostsController, 'overview'], [InstagramAdminController, 'pedidos'],
+      [CostsController, 'overview'],
       [CorreoPlataformaController, 'crearCasilla'], [CorreoPlataformaController, 'borrarCasilla'],
       [CaptacionController, 'estado'], [CaptacionController, 'guardar'],
       [LeadsController, 'listar'], [LeadsController, 'buscarMas'], [LeadsController, 'crear'], [LeadsController, 'actualizar'], [LeadsController, 'eliminar'],

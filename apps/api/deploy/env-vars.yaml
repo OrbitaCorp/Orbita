@@ -112,12 +112,13 @@ WHATSAPP_NEGOCIOS_HABILITADOS: "*"
 # roles/iam.serviceAccountTokenCreator solo sobre ella). Ver DEPLOYMENT.md. Sin esta variable
 # (local, tests) todo el modulo queda apagado.
 SEARCH_CONSOLE_SERVICE_ACCOUNT: "search-console@orbita-api-corp.iam.gserviceaccount.com"
-# Instagram en la bandeja de Mensajes (instagram.service.ts). INSTAGRAM_APP_ID es el
+# Instagram en la bandeja de Mensajes y Difusión (instagram.service.ts). INSTAGRAM_APP_ID es el
 # identificador de la app de Instagram (no es secreto); INSTAGRAM_APP_SECRET,
 # INSTAGRAM_VERIFY_TOKEN e INSTAGRAM_TOKEN_KEY son secretos en Secret Manager (ver SECRETS
-# en deploy.sh). Solo se ve y se usa en los negocios listados (subdominios, coma).
+# en deploy.sh). Con "*" está habilitado para todos los negocios en producción (staging
+# mantiene "" para dejarlo apagado).
 INSTAGRAM_APP_ID: "1821127815727257"
-INSTAGRAM_NEGOCIOS_HABILITADOS: "negocio"
+INSTAGRAM_NEGOCIOS_HABILITADOS: "*"
 # Conectarse desde Difusión pide también el permiso de publicar (kit de difusión). Si la app sale a producción
 # con ese permiso SIN aprobar, descomentar esta línea: de lo contrario el login falla para los clientes reales.
 # INSTAGRAM_PEDIR_PUBLICAR: "false"

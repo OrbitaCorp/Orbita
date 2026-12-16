@@ -14,7 +14,7 @@ import {
 } from '@/lib/platform/api'
 import {
   LayoutDashboard, Store, Globe, Users, ShieldCheck, ScrollText, Mail, Ticket, Tag, Wand2, ClipboardCheck, LifeBuoy,
-  Search, Plus, DollarSign, Bot, Send, Blocks, Megaphone, MessageCircle, HeartHandshake,
+  Search, Plus, DollarSign, Bot, Send, Blocks, Megaphone, HeartHandshake,
 } from 'lucide-react'
 import { SuperAdminShell, type ItemNav } from './Shell'
 import { TabDescuentos } from './Descuentos'
@@ -27,7 +27,6 @@ import { TabCostos } from './Costos'
 import { TabOrbi } from './Orbi'
 import { TabCorreo } from './Correo'
 import { TabMarketing } from './Marketing'
-import { TabInstagram } from './InstagramAccesos'
 import { TabSeguimiento } from './Seguimiento'
 import { TabNegociosContacto } from './NegociosContacto'
 import {
@@ -64,7 +63,7 @@ export function SuperAdminDashboard() {
   // cualquier sección, no solo entrando a Soporte. Se vuelve a pedir cada
   // minuto (solo con la pestaña visible) y cada vez que Soporte avisa que
   // respondió o cerró algo, para que el número no quede viejo un minuto.
-  // Marketing no ve soporte ni el estado de Orbi ni los pedidos de Instagram: no se piden (el servidor se los negaría).
+  // Marketing no ve soporte ni el estado de Orbi: no se piden (el servidor se los negaría).
   const esAdmin = !!user && user.type === 'platform_admin' && user.admin.role !== 'MARKETING'
   const [tickSoporte, setTickSoporte] = useState(0)
   const refrescarSoporte = () => setTickSoporte((k) => k + 1)
@@ -85,18 +84,10 @@ export function SuperAdminDashboard() {
     [esAdmin, tickSoporte],
   )
   const orbiApagado = estadoOrbi?.estado.status === 'MAINTENANCE' ? 1 : 0
-  // Pedidos de acceso a Instagram que esperan que los habilitemos: también tienen que verse desde
-  // cualquier sección, porque nadie entra a mirar una pestaña que no sabe que tiene algo.
-  const { data: pedidosInstagram } = useFetch(
-    () => (esAdmin ? platformApi.instagramPedidos().catch(() => null) : Promise.resolve(null)),
-    [esAdmin, tickSoporte],
-  )
-  const instagramPendientes = pedidosInstagram?.filter((p) => p.status === 'PENDING').length ?? 0
   const items = navDelRol(rol).map((n) => (
     n.id === 'soporte' ? { ...n, badge: abiertas }
       : n.id === 'orbi' ? { ...n, badge: orbiApagado, badgeLabel: 'apagado' }
-        : n.id === 'instagram' ? { ...n, badge: instagramPendientes, badgeLabel: `${instagramPendientes} pendientes` }
-          : n
+        : n
   ))
 
   // Hasta que el router tiene la query, la sección sería "resumen" por
@@ -136,13 +127,12 @@ export function SuperAdminDashboard() {
       {tab === 'logs' && <TabLogs />}
       {tab === 'correo' && <TabCorreo puedeEnviar={user.admin.role !== 'OPERATOR'} puedeEditarCasillas={user.admin.role === 'SUPERADMIN'} adminEmail={user.admin.email} />}
       {tab === 'marketing' && <TabMarketing puedePublicar={user.admin.role !== 'OPERATOR'} puedeVerLeads={user.admin.role === 'SUPERADMIN'} puedeEditarSocios={user.admin.role === 'SUPERADMIN'} />}
-      {tab === 'instagram' && <TabInstagram puedeHabilitar={user.admin.role === 'SUPERADMIN'} onCambio={refrescarSoporte} />}
       {tab === 'testeo' && <TabTesteo />}
     </SuperAdminShell>
   )
 }
 
-export type Tab = 'resumen' | 'wizard' | 'negocios' | 'seguimiento' | 'soporte' | 'dominios' | 'duenos' | 'descuentos' | 'campanias' | 'modulos' | 'auditoria' | 'admins' | 'logs' | 'testeo' | 'costos' | 'orbi' | 'correo' | 'marketing' | 'instagram'
+export type Tab = 'resumen' | 'wizard' | 'negocios' | 'seguimiento' | 'soporte' | 'dominios' | 'duenos' | 'descuentos' | 'campanias' | 'modulos' | 'auditoria' | 'admins' | 'logs' | 'testeo' | 'costos' | 'orbi' | 'correo' | 'marketing'
 // Mismos 7 destinos de siempre, en el mismo orden, ahora agrupados en el
 // sidebar: primero la foto general, después lo que es de los clientes y al
 // final lo de puertas adentro de Órbita.
@@ -162,9 +152,6 @@ export const NAV: ItemNav<Tab>[] = [
   { id: 'dominios', label: 'Dominios', Icono: Globe, grupo: 'Clientes' },
   { id: 'duenos', label: 'Dueños', Icono: Users, grupo: 'Clientes' },
   { id: 'descuentos', label: 'Descuentos', Icono: Ticket, grupo: 'Clientes' },
-  // Pedidos de acceso anticipado a Instagram: los negocios que quieren conectar su cuenta
-  // mientras la app de Meta no tiene acceso avanzado.
-  { id: 'instagram', label: 'Instagram', Icono: MessageCircle, grupo: 'Clientes' },
   // Al lado de Descuentos: las dos son formas de cobrarle menos a un negocio.
   // Un código descuenta el primer cobro; una campaña congela el precio varios meses.
   { id: 'campanias', label: 'Precios y campañas', Icono: Tag, grupo: 'Clientes' },

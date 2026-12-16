@@ -144,7 +144,7 @@ describe('webhook: respuesta automática', () => {
     };
     const ajustes: any = { respuestaAutomatica: jest.fn().mockResolvedValue(texto) };
     const config: any = { get: (k: string) => ({ INSTAGRAM_TOKEN_KEY: 'k', INSTAGRAM_APP_SECRET: 's' } as Record<string, string>)[k] };
-    const svc = new InstagramService(prisma, config, undefined, undefined, ajustes);
+    const svc = new InstagramService(prisma, config, undefined, ajustes);
     const enviar = jest.spyOn(svc, 'enviarTexto').mockResolvedValue('mid.AUTO');
     return { svc, prisma, ajustes, enviar };
   }

@@ -119,17 +119,6 @@ export type CorreoRecibido = {
   unread: boolean
 }
 
-// Un negocio que pidió acceso anticipado a Instagram: PENDING hasta que el equipo lo suma como
-// evaluador en Meta y lo habilita.
-export type InstagramPedido = {
-  businessId: string
-  username: string
-  status: 'PENDING' | 'ENABLED'
-  requestedAt: string
-  enabledAt: string | null
-  business: { name: string; subdomain: string }
-}
-
 // Marketing de Órbita en TikTok (ver apps/api/src/marketing/tiktok/).
 // Instagram y WhatsApp de la empresa: se leen del negocio al que están conectados (ver apps/api/src/marketing/canales.service.ts).
 export type MarketingCanales = {
@@ -1415,11 +1404,6 @@ export const platformApi = {
   business: (id: string) => getJSON<BusinessDetail>(`/platform/businesses/${id}`),
   businessContacts: (params: { search?: string; page?: number; limit?: number } = {}) =>
     getJSON<BusinessContactList>(`/platform/business-contacts${toQuery(params)}`),
-  // Pedidos de acceso anticipado a Instagram (apps/api/src/instagram/instagram-admin.controller.ts).
-  instagramPedidos: () => getJSON<InstagramPedido[]>('/platform/instagram/acceso'),
-  // `avisado`: salió el correo "tu acceso está listo" al dueño (false si ya estaba habilitado o falló el envío).
-  instagramHabilitar: (businessId: string) => sendJSON<{ avisado: boolean }>(`/platform/instagram/acceso/${businessId}/habilitar`, 'POST'),
-  instagramDeshabilitar: (businessId: string) => sendJSON<unknown>(`/platform/instagram/acceso/${businessId}/deshabilitar`, 'POST'),
   suspendBusiness: (id: string, reason?: string) => sendJSON<{ ok: true }>(`/platform/businesses/${id}/suspend`, 'POST', { reason }),
   reactivateBusiness: (id: string) => sendJSON<{ ok: true }>(`/platform/businesses/${id}/reactivate`, 'POST'),
   markBusinessTest: (id: string) => sendJSON<{ ok: true }>(`/platform/businesses/${id}/mark-test`, 'POST'),

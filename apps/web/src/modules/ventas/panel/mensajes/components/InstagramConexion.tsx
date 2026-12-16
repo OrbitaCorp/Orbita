@@ -5,10 +5,10 @@ import { InstagramModal } from './InstagramModal'
 
 // Conexión de Instagram del negocio, desde el encabezado de la bandeja (y desde Difusión).
 //
-// A diferencia de WhatsApp no se pega nada: el dueño abre el modal, deja su usuario o toca
-// "Conectar", inicia sesión con su cuenta profesional de Instagram y vuelve a Mensajes. La API
-// recibe el permiso en el camino de vuelta (ver instagram.controller.ts). Todo el recorrido
-// (pedir acceso anticipado, esperar, conectar, desconectar) vive en InstagramModal.
+// A diferencia de WhatsApp no se pega nada: el dueño abre el modal, toca "Conectar",
+// inicia sesión con su cuenta profesional de Instagram y vuelve a Mensajes. La API
+// recibe el permiso en el camino de vuelta (ver instagram.controller.ts). Todo el
+// recorrido (conectar, desconectar) vive en InstagramModal.
 //
 // Conectar/desconectar es solo de propietario/admin. Si el backend responde 403 o 404 (el front
 // sale unos minutos antes que la API), el botón directamente no se muestra.
@@ -44,7 +44,6 @@ export function InstagramBoton() {
 
   if (!visible) return null
   const conectado = estado?.connected === true
-  const pedidoPendiente = estado?.habilitado === false && estado.solicitud !== null
 
   return (
     <>
@@ -60,7 +59,7 @@ export function InstagramBoton() {
       >
         {/* El punto verde es el dato: solo aparece si está conectado. */}
         {conectado && <span aria-hidden style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--color-success)' }} />}
-        {conectado ? 'Instagram conectado' : pedidoPendiente ? 'Instagram: pendiente de confirmación' : 'Conectar Instagram'}
+        {conectado ? 'Instagram conectado' : 'Conectar Instagram'}
       </button>
       {abierto && <InstagramModal estado={estado} resultado={resultado} onCerrar={() => setAbierto(false)} onCambio={cargar} />}
     </>

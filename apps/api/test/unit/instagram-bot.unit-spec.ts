@@ -345,7 +345,7 @@ describe('webhook de Instagram y Orbi', () => {
     };
     const ajustes: any = { respuestaAutomatica: jest.fn().mockResolvedValue('¡Hola! Ya te respondemos') };
     const config: any = { get: (k: string) => ({ INSTAGRAM_TOKEN_KEY: 'k', INSTAGRAM_APP_SECRET: 's', INSTAGRAM_ESPERA_ECO_MS: '0' } as Record<string, string>)[k] };
-    const svc = new InstagramService(prisma, config, undefined, undefined, ajustes);
+    const svc = new InstagramService(prisma, config, undefined, ajustes);
     const enviar = jest.spyOn(svc, 'enviarTexto').mockResolvedValue('mid.AUTO');
     return { svc, prisma, ajustes, enviar };
   }
