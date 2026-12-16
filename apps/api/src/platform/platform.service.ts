@@ -27,6 +27,7 @@ import { CreateDiscountCodeDto, UpdateDiscountCodeDto, SendDiscountOfferDto } fr
 import { CreatePriceCampaignDto, UpdatePriceCampaignDto, UpdatePlanPricesDto } from './dto/price-campaign.dto';
 import { SubscriptionsService, type PlanKey } from '../subscriptions/subscriptions.service';
 import { PlatformAdminLogService } from './platform-admin-log.service';
+import { filtroDeModulo, moduloDe } from './modulos-negocio';
 
 // Negocios que cuentan como clientes en las métricas del superadmin. Los de
 // prueba del equipo (Business.isTest) y la demo pública (isDemo) siguen
@@ -183,11 +184,15 @@ export class PlatformService {
     if (q.mode) where.mode = q.mode;
     if (q.subscription === 'NONE') where.subscription = { is: null };
     else if (q.subscription) where.subscription = { status: q.subscription };
+    if (q.modulo) Object.assign(where, filtroDeModulo(q.modulo));
 
     // El OR del buscador y el OR de "de prueba" no pueden convivir en el mismo nivel.
     const filtro: Prisma.BusinessWhereInput = tipo === 'pruebas' ? { AND: [where, SOLO_DE_PRUEBA] } : where;
+    // Cuántos hay de cada módulo dentro del tipo elegido (reales o de prueba), sin el buscador ni el filtro de módulo.
+    const delTipo: Prisma.BusinessWhereInput = tipo === 'reales' ? SOLO_REALES : tipo === 'pruebas' ? SOLO_DE_PRUEBA : {};
+    const deModulo = (m: 'TIENDA' | 'TURNOS' | 'ALQUILERES' | 'GIMNASIO') => this.prisma.business.count({ where: { AND: [delTipo, filtroDeModulo(m)] } });
 
-    const [rows, total, reales, pruebas] = await this.prisma.$transaction([
+    const [rows, total, reales, pruebas, tiendas, turnos, alquileres, gimnasios] = await this.prisma.$transaction([
       this.prisma.business.findMany({
         where: filtro,
         orderBy: { createdAt: 'desc' },
@@ -201,12 +206,17 @@ export class PlatformService {
             take: 1,
           },
           customDomains: { select: { domain: true, status: true, source: true } },
+          reservasConfig: { select: { modulo: true } },
           _count: { select: { products: true, orders: true, customers: true } },
         },
       }),
       this.prisma.business.count({ where: filtro }),
       this.prisma.business.count({ where: SOLO_REALES }),
       this.prisma.business.count({ where: SOLO_DE_PRUEBA }),
+      deModulo('TIENDA'),
+      deModulo('TURNOS'),
+      deModulo('ALQUILERES'),
+      deModulo('GIMNASIO'),
     ]);
 
     return {
@@ -214,6 +224,7 @@ export class PlatformService {
         id: b.id,
         name: b.name,
         esPrueba: b.isTest || b.isDemo,
+        modulo: moduloDe(b.reservasConfig),
         subdomain: b.subdomain,
         industry: b.industry,
         mode: b.mode,
@@ -236,6 +247,7 @@ export class PlatformService {
       page,
       limit,
       tipos: { reales, pruebas },
+      modulos: { TIENDA: tiendas, TURNOS: turnos, ALQUILERES: alquileres, GIMNASIO: gimnasios, POS: 0 },
     };
   }
 

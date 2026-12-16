@@ -668,6 +668,8 @@ export interface BusinessRow {
   name: string
   /** De prueba del equipo o la demo pública: no cuenta en las métricas. */
   esPrueba: boolean
+  /** Sin configuración de reservas es una tienda; si no, el módulo de esa configuración. */
+  modulo: ModuloNegocio
   subdomain: string
   industry: string
   mode: string
@@ -681,6 +683,9 @@ export interface BusinessRow {
 
 export type TipoDeNegocios = 'reales' | 'pruebas'
 
+/** POS todavía no existe como módulo: el filtro está y hoy no trae ninguno. */
+export type ModuloNegocio = 'TIENDA' | 'TURNOS' | 'ALQUILERES' | 'GIMNASIO' | 'POS'
+
 export interface BusinessList {
   data: BusinessRow[]
   total: number
@@ -688,6 +693,8 @@ export interface BusinessList {
   limit: number
   /** Cuántos hay de cada tipo, sin importar el filtro de la lista. */
   tipos: { reales: number; pruebas: number }
+  /** Cuántos hay de cada módulo dentro del tipo elegido, sin el buscador. */
+  modulos: Record<ModuloNegocio, number>
 }
 
 export interface BusinessDetail {
@@ -1397,7 +1404,7 @@ function toQuery(params: Record<string, string | number | undefined | null>): st
 
 export const platformApi = {
   overview: () => getJSON<Overview>('/platform/overview'),
-  businesses: (params: { search?: string; status?: string; mode?: string; subscription?: string; tipo?: TipoDeNegocios; page?: number; limit?: number } = {}) => {
+  businesses: (params: { search?: string; status?: string; mode?: string; subscription?: string; tipo?: TipoDeNegocios; modulo?: ModuloNegocio; page?: number; limit?: number } = {}) => {
     const qs = new URLSearchParams()
     Object.entries(params).forEach(([k, v]) => {
       if (v !== undefined && v !== '' && v !== null) qs.set(k, String(v))
