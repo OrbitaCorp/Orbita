@@ -675,7 +675,9 @@ export default function Suscripcion() {
                                                 : esCortesia
                                                     ? 'Tu período de cortesía terminó'
                                                     : sub.planActive
-                                                        ? 'Tu plan cambió — hay que autorizarlo'
+                                                        ? sub.nextPlan
+                                                            ? 'Tu plan cambió — pagalo para activarlo'
+                                                            : 'Tu período venció — pagá para renovar'
                                                         : `Tu ${primerPeriodo(sub).toLowerCase()} terminó`}
                                     </span>
                                 </div>
@@ -684,7 +686,7 @@ export default function Suscripcion() {
                                         ? 'Tu panel sigue funcionando en modo solo lectura — podés ver todo, pero para volver a editar y que tu tienda sea visible de nuevo hay que activar tu plan.'
                                         : cortesiaPorVencer
                                             ? `Te quedan ${cortesia.tiempoRestante} de cortesía. Ya podés elegir tu plan y ejecutar el pago para seguir sin cortes (si pagás ahora, tu primer ciclo pago empieza hoy).`
-                                            : 'Para seguir usando Órbita sin cortes, elegí tu plan y activalo.'}
+                                            : 'Para seguir usando Órbita sin cortes, elegí tu plan y pagalo.'}
                                     {diasDeGracia !== null && (
                                         <> Te qued{diasDeGracia === 1 ? 'a' : 'an'} <strong style={{ color: 'var(--color-text)' }}>{diasDeGracia} día{diasDeGracia === 1 ? '' : 's'}</strong> de plazo para regularizar antes de que se pause.</>
                                     )}
@@ -721,7 +723,7 @@ export default function Suscripcion() {
                                 )}
                                 {errorActivar && <p style={{ fontSize: 12.5, color: 'var(--color-error)', margin: '0 0 10px' }}>{errorActivar}</p>}
                                 <Button variant="primary" size="sm" onClick={() => activarPlan(descuento?.code)} disabled={activando || guardandoPlan || !planMostrado} icon={<ArrowRight size={13} strokeWidth={2.2} />}>
-                                    {activando ? 'Abriendo Mercado Pago…' : planMostrado ? `Activar ${PLANES[planMostrado].nombre}` : 'Elegí un plan para pagar'}
+                                    {activando ? 'Abriendo Mercado Pago…' : planMostrado ? 'Pagar' : 'Elegí un plan para pagar'}
                                 </Button>
                             </div>
                         )}

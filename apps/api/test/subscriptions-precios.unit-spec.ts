@@ -74,14 +74,14 @@ describe('precios de lista vigentes', () => {
     expect(o.list).toEqual({ base: 16500, avanzado: 21700 });
   });
 
-  it('al activar el plan, el débito sale al precio nuevo', async () => {
-    const { service, prisma, preapprovalPlan } = armar([fila('mensual', 19900, 1)]);
+  it('al activar el plan, el link sale al precio nuevo', async () => {
+    const { service, prisma, preference } = armar([fila('mensual', 19900, 1)]);
     prisma.subscription.findUnique.mockResolvedValue({
       id: 's1', businessId: 'b1', plan: 'mensual', nextPlan: null, origin: 'PAID', status: 'ACTIVE', planActive: false,
       mpPreapprovalId: null, frozenAmount: null, frozenChargesLeft: 0, currentPeriodEnd: new Date(Date.now() - 86_400_000),
     });
     await service.activatePlan('b1', 'm1');
-    expect(preapprovalPlan.create.mock.calls[0][0].body.auto_recurring.transaction_amount).toBe(19900);
+    expect(preference.create.mock.calls[0][0].body.items[0].unit_price).toBe(19900);
   });
 
   it('una campaña que quedó más cara que la lista no se aplica ni gasta un lugar', async () => {

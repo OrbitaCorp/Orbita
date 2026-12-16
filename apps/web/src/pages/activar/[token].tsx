@@ -93,7 +93,7 @@ export default function ActivarPruebaPage() {
             <>
               <h1 style={{ fontSize: 20, fontWeight: 700, color: 'var(--color-text)', margin: '0 0 8px' }}>Tu plan ya está activo</h1>
               <p style={{ fontSize: 15, color: 'var(--color-body)', margin: 0, lineHeight: 1.55 }}>
-                {datos.negocio} está al día. Los cobros siguen solos por Mercado Pago; los ves en tu panel, en Configuración → Suscripción.
+                {datos.negocio} está al día. Podés ver tu plan en tu panel, en Configuración → Suscripción.
               </p>
             </>
           )}
@@ -145,7 +145,7 @@ export default function ActivarPruebaPage() {
               ) : (
                 <>
                   <button type="button" onClick={continuar} disabled={enviando} className="ds-hover" style={{ ...boton, opacity: enviando ? 0.6 : 1, cursor: enviando ? 'wait' : 'pointer' }}>
-                    {enviando ? 'Un momento…' : datos.puedeActivar ? 'Pagar con Mercado Pago' : 'Guardar mi elección'}
+                    {enviando ? 'Un momento…' : datos.puedeActivar ? 'Pagar' : 'Guardar mi elección'}
                   </button>
                   {!datos.puedeActivar && (
                     <p style={{ fontSize: 13, color: 'var(--color-muted)', margin: '10px 0 0', lineHeight: 1.5 }}>

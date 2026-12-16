@@ -42,7 +42,7 @@ describe('resumenCobro', () => {
         const r = resumenCobro({ precio: ANUAL })
         expect(r.primerCobro).toBe(156000)
         expect(r.motivo).toBe('lista')
-        expect(r.detalle).toContain('se renueva cada año')
+        expect(r.detalle).toContain('Pago por Mercado Pago (por año)')
     })
 
     it('con código: el primer cobro es el amountFinal del backend, después vuelve a la lista', () => {

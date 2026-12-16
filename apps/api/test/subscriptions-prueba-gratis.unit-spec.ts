@@ -51,13 +51,17 @@ function armar() {
   const businesses: any = { updateConfig: jest.fn().mockResolvedValue({}), publish: jest.fn().mockResolvedValue({}) };
   const mail: any = { sendCustomEmail: jest.fn(), sendSubscriptionEndingSoon: jest.fn().mockResolvedValue(undefined), sendSubscriptionSuspended: jest.fn().mockResolvedValue(undefined) };
   const service = new SubscriptionsService(prisma, cfg, onboarding, businesses, {} as any, {} as any, mail);
+  const preference = { create: jest.fn().mockResolvedValue({ id: 'PREF-1', init_point: 'https://mp/debito' }) };
   const preapproval = { get: jest.fn(), update: jest.fn().mockResolvedValue({}), create: jest.fn() };
   const preapprovalPlan = { create: jest.fn().mockResolvedValue({ id: 'PLAN-1', init_point: 'https://mp/debito' }), update: jest.fn().mockResolvedValue({}) };
+  const payment = { search: jest.fn().mockResolvedValue({ results: [] }) };
+  (service as any)._preference = preference;
   (service as any)._preapproval = preapproval;
   (service as any)._preapprovalPlan = preapprovalPlan;
+  (service as any)._payment = payment;
   const addon = jest.spyOn(service as any, 'syncAddonAvanzado').mockResolvedValue(undefined);
   jest.spyOn(service as any, 'notificarReactivacion').mockResolvedValue(undefined);
-  return { service, prisma, onboarding, businesses, preapproval, preapprovalPlan, addon, mail };
+  return { service, prisma, onboarding, businesses, preference, preapproval, preapprovalPlan, payment, addon, mail };
 }
 
 const datos = (extra: Record<string, unknown> = {}) => ({
@@ -117,13 +121,13 @@ describe('crear la tienda de prueba', () => {
 
 describe('pagar al terminar la prueba', () => {
   it('con campaña vigente, el link sale al precio congelado de Base por todos los meses de la campaña', async () => {
-    const { service, prisma, preapprovalPlan } = armar();
+    const { service, prisma, preference } = armar();
     prisma.subscription.findUnique.mockResolvedValue(prueba());
     prisma.priceCampaign.findMany.mockResolvedValue([campania()]);
 
     await service.activatePlan('b1', 'm1');
 
-    expect(preapprovalPlan.create.mock.calls[0][0].body.auto_recurring.transaction_amount).toBe(10000);
+    expect(preference.create.mock.calls[0][0].body.items[0].unit_price).toBe(10000);
     const fila = prisma.subscriptionPlanCheckout.create.mock.calls[0][0].data;
     expect(fila).toMatchObject({ plan: 'mensual', discounted: true, campaignId: 'camp-1', chargesTotal: 3 });
     // Pedir el link no ocupa el lugar: puede no pagarlo nunca.
@@ -131,24 +135,24 @@ describe('pagar al terminar la prueba', () => {
   });
 
   it('sin campaña (o agotada) sale a precio de lista', async () => {
-    const { service, prisma, preapprovalPlan } = armar();
+    const { service, prisma, preference } = armar();
     prisma.subscription.findUnique.mockResolvedValue(prueba());
     prisma.priceCampaign.findMany.mockResolvedValue([campania({ usedSlots: 30 })]);
 
     await service.activatePlan('b1', 'm1');
 
-    expect(preapprovalPlan.create.mock.calls[0][0].body.auto_recurring.transaction_amount).toBe(LISTA_BASE);
+    expect(preference.create.mock.calls[0][0].body.items[0].unit_price).toBe(LISTA_BASE);
     expect(prisma.subscriptionPlanCheckout.create.mock.calls[0][0].data).toMatchObject({ discounted: false, campaignId: null });
   });
 
   it('una cortesía común (no de prueba) no toma la campaña al activar', async () => {
-    const { service, prisma, preapprovalPlan } = armar();
+    const { service, prisma, preference } = armar();
     prisma.subscription.findUnique.mockResolvedValue(prueba({ esPrueba: false }));
     prisma.priceCampaign.findMany.mockResolvedValue([campania()]);
 
     await service.activatePlan('b1', 'm1');
 
-    expect(preapprovalPlan.create.mock.calls[0][0].body.auto_recurring.transaction_amount).toBe(LISTA_BASE);
+    expect(preference.create.mock.calls[0][0].body.items[0].unit_price).toBe(LISTA_BASE);
   });
 
   it('al pagar entra a la campaña: guarda el precio congelado, los cobros y ocupa su lugar', async () => {
@@ -213,10 +217,10 @@ describe('link para activar la prueba sin iniciar sesión', () => {
   });
 
   it('antes de los últimos días solo guarda el plan elegido; después devuelve el link de Mercado Pago', async () => {
-    const { service, prisma, preapprovalPlan } = armar();
+    const { service, prisma, preference } = armar();
     prisma.subscription.findUnique.mockResolvedValue(prueba({ currentPeriodEnd: new Date(Date.now() + 10 * 86_400_000) }));
     await expect(service.activarPrueba(tokenDe(service), 'avanzado')).resolves.toEqual({ initPoint: null, plan: 'mensualAvanzado' });
-    expect(preapprovalPlan.create).not.toHaveBeenCalled();
+    expect(preference.create).not.toHaveBeenCalled();
     expect(prisma.subscription.update).toHaveBeenCalledWith({ where: { id: 'sub1' }, data: { nextPlan: null } });
 
     prisma.subscription.findUnique.mockResolvedValue(prueba());
@@ -226,6 +230,9 @@ describe('link para activar la prueba sin iniciar sesión', () => {
   it('con el plan ya pago no arma otro link', async () => {
     const { service, prisma } = armar();
     prisma.subscription.findUnique.mockResolvedValue(prueba({ origin: 'PAID', mpPreapprovalId: 'PRE-1' }));
+    await expect(service.activarPrueba(tokenDe(service), 'base')).rejects.toThrow('ya está activo');
+
+    prisma.subscription.findUnique.mockResolvedValue(prueba({ origin: 'PAID', mpPreapprovalId: null, currentPeriodEnd: new Date(Date.now() + 15 * 86_400_000) }));
     await expect(service.activarPrueba(tokenDe(service), 'base')).rejects.toThrow('ya está activo');
   });
 

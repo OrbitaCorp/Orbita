@@ -103,6 +103,6 @@ export function resumenCobro({ precio, descuento, congelado }: {
     }
     return {
         primerCobro: precio.monto, lista: precio.monto, meses: precio.meses, motivo: 'lista',
-        detalle: `Débito automático en Mercado Pago: se renueva ${renovacion(precio.meses)} por el mismo monto.${sinCongelado}`,
+        detalle: `Pago por Mercado Pago (${cadaCuanto(precio.meses)}). Cuando vence te avisamos para renovar.${sinCongelado}`,
     }
 }
