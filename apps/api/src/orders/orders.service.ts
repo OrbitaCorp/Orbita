@@ -509,7 +509,7 @@ export class OrdersService {
   async cancelByCustomer(businessId: string, customerId: string, id: string, reason?: string) {
     const order = await this.prisma.order.findFirst({
       where: { id, businessId, customerId, deletedAt: null },
-      select: { id: true, status: true, notes: true, orderNumber: true },
+      select: { id: true, branchId: true, status: true, notes: true, orderNumber: true },
     });
     if (!order) throw new NotFoundException('Pedido no encontrado');
     if (order.status !== 'PENDING') {
@@ -539,6 +539,37 @@ export class OrdersService {
         throw new UnprocessableEntityException('El pedido ya cambió de estado, recargá para ver cómo quedó.');
       }
       await tx.orderStatusHistory.create({ data: { orderId: order.id, status: 'CANCELLED' } });
+
+      // Si el pedido PENDING había reservado stock al crearse (ej. retiro en
+      // local sin Mercado Pago), se devuelven esas unidades al inventario.
+      const salidas = typeof tx.stockMovement?.findMany === 'function'
+        ? await tx.stockMovement.findMany({
+            where: { orderId: order.id, businessId, type: 'SALIDA' },
+            select: { variantId: true, quantity: true },
+          })
+        : [];
+      if (salidas.length > 0) {
+        const devolver = new Map<string, number>();
+        for (const s of salidas) {
+          const qty = Math.abs(s.quantity);
+          if (qty > 0) devolver.set(s.variantId, (devolver.get(s.variantId) ?? 0) + qty);
+        }
+        for (const [variantId, cantidad] of devolver) {
+          await tx.variantStock.upsert({
+            where: { variantId_branchId: { variantId, branchId: order.branchId } },
+            update: { quantity: { increment: cantidad } },
+            create: { variantId, branchId: order.branchId, quantity: cantidad },
+          });
+          await tx.stockMovement.create({
+            data: {
+              businessId, branchId: order.branchId, variantId,
+              type: 'ENTRADA', quantity: cantidad,
+              reason: `Cancelación cliente #${order.orderNumber}`,
+              orderId: order.id, createdBy: null,
+            },
+          });
+        }
+      }
     });
 
     this.logger.log(`Pedido ${order.id} cancelado por el cliente${reason ? ` — motivo: ${reason}` : ''}.`);
@@ -581,9 +612,14 @@ export class OrdersService {
     // comprador abandona en Mercado Pago, no le llega nada a nadie.
     // `porChat`: lo tomó Orbi por el chat de WhatsApp o de Instagram. Ese cliente no tiene email cargado (llega solo con su
     // número o su cuenta de Instagram), así que acá no se exige: se lo contacta por el mismo chat.
-    opts?: { publicCheckout?: boolean; paymentMethodChosen?: boolean; memberId?: string; pagoPendiente?: boolean; porChat?: boolean },
+    opts?: { publicCheckout?: boolean; paymentMethodChosen?: boolean; memberId?: string; pagoPendiente?: boolean; porChat?: boolean; omitirTelefonoCliente?: boolean },
   ) {
     const esPresencial = dto.channel === 'POS';
+    // Retiro en local sin pago pendiente de pasarela (ej. efectivo, transferir
+    // o coordinar): reserva el stock al crearse para no vender la misma unidad
+    // a otra persona mientras el comprador pasa a retirar. Si paga con Mercado
+    // Pago (`pagoPendiente: true`), recién descuenta cuando el webhook aprueba.
+    const reservaStockAlCrear = !esPresencial && dto.shippingMethod === 'PICKUP' && !opts?.pagoPendiente;
     if (esPresencial && opts?.publicCheckout) {
       throw new UnprocessableEntityException('La tienda online solo puede crear pedidos online.');
     }
@@ -945,7 +981,7 @@ export class OrdersService {
               shippingZip: direccionSnapshot?.zip ?? null,
               buyerName,
               buyerEmail,
-              buyerPhone: dto.buyer?.phone ?? customer?.phone ?? null,
+              buyerPhone: opts?.omitirTelefonoCliente ? null : (dto.buyer?.phone?.trim() || customer?.phone || null),
               carrier: dto.carrier ?? null,
               carrierDeliveryMode: dto.carrierDeliveryMode ?? null,
               shippingCost: shippingCost != null ? new Prisma.Decimal(shippingCost.toFixed(2)) : null,
@@ -953,14 +989,21 @@ export class OrdersService {
           });
           await tx.orderStatusHistory.create({ data: { orderId: order.id, status: esPresencial ? 'COMPLETED' : 'PENDING' } });
 
-          // Venta presencial: la mercadería ya se fue del local, así que el
-          // stock se descuenta acá mismo (con su movimiento en el historial de
-          // inventario), con el mismo chequeo condicionado que usa
-          // updateStatus() al confirmar un pedido online.
-          if (esPresencial) {
-            await this.descontarStockEnTx(tx, businessId, opts?.memberId ?? null, {
-              id: order.id, orderNumber: order.orderNumber, branchId: order.branchId,
-            }, renglones.map((r) => ({ variantId: r.variantId, productName: r.productName, quantity: r.quantity })));
+          // Venta presencial (POS) o reserva para retiro en local sin pago
+          // externo pendiente: el stock se descuenta acá mismo (con su
+          // movimiento en inventario) para que no quede disponible en el catálogo.
+          if (esPresencial || reservaStockAlCrear) {
+            const renglonesConStock = renglones.filter((r) => !idsPorPedido.has(r.variantId));
+            if (renglonesConStock.length > 0) {
+              await this.descontarStockEnTx(
+                tx,
+                businessId,
+                opts?.memberId ?? null,
+                { id: order.id, orderNumber: order.orderNumber, branchId: order.branchId },
+                renglonesConStock.map((r) => ({ variantId: r.variantId, productName: r.productName, quantity: r.quantity })),
+                reservaStockAlCrear ? 'Reserva retiro' : 'Venta',
+              );
+            }
           }
 
           // Canje de las notas de crédito: se aplica ENTERA cada una elegida
@@ -1082,8 +1125,11 @@ export class OrdersService {
           });
           await this.emitirPrimeraVentaSiCorresponde(businessId, creado.id);
         }
-        if (esPresencial) {
-          await this.avisarStockCritico(businessId, creado.branchId, renglones.map((r) => r.variantId));
+        if (esPresencial || reservaStockAlCrear) {
+          const idsConStock = renglones.filter((r) => !idsPorPedido.has(r.variantId)).map((r) => r.variantId);
+          if (idsConStock.length > 0) {
+            await this.avisarStockCritico(businessId, creado.branchId, idsConStock);
+          }
         }
 
         // Aviso al comprador: la venta presencial (alta desde el panel, con
@@ -1434,7 +1480,8 @@ export class OrdersService {
       })).map((v) => v.id),
     );
     const renglonesConStock = order.items.filter((it) => !it.isConcept && !idsPorPedido.has(it.variantId));
-    const descuentaStock = order.status === 'PENDING' && nuevo !== 'CANCELLED';
+    const cruzaAComprometido = order.status === 'PENDING' && nuevo !== 'CANCELLED';
+    let descuentoAplicado = false;
 
     await this.prisma.$transaction(async (tx) => {
       // El cambio de estado se escribe CONDICIONADO al estado que se leyó:
@@ -1451,6 +1498,15 @@ export class OrdersService {
       }
       await tx.orderStatusHistory.create({ data: { orderId: order.id, status: nuevo } });
 
+      // Pedidos de retiro en local con pago offline ya reservan stock al
+      // crearse (en PENDING): verificamos en la misma tx si ya hubo SALIDA
+      // para evitar descontar dos veces al confirmar o devolver stock si se
+      // cancela estando todavía PENDING.
+      const yaTieneSalida = typeof tx.stockMovement?.count === 'function'
+        ? (await tx.stockMovement.count({ where: { orderId: order.id, businessId, type: 'SALIDA' } })) > 0
+        : false;
+      const descuentaStock = cruzaAComprometido && !yaTieneSalida;
+
       // El pedido sale de PENDING hacia un estado comprometido (o directo a
       // CANCELLED): si tiene un Payment offline (CASH/TRANSFER/DEBIT_CARD/
       // CREDIT_CARD) todavía PENDING, se resuelve acá — aprobado si el
@@ -1462,7 +1518,7 @@ export class OrdersService {
       // Quien confirma el pedido es quien da por cobrado el pago offline:
       // queda como verifiedBy, igual que en una venta de caja (auditoría
       // interna 10/09, ítem `api.payments` — antes quedaba sin nadie).
-      if (descuentaStock || nuevo === 'CANCELLED') {
+      if (cruzaAComprometido || nuevo === 'CANCELLED') {
         await tx.payment.updateMany({
           where: { orderId: order.id, businessId, status: 'PENDING', method: { not: 'MERCADOPAGO' } },
           data: nuevo === 'CANCELLED'
@@ -1473,11 +1529,12 @@ export class OrdersService {
 
       if (descuentaStock) {
         await this.descontarStockEnTx(tx, businessId, memberId, order, renglonesConStock);
+        descuentoAplicado = true;
       }
 
-      // Cancelar un pedido que ya había descontado stock (confirmado o en
-      // preparación) devuelve las unidades al inventario.
-      const yaDescontado = order.status === 'CONFIRMED' || order.status === 'PREPARING';
+      // Cancelar un pedido que ya había descontado stock (confirmado, en
+      // preparación o pendiente que ya había reservado) devuelve las unidades.
+      const yaDescontado = order.status === 'CONFIRMED' || order.status === 'PREPARING' || yaTieneSalida;
       if (nuevo === 'CANCELLED' && yaDescontado) {
         const devolver = new Map<string, number>();
         for (const it of renglonesConStock) {
@@ -1509,7 +1566,7 @@ export class OrdersService {
       });
     }
 
-    if (descuentaStock) {
+    if (descuentoAplicado) {
       await this.avisarStockCritico(businessId, order.branchId, renglonesConStock.map((it) => it.variantId));
     }
 
@@ -1532,7 +1589,7 @@ export class OrdersService {
         ? `${frontend}/tienda/${order.business.subdomain}/pedido/${order.id}`
         : undefined;
       try {
-        if (descuentaStock) {
+        if (cruzaAComprometido) {
           // Con el detalle completo: es la "factura" informal de la compra.
           // Sale cuando el pedido cruza de pendiente a comprometido, aunque
           // haya sido con un salto (pendiente → enviado también la manda:
@@ -1619,6 +1676,7 @@ export class OrdersService {
     memberId: string | null,
     order: { id: string; orderNumber: number; branchId: string },
     renglones: { variantId: string; productName: string; quantity: number }[],
+    motivoPrefijo = 'Venta',
   ) {
     const stockRows = await tx.variantStock.findMany({
       where: { variantId: { in: renglones.map((it) => it.variantId) }, branchId: order.branchId },
@@ -1658,7 +1716,7 @@ export class OrdersService {
         data: {
           businessId, branchId: order.branchId, variantId,
           type: 'SALIDA', quantity: -pedido.cantidad,
-          reason: `Venta #${order.orderNumber}`,
+          reason: `${motivoPrefijo} #${order.orderNumber}`,
           orderId: order.id, createdBy: memberId,
         },
       });

@@ -232,6 +232,7 @@ export type StorefrontConfigResponse = {
     // ProductoDetalle.tsx) — null = el frontend muestra su propio default
     // ("30 días gratis"), no viene resuelto del backend.
     returnsWindowText: string | null
+    checkoutPhoneMode?: 'REQUIRED' | 'OPTIONAL' | 'HIDDEN'
   } | null
   shipping: {
     freeShippingFrom: number | null

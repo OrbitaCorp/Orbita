@@ -327,6 +327,66 @@ export function SeccionPagos({ cfg }: { cfg: ConfigGeneralState }) {
         </Card>
 
         <Card style={{ display: 'flex', flexDirection: 'column' }}>
+            <SectionTitle>Teléfono del comprador en el checkout</SectionTitle>
+            <div style={{ fontSize: 12.5, color: 'var(--color-muted)', marginBottom: 12, lineHeight: 1.5 }}>
+                Elegí si querés pedir el número de teléfono (WhatsApp) antes de pagar. Aplica tanto para compras como invitado como para clientes con cuenta.
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                {([
+                    { key: 'REQUIRED', label: 'Obligatorio' },
+                    { key: 'OPTIONAL', label: 'Opcional' },
+                    { key: 'HIDDEN',   label: 'No pedir' },
+                ] as const).map(op => {
+                    const activo = pagos.checkoutPhoneMode === op.key
+                    return (
+                        <button
+                            key={op.key}
+                            type="button"
+                            className="ds-hover"
+                            onClick={() => setPagos(p => ({ ...p, checkoutPhoneMode: op.key }))}
+                            style={{
+                                height: 40, padding: '0 18px', borderRadius: 8,
+                                fontSize: 13.5, fontWeight: 600, cursor: 'pointer',
+                                background: activo ? 'var(--color-primary-bg)' : 'var(--color-bg)',
+                                color: activo ? 'var(--color-primary)' : 'var(--color-text)',
+                                border: `1.5px solid ${activo ? 'var(--color-primary)' : 'var(--color-border)'}`,
+                            }}
+                        >
+                            {op.label}
+                        </button>
+                    )
+                })}
+            </div>
+            {pagos.checkoutPhoneMode !== 'REQUIRED' && (
+                <div style={{
+                    marginTop: 14, padding: '12px 14px', borderRadius: 10,
+                    background: 'var(--color-warning-bg)', border: '1px solid rgba(245,158,11,0.28)',
+                    fontSize: 12.5, color: 'var(--color-body)', lineHeight: 1.55,
+                }}>
+                    <div style={{ fontWeight: 700, color: 'var(--color-text)', marginBottom: 4 }}>
+                        Inconvenientes a tener en cuenta si no exigís teléfono
+                    </div>
+                    <ul style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                        <li>
+                            <strong>En los pedidos:</strong> si un comprador no deja su número, no te va a aparecer el botón directo para escribirle por WhatsApp desde el detalle del pedido.
+                        </li>
+                        <li>
+                            <strong>WhatsApp de Órbita y difusión:</strong> los clientes que compren sin teléfono no quedan registrados con número para atención, seguimiento o futuras campañas por WhatsApp.
+                        </li>
+                        <li>
+                            <strong>Avisos por email:</strong> las confirmaciones, cambios de estado y el seguimiento siguen llegando normalmente por correo electrónico.
+                        </li>
+                    </ul>
+                    {(pagos.acceptsTransfer || pagos.acceptsCoordinateLater) && (
+                        <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid rgba(245,158,11,0.25)', fontWeight: 600, color: 'var(--color-text)' }}>
+                            Tenés activo &quot;Coordinar por WhatsApp&quot; o &quot;Permitir pagar más tarde&quot;: sin el teléfono del cliente vas a tener que coordinar el pago y la entrega por email.
+                        </div>
+                    )}
+                </div>
+            )}
+        </Card>
+
+        <Card style={{ display: 'flex', flexDirection: 'column' }}>
             <SectionTitle>Coordinar el pago después</SectionTitle>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, padding: '12px 0' }}>
                 <div>

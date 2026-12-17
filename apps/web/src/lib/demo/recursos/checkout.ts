@@ -103,7 +103,7 @@ registrar({
       onlineOrderDetails: {
         buyerName: input.buyer.name,
         buyerEmail: input.buyer.email,
-        buyerPhone: input.buyer.phone,
+        buyerPhone: input.buyer.phone?.trim() || null,
         carrier: input.carrier ?? null,
         carrierDeliveryMode: input.carrierDeliveryMode ?? null,
         tracking: null,

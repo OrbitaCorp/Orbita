@@ -16,9 +16,9 @@ class CheckoutBuyerInput {
   // pero eso no cubre a alguien pegándole directo a la API).
   @IsString() @IsNotEmpty() @MaxLength(150) name!: string;
   @IsEmail() @MaxLength(254) email!: string;
-  // Obligatorio desde que el checkout coordina el envío por WhatsApp — sin
-  // teléfono no hay forma de contactar al comprador para eso.
-  @IsString() @IsNotEmpty() @MaxLength(40) phone!: string;
+  // Según BusinessConfig.checkoutPhoneMode ('REQUIRED' | 'OPTIONAL' | 'HIDDEN'),
+  // el controller decide si es obligatorio, opcional o se descarta.
+  @IsOptional() @IsString() @MaxLength(40) phone?: string;
   // El DNI se pedía acá (21/08) y se sacó el 17/11: los compradores lo
   // sentían de más y nada lo usaba. Un navegador con la página vieja que
   // todavía lo mande no rompe: el ValidationPipe (whitelist) lo descarta.

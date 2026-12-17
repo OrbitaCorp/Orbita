@@ -589,6 +589,7 @@ export class StorefrontService {
             // frontend cae a su propio default ("30 días gratis"), no se
             // resuelve acá para no atarlo a un texto fijo del backend.
             returnsWindowText: contact.returnsWindowText,
+            checkoutPhoneMode: (contact.checkoutPhoneMode as 'REQUIRED' | 'OPTIONAL' | 'HIDDEN') ?? 'REQUIRED',
           }
         : null,
       // Campos vacíos se mandan tal cual (null) — el criterio de "si no está

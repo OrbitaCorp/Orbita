@@ -339,6 +339,10 @@ model BusinessConfig {
   tiktok    String?
   facebook  String?
 
+  // Teléfono del comprador en el checkout del storefront ('REQUIRED' |
+  // 'OPTIONAL' | 'HIDDEN'). Aplica por igual a invitados y clientes con cuenta.
+  checkoutPhoneMode String @default("REQUIRED") @map("checkout_phone_mode") @db.VarChar(16)
+
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 

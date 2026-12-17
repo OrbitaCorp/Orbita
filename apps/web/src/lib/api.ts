@@ -290,6 +290,8 @@ export function updateBranch(branchId: string, input: UpdateBranchInput) {
   return request(`/branches/${branchId}`, { method: 'PUT', body: JSON.stringify(input) })
 }
 
+export type CheckoutPhoneMode = 'REQUIRED' | 'OPTIONAL' | 'HIDDEN'
+
 export type UpdateBusinessConfigInput = Partial<{
   whatsapp: string
   email: string
@@ -345,6 +347,7 @@ export type UpdateBusinessConfigInput = Partial<{
   instagram: string
   tiktok: string
   facebook: string
+  checkoutPhoneMode: CheckoutPhoneMode
 }>
 
 export function updateBusinessConfig(input: UpdateBusinessConfigInput) {
@@ -369,6 +372,7 @@ export function getBusinessConfig() {
     returnsWindowText: string | null
     cancellationsEnabled: boolean; cancellationsCreditNoteEnabled: boolean; cancellationsMpRefundEnabled: boolean
     instagram: string | null; tiktok: string | null; facebook: string | null
+    checkoutPhoneMode?: CheckoutPhoneMode
   }>('/business/config')
 }
 
@@ -587,6 +591,7 @@ export function panelGetBusinessConfig() {
     returnsWindowText: string | null
     cancellationsEnabled: boolean; cancellationsCreditNoteEnabled: boolean; cancellationsMpRefundEnabled: boolean
     instagram: string | null; tiktok: string | null; facebook: string | null
+    checkoutPhoneMode?: CheckoutPhoneMode
   }>('/business/config')
 }
 
@@ -3387,10 +3392,8 @@ export type CheckoutShippingAddress = {
 }
 export type CheckoutInput = {
   items: { variantId: string; quantity: number }[]
-  // Teléfono obligatorio: el checkout coordina el envío por WhatsApp, sin
-  // teléfono no hay forma de contactar al comprador para eso. (El DNI se
-  // sacó el 17/11.)
-  buyer: { name: string; email: string; phone: string }
+  // Según BusinessConfig.checkoutPhoneMode ('REQUIRED' | 'OPTIONAL' | 'HIDDEN').
+  buyer: { name: string; email: string; phone?: string }
   // Envío a domicilio vs. retiro en el local — independiente del método de
   // pago (antes 'PICKUP' era un valor de paymentMethod).
   shippingMethod: 'DELIVERY' | 'PICKUP'
