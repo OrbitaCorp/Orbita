@@ -59,6 +59,21 @@ const TRANSICIONES: Record<OrderChannel, Partial<Record<OrderStatus, OrderStatus
   },
 };
 
+// Un pedido online con RETIRO EN EL LOCAL no se prepara para mandar ni se
+// envía: el cliente lo pasa a buscar. Va pendiente → confirmado → retirado
+// (DELIVERED, que en las pantallas de un retiro se llama "Retirado"), sin
+// "En preparación" ni "Enviado" (pedido de Mateo 17/12). PREPARING y SHIPPED
+// quedan solo para pedidos con retiro que ya estaban ahí antes de esta regla:
+// desde ahí lo único que se puede hacer es darlos por retirados.
+const TRANSICIONES_RETIRO: Partial<Record<OrderStatus, OrderStatus[]>> = {
+  PENDING: ['CONFIRMED', 'DELIVERED', 'CANCELLED'],
+  CONFIRMED: ['DELIVERED', 'CANCELLED'],
+  PREPARING: ['DELIVERED'],
+  SHIPPED: ['DELIVERED'],
+  DELIVERED: [],
+  CANCELLED: [],
+};
+
 // Cómo se llama cada estado EN LAS PANTALLAS: los mensajes de error los lee
 // una persona del negocio, no un programador — "DELIVERED" no le dice nada,
 // "Entregado" sí. (Fase 4 — Alex, a pedido de Ale: le apareció "No se puede
@@ -72,6 +87,8 @@ const NOMBRE_ESTADO: Record<OrderStatus, string> = {
   COMPLETED: 'Completado',
   CANCELLED: 'Cancelado',
 };
+const nombreEstado = (s: OrderStatus, retiro: boolean) =>
+  retiro && s === 'DELIVERED' ? 'Retirado' : (NOMBRE_ESTADO[s] ?? s);
 
 @Injectable()
 export class OrdersService {
@@ -174,7 +191,7 @@ export class OrdersService {
         take: limit,
         include: {
           customer: { select: { firstName: true, lastName: true, email: true } },
-          onlineOrderDetails: { select: { buyerName: true, buyerEmail: true } },
+          onlineOrderDetails: { select: { buyerName: true, buyerEmail: true, shippingMethod: true } },
           items: { select: { productName: true, quantity: true, unitPrice: true, isConcept: true } },
           // Solo el status — para el badge de devolución en la lista (antes
           // un pedido con devolución aprobada se veía IDÉNTICO a uno sin
@@ -225,6 +242,9 @@ export class OrdersService {
         // La más nueva PENDING (createdAt desc, ver el orderBy de arriba) —
         // qué pidió el cliente, para mostrarlo en el aviso sin abrir el pedido.
         cancelacionMetodo: o.cancellationRequests.find((c) => c.status === 'PENDING')?.refundMethod ?? null,
+        // Retiro en el local: la lista ofrece sus propios estados (sin
+        // preparación ni envío) y dice "Retirado" en vez de "Entregado".
+        retiro: o.channel === 'ONLINE' && o.onlineOrderDetails?.shippingMethod === 'PICKUP',
       })),
       total: returnableTotal ?? total,
       page,
@@ -1427,13 +1447,15 @@ export class OrdersService {
       include: {
         business: { select: { name: true, subdomain: true } },
         customer: { select: { email: true } },
-        onlineOrderDetails: { select: { buyerEmail: true, carrier: true, tracking: true } },
+        onlineOrderDetails: { select: { buyerEmail: true, carrier: true, tracking: true, shippingMethod: true } },
         items: { select: { variantId: true, productName: true, variantLabel: true, quantity: true, unitPrice: true, editedPrice: true, isConcept: true, variant: { select: { productId: true } } } },
       },
     });
     if (!order) throw new NotFoundException('Pedido no encontrado');
 
-    const permitidos: OrderStatus[] = [...(TRANSICIONES[order.channel][order.status] ?? [])];
+    const retiro = order.channel === 'ONLINE' && order.onlineOrderDetails?.shippingMethod === 'PICKUP';
+    const reglas = retiro ? TRANSICIONES_RETIRO : TRANSICIONES[order.channel];
+    const permitidos: OrderStatus[] = [...(reglas[order.status] ?? [])];
     // El cliente puede PEDIR cancelar con el pedido en preparación (ver
     // CancellationsService): si el negocio acepta la solicitud, la
     // cancelación vale también desde ahí. El panel sigue sin ofrecerla como
@@ -1444,8 +1466,8 @@ export class OrdersService {
       permitidos.push('CANCELLED');
     }
     if (!permitidos.includes(nuevo)) {
-      const de = NOMBRE_ESTADO[order.status] ?? order.status;
-      const a = NOMBRE_ESTADO[nuevo] ?? nuevo;
+      const de = nombreEstado(order.status, retiro);
+      const a = nombreEstado(nuevo, retiro);
       // Caso típico de pantalla desactualizada: alguien ya lo cambió desde
       // otra pestaña (o otra persona) y este click llegó tarde. No es culpa
       // del usuario — se le explica qué pasó, sin enums en inglés.
@@ -1458,8 +1480,8 @@ export class OrdersService {
         order.channel === 'POS'
           ? 'Una venta de caja no cambia de estado: si hubo un problema se resuelve por devoluciones.'
           : permitidos.length
-            ? `Desde "${de}" solo se puede pasar a: ${permitidos.map((s) => NOMBRE_ESTADO[s] ?? s).join(', ')}.`
-            : `"${de}" es un estado final: un pedido entregado o cancelado no se cambia, cualquier problema se resuelve por Postventa. Puede que alguien lo haya actualizado desde otra pantalla.`;
+            ? `Desde "${de}" solo se puede pasar a: ${permitidos.map((s) => nombreEstado(s, retiro)).join(', ')}.`
+            : `"${de}" es un estado final: un pedido ${retiro ? 'retirado' : 'entregado'} o cancelado no se cambia, cualquier problema se resuelve por Postventa. Puede que alguien lo haya actualizado desde otra pantalla.`;
       throw new UnprocessableEntityException(`No se puede pasar de "${de}" a "${a}". ${ayuda}`);
     }
 
@@ -1636,6 +1658,7 @@ export class OrdersService {
             storeName: order.business.name,
             orderNumber: order.orderNumber,
             orderUrl,
+            retiro,
           }, meta);
           // El botón "Dejar mi opinión" lleva a la PÁGINA DEL PRODUCTO (donde
           // están las reseñas), no al pedido — pedido de Ale 19/08. Si el

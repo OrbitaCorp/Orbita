@@ -991,10 +991,14 @@ export class MailService {
       storeName: string;
       orderNumber: number;
       orderUrl?: string;
+      // Retiro en el local: el pedido no "llegó a destino", el cliente lo
+      // pasó a buscar — el mail lo dice así.
+      retiro?: boolean;
     },
     meta?: MailMeta,
   ) {
-    await this.sendOrLog(to, `Tu pedido #${data.orderNumber} fue entregado`, 'order-delivered', data, meta);
+    const verbo = data.retiro ? 'retirado' : 'entregado';
+    await this.sendOrLog(to, `Tu pedido #${data.orderNumber} fue ${verbo}`, 'order-delivered', data, meta);
   }
 
   async sendOrderCancelled(

@@ -1532,6 +1532,9 @@ export type ApiOrderSummary = {
   // negocio tiene que coordinar un reembolso por Mercado Pago o emitir una
   // nota de crédito al aprobarla.
   cancelacionMetodo: 'CREDIT_NOTE' | 'REFUND' | null
+  // Pedido online con retiro en el local: sin "En preparación" ni "Enviado",
+  // y "Entregado" se llama "Retirado". Opcional: el export no lo trae.
+  retiro?: boolean
 }
 
 export type ApiOrdersPage = {

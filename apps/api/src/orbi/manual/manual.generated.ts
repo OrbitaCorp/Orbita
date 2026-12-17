@@ -10,7 +10,7 @@
 import type { ManualGenerado } from './manual.types';
 
 export const MANUAL_GENERADO: ManualGenerado = {
-  "version": "4b070f6446c70c94",
+  "version": "aaf9bf91659258e6",
   "temas": [
     {
       "id": "panel-y-tienda",
@@ -145,7 +145,7 @@ export const MANUAL_GENERADO: ManualGenerado = {
       "id": "estados",
       "capitulo": "Pedidos",
       "titulo": "Los estados y sus pestañas",
-      "texto": "Arriba de la lista hay siete pestañas con el contador real de cada una. Un pedido va avanzando de una a la otra a medida que pasa de verdad, y eso es lo que ve tu cliente en su cuenta.\n\n- Pendientes: Entró la compra pero todavía no confirmaste el pago. Acá es donde empieza tu trabajo.\n- Confirmados: El pago está y el pedido es tuyo para preparar.\n- En prep.: Lo estás armando.\n- Enviados: Salió para el cliente o está listo para que lo retire.\n- Entregados: Llegó. El ciclo se cerró. Las ventas de mostrador ya cobradas entran directo acá.\n- Cancelados: No se concretó. Quedan registrados, no desaparecen.\n\nConsejo: En el celular las pestañas se convierten en una tira de chips que se desliza con el dedo.",
+      "texto": "Arriba de la lista hay siete pestañas con el contador real de cada una. Un pedido va avanzando de una a la otra a medida que pasa de verdad, y eso es lo que ve tu cliente en su cuenta.\n\n- Pendientes: Entró la compra pero todavía no confirmaste el pago. Acá es donde empieza tu trabajo.\n- Confirmados: El pago está y el pedido es tuyo para preparar.\n- En prep.: Lo estás armando.\n- Enviados: Salió para el cliente.\n- Entregados: Llegó. El ciclo se cerró. Las ventas de mostrador ya cobradas entran directo acá.\n- Cancelados: No se concretó. Quedan registrados, no desaparecen.\n\nDato: Un pedido con retiro en el local no pasa por En preparación ni Enviado: va de Pendiente a Confirmado y, cuando el cliente lo pasa a buscar, lo marcás como Retirado (botón Marcar como retirado). Queda en la pestaña Entregados.\n\nConsejo: En el celular las pestañas se convierten en una tira de chips que se desliza con el dedo.",
       "destino": {
         "seccion": "pedidos",
         "label": "Ir a Pedidos"

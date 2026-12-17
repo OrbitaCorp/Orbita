@@ -86,6 +86,7 @@ function apiAPedido(o: ApiOrderSummary): Pedido {
         devolucionAprobada: o.devolucionAprobada,
         cancelacionPendiente: o.cancelacionPendiente,
         cancelacionMetodo: o.cancelacionMetodo,
+        retiro: o.retiro,
     }
 }
 
@@ -312,7 +313,7 @@ function ListaView({ ir, onToast }: { ir: (v: VistaPedido, id?: string) => void;
         const nombre: Record<EstadoPedido, string> = { pendiente: 'Pendiente', confirmado: 'Confirmado', preparacion: 'En preparación', enviado: 'Enviado', entregado: 'Entregado', cancelado: 'Cancelado' }
         try {
             await updateOrderStatus(p.id, UI_A_API[nuevo]!)
-            onToast?.(`Pedido #${p.numero} → ${nombre[nuevo]}`)
+            onToast?.(`Pedido #${p.numero} → ${p.retiro && nuevo === 'entregado' ? 'Retirado' : nombre[nuevo]}`)
             setReintento(n => n + 1) // recargo la lista (y los contadores de las pestañas)
         } catch (e) {
             onToast?.(e instanceof ApiError ? e.message : 'No se pudo cambiar el estado.')

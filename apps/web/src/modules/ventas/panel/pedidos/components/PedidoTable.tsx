@@ -32,6 +32,16 @@ const PERMITIDAS: Partial<Record<EstadoPedido, EstadoPedido[]>> = {
     enviado:     ['entregado'],
 }
 
+// Retiro en el local: sin "En preparación" ni "Enviado" — pendiente →
+// confirmado → retirado (mismas reglas que TRANSICIONES_RETIRO en la API).
+const PERMITIDAS_RETIRO: Partial<Record<EstadoPedido, EstadoPedido[]>> = {
+    pendiente:   ['confirmado', 'entregado', 'cancelado'],
+    confirmado:  ['entregado', 'cancelado'],
+    preparacion: ['entregado'],
+    enviado:     ['entregado'],
+}
+const permitidasDe = (p: Pedido) => (p.retiro ? PERMITIDAS_RETIRO : PERMITIDAS)[p.estado] ?? []
+
 const ESTADO_LABEL: Record<EstadoPedido, string> = {
     pendiente:   'Pendiente',
     confirmado:  'Confirmado',
@@ -63,6 +73,7 @@ function estadoBadgeProps(p: Pedido): { status: EstadoPedido; label?: string } {
     if (p.devolucionAprobada) return { status: 'entregado', label: 'Devolución aprobada' }
     if (p.devolucionPendiente) return { status: 'pendiente', label: 'Devolución pendiente' }
     if (p.cancelacionPendiente) return { status: 'pendiente', label: 'Cancelación pedida' }
+    if (p.retiro && p.estado === 'entregado') return { status: p.estado, label: 'Retirado' }
     return { status: p.estado }
 }
 
@@ -144,7 +155,7 @@ function PedidoCard({ p, onRowClick, onComprobante, onEmail, onEliminar, onCambi
             {/* Estado — reemplazado por "Devolución pendiente/aprobada" cuando
                 corresponde, con soporte de menú desplegable responsive también en mobile. */}
             <div onClick={e => e.stopPropagation()} style={{ minWidth: 0, display: 'inline-flex', alignItems: 'center' }}>
-                {onCambiarEstado && !p.devolucionAprobada && !p.devolucionPendiente && !p.cancelacionPendiente && (PERMITIDAS[p.estado]?.length ?? 0) > 0 ? (
+                {onCambiarEstado && !p.devolucionAprobada && !p.devolucionPendiente && !p.cancelacionPendiente && permitidasDe(p).length > 0 ? (
                     <button
                         className="ped-estado-btn"
                         title="Cambiar estado"
@@ -320,7 +331,7 @@ export function PedidoTable({ rows, onRowClick, onComprobante, onEmail, onElimin
                                 el chip deja de ser botón: la plata ya se devolvió (o está por
                                 resolverse en Postventa) — ofrecer "En preparación/Enviado/
                                 Entregado" ahí no tiene sentido y confundía. */}
-                            {onCambiarEstado && !p.devolucionAprobada && !p.devolucionPendiente && !p.cancelacionPendiente && (PERMITIDAS[p.estado]?.length ?? 0) > 0 ? (
+                            {onCambiarEstado && !p.devolucionAprobada && !p.devolucionPendiente && !p.cancelacionPendiente && permitidasDe(p).length > 0 ? (
                                 /* El chip de estado como botón: abre el menú con los saltos
                                    válidos, sin tener que entrar al detalle del pedido. */
                                 <div onClick={e => e.stopPropagation()} style={{ minWidth: 0, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
@@ -389,7 +400,7 @@ export function PedidoTable({ rows, onRowClick, onComprobante, onEmail, onElimin
             {menuEstado && (() => {
                 const pedidoSel = rows.find(r => r.id === menuEstado.id)
                 if (!pedidoSel) return null
-                const permitidas = PERMITIDAS[pedidoSel.estado] ?? []
+                const permitidas = permitidasDe(pedidoSel)
                 return (
                     <>
                         <div
@@ -415,7 +426,7 @@ export function PedidoTable({ rows, onRowClick, onComprobante, onEmail, onElimin
                             {permitidas.filter(x => x !== 'cancelado').map(x => (
                                 <button key={x} className="ds-hover" onClick={() => { setMenuEstado(null); onCambiarEstado?.(pedidoSel, x) }} style={menuItem}>
                                     <span style={{ width: 8, height: 8, borderRadius: '50%', background: ESTADO_COLORS[x], flexShrink: 0 }} />
-                                    {ESTADO_LABEL[x]}
+                                    {pedidoSel.retiro && x === 'entregado' ? 'Retirado' : ESTADO_LABEL[x]}
                                 </button>
                             ))}
                             {permitidas.includes('cancelado') && (

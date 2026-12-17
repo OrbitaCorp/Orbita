@@ -76,6 +76,31 @@ const PROXIMO_HINT: Partial<Record<EstadoPedido, string>> = {
     enviado:     'Próximo paso: marcalo como entregado cuando llegue.',
 }
 
+// Retiro en el local: el cliente lo pasa a buscar, así que no hay "En
+// preparación" ni "Enviado" — pendiente → confirmado → retirado. Las mismas
+// reglas que TRANSICIONES_RETIRO en la API ("Retirado" es DELIVERED).
+// preparacion/enviado quedan solo para retiros viejos que ya estaban ahí.
+const PERMITIDAS_RETIRO: Partial<Record<EstadoPedido, EstadoPedido[]>> = {
+    pendiente:   ['confirmado', 'entregado', 'cancelado'],
+    confirmado:  ['entregado', 'cancelado'],
+    preparacion: ['entregado'],
+    enviado:     ['entregado'],
+}
+const ACCION_LABEL_RETIRO: Partial<Record<EstadoPedido, string>> = {
+    pendiente:   'Confirmar pedido',
+    confirmado:  'Marcar como retirado',
+    preparacion: 'Marcar como retirado',
+    enviado:     'Marcar como retirado',
+}
+const PROXIMO_HINT_RETIRO: Partial<Record<EstadoPedido, string>> = {
+    pendiente:   'Próximo paso: confirmá el pedido, descuenta el stock y le avisa al cliente por mail.',
+    confirmado:  'Próximo paso: cuando el cliente lo pase a buscar, marcalo como retirado.',
+    preparacion: 'Próximo paso: cuando el cliente lo pase a buscar, marcalo como retirado.',
+    enviado:     'Próximo paso: cuando el cliente lo pase a buscar, marcalo como retirado.',
+}
+const etiquetaEstado = (e: EstadoPedido, retiro: boolean) =>
+    retiro && e === 'entregado' ? 'Retirado' : ESTADO_LABEL[e]
+
 const ESTADO_COLOR: Record<EstadoPedido, string> = {
     pendiente:   '#F59E0B',
     confirmado:  '#10B981',
@@ -266,7 +291,7 @@ export default function PedidoDetalle({ id, ir }: PedidoDetalleProps) {
         try {
             const actualizado = await updateOrderStatus(pedido.id, UI_A_API[nuevo])
             setPedido(actualizado)
-            setToast(`Estado actualizado a "${ESTADO_LABEL[nuevo]}"`)
+            setToast(`Estado actualizado a "${etiquetaEstado(nuevo, pedido.onlineOrderDetails?.shippingMethod === 'PICKUP')}"`)
             setTimeout(() => setToast(null), 3000)
         } catch (e) {
             setErrorCambio(e instanceof ApiError ? e.message : 'No se pudo cambiar el estado.')
@@ -345,6 +370,7 @@ export default function PedidoDetalle({ id, ir }: PedidoDetalleProps) {
     const emailCliente = pedido.customer?.email ?? pedido.onlineOrderDetails?.buyerEmail ?? ''
     const telefono     = pedido.onlineOrderDetails?.buyerPhone ?? null
     const shippingMethod = pedido.onlineOrderDetails?.shippingMethod ?? null
+    const esRetiro = !esPOS && shippingMethod === 'PICKUP'
     // Snapshot de dirección en texto plano (ver OnlineOrderDetails) — nunca
     // una referencia viva a un Address, así funciona igual para invitados
     // que para clientes con cuenta.
@@ -418,13 +444,19 @@ export default function PedidoDetalle({ id, ir }: PedidoDetalleProps) {
 
     // La línea de tiempo real: para cada paso busco su fecha en el historial guardado.
     const fechaDe = (st: ApiOrderStatus) => pedido.statusHistory.find(hh => hh.status === st)?.createdAt
-    const PASOS: { st: ApiOrderStatus; label: string }[] = [
-        { st: 'PENDING',   label: 'Pedido recibido' },
-        { st: 'CONFIRMED', label: 'Confirmado' },
-        { st: 'PREPARING', label: 'En preparación' },
-        { st: 'SHIPPED',   label: 'Enviado' },
-        { st: 'DELIVERED', label: 'Entregado' },
-    ]
+    const PASOS: { st: ApiOrderStatus; label: string }[] = esRetiro
+        ? [
+            { st: 'PENDING',   label: 'Pedido recibido' },
+            { st: 'CONFIRMED', label: 'Confirmado' },
+            { st: 'DELIVERED', label: 'Retirado' },
+        ]
+        : [
+            { st: 'PENDING',   label: 'Pedido recibido' },
+            { st: 'CONFIRMED', label: 'Confirmado' },
+            { st: 'PREPARING', label: 'En preparación' },
+            { st: 'SHIPPED',   label: 'Enviado' },
+            { st: 'DELIVERED', label: 'Entregado' },
+        ]
     const cancelado = estadoActual === 'cancelado'
     // Un paso está "hecho" si el pedido ya llegó (o pasó) por ahí. Con los
     // salteos, un paso intermedio puede no tener fila en el historial (nunca
@@ -432,13 +464,16 @@ export default function PedidoDetalle({ id, ir }: PedidoDetalleProps) {
     // el punto de referencia es el último estado real que alcanzó antes.
     const historialReal = pedido.statusHistory.filter(hh => hh.status !== 'CANCELLED')
     const ultimoAlcanzado = historialReal[historialReal.length - 1]?.status ?? 'PENDING'
-    const idxActual = PASOS.findIndex(pp => pp.st === (cancelado ? ultimoAlcanzado : pedido.status))
+    // Un retiro viejo que quedó en preparación o enviado se pinta como confirmado:
+    // esos pasos no existen en un retiro.
+    const stLinea = (st: ApiOrderStatus): ApiOrderStatus => esRetiro && (st === 'PREPARING' || st === 'SHIPPED') ? 'CONFIRMED' : st
+    const idxActual = PASOS.findIndex(pp => pp.st === stLinea(cancelado ? ultimoAlcanzado : pedido.status))
     const pasos = PASOS.map((pp, i) => ({ label: pp.label, fecha: fechaDe(pp.st), done: i <= idxActual }))
 
-    const permitidas   = PERMITIDAS[estadoActual] ?? []
+    const permitidas   = (esRetiro ? PERMITIDAS_RETIRO : PERMITIDAS)[estadoActual] ?? []
     const siguiente    = permitidas.find(e => e !== 'cancelado') ?? null
     const puedeCancelar = permitidas.includes('cancelado')
-    const accionLabel  = siguiente ? ACCION_LABEL[estadoActual] : null
+    const accionLabel  = siguiente ? (esRetiro ? ACCION_LABEL_RETIRO : ACCION_LABEL)[estadoActual] : null
     const finalizado   = permitidas.length === 0
 
     // La banda de acción cambia de tono según cómo terminó (o va) el pedido.
@@ -529,13 +564,13 @@ export default function PedidoDetalle({ id, ir }: PedidoDetalleProps) {
 
             {/* ── Banda de acción: el próximo paso manda ── */}
             <div className="det-banda" style={{ borderColor: bandaBorde, background: `linear-gradient(90deg, ${bandaFondo}, var(--color-bg))` }}>
-                <Badge status={estadoActual} />
+                <Badge status={estadoActual} label={esRetiro && estadoActual === 'entregado' ? 'Retirado' : undefined} />
                 <span style={{ fontSize:12.5, color:'var(--color-muted)', flex:1, minWidth:180, lineHeight:1.5 }}>
                     {esPOS ? 'Venta de mostrador: se cobró y entregó en el momento.'
                         : cancelado ? 'Este pedido fue cancelado. Si ya se había cobrado, resolvelo como devolución.'
                         : finalizado ? 'Pedido completado: no quedan pasos pendientes.'
                         : !puedeGestionar ? 'Tu rol puede ver los pedidos pero no cambiarles el estado.'
-                        : PROXIMO_HINT[estadoActual] ?? ''}
+                        : (esRetiro ? PROXIMO_HINT_RETIRO : PROXIMO_HINT)[estadoActual] ?? ''}
                 </span>
 
                 {puedeGestionar && accionLabel && siguiente && (
@@ -576,7 +611,7 @@ export default function PedidoDetalle({ id, ir }: PedidoDetalleProps) {
                                             style={{ width:'100%', display:'flex', alignItems:'center', gap:10, padding:'9px 14px', border:'none', background:'transparent', cursor:'pointer', fontFamily:'inherit', fontSize:13, color:'var(--color-text)', textAlign:'left' }}
                                         >
                                             <span style={{ width:8, height:8, borderRadius:'50%', background: ESTADO_COLOR[e], flexShrink:0 }} />
-                                            <span style={{ flex:1 }}>{ESTADO_LABEL[e]}</span>
+                                            <span style={{ flex:1 }}>{etiquetaEstado(e, esRetiro)}</span>
                                         </button>
                                     ))}
                                     {puedeCancelar && (
@@ -883,8 +918,9 @@ export default function PedidoDetalle({ id, ir }: PedidoDetalleProps) {
                         {/* Transportista + tracking — solo pedidos ONLINE (los
                             de mostrador no tienen a quién mandarle un link de
                             seguimiento). Independiente del estado: se puede
-                            cargar antes o después de marcar "Enviado". */}
-                        {pedido.onlineOrderDetails && (
+                            cargar antes o después de marcar "Enviado". Un
+                            retiro en el local no viaja: no lleva transportista. */}
+                        {pedido.onlineOrderDetails && !esRetiro && (
                             <div style={{ marginTop:14, paddingTop:14, borderTop:'1px solid var(--color-border)' }}>
                                 <div style={{ fontSize:12, fontWeight:600, color:'var(--color-muted)', textTransform:'uppercase', letterSpacing:'0.04em', marginBottom:8 }}>
                                     Transportista y seguimiento
