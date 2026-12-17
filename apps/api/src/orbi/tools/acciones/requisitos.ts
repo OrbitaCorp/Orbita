@@ -135,7 +135,7 @@ export const FICHAS = {
   },
 
   updateOrderStatus: {
-    descripcion: 'Cambiar el estado de un pedido (confirmar, marcar como enviado o entregado, cancelar). Solo se permiten las transiciones válidas para el canal del pedido.',
+    descripcion: 'Cambiar el estado de un pedido (confirmar, marcar como enviado o entregado, cancelar). Solo se permiten las transiciones válidas: getOrderDetail dice a cuáles puede pasar (puedePasarA). Un pedido con retiro en el local no pasa por en preparación ni enviado: va de confirmado a DELIVERED, que para un retiro se dice "retirado".',
     campos: {
       orderId: { tipo: 'string', etiqueta: 'qué pedido (número)', descripcion: 'ID del pedido (UUID) que te devolvió listOrders o getOrderDetail', requerido: true },
       status: {
@@ -143,7 +143,7 @@ export const FICHAS = {
         opciones: [
           { valor: 'PENDING', dice: 'pendiente' }, { valor: 'CONFIRMED', dice: 'confirmado' },
           { valor: 'PREPARING', dice: 'en preparación' }, { valor: 'SHIPPED', dice: 'enviado' },
-          { valor: 'DELIVERED', dice: 'entregado' }, { valor: 'COMPLETED', dice: 'completado' },
+          { valor: 'DELIVERED', dice: 'entregado (o retirado, si es retiro en el local)' }, { valor: 'COMPLETED', dice: 'completado' },
           { valor: 'CANCELLED', dice: 'cancelado' },
         ],
       },

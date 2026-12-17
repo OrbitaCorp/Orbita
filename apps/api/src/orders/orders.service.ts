@@ -17,6 +17,7 @@ import { pickPrimaryImageUrl } from '../common/utils/product-image.util';
 import { buscarSucursalPrincipal } from '../common/utils/sucursal-principal';
 import { fmtPesos } from '../common/utils/pesos';
 import { desgloseDePedido } from './order-mail-breakdown';
+import { esRetiro, estadosPermitidos, nombreEstado } from './estados-pedido';
 
 // (Fase 2 — Alex) El corazón de los pedidos: acá viven las reglas de cómo nace
 // un pedido y cómo va cambiando de estado hasta entregarse o cancelarse.
@@ -31,64 +32,8 @@ import { desgloseDePedido } from './order-mail-breakdown';
 // (CreateOrderDto.sinComprador): el término de siempre en un ticket argentino.
 export const COMPRADOR_ANONIMO = 'Consumidor final';
 
-// Las reglas del juego: desde cada estado, a cuáles se puede pasar.
-// Un pedido online avanza pendiente → confirmado → en preparación → enviado →
-// entregado. Se puede SALTEAR pasos hacia adelante (para cuando el negocio
-// no fue marcando cada paso y el pedido ya está más avanzado en la realidad),
-// pero nunca hacia atrás. Cancelar se puede solo mientras no salió del
-// negocio, y entregado es final: un problema después de la entrega se
-// resuelve por devoluciones, no volviendo el estado para atrás.
-// Una venta de caja (POS) nace completada y no se toca más: si hay un
-// problema, el día de mañana se resuelve por devoluciones (Fase 4).
-const TRANSICIONES: Record<OrderChannel, Partial<Record<OrderStatus, OrderStatus[]>>> = {
-  ONLINE: {
-    PENDING: ['CONFIRMED', 'PREPARING', 'SHIPPED', 'DELIVERED', 'CANCELLED'],
-    CONFIRMED: ['PREPARING', 'SHIPPED', 'DELIVERED', 'CANCELLED'],
-    // Cancelar deja de ofrecerse a partir de "En preparación" — a esa altura
-    // el negocio ya empezó a armar el pedido (y, si venía de CONFIRMED,
-    // ya descontó el stock); cualquier problema de ahí en más se resuelve
-    // como devolución, no como cancelación.
-    PREPARING: ['SHIPPED', 'DELIVERED'],
-    SHIPPED: ['DELIVERED'],
-    DELIVERED: [],
-    CANCELLED: [],
-  },
-  POS: {
-    COMPLETED: [],
-    CANCELLED: [],
-  },
-};
-
-// Un pedido online con RETIRO EN EL LOCAL no se prepara para mandar ni se
-// envía: el cliente lo pasa a buscar. Va pendiente → confirmado → retirado
-// (DELIVERED, que en las pantallas de un retiro se llama "Retirado"), sin
-// "En preparación" ni "Enviado" (pedido de Mateo 17/12). PREPARING y SHIPPED
-// quedan solo para pedidos con retiro que ya estaban ahí antes de esta regla:
-// desde ahí lo único que se puede hacer es darlos por retirados.
-const TRANSICIONES_RETIRO: Partial<Record<OrderStatus, OrderStatus[]>> = {
-  PENDING: ['CONFIRMED', 'DELIVERED', 'CANCELLED'],
-  CONFIRMED: ['DELIVERED', 'CANCELLED'],
-  PREPARING: ['DELIVERED'],
-  SHIPPED: ['DELIVERED'],
-  DELIVERED: [],
-  CANCELLED: [],
-};
-
-// Cómo se llama cada estado EN LAS PANTALLAS: los mensajes de error los lee
-// una persona del negocio, no un programador — "DELIVERED" no le dice nada,
-// "Entregado" sí. (Fase 4 — Alex, a pedido de Ale: le apareció "No se puede
-// pasar de DELIVERED a DELIVERED" y con razón no entendió qué pasó.)
-const NOMBRE_ESTADO: Record<OrderStatus, string> = {
-  PENDING: 'Pendiente',
-  CONFIRMED: 'Confirmado',
-  PREPARING: 'En preparación',
-  SHIPPED: 'Enviado',
-  DELIVERED: 'Entregado',
-  COMPLETED: 'Completado',
-  CANCELLED: 'Cancelado',
-};
-const nombreEstado = (s: OrderStatus, retiro: boolean) =>
-  retiro && s === 'DELIVERED' ? 'Retirado' : (NOMBRE_ESTADO[s] ?? s);
+// Las reglas de estados (qué cambios valen y cómo se llama cada estado) viven
+// en estados-pedido.ts: las usan también las herramientas de Orbi.
 
 @Injectable()
 export class OrdersService {
@@ -1453,9 +1398,9 @@ export class OrdersService {
     });
     if (!order) throw new NotFoundException('Pedido no encontrado');
 
-    const retiro = order.channel === 'ONLINE' && order.onlineOrderDetails?.shippingMethod === 'PICKUP';
-    const reglas = retiro ? TRANSICIONES_RETIRO : TRANSICIONES[order.channel];
-    const permitidos: OrderStatus[] = [...(reglas[order.status] ?? [])];
+    const shippingMethod = order.onlineOrderDetails?.shippingMethod ?? null;
+    const retiro = esRetiro({ channel: order.channel, shippingMethod });
+    const permitidos = estadosPermitidos({ channel: order.channel, status: order.status, shippingMethod });
     // El cliente puede PEDIR cancelar con el pedido en preparación (ver
     // CancellationsService): si el negocio acepta la solicitud, la
     // cancelación vale también desde ahí. El panel sigue sin ofrecerla como

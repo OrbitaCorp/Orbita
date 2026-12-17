@@ -8,13 +8,19 @@ import { UpdateOrderStatusDto } from '../../../orders/dto/update-order-status.dt
 import { AccionInvalida, validarConDto, type ResultadoDeValidacion } from '../acciones/validar-args';
 import { FICHAS, chequearFaltantes, descripcionDe, fallaDeDatos, invalidoDelDto, parametrosDe } from '../acciones/requisitos';
 import { dato, entreComillas } from '../acciones/formato';
+import { esRetiro, estadosPermitidos, nombreEstado } from '../../../orders/estados-pedido';
+import type { OrderStatus } from '@prisma/client';
 
 const EN_CASTELLANO: Record<string, string> = {
   PENDING: 'pendiente', CONFIRMED: 'confirmado', PREPARING: 'en preparación',
   SHIPPED: 'enviado', DELIVERED: 'entregado', COMPLETED: 'completado',
   CANCELLED: 'cancelado',
 };
-const estadoLegible = (s: unknown) => EN_CASTELLANO[String(s)] ?? dato(s);
+const estadoLegible = (s: unknown, retiro = false) => (retiro && String(s) === 'DELIVERED' ? 'retirado' : EN_CASTELLANO[String(s)] ?? dato(s));
+
+// Cómo le llega el pedido al cliente, en palabras: con retiro los estados son
+// otros (sin "en preparación" ni "enviado"), el modelo tiene que saberlo.
+const ENTREGA: Record<string, string> = { PICKUP: 'retiro en el local', DELIVERY: 'envío a domicilio' };
 
 // Medios de pago en castellano, para que la tarjeta diga "efectivo" y no
 // "CASH". Un medio que no esté acá (uno nuevo del enum) sale tal cual.
@@ -26,7 +32,7 @@ const MEDIO_EN_CASTELLANO: Record<string, string> = {
 
 export class ListOrdersTool implements OrbiTool {
   name = 'listOrders';
-  description = 'Listar pedidos del negocio. Úsalo para mostrar pedidos recientes, buscar uno por cliente o número, o filtrar por estado.';
+  description = 'Listar pedidos del negocio. Úsalo para mostrar pedidos recientes, buscar uno por cliente o número, o filtrar por estado. Trae también cuántos pedidos hay en cada estado (cantidadPorEstado), para "¿cuántos pedidos tengo para preparar / confirmar?".';
   surfaces = [OrbiSurface.PANEL];
   requiredPermissions = ['orders.view'];
   parameters = {
@@ -62,11 +68,19 @@ export class ListOrdersTool implements OrbiTool {
             id: o.id,
             orderNumber: o.orderNumber,
             status: o.status,
+            estado: estadoLegible(o.status, o.retiro),
+            ...(o.retiro ? { entrega: ENTREGA.PICKUP } : {}),
             customerName: o.customerName,
             total: o.total,
             createdAt: o.createdAt,
           })),
           total: result.total,
+          // El conteo de TODOS los pedidos por estado (con la búsqueda, sin el
+          // filtro de estado): los mismos números de las pestañas del panel.
+          // La lista trae como mucho 20, el conteo no tiene ese tope.
+          cantidadPorEstado: Object.fromEntries(
+            Object.entries(result.counts ?? {}).filter(([, n]) => n > 0).map(([st, n]) => [estadoLegible(st), n]),
+          ),
         },
       };
     } catch (error) {
@@ -97,6 +111,8 @@ export class GetOrderDetailTool implements OrbiTool {
   async execute(args: Record<string, unknown>, ctx: ToolExecutionContext): Promise<ToolResult> {
     try {
       const order = await this.ordersService.findOne(ctx.businessId, args.orderId as string);
+      const shippingMethod = order.onlineOrderDetails?.shippingMethod ?? null;
+      const retiro = esRetiro({ channel: order.channel, shippingMethod });
 
       // Se mapea campo por campo, igual que listOrders, en vez de devolver el
       // objeto entero que trae findOne. Ese objeto incluye email del cliente,
@@ -116,7 +132,13 @@ export class GetOrderDetailTool implements OrbiTool {
           id: order.id,
           orderNumber: order.orderNumber,
           status: order.status,
+          estado: estadoLegible(order.status, retiro),
           channel: order.channel,
+          entrega: order.channel === 'POS' ? 'venta de mostrador' : (ENTREGA[shippingMethod ?? ''] ?? null),
+          // Los únicos estados a los que se puede pasar ahora (la misma regla
+          // que valida updateStatus): así no propone un cambio que se rechaza.
+          puedePasarA: estadosPermitidos({ channel: order.channel, status: order.status, shippingMethod })
+            .map((st) => ({ status: st, estado: estadoLegible(st, retiro) })),
           // Solo el nombre de pila y el apellido, no el mail ni el avatar.
           // filter(Boolean): lastName es opcional y el modelo recibía "Ana null".
           customerName: order.customer
@@ -175,8 +197,9 @@ export class UpdateOrderStatusTool implements OrbiTool {
       select: {
         orderNumber: true,
         status: true,
+        channel: true,
         customer: { select: { firstName: true, lastName: true, email: true } },
-        onlineOrderDetails: { select: { buyerName: true, buyerEmail: true } },
+        onlineOrderDetails: { select: { buyerName: true, buyerEmail: true, shippingMethod: true } },
         // Los pagos también acotados al negocio, igual que el updateMany de
         // updateStatus. El filtro de estado y medio va abajo, en código, para
         // que la regla quede escrita en un solo lugar y a la vista.
@@ -187,6 +210,22 @@ export class UpdateOrderStatusTool implements OrbiTool {
 
     const actual = String(pedido.status);
     const nuevo = String(args.status);
+    const shippingMethod = pedido.onlineOrderDetails?.shippingMethod ?? null;
+    const retiro = esRetiro({ channel: pedido.channel, shippingMethod });
+    // La misma regla que updateStatus, ANTES de mostrar la tarjeta: si no vale,
+    // el modelo se entera ahora (y le explica al dueño) en vez de que el
+    // cambio falle recién cuando toca "Confirmar". Pasar al mismo estado sigue
+    // su camino de siempre (la tarjeta no promete nada y el service lo explica).
+    const permitidos = estadosPermitidos({ channel: pedido.channel, status: pedido.status, shippingMethod });
+    if (actual !== nuevo && !permitidos.includes(nuevo as OrderStatus)) {
+      const de = nombreEstado(pedido.status, retiro);
+      const posibles = permitidos.map((st) => nombreEstado(st, retiro)).join(', ');
+      throw new AccionInvalida(
+        `El pedido #${pedido.orderNumber} no puede pasar de "${de}" a "${nombreEstado(nuevo as OrderStatus, retiro)}".` +
+          (retiro ? ' Es un retiro en el local: no pasa por "En preparación" ni "Enviado", va de Confirmado a Retirado (DELIVERED).' : '') +
+          (posibles ? ` Desde "${de}" solo puede pasar a: ${posibles}.` : ` "${de}" es un estado final.`),
+      );
+    }
     // `||` y no `??`: un buyerName vacío ('') tiene que caer al nombre de la
     // ficha, no dejar la tarjeta diciendo "sin cliente" cuando sí hay uno.
     const nombre = pedido.onlineOrderDetails?.buyerName
@@ -232,7 +271,7 @@ export class UpdateOrderStatusTool implements OrbiTool {
     if (hayMail && avisa) extras.push('Le llega un mail al comprador avisándole.');
 
     return [
-      `Pasar el pedido #${pedido.orderNumber} ${cliente} de ${estadoLegible(actual)} a ${estadoLegible(nuevo)}.`,
+      `Pasar el pedido #${pedido.orderNumber} ${cliente} de ${estadoLegible(actual, retiro)} a ${estadoLegible(nuevo, retiro)}.`,
       ...extras,
     ].join(' ');
   }
@@ -272,7 +311,7 @@ export class UpdateOrderStatusTool implements OrbiTool {
 
       return {
         success: true,
-        label: `Pedido #${order.orderNumber} actualizado a "${args.status}"`,
+        label: `Pedido #${order.orderNumber} actualizado a "${nombreEstado(order.status, esRetiro({ channel: order.channel, shippingMethod: order.onlineOrderDetails?.shippingMethod }))}"`,
         data: { orderId: order.id, status: order.status },
       };
     } catch (error: any) {

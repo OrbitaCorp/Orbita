@@ -101,7 +101,7 @@ describe('UpdateOrderStatusTool — la tarjeta', () => {
   });
 
   it('una venta sin cliente lo dice', async () => {
-    const { tool } = armar(pedido({ customer: null, onlineOrderDetails: null, channel: 'POS' }));
+    const { tool } = armar(pedido({ customer: null, onlineOrderDetails: null }));
     const r = await tool.describirAccion({ orderId: PEDIDO, status: 'CANCELLED' }, ctx);
     expect(r).toContain('#1042');
     expect(r).toContain('sin cliente');
@@ -221,5 +221,66 @@ describe('GetOrderDetailTool — nombre del cliente', () => {
     const tool = new GetOrderDetailTool({ findOne: jest.fn().mockResolvedValue(pedido({ firstName: 'Ana', lastName: 'Gómez' })) } as never);
     const r = await tool.execute({ orderId: 'o-1' }, ctxDetalle);
     expect((r.data as { customerName: string }).customerName).toBe('Ana Gómez');
+  });
+});
+
+// Retiro en el local (17/12): Orbi (en el panel y por WhatsApp) no puede
+// ofrecer "En preparación" ni "Enviado" para un pedido que el cliente pasa a
+// buscar. La tarjeta no se arma: el modelo recibe el porqué y qué sí se puede.
+describe('updateOrderStatus — retiro en el local', () => {
+  const retiro = (extra: Record<string, unknown> = {}) =>
+    pedido({ onlineOrderDetails: { buyerName: 'Ana Gómez', buyerEmail: 'ana@example.com', shippingMethod: 'PICKUP' }, ...extra });
+
+  it.each(['PREPARING', 'SHIPPED'])('confirmado → %s: no hay tarjeta y el error dice qué sí se puede', async (hacia) => {
+    const { registry } = armar(retiro({ status: 'CONFIRMED' }));
+    const r = await registry.proponer('updateOrderStatus', { orderId: PEDIDO, status: hacia }, ctx);
+    expect(r).toEqual(expect.objectContaining({ error: expect.stringContaining('Retirado') }));
+    expect((r as { error: string }).error).toContain('retiro en el local');
+  });
+
+  it('confirmado → retirado: la tarjeta dice "retirado", no "entregado"', async () => {
+    const { tool } = armar(retiro({ status: 'CONFIRMED' }));
+    const r = await tool.describirAccion({ orderId: PEDIDO, status: 'DELIVERED' }, ctx);
+    expect(r).toMatch(/confirmado a retirado/i);
+    expect(r).not.toContain('entregado');
+  });
+
+  it('con envío a domicilio, en preparación sigue valiendo', async () => {
+    const { tool } = armar(pedido({ status: 'CONFIRMED', onlineOrderDetails: { buyerName: 'Ana', buyerEmail: null, shippingMethod: 'DELIVERY' } }));
+    await expect(tool.describirAccion({ orderId: PEDIDO, status: 'PREPARING' }, ctx)).resolves.toMatch(/en preparación/);
+  });
+
+  it('un cambio que no vale tampoco se ofrece con envío (entregado → pendiente)', async () => {
+    const { registry } = armar(pedido({ status: 'DELIVERED' }));
+    const r = await registry.proponer('updateOrderStatus', { orderId: PEDIDO, status: 'PENDING' }, ctx);
+    expect(r).toEqual(expect.objectContaining({ error: expect.stringContaining('estado final') }));
+  });
+});
+
+describe('GetOrderDetailTool — entrega y estados posibles', () => {
+  const detalle = (status: string, shippingMethod: string | null) => ({
+    id: 'o-1', orderNumber: 7, status, channel: 'ONLINE', customer: null, total: 100, createdAt: new Date(),
+    onlineOrderDetails: { shippingMethod }, items: [], payments: [], returns: [], cancellationRequests: [],
+  });
+  const ctxDetalle = { businessId: 'biz-1', userId: 'm', surface: OrbiSurface.PANEL, permissions: ['orders.view'] };
+  const correr = async (status: string, shippingMethod: string | null) => {
+    const tool = new GetOrderDetailTool({ findOne: jest.fn().mockResolvedValue(detalle(status, shippingMethod)) } as never);
+    return (await tool.execute({ orderId: 'o-1' }, ctxDetalle)).data as { entrega: string; estado: string; puedePasarA: { status: string; estado: string }[] };
+  };
+
+  it('retiro: entrega dicha y solo confirmado → retirado o cancelado', async () => {
+    const d = await correr('CONFIRMED', 'PICKUP');
+    expect(d.entrega).toBe('retiro en el local');
+    expect(d.puedePasarA).toEqual([{ status: 'DELIVERED', estado: 'retirado' }, { status: 'CANCELLED', estado: 'cancelado' }]);
+  });
+
+  it('retirado se dice "retirado"', async () => {
+    expect((await correr('DELIVERED', 'PICKUP')).estado).toBe('retirado');
+  });
+
+  it('envío a domicilio: ofrece en preparación y enviado', async () => {
+    const d = await correr('CONFIRMED', 'DELIVERY');
+    expect(d.entrega).toBe('envío a domicilio');
+    expect(d.puedePasarA.map((p) => p.status)).toEqual(['PREPARING', 'SHIPPED', 'DELIVERED', 'CANCELLED']);
   });
 });
