@@ -15,6 +15,7 @@ import {
   MAX_BYTES_EXCEL, WhatsappDuenoImportacionService, esImportacionPendiente, esRondaDeFotos, textoDelResultado, type ImportacionPendiente, type RondaDeFotos,
 } from './whatsapp-dueno-importacion';
 import { pareceTablaPegada } from '../products/importacion/excel-productos';
+import { esRespuestaAutomatica } from '../marketing/captacion/mensajes';
 import { armarPlantilla, filasDePendiente } from '../products/importacion/tabla-libre';
 import { metricasDeUsos, pareceListaDeProductos } from './whatsapp-dueno-lectura-ia';
 import type { LlmUsage } from '../orbi/llm/llm-adapter.interface';
@@ -199,6 +200,11 @@ export class WhatsappAsistenteDelDuenoService {
     const c: Charla = { businessId, canalId, numero: actual, ultimaEntrada };
     const respuesta = (texto: string, opcionId?: string) => this.contestar(c, texto, opcionId);
     const ultimo = entrantes[entrantes.length - 1];
+
+    // 3b. El saludo o la ausencia automática del WhatsApp Business del dueño ("¡Gracias por escribir a…! En un ratito te
+    // respondemos") no es el dueño hablando: no se contesta. Pasó con el aviso «tu tienda se maneja por WhatsApp» (16/12):
+    // el celular de la tienda le respondió solo y Orbi le contestó como si fuera el dueño.
+    if (entrantes.every((e) => !e.opcionId && !e.adjuntos && esRespuestaAutomatica(e.texto ?? ''))) return;
 
     // 4. Por el número de su tienda es una función del paquete Avanzado. Por el de Órbita, no.
     if (!porOrbita && !(await this.bot.tienePack(businessId))) {

@@ -190,7 +190,7 @@ export function esBaja(texto: string): boolean {
 
 /** El saludo automático de WhatsApp Business: no contestó nadie todavía. */
 export function esRespuestaAutomatica(texto: string): boolean {
-  return /gracias por (comunicarte|comunicarse|escribir|escribirnos|contactar|contactarte|contactarnos|tu mensaje|su mensaje)|(en breve|a la brevedad) (te|le|les) (respondemos|responderemos|contestamos|atendemos|atenderemos)|horarios? de atencion|bienvenid[oa]s? a |no estamos disponibles/.test(normalizar(texto));
+  return /gracias por (comunicarte|comunicarse|escribir|escribirnos|contactar|contactarte|contactarnos|tu mensaje|su mensaje)|(en breve|a la brevedad|en un rato|en un ratito|lo antes posible) (te|le|les) (respondemos|responderemos|contestamos|contestaremos|atendemos|atenderemos)|horarios? de atencion|bienvenid[oa]s? a |no estamos disponibles/.test(normalizar(texto));
 }
 
 /** ¿Pregunta el precio? Eso lo contesta Orbi directo, sin la presentación. */

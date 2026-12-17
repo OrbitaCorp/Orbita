@@ -144,6 +144,16 @@ const completo = (extra: Partial<BorradorProducto> = {}): BorradorProducto => ({
   ...borradorVacio(), nombre: 'Zapatillas Nike', precio: 45000, categoria: { id: 'cat-1', nombre: 'Calzado' }, stock: 3, fotos: [{ url: `https://almacen/whatsapp-media/${BIZ}/chats/f1.jpg` }], fase: 'CONFIRMANDO', ...extra,
 });
 
+describe('el saludo automático del WhatsApp Business del dueño', () => {
+  it('no se contesta (pasó con Venus Style al recibir el aviso, 16/12)', async () => {
+    const t = armar();
+    await t.svc.atender([msg({ texto: 'Holaa! 🛍️ ✨ Gracias por escribir a Venus Style.\n\nEn un ratito te respondemos 🖤 Mientras tanto, podés chusmear nuestra tienda online' })]);
+    expect(t.llm.streamChat).not.toHaveBeenCalled();
+    expect(t.whatsapp.responderAlNumero).not.toHaveBeenCalled();
+    expect(t.whatsapp.enviarInteractivoAlNumero).not.toHaveBeenCalled();
+  });
+});
+
 describe('armar el producto', () => {
   it('con fotos y datos sueltos, la IA los guarda y el sistema muestra el resumen con los tres botones', async () => {
     const t = armar({
