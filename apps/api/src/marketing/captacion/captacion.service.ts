@@ -10,7 +10,7 @@ import { escaparHtml } from '../../common/utils/html';
 import { diaYHoraArgentina, fechaArgentina, inicioDeDiaArgentina } from '../../common/utils/hora-argentina';
 import { LeadsService } from '../leads/leads.service';
 import {
-  NOMBRE_RECORDATORIO, PIE, VARIANTES, ejemploDe, esBaja, esRespuestaAutomatica, mensajeDeVariante, mensajeRecordatorio,
+  NOMBRE_RECORDATORIO, PIE, VARIANTES, VARIANTES_ANTERIORES, ejemploDe, esBaja, esRespuestaAutomatica, mensajeDeVariante, mensajeRecordatorio,
   plantillaDeVariante, plantillaRecordatorioCaptacion,
 } from './mensajes';
 
@@ -50,7 +50,8 @@ export function numeroDelLead(l: { telefono: string | null; whatsappUrl: string 
   return delLink ?? numeroWhatsApp(l.telefono);
 }
 
-const NOMBRES_PRIMEROS = VARIANTES.map((v) => v.nombre);
+// También las de antes: un envío de esas que falla se sigue anotando en su lead.
+const NOMBRES_PRIMEROS = [...VARIANTES, ...VARIANTES_ANTERIORES].map((v) => v.nombre);
 
 const ultimos10 = (s: string | null | undefined) => (s ?? '').replace(/\D/g, '').slice(-10);
 

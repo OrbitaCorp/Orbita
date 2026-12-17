@@ -35,7 +35,22 @@ flowchart TD
 ## Los mensajes
 
 Siempre desde "el equipo de Órbita", sin nombres propios. El primero es uno solo (WhatsApp no deja mandar
-más hasta que contesten) y hay cuatro variantes que se turnan:
+más hasta que contesten).
+
+**Desde el 17/12** se turnan tres variantes **explicativas** (`orbita_captacion_e`, `_f`, `_g`). Después de las primeras
+tandas no convenció ninguna de las cortas (A–D, abajo): las nuevas dicen de entrada qué es Órbita (la tienda se arma y
+se maneja desde WhatsApp, o desde el panel en orbita.site), qué cuesta (25 días gratis y el precio de la campaña
+«Primeros 30 comercios»: $10.000 por mes los primeros 3 meses) y dónde vernos (la web y el Instagram), y piden un
+«Quiero probar». **Si la campaña cambia de precio o de meses, hay que hacer plantillas nuevas**: Meta aprueba el texto
+tal cual. Los textos están en `apps/api/src/marketing/captacion/mensajes.ts` y se ven en el Superadmin.
+
+**Cuando contestan a una explicativa:** «Quiero probar» (o un sí corto, «me interesa») arranca el alta por WhatsApp; con
+el alta apagada, se los manda a la web. «Lo voy a pensar» se despide sin volver a pasar el Instagram; un «no», también.
+Cualquier otra cosa (el precio, una duda) la contesta Orbi, que tiene el mensaje en la charla. No va la presentación de
+abajo: ya la leyeron.
+
+Las cortas de las primeras tandas (14/12 al 17/12), que ya no se mandan pero siguen en el código para las tiendas que
+las recibieron y todavía contestan:
 
 - **A:** Hola! Cómo andan? Les escribimos del equipo de Órbita. Una consulta, en {negocio} tienen página para ver los productos o venden todo por WhatsApp e Insta?
 - **B:** Buen día! Somos del equipo de Órbita. Pregunta rápida para {negocio}: les pasa que les preguntan precios todo el día por mensaje?
@@ -48,7 +63,7 @@ es una herramienta que cada negocio usa solo.
 
 Al pie, en gris: *Respondé BAJA si no querés recibir más mensajes.* Sin botón de baja.
 
-**Cuando contestan**, de a un mensaje:
+**Cuando contestan a una de las cortas**, de a un mensaje:
 
 > Genial, gracias por responder 🙌
 
@@ -66,7 +81,8 @@ Instagram. Ese Instagram también se le pasa a todo el que crea su tienda por Wh
 **Si no contestan**, a los 3 días y una sola vez: *Hola! Capaz se perdió el mensaje que le mandamos a
 {negocio}. Si no les sirve, todo bien.*
 
-Meta tiene que aprobar las tres variantes y el recordatorio antes del primer envío.
+Meta tiene que aprobar las variantes y el recordatorio antes del primer envío. Mientras ninguna de las que se mandan esté
+aprobada, la captación no manda nada (figura «plantilla sin aprobar»).
 
 ## Instagram: no se automatiza
 
@@ -108,8 +124,7 @@ Se apaga, se prende y se cambia cuántas salen por tanda en Superadmin → Marke
 «Captación de tiendas» (solo superadmin). Los mensajes se piden a Meta la primera vez y empiezan a salir
 cuando figuran «aprobado».
 
-Sale de lunes a sábado en dos tandas (9 y 17), un mensaje cada 5 minutos. La variante B («Buen día»)
-sale solo a la mañana. A las 20 llega el resumen por correo.
+Sale de lunes a sábado en dos tandas (9 y 17), un mensaje cada 5 minutos. A las 20 llega el resumen por correo.
 
 ## Quién hace qué
 

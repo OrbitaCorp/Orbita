@@ -1,6 +1,6 @@
 import { CaptacionService, numeroDelLead, ordenDe } from '../../src/marketing/captacion/captacion.service';
 import {
-  VARIANTES, bloquesDeRespuesta, esBaja, esElUltimoBloque, esOfertaDeTienda, esRespuestaAutomatica, loVaAPensar, mensajeDeVariante, plantillaDeVariante, plantillaRecordatorioCaptacion, preguntaElPrecio,
+  VARIANTES, VARIANTES_ANTERIORES, esExplicativa, quiereProbar, bloquesDeRespuesta, esBaja, esElUltimoBloque, esOfertaDeTienda, esRespuestaAutomatica, loVaAPensar, mensajeDeVariante, plantillaDeVariante, plantillaRecordatorioCaptacion, preguntaElPrecio,
 } from '../../src/marketing/captacion/mensajes';
 
 // Martes 15/12/2026 a las 10:00 de Argentina.
@@ -62,8 +62,29 @@ describe('Captación: los mensajes', () => {
     }
   });
 
+  it('las que se mandan explican qué es, cuánto sale y dónde vernos, y piden un «Quiero probar»', () => {
+    for (const v of VARIANTES) {
+      const texto = mensajeDeVariante(v, { negocio: 'Tienda Uno', localidad: 'Eldorado' }).texto;
+      expect(texto).toMatch(/WhatsApp/);
+      expect(texto).toContain('orbita.site');
+      expect(texto).toContain('instagram.com/orbita.site');
+      expect(texto).toContain('25 días gratis');
+      expect(texto).toContain('$10.000 por mes los primeros 3 meses');
+      expect(esExplicativa(texto)).toBe(true);
+      expect(esOfertaDeTienda(texto)).toBe(true);
+      expect(v.cuerpo.length).toBeLessThanOrEqual(1024);
+    }
+    expect(VARIANTES.map((v) => v.nombre)).toEqual(['orbita_captacion_e', 'orbita_captacion_f', 'orbita_captacion_g']);
+    expect(VARIANTES_ANTERIORES.map((v) => mensajeDeVariante(v, { negocio: 'X', localidad: 'Y' }).texto).some(esExplicativa)).toBe(false);
+  });
+
+  it('a una explicativa, "quiero probar" o un sí corto arrancan; una frase con un si suelto o un no, no', () => {
+    for (const t of ['Quiero probar', 'quiero probar!', 'Sí', 'dale', 'me interesa, cómo sigo?', 'Si quiero']) expect(quiereProbar(t)).toBe(true);
+    for (const t of ['si me pasan el precio', 'no, gracias', 'no me interesa', 'cuánto sale?', 'ya tenemos página']) expect(quiereProbar(t)).toBe(false);
+  });
+
   it('a la oferta de tienda un "no" es un no; a las preguntas de charla no', () => {
-    const [a, b, c, d] = VARIANTES.map((v) => mensajeDeVariante(v, { negocio: 'Tienda Uno', localidad: 'Eldorado' }).texto);
+    const [a, b, c, d] = VARIANTES_ANTERIORES.map((v) => mensajeDeVariante(v, { negocio: 'Tienda Uno', localidad: 'Eldorado' }).texto);
     expect([a, b].map(esOfertaDeTienda)).toEqual([false, false]);
     expect([c, d].map(esOfertaDeTienda)).toEqual([true, true]);
   });
@@ -114,15 +135,15 @@ describe('Captación: la tanda', () => {
   it('manda un mensaje y deja la charla guardada', async () => {
     const { svc, prisma, whatsapp } = armar();
     expect(await svc.enviarTanda(AHORA)).toEqual({ enviados: 1 });
-    expect(whatsapp.enviarPlantilla).toHaveBeenCalledWith('emp', '5493757400001', 'orbita_captacion_a', expect.anything());
+    expect(whatsapp.enviarPlantilla).toHaveBeenCalledWith('emp', '5493757400001', 'orbita_captacion_e', expect.anything());
     expect(prisma.message.create).toHaveBeenCalled();
   });
 
-  it('a la tarde hay otra tanda y no sale el "Buen día"', async () => {
+  it('a la tarde hay otra tanda y las variantes se turnan', async () => {
     const tarde = new Date('2026-12-15T20:30:00.000Z'); // 17:30
     const { svc, whatsapp } = armar({ nuevosHoy: 1 });
     await svc.enviarTanda(tarde);
-    expect(whatsapp.enviarPlantilla).toHaveBeenCalledWith('emp', expect.anything(), 'orbita_captacion_c2', expect.anything());
+    expect(whatsapp.enviarPlantilla).toHaveBeenCalledWith('emp', expect.anything(), 'orbita_captacion_f', expect.anything());
   });
 
   it('no escribe a quien no tiene permiso cargado', async () => {

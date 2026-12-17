@@ -451,6 +451,51 @@ describe('Orbi en el WhatsApp de la empresa: responde una tienda contactada (cap
     expect(enviados(a).length).toBe(5);
   });
 
+  describe('a una plantilla explicativa (E, F, G)', () => {
+    const EXPLICATIVA = 'Hola, qué tal? Somos del equipo de Órbita. … Si les interesa, respondan "Quiero probar" y la armamos por acá.';
+    const tras = (texto: string, altaActiva = true) => {
+      const a = armar({ cfg: { altaActiva } });
+      (a.svc as unknown as { captacion: unknown }).captacion = { alResponder: jest.fn().mockResolvedValue('primera') };
+      (a.prisma.message.findFirst as jest.Mock).mockResolvedValue({ text: EXPLICATIVA, sender: 'STORE', viaOrbi: true, createdAt: new Date() });
+      const alta = { atender: jest.fn().mockResolvedValue(false), empezar: jest.fn().mockResolvedValue(undefined) };
+      (a.svc as unknown as { alta: unknown }).alta = alta;
+      return { a, alta, enviar: () => a.svc.atender([mensaje({ texto })]) };
+    };
+
+    it('"Quiero probar" arranca el alta, sin la presentación', async () => {
+      const t = tras('Quiero probar');
+      await t.enviar();
+      expect(t.alta.empezar).toHaveBeenCalledTimes(1);
+      expect(enviados(t.a).join(' ')).not.toContain('Genial, gracias por responder');
+    });
+
+    it('con el alta por chat apagada, "Quiero probar" lleva a la web', async () => {
+      const t = tras('Quiero probar', false);
+      await t.enviar();
+      expect(t.alta.empezar).not.toHaveBeenCalled();
+      expect(enviados(t.a)[0]).toMatch(/^Genial! La arman en unos minutos desde .+, con 25 días gratis/);
+    });
+
+    it('cualquier otra cosa la contesta Orbi (sin la presentación)', async () => {
+      const t = tras('cuánto sale?');
+      await t.enviar();
+      expect(t.alta.empezar).not.toHaveBeenCalled();
+      expect(enviados(t.a).join(' ')).not.toContain('Genial, gracias por responder');
+    });
+
+    it('"lo voy a pensar" se despide sin volver a pasar el Instagram', async () => {
+      const t = tras('lo voy a pensar');
+      await t.enviar();
+      expect(enviados(t.a)).toEqual(['Dale, sin apuro. Cuando quieran, nos escriben por acá y la armamos.']);
+    });
+
+    it('un "no" se despide', async () => {
+      const t = tras('no');
+      await t.enviar();
+      expect(enviados(t.a)).toEqual(['Dale, sin problema. Que anden muy bien!']);
+    });
+  });
+
   it('confirma la baja y no contesta un saludo automático', async () => {
     const baja = conCaptacion('baja');
     await baja.svc.atender([mensaje({ texto: 'BAJA' })]);

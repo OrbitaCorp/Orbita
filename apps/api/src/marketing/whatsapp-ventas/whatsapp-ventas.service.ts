@@ -22,7 +22,7 @@ import type { GuardarWhatsappVentasDto } from './dto/guardar-whatsapp-ventas.dto
 import { AltaWhatsappService, esPedidoDeAlta, type CanalDeAlta } from './alta/alta-whatsapp.service';
 import { CaptacionService } from '../captacion/captacion.service';
 import {
-  DESPEDIDA_NO, DESPEDIDA_PENSARLO, INSTAGRAM, RESPUESTA_A_LA_BAJA, bloquesDeRespuesta, esElUltimoBloque, esOfertaDeTienda, esUnNo, loVaAPensar, preguntaElPrecio,
+  DESPEDIDA_NO, DESPEDIDA_PENSARLO, DESPEDIDA_PENSARLO_SIN_IG, INSTAGRAM, aLaWeb, esExplicativa, quiereProbar, RESPUESTA_A_LA_BAJA, bloquesDeRespuesta, esElUltimoBloque, esOfertaDeTienda, esUnNo, loVaAPensar, preguntaElPrecio,
 } from '../captacion/mensajes';
 import { BOTON_NO_PAGAR, BOTON_PAGAR, esBotonDePago } from './alta/pago';
 import { fechaCorta } from './alta/textos';
@@ -806,6 +806,25 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     m: MensajeEntrante, primera: boolean, ultimo: { text: string } | null, alta: AltaWhatsappService | null, canal: CanalDeAlta | null,
   ): Promise<boolean> {
     const texto = m.texto ?? '';
+    // Las plantillas explicativas (E, F, G, desde el 17/12) ya dijeron qué es, cuánto sale y dónde vernos, y pidieron un
+    // «Quiero probar»: a la primera respuesta no va la presentación. Un sí arranca el alta; lo demás lo contesta Orbi,
+    // que tiene el mensaje en la charla.
+    if (primera && ultimo && esExplicativa(ultimo.text)) {
+      if (loVaAPensar(texto)) {
+        await this.enviarBloques(m, [DESPEDIDA_PENSARLO_SIN_IG], []);
+        return true;
+      }
+      if (esUnNo(texto)) {
+        await this.enviarBloques(m, [DESPEDIDA_NO], []);
+        return true;
+      }
+      if (quiereProbar(texto)) {
+        if (alta && canal) await alta.empezar(m, canal);
+        else await this.enviarBloques(m, [aLaWeb(this.enlaces().sitio, DIAS_PRUEBA)], []);
+        return true;
+      }
+      return false;
+    }
     if (loVaAPensar(texto)) {
       // Una sola vez: si ya le pasamos el Instagram, que conteste Orbi.
       const ya = await this.prisma.message.findFirst({ where: { conversationId: m.conversationId, sender: 'STORE', text: { contains: INSTAGRAM } }, select: { id: true } });
