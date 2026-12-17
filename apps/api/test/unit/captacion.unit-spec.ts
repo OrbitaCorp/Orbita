@@ -66,7 +66,9 @@ describe('Captación: los mensajes', () => {
     for (const v of VARIANTES) {
       const texto = mensajeDeVariante(v, { negocio: 'Tienda Uno', localidad: 'Eldorado' }).texto;
       expect(texto).toMatch(/WhatsApp/);
-      expect(texto).toContain('orbita.site');
+      expect(texto).toContain('panel en orbita.site');
+      expect(texto).toMatch(/cupones/);
+      expect(texto).toMatch(/plantillas/);
       expect(texto).toContain('instagram.com/orbita.site');
       expect(texto).toContain('25 días gratis');
       expect(texto).toContain('$10.000 por mes los primeros 3 meses');

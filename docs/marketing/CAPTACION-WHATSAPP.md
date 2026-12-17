@@ -38,8 +38,9 @@ Siempre desde "el equipo de Órbita", sin nombres propios. El primero es uno sol
 más hasta que contesten).
 
 **Desde el 17/12** se turnan tres variantes **explicativas** (`orbita_captacion_e`, `_f`, `_g`). Después de las primeras
-tandas no convenció ninguna de las cortas (A–D, abajo): las nuevas dicen de entrada qué es Órbita (la tienda se arma y
-se maneja desde WhatsApp, o desde el panel en orbita.site), qué cuesta (25 días gratis y el precio de la campaña
+tandas no convenció ninguna de las cortas (A–D, abajo): las nuevas dicen de entrada qué es Órbita (la tienda se arma sola y
+se maneja desde el panel en orbita.site, con cupones, descuentos, juegos, plantillas y diseño; también por WhatsApp, sin
+que sea lo principal), qué cuesta (25 días gratis y el precio de la campaña
 «Primeros 30 comercios»: $10.000 por mes los primeros 3 meses) y dónde vernos (la web y el Instagram), y piden un
 «Quiero probar». **Si la campaña cambia de precio o de meses, hay que hacer plantillas nuevas**: Meta aprueba el texto
 tal cual. Los textos están en `apps/api/src/marketing/captacion/mensajes.ts` y se ven en el Superadmin.

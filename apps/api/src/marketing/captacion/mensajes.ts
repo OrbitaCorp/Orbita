@@ -26,9 +26,10 @@ interface Variante {
 export const QUIERO_PROBAR = 'Quiero probar';
 
 // Las que se mandan desde el 17/12 (pedido de Mateo): después de las primeras tandas no convenció ninguna de las cortas
-// (A–D) y se reemplazaron por estas, que explican de entrada qué es Órbita (la tienda se arma y se maneja desde
-// WhatsApp o desde el panel), qué cuesta (los 25 días gratis y el precio de la campaña «Primeros 30 comercios») y dónde
-// vernos (la web y el Instagram), y piden un «Quiero probar» para arrancar el alta. Si la campaña cambia de precio o de
+// (A–D) y se reemplazaron por estas, que explican de entrada qué es Órbita (la tienda se arma sola y se maneja desde el
+// panel, con cupones, descuentos, juegos y plantillas; también por WhatsApp, sin que sea lo principal), qué cuesta (los
+// 25 días gratis y el precio de la campaña «Primeros 30 comercios») y dónde vernos (la web y el Instagram), y piden un
+// «Quiero probar» para arrancar el alta. Si la campaña cambia de precio o de
 // meses, hay que hacer plantillas nuevas: Meta aprueba el texto tal cual.
 // Meta no acepta una variable al principio ni al final del cuerpo.
 export const VARIANTES: Variante[] = [
@@ -36,8 +37,8 @@ export const VARIANTES: Variante[] = [
     id: 'E',
     nombre: 'orbita_captacion_e',
     cuerpo:
-      'Hola, qué tal? Les escribimos del equipo de Órbita, una plataforma para que cualquier negocio arme su tienda online solo, desde WhatsApp.\n\n' +
-      'Nos mandan las fotos y los precios por WhatsApp y la tienda queda lista, con su link para pasar a los clientes. Después cargan productos, descuentos y ven sus pedidos desde el mismo chat o desde su panel en orbita.site.\n\n' +
+      'Hola, qué tal? Les escribimos del equipo de Órbita, una plataforma para que cualquier negocio arme su tienda online solo.\n\n' +
+      'La tienda se arma en un rato: suben las fotos y los precios (hasta por WhatsApp) y les queda lista, con su link para pasar a los clientes. Después la manejan desde su panel en orbita.site, donde pueden hacer muchísimo más: cupones, descuentos, juegos para sus clientes, plantillas de diseño, pedidos y estadísticas. Y lo del día a día, también desde WhatsApp.\n\n' +
       'Estamos buscando comercios como {{1}} para que la prueben: son 25 días gratis y después $10.000 por mes los primeros 3 meses.\n\n' +
       `Si les interesa, respondan "${QUIERO_PROBAR}" y la armamos por acá. Si prefieren conocernos antes, estamos en Instagram: instagram.com/orbita.site`,
     variables: ['negocio'],
@@ -46,8 +47,8 @@ export const VARIANTES: Variante[] = [
     id: 'F',
     nombre: 'orbita_captacion_f',
     cuerpo:
-      'Hola, qué tal? Somos del equipo de Órbita. Una pregunta: a {{1}} le serviría tener su tienda online y manejarla desde WhatsApp?\n\n' +
-      'Con Órbita se arma sola: nos mandan las fotos con los precios por WhatsApp y en un rato tienen su tienda con link propio. Productos, descuentos y pedidos se manejan desde el mismo chat o desde el panel en orbita.site.\n\n' +
+      'Hola, qué tal? Somos del equipo de Órbita. Una pregunta: a {{1}} le serviría tener su propia tienda online?\n\n' +
+      'Con Órbita la arman solos en un rato, subiendo las fotos y los precios (se puede hasta por WhatsApp). Desde su panel en orbita.site manejan todo: productos, pedidos, cupones, descuentos, juegos para sus clientes y el diseño de la tienda, con plantillas para elegir.\n\n' +
       'Tienen 25 días gratis y después $10.000 por mes los primeros 3 meses.\n\n' +
       `Si les interesa, respondan "${QUIERO_PROBAR}" y arrancamos por acá. Nuestro Instagram, por si quieren vernos: instagram.com/orbita.site`,
     variables: ['negocio'],
@@ -56,7 +57,8 @@ export const VARIANTES: Variante[] = [
     id: 'G',
     nombre: 'orbita_captacion_g',
     cuerpo:
-      'Hola, qué tal? Somos del equipo de Órbita. Con Órbita cualquier negocio arma su tienda online solo, desde WhatsApp: mandan las fotos y los precios por mensaje y les queda una tienda con su link para pasar a los clientes. Después la manejan desde el mismo chat (productos, descuentos, pedidos) o desde su panel en orbita.site.\n\n' +
+      'Hola, qué tal? Somos del equipo de Órbita. Con Órbita cualquier negocio arma su tienda online solo: suben las fotos y los precios y les queda una tienda con su link para pasar a los clientes.\n\n' +
+      'Todo se gestiona desde su panel en orbita.site: cupones, descuentos, juegos y promociones, plantillas y diseño de la tienda, pedidos y estadísticas. Lo más rápido, como cargar un producto, también se puede hacer por WhatsApp.\n\n' +
       'Son 25 días gratis y después $10.000 por mes los primeros 3 meses.\n\n' +
       `Si les interesa, respondan "${QUIERO_PROBAR}" y la armamos por acá. Y si quieren ver lo que hacemos: instagram.com/orbita.site`,
     variables: [],
