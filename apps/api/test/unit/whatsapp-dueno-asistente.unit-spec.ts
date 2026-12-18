@@ -661,6 +661,32 @@ describe('carga masiva: plantilla, listas, Excel acomodado y fotos de a uno', ()
   });
 });
 
+describe('consejos para mejorar la tienda', () => {
+  it('"¿cómo mejoro mi tienda?" contesta la revisión de la tienda, sin IA (pedido del 18/12)', async () => {
+    const t = armar({ gestion: true });
+    t.prisma.product = { findMany: jest.fn().mockResolvedValue([
+      { name: 'Termo Stanley', description: null, categoryId: null, _count: { images: 0 } },
+      { name: 'Mate imperial', description: 'Mate de calabaza forrado en cuero, con virola de alpaca.', categoryId: 'c1', _count: { images: 3 } },
+    ]) };
+    t.prisma.storefrontConfig = { findFirst: jest.fn().mockResolvedValue({ logoUrl: null, heroSlides: [] }) };
+    t.prisma.category = { ...(t.prisma.category ?? {}), count: jest.fn().mockResolvedValue(1) };
+    t.prisma.discount = { count: jest.fn().mockResolvedValue(0) };
+    t.prisma.businessConfig = { findFirst: jest.fn().mockResolvedValue({ instagram: 'pausaymates' }) };
+    await t.svc.atender([msg({ texto: 'Qué consejos me das para mejorar la tienda?' })]);
+    const enviado = t.whatsapp.responderAlNumero.mock.calls.at(-1)[2] as string;
+    expect(enviado).toContain('«Termo Stanley» no tiene foto');
+    expect(enviado).toContain('logo');
+    expect(t.llm.streamChat).not.toHaveBeenCalled();
+    expect(t.orbi.turno).not.toHaveBeenCalled();
+  });
+
+  it('"mejorá la foto del termo" es un cambio, no un pedido de consejos: sigue a Orbi', async () => {
+    const t = armar({ gestion: true });
+    await t.svc.atender([msg({ texto: 'mejorá la foto del termo en la tienda' })]);
+    expect(t.orbi.turno).toHaveBeenCalled();
+  });
+});
+
 describe('el link del catálogo', () => {
   it('"Me pasas el link del catálogo" contesta con la dirección real, sin IA (pedido del 18/12)', async () => {
     const t = armar({ gestion: true });

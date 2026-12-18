@@ -43,4 +43,7 @@ export interface ReporteSemanalData {
   // Los miraron y están sin stock: venta que se pierde.
   sinStockConVistas: (ProductoDelReporte & { vistas: number })[];
   consejos: string[];
+  // Detalles de la tienda para mejorar (fotos, descripciones, logo, banner…), ver mejoras-de-la-tienda.ts. Opcional: los
+  // reportes generados antes del 18/12/2026 no lo tienen.
+  mejoras?: string[];
 }

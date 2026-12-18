@@ -46,6 +46,7 @@ import { SupportService } from '../support/support.service';
 import { MENSAJE_CUPO_AGOTADO, MENSAJE_FALLA_TECNICA, MENSAJE_SIN_ENTENDER } from './whatsapp-dueno-prompt';
 import { turnoDelDueno, type ResultadoDelTurno } from './whatsapp-dueno-turno';
 import { esPedidoDelLink, mensajeDelLink } from './whatsapp-dueno-link';
+import { esPedidoDeConsejos, mejorasPara, mensajeDeMejoras, revisarTienda } from '../weekly-reports/mejoras-de-la-tienda';
 import { SELECT_DIRECCION_DE_LA_TIENDA, linksDeLaTienda } from '../common/utils/links-de-la-tienda';
 import { BusinessesService } from '../businesses/businesses.service';
 import { TURISMO_HOME_TEMPLATES } from '../businesses/dto/set-home-template.dto';
@@ -374,6 +375,11 @@ export class WhatsappAsistenteDelDuenoService {
     // "Pasame el link del catálogo / de mi tienda": la dirección real, sin IA (y sin tocar un producto a medio armar).
     if (!conFotos && !ultimo.opcionId && esPedidoDelLink(textoJunto)) {
       await this.enviarLink(c);
+      return;
+    }
+    // "¿Cómo mejoro mi tienda?": la revisión de la tienda con reglas fijas, la misma del reporte de los lunes (sin IA).
+    if (!conFotos && !ultimo.opcionId && esPedidoDeConsejos(textoJunto)) {
+      await this.contestar(c, mensajeDeMejoras(mejorasPara(await revisarTienda(this.prisma, c.businessId), 4)));
       return;
     }
     // Una lista escrita (bloc de notas, un mensaje largo): con un producto a medio armar, solo si es claramente una lista.
