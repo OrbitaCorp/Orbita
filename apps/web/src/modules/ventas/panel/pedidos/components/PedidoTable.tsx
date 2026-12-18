@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { FileText, Mail, Trash2, X } from 'lucide-react'
+import { ChevronDown, ChevronRight, FileText, Mail, Trash2, X } from 'lucide-react'
 import { Avatar } from '@/design-system/components/Avatar'
 import { Badge } from '@/design-system/components/Badge'
 import { Button } from '@/design-system/components/Button'
@@ -129,80 +129,87 @@ interface PedidoTableProps {
 }
 
 // ── Card mobile ────────────────────────────────────────────────────────────────
+// Panel como app (≤768): cada pedido es una tarjeta con quién, cuánto, qué
+// compró y el estado como texto de color (no pastilla). Tocar el estado abre
+// el mismo menú de cambio de estado de la compu; un pedido pendiente trae
+// "Confirmar" a mano. Toda la tarjeta abre el detalle.
+const ESTADO_TEXTO_COLOR: Record<EstadoPedido, string> = {
+    pendiente:   'var(--color-warning)',
+    confirmado:  'var(--color-primary)',
+    preparacion: 'var(--color-primary)',
+    enviado:     'var(--color-primary)',
+    entregado:   'var(--color-success)',
+    cancelado:   'var(--color-error)',
+}
+function colorEstadoMovil(p: Pedido): string {
+    if (p.devolucionAprobada) return 'var(--color-success)'
+    if (p.devolucionPendiente || p.cancelacionPendiente) return 'var(--color-warning)'
+    return ESTADO_TEXTO_COLOR[p.estado]
+}
+
 function PedidoCard({ p, onRowClick, onComprobante, onEmail, onEliminar, onCambiarEstado, cambiandoEstadoId, onVerPostventa, onAbrirEstado }: { p: Pedido } & Omit<PedidoTableProps, 'rows'> & { onAbrirEstado?: (p: Pedido, e: React.MouseEvent<HTMLElement>) => void }) {
-    const accentColor = ESTADO_COLORS[p.estado] ?? 'var(--color-border)'
+    const badge = estadoBadgeProps(p)
+    const textoEstado = badge.label ?? ESTADO_LABEL[badge.status as EstadoPedido]
+    const colorEstado = colorEstadoMovil(p)
+    const conPostventa = !!(p.devolucionAprobada || p.devolucionPendiente || p.cancelacionPendiente)
+    const puedeCambiar = !!onCambiarEstado && !conPostventa && permitidasDe(p).length > 0
+    const cambiando = cambiandoEstadoId === p.id
+    // El paso más común a un toque: confirmar el pedido que acaba de entrar.
+    const confirmarDirecto = puedeCambiar && p.estado === 'pendiente' && permitidasDe(p).includes('confirmado')
     return (
-        <div
-            onClick={() => onRowClick(p)}
-            style={{
-                background:   'var(--color-bg)',
-                border:       '1px solid var(--color-border)',
-                borderLeft:   `3px solid ${accentColor}`,
-                borderRadius: 10,
-                padding:      '12px 12px 10px',
-                display:      'flex',
-                flexDirection:'column',
-                gap:          5,
-                cursor:       'pointer',
-            }}
-        >
-            {/* id + canal */}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-primary)', fontFamily: '"Geist Mono", monospace' }}>#{p.numero ?? p.id}</span>
-                {canalChip(p.canal)}
+        <div className="pc-card" onClick={() => onRowClick(p)}>
+            <div className="pc-top">
+                <div className="pc-quien">
+                    <span className="pc-nombre">{p.cliente}</span>
+                    <span className="pc-sub">
+                        <span className="pc-mono">#{p.numero ?? p.id}</span> · {fechaCorta(p.fecha)} · {p.canal}{p.retiro ? ' · Retiro' : ''}
+                    </span>
+                </div>
+                <span className="pc-monto">{fmtMoney(p.monto)}</span>
             </div>
-
-            {/* Estado — reemplazado por "Devolución pendiente/aprobada" cuando
-                corresponde, con soporte de menú desplegable responsive también en mobile. */}
-            <div onClick={e => e.stopPropagation()} style={{ minWidth: 0, display: 'inline-flex', alignItems: 'center' }}>
-                {onCambiarEstado && !p.devolucionAprobada && !p.devolucionPendiente && !p.cancelacionPendiente && permitidasDe(p).length > 0 ? (
-                    <button
-                        className="ped-estado-btn"
-                        title="Cambiar estado"
-                        disabled={cambiandoEstadoId === p.id}
-                        onClick={e => {
-                            e.stopPropagation()
-                            onAbrirEstado?.(p, e)
-                        }}
-                        style={{ display: 'inline-flex', alignItems: 'center', background: 'none', border: 'none', padding: 0, cursor: cambiandoEstadoId === p.id ? 'wait' : 'pointer', fontFamily: 'inherit', opacity: cambiandoEstadoId === p.id ? 0.55 : 1, transition: 'filter 150ms' }}
-                    >
-                        <Badge {...estadoBadgeProps(p)} size="sm" caret />
-                    </button>
-                ) : (p.devolucionPendiente || p.cancelacionPendiente) && onVerPostventa ? (
-                    <button
-                        className="ped-estado-btn"
-                        title={p.cancelacionPendiente ? tituloCancelacion(p) : 'Resolver en Cancelaciones y devoluciones'}
-                        onClick={e => { e.stopPropagation(); onVerPostventa(p) }}
-                        style={{ display: 'inline-flex', alignItems: 'center', background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontFamily: 'inherit' }}
-                    >
-                        <Badge {...estadoBadgeProps(p)} size="sm" caret />
-                    </button>
-                ) : (
-                    <Badge {...estadoBadgeProps(p)} size="sm" />
-                )}
-            </div>
-
-            {/* Cliente */}
-            <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.cliente}</div>
-
-            {/* Monto */}
-            <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--color-text)', fontFamily: '"Geist Mono", monospace' }}>{fmtMoney(p.monto)}</div>
 
             {/* Productos — con "-" cuando no hay renglones (una celda vacía
                 parecía un error de carga) */}
-            <div style={{ fontSize: 11, color: 'var(--color-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            <div className="pc-prods">
                 {p.productos.length > 0 ? p.productos.map(x => `${x.cantidad}× ${x.nombre}`).join(' · ') : '-'}
             </div>
 
-            {/* fecha + acciones */}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 2 }}>
-                <span style={{ fontSize: 11, color: 'var(--color-subtle)', fontFamily: '"Geist Mono", monospace' }}>{fechaCorta(p.fecha)}</span>
-                <div style={{ display: 'flex', gap: 2 }} onClick={e => e.stopPropagation()}>
-                    <button title="Comprobante" className="ds-hover" onClick={() => onComprobante(p)} style={iconBtn}><FileText size={13} /></button>
-                    <button title="Email"        className="ds-hover" onClick={() => onEmail(p)}        style={iconBtn}><Mail size={13} /></button>
-                    {onEliminar && <button title="Eliminar" aria-label={`Eliminar el pedido #${p.numero}`} className="ds-hover" onClick={() => onEliminar(p)} style={iconBtn}><Trash2 size={13} /></button>}
+            <div className="pc-pie" onClick={e => e.stopPropagation()}>
+                {puedeCambiar ? (
+                    <button
+                        type="button"
+                        className="pc-estado"
+                        title="Cambiar estado"
+                        aria-label={`Estado: ${textoEstado}. Cambiar estado`}
+                        disabled={cambiando}
+                        onClick={e => { e.stopPropagation(); onAbrirEstado?.(p, e) }}
+                        style={{ color: colorEstado, opacity: cambiando ? 0.55 : 1 }}
+                    >
+                        {textoEstado}<ChevronDown size={15} aria-hidden="true" />
+                    </button>
+                ) : (p.devolucionPendiente || p.cancelacionPendiente) && onVerPostventa ? (
+                    <button
+                        type="button"
+                        className="pc-estado"
+                        title={p.cancelacionPendiente ? tituloCancelacion(p) : 'Resolver en Cancelaciones y devoluciones'}
+                        onClick={e => { e.stopPropagation(); onVerPostventa(p) }}
+                        style={{ color: colorEstado }}
+                    >
+                        {textoEstado}<ChevronRight size={15} aria-hidden="true" />
+                    </button>
+                ) : (
+                    <span className="pc-estado pc-estado--fijo" style={{ color: colorEstado }}>{textoEstado}</span>
+                )}
+                <div className="pc-acc">
+                    <button type="button" title="Email" aria-label={`Enviar un email por el pedido #${p.numero ?? p.id}`} className="pc-ico" onClick={() => onEmail(p)}><Mail size={18} /></button>
+                    <button type="button" title="Comprobante" aria-label={`Comprobante del pedido #${p.numero ?? p.id}`} className="pc-ico" onClick={() => onComprobante(p)}><FileText size={18} /></button>
+                    {onEliminar && <button type="button" title="Eliminar" aria-label={`Eliminar el pedido #${p.numero}`} className="pc-ico" onClick={() => onEliminar(p)}><Trash2 size={18} /></button>}
                 </div>
             </div>
+
+            {confirmarDirecto && (
+                <button type="button" className="pc-btn1" disabled={cambiando} onClick={e => { e.stopPropagation(); onCambiarEstado?.(p, 'confirmado') }}>Confirmar</button>
+            )}
         </div>
     )
 }
@@ -264,7 +271,26 @@ export function PedidoTable({ rows, onRowClick, onComprobante, onEmail, onElimin
                 .ped-estado-btn:hover:not(:disabled) { filter: brightness(0.96) saturate(1.35); }
                 @media (max-width: 768px) {
                     .ped-table-wrap { display: none !important; }
-                    .ped-cards-wrap { display: grid !important; grid-template-columns: minmax(0,1fr) !important; }
+                    .ped-cards-wrap { display: grid !important; grid-template-columns: minmax(0,1fr) !important; gap: 12px !important; }
+                    /* Tarjeta de pedido del celular (ver PedidoCard). */
+                    .pc-card { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 16px; padding: 14px 14px 12px; display: flex; flex-direction: column; gap: 8px; cursor: pointer; min-width: 0; }
+                    .pc-card:active { border-color: var(--color-border-strong); }
+                    .pc-top { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
+                    .pc-quien { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+                    .pc-nombre { font-size: 16px; font-weight: 600; color: var(--color-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+                    .pc-sub { font-size: 13px; color: var(--color-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+                    .pc-mono, .pc-monto { font-family: "Geist Mono", monospace; font-variant-numeric: tabular-nums; }
+                    .pc-monto { font-size: 17px; font-weight: 600; color: var(--color-text); flex-shrink: 0; }
+                    .pc-prods { font-size: 14px; line-height: 1.4; color: var(--color-body); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+                    .pc-pie { display: flex; align-items: center; gap: 8px; min-width: 0; }
+                    .pc-estado { min-height: 44px; display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+                    .pc-estado--fijo { cursor: inherit; }
+                    .pc-acc { margin-left: auto; display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+                    .pc-btn1 { height: 48px; width: 100%; padding: 0 16px; border: 0; border-radius: 12px; background: var(--color-primary); color: var(--color-on-primary); font-family: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+                    .pc-btn1:disabled { opacity: .6; cursor: wait; }
+                    .pc-menu-item { min-height: 44px; font-size: 15px !important; }
+                    .pc-ico { width: 44px; height: 44px; border: 0; border-radius: 12px; background: transparent; color: var(--color-muted); display: grid; place-items: center; cursor: pointer; }
+                    .pc-ico:active { background: var(--color-surface-alt); }
                 }
             `}</style>
 
@@ -424,13 +450,13 @@ export function PedidoTable({ rows, onRowClick, onComprobante, onEmail, onElimin
                             }}
                         >
                             {permitidas.filter(x => x !== 'cancelado').map(x => (
-                                <button key={x} className="ds-hover" onClick={() => { setMenuEstado(null); onCambiarEstado?.(pedidoSel, x) }} style={menuItem}>
+                                <button key={x} className="ds-hover pc-menu-item" onClick={() => { setMenuEstado(null); onCambiarEstado?.(pedidoSel, x) }} style={menuItem}>
                                     <span style={{ width: 8, height: 8, borderRadius: '50%', background: ESTADO_COLORS[x], flexShrink: 0 }} />
                                     {pedidoSel.retiro && x === 'entregado' ? 'Retirado' : ESTADO_LABEL[x]}
                                 </button>
                             ))}
                             {permitidas.includes('cancelado') && (
-                                <button className="ds-hover" onClick={() => { setMenuEstado(null); onCambiarEstado?.(pedidoSel, 'cancelado') }} style={{ ...menuItem, color: 'var(--color-error)', borderTop: '1px solid var(--color-border)' }}>
+                                <button className="ds-hover pc-menu-item" onClick={() => { setMenuEstado(null); onCambiarEstado?.(pedidoSel, 'cancelado') }} style={{ ...menuItem, color: 'var(--color-error)', borderTop: '1px solid var(--color-border)' }}>
                                     <span style={{ width: 8, height: 8, borderRadius: '50%', background: ESTADO_COLORS.cancelado, flexShrink: 0 }} />
                                     Cancelar pedido
                                 </button>

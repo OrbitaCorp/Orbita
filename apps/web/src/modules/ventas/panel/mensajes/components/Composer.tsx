@@ -89,7 +89,7 @@ export function Composer({ cv, plantillas, pedidos, onSend, onIrAPlantillas, onT
   }
 
   return (
-    <div style={{ position: 'relative', padding: '8px 12px', borderTop: '1px solid var(--color-border)', display: 'flex', gap: 6, alignItems: 'center', flexShrink: 0 }}>
+    <div className="cmp-raiz" style={{ position: 'relative', padding: '8px 12px', borderTop: '1px solid var(--color-border)', display: 'flex', gap: 6, alignItems: 'center', flexShrink: 0 }}>
 
       {/* Plantilla popover */}
       {showPlantillas && (
@@ -123,8 +123,9 @@ export function Composer({ cv, plantillas, pedidos, onSend, onIrAPlantillas, onT
 
       {/* Ícono: plantilla */}
       <button
-        className="ds-hover"
+        className="ds-hover cmp-ic"
         title="Usar plantilla"
+        aria-label="Usar plantilla"
         onClick={() => { setShowPlantillas((v) => !v); setHashTrigger(null) }}
         style={{
           ...iconBtn,
@@ -137,8 +138,9 @@ export function Composer({ cv, plantillas, pedidos, onSend, onIrAPlantillas, onT
 
       {/* Ícono: adjuntar */}
       <button
-        className="ds-hover"
+        className="ds-hover cmp-ic"
         title="Adjuntar archivo"
+        aria-label="Adjuntar archivo"
         onClick={() => onToast('Adjunto en desarrollo')}
         style={iconBtn}
       >
@@ -147,7 +149,8 @@ export function Composer({ cv, plantillas, pedidos, onSend, onIrAPlantillas, onT
 
       {/* Input principal */}
       <input
-        className="ds-field"
+        className="ds-field cmp-input"
+        aria-label="Escribí un mensaje"
         ref={inputRef}
         value={draft}
         onChange={handleChange}
@@ -179,7 +182,8 @@ export function Composer({ cv, plantillas, pedidos, onSend, onIrAPlantillas, onT
 
       {/* Enviar */}
       <button
-        className="ds-hover"
+        className="ds-hover cmp-enviar"
+        aria-label="Enviar"
         onClick={enviar}
         disabled={!draft.trim() || !cv || enviando}
         title="Enviar"

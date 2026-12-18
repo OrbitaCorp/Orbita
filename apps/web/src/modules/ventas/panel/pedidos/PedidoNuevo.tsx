@@ -321,7 +321,8 @@ export default function PedidoNuevo({ ir, onToast }: PedidoNuevoProps) {
     // mostrador es lo más frecuente de cargar a mano. El pedido online que
     // se carga por el dueño (un encargo por WhatsApp, por ejemplo) es la
     // otra opción, a un toque.
-    const [modalidad, setModalidad] = useState<Modalidad>('presencial')
+    // "Pedido manual" desde la hoja de Crear del celular llega con ?modo=online.
+    const [modalidad, setModalidad] = useState<Modalidad>(() => router.query.modo === 'online' ? 'online' : 'presencial')
     const [cobro, setCobro]         = useState<MetodoCobro | null>(null)
     // Cobro combinado: cuánto en efectivo y cuánto por transferencia. Se
     // carga uno y el otro se completa solo con el resto (en las dos
@@ -476,7 +477,7 @@ export default function PedidoNuevo({ ir, onToast }: PedidoNuevoProps) {
     const unidades = carrito.reduce((s, l) => s + l.cantidad, 0)
 
     return (
-        <div style={pageWrap}>
+        <div className="npos-page" style={pageWrap}>
             <style>{`
                 .npos-grid   { display: grid; grid-template-columns: minmax(0,1fr) 360px; gap: 16px; align-items: start; }
                 .npos-ticket { position: sticky; top: 16px; }
@@ -566,17 +567,60 @@ export default function PedidoNuevo({ ir, onToast }: PedidoNuevoProps) {
                     .npos-seg, .npos-mixto { grid-template-columns: 1fr; }
                     .npos-seg--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
                 }
+
+                /* ── Panel como app (≤768), estilo caja: modalidad arriba, el
+                   catálogo con su buscador, el ticket debajo y el total con
+                   "Registrar venta" pegado abajo. La compu no cambia. ── */
+                .npos-movil { display: none; }
+                @media (max-width: 768px) {
+                    .npos-page { padding: 12px 16px calc(176px + env(safe-area-inset-bottom, 0px)) !important; }
+                    .npos-solo-compu { display: none !important; }
+                    .npos-movil { display: block; }
+                    .npos-movil .npos-seg { margin-bottom: 12px; }
+                    .npos-segbtn { min-height: 56px; }
+                    .npos-page input:not([type="checkbox"]), .npos-page select { height: 48px !important; border-radius: 12px !important; }
+                    .npos-page textarea { min-height: 72px !important; border-radius: 12px !important; }
+                    .npos-filtros { flex-wrap: nowrap; overflow-x: auto; margin: 0 -16px 14px; padding: 0 16px; scrollbar-width: none; }
+                    .npos-filtros::-webkit-scrollbar { display: none; }
+                    .npos-filtros select { flex-shrink: 0; height: 44px !important; border-radius: 9999px !important; }
+                    .npos-chips { flex-wrap: nowrap; }
+                    .npos-chip { height: 44px; padding: 0 14px; font-size: 14px; flex-shrink: 0; }
+                    .npos-qtybtn { width: 44px !important; height: 44px !important; border-radius: 10px !important; }
+                    .npos-page .ds-link { min-height: 44px; padding: 0 4px !important; }
+                    .npos-pag button { min-height: 44px; }
+                    /* El total y el botón de crear, siempre a la vista. */
+                    .npos-totalbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; margin: 0 !important;
+                        padding: 12px 16px calc(14px + env(safe-area-inset-bottom, 0px)) !important;
+                        background: var(--color-bg) !important; border-top: 1px solid var(--color-border); }
+                    .npos-totalbar button[data-ayuda="pedido-confirmar"] { height: 52px; font-size: 16px; }
+                    .npos-verticket { display: inline-flex !important; }
+                }
                 @media (prefers-reduced-motion: reduce) {
                     .npos-prodcard, .npos-prodcard:hover { transition: none; transform: none; }
                     .npos-live-dot { animation: none; }
                 }
             `}</style>
 
-            <Volver a="Pedidos" onClick={() => ir('lista')} />
+            <div className="npos-solo-compu"><Volver a="Pedidos" onClick={() => ir('lista')} /></div>
 
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', margin: '0 0 20px' }}>
+            <div className="npos-solo-compu" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', margin: '0 0 20px' }}>
                 <h1 style={{ fontSize: 26, fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--color-text)', margin: 0 }}>Nuevo pedido</h1>
                 <Button variant="outline" icon={<ArrowLeft size={15} />} onClick={() => ir('lista')}>Volver a la lista</Button>
+            </div>
+
+            {/* Celular: la modalidad va primero, arriba del catálogo (en la compu
+                vive en el ticket). Mismos botones, mismo estado. */}
+            <div className="npos-movil">
+                <div className="npos-seg" role="group" aria-label="Modalidad de la venta">
+                    <button type="button" className="npos-segbtn" aria-pressed={esPresencial} onClick={() => setModalidad('presencial')}>
+                        <span className="npos-segico"><Store size={15} strokeWidth={2} /></span>
+                        <span className="npos-segtxt"><b>Venta presencial</b><span>Se cobró y entregó ya</span></span>
+                    </button>
+                    <button type="button" className="npos-segbtn" aria-pressed={!esPresencial} onClick={() => setModalidad('online')}>
+                        <span className="npos-segico"><Globe size={15} strokeWidth={2} /></span>
+                        <span className="npos-segtxt"><b>Pedido online</b><span>Nace pendiente</span></span>
+                    </button>
+                </div>
             </div>
 
             <div className="npos-grid">
@@ -693,7 +737,7 @@ export default function PedidoNuevo({ ir, onToast }: PedidoNuevoProps) {
                     )}
 
                     {!cargandoProd && productosTotal > 0 && (
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 2px 0', flexWrap: 'wrap', gap: 10 }}>
+                        <div className="npos-pag" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 2px 0', flexWrap: 'wrap', gap: 10 }}>
                             <span style={{ fontSize: 12.5, color: 'var(--color-muted)' }}>
                                 {paginado ? (
                                     <>Mostrando <strong style={{ color: 'var(--color-text)', fontFamily: '"Geist Mono", monospace' }}>{desdeProd}–{hastaProd}</strong> de <strong style={{ color: 'var(--color-text)', fontFamily: '"Geist Mono", monospace' }}>{productosTotal}</strong></>
@@ -712,7 +756,7 @@ export default function PedidoNuevo({ ir, onToast }: PedidoNuevoProps) {
                 </Card>
 
                 {/* ── Derecha: el ticket ── */}
-                <div className="npos-ticket">
+                <div className="npos-ticket" id="npos-ticket">
                     <Card style={{ overflow: 'hidden' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 16 }}>
                             <span className="npos-live-dot" style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--color-primary)', flexShrink: 0 }} />
@@ -722,11 +766,11 @@ export default function PedidoNuevo({ ir, onToast }: PedidoNuevoProps) {
                         </div>
 
                         {/* Modalidad: lo primero, porque cambia todo lo demás (estados, cobro, envío). */}
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
+                        <div className="npos-solo-compu" style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
                             <Store size={13} style={{ color: 'var(--color-subtle)' }} />
                             <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--color-subtle)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Modalidad</span>
                         </div>
-                        <div className="npos-seg" role="group" aria-label="Modalidad de la venta" style={{ marginBottom: 16 }}>
+                        <div className="npos-seg npos-solo-compu" role="group" aria-label="Modalidad de la venta" style={{ marginBottom: 16 }}>
                             <button type="button" className="npos-segbtn" aria-pressed={esPresencial} onClick={() => setModalidad('presencial')}>
                                 <span className="npos-segico"><Store size={15} strokeWidth={2} /></span>
                                 <span className="npos-segtxt"><b>Venta presencial</b><span>Se cobró y entregó ya</span></span>
@@ -993,10 +1037,21 @@ export default function PedidoNuevo({ ir, onToast }: PedidoNuevoProps) {
                             </div>
                         )}
 
-                        {/* Total + crear, siempre a la vista */}
-                        <div style={{ margin: '14px -24px -24px', padding: '14px 24px 18px', background: 'var(--color-primary-bg)' }}>
+                        {/* Total + crear, siempre a la vista (en el celular, pegado abajo) */}
+                        <div className="npos-totalbar" style={{ margin: '14px -24px -24px', padding: '14px 24px 18px', background: 'var(--color-primary-bg)' }}>
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 14.5, fontWeight: 700, color: 'var(--color-text)', marginBottom: 12 }}>
-                                <span>Total</span>
+                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+                                    Total
+                                    {/* Celular: el ticket queda debajo del catálogo; esto lleva hasta él. */}
+                                    <button
+                                        type="button"
+                                        className="npos-verticket"
+                                        onClick={() => document.getElementById('npos-ticket')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                                        style={{ display: 'none', alignItems: 'center', minHeight: 44, padding: 0, border: 'none', background: 'none', fontFamily: 'inherit', fontSize: 14, fontWeight: 600, color: 'var(--color-primary)', cursor: 'pointer' }}
+                                    >
+                                        Ver ticket{unidades > 0 ? ` (${unidades})` : ''}
+                                    </button>
+                                </span>
                                 <span style={{ fontFamily: '"Geist Mono", monospace', color: 'var(--color-primary-h)', fontSize: 20 }}>{fmtMoney(total)}</span>
                             </div>
                             <Button variant="primary" loading={creando} disabled={!puedeCrear} onClick={() => void crear()} data-ayuda="pedido-confirmar" style={{ width: '100%', justifyContent: 'center' }}>

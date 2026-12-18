@@ -55,6 +55,23 @@ function aInputApi(data: Omit<Plantilla, 'id'>) {
   return { name: data.nombre, text: data.texto, category: data.categoria.toUpperCase() }
 }
 
+// En el celular (≤768 px): una explicación corta arriba, los filtros como chips
+// que se deslizan, el botón de nueva plantilla a lo ancho y la lista en una columna.
+const CSS = `
+.pl-intro { display: none; }
+@media (max-width: 768px) {
+  .pl-intro { display: block; margin: 0 4px 12px; font-size: 14px; line-height: 1.5; color: var(--color-muted); }
+  .pl-intro span { font-family: "Geist Mono", monospace; font-size: 13px; color: var(--color-primary); }
+  .pl-barra { flex-direction: column; align-items: stretch !important; gap: 12px !important; margin-bottom: 12px !important; }
+  .pl-filtros { flex-wrap: nowrap !important; overflow-x: auto; margin: 0 -16px; padding: 0 16px 4px; scrollbar-width: none; order: 2; }
+  .pl-filtros::-webkit-scrollbar { display: none; }
+  .pl-filtro { flex: none; height: 36px !important; padding: 0 14px !important; border: 1px solid var(--color-border-strong) !important; background: transparent !important; color: var(--color-body) !important; font-size: 14px !important; font-weight: 500 !important; }
+  .pl-filtro[aria-pressed="true"] { background: var(--color-text) !important; border-color: var(--color-text) !important; color: var(--color-bg) !important; font-weight: 600 !important; }
+  .pl-nueva { order: 1; height: 48px !important; justify-content: center; border-radius: 12px !important; font-size: 15px !important; font-weight: 600 !important; }
+  .pl-grilla { grid-template-columns: minmax(0, 1fr) !important; gap: 12px !important; }
+}
+`
+
 export function PlantillasMensajes({ onToast }: Props) {
   const [loading, setLoading] = useState(true)
   const [plantillas, setPlantillas] = useState<Plantilla[]>([])
@@ -125,18 +142,24 @@ export function PlantillasMensajes({ onToast }: Props) {
 
   return (
     <>
+      <style>{CSS}</style>
+      {/* Celular: qué son las plantillas y cómo funcionan las variables. */}
+      <p className="pl-intro">
+        Respuestas listas para el chat. Lo que va entre llaves, como <span>{'{nombre}'}</span> o <span>{'{id}'}</span>, se completa solo con los datos del cliente y del pedido.
+      </p>
+
       {/* Filtros + botón en la misma fila */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 20 }}>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button className="ds-hover" style={pillStyle(filtro === 'todas')} onClick={() => setFiltro('todas')}>Todas</button>
+      <div className="pl-barra" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 20 }}>
+        <div className="pl-filtros" role="group" aria-label="Filtrar por categoría" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button className="ds-hover pl-filtro" aria-pressed={filtro === 'todas'} style={pillStyle(filtro === 'todas')} onClick={() => setFiltro('todas')}>Todas</button>
           {categoriasPresentes.map((c) => (
-            <button key={c.id} className="ds-hover" style={pillStyle(filtro === c.id)} onClick={() => setFiltro(c.id)}>
+            <button key={c.id} className="ds-hover pl-filtro" aria-pressed={filtro === c.id} style={pillStyle(filtro === c.id)} onClick={() => setFiltro(c.id)}>
               {c.label}
             </button>
           ))}
         </div>
         <button
-          className="ds-hover"
+          className="ds-hover pl-nueva"
           onClick={() => setModalEditar(true)}
           style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 36, padding: '0 14px', borderRadius: 8, border: 'none', background: 'var(--color-primary)', color: 'var(--color-on-primary)', fontSize: 14, fontWeight: 500, cursor: 'pointer', fontFamily: 'inherit', flexShrink: 0 }}
         >
@@ -161,7 +184,7 @@ export function PlantillasMensajes({ onToast }: Props) {
           <EmptyState title="No hay plantillas en esta categoría." />
         )
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 16 }}>
+        <div className="pl-grilla" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 16 }}>
           {filtradas.map((p) => (
             <PlantillaCard
               key={p.id}

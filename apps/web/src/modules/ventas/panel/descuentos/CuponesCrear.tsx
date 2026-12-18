@@ -209,10 +209,10 @@ export function CuponesCrear({ id, onVolver }: Props) {
                 {/* En celular el boton no entra al lado del campo: el codigo
                     necesita el ancho completo para leerse, asi que "Generar"
                     baja a su propio renglon, a lo ancho. */}
-                <style>{`@media (max-width: 560px) {
+                <style>{`@media (max-width: 768px) {
                   .cup-cod-row { flex-wrap: wrap !important; }
                   .cup-cod-row > div { flex: 1 1 100% !important; }
-                  .cup-cod-row > button { width: 100% !important; justify-content: center !important; height: 44px !important; }
+                  .cup-cod-row > button { width: 100% !important; justify-content: center !important; height: 48px !important; border-radius: 12px !important; font-size: 15px !important; }
                 }`}</style>
                 <div className="cup-cod-row" style={{ display: 'flex', gap: 8 }}>
                   <div style={{ flex: 1, minWidth: 0 }}>

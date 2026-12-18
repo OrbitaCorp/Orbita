@@ -28,7 +28,7 @@ export function GeneralViewSkeleton() {
     // Una sola tarjeta enfocada — mismo criterio que la pantalla real ahora
     // (cada sección del menú guía es una tarjeta a la vez, no un grid).
     return (
-        <div style={pageWrap}>
+        <div className="cfg-pagewrap" style={pageWrap}>
             <SkeletonText width={180} height={30} delay={0} style={{ marginBottom: 20 }} />
             <div aria-hidden="true">
                 <CardSkeleton lineas={3} />

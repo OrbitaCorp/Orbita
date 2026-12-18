@@ -317,6 +317,14 @@ export default function Devoluciones({ ir, onToast }: DevolucionesProps) {
                        dice el nombre completo: ocupa lugar y desalinea la
                        columna. En celular queda solo el nombre. */
                     .ds-tabla-fila > [data-col="Cliente"] > *:first-child { display: none !important; }
+                    /* Panel como app: el encabezado del celular ya dice "Cancelaciones
+                       y devoluciones" con su flecha de volver; las tres pestañas de
+                       la sección ocupan el ancho y todo lo que se toca mide 44px. */
+                    .dev-head > div:first-child { display: none !important; }
+                    .dev-head { margin-bottom: 12px !important; }
+                    .dev-page [role="tablist"][aria-label="Sección de postventa"] { display: grid !important; grid-template-columns: repeat(3, minmax(0,1fr)); width: 100%; box-sizing: border-box; }
+                    .dev-page [role="tablist"][aria-label="Sección de postventa"] > button { min-height: 44px; padding: 0 4px !important; font-size: 13px !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+                    .dev-page .ds-tabla-fila button { min-height: 44px; min-width: 44px; }
                 }
             `}</style>
 

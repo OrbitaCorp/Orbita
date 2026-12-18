@@ -850,6 +850,22 @@ const CSS_MANUAL = `
     .man-pie-nav { grid-template-columns: minmax(0, 1fr); }
     .man-pie-tarjeta-sig { text-align: left; align-items: flex-start; }
 }
+/* ── Celular (panel como app) ────────────────────────────────────────── */
+/* El título ya está en el encabezado del panel: la portada arranca por la
+   bajada y el buscador. El botón de volver arriba sube por encima de la
+   barra de abajo (64 px) para no quedar tapado. */
+@media (max-width: 768px) {
+    .man-page { padding: 16px 16px 40px; }
+    .man-portada { margin-bottom: 16px; padding-bottom: 16px; }
+    .man-portada h1 { display: none; }
+    .man-portada p { font-size: 14px; line-height: 1.6; }
+    .man-buscador { height: 48px; border-radius: 12px; }
+    .man-buscador input { font-size: 16px; }
+    .man-buscador button { width: 44px; height: 44px; }
+    .man-ir { min-height: 44px; font-size: 14px; }
+    .man-arriba { width: 44px; height: 44px; border-radius: 12px; }
+    html[data-app-barra='1'] .man-arriba { bottom: calc(64px + 14px + env(safe-area-inset-bottom, 0px)); }
+}
 @media (prefers-reduced-motion: reduce) {
     .man-idx-cap, .man-idx-tema, .man-ir, .man-ir > svg, .man-arriba, .man-barra, .man-barra-btn,
     .man-pie-tarjeta, .man-opinion-btn, .man-indice-toggle > svg, .man-buscador { transition: none !important; }

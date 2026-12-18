@@ -218,4 +218,21 @@ const CSS = `
 
 @media (max-width: 640px) { .tab-kpis { grid-template-columns: minmax(0, 1fr); } .tab-ideas { grid-template-columns: minmax(0, 1fr); } }
 @media (prefers-reduced-motion: reduce) { .tab-pendiente { transition: none; } }
+/* Panel como app (celular): toques de 44 px, tarjetas sin sombra y grillas al ancho del teléfono. */
+@media (max-width: 768px) {
+  .tab-raiz { gap: 22px; margin-top: 14px; }
+  .tab-tarjeta { box-shadow: none; }
+  .tab-titulo-fila { align-items: center; margin-bottom: 6px; }
+  .tab-titulo-fila .tab-titulo { margin: 0; }
+  .tab-enlace { min-height: 44px; }
+  .tab-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .tab-kpi { padding: 12px; min-width: 0; }
+  .tab-kpi-valor { font-size: 20px; }
+  .tab-kpi-cambio { font-size: 11.5px; line-height: 1.35; }
+  .tab-pendientes { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .tab-pendiente, .tab-sugeridas { min-height: 64px; }
+  .tab-pendiente-titulo { white-space: normal; }
+  .tab-resumen .tab-enlace { min-height: 36px; }
+  .tab-idea > button { min-height: 44px; }
+}
 `

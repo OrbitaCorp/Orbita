@@ -23,14 +23,23 @@ export default function ReporteInventario({ ir }: { ir: (v: VistaReporte) => voi
     }
 
     return (
-        <div style={pageWrap}>
+        <div className="rinv-page" style={pageWrap}>
+            <style>{`
+                @media (max-width: 768px) {
+                    .rinv-page { padding: 12px 16px 24px !important; }
+                    .rinv-page h1 { font-size: 17px !important; font-weight: 600 !important; margin-bottom: 12px !important; }
+                    /* Sin cuadradito de color detrás del ícono. */
+                    .rinv-ic { background: transparent !important; color: var(--color-body) !important; width: 24px !important; height: 24px !important; }
+                    .rinv-page p + button { width: 100%; min-height: 44px; justify-content: center; }
+                }
+            `}</style>
             <ReporteTabs activo="inventario" ir={ir} />
 
             <h1 style={{ fontSize: 26, fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--color-text)', margin: '0 0 20px' }}>Inventario valorizado</h1>
 
             <Card padding="md" style={{ maxWidth: 560 }}>
                 <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start' }}>
-                    <div style={{ width: 40, height: 40, borderRadius: 10, background: 'var(--color-primary-bg)', color: 'var(--color-primary)', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
+                    <div className="rinv-ic" style={{ width: 40, height: 40, borderRadius: 10, background: 'var(--color-primary-bg)', color: 'var(--color-primary)', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
                         <Archive size={20} aria-hidden="true" />
                     </div>
                     <div>

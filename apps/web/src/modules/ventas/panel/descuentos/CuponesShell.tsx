@@ -3,6 +3,7 @@ import { useRouter } from 'next/router'
 import { adminPath, currentSlug } from '@/lib/tenant'
 import { CuponesListado } from './CuponesListado'
 import { CuponesCrear } from './CuponesCrear'
+import { CSS_DESCUENTOS_MOVIL } from './movil'
 
 export function CuponesShell() {
   const router = useRouter()
@@ -19,7 +20,9 @@ export function CuponesShell() {
   const irAMetricas = useCallback(() => router.push({ pathname: metricasPath, query: { vista: 'metricas' } }), [router, metricasPath])
 
   return (
-    <div style={{ flex: 1, padding: 24, minHeight: 0 }}>
+    // `dsc-app`: estilos del celular (movil.ts).
+    <div className="dsc-app" style={{ flex: 1, padding: 24, minHeight: 0 }}>
+      <style>{CSS_DESCUENTOS_MOVIL}</style>
       <div style={{ maxWidth: 1280, margin: '0 auto' }}>
 
         {!vista && (

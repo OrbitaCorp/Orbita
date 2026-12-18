@@ -213,9 +213,15 @@ export default function PedidoHistorial({ ir, onToast }: PedidoHistorialProps) {
                     .hist-page   { padding: 16px 14px 48px !important; }
                     .hist-header { flex-direction: column; align-items: flex-start !important; }
                     .hist-kpis   { grid-template-columns: repeat(2,1fr) !important; }
-                }
-                @media (max-width: 460px) {
-                    .hist-kpis   { grid-template-columns: minmax(0,1fr) !important; }
+                    /* Panel como app: el encabezado del celular ya dice "Historial
+                       de pedidos" con su flecha de volver. */
+                    .hist-page   { padding: 12px 16px 24px !important; }
+                    .hist-header h1 { display: none !important; }
+                    .hist-header { margin-bottom: 12px !important; }
+                    .hist-header button { min-height: 44px; }
+                    .hist-kpis   { gap: 8px !important; }
+                    .hist-pag    { padding: 16px 0 !important; }
+                    .hist-pag button { min-height: 44px; }
                 }
             `}</style>
 
@@ -283,7 +289,7 @@ export default function PedidoHistorial({ ir, onToast }: PedidoHistorialProps) {
                     )}
 
                     {/* Paginación real */}
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '16px 4px', flexWrap: 'wrap', gap: 12 }}>
+                    <div className="hist-pag" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '16px 4px', flexWrap: 'wrap', gap: 12 }}>
                         <span style={{ fontSize: 13, color: 'var(--color-muted)' }}>
                             Mostrando <strong style={{ color: 'var(--color-text)', fontFamily: '"Geist Mono", monospace' }}>{desde}–{hasta}</strong> de <strong style={{ color: 'var(--color-text)', fontFamily: '"Geist Mono", monospace' }}>{total}</strong>
                         </span>

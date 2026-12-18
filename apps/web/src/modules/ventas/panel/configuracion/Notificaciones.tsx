@@ -25,7 +25,7 @@ import { Button } from '@/design-system/components/Button'
 import { Toast } from '@/design-system/components/Toast'
 import { Skeleton, SkeletonText } from '@/design-system/components/Skeleton'
 import type { VistaConfig } from './components/ConfigTabs'
-import { Toggle } from './components/ConfigControls'
+import { ToggleCfg } from './components/general/comunes'
 import {
     ApiError, panelGetNotificationConfig, panelUpdateNotificationConfig,
     type ApiNotificationMatrix,
@@ -185,20 +185,43 @@ export default function Notificaciones({ ir }: { ir: (v: VistaConfig) => void })
                 @media (max-width: 640px) {
                     .notif-canales { grid-template-columns: minmax(0,1fr) !important; }
                 }
+                .notif-cols-movil { display: none; }
                 @media (max-width: 768px) {
-                    .notif-head    { align-items: stretch !important; }
-                    .notif-head h1 { font-size: 21px !important; }
-                    .notif-head > button { width: 100% !important; }
-                    /* La matriz aviso x canal apilada (ds-tabla en globals.css)
-                       deja el aviso arriba y los dos toggles abajo, cada uno
-                       con su etiqueta. Los toggles van a la derecha, no
-                       centrados como en la columna de escritorio. */
-                    .notif-fila > [data-col]:not([data-principal]) > div { place-items: end !important; }
-                    /* El aviso (icono + nombre + explicacion) ocupa el renglon
-                       entero y arranca pegado al icono: si no, el nombre queda
-                       colgado a la derecha, lejos de su propia descripcion. */
-                    .notif-fila > [data-principal] { justify-content: flex-start !important; gap: 10px !important; }
+                    .notif-page { padding-bottom: calc(110px + env(safe-area-inset-bottom, 0px)) !important; }
+                    .notif-head    { align-items: stretch !important; margin-bottom: 16px !important; }
+                    /* Guardar: barra fija abajo, a lo ancho (como el resto de
+                       Configuración en el celular). */
+                    .notif-guardar {
+                        position: fixed; left: 0; right: 0; bottom: 0; z-index: 25;
+                        padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+                        background: var(--color-bg); border-top: 1px solid var(--color-border);
+                    }
+                    .notif-guardar > button { width: 100% !important; height: 52px !important; justify-content: center; font-size: 16px !important; }
+                    /* Canales: sin el cuadradito de color detrás del ícono. */
+                    .notif-canal-ic { background: transparent !important; width: 22px !important; height: 22px !important; }
+                    .notif-todos { min-height: 44px; font-size: 13px !important; }
+                    /* La matriz aviso x canal: cada aviso es una fila con sus
+                       dos interruptores a la derecha, y los nombres de las
+                       columnas (Panel, Email) van en el título de cada grupo. */
+                    .notif-grupo-head { display: grid; grid-template-columns: minmax(0,1fr) 52px 52px; column-gap: 4px; padding: 14px 16px 8px !important; }
+                    .notif-grupo-head > div:nth-child(1), .notif-grupo-head > div:nth-child(2) { grid-column: 1; }
+                    .notif-grupo-head > .notif-cols-movil {
+                        display: grid; grid-template-columns: 52px 52px; column-gap: 4px;
+                        grid-column: 2 / 4; grid-row: 1 / 3; align-self: end;
+                        font-size: 12px; font-weight: 500; color: var(--color-muted); text-align: center;
+                    }
+                    .notif-page .ds-tabla-fila.notif-fila {
+                        display: grid !important; grid-template-columns: minmax(0,1fr) 52px 52px !important;
+                        align-items: center !important; gap: 4px !important; padding: 12px 16px !important;
+                    }
+                    .notif-fila > [data-col]::before { display: none !important; }
+                    .notif-fila > [data-col]:not([data-principal]) { justify-content: center !important; }
+                    .notif-fila > [data-principal] { justify-content: flex-start !important; }
+                    .notif-fila > [data-principal] > div:first-child { display: none !important; }
                     .notif-fila > [data-principal] > div:last-child { flex: 1 1 auto !important; min-width: 0 !important; }
+                    .notif-fila > [data-principal] > div:last-child > div:first-child { font-size: 15px !important; }
+                    .notif-fila > [data-principal] > div:last-child > div:last-child { font-size: 13px !important; line-height: 1.4; margin-top: 2px !important; }
+                    .notif-fila .cfg-sw > span { transform-origin: center; }
                 }
             `}</style>
 
@@ -207,7 +230,9 @@ export default function Notificaciones({ ir }: { ir: (v: VistaConfig) => void })
                     <h1 style={{ fontSize: 26, fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--color-text)', margin: 0 }}>Notificaciones</h1>
                     <div style={{ fontSize: 14, color: 'var(--color-muted)', marginTop: 4 }}>Elegí qué avisos querés recibir y por dónde.</div>
                 </div>
-                <Button variant="primary" loading={guardando} disabled={!hayCambios || cargando} onClick={() => void guardar()}>Guardar cambios</Button>
+                <div className="notif-guardar">
+                    <Button variant="primary" loading={guardando} disabled={!hayCambios || cargando} onClick={() => void guardar()}>Guardar cambios</Button>
+                </div>
             </div>
 
             {errorCarga && (
@@ -227,7 +252,7 @@ export default function Notificaciones({ ir }: { ir: (v: VistaConfig) => void })
                     return (
                         <Card key={c.key} padding="sm">
                             <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
-                                <div style={{ width: 36, height: 36, borderRadius: 9, flexShrink: 0, display: 'grid', placeItems: 'center', background: c.key === 'panel' ? 'var(--color-primary-bg)' : 'var(--color-success-bg)' }}>
+                                <div className="notif-canal-ic" style={{ width: 36, height: 36, borderRadius: 9, flexShrink: 0, display: 'grid', placeItems: 'center', background: c.key === 'panel' ? 'var(--color-primary-bg)' : 'var(--color-success-bg)' }}>
                                     <c.Icon size={17} strokeWidth={1.8} color={c.color} />
                                 </div>
                                 <div style={{ minWidth: 0, flex: 1 }}>
@@ -241,7 +266,7 @@ export default function Notificaciones({ ir }: { ir: (v: VistaConfig) => void })
                                             type="button"
                                             disabled={cargando && original === ''}
                                             onClick={() => cambiarColumna(c.key, !todos)}
-                                            className="ds-link"
+                                            className="ds-link notif-todos"
                                             style={{ background: 'none', border: 'none', padding: 0, fontFamily: 'inherit', fontSize: 11.5, fontWeight: 600, color: 'var(--color-primary)', cursor: 'pointer' }}
                                         >
                                             {todos ? 'Apagar todos' : 'Activar todos'}
@@ -283,9 +308,11 @@ export default function Notificaciones({ ir }: { ir: (v: VistaConfig) => void })
                 ) : (
                     GRUPOS.map(g => (
                         <div key={g.titulo}>
-                            <div style={{ padding: '12px 20px 9px', background: 'var(--color-surface-alt)', borderTop: '1px solid var(--color-border)', borderBottom: '1px solid var(--color-border)' }}>
+                            <div className="notif-grupo-head" style={{ padding: '12px 20px 9px', background: 'var(--color-surface-alt)', borderTop: '1px solid var(--color-border)', borderBottom: '1px solid var(--color-border)' }}>
                                 <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--color-text)', letterSpacing: '-0.01em' }}>{g.titulo}</div>
                                 <div style={{ fontSize: 11.5, color: 'var(--color-muted)', marginTop: 1 }}>{g.desc}</div>
+                                {/* Solo en el celular: los nombres de las columnas de interruptores. */}
+                                <div className="notif-cols-movil" aria-hidden="true"><span>Panel</span><span>Email</span></div>
                             </div>
                             {g.eventos.map((e, i) => {
                                 const apagado = !matriz[e.key]?.panel && !matriz[e.key]?.email
@@ -306,7 +333,7 @@ export default function Notificaciones({ ir }: { ir: (v: VistaConfig) => void })
                                         </div>
                                         {CANALES.map(c => (
                                             <div key={c.key} data-col={c.key === 'panel' ? 'Panel' : 'Email'} style={{ display: 'grid', placeItems: 'center' }}>
-                                                <Toggle on={matriz[e.key]?.[c.key] ?? false} onChange={(v: boolean) => cambiar(e.key, c.key, v)} />
+                                                <ToggleCfg on={matriz[e.key]?.[c.key] ?? false} onChange={(v: boolean) => cambiar(e.key, c.key, v)} />
                                             </div>
                                         ))}
                                     </div>
@@ -329,7 +356,7 @@ export default function Notificaciones({ ir }: { ir: (v: VistaConfig) => void })
                             Los lunes te escribimos al WhatsApp de atención de tu tienda con cómo te fue en la semana y un link al reporte completo: lo que más miraron, lo que más se vendió y qué conviene hacer.
                         </div>
                     </div>
-                    <Toggle
+                    <ToggleCfg
                         on={matriz.reporte_semanal?.whatsapp !== false}
                         disabled={cargando && original === ''}
                         onChange={(v: boolean) => setMatriz(m => ({ ...m, reporte_semanal: { ...m.reporte_semanal, whatsapp: v } }))}
@@ -343,7 +370,7 @@ export default function Notificaciones({ ir }: { ir: (v: VistaConfig) => void })
             </div>
 
             {toast && (
-                <div style={{ position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)', zIndex: 9000 }}>
+                <div className="cfg-toast" style={{ position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)', zIndex: 9000 }}>
                     <Toast variant={toast.variant} title={toast.msg} onClose={() => setToast(null)} />
                 </div>
             )}

@@ -325,18 +325,24 @@ export default function Soporte() {
                        asunto abajo a todo el ancho, fecha al pie. */
                     .sop-fila { grid-template-areas: "num estado" "main main" "fecha fecha" !important; grid-template-columns: minmax(0,1fr) auto !important; row-gap: 6px !important; }
                     .sop-fila-fecha { text-align: left !important; }
+                    /* Panel como app: el título ya está en el encabezado; de
+                       la fila de arriba queda solo el resumen de consultas. */
+                    .sop-head-ic { display: none !important; }
+                    .sop-head-cuenta { margin-left: 0 !important; }
+                    .sop-head { margin-bottom: 16px !important; }
+                    .sop-form input.ds-field { height: 48px !important; border-radius: 12px !important; }
                 }
             `}</style>
 
             {!consultaId && (
-                <header style={{ marginBottom: 22 }}>
+                <header className="sop-head" style={{ marginBottom: 22 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 6, flexWrap: 'wrap' }}>
-                        <div style={{ width: 40, height: 40, borderRadius: 10, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--color-primary-bg)' }}>
+                        <div className="sop-head-ic" style={{ width: 40, height: 40, borderRadius: 10, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--color-primary-bg)' }}>
                             <LifeBuoy size={19} strokeWidth={1.8} color="var(--color-primary)" aria-hidden="true" />
                         </div>
                         <h1 style={{ fontSize: 26, fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--color-text)', margin: 0 }}>Soporte</h1>
                         {consultas && consultas.length > 0 && (
-                            <span style={{ fontSize: 12.5, color: 'var(--color-subtle)', marginLeft: 'auto', whiteSpace: 'nowrap' }}>
+                            <span className="sop-head-cuenta" style={{ fontSize: 12.5, color: 'var(--color-subtle)', marginLeft: 'auto', whiteSpace: 'nowrap' }}>
                                 {consultas.length} {consultas.length === 1 ? 'consulta' : 'consultas'} · {abiertas} {abiertas === 1 ? 'abierta' : 'abiertas'}
                             </span>
                         )}

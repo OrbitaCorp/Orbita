@@ -103,11 +103,11 @@ export default function TwoForOneConfig({ onVolver }: { onVolver: () => void }) 
     }
 
     return (
-        <div style={pageWrap}>
+        <div className="av-pagina av-sin-volver" style={pageWrap}>
             <Volver a="Avanzado" onClick={onVolver} espacio="suelto" />
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginTop: 12, marginBottom: 6, flexWrap: 'wrap' }}>
+            <div className="av-titulo" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginTop: 12, marginBottom: 6, flexWrap: 'wrap' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                    <div style={{ width: 40, height: 40, borderRadius: 10, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--color-primary-bg)' }}>
+                    <div className="av-titulo-icono" style={{ width: 40, height: 40, borderRadius: 10, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--color-primary-bg)' }}>
                         <Tag size={19} strokeWidth={1.8} color="var(--color-primary)" />
                     </div>
                     <h1 style={{ fontSize: 26, fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--color-text)', margin: 0 }}>2x1 y 3x2</h1>
@@ -164,7 +164,7 @@ export default function TwoForOneConfig({ onVolver }: { onVolver: () => void }) 
                             </div>
                             <Toggle on={promo.isActive} onChange={() => toggle(promo)} disabled={toggleandoId === promo.id} />
                             <button
-                                className="ds-hover"
+                                className="ds-hover av-icono"
                                 onClick={() => setModalAbierto(promo)}
                                 aria-label="Editar promo"
                                 title="Editar"
@@ -173,7 +173,7 @@ export default function TwoForOneConfig({ onVolver }: { onVolver: () => void }) 
                                 <Pencil size={15} strokeWidth={1.8} />
                             </button>
                             <button
-                                className="ds-hover"
+                                className="ds-hover av-icono"
                                 onClick={() => setAEliminar(promo)}
                                 aria-label="Eliminar promo"
                                 title="Eliminar"

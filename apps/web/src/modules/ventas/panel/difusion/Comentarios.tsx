@@ -299,4 +299,15 @@ const CSS = `
 
 @media (prefers-reduced-motion: reduce) { .com-girar { animation: none; } .com-campo, .com-accion { transition: none; } }
 @media (max-width: 520px) { .com-cabecera { flex-wrap: wrap; } .com-lista { padding: 4px 12px; } }
+/* Panel como app (celular): toques de 44 px, tarjetas sin sombra y grillas al ancho del teléfono. */
+@media (max-width: 768px) {
+  .com-cabecera { flex-wrap: wrap; }
+  .com-filtros { flex: 1 1 100%; min-width: 0; flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+  .com-filtros::-webkit-scrollbar { display: none; }
+  .com-filtro { flex: none; min-height: 40px; white-space: nowrap; }
+  .com-tarjeta { box-shadow: none; }
+  .com-acciones { gap: 18px; }
+  .com-accion, .com-enlace { min-height: 44px; }
+  .com-form-acciones button { min-height: 44px; }
+}
 `

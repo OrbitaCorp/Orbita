@@ -14,7 +14,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { TiraScrollHint, useTiraScroll } from '@/components/TiraScroll'
 import { useRouter } from 'next/router'
-import { Download, Plus, Search, Clock, ChevronDown, Globe, Store } from 'lucide-react'
+import { Download, Plus, Search, Clock, ChevronDown, Globe, Store, History, RotateCcw } from 'lucide-react'
 import { Button } from '@/design-system/components/Button'
 import { Modal } from '@/design-system/components/Modal'
 import { Toast } from '@/design-system/components/Toast'
@@ -399,16 +399,36 @@ function ListaView({ ir, onToast }: { ir: (v: VistaPedido, id?: string) => void;
                     .ped-date-wrap  { width: 100% !important; }
                     .ped-date-btn   { width: 100% !important; justify-content: center !important; }
                     .ped-date-menu  { width: 100% !important; left: 0 !important; right: 0 !important; box-sizing: border-box !important; }
+                    /* Panel como app: sin badges junto al título (los contadores ya
+                       están en las pestañas), "Nuevo pedido" vive en Crear (+) de la
+                       barra de abajo, y todo lo que se toca mide 44px. */
+                    .ped-page       { padding: 12px 16px 24px !important; }
+                    .ped-head       { margin-bottom: 12px !important; }
+                    .ped-head-badge { display: none !important; }
+                    .ped-nuevo-btn  { display: none !important; }
+                    .ped-accesos    { display: flex !important; }
+                    .ped-tabs-row button { min-height: 44px; font-size: 14px !important; }
+                    .ped-date-btn, .ped-canal-wrap { height: 44px !important; }
+                    .ped-date-btn   { font-size: 14px !important; }
+                    .ped-canal-wrap button { font-size: 13px !important; }
+                    .ped-date-menu button { min-height: 44px; font-size: 15px !important; }
+                    .ped-search input { height: 44px !important; }
+                    .ped-pag        { padding: 16px 0 !important; }
+                    .ped-pag button { min-height: 44px; }
                 }
+                .ped-accesos { display: none; }
+                .ped-acceso { min-height: 40px; padding: 0 14px; display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0;
+                    border-radius: 9999px; border: 1px solid var(--color-border-strong); background: var(--color-surface);
+                    color: var(--color-text); font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap; }
             `}</style>
 
             {/* Header */}
-            <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap', marginBottom: 20 }}>
+            <div className="ped-head" style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap', marginBottom: 20 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                     <h1 style={{ fontSize: 26, fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--color-text)', margin: 0 }}>Pedidos</h1>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', height: 24, padding: '0 10px', borderRadius: 9999, background: 'var(--color-surface-alt)', color: 'var(--color-muted)', fontSize: 12, fontWeight: 600, fontFamily: '"Geist Mono", monospace' }}>{cargando && !datos ? '…' : total}</span>
+                    <span className="ped-head-badge" style={{ display: 'inline-flex', alignItems: 'center', height: 24, padding: '0 10px', borderRadius: 9999, background: 'var(--color-surface-alt)', color: 'var(--color-muted)', fontSize: 12, fontWeight: 600, fontFamily: '"Geist Mono", monospace' }}>{cargando && !datos ? '…' : total}</span>
                     {sinAtender > 0 && (
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 24, padding: '0 10px', borderRadius: 9999, background: 'var(--color-warning-bg)', color: 'var(--color-warning)', fontSize: 12, fontWeight: 600 }}>{sinAtender} sin atender</span>
+                        <span className="ped-head-badge" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 24, padding: '0 10px', borderRadius: 9999, background: 'var(--color-warning-bg)', color: 'var(--color-warning)', fontSize: 12, fontWeight: 600 }}>{sinAtender} sin atender</span>
                     )}
                 </div>
                 <div style={{ display: 'flex', gap: 8 }}>
@@ -416,10 +436,21 @@ function ListaView({ ir, onToast }: { ir: (v: VistaPedido, id?: string) => void;
                         <span className="ped-header-btn"><Button variant="outline" icon={<Download size={15} />} loading={exportando} onClick={() => void exportarPedidos()}>Exportar</Button></span>
                     )}
                     {puede('orders.manage') && (
-                        <Button variant="primary" icon={<Plus size={16} />} onClick={() => ir('nuevo')}>Nuevo pedido</Button>
+                        <span className="ped-nuevo-btn"><Button variant="primary" icon={<Plus size={16} />} onClick={() => ir('nuevo')}>Nuevo pedido</Button></span>
                     )}
                 </div>
             </div>
+
+            {/* Celular: el menú lateral no existe, así que Historial y Cancelaciones
+                y devoluciones quedan a un toque desde la lista. */}
+            <nav className="ped-accesos" aria-label="Más de pedidos" style={{ gap: 8, marginBottom: 12, overflowX: 'auto' }}>
+                <button type="button" className="ped-acceso" onClick={() => ir('historial')}>
+                    <History size={16} aria-hidden="true" />Historial
+                </button>
+                <button type="button" className="ped-acceso" onClick={() => ir('devoluciones')}>
+                    <RotateCcw size={16} aria-hidden="true" />Cancelaciones y devoluciones
+                </button>
+            </nav>
 
             {/* Filtros */}
             <div style={{ background: 'var(--color-bg)', border: '1px solid var(--color-border)', borderRadius: 12, marginBottom: 16 }}>
@@ -547,7 +578,7 @@ function ListaView({ ir, onToast }: { ir: (v: VistaPedido, id?: string) => void;
             )}
 
             {/* Paginación real */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '16px 4px', flexWrap: 'wrap', gap: 12 }}>
+            <div className="ped-pag" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '16px 4px', flexWrap: 'wrap', gap: 12 }}>
                 <span style={{ fontSize: 13, color: 'var(--color-muted)' }}>
                     Mostrando <strong style={{ color: 'var(--color-text)', fontFamily: '"Geist Mono", monospace' }}>{desde}–{hasta}</strong> de <strong style={{ color: 'var(--color-text)', fontFamily: '"Geist Mono", monospace' }}>{total}</strong>
                 </span>
@@ -604,7 +635,8 @@ export default function PedidoLista() {
         // clienteId también se descarta: es el pasajero de "Nuevo pedido desde
         // el perfil del cliente" y si sobrevive a la navegación interna, TODO
         // "Nuevo pedido" posterior precarga a ese cliente (pedido equivocado).
-        const { vista: _v, id: _i, clienteId: _c, ...rest } = router.query
+        // `modo` (online/presencial de "Nueva venta", hoja de Crear del celular) tampoco.
+        const { vista: _v, id: _i, clienteId: _c, modo: _m, ...rest } = router.query
         const q: Record<string, string | string[] | undefined> = { ...rest }
         if (v !== 'lista') q.vista = v
         if (pid) q.id = pid

@@ -13,7 +13,7 @@
 //   derivada de los números que ya usa la lista, y las tags se fueron.
 
 import { useEffect, useMemo, useState } from 'react'
-import { ChevronRight, Mail, Plus, TrendingUp, Eye, Banknote, ShoppingBag, BarChart3, Clock, MapPin, StickyNote } from 'lucide-react'
+import { ChevronRight, Mail, Plus, TrendingUp, Eye, Banknote, ShoppingBag, BarChart3, Clock, MapPin, StickyNote, Phone } from 'lucide-react'
 import { Card } from '@/design-system/components/Card'
 import { Badge } from '@/design-system/components/Badge'
 import { Button } from '@/design-system/components/Button'
@@ -32,6 +32,21 @@ type TabKey = 'pedidos' | 'notas' | 'info' | 'actividad'
 const ESTADO_UI: Record<ApiOrderStatus, EstadoPedido> = {
     PENDING: 'pendiente', CONFIRMED: 'confirmado', PREPARING: 'preparacion',
     SHIPPED: 'enviado', DELIVERED: 'entregado', COMPLETED: 'entregado', CANCELLED: 'cancelado',
+}
+
+// En el celular el estado del pedido va como texto de color (sin pastilla).
+const ESTADO_TXT: Record<ApiOrderStatus, [string, string]> = {
+    PENDING:   ['Pendiente', 'var(--color-warning)'],
+    CONFIRMED: ['Confirmado', 'var(--color-primary)'],
+    PREPARING: ['En preparación', 'var(--color-primary)'],
+    SHIPPED:   ['Enviado', 'var(--color-primary)'],
+    DELIVERED: ['Entregado', 'var(--color-success)'],
+    COMPLETED: ['Entregado', 'var(--color-success)'],
+    CANCELLED: ['Cancelado', 'var(--color-error)'],
+}
+
+function iniciales(nombre: string): string {
+    return nombre.trim().split(/\s+/).slice(0, 2).map(p => p[0] ?? '').join('').toUpperCase()
 }
 
 // (Los segmentos VIP/recurrente/nuevo/inactivo quedaron fuera de V1 — el
@@ -126,6 +141,7 @@ export default function ClienteDetalle({ id, onVolver, irPedido, irNuevo, irRepo
         // (header + 4 KPIs + tarjetas) en gris mientras llega el dato.
         return (
             <div className="clidet-page" style={pageWrap}>
+                <style>{CSS_DET}</style>
                 {/* Migas */}
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
                     <SkeletonText width={38} height={11} />
@@ -209,28 +225,9 @@ export default function ClienteDetalle({ id, onVolver, irPedido, irNuevo, irRepo
 
     return (
         <div className="clidet-page" style={pageWrap}>
-            <style>{`
-                .clidet-linkbtn:hover  { color: var(--color-primary); }
-                .clidet-iconbtn:hover  { background: var(--color-surface-alt); color: var(--color-text); }
-                .clidet-linkbtn:focus-visible, .clidet-iconbtn:focus-visible, .clidet-tab:focus-visible {
-                    outline: 2px solid var(--color-primary);
-                    outline-offset: 2px;
-                }
-                @media (max-width: 900px) {
-                    .clidet-page  { padding: 16px 14px 48px !important; }
-                    .clidet-kpis  { grid-template-columns: repeat(2,1fr) !important; }
-                    .clidet-cols  { grid-template-columns: minmax(0,1fr) !important; }
-                }
-                @media (max-width: 560px) {
-                    /* La fila de pedidos necesita 419px y a 375px hay 307: se
-                       apila en vez de desbordar. */
-                    .clidet-pedrow {
-                        grid-template-columns: 1fr auto !important;
-                        row-gap: 4px !important;
-                    }
-                }
-            `}</style>
+            <style>{CSS_DET}</style>
 
+            <div className="clidet-compu">
             <Volver a="Clientes" onClick={onVolver} />
 
             {/* Header */}
@@ -365,6 +362,124 @@ export default function ClienteDetalle({ id, onVolver, irPedido, irNuevo, irRepo
                 </div>
             </div>
 
+            </div>
+
+            {/* ── Celular: ficha apilada ── */}
+            <div className="clidet-movil">
+                <div className="cdm-cab">
+                    <span className="cdm-av" aria-hidden="true">{iniciales(nombre)}</span>
+                    <h2 className="cdm-nombre">{nombre}</h2>
+                    <p className="cdm-sub">{c.hasAccount ? 'Con cuenta en la tienda' : 'Creado desde el panel'} · cliente desde el {fechaCorta(c.createdAt)}</p>
+                </div>
+
+                <div className="cdm-acciones">
+                    {c.phone && (
+                        <a href={`tel:${c.phone.replace(/[^\d+]/g, '')}`} className="cdm-accion"><Phone size={20} strokeWidth={1.8} aria-hidden="true" />Llamar</a>
+                    )}
+                    <button type="button" className="cdm-accion" onClick={() => setEmailOpen(true)}><Mail size={20} strokeWidth={1.8} aria-hidden="true" />Email</button>
+                </div>
+
+                <section className="cdm-kpis" aria-label="Números">
+                    <div className="cdm-kpi"><span className="cdm-kl">Total gastado</span><span className="cdm-kv cdm-mono">{fmtMoney(c.totalSpent)}</span></div>
+                    <div className="cdm-kpi"><span className="cdm-kl">Pedidos</span><span className="cdm-kv cdm-mono">{c.orderCount}</span></div>
+                    <div className="cdm-kpi"><span className="cdm-kl">Ticket prom</span><span className="cdm-kv cdm-mono">{fmtMoney(c.avgTicket)}</span></div>
+                    <div className="cdm-kpi"><span className="cdm-kl">Última compra</span><span className="cdm-kv">{relTime(c.lastOrderAt)}</span></div>
+                </section>
+
+                <section className="cdm-grupo">
+                    <h3 className="cdm-gt">Pedidos</h3>
+                    <div className="cdm-lista">
+                        {c.orders.length === 0 ? (
+                            <p className="cdm-vacio">Todavía no tiene pedidos.</p>
+                        ) : c.orders.map(o => {
+                            const [estado, color] = ESTADO_TXT[o.status] ?? [o.status, 'var(--color-muted)']
+                            return (
+                                <button key={o.id} type="button" className="cdm-fila" style={{ minHeight: 76 }} onClick={() => irPedido(o.id)} aria-label={`Ver pedido #${o.orderNumber}`}>
+                                    <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                                        <span style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
+                                            <span className="cdm-mono" style={{ fontSize: 15, fontWeight: 600 }}>#{o.orderNumber}</span>
+                                            <span style={{ fontSize: 13, color: 'var(--color-muted)' }}>{fechaCorta(o.createdAt)}</span>
+                                            <span style={{ fontSize: 13, fontWeight: 500, color }}>{estado}</span>
+                                        </span>
+                                        {o.items && o.items.length > 0 && (
+                                            <span style={{ fontSize: 13, color: 'var(--color-body)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                                {o.items.map(it => `${it.quantity}× ${it.productName}${it.variantLabel ? ` · ${it.variantLabel}` : ''}`).join(' · ')}
+                                            </span>
+                                        )}
+                                    </span>
+                                    <span className="cdm-mono" style={{ flex: 'none', fontSize: 15, fontWeight: 600 }}>{fmtMoney(o.total)}</span>
+                                    <ChevronRight size={18} strokeWidth={1.8} className="cdm-chev" aria-hidden="true" />
+                                </button>
+                            )
+                        })}
+                    </div>
+                </section>
+
+                <section className="cdm-grupo">
+                    <h3 className="cdm-gt">Info</h3>
+                    <div className="cdm-lista">
+                        {filasInfo.slice(1).map(([k, v]) => (
+                            <div key={k} className="cdm-fila cdm-dato">
+                                <span>{k}</span>
+                                <span className={/Email|Teléfono|desde/.test(k) ? 'cdm-mono' : undefined}>{v}</span>
+                            </div>
+                        ))}
+                    </div>
+                </section>
+
+                <section className="cdm-grupo">
+                    <h3 className="cdm-gt">Direcciones</h3>
+                    <div className="cdm-lista">
+                        {c.addresses.length === 0 ? (
+                            <p className="cdm-vacio">Sin direcciones guardadas — se cargan solas cuando el cliente compra online con envío.</p>
+                        ) : c.addresses.map(a => (
+                            <div key={a.id} className="cdm-fila" style={{ alignItems: 'flex-start', padding: '14px 12px 14px 14px' }}>
+                                <MapPin size={20} strokeWidth={1.8} style={{ color: 'var(--color-body)', flex: 'none' }} aria-hidden="true" />
+                                <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
+                                    <span>{a.street}{a.floor ? `, ${a.floor}` : ''}</span>
+                                    <span style={{ fontSize: 13, color: 'var(--color-muted)' }}>
+                                        {a.city}{a.zip ? ` (${a.zip})` : ''}{a.alias ? ` · ${a.alias}` : ''}{a.isDefault ? ' · Predeterminada' : ''}
+                                    </span>
+                                </span>
+                            </div>
+                        ))}
+                    </div>
+                </section>
+
+                <section className="cdm-grupo">
+                    <h3 className="cdm-gt">Actividad</h3>
+                    {actividad.length === 0 ? (
+                        <div className="cdm-lista"><p className="cdm-vacio">Sin actividad todavía.</p></div>
+                    ) : (
+                        <ol style={{ margin: 0, padding: '14px 16px', listStyle: 'none', background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 16, display: 'flex', flexDirection: 'column', gap: 16 }}>
+                            {actividad.map((ev, i) => (
+                                <li key={i} style={{ display: 'flex', gap: 12 }}>
+                                    <span aria-hidden="true" style={{ width: 8, height: 8, marginTop: 6, flex: 'none', borderRadius: '50%', background: ev.color }} />
+                                    <span style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                                        <span style={{ fontSize: 14, color: 'var(--color-text)', overflowWrap: 'anywhere' }}>{ev.texto}</span>
+                                        <span style={{ fontSize: 13, color: 'var(--color-muted)', overflowWrap: 'anywhere' }}>
+                                            {fechaCorta(ev.fecha)}{ev.detalle ? ` · ${ev.detalle}` : ''}
+                                        </span>
+                                    </span>
+                                </li>
+                            ))}
+                        </ol>
+                    )}
+                </section>
+
+                <div className="cdm-lista">
+                    <button type="button" className="cdm-fila" onClick={irReportes}>
+                        <BarChart3 size={20} strokeWidth={1.8} style={{ color: 'var(--color-body)', flex: 'none' }} aria-hidden="true" />
+                        <span style={{ flex: 1 }}>Ver en reportes</span>
+                        <ChevronRight size={18} strokeWidth={1.8} className="cdm-chev" aria-hidden="true" />
+                    </button>
+                </div>
+
+                <div className="cdm-pie">
+                    <button type="button" onClick={irNuevo}><Plus size={20} strokeWidth={2.2} aria-hidden="true" />Nuevo pedido</button>
+                </div>
+            </div>
+
             {/* Email real: reusa el endpoint del envío a clientes */}
             <ModalEmail
                 isOpen={emailOpen}
@@ -378,6 +493,66 @@ export default function ClienteDetalle({ id, onVolver, irPedido, irNuevo, irRepo
         </div>
     )
 }
+
+const CSS_DET = `
+                .clidet-linkbtn:hover  { color: var(--color-primary); }
+                .clidet-iconbtn:hover  { background: var(--color-surface-alt); color: var(--color-text); }
+                .clidet-linkbtn:focus-visible, .clidet-iconbtn:focus-visible, .clidet-tab:focus-visible {
+                    outline: 2px solid var(--color-primary);
+                    outline-offset: 2px;
+                }
+                @media (max-width: 900px) {
+                    .clidet-page  { padding: 16px 14px 48px !important; }
+                    .clidet-kpis  { grid-template-columns: repeat(2,1fr) !important; }
+                    .clidet-cols  { grid-template-columns: minmax(0,1fr) !important; }
+                }
+                .clidet-movil { display: none; }
+                @media (max-width: 768px) {
+                    /* En el celular: todo apilado, como una ficha de contacto,
+                       con "Nuevo pedido" pegado abajo. El título y la flecha de
+                       volver ya están en el encabezado del celular. */
+                    .clidet-page  { padding: 20px 16px 0 !important; }
+                    .clidet-compu { display: none; }
+                    .clidet-movil { display: flex; flex-direction: column; gap: 20px; }
+                }
+                .cdm-cab   { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; }
+                .cdm-av    { width: 64px; height: 64px; margin-bottom: 8px; border-radius: 50%; background: var(--color-surface-alt); border: 1px solid var(--color-border-strong); color: var(--color-body); display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 600; }
+                .cdm-nombre { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.01em; color: var(--color-text); overflow-wrap: anywhere; }
+                .cdm-sub   { margin: 0; font-size: 13px; color: var(--color-muted); }
+                .cdm-acciones { display: flex; gap: 10px; }
+                .cdm-acciones > * { flex: 1 1 0; min-width: 0; }
+                .cdm-accion { min-height: 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; border-radius: 14px; background: var(--color-surface); border: 1px solid var(--color-border); color: var(--color-text); font-family: inherit; font-size: 13px; font-weight: 500; text-decoration: none; cursor: pointer; }
+                .cdm-accion svg { color: var(--color-body); }
+                .cdm-kpis  { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+                .cdm-kpi   { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+                .cdm-kl    { font-size: 13px; color: var(--color-muted); }
+                .cdm-kv    { font-size: 19px; font-weight: 600; color: var(--color-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+                .cdm-mono  { font-family: "Geist Mono", monospace; font-variant-numeric: tabular-nums; }
+                .cdm-grupo { display: flex; flex-direction: column; gap: 8px; }
+                .cdm-gt    { margin: 0 0 0 4px; font-size: 13px; font-weight: 600; color: var(--color-muted); }
+                .cdm-lista { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 16px; overflow: hidden; display: flex; flex-direction: column; }
+                .cdm-fila  { min-height: 52px; padding: 0 12px 0 14px; display: flex; align-items: center; gap: 12px; border: 0; border-top: 1px solid var(--color-border); background: transparent; color: var(--color-text); font-family: inherit; font-size: 15px; text-align: left; width: 100%; box-sizing: border-box; }
+                .cdm-fila:first-child { border-top: 0; }
+                button.cdm-fila { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+                button.cdm-fila:active { background: var(--color-surface-alt); }
+                .cdm-fila:focus-visible, .cdm-accion:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
+                .cdm-dato  { justify-content: space-between; }
+                .cdm-dato > span:first-child { color: var(--color-muted); font-size: 14px; flex: none; }
+                .cdm-dato > span:last-child { font-size: 14px; text-align: right; min-width: 0; overflow-wrap: anywhere; }
+                .cdm-chev  { flex: none; color: var(--color-muted); }
+                .cdm-vacio { margin: 0; padding: 14px 16px; font-size: 14px; color: var(--color-muted); line-height: 1.5; }
+                .cdm-pie   { position: sticky; bottom: 0; margin: 4px -16px 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); background: var(--color-bg); border-top: 1px solid var(--color-border); }
+                .cdm-pie button { width: 100%; min-height: 52px; border: 0; border-radius: 12px; background: var(--color-primary); color: var(--color-on-primary); font-family: inherit; font-size: 16px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; }
+                .cdm-pie button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+                @media (max-width: 560px) {
+                    /* La fila de pedidos necesita 419px y a 375px hay 307: se
+                       apila en vez de desbordar. */
+                    .clidet-pedrow {
+                        grid-template-columns: 1fr auto !important;
+                        row-gap: 4px !important;
+                    }
+                }
+            `
 
 const pageWrap: React.CSSProperties = { padding: '24px 32px 64px', maxWidth: 1280, width: '100%', margin: '0 auto', boxSizing: 'border-box' }
 const iconBtn: React.CSSProperties = { width: 44, height: 44, borderRadius: 6, border: 'none', background: 'transparent', color: 'var(--color-muted)', cursor: 'pointer', display: 'grid', placeItems: 'center', transition: 'background 150ms ease, color 150ms ease' }

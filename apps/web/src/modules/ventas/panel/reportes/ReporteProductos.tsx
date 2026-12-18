@@ -7,7 +7,7 @@ import { Card } from '@/design-system/components/Card'
 import { Button } from '@/design-system/components/Button'
 import { SkeletonKpis, SkeletonFilas } from '@/design-system/components/Skeleton'
 import { StatCard } from '../_shared/StatCard'
-import type { VistaReporte } from './components/ReporteTabs'
+import { ReporteTabs, type VistaReporte } from './components/ReporteTabs'
 import { ProductoThumb } from '../pedidos/components/ProductoThumb'
 import { fmtMoney } from '@/lib/utils'
 import { panelGetProductsReport, ApiError, type ApiProductsReport } from '@/lib/api'
@@ -22,7 +22,7 @@ function Mini({ url, id, size = 36 }: { url: string | null; id: string; size?: n
     return <ProductoThumb hue={hue} size={size} />
 }
 
-export default function ReporteProductos({ ir: _ir }: { ir: (v: VistaReporte) => void }) {
+export default function ReporteProductos({ ir }: { ir: (v: VistaReporte) => void }) {
     const [sinMov, setSinMov] = useState(false)
     const [critico, setCritico] = useState(true)
     const [data, setData] = useState<ApiProductsReport | null>(null)
@@ -60,6 +60,15 @@ export default function ReporteProductos({ ir: _ir }: { ir: (v: VistaReporte) =>
         <div className="rp-page panel-page">
             <style>{`
                 @media (max-width: 768px) {
+                    .rp-page { padding: 12px 16px 24px !important; }
+                    /* "Reportes" ya está en el encabezado del celular: queda el período. */
+                    .rp-head h1 { display: none; }
+                    .rp-head .rp-periodo { margin-top: 0 !important; font-size: 15px !important; color: var(--color-text) !important; }
+                    .rp-head { margin-bottom: 16px !important; }
+                    /* Estados como texto de color, sin pastilla. */
+                    .rp-pill { background: transparent !important; padding: 0 !important; height: auto !important; font-size: 13px !important; }
+                    .rp-acordeon { min-height: 52px; padding: 14px 16px !important; }
+                    .rp-lista-int { padding: 0 16px 12px !important; }
                     /* Tres KPIs en fila daban tarjetas de ~100px: "Electronica"
                        a 26px se salia por el borde derecho de la card. Con seis
                        caen en tres filas parejas de dos. */
@@ -68,10 +77,12 @@ export default function ReporteProductos({ ir: _ir }: { ir: (v: VistaReporte) =>
                 }
             `}</style>
 
-            <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap', marginBottom: 20 }}>
+            <ReporteTabs activo="productos" ir={ir} soloCelular />
+
+            <div className="rp-head" style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap', marginBottom: 20 }}>
                 <div>
                     <h1 style={{ fontSize: 26, fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--color-text)', margin: 0 }}>Reporte de productos</h1>
-                    {data && <div style={{ fontSize: 12.5, color: 'var(--color-muted)', marginTop: 4 }}>Últimos {data.periodoDias} días</div>}
+                    {data && <div className="rp-periodo" style={{ fontSize: 12.5, color: 'var(--color-muted)', marginTop: 4 }}>Últimos {data.periodoDias} días</div>}
                 </div>
             </div>
 
@@ -195,7 +206,7 @@ export default function ReporteProductos({ ir: _ir }: { ir: (v: VistaReporte) =>
 
             {/* Stock crítico */}
             <Card padding="md" style={{ padding: 0, marginBottom: 16 }}>
-                <button className="ds-hover" onClick={() => setCritico(s => !s)} style={acordeon}>
+                <button className="ds-hover rp-acordeon" onClick={() => setCritico(s => !s)} style={acordeon}>
                     <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--color-text)', display: 'inline-flex', alignItems: 'center', gap: 8 }}>
                         <AlertTriangle size={15} style={{ color: 'var(--color-warning)' }} />
                         Stock crítico ({data?.stockCritico.length ?? 0})
@@ -203,7 +214,7 @@ export default function ReporteProductos({ ir: _ir }: { ir: (v: VistaReporte) =>
                     <ChevronDown size={16} style={{ color: 'var(--color-muted)', transform: critico ? 'rotate(180deg)' : 'none', transition: 'transform 200ms' }} />
                 </button>
                 {critico && (
-                    <div style={{ padding: '0 20px 16px' }}>
+                    <div className="rp-lista-int" style={{ padding: '0 20px 16px' }}>
                         {!data?.stockCritico.length ? (
                             <div style={{ fontSize: 13, color: 'var(--color-muted)', padding: '8px 0' }}>Ningún producto por debajo de su stock mínimo.</div>
                         ) : data.stockCritico.map(s => (
@@ -213,7 +224,7 @@ export default function ReporteProductos({ ir: _ir }: { ir: (v: VistaReporte) =>
                                     <span style={{ fontSize: 13, color: 'var(--color-body)' }}>{s.productName}</span>
                                     {s.variantLabel && <span style={{ fontSize: 12, color: 'var(--color-muted)' }}> · {s.variantLabel}</span>}
                                 </div>
-                                <span style={{ display: 'inline-flex', alignItems: 'center', height: 22, padding: '0 10px', borderRadius: 9999, background: s.cantidad === 0 ? 'var(--color-error-bg)' : 'var(--color-warning-bg)', color: s.cantidad === 0 ? 'var(--color-error)' : 'var(--color-warning)', fontSize: 11, fontWeight: 600, fontFamily: '"Geist Mono", monospace' }}>
+                                <span className="rp-pill" style={{ display: 'inline-flex', alignItems: 'center', height: 22, padding: '0 10px', borderRadius: 9999, background: s.cantidad === 0 ? 'var(--color-error-bg)' : 'var(--color-warning-bg)', color: s.cantidad === 0 ? 'var(--color-error)' : 'var(--color-warning)', fontSize: 11, fontWeight: 600, fontFamily: '"Geist Mono", monospace' }}>
                                     {s.cantidad} / mín. {s.stockMin}
                                 </span>
                             </div>
@@ -224,12 +235,12 @@ export default function ReporteProductos({ ir: _ir }: { ir: (v: VistaReporte) =>
 
             {/* Sin rotación */}
             <Card padding="md" style={{ padding: 0, marginBottom: 16 }}>
-                <button className="ds-hover" onClick={() => setSinMov(s => !s)} style={acordeon}>
+                <button className="ds-hover rp-acordeon" onClick={() => setSinMov(s => !s)} style={acordeon}>
                     <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--color-text)' }}>Sin movimiento ({data?.sinRotacion.length ?? 0})</span>
                     <ChevronDown size={16} style={{ color: 'var(--color-muted)', transform: sinMov ? 'rotate(180deg)' : 'none', transition: 'transform 200ms' }} />
                 </button>
                 {sinMov && (
-                    <div style={{ padding: '0 20px 16px' }}>
+                    <div className="rp-lista-int" style={{ padding: '0 20px 16px' }}>
                         {!data?.sinRotacion.length ? (
                             <div style={{ fontSize: 13, color: 'var(--color-muted)', padding: '8px 0' }}>Todos los productos con stock tuvieron ventas.</div>
                         ) : data.sinRotacion.map(p => (
@@ -239,7 +250,7 @@ export default function ReporteProductos({ ir: _ir }: { ir: (v: VistaReporte) =>
                                     <div style={{ fontSize: 13, color: 'var(--color-body)' }}>{p.name}</div>
                                     <div style={{ fontSize: 11, color: 'var(--color-muted)' }}>{p.categoryName ?? 'Sin categoría'}</div>
                                 </div>
-                                <span style={{ display: 'inline-flex', alignItems: 'center', height: 22, padding: '0 10px', borderRadius: 9999, background: 'var(--color-warning-bg)', color: 'var(--color-warning)', fontSize: 11, fontWeight: 600, fontFamily: '"Geist Mono", monospace' }}>
+                                <span className="rp-pill" style={{ display: 'inline-flex', alignItems: 'center', height: 22, padding: '0 10px', borderRadius: 9999, background: 'var(--color-warning-bg)', color: 'var(--color-warning)', fontSize: 11, fontWeight: 600, fontFamily: '"Geist Mono", monospace' }}>
                                     {p.stock} en stock
                                 </span>
                             </div>

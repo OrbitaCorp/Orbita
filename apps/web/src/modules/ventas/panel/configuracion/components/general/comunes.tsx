@@ -1,10 +1,11 @@
 // Piezas que comparten todas las tarjetas de la configuración del negocio.
+import { Toggle } from '../ConfigControls'
 
 export const pageWrap: React.CSSProperties = { padding: '24px 32px 64px', maxWidth: 1280, width: '100%', margin: '0 auto', boxSizing: 'border-box' }
 export const h1Style: React.CSSProperties = { fontSize: 26, fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--color-text)', margin: '0 0 20px' }
 
 export function SectionTitle({ children }: { children: React.ReactNode }) {
-    return <div style={{ fontSize: 15, fontWeight: 600, color: 'var(--color-text)', marginBottom: 16 }}>{children}</div>
+    return <div className="cfg-sec-titulo" style={{ fontSize: 15, fontWeight: 600, color: 'var(--color-text)', marginBottom: 16 }}>{children}</div>
 }
 
 // Cartelito rojo que aparece abajo del botón cuando un guardado falla.
@@ -26,4 +27,11 @@ export function DirtyHint({ show }: { show: boolean }) {
             Tenés cambios sin guardar
         </div>
     )
+}
+
+// El interruptor de siempre (ConfigControls.tsx, que usan también otras
+// pantallas) envuelto en `cfg-sw`: en el celular se agranda un poco y suma un
+// área de toque de 44 px (ver estilosMovil.ts). En la compu no cambia nada.
+export function ToggleCfg(props: React.ComponentProps<typeof Toggle>) {
+    return <span className="cfg-sw" style={{ display: 'inline-flex', flexShrink: 0 }}><Toggle {...props} /></span>
 }

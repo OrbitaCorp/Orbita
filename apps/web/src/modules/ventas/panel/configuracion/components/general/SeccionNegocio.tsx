@@ -81,7 +81,7 @@ export function SeccionNegocio({ cfg, onToast }: { cfg: ConfigGeneralState; onTo
     }
 
     return (
-        <Card style={{ display: 'flex', flexDirection: 'column' }}>
+        <Card className="cfg-tarjeta" style={{ display: 'flex', flexDirection: 'column' }}>
             <SectionTitle>Información del negocio</SectionTitle>
             {/* "Nombre del negocio" NO es opcional: es obligatorio desde el alta
                 (register-business.dto.ts, @IsNotEmpty) y este campo siempre llega
@@ -101,6 +101,7 @@ export function SeccionNegocio({ cfg, onToast }: { cfg: ConfigGeneralState; onTo
                             value={negocio.pickupAddress}
                             onChange={e => setNegocio(p => ({ ...p, pickupAddress: e.target.value }))}
                             onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); buscarDireccion() } }}
+                            className="cfg-dir-input"
                             placeholder="Ej: Av. Corrientes 1234, CABA"
                             style={{ flex: 1, border: 'none', outline: 'none', background: 'transparent', padding: '8px 0', fontSize: 13, color: 'var(--color-text)', fontFamily: 'inherit' }}
                         />
@@ -138,7 +139,7 @@ export function SeccionNegocio({ cfg, onToast }: { cfg: ConfigGeneralState; onTo
                     Tenés Retiro en local activado pero sin dirección cargada — el storefront le avisa al cliente que se la vas a pasar por WhatsApp.
                 </div>
             )}
-            <div style={{ marginTop: 'auto', paddingTop: 14 }}>
+            <div className="cfg-guardar" style={{ marginTop: 'auto', paddingTop: 14 }}>
                 <DirtyHint show={cambiado('negocio', negocio)} />
                 <Button variant="primary" loading={guardando === 'negocio'} disabled={!cambiado('negocio', negocio)} onClick={guardarNegocio}>Guardar cambios</Button>
                 <ErrorInline msg={errores.negocio} />

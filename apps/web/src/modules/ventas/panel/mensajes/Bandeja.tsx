@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/router'
+import { ChevronRight, MessageSquareText } from 'lucide-react'
 import type { VistaMensaje } from './components/MsgTabs'
 import { BandejaLista } from './components/BandejaLista'
 import { ChatPanel } from './components/ChatPanel'
@@ -62,9 +63,10 @@ function aConversacion(c: ConversationRow): Conversacion {
 function BandejaSkeleton() {
   const panelH = 'calc(100dvh - 138px)'
   return (
-    <div style={{ display: 'flex', height: panelH, minHeight: 480, border: '1px solid var(--color-border)', borderRadius: 12, overflow: 'hidden', background: 'var(--color-bg)' }}>
+    <div className="msg-sk" style={{ display: 'flex', height: panelH, minHeight: 480, border: '1px solid var(--color-border)', borderRadius: 12, overflow: 'hidden', background: 'var(--color-bg)' }}>
+      <style>{`@media (max-width: 768px) { .msg-sk { height: auto !important; min-height: 0 !important; } .msg-sk-lista { width: 100% !important; border-right: 0 !important; } .msg-sk-chat { display: none !important; } }`}</style>
       {/* Lista skeleton */}
-      <div style={{ width: 296, flexShrink: 0, borderRight: '1px solid var(--color-border)', padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <div className="msg-sk-lista" style={{ width: 296, flexShrink: 0, borderRight: '1px solid var(--color-border)', padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 10 }}>
         {/* Título */}
         <div style={{ ...SK, height: 14, width: 90 }} />
         {/* Buscador */}
@@ -85,7 +87,7 @@ function BandejaSkeleton() {
         ))}
       </div>
       {/* Chat panel skeleton */}
-      <div style={{ flex: 1, background: 'var(--color-surface)', display: 'flex', flexDirection: 'column' }}>
+      <div className="msg-sk-chat" style={{ flex: 1, background: 'var(--color-surface)', display: 'flex', flexDirection: 'column' }}>
         {/* Header */}
         <div style={{ height: 57, borderBottom: '1px solid var(--color-border)', padding: '0 20px', display: 'flex', alignItems: 'center', gap: 12 }}>
           <div style={{ ...SK, width: 36, height: 36, borderRadius: '50%' }} />
@@ -210,7 +212,8 @@ function BandejaMensajes({ canalPedido, conConversacion, onCanal, convId, onAbri
     }
   }
 
-  const selector = <SelectorDeCanal canal={canal} onCanal={onCanal} sinLeer={sinLeer} whatsapp={whatsapp} />
+  // En el celular, con un chat abierto, el selector no se ve (el chat ocupa toda la pantalla).
+  const selector = <div className="msg-sel-caja"><SelectorDeCanal canal={canal} onCanal={onCanal} sinLeer={sinLeer} whatsapp={whatsapp} /></div>
 
   // ── WhatsApp: el chat con el aspecto de WhatsApp Web, o cómo conectar la cuenta ──
   if (canal === 'whatsapp') {
@@ -271,6 +274,16 @@ function BandejaMensajes({ canalPedido, conConversacion, onCanal, convId, onAbri
           .msg-list { width: 100% !important; }
           .msg-split.has-conv .msg-list { display: none !important; }
           .msg-split:not(.has-conv) .msg-chat { display: none !important; }
+          /* Lista: sin caja ni alto fijo, la página entera scrollea. */
+          .msg-split { height: auto !important; min-height: 0 !important; border: 0 !important; border-radius: 0 !important; background: transparent !important; overflow: visible !important; }
+          /* Chat abierto: ocupa toda la pantalla debajo del encabezado, como en
+             WhatsApp, con el cuadro de texto pegado abajo. */
+          .msg-split.has-conv {
+            position: fixed; z-index: 30; left: 0; right: 0; bottom: 0;
+            top: calc(56px + env(safe-area-inset-top, 0px));
+            height: auto !important; overflow: hidden !important; background: var(--color-bg) !important;
+          }
+          .msg-split.has-conv .msg-chat { height: 100%; }
         }
       `}</style>
       <div className={`msg-split ${activaCV ? 'has-conv' : ''}`} style={{ display: 'flex', height: 'calc(100dvh - 270px)', minHeight: 480, border: '1px solid var(--color-border)', borderRadius: 12, overflow: 'hidden', background: 'var(--color-bg)' }}>
@@ -349,16 +362,38 @@ export function MensajesHub() {
   }
 
   const esPlantillas = vista === 'plantillas'
+  const irInstagram = () => {
+    router.push({
+      pathname: adminPath(negocioId, moduloPadre, 'difusion'),
+      query: { vista: 'mensajes' },
+    })
+  }
 
   return (
-    <div className="msg-hub" style={{ padding: '24px 32px', maxWidth: 1280, width: '100%', margin: '0 auto', boxSizing: 'border-box' }}>
-      <style>{`@media (max-width: 768px) { .msg-hub { padding: 16px !important; } }`}</style>
+    <div className={`msg-hub${convId && !esPlantillas ? ' msg-hub-conv' : ''}`} style={{ padding: '24px 32px', maxWidth: 1280, width: '100%', margin: '0 auto', boxSizing: 'border-box' }}>
+      <style>{CSS_HUB}</style>
       {esPlantillas
         ? <PlantillasInline onToast={setToast} />
         : <BandejaMensajes canalPedido={canalPedido} conConversacion={!!convId} onCanal={cambiarCanal} convId={convId} onAbrir={abrirConv} onCerrar={cerrarConv} ir={ir} onToast={setToast} onPerfil={irPerfil} onPedido={irPedido} />
       }
+      {/* Celular: lo que en la compu está en el menú lateral, al pie de la bandeja. */}
+      {!esPlantillas && !convId && (
+        <nav className="msg-extra" aria-label="Más de Mensajes">
+          <div className="msg-extra-lista">
+            <button type="button" className="msg-extra-fila" onClick={() => ir('plantillas')}>
+              <MessageSquareText size={20} strokeWidth={1.8} aria-hidden="true" />
+              <span className="msg-extra-txt">Plantillas<span>Respuestas listas para el chat</span></span>
+              <ChevronRight size={18} strokeWidth={1.8} className="msg-extra-chev" aria-hidden="true" />
+            </button>
+          </div>
+          <button type="button" className="msg-extra-ig" onClick={irInstagram}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect width="20" height="20" x="2" y="2" rx="5" /><circle cx="12" cy="12" r="4" /><path d="M17.5 6.5h.01" /></svg>
+            <span>Los de Instagram se atienden en <strong>Difusión</strong></span>
+          </button>
+        </nav>
+      )}
       {toast && (
-        <div style={{ position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)', zIndex: 9000, background: 'var(--color-text)', color: 'var(--color-bg)', padding: '10px 18px', borderRadius: 8, fontSize: 13, fontWeight: 500, boxShadow: '0 4px 16px rgba(0,0,0,.2)', whiteSpace: 'nowrap' }}>
+        <div className="msg-toast" style={{ position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)', zIndex: 9000, background: 'var(--color-text)', color: 'var(--color-bg)', padding: '10px 18px', borderRadius: 8, fontSize: 13, fontWeight: 500, boxShadow: '0 4px 16px rgba(0,0,0,.2)', whiteSpace: 'nowrap' }}>
           {toast}
         </div>
       )}
@@ -367,5 +402,25 @@ export function MensajesHub() {
 }
 
 import { PlantillasMensajes as PlantillasInline } from './Plantillas'
+
+const CSS_HUB = `
+.msg-extra { display: none; }
+@media (max-width: 768px) {
+  .msg-hub { padding: 12px 16px 24px !important; }
+  .msg-hub-conv .msg-sel-caja { display: none; }
+  .msg-extra { display: flex; flex-direction: column; gap: 4px; margin-top: 16px; }
+  .msg-toast { bottom: calc(88px + env(safe-area-inset-bottom, 0px)) !important; max-width: calc(100% - 32px); white-space: normal !important; text-align: center; }
+  .msg-hub-conv .msg-toast { bottom: calc(84px + env(safe-area-inset-bottom, 0px)) !important; }
+}
+.msg-extra-lista { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 16px; overflow: hidden; }
+.msg-extra-fila { width: 100%; min-height: 64px; padding: 10px 12px 10px 14px; display: flex; align-items: center; gap: 14px; border: 0; background: transparent; color: var(--color-body); font-family: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.msg-extra-fila:active { background: var(--color-surface-alt); }
+.msg-extra-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 15px; font-weight: 500; color: var(--color-text); }
+.msg-extra-txt span { font-size: 13px; font-weight: 400; color: var(--color-muted); }
+.msg-extra-chev { flex: none; color: var(--color-muted); }
+.msg-extra-ig { min-height: 44px; display: flex; align-items: center; justify-content: center; gap: 8px; border: 0; background: transparent; color: var(--color-body); font-family: inherit; font-size: 14px; cursor: pointer; }
+.msg-extra-ig strong { color: var(--color-primary); font-weight: 600; }
+.msg-extra-fila:focus-visible, .msg-extra-ig:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
+`
 
 export default MensajesHub

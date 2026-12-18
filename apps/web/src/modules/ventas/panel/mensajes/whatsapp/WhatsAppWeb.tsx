@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { Archive, ArrowLeft, EllipsisVertical, FileText, ImagePlus, Search, SendHorizontal, Smile, Sparkles, X } from 'lucide-react'
+import { Archive, ArrowLeft, ChevronRight, EllipsisVertical, FileText, ImagePlus, Search, SendHorizontal, Smile, Sparkles, X } from 'lucide-react'
 import {
   ApiError, getConversationMessages, getWhatsappBot, sendConversationImage, sendConversationMessage, setConversationBot,
   type ChatMessage, type ConversationRow, type WhatsappBotEstado, type WhatsappEstado,
@@ -122,6 +122,16 @@ export function WhatsAppWeb({ charlas, estado, convId, plantillas, onAbrir, onCe
           )}
         </div>
 
+        {/* Celular: Orbi en WhatsApp como una fila arriba de los chats (en la compu está en el menú de los tres puntitos). */}
+        {bot && (
+          <button type="button" className="wa-movil-fila" onClick={() => { setVerOrbi(true); onCerrar() }}>
+            <Sparkles size={20} aria-hidden />
+            <span className="wa-movil-fila-txt">Orbi en WhatsApp<span>Contesta tus chats por vos</span></span>
+            <span className={bot.enabled ? 'wa-movil-on' : 'wa-movil-off'}>{bot.enabled ? 'Encendido' : 'Apagado'}</span>
+            <ChevronRight size={18} aria-hidden className="wa-movil-chev" />
+          </button>
+        )}
+
         <ul className="wa-chats">
           {charlas.length === 0 && (
             <li className="wa-vacio">Todavía no te escribió nadie por WhatsApp. Cuando un cliente te mande un mensaje, el chat aparece acá.</li>
@@ -134,7 +144,7 @@ export function WhatsAppWeb({ charlas, estado, convId, plantillas, onAbrir, onCe
             const entrega = m ? estadoDeEntrega(m) : null
             return (
               <li key={c.id}>
-                <button type="button" className={`wa-fila${c.id === convId ? ' wa-fila-activa' : ''}`} onClick={() => { setVerOrbi(false); onAbrir(c.id) }} aria-current={c.id === convId}>
+                <button type="button" className={`wa-fila${c.id === convId ? ' wa-fila-activa' : ''}${c.isUnread ? ' wa-fila-nueva' : ''}`} onClick={() => { setVerOrbi(false); onAbrir(c.id) }} aria-current={c.id === convId}>
                   <Avatar nombre={c.customerName} foto={c.customerAvatar} />
                   <span className="wa-fila-cuerpo">
                     <span className="wa-fila-arriba">
@@ -156,6 +166,9 @@ export function WhatsAppWeb({ charlas, estado, convId, plantillas, onAbrir, onCe
             )
           })}
         </ul>
+
+        {/* Celular: la cuenta conectada se administra desde acá (en la compu, desde los tres puntitos). */}
+        <button type="button" className="wa-movil-admin" onClick={onAdministrar}>Administrar la cuenta conectada</button>
       </aside>
 
       <section className="wa-chat" aria-label="Chat">
@@ -455,7 +468,7 @@ function Chat({ charla, plantillas, onVolver, onArchivar, onPerfil, onToast, onE
             )}
           </div>
         )}
-        <button type="button" className={`wa-icono${panel === 'emojis' ? ' wa-icono-activo' : ''}`} disabled={!puedeResponder} aria-label="Emojis" aria-expanded={panel === 'emojis'} onClick={() => setPanel((p) => (p === 'emojis' ? null : 'emojis'))}>
+        <button type="button" className={`wa-icono wa-emoji-btn${panel === 'emojis' ? ' wa-icono-activo' : ''}`} disabled={!puedeResponder} aria-label="Emojis" aria-expanded={panel === 'emojis'} onClick={() => setPanel((p) => (p === 'emojis' ? null : 'emojis'))}>
           <Smile size={24} />
         </button>
         <button type="button" className={`wa-icono${panel === 'plantillas' ? ' wa-icono-activo' : ''}`} disabled={!puedeResponder} aria-label="Respuestas rápidas" aria-expanded={panel === 'plantillas'} onClick={() => setPanel((p) => (p === 'plantillas' ? null : 'plantillas'))}>
@@ -707,6 +720,107 @@ const CSS = `
   .wa-emojis { grid-template-columns: repeat(auto-fill, minmax(36px, 1fr)); width: calc(100vw - 32px); max-width: 320px; }
   .wa-foto-previa { padding: 8px 10px; }
   .wa-panel-plantillas { width: calc(100vw - 48px); }
+}
+
+/* ── Celular como app (≤768 px): con los colores del panel, no los de WhatsApp ──
+   Lista de chats en una tarjeta, buscador y chips grandes; el chat abierto ocupa
+   toda la pantalla debajo del encabezado, con el cuadro de texto pegado abajo.
+   La flecha de volver ya está en el encabezado del celular. */
+.wa-movil-fila, .wa-movil-admin { display: none; }
+@media (max-width: 768px) {
+  .wa-raiz, .dark .wa-raiz {
+    --wa-panel: var(--color-bg); --wa-cabecera: var(--color-bg); --wa-borde: var(--color-border); --wa-chat: var(--color-bg); --wa-patron: none;
+    --wa-entrante: var(--color-surface-alt); --wa-saliente: var(--color-primary-bg); --wa-texto: var(--color-text); --wa-texto-2: var(--color-muted);
+    --wa-verde: var(--color-primary); --wa-visto: var(--color-primary); --wa-hover: var(--color-surface-alt); --wa-seleccion: var(--color-surface-alt);
+    --wa-pildora: var(--color-surface); --wa-pildora-texto: var(--color-body); --wa-aviso: transparent; --wa-aviso-texto: var(--color-muted);
+    --wa-entrada: var(--color-surface-alt); --wa-icono: var(--color-body); --wa-error: var(--color-error); --wa-sombra: none;
+    font-family: inherit;
+  }
+  .wa-raiz *:focus-visible { outline-color: var(--color-primary); }
+
+  /* Lista */
+  .wa-raiz { height: auto; min-height: 0; border: 0; border-radius: 0; background: transparent; overflow: visible; }
+  .wa-lista { min-width: 0; background: transparent; }
+  .wa-lista > .wa-cabecera { display: none; }
+  .wa-buscar-caja { padding: 0 0 10px; background: transparent; }
+  .wa-buscar { height: 48px; gap: 10px; padding: 0 14px; border-radius: 12px; background: var(--color-surface); border: 1px solid var(--color-border-strong); }
+  .wa-buscar svg { width: 20px; height: 20px; flex-shrink: 0; color: var(--color-muted); }
+  .wa-buscar input { font-size: 16px; }
+  .wa-buscar button { width: 44px; height: 44px; margin-right: -12px; justify-content: center; align-items: center; }
+  .wa-filtros { gap: 8px; margin: 0 -16px 12px; padding: 0 16px 4px; scrollbar-width: none; }
+  .wa-filtros::-webkit-scrollbar { display: none; }
+  .wa-filtros button, .wa-filtros button:hover { height: 36px; padding: 0 14px; border: 1px solid var(--color-border-strong); border-radius: 999px; background: transparent; font-size: 14px; font-weight: 500; color: var(--color-body); }
+  .wa-filtros .wa-filtro-activo, .dark .wa-filtros .wa-filtro-activo { background: var(--color-text); border-color: var(--color-text); color: var(--color-bg); font-weight: 600; }
+  .wa-chats { flex: none; overflow: hidden; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 16px; }
+  .wa-chats li + li { border-top: 1px solid var(--color-border); }
+  .wa-fila { height: auto; min-height: 72px; gap: 12px; padding: 10px 12px 10px 14px; -webkit-tap-highlight-color: transparent; }
+  .wa-fila:hover { background: transparent; }
+  .wa-fila:active { background: var(--color-surface-alt); }
+  .wa-fila .wa-avatar { width: 44px; height: 44px; font-size: 15px; font-weight: 600; }
+  span.wa-avatar { background: var(--color-surface-alt) !important; color: var(--color-body); border: 1px solid var(--color-border-strong); box-sizing: border-box; }
+  .wa-fila-cuerpo { height: auto; gap: 4px; border-bottom: 0; }
+  .wa-fila-nombre { font-size: 15px; font-weight: 500; }
+  .wa-fila-nueva .wa-fila-nombre { font-weight: 700; }
+  .wa-fila-hora { font-family: "Geist Mono", monospace; }
+  .wa-fila-hora-nueva { color: var(--color-primary); }
+  .wa-fila-preview { font-size: 13px; }
+  .wa-fila-nueva .wa-fila-preview { color: var(--color-body); }
+  .wa-punto { width: 10px; height: 10px; background: var(--color-primary); }
+  .wa-marca, .wa-marca-atencion, .dark .wa-marca-atencion { padding: 0; border-radius: 0; background: transparent; font-size: 12px; }
+  .wa-marca { color: var(--color-body); }
+  .wa-marca-atencion, .dark .wa-marca-atencion { color: var(--color-warning); }
+  .wa-vacio { font-size: 14px; }
+  .wa-movil-fila { width: 100%; min-height: 64px; margin-bottom: 12px; padding: 10px 12px 10px 14px; display: flex; align-items: center; gap: 12px; border: 1px solid var(--color-border); border-radius: 16px; background: var(--color-surface); color: var(--color-body); cursor: pointer; text-align: left; -webkit-tap-highlight-color: transparent; }
+  .wa-movil-fila:active { background: var(--color-surface-alt); }
+  .wa-movil-fila-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 15px; font-weight: 500; color: var(--color-text); }
+  .wa-movil-fila-txt span { font-size: 13px; font-weight: 400; color: var(--color-muted); }
+  .wa-movil-on, .wa-movil-off { flex-shrink: 0; font-size: 13px; font-weight: 500; }
+  .wa-movil-on { color: var(--color-success); }
+  .wa-movil-off { color: var(--color-muted); }
+  .wa-movil-chev { flex-shrink: 0; color: var(--color-muted); }
+  .wa-movil-admin { display: block; width: 100%; min-height: 44px; margin-top: 8px; border: 0; background: transparent; cursor: pointer; font-size: 14px; color: var(--color-body); }
+
+  /* Chat abierto (o Orbi en WhatsApp): pantalla completa debajo del encabezado. */
+  .wa-raiz.wa-con-chat { position: fixed; z-index: 30; left: 0; right: 0; bottom: 0; top: calc(56px + env(safe-area-inset-top, 0px)); height: auto; min-height: 0; overflow: hidden; background: var(--color-bg); }
+  .wa-volver { display: none; }
+  .wa-cabecera-chat { height: 64px; gap: 4px; padding: 0 4px 0 12px; border-bottom: 1px solid var(--color-border); background: var(--color-surface); }
+  .wa-chat-persona { gap: 10px; padding: 0; min-height: 48px; }
+  .wa-cabecera-chat .wa-avatar { width: 40px; height: 40px; font-size: 15px; font-weight: 600; }
+  .wa-cabecera-chat .wa-cuenta-titulo { font-size: 16px; font-weight: 600; }
+  .wa-cabecera-chat .wa-cuenta-sub { font-size: 12px; }
+  .wa-cabecera-chat .wa-icono { width: 44px; height: 44px; border-radius: 12px; }
+  .wa-orbi-btn { width: auto; height: 40px; padding: 0 12px; border: 1px solid var(--color-border-strong); border-radius: 20px; background: transparent; font-size: 13px; font-weight: 600; color: var(--color-text); }
+  .wa-orbi-btn span { display: inline; white-space: nowrap; }
+  .wa-orbi-btn svg { color: var(--color-body); }
+  .wa-orbi-btn-on, .wa-orbi-btn-on:hover:not(:disabled) { border-color: var(--color-primary); background: var(--color-primary); color: var(--color-on-primary); }
+  .wa-orbi-btn-on svg { color: inherit; }
+  .wa-orbi-aviso { padding: 8px 8px 8px 16px; border-bottom: 1px solid var(--color-border); font-size: 13px; color: var(--color-body); }
+  .wa-orbi-aviso strong { font-weight: 600; color: var(--color-text); }
+  .wa-orbi-aviso-atencion strong { color: var(--color-warning); }
+  .wa-orbi-aviso button { height: 44px; padding: 0 10px; border-radius: 10px; background: transparent; color: var(--color-primary); font-size: 14px; font-weight: 600; }
+  .wa-mensajes { padding: 14px 12px 8px; }
+  .wa-aviso-info { margin-bottom: 8px; padding: 0 12px; font-size: 12px; line-height: 1.5; }
+  .wa-dia span { padding: 4px 10px; border-radius: 8px; border: 1px solid var(--color-border); font-size: 12px; text-transform: none; }
+  .wa-linea-primera { margin-top: 8px; }
+  .wa-burbuja { max-width: 82%; padding: 8px 12px 6px; border-radius: 16px; font-size: 15px; line-height: 1.4; }
+  .wa-burbuja-ajena.wa-burbuja-colita { border-top-left-radius: 4px; }
+  .wa-burbuja-propia.wa-burbuja-colita { border-top-right-radius: 4px; }
+  .wa-burbuja-ajena.wa-burbuja-colita::before, .wa-burbuja-propia.wa-burbuja-colita::before { display: none; }
+  .wa-burbuja-con-foto { padding: 3px 3px 6px; }
+  .wa-orbi-tag { color: var(--color-body); }
+  .wa-plazo { padding: 10px 16px; border-top: 1px solid var(--color-border); }
+  .wa-foto-previa { border-top: 1px solid var(--color-border); background: var(--color-surface); }
+  .wa-barra { gap: 4px; padding: 8px 8px calc(8px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--color-border); background: var(--color-surface); }
+  .wa-barra .wa-icono { width: 44px; height: 44px; border-radius: 12px; }
+  /* Los emojis ya están en el teclado del celular. */
+  .wa-barra .wa-emoji-btn { display: none; }
+  .wa-escribir { min-height: 44px; padding: 11px 14px; border: 1px solid var(--color-border-strong); border-radius: 22px; font-size: 16px; line-height: 20px; box-sizing: border-box; }
+  .wa-enviar { width: 44px; height: 44px; color: var(--color-on-primary); }
+  .wa-giro { border-color: rgba(127,127,127,0.4); border-top-color: var(--color-on-primary); }
+  .wa-panel { left: 8px; right: 8px; max-width: none; border: 1px solid var(--color-border); }
+  .dark .wa-panel { background: var(--color-surface); }
+  .wa-panel-plantillas { width: auto; }
+  .wa-panel-plantillas li button { min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) { .wa-icono, .wa-filtros button, .wa-enviar { transition: none; } .wa-giro { animation: none; } }
 `

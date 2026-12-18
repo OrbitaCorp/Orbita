@@ -11,6 +11,8 @@ import { useToggleDescuento } from '../hooks/useToggleDescuento'
 import { useEliminarDescuento } from '../hooks/useEliminarDescuento'
 import { useDuplicarDescuento } from '../hooks/useDuplicarDescuento'
 import type { Descuento, OrdenDireccion } from '../types'
+import { ESTADO_DESCUENTO_LABELS, TIPO_DESCUENTO_LABELS } from '../types'
+import { COLOR_ESTADO } from '../movil'
 import { fmtFechaHora, fmtRangoVigencia, isoADisplay } from '../utils'
 import { OrbiPetVacio } from '@/components/orbi/pet/OrbiPetVacio'
 
@@ -31,24 +33,6 @@ const MONO: React.CSSProperties = { fontFamily: '"Geist Mono", "Fira Code", mono
 const COLS = '2fr 1.1fr 1.3fr 1.3fr 0.9fr 0.75fr 1.1fr'
 const HEADS = ['Nombre', 'Tipo', 'Alcance', 'Vigencia', 'Estado', 'Usos', 'Acciones']
 const HEADS_ORD: Record<string, string> = { Nombre: 'nombre', Vigencia: 'vigencia', Estado: 'estado', Usos: 'usos' }
-
-const ESTADO_ACCENT: Record<string, string> = {
-  activo: 'var(--color-success)',
-  inactivo: 'var(--color-muted)',
-  programado: 'var(--color-primary)',
-  expirado: 'var(--color-error)',
-  agotado: 'var(--color-warning)',
-}
-
-// Mini barra de progreso de usos (mismo patrón que reportes/TopProductos).
-function BarraUsos({ consumidos, total }: { consumidos: number; total: number }) {
-  const pct = total > 0 ? Math.min(100, Math.round((consumidos / total) * 100)) : 0
-  return (
-    <div style={{ height: 4, background: 'var(--color-surface-alt)', borderRadius: 2, overflow: 'hidden', marginTop: 5 }}>
-      <div style={{ height: '100%', width: `${pct}%`, background: 'var(--color-primary)', borderRadius: 2, transition: 'width 300ms ease' }} />
-    </div>
-  )
-}
 
 interface Props {
   datos: Descuento[]
@@ -93,6 +77,8 @@ function Th({ label, ordenColumna, ordenDireccion, onOrdenar }: {
   )
 }
 
+// Celular: una fila tocable (abre el detalle) con el interruptor de activo y
+// el menú de siempre. El estado va como texto de color, no como pastilla.
 function FilaDescuentoCard({ descuento, onVerDetalle, onEditar, onVerMetricas }: {
   descuento: Descuento; onVerDetalle: (id: string) => void
   onEditar: (id: string) => void; onVerMetricas: () => void
@@ -116,55 +102,45 @@ function FilaDescuentoCard({ descuento, onVerDetalle, onEditar, onVerMetricas }:
     { label: 'Ver métricas', Icono: BarChart2, onClick: onVerMetricas },
     { label: 'Eliminar', Icono: Trash2, destructivo: true, separadorAntes: true, onClick: () => eliminar.mutate(descuento.id) },
   ]
-  const tieneLimite = descuento.limiteUsosTotal != null
+  // Vencido o agotado no se prende ni se apaga desde la lista: queda el menú.
+  const conInterruptor = descuento.estado !== 'expirado' && descuento.estado !== 'agotado'
+  const apagado = !descuento.activo || descuento.estado === 'expirado' || descuento.estado === 'agotado'
   return (
     <>
     {showLinkModal && <LinkDescuentoModal descuento={descuento} onClose={() => setShowLinkModal(false)} />}
     <div
-      className="ds-hover"
+      className="dsc-fila ds-hover"
+      role="button"
+      tabIndex={0}
       onClick={() => onVerDetalle(descuento.id)}
-      style={{
-        background: 'var(--color-bg)',
-        border: '1px solid var(--color-border)',
-        borderLeft: `3px solid ${ESTADO_ACCENT[descuento.estado] ?? 'var(--color-muted)'}`,
-        borderRadius: 10, padding: 16,
-        display: 'flex', flexDirection: 'column', gap: 12,
-      }}
+      onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onVerDetalle(descuento.id) } }}
     >
-      {/* Nivel 1 — nombre + estado */}
-      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
-        <span style={{ fontSize: 15, fontWeight: 700, color: 'var(--color-text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>
-          {descuento.nombre}
+      <div className="dsc-fila-textos">
+        <span className={`dsc-t1${apagado ? ' dsc-t1-apagado' : ''}`}>{descuento.nombre}</span>
+        <span className="dsc-t2">{TIPO_DESCUENTO_LABELS[descuento.tipo]} · {descuento.alcanceResumen}</span>
+        <span className="dsc-t2">
+          <span style={{ color: COLOR_ESTADO[descuento.estado] ?? 'var(--color-muted)', fontWeight: 500 }}>{ESTADO_DESCUENTO_LABELS[descuento.estado]}</span>
+          {' · '}<span className="dsc-mono">{vigenciaDe(descuento)}</span>
+          {' · '}<span className="dsc-mono">{descuento.usosConsumidos} / {descuento.limiteUsosTotal ?? '∞'}</span> usos
         </span>
-        <span style={{ flexShrink: 0 }}><BadgeEstado estado={descuento.estado} /></span>
+        {descuento.tipo === 'oferta_relampago' && descuento.estado !== 'expirado' && (
+          <span style={{ marginTop: 2 }}><TerminaEn fin={descuento.fechaFin} /></span>
+        )}
       </div>
-
-      {/* Nivel 2 — tipo + usos */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <BadgeTipo tipo={descuento.tipo} aplicacion={descuento.aplicacion} />
-          {descuento.tipo === 'oferta_relampago' && descuento.estado !== 'expirado' && <TerminaEn fin={descuento.fechaFin} />}
-        </div>
-        <div>
-          <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text)', ...MONO }}>
-            {descuento.usosConsumidos} / {descuento.limiteUsosTotal ?? '∞'} usos
-          </span>
-          {tieneLimite && <BarraUsos consumidos={descuento.usosConsumidos} total={descuento.limiteUsosTotal as number} />}
-        </div>
-      </div>
-
-      {/* Nivel 3 — alcance + vigencia */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-        <span style={{ fontSize: 12, color: 'var(--color-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {descuento.alcanceResumen}
-        </span>
-        <span style={{ fontSize: 12, color: 'var(--color-muted)', ...MONO }}>
-          {vigenciaDe(descuento)}
-        </span>
-      </div>
-
-      {/* Acciones */}
-      <div onClick={e => e.stopPropagation()} style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8 }}>
+      {conInterruptor && (
+        <button
+          type="button"
+          role="switch"
+          className="dsc-switch"
+          aria-checked={descuento.activo}
+          aria-label={`Activo: ${descuento.nombre}`}
+          disabled={toggle.isPending}
+          onClick={(e) => { e.stopPropagation(); handleToggle() }}
+        >
+          <span />
+        </button>
+      )}
+      <div className="dsc-menu" onClick={e => e.stopPropagation()}>
         <MenuContextual items={items} />
       </div>
     </div>
@@ -266,7 +242,7 @@ export function DescuentosTabla({ datos, isLoading, ordenColumna, ordenDireccion
         .desc-cards-wrap { display: none; }
         @media (max-width: 768px) {
           .desc-table-wrap { display: none !important; }
-          .desc-cards-wrap { display: flex !important; flex-direction: column; gap: 8px; padding: 8px; }
+          .desc-cards-wrap { display: block !important; }
         }
       `}</style>
 
@@ -282,9 +258,13 @@ export function DescuentosTabla({ datos, isLoading, ordenColumna, ordenDireccion
       </div>
 
       <div className="desc-cards-wrap">
-        {datos.length === 0 ? emptyState : datos.map((d) => (
-          <FilaDescuentoCard key={d.id} descuento={d} onVerDetalle={onVerDetalle} onEditar={onEditar} onVerMetricas={onVerMetricas} />
-        ))}
+        {datos.length === 0 ? emptyState : (
+          <div className="dsc-lista">
+            {datos.map((d) => (
+              <FilaDescuentoCard key={d.id} descuento={d} onVerDetalle={onVerDetalle} onEditar={onEditar} onVerMetricas={onVerMetricas} />
+            ))}
+          </div>
+        )}
       </div>
     </>
   )

@@ -25,7 +25,8 @@ export function FormField({ label, prefix, suffix, error, mono, disabled, ...pro
       )}
       <div
         // Con error el borde rojo manda: sin ds-field para que el hover/focus no lo pise.
-        className={error ? undefined : 'ds-field'}
+        // ff-caja: en el celular sube a 48 px (../movil.ts).
+        className={error ? 'ff-caja' : 'ff-caja ds-field'}
         data-disabled={disabled || undefined}
         style={{
           display: 'flex',
@@ -137,6 +138,7 @@ export function SectionCard({ id, title, subtitle, children }: SectionCardProps)
   return (
     <div
       id={id}
+      className="ff-seccion"
       style={{
         background: 'var(--color-bg)',
         border: '1px solid var(--color-border)',

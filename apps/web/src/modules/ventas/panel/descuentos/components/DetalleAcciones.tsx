@@ -59,7 +59,7 @@ export function DetalleAcciones({ descuento, onVolver }: Props) {
       {descuento.tipo !== 'oferta_relampago' && (
       <button
         type="button"
-        className="ds-hover"
+        className="ds-hover dsc-toque"
         onClick={() => duplicar.mutate(descuento.id)}
         disabled={duplicar.isPending}
         style={{
@@ -85,7 +85,7 @@ export function DetalleAcciones({ descuento, onVolver }: Props) {
       {!confirmarEliminar ? (
         <button
           type="button"
-          className="ds-hover"
+          className="ds-hover dsc-toque"
           onClick={() => setConfirmarEliminar(true)}
           style={{
             display: 'flex',
@@ -111,7 +111,7 @@ export function DetalleAcciones({ descuento, onVolver }: Props) {
           <div style={{ display: 'flex', gap: 8 }}>
             <button
               type="button"
-              className="ds-hover"
+              className="ds-hover dsc-toque"
               onClick={handleEliminar}
               disabled={eliminar.isPending}
               style={{
@@ -125,7 +125,7 @@ export function DetalleAcciones({ descuento, onVolver }: Props) {
             </button>
             <button
               type="button"
-              className="ds-hover"
+              className="ds-hover dsc-toque"
               onClick={() => setConfirmarEliminar(false)}
               style={{
                 flex: 1, height: 32, borderRadius: 7, border: '1px solid var(--color-border)',

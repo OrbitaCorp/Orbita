@@ -55,7 +55,7 @@ function CopyField({ value }: { value: string }) {
     return (
         <button
             type="button"
-            className="ds-hover"
+            className="ds-hover dom-copiar"
             onClick={() => { navigator.clipboard.writeText(value).catch(() => {}); setCopiado(true); setTimeout(() => setCopiado(false), 2000) }}
             style={{
                 display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer',
@@ -74,14 +74,14 @@ function DnsRecordsTable({ records }: { records: ApiDnsRecord[] }) {
     if (records.length === 0) return null
     return (
         <div style={{ marginTop: 10, border: '1px solid var(--color-border)', borderRadius: 10, overflow: 'hidden' }}>
-            <div style={{ display: 'grid', gridTemplateColumns: '70px 1fr 1fr', gap: 8, padding: '8px 12px', background: 'var(--color-surface-alt)', fontSize: 11, fontWeight: 700, color: 'var(--color-subtle)', textTransform: 'uppercase' }}>
+            <div className="dom-dns-head" style={{ display: 'grid', gridTemplateColumns: '70px 1fr 1fr', gap: 8, padding: '8px 12px', background: 'var(--color-surface-alt)', fontSize: 11, fontWeight: 700, color: 'var(--color-subtle)', textTransform: 'uppercase' }}>
                 <span>Tipo</span><span>Nombre</span><span>Valor</span>
             </div>
             {records.map((r, i) => (
-                <div key={i} style={{ display: 'grid', gridTemplateColumns: '70px 1fr 1fr', gap: 8, alignItems: 'center', padding: '8px 12px', borderTop: '1px solid var(--color-border)' }}>
-                    <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--color-text)' }}>{r.type}</span>
-                    <CopyField value={r.domain} />
-                    <CopyField value={r.value} />
+                <div key={i} className="dom-dns-fila" style={{ display: 'grid', gridTemplateColumns: '70px 1fr 1fr', gap: 8, alignItems: 'center', padding: '8px 12px', borderTop: '1px solid var(--color-border)' }}>
+                    <span data-col="Tipo" style={{ fontSize: 12, fontWeight: 600, color: 'var(--color-text)' }}>{r.type}</span>
+                    <span data-col="Nombre" style={{ minWidth: 0 }}><CopyField value={r.domain} /></span>
+                    <span data-col="Valor" style={{ minWidth: 0 }}><CopyField value={r.value} /></span>
                 </div>
             ))}
             <div style={{ padding: '8px 12px', borderTop: '1px solid var(--color-border)', fontSize: 11.5, lineHeight: 1.5, color: 'var(--color-subtle)' }}>
@@ -183,7 +183,7 @@ function DomainRow({ d, onUpdate, onChange }: { d: ApiDomain; onUpdate: (d: ApiD
                         )}
                     </div>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+                <div className="dom-acciones" style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
                     {d.source === 'LINKED' && (
                         <Button size="sm" variant="secondary" loading={busy === 'records'} onClick={toggleRecords}>
                             {records ? 'Ocultar DNS' : 'Ver registros DNS'}
@@ -194,7 +194,7 @@ function DomainRow({ d, onUpdate, onChange }: { d: ApiDomain; onUpdate: (d: ApiD
                             <RefreshCw size={13} strokeWidth={2.2} /> Verificar
                         </Button>
                     )}
-                    <Button size="sm" variant="ghost" loading={busy === 'remove'} onClick={() => setModalBorrar(true)} style={{ color: 'var(--color-error)' }}>
+                    <Button size="sm" variant="ghost" aria-label="Quitar dominio" loading={busy === 'remove'} onClick={() => setModalBorrar(true)} style={{ color: 'var(--color-error)' }}>
                         <Trash2 size={13} strokeWidth={2.2} />
                     </Button>
                 </div>
@@ -361,7 +361,32 @@ export default function Dominios() {
     }
 
     return (
-        <div className="panel-page panel-page--form">
+        <div className="dom-page panel-page panel-page--form">
+            {/* Celular: campos de 48 px, acciones de cada dominio a lo ancho y
+                los registros DNS apilados (cada uno con su Tipo, Nombre y
+                Valor uno abajo del otro), sin scroll de costado. */}
+            <style>{`
+                @media (max-width: 768px) {
+                    .dom-page input { height: 48px !important; border-radius: 12px !important; font-size: 16px !important; }
+                    .dom-vincular { flex-direction: column; }
+                    .dom-vincular > button { min-height: 48px; justify-content: center; }
+                    .dom-acciones { width: 100%; flex-wrap: wrap; }
+                    .dom-acciones > button { min-height: 44px; flex: 1 1 auto; justify-content: center; }
+                    .dom-acciones > button:last-child { flex: 0 0 44px; }
+                    .dom-dns-head { display: none !important; }
+                    .dom-dns-fila { grid-template-columns: minmax(0,1fr) !important; gap: 10px !important; padding: 12px !important; }
+                    .dom-dns-fila > [data-col]::before {
+                        content: attr(data-col); display: block; margin-bottom: 4px;
+                        font-size: 12px; font-weight: 500; color: var(--color-muted);
+                    }
+                    .dom-copiar { max-width: 100%; min-height: 44px; padding: 8px 10px !important; font-size: 13px !important; text-align: left; word-break: break-all; }
+                    .dom-copiar > svg { flex-shrink: 0; }
+                    .dom-resultado { flex-wrap: wrap; }
+                    .dom-resultado button { min-height: 44px; }
+                    .dom-soporte { min-height: 44px; font-size: 13px !important; }
+                    .dom-grid { grid-template-columns: minmax(0,1fr) !important; }
+                }
+            `}</style>
             <h1 style={{ fontSize: 26, fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--color-text)', margin: '0 0 4px' }}>Dominios</h1>
             <div style={{ fontSize: 14, color: 'var(--color-muted)', margin: '0 0 22px' }}>Usá tu propio dominio (ej: tutienda.com) en vez del subdominio de Órbita.</div>
 
@@ -402,7 +427,7 @@ export default function Dominios() {
                     <div style={{ fontSize: 12.5, color: 'var(--color-muted)', marginBottom: 12 }}>
                         Si ya compraste tu dominio en otro lado (ej: Hostinger, GoDaddy, NIC), lo cargás acá y te damos los registros DNS para apuntarlo a tu tienda.
                     </div>
-                    <div style={{ display: 'flex', gap: 8 }}>
+                    <div className="dom-vincular" style={{ display: 'flex', gap: 8 }}>
                         <input
                             value={nuevoLink}
                             onChange={e => setNuevoLink(e.target.value)}
@@ -472,7 +497,7 @@ export default function Dominios() {
                         ) : (
                             <div style={{ display: 'flex', flexDirection: 'column' }}>
                                 {resultados.map(r => (
-                                    <div key={r.domain} style={{
+                                    <div key={r.domain} className="dom-resultado" style={{
                                         display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10,
                                         padding: '10px 4px', borderTop: '1px solid var(--color-border)',
                                         opacity: r.available ? 1 : 0.5,
@@ -509,7 +534,7 @@ export default function Dominios() {
                         <span>¿Necesitás un <strong style={{ color: 'var(--color-muted)' }}>.com.ar</strong>? No lo vendemos automático ($ 8.500/año) — lo gestionamos por vos.</span>
                         <button
                             type="button"
-                            className="ds-link"
+                            className="ds-link dom-soporte"
                             onClick={() => router.push({ query: { ...router.query, vista: 'soporte', categoria: 'DOMINIO' } })}
                             style={{ background: 'none', border: 'none', padding: 0, color: 'var(--color-primary)', fontWeight: 600, fontSize: 11.5, cursor: 'pointer', textDecoration: 'underline' }}
                         >
@@ -534,18 +559,18 @@ export default function Dominios() {
                 <div style={{ fontSize: 12.5, color: 'var(--color-muted)', marginBottom: 14, lineHeight: 1.5 }}>
                     Datos del titular del dominio (WHOIS) — los pide el registrador, no se muestran públicamente en la tienda.
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 10 }}>
+                <div className="dom-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 10 }}>
                     <ContactoInput label="Nombre" value={contacto.firstName} onChange={v => setCampoContacto('firstName', v)} />
                     <ContactoInput label="Apellido" value={contacto.lastName} onChange={v => setCampoContacto('lastName', v)} />
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 10 }}>
+                <div className="dom-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 10 }}>
                     <ContactoInput label="Email" value={contacto.email} onChange={v => setCampoContacto('email', v)} type="email" />
                     <ContactoInput label="Teléfono" value={contacto.phone} onChange={v => setCampoContacto('phone', v)} placeholder="+5491122334455" />
                 </div>
                 <div style={{ marginBottom: 10 }}>
                     <ContactoInput label="Dirección" value={contacto.address1} onChange={v => setCampoContacto('address1', v)} />
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 90px', gap: 10 }}>
+                <div className="dom-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 90px', gap: 10 }}>
                     <ContactoInput label="Ciudad" value={contacto.city} onChange={v => setCampoContacto('city', v)} />
                     <ContactoInput label="Provincia" value={contacto.state} onChange={v => setCampoContacto('state', v)} />
                     <ContactoInput label="CP" value={contacto.zip} onChange={v => setCampoContacto('zip', v)} />

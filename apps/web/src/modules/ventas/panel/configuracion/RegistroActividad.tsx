@@ -99,10 +99,10 @@ function FilaRegistro({ log, ultima }: { log: ApiAuditLog; ultima: boolean }) {
 
     return (
         <div style={{ borderBottom: ultima ? 'none' : '1px solid var(--color-border)' }}>
-            <div className="ds-tabla-fila" style={{ display: 'grid', gridTemplateColumns: COLS, alignItems: 'center', gap: 10, padding: '10px 16px', minHeight: 56 }}>
+            <div className="ds-tabla-fila ra-fila" style={{ display: 'grid', gridTemplateColumns: COLS, alignItems: 'center', gap: 10, padding: '10px 16px', minHeight: 56 }}>
                 <span data-col="Fecha" style={{ fontSize: 12, color: 'var(--color-muted)', fontFamily: '"Geist Mono", monospace' }}>{fechaLarga(log.createdAt)}</span>
                 <span data-col="Acción">
-                    <span style={{ display: 'inline-flex', alignItems: 'center', height: 22, padding: '0 9px', borderRadius: 9999, fontSize: 11.5, fontWeight: 600, background: accion.bg, color: accion.fg }}>
+                    <span className="ra-accion" style={{ display: 'inline-flex', alignItems: 'center', height: 22, padding: '0 9px', borderRadius: 9999, fontSize: 11.5, fontWeight: 600, background: accion.bg, color: accion.fg }}>
                         {accion.label}
                     </span>
                 </span>
@@ -117,7 +117,7 @@ function FilaRegistro({ log, ultima }: { log: ApiAuditLog; ultima: boolean }) {
                     {cambios.length > 0 && (
                         <button
                             type="button"
-                            className="ds-hover"
+                            className="ds-hover ra-cambios"
                             onClick={() => setAbierto(v => !v)}
                             aria-expanded={abierto}
                             aria-label={abierto ? 'Ocultar los cambios' : `Ver los ${cambios.length} cambios`}
@@ -228,16 +228,43 @@ export default function RegistroActividad() {
     }
 
     return (
-        <div className="panel-page panel-page--form">
+        <div className="ra-page panel-page panel-page--form">
             <style>{`
                 @media (max-width: 768px) {
                     .ra-filtros { grid-template-columns: 1fr !important; }
                     .ra-paginacion { flex-direction: column !important; align-items: stretch !important; gap: 10px !important; }
                     .ra-paginacion > div { justify-content: space-between !important; }
+                    .ra-paginacion button { min-height: 44px; }
+
+                    /* Panel como app: el título ya está en el encabezado. */
+                    .ra-titulo { display: none !important; }
+                    .ra-page .ds-field { height: 48px !important; border-radius: 12px !important; }
+                    .ra-limpiar { height: 40px !important; font-size: 13px !important; }
+
+                    /* Cada registro, una fila compacta: qué se tocó arriba, la
+                       acción (en su color, sin pastilla) y quién abajo, la fecha
+                       al pie y el botón de cambios a la derecha. */
+                    .ra-page .ds-tabla-fila.ra-fila {
+                        display: grid !important;
+                        grid-template-columns: auto minmax(0,1fr) 44px !important;
+                        grid-template-areas: "que que btn" "acc quien btn" "fecha fecha btn";
+                        column-gap: 8px !important; row-gap: 3px !important; align-items: center !important;
+                        padding: 12px 16px !important;
+                    }
+                    .ra-fila > [data-col]::before { display: none !important; }
+                    .ra-fila > [data-col] { justify-content: flex-start !important; text-align: left !important; }
+                    .ra-fila > [data-col="Qué"] { grid-area: que; }
+                    .ra-fila > [data-col="Acción"] { grid-area: acc; }
+                    .ra-fila > [data-col="Quién"] { grid-area: quien; font-size: 13px !important; }
+                    .ra-fila > [data-col="Fecha"] { grid-area: fecha; font-size: 12px !important; }
+                    .ra-fila > [data-col=""] { grid-area: btn; justify-content: flex-end !important; }
+                    .ra-fila > [data-col="Qué"] > div:first-child { font-size: 15px !important; }
+                    .ra-accion { background: transparent !important; padding: 0 !important; height: auto !important; font-size: 13px !important; }
+                    .ra-cambios { height: 44px !important; }
                 }
             `}</style>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '0 0 4px' }}>
+            <div className="ra-titulo" style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '0 0 4px' }}>
                 <History size={20} style={{ color: 'var(--color-primary)' }} />
                 <h1 style={{ fontSize: 26, fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--color-text)', margin: 0 }}>Registro de actividad</h1>
             </div>
@@ -253,7 +280,7 @@ export default function RegistroActividad() {
                         {hayFiltro && (
                             <button
                                 type="button"
-                                className="ds-hover"
+                                className="ds-hover ra-limpiar"
                                 onClick={limpiar}
                                 style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 5, height: 28, padding: '0 10px', borderRadius: 7, border: '1px solid var(--color-border)', background: 'var(--color-surface)', color: 'var(--color-body)', fontSize: 12, fontFamily: 'inherit' }}
                             >

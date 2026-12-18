@@ -94,15 +94,15 @@ export default function SocialProofConfig({ onVolver }: { onVolver: () => void }
     }
 
     return (
-        <div style={pageWrap}>
+        <div className="av-pagina av-sin-volver" style={pageWrap}>
             <style>{`
                 @media (max-width: 900px) {
                     .social-proof-cols { grid-template-columns: minmax(0,1fr) !important; }
                 }
             `}</style>
             <Volver a="Avanzado" onClick={onVolver} espacio="suelto" />
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 12, marginBottom: 6 }}>
-                <div style={{ width: 40, height: 40, borderRadius: 10, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--color-primary-bg)' }}>
+            <div className="av-titulo" style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 12, marginBottom: 6 }}>
+                <div className="av-titulo-icono" style={{ width: 40, height: 40, borderRadius: 10, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--color-primary-bg)' }}>
                     <ShoppingBag size={19} strokeWidth={1.8} color="var(--color-primary)" />
                 </div>
                 <h1 style={{ fontSize: 26, fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--color-text)', margin: 0 }}>Prueba social</h1>
@@ -147,7 +147,7 @@ export default function SocialProofConfig({ onVolver }: { onVolver: () => void }
                                 const sel = posicion === val
                                 return (
                                     <button
-                                        key={val} type="button" onClick={() => setPosicion(val)}
+                                        key={val} type="button" className="av-tamano-toque" onClick={() => setPosicion(val)}
                                         style={{
                                             height: 38, padding: '0 14px', borderRadius: 8,
                                             border: `1.5px solid ${sel ? 'var(--color-primary)' : 'var(--color-border)'}`,
@@ -166,7 +166,9 @@ export default function SocialProofConfig({ onVolver }: { onVolver: () => void }
                         </div>
 
                         <DirtyHint show={hayCambios} />
-                        <Button variant="primary" loading={guardando} disabled={!hayCambios} onClick={guardar}>Guardar</Button>
+                        <div className="av-guardar">
+                            <Button variant="primary" loading={guardando} disabled={!hayCambios} onClick={guardar}>Guardar</Button>
+                        </div>
                     </Card>
 
                     {/* ── Sidebar: preview con pedidos reales ── */}

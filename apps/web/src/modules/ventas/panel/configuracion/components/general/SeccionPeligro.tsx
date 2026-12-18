@@ -23,7 +23,7 @@ function formatFechaCorta(iso: string | null): string {
 function DetalleExpandible({ pregunta, children }: { pregunta: string; children: React.ReactNode }) {
     const [abierto, setAbierto] = useState(false)
     return (
-        <div style={{ marginTop: 10 }}>
+        <div className="cfg-peligro-det" style={{ marginTop: 10 }}>
             <button
                 onClick={() => setAbierto(a => !a)}
                 className="ds-link"
@@ -115,11 +115,11 @@ export function SeccionPeligro({ cfg, onToast }: { cfg: ConfigGeneralState; onTo
 
     return (
         <>
-            <Card>
+            <Card className="cfg-tarjeta">
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
 
                     {/* Pausar / reactivar */}
-                    <div style={cajaPeligro}>
+                    <div className="cfg-peligro-caja" style={cajaPeligro}>
                         <div className="cfg-peligro-row" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
                             <div style={{ minWidth: 180, flex: 1 }}>
                                 <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--color-body)' }}>
@@ -145,7 +145,7 @@ export function SeccionPeligro({ cfg, onToast }: { cfg: ConfigGeneralState; onTo
                     </div>
 
                     {/* Modo de la tienda: completa o vidriera digital */}
-                    <div style={cajaPeligro}>
+                    <div className="cfg-peligro-caja" style={cajaPeligro}>
                         <div className="cfg-peligro-row" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
                             <div style={{ minWidth: 180, flex: 1 }}>
                                 <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--color-body)' }}>
@@ -172,7 +172,7 @@ export function SeccionPeligro({ cfg, onToast }: { cfg: ConfigGeneralState; onTo
                     </div>
 
                     {/* Eliminar espacio */}
-                    <div style={cajaPeligro}>
+                    <div className="cfg-peligro-caja" style={cajaPeligro}>
                         <div className="cfg-peligro-row" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
                             <div style={{ minWidth: 180, flex: 1 }}>
                                 <div style={{ fontSize: 14, fontWeight: 600, color: cancelledAt ? 'var(--color-body)' : 'var(--color-error)' }}>

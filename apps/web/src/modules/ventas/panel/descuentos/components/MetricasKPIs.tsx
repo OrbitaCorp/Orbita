@@ -25,6 +25,7 @@ function MiniKpi({
   const esPositivo = (variacion ?? 0) >= 0
   return (
     <div
+      className="mk-kpi"
       style={{
         background: 'var(--color-bg)',
         border: '1px solid var(--color-border)',
@@ -67,12 +68,18 @@ export function MetricasKPIs({ kpis }: Props) {
 
   return (
     <div
+      className="mk-grilla"
       style={{
         display: 'grid',
         gridTemplateColumns: '1fr 1fr',
         gap: 14,
       }}
     >
+      <style>{`@media (max-width: 768px) {
+        .mk-grilla { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px !important; }
+        .mk-kpi { padding: 14px !important; border-radius: 14px !important; min-width: 0; }
+        .mk-kpi > p:nth-child(2) { font-size: 20px !important; overflow-wrap: anywhere; }
+      }`}</style>
       <MiniKpi
         titulo="Revenue sacrificado"
         valor={fmt(kpis.revenueSacrificado.valor)}

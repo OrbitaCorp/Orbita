@@ -25,6 +25,17 @@ import { SoloConTienda, VideoDeFuncion } from '@/modules/demo/SoloConTienda'
 type Vista = 'instagram' | 'mensajes' | 'publicaciones' | 'sugeridas' | 'calendario' | 'comentarios' | 'estadisticas'
 type Funcion = Exclude<Vista, 'instagram'>
 
+// Chips del celular: las mismas pantallas que el menú lateral de la compu.
+const CHIPS: { vista: Vista; label: string }[] = [
+  { vista: 'instagram', label: 'Inicio' },
+  { vista: 'mensajes', label: 'Mensajes' },
+  { vista: 'publicaciones', label: 'Publicaciones' },
+  { vista: 'sugeridas', label: 'Sugeridas' },
+  { vista: 'calendario', label: 'Calendario' },
+  { vista: 'comentarios', label: 'Comentarios' },
+  { vista: 'estadisticas', label: 'Estadísticas' },
+]
+
 // Lo que se puede hacer con Instagram conectado: la lista de la presentación (cada una abre su pantalla).
 const FUNCIONES: Record<Funcion, { titulo: string; texto: string }> = {
   mensajes: { titulo: 'Mensajes', texto: 'Respondé los mensajes directos, con fotos, como en la app.' },
@@ -78,9 +89,33 @@ export default function Difusion() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resultado])
 
+  const conectado = !demo && visible && estado?.connected === true
+  // Celular: las pantallas de Difusión como chips arriba (en la compu están en
+  // el menú lateral). Se limpian los datos de la pantalla anterior (producto
+  // elegido, charla abierta) para que cada chip abra su pantalla limpia.
+  const irAVista = (v: Vista) => {
+    const { vista: _v, producto: _p, nombre: _n, sugerida: _s, retomar: _r, cuando: _c, charla: _ch, ...resto } = router.query
+    router.push({ query: v === 'instagram' ? resto : { ...resto, vista: v } })
+  }
+
   return (
     <div className="dif-pagina">
       <style>{CSS}</style>
+      {conectado && (
+        <nav className="dif-chips" aria-label="Pantallas de Difusión">
+          {CHIPS.map((c) => (
+            <button
+              key={c.vista}
+              type="button"
+              className="dif-chip"
+              aria-current={vista === c.vista ? 'page' : undefined}
+              onClick={() => irAVista(c.vista)}
+            >
+              {c.label}
+            </button>
+          ))}
+        </nav>
+      )}
       <h1 className="dif-titulo">Difusión</h1>
       <p className="dif-bajada">Mostrá tus productos en redes y respondé a quienes te escriben, desde un solo lugar.</p>
 
@@ -90,7 +125,7 @@ export default function Difusion() {
         <div className="dif-tarjeta dif-aviso">Instagram todavía no está disponible para tu negocio.</div>
       ) : (
         <>
-          <EstadoInstagram estado={estado} onAbrir={() => setAbierto(true)} />
+          <EstadoInstagram estado={estado} onAbrir={() => setAbierto(true)} enSubpantalla={vista !== 'instagram'} />
           {estado && !estado.connected ? (
             // Sin conectar, todas las pantallas de Difusión muestran lo mismo: el video y la lista. Las
             // pantallas de cada función no tienen nada que mostrar hasta conectar. Con el estado sin
@@ -124,7 +159,7 @@ export default function Difusion() {
 
 // ─── Estado de la conexión ─────────────────────────────────────────────────────
 
-function EstadoInstagram({ estado, onAbrir }: { estado: InstagramEstado | null; onAbrir: () => void }) {
+function EstadoInstagram({ estado, onAbrir, enSubpantalla }: { estado: InstagramEstado | null; onAbrir: () => void; enSubpantalla: boolean }) {
   const conectado = estado?.connected === true
   const usuario = estado?.connected ? estado.username : null
 
@@ -135,7 +170,9 @@ function EstadoInstagram({ estado, onAbrir }: { estado: InstagramEstado | null; 
   const boton = conectado ? 'Administrar' : 'Conectar Instagram'
 
   return (
-    <section className="dif-tarjeta dif-estado" aria-label="Estado de Instagram">
+    // En el celular, con la cuenta conectada, la tarjeta va solo en el inicio
+    // de Difusión: en las demás pantallas le come lugar a la lista o al chat.
+    <section className={`dif-tarjeta dif-estado${enSubpantalla && conectado ? ' dif-estado-sub' : ''}`} aria-label="Estado de Instagram">
       <Marca size={44} />
       <div className="dif-estado-texto">
         <p className="dif-estado-nombre">Instagram</p>
@@ -225,5 +262,25 @@ const CSS = `
   .dif-estado { flex-wrap: wrap; }
   .dif-estado-texto { flex-basis: calc(100% - 64px); }
   .dif-estado > button { width: 100%; height: 44px; }
+}
+
+/* Panel como app (celular): el encabezado de arriba ya dice "Difusión"; las
+   pantallas van como chips que se deslizan y la tarjeta de la cuenta queda
+   en una sola línea. */
+.dif-chips { display: none; }
+@media (max-width: 768px) {
+  .dif-pagina { padding: 12px 16px 24px; }
+  .dif-titulo, .dif-bajada { display: none; }
+  .dif-chips { display: flex; gap: 8px; overflow-x: auto; margin: -12px -16px 4px; padding: 12px 16px; scrollbar-width: none; }
+  .dif-chips::-webkit-scrollbar { display: none; }
+  .dif-chip { flex: none; min-height: 40px; padding: 0 14px; border-radius: 20px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-body); font: inherit; font-size: 14px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+  .dif-chip[aria-current="page"] { background: var(--color-text); border-color: var(--color-text); color: var(--color-bg); font-weight: 600; }
+  .dif-chip:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+  .dif-estado { flex-wrap: nowrap; gap: 12px; padding: 12px 14px; box-shadow: none; }
+  .dif-estado-texto { flex-basis: auto; }
+  .dif-estado > button { width: auto; min-height: 44px; height: 44px; flex: none; }
+  .dif-estado-sub { display: none; }
+  .dif-tarjeta { box-shadow: none; }
+  .dif-funcion { min-height: 56px; }
 }
 `

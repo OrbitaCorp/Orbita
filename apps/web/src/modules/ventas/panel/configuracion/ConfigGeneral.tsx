@@ -39,6 +39,7 @@ import { toastEsError } from '@/lib/utils'
 
 import type { VistaConfig } from './components/ConfigTabs'
 import { IndiceDeVista } from './components/IndiceDeVista'
+import { ESTILOS_CFG_MOVIL } from './components/estilosMovil'
 import { GeneralViewSkeleton } from './components/general/GeneralViewSkeleton'
 import { SeccionContacto, SeccionRedes } from './components/general/SeccionContacto'
 import { SeccionEnvios } from './components/general/SeccionEnvios'
@@ -67,7 +68,7 @@ function GeneralView({ vista, onToast }: { vista: VistaConfig; onToast: (m: stri
 
     if ((authStatus !== 'loading' && !esDueno) || sinSesion) {
         return (
-            <div style={pageWrap}>
+            <div className="cfg-pagewrap" style={pageWrap}>
                 <h1 style={h1Style}>Configuración general</h1>
                 <Card>
                     <SectionTitle>No hay sesión activa</SectionTitle>
@@ -91,7 +92,7 @@ function GeneralView({ vista, onToast }: { vista: VistaConfig; onToast: (m: stri
 
     if (errorCarga) {
         return (
-            <div style={pageWrap}>
+            <div className="cfg-pagewrap" style={pageWrap}>
                 <h1 style={h1Style}>Configuración general</h1>
                 <Card>
                     <SectionTitle>No se pudo cargar la configuración</SectionTitle>
@@ -103,12 +104,12 @@ function GeneralView({ vista, onToast }: { vista: VistaConfig; onToast: (m: stri
     }
 
     return (
-        <div className="cfg-vista panel-page panel-page--form">
-            {/* Celular: el padding de escritorio (32px por lado) le robaba 64px
-                de ancho a la card y se veía aplastada al lado de las otras
-                pantallas del panel. .cfg-hub-layout ya pone los 12px de aire. */}
+        // `cfg-vista--barra`: en el celular el "Guardar cambios" de la sección
+        // va en una barra fija abajo (ver ESTILOS_CFG_MOVIL), y el contenido
+        // deja su lugar para que lo último no quede tapado. Zona peligrosa no
+        // guarda nada: no lleva barra.
+        <div className={`cfg-vista panel-page panel-page--form${vista === 'peligro' ? '' : ' cfg-vista--barra'}`}>
             <style>{`
-                @media (max-width: 768px) { .cfg-vista { padding: 4px 0 40px !important; } .cfg-vista > h1 { font-size: 22px !important; margin-bottom: 14px !important; } }
                 @keyframes cfgStickyBarIn { from { opacity: 0; transform: translate(-50%, 10px); } to { opacity: 1; transform: translate(-50%, 0); } }
             `}</style>
             <h1 style={h1Style}>{TITULOS_SECCION[vista] ?? 'Negocio'}</h1>
@@ -172,25 +173,8 @@ export default function ConfigGeneral() {
 
     return (
         <>
-            {/* Mobile: el índice interno (IndiceDeVista) no se muestra — acá
-                solo hace falta el aire de 12px alrededor del contenido. */}
-            <style>{`
-                @media (max-width: 768px) {
-                    .cfg-hub-layout { flex-direction: column !important; padding: 12px !important; gap: 12px !important; }
-                    /* Negocio: "Usar mi ubicación actual" + "o arrastrá el pin" no
-                       entran en una fila de 390px y se pisaban. Apilados. */
-                    .cfg-ubic-row { flex-wrap: wrap !important; gap: 6px 10px !important; }
-                    .cfg-ubic-row > span { margin-left: 0 !important; width: 100%; }
-                    /* Envíos: label de 190px + input se salían de la card. El
-                       label toma el ancho que sobra y el input queda fijo. */
-                    .cfg-costo-row > div { width: auto !important; flex: 1 1 auto !important; }
-                    .cfg-costo-row > input { flex: 0 0 120px !important; }
-                    /* Zona peligrosa: el boton de la accion (Pausar, Eliminar)
-                       quedaba apretado contra el borde derecho, del tamaño de
-                       su texto. Va a lo ancho, debajo de la explicacion. */
-                    .cfg-peligro-row > button { width: 100% !important; }
-                }
-            `}</style>
+            {/* Celular (panel como app): ver components/estilosMovil.ts. */}
+            <style>{ESTILOS_CFG_MOVIL}</style>
             <div className="cfg-hub-layout" style={{ display: 'flex', alignItems: 'stretch', gap: 0, padding: 0 }}>
                 <IndiceDeVista vista={sub} />
                 {/* `cfg-contenido`: ancla de los tutoriales guiados (apuntan al
@@ -200,7 +184,7 @@ export default function ConfigGeneral() {
                 </div>
             </div>
             {toast && (
-                <div style={{ position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)', zIndex: 9000 }}>
+                <div className="cfg-toast" style={{ position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)', zIndex: 9000 }}>
                     <Toast variant={toastEsError(toast) ? 'error' : 'success'} title={toast} onClose={() => setToast(null)} />
                 </div>
             )}

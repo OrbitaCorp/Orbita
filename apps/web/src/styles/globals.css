@@ -1221,3 +1221,12 @@ input, textarea, select { min-width: 0; }
   /* La letra mas grande necesita un poco mas de caja para no verse apretada. */
   select { min-height: 40px; }
 }
+
+/* ─── Panel como app (celular) ────────────────────────────────────────────────
+   Con la barra de abajo a la vista (layouts/components/BarraInferior.tsx), el
+   contenido deja su lugar para que lo último de la pantalla no quede tapado. */
+@media (max-width: 768px) {
+  html[data-app-barra='1'] .admin-main {
+    padding-bottom: calc(64px + 16px + env(safe-area-inset-bottom, 0px));
+  }
+}

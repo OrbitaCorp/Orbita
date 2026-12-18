@@ -1,11 +1,11 @@
 import { useState, useRef, useEffect } from 'react'
 import { useRouter } from 'next/router'
-import { Bell, Moon, Sun, Search, LogOut, User, AlertCircle, AlertTriangle, Clock, X, Menu, ArrowLeft, ShoppingBag, Users, Package, Tag, LayoutGrid, Store, Check } from 'lucide-react'
+import { Bell, Moon, Sun, Search, LogOut, User, AlertCircle, AlertTriangle, Clock, X, Menu, ArrowLeft, ShoppingBag, Users, Package, Tag, LayoutGrid, Store, Check, MessageSquare } from 'lucide-react'
 import { conFundidoDeTema, esOscuro, useDarkMode, type TemaPreferencia } from '@/hooks/useDarkMode'
 import { useAuth } from '@/hooks/useAuth'
 import { nombreConversacion } from '@/modules/ventas/panel/mensajes/mock/mensajes.mock'
 import {
-    ApiError, panelSearch, panelGetProfile, panelUpdateTheme, panelGetSubscription,
+    ApiError, getUnreadConversationsCount, panelSearch, panelGetProfile, panelUpdateTheme, panelGetSubscription,
     panelGetUnreadNotificationsCount, panelGetNotifications, panelMarkNotificationRead, panelMarkAllNotificationsRead,
     type ApiSearchResults, type ApiNotification, type ApiSubscription, type MemberProfile,
 } from '@/lib/api'
@@ -21,6 +21,7 @@ import NovedadesBoton from '@/modules/ventas/panel/ayuda/NovedadesBoton'
 import BotonWhatsappOrbi from '@/modules/ventas/panel/whatsapp/BotonWhatsappOrbi'
 import { ID_PANEL_ORBI } from '@/components/orbi/types'
 import { esRubroTurismo } from '@/modules/turismo/tipos'
+import { destinoDeVolver, esRaiz, tituloMovil, MEDIA_APP } from './appMovil'
 
 const seccionLabels: Record<string, string> = {
     dashboard: 'Inicio',
@@ -212,6 +213,32 @@ export default function Header({ onMenuClick }: Props) {
 
     const cortesia = estadoCortesiaDe(puedeGestionarSuscripcion ? sub : null)
 
+    // Panel como app en el celular (solo rubro tienda; turismo sigue con su
+    // menú lateral): sin hamburguesa ni avatar —eso vive en Más— y con un
+    // acceso a Mensajes al lado de la campana.
+    const [celular, setCelular] = useState(false)
+    useEffect(() => {
+        const mq = window.matchMedia(MEDIA_APP)
+        const actualizar = () => setCelular(mq.matches)
+        actualizar()
+        mq.addEventListener('change', actualizar)
+        return () => mq.removeEventListener('change', actualizar)
+    }, [])
+    const appMovil = user?.type === 'member' && !esTurismo
+    const veMensajes = user?.type === 'member' && (user.role === 'owner' || user.permissions.includes('messages.view'))
+    const [mensajesNoLeidos, setMensajesNoLeidos] = useState(0)
+    useEffect(() => {
+        if (!celular || !appMovil || !veMensajes) return
+        let cancelado = false
+        let intervalo: ReturnType<typeof setInterval> | undefined
+        const cargar = () => getUnreadConversationsCount()
+            .then(r => { if (!cancelado) setMensajesNoLeidos(r.count) })
+            .catch(err => { if (err instanceof ApiError && (err.status === 403 || err.status === 401)) clearInterval(intervalo) })
+        cargar()
+        intervalo = setInterval(cargar, 30000)
+        return () => { cancelado = true; clearInterval(intervalo) }
+    }, [celular, appMovil, veMensajes])
+
     const menuRef  = useRef<HTMLDivElement>(null)
     const notifRef = useRef<HTMLDivElement>(null)
 
@@ -296,6 +323,22 @@ export default function Header({ onMenuClick }: Props) {
     const bcActual = bcItems[bcItems.length - 1]
     const bcPadre  = bcItems.length > 1 ? bcItems[bcItems.length - 2] : null
 
+    // Celular (panel como app): en la entrada de cada pestaña va el nombre de la
+    // tienda; adentro, la flecha de volver al "padre" y el título de la pantalla.
+    const raizMovil = appMovil && esRaiz(seccion, vista)
+    const volverMovil = appMovil ? destinoDeVolver(seccion, vista, query) : null
+    // Volver dentro de la misma sección conserva los filtros de la lista
+    // (página, búsqueda, categoría…), como el "← Productos" de la compu.
+    const volverAlPadre = (destino: { seccion: string; vista?: string }) => {
+        if (destino.seccion !== seccion) return irA(destino.seccion, destino.vista)
+        const { slug: _s, vista: _v, editar: _e, id: _i, conv: _c, modo: _m, clienteId: _cl, ...resto } = query
+        void router.push({ pathname: adminPath(negocioId, moduloPadre, destino.seccion), query: { ...resto, ...(destino.vista ? { vista: destino.vista } : {}) } })
+    }
+    const alVolverMovil = bcPadre?.onClick
+        ?? (volverMovil ? () => volverAlPadre(volverMovil) : undefined)
+    const tituloEnCelular = (appMovil ? tituloMovil(seccion, vista, query) : null) ?? bcActual.label
+    const nombreTienda = user?.type === 'member' ? user.business.name : ''
+
     return (
         <>
             <style>{`
@@ -342,6 +385,7 @@ export default function Header({ onMenuClick }: Props) {
                     .admin-bc-full     { display: none !important; }
                     .admin-bc-mobile   { display: flex !important; }
                     .dcto-page-head    { display: none !important; }
+                    .admin-solo-compu  { display: none !important; }
                 }
                 /* Con el botón de Orbi (44px) la barra de 320px dejaba ~38px
                    para el título de la pantalla: quedaba en "C…". Se baja el
@@ -363,8 +407,8 @@ export default function Header({ onMenuClick }: Props) {
                 }}
             >
 
-                {/* Hamburger — solo mobile */}
-                <button
+                {/* Hamburger — solo mobile, y solo en turismo: la tienda navega con la barra de abajo. */}
+                {!appMovil && <button
                     onClick={onMenuClick}
                     aria-label="Abrir menú"
                     style={{
@@ -379,7 +423,7 @@ export default function Header({ onMenuClick }: Props) {
                     className="ds-hover admin-menu-btn"
                 >
                     <Menu size={18} strokeWidth={1.8} />
-                </button>
+                </button>}
 
                 {/* Breadcrumb completo — solo desktop */}
                 <div className="admin-bc-full items-center gap-2 text-sm" style={{ flex: 1, minWidth: 0 }}>
@@ -402,21 +446,35 @@ export default function Header({ onMenuClick }: Props) {
                     ))}
                 </div>
 
-                {/* Header simplificado — solo mobile: flecha de volver + título de la vista actual */}
+                {/* Header simplificado — solo mobile: nombre de la tienda en la entrada de
+                    cada pestaña; adentro, flecha de volver + título de la vista actual */}
                 <div className="admin-bc-mobile items-center" style={{ flex: 1, minWidth: 0, gap: 10 }}>
-                    {bcPadre?.onClick && (
-                        <button
-                            onClick={bcPadre.onClick}
-                            aria-label="Volver"
-                            className="ds-hover"
-                            style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 32, height: 32, borderRadius: 8, border: '1px solid var(--color-border)', background: 'transparent', color: 'var(--color-body)', flexShrink: 0 }}
-                        >
-                            <ArrowLeft size={17} strokeWidth={1.8} />
-                        </button>
+                    {raizMovil ? (
+                        <>
+                            <span aria-hidden="true" style={{ width: 36, height: 36, borderRadius: 10, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--color-surface-alt)', border: '1px solid var(--color-border)', color: 'var(--color-text)', fontSize: 15, fontWeight: 700 }}>
+                                {(nombreTienda.trim()[0] ?? '·').toUpperCase()}
+                            </span>
+                            <span style={{ fontSize: 16, fontWeight: 700, color: 'var(--color-text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                {nombreTienda || tituloEnCelular}
+                            </span>
+                        </>
+                    ) : (
+                        <>
+                            {alVolverMovil && (
+                                <button
+                                    onClick={alVolverMovil}
+                                    aria-label="Volver"
+                                    className="ds-hover"
+                                    style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 40, height: 40, marginLeft: -6, borderRadius: 10, border: 'none', background: 'transparent', color: 'var(--color-text)', flexShrink: 0 }}
+                                >
+                                    <ArrowLeft size={20} strokeWidth={1.9} />
+                                </button>
+                            )}
+                            <span style={{ fontSize: 16, fontWeight: 600, color: 'var(--color-text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                {tituloEnCelular}
+                            </span>
+                        </>
                     )}
-                    <span style={{ fontSize: 15, fontWeight: 600, color: 'var(--color-text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {bcActual.label}
-                    </span>
                 </div>
 
                 {/* Acciones */}
@@ -495,7 +553,7 @@ export default function Header({ onMenuClick }: Props) {
                     <span className="admin-header-sep" aria-hidden style={{ width: 1, height: 20, background: 'var(--color-border)', flexShrink: 0, margin: '0 2px' }} />
 
                     {/* Manejar la tienda por WhatsApp con Orbi: abre el chat en el número de Órbita. */}
-                    <BotonWhatsappOrbi />
+                    {!(appMovil && celular) && <BotonWhatsappOrbi />}
 
                     {/* Tutorial de la pantalla en la que estás (solo donde hay uno). */}
                     <AyudaBoton />
@@ -507,11 +565,36 @@ export default function Header({ onMenuClick }: Props) {
                     <button
                         onClick={() => cambiarTema(isDark ? 'light' : 'dark')}
                         aria-label={isDark ? 'Modo claro' : 'Modo oscuro'}
-                        className="admin-theme-btn tema-boton ds-hover grid place-items-center rounded-lg"
+                        className={`admin-theme-btn tema-boton ds-hover grid place-items-center rounded-lg${appMovil ? ' admin-solo-compu' : ''}`}
                         style={{ width: 36, height: 36, background: 'transparent', border: '1px solid var(--color-border)', color: 'var(--color-body)', flexShrink: 0 }}
                     >
                         {isDark ? <Sun size={17} strokeWidth={1.5} /> : <Moon size={17} strokeWidth={1.5} />}
                     </button>
+
+                    {/* Mensajes — solo en el celular (en la compu está en el menú lateral). */}
+                    {appMovil && celular && veMensajes && seccion !== 'mensajes' && (
+                        <button
+                            type="button"
+                            onClick={() => irA('mensajes')}
+                            aria-label={mensajesNoLeidos > 0 ? `Mensajes, ${mensajesNoLeidos} sin leer` : 'Mensajes'}
+                            className="ds-hover grid place-items-center rounded-lg"
+                            style={{ width: 36, height: 36, position: 'relative', background: 'transparent', border: '1px solid var(--color-border)', color: 'var(--color-body)', flexShrink: 0 }}
+                        >
+                            <MessageSquare size={17} strokeWidth={1.5} />
+                            {mensajesNoLeidos > 0 && (
+                                <span style={{
+                                    position: 'absolute', top: -4, right: -4,
+                                    minWidth: 17, height: 17, borderRadius: 9,
+                                    background: 'var(--color-primary)', color: 'var(--color-on-primary)',
+                                    fontSize: 10, fontWeight: 700, fontFamily: '"Geist Mono", monospace',
+                                    display: 'grid', placeItems: 'center', padding: '0 3px',
+                                    border: '2px solid var(--color-bg)', lineHeight: 1,
+                                }}>
+                                    {mensajesNoLeidos > 99 ? '99+' : mensajesNoLeidos}
+                                </span>
+                            )}
+                        </button>
+                    )}
 
                     {/* Notificaciones */}
                     <div className="relative" ref={notifRef} style={{ flexShrink: 0 }}>
@@ -664,8 +747,8 @@ export default function Header({ onMenuClick }: Props) {
                         )}
                     </div>
 
-                    {/* Usuario */}
-                    <div className="relative" ref={menuRef} style={{ flexShrink: 0 }}>
+                    {/* Usuario — en el celular de la tienda va en Más. */}
+                    <div className={`relative${appMovil ? ' admin-solo-compu' : ''}`} ref={menuRef} style={{ flexShrink: 0 }}>
                         {/* Solo el avatar: el nombre y el rol van adentro del menú. */}
                         <button
                             type="button"

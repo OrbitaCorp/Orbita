@@ -312,4 +312,13 @@ const CSS = `
   .cal-mes { min-width: 0; font-size: 16px; }
 }
 @media (prefers-reduced-motion: reduce) { .cal-tabla, .cal-agregar, .cal-flecha { transition: none; } }
+/* Panel como app (celular): toques de 44 px, tarjetas sin sombra y grillas al ancho del teléfono. */
+@media (max-width: 768px) {
+  .cal-flecha { width: 44px; height: 44px; }
+  .cal-hoy { min-height: 44px; border-radius: 22px; }
+  .cal-leyenda { flex-wrap: wrap; }
+  .cal-tabla { box-shadow: none; }
+  .cal-agenda-fila { min-height: 60px; }
+  .cal-boton-enlace { min-height: 48px; }
+}
 `

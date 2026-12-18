@@ -7,6 +7,7 @@ import { MetricasTabla } from './components/MetricasTabla'
 import { MetricasDrawer } from './components/MetricasDrawer'
 import type { MetricasFiltros as MetricasFiltrosType } from './types'
 import { Volver } from '../_shared/Volver'
+import { NavDescuentosMovil } from './components/NavDescuentosMovil'
 
 const FILTROS_INIT: MetricasFiltrosType = {
   rango: '30d',
@@ -32,8 +33,10 @@ export function DescuentosMetricas({ onVolver, onVerDetalle }: Props) {
 
   return (
     <div>
-      {/* Encabezado */}
-      <div style={{ marginBottom: 20 }}>
+      <style>{`@media (max-width: 768px) { .dm-kpis-sk { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px !important; } .dm-filtros { margin-bottom: 14px !important; } }`}</style>
+      <NavDescuentosMovil actual="rendimiento" />
+      {/* Encabezado (en el celular lo dan el encabezado de la app y las pestañas) */}
+      <div className="dcto-page-head" style={{ marginBottom: 20 }}>
         <Volver a="Descuentos" onClick={onVolver} />
         <h2 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: 'var(--color-text)' }}>
           Rendimiento de descuentos
@@ -41,7 +44,7 @@ export function DescuentosMetricas({ onVolver, onVerDetalle }: Props) {
       </div>
 
       {/* Filtros */}
-      <div style={{ marginBottom: 20 }}>
+      <div className="dm-filtros" style={{ marginBottom: 20 }}>
         <MetricasFiltros filtros={filtros} onChange={handleFiltroChange} />
       </div>
 
@@ -53,7 +56,7 @@ export function DescuentosMetricas({ onVolver, onVerDetalle }: Props) {
         return (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             {/* KPIs */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16 }}>
+            <div className="dm-kpis-sk" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16 }}>
               {[1, 2, 3, 4].map((i) => <div key={i} style={{ ...sk(96), borderRadius: 12 }} />)}
             </div>
             {/* Gráfico */}

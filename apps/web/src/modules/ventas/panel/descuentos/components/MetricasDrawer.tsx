@@ -65,7 +65,8 @@ export function MetricasDrawer({ id, onClose, onNavegar }: Props) {
       <div
         style={{
           position: 'fixed', right: 0, top: 0, bottom: 0,
-          width: 560,
+          // En el celular ocupa la pantalla entera (en la compu, 560 de siempre).
+          width: 560, maxWidth: '100vw',
           background: 'var(--color-bg)',
           borderLeft: '1px solid var(--color-border)',
           boxShadow: '0 4px 16px rgba(0,0,0,.12)',

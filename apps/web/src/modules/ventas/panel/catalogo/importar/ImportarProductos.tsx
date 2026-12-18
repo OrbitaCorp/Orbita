@@ -209,6 +209,67 @@ const CSS = `
     .imp-pasos li[data-estado='actual'] span { display: inline; }
   }
   @media (prefers-reduced-motion: reduce) { .imp-gira { animation: none; } .imp-barra > i { transition: none; } }
+
+  /* ── Celular como app (≤768 px): la ventana ocupa toda la pantalla, los pasos
+     son barritas, las tablas se vuelven filas y la acción principal queda abajo.
+     El Modal es compartido: se lo ajusta desde acá, solo cuando lleva estos pasos. */
+  @media (max-width: 768px) {
+    [role='dialog']:has(.imp-pasos) { padding: 0 !important; align-items: stretch !important; }
+    [role='dialog']:has(.imp-pasos) > div { max-width: none !important; min-height: 100%; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; overflow: visible !important; display: flex; flex-direction: column; animation: none !important; }
+    [role='dialog']:has(.imp-pasos) > div > header { position: sticky; top: 0; z-index: 3; background: var(--color-surface); min-height: 56px; box-sizing: border-box; padding: 6px 6px 6px 16px !important; }
+    [role='dialog']:has(.imp-pasos) > div > header > span { font-size: 16px !important; }
+    [role='dialog']:has(.imp-pasos) > div > header > button { width: 44px !important; height: 44px !important; }
+    [role='dialog']:has(.imp-pasos) > div > div { flex: 1; font-size: 14px !important; }
+
+    .imp-pasos { display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px !important; margin-bottom: 18px !important; }
+    .imp-pasos li { flex-direction: column; align-items: stretch !important; gap: 6px !important; font-size: 12px !important; color: var(--color-muted) !important; }
+    .imp-pasos li[data-estado='actual'] { color: var(--color-text) !important; }
+    .imp-pasos li + li::before { display: none !important; }
+    .imp-pasos i { width: auto !important; height: 4px !important; border-radius: 2px !important; font-size: 0 !important; background: var(--color-border) !important; }
+    .imp-pasos i svg { display: none; }
+    .imp-pasos li[data-estado='actual'] i, .imp-pasos li[data-estado='hecho'] i { background: var(--color-primary) !important; }
+    .imp-pasos li span { display: inline !important; }
+
+    .imp-caja { padding: 16px; border-radius: 16px; }
+    .imp-caja > div > button { width: 100%; height: 48px !important; justify-content: center; }
+    .imp-aviso button { min-height: 44px; }
+
+    .imp-tabla { border-radius: 16px; }
+    .imp-tabla-scroll { max-height: none !important; overflow: visible !important; }
+    .imp-tabla thead { display: none; }
+    .imp-tabla table, .imp-tabla tbody { display: block; }
+    .imp-tabla tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; row-gap: 3px; padding: 12px 14px; border-top: 1px solid var(--color-border); }
+    .imp-tabla tr:first-child { border-top: 0; }
+    .imp-tabla td { padding: 0 !important; border: 0 !important; text-align: left; }
+    .imp-t-prod td:nth-child(1) { grid-column: 1; grid-row: 1; font-size: 15px; }
+    .imp-t-prod td:nth-child(2) { grid-column: 1; grid-row: 2; font-size: 13px; color: var(--color-muted); }
+    .imp-t-prod td:nth-child(3) { grid-column: 1; grid-row: 3; font-size: 13px; }
+    .imp-t-prod td:nth-child(4) { grid-column: 2; grid-row: 1; text-align: right; font-weight: 600; color: var(--color-text); }
+    .imp-t-prod td:nth-child(5) { grid-column: 2; grid-row: 2; text-align: right; font-size: 13px; color: var(--color-muted); }
+    .imp-t-prod td:nth-child(5)::before { content: 'Stock '; }
+    .imp-t-prod td:nth-child(6) { grid-column: 2; grid-row: 3; justify-self: end; }
+    .imp-t-err td:nth-child(1) { grid-column: 1; grid-row: 1; font-size: 13px; }
+    .imp-t-err td:nth-child(1)::before { content: 'Fila '; color: var(--color-muted); }
+    .imp-t-err td:nth-child(2) { grid-column: 2; grid-row: 1; font-size: 13px; color: var(--color-muted); }
+    .imp-t-err td:nth-child(3) { grid-column: 1 / -1; grid-row: 2; font-size: 14px; }
+
+    /* Acción principal de la revisión: pegada abajo, a lo ancho. */
+    .imp-acciones { position: sticky; bottom: 0; z-index: 2; flex-direction: column-reverse; flex-wrap: nowrap !important; gap: 8px !important; margin: 0 -16px -16px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); background: var(--color-surface); border-top: 1px solid var(--color-border); }
+    .imp-acciones > button { width: 100%; height: 48px !important; justify-content: center; }
+    .imp-acciones > button:only-child, .imp-acciones > button + button { font-size: 15px !important; font-weight: 600 !important; }
+
+    .imp-buscar { min-height: 48px; box-sizing: border-box; }
+    .imp-buscar input { font-size: 16px !important; }
+    .imp-filtro button { height: 40px !important; }
+    .imp-items { max-height: 260px !important; }
+    .imp-item { min-height: 56px; }
+    .imp-destinos button { height: 40px !important; }
+    .imp-sug-acciones button { height: 44px !important; }
+    .imp-nav > button { height: 48px !important; }
+    .imp-final { flex-direction: column-reverse; align-items: stretch; }
+    .imp-final > div { flex-direction: column-reverse; }
+    .imp-final button { width: 100%; height: 48px !important; justify-content: center; }
+  }
 `
 
 type Paso = 'archivo' | 'revision' | 'importando' | 'fotos'
@@ -681,7 +742,7 @@ export function ImportarProductos({ abierto, onCerrar, onImportado }: {
                             </div>
                             <div className="imp-tabla">
                                 <div className="imp-tabla-scroll">
-                                    <table>
+                                    <table className="imp-t-err">
                                         <thead><tr><th>Fila</th><th>Columna</th><th>Qué hay que corregir</th></tr></thead>
                                         <tbody>
                                             {lectura.errores.slice(0, 300).map((e, i) => (
@@ -701,7 +762,7 @@ export function ImportarProductos({ abierto, onCerrar, onImportado }: {
                             </div>
                             <div className="imp-tabla">
                                 <div className="imp-tabla-scroll">
-                                    <table>
+                                    <table className="imp-t-prod">
                                         <thead><tr><th>Producto</th><th>Categoría</th><th>Variantes</th><th style={{ textAlign: 'right' }}>Precio</th><th style={{ textAlign: 'right' }}>Stock</th><th>Estado</th></tr></thead>
                                         <tbody>
                                             {lectura.productos.slice(0, 200).map(p => (
@@ -726,7 +787,7 @@ export function ImportarProductos({ abierto, onCerrar, onImportado }: {
                         </>
                     )}
 
-                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+                    <div className="imp-acciones" style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
                         <Button variant="outline" icon={<ArrowLeft size={15} />} onClick={reiniciar}>Subir otro archivo</Button>
                         {lectura.errores.length === 0 && (
                             <Button variant="primary" icon={<Upload size={15} />} onClick={() => void importar()}>
@@ -981,7 +1042,7 @@ export function ImportarProductos({ abierto, onCerrar, onImportado }: {
                         </div>
                     ) : null}
 
-                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+                    <div className="imp-final" style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
                         <Button variant="outline" onClick={() => { onCerrar() }} disabled={ocupado}>Seguir después</Button>
                         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                             {candidatosBloque.length > 0 && !enBloque && !confirmarBloque && (

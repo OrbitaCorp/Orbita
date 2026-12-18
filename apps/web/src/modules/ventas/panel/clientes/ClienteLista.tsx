@@ -36,56 +36,29 @@ function relTime(iso: string): string {
     return `Hace ${meses} ${meses === 1 ? 'mes' : 'meses'}`
 }
 
-// ─── Card mobile ─────────────────────────────────────────────────────────────
+// ─── Fila del celular ────────────────────────────────────────────────────────
+// En el celular cada cliente es una fila tocable (como en una app): iniciales,
+// nombre, cuántas compras y cuándo, y el total gastado. Tocarla abre el perfil,
+// donde están el email y el resto de las acciones.
 
-function ClienteCard({ c, onVer, onEmail }: {
-    c: Cliente
-    onVer: () => void
-    onEmail?: () => void   // undefined = el rol no puede mandar emails → sin botón
-}) {
+function iniciales(nombre: string): string {
+    return nombre.trim().split(/\s+/).slice(0, 2).map(p => p[0] ?? '').join('').toUpperCase()
+}
+
+function ClienteFilaMovil({ c, onVer }: { c: Cliente; onVer: () => void }) {
+    const detalle = c.pedidos === 0
+        ? 'Sin compras'
+        : `${c.pedidos} ${c.pedidos === 1 ? 'pedido' : 'pedidos'} · ${relTime(c.ultima)}`
     return (
-        <div
-            onClick={onVer}
-            className="ds-hover"
-            style={{
-                background:    'var(--color-bg)',
-                border:        '1px solid var(--color-border)',
-                borderRadius:  12,
-                padding:       '14px 14px 12px',
-                display:       'flex',
-                flexDirection: 'column',
-                gap:           8,
-            }}
-        >
-            <div style={{ display:'flex', alignItems:'center', gap:10 }}>
-                <Avatar name={c.nombre} size={38} />
-                <div style={{ flex:1, minWidth:0 }}>
-                    <div style={{ fontSize:13, fontWeight:600, color:'var(--color-text)', whiteSpace:'nowrap', overflow:'hidden', textOverflow:'ellipsis' }}>{c.nombre}</div>
-                    <div style={{ fontSize:11, color:'var(--color-subtle)', fontFamily:'"Geist Mono", monospace', whiteSpace:'nowrap', overflow:'hidden', textOverflow:'ellipsis' }}>{c.email}</div>
-                </div>
-            </div>
-
-            <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr 1fr', gap:4 }}>
-                {[
-                    ['Pedidos', String(c.pedidos)],
-                    ['Gastado', fmtMoney(c.gasto)],
-                    ['Ticket',  fmtMoney(c.ticket)],
-                ].map(([k, v]) => (
-                    <div key={k} style={{ background:'var(--color-surface)', borderRadius:8, padding:'6px 8px' }}>
-                        <div style={{ fontSize:10, color:'var(--color-muted)', marginBottom:2 }}>{k}</div>
-                        <div style={{ fontSize:12, fontWeight:700, color:'var(--color-text)', fontFamily:'"Geist Mono", monospace' }}>{v}</div>
-                    </div>
-                ))}
-            </div>
-
-            <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between' }}>
-                <span style={{ fontSize:11, color:'var(--color-subtle)' }}>{relTime(c.ultima)}</span>
-                <div style={{ display:'flex', gap:4 }} onClick={e => e.stopPropagation()}>
-                    <button onClick={onVer}   className="ds-hover" style={iconBtn}><Eye size={13} /></button>
-                    {onEmail && <button onClick={onEmail} className="ds-hover" style={iconBtn}><Mail size={13} /></button>}
-                </div>
-            </div>
-        </div>
+        <button type="button" onClick={onVer} className="cli-fila">
+            <span className="cli-av" aria-hidden="true">{iniciales(c.nombre)}</span>
+            <span className="cli-fila-cuerpo">
+                <span className="cli-fila-nombre">{c.nombre}</span>
+                <span className="cli-fila-det">{detalle}</span>
+            </span>
+            <span className="cli-fila-total" style={{ color: c.gasto > 0 ? 'var(--color-text)' : 'var(--color-muted)' }}>{fmtMoney(c.gasto)}</span>
+            <ChevronRight size={18} strokeWidth={1.8} className="cli-fila-chev" aria-hidden="true" />
+        </button>
     )
 }
 
@@ -306,14 +279,49 @@ function ListaView({
                 .cli-cards-wrap  { display: none; }
                 .cli-tabs        { -ms-overflow-style:none; scrollbar-width:none; }
                 .cli-tabs::-webkit-scrollbar { display:none; }
+                .cli-seg        { display: none; }
                 @media (max-width: 768px) {
-                    .cli-page       { padding: 16px 14px 48px !important; }
-                    .cli-header     { flex-direction: column; align-items: flex-start !important; }
-                    .cli-export-btn { display: none !important; }
+                    .cli-page       { padding: 16px 16px 32px !important; }
+                    /* Pestañas: control segmentado de dos opciones. */
+                    .cli-tabs       { display: none !important; }
+                    .cli-seg        { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 2px; padding: 3px; margin-bottom: 12px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 12px; }
+                    .cli-seg button { height: 38px; border: 0; border-radius: 9px; background: transparent; color: var(--color-muted); font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+                    .cli-seg button[aria-current="page"] { background: var(--color-surface-alt); color: var(--color-text); }
+                    /* El título ya está en el encabezado del celular. */
+                    .cli-header     { flex-direction: column; align-items: stretch !important; gap: 10px !important; margin-bottom: 12px !important; }
+                    .cli-header h1  { display: none; }
+                    .cli-acciones   { display: flex !important; }
+                    .cli-acciones > * { flex: 1 1 0; min-width: 0; }
+                    .cli-acciones button { width: 100%; min-height: 44px; justify-content: center; }
+                    .cli-export-btn { display: block !important; }
+                    .cli-buscar     { height: 48px !important; border-radius: 12px !important; font-size: 16px !important; padding-left: 42px !important; background: var(--color-surface) !important; border-color: var(--color-border-strong) !important; }
+                    .cli-buscar-ic  { left: 14px !important; width: 20px; height: 20px; }
                     .cli-table-wrap { display: none !important; }
-                    .cli-cards-wrap { display: flex !important; flex-direction: column; gap: 10px; }
+                    .cli-cards-wrap { display: flex !important; flex-direction: column; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 16px; overflow: hidden; }
+                    .cli-cards-wrap:empty { display: none !important; }
+                    .cli-pag        { flex-direction: column; align-items: stretch !important; text-align: center; }
+                    .cli-pag > div  { display: grid !important; grid-template-columns: 1fr 1fr; }
+                    .cli-pag button { width: 100%; min-height: 44px; justify-content: center; }
+                    /* Arriba de la barra de abajo, no tapado por ella. */
+                    .cli-toast      { bottom: calc(88px + env(safe-area-inset-bottom, 0px)) !important; width: calc(100% - 32px); max-width: 420px; }
                 }
+                .cli-fila       { width: 100%; min-height: 64px; padding: 10px 12px 10px 14px; display: flex; align-items: center; gap: 12px; border: 0; border-top: 1px solid var(--color-border); background: transparent; font-family: inherit; text-align: left; color: var(--color-text); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+                .cli-fila:first-child { border-top: 0; }
+                .cli-fila:active { background: var(--color-surface-alt); }
+                .cli-fila:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
+                .cli-av         { width: 40px; height: 40px; flex: none; border-radius: 50%; background: var(--color-surface-alt); border: 1px solid var(--color-border-strong); color: var(--color-body); display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 600; }
+                .cli-fila-cuerpo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+                .cli-fila-nombre { font-size: 15px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+                .cli-fila-det   { font-size: 13px; color: var(--color-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+                .cli-fila-total { flex: none; font-size: 15px; font-weight: 600; font-family: "Geist Mono", monospace; font-variant-numeric: tabular-nums; }
+                .cli-fila-chev  { flex: none; color: var(--color-muted); }
             `}</style>
+
+            {/* Celular: Lista / Reporte como control segmentado */}
+            <nav className="cli-seg" aria-label="Vista">
+                <button type="button" aria-current="page">Lista</button>
+                <button type="button" onClick={irReporte}>Reporte clientes</button>
+            </nav>
 
             {/* Tabs */}
             <div className="cli-tabs" style={{ display:'flex', gap:4, borderBottom:'1px solid var(--color-border)', marginBottom:20, overflowX:'auto' }}>
@@ -334,7 +342,7 @@ function ListaView({
                     <h1 style={{ fontSize:26, fontWeight:700, letterSpacing:'-0.02em', color:'var(--color-text)', margin:0 }}>Clientes</h1>
                     <span style={{ display:'inline-flex', alignItems:'center', height:24, padding:'0 10px', borderRadius:9999, background:'var(--color-surface-alt)', color:'var(--color-muted)', fontSize:12, fontWeight:600, fontFamily:'"Geist Mono", monospace' }}>{cargando && !datos ? '…' : `${total} clientes`}</span>
                 </div>
-                <div style={{ display:'flex', gap:8 }}>
+                <div className="cli-acciones" style={{ display:'flex', gap:8 }}>
                     {/* Exportar baja la base entera (con email y teléfono): mismo
                         gate de permiso que el email masivo — antes lo veía
                         cualquier rol, a diferencia de Pedidos que sí lo gatea. */}
@@ -349,12 +357,13 @@ function ListaView({
 
             {/* Búsqueda */}
             <div style={{ position:'relative', marginBottom:16 }}>
-                <Search size={14} style={{ position:'absolute', left:10, top:'50%', transform:'translateY(-50%)', color:'var(--color-muted)', pointerEvents:'none' }} />
+                <Search size={14} className="cli-buscar-ic" style={{ position:'absolute', left:10, top:'50%', transform:'translateY(-50%)', color:'var(--color-muted)', pointerEvents:'none' }} />
                 <input
                     value={busqueda}
                     onChange={e => setBusqueda(e.target.value)}
                     placeholder="Buscar por nombre o email…"
-                    className="ds-field"
+                    aria-label="Buscar clientes"
+                    className="ds-field cli-buscar"
                     style={{ width:'100%', boxSizing:'border-box', height:38, paddingLeft:32, paddingRight:12, background:'var(--color-bg)', border:'1px solid var(--color-border)', borderRadius:10, fontSize:13, color:'var(--color-text)', fontFamily:'inherit', outline:'none' }}
                 />
             </div>
@@ -448,39 +457,36 @@ function ListaView({
             {/* ── MOBILE: cards ── */}
             <div className="cli-cards-wrap">
                 {cargando && !datos ? (
-                    /* En mobile la silueta es la de la card, no la de la fila. */
-                    <div style={{ display:'flex', flexDirection:'column', gap:10 }}>
-                        {Array.from({ length: 4 }).map((_, i) => (
-                            <div key={i} style={{ background:'var(--color-bg)', border:'1px solid var(--color-border)', borderRadius:12, padding:14 }}>
-                                <div style={{ display:'flex', alignItems:'center', gap:10, marginBottom:12 }}>
-                                    <SkeletonCircle size={34} delay={i * 100} />
-                                    <div style={{ flex:1, minWidth:0, display:'flex', flexDirection:'column', gap:6 }}>
-                                        <SkeletonText width={['58%','44%','66%','50%'][i % 4]} height={12} delay={i * 100 + 40} />
-                                        <SkeletonText width="72%" height={9} delay={i * 100 + 70} />
-                                    </div>
+                    /* En el celular la silueta es la de la fila. */
+                    <div aria-hidden="true">
+                        {Array.from({ length: 5 }).map((_, i) => (
+                            <div key={i} style={{ display:'flex', alignItems:'center', gap:12, minHeight:64, padding:'0 14px', borderTop: i ? '1px solid var(--color-border)' : 'none' }}>
+                                <SkeletonCircle size={40} delay={i * 100} />
+                                <div style={{ flex:1, minWidth:0, display:'flex', flexDirection:'column', gap:6 }}>
+                                    <SkeletonText width={['58%','44%','66%','50%','40%'][i % 5]} height={12} delay={i * 100 + 40} />
+                                    <SkeletonText width="40%" height={9} delay={i * 100 + 70} />
                                 </div>
-                                <div style={{ display:'flex', gap:16 }}>
-                                    <SkeletonText width={54} height={11} delay={i * 100 + 100} />
-                                    <SkeletonText width={70} height={11} delay={i * 100 + 120} />
-                                    <SkeletonText width={62} height={11} delay={i * 100 + 140} />
-                                </div>
+                                <SkeletonText width={64} height={12} delay={i * 100 + 100} />
                             </div>
                         ))}
                     </div>
                 ) : rows.length === 0 ? (
-                    <div style={{ padding:'32px 16px', textAlign:'center', fontSize:13, color:'var(--color-muted)' }}>Sin resultados</div>
+                    busquedaLista ? (
+                        <div style={{ padding:'32px 16px', textAlign:'center', fontSize:14, color:'var(--color-muted)' }}>Sin resultados para esa búsqueda</div>
+                    ) : (
+                        <OrbiPetVacio
+                            modulo="clientes"
+                            titulo="Todavía no tenés clientes"
+                            descripcion="Aparecen solos cuando alguien compra, o al cargarlos desde un pedido."
+                        />
+                    )
                 ) : rows.map(c => (
-                    <ClienteCard
-                        key={c.id}
-                        c={c}
-                        onVer={() => irDetalle(c.id)}
-                        onEmail={puede('customers.manage') ? () => setEmail({ nombre: c.nombre, email: c.email, clienteId: c.id }) : undefined}
-                    />
+                    <ClienteFilaMovil key={c.id} c={c} onVer={() => irDetalle(c.id)} />
                 ))}
             </div>
 
             {/* Paginación real */}
-            <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', padding:'16px 4px', flexWrap:'wrap', gap:12 }}>
+            <div className="cli-pag" style={{ display:'flex', justifyContent:'space-between', alignItems:'center', padding:'16px 4px', flexWrap:'wrap', gap:12 }}>
                 <span style={{ fontSize:13, color:'var(--color-muted)' }}>Mostrando <strong style={{ color:'var(--color-text)', fontFamily:'"Geist Mono", monospace' }}>{desde}–{hasta}</strong> de <strong style={{ color:'var(--color-text)', fontFamily:'"Geist Mono", monospace' }}>{total}</strong></span>
                 <div style={{ display:'flex', gap:8 }}>
                     <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(p => Math.max(1, p - 1))}>← Anterior</Button>
@@ -504,7 +510,7 @@ function ListaView({
             }} />}
 
             {toast && (
-                <div style={{ position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)', zIndex: 9000 }}>
+                <div className="cli-toast" style={{ position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)', zIndex: 9000 }}>
                     <Toast variant={toastEsError(toast) ? 'error' : 'success'} title={toast} onClose={() => setToast(null)} />
                 </div>
             )}

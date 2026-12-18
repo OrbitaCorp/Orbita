@@ -98,6 +98,9 @@ function TurismoGuard({ seccion, vista, children }: { seccion: string; vista: st
 // es la que copia la API para que navigateTo arme links, y Orbi no tiene por
 // qué ofrecer "ir a Orbi" desde Orbi.
 const OrbiPagina = dynamic(() => import('@/modules/orbi/vistas/OrbiPagina'), { ssr: false })
+// "Más", la quinta pestaña del panel en el celular: va aparte por lo mismo que
+// Orbi (no es una pantalla a la que Orbi tenga que llevar).
+const MasPagina = dynamic(() => import('@/modules/ventas/panel/mas/Mas'), { ssr: false })
 
 // Se entró por la URL (un link viejo, un favorito) a una pantalla que la
 // vidriera no usa: el menú ya no la muestra (vidriera.ts).
@@ -129,6 +132,8 @@ export default function AdminSeccionShell() {
   const moduloPadre = partes[partes.length - 2]
   const Componente = moduloPadre === 'ventas' && seccion === 'orbi'
     ? OrbiPagina
+    : moduloPadre === 'ventas' && seccion === 'mas'
+    ? MasPagina
     : componentMap[moduloPadre as string]?.[seccion as SeccionDelPanel]
 
   if (!Componente) return <div>Página no encontrada</div>

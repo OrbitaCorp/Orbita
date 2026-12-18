@@ -110,6 +110,16 @@ const ESTADO_COLOR: Record<EstadoPedido, string> = {
     cancelado:   '#EF4444',
 }
 
+// Celular: el estado como texto de color, con los tokens del tema.
+const ESTADO_TEXTO_MOVIL: Record<EstadoPedido, string> = {
+    pendiente:   'var(--color-warning)',
+    confirmado:  'var(--color-primary)',
+    preparacion: 'var(--color-primary)',
+    enviado:     'var(--color-primary)',
+    entregado:   'var(--color-success)',
+    cancelado:   'var(--color-error)',
+}
+
 const METODO_PAGO: Record<string, string> = {
     MERCADOPAGO: 'MercadoPago', CASH: 'Efectivo', DEBIT_CARD: 'Tarjeta de débito',
     CREDIT_CARD: 'Tarjeta de crédito', TRANSFER: 'Transferencia', QR: 'QR',
@@ -476,6 +486,13 @@ export default function PedidoDetalle({ id, ir }: PedidoDetalleProps) {
     const accionLabel  = siguiente ? (esRetiro ? ACCION_LABEL_RETIRO : ACCION_LABEL)[estadoActual] : null
     const finalizado   = permitidas.length === 0
 
+    // El texto de "qué sigue": lo usan la banda de la compu y el resumen del celular.
+    const hint = esPOS ? 'Venta de mostrador: se cobró y entregó en el momento.'
+        : cancelado ? 'Este pedido fue cancelado. Si ya se había cobrado, resolvelo como devolución.'
+        : finalizado ? 'Pedido completado: no quedan pasos pendientes.'
+        : !puedeGestionar ? 'Tu rol puede ver los pedidos pero no cambiarles el estado.'
+        : (esRetiro ? PROXIMO_HINT_RETIRO : PROXIMO_HINT)[estadoActual] ?? ''
+
     // La banda de acción cambia de tono según cómo terminó (o va) el pedido.
     const bandaBorde = cancelado ? 'var(--color-error)' : finalizado ? 'var(--color-success)' : 'var(--color-primary)'
     const bandaFondo = cancelado ? 'var(--color-error-bg)' : finalizado ? 'var(--color-success-bg)' : 'var(--color-primary-bg)'
@@ -510,7 +527,7 @@ export default function PedidoDetalle({ id, ir }: PedidoDetalleProps) {
     const ultimaCancelacion = pedido.cancellationRequests[0] ?? null
 
     return (
-        <div className="panel-page">
+        <div className="panel-page det-page">
             <style>{`
                 .det-header  { display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:20px; }
                 .det-actions { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
@@ -544,9 +561,76 @@ export default function PedidoDetalle({ id, ir }: PedidoDetalleProps) {
                     .det-acc { width:100% !important; display:grid !important; grid-template-columns:repeat(4, 1fr) !important; gap:8px !important; }
                     .det-acc > * { width:100% !important; height:44px !important; display:grid !important; place-items:center !important; }
                 }
+
+                /* ── Panel como app (≤768): bloques apilados y la acción principal
+                   abajo, pegada. La compu no cambia: lo de .dm-* no se ve ahí. ── */
+                .dm-det, .dm-barra { display:none; }
+                @media (max-width:768px) {
+                    .det-page { padding-bottom:0 !important; }
+                    .det-volver, .det-header, .det-banda { display:none !important; }
+                    .dm-det { display:flex; flex-direction:column; gap:16px; margin-bottom:20px; }
+                    .dm-res { display:flex; flex-direction:column; gap:6px; }
+                    .dm-res-est { font-size:14px; font-weight:600; }
+                    .dm-res-fila { display:flex; align-items:baseline; justify-content:space-between; gap:12px; min-width:0; }
+                    .dm-res-nom { font-size:22px; font-weight:700; letter-spacing:-0.01em; color:var(--color-text); min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+                    .dm-res-tot { font-size:22px; font-weight:600; color:var(--color-text); font-family:"Geist Mono", monospace; font-variant-numeric:tabular-nums; flex-shrink:0; }
+                    .dm-res-sub { font-size:13px; color:var(--color-muted); }
+                    .dm-res-hint { margin:6px 0 0; font-size:14px; line-height:1.45; color:var(--color-body); }
+                    .dm-acc { display:grid; gap:8px; }
+                    .dm-acc > a, .dm-acc > button { min-height:64px; box-sizing:border-box; border-radius:12px; border:1px solid var(--color-border); background:var(--color-surface);
+                        color:var(--color-text); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px;
+                        font-family:inherit; font-size:13px; font-weight:500; text-decoration:none; cursor:pointer; }
+                    .dm-acc svg { color:var(--color-body); }
+                    /* Columnas en una sola tira y en el orden del diseño:
+                       productos, cliente, entrega, pago, estado, notas. */
+                    .det-grid { display:flex !important; flex-direction:column; gap:16px; }
+                    .det-col { display:contents !important; }
+                    .det-o1 { order:1; } .det-o2 { order:2; } .det-o3 { order:3; } .det-o4 { order:4; } .det-o5 { order:5; } .det-o6 { order:6; }
+                    .det-page .ds-field { height:48px !important; font-size:16px !important; }
+                    .det-page .det-guardar-envio { height:48px !important; }
+                    .dm-barra { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.6fr); gap:10px; position:sticky; bottom:0; z-index:20;
+                        margin:20px calc(-1 * var(--panel-pad-x, 16px)) 0; padding:12px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+                        background:var(--color-bg); border-top:1px solid var(--color-border); }
+                    .dm-barra--sola { grid-template-columns:minmax(0,1fr); }
+                    .dm-barra-btn2, .dm-barra-btn1 { height:52px; border-radius:12px; font-family:inherit; font-size:15px; font-weight:600; cursor:pointer;
+                        display:flex; align-items:center; justify-content:center; gap:6px; width:100%; }
+                    .dm-barra-btn2 { border:1px solid var(--color-border-strong); background:var(--color-surface-alt); color:var(--color-text); }
+                    .dm-barra-btn1 { border:0; background:var(--color-primary); color:var(--color-on-primary); font-size:16px; font-weight:700; }
+                    .dm-barra-btn1:disabled { opacity:.7; cursor:wait; }
+                    .dm-barra-menu { position:absolute; left:16px; right:16px; bottom:calc(100% + 8px); z-index:300; background:var(--color-bg);
+                        border:1px solid var(--color-border); border-radius:12px; box-shadow:0 8px 24px rgba(15,23,42,.18); overflow:hidden; }
+                    .dm-barra-menu button { width:100%; min-height:48px; display:flex; align-items:center; gap:10px; padding:0 16px; border:0; background:transparent;
+                        font-family:inherit; font-size:15px; color:var(--color-text); text-align:left; cursor:pointer; }
+                }
             `}</style>
 
-            <Volver a="Pedidos" onClick={() => ir('lista')} />
+            <div className="det-volver"><Volver a="Pedidos" onClick={() => ir('lista')} /></div>
+
+            {/* ── Celular: resumen arriba (estado, cliente, total, qué sigue) y
+                las cuatro acciones rápidas con su nombre. ── */}
+            <div className="dm-det">
+                <section aria-label="Resumen" className="dm-res">
+                    <span className="dm-res-est" style={{ color: ESTADO_TEXTO_MOVIL[estadoActual] }}>{etiquetaEstado(estadoActual, esRetiro)}</span>
+                    <div className="dm-res-fila">
+                        <span className="dm-res-nom">{cliente}</span>
+                        <span className="dm-res-tot">{fmtMoney(pedido.total)}</span>
+                    </div>
+                    <span className="dm-res-sub">
+                        <span style={{ fontFamily:'"Geist Mono", monospace' }}>#{pedido.orderNumber} · {fmtFecha(pedido.createdAt)}</span> · {pedido.origin === 'MANUAL' ? 'Manual' : 'Tienda'}
+                    </span>
+                    {hint && <p className="dm-res-hint">{hint}</p>}
+                </section>
+                <div className="dm-acc" style={{ gridTemplateColumns: `repeat(${linkWpp ? 4 : 3}, minmax(0,1fr))` }}>
+                    {linkWpp && (
+                        <a href={linkWpp} target="_blank" rel="noreferrer" aria-label="Coordinar por WhatsApp">
+                            <WhatsAppIcon size={20} />WhatsApp
+                        </a>
+                    )}
+                    <button type="button" onClick={() => setModal('comprobante')}><Printer size={20} aria-hidden="true" />Imprimir</button>
+                    <button type="button" onClick={() => setModal('email')}><Mail size={20} aria-hidden="true" />Email</button>
+                    <button type="button" onClick={() => void copiarResumen()}><Copy size={20} aria-hidden="true" />Copiar</button>
+                </div>
+            </div>
 
             {/* Header: número + cliente + fecha, y el total grande a la derecha */}
             <div className="det-header">
@@ -566,11 +650,7 @@ export default function PedidoDetalle({ id, ir }: PedidoDetalleProps) {
             <div className="det-banda" style={{ borderColor: bandaBorde, background: `linear-gradient(90deg, ${bandaFondo}, var(--color-bg))` }}>
                 <Badge status={estadoActual} label={esRetiro && estadoActual === 'entregado' ? 'Retirado' : undefined} />
                 <span style={{ fontSize:12.5, color:'var(--color-muted)', flex:1, minWidth:180, lineHeight:1.5 }}>
-                    {esPOS ? 'Venta de mostrador: se cobró y entregó en el momento.'
-                        : cancelado ? 'Este pedido fue cancelado. Si ya se había cobrado, resolvelo como devolución.'
-                        : finalizado ? 'Pedido completado: no quedan pasos pendientes.'
-                        : !puedeGestionar ? 'Tu rol puede ver los pedidos pero no cambiarles el estado.'
-                        : (esRetiro ? PROXIMO_HINT_RETIRO : PROXIMO_HINT)[estadoActual] ?? ''}
+                    {hint}
                 </span>
 
                 {puedeGestionar && accionLabel && siguiente && (
@@ -733,8 +813,8 @@ export default function PedidoDetalle({ id, ir }: PedidoDetalleProps) {
             <div className="det-grid">
 
                 {/* Columna principal */}
-                <div style={{ display:'flex', flexDirection:'column', gap:16 }}>
-                    <Card>
+                <div className="det-col" style={{ display:'flex', flexDirection:'column', gap:16 }}>
+                    <Card className="det-o1">
                         <div style={{ fontSize:14, fontWeight:600, color:'var(--color-text)', marginBottom:14 }}>Productos del pedido</div>
                         {pedido.items.map((it, i) => (
                             <div key={it.id} style={{ display:'flex', alignItems:'center', gap:12, padding:'10px 0', borderBottom: i < pedido.items.length - 1 ? '1px solid var(--color-border)' : 'none' }}>
@@ -777,7 +857,7 @@ export default function PedidoDetalle({ id, ir }: PedidoDetalleProps) {
                         </div>
                     </Card>
 
-                    <Card>
+                    <Card className="det-o5">
                         <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:16 }}>
                             <div style={{ fontSize:14, fontWeight:600, color:'var(--color-text)' }}>Estado del pedido</div>
                             {cancelado && (
@@ -807,7 +887,7 @@ export default function PedidoDetalle({ id, ir }: PedidoDetalleProps) {
                     </Card>
 
                     {pedido.notes && (
-                        <Card>
+                        <Card className="det-o6">
                             <div style={{ fontSize:14, fontWeight:600, color:'var(--color-text)', marginBottom:10 }}>Notas del pedido</div>
                             <div style={{ fontSize:13, color:'var(--color-body)', lineHeight:1.6, whiteSpace:'pre-wrap' }}>{pedido.notes}</div>
                         </Card>
@@ -815,10 +895,10 @@ export default function PedidoDetalle({ id, ir }: PedidoDetalleProps) {
                 </div>
 
                 {/* Sidebar */}
-                <div style={{ display:'flex', flexDirection:'column', gap:16 }}>
+                <div className="det-col" style={{ display:'flex', flexDirection:'column', gap:16 }}>
 
                     {/* ── Cliente ── */}
-                    <Card>
+                    <Card className="det-o2">
                         <div style={{ display:'flex', alignItems:'center', gap:12, marginBottom: pedido.customerId ? 12 : 0 }}>
                             <Avatar name={cliente} size={44} imgUrl={pedido.customer?.avatarUrl} />
                             <div style={{ minWidth:0 }}>
@@ -837,7 +917,7 @@ export default function PedidoDetalle({ id, ir }: PedidoDetalleProps) {
                         )}
                     </Card>
 
-                    <Card>
+                    <Card className="det-o4">
                         <div style={{ fontSize:14, fontWeight:600, color:'var(--color-text)', marginBottom:12 }}>Datos del pedido</div>
                         {([
                             ['Origen', pedido.origin === 'MANUAL' ? 'Manual' : 'Tienda'],
@@ -853,7 +933,7 @@ export default function PedidoDetalle({ id, ir }: PedidoDetalleProps) {
                         ))}
                     </Card>
 
-                    <Card>
+                    <Card className="det-o3">
                         <div style={{ fontSize:14, fontWeight:600, color:'var(--color-text)', marginBottom:8 }}>Entrega</div>
 
                         {shippingMethod === 'DELIVERY' ? (
@@ -946,6 +1026,7 @@ export default function PedidoDetalle({ id, ir }: PedidoDetalleProps) {
                                 {errorEnvio && <div style={{ fontSize:12, color:'var(--color-error)', marginBottom:8 }}>{errorEnvio}</div>}
                                 <button
                                     type="button"
+                                    className="det-guardar-envio"
                                     onClick={() => void guardarEnvio()}
                                     disabled={guardandoEnvio}
                                     title={pedido.status === 'SHIPPED' ? 'Guarda el envío y le reenvía el código al cliente por email' : 'Guarda el transportista y el código de seguimiento'}
@@ -968,6 +1049,46 @@ export default function PedidoDetalle({ id, ir }: PedidoDetalleProps) {
                     </Card>
                 </div>
             </div>
+
+            {/* ── Celular: la acción principal abajo y pegada, con "Otro estado"
+                al lado (el menú sube desde la barra). Mismas acciones que la
+                banda de la compu. ── */}
+            {puedeGestionar && !finalizado && (
+                <div className={`dm-barra${accionLabel && siguiente ? '' : ' dm-barra--sola'}`}>
+                    {errorCambio && <div role="alert" style={{ gridColumn:'1 / -1', fontSize:13, lineHeight:1.45, color:'var(--color-error)' }}>{errorCambio}</div>}
+                    <button type="button" className="dm-barra-btn2" aria-haspopup="menu" aria-expanded={menuAbierto} onClick={() => setMenuAbierto(o => !o)}>
+                        Otro estado
+                        <ChevronDown size={16} aria-hidden="true" style={{ opacity:0.7, transform: menuAbierto ? 'none' : 'rotate(180deg)', transition:'transform 180ms' }} />
+                    </button>
+                    {accionLabel && siguiente && (
+                        <button type="button" className="dm-barra-btn1" onClick={() => iniciarCambio(siguiente)} disabled={guardando}>
+                            {guardando ? 'Guardando…' : accionLabel}
+                        </button>
+                    )}
+                    {menuAbierto && (
+                        <>
+                            <div onClick={() => setMenuAbierto(false)} style={{ position:'fixed', inset:0, zIndex:299 }} aria-hidden="true" />
+                            <div className="dm-barra-menu" role="menu">
+                                {permitidas.filter(e => e !== 'cancelado').map(e => (
+                                    <button key={e} type="button" role="menuitem" onClick={() => iniciarCambio(e)}>
+                                        <span style={{ width:8, height:8, borderRadius:'50%', background: ESTADO_COLOR[e], flexShrink:0 }} />
+                                        <span style={{ flex:1 }}>{etiquetaEstado(e, esRetiro)}</span>
+                                    </button>
+                                ))}
+                                {puedeCancelar && (
+                                    <button type="button" role="menuitem" onClick={() => cambiarEstado('cancelado')} style={{ color:'var(--color-error)', borderTop:'1px solid var(--color-border)' }}>
+                                        <span style={{ width:8, height:8, borderRadius:'50%', background: ESTADO_COLOR.cancelado, flexShrink:0 }} />
+                                        Cancelar pedido
+                                    </button>
+                                )}
+                                {permitidas.filter(e => e !== 'cancelado').length === 0 && !puedeCancelar && (
+                                    <div style={{ padding:'14px 16px', fontSize:14, color:'var(--color-muted)' }}>No hay más cambios posibles.</div>
+                                )}
+                            </div>
+                        </>
+                    )}
+                </div>
+            )}
 
             {/* ── ¿Cómo se envía? — al marcar como Enviado ── */}
             <Modal isOpen={modalEnvio} onClose={cerrarModalEnvio} title="¿Cómo se envía este pedido?" maxWidth={440} dismissable={false}>

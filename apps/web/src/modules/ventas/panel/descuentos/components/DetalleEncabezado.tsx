@@ -54,7 +54,7 @@ export function DetalleEncabezado({ descuento, onEditar }: Props) {
 
         <button
           type="button"
-          className="ds-hover"
+          className="ds-hover dsc-toque"
           onClick={onEditar}
           style={{
             flexShrink: 0,

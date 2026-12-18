@@ -128,7 +128,7 @@ export const CAPITULOS: Capitulo[] = [
 // ═══════════════════════════════════════════════════════════════════════════
 {
     id: 'navegacion', titulo: 'Moverte por el panel', Icon: Compass, ilustracion: 'layout-panel',
-    resumen: 'El menú de la izquierda, la barra de arriba y por qué no todos ven lo mismo.',
+    resumen: 'El menú de la izquierda, la barra de arriba, el panel en el celular y por qué no todos ven lo mismo.',
     temas: [
         {
             id: 'menu-lateral', titulo: 'El menú de la izquierda',
@@ -140,7 +140,7 @@ export const CAPITULOS: Capitulo[] = [
                     'El ícono de **colapsar**, arriba a la derecha del menú, lo achica a una franja de íconos para ganar pantalla.',
                     'Los **puntitos y números** al lado de un módulo son cosas que te esperan: mensajes sin leer, por ejemplo.',
                 ] },
-                { tipo: 'nota', variante: 'tip', texto: 'En el celular el menú está detrás del botón de las tres rayas, arriba a la izquierda.' },
+                { tipo: 'nota', variante: 'tip', texto: 'En el celular no hay menú lateral: el panel se maneja como una app, con la barra de abajo (ver El panel en el celular).' },
             ],
         },
         {
@@ -154,6 +154,22 @@ export const CAPITULOS: Capitulo[] = [
                     { label: 'Orbi AI', texto: 'El asistente, al lado de la búsqueda: el botón con la mascota, que toma la forma de la pantalla en la que estás. Le preguntás por tus números, por un pedido, o cómo se hace algo, y contesta con datos de TU negocio.' },
                     { label: 'Tu avatar', texto: 'El círculo con tus iniciales, a la derecha de todo: tu nombre y tu rol, Mi perfil, [[Ir a la tienda]] para verla como cliente, y Cerrar sesión.' },
                 ] },
+                { tipo: 'nota', variante: 'tip', texto: 'En el celular la barra de arriba es más corta: el nombre de tu tienda (o la flecha para volver y el nombre de la pantalla), Orbi, Mensajes y la campana. El modo oscuro, tu perfil y cerrar sesión están en Más.' },
+            ],
+        },
+        {
+            id: 'celular', titulo: 'El panel en el celular',
+            bloques: [
+                { tipo: 'parrafo', texto: 'En el celular el panel funciona como una app: abajo hay una barra fija con cinco lugares y no hace falta abrir ningún menú.' },
+                { tipo: 'campos', items: [
+                    { label: 'Inicio', texto: 'Lo que tenés que atender hoy, tus números y los últimos pedidos.' },
+                    { label: 'Productos', texto: 'Tu catálogo, con el buscador, los filtros y las categorías.' },
+                    { label: 'Crear', texto: 'El botón grande del medio. Abre ¿Qué querés crear?: Producto (lo más usado, con una foto, nombre y precio alcanza), [[Venta en mostrador]], [[Pedido manual]], Descuento, Cupón, Categoría e [[Importar Excel]]. Cada uno te lleva directo a su formulario.' },
+                    { label: 'Pedidos', texto: 'Los pedidos por estado. El número sobre el ícono son los pedidos que esperan que los confirmes.' },
+                    { label: 'Más', texto: 'Todo lo demás, agrupado: Ventas (Clientes, Mensajes, Descuentos y cupones, Reportes), Hacé crecer tu tienda (Difusión en Instagram, Avanzado), Tu tienda (Apariencia, Pagos, Envíos, Dominio, Cancelaciones y devoluciones), Tu negocio (Datos del negocio, Contacto, Redes sociales, Equipo, Notificaciones, Registro de actividad) y Cuenta y ayuda (Suscripción, Manual del panel, Soporte). Arriba tiene tu perfil y un buscador; abajo, el modo oscuro, [[Ver mi tienda]], cerrar sesión y la zona peligrosa.' },
+                ] },
+                { tipo: 'parrafo', texto: 'Al entrar a una pantalla de adentro (un pedido, un formulario, una opción de Configuración) la barra de abajo se esconde para dejarle lugar a la acción de esa pantalla, y arriba aparece la flecha para volver.' },
+                { tipo: 'nota', variante: 'tip', texto: 'Si no encontrás algo, en Más tocá ¿No lo encontrás? y preguntale a Orbi: te lleva a la pantalla.' },
             ],
         },
         {
@@ -213,7 +229,7 @@ export const CAPITULOS: Capitulo[] = [
         {
             id: 'whatsapp-de-orbita', titulo: 'Manejar la tienda por WhatsApp',
             bloques: [
-                { tipo: 'parrafo', texto: 'Debajo de las alertas puede aparecer la tarjeta **Manejá tu tienda por WhatsApp** (la ven el propietario y los administradores, en todos los planes). No hace falta vincular nada: escribile al WhatsApp de Órbita desde el celular que cargaste en tu tienda y Orbi te reconoce solo. Con [[Abrir el chat]] vas directo a la charla, y desde cualquier pantalla también con el **ícono de WhatsApp** de la barra de arriba. Para manejarla desde otro celular (el de un socio, un empleado u otro tuyo, hasta 5) tocá [[Sumar otro número]]: te muestra un código de un solo uso que vence a los 15 minutos, lo mandás desde ese celular con [[Abrir WhatsApp]] (o [[Copiar mensaje]] y lo pegás) y en unos segundos queda sumado.' },
+                { tipo: 'parrafo', texto: 'Debajo de las alertas puede aparecer la tarjeta **Manejá tu tienda por WhatsApp** (la ven el propietario y los administradores, en todos los planes). No hace falta vincular nada: escribile al WhatsApp de Órbita desde el celular que cargaste en tu tienda y Orbi te reconoce solo. Con [[Abrir el chat]] vas directo a la charla, y desde cualquier pantalla también con el **ícono de WhatsApp** de la barra de arriba (en el celular, desde Más). Para manejarla desde otro celular (el de un socio, un empleado u otro tuyo, hasta 5) tocá [[Sumar otro número]]: te muestra un código de un solo uso que vence a los 15 minutos, lo mandás desde ese celular con [[Abrir WhatsApp]] (o [[Copiar mensaje]] y lo pegás) y en unos segundos queda sumado.' },
                 { tipo: 'campos', items: [
                     { label: 'Cargar un producto', texto: 'Le mandás una o más fotos con el nombre y el precio ("remera lisa, 15 mil, tengo 4"). Orbi pregunta lo que falte y te muestra el resumen con [[Publicar]], [[Guardar borrador]] y [[Cambiar]]. También entran talles y colores (hasta 2 opciones, con stock, precio y costo de cada combinación), el costo, un precio anterior y la ficha técnica: el resumen te ofrece lo que falta, sin obligarte.' },
                     { label: 'Fotos', texto: 'Si con la foto escribís el color ("la roja") o "principal", Orbi la pone donde va; si no, te pregunta. Para cambiar o sumar fotos de un producto que ya está cargado, mandalas con el nombre del producto ("fotos nuevas de la remera lisa"): te muestra qué va a hacer con [[Confirmar]] y [[Cancelar]].' },

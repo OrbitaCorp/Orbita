@@ -4,8 +4,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/router'
 import { adminPath, currentSlug } from '@/lib/tenant'
+import { useMediaQuery } from '@/components/orbi/useMediaQuery'
+import { MEDIA_APP } from '@/layouts/components/appMovil'
 import { toastEsError } from '@/lib/utils'
-import { Plus, Edit2, Trash2, ChevronRight, Eye, EyeOff, Tag, AlertTriangle } from 'lucide-react'
+import { Plus, Edit2, Trash2, ChevronRight, ChevronLeft, Eye, EyeOff, Tag, AlertTriangle } from 'lucide-react'
 import { Button } from '@/design-system/components/Button'
 import { Modal } from '@/design-system/components/Modal'
 import { Toast } from '@/design-system/components/Toast'
@@ -99,10 +101,20 @@ export default function Categorias() {
     const [exp, setExp]     = useState<string[]>([])
     const [selId, setSelId] = useState<string | null>(null)
     const [modal, setModal] = useState<ModalState | null>(null)
+    // "Categoría" desde la hoja de Crear del celular (BarraInferior.tsx): llega
+    // con ?nueva=1, abre el alta de una categoría raíz y saca el parámetro.
+    useEffect(() => {
+        if (router.query.nueva !== '1') return
+        setModal({ parentId: null })
+        const { nueva: _n, ...rest } = router.query
+        void router.replace({ query: rest }, undefined, { shallow: true })
+    }, [router.query.nueva]) // eslint-disable-line react-hooks/exhaustive-deps
     const [toast, setToast] = useState<string | null>(null)
     const [cargando, setCargando] = useState(true)
     const [error, setError] = useState('')
     const [guardando, setGuardando] = useState(false)
+    // Celular: el editor de la categoría tocada se abre a pantalla completa.
+    const esMovil = useMediaQuery(MEDIA_APP)
 
     const notify = (m: string) => { setToast(m); setTimeout(() => setToast(null), 3000) }
     const sel = selId ? treeFind(arbol, selId) : null
@@ -191,13 +203,13 @@ export default function Categorias() {
                 {nivel > 0 && (
                     <>
                         {/* Trazo vertical: viene del padre y sigue de largo si hay más hermanos después de este */}
-                        <div style={{
+                        <div className="cat-conector" style={{
                             position: 'absolute', left: connX, top: 0,
                             ...(isLast ? { height: 21 } : { bottom: 0 }),
                             width: 1, background: 'var(--color-border)', pointerEvents: 'none',
                         }} />
                         {/* Codo horizontal hacia el chevron/ícono de esta fila */}
-                        <div style={{ position: 'absolute', left: connX, top: 21, width: indent + 12 - connX, height: 1, background: 'var(--color-border)', pointerEvents: 'none' }} />
+                        <div className="cat-conector" style={{ position: 'absolute', left: connX, top: 21, width: indent + 12 - connX, height: 1, background: 'var(--color-border)', pointerEvents: 'none' }} />
                     </>
                 )}
                 <div
@@ -206,7 +218,10 @@ export default function Categorias() {
                     style={{ display: 'flex', alignItems: 'center', gap: 10, padding: `10px 12px 10px ${indent + 12}px`, borderRadius: 8, cursor: 'pointer', background: isSel ? 'var(--color-primary-bg)' : 'transparent', transition: 'background 120ms' }}
                 >
                     <button
-                        className="ds-hover"
+                        className="ds-hover cat-expandir"
+                        aria-label={hasSub ? (isExp ? `Cerrar ${c.nombre}` : `Abrir ${c.nombre}`) : undefined}
+                        aria-hidden={hasSub ? undefined : true}
+                        tabIndex={hasSub ? undefined : -1}
                         data-disabled={!hasSub || undefined}
                         onClick={e => { e.stopPropagation(); hasSub && toggle(c.id) }}
                         style={{ width: 20, height: 20, border: 'none', borderRadius: 6, background: 'transparent', color: 'var(--color-muted)', display: 'grid', placeItems: 'center', transform: (isExp && hasSub) ? 'rotate(90deg)' : 'none', transition: 'transform 180ms', flexShrink: 0 }}
@@ -219,15 +234,22 @@ export default function Categorias() {
                             <img src={c.imagen} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
                         </span>
                     ) : (
-                        <span style={{ width: nivel === 0 ? 34 : 26, height: nivel === 0 ? 34 : 26, borderRadius: nivel === 0 ? 9 : 7, background: c.activa ? 'var(--color-primary-bg)' : 'var(--color-surface-alt)', color: c.activa ? 'var(--color-primary)' : 'var(--color-muted)', display: 'grid', placeItems: 'center', flexShrink: 0, transition: 'all 150ms' }}>
+                        <span className="cat-ico" style={{ width: nivel === 0 ? 34 : 26, height: nivel === 0 ? 34 : 26, borderRadius: nivel === 0 ? 9 : 7, background: c.activa ? 'var(--color-primary-bg)' : 'var(--color-surface-alt)', color: c.activa ? 'var(--color-primary)' : 'var(--color-muted)', display: 'grid', placeItems: 'center', flexShrink: 0, transition: 'all 150ms' }}>
                             <CatIcon icono={c.icono} size={nivel === 0 ? 16 : 13} />
                         </span>
                     )}
 
-                    <span style={{ flex: 1, fontSize: nivel === 0 ? 14 : 13, fontWeight: nivel === 0 ? 600 : 500, color: c.activa ? 'var(--color-text)' : 'var(--color-muted)', opacity: c.activa ? 1 : 0.65, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    <span className="cat-nombre" style={{ flex: 1, fontSize: nivel === 0 ? 14 : 13, fontWeight: nivel === 0 ? 600 : 500, color: c.activa ? 'var(--color-text)' : 'var(--color-muted)', opacity: c.activa ? 1 : 0.65, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                         {c.nombre}
+                        {/* Celular: el detalle en una segunda línea, en vez de las pastillas. */}
+                        <span className="cat-sub" style={{ display: 'none' }}>
+                            {c.productos} producto{c.productos === 1 ? '' : 's'}
+                            {hasSub && ` · ${c.subcategorias.length} subcategoría${c.subcategorias.length === 1 ? '' : 's'}`}
+                            {!c.activa && ' · Oculta en la tienda'}
+                        </span>
                     </span>
 
+                    <span className="cat-pills" style={{ display: 'contents' }}>
                     <span style={{ fontSize: 11, padding: '1px 7px', borderRadius: 9999, background: 'var(--color-surface-alt)', color: 'var(--color-muted)', fontFamily: '"Geist Mono", monospace', border: '1px solid var(--color-border)', whiteSpace: 'nowrap', flexShrink: 0 }}>
                         {c.productos} prod.
                     </span>
@@ -236,6 +258,8 @@ export default function Categorias() {
                             {c.subcategorias.length} sub
                         </span>
                     )}
+                    </span>
+                    <ChevronRight size={18} className="cat-chev" aria-hidden style={{ display: 'none' }} />
 
                     <div className="cat-actions" style={{ display: 'flex', gap: 2, opacity: 0, transition: 'opacity 120ms', flexShrink: 0 }} onClick={e => e.stopPropagation()}>
                         <button className="ds-hover" title="Agregar subcategoría" onClick={() => setModal({ parentId: c.id, parentNombre: c.nombre })} style={catBtn}><Plus size={12} strokeWidth={2.2} /></button>
@@ -264,10 +288,48 @@ export default function Categorias() {
                     .cat-page { padding: 16px 14px 48px !important; }
                     .cat-grid { grid-template-columns: minmax(0,1fr) !important; }
                 }
+
+                /* ── Celular como app (≤768 px). La compu no usa nada de esto. ── */
+                .cat-solo-movil { display: none !important; }
+                @media (max-width: 768px) {
+                    .cat-page { padding: 16px 16px 24px !important; }
+                    .cat-solo-movil { display: flex !important; }
+                    /* El encabezado del celular ya dice "Categorías". */
+                    .cat-head { display: none !important; }
+                    .cat-arbol { border-radius: 16px !important; background: var(--color-surface) !important; }
+                    .cat-arbol-head { display: none !important; }
+                    .cat-arbol-cuerpo { padding: 0 !important; }
+                    .cat-row { min-height: 64px; box-sizing: border-box; padding-top: 8px !important; padding-bottom: 8px !important; padding-right: 8px !important; border-radius: 0 !important; border-top: 1px solid var(--color-border); }
+                    .cat-arbol-cuerpo > div:first-child > .cat-row { border-top: 0; }
+                    .cat-row:hover { background: transparent !important; }
+                    .cat-expandir { width: 44px !important; height: 44px !important; margin: -8px -10px -8px -12px; }
+                    .cat-actions, .cat-pills, .cat-conector { display: none !important; }
+                    .cat-nombre { white-space: normal !important; font-size: 15px !important; font-weight: 500 !important; }
+                    .cat-sub { display: block !important; font-size: 13px; font-weight: 400; color: var(--color-muted); margin-top: 3px; }
+                    .cat-ico { background: transparent !important; color: var(--color-body) !important; }
+                    .cat-chev { display: block !important; color: var(--color-muted); flex-shrink: 0; }
+                    .cat-nueva-movil { width: 100%; height: 48px; margin-top: 12px; align-items: center; justify-content: center; gap: 8px; border: 1px solid var(--color-border-strong, var(--color-border)); border-radius: 12px; background: var(--color-surface); color: var(--color-text); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+                    .cat-nueva-movil svg { color: var(--color-primary); }
+                    .cat-vacio-editor { display: none !important; }
+                    /* El editor de la categoría tocada ocupa toda la pantalla, con Guardar abajo. */
+                    .cat-editor { position: fixed !important; inset: 0 !important; top: 0 !important; z-index: 260; border: 0 !important; border-radius: 0 !important; overflow-y: auto !important; display: flex; flex-direction: column; background: var(--color-bg) !important; }
+                    .cat-editor-head { position: sticky; top: 0; z-index: 2; padding: 6px 12px 6px 6px !important; min-height: 56px; box-sizing: border-box; }
+                    .cat-editor-cuerpo { flex: 1; padding: 16px !important; }
+                    .cat-editor-acciones { position: sticky; bottom: 0; margin: 16px -16px -16px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); background: var(--color-bg); border-top: 1px solid var(--color-border); }
+                    .cat-editor-acciones > button { flex: 1; height: 48px !important; justify-content: center; }
+                    .cat-editor-extra { gap: 8px; margin: 4px 0 8px; flex-wrap: wrap; }
+                    .cat-editor-extra > button { flex: 1 1 160px; height: 44px; justify-content: center; align-items: center; gap: 8px; border-radius: 12px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; display: inline-flex; }
+                    .cat-editor-extra > button.cat-peligro { color: var(--color-error); }
+                    .cat-cerrar-editor { width: 44px; height: 44px; flex: none; align-items: center; justify-content: center; border: 0; border-radius: 12px; background: transparent; color: var(--color-body); cursor: pointer; }
+                    .cat-input { height: 48px !important; font-size: 16px !important; }
+                    .cat-iconos { grid-template-columns: repeat(6, 1fr) !important; }
+                    .cat-toggle::after { content: ''; position: absolute; inset: -11px -6px; }
+                    .cat-link-productos { display: inline-flex; align-items: center; min-height: 44px; font-size: 14px !important; }
+                }
             `}</style>
 
 
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, marginBottom: 20 }}>
+            <div className="cat-head" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, marginBottom: 20 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                     <h1 style={{ fontSize: 26, fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--color-text)', margin: 0 }}>Categorías</h1>
                     {cargando ? (
@@ -281,8 +343,9 @@ export default function Categorias() {
 
             <div className="cat-grid">
                 {/* ── Árbol ── */}
-                <div style={{ background: 'var(--color-bg)', border: '1px solid var(--color-border)', borderRadius: 12, overflow: 'hidden' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 16px', borderBottom: '1px solid var(--color-border)', background: 'var(--color-surface)' }}>
+                <div>
+                <div className="cat-arbol" style={{ background: 'var(--color-bg)', border: '1px solid var(--color-border)', borderRadius: 12, overflow: 'hidden' }}>
+                    <div className="cat-arbol-head" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 16px', borderBottom: '1px solid var(--color-border)', background: 'var(--color-surface)' }}>
                         <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text)' }}>Árbol de categorías</span>
                         {cargando ? (
                             <Skeleton width={50} height={11} radius={8} />
@@ -290,7 +353,7 @@ export default function Categorias() {
                             <span style={{ fontSize: 12, color: 'var(--color-muted)' }}>{arbol.length} raíces</span>
                         )}
                     </div>
-                    <div style={{ padding: '8px 4px' }}>
+                    <div className="cat-arbol-cuerpo" style={{ padding: '8px 4px' }}>
                         {cargando ? (
                             FILAS_SKELETON.map((f, i) => <CategoriaFilaSkeleton key={i} nivel={f.nivel} ancho={f.ancho} />)
                         ) : error ? (
@@ -305,12 +368,21 @@ export default function Categorias() {
                         ) : arbol.map(c => renderCat(c))}
                     </div>
                 </div>
+                {/* Celular: el alta va debajo de la lista, a lo ancho (en la compu está arriba). */}
+                <button type="button" className="cat-solo-movil cat-nueva-movil" onClick={() => setModal({ parentId: null })} data-ayuda="nueva-categoria">
+                    <Plus size={18} strokeWidth={2.2} aria-hidden /> Nueva categoría
+                </button>
+                </div>
 
                 {/* ── Editor ── */}
                 {sel ? (
-                    <div style={{ background: 'var(--color-bg)', border: '1px solid var(--color-border)', borderRadius: 12, overflow: 'hidden', position: 'sticky', top: 80 }}>
+                    <div className="cat-editor" role={esMovil ? 'dialog' : undefined} aria-modal={esMovil || undefined} aria-label={esMovil ? sel.cat.nombre : undefined} style={{ background: 'var(--color-bg)', border: '1px solid var(--color-border)', borderRadius: 12, overflow: 'hidden', position: 'sticky', top: 80 }}>
                         {/* Header editor */}
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '14px 16px', borderBottom: '1px solid var(--color-border)', background: 'var(--color-surface)' }}>
+                        <div className="cat-editor-head" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '14px 16px', borderBottom: '1px solid var(--color-border)', background: 'var(--color-surface)' }}>
+                            {/* Celular: el editor ocupa la pantalla; esta flecha lo cierra (igual que Cancelar). */}
+                            <button type="button" className="cat-solo-movil cat-cerrar-editor" aria-label="Volver" onClick={() => { setSelId(null); void cargar() }}>
+                                <ChevronLeft size={22} />
+                            </button>
                             {sel.cat.imagen ? (
                                 <span style={{ width: 36, height: 36, borderRadius: 9, flexShrink: 0, overflow: 'hidden' }}>
                                     <img src={sel.cat.imagen} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
@@ -326,7 +398,7 @@ export default function Categorias() {
                             </div>
                         </div>
 
-                        <div style={{ padding: '16px' }}>
+                        <div className="cat-editor-cuerpo" style={{ padding: '16px' }}>
                             <EditorField label="Nombre" value={sel.cat.nombre} onChange={v => setArbol(a => treeMap(a, sel.cat.id, c => ({ ...c, nombre: v })))} />
                             <EditorField label="Slug" value={sel.cat.slug} mono onChange={v => setArbol(a => treeMap(a, sel.cat.id, c => ({ ...c, slug: v })))} />
 
@@ -350,7 +422,7 @@ export default function Categorias() {
 
                             {/* Ícono picker */}
                             <label style={cl}>Ícono</label>
-                            <div data-ayuda="cat-icono" style={{ display: 'grid', gridTemplateColumns: 'repeat(8,1fr)', gap: 6, margin: '8px 0 16px' }}>
+                            <div data-ayuda="cat-icono" className="cat-iconos" style={{ display: 'grid', gridTemplateColumns: 'repeat(8,1fr)', gap: 6, margin: '8px 0 16px' }}>
                                 {CAT_ICONS.map(key => {
                                     const a = sel.cat.icono === key
                                     return (
@@ -373,7 +445,7 @@ export default function Categorias() {
                             </div>
 
                             <div style={{ fontSize: 12, color: 'var(--color-muted)', fontFamily: '"Geist Mono", monospace', marginBottom: 14 }}>
-                                {sel.cat.productos} productos · <button className="ds-link" onClick={verProductos} style={{ background: 'none', border: 'none', color: 'var(--color-primary)', fontSize: 12, cursor: 'pointer', fontFamily: 'inherit', padding: 0 }}>Ver productos →</button>
+                                {sel.cat.productos} productos · <button className="ds-link cat-link-productos" onClick={verProductos} style={{ background: 'none', border: 'none', color: 'var(--color-primary)', fontSize: 12, cursor: 'pointer', fontFamily: 'inherit', padding: 0 }}>Ver productos →</button>
                             </div>
 
                             {/* Aviso de cambios sin guardar — pedido explícito con
@@ -390,7 +462,18 @@ export default function Categorias() {
                                 </div>
                             )}
 
-                            <div style={{ display: 'flex', gap: 8 }}>
+                            {/* Celular: en la fila no hay lugar para los íconos de la compu
+                                (agregar subcategoría y eliminar): van acá, dentro del editor. */}
+                            <div className="cat-solo-movil cat-editor-extra">
+                                <button type="button" onClick={() => setModal({ parentId: sel.cat.id, parentNombre: sel.cat.nombre })}>
+                                    <Plus size={16} strokeWidth={2.2} aria-hidden /> Agregar subcategoría
+                                </button>
+                                <button type="button" className="cat-peligro" onClick={() => void remove(sel.cat.id)}>
+                                    <Trash2 size={16} aria-hidden /> Eliminar
+                                </button>
+                            </div>
+
+                            <div className="cat-editor-acciones" style={{ display: 'flex', gap: 8 }}>
                                 <Button variant="primary" onClick={() => void guardarSeleccionada()} disabled={guardando}>
                                     {guardando ? 'Guardando…' : 'Guardar cambios'}
                                 </Button>
@@ -399,7 +482,7 @@ export default function Categorias() {
                         </div>
                     </div>
                 ) : (
-                    <div style={{ background: 'var(--color-bg)', border: '1px solid var(--color-border)', borderRadius: 12, padding: '48px 20px', textAlign: 'center', color: 'var(--color-muted)' }}>
+                    <div className="cat-vacio-editor" style={{ background: 'var(--color-bg)', border: '1px solid var(--color-border)', borderRadius: 12, padding: '48px 20px', textAlign: 'center', color: 'var(--color-muted)' }}>
                         <Tag size={32} strokeWidth={1.2} style={{ opacity: 0.35, marginBottom: 12 }} />
                         <div style={{ fontSize: 13 }}>Seleccioná una categoría<br />para editarla</div>
                     </div>
@@ -452,14 +535,14 @@ function EditorField({ label, value, mono, onChange }: { label: string; value: s
     return (
         <div style={{ marginBottom: 14 }}>
             <label style={cl}>{label}</label>
-            <input className="ds-field" value={value} onChange={e => onChange(e.target.value)} style={{ width: '100%', height: 40, padding: '0 12px', marginTop: 6, background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 8, fontSize: 14, color: 'var(--color-text)', fontFamily: mono ? '"Geist Mono", monospace' : 'inherit', outline: 'none', boxSizing: 'border-box' }} />
+            <input className="ds-field cat-input" value={value} onChange={e => onChange(e.target.value)} style={{ width: '100%', height: 40, padding: '0 12px', marginTop: 6, background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 8, fontSize: 14, color: 'var(--color-text)', fontFamily: mono ? '"Geist Mono", monospace' : 'inherit', outline: 'none', boxSizing: 'border-box' }} />
         </div>
     )
 }
 
 function Toggle({ on, onClick }: { on: boolean; onClick: () => void }) {
     return (
-        <span className="ds-hover" onClick={onClick} style={{ width: 40, height: 22, borderRadius: 11, background: on ? 'var(--color-success)' : 'var(--color-surface-alt)', border: on ? 'none' : '1px solid var(--color-border)', position: 'relative', flexShrink: 0, display: 'inline-block' }}>
+        <span className="ds-hover cat-toggle" onClick={onClick} style={{ width: 40, height: 22, borderRadius: 11, background: on ? 'var(--color-success)' : 'var(--color-surface-alt)', border: on ? 'none' : '1px solid var(--color-border)', position: 'relative', flexShrink: 0, display: 'inline-block' }}>
             <span style={{ position: 'absolute', top: on ? 3 : 2, left: on ? 21 : 2, width: 16, height: 16, borderRadius: '50%', background: '#fff', boxShadow: '0 1px 3px rgba(15,23,42,0.15)', transition: 'left 200ms' }} />
         </span>
     )
@@ -537,7 +620,7 @@ function CatModal({ modal, onClose, onSave, onToast }: {
 
             {/* Ícono picker */}
             <label style={cl}>Ícono</label>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(8,1fr)', gap: 6, margin: '8px 0 16px' }}>
+            <div className="cat-iconos" style={{ display: 'grid', gridTemplateColumns: 'repeat(8,1fr)', gap: 6, margin: '8px 0 16px' }}>
                 {CAT_ICONS.map(key => {
                     const a = icono === key
                     return (

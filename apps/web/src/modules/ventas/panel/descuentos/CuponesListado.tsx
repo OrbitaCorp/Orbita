@@ -4,6 +4,7 @@ import { DescuentosFiltros } from './components/DescuentosFiltros'
 import { CuponesTabla } from './components/CuponesTabla'
 import { useCupones } from './hooks/useCupones'
 import { useDescuentosFiltros } from './hooks/useDescuentosFiltros'
+import { NavDescuentosMovil } from './components/NavDescuentosMovil'
 
 const btnSecundario: React.CSSProperties = {
   display: 'inline-flex', alignItems: 'center', gap: 6,
@@ -36,13 +37,16 @@ export function CuponesListado({ onEditar, onVerMetricas, onCrear }: Props) {
         .dl-actions { display: flex; gap: 8px; flex-shrink: 0; }
         @media (max-width: 768px) {
           .dl-bar { flex-direction: column; align-items: stretch; }
-          .dl-actions > button { flex: 1; justify-content: center; }
+          .dl-actions > button { flex: 1; justify-content: center; height: 48px !important; border-radius: 12px !important; font-size: 15px !important; font-weight: 600 !important; }
+          /* En el celular "Rendimiento" es una pestaña de arriba. */
+          .dl-actions > .dl-metricas { display: none !important; }
         }
       `}</style>
+      <NavDescuentosMovil actual="cupones" />
       <div className="dl-bar">
         <DescuentosFiltros />
         <div className="dl-actions">
-          <button className="ds-hover" style={btnSecundario} onClick={onVerMetricas}>
+          <button className="ds-hover dl-metricas" style={btnSecundario} onClick={onVerMetricas}>
             <BarChart2 size={16} /> Métricas
           </button>
           <button className="ds-hover" style={btnPrimario} onClick={onCrear}>

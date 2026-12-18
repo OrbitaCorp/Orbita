@@ -5,6 +5,7 @@ import { DescuentosListado } from './DescuentosListado'
 import { DescuentosCrear } from './DescuentosCrear'
 import { DescuentosDetalle } from './DescuentosDetalle'
 import { DescuentosMetricas } from './DescuentosMetricas'
+import { CSS_DESCUENTOS_MOVIL } from './movil'
 
 export function DescuentosShell() {
   const router = useRouter()
@@ -25,7 +26,11 @@ export function DescuentosShell() {
   const irAMetricas  = useCallback(() => router.push({ pathname: basePath, query: { vista: 'metricas' } }), [router, basePath])
 
   return (
-    <div style={{ flex: 1, padding: 24, minHeight: 0 }}>
+    // `dsc-app`: estilos del celular (movil.ts). Si el detalle se abrió desde
+    // el formulario, su "← Nuevo descuento" se queda: la flecha del encabezado
+    // del celular llevaría a la lista, no de vuelta al formulario.
+    <div className={`dsc-app${vista === 'detalle' && volverAlFormulario ? ' dsc-volver-propio' : ''}`} style={{ flex: 1, padding: 24, minHeight: 0 }}>
+      <style>{CSS_DESCUENTOS_MOVIL}</style>
       <div style={{ maxWidth: 1280, margin: '0 auto' }}>
 
         {!vista && (

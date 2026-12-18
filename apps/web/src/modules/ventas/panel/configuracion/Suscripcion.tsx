@@ -261,7 +261,7 @@ function SelectorPlan({ valor, onElegir, disabled, congelado }: {
                                         <button
                                             type="button"
                                             onClick={() => setVerDetalle(true)}
-                                            className="ds-link"
+                                            className="ds-link sus-link"
                                             style={{ background: 'none', border: 'none', padding: 0, fontFamily: 'inherit', fontSize: 12, fontWeight: 600, color: 'var(--color-primary)', cursor: 'pointer' }}
                                         >
                                             Ver qué incluye
@@ -360,7 +360,7 @@ function CodigoDescuento({ descuento, onAplicado, onQuitar, disabled }: {
     }
 
     return (
-        <div style={{ margin: '0 0 12px' }}>
+        <div className="sus-codigo" style={{ margin: '0 0 12px' }}>
             <label htmlFor="codigo-descuento-activacion" style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: 'var(--color-body)', marginBottom: 6 }}>
                 ¿Tenés un código de descuento? <span style={{ fontWeight: 400, color: 'var(--color-muted)' }}>(vale para el primer cobro)</span>
             </label>
@@ -572,7 +572,21 @@ export default function Suscripcion() {
     const activacionVisible = puedeEjecutarPago
 
     return (
-        <div className="panel-page panel-page--form">
+        <div className="sus-page panel-page panel-page--form">
+            {/* Celular: la página es un formulario de una columna. Los botones
+                principales van a lo ancho y con 48 px; el estado del plan es
+                texto de color (sin pastilla) y los íconos van sin cuadradito. */}
+            <style>{`
+                @media (max-width: 768px) {
+                    .sus-page .sus-estado { background: transparent !important; padding: 0 !important; font-size: 13px !important; }
+                    .sus-page .sus-ic { background: transparent !important; width: 24px !important; height: 24px !important; }
+                    .sus-page .sus-accion { width: 100%; min-height: 48px !important; justify-content: center; font-size: 15px !important; }
+                    .sus-page .sus-fila-accion { flex-direction: column; align-items: stretch !important; }
+                    .sus-page .sus-codigo input { height: 48px !important; font-size: 16px !important; }
+                    .sus-page .sus-codigo button { min-height: 48px; }
+                    .sus-page .sus-link { min-height: 44px; font-size: 13px !important; }
+                }
+            `}</style>
             <h1 style={{ fontSize: 26, fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--color-text)', margin: '0 0 4px' }}>Suscripción</h1>
             <div style={{ fontSize: 14, color: 'var(--color-muted)', margin: '0 0 22px' }}>El estado de tu plan y el paquete Avanzado, en un solo lugar.</div>
 
@@ -599,7 +613,7 @@ export default function Suscripcion() {
                             {(() => {
                                 const meta = ESTADO_META[sub.status] ?? { label: sub.status, color: 'var(--color-muted)', bg: 'var(--color-surface-alt)' }
                                 return (
-                                    <span style={{ fontSize: 11.5, fontWeight: 600, color: meta.color, background: meta.bg, borderRadius: 9999, padding: '3px 10px' }}>
+                                    <span className="sus-estado" style={{ fontSize: 11.5, fontWeight: 600, color: meta.color, background: meta.bg, borderRadius: 9999, padding: '3px 10px' }}>
                                         {meta.label}
                                     </span>
                                 )
@@ -648,7 +662,7 @@ export default function Suscripcion() {
                                 </p>
                                 {errorCancelar && <p style={{ fontSize: 12.5, color: 'var(--color-error)', margin: '0 0 10px' }}>{errorCancelar}</p>}
                                 {esOwner && (
-                                    <Button variant="primary" size="sm" onClick={() => setModalCancelar(true)} disabled={cancelando}>
+                                    <Button variant="primary" size="sm" className="sus-accion" onClick={() => setModalCancelar(true)} disabled={cancelando}>
                                         {cancelando ? 'Reactivando…' : 'Reactivar mi suscripción'}
                                     </Button>
                                 )}
@@ -722,7 +736,7 @@ export default function Suscripcion() {
                                     </div>
                                 )}
                                 {errorActivar && <p style={{ fontSize: 12.5, color: 'var(--color-error)', margin: '0 0 10px' }}>{errorActivar}</p>}
-                                <Button variant="primary" size="sm" onClick={() => activarPlan(descuento?.code)} disabled={activando || guardandoPlan || !planMostrado} icon={<ArrowRight size={13} strokeWidth={2.2} />}>
+                                <Button variant="primary" size="sm" className="sus-accion" onClick={() => activarPlan(descuento?.code)} disabled={activando || guardandoPlan || !planMostrado} icon={<ArrowRight size={13} strokeWidth={2.2} />}>
                                     {activando ? 'Abriendo Mercado Pago…' : planMostrado ? 'Pagar' : 'Elegí un plan para pagar'}
                                 </Button>
                             </div>
@@ -734,7 +748,7 @@ export default function Suscripcion() {
                         {!cancelada && !puedeEjecutarPago && (
                             <div style={{ marginTop: 16 }}>
                                 {!editandoPlan ? (
-                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+                                    <div className="sus-fila-accion" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
                                         <div style={{ fontSize: 12.5, color: 'var(--color-muted)' }}>
                                             {esCortesia
                                                 ? planMostrado
@@ -746,7 +760,7 @@ export default function Suscripcion() {
                                                     : 'Podés cambiar de plan para la próxima renovación'
                                                 : <>Vas a pasar a <strong style={{ color: 'var(--color-text)' }}>{planMostrado ? PLANES[planMostrado].nombre : sub.plan}</strong> cuando termine el beneficio</>}
                                         </div>
-                                        <Button variant="outline" size="sm" onClick={() => setEditandoPlan(true)}>
+                                        <Button variant="outline" size="sm" className="sus-accion" onClick={() => setEditandoPlan(true)}>
                                             {esCortesia ? (planMostrado ? 'Cambiar plan' : 'Elegir plan') : sub.planActive ? 'Cambiar plan' : 'Elegir otro plan'}
                                         </Button>
                                     </div>
@@ -764,7 +778,7 @@ export default function Suscripcion() {
                                             disabled={guardandoPlan}
                                             congelado={congeladoPorTier}
                                         />
-                                        <Button variant="ghost" size="sm" onClick={() => setEditandoPlan(false)} style={{ marginTop: 8 }}>
+                                        <Button variant="ghost" size="sm" className="sus-accion" onClick={() => setEditandoPlan(false)} style={{ marginTop: 8 }}>
                                             Cerrar
                                         </Button>
                                     </div>
@@ -785,7 +799,7 @@ export default function Suscripcion() {
                 </Card>
             ) : advanced ? (
                 <Card padding="md" style={{ maxWidth: 820, display: 'flex', alignItems: 'center', gap: 16 }}>
-                    <div style={{ width: 40, height: 40, borderRadius: 10, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--color-success-bg)' }}>
+                    <div className="sus-ic" style={{ width: 40, height: 40, borderRadius: 10, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--color-success-bg)' }}>
                         <Crown size={19} strokeWidth={1.8} color="var(--color-success)" />
                     </div>
                     <div style={{ flex: 1, minWidth: 0 }}>
@@ -804,7 +818,7 @@ export default function Suscripcion() {
             ) : (
                 <Card padding="md" style={{ maxWidth: 820 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                        <div style={{ width: 40, height: 40, borderRadius: 10, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--color-primary-bg)' }}>
+                        <div className="sus-ic" style={{ width: 40, height: 40, borderRadius: 10, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--color-primary-bg)' }}>
                             <Crown size={19} strokeWidth={1.8} color="var(--color-primary)" />
                         </div>
                         <div>
@@ -835,7 +849,7 @@ export default function Suscripcion() {
                         <>
                             {errorPlan && <p role="alert" style={{ fontSize: 12.5, color: 'var(--color-error)', margin: '0 0 10px' }}>{errorPlan}</p>}
                             {avisoPlan && <p role="status" style={{ fontSize: 12.5, color: 'var(--color-success)', margin: '0 0 10px' }}>{avisoPlan}</p>}
-                            <Button variant="primary" onClick={() => void elegirPlan(conAvanzado(sub?.plan), true)} disabled={guardandoPlan || activando || cancelada}>
+                            <Button variant="primary" className="sus-accion" onClick={() => void elegirPlan(conAvanzado(sub?.plan), true)} disabled={guardandoPlan || activando || cancelada}>
                                 {guardandoPlan || activando ? 'Un momento…' : 'Activar Avanzado'}
                             </Button>
                             <p style={{ fontSize: 12, color: 'var(--color-muted)', margin: '8px 0 0' }}>
@@ -851,7 +865,7 @@ export default function Suscripcion() {
                 que "Eliminar espacio" de Configuración general. */}
             {!cargando && esOwner && !cancelada && sub && (
                 <Card padding="md" style={{ maxWidth: 820, marginTop: 16 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
+                    <div className="sus-fila-accion" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
                         <div style={{ flex: 1, minWidth: 220 }}>
                             <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--color-text)' }}>Cancelar suscripción</div>
                             <div style={{ fontSize: 12.5, color: 'var(--color-muted)', marginTop: 2, lineHeight: 1.5 }}>
@@ -859,7 +873,7 @@ export default function Suscripcion() {
                             </div>
                             {errorCancelar && <p role="alert" style={{ fontSize: 12.5, color: 'var(--color-error)', margin: '8px 0 0' }}>{errorCancelar}</p>}
                         </div>
-                        <Button variant="outline" onClick={() => setModalCancelar(true)} disabled={cancelando}>
+                        <Button variant="outline" className="sus-accion" onClick={() => setModalCancelar(true)} disabled={cancelando}>
                             {cancelando ? 'Cancelando…' : 'Cancelar suscripción'}
                         </Button>
                     </div>

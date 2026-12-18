@@ -260,7 +260,7 @@ export default function JuegosConfig({ onVolver }: { onVolver: () => void }) {
     }
 
     return (
-        <div style={pageWrap}>
+        <div className="av-pagina av-sin-volver" style={pageWrap}>
             <style>{`
                 .juegos-mecanicas { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
                 .juegos-mec { display: block; min-width: 0; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; font: inherit; color: inherit; }
@@ -288,8 +288,8 @@ export default function JuegosConfig({ onVolver }: { onVolver: () => void }) {
                 }
             `}</style>
             <Volver a="Avanzado" onClick={onVolver} espacio="suelto" />
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 12, marginBottom: 6 }}>
-                <div style={{ width: 40, height: 40, borderRadius: 10, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--color-primary-bg)' }}>
+            <div className="av-titulo" style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 12, marginBottom: 6 }}>
+                <div className="av-titulo-icono" style={{ width: 40, height: 40, borderRadius: 10, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--color-primary-bg)' }}>
                     <Trophy size={19} strokeWidth={1.8} color="var(--color-primary)" />
                 </div>
                 <h1 style={{ fontSize: 26, fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--color-text)', margin: 0 }}>Juegos con premio</h1>
@@ -414,7 +414,7 @@ export default function JuegosConfig({ onVolver }: { onVolver: () => void }) {
                                             </div>
                                         </div>
                                         <DirtyHint show={hayCambios} />
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                                        <div className="av-guardar" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                                             <Button variant="primary" loading={guardando} disabled={!valoresValidos || !hayCambios} onClick={guardar}>Guardar</Button>
                                             <Button variant="secondary" loading={relanzando} disabled={!configuradas[tipoSeleccionado]} onClick={relanzar}>
                                                 <RotateCcw size={13} strokeWidth={2} style={{ marginRight: 6 }} />

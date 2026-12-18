@@ -230,4 +230,15 @@ const CSS = `
 @media (max-width: 860px) { .est-grilla, .est-esqueleto { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 520px) { .est-grilla, .est-esqueleto { grid-template-columns: minmax(0, 1fr); } .est-valor { font-size: 24px; } }
 @media (prefers-reduced-motion: reduce) { .est-opcion, .est-cargando { transition: none; } }
+/* Panel como app (celular): toques de 44 px, tarjetas sin sombra y grillas al ancho del teléfono. */
+@media (max-width: 768px) {
+  .est-cabecera { align-items: stretch; }
+  .est-periodo { width: 100%; box-sizing: border-box; }
+  .est-opcion { flex: 1; min-height: 40px; padding: 0 8px; }
+  .est-grilla, .est-esqueleto { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .est-tarjeta { padding: 14px; box-shadow: none; min-width: 0; }
+  .est-valor { font-size: 22px; }
+  .est-orbi { box-shadow: none; }
+  .est-enlace { min-height: 44px; }
+}
 `

@@ -47,7 +47,10 @@ export function SelectorDeCanal({ canal, onCanal, sinLeer, whatsapp }: Props) {
     },
   ]
 
+  const elegida = opciones.find((o) => o.id === canal)
+
   return (
+    <>
     <div className="sel-raiz" role="tablist" aria-label="Qué mensajes ver">
       <style>{CSS}</style>
       {opciones.map((o) => {
@@ -77,6 +80,14 @@ export function SelectorDeCanal({ canal, onCanal, sinLeer, whatsapp }: Props) {
         )
       })}
     </div>
+    {/* Celular: el estado de la bandeja elegida va en una línea debajo del control. */}
+    {elegida && (
+      <p className="sel-linea-movil">
+        {elegida.punto && <i className="sel-punto" aria-hidden />}
+        {elegida.linea}
+      </p>
+    )}
+    </>
   )
 }
 
@@ -95,6 +106,20 @@ const CSS = `
 .sel-descripcion { font-size: 12.5px; line-height: 1.5; color: var(--color-muted); }
 .sel-linea { display: inline-flex; align-items: center; gap: 6px; margin-top: 2px; font-size: 12.5px; font-weight: 500; color: var(--color-text); }
 .sel-punto { width: 8px; height: 8px; border-radius: 50%; background: var(--color-success); box-shadow: 0 0 0 3px rgba(16,185,129,0.16); }
-@media (max-width: 768px) { .sel-raiz { grid-template-columns: minmax(0, 1fr); gap: 8px; } .sel-descripcion { display: none; } .sel-opcion { padding: 12px 14px; } }
+.sel-linea-movil { display: none; }
+@media (max-width: 768px) {
+  /* Control segmentado de dos opciones, como en una app. */
+  .sel-raiz { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; padding: 3px; margin-bottom: 10px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 12px; }
+  .sel-opcion, .sel-opcion:hover { min-height: 40px; padding: 0 8px; align-items: center; justify-content: center; border: 0; border-radius: 9px; background: transparent; box-shadow: none; }
+  .sel-opcion-activa, .sel-opcion-activa:hover { background: var(--color-surface-alt); box-shadow: none; }
+  .sel-icono, .sel-descripcion, .sel-opcion .sel-linea { display: none; }
+  .sel-texto { flex: none; }
+  .sel-fila { justify-content: center; gap: 6px; }
+  .sel-titulo { font-size: 14px; color: var(--color-muted); white-space: nowrap; }
+  .sel-opcion-activa .sel-titulo { color: var(--color-text); }
+  .sel-cuenta { min-width: 0; height: auto; padding: 0; background: transparent; color: var(--color-primary); font-size: 14px; font-weight: 600; font-family: "Geist Mono", monospace; }
+  .sel-linea-movil { display: flex; align-items: center; gap: 8px; margin: 0 0 12px 4px; font-size: 13px; color: var(--color-body); }
+  .sel-linea-movil .sel-punto { box-shadow: none; }
+}
 @media (prefers-reduced-motion: reduce) { .sel-opcion { transition: none; } }
 `

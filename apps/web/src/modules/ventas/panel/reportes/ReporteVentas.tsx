@@ -105,13 +105,27 @@ function VentasView({ ir, onToast }: { ir: (v: VistaReporte) => void; onToast: (
     }
 
     return (
-        <div style={pageWrap}>
+        <div className="rv-page" style={pageWrap}>
+            <style>{`
+                @media (max-width: 768px) {
+                    .rv-page { padding: 12px 16px 24px !important; }
+                    /* "Reportes" ya está en el encabezado del celular: arriba
+                       queda el período y, al lado, Exportar. */
+                    .rv-head { flex-wrap: nowrap !important; align-items: center !important; gap: 12px !important; margin-bottom: 16px !important; }
+                    .rv-head h1 { display: none; }
+                    .rv-head .rv-periodo { margin-top: 0 !important; font-size: 15px !important; color: var(--color-text) !important; }
+                    .rv-head .rv-periodo { text-transform: none !important; }
+                    .rv-head .rv-periodo::first-letter { text-transform: uppercase; }
+                    .rv-head button { min-height: 44px; flex: none; }
+                    .rv-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px !important; }
+                }
+            `}</style>
             <ReporteTabs activo="ventas" ir={ir} />
 
-            <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap', marginBottom: 20 }}>
-                <div>
+            <div className="rv-head" style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap', marginBottom: 20 }}>
+                <div style={{ minWidth: 0 }}>
                     <h1 style={{ fontSize: 26, fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--color-text)', margin: 0 }}>Reporte de ventas</h1>
-                    {nombreMes && <div style={{ fontSize: 14, color: 'var(--color-muted)', marginTop: 4, textTransform: 'capitalize' }}>{nombreMes} · vs mes anterior</div>}
+                    {nombreMes && <div className="rv-periodo" style={{ fontSize: 14, color: 'var(--color-muted)', marginTop: 4, textTransform: 'capitalize' }}>{nombreMes} · vs mes anterior</div>}
                 </div>
                 {puedeExportar && (
                     <Button variant="outline" icon={<Download size={15} />} loading={exportando} disabled={!datos || exportando} onClick={() => void exportar()}>Exportar</Button>
@@ -125,7 +139,7 @@ function VentasView({ ir, onToast }: { ir: (v: VistaReporte) => void; onToast: (
                 </div>
             )}
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 12, marginBottom: 16 }}>
+            <div className="rv-kpis" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 12, marginBottom: 16 }}>
                 <KpiCard label="Ventas" value={a?.ventas ?? 0} delta={d?.ventas ?? 0} prefix="$" icon={Banknote} accent="#3B82F6" loading={cargandoKpis} />
                 <KpiCard label="Pedidos" value={a?.pedidos ?? 0} delta={d?.pedidos ?? 0} icon={ShoppingBag} accent="#10B981" loading={cargandoKpis} />
                 <KpiCard label="Ticket prom" value={a?.ticketPromedio ?? 0} delta={d?.ticketPromedio ?? 0} prefix="$" icon={BarChart3} accent="#8B5CF6" loading={cargandoKpis} />
@@ -192,7 +206,8 @@ export default function ReporteVentas() {
         <>
             {content}
             {toast && (
-                <div style={{ position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)', zIndex: 9000 }}>
+                <div className="rep-toast" style={{ position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)', zIndex: 9000 }}>
+                    <style>{`@media (max-width: 768px) { .rep-toast { bottom: calc(88px + env(safe-area-inset-bottom, 0px)) !important; width: calc(100% - 32px); max-width: 420px; } }`}</style>
                     <Toast variant={toastEsError(toast) ? 'error' : 'success'} title={toast} onClose={() => setToast(null)} />
                 </div>
             )}
