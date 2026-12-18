@@ -25,6 +25,12 @@ const RECORDAR_DESDE_MS = 72 * HORA_MS;
 const RECORDAR_HASTA_MS = 7 * 24 * HORA_MS;
 // Dos tandas, cuando los comercios están abriendo (a la mañana y después de la siesta). Cada una con su cupo.
 const TANDAS = [{ desde: '09:00', hasta: '11:00', manana: true }, { desde: '17:00', hasta: '19:00', manana: false }];
+// Tandas de recuperación, por día (fecha argentina). El 17/12 no salió nada mientras Meta revisaba las plantillas nuevas
+// (E, F, G): el 18/12 se mandan las dos de ese día una hora antes de las de hoy (pedido de Mateo). Cada tanda cuenta su
+// cupo desde su propio "desde", así que no se pisan con la de la hora siguiente.
+const TANDAS_EXTRA: Record<string, { desde: string; hasta: string; manana: boolean }[]> = {
+  '2026-12-18': [{ desde: '08:00', hasta: '09:00', manana: true }, { desde: '16:00', hasta: '17:00', manana: false }],
+};
 const HORA_RESUMEN = '20:00';
 const ULTIMOS_PARA_EL_FRENO = 20;
 const BAJAS_QUE_FRENAN = 2;
@@ -154,7 +160,7 @@ export class CaptacionService {
     const recordatorio = await this.plantilla(businessId, plantillaRecordatorioCaptacion());
     if (cfg.captacionPausa) return { enviados: 0, motivo: 'pausada' };
     const { dia, hhmm } = diaYHoraArgentina(ahora);
-    const tanda = TANDAS.find((t) => hhmm >= t.desde && hhmm < t.hasta);
+    const tanda = [...(TANDAS_EXTRA[fechaArgentina(ahora)] ?? []), ...TANDAS].find((t) => hhmm >= t.desde && hhmm < t.hasta);
     if (dia === 0 || !tanda) return { enviados: 0, motivo: 'fuera-de-horario' };
     if (aprobadas.length === 0) return { enviados: 0, motivo: 'plantilla-sin-aprobar' };
 

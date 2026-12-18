@@ -148,6 +148,17 @@ describe('Captación: la tanda', () => {
     expect(whatsapp.enviarPlantilla).toHaveBeenCalledWith('emp', expect.anything(), 'orbita_captacion_f', expect.anything());
   });
 
+  it('el 18/12 hay tandas de recuperación a las 8 y a las 16, con su propio cupo; otro día a esa hora no sale nada', async () => {
+    for (const hora of ['2026-12-18T11:30:00.000Z', '2026-12-18T19:30:00.000Z']) { // 8:30 y 16:30
+      const { svc, whatsapp } = armar();
+      expect(await svc.enviarTanda(new Date(hora))).toEqual({ enviados: 1 });
+      expect(whatsapp.enviarPlantilla).toHaveBeenCalled();
+    }
+    const { svc, whatsapp } = armar();
+    expect(await svc.enviarTanda(new Date('2026-12-19T11:30:00.000Z'))).toEqual({ enviados: 0, motivo: 'fuera-de-horario' });
+    expect(whatsapp.enviarPlantilla).not.toHaveBeenCalled();
+  });
+
   it('no escribe a quien no tiene permiso cargado', async () => {
     const { svc, whatsapp } = armar({ leads: [lead({ permisoAt: null })] });
     await svc.enviarTanda(AHORA);
