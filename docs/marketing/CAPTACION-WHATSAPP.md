@@ -50,6 +50,12 @@ el alta apagada, se los manda a la web. «Lo voy a pensar» se despide sin volve
 Cualquier otra cosa (el precio, una duda) la contesta Orbi, que tiene el mensaje en la charla. No va la presentación de
 abajo: ya la leyeron.
 
+**Desde el 18/12, con botones** (`orbita_captacion_h`, `_i`, `_j`): el mismo texto que E, F y G, con el cierre «toquen
+"Quiero probar"… o escríbannos lo que quieran saber» y tres botones de respuesta rápida: **Quiero probar** (arranca el
+alta, aunque lo toquen después de haber escrito otra cosa), **Contame más** (lo contesta Orbi) y **No me interesa** (es
+una baja). Si escriben en vez de tocar, contesta Orbi igual. Apenas Meta aprueba alguna de las de botones, salen solo
+esas; mientras tanto siguen E, F y G, así la tanda no se frena. Si Meta no deja crear una, esa se saltea y salen las demás.
+
 Las cortas de las primeras tandas (14/12 al 17/12), que ya no se mandan pero siguen en el código para las tiendas que
 las recibieron y todavía contestan:
 

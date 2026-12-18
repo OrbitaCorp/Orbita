@@ -497,6 +497,37 @@ describe('Orbi en el WhatsApp de la empresa: responde una tienda contactada (cap
     });
   });
 
+  describe('los botones de H, I y J', () => {
+    const CON_BOTONES = 'Hola, qué tal? Somos del equipo de Órbita. … Si les interesa, toquen "Quiero probar" y la armamos por acá, o escríbannos lo que quieran saber.';
+    const tras = (texto: string, captada: 'primera' | 'contactado' = 'primera') => {
+      const a = armar({ cfg: { altaActiva: true } });
+      (a.svc as unknown as { captacion: unknown }).captacion = { alResponder: jest.fn().mockResolvedValue(captada) };
+      (a.prisma.message.findFirst as jest.Mock).mockResolvedValue({ id: 'm1', text: CON_BOTONES, sender: 'STORE', viaOrbi: true, createdAt: new Date() });
+      const alta = { atender: jest.fn().mockResolvedValue(false), empezar: jest.fn().mockResolvedValue(undefined) };
+      (a.svc as unknown as { alta: unknown }).alta = alta;
+      return { a, alta, enviar: () => a.svc.atender([mensaje({ texto })]) };
+    };
+
+    it('el botón «Quiero probar» arranca el alta', async () => {
+      const t = tras('Quiero probar');
+      await t.enviar();
+      expect(t.alta.empezar).toHaveBeenCalledTimes(1);
+    });
+
+    it('«Quiero probar» tocado después de haber escrito otra cosa también arranca el alta', async () => {
+      const t = tras('Quiero probar', 'contactado');
+      await t.enviar();
+      expect(t.alta.empezar).toHaveBeenCalledTimes(1);
+    });
+
+    it('«Contame más» lo contesta Orbi, sin la presentación ni el alta', async () => {
+      const t = tras('Contame más');
+      await t.enviar();
+      expect(t.alta.empezar).not.toHaveBeenCalled();
+      expect(enviados(t.a).join(' ')).not.toContain('Genial, gracias por responder');
+    });
+  });
+
   it('confirma la baja y no contesta un saludo automático', async () => {
     const baja = conCaptacion('baja');
     await baja.svc.atender([mensaje({ texto: 'BAJA' })]);

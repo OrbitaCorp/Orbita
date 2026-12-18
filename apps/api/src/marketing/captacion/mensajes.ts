@@ -12,7 +12,7 @@ export const INSTAGRAM = 'https://www.instagram.com/orbita.site/';
 type Datos = { negocio: string; localidad: string };
 
 interface Variante {
-  id: 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G';
+  id: 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H' | 'I' | 'J';
   nombre: string;
   /** El cuerpo con {{1}}, {{2}}… como se le manda a Meta. */
   cuerpo: string;
@@ -20,10 +20,20 @@ interface Variante {
   variables: (keyof Datos)[];
   /** El texto solo tiene sentido a la mañana. */
   soloManana?: boolean;
+  /** Lleva los botones de respuesta rápida (BOTONES_CAPTACION). */
+  botones?: boolean;
 }
 
 /** La forma de decir que sí que piden las plantillas explicativas. */
 export const QUIERO_PROBAR = 'Quiero probar';
+export const CONTAME_MAS = 'Contame más';
+export const NO_ME_INTERESA = 'No me interesa';
+/**
+ * Los botones de respuesta rápida de H, I y J (pedido de Mateo, 18/12: "escribir, qué pajita"). Meta los devuelve como un
+ * mensaje de texto con el título del botón: «Quiero probar» arranca el alta, «Contame más» lo contesta Orbi con el mensaje
+ * en la charla, y «No me interesa» es una baja (esBaja). Si en vez de tocar un botón escriben, contesta Orbi igual.
+ */
+export const BOTONES_CAPTACION = [QUIERO_PROBAR, CONTAME_MAS, NO_ME_INTERESA] as const;
 
 // Las que se mandan desde el 17/12 (pedido de Mateo): después de las primeras tandas no convenció ninguna de las cortas
 // (A–D) y se reemplazaron por estas, que explican de entrada qué es Órbita (la tienda se arma sola y se maneja desde el
@@ -32,7 +42,14 @@ export const QUIERO_PROBAR = 'Quiero probar';
 // «Quiero probar» para arrancar el alta. Si la campaña cambia de precio o de
 // meses, hay que hacer plantillas nuevas: Meta aprueba el texto tal cual.
 // Meta no acepta una variable al principio ni al final del cuerpo.
-export const VARIANTES: Variante[] = [
+//
+// Desde el 18/12 van con botones (H, I, J: el mismo texto que E, F y G con otro cierre). Mientras Meta no aprueba ninguna
+// con botones, siguen saliendo E, F y G (ver variantesParaEnviar).
+const CIERRE_H = `Si les interesa, toquen "${QUIERO_PROBAR}" y la armamos por acá, o escríbannos lo que quieran saber. Si prefieren conocernos antes, estamos en Instagram: instagram.com/orbita.site`;
+const CIERRE_I = `Si les interesa, toquen "${QUIERO_PROBAR}" y arrancamos por acá, o escríbannos cualquier duda. Nuestro Instagram, por si quieren vernos: instagram.com/orbita.site`;
+const CIERRE_J = `Si les interesa, toquen "${QUIERO_PROBAR}" y la armamos por acá, o escríbannos lo que quieran saber. Y si quieren ver lo que hacemos: instagram.com/orbita.site`;
+
+const SIN_BOTONES: Variante[] = [
   {
     id: 'E',
     nombre: 'orbita_captacion_e',
@@ -64,6 +81,23 @@ export const VARIANTES: Variante[] = [
     variables: [],
   },
 ];
+
+/** El cuerpo de E, F o G sin su último párrafo (el que pide escribir «Quiero probar»), con otro cierre. */
+const conCierre = (v: Variante, cierre: string) => v.cuerpo.slice(0, v.cuerpo.lastIndexOf('\n\n') + 2) + cierre;
+const [E, F, G] = SIN_BOTONES;
+
+export const VARIANTES: Variante[] = [
+  { id: 'H', nombre: 'orbita_captacion_h', cuerpo: conCierre(E, CIERRE_H), variables: E.variables, botones: true },
+  { id: 'I', nombre: 'orbita_captacion_i', cuerpo: conCierre(F, CIERRE_I), variables: F.variables, botones: true },
+  { id: 'J', nombre: 'orbita_captacion_j', cuerpo: conCierre(G, CIERRE_J), variables: G.variables, botones: true },
+  ...SIN_BOTONES,
+];
+
+/** Entre las aprobadas, las de botones si hay alguna; si no, las demás (E, F y G mientras Meta revisa H, I y J). */
+export function variantesParaEnviar(aprobadas: Variante[]): Variante[] {
+  const conBotones = aprobadas.filter((v) => v.botones);
+  return conBotones.length ? conBotones : aprobadas;
+}
 
 /**
  * Las de las primeras tandas (14/12 al 17/12). Ya no se mandan, pero siguen acá: hay tiendas que las recibieron y
@@ -103,8 +137,11 @@ export const VARIANTES_ANTERIORES: Variante[] = [
 export const esOfertaDeTienda = (texto: string) =>
   /una de ejemplo para que la vean|le serviría tener su tienda online/.test(texto) || esExplicativa(texto);
 
-/** El primer mensaje ya explicó todo y pidió un «Quiero probar» (E, F y G): a la respuesta no va la presentación. */
-export const esExplicativa = (texto: string) => texto.includes(`respondan "${QUIERO_PROBAR}"`);
+/** El primer mensaje ya explicó todo y pidió un «Quiero probar» (E a J): a la respuesta no va la presentación. */
+export const esExplicativa = (texto: string) => texto.includes(`"${QUIERO_PROBAR}"`);
+
+/** El título de uno de los botones, tal cual (Meta lo devuelve como texto). */
+export const esBotonDeCaptacion = (texto: string, boton: (typeof BOTONES_CAPTACION)[number]) => normalizar(texto) === normalizar(boton);
 
 /** «Quiero probar», «sí», «me interesa»… a una plantilla explicativa: arranca el alta. */
 export function quiereProbar(texto: string): boolean {
@@ -132,7 +169,7 @@ const EJEMPLO: Datos = { negocio: 'Nébula Moda', localidad: 'Puerto Iguazú' };
 
 const completar = (cuerpo: string, valores: string[]) => cuerpo.replace(/\{\{(\d)\}\}/g, (_, n) => valores[Number(n) - 1] ?? '');
 
-const plantilla = (name: string, text: string, ejemplo: string[]) => ({
+const plantilla = (name: string, text: string, ejemplo: string[], botones: readonly string[] = []) => ({
   name,
   language: IDIOMA,
   category: 'MARKETING',
@@ -140,10 +177,12 @@ const plantilla = (name: string, text: string, ejemplo: string[]) => ({
     // Meta rechaza un ejemplo en un cuerpo sin variables.
     { type: 'BODY', text, ...(ejemplo.length ? { example: { body_text: [ejemplo] } } : {}) },
     { type: 'FOOTER', text: PIE },
+    // Respuesta rápida: al enviar no llevan parámetros (Meta devuelve el título del botón como texto).
+    ...(botones.length ? [{ type: 'BUTTONS', buttons: botones.map((t) => ({ type: 'QUICK_REPLY', text: t })) }] : []),
   ],
 });
 
-export const plantillaDeVariante = (v: Variante) => plantilla(v.nombre, v.cuerpo, v.variables.map((k) => EJEMPLO[k]));
+export const plantillaDeVariante = (v: Variante) => plantilla(v.nombre, v.cuerpo, v.variables.map((k) => EJEMPLO[k]), v.botones ? BOTONES_CAPTACION : []);
 export const plantillaRecordatorioCaptacion = () => plantilla(NOMBRE_RECORDATORIO, CUERPO_RECORDATORIO, [EJEMPLO.negocio]);
 
 function armarMensaje(cuerpo: string, variables: (keyof Datos)[], datos: Datos) {

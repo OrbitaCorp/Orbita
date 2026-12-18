@@ -22,7 +22,7 @@ import type { GuardarWhatsappVentasDto } from './dto/guardar-whatsapp-ventas.dto
 import { AltaWhatsappService, esPedidoDeAlta, type CanalDeAlta } from './alta/alta-whatsapp.service';
 import { CaptacionService } from '../captacion/captacion.service';
 import {
-  DESPEDIDA_NO, DESPEDIDA_PENSARLO, DESPEDIDA_PENSARLO_SIN_IG, INSTAGRAM, aLaWeb, esExplicativa, quiereProbar, RESPUESTA_A_LA_BAJA, bloquesDeRespuesta, esElUltimoBloque, esOfertaDeTienda, esUnNo, loVaAPensar, preguntaElPrecio,
+  DESPEDIDA_NO, DESPEDIDA_PENSARLO, DESPEDIDA_PENSARLO_SIN_IG, INSTAGRAM, aLaWeb, esExplicativa, quiereProbar, esBotonDeCaptacion, QUIERO_PROBAR, RESPUESTA_A_LA_BAJA, bloquesDeRespuesta, esElUltimoBloque, esOfertaDeTienda, esUnNo, loVaAPensar, preguntaElPrecio,
 } from '../captacion/mensajes';
 import { BOTON_NO_PAGAR, BOTON_PAGAR, esBotonDePago } from './alta/pago';
 import { SABE_DE_TURISMO, fechaCorta, otroRubro as textosDeOtroRubro } from './alta/textos';
@@ -850,6 +850,19 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     m: MensajeEntrante, primera: boolean, ultimo: { text: string } | null, alta: AltaWhatsappService | null, canal: CanalDeAlta | null,
   ): Promise<boolean> {
     const texto = m.texto ?? '';
+    // El botón «Quiero probar» de H, I y J (18/12) vale aunque antes hayan escrito otra cosa: arranca el alta. «Contame más»
+    // lo contesta Orbi (sigue abajo) y «No me interesa» ya se tomó como baja (CaptacionService.alResponder).
+    if (!primera && esBotonDeCaptacion(texto, QUIERO_PROBAR)) {
+      const ofrecimos = await this.prisma.message.findFirst({
+        where: { conversationId: m.conversationId, sender: 'STORE', text: { contains: `"${QUIERO_PROBAR}"` } },
+        select: { id: true },
+      });
+      if (ofrecimos) {
+        if (alta && canal) await alta.empezar(m, canal);
+        else await this.enviarBloques(m, [aLaWeb(this.enlaces().sitio, DIAS_PRUEBA)], []);
+        return true;
+      }
+    }
     // Las plantillas explicativas (E, F, G, desde el 17/12) ya dijeron qué es, cuánto sale y dónde vernos, y pidieron un
     // «Quiero probar»: a la primera respuesta no va la presentación. Un sí arranca el alta; lo demás lo contesta Orbi,
     // que tiene el mensaje en la charla.
