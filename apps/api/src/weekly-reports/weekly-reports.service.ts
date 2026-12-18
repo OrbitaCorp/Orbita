@@ -18,6 +18,7 @@ import {
 } from '../whatsapp/plantillas';
 import { ROLES_PROPIETARIO } from '../notifications/notification-events';
 import type { ProductoDelReporte, ReporteSemanalData } from './reporte-semanal.types';
+import { mejorasPara, revisarTienda } from './mejoras-de-la-tienda';
 
 const DIA_MS = 24 * 60 * 60 * 1000;
 // Cuánto anda el link del reporte. Lo bastante para volver a mirarlo o
@@ -442,6 +443,12 @@ export class WeeklyReportsService {
       consejos: [],
     };
     data.consejos = consejosPara(data);
+    // Si la revisión de la tienda falla, el reporte sale igual, sin esa sección.
+    try {
+      data.mejoras = mejorasPara(await revisarTienda(this.prisma, businessId));
+    } catch (e) {
+      this.logger.warn(`Reporte semanal: no se pudo revisar la tienda ${businessId} — ${describeError(e)}`);
+    }
     return data;
   }
 }

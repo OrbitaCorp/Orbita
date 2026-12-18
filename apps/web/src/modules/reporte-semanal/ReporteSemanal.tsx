@@ -101,6 +101,20 @@ export function ReporteSemanal({ data }: { data: ReporteSemanalData }) {
           </ol>
         </section>
 
+        {data.mejoras && data.mejoras.length > 0 && (
+          <section className="mt-12" aria-labelledby="titulo-mejoras">
+            <h2 id="titulo-mejoras" className="text-xl font-semibold">Para mejorar tu tienda</h2>
+            <ol className="mt-4 space-y-4">
+              {data.mejoras.map((m, i) => (
+                <li key={i} className="flex gap-3 text-base leading-relaxed">
+                  <span className="w-4 shrink-0 text-slate-400 tabular-nums">{i + 1}.</span>
+                  <span>{m}</span>
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
+
         <div className="mt-12 flex flex-col items-start gap-4">
           <a
             href={`https://wa.me/?text=${encodeURIComponent(textoCompartir)}`}
