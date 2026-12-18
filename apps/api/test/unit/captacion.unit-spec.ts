@@ -1,6 +1,6 @@
 import { CaptacionService, numeroDelLead, ordenDe } from '../../src/marketing/captacion/captacion.service';
 import {
-  VARIANTES, VARIANTES_ANTERIORES, esExplicativa, quiereProbar, bloquesDeRespuesta, esBaja, esElUltimoBloque, esOfertaDeTienda, esRespuestaAutomatica, loVaAPensar, mensajeDeVariante, plantillaDeVariante, plantillaRecordatorioCaptacion, preguntaElPrecio,
+  BOTONES_CAPTACION, VARIANTES, VARIANTES_ANTERIORES, variantesParaEnviar, esExplicativa, quiereProbar, bloquesDeRespuesta, esBaja, esElUltimoBloque, esOfertaDeTienda, esRespuestaAutomatica, loVaAPensar, mensajeDeVariante, plantillaDeVariante, plantillaRecordatorioCaptacion, preguntaElPrecio,
 } from '../../src/marketing/captacion/mensajes';
 
 // Martes 15/12/2026 a las 10:00 de Argentina.
@@ -44,10 +44,18 @@ function armar(o: { cfg?: Record<string, unknown>; leads?: unknown[]; nuevosHoy?
 }
 
 describe('Captación: los mensajes', () => {
-  it('van sin botones, sin nombres propios y sin variables en las puntas (Meta las rechaza)', () => {
+  it('sin nombres propios y sin variables en las puntas (Meta las rechaza); H, I y J con los tres botones', () => {
+    for (const v of VARIANTES) {
+      const p = plantillaDeVariante(v);
+      if (v.botones) {
+        expect(p.components.map((c) => c.type)).toEqual(['BODY', 'FOOTER', 'BUTTONS']);
+        expect(p.components[2]).toEqual({ type: 'BUTTONS', buttons: BOTONES_CAPTACION.map((text) => ({ type: 'QUICK_REPLY', text })) });
+      } else expect(p.components.map((c) => c.type)).toEqual(['BODY', 'FOOTER']);
+    }
+    expect(VARIANTES.filter((v) => v.botones).map((v) => v.nombre)).toEqual(['orbita_captacion_h', 'orbita_captacion_i', 'orbita_captacion_j']);
+    expect(plantillaRecordatorioCaptacion().components.map((c) => c.type)).toEqual(['BODY', 'FOOTER']);
     for (const p of [...VARIANTES.map(plantillaDeVariante), plantillaRecordatorioCaptacion()]) {
-      expect(p.components.map((c) => c.type)).toEqual(['BODY', 'FOOTER']);
-      const cuerpo = p.components[0].text as string;
+      const cuerpo = (p.components[0] as { text: string }).text;
       expect(cuerpo).not.toMatch(/^\{\{|\}\}[?!.]*$|Mateo/);
     }
   });
@@ -76,7 +84,12 @@ describe('Captación: los mensajes', () => {
       expect(esOfertaDeTienda(texto)).toBe(true);
       expect(v.cuerpo.length).toBeLessThanOrEqual(1024);
     }
-    expect(VARIANTES.map((v) => v.nombre)).toEqual(['orbita_captacion_e', 'orbita_captacion_f', 'orbita_captacion_g']);
+    expect(VARIANTES.map((v) => v.nombre)).toEqual(['orbita_captacion_h', 'orbita_captacion_i', 'orbita_captacion_j', 'orbita_captacion_e', 'orbita_captacion_f', 'orbita_captacion_g']);
+    // Con botones, el cierre dice "toquen" y deja escribir; el resto del texto es el mismo.
+    const [h, , , e] = VARIANTES;
+    expect(h.cuerpo).toContain('toquen "Quiero probar"');
+    expect(h.cuerpo).toContain('escríbannos');
+    expect(h.cuerpo.slice(0, h.cuerpo.lastIndexOf('\n\n'))).toBe(e.cuerpo.slice(0, e.cuerpo.lastIndexOf('\n\n')));
     expect(VARIANTES_ANTERIORES.map((v) => mensajeDeVariante(v, { negocio: 'X', localidad: 'Y' }).texto).some(esExplicativa)).toBe(false);
   });
 
@@ -133,11 +146,20 @@ describe('Captación: los mensajes', () => {
   });
 });
 
+describe('Captación: qué variantes salen', () => {
+  it('las de botones apenas hay alguna aprobada; si no, las demás', () => {
+    const [h, i, , e, f] = VARIANTES;
+    expect(variantesParaEnviar([e, f])).toEqual([e, f]);
+    expect(variantesParaEnviar([i, e, f])).toEqual([i]);
+    expect(variantesParaEnviar([h, i, e])).toEqual([h, i]);
+  });
+});
+
 describe('Captación: la tanda', () => {
   it('manda un mensaje y deja la charla guardada', async () => {
     const { svc, prisma, whatsapp } = armar();
     expect(await svc.enviarTanda(AHORA)).toEqual({ enviados: 1 });
-    expect(whatsapp.enviarPlantilla).toHaveBeenCalledWith('emp', '5493757400001', 'orbita_captacion_e', expect.anything());
+    expect(whatsapp.enviarPlantilla).toHaveBeenCalledWith('emp', '5493757400001', 'orbita_captacion_h', expect.anything());
     expect(prisma.message.create).toHaveBeenCalled();
   });
 
@@ -145,7 +167,22 @@ describe('Captación: la tanda', () => {
     const tarde = new Date('2026-12-15T20:30:00.000Z'); // 17:30
     const { svc, whatsapp } = armar({ nuevosHoy: 1 });
     await svc.enviarTanda(tarde);
-    expect(whatsapp.enviarPlantilla).toHaveBeenCalledWith('emp', expect.anything(), 'orbita_captacion_f', expect.anything());
+    expect(whatsapp.enviarPlantilla).toHaveBeenCalledWith('emp', expect.anything(), 'orbita_captacion_i', expect.anything());
+  });
+
+  it('si Meta no deja crear una de botones, la tanda sale igual con las demás', async () => {
+    const { svc, whatsapp } = armar();
+    whatsapp.estadoPlantilla.mockImplementation(async (_biz: string, nombre: string) => (/_[hij]$/.test(nombre) ? null : { estado: 'APPROVED' }));
+    whatsapp.asegurarPlantilla.mockRejectedValue(new Error('Meta: (#100) Invalid parameter'));
+    expect(await svc.enviarTanda(AHORA)).toEqual({ enviados: 1 });
+    expect(whatsapp.enviarPlantilla).toHaveBeenCalledWith('emp', expect.anything(), 'orbita_captacion_e', expect.anything());
+  });
+
+  it('mientras Meta revisa las de botones, siguen saliendo E, F y G (no se frena la tanda)', async () => {
+    const { svc, whatsapp } = armar();
+    whatsapp.estadoPlantilla.mockImplementation(async (_biz: string, nombre: string) => ({ estado: /_[hij]$/.test(nombre) ? 'PENDING' : 'APPROVED' }));
+    expect(await svc.enviarTanda(AHORA)).toEqual({ enviados: 1 });
+    expect(whatsapp.enviarPlantilla).toHaveBeenCalledWith('emp', expect.anything(), 'orbita_captacion_e', expect.anything());
   });
 
   it('el 18/12 hay tandas de recuperación a las 8 y a las 16, con su propio cupo; otro día a esa hora no sale nada', async () => {

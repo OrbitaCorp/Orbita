@@ -10,7 +10,7 @@ import { escaparHtml } from '../../common/utils/html';
 import { diaYHoraArgentina, fechaArgentina, inicioDeDiaArgentina } from '../../common/utils/hora-argentina';
 import { LeadsService } from '../leads/leads.service';
 import {
-  NOMBRE_RECORDATORIO, PIE, VARIANTES, VARIANTES_ANTERIORES, ejemploDe, esBaja, esRespuestaAutomatica, mensajeDeVariante, mensajeRecordatorio,
+  NOMBRE_RECORDATORIO, PIE, VARIANTES, VARIANTES_ANTERIORES, variantesParaEnviar, ejemploDe, esBaja, esRespuestaAutomatica, mensajeDeVariante, mensajeRecordatorio,
   plantillaDeVariante, plantillaRecordatorioCaptacion,
 } from './mensajes';
 
@@ -156,7 +156,14 @@ export class CaptacionService {
     // Apagada no se le pide nada a Meta: los textos se revisan antes.
     if (!cfg.captacionActiva) return { enviados: 0, motivo: 'apagada' };
     const aprobadas: typeof VARIANTES = [];
-    for (const v of VARIANTES) if ((await this.plantilla(businessId, plantillaDeVariante(v))) === 'APPROVED') aprobadas.push(v);
+    for (const v of VARIANTES) {
+      // Si Meta no deja crear una (por ejemplo, una nueva con botones), esa no sale pero la tanda sigue con las demás.
+      const estado = await this.plantilla(businessId, plantillaDeVariante(v)).catch((e: unknown) => {
+        this.logger.warn(`Captación: no se pudo pedir ${v.nombre} a Meta — ${describeError(e)}`);
+        return null;
+      });
+      if (estado === 'APPROVED') aprobadas.push(v);
+    }
     const recordatorio = await this.plantilla(businessId, plantillaRecordatorioCaptacion());
     if (cfg.captacionPausa) return { enviados: 0, motivo: 'pausada' };
     const { dia, hhmm } = diaYHoraArgentina(ahora);
@@ -174,7 +181,8 @@ export class CaptacionService {
     const desde = new Date(`${fechaArgentina(ahora)}T${tanda.desde}:00.000-03:00`);
     const enLaTanda = await this.prisma.marketingLead.count({ where: { envioAt: { gte: desde } } });
     // "Buen día" no sale a la tarde.
-    const usables = tanda.manana ? aprobadas : aprobadas.filter((v) => !v.soloManana);
+    // Las de botones apenas Meta aprueba alguna; mientras tanto, las demás.
+    const usables = variantesParaEnviar(tanda.manana ? aprobadas : aprobadas.filter((v) => !v.soloManana));
     if (usables.length && enLaTanda < cfg.captacionPorDia) {
       const lead = (await this.candidatos(businessId, cfg)).find((l) => l.permisoAt);
       if (lead) {
