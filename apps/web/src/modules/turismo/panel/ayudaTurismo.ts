@@ -28,7 +28,7 @@ export const COPY_PASO_TURISMO: Record<PasoGuiaTurismo, {
     apariencia: {
         numero: 2,
         titulo: '¡Destino cargado! Ahora elegí tu diseño',
-        texto: 'En Mi Página tenés 5 plantillas pensadas para turismo y traslados. Probalas en vivo con vista previa, subí tu foto de portada y personalizá tu historia.',
+        texto: 'En Mi Página tenés 10 plantillas pensadas para turismo y traslados. Probalas en vivo con vista previa, subí tu foto de portada y personalizá tu historia.',
         boton: 'Elegir mi plantilla',
         despues: 'Ahora no',
     },
@@ -40,7 +40,7 @@ export const COPY_CIERRE_TURISMO = {
     puntos: [
         { nombre: 'Destinos', texto: 'Cargá traslados, excursiones y paquetes con fotos y tarifa estimada o consulta por WhatsApp.' },
         { nombre: 'Testimonios', texto: 'Compartí tu link para que tus pasajeros dejen reseñas y publicalas en un clic.' },
-        { nombre: 'Mi Página', texto: 'Elegí entre las 5 plantillas de turismo, editá tu portada, historia y cotizador.' },
+        { nombre: 'Mi Página', texto: 'Elegí entre las 10 plantillas de turismo, editá tu portada, historia y cotizador.' },
         { nombre: 'Configuración', texto: 'Tu número de WhatsApp, dominio propio, suscripción y soporte.' },
     ],
     boton: 'Conocer a Orbi',
@@ -53,7 +53,7 @@ export const RECORRIDO_ORBI_TURISMO: Recorrido = {
         {
             donde: { ayuda: 'orbi' },
             titulo: '¿Dudas? Escribile a Orbi',
-            texto: 'Desde acá o por WhatsApp podés cargar destinos con fotos, cambiar entre las 5 plantillas y moderar testimonios.',
+            texto: 'Desde acá o por WhatsApp podés cargar destinos con fotos, cambiar entre las 10 plantillas y moderar testimonios.',
         },
     ],
 }
@@ -67,7 +67,7 @@ export function textoDeTiraTurismo(
     }
     return conCambios
         ? 'Paso 2 de 2 · ¿Te gusta cómo queda? Tocá "Guardar cambios" para publicar tu diseño.'
-        : 'Paso 2 de 2 · Elegí una de las 5 plantillas de Turismo o probá su vista previa en vivo.'
+        : 'Paso 2 de 2 · Elegí una de las 10 plantillas de Turismo o probá su vista previa en vivo.'
 }
 
 export type VistaPrimerosPasosTurismo =
@@ -176,8 +176,8 @@ export const RECORRIDOS_TURISMO: Record<string, Recorrido> = {
         pasos: [
             {
                 donde: { ayuda: 'turismo-plantillas' },
-                titulo: '5 plantillas de Turismo',
-                texto: 'Tocá cualquiera de las 5 plantillas incluidas para aplicarla o abrí la vista previa en vivo antes de publicar.',
+                titulo: '10 plantillas de Turismo',
+                texto: 'Tocá cualquiera de las 10 plantillas incluidas para aplicarla o abrí la vista previa en vivo antes de publicar.',
             },
             {
                 titulo: 'Portada, historia y cotizador',
@@ -197,8 +197,8 @@ export const RECORRIDOS_TURISMO: Record<string, Recorrido> = {
         pasos: [
             {
                 donde: { ayuda: 'turismo-plantillas' },
-                titulo: 'Probá los 5 diseños',
-                texto: 'Tocá cualquiera de las 5 plantillas de Turismo o usá su vista previa en vivo para ver cómo queda tu página.',
+                titulo: 'Probá los 10 diseños',
+                texto: 'Tocá cualquiera de las 10 plantillas de Turismo o usá su vista previa en vivo para ver cómo queda tu página.',
             },
             {
                 titulo: 'Publicá y volvé al Inicio',

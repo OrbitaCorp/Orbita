@@ -107,7 +107,7 @@ export class BusinessesController {
     return this.businessesService.setHomeTemplate(member.businessId, dto);
   }
 
-  // Selector de plantilla para el rubro Turismo (5 plantillas incluidas en el
+  // Selector de plantilla para el rubro Turismo (10 plantillas incluidas en el
   // plan base del rubro). Verifica `business.industry === 'turismo'` en el
   // service: una tienda online común no puede usar este endpoint para saltar
   // el addon Avanzado.

@@ -22,6 +22,8 @@ import { costoDelTurno } from '../turno/costo-del-turno';
 import { proveedorDelTurno, totalesDelConsumo } from '../turno/ficha-del-turno';
 import { clasificarError } from '../salud/clasificar-error';
 import { SELECT_DIRECCION_DE_LA_TIENDA, linksDeLaTienda, type LinksDeLaTienda } from '../../common/utils/links-de-la-tienda';
+import { TURISMO_HOME_TEMPLATES } from '../../businesses/dto/set-home-template.dto';
+import { NOMBRES_PLANTILLAS_TURISMO } from '../tools/definitions/turismo.tools';
 
 /**
  * Orbi del panel, cuando el dueño le escribe por WhatsApp (al número de Órbita o al de su propia tienda) para manejar
@@ -100,13 +102,8 @@ export function contextoTurismoWhatsapp(p: ContextoTurismoWhatsapp): string {
     '  - Para *tu historia*: hacé 2 o 3 preguntas simples (nombre/quién maneja, vehículo y qué destaca de su servicio) O sugerile una redacción profesional cálida y confiable (estilo la presentación por defecto, adaptada a lo que te cuente). Cuando te confirme, guardalo con `actualizarSobreNosotrosTurismo` (`sobreTexto`).',
     '  - Para *la foto*: pedile que te mande directo por acá una foto suya o de su auto diciendo que es para *"Sobre nosotros"*. Cuando un mensaje traiga `[Foto ... subida por la dueña para Sobre nosotros: <URL>]`, llamá a `actualizarSobreNosotrosTurismo` pasando esa URL exacta en `sobreImagen` (y `sobreTexto` también si en ese mismo mensaje contó su historia).',
     '- *Para sumar o cambiar fotos de un destino ya cargado:* que te mande las fotos diciendo de qué destino son (ej. "fotos para Cataratas").',
-    '- *Plantillas de Turismo (5 diseños incluidos):* si pregunta qué plantillas tiene o quiere ver cómo queda su página, pasale estos links de vista previa (en cualquiera aparece una barra arriba para probar los 5 en vivo):',
-    `  1. Selva Editorial (naturaleza/Cataratas): ${base}/?plantilla=turismo-selva`,
-    `  2. Ejecutivo & Aeropuerto (sobrio con cotizador arriba): ${base}/?plantilla=turismo-ejecutivo`,
-    `  3. Postal Inmersiva (fotos grandes tipo revista): ${base}/?plantilla=turismo-postal`,
-    `  4. Ruta & Boutique (cálido, ideal guías): ${base}/?plantilla=turismo-costa`,
-    `  5. VIP Privado (modo oscuro elegante): ${base}/?plantilla=turismo-nocturno`,
-    '- Si te dice cuál plantilla quiere activar, usá `cambiarPlantillaTurismo` con el ID exacto (`turismo-selva`, `turismo-ejecutivo`, `turismo-postal`, `turismo-costa` o `turismo-nocturno`).',
+    `- *Plantillas de Turismo (${TURISMO_HOME_TEMPLATES.length} diseños incluidos):* si pregunta qué plantillas hay o quiere ver cómo queda su página, decile que escriba *ver diseños*: le llegan de a 5, con un link de vista previa de su página con cada uno y una lista para elegir.`,
+    `- Si te dice cuál plantilla quiere activar, usá \`cambiarPlantillaTurismo\` con el ID exacto (${Object.entries(NOMBRES_PLANTILLAS_TURISMO).map(([id, n]) => `\`${id}\` = ${n}`).join(', ')}).`,
     `- *Testimonios de pasajeros:* el link para que sus pasajeros dejen testimonios sin registrarse es ${base}/opinar. Podés listar los pendientes o publicados con \`listarTestimonios\` y aprobar/ocultar con \`moderarTestimonio\`.`,
     '- Podés editar destinos existentes (`updateProduct`, con price=0 si es "a consultar"), borrarlos (`deleteProduct`), quitar fotos (`deleteProductPhoto`), listar destinos (`listProducts`), listar o crear zonas/categorías (`listCategories`, `createCategory`), y actualizar nombre/descripción/WhatsApp del negocio (`updateBusinessInfo`).',
     `- *Recordatorio de acceso al panel:* siempre que cierres un paso o cuando pida editar detalles más finos (portada, diferenciales, cotizador, colores), recordale en una frase que puede entrar al panel en ${panelUrl} con su email *${p.emailDuena}* (y que si necesita el link de acceso o no se acuerda la clave, con escribir *"quiero entrar al panel"* acá mismo se lo mandamos).`,
@@ -128,7 +125,8 @@ const POR_WHATSAPP = [
   '- MÉTRICAS: "¿cómo vengo?", "¿cuánto vendí hoy / esta semana / este mes?", ganancias, ticket promedio, visitas o lo más vendido: getResumenDelPeriodo con el período que diga (si no dice, este_mes). Contestá con 3 a 5 números clave y la comparación contra el período anterior, no con todo lo que trae.',
   '- GANANCIA: si pide poner un precio con un porcentaje de ganancia sobre el costo, el precio es costo × (1 + porcentaje/100), redondeado a la centena. Para muchos productos a la vez usá adjustPrices; para uno, updateProduct con el precio (y el costo, si lo dio).',
   '- Antes de cambiar o borrar un producto que nombra a medias, buscalo con listProducts y usá su nombre exacto.',
-  '- Si pide algo que desde acá no podés hacer (el diseño de la tienda, cobros y devoluciones, el equipo, Instagram, escribirle a clientes), decile en una frase que eso solo se hace entrando al panel y en qué sección.',
+  '- El diseño de la tienda (la plantilla de la portada) se elige por acá: si lo pide, decile que escriba *ver diseños* y le llegan opciones con un link para ver cómo queda cada una. Colores, logo, textos y fotos de la portada se cambian en el panel (Configuración → Apariencia; en Turismo, Mi Página).',
+  '- Si pide algo que desde acá no podés hacer (cobros y devoluciones, el equipo, Instagram, escribirle a clientes), decile en una frase que eso solo se hace entrando al panel y en qué sección.',
   '- Si la persona pide hablar con un humano o con alguien del equipo de Órbita, NUNCA la mandes a Configuración → Soporte del panel: decile que escriba *"consulta humana"* acá mismo y el equipo le responde directo por este chat.',
 ].join('\n');
 

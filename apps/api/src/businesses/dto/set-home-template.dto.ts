@@ -14,6 +14,12 @@ export const TURISMO_HOME_TEMPLATES = [
   'turismo-postal',
   'turismo-costa',
   'turismo-nocturno',
+  // Segunda tanda (18/12/2026). Espejo de PLANTILLAS_TURISMO en apps/web/src/modules/turismo/tipos.ts (su test lo controla).
+  'turismo-aventura',
+  'turismo-cordillera',
+  'turismo-tropical',
+  'turismo-ciudad',
+  'turismo-ruta',
 ] as const;
 
 export const HOME_TEMPLATES_DISPONIBLES = [

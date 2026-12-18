@@ -183,7 +183,7 @@ export default function TurismoDashboard() {
         >
           <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--color-muted)' }}>Plantilla activa</span>
           <div style={{ fontSize: 18, fontWeight: 800, marginTop: 10 }}>{plantillaNombre}</div>
-          <span style={{ fontSize: 12, color: 'var(--color-primary)', fontWeight: 600 }}>Cambiar entre 5 diseños →</span>
+          <span style={{ fontSize: 12, color: 'var(--color-primary)', fontWeight: 600 }}>Cambiar entre 10 diseños →</span>
         </div>
       </div>
 
@@ -217,7 +217,7 @@ export default function TurismoDashboard() {
           <span style={{ width: 38, height: 38, borderRadius: 10, background: 'var(--color-primary-bg)', color: 'var(--chip-primary-fg)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', marginBottom: 12 }}>
             <Palette size={20} />
           </span>
-          <strong style={{ display: 'block', fontSize: 16, marginBottom: 4 }}>Personalizar Mi Página (5 plantillas)</strong>
+          <strong style={{ display: 'block', fontSize: 16, marginBottom: 4 }}>Personalizar Mi Página (10 plantillas)</strong>
           <p style={{ margin: 0, fontSize: 13.5, color: 'var(--color-muted)', lineHeight: 1.5 }}>
             Elegí tu diseño favorito, subí foto de portada y editá tu presentación “Sobre nosotros”.
           </p>

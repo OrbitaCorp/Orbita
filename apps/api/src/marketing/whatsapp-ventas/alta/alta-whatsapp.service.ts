@@ -12,6 +12,7 @@ import { WhatsappDuenosService } from '../../../whatsapp/whatsapp-duenos';
 import { escaparHtml } from '../../../common/utils/html';
 import { enlacesDe, promptDeVentas } from '../../instagram-ventas/contenido';
 import * as T from './textos';
+import { ID_DISENOS_DESPUES, ID_DISENOS_VER, ofrecerDisenos } from '../../../whatsapp/whatsapp-dueno-disenos';
 import {
   RUBROS_COMUNES, RUBRO_OTRO, RUBRO_TURISMO, aSubdominio, esOtroRubro, type OtroRubro, mencionaTurismo, nombreDeRubro, nombrePermitido, normalizar, promptDeRubros, rubrosDeRespuesta,
   rubrosPorPalabras,
@@ -693,6 +694,14 @@ export class AltaWhatsappService {
       await canal.botones(m, T.primerosPasosTurismo(canal.duenosPorWhatsapp === true), [{ id: BOTON.COMO_DESTINOS, titulo: 'Cómo cargo destinos' }]);
     } else {
       await canal.botones(m, T.primerosPasos(d.modo, canal.duenosPorWhatsapp === true), [{ id: BOTON.COMO_CARGO, titulo: 'Cómo cargo productos' }]);
+    }
+    // "¿Avanzamos con el diseño?" (pedido de Mateo, 18/12/2026). Los botones los atiende el asistente del dueño, que es
+    // quien le contesta a este número desde ahora: por eso solo si el dueño maneja la tienda por este chat.
+    if (canal.duenosPorWhatsapp === true) {
+      await canal.botones(m, ofrecerDisenos(turismo), [
+        { id: ID_DISENOS_VER, titulo: 'Ver diseños' },
+        { id: ID_DISENOS_DESPUES, titulo: 'Más tarde' },
+      ]);
     }
 
     await canal

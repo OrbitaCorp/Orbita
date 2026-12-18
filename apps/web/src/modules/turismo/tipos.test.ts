@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import {
   PLANTILLAS_TURISMO,
   esRubroTurismo,
@@ -13,16 +15,37 @@ import {
   mensajeWhatsappChofer,
 } from './tipos'
 
-describe('Rubro Turismo — tipos, 5 plantillas y helpers', () => {
-  it('define 5 plantillas distintas con ids únicos', () => {
-    expect(PLANTILLAS_TURISMO).toHaveLength(5)
+describe('Rubro Turismo — tipos, 10 plantillas y helpers', () => {
+  it('define 10 plantillas distintas con ids únicos', () => {
+    expect(PLANTILLAS_TURISMO).toHaveLength(10)
     const ids = new Set(PLANTILLAS_TURISMO.map((p) => p.id))
-    expect(ids.size).toBe(5)
+    expect(ids.size).toBe(10)
     for (const p of PLANTILLAS_TURISMO) {
       expect(esPlantillaTurismo(p.id)).toBe(true)
     }
     expect(esPlantillaTurismo('vidriera')).toBe(false)
     expect(obtenerPlantillaTurismo('inexistente').id).toBe('turismo-selva')
+  })
+
+  // La API solo acepta las de su lista (TURISMO_HOME_TEMPLATES) y Orbi manda por WhatsApp los links de las de su
+  // catálogo (whatsapp-dueno-disenos.ts): si una se queda afuera, el panel la ofrece y la API la rechaza.
+  it('coinciden con la lista de la API y con el catálogo de Orbi por WhatsApp', () => {
+    const leer = (ruta: string) => readFileSync(fileURLToPath(new URL(ruta, import.meta.url)), 'utf8')
+    const dto = leer('../../../../api/src/businesses/dto/set-home-template.dto.ts')
+    const m = dto.match(/TURISMO_HOME_TEMPLATES = \[([^\]]*)\]/)
+    expect(m).not.toBeNull()
+    const api = [...m![1].matchAll(/'(turismo-[a-z]+)'/g)].map((x) => x[1])
+    expect(api).toEqual(PLANTILLAS_TURISMO.map((p) => p.id))
+    const catalogo = leer('../../../../api/src/whatsapp/whatsapp-dueno-disenos.ts')
+    for (const p of PLANTILLAS_TURISMO) expect(catalogo, p.id).toContain(`id: '${p.id}', nombre: '${p.nombre}'`)
+  })
+
+  it('cada plantilla tiene su propia foto de portada', () => {
+    const fotos = PLANTILLAS_TURISMO.map((p) => p.heroDefaultImg)
+    // Las cinco primeras comparten tres fotos desde que existen; las nuevas no repiten ninguna.
+    const nuevas = PLANTILLAS_TURISMO.slice(5).map((p) => p.heroDefaultImg)
+    expect(new Set(nuevas).size).toBe(5)
+    for (const f of nuevas) expect(fotos.slice(0, 5)).not.toContain(f)
   })
 
   it('detecta el rubro turismo sin importar mayúsculas', () => {

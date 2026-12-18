@@ -82,7 +82,7 @@ export const CREANDO = 'Perfecto, estoy creando tu tienda...';
 export const SABE_DE_TURISMO =
   'Esta persona trabaja en turismo: tiene una agencia, hace traslados o excursiones. Para ese rubro Órbita no arma una tienda con carrito: ' +
   'arma una página con sus destinos y traslados (fotos, qué incluye y la tarifa, o "a consultar"), un botón para que le consulten por WhatsApp, ' +
-  'opiniones de pasajeros, una sección Sobre nosotros, una sección opcional de Choferes y 5 diseños para elegir. ' +
+  'opiniones de pasajeros, una sección Sobre nosotros, una sección opcional de Choferes y 10 diseños para elegir. ' +
   'Los días gratis y los precios son los mismos. Hablale de "tu página" y "tus destinos", nunca de productos, stock, carrito ni pedidos. ' +
   'No le ofrezcas la tienda de ejemplo: es de ropa. Si quiere arrancar, que escriba "crear mi página".';
 
@@ -115,12 +115,12 @@ export function primerosPasosTurismo(porWhatsapp = false): string {
     ? [
         'Cargá tus destinos y traslados desde este chat: mandame varias fotos juntas (hasta 10) y armo cada uno. Después me decís la tarifa o si van "a consultar".',
         'Contame quién sos y mandame una foto tuya o de tu vehículo: con eso armo la sección Sobre nosotros.',
-        'Elegí el diseño: hay 5 plantillas de turismo. Pedímelas por acá y te paso los links para verlas.',
+        'Elegí el diseño: hay 10 plantillas de turismo. Escribime *ver diseños* y te paso los links para verlas.',
         'Confirmá tu email en Mi perfil (te llega un código): ahí te avisamos antes de que termine la prueba.',
       ]
     : [
         'Cargá tus destinos y traslados en tu panel, en Destinos: fotos, qué incluye y la tarifa (o "a consultar").',
-        'Completá Sobre nosotros y elegí una de las 5 plantillas de turismo en Mi Página.',
+        'Completá Sobre nosotros y elegí una de las 10 plantillas de turismo en Mi Página.',
         'Confirmá tu email en Mi perfil (te llega un código): ahí te avisamos antes de que termine la prueba.',
       ];
   return [
@@ -180,7 +180,9 @@ export function primerosPasos(modo: 'FULL' | 'SHOWCASE', porWhatsapp = false): s
       ? 'Cargá tus productos desde este chat: mandame una foto con el nombre y el precio. También podés pedirme cambios de precio, stock, descuentos y cupones, o mandarme un Excel.'
       : 'Cargá tus productos: con una foto, Orbi te completa el nombre y la descripción.',
     'Confirmá tu email en Mi perfil (te llega un código): ahí te avisamos antes de que termine la prueba.',
-    'Elegí colores y logo en Configuración → Apariencia.',
+    porWhatsapp
+      ? 'Elegí el diseño de tu tienda: escribime *ver diseños* y te paso links para ver cómo queda con cada uno. Colores y logo, en Configuración → Apariencia.'
+      : 'Elegí colores, logo y diseño en Configuración → Apariencia.',
     ...(modo === 'FULL' ? ['Cargá cómo cobrás (transferencia, efectivo o Mercado Pago) en Configuración → Pagos.'] : []),
   ];
   return [

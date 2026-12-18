@@ -1,5 +1,5 @@
 // Panel Admin → Mi Página exclusivo para el rubro Turismo.
-// Permite elegir entre las 5 plantillas visuales de Turismo (con vista previa
+// Permite elegir entre las 10 plantillas visuales de Turismo (con vista previa
 // en vivo), subir fotos de portada y de "Sobre nosotros", editar el cotizador
 // rápido a WhatsApp y los 4 diferenciales del servicio.
 
@@ -52,7 +52,7 @@ export default function TurismoMiPagina() {
   const [mensaje, setMensaje] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  // Vista previa en vivo de cualquiera de las 5 plantillas
+  // Vista previa en vivo de cualquiera de las 10 plantillas
   const [previewId, setPreviewId] = useState<PlantillaTurismoId | null>(null)
   const [previewData, setPreviewData] = useState<{
     config: StorefrontConfigResponse
@@ -286,7 +286,7 @@ export default function TurismoMiPagina() {
       <div style={{ marginBottom: 22 }}>
         <h1 style={{ margin: 0, fontSize: 24, fontWeight: 800 }}>Mi Página de Turismo</h1>
         <p style={{ margin: '4px 0 0', fontSize: 14, color: 'var(--color-muted)' }}>
-          Elegí una de las 5 plantillas pensadas para turismo y personalizá tu portada, historia y cotizador.
+          Elegí una de las 10 plantillas pensadas para turismo y personalizá tu portada, historia y cotizador.
         </p>
       </div>
 
@@ -301,9 +301,9 @@ export default function TurismoMiPagina() {
         </div>
       )}
 
-      {/* ─── Selector de las 5 plantillas ─── */}
+      {/* ─── Selector de las 10 plantillas ─── */}
       <section data-ayuda="turismo-plantillas" style={{ marginBottom: 28 }}>
-        <h2 style={{ margin: '0 0 12px', fontSize: 17, fontWeight: 800 }}>1. Elegí tu plantilla (5 diseños incluidos)</h2>
+        <h2 style={{ margin: '0 0 12px', fontSize: 17, fontWeight: 800 }}>1. Elegí tu plantilla (10 diseños incluidos)</h2>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 14 }}>
           {PLANTILLAS_TURISMO.map((p) => {
             const activa = plantillaActiva === p.id

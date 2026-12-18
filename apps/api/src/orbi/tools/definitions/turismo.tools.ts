@@ -14,6 +14,11 @@ export const NOMBRES_PLANTILLAS_TURISMO: Record<(typeof TURISMO_HOME_TEMPLATES)[
   'turismo-postal': 'Postal Inmersiva',
   'turismo-costa': 'Ruta & Boutique',
   'turismo-nocturno': 'VIP Privado',
+  'turismo-aventura': 'Aventura & Río',
+  'turismo-cordillera': 'Cordillera',
+  'turismo-tropical': 'Costa Tropical',
+  'turismo-ciudad': 'City Tour',
+  'turismo-ruta': 'Ruta & Combi',
 };
 
 const ESTADO_TESTIMONIO_LABEL: Record<string, string> = {
@@ -24,7 +29,7 @@ const ESTADO_TESTIMONIO_LABEL: Record<string, string> = {
 export class CambiarPlantillaTurismoTool implements OrbiTool {
   name = 'cambiarPlantillaTurismo';
   description =
-    'Cambia el diseño (plantilla) de la página de Turismo entre las 5 opciones: turismo-selva (Selva Editorial), turismo-ejecutivo (Ejecutivo & Aeropuerto), turismo-postal (Postal Inmersiva), turismo-costa (Ruta & Boutique) o turismo-nocturno (VIP Privado).';
+    `Cambia el diseño (plantilla) de la página de Turismo entre las ${TURISMO_HOME_TEMPLATES.length} opciones: ${Object.entries(NOMBRES_PLANTILLAS_TURISMO).map(([id, n]) => `${id} (${n})`).join(', ')}.`;
   surfaces = [OrbiSurface.PANEL];
   requiredPermissions = ['config.edit'];
   requiresConfirmation = true;

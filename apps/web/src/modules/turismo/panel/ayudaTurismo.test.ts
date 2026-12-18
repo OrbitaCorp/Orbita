@@ -52,7 +52,7 @@ describe('ayudaTurismo', () => {
         expect(tiraApariencia.tipo).toBe('tira')
         if (tiraApariencia.tipo === 'tira') {
             expect(tiraApariencia.paso).toBe('apariencia')
-            expect(tiraApariencia.texto).toContain('5 plantillas')
+            expect(tiraApariencia.texto).toContain('10 plantillas')
         }
 
         // Cierre → Orbi → correo en Inicio

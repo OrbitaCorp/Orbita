@@ -47,6 +47,25 @@ import { MENSAJE_CUPO_AGOTADO, MENSAJE_FALLA_TECNICA, MENSAJE_SIN_ENTENDER } fro
 import { turnoDelDueno, type ResultadoDelTurno } from './whatsapp-dueno-turno';
 import { esPedidoDelLink, mensajeDelLink } from './whatsapp-dueno-link';
 import { SELECT_DIRECCION_DE_LA_TIENDA, linksDeLaTienda } from '../common/utils/links-de-la-tienda';
+import { BusinessesService } from '../businesses/businesses.service';
+import { TURISMO_HOME_TEMPLATES } from '../businesses/dto/set-home-template.dto';
+import {
+  DISENOS_DESPUES,
+  DISENOS_POR_PAGINA,
+  ID_DISENOS,
+  ID_DISENOS_APLICAR,
+  ID_DISENOS_DESPUES,
+  ID_DISENOS_PAGINA,
+  disenoAplicado,
+  disenosDe,
+  disenosEnElTexto,
+  eleccionDeDiseno,
+  esPedidoDeDisenos,
+  esPlantillaLibre,
+  esVerMasDisenos,
+  paginaDeDisenos,
+  sinAvanzado,
+} from './whatsapp-dueno-disenos';
 
 // Orbi cuando le escribe el DUEÑO (un número vinculado, ver whatsapp-duenos.ts) para manejar su tienda. Es otra conversación que
 // la de los clientes: no se guarda en la bandeja de Mensajes ni la atiende el Orbi de atención al público. Le puede escribir al
@@ -151,6 +170,7 @@ export class WhatsappAsistenteDelDuenoService {
     @Optional() private readonly cuota?: CuotaService,
     @Optional() private readonly soporte?: SupportService,
     @Optional() private readonly turismoLote?: WhatsappTurismoLoteService,
+    @Optional() private readonly negocios?: BusinessesService,
   ) {}
 
   /** Llamado por el webhook con lo que escribieron los números vinculados. Nunca tira: el webhook tiene que contestar 200. */
@@ -228,6 +248,11 @@ export class WhatsappAsistenteDelDuenoService {
     // 6. Botones de un cambio que propuso Orbi, y de una importación.
     if (ultimo.opcionId?.startsWith(ID_CONFIRMAR) || ultimo.opcionId?.startsWith(ID_CANCELAR)) {
       await this.resolverPropuesta(c, ultimo.opcionId);
+      return;
+    }
+    // 6b. Los diseños de la portada: "Ver diseños" (al terminar el alta), "Ver más diseños" o el que eligió de la lista.
+    if (ultimo.opcionId?.startsWith(ID_DISENOS)) {
+      await this.botonDeDisenos(c, ultimo.opcionId);
       return;
     }
     if (ultimo.opcionId === ID_NO_IMPORTAR) {
@@ -336,6 +361,9 @@ export class WhatsappAsistenteDelDuenoService {
         return;
       }
     }
+    // Los diseños de la portada, escritos: "quiero ver diseños", y justo después de una tanda, "ver más" o "quiero el 2".
+    // Antes que la plantilla del Excel: "¿qué plantillas hay?" habla del diseño (esPedidoDeDisenos deja afuera lo de cargar).
+    if (!conFotos && !ultimo.opcionId && textoJunto.trim() && (await this.disenosEscritos(c, textoJunto, actual))) return;
     if (!conFotos && esPedidoDePlantilla(textoJunto)) {
       const bizRubro = await this.prisma.business.findFirst({ where: { id: businessId }, select: { industry: true } });
       if ((bizRubro?.industry ?? '').toLowerCase() !== 'turismo') {
@@ -590,6 +618,125 @@ export class WhatsappAsistenteDelDuenoService {
       publicada: negocio.isActive !== false,
       pausada: negocio.isPaused === true,
     }));
+  }
+
+  // ── Diseños de la portada (whatsapp-dueno-disenos.ts) ─────────────────────
+
+  /** Lo que hace falta del negocio para recomendarle diseños y armar los links de vista previa. */
+  private async negocioParaDisenos(businessId: string) {
+    const negocio = await this.prisma.business.findFirst({
+      where: { id: businessId },
+      select: { industry: true, subrubros: true, storefrontConfig: { select: { homeTemplate: true } }, ...SELECT_DIRECCION_DE_LA_TIENDA },
+    });
+    if (!negocio?.subdomain) return null;
+    const turismo = (negocio.industry ?? '').toLowerCase() === 'turismo';
+    return {
+      turismo,
+      disenos: disenosDe(turismo, negocio.subrubros ?? []),
+      portada: linksDeLaTienda(negocio).portada,
+      actual: negocio.storefrontConfig?.homeTemplate ?? null,
+    };
+  }
+
+  private async botonDeDisenos(c: Charla, opcionId: string): Promise<void> {
+    if (opcionId === ID_DISENOS_DESPUES) {
+      await this.contestar(c, DISENOS_DESPUES);
+      return;
+    }
+    if (opcionId.startsWith(ID_DISENOS_APLICAR)) {
+      await this.aplicarDiseno(c, opcionId.slice(ID_DISENOS_APLICAR.length));
+      return;
+    }
+    const pagina = opcionId.startsWith(ID_DISENOS_PAGINA) ? Number(opcionId.slice(ID_DISENOS_PAGINA.length)) || 0 : 0;
+    await this.enviarDisenos(c, pagina);
+  }
+
+  /** Devuelve si el mensaje era sobre los diseños (y ya se contestó). Con un producto a medio armar, solo el pedido explícito. */
+  private async disenosEscritos(c: Charla, texto: string, actual: WhatsappOwnerNumber): Promise<boolean> {
+    if (esPedidoDeDisenos(texto)) {
+      await this.enviarDisenos(c, 0);
+      return true;
+    }
+    const borrador = borradorVigente(actual.borrador);
+    if (borrador && tieneContenido(borrador)) return false;
+    const mostrados = await this.disenosMostrados(c);
+    if (mostrados.length === 0) return false;
+    if (esVerMasDisenos(texto)) {
+      const n = await this.negocioParaDisenos(c.businessId);
+      if (!n) return false;
+      const ultimo = n.disenos.findIndex((d) => d.id === mostrados[mostrados.length - 1]);
+      if (ultimo + 1 >= n.disenos.length) {
+        await this.contestar(c, 'Esos son todos los diseños que tenemos por ahora. Si te gusta alguno, escribime su nombre y lo aplico.');
+        return true;
+      }
+      await this.enviarDisenos(c, Math.floor((ultimo + 1) / DISENOS_POR_PAGINA));
+      return true;
+    }
+    const n = await this.negocioParaDisenos(c.businessId);
+    const elegido = n ? eleccionDeDiseno(texto, mostrados, n.disenos) : null;
+    if (!elegido) return false;
+    await this.aplicarDiseno(c, elegido.id);
+    return true;
+  }
+
+  /**
+   * Los diseños de la última tanda que se le mandó, si fue hace menos de 2 horas y es de lo último que se le dijo (sale de
+   * los links de vista previa del mensaje: no hace falta guardar en qué tanda va).
+   */
+  private async disenosMostrados(c: Charla): Promise<string[]> {
+    const salientes = await this.prisma.whatsappOwnerMessage.findMany({
+      where: { businessId: c.businessId, ownerNumberId: c.numero.id, direction: 'OUT', createdAt: { gte: new Date(Date.now() - 2 * 3_600_000) } },
+      orderBy: { createdAt: 'desc' },
+      take: 2,
+      select: { texto: true },
+    });
+    for (const s of salientes) {
+      const ids = disenosEnElTexto(s.texto ?? '');
+      if (ids.length > 0) return ids;
+    }
+    return [];
+  }
+
+  /** Una tanda de 5: el mensaje con los links de vista previa y la lista para elegir (con "Ver más diseños" si quedan). */
+  private async enviarDisenos(c: Charla, pagina: number): Promise<void> {
+    const n = await this.negocioParaDisenos(c.businessId);
+    if (!n) {
+      await this.contestar(c, 'No encontré la dirección de tu tienda. Probá de nuevo en un rato.');
+      return;
+    }
+    const conAvanzado = n.turismo || !this.negocios || (await this.negocios.hasActiveAddon(c.businessId, 'ADVANCED'));
+    const p = paginaDeDisenos({ disenos: n.disenos, pagina, portada: n.portada, turismo: n.turismo, conAvanzado, actual: n.actual });
+    await this.contestar(c, p.texto);
+    const lista = {
+      type: 'list',
+      body: { text: p.pregunta.slice(0, 1024) },
+      action: { button: 'Elegir diseño', sections: [{ title: 'Diseños', rows: p.filas.map((f) => ({ id: f.id, title: f.titulo, description: f.descripcion })) }] },
+    };
+    await this.enviarInteractivo(c, lista, p.pregunta, null, p.enTexto);
+  }
+
+  /** Aplica el diseño elegido con las mismas reglas del panel (el paquete Avanzado para los que no son del plan Base). */
+  private async aplicarDiseno(c: Charla, id: string): Promise<void> {
+    const n = await this.negocioParaDisenos(c.businessId);
+    const diseno = n?.disenos.find((d) => d.id === id);
+    if (!n || !diseno || !this.negocios) {
+      await this.contestar(c, 'No pude encontrar ese diseño. Escribime *ver diseños* y te paso las opciones de nuevo.');
+      return;
+    }
+    if (!n.turismo && !esPlantillaLibre(id) && !(await this.negocios.hasActiveAddon(c.businessId, 'ADVANCED'))) {
+      await this.contestar(c, sinAvanzado(diseno.nombre));
+      return;
+    }
+    try {
+      if (n.turismo) await this.negocios.setTurismoTemplate(c.businessId, { template: id as (typeof TURISMO_HOME_TEMPLATES)[number] });
+      else await this.negocios.setHomeTemplate(c.businessId, { template: id });
+    } catch (e) {
+      this.logger.warn(`No se pudo aplicar el diseño ${id} en ${c.businessId}: ${describeError(e)}`);
+      await this.contestar(c, 'Uy, no pude aplicar el diseño por un problema de nuestro lado. Probá de nuevo en un rato.');
+      return;
+    }
+    const sitio = (this.config.get<string>('FRONTEND_URL') ?? 'https://orbita.site').replace(/\/+$/, '');
+    await this.contestar(c, disenoAplicado({ nombre: diseno.nombre, portada: n.portada, turismo: n.turismo, panel: `${sitio}/login` }));
   }
 
   /** La plantilla para completar, con las categorías de la tienda en la lista desplegable. */

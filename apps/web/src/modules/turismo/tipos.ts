@@ -1,5 +1,7 @@
-// Tipos, 5 plantillas visuales y helpers del rubro Turismo (Traslados / Excursiones / Agencia).
+// Tipos, 10 plantillas visuales y helpers del rubro Turismo (Traslados / Excursiones / Agencia).
 // Fuente única de verdad compartida entre el storefront público y el panel admin.
+// La lista de ids tiene que coincidir con TURISMO_HOME_TEMPLATES de la API (set-home-template.dto.ts): tipos.test.ts lo
+// controla. Orbi por WhatsApp manda los links de vista previa de a 5 (whatsapp-dueno-disenos.ts en la API).
 
 import type { StorefrontConfigResponse } from '@/lib/storefront/api'
 import type { Producto } from '@/lib/storefront/types'
@@ -10,6 +12,11 @@ export type PlantillaTurismoId =
   | 'turismo-postal'
   | 'turismo-costa'
   | 'turismo-nocturno'
+  | 'turismo-aventura'
+  | 'turismo-cordillera'
+  | 'turismo-tropical'
+  | 'turismo-ciudad'
+  | 'turismo-ruta'
 
 export const PLANTILLAS_TURISMO_IDS: readonly PlantillaTurismoId[] = [
   'turismo-selva',
@@ -17,6 +24,11 @@ export const PLANTILLAS_TURISMO_IDS: readonly PlantillaTurismoId[] = [
   'turismo-postal',
   'turismo-costa',
   'turismo-nocturno',
+  'turismo-aventura',
+  'turismo-cordillera',
+  'turismo-tropical',
+  'turismo-ciudad',
+  'turismo-ruta',
 ] as const
 
 export function esRubroTurismo(industry?: string | null): boolean {
@@ -178,6 +190,135 @@ export const PLANTILLAS_TURISMO: readonly PlantillaTurismoDef[] = [
     sobreDefaultImg: '/plantillas-turismo/triple-frontera.jpg',
     radius: 16,
     fontHeading: "'Playfair Display', Georgia, serif",
+    fontBody: "'Inter', system-ui, -apple-system, sans-serif",
+  },
+  // ── Las cinco de la segunda tanda (pedido de Mateo, 18/12/2026) ──────────
+  // Cada una mueve varias cosas a la vez respecto de las de arriba (como pide la skill plantillas-home § Que no se
+  // parezca a otra): la combinación de portada y tarjetas, el radio, el par de tipografías y la foto. Todas claras: el
+  // tema oscuro de TurismoHome tiene el dorado de VIP Privado escrito a mano. Fotos de Unsplash (licencia libre).
+  {
+    id: 'turismo-aventura',
+    nombre: 'Aventura & Río',
+    subtitulo: 'Negro oliva, verde lima y bordes rectos: energía de expedición',
+    idealPara: 'Rafting, kayak, trekking, tirolesa y excursiones de aventura',
+    oscuro: false,
+    heroLayout: 'editorial',
+    cardLayout: 'clean',
+    bg: '#F6F7F1',
+    surface: '#FFFFFF',
+    surfaceSoft: '#ECEEE3',
+    text: '#1A1F14',
+    muted: '#525A47',
+    border: '#DCDFD0',
+    primary: '#1A1F14',
+    onPrimary: '#FFFFFF',
+    accent: '#4D7C0F',
+    onAccent: '#FFFFFF',
+    heroOverlay: 'linear-gradient(100deg, rgba(16, 20, 12, 0.90) 0%, rgba(26, 31, 20, 0.62) 50%, rgba(26, 31, 20, 0.18) 100%)',
+    heroDefaultImg: '/plantillas-turismo/aventura-rafting.jpg',
+    sobreDefaultImg: '/plantillas-turismo/aventura-balsa.jpg',
+    radius: 6,
+    fontHeading: "'Archivo', 'Inter', system-ui, sans-serif",
+    fontBody: "'Inter', system-ui, -apple-system, sans-serif",
+  },
+  {
+    id: 'turismo-cordillera',
+    nombre: 'Cordillera',
+    subtitulo: 'Azul glaciar, serif clásica y fotos de paisaje a pantalla completa',
+    idealPara: 'Lagos, montaña, nieve, circuitos de varios días y turismo receptivo',
+    oscuro: false,
+    heroLayout: 'fullbleed',
+    cardLayout: 'postal',
+    bg: '#F4F7FA',
+    surface: '#FFFFFF',
+    surfaceSoft: '#E6ECF2',
+    text: '#0C1B2A',
+    muted: '#475769',
+    border: '#D9E1EA',
+    primary: '#1E3A5F',
+    onPrimary: '#FFFFFF',
+    accent: '#9A3412',
+    onAccent: '#FFFFFF',
+    heroOverlay: 'linear-gradient(180deg, rgba(12, 27, 42, 0.30) 0%, rgba(12, 27, 42, 0.52) 55%, rgba(12, 27, 42, 0.86) 100%)',
+    heroDefaultImg: '/plantillas-turismo/cordillera-lago.jpg',
+    sobreDefaultImg: '/plantillas-turismo/cordillera-picos.jpg',
+    radius: 10,
+    fontHeading: "'Fraunces', Georgia, 'Times New Roman', serif",
+    fontBody: "'Inter', system-ui, -apple-system, sans-serif",
+  },
+  {
+    id: 'turismo-tropical',
+    nombre: 'Costa Tropical',
+    subtitulo: 'Turquesa, arena y coral, con esquinas bien redondeadas',
+    idealPara: 'Paquetes a la playa, Brasil, Caribe, paseos en barco y escapadas de verano',
+    oscuro: false,
+    heroLayout: 'boutique',
+    cardLayout: 'editorial',
+    bg: '#FFFCF5',
+    surface: '#FFFFFF',
+    surfaceSoft: '#F3EEE2',
+    text: '#0F2E2C',
+    muted: '#4B6361',
+    border: '#EAE3D3',
+    primary: '#0F766E',
+    onPrimary: '#FFFFFF',
+    accent: '#BE123C',
+    onAccent: '#FFFFFF',
+    heroOverlay: 'linear-gradient(135deg, rgba(8, 62, 58, 0.86) 0%, rgba(15, 118, 110, 0.48) 60%, rgba(190, 18, 60, 0.30) 100%)',
+    heroDefaultImg: '/plantillas-turismo/tropical-bahia.jpg',
+    sobreDefaultImg: '/plantillas-turismo/tropical-playa.jpg',
+    radius: 28,
+    fontHeading: "'Poppins', 'Inter', system-ui, sans-serif",
+    fontBody: "'Inter', system-ui, -apple-system, sans-serif",
+  },
+  {
+    id: 'turismo-ciudad',
+    nombre: 'City Tour',
+    subtitulo: 'Blanco y negro con un rojo, títulos condensados de cartel y cotizador al lado',
+    idealPara: 'City tours, paseos guiados a pie, transfers urbanos y agencias de ciudad',
+    oscuro: false,
+    heroLayout: 'split',
+    cardLayout: 'postal',
+    bg: '#FFFFFF',
+    surface: '#FFFFFF',
+    surfaceSoft: '#F2F2F2',
+    text: '#111111',
+    muted: '#525252',
+    border: '#E5E5E5',
+    primary: '#111111',
+    onPrimary: '#FFFFFF',
+    accent: '#C2261D',
+    onAccent: '#FFFFFF',
+    heroOverlay: 'linear-gradient(90deg, rgba(10, 10, 10, 0.90) 0%, rgba(10, 10, 10, 0.70) 55%, rgba(10, 10, 10, 0.40) 100%)',
+    heroDefaultImg: '/plantillas-turismo/ciudad-caminito.jpg',
+    sobreDefaultImg: '/plantillas-turismo/ciudad-obelisco.jpg',
+    radius: 0,
+    fontHeading: "'Oswald', 'Arial Narrow', system-ui, sans-serif",
+    fontBody: "'Inter', system-ui, -apple-system, sans-serif",
+  },
+  {
+    id: 'turismo-ruta',
+    nombre: 'Ruta & Combi',
+    subtitulo: 'Crema, ocre y verde bosque: cálida y viajera, de tono retro',
+    idealPara: 'Traslados grupales en combi, viajes de egresados, contingentes y road trips',
+    oscuro: false,
+    heroLayout: 'nocturno',
+    cardLayout: 'boutique',
+    bg: '#FBF6EC',
+    surface: '#FFFFFF',
+    surfaceSoft: '#F2EADB',
+    text: '#2A2017',
+    muted: '#66574A',
+    border: '#E8DDC9',
+    primary: '#A3410B',
+    onPrimary: '#FFFFFF',
+    accent: '#1F5130',
+    onAccent: '#FFFFFF',
+    heroOverlay: 'linear-gradient(120deg, rgba(42, 32, 23, 0.88) 0%, rgba(163, 65, 11, 0.52) 60%, rgba(31, 81, 48, 0.40) 100%)',
+    heroDefaultImg: '/plantillas-turismo/ruta-combi.jpg',
+    sobreDefaultImg: '/plantillas-turismo/ruta-camino.jpg',
+    radius: 18,
+    fontHeading: "'Rubik', 'Inter', system-ui, sans-serif",
     fontBody: "'Inter', system-ui, -apple-system, sans-serif",
   },
 ] as const

@@ -1,5 +1,6 @@
-// Portada pública del rubro Turismo (5 plantillas visuales: Selva, Ejecutivo,
-// Postal, Ruta & Boutique y VIP Privado).
+// Portada pública del rubro Turismo (10 plantillas visuales: Selva, Ejecutivo,
+// Postal, Ruta & Boutique, VIP Privado, Aventura & Río, Cordillera, Costa
+// Tropical, City Tour y Ruta & Combi).
 //
 // Pensada específicamente para traslados, remises turísticos, excursiones y
 // agencias: cero carrito, cero stock, cero envíos. Todo gira alrededor de
@@ -44,15 +45,24 @@ interface Props {
   config: StorefrontConfigResponse
   categorias: StorefrontCategoryItem[]
   destinos: Producto[]
-  /** Permite previsualizar cualquiera de las 5 plantillas desde el panel admin o vía ?plantilla=. */
+  /** Permite previsualizar cualquiera de las plantillas desde el panel admin o vía ?plantilla=. */
   plantillaOverride?: string | null
   /** Oculta el botón flotante o desactiva navegación externa en preview embebido. */
   esPreview?: boolean
-  /** Muestra una barra superior para alternar entre las 5 plantillas desde un link compartido por WhatsApp. */
+  /** Muestra una barra superior para alternar entre las plantillas desde un link compartido por WhatsApp. */
   previewLinkMode?: boolean
 }
 
 const ICONOS_DIF = [Clock, Compass, Car, ShieldCheck]
+
+// Google Fonts de los títulos que no están en el <link> de siempre (Playfair Display y Plus Jakarta Sans), por plantilla.
+const FUENTE_TITULOS: Partial<Record<string, string>> = {
+  'turismo-aventura': 'Archivo:wght@600;700;800',
+  'turismo-cordillera': 'Fraunces:wght@600;700;800',
+  'turismo-tropical': 'Poppins:wght@600;700;800',
+  'turismo-ciudad': 'Oswald:wght@500;600;700',
+  'turismo-ruta': 'Rubik:wght@600;700;800',
+}
 
 export function TurismoHome({
   slug,
@@ -345,6 +355,13 @@ export function TurismoHome({
           />
         </Head>
       )}
+      {/* La tipografía de los títulos de las plantillas de la segunda tanda: solo la de la plantilla que se está viendo
+          (cargar las cinco juntas pesa de más). Va también en la vista previa del panel, que no pasa por el <Head> de arriba. */}
+      {FUENTE_TITULOS[tema.id] && (
+        <Head>
+          <link key="tur-fuente-titulos" href={`https://fonts.googleapis.com/css2?family=${FUENTE_TITULOS[tema.id]}&display=swap`} rel="stylesheet" />
+        </Head>
+      )}
 
       <style>{`
         .tur-root * { box-sizing: border-box; }
@@ -402,22 +419,22 @@ export function TurismoHome({
         }
       `}</style>
 
-      {/* ─── Barra flotante de vista previa (?plantilla=...) para probar los 5 diseños ─── */}
+      {/* ─── Barra flotante de vista previa (?plantilla=...) para probar los diseños ─── */}
       {previewLinkMode && (
         <div
           style={{
             background: '#0F172A',
             color: '#FFFFFF',
             padding: '10px 16px',
-            display: 'flex',
-            flexWrap: 'wrap',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 8,
             fontSize: 12.5,
           }}
         >
-          <span style={{ opacity: 0.85, fontWeight: 600 }}>Vista previa — tocá para probar diseños:</span>
+          {/* Con 10 diseños, en celular los botones van en una tira que se desliza (antes ocupaban cuatro renglones). */}
+          <p style={{ margin: '0 0 8px', textAlign: 'center', lineHeight: 1.45 }}>
+            <strong style={{ fontWeight: 600 }}>Vista previa: así se vería tu página con este diseño.</strong>{' '}
+            <span style={{ opacity: 0.8 }}>No cambió nada. Para aplicarlo, contestale a Orbi por WhatsApp. Probá otros:</span>
+          </p>
+          <div style={{ display: 'flex', gap: 8, overflowX: 'auto', justifyContent: 'safe center', paddingBottom: 2, WebkitOverflowScrolling: 'touch' }}>
           {PLANTILLAS_TURISMO.map((p) => {
             const active = tema.id === p.id
             return (
@@ -434,12 +451,15 @@ export function TurismoHome({
                   fontSize: 12,
                   fontWeight: 700,
                   cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                  flexShrink: 0,
                 }}
               >
                 {p.nombre}
               </button>
             )
           })}
+          </div>
         </div>
       )}
 
@@ -535,7 +555,7 @@ export function TurismoHome({
         )}
       </header>
 
-      {/* ─── Hero adaptado a cada una de las 5 plantillas ─── */}
+      {/* ─── Hero adaptado a cada una de las plantillas ─── */}
       <section
         id="inicio"
         style={{
