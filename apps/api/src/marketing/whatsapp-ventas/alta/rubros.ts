@@ -19,8 +19,6 @@ export const RUBROS: readonly Rubro[] = TIENDA_SUBRUBROS.map((r) => ({ key: r.ke
 export const RUBRO_TURISMO = 'turismo';
 const NOMBRE_TURISMO = 'Turismo / Traslados';
 
-const CLAVES = new Set([...RUBROS.map((r) => r.key), RUBRO_TURISMO]);
-
 /** Los 9 que se ofrecen en la lista, más "Otro" (= De todo un poco). */
 export const RUBROS_COMUNES = ['indumentaria', 'calzado', 'cosmetica', 'alimentos', 'hogar', 'jugueteria', 'electronica', 'celulares', 'petshop'];
 export const RUBRO_OTRO = 'detodo';
@@ -33,10 +31,11 @@ export function normalizar(texto: string): string {
 
 // Cómo dice la gente que trabaja en turismo. Van sin acentos y se buscan al principio de una palabra ("traslado" también
 // es "traslados"; "turistic", "turístico" y "turística"). "Agencia" sola no está: también hay agencias de autos, de
-// marketing o de quiniela. "Viaje" solo tampoco: lo dice quien vende valijas.
+// marketing o de quiniela. "Viaje" solo tampoco: lo dice quien vende valijas. "Destinos" sí ("quiero una tienda de
+// destinos"): es como llaman a lo que cargan en su página; "destino" solo no, que también es el de un envío.
 const PALABRAS_TURISMO = [
   'turismo', 'turistic', 'traslado', 'transfer', 'excursion', 'tour', 'agencia de viaje', 'empresa de viaje', 'agencia receptiva',
-  'paseos guiados', 'guia de cataratas', 'pasajeros',
+  'paseos guiados', 'guia de cataratas', 'pasajeros', 'destinos',
 ];
 
 const palabrasDe = (texto: string) => ` ${normalizar(texto).replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim()} `;
@@ -47,6 +46,54 @@ export function mencionaTurismo(texto: string | null | undefined): boolean {
   const t = palabrasDe(texto);
   return PALABRAS_TURISMO.some((p) => t.includes(` ${p}`));
 }
+
+// Rubros que Órbita tiene o está armando como módulos aparte (Turnos, Gimnasio, Alquileres) y que el alta por WhatsApp
+// NO crea: con lo de arriba quedaría una tienda de productos que no tiene nada que ver (pedido de Mateo, 18/12/2026). Si
+// la persona pide uno de estos, Orbi le dice qué se puede crear hoy por acá, le pasa el pedido al equipo y no arranca
+// ninguna tienda.
+export type OtroRubro = 'turnos' | 'gimnasio' | 'alquileres';
+export const OTROS_RUBROS: Record<OtroRubro, { nombre: string; pide: string; descripcion: string }> = {
+  turnos: { nombre: 'Turnos', pide: 'un sistema de turnos', descripcion: 'atiende con turnos o citas (peluquería, barbería, estética, consultorio, profesionales)' },
+  gimnasio: { nombre: 'Gimnasio', pide: 'la página de tu gimnasio', descripcion: 'tiene un gimnasio, un box de crossfit o un estudio de pilates o yoga, con clases, planes y alumnos' },
+  alquileres: { nombre: 'Alquileres', pide: 'una página para tus alquileres o reservas', descripcion: 'alquila cabañas, departamentos, habitaciones u otras estadías, o canchas y salones por hora' },
+};
+const CLAVES_OTROS = Object.keys(OTROS_RUBROS) as OtroRubro[];
+export const esOtroRubro = (k: string | null | undefined): k is OtroRubro => typeof k === 'string' && (CLAVES_OTROS as string[]).includes(k);
+
+// Cómo lo dice la gente, sin acentos y al principio de una palabra. Van solo las que no se confunden con una tienda:
+// "yoga" solo no está (también hay ropa de yoga), ni "peluquería" con productos (ver VENDE_PRODUCTOS).
+const PALABRAS_OTROS_RUBROS: Record<OtroRubro, string[]> = {
+  turnos: [
+    'turno', 'barberia', 'barbero', 'peluqueria', 'peluquero', 'consultorio', 'manicur', 'kinesiolog', 'psicolog', 'odontolog',
+    'dentista', 'nutricionist', 'centro de estetica', 'centro de masaje', 'sala de masaje', 'estudio de tatuaje', 'tattoo',
+  ],
+  gimnasio: ['mi gimnasio', 'un gimnasio', 'el gimnasio', 'mi gym', 'un gym', 'crossfit', 'estudio de pilates', 'estudio de yoga', 'clases de pilates', 'clases de yoga'],
+  alquileres: [
+    'alquiler', 'alquilo', 'alquilamos', 'cabana', 'departamentos temporario', 'hospedaje', 'hostel', 'mi hotel', 'un hotel', 'posada',
+    'estadia', 'cancha', 'airbnb', 'salon de eventos', 'casa quinta',
+  ],
+};
+// Si habla de vender productos, es una tienda aunque nombre el rubro ("vendo productos de peluquería", "ropa para el gym").
+const VENDE_PRODUCTOS = ['vendo', 'vender', 'venta de', 'venden', 'producto', 'articulo', 'insumo', 'accesorio', 'ropa', 'indumentaria'];
+
+/** ¿Pide un rubro que el alta por WhatsApp no crea (turnos, gimnasio, alquileres)? Sin IA: por palabras. Turismo no cuenta. */
+export function otroRubroMencionado(texto: string | null | undefined): OtroRubro | null {
+  if (!texto || mencionaTurismo(texto)) return null;
+  const t = palabrasDe(texto);
+  if (VENDE_PRODUCTOS.some((p) => t.includes(` ${p}`))) return null;
+  return CLAVES_OTROS.find((k) => PALABRAS_OTROS_RUBROS[k].some((p) => t.includes(` ${p}`))) ?? null;
+}
+
+/**
+ * La marca que pone la IA del bot de ventas cuando la persona quiere otro rubro ("[OTRO_RUBRO:gimnasio]", ver
+ * promptDeVentas): el rubro, o null si no está.
+ */
+export function otroRubroDeMarca(respuesta: string): OtroRubro | null {
+  const k = respuesta.match(/\[\s*OTRO_RUBRO\s*:\s*([a-z]+)\s*\]/i)?.[1]?.toLowerCase();
+  return esOtroRubro(k) ? k : null;
+}
+
+const CLAVES = new Set<string>([...RUBROS.map((r) => r.key), RUBRO_TURISMO, ...CLAVES_OTROS]);
 
 // Palabras que la gente usa y no están en el nombre del rubro.
 const SINONIMOS: Record<string, string[]> = {
@@ -82,6 +129,9 @@ const SINONIMOS: Record<string, string[]> = {
 export function rubrosPorPalabras(texto: string): string[] {
   // Turismo va solo: no se mezcla con rubros de tienda (es otro tipo de negocio).
   if (mencionaTurismo(texto)) return [RUBRO_TURISMO];
+  // Lo mismo un rubro que el alta no crea: va solo, y el alta se corta ahí.
+  const otro = otroRubroMencionado(texto);
+  if (otro) return [otro];
   const t = ` ${normalizar(texto).replace(/[^a-z0-9 ]/g, ' ')} `;
   const encontrados: string[] = [];
   for (const r of RUBROS) {
@@ -99,6 +149,7 @@ export function promptDeRubros(): string {
     'Clasificás un negocio argentino en los rubros de una tienda online. Te paso lo que la persona dijo que vende.',
     'Elegí de 1 a 3 rubros de esta lista (los más importantes primero). Si no encaja en ninguno, usá "detodo".',
     `Si no vende productos sino que ofrece traslados, transfers, excursiones, paseos o paquetes, o es una agencia o un guía de turismo, respondé solo ["${RUBRO_TURISMO}"], sin ningún otro rubro.`,
+    ...CLAVES_OTROS.map((k) => `Si no vende productos y ${OTROS_RUBROS[k].descripcion}, respondé solo ["${k}"], sin ningún otro rubro.`),
     'Respondé SOLO con JSON, sin texto alrededor: {"rubros":["clave"]}',
     '',
     ...RUBROS.map((r) => `- ${r.key}: ${r.label} (${r.descripcion})`),
@@ -114,7 +165,9 @@ export function rubrosDeRespuesta(respuesta: string): string[] {
     const valor = (JSON.parse(json) as { rubros?: unknown }).rubros;
     if (!Array.isArray(valor)) return [];
     const claves = [...new Set(valor.filter((x): x is string => typeof x === 'string' && CLAVES.has(x)))];
-    return claves.includes(RUBRO_TURISMO) ? [RUBRO_TURISMO] : claves.slice(0, 3);
+    if (claves.includes(RUBRO_TURISMO)) return [RUBRO_TURISMO];
+    const otro = claves.find(esOtroRubro);
+    return otro ? [otro] : claves.slice(0, 3);
   } catch {
     return [];
   }

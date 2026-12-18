@@ -232,3 +232,15 @@ export const DUDAS = 'Dale, preguntame lo que quieras. Cuando quieras arrancar, 
 export const TRABADO = 'Me parece que me estoy trabando. Le paso la charla al equipo y te ayudan a terminarla por acá.';
 export const FALLO_AL_CREAR = 'Uy, no pude crear la tienda por un problema de nuestro lado. Ya le avisé al equipo y te escriben por acá.';
 export const TOPE_DIARIO = 'Hoy se crearon muchas tiendas y tengo que esperar un rato. Le paso tu pedido al equipo y te escriben por acá para terminarla.';
+
+/**
+ * Pide un rubro que el alta por WhatsApp no crea (turnos, gimnasio, alquileres: ver OTROS_RUBROS en rubros.ts). Se le dice
+ * qué se puede crear hoy por acá y que el pedido ya le llegó al equipo, sin prometer fechas (pedido de Mateo, 18/12/2026).
+ * `pide`: lo que quiere, como lo diría Orbi ("un sistema de turnos").
+ */
+export function otroRubro(pide: string): string[] {
+  return [
+    `Por ahora, desde esta charla armo tiendas online para vender productos, así que ${pide} todavía no lo puedo crear por acá.`,
+    'Ya le pasé tu pedido al equipo para que te escriban por acá con una solución pronto. Estamos en constante expansión y sumando rubros nuevos.',
+  ];
+}

@@ -718,3 +718,73 @@ describe('Orbi en el WhatsApp de la empresa: turismo y traslados', () => {
     expect(prisma.marketingWhatsappBot.upsert.mock.calls[1][0].update).not.toHaveProperty('numerosTurismo');
   });
 });
+
+// Rubros que el alta por WhatsApp no crea (turnos, gimnasio, alquileres): en vez de ofrecer crear una tienda de productos,
+// Orbi dice qué hay hoy, la charla pasa al equipo y llega un correo con el pedido (pedido de Mateo, 18/12/2026).
+describe('Orbi en el WhatsApp de la empresa: piden un rubro que no se crea por WhatsApp', () => {
+  const conAlta = (o: { cfg?: Record<string, unknown>; textos?: string[]; previo?: { es: boolean; descartado: boolean } } = {}) => {
+    const a = armar({ cfg: { altaActiva: true, ...o.cfg }, textos: o.textos });
+    const alta = {
+      atender: jest.fn().mockResolvedValue(false),
+      empezar: jest.fn().mockResolvedValue(undefined),
+      turismoDe: jest.fn().mockResolvedValue(o.previo ?? { es: false, descartado: false }),
+      diasDePrueba: 25,
+    };
+    (a.svc as unknown as { alta: unknown }).alta = alta;
+    return { ...a, alta };
+  };
+  const enviados = (w: { enviarTexto: jest.Mock }) => w.enviarTexto.mock.calls.map((c) => String(c[3])).join('\n');
+
+  it('si lo nombra, no arranca una tienda: avisa qué hay hoy, pasa la charla al equipo y le manda el pedido por correo', async () => {
+    const t = conAlta();
+    await t.svc.atender([mensaje({ texto: 'Hola, quiero crearme una página de turnos para mi barbería' })]);
+    expect(t.alta.empezar).not.toHaveBeenCalled();
+    expect(t.llm.streamChat).not.toHaveBeenCalled();
+    expect(enviados(t.whatsapp)).toContain('tiendas online');
+    expect(enviados(t.whatsapp)).toContain('constante expansión');
+    expect(estadoNuevo(t.prisma)).toBe('DERIVADO');
+    expect(t.mail.sendCustomEmail).toHaveBeenCalledTimes(1);
+    const [para, asunto, html] = t.mail.sendCustomEmail.mock.calls[0];
+    expect(para).toBe('equipo@orbita.test');
+    expect(asunto).toContain('Turnos');
+    expect(html).toContain(CLIENTE);
+    expect(html).toContain('barbería');
+  });
+
+  it('si lo detecta la IA, hace lo mismo con el rubro que marcó', async () => {
+    const t = conAlta({ textos: ['[OTRO_RUBRO:gimnasio]'] });
+    await t.svc.atender([mensaje({ texto: '¿Me sirve para manejar los planes de mis alumnos de funcional?' })]);
+    expect(enviados(t.whatsapp)).toContain('la página de tu gimnasio');
+    expect(estadoNuevo(t.prisma)).toBe('DERIVADO');
+    expect(t.mail.sendCustomEmail.mock.calls[0][1]).toContain('Gimnasio');
+    const sistema = (t.llm.streamChat.mock.calls[0] as unknown as [{ messages: { content: string }[] }])[0].messages[0].content;
+    expect(sistema).toContain('[OTRO_RUBRO:gimnasio]');
+  });
+
+  it('el alta lo usa cuando lo cuenta en el paso de qué vende', async () => {
+    const t = conAlta();
+    const canal = (t.svc as unknown as { canalDeAlta: (cfg: unknown) => { otroRubro: (m: unknown, r: string, n?: string) => Promise<void> } }).canalDeAlta({
+      correosAviso: ['equipo@orbita.test'],
+    });
+    await canal.otroRubro(mensaje({ texto: 'alquilo cabañas' }), 'alquileres', 'Cabañas del Sol');
+    expect(estadoNuevo(t.prisma)).toBe('DERIVADO');
+    expect(t.mail.sendCustomEmail.mock.calls[0][2]).toContain('Cabañas del Sol');
+  });
+
+  it('no se mete con quien vende productos de ese rubro, con turismo ni con el alta apagada', async () => {
+    const tienda = conAlta();
+    await tienda.svc.atender([mensaje({ texto: 'vendo ropa para el gimnasio' })]);
+    expect(tienda.mail.sendCustomEmail).not.toHaveBeenCalled();
+    expect(tienda.llm.streamChat).toHaveBeenCalledTimes(1);
+
+    const turismo = conAlta({ previo: { es: true, descartado: false } });
+    await turismo.svc.atender([mensaje({ texto: 'también alquilo cabañas a los turistas' })]);
+    expect(turismo.mail.sendCustomEmail).not.toHaveBeenCalled();
+
+    const apagada = conAlta({ cfg: { altaActiva: false } });
+    await apagada.svc.atender([mensaje({ texto: 'tengo un gimnasio' })]);
+    expect(apagada.mail.sendCustomEmail).not.toHaveBeenCalled();
+    const sinAlta = (apagada.llm.streamChat.mock.calls[0] as unknown as [{ messages: { content: string }[] }])[0].messages[0].content;
+    expect(sinAlta).not.toContain('OTRO_RUBRO');
+  });
+});

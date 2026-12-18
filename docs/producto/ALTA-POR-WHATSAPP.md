@@ -10,6 +10,13 @@
 > `ALTA_WHATSAPP_TOPE_DIARIO` (`deploy/env-vars.yaml`). Tests: `test/unit/alta-whatsapp.unit-spec.ts` y
 > `test/subscriptions-prueba-gratis.unit-spec.ts`.
 >
+> Rubros que el alta NO crea (18/12/2026): Turnos, Gimnasio y Alquileres son módulos aparte. Si la persona pide uno
+> (lo nombra, lo cuenta en "¿qué vendés?" o lo marca la IA con `[OTRO_RUBRO:…]`), Orbi no arranca una tienda: le dice
+> que por ahora desde el chat se crean tiendas online, pasa la charla al equipo (DERIVADO) y manda un correo a la lista
+> de avisos del super panel con quién es, su número, el rubro y lo que escribió. Código: `OTROS_RUBROS` y
+> `otroRubroMencionado` en `alta/rubros.ts`, `pedidoDeOtroRubro` en `whatsapp-ventas.service.ts`. "Destinos" cuenta como
+> turismo ("una tienda de destinos").
+>
 > Antes de la Etapa 3: la rama `feat/kit-difusion` (sin publicar) trae las migraciones
 > `whatsapp_numeros_del_dueno` y `whatsapp_dueno_carga_de_productos`, ya aplicadas en dev. Mirar qué hacen antes de
 > diseñar la vinculación del número del dueño, para no duplicarlo.

@@ -1,6 +1,9 @@
 import { AltaWhatsappService, BOTON, esPedidoDeAlta, type CanalDeAlta } from '../../src/marketing/whatsapp-ventas/alta/alta-whatsapp.service';
-import { RUBROS_COMUNES, RUBRO_TURISMO, aSubdominio, mencionaTurismo, nombrePermitido, promptDeRubros, rubrosDeRespuesta, rubrosPorPalabras } from '../../src/marketing/whatsapp-ventas/alta/rubros';
-import { condiciones } from '../../src/marketing/whatsapp-ventas/alta/textos';
+import {
+  RUBROS_COMUNES, RUBRO_TURISMO, aSubdominio, mencionaTurismo, nombrePermitido, otroRubroDeMarca, otroRubroMencionado, promptDeRubros, rubrosDeRespuesta,
+  rubrosPorPalabras,
+} from '../../src/marketing/whatsapp-ventas/alta/rubros';
+import { condiciones, otroRubro } from '../../src/marketing/whatsapp-ventas/alta/textos';
 
 // Alta de tiendas por WhatsApp (docs/producto/ALTA-POR-WHATSAPP.md, Etapa 1): la charla paso a paso contra una base en
 // memoria, sin WhatsApp ni IA reales.
@@ -97,6 +100,7 @@ function armar(o: { iaResponde?: string; iaDuda?: string; iaFalla?: boolean; ema
     lista: jest.fn(async (_m: unknown, t: string) => void dichos.push(`${t} [lista]`)),
     derivar: jest.fn(async (_m: unknown, _motivo: string, t: string[]) => void dichos.push(...t)),
     avisarAlEquipo: jest.fn().mockResolvedValue(undefined),
+    otroRubro: jest.fn(async (_m: unknown, rubro: string, _negocio?: string) => void dichos.push(`[otro rubro: ${rubro}]`)),
   } satisfies Record<Exclude<keyof CanalDeAlta, 'duenosPorWhatsapp'>, jest.Mock>;
   const msg = (texto: string, opcionId?: string) => ({
     businessId: EMPRESA, conversationId: 'conv-1', customerId: 'cli-1', messageId: `m-${Math.random()}`, waId: NUMERO, esTexto: true, texto, opcionId,
@@ -664,5 +668,72 @@ describe('Alta por WhatsApp: turismo y traslados', () => {
     await b.escribe('Empezar', BOTON.EMPEZAR);
     await b.escribe('cancelar');
     expect(b.ultimo()).toContain('crear mi página');
+  });
+});
+
+// Rubros que Órbita tiene como módulos aparte (Turnos, Gimnasio, Alquileres) y el alta por WhatsApp no crea: no se arma
+// una tienda de productos que no tiene nada que ver; se avisa y el pedido pasa al equipo (pedido de Mateo, 18/12/2026).
+describe('Alta por WhatsApp: rubros que no se crean por acá', () => {
+  it('los reconoce por palabras, sin confundir a una tienda que vende productos de ese rubro', () => {
+    expect(otroRubroMencionado('Quiero crearme una página de turnos para mi barbería')).toBe('turnos');
+    expect(otroRubroMencionado('tengo un consultorio de kinesiología')).toBe('turnos');
+    expect(otroRubroMencionado('Tengo un gimnasio y quiero algo para los alumnos')).toBe('gimnasio');
+    expect(otroRubroMencionado('box de CrossFit')).toBe('gimnasio');
+    expect(otroRubroMencionado('alquilo cabañas en Iguazú')).toBe('alquileres');
+    expect(otroRubroMencionado('canchas de pádel por hora')).toBe('alquileres');
+    for (const t of ['vendo productos de peluquería', 'ropa para el gimnasio', 'vendo ropa de mujer', 'tengo una agencia de turismo', 'cuánto sale?', '', null, undefined]) {
+      expect(otroRubroMencionado(t)).toBeNull();
+    }
+    // Va solo, como turismo: no se mezcla con rubros de tienda.
+    expect(rubrosPorPalabras('turnos para mi peluquería')).toEqual(['turnos']);
+    expect(rubrosDeRespuesta('{"rubros":["indumentaria","gimnasio"]}')).toEqual(['gimnasio']);
+    expect(rubrosDeRespuesta('{"rubros":["turismo","alquileres"]}')).toEqual([RUBRO_TURISMO]);
+    expect(promptDeRubros()).toContain('["turnos"]');
+    expect(promptDeRubros()).toContain('["gimnasio"]');
+    expect(promptDeRubros()).toContain('["alquileres"]');
+    // La marca de la IA del bot de ventas.
+    expect(otroRubroDeMarca('[OTRO_RUBRO:gimnasio]')).toBe('gimnasio');
+    expect(otroRubroDeMarca('[otro_rubro: Turnos ]')).toBe('turnos');
+    expect(otroRubroDeMarca('[OTRO_RUBRO:inventado]')).toBeNull();
+    expect(otroRubroDeMarca('Sí, podés vender por metro.')).toBeNull();
+  });
+
+  it('"una tienda de destinos" es turismo, no una tienda de productos', () => {
+    expect(mencionaTurismo('Quiero crearme una tienda de destinos')).toBe(true);
+    expect(rubrosPorPalabras('destinos y excursiones en Iguazú')).toEqual([RUBRO_TURISMO]);
+  });
+
+  it('el aviso dice qué se crea hoy por acá, que el pedido pasó al equipo y que estamos sumando rubros', () => {
+    const [primero, segundo] = otroRubro('un sistema de turnos');
+    expect(primero).toContain('tiendas online');
+    expect(primero).toContain('un sistema de turnos');
+    expect(segundo).toContain('equipo');
+    expect(segundo).toContain('constante expansión');
+  });
+
+  it('si al preguntarle qué vende cuenta otro rubro, corta el alta sin crear nada y pasa el pedido al equipo', async () => {
+    const a = armar({ iaResponde: '{"rubros":["gimnasio"]}' });
+    await a.empieza();
+    await a.escribe('Empezar', BOTON.EMPEZAR);
+    await a.escribe('Titanes Fitness');
+    await a.escribe('Sí, ese', BOTON.LINK_SI);
+    await a.escribe('tengo un gimnasio con clases');
+    expect(a.canal.otroRubro).toHaveBeenCalledTimes(1);
+    expect(a.canal.otroRubro.mock.calls[0][1]).toBe('gimnasio');
+    expect(a.canal.otroRubro.mock.calls[0][2]).toBe('Titanes Fitness');
+    expect(a.filas[0].estado).toBe('CANCELADA');
+    expect(a.suscripciones.crearNegocioDePrueba).not.toHaveBeenCalled();
+    // El próximo mensaje ya no es del alta: lo atiende el bot de ventas (o el equipo, que tiene la charla).
+    expect(await a.escribe('hola')).toBe(false);
+
+    // Sin IA, por palabras.
+    const b = armar({ iaFalla: true });
+    await b.empieza();
+    await b.escribe('Empezar', BOTON.EMPEZAR);
+    await b.escribe('Barbería Juan');
+    await b.escribe('Sí, ese', BOTON.LINK_SI);
+    await b.escribe('cortes de pelo con turnos');
+    expect(b.canal.otroRubro.mock.calls[0][1]).toBe('turnos');
+    expect(b.filas[0].estado).toBe('CANCELADA');
   });
 });

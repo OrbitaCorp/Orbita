@@ -25,8 +25,8 @@ import {
   DESPEDIDA_NO, DESPEDIDA_PENSARLO, DESPEDIDA_PENSARLO_SIN_IG, INSTAGRAM, aLaWeb, esExplicativa, quiereProbar, RESPUESTA_A_LA_BAJA, bloquesDeRespuesta, esElUltimoBloque, esOfertaDeTienda, esUnNo, loVaAPensar, preguntaElPrecio,
 } from '../captacion/mensajes';
 import { BOTON_NO_PAGAR, BOTON_PAGAR, esBotonDePago } from './alta/pago';
-import { SABE_DE_TURISMO, fechaCorta } from './alta/textos';
-import { mencionaTurismo } from './alta/rubros';
+import { SABE_DE_TURISMO, fechaCorta, otroRubro as textosDeOtroRubro } from './alta/textos';
+import { OTROS_RUBROS, mencionaTurismo, otroRubroDeMarca, otroRubroMencionado, type OtroRubro } from './alta/rubros';
 import {
   NOMBRE_AVISO_TIENDA_POR_WHATSAPP, NOMBRE_PRUEBA_VENCIDA, mensajeAvisoTiendaPorWhatsapp, mensajePruebaVencida, numeroWhatsApp,
   plantillaAvisoTiendaPorWhatsapp, plantillaPruebaVencida,
@@ -59,6 +59,7 @@ const ESPERA_IA_MS = 20_000;
 const ESPERA_SOCIOS_MS = 50_000;
 const DIA_MS = 86_400_000;
 export const MOTIVO_PAUSA_MANUAL = 'Pausada manualmente desde el panel.';
+export const MOTIVO_OTRO_RUBRO = 'Pidió un rubro que todavía no se crea por WhatsApp; el pedido pasó al equipo.';
 
 export type BotEstadoCharla = 'DEFAULT' | 'ON' | 'OFF' | 'PAUSADO' | 'DERIVADO';
 
@@ -785,6 +786,10 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     // turismo; después, la charla sigue en ese contexto: el menú de tiendas no va y la IA habla de su página.
     const turismo = alta && canal ? await this.turismoDelChat(m, cfg, alta) : { es: false, presentar: false, armar: false };
     if (turismo.presentar && alta && canal) return alta.empezar(m, canal, { turismo: true });
+    // Pide un rubro que el alta no crea (turnos, gimnasio, alquileres): no se le ofrece crear una tienda de productos que
+    // no tiene nada que ver; se le dice qué hay hoy y el pedido pasa al equipo (pedido de Mateo, 18/12/2026).
+    const otro = alta && canal && !turismo.es && m.esTexto && !m.opcionId ? otroRubroMencionado(m.texto) : null;
+    if (otro) return this.pedidoDeOtroRubro(m, cfg, otro);
     const menu = turismo.es ? [OPCION.EMPEZAR, OPCION.PERSONA] : alta ? [OPCION.EMPEZAR, ...MENU] : MENU;
     const titulos: Titulos | undefined = alta ? { [OPCION.EMPEZAR]: turismo.es ? 'Crear mi página' : 'Crear mi tienda' } : undefined;
 
@@ -803,6 +808,8 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     if (cfg.usarIa && (await this.quedaIa(m.businessId, m.conversationId))) {
       await this.mostrarEscribiendo(m);
       const respuesta = await this.preguntarIa(m, alta ? { dias: alta.diasDePrueba } : undefined, turismo.es);
+      const otroDeIa = alta && respuesta && !turismo.es ? otroRubroDeMarca(respuesta) : null;
+      if (otroDeIa) return this.pedidoDeOtroRubro(m, cfg, otroDeIa);
       const derivacion = respuesta ? derivacionDe(respuesta) : null;
       if (derivacion) return this.derivar(m, cfg, MOTIVO_AL_DERIVAR[derivacion], textosAlDerivar(derivacion, (await this.ultimoDelNegocio(m))?.createdAt));
       if (!respuesta && turismo.armar && alta && canal) return alta.empezar(m, canal, { turismo: true });
@@ -910,6 +917,7 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
         }),
       derivar: (m, motivo, textos) => this.derivar(m, cfg, motivo, textos),
       avisarAlEquipo: (asunto, html) => this.mandarAlEquipo(cfg, asunto, html),
+      otroRubro: (m, rubro, negocio) => this.pedidoDeOtroRubro(m, cfg, rubro, negocio),
       duenosPorWhatsapp: cfg.duenosActivo,
     };
   }
@@ -977,6 +985,31 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
       data: { botEstado: 'DEFAULT', botMotivo: null, botCambiadoAt: new Date() },
     });
     return true;
+  }
+
+  /**
+   * Pidió un rubro que el alta por WhatsApp no crea (turnos, gimnasio, alquileres). Se le dice qué se puede crear hoy por
+   * acá, la charla pasa al equipo (como al derivar: el bot deja de contestar ahí) y llega un correo a la lista de avisos
+   * con el pedido: quién es, su número, el rubro, el nombre del negocio si lo dio y lo que escribió.
+   */
+  private async pedidoDeOtroRubro(m: MensajeEntrante, cfg: MarketingWhatsappBot, rubro: OtroRubro, negocio?: string): Promise<void> {
+    const { nombre: modulo, pide } = OTROS_RUBROS[rubro];
+    await this.enviarBloques(m, textosDeOtroRubro(pide), []);
+    await this.prisma.conversation.updateMany({
+      where: { id: m.conversationId, businessId: m.businessId },
+      data: { botEstado: 'DERIVADO', botMotivo: `${MOTIVO_OTRO_RUBRO} (${modulo})`, botCambiadoAt: new Date(), isUnread: true },
+    });
+    if (!this.mail || cfg.correosAviso.length === 0) return;
+    const cliente = await this.prisma.customer.findFirst({ where: { id: m.customerId, businessId: m.businessId }, select: { firstName: true } });
+    const quien = cliente?.firstName ?? 'Alguien';
+    const sitio = (this.config.get<string>('FRONTEND_URL') ?? 'https://orbita.site').replace(/\/+$/, '');
+    const html = `<p>${escaparHtml(quien)} (+${escaparHtml(m.waId)}) quiere crear un negocio de <strong>${escaparHtml(modulo)}</strong> por el WhatsApp de Órbita, y eso todavía no se crea por WhatsApp.</p>`
+      + (negocio ? `<p>Nombre del negocio: ${escaparHtml(negocio.slice(0, 100))}</p>` : '')
+      + (m.texto ? `<p>Lo que escribió: «${escaparHtml(m.texto.slice(0, 500))}»</p>` : '')
+      + '<p>Orbi le dijo que por ahora desde el chat se crean tiendas online y que el equipo le escribe con una solución. '
+      + 'Respondele desde la app WhatsApp Business del celular de la empresa: el bot ya no contesta en esa charla. '
+      + `Para volver a ponerlo, entrá a <a href="${sitio}/superadmin?seccion=marketing">Superadmin → Marketing → WhatsApp</a>. WhatsApp deja contestar dentro de las 24 horas de su último mensaje.</p>`;
+    await this.mandarAlEquipo(cfg, `WhatsApp: ${quien} quiere ${modulo} (no se crea por WhatsApp)`, html);
   }
 
   /** Un correo a la lista de avisos del super panel. */

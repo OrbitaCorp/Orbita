@@ -13,7 +13,7 @@ import { escaparHtml } from '../../../common/utils/html';
 import { enlacesDe, promptDeVentas } from '../../instagram-ventas/contenido';
 import * as T from './textos';
 import {
-  RUBROS_COMUNES, RUBRO_OTRO, RUBRO_TURISMO, aSubdominio, mencionaTurismo, nombreDeRubro, nombrePermitido, normalizar, promptDeRubros, rubrosDeRespuesta,
+  RUBROS_COMUNES, RUBRO_OTRO, RUBRO_TURISMO, aSubdominio, esOtroRubro, type OtroRubro, mencionaTurismo, nombreDeRubro, nombrePermitido, normalizar, promptDeRubros, rubrosDeRespuesta,
   rubrosPorPalabras,
 } from './rubros';
 import { esBotonDePago, esNoQuierePagar, esPedidoDePago } from './pago';
@@ -44,6 +44,11 @@ export interface CanalDeAlta {
   /** Pasa la charla al equipo (deja de contestar el bot y avisa por correo). */
   derivar(m: MensajeEntrante, motivo: string, textos: string[]): Promise<void>;
   avisarAlEquipo(asunto: string, html: string): Promise<void>;
+  /**
+   * Pidió un rubro que el alta no crea (turnos, gimnasio, alquileres): le dice qué hay hoy, pasa la charla al equipo y
+   * le avisa por correo con el pedido. `negocio`: el nombre que dio en el alta, si llegó a darlo.
+   */
+  otroRubro(m: MensajeEntrante, rubro: OtroRubro, negocio?: string): Promise<void>;
   /** ¿El dueño puede manejar su tienda escribiéndole a este mismo número? Cambia los primeros pasos del cierre. */
   duenosPorWhatsapp?: boolean;
 }
@@ -410,6 +415,13 @@ export class AltaWhatsappService {
     // Si nombra turismo o traslados, es ese rubro (se le confirma con un botón): no hace falta preguntarle a la IA.
     const todos = !datos.noEsTurismo && mencionaTurismo(texto) ? [RUBRO_TURISMO] : await this.rubrosDe(texto);
     const rubros = datos.noEsTurismo ? todos.filter((k) => k !== RUBRO_TURISMO) : todos;
+    // Un rubro que el alta no crea (turnos, gimnasio, alquileres): no se arma una tienda de productos que no tiene nada
+    // que ver. Se corta el alta y el pedido pasa al equipo.
+    const otro = rubros.find(esOtroRubro);
+    if (otro) {
+      await this.cerrar(alta, 'CANCELADA');
+      return canal.otroRubro(m, otro, datos.nombre);
+    }
     if (rubros.length === 0) return this.ir(m, canal, alta, 'rubro_lista', datos);
     return this.ir(m, canal, alta, 'rubro_confirma', { ...datos, rubrosPropuestos: rubros, fallos: 0 });
   }
