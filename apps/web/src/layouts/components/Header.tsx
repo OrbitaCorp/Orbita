@@ -189,6 +189,7 @@ export default function Header({ onMenuClick }: Props) {
     // mientras todavía estaba cargando — parecía vacío teniendo 6 sin leer.
     const [notifsCargando,  setNotifsCargando]   = useState(false)
     const [notifsError,     setNotifsError]      = useState(false)
+    const [limpiarFallo,    setLimpiarFallo]     = useState(false)
     const [unreadCount,     setUnreadCount]       = useState(0)
     const [sub,             setSub]               = useState<ApiSubscription | null>(null)
     const puedeGestionarSuscripcion = user?.type === 'member' && (user.role === 'owner' || user.role === 'admin') && !esVisitanteDemo()
@@ -682,10 +683,11 @@ export default function Header({ onMenuClick }: Props) {
                                             // Limpiar = marcarlas leídas Y sacarlas del panel. Antes
                                             // las dejaba en la lista (solo cambiaba el flag) y parecía
                                             // que el botón no hacía nada.
+                                            setLimpiarFallo(false)
                                             panelMarkAllNotificationsRead().then(() => {
                                                 setNotifs([])
                                                 setUnreadCount(0)
-                                            }).catch(() => {})
+                                            }).catch(() => setLimpiarFallo(true))
                                         }}
                                         style={{ fontSize: 11, fontWeight: 500, color: 'var(--color-muted)', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'inherit', padding: '3px 6px', borderRadius: 5, transition: 'color 140ms, background 140ms' }}
                                         onMouseEnter={e => { e.currentTarget.style.color = 'var(--color-primary)'; e.currentTarget.style.background = 'var(--color-primary-bg)' }}
@@ -695,6 +697,11 @@ export default function Header({ onMenuClick }: Props) {
                                         </button>
                                     )}
                                 </div>
+                                {limpiarFallo && (
+                                    <p role="alert" style={{ margin: 0, padding: '8px 16px', fontSize: 12, color: 'var(--color-error)', borderBottom: '1px solid var(--color-border)' }}>
+                                        No se pudieron limpiar. Probá de nuevo en un rato.
+                                    </p>
+                                )}
                                 <div className="admin-notif-list" style={{ maxHeight: 320, overflowY: 'auto' }}>
                                     {notifsCargando ? (
                                         /* Silueta mientras responde la API — antes acá se veía
