@@ -61,6 +61,11 @@ for R in roles/run.admin roles/artifactregistry.writer roles/cloudbuild.builds.e
     && echo "    $R"
 done
 
+paso "Mover la etiqueta :latest de la imagen (solo en el repositorio orbita-api)"
+# artifactregistry.writer no alcanza: mover un tag pide artifactregistry.tags.delete.
+gcloud artifacts repositories add-iam-policy-binding orbita-api --location southamerica-east1 --project "$P" \
+  --member "serviceAccount:$SA" --role roles/artifactregistry.repoAdmin >/dev/null
+
 paso "Desplegar en nombre de la cuenta de Cloud Run ($COMPUTE_SA)"
 gcloud iam service-accounts add-iam-policy-binding "$COMPUTE_SA" --project "$P" \
   --member "serviceAccount:$SA" --role roles/iam.serviceAccountUser >/dev/null
