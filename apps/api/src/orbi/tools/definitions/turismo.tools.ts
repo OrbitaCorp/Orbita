@@ -15,9 +15,9 @@ export const NOMBRES_PLANTILLAS_TURISMO: Record<(typeof TURISMO_HOME_TEMPLATES)[
   'turismo-costa': 'Ruta & Boutique',
   'turismo-nocturno': 'VIP Privado',
   'turismo-aventura': 'Aventura & Río',
-  'turismo-cordillera': 'Cordillera',
-  'turismo-tropical': 'Costa Tropical',
-  'turismo-ciudad': 'City Tour',
+  'turismo-iguazu': 'Río Iguazú',
+  'turismo-fauna': 'Selva & Fauna',
+  'turismo-ruinas': 'Ruinas Jesuíticas',
   'turismo-ruta': 'Ruta & Combi',
 };
 

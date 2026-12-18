@@ -58,9 +58,9 @@ const ICONOS_DIF = [Clock, Compass, Car, ShieldCheck]
 // Google Fonts de los títulos que no están en el <link> de siempre (Playfair Display y Plus Jakarta Sans), por plantilla.
 const FUENTE_TITULOS: Partial<Record<string, string>> = {
   'turismo-aventura': 'Archivo:wght@600;700;800',
-  'turismo-cordillera': 'Fraunces:wght@600;700;800',
-  'turismo-tropical': 'Poppins:wght@600;700;800',
-  'turismo-ciudad': 'Oswald:wght@500;600;700',
+  'turismo-iguazu': 'Fraunces:wght@600;700;800',
+  'turismo-fauna': 'Poppins:wght@600;700;800',
+  'turismo-ruinas': 'Oswald:wght@500;600;700',
   'turismo-ruta': 'Rubik:wght@600;700;800',
 }
 

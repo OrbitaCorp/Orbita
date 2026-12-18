@@ -16,9 +16,9 @@ export const TURISMO_HOME_TEMPLATES = [
   'turismo-nocturno',
   // Segunda tanda (18/12/2026). Espejo de PLANTILLAS_TURISMO en apps/web/src/modules/turismo/tipos.ts (su test lo controla).
   'turismo-aventura',
-  'turismo-cordillera',
-  'turismo-tropical',
-  'turismo-ciudad',
+  'turismo-iguazu',
+  'turismo-fauna',
+  'turismo-ruinas',
   'turismo-ruta',
 ] as const;
 

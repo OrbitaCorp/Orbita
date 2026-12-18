@@ -13,9 +13,9 @@ export type PlantillaTurismoId =
   | 'turismo-costa'
   | 'turismo-nocturno'
   | 'turismo-aventura'
-  | 'turismo-cordillera'
-  | 'turismo-tropical'
-  | 'turismo-ciudad'
+  | 'turismo-iguazu'
+  | 'turismo-fauna'
+  | 'turismo-ruinas'
   | 'turismo-ruta'
 
 export const PLANTILLAS_TURISMO_IDS: readonly PlantillaTurismoId[] = [
@@ -25,9 +25,9 @@ export const PLANTILLAS_TURISMO_IDS: readonly PlantillaTurismoId[] = [
   'turismo-costa',
   'turismo-nocturno',
   'turismo-aventura',
-  'turismo-cordillera',
-  'turismo-tropical',
-  'turismo-ciudad',
+  'turismo-iguazu',
+  'turismo-fauna',
+  'turismo-ruinas',
   'turismo-ruta',
 ] as const
 
@@ -87,7 +87,7 @@ export const PLANTILLAS_TURISMO: readonly PlantillaTurismoDef[] = [
     onAccent: '#FFFFFF',
     heroOverlay: 'linear-gradient(135deg, rgba(12, 42, 24, 0.86) 0%, rgba(20, 83, 45, 0.56) 55%, rgba(12, 42, 24, 0.72) 100%)',
     heroDefaultImg: '/plantillas-turismo/cataratas-hero.jpg',
-    sobreDefaultImg: '/plantillas-turismo/traslado-ejecutivo.jpg',
+    sobreDefaultImg: '/plantillas-turismo/mis-selva-iguazu.jpg',
     radius: 18,
     fontHeading: "'Playfair Display', Georgia, 'Times New Roman', serif",
     fontBody: "'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif",
@@ -111,8 +111,8 @@ export const PLANTILLAS_TURISMO: readonly PlantillaTurismoDef[] = [
     accent: '#0284C7',
     onAccent: '#FFFFFF',
     heroOverlay: 'linear-gradient(135deg, rgba(15, 23, 42, 0.90) 0%, rgba(30, 41, 59, 0.72) 100%)',
-    heroDefaultImg: '/plantillas-turismo/traslado-ejecutivo.jpg',
-    sobreDefaultImg: '/plantillas-turismo/cataratas-hero.jpg',
+    heroDefaultImg: '/plantillas-turismo/mis-puente-posadas.jpg',
+    sobreDefaultImg: '/plantillas-turismo/mis-atardecer-puerto-iguazu.jpg',
     radius: 14,
     fontHeading: "'Plus Jakarta Sans', 'Inter', system-ui, sans-serif",
     fontBody: "'Inter', system-ui, -apple-system, sans-serif",
@@ -136,8 +136,8 @@ export const PLANTILLAS_TURISMO: readonly PlantillaTurismoDef[] = [
     accent: '#B45309',
     onAccent: '#FFFFFF',
     heroOverlay: 'linear-gradient(180deg, rgba(12, 12, 14, 0.42) 0%, rgba(12, 12, 14, 0.78) 100%)',
-    heroDefaultImg: '/plantillas-turismo/cataratas-hero.jpg',
-    sobreDefaultImg: '/plantillas-turismo/triple-frontera.jpg',
+    heroDefaultImg: '/plantillas-turismo/mis-cataratas-aerea.jpg',
+    sobreDefaultImg: '/plantillas-turismo/mis-arcoiris-cataratas.jpg',
     radius: 20,
     fontHeading: "'Playfair Display', Georgia, serif",
     fontBody: "'Inter', system-ui, -apple-system, sans-serif",
@@ -162,7 +162,7 @@ export const PLANTILLAS_TURISMO: readonly PlantillaTurismoDef[] = [
     onAccent: '#FFFFFF',
     heroOverlay: 'linear-gradient(135deg, rgba(14, 78, 99, 0.86) 0%, rgba(14, 116, 144, 0.54) 60%, rgba(194, 65, 12, 0.45) 100%)',
     heroDefaultImg: '/plantillas-turismo/triple-frontera.jpg',
-    sobreDefaultImg: '/plantillas-turismo/traslado-ejecutivo.jpg',
+    sobreDefaultImg: '/plantillas-turismo/mis-pasarelas.jpg',
     radius: 24,
     fontHeading: "'Plus Jakarta Sans', 'Inter', system-ui, sans-serif",
     fontBody: "'Inter', system-ui, -apple-system, sans-serif",
@@ -186,8 +186,8 @@ export const PLANTILLAS_TURISMO: readonly PlantillaTurismoDef[] = [
     accent: '#F59E0B',
     onAccent: '#0B0F17',
     heroOverlay: 'linear-gradient(135deg, rgba(11, 15, 23, 0.92) 0%, rgba(19, 26, 38, 0.70) 55%, rgba(11, 15, 23, 0.88) 100%)',
-    heroDefaultImg: '/plantillas-turismo/traslado-ejecutivo.jpg',
-    sobreDefaultImg: '/plantillas-turismo/triple-frontera.jpg',
+    heroDefaultImg: '/plantillas-turismo/mis-luna-puente-posadas.jpg',
+    sobreDefaultImg: '/plantillas-turismo/mis-cataratas-atardecer.jpg',
     radius: 16,
     fontHeading: "'Playfair Display', Georgia, serif",
     fontBody: "'Inter', system-ui, -apple-system, sans-serif",
@@ -195,12 +195,14 @@ export const PLANTILLAS_TURISMO: readonly PlantillaTurismoDef[] = [
   // ── Las cinco de la segunda tanda (pedido de Mateo, 18/12/2026) ──────────
   // Cada una mueve varias cosas a la vez respecto de las de arriba (como pide la skill plantillas-home § Que no se
   // parezca a otra): la combinación de portada y tarjetas, el radio, el par de tipografías y la foto. Todas claras: el
-  // tema oscuro de TurismoHome tiene el dorado de VIP Privado escrito a mano. Fotos de Unsplash (licencia libre).
+  // tema oscuro de TurismoHome tiene el dorado de VIP Privado escrito a mano.
+  // El rubro Turismo es de Misiones (Mateo, 18/12/2026): las fotos de las diez son de la provincia, una portada distinta
+  // por plantilla (mis-*.jpg, de Pexels, licencia libre), y los temas también (Iguazú, la selva, las ruinas, la Ruta 12).
   {
     id: 'turismo-aventura',
     nombre: 'Aventura & Río',
     subtitulo: 'Negro oliva, verde lima y bordes rectos: energía de expedición',
-    idealPara: 'Rafting, kayak, trekking, tirolesa y excursiones de aventura',
+    idealPara: 'Lancha bajo las Cataratas, rafting, kayak, tirolesa y trekking en la selva',
     oscuro: false,
     heroLayout: 'editorial',
     cardLayout: 'clean',
@@ -215,17 +217,17 @@ export const PLANTILLAS_TURISMO: readonly PlantillaTurismoDef[] = [
     accent: '#4D7C0F',
     onAccent: '#FFFFFF',
     heroOverlay: 'linear-gradient(100deg, rgba(16, 20, 12, 0.90) 0%, rgba(26, 31, 20, 0.62) 50%, rgba(26, 31, 20, 0.18) 100%)',
-    heroDefaultImg: '/plantillas-turismo/aventura-rafting.jpg',
-    sobreDefaultImg: '/plantillas-turismo/aventura-balsa.jpg',
+    heroDefaultImg: '/plantillas-turismo/mis-lancha-cataratas.jpg',
+    sobreDefaultImg: '/plantillas-turismo/mis-garganta-del-diablo.jpg',
     radius: 6,
     fontHeading: "'Archivo', 'Inter', system-ui, sans-serif",
     fontBody: "'Inter', system-ui, -apple-system, sans-serif",
   },
   {
-    id: 'turismo-cordillera',
-    nombre: 'Cordillera',
-    subtitulo: 'Azul glaciar, serif clásica y fotos de paisaje a pantalla completa',
-    idealPara: 'Lagos, montaña, nieve, circuitos de varios días y turismo receptivo',
+    id: 'turismo-iguazu',
+    nombre: 'Río Iguazú',
+    subtitulo: 'Azul de río, serif clásica y fotos de paisaje a pantalla completa',
+    idealPara: 'Cataratas lado argentino y brasileño, Garganta del Diablo y circuitos de varios días',
     oscuro: false,
     heroLayout: 'fullbleed',
     cardLayout: 'postal',
@@ -240,17 +242,17 @@ export const PLANTILLAS_TURISMO: readonly PlantillaTurismoDef[] = [
     accent: '#9A3412',
     onAccent: '#FFFFFF',
     heroOverlay: 'linear-gradient(180deg, rgba(12, 27, 42, 0.30) 0%, rgba(12, 27, 42, 0.52) 55%, rgba(12, 27, 42, 0.86) 100%)',
-    heroDefaultImg: '/plantillas-turismo/cordillera-lago.jpg',
-    sobreDefaultImg: '/plantillas-turismo/cordillera-picos.jpg',
+    heroDefaultImg: '/plantillas-turismo/mis-rio-iguazu.jpg',
+    sobreDefaultImg: '/plantillas-turismo/mis-pasarela-garganta.jpg',
     radius: 10,
     fontHeading: "'Fraunces', Georgia, 'Times New Roman', serif",
     fontBody: "'Inter', system-ui, -apple-system, sans-serif",
   },
   {
-    id: 'turismo-tropical',
-    nombre: 'Costa Tropical',
-    subtitulo: 'Turquesa, arena y coral, con esquinas bien redondeadas',
-    idealPara: 'Paquetes a la playa, Brasil, Caribe, paseos en barco y escapadas de verano',
+    id: 'turismo-fauna',
+    nombre: 'Selva & Fauna',
+    subtitulo: 'Verde agua, arena y coral, con esquinas bien redondeadas',
+    idealPara: 'Avistaje de aves y fauna, senderos por la selva, Güirá Oga y safaris fotográficos',
     oscuro: false,
     heroLayout: 'boutique',
     cardLayout: 'editorial',
@@ -265,17 +267,17 @@ export const PLANTILLAS_TURISMO: readonly PlantillaTurismoDef[] = [
     accent: '#BE123C',
     onAccent: '#FFFFFF',
     heroOverlay: 'linear-gradient(135deg, rgba(8, 62, 58, 0.86) 0%, rgba(15, 118, 110, 0.48) 60%, rgba(190, 18, 60, 0.30) 100%)',
-    heroDefaultImg: '/plantillas-turismo/tropical-bahia.jpg',
-    sobreDefaultImg: '/plantillas-turismo/tropical-playa.jpg',
+    heroDefaultImg: '/plantillas-turismo/mis-coati.jpg',
+    sobreDefaultImg: '/plantillas-turismo/mis-tucan.jpg',
     radius: 28,
     fontHeading: "'Poppins', 'Inter', system-ui, sans-serif",
     fontBody: "'Inter', system-ui, -apple-system, sans-serif",
   },
   {
-    id: 'turismo-ciudad',
-    nombre: 'City Tour',
-    subtitulo: 'Blanco y negro con un rojo, títulos condensados de cartel y cotizador al lado',
-    idealPara: 'City tours, paseos guiados a pie, transfers urbanos y agencias de ciudad',
+    id: 'turismo-ruinas',
+    nombre: 'Ruinas Jesuíticas',
+    subtitulo: 'Blanco y negro con el rojo de la piedra, títulos condensados y cotizador al lado',
+    idealPara: 'Circuito jesuítico, San Ignacio Miní, city tour por Posadas y paseos guiados',
     oscuro: false,
     heroLayout: 'split',
     cardLayout: 'postal',
@@ -290,8 +292,8 @@ export const PLANTILLAS_TURISMO: readonly PlantillaTurismoDef[] = [
     accent: '#C2261D',
     onAccent: '#FFFFFF',
     heroOverlay: 'linear-gradient(90deg, rgba(10, 10, 10, 0.90) 0%, rgba(10, 10, 10, 0.70) 55%, rgba(10, 10, 10, 0.40) 100%)',
-    heroDefaultImg: '/plantillas-turismo/ciudad-caminito.jpg',
-    sobreDefaultImg: '/plantillas-turismo/ciudad-obelisco.jpg',
+    heroDefaultImg: '/plantillas-turismo/mis-san-ignacio-mini.jpg',
+    sobreDefaultImg: '/plantillas-turismo/mis-ruinas-portal.jpg',
     radius: 0,
     fontHeading: "'Oswald', 'Arial Narrow', system-ui, sans-serif",
     fontBody: "'Inter', system-ui, -apple-system, sans-serif",
@@ -299,8 +301,8 @@ export const PLANTILLAS_TURISMO: readonly PlantillaTurismoDef[] = [
   {
     id: 'turismo-ruta',
     nombre: 'Ruta & Combi',
-    subtitulo: 'Crema, ocre y verde bosque: cálida y viajera, de tono retro',
-    idealPara: 'Traslados grupales en combi, viajes de egresados, contingentes y road trips',
+    subtitulo: 'Crema, ocre de tierra colorada y verde yerbal: cálida y viajera',
+    idealPara: 'Traslados grupales en combi por la Ruta 12 y 14, contingentes, egresados y Saltos del Moconá',
     oscuro: false,
     heroLayout: 'nocturno',
     cardLayout: 'boutique',
@@ -315,8 +317,8 @@ export const PLANTILLAS_TURISMO: readonly PlantillaTurismoDef[] = [
     accent: '#1F5130',
     onAccent: '#FFFFFF',
     heroOverlay: 'linear-gradient(120deg, rgba(42, 32, 23, 0.88) 0%, rgba(163, 65, 11, 0.52) 60%, rgba(31, 81, 48, 0.40) 100%)',
-    heroDefaultImg: '/plantillas-turismo/ruta-combi.jpg',
-    sobreDefaultImg: '/plantillas-turismo/ruta-camino.jpg',
+    heroDefaultImg: '/plantillas-turismo/mis-tierra-colorada.jpg',
+    sobreDefaultImg: '/plantillas-turismo/mis-campo-el-dorado.jpg',
     radius: 18,
     fontHeading: "'Rubik', 'Inter', system-ui, sans-serif",
     fontBody: "'Inter', system-ui, -apple-system, sans-serif",

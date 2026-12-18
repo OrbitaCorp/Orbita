@@ -84,10 +84,13 @@ describe('Diseños por WhatsApp (whatsapp-dueno-disenos)', () => {
     expect(esVerMasDisenos('más tarde lo veo con mi socio')).toBe(false);
 
     const mostrados = DISENOS_TURISMO.slice(5).map((d) => d.id);
-    expect(eleccionDeDiseno('quiero el 7', mostrados, DISENOS_TURISMO)?.id).toBe('turismo-cordillera');
-    expect(eleccionDeDiseno('la 2', mostrados, DISENOS_TURISMO)?.id).toBe('turismo-cordillera');
-    expect(eleccionDeDiseno('City Tour', mostrados, DISENOS_TURISMO)?.id).toBe('turismo-ciudad');
-    expect(eleccionDeDiseno('me gusta la selva', mostrados, DISENOS_TURISMO)?.id).toBe('turismo-selva');
+    expect(eleccionDeDiseno('quiero el 7', mostrados, DISENOS_TURISMO)?.id).toBe('turismo-iguazu');
+    expect(eleccionDeDiseno('la 2', mostrados, DISENOS_TURISMO)?.id).toBe('turismo-iguazu');
+    expect(eleccionDeDiseno('Ruinas Jesuíticas', mostrados, DISENOS_TURISMO)?.id).toBe('turismo-ruinas');
+    expect(eleccionDeDiseno('la de las ruinas', mostrados, DISENOS_TURISMO)?.id).toBe('turismo-ruinas');
+    expect(eleccionDeDiseno('me gusta Selva Editorial', mostrados, DISENOS_TURISMO)?.id).toBe('turismo-selva');
+    // "Selva" sola es ambigua (Selva Editorial y Selva & Fauna): no se elige ninguna.
+    expect(eleccionDeDiseno('me gusta la selva', mostrados, DISENOS_TURISMO)).toBeNull();
     expect(eleccionDeDiseno('Ruta y Combi', mostrados, DISENOS_TURISMO)?.id).toBe('turismo-ruta');
 
     const tienda = disenosParaTienda([]);

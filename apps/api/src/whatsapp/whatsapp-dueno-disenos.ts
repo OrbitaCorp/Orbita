@@ -64,11 +64,11 @@ export const DISENOS_TURISMO: readonly Diseno[] = [
   { id: 'turismo-postal', nombre: 'Postal Inmersiva', para: 'agencias de viajes y circuitos con fotos grandes', rubros: [] },
   { id: 'turismo-costa', nombre: 'Ruta & Boutique', para: 'choferes y guías locales, tours familiares', rubros: [] },
   { id: 'turismo-nocturno', nombre: 'VIP Privado', para: 'traslados VIP en modo oscuro elegante', rubros: [] },
-  { id: 'turismo-aventura', nombre: 'Aventura & Río', para: 'rafting, kayak, trekking y excursiones de aventura', rubros: [] },
-  { id: 'turismo-cordillera', nombre: 'Cordillera', para: 'lagos, montaña, nieve y circuitos de varios días', rubros: [] },
-  { id: 'turismo-tropical', nombre: 'Costa Tropical', para: 'paquetes a la playa, Brasil y paseos en barco', rubros: [] },
-  { id: 'turismo-ciudad', nombre: 'City Tour', para: 'city tours, paseos guiados y transfers urbanos', rubros: [] },
-  { id: 'turismo-ruta', nombre: 'Ruta & Combi', para: 'traslados grupales, contingentes y road trips', rubros: [] },
+  { id: 'turismo-aventura', nombre: 'Aventura & Río', para: 'lancha bajo las Cataratas, rafting, kayak y tirolesa', rubros: [] },
+  { id: 'turismo-iguazu', nombre: 'Río Iguazú', para: 'las Cataratas, la Garganta del Diablo y circuitos de varios días', rubros: [] },
+  { id: 'turismo-fauna', nombre: 'Selva & Fauna', para: 'avistaje de aves y fauna y senderos por la selva', rubros: [] },
+  { id: 'turismo-ruinas', nombre: 'Ruinas Jesuíticas', para: 'el circuito jesuítico, San Ignacio Miní y city tour por Posadas', rubros: [] },
+  { id: 'turismo-ruta', nombre: 'Ruta & Combi', para: 'traslados grupales por la Ruta 12 y 14, contingentes y egresados', rubros: [] },
 ];
 
 export const DISENOS_POR_PAGINA = 5;

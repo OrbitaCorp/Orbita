@@ -40,12 +40,11 @@ describe('Rubro Turismo — tipos, 10 plantillas y helpers', () => {
     for (const p of PLANTILLAS_TURISMO) expect(catalogo, p.id).toContain(`id: '${p.id}', nombre: '${p.nombre}'`)
   })
 
-  it('cada plantilla tiene su propia foto de portada', () => {
-    const fotos = PLANTILLAS_TURISMO.map((p) => p.heroDefaultImg)
-    // Las cinco primeras comparten tres fotos desde que existen; las nuevas no repiten ninguna.
-    const nuevas = PLANTILLAS_TURISMO.slice(5).map((p) => p.heroDefaultImg)
-    expect(new Set(nuevas).size).toBe(5)
-    for (const f of nuevas) expect(fotos.slice(0, 5)).not.toContain(f)
+  it('cada plantilla tiene su propia foto de portada, y todas son de Misiones', () => {
+    const fotos = PLANTILLAS_TURISMO.flatMap((p) => [p.heroDefaultImg, p.sobreDefaultImg])
+    expect(new Set(fotos).size).toBe(fotos.length)
+    // Las de Misiones van con el prefijo mis-; las dos de antes también son de la provincia.
+    for (const f of fotos) expect(f).toMatch(/^\/plantillas-turismo\/(mis-[a-z-]+|cataratas-hero|triple-frontera)\.jpg$/)
   })
 
   it('detecta el rubro turismo sin importar mayúsculas', () => {
