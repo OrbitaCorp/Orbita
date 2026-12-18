@@ -443,7 +443,7 @@ function ListaView({ ir, onToast }: { ir: (v: VistaPedido, id?: string) => void;
 
             {/* Celular: el menú lateral no existe, así que Historial y Cancelaciones
                 y devoluciones quedan a un toque desde la lista. */}
-            <nav className="ped-accesos" aria-label="Más de pedidos" style={{ gap: 8, marginBottom: 12, overflowX: 'auto' }}>
+            <nav className="ped-accesos" aria-label="Más de pedidos" style={{ gap: 8, marginBottom: 12, overflowX: 'auto', scrollbarWidth: 'none' }}>
                 <button type="button" className="ped-acceso" onClick={() => ir('historial')}>
                     <History size={16} aria-hidden="true" />Historial
                 </button>
