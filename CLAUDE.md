@@ -26,7 +26,8 @@
   `deploy.sh` en GitHub cuando el CI de un push a `main` termina en verde y cambió algo de
   `apps/api` (sin contar `.md`) desde lo que está en producción. Entra a Google Cloud sin llaves
   (Workload Identity Federation) y se prende con la variable del repo `DEPLOY_API_AUTOMATICO=si`.
-  Mientras esté apagada, o si el run falla, se despliega a mano como siempre. No aplica
+  **Conectado y prendido desde el 18/12/2026:** lo de `apps/api` que entra a `main` llega solo a
+  producción. Si se apaga, o si el run falla, se despliega a mano como siempre. No aplica
   migraciones: si hay una pendiente en producción, corta. Detalle: `DEPLOYMENT.md` § Deploy
   automático desde GitHub.
 - **`deploy.sh`** (el que usa también el automático) despliega solo lo que ya está en `main` con CI verde: el preflight

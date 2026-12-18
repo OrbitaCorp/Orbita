@@ -90,6 +90,9 @@ pero solo lo que CI verificó.
 
 ### Deploy automático desde GitHub
 
+**Estado: conectado y prendido (18/12/2026).** Para desplegar la API alcanza con que el cambio
+entre a `main` con CI verde; si hay una migración, aplicarla aparte (abajo).
+
 `.github/workflows/deploy-api.yml` ("Deploy API" en Actions):
 
 - **Cuándo:** al terminar **en verde** el CI de un push a `main` (si el CI falla, no arranca).
