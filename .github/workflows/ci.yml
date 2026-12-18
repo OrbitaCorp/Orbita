@@ -10,8 +10,9 @@
 #  - No corre los e2e (test/*.e2e-spec.ts): necesitan una base Postgres viva.
 #  - No compila el frontend: de eso ya se encarga Vercel en cada push a main,
 #    y duplicarlo acá solo agregaría minutos.
-#  - No despliega nada. El backend es deploy manual a propósito
-#    (apps/api/deploy/deploy.sh) — ver apps/api/CLAUDE.md.
+#  - No despliega nada. El deploy de la API lo hace deploy-api.yml cuando
+#    este workflow termina en verde en main (corre apps/api/deploy/deploy.sh);
+#    ver apps/api/DEPLOYMENT.md § Deploy automático desde GitHub.
 
 name: CI
 

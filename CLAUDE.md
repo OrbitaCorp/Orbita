@@ -10,7 +10,7 @@
 | Fotos (Supabase Storage) | proyecto de dev | proyecto de dev | proyecto de producción |
 | Videos (Cloudflare R2) | bucket `orbita-dev` | bucket `orbita-dev` | bucket `orbita` |
 | Secrets | `apps/api/.env` | Secret Manager `STAGING_*` | Secret Manager (sin prefijo) |
-| Cómo se sube | — | `cd apps/api && ./deploy/staging.sh` (cualquier rama, sin push) | push a `main` (frontend) + `./deploy/deploy.sh` (API) |
+| Cómo se sube | — | `cd apps/api && ./deploy/staging.sh` (cualquier rama, sin push) | push a `main`: frontend por Vercel, API por `deploy-api.yml` (si está activado; si no, `./deploy/deploy.sh`) |
 
 - **El `.env` local es DEV.** `pnpm exec prisma migrate deploy`, `pnpm seed` y los e2e tocan dev.
   Producción solo con `apps/api/deploy/prisma-prod.sh migrate status|deploy` (lee las URLs de
@@ -22,8 +22,14 @@
   secrets `STAGING_*`. Detalle: `apps/api/DEPLOYMENT.md` § Staging.
 - **Backend en Google Cloud Run** (proyecto GCP `orbita-api-corp`, `southamerica-east1`) desde el
   2026-08-31. **No es Railway**: si algo lo menciona, está desactualizado.
-- **El backend no tiene CI/CD, a propósito.** Un push a `main` publica solo el frontend. La API se
-  despliega a mano con `deploy.sh`, y solo lo que ya está en `main` con CI verde: el preflight
+- **Deploy automático de la API (desde el 18/12/2026):** `.github/workflows/deploy-api.yml` corre
+  `deploy.sh` en GitHub cuando el CI de un push a `main` termina en verde y cambió algo de
+  `apps/api` (sin contar `.md`) desde lo que está en producción. Entra a Google Cloud sin llaves
+  (Workload Identity Federation) y se prende con la variable del repo `DEPLOY_API_AUTOMATICO=si`.
+  Mientras esté apagada, o si el run falla, se despliega a mano como siempre. No aplica
+  migraciones: si hay una pendiente en producción, corta. Detalle: `DEPLOYMENT.md` § Deploy
+  automático desde GitHub.
+- **`deploy.sh`** (el que usa también el automático) despliega solo lo que ya está en `main` con CI verde: el preflight
   lo exige (árbol limpio, HEAD en `origin/main`, CI en verde para ese sha esperando hasta 15 min,
   sin migraciones pendientes **en producción**; typecheck + tests locales solo si no puede
   verificar CI o con `DEPLOY_TESTS_LOCALES=1`). `DEPLOY_SOLO_PREFLIGHT=1` = "¿se puede desplegar
@@ -85,7 +91,10 @@ es que quede **en producción**, no en un preview. Este orden, sin saltear pasos
    que `main`: `git commit --allow-empty -m "chore: forzar deploy de producción"` en `main` y
    pushearlo. (Staging no tiene este problema: `staging.sh` no pushea nada.)
 4. **Si se tocó `apps/api/src/` o `apps/api/prisma/`: la API, apenas se pushea, sin esperar a mano
-   al CI.**
+   al CI.** Con el deploy automático activado (`DEPLOY_API_AUTOMATICO=si`), el despliegue lo hace
+   `deploy-api.yml` cuando el CI da verde: no corras `deploy.sh` además, aplicá solo la migración
+   (si hay) y verificá el run "Deploy API" en Actions. Lo de abajo es para cuando está apagado o
+   el run falló.
    - **Migraciones aditivas** (solo `CREATE TABLE`/`TYPE`/`INDEX`, `ADD COLUMN` que acepta null o
      tiene `DEFAULT`): aplicarlas ya, mientras corre el CI, con `./deploy/prisma-prod.sh migrate
      deploy` y confirmar con `migrate status`. La API vieja no las ve, así que no rompen nada

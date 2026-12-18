@@ -10,12 +10,12 @@ proxy de Firebase Hosting en `api.orbita.site`). No asumas Railway por default
 ni propongas volver a él — si algo lo menciona (documentación vieja, un
 `railway.json`, lo que sea), es una referencia desactualizada.
 
-**Pushear a `main` en GitHub dispara el deploy del FRONTEND solo** (Vercel
-está conectado a ese repo/branch). El backend **no tiene CI/CD** — es deploy
-manual, a propósito (decisión explícita para no sumar otro servicio con costo
-propio). Esto significa que **después de cualquier cambio en `apps/api/`, hay
-que desplegarlo a mano** — pushear a `main` NO alcanza, el código nuevo no
-llega solo a producción.
+**Pushear a `main` despliega el frontend (Vercel) y, desde el 18/12/2026, también la API**
+si está activado el deploy automático (`.github/workflows/deploy-api.yml`, variable del repo
+`DEPLOY_API_AUTOMATICO=si`): cuando el CI de ese push da verde y cambió algo de `apps/api`,
+GitHub corre `deploy.sh` con su preflight. No usa ningún servicio nuevo con costo: GitHub
+Actions ya corría el CI y el build sigue siendo el mismo Cloud Build. **Con el automático
+apagado, o si su run falló, la API se despliega a mano** como siempre:
 
 ```bash
 cd apps/api
@@ -60,11 +60,15 @@ tiene documentados varios errores encontrados y cómo se resolvieron, no hace
 falta repetir esa pelea.
 
 Al terminar cualquier tarea que haya tocado `apps/api/src/` o `apps/api/prisma/`:
-avisá en el resumen final que el cambio quedó pusheado a `main` pero **todavía
-no está en producción** hasta que alguien corra `deploy.sh` — no des la tarea
-por "lista en prod" solo porque el push a GitHub salió bien.
+no des la tarea por "lista en prod" solo porque el push a GitHub salió bien. Con el
+automático activado, confirmá que el run "Deploy API" de ese commit terminó en verde
+(`gh api "repos/OrbitaCorp/Orbita/actions/workflows/deploy-api.yml/runs?per_page=3"`); si está
+apagado o falló, avisá que **todavía no está en producción** hasta que alguien corra `deploy.sh`.
 
 ### Desplegar solo, sin que te lo pidan (default) — salvo que el desarrollador diga lo contrario
+
+**Con el deploy automático activado, esta sección no aplica:** no corras `deploy.sh`
+además del automático (se pisarían). Con el automático apagado:
 
 **Por defecto, desplegá el backend vos mismo al terminar cada tarea o cambio que
 haya tocado `apps/api/src/` o `apps/api/prisma/`** (corré `deploy/deploy.sh`),

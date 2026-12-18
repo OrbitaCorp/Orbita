@@ -1,0 +1,216 @@
+# Deploy automático de la API (apps/api) a Cloud Run.
+#
+# Hasta el 18/12/2026 la API se desplegaba solo a mano con deploy/deploy.sh. Este
+# workflow corre ESE MISMO script (con su preflight) desde GitHub, para que lo
+# que entra a main con CI verde llegue a producción sin depender de la compu de
+# nadie ni de acordarse de correrlo.
+#
+# Cuándo despliega:
+#  - Cuando termina en verde el CI de un push a main (workflow_run). El CI es el
+#    freno: si typecheck o tests fallan, este workflow ni arranca.
+#  - Solo si cambió algo de apps/api (sin contar los .md) desde la versión que
+#    está en producción. Se compara contra el sha con el que está taggeada la
+#    imagen de Cloud Run, no contra el push anterior: si un deploy falló o
+#    estaba apagado, el próximo push se lleva todo lo pendiente.
+#  - Solo el commit más nuevo de main: si mientras corría el CI entró otro
+#    commit, este se saltea y despliega la corrida del commit nuevo.
+#  - A mano: Actions → "Deploy API" → Run workflow (rama main). Despliega main
+#    si hay cambios pendientes de apps/api; con "forzar" despliega igual.
+#
+# Qué NO hace:
+#  - No aplica migraciones. Si hay una pendiente en producción, el preflight de
+#    deploy.sh corta (rojo) y hay que aplicarla con
+#    ./deploy/prisma-prod.sh migrate deploy y volver a correr este workflow.
+#  - No usa llaves: entra a Google Cloud con Workload Identity Federation
+#    (GitHub le da un token de corta duración solo a este repo y a main). La
+#    configuración está en DEPLOYMENT.md § Deploy automático desde GitHub.
+#
+# Interruptor: la variable del repo DEPLOY_API_AUTOMATICO tiene que valer "si"
+# (Settings → Secrets and variables → Actions → Variables). Sin ella el
+# workflow no toca nada y deja un aviso: el deploy sigue siendo a mano.
+
+name: Deploy API
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      forzar:
+        description: Desplegar aunque apps/api no haya cambiado desde lo que está en producción
+        type: boolean
+        default: false
+
+# Un deploy a la vez y sin cortar uno a la mitad.
+concurrency:
+  group: deploy-api
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  checks: read
+  actions: read
+  id-token: write
+
+env:
+  PROJECT_ID: orbita-api-corp
+  REGION: southamerica-east1
+  SERVICE: orbita-api
+  WIF_PROVIDER: projects/681215569277/locations/global/workloadIdentityPools/github/providers/orbita
+  DEPLOY_SA: github-deploy@orbita-api-corp.iam.gserviceaccount.com
+
+jobs:
+  deploy:
+    # deploy.sh ignora este check run en su preflight por el prefijo del nombre
+    # ("Despliegue API"): si lo cambiás, cambialo también ahí.
+    name: Despliegue API (automático)
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+      || (github.event_name == 'workflow_run'
+          && github.event.workflow_run.conclusion == 'success'
+          && github.event.workflow_run.event == 'push'
+          && github.event.workflow_run.head_branch == 'main'
+          && github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: ¿Está activado?
+        id: activo
+        env:
+          INTERRUPTOR: ${{ vars.DEPLOY_API_AUTOMATICO }}
+        run: |
+          if [ "$INTERRUPTOR" = "si" ]; then
+            echo "seguir=1" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "::warning title=Deploy automático apagado::No se desplegó la API. Falta conectar Google Cloud y poner la variable DEPLOY_API_AUTOMATICO en 'si' (apps/api/DEPLOYMENT.md § Deploy automático desde GitHub). Mientras tanto: cd apps/api && ./deploy/deploy.sh"
+          {
+            echo "### Deploy automático apagado"
+            echo "No se desplegó nada. Ver apps/api/DEPLOYMENT.md § Deploy automático desde GitHub."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "seguir=0" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout de main
+        if: steps.activo.outputs.seguir == '1'
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          # Historia completa (sin el contenido de archivos viejos) para poder
+          # comparar contra el commit que está en producción y para el chequeo
+          # "HEAD está en origin/main" de deploy.sh.
+          fetch-depth: 0
+          filter: blob:none
+
+      - name: ¿Es el commit más nuevo de main?
+        id: vigente
+        if: steps.activo.outputs.seguir == '1'
+        env:
+          SHA_CI: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          # deploy.sh hace `git fetch origin`: que traiga solo main.
+          git config remote.origin.fetch '+refs/heads/main:refs/remotes/origin/main'
+          HEAD_SHA="$(git rev-parse HEAD)"
+          if [ -n "$SHA_CI" ] && [ "$SHA_CI" != "$HEAD_SHA" ]; then
+            echo "::notice title=Se saltea::El CI fue de ${SHA_CI:0:7}, pero main ya está en ${HEAD_SHA:0:7}. Despliega la corrida del commit nuevo."
+            echo "seguir=0" >> "$GITHUB_OUTPUT"
+          else
+            echo "seguir=1" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Entrar a Google Cloud (sin llaves)
+        if: steps.vigente.outputs.seguir == '1'
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: ${{ env.DEPLOY_SA }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+        if: steps.vigente.outputs.seguir == '1'
+
+      - name: ¿Cambió apps/api desde lo que está en producción?
+        id: cambios
+        if: steps.vigente.outputs.seguir == '1'
+        env:
+          FORZAR: ${{ inputs.forzar }}
+        run: |
+          IMAGEN="$(gcloud run services describe "$SERVICE" --region "$REGION" --project "$PROJECT_ID" \
+            --format='value(spec.template.spec.containers[0].image)')"
+          EN_PROD="${IMAGEN##*:}"
+          echo "Imagen en producción: $IMAGEN"
+          if [ "$FORZAR" = "true" ]; then
+            echo "Forzado a mano: se despliega igual."
+            echo "seguir=1" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! [[ "$EN_PROD" =~ ^[0-9a-f]{7,40}$ ]] || ! git cat-file -e "${EN_PROD}^{commit}" 2>/dev/null; then
+            echo "No se reconoce el commit de producción ($EN_PROD): se despliega por las dudas."
+            echo "seguir=1" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          CAMBIOS="$(git diff --name-only "$EN_PROD" HEAD -- apps/api ':(exclude,glob)apps/api/**/*.md')"
+          if [ -z "$CAMBIOS" ]; then
+            echo "::notice title=Nada que desplegar::apps/api no cambió desde ${EN_PROD}, que es lo que ya está en producción."
+            echo "seguir=0" >> "$GITHUB_OUTPUT"
+          else
+            echo "Archivos de apps/api que cambiaron desde ${EN_PROD}:"
+            echo "$CAMBIOS" | head -50
+            echo "seguir=1" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: pnpm/action-setup@v4
+        if: steps.cambios.outputs.seguir == '1'
+        with:
+          version: 10.33.4
+
+      - uses: actions/setup-node@v4
+        if: steps.cambios.outputs.seguir == '1'
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: apps/api/pnpm-lock.yaml
+
+      # El preflight de deploy.sh corre `prisma migrate status` contra producción.
+      - name: pnpm install (apps/api)
+        if: steps.cambios.outputs.seguir == '1'
+        working-directory: apps/api
+        run: pnpm install --frozen-lockfile
+
+      - name: deploy.sh (preflight + build + Cloud Run)
+        if: steps.cambios.outputs.seguir == '1'
+        working-directory: apps/api
+        env:
+          # El preflight (c) confirma con gh que el CI de este sha está en verde.
+          GH_TOKEN: ${{ github.token }}
+        run: ./deploy/deploy.sh
+
+      - name: Verificar tráfico y salud
+        if: steps.cambios.outputs.seguir == '1'
+        run: |
+          gcloud run services describe "$SERVICE" --region "$REGION" --project "$PROJECT_ID" --format=json > servicio.json
+          ULTIMA="$(jq -r '.status.latestReadyRevisionName' servicio.json)"
+          IMAGEN="$(jq -r '.spec.template.spec.containers[0].image' servicio.json)"
+          TRAFICO="$(jq -r --arg r "$ULTIMA" '[.status.traffic[] | select(.revisionName == $r) | .percent // 0] | add // 0' servicio.json)"
+          rm -f servicio.json
+          echo "Revisión nueva: $ULTIMA ($IMAGEN), tráfico: ${TRAFICO}%"
+          if [ "$TRAFICO" != "100" ]; then
+            echo "::error title=La revisión nueva no recibe todo el tráfico::$ULTIMA tiene ${TRAFICO}%. Puede haber quedado fijado el tráfico por un rollback (DEPLOYMENT.md § Rollback, paso 4)."
+            exit 1
+          fi
+          for i in 1 2 3 4 5 6; do
+            CODIGO="$(curl -s -o /dev/null -w '%{http_code}' https://api.orbita.site/api/v1/health || true)"
+            [ "$CODIGO" = "200" ] && break
+            sleep 10
+          done
+          if [ "$CODIGO" != "200" ]; then
+            echo "::error title=La API no responde 200::https://api.orbita.site/api/v1/health dio $CODIGO. Si es 503, puede estar activo el freno de gasto (DEPLOYMENT.md § Freno de gasto automático)."
+            exit 1
+          fi
+          {
+            echo "### API desplegada"
+            echo "- Commit: \`$(git rev-parse --short HEAD)\`"
+            echo "- Revisión: \`$ULTIMA\` con el 100% del tráfico"
+            echo "- https://api.orbita.site/api/v1/health responde 200"
+          } >> "$GITHUB_STEP_SUMMARY"
