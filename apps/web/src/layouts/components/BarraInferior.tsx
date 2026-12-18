@@ -199,9 +199,8 @@ export default function BarraInferior() {
                                     onClick={() => setCrearAbierto(a => !a)}
                                     data-abierto={crearAbierto || undefined}
                                 >
-                                    {crearAbierto ? <X size={26} strokeWidth={2.2} aria-hidden /> : <Plus size={28} strokeWidth={2.2} aria-hidden />}
+                                    {crearAbierto ? <X size={24} strokeWidth={2.2} aria-hidden /> : <Plus size={26} strokeWidth={2.2} aria-hidden />}
                                 </button>
-                                <span className="app-tab-label" style={{ color: crearAbierto ? 'var(--color-text)' : 'var(--color-muted)', fontWeight: 500 }}>Crear</span>
                             </div>
                         )}
                         {derecha.map(pestana)}
@@ -267,36 +266,39 @@ function HojaCrear({ puedeProducto, opciones, onCerrar, onElegir }: {
 const CSS = `
 .app-barra {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 45;
-    background: var(--color-surface); border-top: 1px solid var(--color-border);
+    background: color-mix(in srgb, var(--color-surface) 86%, transparent);
+    -webkit-backdrop-filter: saturate(180%) blur(18px); backdrop-filter: saturate(180%) blur(18px);
+    border-top: 0.5px solid var(--color-border);
     padding-bottom: env(safe-area-inset-bottom, 0px);
 }
-.app-barra-fila { display: grid; height: 64px; align-items: stretch; max-width: 560px; margin: 0 auto; }
+.app-barra-fila { display: grid; height: 58px; align-items: stretch; max-width: 560px; margin: 0 auto; }
 .app-tab {
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
     border: none; background: transparent; font-family: inherit; cursor: pointer; padding: 0;
-    -webkit-tap-highlight-color: transparent; transition: color 150ms ease;
+    -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; user-select: none;
+    transition: color 150ms ease;
 }
-.app-tab:focus-visible, .app-crear:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -4px; border-radius: 12px; }
-.app-tab-label { font-size: 11px; line-height: 1; }
+.app-tab:focus-visible, .app-crear:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; border-radius: 12px; }
+.app-tab-label { font-size: 10.5px; line-height: 1; letter-spacing: 0.01em; }
 .app-tab-badge {
     position: absolute; top: -5px; left: 14px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
     background: var(--color-warning); color: #05080F; font-size: 10.5px; font-weight: 700; line-height: 18px; text-align: center;
     font-family: "Geist Mono", monospace; border: 2px solid var(--color-surface); box-sizing: content-box;
 }
-.app-crear-celda { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 3px; padding-bottom: 9px; }
+/* Crear: un botón entero dentro de la barra, sin texto abajo. */
+.app-crear-celda { display: flex; align-items: center; justify-content: center; }
 .app-crear {
-    width: 56px; height: 56px; margin-top: -26px; border-radius: 18px; border: none; cursor: pointer;
+    width: 56px; height: 42px; border-radius: 14px; border: none; cursor: pointer;
     display: grid; place-items: center; background: var(--color-primary); color: var(--color-on-primary);
-    box-shadow: 0 0 0 5px var(--color-surface), 0 10px 24px rgba(0,0,0,.28);
-    transition: background-color 150ms ease, transform 150ms ease; -webkit-tap-highlight-color: transparent;
-    position: relative; z-index: 2;
+    transition: background-color 150ms ease, transform 120ms ease;
+    -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; user-select: none;
 }
-.app-crear:active { transform: scale(0.96); }
+.app-crear:active { transform: scale(0.94); }
 .app-crear[data-abierto] { background: var(--color-surface-alt); color: var(--color-text); }
 .app-hoja-fondo { position: fixed; inset: 0; z-index: 43; background: rgba(2,4,10,.55); animation: app-fade 180ms ease; }
 .app-hoja {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 44; max-width: 560px; margin: 0 auto;
-    padding: 6px 16px calc(64px + 24px + env(safe-area-inset-bottom, 0px));
+    padding: 6px 16px calc(58px + 20px + env(safe-area-inset-bottom, 0px));
     background: var(--color-surface); border: 1px solid var(--color-border); border-bottom: none;
     border-radius: 22px 22px 0 0; animation: app-subir 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }

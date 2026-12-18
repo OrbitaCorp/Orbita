@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Copy, ExternalLink } from 'lucide-react'
+import { ChevronRight, Copy, ExternalLink } from 'lucide-react'
 import { ApiError, crearCodigoPorOrbita, getWhatsappPorOrbita, type PorOrbitaEstado } from '@/lib/api'
 import { Card } from '@/design-system/components/Card'
 import { Button } from '@/design-system/components/Button'
@@ -15,13 +15,15 @@ import { IconoWhatsapp, VERDE } from '@/modules/landing/components/v2/whatsappOr
 
 interface Props {
   onToast: (m: string) => void
+  /** Celular (Inicio como app): una fila simple arriba de todo, sin la explicación larga. */
+  compacto?: boolean
 }
 
 const digitos = (n: string) => n.replace(/\D/g, '')
 const enlace = (numero: string, texto?: string) => `https://wa.me/${digitos(numero)}${texto ? `?text=${encodeURIComponent(texto)}` : ''}`
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 
-export function ManejaPorWhatsapp({ onToast }: Props) {
+export function ManejaPorWhatsapp({ onToast, compacto = false }: Props) {
   const [estado, setEstado] = useState<PorOrbitaEstado | null>(null)
   const [abierto, setAbierto] = useState(false)
   const [codigo, setCodigo] = useState<{ codigo: string; expiraAt: string; numero: string } | null>(null)
@@ -95,6 +97,60 @@ export function ManejaPorWhatsapp({ onToast }: Props) {
   const vencio = !!codigo && faltan === 0 && !listo
   const lleno = estado.numeros.length >= estado.limite
 
+  const modal = (
+    <>
+      <Modal
+        isOpen={abierto}
+        onClose={() => { setAbierto(false); void cargar() }}
+        title="Sumar otro número"
+        variant={listo ? 'success' : 'default'}
+        maxWidth={480}
+        footer={<Button size="sm" variant={listo ? 'primary' : 'outline'} onClick={() => { setAbierto(false); void cargar() }}>{listo ? 'Listo' : 'Cerrar'}</Button>}
+      >
+        {listo ? (
+          <p className="mpw-p">Tu número quedó vinculado. Ya le podés escribir a Orbi al <strong>{numero}</strong> para manejar tu tienda.</p>
+        ) : (
+          <div className="mpw-modal">
+            <p className="mpw-p">Desde el celular que querés sumar (el de un socio, un empleado u otro tuyo), mandá este mensaje al WhatsApp de Órbita (<strong>{numero}</strong>):</p>
+            {generando && !codigo && <p className="mpw-p">Generando el código…</p>}
+            {codigo && (
+              <>
+                <div className={`mpw-codigo${vencio ? ' mpw-vencido' : ''}`} aria-live="polite">VINCULAR {codigo.codigo.slice(0, 3)} {codigo.codigo.slice(3)}</div>
+                <div className="mpw-fila">
+                  {!vencio && <Button size="sm" onClick={() => window.open(enlace(codigo.numero, `VINCULAR ${codigo.codigo}`), '_blank', 'noreferrer')}><ExternalLink size={14} aria-hidden /> Abrir WhatsApp</Button>}
+                  <Button size="sm" variant="outline" onClick={() => void copiar()} disabled={vencio}><Copy size={14} aria-hidden /> Copiar mensaje</Button>
+                </div>
+                {vencio
+                  ? <p className="mpw-p">El código venció. <button type="button" className="mpw-boton-link" onClick={() => void generar()} disabled={generando}>Generar uno nuevo</button></p>
+                  : <p className="mpw-nota">Esperando tu mensaje… el código vence en {mmss(faltan)} y sirve una sola vez.</p>}
+              </>
+            )}
+          </div>
+        )}
+      </Modal>
+    </>
+  )
+
+  if (compacto) {
+    return (
+      <div className="mpw-c">
+        <style>{CSS}</style>
+        <a className="mpw-c-fila" href={enlace(numero)} target="_blank" rel="noreferrer">
+          <IconoWhatsapp size={22} color={VERDE} />
+          <span className="mpw-c-txt">
+            <span className="mpw-c-t">Manejá tu tienda por WhatsApp</span>
+            <span className="mpw-c-d">Escribile a Orbi al {numero}</span>
+          </span>
+          <ChevronRight size={18} aria-hidden className="mpw-c-chev" />
+        </a>
+        {!lleno && (
+          <button type="button" className="mpw-c-sumar" onClick={abrir}>Sumar otro número</button>
+        )}
+        {modal}
+      </div>
+    )
+  }
+
   return (
     <Card
       padding="sm"
@@ -143,35 +199,7 @@ export function ManejaPorWhatsapp({ onToast }: Props) {
         </div>
       </div>
 
-      <Modal
-        isOpen={abierto}
-        onClose={() => { setAbierto(false); void cargar() }}
-        title="Sumar otro número"
-        variant={listo ? 'success' : 'default'}
-        maxWidth={480}
-        footer={<Button size="sm" variant={listo ? 'primary' : 'outline'} onClick={() => { setAbierto(false); void cargar() }}>{listo ? 'Listo' : 'Cerrar'}</Button>}
-      >
-        {listo ? (
-          <p className="mpw-p">Tu número quedó vinculado. Ya le podés escribir a Orbi al <strong>{numero}</strong> para manejar tu tienda.</p>
-        ) : (
-          <div className="mpw-modal">
-            <p className="mpw-p">Desde el celular que querés sumar (el de un socio, un empleado u otro tuyo), mandá este mensaje al WhatsApp de Órbita (<strong>{numero}</strong>):</p>
-            {generando && !codigo && <p className="mpw-p">Generando el código…</p>}
-            {codigo && (
-              <>
-                <div className={`mpw-codigo${vencio ? ' mpw-vencido' : ''}`} aria-live="polite">VINCULAR {codigo.codigo.slice(0, 3)} {codigo.codigo.slice(3)}</div>
-                <div className="mpw-fila">
-                  {!vencio && <Button size="sm" onClick={() => window.open(enlace(codigo.numero, `VINCULAR ${codigo.codigo}`), '_blank', 'noreferrer')}><ExternalLink size={14} aria-hidden /> Abrir WhatsApp</Button>}
-                  <Button size="sm" variant="outline" onClick={() => void copiar()} disabled={vencio}><Copy size={14} aria-hidden /> Copiar mensaje</Button>
-                </div>
-                {vencio
-                  ? <p className="mpw-p">El código venció. <button type="button" className="mpw-boton-link" onClick={() => void generar()} disabled={generando}>Generar uno nuevo</button></p>
-                  : <p className="mpw-nota">Esperando tu mensaje… el código vence en {mmss(faltan)} y sirve una sola vez.</p>}
-              </>
-            )}
-          </div>
-        )}
-      </Modal>
+      {modal}
     </Card>
   )
 }
@@ -193,6 +221,15 @@ const CSS = `
   .mpw-principal { gap: 10px; }
   .mpw-acciones { width: 100%; }
 }
+.mpw-c { display: flex; flex-direction: column; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 16px; overflow: hidden; }
+.mpw-c-fila { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 10px 14px; text-decoration: none; color: var(--color-text); -webkit-tap-highlight-color: transparent; }
+.mpw-c-fila:active { background: var(--color-surface-alt); }
+.mpw-c-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.mpw-c-t { font-size: 15px; font-weight: 600; }
+.mpw-c-d { font-size: 13px; color: var(--color-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mpw-c-chev { color: var(--color-muted); flex-shrink: 0; }
+.mpw-c-sumar { min-height: 44px; padding: 0 14px; border: none; border-top: 1px solid var(--color-border); background: transparent; color: var(--color-primary); font: inherit; font-size: 14px; font-weight: 500; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.mpw-c-fila:focus-visible, .mpw-c-sumar:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
 .mpw-modal { display: flex; flex-direction: column; gap: 12px; }
 .mpw-p { margin: 0; font-size: 14px; line-height: 1.55; color: var(--color-body); }
 .mpw-codigo { padding: 18px 12px; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-surface-alt); text-align: center; font-family: "Geist Mono", ui-monospace, monospace; font-size: 24px; font-weight: 600; letter-spacing: 0.04em; color: var(--color-text); }

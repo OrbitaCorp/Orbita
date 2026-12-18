@@ -386,6 +386,19 @@ export default function Header({ onMenuClick }: Props) {
                     .admin-bc-mobile   { display: flex !important; }
                     .dcto-page-head    { display: none !important; }
                     .admin-solo-compu  { display: none !important; }
+                    /* Tienda en el celular (Safari/iPhone): íconos sueltos, sin cajas, para
+                       que entre el nombre de la tienda. Solo los botones de la barra (hijos
+                       directos), no los de las ventanas que abren (notificaciones). */
+                    .admin-header-app { gap: 8px !important; padding-left: 16px !important; padding-right: 8px !important; border-bottom-width: 0.5px !important; }
+                    .admin-header-app .admin-acciones { gap: 0 !important; }
+                    .admin-header-app .admin-acciones > button,
+                    .admin-header-app .admin-acciones > div > button {
+                        border-color: transparent !important; background: transparent !important;
+                        width: 40px !important; height: 40px !important; border-radius: 12px !important;
+                        -webkit-tap-highlight-color: transparent;
+                    }
+                    .admin-header-app .admin-acciones > button:active,
+                    .admin-header-app .admin-acciones > div > button:active { background: var(--color-surface-alt) !important; }
                 }
                 /* Con el botón de Orbi (44px) la barra de 320px dejaba ~38px
                    para el título de la pantalla: quedaba en "C…". Se baja el
@@ -396,7 +409,7 @@ export default function Header({ onMenuClick }: Props) {
             `}</style>
 
             <div
-                className="admin-header-bar flex items-center px-4 shrink-0"
+                className={`admin-header-bar flex items-center px-4 shrink-0${appMovil ? ' admin-header-app' : ''}`}
                 style={{
                     background: 'var(--color-bg)',
                     borderBottom: '1px solid var(--color-border)',
@@ -478,7 +491,7 @@ export default function Header({ onMenuClick }: Props) {
                 </div>
 
                 {/* Acciones */}
-                <div className="flex items-center" style={{ gap: 8, flexShrink: 0 }}>
+                <div className="admin-acciones flex items-center" style={{ gap: 8, flexShrink: 0 }}>
 
                     {cortesia?.mostrarContador && (
                         <button

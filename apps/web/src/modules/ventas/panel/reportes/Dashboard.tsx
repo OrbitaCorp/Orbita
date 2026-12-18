@@ -34,6 +34,8 @@ import {
 import { TopProductos } from './components/TopProductos'
 import { MetricasAvanzadas } from './components/MetricasAvanzadas'
 import { ManejaPorWhatsapp } from './components/ManejaPorWhatsapp'
+import { useMediaQuery } from '@/components/orbi/useMediaQuery'
+import { MEDIA_APP } from '@/layouts/components/appMovil'
 import type { Pedido } from '../pedidos/types/pedidos.types'
 
 // Misma traducción de estados que usan las pantallas de pedidos.
@@ -77,6 +79,7 @@ function fechaRelativa(iso: string): string {
 
 export default function Dashboard() {
     const router = useRouter()
+    const celular = useMediaQuery(MEDIA_APP)
     const { user } = useAuth()
     const nombreUsuario = user?.type === 'member' ? user.member.name.split(' ')[0] : ''
 
@@ -519,6 +522,7 @@ export default function Dashboard() {
             {/* ── Celular (≤768): Inicio como app. Tienda, Para atender, Tus
                 números y Últimos pedidos, con los mismos datos de arriba. ── */}
             <div className="dm">
+                {celular && <ManejaPorWhatsapp onToast={setToast} compacto />}
                 {linkTienda && (
                     <section aria-label="Tu tienda" className="dm-tienda">
                         <div className="dm-link">
@@ -737,8 +741,9 @@ export default function Dashboard() {
             )}
             </div>
 
-            {/* Manejar la tienda escribiéndole a Orbi por WhatsApp (solo si está disponible) */}
-            <ManejaPorWhatsapp onToast={setToast} />
+            {/* Manejar la tienda escribiéndole a Orbi por WhatsApp (solo si está disponible).
+                En el celular va compacta, arriba de todo (bloque .dm). */}
+            {!celular && <ManejaPorWhatsapp onToast={setToast} />}
 
             {/* 4. Ventas semana + Top */}
             <div className="dash-charts dash-solo-compu" style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.7fr) minmax(0,1fr)', gap: 16, marginBottom: 16 }}>
