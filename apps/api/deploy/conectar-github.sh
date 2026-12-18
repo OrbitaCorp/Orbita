@@ -51,8 +51,12 @@ gcloud iam service-accounts add-iam-policy-binding "$SA" --project "$P" --role r
 paso "Permisos del proyecto"
 # run.admin y no run.developer: `gcloud run deploy --allow-unauthenticated`
 # toca la política IAM del servicio (lo mismo tiene budget-guard@).
+# storage.bucketViewer: `gcloud builds submit` lista los buckets del proyecto para
+# confirmar que el de Cloud Build es propio; sin eso corta con «forbidden from
+# accessing the bucket» (primer deploy automático, 18/12/2026). Solo ve buckets,
+# no los archivos.
 for R in roles/run.admin roles/artifactregistry.writer roles/cloudbuild.builds.editor \
-         roles/serviceusage.serviceUsageConsumer roles/logging.viewer; do
+         roles/serviceusage.serviceUsageConsumer roles/logging.viewer roles/storage.bucketViewer; do
   gcloud projects add-iam-policy-binding "$P" --member "serviceAccount:$SA" --role "$R" --condition None >/dev/null \
     && echo "    $R"
 done
