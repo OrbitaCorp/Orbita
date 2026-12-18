@@ -1270,6 +1270,8 @@ export class SubscriptionsService implements OnModuleInit {
     /** El número del dueño (dígitos, con código de país): queda como WhatsApp de contacto de la tienda. */
     whatsapp: string;
     dias: number;
+    /** Turismo / Traslados (MVP): el negocio nace con ese rubro (su panel, sus plantillas y su Orbi) en vez de como tienda. */
+    rubro?: 'turismo';
   }): Promise<{ businessId: string; memberId: string; subdomain: string; vence: Date }> {
     await this.cargarPrecios();
     // Nadie conoce esta contraseña: el dueño elige la suya con el link que le llega por WhatsApp
@@ -1283,7 +1285,7 @@ export class SubscriptionsService implements OnModuleInit {
     let subdomain = business.subdomain;
     try {
       const actualizado = await this.onboardingService.updateDraft(business.id, {
-        industry: 'tienda',
+        industry: d.rubro ?? 'tienda',
         subrubros: d.subrubros,
         subdomain: d.subdominio,
         mode: d.modo,

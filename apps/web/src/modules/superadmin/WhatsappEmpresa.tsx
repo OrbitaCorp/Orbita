@@ -19,7 +19,7 @@ const etiqueta: React.CSSProperties = { display: 'block', fontSize: 12.5, color:
 const titulo: React.CSSProperties = { fontSize: 14, fontWeight: 600, color: 'var(--color-text)', margin: '0 0 10px' }
 const avisoAmarillo: React.CSSProperties = { marginTop: 10, padding: '10px 14px', borderRadius: 10, background: 'var(--color-warning-bg)', color: 'var(--chip-warning-fg)', fontSize: 12.5, lineHeight: 1.5 }
 
-type Form = { activo: boolean; usarIa: boolean; altaActiva: boolean; duenosActivo: boolean; correosAviso: string; sociosActivo: boolean; socios: WaSocio[] }
+type Form = { activo: boolean; usarIa: boolean; altaActiva: boolean; duenosActivo: boolean; correosAviso: string; sociosActivo: boolean; socios: WaSocio[]; numerosTurismo: WaSocio[] }
 
 const aForm = (b: WaBotEmpresa): Form => ({
   activo: b.activo,
@@ -29,6 +29,7 @@ const aForm = (b: WaBotEmpresa): Form => ({
   correosAviso: b.correosAviso.join(', '),
   sociosActivo: b.sociosActivo,
   socios: b.socios.map((s) => ({ ...s, numero: `+${s.numero}` })),
+  numerosTurismo: (b.numerosTurismo ?? []).map((s) => ({ ...s, numero: `+${s.numero}` })),
 })
 const fecha = (iso: string) => new Date(iso).toLocaleString('es-AR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
 const dia = (iso: string) => new Date(iso).toLocaleDateString('es-AR', { day: 'numeric', month: 'short' })
@@ -77,6 +78,7 @@ export function WhatsappEmpresa({ permitido, puedeEditarSocios }: { permitido: b
 
   const hayCambios = useMemo(() => !!bot && !!form && JSON.stringify(aForm(bot)) !== JSON.stringify(form), [bot, form])
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => (f ? { ...f, [k]: v } : f))
+  const setTurismo = (i: number, cambio: Partial<WaSocio>) => setForm((f) => (f ? { ...f, numerosTurismo: f.numerosTurismo.map((s, j) => (j === i ? { ...s, ...cambio } : s)) } : f))
   const setSocio = (i: number, cambio: Partial<WaSocio>) => setForm((f) => (f ? { ...f, socios: f.socios.map((s, j) => (j === i ? { ...s, ...cambio } : s)) } : f))
 
   async function guardar() {
@@ -93,6 +95,10 @@ export function WhatsappEmpresa({ permitido, puedeEditarSocios }: { permitido: b
         correosAviso: form.correosAviso.split(/[,\s]+/).map((x) => x.trim()).filter(Boolean),
         sociosActivo: form.sociosActivo,
         socios: form.socios.filter((s) => s.numero.trim()).map((s) => ({ nombre: s.nombre.trim(), numero: s.numero.trim() })),
+        // Una API anterior a la lista de turismo no la manda: sin ella no se guarda.
+        ...(bot?.numerosTurismo !== undefined
+          ? { numerosTurismo: form.numerosTurismo.filter((s) => s.numero.trim()).map((s) => ({ nombre: s.nombre.trim(), numero: s.numero.trim() })) }
+          : {}),
       })
       setBot(b)
       setForm(aForm(b))
@@ -196,6 +202,27 @@ export function WhatsappEmpresa({ permitido, puedeEditarSocios }: { permitido: b
                 <div role="status" style={avisoAmarillo}>Lo prendiste con otro número, así que no está contestando en el conectado. Guardá para que lo atienda.</div>
               )}
             </div>
+
+            {bot.numerosTurismo !== undefined && (
+              <div>
+                <p style={titulo}>Turismo y traslados</p>
+                <div style={{ fontSize: 12.5, color: 'var(--color-muted)', lineHeight: 1.5 }}>
+                  Cuando escribe uno de estos números, Orbi no le ofrece una tienda: le presenta la página de turismo (destinos con fotos y consulta por WhatsApp) y se la arma en la charla. No hace falta cargar a todos: a quien nombra «turismo», «traslados» o «excursiones» lo reconoce solo. Necesita «Crear tiendas por WhatsApp» prendido.
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
+                  {form.numerosTurismo.map((s, i) => (
+                    <div key={i} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                      <input aria-label={`Nombre del contacto de turismo ${i + 1}`} placeholder="Agencia o persona" value={s.nombre} onChange={(e) => setTurismo(i, { nombre: e.target.value.slice(0, 60) })} disabled={deshabilitado} style={{ ...inputStyle, flex: '1 1 140px', minWidth: 0 }} />
+                      <input aria-label={`Número de turismo ${i + 1}`} placeholder="+54 9 3757 123456" inputMode="tel" value={s.numero} onChange={(e) => setTurismo(i, { numero: e.target.value.slice(0, 30) })} disabled={deshabilitado} style={{ ...inputStyle, flex: '1 1 180px', minWidth: 0 }} />
+                      {!deshabilitado && <button type="button" onClick={() => set('numerosTurismo', form.numerosTurismo.filter((_, j) => j !== i))} className="ds-hover" style={{ ...btnGhostSm, height: 38 }}>Quitar</button>}
+                    </div>
+                  ))}
+                  {!deshabilitado && form.numerosTurismo.length < 50 && (
+                    <div><button type="button" onClick={() => set('numerosTurismo', [...form.numerosTurismo, { nombre: '', numero: '' }])} className="ds-hover" style={{ ...btnGhostSm, height: 34 }}>Agregar número</button></div>
+                  )}
+                </div>
+              </div>
+            )}
 
             <div>
               <p style={titulo}>Socios</p>

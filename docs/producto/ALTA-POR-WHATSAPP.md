@@ -363,6 +363,50 @@ existente, «borrá X», «duplicá los precios de las medias» y «cambiale la 
 
 ---
 
+## Turismo y traslados por WhatsApp (17/12/2026)
+
+El rubro **Turismo / Traslados** es un MVP que no se ofrece en público (en el alta web figura como no disponible).
+Hasta ahora se activaba a mano. Desde esta etapa, Orbi lo reconoce en el WhatsApp de la empresa y arma **la página**
+de ese rubro en la charla, sin pasar por el alta de tiendas.
+
+**Cómo sabe Orbi que alguien es de turismo.** Alcanza con una de estas tres:
+
+1. **Lo nombra.** Escribe «turismo», «traslados», «transfer», «excursiones», «tour», «agencia de viajes» o parecido
+   (`mencionaTurismo` en `alta/rubros.ts`; «agencia» o «viaje» solos no cuentan, para no confundir a una agencia de
+   autos o a quien vende valijas). Vale en la charla suelta, en el nombre del negocio y en la respuesta a «¿qué vendés?».
+2. **La IA lo reconoce** cuando contesta «¿qué vendés?» sin usar ninguna de esas palabras («llevo gente a conocer la
+   selva»): `turismo` es una clave más del clasificador de rubros, y va sola, nunca mezclada con rubros de tienda.
+3. **Su número está en la lista** de Superadmin → Marketing → WhatsApp → «Turismo y traslados»
+   (`marketing_whatsapp_bots.numeros_turismo`, misma forma que la lista de socios). Sirve para alguien con quien ya
+   se habló por otro lado: Orbi le presenta la página de turismo desde el primer mensaje, diga lo que diga. Los
+   números se cargan en el panel, nunca en el código (el repositorio es público).
+
+**Qué cambia en la charla.**
+
+- La presentación habla de «la página de tu servicio de turismo o traslados», no de una tienda. Mismos días gratis y
+  mismos precios.
+- Pasos: condiciones → nombre → link → email → términos. **No se pregunta el rubro ni «carrito o catálogo»**: el
+  negocio nace con `industry: 'turismo'` y en modo catálogo (`SHOWCASE`), que es como funciona ese rubro (el pasajero
+  consulta por WhatsApp).
+- Si entró por el alta de tiendas y recién ahí cuenta que hace traslados, Orbi le propone «Turismo / Traslados» con
+  dos botones: «Sí» (sigue como turismo) o «No, vendo productos» (le pregunta qué vende y no vuelve a proponérselo).
+- Al terminar: resumen con el link, «Cómo cargo destinos» en vez de «Cómo cargo productos», y el mismo link para
+  elegir la contraseña. El número queda vinculado, así que después maneja su página por WhatsApp con la guía de
+  turismo del Orbi del dueño (diseños, Sobre nosotros, choferes, fotos de destinos).
+- Fuera del alta, la charla sigue en ese contexto: el menú ofrece «Crear mi página» y hablar con una persona (sin la
+  demo de ropa), y la IA contesta sabiendo que arma una página de destinos (`SABE_DE_TURISMO` en `alta/textos.ts`).
+- A quien dijo que vende productos, o ya creó una tienda con ese número, no se le vuelve a ofrecer turismo.
+
+**Qué no hace.** Orbi no le escribe primero a nadie: la lista solo cambia cómo contesta cuando esa persona escribe.
+Escribirle primero necesita una plantilla aprobada por Meta (como las de captación), que para turismo no existe.
+Necesita «Crear tiendas por WhatsApp» prendido; con eso apagado, nada de esto corre.
+
+Dónde está: `alta/rubros.ts` (palabras y clasificador), `alta/textos.ts` (textos de turismo),
+`alta/alta-whatsapp.service.ts` (`empezar(…, { turismo })`, `despuesDelLink`, `turismoDe`),
+`whatsapp-ventas.service.ts` (`turismoDelChat`), `SubscriptionsService.crearNegocioDePrueba({ rubro: 'turismo' })`,
+migración `20261217200000_marketing_whatsapp_numeros_turismo`. Tests: «turismo y traslados» en
+`test/unit/alta-whatsapp.unit-spec.ts` y `test/unit/whatsapp-ventas.unit-spec.ts`.
+
 ## Decisiones a tomar antes de empezar
 
 | # | Pregunta | Recomendación |

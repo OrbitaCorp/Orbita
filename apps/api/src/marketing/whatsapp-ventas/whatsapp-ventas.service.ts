@@ -25,7 +25,8 @@ import {
   DESPEDIDA_NO, DESPEDIDA_PENSARLO, DESPEDIDA_PENSARLO_SIN_IG, INSTAGRAM, aLaWeb, esExplicativa, quiereProbar, RESPUESTA_A_LA_BAJA, bloquesDeRespuesta, esElUltimoBloque, esOfertaDeTienda, esUnNo, loVaAPensar, preguntaElPrecio,
 } from '../captacion/mensajes';
 import { BOTON_NO_PAGAR, BOTON_PAGAR, esBotonDePago } from './alta/pago';
-import { fechaCorta } from './alta/textos';
+import { SABE_DE_TURISMO, fechaCorta } from './alta/textos';
+import { mencionaTurismo } from './alta/rubros';
 import {
   NOMBRE_AVISO_TIENDA_POR_WHATSAPP, NOMBRE_PRUEBA_VENCIDA, mensajeAvisoTiendaPorWhatsapp, mensajePruebaVencida, numeroWhatsApp,
   plantillaAvisoTiendaPorWhatsapp, plantillaPruebaVencida,
@@ -346,6 +347,7 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
       correosAviso: cfg?.correosAviso ?? [],
       sociosActivo: cfg?.sociosActivo ?? false,
       socios,
+      numerosTurismo: sociosDe(cfg?.numerosTurismo),
       // Prendido con otro número: no contesta en el conectado hasta volver a guardarlo.
       prendidoConOtroNumero: !!cfg && (cfg.activo || cfg.sociosActivo || cfg.duenosActivo) && conectado && cfg.numero !== conexion.phoneNumberId,
       resumen: { charlasEsperandoAlEquipo: charlas.filter((c) => c.botEstado === 'DERIVADO').length, respuestasUltimos7Dias: respuestas },
@@ -387,6 +389,8 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
       correosAviso: limpiar(dto.correosAviso).map((c) => c.toLowerCase()),
       sociosActivo: dto.sociosActivo,
       socios,
+      // Opcional: quien no manda la lista (una pantalla vieja abierta) no la borra.
+      ...(dto.numerosTurismo !== undefined ? { numerosTurismo: sociosDe(dto.numerosTurismo) } : {}),
       // Prenderlo (o guardarlo prendido) lo deja atendiendo el número conectado en este momento.
       ...(dto.activo || dto.sociosActivo || dto.duenosActivo ? { numero } : {}),
     };
@@ -775,27 +779,60 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     const canal = alta ? this.canalDeAlta(cfg) : null;
     if (alta && canal && (await alta.atender(m, canal))) return;
     if (captada && (await this.atenderCaptada(m, captada === 'primera', ultimo, alta, canal))) return;
-    const menu = alta ? [OPCION.EMPEZAR, ...MENU] : MENU;
-    const titulos: Titulos | undefined = alta ? { [OPCION.EMPEZAR]: 'Crear mi tienda' } : undefined;
+
+    // Turismo / Traslados (MVP): quien trabaja en eso no arma una tienda sino la página de su rubro. La primera vez que
+    // se sabe (lo nombra, o su número vino marcado desde el super panel) Orbi le presenta eso y arranca el alta de
+    // turismo; después, la charla sigue en ese contexto: el menú de tiendas no va y la IA habla de su página.
+    const turismo = alta && canal ? await this.turismoDelChat(m, cfg, alta) : { es: false, presentar: false, armar: false };
+    if (turismo.presentar && alta && canal) return alta.empezar(m, canal, { turismo: true });
+    const menu = turismo.es ? [OPCION.EMPEZAR, OPCION.PERSONA] : alta ? [OPCION.EMPEZAR, ...MENU] : MENU;
+    const titulos: Titulos | undefined = alta ? { [OPCION.EMPEZAR]: turismo.es ? 'Crear mi página' : 'Crear mi tienda' } : undefined;
 
     const opcion = opcionDe(m) ?? (await this.aceptoLaDemo(m));
-    if (opcion === OPCION.EMPEZAR && alta && canal) return alta.empezar(m, canal);
+    if (opcion === OPCION.EMPEZAR && alta && canal) return alta.empezar(m, canal, { turismo: turismo.es });
     if (opcion) return this.responderOpcion(m, cfg, opcion, titulos);
     // Fotos, audios y archivos no los lee: los ve el equipo en la app del celular.
     if (!m.esTexto || !m.texto) return;
-    if (alta && canal && esPedidoDeAlta(m.texto)) return alta.empezar(m, canal);
+    if (alta && canal && esPedidoDeAlta(m.texto)) return alta.empezar(m, canal, { turismo: turismo.es });
+    // La bienvenida y el "cómo funciona" hablan de tiendas: a alguien de turismo que todavía no armó su página se le
+    // vuelve a presentar eso (a quien ya la tiene no se le insiste).
+    if (turismo.armar && alta && canal && (esSaludo(m.texto) || esPedidoDeInfo(m.texto))) return alta.empezar(m, canal, { turismo: true });
     if (esSaludo(m.texto)) return this.enviarBloques(m, [SALUDO, BIENVENIDA], menu, { titulos });
     if (esPedidoDeInfo(m.texto)) return this.responderOpcion(m, cfg, OPCION.COMO, titulos);
 
     if (cfg.usarIa && (await this.quedaIa(m.businessId, m.conversationId))) {
       await this.mostrarEscribiendo(m);
-      const respuesta = await this.preguntarIa(m, alta ? { dias: alta.diasDePrueba } : undefined);
+      const respuesta = await this.preguntarIa(m, alta ? { dias: alta.diasDePrueba } : undefined, turismo.es);
       const derivacion = respuesta ? derivacionDe(respuesta) : null;
       if (derivacion) return this.derivar(m, cfg, MOTIVO_AL_DERIVAR[derivacion], textosAlDerivar(derivacion, (await this.ultimoDelNegocio(m))?.createdAt));
+      if (!respuesta && turismo.armar && alta && canal) return alta.empezar(m, canal, { turismo: true });
       if (!respuesta) return this.enviarBloques(m, [BIENVENIDA], menu, { primeroYa: true, titulos });
       return this.enviarBloques(m, partirEnBloques(respuesta), menu, { primeroYa: true, titulos });
     }
+    if (turismo.armar && alta && canal) return alta.empezar(m, canal, { turismo: true });
     return this.enviarBloques(m, [BIENVENIDA], menu, { titulos });
+  }
+
+  /**
+   * ¿Esta charla es con alguien de turismo? `es`: sí, la charla va en ese contexto. `presentar`: es la primera vez que se
+   * sabe, así que toca presentarle la página de turismo. `armar`: todavía no la creó, así que un saludo vuelve al alta. Lo es si ya quedó así en un alta anterior, si en este mensaje
+   * nombra turismo o traslados, o si su número está en la lista del super panel. Quien dijo que no lo es (o ya creó una
+   * tienda con este número) no vuelve a entrar por una palabra suelta.
+   */
+  private async turismoDelChat(m: MensajeEntrante, cfg: MarketingWhatsappBot, alta: AltaWhatsappService): Promise<{ es: boolean; presentar: boolean; armar: boolean }> {
+    const no = { es: false, presentar: false, armar: false };
+    try {
+      const previo = await alta.turismoDe(m);
+      if (previo.es) return { es: true, presentar: false, armar: !previo.creada };
+      if (previo.descartado) return no;
+      const marcado = sociosDe(cfg.numerosTurismo).some((n) => mismoNumero(n.numero, m.waId));
+      const loNombra = m.esTexto && !m.opcionId && mencionaTurismo(m.texto);
+      return marcado || loNombra ? { es: true, presentar: true, armar: true } : no;
+    } catch (e) {
+      // Ante la duda, la charla sigue como siempre: no saber el rubro no puede dejar a alguien sin respuesta.
+      this.logger.warn(`No se pudo ver si ${m.conversationId} es de turismo: ${describeError(e)}`);
+      return no;
+    }
   }
 
   /**
@@ -1184,7 +1221,7 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
   }
 
   /** La respuesta de la IA (o la marca para pasarlo al equipo: ver derivacionDe), o null si falló o no dijo nada. */
-  private async preguntarIa(m: MensajeEntrante, altaPorChat?: { dias: number }): Promise<string | null> {
+  private async preguntarIa(m: MensajeEntrante, altaPorChat?: { dias: number }, turismo = false): Promise<string | null> {
     const previos = await this.prisma.message.findMany({
       where: { conversationId: m.conversationId, conversation: { businessId: m.businessId }, channel: 'WHATSAPP' },
       orderBy: { createdAt: 'desc' },
@@ -1197,7 +1234,8 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     const corte = AbortSignal.timeout(ESPERA_IA_MS);
     let texto = '';
     try {
-      const sistema = promptDeVentas(this.enlaces(), await this.precios(), 'WhatsApp', altaPorChat);
+      const ventas = promptDeVentas(this.enlaces(), await this.precios(), 'WhatsApp', altaPorChat);
+      const sistema = turismo ? `${ventas}\n\nIMPORTANTE, sobre la persona que te escribe: ${SABE_DE_TURISMO}` : ventas;
       for await (const ev of this.llm.streamChat({ messages: [{ role: 'system', content: sistema }, ...historial], signal: corte })) {
         if (ev.type === 'text') texto += ev.chunk;
       }

@@ -2121,6 +2121,9 @@ model MarketingWhatsappBot {
   altaActiva   Boolean  @default(false) @map("alta_activa")
   // Los dueños manejan su tienda escribiéndole a este número (whatsapp/whatsapp-dueno-*): apagado hasta prenderlo.
   duenosActivo Boolean  @default(false) @map("duenos_activo")
+  // [{ nombre, numero }] como socios: gente de turismo o traslados que todavía no creó su página. Cuando escriben, el
+  // alta arranca en ese rubro desde el primer mensaje (el rubro Turismo es un MVP que no se ofrece en público).
+  numerosTurismo Json   @default("[]") @map("numeros_turismo")
   // Captación de tiendas (marketing/captacion): envíos diarios a quienes dieron permiso. Apagada hasta prenderla.
   captacionActiva Boolean   @default(false) @map("captacion_activa")
   captacionPorDia Int       @default(10) @map("captacion_por_dia")

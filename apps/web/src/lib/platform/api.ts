@@ -247,6 +247,8 @@ export type WaBotEmpresa = {
   correosAviso: string[]
   sociosActivo: boolean
   socios: WaSocio[]
+  /** Números que Orbi atiende como turismo / traslados desde el primer mensaje. Una API anterior no lo manda. */
+  numerosTurismo?: WaSocio[]
   prendidoConOtroNumero: boolean
   resumen: { charlasEsperandoAlEquipo: number; respuestasUltimos7Dias: number }
   charlasDelEquipo: WaCharlaDelEquipo[]
@@ -262,7 +264,7 @@ export type WaAltaResumen = {
   ultimos30Dias: { empezadas: number; creadas: number; canceladas: number; enCurso: number }
   tiendas: { nombre: string; url: string | null; telefono: string; creadaAt: string | null; pago: boolean; venceAt: string | null; estado: string | null }[]
 }
-export type WaBotEmpresaInput = Pick<WaBotEmpresa, 'activo' | 'usarIa' | 'correosAviso' | 'sociosActivo' | 'socios' | 'altaActiva' | 'duenosActivo'>
+export type WaBotEmpresaInput = Pick<WaBotEmpresa, 'activo' | 'usarIa' | 'correosAviso' | 'sociosActivo' | 'socios' | 'altaActiva' | 'duenosActivo' | 'numerosTurismo'>
 export type IgMensaje = { id: string; sender: 'CUSTOMER' | 'STORE'; text: string; channel: string; createdAt: string }
 export type TiktokEstado = {
   configurado: boolean

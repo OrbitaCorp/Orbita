@@ -31,10 +31,12 @@ function precioDespues(p: PreciosDeAlta): string {
 }
 
 /** Paso 1: qué se hace y cuánto sale. Desde el primer mensaje (pedido del usuario, 08/12). */
-export function condiciones(dias: number, p: PreciosDeAlta): string[] {
+export function condiciones(dias: number, p: PreciosDeAlta, turismo = false): string[] {
   const despues = `Después, el plan sale ${precioDespues(p)}.`;
   return [
-    'Te armo tu tienda online acá mismo, en un par de minutos.',
+    turismo
+      ? 'Te armo la página de tu servicio de turismo o traslados acá mismo, en un par de minutos: tus destinos con fotos y un botón para que te consulten por WhatsApp.'
+      : 'Te armo tu tienda online acá mismo, en un par de minutos.',
     `Los primeros ${dias} días son gratis y sin tarjeta, con todo incluido. ${despues} Sin permanencia: si no te sirve, no pagás nada.`,
     '¿Arrancamos?',
   ];
@@ -44,7 +46,7 @@ export const PIDE_NOMBRE = '¡Buenísimo! ¿Cómo se llama tu negocio?';
 export const NOMBRE_INVALIDO = 'Contame el nombre del negocio, de 2 a 60 letras. Por ejemplo: Ropa Lucía.';
 export const NOMBRE_NO_PERMITIDO = 'Ese nombre no lo puedo usar. ¿Probamos con otro?';
 
-export const ofreceLink = (url: string) => `Tu tienda va a estar en ${url}. ¿Te gusta así?`;
+export const ofreceLink = (url: string, turismo = false) => `Tu ${turismo ? 'página' : 'tienda'} va a estar en ${url}. ¿Te gusta así?`;
 export const PIDE_LINK =
   '¿Qué link querés? Escribí solo la primera parte, sin espacios. Por ejemplo: ropalucia (queda ropalucia.orbita.site).';
 export const linkNoDisponible = (motivo?: string) =>
@@ -68,6 +70,77 @@ export const terminos = (sitio: string) =>
   `Último paso: para crearla tenés que aceptar los Términos (${sitio}/terminos) y la Política de privacidad (${sitio}/privacidad).`;
 
 export const CREANDO = 'Perfecto, estoy creando tu tienda...';
+
+// ── Turismo / Traslados ────────────────────────────────────────────────────
+// Lo que cambia cuando quien escribe tiene una agencia, hace traslados o excursiones (ver RUBRO_TURISMO en rubros.ts):
+// no es una tienda con productos y carrito, es una página con sus destinos, y le consultan por WhatsApp.
+
+/**
+ * Lo que la IA tiene que saber cuando habla con alguien de turismo (se suma al prompt de ventas, que habla de tiendas).
+ * Solo nombra lo que la página de turismo tiene de verdad (apps/web/src/modules/turismo).
+ */
+export const SABE_DE_TURISMO =
+  'Esta persona trabaja en turismo: tiene una agencia, hace traslados o excursiones. Para ese rubro Órbita no arma una tienda con carrito: ' +
+  'arma una página con sus destinos y traslados (fotos, qué incluye y la tarifa, o "a consultar"), un botón para que le consulten por WhatsApp, ' +
+  'opiniones de pasajeros, una sección Sobre nosotros, una sección opcional de Choferes y 5 diseños para elegir. ' +
+  'Los días gratis y los precios son los mismos. Hablale de "tu página" y "tus destinos", nunca de productos, stock, carrito ni pedidos. ' +
+  'No le ofrezcas la tienda de ejemplo: es de ropa. Si quiere arrancar, que escriba "crear mi página".';
+
+export const PIDE_NOMBRE_TURISMO = '¡Buenísimo! ¿Cómo se llama tu agencia o tu servicio?';
+export const NOMBRE_INVALIDO_TURISMO = 'Contame el nombre, de 2 a 60 letras. Por ejemplo: Traslados Iguazú.';
+export const PIDE_LINK_TURISMO =
+  '¿Qué link querés? Escribí solo la primera parte, sin espacios. Por ejemplo: trasladosiguazu (queda trasladosiguazu.orbita.site).';
+export const CREANDO_TURISMO = 'Perfecto, estoy creando tu página...';
+export const DUDAS_TURISMO = 'Dale, preguntame lo que quieras. Cuando quieras arrancar, escribí "crear mi página".';
+export const CANCELADA_TURISMO = 'Listo, lo dejamos acá. Cuando quieras retomarlo, escribí "crear mi página".';
+export const SIN_TERMINOS_TURISMO = 'Sin problema. Si después querés crearla, escribí "crear mi página" y seguimos.';
+export const RECORDATORIO_TURISMO = 'Hola, ¿seguimos con tu página? Quedó a mitad de camino. Si preferís dejarlo, escribí "cancelar".';
+
+/** Cierre del alta de turismo, mensaje 1 de 3. */
+export function resumenDeTurismo(t: { nombre: string; url: string; rubro: string; email: string; vence: Date; precios: PreciosDeAlta }): string {
+  return [
+    `¡Listo! *${t.nombre}* ya está online: ${t.url}`,
+    '',
+    'Te dejo el resumen:',
+    `- Rubro: ${t.rubro}`,
+    '- Tus destinos y traslados se muestran con fotos y tarifa (o "a consultar"), y te consultan por WhatsApp a este número.',
+    `- Email de la cuenta: ${t.email}`,
+    `- Gratis hasta el ${fechaCorta(t.vence)}, sin tarjeta. Después, ${precioDespues(t.precios)}. Antes de que venza te avisamos por email con el link para activarlo.`,
+  ].join('\n');
+}
+
+/** Cierre del alta de turismo, mensaje 3 de 3 (lleva el botón "Cómo cargo destinos"). */
+export function primerosPasosTurismo(porWhatsapp = false): string {
+  const pasos = porWhatsapp
+    ? [
+        'Cargá tus destinos y traslados desde este chat: mandame varias fotos juntas (hasta 10) y armo cada uno. Después me decís la tarifa o si van "a consultar".',
+        'Contame quién sos y mandame una foto tuya o de tu vehículo: con eso armo la sección Sobre nosotros.',
+        'Elegí el diseño: hay 5 plantillas de turismo. Pedímelas por acá y te paso los links para verlas.',
+        'Confirmá tu email en Mi perfil (te llega un código): ahí te avisamos antes de que termine la prueba.',
+      ]
+    : [
+        'Cargá tus destinos y traslados en tu panel, en Destinos: fotos, qué incluye y la tarifa (o "a consultar").',
+        'Completá Sobre nosotros y elegí una de las 5 plantillas de turismo en Mi Página.',
+        'Confirmá tu email en Mi perfil (te llega un código): ahí te avisamos antes de que termine la prueba.',
+      ];
+  return [
+    '*Primeros pasos*',
+    ...pasos.map((p, i) => `${i + 1}. ${p}`),
+    '',
+    'Compartí el link en tu Instagram y en tu estado de WhatsApp. Cualquier duda, escribime por acá.',
+  ].join('\n');
+}
+
+export const COMO_CARGO_DESTINOS = [
+  'Entrá a tu panel, andá a Destinos y cargá cada uno con sus fotos, qué incluye y la tarifa (o "a consultar por WhatsApp").',
+  'Las zonas (por ejemplo Argentina, Brasil, Aeropuertos, Excursiones) las armás en Destinos → Zonas / Categorías.',
+];
+
+/** "Cómo cargo destinos" cuando el dueño puede manejar su página desde este mismo chat. */
+export const COMO_CARGO_DESTINOS_POR_WHATSAPP = [
+  'Mandame acá mismo varias fotos juntas de los lugares a los que llevás gente (hasta 10 por envío), sin texto. Reconozco cada lugar, le armo la descripción y la zona, y te pregunto una sola vez si van con tarifa o "a consultar".',
+  'Si preferís de a uno: una foto con el nombre, la zona, qué incluye y la tarifa. Por ejemplo: "Cataratas lado argentino, día completo, a consultar".',
+];
 
 /** Cierre del alta, mensaje 1 de 3: qué quedó creado (pedido del usuario: "un breve resumen"). */
 export function resumenDeLaTienda(t: {

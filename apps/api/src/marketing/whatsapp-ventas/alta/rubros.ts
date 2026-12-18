@@ -11,16 +11,41 @@ export interface Rubro {
 }
 
 export const RUBROS: readonly Rubro[] = TIENDA_SUBRUBROS.map((r) => ({ key: r.key, label: r.label, descripcion: r.descripcion }));
-const CLAVES = new Set(RUBROS.map((r) => r.key));
+
+// Turismo / Traslados no es un rubro de tienda: es otro tipo de negocio (Business.industry = 'turismo'), con su panel,
+// sus plantillas y su Orbi. Es un MVP que no se ofrece en público: no aparece en la lista de rubros ni en el alta de la
+// web. En el alta por WhatsApp se llega solo si la persona lo nombra (mencionaTurismo), si la IA lo reconoce en lo que
+// cuenta, o si su número ya vino marcado desde el super panel.
+export const RUBRO_TURISMO = 'turismo';
+const NOMBRE_TURISMO = 'Turismo / Traslados';
+
+const CLAVES = new Set([...RUBROS.map((r) => r.key), RUBRO_TURISMO]);
 
 /** Los 9 que se ofrecen en la lista, más "Otro" (= De todo un poco). */
 export const RUBROS_COMUNES = ['indumentaria', 'calzado', 'cosmetica', 'alimentos', 'hogar', 'jugueteria', 'electronica', 'celulares', 'petshop'];
 export const RUBRO_OTRO = 'detodo';
 
-export const nombreDeRubro = (key: string) => RUBROS.find((r) => r.key === key)?.label ?? key;
+export const nombreDeRubro = (key: string) => (key === RUBRO_TURISMO ? NOMBRE_TURISMO : RUBROS.find((r) => r.key === key)?.label ?? key);
 
 export function normalizar(texto: string): string {
   return texto.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+}
+
+// Cómo dice la gente que trabaja en turismo. Van sin acentos y se buscan al principio de una palabra ("traslado" también
+// es "traslados"; "turistic", "turístico" y "turística"). "Agencia" sola no está: también hay agencias de autos, de
+// marketing o de quiniela. "Viaje" solo tampoco: lo dice quien vende valijas.
+const PALABRAS_TURISMO = [
+  'turismo', 'turistic', 'traslado', 'transfer', 'excursion', 'tour', 'agencia de viaje', 'empresa de viaje', 'agencia receptiva',
+  'paseos guiados', 'guia de cataratas', 'pasajeros',
+];
+
+const palabrasDe = (texto: string) => ` ${normalizar(texto).replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim()} `;
+
+/** ¿Lo que escribió habla de turismo o traslados? Sin IA: por palabras. */
+export function mencionaTurismo(texto: string | null | undefined): boolean {
+  if (!texto) return false;
+  const t = palabrasDe(texto);
+  return PALABRAS_TURISMO.some((p) => t.includes(` ${p}`));
 }
 
 // Palabras que la gente usa y no están en el nombre del rubro.
@@ -55,6 +80,8 @@ const SINONIMOS: Record<string, string[]> = {
 
 /** Respaldo sin IA: los rubros cuyo nombre o sinónimos aparecen en el texto (hasta 3). */
 export function rubrosPorPalabras(texto: string): string[] {
+  // Turismo va solo: no se mezcla con rubros de tienda (es otro tipo de negocio).
+  if (mencionaTurismo(texto)) return [RUBRO_TURISMO];
   const t = ` ${normalizar(texto).replace(/[^a-z0-9 ]/g, ' ')} `;
   const encontrados: string[] = [];
   for (const r of RUBROS) {
@@ -71,9 +98,11 @@ export function promptDeRubros(): string {
   return [
     'Clasificás un negocio argentino en los rubros de una tienda online. Te paso lo que la persona dijo que vende.',
     'Elegí de 1 a 3 rubros de esta lista (los más importantes primero). Si no encaja en ninguno, usá "detodo".',
+    `Si no vende productos sino que ofrece traslados, transfers, excursiones, paseos o paquetes, o es una agencia o un guía de turismo, respondé solo ["${RUBRO_TURISMO}"], sin ningún otro rubro.`,
     'Respondé SOLO con JSON, sin texto alrededor: {"rubros":["clave"]}',
     '',
     ...RUBROS.map((r) => `- ${r.key}: ${r.label} (${r.descripcion})`),
+    `- ${RUBRO_TURISMO}: ${NOMBRE_TURISMO} (traslados, excursiones y agencias de turismo; no es una tienda de productos)`,
   ].join('\n');
 }
 
@@ -84,7 +113,8 @@ export function rubrosDeRespuesta(respuesta: string): string[] {
   try {
     const valor = (JSON.parse(json) as { rubros?: unknown }).rubros;
     if (!Array.isArray(valor)) return [];
-    return [...new Set(valor.filter((x): x is string => typeof x === 'string' && CLAVES.has(x)))].slice(0, 3);
+    const claves = [...new Set(valor.filter((x): x is string => typeof x === 'string' && CLAVES.has(x)))];
+    return claves.includes(RUBRO_TURISMO) ? [RUBRO_TURISMO] : claves.slice(0, 3);
   } catch {
     return [];
   }

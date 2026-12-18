@@ -2,6 +2,7 @@ import { MENU, OPCION, OPCIONES, TITULO_OPCION, enlacesDe, promptDeVentas, respu
 import { MOTIVO_ESCRIBIO_EL_EQUIPO } from '../../src/marketing/instagram-ventas/instagram-ventas.service';
 import { DatosInternos, HERRAMIENTAS_DE_SOCIOS, promptDeSocios } from '../../src/marketing/whatsapp-ventas/datos-internos';
 import { WhatsappVentasService, interactivoDe, mismoNumero, partirParaWhatsapp, sociosDe } from '../../src/marketing/whatsapp-ventas/whatsapp-ventas.service';
+import { SABE_DE_TURISMO } from '../../src/marketing/whatsapp-ventas/alta/textos';
 
 const NEGOCIO = 'neg-1';
 const NUMERO = 'PN-EMPRESA';
@@ -611,5 +612,109 @@ describe('derivarDuenoAHumano: pausa a Orbi y avisa por mail a contacto@orbita-c
       'WhatsApp: Destino Iguazú pidió consulta humana',
       expect.stringContaining('Quiero hablar con una persona'),
     );
+  });
+});
+
+// Turismo / Traslados: quien trabaja en eso no arma una tienda. El bot lo sabe por lo que escribe, por la lista de
+// números del super panel o por lo que dejó su alta anterior, y desde ahí la charla va en ese contexto.
+describe('Orbi en el WhatsApp de la empresa: turismo y traslados', () => {
+  const TURISTA = '5493757602000';
+  const conAlta = (o: { cfg?: Record<string, unknown>; previo?: { es: boolean; descartado: boolean; creada?: boolean }; textos?: string[] } = {}) => {
+    const a = armar({ cfg: { altaActiva: true, ...o.cfg }, textos: o.textos });
+    const alta = {
+      atender: jest.fn().mockResolvedValue(false),
+      empezar: jest.fn().mockResolvedValue(undefined),
+      turismoDe: jest.fn().mockResolvedValue(o.previo ?? { es: false, descartado: false }),
+      diasDePrueba: 25,
+    };
+    (a.svc as unknown as { alta: unknown }).alta = alta;
+    return { ...a, alta };
+  };
+  const conTurismo = (llamada: unknown[]) => (llamada[2] as { turismo?: boolean } | undefined)?.turismo === true;
+
+  it('si nombra turismo o traslados, le presenta la página de su rubro en vez de la bienvenida de tiendas', async () => {
+    const t = conAlta();
+    await t.svc.atender([mensaje({ texto: 'Hola, tengo una empresa de traslados en Iguazú' })]);
+    expect(t.alta.empezar).toHaveBeenCalledTimes(1);
+    expect(conTurismo(t.alta.empezar.mock.calls[0])).toBe(true);
+    expect(t.llm.streamChat).not.toHaveBeenCalled();
+    expect(t.whatsapp.enviarTexto).not.toHaveBeenCalled();
+  });
+
+  it('un número cargado en la lista de turismo recibe esa presentación desde el primer mensaje, diga lo que diga', async () => {
+    const t = conAlta({ cfg: { numerosTurismo: [{ nombre: 'Agencia', numero: '3757 602000' }] } });
+    await t.svc.atender([mensaje({ waId: TURISTA, texto: 'Hola, buenas' })]);
+    expect(conTurismo(t.alta.empezar.mock.calls[0])).toBe(true);
+
+    // El resto de los números sigue como siempre: saludo, bienvenida y menú de tiendas.
+    const otro = conAlta({ cfg: { numerosTurismo: [{ nombre: 'Agencia', numero: '3757 602000' }] } });
+    await otro.svc.atender([mensaje({ texto: 'Hola, buenas' })]);
+    expect(otro.alta.empezar).not.toHaveBeenCalled();
+    expect(JSON.stringify(otro.whatsapp.enviarInteractivo.mock.calls[0][3])).toContain('Crear mi tienda');
+  });
+
+  it('una vez que se sabe, la IA contesta en contexto de turismo y el menú ofrece crear la página', async () => {
+    const t = conAlta({ previo: { es: true, descartado: false }, textos: ['Sí, podés cargar cada excursión con sus fotos.'] });
+    await t.svc.atender([mensaje({ texto: '¿puedo cargar excursiones con fotos?' })]);
+    expect(t.alta.empezar).not.toHaveBeenCalled();
+    const sistema = (t.llm.streamChat.mock.calls[0] as unknown as [{ messages: { role: string; content: string }[] }])[0].messages[0].content;
+    expect(sistema).toContain(SABE_DE_TURISMO);
+    const menu = JSON.stringify(t.whatsapp.enviarInteractivo.mock.calls[0][3]);
+    expect(menu).toContain('Crear mi página');
+    expect(menu).not.toContain('Crear mi tienda');
+    expect(menu).not.toContain(OPCION.DEMO);
+
+    // Sin turismo, el prompt no lo menciona.
+    const tienda = conAlta();
+    await tienda.svc.atender([mensaje({ texto: '¿sirve para ferreterías?' })]);
+    const comun = (tienda.llm.streamChat.mock.calls[0] as unknown as [{ messages: { content: string }[] }])[0].messages[0].content;
+    expect(comun).not.toContain(SABE_DE_TURISMO);
+  });
+
+  it('en ese contexto, un saludo o "crear mi página" vuelven al alta de turismo (no a la bienvenida de tiendas)', async () => {
+    for (const texto of ['Hola!', 'quiero crear mi página']) {
+      const t = conAlta({ previo: { es: true, descartado: false } });
+      await t.svc.atender([mensaje({ texto })]);
+      expect(conTurismo(t.alta.empezar.mock.calls[0])).toBe(true);
+      expect(t.whatsapp.enviarTexto).not.toHaveBeenCalled();
+    }
+  });
+
+  it('quien ya creó su página de turismo no vuelve al alta con un saludo: recibe el menú, con la IA en su contexto', async () => {
+    const t = conAlta({ previo: { es: true, descartado: false, creada: true } });
+    await t.svc.atender([mensaje({ texto: 'Hola!' })]);
+    expect(t.alta.empezar).not.toHaveBeenCalled();
+    expect(JSON.stringify(t.whatsapp.enviarInteractivo.mock.calls[0][3])).toContain('Crear mi página');
+  });
+
+  it('a quien dijo que vende productos (o ya tiene su tienda) no se le vuelve a ofrecer, aunque nombre turismo o esté en la lista', async () => {
+    const t = conAlta({ previo: { es: false, descartado: true }, cfg: { numerosTurismo: [{ nombre: 'Agencia', numero: TURISTA }] } });
+    await t.svc.atender([mensaje({ waId: TURISTA, texto: 'vendo souvenirs para el turismo' })]);
+    expect(t.alta.empezar).not.toHaveBeenCalled();
+    expect(t.llm.streamChat).toHaveBeenCalledTimes(1);
+  });
+
+  it('con el alta por chat apagada no cambia nada, y si no se puede consultar el alta la charla sigue como siempre', async () => {
+    const apagada = conAlta({ cfg: { altaActiva: false } });
+    await apagada.svc.atender([mensaje({ texto: 'hago traslados' })]);
+    expect(apagada.alta.empezar).not.toHaveBeenCalled();
+    expect(apagada.alta.turismoDe).not.toHaveBeenCalled();
+
+    const rota = conAlta();
+    rota.alta.turismoDe.mockRejectedValue(new Error('base caída'));
+    await rota.svc.atender([mensaje({ texto: 'Hola!' })]);
+    expect(rota.alta.empezar).not.toHaveBeenCalled();
+    expect(rota.whatsapp.enviarInteractivo).toHaveBeenCalledTimes(1);
+  });
+
+  it('la lista de números de turismo se guarda con solo dígitos y se devuelve en el estado', async () => {
+    const { svc, prisma } = armar({ cfg: { numerosTurismo: [{ nombre: 'Agencia', numero: TURISTA }] } });
+    expect((await svc.estado())?.numerosTurismo).toEqual([{ nombre: 'Agencia', numero: TURISTA }]);
+    const base = { activo: true, usarIa: true, correosAviso: [], sociosActivo: true, socios: [{ nombre: 'Ale', numero: SOCIO }] };
+    await svc.guardar('admin-1', { ...base, numerosTurismo: [{ nombre: 'Traslados Sol', numero: '+54 9 3757 60-2000' }, { nombre: 'Mal', numero: 'abc' }] });
+    expect(prisma.marketingWhatsappBot.upsert.mock.calls[0][0].update.numerosTurismo).toEqual([{ nombre: 'Traslados Sol', numero: TURISTA }]);
+    // Si la pantalla no la manda, no se pisa.
+    await svc.guardar('admin-1', base);
+    expect(prisma.marketingWhatsappBot.upsert.mock.calls[1][0].update).not.toHaveProperty('numerosTurismo');
   });
 });
