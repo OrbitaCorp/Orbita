@@ -45,6 +45,8 @@ import {
 import { SupportService } from '../support/support.service';
 import { MENSAJE_CUPO_AGOTADO, MENSAJE_FALLA_TECNICA, MENSAJE_SIN_ENTENDER } from './whatsapp-dueno-prompt';
 import { turnoDelDueno, type ResultadoDelTurno } from './whatsapp-dueno-turno';
+import { esPedidoDelLink, mensajeDelLink } from './whatsapp-dueno-link';
+import { SELECT_DIRECCION_DE_LA_TIENDA, linksDeLaTienda } from '../common/utils/links-de-la-tienda';
 
 // Orbi cuando le escribe el DUEÑO (un número vinculado, ver whatsapp-duenos.ts) para manejar su tienda. Es otra conversación que
 // la de los clientes: no se guarda en la bandeja de Mensajes ni la atiende el Orbi de atención al público. Le puede escribir al
@@ -341,6 +343,11 @@ export class WhatsappAsistenteDelDuenoService {
         return;
       }
     }
+    // "Pasame el link del catálogo / de mi tienda": la dirección real, sin IA (y sin tocar un producto a medio armar).
+    if (!conFotos && !ultimo.opcionId && esPedidoDelLink(textoJunto)) {
+      await this.enviarLink(c);
+      return;
+    }
     // Una lista escrita (bloc de notas, un mensaje largo): con un producto a medio armar, solo si es claramente una lista.
     const borradorEnCurso = borradorVigente(actual.borrador);
     if (!conFotos && pareceListaDeProductos(textoJunto, { estricto: !!borradorEnCurso && tieneContenido(borradorEnCurso) })) {
@@ -565,6 +572,24 @@ export class WhatsappAsistenteDelDuenoService {
   private async anotarLectura(businessId: string, usos: LlmUsage[], latencyMs: number): Promise<void> {
     if (usos.length === 0) return;
     await this.registrarTurno(businessId, { status: 'ok', latencyMs, ...metricasDeUsos(usos, 'leer_productos') });
+  }
+
+  /** El link del catálogo (y de la portada) de la tienda: su dominio propio activo o su subdominio. */
+  private async enviarLink(c: Charla): Promise<void> {
+    const negocio = await this.prisma.business.findFirst({
+      where: { id: c.businessId },
+      select: { industry: true, isActive: true, isPaused: true, ...SELECT_DIRECCION_DE_LA_TIENDA },
+    });
+    if (!negocio?.subdomain) {
+      await this.contestar(c, 'No encontré la dirección de tu tienda. Probá de nuevo en un rato.');
+      return;
+    }
+    await this.contestar(c, mensajeDelLink({
+      links: linksDeLaTienda(negocio),
+      esTurismo: (negocio.industry ?? '').toLowerCase() === 'turismo',
+      publicada: negocio.isActive !== false,
+      pausada: negocio.isPaused === true,
+    }));
   }
 
   /** La plantilla para completar, con las categorías de la tienda en la lista desplegable. */

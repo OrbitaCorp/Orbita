@@ -660,3 +660,37 @@ describe('carga masiva: plantilla, listas, Excel acomodado y fotos de a uno', ()
     expect(t.productos.aplicarFotos).not.toHaveBeenCalled();
   });
 });
+
+describe('el link del catálogo', () => {
+  it('"Me pasas el link del catálogo" contesta con la dirección real, sin IA (pedido del 18/12)', async () => {
+    const t = armar({ gestion: true });
+    await t.svc.atender([msg({ texto: 'Me pasas el link del catálogo' })]);
+    const enviado = t.whatsapp.responderAlNumero.mock.calls.at(-1)[2] as string;
+    expect(enviado).toContain('https://rama.orbita.site/catalogo');
+    expect(enviado).not.toContain('Ir a la tienda');
+    expect(t.llm.streamChat).not.toHaveBeenCalled();
+    expect(t.orbi.turno).not.toHaveBeenCalled();
+  });
+
+  it('con un dominio propio activo, pasa ese', async () => {
+    const t = armar({ gestion: true });
+    t.prisma.business.findFirst.mockResolvedValue({ industry: 'Indumentaria', subdomain: 'rama', isActive: true, isPaused: false, customDomains: [{ domain: 'rama.com.ar' }] });
+    await t.svc.atender([msg({ texto: 'pasame el link de mi tienda' })]);
+    expect(t.whatsapp.responderAlNumero.mock.calls.at(-1)[2]).toContain('https://rama.com.ar/catalogo');
+  });
+
+  it('con un producto a medio armar, contesta el link y el borrador queda como estaba', async () => {
+    const borrador = completo({ fase: 'RECOLECTANDO' });
+    const t = armar({ gestion: true, borrador });
+    await t.svc.atender([msg({ texto: 'me pasás el link del catálogo?' })]);
+    expect(t.whatsapp.responderAlNumero.mock.calls.at(-1)[2]).toContain('/catalogo');
+    expect(t.llm.streamChat).not.toHaveBeenCalled();
+    expect(t.numero.borrador).toMatchObject({ nombre: 'Zapatillas Nike', precio: 45000 });
+  });
+
+  it('el link de pago no es el de la tienda: sigue a Orbi', async () => {
+    const t = armar({ gestion: true });
+    await t.svc.atender([msg({ texto: 'cómo saco el link de pago de la tienda' })]);
+    expect(t.orbi.turno).toHaveBeenCalled();
+  });
+});

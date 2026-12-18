@@ -21,6 +21,7 @@ import { correrTurno, nuevoProgresoDelTurno, type EmisorDelTurno } from '../turn
 import { costoDelTurno } from '../turno/costo-del-turno';
 import { proveedorDelTurno, totalesDelConsumo } from '../turno/ficha-del-turno';
 import { clasificarError } from '../salud/clasificar-error';
+import { SELECT_DIRECCION_DE_LA_TIENDA, linksDeLaTienda, type LinksDeLaTienda } from '../../common/utils/links-de-la-tienda';
 
 /**
  * Orbi del panel, cuando el dueño le escribe por WhatsApp (al número de Órbita o al de su propia tienda) para manejar
@@ -131,6 +132,11 @@ const POR_WHATSAPP = [
   '- Si la persona pide hablar con un humano o con alguien del equipo de Órbita, NUNCA la mandes a Configuración → Soporte del panel: decile que escriba *"consulta humana"* acá mismo y el equipo le responde directo por este chat.',
 ].join('\n');
 
+/** Los links reales de la tienda, para que Orbi los pase tal cual cuando el dueño los pide (y nunca arme uno de memoria). */
+export function linksParaElPrompt(l: LinksDeLaTienda): string {
+  return `- LINKS DE LA TIENDA: si te pide el link de su tienda, de su catálogo o para compartir, pasale la dirección tal cual, sin mandarlo al panel: catálogo ${l.catalogo} · portada ${l.portada}. No armes ni inventes otra dirección.`;
+}
+
 export interface PropuestaParaElDueno {
   actionId: string;
   resumen: string;
@@ -204,7 +210,7 @@ export class OrbiParaElDuenoService {
     try {
       const biz = await this.prisma.business.findUnique({
         where: { id: e.businessId },
-        select: { industry: true, subdomain: true },
+        select: { industry: true, ...SELECT_DIRECCION_DE_LA_TIENDA },
       });
       const esTurismo = (biz?.industry ?? '').toLowerCase() === 'turismo';
       const dto = {
@@ -214,7 +220,7 @@ export class OrbiParaElDuenoService {
       const prompt = await this.contextBuilder.armarPrompt(dto, permisos);
       const guiaWhatsapp = esTurismo
         ? await this.armarContextoTurismo(e.businessId, biz?.subdomain ?? 'destino-iguazu', miembro.email)
-        : POR_WHATSAPP;
+        : `${POR_WHATSAPP}\n${biz?.subdomain ? linksParaElPrompt(linksDeLaTienda(biz)) : ''}`;
       const messages = mensajesDelTurno({ sistema: prompt.sistema, contexto: `${prompt.contexto}\n\n${guiaWhatsapp}`, historial: e.historial, mensaje: e.mensaje });
       const tools = this.toolRegistry.getTools(OrbiSurface.PANEL, permisos).filter((t) => {
         if (HERRAMIENTAS_FUERA_DE_WHATSAPP.has(t.name)) return false;
