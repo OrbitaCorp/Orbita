@@ -50,6 +50,8 @@ export interface CanalDeAlta {
    * le avisa por correo con el pedido. `negocio`: el nombre que dio en el alta, si llegó a darlo.
    */
   otroRubro(m: MensajeEntrante, rubro: OtroRubro, negocio?: string): Promise<void>;
+  /** ¿Se sabe por fuera del alta que trabaja en turismo o traslados (lo dijo el equipo en la charla, o su número está en la lista)? */
+  esTurismo?(m: MensajeEntrante): Promise<boolean>;
   /** ¿El dueño puede manejar su tienda escribiéndole a este mismo número? Cambia los primeros pasos del cierre. */
   duenosPorWhatsapp?: boolean;
 }
@@ -102,13 +104,6 @@ const MAX_FALLOS = 3;
 const MAX_DUDAS = 5;
 const HORAS_ACCESO = 72;
 const ESPERA_IA_MS = 15_000;
-/**
- * El recordatorio a quien dejó el alta por la mitad sale entre 20 y 23 h después de su último mensaje: todavía dentro
- * de las 24 h en que WhatsApp deja contestar sin plantilla (y sin costo). Pasadas las 24 h no se manda nada.
- */
-const RECORDAR_DESDE_MS = 20 * 3_600_000;
-const RECORDAR_HASTA_MS = 23 * 3_600_000;
-
 /** Hasta cuándo sale el aviso de "terminaron tus días gratis": si en 3 días no se pudo mandar, ya están los emails. */
 const AVISAR_VENCIDA_HASTA_MS = 3 * DIA_MS;
 const MAX_INTENTOS_DE_AVISO = 3;
@@ -226,6 +221,11 @@ export class AltaWhatsappService {
     if (m.texto && esCancelar(m.texto)) {
       await this.cerrar(alta, 'CANCELADA');
       await canal.texto(m, esDeTurismo((alta.datos ?? {}) as Datos) ? T.CANCELADA_TURISMO : T.CANCELADA);
+      return true;
+    }
+    // Venía como tienda y el equipo aclaró que es de traslados: se le confirma el rubro en vez de seguir preguntando por la tienda.
+    if ((await this.pasarATurismo(m, canal, alta)) === 'confirmar') {
+      await this.preguntar(m, canal, alta.paso as Paso, alta.datos as Datos);
       return true;
     }
     // En la presentación, si en vez de tocar "Empezar" escribe otra cosa (una pregunta), se deja el alta y le contesta
@@ -859,6 +859,23 @@ export class AltaWhatsappService {
     return { es, descartado: !es && (d.noEsTurismo === true || creada), creada };
   }
 
+  /**
+   * Un alta que arrancó como tienda y resulta ser de turismo o traslados (CanalDeAlta.esTurismo). Antes de elegir el rubro
+   * pasa directo; después, vuelve a la confirmación del rubro ('confirmar'), por si vende productos. A quien ya dijo que no
+   * es de turismo no se le vuelve a proponer.
+   */
+  private async pasarATurismo(m: MensajeEntrante, canal: CanalDeAlta, alta: AltaWhatsapp): Promise<'confirmar' | null> {
+    const datos = (alta.datos ?? {}) as Datos;
+    if (!canal.esTurismo || esDeTurismo(datos) || datos.noEsTurismo || proponeTurismo(datos) || alta.paso === 'lista') return null;
+    if (!(await canal.esTurismo(m))) return null;
+    if (['condiciones', 'nombre', 'link', 'link_propio'].includes(alta.paso)) {
+      await this.guardar(alta, { datos: this.comoTurismo(datos) });
+      return null;
+    }
+    await this.guardar(alta, { paso: 'rubro_confirma', datos: { ...datos, rubrosPropuestos: [RUBRO_TURISMO], fallos: 0 } });
+    return 'confirmar';
+  }
+
   // ── IA para el rubro ──────────────────────────────────────────────────────
 
   private async rubrosDe(texto: string): Promise<string[]> {
@@ -883,37 +900,34 @@ export class AltaWhatsappService {
 
   // ── Recordatorio a quien dejó a mitad de camino ───────────────────────────
 
-  /** Las altas en curso que toca recordar (ver RECORDAR_DESDE_MS). Las que no pasaron de la presentación, no. */
-  async paraRecordar(businessId: string): Promise<AltaWhatsapp[]> {
-    const ahora = Date.now();
-    const filas = await this.prisma.altaWhatsapp.findMany({
-      where: {
-        businessId,
-        estado: 'EN_CURSO',
-        updatedAt: { lte: new Date(ahora - RECORDAR_DESDE_MS), gte: new Date(ahora - RECORDAR_HASTA_MS) },
-      },
-      orderBy: { updatedAt: 'asc' },
-      take: 20,
-    });
-    return filas.filter((a) => a.paso !== 'condiciones' && !(a.datos as Datos).recordada);
+  /**
+   * En qué quedó el alta de este número, para retomar la charla (WhatsappVentasService.retomarCharlas): `a_medias`, ya
+   * contestó algo; `sin_empezar`, vio la presentación y no tocó "Empezar"; `no_molestar`, ya tiene su negocio o ya se le
+   * recordó; `null`, no hay ninguna en curso.
+   */
+  async comoQuedo(m: Pick<MensajeEntrante, 'businessId' | 'waId'>): Promise<{ estado: 'a_medias' | 'sin_empezar' | 'no_molestar' | null; alta: AltaWhatsapp | null }> {
+    const creada = await this.prisma.altaWhatsapp.findFirst({ where: { businessId: m.businessId, waId: m.waId, estado: 'CREADA' } });
+    if (creada) return { estado: 'no_molestar', alta: null };
+    const alta = await this.enCurso(m);
+    if (!alta) return { estado: null, alta: null };
+    if (((alta.datos ?? {}) as Datos).recordada) return { estado: 'no_molestar', alta: null };
+    return { estado: alta.paso === 'condiciones' ? 'sin_empezar' : 'a_medias', alta };
   }
 
-  /** Marca el alta como recordada (antes de mandar: si el envío falla, no se reintenta en la próxima pasada). */
-  async marcarRecordada(alta: AltaWhatsapp): Promise<void> {
-    await this.guardar(alta, { datos: { ...((alta.datos ?? {}) as Datos), recordada: true } });
-  }
-
-  /** "¿Seguimos?" y la pregunta del paso donde quedó. */
+  /** "¿Seguimos?" y la pregunta del paso donde quedó. Si en la charla se ve que es de traslados, le habla de su página. */
   async recordar(alta: AltaWhatsapp, m: MensajeEntrante, canal: CanalDeAlta): Promise<void> {
-    await this.marcarRecordada(alta);
-    await canal.texto(m, esDeTurismo((alta.datos ?? {}) as Datos) ? T.RECORDATORIO_TURISMO : T.RECORDATORIO);
-    await this.preguntar(m, canal, alta.paso as Paso, (alta.datos ?? {}) as Datos);
+    const confirmar = (await this.pasarATurismo(m, canal, alta)) === 'confirmar';
+    const datos: Datos = { ...((alta.datos ?? {}) as Datos), recordada: true };
+    // Antes de mandar: si el envío falla, no se reintenta.
+    await this.guardar(alta, { datos });
+    await canal.texto(m, confirmar || esDeTurismo(datos) ? T.RECORDATORIO_TURISMO : T.RECORDATORIO);
+    await this.preguntar(m, canal, alta.paso as Paso, datos);
   }
 
   // ── Base ──────────────────────────────────────────────────────────────────
 
   /** El alta en curso de este número, o null. Si quedó abandonada (más de 7 días sin novedades), la cierra. */
-  private async enCurso(m: MensajeEntrante): Promise<AltaWhatsapp | null> {
+  private async enCurso(m: Pick<MensajeEntrante, 'businessId' | 'waId'>): Promise<AltaWhatsapp | null> {
     const alta = await this.prisma.altaWhatsapp.findFirst({
       where: { businessId: m.businessId, waId: m.waId, estado: 'EN_CURSO' },
       orderBy: { createdAt: 'desc' },

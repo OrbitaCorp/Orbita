@@ -216,10 +216,13 @@ mensaje, el día que se terminan los días gratis** (punto 6).
    la tienda por WhatsApp quizás nunca eligió su contraseña. Las cortesías comunes siguen yendo al panel.
 3. **"Quiero pagar" en el chat:** si escribe eso (o "link de pago", "activar mi plan"…) desde el número con que creó
    la tienda, Orbi le contesta con el mismo link. Es una respuesta a su mensaje: texto común, sin plantilla.
-4. **Charla abandonada:** quien deja el alta por la mitad recibe **un solo** "¿Seguimos con tu tienda?" y la pregunta
-   del paso donde quedó, entre 20 y 23 h después de su último mensaje (dentro de las 24 h de WhatsApp: sin plantilla
-   ni costo). Lo manda el cron de 5 minutos (`WhatsappVentasService.recordarAltasAbandonadas`). No escribe si la
-   charla la tomó el equipo.
+4. **Charla abandonada (19/12):** a quien preguntó algo, Orbi le contestó y no escribió más le llega **un solo** mensaje
+   para retomar, uno por charla para siempre. Habla de lo que quedó pendiente: si dejó el alta por la mitad, "¿Seguimos
+   con tu tienda?" y la pregunta donde quedó; si vio la demo, los precios o la presentación, sobre eso; si preguntó otra
+   cosa, lo escribe la IA. Sale entre las 9 y las 21, tras 4 h de silencio y dentro de las 24 h de WhatsApp (sin
+   plantilla ni costo). No va si la persona se despidió o dijo que no, si ya tiene su tienda o si la charla la tiene el
+   equipo. Lo manda el cron de 5 minutos (`WhatsappVentasService.retomarCharlas`, piezas en `seguimiento.ts`). Si el
+   equipo dijo en la charla que es de traslados, Orbi deja de hablarle de "tienda" y le confirma el rubro.
 5. **Cierre del alta (pedido del usuario 08/12):** al crear la tienda Orbi manda tres mensajes:
    - un **resumen**: link de la tienda, rubro, carrito o catálogo, email de la cuenta, hasta cuándo es gratis y cuánto
      sale después;
