@@ -101,7 +101,7 @@ function armar(o: { iaResponde?: string; iaDuda?: string; iaFalla?: boolean; ema
     derivar: jest.fn(async (_m: unknown, _motivo: string, t: string[]) => void dichos.push(...t)),
     avisarAlEquipo: jest.fn().mockResolvedValue(undefined),
     otroRubro: jest.fn(async (_m: unknown, rubro: string, _negocio?: string) => void dichos.push(`[otro rubro: ${rubro}]`)),
-  } satisfies Record<Exclude<keyof CanalDeAlta, 'duenosPorWhatsapp'>, jest.Mock>;
+  } satisfies Record<Exclude<keyof CanalDeAlta, 'duenosPorWhatsapp' | 'esTurismo'>, jest.Mock>;
   const msg = (texto: string, opcionId?: string) => ({
     businessId: EMPRESA, conversationId: 'conv-1', customerId: 'cli-1', messageId: `m-${Math.random()}`, waId: NUMERO, esTexto: true, texto, opcionId,
   });
@@ -384,37 +384,20 @@ describe('Alta por WhatsApp: respuestas con sus palabras y dudas', () => {
 });
 
 describe('Alta por WhatsApp: recordatorio a quien la dejó por la mitad', () => {
-  const haceHoras = (h: number) => new Date(Date.now() - h * 3_600_000);
-
-  it('recuerda una sola vez, entre 20 y 23 h después, y vuelve a hacer la pregunta del paso', async () => {
+  // A quién y cuándo: whatsapp-retomar.unit-spec.ts.
+  it('vuelve a hacer la pregunta del paso, una sola vez', async () => {
     const a = armar();
     await a.empieza();
+    expect((await a.svc.comoQuedo({ businessId: EMPRESA, waId: NUMERO })).estado).toBe('sin_empezar');
     await a.escribe('Empezar', BOTON.EMPEZAR);
     await a.escribe('Ropa Lucía');
-    a.filas[0].updatedAt = haceHoras(21);
 
-    const pendientes = await a.svc.paraRecordar(EMPRESA);
-    expect(pendientes).toHaveLength(1);
-    const m = { businessId: EMPRESA, conversationId: 'conv-1', customerId: 'cli-1', messageId: 'm-x', waId: NUMERO, esTexto: true };
-    await a.svc.recordar(pendientes[0], m, a.canal);
+    const quedo = await a.svc.comoQuedo({ businessId: EMPRESA, waId: NUMERO });
+    expect(quedo.estado).toBe('a_medias');
+    await a.svc.recordar(quedo.alta!, a.msg(''), a.canal);
     expect(a.dichos[a.dichos.length - 2]).toContain('¿seguimos con tu tienda?');
     expect(a.ultimo()).toContain(BOTON.LINK_SI);
-
-    a.filas[0].updatedAt = haceHoras(21);
-    expect(await a.svc.paraRecordar(EMPRESA)).toHaveLength(0);
-  });
-
-  it('no recuerda antes de las 20 h, después de las 23 h ni a quien no pasó de la presentación', async () => {
-    const a = armar();
-    await a.empieza();
-    a.filas[0].updatedAt = haceHoras(21);
-    expect(await a.svc.paraRecordar(EMPRESA)).toHaveLength(0);
-
-    await a.escribe('Empezar', BOTON.EMPEZAR);
-    a.filas[0].updatedAt = haceHoras(5);
-    expect(await a.svc.paraRecordar(EMPRESA)).toHaveLength(0);
-    a.filas[0].updatedAt = haceHoras(23.5);
-    expect(await a.svc.paraRecordar(EMPRESA)).toHaveLength(0);
+    expect((await a.svc.comoQuedo({ businessId: EMPRESA, waId: NUMERO })).estado).toBe('no_molestar');
   });
 });
 

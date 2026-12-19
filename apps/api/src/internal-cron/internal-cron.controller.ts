@@ -293,13 +293,13 @@ export class InternalCronController {
     } catch (e) {
       this.logger.error(`Recordatorios por WhatsApp: no se pudo correr — ${describeError(e)}`);
     }
-    // Alta de tiendas por WhatsApp: un "¿seguimos?" a quien la dejó por la mitad, dentro de las 24 h (texto común, sin
-    // plantilla ni costo). Mismo criterio: si falla, se anota y sigue.
-    let altasRecordadas: { enviados: number } | undefined;
+    // WhatsApp de la empresa: un solo mensaje a quien dejó de contestar (o dejó el alta por la mitad), dentro de las 24 h
+    // (texto común, sin plantilla ni costo). Mismo criterio: si falla, se anota y sigue.
+    let charlasRetomadas: { enviados: number } | undefined;
     try {
-      altasRecordadas = await this.whatsappVentas?.recordarAltasAbandonadas();
+      charlasRetomadas = await this.whatsappVentas?.retomarCharlas();
     } catch (e) {
-      this.logger.error(`Recordatorio de altas por WhatsApp: no se pudo correr — ${describeError(e)}`);
+      this.logger.error(`Retomar charlas de WhatsApp: no se pudo correr — ${describeError(e)}`);
     }
     // La plantilla del reporte semanal se pide a Meta apenas existe la API nueva, no recién el lunes: así llega
     // aprobada al primer envío. Una vez creada es una lectura de la base (el lunes ya no la vuelve a pedir).
@@ -337,7 +337,7 @@ export class InternalCronController {
     } catch (e) {
       this.logger.error(`Aviso a los dueños por WhatsApp: no se pudo correr — ${describeError(e)}`);
     }
-    return { publicaciones, moderacion, reservas, dominios, calendarios, recordatorios, plantillas, porWhatsapp, altasRecordadas, plantillaReporte, pruebasVencidas, captacion };
+    return { publicaciones, moderacion, reservas, dominios, calendarios, recordatorios, plantillas, porWhatsapp, charlasRetomadas, plantillaReporte, pruebasVencidas, captacion };
   }
 
   // Antes: @Cron('0 22 * * *')

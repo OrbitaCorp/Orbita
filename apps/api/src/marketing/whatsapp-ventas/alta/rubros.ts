@@ -35,7 +35,7 @@ export function normalizar(texto: string): string {
 // destinos"): es como llaman a lo que cargan en su página; "destino" solo no, que también es el de un envío.
 const PALABRAS_TURISMO = [
   'turismo', 'turistic', 'traslado', 'transfer', 'excursion', 'tour', 'agencia de viaje', 'empresa de viaje', 'agencia receptiva',
-  'paseos guiados', 'guia de cataratas', 'pasajeros', 'destinos',
+  'paseos guiados', 'guia de cataratas', 'pasajeros', 'destinos', 'remis', 'pagina de transporte',
 ];
 
 const palabrasDe = (texto: string) => ` ${normalizar(texto).replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim()} `;
@@ -45,6 +45,15 @@ export function mencionaTurismo(texto: string | null | undefined): boolean {
   if (!texto) return false;
   const t = palabrasDe(texto);
   return PALABRAS_TURISMO.some((p) => t.includes(` ${p}`));
+}
+
+/**
+ * ¿Alguien del EQUIPO dijo en la charla que su negocio es de turismo o traslados ("ya podés crear tu página de
+ * transporte")? Vale más que lo que Orbi haya entendido. "Transporte" solo no alcanza: también es el de los envíos.
+ */
+export function elEquipoDiceTurismo(texto: string | null | undefined): boolean {
+  if (!texto) return false;
+  return mencionaTurismo(texto) || / (pagina|servicio|negocio|empresa|rubro|agencia) (de |del |para )?(tu |su )?transportes? /.test(palabrasDe(texto));
 }
 
 // Rubros que Órbita tiene o está armando como módulos aparte (Turnos, Gimnasio, Alquileres) y que el alta por WhatsApp

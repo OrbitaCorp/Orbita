@@ -19,14 +19,15 @@ import {
 import { MOTIVO_AL_DERIVAR, MOTIVO_ESCRIBIO_EL_EQUIPO, MOTIVO_PIDIO_PERSONA, opcionDe } from '../instagram-ventas/instagram-ventas.service';
 import { DatosInternos, HERRAMIENTAS_DE_SOCIOS, promptDeSocios } from './datos-internos';
 import type { GuardarWhatsappVentasDto } from './dto/guardar-whatsapp-ventas.dto';
-import { AltaWhatsappService, esPedidoDeAlta, type CanalDeAlta } from './alta/alta-whatsapp.service';
+import { AltaWhatsappService, BOTON as BOTON_DEL_ALTA, esPedidoDeAlta, type CanalDeAlta } from './alta/alta-whatsapp.service';
 import { CaptacionService } from '../captacion/captacion.service';
 import {
   DESPEDIDA_NO, DESPEDIDA_PENSARLO, DESPEDIDA_PENSARLO_SIN_IG, INSTAGRAM, aLaWeb, esExplicativa, quiereProbar, esBotonDeCaptacion, QUIERO_PROBAR, RESPUESTA_A_LA_BAJA, bloquesDeRespuesta, esElUltimoBloque, esOfertaDeTienda, esUnNo, loVaAPensar, preguntaElPrecio,
 } from '../captacion/mensajes';
 import { BOTON_NO_PAGAR, BOTON_PAGAR, esBotonDePago } from './alta/pago';
 import { SABE_DE_TURISMO, fechaCorta, otroRubro as textosDeOtroRubro } from './alta/textos';
-import { OTROS_RUBROS, mencionaTurismo, otroRubroDeMarca, otroRubroMencionado, type OtroRubro } from './alta/rubros';
+import { OTROS_RUBROS, elEquipoDiceTurismo, mencionaTurismo, otroRubroDeMarca, otroRubroMencionado, type OtroRubro } from './alta/rubros';
+import { LIMITE_MS, PEDIDO_A_LA_IA, cerroLaCharla, esHoraDeRetomar, leerDeLaIa, pendienteDe, textoParaRetomar, tocaRetomar } from './seguimiento';
 import {
   NOMBRE_AVISO_TIENDA_POR_WHATSAPP, NOMBRE_PRUEBA_VENCIDA, mensajeAvisoTiendaPorWhatsapp, mensajePruebaVencida, numeroWhatsApp,
   plantillaAvisoTiendaPorWhatsapp, plantillaPruebaVencida,
@@ -58,6 +59,9 @@ const VUELTAS_MAX_SOCIOS = 6;
 const ESPERA_IA_MS = 20_000;
 const ESPERA_SOCIOS_MS = 50_000;
 const DIA_MS = 86_400_000;
+/** Las charlas que ya se retomaron quedan en cron_runs con este nombre y el id de la charla: una sola vez cada una. */
+export const JOB_RETOMAR = 'whatsapp-retomar-charla';
+const RETOMAR_POR_CORRIDA = 5;
 export const MOTIVO_PAUSA_MANUAL = 'Pausada manualmente desde el panel.';
 export const MOTIVO_OTRO_RUBRO = 'Pidió un rubro que todavía no se crea por WhatsApp; el pedido pasó al equipo.';
 
@@ -227,41 +231,108 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
   }
 
   /**
-   * Cron de 5 minutos: un único "¿seguimos con tu tienda?" a quien dejó el alta por la mitad, entre 20 y 23 h después
-   * de su último mensaje (AltaWhatsappService.paraRecordar). Dentro de las 24 h de WhatsApp: texto común, sin plantilla
-   * ni costo. No escribe si la charla la tiene el equipo o si el alta por WhatsApp está apagada.
+   * Cron de 5 minutos: a quien preguntó algo, Orbi le contestó y no escribió más, UN mensaje para retomar (seguimiento.ts).
+   * Uno por charla, para siempre: queda anotado en cron_runs, y el unique evita el doble si dos corridas se pisan. Si dejó
+   * el alta por la mitad, es el "¿seguimos?" con la pregunta donde quedó. Va de día, tras 4 h de silencio y dentro de las
+   * 24 h de WhatsApp: texto común, sin plantilla ni costo. No le escribe a socios, a quien ya tiene su tienda, a quien
+   * cerró la charla o pidió la baja, ni donde atiende el equipo.
    */
-  async recordarAltasAbandonadas(): Promise<{ enviados: number }> {
-    if (!this.alta) return { enviados: 0 };
+  async retomarCharlas(ahora = new Date()): Promise<{ enviados: number }> {
+    if (!esHoraDeRetomar(ahora)) return { enviados: 0 };
     const businessId = await this.negocioId();
-    if (!businessId) return { enviados: 0 };
-    const cfg = await this.leer(businessId);
-    if (!cfg?.activo || !cfg.altaActiva || !cfg.numero || cfg.numero !== (await this.numeroConectado(businessId))) return { enviados: 0 };
+    const cfg = businessId ? await this.leer(businessId) : null;
+    if (!businessId || !cfg?.activo || !cfg.numero || cfg.numero !== (await this.numeroConectado(businessId))) return { enviados: 0 };
+    const desde = new Date(ahora.getTime() - LIMITE_MS);
+    const charlas = await this.prisma.conversation.findMany({
+      where: {
+        businessId,
+        botEstado: { in: ['DEFAULT', 'ON'] },
+        messages: { some: { sender: 'CUSTOMER', channel: 'WHATSAPP', createdAt: { gte: desde } } },
+      },
+      orderBy: { updatedAt: 'asc' },
+      take: 200,
+      select: {
+        id: true, customerId: true, customer: { select: { whatsappId: true } },
+        messages: { where: { channel: 'WHATSAPP' }, orderBy: { createdAt: 'desc' }, take: 30, select: { id: true, sender: true, text: true, viaOrbi: true, createdAt: true } },
+      },
+    });
+    const ya = new Set(
+      (await this.prisma.cronRun.findMany({ where: { job: JOB_RETOMAR, runKey: { in: charlas.map((c) => c.id) } }, select: { runKey: true } })).map((r) => r.runKey),
+    );
     let enviados = 0;
-    for (const alta of await this.alta.paraRecordar(businessId)) {
+    for (const c of charlas) {
+      if (enviados >= RETOMAR_POR_CORRIDA) break;
+      const waId = c.customer.whatsappId;
+      const suyo = c.messages.find((x) => x.sender === 'CUSTOMER');
+      if (ya.has(c.id) || !waId || !suyo || !tocaRetomar(suyo.createdAt, c.messages[0].createdAt, ahora)) continue;
       try {
-        const charla = await this.prisma.conversation.findFirst({
-          where: { id: alta.conversationId, businessId },
-          select: {
-            customerId: true, botEstado: true,
-            messages: { where: { sender: 'CUSTOMER' }, orderBy: { createdAt: 'desc' }, take: 1, select: { id: true, createdAt: true } },
-          },
-        });
-        const ultimo = charla?.messages[0];
-        // Fuera de las 24 h (o la charla la tomó el equipo): no se manda nada, y no se vuelve a mirar.
-        if (!charla || !ultimo || Date.now() - ultimo.createdAt.getTime() > 23.5 * 3_600_000 || charla.botEstado === 'DERIVADO' || charla.botEstado === 'PAUSADO') {
-          await this.alta.marcarRecordada(alta);
-          continue;
-        }
-        const m: MensajeEntrante = { businessId, conversationId: alta.conversationId, customerId: charla.customerId, messageId: ultimo.id, waId: alta.waId, esTexto: true };
-        // Sin "escribiendo…": se marca sobre un mensaje de hace casi un día.
-        await this.alta.recordar(alta, m, { ...this.canalDeAlta(cfg), escribiendo: async () => undefined });
-        enviados++;
+        const m: MensajeEntrante = { businessId, conversationId: c.id, customerId: c.customerId, messageId: suyo.id, waId, esTexto: true, texto: suyo.text };
+        if (await this.retomar(m, cfg, c.messages)) enviados++;
       } catch (e) {
-        this.logger.warn(`No se pudo recordar el alta ${alta.id}: ${describeError(e)}`);
+        this.logger.warn(`No se pudo retomar la charla ${c.id}: ${describeError(e)}`);
       }
     }
     return { enviados };
+  }
+
+  /** Retoma una charla si corresponde. `mensajes`: los últimos, del más nuevo al más viejo. Devuelve si le escribió. */
+  private async retomar(m: MensajeEntrante, cfg: MarketingWhatsappBot, mensajes: { sender: string; text: string; viaOrbi: boolean }[]): Promise<boolean> {
+    if (this.esSocio(cfg, m.waId) || cerroLaCharla(m.texto ?? '')) return false;
+    if (await this.prisma.marketingLead.findFirst({ where: { waId: { in: variantesWaId(m.waId) }, bajaAt: { not: null } }, select: { id: true } })) return false;
+    const alta = cfg.altaActiva && this.alta ? this.alta : null;
+    const quedo = alta ? await alta.comoQuedo(m) : { estado: null, alta: null };
+    if (quedo.estado === 'no_molestar') return false;
+    const respuestas = mensajes.slice(0, mensajes.findIndex((x) => x.sender === 'CUSTOMER'));
+    const aMedias = quedo.estado === 'a_medias';
+    // Fuera del alta, solo si lo último lo contestó Orbi: si le escribió una persona del equipo, la sigue el equipo.
+    if (!aMedias && (respuestas.length === 0 || respuestas.some((x) => !x.viaOrbi))) return false;
+
+    const previo = alta ? await alta.turismoDe(m) : { es: false, descartado: true };
+    const turismo = previo.es || (!previo.descartado && (this.marcadoTurismo(cfg, m.waId) || mensajes.some((x) => (x.sender === 'CUSTOMER' ? mencionaTurismo(x.text) : !x.viaOrbi && elEquipoDiceTurismo(x.text)))));
+
+    const { count } = await this.prisma.cronRun.createMany({ data: [{ job: JOB_RETOMAR, runKey: m.conversationId, finishedAt: new Date(), ok: true }], skipDuplicates: true });
+    if (count === 0) return false;
+
+    // Sin "escribiendo…": se marca sobre un mensaje de hace horas.
+    const canal: CanalDeAlta = { ...this.canalDeAlta(cfg), escribiendo: async () => undefined, esTurismo: async () => turismo };
+    if (aMedias && alta && quedo.alta) {
+      await alta.recordar(quedo.alta, m, canal);
+      return true;
+    }
+    const o = { turismo, dias: alta?.diasDePrueba ?? DIAS_PRUEBA };
+    if (quedo.estado === 'sin_empezar') {
+      await canal.botones(m, textoParaRetomar('empezar', o), [{ id: BOTON_DEL_ALTA.EMPEZAR, titulo: 'Empezar' }, { id: OPCION.PERSONA, titulo: TITULO_OPCION[OPCION.PERSONA] }]);
+      return true;
+    }
+    const pendiente = pendienteDe(respuestas.map((x) => x.text), this.enlaces().demoTienda);
+    let texto = textoParaRetomar(pendiente, o);
+    if (pendiente === 'consulta' && cfg.usarIa && (await this.quedaIa(m.businessId, m.conversationId))) {
+      const deIa = leerDeLaIa(await this.preguntarIa(m, alta ? { dias: alta.diasDePrueba } : undefined, turismo, PEDIDO_A_LA_IA));
+      if (deIa === 'nada') return false;
+      if (deIa !== 'fijo') texto = deIa.texto;
+    }
+    // La demo es de una tienda: a alguien de turismo no se le ofrece.
+    const opciones = !turismo && pendiente === 'demo' ? [OPCION.EMPEZAR, OPCION.PRECIOS, OPCION.PERSONA]
+      : !turismo && pendiente === 'ejemplo' ? [OPCION.DEMO, OPCION.EMPEZAR, OPCION.PERSONA]
+        : [OPCION.EMPEZAR, OPCION.PERSONA];
+    await this.enviarTexto(m, texto, opciones, alta ? { [OPCION.EMPEZAR]: turismo ? 'Crear mi página' : 'Crear mi tienda' } : undefined);
+    return true;
+  }
+
+  private marcadoTurismo(cfg: Pick<MarketingWhatsappBot, 'numerosTurismo'>, waId: string): boolean {
+    return sociosDe(cfg.numerosTurismo).some((n) => mismoNumero(n.numero, waId));
+  }
+
+  /** ¿El equipo sabe que es de turismo o traslados? Su número está en la lista del super panel, o se lo dijeron en la charla. */
+  private async elEquipoSabeQueEsTurismo(m: MensajeEntrante, cfg: MarketingWhatsappBot): Promise<boolean> {
+    if (this.marcadoTurismo(cfg, m.waId)) return true;
+    const delEquipo = await this.prisma.message.findMany({
+      where: { conversationId: m.conversationId, conversation: { businessId: m.businessId }, sender: 'STORE', viaOrbi: false },
+      orderBy: { createdAt: 'desc' },
+      take: 20,
+      select: { text: true },
+    });
+    return delEquipo.some((x) => elEquipoDiceTurismo(x.text));
   }
 
   /**
@@ -823,7 +894,7 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
   /**
    * ¿Esta charla es con alguien de turismo? `es`: sí, la charla va en ese contexto. `presentar`: es la primera vez que se
    * sabe, así que toca presentarle la página de turismo. `armar`: todavía no la creó, así que un saludo vuelve al alta. Lo es si ya quedó así en un alta anterior, si en este mensaje
-   * nombra turismo o traslados, o si su número está en la lista del super panel. Quien dijo que no lo es (o ya creó una
+   * nombra turismo o traslados, si el equipo se lo dijo en la charla, o si su número está en la lista del super panel. Quien dijo que no lo es (o ya creó una
    * tienda con este número) no vuelve a entrar por una palabra suelta.
    */
   private async turismoDelChat(m: MensajeEntrante, cfg: MarketingWhatsappBot, alta: AltaWhatsappService): Promise<{ es: boolean; presentar: boolean; armar: boolean }> {
@@ -832,9 +903,8 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
       const previo = await alta.turismoDe(m);
       if (previo.es) return { es: true, presentar: false, armar: !previo.creada };
       if (previo.descartado) return no;
-      const marcado = sociosDe(cfg.numerosTurismo).some((n) => mismoNumero(n.numero, m.waId));
       const loNombra = m.esTexto && !m.opcionId && mencionaTurismo(m.texto);
-      return marcado || loNombra ? { es: true, presentar: true, armar: true } : no;
+      return loNombra || (await this.elEquipoSabeQueEsTurismo(m, cfg)) ? { es: true, presentar: true, armar: true } : no;
     } catch (e) {
       // Ante la duda, la charla sigue como siempre: no saber el rubro no puede dejar a alguien sin respuesta.
       this.logger.warn(`No se pudo ver si ${m.conversationId} es de turismo: ${describeError(e)}`);
@@ -932,6 +1002,7 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
       avisarAlEquipo: (asunto, html) => this.mandarAlEquipo(cfg, asunto, html),
       otroRubro: (m, rubro, negocio) => this.pedidoDeOtroRubro(m, cfg, rubro, negocio),
       duenosPorWhatsapp: cfg.duenosActivo,
+      esTurismo: (m) => this.elEquipoSabeQueEsTurismo(m, cfg),
     };
   }
 
@@ -1266,8 +1337,11 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     return enLaCharla < IA_POR_CHARLA && enElDia < IA_POR_DIA;
   }
 
-  /** La respuesta de la IA (o la marca para pasarlo al equipo: ver derivacionDe), o null si falló o no dijo nada. */
-  private async preguntarIa(m: MensajeEntrante, altaPorChat?: { dias: number }, turismo = false): Promise<string | null> {
+  /**
+   * La respuesta de la IA (o la marca para pasarlo al equipo: ver derivacionDe), o null si falló o no dijo nada.
+   * `indicacion`: va al final de la charla en lugar de su último mensaje, que ya está contestado (retomar).
+   */
+  private async preguntarIa(m: MensajeEntrante, altaPorChat?: { dias: number }, turismo = false, indicacion?: string): Promise<string | null> {
     const previos = await this.prisma.message.findMany({
       where: { conversationId: m.conversationId, conversation: { businessId: m.businessId }, channel: 'WHATSAPP' },
       orderBy: { createdAt: 'desc' },
@@ -1275,7 +1349,8 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
       select: { sender: true, text: true },
     });
     const historial: LlmMessage[] = previos.reverse().map((x) => ({ role: x.sender === 'CUSTOMER' ? 'user' : 'assistant', content: x.text }));
-    if (historial.length === 0 || historial[historial.length - 1].role !== 'user') historial.push({ role: 'user', content: m.texto ?? '' });
+    if (indicacion) historial.push({ role: 'user', content: indicacion });
+    else if (historial.length === 0 || historial[historial.length - 1].role !== 'user') historial.push({ role: 'user', content: m.texto ?? '' });
 
     const corte = AbortSignal.timeout(ESPERA_IA_MS);
     let texto = '';
