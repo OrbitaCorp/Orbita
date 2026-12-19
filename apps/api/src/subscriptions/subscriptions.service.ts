@@ -207,6 +207,8 @@ const PLANES_POR_DEFECTO: Record<PlanKey, CicloConfig> = {
 type PendingPayload = {
   account: RegisterBusinessDto;
   passwordHash?: string;
+  // El espacio se suma a una cuenta que ya existe: el miembro de quien ya se comprobó la contraseña (auth/espacios.ts).
+  sumarA?: string;
   wizard: PendingWizardDto;
   // Plan elegido en el checkout — no se factura todavía (ver comentario de
   // arriba), pero queda guardado desde el día 1 para saber qué activar
@@ -548,9 +550,17 @@ export class SubscriptionsService implements OnModuleInit {
   // temprano si el email ya está en uso, para no generar un link que después
   // no se puede usar.
   async startCheckoutPending(dto: StartPendingCheckoutDto) {
-    const { available } = await this.onboardingService.checkEmail(dto.account.email);
-    if (!available) {
-      throw new ConflictException('Este email ya tiene un negocio registrado en Orbita');
+    const { available, cuentaExistente } = (await this.onboardingService.checkEmail(dto.account.email)) as { available: boolean; cuentaExistente?: boolean };
+    // Con un email que ya tiene cuenta, el espacio se le suma: hace falta la contraseña de siempre, no una nueva.
+    const cuenta = !available && cuentaExistente
+      ? await this.authService.verificarCuentaExistente(dto.account.email, dto.account.password)
+      : null;
+    if (!available && !cuenta) {
+      throw new ConflictException(
+        cuentaExistente
+          ? 'Ya tenés una cuenta con este email. Poné la contraseña de siempre para sumarle este espacio.'
+          : 'Este email ya tiene un negocio registrado en Orbita',
+      );
     }
 
     // Lo que la persona escribió en "código" puede ser el de una campaña
@@ -566,8 +576,9 @@ export class SubscriptionsService implements OnModuleInit {
     if (dto.prueba) {
       if (dto.discountCode) throw new BadRequestException('Con un código no hace falta la prueba gratis: quitá el código o pagá con él.');
       await this.verificarCupoDePruebas();
+      if (cuenta) await this.verificarPruebaDelRubro(dto.account.email, dto.wizard.rubro ?? 'tienda');
       const ref = `${FREE_SIGNUP_PREFIX}${randomUUID()}`;
-      const payload = await this.armarPayload(dto, undefined, this.primerCobroParaPlan(dto.plan, undefined), undefined);
+      const payload = await this.armarPayload(dto, undefined, this.primerCobroParaPlan(dto.plan, undefined), undefined, cuenta);
       await this.prisma.pendingSignup.create({
         data: { preapprovalId: ref, payload: { ...payload, prueba: { dias: this.diasDePrueba } } as unknown as Prisma.InputJsonValue },
       });
@@ -604,7 +615,7 @@ export class SubscriptionsService implements OnModuleInit {
       const ref = `${FREE_SIGNUP_PREFIX}${randomUUID()}`;
       // Un alta gratis no entra a ninguna campaña: es una cortesía completa,
       // no paga ningún mes y no tiene por qué gastar un lugar del cupo.
-      const payload = await this.armarPayload(dto, discount, primerCobro, undefined);
+      const payload = await this.armarPayload(dto, discount, primerCobro, undefined, cuenta);
       await this.prisma.pendingSignup.create({
         data: { preapprovalId: ref, payload: payload as unknown as Prisma.InputJsonValue },
       });
@@ -663,7 +674,7 @@ export class SubscriptionsService implements OnModuleInit {
       throw new BadRequestException('MercadoPago no devolvió un link de pago válido');
     }
 
-    const payload = await this.armarPayload(dto, discount, primerCobro, campaign);
+    const payload = await this.armarPayload(dto, discount, primerCobro, campaign, cuenta);
     await this.prisma.pendingSignup.create({
       data: { preapprovalId: ref, payload: payload as unknown as Prisma.InputJsonValue },
     });
@@ -682,13 +693,15 @@ export class SubscriptionsService implements OnModuleInit {
     discount: PendingPayload['discount'],
     primerCobro: NonNullable<PendingPayload['primerCobro']>,
     campaign: PendingPayload['campaign'],
+    existente: { id: string; passwordHash: string } | null,
   ): Promise<PendingPayload> {
-    const passwordHash = await argon2.hash(dto.account.password, { type: argon2.argon2id });
+    const passwordHash = existente?.passwordHash ?? (await argon2.hash(dto.account.password, { type: argon2.argon2id }));
     const { password: _sinGuardar, ...cuenta } = dto.account;
     void _sinGuardar;
     return {
       account: cuenta as RegisterBusinessDto,
       passwordHash,
+      ...(existente ? { sumarA: existente.id } : {}),
       wizard: dto.wizard,
       plan: dto.plan,
       primerCobro,
@@ -940,7 +953,7 @@ export class SubscriptionsService implements OnModuleInit {
     // vencido y con usos disponibles) y quedó registrado en el PendingSignup,
     // que es de un solo uso — así que llegar acá con este id ES la autorización.
     const esGratis = ref.startsWith(FREE_SIGNUP_PREFIX);
-    const { account, passwordHash, wizard, plan, discount, primerCobro, campaign, prueba } = pending.payload as unknown as PendingPayload;
+    const { account, passwordHash, wizard, plan, discount, primerCobro, campaign, prueba, sumarA } = pending.payload as unknown as PendingPayload;
     // Lo que se mandó a cobrar al pedir el link. Un alta pedida antes de las
     // campañas de precio no lo trae: pagó la bienvenida vieja de 3 meses.
     const cobro = primerCobro ?? this.bienvenidaLegado(plan);
@@ -982,7 +995,9 @@ export class SubscriptionsService implements OnModuleInit {
     let memberId: string;
     let branchId: string;
     try {
-      const result = await this.onboardingService.registerBusiness(account, passwordHash);
+      const result = await (sumarA
+        ? this.onboardingService.registerBusiness(account, passwordHash, { memberId: sumarA, pendiente: ref })
+        : this.onboardingService.registerBusiness(account, passwordHash));
       business = result.business;
       memberId = result.member.id;
       branchId = result.branch.id;
@@ -996,6 +1011,8 @@ export class SubscriptionsService implements OnModuleInit {
         const existente = await this.prisma.member.findFirst({
           where: { email: { equals: account.email, mode: 'insensitive' } },
           include: { business: { select: { id: true, subdomain: true } } },
+          // Con varios espacios en la misma cuenta, el que se acaba de crear.
+          orderBy: { createdAt: 'desc' },
         });
         if (existente) {
           await this.prisma.pendingSignup.deleteMany({ where: { preapprovalId: ref } });
@@ -1348,6 +1365,23 @@ export class SubscriptionsService implements OnModuleInit {
     });
     if (hoy >= tope) {
       throw new BadRequestException('Por hoy no quedan pruebas gratis. Podés crear tu espacio pagando el primer mes, o volver mañana.');
+    }
+  }
+
+  /**
+   * Una prueba gratis por rubro y por cuenta: quien ya probó la tienda puede probar los turnos, pero no abrir una tienda
+   * gratis atrás de otra. Cuenta también las que terminaron o se dieron de baja.
+   */
+  private async verificarPruebaDelRubro(email: string, rubro: string): Promise<void> {
+    // El rubro de una tienda se puede escribir a mano en Configuración: es tienda todo lo que no es de otro módulo.
+    const otrosModulos = ['turnos', 'alquileres', 'gimnasio'];
+    const industry = otrosModulos.includes(rubro) ? rubro : { notIn: otrosModulos };
+    const yaProbo = await this.prisma.subscription.findFirst({
+      where: { esPrueba: true, business: { industry, members: { some: { email, role: { name: 'owner' } } } } },
+      select: { id: true },
+    });
+    if (yaProbo) {
+      throw new BadRequestException('Ya usaste la prueba gratis de este rubro con tu cuenta. Podés crear este espacio pagando el primer mes.');
     }
   }
 

@@ -3,7 +3,9 @@ import { useRouter } from 'next/router'
 import { Mail, Lock, Eye, ArrowLeft, ShieldCheck } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
 import { AuthError, googleLoginUrl } from '@/lib/auth/authClient'
-import { tenantUrl, apexUrl, sesionViajaASubdominios } from '@/lib/tenant'
+import { urlDelPanel, type ElegirEspacio as OpcionesDeEspacio } from '@/lib/auth/espacios'
+import { apexUrl } from '@/lib/tenant'
+import { ElegirEspacio } from '@/components/cuenta/ElegirEspacio'
 import { OrbitaLogo } from '@/design-system/components/OrbitaLogo'
 import { EstiloTurnos } from '@/modules/turnos/_shared/orbita/estilo'
 import { EscenaEspacial } from '@/modules/landing/components/v2/EscenaEspacial'
@@ -41,6 +43,8 @@ function LoginContenido() {
   const mfaEmailQuery = typeof router.query.mfaEmail === 'string' ? router.query.mfaEmail : null
   const mfaEmail = mfaEmailState ?? mfaEmailQuery
   const [code, setCode] = useState('')
+  // La cuenta tiene más de un espacio: en vez del formulario se elige a cuál entrar.
+  const [opciones, setOpciones] = useState<OpcionesDeEspacio | null>(null)
 
   function onEditarCampo(setter: (v: string) => void) {
     return (v: string) => {
@@ -68,11 +72,7 @@ function LoginContenido() {
     // subdominio dejaba al dueño sin sesión y lo reboteaba al login — loop de
     // "pongo mis credenciales y vuelvo al login". Mismo criterio que
     // onboarding/pago-retorno.tsx.
-    if (sesionViajaASubdominios()) {
-      window.location.href = tenantUrl(user.business.subdomain, '/panel')
-      return
-    }
-    window.location.href = `/admin/${user.business.id}/ventas/dashboard`
+    window.location.href = urlDelPanel(user.business)
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -87,6 +87,12 @@ function LoginContenido() {
       const result = await login(email.trim(), pw)
       if (result.type === 'platform_admin_mfa_required') {
         setMfaEmailState(result.email)
+        setEnviando(false)
+        return
+      }
+      if (result.type === 'elegir_espacio') {
+        setOpciones(result)
+        setPw('')
         setEnviando(false)
         return
       }
@@ -143,10 +149,10 @@ function LoginContenido() {
           <OrbitaLogo size={44} />
         </div>
         <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--color-text)', textAlign: 'center', margin: '0 0 6px' }}>
-          {mfaEmail ? 'Verificá tu acceso' : 'Ingresá a Órbita'}
+          {mfaEmail ? 'Verificá tu acceso' : opciones ? '¿A qué espacio querés entrar?' : 'Ingresá a Órbita'}
         </h1>
         <p style={{ fontSize: 14, color: 'var(--color-muted)', textAlign: 'center', margin: '0 0 24px' }}>
-          {mfaEmail ? `Te mandamos un código a ${mfaEmail}` : 'Panel de administración'}
+          {mfaEmail ? `Te mandamos un código a ${mfaEmail}` : opciones ? 'Después podés cambiar desde el menú de tu cuenta.' : 'Panel de administración'}
         </p>
         <div style={{ height: 1, background: 'var(--color-border)', marginBottom: 24 }} />
 
@@ -189,6 +195,8 @@ function LoginContenido() {
               Volver al login
             </button>
           </form>
+        ) : opciones ? (
+          <ElegirEspacio opciones={opciones} onVolver={() => { setOpciones(null); setError('') }} />
         ) : (
           <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             {error && (
@@ -250,7 +258,7 @@ function LoginContenido() {
           </form>
         )}
 
-        {!mfaEmail && (
+        {!mfaEmail && !opciones && (
           <div style={{ textAlign: 'center', marginTop: 24, fontSize: 13, color: 'var(--color-muted)' }}>
             ¿Todavía no tenés tu negocio en Órbita?{' '}
             <a href="/onboarding/rubro" className="ds-link" style={{ color: 'var(--color-primary)', fontWeight: 600, textDecoration: 'none' }}>

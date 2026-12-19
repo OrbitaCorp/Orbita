@@ -56,7 +56,10 @@ Runbook completo (accesos, secrets, logs, rollback, cron, troubleshooting): `app
 Aunque documentación vieja o tickets de Jira lo mencionen, **no se usa Supabase Auth**: contraseñas
 con **argon2id**, **JWT propio HS256**, tablas `refresh_tokens` y `password_reset_tokens`. Cada
 negocio (`businessId`) tiene credenciales **aisladas**: el mismo email puede ser `member` en un
-negocio y `customer` en otro, con contraseñas distintas. Fuente de verdad:
+negocio y `customer` en otro, con contraseñas distintas. Una persona puede tener **varios espacios**
+con la misma cuenta (elige al entrar y cambia desde el panel): son los `members` con el mismo email y
+**el mismo hash**, que solo se copia cuando demostró que sabe la contraseña; nunca se vinculan solo
+por email ([`espacios.ts`](apps/api/src/auth/espacios.ts)). Fuente de verdad:
 [`auth.service.ts`](apps/api/src/auth/auth.service.ts) y
 [`auth.guard.ts`](apps/api/src/common/guards/auth.guard.ts). No proponer volver a Supabase Auth.
 

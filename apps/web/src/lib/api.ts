@@ -103,9 +103,15 @@ export async function checkSubdomain(subdomain: string) {
 }
 
 export async function checkEmail(email: string) {
-  return request<{ available: boolean; reason?: string }>(
+  // cuentaExistente: ya tiene un espacio en Órbita y este se le puede sumar con su contraseña de siempre.
+  return request<{ available: boolean; reason?: string; cuentaExistente?: boolean }>(
     `/onboarding/check-email?email=${encodeURIComponent(email)}`,
   )
+}
+
+/** ¿Es la contraseña de la cuenta que ya tiene ese email? Para sumarle otro espacio desde el alta. */
+export async function esLaClaveDeSuCuenta(email: string, password: string) {
+  return (await request<{ valida: boolean }>('/auth/cuenta-existente', { method: 'POST', body: JSON.stringify({ email, password }) })).valida
 }
 
 // Multipart — no puede pasar por request() porque el navegador necesita

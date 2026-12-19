@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
 import { useRouter } from 'next/router'
-import { Bell, Moon, Sun, Search, LogOut, User, AlertCircle, AlertTriangle, Clock, X, Menu, ArrowLeft, ShoppingBag, Users, Package, Tag, LayoutGrid, Store, Check, MessageSquare } from 'lucide-react'
+import { ArrowLeftRight, Bell, Moon, Plus, Sun, Search, LogOut, User, AlertCircle, AlertTriangle, Clock, X, Menu, ArrowLeft, ShoppingBag, Users, Package, Tag, LayoutGrid, Store, Check, MessageSquare } from 'lucide-react'
 import { conFundidoDeTema, esOscuro, useDarkMode, type TemaPreferencia } from '@/hooks/useDarkMode'
 import { useAuth } from '@/hooks/useAuth'
 import { nombreConversacion } from '@/modules/ventas/panel/mensajes/mock/mensajes.mock'
@@ -14,6 +14,8 @@ import { Skeleton, SkeletonText } from '@/design-system/components/Skeleton'
 import { fmtMoney } from '@/lib/utils'
 import { adminPath, currentSlug } from '@/lib/tenant'
 import { esVisitanteDemo } from '@/lib/demo/modo'
+import { useEspacios } from '@/components/cuenta/useEspacios'
+import { detalleDe } from '@/lib/auth/espacios'
 import { useOrbiStore } from '@/components/orbi/useOrbiStore'
 import { OrbiPet } from '@/components/orbi/pet/OrbiPet'
 import AyudaBoton from '@/modules/ventas/panel/ayuda/AyudaBoton'
@@ -182,6 +184,7 @@ export default function Header({ onMenuClick }: Props) {
     const vista       = (query.vista       as string) ?? ''
 
     const [userMenuAbierto, setUserMenuAbierto] = useState(false)
+    const espacios = useEspacios(userMenuAbierto)
     const [notifOpen,       setNotifOpen]       = useState(false)
     const [notifs,          setNotifs]           = useState<Notif[]>([])
     // La campana pide las notificaciones recién al abrirse y la API puede
@@ -809,6 +812,28 @@ export default function Header({ onMenuClick }: Props) {
                                         <Store size={16} strokeWidth={1.5} /> Ir a la tienda
                                     </button>
                                 </div>
+                                {/* Sus otros negocios en Órbita, con la misma cuenta (lib/auth/espacios.ts). */}
+                                {(espacios.otros.length > 0 || espacios.crear) && (
+                                <div className="p-1" style={{ borderTop: '1px solid var(--color-border)' }}>
+                                    {espacios.otros.length > 0 && <div className="px-3 pt-2 pb-1 text-xs" style={{ color: 'var(--color-muted)' }}>Cambiar de espacio</div>}
+                                    <div style={{ maxHeight: 220, overflowY: 'auto' }}>
+                                        {espacios.otros.map(e => (
+                                            <button key={e.id} type="button" className="ds-hover flex items-center gap-2.5 w-full px-3 py-2 rounded-lg text-sm text-left" style={{ background: 'transparent', border: 'none', color: 'var(--color-body)' }}
+                                                title={detalleDe(e)} disabled={espacios.abriendo !== null} aria-busy={espacios.abriendo === e.id} onClick={() => espacios.abrir(e.id)}
+                                            >
+                                                <ArrowLeftRight size={16} strokeWidth={1.5} style={{ flexShrink: 0 }} />
+                                                <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{espacios.abriendo === e.id ? 'Abriendo…' : e.nombre}</span>
+                                            </button>
+                                        ))}
+                                    </div>
+                                    {espacios.error && <p role="alert" className="px-3 py-1 text-xs" style={{ margin: 0, color: 'var(--color-error)' }}>{espacios.error}</p>}
+                                    {espacios.crear && (
+                                        <a href={espacios.crear} className="ds-hover flex items-center gap-2.5 w-full px-3 py-2 rounded-lg text-sm text-left" style={{ color: 'var(--color-body)', textDecoration: 'none', boxSizing: 'border-box' }}>
+                                            <Plus size={16} strokeWidth={1.5} /> Crear otro espacio
+                                        </a>
+                                    )}
+                                </div>
+                                )}
                                 {/* El visitante de la demo no tiene una cuenta de la que salir. */}
                                 {!esVisitanteDemo() && (
                                 <div className="p-1" style={{ borderTop: '1px solid var(--color-border)' }}>

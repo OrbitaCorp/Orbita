@@ -130,6 +130,8 @@ export class MemberProfileService {
     });
 
     await this.auth.revocarOtrasSesiones({ id: memberId, userType: 'MEMBER' }, sesionActual);
+    // Si tiene otros espacios con esta cuenta, la contraseña nueva vale para todos (auth/espacios.ts).
+    if (!m.hasTempPassword) await this.auth.propagarClave({ id: memberId, email: m.email, hashAnterior: m.passwordHash }, passwordHash);
 
     await this.avisarCambioDeContrasena(m);
     return { message: 'Contraseña actualizada' };

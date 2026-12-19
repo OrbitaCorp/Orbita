@@ -1072,7 +1072,6 @@ function PlanContenido() {
     let msg = 'No se pudo procesar tu pago. Intentá de nuevo.'
     if (err instanceof ApiError) {
       if (err.message.includes('password')) msg = 'La contraseña no es válida. Volvé al paso anterior.'
-      else if (err.status === 409) msg = 'Este email ya tiene un negocio registrado.'
       else msg = err.message
     }
     setErrorPago(msg)

@@ -18,7 +18,7 @@ import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { VerifyResetCodeDto } from './dto/verify-reset-code.dto';
 import { AcceptInvitationDto } from './dto/accept-invitation.dto';
-import { DemoCustomerSessionResponse, DemoSessionResponse, LoginResponse, PlatformAdminAuthResponse, PlatformAdminMfaChallenge } from './auth.types';
+import { DemoCustomerSessionResponse, DemoSessionResponse, LoginResponse, MemberAuthResponse, PlatformAdminAuthResponse, PlatformAdminMfaChallenge } from './auth.types';
 import { errorDemo } from '../common/guards/demo.guard';
 import { DemoFechasService } from '../demo/demo-fechas.service';
 import { DEMO_SLUG_PANEL, DEMO_SLUGS, EMAIL_INVITADO_DEMO } from '../demo/demo.constants';
@@ -31,6 +31,7 @@ import { contrasenaTemporalVencida } from '../common/utils/contrasena-temporal';
 import { PlatformAdminLogService } from '../platform/platform-admin-log.service';
 
 import { trasIntentoFallido } from './bloqueo-login';
+import { aEspacio, ElegirEspacio, EspacioDeCuenta, huellaDeClave, mismaCuenta, TICKET_ESPACIOS_SEGUNDOS, TicketEspacios } from './espacios';
 const MEMBER_REFRESH_DAYS = 7;
 const CUSTOMER_REFRESH_DAYS = 30;
 // Código de recuperación: 6 dígitos, 15 minutos, máximo 5 intentos fallidos
@@ -68,6 +69,13 @@ export interface DeviceInfo {
   userAgent?: string;
   ip?: string;
 }
+
+// Lo que hace falta de un miembro para armarle la sesión del panel.
+const MIEMBRO_CON_TODO = {
+  business: true,
+  role: { include: { rolePermissions: { include: { permission: true } } } },
+} satisfies Prisma.MemberInclude;
+type MiembroConTodo = Prisma.MemberGetPayload<{ include: typeof MIEMBRO_CON_TODO }>;
 
 @Injectable()
 export class AuthService implements OnModuleInit {
@@ -319,7 +327,7 @@ export class AuthService implements OnModuleInit {
 
   // ── Login ─────────────────────────────────────────────────────────────────
 
-  async login(dto: LoginDto, businessSlug?: string, deviceInfo?: DeviceInfo): Promise<LoginResponse | PlatformAdminMfaChallenge> {
+  async login(dto: LoginDto, businessSlug?: string, deviceInfo?: DeviceInfo): Promise<LoginResponse | PlatformAdminMfaChallenge | ElegirEspacio> {
     if (businessSlug) {
       const business = await this.prisma.business.findUnique({
         where: { subdomain: businessSlug },
@@ -518,7 +526,7 @@ export class AuthService implements OnModuleInit {
     // la contraseña correcta del OTRO tiraba "Credenciales inválidas" según
     // qué fila devolviera la base ese día (bug real, encontrado 17/09
     // probando exactamente este escenario). Ahora se prueba contra CADA
-    // membresía de ese email hasta encontrar la que coincide.
+    // membresía de ese email.
     const candidatos = await this.prisma.member.findMany({
       where: { email: dto.email },
       include: {
@@ -533,13 +541,19 @@ export class AuthService implements OnModuleInit {
       throw new UnauthorizedException('Credenciales inválidas');
     }
 
-    let member: (typeof conPassword)[number] | undefined;
-    for (const candidato of conPassword) {
-      if (await argon2.verify(candidato.passwordHash!, dto.password)) {
-        member = candidato;
-        break;
-      }
+    // Contra TODAS, no hasta la primera: si la contraseña sirve en más de un
+    // espacio, la persona elige a cuál entrar (ver espacios.ts). Los de una
+    // misma cuenta comparten el hash, así que se verifica una vez por hash.
+    const porHash = new Map<string, boolean>();
+    for (const { passwordHash } of conPassword) {
+      if (!porHash.has(passwordHash!)) porHash.set(passwordHash!, await argon2.verify(passwordHash!, dto.password));
     }
+    const coinciden = conPassword.filter((c) => porHash.get(c.passwordHash!));
+    const disponibles = coinciden.filter((c) => this.puedeEntrar(c));
+    if (disponibles.length > 1) return this.elegirEntre(await this.vincularEspacios(disponibles));
+    // Con uno solo se entra directo. Si ninguno está disponible, los chequeos
+    // de abajo dicen por qué (bloqueo, invitación vencida…).
+    const member = disponibles[0] ?? coinciden[0];
 
     if (!member) {
       // Un intento fallido cuenta contra CADA negocio de ese email — no hay
@@ -557,30 +571,169 @@ export class AuthService implements OnModuleInit {
     this.assertInvitacionVigente(member);
     this.assertTemporalVigente('member', member);
 
+    return this.entrarComoMiembro(member, deviceInfo);
+  }
+
+  // ── Varios espacios con la misma cuenta (ver espacios.ts) ─────────────────
+
+  /** Un espacio al que se puede entrar ahora mismo: mismos motivos por los que el login rechaza. */
+  private puedeEntrar(m: {
+    status: string; invitationTokenExpiresAt: Date | null; lockedUntil: Date | null; readOnly?: boolean;
+    hasTempPassword: boolean; tempPasswordExpiresAt: Date | null; business: { deletedAt?: Date | null };
+  }): boolean {
+    if (m.readOnly || m.business.deletedAt) return false;
+    if (m.lockedUntil && m.lockedUntil > new Date()) return false;
+    return !this.invitacionVencida(m) && !contrasenaTemporalVencida(m);
+  }
+
+  /** La sesión de un miembro que ya se identificó, con todo lo que el panel necesita para arrancar. */
+  private async entrarComoMiembro(member: MiembroConTodo, deviceInfo?: DeviceInfo): Promise<MemberAuthResponse> {
     await this.prisma.member.update({
       where: { id: member.id },
       data: { failedLoginAttempts: 0, lockedUntil: null, lastAccessAt: new Date() },
     });
-
-    const token = this.signToken({ sub: member.id, type: 'member', businessId: member.businessId });
-    const refreshToken = await this.createRefreshToken(member.id, 'MEMBER', member.businessId, deviceInfo);
-
+    const { business } = member;
     return {
       type: 'member',
-      token,
-      refreshToken,
+      token: this.signToken({ sub: member.id, type: 'member', businessId: member.businessId }),
+      refreshToken: await this.createRefreshToken(member.id, 'MEMBER', member.businessId, deviceInfo),
       member: { id: member.id, name: member.name, email: member.email, status: member.status, hasTempPassword: member.hasTempPassword },
       role: member.role.name,
       permissions: member.role.rolePermissions.map((rp) => rp.permission.code),
       business: {
-        id: member.business.id,
-        name: member.business.name,
-        subdomain: member.business.subdomain,
-        mode: member.business.mode,
-        industry: member.business.industry,
-        subrubros: member.business.subrubros,
+        id: business.id, name: business.name, subdomain: business.subdomain, mode: business.mode,
+        industry: business.industry, subrubros: business.subrubros,
       },
     };
+  }
+
+  /** Los espacios para elegir, con el comprobante de que quien pregunta ya se identificó. Sin sesión todavía. */
+  private elegirEntre(miembros: MiembroConTodo[], googleId?: string): ElegirEspacio {
+    const datos: TicketEspacios = {
+      type: 'elegir_espacio',
+      m: miembros.map((m) => ({ id: m.id, h: huellaDeClave(m.passwordHash) })),
+      ...(googleId ? { g: googleId } : {}),
+    };
+    return {
+      type: 'elegir_espacio',
+      ticket: jwt.sign(datos, this.jwtSecret, { expiresIn: TICKET_ESPACIOS_SEGUNDOS }),
+      espacios: miembros.map((m) => aEspacio(m.business)),
+    };
+  }
+
+  /**
+   * La misma contraseña sirvió en todos: la persona sabe la de cada uno, así
+   * que quedan como una sola cuenta (mismo hash) y puede pasar de uno a otro.
+   * Una temporal o una invitación sin aceptar no se tocan: las puso otro.
+   */
+  private async vincularEspacios<M extends MiembroConTodo>(miembros: M[]): Promise<M[]> {
+    const propios = miembros.filter((m) => m.status === 'ACTIVE' && !m.hasTempPassword);
+    const hash = propios[0]?.passwordHash;
+    if (!hash) return miembros;
+    for (const m of propios) {
+      if (m.passwordHash === hash) continue;
+      // El hash viejo va en el where: si la cambió en este instante, gana el cambio.
+      const { count } = await this.prisma.member.updateMany({ where: { id: m.id, passwordHash: m.passwordHash }, data: { passwordHash: hash } });
+      if (count === 1) m.passwordHash = hash;
+    }
+    return miembros;
+  }
+
+  /** Segundo paso del login cuando había más de un espacio: entra al que la persona eligió. */
+  async elegirEspacio(ticket: string, businessId: string, deviceInfo?: DeviceInfo): Promise<MemberAuthResponse> {
+    const vencido = () => new UnauthorizedException('Pasó mucho tiempo. Volvé a iniciar sesión.');
+    let datos: TicketEspacios;
+    try {
+      datos = jwt.verify(ticket, this.jwtSecret) as unknown as TicketEspacios;
+    } catch {
+      throw vencido();
+    }
+    if (datos?.type !== 'elegir_espacio' || !Array.isArray(datos.m)) throw vencido();
+
+    const member = await this.prisma.member.findFirst({
+      where: { id: { in: datos.m.map((m) => m.id) }, businessId },
+      include: MIEMBRO_CON_TODO,
+    });
+    // Se vuelve a mirar todo: entre la contraseña y la elección pudo cambiar.
+    const firmado = datos.m.find((m) => m.id === member?.id);
+    if (!member || firmado?.h !== huellaDeClave(member.passwordHash) || !this.puedeEntrar(member)) throw vencido();
+    if (datos.g && !member.googleId) await this.prisma.member.update({ where: { id: member.id }, data: { googleId: datos.g } });
+    return this.entrarComoMiembro(member, deviceInfo);
+  }
+
+  /** Los espacios de la cuenta con la que se está en el panel; siempre incluye el actual, primero. */
+  async misEspacios(memberId: string): Promise<{ actual: string; espacios: EspacioDeCuenta[] }> {
+    const yo = await this.prisma.member.findUnique({ where: { id: memberId }, include: { business: true } });
+    if (!yo) throw new UnauthorizedException('Miembro no encontrado');
+    const otros = yo.passwordHash && !yo.hasTempPassword && !yo.readOnly && yo.status === 'ACTIVE'
+      ? await this.prisma.member.findMany({
+          where: { ...mismaCuenta(yo.email, yo.passwordHash), id: { not: yo.id } },
+          include: { business: true },
+          orderBy: { createdAt: 'asc' },
+          take: 30,
+        })
+      : [];
+    return { actual: yo.businessId, espacios: [aEspacio(yo.business), ...otros.map((m) => aEspacio(m.business))] };
+  }
+
+  /** Pasar a otro espacio de la misma cuenta sin volver a poner la contraseña. */
+  async cambiarEspacio(memberId: string, businessId: string, deviceInfo?: DeviceInfo): Promise<MemberAuthResponse> {
+    const yo = await this.prisma.member.findUnique({
+      where: { id: memberId },
+      select: { email: true, passwordHash: true, hasTempPassword: true, status: true, readOnly: true },
+    });
+    const destino = yo?.passwordHash && !yo.hasTempPassword && !yo.readOnly && yo.status === 'ACTIVE'
+      ? await this.prisma.member.findFirst({ where: { ...mismaCuenta(yo.email, yo.passwordHash), businessId }, include: MIEMBRO_CON_TODO })
+      : null;
+    if (!destino) throw new ForbiddenException('Ese espacio no es de esta cuenta.');
+    return this.entrarComoMiembro(destino, deviceInfo);
+  }
+
+  /**
+   * Quien crea otro espacio con un email que ya tiene cuenta pone su
+   * contraseña de siempre. Devuelve el miembro del que sale la cuenta, o null
+   * si no es correcta. Los fallos cuentan para el bloqueo igual que en el
+   * login: si no, esto serviría para probar contraseñas sin límite.
+   */
+  async verificarCuentaExistente(email: string, password: string): Promise<{ id: string; name: string; passwordHash: string } | null> {
+    const cuentas = await this.prisma.member.findMany({
+      where: { email, passwordHash: { not: null }, hasTempPassword: false, status: 'ACTIVE', readOnly: false, business: { deletedAt: null } },
+      select: { id: true, name: true, passwordHash: true, failedLoginAttempts: true, lockedUntil: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    if (cuentas.length === 0) {
+      await this.fakeVerify(password);
+      return null;
+    }
+    const abiertas = cuentas.filter((c) => !c.lockedUntil || c.lockedUntil <= new Date());
+    if (abiertas.length === 0) await this.checkLockout(cuentas[0].lockedUntil);
+
+    const porHash = new Map<string, boolean>();
+    for (const c of abiertas) {
+      const hash = c.passwordHash!;
+      if (!porHash.has(hash)) porHash.set(hash, await argon2.verify(hash, password));
+      if (porHash.get(hash)) return { id: c.id, name: c.name, passwordHash: hash };
+    }
+    await Promise.all(abiertas.map((c) => this.handleFailedLogin('member', c.id, c.failedLoginAttempts, c.lockedUntil)));
+    return null;
+  }
+
+  /**
+   * La persona cambió su contraseña en un espacio: vale para todos los de su
+   * cuenta, y las sesiones abiertas de los otros se cierran. NO se llama
+   * cuando la contraseña la pone otra persona (reseteo o temporal desde
+   * Equipo): ahí el espacio queda separado a propósito (ver espacios.ts).
+   */
+  async propagarClave(origen: { id: string; email: string; hashAnterior: string | null }, passwordHash: string): Promise<void> {
+    if (!origen.hashAnterior) return;
+    const otros = await this.prisma.member.findMany({
+      where: { ...mismaCuenta(origen.email, origen.hashAnterior), id: { not: origen.id } },
+      select: { id: true },
+    });
+    for (const { id } of otros) {
+      await this.prisma.member.update({ where: { id }, data: { passwordHash, failedLoginAttempts: 0, lockedUntil: null } });
+      await this.revocarOtrasSesiones({ id, userType: 'MEMBER' });
+    }
   }
 
   // ── Refresh token ─────────────────────────────────────────────────────────
@@ -788,14 +941,20 @@ export class AuthService implements OnModuleInit {
       include: { business: { include: { storefrontConfig: { select: { storeName: true } } } } },
       take: 10,
     });
+    // Los espacios de una misma cuenta comparten la contraseña: un solo código
+    // los restablece a todos (ver propagarClave).
+    const yaCubiertas = new Set<string>();
     for (const m of membresias) {
       if (m.business.deletedAt || this.invitacionVencida(m)) continue;
+      if (m.passwordHash && yaCubiertas.has(m.passwordHash)) continue;
+      if (m.passwordHash) yaCubiertas.add(m.passwordHash);
       await this.issuePasswordResetToken(
         dto.email,
         'MEMBER',
         m.businessId,
         { memberId: m.id },
-        membresias.length > 1 ? (m.business.storefrontConfig?.storeName ?? m.business.name) : undefined,
+        // Con una sola contraseña para todos no hay nada que distinguir.
+        membresias.some((otro) => otro.id !== m.id && !(otro.passwordHash && otro.passwordHash === m.passwordHash)) ? (m.business.storefrontConfig?.storeName ?? m.business.name) : undefined,
       );
     }
   }
@@ -976,6 +1135,8 @@ export class AuthService implements OnModuleInit {
         },
       });
       await this.revocarOtrasSesiones({ id: member.id, userType: 'MEMBER' });
+      // Una temporal no vincula nada; con la propia, el cambio vale para todos sus espacios.
+      if (!member.hasTempPassword) await this.propagarClave({ id: member.id, email: member.email, hashAnterior: member.passwordHash }, passwordHash);
       cambiado = { memberId: member.id };
     } else if (target.kind === 'CUSTOMER') {
       await this.ponerClaveComprobada(target, stored.email, passwordHash);
@@ -1131,7 +1292,7 @@ export class AuthService implements OnModuleInit {
     }
   }
 
-  async googleLoginApex(identity: GoogleIdentity): Promise<LoginResponse | PlatformAdminMfaChallenge | null> {
+  async googleLoginApex(identity: GoogleIdentity): Promise<LoginResponse | PlatformAdminMfaChallenge | ElegirEspacio | null> {
     // Precedencia (igual que login por password): PRIMERO super admin.
     let admin = await this.prisma.platformAdmin.findUnique({ where: { googleId: identity.googleId } });
     if (!admin) {
@@ -1154,48 +1315,22 @@ export class AuthService implements OnModuleInit {
       return this.segundoFactorOSesion(admin);
     }
 
-    const include = {
-      business: true as const,
-      role: { include: { rolePermissions: { include: { permission: true } } } },
-    };
-
-    let member = await this.prisma.member.findFirst({
-      where: { googleId: identity.googleId },
-      include,
+    // Todos los espacios de esa cuenta de Google o de ese email (Google ya
+    // comprobó que es suyo): con más de uno, elige a cuál entrar.
+    const miembros = await this.prisma.member.findMany({
+      where: { OR: [{ googleId: identity.googleId }, { email: identity.email }] },
+      include: MIEMBRO_CON_TODO,
+      orderBy: { createdAt: 'asc' },
     });
-    if (!member) {
-      member = await this.prisma.member.findFirst({
-        where: { email: identity.email },
-        include,
-      });
-    }
-    if (!member) return null;
+    if (miembros.length === 0) return null;
+    // El bloqueo es por intentos de contraseña: con Google no cuenta.
+    const disponibles = miembros.filter((m) => this.puedeEntrar({ ...m, lockedUntil: null }));
+    if (disponibles.length > 1) return this.elegirEntre(disponibles, identity.googleId);
 
-    await this.prisma.member.update({
-      where: { id: member.id },
-      data: {
-        ...(member.googleId ? {} : { googleId: identity.googleId }),
-        lastAccessAt: new Date(),
-      },
-    });
-
-    const { token, refreshToken } = await this.issueSession(member.id, 'member', member.businessId);
-    return {
-      type: 'member',
-      token,
-      refreshToken,
-      member: { id: member.id, name: member.name, email: member.email, status: member.status, hasTempPassword: member.hasTempPassword },
-      role: member.role.name,
-      permissions: member.role.rolePermissions.map((rp) => rp.permission.code),
-      business: {
-        id: member.business.id,
-        name: member.business.name,
-        subdomain: member.business.subdomain,
-        mode: member.business.mode,
-        industry: member.business.industry,
-        subrubros: member.business.subrubros,
-      },
-    };
+    // Sin ninguno disponible se entra como hasta ahora: primero el vinculado a Google.
+    const member = disponibles[0] ?? miembros.find((m) => m.googleId === identity.googleId) ?? miembros[0];
+    if (!member.googleId) await this.prisma.member.update({ where: { id: member.id }, data: { googleId: identity.googleId } });
+    return this.entrarComoMiembro(member);
   }
 
   // ── Demo pública (demo.orbita.site) ──────────────────────────────────────

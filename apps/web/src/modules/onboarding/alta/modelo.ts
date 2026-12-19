@@ -220,7 +220,8 @@ export function identidadDe(d: DatosAlta, rubro: RubroTurnos, servicios: Servici
 // Acá no hay API: se espera un momento y se contesta contra dos listitas, para
 // que se vean los tres estados (verificando, disponible, en uso).
 
-export type Chequeo = 'vacio' | 'verificando' | 'libre' | 'ocupado'
+/** `cuenta`: el email ya tiene una en Órbita y este espacio se le suma (solo el alta real). */
+export type Chequeo = 'vacio' | 'verificando' | 'libre' | 'ocupado' | 'cuenta'
 
 const SUBDOMINIOS_EN_USO = new Set(['demo', 'tienda', 'turnos', 'orbita', 'admin', 'panel', 'app', 'www', 'api', 'negocio', 'mi-negocio', 'prueba', 'test', 'tefaltacalle'])
 const EMAILS_EN_USO = new Set(['demo@orbita.site', 'hola@orbita.site', 'prueba@orbita.site'])
@@ -296,9 +297,14 @@ export function validar(id: PasoId, d: DatosAlta, c: ContextoAlta): Errores {
     if (!EMAIL_OK.test(d.email.trim())) e.email = 'Revisá el email: le falta algo.'
     else if (c.mail === 'ocupado') e.email = 'Ya hay una cuenta con ese email. Usá otro o iniciá sesión.'
     else if (c.mail === 'verificando') e.email = 'Estamos verificando el email. Probá de nuevo en un segundo.'
-    if (d.clave.length < 8) e.clave = 'Usá 8 caracteres o más.'
-    if (!d.clave2) e.clave2 = 'Repetí la contraseña.'
-    else if (d.clave2 !== d.clave) e.clave2 = 'Las contraseñas no coinciden.'
+    if (c.mail === 'cuenta') {
+      // Es la que ya usa: ni largo mínimo ni repetirla. Si es la correcta lo dice el servidor.
+      if (!d.clave) e.clave = 'Poné la contraseña de tu cuenta.'
+    } else {
+      if (d.clave.length < 8) e.clave = 'Usá 8 caracteres o más.'
+      if (!d.clave2) e.clave2 = 'Repetí la contraseña.'
+      else if (d.clave2 !== d.clave) e.clave2 = 'Las contraseñas no coinciden.'
+    }
     if (!d.acepta) e.acepta = 'Necesitamos que aceptes los términos para crear la cuenta.'
   }
   return e

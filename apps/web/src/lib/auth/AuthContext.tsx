@@ -6,6 +6,7 @@ import { AuthError, bffFetch, tokenStore, tryRefresh } from './authClient'
 import { esTiendaDemo, esVisitanteDemo, marcarVisitanteDemo } from '@/lib/demo/modo'
 import { useOrbiStore } from '@/components/orbi/useOrbiStore'
 import { cambiaDeIdentidad } from './identidad'
+import type { ElegirEspacio } from './espacios'
 
 // ─── Tipos del usuario autenticado ──────────────────────────────────────────
 // El shape lo define el backend (login / GET /auth/me). Ver CONTRATO_API.md.
@@ -74,7 +75,8 @@ export interface RegisterPayload {
 interface AuthContextValue {
   status: AuthStatus
   user: AuthUser | null
-  login: (email: string, password: string) => Promise<AuthUser | PlatformAdminMfaChallenge>
+  // Sin negocio en la dirección (orbita.site/login) puede devolver los espacios para elegir: todavía sin sesión.
+  login: (email: string, password: string) => Promise<AuthUser | PlatformAdminMfaChallenge | ElegirEspacio>
   verifyPlatformAdminCode: (email: string, code: string) => Promise<AuthUser>
   register: (payload: RegisterPayload) => Promise<AuthUser>
   logout: () => Promise<void>
@@ -156,7 +158,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  const login = useCallback(async (email: string, password: string): Promise<AuthUser | PlatformAdminMfaChallenge> => {
+  const login = useCallback(async (email: string, password: string): Promise<AuthUser | PlatformAdminMfaChallenge | ElegirEspacio> => {
     const res = await fetch('/api/auth/login', {
       method: 'POST',
       headers: authHeaders(),
@@ -165,6 +167,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const data = (await res.json().catch(() => null)) as
       | (AuthUser & { token: string })
       | PlatformAdminMfaChallenge
+      | ElegirEspacio
       | { error?: string; message?: string }
       | null
     if (!res.ok) throw new AuthError(res.status, data as { error?: string; message?: string })
@@ -174,6 +177,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (data && (data as PlatformAdminMfaChallenge).type === 'platform_admin_mfa_required') {
       return data as PlatformAdminMfaChallenge
     }
+    // La contraseña sirve en más de un espacio: falta que elija a cuál entrar (lib/auth/espacios.ts).
+    if (data && (data as ElegirEspacio).type === 'elegir_espacio') return data as ElegirEspacio
 
     const { token, ...rest } = data as AuthUser & { token: string }
     // Otra persona u otro negocio en la misma pestaña (POS compartido entre

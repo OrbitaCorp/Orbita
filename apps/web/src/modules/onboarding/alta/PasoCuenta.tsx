@@ -6,11 +6,13 @@ import { Check, Eye, EyeOff, LoaderCircle } from 'lucide-react'
 import { Entrada, MensajeError, type PropsPaso } from './campos'
 import type { Chequeo } from './modelo'
 
-export function PasoCuenta({ d, poner, error, tocar, mail }: PropsPaso & { mail: Chequeo }) {
+export function PasoCuenta({ d, poner, error, tocar, mail, claveMal }: PropsPaso & { mail: Chequeo; claveMal?: string }) {
   const [verClave, setVerClave] = useState(false)
   const errorAcepta = error('acepta')
   // "En uso" se avisa apenas se sabe; mientras se verifica no se muestra error (dura un instante).
   const errorEmail = mail === 'verificando' ? undefined : mail === 'ocupado' ? 'Ya hay una cuenta con ese email. Usá otro o iniciá sesión.' : error('email')
+  // Ya tiene cuenta: no elige una contraseña, pone la de siempre y este espacio se le suma.
+  const conCuenta = mail === 'cuenta'
   const coinciden = d.clave.length >= 8 && d.clave2 === d.clave
   const ojo = (
     <button type="button" className="tuob-ojo" onClick={() => setVerClave(v => !v)} aria-label={verClave ? 'Ocultar las contraseñas' : 'Mostrar las contraseñas'} aria-pressed={verClave}>
@@ -26,15 +28,17 @@ export function PasoCuenta({ d, poner, error, tocar, mail }: PropsPaso & { mail:
           error={errorEmail} placeholder="vos@email.com" autoComplete="email" autoCapitalize="none" spellCheck={false} maxLength={120} required
           ayuda={
             mail === 'verificando' ? <span className="tuob-chequeo" role="status"><LoaderCircle size={14} className="tuob-girando" aria-hidden /> Verificando el email…</span>
+              : conCuenta ? 'Ya tenés cuenta con este email. Poné la contraseña de siempre y este espacio se suma a tu cuenta.'
               : mail === 'libre' ? <span className="tuob-chequeo" data-ok="true" role="status"><Check size={14} strokeWidth={3} aria-hidden /> Email disponible. Con este entrás al panel.</span>
               : 'Con este email vas a entrar al panel.'
           } />
         <div className="tuob-fila2">
           <Entrada id="tuob-clave" label="Contraseña" type={verClave ? 'text' : 'password'} valor={d.clave} onCambio={v => poner('clave', v)} onTocar={() => tocar('clave')}
-            error={error('clave')} ayuda="8 caracteres o más." placeholder="Elegí una contraseña" autoComplete="new-password" required accion={ojo} />
-          <Entrada id="tuob-clave2" label="Repetí la contraseña" type={verClave ? 'text' : 'password'} valor={d.clave2} onCambio={v => poner('clave2', v)} onTocar={() => tocar('clave2')}
+            error={claveMal ?? error('clave')} placeholder={conCuenta ? 'La de siempre' : 'Elegí una contraseña'} autoComplete={conCuenta ? 'current-password' : 'new-password'} required accion={ojo}
+            ayuda={conCuenta ? <>¿No la sabés? <a href="/forgot-password" target="_blank" rel="noopener noreferrer">Recuperala</a> y volvé a esta pantalla.</> : '8 caracteres o más.'} />
+          {!conCuenta && <Entrada id="tuob-clave2" label="Repetí la contraseña" type={verClave ? 'text' : 'password'} valor={d.clave2} onCambio={v => poner('clave2', v)} onTocar={() => tocar('clave2')}
             error={error('clave2')} placeholder="La misma, otra vez" autoComplete="new-password" required
-            ayuda={coinciden ? <span className="tuob-chequeo" data-ok="true"><Check size={14} strokeWidth={3} aria-hidden /> Coinciden</span> : 'Para evitar un error de tipeo.'} />
+            ayuda={coinciden ? <span className="tuob-chequeo" data-ok="true"><Check size={14} strokeWidth={3} aria-hidden /> Coinciden</span> : 'Para evitar un error de tipeo.'} />}
         </div>
         <div className="tuob-campo">
           <div className="tuob-check">

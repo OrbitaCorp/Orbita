@@ -15,13 +15,15 @@ import type { ComponentType } from 'react'
 import {
     Users, MessageSquare, Tag, BarChart3, Megaphone, Sparkles, Palette, CreditCard, Truck, Globe,
     RotateCcw, Building2, Phone, Share2, UserPlus, Bell, History, Receipt, BookOpen, LifeBuoy,
-    Store, LogOut, Moon, Search, ChevronRight, AlertTriangle,
+    Store, LogOut, Moon, Search, ChevronRight, AlertTriangle, ArrowLeftRight, Plus,
 } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
 import { conFundidoDeTema, esOscuro, useDarkMode } from '@/hooks/useDarkMode'
 import { getUnreadConversationsCount, getInstagramNoLeidos, panelUpdateTheme } from '@/lib/api'
 import { adminPath, currentSlug } from '@/lib/tenant'
 import { esVisitanteDemo } from '@/lib/demo/modo'
+import { useEspacios } from '@/components/cuenta/useEspacios'
+import { detalleDe } from '@/lib/auth/espacios'
 import { useOrbiStore } from '@/components/orbi/useOrbiStore'
 import { OrbiPet } from '@/components/orbi/pet/OrbiPet'
 import { esVidriera, soloConCheckout } from '@/modules/ventas/panel/vidriera'
@@ -110,6 +112,7 @@ export default function Mas() {
     // Manejar la tienda por WhatsApp con Orbi (en la compu es un botón de la barra de arriba).
     const puedeWhatsappOrbi = user?.type === 'member' && (user.role === 'owner' || user.role === 'admin') && !esVisitanteDemo()
     const numeroOrbi = useNumeroDeOrbi(puedeWhatsappOrbi)
+    const espacios = useEspacios(true)
 
     const negocioId = currentSlug() ?? (user?.type === 'member' ? user.business.subdomain : '')
     const permisos = user?.type === 'member' && user.role !== 'owner' ? user.permissions : null
@@ -219,6 +222,32 @@ export default function Mas() {
 
             {!q && (
                 <>
+                    {/* Sus otros negocios en Órbita, con la misma cuenta (lib/auth/espacios.ts). */}
+                    {(espacios.otros.length > 0 || espacios.crear) && (
+                        <section className="mas-grupo">
+                            <h2 className="mas-grupo-titulo">{espacios.otros.length > 0 ? 'Cambiar de espacio' : 'Tus espacios'}</h2>
+                            <div className="mas-lista">
+                                {espacios.otros.map(e => (
+                                    <button key={e.id} type="button" className="mas-fila" disabled={espacios.abriendo !== null} aria-busy={espacios.abriendo === e.id} onClick={() => espacios.abrir(e.id)}>
+                                        <ArrowLeftRight size={20} strokeWidth={1.7} aria-hidden />
+                                        <span className="mas-fila-label">
+                                            {e.nombre}
+                                            <span className="mas-fila-detalle">{espacios.abriendo === e.id ? 'Abriendo…' : detalleDe(e)}</span>
+                                        </span>
+                                        <ChevronRight size={18} strokeWidth={1.8} className="mas-flecha" aria-hidden />
+                                    </button>
+                                ))}
+                                {espacios.crear && (
+                                    <a className="mas-fila" href={espacios.crear}>
+                                        <Plus size={20} strokeWidth={1.7} aria-hidden />
+                                        <span className="mas-fila-label">Crear otro espacio</span>
+                                        <ChevronRight size={18} strokeWidth={1.8} className="mas-flecha" aria-hidden />
+                                    </a>
+                                )}
+                            </div>
+                            {espacios.error && <p className="mas-vacio" role="alert">{espacios.error}</p>}
+                        </section>
+                    )}
                     <section className="mas-grupo">
                         <div className="mas-lista">
                             <button type="button" className="mas-fila" role="switch" aria-checked={isDark} onClick={cambiarTema}>
@@ -299,6 +328,7 @@ const CSS = `
 .mas-fila:first-child { border-top: none; }
 .mas-fila:active { background: var(--color-surface-alt); }
 .mas-fila-label { flex: 1; min-width: 0; font-size: 15px; font-weight: 500; color: var(--color-text); }
+.mas-fila-detalle { display: block; margin-top: 1px; font-size: 13px; font-weight: 400; color: var(--color-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mas-badge {
     min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; box-sizing: border-box;
     background: var(--color-primary); color: var(--color-on-primary); font-size: 11px; font-weight: 700;

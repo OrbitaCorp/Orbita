@@ -3,10 +3,12 @@ import { createHash, randomBytes } from 'crypto';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { LoginResponse, PlatformAdminMfaChallenge } from './auth.types';
+import { ElegirEspacio } from './espacios';
 
 // El handoff también puede llevar el desafío de segundo factor (RBT-647):
-// el super admin resolvió por Google pero todavía falta el código de mail.
-type ExchangePayload = LoginResponse | PlatformAdminMfaChallenge;
+// el super admin resolvió por Google pero todavía falta el código de mail. O
+// los espacios para elegir, si la cuenta de Google tiene más de uno.
+type ExchangePayload = LoginResponse | PlatformAdminMfaChallenge | ElegirEspacio;
 
 const CODE_TTL_MS = 60 * 1000;
 
