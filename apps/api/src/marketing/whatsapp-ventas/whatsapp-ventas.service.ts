@@ -21,8 +21,9 @@ import { DatosInternos, HERRAMIENTAS_DE_SOCIOS, promptDeSocios } from './datos-i
 import type { GuardarWhatsappVentasDto } from './dto/guardar-whatsapp-ventas.dto';
 import { AltaWhatsappService, BOTON as BOTON_DEL_ALTA, esPedidoDeAlta, type CanalDeAlta } from './alta/alta-whatsapp.service';
 import { CaptacionService } from '../captacion/captacion.service';
+import { StorefrontService } from '../../storefront/storefront.service';
 import {
-  DESPEDIDA_NO, DESPEDIDA_PENSARLO, DESPEDIDA_PENSARLO_SIN_IG, INSTAGRAM, aLaWeb, esExplicativa, quiereProbar, esBotonDeCaptacion, QUIERO_PROBAR, RESPUESTA_A_LA_BAJA, bloquesDeRespuesta, esElUltimoBloque, esOfertaDeTienda, esUnNo, loVaAPensar, preguntaElPrecio,
+  DESPEDIDA_NO, DESPEDIDA_PENSARLO, DESPEDIDA_PENSARLO_SIN_IG, INSTAGRAM, aLaWeb, esExplicativa, quiereProbar, esBotonDeCaptacion, QUIERO_PROBAR, QUIERO_MI_TIENDA, VER_DEMO, VER_TIENDA_REAL, OFRECE_ARMARLA, bloquesDeLaDemo, bloquesDeTiendaReal, RESPUESTA_A_LA_BAJA, bloquesDeRespuesta, esElUltimoBloque, esOfertaDeTienda, esUnNo, loVaAPensar, preguntaElPrecio,
 } from '../captacion/mensajes';
 import { BOTON_NO_PAGAR, BOTON_PAGAR, esBotonDePago } from './alta/pago';
 import { SABE_DE_TURISMO, fechaCorta, otroRubro as textosDeOtroRubro } from './alta/textos';
@@ -159,6 +160,7 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     @Optional() private readonly mail?: MailService,
     @Optional() private readonly alta?: AltaWhatsappService,
     @Optional() private readonly captacion?: CaptacionService,
+    @Optional() private readonly tiendas?: StorefrontService,
   ) {}
 
   onModuleInit() {
@@ -849,6 +851,8 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     // pedido del link del panel) y el menú suma "Crear mi tienda".
     const alta = cfg.altaActiva && this.alta ? this.alta : null;
     const canal = alta ? this.canalDeAlta(cfg) : null;
+    // Antes que el alta: tocado con el alta a medias, «Ver demo» no es la respuesta a lo que se le estaba preguntando.
+    if (captada && (await this.mostrarEjemplo(m, alta))) return;
     if (alta && canal && (await alta.atender(m, canal))) return;
     if (captada && (await this.atenderCaptada(m, captada === 'primera', ultimo, alta, canal))) return;
 
@@ -920,11 +924,13 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     m: MensajeEntrante, primera: boolean, ultimo: { text: string } | null, alta: AltaWhatsappService | null, canal: CanalDeAlta | null,
   ): Promise<boolean> {
     const texto = m.texto ?? '';
-    // El botón «Quiero probar» de H, I y J (18/12) vale aunque antes hayan escrito otra cosa: arranca el alta. «Contame más»
-    // lo contesta Orbi (sigue abajo) y «No me interesa» ya se tomó como baja (CaptacionService.alResponder).
-    if (!primera && esBotonDeCaptacion(texto, QUIERO_PROBAR)) {
+    // El botón «Quiero probar» de H, I y J (18/12) o «Quiero mi tienda» de K a N (19/12) vale aunque antes hayan escrito otra
+    // cosa: arranca el alta. «Ver demo» y «Ver tienda real» ya se contestaron (mostrarEjemplo), «Contame más» lo contesta
+    // Orbi (sigue abajo) y «No me interesa» ya se tomó como baja (CaptacionService.alResponder).
+    const empieza = [QUIERO_PROBAR, QUIERO_MI_TIENDA].find((b) => esBotonDeCaptacion(texto, b as typeof QUIERO_PROBAR));
+    if (!primera && empieza) {
       const ofrecimos = await this.prisma.message.findFirst({
-        where: { conversationId: m.conversationId, sender: 'STORE', text: { contains: `"${QUIERO_PROBAR}"` } },
+        where: { conversationId: m.conversationId, sender: 'STORE', text: { contains: `"${empieza}"` } },
         select: { id: true },
       });
       if (ofrecimos) {
@@ -971,11 +977,44 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
       await this.enviarBloques(m, bloquesDeRespuesta({ demo: enlaces.demoTienda, sitio: enlaces.sitio, dias: alta?.diasDePrueba ?? DIAS_PRUEBA, alta: !!alta }), []);
       return true;
     }
-    if (alta && canal && ultimo && esElUltimoBloque(ultimo.text) && esSi(texto)) {
+    if (alta && canal && ultimo && (esElUltimoBloque(ultimo.text) || ultimo.text.endsWith(OFRECE_ARMARLA)) && esSi(texto)) {
       await alta.empezar(m, canal);
       return true;
     }
     return false;
+  }
+
+  /** «Ver demo» y «Ver tienda real», los botones de la captación: el link y la pregunta de si le armamos la suya. */
+  private async mostrarEjemplo(m: MensajeEntrante, alta: AltaWhatsappService | null): Promise<boolean> {
+    const texto = m.texto ?? '';
+    const demo = esBotonDeCaptacion(texto, VER_DEMO);
+    if (!demo && !esBotonDeCaptacion(texto, VER_TIENDA_REAL)) return false;
+    const enlaces = this.enlaces();
+    const dias = alta?.diasDePrueba ?? DIAS_PRUEBA;
+    const bloques = demo
+      ? bloquesDeLaDemo({ demoTienda: enlaces.demoTienda, demoPanel: enlaces.demoPanel, dias })
+      : bloquesDeTiendaReal({ tienda: await this.unaTiendaReal(enlaces.sitio), sitio: enlaces.sitio, dias });
+    await this.enviarBloques(m, bloques, [OPCION.EMPEZAR, OPCION.PRECIOS, OPCION.PERSONA], { titulos: alta ? { [OPCION.EMPEZAR]: 'Crear mi tienda' } : undefined });
+    return true;
+  }
+
+  /**
+   * Una tienda cualquiera del directorio público (en línea, con productos y sin ocultar), primero las que tienen dominio
+   * propio. Si se pausa o se oculta, deja de salir sola. null si no hay ninguna o falló: va el directorio entero.
+   */
+  private async unaTiendaReal(sitio: string): Promise<{ nombre: string; url: string } | null> {
+    try {
+      const { stores } = (await this.tiendas?.getDirectory()) ?? { stores: [] };
+      const conDominio = stores.filter((t) => t.domain);
+      const entre = conDominio.length ? conDominio : stores;
+      const t = entre[Math.floor(Math.random() * entre.length)];
+      if (!t) return null;
+      const url = t.domain ? `https://${t.domain}/` : `https://${t.subdomain}.${new URL(sitio).hostname.replace(/^www\./, '')}/`;
+      return { nombre: t.name, url };
+    } catch (e) {
+      this.logger.warn(`No se pudo elegir una tienda real para mostrar: ${describeError(e)}`);
+      return null;
+    }
   }
 
   /** Cómo habla el alta por WhatsApp: con el mismo envío del bot (queda en la charla, con "escribiendo…"). */

@@ -1674,11 +1674,14 @@ export interface CaptacionEstado {
   porDia: number
   pausa: string | null
   mensajes: { id: string; texto: string; estado: string | null }[]
-  recordatorio: string | null
+  /** El segundo mensaje, a quien no contestó. Falta mientras la API no se actualizó. */
+  segundos?: { id: string; texto: string; estado: string | null }[]
+  lote?: { enviados: number; de: number }
+  porSegunda?: number
   pie: string
   conPermiso: number
   sinPermiso: number
-  proximos: { id: string; negocio: string; localidad: string; telefono: string | null }[]
+  proximos: { id: string; negocio: string; localidad: string; telefono: string | null; puntaje?: number }[]
   enviadosHoy: number
   totales: { enviados: number; recordatorios: number; respondieron: number; bajas: number; noLlego: number; tiendas: number; esperando: number }
 }

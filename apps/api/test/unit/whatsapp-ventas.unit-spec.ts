@@ -528,6 +528,68 @@ describe('Orbi en el WhatsApp de la empresa: responde una tienda contactada (cap
     });
   });
 
+  describe('los botones de K a N (19/12)', () => {
+    const PLANTILLA = 'Hola! Somos de Órbita, de Misiones. … Toquen "Quiero mi tienda" y arrancamos, o miren antes una demo o una tienda real.';
+    const tienda = (name: string, domain: string | null) => ({ name, subdomain: name.toLowerCase(), domain, description: null, logoUrl: null });
+    const tras = (texto: string, o: { captada?: 'primera' | 'contactado' | null; ultimo?: string; stores?: unknown[]; falla?: boolean } = {}) => {
+      const a = armar({ cfg: { altaActiva: true } });
+      const svc = a.svc as unknown as Record<string, unknown>;
+      svc.captacion = { alResponder: jest.fn().mockResolvedValue(o.captada === undefined ? 'primera' : o.captada) };
+      svc.tiendas = { getDirectory: o.falla ? jest.fn().mockRejectedValue(new Error('base')) : jest.fn().mockResolvedValue({ stores: o.stores ?? [] }) };
+      (a.prisma.message.findFirst as jest.Mock).mockResolvedValue({ id: 'm1', text: o.ultimo ?? PLANTILLA, sender: 'STORE', viaOrbi: true, createdAt: new Date() });
+      const alta = { atender: jest.fn().mockResolvedValue(false), empezar: jest.fn().mockResolvedValue(undefined), diasDePrueba: 25 };
+      svc.alta = alta;
+      return { a, alta, enviar: () => a.svc.atender([mensaje({ texto })]) };
+    };
+
+    it('«Quiero mi tienda» arranca el alta, también después de haber escrito otra cosa', async () => {
+      for (const captada of ['primera', 'contactado'] as const) {
+        const t = tras('Quiero mi tienda', { captada });
+        await t.enviar();
+        expect(t.alta.empezar).toHaveBeenCalledTimes(1);
+      }
+    });
+
+    it('«Ver demo» manda la tienda y el panel de ejemplo, sin que el alta lo tome como una respuesta', async () => {
+      const t = tras('Ver demo');
+      await t.enviar();
+      const textos = enviados(t.a).join('\n');
+      expect(textos).toContain('https://demo-moda.orbita.site/');
+      expect(textos).toContain('https://demo.orbita.site/panel');
+      expect(textos).toContain('¿Les armo la de ustedes?');
+      expect(t.alta.atender).not.toHaveBeenCalled();
+    });
+
+    it('«Ver tienda real» manda una del directorio, primero las de dominio propio', async () => {
+      const t = tras('Ver tienda real', { stores: [tienda('Una', null), tienda('Dos', 'dos.test')] });
+      await t.enviar();
+      expect(enviados(t.a)[0]).toBe('Esta es una tienda real hecha con Órbita, Dos: https://dos.test/');
+      const sin = tras('Ver tienda real', { stores: [tienda('Una', null)] });
+      await sin.enviar();
+      expect(enviados(sin.a)[0]).toContain('https://una.orbita.site/');
+    });
+
+    it('sin tiendas, o si falla el directorio, contesta igual', async () => {
+      for (const o of [{}, { falla: true }]) {
+        const t = tras('Ver tienda real', o);
+        await t.enviar();
+        expect(enviados(t.a)[0]).toContain('https://orbita.site/tiendas');
+      }
+    });
+
+    it('un «sí» después de verla arranca el alta', async () => {
+      const t = tras('sí', { captada: 'contactado', ultimo: 'Son 25 días gratis, sin tarjeta. ¿Les armo la de ustedes?' });
+      await t.enviar();
+      expect(t.alta.empezar).toHaveBeenCalledTimes(1);
+    });
+
+    it('a quien no le escribimos nosotros, «Ver demo» lo atiende Orbi como siempre', async () => {
+      const t = tras('Ver demo', { captada: null });
+      await t.enviar();
+      expect(t.alta.atender).toHaveBeenCalled();
+    });
+  });
+
   it('confirma la baja y no contesta un saludo automático', async () => {
     const baja = conCaptacion('baja');
     await baja.svc.atender([mensaje({ texto: 'BAJA' })]);

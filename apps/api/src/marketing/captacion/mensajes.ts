@@ -1,8 +1,9 @@
 // Los mensajes de la captación de tiendas por WhatsApp (docs/marketing/CAPTACION-WHATSAPP.md). Los textos los aprobó el
 // equipo (14/12): cortos, como los escribiría una persona, siempre desde "el equipo de Órbita" y sin nombres propios.
-// El primero y el recordatorio son plantillas (se le escribe a alguien que no escribió en las últimas 24 h; Meta las
+// El primero y el segundo son plantillas (se le escribe a alguien que no escribió en las últimas 24 h; Meta las
 // aprueba antes). Lo que sigue a la respuesta son textos comunes, de a uno.
 import { IDIOMA, limpiarParametro } from '../../whatsapp/plantillas';
+import type { TipoDeNegocio } from './algoritmo';
 
 /** El pie gris: la forma de darse de baja, sin botón. */
 export const PIE = 'Respondé BAJA si no querés recibir más mensajes.';
@@ -11,8 +12,8 @@ export const INSTAGRAM = 'https://www.instagram.com/orbita.site/';
 
 type Datos = { negocio: string; localidad: string };
 
-interface Variante {
-  id: 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H' | 'I' | 'J';
+export interface Variante {
+  id: 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H' | 'I' | 'J' | 'K' | 'L' | 'M' | 'N';
   nombre: string;
   /** El cuerpo con {{1}}, {{2}}… como se le manda a Meta. */
   cuerpo: string;
@@ -20,8 +21,10 @@ interface Variante {
   variables: (keyof Datos)[];
   /** El texto solo tiene sentido a la mañana. */
   soloManana?: boolean;
-  /** Lleva los botones de respuesta rápida (BOTONES_CAPTACION). */
-  botones?: boolean;
+  /** Habla de ese tipo de negocio. Sin tipo, sirve para cualquiera. */
+  tipo?: TipoDeNegocio;
+  /** Los botones de respuesta rápida que lleva. */
+  botones?: readonly string[];
 }
 
 /** La forma de decir que sí que piden las plantillas explicativas. */
@@ -35,6 +38,16 @@ export const NO_ME_INTERESA = 'No me interesa';
  */
 export const BOTONES_CAPTACION = [QUIERO_PROBAR, CONTAME_MAS, NO_ME_INTERESA] as const;
 
+/**
+ * Los botones de K, L, M y N (pedido de Mateo, 19/12). También son de respuesta rápida y no links: al tocarlos la tienda
+ * nos escribe, queda como respondida y se le puede seguir hablando gratis 24 h. El link lo manda Orbi en el momento, y el
+ * de la tienda real sale del directorio (WhatsappVentasService.mostrarEjemplo), sin atar la plantilla a un cliente.
+ */
+export const QUIERO_MI_TIENDA = 'Quiero mi tienda';
+export const VER_DEMO = 'Ver demo';
+export const VER_TIENDA_REAL = 'Ver tienda real';
+export const BOTONES_MISIONES = [QUIERO_MI_TIENDA, VER_DEMO, VER_TIENDA_REAL] as const;
+
 // Las que se mandan desde el 17/12 (pedido de Mateo): después de las primeras tandas no convenció ninguna de las cortas
 // (A–D) y se reemplazaron por estas, que explican de entrada qué es Órbita (la tienda se arma sola y se maneja desde el
 // panel, con cupones, descuentos, juegos y plantillas; también por WhatsApp, sin que sea lo principal), qué cuesta (los
@@ -43,8 +56,7 @@ export const BOTONES_CAPTACION = [QUIERO_PROBAR, CONTAME_MAS, NO_ME_INTERESA] as
 // meses, hay que hacer plantillas nuevas: Meta aprueba el texto tal cual.
 // Meta no acepta una variable al principio ni al final del cuerpo.
 //
-// Desde el 18/12 van con botones (H, I, J: el mismo texto que E, F y G con otro cierre). Mientras Meta no aprueba ninguna
-// con botones, siguen saliendo E, F y G (ver variantesParaEnviar).
+// El 18/12 se pidieron con botones (H, I, J: el mismo texto que E, F y G con otro cierre). Desde el 19/12 se mandan solo K a N.
 const CIERRE_H = `Si les interesa, toquen "${QUIERO_PROBAR}" y la armamos por acá, o escríbannos lo que quieran saber. Si prefieren conocernos antes, estamos en Instagram: instagram.com/orbita.site`;
 const CIERRE_I = `Si les interesa, toquen "${QUIERO_PROBAR}" y arrancamos por acá, o escríbannos cualquier duda. Nuestro Instagram, por si quieren vernos: instagram.com/orbita.site`;
 const CIERRE_J = `Si les interesa, toquen "${QUIERO_PROBAR}" y la armamos por acá, o escríbannos lo que quieran saber. Y si quieren ver lo que hacemos: instagram.com/orbita.site`;
@@ -86,24 +98,76 @@ const SIN_BOTONES: Variante[] = [
 const conCierre = (v: Variante, cierre: string) => v.cuerpo.slice(0, v.cuerpo.lastIndexOf('\n\n') + 2) + cierre;
 const [E, F, G] = SIN_BOTONES;
 
-export const VARIANTES: Variante[] = [
-  { id: 'H', nombre: 'orbita_captacion_h', cuerpo: conCierre(E, CIERRE_H), variables: E.variables, botones: true },
-  { id: 'I', nombre: 'orbita_captacion_i', cuerpo: conCierre(F, CIERRE_I), variables: F.variables, botones: true },
-  { id: 'J', nombre: 'orbita_captacion_j', cuerpo: conCierre(G, CIERRE_J), variables: G.variables, botones: true },
-  ...SIN_BOTONES,
+// Las del 19/12 (pedido de Mateo): dicen que Órbita es de Misiones y los botones muestran la demo o una tienda real. K, L y
+// M son E, F y G con esos cambios; N es corta y pide poco. "Con todo incluido" y "desde": la prueba trae el Avanzado, y el
+// manejo por WhatsApp y los juegos siguen después solo con ese plan ($10.000 es el Base de la campaña).
+const PRECIO = 'Son 25 días gratis con todo incluido y después desde $10.000 por mes los primeros 3 meses.';
+const CIERRE_MISIONES = `Si les interesa, toquen "${QUIERO_MI_TIENDA}" y la armamos por acá. También pueden ver una demo o una tienda real con los botones, o escribirnos lo que quieran saber. Nuestro Instagram: instagram.com/orbita.site`;
+
+const DE_MISIONES: Variante[] = [
+  {
+    id: 'K',
+    nombre: 'orbita_captacion_k',
+    cuerpo:
+      'Hola, qué tal? Les escribimos del equipo de Órbita, de Misiones. Es una plataforma para que cualquier negocio arme su tienda online solo.\n\n' +
+      'La tienda se arma en un rato: suben las fotos y los precios (hasta por WhatsApp) y les queda lista, con su link para pasar a los clientes. Después la manejan desde su panel en orbita.site, con cupones, descuentos, juegos para sus clientes, plantillas de diseño, pedidos y estadísticas.\n\n' +
+      `Estamos buscando comercios de la provincia como {{1}} para que la prueben. ${PRECIO}\n\n` +
+      CIERRE_MISIONES,
+    variables: ['negocio'],
+    botones: BOTONES_MISIONES,
+  },
+  {
+    id: 'L',
+    nombre: 'orbita_captacion_l',
+    cuerpo:
+      'Hola, qué tal? Somos del equipo de Órbita, de Misiones. Una pregunta: a {{1}} le serviría tener su propia tienda online?\n\n' +
+      'Con Órbita la arman solos en un rato, subiendo las fotos y los precios (se puede hasta por WhatsApp). Desde su panel en orbita.site manejan todo: productos, pedidos, cupones, descuentos, juegos para sus clientes y el diseño de la tienda, con plantillas para elegir.\n\n' +
+      `${PRECIO}\n\n` +
+      CIERRE_MISIONES,
+    variables: ['negocio'],
+    botones: BOTONES_MISIONES,
+  },
+  {
+    id: 'M',
+    nombre: 'orbita_captacion_m',
+    cuerpo:
+      'Hola, qué tal? Somos del equipo de Órbita, de Misiones. Con Órbita cualquier negocio arma su tienda online solo: suben las fotos y los precios y les queda una tienda con su link para pasar a los clientes.\n\n' +
+      'Todo se gestiona desde su panel en orbita.site: cupones, descuentos, juegos y promociones, plantillas y diseño de la tienda, pedidos y estadísticas. Lo más rápido, como cargar un producto, también se puede hacer por WhatsApp.\n\n' +
+      `${PRECIO}\n\n` +
+      CIERRE_MISIONES,
+    variables: [],
+    botones: BOTONES_MISIONES,
+  },
+  {
+    id: 'N',
+    nombre: 'orbita_captacion_n',
+    cuerpo:
+      'Hola! Somos de Órbita, de Misiones. Queremos que {{1}} vea cómo queda su tienda online: contestan unas preguntas, nos pasan por acá las fotos de 5 productos y ya tienen su link para compartir.\n\n' +
+      'Son 25 días gratis. Si no les gusta, no pagan nada.\n\n' +
+      `Toquen "${QUIERO_MI_TIENDA}" y arrancamos, o miren antes una demo o una tienda real.`,
+    variables: ['negocio'],
+    botones: BOTONES_MISIONES,
+  },
 ];
 
-/** Entre las aprobadas, las de botones si hay alguna; si no, las demás (E, F y G mientras Meta revisa H, I y J). */
-export function variantesParaEnviar(aprobadas: Variante[]): Variante[] {
-  const conBotones = aprobadas.filter((v) => v.botones);
-  return conBotones.length ? conBotones : aprobadas;
-}
+/** Las del primer mensaje que se mandan hoy. */
+export const VARIANTES: Variante[] = DE_MISIONES;
 
 /**
- * Las de las primeras tandas (14/12 al 17/12). Ya no se mandan, pero siguen acá: hay tiendas que las recibieron y
+ * El segundo y último mensaje, a quien no contestó (reemplaza al recordatorio «capaz se perdió el mensaje», que no traía
+ * nada nuevo). Mientras no haya ninguno, a quien no contestó no se le vuelve a escribir.
+ */
+export const SEGUNDOS: Variante[] = [];
+
+/**
+ * Las de las tandas del 14/12 al 18/12. Ya no se mandan, pero siguen acá: hay tiendas que las recibieron y
  * todavía pueden contestar (ver esOfertaDeTienda), y los envíos fallidos se buscan también por estos nombres.
  */
 export const VARIANTES_ANTERIORES: Variante[] = [
+  { id: 'H', nombre: 'orbita_captacion_h', cuerpo: conCierre(E, CIERRE_H), variables: E.variables, botones: BOTONES_CAPTACION },
+  { id: 'I', nombre: 'orbita_captacion_i', cuerpo: conCierre(F, CIERRE_I), variables: F.variables, botones: BOTONES_CAPTACION },
+  { id: 'J', nombre: 'orbita_captacion_j', cuerpo: conCierre(G, CIERRE_J), variables: G.variables, botones: BOTONES_CAPTACION },
+  ...SIN_BOTONES,
   {
     id: 'A',
     nombre: 'orbita_captacion_a',
@@ -137,11 +201,27 @@ export const VARIANTES_ANTERIORES: Variante[] = [
 export const esOfertaDeTienda = (texto: string) =>
   /una de ejemplo para que la vean|le serviría tener su tienda online/.test(texto) || esExplicativa(texto);
 
-/** El primer mensaje ya explicó todo y pidió un «Quiero probar» (E a J): a la respuesta no va la presentación. */
-export const esExplicativa = (texto: string) => texto.includes(`"${QUIERO_PROBAR}"`);
+/** El primer mensaje ya explicó todo y pidió un «Quiero probar» (E a J) o un «Quiero mi tienda» (K a N): a la respuesta no va la presentación. */
+export const esExplicativa = (texto: string) => texto.includes(`"${QUIERO_PROBAR}"`) || texto.includes(`"${QUIERO_MI_TIENDA}"`);
 
 /** El título de uno de los botones, tal cual (Meta lo devuelve como texto). */
-export const esBotonDeCaptacion = (texto: string, boton: (typeof BOTONES_CAPTACION)[number]) => normalizar(texto) === normalizar(boton);
+export const esBotonDeCaptacion = (texto: string, boton: (typeof BOTONES_CAPTACION | typeof BOTONES_MISIONES)[number]) => normalizar(texto) === normalizar(boton);
+
+/** Con qué empieza lo que se contesta a «Ver tienda real»: sirve para saber después qué quedó mirando (seguimiento.ts). */
+export const ES_TIENDA_REAL = 'Esta es una tienda real hecha con Órbita';
+/** Después de la demo o de la tienda real. Un «sí» a esto arranca el alta. */
+export const OFRECE_ARMARLA = '¿Les armo la de ustedes?';
+
+/** Lo que se contesta a «Ver demo» y a «Ver tienda real». Sin ninguna tienda para mostrar, va el directorio. */
+export const bloquesDeLaDemo = (o: { demoTienda: string; demoPanel: string; dias: number }): string[] => [
+  `Esta es una tienda de ejemplo, la pueden recorrer y armar un pedido como si fueran un cliente: ${o.demoTienda}`,
+  `Y este es el panel desde donde se maneja: ${o.demoPanel}`,
+  `Son ${o.dias} días gratis, sin tarjeta. ${OFRECE_ARMARLA}`,
+];
+export const bloquesDeTiendaReal = (o: { tienda: { nombre: string; url: string } | null; sitio: string; dias: number }): string[] => [
+  o.tienda ? `${ES_TIENDA_REAL}, ${o.tienda.nombre}: ${o.tienda.url}` : `Estas son tiendas reales hechas con Órbita: ${o.sitio.replace(/\/+$/, '')}/tiendas`,
+  `Son ${o.dias} días gratis, sin tarjeta. ${OFRECE_ARMARLA}`,
+];
 
 /** «Quiero probar», «sí», «me interesa»… a una plantilla explicativa: arranca el alta. */
 export function quiereProbar(texto: string): boolean {
@@ -150,7 +230,7 @@ export function quiereProbar(texto: string): boolean {
   // Una frase con "quiero probar" o "me interesa" adentro, o una respuesta corta que es un sí. Un "si" suelto en una
   // frase ("si me pasan el precio…") no alcanza: eso lo contesta Orbi.
   return (
-    /\b(quiero probar|quiero probarla|queremos probar|probemos|me interesa|nos interesa)\b/.test(t) ||
+    /\b(quiero probar|quiero probarla|queremos probar|probemos|quiero mi tienda|me interesa|nos interesa)\b/.test(t) ||
     /^(si|dale|ok|de una|si dale|dale si|si quiero|quiero|probar|arranquemos|bueno|claro|si claro|perfecto)$/.test(t)
   );
 }
@@ -162,8 +242,8 @@ export const DESPEDIDA_PENSARLO_SIN_IG = 'Dale, sin apuro. Cuando quieran, nos e
 export const aLaWeb = (sitio: string, dias: number) =>
   `Genial! La arman en unos minutos desde ${sitio.replace(/^https?:\/\/(www\.)?/, '').replace(/\/+$/, '')}, con ${dias} días gratis. Cualquier duda, les sigue contestando Orbi, el asistente del equipo.`;
 
+/** El recordatorio de antes («Capaz se perdió el mensaje…»). Ya no se manda; el nombre queda para anotar los que fallaron. */
 export const NOMBRE_RECORDATORIO = 'orbita_captacion_recordatorio';
-const CUERPO_RECORDATORIO = 'Hola! Capaz se perdió el mensaje que le mandamos a {{1}}. Si no les sirve, todo bien.';
 
 const EJEMPLO: Datos = { negocio: 'Nébula Moda', localidad: 'Puerto Iguazú' };
 
@@ -182,8 +262,7 @@ const plantilla = (name: string, text: string, ejemplo: string[], botones: reado
   ],
 });
 
-export const plantillaDeVariante = (v: Variante) => plantilla(v.nombre, v.cuerpo, v.variables.map((k) => EJEMPLO[k]), v.botones ? BOTONES_CAPTACION : []);
-export const plantillaRecordatorioCaptacion = () => plantilla(NOMBRE_RECORDATORIO, CUERPO_RECORDATORIO, [EJEMPLO.negocio]);
+export const plantillaDeVariante = (v: Variante) => plantilla(v.nombre, v.cuerpo, v.variables.map((k) => EJEMPLO[k]), v.botones);
 
 function armarMensaje(cuerpo: string, variables: (keyof Datos)[], datos: Datos) {
   const porDefecto: Datos = { negocio: 'su comercio', localidad: 'Misiones' };
@@ -196,7 +275,6 @@ function armarMensaje(cuerpo: string, variables: (keyof Datos)[], datos: Datos) 
 
 /** Los componentes del envío y el texto tal como le llega (queda guardado en la charla, para que Orbi sepa qué se le dijo). */
 export const mensajeDeVariante = (v: Variante, datos: Datos) => armarMensaje(v.cuerpo, v.variables, datos);
-export const mensajeRecordatorio = (datos: Datos) => armarMensaje(CUERPO_RECORDATORIO, ['negocio'], datos);
 export const ejemploDe = (v: Variante) => mensajeDeVariante(v, EJEMPLO).texto;
 
 // ── Cuando contestan ────────────────────────────────────────────────────────

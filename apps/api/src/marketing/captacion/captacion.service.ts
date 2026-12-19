@@ -10,27 +10,19 @@ import { escaparHtml } from '../../common/utils/html';
 import { diaYHoraArgentina, fechaArgentina, inicioDeDiaArgentina } from '../../common/utils/hora-argentina';
 import { LeadsService } from '../leads/leads.service';
 import {
-  NOMBRE_RECORDATORIO, PIE, VARIANTES, VARIANTES_ANTERIORES, variantesParaEnviar, ejemploDe, esBaja, esRespuestaAutomatica, mensajeDeVariante, mensajeRecordatorio,
-  plantillaDeVariante, plantillaRecordatorioCaptacion,
+  NOMBRE_RECORDATORIO, PIE, SEGUNDOS, VARIANTES, VARIANTES_ANTERIORES, ejemploDe, esBaja, esRespuestaAutomatica, mensajeDeVariante, plantillaDeVariante, type Variante,
 } from './mensajes';
+import { DIAS_PARA_EL_SEGUNDO, ESPERA_DEL_LOTE_MS, INICIO, INICIO_AT, LOTE, esFechaSinEnvios, puntajeDelLead, segunElTipo } from './algoritmo';
 
 // Captación de tiendas por WhatsApp (docs/marketing/CAPTACION-WHATSAPP.md). Desde el número de la empresa, a las tiendas
-// de la lista de leads que DIERON PERMISO: N nuevas por día, un solo recordatorio a los 3 días, y BAJA para siempre. Se
-// frena sola si piden la baja demasiados, si Meta baja la calidad del número o si Meta rechaza un envío, porque ese
+// de la lista de leads que DIERON PERMISO, las de mejor puntaje primero: N por tanda, un solo segundo mensaje a los 5 días, y
+// BAJA para siempre. Va por lotes de 40: al terminar uno manda el resultado y espera a que alguien la prenda. Se frena sola si piden la baja demasiados, si Meta baja la calidad del número o si Meta rechaza un envío, porque ese
 // número es el mismo que atiende el alta, a los dueños y los reportes.
 
 const NEGOCIO_POR_DEFECTO = 'negocio';
 const HORA_MS = 3_600_000;
-const RECORDAR_DESDE_MS = 72 * HORA_MS;
-const RECORDAR_HASTA_MS = 7 * 24 * HORA_MS;
 // Dos tandas, cuando los comercios están abriendo (a la mañana y después de la siesta). Cada una con su cupo.
 const TANDAS = [{ desde: '09:00', hasta: '11:00', manana: true }, { desde: '17:00', hasta: '19:00', manana: false }];
-// Tandas de recuperación, por día (fecha argentina). El 17/12 no salió nada mientras Meta revisaba las plantillas nuevas
-// (E, F, G): el 18/12 se mandan las dos de ese día una hora antes de las de hoy (pedido de Mateo). Cada tanda cuenta su
-// cupo desde su propio "desde", así que no se pisan con la de la hora siguiente.
-const TANDAS_EXTRA: Record<string, { desde: string; hasta: string; manana: boolean }[]> = {
-  '2026-12-18': [{ desde: '08:00', hasta: '09:00', manana: true }, { desde: '16:00', hasta: '17:00', manana: false }],
-};
 const HORA_RESUMEN = '20:00';
 const ULTIMOS_PARA_EL_FRENO = 20;
 const BAJAS_QUE_FRENAN = 2;
@@ -38,7 +30,7 @@ export const DIAS_DE_PRUEBA_POR_DEFECTO = 25;
 /** Errores de Meta que son de ese número y no del envío en general: se anota en el lead y se sigue con el siguiente. */
 const ERRORES_DEL_DESTINATARIO = [131026, 131030, 131045, 131049, 131050];
 
-/** El orden de la primera vuelta: primero Iguazú y alrededores. Lo que no está va al final. */
+/** A igual puntaje, primero Iguazú y alrededores. Lo que no está va al final. */
 const ORDEN_DE_LOCALIDADES = [
   'puerto iguazu', 'puerto esperanza', 'puerto libertad', 'wanda', 'eldorado', 'montecarlo', 'posadas', 'obera',
 ];
@@ -57,11 +49,18 @@ export function numeroDelLead(l: { telefono: string | null; whatsappUrl: string 
 }
 
 // También las de antes: un envío de esas que falla se sigue anotando en su lead.
-const NOMBRES_PRIMEROS = [...VARIANTES, ...VARIANTES_ANTERIORES].map((v) => v.nombre);
+const NOMBRES = [...[...VARIANTES, ...SEGUNDOS, ...VARIANTES_ANTERIORES].map((v) => v.nombre), NOMBRE_RECORDATORIO];
 
 const ultimos10 = (s: string | null | undefined) => (s ?? '').replace(/\D/g, '').slice(-10);
 
 type Candidato = MarketingLead & { numero: string };
+
+/** Primero el de mejor puntaje; a igual puntaje, Iguazú y alrededores. */
+const porPuntaje = (a: MarketingLead, b: MarketingLead) => puntajeDelLead(b) - puntajeDelLead(a) || ordenDe(a.localidad) - ordenDe(b.localidad);
+
+const ultimoEnvio = (l: { envioAt: Date | null; recordatorioAt: Date | null }) => Math.max(l.envioAt?.getTime() ?? 0, l.recordatorioAt?.getTime() ?? 0);
+
+const EN_REVISION = ['PENDING', 'IN_APPEAL'];
 
 @Injectable()
 export class CaptacionService {
@@ -99,7 +98,7 @@ export class CaptacionService {
   // ── A quién ───────────────────────────────────────────────────────────────
 
   /** Los números que nunca se tocan: clientes, dueños, socios, números conectados y quien ya nos escribió. */
-  private async numerosYaConocidos(businessId: string, cfg: MarketingWhatsappBot | null): Promise<Set<string>> {
+  private async numerosYaConocidos(businessId: string, cfg: MarketingWhatsappBot | null, o: { charlas: boolean } = { charlas: true }): Promise<Set<string>> {
     const [tiendas, conexiones, duenos, altas, charlas] = await Promise.all([
       this.prisma.businessConfig.findMany({ where: { whatsapp: { not: null } }, select: { whatsapp: true } }),
       this.prisma.whatsappConnection.findMany({ select: { displayPhone: true } }),
@@ -114,7 +113,7 @@ export class CaptacionService {
         ...conexiones.map((c) => c.displayPhone),
         ...duenos.map((d) => d.waId),
         ...altas.map((a) => a.waId),
-        ...charlas.map((c) => c.whatsappId),
+        ...(o.charlas ? charlas.map((c) => c.whatsappId) : []),
         ...socios.map((s) => s.numero),
       ]
         .map(ultimos10)
@@ -139,14 +138,34 @@ export class CaptacionService {
         vistos.add(ultimos10(numero));
         return [{ ...l, numero }];
       })
-      .sort((a, b) => ordenDe(a.localidad) - ordenDe(b.localidad));
+      .sort(porPuntaje);
+  }
+
+  /**
+   * A quién le toca el segundo mensaje: se le escribió, le llegó, no contestó ni pidió la baja, y pasaron los días. Va una
+   * sola vez. El recordatorio de antes del 21/12 no cuenta como segundo mensaje, pero sí para la espera.
+   */
+  private async paraElSegundo(businessId: string, cfg: MarketingWhatsappBot, ahora: Date): Promise<Candidato[]> {
+    const hasta = new Date(ahora.getTime() - DIAS_PARA_EL_SEGUNDO * 24 * HORA_MS);
+    const antes = hasta < INICIO_AT ? hasta : INICIO_AT;
+    const [leads, conocidos] = await Promise.all([
+      this.prisma.marketingLead.findMany({
+        where: {
+          rubro: 'TIENDA', estado: 'CONTACTADO', envioAt: { lte: hasta }, respondioAt: null, bajaAt: null, envioError: null, waId: { not: null }, permisoAt: { not: null },
+          OR: [{ recordatorioAt: null }, { recordatorioAt: { lt: antes } }],
+        },
+      }),
+      // Sin las charlas: quien solo tiene un saludo automático figura como que escribió, y no contestó nadie.
+      this.numerosYaConocidos(businessId, cfg, { charlas: false }),
+    ]);
+    return leads.flatMap((l) => (l.waId && !conocidos.has(ultimos10(l.waId)) ? [{ ...l, numero: l.waId }] : [])).sort(porPuntaje);
   }
 
   // ── El disparo de cada 5 minutos ──────────────────────────────────────────
 
   /**
    * Manda a lo sumo UN mensaje por corrida (salen espaciados, que es mejor para el número): primero las tiendas nuevas
-   * hasta el cupo de la tanda y después los recordatorios. De lunes a sábado, a las 9 y a las 17. Las plantillas se piden a Meta
+   * y, cuando no quedan, los segundos mensajes, hasta el cupo de la tanda. De lunes a sábado, a las 9 y a las 17. Las plantillas se piden a Meta
    * recién cuando alguien la prende.
    */
   async enviarTanda(ahora = new Date()): Promise<{ enviados: number; motivo?: string }> {
@@ -155,21 +174,17 @@ export class CaptacionService {
     const { businessId, cfg } = e as { businessId: string; cfg: MarketingWhatsappBot };
     // Apagada no se le pide nada a Meta: los textos se revisan antes.
     if (!cfg.captacionActiva) return { enviados: 0, motivo: 'apagada' };
-    const aprobadas: typeof VARIANTES = [];
-    for (const v of VARIANTES) {
-      // Si Meta no deja crear una (por ejemplo, una nueva con botones), esa no sale pero la tanda sigue con las demás.
-      const estado = await this.plantilla(businessId, plantillaDeVariante(v)).catch((e: unknown) => {
-        this.logger.warn(`Captación: no se pudo pedir ${v.nombre} a Meta — ${describeError(e)}`);
-        return null;
-      });
-      if (estado === 'APPROVED') aprobadas.push(v);
-    }
-    const recordatorio = await this.plantilla(businessId, plantillaRecordatorioCaptacion());
+    const primeros = await this.pedir(businessId, VARIANTES);
+    const segundos = await this.pedir(businessId, SEGUNDOS);
     if (cfg.captacionPausa) return { enviados: 0, motivo: 'pausada' };
+    const fecha = fechaArgentina(ahora);
+    if (fecha < INICIO || esFechaSinEnvios(fecha)) return { enviados: 0, motivo: 'fuera-de-fecha' };
     const { dia, hhmm } = diaYHoraArgentina(ahora);
-    const tanda = [...(TANDAS_EXTRA[fechaArgentina(ahora)] ?? []), ...TANDAS].find((t) => hhmm >= t.desde && hhmm < t.hasta);
+    const tanda = TANDAS.find((t) => hhmm >= t.desde && hhmm < t.hasta);
     if (dia === 0 || !tanda) return { enviados: 0, motivo: 'fuera-de-horario' };
-    if (aprobadas.length === 0) return { enviados: 0, motivo: 'plantilla-sin-aprobar' };
+    // Las de antes no se mandan más: se espera a que Meta termine de revisar las nuevas (pedido de Mateo, 19/12).
+    if (primeros.enRevision) return { enviados: 0, motivo: 'plantilla-en-revision' };
+    if (primeros.aprobadas.length === 0) return { enviados: 0, motivo: 'plantilla-sin-aprobar' };
 
     await this.anotarLosQueNoLlegaron(businessId);
     const freno = await this.motivoParaFrenar(businessId, cfg);
@@ -178,21 +193,78 @@ export class CaptacionService {
       return { enviados: 0, motivo: 'pausada' };
     }
 
-    const desde = new Date(`${fechaArgentina(ahora)}T${tanda.desde}:00.000-03:00`);
-    const enLaTanda = await this.prisma.marketingLead.count({ where: { envioAt: { gte: desde } } });
+    const lote = await this.lote(cfg);
+    if (lote.enviados >= LOTE) {
+      if (lote.ultimo && ahora.getTime() - lote.ultimo.getTime() < ESPERA_DEL_LOTE_MS) return { enviados: 0, motivo: 'lote-esperando-respuestas' };
+      await this.cerrarLote(businessId, cfg, lote.desde);
+      return { enviados: 0, motivo: 'lote-terminado' };
+    }
+
+    const desde = new Date(`${fecha}T${tanda.desde}:00.000-03:00`);
+    const enLaTanda = await this.prisma.marketingLead.count({ where: { OR: [{ envioAt: { gte: desde } }, { recordatorioAt: { gte: desde } }] } });
+    if (enLaTanda >= cfg.captacionPorDia) return { enviados: 0, motivo: 'tanda-completa' };
+
     // "Buen día" no sale a la tarde.
-    // Las de botones apenas Meta aprueba alguna; mientras tanto, las demás.
-    const usables = variantesParaEnviar(tanda.manana ? aprobadas : aprobadas.filter((v) => !v.soloManana));
-    if (usables.length && enLaTanda < cfg.captacionPorDia) {
-      const lead = (await this.candidatos(businessId, cfg)).find((l) => l.permisoAt);
-      if (lead) {
-        // Las variantes se turnan.
-        const enviados = await this.prisma.marketingLead.count({ where: { envioAt: { not: null } } });
-        return this.enviarPrimero(businessId, cfg, lead, usables[enviados % usables.length], ahora);
+    const deEstaHora = (v: Variante) => tanda.manana || !v.soloManana;
+    // Primero las tiendas nuevas; cuando no quedan, el segundo mensaje a las que no contestaron. Las variantes se turnan.
+    const nueva = (await this.candidatos(businessId, cfg)).find((l) => l.permisoAt);
+    const usables = nueva ? segunElTipo(primeros.aprobadas.filter(deEstaHora), nueva.subrubro) : [];
+    if (nueva && usables.length) return this.enviarPrimero(businessId, cfg, nueva, usables[lote.enviados % usables.length], ahora);
+    if (segundos.aprobadas.length) {
+      for (const lead of await this.paraElSegundo(businessId, cfg, ahora)) {
+        const delTipo = segunElTipo(segundos.aprobadas.filter(deEstaHora), lead.subrubro);
+        if (delTipo.length) return this.enviarSegundo(businessId, cfg, lead, delTipo[lote.enviados % delTipo.length], ahora);
       }
     }
-    if (recordatorio !== 'APPROVED') return { enviados: 0, motivo: 'sin-pendientes' };
-    return this.enviarRecordatorio(businessId, cfg, ahora);
+    return { enviados: 0, motivo: 'sin-pendientes' };
+  }
+
+  /** Le pide a Meta las que falten. Si no deja crear una, esa no sale pero se sigue con las demás. */
+  private async pedir(businessId: string, variantes: Variante[]): Promise<{ aprobadas: Variante[]; enRevision: boolean }> {
+    const aprobadas: Variante[] = [];
+    let enRevision = false;
+    for (const v of variantes) {
+      const estado = await this.plantilla(businessId, plantillaDeVariante(v)).catch((e: unknown) => {
+        this.logger.warn(`Captación: no se pudo pedir ${v.nombre} a Meta — ${describeError(e)}`);
+        return null;
+      });
+      if (estado === 'APPROVED') aprobadas.push(v);
+      else if (estado && EN_REVISION.includes(estado)) enRevision = true;
+    }
+    return { aprobadas, enRevision };
+  }
+
+  // ── El lote ───────────────────────────────────────────────────────────────
+
+  /** Lo enviado desde que se prendió (o se volvió a prender): primeros y segundos mensajes. */
+  private async lote(cfg: MarketingWhatsappBot): Promise<{ desde: Date; enviados: number; ultimo: Date | null }> {
+    const desde = cfg.captacionDesde && cfg.captacionDesde > INICIO_AT ? cfg.captacionDesde : INICIO_AT;
+    const leads = await this.prisma.marketingLead.findMany({
+      where: { OR: [{ envioAt: { gte: desde } }, { recordatorioAt: { gte: desde } }] },
+      select: { envioAt: true, recordatorioAt: true },
+    });
+    const fechas = leads.flatMap((l) => [l.envioAt, l.recordatorioAt]).filter((f): f is Date => !!f && f >= desde);
+    return { desde, enviados: fechas.length, ultimo: fechas.length ? new Date(Math.max(...fechas.map((f) => f.getTime()))) : null };
+  }
+
+  /** Terminó el lote y pasó la espera: frena y manda el resultado de cada mensaje. Para mandar otro hay que prenderla. */
+  private async cerrarLote(businessId: string, cfg: MarketingWhatsappBot, desde: Date): Promise<void> {
+    const enviadas = await this.prisma.whatsappPlantillaEnviada.findMany({
+      where: { businessId, plantilla: { in: NOMBRES }, createdAt: { gte: desde } },
+      select: { plantilla: true, waId: true, estado: true },
+    });
+    const respondieron = await this.prisma.marketingLead.findMany({ where: { respondioAt: { gte: desde }, bajaAt: null, waId: { not: null } }, select: { waId: true } });
+    const quienes = new Set(respondieron.map((l) => ultimos10(l.waId)));
+    const { tiendas, bajas } = await this.numeros(businessId, desde);
+    const contar = (f: (e: (typeof enviadas)[number]) => boolean) => enviadas.filter(f).length;
+    const contesto = (e: (typeof enviadas)[number]) => quienes.has(ultimos10(e.waId));
+    const filas = [...new Set(enviadas.map((e) => e.plantilla))].sort().map((p) => {
+      const de = (f: (e: (typeof enviadas)[number]) => boolean) => contar((e) => e.plantilla === p && f(e));
+      return `<li>${escaparHtml(p)}: ${de(() => true)} enviados, ${de((e) => e.estado === 'failed')} no llegaron, ${de((e) => e.estado === 'read')} leídos, <b>${de(contesto)} respondieron</b></li>`;
+    });
+    const resumen = `Terminó el lote: ${enviadas.length} enviados, ${contar((e) => e.estado === 'read')} leídos, ${contar(contesto)} respondieron, ${tiendas} crearon su tienda, ${bajas} pidieron la baja.`;
+    await this.prisma.marketingWhatsappBot.update({ where: { businessId }, data: { captacionPausa: resumen } });
+    await this.avisar(cfg, 'Captación por WhatsApp: terminó el lote', `<p>${escaparHtml(resumen)}</p><ul>${filas.join('')}</ul><p>Para mandar otro lote, prendela en Superadmin → Marketing → WhatsApp.</p>`);
   }
 
   /** Se pide una sola vez: si Meta la rechaza no se reintenta sola (hay que cambiar el texto). */
@@ -204,7 +276,7 @@ export class CaptacionService {
     return estado;
   }
 
-  private async enviarPrimero(businessId: string, cfg: MarketingWhatsappBot, lead: Candidato, variante: (typeof VARIANTES)[number], ahora: Date) {
+  private async enviarPrimero(businessId: string, cfg: MarketingWhatsappBot, lead: Candidato, variante: Variante, ahora: Date) {
     // Se toma el lead antes de mandar: dos corridas a la vez no le escriben dos veces.
     const tomado = await this.prisma.marketingLead.updateMany({ where: { id: lead.id, envioAt: null }, data: { envioAt: ahora, waId: lead.numero } });
     if (tomado.count === 0) return { enviados: 0, motivo: 'tomado' };
@@ -225,27 +297,20 @@ export class CaptacionService {
     return { enviados: 1 };
   }
 
-  private async enviarRecordatorio(businessId: string, cfg: MarketingWhatsappBot, ahora: Date) {
-    const lead = await this.prisma.marketingLead.findFirst({
-      where: {
-        envioAt: { lte: new Date(ahora.getTime() - RECORDAR_DESDE_MS), gte: new Date(ahora.getTime() - RECORDAR_HASTA_MS) },
-        recordatorioAt: null, respondioAt: null, bajaAt: null, envioError: null, estado: 'CONTACTADO', waId: { not: null },
-      },
-      orderBy: { envioAt: 'asc' },
-    });
-    if (!lead?.waId) return { enviados: 0, motivo: 'sin-pendientes' };
-    const tomado = await this.prisma.marketingLead.updateMany({ where: { id: lead.id, recordatorioAt: null }, data: { recordatorioAt: ahora } });
+  private async enviarSegundo(businessId: string, cfg: MarketingWhatsappBot, lead: Candidato, variante: Variante, ahora: Date) {
+    // Se toma el lead antes de mandar, igual que el primero.
+    const tomado = await this.prisma.marketingLead.updateMany({ where: { id: lead.id, recordatorioAt: lead.recordatorioAt, respondioAt: null, bajaAt: null }, data: { recordatorioAt: ahora } });
     if (tomado.count === 0) return { enviados: 0, motivo: 'tomado' };
-    const { componentes, texto } = mensajeRecordatorio(lead);
+    const { componentes, texto } = mensajeDeVariante(variante, lead);
     let externalId: string;
     try {
-      externalId = await this.whatsapp.enviarPlantilla(businessId, lead.waId, NOMBRE_RECORDATORIO, componentes);
+      externalId = await this.whatsapp.enviarPlantilla(businessId, lead.numero, variante.nombre, componentes);
     } catch (err) {
-      await this.prisma.marketingLead.updateMany({ where: { id: lead.id }, data: { recordatorioAt: null } });
+      await this.prisma.marketingLead.updateMany({ where: { id: lead.id }, data: { recordatorioAt: lead.recordatorioAt } });
       await this.falloDeEnvio(businessId, cfg, lead.id, err);
       return { enviados: 0, motivo: 'fallo' };
     }
-    await this.guardarEnLaCharla(businessId, lead.waId, lead.negocio, texto, externalId);
+    await this.guardarEnLaCharla(businessId, lead.numero, lead.negocio, texto, externalId);
     return { enviados: 1 };
   }
 
@@ -284,7 +349,7 @@ export class CaptacionService {
   /** Meta avisa después (webhook) que un envío no se pudo entregar: ese lead queda para visitar o escribir por Instagram. */
   private async anotarLosQueNoLlegaron(businessId: string): Promise<void> {
     const fallidas = await this.prisma.whatsappPlantillaEnviada.findMany({
-      where: { businessId, plantilla: { in: NOMBRES_PRIMEROS }, estado: 'failed' },
+      where: { businessId, plantilla: { in: NOMBRES }, estado: 'failed' },
       select: { waId: true, error: true },
       orderBy: { createdAt: 'desc' },
       take: 100,
@@ -298,12 +363,15 @@ export class CaptacionService {
   }
 
   private async motivoParaFrenar(businessId: string, cfg: MarketingWhatsappBot): Promise<string | null> {
-    const ultimos = await this.prisma.marketingLead.findMany({
-      where: { envioAt: cfg.captacionDesde ? { gte: cfg.captacionDesde } : { not: null } },
-      select: { bajaAt: true },
-      orderBy: { envioAt: 'desc' },
-      take: ULTIMOS_PARA_EL_FRENO,
-    });
+    const desde = cfg.captacionDesde ?? new Date(0);
+    const ultimos = (
+      await this.prisma.marketingLead.findMany({
+        where: { OR: [{ envioAt: { gte: desde } }, { recordatorioAt: { gte: desde } }] },
+        select: { bajaAt: true, envioAt: true, recordatorioAt: true },
+      })
+    )
+      .sort((a, b) => ultimoEnvio(b) - ultimoEnvio(a))
+      .slice(0, ULTIMOS_PARA_EL_FRENO);
     const bajas = ultimos.filter((l) => l.bajaAt).length;
     if (bajas >= BAJAS_QUE_FRENAN) return `${bajas} de los últimos ${ultimos.length} pidieron la baja.`;
     const calidad = await this.whatsapp.calidadDelNumero(businessId).catch(() => null);
@@ -366,7 +434,7 @@ export class CaptacionService {
     const n = await this.numeros(e.businessId, inicioDeDiaArgentina(fechaArgentina(ahora)));
     if (n.enviados + n.recordatorios + n.respondieron + n.bajas + n.noLlego + n.tiendas + n.esperando === 0) return;
     const filas = [
-      ['Tiendas nuevas contactadas', n.enviados], ['Recordatorios', n.recordatorios], ['Respondieron', n.respondieron],
+      ['Tiendas nuevas contactadas', n.enviados], ['Segundos mensajes', n.recordatorios], ['Respondieron', n.respondieron],
       ['Pidieron la baja', n.bajas], ['No les llegó', n.noLlego], ['Crearon su tienda', n.tiendas], ['Esperan a una persona', n.esperando],
     ].map(([k, v]) => `<li>${k}: <b>${v}</b></li>`).join('');
     const pausa = e.cfg.captacionPausa ? `<p><b>Está frenada:</b> ${escaparHtml(e.cfg.captacionPausa)}</p>` : '';
@@ -400,11 +468,14 @@ export class CaptacionService {
     if (!e) return null;
     await this.leads?.asegurarSemilla();
     const estadoDe = async (nombre: string) => (await this.whatsapp.estadoPlantilla(e.businessId, nombre).catch(() => null))?.estado ?? null;
-    const [candidatos, totales, mensajes, recordatorio] = await Promise.all([
+    const mostrar = (variantes: Variante[]) => Promise.all(variantes.map(async (v) => ({ id: v.id, texto: ejemploDe(v), estado: await estadoDe(v.nombre) })));
+    const [candidatos, totales, mensajes, segundos, lote, porSegunda] = await Promise.all([
       this.candidatos(e.businessId, e.cfg),
       this.numeros(e.businessId, null),
-      Promise.all(VARIANTES.map(async (v) => ({ id: v.id, texto: ejemploDe(v), estado: await estadoDe(v.nombre) }))),
-      estadoDe(NOMBRE_RECORDATORIO),
+      mostrar(VARIANTES),
+      mostrar(SEGUNDOS),
+      e.cfg ? this.lote(e.cfg) : null,
+      e.cfg ? this.paraElSegundo(e.businessId, e.cfg, new Date()) : [],
     ]);
     const conPermiso = candidatos.filter((c) => c.permisoAt);
     const enviadosHoy = await this.prisma.marketingLead.count({ where: { envioAt: { gte: inicioDeDiaArgentina(fechaArgentina(new Date())) } } });
@@ -414,11 +485,14 @@ export class CaptacionService {
       porDia: e.cfg?.captacionPorDia ?? 10,
       pausa: e.cfg?.captacionPausa ?? null,
       mensajes,
-      recordatorio,
+      segundos,
+      // Qué va del lote y cuántas ya pueden recibir el segundo mensaje.
+      lote: { enviados: lote?.enviados ?? 0, de: LOTE },
+      porSegunda: porSegunda.length,
       pie: PIE,
       conPermiso: conPermiso.length,
       sinPermiso: candidatos.length - conPermiso.length,
-      proximos: (conPermiso.length ? conPermiso : candidatos).slice(0, 10).map((c) => ({ id: c.id, negocio: c.negocio, localidad: c.localidad, telefono: c.telefono })),
+      proximos: (conPermiso.length ? conPermiso : candidatos).slice(0, 10).map((c) => ({ id: c.id, negocio: c.negocio, localidad: c.localidad, telefono: c.telefono, puntaje: puntajeDelLead(c) })),
       enviadosHoy,
       totales,
     };

@@ -1,16 +1,18 @@
 import { CaptacionService, numeroDelLead, ordenDe } from '../../src/marketing/captacion/captacion.service';
 import {
-  BOTONES_CAPTACION, VARIANTES, VARIANTES_ANTERIORES, variantesParaEnviar, esExplicativa, quiereProbar, bloquesDeRespuesta, esBaja, esElUltimoBloque, esOfertaDeTienda, esRespuestaAutomatica, loVaAPensar, mensajeDeVariante, plantillaDeVariante, plantillaRecordatorioCaptacion, preguntaElPrecio,
+  BOTONES_CAPTACION, BOTONES_MISIONES, bloquesDeLaDemo, bloquesDeTiendaReal, VARIANTES, VARIANTES_ANTERIORES, esExplicativa, quiereProbar, bloquesDeRespuesta, esBaja, esElUltimoBloque, esOfertaDeTienda, esRespuestaAutomatica, loVaAPensar, mensajeDeVariante, plantillaDeVariante, preguntaElPrecio,
+  SEGUNDOS, type Variante,
 } from '../../src/marketing/captacion/mensajes';
+import { esFechaSinEnvios, leerResenas, puntajeDelLead, segunElTipo, tieneWebPropia, tipoDeNegocio } from '../../src/marketing/captacion/algoritmo';
 
-// Martes 15/12/2026 a las 10:00 de Argentina.
-const AHORA = new Date('2026-12-15T13:00:00.000Z');
+// Martes 22/12/2026 a las 10:00 de Argentina.
+const AHORA = new Date('2026-12-22T13:00:00.000Z');
 
 const lead = (extra: Record<string, unknown> = {}) => ({
   id: 'l1', negocio: 'Tienda Uno', localidad: 'Puerto Iguazú', telefono: '03757 40-0001', whatsappUrl: null, permisoAt: new Date(), ...extra,
 });
 
-function armar(o: { cfg?: Record<string, unknown>; leads?: unknown[]; nuevosHoy?: number; ultimos?: { bajaAt: Date | null }[]; calidad?: string; aRecordar?: unknown; conocidos?: string[] } = {}) {
+function armar(o: { cfg?: Record<string, unknown>; leads?: unknown[]; nuevosHoy?: number; ultimos?: { bajaAt: Date | null }[]; lote?: Date[]; segundos?: unknown[]; plantillas?: unknown[]; calidad?: string; aRecordar?: unknown; conocidos?: string[] } = {}) {
   const cfg = { activo: true, numero: 'pn-1', captacionActiva: true, captacionPorDia: 10, captacionPausa: null, captacionDesde: null, correosAviso: ['aviso@ejemplo.com'], socios: [], ...o.cfg };
   const lista = (x: unknown[] = []) => jest.fn().mockResolvedValue(x);
   const prisma = {
@@ -19,13 +21,19 @@ function armar(o: { cfg?: Record<string, unknown>; leads?: unknown[]; nuevosHoy?
     whatsappConnection: { findUnique: jest.fn().mockResolvedValue({ status: 'ACTIVE', phoneNumberId: 'pn-1' }), findMany: lista() },
     businessConfig: { findMany: lista((o.conocidos ?? []).map((whatsapp) => ({ whatsapp }))) },
     whatsappOwnerNumber: { findMany: lista() },
-    altaWhatsapp: { findMany: lista() },
+    altaWhatsapp: { findMany: lista(), count: jest.fn().mockResolvedValue(0) },
     customer: { findMany: lista(), findFirst: jest.fn().mockResolvedValue(null), create: jest.fn().mockResolvedValue({ id: 'c1' }) },
     conversation: { findFirst: jest.fn().mockResolvedValue(null), create: jest.fn().mockResolvedValue({ id: 'conv1' }) },
     message: { create: jest.fn().mockResolvedValue({}) },
-    whatsappPlantillaEnviada: { findMany: lista() },
+    whatsappPlantillaEnviada: { findMany: lista(o.plantillas) },
     marketingLead: {
-      findMany: jest.fn(({ where }: { where?: { rubro?: string } }) => Promise.resolve(where?.rubro ? (o.leads ?? [lead()]) : (o.ultimos ?? []))),
+      findMany: jest.fn(({ where, select }: { where?: { estado?: string; respondioAt?: unknown }; select?: Record<string, boolean> }) => Promise.resolve(
+        where?.estado === 'NUEVO' ? (o.leads ?? [lead()])
+          : where?.estado === 'CONTACTADO' ? (o.segundos ?? [])
+            : select?.bajaAt ? (o.ultimos ?? [])
+              : select?.envioAt ? (o.lote ?? []).map((envioAt) => ({ envioAt, recordatorioAt: null }))
+                : [],
+      )),
       findFirst: jest.fn().mockResolvedValue(o.aRecordar ?? null),
       count: jest.fn().mockResolvedValue(o.nuevosHoy ?? 0),
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
@@ -44,17 +52,19 @@ function armar(o: { cfg?: Record<string, unknown>; leads?: unknown[]; nuevosHoy?
 }
 
 describe('Captación: los mensajes', () => {
-  it('sin nombres propios y sin variables en las puntas (Meta las rechaza); H, I y J con los tres botones', () => {
+  it('sin nombres propios y sin variables en las puntas (Meta las rechaza); H a N con sus tres botones', () => {
     for (const v of VARIANTES) {
       const p = plantillaDeVariante(v);
       if (v.botones) {
         expect(p.components.map((c) => c.type)).toEqual(['BODY', 'FOOTER', 'BUTTONS']);
-        expect(p.components[2]).toEqual({ type: 'BUTTONS', buttons: BOTONES_CAPTACION.map((text) => ({ type: 'QUICK_REPLY', text })) });
+        expect(p.components[2]).toEqual({ type: 'BUTTONS', buttons: v.botones.map((text) => ({ type: 'QUICK_REPLY', text })) });
+        for (const b of v.botones) expect(b.length).toBeLessThanOrEqual(25); // el límite de Meta
       } else expect(p.components.map((c) => c.type)).toEqual(['BODY', 'FOOTER']);
     }
-    expect(VARIANTES.filter((v) => v.botones).map((v) => v.nombre)).toEqual(['orbita_captacion_h', 'orbita_captacion_i', 'orbita_captacion_j']);
-    expect(plantillaRecordatorioCaptacion().components.map((c) => c.type)).toEqual(['BODY', 'FOOTER']);
-    for (const p of [...VARIANTES.map(plantillaDeVariante), plantillaRecordatorioCaptacion()]) {
+    const con = (botones: readonly string[]) => VARIANTES.filter((v) => v.botones === botones).map((v) => v.id).join('');
+    expect([con(BOTONES_MISIONES), con(BOTONES_CAPTACION)]).toEqual(['KLMN', '']); // las de antes no se mandan más
+    expect(BOTONES_MISIONES).toEqual(['Quiero mi tienda', 'Ver demo', 'Ver tienda real']);
+    for (const p of [...VARIANTES, ...SEGUNDOS].map(plantillaDeVariante)) {
       const cuerpo = (p.components[0] as { text: string }).text;
       expect(cuerpo).not.toMatch(/^\{\{|\}\}[?!.]*$|Mateo/);
     }
@@ -70,8 +80,30 @@ describe('Captación: los mensajes', () => {
     }
   });
 
-  it('las que se mandan explican qué es, cuánto sale y dónde vernos, y piden un «Quiero probar»', () => {
-    for (const v of VARIANTES) {
+  it('las del 19/12 dicen que somos de Misiones y piden un «Quiero mi tienda»', () => {
+    for (const v of VARIANTES.filter((x) => x.botones === BOTONES_MISIONES)) {
+      const { texto } = mensajeDeVariante(v, { negocio: 'Tienda Uno', localidad: 'Eldorado' });
+      expect(texto).toContain('Órbita, de Misiones');
+      expect(texto).toContain('"Quiero mi tienda"');
+      expect(texto).toContain('25 días gratis');
+      // $10.000 es el Base: con el manejo por WhatsApp y los juegos (Avanzado) en el mismo texto, va "desde".
+      if (texto.includes('$')) expect(texto).toContain('desde $10.000');
+      expect(esExplicativa(texto)).toBe(true);
+      expect(esOfertaDeTienda(texto)).toBe(true);
+      expect(v.cuerpo.length).toBeLessThanOrEqual(1024);
+    }
+  });
+
+  it('la tienda real sale del directorio; si no hay ninguna, va el directorio', () => {
+    const con = bloquesDeTiendaReal({ tienda: { nombre: 'Tienda Uno', url: 'https://uno.test/' }, sitio: 'https://orbita.site', dias: 25 });
+    expect(con[0]).toBe('Esta es una tienda real hecha con Órbita, Tienda Uno: https://uno.test/');
+    expect(bloquesDeTiendaReal({ tienda: null, sitio: 'https://orbita.site/', dias: 25 })[0]).toContain('https://orbita.site/tiendas');
+    expect(bloquesDeLaDemo({ demoTienda: 'https://t', demoPanel: 'https://p', dias: 25 }).at(-1)).toBe(con.at(-1));
+  });
+
+  it('las de antes explican qué es, cuánto sale y dónde vernos, y piden un «Quiero probar»', () => {
+    const DE_ANTES = VARIANTES_ANTERIORES.slice(0, 6);
+    for (const v of DE_ANTES) {
       const texto = mensajeDeVariante(v, { negocio: 'Tienda Uno', localidad: 'Eldorado' }).texto;
       expect(texto).toMatch(/WhatsApp/);
       expect(texto).toContain('panel en orbita.site');
@@ -84,22 +116,22 @@ describe('Captación: los mensajes', () => {
       expect(esOfertaDeTienda(texto)).toBe(true);
       expect(v.cuerpo.length).toBeLessThanOrEqual(1024);
     }
-    expect(VARIANTES.map((v) => v.nombre)).toEqual(['orbita_captacion_h', 'orbita_captacion_i', 'orbita_captacion_j', 'orbita_captacion_e', 'orbita_captacion_f', 'orbita_captacion_g']);
+    expect(DE_ANTES.map((v) => v.nombre)).toEqual(['orbita_captacion_h', 'orbita_captacion_i', 'orbita_captacion_j', 'orbita_captacion_e', 'orbita_captacion_f', 'orbita_captacion_g']);
     // Con botones, el cierre dice "toquen" y deja escribir; el resto del texto es el mismo.
-    const [h, , , e] = VARIANTES;
+    const [h, , , e] = DE_ANTES;
     expect(h.cuerpo).toContain('toquen "Quiero probar"');
     expect(h.cuerpo).toContain('escríbannos');
     expect(h.cuerpo.slice(0, h.cuerpo.lastIndexOf('\n\n'))).toBe(e.cuerpo.slice(0, e.cuerpo.lastIndexOf('\n\n')));
-    expect(VARIANTES_ANTERIORES.map((v) => mensajeDeVariante(v, { negocio: 'X', localidad: 'Y' }).texto).some(esExplicativa)).toBe(false);
+    expect(VARIANTES_ANTERIORES.slice(6).map((v) => mensajeDeVariante(v, { negocio: 'X', localidad: 'Y' }).texto).some(esExplicativa)).toBe(false);
   });
 
   it('a una explicativa, "quiero probar" o un sí corto arrancan; una frase con un si suelto o un no, no', () => {
-    for (const t of ['Quiero probar', 'quiero probar!', 'Sí', 'dale', 'me interesa, cómo sigo?', 'Si quiero']) expect(quiereProbar(t)).toBe(true);
+    for (const t of ['Quiero probar', 'Quiero mi tienda', 'quiero probar!', 'Sí', 'dale', 'me interesa, cómo sigo?', 'Si quiero']) expect(quiereProbar(t)).toBe(true);
     for (const t of ['si me pasan el precio', 'no, gracias', 'no me interesa', 'cuánto sale?', 'ya tenemos página']) expect(quiereProbar(t)).toBe(false);
   });
 
   it('a la oferta de tienda un "no" es un no; a las preguntas de charla no', () => {
-    const [a, b, c, d] = VARIANTES_ANTERIORES.map((v) => mensajeDeVariante(v, { negocio: 'Tienda Uno', localidad: 'Eldorado' }).texto);
+    const [a, b, c, d] = VARIANTES_ANTERIORES.slice(6).map((v) => mensajeDeVariante(v, { negocio: 'Tienda Uno', localidad: 'Eldorado' }).texto);
     expect([a, b].map(esOfertaDeTienda)).toEqual([false, false]);
     expect([c, d].map(esOfertaDeTienda)).toEqual([true, true]);
   });
@@ -146,12 +178,46 @@ describe('Captación: los mensajes', () => {
   });
 });
 
-describe('Captación: qué variantes salen', () => {
-  it('las de botones apenas hay alguna aprobada; si no, las demás', () => {
-    const [h, i, , e, f] = VARIANTES;
-    expect(variantesParaEnviar([e, f])).toEqual([e, f]);
-    expect(variantesParaEnviar([i, e, f])).toEqual([i]);
-    expect(variantesParaEnviar([h, i, e])).toEqual([h, i]);
+describe('Captación: a quién primero y con qué mensaje', () => {
+  it('lee las reseñas como las guarda el buscador de leads', () => {
+    expect(leerResenas('4.6★ (20)')).toEqual({ calificacion: 4.6, cantidad: 20 });
+    expect(leerResenas('5.0★')).toEqual({ calificacion: 5, cantidad: 1 });
+    expect(leerResenas(null)).toBeNull();
+  });
+
+  it('una web propia es solo la suya: redes, WhatsApp y páginas de links no cuentan', () => {
+    for (const w of [null, 'Sin sitio web', 'Solo Instagram', 'Solo Facebook (facebook.com/x)', 'WhatsApp (wa.me/549)', 'Beacons (beacons.ai/x)']) expect(tieneWebPropia(w)).toBe(false);
+    for (const w of ['https://tienda.com.ar', 'www.sinfonia.com.ar']) expect(tieneWebPropia(w)).toBe(true);
+  });
+
+  it('ordena por reseñas, calificación, falta de web e Instagram, entre 0 y 100', () => {
+    const p = (resenas: string | null, webActual: string | null = null, instagram: string | null = null) => puntajeDelLead({ resenas, webActual, instagram });
+    expect(p('4.6★ (80)')).toBeGreaterThan(p('4.6★ (8)'));
+    expect(p('4.8★ (80)')).toBeGreaterThan(p('3.2★ (80)'));
+    expect(p('4.5★ (60)')).toBeGreaterThan(p('5.0★ (1)')); // un 5 con una sola reseña no gana
+    expect(p('4.6★ (80)')).toBeGreaterThan(p('4.6★ (80)', 'https://tienda.com.ar'));
+    expect(p(null, null, '@uno')).toBeGreaterThan(p(null));
+    expect(p(null)).toBeGreaterThan(0);
+    expect(p('5.0★ (5000)', null, '@uno')).toBeLessThanOrEqual(100);
+  });
+
+  it('reconoce el tipo por la categoría de Google', () => {
+    for (const s of ['Tienda de ropa de mujer', 'Boutique', 'Lencería / Accesorios', 'Tienda de talles grandes']) expect(tipoDeNegocio(s)).toBe('ropa');
+    for (const s of ['Zapatería', 'Zapatería / Accesorios']) expect(tipoDeNegocio(s)).toBe('calzado');
+    for (const s of ['Joyería', 'Regalería', 'Tienda de accesorios de moda', 'Tienda de recuerdos / Regionales']) expect(tipoDeNegocio(s)).toBe('regalos');
+    for (const s of ['Tienda de productos para mascotas', 'Comercio / Showroom', null]) expect(tipoDeNegocio(s)).toBeNull();
+  });
+
+  it('usa el mensaje de su tipo; si no hay, los generales y nunca el de otro tipo', () => {
+    const general: { id: string; tipo?: 'ropa' } = { id: 'g' }, ropa: typeof general = { id: 'r', tipo: 'ropa' };
+    expect(segunElTipo([general, ropa], 'Boutique')).toEqual([ropa]);
+    expect(segunElTipo([general, ropa], 'Zapatería')).toEqual([general]);
+    expect(segunElTipo([ropa], 'Zapatería')).toEqual([]);
+  });
+
+  it('en Navidad y Año Nuevo no sale nada', () => {
+    expect(['2026-12-24', '2026-12-25', '2026-12-31', '2027-01-01'].every(esFechaSinEnvios)).toBe(true);
+    expect(esFechaSinEnvios('2026-12-23')).toBe(false);
   });
 });
 
@@ -159,41 +225,51 @@ describe('Captación: la tanda', () => {
   it('manda un mensaje y deja la charla guardada', async () => {
     const { svc, prisma, whatsapp } = armar();
     expect(await svc.enviarTanda(AHORA)).toEqual({ enviados: 1 });
-    expect(whatsapp.enviarPlantilla).toHaveBeenCalledWith('emp', '5493757400001', 'orbita_captacion_h', expect.anything());
+    expect(whatsapp.enviarPlantilla).toHaveBeenCalledWith('emp', '5493757400001', 'orbita_captacion_k', expect.anything());
     expect(prisma.message.create).toHaveBeenCalled();
   });
 
-  it('a la tarde hay otra tanda y las variantes se turnan', async () => {
-    const tarde = new Date('2026-12-15T20:30:00.000Z'); // 17:30
-    const { svc, whatsapp } = armar({ nuevosHoy: 1 });
-    await svc.enviarTanda(tarde);
-    expect(whatsapp.enviarPlantilla).toHaveBeenCalledWith('emp', expect.anything(), 'orbita_captacion_i', expect.anything());
+  it('le escribe primero a la de mejor puntaje, no a la más vieja', async () => {
+    const { svc, whatsapp } = armar({ leads: [
+      lead({ resenas: null }),
+      lead({ id: 'l2', negocio: 'Tienda Dos', telefono: '03757 40-0002', localidad: 'Posadas', resenas: '4.7★ (90)' }),
+    ] });
+    await svc.enviarTanda(AHORA);
+    expect(whatsapp.enviarPlantilla).toHaveBeenCalledWith('emp', '5493757400002', expect.anything(), expect.anything());
   });
 
-  it('si Meta no deja crear una de botones, la tanda sale igual con las demás', async () => {
+  it('a la tarde hay otra tanda y las variantes se turnan', async () => {
+    const tarde = new Date('2026-12-22T20:30:00.000Z'); // 17:30
+    const { svc, whatsapp } = armar({ nuevosHoy: 1, lote: [AHORA] });
+    await svc.enviarTanda(tarde);
+    expect(whatsapp.enviarPlantilla).toHaveBeenCalledWith('emp', expect.anything(), 'orbita_captacion_l', expect.anything());
+  });
+
+  it('si Meta no deja crear una, la tanda sale igual con las demás', async () => {
     const { svc, whatsapp } = armar();
-    whatsapp.estadoPlantilla.mockImplementation(async (_biz: string, nombre: string) => (/_[hij]$/.test(nombre) ? null : { estado: 'APPROVED' }));
+    whatsapp.estadoPlantilla.mockImplementation(async (_biz: string, nombre: string) => (nombre.endsWith('_k') ? null : { estado: 'APPROVED' }));
     whatsapp.asegurarPlantilla.mockRejectedValue(new Error('Meta: (#100) Invalid parameter'));
     expect(await svc.enviarTanda(AHORA)).toEqual({ enviados: 1 });
-    expect(whatsapp.enviarPlantilla).toHaveBeenCalledWith('emp', expect.anything(), 'orbita_captacion_e', expect.anything());
+    expect(whatsapp.enviarPlantilla).toHaveBeenCalledWith('emp', expect.anything(), 'orbita_captacion_l', expect.anything());
   });
 
-  it('mientras Meta revisa las de botones, siguen saliendo E, F y G (no se frena la tanda)', async () => {
+  it('espera a que Meta termine de revisar las nuevas: no salen las de antes ni una sola de las nuevas', async () => {
     const { svc, whatsapp } = armar();
-    whatsapp.estadoPlantilla.mockImplementation(async (_biz: string, nombre: string) => ({ estado: /_[hij]$/.test(nombre) ? 'PENDING' : 'APPROVED' }));
-    expect(await svc.enviarTanda(AHORA)).toEqual({ enviados: 1 });
-    expect(whatsapp.enviarPlantilla).toHaveBeenCalledWith('emp', expect.anything(), 'orbita_captacion_e', expect.anything());
-  });
-
-  it('el 18/12 hay tandas de recuperación a las 8 y a las 16, con su propio cupo; otro día a esa hora no sale nada', async () => {
-    for (const hora of ['2026-12-18T11:30:00.000Z', '2026-12-18T19:30:00.000Z']) { // 8:30 y 16:30
-      const { svc, whatsapp } = armar();
-      expect(await svc.enviarTanda(new Date(hora))).toEqual({ enviados: 1 });
-      expect(whatsapp.enviarPlantilla).toHaveBeenCalled();
-    }
-    const { svc, whatsapp } = armar();
-    expect(await svc.enviarTanda(new Date('2026-12-19T11:30:00.000Z'))).toEqual({ enviados: 0, motivo: 'fuera-de-horario' });
+    whatsapp.estadoPlantilla.mockImplementation(async (_biz: string, nombre: string) => ({ estado: nombre.endsWith('_n') ? 'PENDING' : 'APPROVED' }));
+    expect(await svc.enviarTanda(AHORA)).toEqual({ enviados: 0, motivo: 'plantilla-en-revision' });
+    whatsapp.estadoPlantilla.mockImplementation(async (_biz: string, nombre: string) => ({ estado: /_[k-n]$/.test(nombre) ? 'REJECTED' : 'APPROVED' }));
+    expect(await svc.enviarTanda(AHORA)).toEqual({ enviados: 0, motivo: 'plantilla-sin-aprobar' });
     expect(whatsapp.enviarPlantilla).not.toHaveBeenCalled();
+  });
+
+  it('arranca el lunes 21/12; antes solo le pide las plantillas a Meta', async () => {
+    const sabado = armar();
+    sabado.whatsapp.estadoPlantilla.mockResolvedValue(null);
+    sabado.whatsapp.asegurarPlantilla.mockResolvedValue({ estado: 'PENDING' });
+    expect(await sabado.svc.enviarTanda(new Date('2026-12-19T12:30:00.000Z'))).toEqual({ enviados: 0, motivo: 'fuera-de-fecha' });
+    expect(sabado.whatsapp.asegurarPlantilla).toHaveBeenCalledTimes(4 + SEGUNDOS.length);
+    const lunes = armar();
+    expect(await lunes.svc.enviarTanda(new Date('2026-12-21T20:00:00.000Z'))).toEqual({ enviados: 1 }); // 17:00
   });
 
   it('no escribe a quien no tiene permiso cargado', async () => {
@@ -218,10 +294,11 @@ describe('Captación: la tanda', () => {
   it('respeta el cupo del día, el horario, el domingo, el apagado y la pausa', async () => {
     for (const [o, cuando] of [
       [{ nuevosHoy: 10 }, AHORA],
-      [{}, new Date('2026-12-15T11:00:00.000Z')], // 08:00
-      [{}, new Date('2026-12-15T17:00:00.000Z')], // 14:00
-      [{}, new Date('2026-12-15T22:00:00.000Z')], // 19:00
-      [{}, new Date('2026-12-13T13:00:00.000Z')], // domingo
+      [{}, new Date('2026-12-22T11:00:00.000Z')], // 08:00
+      [{}, new Date('2026-12-22T19:30:00.000Z')], // 16:30
+      [{}, new Date('2026-12-22T22:00:00.000Z')], // 19:00
+      [{}, new Date('2026-12-27T13:00:00.000Z')], // domingo
+      [{}, new Date('2026-12-25T13:00:00.000Z')], // Navidad
       [{ cfg: { captacionActiva: false } }, AHORA],
       [{ cfg: { captacionPausa: 'algo' } }, AHORA],
       [{ cfg: { activo: false } }, AHORA],
@@ -242,10 +319,59 @@ describe('Captación: la tanda', () => {
     }
   });
 
-  it('manda el recordatorio cuando ya no quedan nuevas', async () => {
-    const { svc, whatsapp } = armar({ leads: [], aRecordar: { id: 'l2', negocio: 'Tienda Dos', waId: '5493757400002' } });
-    expect(await svc.enviarTanda(AHORA)).toEqual({ enviados: 1 });
-    expect(whatsapp.enviarPlantilla).toHaveBeenCalledWith('emp', '5493757400002', 'orbita_captacion_recordatorio', expect.anything());
+  describe('el lote de 40', () => {
+    const lleno = (cuando: string) => Array.from({ length: 40 }, () => new Date(cuando));
+
+    it('con 40 enviados no sale ninguno más y espera las respuestas', async () => {
+      const { svc, prisma, whatsapp } = armar({ lote: lleno('2026-12-21T20:00:00.000Z') });
+      expect(await svc.enviarTanda(AHORA)).toEqual({ enviados: 0, motivo: 'lote-esperando-respuestas' });
+      expect(whatsapp.enviarPlantilla).not.toHaveBeenCalled();
+      expect(prisma.marketingWhatsappBot.update).not.toHaveBeenCalled();
+    });
+
+    it('a las 48 h frena y manda el resultado de cada mensaje', async () => {
+      const { svc, prisma, whatsapp, mail } = armar({
+        lote: lleno('2026-12-26T20:00:00.000Z'),
+        plantillas: [{ plantilla: 'orbita_captacion_k', waId: '5493757400001', estado: 'read' }, { plantilla: 'orbita_captacion_l', waId: '5493757400002', estado: 'failed' }],
+      });
+      expect(await svc.enviarTanda(new Date('2026-12-29T13:00:00.000Z'))).toEqual({ enviados: 0, motivo: 'lote-terminado' });
+      expect(prisma.marketingWhatsappBot.update.mock.calls[0][0].data.captacionPausa).toMatch(/^Terminó el lote: 2 enviados, 1 leídos, 0 respondieron/);
+      expect(mail.sendCustomEmail.mock.calls[0][2]).toContain('orbita_captacion_k: 1 enviados, 0 no llegaron, 1 leídos');
+      expect(whatsapp.enviarPlantilla).not.toHaveBeenCalled();
+    });
+
+    it('lo enviado antes de volver a prenderla no cuenta para el lote nuevo', async () => {
+      const { svc } = armar({ cfg: { captacionDesde: new Date('2026-12-28T12:00:00.000Z') }, lote: lleno('2026-12-22T13:00:00.000Z') });
+      expect(await svc.enviarTanda(new Date('2026-12-29T13:00:00.000Z'))).toEqual({ enviados: 1 });
+    });
+  });
+
+  describe('el segundo mensaje', () => {
+    const SEGUNDO: Variante = { id: 'N', nombre: 'orbita_prueba_segundo', cuerpo: 'Hola! Otra idea para {{1}}, si quieren.', variables: ['negocio'] };
+    const contactada = { ...lead({ id: 'l2', negocio: 'Tienda Dos' }), waId: '5493757400002', envioAt: new Date('2026-12-16T13:00:00.000Z'), recordatorioAt: null };
+    beforeEach(() => { SEGUNDOS.push(SEGUNDO); });
+    afterEach(() => { SEGUNDOS.splice(SEGUNDOS.indexOf(SEGUNDO), 1); });
+
+    it('sale cuando no quedan tiendas nuevas, y queda anotado', async () => {
+      const { svc, prisma, whatsapp } = armar({ leads: [], segundos: [contactada] });
+      expect(await svc.enviarTanda(AHORA)).toEqual({ enviados: 1 });
+      expect(whatsapp.enviarPlantilla).toHaveBeenCalledWith('emp', '5493757400002', expect.anything(), expect.anything());
+      expect(prisma.marketingLead.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { recordatorioAt: AHORA } }));
+    });
+
+    it('pide 5 días desde lo último, sin respuesta ni baja, y el recordatorio viejo no lo impide', async () => {
+      const { svc, prisma } = armar({ leads: [], segundos: [] });
+      await svc.enviarTanda(AHORA);
+      const where = prisma.marketingLead.findMany.mock.calls.map(([q]) => q.where as Record<string, unknown>).find((w) => w.estado === 'CONTACTADO');
+      const hasta = new Date('2026-12-17T13:00:00.000Z');
+      expect(where).toMatchObject({ envioAt: { lte: hasta }, respondioAt: null, bajaAt: null, envioError: null, OR: [{ recordatorioAt: null }, { recordatorioAt: { lt: hasta } }] });
+    });
+
+    it('no le escribe a quien ya es cliente', async () => {
+      const { svc, whatsapp } = armar({ leads: [], segundos: [contactada], conocidos: ['3757 400002'] });
+      expect(await svc.enviarTanda(AHORA)).toEqual({ enviados: 0, motivo: 'sin-pendientes' });
+      expect(whatsapp.enviarPlantilla).not.toHaveBeenCalled();
+    });
   });
 
   it('un rechazo general de Meta frena; uno del número solo lo anota', async () => {

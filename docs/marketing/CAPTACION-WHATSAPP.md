@@ -22,7 +22,7 @@ flowchart TD
   C --> D{¿Qué pasa?}
   C -. el número no tiene WhatsApp .-> X[Visita o Instagram]
   D -- responde --> F[Orbi conversa: explica y pregunta qué vende]
-  D -- no contesta --> E[Un solo recordatorio a los 3 días]
+  D -- no contesta --> E[Un solo segundo mensaje a los 5 días]
   D -- BAJA --> Z[No se le escribe nunca más]
   E -- responde --> F
   E -- sigue sin contestar --> Y[Queda cerrado]
@@ -54,7 +54,20 @@ abajo: ya la leyeron.
 "Quiero probar"… o escríbannos lo que quieran saber» y tres botones de respuesta rápida: **Quiero probar** (arranca el
 alta, aunque lo toquen después de haber escrito otra cosa), **Contame más** (lo contesta Orbi) y **No me interesa** (es
 una baja). Si escriben en vez de tocar, contesta Orbi igual. Apenas Meta aprueba alguna de las de botones, salen solo
-esas; mientras tanto siguen E, F y G, así la tanda no se frena. Si Meta no deja crear una, esa se saltea y salen las demás.
+esas (o las del 19/12, abajo); mientras tanto siguen E, F y G, así la tanda no se frena. Si Meta no deja crear una, esa se saltea y salen las demás.
+
+**Desde el 19/12, de Misiones y con otros botones** (`orbita_captacion_k`, `_l`, `_m`, `_n`): K, L y M son E, F y G con «de
+Misiones» en la presentación y el precio como «25 días gratis con todo incluido y después desde $10.000» (la prueba trae el
+Avanzado; el manejo por WhatsApp y los juegos siguen solo con ese plan). N es corta: ofrece ver cómo queda la tienda con las
+fotos de 5 productos. Los botones:
+
+- **Quiero mi tienda**: arranca el alta.
+- **Ver demo**: Orbi manda la tienda y el panel de ejemplo.
+- **Ver tienda real**: Orbi manda una tienda del directorio público (cualquiera, primero las que tienen dominio propio).
+
+Después de la demo o de la tienda real pregunta «¿Les armo la de ustedes?»; un sí arranca el alta. No son links: al tocar el
+botón la tienda nos escribe, así se cuenta como respuesta y se le puede seguir la charla 24 h. El «no» va por escrito o con
+BAJA. Son las únicas que se mandan: mientras Meta las revisa, la captación espera (E a J ya no salen).
 
 Las cortas de las primeras tandas (14/12 al 17/12), que ya no se mandan pero siguen en el código para las tiendas que
 las recibieron y todavía contestan:
@@ -85,10 +98,9 @@ Al pie, en gris: *Respondé BAJA si no querés recibir más mensajes.* Sin botó
 Si preguntan el precio, Orbi contesta eso directo. Si dicen que lo van a pensar, se despide y les deja el
 Instagram. Ese Instagram también se le pasa a todo el que crea su tienda por WhatsApp.
 
-**Si no contestan**, a los 3 días y una sola vez: *Hola! Capaz se perdió el mensaje que le mandamos a
-{negocio}. Si no les sirve, todo bien.*
+**Si no contestan**, un segundo mensaje a los 5 días, una sola vez (ver «A quién primero», abajo).
 
-Meta tiene que aprobar las variantes y el recordatorio antes del primer envío. Mientras ninguna de las que se mandan esté
+Meta tiene que aprobar las variantes antes del primer envío. Mientras ninguna de las que se mandan esté
 aprobada, la captación no manda nada (figura «plantilla sin aprobar»).
 
 ## Instagram: no se automatiza
@@ -100,17 +112,33 @@ empresa, donde el bot de ventas ya contesta). Las columnas `instagram_envio_at` 
 `marketing_leads` quedaron sin uso: borrarlas en una migración aparte, ya sin código que las lea. Esas tiendas tienen
 permiso cargado (`20261215130000_captacion_permiso_instagram`), por si más adelante se les consigue el celular.
 
-## Orden de la primera vuelta
+## A quién primero, qué mensaje y cuántos (desde el 21/12/2026)
 
-| Orden | Zona |
+Está en `apps/api/src/marketing/captacion/algoritmo.ts`. Las ideas salen de
+[Prospex](https://github.com/asiifdev/business-leads-ai-automation) (solo las ideas, el código es AGPL).
+
+**Puntaje de 0 a 100** con lo que ya tiene el lead de Google Maps. Sirve para ordenar, no predice si compra.
+
+| Dato | Puntos |
 |---|---|
-| 1 | Puerto Iguazú, Puerto Esperanza, Puerto Libertad y Wanda |
-| 2 | Eldorado y Montecarlo |
-| 3 | Posadas y Oberá |
-| 4 | El resto de la provincia |
+| Cantidad de reseñas (100 o más, todos) | hasta 40 |
+| Calificación, que pesa más con más reseñas | hasta 25 |
+| Todavía no tiene web propia | 25 |
+| Tiene Instagram | 10 |
 
-Con 20 por día, las tiendas cargadas hoy se cubren en unos cinco días de envío. Los demás rubros
-(Turnos, Gimnasios, Alquileres, POS) entran cuando sus módulos estén listos.
+A igual puntaje, primero Iguazú y alrededores. Sin reseñas no se descarta: va después.
+
+**Mensaje según el negocio:** por la categoría de Google se separan ropa, calzado y regalos. Si hay un texto para ese tipo va
+ese; si no, el general.
+
+**Lotes de 40:** después de 40 mensajes para. A las 48 h del último manda por correo cuántos se leyeron y cuántos contestaron
+de cada texto, y queda frenada hasta que alguien la prenda.
+
+**Segundo mensaje:** uno solo, a los 5 días, a quien no contestó, y con algo nuevo (reemplaza al recordatorio «Capaz se
+perdió el mensaje»). Va cuando no quedan tiendas nuevas. Los textos van en `SEGUNDOS` (`mensajes.ts`); sin ninguno aprobado
+no se le vuelve a escribir a nadie.
+
+**No sale nada** hasta que Meta termina de revisar las plantillas del 19/12, ni el 24, 25 y 31 de diciembre ni el 1 de enero.
 
 ## Frenos
 
@@ -119,7 +147,7 @@ Meta lo limita, se cae todo eso. Por eso:
 
 - Los envíos **arrancan apagados** y se prenden desde el Superadmin.
 - Se **pausan solos** si 2 de cada 20 piden la baja, o si Meta baja la calidad del número.
-- Un solo recordatorio. Después no se insiste.
+- Un solo segundo mensaje. Después no se insiste.
 
 ## Permiso y encendido
 
