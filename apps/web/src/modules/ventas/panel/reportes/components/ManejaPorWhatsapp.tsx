@@ -6,6 +6,7 @@ import { Button } from '@/design-system/components/Button'
 import { Modal } from '@/design-system/components/Modal'
 import { esTiendaDemo } from '@/lib/demo/modo'
 import { IconoWhatsapp, VERDE } from '@/modules/landing/components/v2/whatsappOrbita'
+import { SABIAS_QUE } from '../../whatsapp/SabiasQueAvanzado'
 
 // Inicio → «Manejá tu tienda por WhatsApp»: el dueño le escribe al WhatsApp de ÓRBITA desde el celular que cargó en la
 // tienda y lo reconoce solo (WhatsappDuenosService#vincularPorCelular); otro celular (un socio, un empleado) se suma con
@@ -142,8 +143,8 @@ export function ManejaPorWhatsapp({ onToast, onVerPlan, compacto = false }: Prop
         <button type="button" className="mpw-c-fila mpw-c-plan" onClick={onVerPlan}>
           <IconoWhatsapp size={22} color={VERDE} />
           <span className="mpw-c-txt">
-            <span className="mpw-c-t">Manejá tu tienda por WhatsApp</span>
-            <span className="mpw-c-d">Con el plan Avanzado</span>
+            <span className="mpw-c-t">¿Sabías que podés manejar tu tienda por WhatsApp?</span>
+            <span className="mpw-c-d">Con el plan Avanzado. Mirá qué incluye</span>
           </span>
           <ChevronRight size={18} aria-hidden className="mpw-c-chev" />
         </button>
@@ -188,10 +189,10 @@ export function ManejaPorWhatsapp({ onToast, onVerPlan, compacto = false }: Prop
             <IconoWhatsapp size={20} color={VERDE} />
           </div>
           <div className="mpw-texto">
-            <p className="mpw-titulo">Manejá tu tienda por WhatsApp</p>
+            <p className="mpw-titulo">{sinPlan ? SABIAS_QUE : 'Manejá tu tienda por WhatsApp'}</p>
             <p className="mpw-desc">
               {sinPlan
-                ? <>Con el plan <strong>Avanzado</strong>, Orbi es tu asistente en WhatsApp: le mandás la foto de un producto y lo carga, te arma la imagen para publicar, cambia precios y stock, y te cuenta tus ventas.</>
+                ? <>Orbi es tu asistente: le mandás la foto de un producto y lo carga, te arma la imagen para publicar, cambia precios y stock, y te cuenta tus ventas.</>
                 : <>Escribile a Orbi al <strong>{numero}</strong> desde el celular que cargaste en tu tienda y te reconoce solo: mandale la foto de un producto y lo carga, pedile la imagen para publicar, cambiá precios, stock, descuentos y cupones, o mandale un Excel. Todo cambio te lo confirma antes de hacerlo.</>}
             </p>
           </div>

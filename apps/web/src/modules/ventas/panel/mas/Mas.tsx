@@ -28,7 +28,8 @@ import { useOrbiStore } from '@/components/orbi/useOrbiStore'
 import { OrbiPet } from '@/components/orbi/pet/OrbiPet'
 import { esVidriera, soloConCheckout } from '@/modules/ventas/panel/vidriera'
 import { PERMISOS_MODULO } from '@/layouts/components/permisosDelMenu'
-import { enlaceDeOrbi, useNumeroDeOrbi } from '@/modules/ventas/panel/whatsapp/orbiPorWhatsapp'
+import { enlaceDeOrbi, useOrbiEnWhatsapp } from '@/modules/ventas/panel/whatsapp/orbiPorWhatsapp'
+import SabiasQueAvanzado from '@/modules/ventas/panel/whatsapp/SabiasQueAvanzado'
 import { TITULO_BOTON_WHATSAPP_ORBI } from '@/modules/ventas/panel/whatsapp/BotonWhatsappOrbi'
 import { IconoWhatsapp, VERDE } from '@/modules/landing/components/v2/whatsappOrbita'
 
@@ -111,7 +112,8 @@ export default function Mas() {
     const [noLeidos, setNoLeidos] = useState({ mensajes: 0, instagram: 0 })
     // Manejar la tienda por WhatsApp con Orbi (en la compu es un botón de la barra de arriba).
     const puedeWhatsappOrbi = user?.type === 'member' && (user.role === 'owner' || user.role === 'admin') && !esVisitanteDemo()
-    const numeroOrbi = useNumeroDeOrbi(puedeWhatsappOrbi)
+    const orbiWhatsapp = useOrbiEnWhatsapp(puedeWhatsappOrbi)
+    const [sabias, setSabias] = useState(false)
     const espacios = useEspacios(true)
 
     const negocioId = currentSlug() ?? (user?.type === 'member' ? user.business.subdomain : '')
@@ -220,6 +222,8 @@ export default function Mas() {
                 <p className="mas-vacio">No hay nada con «{busqueda.trim()}». Probá preguntándole a Orbi.</p>
             )}
 
+            <SabiasQueAvanzado abierto={sabias} onCerrar={() => setSabias(false)} />
+
             {!q && (
                 <>
                     {/* Sus otros negocios en Órbita, con la misma cuenta (lib/auth/espacios.ts). */}
@@ -255,12 +259,22 @@ export default function Mas() {
                                 <span className="mas-fila-label">Modo oscuro</span>
                                 <span className="mas-switch" data-on={isDark || undefined} aria-hidden="true"><span /></span>
                             </button>
-                            {puedeWhatsappOrbi && numeroOrbi && (
-                                <a className="mas-fila" href={enlaceDeOrbi(numeroOrbi)} target="_blank" rel="noopener noreferrer">
+                            {puedeWhatsappOrbi && orbiWhatsapp && !orbiWhatsapp.sinPlan && (
+                                <a className="mas-fila" href={enlaceDeOrbi(orbiWhatsapp.numero)} target="_blank" rel="noopener noreferrer">
                                     <IconoWhatsapp size={20} color={VERDE} />
                                     <span className="mas-fila-label">{TITULO_BOTON_WHATSAPP_ORBI}</span>
                                     <ChevronRight size={18} strokeWidth={1.8} className="mas-flecha" aria-hidden />
                                 </a>
+                            )}
+                            {puedeWhatsappOrbi && orbiWhatsapp?.sinPlan && (
+                                <button type="button" className="mas-fila" onClick={() => setSabias(true)}>
+                                    <IconoWhatsapp size={20} color={VERDE} />
+                                    <span className="mas-fila-label">
+                                        {TITULO_BOTON_WHATSAPP_ORBI}
+                                        <span className="mas-fila-detalle">Con el plan Avanzado</span>
+                                    </span>
+                                    <ChevronRight size={18} strokeWidth={1.8} className="mas-flecha" aria-hidden />
+                                </button>
                             )}
                             <button type="button" className="mas-fila" onClick={() => { window.location.href = '/' }}>
                                 <Store size={20} strokeWidth={1.7} aria-hidden />
