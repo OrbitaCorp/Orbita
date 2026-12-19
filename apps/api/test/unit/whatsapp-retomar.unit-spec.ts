@@ -47,6 +47,7 @@ describe('retomar la charla: piezas', () => {
       respuestaDe(o, ENLACES, { base: 16500, avanzado: 21700, campania: null }).piezas.flatMap((p) => ('texto' in p ? [p.texto] : []));
     expect(pendienteDe(textos(OPCION.DEMO), ENLACES.demoTienda)).toBe('demo');
     expect(pendienteDe(['Esta es una tienda real hecha con Órbita, Uno: https://uno.test/', '¿Les armo la de ustedes?'], ENLACES.demoTienda)).toBe('demo');
+    expect(pendienteDe(['Esta es una tienda de ejemplo, la pueden recorrer: https://demo-regalos.orbita.site/'], ENLACES.demoTienda)).toBe('demo');
     expect(pendienteDe(textos(OPCION.PRECIOS), ENLACES.demoTienda)).toBe('precios');
     expect(pendienteDe(textos(OPCION.COMO), ENLACES.demoTienda)).toBe('ejemplo');
     expect(pendienteDe(['Sí, con talles.'], ENLACES.demoTienda)).toBe('consulta');

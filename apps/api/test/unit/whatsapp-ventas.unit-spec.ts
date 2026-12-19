@@ -531,10 +531,10 @@ describe('Orbi en el WhatsApp de la empresa: responde una tienda contactada (cap
   describe('los botones de K a N (19/12)', () => {
     const PLANTILLA = 'Hola! Somos de Órbita, de Misiones. … Toquen "Quiero mi tienda" y arrancamos, o miren antes una demo o una tienda real.';
     const tienda = (name: string, domain: string | null) => ({ name, subdomain: name.toLowerCase(), domain, description: null, logoUrl: null });
-    const tras = (texto: string, o: { captada?: 'primera' | 'contactado' | null; ultimo?: string; stores?: unknown[]; falla?: boolean } = {}) => {
+    const tras = (texto: string, o: { captada?: 'primera' | 'contactado' | null; ultimo?: string; stores?: unknown[]; falla?: boolean; demo?: string } = {}) => {
       const a = armar({ cfg: { altaActiva: true } });
       const svc = a.svc as unknown as Record<string, unknown>;
-      svc.captacion = { alResponder: jest.fn().mockResolvedValue(o.captada === undefined ? 'primera' : o.captada) };
+      svc.captacion = { alResponder: jest.fn().mockResolvedValue(o.captada === undefined ? 'primera' : o.captada), demoPara: jest.fn().mockResolvedValue(o.demo ?? 'demo-moda') };
       svc.tiendas = { getDirectory: o.falla ? jest.fn().mockRejectedValue(new Error('base')) : jest.fn().mockResolvedValue({ stores: o.stores ?? [] }) };
       (a.prisma.message.findFirst as jest.Mock).mockResolvedValue({ id: 'm1', text: o.ultimo ?? PLANTILLA, sender: 'STORE', viaOrbi: true, createdAt: new Date() });
       const alta = { atender: jest.fn().mockResolvedValue(false), empezar: jest.fn().mockResolvedValue(undefined), diasDePrueba: 25 };
@@ -558,6 +558,13 @@ describe('Orbi en el WhatsApp de la empresa: responde una tienda contactada (cap
       expect(textos).toContain('https://demo.orbita.site/panel');
       expect(textos).toContain('¿Les armo la de ustedes?');
       expect(t.alta.atender).not.toHaveBeenCalled();
+    });
+
+    it('«Ver demo» abre la tienda de ejemplo que más se parece a la suya', async () => {
+      const t = tras('Ver demo', { demo: 'demo-regalos' });
+      await t.enviar();
+      expect(enviados(t.a).join('\n')).toContain('https://demo-regalos.orbita.site/');
+      expect(enviados(t.a).join('\n')).not.toContain('demo-moda');
     });
 
     it('«Ver tienda real» manda una del directorio, primero las de dominio propio', async () => {

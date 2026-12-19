@@ -1,5 +1,5 @@
 import { diaYHoraArgentina } from '../../common/utils/hora-argentina';
-import { ES_TIENDA_REAL, loVaAPensar, esBaja, esUnNo } from '../captacion/mensajes';
+import { ES_TIENDA_DE_EJEMPLO, ES_TIENDA_REAL, loVaAPensar, esBaja, esUnNo } from '../captacion/mensajes';
 import { OFRECE_DEMO, derivacionDe } from '../instagram-ventas/contenido';
 import { normalizar, otroRubroDeMarca } from './alta/rubros';
 
@@ -41,7 +41,7 @@ export type Pendiente = 'empezar' | 'demo' | 'precios' | 'ejemplo' | 'consulta';
 /** Qué quedó pendiente, por lo que Orbi contestó a su último mensaje. */
 export function pendienteDe(respuestas: string[], demoTienda: string): Pendiente {
   const todo = respuestas.join('\n');
-  if (todo.includes(demoTienda) || todo.includes(ES_TIENDA_REAL)) return 'demo';
+  if (todo.includes(demoTienda) || todo.includes(ES_TIENDA_DE_EJEMPLO) || todo.includes(ES_TIENDA_REAL)) return 'demo';
   if (/\$\s?\d/.test(todo)) return 'precios';
   // Pidió información y quedó sin contestar si quería ver la tienda de ejemplo.
   if (todo.trim().endsWith(OFRECE_DEMO)) return 'ejemplo';

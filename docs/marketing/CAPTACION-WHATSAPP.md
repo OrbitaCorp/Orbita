@@ -128,14 +128,18 @@ Está en `apps/api/src/marketing/captacion/algoritmo.ts`. Las ideas salen de
 
 A igual puntaje, primero Iguazú y alrededores. Sin reseñas no se descarta: va después.
 
-**Mensaje según el negocio:** por la categoría de Google se separan ropa, calzado y regalos. Si hay un texto para ese tipo va
-ese; si no, el general.
+**Mensaje según el tipo de tienda:** `orbita_captacion_p` es una sola plantilla con tres variables: el negocio, qué les
+preguntan todo el día y qué ve el cliente. Las dos últimas salen de la categoría de Google del lead (`TIPOS` en
+`algoritmo.ts`: ropa, ropa infantil, talles grandes, calzado, regalos, mascotas, bazar, cosmética y una general). Sumar un tipo
+es agregar una fila; Meta no la revisa de nuevo. Se turna con las generales (K a N) para comparar, y el correo del lote muestra
+las respuestas por mensaje y por tipo de tienda. «Ver demo» abre la tienda de ejemplo más parecida. Turnos, gimnasios y
+alquileres necesitan su propia plantilla, porque ofrecen otra cosa.
 
 **Lotes de 40:** después de 40 mensajes para. A las 48 h del último manda por correo cuántos se leyeron y cuántos contestaron
 de cada texto, y queda frenada hasta que alguien la prenda.
 
 **Segundo mensaje:** uno solo, a los 5 días, a quien no contestó, y con algo nuevo (reemplaza al recordatorio «Capaz se
-perdió el mensaje»). Va cuando no quedan tiendas nuevas. Los textos van en `SEGUNDOS` (`mensajes.ts`); sin ninguno aprobado
+perdió el mensaje»). Va cuando no quedan tiendas nuevas. Es `orbita_captacion_s` (`SEGUNDOS` en `mensajes.ts`) y también se adapta; sin ninguno aprobado
 no se le vuelve a escribir a nadie.
 
 **No sale nada** hasta que Meta termina de revisar las plantillas del 19/12, ni el 24, 25 y 31 de diciembre ni el 1 de enero.

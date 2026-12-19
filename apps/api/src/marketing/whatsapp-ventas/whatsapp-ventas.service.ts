@@ -992,7 +992,7 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     const enlaces = this.enlaces();
     const dias = alta?.diasDePrueba ?? DIAS_PRUEBA;
     const bloques = demo
-      ? bloquesDeLaDemo({ demoTienda: enlaces.demoTienda, demoPanel: enlaces.demoPanel, dias })
+      ? bloquesDeLaDemo({ demoTienda: enlaces.demoTienda.replace('demo-moda', (await this.captacion?.demoPara(m.waId)) ?? 'demo-moda'), demoPanel: enlaces.demoPanel, dias })
       : bloquesDeTiendaReal({ tienda: await this.unaTiendaReal(enlaces.sitio), sitio: enlaces.sitio, dias });
     await this.enviarBloques(m, bloques, [OPCION.EMPEZAR, OPCION.PRECIOS, OPCION.PERSONA], { titulos: alta ? { [OPCION.EMPEZAR]: 'Crear mi tienda' } : undefined });
     return true;

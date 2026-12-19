@@ -49,22 +49,36 @@ export function puntajeDelLead(l: { resenas?: string | null; webActual?: string 
   return Math.round(movimiento + reputacion + (tieneWebPropia(l.webActual) ? 0 : 25) + (l.instagram ? 10 : 0));
 }
 
-// ── Tipo de negocio ─────────────────────────────────────────────────────────
+// ── Tipo de tienda ──────────────────────────────────────────────────────────
 
-export type TipoDeNegocio = 'ropa' | 'calzado' | 'regalos';
-
-/** Por la categoría de Google. null: no se sabe o es otro rubro, y va el mensaje general. */
-export function tipoDeNegocio(subrubro: string | null | undefined): TipoDeNegocio | null {
-  const t = sinAcentos(subrubro ?? '');
-  if (/zapat|calzad/.test(t)) return 'calzado';
-  if (/regal|joyer|bijou|recuerdo|artesan|accesorios de moda/.test(t)) return 'regalos';
-  if (/ropa|moda|boutique|indumentaria|lencer|talles/.test(t)) return 'ropa';
-  return null;
+/** Lo que cambia de un tipo de tienda a otro. Sumar uno es agregar una fila: la plantilla es la misma y Meta no la revisa de nuevo. */
+export interface TipoDeTienda {
+  nombre: string;
+  /** Completa «les preguntan todo el día por mensaje …». */
+  preguntan: string;
+  /** Completa «cada cliente ve …» y «un link con …». */
+  ve: string;
+  /** La tienda de ejemplo que más se le parece. */
+  demo: 'demo-moda' | 'demo-regalos';
 }
 
-/** Las que hablan de su tipo de negocio si hay alguna; si no, las generales. */
-export function segunElTipo<V extends { tipo?: TipoDeNegocio }>(variantes: V[], subrubro: string | null | undefined): V[] {
-  const tipo = tipoDeNegocio(subrubro);
-  const propias = tipo ? variantes.filter((v) => v.tipo === tipo) : [];
-  return propias.length ? propias : variantes.filter((v) => !v.tipo);
+const GENERAL: TipoDeTienda = { nombre: 'Otras tiendas', preguntan: 'qué tienen y a cuánto', ve: 'todos los productos con foto y precio', demo: 'demo-moda' };
+
+// Se prueba en orden con la categoría de Google: lo más específico va primero.
+const TIPOS: (TipoDeTienda & { es: RegExp })[] = [
+  { nombre: 'Calzado', es: /zapat|calzad/, preguntan: 'qué números quedan', ve: 'los modelos con los números que quedan', demo: 'demo-moda' },
+  { nombre: 'Mascotas', es: /mascota|animales|veterinari/, preguntan: 'marcas y precios', ve: 'los productos con su marca y precio', demo: 'demo-regalos' },
+  { nombre: 'Bazar', es: /bazar|cuberter|menaje|decoraci/, preguntan: 'medidas y precios', ve: 'cada producto con sus medidas y precio', demo: 'demo-regalos' },
+  { nombre: 'Cosmética', es: /cosmetic|cuidado de la piel|perfum|maquillaje/, preguntan: 'qué marcas tienen', ve: 'los productos por marca, con foto y precio', demo: 'demo-regalos' },
+  { nombre: 'Regalos, joyería y accesorios', es: /regal|joyer|bijou|recuerdo|artesan|accesorios de moda/, preguntan: 'precios y modelos', ve: 'todos los productos con foto y precio', demo: 'demo-regalos' },
+  { nombre: 'Talles grandes', es: /(talles|tallas) grandes/, preguntan: 'hasta qué talle tienen', ve: 'las prendas con todos los talles que hay', demo: 'demo-moda' },
+  // Si además vende de mujer o de hombre, va como ropa.
+  { nombre: 'Ropa infantil', es: /^(?!.*(mujer|hombre)).*(infantil|bebe|ropa de ninos|ropa para ninos)/, preguntan: 'talles por edad y precios', ve: 'la ropa con el talle de cada edad y el precio', demo: 'demo-moda' },
+  { nombre: 'Ropa', es: /ropa|moda|boutique|indumentaria|lencer/, preguntan: 'talles y precios', ve: 'las prendas con sus talles y precios', demo: 'demo-moda' },
+];
+
+/** Por la categoría de Google Maps. Si no se reconoce, el general, que sirve para cualquier tienda. */
+export function tipoDeTienda(subrubro: string | null | undefined): TipoDeTienda {
+  const t = sinAcentos(subrubro ?? '');
+  return TIPOS.find((x) => x.es.test(t)) ?? GENERAL;
 }

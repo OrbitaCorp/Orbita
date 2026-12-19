@@ -10,9 +10,9 @@ import { escaparHtml } from '../../common/utils/html';
 import { diaYHoraArgentina, fechaArgentina, inicioDeDiaArgentina } from '../../common/utils/hora-argentina';
 import { LeadsService } from '../leads/leads.service';
 import {
-  NOMBRE_RECORDATORIO, PIE, SEGUNDOS, VARIANTES, VARIANTES_ANTERIORES, ejemploDe, esBaja, esRespuestaAutomatica, mensajeDeVariante, plantillaDeVariante, type Variante,
+  NOMBRE_RECORDATORIO, PIE, SEGUNDOS, VARIANTES, VARIANTES_ANTERIORES, ejemploDe, elegirVariante, esBaja, esRespuestaAutomatica, mensajeDeVariante, plantillaDeVariante, type Variante,
 } from './mensajes';
-import { DIAS_PARA_EL_SEGUNDO, ESPERA_DEL_LOTE_MS, INICIO, INICIO_AT, LOTE, esFechaSinEnvios, puntajeDelLead, segunElTipo } from './algoritmo';
+import { DIAS_PARA_EL_SEGUNDO, ESPERA_DEL_LOTE_MS, INICIO, INICIO_AT, LOTE, esFechaSinEnvios, puntajeDelLead, tipoDeTienda } from './algoritmo';
 
 // Captación de tiendas por WhatsApp (docs/marketing/CAPTACION-WHATSAPP.md). Desde el número de la empresa, a las tiendas
 // de la lista de leads que DIERON PERMISO, las de mejor puntaje primero: N por tanda, un solo segundo mensaje a los 5 días, y
@@ -208,14 +208,11 @@ export class CaptacionService {
     const deEstaHora = (v: Variante) => tanda.manana || !v.soloManana;
     // Primero las tiendas nuevas; cuando no quedan, el segundo mensaje a las que no contestaron. Las variantes se turnan.
     const nueva = (await this.candidatos(businessId, cfg)).find((l) => l.permisoAt);
-    const usables = nueva ? segunElTipo(primeros.aprobadas.filter(deEstaHora), nueva.subrubro) : [];
-    if (nueva && usables.length) return this.enviarPrimero(businessId, cfg, nueva, usables[lote.enviados % usables.length], ahora);
-    if (segundos.aprobadas.length) {
-      for (const lead of await this.paraElSegundo(businessId, cfg, ahora)) {
-        const delTipo = segunElTipo(segundos.aprobadas.filter(deEstaHora), lead.subrubro);
-        if (delTipo.length) return this.enviarSegundo(businessId, cfg, lead, delTipo[lote.enviados % delTipo.length], ahora);
-      }
-    }
+    const primero = elegirVariante(primeros.aprobadas.filter(deEstaHora), lote.enviados);
+    if (nueva && primero) return this.enviarPrimero(businessId, cfg, nueva, primero, ahora);
+    const segundo = elegirVariante(segundos.aprobadas.filter(deEstaHora), lote.enviados);
+    const pendiente = segundo ? (await this.paraElSegundo(businessId, cfg, ahora))[0] : undefined;
+    if (segundo && pendiente) return this.enviarSegundo(businessId, cfg, pendiente, segundo, ahora);
     return { enviados: 0, motivo: 'sin-pendientes' };
   }
 
@@ -258,13 +255,16 @@ export class CaptacionService {
     const { tiendas, bajas } = await this.numeros(businessId, desde);
     const contar = (f: (e: (typeof enviadas)[number]) => boolean) => enviadas.filter(f).length;
     const contesto = (e: (typeof enviadas)[number]) => quienes.has(ultimos10(e.waId));
-    const filas = [...new Set(enviadas.map((e) => e.plantilla))].sort().map((p) => {
-      const de = (f: (e: (typeof enviadas)[number]) => boolean) => contar((e) => e.plantilla === p && f(e));
-      return `<li>${escaparHtml(p)}: ${de(() => true)} enviados, ${de((e) => e.estado === 'failed')} no llegaron, ${de((e) => e.estado === 'read')} leídos, <b>${de(contesto)} respondieron</b></li>`;
-    });
+    const leads = await this.prisma.marketingLead.findMany({ where: { waId: { in: enviadas.map((e) => e.waId) } }, select: { waId: true, subrubro: true } });
+    const tipos = new Map(leads.map((l) => [ultimos10(l.waId), tipoDeTienda(l.subrubro).nombre]));
+    const tabla = (grupo: (e: (typeof enviadas)[number]) => string) =>
+      `<ul>${[...new Set(enviadas.map(grupo))].sort().map((g) => {
+        const de = (f: (e: (typeof enviadas)[number]) => boolean) => contar((e) => grupo(e) === g && f(e));
+        return `<li>${escaparHtml(g)}: ${de(() => true)} enviados, ${de((e) => e.estado === 'failed')} no llegaron, ${de((e) => e.estado === 'read')} leídos, <b>${de(contesto)} respondieron</b></li>`;
+      }).join('')}</ul>`;
     const resumen = `Terminó el lote: ${enviadas.length} enviados, ${contar((e) => e.estado === 'read')} leídos, ${contar(contesto)} respondieron, ${tiendas} crearon su tienda, ${bajas} pidieron la baja.`;
     await this.prisma.marketingWhatsappBot.update({ where: { businessId }, data: { captacionPausa: resumen } });
-    await this.avisar(cfg, 'Captación por WhatsApp: terminó el lote', `<p>${escaparHtml(resumen)}</p><ul>${filas.join('')}</ul><p>Para mandar otro lote, prendela en Superadmin → Marketing → WhatsApp.</p>`);
+    await this.avisar(cfg, 'Captación por WhatsApp: terminó el lote', `<p>${escaparHtml(resumen)}</p><p>Por mensaje:</p>${tabla((e) => e.plantilla)}<p>Por tipo de tienda:</p>${tabla((e) => tipos.get(ultimos10(e.waId)) ?? tipoDeTienda(null).nombre)}<p>Para mandar otro lote, prendela en Superadmin → Marketing → WhatsApp.</p>`);
   }
 
   /** Se pide una sola vez: si Meta la rechaza no se reintenta sola (hay que cambiar el texto). */
@@ -419,6 +419,12 @@ export class CaptacionService {
       data: { respondioAt: ahora, ...(lead.estado === 'CONTACTADO' ? { estado: 'RESPONDIO' } : {}) },
     });
     return marcado.count ? 'primera' : 'contactado';
+  }
+
+  /** La tienda de ejemplo que más se parece a la de ese número. */
+  async demoPara(waId: string): Promise<'demo-moda' | 'demo-regalos'> {
+    const lead = await this.prisma.marketingLead.findFirst({ where: { waId: { in: variantesWaId(waId) }, envioAt: { not: null } }, select: { subrubro: true } });
+    return tipoDeTienda(lead?.subrubro).demo;
   }
 
   // ── Resumen del día ───────────────────────────────────────────────────────

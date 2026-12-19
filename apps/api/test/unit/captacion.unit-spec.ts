@@ -1,9 +1,9 @@
 import { CaptacionService, numeroDelLead, ordenDe } from '../../src/marketing/captacion/captacion.service';
 import {
   BOTONES_CAPTACION, BOTONES_MISIONES, bloquesDeLaDemo, bloquesDeTiendaReal, VARIANTES, VARIANTES_ANTERIORES, esExplicativa, quiereProbar, bloquesDeRespuesta, esBaja, esElUltimoBloque, esOfertaDeTienda, esRespuestaAutomatica, loVaAPensar, mensajeDeVariante, plantillaDeVariante, preguntaElPrecio,
-  SEGUNDOS, type Variante,
+  SEGUNDOS, elegirVariante, seAdapta, type Variante,
 } from '../../src/marketing/captacion/mensajes';
-import { esFechaSinEnvios, leerResenas, puntajeDelLead, segunElTipo, tieneWebPropia, tipoDeNegocio } from '../../src/marketing/captacion/algoritmo';
+import { esFechaSinEnvios, leerResenas, puntajeDelLead, tieneWebPropia, tipoDeTienda } from '../../src/marketing/captacion/algoritmo';
 
 // Martes 22/12/2026 a las 10:00 de Argentina.
 const AHORA = new Date('2026-12-22T13:00:00.000Z');
@@ -62,7 +62,7 @@ describe('Captación: los mensajes', () => {
       } else expect(p.components.map((c) => c.type)).toEqual(['BODY', 'FOOTER']);
     }
     const con = (botones: readonly string[]) => VARIANTES.filter((v) => v.botones === botones).map((v) => v.id).join('');
-    expect([con(BOTONES_MISIONES), con(BOTONES_CAPTACION)]).toEqual(['KLMN', '']); // las de antes no se mandan más
+    expect([con(BOTONES_MISIONES), con(BOTONES_CAPTACION)]).toEqual(['KLMNP', '']); // las de antes no se mandan más
     expect(BOTONES_MISIONES).toEqual(['Quiero mi tienda', 'Ver demo', 'Ver tienda real']);
     for (const p of [...VARIANTES, ...SEGUNDOS].map(plantillaDeVariante)) {
       const cuerpo = (p.components[0] as { text: string }).text;
@@ -201,18 +201,36 @@ describe('Captación: a quién primero y con qué mensaje', () => {
     expect(p('5.0★ (5000)', null, '@uno')).toBeLessThanOrEqual(100);
   });
 
-  it('reconoce el tipo por la categoría de Google', () => {
-    for (const s of ['Tienda de ropa de mujer', 'Boutique', 'Lencería / Accesorios', 'Tienda de talles grandes']) expect(tipoDeNegocio(s)).toBe('ropa');
-    for (const s of ['Zapatería', 'Zapatería / Accesorios']) expect(tipoDeNegocio(s)).toBe('calzado');
-    for (const s of ['Joyería', 'Regalería', 'Tienda de accesorios de moda', 'Tienda de recuerdos / Regionales']) expect(tipoDeNegocio(s)).toBe('regalos');
-    for (const s of ['Tienda de productos para mascotas', 'Comercio / Showroom', null]) expect(tipoDeNegocio(s)).toBeNull();
+  it('reconoce el tipo de tienda por la categoría de Google', () => {
+    const de = (s: string | null) => tipoDeTienda(s).nombre;
+    for (const s of ['Tienda de ropa de mujer', 'Boutique', 'Lencería / Accesorios', 'Tienda de ropa infantil / mujer', 'Tienda de ropa de deportes']) expect(de(s)).toBe('Ropa');
+    for (const s of ['Zapatería', 'Zapatería / Accesorios']) expect(de(s)).toBe('Calzado');
+    for (const s of ['Joyería', 'Regalería', 'Tienda de accesorios de moda', 'Tienda de recuerdos / Regionales']) expect(de(s)).toBe('Regalos, joyería y accesorios');
+    for (const s of ['Tienda de talles grandes', 'Tienda de ropa de tallas grandes']) expect(de(s)).toBe('Talles grandes');
+    for (const s of ['Tienda de productos para mascotas', 'Tienda de alimentos para animales']) expect(de(s)).toBe('Mascotas');
+    expect(de('Tienda de ropa infantil')).toBe('Ropa infantil');
+    expect(de('Tienda de cubertería / Bazar')).toBe('Bazar');
+    expect(de('Tienda de cuidado de la piel')).toBe('Cosmética');
+    for (const s of ['Comercio / Showroom', 'Tienda de deportes', null]) expect(de(s)).toBe('Otras tiendas');
   });
 
-  it('usa el mensaje de su tipo; si no hay, los generales y nunca el de otro tipo', () => {
-    const general: { id: string; tipo?: 'ropa' } = { id: 'g' }, ropa: typeof general = { id: 'r', tipo: 'ropa' };
-    expect(segunElTipo([general, ropa], 'Boutique')).toEqual([ropa]);
-    expect(segunElTipo([general, ropa], 'Zapatería')).toEqual([general]);
-    expect(segunElTipo([ropa], 'Zapatería')).toEqual([]);
+  it('el mismo mensaje se adapta a cada tipo, y a Meta va una sola plantilla con ejemplos', () => {
+    const p = VARIANTES.find(seAdapta)!;
+    const para = (subrubro: string | null) => mensajeDeVariante(p, { negocio: 'Uno', localidad: 'Posadas', subrubro });
+    expect(para('Zapatería').texto).toContain('En Uno les preguntan todo el día por mensaje qué números quedan?');
+    expect(para('Zapatería').texto).toContain('cada cliente ve los modelos con los números que quedan y les hace el pedido');
+    expect(para(null).texto).toContain('les preguntan todo el día por mensaje qué tienen y a cuánto?');
+    expect(para('Boutique').componentes[0].parameters).toHaveLength(3);
+    expect(JSON.stringify(plantillaDeVariante(p).components[0])).toContain('[["Nébula Moda","talles y precios","las prendas con sus talles y precios"]]');
+    expect(mensajeDeVariante(SEGUNDOS[0], { negocio: 'Uno', localidad: 'Posadas', subrubro: 'Zapatería' }).texto).toContain('un link con los modelos con los números que quedan, para poner');
+  });
+
+  it('turna la que se adapta con las generales; si falta un grupo, usa el otro', () => {
+    const ids = (vs: Variante[]) => Array.from({ length: 8 }, (_, i) => elegirVariante(vs, i)?.id).join('');
+    expect(ids(VARIANTES)).toBe('PKPLPMPN');
+    expect(ids(VARIANTES.filter(seAdapta))).toBe('PPPPPPPP');
+    expect(ids(VARIANTES.filter((v) => !seAdapta(v)))).toBe('KKLLMMNN');
+    expect(elegirVariante([], 0)).toBeUndefined();
   });
 
   it('en Navidad y Año Nuevo no sale nada', () => {
@@ -225,7 +243,7 @@ describe('Captación: la tanda', () => {
   it('manda un mensaje y deja la charla guardada', async () => {
     const { svc, prisma, whatsapp } = armar();
     expect(await svc.enviarTanda(AHORA)).toEqual({ enviados: 1 });
-    expect(whatsapp.enviarPlantilla).toHaveBeenCalledWith('emp', '5493757400001', 'orbita_captacion_k', expect.anything());
+    expect(whatsapp.enviarPlantilla).toHaveBeenCalledWith('emp', '5493757400001', 'orbita_captacion_p', expect.anything());
     expect(prisma.message.create).toHaveBeenCalled();
   });
 
@@ -242,22 +260,22 @@ describe('Captación: la tanda', () => {
     const tarde = new Date('2026-12-22T20:30:00.000Z'); // 17:30
     const { svc, whatsapp } = armar({ nuevosHoy: 1, lote: [AHORA] });
     await svc.enviarTanda(tarde);
-    expect(whatsapp.enviarPlantilla).toHaveBeenCalledWith('emp', expect.anything(), 'orbita_captacion_l', expect.anything());
+    expect(whatsapp.enviarPlantilla).toHaveBeenCalledWith('emp', expect.anything(), 'orbita_captacion_k', expect.anything());
   });
 
   it('si Meta no deja crear una, la tanda sale igual con las demás', async () => {
     const { svc, whatsapp } = armar();
-    whatsapp.estadoPlantilla.mockImplementation(async (_biz: string, nombre: string) => (nombre.endsWith('_k') ? null : { estado: 'APPROVED' }));
+    whatsapp.estadoPlantilla.mockImplementation(async (_biz: string, nombre: string) => (nombre.endsWith('_p') ? null : { estado: 'APPROVED' }));
     whatsapp.asegurarPlantilla.mockRejectedValue(new Error('Meta: (#100) Invalid parameter'));
     expect(await svc.enviarTanda(AHORA)).toEqual({ enviados: 1 });
-    expect(whatsapp.enviarPlantilla).toHaveBeenCalledWith('emp', expect.anything(), 'orbita_captacion_l', expect.anything());
+    expect(whatsapp.enviarPlantilla).toHaveBeenCalledWith('emp', expect.anything(), 'orbita_captacion_k', expect.anything());
   });
 
   it('espera a que Meta termine de revisar las nuevas: no salen las de antes ni una sola de las nuevas', async () => {
     const { svc, whatsapp } = armar();
     whatsapp.estadoPlantilla.mockImplementation(async (_biz: string, nombre: string) => ({ estado: nombre.endsWith('_n') ? 'PENDING' : 'APPROVED' }));
     expect(await svc.enviarTanda(AHORA)).toEqual({ enviados: 0, motivo: 'plantilla-en-revision' });
-    whatsapp.estadoPlantilla.mockImplementation(async (_biz: string, nombre: string) => ({ estado: /_[k-n]$/.test(nombre) ? 'REJECTED' : 'APPROVED' }));
+    whatsapp.estadoPlantilla.mockImplementation(async (_biz: string, nombre: string) => ({ estado: /_[k-p]$/.test(nombre) ? 'REJECTED' : 'APPROVED' }));
     expect(await svc.enviarTanda(AHORA)).toEqual({ enviados: 0, motivo: 'plantilla-sin-aprobar' });
     expect(whatsapp.enviarPlantilla).not.toHaveBeenCalled();
   });
@@ -267,7 +285,7 @@ describe('Captación: la tanda', () => {
     sabado.whatsapp.estadoPlantilla.mockResolvedValue(null);
     sabado.whatsapp.asegurarPlantilla.mockResolvedValue({ estado: 'PENDING' });
     expect(await sabado.svc.enviarTanda(new Date('2026-12-19T12:30:00.000Z'))).toEqual({ enviados: 0, motivo: 'fuera-de-fecha' });
-    expect(sabado.whatsapp.asegurarPlantilla).toHaveBeenCalledTimes(4 + SEGUNDOS.length);
+    expect(sabado.whatsapp.asegurarPlantilla).toHaveBeenCalledTimes(VARIANTES.length + SEGUNDOS.length);
     const lunes = armar();
     expect(await lunes.svc.enviarTanda(new Date('2026-12-21T20:00:00.000Z'))).toEqual({ enviados: 1 }); // 17:00
   });
@@ -347,15 +365,12 @@ describe('Captación: la tanda', () => {
   });
 
   describe('el segundo mensaje', () => {
-    const SEGUNDO: Variante = { id: 'N', nombre: 'orbita_prueba_segundo', cuerpo: 'Hola! Otra idea para {{1}}, si quieren.', variables: ['negocio'] };
     const contactada = { ...lead({ id: 'l2', negocio: 'Tienda Dos' }), waId: '5493757400002', envioAt: new Date('2026-12-16T13:00:00.000Z'), recordatorioAt: null };
-    beforeEach(() => { SEGUNDOS.push(SEGUNDO); });
-    afterEach(() => { SEGUNDOS.splice(SEGUNDOS.indexOf(SEGUNDO), 1); });
 
     it('sale cuando no quedan tiendas nuevas, y queda anotado', async () => {
       const { svc, prisma, whatsapp } = armar({ leads: [], segundos: [contactada] });
       expect(await svc.enviarTanda(AHORA)).toEqual({ enviados: 1 });
-      expect(whatsapp.enviarPlantilla).toHaveBeenCalledWith('emp', '5493757400002', expect.anything(), expect.anything());
+      expect(whatsapp.enviarPlantilla).toHaveBeenCalledWith('emp', '5493757400002', 'orbita_captacion_s', expect.anything());
       expect(prisma.marketingLead.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { recordatorioAt: AHORA } }));
     });
 
