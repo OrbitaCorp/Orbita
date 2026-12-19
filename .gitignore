@@ -72,8 +72,3 @@ apps/api/src/background-removal/models/birefnet*.onnx
 
 # Configuración personal de Claude Code (permisos, rutas de cada máquina): no se comparte.
 .claude/settings.local.json
-
-# Credenciales temporales que deja google-github-actions/auth en el checkout del
-# deploy automático (.github/workflows/deploy-api.yml). Si no se ignoran, el
-# preflight de deploy.sh ve el árbol sucio y corta.
-gha-creds-*.json

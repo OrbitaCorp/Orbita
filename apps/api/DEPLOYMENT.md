@@ -80,54 +80,13 @@ con el SHA del commit actual + `:latest`, y despliega esa imagen a Cloud Run
 con los recursos y secrets ya configurados. Al final imprime la URL directa de
 Cloud Run y recuerda el dominio de producción.
 
-Hasta el 18/12/2026 el deploy era solo manual (no se quería sumar otro servicio con costo
-propio). Desde entonces hay **deploy automático** que corre este mismo script desde GitHub
-Actions (ver § Deploy automático desde GitHub, abajo) y no suma ningún servicio: Actions ya
-corría el CI y el build sigue siendo Cloud Build, igual que a mano. El CI de verificación
-(`.github/workflows/ci.yml`: typecheck + tests en cada push a `main` y en PRs) sigue siendo el
-freno, y el preflight del script es el puente: CI verifica, no despliega; el script despliega,
-pero solo lo que CI verificó.
-
-### Deploy automático desde GitHub
-
-**Estado: conectado y prendido (18/12/2026).** Para desplegar la API alcanza con que el cambio
-entre a `main` con CI verde; si hay una migración, aplicarla aparte (abajo).
-
-`.github/workflows/deploy-api.yml` ("Deploy API" en Actions):
-
-- **Cuándo:** al terminar **en verde** el CI de un push a `main` (si el CI falla, no arranca).
-  Despliega solo si cambió algo de `apps/api` (sin contar `.md`) entre el commit que está en
-  producción (el tag de la imagen de Cloud Run) y `main`; así un deploy que falló o estaba
-  apagado se recupera en el próximo push. Si mientras corría el CI entró otro commit, se
-  saltea y despliega el del commit nuevo. Un deploy a la vez.
-- **Qué hace:** `pnpm install` y `./deploy/deploy.sh` con su preflight completo (el chequeo
-  de CI ve el verde y omite los tests locales; el de migraciones mira producción). Después
-  verifica que la revisión nueva tenga el 100% del tráfico y que `/api/v1/health` dé 200.
-- **No aplica migraciones.** Si hay una pendiente en producción el run queda en rojo: aplicarla
-  con `./deploy/prisma-prod.sh migrate deploy` y volver a correr el workflow (Re-run, o Run
-  workflow). Las aditivas conviene aplicarlas apenas se pushea, como siempre.
-- **A mano:** Actions → Deploy API → Run workflow (rama `main`). Despliega `main` si hay
-  cambios de `apps/api` pendientes; con "forzar" despliega igual. Desde la terminal:
-  `gh workflow run deploy-api.yml --ref main` (o `-f forzar=true`).
-- **Interruptor:** variable del repo `DEPLOY_API_AUTOMATICO` (Settings → Secrets and
-  variables → Actions → Variables). Con `si` despliega; con cualquier otro valor o sin la
-  variable, el run termina en verde con un aviso y no toca nada. Para apagarlo, cambiarla.
-- **Acceso sin llaves (Workload Identity Federation):** GitHub le da al run un token de corta
-  duración que Google cambia por credenciales de `github-deploy@orbita-api-corp.iam.gserviceaccount.com`.
-  El proveedor `projects/681215569277/locations/global/workloadIdentityPools/github/providers/orbita`
-  solo acepta tokens del repo `OrbitaCorp/Orbita` (por id, `1240937252`) y de `refs/heads/main`.
-  No hay ninguna llave guardada en GitHub. Se configura una sola vez con
-  `./deploy/conectar-github.sh` (Owner del proyecto; sirve Cloud Shell).
-- **Permisos de `github-deploy@`:** `run.admin` (deploy con `--allow-unauthenticated` toca la
-  política IAM del servicio), `artifactregistry.writer`, `cloudbuild.builds.editor`,
-  `serviceusage.serviceUsageConsumer`, `logging.viewer`, `iam.serviceAccountUser` sobre la
-  cuenta de cómputo, `storage.admin` solo sobre los buckets `orbita-api-corp_cloudbuild` y
-  `orbita-api-corp-build-logs`, y `secretmanager.secretAccessor` **solo** sobre `DATABASE_URL`
-  y `DIRECT_URL` (no puede leer el resto de los secrets).
-- **Si falla:** el run queda en rojo en Actions. Si cortó el preflight o el build, producción
-  sigue con la revisión anterior; si falló la verificación final, la revisión nueva ya está
-  desplegada y hay que mirarla (§ Rollback). Se puede desplegar a mano con `deploy.sh` como
-  siempre: el preflight ignora el check run del automático.
+No hay CI/CD automático (no se configuró GitHub Actions ni un Cloud Build
+Trigger a propósito — decisión explícita para no sumar otro servicio con costo
+propio). El deploy es manual, corriendo el script cuando haya algo nuevo para
+publicar. Lo que sí hay es CI de verificación (`.github/workflows/ci.yml`:
+typecheck + tests unitarios de la API en cada push a `main` y en PRs), y el
+preflight del script es el puente entre las dos cosas: CI verifica, no
+despliega; el script despliega, pero solo lo que CI verificó.
 
 ### Dos bases: desarrollo y producción, y cómo se migra cada una
 

@@ -181,11 +181,6 @@ preflight() {
           # "Web — lint (informativo)" tiene continue-on-error en ci.yml: su check
           # run figura como failure aunque el workflow pase. No bloquea, a propósito.
           [[ "$nombre" == *informativo* ]] && continue
-          # El job del deploy automático (.github/workflows/deploy-api.yml)
-          # corre ESTE script: su propio check run está "in_progress" mientras
-          # tanto, y esperarlo sería esperarse a sí mismo. Tampoco tiene que
-          # frenar un deploy a mano si el automático falló: no es una prueba.
-          [[ "$nombre" == "Despliegue API"* ]] && continue
           if [[ "$estado" != "completed" ]]; then
             pendientes+="  - ${nombre}: todavía ${estado}"$'\n'
           elif [[ "$conclusion" != "success" && "$conclusion" != "skipped" ]]; then
