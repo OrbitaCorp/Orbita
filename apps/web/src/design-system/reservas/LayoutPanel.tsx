@@ -248,6 +248,8 @@ interface Props {
   viendoComo?: string | null
   /** Elegir como quién mirar; null vuelve al panel propio. */
   onCuenta?: (id: string | null) => void
+  /** Al pie del menú de la cuenta: en un negocio real, sus otros espacios (components/cuenta/EspaciosEnReservas). */
+  pieCuenta?: ReactNode
   /** Franja entre el header y la pantalla (avisa que se está mirando el panel de otro). */
   franja?: ReactNode
   /**
@@ -259,7 +261,7 @@ interface Props {
   children: ReactNode
 }
 
-export default function LayoutPanel({ producto = '', negocio, rubro, fecha, items, activo, tab, onIr, sitio, sitioDetalle, avisos = [], busqueda = [], buscar, usuario, cuentas = [], viendoComo = null, onCuenta, franja, cargando = false, children }: Props) {
+export default function LayoutPanel({ producto = '', negocio, rubro, fecha, items, activo, tab, onIr, sitio, sitioDetalle, avisos = [], busqueda = [], buscar, usuario, cuentas = [], viendoComo = null, onCuenta, pieCuenta, franja, cargando = false, children }: Props) {
   const { isDark, setTema } = useDarkMode()
   const idLateral = useId()
   const idBusqueda = useId()
@@ -598,6 +600,7 @@ export default function LayoutPanel({ producto = '', negocio, rubro, fecha, item
                   <span><span className="rvp-flota-t">{c.nombre}</span><span className="rvp-flota-d">{c.rol}</span></span>
                 </button>
               ))}
+              {pieCuenta}
             </div>
           </div>
         )}

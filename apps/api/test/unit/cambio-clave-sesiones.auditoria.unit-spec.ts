@@ -72,6 +72,7 @@ describe('Cambiar la contraseña revoca las otras sesiones (member-profile y me,
     const prisma = {
       member: {
         findUnique: jest.fn().mockResolvedValue({ id: 'm-1', email: 'ana@x.com', businessId: 'biz-1', passwordHash: hash }),
+        findMany: jest.fn().mockResolvedValue([]), // sin otros espacios en la cuenta
         update: jest.fn().mockResolvedValue({}),
       },
       refreshToken: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },

@@ -68,12 +68,21 @@ export class NegociosAlquileresService {
     if (await this.prisma.business.findUnique({ where: { subdomain }, select: { id: true } })) {
       throw new ConflictException('Ese subdominio ya está en uso.');
     }
-    // El email de un miembro es único en toda la plataforma (mismo chequeo que el alta).
+    // Si el dueño ya tiene una cuenta, este espacio se le suma (auth/espacios.ts): entra con su contraseña de siempre y
+    // la que se escribió acá no se usa. Solo con el email confirmado, que es lo que asegura que la cuenta es de esa
+    // persona: el superadmin no puede comprobar su contraseña.
+    let hashDeSiempre: string | null = null;
     if (await this.prisma.member.findFirst({ where: { email: { equals: email, mode: 'insensitive' } }, select: { id: true } })) {
-      throw new ConflictException('Ese email ya tiene un negocio en Órbita.');
+      const cuenta = await this.prisma.member.findFirst({
+        where: { email, emailVerified: true, passwordHash: { not: null }, hasTempPassword: false, status: 'ACTIVE', readOnly: false, role: { name: 'owner' }, business: { deletedAt: null } },
+        select: { passwordHash: true },
+        orderBy: { createdAt: 'asc' },
+      });
+      hashDeSiempre = cuenta?.passwordHash ?? null;
+      if (!hashDeSiempre) throw new ConflictException('Ese email ya está en un negocio de Órbita y no se le puede sumar otro: tiene que ser el del dueño y estar confirmado.');
     }
 
-    const passwordHash = await argon2.hash(dto.contrasena, { type: argon2.argon2id });
+    const passwordHash = hashDeSiempre ?? (await argon2.hash(dto.contrasena, { type: argon2.argon2id }));
 
     // El catálogo de permisos es global: se asegura fuera de la transacción, como en el alta.
     for (const perm of PERMISSIONS) {

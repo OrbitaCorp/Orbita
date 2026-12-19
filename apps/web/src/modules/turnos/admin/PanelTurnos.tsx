@@ -39,6 +39,7 @@ import type { ResultadoCuenta } from '../datos/origen/cuentasApi'
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/router'
 import { LayoutDashboard, CalendarDays, Users, Contact, Settings, Sparkles, BellRing, UserX, Ban, CalendarClock, HandCoins, LayoutGrid, Eye, CalendarCog, Bell, Wallet } from 'lucide-react'
+import { EspaciosEnReservas } from '@/components/cuenta/EspaciosEnReservas'
 import LayoutPanel, { type ItemNav, type AvisoNav, type ItemBusqueda } from '@/design-system/reservas/LayoutPanel'
 import { useAviso, Vacio } from '@/design-system/reservas/piezas'
 import { SkeletonVista, useCargaSimulada, type FormaSkeleton } from '@/design-system/reservas/skeleton'
@@ -894,6 +895,7 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
       busqueda={busqueda}
       buscar="Buscar turno o cliente"
       usuario={usuario}
+      pieCuenta={real ? <EspaciosEnReservas /> : undefined}
       cuentas={cuentaEquipo ? [] : cuentas}
       viendoComo={comoElegido ? usuario.id : null}
       onCuenta={id => { const p = id ? personas.find(x => x.id === id) : null; if (p) verComo({ rolId: p.rolId, personaId: p.id }); else volverAMiPanel() }}

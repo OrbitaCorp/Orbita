@@ -19,6 +19,7 @@
 import { useEffect, useEffectEvent, useState } from 'react'
 import { useRouter } from 'next/router'
 import { Ban, Banknote, Building2, CalendarCheck, CalendarDays, CalendarSearch, Clock, Contact, HandCoins, Home, Link2, LogIn, LogOut, MessageSquare, Package, PartyPopper, Settings, ShieldCheck, Sparkles, Sun, Tag, Trophy, Wallet, type LucideIcon } from 'lucide-react'
+import { EspaciosEnReservas } from '@/components/cuenta/EspaciosEnReservas'
 import LayoutPanel, { type AvisoNav, type ItemBusqueda, type ItemNav } from '@/design-system/reservas/LayoutPanel'
 import { Nota, Vacio, useAviso } from '@/design-system/reservas/piezas'
 import { SkeletonVista, useCargaSimulada, type FormaSkeleton } from '@/design-system/reservas/skeleton'
@@ -213,7 +214,7 @@ export default function Panel() {
 
   return (
     <LayoutPanel producto="Alquileres" negocio={negocio.nombre} rubro={rubroPorKey(negocio.rubro).label} fecha={fechaDelHeader()} items={items} activo={vista} tab={tab} onIr={ir} sitio={real ? '/' : ruta('inicio', tipo)}
-      avisos={cargando ? [] : avisos} busqueda={busqueda} buscar={`Buscar ${palabras.clientes === 'eventos' ? 'eventos' : palabras.clientes}, reservas o secciones`} usuario={usuario} cargando={cargando}>
+      avisos={cargando ? [] : avisos} busqueda={busqueda} buscar={`Buscar ${palabras.clientes === 'eventos' ? 'eventos' : palabras.clientes}, reservas o secciones`} usuario={usuario} pieCuenta={real ? <EspaciosEnReservas /> : undefined} cargando={cargando}>
       <EstiloPanelAlquileres />
       {n.soloLectura && !n.error && <div style={{ marginBottom: 16 }}><Nota tono="info"><span>Prueba con la API: lo que cambies acá todavía no se guarda.</span></Nota></div>}
       {/* Un guardado que falló por la mitad dejó canchas con el turno o los extras de antes: se dice, y se termina con un toque. */}

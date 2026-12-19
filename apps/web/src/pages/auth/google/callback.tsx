@@ -3,6 +3,8 @@ import { useRouter } from 'next/router'
 import { Store, AlertCircle, ArrowRight } from 'lucide-react'
 import { tenantUrl, apexUrl } from '@/lib/tenant'
 import { OrbitaLogo } from '@/design-system/components/OrbitaLogo'
+import { ElegirEspacio } from '@/components/cuenta/ElegirEspacio'
+import type { ElegirEspacio as OpcionesDeEspacio } from '@/lib/auth/espacios'
 
 // Único punto de aterrizaje del flujo de Google OAuth (storefront y apex —
 // ver el comentario en google-auth.controller.ts). Lee `code` (éxito) o
@@ -16,6 +18,7 @@ export default function GoogleCallback() {
   const router = useRouter()
   const [status, setStatus] = useState<Status>('exchanging')
   const [errorKind, setErrorKind] = useState<ErrorKind>('GOOGLE_AUTH_FAILED')
+  const [opciones, setOpciones] = useState<OpcionesDeEspacio | null>(null)
 
   useEffect(() => {
     if (!router.isReady) return
@@ -43,6 +46,7 @@ export default function GoogleCallback() {
         | { type: 'member' | 'customer'; business: { subdomain: string } }
         | { type: 'platform_admin' }
         | { type: 'platform_admin_mfa_required'; email: string }
+        | OpcionesDeEspacio
         | null
       if (cancelled) return
 
@@ -57,6 +61,12 @@ export default function GoogleCallback() {
       // ya sabe mostrar el paso de código cuando llega con ?mfaEmail=.
       if (data.type === 'platform_admin_mfa_required') {
         window.location.href = `${apexUrl('/login')}?mfaEmail=${encodeURIComponent(data.email)}`
+        return
+      }
+
+      // La cuenta de Google tiene más de un espacio: elige a cuál entrar.
+      if (data.type === 'elegir_espacio') {
+        setOpciones(data)
         return
       }
 
@@ -87,6 +97,23 @@ export default function GoogleCallback() {
       cancelled = true
     }
   }, [router.isReady, router.query])
+
+  if (opciones) {
+    return (
+      <div style={{ minHeight: '100vh', background: 'var(--color-surface)', display: 'grid', placeItems: 'center', padding: 16 }}>
+        <div style={{
+          background: 'var(--color-bg)', border: '1px solid var(--color-border)', boxSizing: 'border-box',
+          borderRadius: 16, padding: '36px 28px 24px', width: '100%', maxWidth: 420, boxShadow: '0 1px 3px rgba(15,23,42,0.06)',
+        }}>
+          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 20 }}>
+            <OrbitaLogo size={44} />
+          </div>
+          <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--color-text)', textAlign: 'center', margin: '0 0 20px' }}>¿A qué espacio querés entrar?</h1>
+          <ElegirEspacio opciones={opciones} onVolver={() => { window.location.href = apexUrl('/login') }} />
+        </div>
+      </div>
+    )
+  }
 
   if (status === 'exchanging') {
     return (

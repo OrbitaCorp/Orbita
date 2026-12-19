@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { createHash, randomInt } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
+import { mismaCuenta } from '../auth/espacios';
 import { MailService } from '../mail/mail.service';
 import { DIAS_PARA_VERIFICAR_EMAIL } from '../onboarding/onboarding.service';
 
@@ -132,7 +133,7 @@ export class EmailVerificationService {
   async confirmar(memberId: string, code: string) {
     const m = await this.prisma.member.findUnique({
       where: { id: memberId },
-      select: { email: true, emailVerified: true },
+      select: { email: true, emailVerified: true, passwordHash: true },
     });
     if (!m) throw new NotFoundException('No se encontró tu usuario');
     if (m.emailVerified) return { emailVerified: true };
@@ -164,6 +165,13 @@ export class EmailVerificationService {
         where: { id: memberId },
         data: { emailVerified: true, emailVerifyDueAt: null },
       }),
+      // Es el mismo email en todos los espacios de su cuenta: no se lo pide de nuevo en cada uno.
+      ...(m.passwordHash
+        ? [this.prisma.member.updateMany({
+            where: { ...mismaCuenta(m.email, m.passwordHash), emailVerified: false },
+            data: { emailVerified: true, emailVerifyDueAt: null },
+          })]
+        : []),
     ]);
 
     return { emailVerified: true };

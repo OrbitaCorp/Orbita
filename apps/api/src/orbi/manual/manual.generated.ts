@@ -10,7 +10,7 @@
 import type { ManualGenerado } from './manual.types';
 
 export const MANUAL_GENERADO: ManualGenerado = {
-  "version": "bd98ce392bac992c",
+  "version": "23a488aae8892ab3",
   "temas": [
     {
       "id": "panel-y-tienda",
@@ -54,7 +54,7 @@ export const MANUAL_GENERADO: ManualGenerado = {
       "id": "celular",
       "capitulo": "Moverte por el panel",
       "titulo": "El panel en el celular",
-      "texto": "En el celular el panel funciona como una app: abajo hay una barra fija con cinco lugares y no hace falta abrir ningún menú.\n\n- Inicio: Lo que tenés que atender hoy, tus números y los últimos pedidos.\n- Productos: Tu catálogo, con el buscador, los filtros y las categorías.\n- Crear: El botón grande del medio. Abre ¿Qué querés crear?: Producto (lo más usado, con una foto, nombre y precio alcanza), \"Venta en mostrador\", \"Pedido manual\", Descuento, Cupón, Categoría e \"Importar Excel\". Cada uno te lleva directo a su formulario.\n- Pedidos: Los pedidos por estado. El número sobre el ícono son los pedidos que esperan que los confirmes.\n- Más: Todo lo demás, agrupado: Ventas (Clientes, Mensajes, Descuentos y cupones, Reportes), Hacé crecer tu tienda (Difusión en Instagram, Avanzado), Tu tienda (Apariencia, Pagos, Envíos, Dominio, Cancelaciones y devoluciones), Tu negocio (Datos del negocio, Contacto, Redes sociales, Equipo, Notificaciones, Registro de actividad) y Cuenta y ayuda (Suscripción, Manual del panel, Soporte). Arriba tiene tu perfil y un buscador; abajo, el modo oscuro, \"Ver mi tienda\", cerrar sesión y la zona peligrosa.\n\nAl entrar a una pantalla de adentro (un pedido, un formulario, una opción de Configuración) la barra de abajo se esconde para dejarle lugar a la acción de esa pantalla, y arriba aparece la flecha para volver.\n\nConsejo: Si no encontrás algo, en Más tocá ¿No lo encontrás? y preguntale a Orbi: te lleva a la pantalla."
+      "texto": "En el celular el panel funciona como una app: abajo hay una barra fija con cinco lugares y no hace falta abrir ningún menú.\n\n- Inicio: Lo que tenés que atender hoy, tus números y los últimos pedidos.\n- Productos: Tu catálogo, con el buscador, los filtros y las categorías.\n- Crear: El botón grande del medio. Abre ¿Qué querés crear?: Producto (lo más usado, con una foto, nombre y precio alcanza), \"Venta en mostrador\", \"Pedido manual\", Descuento, Cupón, Categoría e \"Importar Excel\". Cada uno te lleva directo a su formulario.\n- Pedidos: Los pedidos por estado. El número sobre el ícono son los pedidos que esperan que los confirmes.\n- Más: Todo lo demás, agrupado: Ventas (Clientes, Mensajes, Descuentos y cupones, Reportes), Hacé crecer tu tienda (Difusión en Instagram, Avanzado), Tu tienda (Apariencia, Pagos, Envíos, Dominio, Cancelaciones y devoluciones), Tu negocio (Datos del negocio, Contacto, Redes sociales, Equipo, Notificaciones, Registro de actividad) y Cuenta y ayuda (Suscripción, Manual del panel, Soporte). Arriba tiene tu perfil y un buscador; abajo, tus otros espacios, el modo oscuro, \"Ver mi tienda\", cerrar sesión y la zona peligrosa.\n\nAl entrar a una pantalla de adentro (un pedido, un formulario, una opción de Configuración) la barra de abajo se esconde para dejarle lugar a la acción de esa pantalla, y arriba aparece la flecha para volver.\n\nConsejo: Si no encontrás algo, en Más tocá ¿No lo encontrás? y preguntale a Orbi: te lleva a la pantalla."
     },
     {
       "id": "permisos",
@@ -719,6 +719,16 @@ export const MANUAL_GENERADO: ManualGenerado = {
       "capitulo": "Tu cuenta",
       "titulo": "Mi perfil",
       "texto": "Se abre desde tu avatar, arriba a la derecha. Ahí están tus datos, el tema claro u oscuro y tu contraseña.\n\n- Confirmar tu email: Tocás \"Enviarme el código\", te llega uno de 6 números y lo pegás. Es lo que nos deja devolverte la cuenta si perdés el acceso. Tenés 7 días desde que creaste la tienda.\n- Cambiar la contraseña: Desde la misma pantalla, sin pasar por \"olvidé mi contraseña\".\n- Tema: Claro u oscuro. Queda guardado en tu cuenta, no en el navegador: te sigue a cualquier dispositivo.",
+      "destino": {
+        "seccion": "perfil",
+        "label": "Ir a Mi perfil"
+      }
+    },
+    {
+      "id": "espacios",
+      "capitulo": "Tu cuenta",
+      "titulo": "Más de un negocio con la misma cuenta",
+      "texto": "Si tenés dos negocios, no necesitás dos emails: los dos quedan en la misma cuenta, con la misma contraseña. Cada uno es un espacio aparte, con su dirección, sus datos, su equipo y su plan.\n\n- Sumar otro: En el menú de tu avatar tocá \"Crear otro espacio\" (en el celular está en Más). Cuando llegues a Tu cuenta, poné el mismo email y tu contraseña de siempre. La prueba gratis es una por rubro: si ya la usaste en una tienda, otra tienda se paga desde el primer mes.\n- Pasar de uno a otro: En el mismo menú, debajo de Cambiar de espacio, están tus otros negocios: tocás uno y entrás, sin volver a poner la contraseña.\n- Al iniciar sesión: Si tenés más de un espacio, primero te preguntamos a cuál querés entrar.\n\nDato: Si cambiás la contraseña en uno, cambia en todos. Si en uno de tus negocios entrás con otra contraseña, o cambiaste el email, ese no aparece en la lista: se entra aparte.",
       "destino": {
         "seccion": "perfil",
         "label": "Ir a Mi perfil"

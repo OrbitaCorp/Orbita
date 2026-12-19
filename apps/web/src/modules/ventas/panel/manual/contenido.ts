@@ -166,7 +166,7 @@ export const CAPITULOS: Capitulo[] = [
                     { label: 'Productos', texto: 'Tu catálogo, con el buscador, los filtros y las categorías.' },
                     { label: 'Crear', texto: 'El botón grande del medio. Abre ¿Qué querés crear?: Producto (lo más usado, con una foto, nombre y precio alcanza), [[Venta en mostrador]], [[Pedido manual]], Descuento, Cupón, Categoría e [[Importar Excel]]. Cada uno te lleva directo a su formulario.' },
                     { label: 'Pedidos', texto: 'Los pedidos por estado. El número sobre el ícono son los pedidos que esperan que los confirmes.' },
-                    { label: 'Más', texto: 'Todo lo demás, agrupado: Ventas (Clientes, Mensajes, Descuentos y cupones, Reportes), Hacé crecer tu tienda (Difusión en Instagram, Avanzado), Tu tienda (Apariencia, Pagos, Envíos, Dominio, Cancelaciones y devoluciones), Tu negocio (Datos del negocio, Contacto, Redes sociales, Equipo, Notificaciones, Registro de actividad) y Cuenta y ayuda (Suscripción, Manual del panel, Soporte). Arriba tiene tu perfil y un buscador; abajo, el modo oscuro, [[Ver mi tienda]], cerrar sesión y la zona peligrosa.' },
+                    { label: 'Más', texto: 'Todo lo demás, agrupado: Ventas (Clientes, Mensajes, Descuentos y cupones, Reportes), Hacé crecer tu tienda (Difusión en Instagram, Avanzado), Tu tienda (Apariencia, Pagos, Envíos, Dominio, Cancelaciones y devoluciones), Tu negocio (Datos del negocio, Contacto, Redes sociales, Equipo, Notificaciones, Registro de actividad) y Cuenta y ayuda (Suscripción, Manual del panel, Soporte). Arriba tiene tu perfil y un buscador; abajo, tus otros espacios, el modo oscuro, [[Ver mi tienda]], cerrar sesión y la zona peligrosa.' },
                 ] },
                 { tipo: 'parrafo', texto: 'Al entrar a una pantalla de adentro (un pedido, un formulario, una opción de Configuración) la barra de abajo se esconde para dejarle lugar a la acción de esa pantalla, y arriba aparece la flecha para volver.' },
                 { tipo: 'nota', variante: 'tip', texto: 'Si no encontrás algo, en Más tocá ¿No lo encontrás? y preguntale a Orbi: te lleva a la pantalla.' },
@@ -1072,6 +1072,18 @@ export const CAPITULOS: Capitulo[] = [
                 ] },
             ],
             ir: { label: 'Ir a Mi perfil', seccion: 'perfil' },
+        },
+        {
+            id: 'espacios', titulo: 'Más de un negocio con la misma cuenta',
+            bloques: [
+                { tipo: 'parrafo', texto: 'Si tenés dos negocios, no necesitás dos emails: los dos quedan en la misma cuenta, con la misma contraseña. Cada uno es un espacio aparte, con su dirección, sus datos, su equipo y su plan.' },
+                { tipo: 'campos', items: [
+                    { label: 'Sumar otro', texto: 'En el menú de tu avatar tocá [[Crear otro espacio]] (en el celular está en Más). Cuando llegues a Tu cuenta, poné el mismo email y tu contraseña de siempre. La prueba gratis es una por rubro: si ya la usaste en una tienda, otra tienda se paga desde el primer mes.' },
+                    { label: 'Pasar de uno a otro', texto: 'En el mismo menú, debajo de **Cambiar de espacio**, están tus otros negocios: tocás uno y entrás, sin volver a poner la contraseña.' },
+                    { label: 'Al iniciar sesión', texto: 'Si tenés más de un espacio, primero te preguntamos a cuál querés entrar.' },
+                ] },
+                { tipo: 'nota', variante: 'dato', texto: 'Si cambiás la contraseña en uno, cambia en todos. Si en uno de tus negocios entrás con otra contraseña, o cambiaste el email, ese no aparece en la lista: se entra aparte.' },
+            ],
         },
         {
             id: 'ver-tienda', titulo: 'Ver tu tienda como cliente',
