@@ -28,6 +28,13 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [
       { source: '/home-v2', destination: '/', permanent: true },
+      // El botón «Ver pedido» del aviso por WhatsApp (API: whatsapp/plantillas.ts, plantillaPedidoNuevo). Meta solo deja
+      // una variable al final del link, así que van los dos ids juntos. La plantilla aprobada apunta acá: no cambiar la ruta.
+      {
+        source: '/ver-pedido/:negocio([0-9A-Za-z-]+)_:pedido([0-9A-Za-z-]+)',
+        destination: '/admin/:negocio/ventas/pedidos?vista=detalle&id=:pedido',
+        permanent: false,
+      },
     ];
   },
   // Headers de seguridad para todo el sitio (auditoría interna 10/09, ítem

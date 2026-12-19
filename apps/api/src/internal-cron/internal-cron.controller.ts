@@ -24,6 +24,7 @@ import { WhatsappRecordatoriosService } from '../whatsapp/whatsapp-recordatorios
 import { WhatsappService } from '../whatsapp/whatsapp.service';
 import { ReservasCalendariosService } from '../reservas/calendarios/reservas-calendarios.service';
 import { WhatsappVentasService } from '../marketing/whatsapp-ventas/whatsapp-ventas.service';
+import { AvisoPedidoWhatsappService } from '../marketing/whatsapp-ventas/aviso-pedido.service';
 import { WeeklyReportsService } from '../weekly-reports/weekly-reports.service';
 import { CaptacionService } from '../marketing/captacion/captacion.service';
 
@@ -124,6 +125,8 @@ export class InternalCronController {
     private readonly weeklyReports?: WeeklyReportsService,
     // Captación de tiendas por WhatsApp: a lo sumo un mensaje por corrida. Último y opcional.
     private readonly captacion?: CaptacionService,
+    // Las plantillas del aviso de pedido nuevo al dueño. Opcional por la misma razón de compatibilidad con specs unitarios.
+    private readonly avisoPedido?: AvisoPedidoWhatsappService,
   ) {}
 
   // Antes: @Cron(EVERY_DAY_AT_3AM) + @Cron(EVERY_DAY_AT_4AM), por separado.
@@ -309,6 +312,13 @@ export class InternalCronController {
     } catch (e) {
       this.logger.error(`Plantilla del reporte semanal: no se pudo preparar — ${describeError(e)}`);
     }
+    // Lo mismo con las dos plantillas del aviso de pedido nuevo al dueño (envío a domicilio y retiro en el local).
+    let plantillasPedido: Record<string, string> | undefined;
+    try {
+      plantillasPedido = await this.avisoPedido?.prepararPlantillas();
+    } catch (e) {
+      this.logger.error(`Plantillas de pedido nuevo: no se pudieron preparar — ${describeError(e)}`);
+    }
     // El día que se le terminan los días gratis a quien creó su tienda por WhatsApp: un mensaje con "Quiero pagar".
     let pruebasVencidas: { enviados: number; plantilla: string | null } | undefined;
     try {
@@ -337,7 +347,7 @@ export class InternalCronController {
     } catch (e) {
       this.logger.error(`Aviso a los dueños por WhatsApp: no se pudo correr — ${describeError(e)}`);
     }
-    return { publicaciones, moderacion, reservas, dominios, calendarios, recordatorios, plantillas, porWhatsapp, altasRecordadas, plantillaReporte, pruebasVencidas, captacion };
+    return { publicaciones, moderacion, reservas, dominios, calendarios, recordatorios, plantillas, porWhatsapp, altasRecordadas, plantillaReporte, plantillasPedido, pruebasVencidas, captacion };
   }
 
   // Antes: @Cron('0 22 * * *')

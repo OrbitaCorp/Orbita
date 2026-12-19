@@ -1079,6 +1079,7 @@ export class OrdersService {
         if (!opts?.pagoPendiente) {
           this.emitirPedidoNuevo(businessId, {
             orderId: creado.id,
+            desdeLaTienda: !!opts?.publicCheckout,
             orderNumber: creado.orderNumber,
             customerName: buyerName,
             total,
@@ -1172,9 +1173,11 @@ export class OrdersService {
   // `items` lleva qué producto/variante se compró y a qué precio por unidad: el
   // aviso mostraba nombre y monto nomás, sin decir QUÉ se vendió. Mismo formato
   // "Nombre · Variante" que los mails al comprador.
+  // `desdeLaTienda`: lo compró un cliente, no lo cargó el dueño en el panel. Con eso Orbi le avisa al dueño por WhatsApp
+  // (marketing/whatsapp-ventas/aviso-pedido.service.ts).
   private emitirPedidoNuevo(
     businessId: string,
-    p: { orderId: string; orderNumber: number; customerName: string; total: number; items: { name: string; quantity: number; price: number }[] },
+    p: { orderId: string; desdeLaTienda: boolean; orderNumber: number; customerName: string; total: number; items: { name: string; quantity: number; price: number }[] },
   ) {
     this.eventEmitter.emit('notification.nuevo_pedido', { businessId, ...p });
   }
@@ -1283,6 +1286,7 @@ export class OrdersService {
       if (!order) return;
       this.emitirPedidoNuevo(businessId, {
         orderId: order.id,
+        desdeLaTienda: true, // el pago afuera solo existe en el checkout de la tienda
         orderNumber: order.orderNumber,
         customerName: order.onlineOrderDetails?.buyerName ?? ([order.customer?.firstName, order.customer?.lastName].filter(Boolean).join(' ') || 'Un cliente'),
         total: Number(order.total),

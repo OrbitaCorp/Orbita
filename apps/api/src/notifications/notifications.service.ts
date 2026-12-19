@@ -16,6 +16,8 @@ import { ListNotificationsQueryDto } from './dto/list-notifications-query.dto';
 // matrices guardadas de antes, pero no se despacha nada por ahí. La única
 // excepción es `reporte_semanal.whatsapp`, que no pasa por dispatch(): la lee
 // WeeklyReportsService para mandar el link del reporte al celular del dueño.
+// El pedido nuevo por WhatsApp (`nuevo_pedido.whatsapp_orbi`) tampoco pasa por acá:
+// escucha el mismo evento en marketing/whatsapp-ventas/aviso-pedido.service.ts.
 export type NotificationChannels = { panel: boolean; email: boolean; whatsapp?: boolean };
 
 export type DispatchPayload = {

@@ -2965,7 +2965,8 @@ export function resetMemberPassword(id: string, sendEmail: boolean) {
 // WhatsApp se sacó como canal (19/08): nunca llegaba de verdad (el despacho
 // del backend era un stub). La clave queda opcional solo para leer matrices
 // guardadas de antes; el panel no la muestra ni la manda.
-export type ApiNotificationChannels = { panel: boolean; email: boolean; whatsapp?: boolean }
+// `whatsapp_orbi`: solo en `nuevo_pedido` y solo se guarda en false (el dueño apagó los pedidos por WhatsApp).
+export type ApiNotificationChannels = { panel: boolean; email: boolean; whatsapp?: boolean; whatsapp_orbi?: boolean }
 export type ApiNotificationMatrix = Record<string, ApiNotificationChannels>
 
 export function panelGetNotificationConfig() {

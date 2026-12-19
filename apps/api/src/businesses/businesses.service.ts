@@ -68,6 +68,9 @@ const postventaTocada = (config: Record<string, unknown>): boolean =>
 // semanal por WhatsApp" (WeeklyReportsService): sin guardar, va prendido.
 const NOTIFICATION_CHANNELS = ['panel', 'email'] as const;
 const NOTIFICATION_CHANNELS_LEGACY = ['whatsapp'] as const;
+// `nuevo_pedido.whatsapp_orbi` (19/12): "Pedidos nuevos por WhatsApp" (AvisoPedidoWhatsappService). Sin guardar, va prendido.
+// Con clave propia porque hay matrices viejas con `nuevo_pedido.whatsapp: false`, de cuando ese canal no hacía nada.
+const CANAL_PEDIDO_POR_WHATSAPP = 'whatsapp_orbi';
 
 @Injectable()
 export class BusinessesService {
@@ -967,7 +970,7 @@ export class BusinessesService {
   }
 
   private validateNotificationMatrix(
-    matrix: Record<string, { panel: boolean; email: boolean; whatsapp?: boolean }>,
+    matrix: Record<string, { panel: boolean; email: boolean; whatsapp?: boolean; whatsapp_orbi?: boolean }>,
   ) {
     for (const [event, channels] of Object.entries(matrix)) {
       if (!NOTIFICATION_EVENTS.includes(event as (typeof NOTIFICATION_EVENTS)[number])) {
@@ -985,8 +988,12 @@ export class BusinessesService {
           );
         }
       }
+      if (channels.whatsapp_orbi !== undefined && typeof channels.whatsapp_orbi !== 'boolean') {
+        throw new BadRequestException(`El evento "${event}" requiere el canal "${CANAL_PEDIDO_POR_WHATSAPP}" como booleano`);
+      }
       const extraKeys = Object.keys(channels).filter(
         (k) =>
+          !(event === 'nuevo_pedido' && k === CANAL_PEDIDO_POR_WHATSAPP) &&
           !NOTIFICATION_CHANNELS.includes(k as (typeof NOTIFICATION_CHANNELS)[number]) &&
           !NOTIFICATION_CHANNELS_LEGACY.includes(k as (typeof NOTIFICATION_CHANNELS_LEGACY)[number]),
       );

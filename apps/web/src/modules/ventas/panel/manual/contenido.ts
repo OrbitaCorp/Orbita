@@ -963,6 +963,7 @@ export const CAPITULOS: Capitulo[] = [
                 { tipo: 'parrafo', texto: 'Una grilla donde elegís, evento por evento, si querés el aviso **en el panel** (la campana), **por email** (a tu correo y al de tu equipo), los dos, o ninguno.' },
                 { tipo: 'campos', titulo: 'Ventas', items: [
                     { label: 'Nuevo pedido', texto: 'Cada vez que entra un pedido nuevo.' },
+                    { label: 'Pedidos nuevos por WhatsApp', texto: 'Un interruptor aparte, debajo de la grilla, prendido de entrada. Es del **plan Avanzado** (también durante los días gratis). Cuando un cliente compra en la tienda, Orbi le escribe al dueño desde el WhatsApp de Órbita con el número de pedido, quién compró, el total, los productos y si es **con envío a domicilio** o **para retirar en el local**, y un botón que abre el pedido en el panel. Llega al **WhatsApp de atención** de la tienda (Configuración → General → Contacto) o, si ese no sirve, al último número desde el que el dueño le escribió a Orbi. Si el cliente paga con Mercado Pago, avisa cuando el pago se aprueba. No avisa por las ventas cargadas a mano en el panel.' },
                     { label: 'Pago confirmado', texto: 'Se acreditó un pago que estaba pendiente.' },
                     { label: 'Pedido cancelado', texto: 'Un pedido se canceló.' },
                     { label: 'Cancelación pedida', texto: 'Un cliente pidió cancelar un pedido ya confirmado.' },

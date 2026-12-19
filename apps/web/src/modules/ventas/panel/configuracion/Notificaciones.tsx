@@ -26,9 +26,10 @@ import { Toast } from '@/design-system/components/Toast'
 import { Skeleton, SkeletonText } from '@/design-system/components/Skeleton'
 import type { VistaConfig } from './components/ConfigTabs'
 import { ToggleCfg } from './components/general/comunes'
+import { useOrbiEnWhatsapp } from '../whatsapp/orbiPorWhatsapp'
 import {
     ApiError, panelGetNotificationConfig, panelUpdateNotificationConfig,
-    type ApiNotificationMatrix,
+    type ApiNotificationChannels, type ApiNotificationMatrix,
 } from '@/lib/api'
 
 type IconType = ComponentType<{ size?: number; strokeWidth?: number; color?: string }>
@@ -117,6 +118,8 @@ export default function Notificaciones({ ir }: { ir: (v: VistaConfig) => void })
     const [errorCarga, setErrorCarga] = useState<string | null>(null)
     const [reintento, setReintento]   = useState(0)
     const [guardando, setGuardando]   = useState(false)
+    // null si Orbi por WhatsApp está apagado (o quien entra no es propietario): no se muestra el interruptor de pedidos.
+    const orbi = useOrbiEnWhatsapp()
     const [toast, setToast]           = useState<{ variant: 'success' | 'error'; msg: string } | null>(null)
 
     useEffect(() => {
@@ -344,9 +347,31 @@ export default function Notificaciones({ ir }: { ir: (v: VistaConfig) => void })
                 )}
             </Card>
 
+            {/* 19/12 — Pedidos nuevos por WhatsApp, desde el número de Órbita. Del plan
+                Avanzado, como todo Orbi por WhatsApp. Se guarda solo el apagado. */}
+            {orbi && (
+                <Card padding="sm" style={{ marginTop: 16 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                            <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--color-text)' }}>Pedidos nuevos por WhatsApp</div>
+                            <div style={{ fontSize: 12, color: 'var(--color-muted)', marginTop: 2, lineHeight: 1.45 }}>
+                                {orbi.sinPlan
+                                    ? 'Con el plan Avanzado, Orbi te escribe por WhatsApp cada vez que un cliente compra en tu tienda.'
+                                    : 'Cuando un cliente compra en tu tienda, Orbi te escribe al WhatsApp de atención con qué pidió, el total y si es con envío a domicilio o para retirar en el local.'}
+                            </div>
+                        </div>
+                        <ToggleCfg
+                            on={!orbi.sinPlan && matriz.nuevo_pedido?.whatsapp_orbi !== false}
+                            disabled={orbi.sinPlan || (cargando && original === '')}
+                            onChange={(v: boolean) => setMatriz(m => ({ ...m, nuevo_pedido: conPedidosPorWhatsapp(m.nuevo_pedido, v) }))}
+                        />
+                    </div>
+                </Card>
+            )}
+
             {/* 08/12 — El reporte semanal sale también por WhatsApp, desde el número
                 de Órbita al "WhatsApp de atención" de la tienda (Configuración →
-                General → Contacto). Es el único aviso con ese canal: va aparte y
+                General → Contacto). Va aparte, como los pedidos de arriba, y
                 no en la grilla para no volver a prometer WhatsApp en todo. */}
             <Card padding="sm" style={{ marginTop: 16 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
@@ -386,8 +411,15 @@ function limpiar(m: ApiNotificationMatrix): ApiNotificationMatrix {
     return Object.fromEntries(
         Object.entries(m).map(([k, v]) => [k, k === 'reporte_semanal'
             ? { panel: !!v?.panel, email: !!v?.email, whatsapp: v?.whatsapp !== false }
-            : { panel: !!v?.panel, email: !!v?.email }]),
+            : k === 'nuevo_pedido'
+                ? conPedidosPorWhatsapp(v, v?.whatsapp_orbi !== false)
+                : { panel: !!v?.panel, email: !!v?.email }]),
     ) as ApiNotificationMatrix
+}
+
+// Prendido es no tener la clave: así una API anterior, que no la conoce, sigue aceptando el resto de la matriz.
+function conPedidosPorWhatsapp(v: ApiNotificationChannels | undefined, on: boolean): ApiNotificationChannels {
+    return { panel: !!v?.panel, email: !!v?.email, ...(on ? {} : { whatsapp_orbi: false }) }
 }
 
 const enc: React.CSSProperties = { fontSize: 11, fontWeight: 600, color: 'var(--color-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }

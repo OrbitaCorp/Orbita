@@ -164,3 +164,49 @@ export function componentesReporteSemanal(v: { negocio: string; resumen: string;
     { type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: v.token }] },
   ];
 }
+
+// ── Pedido nuevo: aviso al dueño ───────────────────────────────────────────
+// Orbi le avisa al dueño, desde el número de la EMPRESA, que entró un pedido en su tienda (19/12/2026; plan Avanzado). Dos
+// plantillas porque lo que tiene que hacer es distinto: con envío, preparar y mandar; con retiro, separar y esperar. UTILITY:
+// es información de su cuenta, y dentro de las 24 h de un mensaje del dueño no tiene costo. La dirección del cliente no va
+// en el mensaje: se ve en el panel. Lo manda marketing/whatsapp-ventas/aviso-pedido.service.ts.
+
+export type EntregaDelPedido = 'DELIVERY' | 'PICKUP';
+
+export const NOMBRE_PEDIDO_NUEVO: Record<EntregaDelPedido, string> = {
+  DELIVERY: 'orbita_pedido_envio',
+  PICKUP: 'orbita_pedido_retiro',
+};
+
+const CUERPO_PEDIDO_NUEVO: Record<EntregaDelPedido, string> = {
+  DELIVERY:
+    'Hola, entró un pedido nuevo en {{1}}, con envío a domicilio. Es el #{{2}}, de {{3}}, por {{4}}: {{5}}. Tocá el botón para ver la dirección y confirmarlo.',
+  PICKUP:
+    'Hola, entró un pedido nuevo en {{1}}, para retirar en el local. Es el #{{2}}, de {{3}}, por {{4}}: {{5}}. Tocá el botón para verlo y confirmarlo.',
+};
+
+/**
+ * Lo que se manda a Meta para crear la plantilla. El botón va a una dirección corta de la web que lleva al pedido en el
+ * panel (apps/web/next.config.ts, /ver-pedido): la variable tiene que ser el final del link, sin barras ni "?".
+ */
+export function plantillaPedidoNuevo(entrega: EntregaDelPedido, web: string) {
+  return {
+    name: NOMBRE_PEDIDO_NUEVO[entrega],
+    language: IDIOMA,
+    category: 'UTILITY',
+    components: [
+      { type: 'BODY', text: CUERPO_PEDIDO_NUEVO[entrega], example: { body_text: [['Nébula Moda', '1042', 'Ana', '$38.500', '2 × Remera básica, 1 × Gorra']] } },
+      {
+        type: 'BUTTONS',
+        buttons: [{ type: 'URL', text: 'Ver pedido', url: `${web}/ver-pedido/{{1}}`, example: [`${web}/ver-pedido/7d1f3c52-0b1e-4c1a-9a53-2f6f0e8b4a11_c2a9e0d4-5b77-4e0e-8f3d-91b6a7c5d320`] }],
+      },
+    ],
+  };
+}
+
+export function componentesPedidoNuevo(v: { tienda: string; numero: number; cliente: string; total: string; productos: string; businessId: string; orderId: string }) {
+  return [
+    { type: 'body', parameters: [v.tienda, String(v.numero), v.cliente.slice(0, 60), v.total, v.productos].map((text) => ({ type: 'text', text: limpiarParametro(text) })) },
+    { type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: `${v.businessId}_${v.orderId}` }] },
+  ];
+}
