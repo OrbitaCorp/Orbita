@@ -55,6 +55,7 @@ const DETALLE_AVANZADO: DetalleItem[] = [
   { titulo: 'Fondo con IA', texto: 'Generá un fondo profesional para la foto de tu producto, sin sesión de fotos.' },
   { titulo: 'Escaneo de productos con IA', texto: 'Sacale una foto a tu producto y Orbi completa el nombre, la categoría y la descripción.' },
   { titulo: 'Fotos sugeridas al importar desde Excel', texto: 'Cuando importás tu catálogo, cada producto trae fotos sugeridas de la web para elegir con un clic.' },
+  { titulo: 'Orbi en tu WhatsApp', texto: 'Manejás la tienda escribiéndole: cargás productos con una foto, cambiás precios y consultás tus ventas.' },
 ]
 
 interface CardPlan {

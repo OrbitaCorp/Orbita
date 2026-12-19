@@ -2,7 +2,7 @@
 // Lo usan el botón de la barra superior (BotonWhatsappOrbi.tsx), la novedad «Manejá tu tienda por WhatsApp» y la tarjeta
 // del Inicio. Un solo pedido por carga del panel: el número no cambia mientras se navega.
 //
-// `null` = no está disponible: el superadmin lo tiene apagado, o quien entra no es propietario ni administrador (la API
+// `null` = no está disponible: el superadmin lo tiene apagado, falta el plan Avanzado, o quien entra no es propietario ni administrador (la API
 // le contesta 403). En ese caso no se muestra nada.
 
 import { useEffect, useState } from 'react'
@@ -12,7 +12,7 @@ let pedido: Promise<string | null> | null = null
 
 export function numeroDeOrbi(): Promise<string | null> {
   pedido ??= getWhatsappPorOrbita()
-    .then((e) => e.numero)
+    .then((e) => (e.disponible === false ? null : e.numero))
     .catch(() => {
       pedido = null // sin conexión: se vuelve a probar en la próxima pantalla
       return null

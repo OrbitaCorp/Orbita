@@ -267,7 +267,7 @@ export class AltaWhatsappService {
     } else if (turismo && !esDeTurismo(enCurso.datos as Datos)) {
       await this.guardar(enCurso, { datos });
     }
-    const textos = T.condiciones(this.dias, await this.precios(), turismo);
+    const textos = T.condiciones(this.dias, await this.precios(), turismo, canal.duenosPorWhatsapp === true);
     for (const t of textos.slice(0, -1)) await this.decir(m, canal, t);
     await canal.botones(m, textos[textos.length - 1], [
       { id: BOTON.EMPEZAR, titulo: 'Empezar' },
@@ -681,9 +681,9 @@ export class AltaWhatsappService {
     const precios = await this.precios().catch(() => null);
     const rubros = (d.rubros?.length ? d.rubros : [RUBRO_OTRO]).map(nombreDeRubro);
     if (precios && turismo) {
-      await this.decir(m, canal, T.resumenDeTurismo({ nombre: d.nombre, url, rubro: nombreDeRubro(RUBRO_TURISMO), email: d.email, vence: creado.vence, precios }));
+      await this.decir(m, canal, T.resumenDeTurismo({ nombre: d.nombre, url, rubro: nombreDeRubro(RUBRO_TURISMO), email: d.email, vence: creado.vence, precios, porWhatsapp: canal.duenosPorWhatsapp === true }));
     } else if (precios) {
-      await this.decir(m, canal, T.resumenDeLaTienda({ nombre: d.nombre, url, rubros, modo: d.modo, email: d.email, vence: creado.vence, precios }));
+      await this.decir(m, canal, T.resumenDeLaTienda({ nombre: d.nombre, url, rubros, modo: d.modo, email: d.email, vence: creado.vence, precios, porWhatsapp: canal.duenosPorWhatsapp === true }));
     } else {
       await this.decir(m, canal, `¡Listo! *${d.nombre}* ya está online: ${url}. Es gratis hasta el ${T.fechaCorta(creado.vence)}.`);
     }

@@ -31,7 +31,7 @@ const FAQS = [
     },
     {
         q: '¿Puedo crear mi tienda por WhatsApp?',
-        a: 'Sí. Le escribís a Orbi, te hace unas pocas preguntas y te deja la tienda online. Tenés 25 días gratis, sin tarjeta, y antes de que terminen te avisamos por mail cómo seguir. Después podés cargar productos, cambiar precios y consultar tus ventas desde el mismo chat, o entrar al panel cuando quieras.',
+        a: 'Sí. Le escribís a Orbi, te hace unas pocas preguntas y te deja la tienda online. Tenés 25 días gratis, sin tarjeta, y antes de que terminen te avisamos por mail cómo seguir. Esos días son con el plan Avanzado, que incluye manejar la tienda desde el mismo chat: cargar productos, cambiar precios y consultar tus ventas. Al panel entrás cuando quieras, con cualquier plan.',
     },
     {
         q: '¿Órbita se queda con una parte de mis ventas?',

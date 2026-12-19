@@ -143,6 +143,18 @@ describe('Alta por WhatsApp: piezas', () => {
     expect(sin).toMatch(/\$16\.500 por mes/);
   });
 
+  it('cuenta que los días gratis son con el Avanzado, sin preguntar el plan; y el asistente en el chat, solo si está prendido', () => {
+    const precios = { base: 16500, avanzado: 21700, campania: null };
+    const prendido = condiciones(25, precios, false, true).join('\n');
+    expect(prendido).toContain('con el plan *Avanzado*');
+    expect(prendido).toContain('tenerme de asistente en este chat');
+    expect(prendido).toContain('elegís el Avanzado');
+    expect(prendido).toMatch(/Avanzado \$21\.700/);
+    expect(prendido).not.toMatch(/qué plan/i);
+    expect(condiciones(25, precios, true, true).join('\n')).toContain('tus destinos y los cargo');
+    expect(condiciones(25, precios, false, false).join('\n')).not.toContain('asistente');
+  });
+
   it('arma subdominios válidos y frena nombres prohibidos sin falsos positivos', () => {
     expect(aSubdominio('Ropa Lucía & Cía!')).toMatch(/^[a-z0-9-]+$/);
     expect(aSubdominio('Ropa Lucía')).toBe('ropalucia');
@@ -183,7 +195,7 @@ describe('Alta por WhatsApp: la charla', () => {
     expect(todo).toContain('Con carrito');
     expect(todo).toContain('Email de la cuenta: lu@gmail.com');
     expect(todo).toContain('2 de enero');
-    expect(todo).toMatch(/\$9\.900 por mes los primeros 3 meses/);
+    expect(todo).toMatch(/Base sale \$9\.900 y el Avanzado \$13\.900 por mes los primeros 3 meses/);
     // El acceso: usuario, link para elegir la contraseña y por dónde entra después.
     expect(todo).toContain('Usuario: lu@gmail.com');
     expect(todo).toContain('https://www.orbita.site/login');

@@ -292,8 +292,11 @@ historial.
 ## Etapas 3 y 4 como quedaron: «la tienda por WhatsApp» (hecha 09/12/2026)
 
 El dueño le escribe **al número de Órbita** (el mismo del alta) y maneja su tienda desde ahí. Antes, la carga con
-fotos solo andaba por el número propio de la tienda con el paquete de WhatsApp; ahora anda por el de Órbita para
-cualquier plan.
+fotos solo andaba por el número propio de la tienda con el paquete de WhatsApp; ahora anda por el de Órbita.
+
+**Solo con el plan Avanzado** (19/12/2026; hasta ese día, para cualquier plan). Los días de prueba son con el Avanzado, así
+que ahí anda todo, y el alta lo cuenta en el primer mensaje. Con el plan Base o la prueba vencida Orbi explica que es del
+Avanzado (`whatsapp-dueno-plan.ts`); pagar, pedir una persona y avisar de un error siguen andando.
 
 **Cómo se prende:** Superadmin → Marketing → WhatsApp, interruptor «Los dueños manejan su tienda por acá»
 (`MarketingWhatsappBot.duenosActivo`). Es independiente del alta. Apagado, el número de Órbita no atiende dueños.

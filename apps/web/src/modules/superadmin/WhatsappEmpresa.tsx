@@ -193,7 +193,7 @@ export function WhatsappEmpresa({ permitido, puedeEditarSocios }: { permitido: b
               {bot.duenosActivo !== undefined && <Interruptor
                 marcado={form.duenosActivo} onChange={(v) => set('duenosActivo', v)} deshabilitado={deshabilitado}
                 texto="Los dueños manejan su tienda por acá"
-                detalle="Quien vinculó su número (desde el Inicio del panel, o al crear su tienda por WhatsApp) le escribe a este número para cargar productos con fotos, cambiar precios, stock, descuentos y cupones, ver pedidos o importar un Excel. Cada cambio lo confirma con un botón. Para todos los planes. Un socio con una tienda vinculada habla con su tienda, no con las respuestas de socios."
+                detalle="Quien vinculó su número (desde el Inicio del panel, o al crear su tienda por WhatsApp) le escribe a este número para cargar productos con fotos, cambiar precios, stock, descuentos y cupones, ver pedidos o importar un Excel. Cada cambio lo confirma con un botón. Solo con el plan Avanzado o en los días de prueba: al resto Orbi le explica que es del Avanzado. Un socio con una tienda vinculada habla con su tienda, no con las respuestas de socios."
               />}
               <div style={{ fontSize: 12.5, color: 'var(--color-muted)', marginTop: 4 }}>
                 En los últimos 7 días respondió {bot.resumen.respuestasUltimos7Dias} {bot.resumen.respuestasUltimos7Dias === 1 ? 'mensaje' : 'mensajes'} a clientes

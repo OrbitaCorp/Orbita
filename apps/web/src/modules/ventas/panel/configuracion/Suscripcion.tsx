@@ -77,6 +77,7 @@ const DETALLE_SOLO_AVANZADO: { titulo: string; texto: string }[] = [
     { titulo: 'Escaneo de productos con IA', texto: 'Sacale una foto a tu producto y Orbi completa nombre, categoría, descripción y variantes.' },
     { titulo: 'Fotos sugeridas al importar Excel', texto: 'Cada producto importado trae fotos sugeridas de la web para elegir con un clic.' },
     { titulo: 'Orbi en WhatsApp', texto: 'Tu asistente con IA atendiendo consultas reales de clientes por WhatsApp.' },
+    { titulo: 'Tu tienda por WhatsApp', texto: 'Le escribís a Orbi y carga productos desde una foto, arma la imagen para publicar, cambia precios y te cuenta tus ventas.' },
 ]
 
 // SUSPENDED y CANCELLED sumados (RBT — ciclo de vida de suscripciones,

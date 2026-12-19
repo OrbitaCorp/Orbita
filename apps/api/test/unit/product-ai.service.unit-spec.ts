@@ -557,6 +557,21 @@ describe('ProductAiService.scanProductImage — respaldo con Groq (unit)', () =>
     ]);
   });
 
+  it('con un límite, si Gemini deja el pedido colgado lo corta y pasa a Groq (Orbi por WhatsApp)', async () => {
+    const svc = makeService('test-key');
+    jest.spyOn((svc as any).logger, 'warn').mockImplementation(() => {});
+    const generateContent = jest.fn().mockImplementation(({ config }: any) => new Promise((_ok, mal) => {
+      config.abortSignal.addEventListener('abort', () => mal(new Error('aborted')));
+    }));
+    createGeminiClientMock.mockReturnValue({ models: { generateContent } } as any);
+    groqResponde(jsonScan);
+
+    const result = await svc.scanProductImage('biz-1', fakeFile, 1100);
+
+    expect(result.name).toBe('iPhone 16 Pro');
+    expect(generateContent).toHaveBeenCalledTimes(1);
+  });
+
   it('no usa Groq si Gemini respondió pero con algo ilegible: eso no es indisponibilidad', async () => {
     const svc = makeService('test-key');
     jest.spyOn((svc as any).logger, 'error').mockImplementation(() => {});

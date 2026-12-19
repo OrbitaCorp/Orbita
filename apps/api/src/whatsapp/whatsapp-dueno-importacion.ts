@@ -31,7 +31,8 @@ const EN_PARALELO = 4;
 
 /** Lo que queda guardado entre el resumen y el "Importar" (columna whatsapp_owner_numbers.importacion). */
 export interface ImportacionPendiente {
-  productos: Pick<ProductoImportable, 'nombre' | 'categoria' | 'fila' | 'input'>[];
+  /** `fotos`: las que mandó el dueño de ese producto (la tanda por foto, whatsapp-dueno-tanda.ts). */
+  productos: (Pick<ProductoImportable, 'nombre' | 'categoria' | 'fila' | 'input'> & { fotos?: string[] })[];
   creadaAt: string;
   /** No venía en la plantilla: lo acomodó Orbi (con IA). Se ofrece "Ver en Excel". */
   acomodado?: boolean;
@@ -56,7 +57,7 @@ export type Lectura =
 export interface ResultadoDeImportar {
   creados: number;
   /** Los creados, en el orden del archivo (para pedirles las fotos). */
-  nuevos: { id: string; nombre: string }[];
+  nuevos: { id: string; nombre: string; fotos?: string[] }[];
   fallidos: { fila: number; nombre: string; error: string }[];
   categoriasNuevas: string[];
 }
@@ -76,9 +77,10 @@ export class WhatsappDuenoImportacionService {
 
   /**
    * Lee el archivo (xlsx o csv), las filas pegadas o el texto con la lista, y arma el resumen para confirmar. No crea nada.
-   * `pistas`: lo que el dueño escribió junto ("todos van en Ropa", "ponele 40% de ganancia").
+   * `pistas`: lo que el dueño escribió junto ("todos van en Ropa", "ponele 40% de ganancia"). `publicar`: los que se pueden publicar
+   * salen publicados (vienen con su foto); sin eso, como borrador hasta tenerla.
    */
-  async leer(businessId: string, fuente: ({ archivo: Buffer; nombre: string } | { texto: string }) & { pistas?: string }): Promise<Lectura> {
+  async leer(businessId: string, fuente: ({ archivo: Buffer; nombre: string } | { texto: string }) & { pistas?: string; publicar?: boolean }): Promise<Lectura> {
     const usos: LlmUsage[] = [];
     let lectura: ReturnType<typeof armarProductos>;
     let avisos: string[] = [];
@@ -89,6 +91,13 @@ export class WhatsappDuenoImportacionService {
       const armado = await this.armar(businessId, fuente, vidriera, usos);
       if ('error' in armado) return { ok: false, error: armado.error, usos };
       lectura = armado.lectura;
+      if (fuente.publicar) {
+        for (const p of lectura.productos) {
+          if (p.publicado || (!vidriera && p.stockTotal <= 0)) continue;
+          p.publicado = true;
+          p.input.status = 'PUBLISHED';
+        }
+      }
       avisos = armado.avisos;
       acomodado = armado.acomodado;
     } catch (e) {
@@ -212,7 +221,7 @@ export class WhatsappDuenoImportacionService {
     }
 
     let creados = 0;
-    const nuevos: { id: string; nombre: string; fila: number }[] = [];
+    const nuevos: { id: string; nombre: string; fila: number; fotos?: string[] }[] = [];
     const cola = [...pendiente.productos];
     const trabajador = async () => {
       for (let p = cola.shift(); p; p = cola.shift()) {
@@ -229,7 +238,7 @@ export class WhatsappDuenoImportacionService {
         try {
           const creado = (await this.productos.create(businessId, valido.valor)) as { id?: string } | undefined;
           creados++;
-          if (creado?.id) nuevos.push({ id: creado.id, nombre: p.nombre, fila: p.fila });
+          if (creado?.id) nuevos.push({ id: creado.id, nombre: p.nombre, fila: p.fila, ...(p.fotos?.length ? { fotos: p.fotos } : {}) });
         } catch (e) {
           fallidos.push({ fila: p.fila, nombre: p.nombre, error: e instanceof HttpException ? mensajeDe(e) : 'no se pudo crear' });
           if (!(e instanceof HttpException)) this.logger.error(`Falló un producto importado por WhatsApp (${businessId}): ${describeError(e)}`);
@@ -239,7 +248,7 @@ export class WhatsappDuenoImportacionService {
     await Promise.all(Array.from({ length: EN_PARALELO }, trabajador));
     return {
       creados,
-      nuevos: nuevos.sort((a, b) => a.fila - b.fila).map(({ id, nombre }) => ({ id, nombre })),
+      nuevos: nuevos.sort((a, b) => a.fila - b.fila).map(({ fila: _f, ...n }) => n),
       fallidos: fallidos.sort((a, b) => a.fila - b.fila),
       categoriasNuevas,
     };

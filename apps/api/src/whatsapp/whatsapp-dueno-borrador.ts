@@ -55,6 +55,8 @@ export interface DestinoDeFotos {
   modo: 'agregar' | 'reemplazar';
   /** Si son las fotos de un color (o del valor de la opción con fotos). */
   valor?: string;
+  /** La primera pasa a ser la principal aunque ya haya una (la imagen que armó Orbi). */
+  principal?: boolean;
 }
 
 export interface BorradorProducto {

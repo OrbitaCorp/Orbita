@@ -10,11 +10,14 @@ import { IconoWhatsapp, VERDE } from '@/modules/landing/components/v2/whatsappOr
 // Inicio → «Manejá tu tienda por WhatsApp»: el dueño le escribe al WhatsApp de ÓRBITA desde el celular que cargó en la
 // tienda y lo reconoce solo (WhatsappDuenosService#vincularPorCelular); otro celular (un socio, un empleado) se suma con
 // «Sumar otro número», que da el código «VINCULAR 123456». Desde ahí carga productos con fotos, cambia precios, stock, descuentos y cupones, ve pedidos e importa un Excel
-// (apps/api/src/whatsapp/whatsapp-dueno-asistente.ts). Para todos los planes y sin conectar nada. Solo se muestra si el
+// (apps/api/src/whatsapp/whatsapp-dueno-asistente.ts). Con el plan Avanzado (o en la prueba) y sin conectar
+// nada; con el plan Base la tarjeta cuenta que es del Avanzado y lleva a Suscripción. Solo se muestra si el
 // superadmin lo prendió (el número viene null si no) y a propietario o administrador (el resto recibe 403 y no ve nada).
 
 interface Props {
   onToast: (m: string) => void
+  /** Abre Configuración → Suscripción (lo usa quien todavía no tiene el plan Avanzado). */
+  onVerPlan: () => void
   /** Celular (Inicio como app): una fila simple arriba de todo, sin la explicación larga. */
   compacto?: boolean
 }
@@ -23,7 +26,7 @@ const digitos = (n: string) => n.replace(/\D/g, '')
 const enlace = (numero: string, texto?: string) => `https://wa.me/${digitos(numero)}${texto ? `?text=${encodeURIComponent(texto)}` : ''}`
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 
-export function ManejaPorWhatsapp({ onToast, compacto = false }: Props) {
+export function ManejaPorWhatsapp({ onToast, onVerPlan, compacto = false }: Props) {
   const [estado, setEstado] = useState<PorOrbitaEstado | null>(null)
   const [abierto, setAbierto] = useState(false)
   const [codigo, setCodigo] = useState<{ codigo: string; expiraAt: string; numero: string } | null>(null)
@@ -96,6 +99,7 @@ export function ManejaPorWhatsapp({ onToast, compacto = false }: Props) {
   const faltan = codigo ? Math.max(0, Math.round((new Date(codigo.expiraAt).getTime() - ahora) / 1000)) : 0
   const vencio = !!codigo && faltan === 0 && !listo
   const lleno = estado.numeros.length >= estado.limite
+  const sinPlan = estado.disponible === false
 
   const modal = (
     <>
@@ -130,6 +134,22 @@ export function ManejaPorWhatsapp({ onToast, compacto = false }: Props) {
       </Modal>
     </>
   )
+
+  if (compacto && sinPlan) {
+    return (
+      <div className="mpw-c">
+        <style>{CSS}</style>
+        <button type="button" className="mpw-c-fila mpw-c-plan" onClick={onVerPlan}>
+          <IconoWhatsapp size={22} color={VERDE} />
+          <span className="mpw-c-txt">
+            <span className="mpw-c-t">Manejá tu tienda por WhatsApp</span>
+            <span className="mpw-c-d">Con el plan Avanzado</span>
+          </span>
+          <ChevronRight size={18} aria-hidden className="mpw-c-chev" />
+        </button>
+      </div>
+    )
+  }
 
   if (compacto) {
     return (
@@ -170,18 +190,20 @@ export function ManejaPorWhatsapp({ onToast, compacto = false }: Props) {
           <div className="mpw-texto">
             <p className="mpw-titulo">Manejá tu tienda por WhatsApp</p>
             <p className="mpw-desc">
-              Escribile a Orbi al <strong>{numero}</strong> desde el celular que cargaste en tu tienda y te reconoce solo: cargá productos con una foto, cambiá precios, stock, descuentos y cupones, o mandale un Excel. Todo cambio te lo confirma antes de hacerlo.
+              {sinPlan
+                ? <>Con el plan <strong>Avanzado</strong>, Orbi es tu asistente en WhatsApp: le mandás la foto de un producto y lo carga, te arma la imagen para publicar, cambia precios y stock, y te cuenta tus ventas.</>
+                : <>Escribile a Orbi al <strong>{numero}</strong> desde el celular que cargaste en tu tienda y te reconoce solo: mandale la foto de un producto y lo carga, pedile la imagen para publicar, cambiá precios, stock, descuentos y cupones, o mandale un Excel. Todo cambio te lo confirma antes de hacerlo.</>}
             </p>
           </div>
         </div>
         <div className="mpw-acciones">
-          <a className="mpw-cta ds-hover" href={enlace(numero)} target="_blank" rel="noreferrer">
+          {sinPlan ? <Button size="sm" onClick={onVerPlan}>Ver qué incluye</Button> : <a className="mpw-cta ds-hover" href={enlace(numero)} target="_blank" rel="noreferrer">
             <IconoWhatsapp size={15} color="currentColor" />
             Abrir el chat
             <ExternalLink size={13} aria-hidden style={{ opacity: 0.85 }} />
-          </a>
+          </a>}
           {/* Otro celular (un socio, un empleado, o el tuyo si cargaste otro número en la tienda): ese sí necesita el código. */}
-          {!lleno && (
+          {!sinPlan && !lleno && (
             <Button
               size="sm"
               variant="secondary"
@@ -224,6 +246,7 @@ const CSS = `
 .mpw-c { display: flex; flex-direction: column; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 16px; overflow: hidden; }
 .mpw-c-fila { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 10px 14px; text-decoration: none; color: var(--color-text); -webkit-tap-highlight-color: transparent; }
 .mpw-c-fila:active { background: var(--color-surface-alt); }
+.mpw-c-plan { width: 100%; border: none; background: transparent; font: inherit; text-align: left; cursor: pointer; }
 .mpw-c-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .mpw-c-t { font-size: 15px; font-weight: 600; }
 .mpw-c-d { font-size: 13px; color: var(--color-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

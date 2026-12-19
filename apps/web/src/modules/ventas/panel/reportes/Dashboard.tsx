@@ -522,7 +522,7 @@ export default function Dashboard() {
             {/* ── Celular (≤768): Inicio como app. Tienda, Para atender, Tus
                 números y Últimos pedidos, con los mismos datos de arriba. ── */}
             <div className="dm">
-                {celular && <ManejaPorWhatsapp onToast={setToast} compacto />}
+                {celular && <ManejaPorWhatsapp onToast={setToast} onVerPlan={() => goSeccion('configuracion', { vista: 'suscripcion' })} compacto />}
                 {linkTienda && (
                     <section aria-label="Tu tienda" className="dm-tienda">
                         <div className="dm-link">
@@ -743,7 +743,7 @@ export default function Dashboard() {
 
             {/* Manejar la tienda escribiéndole a Orbi por WhatsApp (solo si está disponible).
                 En el celular va compacta, arriba de todo (bloque .dm). */}
-            {!celular && <ManejaPorWhatsapp onToast={setToast} />}
+            {!celular && <ManejaPorWhatsapp onToast={setToast} onVerPlan={() => goSeccion('configuracion', { vista: 'suscripcion' })} />}
 
             {/* 4. Ventas semana + Top */}
             <div className="dash-charts dash-solo-compu" style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.7fr) minmax(0,1fr)', gap: 16, marginBottom: 16 }}>

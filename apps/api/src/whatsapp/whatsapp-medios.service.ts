@@ -90,16 +90,22 @@ export class WhatsappMediosService {
     return this.guardar(businessId, jpeg);
   }
 
+  /** Una imagen que armó Orbi para el dueño: se guarda con las de su chat, así se la manda y después la puede usar en un producto. */
+  async guardarImagenDeOrbi(businessId: string, imagen: Buffer): Promise<string> {
+    return this.guardar(businessId, await this.aJpeg(imagen));
+  }
+
   /**
-   * Los bytes de una foto que YA guardamos en los chats de ESTE negocio (la que mandó el dueño, por ejemplo), para pasarla al producto. Solo
-   * se lee de nuestro almacenamiento y de la carpeta del negocio: ninguna otra dirección ni el chat de otro negocio.
+   * Los bytes de una foto que YA guardamos para ESTE negocio (la que mandó el dueño por el chat, o la de un producto preparada con
+   * prepararFotoDeProducto). Solo se lee de nuestro almacenamiento y de la carpeta del negocio: ninguna otra dirección ni la de otro
+   * negocio.
    */
   async leerFotoPropia(businessId: string, url: string): Promise<Buffer | null> {
     try {
       const destino = new URL(url);
       const nuestro = this.hostDelAlmacenamiento();
       if (destino.protocol !== 'https:' || !nuestro || destino.hostname.toLowerCase() !== nuestro) return null;
-      if (!destino.pathname.includes(`/${BUCKET_WHATSAPP}/${businessId}/chats/`)) return null;
+      if (!['chats', 'productos'].some((c) => destino.pathname.includes(`/${BUCKET_WHATSAPP}/${businessId}/${c}/`))) return null;
       const res = await fetch(destino, { signal: AbortSignal.timeout(15_000) });
       if (!res.ok) return null;
       const bytes = Buffer.from(await res.arrayBuffer());

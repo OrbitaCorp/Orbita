@@ -23,21 +23,30 @@ export function fechaCorta(d: Date): string {
   return d.toLocaleDateString('es-AR', { day: 'numeric', month: 'long', timeZone: 'America/Argentina/Buenos_Aires' });
 }
 
-/** Cuánto sale el plan Base después de la prueba, con el precio de la campaña si hay. */
+/** Cuánto salen los dos planes después de la prueba, con el precio de la campaña si hay. */
 function precioDespues(p: PreciosDeAlta): string {
   return p.campania
-    ? `${pesos(p.campania.base)} por mes los primeros ${p.campania.meses} ${p.campania.meses === 1 ? 'mes' : 'meses'} (precio de lanzamiento, mientras queden lugares) y luego ${pesos(p.base)}`
-    : `${pesos(p.base)} por mes`;
+    ? `el plan Base sale ${pesos(p.campania.base)} y el Avanzado ${pesos(p.campania.avanzado)} por mes los primeros ${p.campania.meses} ${p.campania.meses === 1 ? 'mes' : 'meses'} (precio de lanzamiento, mientras queden lugares); luego, ${pesos(p.base)} y ${pesos(p.avanzado)}`
+    : `el plan Base sale ${pesos(p.base)} por mes y el Avanzado ${pesos(p.avanzado)}`;
 }
 
-/** Paso 1: qué se hace y cuánto sale. Desde el primer mensaje (pedido del usuario, 08/12). */
-export function condiciones(dias: number, p: PreciosDeAlta, turismo = false): string[] {
-  const despues = `Después, el plan sale ${precioDespues(p)}.`;
+/** Orbi como asistente en el chat es del Avanzado (19/12): se dice desde el principio, para que nadie se lleve una sorpresa al pagar. */
+const SEGUIR_CONMIGO = 'Para seguir manejándola conmigo desde este chat, elegís el Avanzado.';
+
+/**
+ * Paso 1: qué se hace y cuánto sale. Desde el primer mensaje (pedido del usuario, 08/12). El plan no se pregunta: se cuenta que
+ * los días gratis son con el Avanzado, y que eso incluye tenerlo a Orbi de asistente en el chat (pedido del usuario, 19/12).
+ */
+export function condiciones(dias: number, p: PreciosDeAlta, turismo = false, porWhatsapp = false): string[] {
+  const asistente = turismo
+    ? 'Eso incluye tenerme de asistente en este chat: me mandás las fotos de tus destinos y los cargo, o me pedís un cambio y lo hago.'
+    : 'Eso incluye tenerme de asistente en este chat: me mandás la foto de un producto y lo cargo, o me pedís un cambio de precio y lo hago.';
   return [
     turismo
       ? 'Te armo la página de tu servicio de turismo o traslados acá mismo, en un par de minutos: tus destinos con fotos y un botón para que te consulten por WhatsApp.'
       : 'Te armo tu tienda online acá mismo, en un par de minutos.',
-    `Los primeros ${dias} días son gratis y sin tarjeta, con todo incluido. ${despues} Sin permanencia: si no te sirve, no pagás nada.`,
+    `Los primeros ${dias} días son gratis y sin tarjeta, con el plan *Avanzado*, el más completo.${porWhatsapp ? ` ${asistente}` : ''}`,
+    `Después, ${precioDespues(p)}.${porWhatsapp ? ` ${SEGUIR_CONMIGO}` : ''} Sin permanencia: si no te sirve, no pagás nada.`,
     '¿Arrancamos?',
   ];
 }
@@ -96,8 +105,12 @@ export const CANCELADA_TURISMO = 'Listo, lo dejamos acá. Cuando quieras retomar
 export const SIN_TERMINOS_TURISMO = 'Sin problema. Si después querés crearla, escribí "crear mi página" y seguimos.';
 export const RECORDATORIO_TURISMO = 'Hola, ¿seguimos con tu página? Quedó a mitad de camino. Si preferís dejarlo, escribí "cancelar".';
 
+/** El renglón del plan, igual en los dos resúmenes. */
+const lineaDelPlan = (t: { vence: Date; precios: PreciosDeAlta; porWhatsapp?: boolean }) =>
+  `- Plan *Avanzado* gratis hasta el ${fechaCorta(t.vence)}, sin tarjeta${t.porWhatsapp ? ' (conmigo de asistente en este chat)' : ''}. Después, ${precioDespues(t.precios)}.${t.porWhatsapp ? ` ${SEGUIR_CONMIGO}` : ''} Antes de que venza te avisamos por email con el link para activarlo.`;
+
 /** Cierre del alta de turismo, mensaje 1 de 3. */
-export function resumenDeTurismo(t: { nombre: string; url: string; rubro: string; email: string; vence: Date; precios: PreciosDeAlta }): string {
+export function resumenDeTurismo(t: { nombre: string; url: string; rubro: string; email: string; vence: Date; precios: PreciosDeAlta; porWhatsapp?: boolean }): string {
   return [
     `¡Listo! *${t.nombre}* ya está online: ${t.url}`,
     '',
@@ -105,7 +118,7 @@ export function resumenDeTurismo(t: { nombre: string; url: string; rubro: string
     `- Rubro: ${t.rubro}`,
     '- Tus destinos y traslados se muestran con fotos y tarifa (o "a consultar"), y te consultan por WhatsApp a este número.',
     `- Email de la cuenta: ${t.email}`,
-    `- Gratis hasta el ${fechaCorta(t.vence)}, sin tarjeta. Después, ${precioDespues(t.precios)}. Antes de que venza te avisamos por email con el link para activarlo.`,
+    lineaDelPlan(t),
   ].join('\n');
 }
 
@@ -144,7 +157,7 @@ export const COMO_CARGO_DESTINOS_POR_WHATSAPP = [
 
 /** Cierre del alta, mensaje 1 de 3: qué quedó creado (pedido del usuario: "un breve resumen"). */
 export function resumenDeLaTienda(t: {
-  nombre: string; url: string; rubros: string[]; modo: 'FULL' | 'SHOWCASE'; email: string; vence: Date; precios: PreciosDeAlta;
+  nombre: string; url: string; rubros: string[]; modo: 'FULL' | 'SHOWCASE'; email: string; vence: Date; precios: PreciosDeAlta; porWhatsapp?: boolean;
 }): string {
   const modo = t.modo === 'FULL'
     ? 'Con carrito: te compran desde la tienda. El pago queda "a coordinar" por WhatsApp hasta que cargues cómo cobrás o conectes Mercado Pago.'
@@ -156,7 +169,7 @@ export function resumenDeLaTienda(t: {
     `- Rubro: ${t.rubros.join(', ')}`,
     `- ${modo}`,
     `- Email de la cuenta: ${t.email}`,
-    `- Gratis hasta el ${fechaCorta(t.vence)}, sin tarjeta. Después, ${precioDespues(t.precios)}. Antes de que venza te avisamos por email con el link para activarlo.`,
+    lineaDelPlan(t),
   ].join('\n');
 }
 
@@ -177,7 +190,7 @@ export const accesoAlPanel = (t: { email: string; link: string; horas: number; s
 export function primerosPasos(modo: 'FULL' | 'SHOWCASE', porWhatsapp = false): string {
   const pasos = [
     porWhatsapp
-      ? 'Cargá tus productos desde este chat: mandame una foto con el nombre y el precio. También podés pedirme cambios de precio, stock, descuentos y cupones, o mandarme un Excel.'
+      ? 'Cargá tus productos desde este chat: mandame la foto y te propongo el nombre y la categoría; vos me decís el precio. Si tenés varios, mandame todas las fotos juntas, una por producto.'
       : 'Cargá tus productos: con una foto, Orbi te completa el nombre y la descripción.',
     'Confirmá tu email en Mi perfil (te llega un código): ahí te avisamos antes de que termine la prueba.',
     porWhatsapp
@@ -219,8 +232,9 @@ export const COMO_CARGO = [
 
 /** "Cómo cargo productos" cuando el dueño puede manejar la tienda desde este mismo chat. */
 export const COMO_CARGO_POR_WHATSAPP = [
-  'Mandame una foto del producto acá mismo, con el nombre y el precio (por ejemplo: "Remera lisa, 15 mil"). Te armo la ficha y antes de publicarla te la muestro para que la confirmes.',
-  'Si son muchos, mandame el Excel (o pegá las filas copiadas). Y para cambiar precios, stock, descuentos o cupones, pedímelo como a una persona: "subí 10% los precios de remeras".',
+  'Mandame una foto del producto acá mismo. Te propongo el nombre, la categoría y la descripción, y vos me decís el precio y cuántos tenés. Antes de publicarlo te lo muestro para que lo confirmes.',
+  'Si tenés varios, mandame hasta 10 fotos juntas, una por producto, y te paso la lista para que me digas los precios. Si son muchos más, mandame el Excel o pegá las filas copiadas.',
+  'También podés pedirme una imagen para publicar ("haceme una imagen de la remera con el precio") o cambiar precios, stock, descuentos y cupones, como a una persona: "subí 10% los precios de remeras".',
 ];
 
 export const yaTenesTienda = (nombre: string, url: string) =>

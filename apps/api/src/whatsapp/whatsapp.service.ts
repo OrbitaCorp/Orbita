@@ -900,6 +900,14 @@ export class WhatsappService {
     return this.enviarSinChat(businessId, waId, { type: 'interactive', interactive });
   }
 
+  /** Una imagen suelta (la que armó Orbi para publicar), para que el dueño la guarde o la reenvíe. `url` es pública: la baja Meta. */
+  async enviarImagenAlNumero(businessId: string, waId: string, url: string, leyenda: string, ultimaEntrada: Date | null): Promise<string> {
+    if (!ultimaEntrada || Date.now() - ultimaEntrada.getTime() > VENTANA_MS) {
+      throw new UnprocessableEntityException('Pasaron más de 24 horas desde el último mensaje de ese número. WhatsApp solo permite responder dentro de ese plazo.');
+    }
+    return this.enviarSinChat(businessId, waId, { type: 'image', image: { link: url, ...(leyenda ? { caption: leyenda.slice(0, 1024) } : {}) } });
+  }
+
   /**
    * Un archivo (la plantilla de productos, su Excel acomodado) a un número que no es un cliente. Se sube a Meta y se manda como
    * documento, con `leyenda` abajo. Mismas reglas de plazo que `responderAlNumero`.

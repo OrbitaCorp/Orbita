@@ -151,7 +151,7 @@ export class WhatsappDuenoProductosService {
         }
       }
     }
-    const quedaPrincipal = destino.modo === 'agregar' && producto.images.some((i) => i.isPrimary);
+    const quedaPrincipal = !destino.principal && destino.modo === 'agregar' && producto.images.some((i) => i.isPrimary);
     const subidas = await this.subirFotos(
       businessId,
       producto.id,

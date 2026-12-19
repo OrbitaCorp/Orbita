@@ -11,5 +11,7 @@ import { BusinessesModule } from '../businesses/businesses.module';
   imports: [BackgroundRemovalModule, CloudflareImagesModule, BusinessesModule],
   controllers: [ImageStudioController],
   providers: [ImageStudioService],
+  // WhatsappModule: Orbi arma la imagen para publicar cuando el dueño se la pide por el chat.
+  exports: [ImageStudioService],
 })
 export class ImageStudioModule {}

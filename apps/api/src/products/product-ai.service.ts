@@ -33,6 +33,8 @@ export interface AiScanProductResult {
   detectedModel?: string;
   detectedColor?: string;
   imageSearchQuery?: string;
+  /** Hay una mano o una persona sosteniendo el producto (para armar la imagen para publicar: el recorte solo no la saca). */
+  heldByHand?: boolean;
 }
 
 // Quién pidió esta ayuda de IA, cuando no es el botón del panel sino Orbi: se
@@ -355,7 +357,7 @@ export class ProductAiService {
       this.logger.warn('El escaneo no puede caer a Groq: la imagen supera el máximo de 4 MB en base64');
       return null;
     }
-    this.logger.warn('Todos los modelos Gemini del escaneo están no disponibles; escaneando con Groq');
+    this.logger.warn('Gemini no está disponible para el escaneo (o no contestó a tiempo); escaneando con Groq');
     try {
       const response = await createGroqClient(this.config).chat.completions.create({
         model: GROQ_VISION_MODEL,
@@ -389,7 +391,12 @@ export class ProductAiService {
     }
   }
 
-  async scanProductImage(businessId: string, file: Express.Multer.File): Promise<AiScanProductResult> {
+  /**
+   * `limiteGeminiMs`: cuánto se espera a Gemini en total (todos sus modelos) antes de pasar a Groq. Cuando está saturado no
+   * siempre contesta 503: a veces deja el pedido colgado (19/12/2026, los tres modelos a la vez). Lo usa Orbi por WhatsApp, donde
+   * el dueño está esperando la respuesta en el chat.
+   */
+  async scanProductImage(businessId: string, file: Express.Multer.File, limiteGeminiMs?: number): Promise<AiScanProductResult> {
     if (!file || !file.buffer || file.buffer.length === 0) {
       throw new BadRequestException('Falta la imagen a escanear');
     }
@@ -425,9 +432,12 @@ export class ProductAiService {
     // Cuántos modelos Gemini fallaron por indisponibilidad (429/5xx/red): si fueron
     // todos, se prueba con Groq (ver abajo).
     let fallosDeDisponibilidad = 0;
+    const limite = limiteGeminiMs ? Date.now() + limiteGeminiMs : undefined;
 
     for (let i = 0; i < modelsToTry.length; i++) {
       const model = modelsToTry[i];
+      const queda = limite ? limite - Date.now() : undefined;
+      if (queda !== undefined && queda < 1000) break;
       try {
         const response = await client.models.generateContent({
           model,
@@ -453,6 +463,7 @@ export class ProductAiService {
             maxOutputTokens: 8192,
             thinkingConfig: { thinkingLevel: (model.includes('3.7') || model.includes('3.8')) ? ThinkingLevel.LOW : THINKING_MINIMO },
             responseMimeType: 'application/json',
+            ...(queda !== undefined ? { abortSignal: AbortSignal.timeout(queda) } : {}),
           },
         });
         const uso = response.usageMetadata;
@@ -488,7 +499,8 @@ export class ProductAiService {
 
     // Último recurso: Gemini está caído en TODOS sus modelos (no si contestó algo
     // que no se pudo leer: eso no es indisponibilidad). Solo con GROQ_API_KEY.
-    if (!parsed && fallosDeDisponibilidad === modelsToTry.length && this.config.get<string>('GROQ_API_KEY')) {
+    const sinTiempo = limite !== undefined && limite - Date.now() < 1000;
+    if (!parsed && (sinTiempo || fallosDeDisponibilidad === modelsToTry.length) && this.config.get<string>('GROQ_API_KEY')) {
       parsed = await this.escanearConGroq(businessId, contexto.join('\n'), imageBase64, mimeType);
     }
 
@@ -573,6 +585,7 @@ export class ProductAiService {
       ...(detectedModel ? { detectedModel } : {}),
       ...(detectedColor ? { detectedColor } : {}),
       ...(imageSearchQuery ? { imageSearchQuery } : {}),
+      ...(typeof result.heldByHand === 'boolean' ? { heldByHand: result.heldByHand } : {}),
     };
   }
 }
@@ -604,8 +617,9 @@ const SCAN_SYSTEM_PROMPT =
   'Si el producto es indumentaria / ropa común (remera, buzo, pollera, short básico, pantalón, campera básica) o artículos simples sin ficha técnica, ' +
   'devolvé un array vacío [] porque la ropa no suele llevar tabla de especificaciones técnicas.\n' +
   '10) ' + VARIANTES_PROMPT + '\n' +
+  '11) "heldByHand": true si en la foto hay una mano, un brazo o una persona agarrando o tapando el producto; false si no (una prenda puesta en un modelo es false).\n' +
   'Devolvé ÚNICAMENTE un JSON válido con la siguiente estructura: ' +
-  '{"name": "...", "description": "...", "suggestedCategoryId": "<id o null>", "suggestedTags": ["..."], "detectedBrand": "...", "detectedModel": "...", "detectedColor": "...", "imageSearchQuery": "...", "suggestedSpecs": [{"label": "...", "value": "..."}], "suggestedVariants": [{"name": "...", "values": ["..."], "usual": ["..."]}]}';
+  '{"name": "...", "description": "...", "suggestedCategoryId": "<id o null>", "suggestedTags": ["..."], "detectedBrand": "...", "detectedModel": "...", "detectedColor": "...", "imageSearchQuery": "...", "suggestedSpecs": [{"label": "...", "value": "..."}], "suggestedVariants": [{"name": "...", "values": ["..."], "usual": ["..."]}], "heldByHand": false}';
 
 function intentarParsearJsonScan(raw: string): unknown {
   const limpio = raw.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim();

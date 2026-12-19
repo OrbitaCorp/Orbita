@@ -199,7 +199,7 @@ export class CloudflareImageService {
    * nombra sus campos de multi-referencia, hasta input_image_3) — NO existe
    * un campo genérico "image" en este modelo.
    */
-  async editImage(prompt: string, image: Buffer, mimeType: string, maxIntentos = 1): Promise<CloudflareGeneratedImage> {
+  async editImage(prompt: string, image: Buffer, mimeType: string, maxIntentos = 1, medida?: { ancho: number; alto: number }): Promise<CloudflareGeneratedImage> {
     const { accountId, apiToken } = this.getCreds();
 
     const MAX_INTENTOS = maxIntentos;
@@ -214,6 +214,10 @@ export class CloudflareImageService {
       // exige ArrayBuffer puntual. Se arma de nuevo en cada intento: un
       // FormData ya usado en un fetch no se puede reenviar tal cual.
       form.append('input_image_0', new Blob([new Uint8Array(image)], { type: mimeType }), 'input');
+      if (medida) {
+        form.append('width', String(medida.ancho));
+        form.append('height', String(medida.alto));
+      }
 
       let res: Response;
       try {
