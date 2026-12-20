@@ -26,12 +26,14 @@ interface Opciones {
   respuestasRecientes?: boolean;
   falloBotones?: boolean;
   /** Orbi del panel (gestión): lo que devuelve su turno. */
-  turno?: { texto: string; propuestas: { actionId: string; resumen: string }[] };
+  turno?: { texto: string; propuestas: { actionId: string; resumen: string }[]; imagen?: { productoId: string; conPrecio: boolean; fondo?: string } };
   importacion?: unknown;
   /** Lo que ve la IA en cada foto, en orden (null: no la pudo leer). Con esto, el servicio de imágenes está conectado. */
   miradas?: (Record<string, unknown> | null)[];
   /** El producto de la tienda que encuentra por el nombre. */
   producto?: unknown;
+  /** El producto del que venían hablando, o el que eligió Orbi. */
+  deLaCharla?: unknown;
   suscripcion?: unknown;
   /** Con Orbi del panel conectado (lo que no es cargar un producto va ahí). */
   gestion?: boolean;
@@ -153,6 +155,8 @@ function armar(o: Opciones = {}) {
     trabajar: jest.fn().mockResolvedValue({ ok: true, limpia: `https://almacen/whatsapp-media/${BIZ}/chats/limpia.jpg`, motor: 'ia' }),
     terminar: jest.fn().mockResolvedValue(`https://almacen/whatsapp-media/${BIZ}/chats/placa.jpg`),
     buscarProducto: jest.fn().mockResolvedValue(o.producto ?? {}),
+    productoDeLaCharla: jest.fn().mockResolvedValue(o.deLaCharla ?? {}),
+    productoPorId: jest.fn().mockResolvedValue(o.deLaCharla ?? {}),
   };
   const soporte: any = { desdeWhatsapp: jest.fn().mockResolvedValue(7) };
   ruteo.derivarDuenoAHumano = jest.fn().mockResolvedValue(undefined);
@@ -873,6 +877,41 @@ describe('la imagen para publicar, a pedido', () => {
     expect(t.imagenes.trabajar).toHaveBeenCalledWith(BIZ, expect.objectContaining({ nombre: 'Termo Stanley', precio: 90000 }), false);
     await t.svc.atender([msg({ texto: 'usala' })]);
     expect(t.productos.aplicarFotos).toHaveBeenCalledWith(BIZ, expect.objectContaining({ productoId: 'abcdef12-1', modo: 'agregar', principal: true }), [{ url: expect.stringContaining('limpia.jpg') }]);
+  });
+
+  const ALGARROBO = { producto: { id: 'abcdef12-2', nombre: 'Mate de algarrobo', precio: 18000, foto: `https://almacen/whatsapp-media/${BIZ}/productos/a.jpg` } };
+
+  it('"una imagen de eso" después de cambiar un producto: la hace de ese producto, con el precio nuevo, y no pasa por la IA', async () => {
+    const t = armar({ gestion: true, miradas: [MATE], deLaCharla: ALGARROBO, turno: { texto: 'Listo ✅ Cambiar "Mate de algarrobo": precio a $18.000', propuestas: [] } });
+    await t.svc.atender([foto('m1', 'haceme un flyer del mate camionero, 34500')]);
+    await t.svc.atender([msg({ texto: 'poné en oferta los mates de algarrobo' })]);
+    await t.svc.atender([msg({ texto: 'Me puedes pasar una imagen de eso para publicarlo como historia' })]);
+    expect(t.imagenes.trabajar).toHaveBeenLastCalledWith(BIZ, expect.objectContaining({ nombre: 'Mate de algarrobo', precio: 18000, conPrecio: true }), false);
+    expect(t.imagenes.productoDeLaCharla.mock.calls[0][1]).toContain('Listo ✅ Cambiar "Mate de algarrobo": precio a $18.000');
+    expect(t.imagenes.productoDeLaCharla.mock.calls[0][1]).not.toContain('haceme un flyer del mate camionero, 34500'); // la foto vieja corta ahí
+    expect(t.orbi.turno).toHaveBeenCalledTimes(1);
+  });
+
+  it('si nombra algo que no está en la tienda, no la hace de lo anterior', async () => {
+    const t = armar({ gestion: true, miradas: [], deLaCharla: ALGARROBO });
+    await t.svc.atender([msg({ texto: 'haceme una placa del termo rojo' })]);
+    expect(t.imagenes.productoDeLaCharla).not.toHaveBeenCalled();
+    expect(t.whatsapp.responderAlNumero.mock.calls[0][2]).toContain('Mandame la foto');
+  });
+
+  it('con una imagen recién hecha, "ahora una del termo" es del termo', async () => {
+    const t = armar({ gestion: true, miradas: [MATE, MATE], producto: { producto: { id: 'abcdef12-1', nombre: 'Termo Stanley', precio: 90000, foto: `https://almacen/whatsapp-media/${BIZ}/productos/t.jpg` } } });
+    await t.svc.atender([foto('m1', 'haceme un flyer, 35 mil')]);
+    await t.svc.atender([msg({ texto: 'ahora haceme una imagen del termo stanley' })]);
+    expect(t.imagenes.trabajar).toHaveBeenLastCalledWith(BIZ, expect.objectContaining({ nombre: 'Termo Stanley', precio: 90000 }), false);
+  });
+
+  it('con una frase que no se reconoce, la pide Orbi: se arma igual y no manda un texto vacío', async () => {
+    const t = armar({ gestion: true, miradas: [MATE], deLaCharla: ALGARROBO, turno: { texto: '', propuestas: [], imagen: { productoId: 'abcdef12-2', conPrecio: true, fondo: 'madera' } } });
+    await t.svc.atender([msg({ texto: 'dale' })]);
+    expect(t.orbi.turno).toHaveBeenCalledWith(expect.objectContaining({ puedeHacerImagenes: true }));
+    expect(t.imagenes.trabajar).toHaveBeenCalledWith(BIZ, expect.objectContaining({ nombre: 'Mate de algarrobo', precio: 18000, conPrecio: true, estilo: 'madera' }), false);
+    expect(t.whatsapp.responderAlNumero.mock.calls.map((x: any) => x[2])).toEqual([expect.stringContaining('la estoy armando')]);
   });
 
   it('sin foto ni producto, la pide; y lo que no es un pedido de imagen no se toca', async () => {

@@ -48,10 +48,10 @@ import { MENSAJE_CUPO_AGOTADO, MENSAJE_FALLA_TECNICA, MENSAJE_SIN_ENTENDER } fro
 import { turnoDelDueno, type ResultadoDelTurno } from './whatsapp-dueno-turno';
 import { esPedidoDelLink, mensajeDelLink } from './whatsapp-dueno-link';
 import { mensajeSinAvanzado } from './whatsapp-dueno-plan';
-import { WhatsappDuenoImagenService } from './whatsapp-dueno-imagen.service';
+import { WhatsappDuenoImagenService, type ProductoParaLaImagen } from './whatsapp-dueno-imagen.service';
 import {
   ARMANDO, ID_IMAGEN, ID_IMAGEN_CON_PRECIO, ID_IMAGEN_FALTA_FOTO, ID_IMAGEN_FALTA_PRECIO, ID_IMAGEN_LISTA, ID_IMAGEN_OTRA, ID_IMAGEN_SIN_PRECIO, ID_IMAGEN_USADA, ID_IMAGEN_USAR,
-  NO_SE_PUDO, PIDE_FOTO, PIDE_PRECIO, QUE_HACEMOS, cualDeEstos, esFotoParaOtroProducto, esOtraVersion, esPedidoDeImagen, esPedidoGuardado, esUsarla, fondoPedido, leyendaDeLaImagen,
+  NO_SE_PUDO, PIDE_FOTO, PIDE_PRECIO, QUE_HACEMOS, cualDeEstos, deQueEsLaImagen, esFotoParaOtroProducto, esOtraVersion, esPedidoDeImagen, esPedidoGuardado, esUsarla, fondoPedido, leyendaDeLaImagen,
   pideConPrecio, precioContestado, precioEnElTexto, preguntaDeLoQueFalta, propuestaDesdeLaFoto, sinFotos, type PedidoDeImagen,
 } from './whatsapp-dueno-imagen';
 import {
@@ -697,8 +697,8 @@ export class WhatsappAsistenteDelDuenoService {
 
   /**
    * "Haceme una imagen para publicarlo con el precio", y lo que sigue en esa charla (el precio, la foto que faltaba, "otra"). Devuelve
-   * si era para esto. La foto sale de: la que mandó ahora, la del producto que está armando, la del producto que nombra, o la última
-   * que mandó.
+   * si era para esto. La foto sale de: la que mandó ahora, la del producto que está armando, la del producto que nombra, la
+   * del producto del que venían hablando ("una imagen de eso"), o la última que mandó.
    */
   private async imagenPedida(c: Charla, entrantes: Entrante[], texto: string, borrador: BorradorProducto | null): Promise<boolean> {
     if (!this.imagenes) return false;
@@ -737,6 +737,9 @@ export class WhatsappAsistenteDelDuenoService {
       await this.hacerImagen(c, entrantes, { ...pedido, foto: fotos[0] });
       return true;
     }
+    const deQue = deQueEsLaImagen(texto);
+    // Recién le mandó una y pide la de otro producto: "ahora una del termo".
+    if (previa?.opcionId.startsWith(ID_IMAGEN_LISTA) && deQue === 'otro' && (await this.imagenDeUnProducto(c, entrantes, pedido, texto))) return true;
     // Sigue con la imagen que recién le mandó: "ponele fondo negro".
     if (previa?.opcionId.startsWith(ID_IMAGEN_LISTA) && previa.pedido.foto) {
       const { limpia: _l, motor: _m, estilo: _e, escena: _s, ...antes } = previa.pedido;
@@ -751,6 +754,7 @@ export class WhatsappAsistenteDelDuenoService {
       return true;
     }
     if (await this.imagenDeUnProducto(c, entrantes, pedido, texto)) return true;
+    if (deQue !== 'otro' && (await this.imagenDe(c, entrantes, pedido, await this.productoDeLaCharla(c)))) return true;
     const reciente = await this.fotoReciente(c);
     if (reciente?.producto && (await this.imagenDeUnProducto(c, entrantes, pedido, reciente.producto))) return true;
     if (reciente && !reciente.producto) {
@@ -763,7 +767,10 @@ export class WhatsappAsistenteDelDuenoService {
 
   /** La imagen de un producto que ya está en la tienda, por su nombre. False si el texto no nombra ninguno. */
   private async imagenDeUnProducto(c: Charla, entrantes: Entrante[], pedido: PedidoDeImagen, texto: string): Promise<boolean> {
-    const r = await this.imagenes!.buscarProducto(c.businessId, texto);
+    return this.imagenDe(c, entrantes, pedido, await this.imagenes!.buscarProducto(c.businessId, texto));
+  }
+
+  private async imagenDe(c: Charla, entrantes: Entrante[], pedido: PedidoDeImagen, r: ProductoParaLaImagen): Promise<boolean> {
     if (r.varios) {
       await this.contestarConPedido(c, cualDeEstos(r.varios), ID_IMAGEN_FALTA_FOTO, pedido);
       return true;
@@ -909,6 +916,21 @@ export class WhatsappAsistenteDelDuenoService {
     return { pedido, opcionId: ultimo.opcionId, ref: ultimo.id };
   }
 
+  /** El producto del que venían hablando: el último que nombró cualquiera de los dos. Una foto más nueva corta ahí: "eso" es la foto. */
+  private async productoDeLaCharla(c: Charla): Promise<ProductoParaLaImagen> {
+    const filas = await this.prisma.whatsappOwnerMessage.findMany({ where: { businessId: c.businessId, ownerNumberId: c.numero.id }, orderBy: { createdAt: 'desc' }, take: HISTORIAL });
+    const textos: string[] = [];
+    for (const f of filas) {
+      if (Date.now() - f.createdAt.getTime() > VIGENCIA_DE_LA_FOTO_MS) break;
+      const pedido = pedidoDe(f.adjuntos);
+      if (pedido && !pedido.producto && pedido.foto) break;
+      if (f.direction === 'IN' && fotosDe(f.adjuntos).length > 0) break;
+      const texto = pedido?.producto?.nombre ?? f.texto;
+      if (texto) textos.push(texto);
+    }
+    return this.imagenes!.productoDeLaCharla(c.businessId, textos);
+  }
+
   /** La última foto que mandó, si es reciente. `producto`: el nombre con el que se cargó, si después de esa foto se creó un producto. */
   private async fotoReciente(c: Charla): Promise<{ url: string; producto?: string } | null> {
     const filas = await this.prisma.whatsappOwnerMessage.findMany({ where: { businessId: c.businessId, ownerNumberId: c.numero.id }, orderBy: { createdAt: 'desc' }, take: HISTORIAL });
@@ -952,9 +974,15 @@ export class WhatsappAsistenteDelDuenoService {
     if (ultimo.externalId) await this.whatsapp.mostrarEscribiendo(c.canalId, ultimo.externalId);
     const historial = await this.historial(c.businessId, c.numero.id);
     while (historial.length > 0 && historial[historial.length - 1].role === 'user') historial.pop(); // lo de ahora va en `mensaje`
-    const turno = await this.orbi.turno({ businessId: c.businessId, memberId: c.numero.createdBy ?? null, mensaje: texto, historial });
+    const turno = await this.orbi.turno({ businessId: c.businessId, memberId: c.numero.createdBy ?? null, mensaje: texto, historial, puedeHacerImagenes: !!this.imagenes });
     if (turno.texto) await this.contestar(c, turno.texto);
     for (const p of turno.propuestas) await this.enviarPropuesta(c, p);
+    if (turno.imagen && this.imagenes) {
+      const { productoId, conPrecio, fondo } = turno.imagen;
+      const pedido: PedidoDeImagen = { tipo: 'imagen-ia', conPrecio, ...(fondo ? fondoPedido(`fondo ${fondo}`) : {}) };
+      if (!(await this.imagenDe(c, entrantes, pedido, await this.imagenes.productoPorId(c.businessId, productoId)))) await this.contestar(c, NO_SE_PUDO);
+      return;
+    }
     if (!turno.texto && turno.propuestas.length === 0) await this.contestar(c, 'No logré entenderte. ¿Me lo decís de otra forma?');
   }
 

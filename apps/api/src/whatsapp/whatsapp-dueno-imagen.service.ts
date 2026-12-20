@@ -9,7 +9,7 @@ import { armarPlaca } from '../image-studio/placa';
 import { cargarProductos } from '../orbi/tools/acciones/resolver-nombres';
 import { ProductAiService } from '../products/product-ai.service';
 import { WhatsappMediosService } from './whatsapp-medios.service';
-import { IMAGENES_POR_DIA, NO_SE_PUDO, TOPE_DE_IMAGENES, productoNombrado, type PedidoDeImagen } from './whatsapp-dueno-imagen';
+import { IMAGENES_POR_DIA, NO_SE_PUDO, TOPE_DE_IMAGENES, productoDeLaCharla, productoNombrado, type PedidoDeImagen } from './whatsapp-dueno-imagen';
 
 // Lo que Orbi hace con la foto que manda el dueño por WhatsApp. Reusa lo del panel: el escaneo de "Nuevo producto" (nombre,
 // categoría y descripción) y "Fondo con IA" (recorte local y Workers AI). Todo es del paquete Avanzado.
@@ -25,6 +25,11 @@ export interface DatosDeLaFoto {
   categoria?: { id: string; nombre: string };
   /** Hay una mano sosteniendo el producto. undefined: no lo dijo. */
   mano?: boolean;
+}
+
+export interface ProductoParaLaImagen {
+  producto?: { id: string; nombre: string; precio: number; foto: string | null };
+  varios?: string[];
 }
 
 @Injectable()
@@ -106,8 +111,21 @@ export class WhatsappDuenoImagenService {
   }
 
   /** El producto de la tienda que nombró, con su foto principal y su precio. */
-  async buscarProducto(businessId: string, texto: string): Promise<{ producto?: { id: string; nombre: string; precio: number; foto: string | null }; varios?: string[] }> {
-    const r = productoNombrado(texto, await cargarProductos(this.prisma, businessId));
+  async buscarProducto(businessId: string, texto: string): Promise<ProductoParaLaImagen> {
+    return this.conSusDatos(businessId, productoNombrado(texto, await cargarProductos(this.prisma, businessId)));
+  }
+
+  /** "Una imagen de eso": el producto del que venían hablando. `textos`, del más nuevo al más viejo. */
+  async productoDeLaCharla(businessId: string, textos: string[]): Promise<ProductoParaLaImagen> {
+    if (textos.length === 0) return {};
+    return this.conSusDatos(businessId, productoDeLaCharla(textos, await cargarProductos(this.prisma, businessId)));
+  }
+
+  async productoPorId(businessId: string, id: string): Promise<ProductoParaLaImagen> {
+    return this.conSusDatos(businessId, { uno: { id } });
+  }
+
+  private async conSusDatos(businessId: string, r: { uno?: { id: string }; varios?: { name: string }[] }): Promise<ProductoParaLaImagen> {
     if (!r.uno) return r.varios ? { varios: r.varios.map((v) => v.name) } : {};
     const p = await this.prisma.product.findFirst({
       where: { id: r.uno.id, businessId, deletedAt: null },

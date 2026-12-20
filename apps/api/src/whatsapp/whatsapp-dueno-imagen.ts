@@ -1,10 +1,12 @@
 import { normal, type BorradorProducto } from './whatsapp-dueno-borrador';
 import { parsearPrecioTexto } from './whatsapp-turismo-lote';
+import { claveDeNombre } from '../orbi/tools/acciones/resolver-nombres';
 
 // "¿Me podrías hacer una imagen para publicarlo con el precio?" (pedido de un dueño, 18/12/2026): qué está pidiendo, qué precio y
 // qué fondo, y los textos que se le contestan. Sin dependencias de Nest: la imagen la arma whatsapp-dueno-imagen.service.ts.
 //
 // La regla de Mateo: la foto que manda el dueño NO se toca salvo que él lo pida. Por eso se detecta con frases, no con el modelo.
+// Lo que estas frases no reconocen llega a Orbi, que puede hacer la imagen de un producto YA cargado (orbi/whatsapp/imagen-para-el-dueno.ts).
 
 export const ID_IMAGEN = 'img-';
 /** Botones. Después de los dos puntos va el id del mensaje que guarda el pedido. */
@@ -47,8 +49,16 @@ export const esPedidoGuardado = (v: unknown): v is PedidoDeImagen => !!v && type
 // ── Entender el pedido ───────────────────────────────────────────────────────
 
 const PIEZA = '(imagen|imagenes|imagencita|placa|placas|flyer|flayer|flyers|folleto|afiche|cartel|posteo|post|publicidad|grafica)';
-const HACER = new RegExp(`\\b(hac|hag|arm|cre|gener|disen|prepar)\\w*\\b[^.?!]{0,30}\\b(una?|unas?|otra|la|el|este|esta)\\s+(\\w+\\s+)?${PIEZA}\\b`);
+const HACER = new RegExp(`\\b(hac|hag|haria|arm|cre|gener|disen|prepar)\\w*\\b[^.?!]{0,30}\\b(una?|unas?|otra|la|el|este|esta)\\s+(\\w+\\s+)?${PIEZA}\\b`);
 const QUERER = new RegExp(`\\b(quiero|quisiera|necesito|podes|podrias|podrian|me das)\\b[^.?!]{0,20}\\b(una?|otra)\\s+(\\w+\\s+)?${PIEZA}\\b`);
+/**
+ * "Me puedes pasar una imagen de eso", "mandame una foto del mate para publicar": se la pide a Orbi. "Te paso una imagen" o "te la mando"
+ * es el dueño avisando que manda él: por eso se exige que el pedido sea hacia él ("me…", "…me") o en segunda persona.
+ */
+const PIDE_QUE_LE_PASE = '(?:(?:pas|mand|envi|compart|reenvi)[ae]me|dame|me (?:pas|mand|envi)as|me compartis|me das|me darias|me (?:pas|mand|envi)arias|me (?:podes|podras|podrias|podrian|puedes|puede) (?:pasar|mandar|enviar|compartir|dar)|(?:podes|podras|podrias|podrian|puedes|puede) (?:pasar|mandar|enviar|compartir|dar)(?:me|nos)?)';
+const PASAR = new RegExp(`\\b${PIDE_QUE_LE_PASE}\\s+(?:\\w+\\s+){0,2}?(?:una?|unas|otra|alguna)\\s+(?:\\w+\\s+)?(?:${PIEZA}|fotos?)\\b`);
+/** "Haceme una historia", "pasame algo para publicar". */
+const HISTORIA = new RegExp(`\\b(?:${PIDE_QUE_LE_PASE}|(?:hac|hag|haria|arm|cre|gener|disen|prepar)\\w*|quiero|necesito)\\s+(?:\\w+\\s+){0,2}?(?:(?:una|otra) historia|(?:un|otro) estado|algo para (?:public|sub|post|las? historias?|los? estados?|instagram)\\w*)\\b(?! (?:de(?:l| la| los| mi)? )?(?:cuenta|pedidos?|negocio|tienda|marca|emprendimiento|empresa|local)\\b)`);
 const MEJORAR = /\b(mejor|edit|retoc|arregl|limpi|embellec)\w*\b[^.?!]{0,20}\b(foto|imagen)\b/;
 const FONDO = /\b(pon|sac|quit|cambi|borr|elimin|hac|hag|agreg|dej|aplic|quiero|mejor)\w*\b[^.?!]{0,30}\bfondo\b/;
 const MANO = /\b(sac|quit|borr|elimin)\w*\b[^.?!]{0,12}\b(la|mi) mano\b/;
@@ -60,7 +70,18 @@ const NO_ES = /\b(portada|banner|baner|slider|slide|logo|plantillas?|color de fo
 export function esPedidoDeImagen(texto: string): boolean {
   const t = normal(texto);
   if (!t || t.length > 400 || NO_ES.test(t)) return false;
-  return [HACER, QUERER, MEJORAR, FONDO, MANO, PROFESIONAL].some((r) => r.test(t));
+  return [HACER, QUERER, PASAR, HISTORIA, MEJORAR, FONDO, MANO, PROFESIONAL].some((r) => r.test(t));
+}
+
+/**
+ * De qué es la imagen que pide: 'eso' (o no lo dice: es lo que venían hablando) u 'otro', cuando nombra algo ("una placa del termo").
+ * Con 'otro' no se adivina con el producto de antes.
+ */
+export function deQueEsLaImagen(texto: string): 'eso' | 'otro' {
+  const t = normal(texto);
+  if (/\b(de|con|para|a) (eso|esto|ese|esa|este|esta|esos|esas|estos|estas|aquel|aquella)\b/.test(t)) return 'eso';
+  const nombrado = /\b(?:del|de la|de los|de las|de mis?|de una?|de|para el|para la|para los|para las) (?!(?:la|los|las|mis?|una?|mism[oa]|producto|fondo|calidad|estudio|instagram|facebook|whatsapp|precio|oferta|promo|promocion|estados?|historias?|redes|tienda|nuevo)\b)\w{3,}/.test(t);
+  return nombrado ? 'otro' : 'eso';
 }
 
 /** El precio que escribió, en una frase ("con el precio de 25 mil"). Un número suelto chico ("la foto 2") no es un precio. */
@@ -130,8 +151,8 @@ export const esOtraVersion = (texto: string): boolean => {
 /** "Usala", "subila a la tienda", "publicala". */
 export const esUsarla = (texto: string): boolean => /^\s*(si,? )?(usala|subila|cargala|publicala|ponela)\b.{0,40}$/.test(normal(texto));
 
-const PALABRAS_VACIAS = new Set(['con', 'para', 'por', 'los', 'las', 'del', 'una', 'uno', 'que', 'foto', 'imagen', 'precio', 'fondo', 'placa', 'flyer', 'producto', 'tienda', 'publicar']);
-const palabras = (t: string) => normal(t).replace(/[^a-z0-9ñ ]/g, ' ').split(' ').filter((p) => p.length >= 3 && !PALABRAS_VACIAS.has(p)).map((p) => (p.length > 4 ? p.replace(/e?s$/, '') : p));
+const PALABRAS_VACIAS = new Set(['con', 'para', 'por', 'los', 'las', 'del', 'una', 'uno', 'que', 'foto', 'imagen', 'precio', 'fondo', 'placa', 'flyer', 'producto', 'tienda', 'publicar', 'publicarlo', 'fotos', 'imagenes', 'historia', 'historias', 'estado', 'estados']);
+const palabras = (t: string) => normal(t).replace(/[^a-z0-9ñ ]/g, ' ').split(' ').filter((p) => p.length >= 3 && !PALABRAS_VACIAS.has(p)).map(claveDeNombre);
 
 /** El producto de la tienda que nombra el texto. `varios`: hay más de uno que encaja igual de bien. */
 export function productoNombrado<T extends { id: string; name: string }>(texto: string, productos: T[]): { uno?: T; varios?: T[] } {
@@ -150,6 +171,26 @@ export function productoNombrado<T extends { id: string; name: string }>(texto: 
     candidatos.push(p);
   }
   return candidatos.length === 1 ? { uno: candidatos[0] } : candidatos.length > 1 ? { varios: candidatos } : {};
+}
+
+/**
+ * El último producto que se nombró en la charla, con el nombre completo ("Listo ✅ Cambiar "Mate de algarrobo": precio…"). `textos`, del
+ * más nuevo al más viejo. Si en el mismo mensaje se nombraron varios, hay que preguntar cuál.
+ */
+export function productoDeLaCharla<T extends { id: string; name: string }>(textos: string[], productos: T[]): { uno?: T; varios?: T[] } {
+  const conClave = productos.map((p) => ({ p, clave: claveDeNombre(p.name) })).filter((x) => x.clave.length >= 3);
+  for (const texto of textos) {
+    let queda = ` ${claveDeNombre(texto)} `;
+    const dichos: T[] = [];
+    // Del nombre más largo al más corto, sacando lo que ya se reconoció: "Mate imperial" no es además "Mate".
+    for (const { p, clave } of [...conClave].sort((a, b) => b.clave.length - a.clave.length)) {
+      if (!queda.includes(` ${clave} `)) continue;
+      dichos.push(p);
+      queda = queda.split(` ${clave} `).join(' | ');
+    }
+    if (dichos.length > 0) return dichos.length === 1 ? { uno: dichos[0] } : { varios: dichos };
+  }
+  return {};
 }
 
 // ── Anticiparse con la foto ──────────────────────────────────────────────────

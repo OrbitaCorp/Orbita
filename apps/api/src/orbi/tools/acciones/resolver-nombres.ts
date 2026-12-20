@@ -186,7 +186,7 @@ export function resolverLista<T extends Candidato>(
 
 // ─── Los candidatos, siempre del negocio de la sesión ───────────────────────
 
-type PrismaDeNombres = Pick<PrismaService, 'category' | 'product' | 'tag'>;
+export type PrismaDeNombres = Pick<PrismaService, 'category' | 'product' | 'tag'>;
 
 // Tope de filas que se traen para resolver: alcanza para cualquier catálogo
 // real (el más grande de producción tiene unos cientos) sin dejar que una

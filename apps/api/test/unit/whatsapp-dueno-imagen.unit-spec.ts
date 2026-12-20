@@ -1,18 +1,24 @@
 import sharp from 'sharp';
 import { armarPlaca } from '../../src/image-studio/placa';
 import { ImageStudioService } from '../../src/image-studio/image-studio.service';
-import { esPedidoDeImagen, fondoPedido, pideConPrecio, precioContestado, precioEnElTexto, productoNombrado } from '../../src/whatsapp/whatsapp-dueno-imagen';
+import { deQueEsLaImagen, esPedidoDeImagen, fondoPedido, pideConPrecio, precioContestado, precioEnElTexto, productoDeLaCharla, productoNombrado } from '../../src/whatsapp/whatsapp-dueno-imagen';
 import { aplicarLoDicho, listaDeLaTanda, nombreDicho, sonVariosPorLoEscrito } from '../../src/whatsapp/whatsapp-dueno-tanda';
 
 describe('entender el pedido de una imagen', () => {
   it.each([
     'Me podrías hacer una imagen para publicarlo con el precio', 'haceme un flyer', 'armame una placa del termo', 'necesito una imagen para el estado', 'mejorá la foto',
     'sacale el fondo', 'ponele fondo de madera', 'sacale la mano a la foto', 'haceme otra imagen', 'quiero una foto profesional del mate', 'me hacés un posteo para instagram?',
+    // 20/12/2026: a la primera, Orbi contestó que no podía hacer imágenes.
+    'Me puedes pasar una imagen de eso para publicarlo como historia', 'me podés mandar una foto de ese mate para publicar?', 'podrías enviarme una imagen del termo', 'pasame una placa',
+    'mandame otra imagen', 'me pasás una imagen para el estado?', 'me harías una imagen del mate?', 'haceme una historia', 'pasame algo para publicar', 'necesito algo para las historias', 'dame una imagen del mate',
   ])('"%s" lo es', (t) => expect(esPedidoDeImagen(t)).toBe(true));
 
   it.each([
     'sacá la foto 2', 'cambiá la foto de la remera', 'quiero ver diseños', 'mate imperial 35 mil', 'cambiá la imagen de la portada', 'ponele otro banner', '¿cómo hago una placa?',
     'agregale esta foto al buzo', 'hacé un descuento del 10%', 'poné el color de fondo de la tienda en negro', 'haceme un cupón para las remeras',
+    // Acá la imagen la manda él.
+    'te paso una imagen', 'ahora te mando una foto del mate', '¿te puedo pasar una imagen?', 'me mandaron una imagen del proveedor', 'pasame un estado de cuenta', 'pasame el estado del pedido 12',
+    'pasame los pedidos', 'mandame el link', 'quiero escribir la historia de mi tienda',
   ])('"%s" no', (t) => expect(esPedidoDeImagen(t)).toBe(false));
 
   it('el precio, como se escribe', () => {
@@ -38,6 +44,21 @@ describe('entender el pedido de una imagen', () => {
     expect(pideConPrecio('haceme un flyer')).toBe(true);
     expect(pideConPrecio('mejorá la foto')).toBe(false);
     expect(pideConPrecio('una imagen para publicar sin precio')).toBe(false);
+  });
+
+  it('"de eso" o sin decirlo es lo que venían hablando; si nombra algo, no', () => {
+    for (const t of ['Me puedes pasar una imagen de eso para publicarlo como historia', 'haceme una imagen para publicar', 'una placa de ese mate', 'mandame una imagen para la historia', 'un posteo de oferta para instagram']) {
+      expect(deQueEsLaImagen(t)).toBe('eso');
+    }
+    for (const t of ['haceme una placa del termo', 'una imagen de la remera negra', 'haceme un flyer para el buzo']) expect(deQueEsLaImagen(t)).toBe('otro');
+  });
+
+  it('el último producto nombrado en la charla, con el nombre completo', () => {
+    const ps = ['Mate', 'Mate de algarrobo', 'Mate camionero de calabaza', 'Termo'].map((name, i) => ({ id: String(i), name }));
+    expect(productoDeLaCharla(['Dale', 'Listo ✅ Cambiar "Mate de algarrobo": precio a $18.000', 'Acá va el Mate camionero de calabaza'], ps).uno?.id).toBe('1');
+    expect(productoDeLaCharla(['Podrías poner en oferta los mates de algarrobo'], ps).uno?.id).toBe('1');
+    expect(productoDeLaCharla(['Tenés Termo y Mate de algarrobo sin stock'], ps).varios?.map((p) => p.name)).toEqual(['Mate de algarrobo', 'Termo']);
+    expect(productoDeLaCharla(['Hoy vendiste $10.000'], ps)).toEqual({});
   });
 
   it('encuentra el producto que nombra', () => {

@@ -24,6 +24,7 @@ import { clasificarError } from '../salud/clasificar-error';
 import { SELECT_DIRECCION_DE_LA_TIENDA, linksDeLaTienda, type LinksDeLaTienda } from '../../common/utils/links-de-la-tienda';
 import { TURISMO_HOME_TEMPLATES } from '../../businesses/dto/set-home-template.dto';
 import { NOMBRES_PLANTILLAS_TURISMO } from '../tools/definitions/turismo.tools';
+import { GUIA_DE_IMAGENES, HACER_IMAGEN, HERRAMIENTA_DE_IMAGEN, pedirImagen, type ImagenParaElDueno } from './imagen-para-el-dueno';
 
 /**
  * Orbi del panel, cuando el dueño le escribe por WhatsApp (al número de Órbita o al de su propia tienda) para manejar
@@ -143,6 +144,8 @@ export interface PropuestaParaElDueno {
 export interface TurnoDelDueno {
   texto: string;
   propuestas: PropuestaParaElDueno[];
+  /** Pidió la imagen de un producto: la arma y la manda el asistente. */
+  imagen?: ImagenParaElDueno;
 }
 
 export type ResultadoDeConfirmacion = { ok: true; mensaje: string } | { ok: false; mensaje: string };
@@ -176,7 +179,7 @@ export class OrbiParaElDuenoService {
    * Un turno de Orbi con lo que escribió el dueño. `historial` es la charla reciente por WhatsApp (sin el último
    * mensaje, que va en `mensaje`). Nunca tira: si algo falla, devuelve un texto para mandarle.
    */
-  async turno(e: { businessId: string; memberId: string | null; mensaje: string; historial: LlmMessage[] }): Promise<TurnoDelDueno> {
+  async turno(e: { businessId: string; memberId: string | null; mensaje: string; historial: LlmMessage[]; puedeHacerImagenes?: boolean }): Promise<TurnoDelDueno> {
     const miembro = await this.miembro(e.businessId, e.memberId);
     if (!miembro) return { texto: 'No encuentro tu usuario en la tienda. Pedile al dueño que te vuelva a vincular desde el panel.', propuestas: [] };
     if (miembro.readOnly) return { texto: 'Esta cuenta es de solo lectura.', propuestas: [] };
@@ -205,12 +208,14 @@ export class OrbiParaElDuenoService {
     let errorCategory: string | undefined;
     let texto = '';
     const propuestas: PropuestaParaElDueno[] = [];
+    let imagen: ImagenParaElDueno | undefined;
     try {
       const biz = await this.prisma.business.findUnique({
         where: { id: e.businessId },
         select: { industry: true, ...SELECT_DIRECCION_DE_LA_TIENDA },
       });
       const esTurismo = (biz?.industry ?? '').toLowerCase() === 'turismo';
+      const conImagenes = !!e.puedeHacerImagenes && !esTurismo;
       const dto = {
         message: e.mensaje,
         context: { surface: OrbiSurface.PANEL, module: 'ventas', section: 'whatsapp', businessId: e.businessId },
@@ -218,7 +223,7 @@ export class OrbiParaElDuenoService {
       const prompt = await this.contextBuilder.armarPrompt(dto, permisos);
       const guiaWhatsapp = esTurismo
         ? await this.armarContextoTurismo(e.businessId, biz?.subdomain ?? 'destino-iguazu', miembro.email)
-        : `${POR_WHATSAPP}\n${biz?.subdomain ? linksParaElPrompt(linksDeLaTienda(biz)) : ''}`;
+        : [POR_WHATSAPP, conImagenes ? GUIA_DE_IMAGENES : '', biz?.subdomain ? linksParaElPrompt(linksDeLaTienda(biz)) : ''].filter(Boolean).join('\n');
       const messages = mensajesDelTurno({ sistema: prompt.sistema, contexto: `${prompt.contexto}\n\n${guiaWhatsapp}`, historial: e.historial, mensaje: e.mensaje });
       const tools = this.toolRegistry.getTools(OrbiSurface.PANEL, permisos).filter((t) => {
         if (HERRAMIENTAS_FUERA_DE_WHATSAPP.has(t.name)) return false;
@@ -226,6 +231,7 @@ export class OrbiParaElDuenoService {
         if (!esTurismo && HERRAMIENTAS_SOLO_TURISMO.has(t.name)) return false;
         return true;
       });
+      if (conImagenes) tools.push(HERRAMIENTA_DE_IMAGEN);
       const toolCtx: ToolExecutionContext = {
         businessId: e.businessId, userId: miembro.memberId, surface: OrbiSurface.PANEL, permissions: permisos, roleName: miembro.roleName, turnId,
       };
@@ -239,7 +245,7 @@ export class OrbiParaElDuenoService {
       };
       await correrTurno({
         llm: this.llm,
-        registry: this.toolRegistry,
+        registry: conImagenes ? this.conLaDeImagenes((i) => void (imagen = i)) : this.toolRegistry,
         messages,
         tools,
         modelo: this.config.get<string>('ORBI_MODEL_PANEL') ?? this.config.get<string>('ORBI_MODEL') ?? undefined,
@@ -288,7 +294,19 @@ export class OrbiParaElDuenoService {
     }
     // Más propuestas que botones razonables en un chat: las de más se cancelan, para no dejar acciones colgadas.
     for (const sobra of propuestas.slice(MAX_PROPUESTAS)) await this.pendingActions.rechazar(sobra.actionId, e.businessId, miembro.memberId).catch(() => undefined);
-    return { texto: limpiarResumenParaWhatsapp(texto.trim()), propuestas: propuestas.slice(0, MAX_PROPUESTAS) };
+    // Si lo único que pidió fue la imagen, sobra el "dale, te la armo": eso ya lo dice el asistente al empezar a armarla.
+    const soloLaImagen = !!imagen && progreso.toolsPedidas.every((t) => t === HACER_IMAGEN || t === 'listProducts');
+    return { texto: soloLaImagen ? '' : limpiarResumenParaWhatsapp(texto.trim()), propuestas: propuestas.slice(0, MAX_PROPUESTAS), ...(imagen ? { imagen } : {}) };
+  }
+
+  /** Las herramientas del panel más la de la imagen, que solo existe en este chat (el resultado es una foto por WhatsApp). */
+  private conLaDeImagenes(anotar: (i: ImagenParaElDueno) => void): Pick<ToolRegistryService, 'proponer' | 'requiereConfirmacion' | 'execute'> {
+    const r = this.toolRegistry;
+    return {
+      proponer: async (name, ...resto) => (name === HACER_IMAGEN ? null : r.proponer(name, ...resto)),
+      requiereConfirmacion: (name) => name !== HACER_IMAGEN && r.requiereConfirmacion(name),
+      execute: async (name, args, ctx, ...resto) => (name === HACER_IMAGEN ? pedirImagen(args, ctx.businessId, this.prisma, anotar) : r.execute(name, args, ctx, ...resto)),
+    };
   }
 
   /** El dueño tocó "Confirmar". Idempotente: tocarlo dos veces no aplica dos veces. */
@@ -392,7 +410,10 @@ function mensajeDeError(r: ToolResult): string {
   return (r.error ?? 'no se pudo aplicar').slice(0, 300);
 }
 
-/** Saca URLs internas de almacenamiento de los resúmenes/textos enviados por WhatsApp sin tocar links públicos de orbita.site. */
+/**
+ * Saca URLs internas de almacenamiento de los resúmenes/textos enviados por WhatsApp sin tocar links públicos de orbita.site.
+ * También pasa la negrita de markdown a la de WhatsApp ("**así**" se ve con los asteriscos) y pone los puntos de miles.
+ */
 export function limpiarResumenParaWhatsapp(texto: string): string {
   if (!texto) return '';
   return texto
@@ -404,5 +425,7 @@ export function limpiarResumenParaWhatsapp(texto: string): string {
     .replace(/\(\s*\)/g, '')
     .replace(/[ \t]{2,}/g, ' ')
     .replace(/[ \t]+([,.)])/g, '$1')
+    .replace(/\*{2,3}([^*\n]+?)\*{2,3}/g, '*$1*')
+    .replace(/\$(\d{4,12})(?!\d|[.,]\d)/g, (_t, n: string) => `$${Number(n).toLocaleString('es-AR')}`)
     .trim();
 }
