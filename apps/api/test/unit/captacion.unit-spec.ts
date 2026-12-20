@@ -3,10 +3,10 @@ import {
   BOTONES_CAPTACION, BOTONES_MISIONES, bloquesDeLaDemo, bloquesDeTiendaReal, VARIANTES, VARIANTES_ANTERIORES, esExplicativa, quiereProbar, bloquesDeRespuesta, esBaja, esElUltimoBloque, esOfertaDeTienda, esRespuestaAutomatica, loVaAPensar, mensajeDeVariante, plantillaDeVariante, preguntaElPrecio,
   SEGUNDOS, elegirVariante, seAdapta, type Variante,
 } from '../../src/marketing/captacion/mensajes';
-import { esFechaSinEnvios, leerResenas, puntajeDelLead, tieneWebPropia, tipoDeTienda } from '../../src/marketing/captacion/algoritmo';
+import { esFechaSinEnvios, leerResenas, puntajeDelLead, tieneWebPropia, tipoDeTienda, tocaSegundo } from '../../src/marketing/captacion/algoritmo';
 
-// Martes 22/12/2026 a las 10:00 de Argentina.
-const AHORA = new Date('2026-12-22T13:00:00.000Z');
+// Martes 12/1/2027 a las 10:00 de Argentina.
+const AHORA = new Date('2027-01-12T13:00:00.000Z');
 
 const lead = (extra: Record<string, unknown> = {}) => ({
   id: 'l1', negocio: 'Tienda Uno', localidad: 'Puerto Iguazú', telefono: '03757 40-0001', whatsappUrl: null, permisoAt: new Date(), ...extra,
@@ -257,7 +257,7 @@ describe('Captación: la tanda', () => {
   });
 
   it('a la tarde hay otra tanda y las variantes se turnan', async () => {
-    const tarde = new Date('2026-12-22T20:30:00.000Z'); // 17:30
+    const tarde = new Date('2027-01-12T20:30:00.000Z'); // 17:30
     const { svc, whatsapp } = armar({ nuevosHoy: 1, lote: [AHORA] });
     await svc.enviarTanda(tarde);
     expect(whatsapp.enviarPlantilla).toHaveBeenCalledWith('emp', expect.anything(), 'orbita_captacion_k', expect.anything());
@@ -280,14 +280,17 @@ describe('Captación: la tanda', () => {
     expect(whatsapp.enviarPlantilla).not.toHaveBeenCalled();
   });
 
-  it('arranca el lunes 21/12; antes solo le pide las plantillas a Meta', async () => {
-    const sabado = armar();
-    sabado.whatsapp.estadoPlantilla.mockResolvedValue(null);
-    sabado.whatsapp.asegurarPlantilla.mockResolvedValue({ estado: 'PENDING' });
-    expect(await sabado.svc.enviarTanda(new Date('2026-12-19T12:30:00.000Z'))).toEqual({ enviados: 0, motivo: 'fuera-de-fecha' });
-    expect(sabado.whatsapp.asegurarPlantilla).toHaveBeenCalledTimes(VARIANTES.length + SEGUNDOS.length);
-    const lunes = armar();
-    expect(await lunes.svc.enviarTanda(new Date('2026-12-21T20:00:00.000Z'))).toEqual({ enviados: 1 }); // 17:00
+  it('arranca el jueves 7/1, no en las fiestas; antes solo le pide las plantillas a Meta', async () => {
+    for (const dia of ['2026-12-21', '2026-12-28', '2027-01-06']) {
+      expect(await armar().svc.enviarTanda(new Date(`${dia}T12:30:00.000Z`))).toEqual({ enviados: 0, motivo: 'fuera-de-fecha' });
+    }
+    const antes = armar();
+    antes.whatsapp.estadoPlantilla.mockResolvedValue(null);
+    antes.whatsapp.asegurarPlantilla.mockResolvedValue({ estado: 'PENDING' });
+    expect(await antes.svc.enviarTanda(new Date('2027-01-06T12:30:00.000Z'))).toEqual({ enviados: 0, motivo: 'fuera-de-fecha' });
+    expect(antes.whatsapp.asegurarPlantilla).toHaveBeenCalledTimes(VARIANTES.length + SEGUNDOS.length);
+    const jueves = armar();
+    expect(await jueves.svc.enviarTanda(new Date('2027-01-07T12:00:00.000Z'))).toEqual({ enviados: 1 }); // 09:00
   });
 
   it('no escribe a quien no tiene permiso cargado', async () => {
@@ -312,11 +315,11 @@ describe('Captación: la tanda', () => {
   it('respeta el cupo del día, el horario, el domingo, el apagado y la pausa', async () => {
     for (const [o, cuando] of [
       [{ nuevosHoy: 10 }, AHORA],
-      [{}, new Date('2026-12-22T11:00:00.000Z')], // 08:00
-      [{}, new Date('2026-12-22T19:30:00.000Z')], // 16:30
-      [{}, new Date('2026-12-22T22:00:00.000Z')], // 19:00
-      [{}, new Date('2026-12-27T13:00:00.000Z')], // domingo
-      [{}, new Date('2026-12-25T13:00:00.000Z')], // Navidad
+      [{}, new Date('2027-01-12T11:00:00.000Z')], // 08:00
+      [{}, new Date('2027-01-12T19:30:00.000Z')], // 16:30
+      [{}, new Date('2027-01-12T22:00:00.000Z')], // 19:00
+      [{}, new Date('2027-01-17T13:00:00.000Z')], // domingo
+      [{}, new Date('2027-12-24T13:00:00.000Z')], // Nochebuena
       [{ cfg: { captacionActiva: false } }, AHORA],
       [{ cfg: { captacionPausa: 'algo' } }, AHORA],
       [{ cfg: { activo: false } }, AHORA],
@@ -341,31 +344,31 @@ describe('Captación: la tanda', () => {
     const lleno = (cuando: string) => Array.from({ length: 40 }, () => new Date(cuando));
 
     it('con 40 enviados no sale ninguno más y espera las respuestas', async () => {
-      const { svc, prisma, whatsapp } = armar({ lote: lleno('2026-12-21T20:00:00.000Z') });
+      const { svc, prisma, whatsapp } = armar({ lote: lleno('2027-01-11T20:00:00.000Z') });
       expect(await svc.enviarTanda(AHORA)).toEqual({ enviados: 0, motivo: 'lote-esperando-respuestas' });
       expect(whatsapp.enviarPlantilla).not.toHaveBeenCalled();
       expect(prisma.marketingWhatsappBot.update).not.toHaveBeenCalled();
     });
 
-    it('a las 48 h frena y manda el resultado de cada mensaje', async () => {
+    it('a las 24 h frena y manda el resultado de cada mensaje', async () => {
       const { svc, prisma, whatsapp, mail } = armar({
-        lote: lleno('2026-12-26T20:00:00.000Z'),
+        lote: lleno('2027-01-18T12:55:00.000Z'),
         plantillas: [{ plantilla: 'orbita_captacion_k', waId: '5493757400001', estado: 'read' }, { plantilla: 'orbita_captacion_l', waId: '5493757400002', estado: 'failed' }],
       });
-      expect(await svc.enviarTanda(new Date('2026-12-29T13:00:00.000Z'))).toEqual({ enviados: 0, motivo: 'lote-terminado' });
+      expect(await svc.enviarTanda(new Date('2027-01-19T13:00:00.000Z'))).toEqual({ enviados: 0, motivo: 'lote-terminado' });
       expect(prisma.marketingWhatsappBot.update.mock.calls[0][0].data.captacionPausa).toMatch(/^Terminó el lote: 2 enviados, 1 leídos, 0 respondieron/);
       expect(mail.sendCustomEmail.mock.calls[0][2]).toContain('orbita_captacion_k: 1 enviados, 0 no llegaron, 1 leídos');
       expect(whatsapp.enviarPlantilla).not.toHaveBeenCalled();
     });
 
     it('lo enviado antes de volver a prenderla no cuenta para el lote nuevo', async () => {
-      const { svc } = armar({ cfg: { captacionDesde: new Date('2026-12-28T12:00:00.000Z') }, lote: lleno('2026-12-22T13:00:00.000Z') });
-      expect(await svc.enviarTanda(new Date('2026-12-29T13:00:00.000Z'))).toEqual({ enviados: 1 });
+      const { svc } = armar({ cfg: { captacionDesde: new Date('2027-01-18T12:00:00.000Z') }, lote: lleno('2027-01-12T13:00:00.000Z') });
+      expect(await svc.enviarTanda(new Date('2027-01-19T13:00:00.000Z'))).toEqual({ enviados: 1 });
     });
   });
 
   describe('el segundo mensaje', () => {
-    const contactada = { ...lead({ id: 'l2', negocio: 'Tienda Dos' }), waId: '5493757400002', envioAt: new Date('2026-12-16T13:00:00.000Z'), recordatorioAt: null };
+    const contactada = { ...lead({ id: 'l2', negocio: 'Tienda Dos' }), waId: '5493757400002', envioAt: new Date('2027-01-06T13:00:00.000Z'), recordatorioAt: null };
 
     it('sale cuando no quedan tiendas nuevas, y queda anotado', async () => {
       const { svc, prisma, whatsapp } = armar({ leads: [], segundos: [contactada] });
@@ -374,12 +377,26 @@ describe('Captación: la tanda', () => {
       expect(prisma.marketingLead.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { recordatorioAt: AHORA } }));
     });
 
+    it('se intercala con las nuevas: de cada 7, 3 son segundos, y si faltan de unos van los otros', async () => {
+      const lote = { primeros: 0, segundos: 0 };
+      const orden = Array.from({ length: 280 }, () => { const s = tocaSegundo(lote); lote[s ? 'segundos' : 'primeros'] += 1; return s ? 'S' : 'N'; }).join('');
+      expect(orden.slice(0, 7)).toBe('NNSNSNS');
+      expect(lote).toEqual({ primeros: 160, segundos: 120 });
+
+      const conDos = armar({ segundos: [contactada], lote: [AHORA, AHORA] });
+      await conDos.svc.enviarTanda(AHORA);
+      expect(conDos.whatsapp.enviarPlantilla).toHaveBeenCalledWith('emp', '5493757400002', 'orbita_captacion_s', expect.anything());
+      const sinSegundos = armar({ lote: [AHORA, AHORA] });
+      await sinSegundos.svc.enviarTanda(AHORA);
+      expect(sinSegundos.whatsapp.enviarPlantilla).toHaveBeenCalledWith('emp', '5493757400001', expect.stringMatching(/_[k-p]$/), expect.anything());
+    });
+
     it('pide 5 días desde lo último, sin respuesta ni baja, y el recordatorio viejo no lo impide', async () => {
       const { svc, prisma } = armar({ leads: [], segundos: [] });
       await svc.enviarTanda(AHORA);
       const where = prisma.marketingLead.findMany.mock.calls.map(([q]) => q.where as Record<string, unknown>).find((w) => w.estado === 'CONTACTADO');
-      const hasta = new Date('2026-12-17T13:00:00.000Z');
-      expect(where).toMatchObject({ envioAt: { lte: hasta }, respondioAt: null, bajaAt: null, envioError: null, OR: [{ recordatorioAt: null }, { recordatorioAt: { lt: hasta } }] });
+      const hasta = new Date('2027-01-07T13:00:00.000Z');
+      expect(where).toMatchObject({ envioAt: { lte: hasta }, respondioAt: null, bajaAt: null, envioError: null, OR: [{ recordatorioAt: null }, { recordatorioAt: { lt: new Date('2027-01-07T03:00:00.000Z') } }] });
     });
 
     it('no le escribe a quien ya es cliente', async () => {

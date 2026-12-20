@@ -12,7 +12,7 @@ import { LeadsService } from '../leads/leads.service';
 import {
   NOMBRE_RECORDATORIO, PIE, SEGUNDOS, VARIANTES, VARIANTES_ANTERIORES, ejemploDe, elegirVariante, esBaja, esRespuestaAutomatica, mensajeDeVariante, plantillaDeVariante, type Variante,
 } from './mensajes';
-import { DIAS_PARA_EL_SEGUNDO, ESPERA_DEL_LOTE_MS, INICIO, INICIO_AT, LOTE, esFechaSinEnvios, puntajeDelLead, tipoDeTienda } from './algoritmo';
+import { DIAS_PARA_EL_SEGUNDO, ESPERA_DEL_LOTE_MS, INICIO, INICIO_AT, LOTE, esFechaSinEnvios, puntajeDelLead, tipoDeTienda, tocaSegundo } from './algoritmo';
 
 // Captación de tiendas por WhatsApp (docs/marketing/CAPTACION-WHATSAPP.md). Desde el número de la empresa, a las tiendas
 // de la lista de leads que DIERON PERMISO, las de mejor puntaje primero: N por tanda, un solo segundo mensaje a los 5 días, y
@@ -143,7 +143,7 @@ export class CaptacionService {
 
   /**
    * A quién le toca el segundo mensaje: se le escribió, le llegó, no contestó ni pidió la baja, y pasaron los días. Va una
-   * sola vez. El recordatorio de antes del 21/12 no cuenta como segundo mensaje, pero sí para la espera.
+   * sola vez. El recordatorio de antes de INICIO no cuenta como segundo mensaje, pero sí para la espera.
    */
   private async paraElSegundo(businessId: string, cfg: MarketingWhatsappBot, ahora: Date): Promise<Candidato[]> {
     const hasta = new Date(ahora.getTime() - DIAS_PARA_EL_SEGUNDO * 24 * HORA_MS);
@@ -164,8 +164,8 @@ export class CaptacionService {
   // ── El disparo de cada 5 minutos ──────────────────────────────────────────
 
   /**
-   * Manda a lo sumo UN mensaje por corrida (salen espaciados, que es mejor para el número): primero las tiendas nuevas
-   * y, cuando no quedan, los segundos mensajes, hasta el cupo de la tanda. De lunes a sábado, a las 9 y a las 17. Las plantillas se piden a Meta
+   * Manda a lo sumo UN mensaje por corrida (salen espaciados, que es mejor para el número): tiendas nuevas y segundos
+   * mensajes intercalados (ver tocaSegundo), hasta el cupo de la tanda. Si faltan de unos, van los otros. De lunes a sábado, a las 9 y a las 17. Las plantillas se piden a Meta
    * recién cuando alguien la prende.
    */
   async enviarTanda(ahora = new Date()): Promise<{ enviados: number; motivo?: string }> {
@@ -206,12 +206,13 @@ export class CaptacionService {
 
     // "Buen día" no sale a la tarde.
     const deEstaHora = (v: Variante) => tanda.manana || !v.soloManana;
-    // Primero las tiendas nuevas; cuando no quedan, el segundo mensaje a las que no contestaron. Las variantes se turnan.
-    const nueva = (await this.candidatos(businessId, cfg)).find((l) => l.permisoAt);
-    const primero = elegirVariante(primeros.aprobadas.filter(deEstaHora), lote.enviados);
-    if (nueva && primero) return this.enviarPrimero(businessId, cfg, nueva, primero, ahora);
-    const segundo = elegirVariante(segundos.aprobadas.filter(deEstaHora), lote.enviados);
+    // Las variantes se turnan, cada grupo con su cuenta: si fuera la del lote, al intercalar saldría siempre la misma.
+    const primero = elegirVariante(primeros.aprobadas.filter(deEstaHora), lote.primeros);
+    const segundo = elegirVariante(segundos.aprobadas.filter(deEstaHora), lote.segundos);
     const pendiente = segundo ? (await this.paraElSegundo(businessId, cfg, ahora))[0] : undefined;
+    if (segundo && pendiente && tocaSegundo(lote)) return this.enviarSegundo(businessId, cfg, pendiente, segundo, ahora);
+    const nueva = primero ? (await this.candidatos(businessId, cfg)).find((l) => l.permisoAt) : undefined;
+    if (primero && nueva) return this.enviarPrimero(businessId, cfg, nueva, primero, ahora);
     if (segundo && pendiente) return this.enviarSegundo(businessId, cfg, pendiente, segundo, ahora);
     return { enviados: 0, motivo: 'sin-pendientes' };
   }
@@ -234,14 +235,17 @@ export class CaptacionService {
   // ── El lote ───────────────────────────────────────────────────────────────
 
   /** Lo enviado desde que se prendió (o se volvió a prender): primeros y segundos mensajes. */
-  private async lote(cfg: MarketingWhatsappBot): Promise<{ desde: Date; enviados: number; ultimo: Date | null }> {
+  private async lote(cfg: MarketingWhatsappBot): Promise<{ desde: Date; enviados: number; primeros: number; segundos: number; ultimo: Date | null }> {
     const desde = cfg.captacionDesde && cfg.captacionDesde > INICIO_AT ? cfg.captacionDesde : INICIO_AT;
     const leads = await this.prisma.marketingLead.findMany({
       where: { OR: [{ envioAt: { gte: desde } }, { recordatorioAt: { gte: desde } }] },
       select: { envioAt: true, recordatorioAt: true },
     });
-    const fechas = leads.flatMap((l) => [l.envioAt, l.recordatorioAt]).filter((f): f is Date => !!f && f >= desde);
-    return { desde, enviados: fechas.length, ultimo: fechas.length ? new Date(Math.max(...fechas.map((f) => f.getTime()))) : null };
+    const delLote = (f: Date | null): f is Date => !!f && f >= desde;
+    const primeros = leads.map((l) => l.envioAt).filter(delLote);
+    const segundos = leads.map((l) => l.recordatorioAt).filter(delLote);
+    const fechas = [...primeros, ...segundos];
+    return { desde, enviados: fechas.length, primeros: primeros.length, segundos: segundos.length, ultimo: fechas.length ? new Date(Math.max(...fechas.map((f) => f.getTime()))) : null };
   }
 
   /** Terminó el lote y pasó la espera: frena y manda el resultado de cada mensaje. Para mandar otro hay que prenderla. */

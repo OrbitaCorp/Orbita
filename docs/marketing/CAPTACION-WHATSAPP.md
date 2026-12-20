@@ -112,7 +112,7 @@ empresa, donde el bot de ventas ya contesta). Las columnas `instagram_envio_at` 
 `marketing_leads` quedaron sin uso: borrarlas en una migración aparte, ya sin código que las lea. Esas tiendas tienen
 permiso cargado (`20261215130000_captacion_permiso_instagram`), por si más adelante se les consigue el celular.
 
-## A quién primero, qué mensaje y cuántos (desde el 21/12/2026)
+## A quién primero, qué mensaje y cuántos (desde el 7/1/2027)
 
 Está en `apps/api/src/marketing/captacion/algoritmo.ts`. Las ideas salen de
 [Prospex](https://github.com/asiifdev/business-leads-ai-automation) (solo las ideas, el código es AGPL).
@@ -135,14 +135,14 @@ es agregar una fila; Meta no la revisa de nuevo. Se turna con las generales (K a
 las respuestas por mensaje y por tipo de tienda. «Ver demo» abre la tienda de ejemplo más parecida. Turnos, gimnasios y
 alquileres necesitan su propia plantilla, porque ofrecen otra cosa.
 
-**Lotes de 40:** después de 40 mensajes para. A las 48 h del último manda por correo cuántos se leyeron y cuántos contestaron
+**Lotes de 40:** después de 40 mensajes para. A las 24 h del último manda por correo cuántos se leyeron y cuántos contestaron
 de cada texto, y queda frenada hasta que alguien la prenda.
 
 **Segundo mensaje:** uno solo, a los 5 días, a quien no contestó, y con algo nuevo (reemplaza al recordatorio «Capaz se
-perdió el mensaje»). Va cuando no quedan tiendas nuevas. Es `orbita_captacion_s` (`SEGUNDOS` en `mensajes.ts`) y también se adapta; sin ninguno aprobado
+perdió el mensaje»). Se intercala con las tiendas nuevas: de cada 7 mensajes, 3 son segundos (`tocaSegundo`). Es `orbita_captacion_s` (`SEGUNDOS` en `mensajes.ts`) y también se adapta; sin ninguno aprobado
 no se le vuelve a escribir a nadie.
 
-**No sale nada** hasta que Meta termina de revisar las plantillas del 19/12, ni el 24, 25 y 31 de diciembre ni el 1 de enero.
+**No sale nada** antes del jueves 7/1/2027 (`INICIO`, pasadas las fiestas), ni el 24, 25 y 31 de diciembre ni el 1 de enero.
 
 ## Frenos
 

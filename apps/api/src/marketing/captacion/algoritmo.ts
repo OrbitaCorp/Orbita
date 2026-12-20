@@ -2,16 +2,21 @@
 // salen de Prospex (github.com/asiifdev/business-leads-ai-automation): puntaje con los datos de Google Maps, un mensaje según
 // el negocio, un segundo mensaje que traiga algo nuevo y lotes chicos. Son solo las ideas: no hay código de ahí (es AGPL).
 
-/** Desde cuándo rige: el lunes 21/12. Lo enviado antes no cuenta para el primer lote. */
-export const INICIO = '2026-12-21';
+/** Desde cuándo sale: el jueves 7/1, pasados las fiestas y Reyes (pedido de Mateo, 20/12). Lo enviado antes no cuenta para el primer lote. */
+export const INICIO = '2027-01-07';
 export const INICIO_AT = new Date(`${INICIO}T00:00:00.000-03:00`);
 
 /** Cuántos mensajes salen (primeros y segundos) antes de frenar para ver qué pasó. */
 export const LOTE = 40;
 /** Cuánto se esperan las respuestas del último mensaje del lote antes de cerrarlo. */
-export const ESPERA_DEL_LOTE_MS = 48 * 3_600_000;
+export const ESPERA_DEL_LOTE_MS = 24 * 3_600_000;
 /** Cuántos días después del último mensaje va el segundo. */
 export const DIAS_PARA_EL_SEGUNDO = 5;
+/**
+ * ¿El próximo es un segundo mensaje? De cada 7, 4 son tiendas nuevas y 3 son segundos, intercalados. Con una lista larga de
+ * nuevas, si los segundos esperaran a que se terminen, llegarían meses después.
+ */
+export const tocaSegundo = (lote: { primeros: number; segundos: number }) => lote.segundos * 4 < (lote.primeros - 1) * 3;
 
 /** En estas fechas no sale nada (mes-día): nadie mira una propuesta en Nochebuena. */
 const SIN_ENVIOS = ['12-24', '12-25', '12-31', '01-01'];
