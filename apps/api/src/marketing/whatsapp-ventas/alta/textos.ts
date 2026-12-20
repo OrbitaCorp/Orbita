@@ -240,6 +240,12 @@ export const COMO_CARGO_POR_WHATSAPP = [
 export const yaTenesTienda = (nombre: string, url: string) =>
   `Con este número ya creaste ${nombre}: ${url}. Si necesitás entrar a tu panel, escribime "link del panel".`;
 
+/** Ya tiene una tienda hecha con este número y ahora quiere la página de turismo: por número se crea un solo espacio, lo sigue el equipo. */
+export const TURISMO_CON_TIENDA = [
+  'Sí, para turismo y traslados también armamos tu página: tus destinos con fotos, la tarifa o "a consultar", y un botón para que te consulten por WhatsApp.',
+  'Con este número ya creaste un espacio y desde esta charla puedo armar uno solo, así que le pasé tu pedido al equipo para que te lo arme. Te escriben por acá.',
+];
+
 export const RECORDATORIO = 'Hola, ¿seguimos con tu tienda? Quedó a mitad de camino. Si preferís dejarlo, escribí "cancelar".';
 
 export const CANCELADA = 'Listo, lo dejamos acá. Cuando quieras retomarlo, escribí "crear mi tienda".';

@@ -85,11 +85,16 @@ const PALABRAS_OTROS_RUBROS: Record<OtroRubro, string[]> = {
 // Si habla de vender productos, es una tienda aunque nombre el rubro ("vendo productos de peluquería", "ropa para el gym").
 const VENDE_PRODUCTOS = ['vendo', 'vender', 'venta de', 'venden', 'producto', 'articulo', 'insumo', 'accesorio', 'ropa', 'indumentaria'];
 
+export const vendeProductos = (texto: string | null | undefined): boolean => !!texto && VENDE_PRODUCTOS.some((p) => palabrasDe(texto).includes(` ${p}`));
+
+/** La marca que pone la IA del bot de ventas cuando la persona trabaja en turismo o traslados (ver promptDeVentas). */
+export const esMarcaDeTurismo = (respuesta: string | null | undefined): boolean => /\[\s*TURISMO\s*\]/i.test(respuesta ?? '');
+
 /** ¿Pide un rubro que el alta por WhatsApp no crea (turnos, gimnasio, alquileres)? Sin IA: por palabras. Turismo no cuenta. */
 export function otroRubroMencionado(texto: string | null | undefined): OtroRubro | null {
   if (!texto || mencionaTurismo(texto)) return null;
+  if (vendeProductos(texto)) return null;
   const t = palabrasDe(texto);
-  if (VENDE_PRODUCTOS.some((p) => t.includes(` ${p}`))) return null;
   return CLAVES_OTROS.find((k) => PALABRAS_OTROS_RUBROS[k].some((p) => t.includes(` ${p}`))) ?? null;
 }
 

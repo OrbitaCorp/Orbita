@@ -26,8 +26,8 @@ import {
   DESPEDIDA_NO, DESPEDIDA_PENSARLO, DESPEDIDA_PENSARLO_SIN_IG, INSTAGRAM, aLaWeb, esExplicativa, quiereProbar, esBotonDeCaptacion, QUIERO_PROBAR, QUIERO_MI_TIENDA, VER_DEMO, VER_TIENDA_REAL, OFRECE_ARMARLA, bloquesDeLaDemo, bloquesDeTiendaReal, RESPUESTA_A_LA_BAJA, bloquesDeRespuesta, esElUltimoBloque, esOfertaDeTienda, esUnNo, loVaAPensar, preguntaElPrecio,
 } from '../captacion/mensajes';
 import { BOTON_NO_PAGAR, BOTON_PAGAR, esBotonDePago } from './alta/pago';
-import { SABE_DE_TURISMO, fechaCorta, otroRubro as textosDeOtroRubro } from './alta/textos';
-import { OTROS_RUBROS, elEquipoDiceTurismo, mencionaTurismo, otroRubroDeMarca, otroRubroMencionado, type OtroRubro } from './alta/rubros';
+import { SABE_DE_TURISMO, TURISMO_CON_TIENDA, fechaCorta, otroRubro as textosDeOtroRubro } from './alta/textos';
+import { OTROS_RUBROS, elEquipoDiceTurismo, esMarcaDeTurismo, mencionaTurismo, otroRubroDeMarca, otroRubroMencionado, vendeProductos, type OtroRubro } from './alta/rubros';
 import { LIMITE_MS, PEDIDO_A_LA_IA, cerroLaCharla, esHoraDeRetomar, leerDeLaIa, pendienteDe, textoParaRetomar, tocaRetomar } from './seguimiento';
 import {
   NOMBRE_AVISO_TIENDA_POR_WHATSAPP, NOMBRE_PRUEBA_VENCIDA, mensajeAvisoTiendaPorWhatsapp, mensajePruebaVencida, numeroWhatsApp,
@@ -64,6 +64,7 @@ const DIA_MS = 86_400_000;
 export const JOB_RETOMAR = 'whatsapp-retomar-charla';
 const RETOMAR_POR_CORRIDA = 5;
 export const MOTIVO_PAUSA_MANUAL = 'Pausada manualmente desde el panel.';
+export const MOTIVO_TURISMO_CON_TIENDA = 'Ya tiene un espacio con este número y quiere una página de turismo: armársela.';
 export const MOTIVO_OTRO_RUBRO = 'Pidió un rubro que todavía no se crea por WhatsApp; el pedido pasó al equipo.';
 
 export type BotEstadoCharla = 'DEFAULT' | 'ON' | 'OFF' | 'PAUSADO' | 'DERIVADO';
@@ -859,8 +860,8 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     // Turismo / Traslados (MVP): quien trabaja en eso no arma una tienda sino la página de su rubro. La primera vez que
     // se sabe (lo nombra, o su número vino marcado desde el super panel) Orbi le presenta eso y arranca el alta de
     // turismo; después, la charla sigue en ese contexto: el menú de tiendas no va y la IA habla de su página.
-    const turismo = alta && canal ? await this.turismoDelChat(m, cfg, alta) : { es: false, presentar: false, armar: false };
-    if (turismo.presentar && alta && canal) return alta.empezar(m, canal, { turismo: true });
+    const turismo = alta && canal ? await this.turismoDelChat(m, cfg, alta) : { es: false, presentar: false, armar: false, conTienda: false };
+    if (turismo.presentar && alta && canal) return this.presentarTurismo(m, cfg, alta, canal, turismo.conTienda);
     // Pide un rubro que el alta no crea (turnos, gimnasio, alquileres): no se le ofrece crear una tienda de productos que
     // no tiene nada que ver; se le dice qué hay hoy y el pedido pasa al equipo (pedido de Mateo, 18/12/2026).
     const otro = alta && canal && !turismo.es && m.esTexto && !m.opcionId ? otroRubroMencionado(m.texto) : null;
@@ -882,7 +883,11 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
 
     if (cfg.usarIa && (await this.quedaIa(m.businessId, m.conversationId))) {
       await this.mostrarEscribiendo(m);
-      const respuesta = await this.preguntarIa(m, alta ? { dias: alta.diasDePrueba } : undefined, turismo.es);
+      const respuestaDeIa = await this.preguntarIa(m, alta ? { dias: alta.diasDePrueba, marcaTurismo: !turismo.es } : undefined, turismo.es);
+      // Lo contó con otras palabras ("tengo una combi y llevo gente"). Si en realidad vende productos, sigue como tienda.
+      const marcada = esMarcaDeTurismo(respuestaDeIa);
+      if (marcada && alta && canal && !turismo.es && !vendeProductos(m.texto)) return this.presentarTurismo(m, cfg, alta, canal, turismo.conTienda);
+      const respuesta = marcada ? null : respuestaDeIa;
       const otroDeIa = alta && respuesta && !turismo.es ? otroRubroDeMarca(respuesta) : null;
       if (otroDeIa) return this.pedidoDeOtroRubro(m, cfg, otroDeIa);
       const derivacion = respuesta ? derivacionDe(respuesta) : null;
@@ -895,20 +900,27 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     return this.enviarBloques(m, [BIENVENIDA], menu, { titulos });
   }
 
+  /** La página de turismo: arranca el alta o, si con este número ya hay un espacio hecho (se crea uno solo por número), el pedido pasa al equipo. */
+  private presentarTurismo(m: MensajeEntrante, cfg: MarketingWhatsappBot, alta: AltaWhatsappService, canal: CanalDeAlta, conTienda: boolean): Promise<void> {
+    return conTienda ? this.derivar(m, cfg, MOTIVO_TURISMO_CON_TIENDA, TURISMO_CON_TIENDA) : alta.empezar(m, canal, { turismo: true });
+  }
+
   /**
    * ¿Esta charla es con alguien de turismo? `es`: sí, la charla va en ese contexto. `presentar`: es la primera vez que se
    * sabe, así que toca presentarle la página de turismo. `armar`: todavía no la creó, así que un saludo vuelve al alta. Lo es si ya quedó así en un alta anterior, si en este mensaje
    * nombra turismo o traslados, si el equipo se lo dijo en la charla, o si su número está en la lista del super panel. Quien dijo que no lo es (o ya creó una
-   * tienda con este número) no vuelve a entrar por una palabra suelta.
+   * tienda con este número: `conTienda`) vuelve a entrar solo si lo dice ahora y no está hablando de vender productos ("souvenirs para el
+   * turismo"). Antes no entraba nunca y la IA le daba vueltas con que Órbita es para tiendas con stock (19/12/2026).
    */
-  private async turismoDelChat(m: MensajeEntrante, cfg: MarketingWhatsappBot, alta: AltaWhatsappService): Promise<{ es: boolean; presentar: boolean; armar: boolean }> {
-    const no = { es: false, presentar: false, armar: false };
+  private async turismoDelChat(m: MensajeEntrante, cfg: MarketingWhatsappBot, alta: AltaWhatsappService): Promise<{ es: boolean; presentar: boolean; armar: boolean; conTienda: boolean }> {
+    const no = { es: false, presentar: false, armar: false, conTienda: false };
     try {
       const previo = await alta.turismoDe(m);
-      if (previo.es) return { es: true, presentar: false, armar: !previo.creada };
-      if (previo.descartado) return no;
+      if (previo.es) return { ...no, es: true, armar: !previo.creada };
       const loNombra = m.esTexto && !m.opcionId && mencionaTurismo(m.texto);
-      return loNombra || (await this.elEquipoSabeQueEsTurismo(m, cfg)) ? { es: true, presentar: true, armar: true } : no;
+      const si = { es: true, presentar: true, armar: true, conTienda: previo.creada };
+      if (previo.descartado) return loNombra && !vendeProductos(m.texto) ? si : { ...no, conTienda: previo.creada };
+      return loNombra || (await this.elEquipoSabeQueEsTurismo(m, cfg)) ? si : no;
     } catch (e) {
       // Ante la duda, la charla sigue como siempre: no saber el rubro no puede dejar a alguien sin respuesta.
       this.logger.warn(`No se pudo ver si ${m.conversationId} es de turismo: ${describeError(e)}`);
@@ -1380,7 +1392,7 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
    * La respuesta de la IA (o la marca para pasarlo al equipo: ver derivacionDe), o null si falló o no dijo nada.
    * `indicacion`: va al final de la charla en lugar de su último mensaje, que ya está contestado (retomar).
    */
-  private async preguntarIa(m: MensajeEntrante, altaPorChat?: { dias: number }, turismo = false, indicacion?: string): Promise<string | null> {
+  private async preguntarIa(m: MensajeEntrante, altaPorChat?: { dias: number; marcaTurismo?: boolean }, turismo = false, indicacion?: string): Promise<string | null> {
     const previos = await this.prisma.message.findMany({
       where: { conversationId: m.conversationId, conversation: { businessId: m.businessId }, channel: 'WHATSAPP' },
       orderBy: { createdAt: 'desc' },

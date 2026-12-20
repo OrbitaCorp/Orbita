@@ -794,6 +794,43 @@ describe('Orbi en el WhatsApp de la empresa: turismo y traslados', () => {
     expect(t.llm.streamChat).toHaveBeenCalledTimes(1);
   });
 
+  it('si lo dice ahora, entra aunque antes haya dicho que vendía productos: "Turismo es", "Traslados"', async () => {
+    for (const texto of ['Turismo es', 'Traslados', 'tengo una agencia de viajes']) {
+      const t = conAlta({ previo: { es: false, descartado: true, creada: false } });
+      await t.svc.atender([mensaje({ texto })]);
+      expect(conTurismo(t.alta.empezar.mock.calls[0])).toBe(true);
+      expect(t.llm.streamChat).not.toHaveBeenCalled();
+    }
+  });
+
+  it('con un espacio ya hecho con ese número, le dice que sí se puede y lo pasa al equipo', async () => {
+    const t = conAlta({ previo: { es: false, descartado: true, creada: true } });
+    await t.svc.atender([mensaje({ texto: 'Traslados' })]);
+    expect(t.alta.empezar).not.toHaveBeenCalled();
+    expect(t.whatsapp.enviarTexto.mock.calls.map((c) => c[3]).join(' ')).toContain('para turismo y traslados también armamos tu página');
+    expect(estadoNuevo(t.prisma)).toBe('DERIVADO');
+  });
+
+  it('si lo cuenta con otras palabras, lo marca la IA y arranca la página; la marca nunca llega al chat', async () => {
+    const t = conAlta({ textos: ['[TURISMO]'] });
+    await t.svc.atender([mensaje({ texto: 'tengo una combi y llevo gente a las cataratas' })]);
+    expect(conTurismo(t.alta.empezar.mock.calls[0])).toBe(true);
+    const sistema = (t.llm.streamChat.mock.calls[0] as unknown as [{ messages: { content: string }[] }])[0].messages[0].content;
+    expect(sistema).toContain('[TURISMO]');
+
+    const vende = conAlta({ textos: ['[TURISMO]'] });
+    await vende.svc.atender([mensaje({ texto: 'vendo valijas para viajar' })]);
+    expect(vende.alta.empezar).not.toHaveBeenCalled();
+    expect(JSON.stringify([vende.whatsapp.enviarTexto.mock.calls, vende.whatsapp.enviarInteractivo.mock.calls])).not.toContain('[TURISMO]');
+  });
+
+  it('"Hola! Quiero crear mi espacio" arranca el alta, sin pedirle que escriba otra cosa', async () => {
+    const t = conAlta();
+    await t.svc.atender([mensaje({ texto: 'Hola! Quiero crear mi espacio' })]);
+    expect(t.alta.empezar).toHaveBeenCalledTimes(1);
+    expect(t.llm.streamChat).not.toHaveBeenCalled();
+  });
+
   it('con el alta por chat apagada no cambia nada, y si no se puede consultar el alta la charla sigue como siempre', async () => {
     const apagada = conAlta({ cfg: { altaActiva: false } });
     await apagada.svc.atender([mensaje({ texto: 'hago traslados' })]);

@@ -31,7 +31,7 @@ function coincide(f: Fila, where: Record<string, unknown>): boolean {
   });
 }
 
-function armar(o: { iaResponde?: string; iaDuda?: string; iaFalla?: boolean; emailUsado?: boolean; subdominioUsado?: boolean; creadasHoy?: number; tope?: string; crearFalla?: boolean } = {}) {
+function armar(o: { iaResponde?: string; iaDuda?: string; iaFalla?: boolean; emailUsado?: boolean; subdominioUsado?: boolean; creadasHoy?: number; tope?: string; crearFalla?: boolean; borradas?: string[] } = {}) {
   const filas: Fila[] = [];
   let n = 0;
   const altaWhatsapp = {
@@ -60,6 +60,7 @@ function armar(o: { iaResponde?: string; iaDuda?: string; iaFalla?: boolean; ema
   };
   const prisma = {
     altaWhatsapp,
+    business: { findMany: jest.fn(async ({ where }: { where: { id: { in: string[] } } }) => (o.borradas ?? []).filter((id) => where.id.in.includes(id)).map((id) => ({ id }))) },
     customer: { findFirst: jest.fn().mockResolvedValue({ firstName: 'Lucía' }) },
     member: { findFirst: jest.fn().mockResolvedValue({ id: 'miembro-1' }) },
   };
@@ -649,6 +650,18 @@ describe('Alta por WhatsApp: turismo y traslados', () => {
     await b.escribe('Sí, ese', BOTON.LINK_SI);
     await b.escribe('No, vendo productos', BOTON.RUBRO_NO_TURISMO);
     expect(await b.svc.turismoDe(b.msg('hola'))).toEqual({ es: false, descartado: true, creada: false });
+  });
+
+  it('una tienda que se borró no traba el número: no queda descartado y puede empezar de nuevo', async () => {
+    const creada = { estado: 'CREADA' as const, tiendaId: 'tienda-vieja', creadaAt: new Date(), datos: { nombre: 'Ropa Lucía', subdominio: 'ropalucia' }, paso: 'lista' };
+    for (const [borradas, queda] of [[['tienda-vieja'], false], [[], true]] as const) {
+      const a = armar({ borradas: [...borradas] });
+      a.filas.push({ ...creada, id: 'vieja', businessId: EMPRESA, waId: NUMERO, conversationId: 'conv-1', terminosAceptadosAt: null, terminosVersion: null, createdAt: new Date(), updatedAt: new Date() } as never);
+      expect(await a.svc.turismoDe(a.msg('Traslados'))).toEqual({ es: false, descartado: queda, creada: queda });
+      await a.empieza();
+      if (queda) expect(a.ultimo()).toContain('ya creaste Ropa Lucía');
+      else expect(a.ultimo()).toContain('¿Arrancamos?');
+    }
   });
 
   it('"cancelar", "tengo dudas" y el recordatorio hablan de la página', async () => {

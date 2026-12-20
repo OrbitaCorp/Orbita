@@ -309,9 +309,10 @@ export const PRESTACIONES_DE_LA_WEB: string[] = [
 
 /**
  * `altaPorChat`: en el WhatsApp de la empresa, con "Crear tiendas por WhatsApp" prendido, la tienda se crea en la misma
- * charla (prueba gratis de `dias` días): el bot no manda a la página del alta.
+ * charla (prueba gratis de `dias` días): el bot no manda a la página del alta. `marcaTurismo`: que conteste [TURISMO] si
+ * la persona trabaja en eso, para que arranque el alta de su página (ver esMarcaDeTurismo).
  */
-export function promptDeVentas(e: Enlaces, p: Precios, canal: 'Instagram' | 'WhatsApp' = 'Instagram', altaPorChat?: { dias: number }): string {
+export function promptDeVentas(e: Enlaces, p: Precios, canal: 'Instagram' | 'WhatsApp' = 'Instagram', altaPorChat?: { dias: number; marcaTurismo?: boolean }): string {
   const c = p.campania;
   const precios = c
     ? `Base: ${pesos(c.base)} por mes y Base + Avanzado: ${pesos(c.avanzado)} por mes, como precio promocional por ${c.meses} meses; después ${pesos(p.base)} y ${pesos(p.avanzado)}.`
@@ -329,6 +330,10 @@ export function promptDeVentas(e: Enlaces, p: Precios, canal: 'Instagram' | 'Wha
         // Por esta charla solo se crean tiendas de productos (y, por otro camino, páginas de turismo): quien quiere otro tipo
         // de negocio recibe un aviso y su pedido pasa al equipo (ver otroRubroDeMarca en whatsapp-ventas/alta/rubros.ts).
         '- Si la persona no quiere vender productos sino armar otro tipo de negocio (turnos o citas como peluquería, barbería, estética o consultorio; un gimnasio o clases; alquileres, estadías, cabañas o canchas), respondé exactamente [OTRO_RUBRO:turnos], [OTRO_RUBRO:gimnasio] o [OTRO_RUBRO:alquileres], según corresponda, y nada más. Si trabaja en turismo, traslados o excursiones, no uses esta marca.',
+        '- Órbita también arma páginas para turismo: agencias, traslados, transfers, remises, excursiones, paseos y guías, con sus destinos, fotos, tarifa o "a consultar" y consultas por WhatsApp. NUNCA le digas a alguien de ese rubro que Órbita es solo para productos con stock, que su caso no es el típico, ni le preguntes si vende productos.',
+        ...(altaPorChat.marcaTurismo
+          ? ['- Si la persona trabaja en turismo o lleva pasajeros (aunque lo diga con otras palabras, como "hago viajes a las cataratas" o "tengo una combi", o lo haya contado antes en la charla), respondé exactamente [TURISMO] y nada más. Si vende productos para viajeros (valijas, souvenirs), es una tienda: no uses esta marca.']
+          : []),
       ]
       : []),
     '- Si en su mensaje saluda o se presenta, devolvele el saludo en una frase corta antes de contestar.',

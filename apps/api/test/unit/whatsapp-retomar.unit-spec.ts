@@ -78,7 +78,7 @@ function armar(o: Opciones) {
   const mensajes = o.mensajes.map((x, i) => ({ id: `m${i}`, viaOrbi: false, ...x, createdAt: hace(x.h) }));
   const corridas = new Set<string>();
   const prisma = {
-    business: { findFirst: jest.fn().mockResolvedValue({ id: NEGOCIO }) },
+    business: { findMany: jest.fn().mockResolvedValue([]), findFirst: jest.fn().mockResolvedValue({ id: NEGOCIO }) },
     marketingWhatsappBot: {
       findUnique: jest.fn().mockResolvedValue({ businessId: NEGOCIO, activo: true, usarIa: true, altaActiva: true, correosAviso: [], sociosActivo: true, socios: [], numero: NUMERO, ...o.cfg }),
     },
@@ -111,6 +111,7 @@ function armar(o: Opciones) {
     },
     altaWhatsapp: {
       findFirst: jest.fn(async ({ where }: { where: { estado?: string } }) => (alta && (!where.estado || where.estado === alta.estado) ? { ...alta, datos: { ...alta.datos } } : null)),
+      findMany: jest.fn(async ({ where }: { where: { estado?: string } }) => (alta && (!where.estado || where.estado === alta.estado) ? [{ ...alta, datos: { ...alta.datos } }] : [])),
       updateMany: jest.fn(async ({ data }: { data: Record<string, unknown> }) => {
         Object.assign(alta!, data);
         return { count: 1 };

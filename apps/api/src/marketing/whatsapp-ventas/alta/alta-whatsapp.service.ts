@@ -109,7 +109,7 @@ const AVISAR_VENCIDA_HASTA_MS = 3 * DIA_MS;
 const MAX_INTENTOS_DE_AVISO = 3;
 
 const PALABRAS_CANCELAR = ['cancelar', 'cancela', 'salir', 'no quiero', 'chau', 'dejalo', 'basta'];
-const PEDIDOS_DE_ALTA = ['crear mi tienda', 'crear una tienda', 'crear tienda', 'abrir mi tienda', 'armar mi tienda', 'quiero mi tienda', 'quiero una tienda', 'crear mi cuenta', 'crear cuenta', 'registrarme', 'darme de alta', 'quiero crearla', 'quiero armarla', 'armemos la tienda', 'crear mi pagina', 'crear una pagina', 'crear pagina', 'armar mi pagina', 'quiero mi pagina', 'quiero una pagina', 'armemos la pagina'];
+const PEDIDOS_DE_ALTA = ['crear mi tienda', 'crear una tienda', 'crear tienda', 'abrir mi tienda', 'armar mi tienda', 'quiero mi tienda', 'quiero una tienda', 'crear mi cuenta', 'crear cuenta', 'registrarme', 'darme de alta', 'quiero crearla', 'quiero armarla', 'armemos la tienda', 'crear mi espacio', 'crear un espacio', 'crear espacio', 'abrir mi espacio', 'armar mi espacio', 'quiero mi espacio', 'crear mi negocio', 'crear mi pagina', 'crear una pagina', 'crear pagina', 'armar mi pagina', 'quiero mi pagina', 'quiero una pagina', 'armemos la pagina'];
 const PEDIDOS_DE_ACCESO = ['link del panel', 'entrar al panel', 'entrar a mi panel', 'contrasena', 'no puedo entrar', 'clave'];
 
 const esCancelar = (t: string) => PALABRAS_CANCELAR.includes(normalizar(t).replace(/[¿?¡!.]/g, '').trim());
@@ -243,10 +243,7 @@ export class AltaWhatsappService {
    * traslados: la presentación y las preguntas hablan de eso desde el primer mensaje.
    */
   async empezar(m: MensajeEntrante, canal: CanalDeAlta, o: { turismo?: boolean } = {}): Promise<void> {
-    const creada = await this.prisma.altaWhatsapp.findFirst({
-      where: { businessId: m.businessId, waId: m.waId, estado: 'CREADA' },
-      orderBy: { creadaAt: 'desc' },
-    });
+    const creada = await this.creadaQueSigue(m);
     if (creada) {
       const d = creada.datos as Datos;
       await canal.texto(m, T.yaTenesTienda(d.nombre ?? 'tu tienda', this.urlDeTienda(d.subdominio ?? '')));
@@ -629,10 +626,10 @@ export class AltaWhatsappService {
     // Frenos (docs § Etapa 1, punto 7), mirados de nuevo justo antes de crear.
     const desde = new Date(Date.now() - DIA_MS);
     const [yaCreada, hoy] = await Promise.all([
-      this.prisma.altaWhatsapp.count({ where: { businessId: m.businessId, waId: m.waId, estado: 'CREADA' } }),
+      this.creadaQueSigue(m),
       this.prisma.altaWhatsapp.count({ where: { businessId: m.businessId, estado: 'CREADA', creadaAt: { gte: desde } } }),
     ]);
-    if (yaCreada > 0) {
+    if (yaCreada) {
       await this.cerrar(alta, 'CANCELADA');
       return this.empezar(m, canal); // le recuerda la tienda que ya tiene
     }
@@ -719,11 +716,21 @@ export class AltaWhatsappService {
   }
 
   /** La tienda que se creó con ESTE número (tener el teléfono es la prueba de que es el dueño), o null. */
-  private tiendaDelNumero(m: MensajeEntrante) {
-    return this.prisma.altaWhatsapp.findFirst({
-      where: { businessId: m.businessId, waId: m.waId, estado: 'CREADA', tiendaId: { not: null } },
-      orderBy: { creadaAt: 'desc' },
-    });
+  private async tiendaDelNumero(m: MensajeEntrante): Promise<AltaWhatsapp | null> {
+    const creada = await this.creadaQueSigue(m);
+    return creada?.tiendaId ? creada : null;
+  }
+
+  /**
+   * La última alta creada con este número cuya tienda sigue existiendo. Una que se borró no cuenta: la persona no tiene nada y
+   * puede empezar de nuevo (antes quedaba trabada, y sin poder pasar a turismo: 19/12/2026).
+   */
+  private async creadaQueSigue(m: Pick<MensajeEntrante, 'businessId' | 'waId'>): Promise<AltaWhatsapp | null> {
+    const creadas = await this.prisma.altaWhatsapp.findMany({ where: { businessId: m.businessId, waId: m.waId, estado: 'CREADA' }, orderBy: { creadaAt: 'desc' } });
+    const ids = creadas.flatMap((a) => (a.tiendaId ? [a.tiendaId] : []));
+    if (ids.length === 0) return creadas[0] ?? null;
+    const borradas = await this.prisma.business.findMany({ where: { id: { in: ids }, deletedAt: { not: null } }, select: { id: true } });
+    return creadas.find((a) => !borradas.some((b) => b.id === a.tiendaId)) ?? null;
   }
 
   /**
@@ -855,7 +862,7 @@ export class AltaWhatsappService {
     });
     const d = ((ultima?.datos ?? {}) as Datos);
     const es = esDeTurismo(d);
-    const creada = ultima?.estado === 'CREADA';
+    const creada = ultima?.estado === 'CREADA' && !!(await this.creadaQueSigue(m));
     return { es, descartado: !es && (d.noEsTurismo === true || creada), creada };
   }
 
@@ -906,7 +913,7 @@ export class AltaWhatsappService {
    * recordó; `null`, no hay ninguna en curso.
    */
   async comoQuedo(m: Pick<MensajeEntrante, 'businessId' | 'waId'>): Promise<{ estado: 'a_medias' | 'sin_empezar' | 'no_molestar' | null; alta: AltaWhatsapp | null }> {
-    const creada = await this.prisma.altaWhatsapp.findFirst({ where: { businessId: m.businessId, waId: m.waId, estado: 'CREADA' } });
+    const creada = await this.creadaQueSigue(m);
     if (creada) return { estado: 'no_molestar', alta: null };
     const alta = await this.enCurso(m);
     if (!alta) return { estado: null, alta: null };

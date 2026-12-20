@@ -408,7 +408,12 @@ de ese rubro en la charla, sin pasar por el alta de tiendas.
   turismo del Orbi del dueño (diseños, Sobre nosotros, choferes, fotos de destinos).
 - Fuera del alta, la charla sigue en ese contexto: el menú ofrece «Crear mi página» y hablar con una persona (sin la
   demo de ropa), y la IA contesta sabiendo que arma una página de destinos (`SABE_DE_TURISMO` en `alta/textos.ts`).
-- A quien dijo que vende productos, o ya creó una tienda con ese número, no se le vuelve a ofrecer turismo.
+- A quien dijo que vende productos no se le vuelve a ofrecer turismo, salvo que lo diga él en el mensaje («turismo»,
+  «traslados») y no esté hablando de vender («souvenirs para el turismo»). Cambió el 20/12/2026: antes quedaba afuera
+  para siempre y la IA le daba vueltas con que Órbita es para tiendas con stock.
+- Si ya tiene un espacio hecho con ese número, se le dice que sí se puede y el pedido pasa al equipo (se crea uno solo por
+  número). Una tienda **borrada** no cuenta: puede empezar de nuevo.
+- Si lo cuenta con otras palabras («tengo una combi y llevo gente»), la IA contesta `[TURISMO]` y arranca el alta.
 
 **Qué no hace.** Orbi no le escribe primero a nadie: la lista solo cambia cómo contesta cuando esa persona escribe.
 Escribirle primero necesita una plantilla aprobada por Meta (como las de captación), que para turismo no existe.
