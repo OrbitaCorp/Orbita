@@ -318,6 +318,25 @@ describe('Captación: la tanda', () => {
     expect(mensajeDeVariante(NAVIDAD, { negocio: 'Tienda Uno', localidad: 'Posadas' }).texto).toContain('queremos que Tienda Uno arranque el año');
   });
 
+  it('sigue el plan de gastos: con 280 mensajes de diciembre y enero frena y avisa; en febrero, sin presupuesto cargado, también', async () => {
+    const lleno = armar();
+    lleno.prisma.marketingLead.count.mockImplementation(async ({ where }: { where: Record<string, unknown> }) => ('envioAt' in where && !('OR' in where) ? 200 : 80));
+    expect(await lleno.svc.enviarTanda(AHORA)).toEqual({ enviados: 0, motivo: 'presupuesto-agotado' });
+    expect(lleno.prisma.marketingWhatsappBot.update.mock.calls[0][0].data.captacionPausa).toContain('280 mensajes');
+    expect(lleno.mail.sendCustomEmail).toHaveBeenCalledTimes(1);
+    expect(lleno.whatsapp.enviarPlantilla).not.toHaveBeenCalled();
+    const rango = lleno.prisma.marketingLead.count.mock.calls.map(([q]) => q.where).find((w) => 'envioAt' in w);
+    expect(rango.envioAt).toEqual({ gte: new Date('2026-12-21T03:00:00.000Z'), lte: new Date('2027-02-01T02:59:59.999Z') });
+
+    const casi = armar();
+    casi.prisma.marketingLead.count.mockImplementation(async ({ where }: { where: Record<string, unknown> }) => ('OR' in where ? 0 : 139));
+    expect(await casi.svc.enviarTanda(AHORA)).toEqual({ enviados: 1 });
+
+    const febrero = armar();
+    expect(await febrero.svc.enviarTanda(new Date('2027-02-02T12:30:00.000Z'))).toEqual({ enviados: 0, motivo: 'sin-presupuesto' });
+    expect(febrero.prisma.marketingWhatsappBot.update.mock.calls[0][0].data.captacionPausa).toContain('Febrero: $43.000');
+  });
+
   it('no escribe a quien no tiene permiso cargado', async () => {
     const { svc, whatsapp } = armar({ leads: [lead({ permisoAt: null })] });
     await svc.enviarTanda(AHORA);
