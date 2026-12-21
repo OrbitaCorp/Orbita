@@ -14,6 +14,7 @@
 import { useState } from 'react'
 import { AlertTriangle, ThumbsDown, ThumbsUp } from 'lucide-react'
 import { platformApi, type WizardFriction, type WizardFieldFriction, type WizardFunnelStep, type WizardOrigenes } from '@/lib/platform/api'
+import { AltaModulos } from './AltaModulos'
 import { useFetch, Grid, Card, Kpi, Table, Pill, Loader, ErrorBox, Empty, PageHeader } from './ui'
 import { BarDistribution, ChartSkeleton, RangePicker, useRange } from './charts'
 
@@ -79,6 +80,8 @@ export function TabWizard() {
         subtitle="Qué pasa antes de que alguien sea cliente: dónde se traba y dónde abandona."
         action={<RangePicker value={rango} onChange={setRango} />}
       />
+
+      <AltaModulos />
 
       <Grid>
         <Kpi label="Visitaron la web" value={cargandoOrigenes ? '—' : String(origenes?.personas ?? 0)} hint="Personas distintas en orbita.site" />

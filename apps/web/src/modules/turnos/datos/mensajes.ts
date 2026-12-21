@@ -4,9 +4,12 @@
 // solo el panel). Desde el turno, el panel arma el texto con los datos de esa
 // reserva y abre WhatsApp con el número del cliente.
 //
-// Nada sale solo: los recordatorios automáticos por WhatsApp todavía no
-// existen. Lo automático hoy son los emails que manda la API (al reservar,
-// confirmar, cambiar y cancelar), solo a quien dejó su email.
+// Así no salen solos: los manda el dueño con un toque, no pasan por Meta y
+// andan con cualquier WhatsApp. Con WhatsApp Business conectado, los de
+// después del turno (completado, ausente, cancelado) también pueden salir
+// solos: el dueño manda el texto a revisión de Meta y lo prende
+// (apps/api/src/whatsapp/mensajes-turnos.ts). Los de antes los cubre el
+// recordatorio automático.
 import type { EstadoTurno } from './index'
 
 export type Plantilla = 'pendiente' | 'confirmado' | 'completado' | 'ausente' | 'cancelado'

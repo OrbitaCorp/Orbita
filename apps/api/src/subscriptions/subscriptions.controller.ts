@@ -8,6 +8,7 @@ import { assertMemberContext } from '../common/utils/assert-member-context';
 import { AllowWhenPaused } from '../common/decorators/allow-when-paused.decorator';
 import { SubscriptionsService, esPlanKey } from './subscriptions.service';
 import { ConfirmSubscriptionDto } from './dto/confirm-subscription.dto';
+import { CambiarPlanTurnosDto } from './dto/cambiar-plan-turnos.dto';
 import { StartPendingCheckoutDto } from './dto/start-pending-checkout.dto';
 import { ChangePlanDto } from './dto/change-plan.dto';
 import { ActivatePlanDto } from './dto/activate-plan.dto';
@@ -130,7 +131,7 @@ export class SubscriptionsController {
   @Public()
   @Throttle({ default: { limit: 10, ttl: 600000 } })
   activarPrueba(@Param('token') token: string, @Body() dto: ActivarPruebaDto) {
-    return this.subscriptionsService.activarPrueba(token, dto.plan);
+    return this.subscriptionsService.activarPrueba(token, dto.plan, dto.conAvanzado);
   }
 
   // Previsualiza un código de descuento ANTES de mandar al dueño a Mercado
@@ -155,6 +156,23 @@ export class SubscriptionsController {
   changePlan(@CurrentBusiness() ctx: AuthContext, @Body() dto: ChangePlanDto) {
     const member = assertMemberContext(ctx);
     return this.subscriptionsService.changePlan(member.businessId, dto.plan, member.memberId);
+  }
+
+  // Lo mismo para un negocio de Turnos: Independiente, Equipo o Centro, y sumar o sacar el Avanzado. Con el débito ya autorizado, el monto nuevo
+  // rige desde el próximo cobro (ver SubscriptionsService.cambiarPlanDeTurnos).
+  @Patch('turnos-plan')
+  @Roles('owner', 'admin')
+  cambiarPlanDeTurnos(@CurrentBusiness() ctx: AuthContext, @Body() dto: CambiarPlanTurnosDto) {
+    const member = assertMemberContext(ctx);
+    return this.subscriptionsService.cambiarPlanDeTurnos(member.businessId, dto.plan, member.memberId, dto.avanzado);
+  }
+
+  // Lo que hizo el Avanzado de Turnos en este período (mensajes que contestó Orbi, turnos que sacó, avisos de "te toca
+  // volver"): para que el dueño decida con eso si se lo queda. Aparte de GET /subscription, que se pide en cada pantalla.
+  @Get('turnos-resultados')
+  @Roles('owner', 'admin')
+  resultadosDelAvanzado(@CurrentBusiness() ctx: AuthContext) {
+    return this.subscriptionsService.resultadosDelAvanzado(assertMemberContext(ctx).businessId);
   }
 
   // Cancelación voluntaria (RBT — ciclo de vida de suscripciones, 2026-09):

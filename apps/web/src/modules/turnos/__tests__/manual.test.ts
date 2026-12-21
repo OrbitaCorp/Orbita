@@ -38,9 +38,10 @@ describe('manual de Turnos', () => {
       'turnos.crear-servicio', 'turnos.sumar-persona', 'turnos.roles', 'turnos.liquidar', 'turnos.reglas',
       'turnos.recordatorio-automatico', 'turnos.senas', 'turnos.datos-del-negocio', 'turnos.apariencia', 'turnos.dominio-y-suscripcion', 'turnos.horarios', 'turnos.dias-especiales',
       'turnos.reservar-desde-el-sitio', 'turnos.cambiar-o-cancelar-desde-el-sitio', 'turnos.mis-turnos',
+      'turnos.orbi-saca-turnos', 'turnos.tarjeta-de-fidelidad', 'turnos.regla-para-quien-falta', 'turnos.te-toca-volver', 'turnos.catalogo-online',
     ]))
-    // Lo que todavía no guarda se dice: Orbi no puede prometerlo.
-    expect(m.temas.find(t => t.id === 'turnos.secciones')?.texto).toMatch(/todavía no guarda en el negocio es Avanzado/)
+    // Lo que todavía no se puede se dice: Orbi no puede prometerlo.
+    expect(m.temas.find(t => t.id === 'turnos.secciones')?.texto).toMatch(/precios por horario todavía no se puede/)
     expect(m.temas.find(t => t.id === 'turnos.sumar-persona')?.texto).toMatch(/Entra al panel con su usuario/)
   })
 })

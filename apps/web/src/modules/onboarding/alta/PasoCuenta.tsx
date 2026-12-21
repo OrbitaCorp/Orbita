@@ -3,7 +3,7 @@
 // contraseña de 8 o más con su confirmación, y aceptar los términos.
 import { useState } from 'react'
 import { Check, Eye, EyeOff, LoaderCircle } from 'lucide-react'
-import { Entrada, MensajeError, type PropsPaso } from './campos'
+import { Entrada, MensajeError, NotaObligatorios, type PropsPaso } from './campos'
 import type { Chequeo } from './modelo'
 
 export function PasoCuenta({ d, poner, error, tocar, mail, claveMal }: PropsPaso & { mail: Chequeo; claveMal?: string }) {
@@ -21,6 +21,7 @@ export function PasoCuenta({ d, poner, error, tocar, mail, claveMal }: PropsPaso
   )
   return (
     <div className="tuob-ancho tuob-ancho--form">
+      <NotaObligatorios />
       <div className="tuob-form">
         <Entrada id="tuob-nombre" label="Tu nombre y apellido" valor={d.nombre} onCambio={v => poner('nombre', v)} onTocar={() => tocar('nombre')}
           error={error('nombre')} placeholder="Juan García" autoComplete="name" autoCapitalize="words" maxLength={80} required />

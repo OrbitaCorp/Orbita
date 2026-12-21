@@ -17,6 +17,9 @@
 // de /reservas/resumen: "Cobrado" es lo que se registró como pagado en los
 // turnos (señas y pagos), y ocupa el lugar de "Queda para el negocio", que ya
 // está en "Cómo se reparte". Los pagos al equipo se guardan (datos/equipo.ts).
+//
+// Quien atiende solo (plan Independiente, sin equipo) no tiene con quién repartir: ve lo facturado, lo cobrado,
+// cuánto deja cada turno y la lista de lo que atendió.
 import { useEffect, useState } from 'react'
 import { Banknote, Building2, CalendarCheck, Check, ChevronRight, Clock3, HandCoins, MessageCircle, Settings2, Undo2, Users, Wallet } from 'lucide-react'
 import { Encabezado, Kpi, Modal, Sigla, Vacio } from '@/design-system/reservas/piezas'
@@ -28,7 +31,7 @@ import { sumarCobros, type Cobros, type CobrosPorAgenda } from '../datos/resumen
 import { CamposPago } from './PagoPersona'
 import { fechaCorta, fechaLarga, type MensajeWA, type TurnoAgenda } from '../datos/agenda'
 import {
-  CADA_TXT, PERIODO_LABEL, aCobrar, aPagar, entreTxt, facturadoEntre, formaCorta, liquidarEntre, lugarAlquiler, hoyISO, pagadoHastaInicial, pagoInicialDe, pagosDe, pagoTxt, periodoTxt, plata, rangoDe, sinPagoDefinido,
+  CADA_TXT, PERIODO_LABEL, aCobrar, aPagar, atendidosEntre, entreTxt, facturadoEntre, formaCorta, liquidarEntre, lugarAlquiler, hoyISO, pagadoHastaInicial, pagoInicialDe, pagosDe, pagoTxt, periodoTxt, plata, rangoDe, sinPagoDefinido,
   type Liquidacion, type Pago, type PagoEquipo, type Periodo, type Persona, type Rol,
 } from '../datos/equipo'
 
@@ -109,6 +112,8 @@ interface Props {
   pedirCobros?: (desde: number, hasta: number) => Promise<CobrosPorAgenda>
   /** Cambia con cada cambio de un turno: lo cobrado se vuelve a pedir. */
   vuelta?: number
+  /** Atiende solo: sin reparto, comisiones ni liquidaciones. */
+  solo?: boolean
 }
 
 /** Lo cobrado del período: null mientras se pide. */
@@ -116,7 +121,7 @@ type EstadoCobros = { clave: string; datos: Cobros | null; error: string | null 
 
 const PERIODOS: Periodo[] = ['hoy', 'semana', 'mes', 'anterior']
 
-export default function Ganancias({ rubro, personas, roles, clientes, turnosDelDia, pagadoHasta, alcance, puedeLiquidar, onPagar, onPago, onAvisar, pagos = [], onDeshacer, pedirCobros, vuelta = 0 }: Props) {
+export default function Ganancias({ rubro, personas, roles, clientes, turnosDelDia, pagadoHasta, alcance, puedeLiquidar, onPagar, onPago, onAvisar, pagos = [], onDeshacer, pedirCobros, vuelta = 0, solo = false }: Props) {
   const [periodo, setPeriodo] = useState<Periodo>('semana')
   const [abierta, setAbierta] = useState<string | null>(null)
   const [editando, setEditando] = useState<string | null>(null)
@@ -194,7 +199,7 @@ export default function Ganancias({ rubro, personas, roles, clientes, turnosDelD
       <Encabezado
         rotulo={periodoTxt(periodo)}
         titulo={propio ? 'Mis ganancias' : 'Ganancias'}
-        bajada={propio ? 'Lo que atendiste y lo que te corresponde cobrar, según lo que acordaste con el negocio.' : 'Cuánto facturó cada uno, cuánto le corresponde según cómo cobra y cuánto queda para el negocio.'}
+        bajada={propio ? 'Lo que atendiste y lo que te corresponde cobrar, según lo que acordaste con el negocio.' : solo ? 'Lo que facturaste y lo que ya cobraste en cada período.' : 'Cuánto facturó cada uno, cuánto le corresponde según cómo cobra y cuánto queda para el negocio.'}
         acciones={selectorPeriodo}
       />
 
@@ -220,14 +225,16 @@ export default function Ganancias({ rubro, personas, roles, clientes, turnosDelD
                     : 'Cargando…'}
               />
             )}
+            {solo ? <Kpi label="Promedio por turno" valor={negocioTotal.turnos ? plata(Math.round(negocioTotal.total / negocioTotal.turnos)) : '—'} Icon={CalendarCheck} /> : <>
             <Kpi label="Para el equipo" valor={plata(equipo)} Icon={Users} nota="comisiones y sueldos" />
             {!conCobros && <Kpi label="Queda para el negocio" valor={plata(negocio)} Icon={Building2} nota={negocioTotal.total > 0 ? `${Math.round((negocio / negocioTotal.total) * 100)}% de lo facturado` : undefined} />}
             <Kpi label="Pendiente de pago" valor={plata(pendiente)} Icon={Clock3} nota={conPendiente ? `a ${conPendiente} persona${conPendiente === 1 ? '' : 's'}` : 'Estás al día'} />
+            </>}
           </>
         )}
       </div>
 
-      {!propio && suma > 0 && (
+      {!propio && !solo && suma > 0 && (
         <section className="rv-card rv-card--pad" style={{ marginBottom: 16 }} aria-label="Cómo se reparte lo facturado">
           <div className="rv-entre" style={{ alignItems: 'baseline', marginBottom: 14 }}>
             <h2 className="rv-h2">Cómo se reparte</h2>
@@ -258,6 +265,13 @@ export default function Ganancias({ rubro, personas, roles, clientes, turnosDelD
             </section>
           )}
         </div>
+      ) : solo ? (
+        <section className="rv-card rv-card--pad" aria-label="Lo que atendiste">
+          <h2 className="rv-h2" style={{ marginBottom: 8 }}>Lo que atendiste</h2>
+          {deAgenda.turnos > 0
+            ? <Renglones l={atendidosEntre(desde, hasta, turnosDelDia)} pago={null} clientes={clientes} propio />
+            : <p className="rv-ayuda" style={{ margin: 0, fontSize: 13.5 }}>En este período todavía no atendiste turnos. Cuando marques uno como atendido aparece acá.</p>}
+        </section>
       ) : (
         <div className="rv-card tu-gan-tabla">
           <div className="tu-fila-cab tu-gan-head" aria-hidden>

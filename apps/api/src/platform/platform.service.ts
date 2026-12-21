@@ -24,7 +24,9 @@ import { tempPasswordHoras, vencimientoContrasenaTemporal } from '../common/util
 import { ListLogsQueryDto } from './dto/list-logs-query.dto';
 import { SeriesQueryDto } from './dto/series-query.dto';
 import { CreateDiscountCodeDto, UpdateDiscountCodeDto, SendDiscountOfferDto } from './dto/discount-code.dto';
-import { CreatePriceCampaignDto, UpdatePriceCampaignDto, UpdatePlanPricesDto } from './dto/price-campaign.dto';
+import { CreatePriceCampaignDto, UpdatePriceCampaignDto, UpdatePlanPricesDto, UpdateTurnosPlanPricesDto } from './dto/price-campaign.dto';
+import { ABIERTO_DE_FABRICA, LISTO, MODULOS_ALTA, esModuloAlta, leerModulosAlta } from '../onboarding/modulos-alta';
+import { CLAVE_AVANZADO_TURNOS, claveTurnos, errorDePreciosTurnos, GRUPOS_TURNOS, PLANES_TURNOS, PRECIOS_TURNOS_POR_DEFECTO, type PreciosTurnos } from '../subscriptions/planes-turnos';
 import { SubscriptionsService, type PlanKey } from '../subscriptions/subscriptions.service';
 import { PlatformAdminLogService } from './platform-admin-log.service';
 import { filtroDeModulo, moduloDe } from './modulos-negocio';
@@ -347,6 +349,9 @@ export class PlatformService {
         ? {
             status: sub.status,
             plan: sub.plan,
+            // Solo Turnos: el plan que eligió en el alta (independiente | equipo | centro).
+            turnosPlan: sub.turnosPlan,
+            turnosAvanzado: sub.turnosAvanzado,
             origin: sub.origin,
             amount: Number(sub.amount),
             currency: sub.currency,
@@ -1453,10 +1458,12 @@ export class PlatformService {
   }
 
   async listPriceCampaigns() {
-    const [campanias, plans, ultimoCambio] = await Promise.all([
+    const [campanias, plans, ultimoCambio, turnos, ultimoCambioTurnos] = await Promise.all([
       this.prisma.priceCampaign.findMany({ orderBy: { createdAt: 'desc' } }),
       this.subscriptions.preciosVigentes(),
-      this.prisma.planPrice.findFirst({ orderBy: { createdAt: 'desc' }, select: { createdAt: true } }),
+      this.prisma.planPrice.findFirst({ where: { NOT: { plan: { startsWith: 'turnos.' } } }, orderBy: { createdAt: 'desc' }, select: { createdAt: true } }),
+      this.subscriptions.preciosTurnos(),
+      this.prisma.planPrice.findFirst({ where: { plan: { startsWith: 'turnos.' } }, orderBy: { createdAt: 'desc' }, select: { createdAt: true } }),
     ]);
     const lista = this.subscriptions.preciosDeLista();
     // Quiénes entraron por cada una: lo dice la suscripción del negocio, que es
@@ -1483,6 +1490,10 @@ export class PlatformService {
       plans,
       planDefaults: this.subscriptions.preciosPorDefecto(),
       plansUpdatedAt: ultimoCambio?.createdAt.toISOString() ?? null,
+      // Turnos: grupo de rubros × plan, por mes (planes-turnos.ts).
+      turnos,
+      turnosDefaults: PRECIOS_TURNOS_POR_DEFECTO,
+      turnosUpdatedAt: ultimoCambioTurnos?.createdAt.toISOString() ?? null,
       campaigns: campanias.map((c) => ({
         id: c.id,
         name: c.name,
@@ -1586,6 +1597,71 @@ export class PlatformService {
             targetType: 'plan_prices',
             targetId: 'plan_prices',
             details: Object.fromEntries(cambios.map((k) => [k, { antes: antes[k].amount, despues: dto[k] }])),
+          },
+        }),
+      ]);
+      await this.subscriptions.cargarPrecios(true);
+    }
+    return this.listPriceCampaigns();
+  }
+
+  // ── Qué se puede crear desde el alta ──────────────────────────────────────
+  // Un interruptor por módulo (modulos-alta.ts). Uno sin alta real (LISTO en
+  // false) no se deja prender: crearía un negocio a medias.
+  async altaModulos() {
+    const abiertos = await leerModulosAlta(this.prisma);
+    const filas = await this.prisma.altaModulo.findMany();
+    return MODULOS_ALTA.map((m) => {
+      const fila = filas.find((f) => f.modulo === m);
+      return { modulo: m, activo: abiertos[m], listo: LISTO[m], deFabrica: ABIERTO_DE_FABRICA[m], updatedAt: fila?.updatedAt.toISOString() ?? null };
+    });
+  }
+
+  async setAltaModulo(adminId: string, modulo: string, activo: boolean) {
+    if (!esModuloAlta(modulo)) throw new BadRequestException('Ese módulo no existe.');
+    if (activo && !LISTO[modulo]) throw new BadRequestException('Ese módulo todavía no tiene un alta que cree su negocio: no se puede abrir.');
+    const antes = (await leerModulosAlta(this.prisma))[modulo];
+    await this.prisma.$transaction([
+      this.prisma.altaModulo.upsert({ where: { modulo }, create: { modulo, activo, updatedBy: adminId }, update: { activo, updatedBy: adminId } }),
+      this.prisma.platformAdminLog.create({
+        data: { adminId, action: 'alta_modulo', targetType: 'alta_modulos', targetId: modulo, details: { antes, despues: activo } },
+      }),
+    ]);
+    return this.altaModulos();
+  }
+
+  // ── Precios de Turnos ─────────────────────────────────────────────────────
+  // Mismo criterio que los de Tienda: una fila nueva por precio que cambia, y
+  // rige para quien active o cambie su plan de ahí en más (a quien ya tiene el
+  // débito autorizado no se le toca). Los nueve de los planes y el del Avanzado.
+  async updateTurnosPlanPrices(adminId: string, dto: UpdateTurnosPlanPricesDto) {
+    const antes = await this.subscriptions.preciosTurnos();
+    const { minAmount } = this.subscriptions.preciosDeLista();
+    const nuevos: PreciosTurnos = {
+      belleza: { ...dto.belleza },
+      profesionales: { ...dto.profesionales },
+      bienestar: { ...dto.bienestar },
+      avanzado: dto.avanzado ?? antes.avanzado,
+    };
+    const error = errorDePreciosTurnos(nuevos, minAmount);
+    if (error) throw new BadRequestException(error);
+
+    const cambios = GRUPOS_TURNOS.flatMap((g) =>
+      PLANES_TURNOS.filter((p) => nuevos[g][p] !== antes[g][p]).map((p) => ({ clave: claveTurnos(g, p), antes: antes[g][p], despues: nuevos[g][p] })),
+    );
+    if (nuevos.avanzado !== antes.avanzado) cambios.push({ clave: CLAVE_AVANZADO_TURNOS, antes: antes.avanzado, despues: nuevos.avanzado });
+    if (cambios.length > 0) {
+      await this.prisma.$transaction([
+        this.prisma.planPrice.createMany({
+          data: cambios.map((c) => ({ plan: c.clave, amount: new Prisma.Decimal(c.despues), createdBy: adminId })),
+        }),
+        this.prisma.platformAdminLog.create({
+          data: {
+            adminId,
+            action: 'update_turnos_plan_prices',
+            targetType: 'plan_prices',
+            targetId: 'turnos',
+            details: Object.fromEntries(cambios.map((c) => [c.clave, { antes: c.antes, despues: c.despues }])),
           },
         }),
       ]);

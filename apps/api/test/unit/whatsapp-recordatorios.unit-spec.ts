@@ -5,7 +5,9 @@ import { WhatsappService } from '../../src/whatsapp/whatsapp.service';
 import { WhatsappRecordatoriosService } from '../../src/whatsapp/whatsapp-recordatorios.service';
 import { ReservasRecordatoriosService } from '../../src/reservas/reservas-recordatorios.service';
 import { ReservasCatalogoService } from '../../src/reservas/reservas-catalogo.service';
-import { componentesRecordatorio, limpiarParametro, nombreRecordatorio, numeroWhatsApp, plantillaRecordatorio } from '../../src/whatsapp/plantillas';
+import {
+  componentesRecordatorio, componentesRecordatorioConBotones, limpiarParametro, nombreRecordatorio, numeroWhatsApp, plantillaRecordatorio, plantillaRecordatorioConBotones,
+} from '../../src/whatsapp/plantillas';
 
 describe('la plantilla de recordatorio', () => {
   it('una por módulo, en minúsculas, de categoría utilidad y en español de Argentina', () => {
@@ -31,6 +33,22 @@ describe('la plantilla de recordatorio', () => {
     expect(componentesRecordatorio({ nombre: 'Ana', negocio: 'Norte', queYCuando: 'Corte, mañana', token: 'tok' })).toEqual([
       { type: 'body', parameters: [{ type: 'text', text: 'Ana' }, { type: 'text', text: 'Norte' }, { type: 'text', text: 'Corte, mañana' }] },
       { type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: 'tok' }] },
+    ]);
+  });
+
+  it('Turnos tiene además la de botones: Confirmo, Cambiar horario y Cancelar turno, cada uno con la reserva en su payload', () => {
+    const p = plantillaRecordatorioConBotones('TURNOS');
+    expect(p).toMatchObject({ name: 'orbita_recordatorio_turno_botones', language: 'es_AR', category: 'UTILITY' });
+    const [body, botones] = p.components as unknown as [{ text: string; example: { body_text: string[][] } }, { buttons: { type: string; text: string }[] }];
+    expect(body.text.match(/\{\{\d\}\}/g)).toEqual(['{{1}}', '{{2}}', '{{3}}']);
+    expect(body.text.startsWith('{{')).toBe(false);
+    expect(body.text.trim().endsWith('}}')).toBe(false);
+    expect(botones.buttons).toEqual([{ type: 'QUICK_REPLY', text: 'Confirmo' }, { type: 'QUICK_REPLY', text: 'Cambiar horario' }, { type: 'QUICK_REPLY', text: 'Cancelar turno' }]);
+    expect(botones.buttons.every((b) => b.text.length <= 25)).toBe(true);
+    expect(componentesRecordatorioConBotones({ nombre: 'Ana', negocio: 'Norte', queYCuando: 'Corte, mañana', reservaId: 'r1' }).slice(1)).toEqual([
+      { type: 'button', sub_type: 'quick_reply', index: '0', parameters: [{ type: 'payload', payload: 't:a:r1' }] },
+      { type: 'button', sub_type: 'quick_reply', index: '1', parameters: [{ type: 'payload', payload: 't:r:r1' }] },
+      { type: 'button', sub_type: 'quick_reply', index: '2', parameters: [{ type: 'payload', payload: 't:c:r1' }] },
     ]);
   });
 
@@ -68,13 +86,27 @@ describe('WhatsappService: la plantilla en la cuenta del negocio', () => {
 
   it('la crea en la cuenta conectada con el subdominio del negocio y guarda cómo va', async () => {
     const { svc, prisma, llamadas } = armar();
-    await expect(svc.asegurarPlantillaRecordatorio('b1', 'TURNOS')).resolves.toEqual({ estado: 'PENDING', motivo: null });
+    await expect(svc.asegurarPlantillaRecordatorio('b1', 'ALQUILERES')).resolves.toEqual({ estado: 'PENDING', motivo: null });
     expect(llamadas[0].url).toMatch(/\/waba1\/message_templates$/);
-    expect(JSON.parse(String(llamadas[0].init?.body))).toMatchObject({ name: 'orbita_recordatorio_turno', category: 'UTILITY' });
+    expect(JSON.parse(String(llamadas[0].init?.body))).toMatchObject({ name: 'orbita_recordatorio_reserva', category: 'UTILITY' });
     expect(prisma.whatsappPlantilla.upsert.mock.calls[0][0]).toMatchObject({
-      where: { businessId_wabaId_nombre: { businessId: 'b1', wabaId: 'waba1', nombre: 'orbita_recordatorio_turno' } },
+      where: { businessId_wabaId_nombre: { businessId: 'b1', wabaId: 'waba1', nombre: 'orbita_recordatorio_reserva' } },
       create: { businessId: 'b1', wabaId: 'waba1', metaId: 'tpl1', estado: 'PENDING', idioma: 'es_AR' },
     });
+  });
+
+  it('en Turnos pide la de botones; mientras Meta la revisa, el estado es el de la de antes si estaba aprobada', async () => {
+    const { svc, prisma, llamadas } = armar();
+    const filas: Record<string, object | null> = { orbita_recordatorio_turno: { estado: 'APPROVED', motivo: null }, orbita_recordatorio_turno_botones: null };
+    prisma.whatsappPlantilla.findUnique.mockImplementation((async (q: { where: { businessId_wabaId_nombre: { nombre: string } } }) => filas[q.where.businessId_wabaId_nombre.nombre] ?? null) as never);
+    prisma.whatsappPlantilla.upsert.mockImplementation((async () => { filas.orbita_recordatorio_turno_botones = { estado: 'PENDING', motivo: null }; return {}; }) as never);
+    await expect(svc.asegurarPlantillaRecordatorio('b1', 'TURNOS')).resolves.toEqual({ estado: 'APPROVED', motivo: null });
+    expect(JSON.parse(String(llamadas[0].init?.body))).toMatchObject({ name: 'orbita_recordatorio_turno_botones' });
+    filas.orbita_recordatorio_turno_botones = { estado: 'APPROVED', motivo: null };
+    filas.orbita_recordatorio_turno = null;
+    await expect(svc.estadoPlantillaRecordatorio('b1', 'TURNOS')).resolves.toEqual({ estado: 'APPROVED', motivo: null });
+    filas.orbita_recordatorio_turno_botones = { estado: 'REJECTED', motivo: 'X' };
+    await expect(svc.estadoPlantillaRecordatorio('b1', 'TURNOS')).resolves.toEqual({ estado: 'REJECTED', motivo: 'X' });
   });
 
   it('si ya está (y no fue rechazada) no la vuelve a crear; una rechazada se vuelve a pedir', async () => {
@@ -82,13 +114,13 @@ describe('WhatsappService: la plantilla en la cuenta del negocio', () => {
     await expect(ya.svc.asegurarPlantillaRecordatorio('b1', 'TURNOS')).resolves.toEqual({ estado: 'APPROVED', motivo: null });
     expect(ya.llamadas).toHaveLength(0);
     const rechazada = armar({ fila: { estado: 'REJECTED', motivo: 'INVALID_FORMAT' } });
-    await rechazada.svc.asegurarPlantillaRecordatorio('b1', 'TURNOS');
+    await rechazada.svc.asegurarPlantillaRecordatorio('b1', 'ALQUILERES');
     expect(rechazada.llamadas).toHaveLength(1);
   });
 
   it('si Meta ya la tenía en la cuenta, toma esa', async () => {
-    const { svc, prisma } = armar({ meta: (url, init) => (init?.method === 'POST' ? { error: { message: 'ya existe', code: 100 } } : { data: [{ id: 'tpl9', name: 'orbita_recordatorio_turno', status: 'APPROVED', language: 'es_AR' }] }) });
-    await expect(svc.asegurarPlantillaRecordatorio('b1', 'TURNOS')).resolves.toEqual({ estado: 'APPROVED', motivo: null });
+    const { svc, prisma } = armar({ meta: (url, init) => (init?.method === 'POST' ? { error: { message: 'ya existe', code: 100 } } : { data: [{ id: 'tpl9', name: 'orbita_recordatorio_reserva', status: 'APPROVED', language: 'es_AR' }] }) });
+    await expect(svc.asegurarPlantillaRecordatorio('b1', 'ALQUILERES')).resolves.toEqual({ estado: 'APPROVED', motivo: null });
     expect(prisma.whatsappPlantilla.upsert.mock.calls[0][0].create).toMatchObject({ metaId: 'tpl9', estado: 'APPROVED' });
   });
 
@@ -141,7 +173,7 @@ describe('WhatsappRecordatoriosService', () => {
   const reserva = (id: string, extra: object = {}) => ({
     id, businessId: 'b1', inicio: hs(20), createdAt: hs(-72), clienteNombre: 'Ana', clienteTelefono: '11 5555-0101', clienteEmail: 'ana@example.com', tokenAcceso: `tok-${id}`, recurso: { nombre: 'Martín' }, ...extra,
   });
-  function armar(o: { estado?: string | null; reservas?: object[]; enviar?: jest.Mock } = {}) {
+  function armar(o: { estado?: string | null; botones?: string | null; reservas?: object[]; enviar?: jest.Mock } = {}) {
     const recordatorios = {
       configsCon: jest.fn().mockResolvedValue([{ businessId: 'b1', modulo: 'TURNOS', recordatorioHoras: 24 }]),
       pendientesDe: jest.fn().mockResolvedValue(o.reservas ?? [reserva('r1')]),
@@ -149,7 +181,11 @@ describe('WhatsappRecordatoriosService', () => {
     };
     const avisos = { datosDelRecordatorio: jest.fn().mockResolvedValue({ negocio: 'Norte', subdomain: 'norte', queYCuando: 'Corte con Martín, viernes' }), recordatorio: jest.fn().mockResolvedValue(undefined) };
     const whatsapp = {
-      estadoPlantillaRecordatorio: jest.fn().mockResolvedValue(o.estado === null ? null : { estado: o.estado ?? 'APPROVED', motivo: null }),
+      estadoPlantilla: jest.fn().mockImplementation(async (_b: string, nombre: string) => {
+        const estado = nombre.endsWith('_botones') ? (o.botones ?? null) : o.estado === null ? null : (o.estado ?? 'APPROVED');
+        return estado ? { estado, motivo: null } : null;
+      }),
+      asegurarPlantilla: jest.fn().mockResolvedValue({ estado: 'PENDING', motivo: null }),
       enviarPlantilla: o.enviar ?? jest.fn().mockResolvedValue('wamid'),
     };
     return { svc: new WhatsappRecordatoriosService(recordatorios as never, avisos as never, whatsapp as never), recordatorios, avisos, whatsapp };
@@ -163,6 +199,20 @@ describe('WhatsappRecordatoriosService', () => {
       { type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: 'tok-r1' }] },
     ]);
     expect(avisos.recordatorio).not.toHaveBeenCalled();
+    // Ya tenía la de antes: la de botones se pide sola, una vez.
+    expect(whatsapp.asegurarPlantilla).toHaveBeenCalledTimes(1);
+    expect(whatsapp.asegurarPlantilla.mock.calls[0][1]).toMatchObject({ name: 'orbita_recordatorio_turno_botones' });
+  });
+
+  it('con la de botones aprobada sale esa, con la reserva en cada botón; en revisión sigue la de antes', async () => {
+    const conBotones = armar({ botones: 'APPROVED' });
+    await expect(conBotones.svc.enviarPendientes(AHORA)).resolves.toMatchObject({ porWhatsapp: 1 });
+    expect(conBotones.whatsapp.enviarPlantilla).toHaveBeenCalledWith('b1', '5491155550101', 'orbita_recordatorio_turno_botones', componentesRecordatorioConBotones({ nombre: 'Ana', negocio: 'Norte', queYCuando: 'Corte con Martín, viernes', reservaId: 'r1' }));
+    expect(conBotones.whatsapp.asegurarPlantilla).not.toHaveBeenCalled();
+    const enRevision = armar({ botones: 'PENDING' });
+    await enRevision.svc.enviarPendientes(AHORA);
+    expect((enRevision.whatsapp.enviarPlantilla as jest.Mock).mock.calls[0][2]).toBe('orbita_recordatorio_turno');
+    expect(enRevision.whatsapp.asegurarPlantilla).not.toHaveBeenCalled();
   });
 
   it('con la plantilla en revisión, rechazada o sin crear, sale por email', async () => {

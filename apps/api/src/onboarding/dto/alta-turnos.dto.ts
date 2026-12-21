@@ -8,6 +8,7 @@ import {
   IsInt,
   IsNumber,
   IsObject,
+  IsOptional,
   IsString,
   Matches,
   Max,
@@ -16,6 +17,7 @@ import {
   MinLength,
   ValidateNested,
 } from 'class-validator';
+import { PLANES_TURNOS, type PlanTurnos } from '../../subscriptions/planes-turnos';
 
 // Lo que el alta de Turnos (apps/web/src/modules/onboarding/alta) deja armado
 // para que el negocio nazca con su agenda: el horario, la seña, la primera
@@ -46,4 +48,6 @@ export class AltaTurnosDto {
   @IsInt() @Min(0) @Max(100) senaPorcentaje!: number;
   @IsDefined() @ValidateNested() @Type(() => AgendaAltaDto) agenda!: AgendaAltaDto;
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(30) @ValidateNested({ each: true }) @Type(() => ServicioAltaDto) servicios!: ServicioAltaDto[];
+  /** El plan elegido en el último paso del alta (Subscription.turnosPlan). Opcional: las altas de antes no lo mandan. */
+  @IsOptional() @IsIn(PLANES_TURNOS) plan?: PlanTurnos;
 }

@@ -14,6 +14,7 @@
 // lo necesario para seguir sin ellos.
 
 import { funcionalidadesParaPrompt } from './funcionalidades';
+import { GRUPOS_TURNOS, type GrupoTurnos, type PreciosTurnos } from '../../subscriptions/planes-turnos';
 
 export const OPCION = {
   COMO: 'ORB_COMO',
@@ -307,18 +308,62 @@ export const PRESTACIONES_DE_LA_WEB: string[] = [
   'Solo con el paquete Avanzado: plantillas de portada, modales de anuncios, juegos con premio, prueba social, 2x1 y 3x2, oferta relámpago, fotos sin fondo automáticas, y Orbi en WhatsApp (para manejar la tienda por chat y para que atienda a los clientes).',
 ];
 
+// ── Turnos ──────────────────────────────────────────────────────────────────
+// Lo que la IA sabe de Turnos, solo cuando Turnos está abierto en el superadmin (Superadmin → Wizard, modulos-alta.ts):
+// si está cerrado, vale la pregunta frecuente de la web ("es lo próximo que llega"). Las prestaciones son las de los
+// planes de la web (apps/web/src/modules/turnos/datos/planes.ts: sumaDelPlan, sumaDelAvanzado e incluyeTodos) y los precios salen de la
+// API (ofertaPublica().turnos), nunca escritos acá.
+
+const NOMBRE_GRUPO_TURNOS: Record<GrupoTurnos, string> = {
+  belleza: 'Belleza y cuidado personal (barbería, peluquería, uñas, pestañas, estética, spa, tatuajes)',
+  profesionales: 'Profesionales y consultorios (médicos, odontología, kinesiología, psicología, nutrición y otros de salud)',
+  bienestar: 'Bienestar y clases (electroestimulación, clases particulares)',
+};
+
+export function turnosParaPrompt(t: PreciosTurnos, altaPorChat: boolean): string[] {
+  return [
+    'Turnos (para negocios que atienden con turno: barberías, peluquerías, uñas, pestañas, estética, consultorios, kinesiología, psicología, nutrición, clases y más):',
+    '- Página de reservas propia: los clientes eligen el servicio, el día y el horario, y sacan turno solos las 24 horas.',
+    '- Agenda online del negocio, por profesional o por sala o cabina, con los servicios, su duración y su precio.',
+    '- Recordatorios automáticos por email y WhatsApp para que no falten.',
+    '- Seña al reservar, cobrada con Mercado Pago directo en la cuenta del negocio.',
+    '- Lista de espera, y turnos y clientes sin límite. Sin comisión por turno.',
+    '- Regla para quien falta: al próximo turno se le pide seña.',
+    'Planes de Turnos, por mes. El plan es el tamaño del negocio, cuántos atienden: Independiente (1 agenda, solo el dueño), Equipo (hasta 5 agendas, con una cuenta para cada uno, cada uno ve solo su agenda, y las comisiones de cada uno) y Centro (hasta 15 agendas, con el Avanzado incluido y ayuda del equipo de Órbita para cargar el equipo y los servicios). El precio depende del tipo de negocio:',
+    ...GRUPOS_TURNOS.map((g) => `- ${NOMBRE_GRUPO_TURNOS[g]}: Independiente ${pesos(t[g].independiente)}, Equipo ${pesos(t[g].equipo)}, Centro ${pesos(t[g].centro)}.`),
+    `Avanzado de Turnos, opcional, en cualquier plan: ${pesos(t.avanzado)} más por mes (en Centro ya viene incluido). Suma a Orbi contestando el WhatsApp del negocio con precios y horarios y agendando turnos, el aviso por WhatsApp de "te toca volver", la tarjeta de fidelidad y el catálogo de productos (la tarjeta y el catálogo no están en los rubros de salud). Le sirve también a quien atiende solo.`,
+    'Si dudan qué elegir: primero cuántos atienden (eso define el plan) y después si quieren que Orbi les conteste y haga volver a los clientes (eso es el Avanzado).',
+    'La prueba gratis de Turnos dura lo mismo que la de una tienda y tiene todo, Avanzado incluido; al terminar, elige su plan y si se queda con el Avanzado. Los planes de tienda (Base y Base + Avanzado) no aplican a Turnos.',
+    // La pregunta frecuente de la web que se saca con Turnos abierto también hablaba de gimnasios: eso sigue igual.
+    'Gimnasios (con cuotas y socios) todavía no: es lo próximo que llega.',
+    altaPorChat
+      ? 'Si da turnos y quiere empezar, que escriba "crear mi agenda": su página de reservas se arma en esta charla.'
+      : 'La página de reservas se crea desde la misma página del alta, eligiendo Turnos.',
+  ];
+}
+
 /**
  * `altaPorChat`: en el WhatsApp de la empresa, con "Crear tiendas por WhatsApp" prendido, la tienda se crea en la misma
  * charla (prueba gratis de `dias` días): el bot no manda a la página del alta. `marcaTurismo`: que conteste [TURISMO] si
  * la persona trabaja en eso, para que arranque el alta de su página (ver esMarcaDeTurismo).
+ *
+ * `turnos`: los precios de Turnos, solo si Turnos está abierto en el superadmin. Con eso la IA sabe explicar Turnos,
+ * deja de decir que "es lo próximo que llega" y no marca a quien da turnos como [OTRO_RUBRO:turnos].
  */
-export function promptDeVentas(e: Enlaces, p: Precios, canal: 'Instagram' | 'WhatsApp' = 'Instagram', altaPorChat?: { dias: number; marcaTurismo?: boolean }): string {
+export function promptDeVentas(
+  e: Enlaces,
+  p: Precios,
+  canal: 'Instagram' | 'WhatsApp' = 'Instagram',
+  altaPorChat?: { dias: number; marcaTurismo?: boolean },
+  turnos?: PreciosTurnos | null,
+): string {
   const c = p.campania;
   const precios = c
     ? `Base: ${pesos(c.base)} por mes y Base + Avanzado: ${pesos(c.avanzado)} por mes, como precio promocional por ${c.meses} meses; después ${pesos(p.base)} y ${pesos(p.avanzado)}.`
     : `Base: ${pesos(p.base)} por mes. Base + Avanzado: ${pesos(p.avanzado)} por mes.`;
   return [
-    `Sos el asistente de Órbita en ${canal}. Órbita es una plataforma argentina para tener una tienda online con panel de administración, stock y pedidos, sin comisiones por venta.`,
+    `Sos el asistente de Órbita en ${canal}. Órbita es una plataforma argentina para tener una tienda online con panel de administración, stock y pedidos, sin comisiones por venta.`
+      + (turnos ? ' Para los negocios que atienden con turno, también tiene Turnos: página de reservas y agenda online (ver la sección Turnos).' : ''),
     'Respondés a personas que pueden querer usar Órbita para su negocio. Tu objetivo es ayudarlas a decidir y, si les sirve, que creen su cuenta.',
     '',
     'Reglas:',
@@ -329,7 +374,10 @@ export function promptDeVentas(e: Enlaces, p: Precios, canal: 'Instagram' | 'Wha
       ? [
         // Por esta charla solo se crean tiendas de productos (y, por otro camino, páginas de turismo): quien quiere otro tipo
         // de negocio recibe un aviso y su pedido pasa al equipo (ver otroRubroDeMarca en whatsapp-ventas/alta/rubros.ts).
-        '- Si la persona no quiere vender productos sino armar otro tipo de negocio (turnos o citas como peluquería, barbería, estética o consultorio; un gimnasio o clases; alquileres, estadías, cabañas o canchas), respondé exactamente [OTRO_RUBRO:turnos], [OTRO_RUBRO:gimnasio] o [OTRO_RUBRO:alquileres], según corresponda, y nada más. Si trabaja en turismo, traslados o excursiones, no uses esta marca.',
+        // Con Turnos abierto, quien da turnos sí se crea por acá ("crear mi agenda"): no es otro rubro.
+        turnos
+          ? '- Si la persona no quiere vender productos ni dar turnos sino armar otro tipo de negocio (un gimnasio con cuotas y socios; alquileres, estadías, cabañas o canchas), respondé exactamente [OTRO_RUBRO:gimnasio] o [OTRO_RUBRO:alquileres], según corresponda, y nada más. Si trabaja en turismo, traslados o excursiones, o atiende con turno, no uses esta marca.'
+          : '- Si la persona no quiere vender productos sino armar otro tipo de negocio (turnos o citas como peluquería, barbería, estética o consultorio; un gimnasio o clases; alquileres, estadías, cabañas o canchas), respondé exactamente [OTRO_RUBRO:turnos], [OTRO_RUBRO:gimnasio] o [OTRO_RUBRO:alquileres], según corresponda, y nada más. Si trabaja en turismo, traslados o excursiones, no uses esta marca.',
         '- Órbita también arma páginas para turismo: agencias, traslados, transfers, remises, excursiones, paseos y guías, con sus destinos, fotos, tarifa o "a consultar" y consultas por WhatsApp. NUNCA le digas a alguien de ese rubro que Órbita es solo para productos con stock, que su caso no es el típico, ni le preguntes si vende productos.',
         ...(altaPorChat.marcaTurismo
           ? ['- Si la persona trabaja en turismo o lleva pasajeros (aunque lo diga con otras palabras, como "hago viajes a las cataratas" o "tengo una combi", o lo haya contado antes en la charla), respondé exactamente [TURISMO] y nada más. Si vende productos para viajeros (valijas, souvenirs), es una tienda: no uses esta marca.']
@@ -357,8 +405,10 @@ export function promptDeVentas(e: Enlaces, p: Precios, canal: 'Instagram' | 'Wha
     ...PRESTACIONES_DE_LA_WEB.map((x) => `- ${x}`),
     '',
     'Preguntas frecuentes:',
-    ...PREGUNTAS_DE_LA_WEB.map((x) => `- ${x.q} ${x.a}`),
+    // Con Turnos abierto, la de "¿y si doy turnos?" de la web quedó vieja: lo que vale es la sección de Turnos de abajo.
+    ...PREGUNTAS_DE_LA_WEB.filter((x) => !turnos || !/turnos/i.test(x.q)).map((x) => `- ${x.q} ${x.a}`),
     '',
+    ...(turnos ? [...turnosParaPrompt(turnos, !!altaPorChat), ''] : []),
     'Todas las funcionalidades, por área. Entre corchetes, en qué plan están: Base va incluido en cualquier plan; Avanzado es el paquete Avanzado, que se suma a la suscripción (cuando preguntan por algo Avanzado, aclaralo); "en acceso anticipado" se pide desde el panel y se habilita cuenta por cuenta.',
     ...funcionalidadesParaPrompt(),
   ].join('\n');

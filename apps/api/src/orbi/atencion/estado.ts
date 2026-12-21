@@ -22,6 +22,11 @@ export interface MensajeEntrante {
   texto?: string;
   /** Si tocó una opción de un menú (lista o botón): su id. */
   opcionId?: string;
+  /**
+   * Si es un audio (una nota de voz): su id en Meta, para bajarlo y transcribirlo. Llega con `esTexto: false` y el texto
+   * "[Audio]"; si Orbi atiende el chat lo transcribe y desde ahí lo trata como texto (atencion-de-orbi.ts).
+   */
+  audio?: { mediaId: string; mime: string };
 }
 
 /** Lo mismo, para cualquier canal: `destinatario` es a quién se le contesta (el wa_id en WhatsApp, el IGSID en Instagram). */

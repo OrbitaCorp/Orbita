@@ -5,8 +5,8 @@
 //     y el email se chequean contra la API y, al terminar "Tu cuenta", lo
 //     cargado pasa al wizard de siempre (modules/onboarding/useOnboardingStore)
 //     y sigue en /onboarding/plan, que es donde se elige el plan, se paga y
-//     recién ahí se crea la cuenta. Acá no se crea nada. Los módulos de
-//     MODULOS_PROXIMAMENTE (Turnos, Alquileres y Gimnasio) se muestran pero no
+//     recién ahí se crea la cuenta. Acá no se crea nada. Los módulos
+//     apagados en Superadmin → Wizard (modulosAlta.ts) se muestran pero no
 //     se pueden elegir: Tienda sigue igual que siempre.
 //   - demo (pages/{turnos,alquileres,gimnasio}-demo/onboarding.tsx): lo que
 //     sigue, todo local y con los cuatro módulos habilitados.
@@ -87,7 +87,7 @@ import {
 } from './modelo'
 
 // Pasos que en celular tienen una vista previa más abajo: la botonera ofrece un atajo.
-const CON_PREVIA: PasoId[] = ['rubro', 'pagina']
+const CON_PREVIA: PasoId[] = ['pagina']
 
 // Cómo se llama cada paso en el embudo (analytics): los mismos nombres que usaba
 // el alta anterior, para que los gráficos sigan comparando lo mismo.
@@ -462,7 +462,7 @@ export default function Alta({ real = false, modulo: pedido }: {
     : pista[id] ?? reservas?.pistaReservas(id, datos, alquileres, gimnasio) ?? `Paso ${paso + 1} de ${n} · ${pasos[paso]?.label}`
   const iconoPie = turnos ? (rubro?.Icon ?? ICONO_MODULO.turnos)
     : reservas?.iconoReservas(datos, alquileres, gimnasio) ?? (datos.modulo ? ICONO_MODULO[datos.modulo] : null)
-  const verPrevia = CON_PREVIA.includes(id) && (id !== 'rubro' || !!rubro)
+  const verPrevia = CON_PREVIA.includes(id)
 
   return (
     <div ref={raiz} className="tuo tuo-espacio tuob">

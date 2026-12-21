@@ -24,21 +24,23 @@ export { Boton, FilaSwitch, SecCard, Segmentado, Vacio }
 // ─── Estilos ──────────────────────────────────────────────────────────────────
 // PanelTurnos monta CSS_UI_CONFIG una sola vez; acá va solo lo propio del Avanzado.
 export const CSS_AVANZADO = `
-  /* ── Hub: buscador y filtro en una tira, un bloque por objetivo, tarjetas que se tocan ── */
+  /* ── Hub: buscador y filtro en una tira; los objetivos en dos columnas, cada función un renglón ── */
   .tua-barra { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 20px; }
   .tua-barra > .tu-buscar { flex: 1 1 240px; }
-  .tua-grupo { margin-bottom: 26px; }
-  .tua-grupo-cab { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+  /* Dos columnas que se reparten los grupos (cada grupo entero en una), una sola en pantallas angostas. */
+  .tua-grupos { columns: 2 380px; column-gap: 20px; }
+  .tua-grupo { break-inside: avoid; margin-bottom: 22px; }
+  .tua-grupo-cab { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
   .tua-grupo-cab > div { flex: 1; min-width: 0; }
   /* El título del grupo queda suelto sobre el fondo de la página (la banda en claro). */
   .tua-grupo-cab .tuc-card-bajada { color: var(--rv-tinta-fondo, var(--color-muted)); }
-  .tua-hub { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: 12px; }
-  .tua-funcion { display: flex; flex-direction: column; align-items: stretch; min-height: 180px; padding: 18px; }
-  .tua-funcion-cab { display: flex; align-items: center; gap: 10px; }
-  .tua-funcion-cab > .rv-chip { margin-left: auto; }
-  .tua-funcion-desc { font-size: 13px; line-height: 1.55; color: var(--color-muted); margin: 6px 0 0; }
-  .tua-funcion-pie { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: auto; padding-top: 14px; }
-  .tua-funcion-ir { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; font-size: 13px; font-weight: 600; color: var(--chip-primary-fg); white-space: nowrap; }
+  .tua-hub { display: flex; flex-direction: column; gap: 8px; }
+  .tua-funcion { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; align-items: center; column-gap: 12px; width: 100%; padding: 14px 16px; text-align: left; }
+  .tua-funcion-txt { min-width: 0; }
+  .tua-funcion-tit { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .tua-funcion-desc { font-size: 12.5px; line-height: 1.5; color: var(--color-muted); margin: 3px 0 0; }
+  .tua-funcion-lado { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+  .tua-funcion-ir { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; color: var(--chip-primary-fg); white-space: nowrap; }
 
   /* ── Una función: el interruptor maestro, los números y las dos columnas ── */
   .tua-maestro { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; }
@@ -106,7 +108,7 @@ export const CSS_AVANZADO = `
   @media (max-width: 768px) {
     .tua-barra > .rv-seg { width: 100%; display: flex; }
     .tua-barra > .rv-seg > button { flex: 1; }
-    .tua-funcion { min-height: 0; }
+    .tua-funcion-ir > span { display: none; }
     .tua-item-txt { min-height: 44px; }
     .tua-opc { min-height: 44px; }
   }
@@ -161,9 +163,12 @@ interface ShellProps {
   kpis?: ReactNode
   children: ReactNode
   preview: ReactNode
+  /** Guarda de verdad (las funciones que aplica la API). Sin esto, "Guardar" solo avisa que es la demo. */
+  onGuardar?: () => Promise<void> | void
+  guardando?: boolean
 }
 
-export function ShellFuncion({ funcion, rubro, activo, onActivo, onVolver, avisar, bajada, textoOn, kpis, children, preview }: ShellProps) {
+export function ShellFuncion({ funcion, rubro, activo, onActivo, onVolver, avisar, bajada, textoOn, kpis, children, preview, onGuardar, guardando }: ShellProps) {
   const grupo = grupoPorId(funcion.grupo)
   const recomendada = funcion.recomendada(rubro)
   return (
@@ -192,7 +197,10 @@ export function ShellFuncion({ funcion, rubro, activo, onActivo, onVolver, avisa
         <div className="rv-pila" style={{ minWidth: 0 }}>
           {children}
           <div className="tua-guardar">
-            <Boton variant="primary" icon={<Check size={15} strokeWidth={2.4} aria-hidden />} onClick={() => avisar?.('Cambios guardados', 'Es una demo: quedan solo en esta pantalla.')}>Guardar cambios</Boton>
+            <Boton variant="primary" icon={<Check size={15} strokeWidth={2.4} aria-hidden />} disabled={guardando}
+              onClick={() => (onGuardar ? onGuardar() : avisar?.('Cambios guardados', 'Es una demo: quedan solo en esta pantalla.'))}>
+              {guardando ? 'Guardando…' : 'Guardar cambios'}
+            </Boton>
           </div>
         </div>
         <aside className="tua-sticky" aria-label="Vista previa">{preview}</aside>

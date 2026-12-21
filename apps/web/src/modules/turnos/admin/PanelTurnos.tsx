@@ -67,6 +67,8 @@ import Mensajes from './configuracion/Mensajes'
 import Pagos from './configuracion/Pagos'
 import { Dominio, Suscripcion } from './configuracion/Cuenta'
 import AvanzadoTurnos from './avanzado/AvanzadoTurnos'
+import AvisoPlan from './AvisoPlan'
+import { avisoDeFinDePrueba, type PlanDelPanel } from '../datos/planes'
 import { CSS_UI_CONFIG } from './configuracion/ui'
 import { SUBS_CONFIG, TABS_VIEJAS, type TabConfig } from './configuracion/datos'
 import { CSS_PIEZAS_PANEL, MensajeWhatsApp } from './piezasPanel'
@@ -268,6 +270,20 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
   const clientesVista = puede('clientes.ver') === 'todo' ? clientes
     : puede('clientes.ver') === 'propio' ? clientes.filter(c => clientesDeLaAgenda(miRecurso, delDia).has(c.id)) : []
   const telefonoDe = (c: Cliente) => (verContacto ? c.telefono : taparTelefono(c.telefono))
+
+  // El plan de Órbita: qué se puede sumar (Equipo, Espacios, Avanzado) y si hay con quién repartir (Ganancias). Si no se puede
+  // leer (alguien del equipo, un error), no se frena nada acá: los límites los pone la API.
+  const [plan, setPlan] = useState<PlanDelPanel | null>(null)
+  const [vueltaPlan, setVueltaPlan] = useState(0)
+  useEffect(() => {
+    if (!origen.plan || cuentaEquipo) return
+    let vivo = true
+    origen.plan().then(p => { if (vivo) setPlan(p) }, () => {})
+    return () => { vivo = false }
+  }, [origen, cuentaEquipo, vueltaPlan])
+  const sinEquipo = plan?.vigente === 'independiente'
+  const finDePrueba = avisoDeFinDePrueba(plan)
+  const verPlanes = () => ir('configuracion', 'suscripcion')
 
   const [abiertoEn, setAbiertoEn] = useState<{ id: string; dia: number } | null>(null)
   const abierto = abiertoEn ? delDia(abiertoEn.dia).find(t => t.id === abiertoEn.id) ?? null : null
@@ -701,7 +717,8 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
   const cuentaDe = async (persona: Persona): Promise<{ persona: Persona; clave?: string; yaTenia?: boolean }> => {
     const cuentasEq = origen.equipo?.cuentas
     const rol = rolDe(persona.rolId)
-    if (!cuentasEq || !rol || rol.fijo) return { persona }
+    // En Independiente no hay cuentas del equipo: guardar la ficha de quien atiende no lo invita.
+    if (!cuentasEq || !rol || rol.fijo || sinEquipo) return { persona }
     const anotar = (cuentaRolId: string) => { if (rol.cuentaRolId !== cuentaRolId) setRoles(l => l.map(x => (x.id === rol.id ? { ...x, cuentaRolId } : x))) }
     if (persona.email && !persona.memberId) {
       const r = await cuentasEq.invitar(persona, rol)
@@ -922,6 +939,7 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
         <SkeletonVista forma={FORMAS[vista]} nombre={vista === 'configuracion' ? SUBS_CONFIG.find(s => s.id === tab)?.label : items.find(i => i.id === vista)?.label} />
       ) : (
         <>
+          {vista === 'resumen' && finDePrueba && <AvisoPlan aviso={finDePrueba} onVerPlanes={verPlanes} />}
           {vista === 'resumen' && (
             <ResumenDia
               negocio={negocio} saludo={como ? (yo?.nombre.split(' ')[0] ?? rolComo?.nombre ?? negocio) : negocio} rubro={rubro} turnos={turnos} clientes={clientes} recursos={recursosVista}
@@ -953,10 +971,11 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
             <Equipo
               rubro={rubro} semana={semana} personas={personas} roles={roles} recursos={recursos} turnos={delDia(0)} jornada={id => jornada(id, 0)} rango={rangoHoy}
               onGuardar={guardarPersona} onBorrar={borrarPersona} onGuardarRol={guardarRol} onBorrarRol={borrarRol} onVerComo={verComo} real={!enDemo} verPago={puede('ganancias.ver') === 'todo'}
+              plan={plan} onVerPlanes={verPlanes}
             />
           )}
           {vista === 'espacios' && veSeccion('espacios') && (
-            <Espacios rubro={rubro} semana={semana} recursos={recursos} turnos={delDia(0)} jornada={id => jornada(id, 0)} rango={rangoHoy} personas={personas} onGuardar={guardarRecurso} onBorrar={borrarRecurso} />
+            <Espacios rubro={rubro} semana={semana} recursos={recursos} turnos={delDia(0)} jornada={id => jornada(id, 0)} rango={rangoHoy} personas={personas} onGuardar={guardarRecurso} onBorrar={borrarRecurso} plan={plan} onVerPlanes={verPlanes} />
           )}
           {vista === 'ganancias' && veSeccion('ganancias') && (
             <Ganancias
@@ -965,7 +984,7 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
               pagos={pagosEquipo} onDeshacer={deshacerPago}
               alcance={puede('ganancias.ver') === 'propio' ? 'propio' : 'todo'} puedeLiquidar={puede('ganancias.liquidar') !== 'no'}
               onPagar={registrarPago} onPago={guardarPago} onAvisar={setMensaje}
-              pedirCobros={origen.cobros} vuelta={vueltaTurnos}
+              pedirCobros={origen.cobros} vuelta={vueltaTurnos} solo={sinEquipo && personas.length <= 1}
             />
           )}
           {vista === 'reglas' && <Reservas {...config} servicios={serviciosActivos} />}
@@ -978,8 +997,8 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
           {vista === 'configuracion' && tab === 'horarios' && <Horarios {...config} semana={semana} onSemanaGuardada={(s, rs) => { setSemanaGuardada(s); setRecursos(rs); setVueltaTurnos(n => n + 1) }} onDiasCerrados={() => { setAgendaVieja(true); setVueltaTurnos(n => n + 1) }} />}
           {vista === 'configuracion' && tab === 'apariencia' && <Apariencia {...config} />}
           {vista === 'configuracion' && tab === 'dominio' && <Dominio {...config} />}
-          {vista === 'configuracion' && tab === 'suscripcion' && <Suscripcion {...config} />}
-          {vista === 'avanzado' && <AvanzadoTurnos rubro={rubro} avisar={avisar} />}
+          {vista === 'configuracion' && tab === 'suscripcion' && <Suscripcion {...config} onPlanCambiado={() => setVueltaPlan(n => n + 1)} />}
+          {vista === 'avanzado' && <AvanzadoTurnos rubro={rubro} avisar={avisar} servicios={serviciosBase} plan={plan} onVerPlanes={verPlanes} />}
         </>
       )}
 

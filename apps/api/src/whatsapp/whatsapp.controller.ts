@@ -9,6 +9,9 @@ import { ConnectWhatsappDto } from './dto/connect-whatsapp.dto';
 import { EmbeddedSignupDto } from './dto/embedded-signup.dto';
 import { UpdateWhatsappBotDto } from './dto/update-whatsapp-bot.dto';
 import { PlantillaRecordatorioDto } from './dto/plantilla-recordatorio.dto';
+import { WhatsappRecordatoriosService } from './whatsapp-recordatorios.service';
+import { WhatsappTurnosAutoService } from './whatsapp-turnos-auto.service';
+import { MensajeTurnoAutoDto } from './dto/mensaje-turno-auto.dto';
 import { WhatsappBotService } from './whatsapp-bot.service';
 import { WhatsappDuenosService } from './whatsapp-duenos';
 import { WhatsappRuteoService } from './whatsapp-ruteo.service';
@@ -23,6 +26,8 @@ export class WhatsappController {
     private readonly bot: WhatsappBotService,
     private readonly duenos: WhatsappDuenosService,
     private readonly ruteo: WhatsappRuteoService,
+    private readonly recordatorios: WhatsappRecordatoriosService,
+    private readonly turnosAuto: WhatsappTurnosAutoService,
   ) {}
 
   @Get('connection')
@@ -84,6 +89,53 @@ export class WhatsappController {
     const { businessId } = assertMemberContext(ctx);
     await this.whatsapp.asegurarHabilitado(businessId);
     return { plantilla: await this.whatsapp.asegurarPlantillaRecordatorio(businessId, dto.modulo) };
+  }
+
+  // Los mensajes de después del turno que salen solos (Turnos → Recordatorios y mensajes): cómo va cada uno, mandar
+  // un texto a revisión de Meta y prenderlo o apagarlo. Sin WhatsApp conectado, `mensajes` es null.
+  @Get('turnos/automaticos')
+  @Roles('owner', 'admin')
+  async mensajesAutomaticos(@CurrentBusiness() ctx: AuthContext) {
+    const { businessId } = assertMemberContext(ctx);
+    await this.whatsapp.asegurarHabilitado(businessId);
+    return { mensajes: await this.turnosAuto.estado(businessId) };
+  }
+
+  @Post('turnos/automaticos/revision')
+  @Roles('owner', 'admin')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  async revisionMensajeAutomatico(@CurrentBusiness() ctx: AuthContext, @Body() dto: MensajeTurnoAutoDto) {
+    const { businessId } = assertMemberContext(ctx);
+    await this.whatsapp.asegurarHabilitado(businessId);
+    if (!dto.texto?.trim()) throw new BadRequestException('Escribí el mensaje.');
+    return { mensaje: await this.turnosAuto.enviarARevision(businessId, dto.id, dto.texto) };
+  }
+
+  @Post('turnos/automaticos/activo')
+  @Roles('owner', 'admin')
+  async activarMensajeAutomatico(@CurrentBusiness() ctx: AuthContext, @Body() dto: MensajeTurnoAutoDto) {
+    const { businessId } = assertMemberContext(ctx);
+    await this.whatsapp.asegurarHabilitado(businessId);
+    if (typeof dto.activo !== 'boolean') throw new BadRequestException('Falta si va prendido o apagado.');
+    return { mensaje: await this.turnosAuto.activar(businessId, dto.id, dto.activo) };
+  }
+
+  // La plantilla de "te toca volver" (Avanzado de Turnos): cómo va y crearla (al prender la función en el panel).
+  @Get('plantillas/volver')
+  @Roles('owner', 'admin')
+  async plantillaVolver(@CurrentBusiness() ctx: AuthContext) {
+    const { businessId } = assertMemberContext(ctx);
+    await this.whatsapp.asegurarHabilitado(businessId);
+    return { plantilla: await this.recordatorios.estadoPlantillaVolver(businessId) };
+  }
+
+  @Post('plantillas/volver')
+  @Roles('owner', 'admin')
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  async crearPlantillaVolver(@CurrentBusiness() ctx: AuthContext) {
+    const { businessId } = assertMemberContext(ctx);
+    await this.whatsapp.asegurarHabilitado(businessId);
+    return { plantilla: await this.recordatorios.asegurarPlantillaVolver(businessId) };
   }
 
   @Delete('connection')

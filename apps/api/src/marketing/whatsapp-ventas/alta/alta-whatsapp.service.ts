@@ -11,12 +11,19 @@ import { describeError } from '../../../common/utils/describe-error.util';
 import { WhatsappDuenosService } from '../../../whatsapp/whatsapp-duenos';
 import { escaparHtml } from '../../../common/utils/html';
 import { enlacesDe, promptDeVentas } from '../../instagram-ventas/contenido';
+import { grupoDeRubro, type PreciosTurnos } from '../../../subscriptions/planes-turnos';
+import { RUBROS_TURNOS, rubroTurnos } from '../../../onboarding/rubros-turnos';
 import * as T from './textos';
 import { ID_DISENOS_DESPUES, ID_DISENOS_VER, ofrecerDisenos } from '../../../whatsapp/whatsapp-dueno-disenos';
 import {
-  RUBROS_COMUNES, RUBRO_OTRO, RUBRO_TURISMO, aSubdominio, esOtroRubro, type OtroRubro, mencionaTurismo, nombreDeRubro, nombrePermitido, normalizar, promptDeRubros, rubrosDeRespuesta,
-  rubrosPorPalabras,
+  RUBROS_COMUNES, RUBROS_TURNOS_COMUNES, RUBRO_OTRO, RUBRO_TURISMO, aSubdominio, clasificacionDeRespuesta, clasificacionPorPalabras, esOtroRubro, type OtroRubro,
+  mencionaTurismo, nombreDeRubro, nombreDeRubroTurnos, nombrePermitido, normalizar, otroRubroMencionado, promptDeRubros, rubroTurnosPorPalabras, rubrosDeRespuesta, rubrosPorPalabras,
+  type Clasificacion,
 } from './rubros';
+import {
+  HORARIO_SUGERIDO, altaTurnosDe, horarioDeRespuesta, horarioDeTexto, horarioEnTexto, promptDeHorario, promptDeServicios, serviciosDeRespuesta,
+  serviciosDeTexto, serviciosDelRubro, serviciosEnTexto, type Horario, type ServicioDeAlta,
+} from './turnos';
 import { esBotonDePago, esNoQuierePagar, esPedidoDePago } from './pago';
 
 // Crear una tienda charlando con Orbi en el WhatsApp de la empresa (docs/producto/ALTA-POR-WHATSAPP.md, Etapa 1).
@@ -25,6 +32,11 @@ import { esBotonDePago, esNoQuierePagar, esPedidoDePago } from './pago';
 // respuesta y pasa al siguiente. Los pasos fijos van con botones; la IA solo traduce "qué vendés" a rubros. Al final la
 // tienda queda publicada con una prueba gratis (SubscriptionsService.crearNegocioDePrueba) y el dueño recibe el link de
 // su tienda y uno para elegir su contraseña (AuthService.crearAccesoPorWhatsapp): la contraseña nunca pasa por el chat.
+//
+// Con Turnos abierto en el superadmin (modulos-alta.ts), la misma charla crea también un negocio de Turnos (barbería,
+// uñas, consultorio...): cuando cuenta a qué se dedica, si da turnos sigue por los pasos de Turnos (rubro con sus
+// servicios sugeridos, horario, dónde atiende, seña) y termina con su página de reservas, como el alta web de Turnos.
+// Con Turnos cerrado, todo sigue como antes y a quien da turnos se le dice que por acá todavía no.
 //
 // Quién manda los mensajes y guarda la charla es WhatsappVentasService (CanalDeAlta): este servicio solo decide qué decir.
 //
@@ -56,7 +68,26 @@ export interface CanalDeAlta {
   duenosPorWhatsapp?: boolean;
 }
 
-type Paso = 'condiciones' | 'nombre' | 'link' | 'link_propio' | 'rubro' | 'rubro_confirma' | 'rubro_lista' | 'modo' | 'email' | 'terminos' | 'lista';
+type Paso =
+  | 'condiciones' | 'nombre' | 'link' | 'link_propio' | 'rubro' | 'rubro_confirma' | 'rubro_lista' | 'rubro_tipo' | 'modo'
+  | 'turnos_rubro' | 'turnos_rubro_lista' | 'turnos_servicios' | 'turnos_horario' | 'turnos_horario_texto' | 'turnos_lugar' | 'turnos_direccion' | 'turnos_sena'
+  | 'email' | 'terminos' | 'lista';
+
+/** Lo que se va armando de un negocio de Turnos. */
+interface DatosTurnos {
+  rubro?: string;
+  servicios?: ServicioDeAlta[];
+  /** Los cambió con sus palabras: el mensaje dice "Tus servicios" en vez de "Te dejo estos". */
+  serviciosPropios?: boolean;
+  horario?: Horario;
+  /** Lo escribió él (no es el sugerido): se le pregunta "¿Está bien?" en vez de proponérselo. */
+  horarioPropio?: boolean;
+  local?: boolean;
+  domicilio?: boolean;
+  direccion?: string | null;
+  /** % de seña. 0 = sin seña. */
+  sena?: number;
+}
 
 interface Datos {
   nombre?: string;
@@ -69,12 +100,23 @@ interface Datos {
   noEsTurismo?: boolean;
   modo?: 'FULL' | 'SHOWCASE';
   email?: string;
+  /** Qué se crea: una tienda (lo de siempre) o un negocio de Turnos. Se sabe recién en el paso del rubro. */
+  modulo?: 'tienda' | 'turnos';
+  /** Turnos estaba abierto al empezar: los textos hablan de tienda o página de turnos. Lo que decide es el chequeo en vivo. */
+  conTurnos?: boolean;
+  /** Ya dijo que da turnos ("crear mi agenda", o tocó "Otro" en la lista de Turnos): los textos hablan solo de Turnos. */
+  pista?: 'turnos';
+  turnos?: DatosTurnos;
+  /** El rubro de Turnos que se leyó cuando no quedó claro si vende o da turnos ("estética"): si toca "Doy turnos", va ese. */
+  turnoPropuesto?: string;
   /** Respuestas que no se entendieron seguidas: a las 3 pasa al equipo. */
   fallos?: number;
   /** Ya recibió el recordatorio de "¿seguimos?" (va uno solo por alta). */
   recordada?: boolean;
   /** Dudas que interpretó la IA en esta alta (tope MAX_DUDAS, por costo). */
   dudas?: number;
+  /** Horarios y servicios que leyó la IA en esta alta (tope MAX_LECTURAS, por costo; pasado el tope, el lector sin IA). */
+  lecturas?: number;
   /** El aviso del día que venció la prueba: de qué vencimiento es (si se extiende la prueba, vuelve a avisar), si salió y los intentos. */
   avisoVencida?: { vence: string; enviado: boolean; intentos: number };
 }
@@ -93,8 +135,29 @@ export const BOTON = {
   NO_ACEPTO: 'ALTA_NO_ACEPTO',
   COMO_CARGO: 'ALTA_COMO_CARGO',
   COMO_DESTINOS: 'ALTA_COMO_DESTINOS',
+  // ¿Tienda o Turnos? (cuando no quedó claro)
+  TIPO_PRODUCTOS: 'ALTA_TIPO_PRODUCTOS',
+  TIPO_TURNOS: 'ALTA_TIPO_TURNOS',
+  // Turnos
+  SERVICIOS_SI: 'ALTA_SERV_SI',
+  SERVICIOS_CAMBIAR: 'ALTA_SERV_CAMBIAR',
+  TURNOS_OTRO_RUBRO: 'ALTA_TRUBRO_OTRO',
+  TURNOS_LISTA_OTRO: 'ALTA_TURNOS_OTRO',
+  TURNOS_LISTA_PRODUCTOS: 'ALTA_TURNOS_PRODUCTOS',
+  HORARIO_SI: 'ALTA_HORARIO_SI',
+  HORARIO_OTRO: 'ALTA_HORARIO_OTRO',
+  LUGAR_LOCAL: 'ALTA_LUGAR_LOCAL',
+  LUGAR_DOMICILIO: 'ALTA_LUGAR_DOMICILIO',
+  LUGAR_AMBOS: 'ALTA_LUGAR_AMBOS',
+  DIRECCION_DESPUES: 'ALTA_DIRECCION_DESPUES',
+  SENA_NO: 'ALTA_SENA_NO',
+  SENA_SI: 'ALTA_SENA_SI',
 } as const;
 const PREFIJO_RUBRO = 'ALTA_RUBRO_K_';
+const PREFIJO_RUBRO_TURNOS = 'ALTA_TURNOS_K_';
+
+/** El título de cada rubro común de Turnos en la lista de WhatsApp (hasta 24 letras): el del catálogo, o uno más corto. */
+const TITULO_EN_LISTA: Record<string, string> = { kinesio: 'Kinesiología', consulta: 'Consultorio médico' };
 
 const DIA_MS = 86_400_000;
 /** Un alta sin novedades por más de esto se da por abandonada: el próximo mensaje lo atiende el bot de siempre. */
@@ -102,6 +165,8 @@ const ABANDONO_MS = 7 * DIA_MS;
 const MAX_FALLOS = 3;
 /** Respuestas con sus palabras o preguntas que interpreta la IA por alta. Pasado el tope, cuentan como respuesta que no sirve. */
 const MAX_DUDAS = 5;
+/** Horarios y servicios escritos con sus palabras que lee la IA por alta. Pasado el tope, solo el lector sin IA (turnos.ts). */
+const MAX_LECTURAS = 8;
 const HORAS_ACCESO = 72;
 const ESPERA_IA_MS = 15_000;
 /** Hasta cuándo sale el aviso de "terminaron tus días gratis": si en 3 días no se pudo mandar, ya están los emails. */
@@ -112,8 +177,12 @@ const PALABRAS_CANCELAR = ['cancelar', 'cancela', 'salir', 'no quiero', 'chau', 
 const PEDIDOS_DE_ALTA = ['crear mi tienda', 'crear una tienda', 'crear tienda', 'abrir mi tienda', 'armar mi tienda', 'quiero mi tienda', 'quiero una tienda', 'crear mi cuenta', 'crear cuenta', 'registrarme', 'darme de alta', 'quiero crearla', 'quiero armarla', 'armemos la tienda', 'crear mi espacio', 'crear un espacio', 'crear espacio', 'abrir mi espacio', 'armar mi espacio', 'quiero mi espacio', 'crear mi negocio', 'crear mi pagina', 'crear una pagina', 'crear pagina', 'armar mi pagina', 'quiero mi pagina', 'quiero una pagina', 'armemos la pagina'];
 const PEDIDOS_DE_ACCESO = ['link del panel', 'entrar al panel', 'entrar a mi panel', 'contrasena', 'no puedo entrar', 'clave'];
 
+/** Pedidos de alta de quien da turnos. Solo valen con Turnos abierto (lo mira quien llama): si no, son una consulta más. */
+const PEDIDOS_DE_ALTA_DE_TURNOS = ['crear mi agenda', 'armar mi agenda', 'crear una agenda', 'quiero mi agenda', 'crear mi pagina de turnos', 'crear mi pagina de reservas', 'armar mi pagina de turnos', 'armar mi pagina de reservas'];
+
 const esCancelar = (t: string) => PALABRAS_CANCELAR.includes(normalizar(t).replace(/[¿?¡!.]/g, '').trim());
 export const esPedidoDeAlta = (t: string) => PEDIDOS_DE_ALTA.some((p) => normalizar(t).includes(p));
+export const esPedidoDeAltaDeTurnos = (t: string) => PEDIDOS_DE_ALTA_DE_TURNOS.some((p) => normalizar(t).includes(p));
 const esPedidoDeAcceso = (t: string) => PEDIDOS_DE_ACCESO.some((p) => normalizar(t).includes(p));
 const esSi = (t: string) => /^(si|sii+|dale|ok|okey|de una|listo|bueno|perfecto|empezar|arranquemos|vamos)\b/.test(normalizar(t).trim());
 const esAcepto = (t: string) => /^(acepto|si acepto|si|dale|ok)\b/.test(normalizar(t).trim());
@@ -130,6 +199,16 @@ const proponeTurismo = (d: Datos) => (d.rubrosPropuestos ?? []).includes(RUBRO_T
 
 const esPregunta = (t: string) =>
   /[?¿]/.test(t) || /^(que|como|cual|cuanto|cuando|donde|para que|por que|porque|no entiendo|no se|explicame|me explicas|recomenda|me recomenda)\b/.test(normalizar(t).trim());
+
+/** ¿El alta es de un negocio de Turnos? Lo es si eligió un rubro de Turnos, o si pidió su agenda y todavía no eligió. */
+const esDeTurnos = (d: Datos) => d.modulo === 'turnos' || (!d.modulo && d.pista === 'turnos');
+
+/** "Atendés en tu local: Av. Siempreviva 742", como lo lee el dueño en el resumen. */
+function lugarEnTexto(t: DatosTurnos): string {
+  if (t.local && t.domicilio) return `Atendés en tu local${t.direccion ? ` (${t.direccion})` : ''} y a domicilio`;
+  if (t.domicilio) return 'Atendés a domicilio';
+  return `Atendés en tu local${t.direccion ? `: ${t.direccion}` : ''}`;
+}
 
 /** Lee el JSON de la IA en `interpretar`. Una opción que no es del paso se descarta; la respuesta se limpia y se acota. */
 export function leerInterpretacion(salida: string, opcionesValidas: string[]): { opcion: string | null; respuesta: string | null } {
@@ -180,6 +259,18 @@ export class AltaWhatsappService {
     return (this.config.get<string>('FRONTEND_URL') ?? 'https://orbita.site').replace(/\/+$/, '');
   }
 
+  /**
+   * ¿Se pueden crear negocios de Turnos? Lo prende el superadmin (Superadmin → Wizard), el mismo interruptor del alta web
+   * (modulos-alta.ts). Ante un error, no: mejor no ofrecer Turnos que crear uno con el módulo cerrado.
+   */
+  async turnosAbierto(): Promise<boolean> {
+    try {
+      return (await this.onboarding.modulosAlta()).turnos === true;
+    } catch {
+      return false;
+    }
+  }
+
   /** El dominio de las tiendas sale del sitio: orbita.site en producción, el de staging en staging. */
   private urlDeTienda(subdominio: string): string {
     const host = new URL(this.sitio).hostname.replace(/^www\./, '');
@@ -220,7 +311,8 @@ export class AltaWhatsappService {
     }
     if (m.texto && esCancelar(m.texto)) {
       await this.cerrar(alta, 'CANCELADA');
-      await canal.texto(m, esDeTurismo((alta.datos ?? {}) as Datos) ? T.CANCELADA_TURISMO : T.CANCELADA);
+      const d = (alta.datos ?? {}) as Datos;
+      await canal.texto(m, esDeTurismo(d) ? T.CANCELADA_TURISMO : esDeTurnos(d) ? T.CANCELADA_TURNOS : T.CANCELADA);
       return true;
     }
     // Venía como tienda y el equipo aclaró que es de traslados: se le confirma el rubro en vez de seguir preguntando por la tienda.
@@ -240,9 +332,10 @@ export class AltaWhatsappService {
 
   /**
    * "Empezar ahora" / "crear mi tienda": arranca (o retoma) el alta. Con `turismo`, la de una página de turismo o
-   * traslados: la presentación y las preguntas hablan de eso desde el primer mensaje.
+   * traslados: la presentación y las preguntas hablan de eso desde el primer mensaje. Con Turnos abierto, "crear mi
+   * agenda" (o `o.turnos`) la arranca ya del lado de Turnos: los textos hablan de la página de reservas desde el principio.
    */
-  async empezar(m: MensajeEntrante, canal: CanalDeAlta, o: { turismo?: boolean } = {}): Promise<void> {
+  async empezar(m: MensajeEntrante, canal: CanalDeAlta, o: { turismo?: boolean; turnos?: boolean } = {}): Promise<void> {
     const creada = await this.creadaQueSigue(m);
     if (creada) {
       const d = creada.datos as Datos;
@@ -256,15 +349,22 @@ export class AltaWhatsappService {
       return;
     }
     const turismo = o.turismo === true || (!!enCurso && esDeTurismo(enCurso.datos as Datos));
-    const datos: Datos = turismo ? { vertical: 'turismo' } : {};
+    // Turismo es otra rama: con ella, Turnos no se ofrece (la presentación habla solo de su página).
+    const conTurnos = !turismo && (await this.turnosAbierto());
+    const pista = conTurnos && (o.turnos || (!!m.texto && esPedidoDeAltaDeTurnos(m.texto))) ? ('turnos' as const) : undefined;
+    // Las claves van solo si valen: con Turnos cerrado, el alta guarda lo mismo que antes.
+    const datos: Datos = turismo ? { vertical: 'turismo' } : { ...(conTurnos ? { conTurnos: true } : {}), ...(pista ? { pista } : {}) };
     if (!enCurso) {
       await this.prisma.altaWhatsapp.create({
         data: { businessId: m.businessId, waId: m.waId, conversationId: m.conversationId, paso: 'condiciones', datos: datos as Prisma.InputJsonValue },
       });
     } else if (turismo && !esDeTurismo(enCurso.datos as Datos)) {
       await this.guardar(enCurso, { datos });
+    } else if (conTurnos) {
+      await this.guardar(enCurso, { datos: { ...(enCurso.datos as Datos), ...datos } });
     }
-    const textos = T.condiciones(this.dias, await this.precios(), turismo, canal.duenosPorWhatsapp === true);
+    const turnos = conTurnos ? { desde: await this.desdeTurnos(), soloTurnos: !!pista } : undefined;
+    const textos = T.condiciones(this.dias, await this.precios(), turismo, canal.duenosPorWhatsapp === true, turnos);
     for (const t of textos.slice(0, -1)) await this.decir(m, canal, t);
     await canal.botones(m, textos[textos.length - 1], [
       { id: BOTON.EMPEZAR, titulo: 'Empezar' },
@@ -307,8 +407,104 @@ export class AltaWhatsappService {
         return this.elegirLink(m, canal, alta, datos, texto);
 
       case 'rubro':
-        if (esPregunta(texto)) return this.duda(m, canal, alta, datos, texto, T.PIDE_RUBRO, () => this.proponerRubros(m, canal, alta, datos, texto));
+        if (esPregunta(texto)) return this.duda(m, canal, alta, datos, texto, this.preguntaDe('rubro', datos), () => this.proponerRubros(m, canal, alta, datos, texto));
         return this.proponerRubros(m, canal, alta, datos, texto);
+
+      case 'rubro_tipo': {
+        // No quedó claro si vende productos o atiende con turno ("estética", "uñas"): lo elige.
+        const t = normalizar(texto);
+        const corta = !boton && esCorta(texto);
+        if (boton === BOTON.TIPO_PRODUCTOS || (corta && /producto|vendo|tienda/.test(t))) {
+          const sinTurnos: Datos = { ...datos, modulo: 'tienda', pista: undefined, fallos: 0 };
+          return this.ir(m, canal, alta, datos.rubrosPropuestos?.length ? 'rubro_confirma' : 'rubro_lista', sinTurnos);
+        }
+        if (boton === BOTON.TIPO_TURNOS || (corta && /turno|agenda|reserva|atiendo/.test(t))) {
+          if (datos.turnoPropuesto) return this.elegirRubroTurnos(m, canal, alta, datos, datos.turnoPropuesto);
+          return this.ir(m, canal, alta, 'turnos_rubro_lista', { ...datos, pista: 'turnos', fallos: 0 });
+        }
+        return this.duda(m, canal, alta, datos, texto, 'Tocá "Vendo productos" o "Doy turnos".', () => this.proponerRubros(m, canal, alta, datos, texto));
+      }
+
+      // ── Turnos ──
+
+      case 'turnos_rubro': {
+        if (boton === BOTON.SERVICIOS_SI || (!boton && esCorta(texto) && esSi(texto))) {
+          return this.ir(m, canal, alta, 'turnos_horario', { ...datos, fallos: 0 });
+        }
+        if (boton === BOTON.SERVICIOS_CAMBIAR) return this.ir(m, canal, alta, 'turnos_servicios', datos);
+        if (boton === BOTON.TURNOS_OTRO_RUBRO) return this.ir(m, canal, alta, 'turnos_rubro_lista', datos);
+        // Lo que escriba con sus palabras suele ser un cambio a la lista ("el corte sale 15 mil"); si es una duda, la IA la contesta.
+        return this.duda(m, canal, alta, datos, texto, T.SERVICIOS_INVALIDOS, () => this.cambiarServicios(m, canal, alta, datos, texto));
+      }
+
+      case 'turnos_rubro_lista': {
+        if (boton?.startsWith(PREFIJO_RUBRO_TURNOS)) return this.elegirRubroTurnos(m, canal, alta, datos, boton.slice(PREFIJO_RUBRO_TURNOS.length));
+        // "Otro": que lo cuente con sus palabras; la IA lo busca entre todos los rubros de Turnos.
+        if (boton === BOTON.TURNOS_LISTA_OTRO) return this.ir(m, canal, alta, 'rubro', { ...datos, pista: 'turnos', fallos: 0 });
+        if (boton === BOTON.TURNOS_LISTA_PRODUCTOS) return this.ir(m, canal, alta, 'rubro_lista', { ...datos, modulo: 'tienda', pista: undefined, fallos: 0 });
+        if (esPregunta(texto)) return this.duda(m, canal, alta, datos, texto, T.ELEGI_RUBRO_TURNOS, () => this.proponerRubros(m, canal, alta, datos, texto));
+        return this.proponerRubros(m, canal, alta, { ...datos, pista: 'turnos' }, texto);
+      }
+
+      case 'turnos_servicios':
+        if (esPregunta(texto)) return this.duda(m, canal, alta, datos, texto, T.PIDE_SERVICIOS, () => this.cambiarServicios(m, canal, alta, datos, texto));
+        return this.cambiarServicios(m, canal, alta, datos, texto);
+
+      case 'turnos_horario': {
+        if (boton === BOTON.HORARIO_SI || (!boton && esCorta(texto) && esSi(texto))) {
+          const horario = datos.turnos?.horario ?? HORARIO_SUGERIDO;
+          return this.ir(m, canal, alta, 'turnos_lugar', { ...datos, turnos: { ...datos.turnos, horario }, fallos: 0 });
+        }
+        if (boton === BOTON.HORARIO_OTRO || (!boton && esCorta(texto) && /^(no|otro)\b/.test(normalizar(texto)))) {
+          return this.ir(m, canal, alta, 'turnos_horario_texto', datos);
+        }
+        // Escribió su horario directamente ("lunes a viernes de 10 a 19") o preguntó algo.
+        if (esPregunta(texto)) return this.duda(m, canal, alta, datos, texto, T.HORARIO_INVALIDO, () => this.leerHorario(m, canal, alta, datos, texto));
+        return this.leerHorario(m, canal, alta, datos, texto);
+      }
+
+      case 'turnos_horario_texto':
+        if (esPregunta(texto)) return this.duda(m, canal, alta, datos, texto, T.PIDE_HORARIO_TEXTO, () => this.leerHorario(m, canal, alta, datos, texto));
+        return this.leerHorario(m, canal, alta, datos, texto);
+
+      case 'turnos_lugar': {
+        const t = normalizar(texto);
+        const corta = !boton && esCorta(texto);
+        const ambos = boton === BOTON.LUGAR_AMBOS || (corta && /ambos|las dos|los dos/.test(t));
+        const local = ambos || boton === BOTON.LUGAR_LOCAL || (corta && /local|consultorio|estudio|salon|gabinete/.test(t));
+        const domicilio = ambos || boton === BOTON.LUGAR_DOMICILIO || (corta && /domicilio|a casa|voy yo/.test(t));
+        if (!local && !domicilio) return this.duda(m, canal, alta, datos, texto, 'Elegí una de las opciones: en tu local, a domicilio o las dos.');
+        const turnos = { ...datos.turnos, local, domicilio, direccion: local ? datos.turnos?.direccion ?? null : null };
+        if (local) return this.ir(m, canal, alta, 'turnos_direccion', { ...datos, turnos, fallos: 0 });
+        return this.despuesDelLugar(m, canal, alta, { ...datos, turnos, fallos: 0 });
+      }
+
+      case 'turnos_direccion': {
+        if (boton === BOTON.DIRECCION_DESPUES || (!boton && esCorta(texto) && /despues|luego|mas tarde|no\b/.test(normalizar(texto)))) {
+          return this.despuesDelLugar(m, canal, alta, { ...datos, turnos: { ...datos.turnos, direccion: null }, fallos: 0 });
+        }
+        const tomar = () => {
+          const direccion = texto.replace(/\s+/g, ' ').trim();
+          if (direccion.length < 4 || direccion.length > 200) return this.fallo(m, canal, alta, datos, T.PIDE_DIRECCION);
+          return this.despuesDelLugar(m, canal, alta, { ...datos, turnos: { ...datos.turnos, direccion }, fallos: 0 });
+        };
+        if (esPregunta(texto)) return this.duda(m, canal, alta, datos, texto, T.PIDE_DIRECCION, tomar);
+        return tomar();
+      }
+
+      case 'turnos_sena': {
+        const t = normalizar(texto);
+        const corta = !boton && esCorta(texto);
+        const delRubro = rubroTurnos(datos.turnos?.rubro ?? '')?.sena ?? 0;
+        const numero = corta ? /(\d{1,3})\s*%?/.exec(t) : null;
+        const sena =
+          boton === BOTON.SENA_NO || (corta && /^(no|sin)\b/.test(t)) ? 0
+            : boton === BOTON.SENA_SI || (corta && esSi(texto)) ? delRubro
+              : numero && Number(numero[1]) >= 1 && Number(numero[1]) <= 100 ? Number(numero[1])
+                : null;
+        if (sena === null) return this.duda(m, canal, alta, datos, texto, 'Elegí una de las dos opciones: sin seña o con seña.');
+        return this.ir(m, canal, alta, 'email', { ...datos, turnos: { ...datos.turnos, sena }, fallos: 0 });
+      }
 
       case 'rubro_confirma': {
         if (boton === BOTON.RUBRO_SI || (!boton && esCorta(texto) && esSi(texto))) {
@@ -353,7 +549,7 @@ export class AltaWhatsappService {
         const { available } = await this.onboarding.checkEmail(email);
         if (!available) {
           await this.guardar(alta, { datos: { ...datos, fallos: 0 } });
-          return canal.texto(m, T.emailUsado(`${this.sitio}/login`));
+          return canal.texto(m, T.emailUsado(`${this.sitio}/login`, esDeTurnos(datos) ? 'página' : 'tienda'));
         }
         return this.ir(m, canal, alta, 'terminos', { ...datos, email, fallos: 0 });
       }
@@ -365,10 +561,11 @@ export class AltaWhatsappService {
         }
         if (boton === BOTON.NO_ACEPTO || (!boton && esCorta(texto) && /^no\b/.test(normalizar(texto)))) {
           await this.cerrar(alta, 'CANCELADA');
-          return canal.texto(m, esDeTurismo(datos) ? T.SIN_TERMINOS_TURISMO : T.SIN_TERMINOS);
+          return canal.texto(m, esDeTurismo(datos) ? T.SIN_TERMINOS_TURISMO : esDeTurnos(datos) ? T.SIN_TERMINOS_TURNOS : T.SIN_TERMINOS);
         }
         // Aceptar tiene que ser explícito: la IA solo contesta dudas sobre los Términos, nunca acepta por la persona.
-        return this.duda(m, canal, alta, datos, texto, `Para crear la ${esDeTurismo(datos) ? 'página' : 'tienda'} necesito que toques "Acepto".`);
+        const que = esDeTurismo(datos) ? 'la página' : esDeTurnos(datos) ? 'tu página de reservas' : 'la tienda';
+        return this.duda(m, canal, alta, datos, texto, `Para crear ${que} necesito que toques "Acepto".`);
       }
 
       case 'lista':
@@ -407,14 +604,85 @@ export class AltaWhatsappService {
     return this.ir(m, canal, alta, 'rubro', datos);
   }
 
+  /**
+   * "¿Qué vendés?" → los rubros. Con Turnos abierto, además decide si es una tienda o un negocio de Turnos: si es claro,
+   * sigue por ese camino; si no ("estética" puede ser vender cosméticos o atender en cabina), pregunta.
+   */
   private async proponerRubros(m: MensajeEntrante, canal: CanalDeAlta, alta: AltaWhatsapp, datos: Datos, texto: string): Promise<void> {
-    if (texto.length < 2) return this.fallo(m, canal, alta, datos, T.PIDE_RUBRO);
+    if (texto.length < 2) return this.fallo(m, canal, alta, datos, this.preguntaDe('rubro', datos));
     await canal.escribiendo(m);
     // Si nombra turismo o traslados, es ese rubro (se le confirma con un botón): no hace falta preguntarle a la IA.
-    const todos = !datos.noEsTurismo && mencionaTurismo(texto) ? [RUBRO_TURISMO] : await this.rubrosDe(texto);
+    if (!datos.noEsTurismo && mencionaTurismo(texto)) {
+      return this.ir(m, canal, alta, 'rubro_confirma', { ...datos, rubrosPropuestos: [RUBRO_TURISMO], fallos: 0 });
+    }
+    // Turnos cerrado: lo de siempre (y a quien da turnos se le dice que por acá todavía no, como a gimnasio y alquileres).
+    // Si las palabras ya dicen que es otro rubro ("soy barbero"), no hace falta gastar IA.
+    if (!(await this.turnosAbierto())) {
+      const otro = otroRubroMencionado(texto);
+      return this.conRubrosDeTienda(m, canal, alta, datos, otro ? [otro] : await this.rubrosDe(texto));
+    }
+    const c = await this.clasificar(texto);
+    const pidioTurnos = datos.pista === 'turnos';
+    switch (c.tipo) {
+      case 'tienda':
+        return this.conRubrosDeTienda(m, canal, alta, { ...datos, modulo: 'tienda', pista: undefined }, c.rubros);
+      case 'turnos':
+        return this.elegirRubroTurnos(m, canal, alta, datos, c.turno);
+      case 'ambiguo':
+        // Si ya pidió su agenda, no hay duda: es Turnos.
+        if (pidioTurnos) return this.elegirRubroTurnos(m, canal, alta, datos, c.turno);
+        return this.ir(m, canal, alta, 'rubro_tipo', { ...datos, rubrosPropuestos: c.rubros, turnoPropuesto: c.turno, fallos: 0 });
+      case 'nada':
+        if (pidioTurnos) return this.ir(m, canal, alta, 'turnos_rubro_lista', { ...datos, fallos: 0 });
+        return this.ir(m, canal, alta, 'rubro_tipo', { ...datos, rubrosPropuestos: [], turnoPropuesto: undefined, fallos: 0 });
+    }
+  }
+
+  /** Eligió (o se leyó) un rubro de Turnos: se proponen sus servicios. Si cambia de rubro, los servicios vuelven a los del nuevo. */
+  private async elegirRubroTurnos(m: MensajeEntrante, canal: CanalDeAlta, alta: AltaWhatsapp, datos: Datos, key: string): Promise<void> {
+    const rubro = rubroTurnos(key);
+    if (!rubro) return this.ir(m, canal, alta, 'turnos_rubro_lista', { ...datos, pista: 'turnos', fallos: 0 });
+    const turnos: DatosTurnos = { ...datos.turnos, rubro: rubro.key, servicios: serviciosDelRubro(rubro), serviciosPropios: false };
+    return this.ir(m, canal, alta, 'turnos_rubro', { ...datos, modulo: 'turnos', turnos, turnoPropuesto: undefined, fallos: 0 });
+  }
+
+  /** Escribió su lista de servicios, o un cambio a la que tiene. Si se entiende, se la muestra de nuevo para confirmar. */
+  private async cambiarServicios(m: MensajeEntrante, canal: CanalDeAlta, alta: AltaWhatsapp, datos: Datos, texto: string): Promise<void> {
+    if (texto.length < 2) return this.fallo(m, canal, alta, datos, T.SERVICIOS_INVALIDOS);
+    const actuales = datos.turnos?.servicios ?? [];
+    await canal.escribiendo(m);
+    const { valor, lecturas } = await this.leerConIa(datos, promptDeServicios(actuales), texto, serviciosDeRespuesta);
+    const servicios = valor ?? serviciosDeTexto(texto);
+    if (!servicios) return this.fallo(m, canal, alta, { ...datos, lecturas }, T.SERVICIOS_INVALIDOS);
+    const turnos: DatosTurnos = { ...datos.turnos, servicios, serviciosPropios: true };
+    return this.ir(m, canal, alta, 'turnos_rubro', { ...datos, turnos, lecturas, fallos: 0 });
+  }
+
+  /** Escribió su horario con sus palabras. Si se entiende, se lo muestra de nuevo ("Te anoto este horario… ¿Está bien?"). */
+  private async leerHorario(m: MensajeEntrante, canal: CanalDeAlta, alta: AltaWhatsapp, datos: Datos, texto: string): Promise<void> {
+    if (texto.length < 3) return this.fallo(m, canal, alta, datos, T.HORARIO_INVALIDO);
+    await canal.escribiendo(m);
+    const actual = horarioEnTexto(datos.turnos?.horario ?? HORARIO_SUGERIDO);
+    const { valor, lecturas } = await this.leerConIa(datos, promptDeHorario(actual), texto, horarioDeRespuesta);
+    const horario = valor ?? horarioDeTexto(texto);
+    if (!horario) return this.fallo(m, canal, alta, { ...datos, lecturas }, T.HORARIO_INVALIDO);
+    return this.ir(m, canal, alta, 'turnos_horario', { ...datos, turnos: { ...datos.turnos, horario, horarioPropio: true }, lecturas, fallos: 0 });
+  }
+
+  /** Después de dónde atiende: la seña, si en su rubro se suele pedir; si no, sin seña (se prende después en el panel). */
+  private despuesDelLugar(m: MensajeEntrante, canal: CanalDeAlta, alta: AltaWhatsapp, datos: Datos): Promise<void> {
+    const sena = rubroTurnos(datos.turnos?.rubro ?? '')?.sena ?? 0;
+    if (sena > 0) return this.ir(m, canal, alta, 'turnos_sena', datos);
+    return this.ir(m, canal, alta, 'email', { ...datos, turnos: { ...datos.turnos, sena: 0 } });
+  }
+
+  /**
+   * Los rubros de tienda que se leyeron, al paso que sigue. Un rubro que el alta no crea (gimnasio, alquileres, y turnos
+   * con Turnos cerrado): no se arma una tienda de productos que no tiene nada que ver. Se corta el alta y el pedido pasa
+   * al equipo. Si ya dijo que no es de turismo, turismo no se le vuelve a proponer.
+   */
+  private async conRubrosDeTienda(m: MensajeEntrante, canal: CanalDeAlta, alta: AltaWhatsapp, datos: Datos, todos: string[]): Promise<void> {
     const rubros = datos.noEsTurismo ? todos.filter((k) => k !== RUBRO_TURISMO) : todos;
-    // Un rubro que el alta no crea (turnos, gimnasio, alquileres): no se arma una tienda de productos que no tiene nada
-    // que ver. Se corta el alta y el pedido pasa al equipo.
     const otro = rubros.find(esOtroRubro);
     if (otro) {
       await this.cerrar(alta, 'CANCELADA');
@@ -435,10 +703,25 @@ export class AltaWhatsappService {
     switch (paso) {
       case 'nombre': return turismo ? T.PIDE_NOMBRE_TURISMO : T.PIDE_NOMBRE;
       case 'link_propio': return turismo ? T.PIDE_LINK_TURISMO : T.PIDE_LINK;
-      case 'rubro': return T.PIDE_RUBRO;
+      case 'rubro': return datos.pista === 'turnos' ? T.PIDE_SERVICIO : datos.conTurnos ? T.PIDE_RUBRO_O_SERVICIO : T.PIDE_RUBRO;
       case 'email': return T.PIDE_EMAIL;
+      case 'turnos_servicios': return T.PIDE_SERVICIOS;
+      case 'turnos_horario_texto': return T.PIDE_HORARIO_TEXTO;
+      case 'turnos_direccion': return T.PIDE_DIRECCION;
       default: return 'Elegí una de las opciones.';
     }
+  }
+
+  /** "Tu tienda va a estar en…": mientras no se sabe si es tienda o Turnos, "Tu página". */
+  private queEs(datos: Datos): string {
+    if (esDeTurnos(datos)) return 'Tu página de reservas';
+    return datos.conTurnos && datos.modulo !== 'tienda' ? 'Tu página' : 'Tu tienda';
+  }
+
+  /** Los servicios y el rubro de Turnos, en el mensaje que los confirma. */
+  private confirmaRubroTurnos(datos: Datos): string {
+    const t = datos.turnos ?? {};
+    return T.confirmaRubroTurnos(nombreDeRubroTurnos(t.rubro ?? ''), serviciosEnTexto(t.servicios ?? []), !!t.serviciosPropios);
   }
 
   private async preguntar(m: MensajeEntrante, canal: CanalDeAlta, paso: Paso, datos: Datos): Promise<void> {
@@ -450,12 +733,53 @@ export class AltaWhatsappService {
       case 'link_propio':
       case 'rubro':
       case 'email':
+      case 'turnos_servicios':
+      case 'turnos_horario_texto':
         return this.decir(m, canal, this.preguntaDe(paso, datos));
       case 'link':
-        return canal.botones(m, T.ofreceLink(this.urlDeTienda(datos.subdominio ?? ''), esDeTurismo(datos)), [
+        return canal.botones(m, T.ofreceLink(this.urlDeTienda(datos.subdominio ?? ''), esDeTurismo(datos) || this.queEs(datos)), [
           { id: BOTON.LINK_SI, titulo: 'Sí, ese' },
           { id: BOTON.LINK_OTRO, titulo: 'Quiero otro' },
         ]);
+      case 'rubro_tipo':
+        return canal.botones(m, T.TIPO_DE_NEGOCIO, [
+          { id: BOTON.TIPO_PRODUCTOS, titulo: 'Vendo productos' },
+          { id: BOTON.TIPO_TURNOS, titulo: 'Doy turnos' },
+        ]);
+      case 'turnos_rubro':
+        return canal.botones(m, this.confirmaRubroTurnos(datos), [
+          { id: BOTON.SERVICIOS_SI, titulo: 'Sí, así' },
+          { id: BOTON.SERVICIOS_CAMBIAR, titulo: 'Cambiar servicios' },
+          { id: BOTON.TURNOS_OTRO_RUBRO, titulo: 'Otro rubro' },
+        ]);
+      case 'turnos_rubro_lista':
+        return canal.lista(m, T.ELEGI_RUBRO_TURNOS, 'Ver rubros', [
+          ...RUBROS_TURNOS_COMUNES.map((k) => ({ id: PREFIJO_RUBRO_TURNOS + k, titulo: (TITULO_EN_LISTA[k] ?? nombreDeRubroTurnos(k)).slice(0, 24) })),
+          { id: BOTON.TURNOS_LISTA_OTRO, titulo: 'Otro', descripcion: 'Contame a qué te dedicás' },
+          { id: BOTON.TURNOS_LISTA_PRODUCTOS, titulo: 'Vendo productos', descripcion: 'Armar una tienda online' },
+        ]);
+      case 'turnos_horario': {
+        const t = datos.turnos ?? {};
+        return canal.botones(m, T.pideHorario(horarioEnTexto(t.horario ?? HORARIO_SUGERIDO), !!t.horarioPropio), [
+          { id: BOTON.HORARIO_SI, titulo: 'Así está bien' },
+          { id: BOTON.HORARIO_OTRO, titulo: 'Otro horario' },
+        ]);
+      }
+      case 'turnos_lugar':
+        return canal.botones(m, T.PIDE_LUGAR, [
+          { id: BOTON.LUGAR_LOCAL, titulo: 'En mi local' },
+          { id: BOTON.LUGAR_DOMICILIO, titulo: 'A domicilio' },
+          { id: BOTON.LUGAR_AMBOS, titulo: 'Las dos' },
+        ]);
+      case 'turnos_direccion':
+        return canal.botones(m, T.PIDE_DIRECCION, [{ id: BOTON.DIRECCION_DESPUES, titulo: 'Después la cargo' }]);
+      case 'turnos_sena': {
+        const sena = rubroTurnos(datos.turnos?.rubro ?? '')?.sena ?? 0;
+        return canal.botones(m, T.pideSena(sena), [
+          { id: BOTON.SENA_NO, titulo: 'Sin seña' },
+          { id: BOTON.SENA_SI, titulo: `Seña del ${sena}%` },
+        ]);
+      }
       case 'rubro_confirma':
         return canal.botones(m, T.confirmaRubro((datos.rubrosPropuestos ?? []).map(nombreDeRubro)), [
           { id: BOTON.RUBRO_SI, titulo: 'Sí' },
@@ -515,6 +839,35 @@ export class AltaWhatsappService {
   /** Las opciones de un paso, como se las explica la IA. Sin opciones = paso de texto (solo contesta dudas). */
   private opcionesDe(paso: Paso, datos: Datos = {}): { id: string; significa: string }[] {
     switch (paso) {
+      case 'rubro_tipo':
+        return [
+          { id: BOTON.TIPO_PRODUCTOS, significa: 'vende productos: se le arma una tienda online' },
+          { id: BOTON.TIPO_TURNOS, significa: 'atiende a sus clientes con turno: se le arma una página de reservas (Turnos)' },
+        ];
+      case 'turnos_rubro':
+        return [
+          { id: BOTON.SERVICIOS_SI, significa: 'seguir con ese rubro y esa lista de servicios' },
+          { id: BOTON.SERVICIOS_CAMBIAR, significa: 'cambiar la lista de servicios, sin decir todavía cómo (si ya escribe el cambio, como "el corte sale 15 mil", es su respuesta al paso: opcion y respuesta null)' },
+          { id: BOTON.TURNOS_OTRO_RUBRO, significa: 'su rubro es otro' },
+        ];
+      case 'turnos_horario':
+        return [
+          { id: BOTON.HORARIO_SI, significa: 'quedarse con el horario que se le mostró' },
+          { id: BOTON.HORARIO_OTRO, significa: 'atender en otro horario, sin decir todavía cuál (si ya escribe su horario, es su respuesta al paso: opcion y respuesta null)' },
+        ];
+      case 'turnos_lugar':
+        return [
+          { id: BOTON.LUGAR_LOCAL, significa: 'atiende en su local, consultorio o estudio' },
+          { id: BOTON.LUGAR_DOMICILIO, significa: 'va a la casa de sus clientes' },
+          { id: BOTON.LUGAR_AMBOS, significa: 'las dos cosas' },
+        ];
+      case 'turnos_direccion':
+        return [{ id: BOTON.DIRECCION_DESPUES, significa: 'cargar la dirección más adelante' }];
+      case 'turnos_sena':
+        return [
+          { id: BOTON.SENA_NO, significa: 'no pedir seña para reservar' },
+          { id: BOTON.SENA_SI, significa: 'pedir la seña sugerida para reservar (se cobra con Mercado Pago)' },
+        ];
       case 'link':
         return [
           { id: BOTON.LINK_SI, significa: 'quedarse con el link que se le propuso' },
@@ -540,11 +893,17 @@ export class AltaWhatsappService {
 
   private preguntaParaIa(paso: Paso, datos: Datos): string {
     switch (paso) {
-      case 'link': return T.ofreceLink(this.urlDeTienda(datos.subdominio ?? ''), esDeTurismo(datos));
+      case 'link': return T.ofreceLink(this.urlDeTienda(datos.subdominio ?? ''), esDeTurismo(datos) || this.queEs(datos));
       case 'rubro_confirma': return T.confirmaRubro((datos.rubrosPropuestos ?? []).map(nombreDeRubro));
       case 'rubro_lista': return T.ELEGI_RUBRO;
+      case 'rubro_tipo': return T.TIPO_DE_NEGOCIO;
       case 'modo': return `${T.PIDE_MODO[0]} ${T.PIDE_MODO[1]}`;
       case 'terminos': return T.terminos(this.sitio);
+      case 'turnos_rubro': return this.confirmaRubroTurnos(datos);
+      case 'turnos_rubro_lista': return T.ELEGI_RUBRO_TURNOS;
+      case 'turnos_horario': return T.pideHorario(horarioEnTexto(datos.turnos?.horario ?? HORARIO_SUGERIDO), !!datos.turnos?.horarioPropio);
+      case 'turnos_lugar': return T.PIDE_LUGAR;
+      case 'turnos_sena': return T.pideSena(rubroTurnos(datos.turnos?.rubro ?? '')?.sena ?? 0);
       default: return this.preguntaDe(paso, datos);
     }
   }
@@ -552,11 +911,14 @@ export class AltaWhatsappService {
   private async interpretar(paso: Paso, datos: Datos, texto: string): Promise<{ opcion: string | null; respuesta: string | null }> {
     const opciones = this.opcionesDe(paso, datos);
     const precios = await this.precios().catch(() => null);
-    const sabe = precios ? promptDeVentas(enlacesDe(this.sitio, 'whatsapp'), precios, 'WhatsApp', { dias: this.dias }) : '';
+    // Lo de Turnos solo si está abierto: si no, la IA no lo ofrece.
+    const turnos = (await this.turnosAbierto()) ? await this.preciosTurnos() : null;
+    const sabe = precios ? promptDeVentas(enlacesDe(this.sitio, 'whatsapp'), precios, 'WhatsApp', { dias: this.dias }, turnos) : '';
+    const que = esDeTurnos(datos) ? 'su página de reservas (Turnos)' : datos.conTurnos && datos.modulo !== 'tienda' ? 'su tienda o su página de reservas' : 'su tienda';
     const instrucciones = [
       esDeTurismo(datos)
         ? `AHORA la persona está creando en esta charla, paso por paso, la página de su servicio de turismo o traslados en Órbita. ${T.SABE_DE_TURISMO} Lo de arriba es lo que sabés de Órbita; para responder seguí estas reglas, no las de formato de arriba.`
-        : 'AHORA la persona está creando su tienda de Órbita en esta charla, paso por paso. Lo de arriba es lo que sabés de Órbita; para responder seguí estas reglas, no las de formato de arriba.',
+        : `AHORA la persona está creando ${que} de Órbita en esta charla, paso por paso. Lo de arriba es lo que sabés de Órbita; para responder seguí estas reglas, no las de formato de arriba.`,
       `Paso actual, lo que se le preguntó: "${this.preguntaParaIa(paso, datos)}"`,
       opciones.length
         ? `Opciones (id: qué significa):\n${opciones.map((o) => `- ${o.id}: ${o.significa}`).join('\n')}`
@@ -593,7 +955,7 @@ export class AltaWhatsappService {
       ]);
     }
     if (paso === 'terminos') {
-      return canal.botones(m, `¿Aceptás para crear tu ${esDeTurismo(datos) ? 'página' : 'tienda'}?`, [
+      return canal.botones(m, `¿Aceptás para crear tu ${esDeTurismo(datos) ? 'página' : esDeTurnos(datos) ? 'página de reservas' : 'tienda'}?`, [
         { id: BOTON.ACEPTO, titulo: 'Acepto' },
         { id: BOTON.NO_ACEPTO, titulo: 'Ahora no' },
       ]);
@@ -606,7 +968,7 @@ export class AltaWhatsappService {
     const fallos = (datos.fallos ?? 0) + 1;
     if (fallos >= MAX_FALLOS) {
       await this.cerrar(alta, 'ABANDONADA');
-      return canal.derivar(m, `Se trabó creando su tienda por WhatsApp (paso: ${alta.paso}).`, [T.TRABADO]);
+      return canal.derivar(m, `Se trabó creando su ${esDeTurnos(datos) ? 'página de turnos' : 'tienda'} por WhatsApp (paso: ${alta.paso}).`, [T.TRABADO]);
     }
     await this.guardar(alta, { datos: { ...datos, fallos } });
     await canal.texto(m, aviso);
@@ -618,9 +980,17 @@ export class AltaWhatsappService {
     const alta = await this.prisma.altaWhatsapp.findFirst({ where: { id: altaId, businessId: m.businessId, estado: 'EN_CURSO' } });
     if (!alta) return;
     const d = alta.datos as Datos;
-    if (!d.nombre || !d.subdominio || !d.email || !d.modo) {
+    const turnos = d.modulo === 'turnos';
+    const t = d.turnos ?? {};
+    const completo = turnos ? !!(rubroTurnos(t.rubro ?? '') && t.servicios?.length && t.horario) : !!d.modo;
+    if (!d.nombre || !d.subdominio || !d.email || !completo) {
       await this.cerrar(alta, 'ABANDONADA');
       return canal.derivar(m, 'Su alta por WhatsApp quedó con datos incompletos.', [T.FALLO_AL_CREAR]);
+    }
+    // Turnos se pudo apagar en el superadmin mientras hacía el alta: no se crea, lo atiende el equipo.
+    if (turnos && !(await this.turnosAbierto())) {
+      await this.cerrar(alta, 'ABANDONADA');
+      return canal.derivar(m, 'Quiere crear su página de turnos por WhatsApp y Turnos está cerrado en el alta.', [T.TURNOS_CERRADO_AL_CREAR]);
     }
 
     // Frenos (docs § Etapa 1, punto 7), mirados de nuevo justo antes de crear.
@@ -637,6 +1007,9 @@ export class AltaWhatsappService {
       await this.cerrar(alta, 'ABANDONADA');
       return canal.derivar(m, `Quiere crear su tienda por WhatsApp y se llegó al tope de ${this.topeDiario} altas por día.`, [T.TOPE_DIARIO]);
     }
+    if (turnos) return this.crearTurnos(m, canal, alta, d);
+    const modo = d.modo;
+    if (!modo) return; // no pasa: el chequeo de arriba lo exige para una tienda
 
     const turismo = esDeTurismo(d);
     await canal.texto(m, turismo ? T.CREANDO_TURISMO : T.CREANDO);
@@ -680,7 +1053,7 @@ export class AltaWhatsappService {
     if (precios && turismo) {
       await this.decir(m, canal, T.resumenDeTurismo({ nombre: d.nombre, url, rubro: nombreDeRubro(RUBRO_TURISMO), email: d.email, vence: creado.vence, precios, porWhatsapp: canal.duenosPorWhatsapp === true }));
     } else if (precios) {
-      await this.decir(m, canal, T.resumenDeLaTienda({ nombre: d.nombre, url, rubros, modo: d.modo, email: d.email, vence: creado.vence, precios, porWhatsapp: canal.duenosPorWhatsapp === true }));
+      await this.decir(m, canal, T.resumenDeLaTienda({ nombre: d.nombre, url, rubros, modo, email: d.email, vence: creado.vence, precios, porWhatsapp: canal.duenosPorWhatsapp === true }));
     } else {
       await this.decir(m, canal, `¡Listo! *${d.nombre}* ya está online: ${url}. Es gratis hasta el ${T.fechaCorta(creado.vence)}.`);
     }
@@ -690,7 +1063,7 @@ export class AltaWhatsappService {
     if (turismo) {
       await canal.botones(m, T.primerosPasosTurismo(canal.duenosPorWhatsapp === true), [{ id: BOTON.COMO_DESTINOS, titulo: 'Cómo cargo destinos' }]);
     } else {
-      await canal.botones(m, T.primerosPasos(d.modo, canal.duenosPorWhatsapp === true), [{ id: BOTON.COMO_CARGO, titulo: 'Cómo cargo productos' }]);
+      await canal.botones(m, T.primerosPasos(modo, canal.duenosPorWhatsapp === true), [{ id: BOTON.COMO_CARGO, titulo: 'Cómo cargo productos' }]);
     }
     // "¿Avanzamos con el diseño?" (pedido de Mateo, 18/12/2026). Los botones los atiende el asistente del dueño, que es
     // quien le contesta a este número desde ahora: por eso solo si el dueño maneja la tienda por este chat.
@@ -706,6 +1079,86 @@ export class AltaWhatsappService {
         `WhatsApp: se creó ${d.nombre}`,
         `<p>Se creó una ${turismo ? 'página de turismo' : 'tienda'} por WhatsApp: <b>${escaparHtml(d.nombre)}</b> — <a href="${url}">${escaparHtml(url)}</a>.</p>` +
           `<p>Número: +${escaparHtml(m.waId)} · Email: ${escaparHtml(d.email)} · Rubros: ${escaparHtml((d.rubros ?? []).map(nombreDeRubro).join(', '))} · ${turismo ? 'Le consultan por WhatsApp' : d.modo === 'FULL' ? 'Con carrito' : 'Solo catálogo'}.</p>` +
+          `<p>Prueba gratis hasta el ${escaparHtml(T.fechaCorta(creado.vence))}.</p>`,
+      )
+      .catch(() => undefined);
+  }
+
+  /**
+   * El final del alta de Turnos: el negocio con su agenda armada (crearNegocioDePrueba con `turnos`), el link de la página
+   * de reservas, el acceso al panel y los primeros pasos de Turnos. Ya pasó por los frenos de `crear`.
+   *
+   * El número NO se vincula como dueño (vincularDesdeAlta): lo que el dueño hace por WhatsApp (whatsapp-dueno-asistente)
+   * es manejar una tienda (productos, pedidos, promos) y a un negocio de Turnos le hablaría de cosas que no tiene.
+   */
+  private async crearTurnos(m: MensajeEntrante, canal: CanalDeAlta, alta: AltaWhatsapp, d: Datos): Promise<void> {
+    const t = d.turnos ?? {};
+    const rubro = rubroTurnos(t.rubro ?? '');
+    if (!rubro || !t.horario || !t.servicios?.length || !d.nombre || !d.subdominio || !d.email) return; // ya lo miró crear()
+    const sena = t.sena ?? 0;
+    await canal.texto(m, T.CREANDO_TURNOS);
+    await canal.escribiendo(m);
+    let creado: Awaited<ReturnType<SubscriptionsService['crearNegocioDePrueba']>>;
+    try {
+      const cliente = await this.prisma.customer.findFirst({ where: { id: m.customerId, businessId: m.businessId }, select: { firstName: true } });
+      const ownerName = (cliente?.firstName?.trim() || d.nombre).slice(0, 80);
+      creado = await this.suscripciones.crearNegocioDePrueba({
+        ownerName,
+        email: d.email,
+        businessName: d.nombre,
+        subdominio: d.subdominio,
+        subrubros: [rubro.key],
+        whatsapp: m.waId,
+        dias: this.dias,
+        turnos: {
+          alta: altaTurnosDe(rubro, { horario: t.horario, servicios: t.servicios, sena, nombreDueno: ownerName }),
+          operatesPhysical: !!t.local,
+          operatesOnline: !!t.domicilio,
+          direccion: t.local ? t.direccion ?? null : null,
+        },
+      });
+    } catch (e) {
+      this.logger.error(`No se pudo crear el negocio de Turnos del alta ${alta.id}: ${describeError(e)}`);
+      await this.cerrar(alta, 'ABANDONADA');
+      return canal.derivar(m, `Falló la creación de su página de turnos por WhatsApp: ${describeError(e)}`, [T.FALLO_AL_CREAR_TURNOS]);
+    }
+
+    await this.guardar(alta, {
+      estado: 'CREADA',
+      paso: 'lista',
+      tiendaId: creado.businessId,
+      creadaAt: new Date(),
+      datos: { ...d, subdominio: creado.subdomain },
+    });
+
+    const url = this.urlDeTienda(creado.subdomain);
+    const precios = await this.preciosTurnos().catch(() => null);
+    await this.decir(
+      m,
+      canal,
+      T.resumenDeTurnos({
+        nombre: d.nombre,
+        url,
+        rubro: rubro.label,
+        servicios: t.servicios.length,
+        horario: horarioEnTexto(t.horario),
+        lugar: lugarEnTexto(t),
+        sena,
+        email: d.email,
+        vence: creado.vence,
+        planes: precios ? precios[grupoDeRubro(rubro.key)] : null,
+        avanzado: precios?.avanzado ?? null,
+      }),
+    );
+    const { email, code } = await this.auth.crearAccesoPorWhatsapp(creado.memberId, creado.businessId, HORAS_ACCESO);
+    await this.decir(m, canal, T.accesoAlPanel({ email, link: this.linkDeAcceso(email, code), horas: HORAS_ACCESO, sitio: this.sitio }));
+    await this.decir(m, canal, T.primerosPasosTurnos(sena));
+
+    await canal
+      .avisarAlEquipo(
+        `WhatsApp: se creó ${d.nombre} (Turnos)`,
+        `<p>Se creó un negocio de Turnos por WhatsApp: <b>${escaparHtml(d.nombre)}</b> — <a href="${url}">${escaparHtml(url)}</a>.</p>` +
+          `<p>Número: +${escaparHtml(m.waId)} · Email: ${escaparHtml(d.email)} · Rubro: ${escaparHtml(rubro.label)} · ${t.servicios.length} servicios · ${escaparHtml(lugarEnTexto(t))} · ${sena > 0 ? `Seña del ${sena}%` : 'Sin seña'}.</p>` +
           `<p>Prueba gratis hasta el ${escaparHtml(T.fechaCorta(creado.vence))}.</p>`,
       )
       .catch(() => undefined);
@@ -787,8 +1240,8 @@ export class AltaWhatsappService {
     const elegida = opciones.find((p) => p.esPrueba) ?? opciones[0];
     if (!elegida) return null;
     if (elegida.alDia) return T.planYaActivo(elegida.nombre, elegida.link);
-    if (!elegida.esPrueba) return noPaga ? null : T.linkDePagoDelPlan(elegida.nombre, elegida.link);
-    return noPaga ? T.noPaga(elegida.nombre, elegida.hasta, elegida.pausada) : T.linkDePago(elegida.nombre, elegida.link);
+    if (!elegida.esPrueba) return noPaga ? null : T.linkDePagoDelPlan(elegida.nombre, elegida.link, elegida.turnos);
+    return noPaga ? T.noPaga(elegida.nombre, elegida.hasta, elegida.pausada) : T.linkDePago(elegida.nombre, elegida.link, elegida.turnos);
   }
 
   // ── El día que termina la prueba ──────────────────────────────────────────
@@ -905,6 +1358,42 @@ export class AltaWhatsappService {
     return deIa.length ? deIa : rubrosPorPalabras(texto);
   }
 
+  /** Con Turnos abierto: ¿tienda, Turnos o no queda claro? Si la IA no contesta o no lo sabe, las palabras de los dos catálogos. */
+  private async clasificar(texto: string): Promise<Clasificacion> {
+    const respuesta = await this.preguntarALaIa(promptDeRubros(true), texto.slice(0, 300), 'clasificó el rubro');
+    const deIa = clasificacionDeRespuesta(respuesta);
+    return deIa.tipo !== 'nada' ? deIa : clasificacionPorPalabras(texto);
+  }
+
+  /**
+   * El horario o los servicios escritos con sus palabras, leídos por la IA (`leer` valida lo que devuelve). Con tope por
+   * alta (MAX_LECTURAS): pasado el tope, o si la IA no contesta, `valor` es null y quien llama usa el lector sin IA.
+   */
+  private async leerConIa<V>(datos: Datos, prompt: string, texto: string, leer: (respuesta: string) => V | null): Promise<{ valor: V | null; lecturas: number }> {
+    const lecturas = (datos.lecturas ?? 0) + 1;
+    if (lecturas > MAX_LECTURAS) return { valor: null, lecturas: datos.lecturas ?? 0 };
+    const respuesta = await this.preguntarALaIa(prompt, texto.slice(0, 800), 'leyó el horario o los servicios');
+    return { valor: respuesta ? leer(respuesta) : null, lecturas };
+  }
+
+  private async preguntarALaIa(sistema: string, texto: string, que: string): Promise<string> {
+    let respuesta = '';
+    try {
+      for await (const ev of this.llm.streamChat({
+        messages: [
+          { role: 'system', content: sistema },
+          { role: 'user', content: texto },
+        ],
+        signal: AbortSignal.timeout(ESPERA_IA_MS),
+      })) {
+        if (ev.type === 'text') respuesta += ev.chunk;
+      }
+    } catch (e) {
+      this.logger.warn(`La IA no ${que}: ${describeError(e)}`);
+    }
+    return respuesta;
+  }
+
   // ── Recordatorio a quien dejó a mitad de camino ───────────────────────────
 
   /**
@@ -927,7 +1416,7 @@ export class AltaWhatsappService {
     const datos: Datos = { ...((alta.datos ?? {}) as Datos), recordada: true };
     // Antes de mandar: si el envío falla, no se reintenta.
     await this.guardar(alta, { datos });
-    await canal.texto(m, confirmar || esDeTurismo(datos) ? T.RECORDATORIO_TURISMO : T.RECORDATORIO);
+    await canal.texto(m, confirmar || esDeTurismo(datos) ? T.RECORDATORIO_TURISMO : esDeTurnos(datos) ? T.RECORDATORIO_TURNOS : T.RECORDATORIO);
     await this.preguntar(m, canal, alta.paso as Paso, datos);
   }
 
@@ -978,6 +1467,22 @@ export class AltaWhatsappService {
       avanzado: o.list.avanzado,
       campania: o.campaign ? { base: o.campaign.priceBase, avanzado: o.campaign.priceAdvanced, meses: o.campaign.months } : null,
     };
+  }
+
+  /** Los precios de los planes de Turnos por grupo de rubro: los mismos que muestra la web, desde el super panel. */
+  async preciosTurnos(): Promise<PreciosTurnos | null> {
+    try {
+      return (await this.suscripciones.ofertaPublica()).turnos ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** El plan de Turnos más barato ("desde $X por mes"), o null si no se pudo leer. */
+  private async desdeTurnos(): Promise<number | null> {
+    const p = await this.preciosTurnos();
+    const todos = p ? Object.values(p).flatMap((g) => Object.values(g)).filter((n) => Number.isFinite(n) && n > 0) : [];
+    return todos.length ? Math.min(...todos) : null;
   }
 
   // ── Super panel ───────────────────────────────────────────────────────────

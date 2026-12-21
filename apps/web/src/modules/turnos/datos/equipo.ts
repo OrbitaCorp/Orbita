@@ -462,6 +462,20 @@ export function facturadoEntre(desde: number, hasta: number, turnosDelDia: (dia:
   return { total, turnos }
 }
 
+/**
+ * Todo lo atendido entre dos días, del más nuevo al más viejo, sin repartir: para quien atiende solo (Ganancias en el
+ * plan Independiente). Va por todas las agendas y no por persona: en los rubros por cabina el dueño puede no tener una.
+ */
+export function atendidosEntre(desde: number, hasta: number, turnosDelDia: (dia: number) => TurnoAgenda[]): Liquidacion {
+  const renglones: Renglon[] = []
+  for (let d = desde; d <= hasta; d++) for (const t of turnosDelDia(d)) {
+    if (t.estado === 'completado') renglones.push({ dia: d, inicio: t.inicio, clienteId: t.clienteId, servicio: t.servicio, precio: t.precio, parte: t.precio })
+  }
+  renglones.sort((a, b) => b.dia - a.dia || b.inicio - a.inicio)
+  const facturado = renglones.reduce((s, x) => s + x.precio, 0)
+  return { desde, hasta, ...VACIA, turnos: renglones.length, facturado, paraElNegocio: facturado, renglones }
+}
+
 /** A quiénes atendió una persona (para "ve solo sus clientes"): los de su agenda, de la semana pasada a las dos que vienen. */
 export function clientesDeLaAgenda(recursoId: string | undefined, turnosDelDia: (dia: number) => TurnoAgenda[]): Set<string> {
   const ids = new Set<string>()

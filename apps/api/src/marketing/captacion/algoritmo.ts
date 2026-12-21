@@ -6,6 +6,18 @@
 export const INICIO = '2026-12-21';
 export const INICIO_AT = new Date(`${INICIO}T00:00:00.000-03:00`);
 
+/**
+ * Cuántos mensajes (primeros y segundos) se pueden mandar en cada período: el plan de gastos (Desktop/Orbita/
+ * plan-captacion-whatsapp-2027.pdf, a $89,56 por mensaje). Diciembre se descuenta de enero (pedido de Mateo, 21/12). Al
+ * llegar al tope, o en una fecha sin período, se frena sola y avisa: febrero ($43.000, 480) va solo si en enero se crearon
+ * al menos 4 tiendas, y si no, $25.000 o menos. Se carga acá cuando se decida.
+ */
+export const PRESUPUESTO: { desde: string; hasta: string; mensajes: number; nombre: string }[] = [
+  { desde: '2026-12-21', hasta: '2027-01-31', mensajes: 280, nombre: 'diciembre y enero ($25.000)' },
+];
+/** El período de esa fecha (AAAA-MM-DD de Argentina), o null si no hay ninguno cargado. */
+export const presupuestoDe = (fecha: string) => PRESUPUESTO.find((p) => fecha >= p.desde && fecha <= p.hasta) ?? null;
+
 /** Cuántos mensajes salen (primeros y segundos) antes de frenar para ver qué pasó. */
 export const LOTE = 40;
 /** Cuánto se esperan las respuestas del último mensaje del lote antes de cerrarlo. */

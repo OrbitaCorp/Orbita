@@ -12,6 +12,7 @@ import { ReservasRecordatoriosService } from './reservas-recordatorios.service';
 import { ReservasCalendariosService } from './calendarios/reservas-calendarios.service';
 import { ReservasAlcanceService } from './reservas-alcance.service';
 import { ReservasSenaService } from './reservas-sena.service';
+import { ReservasAvanzadoService } from './reservas-avanzado.service';
 
 // El backend compartido de Turnos, Alquileres y Gimnasio (ver README.md).
 // Importa StorefrontModule por resolveBusinessId (el slug del sitio público);
@@ -23,8 +24,10 @@ import { ReservasSenaService } from './reservas-sena.service';
 @Module({
   imports: [StorefrontModule, MercadopagoModule],
   controllers: [ReservasPanelController, ReservasPublicoController],
-  providers: [ReservasCatalogoService, DisponibilidadService, ReservasService, ReservasAvisosService, ReservasMantenimientoService, ReservasRecordatoriosService, ReservasCalendariosService, ReservasSenaService, ReservasAlcanceService],
+  providers: [ReservasCatalogoService, DisponibilidadService, ReservasService, ReservasAvisosService, ReservasAvanzadoService, ReservasMantenimientoService, ReservasRecordatoriosService, ReservasCalendariosService, ReservasSenaService, ReservasAlcanceService],
   // El mantenimiento y los calendarios los usa el job de cada 5 minutos (internal-cron).
-  exports: [ReservasMantenimientoService, ReservasRecordatoriosService, ReservasAvisosService, ReservasCalendariosService, ReservasService, ReservasCatalogoService, DisponibilidadService],
+  exports: [ReservasMantenimientoService, ReservasRecordatoriosService, ReservasAvisosService, ReservasAvanzadoService, ReservasCalendariosService, ReservasService, ReservasCatalogoService, DisponibilidadService,
+    // La seña: Orbi en WhatsApp manda el mismo link de Mercado Pago que el sitio al sacar un turno (orbi/atencion/turnos.ts).
+    ReservasSenaService],
 })
 export class ReservasModule {}

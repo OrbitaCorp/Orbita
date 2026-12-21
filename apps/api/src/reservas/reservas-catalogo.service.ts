@@ -7,6 +7,7 @@ import { errorDeHorario, sesionesDelDia, type HorarioSemanal } from './dominio/h
 import { cuandoEs, esFecha, fechaYMinutos, instante, MINUTOS_DIA } from './dominio/tiempo';
 import { OCUPAN } from './dominio/estados';
 import { tomarRecurso, TRANSACCION_CON_CANDADO } from './candado';
+import { verificarAgendaNueva, verificarEquipoNuevo } from '../subscriptions/limites-turnos';
 
 // Lo que el negocio configura para reservar: las reglas (config), qué se
 // reserva (recursos), qué se elige antes (servicios) y cuándo no se reserva
@@ -77,6 +78,7 @@ export class ReservasCatalogoService {
       const error = errorDeHorario(dto.horario);
       if (error) throw new BadRequestException(error);
     }
+    if (dto.modulo === 'TURNOS' && dto.datos !== undefined) await verificarEquipoNuevo(this.prisma, businessId, antes?.datos, dto.datos);
     const { modulo, horario, datos: libres, ...resto } = dto;
     const datos = {
       ...resto,
@@ -135,6 +137,8 @@ export class ReservasCatalogoService {
   async crearRecurso(businessId: string, memberId: string, dto: UpsertRecursoDto): Promise<ReservaRecurso> {
     await this.configOFalla(businessId, dto.modulo);
     this.validarRecurso(dto);
+    // Cada plan de Turnos incluye una cantidad de agendas (subscriptions/limites-turnos.ts).
+    if (dto.modulo === 'TURNOS' && dto.activo !== false) await verificarAgendaNueva(this.prisma, businessId, dto.tipo);
     const creado = await this.prisma.reservaRecurso.create({ data: { businessId, ...this.datosRecurso(dto) } });
     await this.audit?.registrar({ businessId, memberId, entityType: 'reserva_recurso', entityId: creado.id, action: 'CREATE', changes: [{ field: 'nombre', before: null, after: creado.nombre }] });
     return creado;
@@ -149,6 +153,9 @@ export class ReservasCatalogoService {
     const leido = await this.recurso(businessId, id);
     if (leido.modulo !== dto.modulo) throw new BadRequestException('Un recurso no cambia de módulo.');
     this.validarRecurso(dto, leido);
+    // Volver a activar una agenda (o pasar un espacio a profesional) la suma al plan, como crearla.
+    const pasaAContar = (dto.activo ?? leido.activo) && (!leido.activo || dto.tipo !== leido.tipo);
+    if (leido.modulo === 'TURNOS' && pasaAContar) await verificarAgendaNueva(this.prisma, businessId, dto.tipo);
     const config = await this.configOFalla(businessId, leido.modulo);
     const { antes, despues } = await this.prisma.$transaction(
       async (tx) => {

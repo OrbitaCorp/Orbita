@@ -3,10 +3,11 @@
 // las flechas), una columna en celular y dos desde tablet. Cada una dice qué
 // trae y para quién es; lo que se elige acá decide qué estaciones suma el arco
 // de arriba. Un módulo que el alta real todavía no habilita
-// (MODULOS_PROXIMAMENTE) se muestra igual, con su chip de "Próximamente", pero
+// (apagado en Superadmin → Wizard, ver modulosAlta.ts) se muestra igual, con su chip de "Próximamente", pero
 // no se puede elegir; en las demos se eligen los cuatro.
 import { CalendarClock, Check, Clock, Dumbbell, KeyRound, ShoppingBag, type LucideIcon } from 'lucide-react'
 import { moduloHabilitado, pasosDe, type Modulo } from './modelo'
+import { useModulosAlta } from './modulosAlta'
 import { TEXTOS } from './textos'
 
 /** El ícono de cada módulo: el de su tarjeta y el de la botonera mientras no hay uno más preciso. */
@@ -42,10 +43,12 @@ const AVISO_ID = 'tuob-modulos-pronto'
 const enumerar = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} y ${xs[xs.length - 1]}`)
 
 export function PasoModulo({ elegido, onElegir, real }: { elegido: Modulo | null; onElegir: (m: Modulo) => void; real: boolean }) {
+  useModulosAlta() // vuelve a dibujar cuando llega qué módulos están abiertos
   const pronto = MODULOS.filter(m => !moduloHabilitado(m.id, real))
   const uno = pronto.length === 1
   return (
-    <div className="tuob-ancho tuob-ancho--medio">
+    // A todo el ancho: en escritorio los cuatro módulos van en una fila (estilo.ts) y el paso entra sin deslizar.
+    <div className="tuob-ancho">
       <div className="tuob-modulos" role="radiogroup" aria-label="Módulo">
         {MODULOS.map(m => {
           const habilitado = moduloHabilitado(m.id, real)

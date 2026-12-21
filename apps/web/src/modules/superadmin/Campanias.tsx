@@ -10,13 +10,20 @@ import {
   ModalShell, Field, money, date,
   btnGhost, btnGhostSm, btnPrimary, inputStyle,
 } from './ui'
+import { RUBROS_TURNOS } from '@/modules/turnos/datos'
+import {
+  AGENDAS_POR_PLAN, GRUPOS_TURNOS, NOMBRE_GRUPO, NOMBRE_PLAN, PLANES_TURNOS, PRECIOS_TURNOS_POR_DEFECTO, grupoDeFamilia,
+  type GrupoTurnos, type PlanTurnos, type PreciosTurnos,
+} from '@/modules/turnos/datos/planes'
 
 // Lo que cobra Órbita, en una sola pantalla y sin desplegar nada:
 //
 //   1. Precios de lista de los seis planes. Rigen para toda alta y toda
 //      activación de plan de ahí en más; a quien ya tiene un débito autorizado
 //      no se le cambia (ver updatePlanPrices en platform.service.ts).
-//   2. Campañas: un precio más bajo por unos meses para quienes se registren.
+//   2. Precios de Turnos: tres planes por tamaño (Independiente, Equipo,
+//      Centro) y un precio por grupo de rubros. Nueve números en una grilla.
+//   3. Campañas: un precio más bajo por unos meses para quienes se registren.
 //      Con cupo es "los primeros N comercios"; sin cupo es un descuento global
 //      de entrada ("tu primer mes a $X") que dura hasta que se apague o venza.
 //
@@ -56,6 +63,7 @@ export function TabCampanias() {
   // 'nueva' abre el formulario vacío; un id, el de esa campaña.
   const [abierta, setAbierta] = useState<string | null>(null)
   const [editandoPrecios, setEditandoPrecios] = useState(false)
+  const [editandoTurnos, setEditandoTurnos] = useState(false)
   const [aviso, setAviso] = useState<Aviso | null>(null)
   const { data, error } = useFetch(() => platformApi.priceCampaigns(), [reloadKey])
   const recargar = useCallback(() => setReloadKey((k) => k + 1), [])
@@ -97,6 +105,7 @@ export function TabCampanias() {
       />
 
       {data && <PreciosDeLista data={data} onEditar={() => setEditandoPrecios(true)} />}
+      {data && <PreciosTurnosCard data={data} onEditar={() => setEditandoTurnos(true)} />}
 
       {error ? (
         <ErrorBox msg="No se pudieron cargar los precios y las campañas." />
@@ -155,6 +164,18 @@ export function TabCampanias() {
             setEditandoPrecios(false)
             recargar()
             setAviso({ variant: 'success', title: 'Precios de lista guardados', description: 'Ya rigen para las altas y activaciones nuevas.' })
+          }}
+        />
+      )}
+
+      {editandoTurnos && data && (
+        <ModalPreciosTurnos
+          data={data}
+          onClose={() => setEditandoTurnos(false)}
+          onGuardado={() => {
+            setEditandoTurnos(false)
+            recargar()
+            setAviso({ variant: 'success', title: 'Precios de Turnos guardados', description: 'Ya los muestran el alta y la landing.' })
           }}
         />
       )}
@@ -278,6 +299,150 @@ function ModalPrecios({ data, onClose, onGuardado }: { data: PriceCampaignList; 
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
           <button type="button" onClick={onClose} className="ds-hover" style={btnGhost}>Cancelar</button>
           <button type="submit" disabled={guardando || cambiados.length === 0} className="ds-hover" style={{ ...btnPrimary, ...(guardando || cambiados.length === 0 ? { opacity: 0.5, cursor: 'default' } : {}) }}>
+            {guardando ? 'Guardando…' : 'Guardar precios'}
+          </button>
+        </div>
+      </form>
+    </ModalShell>
+  )
+}
+
+// ─── Precios de Turnos ───────────────────────────────────────────────────────
+// Una fila por grupo de rubros y una columna por plan, igual que la tabla de
+// arriba: se lee como la ve un dueño ("una barbería con equipo paga X"). Abajo
+// de cada grupo, qué rubros entran, para no tener que adivinarlo.
+
+const RUBROS_DEL_GRUPO = Object.fromEntries(
+  GRUPOS_TURNOS.map((g) => [g, RUBROS_TURNOS.filter((r) => grupoDeFamilia(r.familia) === g).map((r) => r.label)]),
+) as Record<GrupoTurnos, string[]>
+
+/** Una API anterior al Avanzado de Turnos no manda su precio. */
+const avanzadoDe = (data: PriceCampaignList) => data.turnos.avanzado ?? PRECIOS_TURNOS_POR_DEFECTO.avanzado
+
+const cabezaPlan = (p: PlanTurnos) => `${NOMBRE_PLAN[p]} · ${AGENDAS_POR_PLAN[p] === 1 ? '1 agenda' : `hasta ${AGENDAS_POR_PLAN[p]}`}`
+
+function NombreGrupo({ g }: { g: GrupoTurnos }) {
+  const rubros = RUBROS_DEL_GRUPO[g]
+  return (
+    <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+      <span style={{ fontWeight: 600, color: 'var(--color-text)' }}>{NOMBRE_GRUPO[g]}</span>
+      <span style={{ ...tenue, fontSize: 11.5 }}>{rubros.slice(0, 4).join(', ')}{rubros.length > 4 ? ` y ${rubros.length - 4} más` : ''}</span>
+    </span>
+  )
+}
+
+function PreciosTurnosCard({ data, onEditar }: { data: PriceCampaignList; onEditar: () => void }) {
+  return (
+    <Card
+      title="Precios de Turnos"
+      subtitle={data.turnosUpdatedAt ? `Por mes. Última edición: ${date(data.turnosUpdatedAt)}` : 'Por mes. Son los precios originales: nunca se editaron.'}
+      action={<button onClick={onEditar} className="ds-hover" style={btnGhostSm}>Editar precios</button>}
+      noPad
+    >
+      <Table
+        head={['Tipo de negocio', ...PLANES_TURNOS.map(cabezaPlan)]}
+        alignRight={[1, 2, 3]}
+        rows={GRUPOS_TURNOS.map((g) => ({
+          key: g,
+          cells: [<NombreGrupo key="g" g={g} />, ...PLANES_TURNOS.map((p) => <span key={p} style={mono}>{money(data.turnos[g][p])}</span>)],
+        }))}
+      />
+      <p style={{ margin: 0, padding: '12px 18px', borderTop: '1px solid var(--color-border)', fontSize: 13, color: 'var(--color-body)' }}>
+        <b style={{ color: 'var(--color-text)' }}>Avanzado</b>, en Independiente o Equipo de cualquier rubro: <span style={mono}>+ {money(avanzadoDe(data))}</span>. Centro ya lo incluye.
+      </p>
+    </Card>
+  )
+}
+
+function ModalPreciosTurnos({ data, onClose, onGuardado }: { data: PriceCampaignList; onClose: () => void; onGuardado: () => void }) {
+  const [valores, setValores] = useState<Record<GrupoTurnos, Record<PlanTurnos, string>>>(() =>
+    Object.fromEntries(GRUPOS_TURNOS.map((g) => [g, Object.fromEntries(PLANES_TURNOS.map((p) => [p, String(data.turnos[g][p])]))])) as Record<GrupoTurnos, Record<PlanTurnos, string>>,
+  )
+  const [avanzado, setAvanzado] = useState(String(avanzadoDe(data)))
+  const [error, setError] = useState('')
+  const [guardando, setGuardando] = useState(false)
+  const avanzadoValido = avanzado.trim() !== '' && Number(avanzado) > 0
+  const cambioAvanzado = avanzadoValido && Number(avanzado) !== avanzadoDe(data)
+  const num = (g: GrupoTurnos, p: PlanTurnos) => Number(valores[g][p])
+  const valido = (g: GrupoTurnos, p: PlanTurnos) => valores[g][p].trim() !== '' && Number.isFinite(num(g, p)) && num(g, p) > 0
+  const cambiados = GRUPOS_TURNOS.flatMap((g) => PLANES_TURNOS.filter((p) => valido(g, p) && num(g, p) !== data.turnos[g][p]).map((p) => ({ g, p })))
+
+  async function guardar(e: React.FormEvent) {
+    e.preventDefault()
+    setError('')
+    if (GRUPOS_TURNOS.some((g) => PLANES_TURNOS.some((p) => !valido(g, p)))) { setError('Completá los nueve precios.'); return }
+    if (!avanzadoValido) { setError('Completá el precio del Avanzado.'); return }
+    setGuardando(true)
+    try {
+      const nuevos = {
+        ...Object.fromEntries(GRUPOS_TURNOS.map((g) => [g, Object.fromEntries(PLANES_TURNOS.map((p) => [p, num(g, p)]))])),
+        avanzado: Number(avanzado),
+      } as PreciosTurnos
+      await platformApi.updateTurnosPlanPrices(nuevos)
+      onGuardado()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudieron guardar los precios.')
+    } finally {
+      setGuardando(false)
+    }
+  }
+
+  return (
+    <ModalShell title="Precios de Turnos" onClose={onClose} cerrarAlClickAfuera={false}>
+      <form onSubmit={guardar} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <p style={{ margin: 0, fontSize: 12.5, color: 'var(--color-muted)', lineHeight: 1.5 }}>
+          Lo que paga por mes un negocio de Turnos, según su tipo y su tamaño. Cada plan tiene que costar más que el
+          anterior, y Equipo con Avanzado, menos que Centro. El cambio vale para quien active o cambie su plan desde ahora.
+        </p>
+
+        {GRUPOS_TURNOS.map((g) => (
+          <fieldset key={g} style={{ border: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <legend style={{ padding: 0, marginBottom: 8 }}><NombreGrupo g={g} /></legend>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 10 }}>
+              {PLANES_TURNOS.map((p) => (
+                <Field key={p} label={cabezaPlan(p)}>
+                  <input
+                    type="number" min={1} value={valores[g][p]}
+                    aria-label={`${NOMBRE_GRUPO[g]}, ${NOMBRE_PLAN[p]}`}
+                    onChange={(e) => setValores((v) => ({ ...v, [g]: { ...v[g], [p]: e.target.value } }))}
+                    className="ds-field" style={{ ...inputStyle, width: '100%' }}
+                  />
+                </Field>
+              ))}
+            </div>
+          </fieldset>
+        ))}
+
+        <Field label="Avanzado · se suma a Independiente o Equipo, en cualquier rubro">
+          <input
+            type="number" min={1} value={avanzado} aria-label="Avanzado de Turnos"
+            onChange={(e) => setAvanzado(e.target.value)}
+            className="ds-field" style={{ ...inputStyle, width: '100%' }}
+          />
+        </Field>
+
+        {(cambiados.length > 0 || cambioAvanzado) && (
+          <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12.5, color: 'var(--color-body)' }}>
+            {cambiados.map(({ g, p }) => (
+              <li key={`${g}.${p}`}>
+                {NOMBRE_GRUPO[g]} · {NOMBRE_PLAN[p]}: <span style={{ ...mono, color: 'var(--color-muted)', textDecoration: 'line-through' }}>{money(data.turnos[g][p])}</span>{' '}
+                <span style={{ ...mono, fontWeight: 700 }}>{money(num(g, p))}</span>
+              </li>
+            ))}
+            {cambioAvanzado && (
+              <li>
+                Avanzado: <span style={{ ...mono, color: 'var(--color-muted)', textDecoration: 'line-through' }}>{money(avanzadoDe(data))}</span>{' '}
+                <span style={{ ...mono, fontWeight: 700 }}>{money(Number(avanzado))}</span>
+              </li>
+            )}
+          </ul>
+        )}
+
+        {error && <p role="alert" style={{ margin: 0, fontSize: 12.5, color: 'var(--color-error)' }}>{error}</p>}
+
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
+          <button type="button" onClick={onClose} className="ds-hover" style={btnGhost}>Cancelar</button>
+          <button type="submit" disabled={guardando || (cambiados.length === 0 && !cambioAvanzado)} className="ds-hover" style={{ ...btnPrimary, ...(guardando || (cambiados.length === 0 && !cambioAvanzado) ? { opacity: 0.5, cursor: 'default' } : {}) }}>
             {guardando ? 'Guardando…' : 'Guardar precios'}
           </button>
         </div>

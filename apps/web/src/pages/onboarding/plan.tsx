@@ -15,6 +15,9 @@ import { CSS_ONBOARDING } from '@/modules/onboarding/alta/estilo'
 import { useAuth } from '@/hooks/useAuth'
 import { tenantUrl } from '@/lib/tenant'
 import { OrbitaLogo } from '@/design-system/components/OrbitaLogo'
+import { RUBROS_TURNOS, type RubroTurnos } from '@/modules/turnos/datos'
+import { PRECIOS_TURNOS_POR_DEFECTO, planRecomendado, type PlanTurnos, type PreciosTurnos } from '@/modules/turnos/datos/planes'
+import { PlanesTurnos, precioTurnos } from '@/modules/turnos/datos/PlanesTurnos'
 
 interface DetalleItem { titulo: string; texto: string }
 
@@ -127,12 +130,16 @@ function MercadoPagoLogo({ size = 22 }: { size?: number }) {
 // Antes esta pantalla tenía su propia barra pegada arriba y otro dibujo del
 // arco dentro de una franja, y al llegar parecía que la página se rediseñaba.
 // Tocar una estación ya hecha vuelve al alta en ese paso.
-const PASOS_ALTA = pasosDe('tienda')
-const PASO_PAGO = PASOS_ALTA.findIndex(x => x.id === 'pago')
+// Los pasos del módulo que se está dando de alta: Turnos tiene los suyos.
+function pasosDelAlta(rubro: string) {
+  const pasos = pasosDe(rubro === 'turnos' ? 'turnos' : 'tienda')
+  return { pasos, pago: pasos.findIndex(x => x.id === 'pago') }
+}
 
 function Header({ terminado = false }: { terminado?: boolean }) {
   const router = useRouter()
   const { cambiar } = useAlta()
+  const { pasos: PASOS_ALTA, pago: PASO_PAGO } = pasosDelAlta(useOnboardingStore(st => st.wizard.rubro))
   const actual = terminado ? PASOS_ALTA.length : PASO_PAGO
   const volverAlPaso = (paso: number) => {
     if (terminado || paso >= PASO_PAGO) return
@@ -270,7 +277,10 @@ function CampoDescuento({ descuento, onAplicar, onQuitar }: {
   )
 }
 
-function PlanScreen({ onPagar, onEmpezarGratis, onOmitir, error, descuento, faltaPassword, onVolver, onAplicarDescuento, onQuitarDescuento, plan, onCambiarPlan, campania }: {
+/** Un negocio de Turnos: sus tres planes en vez de Base / Base + Avanzado (ver PlanesTurnos). */
+interface PlanDeTurnos { rubro: RubroTurnos; precios: PreciosTurnos; plan: PlanTurnos; onCambiar: (p: PlanTurnos) => void }
+
+function PlanScreen({ onPagar, onEmpezarGratis, onOmitir, error, descuento, faltaPassword, onVolver, onAplicarDescuento, onQuitarDescuento, plan, onCambiarPlan, campania, turnos }: {
   onPagar: () => void
   /** Los días gratis, sin pagar ni dar una tarjeta: lo principal de esta pantalla desde el 14/12/2026. */
   onEmpezarGratis: () => void
@@ -286,6 +296,7 @@ function PlanScreen({ onPagar, onEmpezarGratis, onOmitir, error, descuento, falt
   onCambiarPlan: (p: PlanKey) => void
   /** Campaña pública de precio congelado vigente, si hay una. */
   campania: OfertaCampania | null
+  turnos: PlanDeTurnos | null
 }) {
   // Un código del 100% deja el plan en cero: no hay nada que cobrar, así que la
   // pantalla no puede seguir prometiendo un pago. Cambia el precio, el botón y
@@ -302,7 +313,7 @@ function PlanScreen({ onPagar, onEmpezarGratis, onOmitir, error, descuento, falt
   //   - el código de una campaña privada (frozenMonths): lo mismo, por código;
   //   - un código de descuento común: un % menos, SOLO en este primer mes.
   // `hoy` es exactamente lo que se le manda a cobrar a Mercado Pago ahora.
-  const precioDeCampania = precioMensual(cardActual, campania)
+  const precioDeCampania = turnos ? precioTurnos(turnos.rubro, turnos.precios, turnos.plan) : precioMensual(cardActual, campania)
   const hoy = esGratis ? 0 : descuento ? descuento.amountFinal : precioDeCampania
   const mesesCongelados = esGratis ? null : descuento?.frozenMonths ?? (campania ? campania.months : null)
   const precioCongelado = descuento?.frozenMonths ? descuento.amountFinal : precioDeCampania
@@ -314,6 +325,8 @@ function PlanScreen({ onPagar, onEmpezarGratis, onOmitir, error, descuento, falt
     : null
   const [detalle, setDetalle] = useState<PlanKey | null>(null)
   const nombreNegocio = useOnboardingStore(st => st.wizard.nombre)
+  const { pasos: PASOS_ALTA, pago: PASO_PAGO } = pasosDelAlta(turnos ? 'turnos' : 'tienda')
+  const IconoPie = turnos ? turnos.rubro.Icon : ShoppingBag
   return (
     <div style={{ minHeight: '100vh', background: 'var(--color-surface)', fontFamily: 'inherit' }}>
       <Header />
@@ -322,9 +335,9 @@ function PlanScreen({ onPagar, onEmpezarGratis, onOmitir, error, descuento, falt
       <div className="tuob-pie" role="region" aria-label="Volver en el alta">
         <div className="tuob-ancho tuob-pie-in">
           <div className="tuob-pie-resumen">
-            <span aria-hidden><ShoppingBag size={19} strokeWidth={1.75} /></span>
+            <span aria-hidden><IconoPie size={19} strokeWidth={1.75} /></span>
             <div style={{ minWidth: 0, flex: 1 }}>
-              <b>{nombreNegocio || 'Tu tienda en Órbita'}</b>
+              <b>{nombreNegocio || (turnos ? 'Tu negocio en Órbita' : 'Tu tienda en Órbita')}</b>
               <small>Paso {PASO_PAGO + 1} de {PASOS_ALTA.length} · Pago</small>
             </div>
           </div>
@@ -441,9 +454,14 @@ function PlanScreen({ onPagar, onEmpezarGratis, onOmitir, error, descuento, falt
             {/* Elegir la tarjeta determina DIRECTAMENTE el monto de arriba Y
                 qué plan se activa después del primer mes. Se puede cambiar
                 después desde el panel (Configuración → Suscripción). */}
-            <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--color-body)', marginBottom: 9 }}>
+            <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--color-body)', marginBottom: turnos ? 14 : 9 }}>
               {enPrueba ? 'Elegí tu plan para después de la prueba' : 'Elegí tu plan'}
             </div>
+            {/* Turnos: sus tres planes, sin código de descuento todavía (los
+                códigos y las campañas se calculan contra los planes de Tienda). */}
+            {turnos ? (
+              <PlanesTurnos rubro={turnos.rubro} precios={turnos.precios} elegido={turnos.plan} onElegir={turnos.onCambiar} />
+            ) : (<>
             <style>{`
               .oc-wizard-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
               @media (max-width: 460px) { .oc-wizard-cards { grid-template-columns: 1fr; } }
@@ -520,6 +538,7 @@ function PlanScreen({ onPagar, onEmpezarGratis, onOmitir, error, descuento, falt
               onAplicar={onAplicarDescuento}
               onQuitar={onQuitarDescuento}
             />
+            </>)}
 
             {/* Refleja el flujo real: acá se paga un mes con un pago único, y el
                 débito automático lo autoriza el dueño después desde el panel
@@ -567,8 +586,10 @@ function PlanScreen({ onPagar, onEmpezarGratis, onOmitir, error, descuento, falt
                 Empezar mis {DIAS_GRATIS} días gratis
                 <ArrowRight size={16} strokeWidth={2.5} />
               </button>
-              {/* Quien prefiere pagar ya (por ejemplo, para asegurarse el precio de una campaña) sigue pudiendo. */}
-              <button
+              {/* Quien prefiere pagar ya (por ejemplo, para asegurarse el precio de una campaña) sigue pudiendo.
+                  En Turnos todavía no: el cobro por plan de Turnos es lo que sigue (Subscription.turnosPlan),
+                  y este botón cobraría el precio de Tienda. */}
+              {!turnos && <button
                 type="button"
                 onClick={onPagar}
                 style={{
@@ -578,7 +599,7 @@ function PlanScreen({ onPagar, onEmpezarGratis, onOmitir, error, descuento, falt
                 }}
               >
                 Prefiero pagar ya el primer mes con Mercado Pago
-              </button>
+              </button>}
             </>
             ) : (
             <button
@@ -976,6 +997,13 @@ function PlanContenido() {
   // visual, no una preselección — igual criterio que la home (Cierre.tsx),
   // ninguna tarjeta viene marcada de entrada.
   const [plan, setPlan] = useState<PlanKey>('mensual')
+  // Turnos: el rubro (barberia, psico…) viaja en subrubros. Arranca marcado el
+  // plan que más le calza al rubro (planRecomendado); los precios son los de la
+  // oferta pública, o los de fábrica mientras llegan.
+  const rubroTurnos = wizard.rubro === 'turnos' ? RUBROS_TURNOS.find(r => r.key === wizard.subrubros?.[0]) ?? null : null
+  const [planElegidoTurnos, setPlanTurnos] = useState<PlanTurnos | null>(null)
+  const planTurnos: PlanTurnos = planElegidoTurnos ?? (rubroTurnos ? planRecomendado(rubroTurnos) : 'independiente')
+  const [preciosTurnos, setPreciosTurnos] = useState<PreciosTurnos>(PRECIOS_TURNOS_POR_DEFECTO)
 
   // Campaña pública de precio congelado, si Órbita tiene una prendida. Mientras
   // carga (o si la API no responde) queda en null y se muestra el precio de
@@ -990,6 +1018,7 @@ function PlanContenido() {
       if (!vivo) return
       aplicarPreciosDeLista(o.list)
       setCampania(o.campaign)
+      if (o.turnos) setPreciosTurnos({ ...PRECIOS_TURNOS_POR_DEFECTO, ...o.turnos })
       setOfertaLista(true)
     }).catch(() => undefined)
     return () => { vivo = false }
@@ -1120,7 +1149,9 @@ function PlanContenido() {
     // Se va del sitio a MercadoPago: si la cola no se descarga acá, se pierde.
     flushAnalitica()
 
-    startPendingCheckout(account, wizard, plan, prueba ? undefined : descuento?.code, prueba)
+    // Turnos: el plan elegido viaja con la agenda del alta y queda en Subscription.turnosPlan.
+    const enviado = rubroTurnos && wizard.turnos ? { ...wizard, turnos: { ...wizard.turnos, plan: planTurnos } } : wizard
+    startPendingCheckout(account, enviado, plan, prueba ? undefined : descuento?.code, prueba)
       .then(({ initPoint }) => {
         // OJO: acá NO se llama resetWizard() todavía, a propósito — aunque
         // los datos ya viajaron al backend (PendingSignup) y no hacen falta
@@ -1184,7 +1215,8 @@ function PlanContenido() {
       onQuitarDescuento={() => setDescuento(null)}
       plan={plan}
       onCambiarPlan={cambiarPlan}
-      campania={campania}
+      campania={rubroTurnos ? null : campania}
+      turnos={rubroTurnos ? { rubro: rubroTurnos, precios: preciosTurnos, plan: planTurnos, onCambiar: setPlanTurnos } : null}
     />
   )
 }

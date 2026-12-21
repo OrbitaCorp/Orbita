@@ -17,6 +17,12 @@
 > `otroRubroMencionado` en `alta/rubros.ts`, `pedidoDeOtroRubro` en `whatsapp-ventas.service.ts`. "Destinos" cuenta como
 > turismo ("una tienda de destinos").
 >
+> Con Turnos abierto en Superadmin → Wizard, Turnos deja de estar en esa lista: quien da turnos se arma su página de
+> reservas en la misma charla. Gimnasio y Alquileres siguen igual.
+>
+> **Turnos por WhatsApp** (18/12/2026, en local, sin publicar): con Turnos abierto en Superadmin → Wizard, la misma
+> charla crea también un negocio de Turnos con su página de reservas. Ver [§ Turnos por WhatsApp](#turnos-por-whatsapp).
+>
 > Antes de la Etapa 3: la rama `feat/kit-difusion` (sin publicar) trae las migraciones
 > `whatsapp_numeros_del_dueno` y `whatsapp_dueno_carga_de_productos`, ya aplicadas en dev. Mirar qué hacen antes de
 > diseñar la vinculación del número del dueño, para no duplicarlo.
@@ -424,6 +430,82 @@ Dónde está: `alta/rubros.ts` (palabras y clasificador), `alta/textos.ts` (text
 `whatsapp-ventas.service.ts` (`turismoDelChat`), `SubscriptionsService.crearNegocioDePrueba({ rubro: 'turismo' })`,
 migración `20261217200000_marketing_whatsapp_numeros_turismo`. Tests: «turismo y traslados» en
 `test/unit/alta-whatsapp.unit-spec.ts` y `test/unit/whatsapp-ventas.unit-spec.ts`.
+
+## Turnos por WhatsApp
+
+**Objetivo:** que quien atiende con turno (barbería, uñas, pestañas, estética, consultorio, kinesiología, psicología,
+clases…) se arme su página de reservas en la misma charla, con pocos mensajes, igual que el alta web de Turnos.
+
+**Cuándo se ofrece:** solo con Turnos abierto en Superadmin → Wizard (el mismo interruptor del alta web,
+`onboarding/modulos-alta.ts`). Se mira en vivo en cada paso que importa (al clasificar el rubro y justo antes de crear).
+Cerrado, la charla es la de siempre y a quien escribe algo solo de Turnos («soy barbero») se le dice que por acá todavía
+no, sin gastar IA; a la tercera pasa al equipo. Si Turnos se apaga mientras alguien está en el medio, no se crea nada y
+lo atiende el equipo.
+
+### La charla, como la ve la persona
+
+1. **Presentación.** Si escribió «crear mi agenda» (o «armar mi página de turnos»…), habla solo de la página de reservas
+   y del precio «desde» (el plan de Turnos más barato, de `ofertaPublica().turnos`). Si escribió «crear mi tienda», ofrece
+   las dos cosas: la tienda con su precio y la página de turnos desde $X.
+2. **Nombre** y **link** como siempre («Tu página de reservas va a estar en…», o «Tu página» mientras no se sabe qué es).
+3. **¿A qué te dedicás?** La IA (`promptDeRubros(true)`) decide si es tienda, Turnos o no queda claro, y elige el rubro
+   del catálogo de Turnos. Si no queda claro («estética»): botones **Vendo productos / Doy turnos**. Sin IA, el respaldo
+   son palabras de los dos catálogos (`clasificacionPorPalabras`).
+4. **Rubro y servicios en un solo mensaje:** «Te anoto como *Barbería*. Te dejo estos servicios para empezar (después los
+   cambiás desde el panel)» con la lista (duración y precio) y botones **Sí, así / Cambiar servicios / Otro rubro**.
+   «Otro rubro» abre una lista con los 8 más comunes, «Otro» (lo cuenta con sus palabras) y «Vendo productos». Los
+   cambios se escriben con sus palabras («el corte sale 15 mil», o la lista entera); los lee la IA y se le vuelven a
+   mostrar para confirmar.
+5. **Horario:** propone lunes a sábado de 9 a 13 y de 16 a 20 (**Así está bien / Otro horario**). «Otro»: lo escribe
+   como quiera; la IA lo pasa a tramos, se valida con `errorDeHorario` de reservas y se le muestra («Te anoto este
+   horario: … ¿Está bien?»). Sin IA, un lector simple entiende «lunes a viernes de 10 a 19, sábados de 9 a 13».
+6. **Dónde atiende:** **En mi local / A domicilio / Las dos.** Con local, la dirección (opcional: «Después la cargo»).
+7. **Seña:** solo si el rubro suele pedirla (`sena` del catálogo): **Sin seña / Seña del X%**. Si no, sin seña.
+8. **Email** y **Términos**, como la tienda.
+9. **Cierre:** el resumen (link de la página de reservas, rubro y cantidad de servicios, horario, dónde atiende, seña,
+   email, hasta cuándo es gratis y el precio de Independiente, Equipo y Centro para su grupo de rubro), el acceso al
+   panel con el link para elegir la contraseña, y los primeros pasos de Turnos (Servicios; Pagos → Cobro online si pidió
+   seña, o Reglas de reserva para prenderla; Configuración → Apariencia; compartir el link). Sin «Cómo cargo productos».
+
+En todo el camino de Turnos no se habla de «tienda» ni de «productos» (lo fija un test).
+
+### Qué se crea
+
+`SubscriptionsService.crearNegocioDePrueba` con `turnos`: `industry: 'turnos'`, el rubro en `subrubros`,
+`operatesPhysical` (local) y `operatesOnline` (domicilio), la dirección en la sucursal si atiende en un local, y
+`OnboardingService.sembrarTurnos` con el horario, la seña, la primera agenda (la del dueño con su nombre en los rubros
+por profesional; «Cabina 1», «Consultorio 1» o «Equipo 1» en los rubros por sala) y los servicios. La prueba es la misma
+cortesía que la de una tienda (mientras dura rige Centro, `limites-turnos.ts`); el plan se elige al activar.
+
+### Lo que sabe la IA
+
+`promptDeVentas` recibe los precios de Turnos solo con Turnos abierto (en el bot de ventas y en las dudas del alta):
+explica la página de reservas, la agenda, los recordatorios por email y WhatsApp, la seña con Mercado Pago, que Orbi
+atiende el WhatsApp del negocio solo en Centro, y los tres planes (1, hasta 5 y hasta 15 agendas) con el precio de cada
+grupo de rubro. Saca la pregunta frecuente vieja («Turnos es lo próximo que llega»). El bot de Instagram no cambió: sigue
+sin saber de Turnos.
+
+### Después del alta
+
+- El número **no** se vincula como dueño: el chat de dueños («la tienda por WhatsApp») es de tiendas, y
+  `WhatsappDuenosService` saltea los negocios de Turnos (`enTiendas` y `vincularPorCelular`).
+- El reporte semanal y el aviso a dueños ya excluían a los negocios con `ReservaConfig`.
+- «Quiero pagar» contesta con el link de activación y habla de Independiente, Equipo o Centro (`comoPagar().turnos`).
+- **Pendiente:** la plantilla de Meta del día que vence la prueba (`orbita_prueba_vencida`) dice «tu tienda»: está
+  aprobada y cambiarla pide otra revisión de Meta. Los emails de vencimiento tampoco distinguen Turnos.
+
+### Dónde está
+
+- `alta/alta-whatsapp.service.ts` (pasos `rubro_tipo` y `turnos_*`), `alta/turnos.ts` (horario, servicios y lo que se
+  siembra), `alta/rubros.ts` (clasificación), `alta/textos.ts` (§ Turnos).
+- `onboarding/rubros-turnos.ts`: copia del catálogo de la web (`apps/web/src/modules/turnos/datos/index.ts`). Si se
+  toca uno, el test `test/unit/rubros-turnos.unit-spec.ts` falla hasta tocar el otro.
+- Tests: `test/unit/alta-whatsapp-turnos.unit-spec.ts` (camino completo, seña, horario «otro» con y sin IA, servicios,
+  rubro ambiguo, Turnos apagado, Turnos apagado en el medio), `test/subscriptions-prueba-gratis.unit-spec.ts` (§ Turnos)
+  y `test/unit/whatsapp-dueno-por-celular.unit-spec.ts`.
+- Sin migraciones: los pasos nuevos viven en `AltaWhatsapp.paso` y `datos` (texto y JSON).
+
+---
 
 ## Decisiones a tomar antes de empezar
 

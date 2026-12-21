@@ -10,8 +10,14 @@ import type { ContextoDelBot } from '../orbi/atencion/herramientas';
 import { ID_CAMBIAR, ID_CONFIRMAR, PedidosPorChatService } from '../orbi/atencion/pedidos';
 import { NotificationsService } from '../notifications/notifications.service';
 import { DisponibilidadService } from '../reservas/disponibilidad.service';
-import { AtencionDeOrbi, type CambiosComunes, type EstadoComun, type FotoEnviada, type Negocio } from '../orbi/atencion/atencion-de-orbi';
-import type { MensajeDeCliente, MensajeEntrante } from '../orbi/atencion/estado';
+import { ReservasService } from '../reservas/reservas.service';
+import { ReservasSenaService } from '../reservas/reservas-sena.service';
+import { TranscripcionService } from '../orbi/llm/transcripcion.service';
+import { AtencionDeOrbi, type AudioEscuchado, type CambiosComunes, type EstadoComun, type FotoEnviada, type Negocio } from '../orbi/atencion/atencion-de-orbi';
+import { orbiAtiendeElChat, type MensajeDeCliente, type MensajeEntrante } from '../orbi/atencion/estado';
+import { esDeUnTurnoExistente, esOpcionDeTurnos, esSaludo, quiereSacarTurno, type QuienEscribe, type Salida } from '../orbi/atencion/turnos-botones';
+import { WhatsappFlowsService } from './flows/whatsapp-flows.service';
+import { propuestaVigente } from '../orbi/atencion/turnos';
 import { MAX_CARACTERES_RESPUESTA, MENSAJE_DE_DERIVACION } from '../orbi/atencion/prompt';
 import {
   MARCA_MENU_TEXTO, PEDIDO_DE_OPCION, armarMenuInteractivo, armarMenuTexto, bienvenidaPorDefecto, esSaludoOPedidoDeMenu, opcionDeNumero, opcionesActivas,
@@ -36,6 +42,12 @@ export interface EstadoDelBot extends EstadoComun {
 
 const aMensajeDeCliente = ({ waId, ...m }: MensajeEntrante): MensajeDeCliente => ({ ...m, destinatario: waId });
 
+/**
+ * Hasta dónde escucha Orbi una nota de voz: unos 2 a 3 minutos de la de WhatsApp (Opus, de 16 a 32 kbps). Meta informa el
+ * tamaño antes de bajarla, así que una más larga ni se baja: se le pide a la persona que lo escriba en pocas palabras.
+ */
+export const MAX_BYTES_AUDIO = 600 * 1024;
+
 @Injectable()
 export class WhatsappBotService extends AtencionDeOrbi<WhatsappBotConfig> {
   protected readonly logger = new Logger(WhatsappBotService.name);
@@ -50,10 +62,17 @@ export class WhatsappBotService extends AtencionDeOrbi<WhatsappBotConfig> {
     // Opcionales por compatibilidad con los specs anteriores; Nest los inyecta siempre (AtencionOrbiModule / NotificationsModule).
     @Optional() pedidos?: PedidosPorChatService,
     @Optional() notificaciones?: NotificationsService,
-    // Para atender un negocio de Turnos (horarios libres): viene de ReservasModule, que importa WhatsappModule.
+    // Para atender un negocio de Turnos: horarios libres, y sacar, cambiar y cancelar turnos con el motor de reservas y la
+    // seña online del sitio. Vienen de ReservasModule, que WhatsappModule importa.
     @Optional() disponibilidad?: DisponibilidadService,
+    @Optional() reservas?: ReservasService,
+    @Optional() sena?: ReservasSenaService,
+    // Para escuchar las notas de voz de los clientes (Workers AI → Groq).
+    @Optional() private readonly transcripcion?: TranscripcionService,
+    // El formulario de WhatsApp para sacar un turno (Avanzado de Turnos); sin él, la reserva va con listas.
+    @Optional() private readonly flows?: WhatsappFlowsService,
   ) {
-    super(prisma, config, storefront, llm, pedidos, notificaciones, disponibilidad);
+    super(prisma, config, storefront, llm, pedidos, notificaciones, disponibilidad, reservas ? { reservas, ...(sena ? { sena } : {}) } : undefined);
   }
 
   // ── Configuración del negocio (panel) ──────────────────────────────────────
@@ -149,6 +168,21 @@ export class WhatsappBotService extends AtencionDeOrbi<WhatsappBotConfig> {
     return m.destinatario;
   }
 
+  /** El wa_id lo verifica WhatsApp: es el número de quien escribe (con él Orbi agenda turnos a su nombre). */
+  protected numeroVerificado(m: MensajeDeCliente): string {
+    return m.destinatario;
+  }
+
+  /** Baja la nota de voz de Meta (con tope de tamaño) y la transcribe. */
+  protected async escucharAudio(m: MensajeDeCliente): Promise<AudioEscuchado | null> {
+    if (!m.audio || !this.transcripcion) return null;
+    const bajado = await this.whatsapp.bajarAudio(m.businessId, m.audio.mediaId, MAX_BYTES_AUDIO);
+    if (bajado === 'largo') return { fallo: 'largo' };
+    if (!bajado) return { fallo: 'error' };
+    const t = await this.transcripcion.transcribir(bajado.bytes, bajado.mime || m.audio.mime);
+    return t ? { texto: t.texto } : { fallo: 'error' };
+  }
+
   /** WhatsApp muestra "escribiendo…" sobre el mensaje que se contesta: hace falta su id en Meta. */
   protected async mostrarEscribiendo(m: MensajeDeCliente): Promise<void> {
     const entrante = await this.prisma.message.findUnique({ where: { id: m.messageId }, select: { externalId: true, conversationId: true } });
@@ -169,6 +203,104 @@ export class WhatsappBotService extends AtencionDeOrbi<WhatsappBotConfig> {
       this.logger.warn(`WhatsApp no aceptó ${que} en ${m.conversationId}; va en texto: ${describeError(e)}`);
       return this.whatsapp.enviarTexto(m.businessId, m.conversationId, m.destinatario, texto);
     }
+  }
+
+  // ── Turnos con botones (sin IA) ────────────────────────────────────────────
+
+  /**
+   * Una opción de Turnos que tocó la persona (un botón o una fila con id "t:…", de Orbi o del recordatorio): la contesta
+   * sin IA y sin la espera de "por si escribe algo más" (un toque es un toque). Las del recordatorio (voy, cancelar,
+   * cambiar) andan aunque el negocio no tenga Orbi: son la respuesta al recordatorio. Las de sacar un turno las empezó
+   * Orbi, así que siguen solo si Orbi atiende el chat (si entró una persona, lo sigue ella) y con el Avanzado.
+   * Devuelve true si la contestó; entonces el mensaje no sigue al flujo de Orbi. Nunca tira.
+   */
+  async atenderOpcionDeTurnos(e: MensajeEntrante): Promise<boolean> {
+    if (!esOpcionDeTurnos(e.opcionId) || !this.turnosPorBotones) return false;
+    try {
+      const negocio = await this.prisma.business.findFirst({ where: { id: e.businessId, isActive: true, isPaused: false, deletedAt: null }, select: { name: true, subdomain: true, industry: true } });
+      if (!negocio || !this.esDeTurnos(negocio)) return false;
+      const avanzado = await this.tienePack(e.businessId);
+      if (!esDeUnTurnoExistente(e.opcionId)) {
+        const [cfg, chat] = await Promise.all([this.leerConfig(e.businessId), this.leerChat(e.businessId, e.conversationId)]);
+        if (!avanzado || !cfg || !chat || !orbiAtiendeElChat(cfg, chat.botEstado)) return false;
+      }
+      const m = aMensajeDeCliente(e);
+      if (e.opcionId === 't:sacar' && avanzado && (await this.abrirFormulario(m, negocio.subdomain))) return true;
+      const salida = await this.turnosPorBotones.atender(e.opcionId, this.quienEscribe(m, negocio.subdomain, avanzado));
+      if (!salida) return false;
+      await this.enviarSalida(m, salida);
+      return true;
+    } catch (err) {
+      this.logger.error(`No se pudo contestar la opción de turnos ${e.opcionId} en ${e.conversationId}: ${describeError(err)}`);
+      return false;
+    }
+  }
+
+  /**
+   * Un texto en un negocio de Turnos (Orbi atiende el chat y hay Avanzado: lo miró atenderUno). "Quiero un turno" abre la
+   * reserva con botones y un saludo, las opciones; con "solo menú", cualquier otra cosa también. Lo demás, la IA. Si Orbi
+   * le preguntó algo con la IA y espera su "sí", no se interrumpe.
+   */
+  protected async atenderTurnosSinModelo(m: MensajeDeCliente, cfg: WhatsappBotConfig, negocio: Negocio): Promise<boolean> {
+    if (!this.turnosPorBotones || !m.esTexto || m.opcionId) return false;
+    const chat = await this.leerChat(m.businessId, m.conversationId);
+    if (propuestaVigente(chat?.botBorrador)) return false;
+    const texto = m.texto ?? '';
+    let salida: Salida | null = null;
+    if (quiereSacarTurno(texto)) {
+      if (await this.abrirFormulario(m, negocio.subdomain)) return true;
+      salida = await this.turnosPorBotones.atender('t:sacar', this.quienEscribe(m, negocio.subdomain, true));
+    }
+    else if (esSaludo(texto)) salida = this.turnosPorBotones.bienvenida(negocio.name);
+    else if (!this.usaIa(cfg)) {
+      const b = this.turnosPorBotones.bienvenida(negocio.name, false);
+      salida = { ...b, texto: `No te entendí del todo 🙂 ${b.texto}`, interactivo: { ...b.interactivo, body: { text: 'No te entendí del todo 🙂 ¿Qué necesitás?' } } };
+    }
+    if (!salida) return false;
+    await this.enviarSalida(m, salida);
+    return true;
+  }
+
+  /**
+   * Para sacar un turno, el formulario de WhatsApp (todo en un mensaje, sin IA) si el negocio lo tiene publicado
+   * (flows/). Si WhatsApp no lo acepta, van las listas. false si no hay formulario: sigue la reserva con listas.
+   */
+  private async abrirFormulario(m: MensajeDeCliente, slug: string): Promise<boolean> {
+    if (!this.flows || !this.turnosPorBotones) return false;
+    const f = await this.flows
+      .mensajeDeReserva({ businessId: m.businessId, conversationId: m.conversationId, customerId: m.customerId, waId: m.destinatario })
+      .catch((err) => {
+        this.logger.warn(`No se pudo armar el formulario de turnos en ${m.conversationId}: ${describeError(err)}`);
+        return null;
+      });
+    if (!f) return false;
+    const turnos = this.turnosPorBotones;
+    await this.contestar(m, f.texto, { status: 'ok', derivar: null, toolsUsed: ['botones:formulario'] }, async () => {
+      try {
+        return await this.whatsapp.enviarInteractivo(m.businessId, m.conversationId, m.destinatario, f.interactivo);
+      } catch (e) {
+        if (e instanceof UnprocessableEntityException || e instanceof ConflictException) throw e;
+        this.logger.warn(`WhatsApp no aceptó el formulario de turnos en ${m.conversationId}; van las listas: ${describeError(e)}`);
+        const lista = await turnos.atender('t:sacar', this.quienEscribe(m, slug, true));
+        const texto = lista?.texto ?? 'Contame qué turno querés y te ayudo.';
+        return lista?.interactivo ? this.interactivoOTexto(m, lista.interactivo, texto, 'las opciones del turno') : this.whatsapp.enviarTexto(m.businessId, m.conversationId, m.destinatario, texto);
+      }
+    });
+    return true;
+  }
+
+  private quienEscribe(m: MensajeDeCliente, slug: string, avanzado: boolean): QuienEscribe {
+    return { businessId: m.businessId, slug, customerId: m.customerId, waId: m.destinatario, avanzado };
+  }
+
+  private async enviarSalida(m: MensajeDeCliente, salida: Salida): Promise<void> {
+    const interactivo = salida.interactivo;
+    await this.contestar(
+      m,
+      salida.texto,
+      { status: salida.derivar ? 'derivado' : 'ok', derivar: salida.derivar ?? null, toolsUsed: [salida.hecho ? `botones:${salida.hecho}` : 'botones'] },
+      interactivo ? () => this.interactivoOTexto(m, interactivo, salida.texto, 'las opciones del turno') : undefined,
+    );
   }
 
   // ── El menú (solo WhatsApp) ────────────────────────────────────────────────

@@ -25,7 +25,11 @@
 //   API es solo quien atiende. Lo que el panel guarda del equipo (y los pagos
 //   registrados en Ganancias) va en `datos` de la config.
 import { claveDeIntento, panel } from '@/lib/reservasApi/cliente'
-import { crearPlantillaRecordatorio, getPlantillaRecordatorio } from '@/lib/api'
+import { CORTESIA_VENTANA_PAGO_DIAS } from '@/lib/cortesia'
+import { avanzadoIncluido, PRECIOS_TURNOS_POR_DEFECTO } from '@/modules/turnos/datos/planes'
+import { crearPlantillaRecordatorio, crearPlantillaVolver, getPlantillaRecordatorio, getPlantillaVolver, panelGetResultadosDelAvanzado, panelGetSubscription, panelUploadStorefrontImage } from '@/lib/api'
+import { avanzadoDeDatos } from '@/modules/turnos/datos/avanzado'
+import { entraEnDatos, leerCatalogo } from '@/modules/turnos/datos/catalogo'
 import type { Bloqueo, ClienteReservas, Reserva } from '@/lib/reservasApi/tipos'
 import { sumarDias, type ISO } from '@/lib/reservas/fechas'
 import type { Cliente, Recurso, RubroTurnos } from '@/modules/turnos/datos'
@@ -325,6 +329,46 @@ export const origenApi: OrigenTurnos = {
     },
     darLugar: async id => aTurno(await panel.darLugar(id)),
     quitarDeEspera: async id => { await panel.quitarDeEspera(id) },
+  },
+  // Solo la ven el dueño y los administradores: a alguien del equipo la API le dice que no, y el panel no avisa nada.
+  async plan() {
+    const sub = await panelGetSubscription()
+    const t = sub.turnos
+    if (!t) return null
+    const vigente = t.vigente ?? t.plan
+    const falta = new Date(sub.currentPeriodEnd ?? 0).getTime() - Date.now()
+    // Los mismos días en que la API ya deja pagar. Lo que hizo el Avanzado se cuenta recién ahí.
+    const terminando = sub.origin === 'COMP' && falta > 0 && falta <= CORTESIA_VENTANA_PAGO_DIAS * 86_400_000
+    const finDePrueba = terminando && sub.currentPeriodEnd
+      ? { vence: sub.currentPeriodEnd, resultados: await panelGetResultadosDelAvanzado().catch(() => null) } : null
+    return {
+      vigente, elegido: t.plan, precios: t.precios, finDePrueba,
+      avanzado: { vigente: t.avanzadoVigente ?? avanzadoIncluido(vigente), elegido: t.avanzado ?? false, precio: t.precioAvanzado ?? PRECIOS_TURNOS_POR_DEFECTO.avanzado },
+    }
+  },
+  avanzado: {
+    leer: async () => avanzadoDeDatos((await configApi()).datos),
+    // Como los mensajes: `datos` se arma desde lo último guardado y cambia solo la parte del Avanzado.
+    async guardar(avanzado) {
+      const config = await configApi()
+      await panel.guardarConfig({ modulo: 'TURNOS', datos: conCambios(config.datos, { turnos: { avanzado } }) })
+    },
+    tarjetas: () => panel.tarjetas(),
+    paraVolver: () => panel.paraVolver(),
+    plantillaVolver: async () => (await getPlantillaVolver()).plantilla,
+    crearPlantillaVolver: async () => (await crearPlantillaVolver()).plantilla,
+  },
+  // El catálogo online va en `datos.publico`: la API lo manda tal cual en la config pública y el sitio lo lee de ahí.
+  catalogo: {
+    leer: async () => leerCatalogo((await configApi()).datos),
+    async guardar(catalogo) {
+      const config = await configApi()
+      const datos = conCambios(config.datos, { publico: { catalogo } })
+      // Mejor decirlo acá con palabras que el "hasta 20000 caracteres" de la API.
+      if (!entraEnDatos(datos)) throw new Error('El catálogo no entra: acortá las descripciones o sacá algunos productos.')
+      await panel.guardarConfig({ modulo: 'TURNOS', datos })
+    },
+    subirFoto: async (archivo, nombre) => (await panelUploadStorefrontImage(archivo, nombre)).url,
   },
   mensajes: {
     // Como el equipo: `datos` se arma desde lo último guardado y cambia solo la parte de los mensajes.

@@ -3,6 +3,7 @@
 // Lo usan mis funciones del panel que estan al final de este archivo.
 import { authedFetch } from '@/lib/auth/authClient'
 import type { MetricasResumen, MetricasFiltros } from '@/modules/ventas/panel/descuentos/types'
+import type { GrupoTurnos, PlanTurnos, PreciosTurnos, ResultadosAvanzado } from '@/modules/turnos/datos/planes'
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000/api/v1'
 
@@ -205,6 +206,8 @@ export interface AltaTurnos {
   senaPorcentaje: number
   agenda: { tipo: 'PROFESIONAL' | 'ESPACIO'; nombre: string; rol: string; color: string }
   servicios: { nombre: string; duracionMinutos: number; precio: number }[]
+  /** El plan elegido en el último paso (modules/turnos/datos/planes.ts). Lo pone pages/onboarding/plan.tsx. */
+  plan?: PlanTurnos
 }
 
 // Crea la cuenta + el negocio recién cuando el pago se aprobó, y de
@@ -419,6 +422,8 @@ export interface OfertaPublica {
   // Los seis planes con su precio de lista vigente (se editan desde el
   // superadmin) y cada cuántos meses se cobran.
   plans: Record<PlanKey, { amount: number; months: number }>
+  /** Turnos: por mes, según el grupo del rubro y el plan (se editan en Superadmin → Precios). */
+  turnos?: PreciosTurnos
   campaign: OfertaCampania | null
 }
 export function getOfertaPublica() {
@@ -886,6 +891,25 @@ export type ApiSubscription = {
   // Precio congelado de una campaña: cuánto paga por mes y cuántos cobros a
   // ese precio le quedan. null si no tiene.
   frozen?: { amount: number; chargesLeft: number; amountBase?: number; amountAdvanced?: number } | null
+  // Solo en un negocio de Turnos: su plan, el grupo de su rubro, lo que sale su plan y cada uno de los tres, por mes.
+  turnos?: PlanDeTurnosDelNegocio | null
+}
+
+export type PlanDeTurnosDelNegocio = {
+  plan: PlanTurnos
+  grupo: GrupoTurnos
+  amount: number
+  precios: Record<PlanTurnos, number>
+  /** Si contrató el Avanzado (en Centro viene incluido) y cuánto suma por mes. Ausentes con una API anterior. */
+  avanzado?: boolean
+  precioAvanzado?: number
+  /** Si hoy lo puede usar: contratado, por ser Centro o por estar en la prueba. */
+  avanzadoVigente?: boolean
+  /** El que rige hoy: en la prueba (y en una cortesía) es Centro, aunque haya elegido otro. */
+  vigente?: PlanTurnos | null
+  /** Agendas activas y cuentas del equipo (además del dueño), contra lo que incluye cada plan. */
+  uso?: { agendas: number; cuentas: number }
+  cuentasPorPlan?: Record<PlanTurnos, number>
 }
 
 export function panelGetSubscription() {
@@ -944,6 +968,22 @@ export function panelChangePlan(plan: PlanKey) {
   })
 }
 
+// Cambia el plan de un negocio de Turnos. Con el débito ya autorizado, el monto nuevo rige desde el próximo cobro
+// (`desdeElProximoCobro`); si no, queda como el plan que se activa al pagar. `avanzado` suma o saca el Avanzado de Turnos;
+// sin mandarlo queda como estaba.
+export function panelCambiarPlanDeTurnos(plan: PlanTurnos, avanzado?: boolean) {
+  // `aviso`: lo que ya tiene no entra en ese plan (solo en la prueba; pagando, la API no deja bajar).
+  return panelRequest<{ plan: PlanTurnos; avanzado: boolean; amount: number; desdeElProximoCobro: boolean; aviso: string | null }>('/subscription/turnos-plan', {
+    method: 'PATCH',
+    body: JSON.stringify({ plan, ...(avanzado === undefined ? {} : { avanzado }) }),
+  })
+}
+
+/** Lo que hizo el Avanzado de Turnos en el período en curso. null si el negocio no es de Turnos. */
+export function panelGetResultadosDelAvanzado() {
+  return panelRequest<ResultadosAvanzado | null>('/subscription/turnos-resultados')
+}
+
 // Confirma la activación del plan después de volver de MercadoPago (ver
 // pages/onboarding/plan-activado.tsx). Público del lado del backend — no hace
 // falta sesión, el negocio se identifica por el external_reference que
@@ -970,6 +1010,12 @@ export type ActivacionDePrueba = {
   planElegido: 'base' | 'avanzado'
   precios: { base: number; avanzado: number }
   campania: { base: number; avanzado: number; meses: number } | null
+  // Un negocio de Turnos: elige entre sus tres planes (y no ve los de la tienda). null en una tienda.
+  turnos?: {
+    plan: PlanTurnos; grupo: GrupoTurnos; precios: Record<PlanTurnos, number>
+    /** Si se queda con el Avanzado, cuánto suma y qué le hizo hasta ahora. Ausentes con una API anterior. */
+    avanzado?: boolean; precioAvanzado?: number; resultados?: ResultadosAvanzado | null
+  } | null
 }
 
 export function getActivacionDePrueba(token: string) {
@@ -977,10 +1023,10 @@ export function getActivacionDePrueba(token: string) {
 }
 
 /** initPoint null = todavía no se puede pagar: solo quedó guardado el plan elegido. */
-export function activarPrueba(token: string, plan: 'base' | 'avanzado') {
-  return request<{ initPoint: string | null; plan: PlanKey }>(`/subscription/activar/${encodeURIComponent(token)}`, {
+export function activarPrueba(token: string, plan: 'base' | 'avanzado' | PlanTurnos, conAvanzado?: boolean) {
+  return request<{ initPoint: string | null; plan: string }>(`/subscription/activar/${encodeURIComponent(token)}`, {
     method: 'POST',
-    body: JSON.stringify({ plan }),
+    body: JSON.stringify({ plan, ...(conAvanzado === undefined ? {} : { conAvanzado }) }),
   })
 }
 
@@ -3715,6 +3761,25 @@ export function getPlantillaRecordatorio(modulo: 'TURNOS' | 'ALQUILERES' | 'GIMN
 }
 export function crearPlantillaRecordatorio(modulo: 'TURNOS' | 'ALQUILERES' | 'GIMNASIO') {
   return panelRequest<{ plantilla: PlantillaWhatsapp }>('/whatsapp/plantillas/recordatorio', { method: 'POST', body: JSON.stringify({ modulo }) })
+}
+// Los mensajes de después del turno que salen solos (Turnos → Recordatorios y mensajes). Sin WhatsApp conectado, null.
+export type MensajeTurnoAuto = 'completado' | 'ausente' | 'cancelado'
+export type EstadoMensajeAuto = { activo: boolean; texto: string | null; plantilla: PlantillaWhatsapp | null; anterior: { texto: string } | null }
+export function getMensajesAuto() {
+  return panelRequest<{ mensajes: Record<MensajeTurnoAuto, EstadoMensajeAuto> | null }>('/whatsapp/turnos/automaticos')
+}
+export function revisionMensajeAuto(id: MensajeTurnoAuto, texto: string) {
+  return panelRequest<{ mensaje: EstadoMensajeAuto }>('/whatsapp/turnos/automaticos/revision', { method: 'POST', body: JSON.stringify({ id, texto }) })
+}
+export function activarMensajeAuto(id: MensajeTurnoAuto, activo: boolean) {
+  return panelRequest<{ mensaje: EstadoMensajeAuto }>('/whatsapp/turnos/automaticos/activo', { method: 'POST', body: JSON.stringify({ id, activo }) })
+}
+// La de "te toca volver" (Avanzado de Turnos): se crea al prender la función.
+export function getPlantillaVolver() {
+  return panelRequest<{ plantilla: PlantillaWhatsapp | null }>('/whatsapp/plantillas/volver')
+}
+export function crearPlantillaVolver() {
+  return panelRequest<{ plantilla: PlantillaWhatsapp }>('/whatsapp/plantillas/volver', { method: 'POST' })
 }
 
 // Instagram — conexión del negocio (solo propietario/admin). Conectar devuelve la

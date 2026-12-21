@@ -491,17 +491,16 @@ export function AnillosTema({ size = 520, style, className = '' }: { size?: numb
 }
 
 /**
- * Sello del pie: "Reservas con Órbita". Es el único lugar del sitio del
- * negocio donde aparece el azul de Órbita (por eso fija --color-primary).
+ * Sello del pie: "Reservas con Órbita", del mismo tamaño y color que los enlaces
+ * de al lado: el sitio es del negocio. El logo es el del header, con su azul (por
+ * eso fija --color-primary, que acá es el color del negocio).
  */
 export function SelloOrbita() {
   return (
     <a href="https://orbita.site" target="_blank" rel="noopener noreferrer" className="tu-sello" aria-label="Reservas con Órbita (se abre en otra pestaña)">
-      <span style={{ ['--color-primary' as string]: '#3B82F6', display: 'inline-flex' }}><OrbitaLogo size={26} /></span>
-      <span className="tu-sello-txt">
-        <span className="tu-sello-rot">Reservas con</span>
-        <span className="tu-sello-marca">Órbita</span>
-      </span>
+      Reservas con
+      <span className="tu-sello-logo" style={{ ['--color-primary' as string]: '#3B82F6' }}><OrbitaLogo size={18} animated={false} /></span>
+      <b>Órbita</b>
     </a>
   )
 }

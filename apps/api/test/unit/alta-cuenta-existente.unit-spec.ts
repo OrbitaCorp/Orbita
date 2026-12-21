@@ -17,6 +17,8 @@ function suscripciones(p: { cuentaExistente?: boolean; verificada?: typeof CUENT
   const prisma: any = {
     subscription: { findFirst: jest.fn().mockResolvedValue(p.yaProbo ? { id: 's' } : null), count: jest.fn().mockResolvedValue(0) },
     pendingSignup: { create: jest.fn().mockResolvedValue({}) },
+    // El alta de Turnos viene cerrada de fábrica (modulos-alta.ts): este alta es de Turnos, así que se abre.
+    altaModulo: { findMany: jest.fn().mockResolvedValue([{ modulo: 'turnos', activo: true }]) },
   };
   const cfg: any = { get: (k: string) => ({ FRONTEND_URL: 'https://orbita.site' } as Record<string, string>)[k] };
   const service = new SubscriptionsService(prisma, cfg, { checkEmail: jest.fn().mockResolvedValue({ available: false, cuentaExistente: p.cuentaExistente }) } as any, {} as any, {} as any, {} as any, {} as any);

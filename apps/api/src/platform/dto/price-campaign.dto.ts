@@ -1,4 +1,5 @@
-import { IsString, IsOptional, IsInt, IsBoolean, IsNumber, Min, Max, Length, Matches } from 'class-validator';
+import { Type } from 'class-transformer';
+import { IsString, IsOptional, IsInt, IsBoolean, IsNumber, Min, Max, Length, Matches, IsDefined, ValidateNested } from 'class-validator';
 
 // Campañas de precio congelado: "los primeros N comercios pagan $X por mes
 // durante M meses, después el precio de lista". Ver el modelo PriceCampaign en
@@ -73,6 +74,27 @@ export class UpdatePlanPricesDto {
   @IsNumber({ maxDecimalPlaces: 2 }) @Min(1) mensualAvanzado!: number;
   @IsNumber({ maxDecimalPlaces: 2 }) @Min(1) semestralAvanzado!: number;
   @IsNumber({ maxDecimalPlaces: 2 }) @Min(1) anualAvanzado!: number;
+}
+
+// Los nueve precios de Turnos (planes-turnos.ts): uno por grupo de rubros y
+// plan, por mes. Se mandan los nueve juntos, como la grilla del superadmin.
+export class PreciosPlanesTurnosDto {
+  @IsNumber({ maxDecimalPlaces: 2 }) @Min(1) independiente!: number;
+  @IsNumber({ maxDecimalPlaces: 2 }) @Min(1) equipo!: number;
+  @IsNumber({ maxDecimalPlaces: 2 }) @Min(1) centro!: number;
+}
+
+export class UpdateTurnosPlanPricesDto {
+  @IsDefined() @ValidateNested() @Type(() => PreciosPlanesTurnosDto) belleza!: PreciosPlanesTurnosDto;
+  @IsDefined() @ValidateNested() @Type(() => PreciosPlanesTurnosDto) profesionales!: PreciosPlanesTurnosDto;
+  @IsDefined() @ValidateNested() @Type(() => PreciosPlanesTurnosDto) bienestar!: PreciosPlanesTurnosDto;
+  /** Lo que suma el Avanzado de Turnos, igual en todos los rubros. Sin mandarlo queda como estaba. */
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(1) avanzado?: number;
+}
+
+// Prender o apagar un módulo en el alta (modulos-alta.ts).
+export class SetAltaModuloDto {
+  @IsBoolean() activo!: boolean;
 }
 
 // El código no se edita: es lo que distingue una pública de una privada y lo

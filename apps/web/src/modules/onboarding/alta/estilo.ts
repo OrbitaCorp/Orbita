@@ -120,7 +120,6 @@ export const CSS_ONBOARDING = `
   [data-elegido='true'] > .tuob-marca-opcion, [data-elegido='true'] .tuob-modulo-cab > .tuob-marca-opcion { background: #fff; border-color: #fff; color: #1D4ED8; transform: scale(1.06); }
 
   /* ── Rubros (Turnos) y qué vendés (Tienda) ── */
-  .tuob-rubro-grid { display: grid; grid-template-columns: minmax(0, 1fr) 372px; gap: 28px; align-items: start; }
   .tuob-filtros { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 20px; }
   .tuob-filtros .tuo-buscar { max-width: 300px; }
   .tuob .tuo-buscar > input { height: 44px; background: var(--tuob-panel); }
@@ -132,9 +131,6 @@ export const CSS_ONBOARDING = `
   .tuob-seg-scroll { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
   .tuob-seg-scroll::-webkit-scrollbar { display: none; }
   .tuob .tuo-seg > button { height: 36px; display: inline-flex; align-items: center; gap: 6px; }
-  .tuob-familia { display: flex; align-items: center; gap: 9px; margin: 0 0 10px; }
-  .tuob-familia::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, var(--color-border), transparent); }
-  .tuob-grupo + .tuob-grupo { margin-top: 24px; }
   .tuob-rubros { display: grid; grid-template-columns: repeat(auto-fill, minmax(178px, 1fr)); gap: 10px; }
   .tuob-rubro { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 0; width: 100%; min-height: 128px; padding: 14px; text-align: left; font-family: inherit; color: inherit; cursor: pointer; border-radius: 16px; border: 1px solid rgba(255,255,255,0.10); background: var(--tuob-vidrio); transition: transform 240ms var(--tuo-ease), border-color 180ms ease, box-shadow 240ms ease, background 200ms ease; }
   .tuob-rubro-icono { width: 40px; height: 40px; border-radius: 12px; margin-bottom: 12px; display: grid; place-items: center; color: var(--color-primary-h); background: rgba(96,165,250,0.12); border: 1px solid rgba(147,197,253,0.18); transition: background 220ms ease, color 220ms ease, box-shadow 240ms ease, transform 260ms var(--tuo-ease); }
@@ -149,22 +145,6 @@ export const CSS_ONBOARDING = `
   @keyframes tuobTilde { from { transform: scale(0.3) rotate(-40deg); opacity: 0 } to { transform: none; opacity: 1 } }
   .tuob-vacio { background: var(--tuob-vidrio); display: grid; justify-items: center; gap: 10px; padding: 44px 20px; text-align: center; border: 1px dashed var(--color-border-strong); border-radius: 16px; color: var(--color-muted); }
 
-  /* Panel "así va a quedar" */
-  .tuob-previa { position: sticky; top: 56px; border-radius: 20px; border: 1px solid rgba(255,255,255,0.10); background: var(--tuob-panel); -webkit-backdrop-filter: var(--tuob-desenfoque); backdrop-filter: var(--tuob-desenfoque); box-shadow: 0 1px 0 rgba(255,255,255,0.05) inset, 0 24px 70px rgba(0,0,0,0.5); padding: 18px; scroll-margin-top: 56px;
-    /* Entra entero entre la tira de arriba y la botonera; si no, se desliza adentro. */
-    max-height: calc(100vh - 56px - 108px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(147,197,253,0.3) transparent; }
-  .tuob-previa::before { content: ""; position: sticky; display: block; margin: -18px 6px 17px; top: -18px; height: 1px; background: linear-gradient(90deg, transparent, rgba(147,197,253,0.8), transparent); pointer-events: none; }
-  .tuob-previa-cuerpo { animation: tuoEntra 360ms var(--tuo-ease) both; }
-  .tuob-previa-dial { display: grid; place-items: center; padding: 12px 0 4px; }
-  .tuob-dato { display: flex; gap: 12px; padding: 10px 0; border-top: 1px solid var(--color-border); }
-  .tuob-dato > svg { flex-shrink: 0; margin-top: 2px; color: var(--color-primary); }
-  .tuob-dato strong { display: block; font-size: 14px; font-weight: 600; color: var(--color-text); }
-  .tuob-dato p { margin: 3px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--color-muted); }
-  .tuob-mini-serv { margin: 0; padding: 12px 0 0; list-style: none; border-top: 1px solid var(--color-border); font-size: 13px; }
-  .tuob-mini-serv li { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; color: var(--color-body); }
-  .tuob-mini-serv li > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .tuob-previa-hueco { display: grid; justify-items: center; gap: 12px; padding: 26px 12px 18px; text-align: center; }
-  .tuob-previa-hueco svg { animation: tuoGira 40s linear infinite; }
 
   /* ── Servicios ── */
   .tuob-serv-lista { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
@@ -179,7 +159,6 @@ export const CSS_ONBOARDING = `
   .tuob-agregar { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 52px; margin-top: 10px; border-radius: 16px; border: 1.5px dashed var(--color-border-strong); background: transparent; color: var(--color-body); font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer; transition: border-color 180ms ease, color 180ms ease, background 180ms ease; }
   .tuob-agregar:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
   .tuob-agregar svg { transition: transform 260ms var(--tuo-ease); }
-  .tuob-dupla { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 22px; }
   .tuob-caja { border-radius: 16px; border: 1px solid rgba(255,255,255,0.10); background: var(--tuob-panel); padding: 16px; transition: border-color 180ms ease; }
   .tuob-caja strong { display: block; margin-top: 8px; font-family: var(--tuo-fh); font-size: 15px; font-weight: 600; color: var(--color-text); }
   .tuob-caja p { margin: 5px 0 0; font-size: 13px; line-height: 1.55; color: var(--color-muted); }
@@ -193,6 +172,21 @@ export const CSS_ONBOARDING = `
   .tuob-campo { display: grid; gap: 7px; min-width: 0; align-content: start; }
   .tuob-campo > label, .tuob-leyenda { line-height: 18px; font-size: 13px; font-weight: 600; color: var(--color-text); display: flex; align-items: baseline; gap: 6px; padding: 0; }
   .tuob-campo > label small, .tuob-leyenda small { font-size: 12px; font-weight: 400; color: var(--color-muted); }
+  /* Campo obligatorio: un asterisco pegado al rótulo (el gap del label lo separaría de más). */
+  .tuob-req { color: var(--color-error); font-weight: 600; }
+  .tuob-campo > label .tuob-req, .tuob-leyenda .tuob-req { margin-left: -4px; }
+  .tuob-obligatorios { margin: 0 0 -4px; text-align: right; font-size: 12px; line-height: 16px; color: var(--color-muted); }
+  .tuob-ancho--form > .tuob-obligatorios { margin-bottom: 8px; }
+  /* La llave del kit de Reservas (Llave de piezasPanel): el alta de Turnos no
+     carga EstiloReservas, y sin esto la llave quedaba invisible (la de la seña,
+     la de la cuenta con beneficios y la de atender a domicilio). */
+  .tuob .rv-switch { position: relative; width: 42px; height: 24px; border-radius: 999px; border: none; padding: 0; flex-shrink: 0; cursor: pointer; background: var(--color-border-strong); transition: background 180ms ease; }
+  .tuob .rv-switch::before { content: ''; position: absolute; inset: -10px -6px; }
+  .tuob .rv-switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform 200ms var(--tuo-ease); }
+  .tuob .rv-switch[aria-checked='true'] { background: var(--color-primary); }
+  .tuob .rv-switch[aria-checked='true']::after { transform: translateX(18px); }
+  .tuob .rv-switch:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+  .tuob .rv-switch:disabled { opacity: 0.5; cursor: not-allowed; }
   .tuob-control { position: relative; display: flex; align-items: center; }
   .tuob-control > .tuob-prefijo { position: absolute; left: 13px; color: var(--color-muted); pointer-events: none; font-size: 14px; display: inline-flex; }
   .tuob-control > .tuob-sufijo { position: absolute; right: 13px; color: var(--color-muted); pointer-events: none; font-size: 13px; }
@@ -493,6 +487,25 @@ export const CSS_ONBOARDING = `
      backdrop-filter) se pinta encima de los botones y oscurece "Ir a mi panel". */
   .tuob-listo-acciones { position: relative; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 26px; }
 
+  /* ── Distribución de los pasos: que cada uno entre a la vista sin deslizar ──
+     Rubro (Turnos): tarjetas con el ícono al costado del nombre y la grilla a todo el ancho. */
+  .tuob-rubros--fila { grid-template-columns: repeat(auto-fill, minmax(212px, 1fr)); }
+  .tuob-rubro--fila { flex-direction: row; align-items: center; gap: 12px; min-height: 0; padding: 12px 34px 12px 12px; }
+  .tuob-rubro--fila .tuob-rubro-icono { margin-bottom: 0; flex-shrink: 0; }
+  .tuob-rubro-txt { display: flex; flex-direction: column; min-width: 0; }
+  /* Servicios: la lista a la izquierda y, al costado, la seña y cómo se agenda (a la vista desde el principio).
+     Los nombres de columna van una sola vez arriba; las columnas son las mismas de .tuob-serv. */
+  .tuob-serv-grid { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; align-items: start; }
+  .tuob-serv-lado { position: sticky; top: 56px; display: grid; gap: 12px; }
+  .tuob-serv-lado .tuob-caja strong { margin-top: 6px; }
+  .tuob-serv-cab { display: grid; grid-template-columns: minmax(0, 1fr) 132px 148px 44px; gap: 10px; padding: 0 15px 8px; font-size: 13px; font-weight: 600; color: var(--color-text); }
+  /* Ubicación (con horarios) y Pago: dos bloques lado a lado. */
+  .tuob-columnas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+  /* Ubicación: dónde y cuándo a la misma altura (cada tarjeta con su contenido arriba) y el mapa abajo, a todo el ancho. */
+  .tuob-columnas--ubic { align-items: stretch; }
+  .tuob-columnas--ubic > .tuob-form { align-content: start; }
+  .tuob-form--mapa { grid-column: 1 / -1; gap: 12px; }
+
   /* ── Botonera fija ── */
   .tuob-pie { position: fixed; left: 0; right: 0; bottom: 0; z-index: 100; border-top: 1px solid rgba(255,255,255,0.08); background: rgba(0,0,0,0.72); -webkit-backdrop-filter: blur(16px) saturate(140%); backdrop-filter: blur(16px) saturate(140%); padding: 14px 0 calc(14px + env(safe-area-inset-bottom, 0px)); box-shadow: 0 -18px 50px rgba(0,0,0,0.6); }
   .tuob-pie::before { content: ''; position: absolute; left: 0; right: 0; top: -1px; height: 1px; background: linear-gradient(90deg, transparent, rgba(147,197,253,0.45), transparent); }
@@ -540,8 +553,7 @@ export const CSS_ONBOARDING = `
     .tuob-marca { position: static; }
   }
   @media (max-width: 1080px) {
-    .tuob-rubro-grid, .tuob-pagina { grid-template-columns: minmax(0, 1fr); }
-    .tuob-previa { position: relative; top: auto; max-height: none; overflow: visible; }
+    .tuob-pagina { grid-template-columns: minmax(0, 1fr); }
     .tuob-pagina-vista { position: static; }
     .tuob-ver-previa { display: inline-flex; }
   }
@@ -578,7 +590,7 @@ export const CSS_ONBOARDING = `
     .tuob-serv { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 44px; gap: 10px 8px; }
     .tuob-serv select.tuob-input { padding-left: 12px; padding-right: 28px; background-position: right 9px center; }
     .tuob-serv > .tuob-campo:first-child { grid-column: 1 / -1; }
-    .tuob-dupla, .tuob-fila2, .tuob-opciones, .tuob-opciones[data-n='3'] { grid-template-columns: minmax(0, 1fr); }
+    .tuob-fila2, .tuob-opciones, .tuob-opciones[data-n='3'] { grid-template-columns: minmax(0, 1fr); }
     .tuob-form { padding: 18px 16px; border-radius: 18px; }
     .tuob-dias { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .tuob-dia { min-width: 0; height: 46px; }
@@ -616,8 +628,49 @@ export const CSS_ONBOARDING = `
     .tuob-ver-previa { height: 44px; }
     .tuob-quitar { margin-top: 28px; }
   }
+  @media (min-width: 721px) {
+    /* Con los nombres de columna arriba, cada fila de servicio lleva el suyo solo para el lector de pantalla. */
+    .tuob-serv-label { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+    .tuob-serv { padding-top: 10px; padding-bottom: 10px; }
+    .tuob-serv .tuob-quitar { margin-top: 1px; }
+  }
+  @media (min-width: 1101px) {
+    /* Los cuatro módulos en una fila. */
+    .tuob-modulos { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  }
+  /* Encabezado, lista y pie alineados entre tarjetas: cada tarjeta ocupa tres
+     filas de la grilla de afuera (subgrid), así la línea de la lista y la del
+     pie caen a la misma altura aunque una bajada o un título ocupe más. En
+     celular las tarjetas van una abajo de la otra y no hace falta. */
+  @media (min-width: 721px) {
+    @supports (grid-template-rows: subgrid) {
+      .tuob-modulo { display: grid; grid-row: span 3; grid-template-rows: subgrid; }
+      .tuob-modulo-cuerpo { grid-row: 1 / -1; display: grid; grid-template-rows: subgrid; row-gap: 18px; }
+      .tuob-modulo-pie { margin-top: 0; }
+    }
+  }
+  /* Pantallas bajas: el celular de "Tu página" se achica para entrar entero junto al formulario. */
+  @media (min-width: 1081px) and (max-height: 940px) {
+    .tuob-tel { zoom: 0.86; }
+  }
+  @media (max-width: 1080px) {
+    /* La seña y cómo se agenda pasan arriba de la lista, lado a lado. */
+    .tuob-serv-grid { grid-template-columns: minmax(0, 1fr); }
+    .tuob-serv-lado { position: static; order: -1; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  }
+  @media (max-width: 900px) {
+    .tuob-columnas { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 720px) {
+    /* En celular la tarjeta de rubro vuelve a ser vertical, de a dos por fila. */
+    .tuob-rubro--fila { flex-direction: column; align-items: flex-start; gap: 0; min-height: 136px; padding: 12px; }
+    .tuob-rubro--fila .tuob-rubro-icono { margin-bottom: 12px; }
+    .tuob-serv-cab { display: none; }
+    .tuob-serv-lado { grid-template-columns: minmax(0, 1fr); }
+  }
   @media (prefers-reduced-motion: reduce) {
-    .tuob-paso, .tuob-previa-cuerpo, .tuob-serv, .tuob-serv[data-saliendo='true'], .tuob-tilde, .tuob-error, .tuob-planeta::before, .tuob-planeta::after, .tuob-planeta svg, .tuob-previa-hueco svg,
+    .tuob-paso, .tuob-serv, .tuob-serv[data-saliendo='true'], .tuob-tilde, .tuob-error, .tuob-planeta::before, .tuob-planeta::after, .tuob-planeta svg,
+    .tuob .rv-switch, .tuob .rv-switch::after { transition: none; }
     .tuob .tuob-gira, .tuob-girando, .tuob-pasos li, .tuob-tel-pantalla, .tuob-ms-rollo, .tuob-procesando, .tuob-codigo-ok, .tuob-modulo-lista, .tuob-sugerido { animation: none !important; }
     .tuob-planeta::before, .tuob-planeta::after { opacity: 0; }
     /* La reserva de la página simple queda quieta en su primera pantalla: la página con el botón. */

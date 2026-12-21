@@ -18,6 +18,7 @@ import {
 } from '@/modules/turnos/datos/negocio'
 import { JORNADA_INICIAL, errorJornada, jornadaTxt, type Jornada } from '@/modules/turnos/horario'
 import { TEXTOS } from './textos'
+import { moduloAbierto } from './modulosAlta'
 
 // ─── Pasos ───────────────────────────────────────────────────────────────────
 
@@ -60,17 +61,10 @@ export function pasosDe(m: Modulo | null, rotulos?: Partial<Record<PasoId, strin
 const PASOS_RESERVAS: readonly PasoId[] = ['tipo-alquiler', 'que-alquilas', 'rubro-gym', 'actividades', 'planes']
 export const esPasoReservas = (id: PasoId) => PASOS_RESERVAS.includes(id)
 
-// Módulos que el alta REAL muestra pero todavía no deja elegir: la tarjeta sale
-// como "Próximamente" y Tienda sigue su flujo de siempre. En las demos
-// (localhost) se recorren los cuatro. Para habilitar uno en producción alcanza
-// con sacarlo de acá: su recorrido ya está armado.
-//
-// Turnos ya crea el negocio de verdad (altaTurnos.ts), pero se abre al público
-// recién cuando esté entero: hasta entonces se prende con
-// NEXT_PUBLIC_ALTA_TURNOS=true (en local o en staging) para probarlo.
-const ALTA_TURNOS = process.env.NEXT_PUBLIC_ALTA_TURNOS === 'true'
-export const MODULOS_PROXIMAMENTE: readonly Modulo[] = ALTA_TURNOS ? ['alquileres', 'gimnasio'] : ['turnos', 'alquileres', 'gimnasio']
-export const moduloHabilitado = (m: Modulo | null, real: boolean): m is Modulo => m !== null && (!real || !MODULOS_PROXIMAMENTE.includes(m))
+// Qué módulos deja elegir el alta REAL: los prende y los apaga el superadmin
+// (Superadmin → Wizard, ver modulosAlta.ts). Uno apagado sale como
+// "Próximamente". En las demos (localhost) se recorren los cuatro.
+export const moduloHabilitado = (m: Modulo | null, real: boolean): m is Modulo => m !== null && (!real || moduloAbierto(m))
 
 // ─── Datos ───────────────────────────────────────────────────────────────────
 

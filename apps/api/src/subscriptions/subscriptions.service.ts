@@ -24,11 +24,23 @@ import { suspendidoPorPlataforma } from '../businesses/suspension';
 import { BranchesService } from '../branches/branches.service';
 import { AuthService } from '../auth/auth.service';
 import { RegisterBusinessDto } from '../onboarding/dto/register-business.dto';
+import type { AltaTurnosDto } from '../onboarding/dto/alta-turnos.dto';
 import { StartPendingCheckoutDto, PendingWizardDto } from './dto/start-pending-checkout.dto';
 import { AuditService } from '../audit/audit.service';
 import { MailService } from '../mail/mail.service';
 import { describeError } from '../common/utils/describe-error.util';
 import { EventEmitter2 } from '@nestjs/event-emitter';
+import { leerModulosAlta, moduloDelRubro } from '../onboarding/modulos-alta';
+import {
+  avanzadoIncluido, CLAVE_AVANZADO_TURNOS, copiarPrecios, esPlanTurnos, grupoDeRubro, leerClaveTurnos, montoDeTurnos, NOMBRE_PLAN_TURNOS,
+  PRECIOS_TURNOS_POR_DEFECTO,
+  type GrupoTurnos, type PlanTurnos, type PreciosTurnos,
+} from './planes-turnos';
+import { CUENTAS_POR_PLAN, noEntraEn, usoDeTurnos, vigenteDeTurnos } from './limites-turnos';
+import { resultadosDelAvanzado, type ResultadosAvanzado } from './resultados-avanzado';
+
+/** Lo que hace falta de la suscripción para saber qué paga un negocio de Turnos. */
+type SubDeTurnos = { businessId: string; turnosPlan?: string | null; turnosAvanzado?: boolean };
 
 // Suscripción del negocio hacia Órbita (no confundir con los pagos de los
 // clientes hacia el negocio, que viven en el módulo mercadopago/).
@@ -256,6 +268,8 @@ export class SubscriptionsService implements OnModuleInit {
   // (ver cargarPrecios). Arrancan en los valores por defecto.
   private planes: Record<PlanKey, CicloConfig> = PLANES_POR_DEFECTO;
   private preciosAnteriores: { plan: PlanKey; amount: number }[] = [];
+  // Los de Turnos (planes-turnos.ts): misma tabla, claves `turnos.<grupo>.<plan>`.
+  private turnos: PreciosTurnos = copiarPrecios(PRECIOS_TURNOS_POR_DEFECTO);
   private preciosLeidosEn = 0;
   private _preapproval: PreApproval | undefined;
   private _preapprovalPlan: PreApprovalPlan | undefined;
@@ -304,7 +318,17 @@ export class SubscriptionsService implements OnModuleInit {
     const filas = await tabla.findMany({ orderBy: { createdAt: 'asc' }, select: { plan: true, amount: true } });
     const planes = { ...PLANES_POR_DEFECTO };
     const anteriores: { plan: PlanKey; amount: number }[] = [];
+    const turnos = copiarPrecios(PRECIOS_TURNOS_POR_DEFECTO);
     for (const f of filas) {
+      if (f.plan === CLAVE_AVANZADO_TURNOS) {
+        turnos.avanzado = Number(f.amount);
+        continue;
+      }
+      const deTurnos = leerClaveTurnos(f.plan);
+      if (deTurnos) {
+        turnos[deTurnos.grupo][deTurnos.plan] = Number(f.amount);
+        continue;
+      }
       if (!esPlanKey(f.plan)) continue;
       const amount = Number(f.amount);
       // En orden cronológico: la última fila de cada plan es la vigente.
@@ -316,6 +340,7 @@ export class SubscriptionsService implements OnModuleInit {
     anteriores.reverse();
     for (const k of PLAN_KEYS) anteriores.push({ plan: k, amount: PLANES_POR_DEFECTO[k].amount });
     this.planes = planes;
+    this.turnos = turnos;
     this.preciosAnteriores = anteriores;
     this.preciosLeidosEn = Date.now();
   }
@@ -327,6 +352,98 @@ export class SubscriptionsService implements OnModuleInit {
     const out = {} as Record<PlanKey, { amount: number; months: number }>;
     for (const k of PLAN_KEYS) out[k] = { amount: this.planes[k].amount, months: this.planes[k].frequency };
     return out;
+  }
+
+  // Los nueve precios de Turnos (grupo de rubros × plan) y lo que suma el
+  // Avanzado, por mes. Para el alta, la landing y el superadmin.
+  async preciosTurnos(): Promise<PreciosTurnos> {
+    await this.cargarPrecios();
+    return copiarPrecios(this.turnos);
+  }
+
+  // ── Cobro de un negocio de Turnos ─────────────────────────────────────────
+  //
+  // Un negocio de Turnos paga por mes el precio de su plan (Independiente, Equipo o Centro) en el grupo de su rubro,
+  // más el Avanzado de Turnos si lo contrató (en Centro viene incluido) (planes-turnos.ts). Para el resto del ciclo de vida es una suscripción mensual como cualquier otra: `plan` queda en
+  // 'mensual' (lo que define el ciclo de cobro y renovación) y el monto sale de acá. Sin el Avanzado de la tienda,
+  // y por ahora sin códigos ni campañas. Un negocio de Turnos creado antes de que existieran los planes
+  // (turnosPlan vacío) paga Independiente.
+
+  /** El plan de Turnos de un negocio, si sumó el Avanzado, su grupo y cuánto sale hoy; null si el negocio no es de Turnos. */
+  private async turnosDe(sub: SubDeTurnos): Promise<{
+    plan: PlanTurnos; avanzado: boolean; grupo: GrupoTurnos; amount: number; precios: Record<PlanTurnos, number>; precioAvanzado: number;
+  } | null> {
+    const business = await this.prisma.business.findUnique({ where: { id: sub.businessId }, select: { industry: true, subrubros: true } });
+    if (!esPlanTurnos(sub.turnosPlan) && business?.industry !== 'turnos') return null;
+    await this.cargarPrecios();
+    const plan: PlanTurnos = esPlanTurnos(sub.turnosPlan) ? sub.turnosPlan : 'independiente';
+    const grupo = grupoDeRubro(business?.subrubros?.[0]);
+    const avanzado = sub.turnosAvanzado === true;
+    const precioAvanzado = this.turnos.avanzado;
+    return { plan, avanzado, grupo, amount: montoDeTurnos(this.turnos[grupo], precioAvanzado, plan, avanzado), precios: { ...this.turnos[grupo] }, precioAvanzado };
+  }
+
+  private async turnosDelPanel(sub: SubDeTurnos) {
+    const turnos = await this.turnosDe(sub);
+    if (!turnos) return null;
+    const [vigente, uso] = await Promise.all([vigenteDeTurnos(this.prisma, sub.businessId), usoDeTurnos(this.prisma, sub.businessId)]);
+    return { ...turnos, vigente: vigente?.plan ?? null, avanzadoVigente: vigente?.avanzado ?? false, uso: { agendas: uso.agendas, cuentas: uso.cuentas }, cuentasPorPlan: CUENTAS_POR_PLAN };
+  }
+
+  /** Lo que el Avanzado hizo por el negocio en el período que cursa (ver resultados-avanzado.ts). null si no es de Turnos. */
+  async resultadosDelAvanzado(businessId: string): Promise<ResultadosAvanzado | null> {
+    const sub = await this.prisma.subscription.findUnique({ where: { businessId } });
+    if (!sub || !(await this.turnosDe(sub))) return null;
+    return resultadosDelAvanzado(this.prisma, businessId, sub.currentPeriodStart);
+  }
+
+  /**
+   * Cambiar de plan un negocio de Turnos, o sumar y sacar el Avanzado (`avanzado`; sin él queda como estaba). Sin débito autorizado (la prueba, o un plan vencido) solo se anota: es el que
+   * se activa al pagar. Con el débito ya autorizado, se le cambia el monto a la suscripción de Mercado Pago (MP deja
+   * cambiar el monto, no la frecuencia, y acá la frecuencia no cambia): el plan nuevo rige ya y se cobra desde el
+   * próximo débito.
+   */
+  async cambiarPlanDeTurnos(businessId: string, nuevo: PlanTurnos, actorId?: string, avanzado?: boolean) {
+    const sub = await this.prisma.subscription.findUnique({ where: { businessId } });
+    if (!sub) throw new NotFoundException('Este negocio no tiene una suscripción');
+    const turnos = await this.turnosDe(sub);
+    if (!turnos) throw new BadRequestException('Este negocio no es de Turnos.');
+    const conAvanzado = avanzado ?? turnos.avanzado;
+    const monto = montoDeTurnos(turnos.precios, turnos.precioAvanzado, nuevo, conAvanzado);
+    const debitoAutorizado = sub.origin === 'PAID' && sub.planActive && !!sub.mpPreapprovalId && sub.status !== 'CANCELLED';
+    // Pagando, el plan rige ya: no se baja a uno donde no entra lo que tiene. En la prueba (que es Centro) se puede
+    // elegir igual; el aviso queda en Suscripción y se pide resolverlo al pagar (activatePlan).
+    const noEntra = noEntraEn(nuevo, await usoDeTurnos(this.prisma, businessId));
+    if (debitoAutorizado && noEntra) throw new BadRequestException(noEntra);
+    // En Centro el Avanzado ya viene: prenderlo o apagarlo ahí no cambia lo que paga. Si no cambió nada, el monto que ya
+    // se debita queda como está (aunque los precios de lista se hayan movido).
+    const loTiene = (p: PlanTurnos, a: boolean) => a || avanzadoIncluido(p);
+    const cambiaElCobro = debitoAutorizado && (nuevo !== turnos.plan || loTiene(nuevo, conAvanzado) !== loTiene(turnos.plan, turnos.avanzado));
+    if (cambiaElCobro) {
+      try {
+        await this.preapproval.update({
+          id: sub.mpPreapprovalId!,
+          body: { auto_recurring: { transaction_amount: monto, currency_id: this.currency } },
+        });
+      } catch (err) {
+        this.logger.warn(`No se pudo cambiar el monto de la preapproval ${sub.mpPreapprovalId} de ${businessId}: ${this.mpErrorMessage(err)}`);
+        throw new BadRequestException('Mercado Pago no nos dejó cambiar el monto de tu débito. Probá de nuevo en un rato.');
+      }
+    }
+    await this.prisma.subscription.update({
+      where: { id: sub.id },
+      data: { turnosPlan: nuevo, turnosAvanzado: conAvanzado, ...(cambiaElCobro ? { amount: new Prisma.Decimal(monto) } : {}) },
+    });
+    // Un link de pago pedido con el plan anterior ya no sirve: cobraría el monto viejo.
+    if (!debitoAutorizado) await this.reemplazarLinksAnteriores(businessId, '');
+    await this.audit?.registrar({
+      businessId, memberId: actorId, entityType: 'subscription', entityId: sub.id, action: 'UPDATE',
+      changes: [
+        ...(nuevo !== sub.turnosPlan ? [{ field: 'turnosPlan', before: sub.turnosPlan, after: nuevo }] : []),
+        ...(conAvanzado !== turnos.avanzado ? [{ field: 'turnosAvanzado', before: turnos.avanzado, after: conAvanzado }] : []),
+      ],
+    });
+    return { plan: nuevo, avanzado: conAvanzado, amount: debitoAutorizado && !cambiaElCobro ? Number(sub.amount) : monto, desdeElProximoCobro: debitoAutorizado, aviso: noEntra };
   }
 
   // Valores por defecto de cada plan (los del código), para que el superadmin
@@ -550,6 +667,16 @@ export class SubscriptionsService implements OnModuleInit {
   // temprano si el email ya está en uso, para no generar un link que después
   // no se puede usar.
   async startCheckoutPending(dto: StartPendingCheckoutDto) {
+    // Un módulo apagado en Superadmin → Wizard no se puede crear, aunque se llame a la API a mano.
+    const modulo = moduloDelRubro(dto.wizard?.rubro);
+    if (!(await leerModulosAlta(this.prisma))[modulo]) {
+      throw new BadRequestException('Por ahora no se pueden crear negocios de este tipo desde el alta.');
+    }
+    // Un negocio de Turnos arranca con los días gratis y paga su plan de Turnos al terminar (activatePlan): el primer
+    // mes pagado del alta es el de la tienda, con sus precios.
+    if (dto.wizard?.rubro === 'turnos' && !dto.prueba) {
+      throw new BadRequestException('Los negocios de Turnos empiezan con los días gratis.');
+    }
     const { available, cuentaExistente } = (await this.onboardingService.checkEmail(dto.account.email)) as { available: boolean; cuentaExistente?: boolean };
     // Con un email que ya tiene cuenta, el espacio se le suma: hace falta la contraseña de siempre, no una nueva.
     const cuenta = !available && cuentaExistente
@@ -775,6 +902,7 @@ export class SubscriptionsService implements OnModuleInit {
   // editar la campaña desde el superadmin cambia lo que se ve sin desplegar.
   async ofertaPublica() {
     const plans = await this.preciosVigentes();
+    const turnos = copiarPrecios(this.turnos);
     const { base, avanzado } = this.preciosDeLista();
     const vigente = await this.campaniaPublicaVigente();
     // Solo se anuncia si rebaja los DOS planes: la landing tacha los dos precios.
@@ -784,6 +912,8 @@ export class SubscriptionsService implements OnModuleInit {
       list: { base, avanzado },
       // Los seis planes (período × Base/Avanzado) con su monto vigente.
       plans,
+      // Los de Turnos: por mes, según el grupo del rubro y el plan, y lo que suma el Avanzado. Sin campaña ni código todavía.
+      turnos,
       campaign: c
         ? {
             name: c.name,
@@ -1154,6 +1284,7 @@ export class SubscriptionsService implements OnModuleInit {
           status: 'ACTIVE',
           plan: 'mensualAvanzado',
           nextPlan: plan,
+          turnosPlan: wizard.rubro === 'turnos' ? wizard.turnos?.plan ?? null : null,
           planActive: true,
           amount: new Prisma.Decimal(0),
           currency,
@@ -1181,6 +1312,7 @@ export class SubscriptionsService implements OnModuleInit {
         origin: esGratis ? 'COMP' : 'PAID',
         status: 'ACTIVE',
         plan,
+        turnosPlan: wizard.rubro === 'turnos' ? wizard.turnos?.plan ?? null : null,
         planActive: esGratis,
         amount: montoSuscripcion,
         currency,
@@ -1274,8 +1406,12 @@ export class SubscriptionsService implements OnModuleInit {
    *   - Vence como toda cortesía: avisos por mail, gracia y pausa (processLifecycleNotices / reconcileOverdueSubscriptions).
    *
    * No pasa por confirmAndCreate a propósito: ese es el camino del cobro (PendingSignup, pago aprobado, códigos,
-   * campañas, logo, sucursal, Turnos) y acá no aplica nada de eso. Lo que sí comparten es lo de fondo: registerBusiness,
-   * updateDraft, updateConfig, syncAddonAvanzado y publish.
+   * campañas, logo) y acá no aplica nada de eso. Lo que sí comparten es lo de fondo: registerBusiness, updateDraft,
+   * updateConfig, la dirección de la sucursal, sembrarTurnos, syncAddonAvanzado y publish.
+   *
+   * Con `turnos` el negocio es de Turnos (industry "turnos", el rubro en subrubros) y nace con su agenda armada, igual que
+   * desde el alta web: el horario, la seña, la primera agenda y los servicios (sembrarTurnos). Sin carrito ni modo de
+   * venta. La prueba es la misma cortesía; mientras dura rige Centro (limites-turnos.ts) y el plan se elige al activar.
    */
   async crearNegocioDePrueba(d: {
     ownerName: string;
@@ -1283,10 +1419,12 @@ export class SubscriptionsService implements OnModuleInit {
     businessName: string;
     subdominio: string;
     subrubros: string[];
-    modo: 'FULL' | 'SHOWCASE';
+    /** Solo tiendas. */
+    modo?: 'FULL' | 'SHOWCASE';
     /** El número del dueño (dígitos, con código de país): queda como WhatsApp de contacto de la tienda. */
     whatsapp: string;
     dias: number;
+    turnos?: { alta: AltaTurnosDto; operatesPhysical: boolean; operatesOnline: boolean; direccion?: string | null };
     /** Turismo / Traslados (MVP): el negocio nace con ese rubro (su panel, sus plantillas y su Orbi) en vez de como tienda. */
     rubro?: 'turismo';
   }): Promise<{ businessId: string; memberId: string; subdomain: string; vence: Date }> {
@@ -1295,20 +1433,19 @@ export class SubscriptionsService implements OnModuleInit {
     // (AuthService.crearAccesoPorWhatsapp). Así nunca se escribe una contraseña en el chat.
     const passwordHash = await argon2.hash(randomBytes(32).toString('base64url'), { type: argon2.argon2id });
     const cuenta: RegisterBusinessDto = { ownerName: d.ownerName, email: d.email, businessName: d.businessName, password: '' };
-    const { business, member } = await this.onboardingService.registerBusiness(cuenta, passwordHash);
+    const { business, member, branch } = await this.onboardingService.registerBusiness(cuenta, passwordHash);
+    const t = d.turnos;
 
     // Lo mismo que hace el alta web (confirmAndCreate). Si el subdominio elegido se lo llevó otro en estos segundos,
     // queda el que generó registerBusiness: la tienda igual se crea y el link que se le manda es el real.
     let subdomain = business.subdomain;
     try {
-      const actualizado = await this.onboardingService.updateDraft(business.id, {
-        industry: d.rubro ?? 'tienda',
-        subrubros: d.subrubros,
-        subdomain: d.subdominio,
-        mode: d.modo,
-        operatesPhysical: false,
-        operatesOnline: true,
-      });
+      const actualizado = await this.onboardingService.updateDraft(
+        business.id,
+        t
+          ? { industry: 'turnos', subrubros: [t.alta.rubro], subdomain: d.subdominio, operatesPhysical: t.operatesPhysical, operatesOnline: t.operatesOnline }
+          : { industry: d.rubro ?? 'tienda', subrubros: d.subrubros, subdomain: d.subdominio, mode: d.modo, operatesPhysical: false, operatesOnline: true },
+      );
       subdomain = (actualizado as { subdomain?: string }).subdomain ?? subdomain;
     } catch (err) {
       this.logger.warn(`crearNegocioDePrueba — updateDraft falló para ${business.id}: ${describeError(err)}`);
@@ -1319,9 +1456,22 @@ export class SubscriptionsService implements OnModuleInit {
         whatsapp: d.whatsapp,
         // Con carrito, el cliente puede comprar desde el primer día: el pago queda "a coordinar" hasta que el dueño
         // conecte Mercado Pago o cargue sus medios de pago en el panel (decisión D3).
-        ...(d.modo === 'FULL' ? { acceptsCoordinateLater: true } : {}),
+        ...(!t && d.modo === 'FULL' ? { acceptsCoordinateLater: true } : {}),
       })
       .catch((err) => this.logger.warn(`crearNegocioDePrueba — updateConfig falló para ${business.id}: ${describeError(err)}`));
+    if (t) {
+      // Como en confirmAndCreate: la dirección va en la sucursal y solo si atiende en un local (la de quien va a
+      // domicilio puede ser su casa, y la página no la muestra). Si algo de esto falla, el negocio igual existe: el panel
+      // de Turnos lo dice y el dueño lo arma desde Configuración.
+      if (t.operatesPhysical && t.direccion && branch?.id) {
+        await this.branchesService
+          .update(business.id, branch.id, { address: t.direccion })
+          .catch((err) => this.logger.warn(`crearNegocioDePrueba — la dirección falló para ${business.id}: ${describeError(err)}`));
+      }
+      await this.onboardingService
+        .sembrarTurnos(business.id, member.id, t.alta)
+        .catch((err) => this.logger.error(`crearNegocioDePrueba — sembrarTurnos falló para ${business.id}: ${describeError(err)}`));
+    }
 
     const ahora = new Date();
     const vence = new Date(ahora.getTime() + d.dias * 86_400_000);
@@ -1454,10 +1604,10 @@ export class SubscriptionsService implements OnModuleInit {
    * su link de activación, que no pide sesión; cualquier otra suscripción, desde el panel. `hasta` es el último día
    * online si no paga (con la gracia).
    */
-  async comoPagar(businessId: string): Promise<{ nombre: string; esPrueba: boolean; alDia: boolean; pausada: boolean; vence: Date; hasta: Date; link: string } | null> {
+  async comoPagar(businessId: string): Promise<{ nombre: string; esPrueba: boolean; alDia: boolean; pausada: boolean; vence: Date; hasta: Date; link: string; turnos: boolean } | null> {
     const [sub, business] = await Promise.all([
       this.prisma.subscription.findUnique({ where: { businessId } }),
-      this.prisma.business.findUnique({ where: { id: businessId }, select: { name: true, subdomain: true } }),
+      this.prisma.business.findUnique({ where: { id: businessId }, select: { name: true, subdomain: true, industry: true } }),
     ]);
     if (!sub || !business) return null;
     // Igual que en pruebaDelToken: una prueba que ya pagó sigue marcada `esPrueba`, pero su link de activación no sirve más.
@@ -1476,6 +1626,8 @@ export class SubscriptionsService implements OnModuleInit {
       hasta: new Date(sub.currentPeriodEnd.getTime() + sub.gracePeriodDays * 86_400_000),
       // El link sin sesión para todas: el del panel pide entrar, y es justo lo que a algunos no les sale.
       link: this.linkDeActivacion(businessId),
+      // Un negocio de Turnos elige entre Independiente, Equipo y Centro (no Base o Avanzado): cambia lo que se le dice.
+      turnos: business.industry === 'turnos',
     };
   }
 
@@ -1496,9 +1648,10 @@ export class SubscriptionsService implements OnModuleInit {
   /** Lo que muestra la página /activar/{token}: la tienda, hasta cuándo es gratis y cuánto sale cada plan. */
   async activacionDePrueba(token: string) {
     const { businessId, sub, pagado, desde, puedeActivar } = await this.pruebaDelToken(token);
-    const [business, oferta] = await Promise.all([
+    const [business, oferta, turnos] = await Promise.all([
       this.prisma.business.findUnique({ where: { id: businessId }, select: { name: true, subdomain: true } }),
       this.ofertaPublica(),
+      this.turnosDe(sub),
     ]);
     return {
       negocio: business?.name ?? '',
@@ -1512,6 +1665,14 @@ export class SubscriptionsService implements OnModuleInit {
       planElegido: (sub.nextPlan ?? sub.plan) === 'mensualAvanzado' ? ('avanzado' as const) : ('base' as const),
       precios: oferta.list,
       campania: oferta.campaign ? { base: oferta.campaign.priceBase, avanzado: oferta.campaign.priceAdvanced, meses: oferta.campaign.months } : null,
+      // Un negocio de Turnos elige entre sus tres planes (y no ve los de la tienda) y si se queda con el Avanzado, con lo
+      // que le hizo en la prueba.
+      turnos: turnos
+        ? {
+            plan: turnos.plan, avanzado: turnos.avanzado, grupo: turnos.grupo, precios: turnos.precios, precioAvanzado: turnos.precioAvanzado,
+            resultados: await resultadosDelAvanzado(this.prisma, businessId, sub.currentPeriodStart),
+          }
+        : null,
     };
   }
 
@@ -1519,11 +1680,23 @@ export class SubscriptionsService implements OnModuleInit {
    * Elegir el plan desde /activar/{token} y, si ya se puede pagar, el link de Mercado Pago. Antes de la ventana de pago
    * solo guarda la elección (initPoint null): el link de MP se pide recién cuando se puede autorizar.
    */
-  async activarPrueba(token: string, plan: 'base' | 'avanzado'): Promise<{ initPoint: string | null; plan: string }> {
-    const { businessId, pagado, puedeActivar } = await this.pruebaDelToken(token);
+  async activarPrueba(
+    token: string,
+    plan: 'base' | 'avanzado' | PlanTurnos,
+    conAvanzado?: boolean,
+  ): Promise<{ initPoint: string | null; plan: string }> {
+    const { businessId, sub, pagado, puedeActivar } = await this.pruebaDelToken(token);
     if (pagado) throw new BadRequestException('Tu plan ya está activo.');
-    const elegido: PlanKey = plan === 'avanzado' ? 'mensualAvanzado' : 'mensual';
-    await this.changePlan(businessId, elegido);
+    const esDeTurnos = !!(await this.turnosDe(sub));
+    if (esDeTurnos !== esPlanTurnos(plan)) throw new BadRequestException('Ese plan no es de este tipo de negocio.');
+    let elegido: string;
+    if (esPlanTurnos(plan)) {
+      await this.cambiarPlanDeTurnos(businessId, plan, undefined, conAvanzado);
+      elegido = plan;
+    } else {
+      elegido = plan === 'avanzado' ? 'mensualAvanzado' : 'mensual';
+      await this.changePlan(businessId, elegido as PlanKey);
+    }
     if (!puedeActivar) return { initPoint: null, plan: elegido };
     // activatePlan no usa el miembro (queda en audit_logs como cambio sin actor, igual que el cron).
     return this.activatePlan(businessId, '');
@@ -1638,7 +1811,15 @@ export class SubscriptionsService implements OnModuleInit {
       );
     }
 
-    const plan = sub.nextPlan ?? sub.plan;
+    // Un negocio de Turnos paga el mensual al precio de su plan de Turnos (ver turnosDe): sin códigos ni campañas.
+    const turnos = await this.turnosDe(sub);
+    if (turnos && discountCode?.trim()) {
+      throw new BadRequestException('Los códigos de descuento todavía no valen para los planes de Turnos.');
+    }
+    // Lo que tiene (armado durante la prueba, que es Centro) tiene que entrar en el plan que va a pagar.
+    const noEntra = turnos ? noEntraEn(turnos.plan, await usoDeTurnos(this.prisma, businessId)) : null;
+    if (noEntra) throw new BadRequestException(noEntra);
+    const plan = turnos ? 'mensual' : (sub.nextPlan ?? sub.plan);
     if (!esPlanKey(plan)) {
       // Caso esperado para una comp recién vencida: todavía tiene el
       // 'standard' de grantComp, nunca eligió un plan real. Mensaje
@@ -1648,7 +1829,7 @@ export class SubscriptionsService implements OnModuleInit {
       }
       throw new BadRequestException(`Plan desconocido: ${plan}`);
     }
-    const { amount } = this.cicloDelPlan(plan);
+    const amount = turnos ? turnos.amount : this.cicloDelPlan(plan).amount;
     const frontendUrl = this.config.get<string>('FRONTEND_URL') ?? 'http://localhost:3001';
 
     // Código de descuento: vale SOLO para el cobro actual.
@@ -1656,8 +1837,9 @@ export class SubscriptionsService implements OnModuleInit {
     // que le queden al negocio en vez de uno solo. No se combina con un código
     // (ya está pagando menos que la lista).
     // Una prueba gratis (esPrueba) que todavía no entró a una campaña toma la vigente acá, al pagar (D1).
-    const congelado: { amount: number; charges: number; campaignId?: string } | undefined =
-      (await this.congelamientoPendiente(sub, plan)) ?? (await this.congelamientoDePrueba(sub, plan));
+    const congelado: { amount: number; charges: number; campaignId?: string } | undefined = turnos
+      ? undefined
+      : ((await this.congelamientoPendiente(sub, plan)) ?? (await this.congelamientoDePrueba(sub, plan)));
     if (congelado && discountCode?.trim()) {
       throw new BadRequestException('Ya tenés el precio congelado en tu plan: no se combina con un código de descuento.');
     }
@@ -1682,8 +1864,10 @@ export class SubscriptionsService implements OnModuleInit {
         body: {
           items: [
             {
-              id: `plan-${plan}`,
-              title: this.tituloCheckoutPlan(plan),
+              id: turnos ? `turnos-${turnos.plan}` : `plan-${plan}`,
+              title: turnos
+                ? `Órbita Turnos — plan ${NOMBRE_PLAN_TURNOS[turnos.plan]}${turnos.avanzado && !avanzadoIncluido(turnos.plan) ? ' + Avanzado' : ''}`
+                : this.tituloCheckoutPlan(plan),
               quantity: 1,
               unit_price: montoACobrar,
               currency_id: this.currency,
@@ -1871,7 +2055,14 @@ export class SubscriptionsService implements OnModuleInit {
       descuento && esPlanKey(descuento.plan) && this.coincideConDescuento(mp.auto_recurring, descuento.plan, Number(descuento.amountFinal))
         ? descuento.plan
         : undefined;
-    const plan = planConDescuento ?? this.planDePreapproval(mp.auto_recurring);
+    // Un link sin descuento se reconoce por su fila: mismo plan, misma frecuencia y EXACTAMENTE el monto que se mandó a
+    // cobrar. Es lo que reconoce el plan de un negocio de Turnos, cuyo monto no es ningún precio de Tienda (y si
+    // coincidiera con uno, el plan que vale es el del link). Para una tienda da lo mismo que planDePreapproval.
+    const planDelLink =
+      checkout && !checkout.discounted && esPlanKey(checkout.plan) && this.coincideConDescuento(mp.auto_recurring, checkout.plan, Number(checkout.amountFinal))
+        ? checkout.plan
+        : undefined;
+    const plan = planConDescuento ?? planDelLink ?? this.planDePreapproval(mp.auto_recurring);
     if (!plan) {
       this.logger.error(`Preapproval ${mpPreapprovalId} de ${businessId} no coincide con ningún plan (${JSON.stringify(mp.auto_recurring ?? null)}) — no se activa`);
       return { activated: false, status: 'plan_no_coincide' };
@@ -3661,6 +3852,9 @@ export class SubscriptionsService implements OnModuleInit {
       // Precio congelado de una campaña: cuánto paga por mes y cuántos cobros
       // a ese precio le quedan. null si no tiene (o ya los usó todos).
       frozen,
+      // Solo en un negocio de Turnos: su plan, su grupo de rubros, lo que sale cada plan por mes (ver turnosDe), el plan
+      // que rige hoy (la prueba es Centro) y lo que usa contra lo que incluye cada plan (limites-turnos.ts).
+      turnos: await this.turnosDelPanel(sub),
     };
   }
 

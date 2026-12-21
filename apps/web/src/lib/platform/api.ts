@@ -5,6 +5,7 @@
 
 import { authedFetch } from '@/lib/auth/authClient'
 import type { InstagramArchivoSubido, InstagramEstadisticas, InstagramItemPublicacion, InstagramPublicacion, InstagramPublicacionComentada, InstagramRendimiento } from '@/lib/api'
+import type { PreciosTurnos } from '@/modules/turnos/datos/planes'
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000/api/v1'
 
@@ -580,8 +581,14 @@ export interface PriceCampaignList {
   plans: Record<PlanPriceKey, { amount: number; months: number }>
   planDefaults: Record<PlanPriceKey, number>
   plansUpdatedAt: string | null
+  // Turnos: grupo de rubros × plan, por mes (modules/turnos/datos/planes.ts).
+  turnos: PreciosTurnos
+  turnosDefaults: PreciosTurnos
+  turnosUpdatedAt: string | null
   campaigns: PriceCampaignRow[]
 }
+/** Un módulo en el alta: si se puede crear y si su alta ya crea el negocio de verdad (listo). */
+export interface AltaModuloFila { modulo: 'tienda' | 'turnos' | 'alquileres' | 'gimnasio'; activo: boolean; listo: boolean; deFabrica: boolean; updatedAt: string | null }
 export type PlanPriceKey = 'mensual' | 'semestral' | 'anual' | 'mensualAvanzado' | 'semestralAvanzado' | 'anualAvanzado'
 export type PlanPricesInput = Record<PlanPriceKey, number>
 export interface PriceCampaignInput {
@@ -710,6 +717,10 @@ export interface BusinessDetail {
   subscription: {
     status: string
     plan: string
+    /** Solo Turnos: el plan que eligió en el alta. */
+    turnosPlan: string | null
+    /** Solo Turnos: si sumó el Avanzado (en Centro viene incluido). */
+    turnosAvanzado?: boolean
     origin: string
     amount: number
     currency: string
@@ -1593,6 +1604,9 @@ export const platformApi = {
 
   priceCampaigns: () => getJSON<PriceCampaignList>('/platform/price-campaigns'),
   updatePlanPrices: (input: PlanPricesInput) => sendJSON<PriceCampaignList>('/platform/plan-prices', 'PUT', input),
+  altaModulos: () => getJSON<AltaModuloFila[]>('/platform/alta-modulos'),
+  setAltaModulo: (modulo: string, activo: boolean) => sendJSON<AltaModuloFila[]>(`/platform/alta-modulos/${modulo}`, 'PUT', { activo }),
+  updateTurnosPlanPrices: (input: PreciosTurnos) => sendJSON<PriceCampaignList>('/platform/turnos-plan-prices', 'PUT', input),
   // El código solo va al crear: es lo que distingue una pública de una privada
   // y no se edita.
   createPriceCampaign: (input: PriceCampaignInput & { code: string | null }) => sendJSON<PriceCampaignList>('/platform/price-campaigns', 'POST', input),

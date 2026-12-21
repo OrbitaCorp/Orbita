@@ -12,7 +12,7 @@ import { LeadsService } from '../leads/leads.service';
 import {
   NAVIDAD, NOMBRE_RECORDATORIO, PIE, SEGUNDOS, VARIANTES, esTiempoDeNavidad, VARIANTES_ANTERIORES, ejemploDe, elegirVariante, esBaja, esRespuestaAutomatica, mensajeDeVariante, plantillaDeVariante, type Variante,
 } from './mensajes';
-import { DIAS_PARA_EL_SEGUNDO, ESPERA_DEL_LOTE_MS, INICIO, INICIO_AT, LOTE, esFechaSinEnvios, puntajeDelLead, tipoDeTienda, tocaSegundo } from './algoritmo';
+import { DIAS_PARA_EL_SEGUNDO, ESPERA_DEL_LOTE_MS, INICIO, INICIO_AT, LOTE, esFechaSinEnvios, presupuestoDe, puntajeDelLead, tipoDeTienda, tocaSegundo } from './algoritmo';
 
 // Captación de tiendas por WhatsApp (docs/marketing/CAPTACION-WHATSAPP.md). Desde el número de la empresa, a las tiendas
 // de la lista de leads que DIERON PERMISO, las de mejor puntaje primero: N por tanda, un solo segundo mensaje a los 5 días, y
@@ -196,6 +196,18 @@ export class CaptacionService {
       return { enviados: 0, motivo: 'pausada' };
     }
 
+    // El plan de gastos por mes: al llegar al tope (o sin uno cargado para hoy) se frena y avisa.
+    const presupuesto = presupuestoDe(fecha);
+    if (!presupuesto) {
+      await this.frenar(businessId, cfg, `No hay presupuesto cargado para ${fecha}. Febrero: $43.000 (480 mensajes) si en enero se crearon al menos 4 tiendas; si no, $25.000 o menos. Hay que pedir que se cargue antes de volver a prenderla.`);
+      return { enviados: 0, motivo: 'sin-presupuesto' };
+    }
+    const usados = await this.usadosDelPresupuesto(presupuesto);
+    if (usados >= presupuesto.mensajes) {
+      await this.frenar(businessId, cfg, `Se llegó al tope de ${presupuesto.nombre}: ${usados} mensajes del ${presupuesto.desde} al ${presupuesto.hasta}. Para seguir hay que cargar el presupuesto siguiente.`);
+      return { enviados: 0, motivo: 'presupuesto-agotado' };
+    }
+
     const lote = await this.lote(cfg);
     if (lote.enviados >= LOTE) {
       if (lote.ultimo && ahora.getTime() - lote.ultimo.getTime() < ESPERA_DEL_LOTE_MS) return { enviados: 0, motivo: 'lote-esperando-respuestas' };
@@ -233,6 +245,16 @@ export class CaptacionService {
       else if (estado && EN_REVISION.includes(estado)) enRevision = true;
     }
     return { aprobadas, enRevision };
+  }
+
+  /** Primeros y segundos mensajes que salieron dentro del período. */
+  private async usadosDelPresupuesto(p: { desde: string; hasta: string }): Promise<number> {
+    const rango = { gte: new Date(`${p.desde}T00:00:00.000-03:00`), lte: new Date(`${p.hasta}T23:59:59.999-03:00`) };
+    const [primeros, segundos] = await Promise.all([
+      this.prisma.marketingLead.count({ where: { envioAt: rango } }),
+      this.prisma.marketingLead.count({ where: { recordatorioAt: rango } }),
+    ]);
+    return primeros + segundos;
   }
 
   // ── El lote ───────────────────────────────────────────────────────────────

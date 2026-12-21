@@ -40,8 +40,83 @@ export function plantillaRecordatorio(modulo: ReservaModulo, subdominio: string)
   };
 }
 
+// ─── "Te toca volver" (Avanzado de Turnos) ───────────────────────────────────
+// Pasado el tiempo que el negocio dijo para un servicio (pestañas, uñas, un
+// corte), al cliente le llega esto. Fuera de las 24 h hace falta plantilla, y es
+// de MARKETING para Meta (invita a volver a comprar): la cobra más cara que una
+// de UTILITY, y la persona puede silenciar al negocio. El botón lleva a la
+// página de reservas; si contesta, el chat le llega al negocio (o a Orbi, que
+// en plan Centro le da el turno ahí mismo).
+
+/** El nombre de la plantilla de "te toca volver", en Meta. */
+export const NOMBRE_VOLVER = 'orbita_volver_turno';
+
+const CUERPO_VOLVER =
+  'Hola {{1}}, ya pasaron {{2}} desde tu último {{3}} en {{4}}. ¿Reservamos el próximo? Elegí el día desde el botón o respondé este mensaje.';
+
+/** Lo que se manda a Meta para crear la plantilla de "te toca volver" en la cuenta de un negocio. */
+export function plantillaVolver(subdominio: string) {
+  return {
+    name: NOMBRE_VOLVER,
+    language: IDIOMA,
+    category: 'MARKETING',
+    components: [
+      { type: 'BODY', text: CUERPO_VOLVER, example: { body_text: [['Ana', '3 semanas', 'service de extensiones', 'Estudio Pestañas']] } },
+      { type: 'BUTTONS', buttons: [{ type: 'URL', text: 'Reservar mi turno', url: `https://${subdominio}.orbita.site/reserva` }] },
+    ],
+  };
+}
+
+/** Los componentes del mensaje de "te toca volver" (el botón no lleva variable). */
+export function componentesVolver(v: { nombre: string; tiempo: string; servicio: string; negocio: string }) {
+  return [{ type: 'body', parameters: [v.nombre, v.tiempo, v.servicio, v.negocio].map((text) => ({ type: 'text', text: limpiarParametro(text) })) }];
+}
+
 /** Un valor para una variable: sin saltos de línea ni tabulaciones, sin espacios de más y no vacío. */
 export const limpiarParametro = (s: string, porDefecto = '-') => s.replace(/[\n\r\t]+/g, ' ').replace(/ {2,}/g, ' ').trim().slice(0, 300) || porDefecto;
+
+// ─── Recordatorio con botones (Turnos) ───────────────────────────────────────
+// La misma idea, con tres respuestas rápidas en lugar del link: "Confirmo", "Cambiar horario" y "Cancelar turno". Cada
+// botón lleva el id de la reserva (se pone al mandarla), así el toque llega al webhook como una opción "t:…" y la contesta
+// la reserva con botones (orbi/atencion/turnos-botones.ts), sin IA y aunque el negocio no tenga a Orbi. Sin link: con
+// cuatro botones WhatsApp esconde dos detrás de "Ver todas las opciones". Es otra plantilla (otro nombre), así los negocios
+// que ya tenían la de antes la siguen usando hasta que Meta apruebe esta (que se pide sola: whatsapp-recordatorios).
+
+/** Los módulos con recordatorio con botones: los que tienen reserva con botones por WhatsApp. */
+export const tieneRecordatorioConBotones = (modulo: ReservaModulo) => modulo === 'TURNOS';
+
+export const nombreRecordatorioConBotones = (modulo: ReservaModulo) => `${nombreRecordatorio(modulo)}_botones`;
+
+/** Las respuestas del recordatorio con botones, en orden: el id de la opción (t:<acción>:<reserva>) y el texto. */
+export const BOTONES_RECORDATORIO: readonly { accion: 'a' | 'r' | 'c'; texto: string }[] = [
+  { accion: 'a', texto: 'Confirmo' },
+  { accion: 'r', texto: 'Cambiar horario' },
+  { accion: 'c', texto: 'Cancelar turno' },
+];
+
+export function plantillaRecordatorioConBotones(modulo: ReservaModulo) {
+  return {
+    name: nombreRecordatorioConBotones(modulo),
+    language: IDIOMA,
+    category: 'UTILITY',
+    components: [
+      {
+        type: 'BODY',
+        text: `Hola {{1}}, te recordamos tu ${QUE[modulo]} en {{2}}: {{3}}. Si no podés ir, cambialo o cancelalo desde acá, así el lugar le queda a otra persona.`,
+        example: { body_text: [['Ana', 'Barbería Norte', 'Corte con Martín, viernes 4 de diciembre a las 10:00']] },
+      },
+      { type: 'BUTTONS', buttons: BOTONES_RECORDATORIO.map((b) => ({ type: 'QUICK_REPLY', text: b.texto })) },
+    ],
+  };
+}
+
+/** Los componentes del recordatorio con botones: los datos y, en cada botón, la acción con el id de la reserva. */
+export function componentesRecordatorioConBotones(v: { nombre: string; negocio: string; queYCuando: string; reservaId: string }) {
+  return [
+    { type: 'body', parameters: [v.nombre, v.negocio, v.queYCuando].map((text) => ({ type: 'text', text: limpiarParametro(text) })) },
+    ...BOTONES_RECORDATORIO.map((b, i) => ({ type: 'button', sub_type: 'quick_reply', index: String(i), parameters: [{ type: 'payload', payload: `t:${b.accion}:${v.reservaId}` }] })),
+  ];
+}
 
 /** Los componentes del mensaje que se manda con la plantilla de recordatorio. */
 export function componentesRecordatorio(v: { nombre: string; negocio: string; queYCuando: string; token: string }) {

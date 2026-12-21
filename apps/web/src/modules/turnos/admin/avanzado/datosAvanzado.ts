@@ -1,25 +1,33 @@
-// DEMO INTERNA — catálogo y datos de ejemplo del "Avanzado" de Turnos.
-// Solo visual: ningún número de acá sale de un negocio real ni se guarda. Los
-// montos están en ARS y se derivan de los servicios del rubro (datos/) para
+// Catálogo del "Avanzado" de Turnos y datos de ejemplo de sus pantallas.
+// Tarjeta de fidelidad, regla para quien falta y "te toca volver" funcionan de
+// verdad (las aplica la API: avanzadoReal.tsx), igual que el catálogo. Paquetes,
+// membresías y precios por horario siguen siendo DEMO: solo visual, nada se
+// guarda; por eso en el panel de un negocio real no aparecen. Los montos de
+// ejemplo están en ARS y se derivan de los servicios del rubro (datos/) para
 // que cada rubro vea precios coherentes con lo que cobra.
 import type { LucideIcon } from 'lucide-react'
-import { Package, Crown, BadgePercent, CalendarPlus, Wallet } from 'lucide-react'
+import { Package, Crown, BadgePercent, CalendarPlus, Wallet, Stamp, UserX, BellRing, Repeat, ShoppingBag, Store } from 'lucide-react'
+import { ofreceCatalogo, recomiendaCatalogo } from '@/modules/turnos/datos/catalogo'
+import { ofreceFidelidad, type AvanzadoGuardado } from '@/modules/turnos/datos/avanzado'
 import { CLIENTES, type RubroTurnos, type ServicioTipo } from '@/modules/turnos/datos'
 
 // ─── Catálogo de funciones ────────────────────────────────────────────────────
-// Tres funciones, las que un negocio de turnos usa de verdad: repartir la
-// demanda con precios por horario y cobrar por adelantado con packs y abonos.
+// Las que un negocio de turnos usa de verdad: repartir la demanda con precios
+// por horario, cobrar por adelantado con packs y abonos, cuidarse de las faltas
+// y que los clientes vuelvan (tarjeta de sellos y aviso de "te toca volver").
 
-export type FuncionId = 'paquetes' | 'membresias' | 'precios-horario'
+export type FuncionId = 'paquetes' | 'membresias' | 'precios-horario' | 'fidelidad' | 'faltas' | 'volver' | 'catalogo'
 
-export type GrupoId = 'llenar' | 'cobrar'
+export type GrupoId = 'llenar' | 'cobrar' | 'volver' | 'vender'
 
 // Cada grupo es un objetivo del negocio, con su ícono: en el hub cada grupo es
 // un bloque con su título, así se lee de qué familia es cada función sin leer
 // la descripción. Un solo color de acento para todos (el estándar del panel).
 export const GRUPOS: { id: GrupoId; label: string; corto: string; desc: string; Icon: LucideIcon }[] = [
   { id: 'llenar', label: 'Llenar la agenda', corto: 'Llenar', desc: 'Que los horarios flojos se ocupen.', Icon: CalendarPlus },
-  { id: 'cobrar', label: 'Cobrar mejor', corto: 'Cobrar', desc: 'Plata por adelantado: packs y abonos.', Icon: Wallet },
+  { id: 'cobrar', label: 'Cobrar mejor', corto: 'Cobrar', desc: 'Plata por adelantado y menos turnos perdidos.', Icon: Wallet },
+  { id: 'volver', label: 'Que vuelvan', corto: 'Volver', desc: 'Que cada cliente vuelva, y a tiempo.', Icon: Repeat },
+  { id: 'vender', label: 'Vender productos', corto: 'Vender', desc: 'Lo que vendés en el local, también en tu página.', Icon: Store },
 ]
 
 export const grupoPorId = (id: GrupoId) => GRUPOS.find(g => g.id === id) ?? GRUPOS[0]
@@ -32,29 +40,56 @@ export interface Funcion {
   desc: string
   Icon: LucideIcon
   recomendada: (r: RubroTurnos) => boolean
+  /** Si se ofrece en el rubro (sin esto, en todos). */
+  ofrecida?: (r: RubroTurnos) => boolean
+  /** La parte de la configuración real que la guarda (las que aplica la API). Sin esto, es de la demo. */
+  real?: keyof AvanzadoGuardado
+  /** Va en todos los planes: no pide el Avanzado. */
+  enTodos?: boolean
+  /** Todavía es una muestra: solo se ve en la demo. */
+  muestra?: boolean
 }
 
 const en = (...keys: string[]) => (r: RubroTurnos) => keys.includes(r.key)
 
 export const FUNCIONES: Funcion[] = [
   // Llenar la agenda
-  { id: 'precios-horario', grupo: 'llenar', label: 'Precios por horario', Icon: BadgePercent,
+  { id: 'precios-horario', grupo: 'llenar', label: 'Precios por horario', Icon: BadgePercent, muestra: true,
     desc: 'Descuento en los horarios flojos para repartir mejor la demanda.',
     recomendada: en('electro', 'spa', 'depilacion', 'estetica') },
 
   // Cobrar por adelantado
-  { id: 'paquetes', grupo: 'cobrar', label: 'Paquetes y bonos', Icon: Package,
+  { id: 'paquetes', grupo: 'cobrar', label: 'Paquetes y bonos', Icon: Package, muestra: true,
     desc: 'Vendé packs de sesiones por adelantado (ej. 10 de kinesio) y descontá cada turno solo.',
     recomendada: en('kinesio', 'estetica', 'electro', 'depilacion', 'spa', 'pestanas', 'fono', 'medicina-alternativa', 'clases', 'medicina-estetica') },
-  { id: 'membresias', grupo: 'cobrar', label: 'Membresías y abonos', Icon: Crown,
+  { id: 'membresias', grupo: 'cobrar', label: 'Membresías y abonos', Icon: Crown, muestra: true,
     desc: 'Planes mensuales con turnos por semana o libre, con renovación automática.',
     recomendada: en('estetica', 'spa', 'depilacion', 'electro', 'kinesio') },
+  { id: 'faltas', grupo: 'cobrar', label: 'Regla para quien falta', Icon: UserX, real: 'ausencias', enTodos: true,
+    desc: 'Quien faltó sin avisar reserva con seña y a confirmar; con varias faltas, te escribe antes.',
+    recomendada: en('barberia', 'unas', 'pestanas', 'tatuajes', 'consulta', 'centro-medico', 'clinica', 'odonto', 'kinesio', 'psico', 'nutricion', 'podologia', 'fono', 'clases') },
+
+  // Que vuelvan
+  { id: 'fidelidad', grupo: 'volver', label: 'Tarjeta de fidelidad', Icon: Stamp, real: 'fidelidad',
+    desc: 'Una tarjeta de sellos virtual: cada tantos turnos, uno gratis o con descuento.',
+    recomendada: en('barberia', 'peluqueria', 'estilista', 'unas', 'depilacion', 'spa', 'estetica', 'electro', 'medicina-alternativa'), ofrecida: ofreceFidelidad },
+  { id: 'volver', grupo: 'volver', label: 'Te toca volver', Icon: BellRing, real: 'mantenimiento',
+    desc: 'Cuando se cumple el tiempo de su próximo turno, le avisa por WhatsApp con el link para reservar.',
+    recomendada: en('pestanas', 'unas', 'depilacion', 'barberia', 'peluqueria', 'estilista', 'estetica', 'podologia', 'odonto', 'medicina-estetica', 'nutricion') },
+
+  // Vender productos (no en los rubros de salud)
+  { id: 'catalogo', grupo: 'vender', label: 'Catálogo online', Icon: ShoppingBag,
+    desc: 'Mostrá en tu página los productos que vendés, con un botón para pedirlos por WhatsApp.',
+    recomendada: recomiendaCatalogo, ofrecida: ofreceCatalogo },
 ]
+
+/** Las funciones que se ofrecen en un rubro. En un negocio real (`deVerdad`), solo las que funcionan. */
+export const funcionesDe = (r: RubroTurnos, deVerdad = false) => FUNCIONES.filter(f => (f.ofrecida?.(r) ?? true) && !(deVerdad && f.muestra))
 
 export const funcionPorId = (id: string) => FUNCIONES.find(f => f.id === id)
 
 /** Arranque de la demo: una prendida para que el hub no se vea vacío. */
-export const ACTIVAS_INICIALES: Record<FuncionId, boolean> = { paquetes: true, membresias: false, 'precios-horario': false }
+export const ACTIVAS_INICIALES: Record<FuncionId, boolean> = { paquetes: true, membresias: false, 'precios-horario': false, fidelidad: false, faltas: false, volver: false, catalogo: false }
 
 // ─── Formato ──────────────────────────────────────────────────────────────────
 

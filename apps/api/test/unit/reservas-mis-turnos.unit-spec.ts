@@ -112,6 +112,26 @@ describe('guardar un turno en la cuenta', () => {
   });
 });
 
+describe('el catálogo en la config pública', () => {
+  const config = async (turnosAvanzado: boolean) => {
+    const prisma = {
+      business: { findUnique: jest.fn().mockResolvedValue({ isActive: true, isPaused: false, industry: 'turnos' }) },
+      subscription: { findUnique: jest.fn().mockResolvedValue({ origin: 'PAID', turnosPlan: 'equipo', turnosAvanzado }) },
+    };
+    const guardada = { modulo: 'TURNOS', activo: true, senaOnline: false, datos: { publico: { plantilla: 'clara', catalogo: { activo: true, productos: [] } } } };
+    const controller = new ReservasPublicoController(
+      prisma as never, { resolveBusinessId: jest.fn().mockResolvedValue('b1') } as never, { configOFalla: jest.fn().mockResolvedValue(guardada) } as never,
+      {} as never, {} as never, {} as never, {} as never,
+    );
+    return (await controller.config('rios', { modulo: 'TURNOS' })).publico;
+  };
+
+  it('sale solo con el Avanzado; lo demás público sale igual', async () => {
+    expect(await config(true)).toEqual({ plantilla: 'clara', catalogo: { activo: true, productos: [] } });
+    expect(await config(false)).toEqual({ plantilla: 'clara' });
+  });
+});
+
 describe('las rutas piden la sesión de un cliente de ese negocio', () => {
   const reservas = { misReservas: jest.fn().mockResolvedValue({}), guardarEnCuenta: jest.fn().mockResolvedValue({ guardada: true }) };
   const controller = new ReservasPublicoController(

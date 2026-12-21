@@ -6,6 +6,16 @@ import type { CanalDeOrbi } from './estado';
 
 export const MENSAJE_DE_DERIVACION = 'Gracias por escribirnos. Ya le avisé al equipo para que te responda una persona lo antes posible.';
 export const MENSAJE_SIN_MEDIOS = 'Por ahora solo puedo leer mensajes de texto. ¿Me contás por escrito qué necesitás?';
+/** Una nota de voz que no se pudo bajar o transcribir (o en la que no se oye nada). */
+export const MENSAJE_AUDIO_NO_SE_ENTENDIO = 'No pude escuchar bien tu audio 🙏 ¿Me lo escribís?';
+/** Una nota de voz más larga que lo que Orbi escucha (ver atencion-de-orbi.ts). */
+export const MENSAJE_AUDIO_LARGO = 'Tu audio es un poco largo para mí 🙏 ¿Me escribís en pocas palabras qué necesitás?';
+/**
+ * Las notas de voz de WhatsApp llegan transcriptas con esta marca adelante (atencion-de-orbi.ts): así el modelo sabe que
+ * puede haber alguna palabra mal entendida, y el dueño, en la bandeja, que era un audio.
+ */
+export const MARCA_NOTA_DE_VOZ = '🎤';
+export const AVISO_NOTAS_DE_VOZ = `Los mensajes que empiezan con ${MARCA_NOTA_DE_VOZ} son notas de voz que el sistema pasó a texto: puede haber alguna palabra mal entendida. Si algo no se entiende o un dato importante (día, hora, nombre, talle) suena raro, preguntá antes de seguir.`;
 export const MAX_CARACTERES_RESPUESTA = 1500;
 /** Instagram corta los mensajes en 1000 bytes: Orbi se queda un poco por debajo (los acentos y emojis ocupan más de un byte). */
 export const MAX_CARACTERES_INSTAGRAM = 900;
@@ -32,7 +42,7 @@ Cómo respondés
 - No repitas lo que ya dijiste en la charla ni ofrezcas otra vez algo que ya ofreciste.
 - Ofrecé antes de mandar: preguntá si quiere ver la foto o el link, en vez de mandarlos sin que los pida. Si ya lo pidió o ya decidió comprar, mandalo directo.
 - ${p.esPrimeraRespuesta ? 'Es tu primera respuesta en este chat: presentate en pocas palabras como asistente virtual de la tienda, en el primer mensaje.' : 'Ya te presentaste antes: no vuelvas a hacerlo.'}${p.cliente ? ` La persona se llama ${p.cliente}.` : ''}
-- Una consulta por vez. Si falta un dato para ayudar (talle, color, qué producto), preguntalo.
+- Una consulta por vez. Si falta un dato para ayudar (talle, color, qué producto), preguntalo.${(p.canal ?? 'WHATSAPP') === 'WHATSAPP' ? `\n- ${AVISO_NOTAS_DE_VOZ}` : ''}
 
 Qué podés hacer
 - Contar qué productos hay, sus precios, ofertas, variantes (talle, color) y si hay stock: usá siempre las herramientas, nunca de memoria.

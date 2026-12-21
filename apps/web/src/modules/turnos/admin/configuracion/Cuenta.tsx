@@ -13,11 +13,12 @@ import { subdominioDe, vozDe, cap } from './datos'
 
 // ─── Dominio ─────────────────────────────────────────────────────────────────
 
-// En un negocio real, Dominio y Suscripción son los del negocio (no tienen nada propio
-// de Turnos): se usan las mismas pantallas que la tienda, que ya conectan dominios
-// propios y cobran el plan. Se cargan aparte para no sumar su peso a la demo.
+// En un negocio real, Dominio es el del negocio (no tiene nada propio de Turnos): se usa
+// la misma pantalla que la tienda. Suscripción cobra el plan de Turnos. Se cargan aparte
+// para no sumar su peso a la demo.
 const DominiosReal = dynamic(() => import('@/modules/ventas/panel/configuracion/Dominios'), { ssr: false, loading: () => <SkeletonVista forma="formulario" nombre="Dominio" /> })
-const SuscripcionReal = dynamic(() => import('@/modules/ventas/panel/configuracion/Suscripcion'), { ssr: false, loading: () => <SkeletonVista forma="formulario" nombre="Suscripción" /> })
+// Suscripción: el plan de Turnos (Independiente, Equipo o Centro), no los de la tienda (ver SuscripcionTurnos.tsx).
+const SuscripcionReal = dynamic(() => import('./SuscripcionTurnos'), { ssr: false, loading: () => <SkeletonVista forma="formulario" nombre="Suscripción" /> })
 
 export function Dominio(props: PropsTab) {
   if (useOrigenTurnos().tipo === 'api') {
@@ -123,12 +124,12 @@ const CSS_SUSCRIPCION = `
   @media (max-width: 560px) { .tuc-planes { grid-template-columns: minmax(0, 1fr); } }
 `
 
-export function Suscripcion(props: PropsTab) {
+export function Suscripcion(props: PropsTab & { /** Cambió el plan: el panel lo vuelve a leer. */ onPlanCambiado?: () => void }) {
   if (useOrigenTurnos().tipo === 'api') {
     return (
       <div className="rv-pagina rv-pagina--form">
         <Encabezado titulo="Suscripción" bajada="Tu plan de Órbita y tus pagos." />
-        <SuscripcionReal />
+        <SuscripcionReal rubro={props.rubro} onPlanCambiado={props.onPlanCambiado} />
       </div>
     )
   }

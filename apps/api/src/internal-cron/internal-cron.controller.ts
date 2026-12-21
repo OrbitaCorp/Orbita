@@ -296,6 +296,18 @@ export class InternalCronController {
     } catch (e) {
       this.logger.error(`Recordatorios por WhatsApp: no se pudo correr — ${describeError(e)}`);
     }
+    // "Te toca volver" (Avanzado de Turnos): a quienes ya pasó el tiempo que el negocio dijo para su servicio.
+    try {
+      await this.whatsappRecordatorios?.avisarParaVolver();
+    } catch (e) {
+      this.logger.error(`"Te toca volver": no se pudo correr — ${describeError(e)}`);
+    }
+    // Los mensajes de después del turno que el dueño dejó saliendo solos (Gracias por venir, No vino, Cancelado).
+    try {
+      await this.whatsappRecordatorios?.avisarCambiosDeTurno();
+    } catch (e) {
+      this.logger.error(`Mensajes de turnos por WhatsApp: no se pudo correr — ${describeError(e)}`);
+    }
     // WhatsApp de la empresa: un solo mensaje a quien dejó de contestar (o dejó el alta por la mitad), dentro de las 24 h
     // (texto común, sin plantilla ni costo). Mismo criterio: si falla, se anota y sigue.
     let charlasRetomadas: { enviados: number } | undefined;

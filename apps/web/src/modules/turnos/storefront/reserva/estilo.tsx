@@ -11,6 +11,51 @@
 //  · hover solo dentro de @media (hover: hover) y sin mover el layout
 //  · nada queda en opacity 0 esperando a JS: las entradas son animaciones CSS
 //  · prefers-reduced-motion apaga todo el movimiento (bloque del final)
+
+/**
+ * El selector de día y de horario (SemanaDias y la grilla de horas). Va aparte
+ * porque también lo usa "Cambiar el horario" del enlace del turno, que no carga
+ * el resto de la hoja: por eso cada variable propia de .tur tiene su respaldo.
+ * Los números van con la tipografía del tema, en cifras de ancho parejo.
+ */
+export const CSS_AGENDA = `
+  /* ── La semana ─────────────────────────────────────────────────────────── */
+  .tur-sem-cab { display: flex; align-items: center; min-height: 44px; margin-bottom: 6px; }
+  .tur-sem-mes { flex: 1; min-width: 0; margin: 0; font-size: 16px; font-weight: 700; color: var(--color-text); font-variant-numeric: lining-nums; }
+  .tur-sem-flecha { display: grid; place-items: center; width: 44px; height: 44px; flex-shrink: 0; padding: 0; border: none; border-radius: 50%; background: transparent; color: var(--color-text); cursor: pointer; transition: background 160ms ease; }
+  .tur-sem-flecha:last-child { margin-right: -10px; }
+  .tur-sem-flecha[aria-disabled="true"] { opacity: 0.3; cursor: default; }
+  .tur-sem-flecha:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
+  .tur-sem-dias { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .tur-sem-dia { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 0; min-height: 72px; padding: 8px 0; box-sizing: border-box;
+    border: none; border-radius: min(var(--tu-r, 10px), 16px); background: transparent; color: var(--color-text); font-family: inherit; cursor: pointer; transition: background 160ms ease, color 160ms ease; }
+  .tur-sem-dia > small { font-size: 12px; font-weight: 500; line-height: 1.3; color: var(--color-muted); }
+  .tur-sem-dia > b { font-size: 19px; font-weight: 600; line-height: 1.25; font-variant-numeric: lining-nums tabular-nums; }
+  .tur-sem-dia > i { width: 5px; height: 5px; border-radius: 50%; }
+  .tur-sem-dia > i[data-on="true"] { background: var(--color-primary); }
+  .tur-sem-dia[data-hoy] > small { font-weight: 700; color: var(--color-text); }
+  .tur-sem-dia:disabled, .tur-sem-dia[data-fuera] { cursor: default; }
+  .tur-sem-dia:disabled > *, .tur-sem-dia[data-fuera] > * { opacity: 0.5; }
+  .tur-sem-dia:disabled > b, .tur-sem-dia[data-fuera] > b { font-weight: 400; color: var(--color-muted); }
+  .tur-sem-dia[aria-checked="true"], .tur-sem-dia[aria-checked="true"] > small { background: var(--color-primary); color: var(--color-on-primary); }
+  .tur-sem-dia[aria-checked="true"] > i { background: var(--color-on-primary); }
+  .tur-sem-dia:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+
+  /* ── Los horarios ──────────────────────────────────────────────────────── */
+  .tur-horas { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .tur-hora { min-width: 0; height: 46px; padding: 0; border-radius: min(var(--tu-r, 10px), 14px); border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text);
+    font-family: inherit; font-size: 15.5px; font-weight: 600; font-variant-numeric: lining-nums tabular-nums; cursor: pointer; transition: border-color 160ms ease, background 160ms ease, color 160ms ease; }
+  .tur-hora[aria-checked="true"] { background: var(--color-primary); border-color: var(--color-primary); color: var(--color-on-primary); }
+  .tur-hora:disabled { cursor: default; border-color: transparent; background: transparent; font-weight: 400; color: var(--color-muted); opacity: 0.55; }
+  .tur-hora:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+  @media (hover: hover) {
+    .tur-sem-flecha:not([aria-disabled="true"]):hover { background: color-mix(in srgb, var(--color-text) 7%, transparent); }
+    .tur-sem-dia:not(:disabled):not([data-fuera]):not([aria-checked="true"]):hover { background: var(--color-primary-bg); }
+    .tur-hora:not(:disabled):not([aria-checked="true"]):hover { border-color: var(--color-primary); background: var(--color-primary-bg); }
+  }
+  @media (prefers-reduced-motion: reduce) { .tur-sem-flecha, .tur-sem-dia, .tur-hora { transition: none; } }
+`
+
 export const CSS_RESERVA = `
   .tur {
     --tur-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -140,63 +185,22 @@ export const CSS_RESERVA = `
     .tur-cualquiera-caras > img, .tur-cualquiera-caras > span { width: 42px; height: 42px; margin-left: -18px; }
   }
 
-  /* ── Tira de días ──────────────────────────────────────────────────────── */
-  .tur-tira-marco { position: relative; display: flex; align-items: center; gap: 8px; }
-  .tur-tira { display: flex; gap: 8px; overflow-x: auto; padding: 12px 4px 14px; scroll-snap-type: x proximity; scrollbar-width: none; flex: 1; min-width: 0; -webkit-overflow-scrolling: touch; }
-  .tur-tira::-webkit-scrollbar { display: none; }
-  .tur-tira-flecha { display: none; }
-  @media (hover: hover) and (min-width: 720px) { .tur-tira-flecha { display: inline-grid; } }
-  .tur-dia { position: relative; flex: 0 0 auto; width: 76px; min-height: 104px; padding: 10px 0 9px; display: flex; flex-direction: column; align-items: center; gap: 2px; scroll-snap-align: start;
-    border-radius: var(--tur-r); border: 1.5px solid var(--color-border); background: var(--color-surface); color: var(--color-text); font-family: inherit; cursor: pointer;
-    transition: border-color 160ms ease, background 180ms ease, color 180ms ease, box-shadow 220ms ease, transform 220ms var(--tur-ease); }
-  .tur-dia:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
-  .tur-dia-sem { font-size: 11.5px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-muted); }
-  .tur-dia-num { font-family: var(--tu-fh); font-size: 28px; font-weight: 700; line-height: 1.1; }
-  .tur-dia-puntos { display: flex; gap: 3px; margin-top: 5px; }
-  .tur-dia-puntos > i { width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid var(--color-muted); }
-  .tur-dia-puntos > i[data-on="true"] { background: var(--color-primary); border-color: var(--color-primary); }
-  .tur-dia-txt { font-size: 11.5px; font-weight: 600; color: var(--color-muted); margin-top: 3px; white-space: nowrap; }
-  .tur-dia-mes { position: absolute; top: -9px; left: 50%; transform: translateX(-50%); padding: 1px 7px; border-radius: 999px; background: var(--color-bg); border: 1px solid var(--color-border);
-    font-family: var(--tur-mono); font-size: 10px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-body); }
-  .tur-dia[aria-checked="true"] { background: var(--color-primary); border-color: var(--color-primary); color: var(--color-on-primary); transform: translateY(-2px);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 24%, transparent), 0 16px 28px -18px var(--color-primary); }
-  .tur-dia[aria-checked="true"] .tur-dia-sem, .tur-dia[aria-checked="true"] .tur-dia-txt { color: var(--color-on-primary); }
-  .tur-dia[aria-checked="true"] .tur-dia-puntos > i { border-color: var(--color-on-primary); }
-  .tur-dia[aria-checked="true"] .tur-dia-puntos > i[data-on="true"] { background: var(--color-on-primary); }
-  .tur-dia:disabled { cursor: not-allowed; background: transparent; border-style: dashed; color: var(--color-muted); }
-  .tur-dia:disabled .tur-dia-num { text-decoration: line-through; text-decoration-thickness: 1.5px; }
-  @media (hover: hover) {
-    .tur-dia:not(:disabled):not([aria-checked="true"]):hover { border-color: var(--color-primary); transform: translateY(-3px); box-shadow: var(--tur-sombra); }
-  }
-
-  /* ── Horarios ──────────────────────────────────────────────────────────── */
-  .tur-franja { margin-top: 22px; }
-  .tur-corte { display: flex; align-items: center; gap: 12px; margin: 0 0 20px; font-size: 13px; color: var(--color-muted); }
-  .tur-corte::before, .tur-corte::after { content: ''; flex: 1; border-top: 1px dashed var(--color-border); }
-  .tur-sin-horas { margin: 22px 0 0; padding: 26px 20px; text-align: center; border-radius: var(--tur-r); border: 1.5px dashed var(--color-border); color: var(--color-muted); font-size: 15px; }
-  .tur-franja-tit { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; color: var(--color-text); margin-bottom: 14px; }
-  .tur-franja-tit > span { font-weight: 500; color: var(--color-muted); }
-  .tur-horas { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 14px 10px; }
-  .tur-hora { position: relative; height: 52px; border-radius: var(--tur-r-sm); border: 1.5px solid var(--color-border); background: var(--color-surface); color: var(--color-text);
-    font-family: var(--tur-mono); font-variant-numeric: tabular-nums; font-size: 16px; font-weight: 600; cursor: pointer;
-    transition: border-color 160ms ease, background 180ms ease, color 180ms ease, box-shadow 220ms ease, transform 200ms var(--tur-ease); }
-  .tur-hora:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
-  .tur-hora[aria-checked="true"] { background: var(--color-primary); border-color: var(--color-primary); color: var(--color-on-primary);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 24%, transparent), 0 14px 24px -16px var(--color-primary); }
-  .tur-hora:disabled { cursor: not-allowed; background: transparent; border-style: dashed; color: var(--color-muted); text-decoration: line-through; text-decoration-thickness: 1.5px; }
-  .tur-hora-marca { position: absolute; top: -10px; left: 50%; transform: translateX(-50%); height: 19px; padding: 0 7px; border-radius: 999px; display: inline-flex; align-items: center;
-    background: var(--color-text); color: var(--color-bg); font-family: var(--tu-fb, inherit); font-size: 10.5px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; }
-  .tur-rapido { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 10px 16px; margin-bottom: 8px; text-align: left; border-radius: var(--tur-r);
-    border: 1.5px dashed color-mix(in srgb, var(--color-primary) 60%, var(--color-border)); background: var(--color-primary-bg); color: var(--color-text); font-family: inherit; font-size: 15px; cursor: pointer;
-    transition: border-color 160ms ease, box-shadow 220ms ease, transform 200ms var(--tur-ease); }
-  .tur-rapido:disabled { cursor: default; border-style: solid; border-color: var(--color-primary); }
-  .tur-rapido:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
-  .tur-rango { display: flex; align-items: center; gap: 10px; min-height: 52px; margin-top: 24px; padding: 12px 16px; border-radius: var(--tur-r); border: 1px solid var(--color-border); background: var(--color-surface); font-size: 15px; color: var(--color-body); }
-  @media (hover: hover) {
-    .tur-hora:not(:disabled):not([aria-checked="true"]):hover { border-color: var(--color-primary); background: var(--color-primary-bg); transform: translateY(-2px); }
-    .tur-rapido:not(:disabled):hover { border-style: solid; border-color: var(--color-primary); transform: translateY(-2px); box-shadow: var(--tur-sombra); }
-    .tur-rapido:hover .tur-flecha { transform: translateX(4px); }
-  }
+${CSS_AGENDA}
+  /* ── Día y hora: lo que acompaña a la semana y a los horarios ──────────── */
+  .tur-rapido { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; min-height: 44px; margin-top: 8px; font-size: 14.5px; color: var(--color-muted); }
+  .tur-rapido > span { display: inline-flex; align-items: center; gap: 6px; }
+  .tur-rapido > button { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; padding: 0; border: none; border-radius: 6px; background: none; color: var(--color-text); font: inherit; font-weight: 600; font-variant-numeric: lining-nums tabular-nums; cursor: pointer;
+    text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--color-primary) 70%, transparent); text-underline-offset: 4px; }
+  .tur-rapido > button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+  .tur-dia-cab { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 16px; padding-top: 20px; border-top: 1px solid var(--color-border); }
+  .tur-dia-cab > h2 { font-size: 22px; font-weight: 700; font-variant-numeric: lining-nums; }
+  .tur-dia-cab > span { flex-shrink: 0; font-size: 13.5px; color: var(--color-muted); font-variant-numeric: lining-nums tabular-nums; }
+  .tur-sin-horas { margin: 18px 0 0; font-size: 15px; line-height: 1.5; color: var(--color-muted); }
+  .tur-franja { margin-top: 18px; }
+  .tur-franja-tit { margin-bottom: 8px; font-size: 13.5px; font-weight: 600; color: var(--color-muted); }
+  .tur-rango { min-height: 24px; margin: 18px 0 0; font-size: 14.5px; line-height: 1.6; color: var(--color-muted); font-variant-numeric: lining-nums tabular-nums; }
+  .tur-rango b { color: var(--color-text); }
+  @media (hover: hover) { .tur-rapido > button:hover .tur-flecha { transform: translateX(3px); } }
   .tur-flecha { transition: transform 220ms var(--tur-ease); }
 
   /* ── Formulario ────────────────────────────────────────────────────────── */
@@ -401,7 +405,7 @@ export const CSS_RESERVA = `
   .tur-premio b { display: block; font-size: 16px; color: var(--color-text); }
   .tur-premio b + span { display: block; margin-top: 4px; font-size: 14.5px; line-height: 1.55; color: var(--color-body); }
   @media (max-width: 620px) { .tur-premio { grid-template-columns: minmax(0, 1fr); } }
-  .tur-firma { display: inline-flex; align-items: center; gap: 10px; padding: 8px 16px 8px 10px; border-radius: 999px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-body); font-size: 13.5px; font-weight: 600; }
+  .tur-firma { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--color-muted); }
   @media (hover: hover) { .tur-entrada:hover { transform: translateY(-4px); box-shadow: 0 36px 70px -34px rgba(0, 0, 0, 0.6); } }
   @media (max-width: 680px) {
     .tur-entrada { grid-template-columns: minmax(0, 1fr); }

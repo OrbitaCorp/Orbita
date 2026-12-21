@@ -8,6 +8,7 @@ import { WhatsappRuteoService } from './whatsapp-ruteo.service';
 import { AtencionOrbiModule } from '../orbi/atencion/atencion.module';
 import { ReservasModule } from '../reservas/reservas.module';
 import { WhatsappRecordatoriosService } from './whatsapp-recordatorios.service';
+import { WhatsappTurnosAutoService } from './whatsapp-turnos-auto.service';
 import { WhatsappDuenosService } from './whatsapp-duenos';
 import { WhatsappAsistenteDelDuenoService } from './whatsapp-dueno-asistente';
 import { WhatsappDuenoProductosService } from './whatsapp-dueno-productos';
@@ -18,9 +19,12 @@ import { OrbiModule } from '../orbi/orbi.module';
 import { WhatsappDuenoImportacionService } from './whatsapp-dueno-importacion';
 import { WhatsappTurismoLoteService } from './whatsapp-turismo-lote';
 import { SupportModule } from '../support/support.module';
+import { TranscripcionService } from '../orbi/llm/transcripcion.service';
 import { BusinessesModule } from '../businesses/businesses.module';
 import { ImageStudioModule } from '../image-studio/image-studio.module';
 import { WhatsappDuenoImagenService } from './whatsapp-dueno-imagen.service';
+import { WhatsappFlowsService } from './flows/whatsapp-flows.service';
+import { WhatsappFlowsController } from './flows/whatsapp-flows.controller';
 
 @Module({
   // AtencionOrbiModule: lo de Orbi que es igual en todos los canales (pedidos por chat, la cadena de IA del bot, el
@@ -32,10 +36,14 @@ import { WhatsappDuenoImagenService } from './whatsapp-dueno-imagen.service';
   // BusinessesModule: aplicar el diseño (plantilla de portada) que el dueño elige por WhatsApp, con las mismas reglas del panel.
   // ImageStudioModule: la imagen para publicar que el dueño le pide a Orbi ("Fondo con IA" del panel).
   imports: [AtencionOrbiModule, ReservasModule, ProductsModule, CategoriesModule, OrbiModule, SupportModule, BusinessesModule, ImageStudioModule],
-  controllers: [WhatsappController, WhatsappWebhookController],
+  controllers: [WhatsappController, WhatsappWebhookController, WhatsappFlowsController],
   providers: [
-    WhatsappService, WhatsappMediosService, WhatsappBotService, WhatsappRecordatoriosService, WhatsappRuteoService,
+    WhatsappService, WhatsappMediosService, WhatsappBotService, WhatsappRecordatoriosService, WhatsappTurnosAutoService, WhatsappRuteoService,
     WhatsappDuenosService, WhatsappAsistenteDelDuenoService, WhatsappDuenoProductosService, WhatsappDuenoImportacionService, WhatsappTurismoLoteService, WhatsappDuenoImagenService, llmAdapterDelDuenoProvider,
+    // Las notas de voz de los clientes, a texto para Orbi (Workers AI → Groq).
+    TranscripcionService,
+    // El formulario de WhatsApp para sacar turnos (Avanzado de Turnos): su endpoint cifrado y su alta en cada cuenta.
+    WhatsappFlowsService,
   ],
   // ConversationsService responde por WhatsApp; la bandeja enciende y apaga Orbi por chat. WhatsappRuteoService y la IA del
   // bot (AtencionOrbiModule): Orbi en el WhatsApp de la empresa (marketing/whatsapp-ventas). WhatsappDuenosService y el

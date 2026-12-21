@@ -19,6 +19,7 @@ import SitioNegocio from './SitioNegocio'
 import { CSS_PORTADA } from './estilos'
 import { Abierto, AnillosTema, Encabezado, Foto, HOY, HorasDia, Marca, OrbitaMini, Precio, ProximoLibre, Reveal, SemanaOrbita, TarjetaSellos, estadoLocal, proximoLibre, ruta, useDialogo } from './piezas'
 import { useContacto } from './ContactoDemo'
+import { SeccionCatalogo } from './CatalogoSitio'
 import { linkMapa } from './reserva/acciones'
 import { enDias, esHoy, mismaFecha, nombreDia, proximosDias } from './reserva/calendario'
 import { RETRATOS, altFoto, temaDe, type TemaNegocio } from './tema'
@@ -43,6 +44,8 @@ export default function HomeNegocio({ rubro }: { rubro: RubroTurnos }) {
           <Confianza rubro={rubro} t={t} />
           <Disponibilidad rubro={rubro} />
           <Servicios rubro={rubro} t={t} />
+          {/* El catálogo online (Avanzado): solo si está prendido y hay productos disponibles. */}
+          <SeccionCatalogo rubro={rubro} t={t} />
           {rubro.modo === 'profesional' && <Equipo rubro={rubro} />}
           <Nosotros rubro={rubro} t={t} />
           <Galeria t={t} />

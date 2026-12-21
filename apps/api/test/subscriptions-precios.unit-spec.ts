@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { SubscriptionsService } from '../src/subscriptions/subscriptions.service';
 import { PlatformService } from '../src/platform/platform.service';
+import { PRECIOS_TURNOS_POR_DEFECTO } from '../src/subscriptions/planes-turnos';
 
 // Precios de lista editables desde el superadmin (tabla plan_prices, 2026-10).
 // Estos tests fijan que un precio guardado es el que se cobra de ahí en más,
@@ -152,6 +153,7 @@ describe('guardar precios desde el superadmin', () => {
       preciosVigentes: jest.fn().mockResolvedValue(VIGENTES),
       preciosDeLista: () => ({ base: 16500, avanzado: 21700, minAmount: 15 }),
       preciosPorDefecto: () => DTO,
+      preciosTurnos: jest.fn().mockResolvedValue(PRECIOS_TURNOS_POR_DEFECTO),
     };
     const service = new PlatformService(prisma, {} as any, subscriptions, {} as any);
     return { service, prisma, subscriptions };

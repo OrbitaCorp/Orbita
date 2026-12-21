@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { Prisma, Reserva, ReservaActor, ReservaConfig, ReservaEstado, ReservaEspera, ReservaModulo, ReservaOrigen, ReservaRecurso } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
@@ -6,6 +6,7 @@ import { describeError } from '../common/utils/describe-error.util';
 import { ReservasCatalogoService, datosAlojamiento } from './reservas-catalogo.service';
 import { DisponibilidadService, type Modo, type ReglasDelRecurso } from './disponibilidad.service';
 import { ReservasAvisosService } from './reservas-avisos.service';
+import { ReservasAvanzadoService } from './reservas-avanzado.service';
 import { desdeDonde, ETIQUETA, mensajeTransicion, OCUPAN } from './dominio/estados';
 import { aperturaDelDia, horarioEfectivo, sesionesDelDia, type HorarioSemanal } from './dominio/horario';
 import { minutosAbiertos, seMidePorTiempo } from './dominio/ocupacion';
@@ -135,6 +136,8 @@ export class ReservasService {
     private readonly avisos: ReservasAvisosService,
     // Opcional solo para los tests unitarios; Nest lo inyecta siempre.
     private readonly audit?: AuditService,
+    // El Avanzado de Turnos (tarjeta de fidelidad y regla de faltas). Opcional por lo mismo: sin él, nada cambia.
+    @Optional() private readonly avanzado?: ReservasAvanzadoService,
   ) {}
 
   // ─── Resolver qué se pide ──────────────────────────────────────────────────
@@ -269,6 +272,23 @@ export class ReservasService {
     if (cliente && o.origen === 'TIENDA') await this.verificarTope(businessId, config.maximoActivasPorCliente, cliente, ahora);
     if (cliente && !clienteId) clienteId = await this.vincularCliente(businessId, cliente);
 
+    // Turnos con la persona ya identificada: el canje de la tarjeta y la regla de faltas (reservas-avanzado.service.ts).
+    // Una retenida todavía no tiene a nadie: se aplica al confirmarla (confirmarRetenida).
+    let estado = o.estado;
+    let precio = p.precio;
+    let sena = p.sena;
+    let datos: Record<string, unknown> | null = pedido.datos ? { ...(pedido.datos as Record<string, unknown>) } : null;
+    let notaInterna = o.notaInterna ?? null;
+    if (this.avanzado && pedido.modulo === 'TURNOS' && clienteId && estado !== 'RETENIDA') {
+      const aj = await this.avanzado.ajustar(businessId, config.datos, {
+        clienteId, servicioId: p.servicio?.id ?? null, precio, sena, origen: o.origen, precioManual: o.precioManual !== undefined,
+      });
+      ({ precio, sena } = aj);
+      if (aj.pendiente && estado === 'CONFIRMADA') estado = 'PENDIENTE';
+      if (aj.datos) datos = { ...(datos ?? {}), ...aj.datos };
+      if (aj.nota) notaInterna = [notaInterna, aj.nota].filter(Boolean).join(' ').slice(0, 500);
+    }
+
     for (let intento = 1; ; intento++) {
       try {
         const creada = await this.prisma.$transaction(
@@ -279,20 +299,20 @@ export class ReservasService {
             const reserva = await tx.reserva.create({
               data: {
                 businessId, modulo: pedido.modulo, recursoId: recurso.id, servicioId: p.servicio?.id ?? null,
-                codigo: generarCodigo(), tokenAcceso: generarToken(), estado: o.estado, origen: o.origen,
+                codigo: generarCodigo(), tokenAcceso: generarToken(), estado, origen: o.origen,
                 inicio: p.inicio, fin: p.fin, fecha: p.fecha, cantidad: p.cantidad, exclusivo: recurso.cupo === 1,
-                retenidaHasta: o.estado === 'RETENIDA' ? new Date(ahora.getTime() + config.retencionMinutos * 60_000) : null,
+                retenidaHasta: estado === 'RETENIDA' ? new Date(ahora.getTime() + config.retencionMinutos * 60_000) : null,
                 clienteId, clienteNombre: cliente?.nombre ?? '', clienteTelefono: cliente?.telefono ?? null, clienteEmail: cliente?.email?.toLowerCase() ?? null,
-                notas: o.notas ?? null, notaInterna: o.notaInterna ?? null,
+                notas: o.notas ?? null, notaInterna,
                 servicio: p.servicio ? (p.servicio as Prisma.InputJsonValue) : Prisma.DbNull,
                 extras: p.extras.length ? (p.extras as unknown as Prisma.InputJsonValue) : Prisma.DbNull,
-                datos: pedido.datos ? (pedido.datos as Prisma.InputJsonValue) : Prisma.DbNull,
-                precio: p.precio, sena: p.sena,
-                confirmadaEn: o.estado === 'CONFIRMADA' ? ahora : null,
+                datos: datos ? (datos as Prisma.InputJsonValue) : Prisma.DbNull,
+                precio, sena,
+                confirmadaEn: estado === 'CONFIRMADA' ? ahora : null,
                 claveIdempotencia: o.clave ?? null, creadaPorMemberId: o.memberId ?? null,
               },
             });
-            await tx.reservaHistorial.create({ data: { businessId, reservaId: reserva.id, de: null, a: o.estado, quien: o.actor, memberId: o.memberId ?? null } });
+            await tx.reservaHistorial.create({ data: { businessId, reservaId: reserva.id, de: null, a: estado, quien: o.actor, memberId: o.memberId ?? null } });
             return reserva;
           },
           { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted, maxWait: 5000, timeout: 15000 },
@@ -382,13 +402,25 @@ export class ReservasService {
     const config = await this.catalogo.configOFalla(businessId, r.modulo);
     await this.verificarTope(businessId, config.maximoActivasPorCliente, cliente, ahora, r.id);
     const clienteId = clienteIdSesion ?? (await this.vincularCliente(businessId, cliente));
-    const estado: ReservaEstado = config.confirmacion === 'MANUAL' ? 'PENDIENTE' : 'CONFIRMADA';
+    // Recién acá se sabe quién es: el canje de la tarjeta y la regla de faltas de Turnos (como en crear).
+    const aj = this.avanzado && r.modulo === 'TURNOS' && clienteId
+      ? await this.avanzado.ajustar(businessId, config.datos, { clienteId, servicioId: r.servicioId, precio: Number(r.precio), sena: Number(r.sena), origen: 'TIENDA', salvo: r.id })
+      : null;
+    const estado: ReservaEstado = config.confirmacion === 'MANUAL' || aj?.pendiente ? 'PENDIENTE' : 'CONFIRMADA';
+    const conAjuste = aj && (aj.datos || aj.nota || aj.precio !== Number(r.precio) || aj.sena !== Number(r.sena))
+      ? {
+        precio: aj.precio, sena: aj.sena,
+        ...(aj.datos ? { datos: { ...((r.datos as Record<string, unknown> | null) ?? {}), ...aj.datos } as Prisma.InputJsonValue } : {}),
+        ...(aj.nota ? { notaInterna: [r.notaInterna, aj.nota].filter(Boolean).join(' ').slice(0, 500) } : {}),
+      }
+      : {};
     const cambio = await this.prisma.reserva.updateMany({
       where: { id: r.id, businessId, estado: 'RETENIDA', retenidaHasta: { gte: ahora } },
       data: {
         estado, retenidaHasta: null, confirmadaEn: estado === 'CONFIRMADA' ? ahora : null, version: { increment: 1 },
         clienteId, clienteNombre: cliente.nombre, clienteTelefono: cliente.telefono ?? null, clienteEmail: cliente.email?.toLowerCase() ?? null,
         ...(notas !== undefined ? { notas } : {}),
+        ...conAjuste,
       },
     });
     if (cambio.count === 0) {

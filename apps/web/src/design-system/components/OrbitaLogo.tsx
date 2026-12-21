@@ -12,7 +12,9 @@ import type { CSSProperties } from 'react'
 
 export function OrbitaLogo({ size = 40, animated = true, style }: { size?: number; animated?: boolean; style?: CSSProperties }) {
   const anillo = Math.max(1, Math.round(size * 0.035))
-  const sat = Math.max(5, Math.round(size * 0.17))
+  // Más chico que en el header (26px) se achica parejo: con un mínimo fijo, el
+  // satélite quedaba tan grande como el planeta y parecía otro logo.
+  const sat = size < 26 ? (size * 5) / 26 : Math.max(5, Math.round(size * 0.17))
   return (
     <span aria-hidden="true" style={{ position: 'relative', width: size, height: size, display: 'inline-block', flexShrink: 0, ...style }}>
       <style>{`@keyframes orbitaLogoSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }`}</style>

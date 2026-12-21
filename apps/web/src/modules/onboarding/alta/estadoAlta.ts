@@ -14,6 +14,7 @@ import { JORNADA_INICIAL } from '@/modules/turnos/horario'
 import type { AltaAlquiler } from '@/modules/alquileres/onboarding/pasos'
 import type { AltaGym } from '@/modules/gimnasio/onboarding/pasos'
 import { DATOS_INICIALES, moduloHabilitado, type DatosAlta, type ServicioAlta } from './modelo'
+import { useModulosAlta } from './modulosAlta'
 
 export interface EstadoAlta {
   /** Índice en los pasos del módulo elegido; igual a la cantidad de pasos = alta terminada. */
@@ -95,8 +96,11 @@ function suscribir(f: () => void) {
  */
 export function useAlta(real = false) {
   const guardado = useSyncExternalStore(suscribir, leer, () => INICIAL)
+  // Recién con la respuesta de la API (no con el valor de fábrica): si no, un
+  // alta de Turnos a medias volvería al primer paso por cargar la página.
+  const { cargado } = useModulosAlta()
   const sanear = (e: EstadoAlta): EstadoAlta =>
-    e.datos.modulo && !moduloHabilitado(e.datos.modulo, real) ? { ...e, paso: 0, alcanzado: 0, datos: { ...e.datos, modulo: null } } : e
+    cargado && e.datos.modulo && !moduloHabilitado(e.datos.modulo, real) ? { ...e, paso: 0, alcanzado: 0, datos: { ...e.datos, modulo: null } } : e
   return {
     estado: sanear(guardado),
     cambiar: (cambio: (e: EstadoAlta) => EstadoAlta) => escribir(cambio(sanear(leer()))),

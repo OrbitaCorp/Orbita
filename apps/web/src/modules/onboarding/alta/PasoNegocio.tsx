@@ -6,7 +6,7 @@
 import { useRef, useState, type ChangeEvent } from 'react'
 import { Camera, Check, Eye, LoaderCircle, ShoppingCart, TriangleAlert, Wand2 } from 'lucide-react'
 import { achicarLogo } from '@/lib/achicarImagen'
-import { AreaTexto, Aviso, Entrada, MensajeError, Opcion, Sugerido, type PropsPaso } from './campos'
+import { AreaTexto, Aviso, Entrada, MensajeError, NotaObligatorios, Obligatorio, Opcion, Sugerido, type PropsPaso } from './campos'
 import { aSlug, aSlugEscribiendo, iniciales, type Chequeo, type DatosAlta } from './modelo'
 import { ModalQueEs, QUE_ES_MODO_VENTA } from './QueEs'
 import { TEXTOS } from './textos'
@@ -57,7 +57,7 @@ function CampoSubdominio({ d, poner, error, tocar, sub, sugerido }: PropsPaso & 
   const describe = err ? 'tuob-slug-error' : sub === 'libre' || sub === 'verificando' ? 'tuob-slug-estado' : 'tuob-slug-ayuda'
   return (
     <div className="tuob-campo">
-      <label htmlFor="tuob-slug">Subdominio</label>
+      <label htmlFor="tuob-slug">Subdominio<Obligatorio /></label>
       <span className="tuob-control" data-chequeo={err ? 'ocupado' : sub} data-sugerido={sugerido || undefined}>
         <input id="tuob-slug" className="tuob-input tuob-input--mono tuob-input--sufijo" value={d.slug} required
           onChange={e => poner('slug', aSlugEscribiendo(e.target.value))} onBlur={() => tocar('slug')}
@@ -96,6 +96,7 @@ export function PasoNegocio({ d, poner, error, tocar, sub, sugeridos }: PropsPas
   }
   return (
     <div className="tuob-ancho tuob-ancho--form">
+      <NotaObligatorios />
       <div style={{ display: 'grid', gap: 14 }}>
         <div className="tuob-form">
           <CampoLogo d={d} poner={poner} />

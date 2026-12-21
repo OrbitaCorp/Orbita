@@ -56,7 +56,7 @@ describe('esSoloSaludo', () => {
   });
 });
 
-function armar(filas: { business_id: string; whatsapp: string; quitado: string | null; name: string }[], vinculados = 0) {
+function armar(filas: { business_id: string; whatsapp: string; quitado: string | null; name: string; industry?: string | null }[], vinculados = 0) {
   const prisma = {
     $queryRaw: jest.fn().mockResolvedValue(filas),
     whatsappOwnerNumber: {
@@ -102,6 +102,34 @@ describe('vincularPorCelular', () => {
     const { svc, prisma } = armar([]);
     await expect(svc.vincularPorCelular('123')).resolves.toEqual([]);
     expect(prisma.$queryRaw).not.toHaveBeenCalled();
+  });
+
+  // El chat de dueños maneja tiendas (productos, pedidos): a un negocio de Turnos no se lo vincula. Una tienda sin rubro
+  // (industry null o vacío) sí: por eso el SQL usa IS DISTINCT FROM y no "<>", que con NULL da NULL y la descartaría.
+  it('saltea los negocios de Turnos y vincula las tiendas, tengan o no rubro', async () => {
+    const { svc, prisma } = armar([
+      { business_id: 'b-turnos', whatsapp: '3757 314451', quitado: null, name: 'Barbería Lucho', industry: 'turnos' },
+      { business_id: 'b-sin-rubro', whatsapp: '3757 314451', quitado: null, name: 'Sin rubro', industry: null },
+      { business_id: 'b-tienda', whatsapp: '3757 314451', quitado: null, name: 'Venus', industry: 'tienda' },
+    ]);
+    await expect(svc.vincularPorCelular(WA)).resolves.toEqual([
+      { businessId: 'b-sin-rubro', tienda: 'Sin rubro' },
+      { businessId: 'b-tienda', tienda: 'Venus' },
+    ]);
+    const sql = (prisma.$queryRaw.mock.calls[0][0] as string[]).join('?');
+    expect(sql).toContain("b.industry IS DISTINCT FROM 'turnos'");
+    expect(sql).not.toMatch(/industry\s*<>/);
+  });
+});
+
+describe('enTiendas', () => {
+  it('no trae negocios de Turnos (industry es NOT NULL: "not" no deja afuera tiendas sin rubro)', async () => {
+    const findMany = jest.fn().mockResolvedValue([]);
+    const svc = new WhatsappDuenosService({ whatsappOwnerNumber: { findMany } } as any);
+    await svc.enTiendas(WA);
+    expect(findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { waId: WA, business: { deletedAt: null, industry: { not: 'turnos' } } },
+    }));
   });
 });
 

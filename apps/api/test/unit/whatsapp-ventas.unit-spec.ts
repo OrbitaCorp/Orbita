@@ -859,12 +859,14 @@ describe('Orbi en el WhatsApp de la empresa: turismo y traslados', () => {
 // Rubros que el alta por WhatsApp no crea (turnos, gimnasio, alquileres): en vez de ofrecer crear una tienda de productos,
 // Orbi dice qué hay hoy, la charla pasa al equipo y llega un correo con el pedido (pedido de Mateo, 18/12/2026).
 describe('Orbi en el WhatsApp de la empresa: piden un rubro que no se crea por WhatsApp', () => {
-  const conAlta = (o: { cfg?: Record<string, unknown>; textos?: string[]; previo?: { es: boolean; descartado: boolean } } = {}) => {
+  const conAlta = (o: { cfg?: Record<string, unknown>; textos?: string[]; previo?: { es: boolean; descartado: boolean }; turnosAbierto?: boolean } = {}) => {
     const a = armar({ cfg: { altaActiva: true, ...o.cfg }, textos: o.textos });
     const alta = {
       atender: jest.fn().mockResolvedValue(false),
       empezar: jest.fn().mockResolvedValue(undefined),
       turismoDe: jest.fn().mockResolvedValue(o.previo ?? { es: false, descartado: false }),
+      // Turnos cerrado en Superadmin → Wizard, salvo que el test diga lo contrario.
+      turnosAbierto: jest.fn().mockResolvedValue(o.turnosAbierto ?? false),
       diasDePrueba: 25,
     };
     (a.svc as unknown as { alta: unknown }).alta = alta;
@@ -886,6 +888,14 @@ describe('Orbi en el WhatsApp de la empresa: piden un rubro que no se crea por W
     expect(asunto).toContain('Turnos');
     expect(html).toContain(CLIENTE);
     expect(html).toContain('barbería');
+  });
+
+  it('con Turnos abierto, a quien da turnos le arranca el alta de su página de reservas en vez de pasarlo al equipo', async () => {
+    const t = conAlta({ turnosAbierto: true });
+    await t.svc.atender([mensaje({ texto: 'Hola, quiero crearme una página de turnos para mi barbería' })]);
+    expect(t.alta.empezar).toHaveBeenCalledWith(expect.anything(), expect.anything(), { turnos: true });
+    expect(estadoNuevo(t.prisma)).not.toBe('DERIVADO');
+    expect(t.mail.sendCustomEmail).not.toHaveBeenCalled();
   });
 
   it('si lo detecta la IA, hace lo mismo con el rubro que marcó', async () => {

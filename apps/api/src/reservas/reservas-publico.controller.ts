@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, ForbiddenException, Get, Header, Headers, NotFoundException, Param, Post, Query, UnprocessableEntityException } from '@nestjs/common';
+import { Body, Controller, Delete, ForbiddenException, Get, Header, Headers, NotFoundException, Optional, Param, Post, Query, UnprocessableEntityException } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { Public } from '../common/decorators/public.decorator';
 import { OptionalAuth } from '../common/decorators/optional-auth.decorator';
@@ -13,6 +13,8 @@ import { ReservasService } from './reservas.service';
 import { ReservasCalendariosService } from './calendarios/reservas-calendarios.service';
 import { esToken } from './dominio/codigos';
 import { ReservasSenaService } from './reservas-sena.service';
+import { ReservasAvanzadoService } from './reservas-avanzado.service';
+import { tieneAvanzadoDeTurnos } from '../subscriptions/limites-turnos';
 import { MisReservasQueryDto, ModuloQueryDto } from './dto/comunes.dto';
 import {
   AnotarseEnEsperaDto, CancelarDto, ConfirmarRetenidaDto, ConfirmarSenaDto, DisponibilidadQueryDto, DisponibilidadRangoQueryDto, ReprogramarDto, ReservarDto, RetenerDto,
@@ -39,6 +41,8 @@ export class ReservasPublicoController {
     private readonly reservas: ReservasService,
     private readonly calendarios: ReservasCalendariosService,
     private readonly sena: ReservasSenaService,
+    // La tarjeta de fidelidad en "Mi turno". Opcional para los tests que arman el controller a mano.
+    @Optional() private readonly avanzado?: ReservasAvanzadoService,
   ) {}
 
   /** El negocio del slug, si existe y está publicado y sin pausar. */
@@ -68,8 +72,14 @@ export class ReservasPublicoController {
     const businessId = await this.negocioAbierto(slug);
     const c = await this.catalogo.configOFalla(businessId, q.modulo);
     if (!c.activo) throw new NotFoundException('Las reservas online están pausadas por el momento.');
+    const dto = configPublicaDto(c);
+    // El catálogo es del Avanzado de Turnos: sin él no se muestra (queda guardado por si lo contrata).
+    if (c.modulo === 'TURNOS' && dto.publico?.catalogo && !(await tieneAvanzadoDeTurnos(this.prisma, businessId))) {
+      const { catalogo: _c, ...publico } = dto.publico;
+      dto.publico = publico;
+    }
     // senaOnline, ya resuelto: solo si además tiene Mercado Pago conectado.
-    return { ...configPublicaDto(c), senaOnline: c.senaOnline && (await this.sena.cobraOnline(businessId, c.modulo)) };
+    return { ...dto, senaOnline: c.senaOnline && (await this.sena.cobraOnline(businessId, c.modulo)) };
   }
 
   @Get('recursos')
@@ -211,6 +221,8 @@ export class ReservasPublicoController {
       guardada: !!r.cuentaId,
       // Si se puede pagar la seña online desde acá (y cuánto falta).
       senaOnline: ReservasSenaService.falta(r) > 0 && (r.estado === 'PENDIENTE' || r.estado === 'CONFIRMADA') && (await this.sena.cobraOnline(businessId, r.modulo)),
+      // La tarjeta de fidelidad de la persona (Turnos, si el negocio la usa): solo cuántos sellos lleva y si este turno es el de premio.
+      fidelidad: r.modulo === 'TURNOS' ? ((await this.avanzado?.tarjetaDeReserva(businessId, r)) ?? null) : null,
     };
   }
 

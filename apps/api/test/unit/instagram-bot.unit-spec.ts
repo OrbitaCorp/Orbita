@@ -44,7 +44,7 @@ function armar(o: Opciones = {}) {
       create: jest.fn().mockResolvedValue({}),
     },
     businessAddon: { findFirst: jest.fn().mockResolvedValue(o.pack === false ? null : { id: 'a' }) },
-    business: { findFirst: jest.fn().mockResolvedValue({ name: 'Rama', subdomain: 'rama' }) },
+    business: { findFirst: jest.fn().mockResolvedValue({ name: 'Rama', subdomain: 'rama' }), findUnique: jest.fn().mockResolvedValue({ industry: 'tienda' }) },
     customer: { findFirst: jest.fn().mockResolvedValue({ firstName: o.firstName ?? 'Ana' }) },
     conversation: {
       findFirst: jest.fn().mockResolvedValue({ botEstado: o.botEstado ?? 'DEFAULT', isArchived: false, botBorrador: o.borrador ?? null, customer: { firstName: 'Ana', lastName: null } }),
