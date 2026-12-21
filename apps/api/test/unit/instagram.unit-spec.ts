@@ -1,5 +1,5 @@
 import { createHmac } from 'crypto';
-import { BadRequestException, ConflictException, ForbiddenException, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, UnprocessableEntityException } from '@nestjs/common';
 import { InstagramService, IgWebhookBody } from '../../src/instagram/instagram.service';
 import { ConversationsService } from '../../src/conversations/conversations.service';
 
@@ -41,16 +41,10 @@ function mensaje(mid: string, texto: string, extra: Record<string, unknown> = {}
 }
 const evento = (...mensajes: unknown[]): IgWebhookBody => ({ object: 'instagram', entry: [{ id: IG_CUENTA, messaging: mensajes as any }] });
 
-function build(overrides: Record<string, any> = {}, cfg: Record<string, string> = {}, mail?: any) {
+function build(overrides: Record<string, any> = {}, cfg: Record<string, string> = {}) {
   const prisma: any = {
     business: { findUnique: jest.fn().mockResolvedValue({ subdomain: 'mitienda' }) },
     member: { findFirst: jest.fn().mockResolvedValue(null) },
-    instagramEarlyAccess: {
-      findUnique: jest.fn().mockResolvedValue(null),
-      findMany: jest.fn().mockResolvedValue([]),
-      upsert: jest.fn().mockImplementation(({ create }) => Promise.resolve({ username: create.username, requestedAt: new Date('2026-10-08') })),
-      update: jest.fn().mockResolvedValue({}),
-    },
     instagramConnection: {
       findUnique: jest.fn().mockResolvedValue({ businessId: BIZ, igUserId: IG_CUENTA, status: 'ACTIVE' }),
       findMany: jest.fn().mockResolvedValue([]),
@@ -76,7 +70,7 @@ function build(overrides: Record<string, any> = {}, cfg: Record<string, string> 
     $transaction: jest.fn().mockResolvedValue([]),
     ...overrides,
   };
-  return { svc: new InstagramService(prisma, config(cfg), mail), prisma };
+  return { svc: new InstagramService(prisma, config(cfg)), prisma };
 }
 
 function respuesta(json: unknown, ok = true, status = 200) {
@@ -213,7 +207,7 @@ describe('InstagramService (unit)', () => {
     it('una imagen del cliente se guarda como adjunto, bajada al almacenamiento propio', async () => {
       const medios: any = { guardarImagenEntrante: jest.fn().mockResolvedValue('https://almacen/mensajes/a.jpg') };
       const { prisma } = build();
-      const svc = new InstagramService(prisma, config(), undefined, medios);
+      const svc = new InstagramService(prisma, config(), medios);
       const msg = { sender: { id: IGSID }, recipient: { id: IG_CUENTA }, timestamp: 1790000000000, message: { mid: 'mid.IMG', attachments: [{ type: 'image', payload: { url: 'https://scontent.cdninstagram.com/x.jpg' } }] } };
       await svc.procesarWebhook(evento(msg));
 
@@ -226,7 +220,7 @@ describe('InstagramService (unit)', () => {
     it('si no se pudo guardar la imagen, queda con la dirección que dio Instagram', async () => {
       const medios: any = { guardarImagenEntrante: jest.fn().mockResolvedValue(null) };
       const { prisma } = build();
-      const svc = new InstagramService(prisma, config(), undefined, medios);
+      const svc = new InstagramService(prisma, config(), medios);
       const msg = { sender: { id: IGSID }, recipient: { id: IG_CUENTA }, timestamp: 1790000000000, message: { mid: 'mid.IMG2', attachments: [{ type: 'image', payload: { url: 'https://scontent.cdninstagram.com/y.jpg' } }] } };
       await svc.procesarWebhook(evento(msg));
       expect(prisma.message.create).toHaveBeenCalledWith({
@@ -398,6 +392,12 @@ describe('InstagramService (unit)', () => {
       const ajeno = build({ business: { findUnique: jest.fn().mockResolvedValue({ subdomain: 'ajena' }) } }, lista);
       await expect(ajeno.svc.asegurarHabilitado(BIZ)).rejects.toBeInstanceOf(ForbiddenException);
     });
+
+    it('con "*" en producción habilita a cualquier negocio sin consultar la base', async () => {
+      const { svc, prisma } = build({}, { INSTAGRAM_NEGOCIOS_HABILITADOS: '*', NODE_ENV: 'production' });
+      await expect(svc.asegurarHabilitado(BIZ)).resolves.toBeUndefined();
+      expect(prisma.business.findUnique).not.toHaveBeenCalled();
+    });
   });
 
   // Tras el login de Instagram se vuelve al MISMO panel desde el que se empezó: antes se volvía siempre a
@@ -490,130 +490,6 @@ describe('InstagramService (unit)', () => {
       const { svc } = build({}, {});
       expect(await svc.retornoDelState(undefined)).toBeUndefined();
       expect(await svc.retornoDelState('inventado.firma')).toBeUndefined();
-    });
-  });
-
-  describe('acceso anticipado', () => {
-    const PROD = { NODE_ENV: 'production' };
-    const NEGOCIO = { findUnique: jest.fn().mockResolvedValue({ name: 'Mi Tienda', subdomain: 'mitienda' }) };
-    const pedidoHabilitado = { instagramEarlyAccess: { findUnique: jest.fn().mockResolvedValue({ status: 'ENABLED' }) } };
-
-    it('un pedido aceptado habilita al negocio aunque no esté en la lista de producción', async () => {
-      await expect(build(pedidoHabilitado, PROD).svc.asegurarHabilitado(BIZ)).resolves.toBeUndefined();
-      const pendiente = build({ instagramEarlyAccess: { findUnique: jest.fn().mockResolvedValue({ status: 'PENDING' }) } }, PROD);
-      await expect(pendiente.svc.asegurarHabilitado(BIZ)).rejects.toBeInstanceOf(ForbiddenException);
-    });
-
-    it('estadoParaPanel: sin acceso devuelve el pedido, con acceso devuelve la conexión', async () => {
-      const pidio = { instagramEarlyAccess: { findUnique: jest.fn().mockResolvedValue({ username: 'mitienda', requestedAt: new Date('2026-10-08') }) } };
-      const sinAcceso = await build(pidio, PROD).svc.estadoParaPanel(BIZ);
-      expect(sinAcceso).toMatchObject({ habilitado: false, connected: false, solicitud: { username: 'mitienda' } });
-      const conAcceso = await build(pedidoHabilitado, PROD).svc.estadoParaPanel(BIZ);
-      expect(conAcceso).toMatchObject({ habilitado: true, connected: true });
-    });
-
-    it('solicitarAcceso guarda el usuario normalizado para ESE negocio y avisa al equipo', async () => {
-      const mail = { sendCustomEmail: jest.fn().mockResolvedValue(true) };
-      const { svc, prisma } = build({ business: NEGOCIO }, PROD, mail);
-      const pedido = await svc.solicitarAcceso(BIZ, '  @Mi.Tienda_1 ');
-      expect(pedido.username).toBe('mi.tienda_1');
-      expect(prisma.instagramEarlyAccess.upsert).toHaveBeenCalledWith(expect.objectContaining({ where: { businessId: BIZ }, create: { businessId: BIZ, username: 'mi.tienda_1', contactEmail: null } }));
-      expect(mail.sendCustomEmail).toHaveBeenCalledTimes(1);
-      expect(mail.sendCustomEmail.mock.calls[0][2]).toContain('@mi.tienda_1');
-    });
-
-    it('pedir de nuevo con el mismo usuario no vuelve a avisar; con otro, sí', async () => {
-      const mail = { sendCustomEmail: jest.fn().mockResolvedValue(true) };
-      const { svc } = build({ business: NEGOCIO, instagramEarlyAccess: { findUnique: jest.fn().mockResolvedValue({ username: 'mitienda', status: 'PENDING' }), upsert: jest.fn().mockResolvedValue({ username: 'mitienda', requestedAt: new Date() }) } }, PROD, mail);
-      await svc.solicitarAcceso(BIZ, '@mitienda');
-      expect(mail.sendCustomEmail).not.toHaveBeenCalled();
-      await svc.solicitarAcceso(BIZ, '@otrousuario');
-      expect(mail.sendCustomEmail).toHaveBeenCalledTimes(1);
-    });
-
-    it('rechaza usuarios inválidos y a los negocios que ya están habilitados', async () => {
-      const { svc } = build({}, PROD);
-      for (const malo of ['', 'con espacio', 'a'.repeat(31), '<script>']) {
-        await expect(svc.solicitarAcceso(BIZ, malo)).rejects.toBeInstanceOf(BadRequestException);
-      }
-      await expect(build(pedidoHabilitado, PROD).svc.solicitarAcceso(BIZ, 'mitienda')).rejects.toBeInstanceOf(ConflictException);
-    });
-
-    it('si falla el correo, el pedido igual queda guardado', async () => {
-      const mail = { sendCustomEmail: jest.fn().mockRejectedValue(new Error('resend caído')) };
-      const { svc } = build({ business: NEGOCIO }, PROD, mail);
-      await expect(svc.solicitarAcceso(BIZ, 'mitienda')).resolves.toMatchObject({ username: 'mitienda' });
-      expect(mail.sendCustomEmail).toHaveBeenCalledTimes(1);
-    });
-
-    it('el superadmin habilita y quita el acceso; sin pedido, no encuentra el negocio', async () => {
-      const { svc, prisma } = build({ instagramEarlyAccess: { findUnique: jest.fn().mockResolvedValue({ id: 'a1' }), update: jest.fn().mockResolvedValue({}) } });
-      await svc.cambiarHabilitacion(BIZ, true);
-      expect(prisma.instagramEarlyAccess.update).toHaveBeenCalledWith(expect.objectContaining({ where: { businessId: BIZ }, data: expect.objectContaining({ status: 'ENABLED' }) }));
-      await svc.cambiarHabilitacion(BIZ, false);
-      expect(prisma.instagramEarlyAccess.update).toHaveBeenLastCalledWith(expect.objectContaining({ data: { status: 'PENDING', enabledAt: null } }));
-      await expect(build({}).svc.cambiarHabilitacion(BIZ, true)).rejects.toBeInstanceOf(NotFoundException);
-    });
-
-    it('solicitarAcceso guarda el correo de quien pide, buscado en ESE negocio', async () => {
-      const { svc, prisma } = build({ member: { findFirst: jest.fn().mockResolvedValue({ email: 'dueno@tienda.com' }) } }, PROD);
-      await svc.solicitarAcceso(BIZ, 'mitienda', 'm-1');
-      expect(prisma.member.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'm-1', businessId: BIZ } }));
-      expect(prisma.instagramEarlyAccess.upsert).toHaveBeenCalledWith(expect.objectContaining({ create: { businessId: BIZ, username: 'mitienda', contactEmail: 'dueno@tienda.com' } }));
-    });
-
-    describe('aviso al habilitar', () => {
-      const pendiente = (extra: Record<string, unknown> = {}) => ({
-        instagramEarlyAccess: {
-          findUnique: jest.fn().mockResolvedValue({ id: 'a1', status: 'PENDING', username: 'mitienda', contactEmail: 'pidio@tienda.com', ...extra }),
-          update: jest.fn().mockResolvedValue({ businessId: BIZ, status: 'ENABLED' }),
-        },
-        business: { findUnique: jest.fn().mockResolvedValue({ name: 'Mi Tienda', subdomain: 'mitienda' }) },
-      });
-
-      it('al pasar de pendiente a habilitado manda el correo con el botón a Difusión', async () => {
-        const mail = { sendInstagramAccesoListo: jest.fn().mockResolvedValue(true) };
-        const { svc } = build(pendiente(), {}, mail);
-        const r = await svc.cambiarHabilitacion(BIZ, true);
-        expect(r.avisado).toBe(true);
-        expect(mail.sendInstagramAccesoListo).toHaveBeenCalledWith(
-          'pidio@tienda.com',
-          { storeName: 'Mi Tienda', username: 'mitienda', panelUrl: 'https://mitienda.orbita.site/admin/ventas/difusion' },
-          { businessId: BIZ },
-        );
-      });
-
-      it('sin correo guardado (pedido viejo) avisa al propietario del negocio', async () => {
-        const mail = { sendInstagramAccesoListo: jest.fn().mockResolvedValue(true) };
-        const { svc, prisma } = build({ ...pendiente({ contactEmail: null }), member: { findFirst: jest.fn().mockResolvedValue({ email: 'owner@tienda.com' }) } }, {}, mail);
-        await svc.cambiarHabilitacion(BIZ, true);
-        expect(prisma.member.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { businessId: BIZ, role: { name: 'owner' }, status: 'ACTIVE' } }));
-        expect(mail.sendInstagramAccesoListo.mock.calls[0][0]).toBe('owner@tienda.com');
-      });
-
-      it('no reenvía si ya estaba habilitado, ni al quitar el acceso', async () => {
-        const mail = { sendInstagramAccesoListo: jest.fn().mockResolvedValue(true) };
-        const yaHabilitado = build(pendiente({ status: 'ENABLED' }), {}, mail);
-        expect((await yaHabilitado.svc.cambiarHabilitacion(BIZ, true)).avisado).toBe(false);
-        const quitar = build(pendiente({ status: 'ENABLED' }), {}, mail);
-        expect((await quitar.svc.cambiarHabilitacion(BIZ, false)).avisado).toBe(false);
-        expect(mail.sendInstagramAccesoListo).not.toHaveBeenCalled();
-      });
-
-      it('si el correo falla, igual queda habilitado y avisado=false', async () => {
-        const mail = { sendInstagramAccesoListo: jest.fn().mockRejectedValue(new Error('resend caído')) };
-        const { svc, prisma } = build(pendiente(), {}, mail);
-        const r = await svc.cambiarHabilitacion(BIZ, true);
-        expect(r.avisado).toBe(false);
-        expect(prisma.instagramEarlyAccess.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'ENABLED' }) }));
-      });
-
-      it('sin ningún correo a quién avisar, avisado=false', async () => {
-        const mail = { sendInstagramAccesoListo: jest.fn() };
-        const { svc } = build(pendiente({ contactEmail: null }), {}, mail);
-        expect((await svc.cambiarHabilitacion(BIZ, true)).avisado).toBe(false);
-        expect(mail.sendInstagramAccesoListo).not.toHaveBeenCalled();
-      });
     });
   });
 });

@@ -23,6 +23,8 @@ export interface ReporteSemanalData {
   miranNoCompran: (ProductoDelReporte & { vistas: number })[]
   sinStockConVistas: (ProductoDelReporte & { vistas: number })[]
   consejos: string[]
+  // Detalles de la tienda para mejorar. Los reportes de antes del 18/12/2026 no lo tienen.
+  mejoras?: string[]
 }
 
 export type RespuestaReporte = { data: ReporteSemanalData; generadoEl: string }

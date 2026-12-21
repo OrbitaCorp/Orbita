@@ -35,10 +35,15 @@ import {
     COPY_CIERRE, COPY_PASO, DESTINO_DEL_PASO, NOMBRES_DE_PASOS, decidirPrimerosPasos, guiandoPrimerProducto, pasoInicial, type Tramo, type VistaPrimerosPasos,
 } from './primerosPasos'
 import {
-    DESCARTADAS_PARA_SILENCIAR, ESPERA_INICIAL_MS, POSPONER_IGNORADA_MS, POSPONER_SUGERENCIA_MS, SILENCIO_MS,
+    DESCARTADAS_PARA_SILENCIAR, ESPERA_INICIAL_MS, INTERVALO_MS, POSPONER_IGNORADA_MS, POSPONER_SUGERENCIA_MS, SILENCIO_MS,
     claveDeSugerencia, elegirSugerencia,
     type Sugerencia,
 } from './sugerencias'
+import { esRubroTurismo } from '@/modules/turismo/tipos'
+import {
+    COPY_CIERRE_TURISMO, COPY_PASO_TURISMO, DESTINO_DEL_PASO_TURISMO, NOMBRES_DE_PASOS_TURISMO,
+    RECORRIDO_ORBI_TURISMO, SUGERENCIAS_TURISMO, decidirPrimerosPasosTurismo, recorridoTurismoDe,
+} from '@/modules/turismo/panel/ayudaTurismo'
 import { ESTADO_AYUDA_VACIO, POSPONER_MS, guardarAyuda, leerAyuda, type EstadoAyuda } from './almacen'
 import { AvisoChico, EstilosAyuda, Tarjeta } from './piezas'
 import Recorrido from './Recorrido'
@@ -67,7 +72,8 @@ export default function AyudaHost() {
     const router = useRouter()
     const { user } = useAuth()
     const esMember = user?.type === 'member'
-    const negocioId = user?.type === 'member' ? user.business.id : ''
+    const esTurismo = esMember && esRubroTurismo(user.business.industry)
+    const negocioId = esMember ? user.business.id : ''
     // El modo prueba (?ayuda=probar) es solo de la tienda "negocio" (ver acceso.ts).
     const modoPruebaPermitido = user?.type === 'member' && puedeUsarModoPrueba(user.business.subdomain)
     // Mismo criterio que el tutorial anterior: configurar la tienda es cosa del
@@ -218,13 +224,15 @@ export default function AyudaHost() {
     }, [pasoDePrueba, creados, actualizarAyuda])
 
     // Durante la guía, el primer producto vuelve siempre a la lista (ver guiaPrimerProducto.ts).
-    const guiandoProducto = esAdmin && guiandoPrimerProducto(cumplidas, !!ayuda?.enCurso)
+    const guiandoProducto = !esTurismo && esAdmin && guiandoPrimerProducto(cumplidas, !!ayuda?.enCurso)
     useEffect(() => { marcarGuiaPrimerProducto(guiandoProducto) }, [guiandoProducto])
     useEffect(() => () => marcarGuiaPrimerProducto(false), [])
 
     const primeros: VistaPrimerosPasos = !esAdmin || !ayuda
         ? { tipo: 'nada' }
-        : decidirPrimerosPasos({ cumplidas, seccion, vista, pospuesto, enCurso: ayuda.enCurso, tramo: ayuda.tramo, conCambios, creandoProducto })
+        : esTurismo
+            ? (decidirPrimerosPasosTurismo({ cumplidas, seccion, vista, pospuesto, enCurso: ayuda.enCurso, tramo: ayuda.tramo, conCambios }) as VistaPrimerosPasos)
+            : decidirPrimerosPasos({ cumplidas, seccion, vista, pospuesto, enCurso: ayuda.enCurso, tramo: ayuda.tramo, conCambios, creandoProducto })
 
     // Quien llegó a ver el modal o la tira está "en curso": al crear el producto
     // sigue con Apariencia y el cierre. Quien ya tenía todo hecho antes nunca los ve.
@@ -302,7 +310,11 @@ export default function AyudaHost() {
     // Espera a saber si hay primeros pasos pendientes (cumplidas o fallo) para
     // no mostrar dos cosas a la vez ni parpadear.
     const listoParaAviso = !!ayuda && (!esAdmin || cumplidas !== null || fallo)
-    const modulo = recorridoDe(clave)
+    const obtenerRecorrido = useCallback(
+        (c: string) => (esTurismo ? recorridoTurismoDe(c) : recorridoDe(c)),
+        [esTurismo],
+    )
+    const modulo = obtenerRecorrido(clave)
     // Un recorrido es de UNA pantalla: si la persona cambia de pantalla (por ejemplo, tocó
     // "Crear descuento"), el de la lista se cierra y no se queda flotando sobre el formulario.
     // Si el cambio vino de tocar lo señalado, `encadenar` abre la guía que sigue.
@@ -327,7 +339,7 @@ export default function AyudaHost() {
         actualizarAyuda(a => ({ ...a, vistos: [...new Set([...a.vistos, APARIENCIA, GUIA_APARIENCIA])] }))
     }, [abrirGuiaApariencia, actualizarAyuda])
 
-    const hayNovedadesPendientes = esAdmin && seccion === 'dashboard' && !!ayuda && novedadesSinVer(ayuda.novedadesVistas).length > 0
+    const hayNovedadesPendientes = !esTurismo && esAdmin && seccion === 'dashboard' && !!ayuda && novedadesSinVer(ayuda.novedadesVistas).length > 0
     const libre = esMember && listoParaAviso && primeros.tipo === 'nada' && !orbiAbierto && !!modulo && !novedadesAbiertas && !hayNovedadesPendientes
     const ofrecer = libre && !ayuda?.vistos.includes(clave)
     // Pidió este tutorial desde una sugerencia: se abre directo, sin preguntarle de nuevo.
@@ -347,36 +359,45 @@ export default function AyudaHost() {
     const encadenar = useCallback((siguiente: string) => {
         setHojaAbierta(false)
         setTimeout(() => {
-            if (!recorridoDe(siguiente)) return
+            if (!obtenerRecorrido(siguiente)) return
             setAvisada(siguiente)
             setAvisoCerrado(true)
             setSugerencia(null)
             setHojaAbierta(true)
             actualizarAyuda(a => (a.vistos.includes(siguiente) ? a : { ...a, vistos: [...a.vistos, siguiente] }))
         }, 600)
-    }, [actualizarAyuda])
+    }, [actualizarAyuda, obtenerRecorrido])
 
     // "Ver tutorial" (la barra de arriba, la fila del celular o el aviso del módulo) primero
-    // pregunta cómo verlo: video o recorrido guiado (EleccionTutorial).
+    // pregunta cómo verlo: video o recorrido guiado (EleccionTutorial). En Turismo va directo al recorrido.
     const [eligiendo, setEligiendo] = useState<string | null>(null)
     const abrirRecorrido = useCallback((c: string) => {
         setEligiendo(null)
-        if (!recorridoDe(c)) return
+        if (!obtenerRecorrido(c)) return
         setAvisada(c)
         setAvisoCerrado(true)
         setSugerencia(null)
         setHojaAbierta(true)
-    }, [])
+    }, [obtenerRecorrido])
     const claveRef = useRef(clave)
-    useEffect(() => { claveRef.current = clave })
+    const esTurismoRef = useRef(esTurismo)
+    const obtenerRecorridoRef = useRef(obtenerRecorrido)
+    const abrirRecorridoRef = useRef(abrirRecorrido)
+    useEffect(() => {
+        claveRef.current = clave
+        esTurismoRef.current = esTurismo
+        obtenerRecorridoRef.current = obtenerRecorrido
+        abrirRecorridoRef.current = abrirRecorrido
+    })
     useEffect(() => {
         const abrir = () => {
             const c = claveRef.current
-            if (!recorridoDe(c)) return
+            if (!obtenerRecorridoRef.current(c)) return
             setHojaAbierta(false)
             setAvisoCerrado(true)
             setSugerencia(null)
-            setEligiendo(c)
+            if (esTurismoRef.current) abrirRecorridoRef.current(c)
+            else setEligiendo(c)
         }
         window.addEventListener(EVENTO_ABRIR_AYUDA, abrir)
         return () => window.removeEventListener(EVENTO_ABRIR_AYUDA, abrir)
@@ -423,7 +444,7 @@ export default function AyudaHost() {
     }, [mostrarNovedadesAuto, ayuda, abrirConVigentes])
 
     useEffect(() => {
-        if (!esAdmin || NOVEDADES.length === 0) return
+        if (esTurismo || !esAdmin || NOVEDADES.length === 0) return
         const abrirNovedades = () => {
             setHojaAbierta(false)
             setAvisoCerrado(true)
@@ -447,11 +468,21 @@ export default function AyudaHost() {
         const t = setTimeout(() => {
             const a = ayudaRef.current
             if (!a) return
-            const elegida = elegirSugerencia({
-                cumplidas, sabe: a.sabe, posponer: a.posponer, ultima: a.prueba ? 0 : a.ultimaSugerencia,
-                silenciadoHasta: a.prueba ? 0 : a.silenciadoHasta,
-                ahora: Date.now(), claveActual: clave,
-            })
+            const ahora = Date.now()
+            const elegida = esTurismoRef.current
+                ? (ahora >= (a.prueba ? 0 : a.silenciadoHasta) && ahora - (a.prueba ? 0 : a.ultimaSugerencia) >= INTERVALO_MS
+                    ? SUGERENCIAS_TURISMO.find(s =>
+                        !cumplidas.includes(s.id)
+                        && !a.sabe.includes(s.id)
+                        && (a.posponer[s.id] ?? 0) <= ahora
+                        && claveDeSugerencia(s) !== clave,
+                    ) ?? null
+                    : null)
+                : elegirSugerencia({
+                    cumplidas, sabe: a.sabe, posponer: a.posponer, ultima: a.prueba ? 0 : a.ultimaSugerencia,
+                    silenciadoHasta: a.prueba ? 0 : a.silenciadoHasta,
+                    ahora, claveActual: clave,
+                })
             if (!elegida) return
             setSugerencia(elegida)
             actualizarAyuda(x => ({ ...x, ultimaSugerencia: Date.now() }))
@@ -480,7 +511,7 @@ export default function AyudaHost() {
 
     if (!esMember || !ayuda) return null
 
-    const recorridoAbierto = hojaAbierta ? recorridoDe(avisada ?? clave) : null
+    const recorridoAbierto = hojaAbierta ? obtenerRecorrido(avisada ?? clave) : null
     const recorridoNodo = recorridoAbierto && (
         <Recorrido
             // Otra guía arranca de su primer paso, aunque reemplace a una abierta.
@@ -490,11 +521,11 @@ export default function AyudaHost() {
             onAbrir={encadenar}
         />
     )
-    const eleccionNodo = eligiendo && (
+    const eleccionNodo = !esTurismo && eligiendo && (
         <EleccionTutorial
             key={eligiendo}
             clave={eligiendo}
-            hayRecorrido={!!recorridoDe(eligiendo)}
+            hayRecorrido={!!obtenerRecorrido(eligiendo)}
             onRecorrido={() => abrirRecorrido(eligiendo)}
             onCerrar={() => setEligiendo(null)}
         />
@@ -519,11 +550,15 @@ export default function AyudaHost() {
         // acompaña únicamente la tira.
         // Tampoco en Apariencia: ahí la guía corta señala las plantillas, y después
         // la pantalla tiene que quedar nítida para ver cómo queda cada una.
-        const foco = primeros.paso === 'categoria'
-            ? { objetivo: 'nueva-categoria', texto: 'Tocá acá para crear tu primera categoría' }
-            : primeros.paso === 'apariencia' || vista === 'nuevo' || creandoProducto
+        const foco = esTurismo
+            ? (primeros.paso === 'apariencia'
                 ? null
-                : { objetivo: 'crear-producto', texto: 'Tocá acá para cargar tu primer producto' }
+                : { objetivo: 'turismo-nuevo-destino', texto: 'Tocá acá para cargar tu primer destino' })
+            : (primeros.paso === 'categoria'
+                ? { objetivo: 'nueva-categoria', texto: 'Tocá acá para crear tu primera categoría' }
+                : primeros.paso === 'apariencia' || vista === 'nuevo' || creandoProducto
+                    ? null
+                    : { objetivo: 'crear-producto', texto: 'Tocá acá para cargar tu primer producto' })
         return (
             <>
                 <div role="status" style={{
@@ -558,7 +593,9 @@ export default function AyudaHost() {
                         objetivo={foco.objetivo}
                         texto={foco.texto}
                         // Al tocar el botón señalado, la guía del formulario o de la ventana que se abre.
-                        alTocar={() => encadenar(primeros.paso === 'categoria' ? 'categorias/nueva' : 'catalogo/nuevo')}
+                        alTocar={() => {
+                            if (!esTurismo) encadenar(primeros.paso === 'categoria' ? 'categorias/nueva' : 'catalogo/nuevo')
+                        }}
                     />
                 )}
                 {recorridoNodo}
@@ -568,24 +605,29 @@ export default function AyudaHost() {
         )
     }
     if (primeros.tipo === 'modal') {
-        const c = primeros.paso === 'producto' && seccion === 'categorias'
-            ? COPY_PASO.productoTrasCategoria
-            : COPY_PASO[primeros.paso]
+        const c = esTurismo
+            ? COPY_PASO_TURISMO[(primeros.paso === 'apariencia' ? 'apariencia' : 'destino')]
+            : (primeros.paso === 'producto' && seccion === 'categorias'
+                ? COPY_PASO.productoTrasCategoria
+                : COPY_PASO[primeros.paso])
+        const nombresPasos = esTurismo ? NOMBRES_DE_PASOS_TURISMO : NOMBRES_DE_PASOS
         return (
             <>
                 <EstilosAyuda />
                 {!novedadesAbiertas && (
                     <Tarjeta
-                        pasos={{ actual: c.numero, nombres: NOMBRES_DE_PASOS }}
-                        etiqueta={`Paso ${c.numero} de ${NOMBRES_DE_PASOS.length}`}
+                        pasos={{ actual: c.numero, nombres: nombresPasos }}
+                        etiqueta={`Paso ${c.numero} de ${nombresPasos.length}`}
                         titulo={c.titulo}
                         texto={c.texto}
                         boton={c.boton}
                         onBoton={() => {
-                            const destino = DESTINO_DEL_PASO[primeros.paso]
+                            const destino = esTurismo
+                                ? DESTINO_DEL_PASO_TURISMO[(primeros.paso === 'apariencia' ? 'apariencia' : 'destino')]
+                                : DESTINO_DEL_PASO[primeros.paso]
                             ir(destino.seccion, destino.query)
                             // En el formulario del producto y en Apariencia la guía arranca sola; en Categorías primero se señala el botón.
-                            if (primeros.paso === 'producto') encadenar('catalogo/nuevo')
+                            if (!esTurismo && primeros.paso === 'producto') encadenar('catalogo/nuevo')
                         }}
                         secundario={c.despues}
                         onSecundario={() => {
@@ -602,18 +644,19 @@ export default function AyudaHost() {
     }
     if (primeros.tipo === 'cierre') {
         const cerrar = () => actualizarAyuda(terminarPasos)
+        const cierre = esTurismo ? COPY_CIERRE_TURISMO : COPY_CIERRE
         return (
             <>
                 <EstilosAyuda />
                 {!novedadesAbiertas && (
                     <Tarjeta
                         etiqueta="Listo"
-                        titulo={COPY_CIERRE.titulo}
-                        texto={COPY_CIERRE.texto}
-                        puntos={COPY_CIERRE.puntos}
-                        boton={COPY_CIERRE.boton}
+                        titulo={cierre.titulo}
+                        texto={cierre.texto}
+                        puntos={cierre.puntos}
+                        boton={cierre.boton}
                         onBoton={() => pasarA('orbi')}
-                        secundario={COPY_CIERRE.despues}
+                        secundario={cierre.despues}
                         onSecundario={cerrar}
                         cerrar={cerrar}
                     />
@@ -628,7 +671,7 @@ export default function AyudaHost() {
                 <EstilosAyuda />
                 {/* El foco no bloquea la pantalla: si tocó "Ver tutorial", primero eso. */}
                 {!novedadesAbiertas && !orbiAbierto && !eligiendo && !hojaAbierta && (
-                    <Recorrido recorrido={RECORRIDO_ORBI} onCerrar={() => pasarA('correo')} />
+                    <Recorrido recorrido={esTurismo ? RECORRIDO_ORBI_TURISMO : RECORRIDO_ORBI} onCerrar={() => pasarA('correo')} />
                 )}
                 {recorridoNodo}
                 {eleccionNodo}
@@ -668,7 +711,11 @@ export default function AyudaHost() {
                     region="Tutorial del módulo"
                     texto={modulo.pregunta ?? `¿Querés ver cómo funciona ${modulo.titulo}?`}
                     principal="Ver tutorial"
-                    onPrincipal={() => { setAvisoCerrado(true); setEligiendo(clave) }}
+                    onPrincipal={() => {
+                        setAvisoCerrado(true)
+                        if (esTurismo) abrirRecorrido(clave)
+                        else setEligiendo(clave)
+                    }}
                     secundaria="Ahora no"
                     onSecundaria={() => setAvisoCerrado(true)}
                     onCerrar={() => setAvisoCerrado(true)}

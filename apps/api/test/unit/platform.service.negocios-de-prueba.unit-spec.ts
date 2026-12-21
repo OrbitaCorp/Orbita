@@ -68,6 +68,33 @@ describe('PlatformService — negocios de prueba', () => {
     expect(res.tipos).toEqual({ reales: 40, pruebas: 5 });
   });
 
+  it('separa por módulo: cada fila dice el suyo, se filtra y se cuenta cuántos hay de cada uno', async () => {
+    const prisma = makePrisma();
+    const fila = (modulos: string[]) => ({
+      id: 'b', name: 'n', subdomain: 's', industry: 'i', mode: 'FULL', isActive: true, isPaused: false, createdAt: new Date(),
+      isTest: false, isDemo: false, subscription: null, members: [], customDomains: [], reservasConfig: modulos.map((modulo) => ({ modulo })),
+      _count: { products: 0, orders: 0, customers: 0 },
+    });
+    prisma.business.findMany.mockResolvedValue([fila([]), fila(['TURNOS']), fila(['ALQUILERES']), fila(['GIMNASIO'])]);
+    prisma.business.count
+      .mockResolvedValueOnce(4).mockResolvedValueOnce(40).mockResolvedValueOnce(5)
+      .mockResolvedValueOnce(30).mockResolvedValueOnce(6).mockResolvedValueOnce(3).mockResolvedValueOnce(1);
+    const res = await servicio(prisma).listBusinesses({});
+    expect(res.data.map((r) => r.modulo)).toEqual(['TIENDA', 'TURNOS', 'ALQUILERES', 'GIMNASIO']);
+    expect(res.modulos).toEqual({ TIENDA: 30, TURNOS: 6, ALQUILERES: 3, GIMNASIO: 1, POS: 0 });
+    // Los conteos por módulo respetan el tipo (acá, solo reales).
+    expect(prisma.business.count.mock.calls[3][0].where).toEqual({ AND: [SOLO_REALES, { reservasConfig: { none: {} } }] });
+
+    prisma.business.findMany.mockClear();
+    await servicio(prisma).listBusinesses({ modulo: 'TURNOS', search: 'x' });
+    expect(prisma.business.findMany.mock.calls[0][0].where).toMatchObject({ reservasConfig: { some: { modulo: 'TURNOS' } } });
+    expect(prisma.business.findMany.mock.calls[0][0].where.OR).toHaveLength(3);
+
+    prisma.business.findMany.mockClear();
+    await servicio(prisma).listBusinesses({ modulo: 'POS' });
+    expect(prisma.business.findMany.mock.calls[0][0].where).toMatchObject({ id: { in: [] } });
+  });
+
   it('las series, suscripciones, dominios y dueños salen solo de reales', async () => {
     const prisma = makePrisma();
     const svc = servicio(prisma);

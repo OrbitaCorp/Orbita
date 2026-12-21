@@ -578,4 +578,12 @@ const CSS = `
   .msg-hilo-cabecera .msg-cliente-boton { padding: 0 9px; }
 }
 @media (prefers-reduced-motion: reduce) { .msg-giro { animation: none; } .msg-charla, .msg-buscador, .msg-filtros button { transition: none; } }
+/* Panel como app (celular): toques de 44 px, tarjetas sin sombra y grillas al ancho del teléfono. */
+@media (max-width: 768px) {
+  .msg-raiz { margin-top: 12px; }
+  .msg-caja { height: calc(100dvh - 228px - env(safe-area-inset-bottom, 0px)); min-height: 420px; box-shadow: none; }
+  .msg-buscador { height: 44px; }
+  .msg-filtros button { height: 36px; }
+  .msg-ajustes, .msg-volver, .msg-adjuntar, .msg-enviar { width: 44px; height: 44px; }
+}
 `

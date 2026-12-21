@@ -5,12 +5,12 @@ import { ExecutionContext, ForbiddenException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { PlatformAdminGuard } from '../../src/common/guards/platform-admin.guard';
 import { PLATFORM_ROLE_KEY } from '../../src/common/decorators/platform-role.decorator';
-import { InstagramAdminController } from '../../src/instagram/instagram-admin.controller';
 import { InstagramBandejaController } from '../../src/marketing/instagram-bandeja.controller';
 import { InstagramContenidoController } from '../../src/marketing/instagram-contenido.controller';
 import { InstagramVentasController } from '../../src/marketing/instagram-ventas/instagram-ventas.controller';
 import { WhatsappVentasController } from '../../src/marketing/whatsapp-ventas/whatsapp-ventas.controller';
 import { LeadsController } from '../../src/marketing/leads/leads.controller';
+import { CaptacionController } from '../../src/marketing/captacion/captacion.controller';
 import { MarketingController } from '../../src/marketing/marketing.controller';
 import { McpConsentimientoController } from '../../src/marketing/prospeccion/mcp/mcp.controller';
 import { ProspeccionController } from '../../src/marketing/prospeccion/prospeccion.controller';
@@ -31,7 +31,7 @@ import { SupportAdminController } from '../../src/support/support-admin.controll
 // habilita un endpoint más (o se le cierra uno), este test se rompe y obliga a decidirlo a conciencia.
 
 const CONTROLADORES = [
-  InstagramAdminController, InstagramBandejaController, InstagramContenidoController, InstagramVentasController, WhatsappVentasController, LeadsController, MarketingController, McpConsentimientoController,
+  InstagramBandejaController, InstagramContenidoController, InstagramVentasController, WhatsappVentasController, LeadsController, CaptacionController, MarketingController, McpConsentimientoController,
   ProspeccionController, TiktokController, VideosController, TutorialesController, PlatformAuditController, CorreoPlataformaController,
   CostsController, OrbiSaludController, ConversacionesPlataformaController, OrbiUsoPlataformaController, PlatformController, SupportAdminController,
   SeguimientoController,
@@ -99,8 +99,8 @@ describe('Rol MARKETING — acceso por lista cerrada', () => {
     expect(aparte.filter((n) => n.startsWith('InstagramVentasController.')).length).toBe(rutasDe(InstagramVentasController).length);
     // El WhatsApp de la empresa (conexión y Orbi atendiendo a los clientes), igual que Instagram. La lista de socios, que da
     // acceso a los datos internos (cobros incluidos), solo la cambia un superadmin: lo controla el servicio. La bandeja
-    // (tiene las charlas de los socios) y el aviso a los dueños (manda mensajes pagos a todos) son solo del superadmin.
-    const soloSuperadmin = ['bandeja', 'charla', 'estadoDelAviso', 'pedirPlantillaDelAviso', 'enviarAviso'];
+    // (tiene las charlas de los socios) es solo del superadmin.
+    const soloSuperadmin = ['bandeja', 'charla', 'cambiarBotDeCharla'];
     expect(aparte.filter((n) => n.startsWith('WhatsappVentasController.')).length).toBe(rutasDe(WhatsappVentasController).length - soloSuperadmin.length);
     for (const m of soloSuperadmin) expect(aparte).not.toContain(`WhatsappVentasController.${m}`);
   });
@@ -109,8 +109,9 @@ describe('Rol MARKETING — acceso por lista cerrada', () => {
     const cerrado: [Clase, string][] = [
       [PlatformController, 'suspend'], [PlatformController, 'grantComp'], [PlatformController, 'updateComp'], [PlatformController, 'createAdmin'], [PlatformController, 'updateAdmin'], [PlatformController, 'removeAdmin'],
       [PlatformController, 'revenueSeries'], [PlatformController, 'listSubscriptions'], [PlatformController, 'listBusinesses'], [PlatformController, 'getBusiness'], [PlatformController, 'businessSeries'], [PlatformController, 'listOwners'], [PlatformController, 'listAdmins'], [PlatformController, 'listLogs'],
-      [CostsController, 'overview'], [InstagramAdminController, 'pedidos'],
+      [CostsController, 'overview'],
       [CorreoPlataformaController, 'crearCasilla'], [CorreoPlataformaController, 'borrarCasilla'],
+      [CaptacionController, 'estado'], [CaptacionController, 'guardar'],
       [LeadsController, 'listar'], [LeadsController, 'buscarMas'], [LeadsController, 'crear'], [LeadsController, 'actualizar'], [LeadsController, 'eliminar'],
     ];
     for (const [c, m] of cerrado) {

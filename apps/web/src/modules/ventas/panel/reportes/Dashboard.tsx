@@ -11,7 +11,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/router'
-import { Banknote, ShoppingBag, BarChart3, Users, Globe, Bell, X, Check, Maximize2, CalendarDays, ChevronDown, Receipt, ExternalLink, PauseCircle, Eye } from 'lucide-react'
+import { Banknote, ShoppingBag, BarChart3, Users, Globe, Bell, X, Check, Maximize2, CalendarDays, ChevronDown, Receipt, ExternalLink, PauseCircle, Eye, ChevronRight, Copy, Share2 } from 'lucide-react'
 import { DateRangePicker, fmtChip } from './components/DateRangePicker'
 import { Card } from '@/design-system/components/Card'
 import { Button } from '@/design-system/components/Button'
@@ -34,12 +34,24 @@ import {
 import { TopProductos } from './components/TopProductos'
 import { MetricasAvanzadas } from './components/MetricasAvanzadas'
 import { ManejaPorWhatsapp } from './components/ManejaPorWhatsapp'
+import { useMediaQuery } from '@/components/orbi/useMediaQuery'
+import { MEDIA_APP } from '@/layouts/components/appMovil'
 import type { Pedido } from '../pedidos/types/pedidos.types'
 
 // Misma traducción de estados que usan las pantallas de pedidos.
 const API_A_UI: Record<ApiOrderStatus, Pedido['estado']> = {
     PENDING: 'pendiente', CONFIRMED: 'confirmado', PREPARING: 'preparacion',
     SHIPPED: 'enviado', DELIVERED: 'entregado', COMPLETED: 'entregado', CANCELLED: 'cancelado',
+}
+
+// Celular: el estado de cada pedido como texto de color (sin pastillas).
+const ESTADO_MOVIL: Record<Pedido['estado'], { label: string; color: string }> = {
+    pendiente:   { label: 'Pendiente',      color: 'var(--color-warning)' },
+    confirmado:  { label: 'Confirmado',     color: 'var(--color-primary)' },
+    preparacion: { label: 'En preparación', color: 'var(--color-primary)' },
+    enviado:     { label: 'Enviado',        color: 'var(--color-primary)' },
+    entregado:   { label: 'Entregado',      color: 'var(--color-success)' },
+    cancelado:   { label: 'Cancelado',      color: 'var(--color-error)' },
 }
 
 interface Alerta { id: string; nivel: 'danger' | 'warning'; titulo: string; desc?: string; seccion: string; extra?: Record<string, string> }
@@ -67,6 +79,7 @@ function fechaRelativa(iso: string): string {
 
 export default function Dashboard() {
     const router = useRouter()
+    const celular = useMediaQuery(MEDIA_APP)
     const { user } = useAuth()
     const nombreUsuario = user?.type === 'member' ? user.member.name.split(' ')[0] : ''
 
@@ -190,6 +203,28 @@ export default function Dashboard() {
         }
     }
 
+    // ── Celular: tarjeta de la tienda (link, Copiar, Compartir, Ver tienda) ──
+    const linkTienda = subdominio ? tenantUrl(subdominio, '/') : null
+    const linkTiendaCorto = linkTienda ? linkTienda.replace(/^https?:\/\//, '').replace(/\/$/, '') : ''
+    const copiarLink = async () => {
+        if (!linkTienda) return
+        try {
+            await navigator.clipboard.writeText(linkTienda)
+            setToast('Link copiado')
+        } catch {
+            setToast('No se pudo copiar el link')
+        }
+    }
+    // El menú de compartir del teléfono (WhatsApp, Instagram…); donde no
+    // existe, copia el link.
+    const compartirTienda = async () => {
+        if (!linkTienda) return
+        if (typeof navigator.share !== 'function') { void copiarLink(); return }
+        try {
+            await navigator.share({ url: linkTienda })
+        } catch { /* la persona cerró el menú: nada que avisar */ }
+    }
+
     // Las alertas del backend, convertidas a tarjetas accionables. Descartar
     // una alerta es solo visual (vuelve si el problema sigue al recargar).
     const alertas = useMemo<Alerta[]>(() => {
@@ -202,6 +237,19 @@ export default function Dashboard() {
         if (a.pagosPorConfirmar > 0) lista.push({ id: 'pagos', nivel: 'warning', titulo: `${a.pagosPorConfirmar} pago${a.pagosPorConfirmar === 1 ? '' : 's'} por confirmar`, desc: 'Transferencias pendientes de validación', seccion: 'pedidos' })
         return lista.filter(x => !descartadas.includes(x.id))
     }, [datos, descartadas])
+
+    // Celular: las mismas alertas, como filas de "Para atender" (número + qué es).
+    const paraAtender = useMemo(() => {
+        if (!datos) return []
+        const a = datos.alertas
+        const s = (n: number) => (n === 1 ? '' : 's')
+        const filas: { id: string; n: number; texto: string; color: string; seccion: string }[] = []
+        if (a.pedidosPendientes > 0) filas.push({ id: 'atencion', n: a.pedidosPendientes, texto: `pedido${s(a.pedidosPendientes)} para confirmar`, color: 'var(--color-warning)', seccion: 'pedidos' })
+        if (a.pedidosSinAtender > 0) filas.push({ id: 'sin-atender', n: a.pedidosSinAtender, texto: `pedido${s(a.pedidosSinAtender)} sin atender hace más de 2 h`, color: 'var(--color-error)', seccion: 'pedidos' })
+        if (a.stockCritico > 0) filas.push({ id: 'stock', n: a.stockCritico, texto: `producto${s(a.stockCritico)} con stock crítico`, color: 'var(--color-error)', seccion: 'catalogo' })
+        if (a.pagosPorConfirmar > 0) filas.push({ id: 'pagos', n: a.pagosPorConfirmar, texto: `pago${s(a.pagosPorConfirmar)} por confirmar`, color: 'var(--color-warning)', seccion: 'pedidos' })
+        return filas
+    }, [datos])
 
     const k = datos?.kpis
     const d = datos?.kpis.deltas
@@ -290,11 +338,61 @@ export default function Dashboard() {
                     .dash-act-row { grid-template-columns: 52px minmax(0,1fr) auto !important; padding: 12px 14px !important; }
                     .dash-charts { gap: 12px !important; }
                 }
+
+                /* ── Celular como app (≤768): Inicio propio. La compu no cambia:
+                   todo lo de abajo vive dentro del media query. ── */
+                .dm { display: none; }
+                @media (max-width: 768px) {
+                    .dash-page { padding: 16px 16px 32px !important; }
+                    .dash-solo-compu { display: none !important; }
+                    .dash-saludo h1 { font-size: 26px !important; }
+                    .dm { display: flex; flex-direction: column; gap: 24px; margin-bottom: 24px; }
+                    .dm-sec { display: flex; flex-direction: column; gap: 10px; }
+                    .dm-h2 { margin: 0; font-size: 17px; font-weight: 600; color: var(--color-text); }
+                    .dm-cab { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+                    .dm-lista { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 16px; overflow: hidden; display: flex; flex-direction: column; }
+                    .dm-fila { min-height: 52px; width: 100%; box-sizing: border-box; padding: 0 12px 0 14px; display: flex; align-items: center; gap: 14px;
+                        border: 0; border-top: 1px solid var(--color-border); background: transparent; color: var(--color-text);
+                        font-family: inherit; font-size: 15px; text-align: left; cursor: pointer; }
+                    .dm-fila:first-child { border-top: 0; }
+                    .dm-fila:active { background: var(--color-surface-alt); }
+                    .dm-num { min-width: 26px; font-family: "Geist Mono", monospace; font-variant-numeric: tabular-nums; font-size: 20px; font-weight: 600; }
+                    .dm-chev { color: var(--color-muted); flex-shrink: 0; }
+                    .dm-tienda { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 16px; padding: 8px 8px 16px 16px; display: flex; flex-direction: column; gap: 10px; }
+                    .dm-link { display: flex; align-items: center; gap: 10px; color: var(--color-body); min-width: 0; }
+                    .dm-link-txt { flex: 1; min-width: 0; font-family: "Geist Mono", monospace; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+                    .dm-icono { width: 44px; height: 44px; flex-shrink: 0; border: 0; border-radius: 12px; background: transparent; color: var(--color-body); display: grid; place-items: center; cursor: pointer; }
+                    .dm-btns { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; padding-right: 8px; }
+                    .dm-btn1, .dm-btn2 { height: 48px; box-sizing: border-box; border-radius: 12px; display: flex; align-items: center; justify-content: center; gap: 8px;
+                        font-family: inherit; font-size: 15px; font-weight: 600; text-decoration: none; cursor: pointer; }
+                    .dm-btn1 { border: 0; background: var(--color-primary); color: var(--color-on-primary); }
+                    .dm-btn2 { border: 1px solid var(--color-border-strong); background: var(--color-surface-alt); color: var(--color-text); }
+                    .dm-btn1:disabled { opacity: .6; }
+                    .dm-pausar { align-self: flex-start; min-height: 44px; padding: 0; border: 0; background: none; font-family: inherit; font-size: 14px; color: var(--color-muted); cursor: pointer; }
+                    .dm-seg { display: flex; gap: 2px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 10px; padding: 3px; }
+                    .dm-seg button { height: 38px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: var(--color-muted); font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+                    .dm-seg button[aria-pressed="true"] { background: var(--color-surface-alt); color: var(--color-text); }
+                    .dm-grilla { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; }
+                    .dm-kpi { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+                    .dm-kpi-l { font-size: 13px; color: var(--color-muted); }
+                    .dm-kpi-v { font-family: "Geist Mono", monospace; font-variant-numeric: tabular-nums; font-size: 21px; font-weight: 600; color: var(--color-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+                    .dm-kpi-d { font-size: 12px; }
+                    .dm-vinculo { align-self: flex-start; min-height: 44px; display: flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none;
+                        font-family: inherit; font-size: 14px; font-weight: 600; color: var(--color-primary); cursor: pointer; }
+                    .dm-ped { min-height: 66px; }
+                    .dm-ped-izq { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+                    .dm-ped-nom { font-size: 15px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+                    .dm-ped-sub { font-size: 13px; color: var(--color-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+                    .dm-ped-der { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; flex-shrink: 0; }
+                    .dm-ped-monto { font-family: "Geist Mono", monospace; font-variant-numeric: tabular-nums; font-size: 15px; font-weight: 600; }
+                    .dm-ped-est { font-size: 12px; font-weight: 600; }
+                    .dm-vacio { padding: 16px 14px; font-size: 14px; color: var(--color-muted); }
+                }
             `}</style>
 
             {/* 1. Header */}
             <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap', marginBottom: 20 }}>
-                <div>
+                <div className="dash-saludo">
                     <h1 style={{ fontSize: 26, fontWeight: 700, letterSpacing: '-0.02em', margin: 0, color: 'var(--color-text)' }}>
                         {saludoHora()}{nombreUsuario ? <>, <span style={{ color: 'var(--color-primary)' }}>{nombreUsuario}</span></> : ''}
                     </h1>
@@ -305,7 +403,7 @@ export default function Dashboard() {
                         {cargando && datos && <span style={{ fontSize: 12, color: 'var(--color-primary)' }}>· actualizando…</span>}
                     </div>
                 </div>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                <div className="dash-solo-compu" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                     {/* Segmented: Hoy / Semana / Mes */}
                     <div style={{ display: 'inline-flex', background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 8, padding: 3 }}>
                         {PERIODOS.map((p, i) => (
@@ -421,8 +519,131 @@ export default function Dashboard() {
                 </div>
             )}
 
+            {/* ── Celular (≤768): Inicio como app. Tienda, Para atender, Tus
+                números y Últimos pedidos, con los mismos datos de arriba. ── */}
+            <div className="dm">
+                {celular && <ManejaPorWhatsapp onToast={setToast} onVerPlan={() => goSeccion('configuracion', { vista: 'suscripcion' })} compacto />}
+                {linkTienda && (
+                    <section aria-label="Tu tienda" className="dm-tienda">
+                        <div className="dm-link">
+                            <Globe size={20} aria-hidden="true" style={{ flexShrink: 0 }} />
+                            <span className="dm-link-txt">{linkTiendaCorto}</span>
+                            <button type="button" className="dm-icono" aria-label="Copiar link" onClick={() => void copiarLink()}>
+                                <Copy size={20} aria-hidden="true" />
+                            </button>
+                        </div>
+                        {publicada ? (
+                            <>
+                                <div className="dm-btns">
+                                    <button type="button" className="dm-btn1" onClick={() => void compartirTienda()}>
+                                        <Share2 size={18} aria-hidden="true" />Compartir
+                                    </button>
+                                    <a className="dm-btn2" href={linkTienda} target="_blank" rel="noopener noreferrer">
+                                        <ExternalLink size={18} aria-hidden="true" />Ver tienda
+                                    </a>
+                                </div>
+                                <button type="button" className="dm-pausar" disabled={pausando} onClick={() => setModalPausar(true)}>Pausar tienda</button>
+                            </>
+                        ) : (
+                            <div className="dm-btns">
+                                <button type="button" className="dm-btn1" disabled={publicando} onClick={() => void publicar()}>
+                                    <Globe size={18} aria-hidden="true" />{publicando ? 'Publicando…' : 'Publicar tienda'}
+                                </button>
+                                <a className="dm-btn2" href={linkTienda} target="_blank" rel="noopener noreferrer">
+                                    <ExternalLink size={18} aria-hidden="true" />Ver tienda
+                                </a>
+                            </div>
+                        )}
+                    </section>
+                )}
+
+                <section className="dm-sec">
+                    <h2 className="dm-h2">Para atender</h2>
+                    <div className="dm-lista">
+                        {cargandoKpis ? (
+                            <div className="dm-fila" aria-hidden="true"><Skeleton width={26} height={20} /><Skeleton width="60%" height={13} delay={60} /></div>
+                        ) : paraAtender.length === 0 ? (
+                            <div className="dm-fila" style={{ cursor: 'default', color: 'var(--color-success)', fontWeight: 600 }}>
+                                <Check size={18} strokeWidth={2.2} aria-hidden="true" /> Sin alertas activas
+                            </div>
+                        ) : paraAtender.map(f => (
+                            <button key={f.id} type="button" className="dm-fila" onClick={() => goSeccion(f.seccion)}>
+                                <span className="dm-num" style={{ color: f.color }}>{f.n}</span>
+                                <span style={{ flex: 1, minWidth: 0 }}>{f.texto}</span>
+                                <ChevronRight size={18} className="dm-chev" aria-hidden="true" />
+                            </button>
+                        ))}
+                    </div>
+                </section>
+
+                <section className="dm-sec" style={{ gap: 12 }}>
+                    <div className="dm-cab">
+                        <h2 className="dm-h2">Tus números</h2>
+                        <div className="dm-seg" role="group" aria-label="Período">
+                            {PERIODOS.map((p, i) => (
+                                <button key={p} type="button" aria-pressed={i === periodo} onClick={() => { setPeriodo(i); setCalendarOpen(false) }}>{p}</button>
+                            ))}
+                        </div>
+                    </div>
+                    <div className="dm-grilla">
+                        {([
+                            { l: 'Ventas', v: k ? fmtMoney(k.ventas) : '', dl: d?.ventas },
+                            { l: 'Pedidos', v: k ? String(k.pedidos) : '', dl: d?.pedidos },
+                            { l: 'Visitas', v: k ? String(k.visitas ?? 0) : '', dl: d?.visitas },
+                            { l: 'Ticket promedio', v: k ? fmtMoney(k.ticketPromedio) : '', dl: d?.ticketPromedio },
+                        ] as { l: string; v: string; dl?: number }[]).map(t => (
+                            <div key={t.l} className="dm-kpi">
+                                <span className="dm-kpi-l">{t.l}</span>
+                                {cargandoKpis ? <Skeleton width="70%" height={22} /> : <span className="dm-kpi-v">{t.v}</span>}
+                                {!cargandoKpis && t.dl != null && (
+                                    <span className="dm-kpi-d" style={{ color: t.dl > 0 ? 'var(--color-success)' : 'var(--color-muted)' }}>
+                                        {t.dl === 0 ? 'Igual que antes' : `${t.dl > 0 ? '+' : '−'}${Math.abs(t.dl) > 999 ? '>999' : Math.round(Math.abs(t.dl))}% vs. anterior`}
+                                    </span>
+                                )}
+                            </div>
+                        ))}
+                    </div>
+                    <button type="button" className="dm-vinculo" onClick={() => goSeccion('reportes')}>
+                        Ver reportes completos <ChevronRight size={16} aria-hidden="true" />
+                    </button>
+                </section>
+
+                <section className="dm-sec">
+                    <div className="dm-cab">
+                        <h2 className="dm-h2">Últimos pedidos</h2>
+                        <button type="button" className="dm-vinculo" style={{ alignSelf: 'center' }} onClick={() => goSeccion('pedidos')}>Ver todos</button>
+                    </div>
+                    <div className="dm-lista">
+                        {cargandoKpis ? (
+                            [0, 1, 2].map(i => (
+                                <div key={i} className="dm-fila dm-ped" aria-hidden="true">
+                                    <div className="dm-ped-izq"><Skeleton width="55%" height={13} delay={i * 80} /><Skeleton width="40%" height={11} delay={i * 80 + 40} /></div>
+                                    <Skeleton width={70} height={13} delay={i * 80 + 60} />
+                                </div>
+                            ))
+                        ) : (datos?.actividad.length ?? 0) === 0 ? (
+                            <div className="dm-vacio">Todavía no hay pedidos. Cuando entre el primero, lo vas a ver acá.</div>
+                        ) : (datos?.actividad ?? []).slice(0, 5).map(p => {
+                            const est = ESTADO_MOVIL[API_A_UI[p.status]]
+                            return (
+                                <button key={p.id} type="button" className="dm-fila dm-ped" onClick={() => goSeccion('pedidos', { vista: 'detalle', id: p.id })}>
+                                    <span className="dm-ped-izq">
+                                        <span className="dm-ped-nom">{p.customerName ?? 'Sin cliente'}</span>
+                                        <span className="dm-ped-sub">#{p.orderNumber} · {fechaRelativa(p.createdAt)}</span>
+                                    </span>
+                                    <span className="dm-ped-der">
+                                        <span className="dm-ped-monto">{fmtMoney(p.total)}</span>
+                                        <span className="dm-ped-est" style={{ color: est.color }}>{est.label}</span>
+                                    </span>
+                                </button>
+                            )
+                        })}
+                    </div>
+                </section>
+            </div>
+
             {/* 2. KPIs */}
-            <div className="dash-kpis" style={{ display: 'grid', gridTemplateColumns: 'repeat(6,1fr)', gap: 12, marginBottom: 16 }}>
+            <div className="dash-kpis dash-solo-compu" style={{ display: 'grid', gridTemplateColumns: 'repeat(6,1fr)', gap: 12, marginBottom: 16 }}>
                 {/* "Ganancias": ingresos de los productos con costo cargado − su costo − devoluciones aprobadas (ver
                     kpisDe() en reports.service.ts). Los productos sin costo no entran, y se avisa abajo cuánto cubre. */}
                 <KpiCard
@@ -475,6 +696,7 @@ export default function Dashboard() {
             </div>
 
             {/* 3. Alertas */}
+            <div className="dash-solo-compu">
             {cargandoKpis ? (
                 <Card padding="sm" style={{ marginBottom: 16 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -517,12 +739,14 @@ export default function Dashboard() {
                     </div>
                 </Card>
             )}
+            </div>
 
-            {/* Manejar la tienda escribiéndole a Orbi por WhatsApp (solo si está disponible) */}
-            <ManejaPorWhatsapp onToast={setToast} />
+            {/* Manejar la tienda escribiéndole a Orbi por WhatsApp (solo si está disponible).
+                En el celular va compacta, arriba de todo (bloque .dm). */}
+            {!celular && <ManejaPorWhatsapp onToast={setToast} onVerPlan={() => goSeccion('configuracion', { vista: 'suscripcion' })} />}
 
             {/* 4. Ventas semana + Top */}
-            <div className="dash-charts" style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.7fr) minmax(0,1fr)', gap: 16, marginBottom: 16 }}>
+            <div className="dash-charts dash-solo-compu" style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.7fr) minmax(0,1fr)', gap: 16, marginBottom: 16 }}>
                 <Card>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
                         <div>
@@ -580,9 +804,12 @@ export default function Dashboard() {
 
             {/* 4b. Métricas avanzadas — desplegable, carga recién al abrirse. Usa el
                 mismo rango que el selector de período de arriba. */}
-            <MetricasAvanzadas from={rango.from} to={rango.to} onIrACatalogo={() => goSeccion('catalogo')} />
+            <div className="dash-solo-compu">
+                <MetricasAvanzadas from={rango.from} to={rango.to} onIrACatalogo={() => goSeccion('catalogo')} />
+            </div>
 
             {/* 5. Actividad reciente */}
+            <div className="dash-solo-compu">
             <Card padding="md" style={{ padding: 0, marginBottom: 16 }}>
                 <div style={{ padding: '14px 20px', borderBottom: '1px solid var(--color-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--color-text)' }}>Actividad reciente</span>
@@ -615,6 +842,7 @@ export default function Dashboard() {
                     ))
                 )}
             </Card>
+            </div>
 
             {/* Modales de expandir */}
             <Modal isOpen={expand === 'ventas'} onClose={() => setExpand(null)} title="Ventas de la semana" maxWidth={760}>

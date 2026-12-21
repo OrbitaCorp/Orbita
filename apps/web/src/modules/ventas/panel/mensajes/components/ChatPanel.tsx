@@ -72,6 +72,31 @@ function BurbujaTxt({ txt, me, pedidos, onPedido }: { txt: string; me: boolean; 
   )
 }
 
+// En el celular (≤768 px) el chat ocupa toda la pantalla (Bandeja.tsx lo fija
+// debajo del encabezado): cabecera compacta, burbujas más grandes y el cuadro
+// de texto pegado abajo, con toques de 44 px y letra de 16 px (sin zoom en iOS).
+const CSS_MOVIL = `
+@media (max-width: 768px) {
+  .cp-raiz { height: 100%; background: var(--color-bg); }
+  .ch-raiz { align-items: center !important; gap: 10px !important; padding: 8px 8px 8px 14px !important; }
+  .ch-raiz .msg-av { width: 40px !important; height: 40px !important; font-size: 15px !important; font-weight: 600 !important; background: var(--color-surface-alt) !important; color: var(--color-body) !important; border: 1px solid var(--color-border-strong); box-sizing: border-box; }
+  .ch-nombre { font-size: 16px !important; }
+  .ch-email { font-size: 12px !important; }
+  .ch-pedidos { gap: 6px !important; }
+  .ch-pedido { height: 32px !important; padding: 0 10px !important; border-radius: 8px !important; font-size: 13px !important; }
+  .ch-acciones { padding-top: 0 !important; }
+  .ch-perfil { height: 44px !important; padding: 0 12px !important; border-radius: 10px !important; font-size: 14px !important; }
+  .cp-msgs { padding: 14px 12px !important; gap: 8px !important; }
+  .cp-caja { max-width: 82% !important; }
+  .cp-burbuja { font-size: 15px !important; line-height: 1.45 !important; padding: 8px 12px !important; border-radius: 16px !important; }
+  .cmp-raiz { gap: 4px !important; padding: 8px 8px calc(8px + env(safe-area-inset-bottom, 0px)) !important; align-items: flex-end !important; background: var(--color-bg); }
+  .cmp-ic { width: 44px !important; height: 44px !important; border-radius: 12px !important; }
+  .cmp-input { min-width: 0; height: 44px !important; padding: 0 14px !important; border-radius: 22px !important; font-size: 16px !important; border-color: var(--color-border-strong) !important; }
+  .cmp-enviar { width: 44px !important; height: 44px !important; border-radius: 50% !important; }
+  .cmp-pop { left: 8px !important; right: 8px !important; width: auto !important; max-width: none !important; }
+}
+`
+
 export function ChatPanel({ cv, onToast, onPerfil, onPedido, onArchivar, plantillas, onIrAPlantillas }: Props) {
   const [msgs, setMsgs] = useState<ChatMessage[]>([])
   const [pedidos, setPedidos] = useState<PedidoResumen[]>([])
@@ -153,7 +178,8 @@ export function ChatPanel({ cv, onToast, onPerfil, onPedido, onArchivar, plantil
   }
 
   return (
-    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, minHeight: 0 }}>
+    <div className="cp-raiz" style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, minHeight: 0 }}>
+      <style>{CSS_MOVIL}</style>
       <ChatHeader
         cv={cv}
         pedidos={pedidos}
@@ -165,6 +191,7 @@ export function ChatPanel({ cv, onToast, onPerfil, onPedido, onArchivar, plantil
       {/* Mensajes */}
       <div
         ref={scrollRef}
+        className="cp-msgs"
         style={{
           flex: 1, overflowY: 'auto',
           padding: 18, display: 'flex',
@@ -177,8 +204,8 @@ export function ChatPanel({ cv, onToast, onPerfil, onPedido, onArchivar, plantil
           const me = m.sender === 'STORE'
           const hora = new Date(m.createdAt).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })
           return (
-            <div key={m.id} style={{ alignSelf: me ? 'flex-end' : 'flex-start', maxWidth: '72%' }}>
-              <div style={{
+            <div key={m.id} className="cp-caja" style={{ alignSelf: me ? 'flex-end' : 'flex-start', maxWidth: '72%' }}>
+              <div className="cp-burbuja" style={{
                 padding: '10px 13px',
                 borderRadius: 12,
                 background: me ? 'var(--color-primary)' : 'var(--color-bg)',

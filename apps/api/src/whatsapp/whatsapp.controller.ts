@@ -171,15 +171,16 @@ export class WhatsappController {
     return this.duenos.generarCodigo(businessId, memberId ?? null);
   }
 
-  // Manejar la tienda por WhatsApp escribiéndole al número de ÓRBITA: para todos los planes y sin conectar nada. Lo prende
+  // Manejar la tienda por WhatsApp escribiéndole al número de ÓRBITA: con el plan Avanzado (o en la prueba) y sin conectar
+  // nada. Sin el plan, `disponible` es false y la tarjeta del Inicio cuenta que es del Avanzado. Lo prende
   // el superadmin (Marketing → WhatsApp); apagado, `numero` es null y el panel no muestra la tarjeta. Sin el filtro de
   // WHATSAPP_NEGOCIOS_HABILITADOS: la tienda no conecta su WhatsApp, usa el de Órbita.
   @Get('orbita')
   @Roles('owner', 'admin')
   async porOrbita(@CurrentBusiness() ctx: AuthContext) {
     const { businessId } = assertMemberContext(ctx);
-    const [estado, numero] = await Promise.all([this.duenos.estado(businessId), this.ruteo.numeroParaDuenos()]);
-    return { ...estado, numero };
+    const [estado, numero, disponible] = await Promise.all([this.duenos.estado(businessId), this.ruteo.numeroParaDuenos(), this.bot.tienePack(businessId)]);
+    return { ...estado, numero, disponible };
   }
 
   @Post('orbita/codigo')
@@ -189,6 +190,7 @@ export class WhatsappController {
     const { businessId, memberId } = assertMemberContext(ctx);
     const numero = await this.ruteo.numeroParaDuenos();
     if (!numero) throw new BadRequestException('Manejar la tienda por WhatsApp todavía no está disponible.');
+    if (!(await this.bot.tienePack(businessId))) throw new BadRequestException('Manejar la tienda por WhatsApp es una función del plan Avanzado.');
     return { ...(await this.duenos.generarCodigo(businessId, memberId ?? null)), numero };
   }
 

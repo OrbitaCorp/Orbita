@@ -23,14 +23,14 @@ import { BarChart } from '@/design-system/components/Chart'
 import { fmtMoney, toastEsError } from '@/lib/utils'
 import { useAuth } from '@/hooks/useAuth'
 import { ApiError, panelGetCustomersReport, type ApiCustomersReport } from '@/lib/api'
-import type { VistaReporte } from './components/ReporteTabs'
+import { ReporteTabs, type VistaReporte } from './components/ReporteTabs'
 
 // A partir de cuántos días sin comprar un cliente entra en "para reactivar".
 const DIAS_REACTIVAR = 60
 
-// `ir` es parte del contrato del hub de reportes pero esta pantalla no navega
-// entre tabs de reportes (usa su propia tab bar con irLista) — no se destructura.
-export default function ReporteClientes({ irLista }: { ir: (v: VistaReporte) => void; irLista: () => void }) {
+// En la compu esta pantalla usa su propia tab bar (Lista / Reporte clientes,
+// con irLista); `ir` se usa solo en el celular, para los chips de reportes.
+export default function ReporteClientes({ ir, irLista }: { ir: (v: VistaReporte) => void; irLista: () => void }) {
     const { user } = useAuth()
     const puedeExportar = user?.type === 'member' && user.permissions.includes('reports.export')
 
@@ -152,6 +152,12 @@ export default function ReporteClientes({ irLista }: { ir: (v: VistaReporte) => 
         <div className="rc-page panel-page">
             <style>{`
                 @media (max-width: 768px) {
+                    .rc-page { padding: 12px 16px 24px !important; }
+                    /* En el celular manda la fila de chips de reportes. */
+                    .rc-tabs { display: none !important; }
+                    .rc-head { margin-bottom: 16px !important; }
+                    .rc-head h1 { display: none; }
+                    .rc-head > button { min-height: 44px; }
                     /* Cuatro KPIs en fila daban tarjetas de ~90px: el label
                        partido en tres renglones y la nota al pie ilegible. */
                     .rc-kpis   { grid-template-columns: repeat(2,1fr) !important; gap: 8px !important; }
@@ -168,8 +174,10 @@ export default function ReporteClientes({ irLista }: { ir: (v: VistaReporte) => 
                     .rc-sk-top   { padding: 10px 14px !important; gap: 8px !important; }
                 }
             `}</style>
+            <ReporteTabs activo="clientes" ir={ir} soloCelular />
+
             {/* Tab bar igual al módulo clientes */}
-            <div style={{ display:'flex', gap:4, borderBottom:'1px solid var(--color-border)', marginBottom:20 }}>
+            <div className="rc-tabs" style={{ display:'flex', gap:4, borderBottom:'1px solid var(--color-border)', marginBottom:20 }}>
                 {([['lista', 'Lista', false], ['reporte', 'Reporte clientes', true]] as [string, string, boolean][]).map(([k, l, icon]) => {
                     const a = k === 'reporte'
                     return (
@@ -287,7 +295,8 @@ export default function ReporteClientes({ irLista }: { ir: (v: VistaReporte) => 
             </Card>
 
             {toast && (
-                <div style={{ position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)', zIndex: 9000 }}>
+                <div className="rep-toast" style={{ position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)', zIndex: 9000 }}>
+                    <style>{`@media (max-width: 768px) { .rep-toast { bottom: calc(88px + env(safe-area-inset-bottom, 0px)) !important; width: calc(100% - 32px); max-width: 420px; } }`}</style>
                     <ToastMini texto={toast} />
                 </div>
             )}

@@ -8,6 +8,20 @@ import { IsIn, IsOptional, ValidateIf } from 'class-validator';
 // definiciones vive en apps/web/.../plantillas/datos.tsx — si se da de baja
 // una, sacarla también de acá o el panel podría guardar un id que el
 // storefront no sabe dibujar.
+export const TURISMO_HOME_TEMPLATES = [
+  'turismo-selva',
+  'turismo-ejecutivo',
+  'turismo-postal',
+  'turismo-costa',
+  'turismo-nocturno',
+  // Segunda tanda (18/12/2026). Espejo de PLANTILLAS_TURISMO en apps/web/src/modules/turismo/tipos.ts (su test lo controla).
+  'turismo-aventura',
+  'turismo-iguazu',
+  'turismo-fauna',
+  'turismo-ruinas',
+  'turismo-ruta',
+] as const;
+
 export const HOME_TEMPLATES_DISPONIBLES = [
   'vidriera',
   'escaparate',
@@ -45,6 +59,8 @@ export const HOME_TEMPLATES_DISPONIBLES = [
   'voltio',
   'piston',
   'confeti',
+  // Plantillas exclusivas del rubro Turismo (incluidas en el plan base del rubro).
+  ...TURISMO_HOME_TEMPLATES,
 ] as const;
 
 // Las que se pueden activar SIN el paquete Avanzado (pedido de Mateo, 17/11):
@@ -64,4 +80,9 @@ export class SetHomeTemplateDto {
   @IsIn(HOME_TEMPLATES_DISPONIBLES, { message: `template debe ser null o uno de: ${HOME_TEMPLATES_DISPONIBLES.join(', ')}` })
   @IsOptional()
   template!: string | null;
+}
+
+export class SetTurismoTemplateDto {
+  @IsIn(TURISMO_HOME_TEMPLATES, { message: `template debe ser uno de: ${TURISMO_HOME_TEMPLATES.join(', ')}` })
+  template!: (typeof TURISMO_HOME_TEMPLATES)[number];
 }

@@ -24,7 +24,9 @@ import { WhatsappRecordatoriosService } from '../whatsapp/whatsapp-recordatorios
 import { WhatsappService } from '../whatsapp/whatsapp.service';
 import { ReservasCalendariosService } from '../reservas/calendarios/reservas-calendarios.service';
 import { WhatsappVentasService } from '../marketing/whatsapp-ventas/whatsapp-ventas.service';
+import { AvisoPedidoWhatsappService } from '../marketing/whatsapp-ventas/aviso-pedido.service';
 import { WeeklyReportsService } from '../weekly-reports/weekly-reports.service';
+import { CaptacionService } from '../marketing/captacion/captacion.service';
 
 /**
  * Reemplazo de los @Cron() que tenía el backend antes de migrar a Cloud Run.
@@ -121,6 +123,10 @@ export class InternalCronController {
     private readonly whatsappVentas?: WhatsappVentasService,
     // Reporte semanal del dueño con link (los lunes, por WhatsApp desde el número de la empresa). Último y opcional.
     private readonly weeklyReports?: WeeklyReportsService,
+    // Captación de tiendas por WhatsApp: a lo sumo un mensaje por corrida. Último y opcional.
+    private readonly captacion?: CaptacionService,
+    // Las plantillas del aviso de pedido nuevo al dueño. Opcional por la misma razón de compatibilidad con specs unitarios.
+    private readonly avisoPedido?: AvisoPedidoWhatsappService,
   ) {}
 
   // Antes: @Cron(EVERY_DAY_AT_3AM) + @Cron(EVERY_DAY_AT_4AM), por separado.
@@ -302,13 +308,13 @@ export class InternalCronController {
     } catch (e) {
       this.logger.error(`Mensajes de turnos por WhatsApp: no se pudo correr — ${describeError(e)}`);
     }
-    // Alta de tiendas por WhatsApp: un "¿seguimos?" a quien la dejó por la mitad, dentro de las 24 h (texto común, sin
-    // plantilla ni costo). Mismo criterio: si falla, se anota y sigue.
-    let altasRecordadas: { enviados: number } | undefined;
+    // WhatsApp de la empresa: un solo mensaje a quien dejó de contestar (o dejó el alta por la mitad), dentro de las 24 h
+    // (texto común, sin plantilla ni costo). Mismo criterio: si falla, se anota y sigue.
+    let charlasRetomadas: { enviados: number } | undefined;
     try {
-      altasRecordadas = await this.whatsappVentas?.recordarAltasAbandonadas();
+      charlasRetomadas = await this.whatsappVentas?.retomarCharlas();
     } catch (e) {
-      this.logger.error(`Recordatorio de altas por WhatsApp: no se pudo correr — ${describeError(e)}`);
+      this.logger.error(`Retomar charlas de WhatsApp: no se pudo correr — ${describeError(e)}`);
     }
     // La plantilla del reporte semanal se pide a Meta apenas existe la API nueva, no recién el lunes: así llega
     // aprobada al primer envío. Una vez creada es una lectura de la base (el lunes ya no la vuelve a pedir).
@@ -318,6 +324,13 @@ export class InternalCronController {
     } catch (e) {
       this.logger.error(`Plantilla del reporte semanal: no se pudo preparar — ${describeError(e)}`);
     }
+    // Lo mismo con las dos plantillas del aviso de pedido nuevo al dueño (envío a domicilio y retiro en el local).
+    let plantillasPedido: Record<string, string> | undefined;
+    try {
+      plantillasPedido = await this.avisoPedido?.prepararPlantillas();
+    } catch (e) {
+      this.logger.error(`Plantillas de pedido nuevo: no se pudieron preparar — ${describeError(e)}`);
+    }
     // El día que se le terminan los días gratis a quien creó su tienda por WhatsApp: un mensaje con "Quiero pagar".
     let pruebasVencidas: { enviados: number; plantilla: string | null } | undefined;
     try {
@@ -326,7 +339,27 @@ export class InternalCronController {
     } catch (e) {
       this.logger.error(`Aviso de pruebas vencidas por WhatsApp: no se pudo correr — ${describeError(e)}`);
     }
-    return { publicaciones, moderacion, reservas, dominios, calendarios, recordatorios, plantillas, porWhatsapp, altasRecordadas, plantillaReporte, pruebasVencidas };
+    // Captación de tiendas: un mensaje por corrida y, después de las 20, el resumen del día una sola vez.
+    let captacion: { enviados: number; motivo?: string } | undefined;
+    try {
+      captacion = await this.captacion?.enviarTanda();
+      if (this.captacion?.tocaResumen()) {
+        await this.corridas.correrUnaVez('captacion-resumen', CronRunsService.claveDelDia(), () => this.captacion!.resumenDelDia());
+      }
+    } catch (e) {
+      this.logger.error(`Captación por WhatsApp: no se pudo correr — ${describeError(e)}`);
+    }
+    // Aviso a los dueños ("tu tienda se maneja por WhatsApp"): una sola vez, cuando Meta lo aprueba.
+    try {
+      if (await this.whatsappVentas?.avisoListoParaSalir()) {
+        await this.corridas.correrUnaVez('aviso-duenos', 'unico', async () => {
+          await this.whatsappVentas!.enviarAviso();
+        });
+      }
+    } catch (e) {
+      this.logger.error(`Aviso a los dueños por WhatsApp: no se pudo correr — ${describeError(e)}`);
+    }
+    return { publicaciones, moderacion, reservas, dominios, calendarios, recordatorios, plantillas, porWhatsapp, charlasRetomadas, plantillaReporte, plantillasPedido, pruebasVencidas, captacion };
   }
 
   // Antes: @Cron('0 22 * * *')

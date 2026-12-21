@@ -69,10 +69,25 @@ export default function ReportePagos({ ir }: { ir: (v: VistaReporte) => void }) 
     const medioTop = porMedio[0] ?? null // ya viene ordenado desc por monto
 
     return (
-        <div style={pageWrap}>
+        <div className="rpg-page" style={pageWrap}>
+            <style>{`
+                .rpg-filas { display: none; }
+                @media (max-width: 768px) {
+                    .rpg-page { padding: 12px 16px 24px !important; }
+                    .rpg-head { margin-bottom: 16px !important; }
+                    .rpg-head h1 { font-size: 17px !important; font-weight: 600 !important; }
+                    .rpg-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px !important; }
+                    .rpg-2col { grid-template-columns: minmax(0, 1fr) !important; gap: 12px !important; }
+                    /* La tabla de cinco columnas pasa a filas de dos renglones. */
+                    .rpg-tabla { display: none; }
+                    .rpg-filas { display: flex; flex-direction: column; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 16px; overflow: hidden; }
+                }
+                .rpg-fila { min-height: 64px; padding: 10px 14px; display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--color-border); }
+                .rpg-fila:first-child { border-top: 0; }
+            `}</style>
             <ReporteTabs activo="pagos" ir={ir} />
 
-            <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap', marginBottom: 20 }}>
+            <div className="rpg-head" style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap', marginBottom: 20 }}>
                 <div>
                     <h1 style={{ fontSize: 26, fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--color-text)', margin: 0 }}>Ingresos por medio de pago</h1>
                     {datos && <div style={{ fontSize: 12.5, color: 'var(--color-muted)', marginTop: 4 }}>{fechaCorta(datos.desde)} – {fechaCorta(datos.hasta)}</div>}
@@ -86,7 +101,7 @@ export default function ReportePagos({ ir }: { ir: (v: VistaReporte) => void }) 
                 </div>
             )}
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 12, marginBottom: 16 }}>
+            <div className="rpg-kpis" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 12, marginBottom: 16 }}>
                 {cargandoInicial ? (
                     <SkeletonKpis cantidad={4} />
                 ) : (
@@ -99,7 +114,7 @@ export default function ReportePagos({ ir }: { ir: (v: VistaReporte) => void }) 
                 )}
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1.4fr)', gap: 16, marginBottom: 16 }}>
+            <div className="rpg-2col" style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1.4fr)', gap: 16, marginBottom: 16 }}>
                 <Card>
                     <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--color-text)', marginBottom: 14 }}>Distribución</div>
                     {cargandoInicial ? (
@@ -118,7 +133,29 @@ export default function ReportePagos({ ir }: { ir: (v: VistaReporte) => void }) 
                     )}
                 </Card>
 
-                <div style={{ background: 'var(--color-bg)', border: '1px solid var(--color-border)', borderRadius: 12, overflow: 'hidden' }}>
+                {/* Celular: una fila por medio, con monto a la derecha y el detalle abajo. */}
+                {!cargandoInicial && porMedio.length > 0 && (
+                    <div className="rpg-filas">
+                        {porMedio.map(m => {
+                            const pct = (datos?.total ?? 0) > 0 ? Math.round((m.monto / (datos!.total)) * 100) : 0
+                            return (
+                                <div key={m.method} className="rpg-fila">
+                                    <span aria-hidden="true" style={{ width: 10, height: 10, borderRadius: 3, flex: 'none', background: METODO_COLOR[m.method] ?? `hsl(${hueRespaldo(m.method)}, 55%, 55%)` }} />
+                                    <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                                        <span style={{ fontSize: 15, fontWeight: 500, color: 'var(--color-text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{METODO_LABEL[m.method] ?? m.method}</span>
+                                        <span style={{ fontSize: 13, color: 'var(--color-muted)', fontFamily: '"Geist Mono", monospace' }}>
+                                            {m.cantidad} {m.cantidad === 1 ? 'pago' : 'pagos'} · {pct}%
+                                            {m.comision > 0 && <span style={{ color: 'var(--color-error)' }}> · −{fmtMoney(m.comision)}</span>}
+                                        </span>
+                                    </span>
+                                    <span style={{ flex: 'none', fontSize: 15, fontWeight: 600, color: 'var(--color-text)', fontFamily: '"Geist Mono", monospace' }}>{fmtMoney(m.monto)}</span>
+                                </div>
+                            )
+                        })}
+                    </div>
+                )}
+
+                <div className={!cargandoInicial && porMedio.length > 0 ? 'rpg-tabla' : undefined} style={{ background: 'var(--color-bg)', border: '1px solid var(--color-border)', borderRadius: 12, overflow: 'hidden' }}>
                     <div style={{ display: 'grid', gridTemplateColumns: COLS, alignItems: 'center', gap: 10, padding: '0 16px', height: 44, background: 'var(--color-surface)', borderBottom: '1px solid var(--color-border)', fontSize: 11, fontWeight: 600, color: 'var(--color-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                         <span>Medio</span><span style={{ textAlign: 'right' }}>Monto</span><span style={{ textAlign: 'right' }}>Comisión</span><span style={{ textAlign: 'right' }}>Pagos</span><span style={{ textAlign: 'right' }}>%</span>
                     </div>

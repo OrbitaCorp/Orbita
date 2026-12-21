@@ -15,7 +15,6 @@ import { RedactarTextoDto, SugerirRespuestaDto } from './dto/orbi-instagram.dto'
 import { ConectarInstagramDto } from './dto/conectar-instagram.dto';
 import { OcultarComentarioDto, ResponderComentarioDto } from './dto/comentarios-instagram.dto';
 import { CrearPublicacionDto, SubirVideoDto } from './dto/crear-publicacion.dto';
-import { SolicitarAccesoDto } from './dto/solicitar-acceso.dto';
 import { CambiosDeOrbiDto } from '../orbi/atencion/dto/cambios-de-orbi.dto';
 import { ChatBotDto } from '../conversations/dto/chat-bot.dto';
 import { InstagramAjustesService } from './instagram-ajustes.service';
@@ -355,16 +354,8 @@ export class InstagramController {
   @Roles('owner', 'admin')
   async estado(@CurrentBusiness() ctx: AuthContext) {
     const { businessId } = assertMemberContext(ctx);
-    // Sin acceso todavía no es un error: el panel muestra "pedir acceso anticipado".
-    return this.instagram.estadoParaPanel(businessId);
-  }
-
-  // El dueño deja su @usuario para que el equipo lo sume como evaluador de la app.
-  @Post('access-request')
-  @Roles('owner', 'admin')
-  async pedirAcceso(@CurrentBusiness() ctx: AuthContext, @Body() dto: SolicitarAccesoDto) {
-    const { businessId, memberId } = assertMemberContext(ctx);
-    return this.instagram.solicitarAcceso(businessId, dto.username, memberId);
+    await this.instagram.asegurarHabilitado(businessId);
+    return this.instagram.estado(businessId);
   }
 
   // Devuelve la dirección del login de Instagram: el panel redirige ahí al dueño.

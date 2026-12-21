@@ -176,7 +176,7 @@ describe('WhatsappMediosService', () => {
       const { svc } = lista(fetchMock);
       for (const url of [
         `https://proyecto.supabase.co/storage/v1/object/public/whatsapp-media/otro-negocio/chats/a.jpg`,
-        `https://proyecto.supabase.co/storage/v1/object/public/whatsapp-media/${BIZ}/productos/a.jpg`,
+        `https://proyecto.supabase.co/storage/v1/object/public/whatsapp-media/${BIZ}/otra/a.jpg`,
         `https://proyecto.supabase.co/storage/v1/object/public/products/${BIZ}/chats/a.jpg`,
         `https://otro-sitio.com/whatsapp-media/${BIZ}/chats/a.jpg`,
         `http://proyecto.supabase.co/storage/v1/object/public/whatsapp-media/${BIZ}/chats/a.jpg`,

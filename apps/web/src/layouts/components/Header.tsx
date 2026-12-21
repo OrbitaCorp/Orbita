@@ -1,11 +1,11 @@
 import { useState, useRef, useEffect } from 'react'
 import { useRouter } from 'next/router'
-import { Bell, Moon, Sun, Search, LogOut, User, AlertCircle, AlertTriangle, Clock, X, Menu, ArrowLeft, ShoppingBag, Users, Package, Tag, LayoutGrid, Store, Check } from 'lucide-react'
+import { ArrowLeftRight, Bell, Moon, Plus, Sun, Search, LogOut, User, AlertCircle, AlertTriangle, Clock, X, Menu, ArrowLeft, ShoppingBag, Users, Package, Tag, LayoutGrid, Store, Check, MessageSquare } from 'lucide-react'
 import { conFundidoDeTema, esOscuro, useDarkMode, type TemaPreferencia } from '@/hooks/useDarkMode'
 import { useAuth } from '@/hooks/useAuth'
 import { nombreConversacion } from '@/modules/ventas/panel/mensajes/mock/mensajes.mock'
 import {
-    ApiError, panelSearch, panelGetProfile, panelUpdateTheme, panelGetSubscription,
+    ApiError, getUnreadConversationsCount, panelSearch, panelGetProfile, panelUpdateTheme, panelGetSubscription,
     panelGetUnreadNotificationsCount, panelGetNotifications, panelMarkNotificationRead, panelMarkAllNotificationsRead,
     type ApiSearchResults, type ApiNotification, type ApiSubscription, type MemberProfile,
 } from '@/lib/api'
@@ -14,12 +14,16 @@ import { Skeleton, SkeletonText } from '@/design-system/components/Skeleton'
 import { fmtMoney } from '@/lib/utils'
 import { adminPath, currentSlug } from '@/lib/tenant'
 import { esVisitanteDemo } from '@/lib/demo/modo'
+import { useEspacios } from '@/components/cuenta/useEspacios'
+import { detalleDe } from '@/lib/auth/espacios'
 import { useOrbiStore } from '@/components/orbi/useOrbiStore'
 import { OrbiPet } from '@/components/orbi/pet/OrbiPet'
 import AyudaBoton from '@/modules/ventas/panel/ayuda/AyudaBoton'
 import NovedadesBoton from '@/modules/ventas/panel/ayuda/NovedadesBoton'
 import BotonWhatsappOrbi from '@/modules/ventas/panel/whatsapp/BotonWhatsappOrbi'
 import { ID_PANEL_ORBI } from '@/components/orbi/types'
+import { esRubroTurismo } from '@/modules/turismo/tipos'
+import { destinoDeVolver, esRaiz, tituloMovil, MEDIA_APP } from './appMovil'
 
 const seccionLabels: Record<string, string> = {
     dashboard: 'Inicio',
@@ -86,6 +90,7 @@ export default function Header({ onMenuClick }: Props) {
     // (nombre, rol, email, iniciales) salen de la sesión real en vez de estar
     // hardcodeados.
     const { logout, user } = useAuth()
+    const esTurismo = user?.type === 'member' && esRubroTurismo(user.business.industry)
 
     // Orbi en la barra, al lado de la búsqueda (en escritorio y en el celular,
     // donde el trigger del menú lateral queda dentro del drawer cerrado). Mismo
@@ -179,6 +184,7 @@ export default function Header({ onMenuClick }: Props) {
     const vista       = (query.vista       as string) ?? ''
 
     const [userMenuAbierto, setUserMenuAbierto] = useState(false)
+    const espacios = useEspacios(userMenuAbierto)
     const [notifOpen,       setNotifOpen]       = useState(false)
     const [notifs,          setNotifs]           = useState<Notif[]>([])
     // La campana pide las notificaciones recién al abrirse y la API puede
@@ -186,6 +192,7 @@ export default function Header({ onMenuClick }: Props) {
     // mientras todavía estaba cargando — parecía vacío teniendo 6 sin leer.
     const [notifsCargando,  setNotifsCargando]   = useState(false)
     const [notifsError,     setNotifsError]      = useState(false)
+    const [limpiarFallo,    setLimpiarFallo]     = useState(false)
     const [unreadCount,     setUnreadCount]       = useState(0)
     const [sub,             setSub]               = useState<ApiSubscription | null>(null)
     const puedeGestionarSuscripcion = user?.type === 'member' && (user.role === 'owner' || user.role === 'admin') && !esVisitanteDemo()
@@ -210,6 +217,32 @@ export default function Header({ onMenuClick }: Props) {
 
     const cortesia = estadoCortesiaDe(puedeGestionarSuscripcion ? sub : null)
 
+    // Panel como app en el celular (solo rubro tienda; turismo sigue con su
+    // menú lateral): sin hamburguesa ni avatar —eso vive en Más— y con un
+    // acceso a Mensajes al lado de la campana.
+    const [celular, setCelular] = useState(false)
+    useEffect(() => {
+        const mq = window.matchMedia(MEDIA_APP)
+        const actualizar = () => setCelular(mq.matches)
+        actualizar()
+        mq.addEventListener('change', actualizar)
+        return () => mq.removeEventListener('change', actualizar)
+    }, [])
+    const appMovil = user?.type === 'member' && !esTurismo
+    const veMensajes = user?.type === 'member' && (user.role === 'owner' || user.permissions.includes('messages.view'))
+    const [mensajesNoLeidos, setMensajesNoLeidos] = useState(0)
+    useEffect(() => {
+        if (!celular || !appMovil || !veMensajes) return
+        let cancelado = false
+        let intervalo: ReturnType<typeof setInterval> | undefined
+        const cargar = () => getUnreadConversationsCount()
+            .then(r => { if (!cancelado) setMensajesNoLeidos(r.count) })
+            .catch(err => { if (err instanceof ApiError && (err.status === 403 || err.status === 401)) clearInterval(intervalo) })
+        cargar()
+        intervalo = setInterval(cargar, 30000)
+        return () => { cancelado = true; clearInterval(intervalo) }
+    }, [celular, appMovil, veMensajes])
+
     const menuRef  = useRef<HTMLDivElement>(null)
     const notifRef = useRef<HTMLDivElement>(null)
 
@@ -227,6 +260,15 @@ export default function Header({ onMenuClick }: Props) {
     }
 
     const buildBreadcrumb = (): BcItem[] => {
+        if (esTurismo) {
+            if (seccion === 'catalogo') return [{ label: 'Destinos' }]
+            if (seccion === 'categorias') return [{ label: 'Zonas y categorías' }]
+            if (seccion === 'testimonios') return [{ label: 'Testimonios' }]
+            if (seccion === 'configuracion') {
+                if (vista === 'apariencia') return [{ label: 'Mi Página' }]
+                if (vista === 'negocio' || !vista) return [{ label: 'Mi negocio y WhatsApp' }]
+            }
+        }
         if (seccion === 'mensajes') {
             // Conversación abierta: "← <nombre del cliente>", la flecha vuelve a la lista.
             const conv = query.conv as string | undefined
@@ -285,6 +327,22 @@ export default function Header({ onMenuClick }: Props) {
     const bcActual = bcItems[bcItems.length - 1]
     const bcPadre  = bcItems.length > 1 ? bcItems[bcItems.length - 2] : null
 
+    // Celular (panel como app): en la entrada de cada pestaña va el nombre de la
+    // tienda; adentro, la flecha de volver al "padre" y el título de la pantalla.
+    const raizMovil = appMovil && esRaiz(seccion, vista)
+    const volverMovil = appMovil ? destinoDeVolver(seccion, vista, query) : null
+    // Volver dentro de la misma sección conserva los filtros de la lista
+    // (página, búsqueda, categoría…), como el "← Productos" de la compu.
+    const volverAlPadre = (destino: { seccion: string; vista?: string }) => {
+        if (destino.seccion !== seccion) return irA(destino.seccion, destino.vista)
+        const { slug: _s, vista: _v, editar: _e, id: _i, conv: _c, modo: _m, clienteId: _cl, ...resto } = query
+        void router.push({ pathname: adminPath(negocioId, moduloPadre, destino.seccion), query: { ...resto, ...(destino.vista ? { vista: destino.vista } : {}) } })
+    }
+    const alVolverMovil = bcPadre?.onClick
+        ?? (volverMovil ? () => volverAlPadre(volverMovil) : undefined)
+    const tituloEnCelular = (appMovil ? tituloMovil(seccion, vista, query) : null) ?? bcActual.label
+    const nombreTienda = user?.type === 'member' ? user.business.name : ''
+
     return (
         <>
             <style>{`
@@ -331,6 +389,20 @@ export default function Header({ onMenuClick }: Props) {
                     .admin-bc-full     { display: none !important; }
                     .admin-bc-mobile   { display: flex !important; }
                     .dcto-page-head    { display: none !important; }
+                    .admin-solo-compu  { display: none !important; }
+                    /* Tienda en el celular (Safari/iPhone): íconos sueltos, sin cajas, para
+                       que entre el nombre de la tienda. Solo los botones de la barra (hijos
+                       directos), no los de las ventanas que abren (notificaciones). */
+                    .admin-header-app { gap: 8px !important; padding-left: 16px !important; padding-right: 8px !important; border-bottom-width: 0.5px !important; }
+                    .admin-header-app .admin-acciones { gap: 0 !important; }
+                    .admin-header-app .admin-acciones > button,
+                    .admin-header-app .admin-acciones > div > button {
+                        border-color: transparent !important; background: transparent !important;
+                        width: 40px !important; height: 40px !important; border-radius: 12px !important;
+                        -webkit-tap-highlight-color: transparent;
+                    }
+                    .admin-header-app .admin-acciones > button:active,
+                    .admin-header-app .admin-acciones > div > button:active { background: var(--color-surface-alt) !important; }
                 }
                 /* Con el botón de Orbi (44px) la barra de 320px dejaba ~38px
                    para el título de la pantalla: quedaba en "C…". Se baja el
@@ -341,7 +413,7 @@ export default function Header({ onMenuClick }: Props) {
             `}</style>
 
             <div
-                className="admin-header-bar flex items-center px-4 shrink-0"
+                className={`admin-header-bar flex items-center px-4 shrink-0${appMovil ? ' admin-header-app' : ''}`}
                 style={{
                     background: 'var(--color-bg)',
                     borderBottom: '1px solid var(--color-border)',
@@ -352,8 +424,8 @@ export default function Header({ onMenuClick }: Props) {
                 }}
             >
 
-                {/* Hamburger — solo mobile */}
-                <button
+                {/* Hamburger — solo mobile, y solo en turismo: la tienda navega con la barra de abajo. */}
+                {!appMovil && <button
                     onClick={onMenuClick}
                     aria-label="Abrir menú"
                     style={{
@@ -368,11 +440,11 @@ export default function Header({ onMenuClick }: Props) {
                     className="ds-hover admin-menu-btn"
                 >
                     <Menu size={18} strokeWidth={1.8} />
-                </button>
+                </button>}
 
                 {/* Breadcrumb completo — solo desktop */}
                 <div className="admin-bc-full items-center gap-2 text-sm" style={{ flex: 1, minWidth: 0 }}>
-                    <span style={{ color: 'var(--color-muted)', whiteSpace: 'nowrap' }} className="capitalize">{moduloPadre}</span>
+                    <span style={{ color: 'var(--color-muted)', whiteSpace: 'nowrap' }} className="capitalize">{esTurismo ? 'Turismo' : moduloPadre}</span>
                     {bcItems.map((item, i) => (
                         <span key={i} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                             <span style={{ color: 'var(--color-muted)' }}>›</span>
@@ -391,25 +463,39 @@ export default function Header({ onMenuClick }: Props) {
                     ))}
                 </div>
 
-                {/* Header simplificado — solo mobile: flecha de volver + título de la vista actual */}
+                {/* Header simplificado — solo mobile: nombre de la tienda en la entrada de
+                    cada pestaña; adentro, flecha de volver + título de la vista actual */}
                 <div className="admin-bc-mobile items-center" style={{ flex: 1, minWidth: 0, gap: 10 }}>
-                    {bcPadre?.onClick && (
-                        <button
-                            onClick={bcPadre.onClick}
-                            aria-label="Volver"
-                            className="ds-hover"
-                            style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 32, height: 32, borderRadius: 8, border: '1px solid var(--color-border)', background: 'transparent', color: 'var(--color-body)', flexShrink: 0 }}
-                        >
-                            <ArrowLeft size={17} strokeWidth={1.8} />
-                        </button>
+                    {raizMovil ? (
+                        <>
+                            <span aria-hidden="true" style={{ width: 36, height: 36, borderRadius: 10, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--color-surface-alt)', border: '1px solid var(--color-border)', color: 'var(--color-text)', fontSize: 15, fontWeight: 700 }}>
+                                {(nombreTienda.trim()[0] ?? '·').toUpperCase()}
+                            </span>
+                            <span style={{ fontSize: 16, fontWeight: 700, color: 'var(--color-text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                {nombreTienda || tituloEnCelular}
+                            </span>
+                        </>
+                    ) : (
+                        <>
+                            {alVolverMovil && (
+                                <button
+                                    onClick={alVolverMovil}
+                                    aria-label="Volver"
+                                    className="ds-hover"
+                                    style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 40, height: 40, marginLeft: -6, borderRadius: 10, border: 'none', background: 'transparent', color: 'var(--color-text)', flexShrink: 0 }}
+                                >
+                                    <ArrowLeft size={20} strokeWidth={1.9} />
+                                </button>
+                            )}
+                            <span style={{ fontSize: 16, fontWeight: 600, color: 'var(--color-text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                {tituloEnCelular}
+                            </span>
+                        </>
                     )}
-                    <span style={{ fontSize: 15, fontWeight: 600, color: 'var(--color-text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {bcActual.label}
-                    </span>
                 </div>
 
                 {/* Acciones */}
-                <div className="flex items-center" style={{ gap: 8, flexShrink: 0 }}>
+                <div className="admin-acciones flex items-center" style={{ gap: 8, flexShrink: 0 }}>
 
                     {cortesia?.mostrarContador && (
                         <button
@@ -484,7 +570,7 @@ export default function Header({ onMenuClick }: Props) {
                     <span className="admin-header-sep" aria-hidden style={{ width: 1, height: 20, background: 'var(--color-border)', flexShrink: 0, margin: '0 2px' }} />
 
                     {/* Manejar la tienda por WhatsApp con Orbi: abre el chat en el número de Órbita. */}
-                    <BotonWhatsappOrbi />
+                    {!(appMovil && celular) && <BotonWhatsappOrbi />}
 
                     {/* Tutorial de la pantalla en la que estás (solo donde hay uno). */}
                     <AyudaBoton />
@@ -496,11 +582,36 @@ export default function Header({ onMenuClick }: Props) {
                     <button
                         onClick={() => cambiarTema(isDark ? 'light' : 'dark')}
                         aria-label={isDark ? 'Modo claro' : 'Modo oscuro'}
-                        className="admin-theme-btn tema-boton ds-hover grid place-items-center rounded-lg"
+                        className={`admin-theme-btn tema-boton ds-hover grid place-items-center rounded-lg${appMovil ? ' admin-solo-compu' : ''}`}
                         style={{ width: 36, height: 36, background: 'transparent', border: '1px solid var(--color-border)', color: 'var(--color-body)', flexShrink: 0 }}
                     >
                         {isDark ? <Sun size={17} strokeWidth={1.5} /> : <Moon size={17} strokeWidth={1.5} />}
                     </button>
+
+                    {/* Mensajes — solo en el celular (en la compu está en el menú lateral). */}
+                    {appMovil && celular && veMensajes && seccion !== 'mensajes' && (
+                        <button
+                            type="button"
+                            onClick={() => irA('mensajes')}
+                            aria-label={mensajesNoLeidos > 0 ? `Mensajes, ${mensajesNoLeidos} sin leer` : 'Mensajes'}
+                            className="ds-hover grid place-items-center rounded-lg"
+                            style={{ width: 36, height: 36, position: 'relative', background: 'transparent', border: '1px solid var(--color-border)', color: 'var(--color-body)', flexShrink: 0 }}
+                        >
+                            <MessageSquare size={17} strokeWidth={1.5} />
+                            {mensajesNoLeidos > 0 && (
+                                <span style={{
+                                    position: 'absolute', top: -4, right: -4,
+                                    minWidth: 17, height: 17, borderRadius: 9,
+                                    background: 'var(--color-primary)', color: 'var(--color-on-primary)',
+                                    fontSize: 10, fontWeight: 700, fontFamily: '"Geist Mono", monospace',
+                                    display: 'grid', placeItems: 'center', padding: '0 3px',
+                                    border: '2px solid var(--color-bg)', lineHeight: 1,
+                                }}>
+                                    {mensajesNoLeidos > 99 ? '99+' : mensajesNoLeidos}
+                                </span>
+                            )}
+                        </button>
+                    )}
 
                     {/* Notificaciones */}
                     <div className="relative" ref={notifRef} style={{ flexShrink: 0 }}>
@@ -575,10 +686,11 @@ export default function Header({ onMenuClick }: Props) {
                                             // Limpiar = marcarlas leídas Y sacarlas del panel. Antes
                                             // las dejaba en la lista (solo cambiaba el flag) y parecía
                                             // que el botón no hacía nada.
+                                            setLimpiarFallo(false)
                                             panelMarkAllNotificationsRead().then(() => {
                                                 setNotifs([])
                                                 setUnreadCount(0)
-                                            }).catch(() => {})
+                                            }).catch(() => setLimpiarFallo(true))
                                         }}
                                         style={{ fontSize: 11, fontWeight: 500, color: 'var(--color-muted)', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'inherit', padding: '3px 6px', borderRadius: 5, transition: 'color 140ms, background 140ms' }}
                                         onMouseEnter={e => { e.currentTarget.style.color = 'var(--color-primary)'; e.currentTarget.style.background = 'var(--color-primary-bg)' }}
@@ -588,6 +700,11 @@ export default function Header({ onMenuClick }: Props) {
                                         </button>
                                     )}
                                 </div>
+                                {limpiarFallo && (
+                                    <p role="alert" style={{ margin: 0, padding: '8px 16px', fontSize: 12, color: 'var(--color-error)', borderBottom: '1px solid var(--color-border)' }}>
+                                        No se pudieron limpiar. Probá de nuevo en un rato.
+                                    </p>
+                                )}
                                 <div className="admin-notif-list" style={{ maxHeight: 320, overflowY: 'auto' }}>
                                     {notifsCargando ? (
                                         /* Silueta mientras responde la API — antes acá se veía
@@ -653,8 +770,8 @@ export default function Header({ onMenuClick }: Props) {
                         )}
                     </div>
 
-                    {/* Usuario */}
-                    <div className="relative" ref={menuRef} style={{ flexShrink: 0 }}>
+                    {/* Usuario — en el celular de la tienda va en Más. */}
+                    <div className={`relative${appMovil ? ' admin-solo-compu' : ''}`} ref={menuRef} style={{ flexShrink: 0 }}>
                         {/* Solo el avatar: el nombre y el rol van adentro del menú. */}
                         <button
                             type="button"
@@ -695,6 +812,28 @@ export default function Header({ onMenuClick }: Props) {
                                         <Store size={16} strokeWidth={1.5} /> Ir a la tienda
                                     </button>
                                 </div>
+                                {/* Sus otros negocios en Órbita, con la misma cuenta (lib/auth/espacios.ts). */}
+                                {(espacios.otros.length > 0 || espacios.crear) && (
+                                <div className="p-1" style={{ borderTop: '1px solid var(--color-border)' }}>
+                                    {espacios.otros.length > 0 && <div className="px-3 pt-2 pb-1 text-xs" style={{ color: 'var(--color-muted)' }}>Cambiar de espacio</div>}
+                                    <div style={{ maxHeight: 220, overflowY: 'auto' }}>
+                                        {espacios.otros.map(e => (
+                                            <button key={e.id} type="button" className="ds-hover flex items-center gap-2.5 w-full px-3 py-2 rounded-lg text-sm text-left" style={{ background: 'transparent', border: 'none', color: 'var(--color-body)' }}
+                                                title={detalleDe(e)} disabled={espacios.abriendo !== null} aria-busy={espacios.abriendo === e.id} onClick={() => espacios.abrir(e.id)}
+                                            >
+                                                <ArrowLeftRight size={16} strokeWidth={1.5} style={{ flexShrink: 0 }} />
+                                                <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{espacios.abriendo === e.id ? 'Abriendo…' : e.nombre}</span>
+                                            </button>
+                                        ))}
+                                    </div>
+                                    {espacios.error && <p role="alert" className="px-3 py-1 text-xs" style={{ margin: 0, color: 'var(--color-error)' }}>{espacios.error}</p>}
+                                    {espacios.crear && (
+                                        <a href={espacios.crear} className="ds-hover flex items-center gap-2.5 w-full px-3 py-2 rounded-lg text-sm text-left" style={{ color: 'var(--color-body)', textDecoration: 'none', boxSizing: 'border-box' }}>
+                                            <Plus size={16} strokeWidth={1.5} /> Crear otro espacio
+                                        </a>
+                                    )}
+                                </div>
+                                )}
                                 {/* El visitante de la demo no tiene una cuenta de la que salir. */}
                                 {!esVisitanteDemo() && (
                                 <div className="p-1" style={{ borderTop: '1px solid var(--color-border)' }}>

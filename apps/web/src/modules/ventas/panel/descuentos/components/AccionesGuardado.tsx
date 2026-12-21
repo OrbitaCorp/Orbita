@@ -31,8 +31,17 @@ export function AccionesGuardado({ labelConfirmar, cargando, validar, onSubmit, 
 
   return (
     <>
-      <style>{`.ag-mobile { display: none; } @media (max-width: 768px) { .ag-desktop { display: none !important; } .ag-mobile { display: inline-flex !important; } }`}</style>
-      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, paddingBottom: 40 }}>
+      {/* Celular: la barra queda pegada abajo mientras se completa el
+          formulario (como el "Guardar" de las pantallas de trabajo de la app). */}
+      <style>{`.ag-mobile { display: none; } @media (max-width: 768px) {
+        .ag-desktop { display: none !important; }
+        .ag-mobile { display: inline-flex !important; }
+        .ag-barra { position: sticky; bottom: 0; z-index: 5; margin: 0 -16px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)) !important; background: var(--color-surface); border-top: 1px solid var(--color-border); }
+        .ag-barra > button { height: 52px !important; border-radius: 12px !important; font-size: 16px !important; }
+        .ag-barra > button:first-child { flex: 1; }
+        .ag-barra > .ag-mobile { flex: 2; font-weight: 700 !important; }
+      }`}</style>
+      <div className="ag-barra" style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, paddingBottom: 40 }}>
         <button
           type="button"
           className="ds-hover"

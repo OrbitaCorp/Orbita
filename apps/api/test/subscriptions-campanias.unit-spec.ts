@@ -297,35 +297,36 @@ describe('débito automático con precio congelado', () => {
   });
 
   it('el link sale al precio congelado y anota cuántos cobros dura', async () => {
-    const { service, prisma, preapprovalPlan } = armar();
+    const { service, prisma, preference } = armar();
     prisma.subscription.findUnique.mockResolvedValue(sub());
 
     await service.activatePlan('b1', 'm1');
 
-    expect(preapprovalPlan.create.mock.calls[0][0].body.auto_recurring).toMatchObject({ transaction_amount: 10000, frequency: 1, frequency_type: 'months' });
+    expect(preference.create.mock.calls[0][0].body.items[0].unit_price).toBe(10000);
     const fila = prisma.subscriptionPlanCheckout.create.mock.calls[0][0].data;
-    expect(fila).toMatchObject({ mpPlanId: 'PLAN-1', discounted: true, codeId: null, campaignId: 'camp-1', plan: 'mensual', chargesTotal: 2 });
+    expect(fila).toMatchObject({ discounted: true, codeId: null, campaignId: 'camp-1', plan: 'mensual', chargesTotal: 2 });
+    expect(fila.mpPlanId).toMatch(/^PLAN-/);
     expect(Number(fila.amountList)).toBe(LISTA_BASE);
     expect(Number(fila.amountFinal)).toBe(10000);
   });
 
   it('no se combina con un código de descuento', async () => {
-    const { service, prisma, preapprovalPlan } = armar();
+    const { service, prisma, preference } = armar();
     prisma.subscription.findUnique.mockResolvedValue(sub());
     await expect(service.activatePlan('b1', 'm1', 'MITAD')).rejects.toBeInstanceOf(BadRequestException);
-    expect(preapprovalPlan.create).not.toHaveBeenCalled();
+    expect(preference.create).not.toHaveBeenCalled();
   });
 
   it.each([
     ['ya no le quedan cobros congelados', { frozenChargesLeft: 0 }, LISTA_BASE],
     ['eligió el plan anual', { plan: 'anual' }, 156000],
   ])('si %s, sale a precio de lista', async (_nombre, extra, monto) => {
-    const { service, prisma, preapprovalPlan } = armar();
+    const { service, prisma, preference } = armar();
     prisma.subscription.findUnique.mockResolvedValue(sub(extra));
 
     await service.activatePlan('b1', 'm1');
 
-    expect(preapprovalPlan.create.mock.calls[0][0].body.auto_recurring.transaction_amount).toBe(monto);
+    expect(preference.create.mock.calls[0][0].body.items[0].unit_price).toBe(monto);
     expect(prisma.subscriptionPlanCheckout.create.mock.calls[0][0].data.discounted).toBe(false);
   });
 
@@ -368,26 +369,26 @@ describe('débito automático con precio congelado', () => {
   });
 
   it('si pasa de Base a Base + Avanzado antes de activar, cobra el congelado de Avanzado de la campaña', async () => {
-    const { service, prisma, preapprovalPlan } = armar();
+    const { service, prisma, preference } = armar();
     prisma.subscription.findUnique.mockResolvedValue(sub({ plan: 'mensual', nextPlan: 'mensualAvanzado', frozenAmount: 10000 }));
     prisma.priceCampaign.findUnique.mockResolvedValue({ priceBase: 10000, priceAdvanced: 15000 });
 
     await service.activatePlan('b1', 'm1');
 
-    expect(preapprovalPlan.create.mock.calls[0][0].body.auto_recurring).toMatchObject({ transaction_amount: 15000, frequency: 1, frequency_type: 'months' });
+    expect(preference.create.mock.calls[0][0].body.items[0].unit_price).toBe(15000);
     const fila = prisma.subscriptionPlanCheckout.create.mock.calls[0][0].data;
     expect(Number(fila.amountList)).toBe(LISTA_AVANZADO);
     expect(Number(fila.amountFinal)).toBe(15000);
   });
 
   it('si pasa de Base + Avanzado a Base antes de activar, cobra el congelado de Base de la campaña', async () => {
-    const { service, prisma, preapprovalPlan } = armar();
+    const { service, prisma, preference } = armar();
     prisma.subscription.findUnique.mockResolvedValue(sub({ plan: 'mensualAvanzado', nextPlan: 'mensual', frozenAmount: 15000 }));
     prisma.priceCampaign.findUnique.mockResolvedValue({ priceBase: 10000, priceAdvanced: 15000 });
 
     await service.activatePlan('b1', 'm1');
 
-    expect(preapprovalPlan.create.mock.calls[0][0].body.auto_recurring).toMatchObject({ transaction_amount: 10000, frequency: 1, frequency_type: 'months' });
+    expect(preference.create.mock.calls[0][0].body.items[0].unit_price).toBe(10000);
     const fila = prisma.subscriptionPlanCheckout.create.mock.calls[0][0].data;
     expect(Number(fila.amountList)).toBe(LISTA_BASE);
     expect(Number(fila.amountFinal)).toBe(10000);
@@ -419,12 +420,12 @@ describe('cobro de un negocio de Turnos', () => {
 
   it('con el Avanzado se cobra el plan más el Avanzado, y en Centro no se suma', async () => {
     const cobro = async (turnosPlan: string) => {
-      const { service, prisma, preapprovalPlan } = armar();
+      const { service, prisma, preference } = armar();
       deTurnos(prisma, 'barberia');
       prisma.subscription.findUnique.mockResolvedValue(subTurnos({ turnosPlan, turnosAvanzado: true }));
       await service.activatePlan('b1', 'm1');
-      const { reason, auto_recurring } = preapprovalPlan.create.mock.calls[0][0].body;
-      return [reason, auto_recurring.transaction_amount];
+      const [item] = preference.create.mock.calls[0][0].body.items;
+      return [item.title, item.unit_price];
     };
     expect(await cobro('independiente')).toEqual(['Órbita Turnos — plan Independiente + Avanzado', 19900]);
     expect(await cobro('centro')).toEqual(['Órbita Turnos — plan Centro', 39900]);
@@ -448,34 +449,34 @@ describe('cobro de un negocio de Turnos', () => {
   });
 
   it('el link sale al precio del plan en el grupo de su rubro, mensual y sin Avanzado', async () => {
-    const { service, prisma, preapprovalPlan } = armar();
+    const { service, prisma, preference } = armar();
     deTurnos(prisma);
     prisma.subscription.findUnique.mockResolvedValue(subTurnos());
 
     await service.activatePlan('b1', 'm1');
 
-    const pedido = preapprovalPlan.create.mock.calls[0][0].body;
-    expect(pedido.auto_recurring).toMatchObject({ transaction_amount: 29900, frequency: 1, frequency_type: 'months' });
-    expect(pedido.reason).toBe('Órbita Turnos — plan Equipo');
+    // Checkout Pro (main, 16/12): un pago por período, no débito automático.
+    const [item] = preference.create.mock.calls[0][0].body.items;
+    expect(item).toMatchObject({ unit_price: 29900, title: 'Órbita Turnos — plan Equipo', quantity: 1 });
     const fila = prisma.subscriptionPlanCheckout.create.mock.calls[0][0].data;
     expect(fila).toMatchObject({ plan: 'mensual', discounted: false, codeId: null, campaignId: null });
     expect(Number(fila.amountList)).toBe(29900);
   });
 
   it('un negocio de Turnos de antes de los planes paga Independiente', async () => {
-    const { service, prisma, preapprovalPlan } = armar();
+    const { service, prisma, preference } = armar();
     deTurnos(prisma, 'barberia');
     prisma.subscription.findUnique.mockResolvedValue(subTurnos({ turnosPlan: null }));
     await service.activatePlan('b1', 'm1');
-    expect(preapprovalPlan.create.mock.calls[0][0].body.auto_recurring.transaction_amount).toBe(12900);
+    expect(cobrado(preference)).toBe(12900);
   });
 
   it('no toma códigos de descuento', async () => {
-    const { service, prisma, preapprovalPlan } = armar();
+    const { service, prisma, preference } = armar();
     deTurnos(prisma);
     prisma.subscription.findUnique.mockResolvedValue(subTurnos());
     await expect(service.activatePlan('b1', 'm1', 'MITAD')).rejects.toThrow(/Turnos/);
-    expect(preapprovalPlan.create).not.toHaveBeenCalled();
+    expect(preference.create).not.toHaveBeenCalled();
   });
 
   it('al autorizarse el link, queda en el mensual con el monto de Turnos', async () => {

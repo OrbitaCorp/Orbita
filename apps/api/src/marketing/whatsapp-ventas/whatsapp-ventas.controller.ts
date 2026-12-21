@@ -1,10 +1,11 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Put, Query, Req, UnprocessableEntityException, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Put, Req, UnprocessableEntityException, UseGuards } from '@nestjs/common';
 import { PlatformAdminGuard } from '../../common/guards/platform-admin.guard';
 import { SoloSuperadmin, SuperadminYMarketing } from '../../common/decorators/platform-role.decorator';
 import { PlatformAdminContext } from '../../common/types/auth-context.type';
 import { WhatsappService } from '../../whatsapp/whatsapp.service';
 import { EmbeddedSignupDto } from '../../whatsapp/dto/embedded-signup.dto';
 import { GuardarWhatsappVentasDto } from './dto/guardar-whatsapp-ventas.dto';
+import { CambiarBotCharlaDto } from './dto/cambiar-bot-charla.dto';
 import { WhatsappVentasService } from './whatsapp-ventas.service';
 
 interface RequestWithAdmin {
@@ -33,25 +34,6 @@ export class WhatsappVentasController {
     return this.ventas.guardar(req.user.adminId, dto, req.user.adminRole);
   }
 
-  // Aviso único a los dueños: "tu tienda se maneja por WhatsApp". Lo dispara una persona; nunca sale solo.
-  @Get('aviso-duenos')
-  @SoloSuperadmin()
-  estadoDelAviso(@Query('revisar') revisar?: string) {
-    return this.ventas.estadoDelAviso(revisar === '1');
-  }
-
-  @Post('aviso-duenos/plantilla')
-  @SoloSuperadmin()
-  pedirPlantillaDelAviso() {
-    return this.ventas.pedirPlantillaDelAviso();
-  }
-
-  @Post('aviso-duenos/enviar')
-  @SoloSuperadmin()
-  enviarAviso(@Req() req: RequestWithAdmin) {
-    return this.ventas.enviarAviso(req.user.adminId);
-  }
-
   // La bandeja del número de la empresa (solo lectura). Solo superadmin: tiene las charlas de los socios con datos internos.
   @Get('bandeja')
   @SoloSuperadmin()
@@ -63,6 +45,13 @@ export class WhatsappVentasController {
   @SoloSuperadmin()
   charla(@Param('waId') waId: string) {
     return this.ventas.charla(waId);
+  }
+
+  // Pausar o volver a activar la IA en una charla puntual desde la bandeja (clientes y dueños).
+  @Put('bandeja/:waId/bot')
+  @SoloSuperadmin()
+  cambiarBotDeCharla(@Param('waId') waId: string, @Body() dto: CambiarBotCharlaDto) {
+    return this.ventas.cambiarBotDeCharla(waId, dto.activo);
   }
 
   // Volver a poner a Orbi en una charla que estaba en manos del equipo.

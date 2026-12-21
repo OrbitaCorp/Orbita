@@ -23,7 +23,7 @@ import { BackgroundRemovalService } from '../background-removal/background-remov
 import { UpdateBusinessDto } from './dto/update-business.dto';
 import { UpdateBusinessConfigDto, CARRIERS, MAX_MONTO } from './dto/update-business-config.dto';
 import { UpdateStorefrontConfigDto } from './dto/update-storefront-config.dto';
-import { HOME_TEMPLATES_DISPONIBLES, SetHomeTemplateDto, esPlantillaLibre } from './dto/set-home-template.dto';
+import { HOME_TEMPLATES_DISPONIBLES, SetHomeTemplateDto, SetTurismoTemplateDto, TURISMO_HOME_TEMPLATES, esPlantillaLibre } from './dto/set-home-template.dto';
 import { UpdateNotificationConfigDto } from './dto/update-notification-config.dto';
 import { NOTIFICATION_EVENTS } from '../notifications/notification-events';
 import { TutorialStateDto, UpdateTutorialDto } from './dto/update-tutorial.dto';
@@ -68,6 +68,9 @@ const postventaTocada = (config: Record<string, unknown>): boolean =>
 // semanal por WhatsApp" (WeeklyReportsService): sin guardar, va prendido.
 const NOTIFICATION_CHANNELS = ['panel', 'email'] as const;
 const NOTIFICATION_CHANNELS_LEGACY = ['whatsapp'] as const;
+// `nuevo_pedido.whatsapp_orbi` (19/12): "Pedidos nuevos por WhatsApp" (AvisoPedidoWhatsappService). Sin guardar, va prendido.
+// Con clave propia porque hay matrices viejas con `nuevo_pedido.whatsapp: false`, de cuando ese canal no hacía nada.
+const CANAL_PEDIDO_POR_WHATSAPP = 'whatsapp_orbi';
 
 @Injectable()
 export class BusinessesService {
@@ -669,6 +672,235 @@ export class BusinessesService {
     return this.toAppearanceResponse(config);
   }
 
+  async setTurismoTemplate(businessId: string, dto: SetTurismoTemplateDto) {
+    const business = await this.prisma.business.findUnique({
+      where: { id: businessId },
+      select: { industry: true },
+    });
+    if (!business) throw new NotFoundException('Negocio no encontrado');
+    if ((business.industry ?? '').toLowerCase() !== 'turismo') {
+      throw new ForbiddenException('Las plantillas de Turismo solo están disponibles para negocios de rubro Turismo');
+    }
+    if (!TURISMO_HOME_TEMPLATES.includes(dto.template)) {
+      throw new BadRequestException(`Plantilla de turismo desconocida: ${dto.template}`);
+    }
+    const config = await this.prisma.storefrontConfig.update({
+      where: { businessId },
+      data: { homeTemplate: dto.template },
+    });
+    return this.toAppearanceResponse(config);
+  }
+
+  async updateTurismoSobreNosotros(
+    businessId: string,
+    dto: { sobreTexto?: string; sobreImagen?: string },
+  ) {
+    const business = await this.prisma.business.findUnique({
+      where: { id: businessId },
+      select: { industry: true },
+    });
+    if (!business) throw new NotFoundException('Negocio no encontrado');
+    if ((business.industry ?? '').toLowerCase() !== 'turismo') {
+      throw new ForbiddenException('La sección Sobre nosotros de Turismo solo está disponible para negocios de rubro Turismo');
+    }
+    const current = await this.prisma.storefrontConfig.findUnique({
+      where: { businessId },
+      select: { homeTemplateData: true },
+    });
+    if (!current) throw new NotFoundException('Configuración de apariencia no encontrada');
+
+    const actualData =
+      current.homeTemplateData && typeof current.homeTemplateData === 'object' && !Array.isArray(current.homeTemplateData)
+        ? (current.homeTemplateData as Record<string, unknown>)
+        : {};
+    const actualSecciones =
+      actualData.secciones && typeof actualData.secciones === 'object' && !Array.isArray(actualData.secciones)
+        ? (actualData.secciones as Record<string, Record<string, string>>)
+        : {};
+    const actualSobre =
+      actualSecciones.turismoSobreMi && typeof actualSecciones.turismoSobreMi === 'object'
+        ? { ...actualSecciones.turismoSobreMi }
+        : {};
+
+    if (dto.sobreTexto !== undefined) actualSobre.texto = dto.sobreTexto.trim();
+    if (dto.sobreImagen !== undefined) actualSobre.imagen = dto.sobreImagen.trim();
+
+    const nextHomeTemplateData = {
+      ...actualData,
+      secciones: {
+        ...actualSecciones,
+        turismoSobreMi: actualSobre,
+      },
+    };
+
+    await this.prisma.storefrontConfig.update({
+      where: { businessId },
+      data: { homeTemplateData: nextHomeTemplateData as Prisma.InputJsonValue },
+    });
+
+    return {
+      sobreTexto: actualSobre.texto ?? '',
+      sobreImagen: actualSobre.imagen ?? '',
+    };
+  }
+
+  async gestionarTurismoChoferes(
+    businessId: string,
+    dto: {
+      accion: 'activar' | 'desactivar' | 'agregar' | 'actualizar' | 'eliminar';
+      nombre?: string;
+      vehiculo?: string;
+      descripcion?: string;
+      foto?: string;
+      idiomas?: string;
+      whatsapp?: string;
+      titulo?: string;
+      subtitulo?: string;
+    },
+  ) {
+    const business = await this.prisma.business.findUnique({
+      where: { id: businessId },
+      select: { industry: true },
+    });
+    if (!business) throw new NotFoundException('Negocio no encontrado');
+    if ((business.industry ?? '').toLowerCase() !== 'turismo') {
+      throw new ForbiddenException('La sección Choferes de Turismo solo está disponible para negocios de rubro Turismo');
+    }
+    const current = await this.prisma.storefrontConfig.findUnique({
+      where: { businessId },
+      select: { homeTemplateData: true },
+    });
+    if (!current) throw new NotFoundException('Configuración de apariencia no encontrada');
+
+    const MAX_CHOFERES = 12;
+    const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+    const actualData =
+      current.homeTemplateData && typeof current.homeTemplateData === 'object' && !Array.isArray(current.homeTemplateData)
+        ? (current.homeTemplateData as Record<string, unknown>)
+        : {};
+    const actualSecciones =
+      actualData.secciones && typeof actualData.secciones === 'object' && !Array.isArray(actualData.secciones)
+        ? (actualData.secciones as Record<string, Record<string, string>>)
+        : {};
+
+    const choferesMeta = { ...(actualSecciones.turismoChoferes ?? {}) };
+    let activo = choferesMeta.activo === 'true';
+    const lista: {
+      id: string;
+      nombre: string;
+      vehiculo: string;
+      descripcion: string;
+      foto: string;
+      whatsapp: string;
+      idiomas: string;
+    }[] = [];
+    for (let i = 0; i < MAX_CHOFERES; i++) {
+      const ch = actualSecciones[`turismoChofer_${i}`];
+      if (!ch || typeof ch !== 'object') continue;
+      const n = (ch.nombre ?? '').trim();
+      const f = (ch.foto ?? '').trim();
+      if (!n && !f) continue;
+      lista.push({
+        id: (ch.id ?? '').trim() || `chofer-${i + 1}`,
+        nombre: n,
+        vehiculo: (ch.vehiculo ?? '').trim(),
+        descripcion: (ch.descripcion ?? '').trim(),
+        foto: f,
+        whatsapp: (ch.whatsapp ?? '').trim(),
+        idiomas: (ch.idiomas ?? '').trim(),
+      });
+    }
+
+    const buscarIdx = (nombre?: string) => {
+      const objetivo = norm(nombre ?? '');
+      if (!objetivo) return -1;
+      return lista.findIndex((c) => norm(c.nombre) === objetivo);
+    };
+
+    if (dto.accion === 'activar') {
+      activo = true;
+    } else if (dto.accion === 'desactivar') {
+      activo = false;
+    } else if (dto.accion === 'agregar') {
+      activo = true;
+      const nombreLimpio = (dto.nombre ?? '').trim();
+      if (!nombreLimpio) throw new BadRequestException('Indicá el nombre del chofer.');
+      const idx = buscarIdx(nombreLimpio);
+      if (idx >= 0) {
+        lista[idx] = {
+          ...lista[idx],
+          ...(dto.vehiculo !== undefined ? { vehiculo: dto.vehiculo.trim() } : {}),
+          ...(dto.descripcion !== undefined ? { descripcion: dto.descripcion.trim() } : {}),
+          ...(dto.foto !== undefined ? { foto: dto.foto.trim() } : {}),
+          ...(dto.idiomas !== undefined ? { idiomas: dto.idiomas.trim() } : {}),
+          ...(dto.whatsapp !== undefined ? { whatsapp: dto.whatsapp.trim() } : {}),
+        };
+      } else {
+        if (lista.length >= MAX_CHOFERES) {
+          throw new BadRequestException(`Podés cargar hasta ${MAX_CHOFERES} choferes.`);
+        }
+        lista.push({
+          id: `chofer-${Date.now()}`,
+          nombre: nombreLimpio.slice(0, 80),
+          vehiculo: (dto.vehiculo ?? '').trim().slice(0, 100),
+          descripcion: (dto.descripcion ?? '').trim().slice(0, 280),
+          foto: (dto.foto ?? '').trim().slice(0, 1000),
+          whatsapp: (dto.whatsapp ?? '').trim().slice(0, 30),
+          idiomas: (dto.idiomas ?? '').trim().slice(0, 50),
+        });
+      }
+    } else if (dto.accion === 'actualizar') {
+      const idx = buscarIdx(dto.nombre);
+      if (idx < 0) throw new NotFoundException('No encontré ese chofer en la lista.');
+      lista[idx] = {
+        ...lista[idx],
+        ...(dto.vehiculo !== undefined ? { vehiculo: dto.vehiculo.trim().slice(0, 100) } : {}),
+        ...(dto.descripcion !== undefined ? { descripcion: dto.descripcion.trim().slice(0, 280) } : {}),
+        ...(dto.foto !== undefined ? { foto: dto.foto.trim().slice(0, 1000) } : {}),
+        ...(dto.idiomas !== undefined ? { idiomas: dto.idiomas.trim().slice(0, 50) } : {}),
+        ...(dto.whatsapp !== undefined ? { whatsapp: dto.whatsapp.trim().slice(0, 30) } : {}),
+      };
+    } else if (dto.accion === 'eliminar') {
+      const idx = buscarIdx(dto.nombre);
+      if (idx < 0) throw new NotFoundException('No encontré ese chofer en la lista.');
+      lista.splice(idx, 1);
+    }
+
+    const secLimpias: Record<string, Record<string, string>> = {};
+    for (const [k, v] of Object.entries(actualSecciones)) {
+      if (!/^turismoChofer_\d+$/.test(k)) secLimpias[k] = v;
+    }
+    const choferesSec: Record<string, Record<string, string>> = {};
+    lista.forEach((c, i) => {
+      choferesSec[`turismoChofer_${i}`] = c;
+    });
+
+    const nextHomeTemplateData = {
+      ...actualData,
+      secciones: {
+        ...secLimpias,
+        turismoChoferes: {
+          activo: activo ? 'true' : 'false',
+          titulo: (dto.titulo ?? choferesMeta.titulo ?? 'Nuestro equipo de choferes').trim(),
+          subtitulo: (
+            dto.subtitulo ??
+            choferesMeta.subtitulo ??
+            'Conocé a quienes te acompañan en cada traslado, con vehículos cómodos y atención directa.'
+          ).trim(),
+          cantidad: String(lista.length),
+        },
+        ...choferesSec,
+      },
+    };
+
+    await this.prisma.storefrontConfig.update({
+      where: { businessId },
+      data: { homeTemplateData: nextHomeTemplateData as Prisma.InputJsonValue },
+    });
+
+    return { activo, total: lista.length, choferes: lista };
+  }
+
   // El schema mapea el toggle como `showRating`; la API lo expone como `showReviews`
   // (ver nota en CONTRATO_API.md sobre el renombre showRating → showReviews).
   private toAppearanceResponse(config: {
@@ -738,7 +970,7 @@ export class BusinessesService {
   }
 
   private validateNotificationMatrix(
-    matrix: Record<string, { panel: boolean; email: boolean; whatsapp?: boolean }>,
+    matrix: Record<string, { panel: boolean; email: boolean; whatsapp?: boolean; whatsapp_orbi?: boolean }>,
   ) {
     for (const [event, channels] of Object.entries(matrix)) {
       if (!NOTIFICATION_EVENTS.includes(event as (typeof NOTIFICATION_EVENTS)[number])) {
@@ -756,8 +988,12 @@ export class BusinessesService {
           );
         }
       }
+      if (channels.whatsapp_orbi !== undefined && typeof channels.whatsapp_orbi !== 'boolean') {
+        throw new BadRequestException(`El evento "${event}" requiere el canal "${CANAL_PEDIDO_POR_WHATSAPP}" como booleano`);
+      }
       const extraKeys = Object.keys(channels).filter(
         (k) =>
+          !(event === 'nuevo_pedido' && k === CANAL_PEDIDO_POR_WHATSAPP) &&
           !NOTIFICATION_CHANNELS.includes(k as (typeof NOTIFICATION_CHANNELS)[number]) &&
           !NOTIFICATION_CHANNELS_LEGACY.includes(k as (typeof NOTIFICATION_CHANNELS_LEGACY)[number]),
       );

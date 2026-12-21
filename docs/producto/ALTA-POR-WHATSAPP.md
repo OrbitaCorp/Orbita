@@ -10,6 +10,16 @@
 > `ALTA_WHATSAPP_TOPE_DIARIO` (`deploy/env-vars.yaml`). Tests: `test/unit/alta-whatsapp.unit-spec.ts` y
 > `test/subscriptions-prueba-gratis.unit-spec.ts`.
 >
+> Rubros que el alta NO crea (18/12/2026): Turnos, Gimnasio y Alquileres son módulos aparte. Si la persona pide uno
+> (lo nombra, lo cuenta en "¿qué vendés?" o lo marca la IA con `[OTRO_RUBRO:…]`), Orbi no arranca una tienda: le dice
+> que por ahora desde el chat se crean tiendas online, pasa la charla al equipo (DERIVADO) y manda un correo a la lista
+> de avisos del super panel con quién es, su número, el rubro y lo que escribió. Código: `OTROS_RUBROS` y
+> `otroRubroMencionado` en `alta/rubros.ts`, `pedidoDeOtroRubro` en `whatsapp-ventas.service.ts`. "Destinos" cuenta como
+> turismo ("una tienda de destinos").
+>
+> Con Turnos abierto en Superadmin → Wizard, Turnos deja de estar en esa lista: quien da turnos se arma su página de
+> reservas en la misma charla. Gimnasio y Alquileres siguen igual.
+>
 > **Turnos por WhatsApp** (18/12/2026, en local, sin publicar): con Turnos abierto en Superadmin → Wizard, la misma
 > charla crea también un negocio de Turnos con su página de reservas. Ver [§ Turnos por WhatsApp](#turnos-por-whatsapp).
 >
@@ -196,7 +206,8 @@ el superadmin y el dueño entra al panel con el link.
 
 **Decisión del usuario (08/12):** los avisos de vencimiento van **por email**, no por WhatsApp, para no pagar
 plantillas. Esos emails ya existían para toda cortesía (`processLifecycleNotices`: 7, 4, 2 y 1 días antes, al vencer,
-a mitad de la gracia y al pausar).
+a mitad de la gracia y al pausar). Desde el 14/12 el aviso previo es uno solo, el último día, cuando ya se puede pagar
+(los anteriores mandaban a pagar antes de que el link lo permitiera).
 
 **Cambio (11/12/2026, decisión del usuario):** los emails quedan como avisos preventivos y por WhatsApp sale **un solo
 mensaje, el día que se terminan los días gratis** (punto 6).
@@ -211,10 +222,13 @@ mensaje, el día que se terminan los días gratis** (punto 6).
    la tienda por WhatsApp quizás nunca eligió su contraseña. Las cortesías comunes siguen yendo al panel.
 3. **"Quiero pagar" en el chat:** si escribe eso (o "link de pago", "activar mi plan"…) desde el número con que creó
    la tienda, Orbi le contesta con el mismo link. Es una respuesta a su mensaje: texto común, sin plantilla.
-4. **Charla abandonada:** quien deja el alta por la mitad recibe **un solo** "¿Seguimos con tu tienda?" y la pregunta
-   del paso donde quedó, entre 20 y 23 h después de su último mensaje (dentro de las 24 h de WhatsApp: sin plantilla
-   ni costo). Lo manda el cron de 5 minutos (`WhatsappVentasService.recordarAltasAbandonadas`). No escribe si la
-   charla la tomó el equipo.
+4. **Charla abandonada (19/12):** a quien preguntó algo, Orbi le contestó y no escribió más le llega **un solo** mensaje
+   para retomar, uno por charla para siempre. Habla de lo que quedó pendiente: si dejó el alta por la mitad, "¿Seguimos
+   con tu tienda?" y la pregunta donde quedó; si vio la demo, los precios o la presentación, sobre eso; si preguntó otra
+   cosa, lo escribe la IA. Sale entre las 9 y las 21, tras 4 h de silencio y dentro de las 24 h de WhatsApp (sin
+   plantilla ni costo). No va si la persona se despidió o dijo que no, si ya tiene su tienda o si la charla la tiene el
+   equipo. Lo manda el cron de 5 minutos (`WhatsappVentasService.retomarCharlas`, piezas en `seguimiento.ts`). Si el
+   equipo dijo en la charla que es de traslados, Orbi deja de hablarle de "tienda" y le confirma el rubro.
 5. **Cierre del alta (pedido del usuario 08/12):** al crear la tienda Orbi manda tres mensajes:
    - un **resumen**: link de la tienda, rubro, carrito o catálogo, email de la cuenta, hasta cuándo es gratis y cuánto
      sale después;
@@ -287,8 +301,11 @@ historial.
 ## Etapas 3 y 4 como quedaron: «la tienda por WhatsApp» (hecha 09/12/2026)
 
 El dueño le escribe **al número de Órbita** (el mismo del alta) y maneja su tienda desde ahí. Antes, la carga con
-fotos solo andaba por el número propio de la tienda con el paquete de WhatsApp; ahora anda por el de Órbita para
-cualquier plan.
+fotos solo andaba por el número propio de la tienda con el paquete de WhatsApp; ahora anda por el de Órbita.
+
+**Solo con el plan Avanzado** (19/12/2026; hasta ese día, para cualquier plan). Los días de prueba son con el Avanzado, así
+que ahí anda todo, y el alta lo cuenta en el primer mensaje. Con el plan Base o la prueba vencida Orbi explica que es del
+Avanzado (`whatsapp-dueno-plan.ts`); pagar, pedir una persona y avisar de un error siguen andando.
 
 **Cómo se prende:** Superadmin → Marketing → WhatsApp, interruptor «Los dueños manejan su tienda por acá»
 (`MarketingWhatsappBot.duenosActivo`). Es independiente del alta. Apagado, el número de Órbita no atiende dueños.
@@ -364,6 +381,55 @@ Si ninguna opción del producto es visual, la del color pasa a serlo.
 existente, «borrá X», «duplicá los precios de las medias» y «cambiale la descripción a X».
 
 ---
+
+## Turismo y traslados por WhatsApp (17/12/2026)
+
+El rubro **Turismo / Traslados** es un MVP que no se ofrece en público (en el alta web figura como no disponible).
+Hasta ahora se activaba a mano. Desde esta etapa, Orbi lo reconoce en el WhatsApp de la empresa y arma **la página**
+de ese rubro en la charla, sin pasar por el alta de tiendas.
+
+**Cómo sabe Orbi que alguien es de turismo.** Alcanza con una de estas tres:
+
+1. **Lo nombra.** Escribe «turismo», «traslados», «transfer», «excursiones», «tour», «agencia de viajes» o parecido
+   (`mencionaTurismo` en `alta/rubros.ts`; «agencia» o «viaje» solos no cuentan, para no confundir a una agencia de
+   autos o a quien vende valijas). Vale en la charla suelta, en el nombre del negocio y en la respuesta a «¿qué vendés?».
+2. **La IA lo reconoce** cuando contesta «¿qué vendés?» sin usar ninguna de esas palabras («llevo gente a conocer la
+   selva»): `turismo` es una clave más del clasificador de rubros, y va sola, nunca mezclada con rubros de tienda.
+3. **Su número está en la lista** de Superadmin → Marketing → WhatsApp → «Turismo y traslados»
+   (`marketing_whatsapp_bots.numeros_turismo`, misma forma que la lista de socios). Sirve para alguien con quien ya
+   se habló por otro lado: Orbi le presenta la página de turismo desde el primer mensaje, diga lo que diga. Los
+   números se cargan en el panel, nunca en el código (el repositorio es público).
+
+**Qué cambia en la charla.**
+
+- La presentación habla de «la página de tu servicio de turismo o traslados», no de una tienda. Mismos días gratis y
+  mismos precios.
+- Pasos: condiciones → nombre → link → email → términos. **No se pregunta el rubro ni «carrito o catálogo»**: el
+  negocio nace con `industry: 'turismo'` y en modo catálogo (`SHOWCASE`), que es como funciona ese rubro (el pasajero
+  consulta por WhatsApp).
+- Si entró por el alta de tiendas y recién ahí cuenta que hace traslados, Orbi le propone «Turismo / Traslados» con
+  dos botones: «Sí» (sigue como turismo) o «No, vendo productos» (le pregunta qué vende y no vuelve a proponérselo).
+- Al terminar: resumen con el link, «Cómo cargo destinos» en vez de «Cómo cargo productos», y el mismo link para
+  elegir la contraseña. El número queda vinculado, así que después maneja su página por WhatsApp con la guía de
+  turismo del Orbi del dueño (diseños, Sobre nosotros, choferes, fotos de destinos).
+- Fuera del alta, la charla sigue en ese contexto: el menú ofrece «Crear mi página» y hablar con una persona (sin la
+  demo de ropa), y la IA contesta sabiendo que arma una página de destinos (`SABE_DE_TURISMO` en `alta/textos.ts`).
+- A quien dijo que vende productos no se le vuelve a ofrecer turismo, salvo que lo diga él en el mensaje («turismo»,
+  «traslados») y no esté hablando de vender («souvenirs para el turismo»). Cambió el 20/12/2026: antes quedaba afuera
+  para siempre y la IA le daba vueltas con que Órbita es para tiendas con stock.
+- Si ya tiene un espacio hecho con ese número, se le dice que sí se puede y el pedido pasa al equipo (se crea uno solo por
+  número). Una tienda **borrada** no cuenta: puede empezar de nuevo.
+- Si lo cuenta con otras palabras («tengo una combi y llevo gente»), la IA contesta `[TURISMO]` y arranca el alta.
+
+**Qué no hace.** Orbi no le escribe primero a nadie: la lista solo cambia cómo contesta cuando esa persona escribe.
+Escribirle primero necesita una plantilla aprobada por Meta (como las de captación), que para turismo no existe.
+Necesita «Crear tiendas por WhatsApp» prendido; con eso apagado, nada de esto corre.
+
+Dónde está: `alta/rubros.ts` (palabras y clasificador), `alta/textos.ts` (textos de turismo),
+`alta/alta-whatsapp.service.ts` (`empezar(…, { turismo })`, `despuesDelLink`, `turismoDe`),
+`whatsapp-ventas.service.ts` (`turismoDelChat`), `SubscriptionsService.crearNegocioDePrueba({ rubro: 'turismo' })`,
+migración `20261217200000_marketing_whatsapp_numeros_turismo`. Tests: «turismo y traslados» en
+`test/unit/alta-whatsapp.unit-spec.ts` y `test/unit/whatsapp-ventas.unit-spec.ts`.
 
 ## Turnos por WhatsApp
 

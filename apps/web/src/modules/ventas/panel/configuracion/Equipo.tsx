@@ -210,6 +210,18 @@ export default function Equipo({ ir, onToast }: EquipoProps) {
                     }
                     .eq-fila > [data-col="Último acceso"]  { order: 5; flex: 1 1 auto !important; font-size: 11.5px !important; }
                     .eq-fila > [data-col=""]               { order: 6; flex: 0 0 auto !important; margin-left: auto !important; }
+
+                    /* Panel como app: el título ya está en el encabezado. Las
+                       dos acciones a lo ancho, el selector Miembros / Roles
+                       a lo ancho y todo lo que se toca de 44 px. */
+                    .eq-acciones { width: 100%; flex-wrap: wrap; }
+                    .eq-acciones > button { flex: 1 1 140px; min-height: 44px; justify-content: center; }
+                    .eq-seg { display: flex !important; width: 100%; box-sizing: border-box; }
+                    .eq-seg > button { flex: 1; height: 40px !important; font-size: 14px !important; }
+                    .eq-icon-btn { width: 44px !important; height: 44px !important; }
+                    .eq-menu-item { min-height: 44px; font-size: 14px !important; }
+                    .eq-rol-btns > button { flex: 1; min-height: 44px; justify-content: center; }
+                    .eq-grid-2, .eq-grid-3 { grid-template-columns: minmax(0,1fr) !important; }
                 }
             `}</style>
             {/* Header */}
@@ -218,14 +230,14 @@ export default function Equipo({ ir, onToast }: EquipoProps) {
                     <h1 style={{ fontSize: 26, fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--color-text)', margin: 0 }}>Equipo y permisos</h1>
                     <div style={{ fontSize: 14, color: 'var(--color-muted)', marginTop: 4 }}>Gestioná quién tiene acceso y qué puede hacer.</div>
                 </div>
-                <div style={{ display: 'flex', gap: 8 }}>
+                <div className="eq-acciones" style={{ display: 'flex', gap: 8 }}>
                     <Button variant="outline" icon={<Shield size={15} />} onClick={() => setSub('roles')}>Gestionar roles</Button>
                     <Button variant="primary" icon={<UserPlus size={16} />} onClick={() => setModal({ type: 'invitar' })}>Invitar miembro</Button>
                 </div>
             </div>
 
             {/* Segmented */}
-            <div style={{ display: 'inline-flex', background: 'var(--color-surface-alt)', border: '1px solid var(--color-border)', borderRadius: 8, padding: 3, marginBottom: 20 }}>
+            <div className="eq-seg" style={{ display: 'inline-flex', background: 'var(--color-surface-alt)', border: '1px solid var(--color-border)', borderRadius: 8, padding: 3, marginBottom: 20 }}>
                 {([['miembros', `Miembros (${miembros.length})`], ['roles', `Roles (${roles.length})`]] as ['miembros' | 'roles', string][]).map(([id, l]) => {
                     const a = sub === id
                     return <button key={id} onClick={() => setSub(id)} className="ds-hover" style={{ height: 32, padding: '0 16px', borderRadius: 6, border: 'none', background: a ? 'var(--color-bg)' : 'transparent', color: a ? 'var(--color-text)' : 'var(--color-muted)', fontSize: 13, fontWeight: a ? 600 : 500, cursor: 'pointer', fontFamily: 'inherit', boxShadow: a ? '0 1px 2px rgba(0,0,0,0.06)' : 'none' }}>{l}</button>
@@ -288,7 +300,7 @@ export default function Equipo({ ir, onToast }: EquipoProps) {
                                         {m.estado === 'activo' ? 'Activo' : 'Pendiente'}
                                     </span>
                                     <div data-col="" style={{ display: 'flex', gap: 4, justifyContent: 'flex-end' }}>
-                                        <button title="Editar" onClick={() => setModal({ type: 'editar-miembro', m })} className="ds-hover" style={iconBtn}><Pencil size={14} strokeWidth={1.6} /></button>
+                                        <button title="Editar" aria-label="Editar" onClick={() => setModal({ type: 'editar-miembro', m })} className="ds-hover eq-icon-btn" style={iconBtn}><Pencil size={14} strokeWidth={1.6} /></button>
                                         {/* El email libre a un miembro no tiene endpoint todavía: se quitó
                                             el botón para no mostrar un "enviado" falso. El acceso/clave sí
                                             se manda por email desde "Resetear contraseña". */}
@@ -497,7 +509,7 @@ function RowMenu({ m, esDueno, onReenviar, onReset, onQuitar }: { m: Miembro; es
 
     return (
         <div ref={ref} style={{ position: 'relative' }}>
-            <button onClick={() => setOpen(!open)} className="ds-hover" style={iconBtn}><MoreVertical size={14} strokeWidth={1.6} /></button>
+            <button onClick={() => setOpen(!open)} aria-label="Más acciones" aria-expanded={open} className="ds-hover eq-icon-btn" style={iconBtn}><MoreVertical size={14} strokeWidth={1.6} /></button>
             {open && (
                 <>
                     <div onClick={() => setOpen(false)} style={{ position: 'fixed', inset: 0, zIndex: 19 }} aria-hidden="true" />
@@ -519,7 +531,7 @@ function RowMenu({ m, esDueno, onReenviar, onReset, onQuitar }: { m: Miembro; es
 
 function MenuItem({ icon, children, danger, onClick }: { icon: React.ReactNode; children: React.ReactNode; danger?: boolean; onClick: () => void }) {
     return (
-        <button onClick={onClick} className="ds-hover" style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', border: 'none', background: 'transparent', borderRadius: 6, cursor: 'pointer', textAlign: 'left', fontSize: 13, color: danger ? 'var(--color-error)' : 'var(--color-text)', fontFamily: 'inherit' }}>
+        <button onClick={onClick} className="ds-hover eq-menu-item" style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', border: 'none', background: 'transparent', borderRadius: 6, cursor: 'pointer', textAlign: 'left', fontSize: 13, color: danger ? 'var(--color-error)' : 'var(--color-text)', fontFamily: 'inherit' }}>
             {icon} {children}
         </button>
     )

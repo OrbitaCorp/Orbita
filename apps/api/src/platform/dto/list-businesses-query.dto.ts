@@ -1,5 +1,6 @@
 import { IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 import { Type } from 'class-transformer';
+import { MODULOS_NEGOCIO, type ModuloNegocio } from '../modulos-negocio';
 
 // Filtros de la lista de negocios del super panel. Todo opcional; cualquier
 // valor fuera de rango se rechaza solo (ValidationPipe global).
@@ -13,6 +14,9 @@ export class ListBusinessesQueryDto {
   @IsOptional() @IsIn(['reales', 'pruebas', 'todos']) tipo?: 'reales' | 'pruebas' | 'todos';
 
   @IsOptional() @IsIn(['FULL', 'SHOWCASE']) mode?: 'FULL' | 'SHOWCASE';
+
+  // Tienda, Turnos, Alquileres, Gimnasio o POS (ver modulos-negocio.ts).
+  @IsOptional() @IsIn([...MODULOS_NEGOCIO]) modulo?: ModuloNegocio;
 
   // Estado de la suscripción del negocio.
   @IsOptional()

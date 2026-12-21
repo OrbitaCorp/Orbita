@@ -104,9 +104,15 @@ export async function checkSubdomain(subdomain: string) {
 }
 
 export async function checkEmail(email: string) {
-  return request<{ available: boolean; reason?: string }>(
+  // cuentaExistente: ya tiene un espacio en Órbita y este se le puede sumar con su contraseña de siempre.
+  return request<{ available: boolean; reason?: string; cuentaExistente?: boolean }>(
     `/onboarding/check-email?email=${encodeURIComponent(email)}`,
   )
+}
+
+/** ¿Es la contraseña de la cuenta que ya tiene ese email? Para sumarle otro espacio desde el alta. */
+export async function esLaClaveDeSuCuenta(email: string, password: string) {
+  return (await request<{ valida: boolean }>('/auth/cuenta-existente', { method: 'POST', body: JSON.stringify({ email, password }) })).valida
 }
 
 // Multipart — no puede pasar por request() porque el navegador necesita
@@ -293,6 +299,8 @@ export function updateBranch(branchId: string, input: UpdateBranchInput) {
   return request(`/branches/${branchId}`, { method: 'PUT', body: JSON.stringify(input) })
 }
 
+export type CheckoutPhoneMode = 'REQUIRED' | 'OPTIONAL' | 'HIDDEN'
+
 export type UpdateBusinessConfigInput = Partial<{
   whatsapp: string
   email: string
@@ -348,6 +356,7 @@ export type UpdateBusinessConfigInput = Partial<{
   instagram: string
   tiktok: string
   facebook: string
+  checkoutPhoneMode: CheckoutPhoneMode
 }>
 
 export function updateBusinessConfig(input: UpdateBusinessConfigInput) {
@@ -372,6 +381,7 @@ export function getBusinessConfig() {
     returnsWindowText: string | null
     cancellationsEnabled: boolean; cancellationsCreditNoteEnabled: boolean; cancellationsMpRefundEnabled: boolean
     instagram: string | null; tiktok: string | null; facebook: string | null
+    checkoutPhoneMode?: CheckoutPhoneMode
   }>('/business/config')
 }
 
@@ -592,6 +602,7 @@ export function panelGetBusinessConfig() {
     returnsWindowText: string | null
     cancellationsEnabled: boolean; cancellationsCreditNoteEnabled: boolean; cancellationsMpRefundEnabled: boolean
     instagram: string | null; tiktok: string | null; facebook: string | null
+    checkoutPhoneMode?: CheckoutPhoneMode
   }>('/business/config')
 }
 
@@ -1364,6 +1375,67 @@ export function panelSetHomeTemplate(template: string | null) {
   })
 }
 
+export function panelSetTurismoTemplate(template: string) {
+  return panelRequest<ApiAppearanceConfig>('/business/storefront-config/turismo-template', {
+    method: 'POST',
+    body: JSON.stringify({ template }),
+  })
+}
+
+// ─── Testimonios públicos de pasajeros (Turismo y rubros sin órdenes) ───────
+
+export type ApiTestimonialStatus = 'PENDING' | 'APPROVED' | 'HIDDEN'
+
+export interface ApiTestimonial {
+  id: string
+  businessId: string
+  authorName: string
+  authorOrigin: string | null
+  serviceName: string | null
+  rating: number
+  text: string
+  status: ApiTestimonialStatus
+  createdAt: string
+  updatedAt: string
+}
+
+export interface ApiTestimonialListResponse {
+  items: ApiTestimonial[]
+  counts: { PENDING: number; APPROVED: number; HIDDEN: number }
+}
+
+export function panelListTestimonials(status?: ApiTestimonialStatus) {
+  const qs = status ? `?status=${status}` : ''
+  return panelRequest<ApiTestimonialListResponse>(`/testimonials${qs}`)
+}
+
+export function panelCreateTestimonial(input: {
+  authorName: string
+  authorOrigin?: string
+  serviceName?: string
+  rating: number
+  text: string
+  status?: ApiTestimonialStatus
+}) {
+  return panelRequest<ApiTestimonial>('/testimonials', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
+}
+
+export function panelUpdateTestimonialStatus(id: string, status: ApiTestimonialStatus) {
+  return panelRequest<ApiTestimonial>(`/testimonials/${id}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status }),
+  })
+}
+
+export function panelDeleteTestimonial(id: string) {
+  return panelRequest<{ deleted: boolean }>(`/testimonials/${id}`, {
+    method: 'DELETE',
+  })
+}
+
 // Genérico: favicon e imágenes de los slides del hero. El logo sigue usando
 // uploadLogo() (arriba) porque además escribe storefrontConfig.logoUrl solo.
 // removeBackground: solo lo usa el editor de slides — corre el modelo local
@@ -1512,6 +1584,9 @@ export type ApiOrderSummary = {
   // negocio tiene que coordinar un reembolso por Mercado Pago o emitir una
   // nota de crédito al aprobarla.
   cancelacionMetodo: 'CREDIT_NOTE' | 'REFUND' | null
+  // Pedido online con retiro en el local: sin "En preparación" ni "Enviado",
+  // y "Entregado" se llama "Retirado". Opcional: el export no lo trae.
+  retiro?: boolean
 }
 
 export type ApiOrdersPage = {
@@ -2936,7 +3011,8 @@ export function resetMemberPassword(id: string, sendEmail: boolean) {
 // WhatsApp se sacó como canal (19/08): nunca llegaba de verdad (el despacho
 // del backend era un stub). La clave queda opcional solo para leer matrices
 // guardadas de antes; el panel no la muestra ni la manda.
-export type ApiNotificationChannels = { panel: boolean; email: boolean; whatsapp?: boolean }
+// `whatsapp_orbi`: solo en `nuevo_pedido` y solo se guarda en false (el dueño apagó los pedidos por WhatsApp).
+export type ApiNotificationChannels = { panel: boolean; email: boolean; whatsapp?: boolean; whatsapp_orbi?: boolean }
 export type ApiNotificationMatrix = Record<string, ApiNotificationChannels>
 
 export function panelGetNotificationConfig() {
@@ -3372,10 +3448,8 @@ export type CheckoutShippingAddress = {
 }
 export type CheckoutInput = {
   items: { variantId: string; quantity: number }[]
-  // Teléfono obligatorio: el checkout coordina el envío por WhatsApp, sin
-  // teléfono no hay forma de contactar al comprador para eso. (El DNI se
-  // sacó el 17/11.)
-  buyer: { name: string; email: string; phone: string }
+  // Según BusinessConfig.checkoutPhoneMode ('REQUIRED' | 'OPTIONAL' | 'HIDDEN').
+  buyer: { name: string; email: string; phone?: string }
   // Envío a domicilio vs. retiro en el local — independiente del método de
   // pago (antes 'PICKUP' era un valor de paymentMethod).
   shippingMethod: 'DELIVERY' | 'PICKUP'
@@ -3612,12 +3686,14 @@ export function getWhatsappDuenos() { return panelRequest<DuenosEstado>('/whatsa
 /** Un código de un solo uso (vence a los 15 minutos) para vincular un número: el único momento en que se ve. */
 export function crearCodigoDuenos() { return panelRequest<{ codigo: string; expiraAt: string }>('/whatsapp/duenos/codigo', { method: 'POST' }) }
 export function quitarNumeroDueno(id: string) { return panelRequest<DuenosEstado>(`/whatsapp/duenos/${id}`, { method: 'DELETE' }) }
-/** Manejar la tienda escribiéndole al WhatsApp de Órbita (todos los planes). `numero` null = no está disponible. */
+/** Manejar la tienda escribiéndole al WhatsApp de Órbita. `numero` null = está apagado; `disponible` false = falta el plan Avanzado. */
 export interface PorOrbitaEstado {
   limite: number
   numeros: { id: string; waId: string; nombre: string | null; vinculadoAt: string }[]
   codigoVigenteHasta: string | null
   numero: string | null
+  /** Opcional: una API anterior no lo manda (valía para todos los planes). */
+  disponible?: boolean
 }
 export function getWhatsappPorOrbita() { return panelRequest<PorOrbitaEstado>('/whatsapp/orbita') }
 export function crearCodigoPorOrbita() { return panelRequest<{ codigo: string; expiraAt: string; numero: string }>('/whatsapp/orbita/codigo', { method: 'POST' }) }
@@ -3676,20 +3752,11 @@ export function crearPlantillaVolver() {
 
 // Instagram — conexión del negocio (solo propietario/admin). Conectar devuelve la
 // dirección del login de Instagram: el panel redirige al dueño ahí y Instagram lo
-// devuelve a la API, que lo manda de vuelta a Mensajes con ?ig=conectado.
-//
-// Mientras la app de Meta no tenga acceso avanzado, solo conectan las cuentas que el
-// equipo sumó como evaluadoras: `habilitado: false` es un negocio que todavía no
-// pidió (solicitud null) o que pidió y espera (solicitud con su @usuario). La API
-// anterior no mandaba `habilitado`, por eso es opcional en los casos habilitados.
+// devuelve a la API, que lo manda de vuelta con ?ig=conectado.
 export type InstagramEstado =
-  | { habilitado: false; connected: false; solicitud: { username: string; requestedAt: string } | null }
-  | { habilitado?: true; connected: false }
-  | { habilitado?: true; connected: true; username: string | null; connectedAt: string; tokenExpiresAt: string; puedePublicar?: boolean; puedeComentar?: boolean; puedeVerEstadisticas?: boolean }
+  | { connected: false }
+  | { connected: true; username: string | null; connectedAt: string; tokenExpiresAt: string; puedePublicar?: boolean; puedeComentar?: boolean; puedeVerEstadisticas?: boolean }
 export function getInstagramConnection() { return panelRequest<InstagramEstado>('/instagram/connection') }
-export function requestInstagramAccess(username: string) {
-  return panelRequest<{ username: string; requestedAt: string }>('/instagram/access-request', { method: 'POST', body: JSON.stringify({ username }) })
-}
 // `seccion`: la pantalla del panel a la que se vuelve al terminar el login de Instagram (por defecto Mensajes).
 // `permisos: 'kit'`: además de los mensajes, pide los permisos del kit de difusión (publicar, comentarios y estadísticas).
 export function startInstagramConnect(seccion?: 'mensajes' | 'difusion' | 'publicaciones' | 'comentarios' | 'estadisticas', permisos?: 'kit') {

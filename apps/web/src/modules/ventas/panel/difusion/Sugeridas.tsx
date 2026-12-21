@@ -352,4 +352,13 @@ const CSS = `
 
 @media (max-width: 520px) { .sugp-lista, .sugp-esqueleto { grid-template-columns: minmax(0, 1fr); } .sugp-acciones button { flex: 1 1 100%; } }
 @media (prefers-reduced-motion: reduce) { .sugp-girar { animation: none; } .sugp-lista { transition: none; } }
+/* Panel como app (celular): toques de 44 px, tarjetas sin sombra y grillas al ancho del teléfono. */
+@media (max-width: 768px) {
+  .sugp-lista, .sugp-esqueleto { grid-template-columns: minmax(0, 1fr); }
+  .sugp-tarjeta, .sugp-mira { box-shadow: none; }
+  .sugp-mira-datos { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .sugp-acciones button { flex: 1 1 100%; min-height: 44px; }
+  .sugp-enlace { min-height: 44px; }
+  .sugp-fecha { height: 48px; }
+}
 `

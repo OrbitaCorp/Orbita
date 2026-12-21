@@ -172,7 +172,7 @@ export function CuponesTabla({ datos, isLoading, ordenColumna, ordenDireccion, o
         .cup-cards-wrap { display: none; }
         @media (max-width: 768px) {
           .cup-table-wrap { display: none !important; }
-          .cup-cards-wrap { display: flex !important; flex-direction: column; gap: 8px; padding: 8px; }
+          .cup-cards-wrap { display: block !important; }
         }
       `}</style>
 
@@ -188,9 +188,13 @@ export function CuponesTabla({ datos, isLoading, ordenColumna, ordenDireccion, o
       </div>
 
       <div className="cup-cards-wrap">
-        {datos.length === 0 ? emptyState : datos.map((c) => (
-          <CuponCardMobile key={c.id} cupon={c} onEditar={onEditar} onVerMetricas={onVerMetricas} />
-        ))}
+        {datos.length === 0 ? emptyState : (
+          <div className="dsc-lista">
+            {datos.map((c) => (
+              <CuponCardMobile key={c.id} cupon={c} onEditar={onEditar} onVerMetricas={onVerMetricas} />
+            ))}
+          </div>
+        )}
       </div>
     </>
   )

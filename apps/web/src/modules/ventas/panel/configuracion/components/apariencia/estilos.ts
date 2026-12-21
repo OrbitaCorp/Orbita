@@ -46,6 +46,27 @@ export const ESTILOS_APARIENCIA = `
         /* El valor de la estadistica son 2-3 caracteres ("+500"):
            100px de ancho fijo le robaban lugar a la etiqueta. */
         .ap-stat-val { width: 76px !important; }
+        /* El estado ("Publicado" / "Cambios sin guardar") y el guardado ya
+           están en la barra de abajo: arriba solo queda la bajada. Editando
+           una plantilla (soloContenido) el encabezado no tiene otra cosa. */
+        .ap-header-actions { display: none !important; }
+        .ap-encabezado { margin-bottom: 16px !important; }
+        .ap-encabezado--solo { display: none !important; }
+        .ap-aviso-catalogo { flex-wrap: wrap; }
+        .ap-aviso-catalogo > button { min-height: 44px; min-width: 44px; }
+        /* Barra de guardado (editando una plantilla): en vez de la pastilla
+           flotante, una barra a lo ancho pegada abajo, como la de Configuración. */
+        .ap-barra-guardado {
+            left: 0 !important; right: 0 !important; bottom: 0 !important; transform: none !important;
+            animation: none !important; border-radius: 0 !important; border-width: 1px 0 0 !important;
+            box-shadow: none !important; flex-wrap: wrap; gap: 6px 10px !important;
+            padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)) !important;
+        }
+        html[data-app-barra='1'] .ap-barra-guardado { bottom: calc(64px + env(safe-area-inset-bottom, 0px)) !important; padding-bottom: 10px !important; }
+        .ap-barra-guardado-texto { flex: 1; min-width: 0; white-space: normal !important; }
+        .ap-barra-guardado-error { order: 5; flex: 1 1 100%; white-space: normal !important; }
+        .ap-barra-guardado-btn { order: 6; flex: 1 1 100%; height: 48px !important; justify-content: center; }
+        .ap-tab-plantilla { font-size: 14px !important; }
     }
     /* "¿Qué ven tus clientes?": 2 columnas le queda bien a la
        preview de escritorio, pero en mobile deja ~120px por

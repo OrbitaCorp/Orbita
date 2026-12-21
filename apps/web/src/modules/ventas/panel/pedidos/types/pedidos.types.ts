@@ -44,6 +44,8 @@ export interface Pedido {
     // pedirla (nota de crédito o reembolso MP), para avisarlo en la fila.
     cancelacionPendiente?: boolean
     cancelacionMetodo?: 'CREDIT_NOTE' | 'REFUND' | null
+    // Retiro en el local: otros estados posibles (ver PERMITIDAS_RETIRO).
+    retiro?: boolean
 }
 
 // ─── Devoluciones ───────────────────────────────────────────────────────────

@@ -54,9 +54,15 @@ export function DescuentosFiltros() {
         flexWrap: 'wrap',
       }}
     >
-      <style>{`@media (max-width: 768px) { .df-root { width: 100%; } .df-search { flex: 1 1 100%; } .df-search input { width: 100% !important; } }`}</style>
+      <style>{`@media (max-width: 768px) {
+        .df-root { width: 100%; display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px !important; }
+        .df-search { grid-column: 1 / -1; order: -1; }
+        .df-search input { width: 100% !important; height: 48px !important; border-radius: 12px !important; padding-left: 40px !important; }
+        .df-search > span { left: 14px !important; }
+        .df-select select { width: 100%; height: 44px !important; border-radius: 12px !important; }
+      }`}</style>
       {/* Estado */}
-      <div style={{ position: 'relative' }}>
+      <div className="df-select" style={{ position: 'relative' }}>
         <select
           className="ds-field"
           value={estado}
@@ -83,7 +89,7 @@ export function DescuentosFiltros() {
       </div>
 
       {/* Tipo */}
-      <div style={{ position: 'relative' }}>
+      <div className="df-select" style={{ position: 'relative' }}>
         <select
           className="ds-field"
           value={tipo}

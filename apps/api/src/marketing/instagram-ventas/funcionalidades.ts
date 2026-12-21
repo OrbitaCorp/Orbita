@@ -105,6 +105,8 @@ export const FUNCIONALIDADES: Area[] = [
       { nombre: 'Mencionar pedidos', que: 'escribís # en el chat y linkeás el pedido', plan: 'Base' },
       { nombre: 'Plantillas de respuesta', que: 'respuestas frecuentes con un toque', plan: 'Base' },
       { nombre: 'WhatsApp Business en el panel', que: 'conectás tu número y respondés desde Órbita con una bandeja como WhatsApp Web, con fotos; la app del celular sigue andando', plan: 'Base' },
+      { nombre: 'Manejar la tienda por WhatsApp', que: 'el dueño le escribe a Orbi como a un empleado: con la foto de un producto propone nombre y categoría, carga varios juntos (una foto por producto) o un Excel, cambia precios y stock, crea descuentos y cupones, y cuenta las ventas; cada cambio se confirma', plan: 'Avanzado' },
+      { nombre: 'Imagen para publicar, por WhatsApp', que: 'a pedido, Orbi le cambia el fondo a la foto del producto (y saca la mano que lo sostiene) y arma la imagen con el nombre y el precio', plan: 'Avanzado' },
       { nombre: 'Orbi atiende tu WhatsApp', que: 'contesta a tus clientes con los datos reales de la tienda (productos, precios, stock, promos, envíos, estado del pedido) y te pasa el chat ante un reclamo o una duda; en todos los chats o en los que elijas', plan: 'Avanzado' },
       { nombre: 'Menú automático de WhatsApp', que: 'saludo con menú de opciones en lista o botones; modo "solo menú" sin IA', plan: 'Avanzado' },
       { nombre: 'Orbi toma pedidos por WhatsApp', que: 'arma el pedido con precios y stock reales, el cliente confirma y queda pendiente en tu panel; con topes de unidades y monto', plan: 'Avanzado' },

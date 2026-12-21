@@ -28,7 +28,7 @@ export function ConversacionItem({ cv, activa, onSelect, onArchivar }: Props) {
 
   return (
     <div
-      className="ds-hover"
+      className={`ds-hover ci-fila${cv.unread ? ' ci-nueva' : ''}`}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       onClick={onSelect}
@@ -46,7 +46,7 @@ export function ConversacionItem({ cv, activa, onSelect, onArchivar }: Props) {
 
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <span style={{
+          <span className="ci-nombre" style={{
             fontSize: 13,
             fontWeight: cv.unread ? 700 : 600,
             color: 'var(--color-text)',
@@ -57,11 +57,11 @@ export function ConversacionItem({ cv, activa, onSelect, onArchivar }: Props) {
           }}>
             {cv.cliente}
           </span>
-          <span style={{ fontSize: 10, color: 'var(--color-muted)', fontFamily: '"Geist Mono", monospace', flexShrink: 0 }}>
+          <span className="ci-hora" style={{ fontSize: 10, color: 'var(--color-muted)', fontFamily: '"Geist Mono", monospace', flexShrink: 0 }}>
             {cv.canal === 'WHATSAPP' ? `WhatsApp · ${cv.tiempo}` : cv.canal === 'INSTAGRAM' ? `Instagram · ${cv.tiempo}` : cv.tiempo}
           </span>
         </div>
-        <div style={{ fontSize: 12, color: 'var(--color-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', marginTop: 2 }}>
+        <div className="ci-prev" style={{ fontSize: 12, color: 'var(--color-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', marginTop: 2 }}>
           {cv.preview}
         </div>
         {cv.pedido && (
@@ -80,13 +80,13 @@ export function ConversacionItem({ cv, activa, onSelect, onArchivar }: Props) {
       </div>
 
       {/* Right slot: unread dot OR contextual menu */}
-      <div style={{ flexShrink: 0, width: 30, display: 'flex', justifyContent: 'center', alignItems: 'flex-start', paddingTop: 4 }}>
+      <div className="ci-der" style={{ flexShrink: 0, width: 30, display: 'flex', justifyContent: 'center', alignItems: 'flex-start', paddingTop: 4 }}>
         {hovered ? (
           <div onClick={(e) => e.stopPropagation()}>
             <MenuContextual items={items} />
           </div>
         ) : cv.unread && !activa ? (
-          <span style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--color-primary)', marginTop: 4, flexShrink: 0 }} />
+          <span className="ci-punto" role="img" aria-label="Sin leer" style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--color-primary)', marginTop: 4, flexShrink: 0 }} />
         ) : null}
       </div>
     </div>

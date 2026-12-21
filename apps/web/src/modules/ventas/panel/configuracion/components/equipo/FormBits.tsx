@@ -78,7 +78,7 @@ export function ToggleRow({ label, help, on, onChange }: { label: string; help?:
 // Radios compactos de rol (invitar / editar miembro).
 export function RolRadios({ roles, value, onChange }: { roles: Rol[]; value: string; onChange: (id: string) => void }) {
     return (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 8 }}>
+        <div className="eq-grid-3" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 8 }}>
             {roles.map(r => {
                 const a = value === r.id
                 return (

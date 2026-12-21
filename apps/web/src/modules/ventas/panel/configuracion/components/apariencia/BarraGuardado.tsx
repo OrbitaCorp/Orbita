@@ -13,7 +13,7 @@ export function BarraGuardado({ guardando, errorGuardado, puedeDescartar, onDesc
     onGuardar: () => void
 }) {
     return (
-        <div style={{
+        <div className="ap-barra-guardado" style={{
             position: 'fixed', left: '50%', bottom: 20, zIndex: 80,
             transform: 'translateX(-50%)',
             display: 'flex', alignItems: 'center', gap: 12,
@@ -23,14 +23,14 @@ export function BarraGuardado({ guardando, errorGuardado, puedeDescartar, onDesc
             animation: 'apStickyBarIn 220ms ease',
         }}>
             <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#F59E0B', flexShrink: 0 }} />
-            <span style={{ fontSize: 13, fontWeight: 500, color: 'var(--color-text)', whiteSpace: 'nowrap' }}>
+            <span className="ap-barra-guardado-texto" style={{ fontSize: 13, fontWeight: 500, color: 'var(--color-text)', whiteSpace: 'nowrap' }}>
                 Tenés cambios sin guardar
             </span>
             {errorGuardado && (
-                <span style={{ fontSize: 12, color: 'var(--color-error)', whiteSpace: 'nowrap' }}>{errorGuardado}</span>
+                <span className="ap-barra-guardado-error" style={{ fontSize: 12, color: 'var(--color-error)', whiteSpace: 'nowrap' }}>{errorGuardado}</span>
             )}
             {puedeDescartar && <Button variant="ghost" disabled={guardando} onClick={onDescartar}>Descartar</Button>}
-            <Button variant="primary" loading={guardando} onClick={onGuardar}>Guardar cambios</Button>
+            <Button variant="primary" className="ap-barra-guardado-btn" loading={guardando} onClick={onGuardar}>Guardar cambios</Button>
         </div>
     )
 }

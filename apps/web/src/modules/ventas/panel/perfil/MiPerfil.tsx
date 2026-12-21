@@ -123,7 +123,7 @@ export default function MiPerfil() {
 
   if (!perfil) {
     return (
-      <div style={{ maxWidth: 680, margin: '0 auto', padding: 24 }} aria-hidden="true">
+      <div className="mperf-page" style={{ maxWidth: 680, margin: '0 auto', padding: 24 }} aria-hidden="true">
         <div style={{ height: 96, borderRadius: 12, background: 'var(--color-surface-alt)', marginBottom: 16 }} />
         <div style={{ height: 180, borderRadius: 12, background: 'var(--color-surface-alt)', marginBottom: 16 }} />
         <div style={{ height: 140, borderRadius: 12, background: 'var(--color-surface-alt)' }} />
@@ -135,7 +135,7 @@ export default function MiPerfil() {
   const rolColor = COLORES_ROL[perfil.role] ?? '#3B82F6'
 
   return (
-    <div style={{ maxWidth: 680, margin: '0 auto', padding: 24, display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <div className="mperf-page" style={{ maxWidth: 680, margin: '0 auto', padding: 24, display: 'flex', flexDirection: 'column', gap: 16 }}>
       <style>{`
         .mperf-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
         .mperf-grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
@@ -144,17 +144,34 @@ export default function MiPerfil() {
           .mperf-grid2, .mperf-grid3 { grid-template-columns: minmax(0,1fr); }
           .mperf-negocio { display: none; }
         }
+        /* Celular (panel como app): el título ya está en el encabezado. Las
+           secciones van sin tarjeta, separadas por una línea; la identidad es
+           una fila simple (sin degradé ni borde de color) y el rol va como
+           texto. Campos de 48 px y botones a lo ancho. */
+        @media (max-width: 768px) {
+          .mperf-page { padding: 16px 16px 40px !important; gap: 20px !important; }
+          .mperf-page h1 { display: none; }
+          .mperf-page .mperf-sub { margin: 0 !important; font-size: 14px !important; }
+          .mperf-id { background: transparent !important; border: 0 !important; border-radius: 0 !important; padding: 0 !important; gap: 14px !important; }
+          .mperf-rol { background: transparent !important; padding: 0 !important; font-size: 13px !important; font-weight: 600 !important; }
+          .mperf-card { background: transparent !important; border: 0 !important; border-radius: 0 !important; padding: 20px 0 0 !important; border-top: 1px solid var(--color-border) !important; }
+          .mperf-titulo { text-transform: none !important; letter-spacing: 0 !important; font-size: 13px !important; font-weight: 600 !important; color: var(--color-muted) !important; }
+          .mperf-page label > span { font-size: 14px !important; }
+          .mperf-page .ds-field { height: 48px !important; border-radius: 12px !important; font-size: 16px !important; padding: 0 14px !important; }
+          .mperf-acciones { flex-direction: column; align-items: stretch !important; }
+          .mperf-btn { width: 100%; height: 48px !important; font-size: 15px !important; border-radius: 12px !important; }
+        }
       `}</style>
 
       <div>
         <h1 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: 'var(--color-text)' }}>Mi perfil</h1>
-        <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--color-muted)' }}>
+        <p className="mperf-sub" style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--color-muted)' }}>
           Tus datos y preferencias en este negocio.
         </p>
       </div>
 
       {/* ── Tarjeta de identidad ── */}
-      <div style={{
+      <div className="mperf-id" style={{
         display: 'flex', alignItems: 'center', gap: 16, padding: '20px 24px',
         background: 'linear-gradient(120deg, var(--color-primary-bg), var(--color-bg))',
         border: '1px solid var(--color-primary)', borderRadius: 12,
@@ -163,7 +180,7 @@ export default function MiPerfil() {
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             <span style={{ fontSize: 17, fontWeight: 800, color: 'var(--color-text)', lineHeight: 1.2 }}>{perfil.name}</span>
-            <span style={{
+            <span className="mperf-rol" style={{
               display: 'inline-flex', alignItems: 'center', gap: 5,
               fontSize: 10.5, fontWeight: 700, borderRadius: 9999, padding: '3px 10px',
               background: `${rolColor}22`, color: rolColor, whiteSpace: 'nowrap',
@@ -199,8 +216,8 @@ export default function MiPerfil() {
       <VerificarEmail onVerificado={() => { void recargarPerfil() }} />
 
       {/* ── Tus datos ── */}
-      <form onSubmit={handleGuardar} style={cardStyle}>
-        <div style={tituloSeccion}>Tus datos</div>
+      <form onSubmit={handleGuardar} className="mperf-card" style={cardStyle}>
+        <div className="mperf-titulo" style={tituloSeccion}>Tus datos</div>
         <div className="mperf-grid2" style={{ marginBottom: 14 }}>
           <FI label="Nombre">
             <input value={nombre} onChange={(e) => setNombre(e.target.value)} readOnly={demo} disabled={demo} className="ds-field" style={inputStyle} />
@@ -232,8 +249,8 @@ export default function MiPerfil() {
         {demo ? (
           <p style={{ margin: 0, fontSize: 12.5, color: 'var(--color-muted)' }}>Estás en la demo de Órbita: los datos de esta cuenta no se pueden cambiar.</p>
         ) : (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <button type="submit" disabled={guardando} className="ds-hover" style={btnPrimario(guardando)}>
+        <div className="mperf-acciones" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <button type="submit" disabled={guardando} className="ds-hover mperf-btn" style={btnPrimario(guardando)}>
             {guardando ? 'Guardando…' : 'Guardar cambios'}
           </button>
           {guardado && (
@@ -246,8 +263,8 @@ export default function MiPerfil() {
       </form>
 
       {/* ── Apariencia ── */}
-      <div style={cardStyle}>
-        <div style={tituloSeccion}>Apariencia</div>
+      <div className="mperf-card" style={cardStyle}>
+        <div className="mperf-titulo" style={tituloSeccion}>Apariencia</div>
         <p style={{ margin: '0 0 14px', fontSize: 12.5, color: 'var(--color-muted)' }}>
           {demo ? 'Probá los temas: en la demo, al recargar vuelve a claro.' : 'Se guarda en tu cuenta — te va a acompañar en cualquier dispositivo donde entres.'}
         </p>
@@ -292,10 +309,10 @@ export default function MiPerfil() {
 
       {/* ── Seguridad ── (no en la demo: el visitante no tiene contraseña) */}
       {!demo && (
-      <form onSubmit={handleCambiarPassword} style={cardStyle}>
+      <form onSubmit={handleCambiarPassword} className="mperf-card" style={cardStyle}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 4 }}>
           <Lock size={13} strokeWidth={2} style={{ color: 'var(--color-subtle)' }} />
-          <div style={{ ...tituloSeccion, marginBottom: 0 }}>Seguridad</div>
+          <div className="mperf-titulo" style={{ ...tituloSeccion, marginBottom: 0 }}>Seguridad</div>
         </div>
         {user?.type === 'member' && user.member.hasTempPassword ? (
           // Entró con la temporal del reseteo: RequireAuth lo trajo acá y no lo
@@ -321,11 +338,11 @@ export default function MiPerfil() {
 
         {pwError && <div style={errorBox}>{pwError}</div>}
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <div className="mperf-acciones" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <button
             type="submit"
             disabled={pwGuardando || !pwActual || !pwNueva || !pwConfirm}
-            className="ds-hover"
+            className="ds-hover mperf-btn"
             style={{
               height: 40, padding: '0 20px', borderRadius: 9,
               background: 'transparent', color: 'var(--color-body)',

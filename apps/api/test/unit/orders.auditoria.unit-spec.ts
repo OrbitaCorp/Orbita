@@ -50,6 +50,28 @@ describe('Máquina de estados', () => {
     await expect(conPedido({ channel, status: desde }).updateStatus(BIZ, 'm-1', 'o-1', hacia as any)).rejects.toBeInstanceOf(UnprocessableEntityException);
   });
 
+  // Retiro en el local (pedido de Mateo 17/12): sin "En preparación" ni
+  // "Enviado" — pendiente → confirmado → retirado (DELIVERED).
+  it.each([
+    ['PENDING', 'PREPARING'],
+    ['PENDING', 'SHIPPED'],
+    ['CONFIRMED', 'PREPARING'],
+    ['CONFIRMED', 'SHIPPED'],
+  ])('retiro: de %s a %s se rechaza y el motivo habla de "Retirado"', async (desde, hacia) => {
+    const svc = conPedido({ channel: 'ONLINE', status: desde, onlineOrderDetails: { shippingMethod: 'PICKUP' } });
+    const error = await svc.updateStatus(BIZ, 'm-1', 'o-1', hacia as any).catch((e) => e);
+    expect(error).toBeInstanceOf(UnprocessableEntityException);
+    expect(error.message).toContain('Retirado');
+  });
+
+  it('envío a domicilio: confirmado → en preparación sigue valiendo (no corta antes de escribir)', async () => {
+    // Pasa la validación de estados y recién falla más adelante, al ir a la
+    // base (este prisma de prueba no tiene productVariant): no es un 422.
+    const svc = conPedido({ channel: 'ONLINE', status: 'CONFIRMED', onlineOrderDetails: { shippingMethod: 'DELIVERY' } });
+    const error = await svc.updateStatus(BIZ, 'm-1', 'o-1', 'PREPARING').catch((e) => e);
+    expect(error).not.toBeInstanceOf(UnprocessableEntityException);
+  });
+
   it('un pedido de otro negocio da 404', async () => {
     const svc = pedidos({ order: { findFirst: jest.fn().mockResolvedValue(null) } });
     await expect(svc.updateStatus(BIZ, 'm-1', 'o-ajeno', 'CONFIRMED')).rejects.toBeInstanceOf(NotFoundException);

@@ -26,4 +26,11 @@ export class GuardarWhatsappVentasDto {
 
   @IsArray() @ArrayMaxSize(10) @ValidateNested({ each: true }) @Type(() => SocioDto)
   socios!: SocioDto[];
+
+  /**
+   * Números de gente de turismo o traslados que todavía no creó su página: cuando escriben, Orbi les habla de eso desde
+   * el primer mensaje (alta/alta-whatsapp.service.ts). Mismo formato que los socios. Opcional: si no viene, no se toca.
+   */
+  @IsOptional() @IsArray() @ArrayMaxSize(50) @ValidateNested({ each: true }) @Type(() => SocioDto)
+  numerosTurismo?: SocioDto[];
 }

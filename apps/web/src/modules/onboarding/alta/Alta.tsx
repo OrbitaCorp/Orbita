@@ -59,7 +59,7 @@ import { EstiloTurnos } from '@/modules/turnos/_shared/orbita/estilo'
 import type { AltaAlquiler } from '@/modules/alquileres/onboarding/pasos'
 import type { AltaGym } from '@/modules/gimnasio/onboarding/pasos'
 import { EscenaEspacial } from '@/modules/landing/components/v2/EscenaEspacial'
-import { checkEmail, checkSubdomain } from '@/lib/api'
+import { ApiError, checkEmail, checkSubdomain, esLaClaveDeSuCuenta } from '@/lib/api'
 import { flush as flushAnalitica, track, trackDisponibilidad, trackPaso, trackVolverAtras } from '@/lib/analytics/wizardTracker'
 import { useOnboardingHidratado, useOnboardingStore } from '@/modules/onboarding/useOnboardingStore'
 import { CSS_ONBOARDING } from './estilo'
@@ -218,7 +218,7 @@ export default function Alta({ real = false, modulo: pedido }: {
       checkEmail(email)
         .then(r => {
           if (!vigente) return
-          setMailReal({ valor: email, estado: r.available ? 'libre' : 'ocupado' })
+          setMailReal({ valor: email, estado: r.available ? 'libre' : r.cuentaExistente ? 'cuenta' : 'ocupado' })
           trackDisponibilidad('email', 'cuenta', r.available ? 'disponible' : 'ocupado')
         })
         .catch(() => { if (vigente) setMailReal({ valor: email, estado: 'vacio' }) })
@@ -363,6 +363,22 @@ export default function Alta({ real = false, modulo: pedido }: {
    * ahí, con el pago aprobado (ver pages/onboarding/plan.tsx). La contraseña y
    * el logo quedan solo en memoria: el store no los persiste.
    */
+  // Ya tiene cuenta: antes de pasar al pago se comprueba su contraseña, acá
+  // donde la puede corregir. El servidor la vuelve a comprobar al cobrar.
+  const [claveMal, setClaveMal] = useState<{ clave: string; texto: string } | null>(null)
+  const [comprobando, setComprobando] = useState(false)
+  const comprobarCuenta = async () => {
+    setComprobando(true)
+    try {
+      if (await esLaClaveDeSuCuenta(email, datos.clave)) { pasarAlPago(); return }
+      setClaveMal({ clave: `${email} ${datos.clave}`, texto: 'No es la contraseña de tu cuenta.' })
+    } catch (e) {
+      setClaveMal({ clave: `${email} ${datos.clave}`, texto: e instanceof ApiError ? e.message : 'No pudimos comprobarla. Probá de nuevo.' })
+    } finally {
+      setComprobando(false)
+    }
+    alError()
+  }
   const pasarAlPago = () => {
     const turnos = datos.modulo === 'turnos' && rubro ? altaTurnosDe(datos, rubro, servicios, sena) : undefined
     const modalidades = modalidadesAlta(datos, turnos ? rubro : null)
@@ -393,7 +409,8 @@ export default function Alta({ real = false, modulo: pedido }: {
   const continuar = () => {
     if (pago !== 'no') return
     if (cantErrores) { marcar(id); alError(); return }
-    if (real && id === 'cuenta') pasarAlPago()
+    if (real && id === 'cuenta' && ctx.mail === 'cuenta') { if (!comprobando) void comprobarCuenta() }
+    else if (real && id === 'cuenta') pasarAlPago()
     else if (ultimo) pagar()
     else ir(paso + 1)
   }
@@ -498,7 +515,8 @@ export default function Alta({ real = false, modulo: pedido }: {
             {id === 'pagina' && turnos && rubro && <PasoPagina d={datos} poner={ponerAMano} rubro={rubro} servicios={servicios} />}
             {/* "Tu página" de Alquileres y Gimnasio: lo que va a ver el cliente, armado con lo cargado. */}
             {id === 'pagina' && esReservas && <PasoPaginaReservas d={datos} poner={ponerAMano} alquiler={alquileres} gym={gimnasio} />}
-            {id === 'cuenta' && <PasoCuenta d={datos} poner={ponerAMano} error={error} tocar={tocar} mail={ctx.mail} />}
+            {id === 'cuenta' && <PasoCuenta d={datos} poner={ponerAMano} error={error} tocar={tocar} mail={ctx.mail}
+              claveMal={claveMal?.clave === `${email} ${datos.clave}` ? claveMal.texto : undefined} />}
             {id === 'pago' && (
               <PasoPago d={datos} poner={ponerAMano} rubro={turnos ? rubro : null} servicios={servicios} sena={sena} filas={reservas?.filasResumen(datos, alquileres, gimnasio)} />
             )}
@@ -535,7 +553,7 @@ export default function Alta({ real = false, modulo: pedido }: {
                   <ChevronLeft size={18} className="tuob-flecha tuob-flecha--atras" aria-hidden /> <span>Volver</span>
                 </button>
               )}
-              <button type="button" className="tuo-btn tuo-btn--primario tuo-btn--lg" onClick={continuar} disabled={pago !== 'no'} aria-busy={pago !== 'no'}>
+              <button type="button" className="tuo-btn tuo-btn--primario tuo-btn--lg" onClick={continuar} disabled={pago !== 'no' || comprobando} aria-busy={pago !== 'no' || comprobando}>
                 {ultimo
                   ? <><Lock size={16} aria-hidden /> <span>Pagar <span className="tuo-num">{fmt(importeDe(datos).hoy)}</span><span className="tuob-solo-ancho"> con Mercado Pago</span></span></>
                   : <>Continuar <ArrowRight size={17} className="tuob-flecha" aria-hidden /></>}

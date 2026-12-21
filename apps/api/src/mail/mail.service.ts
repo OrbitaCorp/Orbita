@@ -231,8 +231,6 @@ export class MailService {
     // La respuesta va al revés (Órbita → negocio), pero la firma Órbita como
     // plataforma, no la tienda: el que la recibe es el dueño de esa tienda.
     'support-reply',
-    // Órbita le avisa al dueño que ya puede conectar Instagram (acceso anticipado).
-    'instagram-acceso-listo',
   ]);
 
   // Envuelve el contenido de un ícono (paths/circles) en el <svg> común a
@@ -387,8 +385,6 @@ export class MailService {
     'support-reply': this.svgIcon(
       '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',
     ),
-    // CircleCheck — el acceso a Instagram quedó listo.
-    'instagram-acceso-listo': this.svgIcon('<circle cx="12" cy="12" r="9"/><path d="m9 12 2 2 4-4"/>'),
   };
 
   constructor(
@@ -995,10 +991,14 @@ export class MailService {
       storeName: string;
       orderNumber: number;
       orderUrl?: string;
+      // Retiro en el local: el pedido no "llegó a destino", el cliente lo
+      // pasó a buscar — el mail lo dice así.
+      retiro?: boolean;
     },
     meta?: MailMeta,
   ) {
-    await this.sendOrLog(to, `Tu pedido #${data.orderNumber} fue entregado`, 'order-delivered', data, meta);
+    const verbo = data.retiro ? 'retirado' : 'entregado';
+    await this.sendOrLog(to, `Tu pedido #${data.orderNumber} fue ${verbo}`, 'order-delivered', data, meta);
   }
 
   async sendOrderCancelled(
@@ -1194,7 +1194,7 @@ export class MailService {
 
   // ── Ciclo de vida de suscripciones (RBT, 2026-09) ─────
 
-  // 3 días antes de que termine la bienvenida o una cortesía (PRE_AVISO).
+  // El último día de una cortesía o prueba, cuando ya se puede pagar (PRE_AVISO, uno solo desde el 14/12/2026).
   // `motivo` ya viene armado en texto por el llamador ("Tu período de
   // bienvenida" / "Tu período de cortesía") para no tener que decidir
   // gramática dentro de la plantilla.
@@ -1409,15 +1409,6 @@ export class MailService {
   ): Promise<boolean> {
     const asunto = data.recordatorio ? 'Recordatorio: Orbi sigue en mantenimiento' : 'Orbi pasó a mantenimiento';
     return this.sendOrLog(to, asunto, 'orbi-mantenimiento', data);
-  }
-
-  /** Al dueño: el equipo ya sumó su cuenta como evaluadora de Instagram y puede conectarla (botón a Difusión). */
-  async sendInstagramAccesoListo(
-    to: string,
-    data: { storeName: string; username: string; panelUrl: string },
-    meta?: MailMeta,
-  ): Promise<boolean> {
-    return this.sendOrLog(to, 'Tu acceso a Instagram en Órbita está listo', 'instagram-acceso-listo', data, meta);
   }
 
   async sendPlatformAdminLoginCode(to: string, data: { code: string; expiresIn: string }) {

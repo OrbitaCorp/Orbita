@@ -146,4 +146,12 @@ const CSS = `
   .lpub-acciones { width: 100%; justify-content: flex-start; }
 }
 @media (prefers-reduced-motion: reduce) { .lpub-pestana { transition: none; } }
+/* Panel como app (celular): toques de 44 px, tarjetas sin sombra y grillas al ancho del teléfono. */
+@media (max-width: 768px) {
+  .lpub-pestanas { scrollbar-width: none; }
+  .lpub-pestana { flex: none; min-height: 44px; white-space: nowrap; }
+  .lpub-fila { box-shadow: none; }
+  .lpub-enlace { min-height: 44px; }
+  .lpub-acciones button { min-height: 40px; }
+}
 `

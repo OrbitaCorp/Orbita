@@ -3,16 +3,23 @@
 // del Inicio. Un solo pedido por carga del panel: el número no cambia mientras se navega.
 //
 // `null` = no está disponible: el superadmin lo tiene apagado, o quien entra no es propietario ni administrador (la API
-// le contesta 403). En ese caso no se muestra nada.
+// le contesta 403). En ese caso no se muestra nada. `sinPlan` = tiene el plan Base: se muestra igual, pero en vez de abrir
+// el chat le cuenta qué podría hacer con el Avanzado (SabiasQueAvanzado.tsx).
 
 import { useEffect, useState } from 'react'
-import { getWhatsappPorOrbita } from '@/lib/api'
+import { getWhatsappPorOrbita, type PorOrbitaEstado } from '@/lib/api'
 
-let pedido: Promise<string | null> | null = null
+export interface OrbiEnWhatsapp { numero: string; sinPlan: boolean }
 
-export function numeroDeOrbi(): Promise<string | null> {
+/** Lo que el panel necesita de la respuesta. Una API anterior no manda `disponible`: valía para todos los planes. */
+export const aOrbiEnWhatsapp = (e: Pick<PorOrbitaEstado, 'numero' | 'disponible'>): OrbiEnWhatsapp | null =>
+  e.numero ? { numero: e.numero, sinPlan: e.disponible === false } : null
+
+let pedido: Promise<OrbiEnWhatsapp | null> | null = null
+
+function orbiEnWhatsapp(): Promise<OrbiEnWhatsapp | null> {
   pedido ??= getWhatsappPorOrbita()
-    .then((e) => e.numero)
+    .then(aOrbiEnWhatsapp)
     .catch(() => {
       pedido = null // sin conexión: se vuelve a probar en la próxima pantalla
       return null
@@ -24,14 +31,20 @@ export function numeroDeOrbi(): Promise<string | null> {
 export const enlaceDeOrbi = (numero: string, texto = 'Hola Orbi') =>
   `https://wa.me/${numero.replace(/\D/g, '')}?text=${encodeURIComponent(texto)}`
 
-/** El número de Orbi, o null mientras carga o si no está disponible. `activo` en false no pide nada. */
-export function useNumeroDeOrbi(activo = true): string | null {
-  const [numero, setNumero] = useState<string | null>(null)
+/** Orbi en WhatsApp, o null mientras carga o si no está disponible. `activo` en false no pide nada. */
+export function useOrbiEnWhatsapp(activo = true): OrbiEnWhatsapp | null {
+  const [orbi, setOrbi] = useState<OrbiEnWhatsapp | null>(null)
   useEffect(() => {
     if (!activo) return
     let vivo = true
-    void numeroDeOrbi().then((n) => { if (vivo) setNumero(n) })
+    void orbiEnWhatsapp().then((o) => { if (vivo) setOrbi(o) })
     return () => { vivo = false }
   }, [activo])
-  return numero
+  return orbi
+}
+
+/** El número para abrir el chat: null también con el plan Base. */
+export function useNumeroDeOrbi(activo = true): string | null {
+  const orbi = useOrbiEnWhatsapp(activo)
+  return orbi && !orbi.sinPlan ? orbi.numero : null
 }

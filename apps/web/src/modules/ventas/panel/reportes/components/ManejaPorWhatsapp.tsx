@@ -1,26 +1,33 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Copy, ExternalLink } from 'lucide-react'
+import { ChevronRight, Copy, ExternalLink } from 'lucide-react'
 import { ApiError, crearCodigoPorOrbita, getWhatsappPorOrbita, type PorOrbitaEstado } from '@/lib/api'
 import { Card } from '@/design-system/components/Card'
 import { Button } from '@/design-system/components/Button'
 import { Modal } from '@/design-system/components/Modal'
 import { esTiendaDemo } from '@/lib/demo/modo'
+import { IconoWhatsapp, VERDE } from '@/modules/landing/components/v2/whatsappOrbita'
+import { SABIAS_QUE } from '../../whatsapp/SabiasQueAvanzado'
 
 // Inicio → «Manejá tu tienda por WhatsApp»: el dueño le escribe al WhatsApp de ÓRBITA desde el celular que cargó en la
 // tienda y lo reconoce solo (WhatsappDuenosService#vincularPorCelular); otro celular (un socio, un empleado) se suma con
 // «Sumar otro número», que da el código «VINCULAR 123456». Desde ahí carga productos con fotos, cambia precios, stock, descuentos y cupones, ve pedidos e importa un Excel
-// (apps/api/src/whatsapp/whatsapp-dueno-asistente.ts). Para todos los planes y sin conectar nada. Solo se muestra si el
+// (apps/api/src/whatsapp/whatsapp-dueno-asistente.ts). Con el plan Avanzado (o en la prueba) y sin conectar
+// nada; con el plan Base la tarjeta cuenta que es del Avanzado y lleva a Suscripción. Solo se muestra si el
 // superadmin lo prendió (el número viene null si no) y a propietario o administrador (el resto recibe 403 y no ve nada).
 
 interface Props {
   onToast: (m: string) => void
+  /** Abre Configuración → Suscripción (lo usa quien todavía no tiene el plan Avanzado). */
+  onVerPlan: () => void
+  /** Celular (Inicio como app): una fila simple arriba de todo, sin la explicación larga. */
+  compacto?: boolean
 }
 
 const digitos = (n: string) => n.replace(/\D/g, '')
 const enlace = (numero: string, texto?: string) => `https://wa.me/${digitos(numero)}${texto ? `?text=${encodeURIComponent(texto)}` : ''}`
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 
-export function ManejaPorWhatsapp({ onToast }: Props) {
+export function ManejaPorWhatsapp({ onToast, onVerPlan, compacto = false }: Props) {
   const [estado, setEstado] = useState<PorOrbitaEstado | null>(null)
   const [abierto, setAbierto] = useState(false)
   const [codigo, setCodigo] = useState<{ codigo: string; expiraAt: string; numero: string } | null>(null)
@@ -93,28 +100,10 @@ export function ManejaPorWhatsapp({ onToast }: Props) {
   const faltan = codigo ? Math.max(0, Math.round((new Date(codigo.expiraAt).getTime() - ahora) / 1000)) : 0
   const vencio = !!codigo && faltan === 0 && !listo
   const lleno = estado.numeros.length >= estado.limite
+  const sinPlan = estado.disponible === false
 
-  return (
-    <Card padding="sm" style={{ marginBottom: 16 }}>
-      <style>{CSS}</style>
-      <div className="mpw">
-        <div className="mpw-texto">
-          <p className="mpw-titulo">Manejá tu tienda por WhatsApp</p>
-          <p className="mpw-desc">
-            Escribile a Orbi al <strong>{numero}</strong> desde el celular que cargaste en tu tienda y te reconoce solo: cargá productos con una foto, cambiá precios, stock, descuentos y cupones, o mandale un Excel. Todo cambio te lo confirma antes de hacerlo.
-          </p>
-        </div>
-        <div className="mpw-acciones">
-          <a className="mpw-link" href={enlace(numero)} target="_blank" rel="noreferrer"><ExternalLink size={14} aria-hidden /> Abrir el chat</a>
-          {/* Otro celular (un socio, un empleado, o el tuyo si cargaste otro número en la tienda): ese sí necesita el código. */}
-          {!lleno && (
-            <Button size="sm" variant="outline" onClick={abrir}>
-              Sumar otro número
-            </Button>
-          )}
-        </div>
-      </div>
-
+  const modal = (
+    <>
       <Modal
         isOpen={abierto}
         onClose={() => { setAbierto(false); void cargar() }}
@@ -144,18 +133,127 @@ export function ManejaPorWhatsapp({ onToast }: Props) {
           </div>
         )}
       </Modal>
+    </>
+  )
+
+  if (compacto && sinPlan) {
+    return (
+      <div className="mpw-c">
+        <style>{CSS}</style>
+        <button type="button" className="mpw-c-fila mpw-c-plan" onClick={onVerPlan}>
+          <IconoWhatsapp size={22} color={VERDE} />
+          <span className="mpw-c-txt">
+            <span className="mpw-c-t">¿Sabías que podés manejar tu tienda por WhatsApp?</span>
+            <span className="mpw-c-d">Con el plan Avanzado. Mirá qué incluye</span>
+          </span>
+          <ChevronRight size={18} aria-hidden className="mpw-c-chev" />
+        </button>
+      </div>
+    )
+  }
+
+  if (compacto) {
+    return (
+      <div className="mpw-c">
+        <style>{CSS}</style>
+        <a className="mpw-c-fila" href={enlace(numero)} target="_blank" rel="noreferrer">
+          <IconoWhatsapp size={22} color={VERDE} />
+          <span className="mpw-c-txt">
+            <span className="mpw-c-t">Manejá tu tienda por WhatsApp</span>
+            <span className="mpw-c-d">Escribile a Orbi al {numero}</span>
+          </span>
+          <ChevronRight size={18} aria-hidden className="mpw-c-chev" />
+        </a>
+        {!lleno && (
+          <button type="button" className="mpw-c-sumar" onClick={abrir}>Sumar otro número</button>
+        )}
+        {modal}
+      </div>
+    )
+  }
+
+  return (
+    <Card
+      padding="sm"
+      style={{
+        marginBottom: 16,
+        background: `linear-gradient(135deg, color-mix(in srgb, ${VERDE} 7%, var(--color-surface)) 0%, var(--color-surface) 62%)`,
+        border: `1px solid color-mix(in srgb, ${VERDE} 28%, var(--color-border))`,
+        borderLeft: `3px solid ${VERDE}`,
+      }}
+    >
+      <style>{CSS}</style>
+      <div className="mpw">
+        <div className="mpw-principal">
+          <div className="mpw-icono" aria-hidden="true">
+            <IconoWhatsapp size={20} color={VERDE} />
+          </div>
+          <div className="mpw-texto">
+            <p className="mpw-titulo">{sinPlan ? SABIAS_QUE : 'Manejá tu tienda por WhatsApp'}</p>
+            <p className="mpw-desc">
+              {sinPlan
+                ? <>Orbi es tu asistente: le mandás la foto de un producto y lo carga, te arma la imagen para publicar, cambia precios y stock, y te cuenta tus ventas.</>
+                : <>Escribile a Orbi al <strong>{numero}</strong> desde el celular que cargaste en tu tienda y te reconoce solo: mandale la foto de un producto y lo carga, pedile la imagen para publicar, cambiá precios, stock, descuentos y cupones, o mandale un Excel. Todo cambio te lo confirma antes de hacerlo.</>}
+            </p>
+          </div>
+        </div>
+        <div className="mpw-acciones">
+          {sinPlan ? <Button size="sm" onClick={onVerPlan}>Ver qué incluye</Button> : <a className="mpw-cta ds-hover" href={enlace(numero)} target="_blank" rel="noreferrer">
+            <IconoWhatsapp size={15} color="currentColor" />
+            Abrir el chat
+            <ExternalLink size={13} aria-hidden style={{ opacity: 0.85 }} />
+          </a>}
+          {/* Otro celular (un socio, un empleado, o el tuyo si cargaste otro número en la tienda): ese sí necesita el código. */}
+          {!sinPlan && !lleno && (
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={abrir}
+              style={{
+                height: 34,
+                background: 'var(--color-surface)',
+                border: '1px solid var(--color-border-strong)',
+                color: 'var(--color-text)',
+              }}
+            >
+              Sumar otro número
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {modal}
     </Card>
   )
 }
 
 const CSS = `
-.mpw { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
-.mpw-texto { flex: 1 1 320px; min-width: 0; }
-.mpw-titulo { margin: 0; font-size: 14px; font-weight: 600; color: var(--color-text); }
+.mpw { display: flex; align-items: center; justify-content: space-between; gap: 14px 16px; flex-wrap: wrap; }
+.mpw-principal { display: flex; align-items: flex-start; gap: 14px; flex: 1 1 360px; min-width: 0; }
+.mpw-icono { width: 40px; height: 40px; border-radius: 10px; flex-shrink: 0; display: grid; place-items: center; background: color-mix(in srgb, ${VERDE} 14%, transparent); border: 1px solid color-mix(in srgb, ${VERDE} 24%, transparent); }
+.mpw-texto { flex: 1; min-width: 0; }
+.mpw-titulo { margin: 0; font-size: 14.5px; font-weight: 600; letter-spacing: -0.01em; color: var(--color-text); }
 .mpw-desc { margin: 4px 0 0; font-size: 13px; line-height: 1.5; color: var(--color-muted); }
-.mpw-acciones { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.mpw-link { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--color-primary); text-decoration: none; }
-.mpw-link:hover { text-decoration: underline; }
+.mpw-desc strong { color: var(--color-text); font-weight: 600; }
+.mpw-acciones { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.mpw-cta { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 14px; border-radius: 8px; background: #168740; color: #FFFFFF; font-size: 13px; font-weight: 600; text-decoration: none; white-space: nowrap; box-shadow: 0 1px 2px rgba(22, 135, 64, 0.22); transition: background 150ms ease, box-shadow 150ms ease; }
+.mpw-cta:hover { background: #137437; }
+.mpw-cta:focus-visible { outline: 2px solid ${VERDE}; outline-offset: 2px; }
+@media (max-width: 560px) {
+  .mpw-icono { width: 34px; height: 34px; border-radius: 8px; }
+  .mpw-principal { gap: 10px; }
+  .mpw-acciones { width: 100%; }
+}
+.mpw-c { display: flex; flex-direction: column; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 16px; overflow: hidden; }
+.mpw-c-fila { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 10px 14px; text-decoration: none; color: var(--color-text); -webkit-tap-highlight-color: transparent; }
+.mpw-c-fila:active { background: var(--color-surface-alt); }
+.mpw-c-plan { width: 100%; border: none; background: transparent; font: inherit; text-align: left; cursor: pointer; }
+.mpw-c-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.mpw-c-t { font-size: 15px; font-weight: 600; }
+.mpw-c-d { font-size: 13px; color: var(--color-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mpw-c-chev { color: var(--color-muted); flex-shrink: 0; }
+.mpw-c-sumar { min-height: 44px; padding: 0 14px; border: none; border-top: 1px solid var(--color-border); background: transparent; color: var(--color-primary); font: inherit; font-size: 14px; font-weight: 500; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.mpw-c-fila:focus-visible, .mpw-c-sumar:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
 .mpw-modal { display: flex; flex-direction: column; gap: 12px; }
 .mpw-p { margin: 0; font-size: 14px; line-height: 1.55; color: var(--color-body); }
 .mpw-codigo { padding: 18px 12px; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-surface-alt); text-align: center; font-family: "Geist Mono", ui-monospace, monospace; font-size: 24px; font-weight: 600; letter-spacing: 0.04em; color: var(--color-text); }

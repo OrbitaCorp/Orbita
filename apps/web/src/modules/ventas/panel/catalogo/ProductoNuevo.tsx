@@ -18,7 +18,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useRouter } from 'next/router'
-import { Check, ChevronLeft, ChevronRight, ChevronDown, Plus, X, Sparkles, Trash2, ImageIcon, Search, Eye, EyeOff, FolderPlus, AlertTriangle, Info, ImagePlus, Loader2, Clapperboard, GripVertical } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, ChevronDown, Plus, X, Sparkles, Trash2, ImageIcon, Search, Eye, EyeOff, FolderPlus, AlertTriangle, Info, ImagePlus, Loader2, Clapperboard, GripVertical, Camera } from 'lucide-react'
 import { Card } from '@/design-system/components/Card'
 import { Button } from '@/design-system/components/Button'
 import { Modal } from '@/design-system/components/Modal'
@@ -2073,9 +2073,33 @@ export default function ProductoNuevo({ onVolver, onToast, editarId }: ProductoN
                     .pn-barra > div > button { flex: 1; }
                     .pn-opcion { padding: 12px !important; }
                 }
+
+                /* ── Celular como app (≤768 px). La compu no usa nada de esto. ── */
+                .pn-zona-movil { display: none; }
+                @media (max-width: 768px) {
+                    .pn-page { padding: 12px 16px 0 !important; }
+                    /* El encabezado del celular ya tiene la flecha y el título. */
+                    .pn-volver, .pn-titulo { display: none !important; }
+                    .pn-vista-movil { height: 40px !important; }
+                    /* Sin tarjeta: las secciones van directo sobre el fondo, separadas por una línea. */
+                    .pn-card { background: transparent !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; }
+                    /* Foto primero: sacar una o elegirla de la galería. */
+                    .pn-zona-escritorio { display: none !important; }
+                    .pn-zona-movil { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+                    .pn-zona-btn { position: relative; height: 132px; border-radius: 16px; border: 1.5px dashed var(--color-border-strong, var(--color-border)); background: var(--color-surface); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; font-size: 15px; font-weight: 600; color: var(--color-text); cursor: pointer; text-align: center; padding: 0 8px; }
+                    .pn-zona-btn:focus-within { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+                    .pn-zona-btn svg { color: var(--color-primary); }
+                    .pn-zona-nota { grid-column: 1 / -1; font-size: 13px; color: var(--color-muted); }
+                    .pn-pfield { height: 48px !important; }
+                    .pn-desp-resumen { display: block; margin: 3px 0 0 !important; }
+                    .pn-desp-boton { min-height: 60px; }
+                    /* Guardar pegado abajo, a lo ancho de la pantalla. */
+                    .pn-barra { margin: 16px -16px 0 !important; border-width: 1px 0 0 !important; border-radius: 0 !important; box-shadow: none !important; background: var(--color-bg) !important; padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)) !important; }
+                    .pn-barra button { min-height: 48px; justify-content: center; }
+                }
             `}</style>
 
-            <Volver a="Productos" onClick={onVolver} />
+            <div className="pn-volver"><Volver a="Productos" onClick={onVolver} /></div>
 
             <h1 className="pn-titulo" style={{ fontSize: 26, fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--color-text)', margin: '0 0 20px' }}>
                 {editando ? 'Editar producto' : 'Crear producto'}
@@ -2125,7 +2149,7 @@ export default function ProductoNuevo({ onVolver, onToast, editarId }: ProductoN
 
             <div className="pn-layout">
                 <div className="pn-main" style={{ minWidth: 0 }}>
-                    <Card>
+                    <Card className="pn-card">
                         {categoriasCargando ? (
                             <PasoInfoSkeleton />
                         ) : categorias.length === 0 ? (
@@ -4065,9 +4089,27 @@ function Seccion({ titulo, derecha, primera, id, children }: {
 // enfocable, así se puede usar con teclado.
 function ZonaSubida({ onArchivos }: { onArchivos: (files: FileList | null) => void }) {
     const [sobre, setSobre] = useState(false)
+    const elegir = (e: React.ChangeEvent<HTMLInputElement>) => { onArchivos(e.target.files); e.target.value = '' }
+    const oculto: React.CSSProperties = { position: 'absolute', width: 1, height: 1, opacity: 0, pointerEvents: 'none' }
     return (
+        <>
+        {/* Celular: dos botones grandes, como en la app de fotos. Los dos entregan
+            los archivos al mismo onArchivos que la zona de la compu. */}
+        <div className="pn-zona-movil">
+            <label className="pn-zona-btn">
+                <input type="file" accept="image/*" capture="environment" onChange={elegir} aria-label="Sacar foto" style={oculto} />
+                <Camera size={30} strokeWidth={1.6} aria-hidden />
+                Sacar foto
+            </label>
+            <label className="pn-zona-btn">
+                <input type="file" accept="image/*,.heic,.heif" multiple onChange={elegir} aria-label="Elegir de la galería" style={oculto} />
+                <ImagePlus size={30} strokeWidth={1.6} aria-hidden />
+                Elegir de la galería
+            </label>
+            <span className="pn-zona-nota">La primera es la principal · PNG, JPG o HEIC · hasta {MAX_IMAGEN_MB}MB</span>
+        </div>
         <label
-            className="ds-hover"
+            className="ds-hover pn-zona-escritorio"
             onDragOver={e => { e.preventDefault(); setSobre(true) }}
             onDragLeave={() => setSobre(false)}
             onDrop={e => { e.preventDefault(); setSobre(false); onArchivos(e.dataTransfer.files) }}
@@ -4088,6 +4130,7 @@ function ZonaSubida({ onArchivos }: { onArchivos: (files: FileList | null) => vo
             <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--color-text)' }}>Arrastrá tus fotos o tocá para subirlas</span>
             <span style={{ fontSize: 12 }}>La primera es la principal · PNG, JPG o HEIC · hasta {MAX_IMAGEN_MB}MB</span>
         </label>
+        </>
     )
 }
 
@@ -4222,14 +4265,14 @@ function Desplegable({ abierto, onToggle, titulo, resumen, children }: {
         <section style={{ borderTop: '1px solid var(--color-border)' }}>
             <button
                 type="button"
-                className="ds-hover"
+                className="ds-hover pn-desp-boton"
                 onClick={onToggle}
                 aria-expanded={abierto}
                 style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, width: '100%', padding: '16px 0', background: 'none', border: 'none', fontFamily: 'inherit', cursor: 'pointer', textAlign: 'left' }}
             >
                 <span style={{ minWidth: 0 }}>
                     <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--color-text)' }}>{titulo}</span>
-                    {resumen && <span style={{ fontSize: 12.5, color: 'var(--color-muted)', marginLeft: 8 }}>{resumen}</span>}
+                    {resumen && <span className="pn-desp-resumen" style={{ fontSize: 12.5, color: 'var(--color-muted)', marginLeft: 8 }}>{resumen}</span>}
                 </span>
                 <ChevronDown size={16} style={{ color: 'var(--color-muted)', flexShrink: 0, transform: abierto ? 'rotate(180deg)' : 'none', transition: 'transform 150ms' }} />
             </button>
@@ -4411,7 +4454,7 @@ function PField({ label, value, onChange, placeholder, prefix, mono, h = 40, big
     return (
         <div>
             <label style={lbl}>{label}</label>
-            <div className="ds-field" style={{ display: 'flex', alignItems: 'center', height: h, padding: '0 12px', background: 'var(--color-bg)', border: `1px solid ${error ? 'var(--color-error)' : 'var(--color-border)'}`, borderRadius: 8, gap: 6 }}>
+            <div className="ds-field pn-pfield" style={{ display: 'flex', alignItems: 'center', height: h, padding: '0 12px', background: 'var(--color-bg)', border: `1px solid ${error ? 'var(--color-error)' : 'var(--color-border)'}`, borderRadius: 8, gap: 6 }}>
                 {prefix && <span style={{ color: 'var(--color-muted)', fontSize: big ? 18 : 14, fontFamily: '"Geist Mono", monospace' }}>{prefix}</span>}
                 {miles ? (
                     <InputPrecio
@@ -4475,7 +4518,7 @@ function CategoriaSelect({ categorias, value, onChange, error }: {
         <div ref={ref} style={{ position: 'relative' }}>
             <button
                 type="button"
-                className="ds-field"
+                className="ds-field pn-pfield"
                 onClick={() => setOpen(o => !o)}
                 style={{ ...inputBase, width: '100%', height: 40, padding: '0 12px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer', textAlign: 'left', ...(error ? { borderColor: 'var(--color-error)' } : {}) }}
             >

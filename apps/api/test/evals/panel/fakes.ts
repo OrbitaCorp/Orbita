@@ -669,6 +669,10 @@ const FABRICAS: Record<string, (f: Fakes) => OrbiTool | undefined> = {
     const C = claseDeTool('periodo.tools', 'GetResumenDelPeriodoTool');
     return C ? new C(f.reports as never, (() => f.ahora) as never) : undefined;
   },
+  GetVistasDeProductosTool: (f) => {
+    const C = claseDeTool('vistas.tools', 'GetVistasDeProductosTool');
+    return C ? new C(f.prisma as never, (() => f.ahora) as never) : undefined;
+  },
   // Las de editar lo que existe (tienda por WhatsApp, 2026-12-09). Las evals validan y arman la tarjeta, nunca
   // ejecutan: los servicios que escriben fallan si se los llama.
   UpdateProductTool: (f) => {
@@ -702,6 +706,26 @@ const FABRICAS: Record<string, (f: Fakes) => OrbiTool | undefined> = {
   DeletePromoTool: (f) => {
     const C = claseDeTool('discount.tools', 'DeletePromoTool');
     return C ? new C(f.prisma as never, NO_ESCRIBE as never, NO_ESCRIBE as never) : undefined;
+  },
+  CambiarPlantillaTurismoTool: () => {
+    const C = claseDeTool('turismo.tools', 'CambiarPlantillaTurismoTool');
+    return C ? new C(NO_ESCRIBE as never) : undefined;
+  },
+  ActualizarSobreNosotrosTurismoTool: () => {
+    const C = claseDeTool('turismo.tools', 'ActualizarSobreNosotrosTurismoTool');
+    return C ? new C(NO_ESCRIBE as never) : undefined;
+  },
+  GestionarChoferesTurismoTool: () => {
+    const C = claseDeTool('turismo.tools', 'GestionarChoferesTurismoTool');
+    return C ? new C(NO_ESCRIBE as never) : undefined;
+  },
+  ListarTestimoniosTool: () => {
+    const C = claseDeTool('turismo.tools', 'ListarTestimoniosTool');
+    return C ? new C({ listForPanel: async () => ({ items: [], counts: { PENDING: 0, APPROVED: 0, HIDDEN: 0 } }) } as never) : undefined;
+  },
+  ModerarTestimonioTool: () => {
+    const C = claseDeTool('turismo.tools', 'ModerarTestimonioTool');
+    return C ? new C(NO_ESCRIBE as never) : undefined;
   },
 };
 

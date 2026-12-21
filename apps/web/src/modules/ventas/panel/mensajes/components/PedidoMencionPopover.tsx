@@ -44,6 +44,7 @@ export function PedidoMencionPopover({ pedidos, clienteNombre, query, onSelect, 
   return (
     <div
       ref={ref}
+      className="cmp-pop"
       style={{
         position: 'absolute',
         bottom: 'calc(100% + 8px)',

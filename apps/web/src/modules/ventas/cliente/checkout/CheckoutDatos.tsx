@@ -26,6 +26,11 @@ const CSS_CHECKOUT = `
     .sf-co-2col   { grid-template-columns: minmax(0,1fr) !important; }
     .sf-co-3col   { grid-template-columns: 1fr 1fr !important; }
   }
+  @media (max-width: 520px) {
+    .sf-co-actions { flex-direction: column-reverse !important; align-items: stretch !important; gap: 12px !important; }
+    .sf-co-actions button[type="submit"] { width: 100% !important; justify-content: center !important; }
+    .sf-co-actions button[type="button"] { justify-content: center !important; }
+  }
   @media (max-width: 400px) {
     .sf-co-3col { grid-template-columns: minmax(0,1fr) !important; }
   }
@@ -57,6 +62,9 @@ export default function CheckoutDatos() {
   const [apellido, setApellido] = useState('')
   const [email, setEmail]       = useState('')
   const [telefono, setTelefono] = useState('')
+  const phoneMode = config?.payment?.checkoutPhoneMode ?? 'REQUIRED'
+  const mostrarTelefono = phoneMode !== 'HIDDEN'
+  const telefonoObligatorio = phoneMode === 'REQUIRED'
   useEffect(() => {
     if (!cliente) return
     setNombre(prev => prev || cliente.firstName)
@@ -112,7 +120,7 @@ export default function CheckoutDatos() {
     if (!apellido.trim()) next.apellido = 'Ingresá tu apellido'
     if (!email.trim()) next.email = 'Ingresá tu email'
     else if (!EMAIL_RE.test(email.trim())) next.email = 'Ese email no es válido'
-    if (!telefono.trim()) next.telefono = 'Ingresá tu WhatsApp'
+    if (telefonoObligatorio && !telefono.trim()) next.telefono = 'Ingresá tu WhatsApp'
     return next
   }
 
@@ -132,7 +140,7 @@ export default function CheckoutDatos() {
     if (nombre.trim() && nombre.trim() !== previo.firstName) cambios.firstName = nombre.trim()
     if (apellido.trim() !== (previo.lastName ?? '')) cambios.lastName = apellido.trim()
     if (email.trim() && email.trim() !== (previo.email ?? '')) cambios.email = email.trim()
-    if (telefono.trim() !== (previo.phone ?? '')) cambios.phone = telefono.trim()
+    if (mostrarTelefono && telefono.trim() !== (previo.phone ?? '')) cambios.phone = telefono.trim()
     if (Object.keys(cambios).length === 0) return
     // Best-effort: si falla (ej. email ya usado por otra cuenta de este
     // negocio) no hay que trabar el checkout por esto — el pedido igual
@@ -150,8 +158,9 @@ export default function CheckoutDatos() {
     if (next.email) { emailRef.current?.focus(); return }
     if (next.telefono) { telefonoRef.current?.focus(); return }
     if (slug) {
+      const tel = mostrarTelefono ? telefono.trim() : ''
       saveCheckoutDraft(slug, {
-        buyer: { name: `${nombre.trim()} ${apellido.trim()}`, email: email.trim(), phone: telefono.trim() },
+        buyer: { name: `${nombre.trim()} ${apellido.trim()}`, email: email.trim(), ...(tel ? { phone: tel } : {}) },
       })
     }
     sincronizarPerfil()
@@ -273,21 +282,29 @@ export default function CheckoutDatos() {
                   <I ref={apellidoRef} value={apellido} onChange={campoOnChange(setApellido, 'apellido')} placeholder="Fernández" error={!!errores.apellido} />
                 </F>
               </div>
-              <div className="sf-co-3col" style={{ display: 'grid', gridTemplateColumns: '1.3fr 1fr', gap: 14 }}>
-                <F label="Email" required error={errores.email}>
-                  <I ref={emailRef} type="email" value={email} onChange={campoOnChange(setEmail, 'email')} placeholder="hola@mail.com" icon={<Mail size={15} strokeWidth={1.5} color="var(--color-subtle)" />} error={!!errores.email} />
-                </F>
-                <F label="Teléfono (WhatsApp)" required error={errores.telefono}>
-                  <I ref={telefonoRef} type="tel" value={telefono} onChange={campoOnChange(setTelefono, 'telefono')} placeholder="+54 9 11..." icon={<Phone size={15} strokeWidth={1.5} color="var(--color-subtle)" />} error={!!errores.telefono} />
-                </F>
-              </div>
+              {mostrarTelefono ? (
+                <div className="sf-co-2col" style={{ display: 'grid', gridTemplateColumns: '1.3fr 1fr', gap: 14 }}>
+                  <F label="Email" required error={errores.email}>
+                    <I ref={emailRef} type="email" value={email} onChange={campoOnChange(setEmail, 'email')} placeholder="hola@mail.com" icon={<Mail size={15} strokeWidth={1.5} color="var(--color-subtle)" />} error={!!errores.email} />
+                  </F>
+                  <F label={telefonoObligatorio ? 'Teléfono (WhatsApp)' : 'Teléfono (WhatsApp) (opcional)'} required={telefonoObligatorio} error={errores.telefono}>
+                    <I ref={telefonoRef} type="tel" value={telefono} onChange={campoOnChange(setTelefono, 'telefono')} placeholder="+54 9 11..." icon={<Phone size={15} strokeWidth={1.5} color="var(--color-subtle)" />} error={!!errores.telefono} />
+                  </F>
+                </div>
+              ) : (
+                <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 14 }}>
+                  <F label="Email" required error={errores.email}>
+                    <I ref={emailRef} type="email" value={email} onChange={campoOnChange(setEmail, 'email')} placeholder="hola@mail.com" icon={<Mail size={15} strokeWidth={1.5} color="var(--color-subtle)" />} error={!!errores.email} />
+                  </F>
+                </div>
+              )}
             </div>
             {/* La dirección de entrega (envío a domicilio vs. retiro en
                 local) se eligió mover al paso 2 (Pago) — ahí tiene más
                 sentido: primero se sabe SI hace falta dirección, recién
                 después se pide. Ver CheckoutPago.tsx. */}
 
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <div className="sf-co-actions" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
               <button className="ds-link" type="button" onClick={() => router.push(`${base}/carrito`)} style={{
                 fontSize: 13, color: 'var(--color-primary)', fontWeight: 500,
                 background: 'none', border: 'none', cursor: 'pointer',

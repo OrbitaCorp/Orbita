@@ -9,6 +9,7 @@ import { Sparkles } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
 import { EVENTO_CAMBIO_AYUDA, leerAyuda } from './almacen'
 import { NOVEDADES, novedadesSinVer, novedadesVigentes } from './novedades'
+import { esRubroTurismo } from '@/modules/turismo/tipos'
 
 export const EVENTO_ABRIR_NOVEDADES = 'orbita:abrir-novedades'
 
@@ -38,7 +39,7 @@ export default function NovedadesBoton() {
     )
     const vigentes = useSyncExternalStore(suscribirAyuda, getVigentes, () => 0)
 
-    if (!esAdmin || NOVEDADES.length === 0 || vigentes === 0) return null
+    if (!esAdmin || esRubroTurismo(user.business.industry) || NOVEDADES.length === 0 || vigentes === 0) return null
 
     return (
         <>

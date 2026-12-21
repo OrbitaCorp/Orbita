@@ -1,4 +1,4 @@
-import { IsString, IsOptional, IsNumber, IsInt, IsBoolean, IsUUID, IsArray, IsIn, ValidateNested, Min, Max, MaxLength, ArrayMaxSize, IsNotEmpty, Matches } from 'class-validator';
+import { IsString, IsOptional, IsNumber, IsInt, IsBoolean, IsUUID, IsArray, IsIn, ValidateNested, Validate, ValidatorConstraint, ValidatorConstraintInterface, ValidationArguments, Min, Max, MaxLength, ArrayMaxSize, IsNotEmpty, Matches } from 'class-validator';
 import { Type } from 'class-transformer';
 
 // Mismo criterio y mismo regex que StorefrontConfig.videoUrl (ver
@@ -15,12 +15,38 @@ const URL_VIDEO_MENSAJE = 'El video tiene que ser un link https (YouTube, Vimeo,
 const MAX_PRECIO = 1_000_000_000;
 const MAX_STOCK = 1_000_000;
 
+@ValidatorConstraint({ name: 'minBasePrice', async: false })
+class MinBasePriceConstraint implements ValidatorConstraintInterface {
+  validate(value: unknown, args: ValidationArguments): boolean {
+    const obj = args.object as { byOrder?: boolean } | undefined;
+    const min = obj?.byOrder ? 0 : 0.01;
+    return typeof value === 'number' && !Number.isNaN(value) && value >= min;
+  }
+  defaultMessage(args: ValidationArguments): string {
+    const obj = args.object as { byOrder?: boolean } | undefined;
+    return obj?.byOrder ? 'El precio no puede ser negativo' : 'El precio debe ser mayor a $0';
+  }
+}
+
+@ValidatorConstraint({ name: 'variantsMinPrice', async: false })
+class VariantsMinPriceConstraint implements ValidatorConstraintInterface {
+  validate(value: unknown, args: ValidationArguments): boolean {
+    if (!Array.isArray(value)) return true;
+    const obj = args.object as { byOrder?: boolean } | undefined;
+    if (obj?.byOrder) return true;
+    return value.every((v) => typeof (v as { price?: unknown })?.price !== 'number' || (v as { price: number }).price >= 0.01);
+  }
+  defaultMessage(): string {
+    return 'El precio de la variante debe ser mayor a $0';
+  }
+}
+
 class ProductVariantInput {
   // Presente en PUT para reconciliar contra una variante existente del producto;
   // ausente (o no matcheado) → se crea como variante nueva.
   @IsOptional() @IsUUID() id?: string;
   @IsOptional() @IsString() @MaxLength(64) sku?: string;
-  @IsNumber() @Min(0.01, { message: 'El precio de la variante debe ser mayor a $0' }) @Max(MAX_PRECIO) price!: number;
+  @IsNumber() @Min(0, { message: 'El precio de la variante no puede ser negativo' }) @Max(MAX_PRECIO) price!: number;
   @IsOptional() @IsNumber() @Min(0.01, { message: 'El precio de comparación de la variante debe ser mayor a $0' }) @Max(MAX_PRECIO) comparePrice?: number;
   // Costo propio de esta variante (un talle que se repuso a otro precio). Ausente o null = usa el costo del producto.
   @IsOptional() @IsNumber() @Min(0, { message: 'El costo de la variante no puede ser negativo' }) @Max(MAX_PRECIO) cost?: number | null;
@@ -56,7 +82,7 @@ export class CreateProductDto {
   // lado del catálogo del cliente. El frontend ya bloquea el paso 1 si no
   // hay ninguna categoría creada — esto es el resguardo del lado del server.
   @IsUUID(undefined, { message: 'Debés seleccionar una categoría' }) categoryId!: string;
-  @IsNumber() @Min(0.01, { message: 'El precio debe ser mayor a $0' }) @Max(MAX_PRECIO) basePrice!: number;
+  @IsNumber() @Validate(MinBasePriceConstraint) @Max(MAX_PRECIO) basePrice!: number;
   @IsOptional() @IsNumber() @Min(0.01, { message: 'El precio de comparación debe ser mayor a $0' }) @Max(MAX_PRECIO) comparePrice?: number;
   @IsOptional() @IsNumber() @Min(0, { message: 'El costo no puede ser negativo' }) @Max(MAX_PRECIO) cost?: number;
   @IsOptional() @IsIn(['PUBLISHED', 'DRAFT']) status?: 'PUBLISHED' | 'DRAFT';
@@ -70,7 +96,7 @@ export class CreateProductDto {
   @IsOptional() @IsBoolean() byOrder?: boolean;
   @IsOptional() @IsArray() @ArrayMaxSize(20) @IsUUID('4', { each: true }) tagIds?: string[];
   @IsOptional() @IsArray() @ArrayMaxSize(5) @ValidateNested({ each: true }) @Type(() => ProductOptionInput) options?: ProductOptionInput[];
-  @IsArray() @ArrayMaxSize(200) @ValidateNested({ each: true }) @Type(() => ProductVariantInput) variants!: ProductVariantInput[];
+  @IsArray() @ArrayMaxSize(200) @Validate(VariantsMinPriceConstraint) @ValidateNested({ each: true }) @Type(() => ProductVariantInput) variants!: ProductVariantInput[];
   // Especificaciones técnicas opcionales — igual que el resto del DTO, el
   // wizard manda la lista completa cada vez (se pisa entera, no es un patch
   // parcial); ausente/vacía = el producto no tiene, el storefront no

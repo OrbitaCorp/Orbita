@@ -45,6 +45,9 @@ export function intensidadAroSegunLuminosidad(rgba: Buffer): number {
   return Math.min(1, Math.max(0, 1 - (luma - 40) / 110));
 }
 
+/** La imagen para publicar se espera dentro del pedido de WhatsApp: si la IA no contestó en este tiempo, va el recorte. */
+const TIEMPO_MAX_IMAGEN_MS = 25_000;
+
 const PROMPT_MODELO_DEFAULT =
   'a photorealistic person wearing this exact garment, natural studio lighting, e-commerce fashion photography, neutral background';
 
@@ -279,6 +282,71 @@ export class ImageStudioService {
       return await this.componerFondoNegro(origen.buffer, businessId);
     }
     return await this.componerConModeloLocal(businessId, origen.buffer, style!, descripcion);
+  }
+
+  /**
+   * La foto de un producto lista para publicar, cuando el dueño se la pide a Orbi por WhatsApp (whatsapp/whatsapp-dueno-imagen).
+   * Usa lo mismo que "Fondo con IA", con una diferencia: si en la foto hay una mano o alguien sosteniendo el producto
+   * (`limpiar`), el recorte no alcanza (la mano quedaría en la imagen) y hay que pedirle a la IA que la saque y reconstruya lo que tapaba.
+   *
+   * - Sin mano y sin un fondo pedido (o blanco / negro): el recorte local. El producto queda idéntico al de la foto.
+   * - Con mano: Workers AI. Si falla o tarda, el recorte local.
+   * - Un fondo del catálogo o descripto: Workers AI y, si falla, la composición local de generateBackground().
+   *
+   * `motor` dice cuál la hizo: la IA redibuja el producto, así que al dueño se le avisa que la mire antes de publicarla.
+   */
+  async imagenParaPublicar(
+    businessId: string,
+    file: { buffer: Buffer; mimetype: string },
+    o: { estilo?: string; escena?: string; limpiar: boolean; rehacer?: boolean },
+  ): Promise<{ buffer: Buffer; motor: 'ia' | 'recorte' }> {
+    await this.requireAddonAvanzado(businessId);
+    if (fondoIaEnMantenimiento()) throw new ServiceUnavailableException(MENSAJE_FONDO_IA_MANTENIMIENTO);
+
+    const liso = !o.escena && (!o.estilo || o.estilo === BLANCO_LISO_KEY || o.estilo === NEGRO_LISO_KEY);
+    const recorte = async () => {
+      const r = await this.generateBackground(businessId, file, liso ? (o.estilo ?? BLANCO_LISO_KEY) : (o.estilo ?? DEFAULT_BACKGROUND_STYLE));
+      return { buffer: Buffer.from(r.base64, 'base64'), motor: 'recorte' as const };
+    };
+    if (liso && !o.limpiar && !o.rehacer) return recorte();
+
+    let corte: NodeJS.Timeout | undefined;
+    try {
+      const r = await Promise.race([
+        this.cloudflareImage.editImage(this.promptParaPublicar(o), file.buffer, file.mimetype, 3, { ancho: 1024, alto: 1024 }),
+        new Promise<never>((_, rechazar) => {
+          corte = setTimeout(() => rechazar(new Error('TIMEOUT_WORKERS_AI')), TIEMPO_MAX_IMAGEN_MS);
+        }),
+      ]);
+      return { buffer: r.buffer, motor: 'ia' };
+    } catch (e) {
+      this.logger.warn(`[imagenParaPublicar] Workers AI no pudo (${e instanceof Error ? e.message : e}); va con el recorte local.`);
+      return recorte();
+    } finally {
+      clearTimeout(corte);
+    }
+  }
+
+  private promptParaPublicar(o: { estilo?: string; escena?: string; limpiar: boolean }): string {
+    const estilo = o.estilo ? BACKGROUND_STYLES[o.estilo] : undefined;
+    const fondo = o.escena
+      ? `on this background (described in Spanish by the shop owner): "${o.escena}", photorealistic, with a soft contact shadow`
+      : estilo
+        ? `on this background: ${estilo.prompt} With a soft contact shadow`
+        : o.estilo === NEGRO_LISO_KEY
+          ? 'on a clean seamless black studio background, softly lit so its edges stand out'
+          : o.estilo === BLANCO_LISO_KEY
+            ? 'on a clean seamless pure white studio background with a soft contact shadow'
+            : 'on a clean seamless light studio background with a soft contact shadow';
+    return (
+      'This is a product photo taken by hand. ' +
+      (o.limpiar
+        ? 'Remove the hand, the arm and everything else that is not the product, and reconstruct the part the fingers were covering. '
+        : 'Remove everything that is not the product. ') +
+      `Show only the product, centered, resting naturally on the surface (not floating), ${fondo}. ` +
+      'Keep the product identical to the photo: same shape, same proportions, same angle, same stitching, same engraved details, same text and logos, ' +
+      'and the same color of every part (gold or brass metal stays gold, do not turn it silver). Do not redesign it, do not simplify it, do not add text.'
+    );
   }
 
   private async componerConModeloLocal(

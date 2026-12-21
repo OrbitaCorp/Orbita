@@ -17,8 +17,12 @@ import { CategoriesModule } from '../categories/categories.module';
 import { llmAdapterDelDuenoProvider } from '../orbi/llm/llm-adapter.provider';
 import { OrbiModule } from '../orbi/orbi.module';
 import { WhatsappDuenoImportacionService } from './whatsapp-dueno-importacion';
+import { WhatsappTurismoLoteService } from './whatsapp-turismo-lote';
 import { SupportModule } from '../support/support.module';
 import { TranscripcionService } from '../orbi/llm/transcripcion.service';
+import { BusinessesModule } from '../businesses/businesses.module';
+import { ImageStudioModule } from '../image-studio/image-studio.module';
+import { WhatsappDuenoImagenService } from './whatsapp-dueno-imagen.service';
 
 @Module({
   // AtencionOrbiModule: lo de Orbi que es igual en todos los canales (pedidos por chat, la cadena de IA del bot, el
@@ -27,11 +31,13 @@ import { TranscripcionService } from '../orbi/llm/transcripcion.service';
   // ProductsModule y CategoriesModule: el dueño maneja sus productos por WhatsApp con los mismos servicios que el panel.
   // OrbiModule: lo demás que pide por WhatsApp (precios, stock, descuentos, cupones, pedidos) lo resuelve el mismo Orbi del
   // panel, con sus herramientas, permisos, cuota y acciones que se confirman (OrbiParaElDuenoService).
-  imports: [AtencionOrbiModule, ReservasModule, ProductsModule, CategoriesModule, OrbiModule, SupportModule],
+  // BusinessesModule: aplicar el diseño (plantilla de portada) que el dueño elige por WhatsApp, con las mismas reglas del panel.
+  // ImageStudioModule: la imagen para publicar que el dueño le pide a Orbi ("Fondo con IA" del panel).
+  imports: [AtencionOrbiModule, ReservasModule, ProductsModule, CategoriesModule, OrbiModule, SupportModule, BusinessesModule, ImageStudioModule],
   controllers: [WhatsappController, WhatsappWebhookController],
   providers: [
     WhatsappService, WhatsappMediosService, WhatsappBotService, WhatsappRecordatoriosService, WhatsappTurnosAutoService, WhatsappRuteoService,
-    WhatsappDuenosService, WhatsappAsistenteDelDuenoService, WhatsappDuenoProductosService, WhatsappDuenoImportacionService, llmAdapterDelDuenoProvider,
+    WhatsappDuenosService, WhatsappAsistenteDelDuenoService, WhatsappDuenoProductosService, WhatsappDuenoImportacionService, WhatsappTurismoLoteService, WhatsappDuenoImagenService, llmAdapterDelDuenoProvider,
     // Las notas de voz de los clientes, a texto para Orbi (Workers AI → Groq).
     TranscripcionService,
   ],

@@ -226,6 +226,7 @@ describe('Cambiar la contraseña limpia la temporal y su vencimiento', () => {
     const prisma = {
       member: {
         findUnique: jest.fn().mockResolvedValue({ id: 'm-1', email: 'e@x.com', businessId: 'biz-1', passwordHash: hash }),
+        findMany: jest.fn().mockResolvedValue([]), // sin otros espacios en la cuenta
         update: jest.fn().mockResolvedValue({}),
       },
       refreshToken: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },

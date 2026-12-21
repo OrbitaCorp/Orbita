@@ -18,6 +18,7 @@ function armar(opts: { mailFalla?: boolean } = {}) {
     member: {
       findUnique: jest.fn().mockImplementation(() => Promise.resolve({ id: 'm-1', email: 'ana@negocio.test', businessId: 'biz-1', passwordHash: hash })),
       update: jest.fn().mockResolvedValue({}),
+      findMany: jest.fn().mockResolvedValue([]), // sin otros espacios en la cuenta
     },
     refreshToken: { updateMany: jest.fn().mockResolvedValue({ count: 2 }) },
     business: { findUnique: jest.fn().mockResolvedValue({ name: 'Tienda', storefrontConfig: { storeName: 'Tienda Ana' } }) },

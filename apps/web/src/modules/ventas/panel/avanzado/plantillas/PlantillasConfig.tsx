@@ -180,7 +180,7 @@ export default function PlantillasConfig({ onVolver }: { onVolver: () => void })
             f === 'todas' ? VISIBLES.length : VISIBLES.filter(x => (f === 'oscuras') === x.tema.oscuro).length
 
         return (
-            <div style={pageWrap}>
+            <div className="av-pagina av-sin-volver" style={pageWrap}>
                 <style dangerouslySetInnerHTML={{ __html: CSS }} />
                 <style>{`
                     @keyframes plantillaVivoIn { from { opacity: 0; } to { opacity: 1; } }
@@ -217,7 +217,7 @@ export default function PlantillasConfig({ onVolver }: { onVolver: () => void })
                     {([['todas', 'Todas'], ['claras', 'Claras'], ['oscuras', 'Oscuras']] as const).map(([f, label]) => (
                         <button
                             key={f}
-                            className="ds-hover"
+                            className="ds-hover av-tamano-toque"
                             onClick={() => setFiltro(f)}
                             aria-pressed={filtro === f}
                             style={{
@@ -240,7 +240,7 @@ export default function PlantillasConfig({ onVolver }: { onVolver: () => void })
                                     style={{ position: 'relative', height: 150, cursor: 'pointer' }}
                                     onMouseEnter={() => setConMouse(x.id)}
                                     onMouseLeave={() => setConMouse(prev => (prev === x.id ? null : prev))}
-                                    onClick={() => { setAbierta(x.id); setDispositivo('escritorio') }}
+                                    onClick={() => { setAbierta(x.id); setDispositivo(vistaInicial()) }}
                                 >
                                     <img src={x.slides[0].img} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
                                     <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to top, rgba(0,0,0,0.55), transparent 55%)' }} />
@@ -284,7 +284,7 @@ export default function PlantillasConfig({ onVolver }: { onVolver: () => void })
                                         variant={homeTemplate === x.id ? 'primary' : 'outline'} size="sm"
                                         icon={homeTemplate === x.id ? <SlidersHorizontal size={13} strokeWidth={2.2} /> : <ArrowRight size={13} strokeWidth={2.2} />}
                                         style={{ marginTop: 14, width: '100%', justifyContent: 'center' }}
-                                        onClick={() => { setAbierta(x.id); setDispositivo('escritorio') }}
+                                        onClick={() => { setAbierta(x.id); setDispositivo(vistaInicial()) }}
                                     >
                                         {homeTemplate === x.id ? 'Editar apariencia' : 'Ver cómo queda'}
                                     </Button>
@@ -324,14 +324,16 @@ export default function PlantillasConfig({ onVolver }: { onVolver: () => void })
     const editando = homeTemplate === p.id
 
     return (
-        <div style={pageWrap}>
+        // Editor de una plantilla: su "← Plantillas" se queda en el celular
+        // (vuelve a la galería; la flecha del encabezado iría a Avanzado).
+        <div className="av-pagina" style={pageWrap}>
             <style dangerouslySetInnerHTML={{ __html: CSS }} />
 
             {pantallaCompleta && (
                 <div style={{ position: 'fixed', inset: 0, zIndex: 9500, background: '#000', overflowY: 'auto' }}>
                     <button onClick={() => setPantallaCompleta(false)} style={salirFullBtn}>Salir · Esc</button>
                     {dispositivo === 'celular'
-                        ? <div style={{ padding: '28px 0' }}><Celular><Home key={p.id} p={p} movil /></Celular></div>
+                        ? <div className="av-cel-muestra" style={{ padding: '28px 0' }}><Celular><Home key={p.id} p={p} movil /></Celular></div>
                         : <Home key={p.id} p={p} movil={false} />}
                 </div>
             )}
@@ -416,13 +418,13 @@ export default function PlantillasConfig({ onVolver }: { onVolver: () => void })
                         del teclado): comparar seguido es lo que hace entender
                         rápido en qué se diferencian. */}
                     <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                        <button className="ds-hover" onClick={() => irA(-1)} aria-label="Plantilla anterior" style={flechaNav}>
+                        <button className="ds-hover av-icono" onClick={() => irA(-1)} aria-label="Plantilla anterior" style={flechaNav}>
                             <ChevronLeft size={15} strokeWidth={2} />
                         </button>
                         <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--color-muted)', fontFamily: '"Geist Mono", monospace', whiteSpace: 'nowrap' }}>
                             {idx + 1} / {VISIBLES.length}
                         </span>
-                        <button className="ds-hover" onClick={() => irA(1)} aria-label="Plantilla siguiente" style={flechaNav}>
+                        <button className="ds-hover av-icono" onClick={() => irA(1)} aria-label="Plantilla siguiente" style={flechaNav}>
                             <ChevronRight size={15} strokeWidth={2} />
                         </button>
                     </div>
@@ -430,6 +432,7 @@ export default function PlantillasConfig({ onVolver }: { onVolver: () => void })
                         {([['escritorio', 'Computadora', Monitor], ['celular', 'Celular', Smartphone]] as const).map(([v, label, Icon]) => (
                             <button
                                 key={v}
+                                className="av-tamano-toque"
                                 onClick={() => setDispositivo(v)}
                                 style={{
                                     ...botonDispositivo,
@@ -448,10 +451,10 @@ export default function PlantillasConfig({ onVolver }: { onVolver: () => void })
                 </div>
             </div>
 
-            <div style={{ maxWidth: 1180 }}>
+            <div className="av-vista" style={{ maxWidth: 1180 }}>
                 {dispositivo === 'escritorio'
                     ? <Notebook url={dominio}><Home key={p.id} p={p} movil={false} /></Notebook>
-                    : <div style={{ padding: '6px 0 10px' }}><Celular><Home key={`${p.id}-m`} p={p} movil /></Celular></div>}
+                    : <div className="av-cel-muestra" style={{ padding: '6px 0 10px' }}><Celular><Home key={`${p.id}-m`} p={p} movil /></Celular></div>}
             </div>
 
             <div style={{ fontSize: 12.5, color: 'var(--color-muted)', marginTop: 14, maxWidth: 760, lineHeight: 1.6 }}>
@@ -558,15 +561,21 @@ function ModalVolverOriginal({ isOpen, onClose, onConfirm, desactivando, nombre 
 function Encabezado({ titulo, bajada }: { titulo: string; bajada: string }) {
     return (
         <>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 12, marginBottom: 6 }}>
-                <div style={{ width: 40, height: 40, borderRadius: 10, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--color-primary-bg)' }}>
+            <div className="av-titulo" style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 12, marginBottom: 6 }}>
+                <div className="av-titulo-icono" style={{ width: 40, height: 40, borderRadius: 10, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--color-primary-bg)' }}>
                     <LayoutTemplate size={19} strokeWidth={1.8} color="var(--color-primary)" />
                 </div>
                 <h1 style={{ fontSize: 26, fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--color-text)', margin: 0 }}>{titulo}</h1>
             </div>
-            <p style={{ fontSize: 14, color: 'var(--color-muted)', margin: '0 0 22px', maxWidth: 780, lineHeight: 1.6 }}>{bajada}</p>
+            <p className="av-bajada" style={{ fontSize: 14, color: 'var(--color-muted)', margin: '0 0 22px', maxWidth: 780, lineHeight: 1.6 }}>{bajada}</p>
         </>
     )
+}
+
+// En el celular la muestra arranca en "Celular": la de computadora no entra en
+// el ancho de un teléfono. En la compu, como siempre, "Computadora".
+function vistaInicial(): Dispositivo {
+    return typeof window !== 'undefined' && window.matchMedia('(max-width: 768px)').matches ? 'celular' : 'escritorio'
 }
 
 const pageWrap: React.CSSProperties = { padding: '24px 32px 64px', maxWidth: 1280, width: '100%', margin: '0 auto', boxSizing: 'border-box' }

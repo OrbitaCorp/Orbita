@@ -2,6 +2,7 @@ import { MENU, OPCION, OPCIONES, TITULO_OPCION, enlacesDe, promptDeVentas, respu
 import { MOTIVO_ESCRIBIO_EL_EQUIPO } from '../../src/marketing/instagram-ventas/instagram-ventas.service';
 import { DatosInternos, HERRAMIENTAS_DE_SOCIOS, promptDeSocios } from '../../src/marketing/whatsapp-ventas/datos-internos';
 import { WhatsappVentasService, interactivoDe, mismoNumero, partirParaWhatsapp, sociosDe } from '../../src/marketing/whatsapp-ventas/whatsapp-ventas.service';
+import { SABE_DE_TURISMO } from '../../src/marketing/whatsapp-ventas/alta/textos';
 
 const NEGOCIO = 'neg-1';
 const NUMERO = 'PN-EMPRESA';
@@ -224,15 +225,82 @@ describe('Orbi en el WhatsApp de la empresa: clientes', () => {
     expect(propuesta.whatsapp.enviarTexto.mock.calls.map((c: unknown[]) => c[3])).toEqual(textosAlDerivar('PROPUESTA', null));
   });
 
-  it('cuando escribe el equipo desde el celular se calla en esa charla, pero no en la de un socio', async () => {
-    const { svc, prisma } = armar();
+  it('cuando escribe el equipo desde el celular se calla en esa charla (aunque activo esté apagado), pero no en la de un socio', async () => {
+    const { svc, prisma } = armar({ cfg: { activo: false, duenosActivo: true } });
     await svc.pausarPorPersona(NEGOCIO, 'conv-1');
-    expect(prisma.conversation.updateMany.mock.calls[0][0].data).toMatchObject({ botEstado: 'PAUSADO', botMotivo: MOTIVO_ESCRIBIO_EL_EQUIPO });
+    expect(prisma.conversation.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'conv-1', businessId: NEGOCIO, botEstado: { not: 'OFF' } },
+      data: expect.objectContaining({ botEstado: 'PAUSADO', botMotivo: MOTIVO_ESCRIBIO_EL_EQUIPO }),
+    }));
 
     const conSocio = armar();
     conSocio.prisma.conversation.findFirst.mockResolvedValue({ botEstado: 'DEFAULT', customer: { whatsappId: SOCIO } });
     await conSocio.svc.pausarPorPersona(NEGOCIO, 'conv-1');
     expect(conSocio.prisma.conversation.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('si hay un mensaje humano reciente y botEstado quedó en DEFAULT, se calla y pausa; si el equipo reactivó la IA después, vuelve a contestar', async () => {
+    const hace1h = new Date(Date.now() - 3_600_000);
+    const hace5min = new Date(Date.now() - 300_000);
+    const bloqueada = armar({ botEstado: 'DEFAULT' });
+    bloqueada.prisma.message.findFirst.mockResolvedValue({ viaOrbi: false, text: 'Hola, te escribe Mateo', createdAt: hace1h });
+    await bloqueada.svc.atender([mensaje({ texto: 'Hola Mateo, todo bien!' })]);
+    expect(bloqueada.whatsapp.enviarTexto).not.toHaveBeenCalled();
+    expect(estadoNuevo(bloqueada.prisma)).toBe('PAUSADO');
+
+    // Si alguien reactivó la IA manualmente después de ese mensaje humano (botCambiadoAt > createdAt), contesta.
+    const reactivada = armar({ botEstado: 'DEFAULT' });
+    reactivada.prisma.conversation.findFirst.mockResolvedValue({ botEstado: 'DEFAULT', botCambiadoAt: hace5min, customer: { whatsappId: CLIENTE } });
+    reactivada.prisma.message.findFirst.mockResolvedValue({ viaOrbi: false, text: 'Hola, te escribe Mateo', createdAt: hace1h });
+    await reactivada.svc.atender([mensaje({ texto: 'Hola' })]);
+    expect(reactivada.whatsapp.enviarTexto).toHaveBeenCalled();
+  });
+
+  it('una charla pausada manualmente (OFF) no se reactiva sola después de 12 h', async () => {
+    const hace20h = new Date(Date.now() - 20 * 3_600_000);
+    const apagada = armar({ botEstado: 'OFF' });
+    apagada.prisma.message.findFirst.mockResolvedValue({ viaOrbi: false, text: 'Te respondo luego', createdAt: hace20h });
+    await apagada.svc.atender([mensaje({ texto: 'Hola' })]);
+    expect(apagada.whatsapp.enviarTexto).not.toHaveBeenCalled();
+    expect(await apagada.svc.estaEnManosDelEquipo(NEGOCIO, CLIENTE)).toBe(true);
+  });
+
+  it('estaEnManosDelEquipo detecta pausas de clientes/dueños y libera cuando pasan 12 h o se reactiva', async () => {
+    const hace2h = new Date(Date.now() - 2 * 3_600_000);
+    const hace15h = new Date(Date.now() - 15 * 3_600_000);
+
+    const pausada = armar({ botEstado: 'PAUSADO' });
+    pausada.prisma.conversation.findFirst.mockResolvedValue({ id: 'conv-1', botEstado: 'PAUSADO', botCambiadoAt: hace2h });
+    pausada.prisma.message.findFirst.mockResolvedValue({ viaOrbi: false, text: 'Hola', createdAt: hace2h });
+    expect(await pausada.svc.estaEnManosDelEquipo(NEGOCIO, CLIENTE)).toBe(true);
+
+    const vencida = armar({ botEstado: 'PAUSADO' });
+    vencida.prisma.conversation.findFirst.mockResolvedValue({ id: 'conv-1', botEstado: 'PAUSADO', botCambiadoAt: hace15h });
+    vencida.prisma.message.findFirst.mockResolvedValue({ viaOrbi: false, text: 'Hola', createdAt: hace15h });
+    expect(await vencida.svc.estaEnManosDelEquipo(NEGOCIO, CLIENTE)).toBe(false);
+    expect(estadoNuevo(vencida.prisma)).toBe('DEFAULT');
+  });
+
+  it('cambiarBotDeCharla pausa (creando la charla si no existía, ej. un dueño) y vuelve a activar por número', async () => {
+    const { svc, prisma } = armar();
+    const crearConv = jest.fn().mockResolvedValue({ id: 'conv-nueva' });
+    const crearCliente = jest.fn().mockResolvedValue({ id: 'cli-nuevo' });
+    Object.assign(prisma.conversation, { create: crearConv });
+    Object.assign(prisma.customer, { create: crearCliente });
+    prisma.conversation.updateMany.mockResolvedValueOnce({ count: 0 });
+    prisma.customer.findFirst.mockResolvedValueOnce(null);
+
+    const pausada = await svc.cambiarBotDeCharla(CLIENTE, false);
+    expect(pausada).toMatchObject({ ok: true, waId: CLIENTE, botEstado: 'OFF' });
+    expect(crearConv).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ businessId: NEGOCIO, botEstado: 'OFF' }),
+    }));
+
+    const activada = await svc.cambiarBotDeCharla(CLIENTE, true);
+    expect(activada).toMatchObject({ ok: true, waId: CLIENTE, botEstado: 'DEFAULT', botMotivo: null });
+    expect(prisma.conversation.updateMany).toHaveBeenLastCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ botEstado: 'DEFAULT', botMotivo: null }),
+    }));
   });
 });
 
@@ -365,5 +433,505 @@ describe('Orbi en el WhatsApp de la empresa: el día que termina la prueba grati
     expect(t.alta.atenderPago).toHaveBeenCalled();
     await t.svc.atender([mensaje({ texto: '¿cómo pago?' })]);
     expect(t.alta.atenderPago).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Orbi en el WhatsApp de la empresa: responde una tienda contactada (captación)', () => {
+  const conCaptacion = (resultado: string) => {
+    const a = armar();
+    (a.svc as unknown as { captacion: unknown }).captacion = { alResponder: jest.fn().mockResolvedValue(resultado) };
+    return a;
+  };
+  const enviados = (a: ReturnType<typeof armar>) => a.prisma.message.create.mock.calls.map((c) => (c[0] as { data: { text: string } }).data.text);
+
+  it('a la primera respuesta se presenta de a un mensaje, con la tienda de ejemplo', async () => {
+    const a = conCaptacion('primera');
+    await a.svc.atender([mensaje({ texto: 'hola, por ahora solo whatsapp' })]);
+    expect(enviados(a)[0]).toBe('Genial, gracias por responder 🙌');
+    expect(enviados(a).join(' ')).toContain('demo-moda');
+    expect(enviados(a).length).toBe(5);
+  });
+
+  describe('a una plantilla explicativa (E, F, G)', () => {
+    const EXPLICATIVA = 'Hola, qué tal? Somos del equipo de Órbita. … Si les interesa, respondan "Quiero probar" y la armamos por acá.';
+    const tras = (texto: string, altaActiva = true) => {
+      const a = armar({ cfg: { altaActiva } });
+      (a.svc as unknown as { captacion: unknown }).captacion = { alResponder: jest.fn().mockResolvedValue('primera') };
+      (a.prisma.message.findFirst as jest.Mock).mockResolvedValue({ text: EXPLICATIVA, sender: 'STORE', viaOrbi: true, createdAt: new Date() });
+      const alta = { atender: jest.fn().mockResolvedValue(false), empezar: jest.fn().mockResolvedValue(undefined) };
+      (a.svc as unknown as { alta: unknown }).alta = alta;
+      return { a, alta, enviar: () => a.svc.atender([mensaje({ texto })]) };
+    };
+
+    it('"Quiero probar" arranca el alta, sin la presentación', async () => {
+      const t = tras('Quiero probar');
+      await t.enviar();
+      expect(t.alta.empezar).toHaveBeenCalledTimes(1);
+      expect(enviados(t.a).join(' ')).not.toContain('Genial, gracias por responder');
+    });
+
+    it('con el alta por chat apagada, "Quiero probar" lleva a la web', async () => {
+      const t = tras('Quiero probar', false);
+      await t.enviar();
+      expect(t.alta.empezar).not.toHaveBeenCalled();
+      expect(enviados(t.a)[0]).toMatch(/^Genial! La arman en unos minutos desde .+, con 25 días gratis/);
+    });
+
+    it('cualquier otra cosa la contesta Orbi (sin la presentación)', async () => {
+      const t = tras('cuánto sale?');
+      await t.enviar();
+      expect(t.alta.empezar).not.toHaveBeenCalled();
+      expect(enviados(t.a).join(' ')).not.toContain('Genial, gracias por responder');
+    });
+
+    it('"lo voy a pensar" se despide sin volver a pasar el Instagram', async () => {
+      const t = tras('lo voy a pensar');
+      await t.enviar();
+      expect(enviados(t.a)).toEqual(['Dale, sin apuro. Cuando quieran, nos escriben por acá y la armamos.']);
+    });
+
+    it('un "no" se despide', async () => {
+      const t = tras('no');
+      await t.enviar();
+      expect(enviados(t.a)).toEqual(['Dale, sin problema. Que anden muy bien!']);
+    });
+  });
+
+  describe('los botones de H, I y J', () => {
+    const CON_BOTONES = 'Hola, qué tal? Somos del equipo de Órbita. … Si les interesa, toquen "Quiero probar" y la armamos por acá, o escríbannos lo que quieran saber.';
+    const tras = (texto: string, captada: 'primera' | 'contactado' = 'primera') => {
+      const a = armar({ cfg: { altaActiva: true } });
+      (a.svc as unknown as { captacion: unknown }).captacion = { alResponder: jest.fn().mockResolvedValue(captada) };
+      (a.prisma.message.findFirst as jest.Mock).mockResolvedValue({ id: 'm1', text: CON_BOTONES, sender: 'STORE', viaOrbi: true, createdAt: new Date() });
+      const alta = { atender: jest.fn().mockResolvedValue(false), empezar: jest.fn().mockResolvedValue(undefined) };
+      (a.svc as unknown as { alta: unknown }).alta = alta;
+      return { a, alta, enviar: () => a.svc.atender([mensaje({ texto })]) };
+    };
+
+    it('el botón «Quiero probar» arranca el alta', async () => {
+      const t = tras('Quiero probar');
+      await t.enviar();
+      expect(t.alta.empezar).toHaveBeenCalledTimes(1);
+    });
+
+    it('«Quiero probar» tocado después de haber escrito otra cosa también arranca el alta', async () => {
+      const t = tras('Quiero probar', 'contactado');
+      await t.enviar();
+      expect(t.alta.empezar).toHaveBeenCalledTimes(1);
+    });
+
+    it('«Contame más» lo contesta Orbi, sin la presentación ni el alta', async () => {
+      const t = tras('Contame más');
+      await t.enviar();
+      expect(t.alta.empezar).not.toHaveBeenCalled();
+      expect(enviados(t.a).join(' ')).not.toContain('Genial, gracias por responder');
+    });
+  });
+
+  describe('los botones de K a N (19/12)', () => {
+    const PLANTILLA = 'Hola! Somos de Órbita, de Misiones. … Toquen "Quiero mi tienda" y arrancamos, o miren antes una demo o una tienda real.';
+    const tienda = (name: string, domain: string | null) => ({ name, subdomain: name.toLowerCase(), domain, description: null, logoUrl: null });
+    const tras = (texto: string, o: { captada?: 'primera' | 'contactado' | null; ultimo?: string; stores?: unknown[]; falla?: boolean; demo?: string } = {}) => {
+      const a = armar({ cfg: { altaActiva: true } });
+      const svc = a.svc as unknown as Record<string, unknown>;
+      svc.captacion = { alResponder: jest.fn().mockResolvedValue(o.captada === undefined ? 'primera' : o.captada), demoPara: jest.fn().mockResolvedValue(o.demo ?? 'demo-moda') };
+      svc.tiendas = { getDirectory: o.falla ? jest.fn().mockRejectedValue(new Error('base')) : jest.fn().mockResolvedValue({ stores: o.stores ?? [] }) };
+      (a.prisma.message.findFirst as jest.Mock).mockResolvedValue({ id: 'm1', text: o.ultimo ?? PLANTILLA, sender: 'STORE', viaOrbi: true, createdAt: new Date() });
+      const alta = { atender: jest.fn().mockResolvedValue(false), empezar: jest.fn().mockResolvedValue(undefined), diasDePrueba: 25 };
+      svc.alta = alta;
+      return { a, alta, enviar: () => a.svc.atender([mensaje({ texto })]) };
+    };
+
+    it('«Quiero mi tienda» arranca el alta, también después de haber escrito otra cosa', async () => {
+      for (const captada of ['primera', 'contactado'] as const) {
+        const t = tras('Quiero mi tienda', { captada });
+        await t.enviar();
+        expect(t.alta.empezar).toHaveBeenCalledTimes(1);
+      }
+    });
+
+    it('«Ver demo» manda la tienda y el panel de ejemplo, sin que el alta lo tome como una respuesta', async () => {
+      const t = tras('Ver demo');
+      await t.enviar();
+      const textos = enviados(t.a).join('\n');
+      expect(textos).toContain('https://demo-moda.orbita.site/');
+      expect(textos).toContain('https://demo.orbita.site/panel');
+      expect(textos).toContain('¿Les armo la de ustedes?');
+      expect(t.alta.atender).not.toHaveBeenCalled();
+    });
+
+    it('«Ver demo» abre la tienda de ejemplo que más se parece a la suya', async () => {
+      const t = tras('Ver demo', { demo: 'demo-regalos' });
+      await t.enviar();
+      expect(enviados(t.a).join('\n')).toContain('https://demo-regalos.orbita.site/');
+      expect(enviados(t.a).join('\n')).not.toContain('demo-moda');
+    });
+
+    it('«Ver tienda real» manda una del directorio, primero las de dominio propio', async () => {
+      const t = tras('Ver tienda real', { stores: [tienda('Una', null), tienda('Dos', 'dos.test')] });
+      await t.enviar();
+      expect(enviados(t.a)[0]).toBe('Esta es una tienda real hecha con Órbita, Dos: https://dos.test/');
+      const sin = tras('Ver tienda real', { stores: [tienda('Una', null)] });
+      await sin.enviar();
+      expect(enviados(sin.a)[0]).toContain('https://una.orbita.site/');
+    });
+
+    it('sin tiendas, o si falla el directorio, contesta igual', async () => {
+      for (const o of [{}, { falla: true }]) {
+        const t = tras('Ver tienda real', o);
+        await t.enviar();
+        expect(enviados(t.a)[0]).toContain('https://orbita.site/tiendas');
+      }
+    });
+
+    it('un «sí» después de verla arranca el alta', async () => {
+      const t = tras('sí', { captada: 'contactado', ultimo: 'Son 25 días gratis, sin tarjeta. ¿Les armo la de ustedes?' });
+      await t.enviar();
+      expect(t.alta.empezar).toHaveBeenCalledTimes(1);
+    });
+
+    it('a quien no le escribimos nosotros, «Ver demo» lo atiende Orbi como siempre', async () => {
+      const t = tras('Ver demo', { captada: null });
+      await t.enviar();
+      expect(t.alta.atender).toHaveBeenCalled();
+    });
+  });
+
+  it('confirma la baja y no contesta un saludo automático', async () => {
+    const baja = conCaptacion('baja');
+    await baja.svc.atender([mensaje({ texto: 'BAJA' })]);
+    expect(enviados(baja)).toEqual(['Listo, no te escribimos más. ¡Que te vaya muy bien!']);
+    const auto = conCaptacion('automatica');
+    await auto.svc.atender([mensaje({ texto: 'Gracias por comunicarte' })]);
+    expect(enviados(auto)).toEqual([]);
+  });
+});
+
+describe('aviso a los dueños: sale solo cuando Meta lo aprueba', () => {
+  const MARTES_10 = new Date('2026-12-15T13:00:00.000Z');
+  const conAviso = (o: Parameters<typeof armar>[0] = {}, estado: string | null = 'APPROVED') => {
+    const a = armar({ ...o, cfg: { duenosActivo: true, ...o?.cfg } });
+    const whatsapp = (a.svc as unknown as { whatsapp: Record<string, jest.Mock> }).whatsapp;
+    whatsapp.estadoPlantilla = jest.fn().mockResolvedValue(estado === null ? null : { estado });
+    whatsapp.asegurarPlantilla = jest.fn().mockResolvedValue({ estado: 'PENDING', motivo: null });
+    whatsapp.enviarPlantilla = jest.fn().mockResolvedValue('wamid-a');
+    const prisma = a.prisma as unknown as Record<string, Record<string, jest.Mock>>;
+    prisma.business.findMany = jest.fn().mockResolvedValue([
+      { name: 'Tienda Uno', businessConfig: { whatsapp: '3757 400001' } },
+      { name: 'Tienda Dos', businessConfig: { whatsapp: '3757 400002' } },
+    ]);
+    prisma.whatsappConnection.findMany = jest.fn().mockResolvedValue([]);
+    prisma.whatsappPlantillaEnviada = { findMany: jest.fn().mockResolvedValue([]) };
+    return { ...a, whatsapp, prisma };
+  };
+
+  it('espera a que esté aprobado, a que sea de día y a que Orbi atienda a los dueños', async () => {
+    expect(await conAviso().svc.avisoListoParaSalir(MARTES_10)).toBe(true);
+    expect(await conAviso({}, 'PENDING').svc.avisoListoParaSalir(MARTES_10)).toBe(false);
+    expect(await conAviso().svc.avisoListoParaSalir(new Date('2026-12-15T05:00:00.000Z'))).toBe(false); // 02:00
+    expect(await conAviso({ cfg: { duenosActivo: false } }).svc.avisoListoParaSalir(MARTES_10)).toBe(false);
+  });
+
+  it('si la cuenta conectada no tiene la plantilla, la pide (a cualquier hora) y no manda nada todavía', async () => {
+    const a = conAviso({}, null);
+    expect(await a.svc.avisoListoParaSalir(new Date('2026-12-15T05:00:00.000Z'))).toBe(false); // 02:00
+    expect(a.whatsapp.asegurarPlantilla).toHaveBeenCalledTimes(1);
+    expect(a.whatsapp.asegurarPlantilla.mock.calls[0][1].name).toBe('orbita_tienda_por_whatsapp');
+    // Con la plantilla ya pedida no la vuelve a pedir; apagado, ni la pide.
+    const pedida = conAviso({}, 'PENDING');
+    await pedida.svc.avisoListoParaSalir(MARTES_10);
+    expect(pedida.whatsapp.asegurarPlantilla).not.toHaveBeenCalled();
+    const apagado = conAviso({ cfg: { duenosActivo: false } }, null);
+    await apagado.svc.avisoListoParaSalir(MARTES_10);
+    expect(apagado.whatsapp.asegurarPlantilla).not.toHaveBeenCalled();
+  });
+
+  it('no le repite el mensaje a quien ya lo recibió', async () => {
+    const a = conAviso();
+    await a.svc.enviarAviso();
+    expect(a.whatsapp.enviarPlantilla).toHaveBeenCalledTimes(2);
+    const primero = a.whatsapp.enviarPlantilla.mock.calls[0][1] as string;
+    a.prisma.whatsappPlantillaEnviada.findMany.mockResolvedValue([{ waId: primero }]);
+    expect(await a.svc.enviarAviso()).toMatchObject({ enviados: 1, yaLoTenian: 1 });
+  });
+});
+
+describe('derivarDuenoAHumano: pausa a Orbi y avisa por mail a contacto@orbita-corp.com', () => {
+  it('pausa la charla existente y manda mail sin repetir destinatarios', async () => {
+    const a = armar({ cfg: { correosAviso: ['equipo@orbita.test'] } });
+    const prisma = a.prisma as unknown as Record<string, Record<string, jest.Mock>>;
+    prisma.conversation.findFirst.mockResolvedValue({ id: 'conv-dueno' });
+    prisma.business.findUnique = jest.fn().mockResolvedValue({ name: 'Destino Iguazú', subdomain: 'destino-iguazu' });
+    prisma.member = { findFirst: jest.fn().mockResolvedValue({ name: 'Damaris', email: 'damariscura005@gmail.com' }) };
+
+    const ok = await a.svc.derivarDuenoAHumano(NEGOCIO, 'tienda-1', CLIENTE, 'Damaris', 'Consulta humana');
+    expect(ok).toBe(true);
+    expect(prisma.conversation.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'conv-dueno', businessId: NEGOCIO },
+        data: expect.objectContaining({ botEstado: 'PAUSADO', isUnread: true }),
+      }),
+    );
+    expect(prisma.message.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ conversationId: 'conv-dueno', sender: 'CUSTOMER', text: 'Consulta humana' }),
+      }),
+    );
+    expect(a.mail.sendCustomEmail).toHaveBeenCalledWith(
+      'contacto@orbita-corp.com',
+      'WhatsApp: Destino Iguazú pidió consulta humana',
+      expect.stringContaining('destino-iguazu.orbita.site'),
+    );
+    expect(a.mail.sendCustomEmail).toHaveBeenCalledWith(
+      'equipo@orbita.test',
+      'WhatsApp: Destino Iguazú pidió consulta humana',
+      expect.stringContaining('damariscura005@gmail.com'),
+    );
+  });
+
+  it('si no existía charla en la empresa, crea contacto y conversación ya en PAUSADO', async () => {
+    const a = armar({ cfg: { correosAviso: [] } });
+    const prisma = a.prisma as unknown as Record<string, Record<string, jest.Mock>>;
+    prisma.conversation.findFirst.mockResolvedValue(null);
+    prisma.customer.findFirst.mockResolvedValue(null);
+    prisma.customer.create = jest.fn().mockResolvedValue({ id: 'cust-nuevo' });
+    prisma.conversation.create = jest.fn().mockResolvedValue({ id: 'conv-nueva' });
+    prisma.business.findUnique = jest.fn().mockResolvedValue({ name: 'Destino Iguazú', subdomain: 'destino-iguazu' });
+    prisma.member = { findFirst: jest.fn().mockResolvedValue({ name: 'Damaris', email: 'damariscura005@gmail.com' }) };
+
+    const ok = await a.svc.derivarDuenoAHumano(NEGOCIO, 'tienda-1', '5493757367481', 'Damaris', 'Quiero hablar con una persona');
+    expect(ok).toBe(true);
+    expect(prisma.conversation.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ businessId: NEGOCIO, customerId: 'cust-nuevo', botEstado: 'PAUSADO', isUnread: true }),
+      }),
+    );
+    expect(a.mail.sendCustomEmail).toHaveBeenCalledTimes(1);
+    expect(a.mail.sendCustomEmail).toHaveBeenCalledWith(
+      'contacto@orbita-corp.com',
+      'WhatsApp: Destino Iguazú pidió consulta humana',
+      expect.stringContaining('Quiero hablar con una persona'),
+    );
+  });
+});
+
+// Turismo / Traslados: quien trabaja en eso no arma una tienda. El bot lo sabe por lo que escribe, por la lista de
+// números del super panel o por lo que dejó su alta anterior, y desde ahí la charla va en ese contexto.
+describe('Orbi en el WhatsApp de la empresa: turismo y traslados', () => {
+  const TURISTA = '5493757602000';
+  const conAlta = (o: { cfg?: Record<string, unknown>; previo?: { es: boolean; descartado: boolean; creada?: boolean }; textos?: string[] } = {}) => {
+    const a = armar({ cfg: { altaActiva: true, ...o.cfg }, textos: o.textos });
+    const alta = {
+      atender: jest.fn().mockResolvedValue(false),
+      empezar: jest.fn().mockResolvedValue(undefined),
+      turismoDe: jest.fn().mockResolvedValue(o.previo ?? { es: false, descartado: false }),
+      diasDePrueba: 25,
+    };
+    (a.svc as unknown as { alta: unknown }).alta = alta;
+    return { ...a, alta };
+  };
+  const conTurismo = (llamada: unknown[]) => (llamada[2] as { turismo?: boolean } | undefined)?.turismo === true;
+
+  it('si nombra turismo o traslados, le presenta la página de su rubro en vez de la bienvenida de tiendas', async () => {
+    const t = conAlta();
+    await t.svc.atender([mensaje({ texto: 'Hola, tengo una empresa de traslados en Iguazú' })]);
+    expect(t.alta.empezar).toHaveBeenCalledTimes(1);
+    expect(conTurismo(t.alta.empezar.mock.calls[0])).toBe(true);
+    expect(t.llm.streamChat).not.toHaveBeenCalled();
+    expect(t.whatsapp.enviarTexto).not.toHaveBeenCalled();
+  });
+
+  it('un número cargado en la lista de turismo recibe esa presentación desde el primer mensaje, diga lo que diga', async () => {
+    const t = conAlta({ cfg: { numerosTurismo: [{ nombre: 'Agencia', numero: '3757 602000' }] } });
+    await t.svc.atender([mensaje({ waId: TURISTA, texto: 'Hola, buenas' })]);
+    expect(conTurismo(t.alta.empezar.mock.calls[0])).toBe(true);
+
+    // El resto de los números sigue como siempre: saludo, bienvenida y menú de tiendas.
+    const otro = conAlta({ cfg: { numerosTurismo: [{ nombre: 'Agencia', numero: '3757 602000' }] } });
+    await otro.svc.atender([mensaje({ texto: 'Hola, buenas' })]);
+    expect(otro.alta.empezar).not.toHaveBeenCalled();
+    expect(JSON.stringify(otro.whatsapp.enviarInteractivo.mock.calls[0][3])).toContain('Crear mi tienda');
+  });
+
+  it('una vez que se sabe, la IA contesta en contexto de turismo y el menú ofrece crear la página', async () => {
+    const t = conAlta({ previo: { es: true, descartado: false }, textos: ['Sí, podés cargar cada excursión con sus fotos.'] });
+    await t.svc.atender([mensaje({ texto: '¿puedo cargar excursiones con fotos?' })]);
+    expect(t.alta.empezar).not.toHaveBeenCalled();
+    const sistema = (t.llm.streamChat.mock.calls[0] as unknown as [{ messages: { role: string; content: string }[] }])[0].messages[0].content;
+    expect(sistema).toContain(SABE_DE_TURISMO);
+    const menu = JSON.stringify(t.whatsapp.enviarInteractivo.mock.calls[0][3]);
+    expect(menu).toContain('Crear mi página');
+    expect(menu).not.toContain('Crear mi tienda');
+    expect(menu).not.toContain(OPCION.DEMO);
+
+    // Sin turismo, el prompt no lo menciona.
+    const tienda = conAlta();
+    await tienda.svc.atender([mensaje({ texto: '¿sirve para ferreterías?' })]);
+    const comun = (tienda.llm.streamChat.mock.calls[0] as unknown as [{ messages: { content: string }[] }])[0].messages[0].content;
+    expect(comun).not.toContain(SABE_DE_TURISMO);
+  });
+
+  it('en ese contexto, un saludo o "crear mi página" vuelven al alta de turismo (no a la bienvenida de tiendas)', async () => {
+    for (const texto of ['Hola!', 'quiero crear mi página']) {
+      const t = conAlta({ previo: { es: true, descartado: false } });
+      await t.svc.atender([mensaje({ texto })]);
+      expect(conTurismo(t.alta.empezar.mock.calls[0])).toBe(true);
+      expect(t.whatsapp.enviarTexto).not.toHaveBeenCalled();
+    }
+  });
+
+  it('quien ya creó su página de turismo no vuelve al alta con un saludo: recibe el menú, con la IA en su contexto', async () => {
+    const t = conAlta({ previo: { es: true, descartado: false, creada: true } });
+    await t.svc.atender([mensaje({ texto: 'Hola!' })]);
+    expect(t.alta.empezar).not.toHaveBeenCalled();
+    expect(JSON.stringify(t.whatsapp.enviarInteractivo.mock.calls[0][3])).toContain('Crear mi página');
+  });
+
+  it('a quien dijo que vende productos (o ya tiene su tienda) no se le vuelve a ofrecer, aunque nombre turismo o esté en la lista', async () => {
+    const t = conAlta({ previo: { es: false, descartado: true }, cfg: { numerosTurismo: [{ nombre: 'Agencia', numero: TURISTA }] } });
+    await t.svc.atender([mensaje({ waId: TURISTA, texto: 'vendo souvenirs para el turismo' })]);
+    expect(t.alta.empezar).not.toHaveBeenCalled();
+    expect(t.llm.streamChat).toHaveBeenCalledTimes(1);
+  });
+
+  it('si lo dice ahora, entra aunque antes haya dicho que vendía productos: "Turismo es", "Traslados"', async () => {
+    for (const texto of ['Turismo es', 'Traslados', 'tengo una agencia de viajes']) {
+      const t = conAlta({ previo: { es: false, descartado: true, creada: false } });
+      await t.svc.atender([mensaje({ texto })]);
+      expect(conTurismo(t.alta.empezar.mock.calls[0])).toBe(true);
+      expect(t.llm.streamChat).not.toHaveBeenCalled();
+    }
+  });
+
+  it('con un espacio ya hecho con ese número, le dice que sí se puede y lo pasa al equipo', async () => {
+    const t = conAlta({ previo: { es: false, descartado: true, creada: true } });
+    await t.svc.atender([mensaje({ texto: 'Traslados' })]);
+    expect(t.alta.empezar).not.toHaveBeenCalled();
+    expect(t.whatsapp.enviarTexto.mock.calls.map((c) => c[3]).join(' ')).toContain('para turismo y traslados también armamos tu página');
+    expect(estadoNuevo(t.prisma)).toBe('DERIVADO');
+  });
+
+  it('si lo cuenta con otras palabras, lo marca la IA y arranca la página; la marca nunca llega al chat', async () => {
+    const t = conAlta({ textos: ['[TURISMO]'] });
+    await t.svc.atender([mensaje({ texto: 'tengo una combi y llevo gente a las cataratas' })]);
+    expect(conTurismo(t.alta.empezar.mock.calls[0])).toBe(true);
+    const sistema = (t.llm.streamChat.mock.calls[0] as unknown as [{ messages: { content: string }[] }])[0].messages[0].content;
+    expect(sistema).toContain('[TURISMO]');
+
+    const vende = conAlta({ textos: ['[TURISMO]'] });
+    await vende.svc.atender([mensaje({ texto: 'vendo valijas para viajar' })]);
+    expect(vende.alta.empezar).not.toHaveBeenCalled();
+    expect(JSON.stringify([vende.whatsapp.enviarTexto.mock.calls, vende.whatsapp.enviarInteractivo.mock.calls])).not.toContain('[TURISMO]');
+  });
+
+  it('"Hola! Quiero crear mi espacio" arranca el alta, sin pedirle que escriba otra cosa', async () => {
+    const t = conAlta();
+    await t.svc.atender([mensaje({ texto: 'Hola! Quiero crear mi espacio' })]);
+    expect(t.alta.empezar).toHaveBeenCalledTimes(1);
+    expect(t.llm.streamChat).not.toHaveBeenCalled();
+  });
+
+  it('con el alta por chat apagada no cambia nada, y si no se puede consultar el alta la charla sigue como siempre', async () => {
+    const apagada = conAlta({ cfg: { altaActiva: false } });
+    await apagada.svc.atender([mensaje({ texto: 'hago traslados' })]);
+    expect(apagada.alta.empezar).not.toHaveBeenCalled();
+    expect(apagada.alta.turismoDe).not.toHaveBeenCalled();
+
+    const rota = conAlta();
+    rota.alta.turismoDe.mockRejectedValue(new Error('base caída'));
+    await rota.svc.atender([mensaje({ texto: 'Hola!' })]);
+    expect(rota.alta.empezar).not.toHaveBeenCalled();
+    expect(rota.whatsapp.enviarInteractivo).toHaveBeenCalledTimes(1);
+  });
+
+  it('la lista de números de turismo se guarda con solo dígitos y se devuelve en el estado', async () => {
+    const { svc, prisma } = armar({ cfg: { numerosTurismo: [{ nombre: 'Agencia', numero: TURISTA }] } });
+    expect((await svc.estado())?.numerosTurismo).toEqual([{ nombre: 'Agencia', numero: TURISTA }]);
+    const base = { activo: true, usarIa: true, correosAviso: [], sociosActivo: true, socios: [{ nombre: 'Ale', numero: SOCIO }] };
+    await svc.guardar('admin-1', { ...base, numerosTurismo: [{ nombre: 'Traslados Sol', numero: '+54 9 3757 60-2000' }, { nombre: 'Mal', numero: 'abc' }] });
+    expect(prisma.marketingWhatsappBot.upsert.mock.calls[0][0].update.numerosTurismo).toEqual([{ nombre: 'Traslados Sol', numero: TURISTA }]);
+    // Si la pantalla no la manda, no se pisa.
+    await svc.guardar('admin-1', base);
+    expect(prisma.marketingWhatsappBot.upsert.mock.calls[1][0].update).not.toHaveProperty('numerosTurismo');
+  });
+});
+
+// Rubros que el alta por WhatsApp no crea (turnos, gimnasio, alquileres): en vez de ofrecer crear una tienda de productos,
+// Orbi dice qué hay hoy, la charla pasa al equipo y llega un correo con el pedido (pedido de Mateo, 18/12/2026).
+describe('Orbi en el WhatsApp de la empresa: piden un rubro que no se crea por WhatsApp', () => {
+  const conAlta = (o: { cfg?: Record<string, unknown>; textos?: string[]; previo?: { es: boolean; descartado: boolean }; turnosAbierto?: boolean } = {}) => {
+    const a = armar({ cfg: { altaActiva: true, ...o.cfg }, textos: o.textos });
+    const alta = {
+      atender: jest.fn().mockResolvedValue(false),
+      empezar: jest.fn().mockResolvedValue(undefined),
+      turismoDe: jest.fn().mockResolvedValue(o.previo ?? { es: false, descartado: false }),
+      // Turnos cerrado en Superadmin → Wizard, salvo que el test diga lo contrario.
+      turnosAbierto: jest.fn().mockResolvedValue(o.turnosAbierto ?? false),
+      diasDePrueba: 25,
+    };
+    (a.svc as unknown as { alta: unknown }).alta = alta;
+    return { ...a, alta };
+  };
+  const enviados = (w: { enviarTexto: jest.Mock }) => w.enviarTexto.mock.calls.map((c) => String(c[3])).join('\n');
+
+  it('si lo nombra, no arranca una tienda: avisa qué hay hoy, pasa la charla al equipo y le manda el pedido por correo', async () => {
+    const t = conAlta();
+    await t.svc.atender([mensaje({ texto: 'Hola, quiero crearme una página de turnos para mi barbería' })]);
+    expect(t.alta.empezar).not.toHaveBeenCalled();
+    expect(t.llm.streamChat).not.toHaveBeenCalled();
+    expect(enviados(t.whatsapp)).toContain('tiendas online');
+    expect(enviados(t.whatsapp)).toContain('constante expansión');
+    expect(estadoNuevo(t.prisma)).toBe('DERIVADO');
+    expect(t.mail.sendCustomEmail).toHaveBeenCalledTimes(1);
+    const [para, asunto, html] = t.mail.sendCustomEmail.mock.calls[0];
+    expect(para).toBe('equipo@orbita.test');
+    expect(asunto).toContain('Turnos');
+    expect(html).toContain(CLIENTE);
+    expect(html).toContain('barbería');
+  });
+
+  it('con Turnos abierto, a quien da turnos le arranca el alta de su página de reservas en vez de pasarlo al equipo', async () => {
+    const t = conAlta({ turnosAbierto: true });
+    await t.svc.atender([mensaje({ texto: 'Hola, quiero crearme una página de turnos para mi barbería' })]);
+    expect(t.alta.empezar).toHaveBeenCalledWith(expect.anything(), expect.anything(), { turnos: true });
+    expect(estadoNuevo(t.prisma)).not.toBe('DERIVADO');
+    expect(t.mail.sendCustomEmail).not.toHaveBeenCalled();
+  });
+
+  it('si lo detecta la IA, hace lo mismo con el rubro que marcó', async () => {
+    const t = conAlta({ textos: ['[OTRO_RUBRO:gimnasio]'] });
+    await t.svc.atender([mensaje({ texto: '¿Me sirve para manejar los planes de mis alumnos de funcional?' })]);
+    expect(enviados(t.whatsapp)).toContain('la página de tu gimnasio');
+    expect(estadoNuevo(t.prisma)).toBe('DERIVADO');
+    expect(t.mail.sendCustomEmail.mock.calls[0][1]).toContain('Gimnasio');
+    const sistema = (t.llm.streamChat.mock.calls[0] as unknown as [{ messages: { content: string }[] }])[0].messages[0].content;
+    expect(sistema).toContain('[OTRO_RUBRO:gimnasio]');
+  });
+
+  it('el alta lo usa cuando lo cuenta en el paso de qué vende', async () => {
+    const t = conAlta();
+    const canal = (t.svc as unknown as { canalDeAlta: (cfg: unknown) => { otroRubro: (m: unknown, r: string, n?: string) => Promise<void> } }).canalDeAlta({
+      correosAviso: ['equipo@orbita.test'],
+    });
+    await canal.otroRubro(mensaje({ texto: 'alquilo cabañas' }), 'alquileres', 'Cabañas del Sol');
+    expect(estadoNuevo(t.prisma)).toBe('DERIVADO');
+    expect(t.mail.sendCustomEmail.mock.calls[0][2]).toContain('Cabañas del Sol');
+  });
+
+  it('no se mete con quien vende productos de ese rubro, con turismo ni con el alta apagada', async () => {
+    const tienda = conAlta();
+    await tienda.svc.atender([mensaje({ texto: 'vendo ropa para el gimnasio' })]);
+    expect(tienda.mail.sendCustomEmail).not.toHaveBeenCalled();
+    expect(tienda.llm.streamChat).toHaveBeenCalledTimes(1);
+
+    const turismo = conAlta({ previo: { es: true, descartado: false } });
+    await turismo.svc.atender([mensaje({ texto: 'también alquilo cabañas a los turistas' })]);
+    expect(turismo.mail.sendCustomEmail).not.toHaveBeenCalled();
+
+    const apagada = conAlta({ cfg: { altaActiva: false } });
+    await apagada.svc.atender([mensaje({ texto: 'tengo un gimnasio' })]);
+    expect(apagada.mail.sendCustomEmail).not.toHaveBeenCalled();
+    const sinAlta = (apagada.llm.streamChat.mock.calls[0] as unknown as [{ messages: { content: string }[] }])[0].messages[0].content;
+    expect(sinAlta).not.toContain('OTRO_RUBRO');
   });
 });

@@ -65,6 +65,9 @@ export function SocialProofToast({ slug }: Props) {
     <div
       role="status"
       aria-live="polite"
+      // Clases para que la barra "Tu pedido" (BarraPedido.tsx) lo suba
+      // mientras está a la vista.
+      className={`orb-social-proof${esIzquierda ? '' : ' der'}`}
       style={{
         position: 'fixed',
         bottom: esIzquierda ? 24 : 96, // a la derecha deja lugar al botón flotante de WhatsApp

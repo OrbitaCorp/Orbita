@@ -36,7 +36,7 @@ export function EncabezadoApariencia({ soloContenido, errorCarga, categorias, pr
     const [avisoCatalogoCerrado, setAvisoCatalogoCerrado] = useState(false)
 
     return (
-        <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: soloContenido ? 'flex-end' : 'space-between', gap: 16, flexWrap: 'wrap', marginBottom: soloContenido ? 16 : 24 }}>
+        <div className={soloContenido ? 'ap-encabezado ap-encabezado--solo' : 'ap-encabezado'} style={{ display: 'flex', alignItems: 'flex-end', justifyContent: soloContenido ? 'flex-end' : 'space-between', gap: 16, flexWrap: 'wrap', marginBottom: soloContenido ? 16 : 24 }}>
             {!soloContenido && (
                 <div>
                     <h1 style={{ fontSize: 26, fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--color-text)', margin: 0 }}>Apariencia pública</h1>
@@ -57,7 +57,7 @@ export function EncabezadoApariencia({ soloContenido, errorCarga, categorias, pr
                         cada carga: molesta menos que repetirlo siempre que
                         entra acá antes de completar su catálogo. */}
                     {!avisoCatalogoCerrado && (categorias.length < CATALOGO_PREVIEW_MIN.categorias || productos.length < CATALOGO_PREVIEW_MIN.productos) && (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 10, padding: '10px 14px', borderRadius: 10, background: 'var(--color-warning-bg)', border: '1px solid rgba(245,158,11,0.25)', fontSize: 12.5, color: 'var(--color-body)' }}>
+                        <div className="ap-aviso-catalogo" style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 10, padding: '10px 14px', borderRadius: 10, background: 'var(--color-warning-bg)', border: '1px solid rgba(245,158,11,0.25)', fontSize: 12.5, color: 'var(--color-body)' }}>
                             <span style={{ flex: 1 }}>
                                 Para ver cómo queda tu diseño de verdad, cargá al menos {CATALOGO_PREVIEW_MIN.productos} productos y {CATALOGO_PREVIEW_MIN.categorias} categorías antes de personalizarlo — con poco catálogo, la vista previa no refleja cómo se va a ver.
                             </span>

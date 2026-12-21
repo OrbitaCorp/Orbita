@@ -35,6 +35,7 @@ export function PlantillaPopover({ plantillas, cv, tienda, pedido, onSeleccionar
   return (
     <div
       ref={ref}
+      className="cmp-pop"
       style={{
         position: 'absolute',
         bottom: 'calc(100% + 8px)',

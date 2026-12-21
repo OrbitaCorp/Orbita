@@ -111,7 +111,8 @@ function armar(o: { turnos?: boolean; clasifica?: string; horario?: string; serv
     }),
     derivar: jest.fn(async (_m: unknown, _motivo: string, t: string[]) => void dichos.push(...t)),
     avisarAlEquipo: jest.fn().mockResolvedValue(undefined),
-  } satisfies Record<Exclude<keyof CanalDeAlta, 'duenosPorWhatsapp'>, jest.Mock>;
+    otroRubro: jest.fn(async (_m: unknown, rubro: string, _negocio?: string) => void dichos.push(`[otro rubro: ${rubro}]`)),
+  } satisfies Record<Exclude<keyof CanalDeAlta, 'duenosPorWhatsapp' | 'esTurismo'>, jest.Mock>;
   const msg = (texto: string, opcionId?: string) => ({
     businessId: EMPRESA, conversationId: 'conv-1', customerId: 'cli-1', messageId: `m-${Math.random()}`, waId: NUMERO, esTexto: true, texto, opcionId,
   });
@@ -370,7 +371,8 @@ describe('Alta de Turnos por WhatsApp: la charla', () => {
     expect(a.fila().paso).toBe('turnos_rubro');
   });
 
-  it('Turnos apagado: no ofrece Turnos, y a quien da turnos le dice que por acá todavía no', async () => {
+  // Con Turnos cerrado vale la regla de los rubros que el alta no crea (main, 18/12): se corta el alta y el pedido pasa al equipo.
+  it('Turnos apagado: no ofrece Turnos, y a quien da turnos le dice que por acá todavía no y pasa el pedido al equipo', async () => {
     const a = armar({ turnos: false });
     await hastaElRubro(a, 'Hola, quiero crear mi agenda');
     // Sin Turnos, la presentación es la de siempre.
@@ -379,8 +381,8 @@ describe('Alta de Turnos por WhatsApp: la charla', () => {
     expect(a.fila().datos).not.toHaveProperty('pista');
     const llamadas = a.llm.streamChat.mock.calls.length;
     await a.escribe('soy barbero');
-    expect(a.ultimo()).toContain('Por ahora las páginas de turnos no las puedo crear por acá');
-    expect(a.fila().paso).toBe('rubro');
+    expect(a.canal.otroRubro).toHaveBeenCalledWith(expect.anything(), 'turnos', expect.anything());
+    expect(a.fila().estado).toBe('CANCELADA');
     expect(a.llm.streamChat.mock.calls.length).toBe(llamadas); // sin gastar IA
   });
 

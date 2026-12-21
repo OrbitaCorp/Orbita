@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useRouter } from 'next/router'
-import { Plus, Search, Edit2, MoreVertical, Copy, Trash2, Package, Globe, AlertCircle, Wallet, TrendingUp, Download, Upload, LayoutGrid, List, ChevronLeft, ChevronRight, Star, Clock, Loader2, MessageSquare, Clapperboard, UploadCloud, RefreshCw, ArrowUpDown } from 'lucide-react'
+import { Plus, Search, Edit2, MoreVertical, Copy, Trash2, Package, Globe, AlertCircle, Wallet, TrendingUp, Download, Upload, LayoutGrid, List, ChevronLeft, ChevronRight, Star, Clock, Loader2, MessageSquare, Clapperboard, UploadCloud, RefreshCw, ArrowUpDown, Folder } from 'lucide-react'
 import { Card } from '@/design-system/components/Card'
 import { Button } from '@/design-system/components/Button'
 import { Modal } from '@/design-system/components/Modal'
@@ -39,6 +39,10 @@ import { ImportarProductos } from './importar/ImportarProductos'
 import { ActualizarPreciosModal } from './precios/ActualizarPrecios'
 import { armarExcelPrecios } from './precios/excelPrecios'
 import { OrbiPetVacio } from '@/components/orbi/pet/OrbiPetVacio'
+import { useMediaQuery } from '@/components/orbi/useMediaQuery'
+import { MEDIA_APP } from '@/layouts/components/appMovil'
+import { useAuth } from '@/hooks/useAuth'
+import { adminPath, currentSlug } from '@/lib/tenant'
 
 const COLS = '56px 1.5fr 110px 110px 80px 90px 110px 90px'
 const POR_PAGINA = 10
@@ -721,6 +725,122 @@ function ProductoCard({ p, upload, editando, onEditar, onEditarStock, onPublicar
     )
 }
 
+// ─── Celular (≤768 px): filas como en una app ────────────────────────────────
+// Una fila por producto: miniatura, nombre, precio y stock. Tocarla abre la
+// edición; el botón "···" abre una hoja con el resto de las acciones que en la
+// compu están a la vista (stock rápido, publicar, destacar, reseñas, duplicar,
+// eliminar). Solo se dibuja en el celular: en la compu siguen grilla y tabla.
+
+function ProductoFilaMovil({ p, upload, editando, onEditar, onAcciones }: {
+    p: ApiProductRow
+    upload?: ProductUploadState
+    editando?: ProductEditState
+    onEditar: () => void
+    onAcciones: () => void
+}) {
+    const bloqueada = !!upload || !!editando
+    const borrador = p.status === 'DRAFT'
+    return (
+        <div className="prod-fila" style={{ opacity: upload ? 0.85 : 1 }}>
+            <button type="button" className="prod-fila-abrir" onClick={onEditar} disabled={bloqueada}>
+                <Miniatura p={p} size={52} radius={10} upload={upload} />
+                <span className="prod-fila-txt">
+                    <span className="prod-fila-nombre" style={{ color: borrador ? 'var(--color-muted)' : 'var(--color-text)' }}>
+                        {p.isFeatured && !upload && <Star size={13} fill="#FBBF24" color="#FBBF24" aria-label="Destacado" style={{ flexShrink: 0 }} />}
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.name}</span>
+                    </span>
+                    {upload ? (
+                        <>
+                            <span className="prod-fila-sub" style={{ color: upload.phase === 'error' ? 'var(--color-error)' : undefined }}>
+                                {tituloDeSubida(upload)}{upload.phase !== 'error' ? ` · ${pctDeSubida(upload)}%` : ''}
+                            </span>
+                            {upload.phase !== 'error' && (
+                                <span style={{ display: 'block', width: '100%', height: 3, borderRadius: 999, background: 'var(--color-border)', overflow: 'hidden' }}>
+                                    <span style={{ display: 'block', width: `${pctDeSubida(upload)}%`, height: '100%', background: upload.failed > 0 ? 'var(--color-warning)' : 'var(--color-primary)', transition: 'width 400ms ease' }} />
+                                </span>
+                            )}
+                        </>
+                    ) : (
+                        <span className="prod-fila-sub">
+                            <span style={{ color: 'var(--color-text)', fontFamily: '"Geist Mono", monospace', fontVariantNumeric: 'tabular-nums' }}>{fmtMoney(p.basePrice)}</span>
+                            {p.showStock !== false && (sinStock(p)
+                                ? <> · <span style={{ color: 'var(--color-error)', fontWeight: 500 }}>Sin stock</span></>
+                                : <> · {p.totalStock} en stock</>)}
+                            {p.variantCount > 1 && <> · {p.variantCount} variantes</>}
+                            {borrador && <> · Borrador</>}
+                        </span>
+                    )}
+                    {editando && <EditandoTag e={editando} />}
+                </span>
+            </button>
+            {!upload && (
+                <button type="button" className="prod-fila-mas" onClick={onAcciones} disabled={!!editando} aria-label={`Acciones de ${p.name}`}>
+                    <MoreVertical size={20} />
+                </button>
+            )}
+        </div>
+    )
+}
+
+function ProductoFilaMovilSkeleton() {
+    return (
+        <div className="prod-fila" style={{ padding: '10px 12px', gap: 12 }}>
+            <Skeleton width={52} height={52} radius={10} />
+            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 7 }}>
+                <Skeleton width="65%" height={14} radius={6} />
+                <Skeleton width="40%" height={12} radius={6} />
+            </div>
+        </div>
+    )
+}
+
+// Hoja que sube desde abajo con las acciones de un producto.
+function AccionesProductoMovil({ p, publicando, onCerrar, onEditar, onStock, onPublicar, onDestacar, onResenas, onContenido, onDuplicar, onBorrar }: {
+    p: ApiProductRow
+    publicando: boolean
+    onCerrar: () => void
+    onEditar: () => void
+    onStock: () => void
+    onPublicar: () => void
+    onDestacar: () => void
+    onResenas: () => void
+    onContenido: () => void
+    onDuplicar: () => void
+    onBorrar: () => void
+}) {
+    useEffect(() => {
+        const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onCerrar() }
+        window.addEventListener('keydown', onKey)
+        return () => window.removeEventListener('keydown', onKey)
+    }, [onCerrar])
+    const hacer = (fn: () => void) => () => { onCerrar(); fn() }
+    return createPortal(
+        <>
+            <div className="prod-hoja-fondo" onClick={onCerrar} aria-hidden="true" />
+            <div className="prod-hoja" role="dialog" aria-modal="true" aria-label={`Acciones de ${p.name}`}>
+                <div className="prod-hoja-titulo">{p.name}</div>
+                <button type="button" className="prod-hoja-item" onClick={hacer(onEditar)}><Edit2 size={18} /> Editar</button>
+                <button type="button" className="prod-hoja-item" onClick={hacer(onStock)}><Package size={18} /> Editar stock</button>
+                {p.status === 'DRAFT' && (
+                    <button type="button" className="prod-hoja-item" onClick={hacer(onPublicar)} disabled={publicando} style={{ color: 'var(--color-primary)' }}>
+                        <UploadCloud size={18} /> Publicar producto
+                    </button>
+                )}
+                <button type="button" className="prod-hoja-item" onClick={hacer(onDestacar)}>
+                    <Star size={18} fill={p.isFeatured ? '#FBBF24' : 'none'} color={p.isFeatured ? '#FBBF24' : 'currentColor'} />
+                    {p.isFeatured ? 'Quitar de destacados' : 'Marcar como destacado'}
+                </button>
+                <button type="button" className="prod-hoja-item" onClick={hacer(onResenas)}><MessageSquare size={18} /> Reseñas</button>
+                <button type="button" className="prod-hoja-item" onClick={hacer(onContenido)}><Clapperboard size={18} /> Contenido de la ficha</button>
+                <button type="button" className="prod-hoja-item" onClick={hacer(onDuplicar)}><Copy size={18} /> Duplicar</button>
+                <button type="button" className="prod-hoja-item prod-hoja-peligro" onClick={hacer(onBorrar)}><Trash2 size={18} /> Eliminar</button>
+                <button type="button" className="prod-hoja-item prod-hoja-cancelar" onClick={onCerrar}>Cancelar</button>
+            </div>
+        </>,
+        document.body,
+    )
+}
+
 // ─── Lista (P1) ───────────────────────────────────────────────────────────────
 
 function ListaView({ irNuevo, irEditar, onToast }: {
@@ -776,8 +896,26 @@ function ListaView({ irNuevo, irEditar, onToast }: {
     const [cargando, setCargando] = useState(true)
     const [exportando, setExportando] = useState(false)
     const [importando, setImportando] = useState(false)
+    // "Importar Excel" desde la hoja de Crear del celular (BarraInferior.tsx):
+    // llega con ?importar=1, abre el importador y saca el parámetro de la URL.
+    useEffect(() => {
+        if (router.query.importar !== '1') return
+        setImportando(true)
+        const { importar: _i, ...rest } = router.query
+        void router.replace({ query: rest }, undefined, { shallow: true })
+    }, [router.query.importar]) // eslint-disable-line react-hooks/exhaustive-deps
     const [actualizandoPrecios, setActualizandoPrecios] = useState(false)
     const [ordenando, setOrdenando] = useState(false)
+    // Celular (≤768 px): filas en vez de grilla/tabla, filtros como chips y las
+    // acciones de cada producto en una hoja (ver ProductoFilaMovil).
+    const esMovil = useMediaQuery(MEDIA_APP)
+    const [accionesDe, setAccionesDe] = useState<ApiProductRow | null>(null)
+    const cerrarAcciones = useCallback(() => setAccionesDe(null), [])
+    const { user } = useAuth()
+    const irCategorias = () => {
+        const negocioId = currentSlug() ?? (user?.type === 'member' ? user.business.subdomain : '')
+        void router.push(adminPath(negocioId, 'ventas', 'categorias'))
+    }
     const [error, setError] = useState('')
 
     const createdProductIds = useOrbiStore(s => s.createdProductIds)
@@ -1154,18 +1292,70 @@ function ListaView({ irNuevo, irEditar, onToast }: {
                 @media (max-width: 460px) {
                     .prod-kpis { grid-template-columns: minmax(0,1fr) !important; }
                 }
+
+                /* ── Celular como app (≤768 px). La compu no usa nada de esto. ── */
+                .prod-solo-movil { display: none !important; }
+                @media (max-width: 768px) {
+                    .prod-page { padding: 12px 16px 24px !important; }
+                    .prod-solo-movil { display: inline-flex !important; }
+                    .prod-kpis { display: none !important; }
+                    .prod-head { flex-direction: column; align-items: stretch !important; gap: 12px !important; margin-bottom: 12px !important; }
+                    .prod-head-titulo { width: 100%; align-items: baseline !important; gap: 8px !important; }
+                    .prod-total { background: transparent !important; padding: 0 !important; height: auto !important; font-size: 15px !important; font-weight: 500 !important; }
+                    .prod-cat-link { margin-left: auto; align-self: center; height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--color-border-strong, var(--color-border)); background: var(--color-surface); color: var(--color-text); font: inherit; font-size: 14px; font-weight: 600; align-items: center; gap: 6px; cursor: pointer; }
+                    /* Acciones de la lista en una tira que se desliza, "Crear producto" primero. */
+                    .prod-head-acciones { flex-wrap: nowrap !important; overflow-x: auto; margin: 0 -16px; padding: 0 16px 2px; scrollbar-width: none; }
+                    .prod-head-acciones::-webkit-scrollbar { display: none; }
+                    .prod-head-acciones > button { flex-shrink: 0; height: 44px !important; border-radius: 999px !important; }
+                    .prod-btn-crear { order: -1; }
+                    .prod-movil-filtros { display: flex; flex-direction: column; gap: 12px; margin-bottom: 12px; }
+                    .prod-buscar { position: relative; }
+                    .prod-buscar input { width: 100%; height: 48px; box-sizing: border-box; padding: 0 14px 0 44px; border-radius: 12px; background: var(--color-surface); border: 1px solid var(--color-border-strong, var(--color-border)); color: var(--color-text); font: inherit; font-size: 16px; outline: none; }
+                    .prod-buscar input:focus { border-color: var(--color-primary); }
+                    .prod-chips { display: flex; gap: 8px; overflow-x: auto; margin: 0 -16px; padding: 0 16px 2px; scrollbar-width: none; }
+                    .prod-chips::-webkit-scrollbar { display: none; }
+                    .prod-chip { height: 40px; flex: none; padding: 0 14px; border-radius: 999px; border: 1px solid var(--color-border-strong, var(--color-border)); background: transparent; color: var(--color-body); font: inherit; font-size: 14px; font-weight: 500; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
+                    .prod-chip[aria-pressed='true'] { background: var(--color-text); border-color: var(--color-text); color: var(--color-bg); font-weight: 600; }
+                    .prod-chip-num { font-family: "Geist Mono", monospace; font-variant-numeric: tabular-nums; color: var(--color-muted); }
+                    .prod-chip[aria-pressed='true'] .prod-chip-num { color: inherit; opacity: .7; }
+                    select.prod-chip { appearance: none; -webkit-appearance: none; padding-right: 14px; max-width: 220px; text-overflow: ellipsis; }
+                    select.prod-chip[data-activo='true'] { border-color: var(--color-text); color: var(--color-text); font-weight: 600; }
+                    .prod-filas { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 16px; overflow: hidden; display: flex; flex-direction: column; }
+                    .prod-fila { display: flex; align-items: center; border-top: 1px solid var(--color-border); min-height: 72px; }
+                    .prod-fila:first-child { border-top: 0; }
+                    .prod-fila-abrir { flex: 1; min-width: 0; min-height: 72px; display: flex; align-items: center; gap: 12px; padding: 10px 4px 10px 12px; border: 0; background: transparent; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+                    .prod-fila-abrir:disabled { cursor: default; }
+                    .prod-fila-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+                    .prod-fila-nombre { display: flex; align-items: center; gap: 5px; max-width: 100%; font-size: 15px; font-weight: 500; }
+                    .prod-fila-sub { font-size: 13px; color: var(--color-muted); }
+                    .prod-fila-mas { width: 44px; height: 44px; margin-right: 4px; flex: none; border: 0; border-radius: 12px; background: transparent; color: var(--color-muted); display: grid; place-items: center; cursor: pointer; }
+                    .prod-fila-mas:disabled { opacity: .4; cursor: default; }
+                    .prod-paginado button { height: 44px !important; }
+                }
+                .prod-hoja-fondo { position: fixed; inset: 0; z-index: 290; background: rgba(2,4,10,.55); }
+                .prod-hoja { position: fixed; left: 0; right: 0; bottom: 0; z-index: 291; max-width: 560px; margin: 0 auto; max-height: 85vh; overflow-y: auto; background: var(--color-surface); border-top: 1px solid var(--color-border); border-radius: 16px 16px 0 0; padding: 8px 8px calc(8px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; }
+                .prod-hoja-titulo { padding: 10px 12px 8px; font-size: 13px; font-weight: 600; color: var(--color-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+                .prod-hoja-item { min-height: 52px; display: flex; align-items: center; gap: 14px; padding: 0 12px; border: 0; border-radius: 12px; background: transparent; color: var(--color-text); font: inherit; font-size: 15px; text-align: left; cursor: pointer; }
+                .prod-hoja-item svg { color: var(--color-body); flex-shrink: 0; }
+                .prod-hoja-item:disabled { opacity: .5; }
+                .prod-hoja-peligro, .prod-hoja-peligro svg { color: var(--color-error); }
+                .prod-hoja-cancelar { justify-content: center; margin-top: 6px; border-top: 1px solid var(--color-border); border-radius: 0; font-weight: 600; }
             `}</style>
 
 
             {/* Header */}
-            <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap', marginBottom: 20 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <div className="prod-head" style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap', marginBottom: 20 }}>
+                <div className="prod-head-titulo" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                     <h1 style={{ fontSize: 26, fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--color-text)', margin: 0 }}>Productos</h1>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', height: 24, padding: '0 10px', borderRadius: 9999, background: 'var(--color-surface-alt)', color: 'var(--color-muted)', fontSize: 12, fontWeight: 600, fontFamily: '"Geist Mono", monospace' }}>
+                    <span className="prod-total" style={{ display: 'inline-flex', alignItems: 'center', height: 24, padding: '0 10px', borderRadius: 9999, background: 'var(--color-surface-alt)', color: 'var(--color-muted)', fontSize: 12, fontWeight: 600, fontFamily: '"Geist Mono", monospace' }}>
                         {total} producto{total === 1 ? '' : 's'}
                     </span>
+                    {/* Celular: Categorías a un toque, como en la app (en la compu está en el menú). */}
+                    <button type="button" className="prod-solo-movil prod-cat-link" onClick={irCategorias}>
+                        <Folder size={17} aria-hidden /> Categorías
+                    </button>
                 </div>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <div className="prod-head-acciones" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                     <Button variant="outline" icon={<ArrowUpDown size={15} />} onClick={() => setOrdenando(true)} disabled={categorias.length === 0}>
                         Ordenar catálogo
                     </Button>
@@ -1174,7 +1364,7 @@ function ListaView({ irNuevo, irEditar, onToast }: {
                         {exportando ? 'Exportando…' : 'Exportar Excel'}
                     </Button>
                     <Button variant="outline" icon={<RefreshCw size={15} />} onClick={() => setActualizandoPrecios(true)} disabled={total === 0} data-ayuda="actualizar-precios">Actualizar precios</Button>
-                    <Button variant="primary" icon={<Plus size={16} />} onClick={irNuevo} data-ayuda="crear-producto">Crear producto</Button>
+                    <Button variant="primary" className="prod-btn-crear" icon={<Plus size={16} />} onClick={irNuevo} data-ayuda="crear-producto">Crear producto</Button>
                 </div>
             </div>
 
@@ -1253,8 +1443,42 @@ function ListaView({ irNuevo, irEditar, onToast }: {
                 )}
             </div>
 
+            {/* Filtros del celular: buscador grande y chips que se deslizan. Mismos
+                estados (busq/fest/fcat) que los filtros de la compu. */}
+            {esMovil && (
+                <div className="prod-movil-filtros">
+                    <div className="prod-buscar">
+                        <Search size={19} aria-hidden style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--color-muted)', pointerEvents: 'none' }} />
+                        <input type="search" value={busq} onChange={e => setBusq(e.target.value)} placeholder="Buscar por nombre o SKU…" aria-label="Buscar productos" enterKeyHint="search" />
+                    </div>
+                    <div className="prod-chips" role="group" aria-label="Filtrar productos">
+                        {([
+                            { id: 'todos', label: 'Todos', n: stats?.total },
+                            { id: 'PUBLISHED', label: 'Publicados', n: stats?.publicados },
+                            { id: 'DRAFT', label: 'Borradores', n: undefined },
+                            { id: 'OUT_OF_STOCK', label: 'Sin stock', n: stats?.sinStock },
+                        ] as const).map(c => (
+                            <button key={c.id} type="button" className="prod-chip" aria-pressed={fest === c.id} onClick={() => { setFest(c.id); setPagina(1) }}>
+                                {c.label}
+                                {c.n !== undefined && (
+                                    <span className="prod-chip-num" style={c.id === 'OUT_OF_STOCK' && c.n > 0 && fest !== c.id ? { color: 'var(--color-error)' } : undefined}>{c.n}</span>
+                                )}
+                            </button>
+                        ))}
+                        {catsOrdenadas.length > 0 && (
+                            <select className="prod-chip" value={fcat} data-activo={fcat !== 'todos'} onChange={e => { setFcat(e.target.value); setPagina(1) }} aria-label="Filtrar por categoría">
+                                <option value="todos">Todas las categorías</option>
+                                {catsOrdenadas.map(c => (
+                                    <option key={c.id} value={c.id}>{c.nivel === 1 ? `· ${c.name}` : c.name}</option>
+                                ))}
+                            </select>
+                        )}
+                    </div>
+                </div>
+            )}
+
             {/* Filtros */}
-            <Card padding="sm" style={{ padding: 10, marginBottom: 16 }}>
+            {!esMovil && <Card padding="sm" style={{ padding: 10, marginBottom: 16 }}>
                 <div className="prod-filter-row">
                     <div style={{ position: 'relative', flex: 1, minWidth: 180 }}>
                         <Search size={15} style={{ position: 'absolute', left: 11, top: '50%', transform: 'translateY(-50%)', color: 'var(--color-muted)' }} />
@@ -1282,7 +1506,7 @@ function ListaView({ irNuevo, irEditar, onToast }: {
                         </button>
                     </div>
                 </div>
-            </Card>
+            </Card>}
 
             {error && (
                 <div style={{ padding: '10px 14px', borderRadius: 10, background: 'var(--color-error-bg)', border: '1px solid var(--color-error)', color: 'var(--color-error)', fontSize: 13, marginBottom: 16 }}>
@@ -1290,8 +1514,51 @@ function ListaView({ irNuevo, irEditar, onToast }: {
                 </div>
             )}
 
+            {/* ── Celular: filas ── */}
+            {esMovil && (
+                cargando && filas.length === 0 ? (
+                    <div className="prod-filas">
+                        {Array.from({ length: 6 }).map((_, i) => <ProductoFilaMovilSkeleton key={i} />)}
+                    </div>
+                ) : filas.length === 0 && uploads.length === 0 ? (
+                    sinFiltros
+                        ? <div style={{ background: 'var(--color-bg)', border: '1px solid var(--color-border)', borderRadius: 16 }}>{vacioInicial}</div>
+                        : <div style={{ padding: 32, textAlign: 'center', color: 'var(--color-muted)', fontSize: 14, background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 16 }}>Sin productos para estos filtros</div>
+                ) : (
+                    <div className="prod-filas">
+                        {uploads.map(u => (
+                            <ProductoFilaMovil key={u.tempId} p={filaPendiente(u)} upload={u} onEditar={() => {}} onAcciones={() => {}} />
+                        ))}
+                        {filas.map(p => (
+                            <ProductoFilaMovil
+                                key={p.id}
+                                p={p}
+                                editando={editsPorId.get(p.id)}
+                                onEditar={() => irEditar(p.id)}
+                                onAcciones={() => setAccionesDe(p)}
+                            />
+                        ))}
+                    </div>
+                )
+            )}
+            {esMovil && accionesDe && (
+                <AccionesProductoMovil
+                    p={accionesDe}
+                    publicando={publicandoId === accionesDe.id}
+                    onCerrar={cerrarAcciones}
+                    onEditar={() => irEditar(accionesDe.id)}
+                    onStock={() => setStockDe(accionesDe)}
+                    onPublicar={() => void publicarRapido(accionesDe)}
+                    onDestacar={() => void toggleFeatured(accionesDe)}
+                    onResenas={() => setResenasDe(accionesDe.id)}
+                    onContenido={() => setContenidoDe(accionesDe.id)}
+                    onDuplicar={() => void duplicar(accionesDe)}
+                    onBorrar={() => setABorrar(accionesDe)}
+                />
+            )}
+
             {/* ── Vista en grilla (default) ── */}
-            {vista === 'grilla' && (
+            {!esMovil && vista === 'grilla' && (
                 cargando && filas.length === 0 ? (
                     <div className="prod-grid-wrap">
                         {Array.from({ length: 8 }).map((_, i) => <ProductoGridCardSkeleton key={i} />)}
@@ -1341,7 +1608,7 @@ function ListaView({ irNuevo, irEditar, onToast }: {
             )}
 
             {/* ── DESKTOP: tabla ── */}
-            {vista === 'tabla' && <>
+            {!esMovil && vista === 'tabla' && <>
             <div className="prod-table-wrap" style={{ background: 'var(--color-bg)', border: '1px solid var(--color-border)', borderRadius: 12, overflow: 'hidden' }}>
                 <div style={{ display: 'grid', gridTemplateColumns: COLS, alignItems: 'center', gap: 10, padding: '0 16px', height: 44, background: 'var(--color-surface)', borderBottom: '1px solid var(--color-border)', fontSize: 11, fontWeight: 600, color: 'var(--color-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                     <span /><span>Producto</span><span>Categoría</span><span style={{ textAlign: 'right' }}>Precio</span><span style={{ textAlign: 'right' }}>Stock</span><span>Variantes</span><span>Estado</span><span style={{ textAlign: 'right' }}>Acc.</span>
@@ -1522,7 +1789,7 @@ function ListaView({ irNuevo, irEditar, onToast }: {
 
             {/* Paginado */}
             {totalPaginas > 1 && (
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12, marginTop: 20 }}>
+                <div className="prod-paginado" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12, marginTop: 20 }}>
                     <Button variant="outline" size="sm" onClick={() => setPagina(p => Math.max(1, p - 1))} disabled={pagina === 1}>Anterior</Button>
                     <span style={{ fontSize: 12, color: 'var(--color-muted)', fontFamily: '"Geist Mono", monospace' }}>Página {pagina} de {totalPaginas}</span>
                     <Button variant="outline" size="sm" onClick={() => setPagina(p => Math.min(totalPaginas, p + 1))} disabled={pagina === totalPaginas}>Siguiente</Button>

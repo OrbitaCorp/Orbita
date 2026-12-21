@@ -36,11 +36,11 @@ export default function PlanActivadoPage() {
 
     const q = router.query
     const mpPreapprovalId =
-      (q.preapproval_id as string) ?? (q.preapprovalId as string) ?? (q.id as string) ?? ''
+      (q.external_reference as string) ?? (q.preapproval_id as string) ?? (q.preapprovalId as string) ?? (q.id as string) ?? ''
 
     if (!mpPreapprovalId) {
       setEstado('error')
-      setMensaje('No recibimos la confirmación de MercadoPago. Si ya autorizaste, escribinos y lo activamos a mano.')
+      setMensaje('No recibimos la confirmación de Mercado Pago. Si ya pagaste, escribinos y lo activamos a mano.')
       return
     }
     if (confirmado.current === mpPreapprovalId) return
@@ -54,13 +54,13 @@ export default function PlanActivadoPage() {
           setBusinessId(data.businessId ?? '')
           setEstado('ok')
         } else {
-          // MP puede tardar en pasar de "pending" a "authorized".
+          // MP puede tardar en confirmar el pago o la autorización.
           setEstado('pendiente')
-          setMensaje(`MercadoPago todavía no confirmó la autorización (estado: ${data.status}).`)
+          setMensaje(`Mercado Pago todavía no confirmó tu pago (estado: ${data.status}).`)
         }
       } catch {
         setEstado('error')
-        setMensaje('No pudimos verificar la autorización.')
+        setMensaje('No pudimos verificar el pago.')
       }
     })()
   }, [router.isReady, router.query])
@@ -111,7 +111,7 @@ export default function PlanActivadoPage() {
               Verificando tu plan
             </h1>
             <p style={{ fontSize: 14, color: 'var(--color-muted)', margin: 0 }}>
-              Estamos confirmando la activación con MercadoPago. No cierres esta ventana.
+              Estamos confirmando tu pago con Mercado Pago. No cierres esta ventana.
             </p>
           </>
         )}
@@ -131,7 +131,7 @@ export default function PlanActivadoPage() {
               ¡Tu plan está activo!
             </h1>
             <p style={{ fontSize: 14, color: 'var(--color-muted)', margin: '0 0 28px', lineHeight: 1.5 }}>
-              El débito automático quedó configurado. Podés verlo desde Configuración → Suscripción.
+              Tu pago fue confirmado. Podés verlo desde Configuración → Suscripción.
             </p>
             <button
               onClick={irAlPanel}
@@ -160,7 +160,7 @@ export default function PlanActivadoPage() {
               <AlertTriangle size={30} color="#D97706" strokeWidth={2} />
             </div>
             <h1 style={{ fontSize: 20, fontWeight: 700, color: 'var(--color-text)', margin: '0 0 8px' }}>
-              {estado === 'pendiente' ? 'Activación pendiente' : 'No pudimos confirmar la activación'}
+              {estado === 'pendiente' ? 'Pago pendiente' : 'No pudimos confirmar tu pago'}
             </h1>
             <p style={{ fontSize: 14, color: 'var(--color-muted)', margin: '0 0 28px', lineHeight: 1.5 }}>
               {mensaje}

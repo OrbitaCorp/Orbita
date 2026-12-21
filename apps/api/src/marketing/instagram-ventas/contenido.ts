@@ -285,7 +285,7 @@ export function esSi(texto: string): boolean {
 export const PREGUNTAS_DE_LA_WEB: { q: string; a: string }[] = [
   { q: '¿Necesito saber de tecnología?', a: 'No. Elegís tu rubro, cargás tus productos o servicios y tu tienda queda publicada. No hay nada que instalar ni servidores que configurar.' },
   { q: '¿Tengo que pagar para empezar?', a: 'No. Tenés 25 días gratis, sin tarjeta, tanto si creás tu espacio en la web como por WhatsApp. Antes de que terminen te avisamos por mail; si querés seguir, elegís el plan y lo pagás desde tu panel. Si no, la tienda queda en pausa, sin que se borre nada.' },
-  { q: '¿Puedo crear mi tienda por WhatsApp?', a: 'Sí. Le escribís a Orbi, te hace unas pocas preguntas y te deja la tienda online. Tenés 25 días gratis, sin tarjeta, y antes de que terminen te avisamos por mail cómo seguir. Después podés cargar productos, cambiar precios y consultar tus ventas desde el mismo chat, o entrar al panel cuando quieras.' },
+  { q: '¿Puedo crear mi tienda por WhatsApp?', a: 'Sí. Le escribís a Orbi, te hace unas pocas preguntas y te deja la tienda online. Tenés 25 días gratis, sin tarjeta, y antes de que terminen te avisamos por mail cómo seguir. Esos días son con el plan Avanzado, que incluye manejar la tienda desde el mismo chat: cargar productos, cambiar precios y consultar tus ventas. Al panel entrás cuando quieras, con cualquier plan.' },
   { q: '¿Órbita se queda con una parte de mis ventas?', a: 'No. La comisión por venta es 0%: cobrás vos, en tu cuenta de Mercado Pago. Lo único que pagás es la suscripción del panel.' },
   { q: '¿Puedo usar mi propio dominio?', a: 'Sí. Podés conectar un dominio que ya tengas, sin importar dónde lo hayas comprado, o comprar uno nuevo desde el panel y queda vinculado solo.' },
   { q: '¿Y si doy turnos o tengo un gimnasio?', a: 'Hoy Órbita resuelve tiendas con productos y stock. Turnos y agenda (gimnasios incluido) es lo próximo que llega: cuando esté, tu cuenta lo va a tener sin que migres nada.' },
@@ -305,7 +305,7 @@ export const PRESTACIONES_DE_LA_WEB: string[] = [
   'Descuentos y cupones con sus límites y vencimientos, aplicados solos en el carrito.',
   'Sin comisiones por venta: cobrás vos, en tu propia cuenta.',
   'Soporte prioritario por WhatsApp.',
-  'Solo con el paquete Avanzado: plantillas de portada, modales de anuncios, juegos con premio, prueba social, 2x1 y 3x2, oferta relámpago y fotos sin fondo automáticas.',
+  'Solo con el paquete Avanzado: plantillas de portada, modales de anuncios, juegos con premio, prueba social, 2x1 y 3x2, oferta relámpago, fotos sin fondo automáticas, y Orbi en WhatsApp (para manejar la tienda por chat y para que atienda a los clientes).',
 ];
 
 // ── Turnos ──────────────────────────────────────────────────────────────────
@@ -344,12 +344,19 @@ export function turnosParaPrompt(t: PreciosTurnos, altaPorChat: boolean): string
 
 /**
  * `altaPorChat`: en el WhatsApp de la empresa, con "Crear tiendas por WhatsApp" prendido, la tienda se crea en la misma
- * charla (prueba gratis de `dias` días): el bot no manda a la página del alta.
+ * charla (prueba gratis de `dias` días): el bot no manda a la página del alta. `marcaTurismo`: que conteste [TURISMO] si
+ * la persona trabaja en eso, para que arranque el alta de su página (ver esMarcaDeTurismo).
  *
- * `turnos`: los precios de Turnos, solo si Turnos está abierto en el superadmin. Con eso la IA sabe explicar Turnos y
- * deja de decir que "es lo próximo que llega".
+ * `turnos`: los precios de Turnos, solo si Turnos está abierto en el superadmin. Con eso la IA sabe explicar Turnos,
+ * deja de decir que "es lo próximo que llega" y no marca a quien da turnos como [OTRO_RUBRO:turnos].
  */
-export function promptDeVentas(e: Enlaces, p: Precios, canal: 'Instagram' | 'WhatsApp' = 'Instagram', altaPorChat?: { dias: number }, turnos?: PreciosTurnos | null): string {
+export function promptDeVentas(
+  e: Enlaces,
+  p: Precios,
+  canal: 'Instagram' | 'WhatsApp' = 'Instagram',
+  altaPorChat?: { dias: number; marcaTurismo?: boolean },
+  turnos?: PreciosTurnos | null,
+): string {
   const c = p.campania;
   const precios = c
     ? `Base: ${pesos(c.base)} por mes y Base + Avanzado: ${pesos(c.avanzado)} por mes, como precio promocional por ${c.meses} meses; después ${pesos(p.base)} y ${pesos(p.avanzado)}.`
@@ -363,6 +370,20 @@ export function promptDeVentas(e: Enlaces, p: Precios, canal: 'Instagram' | 'Wha
     '- Respondé SOLO con la información de abajo. No inventes funciones, integraciones, plazos, descuentos ni precios.',
     '- Si la respuesta no está abajo, o te piden algo que solo puede resolver una persona (un caso puntual, un reclamo, una factura), respondé exactamente [DERIVAR] y nada más.',
     '- Si no te escribe alguien interesado en tener su tienda, sino para otra cosa (una invitación, una propuesta de colaboración, una comunidad o un evento, prensa, trabajo, alguien que ofrece un servicio, un mensaje personal para el equipo), respondé exactamente [PROPUESTA] y nada más.',
+    ...(altaPorChat
+      ? [
+        // Por esta charla solo se crean tiendas de productos (y, por otro camino, páginas de turismo): quien quiere otro tipo
+        // de negocio recibe un aviso y su pedido pasa al equipo (ver otroRubroDeMarca en whatsapp-ventas/alta/rubros.ts).
+        // Con Turnos abierto, quien da turnos sí se crea por acá ("crear mi agenda"): no es otro rubro.
+        turnos
+          ? '- Si la persona no quiere vender productos ni dar turnos sino armar otro tipo de negocio (un gimnasio con cuotas y socios; alquileres, estadías, cabañas o canchas), respondé exactamente [OTRO_RUBRO:gimnasio] o [OTRO_RUBRO:alquileres], según corresponda, y nada más. Si trabaja en turismo, traslados o excursiones, o atiende con turno, no uses esta marca.'
+          : '- Si la persona no quiere vender productos sino armar otro tipo de negocio (turnos o citas como peluquería, barbería, estética o consultorio; un gimnasio o clases; alquileres, estadías, cabañas o canchas), respondé exactamente [OTRO_RUBRO:turnos], [OTRO_RUBRO:gimnasio] o [OTRO_RUBRO:alquileres], según corresponda, y nada más. Si trabaja en turismo, traslados o excursiones, no uses esta marca.',
+        '- Órbita también arma páginas para turismo: agencias, traslados, transfers, remises, excursiones, paseos y guías, con sus destinos, fotos, tarifa o "a consultar" y consultas por WhatsApp. NUNCA le digas a alguien de ese rubro que Órbita es solo para productos con stock, que su caso no es el típico, ni le preguntes si vende productos.',
+        ...(altaPorChat.marcaTurismo
+          ? ['- Si la persona trabaja en turismo o lleva pasajeros (aunque lo diga con otras palabras, como "hago viajes a las cataratas" o "tengo una combi", o lo haya contado antes en la charla), respondé exactamente [TURISMO] y nada más. Si vende productos para viajeros (valijas, souvenirs), es una tienda: no uses esta marca.']
+          : []),
+      ]
+      : []),
     '- Si en su mensaje saluda o se presenta, devolvele el saludo en una frase corta antes de contestar.',
     '- Español rioplatense, cálido y natural, como una persona del equipo que contesta por chat. Sin listas, sin asteriscos ni negritas, sin emojis.',
     '- Escribí corto: de 1 a 3 mensajes separados por una línea en blanco (cada parte le llega como un mensaje aparte), de una o dos oraciones cada uno.',

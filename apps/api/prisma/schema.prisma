@@ -128,6 +128,7 @@ model Business {
   conversations        Conversation[]
   messageTemplates     MessageTemplate[]
   reviews              Review[]
+  testimonials         Testimonial[]
   auditLogs            AuditLog[]
   emailLogs            EmailLog[]
   subscription         Subscription?
@@ -337,6 +338,10 @@ model BusinessConfig {
   instagram String?
   tiktok    String?
   facebook  String?
+
+  // Teléfono del comprador en el checkout del storefront ('REQUIRED' |
+  // 'OPTIONAL' | 'HIDDEN'). Aplica por igual a invitados y clientes con cuenta.
+  checkoutPhoneMode String @default("REQUIRED") @map("checkout_phone_mode") @db.VarChar(16)
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -2116,6 +2121,14 @@ model MarketingWhatsappBot {
   altaActiva   Boolean  @default(false) @map("alta_activa")
   // Los dueños manejan su tienda escribiéndole a este número (whatsapp/whatsapp-dueno-*): apagado hasta prenderlo.
   duenosActivo Boolean  @default(false) @map("duenos_activo")
+  // [{ nombre, numero }] como socios: gente de turismo o traslados que todavía no creó su página. Cuando escriben, el
+  // alta arranca en ese rubro desde el primer mensaje (el rubro Turismo es un MVP que no se ofrece en público).
+  numerosTurismo Json   @default("[]") @map("numeros_turismo")
+  // Captación de tiendas (marketing/captacion): envíos diarios a quienes dieron permiso. Apagada hasta prenderla.
+  captacionActiva Boolean   @default(false) @map("captacion_activa")
+  captacionPorDia Int       @default(10) @map("captacion_por_dia")
+  captacionPausa  String?   @map("captacion_pausa") // por qué se frenó sola; null = andando
+  captacionDesde  DateTime? @map("captacion_desde") // desde cuándo se cuentan las bajas para el freno
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
 
@@ -4849,9 +4862,24 @@ model MarketingLead {
   estado        String    @default("NUEVO")
   asignadoA     String?   @map("asignado_a")
   notas         String?
+  // Captación por WhatsApp: quién confirmó que dio permiso, cuándo y cómo. Sin permiso no se le escribe.
+  permisoAt     DateTime? @map("permiso_at")
+  permisoPor    String?   @map("permiso_por")
+  permisoComo   String?   @map("permiso_como")
+  waId          String?   @map("wa_id") // el número al que se le escribió
+  envioAt       DateTime? @map("envio_at") // primer mensaje
+  recordatorioAt DateTime? @map("recordatorio_at")
+  // Captación por Instagram: lo manda una persona desde la app (Instagram no deja un primer mensaje por API); acá queda cuándo.
+  instagramEnvioAt DateTime? @map("instagram_envio_at")
+  instagramRecordatorioAt DateTime? @map("instagram_recordatorio_at")
+  respondioAt   DateTime? @map("respondio_at")
+  bajaAt        DateTime? @map("baja_at")
+  envioError    String?   @map("envio_error") // no se le pudo entregar
   createdAt     DateTime  @default(now()) @map("created_at")
   updatedAt     DateTime  @updatedAt @map("updated_at")
 
+  @@index([waId])
+  @@index([envioAt])
   @@index([rubro, localidad])
   @@index([rubro, clasificacion])
   @@index([estado, contactado])
@@ -4874,4 +4902,32 @@ model MarketingLeadBusqueda {
 
   @@index([rubro, localidad])
   @@map("marketing_lead_busquedas")
+}
+
+// Testimonios públicos del negocio (Turismo / Traslados y cualquier rubro en
+// modo Vidriera sin órdenes de compra): un pasajero o cliente deja su
+// experiencia sin login desde la web o el link `/opinar`, entra en PENDING y
+// el dueño decide con un clic si publicarlo (APPROVED) u ocultarlo (HIDDEN).
+model Testimonial {
+  id           String            @id @default(uuid())
+  businessId   String            @map("business_id")
+  authorName   String            @map("author_name")
+  authorOrigin String?           @map("author_origin")
+  serviceName  String?           @map("service_name")
+  rating       Int               @default(5)
+  text         String
+  status       TestimonialStatus @default(PENDING)
+  createdAt    DateTime          @default(now()) @map("created_at")
+  updatedAt    DateTime          @updatedAt @map("updated_at")
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, status, createdAt])
+  @@map("testimonials")
+}
+
+enum TestimonialStatus {
+  PENDING
+  APPROVED
+  HIDDEN
 }

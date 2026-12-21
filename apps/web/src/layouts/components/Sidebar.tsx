@@ -18,8 +18,9 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/router'
-import { LayoutDashboard, ShoppingBag, Users, Package, MessageSquare, Megaphone, Tag, Settings, BookOpen, Sparkles, Maximize2, Minimize2, MousePointer, ChevronDown } from 'lucide-react'
+import { LayoutDashboard, ShoppingBag, Users, Package, MessageSquare, Megaphone, Tag, Settings, BookOpen, Sparkles, Maximize2, Minimize2, MousePointer, ChevronDown, Compass, Star, Palette } from 'lucide-react'
 import type { ComponentType } from 'react'
+import { esRubroTurismo } from '@/modules/turismo/tipos'
 
 import { getUnreadConversationsCount, getInstagramNoLeidos, ApiError } from '@/lib/api'
 import { useAuth } from '@/hooks/useAuth'
@@ -38,7 +39,7 @@ type IconType = ComponentType<{ size?: number; strokeWidth?: number; style?: Rea
 // `separador`: abre un grupo nuevo (una línea fina antes del ítem). `peligro`:
 // se pinta en rojo cuando está activo (Zona peligrosa).
 interface Sub { label: string; seccion: string; vista?: string; permisos?: string[]; separador?: boolean; peligro?: boolean }
-interface Modulo { id: string; label: string; Icon: IconType; seccion: string; badge?: number; alert?: boolean; subs?: Sub[] }
+interface Modulo { id: string; label: string; Icon: IconType; seccion: string; vista?: string; badge?: number; alert?: boolean; subs?: Sub[] }
 
 const MODULOS: Modulo[] = [
     { id: 'dashboard', label: 'Inicio', Icon: LayoutDashboard, seccion: 'dashboard' },
@@ -124,6 +125,31 @@ const MODULOS: Modulo[] = [
     },
 ]
 
+// Menú exclusivo para el rubro Turismo (Traslados / Excursiones / Agencia):
+// oculta por completo Pedidos, Descuentos, Cupones, Difusión, Mensajes,
+// Avanzado de tienda, Envíos y Pagos de e-commerce.
+const MODULOS_TURISMO: Modulo[] = [
+    { id: 'dashboard', label: 'Inicio', Icon: LayoutDashboard, seccion: 'dashboard' },
+    {
+        id: 'productos', label: 'Destinos', Icon: Compass, seccion: 'catalogo',
+        subs: [
+            { label: 'Lista de destinos', seccion: 'catalogo' },
+            { label: 'Zonas / Categorías', seccion: 'categorias' },
+        ],
+    },
+    { id: 'testimonios', label: 'Testimonios', Icon: Star, seccion: 'testimonios' },
+    { id: 'mi-pagina', label: 'Mi Página', Icon: Palette, seccion: 'configuracion', vista: 'apariencia' },
+    {
+        id: 'config', label: 'Configuración', Icon: Settings, seccion: 'configuracion',
+        subs: [
+            { label: 'Mi negocio y WhatsApp', seccion: 'configuracion', permisos: ['config.edit'] },
+            { label: 'Dominio', seccion: 'configuracion', vista: 'dominios', permisos: ['config.domains.manage'] },
+            { label: 'Suscripción', seccion: 'configuracion', vista: 'suscripcion', permisos: ['config.edit'] },
+            { label: 'Soporte', seccion: 'configuracion', vista: 'soporte' },
+        ],
+    },
+]
+
 const ROLES_MODULO: Record<string, string[]> = {}
 
 // PERMISOS_MODULO vive en permisosDelMenu.ts: también lo lee el manual de Orbi.
@@ -154,15 +180,19 @@ export default function Sidebar({ isOpen, onClose }: Props) {
     const seccion    = ((Array.isArray(partesSlug) ? partesSlug[partesSlug.length - 1] : undefined) ?? (router.query.seccion as string)) ?? 'dashboard'
     const vista      = (router.query.vista       as string) ?? ''
 
-    const moduloActivo = moduloDeSeccion(seccion, vista)
+    const esTurismo = user?.type === 'member' && esRubroTurismo(user.business.industry)
+    const moduloActivo = esTurismo && seccion === 'configuracion' && vista === 'apariencia'
+        ? 'mi-pagina'
+        : moduloDeSeccion(seccion, vista)
 
-    // Módulos visibles según los permisos del rol.
+    // Módulos visibles según los permisos del rol (y el perfil del rubro).
     const permisos = user?.type === 'member' && user.role !== 'owner' ? user.permissions : null
     const rol = user?.type === 'member' ? user.role : null
     // Vidriera digital: sin las pantallas que solo sirven con checkout (vidriera.ts).
     const vidriera = user?.type === 'member' && esVidriera(user.business?.mode)
-    const modulosVisibles = MODULOS.filter(m => {
-        if (vidriera && soloConCheckout(m.seccion)) return false
+    const listaBase = esTurismo ? MODULOS_TURISMO : MODULOS
+    const modulosVisibles = listaBase.filter(m => {
+        if (!esTurismo && vidriera && soloConCheckout(m.seccion)) return false
         const roles = ROLES_MODULO[m.id]
         if (roles && rol && !roles.includes(rol)) return false
         if (!permisos) return true
@@ -210,7 +240,7 @@ export default function Sidebar({ isOpen, onClose }: Props) {
     // Badge de "Mensajes": conteo real de conversaciones sin leer.
     const [mensajesNoLeidos, setMensajesNoLeidos] = useState(0)
     useEffect(() => {
-        if (user?.type !== 'member') return
+        if (user?.type !== 'member' || esTurismo) return
         let cancelado = false
         const cargar = () => getUnreadConversationsCount()
             .then(r => { if (!cancelado) setMensajesNoLeidos(r.count) })
@@ -231,7 +261,7 @@ export default function Sidebar({ isOpen, onClose }: Props) {
     // Badge de "Difusión": mensajes de Instagram sin leer (su bandeja vive ahí, no en Mensajes).
     const [instagramNoLeidos, setInstagramNoLeidos] = useState(0)
     useEffect(() => {
-        if (user?.type !== 'member') return
+        if (user?.type !== 'member' || esTurismo) return
         let cancelado = false
         const cargar = () => getInstagramNoLeidos()
             .then(r => { if (!cancelado) setInstagramNoLeidos(r.count) })
@@ -398,7 +428,7 @@ export default function Sidebar({ isOpen, onClose }: Props) {
                                 // una sub-sección se cambia de pantalla. Los que no
                                 // tienen (Inicio, Avanzado, Manual) navegan directo.
                                 onClick={e => {
-                                    if (!conSubs) { ir(m.seccion); setAbierto(m.id) }
+                                    if (!conSubs) { ir(m.seccion, m.vista); setAbierto(m.id) }
                                     else if (conFlotante) abrirFlotante(m.id, e.currentTarget)
                                     else setAbierto(open ? null : m.id)
                                 }}

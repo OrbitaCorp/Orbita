@@ -1,8 +1,8 @@
 import { Fragment } from 'react'
 import { Card } from '@/design-system/components/Card'
 import { Button } from '@/design-system/components/Button'
-import { CfgField, Toggle } from '../ConfigControls'
-import { DirtyHint, ErrorInline, SectionTitle } from './comunes'
+import { CfgField } from '../ConfigControls'
+import { DirtyHint, ErrorInline, SectionTitle, ToggleCfg } from './comunes'
 import { PAGOS_META, PICKUP_PAGO_META } from './constantes'
 import type { ConfigGeneralState } from './useConfigGeneral'
 
@@ -150,7 +150,7 @@ export function SeccionPagos({ cfg }: { cfg: ConfigGeneralState }) {
         {/* RBT-691 — vive en BusinessConfig (mismo ciclo guardarPagos()
             de acá abajo), no en Business — por eso está en esta pestaña
             aunque conceptualmente sea "del negocio". */}
-        <Card style={{ display: 'flex', flexDirection: 'column' }}>
+        <Card className="cfg-tarjeta" style={{ display: 'flex', flexDirection: 'column' }}>
             {/* Pedido explícito: "Impuestos" -> "IVA" — es lo único
                 que este bloque desglosa de verdad (ivaRate), no
                 impuestos en general. */}
@@ -165,7 +165,7 @@ export function SeccionPagos({ cfg }: { cfg: ConfigGeneralState }) {
                         <button
                             key={v}
                             type="button"
-                            className="ds-hover"
+                            className="ds-hover cfg-chip"
                             onClick={() => setPagos(p => ({ ...p, ivaRate: v, ivaDisabled: false }))}
                             style={{
                                 height: 40, padding: '0 18px', borderRadius: 8,
@@ -187,7 +187,7 @@ export function SeccionPagos({ cfg }: { cfg: ConfigGeneralState }) {
                     reactiva. */}
                 <button
                     type="button"
-                    className="ds-hover"
+                    className="ds-hover cfg-chip"
                     onClick={() => setPagos(p => ({ ...p, ivaDisabled: true }))}
                     style={{
                         height: 40, padding: '0 18px', borderRadius: 8,
@@ -214,7 +214,7 @@ export function SeccionPagos({ cfg }: { cfg: ConfigGeneralState }) {
             </div>
         </Card>
 
-        <Card style={{ display: 'flex', flexDirection: 'column' }}>
+        <Card className="cfg-tarjeta" style={{ display: 'flex', flexDirection: 'column' }}>
             <SectionTitle>Métodos de pago</SectionTitle>
 
             {pagos.acceptsCoordinateLater && (
@@ -227,7 +227,7 @@ export function SeccionPagos({ cfg }: { cfg: ConfigGeneralState }) {
                 plana donde no quedaba claro que Efectivo solo aplica al
                 retirar en el local (el checkout ya lo filtra así, esto lo
                 hace explícito acá también). */}
-            <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--color-subtle)', marginBottom: 4 }}>
+            <div className="cfg-subtitulo" style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--color-subtle)', marginBottom: 4 }}>
                 Con envío a domicilio
             </div>
             {/* Cada medio lleva su tarjeta de ajustes pegada abajo de su fila
@@ -243,7 +243,7 @@ export function SeccionPagos({ cfg }: { cfg: ConfigGeneralState }) {
                                 <div style={{ fontSize: 14, fontWeight: 500, color: 'var(--color-body)' }}>{label}</div>
                                 <div style={{ fontSize: 12, color: 'var(--color-muted)', marginTop: 2 }}>{desc}</div>
                             </div>
-                            <Toggle on={pagos[key]} onChange={v => setPagos(p => ({ ...p, [key]: v }))} />
+                            <ToggleCfg on={pagos[key]} onChange={v => setPagos(p => ({ ...p, [key]: v }))} />
                         </div>
                         {abierta && key === 'acceptsMercadopago' && tarjetaMercadoPago}
                         {abierta && key === 'acceptsTransfer' && tarjetaWhatsapp}
@@ -252,7 +252,7 @@ export function SeccionPagos({ cfg }: { cfg: ConfigGeneralState }) {
                 )
             })}
 
-            <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--color-subtle)', marginTop: 22, marginBottom: 4 }}>
+            <div className="cfg-subtitulo" style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--color-subtle)', marginTop: 22, marginBottom: 4 }}>
                 Con retiro en local
             </div>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, padding: '12px 0', borderBottom: pagos.acceptsPickup ? '1px solid var(--color-border)' : 'none' }}>
@@ -260,7 +260,7 @@ export function SeccionPagos({ cfg }: { cfg: ConfigGeneralState }) {
                     <div style={{ fontSize: 14, fontWeight: 500, color: 'var(--color-body)' }}>Retiro en local</div>
                     <div style={{ fontSize: 12, color: 'var(--color-muted)', marginTop: 2 }}>El cliente retira y paga en el local</div>
                 </div>
-                <Toggle on={pagos.acceptsPickup} onChange={v => setPagos(p => ({ ...p, acceptsPickup: v }))} />
+                <ToggleCfg on={pagos.acceptsPickup} onChange={v => setPagos(p => ({ ...p, acceptsPickup: v }))} />
             </div>
             {pagos.acceptsPickup && (
                 <>
@@ -269,7 +269,7 @@ export function SeccionPagos({ cfg }: { cfg: ConfigGeneralState }) {
                             <div style={{ fontSize: 14, fontWeight: 500, color: 'var(--color-body)' }}>Efectivo</div>
                             <div style={{ fontSize: 12, color: 'var(--color-muted)', marginTop: 2 }}>Pago presencial al retirar — no aplica a envío a domicilio</div>
                         </div>
-                        <Toggle on={pagos.acceptsCash} onChange={v => setPagos(p => ({ ...p, acceptsCash: v }))} />
+                        <ToggleCfg on={pagos.acceptsCash} onChange={v => setPagos(p => ({ ...p, acceptsCash: v }))} />
                     </div>
                     {pagos.acceptsCash && (
                         <div style={{ padding: '12px 0', borderBottom: '1px solid var(--color-border)' }}>
@@ -285,7 +285,7 @@ export function SeccionPagos({ cfg }: { cfg: ConfigGeneralState }) {
                         </div>
                     )}
                     <div style={{ marginTop: 14 }}>
-                        <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--color-text)', marginBottom: 4 }}>
+                        <div className="cfg-subtitulo" style={{ fontSize: 12, fontWeight: 600, color: 'var(--color-text)', marginBottom: 4 }}>
                             Medios que aceptás al retirar
                         </div>
                         <div style={{ fontSize: 11.5, color: 'var(--color-muted)', marginBottom: 8 }}>
@@ -300,7 +300,7 @@ export function SeccionPagos({ cfg }: { cfg: ConfigGeneralState }) {
                                     <button
                                         key={m.key}
                                         type="button"
-                                        className="ds-hover"
+                                        className="ds-hover cfg-chip"
                                         onClick={() => setPagos(p => ({
                                             ...p,
                                             pickupPaymentMethods: activo
@@ -326,7 +326,67 @@ export function SeccionPagos({ cfg }: { cfg: ConfigGeneralState }) {
             )}
         </Card>
 
-        <Card style={{ display: 'flex', flexDirection: 'column' }}>
+        <Card className="cfg-tarjeta" style={{ display: 'flex', flexDirection: 'column' }}>
+            <SectionTitle>Teléfono del comprador en el checkout</SectionTitle>
+            <div style={{ fontSize: 12.5, color: 'var(--color-muted)', marginBottom: 12, lineHeight: 1.5 }}>
+                Elegí si querés pedir el número de teléfono (WhatsApp) antes de pagar. Aplica tanto para compras como invitado como para clientes con cuenta.
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                {([
+                    { key: 'REQUIRED', label: 'Obligatorio' },
+                    { key: 'OPTIONAL', label: 'Opcional' },
+                    { key: 'HIDDEN',   label: 'No pedir' },
+                ] as const).map(op => {
+                    const activo = pagos.checkoutPhoneMode === op.key
+                    return (
+                        <button
+                            key={op.key}
+                            type="button"
+                            className="ds-hover cfg-chip"
+                            onClick={() => setPagos(p => ({ ...p, checkoutPhoneMode: op.key }))}
+                            style={{
+                                height: 40, padding: '0 18px', borderRadius: 8,
+                                fontSize: 13.5, fontWeight: 600, cursor: 'pointer',
+                                background: activo ? 'var(--color-primary-bg)' : 'var(--color-bg)',
+                                color: activo ? 'var(--color-primary)' : 'var(--color-text)',
+                                border: `1.5px solid ${activo ? 'var(--color-primary)' : 'var(--color-border)'}`,
+                            }}
+                        >
+                            {op.label}
+                        </button>
+                    )
+                })}
+            </div>
+            {pagos.checkoutPhoneMode !== 'REQUIRED' && (
+                <div style={{
+                    marginTop: 14, padding: '12px 14px', borderRadius: 10,
+                    background: 'var(--color-warning-bg)', border: '1px solid rgba(245,158,11,0.28)',
+                    fontSize: 12.5, color: 'var(--color-body)', lineHeight: 1.55,
+                }}>
+                    <div style={{ fontWeight: 700, color: 'var(--color-text)', marginBottom: 4 }}>
+                        Inconvenientes a tener en cuenta si no exigís teléfono
+                    </div>
+                    <ul style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                        <li>
+                            <strong>En los pedidos:</strong> si un comprador no deja su número, no te va a aparecer el botón directo para escribirle por WhatsApp desde el detalle del pedido.
+                        </li>
+                        <li>
+                            <strong>WhatsApp de Órbita y difusión:</strong> los clientes que compren sin teléfono no quedan registrados con número para atención, seguimiento o futuras campañas por WhatsApp.
+                        </li>
+                        <li>
+                            <strong>Avisos por email:</strong> las confirmaciones, cambios de estado y el seguimiento siguen llegando normalmente por correo electrónico.
+                        </li>
+                    </ul>
+                    {(pagos.acceptsTransfer || pagos.acceptsCoordinateLater) && (
+                        <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid rgba(245,158,11,0.25)', fontWeight: 600, color: 'var(--color-text)' }}>
+                            Tenés activo &quot;Coordinar por WhatsApp&quot; o &quot;Permitir pagar más tarde&quot;: sin el teléfono del cliente vas a tener que coordinar el pago y la entrega por email.
+                        </div>
+                    )}
+                </div>
+            )}
+        </Card>
+
+        <Card className="cfg-tarjeta" style={{ display: 'flex', flexDirection: 'column' }}>
             <SectionTitle>Coordinar el pago después</SectionTitle>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, padding: '12px 0' }}>
                 <div>
@@ -338,9 +398,9 @@ export function SeccionPagos({ cfg }: { cfg: ConfigGeneralState }) {
                         (por WhatsApp, por ejemplo).
                     </div>
                 </div>
-                <Toggle on={pagos.acceptsCoordinateLater} onChange={v => setPagos(p => ({ ...p, acceptsCoordinateLater: v }))} />
+                <ToggleCfg on={pagos.acceptsCoordinateLater} onChange={v => setPagos(p => ({ ...p, acceptsCoordinateLater: v }))} />
             </div>
-            <div style={{ marginTop: 'auto', paddingTop: 14 }}>
+            <div className="cfg-guardar" style={{ marginTop: 'auto', paddingTop: 14 }}>
                 <DirtyHint show={cambiado('pagos', pagos)} />
                 <Button variant="primary" loading={guardando === 'pagos'} disabled={!cambiado('pagos', pagos)} onClick={guardarPagos}>Guardar cambios</Button>
                 <ErrorInline msg={errores.pagos} />
@@ -359,7 +419,7 @@ export function SeccionPagos({ cfg }: { cfg: ConfigGeneralState }) {
 export function BarraGuardadoPagos({ cfg }: { cfg: ConfigGeneralState }) {
     const { guardando, guardarPagos, errores } = cfg
     return (
-        <div style={{
+        <div className="cfg-barra-pagos" style={{
             position: 'fixed', left: '50%', bottom: 20, zIndex: 80,
             transform: 'translateX(-50%)',
             display: 'flex', alignItems: 'center', gap: 12,

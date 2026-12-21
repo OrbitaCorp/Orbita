@@ -99,8 +99,9 @@ export const NOMBRES_DE_TOOLS_DEL_PANEL = [
   'listCustomers', 'getCustomerDetail',
   'updateBusinessInfo', 'updatePaymentMethods', 'updateShipping',
   'getSalesReport', 'getProductReport', 'getCustomerReport',
-  'leerTemaDelManual', 'estadoPrimerosPasos', 'accesoDelEquipo', 'getResumenDelPeriodo',
+  'leerTemaDelManual', 'estadoPrimerosPasos', 'accesoDelEquipo', 'getResumenDelPeriodo', 'getVistasDeProductos',
   'updateProduct', 'adjustPrices', 'setDiscountStatus', 'deleteProduct', 'deleteProductPhoto', 'listCoupons', 'updatePromo', 'deletePromo',
+  'cambiarPlantillaTurismo', 'actualizarSobreNosotrosTurismo', 'gestionarChoferesTurismo', 'listarTestimonios', 'moderarTestimonio',
 ];
 
 /**

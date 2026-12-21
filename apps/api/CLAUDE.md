@@ -157,6 +157,27 @@ por ser operación estructural (afecta stock/caja/reportes de todo el negocio). 
 corregido en consecuencia.
 ```
 
+## Tests: cómo están configurados para no comerse la RAM (14/12/2026)
+
+Hasta el 14/12, los tests unitarios de la API usaban **19 GB de RAM y 88 s**: jest abría un proceso por
+núcleo (31 en una notebook de 32) y cada uno chequeaba los tipos de todo el proyecto por su cuenta.
+Ahora usan **3,4 GB y 31 s** con los mismos tests (317 suites, 4545 tests). Los de la web bajaron de
+2,7 GB a 1 GB (11 s). Commit `cc4816aa`. Cómo quedó, y qué no hay que deshacer:
+
+- **`pnpm test` = `tsc --noEmit` + `jest-unit` + `jest-src`.** El typecheck va primero y una sola vez,
+  completo (src y test). Si hay un error de tipos, `pnpm test` falla igual que antes (exit 2). CI y
+  `deploy.sh` corren además su propio typecheck.
+- **jest usa `test/tsconfig.jest.json`**, que es el tsconfig de la API con `isolatedModules`: ts-jest
+  pasa cada archivo a JS sin rearmar el programa de TypeScript en cada proceso. Por eso **correr jest a
+  mano (`pnpm test:unit`, `pnpm exec jest --config …`) NO chequea tipos**: para eso está `pnpm typecheck`.
+- **Tope de 4 procesos**, en `test/jest-unit.json`, `test/jest-src.json` y `apps/web/vitest.config.mts`
+  (`maxWorkers: 4`). Con más procesos no termina mucho antes y la RAM se multiplica. En CI (4 núcleos)
+  no cambia nada. En una máquina con poca RAM se puede bajar a mano con `--maxWorkers=2`, como piden
+  los planes de `docs/superpowers/plans/`.
+- **No sacar ni el tope ni el `tsc` previo, ni volver a quitar `isolatedModules`.** Si un test necesita
+  chequear tipos de verdad, eso lo cubre el `tsc --noEmit` de `pnpm test`.
+- **Los e2e (`test:e2e`) no cambiaron:** siguen con `--runInBand` contra la base de dev.
+
 ## Regla de trabajo
 
 Al terminar CUALQUIER tarea en apps/api/ (implementar un módulo, corregir un bug, tomar una

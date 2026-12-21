@@ -23,6 +23,13 @@ const PASOS: { status: string; label: string }[] = [
   { status: 'SHIPPED',    label: 'Enviado' },
   { status: 'DELIVERED',  label: 'Entregado' },
 ]
+// Retiro en el local: el cliente lo pasa a buscar, no hay preparación para
+// mandar ni envío (misma regla que TRANSICIONES_RETIRO en la API).
+const PASOS_RETIRO: { status: string; label: string }[] = [
+  { status: 'PENDING',    label: 'Pendiente' },
+  { status: 'CONFIRMED',  label: 'Confirmado' },
+  { status: 'DELIVERED',  label: 'Retirado' },
+]
 
 // En una constante y no inline en el return: esta pantalla tiene dos returns
 // (el skeleton de carga y el pedido real) y estas reglas vivían solo en el
@@ -252,9 +259,14 @@ export default function SeguimientoPedido() {
   // que no forma parte de la línea de tiempo de 5 pasos).
   const historialSinCancelar = pedido.statusHistory.filter(h => h.status !== 'CANCELLED')
   const ultimoAlcanzado = historialSinCancelar[historialSinCancelar.length - 1]?.status ?? 'PENDING'
-  const currentIdx = PASOS.findIndex(p => p.status === (cancelado ? ultimoAlcanzado : pedido.status))
+  const esRetiro = pedido.onlineOrderDetails?.shippingMethod === 'PICKUP'
+  const pasos = esRetiro ? PASOS_RETIRO : PASOS
+  // Un retiro viejo que quedó en preparación o enviado se ve como confirmado.
+  const enLinea = (st: string) => esRetiro && (st === 'PREPARING' || st === 'SHIPPED') ? 'CONFIRMED' : st
+  const currentIdx = pasos.findIndex(p => p.status === enLinea(cancelado ? ultimoAlcanzado : pedido.status))
 
-  const badge = ESTADO_UI[pedido.status] ?? { label: pedido.status, bg: 'var(--color-surface)', color: 'var(--color-muted)' }
+  const badgeBase = ESTADO_UI[enLinea(pedido.status)] ?? { label: pedido.status, bg: 'var(--color-surface)', color: 'var(--color-muted)' }
+  const badge = esRetiro && pedido.status === 'DELIVERED' ? { ...badgeBase, label: 'Retirado' } : badgeBase
   // El backend ya ordena por fecha desc — el primero es la más reciente.
   const ultimaCancelacion = pedido.cancellationRequests[0] ?? null
   const cancelacionPendiente = ultimaCancelacion?.status === 'PENDING'
@@ -388,12 +400,12 @@ export default function SeguimientoPedido() {
               <h3 style={{ fontSize: 16, fontWeight: 700, color: 'var(--color-text)', margin: '0 0 24px' }}>Estado del pedido</h3>
 
               <div style={{ position: 'relative' }}>
-                {PASOS.map((paso, i) => {
+                {pasos.map((paso, i) => {
                   const isDone   = i <= currentIdx
                   const isActive = i === currentIdx && !cancelado && pedido.status !== 'DELIVERED'
                   const fecha    = fechaDe[paso.status]
                   return (
-                    <div key={paso.status} style={{ display: 'flex', gap: 16, position: 'relative', paddingBottom: i < PASOS.length - 1 ? 28 : 0 }}>
+                    <div key={paso.status} style={{ display: 'flex', gap: 16, position: 'relative', paddingBottom: i < pasos.length - 1 ? 28 : 0 }}>
                       <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
                         <div style={{
                           width: 28, height: 28, borderRadius: '50%',
@@ -403,7 +415,7 @@ export default function SeguimientoPedido() {
                         }}>
                           {isDone ? <Check size={14} strokeWidth={2.5} /> : isActive ? <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#fff' }} /> : null}
                         </div>
-                        {i < PASOS.length - 1 && (
+                        {i < pasos.length - 1 && (
                           <div style={{
                             position: 'absolute', top: 28, bottom: -28, left: '50%',
                             width: 2, transform: 'translateX(-50%)',

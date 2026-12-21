@@ -125,7 +125,7 @@ export function ModalRol({ rol, mode, catalogo, grupos, saving, onClose, onSave 
                                 <div style={{ flex: 1 }} />
                                 {!view && <Toggle on={allg.every(p => perms.includes(p.id))} onChange={() => toggleGroup(g)} />}
                             </div>
-                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                            <div className="eq-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                                 {gp.map(p => {
                                     const on = perms.includes(p.id)
                                     return (
@@ -175,7 +175,7 @@ export function ModalRol({ rol, mode, catalogo, grupos, saving, onClose, onSave 
             <div style={{ marginTop: 18, padding: 14, background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 10 }}>
                 <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--color-text)', marginBottom: 4 }}>Resumen del rol {nombre || ''}</div>
                 <div style={{ fontSize: 12, color: 'var(--color-muted)', marginBottom: 10 }}>Acceso a {perms.length} de {catalogo.length} funcionalidades</div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px 16px' }}>
+                <div className="eq-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px 16px' }}>
                     {grupos.map(g => {
                         const allg = catalogo.filter(p => p.grupo === g)
                         const act = allg.filter(p => perms.includes(p.id)).length

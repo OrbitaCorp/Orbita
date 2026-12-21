@@ -27,7 +27,7 @@ export function ChatHeader({ cv, pedidos, onPerfil, onPedido, onArchivar }: Prop
   const extras   = pedidos.length - 3
 
   return (
-    <div style={{
+    <div className="ch-raiz" style={{
       padding: '12px 16px',
       borderBottom: '1px solid var(--color-border)',
       display: 'flex', alignItems: 'flex-start', gap: 10,
@@ -37,20 +37,21 @@ export function ChatHeader({ cv, pedidos, onPerfil, onPedido, onArchivar }: Prop
 
       {/* Datos del cliente */}
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--color-text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+        <div className="ch-nombre" style={{ fontSize: 14, fontWeight: 600, color: 'var(--color-text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
           {cv.cliente}
         </div>
-        <div style={{ fontSize: 11, color: 'var(--color-muted)', fontFamily: MONO }}>
+        <div className="ch-email" style={{ fontSize: 11, color: 'var(--color-muted)', fontFamily: MONO, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
           {cv.email}
         </div>
 
         {/* Chips de pedidos — solo si tiene pedidos */}
         {pedidos.length > 0 && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 5, flexWrap: 'wrap' }}>
+          <div className="ch-pedidos" style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 5, flexWrap: 'wrap' }}>
             <Package size={11} color="var(--color-muted)" style={{ flexShrink: 0 }} />
             {visibles.map((p) => (
               <button
                 key={p.id}
+                className="ch-pedido"
                 title={`Pedido #${p.id} · ${p.estado}`}
                 onClick={() => onPedido(p.orderId)}
                 style={{
@@ -83,8 +84,8 @@ export function ChatHeader({ cv, pedidos, onPerfil, onPedido, onArchivar }: Prop
       </div>
 
       {/* Acciones */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0, paddingTop: 2 }}>
-        <button className="ds-hover" style={btnOutline} onClick={() => onPerfil(cv.customerId)}>
+      <div className="ch-acciones" style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0, paddingTop: 2 }}>
+        <button className="ds-hover ch-perfil" style={btnOutline} onClick={() => onPerfil(cv.customerId)}>
           Ver perfil
         </button>
         <MenuContextual items={[

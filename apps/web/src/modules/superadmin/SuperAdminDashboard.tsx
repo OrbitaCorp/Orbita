@@ -10,10 +10,11 @@ import {
   type LogRow,
   type MailTemplateRow,
   type TipoDeNegocios,
+  type ModuloNegocio,
 } from '@/lib/platform/api'
 import {
   LayoutDashboard, Store, Globe, Users, ShieldCheck, ScrollText, Mail, Ticket, Tag, Wand2, ClipboardCheck, LifeBuoy,
-  Search, Plus, DollarSign, Bot, Send, Blocks, Megaphone, MessageCircle, HeartHandshake,
+  Search, Plus, DollarSign, Bot, Send, Blocks, Megaphone, HeartHandshake,
 } from 'lucide-react'
 import { SuperAdminShell, type ItemNav } from './Shell'
 import { TabDescuentos } from './Descuentos'
@@ -26,7 +27,6 @@ import { TabCostos } from './Costos'
 import { TabOrbi } from './Orbi'
 import { TabCorreo } from './Correo'
 import { TabMarketing } from './Marketing'
-import { TabInstagram } from './InstagramAccesos'
 import { TabSeguimiento } from './Seguimiento'
 import { TabNegociosContacto } from './NegociosContacto'
 import {
@@ -63,7 +63,7 @@ export function SuperAdminDashboard() {
   // cualquier sección, no solo entrando a Soporte. Se vuelve a pedir cada
   // minuto (solo con la pestaña visible) y cada vez que Soporte avisa que
   // respondió o cerró algo, para que el número no quede viejo un minuto.
-  // Marketing no ve soporte ni el estado de Orbi ni los pedidos de Instagram: no se piden (el servidor se los negaría).
+  // Marketing no ve soporte ni el estado de Orbi: no se piden (el servidor se los negaría).
   const esAdmin = !!user && user.type === 'platform_admin' && user.admin.role !== 'MARKETING'
   const [tickSoporte, setTickSoporte] = useState(0)
   const refrescarSoporte = () => setTickSoporte((k) => k + 1)
@@ -84,18 +84,10 @@ export function SuperAdminDashboard() {
     [esAdmin, tickSoporte],
   )
   const orbiApagado = estadoOrbi?.estado.status === 'MAINTENANCE' ? 1 : 0
-  // Pedidos de acceso a Instagram que esperan que los habilitemos: también tienen que verse desde
-  // cualquier sección, porque nadie entra a mirar una pestaña que no sabe que tiene algo.
-  const { data: pedidosInstagram } = useFetch(
-    () => (esAdmin ? platformApi.instagramPedidos().catch(() => null) : Promise.resolve(null)),
-    [esAdmin, tickSoporte],
-  )
-  const instagramPendientes = pedidosInstagram?.filter((p) => p.status === 'PENDING').length ?? 0
   const items = navDelRol(rol).map((n) => (
     n.id === 'soporte' ? { ...n, badge: abiertas }
       : n.id === 'orbi' ? { ...n, badge: orbiApagado, badgeLabel: 'apagado' }
-        : n.id === 'instagram' ? { ...n, badge: instagramPendientes, badgeLabel: `${instagramPendientes} pendientes` }
-          : n
+        : n
   ))
 
   // Hasta que el router tiene la query, la sección sería "resumen" por
@@ -135,13 +127,12 @@ export function SuperAdminDashboard() {
       {tab === 'logs' && <TabLogs />}
       {tab === 'correo' && <TabCorreo puedeEnviar={user.admin.role !== 'OPERATOR'} puedeEditarCasillas={user.admin.role === 'SUPERADMIN'} adminEmail={user.admin.email} />}
       {tab === 'marketing' && <TabMarketing puedePublicar={user.admin.role !== 'OPERATOR'} puedeVerLeads={user.admin.role === 'SUPERADMIN'} puedeEditarSocios={user.admin.role === 'SUPERADMIN'} />}
-      {tab === 'instagram' && <TabInstagram puedeHabilitar={user.admin.role === 'SUPERADMIN'} onCambio={refrescarSoporte} />}
       {tab === 'testeo' && <TabTesteo />}
     </SuperAdminShell>
   )
 }
 
-export type Tab = 'resumen' | 'wizard' | 'negocios' | 'seguimiento' | 'soporte' | 'dominios' | 'duenos' | 'descuentos' | 'campanias' | 'modulos' | 'auditoria' | 'admins' | 'logs' | 'testeo' | 'costos' | 'orbi' | 'correo' | 'marketing' | 'instagram'
+export type Tab = 'resumen' | 'wizard' | 'negocios' | 'seguimiento' | 'soporte' | 'dominios' | 'duenos' | 'descuentos' | 'campanias' | 'modulos' | 'auditoria' | 'admins' | 'logs' | 'testeo' | 'costos' | 'orbi' | 'correo' | 'marketing'
 // Mismos 7 destinos de siempre, en el mismo orden, ahora agrupados en el
 // sidebar: primero la foto general, después lo que es de los clientes y al
 // final lo de puertas adentro de Órbita.
@@ -161,9 +152,6 @@ export const NAV: ItemNav<Tab>[] = [
   { id: 'dominios', label: 'Dominios', Icono: Globe, grupo: 'Clientes' },
   { id: 'duenos', label: 'Dueños', Icono: Users, grupo: 'Clientes' },
   { id: 'descuentos', label: 'Descuentos', Icono: Ticket, grupo: 'Clientes' },
-  // Pedidos de acceso anticipado a Instagram: los negocios que quieren conectar su cuenta
-  // mientras la app de Meta no tiene acceso avanzado.
-  { id: 'instagram', label: 'Instagram', Icono: MessageCircle, grupo: 'Clientes' },
   // Al lado de Descuentos: las dos son formas de cobrarle menos a un negocio.
   // Un código descuenta el primer cobro; una campaña congela el precio varios meses.
   { id: 'campanias', label: 'Precios y campañas', Icono: Tag, grupo: 'Clientes' },
@@ -325,7 +313,8 @@ function TabNegocios() {
   }, [search])
 
   const [tipo, setTipo] = useState<TipoDeNegocios>('reales')
-  const { data, error } = useFetch(() => platformApi.businesses({ search: debounced, tipo, limit: 50 }), [debounced, tipo])
+  const [modulo, setModulo] = useState<ModuloNegocio | null>(null)
+  const { data, error } = useFetch(() => platformApi.businesses({ search: debounced, tipo, modulo: modulo ?? undefined, limit: 50 }), [debounced, tipo, modulo])
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
@@ -356,6 +345,31 @@ function TabNegocios() {
         ))}
       </div>
 
+      {/* Los módulos que están por salir, separados de las tiendas. Un filtro secundario: texto, sin pastillas. */}
+      <div role="tablist" aria-label="Módulo" style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: -8 }}>
+        {([null, ...MODULOS_NEGOCIO] as const).map((m) => {
+          const n = m ? data?.modulos?.[m] : undefined
+          const activo = modulo === m
+          return (
+            <button
+              key={m ?? 'todos'}
+              role="tab"
+              aria-selected={activo}
+              onClick={() => setModulo(m)}
+              className="ds-hover"
+              style={{
+                padding: '5px 10px', borderRadius: 8, fontSize: 13, cursor: 'pointer', border: 'none',
+                background: activo ? 'var(--color-surface-alt)' : 'transparent',
+                color: activo ? 'var(--color-text)' : 'var(--color-muted)', fontWeight: activo ? 600 : 500,
+              }}
+            >
+              {m ? NOMBRE_MODULO[m] : 'Todos'}
+              {n !== undefined && <span style={{ marginLeft: 6, fontFamily: '"Geist Mono", monospace', color: 'var(--color-subtle)' }}>{n}</span>}
+            </button>
+          )
+        })}
+      </div>
+
       <div style={{ position: 'relative', width: '100%', maxWidth: 440 }}>
         <Search size={16} strokeWidth={1.75} style={{ position: 'absolute', left: 13, top: '50%', transform: 'translateY(-50%)', color: 'var(--color-muted)', pointerEvents: 'none' }} />
         <input
@@ -374,8 +388,8 @@ function TabNegocios() {
       ) : (
         <Card noPad>
           <Table
-            head={['Negocio', 'Dueño', 'Estado', 'Suscripción', 'Productos', 'Pedidos', 'Clientes']}
-            alignRight={[4, 5, 6]}
+            head={['Negocio', 'Módulo', 'Dueño', 'Estado', 'Suscripción', 'Productos', 'Pedidos', 'Clientes']}
+            alignRight={[5, 6, 7]}
             rows={data.data.map((b) => ({
               key: b.id,
               onClick: () => router.push(`/superadmin/negocios/${b.id}`),
@@ -386,6 +400,7 @@ function TabNegocios() {
                     {b.subdomain}.orbita.site{b.customDomain ? ` · ${b.customDomain}` : ''}
                   </div>
                 </div>,
+                <span key="m" style={{ color: b.modulo === 'TIENDA' ? 'var(--color-muted)' : 'var(--color-text)' }}>{NOMBRE_MODULO[b.modulo] ?? 'Tienda'}</span>,
                 b.owner ? (
                   <div key="o">
                     <div style={{ color: 'var(--color-text)', marginBottom: 2 }}>{b.owner.name}</div>
@@ -401,13 +416,16 @@ function TabNegocios() {
             }))}
           />
           <div style={{ padding: '12px 18px', fontSize: 12.5, color: 'var(--color-muted)', borderTop: '1px solid var(--color-border)' }}>
-            {data.total === 1 ? '1 negocio' : `${data.total} negocios`}{tipo === 'pruebas' ? ' de prueba' : ''}{data.total > data.data.length ? ` · se muestran los primeros ${data.data.length}` : ''}
+            {data.total === 1 ? '1 negocio' : `${data.total} negocios`}{tipo === 'pruebas' ? ' de prueba' : ''}{modulo ? ` de ${NOMBRE_MODULO[modulo]}` : ''}{data.total > data.data.length ? ` · se muestran los primeros ${data.data.length}` : ''}
           </div>
         </Card>
       )}
     </div>
   )
 }
+
+const MODULOS_NEGOCIO: ModuloNegocio[] = ['TIENDA', 'TURNOS', 'ALQUILERES', 'GIMNASIO', 'POS']
+const NOMBRE_MODULO: Record<ModuloNegocio, string> = { TIENDA: 'Tienda', TURNOS: 'Turnos', ALQUILERES: 'Alquileres', GIMNASIO: 'Gimnasio', POS: 'POS' }
 
 // El backend devuelve los repartos como {clave: cantidad}. Acá se traducen las
 // claves y se ordenan de mayor a menor, que es como se leen: primero lo que más

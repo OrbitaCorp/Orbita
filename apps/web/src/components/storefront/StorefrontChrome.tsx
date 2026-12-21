@@ -40,6 +40,7 @@ import { AnnouncementBar } from './AnnouncementBar'
 import { BarraDemo } from '@/modules/demo/BarraDemo'
 import { esSlugDemo } from '@/lib/demo/modo'
 import { CountdownBanner } from './CountdownBanner'
+import { BarraPedido, EspacioBarraPedido, esRutaDeCompra } from './BarraPedido'
 import { useRouter } from 'next/router'
 import { definicionPlantilla, variablesDeTema, headerCentrado, headerBold, anuncioReal } from '@/modules/ventas/cliente/inicio/plantillaReal'
 import type { TiendaConfig } from '@/lib/storefront/types'
@@ -140,6 +141,10 @@ export function StorefrontChrome({ tienda, config, anuncio = false, homeTemplate
   // así que el contenido de la página va a su derecha. En celular su bloque ya
   // dibuja una barra común arriba y se apila como el resto.
   const lateral = usaHeaderPropio && !!plantilla?.headerLateral && !movil
+  // La barra "Tu pedido" de abajo (BarraPedido.tsx): solo con la config ya
+  // cargada y la tienda vendiendo (en vitrina no hay carrito), y nunca en el
+  // carrito ni en el checkout, donde ya se está comprando.
+  const conBarraPedido = !!config && config.business?.mode !== 'SHOWCASE' && !esRutaDeCompra(router.pathname)
 
   // Las tipografías de la plantilla. `loadFont()` de Apariencia no las conoce
   // (varias piden pesos 800/900), por eso su propio cargador. Vive acá y no en
@@ -248,6 +253,8 @@ export function StorefrontChrome({ tienda, config, anuncio = false, homeTemplate
       {/* Con header lateral el contenido ya se dibujó adentro de la fila, a la
           derecha del panel — ver arriba. */}
       {!lateral && children}
+      <EspacioBarraPedido habilitada={conBarraPedido} />
+      <BarraPedido base={base} habilitada={conBarraPedido} />
     </div>
   )
 }

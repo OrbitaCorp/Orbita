@@ -112,11 +112,13 @@ export default function CheckoutPago() {
   // alcanza con que el draft EXISTA: uno viejo (de antes de que el paso 1
   // validara estos campos obligatorios) podía tener el objeto pero con
   // campos vacíos, y esta pantalla lo dejaba pasar igual.
+  const phoneMode = config?.payment?.checkoutPhoneMode ?? 'REQUIRED'
   const draft = useMemo(() => (slug ? loadCheckoutDraft(slug) : null), [slug])
-  const draftCompleto = !!draft?.buyer?.name?.trim() && !!draft?.buyer?.email?.trim() && !!draft?.buyer?.phone?.trim()
+  const draftBaseCompleto = !!draft?.buyer?.name?.trim() && !!draft?.buyer?.email?.trim()
+  const draftCompleto = draftBaseCompleto && (phoneMode !== 'REQUIRED' || !!draft?.buyer?.phone?.trim())
   useEffect(() => {
-    if (slug && !draftCompleto) router.replace(`${base}/checkout/datos`)
-  }, [slug, draftCompleto]) // eslint-disable-line react-hooks/exhaustive-deps
+    if (slug && (!draftBaseCompleto || (config && !draftCompleto))) router.replace(`${base}/checkout/datos`)
+  }, [slug, config, draftBaseCompleto, draftCompleto]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Envío a domicilio vs. retiro en local — se elige ACÁ, antes del medio
   // de pago (antes 'PICKUP' vivía mezclado como si fuera un método de pago
@@ -421,9 +423,14 @@ export default function CheckoutPago() {
     }
     setEnviando(true)
     try {
+      const phoneLimpio = phoneMode !== 'HIDDEN' ? draft.buyer.phone?.trim() : ''
       const payload: CheckoutInput = {
         items: items.map(it => ({ variantId: it.id, quantity: it.qty })),
-        buyer: draft.buyer,
+        buyer: {
+          name: draft.buyer.name,
+          email: draft.buyer.email,
+          ...(phoneLimpio ? { phone: phoneLimpio } : {}),
+        },
         shippingMethod: envio,
         carrier: envio === 'DELIVERY' ? (carrierSel ?? undefined) : undefined,
         // Delivery local siempre a domicilio — no se le pregunta al cliente.
@@ -622,6 +629,9 @@ export default function CheckoutPago() {
              propia fila de 3 columnas. */
           .sf-pago-addr3  { grid-template-columns: 1fr 1fr !important; }
           .sf-pago-addr-loc { grid-template-columns: 1fr 1fr !important; }
+        }
+        @media (max-width: 480px) {
+          .sf-co-cta { font-size: 13.5px !important; padding: 12px 14px !important; }
         }
         @media (max-width: 400px) {
           .sf-pago-addr3     { grid-template-columns: minmax(0,1fr) !important; }
@@ -1302,22 +1312,26 @@ export default function CheckoutPago() {
               return (
                 <div style={{ marginTop: 20, display: 'flex', flexDirection: 'column', gap: 8 }}>
                   <button
-                    className="ds-hover"
+                    className="ds-hover sf-co-cta"
                     onClick={() => void confirmar()}
                     disabled={enviando}
                     style={{
-                      width: '100%', height: 56, borderRadius: 12,
+                      width: '100%', minHeight: 54, height: 'auto', padding: '12px 18px', borderRadius: 12,
                       background: puedeConfirmar ? 'var(--color-primary)' : 'var(--color-surface-alt)',
                       color: puedeConfirmar ? '#fff' : 'var(--color-muted)',
-                      fontSize: 15, fontWeight: 700, border: 'none', cursor: enviando ? 'default' : 'pointer',
-                      display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10,
+                      fontSize: 14.5, lineHeight: 1.25, fontWeight: 700, border: 'none', cursor: enviando ? 'default' : 'pointer',
+                      display: 'flex', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: '6px 8px',
+                      textAlign: 'center', boxSizing: 'border-box',
                       boxShadow: puedeConfirmar ? '0 12px 32px rgba(59,130,246,0.30)' : 'none',
                       opacity: enviando ? 0.7 : 1,
                     }}
                   >
-                    <Lock size={16} strokeWidth={1.5} />
-                    {enviando ? 'Confirmando…' : envio === 'PICKUP' ? 'Reservar y retirar en local' : 'Confirmar compra'} ·{' '}
-                    <span style={{ fontFamily: '"Geist Mono", monospace' }}>{fmt(totalAPagar)}</span>
+                    <Lock size={15} strokeWidth={1.75} style={{ flexShrink: 0 }} />
+                    <span>
+                      {enviando ? 'Confirmando…' : envio === 'PICKUP' ? 'Reservar y retirar en local' : 'Confirmar compra'}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span style={{ fontFamily: '"Geist Mono", monospace', whiteSpace: 'nowrap' }}>{fmt(totalAPagar)}</span>
                   </button>
                   {error && (
                     <div style={{ padding: '10px 14px', borderRadius: 10, background: 'var(--color-error-bg)', border: '1px solid var(--color-error)', color: 'var(--color-error)', fontSize: 12.5 }}>

@@ -1,6 +1,6 @@
 // src/modules/ventas/cliente/inicio/Inicio.tsx — Vista 01 (v3 editorial)
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useRouter } from 'next/router'
 import { ArrowRight, ChevronLeft, ChevronRight, Copy, Check } from 'lucide-react'
@@ -46,6 +46,9 @@ import { Home as PlantillaHome } from '@/modules/ventas/panel/avanzado/plantilla
 import { definicionPlantilla, plantillaReal, slidesPorDefecto, degradeAutomatico } from './plantillaReal'
 import { contraste } from '@/lib/storefront/primarioTema'
 import { EsqueletoPlantilla } from '@/modules/ventas/panel/avanzado/plantillas/esqueleto'
+import { CSS as PLANTILLA_CSS, cargarFuentes as cargarFuentesDePlantillas } from '@/modules/ventas/panel/avanzado/plantillas/piezas'
+import { TurismoHome } from '@/modules/turismo/storefront/TurismoHome'
+import { esRubroTurismo, esPlantillaTurismo } from '@/modules/turismo/tipos'
 
 // Fallback si el negocio nunca guardó su propia barra de stats (Apariencia →
 // statsBar) — mismos valores decorativos que antes eran 100% hardcodeados.
@@ -121,7 +124,24 @@ export default function Inicio({ __homeTemplate = null, __storeMeta = null }: { 
     // toggles, textos y layouts se ven al toque sin recargar ni guardar. En
     // una visita real `conOverrides` devuelve el mismo objeto — ver
     // lib/storefront/previewBridge.ts.
-    const config = conOverrides(configReal, usarOverridesPreview())
+    const configConOverrides = conOverrides(configReal, usarOverridesPreview())
+    // Vista previa por link (`?plantilla=<id>`): Orbi se la manda al dueño por WhatsApp para que vea SU tienda con
+    // otro diseño antes de elegirlo (whatsapp-dueno-disenos.ts en la API). Es solo de este navegador: se pisa la
+    // plantilla en la config que dibuja la portada y StorefrontChrome, y no se guarda nada. Un id que no existe o
+    // está oculto no hace nada. Las de turismo van por TurismoHome, más abajo.
+    const plantillaVista = typeof router.query.plantilla === 'string' && !esPlantillaTurismo(router.query.plantilla) && definicionPlantilla(router.query.plantilla)?.oculta !== true && definicionPlantilla(router.query.plantilla)
+        ? router.query.plantilla
+        : null
+    const config = useMemo<StorefrontConfigResponse | null>(
+        () => (plantillaVista && configConOverrides && !esRubroTurismo(configConOverrides.business.industry)
+            ? { ...configConOverrides, appearance: { ...configConOverrides.appearance, homeTemplate: plantillaVista } as StorefrontConfigResponse['appearance'] }
+            : configConOverrides),
+        [configConOverrides, plantillaVista],
+    )
+    // La maqueta de la vista previa (más abajo) no pasa por StorefrontChrome, que es quien carga las tipografías.
+    useEffect(() => { if (plantillaVista) cargarFuentesDePlantillas() }, [plantillaVista])
+    // La que se sabe desde el servidor, para el esqueleto del primer HTML: con vista previa, la de la vista previa.
+    const homeTemplateSSR = plantillaVista ?? __homeTemplate
     const [categorias, setCategorias] = useState<StorefrontCategoryItem[]>([])
     const [productos, setProductos] = useState<Producto[]>([])
     const [destacados, setDestacados] = useState<Producto[]>([])
@@ -364,7 +384,7 @@ export default function Inicio({ __homeTemplate = null, __storeMeta = null }: { 
     // Con `config` ya cargado gana siempre lo que diga de verdad (puede ser
     // null: home clásico) — el prop del server solo tapa el instante ANTES
     // de que ese fetch responda, ver StorefrontChrome `homeTemplateSSR`.
-    const homeTemplate = config ? (config.appearance?.homeTemplate ?? null) : __homeTemplate
+    const homeTemplate = config ? (config.appearance?.homeTemplate ?? null) : homeTemplateSSR
     // [] es válido: el dueño borró todas y no quiere barra (solo cae al default si no hay config).
     const stats = config?.appearance?.statsBar ?? STATS_DEFAULT
     const catsVisual: CatVisual[] = categorias.map(c => ({ ...toCategoria(c), slug: c.slug }))
@@ -470,7 +490,7 @@ export default function Inicio({ __homeTemplate = null, __storeMeta = null }: { 
     // por eso `sinHeader`, igual que en la portada ya cargada.
     if (cargando && plantilla) {
         return (
-            <StorefrontChrome tienda={tienda} config={config} homeTemplateSSR={__homeTemplate} sinHeader={!!plantilla.headerPropio}>
+            <StorefrontChrome tienda={tienda} config={config} homeTemplateSSR={homeTemplateSSR} sinHeader={!!plantilla.headerPropio}>
                 {/* Vidriera: su hero lo dibuja la tienda (HeroCarousel), no la plantilla. */}
                 {!plantilla.heroPropio && <Skeleton width="100%" height={movil ? 420 : 470} radius={0} />}
                 <EsqueletoPlantilla p={plantilla} movil={movil} soloCuerpo={!plantilla.headerPropio} marca={__storeMeta?.nombre ?? undefined} />
@@ -480,7 +500,7 @@ export default function Inicio({ __homeTemplate = null, __storeMeta = null }: { 
 
     if (cargando) {
         return (
-            <StorefrontChrome tienda={tienda} config={config} homeTemplateSSR={__homeTemplate}>
+            <StorefrontChrome tienda={tienda} config={config} homeTemplateSSR={homeTemplateSSR}>
                 {/* .sf-w/.sf-g4 acá duplicadas del <style> del return real más
                     abajo (este branch es un return aparte, no lo comparte) —
                     sin esto el skeleton se quedaba con el padding/columnas de
@@ -527,11 +547,45 @@ export default function Inicio({ __homeTemplate = null, __storeMeta = null }: { 
     // cintillo o SU cartel corriendo arriba del navbar, parte de su diseño, y
     // el banner de Apariencia quedaba encima como una segunda franja (bug
     // visto al aplicar Atleta: dos carteles apilados).
+    // Rubro Turismo (Traslados / Excursiones / Agencia): portada dedicada con
+    // las 5 plantillas de turismo, destinos con galería de fotos, cotizador a
+    // WhatsApp y testimonios públicos — sin carrito, stock ni chrome de tienda.
+    // También acepta `?plantilla=turismo-...` para compartir vista previa por WhatsApp.
+    const plantillaQuery = typeof router.query.plantilla === 'string' && esPlantillaTurismo(router.query.plantilla)
+        ? router.query.plantilla
+        : null
+    if (config && (esRubroTurismo(config.business.industry) || esPlantillaTurismo(homeTemplate) || plantillaQuery)) {
+        return (
+            <TurismoHome
+                slug={slug}
+                config={config}
+                categorias={categorias}
+                destinos={productos}
+                plantillaOverride={plantillaQuery}
+                previewLinkMode={!!plantillaQuery}
+            />
+        )
+    }
+
+    // Vista previa en una tienda que todavía no cargó productos ni categorías: con lo suyo la portada sale casi vacía y
+    // no muestra cómo es el diseño. Ahí va la maqueta de la plantilla (la misma de la galería) con el nombre de la tienda.
+    if (plantillaVista && plantilla && productos.length === 0 && categorias.length === 0) {
+        return (
+            <>
+                <style dangerouslySetInnerHTML={{ __html: PLANTILLA_CSS }} />
+                <AvisoVistaPrevia nombre={plantilla.nombre} conEjemplos />
+                <PlantillaHome key={`${plantilla.id}-${movil ? 'm' : 'd'}`} p={{ ...plantilla, marca: tienda.nombre || plantilla.marca }} movil={movil} />
+            </>
+        )
+    }
+
     return (
+        <>
+        {plantillaVista && plantilla && <AvisoVistaPrevia nombre={plantilla.nombre} />}
         <StorefrontChrome
             tienda={tienda}
             config={config}
-            homeTemplateSSR={__homeTemplate}
+            homeTemplateSSR={homeTemplateSSR}
             anuncio={!plantilla?.headerPropio}
             sinHeader={!!plantilla?.headerPropio}
         >
@@ -1204,6 +1258,7 @@ export default function Inicio({ __homeTemplate = null, __storeMeta = null }: { 
                 )
             )}
         </StorefrontChrome>
+        </>
     )
 }
 
@@ -2063,3 +2118,26 @@ function CategoriaCarrusel({ cats, go }: { cats: CatVisual[]; go: (p: string) =>
     )
 }
 
+
+/**
+ * La franja de arriba de la vista previa por link (`?plantilla=<id>`): que quede claro que es cómo SE VERÍA su tienda
+ * y que no cambió nada. Para aplicarlo se le contesta a Orbi por WhatsApp (el link sale de ahí).
+ */
+function AvisoVistaPrevia({ nombre, conEjemplos = false }: { nombre: string; conEjemplos?: boolean }) {
+    return (
+        <div
+            role="status"
+            style={{
+                position: 'sticky', top: 0, zIndex: 60, padding: '10px 16px', background: '#111827', color: '#fff',
+                fontFamily: 'system-ui, -apple-system, sans-serif', fontSize: 13, lineHeight: 1.45, textAlign: 'center',
+            }}
+        >
+            <strong style={{ fontWeight: 600 }}>Vista previa del diseño {nombre}.</strong>{' '}
+            <span style={{ opacity: 0.82 }}>
+                {conEjemplos
+                    ? 'Así se vería tu tienda, con productos de ejemplo hasta que cargues los tuyos. No cambió nada: para aplicarlo, contestale a Orbi por WhatsApp.'
+                    : 'Así se vería tu tienda con este diseño. No cambió nada: para aplicarlo, contestale a Orbi por WhatsApp.'}
+            </span>
+        </div>
+    )
+}

@@ -14,6 +14,7 @@
 // segmentos del array — sea que venga un negocioId adelante (legacy) o no
 // (subdominio) — sin duplicar el archivo ni el componente.
 
+import { useEffect } from 'react'
 import dynamic from 'next/dynamic'
 import { useRouter } from 'next/router'
 import AdminLayout from '@/layouts/AdminLayout'
@@ -21,8 +22,9 @@ import type { ComponentType } from 'react'
 import type { SeccionDelPanel } from '@/modules/ventas/panel/secciones'
 import { useAuth } from '@/hooks/useAuth'
 import { Button } from '@/design-system/components/Button'
-import { adminPath } from '@/lib/tenant'
+import { adminPath, currentSlug } from '@/lib/tenant'
 import { esVidriera, soloConCheckout } from '@/modules/ventas/panel/vidriera'
+import { esRubroTurismo } from '@/modules/turismo/tipos'
 
 // componentMap: tabla de lookup moduloPadre → seccion → componente.
 // Las claves de `ventas` son exactamente SECCIONES_DEL_PANEL (secciones.ts): el
@@ -44,13 +46,61 @@ const componentMap: Record<string, Record<SeccionDelPanel, ComponentType>> = {
         perfil:         dynamic(() => import('@/modules/ventas/panel/perfil/MiPerfil'), { ssr: false }),
         avanzado:       dynamic(() => import('@/modules/ventas/panel/avanzado/Avanzado'), { ssr: false }),
         manual:         dynamic(() => import('@/modules/ventas/panel/manual/Manual'), { ssr: false }),
+        testimonios:    dynamic(() => import('@/modules/turismo/panel/TurismoTestimonios'), { ssr: false }),
     },
+}
+
+const TurismoDashboard = dynamic(() => import('@/modules/turismo/panel/TurismoDashboard'), { ssr: false })
+const TurismoDestinos = dynamic(() => import('@/modules/turismo/panel/TurismoDestinos'), { ssr: false })
+const TurismoMiPagina = dynamic(() => import('@/modules/turismo/panel/TurismoMiPagina'), { ssr: false })
+const TurismoConfiguracion = dynamic(() => import('@/modules/turismo/panel/TurismoConfiguracion'), { ssr: false })
+
+const SECCIONES_BLOQUEADAS_TURISMO = new Set([
+    'pedidos', 'clientes', 'reportes', 'descuentos', 'cupones', 'mensajes', 'difusion', 'avanzado',
+])
+const VISTAS_CONFIG_BLOQUEADAS_TURISMO = new Set([
+    'envios', 'pagos', 'postventa', 'notificaciones', 'actividad', 'equipo', 'peligro',
+])
+
+function TurismoGuard({ seccion, vista, children }: { seccion: string; vista: string; children: React.ReactNode }) {
+  const router = useRouter()
+  const { user } = useAuth()
+  const esTurismo = user?.type === 'member' && esRubroTurismo(user.business.industry)
+  const negocioId = currentSlug() ?? (user?.type === 'member' ? user.business.subdomain : '')
+
+  const seccionBloqueada = esTurismo && SECCIONES_BLOQUEADAS_TURISMO.has(seccion)
+  const vistaBloqueada = esTurismo && seccion === 'configuracion' && VISTAS_CONFIG_BLOQUEADAS_TURISMO.has(vista)
+
+  useEffect(() => {
+    if (!esTurismo || !negocioId) return
+    if (seccionBloqueada) {
+      router.replace(adminPath(negocioId, 'ventas', 'dashboard'))
+    } else if (vistaBloqueada) {
+      router.replace(adminPath(negocioId, 'ventas', 'configuracion'))
+    }
+  }, [esTurismo, negocioId, seccionBloqueada, vistaBloqueada, router])
+
+  if (seccionBloqueada || vistaBloqueada) return null
+
+  if (esTurismo) {
+    if (seccion === 'dashboard') return <TurismoDashboard />
+    if (seccion === 'catalogo') return <TurismoDestinos />
+    if (seccion === 'configuracion' && vista === 'apariencia') return <TurismoMiPagina />
+    if (seccion === 'configuracion' && (!vista || vista === 'general' || vista === 'negocio' || vista === 'contacto' || vista === 'redes')) {
+      return <TurismoConfiguracion />
+    }
+  }
+
+  return <>{children}</>
 }
 
 // La página de Orbi (fase 3) va aparte de componentMap a propósito: esa lista
 // es la que copia la API para que navigateTo arme links, y Orbi no tiene por
 // qué ofrecer "ir a Orbi" desde Orbi.
 const OrbiPagina = dynamic(() => import('@/modules/orbi/vistas/OrbiPagina'), { ssr: false })
+// "Más", la quinta pestaña del panel en el celular: va aparte por lo mismo que
+// Orbi (no es una pantalla a la que Orbi tenga que llevar).
+const MasPagina = dynamic(() => import('@/modules/ventas/panel/mas/Mas'), { ssr: false })
 
 // Se entró por la URL (un link viejo, un favorito) a una pantalla que la
 // vidriera no usa: el menú ya no la muestra (vidriera.ts).
@@ -82,12 +132,16 @@ export default function AdminSeccionShell() {
   const moduloPadre = partes[partes.length - 2]
   const Componente = moduloPadre === 'ventas' && seccion === 'orbi'
     ? OrbiPagina
+    : moduloPadre === 'ventas' && seccion === 'mas'
+    ? MasPagina
     : componentMap[moduloPadre as string]?.[seccion as SeccionDelPanel]
 
   if (!Componente) return <div>Página no encontrada</div>
 
-  if (user?.type === 'member' && esVidriera(user.business?.mode)
-    && soloConCheckout(seccion, typeof vista === 'string' ? vista : null)) {
+  const vistaStr = typeof vista === 'string' ? vista : ''
+
+  if (user?.type === 'member' && !esRubroTurismo(user.business.industry) && esVidriera(user.business?.mode)
+    && soloConCheckout(seccion, vistaStr || null)) {
     return (
       <AdminLayout>
         <SoloConCheckout negocioId={user.business.id} />
@@ -97,7 +151,9 @@ export default function AdminSeccionShell() {
 
   return (
     <AdminLayout>
-      <Componente />
+      <TurismoGuard seccion={seccion} vista={vistaStr}>
+        <Componente />
+      </TurismoGuard>
     </AdminLayout>
   )
 }

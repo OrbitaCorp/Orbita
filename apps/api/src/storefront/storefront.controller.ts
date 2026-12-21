@@ -148,6 +148,12 @@ export class StorefrontController {
     // validar el método de pago un poco más adelante.
     const pago = await this.storefrontService.getPaymentConfig(businessId);
 
+    const phoneMode = (pago.checkoutPhoneMode as 'REQUIRED' | 'OPTIONAL' | 'HIDDEN' | undefined) ?? 'REQUIRED';
+    const buyerPhone = phoneMode === 'HIDDEN' ? undefined : (dto.buyer.phone?.trim() || undefined);
+    if (phoneMode === 'REQUIRED' && !buyerPhone) {
+      throw new UnprocessableEntityException('Ingresá tu teléfono (WhatsApp) para continuar.');
+    }
+
     // Envío a domicilio vs. retiro en local — independiente del método de
     // pago (antes 'PICKUP' era un valor de `paymentMethod`, ver checkout.dto.ts).
     const esEnvioADomicilio = dto.shippingMethod === 'DELIVERY';
@@ -315,7 +321,7 @@ export class StorefrontController {
         channel: 'ONLINE',
         customerId: customerId ?? undefined,
         items: dto.items,
-        buyer: dto.buyer,
+        buyer: { ...dto.buyer, phone: buyerPhone },
         shippingMethod: dto.shippingMethod as 'DELIVERY' | 'PICKUP',
         shippingAddressId: esEnvioADomicilio ? dto.shippingAddressId : undefined,
         shippingAddress: esEnvioADomicilio ? dto.shippingAddress : undefined,
@@ -345,6 +351,7 @@ export class StorefrontController {
       {
         publicCheckout: true,
         paymentMethodChosen: coordinarDespues ? true : !!dto.paymentMethod,
+        omitirTelefonoCliente: phoneMode === 'HIDDEN',
         // Mercado Pago: el pedido queda pendiente hasta que se paga; los avisos
         // de pedido nuevo salen cuando se aprueba el pago, no al tocar "Continuar".
         pagoPendiente: metodoEfectivo === 'MERCADOPAGO',

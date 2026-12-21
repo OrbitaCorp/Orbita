@@ -221,23 +221,42 @@ export class OnboardingService {
     const existing = await this.prisma.member.findFirst({
       where: { email: { equals: normalized, mode: 'insensitive' } },
     });
-    return { available: !existing };
+    if (!existing) return { available: true };
+    // Ya tiene cuenta: puede sumarle este espacio con su contraseña de siempre (auth/espacios.ts).
+    // `available` sigue en false: quien solo mira eso (el alta por WhatsApp) no cambia.
+    const suya = await this.prisma.member.findFirst({
+      where: { email: normalized, passwordHash: { not: null }, hasTempPassword: false, status: 'ACTIVE', readOnly: false, business: { deletedAt: null } },
+      select: { id: true },
+    });
+    return { available: false, cuentaExistente: !!suya };
   }
 
   // ── RBT-291 ──────────────────────────────────────────────────────────────
 
   // `passwordHashPrevio`: el alta paga (SubscriptionsService) guarda el hash
   // y no la contraseña mientras espera el pago — llega acá ya hasheada.
-  async registerBusiness(dto: RegisterBusinessDto, passwordHashPrevio?: string) {
-    // Verificar que el email no esté ya en uso como member de otro negocio.
-    const existingMember = await this.prisma.member.findFirst({
-      where: { email: { equals: dto.email, mode: 'insensitive' } },
-    });
-    if (existingMember) {
-      throw new ConflictException('Este email ya tiene un negocio registrado en Orbita');
+  //
+  // `sumarA`: el espacio se suma a una cuenta que ya existe, de quien ya demostró
+  // que sabe la contraseña (startCheckoutPending). Nace con el MISMO hash que esa
+  // cuenta, que es lo que los deja como espacios de una sola (auth/espacios.ts).
+  async registerBusiness(dto: RegisterBusinessDto, passwordHashPrevio?: string, sumarA?: { memberId: string; pendiente: string }) {
+    const cuenta = sumarA
+      ? await this.prisma.member.findFirst({
+          where: { id: sumarA.memberId, email: dto.email, hasTempPassword: false, passwordHash: { not: null } },
+          select: { passwordHash: true, emailVerified: true, emailVerifyDueAt: true },
+        })
+      : null;
+    if (!sumarA) {
+      // Verificar que el email no esté ya en uso como member de otro negocio.
+      const existingMember = await this.prisma.member.findFirst({
+        where: { email: { equals: dto.email, mode: 'insensitive' } },
+      });
+      if (existingMember) {
+        throw new ConflictException('Este email ya tiene un negocio registrado en Orbita');
+      }
     }
 
-    const passwordHash = passwordHashPrevio ?? (await argon2.hash(dto.password, { type: argon2.argon2id }));
+    const passwordHash = cuenta?.passwordHash ?? passwordHashPrevio ?? (await argon2.hash(dto.password, { type: argon2.argon2id }));
 
     const subdomain = await this.generateUniqueSubdomain(dto.businessName);
 
@@ -258,6 +277,13 @@ export class OnboardingService {
 
     const result = await this.prisma.$transaction(
       async (tx) => {
+        // El aviso de Mercado Pago y la vuelta del navegador pueden llegar juntos.
+        // En una cuenta nueva, el segundo choca con el email repetido; acá no, así
+        // que el alta pendiente se toma una sola vez, en la misma transacción.
+        if (sumarA) {
+          const { count } = await tx.pendingSignup.deleteMany({ where: { preapprovalId: sumarA.pendiente } });
+          if (count !== 1) throw new ConflictException('Este espacio ya se creó');
+        }
         const business = await tx.business.create({
           data: {
             name: dto.businessName,
@@ -301,8 +327,8 @@ export class OnboardingService {
             // (hallazgo `alta-sin-verificar-email`, decisión del 16/09). La
             // verificación NO va acá a propósito: pedir un código en el medio
             // del wizard le suma fricción al alta paga justo antes de cobrar.
-            emailVerified: false,
-            emailVerifyDueAt: new Date(Date.now() + DIAS_PARA_VERIFICAR_EMAIL * 24 * 60 * 60 * 1000),
+            emailVerified: cuenta?.emailVerified ?? false,
+            emailVerifyDueAt: cuenta ? cuenta.emailVerifyDueAt : new Date(Date.now() + DIAS_PARA_VERIFICAR_EMAIL * 24 * 60 * 60 * 1000),
             // El dueño entra al panel inmediatamente con el token emitido tras el alta.
             lastAccessAt: new Date(),
           },

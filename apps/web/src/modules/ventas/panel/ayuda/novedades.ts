@@ -82,11 +82,11 @@ export const NOVEDADES: readonly Novedad[] = [
         titulo: 'Manejá tu tienda desde WhatsApp',
         descripcion: 'Escribile a Orbi al WhatsApp de Órbita desde el celular que cargaste en tu tienda, como le escribirías a un empleado. Te reconoce solo, sin configurar nada, y antes de hacer cualquier cambio te lo muestra para que lo confirmes.',
         puntos: [
-            'Cargá un producto con una foto y un mensaje, con talles, colores y categoría',
-            'Cambiá precios y stock, y creá descuentos y cupones',
-            'Consultá tus pedidos y tus ventas',
-            'Mandá un Excel para cargar muchos productos de una vez',
-            'Disponible en todos los planes. Desde otro celular, sumalo en Inicio',
+            'Mandale la foto de un producto: Orbi propone el nombre y la categoría, y vos ponés el precio',
+            'Cargá varios juntos, con una foto por producto o con un Excel',
+            'Pedile una imagen para publicar, con el fondo limpio y el precio',
+            'Cambiá precios y stock, creá descuentos y consultá tus ventas',
+            'Incluido en el plan Avanzado y en los días de prueba',
         ],
         imagenes: [
             {

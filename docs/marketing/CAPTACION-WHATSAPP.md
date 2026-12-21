@@ -1,0 +1,184 @@
+# Captación de tiendas por WhatsApp
+
+Cómo Órbita contacta comercios, les da seguimiento y los acompaña hasta que pagan.
+
+**Estado (14/12/2026): construido y apagado. No sale ningún mensaje hasta que alguien lo prenda en
+Superadmin → Marketing → WhatsApp → «Captación de tiendas».**
+
+## A quién se le escribe
+
+- Solo comercios del rubro **Tienda** de Misiones, con celular.
+- Solo quienes **dieron permiso** para recibir mensajes de Órbita por WhatsApp. Queda anotado
+  quién lo confirmó, cuándo y cómo se dio. Tener el número publicado en Google Maps, en
+  Instagram o en el cartel del local **no** es permiso.
+- Nunca a quien ya es cliente, ya nos escribió o pidió que no le escribamos.
+
+## El flujo
+
+```mermaid
+flowchart TD
+  A[Lista de tiendas con permiso] --> B[Dos tandas por día: 10 a las 9 y 10 a las 17]
+  B --> C[Primer mensaje desde el WhatsApp de Órbita]
+  C --> D{¿Qué pasa?}
+  C -. el número no tiene WhatsApp .-> X[Visita o Instagram]
+  D -- responde --> F[Orbi conversa: explica y pregunta qué vende]
+  D -- no contesta --> E[Un solo segundo mensaje a los 5 días]
+  D -- BAJA --> Z[No se le escribe nunca más]
+  E -- responde --> F
+  E -- sigue sin contestar --> Y[Queda cerrado]
+  F -- pide una persona --> P[Aviso a un socio]
+  F --> G[Tienda creada, 25 días gratis]
+  G --> H[Carga productos, publica, primera venta]
+  H --> I[Link de pago al vencer la prueba]
+```
+
+## Los mensajes
+
+Siempre desde "el equipo de Órbita", sin nombres propios. El primero es uno solo (WhatsApp no deja mandar
+más hasta que contesten).
+
+**Desde el 17/12** se turnan tres variantes **explicativas** (`orbita_captacion_e`, `_f`, `_g`). Después de las primeras
+tandas no convenció ninguna de las cortas (A–D, abajo): las nuevas dicen de entrada qué es Órbita (la tienda se arma sola y
+se maneja desde el panel en orbita.site, con cupones, descuentos, juegos, plantillas y diseño; también por WhatsApp, sin
+que sea lo principal), qué cuesta (25 días gratis y el precio de la campaña
+«Primeros 30 comercios»: $10.000 por mes los primeros 3 meses) y dónde vernos (la web y el Instagram), y piden un
+«Quiero probar». **Si la campaña cambia de precio o de meses, hay que hacer plantillas nuevas**: Meta aprueba el texto
+tal cual. Los textos están en `apps/api/src/marketing/captacion/mensajes.ts` y se ven en el Superadmin.
+
+**Cuando contestan a una explicativa:** «Quiero probar» (o un sí corto, «me interesa») arranca el alta por WhatsApp; con
+el alta apagada, se los manda a la web. «Lo voy a pensar» se despide sin volver a pasar el Instagram; un «no», también.
+Cualquier otra cosa (el precio, una duda) la contesta Orbi, que tiene el mensaje en la charla. No va la presentación de
+abajo: ya la leyeron.
+
+**Desde el 18/12, con botones** (`orbita_captacion_h`, `_i`, `_j`): el mismo texto que E, F y G, con el cierre «toquen
+"Quiero probar"… o escríbannos lo que quieran saber» y tres botones de respuesta rápida: **Quiero probar** (arranca el
+alta, aunque lo toquen después de haber escrito otra cosa), **Contame más** (lo contesta Orbi) y **No me interesa** (es
+una baja). Si escriben en vez de tocar, contesta Orbi igual. Apenas Meta aprueba alguna de las de botones, salen solo
+esas (o las del 19/12, abajo); mientras tanto siguen E, F y G, así la tanda no se frena. Si Meta no deja crear una, esa se saltea y salen las demás.
+
+**Desde el 19/12, de Misiones y con otros botones** (`orbita_captacion_k`, `_l`, `_m`, `_n`): K, L y M son E, F y G con «de
+Misiones» en la presentación y el precio como «25 días gratis con todo incluido y después desde $10.000» (la prueba trae el
+Avanzado; el manejo por WhatsApp y los juegos siguen solo con ese plan). N es corta: ofrece ver cómo queda la tienda con las
+fotos de 5 productos. Los botones:
+
+- **Quiero mi tienda**: arranca el alta.
+- **Ver demo**: Orbi manda la tienda y el panel de ejemplo.
+- **Ver tienda real**: Orbi manda una tienda del directorio público (cualquiera, primero las que tienen dominio propio).
+
+Después de la demo o de la tienda real pregunta «¿Les armo la de ustedes?»; un sí arranca el alta. No son links: al tocar el
+botón la tienda nos escribe, así se cuenta como respuesta y se le puede seguir la charla 24 h. El «no» va por escrito o con
+BAJA. Son las únicas que se mandan: mientras Meta las revisa, la captación espera (E a J ya no salen).
+
+Las cortas de las primeras tandas (14/12 al 17/12), que ya no se mandan pero siguen en el código para las tiendas que
+las recibieron y todavía contestan:
+
+- **A:** Hola! Cómo andan? Les escribimos del equipo de Órbita. Una consulta, en {negocio} tienen página para ver los productos o venden todo por WhatsApp e Insta?
+- **B:** Buen día! Somos del equipo de Órbita. Pregunta rápida para {negocio}: les pasa que les preguntan precios todo el día por mensaje?
+- **C:** Hola, qué tal? Somos del equipo de Órbita. Con Órbita cualquier negocio se arma su tienda online solo, subiendo las fotos y los precios. Les paso una de ejemplo para que la vean?
+- **D:** Hola, qué tal? Somos del equipo de Órbita. Una pregunta: a {negocio} le serviría tener su tienda online, con las fotos y los precios, y que se arme sola en un rato?
+
+La C y la D ofrecen algo: un "no" a esas es un "no" y se despide. Una versión anterior de la C ("estamos armando tiendas
+online para comercios de…") sonaba a tienda hecha a medida y se reemplazó antes de salir; no volver a ese tono: Órbita
+es una herramienta que cada negocio usa solo.
+
+Al pie, en gris: *Respondé BAJA si no querés recibir más mensajes.* Sin botón de baja.
+
+**Cuando contestan a una de las cortas**, de a un mensaje:
+
+> Genial, gracias por responder 🙌
+
+> Es simple: suben las fotos con el precio y les queda un link para pasar a los clientes
+
+> Miren esta de ejemplo: (link a la demo)
+
+> Si les gusta, la armamos acá mismo. Escriban "quiero crear mi tienda" y les voy preguntando de a poco. Soy Orbi, el asistente del equipo
+
+> O si prefieren hacerla por su cuenta, entran a orbita.site. En los dos casos tienen 25 días gratis
+
+Si preguntan el precio, Orbi contesta eso directo. Si dicen que lo van a pensar, se despide y les deja el
+Instagram. Ese Instagram también se le pasa a todo el que crea su tienda por WhatsApp.
+
+**Si no contestan**, un segundo mensaje a los 5 días, una sola vez (ver «A quién primero», abajo).
+
+Meta tiene que aprobar las variantes antes del primer envío. Mientras ninguna de las que se mandan esté
+aprobada, la captación no manda nada (figura «plantilla sin aprobar»).
+
+## Instagram: no se automatiza
+
+Instagram no deja mandar un primer mensaje por API (solo contestar dentro de las 24 h a quien escribió), así que la captación
+**es solo por WhatsApp** (decidido el 15/12/2026). Se armó una cola «para escribir a mano» y se sacó el mismo día. Las tiendas
+que solo tienen Instagram quedan fuera hasta que se consiga su celular (por ejemplo, cuando escriben al Instagram de la
+empresa, donde el bot de ventas ya contesta). Las columnas `instagram_envio_at` y `instagram_recordatorio_at` de
+`marketing_leads` quedaron sin uso: borrarlas en una migración aparte, ya sin código que las lea. Esas tiendas tienen
+permiso cargado (`20261215130000_captacion_permiso_instagram`), por si más adelante se les consigue el celular.
+
+## A quién primero, qué mensaje y cuántos (desde el 7/1/2027)
+
+Está en `apps/api/src/marketing/captacion/algoritmo.ts`. Las ideas salen de
+[Prospex](https://github.com/asiifdev/business-leads-ai-automation) (solo las ideas, el código es AGPL).
+
+**Puntaje de 0 a 100** con lo que ya tiene el lead de Google Maps. Sirve para ordenar, no predice si compra.
+
+| Dato | Puntos |
+|---|---|
+| Cantidad de reseñas (100 o más, todos) | hasta 40 |
+| Calificación, que pesa más con más reseñas | hasta 25 |
+| Todavía no tiene web propia | 25 |
+| Tiene Instagram | 10 |
+
+A igual puntaje, primero Iguazú y alrededores. Sin reseñas no se descarta: va después.
+
+**Mensaje según el tipo de tienda:** `orbita_captacion_p` es una sola plantilla con tres variables: el negocio, qué les
+preguntan todo el día y qué ve el cliente. Las dos últimas salen de la categoría de Google del lead (`TIPOS` en
+`algoritmo.ts`: ropa, ropa infantil, talles grandes, calzado, regalos, mascotas, bazar, cosmética y una general). Sumar un tipo
+es agregar una fila; Meta no la revisa de nuevo. Se turna con las generales (K a N) para comparar, y el correo del lote muestra
+las respuestas por mensaje y por tipo de tienda. «Ver demo» abre la tienda de ejemplo más parecida. Turnos, gimnasios y
+alquileres necesitan su propia plantilla, porque ofrecen otra cosa.
+
+**Lotes de 40:** después de 40 mensajes para. A las 24 h del último manda por correo cuántos se leyeron y cuántos contestaron
+de cada texto, y queda frenada hasta que alguien la prenda.
+
+**Segundo mensaje:** uno solo, a los 5 días, a quien no contestó, y con algo nuevo (reemplaza al recordatorio «Capaz se
+perdió el mensaje»). Se intercala con las tiendas nuevas: de cada 7 mensajes, 3 son segundos (`tocaSegundo`). Es `orbita_captacion_s` (`SEGUNDOS` en `mensajes.ts`) y también se adapta; sin ninguno aprobado
+no se le vuelve a escribir a nadie.
+
+**No sale nada** antes del jueves 7/1/2027 (`INICIO`, pasadas las fiestas), ni el 24, 25 y 31 de diciembre ni el 1 de enero.
+
+## Frenos
+
+El número es el mismo que atiende el alta, a los dueños de tiendas y los reportes semanales. Si
+Meta lo limita, se cae todo eso. Por eso:
+
+- Los envíos **arrancan apagados** y se prenden desde el Superadmin.
+- Se **pausan solos** si 2 de cada 20 piden la baja, o si Meta baja la calidad del número.
+- Un solo segundo mensaje. Después no se insiste.
+
+## Permiso y encendido
+
+El permiso de las tiendas que estaban en la lista al 14/12 se cargó una sola vez
+(migración `20261215010000_captacion_permiso_inicial`), y ahí quedó prendida.
+**Las tiendas que se sumen después no tienen permiso y no se les escribe.**
+
+Se apaga, se prende y se cambia cuántas salen por tanda en Superadmin → Marketing → WhatsApp →
+«Captación de tiendas» (solo superadmin). Los mensajes se piden a Meta la primera vez y empiezan a salir
+cuando figuran «aprobado».
+
+Sale de lunes a sábado en dos tandas (9 y 17), un mensaje cada 5 minutos. A las 20 llega el resumen por correo.
+
+## Quién hace qué
+
+| Paso | Quién |
+|---|---|
+| Elegir la tanda, enviar, recordar y anotar | Automático |
+| Contestar, explicar y crear la tienda | Orbi |
+| Atender a quien pide una persona | Un socio, avisado por correo |
+| Visitar a quien no tiene WhatsApp | Un socio |
+
+Lo que sale por la API **no aparece en el celular**: se ve en Superadmin → Marketing → WhatsApp.
+
+## Antes de prender
+
+1. Plantillas aprobadas por Meta.
+2. Alta por WhatsApp probada de punta a punta con un número real.
+3. Correo de aviso bien cargado, para enterarse cuando alguien pide una persona.
+4. Permiso anotado para las tiendas que se van a contactar.

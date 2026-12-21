@@ -97,7 +97,7 @@ export function PorWhatsapp() {
                 eyebrow="También por WhatsApp"
                 titulo="¿Preferís escribir?"
                 resalte="Armala por WhatsApp."
-                bajada="Le escribís a Orbi, nuestro asistente, y te crea la tienda en la charla. Después la manejás desde ahí mismo o desde el panel, como te quede más cómodo."
+                bajada="Le escribís a Orbi, nuestro asistente, y te crea la tienda en la charla. Con el plan Avanzado, que es el de los días gratis, también la manejás desde ahí mismo. Y siempre tenés tu panel."
             />
 
             <div className="mt-12 grid grid-cols-1 items-center gap-8 lg:grid-cols-2 lg:gap-12">

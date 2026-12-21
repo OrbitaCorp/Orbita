@@ -16,6 +16,9 @@ import { AcceptInvitationDto } from './dto/accept-invitation.dto';
 import { InvitationInfoDto } from './dto/invitation-info.dto';
 import { RefreshDto } from './dto/refresh.dto';
 import { LogoutDto } from './dto/logout.dto';
+import { CambiarEspacioDto, ElegirEspacioDto } from './dto/espacios.dto';
+import { AllowWhenPaused } from '../common/decorators/allow-when-paused.decorator';
+import { assertMemberContext } from '../common/utils/assert-member-context';
 import { DeviceInfo } from './auth.service';
 import { ipDelCliente } from '../common/utils/proxy';
 
@@ -56,6 +59,42 @@ export class AuthController {
   @UseGuards(AuthThrottlerGuard) // + balde por email, además del de IP (RBT-662)
   login(@Body() dto: LoginDto, @Req() req: Request, @Headers('x-business-slug') businessSlug?: string) {
     return this.authService.login(dto, businessSlug, deviceInfoFrom(req));
+  }
+
+  // ── Varios espacios con la misma cuenta (ver espacios.ts) ────────────────
+
+  // El login sirvió en más de un espacio: entra al que eligió, con el ticket que devolvió /login (o Google).
+  @Post('elegir-espacio')
+  @Public()
+  @HttpCode(200)
+  @Throttle({ default: { limit: 20, ttl: 60000 } })
+  elegirEspacio(@Body() dto: ElegirEspacioDto, @Req() req: Request) {
+    return this.authService.elegirEspacio(dto.ticket, dto.businessId, deviceInfoFrom(req));
+  }
+
+  // Antes de crear otro espacio con un email que ya tiene cuenta: ¿es la contraseña de siempre? Los fallos cuentan
+  // para el bloqueo, igual que en el login. El pago (POST /subscription/checkout) lo vuelve a comprobar.
+  @Post('cuenta-existente')
+  @Public()
+  @HttpCode(200)
+  @Throttle({ default: { limit: 20, ttl: 900000 } }) // 20 intentos / 15 min
+  @UseGuards(AuthThrottlerGuard) // + balde por email, además del de IP (RBT-662)
+  async cuentaExistente(@Body() dto: LoginDto) {
+    return { valida: !!(await this.authService.verificarCuentaExistente(dto.email, dto.password)) };
+  }
+
+  @Get('espacios')
+  misEspacios(@CurrentUser() user: AuthContext) {
+    return this.authService.misEspacios(assertMemberContext(user).memberId);
+  }
+
+  // También con la tienda pausada por falta de pago: se sale a otro espacio, no se cambia nada de este.
+  @Post('cambiar-espacio')
+  @AllowWhenPaused()
+  @HttpCode(200)
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
+  cambiarEspacio(@CurrentUser() user: AuthContext, @Body() dto: CambiarEspacioDto, @Req() req: Request) {
+    return this.authService.cambiarEspacio(assertMemberContext(user).memberId, dto.businessId, deviceInfoFrom(req));
   }
 
   // Sesión anónima de la demo pública (ver AuthService.demoSession): la del

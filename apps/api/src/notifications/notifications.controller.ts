@@ -1,4 +1,5 @@
 import { Controller, Get, Patch, Param, ParseUUIDPipe, Query } from '@nestjs/common';
+import { AllowWhenPaused } from '../common/decorators/allow-when-paused.decorator';
 import { CurrentBusiness } from '../common/decorators/current-business.decorator';
 import { AuthContext } from '../common/types/auth-context.type';
 import { assertMemberContext } from '../common/utils/assert-member-context';
@@ -7,6 +8,10 @@ import { ListNotificationsQueryDto } from './dto/list-notifications-query.dto';
 
 // Campana del panel — cualquier miembro del negocio ve las mismas
 // notificaciones (no hay preferencia por miembro individual, ver spec).
+// @AllowWhenPaused: con la tienda suspendida por falta de pago el panel queda en
+// solo lectura, pero marcar avisos como leídos («Limpiar todas») no cambia nada
+// de la tienda; sin esto la campana daba 403 y el botón no hacía nada.
+@AllowWhenPaused()
 @Controller('notifications')
 export class NotificationsController {
   constructor(private readonly notificationsService: NotificationsService) {}

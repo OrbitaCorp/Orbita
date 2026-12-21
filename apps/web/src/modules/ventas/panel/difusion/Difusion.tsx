@@ -12,20 +12,29 @@ import { Tablero } from './Tablero'
 import { InstagramModal, Marca } from '../mensajes/components/InstagramModal'
 import { useInstagramEstado } from '../mensajes/components/InstagramConexion'
 import type { InstagramEstado } from '@/lib/api'
-import { abreElModalSolo, pasosHechos } from './conexion'
 import { esVisitanteDemo } from '@/lib/demo/modo'
 import { SoloConTienda, VideoDeFuncion } from '@/modules/demo/SoloConTienda'
 
-// Difusión: darle a conocer el negocio en redes. Hoy está la conexión con Instagram (la misma que
-// se ve en Mensajes); publicar productos, responder comentarios y ver estadísticas se suman acá
-// a medida que se construyan. Cada pantalla es una ?vista= (ver Sidebar.tsx).
+// Difusión: darle a conocer el negocio en redes (mensajes directos, publicaciones, sugeridas por
+// Orbi, calendario, comentarios y estadísticas de Instagram). Cada pantalla es una ?vista=
+// (ver Sidebar.tsx).
 //
-// Sin conectar, la pantalla principal muestra el video de cómo funciona Difusión (el de la demo). El
-// modal de Instagram se abre solo nada más que en el paso 3 (ya puede conectar, ver conexion.ts): en
-// los pasos anteriores no hay nada que hacer en el momento y abrirlo molestaba en cada visita.
+// Sin conectar, la pantalla principal muestra el video de cómo funciona Difusión (el de la demo) y
+// el modal de Instagram se abre solo al entrar para conectar la cuenta profesional en un paso.
 
 type Vista = 'instagram' | 'mensajes' | 'publicaciones' | 'sugeridas' | 'calendario' | 'comentarios' | 'estadisticas'
 type Funcion = Exclude<Vista, 'instagram'>
+
+// Chips del celular: las mismas pantallas que el menú lateral de la compu.
+const CHIPS: { vista: Vista; label: string }[] = [
+  { vista: 'instagram', label: 'Inicio' },
+  { vista: 'mensajes', label: 'Mensajes' },
+  { vista: 'publicaciones', label: 'Publicaciones' },
+  { vista: 'sugeridas', label: 'Sugeridas' },
+  { vista: 'calendario', label: 'Calendario' },
+  { vista: 'comentarios', label: 'Comentarios' },
+  { vista: 'estadisticas', label: 'Estadísticas' },
+]
 
 // Lo que se puede hacer con Instagram conectado: la lista de la presentación (cada una abre su pantalla).
 const FUNCIONES: Record<Funcion, { titulo: string; texto: string }> = {
@@ -49,13 +58,13 @@ export default function Difusion() {
   const [yaSeOfrecio, setYaSeOfrecio] = useState(false)
   const [resultadoIg, setResultadoIg] = useState<string | null>(null)
 
-  // Al entrar a Difusión en el paso 3, el modal se abre solo. Si se cierra, no vuelve a abrirse hasta
-  // volver a entrar al módulo o tocar el botón.
+  // Al entrar a Difusión sin la conexión lista, el modal se abre solo. Si se cierra, no vuelve a
+  // abrirse hasta volver a entrar al módulo o tocar el botón.
   // Demo pública: Difusión pide la cuenta de Instagram del negocio; se explica en vez de ofrecer conectar.
   const demo = esVisitanteDemo()
   useEffect(() => {
     if (demo) return
-    if (visible && abreElModalSolo(estado) && !yaSeOfrecio) {
+    if (visible && estado && !estado.connected && !yaSeOfrecio) {
       setAbierto(true)
       setYaSeOfrecio(true)
     }
@@ -80,9 +89,33 @@ export default function Difusion() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resultado])
 
+  const conectado = !demo && visible && estado?.connected === true
+  // Celular: las pantallas de Difusión como chips arriba (en la compu están en
+  // el menú lateral). Se limpian los datos de la pantalla anterior (producto
+  // elegido, charla abierta) para que cada chip abra su pantalla limpia.
+  const irAVista = (v: Vista) => {
+    const { vista: _v, producto: _p, nombre: _n, sugerida: _s, retomar: _r, cuando: _c, charla: _ch, ...resto } = router.query
+    router.push({ query: v === 'instagram' ? resto : { ...resto, vista: v } })
+  }
+
   return (
     <div className="dif-pagina">
       <style>{CSS}</style>
+      {conectado && (
+        <nav className="dif-chips" aria-label="Pantallas de Difusión">
+          {CHIPS.map((c) => (
+            <button
+              key={c.vista}
+              type="button"
+              className="dif-chip"
+              aria-current={vista === c.vista ? 'page' : undefined}
+              onClick={() => irAVista(c.vista)}
+            >
+              {c.label}
+            </button>
+          ))}
+        </nav>
+      )}
       <h1 className="dif-titulo">Difusión</h1>
       <p className="dif-bajada">Mostrá tus productos en redes y respondé a quienes te escriben, desde un solo lugar.</p>
 
@@ -92,7 +125,7 @@ export default function Difusion() {
         <div className="dif-tarjeta dif-aviso">Instagram todavía no está disponible para tu negocio.</div>
       ) : (
         <>
-          <EstadoInstagram estado={estado} onAbrir={() => setAbierto(true)} />
+          <EstadoInstagram estado={estado} onAbrir={() => setAbierto(true)} enSubpantalla={vista !== 'instagram'} />
           {estado && !estado.connected ? (
             // Sin conectar, todas las pantallas de Difusión muestran lo mismo: el video y la lista. Las
             // pantallas de cada función no tienen nada que mostrar hasta conectar. Con el estado sin
@@ -126,21 +159,20 @@ export default function Difusion() {
 
 // ─── Estado de la conexión ─────────────────────────────────────────────────────
 
-function EstadoInstagram({ estado, onAbrir }: { estado: InstagramEstado | null; onAbrir: () => void }) {
-  const hechos = pasosHechos(estado)
+function EstadoInstagram({ estado, onAbrir, enSubpantalla }: { estado: InstagramEstado | null; onAbrir: () => void; enSubpantalla: boolean }) {
   const conectado = estado?.connected === true
-  const usuario = estado?.connected ? estado.username : estado?.habilitado === false ? estado.solicitud?.username : null
+  const usuario = estado?.connected ? estado.username : null
 
   const linea =
     estado === null ? 'Cargando…'
       : conectado ? `Conectado${usuario ? ` · @${usuario}` : ''}`
-        : hechos === 1 ? `Pendiente de confirmación${usuario ? ` · @${usuario}` : ''}`
-          : hechos === 2 ? 'Listo para conectar'
-            : 'Sin conectar'
-  const boton = conectado ? 'Administrar' : hechos === 1 ? 'Ver estado' : hechos === 2 ? 'Conectar' : 'Empezar'
+        : 'Sin conectar'
+  const boton = conectado ? 'Administrar' : 'Conectar Instagram'
 
   return (
-    <section className="dif-tarjeta dif-estado" aria-label="Estado de Instagram">
+    // En el celular, con la cuenta conectada, la tarjeta va solo en el inicio
+    // de Difusión: en las demás pantallas le come lugar a la lista o al chat.
+    <section className={`dif-tarjeta dif-estado${enSubpantalla && conectado ? ' dif-estado-sub' : ''}`} aria-label="Estado de Instagram">
       <Marca size={44} />
       <div className="dif-estado-texto">
         <p className="dif-estado-nombre">Instagram</p>
@@ -148,14 +180,6 @@ function EstadoInstagram({ estado, onAbrir }: { estado: InstagramEstado | null; 
           {conectado && <span className="dif-punto" aria-hidden />}
           {linea}
         </p>
-        {!conectado && estado !== null && (
-          <div className="dif-avance" role="img" aria-label={`Conexión: ${hechos} de 3 pasos`}>
-            {[0, 1, 2].map((i) => (
-              <span key={i} className={`dif-tramo${i < hechos ? ' dif-tramo-hecho' : i === hechos ? ' dif-tramo-actual' : ''}`} />
-            ))}
-            <span className="dif-avance-texto">Paso {Math.min(hechos + 1, 3)} de 3</span>
-          </div>
-        )}
       </div>
       <Button size="md" variant={conectado ? 'secondary' : 'primary'} disabled={estado === null} onClick={onAbrir}>{boton}</Button>
     </section>
@@ -210,11 +234,6 @@ const CSS = `
 .dif-estado-nombre { margin: 0; font-size: 15px; font-weight: 600; color: var(--color-text); }
 .dif-estado-linea { display: flex; align-items: center; gap: 7px; margin: 2px 0 0; font-size: 13px; color: var(--color-muted); }
 .dif-punto { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; background: var(--color-success); box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.16); }
-.dif-avance { display: flex; align-items: center; gap: 5px; margin-top: 10px; }
-.dif-tramo { width: 34px; height: 5px; border-radius: 5px; background: var(--color-border); }
-.dif-tramo-hecho { background: var(--color-success); }
-.dif-tramo-actual { background: var(--color-primary); }
-.dif-avance-texto { margin-left: 6px; font-size: 12px; color: var(--color-muted); }
 
 .dif-presentacion { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 24px; align-items: center; margin-top: 16px; padding: 18px; }
 .dif-presentacion-video .sct-video { margin-top: 0; box-shadow: none; border: 1px solid var(--color-border); }
@@ -243,5 +262,25 @@ const CSS = `
   .dif-estado { flex-wrap: wrap; }
   .dif-estado-texto { flex-basis: calc(100% - 64px); }
   .dif-estado > button { width: 100%; height: 44px; }
+}
+
+/* Panel como app (celular): el encabezado de arriba ya dice "Difusión"; las
+   pantallas van como chips que se deslizan y la tarjeta de la cuenta queda
+   en una sola línea. */
+.dif-chips { display: none; }
+@media (max-width: 768px) {
+  .dif-pagina { padding: 12px 16px 24px; }
+  .dif-titulo, .dif-bajada { display: none; }
+  .dif-chips { display: flex; gap: 8px; overflow-x: auto; margin: -12px -16px 4px; padding: 12px 16px; scrollbar-width: none; }
+  .dif-chips::-webkit-scrollbar { display: none; }
+  .dif-chip { flex: none; min-height: 40px; padding: 0 14px; border-radius: 20px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-body); font: inherit; font-size: 14px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+  .dif-chip[aria-current="page"] { background: var(--color-text); border-color: var(--color-text); color: var(--color-bg); font-weight: 600; }
+  .dif-chip:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+  .dif-estado { flex-wrap: nowrap; gap: 12px; padding: 12px 14px; box-shadow: none; }
+  .dif-estado-texto { flex-basis: auto; }
+  .dif-estado > button { width: auto; min-height: 44px; height: 44px; flex: none; }
+  .dif-estado-sub { display: none; }
+  .dif-tarjeta { box-shadow: none; }
+  .dif-funcion { min-height: 56px; }
 }
 `

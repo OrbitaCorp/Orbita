@@ -7,7 +7,7 @@ import type { ConfigGeneralState } from './useConfigGeneral'
 export function SeccionContacto({ cfg }: { cfg: ConfigGeneralState }) {
     const { contacto, setContacto, soportaFiscal, cambiado, guardando, guardarContacto, errores } = cfg
     return (
-        <Card style={{ display: 'flex', flexDirection: 'column' }}>
+        <Card className="cfg-tarjeta" style={{ display: 'flex', flexDirection: 'column' }}>
             <SectionTitle>Datos de contacto</SectionTitle>
             <CfgField label="WhatsApp de atención (opcional)" value={contacto.whatsapp} onChange={v => setContacto(p => ({ ...p, whatsapp: v }))} />
             <CfgField label="Email de contacto (opcional)" value={contacto.email} onChange={v => setContacto(p => ({ ...p, email: v }))} />
@@ -27,7 +27,7 @@ export function SeccionContacto({ cfg }: { cfg: ConfigGeneralState }) {
                     <CfgField label="CUIT/CUIL" value={contacto.cuit} placeholder="Ej. 30-71234567-1" onChange={v => setContacto(p => ({ ...p, cuit: v }))} />
                 </>
             )}
-            <div style={{ marginTop: 'auto', paddingTop: 14 }}>
+            <div className="cfg-guardar" style={{ marginTop: 'auto', paddingTop: 14 }}>
                 <DirtyHint show={cambiado('contacto', contacto)} />
                 <Button variant="primary" loading={guardando === 'contacto'} disabled={!cambiado('contacto', contacto)} onClick={guardarContacto}>Guardar cambios</Button>
                 <ErrorInline msg={errores.contacto} />
@@ -39,7 +39,7 @@ export function SeccionContacto({ cfg }: { cfg: ConfigGeneralState }) {
 export function SeccionRedes({ cfg }: { cfg: ConfigGeneralState }) {
     const { redes, setRedes, cambiado, guardando, guardarRedes, errores } = cfg
     return (
-        <Card style={{ display: 'flex', flexDirection: 'column' }}>
+        <Card className="cfg-tarjeta" style={{ display: 'flex', flexDirection: 'column' }}>
             <SectionTitle>Redes sociales</SectionTitle>
             <div style={{ fontSize: 12, color: 'var(--color-muted)', marginTop: -6, marginBottom: 14 }}>
                 Solo tu usuario (sin @) — también podés pegar el link completo si preferís, las dos formas andan.
@@ -49,7 +49,7 @@ export function SeccionRedes({ cfg }: { cfg: ConfigGeneralState }) {
             <CfgField label="Instagram (opcional)" placeholder="mi_negocio" value={redes.instagram} onChange={v => setRedes(p => ({ ...p, instagram: v }))} />
             <CfgField label="TikTok (opcional)" placeholder="mi_negocio" value={redes.tiktok} onChange={v => setRedes(p => ({ ...p, tiktok: v }))} />
             <CfgField label="Facebook (opcional)" placeholder="mi.negocio" value={redes.facebook} onChange={v => setRedes(p => ({ ...p, facebook: v }))} />
-            <div style={{ marginTop: 'auto', paddingTop: 14 }}>
+            <div className="cfg-guardar" style={{ marginTop: 'auto', paddingTop: 14 }}>
                 <DirtyHint show={cambiado('redes', redes)} />
                 <Button variant="primary" loading={guardando === 'redes'} disabled={!cambiado('redes', redes)} onClick={guardarRedes}>Guardar cambios</Button>
                 <ErrorInline msg={errores.redes} />

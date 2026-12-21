@@ -25,6 +25,9 @@ export const PICKUP_PAYMENT_METHODS = ['CASH', 'DEBIT', 'CREDIT', 'TRANSFER', 'M
 // Mismo enum cerrado que `carrier` en checkout.dto.ts/update-order-shipping.dto.ts.
 export const CARRIERS = ['CORREO_ARGENTINO', 'OCA', 'ANDREANI', 'VIA_CARGO', 'DELIVERY_APP', 'OTRO'] as const;
 
+// Cómo se pide el teléfono del comprador en el checkout del storefront.
+export const CHECKOUT_PHONE_MODES = ['REQUIRED', 'OPTIONAL', 'HIDDEN'] as const;
+
 // Topes de largo en los textos (auditoría interna 10/09, ítem `api.businesses`):
 // antes eran strings sin límite hasta el tope de 10 MB del body. Holgados
 // contra producción (el más largo hoy: 38 caracteres).
@@ -86,4 +89,5 @@ export class UpdateBusinessConfigDto {
   @IsOptional() @IsString() @MaxLength(300) instagram?: string;
   @IsOptional() @IsString() @MaxLength(300) tiktok?: string;
   @IsOptional() @IsString() @MaxLength(300) facebook?: string;
+  @IsOptional() @IsIn(CHECKOUT_PHONE_MODES) checkoutPhoneMode?: 'REQUIRED' | 'OPTIONAL' | 'HIDDEN';
 }

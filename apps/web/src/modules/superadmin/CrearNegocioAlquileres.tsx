@@ -93,11 +93,11 @@ export default function CrearNegocioAlquileres({ onCerrar }: { onCerrar: () => v
           <input style={inputStyle} value={f.duenoNombre} maxLength={80} autoComplete="off" aria-invalid={!!ver('duenoNombre')} onChange={e => set({ duenoNombre: e.target.value })} />
           {ver('duenoNombre') && <span role="alert" style={errorTxt}>{ver('duenoNombre')}</span>}
         </Field>
-        <Field label="Email del dueño" hint="Con este email entra al panel. No puede ser el de otro negocio de Órbita.">
+        <Field label="Email del dueño" hint="Con este email entra al panel. Si ya es dueño de otro negocio de Órbita, este se suma a su cuenta.">
           <input style={inputStyle} type="email" inputMode="email" value={f.duenoEmail} maxLength={160} autoComplete="off" autoCapitalize="none" aria-invalid={!!ver('duenoEmail')} onChange={e => set({ duenoEmail: e.target.value })} />
           {ver('duenoEmail') && <span role="alert" style={errorTxt}>{ver('duenoEmail')}</span>}
         </Field>
-        <Field label="Contraseña del dueño" hint="10 caracteres o más. Anotala: no se vuelve a mostrar.">
+        <Field label="Contraseña del dueño" hint="10 caracteres o más. Anotala: no se vuelve a mostrar. Si ya tiene cuenta, entra con la de siempre y esta no se usa.">
           <input style={inputStyle} type="text" value={f.contrasena} maxLength={72} autoComplete="off" autoCapitalize="none" spellCheck={false} aria-invalid={!!ver('contrasena')} onChange={e => set({ contrasena: e.target.value })} />
           {ver('contrasena') && <span role="alert" style={errorTxt}>{ver('contrasena')}</span>}
         </Field>

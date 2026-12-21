@@ -52,6 +52,7 @@ export const PRESTACIONES: Prestacion[] = [
     { titulo: '2x1 y 3x2', texto: 'Promo "llevá X, pagá Y" que se aplica sola en el carrito, sin código.', soloAvanzado: true },
     { titulo: 'Oferta relámpago', texto: 'Un descuento que dura poco, con un reloj en tu tienda que muestra el tiempo que falta.', soloAvanzado: true },
     { titulo: 'Fotos sin fondo automáticas', texto: 'Sacale el fondo a la foto de tu producto con un clic, sin depender de otra herramienta.', soloAvanzado: true },
+    { titulo: 'Orbi en tu WhatsApp', texto: 'Manejás la tienda escribiéndole: cargás productos con una foto, cambiás precios y consultás tus ventas.', soloAvanzado: true },
 ];
 
 export const PRESTACIONES_BASE = PRESTACIONES.filter(p => !p.soloAvanzado);

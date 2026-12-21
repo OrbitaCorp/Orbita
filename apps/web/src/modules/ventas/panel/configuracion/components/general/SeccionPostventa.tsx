@@ -1,14 +1,14 @@
 import { Card } from '@/design-system/components/Card'
 import { Button } from '@/design-system/components/Button'
-import { CfgField, Toggle } from '../ConfigControls'
-import { DirtyHint, ErrorInline, SectionTitle } from './comunes'
+import { CfgField } from '../ConfigControls'
+import { DirtyHint, ErrorInline, SectionTitle, ToggleCfg } from './comunes'
 import type { ConfigGeneralState } from './useConfigGeneral'
 
 export function SeccionPostventa({ cfg }: { cfg: ConfigGeneralState }) {
     const { postventa, setPostventa, cambiado, guardando, guardarPostventa, errores } = cfg
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-        <Card style={{ display: 'flex', flexDirection: 'column' }}>
+        <Card className="cfg-tarjeta" style={{ display: 'flex', flexDirection: 'column' }}>
             <SectionTitle>Devoluciones</SectionTitle>
             {/* Cartelito "Cambios" de la ficha de producto — independiente
                 del toggle de abajo: es solo el texto que ve el cliente
@@ -20,7 +20,7 @@ export function SeccionPostventa({ cfg }: { cfg: ConfigGeneralState }) {
                     <div style={{ fontSize: 14, fontWeight: 500, color: 'var(--color-body)' }}>Habilitar devoluciones</div>
                     <div style={{ fontSize: 12, color: 'var(--color-muted)', marginTop: 2 }}>Si lo apagás, tus clientes no van a poder pedir devoluciones.</div>
                 </div>
-                <Toggle on={postventa.returnsEnabled} onChange={v => setPostventa(p => ({ ...p, returnsEnabled: v }))} />
+                <ToggleCfg on={postventa.returnsEnabled} onChange={v => setPostventa(p => ({ ...p, returnsEnabled: v }))} />
             </div>
             {postventa.returnsEnabled && (
                 <>
@@ -29,7 +29,7 @@ export function SeccionPostventa({ cfg }: { cfg: ConfigGeneralState }) {
                             <div style={{ fontSize: 14, fontWeight: 500, color: 'var(--color-body)' }}>Permitir nota de crédito</div>
                             <div style={{ fontSize: 12, color: 'var(--color-muted)', marginTop: 2 }}>El cliente recibe saldo a favor para su próxima compra.</div>
                         </div>
-                        <Toggle on={postventa.returnsCreditNoteEnabled} onChange={v => setPostventa(p => {
+                        <ToggleCfg on={postventa.returnsCreditNoteEnabled} onChange={v => setPostventa(p => {
                             // Sin ningún método de reembolso activo, "Habilitar
                             // devoluciones" no tiene sentido prendido — se apaga solo
                             // en vez de dejar guardar un estado inválido (antes solo
@@ -44,7 +44,7 @@ export function SeccionPostventa({ cfg }: { cfg: ConfigGeneralState }) {
                             <div style={{ fontSize: 14, fontWeight: 500, color: 'var(--color-body)' }}>Permitir reembolso a Mercado Pago</div>
                             <div style={{ fontSize: 12, color: 'var(--color-muted)', marginTop: 2 }}>Solo disponible si el pedido se pagó por esa vía.</div>
                         </div>
-                        <Toggle on={postventa.returnsMpRefundEnabled} onChange={v => setPostventa(p => {
+                        <ToggleCfg on={postventa.returnsMpRefundEnabled} onChange={v => setPostventa(p => {
                             const next = { ...p, returnsMpRefundEnabled: v }
                             if (!v && !next.returnsCreditNoteEnabled) next.returnsEnabled = false
                             return next
@@ -59,7 +59,7 @@ export function SeccionPostventa({ cfg }: { cfg: ConfigGeneralState }) {
             )}
         </Card>
 
-        <Card style={{ display: 'flex', flexDirection: 'column' }}>
+        <Card className="cfg-tarjeta" style={{ display: 'flex', flexDirection: 'column' }}>
             <SectionTitle>Cancelaciones</SectionTitle>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, padding: '12px 0', borderBottom: '1px solid var(--color-border)' }}>
                 <div>
@@ -68,7 +68,7 @@ export function SeccionPostventa({ cfg }: { cfg: ConfigGeneralState }) {
                         Aplica a pedidos ya confirmados — un pedido recién hecho siempre se puede cancelar solo.
                     </div>
                 </div>
-                <Toggle on={postventa.cancellationsEnabled} onChange={v => setPostventa(p => ({ ...p, cancellationsEnabled: v }))} />
+                <ToggleCfg on={postventa.cancellationsEnabled} onChange={v => setPostventa(p => ({ ...p, cancellationsEnabled: v }))} />
             </div>
             {postventa.cancellationsEnabled && (
                 <>
@@ -77,7 +77,7 @@ export function SeccionPostventa({ cfg }: { cfg: ConfigGeneralState }) {
                             <div style={{ fontSize: 14, fontWeight: 500, color: 'var(--color-body)' }}>Permitir nota de crédito</div>
                             <div style={{ fontSize: 12, color: 'var(--color-muted)', marginTop: 2 }}>El cliente recibe saldo a favor para su próxima compra.</div>
                         </div>
-                        <Toggle on={postventa.cancellationsCreditNoteEnabled} onChange={v => setPostventa(p => {
+                        <ToggleCfg on={postventa.cancellationsCreditNoteEnabled} onChange={v => setPostventa(p => {
                             // Mismo criterio que devoluciones: sin ningún método de
                             // reembolso activo, "Habilitar cancelaciones" se apaga solo.
                             const next = { ...p, cancellationsCreditNoteEnabled: v }
@@ -90,7 +90,7 @@ export function SeccionPostventa({ cfg }: { cfg: ConfigGeneralState }) {
                             <div style={{ fontSize: 14, fontWeight: 500, color: 'var(--color-body)' }}>Permitir reembolso a Mercado Pago</div>
                             <div style={{ fontSize: 12, color: 'var(--color-muted)', marginTop: 2 }}>Solo disponible si el pedido se pagó por esa vía.</div>
                         </div>
-                        <Toggle on={postventa.cancellationsMpRefundEnabled} onChange={v => setPostventa(p => {
+                        <ToggleCfg on={postventa.cancellationsMpRefundEnabled} onChange={v => setPostventa(p => {
                             const next = { ...p, cancellationsMpRefundEnabled: v }
                             if (!v && !next.cancellationsCreditNoteEnabled) next.cancellationsEnabled = false
                             return next
@@ -103,7 +103,7 @@ export function SeccionPostventa({ cfg }: { cfg: ConfigGeneralState }) {
                     )}
                 </>
             )}
-            <div style={{ marginTop: 'auto', paddingTop: 14 }}>
+            <div className="cfg-guardar" style={{ marginTop: 'auto', paddingTop: 14 }}>
                 <DirtyHint show={cambiado('postventa', postventa)} />
                 <Button variant="primary" loading={guardando === 'postventa'} disabled={!cambiado('postventa', postventa)} onClick={guardarPostventa}>Guardar cambios</Button>
                 <ErrorInline msg={errores.postventa} />

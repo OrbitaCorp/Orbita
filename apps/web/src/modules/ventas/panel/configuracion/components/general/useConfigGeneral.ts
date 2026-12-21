@@ -7,6 +7,7 @@ import { useRouter } from 'next/router'
 import { useAuth } from '@/hooks/useAuth'
 import {
     ApiError,
+    type CheckoutPhoneMode,
     panelGetBusiness, updateBusiness,
     panelGetBusinessConfig, panelUpdateBusinessConfig,
     panelListBranches, panelUpdateBranch,
@@ -67,6 +68,7 @@ export function useConfigGeneral(onToast: (m: string) => void) {
         // por completo en checkout/detalle sin perder `ivaRate` (se guarda
         // igual, por si se reactiva). false hasta que cargue la config real.
         ivaDisabled: false,
+        checkoutPhoneMode: 'REQUIRED' as CheckoutPhoneMode,
     })
     // Sucursal de retiro (Branch, no BusinessConfig) — la principal/primera
     // activa, mismo criterio que ya usa storefront.service.ts para resolver
@@ -168,6 +170,7 @@ export function useConfigGeneral(onToast: (m: string) => void) {
                     transferBank: cfg.transferBank ?? '',
                     ivaRate: String(cfg.ivaRate),
                     ivaDisabled: cfg.ivaDisabled,
+                    checkoutPhoneMode: (cfg.checkoutPhoneMode ?? 'REQUIRED') as CheckoutPhoneMode,
                 }
                 const envios0 = {
                     // Los montos llegan del backend como texto: los muestro tal cual
@@ -310,6 +313,7 @@ export function useConfigGeneral(onToast: (m: string) => void) {
                 // RBT-691 — siempre se manda (selector cerrado, no texto libre vacío).
                 ivaRate: Number(pagos.ivaRate),
                 ivaDisabled: pagos.ivaDisabled,
+                checkoutPhoneMode: pagos.checkoutPhoneMode,
             }),
             'Métodos de pago guardados', pagos)
     }

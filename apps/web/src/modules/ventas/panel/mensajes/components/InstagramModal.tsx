@@ -1,39 +1,12 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Check, Clock, ExternalLink, X } from 'lucide-react'
+import { Check, X } from 'lucide-react'
 import { Button } from '@/design-system/components/Button'
-import { parseVideoEmbed } from '@/lib/storefront/utils'
-import { ApiError, disconnectInstagram, requestInstagramAccess, startInstagramConnect, type InstagramEstado } from '@/lib/api'
+import { ApiError, disconnectInstagram, startInstagramConnect, type InstagramEstado } from '@/lib/api'
 
-// Modal de Instagram: el único lugar desde donde se pide acceso, se conecta y se desconecta (lo abre
-// el botón de la bandeja de Mensajes y la pantalla de Difusión).
-//
-// Mientras la app de Meta no tenga acceso avanzado, solo conectan las cuentas que el equipo sumó como
-// evaluadoras, así que el recorrido son tres pasos que se ven siempre: 1) dejar el @usuario,
-// 2) esperar que confirmemos la cuenta, 3) aceptar la invitación y conectar. El estado de la API
-// decide en cuál está la persona.
-//
-// Ojo con el orden: la invitación de Instagram recién existe cuando el equipo suma la cuenta como
-// evaluadora y toca "Habilitar" en el superadmin. Mientras el pedido está pendiente (paso 2) NO se le
-// manda a Instagram a buscarla: no va a encontrar nada. La invitación se explica en el paso 3.
-
-const PASOS_EVALUADOR = 'Configuración → Apps y sitios web → Invitaciones de prueba'
-
-// Página de Instagram "Apps y sitios web", donde está la pestaña de invitaciones de prueba. Sin los
-// parámetros de seguimiento (fbclid y compañía) que trae el link copiado del navegador.
-const URL_INVITACIONES = 'https://www.instagram.com/accounts/manage_access/'
-
-// Video que muestra dónde aceptar la invitación de prueba en Instagram. Pegá acá la dirección de
-// YouTube, Vimeo o un archivo .mp4/.webm y aparece en el paso 3; mientras sea null, no se muestra.
-// Se borra junto con PASOS_EVALUADOR cuando Meta apruebe el acceso avanzado.
-//
-// Hoy es el tutorial "Cómo aceptar la invitación de Instagram y conectar tu cuenta" (40 s, con voz), aprobado en la
-// cola de Marketing (Superadmin → Marketing → Videos, tipo tutorial, id b3a011ad-7192-43a4-a270-888c8a9d1aa5).
-// La dirección es el archivo en R2: si ese video se borra de la cola, hay que volver a null o apuntar a otro.
-const VIDEO_EVALUADOR_URL: string | null =
-  'https://pub-4c590787fd69461f8d464b91d826c1b4.r2.dev/marketing/videos/033681c8-d745-43b1-a5ef-ba8e8e9b5887.mp4'
-
-const TITULOS_PASOS = ['Dejá tu usuario', 'Confirmamos tu cuenta', 'Aceptá la invitación y conectá']
+// Modal de Instagram: el único lugar desde donde se conecta y se desconecta (lo abre el botón de la
+// bandeja de Mensajes y la pantalla de Difusión). El dueño inicia sesión directamente con su cuenta
+// profesional de Instagram y autoriza a Órbita.
 
 // Glifo de Instagram (Feather). lucide-react ya no trae íconos de marcas.
 function GlifoInstagram({ size = 22 }: { size?: number }) {
@@ -86,20 +59,6 @@ export function InstagramModal({ estado, resultado = null, desde = 'mensajes', o
 
   const conectado = estado?.connected === true
 
-  // Mientras la cuenta no está conectada, el estado se vuelve a pedir solo cada 20 segundos (con la
-  // pestaña a la vista): si el equipo habilita el negocio con el modal abierto, pasa del paso 2 al 3
-  // sin tener que cerrarlo y abrirlo. Es lo único que se puede sincronizar: Instagram no avisa si
-  // la persona aceptó la invitación (eso se verifica al conectar).
-  const alCambiar = useRef(onCambio)
-  useEffect(() => { alCambiar.current = onCambio })
-  useEffect(() => {
-    if (conectado) return
-    const t = setInterval(() => {
-      if (document.visibilityState === 'visible') alCambiar.current()
-    }, 20_000)
-    return () => clearInterval(t)
-  }, [conectado])
-
   // Sin portal en el servidor: el modal siempre se abre desde un clic, pero Next renderiza primero.
   if (!montado) return null
 
@@ -127,11 +86,11 @@ export function InstagramModal({ estado, resultado = null, desde = 'mensajes', o
             )}
             {resultado === 'error' && (
               <p className="igm-aviso" role="alert">
-                No se pudo completar la conexión con Instagram. Si decía que no tenías permiso, falta aceptar la invitación de prueba: aceptala y volvé a tocar Verificar y conectar.
+                No se pudo completar la conexión con Instagram. Asegurate de usar una cuenta profesional (de empresa o de creador) y probá de nuevo.
               </p>
             )}
             <div className="igm-cuerpo">
-              {estado === null ? <p className="igm-suave">Cargando…</p> : <Recorrido estado={estado} desde={desde} onCambio={onCambio} />}
+              {estado === null ? <p className="igm-suave">Cargando…</p> : <ConectarCuenta desde={desde} />}
             </div>
             <Incluye />
           </>
@@ -142,121 +101,7 @@ export function InstagramModal({ estado, resultado = null, desde = 'mensajes', o
   )
 }
 
-// ─── Recorrido de tres pasos ───────────────────────────────────────────────────
-
-function Recorrido({ estado, desde, onCambio }: { estado: InstagramEstado; desde: 'mensajes' | 'difusion'; onCambio: () => void }) {
-  const solicitud = estado.habilitado === false ? estado.solicitud : null
-  const [editando, setEditando] = useState(false)
-  // 0 = dejar usuario, 1 = esperar, 2 = conectar.
-  const actual = estado.habilitado === false ? (solicitud && !editando ? 1 : 0) : 2
-
-  return (
-    <ol className="igm-pasos">
-      {TITULOS_PASOS.map((titulo, i) => {
-        const hecho = i < actual
-        const activo = i === actual
-        return (
-          <li key={titulo} className={`igm-paso${activo ? ' igm-activo' : ''}${hecho ? ' igm-hecho' : ''}`}>
-            <span className="igm-bolita" aria-hidden>{hecho ? <Check size={14} strokeWidth={3} /> : i + 1}</span>
-            <div className="igm-paso-texto">
-              <p className="igm-paso-titulo">
-                {titulo}
-                {hecho && i === 0 && solicitud && !editando && <span className="igm-usuario"> · @{solicitud.username}</span>}
-              </p>
-              {activo && i === 0 && <PedirUsuario inicial={solicitud?.username ?? ''} onEnviado={() => { setEditando(false); onCambio() }} />}
-              {activo && i === 1 && solicitud && <PendienteDeConfirmacion usuario={solicitud.username} />}
-              {hecho && i === 0 && solicitud && !editando && (
-                <button type="button" className="igm-enlace" onClick={() => setEditando(true)}>Cambiar usuario</button>
-              )}
-            </div>
-            {/* El paso 3 es el cierre del recorrido: su contenido ocupa todo el ancho del modal y va centrado,
-                en vez de quedar corrido a la derecha de la columna de los números. */}
-            {activo && i === 2 && <div className="igm-paso-ancho"><ConectarCuenta desde={desde} /></div>}
-          </li>
-        )
-      })}
-    </ol>
-  )
-}
-
-function PedirUsuario({ inicial, onEnviado }: { inicial: string; onEnviado: () => void }) {
-  const [usuario, setUsuario] = useState(inicial)
-  const [trabajando, setTrabajando] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const campoId = useId()
-
-  const enviar = async () => {
-    setTrabajando(true); setError(null)
-    try {
-      await requestInstagramAccess(usuario)
-      onEnviado()
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'No se pudo enviar el pedido. Probá de nuevo.')
-    } finally {
-      setTrabajando(false)
-    }
-  }
-
-  return (
-    <form className="igm-form" onSubmit={(e) => { e.preventDefault(); if (usuario.trim() && !trabajando) enviar() }}>
-      <p className="igm-suave">Escribí el usuario de la cuenta que vas a conectar. Tiene que ser <strong>profesional</strong> (de empresa o de creador).</p>
-      <label htmlFor={campoId} className="igm-etiqueta">Usuario de Instagram</label>
-      <div className="igm-campo">
-        <span className="igm-arroba" aria-hidden>@</span>
-        <input
-          id={campoId}
-          value={usuario.replace(/^@/, '')}
-          onChange={(e) => setUsuario(e.target.value)}
-          placeholder="tu_tienda"
-          maxLength={60}
-          autoFocus
-          autoCapitalize="none"
-          autoCorrect="off"
-          spellCheck={false}
-          autoComplete="off"
-          aria-invalid={error ? true : undefined}
-        />
-      </div>
-      {error && <p className="igm-error" role="alert">{error}</p>}
-      <Button type="submit" size="lg" loading={trabajando} disabled={!usuario.trim()} style={{ width: '100%', justifyContent: 'center' }}>Pedir acceso</Button>
-    </form>
-  )
-}
-
-// Paso 2: el pedido está en nuestras manos. Todavía no hay invitación en Instagram, así que se le dice
-// de frente que no busque nada ahí (ver el comentario de arriba).
-function PendienteDeConfirmacion({ usuario }: { usuario: string }) {
-  return (
-    <div>
-      <p className="igm-suave">
-        Tu pedido con <strong>@{usuario}</strong> está <strong>pendiente de confirmación</strong>. Estamos sumando tu cuenta como cuenta de prueba de la app de Órbita.
-      </p>
-      <div className="igm-nota">
-        <Clock size={15} strokeWidth={2} aria-hidden style={{ flexShrink: 0, marginTop: 2 }} />
-        <p>
-          Todavía <strong>no te mandamos la invitación</strong>, así que no hace falta que busques nada en Instagram por ahora.
-          Cuando la enviemos, este paso se completa y acá mismo te explicamos cómo aceptarla. Volvé a abrir esta ventana más tarde.
-        </p>
-      </div>
-    </div>
-  )
-}
-
-// Video de "dónde aceptar la invitación". Sin URL cargada (VIDEO_EVALUADOR_URL) no se muestra nada.
-function VideoTutorial() {
-  const video = parseVideoEmbed(VIDEO_EVALUADOR_URL)
-  if (!video) return null
-  const titulo = 'Cómo aceptar la invitación de prueba en Instagram'
-  return (
-    <figure className="igm-video">
-      {video.tipo === 'file' ? (
-        <video src={video.src} controls preload="metadata" playsInline aria-label={titulo} />
-      ) : (
-        <iframe src={video.src} title={titulo} loading="lazy" allow="fullscreen; picture-in-picture" allowFullScreen />
-      )}
-    </figure>
-  )
-}
+// ─── Conectar cuenta ───────────────────────────────────────────────────────────
 
 function ConectarCuenta({ desde }: { desde: 'mensajes' | 'difusion' }) {
   const [trabajando, setTrabajando] = useState(false)
@@ -276,21 +121,15 @@ function ConectarCuenta({ desde }: { desde: 'mensajes' | 'difusion' }) {
   return (
     <div className="igm-form igm-centro">
       <p className="igm-suave">
-        Te enviamos a tu Instagram la invitación de prueba de la app de Órbita. Aceptala desde <strong>{PASOS_EVALUADOR}</strong>.
-        Cuando la hayas aceptado, tocá <strong>Verificar y conectar</strong>: Instagram te muestra tu cuenta (si ya la tenés abierta en el navegador, no te pide la contraseña) y le das permiso a Órbita para{' '}
+        Usá una cuenta profesional de Instagram (de empresa o de creador). Si ya la tenés abierta en este navegador, no te pide la contraseña: solo confirmás los permisos para{' '}
         {desde === 'mensajes'
           ? 'leer y responder tus mensajes directos.'
           : 'leer y responder tus mensajes directos y comentarios, publicar tus productos cuando vos lo confirmes y ver tus estadísticas. Los permisos se piden una sola vez.'}
       </p>
-      <a className="igm-externo" href={URL_INVITACIONES} target="_blank" rel="noopener noreferrer">
-        Abrir invitaciones en Instagram <ExternalLink size={15} strokeWidth={2} aria-hidden />
-        <span className="igm-solo-lector"> (se abre en una pestaña nueva)</span>
-      </a>
-      <VideoTutorial />
       {error && <p className="igm-error" role="alert">{error}</p>}
-      <Button size="lg" loading={trabajando} onClick={conectar} style={{ width: '100%', justifyContent: 'center' }}>Verificar y conectar</Button>
+      <Button size="lg" loading={trabajando} onClick={conectar} style={{ width: '100%', justifyContent: 'center' }}>Conectar con Instagram</Button>
       <p className="igm-suave igm-pie">
-        Si Instagram te dice que no tenés permiso, es que todavía falta aceptar la invitación: aceptala y volvé a tocar acá.
+        Órbita nunca publica ni responde nada sin tu confirmación.
       </p>
     </div>
   )
@@ -395,59 +234,13 @@ const CSS = `
 .igm-cuerpo { padding: 4px 28px 24px; }
 .igm-aviso { margin: 0 28px 4px; padding: 10px 12px; border-radius: 10px; font-size: 12.5px; line-height: 1.5; color: var(--color-text); background: var(--color-surface-alt); border: 1px solid var(--color-border); }
 .igm-suave { margin: 0 0 12px; font-size: 13px; line-height: 1.55; color: var(--color-muted); }
-.igm-suave strong, .igm-nota strong { color: var(--color-text); font-weight: 600; }
-
-.igm-pasos { list-style: none; margin: 0; padding: 0; }
-.igm-paso { position: relative; display: grid; grid-template-columns: 28px 1fr; column-gap: 14px; padding-bottom: 18px; }
-.igm-paso:last-child { padding-bottom: 0; }
-.igm-paso:not(:last-child)::before {
-  content: ''; position: absolute; left: 13px; top: 30px; bottom: 2px; width: 2px; border-radius: 2px; background: var(--color-border);
-}
-.igm-hecho:not(:last-child)::before { background: var(--color-success); opacity: 0.55; }
-.igm-bolita {
-  width: 28px; height: 28px; border-radius: 50%; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center;
-  font-size: 12.5px; font-weight: 700; border: 2px solid var(--color-border); color: var(--color-muted); background: var(--color-surface);
-}
-.igm-activo .igm-bolita { border-color: var(--color-primary); color: var(--color-primary); box-shadow: 0 0 0 4px var(--color-primary-bg); }
-.igm-hecho .igm-bolita { border-color: var(--color-success); background: var(--color-success); color: #fff; }
-.igm-paso-texto { min-width: 0; padding-top: 3px; }
-.igm-paso-ancho { grid-column: 1 / -1; min-width: 0; margin-top: 4px; }
-.igm-activo:last-child .igm-paso-titulo { margin-bottom: 0; }
-.igm-paso-titulo { margin: 0 0 8px; font-size: 14px; font-weight: 600; line-height: 1.3; color: var(--color-muted); }
-.igm-activo .igm-paso-titulo, .igm-hecho .igm-paso-titulo { color: var(--color-text); }
-.igm-paso:not(.igm-activo) .igm-paso-titulo { margin-bottom: 0; }
-.igm-hecho .igm-paso-titulo { margin-bottom: 2px; }
-.igm-usuario { font-weight: 500; color: var(--color-muted); }
+.igm-suave strong { color: var(--color-text); font-weight: 600; }
 
 .igm-form { display: flex; flex-direction: column; }
-.igm-etiqueta { margin: 0 0 6px; font-size: 12px; font-weight: 600; color: var(--color-text); }
-.igm-campo {
-  display: flex; align-items: center; height: 48px; padding: 0 14px; margin-bottom: 14px; box-sizing: border-box;
-  border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-surface-alt);
-  transition: border-color 150ms, box-shadow 150ms, background-color 150ms;
-}
-.igm-campo:focus-within { border-color: var(--color-primary); background: var(--color-surface); box-shadow: 0 0 0 4px var(--color-primary-bg); }
-.igm-arroba { margin-right: 4px; font-size: 15px; font-weight: 600; color: var(--color-muted); }
-.igm-campo input { flex: 1; min-width: 0; height: 100%; border: none; outline: none; background: transparent; font: inherit; font-size: 16px; color: var(--color-text); }
-.igm-campo input::placeholder { color: var(--color-muted); opacity: 0.7; }
 .igm-error { margin: -4px 0 12px; font-size: 12.5px; line-height: 1.4; color: var(--color-error); }
 
-.igm-nota { display: flex; gap: 8px; margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; font-size: 12.5px; line-height: 1.5; color: var(--color-muted); background: var(--color-surface-alt); }
-.igm-nota p { margin: 0; }
-.igm-video { position: relative; aspect-ratio: 16 / 9; margin: 0 0 12px; overflow: hidden; border-radius: 12px; border: 1px solid var(--color-border); background: var(--color-surface-alt); }
-.igm-video video, .igm-video iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #000; }
 .igm-centro, .igm-centro .igm-suave, .igm-centro .igm-error { text-align: center; }
 .igm-pie { margin: 10px 0 0; font-size: 12px; }
-.igm-externo {
-  display: flex; align-items: center; justify-content: center; gap: 8px; height: 46px; margin: 0 0 12px; box-sizing: border-box;
-  border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-surface); text-decoration: none;
-  font-size: 14px; font-weight: 600; color: var(--color-text); transition: background-color 150ms, border-color 150ms;
-}
-.igm-externo:hover { background: var(--color-surface-alt); border-color: var(--color-muted); }
-.igm-externo:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
-.igm-solo-lector { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.igm-enlace { align-self: flex-start; padding: 6px 0; border: none; background: transparent; cursor: pointer; font: inherit; font-size: 12.5px; color: var(--color-primary); text-decoration: none; }
-.igm-enlace:hover { text-decoration: underline; text-underline-offset: 3px; }
 
 .igm-incluye { display: flex; flex-direction: column; gap: 8px; padding: 16px 28px 22px; border-top: 1px solid var(--color-border); border-radius: 0 0 22px 22px; }
 .igm-fila { display: flex; align-items: flex-start; gap: 9px; margin: 0; font-size: 12.5px; line-height: 1.4; color: var(--color-text); }
@@ -461,11 +254,11 @@ const CSS = `
 .igm-peligro:hover:not(:disabled) { background: var(--color-error-bg); }
 .igm-peligro:disabled { opacity: 0.6; cursor: not-allowed; }
 
-.igm-cerrar:focus-visible, .igm-enlace:focus-visible, .igm-peligro:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.igm-cerrar:focus-visible, .igm-peligro:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 
 @keyframes igm-fade { from { opacity: 0 } to { opacity: 1 } }
 @keyframes igm-pop { from { opacity: 0; transform: translateY(10px) scale(0.98) } to { opacity: 1; transform: none } }
-@media (prefers-reduced-motion: reduce) { .igm-fondo, .igm-panel { animation: none; } .igm-campo, .igm-cerrar, .igm-peligro { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .igm-fondo, .igm-panel { animation: none; } .igm-cerrar, .igm-peligro { transition: none; } }
 @media (max-width: 520px) {
   .igm-fondo { padding: 12px; }
   .igm-panel { border-radius: 18px; }

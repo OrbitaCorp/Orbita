@@ -128,7 +128,7 @@ export const CAPITULOS: Capitulo[] = [
 // ═══════════════════════════════════════════════════════════════════════════
 {
     id: 'navegacion', titulo: 'Moverte por el panel', Icon: Compass, ilustracion: 'layout-panel',
-    resumen: 'El menú de la izquierda, la barra de arriba y por qué no todos ven lo mismo.',
+    resumen: 'El menú de la izquierda, la barra de arriba, el panel en el celular y por qué no todos ven lo mismo.',
     temas: [
         {
             id: 'menu-lateral', titulo: 'El menú de la izquierda',
@@ -140,7 +140,7 @@ export const CAPITULOS: Capitulo[] = [
                     'El ícono de **colapsar**, arriba a la derecha del menú, lo achica a una franja de íconos para ganar pantalla.',
                     'Los **puntitos y números** al lado de un módulo son cosas que te esperan: mensajes sin leer, por ejemplo.',
                 ] },
-                { tipo: 'nota', variante: 'tip', texto: 'En el celular el menú está detrás del botón de las tres rayas, arriba a la izquierda.' },
+                { tipo: 'nota', variante: 'tip', texto: 'En el celular no hay menú lateral: el panel se maneja como una app, con la barra de abajo (ver El panel en el celular).' },
             ],
         },
         {
@@ -154,6 +154,22 @@ export const CAPITULOS: Capitulo[] = [
                     { label: 'Orbi AI', texto: 'El asistente, al lado de la búsqueda: el botón con la mascota, que toma la forma de la pantalla en la que estás. Le preguntás por tus números, por un pedido, o cómo se hace algo, y contesta con datos de TU negocio.' },
                     { label: 'Tu avatar', texto: 'El círculo con tus iniciales, a la derecha de todo: tu nombre y tu rol, Mi perfil, [[Ir a la tienda]] para verla como cliente, y Cerrar sesión.' },
                 ] },
+                { tipo: 'nota', variante: 'tip', texto: 'En el celular la barra de arriba es más corta: el nombre de tu tienda (o la flecha para volver y el nombre de la pantalla), Orbi, Mensajes y la campana. El modo oscuro, tu perfil y cerrar sesión están en Más.' },
+            ],
+        },
+        {
+            id: 'celular', titulo: 'El panel en el celular',
+            bloques: [
+                { tipo: 'parrafo', texto: 'En el celular el panel funciona como una app: abajo hay una barra fija con cinco lugares y no hace falta abrir ningún menú.' },
+                { tipo: 'campos', items: [
+                    { label: 'Inicio', texto: 'Lo que tenés que atender hoy, tus números y los últimos pedidos.' },
+                    { label: 'Productos', texto: 'Tu catálogo, con el buscador, los filtros y las categorías.' },
+                    { label: 'Crear', texto: 'El botón grande del medio. Abre ¿Qué querés crear?: Producto (lo más usado, con una foto, nombre y precio alcanza), [[Venta en mostrador]], [[Pedido manual]], Descuento, Cupón, Categoría e [[Importar Excel]]. Cada uno te lleva directo a su formulario.' },
+                    { label: 'Pedidos', texto: 'Los pedidos por estado. El número sobre el ícono son los pedidos que esperan que los confirmes.' },
+                    { label: 'Más', texto: 'Todo lo demás, agrupado: Ventas (Clientes, Mensajes, Descuentos y cupones, Reportes), Hacé crecer tu tienda (Difusión en Instagram, Avanzado), Tu tienda (Apariencia, Pagos, Envíos, Dominio, Cancelaciones y devoluciones), Tu negocio (Datos del negocio, Contacto, Redes sociales, Equipo, Notificaciones, Registro de actividad) y Cuenta y ayuda (Suscripción, Manual del panel, Soporte). Arriba tiene tu perfil y un buscador; abajo, tus otros espacios, el modo oscuro, [[Ver mi tienda]], cerrar sesión y la zona peligrosa.' },
+                ] },
+                { tipo: 'parrafo', texto: 'Al entrar a una pantalla de adentro (un pedido, un formulario, una opción de Configuración) la barra de abajo se esconde para dejarle lugar a la acción de esa pantalla, y arriba aparece la flecha para volver.' },
+                { tipo: 'nota', variante: 'tip', texto: 'Si no encontrás algo, en Más tocá ¿No lo encontrás? y preguntale a Orbi: te lleva a la pantalla.' },
             ],
         },
         {
@@ -213,9 +229,11 @@ export const CAPITULOS: Capitulo[] = [
         {
             id: 'whatsapp-de-orbita', titulo: 'Manejar la tienda por WhatsApp',
             bloques: [
-                { tipo: 'parrafo', texto: 'Debajo de las alertas puede aparecer la tarjeta **Manejá tu tienda por WhatsApp** (la ven el propietario y los administradores, en todos los planes). No hace falta vincular nada: escribile al WhatsApp de Órbita desde el celular que cargaste en tu tienda y Orbi te reconoce solo. Con [[Abrir el chat]] vas directo a la charla, y desde cualquier pantalla también con el **ícono de WhatsApp** de la barra de arriba. Para manejarla desde otro celular (el de un socio, un empleado u otro tuyo, hasta 5) tocá [[Sumar otro número]]: te muestra un código de un solo uso que vence a los 15 minutos, lo mandás desde ese celular con [[Abrir WhatsApp]] (o [[Copiar mensaje]] y lo pegás) y en unos segundos queda sumado.' },
+                { tipo: 'parrafo', texto: 'Debajo de las alertas puede aparecer la tarjeta **Manejá tu tienda por WhatsApp** (la ven el propietario y los administradores). Es una función del **plan Avanzado**, incluida en los días de prueba: con el plan Base, la tarjeta y el ícono te preguntan si sabías que se puede, te cuentan qué trae y te llevan a Suscripción con [[Ver qué incluye]] o [[Ver plan Avanzado]], y si le escribís igual, Orbi te explica que es del Avanzado (pagar el plan, hablar con una persona y avisar de un error por ese chat andan siempre). No hace falta vincular nada: escribile al WhatsApp de Órbita desde el celular que cargaste en tu tienda y Orbi te reconoce solo. Con [[Abrir el chat]] vas directo a la charla, y desde cualquier pantalla también con el **ícono de WhatsApp** de la barra de arriba (en el celular, desde Más). Para manejarla desde otro celular (el de un socio, un empleado u otro tuyo, hasta 5) tocá [[Sumar otro número]]: te muestra un código de un solo uso que vence a los 15 minutos, lo mandás desde ese celular con [[Abrir WhatsApp]] (o [[Copiar mensaje]] y lo pegás) y en unos segundos queda sumado.' },
                 { tipo: 'campos', items: [
-                    { label: 'Cargar un producto', texto: 'Le mandás una o más fotos con el nombre y el precio ("remera lisa, 15 mil, tengo 4"). Orbi pregunta lo que falte y te muestra el resumen con [[Publicar]], [[Guardar borrador]] y [[Cambiar]]. También entran talles y colores (hasta 2 opciones, con stock, precio y costo de cada combinación), el costo, un precio anterior y la ficha técnica: el resumen te ofrece lo que falta, sin obligarte.' },
+                    { label: 'Cargar un producto', texto: 'Le mandás una foto y Orbi te propone el nombre, la categoría y la descripción; vos le decís el precio y cuántos tenés. Si ya sabés cómo lo querés, escribilo con la foto ("remera lisa, 15 mil, tengo 4"): lo que decís vos vale más que lo que vio. Te muestra el resumen con [[Publicar]], [[Guardar borrador]] y [[Cambiar]]. También entran talles y colores (hasta 2 opciones, con stock, precio y costo de cada combinación), el costo, un precio anterior y la ficha técnica: el resumen te ofrece lo que falta, sin obligarte.' },
+                    { label: 'Varios productos por foto', texto: 'Le mandás hasta 10 fotos juntas, una por producto. Orbi te pregunta si son del mismo producto o uno por foto, te pasa la lista numerada con lo que reconoció y le contestás los precios ("1: 25 mil, tengo 3"). Antes de crearlos te muestra todo. Si venís cargando de a uno, te avisa una vez que se puede así; si preferís seguir de a uno, no insiste.' },
+                    { label: 'Imagen para publicar', texto: 'Solo si se lo pedís ("haceme una imagen para publicar con el precio", "ponele fondo de madera"): Orbi cambia el fondo, saca la mano que sostiene el producto y te manda la imagen con el nombre, el precio y la dirección de tu tienda. La podés usar en tu tienda (sin el precio escrito), pedir otra o sacarle el precio. Como la inteligencia artificial vuelve a dibujar el producto, mirala bien antes de publicarla. Hasta 10 por día. Si no la pedís, tu foto queda como la mandaste.' },
                     { label: 'Fotos', texto: 'Si con la foto escribís el color ("la roja") o "principal", Orbi la pone donde va; si no, te pregunta. Para cambiar o sumar fotos de un producto que ya está cargado, mandalas con el nombre del producto ("fotos nuevas de la remera lisa"): te muestra qué va a hacer con [[Confirmar]] y [[Cancelar]].' },
                     { label: 'Cambiar lo que ya existe', texto: 'Precio, stock, descripción, publicar u ocultar un producto (también de un talle o color puntual), borrarlo o sacarle una foto; cambiar los precios de muchos productos a la vez (por porcentaje, multiplicando, sumando un monto o poniendo un precio fijo, con redondeo), de una categoría, de varios productos o de todo; crear descuentos y cupones, pausarlos o activarlos, y cambiar el estado de un pedido. Cada cambio te llega con [[Confirmar]] y [[Cancelar]]: nada se hace sin que lo toques.' },
                     { label: 'Consultar', texto: 'Ventas de hoy o del mes, lo más vendido, pedidos pendientes y clientes, con los mismos números que el panel.' },
@@ -302,10 +320,11 @@ export const CAPITULOS: Capitulo[] = [
                     { label: 'Pendientes', color: '#F59E0B', texto: 'Entró la compra pero todavía no confirmaste el pago. Acá es donde empieza tu trabajo.' },
                     { label: 'Confirmados', color: '#10B981', texto: 'El pago está y el pedido es tuyo para preparar.' },
                     { label: 'En prep.', color: '#8B5CF6', texto: 'Lo estás armando.' },
-                    { label: 'Enviados', color: '#3B82F6', texto: 'Salió para el cliente o está listo para que lo retire.' },
+                    { label: 'Enviados', color: '#3B82F6', texto: 'Salió para el cliente.' },
                     { label: 'Entregados', color: '#94A3B8', texto: 'Llegó. El ciclo se cerró. Las ventas de mostrador ya cobradas entran directo acá.' },
                     { label: 'Cancelados', color: '#EF4444', texto: 'No se concretó. Quedan registrados, no desaparecen.' },
                 ] },
+                { tipo: 'nota', variante: 'dato', texto: 'Un pedido con **retiro en el local** no pasa por En preparación ni Enviado: va de Pendiente a Confirmado y, cuando el cliente lo pasa a buscar, lo marcás como **Retirado** (botón **Marcar como retirado**). Queda en la pestaña Entregados.' },
                 { tipo: 'nota', variante: 'tip', texto: 'En el celular las pestañas se convierten en una tira de chips que se desliza con el dedo.' },
             ],
         },
@@ -593,8 +612,8 @@ export const CAPITULOS: Capitulo[] = [
             id: 'instagram-conexion', titulo: 'Conectar tu Instagram',
             bloques: [
                 { tipo: 'parrafo', texto: 'En el módulo **Difusión** del menú lateral conectás la cuenta profesional de Instagram de tu negocio. Una vez conectada podés responder tus mensajes directos, publicar, responder comentarios y ver estadísticas, todo desde Difusión.' },
-                { tipo: 'parrafo', texto: 'Instagram está en acceso anticipado: si todavía no lo tenés, escribí el usuario de tu cuenta y tocá [[Pedir acceso]]. El pedido queda pendiente de confirmación hasta que sumemos tu cuenta como cuenta de prueba de la app; recién ahí te mandamos la invitación de Instagram y aparece el botón para conectar.' },
-                { tipo: 'parrafo', texto: 'Mientras no hayas conectado, todas las pantallas de **Difusión** muestran un video de cómo funciona y, al lado, lo que vas a poder hacer. La ventana de conexión se abre sola únicamente cuando ya podés conectar (el **Paso 3 de 3**); antes de eso la abrís vos con el botón de la tarjeta de Instagram.' },
+                { tipo: 'parrafo', texto: 'Tocá [[Conectar Instagram]] y después [[Conectar con Instagram]] para iniciar sesión con tu cuenta profesional (de empresa o de creador) y autorizar a Órbita. Si ya tenés la sesión abierta en el navegador, no te pide la contraseña.' },
+                { tipo: 'parrafo', texto: 'Mientras no hayas conectado, todas las pantallas de **Difusión** muestran un video de cómo funciona y, al lado, lo que vas a poder hacer; la ventana de conexión se abre sola al entrar para que conectes tu cuenta en un paso.' },
                 { tipo: 'nota', variante: 'tip', texto: 'Al conectar desde Difusión se piden de una vez todos los permisos: mensajes, publicar, comentarios y estadísticas. Si tu conexión es vieja y le falta alguno, la pantalla que lo necesita te muestra [[Autorizar]] para darlo.' },
             ],
             ir: { label: 'Ir a Difusión', seccion: 'difusion' },
@@ -944,6 +963,7 @@ export const CAPITULOS: Capitulo[] = [
                 { tipo: 'parrafo', texto: 'Una grilla donde elegís, evento por evento, si querés el aviso **en el panel** (la campana), **por email** (a tu correo y al de tu equipo), los dos, o ninguno.' },
                 { tipo: 'campos', titulo: 'Ventas', items: [
                     { label: 'Nuevo pedido', texto: 'Cada vez que entra un pedido nuevo.' },
+                    { label: 'Pedidos nuevos por WhatsApp', texto: 'Un interruptor aparte, debajo de la grilla, prendido de entrada. Es del **plan Avanzado** (también durante los días gratis). Cuando un cliente compra en la tienda, Orbi le escribe al dueño desde el WhatsApp de Órbita con el número de pedido, quién compró, el total, los productos y si es **con envío a domicilio** o **para retirar en el local**, y un botón que abre el pedido en el panel. Llega al **WhatsApp de atención** de la tienda (Configuración → General → Contacto) o, si ese no sirve, al último número desde el que el dueño le escribió a Orbi. Si el cliente paga con Mercado Pago, avisa cuando el pago se aprueba. No avisa por las ventas cargadas a mano en el panel.' },
                     { label: 'Pago confirmado', texto: 'Se acreditó un pago que estaba pendiente.' },
                     { label: 'Pedido cancelado', texto: 'Un pedido se canceló.' },
                     { label: 'Cancelación pedida', texto: 'Un cliente pidió cancelar un pedido ya confirmado.' },
@@ -977,8 +997,8 @@ export const CAPITULOS: Capitulo[] = [
             id: 'cfg-suscripcion', titulo: 'Suscripción',
             bloques: [
                 { tipo: 'parrafo', texto: 'Qué plan tenés, qué incluye, cuándo se renueva y cómo cambiarlo. Acá también se activa el **paquete Avanzado**, que se paga aparte de la suscripción mensual.' },
-                { tipo: 'parrafo', texto: 'Empezás con **25 días gratis**, sin tarjeta, tanto si creaste tu espacio en la web como por WhatsApp (o con el **primer mes** pago, si preferiste pagarlo al registrarte). Antes de que termine te avisamos por mail, y desde acá elegís el plan (mensual, semestral o anual) y autorizás el débito automático en Mercado Pago. Lo podés autorizar con **cualquier cuenta de Mercado Pago** (no tiene que tener el mismo email con el que entrás a Órbita) o sin cuenta, con una tarjeta de crédito o débito. Si entraste con un **precio congelado**, esta pantalla te dice cuánto pagás por mes y cuántos cobros a ese precio te quedan; vale para el plan mensual y después pasás al precio de lista.' },
-                { tipo: 'parrafo', texto: 'Cada plan muestra el precio por mes para comparar y, debajo, **lo que se cobra de verdad**: el semestral se paga entero cada 6 meses y el anual una vez por año (por ejemplo, $ 156.000 por año). Arriba del botón para activar el plan dice **Vas a pagar** con el monto exacto que vas a autorizar en Mercado Pago, con el código de descuento o el precio congelado ya aplicados. El código vale solo para el primer cobro, y el precio congelado solo para el plan mensual: si elegís semestral o anual, pagás el precio de lista.' },
+                { tipo: 'parrafo', texto: 'Empezás con **25 días gratis**, sin tarjeta, tanto si creaste tu espacio en la web como por WhatsApp (o con el **primer mes** pago, si preferiste pagarlo al registrarte). Antes de que termine te avisamos por mail, y desde acá elegís el plan (mensual, semestral o anual) y tocás [[Pagar]] para abonar en Mercado Pago. Podés pagar con **cualquier cuenta de Mercado Pago** (no tiene que tener el mismo email con el que entrás a Órbita) o sin cuenta, con una tarjeta de crédito o débito. Si entraste con un **precio congelado**, esta pantalla te dice cuánto pagás por mes y cuántos cobros a ese precio te quedan; vale para el plan mensual y después pasás al precio de lista.' },
+                { tipo: 'parrafo', texto: 'Cada plan muestra el precio por mes para comparar y, debajo, **lo que se cobra de verdad**: el semestral se paga entero cada 6 meses y el anual una vez por año (por ejemplo, $ 156.000 por año). Arriba del botón [[Pagar]] dice **Vas a pagar** con el monto exacto que vas a abonar en Mercado Pago, con el código de descuento o el precio congelado ya aplicados. El código vale solo para ese cobro, y el precio congelado solo para el plan mensual: si elegís semestral o anual, pagás el precio de lista.' },
             ],
             ir: { label: 'Abrir Suscripción', seccion: 'configuracion', query: { vista: 'suscripcion' } },
         },
@@ -1028,6 +1048,7 @@ export const CAPITULOS: Capitulo[] = [
                     { label: 'Modales de anuncios', texto: 'Avisos que aparecen en tu tienda: una bienvenida con descuento, un anuncio de temporada. Elegís el **formato** (barra flotante, ventana, foto y texto, tarjeta en la esquina, cinta, hoja inferior, cupón, pantalla completa o pestaña lateral), los colores o una temática, y una foto opcional, con una vista previa en computadora y celular.' },
                     { label: '2x1 y 3x2', texto: 'La promo "llevá X, pagá Y" aplicada sola en el carrito, sin código, con un cartel en la tarjeta del producto.' },
                     { label: 'Plantillas de Home', texto: 'Diseños alternativos para la **portada** de tu tienda. El resto — catálogo, checkout, perfil — queda igual. Se prueban con [[Ver cómo queda]] antes de aplicar. Los colores y la tipografía son de la plantilla y no se cambian; lo que se muestra lo decidís vos. Con la plantilla puesta, en la pestaña **Contenido** prendés y apagás las filas de productos (Destacados, Nuevos ingresos, Recomendados, Top ventas), la sección de categorías, el anuncio de arriba, la barra de búsqueda, el WhatsApp, las opiniones de clientes y los cartelitos de las tarjetas (Nuevo, Oferta con el porcentaje y Últimas unidades), y cargás el banner parallax, las marcas y el video. Una fila sin productos no aparece aunque esté prendida. Tres de ellas (Base, Carbón y Bloque) son gratis con cualquier plan: se activan desde Configuración → Apariencia → Plantillas por defecto, igual que las demás si tenés el paquete.' },
+                    { label: 'Tu tienda por WhatsApp', texto: 'Le escribís a Orbi al WhatsApp de Órbita y te carga productos desde una foto, arma la imagen para publicar, cambia precios y stock y te cuenta tus ventas. El detalle está en Inicio → Manejar la tienda por WhatsApp.' },
                     { label: 'Prueba social', texto: 'Notificaciones tipo "Fulano compró tal producto", armadas con pedidos **reales** de tu tienda. Nunca con datos inventados.' },
                     { label: 'Oferta relámpago', texto: 'Un descuento que dura poco y se muestra en tu tienda con un reloj en cuenta regresiva. Se arma desde Descuentos, como cualquier otro, ahí mismo se elige su diseño, y se prende o apaga desde acá.' },
                 ] },
@@ -1055,6 +1076,18 @@ export const CAPITULOS: Capitulo[] = [
                 ] },
             ],
             ir: { label: 'Ir a Mi perfil', seccion: 'perfil' },
+        },
+        {
+            id: 'espacios', titulo: 'Más de un negocio con la misma cuenta',
+            bloques: [
+                { tipo: 'parrafo', texto: 'Si tenés dos negocios, no necesitás dos emails: los dos quedan en la misma cuenta, con la misma contraseña. Cada uno es un espacio aparte, con su dirección, sus datos, su equipo y su plan.' },
+                { tipo: 'campos', items: [
+                    { label: 'Sumar otro', texto: 'En el menú de tu avatar tocá [[Crear otro espacio]] (en el celular está en Más). Cuando llegues a Tu cuenta, poné el mismo email y tu contraseña de siempre. La prueba gratis es una por rubro: si ya la usaste en una tienda, otra tienda se paga desde el primer mes.' },
+                    { label: 'Pasar de uno a otro', texto: 'En el mismo menú, debajo de **Cambiar de espacio**, están tus otros negocios: tocás uno y entrás, sin volver a poner la contraseña.' },
+                    { label: 'Al iniciar sesión', texto: 'Si tenés más de un espacio, primero te preguntamos a cuál querés entrar.' },
+                ] },
+                { tipo: 'nota', variante: 'dato', texto: 'Si cambiás la contraseña en uno, cambia en todos. Si en uno de tus negocios entrás con otra contraseña, o cambiaste el email, ese no aparece en la lista: se entra aparte.' },
+            ],
         },
         {
             id: 'ver-tienda', titulo: 'Ver tu tienda como cliente',

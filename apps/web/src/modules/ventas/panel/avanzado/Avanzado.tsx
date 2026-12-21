@@ -21,7 +21,7 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/router'
 import {
-    Sparkles, Trophy, MessageSquareText, LayoutTemplate, Timer, ShoppingBag, Lock, ArrowRight, Crown, Tag,
+    Sparkles, Trophy, MessageSquareText, LayoutTemplate, Timer, ShoppingBag, Lock, ArrowRight, Crown, Tag, ChevronRight,
 } from 'lucide-react'
 import type { ComponentType } from 'react'
 import { Card } from '@/design-system/components/Card'
@@ -40,6 +40,8 @@ import { Toggle } from '../configuracion/components/ConfigControls'
 import { useCountdownSettings, useSetCountdownEnabled } from '../descuentos/hooks/useCountdownSettings'
 import { fmtFechaHora } from '../descuentos/utils'
 import { useAhora } from '@/hooks/useAhora'
+import { CSS_AVANZADO_MOVIL } from './movil'
+import { CSS_DESCUENTOS_MOVIL } from '../descuentos/movil'
 
 type IconType = ComponentType<{ size?: number; strokeWidth?: number; color?: string }>
 
@@ -140,20 +142,28 @@ export default function Avanzado() {
     // Si el negocio no tiene el add-on, "juegos"/"modales" en la URL (a mano
     // o un link viejo) cae a la grilla de siempre en vez de mostrar un form
     // roto — el gate real de todos modos vive en el backend (AddonGuard).
+    // `av-app`: estilos del celular (movil.ts). El modal de 2x1 reutiliza los
+    // campos de Descuentos, de ahí los estilos de ese módulo también.
+    const app = (pantalla: React.ReactNode) => (
+        <div className="av-app">
+            <style>{CSS_AVANZADO_MOVIL + CSS_DESCUENTOS_MOVIL}</style>
+            {pantalla}
+        </div>
+    )
     if (vista === 'juegos' && advanced) {
-        return <JuegosConfig onVolver={volverAGrilla} />
+        return app(<JuegosConfig onVolver={volverAGrilla} />)
     }
     if (vista === 'modales' && advanced) {
-        return <PromoModalConfig onVolver={volverAGrilla} />
+        return app(<PromoModalConfig onVolver={volverAGrilla} />)
     }
     if (vista === 'dos-por-uno' && advanced) {
-        return <TwoForOneConfig onVolver={volverAGrilla} />
+        return app(<TwoForOneConfig onVolver={volverAGrilla} />)
     }
     if (vista === 'plantillas' && advanced) {
-        return <PlantillasConfig onVolver={volverAGrilla} />
+        return app(<PlantillasConfig onVolver={volverAGrilla} />)
     }
     if (vista === 'prueba-social' && advanced) {
-        return <SocialProofConfig onVolver={volverAGrilla} />
+        return app(<SocialProofConfig onVolver={volverAGrilla} />)
     }
 
     const irADescuentosRelampago = () => {
@@ -167,15 +177,23 @@ export default function Avanzado() {
         router.push({ pathname: adminPath(negocioId, moduloPadre, 'descuentos'), query: { vista: 'detalle', id } })
     }
 
-    return (
-        <div style={pageWrap}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 6 }}>
+    // Fila de la lista del celular: abre la configuración o, sin el paquete,
+    // la ficha de qué incluye (lo mismo que los botones de cada tarjeta).
+    const abrir = (f: Feature) => {
+        if (!advanced) { setDetalle(f); return }
+        if (CON_PANTALLA.includes(f.key)) irA(f.key)
+        else setProximamente(f)
+    }
+
+    return app(
+        <div className="av-pagina" style={pageWrap}>
+            <div className="av-cab-raiz" style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 6 }}>
                 <div style={{ width: 40, height: 40, borderRadius: 10, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--color-primary-bg)' }}>
                     <Sparkles size={19} strokeWidth={1.8} color="var(--color-primary)" />
                 </div>
                 <h1 style={{ fontSize: 26, fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--color-text)', margin: 0 }}>Avanzado</h1>
             </div>
-            <div style={{ fontSize: 14, color: 'var(--color-muted)', margin: '0 0 22px', maxWidth: 640 }}>
+            <div className="av-bajada" style={{ fontSize: 14, color: 'var(--color-muted)', margin: '0 0 22px', maxWidth: 640 }}>
                 Funcionalidades pagas aparte de tu suscripción: juegos con premio, modales de anuncios, plantillas de Home y más.
             </div>
 
@@ -186,7 +204,7 @@ export default function Avanzado() {
             )}
 
             {!cargando && !advanced && !errorCarga && (
-                <Card padding="md" style={{ marginBottom: 20, maxWidth: ANCHO_CONTENIDO, display: 'flex', alignItems: 'center', gap: 16, background: 'var(--color-primary-bg)', border: '1px solid var(--color-primary)' }}>
+                <Card padding="md" className="av-upsell" style={{ marginBottom: 20, maxWidth: ANCHO_CONTENIDO, display: 'flex', alignItems: 'center', gap: 16, background: 'var(--color-primary-bg)', border: '1px solid var(--color-primary)' }}>
                     <Crown size={22} strokeWidth={1.8} color="var(--color-primary)" style={{ flexShrink: 0 }} />
                     <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--color-text)' }}>Todavía no tenés el paquete Avanzado</div>
@@ -196,7 +214,40 @@ export default function Avanzado() {
                 </Card>
             )}
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 18, maxWidth: ANCHO_CONTENIDO, alignItems: 'stretch' }}>
+            {/* Celular: las herramientas como filas tocables (la grilla de abajo se esconde). */}
+            {cargando ? (
+                <div className="av-lista-sk" aria-hidden>{[0, 1, 2, 3].map(i => <span key={i} />)}</div>
+            ) : (
+                <div className="av-lista">
+                    {FEATURES.map(f => (
+                        advanced && f.key === 'oferta-relampago' ? (
+                            <div key={f.key} className="av-fila av-fila-oferta">
+                                <span className="av-fila-icono"><f.Icon size={20} strokeWidth={1.7} /></span>
+                                <span className="av-fila-textos">
+                                    <span className="av-fila-t1">{f.label}</span>
+                                    <span className="av-fila-t2">{f.desc}</span>
+                                </span>
+                                <div className="av-fila-oferta-pie">
+                                    <TarjetaOfertaRelampago onCrear={irADescuentosRelampago} onVerDescuento={irADescuento} />
+                                </div>
+                            </div>
+                        ) : (
+                            <button key={f.key} type="button" className="av-fila ds-hover" onClick={() => abrir(f)}>
+                                <span className="av-fila-icono"><f.Icon size={20} strokeWidth={1.7} /></span>
+                                <span className="av-fila-textos">
+                                    <span className="av-fila-t1">{f.label}</span>
+                                    <span className="av-fila-t2">{f.desc}</span>
+                                </span>
+                                <span className="av-fila-fin" aria-hidden>
+                                    {advanced ? <ChevronRight size={18} strokeWidth={1.8} /> : <Lock size={16} strokeWidth={1.8} />}
+                                </span>
+                            </button>
+                        )
+                    ))}
+                </div>
+            )}
+
+            <div className="av-grilla" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 18, maxWidth: ANCHO_CONTENIDO, alignItems: 'stretch' }}>
                 {cargando ? (
                     Array.from({ length: 4 }).map((_, i) => (
                         <Card key={i} padding="md">

@@ -1109,4 +1109,22 @@ const CSS = `
   .pub-item-mover { opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) { .pub-producto, .pub-buscador, .pub-texto, .pub-barra span, .pub-zona { transition: none; } .pub-giro { animation: none; } }
+/* Panel como app (celular): toques de 44 px, tarjetas sin sombra y grillas al ancho del teléfono. */
+@media (max-width: 768px) {
+  .pub-tarjeta { padding: 16px; box-shadow: none; }
+  .pub-buscador { height: 48px; }
+  .pub-buscador input { font-size: 16px; }
+  .pub-producto { min-height: 60px; }
+  .pub-cuando { display: flex; }
+  .pub-cuando button { flex: 1; justify-content: center; min-height: 44px; }
+  .pub-fecha { max-width: none; height: 48px; }
+  .pub-momento { min-height: 40px; }
+  .pub-formato button { height: 36px; }
+  .pub-item-sacar, .pub-item-mover button { width: 30px; height: 30px; }
+  .pub-enlace-boton, .pub-enlace { min-height: 44px; }
+  .pub-ig { box-shadow: none; }
+  /* Guardar / Publicar pegados abajo (arriba de la barra de la app) mientras se arma la publicación. */
+  .pub-publicar { position: sticky; bottom: 0; z-index: 5; margin: 0 -16px; padding: 12px 16px; background: var(--color-surface); border-top: 1px solid var(--color-border); }
+  html[data-app-barra='1'] .pub-publicar { bottom: calc(64px + env(safe-area-inset-bottom, 0px)); }
+}
 `

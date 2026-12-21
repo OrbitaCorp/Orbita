@@ -105,6 +105,14 @@ const FREE_SIGNUP_PREFIX = 'FREE-';
 // recurrentes de un plan ya activo, que sí usan el businessId).
 const PENDING_REF_PREFIX = 'PEND-';
 
+// Prefijo de la referencia sintética para pagar/activar un plan (mensual,
+// semestral o anual) desde el panel o /activar/{token} con Checkout Pro
+// (Preference), en lugar de preapproval_plan: saltea la pantalla intermedia de
+// MP donde "Elegir medio de pago" queda trabado en algunos celulares (16/12).
+// Se guarda en `SubscriptionPlanCheckout.mpPlanId` y se usa como
+// `external_reference` en la Preference y en la URL de vuelta.
+const PLAN_CHECKOUT_REF_PREFIX = 'PLAN-';
+
 // Días antes del vencimiento desde los cuales una cuenta de cortesía (COMP) ya
 // puede ejecutar el pago de su primer plan sin esperar al día 0 (mismo criterio
 // visual que el aviso en el panel, Suscripcion.tsx / Header.tsx /
@@ -211,6 +219,8 @@ const PLANES_POR_DEFECTO: Record<PlanKey, CicloConfig> = {
 type PendingPayload = {
   account: RegisterBusinessDto;
   passwordHash?: string;
+  // El espacio se suma a una cuenta que ya existe: el miembro de quien ya se comprobó la contraseña (auth/espacios.ts).
+  sumarA?: string;
   wizard: PendingWizardDto;
   // Plan elegido en el checkout — no se factura todavía (ver comentario de
   // arriba), pero queda guardado desde el día 1 para saber qué activar
@@ -667,9 +677,17 @@ export class SubscriptionsService implements OnModuleInit {
     if (dto.wizard?.rubro === 'turnos' && !dto.prueba) {
       throw new BadRequestException('Los negocios de Turnos empiezan con los días gratis.');
     }
-    const { available } = await this.onboardingService.checkEmail(dto.account.email);
-    if (!available) {
-      throw new ConflictException('Este email ya tiene un negocio registrado en Orbita');
+    const { available, cuentaExistente } = (await this.onboardingService.checkEmail(dto.account.email)) as { available: boolean; cuentaExistente?: boolean };
+    // Con un email que ya tiene cuenta, el espacio se le suma: hace falta la contraseña de siempre, no una nueva.
+    const cuenta = !available && cuentaExistente
+      ? await this.authService.verificarCuentaExistente(dto.account.email, dto.account.password)
+      : null;
+    if (!available && !cuenta) {
+      throw new ConflictException(
+        cuentaExistente
+          ? 'Ya tenés una cuenta con este email. Poné la contraseña de siempre para sumarle este espacio.'
+          : 'Este email ya tiene un negocio registrado en Orbita',
+      );
     }
 
     // Lo que la persona escribió en "código" puede ser el de una campaña
@@ -685,8 +703,9 @@ export class SubscriptionsService implements OnModuleInit {
     if (dto.prueba) {
       if (dto.discountCode) throw new BadRequestException('Con un código no hace falta la prueba gratis: quitá el código o pagá con él.');
       await this.verificarCupoDePruebas();
+      if (cuenta) await this.verificarPruebaDelRubro(dto.account.email, dto.wizard.rubro ?? 'tienda');
       const ref = `${FREE_SIGNUP_PREFIX}${randomUUID()}`;
-      const payload = await this.armarPayload(dto, undefined, this.primerCobroParaPlan(dto.plan, undefined), undefined);
+      const payload = await this.armarPayload(dto, undefined, this.primerCobroParaPlan(dto.plan, undefined), undefined, cuenta);
       await this.prisma.pendingSignup.create({
         data: { preapprovalId: ref, payload: { ...payload, prueba: { dias: this.diasDePrueba } } as unknown as Prisma.InputJsonValue },
       });
@@ -723,7 +742,7 @@ export class SubscriptionsService implements OnModuleInit {
       const ref = `${FREE_SIGNUP_PREFIX}${randomUUID()}`;
       // Un alta gratis no entra a ninguna campaña: es una cortesía completa,
       // no paga ningún mes y no tiene por qué gastar un lugar del cupo.
-      const payload = await this.armarPayload(dto, discount, primerCobro, undefined);
+      const payload = await this.armarPayload(dto, discount, primerCobro, undefined, cuenta);
       await this.prisma.pendingSignup.create({
         data: { preapprovalId: ref, payload: payload as unknown as Prisma.InputJsonValue },
       });
@@ -782,7 +801,7 @@ export class SubscriptionsService implements OnModuleInit {
       throw new BadRequestException('MercadoPago no devolvió un link de pago válido');
     }
 
-    const payload = await this.armarPayload(dto, discount, primerCobro, campaign);
+    const payload = await this.armarPayload(dto, discount, primerCobro, campaign, cuenta);
     await this.prisma.pendingSignup.create({
       data: { preapprovalId: ref, payload: payload as unknown as Prisma.InputJsonValue },
     });
@@ -801,13 +820,15 @@ export class SubscriptionsService implements OnModuleInit {
     discount: PendingPayload['discount'],
     primerCobro: NonNullable<PendingPayload['primerCobro']>,
     campaign: PendingPayload['campaign'],
+    existente: { id: string; passwordHash: string } | null,
   ): Promise<PendingPayload> {
-    const passwordHash = await argon2.hash(dto.account.password, { type: argon2.argon2id });
+    const passwordHash = existente?.passwordHash ?? (await argon2.hash(dto.account.password, { type: argon2.argon2id }));
     const { password: _sinGuardar, ...cuenta } = dto.account;
     void _sinGuardar;
     return {
       account: cuenta as RegisterBusinessDto,
       passwordHash,
+      ...(existente ? { sumarA: existente.id } : {}),
       wizard: dto.wizard,
       plan: dto.plan,
       primerCobro,
@@ -1062,7 +1083,7 @@ export class SubscriptionsService implements OnModuleInit {
     // vencido y con usos disponibles) y quedó registrado en el PendingSignup,
     // que es de un solo uso — así que llegar acá con este id ES la autorización.
     const esGratis = ref.startsWith(FREE_SIGNUP_PREFIX);
-    const { account, passwordHash, wizard, plan, discount, primerCobro, campaign, prueba } = pending.payload as unknown as PendingPayload;
+    const { account, passwordHash, wizard, plan, discount, primerCobro, campaign, prueba, sumarA } = pending.payload as unknown as PendingPayload;
     // Lo que se mandó a cobrar al pedir el link. Un alta pedida antes de las
     // campañas de precio no lo trae: pagó la bienvenida vieja de 3 meses.
     const cobro = primerCobro ?? this.bienvenidaLegado(plan);
@@ -1104,7 +1125,9 @@ export class SubscriptionsService implements OnModuleInit {
     let memberId: string;
     let branchId: string;
     try {
-      const result = await this.onboardingService.registerBusiness(account, passwordHash);
+      const result = await (sumarA
+        ? this.onboardingService.registerBusiness(account, passwordHash, { memberId: sumarA, pendiente: ref })
+        : this.onboardingService.registerBusiness(account, passwordHash));
       business = result.business;
       memberId = result.member.id;
       branchId = result.branch.id;
@@ -1118,6 +1141,8 @@ export class SubscriptionsService implements OnModuleInit {
         const existente = await this.prisma.member.findFirst({
           where: { email: { equals: account.email, mode: 'insensitive' } },
           include: { business: { select: { id: true, subdomain: true } } },
+          // Con varios espacios en la misma cuenta, el que se acaba de crear.
+          orderBy: { createdAt: 'desc' },
         });
         if (existente) {
           await this.prisma.pendingSignup.deleteMany({ where: { preapprovalId: ref } });
@@ -1400,6 +1425,8 @@ export class SubscriptionsService implements OnModuleInit {
     whatsapp: string;
     dias: number;
     turnos?: { alta: AltaTurnosDto; operatesPhysical: boolean; operatesOnline: boolean; direccion?: string | null };
+    /** Turismo / Traslados (MVP): el negocio nace con ese rubro (su panel, sus plantillas y su Orbi) en vez de como tienda. */
+    rubro?: 'turismo';
   }): Promise<{ businessId: string; memberId: string; subdomain: string; vence: Date }> {
     await this.cargarPrecios();
     // Nadie conoce esta contraseña: el dueño elige la suya con el link que le llega por WhatsApp
@@ -1417,7 +1444,7 @@ export class SubscriptionsService implements OnModuleInit {
         business.id,
         t
           ? { industry: 'turnos', subrubros: [t.alta.rubro], subdomain: d.subdominio, operatesPhysical: t.operatesPhysical, operatesOnline: t.operatesOnline }
-          : { industry: 'tienda', subrubros: d.subrubros, subdomain: d.subdominio, mode: d.modo, operatesPhysical: false, operatesOnline: true },
+          : { industry: d.rubro ?? 'tienda', subrubros: d.subrubros, subdomain: d.subdominio, mode: d.modo, operatesPhysical: false, operatesOnline: true },
       );
       subdomain = (actualizado as { subdomain?: string }).subdomain ?? subdomain;
     } catch (err) {
@@ -1492,6 +1519,23 @@ export class SubscriptionsService implements OnModuleInit {
   }
 
   /**
+   * Una prueba gratis por rubro y por cuenta: quien ya probó la tienda puede probar los turnos, pero no abrir una tienda
+   * gratis atrás de otra. Cuenta también las que terminaron o se dieron de baja.
+   */
+  private async verificarPruebaDelRubro(email: string, rubro: string): Promise<void> {
+    // El rubro de una tienda se puede escribir a mano en Configuración: es tienda todo lo que no es de otro módulo.
+    const otrosModulos = ['turnos', 'alquileres', 'gimnasio'];
+    const industry = otrosModulos.includes(rubro) ? rubro : { notIn: otrosModulos };
+    const yaProbo = await this.prisma.subscription.findFirst({
+      where: { esPrueba: true, business: { industry, members: { some: { email, role: { name: 'owner' } } } } },
+      select: { id: true },
+    });
+    if (yaProbo) {
+      throw new BadRequestException('Ya usaste la prueba gratis de este rubro con tu cuenta. Podés crear este espacio pagando el primer mes.');
+    }
+  }
+
+  /**
    * El precio de la campaña pública vigente para una prueba que todavía no entró a ninguna (D1: el lugar se ocupa al
    * pagar). Mismas reglas que el alta web: solo planes mensuales y solo si la campaña rebaja el precio de lista.
    */
@@ -1544,7 +1588,11 @@ export class SubscriptionsService implements OnModuleInit {
     // panel paga igual (el link se lo da Orbi por WhatsApp o el superadmin). Lo único que deja hacer sigue siendo elegir
     // el plan y pedir el link de Mercado Pago de ESE negocio.
     if (!businessId || !sub) throw new NotFoundException('Este link no es válido. Escribinos y te mandamos uno nuevo.');
-    const pagado = sub.origin === 'PAID' && sub.planActive && !!sub.mpPreapprovalId && sub.status === 'ACTIVE';
+    const pagado =
+      sub.origin === 'PAID' &&
+      sub.planActive &&
+      sub.status === 'ACTIVE' &&
+      (!!sub.mpPreapprovalId || sub.currentPeriodEnd.getTime() > Date.now());
     // Misma regla que activatePlan: una cortesía (la prueba lo es) se paga desde los últimos días; lo demás, ya vencido.
     const ventana = sub.origin === 'COMP' ? CORTESIA_VENTANA_PAGO_DIAS * 86_400_000 : 0;
     const desde = new Date(sub.currentPeriodEnd.getTime() - ventana);
@@ -1563,12 +1611,16 @@ export class SubscriptionsService implements OnModuleInit {
     ]);
     if (!sub || !business) return null;
     // Igual que en pruebaDelToken: una prueba que ya pagó sigue marcada `esPrueba`, pero su link de activación no sirve más.
-    const pagado = sub.origin === 'PAID' && sub.planActive && !!sub.mpPreapprovalId;
-    const esPrueba = sub.esPrueba && !pagado;
+    const pagado =
+      sub.origin === 'PAID' &&
+      sub.planActive &&
+      sub.status === 'ACTIVE' &&
+      (!!sub.mpPreapprovalId || sub.currentPeriodEnd.getTime() > Date.now());
+    const esPrueba = sub.esPrueba && sub.origin === 'COMP';
     return {
       nombre: business.name,
       esPrueba,
-      alDia: pagado && sub.status === 'ACTIVE',
+      alDia: pagado,
       pausada: sub.status === 'SUSPENDED',
       vence: sub.currentPeriodEnd,
       hasta: new Date(sub.currentPeriodEnd.getTime() + sub.gracePeriodDays * 86_400_000),
@@ -1713,19 +1765,29 @@ export class SubscriptionsService implements OnModuleInit {
     }
   }
 
-  // Arma el link de MP para que el dueño autorice la preapproval de SU plan
-  // real — se llama desde el panel una vez que `currentPeriodEnd` ya pasó
-  // (el beneficio de bienvenida terminó, o el período del plan anterior si
-  // esto es un cambio de plan con `nextPlan` seteado). No toca la base
-  // todavía: recién se aplica cuando MP confirma la autorización (ver
-  // confirmPlanActivation, idéntico criterio que confirmAndCreate — nunca se
-  // confía en que el dueño "ya volvió", siempre se le vuelve a preguntar a MP).
+  private tituloCheckoutPlan(plan: PlanKey): string {
+    const titulos: Record<PlanKey, string> = {
+      mensual: 'Órbita — Plan Base mensual',
+      semestral: 'Órbita — Plan Base semestral (6 meses)',
+      anual: 'Órbita — Plan Base anual (12 meses)',
+      mensualAvanzado: 'Órbita — Plan Base + Avanzado mensual',
+      semestralAvanzado: 'Órbita — Plan Base + Avanzado semestral (6 meses)',
+      anualAvanzado: 'Órbita — Plan Base + Avanzado anual (12 meses)',
+    };
+    return titulos[plan];
+  }
+
+  // Arma el link de MP (Checkout Pro / Preference) para pagar o activar el plan
+  // elegido — se llama desde el panel o /activar/{token} una vez que
+  // `currentPeriodEnd` ya pasó (o en los últimos días de una cortesía). No
+  // toca la base todavía: recién se aplica cuando MP confirma el pago (ver
+  // confirmPlanActivation / confirmarPagoDePlan).
   //
-  // El link es un PLAN de MP (preapproval_plan) armado para este negocio, no
-  // una suscripción con `payer_email`: así la autoriza cualquier cuenta de MP.
-  // Con el email, MP solo dejaba pagar a la cuenta con el mismo correo que el
-  // panel, y quien tenía MP con otro no podía pagar ni con tarjeta (26/11).
-  // De qué negocio es lo dice SubscriptionPlanCheckout (ver schema.prisma).
+  // Usa Preference (sin `payer`) igual que el alta del primer mes: va directo a
+  // "¿Cómo querés pagar?" con cualquier cuenta de MP o sin cuenta, y evita la
+  // pantalla intermedia de `subscriptions/checkout` donde el botón "Elegir
+  // medio de pago" quedaba muerto en Chrome iOS modo escritorio (16/12).
+  // De qué negocio es lo dice SubscriptionPlanCheckout (mpPlanId = PLAN-<uuid>).
   async activatePlan(businessId: string, _memberId: string, discountCode?: string) {
     await this.cargarPrecios();
     const sub = await this.prisma.subscription.findUnique({ where: { businessId } });
@@ -1767,17 +1829,10 @@ export class SubscriptionsService implements OnModuleInit {
       }
       throw new BadRequestException(`Plan desconocido: ${plan}`);
     }
-    const ciclo = this.cicloDelPlan(plan);
-    const { frequency, frequencyType } = ciclo;
-    const amount = turnos ? turnos.amount : ciclo.amount;
+    const amount = turnos ? turnos.amount : this.cicloDelPlan(plan).amount;
     const frontendUrl = this.config.get<string>('FRONTEND_URL') ?? 'http://localhost:3001';
 
-    // Código de descuento: vale SOLO para el primer cobro. La preapproval se
-    // crea con el monto rebajado y, cuando se registra ese primer cobro, se le
-    // devuelve el precio de lista (ver restaurarPrecioDeLista). Se resuelve
-    // ANTES de hablar con MP, igual que en el alta: lo que se le manda a cobrar
-    // tiene que ser exactamente el precio con descuento.
-    //
+    // Código de descuento: vale SOLO para el cobro actual.
     // Precio congelado de una campaña: mismo mecanismo, pero por los cobros
     // que le queden al negocio en vez de uno solo. No se combina con un código
     // (ya está pagando menos que la lista).
@@ -1791,11 +1846,9 @@ export class SubscriptionsService implements OnModuleInit {
     const descuento = congelado ? undefined : await this.resolverDescuentoDeActivacion(discountCode, amount);
     const montoACobrar = congelado ? congelado.amount : descuento ? descuento.amountFinal : amount;
 
-    // Si ya había una preapproval activa (esto es un cambio de plan, no la
-    // primera activación tras el beneficio de bienvenida), se cancela antes
-    // de crear la nueva: MP no permite cambiarle la frecuencia a una ya
-    // autorizada, así que conviven las dos hasta que ésta se cancele. Acá da
-    // igual si MP no la pudo dar de baja: la nueva se crea lo mismo.
+    // Si ya había una preapproval activa (esto es un cambio de plan, o un
+    // negocio que pasa de débito automático a pago por período), se cancela
+    // antes de crear el link para evitar doble cobro.
     if (sub.mpPreapprovalId) await this.cancelarPreapproval(sub.mpPreapprovalId, businessId);
     // Un descuento de una activación anterior que quedó a medias ya no tiene a
     // qué aplicarse: su preapproval se acaba de dar de baja (o nunca se pagó).
@@ -1804,22 +1857,35 @@ export class SubscriptionsService implements OnModuleInit {
       data: { status: 'CLOSED' },
     });
 
+    const ref = `${PLAN_CHECKOUT_REF_PREFIX}${randomUUID()}`;
     let response;
     try {
-      response = await this.preapprovalPlan.create({
+      response = await this.preference.create({
         body: {
-          reason: turnos ? `Órbita Turnos — plan ${NOMBRE_PLAN_TURNOS[turnos.plan]}${turnos.avanzado && !avanzadoIncluido(turnos.plan) ? ' + Avanzado' : ''}` : `Órbita — plan ${plan}`,
-          // Pantalla propia, NO /onboarding/pago-retorno: esa es para el alta
-          // nueva (confirma un PendingSignup que acá no existe — el negocio ya
-          // existe). Ver pages/onboarding/plan-activado.tsx. MP vuelve con el
-          // `preapproval_id` de la suscripción que se acaba de crear.
-          back_url: `${frontendUrl}/onboarding/plan-activado`,
-          auto_recurring: { frequency, frequency_type: frequencyType, transaction_amount: montoACobrar, currency_id: this.currency },
+          items: [
+            {
+              id: turnos ? `turnos-${turnos.plan}` : `plan-${plan}`,
+              title: turnos
+                ? `Órbita Turnos — plan ${NOMBRE_PLAN_TURNOS[turnos.plan]}${turnos.avanzado && !avanzadoIncluido(turnos.plan) ? ' + Avanzado' : ''}`
+                : this.tituloCheckoutPlan(plan),
+              quantity: 1,
+              unit_price: montoACobrar,
+              currency_id: this.currency,
+            },
+          ],
+          external_reference: ref,
+          ...(this.urlWebhookAltas ? { notification_url: this.urlWebhookAltas } : {}),
+          back_urls: {
+            success: `${frontendUrl}/onboarding/plan-activado`,
+            pending: `${frontendUrl}/onboarding/plan-activado`,
+            failure: `${frontendUrl}/onboarding/plan-activado`,
+          },
+          auto_return: 'approved',
         },
       });
     } catch (err) {
       const motivo = this.mpErrorMessage(err);
-      this.logger.warn(`MP rechazó la creación del plan ${plan} para ${businessId}: ${motivo}`);
+      this.logger.warn(`MP rechazó la creación del link del plan ${plan} para ${businessId}: ${motivo}`);
       throw new BadRequestException(`MercadoPago rechazó la activación: ${motivo}`);
     }
     if (!response.id || !response.init_point) {
@@ -1828,7 +1894,7 @@ export class SubscriptionsService implements OnModuleInit {
     const checkout = await this.prisma.subscriptionPlanCheckout.create({
       data: {
         businessId,
-        mpPlanId: response.id,
+        mpPlanId: ref,
         plan,
         amountList: new Prisma.Decimal(amount),
         amountFinal: new Prisma.Decimal(montoACobrar),
@@ -1844,10 +1910,9 @@ export class SubscriptionsService implements OnModuleInit {
 
   // Los links que el negocio había pedido antes quedan reemplazados por el
   // nuevo (cambió de plan, aplicó un código, o volvió a apretar el botón): en
-  // MP se desactivan para que ya nadie se suscriba desde ahí. Ninguno tiene
-  // suscriptor (si alguien lo hubiera pagado, la fila estaría en USED), así que
-  // desactivarlos no toca ningún cobro. Si MP falla da igual: si igual se paga,
-  // confirmPlanActivation lo reconoce por la fila y deja una sola suscripción.
+  // la base pasan a SUPERSEDED, y si alguno viejo era un `preapproval_plan` se
+  // desactiva en MP. Ninguno tiene pago/suscriptor (si alguien lo hubiera
+  // pagado, la fila estaría en USED).
   private async reemplazarLinksAnteriores(businessId: string, vigenteId: string) {
     const anteriores = await this.prisma.subscriptionPlanCheckout.findMany({
       where: { businessId, status: 'PENDING', id: { not: vigenteId } },
@@ -1859,6 +1924,7 @@ export class SubscriptionsService implements OnModuleInit {
       data: { status: 'SUPERSEDED' },
     });
     for (const a of anteriores) {
+      if (a.mpPlanId.startsWith(PLAN_CHECKOUT_REF_PREFIX)) continue;
       await this.preapprovalPlan
         .update({ id: a.mpPlanId, updatePreApprovalPlanRequest: { status: 'inactive' } })
         .catch((err) => this.logger.warn(`No se pudo desactivar en MP el link ${a.mpPlanId} de ${businessId}: ${this.mpErrorMessage(err)}`));
@@ -1945,6 +2011,9 @@ export class SubscriptionsService implements OnModuleInit {
   // Idempotente y con la misma desconfianza de siempre: vuelve a preguntarle
   // a MP el estado real antes de tocar la suscripción.
   async confirmPlanActivation(mpPreapprovalId: string) {
+    if (mpPreapprovalId.startsWith(PLAN_CHECKOUT_REF_PREFIX)) {
+      return this.confirmarPagoDePlan(mpPreapprovalId);
+    }
     await this.cargarPrecios();
     const mp = await this.preapproval.get({ id: mpPreapprovalId });
     if (mp.status !== 'authorized') return { activated: false, status: mp.status ?? 'unknown' };
@@ -2068,6 +2137,172 @@ export class SubscriptionsService implements OnModuleInit {
     );
 
     return { activated: true, plan, subdomain: business?.subdomain, businessId };
+  }
+
+  // Confirma un pago de activación/renovación de plan hecho por Checkout Pro
+  // (external_reference = PLAN-<uuid>). Vuelve a preguntarle a MP por el pago
+  // real antes de activar, y usa un reclamo atómico sobre `SubscriptionPlanCheckout`
+  // para que la vuelta del navegador y el webhook no activen dos veces.
+  private async confirmarPagoDePlan(ref: string) {
+    await this.cargarPrecios();
+    const checkout = await this.prisma.subscriptionPlanCheckout.findUnique({ where: { mpPlanId: ref } });
+    if (!checkout) return { activated: false, status: 'checkout_desconocido' };
+
+    const [sub, business] = await Promise.all([
+      this.prisma.subscription.findUnique({ where: { businessId: checkout.businessId } }),
+      this.prisma.business.findUnique({ where: { id: checkout.businessId }, select: { subdomain: true } }),
+    ]);
+    if (!sub) return { activated: false, status: 'sin_suscripcion' };
+
+    const plan = esPlanKey(checkout.plan) ? checkout.plan : undefined;
+    if (checkout.status === 'USED') {
+      return { activated: true, status: 'ya_aplicado', plan, subdomain: business?.subdomain, businessId: checkout.businessId };
+    }
+    if (!plan) {
+      this.logger.error(`Checkout ${ref} de ${checkout.businessId} tiene un plan inválido (${checkout.plan}) — no se activa`);
+      return { activated: false, status: 'plan_no_coincide' };
+    }
+
+    let busqueda;
+    try {
+      busqueda = await this.payment.search({ options: { external_reference: ref } });
+    } catch (err) {
+      this.logger.warn(`No se pudo buscar el pago del plan para ${ref}: ${this.mpErrorMessage(err)}`);
+      return { activated: false, status: 'search_failed' };
+    }
+    const aprobado = (busqueda.results ?? []).find((p) => p.status === 'approved');
+    if (!aprobado?.id) {
+      const estado = (busqueda.results ?? [])[0]?.status ?? 'pending';
+      return { activated: false, status: estado };
+    }
+
+    const esperado = Number(checkout.amountFinal);
+    if (aprobado.currency_id !== this.currency || Number(aprobado.transaction_amount ?? 0) + 0.01 < esperado) {
+      this.logger.error(
+        `Pago ${aprobado.id} (${ref}): MP cobró ${aprobado.currency_id ?? '?'} ${aprobado.transaction_amount ?? 0} y se esperaban ${this.currency} ${esperado} — no se activa`,
+      );
+      return { activated: false, status: 'monto_no_coincide' };
+    }
+
+    const mpPaymentId = String(aprobado.id);
+    const now = new Date();
+    const claimed = await this.prisma.subscriptionPlanCheckout.updateMany({
+      where: { id: checkout.id, businessId: checkout.businessId, status: { not: 'USED' } },
+      data: { status: 'USED', preapprovalId: mpPaymentId, usedAt: now },
+    });
+    if (claimed.count === 0) {
+      return { activated: true, status: 'ya_aplicado', plan, subdomain: business?.subdomain, businessId: checkout.businessId };
+    }
+
+    const ciclo = this.planes[plan];
+    const periodEnd = this.periodEnd(now, ciclo);
+    const reactivar = sub.status === 'SUSPENDED' && !(await suspendidoPorPlataforma(this.prisma, checkout.businessId));
+
+    let frozenData: { campaignId?: string; frozenAmount?: Prisma.Decimal; frozenChargesLeft?: number } = {};
+    let entroACampaniaPrueba = false;
+    if (sub.esPrueba && !sub.campaignId && checkout.campaignId && checkout.discounted && !checkout.codeId) {
+      frozenData = {
+        campaignId: checkout.campaignId,
+        frozenAmount: checkout.amountFinal,
+        frozenChargesLeft: Math.max(checkout.chargesTotal - 1, 0),
+      };
+      entroACampaniaPrueba = true;
+    } else if (checkout.discounted && !checkout.codeId && (sub.frozenChargesLeft ?? 0) > 0) {
+      frozenData = {
+        frozenAmount: checkout.amountFinal,
+        frozenChargesLeft: Math.max(sub.frozenChargesLeft - 1, 0),
+      };
+    }
+
+    await this.prisma.subscription.update({
+      where: { id: sub.id },
+      data: {
+        origin: 'PAID',
+        status: 'ACTIVE',
+        plan,
+        nextPlan: null,
+        planActive: true,
+        mpPreapprovalId: null,
+        amount: checkout.amountFinal,
+        currency: this.currency,
+        currentPeriodStart: now,
+        currentPeriodEnd: periodEnd,
+        ...frozenData,
+      },
+    });
+
+    if (entroACampaniaPrueba && checkout.campaignId) {
+      await this.prisma.priceCampaign
+        .update({ where: { id: checkout.campaignId }, data: { usedSlots: { increment: 1 } } })
+        .catch((err) => this.logger.error(`No se pudo contar el lugar de la campaña para la prueba ${checkout.businessId}: ${describeError(err)}`));
+    }
+
+    if ((this.prisma as { subscriptionPayment?: PrismaService['subscriptionPayment'] }).subscriptionPayment) {
+      const yaRegistrado = await this.prisma.subscriptionPayment.findFirst({ where: { mpPaymentId }, select: { id: true } });
+      if (!yaRegistrado) {
+        await this.prisma.subscriptionPayment.create({
+          data: {
+            subscriptionId: sub.id,
+            amount: new Prisma.Decimal(Number(aprobado.transaction_amount ?? checkout.amountFinal)),
+            status: 'APPROVED',
+            periodStart: now,
+            periodEnd,
+            mpPaymentId,
+            paidAt: aprobado.date_approved ? new Date(aprobado.date_approved) : now,
+            failedReason: null,
+          },
+        });
+      }
+    }
+
+    if (checkout.codeId) {
+      try {
+        const dueno = await this.prisma.member.findFirst({
+          where: { businessId: checkout.businessId },
+          orderBy: { createdAt: 'asc' },
+          select: { email: true },
+        });
+        await this.prisma.$transaction(async (tx) => {
+          const consumido = await this.consumirDescuento(tx, checkout.codeId!);
+          if (!consumido) {
+            this.logger.warn(`El código de la activación de ${checkout.businessId} ya no estaba disponible al confirmar; se respeta el pago aprobado igual`);
+          }
+          await tx.platformDiscountRedemption.create({
+            data: {
+              codeId: checkout.codeId!,
+              businessId: checkout.businessId,
+              email: dueno?.email ?? '(sin mail)',
+              amountBase: checkout.amountList,
+              amountFinal: checkout.amountFinal,
+            },
+          });
+        });
+      } catch (err) {
+        this.logger.error(`No se pudo registrar el uso del código de activación de ${checkout.businessId}: ${describeError(err)}`);
+      }
+    }
+
+    await this.darDeBajaSuscripcionAnterior(sub.mpPreapprovalId, '', checkout.businessId);
+    await this.syncAddonAvanzado(this.prisma, checkout.businessId, plan, periodEnd);
+    await this.businessesService.publish(checkout.businessId).catch(() => undefined);
+    if (reactivar) {
+      await this.prisma.business.update({ where: { id: checkout.businessId }, data: { isPaused: false } });
+    }
+    await this.audit?.registrar({
+      businessId: checkout.businessId,
+      entityType: 'subscription',
+      entityId: sub.id,
+      action: 'ACTIVATE',
+      changes: [
+        { field: 'plan', before: sub.plan, after: plan },
+        { field: 'mpPreapprovalId', before: sub.mpPreapprovalId, after: null },
+      ],
+    });
+    await this.notificarReactivacion(checkout.businessId).catch((e) =>
+      this.logger.warn(`No se pudo mandar el mail de reactivación para ${checkout.businessId}: ${e}`),
+    );
+
+    return { activated: true, plan, subdomain: business?.subdomain, businessId: checkout.businessId };
   }
 
   // Crea la fila del descuento de un link de plan con el id de la suscripción
@@ -2787,6 +3022,14 @@ export class SubscriptionsService implements OnModuleInit {
     let activadas = 0;
     for (const p of pendientes) {
       try {
+        if (p.mpPlanId.startsWith(PLAN_CHECKOUT_REF_PREFIX)) {
+          const c = await this.confirmPlanActivation(p.mpPlanId);
+          if (c.activated) {
+            activadas++;
+            this.logger.warn(`Activación rescatada: el negocio ${p.businessId} había pagado el link ${p.mpPlanId} sin que llegara la confirmación`);
+          }
+          continue;
+        }
         const r = await this.preapproval.search({ options: { preapproval_plan_id: p.mpPlanId, status: 'authorized' } });
         for (const s of r.results ?? []) {
           if (!s.id || s.status !== 'authorized') continue;
@@ -2992,6 +3235,9 @@ export class SubscriptionsService implements OnModuleInit {
           void _a;
           void _r;
           this.logger.log(`Webhook pago de bienvenida ${id} (ref ${ref}): ${JSON.stringify(seguro)}`);
+        } else if (ref.startsWith(PLAN_CHECKOUT_REF_PREFIX)) {
+          const result = await this.confirmPlanActivation(ref);
+          this.logger.log(`Webhook pago de plan ${id} (ref ${ref}): ${JSON.stringify(result)}`);
         } else {
           const result = await this.recordPayment(String(id));
           this.logger.log(`Webhook pago ${id}: ${JSON.stringify(result)}`);
@@ -3134,32 +3380,27 @@ export class SubscriptionsService implements OnModuleInit {
   async processLifecycleNotices(): Promise<void> {
     const now = new Date();
 
-    // ── PRE_AVISO: avisos previos (7, 4, 2 y 1 días antes) de que venza un
-    // período que requiere activación/pago — o sea, el beneficio de
-    // bienvenida (planActive=false), una cortesía (origin COMP) o una cuenta
-    // sin preapproval automática activa.
+    // ── PRE_AVISO: UN solo aviso, el último día de una cortesía (también la prueba gratis y las tiendas sumadas a una
+    // campaña), que no tiene débito automático y hay que pagar a mano.
+    //
+    // Hasta el 14/12/2026 eran cuatro (7, 4, 2 y 1 días antes) y también iban a la primera cuota de un plan pago sin
+    // preapproval. Pedido del usuario: los dueños leían «está por vencer» una semana antes, querían pagar y el link no
+    // los dejaba (una cortesía se paga recién en sus últimos CORTESIA_VENTANA_PAGO_DIAS días; un plan pago, desde que
+    // vence), y terminaban escribiendo para preguntar. Ahora, como hacen los servicios grandes: un aviso cuando ya se
+    // puede pagar, el último día, y después los de gracia (el día que vence, a mitad de la gracia y al suspender).
+    // Un plan pago sin preapproval no recibe este: recién puede pagar al vencer, y ese día le llega GRACIA_INICIO.
+    // Con débito automático (PAID + preapproval) nunca hubo aviso previo: si el cobro falla, avisa el webhook de pago.
     const DIA_MS = 24 * 60 * 60 * 1000;
-    const enSieteDias = new Date(now.getTime() + 7 * DIA_MS);
     const porVencer = await this.prisma.subscription.findMany({
       where: {
         status: 'ACTIVE',
-        currentPeriodEnd: { gt: now, lte: enSieteDias },
-        OR: [{ origin: 'COMP' }, { planActive: false }, { mpPreapprovalId: null }],
+        origin: 'COMP',
+        currentPeriodEnd: { gt: now, lte: new Date(now.getTime() + DIA_MS) },
       },
     });
     for (const sub of porVencer) {
       try {
-        const msRestantes = sub.currentPeriodEnd.getTime() - now.getTime();
-        const diasRestantes = Math.ceil(msRestantes / DIA_MS);
-
-        let hito: number | null = null;
-        if (diasRestantes <= 1) hito = 1;
-        else if (diasRestantes <= 2) hito = 2;
-        else if (diasRestantes <= 4) hito = 4;
-        else if (diasRestantes <= 7) hito = 7;
-
-        if (hito === null) continue;
-
+        const hito = 1;
         const inicioHito = new Date(sub.currentPeriodEnd.getTime() - hito * DIA_MS);
 
         if ((this.prisma as any).emailLog?.findFirst) {
@@ -3186,7 +3427,7 @@ export class SubscriptionsService implements OnModuleInit {
           year: 'numeric',
           timeZone: 'America/Argentina/Buenos_Aires',
         });
-        const daysLeftText = hito === 1 ? '1 día' : `${hito} días`;
+        const daysLeftText = '1 día';
         const manageUrl = this.urlParaActivar(sub, business.subdomain);
         for (const email of emails) {
           await this.mail.sendSubscriptionEndingSoon(

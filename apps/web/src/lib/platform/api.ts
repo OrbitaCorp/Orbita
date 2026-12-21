@@ -120,17 +120,6 @@ export type CorreoRecibido = {
   unread: boolean
 }
 
-// Un negocio que pidió acceso anticipado a Instagram: PENDING hasta que el equipo lo suma como
-// evaluador en Meta y lo habilita.
-export type InstagramPedido = {
-  businessId: string
-  username: string
-  status: 'PENDING' | 'ENABLED'
-  requestedAt: string
-  enabledAt: string | null
-  business: { name: string; subdomain: string }
-}
-
 // Marketing de Órbita en TikTok (ver apps/api/src/marketing/tiktok/).
 // Instagram y WhatsApp de la empresa: se leen del negocio al que están conectados (ver apps/api/src/marketing/canales.service.ts).
 export type MarketingCanales = {
@@ -215,7 +204,18 @@ export type IgBotVentas = {
 export type IgBotVentasInput = Omit<IgBotVentas, 'estadoMeta' | 'comentariosRecientes' | 'resumen' | 'prendidoConOtraCuenta' | 'cuentaConectada'>
 
 // Bandeja del WhatsApp de la empresa (WhatsappVentasService.bandeja / charla).
-export type WaCharlaResumen = { waId: string; nombre: string | null; tienda: string | null; ultimo: string; fecha: string; deNosotros: boolean }
+export type WaBotEstado = 'DEFAULT' | 'ON' | 'OFF' | 'PAUSADO' | 'DERIVADO'
+export type WaCharlaResumen = {
+  waId: string
+  nombre: string | null
+  tienda: string | null
+  ultimo: string
+  fecha: string
+  deNosotros: boolean
+  botEstado?: WaBotEstado
+  botMotivo?: string | null
+  esSocio?: boolean
+}
 export type WaMensajeBandeja = {
   id: string
   fecha: string
@@ -235,7 +235,7 @@ export type WaCharlaDelEquipo = {
   id: string
   nombre: string
   telefono: string | null
-  estado: 'DERIVADO' | 'PAUSADO'
+  estado: 'DERIVADO' | 'PAUSADO' | 'OFF'
   motivo: string | null
   desde: string | null
   ultimoMensaje: string | null
@@ -248,6 +248,8 @@ export type WaBotEmpresa = {
   correosAviso: string[]
   sociosActivo: boolean
   socios: WaSocio[]
+  /** Números que Orbi atiende como turismo / traslados desde el primer mensaje. Una API anterior no lo manda. */
+  numerosTurismo?: WaSocio[]
   prendidoConOtroNumero: boolean
   resumen: { charlasEsperandoAlEquipo: number; respuestasUltimos7Dias: number }
   charlasDelEquipo: WaCharlaDelEquipo[]
@@ -263,7 +265,7 @@ export type WaAltaResumen = {
   ultimos30Dias: { empezadas: number; creadas: number; canceladas: number; enCurso: number }
   tiendas: { nombre: string; url: string | null; telefono: string; creadaAt: string | null; pago: boolean; venceAt: string | null; estado: string | null }[]
 }
-export type WaBotEmpresaInput = Pick<WaBotEmpresa, 'activo' | 'usarIa' | 'correosAviso' | 'sociosActivo' | 'socios' | 'altaActiva' | 'duenosActivo'>
+export type WaBotEmpresaInput = Pick<WaBotEmpresa, 'activo' | 'usarIa' | 'correosAviso' | 'sociosActivo' | 'socios' | 'altaActiva' | 'duenosActivo' | 'numerosTurismo'>
 export type IgMensaje = { id: string; sender: 'CUSTOMER' | 'STORE'; text: string; channel: string; createdAt: string }
 export type TiktokEstado = {
   configurado: boolean
@@ -664,6 +666,8 @@ export interface BusinessRow {
   name: string
   /** De prueba del equipo o la demo pública: no cuenta en las métricas. */
   esPrueba: boolean
+  /** Sin configuración de reservas es una tienda; si no, el módulo de esa configuración. */
+  modulo: ModuloNegocio
   subdomain: string
   industry: string
   mode: string
@@ -677,6 +681,9 @@ export interface BusinessRow {
 
 export type TipoDeNegocios = 'reales' | 'pruebas'
 
+/** POS todavía no existe como módulo: el filtro está y hoy no trae ninguno. */
+export type ModuloNegocio = 'TIENDA' | 'TURNOS' | 'ALQUILERES' | 'GIMNASIO' | 'POS'
+
 export interface BusinessList {
   data: BusinessRow[]
   total: number
@@ -684,6 +691,8 @@ export interface BusinessList {
   limit: number
   /** Cuántos hay de cada tipo, sin importar el filtro de la lista. */
   tipos: { reales: number; pruebas: number }
+  /** Cuántos hay de cada módulo dentro del tipo elegido, sin el buscador. */
+  modulos: Record<ModuloNegocio, number>
 }
 
 export interface BusinessDetail {
@@ -1397,7 +1406,7 @@ function toQuery(params: Record<string, string | number | undefined | null>): st
 
 export const platformApi = {
   overview: () => getJSON<Overview>('/platform/overview'),
-  businesses: (params: { search?: string; status?: string; mode?: string; subscription?: string; tipo?: TipoDeNegocios; page?: number; limit?: number } = {}) => {
+  businesses: (params: { search?: string; status?: string; mode?: string; subscription?: string; tipo?: TipoDeNegocios; modulo?: ModuloNegocio; page?: number; limit?: number } = {}) => {
     const qs = new URLSearchParams()
     Object.entries(params).forEach(([k, v]) => {
       if (v !== undefined && v !== '' && v !== null) qs.set(k, String(v))
@@ -1408,11 +1417,6 @@ export const platformApi = {
   business: (id: string) => getJSON<BusinessDetail>(`/platform/businesses/${id}`),
   businessContacts: (params: { search?: string; page?: number; limit?: number } = {}) =>
     getJSON<BusinessContactList>(`/platform/business-contacts${toQuery(params)}`),
-  // Pedidos de acceso anticipado a Instagram (apps/api/src/instagram/instagram-admin.controller.ts).
-  instagramPedidos: () => getJSON<InstagramPedido[]>('/platform/instagram/acceso'),
-  // `avisado`: salió el correo "tu acceso está listo" al dueño (false si ya estaba habilitado o falló el envío).
-  instagramHabilitar: (businessId: string) => sendJSON<{ avisado: boolean }>(`/platform/instagram/acceso/${businessId}/habilitar`, 'POST'),
-  instagramDeshabilitar: (businessId: string) => sendJSON<unknown>(`/platform/instagram/acceso/${businessId}/deshabilitar`, 'POST'),
   suspendBusiness: (id: string, reason?: string) => sendJSON<{ ok: true }>(`/platform/businesses/${id}/suspend`, 'POST', { reason }),
   reactivateBusiness: (id: string) => sendJSON<{ ok: true }>(`/platform/businesses/${id}/reactivate`, 'POST'),
   markBusinessTest: (id: string) => sendJSON<{ ok: true }>(`/platform/businesses/${id}/mark-test`, 'POST'),
@@ -1432,12 +1436,12 @@ export const platformApi = {
   waGuardarBot: (input: WaBotEmpresaInput) => sendJSON<WaBotEmpresa>('/platform/marketing/whatsapp/bot', 'PUT', input),
   // Bandeja del número de la empresa (solo lectura, solo superadmin): charlas, dueños y plantillas que mandó la API.
   waBandeja: () => getJSONConMensaje<{ charlas: WaCharlaResumen[] }>('/platform/marketing/whatsapp/bandeja'),
-  waCharla: (waId: string) => getJSONConMensaje<{ waId: string; mensajes: WaMensajeBandeja[] }>(`/platform/marketing/whatsapp/bandeja/${encodeURIComponent(waId)}`),
-  // Aviso único a los dueños ("tu tienda se maneja por WhatsApp"): estado, pedir la plantilla a Meta y enviarlo.
-  /** `revisar`: le pregunta a Meta en el momento cómo va el mensaje (si no, lo de la última revisión de cada 5 minutos). */
-  waAvisoDuenos: (revisar = false) => getJSONConMensaje<{ plantilla: string | null; motivo: string | null; destinatarios: number; yaEnviados: number; ejemplo: string }>(`/platform/marketing/whatsapp/aviso-duenos${revisar ? '?revisar=1' : ''}`),
-  waAvisoPedirPlantilla: () => sendJSON<{ plantilla: string }>('/platform/marketing/whatsapp/aviso-duenos/plantilla', 'POST'),
-  waAvisoEnviar: () => sendJSON<{ enviados: number; fallaron: number; yaLoTenian: number }>('/platform/marketing/whatsapp/aviso-duenos/enviar', 'POST'),
+  waCharla: (waId: string) =>
+    getJSONConMensaje<{ waId: string; mensajes: WaMensajeBandeja[]; botEstado?: WaBotEstado; botMotivo?: string | null; esSocio?: boolean }>(`/platform/marketing/whatsapp/bandeja/${encodeURIComponent(waId)}`),
+  waCambiarBotCharla: (waId: string, activo: boolean) =>
+    sendJSON<{ ok: true; waId: string; botEstado: WaBotEstado; botMotivo: string | null }>(`/platform/marketing/whatsapp/bandeja/${encodeURIComponent(waId)}/bot`, 'PUT', { activo }),
+  waCaptacion: () => getJSONConMensaje<CaptacionEstado | null>('/platform/marketing/whatsapp/captacion'),
+  waCaptacionGuardar: (input: { activa: boolean; porDia: number }) => sendJSON<CaptacionEstado | null>('/platform/marketing/whatsapp/captacion', 'PUT', input),
   waReactivarBot: (conversationId: string) => sendJSON<{ ok: true }>(`/platform/marketing/whatsapp/conversations/${conversationId}/bot`, 'POST'),
   waConectar: (input: { code: string; phoneNumberId?: string; wabaId: string; businessId?: string }) =>
     sendJSON<{ connected: true; displayPhone: string | null; suscripta: boolean; coexistencia: boolean }>('/platform/marketing/whatsapp/embedded-signup', 'POST', input),
@@ -1675,4 +1679,23 @@ export const platformApi = {
   correosRecibidos: () => getJSON<CorreoRecibido[]>('/platform/correo/recibidos'),
   correoRecibidoDetalle: (folderId: string, messageId: string) =>
     getJSON<{ html: string }>(`/platform/correo/recibidos/${encodeURIComponent(folderId)}/${encodeURIComponent(messageId)}`),
+}
+
+// Marketing → WhatsApp → Captación de tiendas.
+export interface CaptacionEstado {
+  botListo: boolean
+  activa: boolean
+  porDia: number
+  pausa: string | null
+  mensajes: { id: string; texto: string; estado: string | null }[]
+  /** El segundo mensaje, a quien no contestó. Falta mientras la API no se actualizó. */
+  segundos?: { id: string; texto: string; estado: string | null }[]
+  lote?: { enviados: number; de: number }
+  porSegunda?: number
+  pie: string
+  conPermiso: number
+  sinPermiso: number
+  proximos: { id: string; negocio: string; localidad: string; telefono: string | null; puntaje?: number }[]
+  enviadosHoy: number
+  totales: { enviados: number; recordatorios: number; respondieron: number; bajas: number; noLlego: number; tiendas: number; esperando: number }
 }

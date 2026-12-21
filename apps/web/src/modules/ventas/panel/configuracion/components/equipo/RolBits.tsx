@@ -56,7 +56,7 @@ export function RolCard({ r, catalogo, onEdit, onDelete }: RolCardProps) {
                     </div>
                 </div>
 
-                <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
+                <div className="eq-rol-btns" style={{ display: 'flex', gap: 8, marginTop: 16 }}>
                     {r.esDefault
                         ? <Button variant="outline" size="sm" onClick={onEdit}>Ver permisos</Button>
                         : <>

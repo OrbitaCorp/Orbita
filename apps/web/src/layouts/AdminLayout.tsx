@@ -3,6 +3,7 @@ import { ReactNode } from 'react'
 import dynamic from 'next/dynamic'
 import Sidebar from './components/Sidebar'
 import Header from './components/Header'
+import BarraInferior from './components/BarraInferior'
 import SubscriptionStatusBanner from './components/SubscriptionStatusBanner'
 import EmailVerificationBanner from './components/EmailVerificationBanner'
 import { RequireAuth } from '@/lib/auth/RequireAuth'
@@ -139,6 +140,9 @@ function AdminShell({ children }: { children: ReactNode }) {
             {/* Sin OrbiWelcomeSeeder: el saludo sembrado tapaba el estado
                 vacío del Orbi del panel (bienvenida y sugerencias). */}
             <OrbiV2 />
+
+            {/* En el celular el panel es una app: barra de abajo con Crear en el medio. */}
+            <BarraInferior />
 
         </div>
     )

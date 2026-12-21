@@ -8,7 +8,7 @@ import type { ConfigGeneralState } from './useConfigGeneral'
 export function SeccionEnvios({ cfg }: { cfg: ConfigGeneralState }) {
     const { envios, setEnvios, cambiado, guardando, guardarEnvios, errores } = cfg
     return (
-        <Card style={{ display: 'flex', flexDirection: 'column' }}>
+        <Card className="cfg-tarjeta" style={{ display: 'flex', flexDirection: 'column' }}>
             <SectionTitle>Envíos</SectionTitle>
             {/* Ningún campo de esta pantalla es obligatorio — vacío, cada uno cae a
                 un comportamiento razonable (sin umbral de envío gratis, sin política
@@ -26,7 +26,7 @@ export function SeccionEnvios({ cfg }: { cfg: ConfigGeneralState }) {
             {/* Se muestra debajo del resumen del pedido en el checkout, si hay algo escrito. */}
             <CfgField label="Texto de política de envíos (opcional)" value={envios.shippingPolicy} area onChange={v => setEnvios(p => ({ ...p, shippingPolicy: v }))} />
             <div style={{ marginTop: 14 }}>
-                <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--color-text)', marginBottom: 8 }}>
+                <div className="cfg-subtitulo" style={{ fontSize: 12, fontWeight: 600, color: 'var(--color-text)', marginBottom: 8 }}>
                     Transportistas que ofrecés <span style={{ fontWeight: 400, color: 'var(--color-muted)' }}>(opcional)</span>
                 </div>
                 <div style={{ fontSize: 12, color: 'var(--color-muted)', marginBottom: 10 }}>
@@ -39,7 +39,7 @@ export function SeccionEnvios({ cfg }: { cfg: ConfigGeneralState }) {
                             <button
                                 key={c.key}
                                 type="button"
-                                className="ds-hover"
+                                className="ds-hover cfg-chip"
                                 onClick={() => setEnvios(p => ({
                                     ...p,
                                     enabledCarriers: activo
@@ -62,7 +62,7 @@ export function SeccionEnvios({ cfg }: { cfg: ConfigGeneralState }) {
                 </div>
             </div>
             <div style={{ marginTop: 18 }}>
-                <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--color-text)', marginBottom: 8 }}>
+                <div className="cfg-subtitulo" style={{ fontSize: 12, fontWeight: 600, color: 'var(--color-text)', marginBottom: 8 }}>
                     Costo de envío por transportista <span style={{ fontWeight: 400, color: 'var(--color-muted)' }}>(opcional)</span>
                 </div>
                 <div style={{ fontSize: 12, color: 'var(--color-muted)', marginBottom: 10 }}>
@@ -92,7 +92,7 @@ export function SeccionEnvios({ cfg }: { cfg: ConfigGeneralState }) {
                     ))}
                 </div>
             </div>
-            <div style={{ marginTop: 'auto', paddingTop: 14 }}>
+            <div className="cfg-guardar" style={{ marginTop: 'auto', paddingTop: 14 }}>
                 <DirtyHint show={cambiado('envios', envios)} />
                 <Button variant="primary" loading={guardando === 'envios'} disabled={!cambiado('envios', envios)} onClick={guardarEnvios}>Guardar cambios</Button>
                 <ErrorInline msg={errores.envios} />

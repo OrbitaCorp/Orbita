@@ -16,21 +16,25 @@ import { InstagramVentasController } from './instagram-ventas/instagram-ventas.c
 import { InstagramVentasService } from './instagram-ventas/instagram-ventas.service';
 import { WhatsappVentasController } from './whatsapp-ventas/whatsapp-ventas.controller';
 import { WhatsappVentasService } from './whatsapp-ventas/whatsapp-ventas.service';
+import { AvisoPedidoWhatsappService } from './whatsapp-ventas/aviso-pedido.service';
 import { AltaWhatsappService } from './whatsapp-ventas/alta/alta-whatsapp.service';
 import { OnboardingModule } from '../onboarding/onboarding.module';
 import { AuthModule } from '../auth/auth.module';
 import { WhatsappModule } from '../whatsapp/whatsapp.module';
+import { StorefrontModule } from '../storefront/storefront.module';
 import { LeadsController } from './leads/leads.controller';
 import { LeadsDiscoveryService } from './leads/leads-discovery.service';
 import { LeadsService } from './leads/leads.service';
+import { CaptacionController } from './captacion/captacion.controller';
+import { CaptacionService } from './captacion/captacion.service';
 
 // Pantalla Marketing del super panel. TikTok tiene su propio módulo (marketing/tiktok).
 @Module({
   // WhatsappModule: Orbi en el WhatsApp de la empresa (marketing/whatsapp-ventas).
-  imports: [ConversationsModule, InstagramModule, WhatsappModule, TiktokModule, VideosModule, SubscriptionsModule, OnboardingModule, AuthModule], // SubscriptionsModule: los precios que dice el bot de ventas // contestar y desconectar Instagram con los mismos servicios del panel
-  controllers: [MarketingController, InstagramBandejaController, InstagramContenidoController, InstagramVentasController, WhatsappVentasController, VideosController, TutorialesController, TutorialesPanelController, LeadsController],
-  providers: [CanalesService, InstagramBandejaService, InstagramContenidoService, InstagramVentasService, WhatsappVentasService, AltaWhatsappService, VideosPublicarService, LeadsService, LeadsDiscoveryService],
+  imports: [ConversationsModule, InstagramModule, WhatsappModule, TiktokModule, VideosModule, SubscriptionsModule, OnboardingModule, AuthModule, StorefrontModule], // StorefrontModule: el directorio, para mostrar una tienda real // SubscriptionsModule: los precios que dice el bot de ventas // contestar y desconectar Instagram con los mismos servicios del panel
+  controllers: [MarketingController, InstagramBandejaController, InstagramContenidoController, InstagramVentasController, WhatsappVentasController, VideosController, TutorialesController, TutorialesPanelController, LeadsController, CaptacionController],
+  providers: [CanalesService, InstagramBandejaService, InstagramContenidoService, InstagramVentasService, WhatsappVentasService, AvisoPedidoWhatsappService, AltaWhatsappService, VideosPublicarService, LeadsService, LeadsDiscoveryService, CaptacionService],
   // El cron de 5 minutos manda el recordatorio de las altas por WhatsApp abandonadas (internal-cron).
-  exports: [WhatsappVentasService],
+  exports: [WhatsappVentasService, AvisoPedidoWhatsappService, CaptacionService],
 })
 export class MarketingModule {}
