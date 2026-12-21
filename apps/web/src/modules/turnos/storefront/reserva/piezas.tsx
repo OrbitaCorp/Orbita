@@ -90,7 +90,7 @@ export function Interruptor({ on, onChange, etiqueta }: { on: boolean; onChange:
 export function FirmaOrbita({ texto = 'Reservado con Órbita' }: { texto?: string }) {
   return (
     <span className="tur-firma">
-      <OrbitaLogo size={26} />
+      <OrbitaLogo size={18} animated={false} style={{ ['--color-primary' as string]: '#3B82F6' }} />
       {texto}
     </span>
   )

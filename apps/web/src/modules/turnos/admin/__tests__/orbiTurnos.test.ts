@@ -25,7 +25,7 @@ describe('Orbi en WhatsApp en Turnos', () => {
     const t = texto(h)
     expect(t).toContain('Apagado')
     expect(h).toMatch(/role="switch" aria-checked="false"/)
-    for (const s of ['No da turnos ni ve los de nadie', 'te avisa por email', 'app WhatsApp Business', 'Usaste 120 de 2.000 créditos (6%)']) expect(t).toContain(s)
+    for (const s of ['Saca el turno él mismo', 'solo los turnos que esa persona sacó por WhatsApp', 'notas de voz', 'te avisa por email', 'app WhatsApp Business', 'Usaste 120 de 2.000 créditos (6%)']) expect(t).toContain(s)
   })
 
   it('prendido: lo dice y el interruptor está prendido', () => {
@@ -34,9 +34,9 @@ describe('Orbi en WhatsApp en Turnos', () => {
     expect(h).toMatch(/role="switch" aria-checked="true"/)
   })
 
-  it('sin el paquete Avanzado no se puede prender', () => {
+  it('sin el Avanzado no se puede prender, y dice dónde sumarlo', () => {
     const h = html({ estado: { caso: 'listo', bot: bot({ disponible: false }) } })
-    expect(texto(h)).toContain('paquete Avanzado')
+    expect(texto(h)).toContain('es del Avanzado, que se suma a cualquier plan')
     expect(h).not.toContain('role="switch"')
   })
 

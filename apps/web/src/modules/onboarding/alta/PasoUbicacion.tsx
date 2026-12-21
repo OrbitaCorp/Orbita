@@ -14,7 +14,7 @@ import { DIAS, DIAS_CORTOS, type RubroTurnos } from '@/modules/turnos/datos'
 import type { Modalidad } from '@/modules/turnos/datos/negocio'
 import { MEDIAS_HORAS, corteDe, hhmm, tramosDeJornada, type Bloque } from '@/modules/turnos/horario'
 import { Llave } from '@/modules/turnos/admin/piezasPanel'
-import { Aviso, Casilla, Entrada, MensajeError, type PropsPaso } from './campos'
+import { Aviso, Casilla, Entrada, MensajeError, NotaObligatorios, Obligatorio, type PropsPaso } from './campos'
 import { UBICACION, modalidadesAlta, modalidadesOfrecidas, type Modulo } from './modelo'
 import { TEXTOS } from './textos'
 
@@ -41,8 +41,14 @@ const MENSAJE: Record<Busqueda, string> = {
   'sin-permiso': 'No pudimos acceder a tu ubicación. Escribí la dirección o arrastrá el marcador.',
 }
 
-/** Dirección del local + mapa. La dirección se guarda corta (calle y número) y el barrio aparte: así sale en la página. */
-function Direccion({ d, poner, error, tocar, ciudadObligatoria }: PropsPaso & { ciudadObligatoria: boolean }) {
+type Ubicar = ReturnType<typeof useUbicar>
+
+/**
+ * Buscar la dirección escrita en el mapa, o poner el marcador donde está la
+ * persona. Vive en el paso (y no en el campo) porque en PC la dirección y el
+ * mapa van en tarjetas distintas y los dos lo usan.
+ */
+function useUbicar(d: PropsPaso['d'], poner: PropsPaso['poner']) {
   const [estado, setEstado] = useState<Busqueda>('quieto')
   // Última consulta resuelta: salir del campo sin cambiar nada no vuelve a buscar.
   const ultima = useRef('')
@@ -79,27 +85,38 @@ function Direccion({ d, poner, error, tocar, ciudadObligatoria }: PropsPaso & { 
     }, () => setEstado('sin-permiso'), { timeout: 8000 })
   }
 
+  return { estado, ocupado, buscar, ubicarme }
+}
+
+/** Dirección del local. Se guarda corta (calle y número) y el barrio aparte: así sale en la página. */
+function Direccion({ d, poner, error, tocar, ciudadObligatoria, ubicar }: PropsPaso & { ciudadObligatoria: boolean; ubicar: Ubicar }) {
+  const { buscar } = ubicar
   return (
-    <div className="tuob-bloque tuo-entra">
-      <div className="tuob-fila2">
-        <Entrada id="tuob-direccion" label="Dirección" valor={d.direccion} onCambio={v => poner('direccion', v)} onTocar={() => { tocar('direccion'); buscar() }}
-          onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); buscar() } }}
-          error={error('direccion')} placeholder="Av. Victoria Aguirre 240" autoComplete="street-address" required />
-        <Entrada id="tuob-ciudad" label="Ciudad" opcional={!ciudadObligatoria} valor={d.ciudad} onCambio={v => poner('ciudad', v)} onTocar={() => { tocar('ciudad'); buscar() }}
-          onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); buscar() } }}
-          error={ciudadObligatoria ? error('ciudad') : undefined} placeholder="Puerto Iguazú" autoComplete="address-level2" required={ciudadObligatoria} />
+    <div className="tuob-fila2">
+      <Entrada id="tuob-direccion" label="Dirección" valor={d.direccion} onCambio={v => poner('direccion', v)} onTocar={() => { tocar('direccion'); buscar() }}
+        onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); buscar() } }}
+        error={error('direccion')} placeholder="Av. Victoria Aguirre 240" autoComplete="street-address" required />
+      <Entrada id="tuob-ciudad" label="Ciudad" opcional={!ciudadObligatoria} valor={d.ciudad} onCambio={v => poner('ciudad', v)} onTocar={() => { tocar('ciudad'); buscar() }}
+        onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); buscar() } }}
+        error={ciudadObligatoria ? error('ciudad') : undefined} placeholder="Puerto Iguazú" autoComplete="address-level2" required={ciudadObligatoria} />
+    </div>
+  )
+}
+
+/** El mapa con el marcador del local, para dejarlo justo en la puerta. */
+function MapaLocal({ d, poner, ubicar }: Pick<PropsPaso, 'd' | 'poner'> & { ubicar: Ubicar }) {
+  const { estado, ocupado, buscar, ubicarme } = ubicar
+  return (
+    <div className="tuob-mapa">
+      <div className="tuob-mapa-barra">
+        <button type="button" className="tuo-btn tuo-btn--sm" onClick={buscar} disabled={ocupado || d.direccion.trim().length < 4}><Search size={14} aria-hidden /> Buscar en el mapa</button>
+        <button type="button" className="tuo-btn tuo-btn--sm" onClick={ubicarme} disabled={ocupado}><LocateFixed size={14} aria-hidden /> Usar mi ubicación</button>
+        <span className="tuob-mapa-estado" role="status" data-tono={estado === 'ok' ? 'ok' : estado.startsWith('sin') ? 'aviso' : undefined}>
+          {ocupado ? <LoaderCircle size={14} className="tuob-girando" aria-hidden /> : estado === 'ok' ? <Check size={14} strokeWidth={3} aria-hidden /> : estado === 'quieto' ? null : <CircleAlert size={14} aria-hidden />}
+          {MENSAJE[estado]}
+        </span>
       </div>
-      <div className="tuob-mapa">
-        <div className="tuob-mapa-barra">
-          <button type="button" className="tuo-btn tuo-btn--sm" onClick={buscar} disabled={ocupado || d.direccion.trim().length < 4}><Search size={14} aria-hidden /> Buscar en el mapa</button>
-          <button type="button" className="tuo-btn tuo-btn--sm" onClick={ubicarme} disabled={ocupado}><LocateFixed size={14} aria-hidden /> Usar mi ubicación</button>
-          <span className="tuob-mapa-estado" role="status" data-tono={estado === 'ok' ? 'ok' : estado.startsWith('sin') ? 'aviso' : undefined}>
-            {ocupado ? <LoaderCircle size={14} className="tuob-girando" aria-hidden /> : estado === 'ok' ? <Check size={14} strokeWidth={3} aria-hidden /> : estado === 'quieto' ? null : <CircleAlert size={14} aria-hidden />}
-            {MENSAJE[estado]}
-          </span>
-        </div>
-        <MapPicker center={d.latLng} onDragEnd={latLng => poner('latLng', latLng)} />
-      </div>
+      <MapPicker center={d.latLng} onDragEnd={latLng => poner('latLng', latLng)} />
     </div>
   )
 }
@@ -150,15 +167,22 @@ export function PasoUbicacion({ d, poner, error, tocar, rubro }: PropsPaso & { r
   const remoto = marcadas.includes('domicilio')
   const corte = corteDe(tramosDeJornada(d.jornada))
   const ciudad = d.ciudad.trim()
+  const ubicar = useUbicar(d, poner)
+  // En PC con horarios (Turnos), el mapa va abajo, a todo el ancho: arriba
+  // quedan lo que hay que completar (dónde y cuándo) a la misma altura.
+  const mapaAparte = reglas.horario
 
   return (
-    <div className="tuob-ancho tuob-ancho--form">
-      <div style={{ display: 'grid', gap: 14 }}>
+    // Con horarios (Turnos), dónde atendés y cuándo van lado a lado en escritorio
+    // (uno debajo del otro en celular), y el mapa abajo de los dos.
+    <div className={reglas.horario ? 'tuob-ancho' : 'tuob-ancho tuob-ancho--form'}>
+      <NotaObligatorios />
+      <div className={reglas.horario ? 'tuob-columnas tuob-columnas--ubic' : undefined} style={reglas.horario ? undefined : { display: 'grid', gap: 14 }}>
         <div className="tuob-form">
           {/* Con una sola opción (Alquileres, Gimnasio) no se pregunta: va directo a la dirección. */}
           {opciones && ofrecidas.length > 1 && (
             <fieldset className="tuob-campo" aria-describedby={errorModalidades ? 'tuob-modalidades-error' : undefined}>
-              <legend className="tuob-leyenda">{textos.leyenda}</legend>
+              <legend className="tuob-leyenda">{textos.leyenda}<Obligatorio leer /></legend>
               <p className="tuob-ayuda" style={{ margin: '2px 0 5px' }}>{textos.ayuda}</p>
               <div className="tuob-opciones" data-n={ofrecidas.length}>
                 {ofrecidas.map(m => {
@@ -170,7 +194,12 @@ export function PasoUbicacion({ d, poner, error, tocar, rubro }: PropsPaso & { r
             </fieldset>
           )}
 
-          {local && <Direccion d={d} poner={poner} error={error} tocar={tocar} ciudadObligatoria={reglas.ciudad} />}
+          {local && (
+            <div className="tuob-bloque tuo-entra">
+              <Direccion d={d} poner={poner} error={error} tocar={tocar} ciudadObligatoria={reglas.ciudad} ubicar={ubicar} />
+              {!mapaAparte && <MapaLocal d={d} poner={poner} ubicar={ubicar} />}
+            </div>
+          )}
 
           {/* Sin local no hay dirección que pedir: alcanza con la ciudad. */}
           {turnos && !local && remoto && (
@@ -198,7 +227,7 @@ export function PasoUbicacion({ d, poner, error, tocar, rubro }: PropsPaso & { r
         {reglas.horario && (
           <div className="tuob-form">
             <fieldset className="tuob-campo" aria-describedby={errorDias ? 'tuob-dias-error' : undefined}>
-              <legend className="tuob-leyenda" style={{ marginBottom: 7 }}>Días de atención</legend>
+              <legend className="tuob-leyenda" style={{ marginBottom: 7 }}>Días de atención<Obligatorio leer /></legend>
               <div className="tuob-dias">
                 {DIAS.map((dia, i) => (
                   <button key={dia} type="button" className="tuob-dia" aria-pressed={d.dias.includes(i)} aria-label={dia} onClick={() => { alternarDia(i); tocar('dias') }}>{DIAS_CORTOS[i]}</button>
@@ -207,7 +236,7 @@ export function PasoUbicacion({ d, poner, error, tocar, rubro }: PropsPaso & { r
               {errorDias && <MensajeError id="tuob-dias-error">{errorDias}</MensajeError>}
             </fieldset>
             <fieldset className="tuob-campo" aria-describedby={errorHorario ? 'tuob-horario-error' : 'tuob-horario-ayuda'}>
-              <legend className="tuob-leyenda" style={{ marginBottom: 7 }}>Horarios de atención</legend>
+              <legend className="tuob-leyenda" style={{ marginBottom: 7 }}>Horarios de atención<Obligatorio leer /></legend>
               <div className="tuob-turnos">
                 {TURNOS.map(t => (
                   <Turno key={t.id} id={t.id} Icon={t.Icon} titulo={t.titulo} bloque={d.jornada[t.id]}
@@ -223,6 +252,16 @@ export function PasoUbicacion({ d, poner, error, tocar, rubro }: PropsPaso & { r
                   </p>
                 )}
             </fieldset>
+          </div>
+        )}
+
+        {mapaAparte && local && (
+          <div className="tuob-form tuob-form--mapa tuo-entra">
+            <div>
+              <span className="tuob-leyenda">Tu local en el mapa</span>
+              <p className="tuob-ayuda" style={{ margin: '2px 0 0' }}>Así te encuentran tus clientes en tu página.</p>
+            </div>
+            <MapaLocal d={d} poner={poner} ubicar={ubicar} />
           </div>
         )}
       </div>

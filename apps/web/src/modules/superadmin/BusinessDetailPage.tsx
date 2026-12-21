@@ -17,6 +17,7 @@ import {
 } from './ui'
 import { LineSeriesChart, AreaSeriesChart, ChartSkeleton, RangePicker, useRange, fmtMoney } from './charts'
 import { GoogleCard } from './GoogleCard'
+import { NOMBRE_PLAN, type PlanTurnos } from '@/modules/turnos/datos/planes'
 
 // Página completa de detalle de negocio — orbita.site/superadmin/negocios/:id.
 // Reemplaza el drawer lateral que existía antes (RBT — dashboard de super
@@ -190,6 +191,10 @@ function Detalle({ businessId }: { businessId: string }) {
             <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
               <SubBadge status={d.subscription.status} origin={d.subscription.origin} />
               <span style={{ color: 'var(--color-text)', fontWeight: 600 }}>Plan {humanize(d.subscription.plan, PLAN_LABELS)}</span>
+              {/* Turnos: el plan por tamaño que eligió y si sumó el Avanzado. */}
+              {d.subscription.turnosPlan && (
+                <span style={{ color: 'var(--color-muted)' }}>· Turnos {NOMBRE_PLAN[d.subscription.turnosPlan as PlanTurnos] ?? d.subscription.turnosPlan}{d.subscription.turnosAvanzado && d.subscription.turnosPlan !== 'centro' ? ' + Avanzado' : ''}</span>
+              )}
               <span style={{ color: 'var(--color-muted)' }}>·</span>
               <span style={{ color: 'var(--color-text)', fontFamily: '"Geist Mono", monospace', fontWeight: 600 }}>{money(d.subscription.amount)}</span>
               <span style={{ color: 'var(--color-muted)' }}>por mes</span>

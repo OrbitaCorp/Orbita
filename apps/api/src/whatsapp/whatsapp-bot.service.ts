@@ -10,7 +10,10 @@ import type { ContextoDelBot } from '../orbi/atencion/herramientas';
 import { ID_CAMBIAR, ID_CONFIRMAR, PedidosPorChatService } from '../orbi/atencion/pedidos';
 import { NotificationsService } from '../notifications/notifications.service';
 import { DisponibilidadService } from '../reservas/disponibilidad.service';
-import { AtencionDeOrbi, type CambiosComunes, type EstadoComun, type FotoEnviada, type Negocio } from '../orbi/atencion/atencion-de-orbi';
+import { ReservasService } from '../reservas/reservas.service';
+import { ReservasSenaService } from '../reservas/reservas-sena.service';
+import { TranscripcionService } from '../orbi/llm/transcripcion.service';
+import { AtencionDeOrbi, type AudioEscuchado, type CambiosComunes, type EstadoComun, type FotoEnviada, type Negocio } from '../orbi/atencion/atencion-de-orbi';
 import type { MensajeDeCliente, MensajeEntrante } from '../orbi/atencion/estado';
 import { MAX_CARACTERES_RESPUESTA, MENSAJE_DE_DERIVACION } from '../orbi/atencion/prompt';
 import {
@@ -36,6 +39,12 @@ export interface EstadoDelBot extends EstadoComun {
 
 const aMensajeDeCliente = ({ waId, ...m }: MensajeEntrante): MensajeDeCliente => ({ ...m, destinatario: waId });
 
+/**
+ * Hasta dónde escucha Orbi una nota de voz: unos 2 a 3 minutos de la de WhatsApp (Opus, de 16 a 32 kbps). Meta informa el
+ * tamaño antes de bajarla, así que una más larga ni se baja: se le pide a la persona que lo escriba en pocas palabras.
+ */
+export const MAX_BYTES_AUDIO = 600 * 1024;
+
 @Injectable()
 export class WhatsappBotService extends AtencionDeOrbi<WhatsappBotConfig> {
   protected readonly logger = new Logger(WhatsappBotService.name);
@@ -50,10 +59,15 @@ export class WhatsappBotService extends AtencionDeOrbi<WhatsappBotConfig> {
     // Opcionales por compatibilidad con los specs anteriores; Nest los inyecta siempre (AtencionOrbiModule / NotificationsModule).
     @Optional() pedidos?: PedidosPorChatService,
     @Optional() notificaciones?: NotificationsService,
-    // Para atender un negocio de Turnos (horarios libres): viene de ReservasModule, que importa WhatsappModule.
+    // Para atender un negocio de Turnos: horarios libres, y sacar, cambiar y cancelar turnos con el motor de reservas y la
+    // seña online del sitio. Vienen de ReservasModule, que WhatsappModule importa.
     @Optional() disponibilidad?: DisponibilidadService,
+    @Optional() reservas?: ReservasService,
+    @Optional() sena?: ReservasSenaService,
+    // Para escuchar las notas de voz de los clientes (Workers AI → Groq).
+    @Optional() private readonly transcripcion?: TranscripcionService,
   ) {
-    super(prisma, config, storefront, llm, pedidos, notificaciones, disponibilidad);
+    super(prisma, config, storefront, llm, pedidos, notificaciones, disponibilidad, reservas ? { reservas, ...(sena ? { sena } : {}) } : undefined);
   }
 
   // ── Configuración del negocio (panel) ──────────────────────────────────────
@@ -147,6 +161,21 @@ export class WhatsappBotService extends AtencionDeOrbi<WhatsappBotConfig> {
 
   protected telefonoDelCliente(m: MensajeDeCliente): string {
     return m.destinatario;
+  }
+
+  /** El wa_id lo verifica WhatsApp: es el número de quien escribe (con él Orbi agenda turnos a su nombre). */
+  protected numeroVerificado(m: MensajeDeCliente): string {
+    return m.destinatario;
+  }
+
+  /** Baja la nota de voz de Meta (con tope de tamaño) y la transcribe. */
+  protected async escucharAudio(m: MensajeDeCliente): Promise<AudioEscuchado | null> {
+    if (!m.audio || !this.transcripcion) return null;
+    const bajado = await this.whatsapp.bajarAudio(m.businessId, m.audio.mediaId, MAX_BYTES_AUDIO);
+    if (bajado === 'largo') return { fallo: 'largo' };
+    if (!bajado) return { fallo: 'error' };
+    const t = await this.transcripcion.transcribir(bajado.bytes, bajado.mime || m.audio.mime);
+    return t ? { texto: t.texto } : { fallo: 'error' };
   }
 
   /** WhatsApp muestra "escribiendo…" sobre el mensaje que se contesta: hace falta su id en Meta. */

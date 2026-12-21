@@ -13,6 +13,7 @@ import { tempPasswordHoras, vencimientoContrasenaTemporal } from '../common/util
 import { InviteMemberDto } from './dto/invite-member.dto';
 import { UpdateMemberDto } from './dto/update-member.dto';
 import * as argon2 from 'argon2';
+import { verificarCuentaNueva } from '../subscriptions/limites-turnos';
 
 // Sin caracteres ambiguos (0/O, 1/l/I) para que sea legible al copiarla del email.
 const TEMP_PASSWORD_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
@@ -54,6 +55,8 @@ export class MembersService {
     if (role.name === 'owner' && actorRoleName !== 'owner') {
       throw new UnprocessableEntityException('Solo el dueño puede invitar a otro propietario.');
     }
+    // En un negocio de Turnos, las cuentas del equipo dependen del plan (subscriptions/limites-turnos.ts).
+    await verificarCuentaNueva(this.prisma, businessId);
 
     const business = await this.prisma.business.findUnique({
       where: { id: businessId },

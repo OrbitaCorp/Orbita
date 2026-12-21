@@ -42,10 +42,24 @@ interface PropsCampo {
   children?: ReactNode
 }
 
+/**
+ * El asterisco de un campo obligatorio. Los inputs ya llevan `required` (el
+ * lector de pantalla dice "obligatorio" solo); en una leyenda de grupo no hay
+ * input que lo diga, así que `leer` lo agrega en texto oculto.
+ */
+export function Obligatorio({ leer }: { leer?: boolean }) {
+  return <>{' '}<span className="tuob-req" aria-hidden>*</span>{leer && <span className="tuob-sr">(obligatorio)</span>}</>
+}
+
+/** Arriba de un formulario: qué quiere decir el asterisco. */
+export function NotaObligatorios() {
+  return <p className="tuob-obligatorios"><span className="tuob-req" aria-hidden>*</span> Obligatorio</p>
+}
+
 export function Marco({ id, label, opcional, ayuda, error, sugerido, children }: PropsCampo) {
   return (
     <div className="tuob-campo">
-      <label htmlFor={id}>{label}{opcional && <small>opcional</small>}</label>
+      <label htmlFor={id}>{label}{opcional ? <small>opcional</small> : <Obligatorio />}</label>
       {children}
       {error ? <MensajeError id={`${id}-error`}>{error}</MensajeError>
         : sugerido ? <Sugerido id={`${id}-ayuda`} />

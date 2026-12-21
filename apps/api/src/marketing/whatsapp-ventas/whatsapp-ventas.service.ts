@@ -19,7 +19,9 @@ import {
 import { MOTIVO_AL_DERIVAR, MOTIVO_ESCRIBIO_EL_EQUIPO, MOTIVO_PIDIO_PERSONA, opcionDe } from '../instagram-ventas/instagram-ventas.service';
 import { DatosInternos, HERRAMIENTAS_DE_SOCIOS, promptDeSocios } from './datos-internos';
 import type { GuardarWhatsappVentasDto } from './dto/guardar-whatsapp-ventas.dto';
-import { AltaWhatsappService, esPedidoDeAlta, type CanalDeAlta } from './alta/alta-whatsapp.service';
+import { AltaWhatsappService, esPedidoDeAlta, esPedidoDeAltaDeTurnos, type CanalDeAlta } from './alta/alta-whatsapp.service';
+import { leerModulosAlta } from '../../onboarding/modulos-alta';
+import type { PreciosTurnos } from '../../subscriptions/planes-turnos';
 import { BOTON_NO_PAGAR, BOTON_PAGAR, esBotonDePago } from './alta/pago';
 import { fechaCorta } from './alta/textos';
 import {
@@ -632,7 +634,8 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     if (opcion) return this.responderOpcion(m, cfg, opcion, titulos);
     // Fotos, audios y archivos no los lee: los ve el equipo en la app del celular.
     if (!m.esTexto || !m.texto) return;
-    if (alta && canal && esPedidoDeAlta(m.texto)) return alta.empezar(m, canal);
+    // "Crear mi agenda" arranca el alta solo con Turnos abierto en el superadmin; si no, lo contesta la IA como una consulta.
+    if (alta && canal && (esPedidoDeAlta(m.texto) || (esPedidoDeAltaDeTurnos(m.texto) && (await alta.turnosAbierto())))) return alta.empezar(m, canal);
     if (esSaludo(m.texto)) return this.enviarBloques(m, [SALUDO, BIENVENIDA], menu, { titulos });
     if (esPedidoDeInfo(m.texto)) return this.responderOpcion(m, cfg, OPCION.COMO, titulos);
 
@@ -878,7 +881,7 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     const corte = AbortSignal.timeout(ESPERA_IA_MS);
     let texto = '';
     try {
-      const sistema = promptDeVentas(this.enlaces(), await this.precios(), 'WhatsApp', altaPorChat);
+      const sistema = promptDeVentas(this.enlaces(), await this.precios(), 'WhatsApp', altaPorChat, await this.preciosTurnos());
       for await (const ev of this.llm.streamChat({ messages: [{ role: 'system', content: sistema }, ...historial], signal: corte })) {
         if (ev.type === 'text') texto += ev.chunk;
       }
@@ -903,6 +906,19 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
       avanzado: o.list.avanzado,
       campania: o.campaign ? { base: o.campaign.priceBase, avanzado: o.campaign.priceAdvanced, meses: o.campaign.months } : null,
     };
+  }
+
+  /**
+   * Los precios de Turnos, solo si Turnos está abierto en el superadmin (el mismo interruptor del alta web): con eso la IA
+   * explica Turnos y sus planes. Cerrado (o si algo falla), null: la IA dice lo de siempre ("es lo próximo que llega").
+   */
+  private async preciosTurnos(): Promise<PreciosTurnos | null> {
+    try {
+      if (!(await leerModulosAlta(this.prisma)).turnos) return null;
+      return (await this.suscripciones.ofertaPublica()).turnos ?? null;
+    } catch {
+      return null;
+    }
   }
 }
 

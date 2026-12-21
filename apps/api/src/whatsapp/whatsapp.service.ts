@@ -70,6 +70,8 @@ interface WaMessage {
   image?: WaMedia;
   video?: WaMedia;
   document?: WaMedia;
+  /** Un audio o una nota de voz (`voice: true`, la que se graba manteniendo el micrófono). */
+  audio?: { id?: string; mime_type?: string; voice?: boolean };
 }
 interface WaStatus {
   id: string;
@@ -442,7 +444,10 @@ export class WhatsappService {
     if (!messageId) return null;
     // Si tocó una opción de un menú (lista o botón), su id; si escribió, el texto.
     const opcionId = m.interactive?.list_reply?.id ?? m.interactive?.button_reply?.id;
-    return { businessId, conversationId: conv.id, customerId, messageId, waId: m.from, esTexto: m.type === 'text' || m.type === 'button' || m.type === 'interactive', texto, ...(opcionId ? { opcionId } : {}) };
+    // Un audio entra como "[Audio]": si Orbi atiende el chat, lo baja y lo transcribe él (atencion-de-orbi.ts), así no
+    // se gasta en transcribir los chats que atiende una persona.
+    const audio = m.type === 'audio' && m.audio?.id ? { audio: { mediaId: m.audio.id, mime: m.audio.mime_type ?? 'audio/ogg' } } : {};
+    return { businessId, conversationId: conv.id, customerId, messageId, waId: m.from, esTexto: m.type === 'text' || m.type === 'button' || m.type === 'interactive', texto, ...(opcionId ? { opcionId } : {}), ...audio };
   }
 
   /**
@@ -941,6 +946,25 @@ export class WhatsappService {
       return await this.medios.bajarDeMeta(meta.url, cred.access_token, maxBytes);
     } catch (e) {
       this.logger.warn(`No se pudo bajar el documento del dueño ${mediaId}: ${describeError(e)}`);
+      return null;
+    }
+  }
+
+  /**
+   * Un audio que mandó un cliente, en memoria, para transcribirlo. Primero se mira el tamaño que informa Meta, así un
+   * audio largo no se baja. `largo` si se pasa de `maxBytes`; null si no se pudo.
+   */
+  async bajarAudio(businessId: string, mediaId: string, maxBytes: number): Promise<{ bytes: Buffer; mime: string } | 'largo' | null> {
+    try {
+      const cred = await this.credenciales(businessId);
+      if (!cred || !this.medios) return null;
+      const meta = await this.graphCall<{ url?: string; file_size?: number; mime_type?: string }>(`/${mediaId}`, cred.access_token, { method: 'GET' });
+      if ((meta.file_size ?? 0) > maxBytes) return 'largo';
+      if (!meta.url) return null;
+      const bytes = await this.medios.bajarDeMeta(meta.url, cred.access_token, maxBytes);
+      return bytes ? { bytes, mime: meta.mime_type ?? 'audio/ogg' } : null;
+    } catch (e) {
+      this.logger.warn(`No se pudo bajar el audio ${mediaId}: ${describeError(e)}`);
       return null;
     }
   }

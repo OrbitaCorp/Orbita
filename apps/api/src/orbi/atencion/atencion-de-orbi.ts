@@ -10,13 +10,14 @@ import { vueltaDeTools } from '../turno/vuelta';
 import { mesArgentina, rangoDeMesArgentina } from '../../common/utils/hora-argentina';
 import { describeError } from '../../common/utils/describe-error.util';
 import { herramientasDelBot, HerramientasDelBot, type ContextoDelBot, type ResultadoDeHerramienta } from './herramientas';
-import { HERRAMIENTAS_DE_TURNOS, HerramientasDeTurnos, promptDeTurnos } from './turnos';
+import { HerramientasDeTurnos, herramientasDeTurnos, promptDeTurnos, type AgendaDelChat } from './turnos';
 import type { DisponibilidadService } from '../../reservas/disponibilidad.service';
 import type { LlmToolDefinition } from '../llm/llm-adapter.interface';
 import { ID_CAMBIAR, ID_CONFIRMAR, type PedidosPorChatService, borradorVigente, esAfirmativo, esNegativo, textoDelResumen } from './pedidos';
 import { NOMBRE_DEL_CANAL, orbiAtiendeElChat, type BotChatEstado, type BotModo, type CanalDeOrbi, type MensajeDeCliente } from './estado';
-import { MENSAJE_DE_DERIVACION, MENSAJE_SIN_MEDIOS, promptDelBot } from './prompt';
+import { MARCA_NOTA_DE_VOZ, MENSAJE_AUDIO_LARGO, MENSAJE_AUDIO_NO_SE_ENTENDIO, MENSAJE_DE_DERIVACION, MENSAJE_SIN_MEDIOS, promptDelBot } from './prompt';
 import { dormir, partirEnBloques, pausaDeEscritura } from './bloques';
+import { vigenteDeTurnos } from '../../subscriptions/limites-turnos';
 
 // Orbi como atención al público por chat (función del paquete Avanzado), igual en todos los canales. Cuando un cliente
 // escribe, si Orbi atiende ese chat, espera unos segundos (por si manda varios mensajes seguidos), lee el catálogo y los
@@ -117,6 +118,9 @@ export type DatosDeLaRespuesta = Omit<TurnoParaGuardar, 'businessId' | 'conversa
 /** Una foto que Orbi mandó: su id en el canal, la dirección con que quedó guardada y el texto con que se guarda en el chat. */
 export type FotoEnviada = { externalId: string; url: string; texto: string };
 
+/** Lo que salió de escuchar una nota de voz: el texto, o por qué no (`largo`: pasa del tope; `error`: no se pudo o no se oye nada). */
+export type AudioEscuchado = { texto: string } | { fallo: 'largo' | 'error' };
+
 export abstract class AtencionDeOrbi<Cfg extends ConfigDeAtencion> {
   protected abstract readonly logger: Logger;
   protected abstract readonly canal: CanalDeOrbi;
@@ -132,9 +136,11 @@ export abstract class AtencionDeOrbi<Cfg extends ConfigDeAtencion> {
     protected readonly pedidos?: PedidosPorChatService,
     protected readonly notificaciones?: NotificationsService,
     disponibilidad?: Pick<DisponibilidadService, 'delDia'>,
+    /** El motor de reservas: con él, en un negocio de Turnos Orbi saca, cambia y cancela turnos (turnos.ts). */
+    agenda?: AgendaDelChat,
   ) {
     this.herramientas = new HerramientasDelBot(this.prisma, storefront);
-    if (disponibilidad) this.herramientasDeTurnos = new HerramientasDeTurnos(this.prisma, storefront, disponibilidad);
+    if (disponibilidad) this.herramientasDeTurnos = new HerramientasDeTurnos(this.prisma, storefront, disponibilidad, agenda);
   }
 
   /** Si el negocio es de Turnos y este canal sabe atenderlo: otras herramientas, otro prompt, sin menú ni pedidos. */
@@ -175,6 +181,17 @@ export abstract class AtencionDeOrbi<Cfg extends ConfigDeAtencion> {
   protected telefonoDelCliente(_m: MensajeDeCliente): string | undefined {
     return undefined;
   }
+  /**
+   * El número de quien escribe, si el canal lo VERIFICA (WhatsApp sí; Instagram no tiene). Con él Orbi agenda turnos a
+   * nombre de esa persona y ve solo los suyos (turnos.ts).
+   */
+  protected numeroVerificado(_m: MensajeDeCliente): string | undefined {
+    return undefined;
+  }
+  /** Baja y transcribe una nota de voz. null = este canal no escucha audios (siguen como "no es texto"). */
+  protected async escucharAudio(_m: MensajeDeCliente): Promise<AudioEscuchado | null> {
+    return null;
+  }
   /** Una línea más para el correo de "necesita atención" (Instagram: el plazo de 24 h). */
   protected notaParaElDueno(): string {
     return '';
@@ -198,9 +215,15 @@ export abstract class AtencionDeOrbi<Cfg extends ConfigDeAtencion> {
 
   // ── Paquete, cupo y configuración común ────────────────────────────────────
 
-  /** El paquete Avanzado. `WHATSAPP_BOT_SIN_PACK=true` lo salta en todos los canales (solo para probar en un entorno de desarrollo). */
+  /**
+   * El paquete Avanzado; en un negocio de Turnos, el Avanzado de Turnos (contratado, incluido en Centro o por estar en
+   * la prueba): no depende del paquete de la tienda (ver subscriptions/limites-turnos.ts). `WHATSAPP_BOT_SIN_PACK=true` lo salta en todos los
+   * canales (solo para probar en un entorno de desarrollo).
+   */
   async tienePack(businessId: string): Promise<boolean> {
     if (this.config.get<string>('WHATSAPP_BOT_SIN_PACK') === 'true') return true;
+    const deTurnos = await vigenteDeTurnos(this.prisma, businessId);
+    if (deTurnos) return deTurnos.avanzado;
     const addon = await this.prisma.businessAddon.findFirst({
       where: { businessId, type: 'ADVANCED', isActive: true, OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
       select: { id: true },
@@ -336,12 +359,17 @@ export abstract class AtencionDeOrbi<Cfg extends ConfigDeAtencion> {
     return Number.isFinite(n) ? n : 3500;
   }
 
-  private async atenderUno(m: MensajeDeCliente): Promise<void> {
-    const { businessId, conversationId } = m;
+  private async atenderUno(entrante: MensajeDeCliente): Promise<void> {
+    const { businessId, conversationId } = entrante;
     const cfg = await this.leerConfig(businessId);
     const chat = await this.leerChat(businessId, conversationId);
     if (!cfg || !chat || !orbiAtiendeElChat(cfg, chat.botEstado)) return;
     if (!(await this.tienePack(businessId))) return;
+
+    // Una nota de voz se transcribe ANTES de la espera, aunque después llegue otro mensaje: quien manda dos o tres audios
+    // seguidos los tiene que tener todos en texto cuando Orbi conteste el último (cada aviso transcribe el suyo, mientras
+    // los otros esperan). Solo si Orbi atiende el chat con IA: lo que atiende una persona, o el "solo menú", no se gasta.
+    const { m, audioFallido } = await this.pasarAudioATexto(entrante, cfg);
 
     // Espera a que termine de escribir; al despertar, solo sigue si este es el último mensaje y nadie contestó.
     const espera = this.esperaMs();
@@ -354,7 +382,11 @@ export abstract class AtencionDeOrbi<Cfg extends ConfigDeAtencion> {
     if (!negocio) return;
     const deTurnos = this.esDeTurnos(negocio);
 
-    const ctx: ContextoDelBot = { businessId, slug: negocio.subdomain, customerId: m.customerId, ...(this.canal !== 'WHATSAPP' ? { canal: this.canal } : {}) };
+    const numero = this.numeroVerificado(m);
+    const ctx: ContextoDelBot = {
+      businessId, slug: negocio.subdomain, customerId: m.customerId, ...(this.canal !== 'WHATSAPP' ? { canal: this.canal } : {}),
+      conversationId, messageId: m.messageId, ...(m.esTexto && m.texto ? { textoDelCliente: m.texto } : {}), ...(numero ? { waIdVerificado: numero } : {}),
+    };
 
     // Tope de respuestas por chat y por hora: frena a quien escribe sin parar.
     const respuestasRecientes = await this.prisma.message.count({
@@ -382,11 +414,37 @@ export abstract class AtencionDeOrbi<Cfg extends ConfigDeAtencion> {
     if (!deTurnos && (await this.atenderSinModelo(m, cfg, negocio, ctx))) return;
 
     if (!m.esTexto) {
-      await this.contestar(m, MENSAJE_SIN_MEDIOS, { status: 'ok', derivar: null });
+      const texto = audioFallido === 'largo' ? MENSAJE_AUDIO_LARGO : audioFallido === 'error' ? MENSAJE_AUDIO_NO_SE_ENTENDIO : MENSAJE_SIN_MEDIOS;
+      await this.contestar(m, texto, { status: 'ok', derivar: null });
       return;
     }
 
     await this.responderConModelo(m, cfg, negocio, ctx);
+  }
+
+  /**
+   * Si el mensaje es una nota de voz, la escucha: en el chat queda "🎤 lo que dijo" en lugar de "[Audio]" (así lo lee
+   * el dueño en la bandeja y el modelo en el historial) y desde acá se atiende como un texto. Si no se pudo, sigue como
+   * "no es texto" y se le pide que lo escriba. Nunca tira.
+   */
+  private async pasarAudioATexto(m: MensajeDeCliente, cfg: Cfg): Promise<{ m: MensajeDeCliente; audioFallido?: 'largo' | 'error' }> {
+    if (!m.audio || !this.usaIa(cfg)) return { m };
+    let escuchado: AudioEscuchado | null;
+    try {
+      escuchado = await this.escucharAudio(m);
+    } catch (e) {
+      this.logger.warn(`Orbi no pudo escuchar un audio en ${m.conversationId}: ${describeError(e)}`);
+      escuchado = { fallo: 'error' };
+    }
+    if (!escuchado) return { m };
+    if ('fallo' in escuchado) return { m, audioFallido: escuchado.fallo };
+    try {
+      await this.prisma.message.updateMany({ where: { id: m.messageId, conversationId: m.conversationId }, data: { text: `${MARCA_NOTA_DE_VOZ} ${escuchado.texto}` } });
+    } catch (e) {
+      // Sin el texto guardado Orbi igual contesta este audio; el historial y la bandeja siguen diciendo "[Audio]".
+      this.logger.warn(`No se pudo guardar la transcripción de un audio en ${m.conversationId}: ${describeError(e)}`);
+    }
+    return { m: { ...m, esTexto: true, texto: escuchado.texto } };
   }
 
   private tomaPedidos(cfg: Cfg): boolean {
@@ -419,9 +477,11 @@ export abstract class AtencionDeOrbi<Cfg extends ConfigDeAtencion> {
       };
       // Al tocar una opción, el último mensaje del cliente es solo el título ("Mis pedidos"): se le explica qué quiso decir.
       if (pedido && historial.length > 0 && historial[historial.length - 1].role === 'user') historial[historial.length - 1] = { role: 'user', content: pedido };
+      // En Turnos, Orbi agenda si este canal le da el motor de reservas y el número de quien escribe (solo WhatsApp).
+      const agenda = deTurnos && this.herramientasDeTurnos!.puedeAgendar(ctx);
       const r = await this.correrModelo({
         sistema: deTurnos
-          ? promptDeTurnos({ negocio: negocio.name, slug: negocio.subdomain, cliente: nombreDePila(cliente?.firstName), instrucciones: cfg.instrucciones, esPrimeraRespuesta: previas === 0 })
+          ? promptDeTurnos({ negocio: negocio.name, slug: negocio.subdomain, cliente: nombreDePila(cliente?.firstName), instrucciones: cfg.instrucciones, esPrimeraRespuesta: previas === 0, agenda })
           : promptDelBot({
           tienda: negocio.name,
           link: `https://${negocio.subdomain}.orbita.site`,
@@ -434,7 +494,7 @@ export abstract class AtencionDeOrbi<Cfg extends ConfigDeAtencion> {
         historial,
         ctx: ctxIa,
         tomaPedidos,
-        ...(deTurnos ? { tools: HERRAMIENTAS_DE_TURNOS, ejecutar: (n: string, a: Record<string, unknown>, c: ContextoDelBot) => this.herramientasDeTurnos!.ejecutar(n, a, c) } : {}),
+        ...(deTurnos ? { tools: herramientasDeTurnos(agenda), ejecutar: (n: string, a: Record<string, unknown>, c: ContextoDelBot) => this.herramientasDeTurnos!.ejecutar(n, a, c) } : {}),
       });
       const texto = r.texto.trim().slice(0, this.maxCaracteres());
       // El modelo tarda: mientras pensaba, el cliente pudo seguir escribiendo o contestar una persona. En ese caso esta
@@ -530,6 +590,9 @@ export abstract class AtencionDeOrbi<Cfg extends ConfigDeAtencion> {
           } else {
             const resultado = p.ejecutar ? await p.ejecutar(ev.call.name, ev.call.arguments, p.ctx) : await this.herramientas.ejecutar(ev.call.name, ev.call.arguments, p.ctx);
             if (ev.call.name === 'preparar_pedido' && resultado.ok) borradorListo = true;
+            // La herramienta ya sabe que hace falta una persona (un turno fuera de las reglas): se deriva como si la
+            // hubiera pedido el modelo, sin depender de que se acuerde de llamar a derivar_a_una_persona.
+            if (!resultado.ok && resultado.derivar) derivar = resultado.derivar.slice(0, 200);
             v.responder(ev.call, JSON.stringify(resultado));
           }
         }

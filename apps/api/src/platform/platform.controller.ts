@@ -19,7 +19,7 @@ import { ListLogsQueryDto } from './dto/list-logs-query.dto';
 import { SeriesQueryDto } from './dto/series-query.dto';
 import { SendMailTestDto } from './dto/send-mail-test.dto';
 import { CreateDiscountCodeDto, UpdateDiscountCodeDto, SendDiscountOfferDto } from './dto/discount-code.dto';
-import { CreatePriceCampaignDto, UpdatePriceCampaignDto, UpdatePlanPricesDto } from './dto/price-campaign.dto';
+import { CreatePriceCampaignDto, UpdatePriceCampaignDto, UpdatePlanPricesDto, UpdateTurnosPlanPricesDto, SetAltaModuloDto } from './dto/price-campaign.dto';
 
 // El AuthGuard global ya pobló req.user con el contexto del admin (verificado y
 // activo). Acá se lee el adminId para la auditoría de las acciones.
@@ -385,6 +385,26 @@ export class PlatformController {
   @SoloSuperadmin()
   updatePlanPrices(@Req() req: RequestWithAdmin, @Body() dto: UpdatePlanPricesDto) {
     return this.platformService.updatePlanPrices(req.user.adminId, dto);
+  }
+
+  // Qué módulos se pueden crear desde el alta (Superadmin → Wizard).
+  @Get('alta-modulos')
+  altaModulos() {
+    return this.platformService.altaModulos();
+  }
+
+  @Put('alta-modulos/:modulo')
+  @SoloSuperadmin()
+  setAltaModulo(@Req() req: RequestWithAdmin, @Param('modulo') modulo: string, @Body() dto: SetAltaModuloDto) {
+    return this.platformService.setAltaModulo(req.user.adminId, modulo, dto.activo);
+  }
+
+  // Los nueve precios de Turnos (grupo de rubros × plan). Cambian lo que
+  // muestran el alta y la landing de ahí en más.
+  @Put('turnos-plan-prices')
+  @SoloSuperadmin()
+  updateTurnosPlanPrices(@Req() req: RequestWithAdmin, @Body() dto: UpdateTurnosPlanPricesDto) {
+    return this.platformService.updateTurnosPlanPrices(req.user.adminId, dto);
   }
 
   @Get('price-campaigns')

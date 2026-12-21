@@ -213,19 +213,22 @@ export class WhatsappDuenosService {
    *
    * El filtro por los últimos 6 dígitos (en SQL, sobre el número sin separadores) achica la lista; la comparación de verdad
    * es `mismoCelular`. Los 6 últimos son los mismos escriba o no el 15.
+   *
+   * Los negocios de Turnos no se vinculan: lo que el dueño hace por este chat (whatsapp-dueno-asistente) es manejar una
+   * tienda (productos, pedidos, promos), y a un negocio de Turnos le ofrecería cosas que no tiene.
    */
   async vincularPorCelular(waId: string, nombre?: string): Promise<{ businessId: string; tienda: string }[]> {
     const wa = soloDigitos(waId);
     if (wa.length < 8) return [];
-    const candidatas = await this.prisma.$queryRaw<{ business_id: string; whatsapp: string; quitado: string | null; name: string }[]>`
-      SELECT c.business_id, c.whatsapp, c.whatsapp_dueno_quitado AS quitado, b.name
+    const candidatas = await this.prisma.$queryRaw<{ business_id: string; whatsapp: string; quitado: string | null; name: string; industry?: string | null }[]>`
+      SELECT c.business_id, c.whatsapp, c.whatsapp_dueno_quitado AS quitado, b.name, b.industry
       FROM business_config c JOIN businesses b ON b.id = c.business_id
-      WHERE b.deleted_at IS NULL AND c.whatsapp IS NOT NULL
+      WHERE b.deleted_at IS NULL AND c.whatsapp IS NOT NULL AND b.industry IS DISTINCT FROM 'turnos'
         AND regexp_replace(c.whatsapp, '[^0-9]', '', 'g') LIKE ${'%' + wa.slice(-6)}
       LIMIT 20`;
     const vinculadas: { businessId: string; tienda: string }[] = [];
     for (const c of candidatas) {
-      if (!mismoCelular(c.whatsapp, wa) || c.quitado === wa) continue;
+      if (!mismoCelular(c.whatsapp, wa) || c.quitado === wa || c.industry === 'turnos') continue;
       if ((await this.prisma.whatsappOwnerNumber.count({ where: { businessId: c.business_id } })) >= MAX_NUMEROS_DEL_DUENO) continue;
       await this.prisma.whatsappOwnerNumber.upsert({
         where: { businessId_waId: { businessId: c.business_id, waId: wa } },
@@ -240,11 +243,14 @@ export class WhatsappDuenosService {
 
   /**
    * Las tiendas de las que es dueño este número (para el WhatsApp de Órbita), la que usó por última vez primero. Solo
-   * tiendas vivas: una dada de baja no se maneja por chat.
+   * tiendas vivas: una dada de baja no se maneja por chat. Ni negocios de Turnos (ver vincularPorCelular): si alguno quedó
+   * vinculado, el chat de dueños lo ignora.
    */
   async enTiendas(waId: string): Promise<(NumeroDelDueno & { businessId: string; tienda: string })[]> {
     const filas = await this.prisma.whatsappOwnerNumber.findMany({
-      where: { waId, business: { deletedAt: null } },
+      // industry es NOT NULL (schema y migración init): "not" no deja afuera tiendas sin rubro. En el SQL de
+      // vincularPorCelular va IS DISTINCT FROM igual, por si algún día deja de serlo.
+      where: { waId, business: { deletedAt: null, industry: { not: 'turnos' } } },
       orderBy: [{ lastInboundAt: { sort: 'desc', nulls: 'last' } }, { createdAt: 'asc' }],
       select: { id: true, businessId: true, waId: true, nombre: true, createdBy: true, lastInboundAt: true, lastReplyAt: true, business: { select: { name: true } } },
       take: 10,

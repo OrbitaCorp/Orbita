@@ -40,6 +40,38 @@ export function plantillaRecordatorio(modulo: ReservaModulo, subdominio: string)
   };
 }
 
+// ─── "Te toca volver" (Avanzado de Turnos) ───────────────────────────────────
+// Pasado el tiempo que el negocio dijo para un servicio (pestañas, uñas, un
+// corte), al cliente le llega esto. Fuera de las 24 h hace falta plantilla, y es
+// de MARKETING para Meta (invita a volver a comprar): la cobra más cara que una
+// de UTILITY, y la persona puede silenciar al negocio. El botón lleva a la
+// página de reservas; si contesta, el chat le llega al negocio (o a Orbi, que
+// en plan Centro le da el turno ahí mismo).
+
+/** El nombre de la plantilla de "te toca volver", en Meta. */
+export const NOMBRE_VOLVER = 'orbita_volver_turno';
+
+const CUERPO_VOLVER =
+  'Hola {{1}}, ya pasaron {{2}} desde tu último {{3}} en {{4}}. ¿Reservamos el próximo? Elegí el día desde el botón o respondé este mensaje.';
+
+/** Lo que se manda a Meta para crear la plantilla de "te toca volver" en la cuenta de un negocio. */
+export function plantillaVolver(subdominio: string) {
+  return {
+    name: NOMBRE_VOLVER,
+    language: IDIOMA,
+    category: 'MARKETING',
+    components: [
+      { type: 'BODY', text: CUERPO_VOLVER, example: { body_text: [['Ana', '3 semanas', 'service de extensiones', 'Estudio Pestañas']] } },
+      { type: 'BUTTONS', buttons: [{ type: 'URL', text: 'Reservar mi turno', url: `https://${subdominio}.orbita.site/reserva` }] },
+    ],
+  };
+}
+
+/** Los componentes del mensaje de "te toca volver" (el botón no lleva variable). */
+export function componentesVolver(v: { nombre: string; tiempo: string; servicio: string; negocio: string }) {
+  return [{ type: 'body', parameters: [v.nombre, v.tiempo, v.servicio, v.negocio].map((text) => ({ type: 'text', text: limpiarParametro(text) })) }];
+}
+
 /** Un valor para una variable: sin saltos de línea ni tabulaciones, sin espacios de más y no vacío. */
 export const limpiarParametro = (s: string, porDefecto = '-') => s.replace(/[\n\r\t]+/g, ' ').replace(/ {2,}/g, ' ').trim().slice(0, 300) || porDefecto;
 

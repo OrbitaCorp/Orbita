@@ -1,0 +1,59 @@
+// Las funciones del Avanzado que aplica la API (tarjeta de fidelidad, regla para
+// quien falta y "te toca volver"): su configuración, compartida entre el hub
+// (que muestra cuáles están prendidas) y cada pantalla (que la edita).
+//
+// Con la API se lee y se guarda en la config de Turnos (origen.avanzado →
+// datos.turnos.avanzado). En la demo vive en memoria: arranca de fábrica y
+// "Guardar" solo avisa.
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
+import { useOrigenTurnos } from '@/modules/turnos/datos/origen'
+import { AVANZADO_DE_FABRICA, type AvanzadoGuardado } from '@/modules/turnos/datos/avanzado'
+import type { ServicioBase } from '@/modules/turnos/datos/agenda'
+
+export interface AvanzadoReal {
+  /** null mientras carga. */
+  config: AvanzadoGuardado | null
+  /** true con la API: lo que se guarda llega al sitio y a WhatsApp. */
+  deVerdad: boolean
+  error: string | null
+  guardando: boolean
+  /** Guarda una parte (la de una función) y la deja en el estado. Con la API tira si falla. */
+  guardar: (parte: Partial<AvanzadoGuardado>) => Promise<void>
+  /** Los servicios del negocio (para elegir cuáles suman y cada cuánto se vuelve). */
+  servicios: ServicioBase[]
+}
+
+const Ctx = createContext<AvanzadoReal>({
+  config: AVANZADO_DE_FABRICA, deVerdad: false, error: null, guardando: false, guardar: async () => {}, servicios: [],
+})
+
+export const useAvanzadoReal = () => useContext(Ctx)
+
+export function AvanzadoRealProvider({ servicios, children }: { servicios: ServicioBase[]; children: ReactNode }) {
+  const origen = useOrigenTurnos()
+  const escritura = origen.tipo === 'api' ? origen.avanzado : undefined
+  const [config, setConfig] = useState<AvanzadoGuardado | null>(escritura ? null : AVANZADO_DE_FABRICA)
+  const [error, setError] = useState<string | null>(null)
+  const [guardando, setGuardando] = useState(false)
+
+  useEffect(() => {
+    if (!escritura) return
+    let vivo = true
+    escritura.leer().then(c => { if (vivo) setConfig(c) }, e => { if (vivo) { setError(e instanceof Error ? e.message : 'No pudimos leer la configuración.'); setConfig(AVANZADO_DE_FABRICA) } })
+    return () => { vivo = false }
+  }, [escritura])
+
+  const guardar = useCallback(async (parte: Partial<AvanzadoGuardado>) => {
+    const nueva = { ...(config ?? AVANZADO_DE_FABRICA), ...parte }
+    if (!escritura) { setConfig(nueva); return }
+    setGuardando(true)
+    try {
+      await escritura.guardar(nueva)
+      setConfig(nueva)
+    } finally {
+      setGuardando(false)
+    }
+  }, [config, escritura])
+
+  return <Ctx.Provider value={{ config, deVerdad: !!escritura, error, guardando, guardar, servicios }}>{children}</Ctx.Provider>
+}

@@ -28,6 +28,8 @@ import { ahoraArgentina, indicePanel } from '@/modules/turnos/datos/origen/mapea
 import { cargarSitio, SitioApiProvider, type SitioApi } from './origenSitio'
 import { guardarSiSePuede, useCuenta } from './cuenta'
 import { SitioRealProvider } from './piezas'
+import { CatalogoSitioProvider } from './CatalogoSitio'
+import type { Catalogo } from '@/modules/turnos/datos/catalogo'
 import MisTurnosReal from './MisTurnosReal'
 import PaginaSimple from './PaginaSimple'
 import Reserva from './Reserva'
@@ -80,6 +82,7 @@ const relojDelSitio = () => {
 
 export default function SitioReal({ slug, rubro: rubroKey, pagina }: { slug: string; rubro: string; pagina: 'inicio' | 'reserva' | 'mis-turnos' }) {
   const [carga, setCarga] = useState<RubroTurnos | null>(null)
+  const [catalogo, setCatalogo] = useState<Catalogo | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [vuelta, setVuelta] = useState(0)
   // "Abierto ahora" se pone al día solo. Se dibuja recién con los datos cargados: el servidor no lo usa.
@@ -106,7 +109,7 @@ export default function SitioReal({ slug, rubro: rubroKey, pagina }: { slug: str
     let vigente = true
     const base = rubroPorKey(rubroKey)
     Promise.all([getStorefrontConfig(slug), cargarSitio(slug, base)]).then(
-      ([tienda, s]) => { if (vigente) { setCarga(rubroDelSitio(base, tienda, s)); setError(null) } },
+      ([tienda, s]) => { if (vigente) { setCarga(rubroDelSitio(base, tienda, s)); setCatalogo(s.catalogo); setError(null) } },
       e => { if (vigente) setError(e instanceof Error && e.message ? e.message : 'No pudimos cargar el sitio. Probá de nuevo en un rato.') },
     )
     return () => { vigente = false }
@@ -127,9 +130,11 @@ export default function SitioReal({ slug, rubro: rubroKey, pagina }: { slug: str
   return (
     <SitioRealProvider value={contexto}>
       <SitioApiProvider slug={slug}>
-        {pagina === 'reserva' ? <Reserva rubro={carga} />
-          : pagina === 'mis-turnos' ? <MisTurnosReal slug={slug} rubro={carga} />
-            : <PaginaSimple rubro={carga} />}
+        <CatalogoSitioProvider catalogo={catalogo}>
+          {pagina === 'reserva' ? <Reserva rubro={carga} />
+            : pagina === 'mis-turnos' ? <MisTurnosReal slug={slug} rubro={carga} />
+              : <PaginaSimple rubro={carga} />}
+        </CatalogoSitioProvider>
       </SitioApiProvider>
     </SitioRealProvider>
   )

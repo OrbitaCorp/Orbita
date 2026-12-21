@@ -126,8 +126,10 @@ export function PasoPago({ d, poner, rubro, servicios, sena, filas = [] }: Pick<
 }) {
   const { plan, pct, hoy } = importeDe(d)
   return (
-    <div className="tuob-ancho tuob-ancho--form">
-      <div style={{ display: 'grid', gap: 14 }}>
+    // El resumen y el plan, lado a lado en escritorio (en celular, uno debajo del
+    // otro): apilados, el total y el plan quedaban abajo del resumen.
+    <div className="tuob-ancho tuob-ancho--medio">
+      <div className="tuob-columnas">
         <div className="tuob-form" style={{ gap: 14 }}>
           <span className="tuo-rotulo">Tu negocio</span>
           <Resumen d={d} rubro={rubro} servicios={servicios} sena={sena} filas={filas} />

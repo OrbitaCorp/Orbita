@@ -21,6 +21,7 @@ import type { PoliticaReserva } from '@/modules/turnos/datos/negocio'
 import type { Semana } from '@/modules/turnos/horario'
 import { ahoraArgentina, recursoDeApi, semanaDeHorario, tipoDeAgenda } from '@/modules/turnos/datos/origen/mapear'
 import { leerDatos } from '@/modules/turnos/datos/origen/datosConfig'
+import { leerCatalogoPublico, type Catalogo } from '@/modules/turnos/datos/catalogo'
 
 /** Un horario de un día: libre si alguna agenda pedida lo tiene, con la primera que lo tiene. */
 export interface HorarioLibre { m: number; libre: boolean; recursoId: string | null }
@@ -43,6 +44,8 @@ export interface SitioApi {
   senaSeDevuelve: boolean
   /** Si la seña se paga online con Mercado Pago (el negocio lo pidió y tiene MP conectado). */
   senaOnline: boolean
+  /** El catálogo online (Avanzado), de `publico` de la config. Lo dibuja CatalogoSitio.tsx. */
+  catalogo: Catalogo
   /** Cuántos lugares hay cada día, desde `desde`, sumando las agendas pedidas. */
   rango(recursoIds: string[], servicioId: string, desde: ISO, dias: number): Promise<Map<ISO, { libres: number; cerrado: boolean }>>
   horarios(recursoIds: string[], servicioId: string, fecha: ISO): Promise<HorarioLibre[]>
@@ -71,6 +74,7 @@ export async function cargarSitio(slug: string, rubro: RubroTurnos): Promise<Sit
     servicioIds: activos.map(s => s.id),
     senaSeDevuelve: config.senaReembolsable,
     senaOnline: config.senaOnline ?? false,
+    catalogo: leerCatalogoPublico((config as { publico?: unknown }).publico),
     politica: {
       cancelaHasta: config.cancelacionHastaHoras,
       ...(publico.tolerancia !== undefined ? { tolerancia: publico.tolerancia } : {}),

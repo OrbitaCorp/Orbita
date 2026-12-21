@@ -25,6 +25,7 @@ import type { RubroTurnos } from '@/modules/turnos/datos'
 import type { FormaSitio } from '@/modules/turnos/datos/negocio'
 import { CSS_SITIO } from './estilos'
 import { ContactoProvider, DialogoContacto, type Contacto } from './ContactoDemo'
+import { useCatalogoSitio } from './CatalogoSitio'
 import { Legales, LEGALES, type Legal } from './Legales'
 import { AnillosTema, FormaProvider, HorasDia, Marca, SelloOrbita, proximoLibre, useHoy, useRuta, useSitioReal, useTema, type PaginaNegocio } from './piezas'
 import { linkMapa } from './reserva/acciones'
@@ -110,8 +111,10 @@ export default function SitioNegocio({ rubro, pagina, forma = 'web', sobreFoto, 
   }, [menu])
 
   const conLocal = t.modalidades.includes('local')
+  const conProductos = useCatalogoSitio(rubro).length > 0
   const nav: { label: string; href: string; actual?: boolean }[] = [
     { label: 'Servicios', href: ruta('servicios', rubro.key), actual: pagina === 'servicios' },
+    ...(conProductos ? [{ label: 'Productos', href: ruta('inicio', rubro.key, {}, '#productos') }] : []),
     ...(rubro.modo === 'profesional' ? [{ label: 'Equipo', href: ruta('inicio', rubro.key, {}, '#equipo') }] : []),
     { label: 'Nosotros', href: ruta('inicio', rubro.key, {}, '#nosotros') },
     { label: conLocal ? 'Cómo llegar' : 'Dónde atendemos', href: ruta('inicio', rubro.key, {}, '#ubicacion') },

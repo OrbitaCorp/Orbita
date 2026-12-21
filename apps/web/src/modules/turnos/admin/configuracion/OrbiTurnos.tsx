@@ -1,11 +1,12 @@
 // Orbi atendiendo los WhatsApp de un negocio de Turnos (Recordatorios y mensajes). Es el mismo Orbi de la bandeja de
 // Tienda, con otras herramientas (orbi/atencion/turnos.ts en la API): cuenta los servicios, sus precios y los horarios
-// libres, y pasa el link para reservar. No da turnos ni ve los de nadie. Ante la duda deriva: deja de contestar en ese
-// chat y le avisa al dueño por email.
+// libres, y saca el turno él mismo (siempre con un "sí" de la persona antes). Cambia y cancela solo los turnos que se
+// sacaron por WhatsApp desde ese mismo número, dentro de los plazos del negocio. Entiende notas de voz. Ante la duda (o
+// fuera de plazo) deriva: deja de contestar en ese chat y le avisa al dueño por email.
 //
 // Sin bandeja de chats en Turnos, contesta en todos los chats (modo TODOS) y solo conversando (sin el menú de la
-// tienda): lo que escribe se ve en la app WhatsApp Business del dueño. Es una función del paquete Avanzado, como en
-// Tienda.
+// tienda): lo que escribe se ve en la app WhatsApp Business del dueño. Es del Avanzado de Turnos,
+// que se suma a cualquier plan (Centro y la prueba gratis ya lo traen): `disponible` lo dice la API (tienePack).
 import { useEffect, useState } from 'react'
 import { Sparkles } from 'lucide-react'
 import { ApiError, getWhatsappBot, updateWhatsappBot, type WhatsappBotEstado } from '@/lib/api'
@@ -33,7 +34,7 @@ export function TarjetaOrbi({ estado, instrucciones, guardando, onPrender, onIns
   const prendido = !!bot?.enabled
   return (
     <SecCard titulo="Orbi en WhatsApp" Icon={Sparkles} badge={bot ? (prendido ? <Chip tono="ok">Contestando</Chip> : <Chip>Apagado</Chip>) : undefined}
-      bajada="Contesta los WhatsApp de tu número: servicios, precios y horarios libres, y pasa el link para reservar.">
+      bajada="Contesta los WhatsApp de tu número: servicios, precios y horarios libres, y saca los turnos por vos.">
       {estado.caso === 'cargando' && <p className="rv-ayuda" style={{ margin: 0 }} aria-busy="true">Cargando…</p>}
       {estado.caso === 'error' && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
@@ -41,7 +42,7 @@ export function TarjetaOrbi({ estado, instrucciones, guardando, onPrender, onIns
           <BotonBorde onClick={onReintentar}>Reintentar</BotonBorde>
         </div>
       )}
-      {bot && !bot.disponible && <p className="rv-ayuda" style={{ margin: 0 }}>Orbi en WhatsApp es una función del paquete Avanzado.</p>}
+      {bot && !bot.disponible && <p className="rv-ayuda" style={{ margin: 0 }}>Orbi contestando tu WhatsApp es del Avanzado, que se suma a cualquier plan. Lo sumás desde Configuración → Suscripción.</p>}
       {bot && bot.disponible && (
         <>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -49,8 +50,9 @@ export function TarjetaOrbi({ estado, instrucciones, guardando, onPrender, onIns
             <Switch on={prendido} onChange={onPrender} label="Que Orbi conteste los mensajes de WhatsApp" />
           </div>
           <ul style={{ margin: '12px 0 0', paddingLeft: 18, display: 'grid', gap: 6, fontSize: 13.5, lineHeight: 1.5, color: 'var(--color-body)' }}>
-            <li>No da turnos ni ve los de nadie: ofrece horarios y pasa el link para reservar.</li>
-            <li>Si hace falta una persona (un reclamo, un turno que ya tiene, algo de salud), deja de contestar en ese chat y te avisa por email.</li>
+            <li>Saca el turno él mismo: ofrece horarios, confirma los datos con la persona y lo reserva con las reglas de tu agenda (seña, confirmación, anticipación).</li>
+            <li>Cambia o cancela solo los turnos que esa persona sacó por WhatsApp, dentro de tus plazos. Entiende notas de voz.</li>
+            <li>Si hace falta una persona (un reclamo, algo fuera de tus plazos, algo de salud), deja de contestar en ese chat y te avisa por email.</li>
             <li>Todo lo que escribe lo ves en tu app WhatsApp Business.</li>
           </ul>
           <div className="rv-campo" style={{ marginTop: 14 }}>

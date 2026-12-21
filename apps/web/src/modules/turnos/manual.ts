@@ -43,7 +43,7 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                             { label: 'Configuración', texto: 'Datos del negocio, Horarios, Apariencia, Dominio y Suscripción.' },
                         ] },
                         { tipo: 'parrafo', texto: 'Arriba está el buscador de turnos y clientes, y la campanita con lo que necesita atención: turnos por confirmar y turnos nuevos.' },
-                        { tipo: 'nota', variante: 'aviso', texto: 'Lo único que todavía no guarda en el negocio es Avanzado. Muestra cómo va a funcionar, y al guardar el aviso dice que es una demo: lo que se cambie ahí no queda.' },
+                        { tipo: 'nota', variante: 'dato', texto: 'En Avanzado están Tarjeta de fidelidad, Regla para quien falta, Te toca volver y Catálogo online; según el rubro aparecen todas o algunas. La regla para quien falta va en todos los planes. Las demás, y Orbi contestando tu WhatsApp, son del paquete Avanzado, que se suma a cualquier plan desde Configuración → Suscripción (Centro y la prueba gratis ya lo traen). Vender paquetes de sesiones, cobrar abonos mensuales y poner precios por horario todavía no se puede.' },
                     ],
                 },
                 {
@@ -231,6 +231,7 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                             { titulo: 'Ajustá su agenda y cómo cobra', texto: 'Desde la pantalla que sigue, [[Agenda y pago]] abre su ficha: sus días y su horario, dónde atiende y cómo cobra (comisión, sueldo fijo, sueldo más comisión o alquiler, y cada cuánto se le liquida, que es lo que usa Ganancias). Guardalo con [[Guardar cambios]], o tocá [[Listo]] para dejarlo como entró.' },
                         ] },
                         { tipo: 'nota', variante: 'aviso', texto: 'Entra al panel con su usuario y ve solo lo que su rol le permite. Si cambiás su rol o lo sacás del equipo, su cuenta cambia también. El email con el que entra no se cambia desde su ficha. Las invitaciones las manda el dueño del negocio.' },
+                        { tipo: 'nota', variante: 'dato', texto: 'El equipo es de los planes Equipo y Centro. En Independiente, que es para quien atiende solo, esta pantalla muestra tu ficha y [[Ver planes]] para pasarte.' },
                         { tipo: 'parrafo', texto: 'Para cambiar sus datos, tocá [[Editar]]. [[Sacar del equipo]] lo quita y borra su agenda. La única persona que atiende no se puede sacar.' },
                     ],
                 },
@@ -245,6 +246,7 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                             { titulo: 'Prendé lo que puede', texto: 'Cada permiso dice si no lo ve, si ve solo lo suyo o si ve todo.' },
                             { titulo: 'Guardalo', texto: 'Tocá [[Crear rol]]. Ya se lo podés dar a alguien.' },
                         ] },
+                        { tipo: 'nota', variante: 'dato', texto: 'Los roles son de los planes Equipo y Centro.' },
                         { tipo: 'nota', variante: 'dato', texto: 'Quien maneja el equipo sin ser el dueño solo puede dar permisos que su propio rol tiene.' },
                         { tipo: 'nota', variante: 'dato', texto: 'Un rol no se puede eliminar mientras alguien lo tenga: primero pasá a esas personas a otro.' },
                     ],
@@ -255,6 +257,7 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                     bloques: [
                         { tipo: 'parrafo', texto: 'Está en los negocios que agendan por espacio. Cada espacio tiene su columna en la agenda. [[Agregar]] suma uno (con su nombre y un tipo que se muestra debajo), [[Editar]] lo cambia y [[Eliminar]] lo borra.' },
                         { tipo: 'nota', variante: 'dato', texto: 'La agenda necesita al menos un espacio: el último no se puede eliminar.' },
+                        { tipo: 'nota', variante: 'dato', texto: 'Cada espacio cuenta como una agenda del plan: 1 en Independiente, hasta 5 en Equipo y hasta 15 en Centro. Al llegar al tope aparece [[Ver planes]].' },
                     ],
                 },
             ],
@@ -275,6 +278,7 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                         ] },
                         { tipo: 'parrafo', texto: 'Debajo, una fila por persona: cómo cobra, sus turnos, lo que facturó, lo que le corresponde y si está al día o tiene algo pendiente. Tocala para ver su liquidación.' },
                         { tipo: 'parrafo', texto: 'Quien todavía no tiene cargado cómo cobra figura **Sin definir**: no se le liquida nada hasta que lo cargues. Lo cargás desde su liquidación, con [[Definir cómo cobra]], o desde Equipo.' },
+                        { tipo: 'nota', variante: 'dato', texto: 'En el plan Independiente no hay con quién repartir: ves lo facturado, lo cobrado, el promedio por turno y la lista de lo que atendiste.' },
                         { tipo: 'nota', variante: 'dato', texto: 'Lo cobrado es lo registrado en Órbita: lo que se cobró en el local y no se marcó no aparece.' },
                     ],
                 },
@@ -335,10 +339,20 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                     bloques: [
                         { tipo: 'pasos', items: [
                             { titulo: 'Conectá el número', texto: 'En Recordatorios y mensajes, en WhatsApp Business, tocá [[Conectar con Meta]] y seguí los pasos en la ventana de Meta. La app del celular sigue funcionando igual.' },
-                            { titulo: 'Prendé a Orbi, si querés', texto: 'Con el número conectado aparece **Orbi en WhatsApp**: contesta los mensajes con los servicios, los precios y los horarios libres. Es del paquete Avanzado.' },
+                            { titulo: 'Prendé a Orbi, si querés', texto: 'Con el número conectado aparece **Orbi en WhatsApp**: contesta con los servicios, los precios y los horarios libres, y saca el turno él mismo. Es del Avanzado, que se suma a cualquier plan; Centro ya lo trae.' },
                             { titulo: 'Dale indicaciones', texto: 'Opcional: escribí cómo querés que conteste y tocá [[Guardar indicaciones]].' },
                         ] },
                         { tipo: 'parrafo', texto: 'Todo lo que escribe Orbi se ve en la app WhatsApp Business. Para desconectar el número, [[Desconectar]].' },
+                    ],
+                },
+                {
+                    id: 'orbi-saca-turnos', titulo: 'Orbi saca turnos por WhatsApp',
+                    pista: 'que Orbi agende, reservar por WhatsApp, audios, notas de voz, cancelar por WhatsApp',
+                    bloques: [
+                        { tipo: 'parrafo', texto: 'Con Orbi prendido, Orbi no solo ofrece horarios: saca el turno. Pregunta el servicio, el día, el horario (y con quién, si atienden varios) y el nombre y apellido. Antes de reservar siempre confirma los datos y el precio, y solo reserva si la persona dice que sí.' },
+                        { tipo: 'parrafo', texto: 'El turno sigue tus Reglas de reserva, igual que el sitio: si confirmás a mano queda **Por confirmar**; si cobrás la seña con Mercado Pago, Orbi le manda el link para pagarla; si no, le dice que la seña se coordina con vos. Queda en la agenda con el teléfono de WhatsApp de la persona.' },
+                        { tipo: 'parrafo', texto: 'Orbi también muestra, cambia o cancela los turnos que esa persona sacó por WhatsApp desde su mismo número, con los plazos de tus reglas. Si ya pasó el plazo, no lo hace: deja de contestar en ese chat y te avisa para que lo resuelvas vos.' },
+                        { tipo: 'nota', variante: 'dato', texto: 'Orbi entiende notas de voz de hasta 2 o 3 minutos: las pasa a texto y contesta como si se lo hubieran escrito. En la bandeja se ven escritas, con un micrófono adelante.' },
                     ],
                 },
                 {
@@ -351,7 +365,19 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                             { titulo: 'Escribilo a tu manera', texto: 'Tocá un dato (el nombre, la hora, el servicio, el link) para sumarlo donde está el cursor. Al lado se ve cómo queda.' },
                             { titulo: 'Guardalo', texto: 'Tocá [[Guardar cambios]]. [[Volver al texto sugerido]] recupera el original.' },
                         ] },
-                        { tipo: 'nota', variante: 'dato', texto: 'Estos mensajes los mandás vos desde tu WhatsApp: no salen solos.' },
+                        { tipo: 'nota', variante: 'dato', texto: 'Así los mandás vos desde tu WhatsApp, con un toque: no pasan por Meta y andan con cualquier WhatsApp, conectado o no.' },
+                    ],
+                },
+                {
+                    id: 'mensajes-que-salen-solos', titulo: 'Que los mensajes de después del turno salgan solos',
+                    pista: 'mensajes automáticos, gracias por venir automático, revisión de Meta, plantilla aprobada',
+                    bloques: [
+                        { tipo: 'parrafo', texto: 'Con WhatsApp Business conectado, **Gracias por venir**, **No vino** y **Turno cancelado** pueden salir solos: cuando marcás el turno como atendido, cuando marcás que no vino o cuando se cancela. Salen de 9 a 21 h, una vez por turno.' },
+                        { tipo: 'pasos', items: [
+                            { titulo: 'Mandalo a revisión', texto: 'Abrí el mensaje, escribilo como quieras y tocá [[Enviar a revisión de Meta]]. Meta revisa cada texto antes de dejarlo salir solo: suele tardar unos minutos, a veces un día.' },
+                            { titulo: 'Prendelo', texto: 'Prendé **Mandarlo solo**. Debajo dice cómo va: en revisión, aprobado o rechazado.' },
+                        ] },
+                        { tipo: 'nota', variante: 'aviso', texto: 'Si cambiás el texto, hay que mandarlo a revisión otra vez. Mientras Meta revisa el nuevo, sale el que ya tenías aprobado; si no había ninguno aprobado, no sale nada solo. Pedir que confirme y Recordatorio no salen solos: para eso está el recordatorio automático.' },
                     ],
                 },
                 {
@@ -361,6 +387,48 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                         { tipo: 'parrafo', texto: 'En Pagos están las señas de los próximos turnos que todavía no se pagaron. La fecha abre el turno y [[Registrar]] la marca como pagada.' },
                         { tipo: 'parrafo', texto: 'Si el negocio no pide seña, la pantalla lo dice y [[Pedir seña desde Reglas de reserva]] lleva a configurarla.' },
                         { tipo: 'nota', variante: 'dato', texto: 'Para cobrarla online, en Cobro online tocá [[Conectar Mercado Pago]] y prendé **Cobrar la seña online**. La plata va directo a tu cuenta.' },
+                    ],
+                },
+            ],
+        },
+        {
+            id: 'avanzado', titulo: 'Avanzado',
+            resumen: 'Que los clientes vuelvan y falten menos, y vender tus productos: tarjeta de fidelidad, regla para quien falta, "te toca volver" y catálogo online.',
+            temas: [
+                {
+                    id: 'tarjeta-de-fidelidad', titulo: 'La tarjeta de fidelidad',
+                    pista: 'tarjeta de sellos, el séptimo corte gratis, premio por volver, fidelizar',
+                    bloques: [
+                        { tipo: 'parrafo', texto: 'En Avanzado → **Tarjeta de fidelidad** elegís qué turno es el de premio (por ejemplo **El 7.º**), si sale gratis o con descuento y qué servicios suman. Tocá [[Guardar cambios]] y prendela con el interruptor de arriba.' },
+                        { tipo: 'parrafo', texto: 'Cada turno que marcás como **Atendido** es un sello. Con la tarjeta llena, el próximo turno que reserve sale con el premio solo, sin que nadie tenga que acordarse; si pedís seña, baja en la misma proporción. La persona ve su tarjeta en el link de su turno.' },
+                        { tipo: 'nota', variante: 'dato', texto: 'No está en los rubros de salud, salvo medicina alternativa. La tarjeta es de la persona, no del dispositivo: se reconoce por el teléfono o el email con que reserva, igual que su ficha en Clientes. Las faltas y los turnos cancelados no suman.' },
+                    ],
+                },
+                {
+                    id: 'regla-para-quien-falta', titulo: 'La regla para quien falta',
+                    pista: 'clientes que faltan sin avisar, ausentes, pedir seña, bloquear reservas',
+                    bloques: [
+                        { tipo: 'parrafo', texto: 'En Avanzado → **Regla para quien falta**: a quien faltó sin avisar (un turno marcado **Ausente**), el próximo turno que reserve por tu página le queda **Por confirmar** y con la seña que elijas. Con las faltas que pongas de tope, la página ya no le toma el turno y le pide que te escriba.' },
+                        { tipo: 'nota', variante: 'dato', texto: 'Las faltas se cuentan desde la última vez que vino: si volvés a atenderlo, arranca de cero. Los turnos que das vos desde el panel no cambian.' },
+                    ],
+                },
+                {
+                    id: 'te-toca-volver', titulo: 'Te toca volver: el aviso por WhatsApp',
+                    pista: 'mantenimiento, service de pestañas, recordar que vuelva, cuándo debe venir de nuevo',
+                    bloques: [
+                        { tipo: 'parrafo', texto: 'En Avanzado → **Te toca volver** le ponés a cada servicio cada cuánto conviene volver (por ejemplo, el service de pestañas cada 3 semanas). [[Usar sugeridos]] completa los tiempos típicos y después los ajustás.' },
+                        { tipo: 'parrafo', texto: 'Cuando se cumple ese tiempo y la persona no volvió ni tiene otro turno, le llega un WhatsApp con el botón para reservar. Sale solo, de 10 a 20 h y una vez por visita. Abajo está la lista de a quiénes les toca volver, con [[Escribirle]] para mandarle un mensaje vos.' },
+                        { tipo: 'nota', variante: 'aviso', texto: 'Necesita tu WhatsApp conectado en Mensajes. Al prender la función se pide a Meta el mensaje (o con [[Crear el mensaje]]); Meta lo revisa una vez y hasta que lo aprueba no sale ningún aviso.' },
+                    ],
+                },
+                {
+                    id: 'catalogo-online', titulo: 'El catálogo online',
+                    pista: 'vender productos, mostrar productos en la página, pomadas, esmaltes, catálogo',
+                    bloques: [
+                        { tipo: 'parrafo', texto: 'En Avanzado → **Catálogo online** mostrás en tu página de reservas los productos que vendés en el local (por ejemplo, pomadas o aceite para barba). Podés [[Empezar con ejemplos]] de tu rubro y cambiarlos, o [[Empezar de cero]].' },
+                        { tipo: 'parrafo', texto: 'Para sumar uno completá nombre y precio (la descripción, la categoría y la foto son opcionales; la foto se carga con [[Subir foto]]) y tocá [[Agregar producto]]. Si se te terminó uno, apagá **Disponible** y deja de verse. Los cambios llegan a tu página al tocar [[Guardar cambios]], y la llave de arriba prende o apaga el catálogo.' },
+                        { tipo: 'parrafo', texto: 'Tus clientes ven cada producto con el botón [[Pedirlo por WhatsApp]], que les arma el mensaje con el producto y el precio, y la aclaración de que lo retiran en el local o se lo llevan en su próximo turno. No hay carrito ni cobro online.' },
+                        { tipo: 'nota', variante: 'dato', texto: 'Si tu negocio no tiene WhatsApp cargado en los datos del negocio, el botón no aparece. El catálogo no está en los rubros de salud.' },
                     ],
                 },
             ],
@@ -390,10 +458,19 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                 },
                 {
                     id: 'dominio-y-suscripcion', titulo: 'El dominio y la suscripción',
-                    pista: 'usar mi propio dominio, pagar Órbita, ver mi plan, cambiar la tarjeta',
+                    pista: 'usar mi propio dominio, pagar Órbita, ver mi plan, cambiar de plan, sumar agendas, cuentas del equipo, contratar el Avanzado, sacar el Avanzado, cuánto sale Orbi',
                     bloques: [
                         { tipo: 'parrafo', texto: 'En Configuración → Dominio ves la dirección de tu página y podés conectar un dominio propio (por ejemplo, uno de NIC Argentina).' },
-                        { tipo: 'parrafo', texto: 'En Configuración → Suscripción ves tu plan de Órbita, cuánto vas a pagar y cómo lo pagás.' },
+                        { tipo: 'parrafo', texto: 'En Configuración → Suscripción ves tu plan de Órbita, cuánto pagás por mes, lo que usás y tus pagos. Ahí también cambiás de plan y lo activás con débito automático de Mercado Pago.' },
+                        { tipo: 'parrafo', texto: 'El plan es según cuántos atiendan:' },
+                        { tipo: 'lista', items: [
+                            'Independiente: una agenda, solo tu cuenta.',
+                            'Equipo: hasta 5 agendas y una cuenta para cada uno.',
+                            'Centro: hasta 15 agendas y 15 cuentas, con el Avanzado incluido.',
+                        ] },
+                        { tipo: 'parrafo', texto: 'Los tres incluyen la seña con Mercado Pago, la lista de espera y la regla para quien falta.' },
+                        { tipo: 'parrafo', texto: 'El **Avanzado** se suma a Independiente o a Equipo por un monto fijo por mes, que ves en la tarjeta **Avanzado** de Suscripción: Orbi contesta tu WhatsApp y saca turnos, y corren Te toca volver, la tarjeta de fidelidad y el catálogo. Ahí mismo lo sumás o tocás [[Sacar el Avanzado]]. Si lo sacás, lo que configuraste queda guardado.' },
+                        { tipo: 'nota', variante: 'dato', texto: 'Durante la prueba gratis tenés todo, con el Avanzado incluido, y en esa tarjeta ves lo que hizo: los mensajes que contestó Orbi y los turnos que sacó. Si no lo sumás, se apaga al terminar la prueba. Si lo que armaste no entra en el plan que elegiste, para activarlo elegí uno más grande o desactivá lo que no uses.' },
                     ],
                 },
                 {

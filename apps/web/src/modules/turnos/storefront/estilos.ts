@@ -307,15 +307,14 @@ export const CSS_SITIO = `
   .tu-pie-hor[data-cerrado="true"] { color: var(--color-muted); }
   .tu-pie-base { position: relative; display: flex; flex-wrap: wrap; gap: 8px 22px; align-items: center; padding-top: 18px; padding-bottom: 26px; border-top: 1px solid var(--color-border); font-size: 13px; color: var(--color-muted); }
   .tu-pie-base .tu-link-suave { font-size: 13px; }
-  .tu-sello { margin-left: auto; display: inline-flex; align-items: center; gap: 11px; min-height: 48px; padding: 0 16px 0 12px; border-radius: 999px; border: 1px solid var(--color-border); background: var(--color-bg); color: var(--color-text); text-decoration: none; transition: border-color 200ms ease, box-shadow 240ms ease, transform 240ms var(--tu-ease); }
-  .tu-sello-txt { display: flex; flex-direction: column; line-height: 1.15; }
-  .tu-sello-rot { font: 500 9.5px var(--tu-fm); letter-spacing: .12em; text-transform: uppercase; color: var(--color-muted); }
-  .tu-sello-marca { font: 700 15px 'Sora', 'Geist', system-ui, sans-serif; letter-spacing: -.02em; }
+  .tu-sello { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-size: 13px; color: inherit; text-decoration: none; transition: color 160ms ease; }
+  .tu-sello > b { font-weight: 700; letter-spacing: -.02em; }
+  .tu-sello-logo { display: inline-flex; }
   /* Página simple: solo los legales y el sello, sin columnas ni fondo. */
   .tu-pie--simple { margin-top: 0; border-top: none; background: transparent; }
   .tu-pie--simple .tu-pie-base { border-top: 1px solid var(--color-border); justify-content: center; padding-top: 14px; padding-bottom: 20px; }
   .tu-pie--simple .tu-sello { margin-left: 0; }
-  @media (hover: hover) { .tu-sello:hover { border-color: #3B82F6; box-shadow: 0 0 0 4px rgba(59,130,246,.16), 0 14px 30px -16px rgba(59,130,246,.7); transform: translateY(-2px); } }
+  @media (hover: hover) { .tu-sello:hover { color: var(--color-text); } }
 
   /* ── Barra fija de celular ──────────────────────────────────────────────── */
   .tu-movil-cta { display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 90; align-items: center; gap: 12px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--color-border);

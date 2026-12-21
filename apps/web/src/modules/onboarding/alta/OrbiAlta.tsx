@@ -42,7 +42,8 @@ interface Opcion { key: string; label: string; description?: string }
 // Las opciones que Orbi puede elegir en cada paso (selectWizardOption), con los
 // keys que después vuelven por el evento orbi:select-option. Los módulos en
 // "Próximamente" no se ofrecen: no se pueden elegir (Orbi vive solo en el alta real).
-const OPCIONES_MODULO: Opcion[] = MODULOS.filter(m => moduloHabilitado(m.id, true)).map(m => ({ key: m.id, label: m.titulo, description: m.bajada }))
+// Una función y no una lista fija: qué módulos están abiertos llega de la API (modulosAlta.ts).
+const opcionesModulo = (): Opcion[] => MODULOS.filter(m => moduloHabilitado(m.id, true)).map(m => ({ key: m.id, label: m.titulo, description: m.bajada }))
 const OPCIONES_TIPO: Opcion[] = SUBRUBROS_TIENDA.map(s => ({ key: s.key, label: s.label, description: s.descripcion }))
 const OPCIONES_MODO_VENTA: Opcion[] = [
   { key: 'ecommerce', label: 'Tienda online', description: 'Carrito, checkout y pagos online' },
@@ -54,7 +55,7 @@ const OPCIONES_UBICACION: Opcion[] = [
   { key: 'online', label: 'Online / A domicilio', description: 'Vendo por internet y envío o entrego los pedidos.' },
 ]
 const OPCIONES_POR_PASO: Partial<Record<PasoId, Opcion[]>> = {
-  modulo: OPCIONES_MODULO, tipo: OPCIONES_TIPO, negocio: OPCIONES_MODO_VENTA, ubicacion: OPCIONES_UBICACION,
+  get modulo() { return opcionesModulo() }, tipo: OPCIONES_TIPO, negocio: OPCIONES_MODO_VENTA, ubicacion: OPCIONES_UBICACION,
 }
 const MODALIDAD_DE: Record<string, 'local' | 'domicilio'> = { fisico: 'local', online: 'domicilio' }
 

@@ -13,6 +13,9 @@
 // en Ganancias.
 //
 // En cada tarjeta se ve cuánto se le paga: comisión, sueldo fijo o lo que sea.
+//
+// Con el plan Independiente no hay equipo: queda la ficha de quien atiende (sus días y su horario, que no se editan
+// en otro lado) y, donde iría "Invitar miembro", qué plan lo incluye. En la prueba gratis se puede todo.
 import { useState } from 'react'
 import { Check, Eye, Mail, MapPin, Pencil, Plus, UserPlus } from 'lucide-react'
 import { Encabezado, Modal, Sigla } from '@/design-system/reservas/piezas'
@@ -25,7 +28,9 @@ import { Ocupacion, ResumenAgenda, ocupacionDe } from './Espacios'
 import RolesPermisos from './Roles'
 import { CamposPago } from './PagoPersona'
 import InvitarPersona from './InvitarPersona'
+import AvisoPlan from './AvisoPlan'
 import { CADA_TXT, COLORES_EQUIPO, lugarAlquiler, pagoInicialDe, plata, sinPagoDefinido, type Pago, type Persona, type Rol, type VerComo } from '../datos/equipo'
+import { avisoDeEquipo, type PlanDelPanel } from '../datos/planes'
 
 const CSS = `
   .tu-per-tabs { margin-bottom: 16px; }
@@ -78,9 +83,16 @@ interface Props {
   real?: boolean
   /** Si se ve y se cambia cómo cobra cada uno. Sin el permiso de ganancias, la API no lo manda. */
   verPago?: boolean
+  /** El plan de Órbita (un negocio real). Sin él no se frena nada acá: decide la API. */
+  plan?: PlanDelPanel | null
+  onVerPlanes?: () => void
 }
 
-export default function Equipo({ rubro, semana, personas, roles, recursos, turnos, jornada, rango, onGuardar, onBorrar, onGuardarRol, onBorrarRol, onVerComo, real = false, verPago = true }: Props) {
+export default function Equipo({ rubro, semana, personas, roles, recursos, turnos, jornada, rango, onGuardar, onBorrar, onGuardarRol, onBorrarRol, onVerComo, real = false, verPago: conPago = true, plan, onVerPlanes }: Props) {
+  const aviso = avisoDeEquipo(plan)
+  // Sin equipo no hay a quién invitar, ni roles, ni a quién pagarle.
+  const sinEquipo = aviso?.tipo === 'frena'
+  const verPago = conPago && !sinEquipo
   const [tab, setTab] = useState<'personas' | 'roles'>('personas')
   const [editando, setEditando] = useState<Persona | null>(null)
   const [invitando, setInvitando] = useState(false)
@@ -104,20 +116,23 @@ export default function Equipo({ rubro, semana, personas, roles, recursos, turno
     <div className="rv-pagina">
       <style>{CSS}</style>
       <Encabezado
-        rotulo={`${personas.length} ${personas.length === 1 ? 'persona' : 'personas'} · ${roles.length} roles`}
+        rotulo={`${personas.length} ${personas.length === 1 ? 'persona' : 'personas'}${sinEquipo ? '' : ` · ${roles.length} roles`}`}
         titulo="Equipo"
-        bajada="Quién trabaja en el negocio, con qué rol entra al panel y cómo cobra. Cada uno ve solo lo que su rol le permite."
-        acciones={<button type="button" onClick={() => setInvitando(true)} className="rv-btn rv-btn--primario"><UserPlus size={16} /> Invitar miembro</button>}
+        bajada={sinEquipo ? (porPersona ? 'Tu ficha: los días y el horario en que atendés.' : 'Tu ficha en el negocio.')
+          : 'Quién trabaja en el negocio, con qué rol entra al panel y cómo cobra. Cada uno ve solo lo que su rol le permite.'}
+        acciones={sinEquipo ? undefined : <button type="button" onClick={() => setInvitando(true)} className="rv-btn rv-btn--primario"><UserPlus size={16} /> Invitar miembro</button>}
       />
 
-      <div className="tu-per-tabs">
+      {aviso && onVerPlanes && <AvisoPlan aviso={aviso} onVerPlanes={onVerPlanes} />}
+
+      {!sinEquipo && <div className="tu-per-tabs">
         <div className="rv-seg" role="group" aria-label="Qué ver del equipo">
           <button type="button" aria-pressed={tab === 'personas'} onClick={() => setTab('personas')}>Personas</button>
           <button type="button" aria-pressed={tab === 'roles'} onClick={() => setTab('roles')}>Roles y permisos</button>
         </div>
-      </div>
+      </div>}
 
-      {tab === 'roles' ? (
+      {tab === 'roles' && !sinEquipo ? (
         <RolesPermisos rubro={rubro} roles={roles} personas={personas} onGuardar={onGuardarRol} onBorrar={onBorrarRol} onVerComo={onVerComo} />
       ) : (
         <div className="tu-eq-grid">
@@ -173,17 +188,17 @@ export default function Equipo({ rubro, semana, personas, roles, recursos, turno
                 )}
 
                 <div className="tu-eq-pie">
-                  {!rol?.fijo && <button type="button" className="rv-btn rv-btn--sm" onClick={() => onVerComo({ rolId: p.rolId, personaId: p.id })} aria-label={`Ver el panel como ${p.nombre}`}><Eye size={14} /> Ver su panel</button>}
+                  {!rol?.fijo && !sinEquipo && <button type="button" className="rv-btn rv-btn--sm" onClick={() => onVerComo({ rolId: p.rolId, personaId: p.id })} aria-label={`Ver el panel como ${p.nombre}`}><Eye size={14} /> Ver su panel</button>}
                   <button type="button" className="rv-btn rv-btn--sm" onClick={() => setEditando(p)} aria-label={`Editar a ${p.nombre}`}><Pencil size={14} /> Editar</button>
                 </div>
               </article>
             )
           })}
 
-          <button type="button" onClick={() => setInvitando(true)} className="tu-eq-nuevo">
+          {!sinEquipo && <button type="button" onClick={() => setInvitando(true)} className="tu-eq-nuevo">
             <Plus size={22} strokeWidth={1.6} />
             Invitar miembro
-          </button>
+          </button>}
         </div>
       )}
 
@@ -201,6 +216,7 @@ export default function Equipo({ rubro, semana, personas, roles, recursos, turno
           key={editando.id || 'nueva'}
           inicial={editando}
           verPago={verPago}
+          solo={sinEquipo}
           rubro={rubro}
           semana={semana}
           roles={roles}
@@ -217,8 +233,8 @@ export default function Equipo({ rubro, semana, personas, roles, recursos, turno
 }
 
 /** Alta y edición de una persona: sus datos, el rol, cuándo atiende y cómo cobra. Sin `id` es alguien nuevo. */
-function FormPersona({ inicial, verPago, rubro, semana, roles, recursos, personas, turnosHoy, onCerrar, onGuardar, onBorrar }: {
-  inicial: Persona; verPago: boolean; rubro: RubroTurnos; semana: Semana; roles: Rol[]; recursos: Recurso[]; personas: Persona[]; turnosHoy: number
+function FormPersona({ inicial, verPago, solo, rubro, semana, roles, recursos, personas, turnosHoy, onCerrar, onGuardar, onBorrar }: {
+  inicial: Persona; verPago: boolean; /** Atiende solo (plan Independiente): sin rol que elegir ni invitación que mandar. */ solo: boolean; rubro: RubroTurnos; semana: Semana; roles: Rol[]; recursos: Recurso[]; personas: Persona[]; turnosHoy: number
   onCerrar: () => void; onGuardar: (p: Persona, agenda: Agenda | null) => void; onBorrar: (id: string) => void
 }) {
   const esNueva = !inicial.id
@@ -276,7 +292,8 @@ function FormPersona({ inicial, verPago, rubro, semana, roles, recursos, persona
     >
       <Campo label="Nombre y apellido" value={nombre} onChange={v => { setNombre(v); setError(null) }} placeholder="Ej.: Julián Acosta" maxLength={40} />
       <Dos>
-        <Campo label="Mail" ayuda={inicial.memberId ? 'Es con el que entra al panel: no se cambia desde acá.' : esNueva ? 'Ahí le llega la invitación para entrar a su panel.' : undefined} readOnly={!!inicial.memberId} type="email" value={email} onChange={v => { setEmail(v); setError(null) }} placeholder="nombre@mail.com" />
+        {/* Cargarle un mail es invitarlo a tener su cuenta: sin equipo, solo se muestra si ya estaba. */}
+        {(!solo || !!inicial.email) && <Campo label="Mail" ayuda={inicial.memberId ? 'Es con el que entra al panel: no se cambia desde acá.' : esNueva ? 'Ahí le llega la invitación para entrar a su panel.' : undefined} readOnly={!!inicial.memberId} type="email" value={email} onChange={v => { setEmail(v); setError(null) }} placeholder="nombre@mail.com" />}
         <Campo label="Teléfono" ayuda={esNueva ? 'Opcional.' : undefined} type="tel" mono value={telefono} onChange={setTelefono} placeholder="11 5555-0000" />
       </Dos>
       {error?.en === 'datos' && <ErrorCampo>{error.texto}</ErrorCampo>}
@@ -286,7 +303,7 @@ function FormPersona({ inicial, verPago, rubro, semana, roles, recursos, persona
           <Check size={15} aria-hidden />
           <span><b>{rol?.nombre}.</b> Ve y puede todo: su rol no se cambia.</span>
         </div>
-      ) : (
+      ) : solo ? null : (
         <Selector label="Rol" ayuda={rol?.descripcion} valor={rolId} onChange={v => { setRolId(v); setError(null) }} opciones={roles.filter(r => !r.fijo).map(r => ({ id: r.id, label: r.nombre }))} />
       )}
 

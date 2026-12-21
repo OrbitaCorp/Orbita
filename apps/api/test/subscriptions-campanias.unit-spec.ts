@@ -35,6 +35,7 @@ function armar() {
       update: jest.fn().mockResolvedValue({}),
     },
     platformDiscountCode: { findUnique: jest.fn().mockResolvedValue(null) },
+    business: { findUnique: jest.fn().mockResolvedValue({ industry: 'tienda', subrubros: [] }), update: jest.fn().mockResolvedValue({}) },
     pendingSignup: { findUnique: jest.fn(), create: jest.fn().mockResolvedValue({}), deleteMany: jest.fn().mockResolvedValue({ count: 1 }) },
     subscription: {
       findUnique: jest.fn(),
@@ -57,7 +58,8 @@ function armar() {
       update: jest.fn().mockResolvedValue({}),
       updateMany: jest.fn().mockResolvedValue({ count: 0 }),
     },
-    member: { findUnique: jest.fn().mockResolvedValue({ email: 'ana@x.com' }) },
+    member: { findUnique: jest.fn().mockResolvedValue({ email: 'ana@x.com' }), count: jest.fn().mockResolvedValue(0) },
+    reservaRecurso: { groupBy: jest.fn().mockResolvedValue([]) },
   };
   const cfg: any = { get: jest.fn((k: string) => ({ MP_ACCESS_TOKEN: 'tok', FRONTEND_URL: 'https://orbita.site' } as Record<string, string>)[k]) };
   const onboarding: any = {
@@ -401,5 +403,149 @@ describe('débito automático con precio congelado', () => {
     await expect(service.getForBusiness('b1')).resolves.toMatchObject({
       frozen: { amount: 15000, chargesLeft: 2, amountBase: 10000, amountAdvanced: 15000 },
     });
+  });
+});
+
+// Cobro de un negocio de Turnos (SubscriptionsService.turnosDe): paga el mensual al precio de su plan de Turnos.
+describe('cobro de un negocio de Turnos', () => {
+  const subTurnos = (extra: Record<string, unknown> = {}) => ({
+    id: 'sub1', businessId: 'b1', plan: 'mensualAvanzado', nextPlan: 'mensualAvanzado', origin: 'COMP', esPrueba: true, status: 'ACTIVE',
+    planActive: true, mpPreapprovalId: null, campaignId: null, frozenAmount: null, frozenChargesLeft: 0, turnosPlan: 'equipo',
+    currentPeriodEnd: new Date(Date.now() - 86_400_000),
+    ...extra,
+  });
+  const deTurnos = (prisma: any, rubro = 'psico') =>
+    prisma.business.findUnique.mockResolvedValue({ industry: 'turnos', subrubros: [rubro], subdomain: 'consultorio' });
+
+  it('con el Avanzado se cobra el plan más el Avanzado, y en Centro no se suma', async () => {
+    const cobro = async (turnosPlan: string) => {
+      const { service, prisma, preapprovalPlan } = armar();
+      deTurnos(prisma, 'barberia');
+      prisma.subscription.findUnique.mockResolvedValue(subTurnos({ turnosPlan, turnosAvanzado: true }));
+      await service.activatePlan('b1', 'm1');
+      const { reason, auto_recurring } = preapprovalPlan.create.mock.calls[0][0].body;
+      return [reason, auto_recurring.transaction_amount];
+    };
+    expect(await cobro('independiente')).toEqual(['Órbita Turnos — plan Independiente + Avanzado', 19900]);
+    expect(await cobro('centro')).toEqual(['Órbita Turnos — plan Centro', 39900]);
+  });
+
+  it('pagando, sumar el Avanzado cambia el monto en Mercado Pago; si no cambia nada, no se toca', async () => {
+    const { service, prisma, preapproval } = armar();
+    deTurnos(prisma);
+    prisma.subscription.findUnique.mockResolvedValue(subTurnos({ origin: 'PAID', esPrueba: false, mpPreapprovalId: 'PRE-9', amount: 25000 }));
+
+    const r = await service.cambiarPlanDeTurnos('b1', 'equipo', 'm1', true);
+    expect(preapproval.update).toHaveBeenCalledWith({ id: 'PRE-9', body: { auto_recurring: { transaction_amount: 36900, currency_id: 'ARS' } } });
+    expect(prisma.subscription.update.mock.calls[0][0].data).toMatchObject({ turnosPlan: 'equipo', turnosAvanzado: true });
+    expect(r).toMatchObject({ plan: 'equipo', avanzado: true, amount: 36900, desdeElProximoCobro: true });
+
+    preapproval.update.mockClear();
+    const igual = await service.cambiarPlanDeTurnos('b1', 'equipo', 'm1', false);
+    expect(preapproval.update).not.toHaveBeenCalled();
+    expect(prisma.subscription.update.mock.calls[1][0].data).toEqual({ turnosPlan: 'equipo', turnosAvanzado: false });
+    expect(igual.amount).toBe(25000);
+  });
+
+  it('el link sale al precio del plan en el grupo de su rubro, mensual y sin Avanzado', async () => {
+    const { service, prisma, preapprovalPlan } = armar();
+    deTurnos(prisma);
+    prisma.subscription.findUnique.mockResolvedValue(subTurnos());
+
+    await service.activatePlan('b1', 'm1');
+
+    const pedido = preapprovalPlan.create.mock.calls[0][0].body;
+    expect(pedido.auto_recurring).toMatchObject({ transaction_amount: 29900, frequency: 1, frequency_type: 'months' });
+    expect(pedido.reason).toBe('Órbita Turnos — plan Equipo');
+    const fila = prisma.subscriptionPlanCheckout.create.mock.calls[0][0].data;
+    expect(fila).toMatchObject({ plan: 'mensual', discounted: false, codeId: null, campaignId: null });
+    expect(Number(fila.amountList)).toBe(29900);
+  });
+
+  it('un negocio de Turnos de antes de los planes paga Independiente', async () => {
+    const { service, prisma, preapprovalPlan } = armar();
+    deTurnos(prisma, 'barberia');
+    prisma.subscription.findUnique.mockResolvedValue(subTurnos({ turnosPlan: null }));
+    await service.activatePlan('b1', 'm1');
+    expect(preapprovalPlan.create.mock.calls[0][0].body.auto_recurring.transaction_amount).toBe(12900);
+  });
+
+  it('no toma códigos de descuento', async () => {
+    const { service, prisma, preapprovalPlan } = armar();
+    deTurnos(prisma);
+    prisma.subscription.findUnique.mockResolvedValue(subTurnos());
+    await expect(service.activatePlan('b1', 'm1', 'MITAD')).rejects.toThrow(/Turnos/);
+    expect(preapprovalPlan.create).not.toHaveBeenCalled();
+  });
+
+  it('al autorizarse el link, queda en el mensual con el monto de Turnos', async () => {
+    const { service, prisma, preapproval } = armar();
+    deTurnos(prisma);
+    prisma.subscription.findUnique.mockResolvedValue(subTurnos());
+    prisma.subscriptionActivationDiscount.findUnique = jest.fn().mockResolvedValue(null);
+    prisma.subscriptionPlanCheckout.findUnique.mockResolvedValue({
+      id: 'chk-1', businessId: 'b1', mpPlanId: 'PLAN-1', plan: 'mensual', amountList: 29900, amountFinal: 29900, discounted: false,
+      codeId: null, campaignId: null, chargesTotal: 1, usedAt: null,
+    });
+    (preapproval as any).get = jest.fn().mockResolvedValue({
+      status: 'authorized', preapproval_plan_id: 'PLAN-1',
+      auto_recurring: { transaction_amount: 29900, frequency: 1, frequency_type: 'months', currency_id: 'ARS' },
+    });
+    jest.spyOn(service as any, 'notificarReactivacion').mockResolvedValue(undefined);
+
+    const r = await service.confirmPlanActivation('PRE-9');
+
+    expect(r).toMatchObject({ activated: true, plan: 'mensual' });
+    expect(prisma.subscription.update.mock.calls[0][0].data).toMatchObject({ origin: 'PAID', plan: 'mensual', amount: 29900, mpPreapprovalId: 'PRE-9' });
+  });
+
+  it('cambiar de plan con el débito autorizado cambia el monto en Mercado Pago', async () => {
+    const { service, prisma, preapproval } = armar();
+    deTurnos(prisma);
+    prisma.subscription.findUnique.mockResolvedValue(subTurnos({ origin: 'PAID', esPrueba: false, mpPreapprovalId: 'PRE-9' }));
+
+    const r = await service.cambiarPlanDeTurnos('b1', 'centro');
+
+    expect(preapproval.update).toHaveBeenCalledWith({ id: 'PRE-9', body: { auto_recurring: { transaction_amount: 49900, currency_id: 'ARS' } } });
+    expect(prisma.subscription.update.mock.calls[0][0].data.turnosPlan).toBe('centro');
+    expect(Number(prisma.subscription.update.mock.calls[0][0].data.amount)).toBe(49900);
+    expect(r).toEqual({ plan: 'centro', avanzado: false, amount: 49900, desdeElProximoCobro: true, aviso: null });
+  });
+
+  it('no deja pagar un plan donde no entra lo que armó en la prueba', async () => {
+    const { service, prisma, preapprovalPlan } = armar();
+    deTurnos(prisma);
+    prisma.subscription.findUnique.mockResolvedValue(subTurnos({ turnosPlan: 'independiente' }));
+    prisma.reservaRecurso.groupBy.mockResolvedValue([{ tipo: 'PROFESIONAL', _count: { _all: 3 } }]);
+    await expect(service.activatePlan('b1', 'm1')).rejects.toThrow(/Independiente incluye 1 agenda y tenés 3/);
+    expect(preapprovalPlan.create).not.toHaveBeenCalled();
+  });
+
+  it('pagando, no baja a un plan donde no entra; en la prueba lo anota con un aviso', async () => {
+    const { service, prisma, preapproval } = armar();
+    deTurnos(prisma);
+    prisma.member.count.mockResolvedValue(2);
+    prisma.subscription.findUnique.mockResolvedValue(subTurnos({ origin: 'PAID', esPrueba: false, mpPreapprovalId: 'PRE-9' }));
+    await expect(service.cambiarPlanDeTurnos('b1', 'independiente')).rejects.toThrow(/cuentas del equipo/);
+    expect(preapproval.update).not.toHaveBeenCalled();
+
+    prisma.subscription.findUnique.mockResolvedValue(subTurnos());
+    const r = await service.cambiarPlanDeTurnos('b1', 'independiente');
+    expect(r.aviso).toMatch(/2 cuentas del equipo/);
+  });
+
+  it('durante la prueba solo anota el plan', async () => {
+    const { service, prisma, preapproval } = armar();
+    deTurnos(prisma);
+    prisma.subscription.findUnique.mockResolvedValue(subTurnos());
+    await service.cambiarPlanDeTurnos('b1', 'independiente');
+    expect(preapproval.update).not.toHaveBeenCalled();
+    expect(prisma.subscription.update.mock.calls[0][0].data).toEqual({ turnosPlan: 'independiente', turnosAvanzado: false });
+  });
+
+  it('una tienda no tiene plan de Turnos', async () => {
+    const { service, prisma } = armar();
+    prisma.subscription.findUnique.mockResolvedValue(subTurnos({ turnosPlan: null }));
+    await expect(service.cambiarPlanDeTurnos('b1', 'equipo')).rejects.toBeInstanceOf(BadRequestException);
   });
 });

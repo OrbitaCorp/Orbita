@@ -2341,6 +2341,20 @@ model Subscription {
   // autorizar la nueva, ya con la frecuencia correcta.
   nextPlan String? @map("next_plan")
 
+  // Solo en un negocio de Turnos: el plan que eligió en el alta (independiente
+  // | equipo | centro, ver src/subscriptions/planes-turnos.ts). El precio sale
+  // del grupo de su rubro (Business.subrubros) en plan_prices. Al pagar, la
+  // suscripción queda en `plan` = 'mensual' con ese monto (ver turnosDe en
+  // subscriptions.service.ts). null en un negocio de Turnos de antes de los
+  // planes: paga Independiente.
+  turnosPlan String? @map("turnos_plan")
+
+  // Solo en un negocio de Turnos: si además del plan (el tamaño) contrató el
+  // Avanzado (Orbi atendiendo el WhatsApp, "te toca volver", tarjeta de
+  // fidelidad y catálogo). Se suma al precio del plan; en Centro ya viene
+  // incluido y no se cobra aparte.
+  turnosAvanzado Boolean @default(false) @map("turnos_avanzado")
+
   // Precio congelado (campañas de precio, 2026-10 — ver PriceCampaign). Lo
   // deja el alta cuando entra por una campaña: `frozenAmount` es lo que paga
   // por mes mientras dura, y `frozenChargesLeft` cuántos cobros a ese precio
@@ -2885,6 +2899,20 @@ model PriceCampaign {
 
   @@index([isActive])
   @@map("price_campaigns")
+}
+
+// ─── Qué se puede crear desde el alta ─────────────────────────────────────────
+// Un interruptor por módulo (tienda | turnos | alquileres | gimnasio) que se
+// prende y se apaga desde Superadmin → Wizard. Sin fila, vale el de fábrica
+// (src/onboarding/modulos-alta.ts): solo Tienda abierta. Apagado, el alta lo
+// muestra como "Próximamente" y la API rechaza crear un negocio de ese módulo.
+model AltaModulo {
+  modulo    String   @id
+  activo    Boolean
+  updatedBy String?  @map("updated_by") // platform_admins.id, sin FK
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("alta_modulos")
 }
 
 model PlatformAdmin {

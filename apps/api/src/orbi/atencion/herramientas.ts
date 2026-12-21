@@ -19,9 +19,22 @@ export interface ContextoDelBot {
   enviarFoto?: (foto: { url: string; pie: string }) => Promise<ResultadoDeHerramienta>;
   /** Por dónde escribe el cliente (WhatsApp si no se dice). En Instagram la foto llega sin el nombre del producto. */
   canal?: CanalDeOrbi;
+  /** La charla y el mensaje que se está contestando (y lo que dijo): los usa Turnos para pedir el "sí" antes de reservar. */
+  conversationId?: string;
+  messageId?: string;
+  textoDelCliente?: string;
+  /**
+   * El wa_id de quien escribe, solo en WhatsApp: ese número lo verifica WhatsApp, así que prueba quién es. Con él Orbi
+   * saca, muestra, cambia y cancela los turnos de esa persona (turnos.ts). Instagram no tiene un dato así.
+   */
+  waIdVerificado?: string;
 }
 
-export type ResultadoDeHerramienta = { ok: true; datos: unknown } | { ok: false; error: string };
+/**
+ * `derivar` (solo en un error): la herramienta ya sabe que hace falta una persona (un turno fuera de las reglas del
+ * negocio, por ejemplo). El flujo deriva el chat igual que si el modelo hubiera llamado a derivar_a_una_persona.
+ */
+export type ResultadoDeHerramienta = { ok: true; datos: unknown } | { ok: false; error: string; derivar?: string };
 
 export const HERRAMIENTA_PREPARAR_PEDIDO: LlmToolDefinition = {
   name: 'preparar_pedido',

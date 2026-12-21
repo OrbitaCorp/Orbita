@@ -105,7 +105,7 @@ function armar(o: Opciones = {}) {
     whatsappBotTurn: { aggregate: jest.fn().mockResolvedValue({ _sum: { credits: o.usados ?? 0 } }), create: jest.fn().mockResolvedValue({}) },
     whatsappConnection: { findUnique: jest.fn().mockResolvedValue({ status: 'ACTIVE' }) },
     businessAddon: { findFirst: jest.fn().mockResolvedValue(o.pack === false ? null : { id: 'a' }) },
-    business: { findFirst: jest.fn().mockResolvedValue({ name: 'Rama', subdomain: 'rama' }) },
+    business: { findFirst: jest.fn().mockResolvedValue({ name: 'Rama', subdomain: 'rama' }), findUnique: jest.fn().mockResolvedValue({ industry: 'tienda' }) },
     customer: { findFirst: jest.fn().mockResolvedValue({ firstName: 'Ana' }) },
     conversation: {
       findFirst: jest.fn().mockResolvedValue({ botEstado: o.botEstado ?? 'ON', isArchived: false, botBorrador: o.borrador ?? null, customer: { firstName: 'Ana', lastName: 'Paz' } }),

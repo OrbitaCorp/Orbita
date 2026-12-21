@@ -15,16 +15,19 @@
 // Va con un marco propio y simple (el kit de reservas): no depende de la
 // portada de Turnos, que todavía no tiene sus rutas de producción.
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { BookmarkPlus, CalendarClock, Repeat, X } from 'lucide-react'
+import { BookmarkPlus, CalendarClock, Gift, Repeat, Stamp, X } from 'lucide-react'
 import { ReservasApiError, sitio } from '@/lib/reservasApi/cliente'
-import type { Estado, MiReserva, SenaAlCancelar } from '@/lib/reservasApi/tipos'
+import type { Estado, MiReserva, SenaAlCancelar, TarjetaDeReserva } from '@/lib/reservasApi/tipos'
 import { fechaLarga, hhmm, sumarDias, type ISO } from '@/lib/reservas/fechas'
 import { Chip, Modal } from '@/design-system/reservas/piezas'
 import { EstiloReservas } from '@/design-system/reservas/estilo'
 import { ahoraArgentina } from '@/modules/turnos/datos/origen/mapear'
 import { recordarPorGuardar, rutaIngresar, useCuenta } from './cuenta'
 import { rutaDelNegocio } from './piezas'
+import { teclasRadio } from './reserva/acciones'
+import { CSS_AGENDA } from './reserva/estilo'
 import { PagarSena } from './reserva/PagarSena'
+import { SemanaDias } from './reserva/SemanaDias'
 
 const pesos = (n: number) => `$${Math.round(n).toLocaleString('es-AR')}`
 
@@ -128,6 +131,8 @@ export default function MiTurno({ slug, token }: { slug: string; token: string }
         {r.reprogramaciones > 0 && <><dt style={{ color: 'var(--color-muted)' }}>Cambios</dt><dd style={{ margin: 0 }}>Lo cambiaste {r.reprogramaciones === 1 ? '1 vez' : `${r.reprogramaciones} veces`}</dd></>}
       </dl>
 
+      {estado.datos.fidelidad && r.estado !== 'RETENIDA' && r.estado !== 'VENCIDA' && <TarjetaFidelidad t={estado.datos.fidelidad} />}
+
       {aviso && <p role="status" style={{ margin: '20px 0 0', fontSize: 14, color: 'var(--color-text)' }}>{aviso}</p>}
 
       {pagaOnline && <PagarSena slug={slug} token={token} monto={faltaSena} className="rv-btn rv-btn--primario rv-btn--ancho" />}
@@ -177,6 +182,41 @@ export default function MiTurno({ slug, token }: { slug: string; token: string }
  * viaja en la URL, espera en la pestaña y lo guarda la página de Mis turnos.
  * Si ya está guardado no se dice de quién es: el enlace puede abrirlo otra persona.
  */
+/**
+ * La tarjeta de sellos (Avanzado → Tarjeta de fidelidad): cuántos lleva y, si este es el turno de premio, que lo es.
+ * Los sellos son los turnos atendidos: el de hoy se suma cuando el negocio lo marca como atendido.
+ */
+function TarjetaFidelidad({ t }: { t: TarjetaDeReserva }) {
+  const premio = t.premio === 100 ? 'gratis' : `con ${t.premio}% de descuento`
+  const falta = t.meta - t.sellos
+  const texto = t.canje ? `Este turno es ${premio} por tu tarjeta.`
+    : t.premioListo ? `Tu próximo turno es ${premio}.`
+      : `Te ${falta === 1 ? 'falta 1 turno' : `faltan ${falta} turnos`} para un turno ${premio}.`
+  const llenos = t.canje ? t.meta : t.sellos
+  return (
+    <div style={{ marginTop: 20, paddingTop: 16, borderTop: '1px solid var(--color-border)' }}>
+      <p className="rv-rotulo" style={{ margin: '0 0 8px' }}>Tu tarjeta</p>
+      <div role="img" aria-label={`${llenos} de ${t.meta} sellos`} style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+        {Array.from({ length: t.meta + 1 }, (_, i) => {
+          const lleno = i < llenos
+          const esPremio = i === t.meta
+          return (
+            <span key={i} style={{
+              width: 28, height: 28, borderRadius: 999, display: 'grid', placeItems: 'center',
+              border: `1.5px ${lleno ? 'solid' : 'dashed'} ${lleno || esPremio ? 'var(--color-primary)' : 'var(--color-border)'}`,
+              background: lleno ? 'var(--color-primary)' : 'transparent', color: lleno ? 'var(--color-on-primary)' : 'var(--color-primary)',
+            }}>
+              {lleno ? <Stamp size={13} aria-hidden /> : esPremio ? <Gift size={13} aria-hidden /> : null}
+            </span>
+          )
+        })}
+      </div>
+      <p style={{ margin: '8px 0 0', fontSize: 13.5, color: 'var(--color-text)' }}>{texto}</p>
+      {!t.suma && !t.canje && <p style={{ margin: '4px 0 0', fontSize: 12.5, color: 'var(--color-muted)' }}>Este servicio no suma sellos.</p>}
+    </div>
+  )
+}
+
 function EnMiCuenta({ slug, token, guardada, onGuardado }: { slug: string; token: string; guardada: boolean; onGuardado: () => void }) {
   const cuenta = useCuenta(slug)
   const [guardando, setGuardando] = useState(false)
@@ -273,26 +313,21 @@ function CambiarHorario({ slug, token, recursoId, servicioId, actual, restantes,
       </>}>
       {!dias && !error && <p aria-busy="true" style={{ margin: 0, color: 'var(--color-muted)' }}>Buscando días con lugar…</p>}
       {dias && (
-        <div role="radiogroup" aria-label="Día" style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 6 }}>
-          {dias.map(d => {
-            const sinLugar = d.cerrado || d.libres === 0
-            return (
-              <button key={d.fecha} type="button" role="radio" aria-checked={fecha === d.fecha} disabled={sinLugar}
-                className={`rv-btn rv-btn--sm${fecha === d.fecha ? ' rv-btn--primario' : ''}`} style={{ flexShrink: 0, minHeight: 44 }}
-                onClick={() => { setFecha(d.fecha); setHora(null) }}>
-                {fechaLarga(d.fecha).split(' ').slice(0, 2).join(' ')}
-              </button>
-            )
-          })}
-        </div>
+        <SemanaDias dias={dias.map(d => ({ iso: d.fecha, libres: d.cerrado ? 0 : d.libres, cerrado: d.cerrado }))} hoy={dias[0]?.fecha ?? ''} etiqueta="Día"
+          fecha={fecha} onFecha={f => { setFecha(f); setHora(null) }} />
       )}
+      {dias && !fecha && <p style={{ margin: '12px 0 0', color: 'var(--color-muted)' }}>No quedan días con lugar por ahora. Probá más adelante.</p>}
       {fecha && (
-        <div role="radiogroup" aria-label="Hora" style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 12 }}>
+        <div style={{ marginTop: 16 }}>
           {!libresDelDia && <p aria-busy="true" style={{ margin: 0, color: 'var(--color-muted)' }}>Buscando horarios…</p>}
           {libresDelDia?.length === 0 && <p style={{ margin: 0, color: 'var(--color-muted)' }}>Ese día ya no quedan horarios. Elegí otro.</p>}
-          {libresDelDia?.map(m => (
-            <button key={m} type="button" role="radio" aria-checked={hora === m} className={`rv-btn rv-btn--sm rv-num${hora === m ? ' rv-btn--primario' : ''}`} style={{ minHeight: 44 }} onClick={() => setHora(m)}>{hhmm(m)}</button>
-          ))}
+          {!!libresDelDia?.length && (
+            <div className="tur-horas" role="radiogroup" aria-label={`Horarios del ${fechaLarga(fecha).toLowerCase()}`} onKeyDown={teclasRadio}>
+              {libresDelDia.map((m, i) => (
+                <button key={m} type="button" role="radio" aria-checked={hora === m} tabIndex={hora === m || (hora === null && i === 0) ? 0 : -1} className="tur-hora" onClick={() => setHora(m)}>{hhmm(m)}</button>
+              ))}
+            </div>
+          )}
         </div>
       )}
       {error && <p role="alert" style={{ margin: '12px 0 0', color: 'var(--color-error)', fontSize: 13.5 }}>{error}</p>}
@@ -305,6 +340,7 @@ function Marco({ negocio, children }: { negocio: string | null; children: ReactN
   return (
     <div style={{ minHeight: '100vh', background: 'var(--color-surface-alt)', padding: '32px 16px' }}>
       <EstiloReservas />
+      <style>{CSS_AGENDA}</style>
       <main style={{ maxWidth: 560, margin: '0 auto' }}>
         {negocio && <p className="rv-rotulo" style={{ margin: '0 0 12px' }}>{negocio}</p>}
         <section className="rv-card" style={{ padding: '24px 20px' }}>{children}</section>

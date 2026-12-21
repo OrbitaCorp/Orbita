@@ -170,6 +170,28 @@ export interface MiReserva {
   guardada?: boolean
   /** Si la seña que falta se puede pagar online desde acá. Opcional: una API anterior no lo manda. */
   senaOnline?: boolean
+  /** La tarjeta de fidelidad de la persona (Turnos, si el negocio la usa). Opcional: una API anterior no lo manda. */
+  fidelidad?: TarjetaDeReserva | null
+}
+
+/** Una tarjeta de sellos: cuántos lleva (de 0 a `meta`) y si el próximo turno que sume es el de premio. */
+export interface Tarjeta { sellos: number; meta: number; premioListo: boolean }
+
+/** La tarjeta vista desde un turno: además, el descuento del premio, si este turno es el canje y si este servicio suma. */
+export interface TarjetaDeReserva extends Tarjeta { premio: number; canje: boolean; suma: boolean }
+
+/** Alguien a quien le toca volver (Avanzado de Turnos → Te toca volver). */
+export interface ParaVolver {
+  reservaId: string
+  clienteId: string
+  clienteNombre: string
+  clienteTelefono: string | null
+  servicioId: string
+  servicioNombre: string
+  /** AAAA-MM-DD de la última visita de ese servicio. */
+  fecha: string
+  dias: number
+  avisadoEn: string | null
 }
 
 /** Una reserva en "Mis turnos": lo justo para la lista. El detalle se abre con su token. */

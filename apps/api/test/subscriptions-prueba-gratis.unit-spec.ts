@@ -115,6 +115,54 @@ describe('crear la tienda de prueba', () => {
   });
 });
 
+describe('crear un negocio de Turnos de prueba (alta por WhatsApp)', () => {
+  const alta = {
+    rubro: 'barberia',
+    horario: { 1: [[540, 780]] as [number, number][] },
+    senaPorcentaje: 0,
+    agenda: { tipo: 'PROFESIONAL' as const, nombre: 'Lucho', rol: 'Barbero', color: '#3B82F6' },
+    servicios: [{ nombre: 'Corte', duracionMinutos: 30, precio: 12000 }],
+  };
+  const deTurnos = (extra: Record<string, unknown> = {}) =>
+    datos({ modo: undefined, subrubros: ['barberia'], turnos: { alta, operatesPhysical: true, operatesOnline: false, direccion: 'Av. Misiones 123' }, ...extra });
+
+  function conTurnos() {
+    const a = armar();
+    const branches = { update: jest.fn().mockResolvedValue({}) };
+    (a.service as any).branchesService = branches;
+    a.onboarding.sembrarTurnos = jest.fn().mockResolvedValue(undefined);
+    return { ...a, branches };
+  }
+
+  it('nace como Turnos, con su agenda sembrada, la dirección del local y la misma cortesía de prueba', async () => {
+    const { service, prisma, onboarding, businesses, branches } = conTurnos();
+    await service.crearNegocioDePrueba(deTurnos());
+    expect(onboarding.updateDraft.mock.calls[0][1]).toEqual({
+      industry: 'turnos', subrubros: ['barberia'], subdomain: 'ropalucia', operatesPhysical: true, operatesOnline: false,
+    });
+    // Sin carrito: el pago "a coordinar" es de las tiendas.
+    expect(businesses.updateConfig.mock.calls[0][1].acceptsCoordinateLater).toBeUndefined();
+    expect(branches.update).toHaveBeenCalledWith('b1', 'br1', { address: 'Av. Misiones 123' });
+    expect(onboarding.sembrarTurnos).toHaveBeenCalledWith('b1', 'm1', alta);
+    expect(prisma.subscription.create.mock.calls[0][0].data).toMatchObject({ origin: 'COMP', esPrueba: true, plan: 'mensualAvanzado', planActive: true });
+    expect(businesses.publish).toHaveBeenCalledWith('b1');
+  });
+
+  it('a domicilio no guarda dirección; si sembrar falla, el negocio se crea igual', async () => {
+    const { service, onboarding, businesses, branches } = conTurnos();
+    onboarding.sembrarTurnos.mockRejectedValue(new Error('horario inválido'));
+    await service.crearNegocioDePrueba(deTurnos({ turnos: { alta, operatesPhysical: false, operatesOnline: true, direccion: 'Mi casa' } }));
+    expect(branches.update).not.toHaveBeenCalled();
+    expect(businesses.publish).toHaveBeenCalledWith('b1');
+  });
+
+  it('una tienda no siembra Turnos', async () => {
+    const { service, onboarding } = conTurnos();
+    await service.crearNegocioDePrueba(datos());
+    expect(onboarding.sembrarTurnos).not.toHaveBeenCalled();
+  });
+});
+
 describe('pagar al terminar la prueba', () => {
   it('con campaña vigente, el link sale al precio congelado de Base por todos los meses de la campaña', async () => {
     const { service, prisma, preapprovalPlan } = armar();
@@ -259,6 +307,14 @@ describe('cómo paga cada negocio (lo contesta Orbi por WhatsApp)', () => {
     const pagada = await service.comoPagar('b1');
     expect(pagada).toMatchObject({ esPrueba: false, alDia: true });
     expect(pagada?.link).toContain('https://orbita.site/activar/');
+    expect(pagada?.turnos).toBe(false);
+  });
+
+  it('dice si es un negocio de Turnos (para no ofrecerle Base o Avanzado)', async () => {
+    const { service, prisma } = armar();
+    prisma.subscription.findUnique.mockResolvedValue(prueba({ gracePeriodDays: 7 }));
+    prisma.business.findUnique.mockResolvedValue({ name: 'Barbería Lucho', subdomain: 'lucho', industry: 'turnos' });
+    await expect(service.comoPagar('b1')).resolves.toMatchObject({ turnos: true });
   });
 });
 

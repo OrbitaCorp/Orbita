@@ -33,6 +33,13 @@ export class OnboardingController {
     return this.onboardingService.getRubros();
   }
 
+  // Público: qué módulos se pueden crear desde el alta (los prende el superadmin).
+  @Get('modulos')
+  @Public()
+  getModulos() {
+    return this.onboardingService.modulosAlta();
+  }
+
   // Público: se usa DURANTE el wizard, antes de que exista una cuenta/token
   // (ver PENDIENTES.md — el registro se corrió al final del onboarding).
   // Con tope propio: el wizard lo consulta mientras se escribe.

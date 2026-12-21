@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { leerModulosAlta } from './modulos-alta';
 import { AuthService } from '../auth/auth.service';
 import { MailService } from '../mail/mail.service';
 import { RegisterBusinessDto } from './dto/register-business.dto';
@@ -458,6 +459,11 @@ export class OnboardingService {
       candidate = `${base}-${suffix}`;
     }
     throw new BadRequestException('No se pudo generar un subdominio único, intentá con otro nombre de negocio');
+  }
+
+  /** Qué módulos se pueden crear desde el alta: { tienda, turnos, alquileres, gimnasio } (modulos-alta.ts). */
+  modulosAlta() {
+    return leerModulosAlta(this.prisma);
   }
 
   // ── Alta de Turnos ───────────────────────────────────────────────────────

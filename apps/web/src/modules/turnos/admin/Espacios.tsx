@@ -15,6 +15,8 @@ import { AHORA, minutosAbiertos, tramosTxt, type Semana, type Tramo } from '@/mo
 import { Campo } from './configuracion/ui'
 import { ErrorCampo, Borrar, CamposAgenda, TiraJornada, IconoRecurso, agendaDeForm, agendaFormDe, errorAgenda } from './piezasPanel'
 import { COLORES_EQUIPO, type Persona } from '../datos/equipo'
+import { avisoDeAgendas, type PlanDelPanel } from '../datos/planes'
+import AvisoPlan from './AvisoPlan'
 
 // Las tarjetas de una agenda (una persona en Equipo, un espacio acá): la misma grilla y las mismas piezas.
 export const CSS_ESPACIOS = `
@@ -102,9 +104,14 @@ interface Props {
   personas: Persona[]
   onGuardar: (r: Recurso) => void
   onBorrar: (id: string) => void
+  /** El plan de Órbita (un negocio real): cuántos espacios entran. */
+  plan?: PlanDelPanel | null
+  onVerPlanes?: () => void
 }
 
-export default function Espacios({ rubro, semana, recursos, turnos, jornada, rango, personas, onGuardar, onBorrar }: Props) {
+export default function Espacios({ rubro, semana, recursos, turnos, jornada, rango, personas, onGuardar, onBorrar, plan, onVerPlanes }: Props) {
+  const aviso = avisoDeAgendas(plan, recursos.length)
+  const lleno = aviso?.tipo === 'frena'
   const [editando, setEditando] = useState<Recurso | null>(null)
   const titulo = espaciosTxt(rubro)
   const uno = rubro.familia === 'salud' ? 'un consultorio' : rubro.familia === 'deporte' ? 'un equipo' : 'una cabina'
@@ -118,8 +125,10 @@ export default function Espacios({ rubro, semana, recursos, turnos, jornada, ran
         rotulo={`${recursos.length} ${recursos.length === 1 ? 'espacio' : 'espacios'}`}
         titulo={titulo}
         bajada="Cada espacio tiene sus días y su horario, siempre dentro del horario del negocio. Los turnos se dan en el que esté libre."
-        acciones={<button type="button" onClick={nuevo} className="rv-btn rv-btn--primario"><Plus size={16} /> Agregar {uno}</button>}
+        acciones={lleno ? undefined : <button type="button" onClick={nuevo} className="rv-btn rv-btn--primario"><Plus size={16} /> Agregar {uno}</button>}
       />
+
+      {aviso && onVerPlanes && <AvisoPlan aviso={aviso} onVerPlanes={onVerPlanes} />}
 
       <div className="tu-eq-grid">
         {recursos.map(r => {
@@ -146,10 +155,10 @@ export default function Espacios({ rubro, semana, recursos, turnos, jornada, ran
           )
         })}
 
-        <button type="button" onClick={nuevo} className="tu-eq-nuevo">
+        {!lleno && <button type="button" onClick={nuevo} className="tu-eq-nuevo">
           <Plus size={22} strokeWidth={1.6} />
           Agregar {uno}
-        </button>
+        </button>}
       </div>
 
       {editando && (

@@ -28,7 +28,8 @@ import { TarjetaSellos, useForma } from './piezas'
 import { RETRATOS, type TemaNegocio } from './tema'
 import { EstiloReserva } from './reserva/estilo'
 import { CODIGO_DEMO, descargarICS, linkMapa, teclasRadio, urlTurno } from './reserva/acciones'
-import { enDias, esHoy, fechaLarga, mesCorto, mismaFecha, nombreDiaCorto, proximosDias, type Fecha } from './reserva/calendario'
+import { HOY, enDias, esHoy, fechaDeIso, fechaLarga, isoDe, mesCorto, mismaFecha, nombreDiaCorto, proximosDias, type Fecha } from './reserva/calendario'
+import { SemanaDias } from './reserva/SemanaDias'
 import { OrbitaVacia } from './reserva/Confirmacion'
 import { SELLOS_DEMO } from './reserva/PasoDatos'
 import { BotonCarga, Campo, FirmaOrbita, Fondo } from './reserva/piezas'
@@ -507,9 +508,9 @@ function Modal({ titulo, onCerrar, children }: { titulo: string; onCerrar: () =>
 }
 
 function Reprogramar({ horarios, duracion, actual, guardando, onCerrar, onListo }: { horarios: Semana; duracion: number; actual: TurnoCliente; guardando: boolean; onCerrar: () => void; onListo: (fecha: Fecha, hora: number) => void }) {
-  // Solo días con lugar, sin contar hoy: reprogramar para dentro de un rato no es el caso.
-  const dias = proximosDias(horarios, duracion).filter(d => d.libres > 0 && !esHoy(d.f)).slice(0, 8)
-  const [fecha, setFecha] = useState<Fecha>(dias[0].f)
+  // Hoy no se puede elegir: reprogramar para dentro de un rato no es el caso.
+  const dias = proximosDias(horarios, duracion).map(d => (esHoy(d.f) ? { ...d, libres: 0 } : d))
+  const [fecha, setFecha] = useState<Fecha>(() => (dias.find(d => d.libres > 0) ?? dias[0]).f)
   const [hora, setHora] = useState<number | null>(null)
   const dia = dias.find(d => mismaFecha(d.f, fecha)) ?? dias[0]
   const primera = dia.grilla.find(g => g.libre)?.m
@@ -519,21 +520,9 @@ function Reprogramar({ horarios, duracion, actual, guardando, onCerrar, onListo 
       <p style={{ fontSize: 14.5, lineHeight: 1.55, color: 'var(--color-body)', margin: '0 0 14px' }}>
         Hoy lo tenés el {fechaLarga(actual.fecha).toLowerCase()} a las <span className="tur-num">{horaTxt(actual.hora)}</span>. Elegí el nuevo horario: es el mismo servicio, {duracionTxt(duracion)}.
       </p>
-      <div className="tur-tira" role="radiogroup" aria-label="Nuevo día" onKeyDown={teclasRadio}>
-        {dias.map((d, i) => {
-          const sel = mismaFecha(d.f, fecha)
-          return (
-            <button key={`${d.f.mes}-${d.f.dia}`} type="button" role="radio" aria-checked={sel} tabIndex={sel ? 0 : -1} className="tur-dia" style={{ minHeight: 92 }}
-              onClick={() => { setFecha(d.f); setHora(null) }} aria-label={`${fechaLarga(d.f)}: ${d.libres} horarios libres`}>
-              {(i === 0 || d.f.dia === 1) && <span className="tur-dia-mes">{mesCorto(d.f)}</span>}
-              <span className="tur-dia-sem">{nombreDiaCorto(d.f)}</span>
-              <span className="tur-dia-num">{d.f.dia}</span>
-              <span className="tur-dia-txt">{d.libres} libre{d.libres === 1 ? '' : 's'}</span>
-            </button>
-          )
-        })}
-      </div>
-      <div key={`${fecha.mes}-${fecha.dia}`} className="tur-horas tur-entra" role="radiogroup" aria-label={`Horarios del ${fechaLarga(fecha).toLowerCase()}`} onKeyDown={teclasRadio} style={{ margin: '8px 0 24px' }}>
+      <SemanaDias dias={dias.map(d => ({ iso: isoDe(d.f), libres: d.libres, cerrado: d.cerrado }))} hoy={isoDe(HOY)} etiqueta="Nuevo día"
+        fecha={isoDe(fecha)} onFecha={iso => { setFecha(fechaDeIso(iso)); setHora(null) }} />
+      <div key={`${fecha.mes}-${fecha.dia}`} className="tur-horas tur-entra" role="radiogroup" aria-label={`Horarios del ${fechaLarga(fecha).toLowerCase()}`} onKeyDown={teclasRadio} style={{ margin: '16px 0 24px' }}>
         {dia.grilla.map(g => {
           const sel = hora === g.m
           return (

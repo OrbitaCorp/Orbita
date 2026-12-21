@@ -123,7 +123,7 @@ describe('lo que sabe Orbi en un negocio de Turnos', () => {
 
 const MSG: MensajeEntrante = { businessId: 'b1', conversationId: 'cv1', customerId: 'c1', messageId: 'm1', waId: '5491122334455', esTexto: true };
 
-function bot(industry: string | null, o: { eventos?: LlmEvent[][]; modalidad?: string } = {}) {
+function bot(industry: string | null, o: { eventos?: LlmEvent[][]; modalidad?: string; sub?: Record<string, unknown> | null } = {}) {
   const { h: _h, ...turnos } = herramientas();
   void _h;
   const prisma: any = {
@@ -131,7 +131,12 @@ function bot(industry: string | null, o: { eventos?: LlmEvent[][]; modalidad?: s
     whatsappBotTurn: { aggregate: jest.fn().mockResolvedValue({ _sum: { credits: 0 } }), create: jest.fn().mockResolvedValue({}) },
     whatsappConnection: { findUnique: jest.fn().mockResolvedValue({ status: 'ACTIVE' }) },
     businessAddon: { findFirst: jest.fn().mockResolvedValue({ id: 'a' }) },
-    business: { findFirst: jest.fn().mockResolvedValue({ name: 'Barbería Norte', subdomain: 'norte', industry }) },
+    business: {
+      findFirst: jest.fn().mockResolvedValue({ name: 'Barbería Norte', subdomain: 'norte', industry }),
+      findUnique: jest.fn().mockResolvedValue({ industry }),
+    },
+    // Sin suscripción (o en la prueba) un negocio de Turnos es Centro: Orbi contesta (subscriptions/limites-turnos.ts).
+    subscription: { findUnique: jest.fn().mockResolvedValue(o.sub ?? null) },
     customer: { findFirst: jest.fn().mockResolvedValue({ firstName: 'Ana' }) },
     conversation: { findFirst: jest.fn().mockResolvedValue({ botEstado: 'DEFAULT', isArchived: false, botBorrador: null }), updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
     message: {
@@ -176,6 +181,18 @@ describe('el flujo común elige por el rubro', () => {
     expect(t.delDia).toHaveBeenCalled();
     expect(JSON.stringify(t.llamadas[1].messages)).toContain('09:30');
     expect(t.whatsapp.enviarTexto).toHaveBeenCalledWith('b1', 'cv1', MSG.waId, 'Tengo a las 9 o 9:30.');
+  });
+
+  it('en Turnos, Orbi contesta con el Avanzado de Turnos (en cualquier tamaño; Centro lo trae), no con el paquete de la tienda', async () => {
+    const equipo = bot('turnos', { sub: { origin: 'PAID', turnosPlan: 'equipo', turnosAvanzado: false } });
+    await equipo.svc.atender([MSG]);
+    expect(equipo.whatsapp.enviarTexto).not.toHaveBeenCalled();
+
+    for (const sub of [{ origin: 'PAID', turnosPlan: 'independiente', turnosAvanzado: true }, { origin: 'PAID', turnosPlan: 'centro', turnosAvanzado: false }]) {
+      const t = bot('turnos', { sub });
+      await t.svc.atender([MSG]);
+      expect(t.whatsapp.enviarTexto).toHaveBeenCalledWith('b1', 'cv1', MSG.waId, 'Sí, hay lugar.');
+    }
   });
 
   it('un negocio de Turnos no saluda con el menú de la tienda aunque esté elegido', async () => {

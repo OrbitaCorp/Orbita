@@ -8,6 +8,7 @@ import { WhatsappRuteoService } from './whatsapp-ruteo.service';
 import { AtencionOrbiModule } from '../orbi/atencion/atencion.module';
 import { ReservasModule } from '../reservas/reservas.module';
 import { WhatsappRecordatoriosService } from './whatsapp-recordatorios.service';
+import { WhatsappTurnosAutoService } from './whatsapp-turnos-auto.service';
 import { WhatsappDuenosService } from './whatsapp-duenos';
 import { WhatsappAsistenteDelDuenoService } from './whatsapp-dueno-asistente';
 import { WhatsappDuenoProductosService } from './whatsapp-dueno-productos';
@@ -17,6 +18,7 @@ import { llmAdapterDelDuenoProvider } from '../orbi/llm/llm-adapter.provider';
 import { OrbiModule } from '../orbi/orbi.module';
 import { WhatsappDuenoImportacionService } from './whatsapp-dueno-importacion';
 import { SupportModule } from '../support/support.module';
+import { TranscripcionService } from '../orbi/llm/transcripcion.service';
 
 @Module({
   // AtencionOrbiModule: lo de Orbi que es igual en todos los canales (pedidos por chat, la cadena de IA del bot, el
@@ -28,8 +30,10 @@ import { SupportModule } from '../support/support.module';
   imports: [AtencionOrbiModule, ReservasModule, ProductsModule, CategoriesModule, OrbiModule, SupportModule],
   controllers: [WhatsappController, WhatsappWebhookController],
   providers: [
-    WhatsappService, WhatsappMediosService, WhatsappBotService, WhatsappRecordatoriosService, WhatsappRuteoService,
+    WhatsappService, WhatsappMediosService, WhatsappBotService, WhatsappRecordatoriosService, WhatsappTurnosAutoService, WhatsappRuteoService,
     WhatsappDuenosService, WhatsappAsistenteDelDuenoService, WhatsappDuenoProductosService, WhatsappDuenoImportacionService, llmAdapterDelDuenoProvider,
+    // Las notas de voz de los clientes, a texto para Orbi (Workers AI → Groq).
+    TranscripcionService,
   ],
   // ConversationsService responde por WhatsApp; la bandeja enciende y apaga Orbi por chat. WhatsappRuteoService y la IA del
   // bot (AtencionOrbiModule): Orbi en el WhatsApp de la empresa (marketing/whatsapp-ventas). WhatsappDuenosService y el

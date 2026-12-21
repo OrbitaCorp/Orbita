@@ -18,6 +18,7 @@ import {
 } from './dto/reservas.dto';
 import { llega, recortarDatos, recortarReserva, taparClave, taparTelefono, clavesTapadas, PREFIJO_OCULTA, veQuien, veTurnos, type AlcanceTurnos } from './dominio/alcance-turnos';
 import { ReservasAlcanceService } from './reservas-alcance.service';
+import { ReservasAvanzadoService } from './reservas-avanzado.service';
 import { configDto, esperaDto, recursoDto, reservaDto, servicioDto } from './reservas.types';
 
 // El panel de Turnos, Alquileres y Gimnasio. Tres permisos:
@@ -35,6 +36,7 @@ export class ReservasPanelController {
     private readonly reservas: ReservasService,
     private readonly calendariosExternos: ReservasCalendariosService,
     private readonly alcance: ReservasAlcanceService,
+    private readonly avanzado: ReservasAvanzadoService,
   ) {}
 
   /** Una reserva para el panel, con lo que esa cuenta puede ver de ella. */
@@ -243,6 +245,26 @@ export class ReservasPanelController {
       telefono: contacto ? c.telefono : taparTelefono(c.telefono),
       gastado: a.permisos['reportes.ver'] === 'no' ? 0 : c.gastado,
     }));
+  }
+
+  /**
+   * El Avanzado de Turnos: la tarjeta de fidelidad de cada cliente (por la clave de Clientes cuando hay ficha) y a
+   * quiénes les toca volver. Solo para quien ve todo el negocio: con alcance (un empleado), nada.
+   */
+  @Get('avanzado/tarjetas')
+  @RequirePermission('reservas.view')
+  async tarjetas(@CurrentBusiness() ctx: AuthContext) {
+    const m = assertMemberContext(ctx);
+    if (await this.alcance.de(m, 'TURNOS')) return {};
+    return this.avanzado.tarjetas(m.businessId);
+  }
+
+  @Get('avanzado/volver')
+  @RequirePermission('reservas.view')
+  async paraVolver(@CurrentBusiness() ctx: AuthContext) {
+    const m = assertMemberContext(ctx);
+    if (await this.alcance.de(m, 'TURNOS')) return [];
+    return this.avanzado.paraVolver(m.businessId);
   }
 
   /** Lo que reservó una persona, de lo más nuevo a lo más viejo (la ficha de un cliente). */

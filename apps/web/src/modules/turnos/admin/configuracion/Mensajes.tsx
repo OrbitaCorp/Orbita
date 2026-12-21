@@ -4,22 +4,23 @@
 // prender, elegir por dónde sale y editar, con una vista previa del chat que
 // reemplaza las variables por datos de ejemplo del rubro.
 //
-// En un negocio real (07/12) no hay mensajes automáticos por WhatsApp: lo
-// automático son los emails que manda la API. Ahí la pantalla muestra lo
-// que pasa de verdad: cómo vino la confirmación de hoy, qué les llega solo
-// (los emails) y las plantillas de WhatsApp que el dueño usa desde cada
-// turno (datos/mensajes.ts), que se guardan en la config.
-import { useEffect, useRef, useState } from 'react'
+// En un negocio real la pantalla muestra lo que pasa de verdad: cómo vino la
+// confirmación de hoy, qué les llega solo (los emails y el recordatorio) y
+// los mensajes de WhatsApp que el dueño manda desde cada turno
+// (datos/mensajes.ts). Con WhatsApp Business conectado, los de después del
+// turno también pueden salir solos, con el texto revisado por Meta (SaleSolo).
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { MessageCircle, Mail, CalendarCheck, BellRing, Bell, CalendarX2, HeartHandshake, Hourglass, ChevronDown, CheckCheck, RotateCcw, ArrowRight, Sun, UserX, CircleCheck, Clock } from 'lucide-react'
 import { temaDe } from '@/modules/turnos/storefront/tema'
 import { recursosDe, CLIENTES, horaTxt, type Turno } from '@/modules/turnos/datos'
-import { Encabezado, SecCard, Switch, Selector, Chip, FilaSwitch, Campo, BotonBorde, type PropsTab } from './ui'
+import { Encabezado, SecCard, Switch, Selector, Chip, FilaSwitch, Campo, BotonBorde, Boton, type PropsTab } from './ui'
 import { BarraGuardar, useBorrador } from '@/design-system/reservas/piezas'
 import { vozDe, iniciales, subdominioDe, cap, type Voz } from './datos'
 import { PLANTILLAS, VARIABLES as VARIABLES_WA, plantillasDeFabrica, type Plantilla, type Plantillas } from '@/modules/turnos/datos/mensajes'
 import type { Recordatorio } from '@/modules/turnos/datos/origen'
 import WhatsappTurnos from './WhatsappTurnos'
+import { activarMensajeAuto, getMensajesAuto, revisionMensajeAuto, type EstadoMensajeAuto, type MensajeTurnoAuto } from '@/lib/api'
 import OrbiTurnos from './OrbiTurnos'
 
 type Canal = 'wa' | 'email'
@@ -339,6 +340,44 @@ function MensajesReal({ rubro, avisar, turnosHoy, nombreDe, onAbrir, real }: Pro
   }, [waConectado, pedirPlantilla, vueltaPlantilla])
   const [abierto, setAbierto] = useState<Plantilla | null>('confirmado')
   const [guardando, setGuardando] = useState(false)
+  // Los de después del turno, que con WhatsApp Business pueden salir solos (Meta revisa cada texto).
+  const [auto, setAuto] = useState<Record<MensajeTurnoAuto, EstadoMensajeAuto> | null>(null)
+  const [autoOcupado, setAutoOcupado] = useState<MensajeTurnoAuto | null>(null)
+  useEffect(() => {
+    if (!waConectado) { setAuto(null); return }
+    let vivo = true
+    getMensajesAuto().then(r => { if (vivo) setAuto(r.mensajes) }, () => {})
+    return () => { vivo = false }
+  }, [waConectado])
+  const actualizarAuto = (id: MensajeTurnoAuto, m: EstadoMensajeAuto) => setAuto(a => (a ? { ...a, [id]: m } : a))
+  const mandarARevision = async (id: MensajeTurnoAuto) => {
+    setAutoOcupado(id)
+    try {
+      // El mismo texto queda también para mandarlo a mano desde el turno.
+      if (b.cambiado) {
+        const cambiadas = Object.fromEntries(PLANTILLAS.map(p => p.id).filter(x => b.v[x].trim() && b.v[x] !== fabrica[x]).map(x => [x, b.v[x]])) as Partial<Plantillas>
+        await real.onGuardar(cambiadas)
+        b.guardar()
+      }
+      const { mensaje } = await revisionMensajeAuto(id, b.v[id])
+      actualizarAuto(id, mensaje)
+      avisar('Enviado a revisión de Meta', mensaje.anterior
+        ? 'Suele tardar unos minutos, a veces un día. Mientras tanto sale el mensaje que ya tenías aprobado.'
+        : 'Suele tardar unos minutos, a veces un día. Cuando lo apruebe, ya puede salir solo.')
+    } catch (e) {
+      avisar('No se pudo enviar a revisión', e instanceof Error && e.message ? e.message : 'Probá de nuevo en un rato.')
+    } finally { setAutoOcupado(null) }
+  }
+  const activarAuto = async (id: MensajeTurnoAuto, activo: boolean) => {
+    setAutoOcupado(id)
+    try {
+      const { mensaje } = await activarMensajeAuto(id, activo)
+      actualizarAuto(id, mensaje)
+      avisar(activo ? 'Sale solo' : 'Ya no sale solo', activo ? 'Por tu WhatsApp Business, de 9 a 21 h, una vez por turno.' : 'Lo seguís pudiendo mandar a mano desde el turno.')
+    } catch (e) {
+      avisar('No se pudo cambiar', e instanceof Error && e.message ? e.message : 'Probá de nuevo en un rato.')
+    } finally { setAutoOcupado(null) }
+  }
   const ejemplo: Record<string, string> = {
     nombre: 'Ana', servicio: (real.servicio ?? rubro.servicios[0].nombre).toLowerCase(), cuando: 'mañana a las 15:30',
     negocio: real.negocio, link: real.enlaceReserva(),
@@ -433,11 +472,18 @@ function MensajesReal({ rubro, avisar, turnosHoy, nombreDe, onAbrir, real }: Pro
         <div className="rv-entre" style={{ margin: '8px 2px 0' }}>
           <h2 className="rv-h2">Mensajes por WhatsApp</h2>
         </div>
-        <p className="rv-ayuda" style={{ margin: '-4px 2px 0' }}>Uno por cómo está el {voz.turno}. Desde el detalle, “WhatsApp” abre tu WhatsApp con el mensaje armado y lo mandás vos.</p>
+        <p className="rv-ayuda" style={{ margin: '-4px 2px 0' }}>
+          Uno por cómo está el {voz.turno}. Desde el detalle del {voz.turno}, “WhatsApp” abre tu WhatsApp con el mensaje armado y lo mandás vos: así no pasan por Meta y andan con cualquier WhatsApp.{' '}
+          {waConectado
+            ? `Los de después del ${voz.turno} también pueden salir solos por tu WhatsApp Business: Meta revisa cada texto antes de dejarlo salir.`
+            : `Para que los de después del ${voz.turno} salgan solos, conectá WhatsApp Business más arriba.`}
+        </p>
 
         {PLANTILLAS.map(p => (
           <PlantillaWA key={p.id} id={p.id} titulo={p.titulo} ayuda={p.ayuda} texto={b.v[p.id]} original={fabrica[p.id]} abierto={abierto === p.id}
-            onAbrir={() => setAbierto(a => (a === p.id ? null : p.id))} onCambio={x => b.set(p.id, x)} ejemplo={ejemplo} negocio={real.negocio} />
+            onAbrir={() => setAbierto(a => (a === p.id ? null : p.id))} onCambio={x => b.set(p.id, x)} ejemplo={ejemplo} negocio={real.negocio}
+            solo={waConectado ? <SaleSolo id={p.id} texto={b.v[p.id]} auto={auto} ocupado={autoOcupado === p.id} turno={voz.turno}
+              onRevision={() => void mandarARevision(p.id as MensajeTurnoAuto)} onActivo={v => void activarAuto(p.id as MensajeTurnoAuto, v)} /> : undefined} />
         ))}
       </div>
 
@@ -448,9 +494,59 @@ function MensajesReal({ rubro, avisar, turnosHoy, nombreDe, onAbrir, real }: Pro
   )
 }
 
-function PlantillaWA({ id, titulo, ayuda, texto, original, abierto, onAbrir, onCambio, ejemplo, negocio }: {
+const DISPARO: Record<MensajeTurnoAuto, (turno: string) => string> = {
+  completado: t => `cuando marcás el ${t} como atendido`,
+  ausente: t => `cuando marcás que no vino a su ${t}`,
+  cancelado: t => `cuando se cancela el ${t}`,
+}
+const esAuto = (id: Plantilla): id is MensajeTurnoAuto => id in DISPARO
+
+/**
+ * Si un mensaje de después del turno sale solo por el WhatsApp Business del negocio. Cada texto distinto lo revisa
+ * Meta antes de dejarlo salir: el que se escribe acá se manda con "Enviar a revisión de Meta", y hasta que Meta lo
+ * aprueba sale el anterior aprobado (o ninguno). Los de antes del turno no salen solos: para eso está el recordatorio.
+ */
+function SaleSolo({ id, texto, auto, ocupado, turno, onRevision, onActivo }: {
+  id: Plantilla; texto: string; auto: Record<MensajeTurnoAuto, EstadoMensajeAuto> | null; ocupado: boolean; turno: string
+  onRevision: () => void; onActivo: (v: boolean) => void
+}) {
+  const caja = { marginTop: 14, paddingTop: 14, borderTop: '1px solid var(--color-border)' }
+  if (!esAuto(id)) return <p className="rv-ayuda" style={{ ...caja, marginBottom: 0 }}>Este no sale solo: para eso está el recordatorio automático de más arriba.</p>
+  if (!auto) return <p className="rv-ayuda" style={{ ...caja, marginBottom: 0 }}>Revisando si sale solo…</p>
+  const m = auto[id]
+  const distinto = texto.trim() !== (m.texto ?? '').trim()
+  const estado = m.plantilla?.estado
+  const aprobado = estado === 'APPROVED'
+  let txt: string
+  if (!m.texto) txt = 'Todavía no está en Meta. Mandalo a revisión para que pueda salir solo.'
+  else if (distinto) txt = 'Este texto no es el que está en Meta: para que salga así, mandalo a revisión.'
+  else if (estado === 'REJECTED') txt = `Meta no lo aprobó${m.plantilla?.motivo ? ` (${m.plantilla.motivo})` : ''}. Cambiá el texto y mandalo de nuevo.`
+  else if (aprobado) txt = m.activo ? `Aprobado por Meta: sale solo ${DISPARO[id](turno)}, de 9 a 21 h.` : 'Aprobado por Meta. Prendé “Mandarlo solo” para que salga.'
+  else txt = m.anterior ? 'Meta lo está revisando. Mientras tanto sale el que ya tenías aprobado.' : 'Meta lo está revisando (suele tardar unos minutos, a veces un día). Hasta que lo apruebe, no sale solo.'
+  return (
+    <div style={caja}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+        <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--color-text)' }}>Mandarlo solo</span>
+        <Switch on={m.activo} disabled={ocupado || (!m.activo && !m.texto)} onChange={onActivo} label={`Mandar solo: ${m.activo ? 'prendido' : 'apagado'}`} />
+      </div>
+      <p className="rv-ayuda" role="status" style={{ margin: '6px 0 0' }}>{txt}</p>
+      {(!m.texto || distinto || estado === 'REJECTED') && (
+        <>
+          <p className="rv-ayuda" style={{ margin: '8px 0 0' }}>
+            Meta revisa cada texto antes de dejarlo salir solo (suele tardar unos minutos, a veces un día). Hasta que lo apruebe {m.texto && (aprobado || m.anterior) && estado !== 'REJECTED' ? 'sale el que ya está aprobado' : 'no sale ninguno solo'}; a mano lo podés mandar igual.
+          </p>
+          <Boton variant="outline" size="sm" onClick={onRevision} disabled={ocupado || !texto.trim()} style={{ marginTop: 10 }}>{ocupado ? 'Enviando…' : 'Enviar a revisión de Meta'}</Boton>
+        </>
+      )}
+    </div>
+  )
+}
+
+function PlantillaWA({ id, titulo, ayuda, texto, original, abierto, onAbrir, onCambio, ejemplo, negocio, solo }: {
   id: Plantilla; titulo: string; ayuda: string; texto: string; original: string; abierto: boolean; onAbrir: () => void
   onCambio: (texto: string) => void; ejemplo: Record<string, string>; negocio: string
+  /** Con WhatsApp Business: si sale solo y cómo va en Meta (SaleSolo). */
+  solo?: ReactNode
 }) {
   const area = useRef<HTMLTextAreaElement>(null)
   const idPanel = `tuc-wa-${id}`
@@ -493,6 +589,7 @@ function PlantillaWA({ id, titulo, ayuda, texto, original, abierto, onAbrir, onC
                 <RotateCcw size={12} aria-hidden /> Volver al texto sugerido
               </button>
             )}
+            {solo}
           </div>
           <BurbujaWA texto={texto} ejemplo={ejemplo} negocio={negocio} firma={false} />
         </div>

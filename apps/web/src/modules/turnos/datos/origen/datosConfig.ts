@@ -25,6 +25,8 @@ import type { AparienciaDemo, BeneficiosCuenta, DisenoSimple, PoliticaReserva } 
 import { leerPagosEquipo, type PagoEquipo, type Persona, type Rol } from '@/modules/turnos/datos/equipo'
 import { leerPlantillas, type Plantillas } from '@/modules/turnos/datos/mensajes'
 import type { Unidos } from './mapear'
+import type { AvanzadoGuardado } from '@/modules/turnos/datos/avanzado'
+import type { Catalogo } from '@/modules/turnos/datos/catalogo'
 
 export interface CamposPaciente { obraSocial: boolean; dni: boolean; motivo: boolean }
 
@@ -39,6 +41,8 @@ export interface PublicoTurnos {
   apariencia?: PlantillaGuardada
   /** El diseño de la página simple. */
   simple?: DisenoSimple
+  /** El catálogo online (Avanzado). Lo lee datos/catalogo.ts (leerCatalogo): leerDatos no lo trae. */
+  catalogo?: Catalogo
 }
 
 /** La plantilla del sitio con sus ajustes (sin el rubro: vale para el del negocio). */
@@ -54,6 +58,8 @@ export interface PrivadoTurnos {
   pagosEquipo?: PagoEquipo[]
   /** Las fichas de clientes unidas a otra (mapear.ts, "Fichas unidas"). */
   unidos?: Unidos
+  /** El Avanzado que aplica la API (datos/avanzado.ts): tarjeta de fidelidad, regla de faltas y "te toca volver". */
+  avanzado?: AvanzadoGuardado
 }
 
 export interface DatosTurnos { publico: PublicoTurnos; turnos: PrivadoTurnos }

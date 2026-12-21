@@ -16,8 +16,8 @@ import { mensajeDeError } from '@/lib/api'
 import type {
   AnotadaEnEspera, AnotarseEnEspera, Bloqueo, CalendarioExterno, CambioDeEstado, Cancelar, ClienteReservas, ConectarCalendario, Config, ConfigPublica, Confirmar, CrearBloqueo, CrearDesdePanel,
   DisponibilidadDia, DisponibilidadRango, Espera, FiltroAgenda, GuardarConfig, GuardarRecurso, GuardarServicio, Historial, MiEspera,
-  MiReserva, MisReservas, Modulo, Noches, Pago, Paginado, Recurso, Reprogramar, Reserva, ReservaConToken, Reservar, Resumen, Retener, SenaAlCancelar,
-  Servicio,
+  MiReserva, MisReservas, Modulo, Noches, Pago, Paginado, ParaVolver, Recurso, Reprogramar, Reserva, ReservaConToken, Reservar, Resumen, Retener, SenaAlCancelar,
+  Servicio, Tarjeta,
 } from './tipos'
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000/api/v1'
@@ -131,6 +131,9 @@ export const panel = {
   resumen: (modulo: Modulo, desde: string, hasta: string) => delPanel<Resumen>(`/resumen${query({ modulo, desde, hasta })}`),
   /** Quienes reservaron, con todo su historial; y lo que reservó una de esas personas, de lo más nuevo a lo más viejo. */
   clientes: (modulo: Modulo) => delPanel<ClienteReservas[]>(`/clientes${query({ modulo })}`),
+  /** Avanzado de Turnos: la tarjeta de fidelidad de cada cliente (por su ficha) y a quiénes les toca volver. */
+  tarjetas: () => delPanel<Record<string, Tarjeta>>('/avanzado/tarjetas'),
+  paraVolver: () => delPanel<ParaVolver[]>('/avanzado/volver'),
   historialCliente: (modulo: Modulo, clave: string) => delPanel<Reserva[]>(`/clientes/historial${query({ modulo, clave })}`),
   crear: (datos: CrearDesdePanel) => delPanel<Reserva>('', json(datos)),
   confirmar: (id: string, datos: CambioDeEstado = {}) => delPanel<Reserva>(`/${id}/confirmar`, json(datos)),

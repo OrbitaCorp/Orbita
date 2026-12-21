@@ -76,3 +76,18 @@ describe('lo que el sitio dice de la seña', () => {
     expect(senaDevolucionTxt({ senaSeDevuelve: false, politica: { cancelaHasta: 24 } })).toBe(' Si cancelás, la seña no se devuelve.')
   })
 })
+
+describe('el catálogo online en el sitio', () => {
+  it('sale de publico.catalogo de la config pública, validado', async () => {
+    api.config.mockResolvedValue({ ...(await api.config()), publico: { catalogo: { activo: true, productos: [
+      { id: 'a', nombre: 'Pomada mate', precio: 12000, foto: 'data:image/png;base64,AA' }, { nombre: 'Sin precio' },
+    ] } } })
+    const s = await cargarSitio('turnos-prueba', barberia)
+    expect(s.catalogo).toEqual({ activo: true, productos: [{ id: 'a', nombre: 'Pomada mate', precio: 12000, disponible: true }] })
+  })
+
+  it('sin catálogo guardado, uno vacío y apagado', async () => {
+    const s = await cargarSitio('turnos-prueba', barberia)
+    expect(s.catalogo).toEqual({ activo: false, productos: [] })
+  })
+})

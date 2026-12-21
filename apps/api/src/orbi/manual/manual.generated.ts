@@ -10,7 +10,7 @@
 import type { ManualGenerado } from './manual.types';
 
 export const MANUAL_GENERADO: ManualGenerado = {
-  "version": "256ba860e67a7556",
+  "version": "fba6c94480916b6a",
   "temas": [
     {
       "id": "panel-y-tienda",
@@ -1072,7 +1072,7 @@ export const MANUAL_GENERADO: ManualGenerado = {
           "capitulo": "El panel de Turnos",
           "titulo": "Las secciones del panel",
           "pista": "dónde está cada cosa, el menú de la izquierda",
-          "texto": "Todo está en la barra de la izquierda, agrupado en Hoy, Negocio y Reservas, más Configuración y Avanzado.\n\n- Resumen: Cómo viene el día: los turnos, la ocupación, los huecos libres y lo que falta confirmar.\n- Agenda: Los turnos por día, semana o mes, con quién atiende cada uno. Debajo del título, la lista de espera cuando hay alguien esperando.\n- Clientes o Pacientes: Cada persona que reservó, con sus visitas, lo que gastó y su historial.\n- Servicios: Lo que se ofrece, con su duración y su precio.\n- Equipo: Quién trabaja en el negocio, su agenda, su rol y cómo cobra.\n- Espacios: Solo en los negocios que agendan por sala, cabina o equipo (no por profesional): cada espacio es una columna de la agenda.\n- Ganancias: Lo facturado y cobrado, y la liquidación de cada persona del equipo.\n- Reglas de reserva: Cuándo se puede reservar, la confirmación, la seña y las cancelaciones.\n- Recordatorios y mensajes: El recordatorio automático, el WhatsApp del negocio y los mensajes para cada turno.\n- Pagos: Las señas que faltan cobrar, y el cobro online de la seña con Mercado Pago.\n- Configuración: Datos del negocio, Horarios, Apariencia, Dominio y Suscripción.\n\nArriba está el buscador de turnos y clientes, y la campanita con lo que necesita atención: turnos por confirmar y turnos nuevos.\n\nOjo: Lo único que todavía no guarda en el negocio es Avanzado. Muestra cómo va a funcionar, y al guardar el aviso dice que es una demo: lo que se cambie ahí no queda."
+          "texto": "Todo está en la barra de la izquierda, agrupado en Hoy, Negocio y Reservas, más Configuración y Avanzado.\n\n- Resumen: Cómo viene el día: los turnos, la ocupación, los huecos libres y lo que falta confirmar.\n- Agenda: Los turnos por día, semana o mes, con quién atiende cada uno. Debajo del título, la lista de espera cuando hay alguien esperando.\n- Clientes o Pacientes: Cada persona que reservó, con sus visitas, lo que gastó y su historial.\n- Servicios: Lo que se ofrece, con su duración y su precio.\n- Equipo: Quién trabaja en el negocio, su agenda, su rol y cómo cobra.\n- Espacios: Solo en los negocios que agendan por sala, cabina o equipo (no por profesional): cada espacio es una columna de la agenda.\n- Ganancias: Lo facturado y cobrado, y la liquidación de cada persona del equipo.\n- Reglas de reserva: Cuándo se puede reservar, la confirmación, la seña y las cancelaciones.\n- Recordatorios y mensajes: El recordatorio automático, el WhatsApp del negocio y los mensajes para cada turno.\n- Pagos: Las señas que faltan cobrar, y el cobro online de la seña con Mercado Pago.\n- Configuración: Datos del negocio, Horarios, Apariencia, Dominio y Suscripción.\n\nArriba está el buscador de turnos y clientes, y la campanita con lo que necesita atención: turnos por confirmar y turnos nuevos.\n\nDato: En Avanzado están Tarjeta de fidelidad, Regla para quien falta, Te toca volver y Catálogo online; según el rubro aparecen todas o algunas. La regla para quien falta va en todos los planes. Las demás, y Orbi contestando tu WhatsApp, son del paquete Avanzado, que se suma a cualquier plan desde Configuración → Suscripción (Centro y la prueba gratis ya lo traen). Vender paquetes de sesiones, cobrar abonos mensuales y poner precios por horario todavía no se puede."
         },
         {
           "id": "turnos.que-ve-cada-uno",
@@ -1170,28 +1170,28 @@ export const MANUAL_GENERADO: ManualGenerado = {
           "capitulo": "Equipo y espacios",
           "titulo": "Sumar a alguien al equipo",
           "pista": "agregar un profesional, un empleado, invitar",
-          "texto": "1. Abrí el formulario: En Equipo, tocá \"Invitar miembro\".\n2. Completá sus datos: Nombre completo y email.\n3. Elegí su rol: De eso depende qué ve cuando entra al panel; abajo se ve qué puede hacer. Si su rol atiende turnos, entra con su agenda, en los días y el horario del negocio.\n4. Invitalo: Tocá \"Enviar invitación\". Le llega un email con el acceso y una contraseña temporal, que también podés copiar. Su agenda aparece como una columna más.\n5. Ajustá su agenda y cómo cobra: Desde la pantalla que sigue, \"Agenda y pago\" abre su ficha: sus días y su horario, dónde atiende y cómo cobra (comisión, sueldo fijo, sueldo más comisión o alquiler, y cada cuánto se le liquida, que es lo que usa Ganancias). Guardalo con \"Guardar cambios\", o tocá \"Listo\" para dejarlo como entró.\n\nOjo: Entra al panel con su usuario y ve solo lo que su rol le permite. Si cambiás su rol o lo sacás del equipo, su cuenta cambia también. El email con el que entra no se cambia desde su ficha. Las invitaciones las manda el dueño del negocio.\n\nPara cambiar sus datos, tocá \"Editar\". \"Sacar del equipo\" lo quita y borra su agenda. La única persona que atiende no se puede sacar."
+          "texto": "1. Abrí el formulario: En Equipo, tocá \"Invitar miembro\".\n2. Completá sus datos: Nombre completo y email.\n3. Elegí su rol: De eso depende qué ve cuando entra al panel; abajo se ve qué puede hacer. Si su rol atiende turnos, entra con su agenda, en los días y el horario del negocio.\n4. Invitalo: Tocá \"Enviar invitación\". Le llega un email con el acceso y una contraseña temporal, que también podés copiar. Su agenda aparece como una columna más.\n5. Ajustá su agenda y cómo cobra: Desde la pantalla que sigue, \"Agenda y pago\" abre su ficha: sus días y su horario, dónde atiende y cómo cobra (comisión, sueldo fijo, sueldo más comisión o alquiler, y cada cuánto se le liquida, que es lo que usa Ganancias). Guardalo con \"Guardar cambios\", o tocá \"Listo\" para dejarlo como entró.\n\nOjo: Entra al panel con su usuario y ve solo lo que su rol le permite. Si cambiás su rol o lo sacás del equipo, su cuenta cambia también. El email con el que entra no se cambia desde su ficha. Las invitaciones las manda el dueño del negocio.\n\nDato: El equipo es de los planes Equipo y Centro. En Independiente, que es para quien atiende solo, esta pantalla muestra tu ficha y \"Ver planes\" para pasarte.\n\nPara cambiar sus datos, tocá \"Editar\". \"Sacar del equipo\" lo quita y borra su agenda. La única persona que atiende no se puede sacar."
         },
         {
           "id": "turnos.roles",
           "capitulo": "Equipo y espacios",
           "titulo": "Roles y permisos",
           "pista": "qué puede ver o hacer cada uno, crear un rol",
-          "texto": "En Equipo, \"Roles y permisos\" lista los roles: qué puede hacer cada uno y quién lo tiene. Un rol se edita y vale para todos los que lo tienen.\n\n1. Creá el rol: Tocá \"Crear un rol\", ponele un nombre y, si querés, para qué es.\n2. Elegí desde dónde empezar: De cero (solo ve su agenda) o copiando uno que ya existe.\n3. Prendé lo que puede: Cada permiso dice si no lo ve, si ve solo lo suyo o si ve todo.\n4. Guardalo: Tocá \"Crear rol\". Ya se lo podés dar a alguien.\n\nDato: Quien maneja el equipo sin ser el dueño solo puede dar permisos que su propio rol tiene.\n\nDato: Un rol no se puede eliminar mientras alguien lo tenga: primero pasá a esas personas a otro."
+          "texto": "En Equipo, \"Roles y permisos\" lista los roles: qué puede hacer cada uno y quién lo tiene. Un rol se edita y vale para todos los que lo tienen.\n\n1. Creá el rol: Tocá \"Crear un rol\", ponele un nombre y, si querés, para qué es.\n2. Elegí desde dónde empezar: De cero (solo ve su agenda) o copiando uno que ya existe.\n3. Prendé lo que puede: Cada permiso dice si no lo ve, si ve solo lo suyo o si ve todo.\n4. Guardalo: Tocá \"Crear rol\". Ya se lo podés dar a alguien.\n\nDato: Los roles son de los planes Equipo y Centro.\n\nDato: Quien maneja el equipo sin ser el dueño solo puede dar permisos que su propio rol tiene.\n\nDato: Un rol no se puede eliminar mientras alguien lo tenga: primero pasá a esas personas a otro."
         },
         {
           "id": "turnos.espacios",
           "capitulo": "Equipo y espacios",
           "titulo": "Espacios: salas, cabinas o equipos",
           "pista": "agregar una cabina, un consultorio, una sala",
-          "texto": "Está en los negocios que agendan por espacio. Cada espacio tiene su columna en la agenda. \"Agregar\" suma uno (con su nombre y un tipo que se muestra debajo), \"Editar\" lo cambia y \"Eliminar\" lo borra.\n\nDato: La agenda necesita al menos un espacio: el último no se puede eliminar."
+          "texto": "Está en los negocios que agendan por espacio. Cada espacio tiene su columna en la agenda. \"Agregar\" suma uno (con su nombre y un tipo que se muestra debajo), \"Editar\" lo cambia y \"Eliminar\" lo borra.\n\nDato: La agenda necesita al menos un espacio: el último no se puede eliminar.\n\nDato: Cada espacio cuenta como una agenda del plan: 1 en Independiente, hasta 5 en Equipo y hasta 15 en Centro. Al llegar al tope aparece \"Ver planes\"."
         },
         {
           "id": "turnos.ver-ganancias",
           "capitulo": "Ganancias",
           "titulo": "Ver lo facturado y lo cobrado",
           "pista": "cuánto ganó el negocio, cuánto se le debe a cada uno",
-          "texto": "Arriba elegís el período: Hoy, Esta semana, Este mes o Mes pasado.\n\n- Facturado: Lo que valen los turnos atendidos.\n- Cobrado: Lo que se registró como pagado en esos turnos, también las señas.\n- Para el equipo: Lo que le corresponde a cada persona según cómo cobra.\n\nDebajo, una fila por persona: cómo cobra, sus turnos, lo que facturó, lo que le corresponde y si está al día o tiene algo pendiente. Tocala para ver su liquidación.\n\nQuien todavía no tiene cargado cómo cobra figura Sin definir: no se le liquida nada hasta que lo cargues. Lo cargás desde su liquidación, con \"Definir cómo cobra\", o desde Equipo.\n\nDato: Lo cobrado es lo registrado en Órbita: lo que se cobró en el local y no se marcó no aparece."
+          "texto": "Arriba elegís el período: Hoy, Esta semana, Este mes o Mes pasado.\n\n- Facturado: Lo que valen los turnos atendidos.\n- Cobrado: Lo que se registró como pagado en esos turnos, también las señas.\n- Para el equipo: Lo que le corresponde a cada persona según cómo cobra.\n\nDebajo, una fila por persona: cómo cobra, sus turnos, lo que facturó, lo que le corresponde y si está al día o tiene algo pendiente. Tocala para ver su liquidación.\n\nQuien todavía no tiene cargado cómo cobra figura Sin definir: no se le liquida nada hasta que lo cargues. Lo cargás desde su liquidación, con \"Definir cómo cobra\", o desde Equipo.\n\nDato: En el plan Independiente no hay con quién repartir: ves lo facturado, lo cobrado, el promedio por turno y la lista de lo que atendiste.\n\nDato: Lo cobrado es lo registrado en Órbita: lo que se cobró en el local y no se marcó no aparece."
         },
         {
           "id": "turnos.liquidar",
@@ -1219,14 +1219,28 @@ export const MANUAL_GENERADO: ManualGenerado = {
           "capitulo": "Reservas",
           "titulo": "Conectar WhatsApp y que Orbi conteste",
           "pista": "WhatsApp Business, número del negocio, respuestas automáticas",
-          "texto": "1. Conectá el número: En Recordatorios y mensajes, en WhatsApp Business, tocá \"Conectar con Meta\" y seguí los pasos en la ventana de Meta. La app del celular sigue funcionando igual.\n2. Prendé a Orbi, si querés: Con el número conectado aparece Orbi en WhatsApp: contesta los mensajes con los servicios, los precios y los horarios libres. Es del paquete Avanzado.\n3. Dale indicaciones: Opcional: escribí cómo querés que conteste y tocá \"Guardar indicaciones\".\n\nTodo lo que escribe Orbi se ve en la app WhatsApp Business. Para desconectar el número, \"Desconectar\"."
+          "texto": "1. Conectá el número: En Recordatorios y mensajes, en WhatsApp Business, tocá \"Conectar con Meta\" y seguí los pasos en la ventana de Meta. La app del celular sigue funcionando igual.\n2. Prendé a Orbi, si querés: Con el número conectado aparece Orbi en WhatsApp: contesta con los servicios, los precios y los horarios libres, y saca el turno él mismo. Es del Avanzado, que se suma a cualquier plan; Centro ya lo trae.\n3. Dale indicaciones: Opcional: escribí cómo querés que conteste y tocá \"Guardar indicaciones\".\n\nTodo lo que escribe Orbi se ve en la app WhatsApp Business. Para desconectar el número, \"Desconectar\"."
+        },
+        {
+          "id": "turnos.orbi-saca-turnos",
+          "capitulo": "Reservas",
+          "titulo": "Orbi saca turnos por WhatsApp",
+          "pista": "que Orbi agende, reservar por WhatsApp, audios, notas de voz, cancelar por WhatsApp",
+          "texto": "Con Orbi prendido, Orbi no solo ofrece horarios: saca el turno. Pregunta el servicio, el día, el horario (y con quién, si atienden varios) y el nombre y apellido. Antes de reservar siempre confirma los datos y el precio, y solo reserva si la persona dice que sí.\n\nEl turno sigue tus Reglas de reserva, igual que el sitio: si confirmás a mano queda Por confirmar; si cobrás la seña con Mercado Pago, Orbi le manda el link para pagarla; si no, le dice que la seña se coordina con vos. Queda en la agenda con el teléfono de WhatsApp de la persona.\n\nOrbi también muestra, cambia o cancela los turnos que esa persona sacó por WhatsApp desde su mismo número, con los plazos de tus reglas. Si ya pasó el plazo, no lo hace: deja de contestar en ese chat y te avisa para que lo resuelvas vos.\n\nDato: Orbi entiende notas de voz de hasta 2 o 3 minutos: las pasa a texto y contesta como si se lo hubieran escrito. En la bandeja se ven escritas, con un micrófono adelante."
         },
         {
           "id": "turnos.mensajes-whatsapp",
           "capitulo": "Reservas",
           "titulo": "Los mensajes de WhatsApp de cada turno",
           "pista": "escribirle a un cliente, pedir que confirme, gracias por venir, cambiar el texto",
-          "texto": "Hay un mensaje armado para cada estado del turno: Pedir que confirme, Recordatorio, Gracias por venir, No vino y Turno cancelado. Desde el detalle de un turno, el botón de WhatsApp abre tu WhatsApp con el mensaje que corresponde, listo para mandar.\n\n1. Abrí el mensaje: En Recordatorios y mensajes, tocá el que querés cambiar.\n2. Escribilo a tu manera: Tocá un dato (el nombre, la hora, el servicio, el link) para sumarlo donde está el cursor. Al lado se ve cómo queda.\n3. Guardalo: Tocá \"Guardar cambios\". \"Volver al texto sugerido\" recupera el original.\n\nDato: Estos mensajes los mandás vos desde tu WhatsApp: no salen solos."
+          "texto": "Hay un mensaje armado para cada estado del turno: Pedir que confirme, Recordatorio, Gracias por venir, No vino y Turno cancelado. Desde el detalle de un turno, el botón de WhatsApp abre tu WhatsApp con el mensaje que corresponde, listo para mandar.\n\n1. Abrí el mensaje: En Recordatorios y mensajes, tocá el que querés cambiar.\n2. Escribilo a tu manera: Tocá un dato (el nombre, la hora, el servicio, el link) para sumarlo donde está el cursor. Al lado se ve cómo queda.\n3. Guardalo: Tocá \"Guardar cambios\". \"Volver al texto sugerido\" recupera el original.\n\nDato: Así los mandás vos desde tu WhatsApp, con un toque: no pasan por Meta y andan con cualquier WhatsApp, conectado o no."
+        },
+        {
+          "id": "turnos.mensajes-que-salen-solos",
+          "capitulo": "Reservas",
+          "titulo": "Que los mensajes de después del turno salgan solos",
+          "pista": "mensajes automáticos, gracias por venir automático, revisión de Meta, plantilla aprobada",
+          "texto": "Con WhatsApp Business conectado, Gracias por venir, No vino y Turno cancelado pueden salir solos: cuando marcás el turno como atendido, cuando marcás que no vino o cuando se cancela. Salen de 9 a 21 h, una vez por turno.\n\n1. Mandalo a revisión: Abrí el mensaje, escribilo como quieras y tocá \"Enviar a revisión de Meta\". Meta revisa cada texto antes de dejarlo salir solo: suele tardar unos minutos, a veces un día.\n2. Prendelo: Prendé Mandarlo solo. Debajo dice cómo va: en revisión, aprobado o rechazado.\n\nOjo: Si cambiás el texto, hay que mandarlo a revisión otra vez. Mientras Meta revisa el nuevo, sale el que ya tenías aprobado; si no había ninguno aprobado, no sale nada solo. Pedir que confirme y Recordatorio no salen solos: para eso está el recordatorio automático."
         },
         {
           "id": "turnos.senas",
@@ -1234,6 +1248,34 @@ export const MANUAL_GENERADO: ManualGenerado = {
           "titulo": "Las señas por cobrar",
           "pista": "quién debe la seña, cobrar señas",
           "texto": "En Pagos están las señas de los próximos turnos que todavía no se pagaron. La fecha abre el turno y \"Registrar\" la marca como pagada.\n\nSi el negocio no pide seña, la pantalla lo dice y \"Pedir seña desde Reglas de reserva\" lleva a configurarla.\n\nDato: Para cobrarla online, en Cobro online tocá \"Conectar Mercado Pago\" y prendé Cobrar la seña online. La plata va directo a tu cuenta."
+        },
+        {
+          "id": "turnos.tarjeta-de-fidelidad",
+          "capitulo": "Avanzado",
+          "titulo": "La tarjeta de fidelidad",
+          "pista": "tarjeta de sellos, el séptimo corte gratis, premio por volver, fidelizar",
+          "texto": "En Avanzado → Tarjeta de fidelidad elegís qué turno es el de premio (por ejemplo El 7.º), si sale gratis o con descuento y qué servicios suman. Tocá \"Guardar cambios\" y prendela con el interruptor de arriba.\n\nCada turno que marcás como Atendido es un sello. Con la tarjeta llena, el próximo turno que reserve sale con el premio solo, sin que nadie tenga que acordarse; si pedís seña, baja en la misma proporción. La persona ve su tarjeta en el link de su turno.\n\nDato: No está en los rubros de salud, salvo medicina alternativa. La tarjeta es de la persona, no del dispositivo: se reconoce por el teléfono o el email con que reserva, igual que su ficha en Clientes. Las faltas y los turnos cancelados no suman."
+        },
+        {
+          "id": "turnos.regla-para-quien-falta",
+          "capitulo": "Avanzado",
+          "titulo": "La regla para quien falta",
+          "pista": "clientes que faltan sin avisar, ausentes, pedir seña, bloquear reservas",
+          "texto": "En Avanzado → Regla para quien falta: a quien faltó sin avisar (un turno marcado Ausente), el próximo turno que reserve por tu página le queda Por confirmar y con la seña que elijas. Con las faltas que pongas de tope, la página ya no le toma el turno y le pide que te escriba.\n\nDato: Las faltas se cuentan desde la última vez que vino: si volvés a atenderlo, arranca de cero. Los turnos que das vos desde el panel no cambian."
+        },
+        {
+          "id": "turnos.te-toca-volver",
+          "capitulo": "Avanzado",
+          "titulo": "Te toca volver: el aviso por WhatsApp",
+          "pista": "mantenimiento, service de pestañas, recordar que vuelva, cuándo debe venir de nuevo",
+          "texto": "En Avanzado → Te toca volver le ponés a cada servicio cada cuánto conviene volver (por ejemplo, el service de pestañas cada 3 semanas). \"Usar sugeridos\" completa los tiempos típicos y después los ajustás.\n\nCuando se cumple ese tiempo y la persona no volvió ni tiene otro turno, le llega un WhatsApp con el botón para reservar. Sale solo, de 10 a 20 h y una vez por visita. Abajo está la lista de a quiénes les toca volver, con \"Escribirle\" para mandarle un mensaje vos.\n\nOjo: Necesita tu WhatsApp conectado en Mensajes. Al prender la función se pide a Meta el mensaje (o con \"Crear el mensaje\"); Meta lo revisa una vez y hasta que lo aprueba no sale ningún aviso."
+        },
+        {
+          "id": "turnos.catalogo-online",
+          "capitulo": "Avanzado",
+          "titulo": "El catálogo online",
+          "pista": "vender productos, mostrar productos en la página, pomadas, esmaltes, catálogo",
+          "texto": "En Avanzado → Catálogo online mostrás en tu página de reservas los productos que vendés en el local (por ejemplo, pomadas o aceite para barba). Podés \"Empezar con ejemplos\" de tu rubro y cambiarlos, o \"Empezar de cero\".\n\nPara sumar uno completá nombre y precio (la descripción, la categoría y la foto son opcionales; la foto se carga con \"Subir foto\") y tocá \"Agregar producto\". Si se te terminó uno, apagá Disponible y deja de verse. Los cambios llegan a tu página al tocar \"Guardar cambios\", y la llave de arriba prende o apaga el catálogo.\n\nTus clientes ven cada producto con el botón \"Pedirlo por WhatsApp\", que les arma el mensaje con el producto y el precio, y la aclaración de que lo retiran en el local o se lo llevan en su próximo turno. No hay carrito ni cobro online.\n\nDato: Si tu negocio no tiene WhatsApp cargado en los datos del negocio, el botón no aparece. El catálogo no está en los rubros de salud."
         },
         {
           "id": "turnos.datos-del-negocio",
@@ -1253,8 +1295,8 @@ export const MANUAL_GENERADO: ManualGenerado = {
           "id": "turnos.dominio-y-suscripcion",
           "capitulo": "Configuración",
           "titulo": "El dominio y la suscripción",
-          "pista": "usar mi propio dominio, pagar Órbita, ver mi plan, cambiar la tarjeta",
-          "texto": "En Configuración → Dominio ves la dirección de tu página y podés conectar un dominio propio (por ejemplo, uno de NIC Argentina).\n\nEn Configuración → Suscripción ves tu plan de Órbita, cuánto vas a pagar y cómo lo pagás."
+          "pista": "usar mi propio dominio, pagar Órbita, ver mi plan, cambiar de plan, sumar agendas, cuentas del equipo, contratar el Avanzado, sacar el Avanzado, cuánto sale Orbi",
+          "texto": "En Configuración → Dominio ves la dirección de tu página y podés conectar un dominio propio (por ejemplo, uno de NIC Argentina).\n\nEn Configuración → Suscripción ves tu plan de Órbita, cuánto pagás por mes, lo que usás y tus pagos. Ahí también cambiás de plan y lo activás con débito automático de Mercado Pago.\n\nEl plan es según cuántos atiendan:\n\n- Independiente: una agenda, solo tu cuenta.\n- Equipo: hasta 5 agendas y una cuenta para cada uno.\n- Centro: hasta 15 agendas y 15 cuentas, con el Avanzado incluido.\n\nLos tres incluyen la seña con Mercado Pago, la lista de espera y la regla para quien falta.\n\nEl Avanzado se suma a Independiente o a Equipo por un monto fijo por mes, que ves en la tarjeta Avanzado de Suscripción: Orbi contesta tu WhatsApp y saca turnos, y corren Te toca volver, la tarjeta de fidelidad y el catálogo. Ahí mismo lo sumás o tocás \"Sacar el Avanzado\". Si lo sacás, lo que configuraste queda guardado.\n\nDato: Durante la prueba gratis tenés todo, con el Avanzado incluido, y en esa tarjeta ves lo que hizo: los mensajes que contestó Orbi y los turnos que sacó. Si no lo sumás, se apaga al terminar la prueba. Si lo que armaste no entra en el plan que elegiste, para activarlo elegí uno más grande o desactivá lo que no uses."
         },
         {
           "id": "turnos.horarios",

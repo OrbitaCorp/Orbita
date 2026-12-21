@@ -20,6 +20,7 @@ import SitioNegocio from './SitioNegocio'
 import { CSS_SIMPLE } from './estilos'
 import { Abierto, HorasDia, Marca, proximoLibre, useHoy, useRuta, useSitioReal } from './piezas'
 import { useContacto } from './ContactoDemo'
+import { CatalogoSimple } from './CatalogoSitio'
 import { linkMapa } from './reserva/acciones'
 import { altFoto, type TemaNegocio } from './tema'
 
@@ -114,6 +115,9 @@ function Contenido({ rubro, t }: { rubro: RubroTurnos; t: TemaNegocio }) {
                 )}
               </li>
             </ul>
+
+            {/* El catálogo online (Avanzado): solo si está prendido y hay productos disponibles. */}
+            <CatalogoSimple rubro={rubro} t={t} />
 
             {beneficios.length > 0 && (
               <div className="tusp-cuenta">

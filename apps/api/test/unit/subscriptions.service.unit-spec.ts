@@ -10,6 +10,7 @@ import { SubscriptionsService } from '../../src/subscriptions/subscriptions.serv
 function svcCon(subscription: any, payments: any[] = [], total = 0) {
   const prisma = {
     subscription: { findUnique: jest.fn().mockResolvedValue(subscription) },
+    business: { findUnique: jest.fn().mockResolvedValue({ industry: 'tienda', subrubros: [] }) },
     subscriptionPayment: {
       findMany: jest.fn().mockResolvedValue(payments),
       count: jest.fn().mockResolvedValue(total),
@@ -50,6 +51,7 @@ describe('SubscriptionsService — lecturas (unit)', () => {
         gracePeriodDays: 4,
         grantReason: null,
         frozen: null,
+        turnos: null,
       });
     });
 

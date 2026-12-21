@@ -36,7 +36,10 @@ import type { ServicioBase, TurnoAgenda } from '@/modules/turnos/datos/agenda'
 import type { PagoEquipo, Persona, Rol } from '@/modules/turnos/datos/equipo'
 import type { CobrosPorAgenda, PorAgenda } from '@/modules/turnos/datos/resumen'
 import type { Plantillas } from '@/modules/turnos/datos/mensajes'
-import type { CanalRecordatorio } from '@/lib/reservasApi/tipos'
+import type { CanalRecordatorio, ParaVolver, Tarjeta } from '@/lib/reservasApi/tipos'
+import type { AvanzadoGuardado } from '@/modules/turnos/datos/avanzado'
+import type { Catalogo } from '@/modules/turnos/datos/catalogo'
+import type { PlanDelPanel } from '@/modules/turnos/datos/planes'
 import type { DiasCerrados, EnEspera, PasoTurno, ReglasApi, Unidos } from './mapear'
 import type { ExtrasReglas } from './datosConfig'
 import { origenDemo } from './demo'
@@ -207,6 +210,35 @@ export interface EscrituraMensajes {
   plantillaWhatsapp(): Promise<{ estado: string; motivo: string | null } | null>
 }
 
+/**
+ * El Avanzado de Turnos que aplica la API (tarjeta de fidelidad, regla de faltas y "te toca volver"): su configuración
+ * (en `datos` de la config), lo que muestra cada pantalla y la plantilla de WhatsApp de "te toca volver". Solo en la
+ * API: la demo lo deja en la pantalla.
+ */
+export interface EscrituraAvanzado {
+  leer(): Promise<AvanzadoGuardado>
+  guardar(a: AvanzadoGuardado): Promise<void>
+  /** La tarjeta de cada cliente, por su ficha (la clave de Clientes cuando hay ficha). */
+  tarjetas(): Promise<Record<string, Tarjeta>>
+  paraVolver(): Promise<ParaVolver[]>
+  /** Cómo va la plantilla de "te toca volver" en Meta (null: no se creó o no hay WhatsApp conectado). */
+  plantillaVolver(): Promise<{ estado: string; motivo: string | null } | null>
+  /** La crea en la cuenta de WhatsApp del negocio (si no hay WhatsApp conectado, el error lo dice). */
+  crearPlantillaVolver(): Promise<{ estado: string; motivo: string | null }>
+}
+
+/**
+ * El catálogo online (Avanzado → Catálogo online): los productos que el negocio vende en el local y muestra en su
+ * sitio. Vive en `datos.publico.catalogo` de la config (datos/catalogo.ts). Solo en la API: la demo lo deja en la pantalla.
+ */
+export interface EscrituraCatalogo {
+  leer(): Promise<Catalogo>
+  /** `datos` se arma desde lo último guardado y cambia solo el catálogo. Si no entra en el tope de la API, el error lo dice. */
+  guardar(c: Catalogo): Promise<void>
+  /** Sube la foto de un producto y devuelve la URL pública (como la portada de Apariencia). */
+  subirFoto(archivo: Blob, nombre: string): Promise<string>
+}
+
 export interface OrigenTurnos {
   tipo: 'demo' | 'api'
   /** Lo de cada sección, junto. Si falla, el error trae el mensaje para mostrar. */
@@ -235,6 +267,10 @@ export interface OrigenTurnos {
   negocio?: EscrituraNegocio
   /** La plantilla del sitio. La demo la guarda en el navegador (useNegocioDemo). */
   apariencia?: EscrituraApariencia
+  avanzado?: EscrituraAvanzado
+  catalogo?: EscrituraCatalogo
+  /** El plan de Órbita del negocio. La demo no tiene: ahí se puede todo. */
+  plan?(): Promise<PlanDelPanel | null>
 }
 
 const Contexto = createContext<OrigenTurnos>(origenDemo)
