@@ -19,7 +19,8 @@ export type TablaConRetencion =
   | 'daily_quota'
   | 'usage_events'
   | 'orbi_conversation_access'
-  | 'orbi_sesiones_inactivas';
+  | 'orbi_sesiones_inactivas'
+  | 'meta_compras';
 
 /** Por tabla: cuántas filas se borraron, o por qué no se borró nada. */
 export type ResultadoPurga = Record<TablaConRetencion, number | 'apagada' | 'fallo'>;
@@ -213,6 +214,15 @@ export class RetencionLogsService {
         variable: 'ORBI_SESIONES_INACTIVAS_RETENTION_DAYS',
         porDefecto: null,
         borrar: (corte) => this.prisma.orbiConversation.deleteMany({ where: { archivedAt: null, lastActivityAt: { lt: corte } } }),
+      },
+      {
+        // Compras avisadas a Meta desde el servidor (píxel de las tiendas, meta-pixel.service.ts). Una compra con
+        // Mercado Pago que nunca se pagó queda "pendiente" con las cookies del píxel, la IP y el navegador del
+        // comprador: a los 30 días ya no se va a avisar y no hay por qué guardarlas. El panel solo muestra 30 días.
+        tabla: 'meta_compras',
+        variable: 'META_COMPRAS_RETENTION_DAYS',
+        porDefecto: 30,
+        borrar: (corte) => this.prisma.metaCompra.deleteMany({ where: { createdAt: { lt: corte } } }),
       },
     ];
   }

@@ -1242,6 +1242,7 @@ de la analítica del wizard. Código:
 | `usage_events` | `USAGE_EVENTS_RETENTION_DAYS` | 400 días | gasto de cada llamada a un proveedor (tokens y costo); se corta por `timestamp` |
 | `orbi_conversation_access` | `ORBI_CONVERSATION_ACCESS_RETENTION_DAYS` | 365 días | registro de quién leyó qué conversación de Orbi (acceso auditado) |
 | `orbi_conversations` (no archivadas) | `ORBI_SESIONES_INACTIVAS_RETENTION_DAYS` | **apagada** | sesiones sin archivar y sin actividad; ver la nota de abajo |
+| `meta_compras` | `META_COMPRAS_RETENTION_DAYS` | 30 días | compras de tiendas con píxel de Meta avisadas desde el servidor; una con Mercado Pago que nunca se pagó guarda cookies del píxel, IP y navegador |
 | `wizard_events` / `wizard_ai_turns` | `WIZARD_ANALYTICS_RETENTION_DAYS` | 180 días | analítica del wizard (ya existía, `wizard-analytics.service.ts`) |
 
 Reglas, iguales para todas (las tres primeras, de `logs-sin-retencion`; las

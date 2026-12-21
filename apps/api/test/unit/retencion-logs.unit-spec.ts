@@ -28,6 +28,7 @@ const VARIABLES = [
   'USAGE_EVENTS_RETENTION_DAYS',
   'ORBI_CONVERSATION_ACCESS_RETENTION_DAYS',
   'ORBI_SESIONES_INACTIVAS_RETENTION_DAYS',
+  'META_COMPRAS_RETENTION_DAYS',
 ];
 
 function servicio(env: Record<string, string> = {}, opts: { fallaAudit?: boolean } = {}) {
@@ -44,6 +45,7 @@ function servicio(env: Record<string, string> = {}, opts: { fallaAudit?: boolean
     dailyQuota: { deleteMany: jest.fn().mockResolvedValue({ count: 9 }) },
     usageEvent: { deleteMany: jest.fn().mockResolvedValue({ count: 11 }) },
     orbiConversationAccess: { deleteMany: jest.fn().mockResolvedValue({ count: 8 }) },
+    metaCompra: { deleteMany: jest.fn().mockResolvedValue({ count: 13 }) },
   };
   const original = { ...process.env };
   // Que lo que tenga el .env de quien corre los tests no cambie el resultado.
@@ -83,7 +85,10 @@ describe('Retención de logs y registros', () => {
         orbi_conversation_access: 8,
         // Sin variable, esta no se purga (spec D11): queda apagada.
         orbi_sesiones_inactivas: 'apagada',
+        // Lo del navegador de las compras avisadas a Meta (píxel de las tiendas): 30 días.
+        meta_compras: 13,
       });
+      expect(prisma.metaCompra.deleteMany).toHaveBeenCalledWith(corteHace(30));
     } finally {
       restaurar();
     }
