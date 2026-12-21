@@ -146,7 +146,7 @@ no se le vuelve a escribir a nadie.
 
 **Plan de gastos (`PRESUPUESTO` en `algoritmo.ts`).** Del 21/12/2026 al 31/1/2027, 280 mensajes en total (primeros y segundos, unos $25.000): diciembre se descuenta de enero (Mateo, 21/12). Al llegar al tope, o en una fecha sin período cargado, se frena sola y avisa por correo. Febrero ($43.000, 480 mensajes) se carga solo si en enero se crearon al menos 4 tiendas; si no, $25.000 o menos. El plan está en `Desktop/Orbita/plan-captacion-whatsapp-2027.pdf`.
 
-**Navidad (21/12/2026 al 6/1/2027).** `orbita_captacion_navidad` (`NAVIDAD` en `mensajes.ts`) presenta el precio de la campaña «Primeros 30 comercios» ($10.000 por mes los primeros 3 meses, después de los 25 días gratis) como el descuento de Navidad, con los botones de K a P. Mientras Meta la revisa salen las de siempre; aprobada, es el único primer mensaje hasta Reyes (`NAVIDAD_HASTA`). Después no se vuelve a pedir.
+**Navidad (21/12/2026 al 6/1/2027).** `orbita_captacion_navidad` (`NAVIDAD` en `mensajes.ts`) presenta el precio de la campaña «Primeros 30 comercios» ($10.000 por mes los primeros 3 meses, después de los 25 días gratis) como el descuento de Navidad, con los botones de K a P. Mientras Meta la revisa salen las de siempre; aprobada, va en uno de cada 3 primeros mensajes hasta Reyes (`NAVIDAD_HASTA`), y los otros dos se turnan como siempre (Mateo, 21/12: las de siempre también traían consultas). Después no se vuelve a pedir.
 
 ## Frenos
 
