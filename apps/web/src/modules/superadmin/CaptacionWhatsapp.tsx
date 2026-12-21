@@ -54,8 +54,9 @@ export function CaptacionWhatsapp() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           {estado.pausa && (/^Terminó el lote/.test(estado.pausa) ? <div style={texto}>{estado.pausa} Para mandar otro, prendela.</div> : <ErrorBox msg={`Se frenó sola: ${estado.pausa}`} />)}
           {[
-            { titulo: 'Primer mensaje: las variantes se turnan', mensajes: estado.mensajes },
+            { titulo: 'Primer mensaje: salen parejo, la que menos salió', mensajes: estado.mensajes },
             { titulo: 'Segundo mensaje, a los 5 días, a quien no contestó', mensajes: estado.segundos ?? [] },
+            { titulo: 'Cierre después de «Ver demo» o «Ver tienda real»: antes de las 24 h sale como mensaje común (gratis); esta plantilla, solo si ya pasaron', mensajes: estado.cierres ?? [] },
           ].filter((g) => g.mensajes.length > 0).map((g) => (
           <div key={g.titulo} style={{ display: 'flex', flexDirection: 'column', gap: 8, maxWidth: 520 }}>
             <div style={suave}>{g.titulo}</div>

@@ -1,5 +1,5 @@
 import { diaYHoraArgentina } from '../../common/utils/hora-argentina';
-import { ES_TIENDA_DE_EJEMPLO, ES_TIENDA_REAL, loVaAPensar, esBaja, esUnNo } from '../captacion/mensajes';
+import { CIERRE_DEMO, CIERRE_REAL, ES_TIENDA_DE_EJEMPLO, ES_TIENDA_REAL, loVaAPensar, esBaja, esUnNo } from '../captacion/mensajes';
 import { tipoDeTienda } from '../captacion/algoritmo';
 import { OFRECE_DEMO, derivacionDe } from '../instagram-ventas/contenido';
 import { normalizar, otroRubroDeMarca } from './alta/rubros';
@@ -18,6 +18,8 @@ export const SILENCIO_MS = 4 * HORA_MS;
 export const SILENCIO_EJEMPLO_MS = HORA_MS;
 /** Desde el último mensaje de la persona: WhatsApp deja escribir sin plantilla (y sin costo) hasta las 24 h. */
 export const LIMITE_MS = 23 * HORA_MS;
+/** Pasadas las 24 h, el cierre de la demo todavía sale con su plantilla (paga), hasta 3 días después de que escribió. */
+export const LIMITE_CIERRE_MS = 72 * HORA_MS;
 const DESDE = '09:00';
 const HASTA = '21:00';
 
@@ -28,8 +30,8 @@ export function esHoraDeRetomar(ahora: Date): boolean {
 }
 
 /** ¿Pasó el silencio y todavía se puede escribir? `ultimo`: el último mensaje de la charla, de quien sea. */
-export function tocaRetomar(ultimoDeLaPersona: Date, ultimo: Date, ahora: Date, silencio = SILENCIO_MS): boolean {
-  return ahora.getTime() - ultimo.getTime() >= silencio && ahora.getTime() - ultimoDeLaPersona.getTime() <= LIMITE_MS;
+export function tocaRetomar(ultimoDeLaPersona: Date, ultimo: Date, ahora: Date, silencio = SILENCIO_MS, limite = LIMITE_MS): boolean {
+  return ahora.getTime() - ultimo.getTime() >= silencio && ahora.getTime() - ultimoDeLaPersona.getTime() <= limite;
 }
 
 /** ¿Lo último que dijo cierra la charla (gracias, no, chau, lo voy a pensar)? A esa persona no se le insiste. */
@@ -86,14 +88,11 @@ export const PIDE_LA_DUDA = 'Dale, escribí tu duda por acá y te la contestamos
  * fotos por WhatsApp, después, es del Avanzado). `negocio` y `subrubro`: los de la captación, si los hay.
  */
 export function cierreDelEjemplo(p: 'demo' | 'real', o: { negocio: string | null; subrubro: string | null; dias: number }): string {
-  const la = o.negocio ? `La de ${o.negocio}` : 'La tuya';
-  const que = p === 'demo' ? '¿Qué te pareció la tienda de ejemplo?' : '¿Qué te pareció la tienda?';
-  return (
-    `${que} ${la} puede quedar igual, mostrando ${tipoDeTienda(o.subrubro).ve}.\n\n` +
-    'Con Órbita cargás los productos desde el panel o mandándonos fotos por acá, creás cupones y descuentos, cobrás con Mercado Pago, ' +
-    'recibís un reporte de ventas cada semana y tenés tu catálogo online con link propio. Y cualquier duda te la contestamos por este mismo chat.\n\n' +
-    `Son ${o.dias} días gratis, sin tarjeta y sin compromiso. ¿Te la armamos ahora?`
-  );
+  // El mismo texto que la plantilla (CIERRE_DEMO y CIERRE_REAL), para que no se separen.
+  return (p === 'demo' ? CIERRE_DEMO : CIERRE_REAL).cuerpo
+    .replace('La de {{1}}', o.negocio ? `La de ${o.negocio}` : 'La tuya')
+    .replace('{{2}}', tipoDeTienda(o.subrubro).ve)
+    .replace('25 días', `${o.dias} días`);
 }
 
 /** Con qué contesta la IA cuando no hay nada para retomar. */

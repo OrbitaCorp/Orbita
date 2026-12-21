@@ -1,7 +1,7 @@
 import { CaptacionService, numeroDelLead, ordenDe } from '../../src/marketing/captacion/captacion.service';
 import {
   BOTONES_CAPTACION, BOTONES_MISIONES, bloquesDeLaDemo, bloquesDeTiendaReal, VARIANTES, VARIANTES_ANTERIORES, esExplicativa, quiereProbar, bloquesDeRespuesta, esBaja, esElUltimoBloque, esOfertaDeTienda, esRespuestaAutomatica, loVaAPensar, mensajeDeVariante, plantillaDeVariante, preguntaElPrecio,
-  SEGUNDOS, NAVIDAD, elegirVariante, seAdapta, type Variante,
+  SEGUNDOS, NAVIDAD, CIERRES, CIERRE_DEMO, elegirVariante, laQueMenosSalio, seAdapta, type Variante,
 } from '../../src/marketing/captacion/mensajes';
 import { esFechaSinEnvios, leerResenas, puntajeDelLead, tieneWebPropia, tipoDeTienda, tocaSegundo } from '../../src/marketing/captacion/algoritmo';
 
@@ -25,7 +25,7 @@ function armar(o: { cfg?: Record<string, unknown>; leads?: unknown[]; nuevosHoy?
     customer: { findMany: lista(), findFirst: jest.fn().mockResolvedValue(null), create: jest.fn().mockResolvedValue({ id: 'c1' }) },
     conversation: { findFirst: jest.fn().mockResolvedValue(null), create: jest.fn().mockResolvedValue({ id: 'conv1' }) },
     message: { create: jest.fn().mockResolvedValue({}) },
-    whatsappPlantillaEnviada: { findMany: lista(o.plantillas) },
+    whatsappPlantillaEnviada: { findMany: jest.fn(async ({ where }: { where?: { estado?: string } }) => ((o.plantillas ?? []) as { estado?: string }[]).filter((p) => !where?.estado || p.estado === where.estado)) },
     marketingLead: {
       findMany: jest.fn(({ where, select }: { where?: { estado?: string; respondioAt?: unknown }; select?: Record<string, boolean> }) => Promise.resolve(
         where?.estado === 'NUEVO' ? (o.leads ?? [lead()])
@@ -248,7 +248,7 @@ describe('Captación: la tanda', () => {
   it('manda un mensaje y deja la charla guardada', async () => {
     const { svc, prisma, whatsapp } = armar();
     expect(await svc.enviarTanda(AHORA)).toEqual({ enviados: 1 });
-    expect(whatsapp.enviarPlantilla).toHaveBeenCalledWith('emp', '5493757400001', 'orbita_captacion_p', expect.anything());
+    expect(whatsapp.enviarPlantilla).toHaveBeenCalledWith('emp', '5493757400001', 'orbita_captacion_k', expect.anything());
     expect(prisma.message.create).toHaveBeenCalled();
   });
 
@@ -290,41 +290,47 @@ describe('Captación: la tanda', () => {
     antes.whatsapp.estadoPlantilla.mockResolvedValue(null);
     antes.whatsapp.asegurarPlantilla.mockResolvedValue({ estado: 'PENDING' });
     expect(await antes.svc.enviarTanda(new Date('2026-12-19T12:30:00.000Z'))).toEqual({ enviados: 0, motivo: 'fuera-de-fecha' });
-    expect(antes.whatsapp.asegurarPlantilla).toHaveBeenCalledTimes(VARIANTES.length + SEGUNDOS.length + 1);
+    expect(antes.whatsapp.asegurarPlantilla).toHaveBeenCalledTimes(VARIANTES.length + SEGUNDOS.length + CIERRES.length + 1);
     expect(await armar().svc.enviarTanda(new Date('2026-12-24T12:30:00.000Z'))).toEqual({ enviados: 0, motivo: 'fuera-de-fecha' });
     expect(await armar().svc.enviarTanda(new Date('2026-12-21T21:00:00.000Z'))).toEqual({ enviados: 1 }); // lunes 18:00
   });
 
-  it('Navidad: en revisión no frena nada; aprobada va en uno de cada 3 primeros mensajes hasta Reyes', async () => {
+  it('Navidad: en revisión no frena nada; aprobada sale pareja con las otras cinco hasta Reyes', async () => {
     const lunes = new Date('2026-12-21T21:00:00.000Z');
     const enRevision = armar();
     enRevision.whatsapp.estadoPlantilla.mockImplementation(async (_b: string, n: string) => ({ estado: n === NAVIDAD.nombre ? 'PENDING' : 'APPROVED' }));
     expect(await enRevision.svc.enviarTanda(lunes)).toEqual({ enviados: 1 });
     expect(enRevision.whatsapp.enviarPlantilla.mock.calls[0][2]).toMatch(/_[k-p]$/);
 
+    // Uno y uno: sale la que menos salió desde el arranque (lo que ya salió lo dice whatsapp_plantillas_enviadas).
     const usadas: string[] = [];
-    for (let n = 0; n < 9; n++) {
-      const t = armar({ lote: Array.from({ length: n }, () => lunes) });
+    for (let n = 0; n < 12; n++) {
+      const t = armar({ plantillas: usadas.map((plantilla) => ({ plantilla })) });
       await t.svc.enviarTanda(new Date('2026-12-22T12:30:00.000Z'));
-      usadas.push(t.whatsapp.enviarPlantilla.mock.calls[0][2].replace('orbita_captacion_', ''));
+      usadas.push(t.whatsapp.enviarPlantilla.mock.calls[0][2]);
     }
-    // Uno de cada 3 es la de Navidad; los otros siguen turnando la que se adapta (P) con las generales (K a N).
-    expect(usadas.map((u, i) => (i % 3 === 2 ? u === 'navidad' : u !== 'navidad'))).toEqual(Array(9).fill(true));
-    expect(usadas.filter((u) => u === 'p').length).toBe(3);
-    expect(usadas.filter((u) => /^[k-n]$/.test(u)).length).toBe(3);
+    expect(usadas.map((u) => u.replace('orbita_captacion_', ''))).toEqual(['k', 'l', 'm', 'n', 'p', 'navidad', 'k', 'l', 'm', 'n', 'p', 'navidad']);
+    // Si una ya salió de más (como la de Navidad mientras era la única), las otras la alcanzan.
+    expect(laQueMenosSalio([...VARIANTES, NAVIDAD], { orbita_captacion_navidad: 9, orbita_captacion_k: 1 })?.id).toBe('L');
 
     const soloNavidad = armar();
     soloNavidad.whatsapp.estadoPlantilla.mockImplementation(async (_b: string, n: string) => ({ estado: n === NAVIDAD.nombre ? 'APPROVED' : 'REJECTED' }));
     await soloNavidad.svc.enviarTanda(new Date('2026-12-22T12:30:00.000Z'));
     expect(soloNavidad.whatsapp.enviarPlantilla.mock.calls[0][2]).toBe(NAVIDAD.nombre);
 
-    const reyes = armar({ lote: [lunes, lunes] });
+    const reyes = armar({ plantillas: VARIANTES.map((v) => ({ plantilla: v.nombre })) });
     await reyes.svc.enviarTanda(new Date('2027-01-06T12:30:00.000Z'));
     expect(reyes.whatsapp.enviarPlantilla.mock.calls[0][2]).toBe(NAVIDAD.nombre);
     const despues = armar();
     await despues.svc.enviarTanda(new Date('2027-01-07T12:30:00.000Z'));
     expect(despues.whatsapp.enviarPlantilla.mock.calls[0][2]).not.toBe(NAVIDAD.nombre);
     expect(despues.whatsapp.asegurarPlantilla).not.toHaveBeenCalledWith('emp', expect.objectContaining({ name: NAVIDAD.nombre }));
+
+    const cierre = plantillaDeVariante(CIERRE_DEMO);
+    expect(cierre.components.map((c) => c.type)).toEqual(['BODY', 'FOOTER', 'BUTTONS']);
+    expect(JSON.stringify(cierre)).toContain('"text":"Sí, armala"');
+    expect(mensajeDeVariante(CIERRE_DEMO, { negocio: 'Mia Mia Boutique', localidad: 'Posadas', subrubro: 'Boutique' }).texto)
+      .toMatch(/^¿Qué te pareció la tienda de ejemplo\? La de Mia Mia Boutique puede quedar igual, mostrando las prendas con sus talles y precios\./);
 
     const p = plantillaDeVariante(NAVIDAD);
     expect(p.components.map((c) => c.type)).toEqual(['BODY', 'FOOTER', 'BUTTONS']);

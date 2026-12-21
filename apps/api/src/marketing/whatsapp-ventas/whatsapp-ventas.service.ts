@@ -26,11 +26,12 @@ import { CaptacionService } from '../captacion/captacion.service';
 import { StorefrontService } from '../../storefront/storefront.service';
 import {
   DESPEDIDA_NO, DESPEDIDA_PENSARLO, DESPEDIDA_PENSARLO_SIN_IG, INSTAGRAM, aLaWeb, esExplicativa, quiereProbar, esBotonDeCaptacion, QUIERO_PROBAR, QUIERO_MI_TIENDA, VER_DEMO, VER_TIENDA_REAL, OFRECE_ARMARLA, bloquesDeLaDemo, bloquesDeTiendaReal, RESPUESTA_A_LA_BAJA, bloquesDeRespuesta, esElUltimoBloque, esOfertaDeTienda, esUnNo, loVaAPensar, preguntaElPrecio,
+  SI_ARMALA, TENGO_UNA_DUDA, esBotonDelCierre,
 } from '../captacion/mensajes';
 import { BOTON_NO_PAGAR, BOTON_PAGAR, esBotonDePago } from './alta/pago';
 import { SABE_DE_TURISMO, TURISMO_CON_TIENDA, fechaCorta, otroRubro as textosDeOtroRubro } from './alta/textos';
 import { OTROS_RUBROS, elEquipoDiceTurismo, esMarcaDeTurismo, mencionaTurismo, otroRubroDeMarca, otroRubroMencionado, vendeProductos, type OtroRubro } from './alta/rubros';
-import { DUDA, LIMITE_MS, PEDIDO_A_LA_IA, PIDE_LA_DUDA, SILENCIO_EJEMPLO_MS, SILENCIO_MS, cerroLaCharla, cierreDelEjemplo, esHoraDeRetomar, leerDeLaIa, pendienteDe, textoParaRetomar, tocaRetomar } from './seguimiento';
+import { DUDA, LIMITE_CIERRE_MS, LIMITE_MS, PEDIDO_A_LA_IA, PIDE_LA_DUDA, SILENCIO_EJEMPLO_MS, SILENCIO_MS, cerroLaCharla, cierreDelEjemplo, esHoraDeRetomar, leerDeLaIa, pendienteDe, textoParaRetomar, tocaRetomar } from './seguimiento';
 import {
   NOMBRE_AVISO_TIENDA_POR_WHATSAPP, NOMBRE_PRUEBA_VENCIDA, mensajeAvisoTiendaPorWhatsapp, mensajePruebaVencida, numeroWhatsApp,
   plantillaAvisoTiendaPorWhatsapp, plantillaPruebaVencida,
@@ -270,7 +271,7 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
       const waId = c.customer.whatsappId;
       const suyo = c.messages.find((x) => x.sender === 'CUSTOMER');
       // Con el silencio más corto: el de cada caso lo mira retomar().
-      if (ya.has(c.id) || !waId || !suyo || !tocaRetomar(suyo.createdAt, c.messages[0].createdAt, ahora, SILENCIO_EJEMPLO_MS)) continue;
+      if (ya.has(c.id) || !waId || !suyo || !tocaRetomar(suyo.createdAt, c.messages[0].createdAt, ahora, SILENCIO_EJEMPLO_MS, LIMITE_CIERRE_MS)) continue;
       try {
         const m: MensajeEntrante = { businessId, conversationId: c.id, customerId: c.customerId, messageId: suyo.id, waId, esTexto: true, texto: suyo.text };
         if (await this.retomar(m, cfg, c.messages, ahora)) enviados++;
@@ -299,6 +300,11 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     const vioUnaTienda = !turismo && !aMedias && quedo.estado !== 'sin_empezar' && (pendiente === 'demo' || pendiente === 'real');
     // Solo el cierre de la demo y de la tienda real va a la hora; lo demás espera las 4 h de siempre.
     if (!vioUnaTienda && ahora.getTime() - mensajes[0].createdAt.getTime() < SILENCIO_MS) return false;
+    // Pasadas las 24 h de WhatsApp solo sale el cierre, y con su plantilla aprobada (es paga).
+    const suyo = mensajes.find((x) => x.sender === 'CUSTOMER');
+    const fueraDeLas24 = !suyo || ahora.getTime() - suyo.createdAt.getTime() > LIMITE_MS;
+    const pago = fueraDeLas24 && vioUnaTienda && (pendiente === 'demo' || pendiente === 'real') ? await this.captacion?.plantillaDelCierre(m.businessId, pendiente, m.waId) : null;
+    if (fueraDeLas24 && !pago) return false;
 
     const { count } = await this.prisma.cronRun.createMany({ data: [{ job: JOB_RETOMAR, runKey: m.conversationId, finishedAt: new Date(), ok: true }], skipDuplicates: true });
     if (count === 0) return false;
@@ -314,10 +320,15 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
       await canal.botones(m, textoParaRetomar('empezar', o), [{ id: BOTON_DEL_ALTA.EMPEZAR, titulo: 'Empezar' }, { id: OPCION.PERSONA, titulo: TITULO_OPCION[OPCION.PERSONA] }]);
       return true;
     }
+    if (pago) {
+      const externalId = await this.whatsapp.enviarPlantilla(m.businessId, m.waId, pago.nombre, pago.componentes);
+      await this.prisma.message.create({ data: { conversationId: m.conversationId, sender: 'STORE', text: pago.texto, channel: 'WHATSAPP', externalId, viaOrbi: true, deliveryStatus: 'sent' } });
+      return true;
+    }
     if (vioUnaTienda && (pendiente === 'demo' || pendiente === 'real')) {
       const lead = await this.prisma.marketingLead.findFirst({ where: { waId: { in: variantesWaId(m.waId) }, envioAt: { not: null } }, select: { negocio: true, subrubro: true } });
       const cierre = cierreDelEjemplo(pendiente, { negocio: lead?.negocio ?? null, subrubro: lead?.subrubro ?? null, dias: o.dias });
-      await canal.botones(m, cierre, [{ id: OPCION.EMPEZAR, titulo: 'Sí, armala' }, { id: DUDA, titulo: 'Tengo una duda' }]);
+      await canal.botones(m, cierre, [{ id: OPCION.EMPEZAR, titulo: SI_ARMALA }, { id: DUDA, titulo: TENGO_UNA_DUDA }]);
       return true;
     }
     let texto = textoParaRetomar(pendiente, o);
@@ -884,8 +895,9 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     const menu = turismo.es ? [OPCION.EMPEZAR, OPCION.PERSONA] : alta ? [OPCION.EMPEZAR, ...MENU] : MENU;
     const titulos: Titulos | undefined = alta ? { [OPCION.EMPEZAR]: turismo.es ? 'Crear mi página' : 'Crear mi tienda' } : undefined;
 
-    if (m.opcionId === DUDA) return this.enviarTexto(m, PIDE_LA_DUDA, []);
-    const opcion = opcionDe(m) ?? (await this.aceptoLaDemo(m));
+    // Los botones del cierre: con texto común traen su id; en la plantilla (pasadas las 24 h), solo el título.
+    if (m.opcionId === DUDA || esBotonDelCierre(m.texto, TENGO_UNA_DUDA)) return this.enviarTexto(m, PIDE_LA_DUDA, []);
+    const opcion = (esBotonDelCierre(m.texto, SI_ARMALA) ? OPCION.EMPEZAR : null) ?? opcionDe(m) ?? (await this.aceptoLaDemo(m));
     if (opcion === OPCION.EMPEZAR && alta && canal) return alta.empezar(m, canal, { turismo: turismo.es });
     if (opcion) return this.responderOpcion(m, cfg, opcion, titulos);
     // Fotos, audios y archivos no los lee: los ve el equipo en la app del celular.

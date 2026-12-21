@@ -1690,6 +1690,8 @@ export interface CaptacionEstado {
   mensajes: { id: string; texto: string; estado: string | null }[]
   /** El segundo mensaje, a quien no contestó. Falta mientras la API no se actualizó. */
   segundos?: { id: string; texto: string; estado: string | null }[]
+  /** El cierre después de «Ver demo» o «Ver tienda real», como plantilla (solo pasadas las 24 h). Falta mientras la API no se actualizó. */
+  cierres?: { id: string; texto: string; estado: string | null }[]
   lote?: { enviados: number; de: number }
   porSegunda?: number
   pie: string

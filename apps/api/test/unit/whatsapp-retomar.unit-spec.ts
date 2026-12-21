@@ -71,7 +71,7 @@ describe('retomar la charla: piezas', () => {
 });
 
 type Msj = { sender: 'CUSTOMER' | 'STORE'; text: string; viaOrbi?: boolean; h: number };
-interface Opciones { mensajes: Msj[]; botEstado?: string; cfg?: Record<string, unknown>; ia?: string; baja?: boolean; lead?: { negocio: string; subrubro: string }; alta?: { paso: string; datos?: Record<string, unknown>; estado?: string } | null }
+interface Opciones { cierrePago?: boolean; mensajes: Msj[]; botEstado?: string; cfg?: Record<string, unknown>; ia?: string; baja?: boolean; lead?: { negocio: string; subrubro: string }; alta?: { paso: string; datos?: Record<string, unknown>; estado?: string } | null }
 
 /** El bot con el alta de verdad, una sola charla y la base en memoria. `mensajes`: del más viejo al más nuevo, `h` horas atrás. */
 function armar(o: Opciones) {
@@ -124,6 +124,7 @@ function armar(o: Opciones) {
   const salidos: { texto: string; botones: string[] }[] = [];
   const whatsapp = {
     enviarTexto: jest.fn(async (_b: string, _c: string, _w: string, t: string) => (salidos.push({ texto: t, botones: [] }), 'w')),
+    enviarPlantilla: jest.fn(async (_b: string, _w: string, nombre: string) => (salidos.push({ texto: `plantilla:${nombre}`, botones: [] }), 'w')),
     enviarInteractivo: jest.fn(async (_b: string, _c: string, _w: string, i: { body: { text: string }; action: { buttons?: { reply: { id: string } }[] } }) =>
       (salidos.push({ texto: i.body.text, botones: (i.action.buttons ?? []).map((b) => b.reply.id) }), 'w')),
     mostrarEscribiendo: jest.fn(),
@@ -135,8 +136,9 @@ function armar(o: Opciones) {
     }),
   };
   const altaSvc = new AltaWhatsappService(prisma as never, config as never, suscripciones as never, {} as never, {} as never, llm as never);
-  const svc = new WhatsappVentasService(prisma as never, config as never, whatsapp as never, { registrar: jest.fn() } as never, suscripciones as never, llm as never, undefined, altaSvc);
-  return { svc, salidos, llm, prisma, alta: () => alta };
+  const captacion = { plantillaDelCierre: jest.fn(async (_b: string, p: string) => (o.cierrePago ? { nombre: `orbita_cierre_${p}`, componentes: [], texto: 'cierre' } : null)) };
+  const svc = new WhatsappVentasService(prisma as never, config as never, whatsapp as never, { registrar: jest.fn() } as never, suscripciones as never, llm as never, undefined, altaSvc, 'cierrePago' in o ? (captacion as never) : undefined);
+  return { svc, salidos, llm, prisma, altaSvc, alta: () => alta };
 }
 
 const PREGUNTO: Msj[] = [
@@ -178,6 +180,28 @@ describe('retomar la charla: a quién y qué', () => {
     await t.svc.retomarCharlas(AHORA);
     expect(t.salidos[0].texto).toMatch(/^¿Qué te pareció la tienda\? La de Petty puede quedar igual/);
     expect(t.salidos[0].botones).toEqual([OPCION.EMPEZAR, DUDA]);
+  });
+
+  it('pasadas las 24 h, el cierre sale con su plantilla si Meta la aprobó; si no, nada (y lo demás nunca)', async () => {
+    const conPlantilla = armar({ mensajes: VIO_LA_DEMO(30), cierrePago: true });
+    expect(await conPlantilla.svc.retomarCharlas(AHORA)).toEqual({ enviados: 1 });
+    expect(conPlantilla.salidos).toEqual([{ texto: 'plantilla:orbita_cierre_demo', botones: [] }]);
+
+    for (const c of [{ mensajes: VIO_LA_DEMO(30) }, { mensajes: PREGUNTO.map((x) => ({ ...x, h: 30 })), cierrePago: true }]) {
+      const t = armar(c);
+      expect(await t.svc.retomarCharlas(AHORA)).toEqual({ enviados: 0 });
+      expect(t.salidos).toHaveLength(0);
+    }
+  });
+
+  it('los botones de la plantilla del cierre llegan como texto y hacen lo mismo', async () => {
+    const t = armar({ mensajes: VIO_LA_DEMO(30) });
+    await t.svc.atender([{ businessId: NEGOCIO, conversationId: 'conv-1', customerId: 'cli-1', messageId: 'm9', waId: CLIENTE, esTexto: true, texto: 'Tengo una duda' }]);
+    expect(t.salidos).toEqual([{ texto: PIDE_LA_DUDA, botones: [] }]);
+    const armala = armar({ mensajes: VIO_LA_DEMO(30) });
+    const empieza = jest.spyOn(armala.altaSvc, 'empezar').mockResolvedValue(undefined);
+    await armala.svc.atender([{ businessId: NEGOCIO, conversationId: 'conv-1', customerId: 'cli-1', messageId: 'm9', waId: CLIENTE, esTexto: true, texto: 'Sí, armala' }]);
+    expect(empieza).toHaveBeenCalledTimes(1);
   });
 
   it('«Tengo una duda» le pide que la escriba; lo que escriba después lo contesta Orbi', async () => {

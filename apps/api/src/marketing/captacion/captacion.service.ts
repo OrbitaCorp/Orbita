@@ -10,7 +10,7 @@ import { escaparHtml } from '../../common/utils/html';
 import { diaYHoraArgentina, fechaArgentina, inicioDeDiaArgentina } from '../../common/utils/hora-argentina';
 import { LeadsService } from '../leads/leads.service';
 import {
-  NAVIDAD, NOMBRE_RECORDATORIO, PIE, PLAZO_RESPUESTA_AUTOMATICA_MS, SEGUNDOS, VARIANTES, esTiempoDeNavidad, VARIANTES_ANTERIORES, ejemploDe, elegirVariante, esBaja, esBotonDePlantilla, esRespuestaAutomatica, mensajeDeVariante, plantillaDeVariante, type Variante,
+  CIERRE_DEMO, CIERRE_REAL, CIERRES, NAVIDAD, NOMBRE_RECORDATORIO, laQueMenosSalio, PIE, PLAZO_RESPUESTA_AUTOMATICA_MS, SEGUNDOS, VARIANTES, esTiempoDeNavidad, VARIANTES_ANTERIORES, ejemploDe, elegirVariante, esBaja, esBotonDePlantilla, esRespuestaAutomatica, mensajeDeVariante, plantillaDeVariante, type Variante,
 } from './mensajes';
 import { DIAS_PARA_EL_SEGUNDO, ESPERA_DEL_LOTE_MS, INICIO, INICIO_AT, LOTE, esFechaSinEnvios, presupuestoDe, puntajeDelLead, tipoDeTienda, tocaSegundo } from './algoritmo';
 
@@ -176,6 +176,8 @@ export class CaptacionService {
     if (!cfg.captacionActiva) return { enviados: 0, motivo: 'apagada' };
     const primeros = await this.pedir(businessId, VARIANTES);
     const segundos = await this.pedir(businessId, SEGUNDOS);
+    // Las del cierre de la demo no se mandan desde acá (WhatsappVentasService.retomar): se piden junto con las demás.
+    await this.pedir(businessId, CIERRES);
     const fecha = fechaArgentina(ahora);
     // La de Navidad, hasta Reyes. Mientras Meta la revisa no frena nada: salen las de siempre.
     const navidad = esTiempoDeNavidad(fecha) ? await this.pedir(businessId, [NAVIDAD]) : { aprobadas: [], enRevision: false };
@@ -221,15 +223,9 @@ export class CaptacionService {
 
     // "Buen día" no sale a la tarde.
     const deEstaHora = (v: Variante) => tanda.manana || !v.soloManana;
-    // Las variantes se turnan, cada grupo con su cuenta: si fuera la del lote, al intercalar saldría siempre la misma.
-    // La de Navidad va en uno de cada 3 primeros mensajes; los otros dos se turnan como siempre (pedido de Mateo, 21/12:
-    // las de siempre también traen consultas).
-    const conNavidad = navidad.aprobadas.length > 0;
-    const turno = lote.primeros;
-    const primero =
-      (conNavidad && turno % 3 === 2 ? navidad.aprobadas[0] : undefined) ??
-      elegirVariante(primeros.aprobadas.filter(deEstaHora), conNavidad ? turno - Math.floor(turno / 3) : turno) ??
-      navidad.aprobadas[0];
+    // El primer mensaje sale parejo entre todas, la de Navidad incluida mientras dure: la que menos salió desde el
+    // arranque (pedido de Mateo, 21/12/2026: uno y uno). El segundo se turna aparte.
+    const primero = laQueMenosSalio(paraElPrimero.filter(deEstaHora), await this.salidasDesdeElInicio(businessId, paraElPrimero));
     const segundo = elegirVariante(segundos.aprobadas.filter(deEstaHora), lote.segundos);
     const pendiente = segundo ? (await this.paraElSegundo(businessId, cfg, ahora))[0] : undefined;
     if (segundo && pendiente && tocaSegundo(lote)) return this.enviarSegundo(businessId, cfg, pendiente, segundo, ahora);
@@ -252,6 +248,30 @@ export class CaptacionService {
       else if (estado && EN_REVISION.includes(estado)) enRevision = true;
     }
     return { aprobadas, enRevision };
+  }
+
+  /** Cuántas veces salió cada una de estas plantillas desde el arranque. */
+  private async salidasDesdeElInicio(businessId: string, variantes: Variante[]): Promise<Record<string, number>> {
+    const enviadas = await this.prisma.whatsappPlantillaEnviada.findMany({
+      where: { businessId, plantilla: { in: variantes.map((v) => v.nombre) }, createdAt: { gte: INICIO_AT } },
+      select: { plantilla: true },
+    });
+    const salidas: Record<string, number> = {};
+    for (const e of enviadas) salidas[e.plantilla] = (salidas[e.plantilla] ?? 0) + 1;
+    return salidas;
+  }
+
+  /**
+   * El cierre de «Ver demo» o «Ver tienda real» como plantilla, para cuando ya pasaron las 24 h de WhatsApp
+   * (WhatsappVentasService.retomar). null si Meta todavía no la aprobó.
+   */
+  async plantillaDelCierre(businessId: string, p: 'demo' | 'real', waId: string): Promise<{ nombre: string; componentes: unknown[]; texto: string } | null> {
+    const v = p === 'demo' ? CIERRE_DEMO : CIERRE_REAL;
+    const estado = await this.whatsapp.estadoPlantilla(businessId, v.nombre).catch(() => null);
+    if (estado?.estado !== 'APPROVED') return null;
+    const lead = await this.prisma.marketingLead.findFirst({ where: { waId: { in: variantesWaId(waId) }, envioAt: { not: null } }, select: { negocio: true, localidad: true, subrubro: true } });
+    const { componentes, texto } = mensajeDeVariante(v, { negocio: lead?.negocio ?? '', localidad: lead?.localidad ?? '', subrubro: lead?.subrubro ?? null });
+    return { nombre: v.nombre, componentes, texto };
   }
 
   /** Primeros y segundos mensajes que salieron dentro del período. */
@@ -530,11 +550,12 @@ export class CaptacionService {
     await this.leads?.asegurarSemilla();
     const estadoDe = async (nombre: string) => (await this.whatsapp.estadoPlantilla(e.businessId, nombre).catch(() => null))?.estado ?? null;
     const mostrar = (variantes: Variante[]) => Promise.all(variantes.map(async (v) => ({ id: v.id, texto: ejemploDe(v), estado: await estadoDe(v.nombre) })));
-    const [candidatos, totales, mensajes, segundos, lote, porSegunda] = await Promise.all([
+    const [candidatos, totales, mensajes, segundos, cierres, lote, porSegunda] = await Promise.all([
       this.candidatos(e.businessId, e.cfg),
       this.numeros(e.businessId, null),
       mostrar(esTiempoDeNavidad(fechaArgentina(new Date())) ? [NAVIDAD, ...VARIANTES] : VARIANTES),
       mostrar(SEGUNDOS),
+      mostrar(CIERRES),
       e.cfg ? this.lote(e.cfg) : null,
       e.cfg ? this.paraElSegundo(e.businessId, e.cfg, new Date()) : [],
     ]);
@@ -547,6 +568,7 @@ export class CaptacionService {
       pausa: e.cfg?.captacionPausa ?? null,
       mensajes,
       segundos,
+      cierres,
       // Qué va del lote y cuántas ya pueden recibir el segundo mensaje.
       lote: { enviados: lote?.enviados ?? 0, de: LOTE },
       porSegunda: porSegunda.length,

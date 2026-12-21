@@ -15,7 +15,7 @@ type Datos = { negocio: string; localidad: string; subrubro?: string | null };
 type Dato = 'negocio' | 'localidad' | 'preguntan' | 've';
 
 export interface Variante {
-  id: 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H' | 'I' | 'J' | 'K' | 'L' | 'M' | 'N' | 'P' | 'S' | 'V';
+  id: 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H' | 'I' | 'J' | 'K' | 'L' | 'M' | 'N' | 'P' | 'S' | 'V' | 'X' | 'Y';
   nombre: string;
   /** El cuerpo con {{1}}, {{2}}… como se le manda a Meta. */
   cuerpo: string;
@@ -168,7 +168,15 @@ export const seAdapta = (v: Variante) => v.variables.includes('preguntan');
 /** Las del primer mensaje que se mandan hoy. */
 export const VARIANTES: Variante[] = [...DE_MISIONES, ADAPTABLE];
 
-/** Una vez la que se adapta y otra vez una general, para comparar cuántas contestan a cada una. */
+/**
+ * El primer mensaje, parejo entre todas (pedido de Mateo, 21/12/2026: uno y uno): la que menos salió. `salidas`: cuántas
+ * veces salió cada una (por nombre). Empatadas, la primera de la lista.
+ */
+export function laQueMenosSalio(aprobadas: Variante[], salidas: Record<string, number>): Variante | undefined {
+  return aprobadas.reduce<Variante | undefined>((menos, v) => (!menos || (salidas[v.nombre] ?? 0) < (salidas[menos.nombre] ?? 0) ? v : menos), undefined);
+}
+
+/** Una vez la que se adapta y otra vez una general, para comparar cuántas contestan a cada una (hoy, solo los segundos). */
 export function elegirVariante(aprobadas: Variante[], turno: number): Variante | undefined {
   const adaptables = aprobadas.filter(seAdapta);
   const generales = aprobadas.filter((v) => !seAdapta(v));
@@ -193,6 +201,26 @@ export const NAVIDAD: Variante = {
 };
 /** Último día en que sale la de Navidad (Reyes). */
 export const NAVIDAD_HASTA = '2027-01-06';
+
+/** Los botones del cierre (seguimiento.ts): «Sí, armala» arranca el alta y «Tengo una duda» le pide que la escriba. */
+export const SI_ARMALA = 'Sí, armala';
+export const TENGO_UNA_DUDA = 'Tengo una duda';
+export const BOTONES_CIERRE = [SI_ARMALA, TENGO_UNA_DUDA] as const;
+export const esBotonDelCierre = (texto: string | null | undefined, boton: (typeof BOTONES_CIERRE)[number]) => !!texto && normalizar(texto) === normalizar(boton);
+
+const cuerpoDelCierre = (que: string) =>
+  `${que} La de {{1}} puede quedar igual, mostrando {{2}}.\n\n` +
+  'Con Órbita cargás los productos desde el panel o mandándonos fotos por acá, creás cupones y descuentos, cobrás con Mercado Pago, ' +
+  'recibís un reporte de ventas cada semana y tenés tu catálogo online con link propio. Y cualquier duda te la contestamos por este mismo chat.\n\n' +
+  'Son 25 días gratis, sin tarjeta y sin compromiso. ¿Te la armamos ahora?';
+
+/**
+ * El cierre después de «Ver demo» y de «Ver tienda real» (pedido de Mateo, 21/12/2026). Dentro de las 24 h sale como texto
+ * común, sin costo (seguimiento.ts); estas plantillas son para cuando ya pasaron. No cuentan para el lote ni para el tope.
+ */
+export const CIERRE_DEMO: Variante = { id: 'X', nombre: 'orbita_cierre_demo', cuerpo: cuerpoDelCierre('¿Qué te pareció la tienda de ejemplo?'), variables: ['negocio', 've'], botones: BOTONES_CIERRE };
+export const CIERRE_REAL: Variante = { id: 'Y', nombre: 'orbita_cierre_tienda_real', cuerpo: cuerpoDelCierre('¿Qué te pareció la tienda?'), variables: ['negocio', 've'], botones: BOTONES_CIERRE };
+export const CIERRES = [CIERRE_DEMO, CIERRE_REAL];
 /** ¿Toca la de Navidad ese día? `fecha`: AAAA-MM-DD de Argentina. */
 export const esTiempoDeNavidad = (fecha: string) => fecha <= NAVIDAD_HASTA;
 
