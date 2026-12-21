@@ -179,7 +179,7 @@ export class CaptacionService {
     const fecha = fechaArgentina(ahora);
     // La de Navidad, hasta Reyes. Mientras Meta la revisa no frena nada: salen las de siempre.
     const navidad = esTiempoDeNavidad(fecha) ? await this.pedir(businessId, [NAVIDAD]) : { aprobadas: [], enRevision: false };
-    const paraElPrimero = navidad.aprobadas.length ? navidad.aprobadas : primeros.aprobadas;
+    const paraElPrimero = [...primeros.aprobadas, ...navidad.aprobadas];
     if (cfg.captacionPausa) return { enviados: 0, motivo: 'pausada' };
     if (fecha < INICIO || esFechaSinEnvios(fecha)) return { enviados: 0, motivo: 'fuera-de-fecha' };
     const { dia, hhmm } = diaYHoraArgentina(ahora);
@@ -222,7 +222,14 @@ export class CaptacionService {
     // "Buen día" no sale a la tarde.
     const deEstaHora = (v: Variante) => tanda.manana || !v.soloManana;
     // Las variantes se turnan, cada grupo con su cuenta: si fuera la del lote, al intercalar saldría siempre la misma.
-    const primero = elegirVariante(paraElPrimero.filter(deEstaHora), lote.primeros);
+    // La de Navidad va en uno de cada 3 primeros mensajes; los otros dos se turnan como siempre (pedido de Mateo, 21/12:
+    // las de siempre también traen consultas).
+    const conNavidad = navidad.aprobadas.length > 0;
+    const turno = lote.primeros;
+    const primero =
+      (conNavidad && turno % 3 === 2 ? navidad.aprobadas[0] : undefined) ??
+      elegirVariante(primeros.aprobadas.filter(deEstaHora), conNavidad ? turno - Math.floor(turno / 3) : turno) ??
+      navidad.aprobadas[0];
     const segundo = elegirVariante(segundos.aprobadas.filter(deEstaHora), lote.segundos);
     const pendiente = segundo ? (await this.paraElSegundo(businessId, cfg, ahora))[0] : undefined;
     if (segundo && pendiente && tocaSegundo(lote)) return this.enviarSegundo(businessId, cfg, pendiente, segundo, ahora);

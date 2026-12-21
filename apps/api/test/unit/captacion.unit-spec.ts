@@ -295,19 +295,30 @@ describe('Captación: la tanda', () => {
     expect(await armar().svc.enviarTanda(new Date('2026-12-21T21:00:00.000Z'))).toEqual({ enviados: 1 }); // lunes 18:00
   });
 
-  it('Navidad: en revisión no frena nada; aprobada es el único primer mensaje hasta Reyes', async () => {
+  it('Navidad: en revisión no frena nada; aprobada va en uno de cada 3 primeros mensajes hasta Reyes', async () => {
     const lunes = new Date('2026-12-21T21:00:00.000Z');
     const enRevision = armar();
     enRevision.whatsapp.estadoPlantilla.mockImplementation(async (_b: string, n: string) => ({ estado: n === NAVIDAD.nombre ? 'PENDING' : 'APPROVED' }));
     expect(await enRevision.svc.enviarTanda(lunes)).toEqual({ enviados: 1 });
     expect(enRevision.whatsapp.enviarPlantilla.mock.calls[0][2]).toMatch(/_[k-p]$/);
 
-    for (const turno of [[], [lunes], [lunes, lunes]]) {
-      const t = armar({ lote: turno });
+    const usadas: string[] = [];
+    for (let n = 0; n < 9; n++) {
+      const t = armar({ lote: Array.from({ length: n }, () => lunes) });
       await t.svc.enviarTanda(new Date('2026-12-22T12:30:00.000Z'));
-      expect(t.whatsapp.enviarPlantilla.mock.calls[0][2]).toBe(NAVIDAD.nombre);
+      usadas.push(t.whatsapp.enviarPlantilla.mock.calls[0][2].replace('orbita_captacion_', ''));
     }
-    const reyes = armar();
+    // Uno de cada 3 es la de Navidad; los otros siguen turnando la que se adapta (P) con las generales (K a N).
+    expect(usadas.map((u, i) => (i % 3 === 2 ? u === 'navidad' : u !== 'navidad'))).toEqual(Array(9).fill(true));
+    expect(usadas.filter((u) => u === 'p').length).toBe(3);
+    expect(usadas.filter((u) => /^[k-n]$/.test(u)).length).toBe(3);
+
+    const soloNavidad = armar();
+    soloNavidad.whatsapp.estadoPlantilla.mockImplementation(async (_b: string, n: string) => ({ estado: n === NAVIDAD.nombre ? 'APPROVED' : 'REJECTED' }));
+    await soloNavidad.svc.enviarTanda(new Date('2026-12-22T12:30:00.000Z'));
+    expect(soloNavidad.whatsapp.enviarPlantilla.mock.calls[0][2]).toBe(NAVIDAD.nombre);
+
+    const reyes = armar({ lote: [lunes, lunes] });
     await reyes.svc.enviarTanda(new Date('2027-01-06T12:30:00.000Z'));
     expect(reyes.whatsapp.enviarPlantilla.mock.calls[0][2]).toBe(NAVIDAD.nombre);
     const despues = armar();

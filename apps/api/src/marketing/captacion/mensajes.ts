@@ -178,7 +178,7 @@ export function elegirVariante(aprobadas: Variante[], turno: number): Variante |
 
 /**
  * La de las fiestas (pedido de Mateo, 21/12): el precio de la campaña «Primeros 30 comercios» presentado como el descuento de
- * Navidad. Mientras Meta la revisa salen las de siempre; aprobada, es el único primer mensaje hasta Reyes (NAVIDAD_HASTA).
+ * Navidad. Mientras Meta la revisa salen las de siempre; aprobada, va en uno de cada 3 primeros mensajes hasta Reyes (NAVIDAD_HASTA).
  */
 export const NAVIDAD: Variante = {
   id: 'V',
