@@ -10,7 +10,7 @@ import { escaparHtml } from '../../common/utils/html';
 import { diaYHoraArgentina, fechaArgentina, inicioDeDiaArgentina } from '../../common/utils/hora-argentina';
 import { LeadsService } from '../leads/leads.service';
 import {
-  NOMBRE_RECORDATORIO, PIE, SEGUNDOS, VARIANTES, VARIANTES_ANTERIORES, ejemploDe, elegirVariante, esBaja, esRespuestaAutomatica, mensajeDeVariante, plantillaDeVariante, type Variante,
+  NAVIDAD, NOMBRE_RECORDATORIO, PIE, SEGUNDOS, VARIANTES, esTiempoDeNavidad, VARIANTES_ANTERIORES, ejemploDe, elegirVariante, esBaja, esRespuestaAutomatica, mensajeDeVariante, plantillaDeVariante, type Variante,
 } from './mensajes';
 import { DIAS_PARA_EL_SEGUNDO, ESPERA_DEL_LOTE_MS, INICIO, INICIO_AT, LOTE, esFechaSinEnvios, puntajeDelLead, tipoDeTienda, tocaSegundo } from './algoritmo';
 
@@ -49,7 +49,7 @@ export function numeroDelLead(l: { telefono: string | null; whatsappUrl: string 
 }
 
 // También las de antes: un envío de esas que falla se sigue anotando en su lead.
-const NOMBRES = [...[...VARIANTES, ...SEGUNDOS, ...VARIANTES_ANTERIORES].map((v) => v.nombre), NOMBRE_RECORDATORIO];
+const NOMBRES = [...[NAVIDAD, ...VARIANTES, ...SEGUNDOS, ...VARIANTES_ANTERIORES].map((v) => v.nombre), NOMBRE_RECORDATORIO];
 
 const ultimos10 = (s: string | null | undefined) => (s ?? '').replace(/\D/g, '').slice(-10);
 
@@ -176,15 +176,18 @@ export class CaptacionService {
     if (!cfg.captacionActiva) return { enviados: 0, motivo: 'apagada' };
     const primeros = await this.pedir(businessId, VARIANTES);
     const segundos = await this.pedir(businessId, SEGUNDOS);
-    if (cfg.captacionPausa) return { enviados: 0, motivo: 'pausada' };
     const fecha = fechaArgentina(ahora);
+    // La de Navidad, hasta Reyes. Mientras Meta la revisa no frena nada: salen las de siempre.
+    const navidad = esTiempoDeNavidad(fecha) ? await this.pedir(businessId, [NAVIDAD]) : { aprobadas: [], enRevision: false };
+    const paraElPrimero = navidad.aprobadas.length ? navidad.aprobadas : primeros.aprobadas;
+    if (cfg.captacionPausa) return { enviados: 0, motivo: 'pausada' };
     if (fecha < INICIO || esFechaSinEnvios(fecha)) return { enviados: 0, motivo: 'fuera-de-fecha' };
     const { dia, hhmm } = diaYHoraArgentina(ahora);
     const tanda = TANDAS.find((t) => hhmm >= t.desde && hhmm < t.hasta);
     if (dia === 0 || !tanda) return { enviados: 0, motivo: 'fuera-de-horario' };
     // Las de antes no se mandan más: se espera a que Meta termine de revisar las nuevas (pedido de Mateo, 19/12).
-    if (primeros.enRevision) return { enviados: 0, motivo: 'plantilla-en-revision' };
-    if (primeros.aprobadas.length === 0) return { enviados: 0, motivo: 'plantilla-sin-aprobar' };
+    if (primeros.enRevision && !navidad.aprobadas.length) return { enviados: 0, motivo: 'plantilla-en-revision' };
+    if (paraElPrimero.length === 0) return { enviados: 0, motivo: 'plantilla-sin-aprobar' };
 
     await this.anotarLosQueNoLlegaron(businessId);
     const freno = await this.motivoParaFrenar(businessId, cfg);
@@ -207,7 +210,7 @@ export class CaptacionService {
     // "Buen día" no sale a la tarde.
     const deEstaHora = (v: Variante) => tanda.manana || !v.soloManana;
     // Las variantes se turnan, cada grupo con su cuenta: si fuera la del lote, al intercalar saldría siempre la misma.
-    const primero = elegirVariante(primeros.aprobadas.filter(deEstaHora), lote.primeros);
+    const primero = elegirVariante(paraElPrimero.filter(deEstaHora), lote.primeros);
     const segundo = elegirVariante(segundos.aprobadas.filter(deEstaHora), lote.segundos);
     const pendiente = segundo ? (await this.paraElSegundo(businessId, cfg, ahora))[0] : undefined;
     if (segundo && pendiente && tocaSegundo(lote)) return this.enviarSegundo(businessId, cfg, pendiente, segundo, ahora);
@@ -482,7 +485,7 @@ export class CaptacionService {
     const [candidatos, totales, mensajes, segundos, lote, porSegunda] = await Promise.all([
       this.candidatos(e.businessId, e.cfg),
       this.numeros(e.businessId, null),
-      mostrar(VARIANTES),
+      mostrar(esTiempoDeNavidad(fechaArgentina(new Date())) ? [NAVIDAD, ...VARIANTES] : VARIANTES),
       mostrar(SEGUNDOS),
       e.cfg ? this.lote(e.cfg) : null,
       e.cfg ? this.paraElSegundo(e.businessId, e.cfg, new Date()) : [],

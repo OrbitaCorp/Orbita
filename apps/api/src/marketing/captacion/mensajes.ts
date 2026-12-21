@@ -15,7 +15,7 @@ type Datos = { negocio: string; localidad: string; subrubro?: string | null };
 type Dato = 'negocio' | 'localidad' | 'preguntan' | 've';
 
 export interface Variante {
-  id: 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H' | 'I' | 'J' | 'K' | 'L' | 'M' | 'N' | 'P' | 'S';
+  id: 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H' | 'I' | 'J' | 'K' | 'L' | 'M' | 'N' | 'P' | 'S' | 'V';
   nombre: string;
   /** El cuerpo con {{1}}, {{2}}… como se le manda a Meta. */
   cuerpo: string;
@@ -175,6 +175,26 @@ export function elegirVariante(aprobadas: Variante[], turno: number): Variante |
   const grupo = generales.length === 0 || (turno % 2 === 0 && adaptables.length) ? adaptables : generales;
   return grupo[Math.floor(turno / 2) % grupo.length];
 }
+
+/**
+ * La de las fiestas (pedido de Mateo, 21/12): el precio de la campaña «Primeros 30 comercios» presentado como el descuento de
+ * Navidad. Mientras Meta la revisa salen las de siempre; aprobada, es el único primer mensaje hasta Reyes (NAVIDAD_HASTA).
+ */
+export const NAVIDAD: Variante = {
+  id: 'V',
+  nombre: 'orbita_captacion_navidad',
+  cuerpo:
+    'Hola! Somos de Órbita, de Misiones. Se vienen las fiestas y queremos que {{1}} arranque el año vendiendo online.\n\n' +
+    'Por Navidad tenemos un descuento para los primeros 30 comercios: su tienda online con 25 días gratis y después $10.000 por mes los primeros 3 meses.\n\n' +
+    'La arman ustedes mismos por acá, con 5 fotos, y la manejan desde su panel con cupones, descuentos y juegos para sus clientes.\n\n' +
+    `Toquen ${CIERRE_CORTO}`,
+  variables: ['negocio'],
+  botones: BOTONES_MISIONES,
+};
+/** Último día en que sale la de Navidad (Reyes). */
+export const NAVIDAD_HASTA = '2027-01-06';
+/** ¿Toca la de Navidad ese día? `fecha`: AAAA-MM-DD de Argentina. */
+export const esTiempoDeNavidad = (fecha: string) => fecha <= NAVIDAD_HASTA;
 
 /**
  * El segundo y último mensaje, a quien no contestó (reemplaza al recordatorio «capaz se perdió el mensaje», que no traía

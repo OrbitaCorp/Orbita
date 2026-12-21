@@ -2,8 +2,8 @@
 // salen de Prospex (github.com/asiifdev/business-leads-ai-automation): puntaje con los datos de Google Maps, un mensaje según
 // el negocio, un segundo mensaje que traiga algo nuevo y lotes chicos. Son solo las ideas: no hay código de ahí (es AGPL).
 
-/** Desde cuándo sale: el jueves 7/1, pasados las fiestas y Reyes (pedido de Mateo, 20/12). Lo enviado antes no cuenta para el primer lote. */
-export const INICIO = '2027-01-07';
+/** Desde cuándo sale: el lunes 21/12 (pedido de Mateo, 21/12; el 20/12 se había pasado al 7/1). Lo enviado antes no cuenta para el primer lote. */
+export const INICIO = '2026-12-21';
 export const INICIO_AT = new Date(`${INICIO}T00:00:00.000-03:00`);
 
 /** Cuántos mensajes salen (primeros y segundos) antes de frenar para ver qué pasó. */
