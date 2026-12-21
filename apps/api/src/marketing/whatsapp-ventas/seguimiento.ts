@@ -1,5 +1,6 @@
 import { diaYHoraArgentina } from '../../common/utils/hora-argentina';
 import { ES_TIENDA_DE_EJEMPLO, ES_TIENDA_REAL, loVaAPensar, esBaja, esUnNo } from '../captacion/mensajes';
+import { tipoDeTienda } from '../captacion/algoritmo';
 import { OFRECE_DEMO, derivacionDe } from '../instagram-ventas/contenido';
 import { normalizar, otroRubroDeMarca } from './alta/rubros';
 
@@ -10,6 +11,11 @@ import { normalizar, otroRubroDeMarca } from './alta/rubros';
 const HORA_MS = 3_600_000;
 /** Cuánto silencio hace falta, contado desde el último mensaje de cualquiera de los dos. */
 export const SILENCIO_MS = 4 * HORA_MS;
+/**
+ * Tocó «Ver demo» o «Ver tienda real» y no escribió más: el cierre va antes, mientras todavía está mirando (pedido de
+ * Mateo, 21/12/2026: ya consultan la demo y faltaba quien cierre la venta).
+ */
+export const SILENCIO_EJEMPLO_MS = HORA_MS;
 /** Desde el último mensaje de la persona: WhatsApp deja escribir sin plantilla (y sin costo) hasta las 24 h. */
 export const LIMITE_MS = 23 * HORA_MS;
 const DESDE = '09:00';
@@ -22,8 +28,8 @@ export function esHoraDeRetomar(ahora: Date): boolean {
 }
 
 /** ¿Pasó el silencio y todavía se puede escribir? `ultimo`: el último mensaje de la charla, de quien sea. */
-export function tocaRetomar(ultimoDeLaPersona: Date, ultimo: Date, ahora: Date): boolean {
-  return ahora.getTime() - ultimo.getTime() >= SILENCIO_MS && ahora.getTime() - ultimoDeLaPersona.getTime() <= LIMITE_MS;
+export function tocaRetomar(ultimoDeLaPersona: Date, ultimo: Date, ahora: Date, silencio = SILENCIO_MS): boolean {
+  return ahora.getTime() - ultimo.getTime() >= silencio && ahora.getTime() - ultimoDeLaPersona.getTime() <= LIMITE_MS;
 }
 
 /** ¿Lo último que dijo cierra la charla (gracias, no, chau, lo voy a pensar)? A esa persona no se le insiste. */
@@ -36,11 +42,12 @@ export function cerroLaCharla(texto: string): boolean {
   return /(^| )gracias( |$)/.test(t) && t.split(' ').length <= 6;
 }
 
-export type Pendiente = 'empezar' | 'demo' | 'precios' | 'ejemplo' | 'consulta';
+export type Pendiente = 'empezar' | 'demo' | 'real' | 'precios' | 'ejemplo' | 'consulta';
 
 /** Qué quedó pendiente, por lo que Orbi contestó a su último mensaje. */
 export function pendienteDe(respuestas: string[], demoTienda: string): Pendiente {
   const todo = respuestas.join('\n');
+  if (todo.includes(ES_TIENDA_REAL) || todo.includes('tiendas reales hechas con Órbita')) return 'real';
   if (todo.includes(demoTienda) || todo.includes(ES_TIENDA_DE_EJEMPLO) || todo.includes(ES_TIENDA_REAL)) return 'demo';
   if (/\$\s?\d/.test(todo)) return 'precios';
   // Pidió información y quedó sin contestar si quería ver la tienda de ejemplo.
@@ -54,6 +61,7 @@ export function textoParaRetomar(p: Pendiente, o: { turismo: boolean; dias: numb
   switch (p) {
     case 'empezar':
       return `Hola, quedó pendiente crear ${tuya}. Son unas preguntas por acá y tenés ${o.dias} días gratis, sin tarjeta. ¿La armamos?`;
+    case 'real':
     case 'demo':
       return o.turismo
         ? textoParaRetomar('consulta', o)
@@ -66,6 +74,26 @@ export function textoParaRetomar(p: Pendiente, o: { turismo: boolean; dias: numb
     case 'consulta':
       return `Hola, ¿te quedó alguna duda? Si querés, seguimos por acá y armamos ${tuya}.`;
   }
+}
+
+/** El botón «Tengo una duda» del cierre: no es una opción del menú, se contesta aparte (WhatsappVentasService.atender). */
+export const DUDA = 'ORB_DUDA';
+export const PIDE_LA_DUDA = 'Dale, escribí tu duda por acá y te la contestamos.';
+
+/**
+ * El cierre después de «Ver demo» o «Ver tienda real» (pedido de Mateo, 21/12/2026): qué le pareció, cómo quedaría la suya
+ * y lo que trae Órbita, con «Sí, armala» y «Tengo una duda». Todo lo que nombra lo tiene la prueba gratis (la carga por
+ * fotos por WhatsApp, después, es del Avanzado). `negocio` y `subrubro`: los de la captación, si los hay.
+ */
+export function cierreDelEjemplo(p: 'demo' | 'real', o: { negocio: string | null; subrubro: string | null; dias: number }): string {
+  const la = o.negocio ? `La de ${o.negocio}` : 'La tuya';
+  const que = p === 'demo' ? '¿Qué te pareció la tienda de ejemplo?' : '¿Qué te pareció la tienda?';
+  return (
+    `${que} ${la} puede quedar igual, mostrando ${tipoDeTienda(o.subrubro).ve}.\n\n` +
+    'Con Órbita cargás los productos desde el panel o mandándonos fotos por acá, creás cupones y descuentos, cobrás con Mercado Pago, ' +
+    'recibís un reporte de ventas cada semana y tenés tu catálogo online con link propio. Y cualquier duda te la contestamos por este mismo chat.\n\n' +
+    `Son ${o.dias} días gratis, sin tarjeta y sin compromiso. ¿Te la armamos ahora?`
+  );
 }
 
 /** Con qué contesta la IA cuando no hay nada para retomar. */

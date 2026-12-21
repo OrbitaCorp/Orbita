@@ -148,6 +148,8 @@ no se le vuelve a escribir a nadie.
 
 **Navidad (21/12/2026 al 6/1/2027).** `orbita_captacion_navidad` (`NAVIDAD` en `mensajes.ts`) presenta el precio de la campaña «Primeros 30 comercios» ($10.000 por mes los primeros 3 meses, después de los 25 días gratis) como el descuento de Navidad, con los botones de K a P. Mientras Meta la revisa salen las de siempre; aprobada, va en uno de cada 3 primeros mensajes hasta Reyes (`NAVIDAD_HASTA`), y los otros dos se turnan como siempre (Mateo, 21/12: las de siempre también traían consultas). Después no se vuelve a pedir.
 
+**Cierre después de «Ver demo» o «Ver tienda real» (21/12/2026).** Si tocó uno de esos botones y no escribe más, a la hora (no a las 4 h del seguimiento común) Orbi le manda un solo mensaje: qué le pareció, cómo quedaría la suya (con el nombre del comercio de la captación), lo que trae Órbita y los 25 días gratis, con «Sí, armala» (arranca el alta) y «Tengo una duda» (le pide que la escriba y la contesta Orbi). Va dentro de las 24 h desde que escribió: texto común, sin plantilla ni costo. Texto en `cierreDelEjemplo` (`whatsapp-ventas/seguimiento.ts`).
+
 ## Frenos
 
 El número es el mismo que atiende el alta, a los dueños de tiendas y los reportes semanales. Si

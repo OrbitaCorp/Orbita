@@ -1,7 +1,7 @@
 import { JOB_RETOMAR, WhatsappVentasService } from '../../src/marketing/whatsapp-ventas/whatsapp-ventas.service';
 import { AltaWhatsappService, BOTON } from '../../src/marketing/whatsapp-ventas/alta/alta-whatsapp.service';
 import { elEquipoDiceTurismo, mencionaTurismo } from '../../src/marketing/whatsapp-ventas/alta/rubros';
-import { cerroLaCharla, esHoraDeRetomar, leerDeLaIa, pendienteDe, tocaRetomar } from '../../src/marketing/whatsapp-ventas/seguimiento';
+import { DUDA, PIDE_LA_DUDA, cerroLaCharla, esHoraDeRetomar, leerDeLaIa, pendienteDe, tocaRetomar } from '../../src/marketing/whatsapp-ventas/seguimiento';
 import { OPCION, enlacesDe, respuestaDe } from '../../src/marketing/instagram-ventas/contenido';
 
 // Orbi retoma UNA vez la charla con quien dejó de contestar (pedido de Mateo, 19/12/2026).
@@ -46,7 +46,8 @@ describe('retomar la charla: piezas', () => {
     const textos = (o: 'ORB_DEMO' | 'ORB_PRECIOS' | 'ORB_COMO') =>
       respuestaDe(o, ENLACES, { base: 16500, avanzado: 21700, campania: null }).piezas.flatMap((p) => ('texto' in p ? [p.texto] : []));
     expect(pendienteDe(textos(OPCION.DEMO), ENLACES.demoTienda)).toBe('demo');
-    expect(pendienteDe(['Esta es una tienda real hecha con Órbita, Uno: https://uno.test/', '¿Les armo la de ustedes?'], ENLACES.demoTienda)).toBe('demo');
+    expect(pendienteDe(['Esta es una tienda real hecha con Órbita, Uno: https://uno.test/', '¿Les armo la de ustedes?'], ENLACES.demoTienda)).toBe('real');
+    expect(pendienteDe(['Estas son tiendas reales hechas con Órbita: https://orbita.site/tiendas'], ENLACES.demoTienda)).toBe('real');
     expect(pendienteDe(['Esta es una tienda de ejemplo, la pueden recorrer: https://demo-regalos.orbita.site/'], ENLACES.demoTienda)).toBe('demo');
     expect(pendienteDe(textos(OPCION.PRECIOS), ENLACES.demoTienda)).toBe('precios');
     expect(pendienteDe(textos(OPCION.COMO), ENLACES.demoTienda)).toBe('ejemplo');
@@ -70,7 +71,7 @@ describe('retomar la charla: piezas', () => {
 });
 
 type Msj = { sender: 'CUSTOMER' | 'STORE'; text: string; viaOrbi?: boolean; h: number };
-interface Opciones { mensajes: Msj[]; botEstado?: string; cfg?: Record<string, unknown>; ia?: string; baja?: boolean; alta?: { paso: string; datos?: Record<string, unknown>; estado?: string } | null }
+interface Opciones { mensajes: Msj[]; botEstado?: string; cfg?: Record<string, unknown>; ia?: string; baja?: boolean; lead?: { negocio: string; subrubro: string }; alta?: { paso: string; datos?: Record<string, unknown>; estado?: string } | null }
 
 /** El bot con el alta de verdad, una sola charla y la base en memoria. `mensajes`: del más viejo al más nuevo, `h` horas atrás. */
 function armar(o: Opciones) {
@@ -83,7 +84,7 @@ function armar(o: Opciones) {
       findUnique: jest.fn().mockResolvedValue({ businessId: NEGOCIO, activo: true, usarIa: true, altaActiva: true, correosAviso: [], sociosActivo: true, socios: [], numero: NUMERO, ...o.cfg }),
     },
     whatsappConnection: { findUnique: jest.fn().mockResolvedValue({ status: 'ACTIVE', phoneNumberId: NUMERO }) },
-    marketingLead: { findFirst: jest.fn().mockResolvedValue(o.baja ? { id: 'lead-1' } : null) },
+    marketingLead: { findFirst: jest.fn(async ({ where }: { where: { bajaAt?: unknown } }) => (where.bajaAt ? (o.baja ? { id: 'lead-1' } : null) : (o.lead ?? null))) },
     cronRun: {
       findMany: jest.fn(async () => [...corridas].map((runKey) => ({ runKey }))),
       createMany: jest.fn(async ({ data }: { data: { job: string; runKey: string }[] }) => {
@@ -144,16 +145,45 @@ const PREGUNTO: Msj[] = [
 ];
 
 describe('retomar la charla: a quién y qué', () => {
-  it('vio la tienda de ejemplo y no escribió más: le pregunta por eso, una sola vez', async () => {
-    const t = armar({ mensajes: [{ sender: 'CUSTOMER', text: 'Ver la demo', h: 5 }, { sender: 'STORE', text: DEMO, viaOrbi: true, h: 5 }, { sender: 'STORE', text: 'Cuando la recorras, contame qué te pareció.', viaOrbi: true, h: 5 }] });
+  const VIO_LA_DEMO = (h: number): Msj[] => [{ sender: 'CUSTOMER', text: 'Ver demo', h }, { sender: 'STORE', text: DEMO, viaOrbi: true, h }, { sender: 'STORE', text: '¿Les armo la de ustedes?', viaOrbi: true, h }];
+
+  it('vio la tienda de ejemplo y no escribió más: a la hora, el cierre con todo lo que trae Órbita, una sola vez', async () => {
+    const t = armar({ mensajes: VIO_LA_DEMO(1.2), lead: { negocio: 'Mia Mia Boutique', subrubro: 'Boutique' } });
     expect(await t.svc.retomarCharlas(AHORA)).toEqual({ enviados: 1 });
     expect(t.salidos).toHaveLength(1);
-    expect(t.salidos[0].texto).toContain('¿pudiste ver la tienda de ejemplo?');
-    expect(t.salidos[0].botones).toEqual([OPCION.EMPEZAR, OPCION.PRECIOS, OPCION.PERSONA]);
+    const { texto, botones } = t.salidos[0];
+    expect(texto).toMatch(/^¿Qué te pareció la tienda de ejemplo\? La de Mia Mia Boutique puede quedar igual, mostrando las prendas con sus talles y precios\./);
+    for (const algo of ['cupones y descuentos', 'Mercado Pago', 'reporte de ventas cada semana', 'link propio', 'este mismo chat', '25 días gratis, sin tarjeta y sin compromiso']) expect(texto).toContain(algo);
+    expect(texto).toMatch(/¿Te la armamos ahora\?$/);
+    expect(botones).toEqual([OPCION.EMPEZAR, DUDA]);
     expect(t.llm.streamChat).not.toHaveBeenCalled();
 
     expect(await t.svc.retomarCharlas(AHORA)).toEqual({ enviados: 0 });
     expect(t.salidos).toHaveLength(1);
+  });
+
+  it('el cierre espera una hora de silencio; sin datos de la captación, habla de la suya', async () => {
+    const pronto = armar({ mensajes: VIO_LA_DEMO(0.5) });
+    expect(await pronto.svc.retomarCharlas(AHORA)).toEqual({ enviados: 0 });
+    const t = armar({ mensajes: VIO_LA_DEMO(5) });
+    await t.svc.retomarCharlas(AHORA);
+    expect(t.salidos[0].texto).toContain('La tuya puede quedar igual, mostrando todos los productos con foto y precio.');
+  });
+
+  it('vio una tienda real: el mismo cierre, preguntando por esa tienda', async () => {
+    const t = armar({
+      mensajes: [{ sender: 'CUSTOMER', text: 'Ver tienda real', h: 1.5 }, { sender: 'STORE', text: 'Esta es una tienda real hecha con Órbita, Uno: https://uno.test/', viaOrbi: true, h: 1.5 }],
+      lead: { negocio: 'Petty', subrubro: 'Joyería' },
+    });
+    await t.svc.retomarCharlas(AHORA);
+    expect(t.salidos[0].texto).toMatch(/^¿Qué te pareció la tienda\? La de Petty puede quedar igual/);
+    expect(t.salidos[0].botones).toEqual([OPCION.EMPEZAR, DUDA]);
+  });
+
+  it('«Tengo una duda» le pide que la escriba; lo que escriba después lo contesta Orbi', async () => {
+    const t = armar({ mensajes: VIO_LA_DEMO(1.2) });
+    await t.svc.atender([{ businessId: NEGOCIO, conversationId: 'conv-1', customerId: 'cli-1', messageId: 'm9', waId: CLIENTE, esTexto: true, texto: 'Tengo una duda', opcionId: DUDA }]);
+    expect(t.salidos).toEqual([{ texto: PIDE_LA_DUDA, botones: [] }]);
   });
 
   it('pidió información y no siguió: le vuelve a ofrecer la tienda de ejemplo, con su botón', async () => {
