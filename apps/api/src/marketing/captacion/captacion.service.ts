@@ -10,7 +10,7 @@ import { escaparHtml } from '../../common/utils/html';
 import { diaYHoraArgentina, fechaArgentina, inicioDeDiaArgentina } from '../../common/utils/hora-argentina';
 import { LeadsService } from '../leads/leads.service';
 import {
-  NAVIDAD, NOMBRE_RECORDATORIO, PIE, SEGUNDOS, VARIANTES, esTiempoDeNavidad, VARIANTES_ANTERIORES, ejemploDe, elegirVariante, esBaja, esRespuestaAutomatica, mensajeDeVariante, plantillaDeVariante, type Variante,
+  NAVIDAD, NOMBRE_RECORDATORIO, PIE, PLAZO_RESPUESTA_AUTOMATICA_MS, SEGUNDOS, VARIANTES, esTiempoDeNavidad, VARIANTES_ANTERIORES, ejemploDe, elegirVariante, esBaja, esBotonDePlantilla, esRespuestaAutomatica, mensajeDeVariante, plantillaDeVariante, type Variante,
 } from './mensajes';
 import { DIAS_PARA_EL_SEGUNDO, ESPERA_DEL_LOTE_MS, INICIO, INICIO_AT, LOTE, esFechaSinEnvios, presupuestoDe, puntajeDelLead, tipoDeTienda, tocaSegundo } from './algoritmo';
 
@@ -434,7 +434,10 @@ export class CaptacionService {
   async alResponder(waId: string, texto: string | null | undefined, ahora = new Date()): Promise<'baja' | 'automatica' | 'primera' | 'contactado' | null> {
     const variantes = variantesWaId(waId);
     if (variantes.length === 0) return null;
-    const lead = await this.prisma.marketingLead.findFirst({ where: { waId: { in: variantes }, envioAt: { not: null } }, select: { id: true, estado: true, respondioAt: true, bajaAt: true } });
+    const lead = await this.prisma.marketingLead.findFirst({
+      where: { waId: { in: variantes }, envioAt: { not: null } },
+      select: { id: true, estado: true, respondioAt: true, bajaAt: true, envioAt: true, recordatorioAt: true },
+    });
     if (!lead) return null;
     if (texto && esBaja(texto)) {
       await this.prisma.marketingLead.updateMany({ where: { id: lead.id }, data: { bajaAt: lead.bajaAt ?? ahora, respondioAt: lead.respondioAt ?? ahora, estado: 'NO_CONTACTAR' } });
@@ -442,12 +445,28 @@ export class CaptacionService {
     }
     if (lead.respondioAt) return 'contactado';
     if (texto && esRespuestaAutomatica(texto)) return 'automatica';
+    // Llegó a los segundos de la plantilla (o del recordatorio) y no es uno de sus botones: lo mandó el teléfono, no una persona.
+    const ultimoEnvio = Math.max(lead.envioAt?.getTime() ?? 0, lead.recordatorioAt?.getTime() ?? 0);
+    if (texto && !esBotonDePlantilla(texto) && ahora.getTime() - ultimoEnvio < PLAZO_RESPUESTA_AUTOMATICA_MS) return 'automatica';
     // Atómico: si llegan dos mensajes juntos, uno solo cuenta como la primera respuesta.
     const marcado = await this.prisma.marketingLead.updateMany({
       where: { id: lead.id, respondioAt: null },
       data: { respondioAt: ahora, ...(lead.estado === 'CONTACTADO' ? { estado: 'RESPONDIO' } : {}) },
     });
     return marcado.count ? 'primera' : 'contactado';
+  }
+
+  /**
+   * Orbi se dio cuenta, leyendo el mensaje, de que la "primera respuesta" era automática (ver esMarcaAutomatica): el lead
+   * vuelve a quedar sin respuesta, así le llega el recordatorio y no cuenta entre los que respondieron. Solo si se marcó
+   * recién (`desde`), para no deshacer una respuesta de verdad de antes.
+   */
+  async noFueRespuesta(waId: string, desde: Date): Promise<void> {
+    const variantes = variantesWaId(waId);
+    if (variantes.length === 0) return;
+    const where = { waId: { in: variantes }, envioAt: { not: null }, respondioAt: { gte: desde } };
+    await this.prisma.marketingLead.updateMany({ where: { ...where, estado: 'RESPONDIO' }, data: { respondioAt: null, estado: 'CONTACTADO' } });
+    await this.prisma.marketingLead.updateMany({ where, data: { respondioAt: null } });
   }
 
   /** La tienda de ejemplo que más se parece a la de ese número. */

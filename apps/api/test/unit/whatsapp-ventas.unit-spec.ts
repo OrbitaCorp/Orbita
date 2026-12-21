@@ -225,6 +225,24 @@ describe('Orbi en el WhatsApp de la empresa: clientes', () => {
     expect(propuesta.whatsapp.enviarTexto.mock.calls.map((c: unknown[]) => c[3])).toEqual(textosAlDerivar('PROPUESTA', null));
   });
 
+  it('el contestador automático de un comercio no se contesta ni llega al equipo; si era la primera respuesta, vuelve a quedar sin respuesta', async () => {
+    const suelto = armar({ textos: ['[AUTOMATICO]'] });
+    await suelto.svc.atender([mensaje({ texto: 'Hola, unite a nuestras ofertas de la semana' })]);
+    expect(suelto.whatsapp.enviarTexto).not.toHaveBeenCalled();
+    expect(suelto.whatsapp.enviarInteractivo).not.toHaveBeenCalled();
+    expect(suelto.prisma.conversation.updateMany).not.toHaveBeenCalled();
+
+    const captada = armar({ textos: ['[AUTOMATICO]'] });
+    const captacion = { alResponder: jest.fn().mockResolvedValue('primera'), noFueRespuesta: jest.fn().mockResolvedValue(undefined) };
+    (captada.svc as unknown as { captacion: unknown }).captacion = captacion;
+    // La plantilla explicativa: a la primera respuesta contesta Orbi (sin la presentación).
+    (captada.prisma.message.findFirst as jest.Mock).mockResolvedValue({ id: 'm1', text: 'Hola, qué tal? Somos del equipo de Órbita. … Si les interesa, toquen "Quiero probar" y la armamos por acá, o escríbannos lo que quieran saber.', sender: 'STORE', viaOrbi: true, createdAt: new Date() });
+    await captada.svc.atender([mensaje({ texto: 'Mirá las promos de esta semana en nuestra tienda' })]);
+    expect(captacion.noFueRespuesta).toHaveBeenCalledWith(expect.any(String), captacion.alResponder.mock.calls[0][2]);
+    expect(captada.whatsapp.enviarTexto).not.toHaveBeenCalled();
+    expect(captada.whatsapp.enviarInteractivo).not.toHaveBeenCalled();
+  });
+
   it('cuando escribe el equipo desde el celular se calla en esa charla (aunque activo esté apagado), pero no en la de un socio', async () => {
     const { svc, prisma } = armar({ cfg: { activo: false, duenosActivo: true } });
     await svc.pausarPorPersona(NEGOCIO, 'conv-1');

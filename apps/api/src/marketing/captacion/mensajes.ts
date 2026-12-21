@@ -365,10 +365,25 @@ export function esBaja(texto: string): boolean {
   return /^(baja|de ?baja|dar(me)? de baja|stop|no (me )?(escriban|escribas|manden|mandes|molesten)( mas)?( mensajes)?|no quiero (recibir )?(mas )?mensajes|no (me )?interesa|no gracias)( por favor| gracias)?$/.test(normalizar(texto));
 }
 
-/** El saludo automático de WhatsApp Business: no contestó nadie todavía. */
+/**
+ * El saludo automático de WhatsApp Business (o su mensaje de ausencia): no contestó nadie todavía. También la invitación a
+ * su grupo o canal de WhatsApp, a su catálogo o a seguirlos: es lo que el comercio le manda a cualquiera que le escribe
+ * (21/12/2026: «unite a nuestro Grupo de WhatsApp…» pasó por consulta y le llegó al equipo como una propuesta).
+ */
 export function esRespuestaAutomatica(texto: string): boolean {
-  return /gracias por (comunicarte|comunicarse|escribir|escribirnos|contactar|contactarte|contactarnos|tu mensaje|su mensaje)|(en breve|a la brevedad|en un rato|en un ratito|lo antes posible) (te|le|les) (respondemos|responderemos|contestamos|contestaremos|atendemos|atenderemos)|horarios? de atencion|bienvenid[oa]s? a |no estamos disponibles/.test(normalizar(texto));
+  if (/chat\.whatsapp\.com\/|whatsapp\.com\/channel\//i.test(texto)) return true;
+  return /gracias por (comunicarte|comunicarse|escribir|escribirnos|contactar|contactarte|contactarnos|tu mensaje|su mensaje)|(en breve|a la brevedad|en un rato|en un ratito|lo antes posible) (te|le|les) (respondemos|responderemos|contestamos|contestaremos|atendemos|atenderemos)|horarios? de atencion|bienvenid[oa]s? a |no estamos disponibles|(unite|unete|sumate|sumete) a (nuestro|nuestra|mi) (grupo|canal|comunidad)|(respuesta|mensaje) automatic[oa]|fuera (del|de) (nuestro )?horario|(mira|mire|miren|visita|visite|conoce|conozca) nuestro catalogo/.test(normalizar(texto));
 }
+
+/**
+ * El saludo automático llega en segundos; una persona no lee la plantilla y escribe tan rápido. Un texto (no un botón de
+ * la plantilla) que llega antes de este plazo desde el envío se toma como automático. Si era una persona, su próximo
+ * mensaje se atiende como la primera respuesta: lo peor es que ese primero quede sin contestar.
+ */
+export const PLAZO_RESPUESTA_AUTOMATICA_MS = 20_000;
+
+/** ¿Es uno de los botones de las plantillas? Esos sí los toca una persona al instante. */
+export const esBotonDePlantilla = (texto: string) => [...BOTONES_CAPTACION, ...BOTONES_MISIONES].some((b) => esBotonDeCaptacion(texto, b));
 
 /** ¿Pregunta el precio? Eso lo contesta Orbi directo, sin la presentación. */
 export const preguntaElPrecio = (texto: string) => /\b(cuanto|costo|cuesta|cuestan|sale|salen|abono|mensualidad)\b/.test(normalizar(texto));

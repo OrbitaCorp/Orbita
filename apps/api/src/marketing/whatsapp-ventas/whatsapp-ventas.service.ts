@@ -13,7 +13,7 @@ import { dormir, partirEnBloques, pausaDeEscritura } from '../../orbi/atencion/b
 import { describeError } from '../../common/utils/describe-error.util';
 import { escaparHtml } from '../../common/utils/html';
 import {
-  BIENVENIDA, GRACIAS_AL_DERIVAR, MENU, OFRECE_DEMO, OPCION, PLAZO_DERIVADO_MS, PLAZO_EQUIPO_MS, SALUDO, vuelveTrasElEquipo, TITULO_OPCION, ULTIMOS_DEL_BOT_AL_DERIVAR, derivacionDe, textosAlDerivar,
+  BIENVENIDA, GRACIAS_AL_DERIVAR, MENU, OFRECE_DEMO, OPCION, PLAZO_DERIVADO_MS, PLAZO_EQUIPO_MS, SALUDO, vuelveTrasElEquipo, TITULO_OPCION, ULTIMOS_DEL_BOT_AL_DERIVAR, derivacionDe, esMarcaAutomatica, textosAlDerivar,
   DIAS_PRUEBA, enlacesDe, esPedidoDeInfo, esSaludo, esSi, promptDeVentas, respuestaDe, type Opcion, type Precios,
 } from '../instagram-ventas/contenido';
 import { MOTIVO_AL_DERIVAR, MOTIVO_ESCRIBIO_EL_EQUIPO, MOTIVO_PIDIO_PERSONA, opcionDe } from '../instagram-ventas/instagram-ventas.service';
@@ -823,7 +823,8 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     const conv = await this.prisma.conversation.findFirst({ where: { id: m.conversationId, businessId: m.businessId }, select: { botEstado: true, botCambiadoAt: true } });
     if (!conv) return;
     // Una tienda a la que le escribimos (captación): queda como respondida, y la BAJA vale aunque la charla la tenga el equipo.
-    const captada = this.captacion ? await this.captacion.alResponder(m.waId, m.texto) : null;
+    const recibido = new Date();
+    const captada = this.captacion ? await this.captacion.alResponder(m.waId, m.texto, recibido) : null;
     if (captada === 'baja') return this.enviarTexto(m, RESPUESTA_A_LA_BAJA, []);
     if (captada === 'automatica') return;
     // Los botones del aviso de "terminaron tus días gratis" se contestan siempre: aunque la charla la tenga el equipo o
@@ -890,6 +891,12 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     if (cfg.usarIa && (await this.quedaIa(m.businessId, m.conversationId))) {
       await this.mostrarEscribiendo(m);
       const respuestaDeIa = await this.preguntarIa(m, alta ? { dias: alta.diasDePrueba, marcaTurismo: !turismo.es } : undefined, turismo.es);
+      // Lo mandó el contestador automático de un comercio: no se contesta ni llega al equipo como consulta. Si era la
+      // "primera respuesta" a la captación, vuelve a quedar sin respuesta (le llega el recordatorio).
+      if (esMarcaAutomatica(respuestaDeIa)) {
+        if (captada === 'primera') await this.captacion?.noFueRespuesta(m.waId, recibido);
+        return;
+      }
       // Lo contó con otras palabras ("tengo una combi y llevo gente"). Si en realidad vende productos, sigue como tienda.
       const marcada = esMarcaDeTurismo(respuestaDeIa);
       if (marcada && alta && canal && !turismo.es && !vendeProductos(m.texto)) return this.presentarTurismo(m, cfg, alta, canal, turismo.conTienda);

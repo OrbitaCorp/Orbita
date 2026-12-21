@@ -159,6 +159,11 @@ describe('Captación: los mensajes', () => {
   it('distingue el saludo automático, el precio y el "lo pienso"', () => {
     expect(esRespuestaAutomatica('¡Gracias por comunicarte con Friki! En breve te respondemos')).toBe(true);
     expect(esRespuestaAutomatica('sí, todo el día preguntan precios')).toBe(false);
+    // 21/12/2026: Pañalera de Garupá. Pasó por consulta y le llegó al equipo como una propuesta.
+    expect(esRespuestaAutomatica('Hola, unite a nuestro Grupo de WhatsApp y entérate de todas las Ofertas https://chat.whatsapp.com/AbC123?s=cl')).toBe(true);
+    expect(esRespuestaAutomatica('Sumate a nuestro canal de novedades')).toBe(true);
+    expect(esRespuestaAutomatica('Este es un mensaje automático, estamos fuera del horario')).toBe(true);
+    expect(esRespuestaAutomatica('Hola! quién habla? tenemos un grupo con clientas')).toBe(false);
     expect(preguntaElPrecio('¿cuánto sale?')).toBe(true);
     expect(preguntaElPrecio('sí, preguntan precios todo el día')).toBe(false);
     expect(loVaAPensar('lo voy a pensar')).toBe(true);
@@ -475,6 +480,26 @@ describe('Captación: las respuestas', () => {
     const { svc, prisma } = armar({ aRecordar: { id: 'l1', estado: 'CONTACTADO', respondioAt: null, bajaAt: null } });
     expect(await svc.alResponder('5493757400001', 'Gracias por escribirnos, a la brevedad te contestamos', AHORA)).toBe('automatica');
     expect(prisma.marketingLead.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('un texto que llega a los segundos de la plantilla es automático; un botón no', async () => {
+    const recien = { id: 'l1', estado: 'CONTACTADO', respondioAt: null, bajaAt: null, envioAt: new Date(AHORA.getTime() - 5_000), recordatorioAt: null };
+    const a = armar({ aRecordar: recien });
+    expect(await a.svc.alResponder('5493757400001', 'Hola! En qué te podemos ayudar?', AHORA)).toBe('automatica');
+    expect(a.prisma.marketingLead.updateMany).not.toHaveBeenCalled();
+    const b = armar({ aRecordar: recien });
+    expect(await b.svc.alResponder('5493757400001', 'Quiero mi tienda', AHORA)).toBe('primera');
+    const despues = armar({ aRecordar: { ...recien, envioAt: new Date(AHORA.getTime() - 60_000) } });
+    expect(await despues.svc.alResponder('5493757400001', 'Hola! quién habla?', AHORA)).toBe('primera');
+  });
+
+  it('si Orbi ve que la primera respuesta era automática, el lead vuelve a quedar sin respuesta', async () => {
+    const { svc, prisma } = armar();
+    await svc.noFueRespuesta('5493757400001', AHORA);
+    expect(prisma.marketingLead.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ estado: 'RESPONDIO', respondioAt: { gte: AHORA } }),
+      data: { respondioAt: null, estado: 'CONTACTADO' },
+    }));
   });
 
   it('la primera respuesta lo marca como respondido', async () => {

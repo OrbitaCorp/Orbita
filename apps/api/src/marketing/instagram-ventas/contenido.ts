@@ -215,6 +215,13 @@ export function textosAlDerivar(tipo: Derivacion, ultimoNuestro: Date | null | u
   return enCharla ? [TEXTO_AL_DERIVAR[tipo]] : [PRESENTACION_AL_DERIVAR, TEXTO_AL_DERIVAR[tipo]];
 }
 
+/**
+ * ¿La IA dice que el mensaje lo mandó un contestador automático (el saludo de WhatsApp Business de otro comercio, su
+ * aviso de ausencia, la invitación a su grupo)? No se contesta ni se pasa al equipo: no lo escribió nadie. Solo en
+ * WhatsApp, donde la captación le escribe a comercios (ver promptDeVentas).
+ */
+export const esMarcaAutomatica = (respuesta: string | null | undefined) => !!respuesta && /\[\s*AUTOMATICO\s*\]/i.test(respuesta);
+
 /** ¿La IA pidió pasarlo al equipo? Las marcas están en promptDeVentas. */
 export function derivacionDe(respuesta: string): Derivacion | null {
   if (/\[\s*PROPUESTA\s*\]/i.test(respuesta)) return 'PROPUESTA';
@@ -369,6 +376,9 @@ export function promptDeVentas(
     'Reglas:',
     '- Respondé SOLO con la información de abajo. No inventes funciones, integraciones, plazos, descuentos ni precios.',
     '- Si la respuesta no está abajo, o te piden algo que solo puede resolver una persona (un caso puntual, un reclamo, una factura), respondé exactamente [DERIVAR] y nada más.',
+    ...(canal === 'WhatsApp'
+      ? ['- Si el mensaje no lo escribió una persona sino el contestador automático de otro negocio (su saludo automático, un aviso de horarios o de que no está disponible, una invitación a su grupo, canal o comunidad de WhatsApp, su catálogo o sus ofertas), respondé exactamente [AUTOMATICO] y nada más.']
+      : []),
     '- Si no te escribe alguien interesado en tener su tienda, sino para otra cosa (una invitación, una propuesta de colaboración, una comunidad o un evento, prensa, trabajo, alguien que ofrece un servicio, un mensaje personal para el equipo), respondé exactamente [PROPUESTA] y nada más.',
     ...(altaPorChat
       ? [
