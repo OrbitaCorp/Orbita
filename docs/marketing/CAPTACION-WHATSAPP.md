@@ -112,7 +112,7 @@ empresa, donde el bot de ventas ya contesta). Las columnas `instagram_envio_at` 
 `marketing_leads` quedaron sin uso: borrarlas en una migración aparte, ya sin código que las lea. Esas tiendas tienen
 permiso cargado (`20261215130000_captacion_permiso_instagram`), por si más adelante se les consigue el celular.
 
-## A quién primero, qué mensaje y cuántos (desde el 7/1/2027)
+## A quién primero, qué mensaje y cuántos (desde el 21/12/2026)
 
 Está en `apps/api/src/marketing/captacion/algoritmo.ts`. Las ideas salen de
 [Prospex](https://github.com/asiifdev/business-leads-ai-automation) (solo las ideas, el código es AGPL).
@@ -142,7 +142,9 @@ de cada texto, y queda frenada hasta que alguien la prenda.
 perdió el mensaje»). Se intercala con las tiendas nuevas: de cada 7 mensajes, 3 son segundos (`tocaSegundo`). Es `orbita_captacion_s` (`SEGUNDOS` en `mensajes.ts`) y también se adapta; sin ninguno aprobado
 no se le vuelve a escribir a nadie.
 
-**No sale nada** antes del jueves 7/1/2027 (`INICIO`, pasadas las fiestas), ni el 24, 25 y 31 de diciembre ni el 1 de enero.
+**No sale nada** antes del lunes 21/12/2026 (`INICIO`; el 20/12 se había pasado al 7/1 y el 21/12 Mateo pidió arrancar ya), ni el 24, 25 y 31 de diciembre ni el 1 de enero.
+
+**Navidad (21/12/2026 al 6/1/2027).** `orbita_captacion_navidad` (`NAVIDAD` en `mensajes.ts`) presenta el precio de la campaña «Primeros 30 comercios» ($10.000 por mes los primeros 3 meses, después de los 25 días gratis) como el descuento de Navidad, con los botones de K a P. Mientras Meta la revisa salen las de siempre; aprobada, es el único primer mensaje hasta Reyes (`NAVIDAD_HASTA`). Después no se vuelve a pedir.
 
 ## Frenos
 
