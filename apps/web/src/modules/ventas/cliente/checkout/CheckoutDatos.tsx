@@ -10,6 +10,7 @@ import { useAuth } from '@/hooks/useAuth'
 import { meGetProfile, meUpdateProfile, type MeProfile } from '@/lib/api'
 import { getStorefrontConfig, toTiendaConfig, type StorefrontConfigResponse } from '@/lib/storefront/api'
 import { saveCheckoutDraft } from '@/lib/storefront/checkoutDraft'
+import { tiendaEvento } from '@/lib/analytics/pixelTienda'
 import { PromoChip } from '../../_shared/components'
 
 // En una constante y no inline en el return: esta pantalla tiene dos returns
@@ -52,6 +53,18 @@ export default function CheckoutDatos() {
     return () => { cancelado = true }
   }, [slug])
   const tienda = config ? toTiendaConfig(config) : { nombre: '', sub: '', slug: slug ?? '', dominio: '', wpp: '', email: '' }
+
+  // Píxel de Meta del dueño: empezó a comprar. Una vez por visita a este paso, con lo que tenía el carrito al llegar.
+  const inicioAvisado = useRef(false)
+  useEffect(() => {
+    if (inicioAvisado.current || items.length === 0) return
+    inicioAvisado.current = true
+    tiendaEvento('InitiateCheckout', {
+      content_ids: [...new Set(items.map(i => i.productId))], content_type: 'product',
+      contents: items.map(i => ({ id: i.productId, quantity: i.qty, item_price: i.precio })),
+      num_items: items.reduce((s, i) => s + i.qty, 0), value: subtotal,
+    })
+  }, [items, subtotal])
 
   // Un carrito vacío no tiene checkout — mismo criterio que /carrito.
   useEffect(() => {

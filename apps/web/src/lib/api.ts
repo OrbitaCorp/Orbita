@@ -799,6 +799,36 @@ export function panelPreviewSocialProof() {
   return panelRequest<ApiSocialProofEvent[]>('/social-proof/preview')
 }
 
+// Píxel de Meta de la tienda (Difusión → Anuncios, paquete Avanzado). Ver apps/api/src/meta-pixel.
+export type ApiMetaPixel = {
+  tieneAvanzado: boolean
+  pixelId: string | null
+  conClave: boolean
+  claveProbadaAt: string | null
+  ultimoEventoEnMeta: string | null
+  compras: { avisadas30Dias: number; ultimaAvisadaAt: string | null; ultimoError: { mensaje: string; at: string } | null }
+}
+
+export function panelGetMetaPixel() {
+  return panelRequest<ApiMetaPixel>('/meta-pixel')
+}
+
+export function panelGuardarMetaPixel(pixelId: string) {
+  return panelRequest<ApiMetaPixel>('/meta-pixel', { method: 'PUT', body: JSON.stringify({ pixelId }) })
+}
+
+export function panelQuitarMetaPixel() {
+  return panelRequest<ApiMetaPixel>('/meta-pixel', { method: 'DELETE' })
+}
+
+export function panelGuardarClaveMeta(clave: string) {
+  return panelRequest<ApiMetaPixel>('/meta-pixel/clave', { method: 'PUT', body: JSON.stringify({ clave }) })
+}
+
+export function panelQuitarClaveMeta() {
+  return panelRequest<ApiMetaPixel>('/meta-pixel/clave', { method: 'DELETE' })
+}
+
 // "Oferta relámpago" (paquete Avanzado, RBT-675). La oferta en sí es un tipo
 // del formulario de Descuentos (un descuento con `countdown: true`, ver
 // ApiUpsertDiscountInput más abajo). Acá solo el interruptor de la tarjeta de
@@ -3437,6 +3467,8 @@ export type CheckoutInput = {
   // varias (se suman) y con un cupón. Requiere sesión: un invitado nunca
   // tiene ninguna.
   creditNoteIds?: string[]
+  // Píxel de Meta del dueño (lib/analytics/pixelTienda.ts → datosParaElCheckout): solo si la tienda tiene uno.
+  meta?: { publicidad: boolean; fbp?: string; fbc?: string; url?: string }
 }
 export type CheckoutOrder = {
   id: string; orderNumber: number; status: string

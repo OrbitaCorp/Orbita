@@ -60,6 +60,7 @@ import { DomainsModule } from './domains/domains.module';
 import { StorefrontModule } from './storefront/storefront.module';
 import { ReturnRequestsModule } from './return-requests/return-requests.module';
 import { SocialProofModule } from './social-proof/social-proof.module';
+import { MetaPixelModule } from './meta-pixel/meta-pixel.module';
 import { WeeklyReportsModule } from './weekly-reports/weekly-reports.module';
 import { CountdownModule } from './countdown/countdown.module';
 import { MeModule } from './me/me.module';
@@ -128,6 +129,7 @@ import { AlquileresModule } from './alquileres/alquileres.module';
     StorefrontModule,
     ReturnRequestsModule,
     SocialProofModule,
+    MetaPixelModule,
     WeeklyReportsModule,
     CountdownModule,
     MeModule,

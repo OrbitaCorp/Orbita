@@ -22,7 +22,7 @@ function tienda(estado: { isActive: boolean; isPaused: boolean }) {
     category: { findMany: jest.fn().mockResolvedValue([]) },
     discount: { findMany: jest.fn().mockResolvedValue([]) },
   };
-  return { svc: new StorefrontService(prisma as any, {} as any, {} as any), prisma };
+  return { svc: new StorefrontService(prisma as any, {} as any, {} as any, { pixelPublico: async () => null } as any), prisma };
 }
 
 describe('Catálogo de una tienda no publicada o pausada', () => {

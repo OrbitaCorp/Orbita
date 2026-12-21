@@ -64,6 +64,7 @@ describe('armarTerminos / armarPrivacidad', () => {
   const completo: DatosLegales = {
     nombreComercio: 'Zapatos Lorena', razonSocial: null, cuit: null, email: 'hola@lorena.com',
     canalAlternativo: 'WhatsApp (+54 9 11 5555-0000)', mediosDePago: 'Mercado Pago', politicaEnvios: 'Envíos a todo el país.',
+    conPixelMeta: false,
   }
 
   it('con razón social y CUIT, el Comercio queda identificado en Términos y Privacidad', () => {
@@ -117,7 +118,20 @@ describe('armarCookies', () => {
   const completo: DatosLegales = {
     nombreComercio: 'Zapatos Lorena', razonSocial: null, cuit: null, email: 'hola@lorena.com',
     canalAlternativo: 'WhatsApp (+54 9 11 5555-0000)', mediosDePago: 'Mercado Pago', politicaEnvios: 'Envíos a todo el país.',
+    conPixelMeta: false,
   }
+
+  it('sin píxel dice que no usa publicidad; con píxel de Meta lo explica y cómo apagarlo', () => {
+    const sin = JSON.stringify(armarCookies(completo))
+    expect(sin).toContain('no usa cookies de publicidad')
+    expect(sin).not.toContain('píxel de Meta')
+    const con = JSON.stringify(armarCookies({ ...completo, conPixelMeta: true }))
+    expect(con).toContain('Cookies de publicidad')
+    expect(con).toContain('_fbp')
+    expect(con).not.toContain('no usa cookies de publicidad')
+    expect(JSON.stringify(armarPrivacidad({ ...completo, conPixelMeta: true }))).toContain('Meta Platforms')
+    expect(JSON.stringify(armarPrivacidad(completo))).not.toContain('Meta Platforms')
+  })
 
   it('nombra al comercio y describe lo que la tienda guarda de verdad', () => {
     const doc = armarCookies(completo)

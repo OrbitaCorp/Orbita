@@ -876,6 +876,7 @@ const SECCIONES_PANEL: { label: string; seccion: string; vista?: string; alias: 
     { label: 'Cupones',              seccion: 'cupones',       alias: ['cupones', 'cupon', 'cupón'] },
     { label: 'Mensajes',             seccion: 'mensajes',      alias: ['mensajes', 'chat', 'conversaciones'] },
     { label: 'Difusión',             seccion: 'difusion',      alias: ['difusion', 'difusión', 'instagram', 'publicar', 'publicaciones', 'redes'] },
+    { label: 'Píxel de Meta',        seccion: 'difusion',      vista: 'anuncios', alias: ['pixel', 'píxel', 'meta', 'facebook', 'anuncios', 'publicidad', 'conversiones'] },
     { label: 'Configuración',       seccion: 'configuracion', alias: ['configuracion', 'configuración', 'ajustes', 'equipo', 'apariencia', 'notificaciones'] },
 ]
 

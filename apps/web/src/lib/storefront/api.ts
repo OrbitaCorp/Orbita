@@ -88,6 +88,8 @@ export type StorefrontConfigResponse = {
     id: string; name: string; subdomain: string; mode: string; isActive: boolean; isPaused: boolean; industry?: string | null; subrubros?: string[] | null
     // Solo en un negocio de Turnos: cómo atiende y, si tiene local, su dirección.
     operatesPhysical?: boolean; operatesOnline?: boolean; direccion?: string | null
+    // Píxel de Meta del dueño (Difusión → Anuncios, Avanzado). null sin píxel, sin Avanzado o en la demo.
+    metaPixelId?: string | null
   }
   appearance: {
     storeName: string | null

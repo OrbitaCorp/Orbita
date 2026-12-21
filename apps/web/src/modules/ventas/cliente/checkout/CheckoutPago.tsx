@@ -24,6 +24,7 @@ import {
 import { loadCheckoutDraft, clearCheckoutDraft } from '@/lib/storefront/checkoutDraft'
 import { PromoChip } from '../../_shared/components'
 import { esSlugDemo } from '@/lib/demo/modo'
+import { datosParaElCheckout } from '@/lib/analytics/pixelTienda'
 
 type Metodo = 'CASH' | 'TRANSFER' | 'MERCADOPAGO' | 'COORDINATE_LATER' | 'DEBIT_CARD' | 'CREDIT_CARD'
 type Entrega = 'DELIVERY' | 'PICKUP'
@@ -453,6 +454,7 @@ export default function CheckoutPago() {
         paymentMethod: (cubiertoPorCompleto || coordinarDespuesActivo) ? undefined : (metodo ?? undefined),
         couponCode: cuponAplicado?.codigo || undefined,
         creditNoteIds: notasSel.size ? Array.from(notasSel) : undefined,
+        meta: datosParaElCheckout(),
       }
       const pedido = await checkoutStorefront(slug, payload)
       // Sin sesión, Confirmacion.tsx necesita el email para pedir el pedido

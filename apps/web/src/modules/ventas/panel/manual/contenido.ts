@@ -605,7 +605,7 @@ export const CAPITULOS: Capitulo[] = [
 // ═══════════════════════════════════════════════════════════════════════════
 {
     id: 'difusion', titulo: 'Difusión', Icon: Megaphone,
-    resumen: 'Mostrar tu negocio en Instagram: conectar tu cuenta, responder mensajes y comentarios, publicar y programar, y ver estadísticas.',
+    resumen: 'Mostrar tu negocio en Instagram: conectar tu cuenta, responder mensajes y comentarios, publicar y programar, ver estadísticas, y conectar tu píxel de Meta para tus anuncios.',
     ir: { label: 'Ir a Difusión', seccion: 'difusion' },
     temas: [
         {
@@ -714,6 +714,20 @@ export const CAPITULOS: Capitulo[] = [
                 { tipo: 'nota', variante: 'tip', texto: 'Instagram puede demorar hasta 48 horas en actualizar los números, y algunos datos no aparecen en cuentas con pocos seguidores: lo que falta se muestra como "—", no como un cero.' },
             ],
             ir: { label: 'Ir a Estadísticas', seccion: 'difusion', query: { vista: 'estadisticas' } },
+        },
+        {
+            id: 'pixel-meta', titulo: 'El píxel de Meta de tu tienda (anuncios)',
+            bloques: [
+                { tipo: 'parrafo', texto: 'En **Difusión → Anuncios** conectás tu **píxel de Meta** (función del paquete Avanzado). Con él, tu tienda le cuenta a Meta quién la visita, qué productos mira, qué agrega al carrito, quién empieza a comprar y cada compra: así tus anuncios de Instagram y Facebook llegan a gente parecida a tus clientes y en el Administrador de anuncios ves cuántas ventas trajo cada uno. No hace falta tener Instagram conectado.' },
+                { tipo: 'pasos', items: [
+                    { titulo: 'Cargá el número del píxel', texto: 'Escribí el número de tu píxel (en Meta se llama «conjunto de datos»; son solo números) y tocá [[Guardar]]. Lo encontrás en el Administrador de eventos de Meta, con la cuenta con la que hacés tus anuncios: [[¿Dónde lo encuentro?]] te muestra los pasos. Desde ese momento corre en tu tienda (en tu subdominio y en tu dominio propio).' },
+                    { titulo: 'Sumá las ventas avisadas desde Órbita (recomendado)', texto: 'Con el píxel cargado aparece **Ventas avisadas desde Órbita**: pegá la clave de la API de Conversiones que generás en el Administrador de eventos ([[¿Cómo la genero?]]) y tocá [[Guardar]]. Órbita la prueba con Meta antes de guardarla y la guarda cifrada. Desde ahí, cada venta se le avisa a Meta también desde Órbita (con Mercado Pago, cuando se aprueba el pago; y las que cierra Orbi por chat), así cuentan las que el navegador pierde. Meta junta los dos avisos de la misma compra y la cuenta una sola vez.' },
+                ] },
+                { tipo: 'parrafo', texto: 'La pantalla te muestra cuándo recibió Meta datos de tu tienda por última vez y cuántas ventas se avisaron en los últimos 30 días. Si la clave deja de funcionar, te lo dice ahí mismo: generá una nueva y cargala con [[Cambiar clave]]. Con [[Cambiar]] ponés otro píxel (la clave del anterior se borra) y con [[Quitar]] lo sacás.' },
+                { tipo: 'nota', variante: 'dato', texto: 'El píxel corre solo en tu tienda: nunca en el panel, en la vista previa de Apariencia ni en la demo. Cuando tu tienda tiene píxel, el aviso de cookies suma la opción **Publicidad**: quien elige «Solo necesarias» no se mide ni se avisa su compra, y las políticas de cookies y de privacidad de tu tienda lo explican solas.' },
+                { tipo: 'nota', variante: 'aviso', texto: 'Con el plan Base la pantalla te cuenta qué es y te lleva a [[Ver Avanzado]]. Si dejás Avanzado, el píxel deja de correr pero queda guardado: vuelve a funcionar al activarlo de nuevo.' },
+            ],
+            ir: { label: 'Ir a Anuncios', seccion: 'difusion', query: { vista: 'anuncios' } },
         },
     ],
 },

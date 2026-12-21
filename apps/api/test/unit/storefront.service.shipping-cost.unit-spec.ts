@@ -14,7 +14,7 @@ function svcCon(variantes: { id: string; price: number }[] = []) {
       findMany: jest.fn().mockResolvedValue(variantes.map((v) => ({ id: v.id, price: v.price }))),
     },
   };
-  const svc = new StorefrontService(prisma as any, {} as any, {} as any);
+  const svc = new StorefrontService(prisma as any, {} as any, {} as any, { pixelPublico: async () => null } as any);
   return { svc, prisma };
 }
 

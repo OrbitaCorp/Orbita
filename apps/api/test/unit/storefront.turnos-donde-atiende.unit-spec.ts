@@ -10,7 +10,7 @@ function config(negocio: Record<string, unknown>) {
     businessConfig: { findUnique: jest.fn().mockResolvedValue(null) },
     branch: { findFirst: jest.fn().mockResolvedValue({ name: 'Principal', address: 'San Martín 123' }) },
   };
-  return new StorefrontService(prisma as never, {} as never, {} as never).getConfig('n');
+  return new StorefrontService(prisma as never, {} as never, {} as never, { pixelPublico: async () => null } as never).getConfig('n');
 }
 
 describe('dónde atiende un negocio de Turnos, en la config pública', () => {

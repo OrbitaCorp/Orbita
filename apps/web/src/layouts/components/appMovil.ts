@@ -33,7 +33,7 @@ const VISTAS_CON_BARRA: Record<string, string[]> = {
     descuentos: ['', 'metricas'],
     cupones: [''],
     mensajes: ['', 'plantillas'],
-    difusion: ['', 'instagram', 'mensajes', 'publicaciones', 'sugeridas', 'calendario', 'comentarios', 'estadisticas'],
+    difusion: ['', 'instagram', 'mensajes', 'publicaciones', 'sugeridas', 'calendario', 'comentarios', 'estadisticas', 'anuncios'],
     avanzado: [''],
     manual: [''],
     mas: [''],

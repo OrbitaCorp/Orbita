@@ -21,6 +21,7 @@ import { useRouter } from 'next/router'
 import { currentSlug } from '@/lib/tenant'
 import { useAuth } from '@/lib/auth/AuthContext'
 import { validateCart } from './api'
+import { tiendaEvento } from '@/lib/analytics/pixelTienda'
 import type { Cupon, ItemCarrito } from './types'
 
 function claveStorage(slug: string) {
@@ -161,6 +162,11 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         return next
       }
       return [...prev, { ...item, qty: nuevaQty }]
+    })
+    // Píxel de Meta del dueño (si la tienda tiene uno): lo que se agrega al carrito.
+    tiendaEvento('AddToCart', {
+      content_ids: [item.productId], content_type: 'product', content_name: item.nombre,
+      contents: [{ id: item.productId, quantity: qty, item_price: item.precio }], value: item.precio * qty,
     })
     return agregado
   }, [])

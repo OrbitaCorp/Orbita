@@ -9,7 +9,8 @@
 //     pestaña y un registro anónimo en el servidor: tienda, dominio, ruta y
 //     hora; sin IP ni identificador). Solo en las tiendas.
 //   - Publicidad: el píxel de Meta de orbita.site (lib/analytics/metaPixel.ts),
-//     que mide qué trae cada anuncio. Solo en orbita.site, nunca en las tiendas.
+//     que mide qué trae cada anuncio, y el píxel propio de una tienda con Avanzado
+//     (lib/analytics/pixelTienda.ts). El de Órbita nunca corre en las tiendas.
 //     Se guarda aparte (`publicidad`) para no volver a preguntarle a todos los
 //     visitantes de todas las tiendas: un consentimiento viejo sin el campo
 //     sigue valiendo para las tiendas, y orbita.site vuelve a mostrar el aviso.
@@ -66,7 +67,7 @@ export function estadisticasPermitidas(): boolean {
   return leerConsentimiento()?.estadisticas ?? true
 }
 
-/** ¿Puede correr el píxel de Meta? Sí, salvo que haya elegido "Solo necesarias" en orbita.site. */
+/** ¿Puede correr el píxel de Meta (el de orbita.site o el de la tienda)? Sí, salvo que haya elegido "Solo necesarias". */
 export function publicidadPermitida(): boolean {
   return leerConsentimiento()?.publicidad ?? true
 }

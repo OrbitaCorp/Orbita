@@ -25,7 +25,7 @@ function tienda(opts: { isActive?: boolean; isPaused?: boolean; isDemo?: boolean
     customDomain: { findMany: jest.fn().mockResolvedValue(opts.dominio ? [{ domain: opts.dominio, gscVerificationToken: opts.token ?? null }] : []) },
     category: { findMany: jest.fn().mockResolvedValue(opts.categorias ?? []) },
   };
-  return { svc: new StorefrontService(prisma as any, {} as any, {} as any), prisma };
+  return { svc: new StorefrontService(prisma as any, {} as any, {} as any, { pixelPublico: async () => null } as any), prisma };
 }
 
 const cat = (slug: string, productos: number) => ({ slug, updatedAt: new Date('2026-09-01T00:00:00Z'), _count: { products: productos } });
@@ -136,7 +136,7 @@ describe('getDirectory: el directorio público de tiendas', () => {
       product: { groupBy: jest.fn().mockResolvedValue(ids.map((businessId) => ({ businessId }))) },
       business: { findMany: jest.fn().mockResolvedValue(filas) },
     };
-    return { svc: new StorefrontService(prisma as any, {} as any, {} as any), prisma };
+    return { svc: new StorefrontService(prisma as any, {} as any, {} as any, { pixelPublico: async () => null } as any), prisma };
   }
 
   it('pide tiendas en línea y no demo con al menos 3 productos a la venta, con foto y precio, de más de 48 horas', async () => {

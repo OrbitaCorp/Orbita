@@ -44,6 +44,8 @@ export type StoreMetaSSR = {
   // (ver el script pre-hidratación en _app.tsx). Nunca le pisa la elección
   // ya hecha a un visitante que vuelve.
   colorMode: 'light' | 'dark' | 'system' | null
+  // Píxel de Meta del dueño (lib/analytics/pixelTienda.ts): desde el primer render, para contar la visita al entrar.
+  metaPixelId?: string | null
 }
 
 // 'ok' es el default optimista: si la config no llegó a tiempo (backend
@@ -293,6 +295,7 @@ export function crearGetServerSideProps(tipo: TipoPagina | null = null): GetServ
           // pone _document.tsx (pedido de Ale: el de Órbita es para la
           // landing y el panel, la tienda va con la marca del negocio).
           favicon: cfg.appearance?.faviconUrl ?? cfg.appearance?.logoUrl ?? null,
+          metaPixelId: cfg.business.metaPixelId ?? null,
           colorBackground: cfg.appearance?.colorBackground ?? null,
           colorSecondary:  cfg.appearance?.colorSecondary ?? null,
           colorAccent:     cfg.appearance?.colorAccent ?? null,

@@ -27,6 +27,7 @@ import { iniciarDemo } from '@/lib/demo'
 import { BannerCookies } from '@/components/shared/BannerCookies'
 import { EVENTO_CAMBIO, estadisticasPermitidas } from '@/lib/cookies/consentimiento'
 import { pixelPageView } from '@/lib/analytics/metaPixel'
+import { configurarPixelTienda, tiendaPageView } from '@/lib/analytics/pixelTienda'
 import { registrarVisitaWeb } from '@/lib/analytics/origenVisita'
 
 const queryClient = new QueryClient()
@@ -252,6 +253,10 @@ export default function App({ Component, pageProps }: AppProps) {
   const [storeMeta, setStoreMeta] = useState<{ nombre: string; logo: string | null } | null>(
     ssrNombre ? { nombre: ssrNombre, logo: ssrLogo } : null,
   )
+  // Píxel de Meta del dueño (lib/analytics/pixelTienda.ts): viene con __storeMeta; si el server no llegó a resolverla,
+  // del fetch de respaldo de abajo. undefined = todavía no se sabe.
+  const ssrPixel = ssrNombre ? ((pageProps as { __storeMeta?: StoreMetaSSR | null }).__storeMeta?.metaPixelId ?? null) : undefined
+  const [pixelRespaldo, setPixelRespaldo] = useState<string | null | undefined>(undefined)
   useEffect(() => {
     if (!isStorefront || ssrNombre) return
     let cancelado = false
@@ -260,6 +265,7 @@ export default function App({ Component, pageProps }: AppProps) {
     getStorefrontConfig(slug).then(cfg => {
       if (cancelado) return
       setStoreMeta({ nombre: cfg.appearance?.storeName ?? cfg.business.name, logo: cfg.appearance?.logoUrl ?? null })
+      setPixelRespaldo(cfg.business.metaPixelId ?? null)
     }).catch(() => { /* sin config real, TiendaPausada se muestra sin nombre/logo */ })
     return () => { cancelado = true }
   }, [isStorefront, ssrNombre, router.isReady, router.query.slug])
@@ -277,6 +283,17 @@ export default function App({ Component, pageProps }: AppProps) {
   // cliente, así que se puede usar desde el primer render sin esperar nada.
   const storeStatus = (pageProps as { __storeStatus?: StoreStatusSSR }).__storeStatus ?? 'ok'
   const storePausada = isStorefront && storeStatus !== 'ok'
+
+  // Píxel de Meta del dueño: solo en su tienda en funcionamiento. Cuenta la página al entrar y en cada navegación
+  // (sin contar los cambios de filtros, que solo tocan la query). Él decide el resto: vista previa, cookies, Do Not Track.
+  const pixelDeLaTienda = !isStorefront || storePausada ? null : (ssrPixel !== undefined ? ssrPixel : pixelRespaldo)
+  useEffect(() => {
+    if (pixelDeLaTienda !== undefined) configurarPixelTienda(pixelDeLaTienda)
+  }, [pixelDeLaTienda])
+  const rutaSinQuery = router.asPath.split(/[?#]/)[0]
+  useEffect(() => {
+    if (isStorefront && !storePausada) tiendaPageView()
+  }, [isStorefront, storePausada, rutaSinQuery])
 
   return (
     <QueryClientProvider client={queryClient}>

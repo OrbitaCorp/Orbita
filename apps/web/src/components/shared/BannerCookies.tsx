@@ -9,6 +9,10 @@
 // "Solo necesarias": ofrece "Aceptar" y "Solo necesarias". A quien ya había
 // aceptado el aviso viejo (sin píxel) se le vuelve a mostrar.
 //
+// Una tienda con píxel de Meta propio (paquete Avanzado, lib/analytics/pixelTienda.ts) suma la fila "Publicidad":
+// "Solo necesarias" apaga estadísticas y píxel juntos. A quien había elegido antes de que la tienda tuviera píxel
+// se le vuelve a preguntar, igual que en orbita.site.
+//
 // No es un muro: no bloquea la página ni le roba el foco a nadie; aparece un
 // instante después de cargar y se puede ignorar. Con "reducir movimiento"
 // activado en el sistema, entra y sale sin desplazamientos.
@@ -16,6 +20,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronDown, Cookie } from 'lucide-react'
 import { esPreview } from '@/lib/storefront/previewBridge'
 import { EVENTO_ABRIR, guardarConsentimiento, leerConsentimiento } from '@/lib/cookies/consentimiento'
+import { EVENTO_PIXEL_TIENDA, tiendaConPixel } from '@/lib/analytics/pixelTienda'
 
 type Props = {
   variante: 'tienda' | 'orbita'
@@ -33,8 +38,30 @@ export function BannerCookies({ variante, hrefPolitica }: Props) {
   const [saliendo, setSaliendo] = useState(false)
   const [detalle, setDetalle] = useState(false)
   const [estadisticas, setEstadisticas] = useState(true)
+  const [publicidad, setPublicidad] = useState(true)
   const primerBoton = useRef<HTMLButtonElement>(null)
   const conDetalle = variante === 'tienda'
+  // La tienda tiene píxel de Meta propio: se sabe cuando llega su config (puede ser después de montar el aviso).
+  const [conPixel, setConPixel] = useState(false)
+  useEffect(() => {
+    if (!conDetalle) return
+    const alSaber = () => {
+      const hay = tiendaConPixel()
+      setConPixel(hay)
+      if (!hay) return
+      const guardado = leerConsentimiento()
+      setPublicidad(guardado?.publicidad ?? true)
+      // Eligió antes de que la tienda tuviera píxel: esa elección no habla del píxel, se vuelve a preguntar.
+      if (guardado && guardado.publicidad === undefined) {
+        setEstadisticas(guardado.estadisticas)
+        setSaliendo(false)
+        setAbierto(true)
+      }
+    }
+    alSaber()
+    window.addEventListener(EVENTO_PIXEL_TIENDA, alSaber)
+    return () => window.removeEventListener(EVENTO_PIXEL_TIENDA, alSaber)
+  }, [conDetalle])
 
   useEffect(() => {
     // Adentro de la vista previa del panel (Apariencia) no se pregunta nada.
@@ -50,6 +77,7 @@ export function BannerCookies({ variante, hrefPolitica }: Props) {
   useEffect(() => {
     const reabrir = () => {
       setEstadisticas(leerConsentimiento()?.estadisticas ?? true)
+      setPublicidad(leerConsentimiento()?.publicidad ?? true)
       setDetalle(conDetalle)
       setSaliendo(false)
       setAbierto(true)
@@ -66,11 +94,11 @@ export function BannerCookies({ variante, hrefPolitica }: Props) {
     window.setTimeout(() => { setAbierto(false); setSaliendo(false) }, SALIDA_MS + 80)
   }, [])
 
-  const decidir = (conEstadisticas: boolean) => {
-    // El aviso de una tienda no pregunta por publicidad (se conserva lo que haya);
-    // el de orbita.site decide las dos cosas juntas.
-    if (conDetalle) guardarConsentimiento(conEstadisticas)
-    else guardarConsentimiento(conEstadisticas, conEstadisticas)
+  const decidir = (conEstadisticas: boolean, conPublicidad = conEstadisticas) => {
+    // El aviso de una tienda sin píxel no pregunta por publicidad (se conserva lo que haya); el de orbita.site y el
+    // de una tienda con píxel deciden las dos cosas.
+    if (conDetalle && !conPixel) guardarConsentimiento(conEstadisticas)
+    else guardarConsentimiento(conEstadisticas, conPublicidad)
     cerrar()
   }
 
@@ -90,7 +118,9 @@ export function BannerCookies({ variante, hrefPolitica }: Props) {
       </div>
 
       <p className="ckb-texto">
-        {conDetalle
+        {conDetalle && conPixel
+          ? 'Usamos cookies necesarias para que la tienda funcione (tu sesión y tu carrito) y, si nos dejás, contamos las visitas de forma anónima y usamos el píxel de Meta para medir nuestros anuncios en Instagram y Facebook.'
+          : conDetalle
           ? 'Usamos cookies necesarias para que la tienda funcione (tu sesión y tu carrito) y, si nos dejás, contamos las visitas de forma anónima para mejorarla.'
           : 'Usamos cookies necesarias para que el sitio funcione y el píxel de Meta para saber qué nos traen nuestros anuncios en Instagram y Facebook. Si no querés que lo usemos, elegí "Solo necesarias".'}
       </p>
@@ -120,12 +150,29 @@ export function BannerCookies({ variante, hrefPolitica }: Props) {
                 onClick={() => setEstadisticas(v => !v)}
               ><i /></button>
             </div>
+            {conPixel && (
+              <div className="ckb-fila">
+                <div className="ckb-fila-txt">
+                  <span className="ckb-fila-nombre">Publicidad</span>
+                  <span className="ckb-fila-det">El píxel de Meta: le cuenta a Meta qué mirás y qué comprás acá, para mostrarte anuncios de la tienda.</span>
+                </div>
+                <button
+                  type="button"
+                  className="ckb-sw"
+                  role="switch"
+                  aria-checked={publicidad}
+                  aria-label="Publicidad"
+                  tabIndex={detalle ? 0 : -1}
+                  onClick={() => setPublicidad(v => !v)}
+                ><i /></button>
+              </div>
+            )}
           </div>
         </div>
       )}
 
       <div className="ckb-acciones">
-        <button ref={primerBoton} type="button" className="ckb-btn ckb-btn--principal" onClick={() => decidir(conDetalle && detalle ? estadisticas : true)}>
+        <button ref={primerBoton} type="button" className="ckb-btn ckb-btn--principal" onClick={() => (conDetalle && detalle ? decidir(estadisticas, publicidad) : decidir(true))}>
           {conDetalle && detalle ? 'Guardar elección' : 'Aceptar'}
         </button>
         <button type="button" className="ckb-btn ckb-btn--suave" onClick={() => decidir(conDetalle && detalle ? true : false)}>

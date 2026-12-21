@@ -577,7 +577,12 @@ export class OrdersService {
     // comprador abandona en Mercado Pago, no le llega nada a nadie.
     // `porChat`: lo tomó Orbi por el chat de WhatsApp o de Instagram. Ese cliente no tiene email cargado (llega solo con su
     // número o su cuenta de Instagram), así que acá no se exige: se lo contacta por el mismo chat.
-    opts?: { publicCheckout?: boolean; paymentMethodChosen?: boolean; memberId?: string; pagoPendiente?: boolean; porChat?: boolean; omitirTelefonoCliente?: boolean },
+    // `metaCompra`: la tienda tiene píxel de Meta (meta-pixel.service.ts). Lo que identifica al navegador del comprador
+    // queda registrado ANTES del aviso de pedido nuevo, que es cuando se le avisa la compra a Meta desde el servidor.
+    opts?: {
+      publicCheckout?: boolean; paymentMethodChosen?: boolean; memberId?: string; pagoPendiente?: boolean; porChat?: boolean; omitirTelefonoCliente?: boolean;
+      metaCompra?: { sinPublicidad: boolean; fbp: string | null; fbc: string | null; ip: string | null; userAgent: string | null; url: string | null };
+    },
   ) {
     const esPresencial = dto.channel === 'POS';
     // Retiro en local sin pago pendiente de pasarela (ej. efectivo, transferir
@@ -1076,10 +1081,17 @@ export class OrdersService {
         // (reportado con captura: había que entrar al panel a ciegas a
         // buscarlo). Mismo formato "Nombre · Variante" que ya arma el
         // detalle de abajo para los mails al comprador.
+        if (opts?.metaCompra) {
+          // Nunca rompe la compra: sin esta fila la venta simplemente no se le avisa a Meta desde el servidor.
+          await this.prisma.metaCompra
+            .create({ data: { businessId, orderId: creado.id, origen: 'web', ...opts.metaCompra } })
+            .catch((e) => this.logger.warn(`Pedido ${creado.id}: no se guardó lo del píxel de Meta — ${e}`));
+        }
         if (!opts?.pagoPendiente) {
           this.emitirPedidoNuevo(businessId, {
             orderId: creado.id,
             desdeLaTienda: !!opts?.publicCheckout,
+            porChat: !!opts?.porChat,
             orderNumber: creado.orderNumber,
             customerName: buyerName,
             total,
@@ -1177,7 +1189,7 @@ export class OrdersService {
   // (marketing/whatsapp-ventas/aviso-pedido.service.ts).
   private emitirPedidoNuevo(
     businessId: string,
-    p: { orderId: string; desdeLaTienda: boolean; orderNumber: number; customerName: string; total: number; items: { name: string; quantity: number; price: number }[] },
+    p: { orderId: string; desdeLaTienda: boolean; porChat?: boolean; orderNumber: number; customerName: string; total: number; items: { name: string; quantity: number; price: number }[] },
   ) {
     this.eventEmitter.emit('notification.nuevo_pedido', { businessId, ...p });
   }

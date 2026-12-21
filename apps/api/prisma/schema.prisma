@@ -138,6 +138,8 @@ model Business {
   promoModal           PromoModal?
   twoForOnePromos      TwoForOnePromo[]
   socialProofConfig    SocialProofConfig?
+  metaPixelConfig      MetaPixelConfig?
+  metaCompras          MetaCompra[]
   countdownConfig      CountdownConfig?
   customDomains        CustomDomain[]
   domainPurchaseOrders DomainPurchaseOrder[]
@@ -2605,6 +2607,53 @@ model TwoForOnePromo {
 // nunca inventa una venta — el texto sale siempre de pedidos reales
 // (SocialProofService#getRecentEvents), así que la única config real es
 // prender/apagar y de qué lado de la pantalla aparece.
+// Píxel de Meta propio de una tienda (paquete Avanzado, Difusión → Anuncios). `pixelId` lo carga la tienda en su
+// navegador; con `capiToken` (la clave de la API de Conversiones que el dueño genera en su Administrador de eventos)
+// Órbita además avisa cada compra desde el servidor (meta-pixel.service.ts). El token se guarda cifrado con
+// pgp_sym_encrypt, igual que el de WhatsApp: Node nunca lo cifra ni lo descifra.
+model MetaPixelConfig {
+  id             String    @id @default(uuid())
+  businessId     String    @unique @map("business_id")
+  pixelId        String    @map("pixel_id")
+  capiToken      String?   @map("capi_token")
+  capiProbadoAt  DateTime? @map("capi_probado_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@map("meta_pixel_configs")
+}
+
+// Una compra de una tienda con píxel, para avisarla a Meta desde el servidor (API de Conversiones). La fila nace en el
+// checkout con lo que identifica al navegador (cookies _fbp/_fbc, IP, navegador, página), solo si la tienda tiene píxel,
+// y se manda cuando el pedido pasa a ser una venta (con Mercado Pago, al aprobarse el pago). Los pedidos que toma Orbi
+// por chat no tienen navegador: su fila nace al mandarse (`origen` chat). `orderId` es único: una compra se avisa una
+// sola vez. Sin FK al pedido a propósito: es un registro de envío, no parte del pedido.
+model MetaCompra {
+  id           String    @id @default(uuid())
+  businessId   String    @map("business_id")
+  orderId      String    @unique @map("order_id")
+  origen       String    @default("web") // web | chat
+  // El comprador eligió "Solo necesarias" en el aviso de cookies: no se avisa nada de esta compra.
+  sinPublicidad Boolean  @default(false) @map("sin_publicidad")
+  fbp          String?
+  fbc          String?
+  ip           String?
+  userAgent    String?   @map("user_agent")
+  url          String?
+  estado       String    @default("pendiente") // pendiente | enviando | enviada | error | salteada
+  error        String?
+  enviadaAt    DateTime? @map("enviada_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, createdAt])
+  @@map("meta_compras")
+}
+
 model SocialProofConfig {
   id         String              @id @default(uuid())
   businessId String              @unique @map("business_id")

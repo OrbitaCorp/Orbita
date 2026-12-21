@@ -85,6 +85,7 @@ const MODULOS: Modulo[] = [
             { label: 'Calendario', seccion: 'difusion', vista: 'calendario' },
             { label: 'Comentarios', seccion: 'difusion', vista: 'comentarios' },
             { label: 'Estadísticas', seccion: 'difusion', vista: 'estadisticas' },
+            { label: 'Anuncios', seccion: 'difusion', vista: 'anuncios' },
         ],
     },
     {

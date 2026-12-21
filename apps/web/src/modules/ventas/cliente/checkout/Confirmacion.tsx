@@ -10,6 +10,7 @@ import { useAuth } from '@/hooks/useAuth'
 import { getStorefrontConfig, toTiendaConfig, getOrderTracking, type StorefrontConfigResponse } from '@/lib/storefront/api'
 import { emailDePedido, guardarEmailDePedido } from '@/lib/storefront/emailPedido'
 import { meGetOrder, syncMercadopagoPayment, ApiError, type MeOrderDetail } from '@/lib/api'
+import { eventIdDeCompra, tiendaEvento } from '@/lib/analytics/pixelTienda'
 
 // Estados del pedido en los que el dueño todavía tiene que confirmar algo
 // (no llegó/verificó el pago) — el resto de OrderStatus (PREPARING, SHIPPED,
@@ -109,6 +110,23 @@ export default function Confirmacion() {
 
     return () => { cancelado = true; if (intervalId) clearInterval(intervalId) }
   }, [pedidoId, slug, authStatus, email, mpPaymentId])
+
+  // Píxel de Meta del dueño: la compra. Mismo criterio que el aviso del servidor (mismo eventID, Meta la cuenta una
+  // vez): con Mercado Pago recién cuando el pago se aprobó; con otro método, al registrarse el pedido. Una sola vez por
+  // pedido en este navegador, aunque recargue la página.
+  const compraLista = !!pedido && (pedido.status !== 'PENDING' || (!!metodo && metodo !== 'MERCADOPAGO'))
+  useEffect(() => {
+    if (!compraLista || !pedido) return
+    const clave = `orbita-pixel-${eventIdDeCompra(pedido.id)}`
+    try {
+      if (localStorage.getItem(clave)) return
+      localStorage.setItem(clave, '1')
+    } catch { /* sin almacenamiento: se manda igual, el eventID evita que cuente doble */ }
+    tiendaEvento('Purchase', {
+      value: Number(pedido.total) || 0,
+      num_items: pedido.items.reduce((s, i) => s + i.quantity, 0),
+    }, eventIdDeCompra(pedido.id))
+  }, [compraLista, pedido])
 
   if (cargando || authStatus === 'loading') {
     return (

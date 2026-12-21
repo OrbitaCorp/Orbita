@@ -31,7 +31,7 @@ function buildController(checkoutPhoneMode: 'REQUIRED' | 'OPTIONAL' | 'HIDDEN') 
     create: jest.fn().mockResolvedValue({ id: 'o-1', orderNumber: 1 }),
   };
   return {
-    ctrl: new StorefrontController(storefrontService as any, ordersService as any),
+    ctrl: new StorefrontController(storefrontService as any, ordersService as any, {} as any),
     ordersService,
   };
 }

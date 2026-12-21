@@ -12,12 +12,16 @@ import { CheckoutDto } from './dto/checkout.dto';
 import { ValidateCartDto } from './dto/validate-cart.dto';
 import { StorefrontProductsQueryDto } from './dto/storefront-products-query.dto';
 import { RecordVisitDto } from './dto/record-visit.dto';
+import { IpDelCliente } from '../common/decorators/ip-del-cliente.decorator';
+import { MetaPixelService } from '../meta-pixel/meta-pixel.service';
+import { atribucionLimpia } from '../meta-pixel/meta-pixel.util';
 
 @Controller('storefront')
 export class StorefrontController {
   constructor(
     private readonly storefrontService: StorefrontService,
     private readonly ordersService: OrdersService,
+    private readonly metaPixel: MetaPixelService,
   ) {}
 
   @Get(':slug')
@@ -128,7 +132,13 @@ export class StorefrontController {
   @OptionalAuth()
   @FullModeOnly()
   @Throttle({ default: { limit: 20, ttl: 60000 } })
-  async checkout(@Param('slug') slug: string, @Body() dto: CheckoutDto, @CurrentUser() ctx?: AuthContext) {
+  async checkout(
+    @Param('slug') slug: string,
+    @Body() dto: CheckoutDto,
+    @CurrentUser() ctx?: AuthContext,
+    @IpDelCliente() ip?: string,
+    @Headers('user-agent') userAgent?: string,
+  ) {
     const businessId = await this.storefrontService.resolveBusinessId(slug);
 
     let customerId: string | null = null;
@@ -315,6 +325,16 @@ export class StorefrontController {
       businessId, esEnvioADomicilio, dto.carrier, dto.items, pago,
     );
 
+    // Píxel de Meta: lo que identifica al navegador queda con el pedido para avisar la compra desde el servidor. Solo si
+    // la tienda tiene píxel de verdad (nunca se confía en que el navegador lo diga), y sin guardar nada de quien eligió
+    // "Solo necesarias" en el aviso de cookies.
+    const conPixel = dto.meta ? !!(await this.metaPixel.pixelPublico(businessId, false).catch(() => null)) : false;
+    const metaCompra = dto.meta && conPixel
+      ? dto.meta.publicidad
+        ? { sinPublicidad: false, ...atribucionLimpia(dto.meta, ip, userAgent) }
+        : { sinPublicidad: true, fbp: null, fbc: null, ip: null, userAgent: null, url: null }
+      : undefined;
+
     return this.ordersService.create(
       businessId,
       {
@@ -355,6 +375,7 @@ export class StorefrontController {
         // Mercado Pago: el pedido queda pendiente hasta que se paga; los avisos
         // de pedido nuevo salen cuando se aprueba el pago, no al tocar "Continuar".
         pagoPendiente: metodoEfectivo === 'MERCADOPAGO',
+        metaCompra,
       },
     );
   }

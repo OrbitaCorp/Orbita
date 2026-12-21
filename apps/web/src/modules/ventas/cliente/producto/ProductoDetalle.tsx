@@ -14,6 +14,7 @@ import type { Producto, TiendaConfig } from '@/lib/storefront/types'
 import { fmt, descuento, quedanPocas, imagenParaVariante, variantePrincipal, openWpp, parseVideoEmbed, agruparImagenesGaleria } from '@/lib/storefront/utils'
 import { useCart } from '@/lib/storefront/CartContext'
 import { useAuth } from '@/hooks/useAuth'
+import { tiendaEvento } from '@/lib/analytics/pixelTienda'
 import {
   getStorefrontConfig, getStorefrontProduct, recordProductView, getStorefrontProducts, getProductReviews,
   toTiendaConfig, toProducto,
@@ -188,6 +189,7 @@ export default function ProductoDetalle() {
         if (cancelado) return
         setProducto(p)
         recordProductView(slug, p.id)
+        tiendaEvento('ViewContent', { content_ids: [p.id], content_type: 'product', content_name: p.name, value: Number(p.price) || 0 })
         // Preselecciona el primer valor disponible de cada opción.
         setSeleccion(Object.fromEntries(p.options.map(o => [o.id, o.values[0]?.id]).filter(([, v]) => v)))
         setImgIdx(0)

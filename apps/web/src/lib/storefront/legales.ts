@@ -62,6 +62,8 @@ export type DatosLegales = {
   canalAlternativo: string | null
   mediosDePago: string
   politicaEnvios: string
+  // La tienda usa su propio píxel de Meta (Difusión → Anuncios, lib/analytics/pixelTienda.ts).
+  conPixelMeta: boolean
 }
 
 const CARRIERS: Record<string, string> = {
@@ -116,7 +118,9 @@ export function datosLegalesDe(config: StorefrontConfigResponse): DatosLegales {
     politicaEnvios = partes.join(' ')
   }
 
-  return { nombreComercio, razonSocial, cuit, email, canalAlternativo, mediosDePago, politicaEnvios }
+  const conPixelMeta = !!config.business.metaPixelId
+
+  return { nombreComercio, razonSocial, cuit, email, canalAlternativo, mediosDePago, politicaEnvios, conPixelMeta }
 }
 
 // "{{nombre_comercio}}, CUIT {{cuit_comercio}}" → sin CUIT queda solo el nombre.
@@ -246,6 +250,7 @@ export function armarPrivacidad(d: DatosLegales): DocumentoLegal {
             'Atender consultas, reclamos, devoluciones o solicitudes de garantía.',
           ] },
           { tipo: 'parrafo', texto: 'No compartimos tus datos con terceros ajenos a la operación de esta tienda, salvo con los proveedores necesarios para prestar el servicio (por ejemplo, la plataforma Órbita que aloja la tienda, el servicio de pago, y la empresa de envíos cuando corresponda).' },
+          ...(d.conPixelMeta ? [{ tipo: 'parrafo' as const, texto: 'Para medir nuestros anuncios en Instagram y Facebook, cuando comprás le avisamos a Meta Platforms el monto y los productos de la compra, junto con tu email, tu teléfono y tu nombre convertidos en un código irreversible (no viajan legibles), para que Meta pueda relacionar la compra con un anuncio. Si en el aviso de cookies elegís "Solo necesarias", no le avisamos nada de tus compras en esta tienda.' }] : []),
         ],
       },
       {
@@ -294,7 +299,7 @@ export function armarCookies(d: DatosLegales): DocumentoLegal {
       {
         titulo: '3. Cookies de estadísticas',
         bloques: [
-          { tipo: 'parrafo', texto: 'Contamos cuántas personas visitan la tienda y qué páginas miran, para que el Comercio sepa qué funciona. Es lo único opcional que usamos:' },
+          { tipo: 'parrafo', texto: `Contamos cuántas personas visitan la tienda y qué páginas miran, para que el Comercio sepa qué funciona.${d.conPixelMeta ? '' : ' Es lo único opcional que usamos:'}` },
           { tipo: 'lista', items: [
             'En tu navegador se guarda una marca (orbita_v_…) que dura mientras la pestaña esté abierta, para contar una sola visita por sesión y no una por cada página.',
             'En el servidor se registra la visita con estos datos: la tienda, el dominio y la página visitada, y la fecha y hora. No se guarda tu dirección IP ni ningún dato que te identifique.',
@@ -302,10 +307,23 @@ export function armarCookies(d: DatosLegales): DocumentoLegal {
           { tipo: 'parrafo', texto: 'Si en el aviso de cookies elegís "Solo necesarias", tu visita no se cuenta. Podés cambiar de idea cuando quieras desde "Preferencias de cookies", al pie de la tienda.' },
         ],
       },
-      {
-        titulo: '4. Lo que no usamos',
-        bloques: [{ tipo: 'parrafo', texto: 'Esta tienda no usa cookies de publicidad, no arma perfiles sobre lo que hacés y no te sigue por otros sitios.' }],
-      },
+      d.conPixelMeta
+        ? {
+            titulo: '4. Cookies de publicidad',
+            bloques: [
+              { tipo: 'parrafo', texto: 'Usamos el píxel de Meta (la empresa de Instagram y Facebook) para saber qué nos traen nuestros anuncios y mostrárselos a personas con intereses parecidos a los de quienes nos compran:' },
+              { tipo: 'lista', items: [
+                'En tu navegador, Meta guarda sus cookies (_fbp y, si llegaste desde un anuncio, _fbc).',
+                'Le contamos a Meta las páginas que visitás, los productos que mirás, lo que agregás al carrito, cuándo empezás a comprar y tus compras (monto y productos).',
+                'Cuando comprás, además se lo avisamos desde nuestro servidor con tu email, tu teléfono y tu nombre convertidos en un código irreversible, junto con tu dirección IP y tu navegador, para que Meta pueda relacionarlo con un anuncio.',
+              ] },
+              { tipo: 'parrafo', texto: 'Meta trata estos datos según su propia política de privacidad. Si en el aviso de cookies elegís "Solo necesarias" (o apagás "Publicidad" en "Personalizar"), no se carga el píxel y no le avisamos nada de tus compras.' },
+            ],
+          }
+        : {
+            titulo: '4. Lo que no usamos',
+            bloques: [{ tipo: 'parrafo', texto: 'Esta tienda no usa cookies de publicidad, no arma perfiles sobre lo que hacés y no te sigue por otros sitios.' }],
+          },
       {
         titulo: '5. Servicios de terceros',
         bloques: [

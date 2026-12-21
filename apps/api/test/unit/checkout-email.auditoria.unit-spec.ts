@@ -10,7 +10,7 @@ import { StorefrontController } from '../../src/storefront/storefront.controller
 function armar() {
   const storefront = { resolveBusinessId: jest.fn().mockResolvedValue('biz-1') };
   const orders = { findOneForTracking: jest.fn().mockResolvedValue({ id: 'o-1' }) };
-  const ctrl = new StorefrontController(storefront as any, orders as any);
+  const ctrl = new StorefrontController(storefront as any, orders as any, {} as any);
   return { ctrl, orders };
 }
 

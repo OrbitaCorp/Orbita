@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/router'
 import { ChevronRight } from 'lucide-react'
 import { Button } from '@/design-system/components/Button'
+import { Anuncios } from './Anuncios'
 import { Calendario } from './Calendario'
 import { Comentarios } from './Comentarios'
 import { Estadisticas } from './Estadisticas'
@@ -21,9 +22,12 @@ import { SoloConTienda, VideoDeFuncion } from '@/modules/demo/SoloConTienda'
 //
 // Sin conectar, la pantalla principal muestra el video de cómo funciona Difusión (el de la demo) y
 // el modal de Instagram se abre solo al entrar para conectar la cuenta profesional en un paso.
+//
+// Anuncios (el píxel de Meta de la tienda, paquete Avanzado) es la excepción: no usa Instagram, así que no pasa por
+// la conexión ni abre el modal.
 
-type Vista = 'instagram' | 'mensajes' | 'publicaciones' | 'sugeridas' | 'calendario' | 'comentarios' | 'estadisticas'
-type Funcion = Exclude<Vista, 'instagram'>
+type Vista = 'instagram' | 'mensajes' | 'publicaciones' | 'sugeridas' | 'calendario' | 'comentarios' | 'estadisticas' | 'anuncios'
+type Funcion = Exclude<Vista, 'instagram' | 'anuncios'>
 
 // Chips del celular: las mismas pantallas que el menú lateral de la compu.
 const CHIPS: { vista: Vista; label: string }[] = [
@@ -34,6 +38,7 @@ const CHIPS: { vista: Vista; label: string }[] = [
   { vista: 'calendario', label: 'Calendario' },
   { vista: 'comentarios', label: 'Comentarios' },
   { vista: 'estadisticas', label: 'Estadísticas' },
+  { vista: 'anuncios', label: 'Anuncios' },
 ]
 
 // Lo que se puede hacer con Instagram conectado: la lista de la presentación (cada una abre su pantalla).
@@ -47,7 +52,7 @@ const FUNCIONES: Record<Funcion, { titulo: string; texto: string }> = {
 }
 
 function esVista(v: unknown): v is Vista {
-  return v === 'instagram' || v === 'mensajes' || v === 'publicaciones' || v === 'sugeridas' || v === 'calendario' || v === 'comentarios' || v === 'estadisticas'
+  return v === 'instagram' || v === 'mensajes' || v === 'publicaciones' || v === 'sugeridas' || v === 'calendario' || v === 'comentarios' || v === 'estadisticas' || v === 'anuncios'
 }
 
 export default function Difusion() {
@@ -63,12 +68,12 @@ export default function Difusion() {
   // Demo pública: Difusión pide la cuenta de Instagram del negocio; se explica en vez de ofrecer conectar.
   const demo = esVisitanteDemo()
   useEffect(() => {
-    if (demo) return
+    if (demo || vista === 'anuncios') return
     if (visible && estado && !estado.connected && !yaSeOfrecio) {
       setAbierto(true)
       setYaSeOfrecio(true)
     }
-  }, [demo, visible, estado, yaSeOfrecio])
+  }, [demo, vista, visible, estado, yaSeOfrecio])
 
   // Al volver del login de Instagram la API manda ?ig=conectado | sin-suscripcion | error (se vuelve a
   // la pantalla desde la que se pidió la conexión): se abre el modal con el resultado, se refresca el
@@ -101,7 +106,7 @@ export default function Difusion() {
   return (
     <div className="dif-pagina">
       <style>{CSS}</style>
-      {conectado && (
+      {(conectado || (!demo && vista === 'anuncios')) && (
         <nav className="dif-chips" aria-label="Pantallas de Difusión">
           {CHIPS.map((c) => (
             <button
@@ -121,6 +126,8 @@ export default function Difusion() {
 
       {demo ? (
         <SoloConTienda funcion="difusion" />
+      ) : vista === 'anuncios' ? (
+        <Anuncios />
       ) : !visible ? (
         <div className="dif-tarjeta dif-aviso">Instagram todavía no está disponible para tu negocio.</div>
       ) : (

@@ -1,4 +1,4 @@
-import { IsString, IsOptional, IsInt, IsUUID, IsEmail, IsArray, IsIn, IsNotEmpty, MaxLength, ValidateNested, Min, Max, ArrayMaxSize } from 'class-validator';
+import { IsString, IsOptional, IsInt, IsUUID, IsEmail, IsArray, IsIn, IsNotEmpty, MaxLength, ValidateNested, Min, Max, ArrayMaxSize, IsBoolean } from 'class-validator';
 import { Type } from 'class-transformer';
 
 // Topes (auditoría interna 10/09, ítem `api.orders`): este es el alta PÚBLICA
@@ -40,6 +40,15 @@ class CheckoutShippingAddressInput {
   @IsString() @IsNotEmpty() @MaxLength(100) city!: string;
   @IsString() @IsNotEmpty() @MaxLength(20) zip!: string;
 }
+// Lo que manda la tienda cuando tiene píxel de Meta (meta-pixel.service.ts): las cookies del píxel, la página y si el
+// comprador dejó usar publicidad en el aviso de cookies. La IP y el navegador los toma el servidor, no se piden.
+export class CheckoutMetaInput {
+  @IsBoolean() publicidad!: boolean;
+  @IsOptional() @IsString() @MaxLength(400) fbp?: string;
+  @IsOptional() @IsString() @MaxLength(400) fbc?: string;
+  @IsOptional() @IsString() @MaxLength(1000) url?: string;
+}
+
 export class CheckoutDto {
   @IsArray() @ArrayMaxSize(100) @ValidateNested({ each: true }) @Type(() => CheckoutItemInput) items!: CheckoutItemInput[];
   @ValidateNested() @Type(() => CheckoutBuyerInput) buyer!: CheckoutBuyerInput;
@@ -99,4 +108,5 @@ export class CheckoutDto {
   // Mismo criterio de obligatoriedad que `carrier`: opcional acá, obligatorio
   // con DELIVERY, validado en el controller.
   @IsOptional() @IsIn(['DOMICILIO', 'SUCURSAL']) carrierDeliveryMode?: string;
+  @IsOptional() @ValidateNested() @Type(() => CheckoutMetaInput) meta?: CheckoutMetaInput;
 }

@@ -15,7 +15,7 @@ import type { ComponentType } from 'react'
 import {
     Users, MessageSquare, Tag, BarChart3, Megaphone, Sparkles, Palette, CreditCard, Truck, Globe,
     RotateCcw, Building2, Phone, Share2, UserPlus, Bell, History, Receipt, BookOpen, LifeBuoy,
-    Store, LogOut, Moon, Search, ChevronRight, AlertTriangle, ArrowLeftRight, Plus,
+    Store, LogOut, Moon, Search, ChevronRight, AlertTriangle, ArrowLeftRight, Plus, Target,
 } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
 import { conFundidoDeTema, esOscuro, useDarkMode } from '@/hooks/useDarkMode'
@@ -65,6 +65,7 @@ const GRUPOS: Grupo[] = [
         titulo: 'Hacé crecer tu tienda',
         filas: [
             { label: 'Difusión en Instagram', Icon: Megaphone, seccion: 'difusion', modulo: 'difusion', alias: 'instagram publicar publicaciones redes', badge: 'instagram' },
+            { label: 'Anuncios en Meta', Icon: Target, seccion: 'difusion', vista: 'anuncios', modulo: 'difusion', alias: 'pixel píxel meta facebook publicidad conversiones' },
             { label: 'Avanzado', Icon: Sparkles, seccion: 'avanzado', modulo: 'avanzado', alias: 'juegos plantillas dos por uno prueba social' },
         ],
     },

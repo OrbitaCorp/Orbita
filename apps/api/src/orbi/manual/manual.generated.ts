@@ -10,7 +10,7 @@
 import type { ManualGenerado } from './manual.types';
 
 export const MANUAL_GENERADO: ManualGenerado = {
-  "version": "99f16294e5133355",
+  "version": "60c20e970ab4e3e0",
   "temas": [
     {
       "id": "panel-y-tienda",
@@ -457,6 +457,17 @@ export const MANUAL_GENERADO: ManualGenerado = {
         "seccion": "difusion",
         "vista": "estadisticas",
         "label": "Ir a Estadísticas"
+      }
+    },
+    {
+      "id": "pixel-meta",
+      "capitulo": "Difusión",
+      "titulo": "El píxel de Meta de tu tienda (anuncios)",
+      "texto": "En Difusión → Anuncios conectás tu píxel de Meta (función del paquete Avanzado). Con él, tu tienda le cuenta a Meta quién la visita, qué productos mira, qué agrega al carrito, quién empieza a comprar y cada compra: así tus anuncios de Instagram y Facebook llegan a gente parecida a tus clientes y en el Administrador de anuncios ves cuántas ventas trajo cada uno. No hace falta tener Instagram conectado.\n\n1. Cargá el número del píxel: Escribí el número de tu píxel (en Meta se llama «conjunto de datos»; son solo números) y tocá \"Guardar\". Lo encontrás en el Administrador de eventos de Meta, con la cuenta con la que hacés tus anuncios: \"¿Dónde lo encuentro?\" te muestra los pasos. Desde ese momento corre en tu tienda (en tu subdominio y en tu dominio propio).\n2. Sumá las ventas avisadas desde Órbita (recomendado): Con el píxel cargado aparece Ventas avisadas desde Órbita: pegá la clave de la API de Conversiones que generás en el Administrador de eventos (\"¿Cómo la genero?\") y tocá \"Guardar\". Órbita la prueba con Meta antes de guardarla y la guarda cifrada. Desde ahí, cada venta se le avisa a Meta también desde Órbita (con Mercado Pago, cuando se aprueba el pago; y las que cierra Orbi por chat), así cuentan las que el navegador pierde. Meta junta los dos avisos de la misma compra y la cuenta una sola vez.\n\nLa pantalla te muestra cuándo recibió Meta datos de tu tienda por última vez y cuántas ventas se avisaron en los últimos 30 días. Si la clave deja de funcionar, te lo dice ahí mismo: generá una nueva y cargala con \"Cambiar clave\". Con \"Cambiar\" ponés otro píxel (la clave del anterior se borra) y con \"Quitar\" lo sacás.\n\nDato: El píxel corre solo en tu tienda: nunca en el panel, en la vista previa de Apariencia ni en la demo. Cuando tu tienda tiene píxel, el aviso de cookies suma la opción Publicidad: quien elige «Solo necesarias» no se mide ni se avisa su compra, y las políticas de cookies y de privacidad de tu tienda lo explican solas.\n\nOjo: Con el plan Base la pantalla te cuenta qué es y te lleva a \"Ver Avanzado\". Si dejás Avanzado, el píxel deja de correr pero queda guardado: vuelve a funcionar al activarlo de nuevo.",
+      "destino": {
+        "seccion": "difusion",
+        "vista": "anuncios",
+        "label": "Ir a Anuncios"
       }
     },
     {

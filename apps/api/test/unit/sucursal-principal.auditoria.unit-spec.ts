@@ -78,7 +78,7 @@ describe('La tienda vende contra la sucursal principal', () => {
       branch: { findFirst: branchFindFirst(principal) },
       product: { findFirst: jest.fn().mockResolvedValue(null) },
     };
-    return { svc: new StorefrontService(prisma as never, {} as never, {} as never), prisma };
+    return { svc: new StorefrontService(prisma as never, {} as never, {} as never, { pixelPublico: async () => null } as never), prisma };
   }
 
   it('el detalle de un producto lee el stock de la principal, no el de la más vieja', async () => {
@@ -123,7 +123,7 @@ describe('La tienda vende contra la sucursal principal', () => {
         ),
       },
     };
-    const svc = new StorefrontService(prisma as never, {} as never, {} as never);
+    const svc = new StorefrontService(prisma as never, {} as never, {} as never, { pixelPublico: async () => null } as never);
     const cfg = await svc.getConfig('t');
     expect(cfg.payment).toMatchObject({ pickupBranchName: 'Principal', pickupAddress: 'Av. Corrientes 1234' });
     expect(prisma.branch.findFirst).toHaveBeenCalledWith({

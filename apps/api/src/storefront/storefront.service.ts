@@ -6,6 +6,7 @@ import { buscarSucursalPrincipal, whereSucursalPrincipal } from '../common/utils
 import { StorefrontProductsQueryDto } from './dto/storefront-products-query.dto';
 import { MercadopagoService } from '../mercadopago/mercadopago.service';
 import { DiscountsService } from '../discounts/discounts.service';
+import { MetaPixelService } from '../meta-pixel/meta-pixel.service';
 import { fechaArgentina } from '../common/utils/hora-argentina';
 
 // Un negocio pausado o inactivo no debería ni resolver — mismo criterio que
@@ -161,6 +162,7 @@ export class StorefrontService {
     private readonly prisma: PrismaService,
     private readonly mercadopago: MercadopagoService,
     private readonly discounts: DiscountsService,
+    private readonly metaPixel: MetaPixelService,
   ) {}
 
   // Mercado Pago solo está REALMENTE disponible si el negocio activó el
@@ -395,7 +397,7 @@ export class StorefrontService {
   async getConfig(slug: string) {
     const business = await this.resolveBusiness(slug);
 
-    const [appearance, contact, pickupBranch] = await Promise.all([
+    const [appearance, contact, pickupBranch, metaPixelId] = await Promise.all([
       this.prisma.storefrontConfig.findUnique({ where: { businessId: business.id } }),
       this.prisma.businessConfig.findUnique({ where: { businessId: business.id } }),
       // Solo se usa si "Retiro en local" está activo — la sucursal principal
@@ -409,10 +411,14 @@ export class StorefrontService {
         where: whereSucursalPrincipal(business.id),
         select: { name: true, address: true },
       }),
+      // El píxel de Meta del dueño (Difusión → Anuncios, paquete Avanzado): la tienda lo carga en el navegador. No es un
+      // secreto (viaja en cada pedido del píxel). Si falla, la tienda anda igual, sin píxel.
+      this.metaPixel.pixelPublico(business.id, business.isDemo).catch(() => null),
     ]);
 
     return {
       business: {
+        metaPixelId,
         id: business.id,
         name: business.name,
         subdomain: business.subdomain,
