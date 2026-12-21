@@ -59,7 +59,11 @@ export class WhatsappWebhookController {
     // les contesta a los socios con datos internos. El resto, Orbi de cada tienda.
     const deOrbi: typeof nuevos = [];
     const deLaEmpresa: typeof nuevos = [];
-    for (const m of nuevos) (await this.ruteo.atiende(m) ? deLaEmpresa : deOrbi).push(m);
+    for (const m of nuevos) {
+      // Un botón de Turnos (del recordatorio o de la reserva con botones) se contesta ya, sin IA (whatsapp-bot.service.ts).
+      if (await this.bot.atenderOpcionDeTurnos(m)) continue;
+      (await this.ruteo.atiende(m) ? deLaEmpresa : deOrbi).push(m);
+    }
     if (deOrbi.length > 0) await this.bot.atender(deOrbi);
     if (deLaEmpresa.length > 0) await this.ruteo.atender(deLaEmpresa);
     // Lo que escribió el dueño desde un número vinculado (no es un cliente): lo atiende el asistente del dueño.

@@ -21,7 +21,10 @@ import { WhatsappRuteoService } from './whatsapp-ruteo.service';
 import type { EmbeddedSignupDto } from './dto/embedded-signup.dto';
 import { WhatsappMediosService } from './whatsapp-medios.service';
 import type { ReservaModulo } from '@prisma/client';
-import { BOTON_AVISO_QUE_PUEDO_HACER, EN_REVISION, IDIOMA, nombreRecordatorio, plantillaRecordatorio } from './plantillas';
+import {
+  BOTON_AVISO_QUE_PUEDO_HACER, EN_REVISION, IDIOMA, nombreRecordatorio, nombreRecordatorioConBotones, plantillaRecordatorio, plantillaRecordatorioConBotones,
+  tieneRecordatorioConBotones,
+} from './plantillas';
 
 /** Cómo va la plantilla de recordatorio de un negocio en Meta. */
 export interface EstadoPlantilla { estado: string; motivo: string | null }
@@ -59,14 +62,21 @@ interface WaMedia {
   caption?: string;
   filename?: string;
 }
-interface WaMessage {
+export interface WaMessage {
   id: string;
   from: string;
   timestamp?: string;
   type: string;
   text?: { body?: string };
-  button?: { text?: string };
-  interactive?: { button_reply?: { id?: string; title?: string }; list_reply?: { id?: string; title?: string } };
+  /** Un botón de respuesta rápida de una plantilla: el texto y el payload que le pusimos al mandarla. */
+  button?: { text?: string; payload?: string };
+  interactive?: {
+    type?: string;
+    button_reply?: { id?: string; title?: string };
+    list_reply?: { id?: string; title?: string };
+    /** Terminó un formulario (WhatsApp Flow): lo que devolvió nuestro endpoint al cerrarlo, como JSON en texto. */
+    nfm_reply?: { name?: string; body?: string; response_json?: string };
+  };
   image?: WaMedia;
   video?: WaMedia;
   document?: WaMedia;
@@ -131,6 +141,29 @@ class GraphError extends BadGatewayException {
     readonly code?: number,
   ) {
     super(`WhatsApp respondió con un error: ${message}`);
+  }
+}
+
+/**
+ * La opción que eligió la persona: la fila o el botón que tocó, el botón de una plantilla de Turnos (el recordatorio:
+ * su payload es "t:…") o el formulario de turnos que terminó.
+ */
+export function opcionDelMensaje(m: WaMessage): string | undefined {
+  const payload = m.type === 'button' && m.button?.payload?.startsWith('t:') ? m.button.payload : undefined;
+  return m.interactive?.list_reply?.id ?? m.interactive?.button_reply?.id ?? payload ?? turnoDelFormulario(m.interactive?.nfm_reply?.response_json);
+}
+
+/**
+ * El formulario de turnos (WhatsApp Flow) se cierra con el id del turno que sacó (whatsapp-flows.service.ts): se atiende
+ * como la opción "t:flow:<id>", que contesta con el resumen, la seña y el link (turnos-botones.ts).
+ */
+function turnoDelFormulario(json: string | undefined): string | undefined {
+  if (!json) return undefined;
+  try {
+    const r = (JSON.parse(json) as { reserva?: unknown }).reserva;
+    return typeof r === 'string' && /^[0-9a-f-]{36}$/i.test(r) ? `t:flow:${r}` : undefined;
+  } catch {
+    return undefined;
   }
 }
 
@@ -393,6 +426,7 @@ export class WhatsappService {
     if (m.type === 'reaction') return null; // una reacción no es un mensaje del hilo
     if (m.type === 'text') return m.text?.body?.trim() || null;
     if (m.type === 'button') return m.button?.text ?? '[Botón]';
+    if (m.type === 'interactive' && m.interactive?.nfm_reply) return 'Sacó un turno con el formulario';
     if (m.type === 'interactive') return m.interactive?.button_reply?.title ?? m.interactive?.list_reply?.title ?? '[Respuesta]';
     const etiqueta = ETIQUETA_TIPO[m.type] ?? '[Mensaje no compatible]';
     const media = m.image ?? m.video ?? m.document;
@@ -459,8 +493,9 @@ export class WhatsappService {
     ]);
     const messageId = (mensaje as { id?: string } | undefined)?.id;
     if (!messageId) return null;
-    // Si tocó una opción de un menú (lista o botón), su id; si escribió, el texto.
-    const opcionId = m.interactive?.list_reply?.id ?? m.interactive?.button_reply?.id;
+    // Si tocó una opción de un menú (lista o botón), su id; si escribió, el texto. De un botón de plantilla, solo los de
+    // Turnos ("t:…", el recordatorio con botones): los de las otras plantillas traen su texto y se atienden como texto.
+    const opcionId = opcionDelMensaje(m);
     // Un audio entra como "[Audio]": si Orbi atiende el chat, lo baja y lo transcribe él (atencion-de-orbi.ts), así no
     // se gasta en transcribir los chats que atiende una persona.
     const audio = m.type === 'audio' && m.audio?.id ? { audio: { mediaId: m.audio.id, mime: m.audio.mime_type ?? 'audio/ogg' } } : {};
@@ -1054,7 +1089,12 @@ export class WhatsappService {
 
   /** La plantilla de recordatorio del módulo en la cuenta conectada, o null si todavía no se creó (o no hay cuenta). */
   async estadoPlantillaRecordatorio(businessId: string, modulo: ReservaModulo): Promise<EstadoPlantilla | null> {
-    return this.estadoPlantilla(businessId, nombreRecordatorio(modulo));
+    const comun = await this.estadoPlantilla(businessId, nombreRecordatorio(modulo));
+    if (!tieneRecordatorioConBotones(modulo)) return comun;
+    // Con botones (Turnos): la que se usa es esa apenas Meta la aprueba; mientras la revisa, sigue la de antes si estaba.
+    const conBotones = await this.estadoPlantilla(businessId, nombreRecordatorioConBotones(modulo));
+    if (conBotones?.estado === 'APPROVED' || !comun) return conBotones ?? comun;
+    return comun.estado === 'APPROVED' ? comun : (conBotones ?? comun);
   }
 
   /** Cómo va una plantilla (por nombre) en la cuenta conectada del negocio, o null si todavía no se creó (o no hay cuenta). */
@@ -1080,7 +1120,9 @@ export class WhatsappService {
     if (conexion?.status !== 'ACTIVE') throw new BadRequestException('Conectá tu WhatsApp Business primero.');
     const negocio = await this.prisma.business.findUnique({ where: { id: businessId }, select: { subdomain: true } });
     if (!negocio) throw new NotFoundException('Negocio no encontrado');
-    return this.asegurarPlantilla(businessId, plantillaRecordatorio(modulo, negocio.subdomain));
+    if (!tieneRecordatorioConBotones(modulo)) return this.asegurarPlantilla(businessId, plantillaRecordatorio(modulo, negocio.subdomain));
+    const creada = await this.asegurarPlantilla(businessId, plantillaRecordatorioConBotones(modulo));
+    return (await this.estadoPlantillaRecordatorio(businessId, modulo)) ?? creada;
   }
 
   /**
@@ -1109,6 +1151,36 @@ export class WhatsappService {
     const fila = { metaId: creada.id ?? null, estado, motivo: null, idioma: IDIOMA, revisadaEn: new Date() };
     await this.prisma.whatsappPlantilla.upsert({ where: donde, create: { businessId, wabaId: cred.waba_id, nombre, ...fila }, update: fila });
     return { estado, motivo: null };
+  }
+
+  // ── Formularios (WhatsApp Flows) ───────────────────────────────────────────
+
+  /**
+   * Le registra al número del negocio la clave pública de los formularios (la misma para todos: la privada está en Secret
+   * Manager). WhatsApp cifra con ella lo que manda a nuestro endpoint. Hay que volver a hacerlo si el número se registra
+   * de nuevo. Devuelve el id de la cuenta (WABA) de la conexión.
+   */
+  async registrarClavePublicaDeFlows(businessId: string, pem: string): Promise<string> {
+    const cred = await this.credenciales(businessId);
+    if (!cred) throw new BadRequestException('WhatsApp no está conectado');
+    await this.graphCall(`/${cred.phone_number_id}/whatsapp_business_encryption`, cred.access_token, { method: 'POST', body: JSON.stringify({ business_public_key: pem }) });
+    return cred.waba_id;
+  }
+
+  /** Crea y publica un formulario en la cuenta del negocio. Devuelve su id y, si Meta no lo publicó, por qué. */
+  async crearFlow(businessId: string, def: { name: string; categories: string[]; flow_json: string; endpoint_uri: string }): Promise<{ id: string | null; wabaId: string; errores: string[] }> {
+    const cred = await this.credenciales(businessId);
+    if (!cred) throw new BadRequestException('WhatsApp no está conectado');
+    const r = await this.graphCall<{ id?: string; success?: boolean; validation_errors?: { error?: string; message?: string }[] }>(
+      `/${cred.waba_id}/flows`, cred.access_token, { method: 'POST', body: JSON.stringify({ ...def, publish: true }) },
+    );
+    return { id: r.id ?? null, wabaId: cred.waba_id, errores: (r.validation_errors ?? []).map((e) => e.message ?? e.error ?? 'error').slice(0, 5) };
+  }
+
+  /** La cuenta (WABA) de la conexión activa del negocio, sin descifrar nada; null si no está conectado. */
+  async cuentaConectada(businessId: string): Promise<string | null> {
+    const c = await this.prisma.whatsappConnection.findUnique({ where: { businessId }, select: { wabaId: true, status: true } });
+    return c?.status === 'ACTIVE' ? c.wabaId : null;
   }
 
   private async plantillaPorNombre(wabaId: string, token: string, nombre: string): Promise<{ id?: string; status?: string; rejected_reason?: string } | null> {

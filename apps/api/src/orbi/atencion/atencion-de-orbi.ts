@@ -11,6 +11,7 @@ import { mesArgentina, rangoDeMesArgentina } from '../../common/utils/hora-argen
 import { describeError } from '../../common/utils/describe-error.util';
 import { herramientasDelBot, HerramientasDelBot, type ContextoDelBot, type ResultadoDeHerramienta } from './herramientas';
 import { HerramientasDeTurnos, herramientasDeTurnos, promptDeTurnos, type AgendaDelChat } from './turnos';
+import { TurnosPorBotones } from './turnos-botones';
 import type { DisponibilidadService } from '../../reservas/disponibilidad.service';
 import type { LlmToolDefinition } from '../llm/llm-adapter.interface';
 import { ID_CAMBIAR, ID_CONFIRMAR, type PedidosPorChatService, borradorVigente, esAfirmativo, esNegativo, textoDelResumen } from './pedidos';
@@ -127,6 +128,8 @@ export abstract class AtencionDeOrbi<Cfg extends ConfigDeAtencion> {
   protected readonly herramientas: HerramientasDelBot;
   /** Las de un negocio de Turnos. Solo si el canal recibe la disponibilidad de reservas (hoy, WhatsApp). */
   protected readonly herramientasDeTurnos?: HerramientasDeTurnos;
+  /** Sacar, cambiar y cancelar turnos con botones y listas, sin IA (turnos-botones.ts). Solo con el motor de reservas. */
+  protected readonly turnosPorBotones?: TurnosPorBotones;
 
   constructor(
     protected readonly prisma: PrismaService,
@@ -135,12 +138,13 @@ export abstract class AtencionDeOrbi<Cfg extends ConfigDeAtencion> {
     protected readonly llm: Pick<LlmAdapter, 'streamChat'>,
     protected readonly pedidos?: PedidosPorChatService,
     protected readonly notificaciones?: NotificationsService,
-    disponibilidad?: Pick<DisponibilidadService, 'delDia'>,
+    disponibilidad?: Pick<DisponibilidadService, 'delDia'> & Partial<Pick<DisponibilidadService, 'rango'>>,
     /** El motor de reservas: con él, en un negocio de Turnos Orbi saca, cambia y cancela turnos (turnos.ts). */
     agenda?: AgendaDelChat,
   ) {
     this.herramientas = new HerramientasDelBot(this.prisma, storefront);
     if (disponibilidad) this.herramientasDeTurnos = new HerramientasDeTurnos(this.prisma, storefront, disponibilidad, agenda);
+    if (disponibilidad?.rango && agenda) this.turnosPorBotones = new TurnosPorBotones(this.prisma, { delDia: disponibilidad.delDia.bind(disponibilidad), rango: disponibilidad.rango.bind(disponibilidad) }, agenda);
   }
 
   /** Si el negocio es de Turnos y este canal sabe atenderlo: otras herramientas, otro prompt, sin menú ni pedidos. */
@@ -168,6 +172,14 @@ export abstract class AtencionDeOrbi<Cfg extends ConfigDeAtencion> {
     return false;
   }
   /** Si este canal puede usar la IA con esta configuración (WhatsApp "solo menú" no). */
+  /**
+   * En un negocio de Turnos, lo que se contesta sin IA antes que ella (WhatsApp: las opciones y la reserva con botones).
+   * Devuelve true si ya contestó.
+   */
+  protected async atenderTurnosSinModelo(_m: MensajeDeCliente, _cfg: Cfg, _negocio: Negocio): Promise<boolean> {
+    return false;
+  }
+
   protected usaIa(_cfg: Cfg): boolean {
     return true;
   }
@@ -412,6 +424,8 @@ export abstract class AtencionDeOrbi<Cfg extends ConfigDeAtencion> {
 
     // El menú de opciones es de la tienda (catálogo, pedidos, promos): un negocio de Turnos conversa.
     if (!deTurnos && (await this.atenderSinModelo(m, cfg, negocio, ctx))) return;
+    // Un negocio de Turnos: un saludo o "quiero un turno" se contestan con botones, sin gastar IA; lo demás lo conversa ella.
+    if (deTurnos && (await this.atenderTurnosSinModelo(m, cfg, negocio))) return;
 
     if (!m.esTexto) {
       const texto = audioFallido === 'largo' ? MENSAJE_AUDIO_LARGO : audioFallido === 'error' ? MENSAJE_AUDIO_NO_SE_ENTENDIO : MENSAJE_SIN_MEDIOS;

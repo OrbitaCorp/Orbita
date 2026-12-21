@@ -1062,6 +1062,30 @@ Business desde Mensajes → WhatsApp con el botón de Meta, sin pegar datos a ma
   hace falta suscribir el webhook de plantillas** en el panel de Meta. Con la plantilla aprobada, el mismo disparo manda
   los recordatorios (`WhatsappRecordatoriosService`); mientras no lo está, o si el celular no se lee o Meta rechaza el
   envío, salen por email. Cada mensaje lo cobra Meta a la cuenta del negocio.
+- **Recordatorio de Turnos con botones:** en Turnos el disparo pide además `orbita_recordatorio_turno_botones` (Confirmo /
+  Cambiar horario / Cancelar turno, sin el botón del link). Mientras Meta no la aprueba sigue saliendo la común; aprobada,
+  sale esta. Cada botón llega al webhook como `button.payload` = `t:a|r|c:<reserva>` y lo contesta
+  `TurnosPorBotones` (`src/orbi/atencion/turnos-botones.ts`) sin IA y aunque el negocio no tenga a Orbi. Sin migración.
+- **Turnos por botones y listas (Avanzado):** «quiero un turno», un saludo o el botón «Sacar un turno» abren la reserva
+  con listas (servicio → con quién → día → hora → confirmar), sin IA: cada toque lleva todo en su id (`t:…`) y se
+  vuelve a validar contra el motor de reservas. Lo que no es eso, lo conversa la IA como antes.
+- **Formulario de turnos (WhatsApp Flows, Avanzado):** si el negocio lo tiene publicado, en vez de las listas Orbi manda
+  un formulario que se completa adentro del chat (`src/whatsapp/flows/`). Hace falta:
+  1. **El secret `WHATSAPP_FLOWS_CLAVE_PRIVADA`** (clave RSA de 2048 bits en PEM, la misma para todos los negocios). Crearlo
+     ANTES del próximo `deploy.sh` (está en su lista `SECRETS`: si no existe, el deploy falla):
+     `openssl genrsa -out flows.pem 2048` y `gcloud secrets create WHATSAPP_FLOWS_CLAVE_PRIVADA --data-file=flows.pem
+     --project orbita-api-corp`; después borrar `flows.pem`. **No va a staging** (no tiene WhatsApp; `staging.sh` no lo
+     monta). Sin el secret no se crea ningún formulario y todo sigue con listas.
+  2. Nada más a mano: el disparo de cada 5 minutos, a los negocios de Turnos con WhatsApp, Orbi prendido y el Avanzado
+     (de a 5 por corrida), le registra al número la clave pública (`POST /{phone}/whatsapp_business_encryption`) y crea
+     y publica el formulario (`POST /{waba}/flows`, `orbita_flow_reserva_turno`, categoría APPOINTMENT_BOOKING) con el
+     endpoint `https://api.orbita.site/api/v1/webhooks/whatsapp/flows` (`WHATSAPP_FLOWS_ENDPOINT` lo cambia). Queda en
+     `whatsapp_plantillas` (estado `PUBLISHED`, o `ERROR` con el motivo; se reintenta al día). Sin migración.
+  3. El endpoint descifra cada pedido (RSA-OAEP SHA-256 + AES-128-GCM), valida la firma con `WHATSAPP_APP_SECRET` y un
+     token firmado que dice de qué negocio, chat y número es (24 h). Al confirmar saca el turno con el mismo motor que el
+     sitio; el resumen, la seña y el link llegan al chat como respuesta al formulario (`nfm_reply` → `t:flow:<reserva>`).
+  Si Meta no publica el formulario (por ejemplo, porque pide la app conectada o la verificación del negocio), queda el
+  motivo en `whatsapp_plantillas.motivo` y Orbi sigue con las listas. **No se probó todavía contra Meta.**
 
 ## Troubleshooting — problemas ya resueltos (para no repetir la pelea)
 

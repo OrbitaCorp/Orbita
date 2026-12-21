@@ -75,6 +75,49 @@ export function componentesVolver(v: { nombre: string; tiempo: string; servicio:
 /** Un valor para una variable: sin saltos de línea ni tabulaciones, sin espacios de más y no vacío. */
 export const limpiarParametro = (s: string, porDefecto = '-') => s.replace(/[\n\r\t]+/g, ' ').replace(/ {2,}/g, ' ').trim().slice(0, 300) || porDefecto;
 
+// ─── Recordatorio con botones (Turnos) ───────────────────────────────────────
+// La misma idea, con tres respuestas rápidas en lugar del link: "Confirmo", "Cambiar horario" y "Cancelar turno". Cada
+// botón lleva el id de la reserva (se pone al mandarla), así el toque llega al webhook como una opción "t:…" y la contesta
+// la reserva con botones (orbi/atencion/turnos-botones.ts), sin IA y aunque el negocio no tenga a Orbi. Sin link: con
+// cuatro botones WhatsApp esconde dos detrás de "Ver todas las opciones". Es otra plantilla (otro nombre), así los negocios
+// que ya tenían la de antes la siguen usando hasta que Meta apruebe esta (que se pide sola: whatsapp-recordatorios).
+
+/** Los módulos con recordatorio con botones: los que tienen reserva con botones por WhatsApp. */
+export const tieneRecordatorioConBotones = (modulo: ReservaModulo) => modulo === 'TURNOS';
+
+export const nombreRecordatorioConBotones = (modulo: ReservaModulo) => `${nombreRecordatorio(modulo)}_botones`;
+
+/** Las respuestas del recordatorio con botones, en orden: el id de la opción (t:<acción>:<reserva>) y el texto. */
+export const BOTONES_RECORDATORIO: readonly { accion: 'a' | 'r' | 'c'; texto: string }[] = [
+  { accion: 'a', texto: 'Confirmo' },
+  { accion: 'r', texto: 'Cambiar horario' },
+  { accion: 'c', texto: 'Cancelar turno' },
+];
+
+export function plantillaRecordatorioConBotones(modulo: ReservaModulo) {
+  return {
+    name: nombreRecordatorioConBotones(modulo),
+    language: IDIOMA,
+    category: 'UTILITY',
+    components: [
+      {
+        type: 'BODY',
+        text: `Hola {{1}}, te recordamos tu ${QUE[modulo]} en {{2}}: {{3}}. Si no podés ir, cambialo o cancelalo desde acá, así el lugar le queda a otra persona.`,
+        example: { body_text: [['Ana', 'Barbería Norte', 'Corte con Martín, viernes 4 de diciembre a las 10:00']] },
+      },
+      { type: 'BUTTONS', buttons: BOTONES_RECORDATORIO.map((b) => ({ type: 'QUICK_REPLY', text: b.texto })) },
+    ],
+  };
+}
+
+/** Los componentes del recordatorio con botones: los datos y, en cada botón, la acción con el id de la reserva. */
+export function componentesRecordatorioConBotones(v: { nombre: string; negocio: string; queYCuando: string; reservaId: string }) {
+  return [
+    { type: 'body', parameters: [v.nombre, v.negocio, v.queYCuando].map((text) => ({ type: 'text', text: limpiarParametro(text) })) },
+    ...BOTONES_RECORDATORIO.map((b, i) => ({ type: 'button', sub_type: 'quick_reply', index: String(i), parameters: [{ type: 'payload', payload: `t:${b.accion}:${v.reservaId}` }] })),
+  ];
+}
+
 /** Los componentes del mensaje que se manda con la plantilla de recordatorio. */
 export function componentesRecordatorio(v: { nombre: string; negocio: string; queYCuando: string; token: string }) {
   return [
