@@ -56,6 +56,7 @@ export function CaptacionWhatsapp() {
           {[
             { titulo: 'Primer mensaje: salen parejo, la que menos salió', mensajes: estado.mensajes },
             { titulo: 'Segundo mensaje, a los 5 días, a quien no contestó', mensajes: estado.segundos ?? [] },
+            { titulo: 'A quien ya tiene página web: este en lugar de los otros, una sola vez', mensajes: estado.conWeb ?? [] },
             { titulo: 'Cierre después de «Ver demo» o «Ver tienda real»: antes de las 24 h sale como mensaje común (gratis); esta plantilla, solo si ya pasaron', mensajes: estado.cierres ?? [] },
           ].filter((g) => g.mensajes.length > 0).map((g) => (
           <div key={g.titulo} style={{ display: 'flex', flexDirection: 'column', gap: 8, maxWidth: 520 }}>

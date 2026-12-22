@@ -15,8 +15,14 @@ import type { LlmAdapter, LlmEvent, LlmMessage, LlmToolDefinition } from './llm-
 
 export const WORKERS_AI_MODELO_POR_DEFECTO = '@cf/thinkingmachines/inkling-2-small';
 
+/**
+ * Tope de tokens de la respuesta, contando los que el modelo gasta en pensar. Con 1024, algunas respuestas de dos líneas
+ * llegaban cortadas a la mitad porque el razonamiento se comía el tope (22/12/2026). Se cobra lo que usa, no el tope.
+ */
+const MAX_TOKENS = 3072;
+
 interface RespuestaCompatible {
-  choices?: { message?: { content?: string | null; tool_calls?: { id?: string; function?: { name?: string; arguments?: string } }[] } }[];
+  choices?: { finish_reason?: string | null; message?: { content?: string | null; tool_calls?: { id?: string; function?: { name?: string; arguments?: string } }[] } }[];
   usage?: { prompt_tokens?: number; completion_tokens?: number; prompt_tokens_details?: { cached_tokens?: number }; completion_tokens_details?: { reasoning_tokens?: number } };
 }
 
@@ -58,7 +64,7 @@ export class WorkersAiAdapter implements LlmAdapter {
         }),
         ...(params.tools?.length ? { tools: params.tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } })) } : {}),
         temperature: 0.3,
-        max_tokens: 1024,
+        max_tokens: MAX_TOKENS,
         stream: false,
       }),
     });
@@ -69,6 +75,8 @@ export class WorkersAiAdapter implements LlmAdapter {
     const json = (await res.json()) as RespuestaCompatible & { result?: RespuestaCompatible };
     const data = json.result ?? json;
     const mensaje = data.choices?.[0]?.message;
+    // Se quedó sin tokens a mitad de la respuesta: no se manda una frase cortada, contesta el siguiente proveedor.
+    if (data.choices?.[0]?.finish_reason === 'length') throw new ServiceUnavailableException('Workers AI cortó la respuesta por el tope de tokens');
 
     if (mensaje?.content) yield { type: 'text', chunk: mensaje.content };
     for (const [i, tc] of (mensaje?.tool_calls ?? []).entries()) {

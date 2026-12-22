@@ -15,7 +15,7 @@ type Datos = { negocio: string; localidad: string; subrubro?: string | null };
 type Dato = 'negocio' | 'localidad' | 'preguntan' | 've';
 
 export interface Variante {
-  id: 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H' | 'I' | 'J' | 'K' | 'L' | 'M' | 'N' | 'P' | 'S' | 'V' | 'X' | 'Y';
+  id: 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H' | 'I' | 'J' | 'K' | 'L' | 'M' | 'N' | 'P' | 'S' | 'V' | 'W' | 'X' | 'Y';
   nombre: string;
   /** El cuerpo con {{1}}, {{2}}… como se le manda a Meta. */
   cuerpo: string;
@@ -242,6 +242,25 @@ export const SEGUNDOS: Variante[] = [
 ];
 
 /**
+ * A quien ya tiene página web (pedido de Mateo, 22/12/2026): no le falta una tienda, así que se le cuenta lo que nos
+ * diferencia. Va UNA sola vez por comercio: en lugar del segundo mensaje, o como primero si ya se sabía que tiene web (y
+ * entonces no hay segundo). El asistente y los juegos, después de la prueba, son del Avanzado: por eso "con todo incluido" y "desde".
+ */
+export const YA_TIENEN_WEB: Variante = {
+  id: 'W',
+  nombre: 'orbita_captacion_ya_tienen_web',
+  cuerpo:
+    'Hola! Somos de Órbita, de Misiones. Vimos que {{1}} ya tiene su página web, así que les contamos qué suma Órbita:\n\n' +
+    '- Un asistente por WhatsApp: le mandan la foto y carga el producto, cambia precios y les dice cuánto vendieron. También puede atender a sus clientes.\n' +
+    '- Publican en Instagram desde el mismo panel, en el momento o programado.\n' +
+    '- Juegos con premio para sus clientes, cupones y descuentos programados.\n\n' +
+    `Ya hay comercios que se pasaron a Órbita por esto. Los productos se pueden traer con un Excel. ${PRECIO}\n\n` +
+    `Si les interesa, toquen ${CIERRE_CORTO}`,
+  variables: ['negocio'],
+  botones: BOTONES_MISIONES,
+};
+
+/**
  * Las de las tandas del 14/12 al 18/12. Ya no se mandan, pero siguen acá: hay tiendas que las recibieron y
  * todavía pueden contestar (ver esOfertaDeTienda), y los envíos fallidos se buscan también por estos nombres.
  */
@@ -400,7 +419,7 @@ export function esBaja(texto: string): boolean {
  */
 export function esRespuestaAutomatica(texto: string): boolean {
   if (/chat\.whatsapp\.com\/|whatsapp\.com\/channel\//i.test(texto)) return true;
-  return /gracias por (comunicarte|comunicarse|escribir|escribirnos|contactar|contactarte|contactarnos|tu mensaje|su mensaje)|(en breve|a la brevedad|en un rato|en un ratito|lo antes posible) (te|le|les) (respondemos|responderemos|contestamos|contestaremos|atendemos|atenderemos)|horarios? de atencion|bienvenid[oa]s? a |no estamos disponibles|(unite|unete|sumate|sumete) a (nuestro|nuestra|mi) (grupo|canal|comunidad)|(respuesta|mensaje) automatic[oa]|fuera (del|de) (nuestro )?horario|(mira|mire|miren|visita|visite|conoce|conozca) nuestro catalogo/.test(normalizar(texto));
+  return /gracias por (comunicarte|comunicarse|escribir|escribirnos|contactar|contactarte|contactarnos|tu mensaje|su mensaje)|(en breve|a la brevedad|en un rato|en un ratito|lo antes posible) (te|le|les) (respondemos|responderemos|contestamos|contestaremos|atendemos|atenderemos)|horarios? de atencion|bienvenid[oa]s? a |no estamos disponibles|(unite|unete|sumate|sumete) a (nuestro|nuestra|mi) (grupo|canal|comunidad)|(respuesta|mensaje) automatic[oa]|fuera (del|de) (nuestro )?horario|(mira|mire|miren|visita|visite|conoce|conozca) nuestro catalogo|(visita|visite|conoce|conozca) nuestra (tienda|web|pagina)|(hace|haga|realiza|realice) (tu|su) (pedido|compra)/.test(normalizar(texto));
 }
 
 /**

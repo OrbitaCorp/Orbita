@@ -78,6 +78,11 @@ export function textoParaRetomar(p: Pendiente, o: { turismo: boolean; dias: numb
   }
 }
 
+/** A quien ya tiene su tienda: en vez de recordarle la demo, lo que suma Órbita (pedido de Mateo, 22/12/2026). */
+export const textoConTiendaPropia = (dias: number) =>
+  'Hola, por si te sirve para lo que ya tenés: con Órbita un asistente carga productos y puede atender a tus clientes por WhatsApp, ' +
+  `publicás en Instagram desde el panel y sumás juegos con premio, cupones y descuentos programados. Son ${dias} días gratis con todo incluido. ¿Qué te gustaría mejorar de tu tienda?`;
+
 /** El botón «Tengo una duda» del cierre: no es una opción del menú, se contesta aparte (WhatsappVentasService.atender). */
 export const DUDA = 'ORB_DUDA';
 export const PIDE_LA_DUDA = 'Dale, escribí tu duda por acá y te la contestamos.';

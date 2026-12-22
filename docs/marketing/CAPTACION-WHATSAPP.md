@@ -100,6 +100,18 @@ Instagram. Ese Instagram también se le pasa a todo el que crea su tienda por Wh
 
 **Si no contestan**, un segundo mensaje a los 5 días, una sola vez (ver «A quién primero», abajo).
 
+**Si ya tienen página web** (22/12), no se les ofrece «tener su tienda»: les va `orbita_captacion_ya_tienen_web`, con lo que
+nos diferencia (el asistente por WhatsApp, publicar en Instagram desde el panel, juegos, cupones y descuentos programados).
+
+- Se sabe por la ficha del lead (la web que figura en Google) o porque pasaron el link al contestar, aunque lo haya mandado
+  su contestador automático: queda anotado en el lead.
+- Va **una sola vez**: en lugar del segundo mensaje o, si ya se sabía, como primero y sin otro después. Mientras Meta la
+  revisa, esas tiendas esperan y siguen las demás.
+- Si es una persona la que cuenta que ya tiene tienda, no sale ninguna plantilla: Orbi le contesta eso mismo en la charla. Si
+  dice que está conforme o que no le interesa, se despide y no se le insiste.
+
+**«No contactar» o «Descartado»** en Superadmin → Leads frena todo: las plantillas y también que Orbi retome la charla.
+
 Meta tiene que aprobar las variantes antes del primer envío. Mientras ninguna de las que se mandan esté
 aprobada, la captación no manda nada (figura «plantilla sin aprobar»).
 

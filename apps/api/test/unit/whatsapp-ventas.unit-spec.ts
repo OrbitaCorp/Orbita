@@ -1,4 +1,4 @@
-import { MENU, OPCION, OPCIONES, TITULO_OPCION, enlacesDe, promptDeVentas, respuestaDe, textosAlDerivar, type Opcion } from '../../src/marketing/instagram-ventas/contenido';
+import { MENU, OPCION, OPCIONES, TITULO_OPCION, enlacesDe, promptDeVentas, respuestaDe, textosAlDerivar, tiendaPropiaEn, type Opcion } from '../../src/marketing/instagram-ventas/contenido';
 import { MOTIVO_ESCRIBIO_EL_EQUIPO } from '../../src/marketing/instagram-ventas/instagram-ventas.service';
 import { DatosInternos, HERRAMIENTAS_DE_SOCIOS, promptDeSocios } from '../../src/marketing/whatsapp-ventas/datos-internos';
 import { WhatsappVentasService, interactivoDe, mismoNumero, partirParaWhatsapp, sociosDe } from '../../src/marketing/whatsapp-ventas/whatsapp-ventas.service';
@@ -241,6 +241,23 @@ describe('Orbi en el WhatsApp de la empresa: clientes', () => {
     expect(captacion.noFueRespuesta).toHaveBeenCalledWith(expect.any(String), captacion.alResponder.mock.calls[0][2]);
     expect(captada.whatsapp.enviarTexto).not.toHaveBeenCalled();
     expect(captada.whatsapp.enviarInteractivo).not.toHaveBeenCalled();
+  });
+
+  it('a quien pasa el link de su tienda la IA le contesta sabiendo que ya tiene una', async () => {
+    expect(tiendaPropiaEn('https://unatienda.mitiendanube.com/')).toBe('Tiendanube');
+    expect(tiendaPropiaEn('unatienda.mitiendanube.com')).toBe('Tiendanube');
+    expect(tiendaPropiaEn('esta es la nuestra www.unatienda.com.ar')).toBeNull();
+    for (const t of ['https://www.instagram.com/unatienda', 'https://wa.me/549', 'https://demo-moda.orbita.site/', 'hola, cuánto sale?', '', null]) expect(tiendaPropiaEn(t)).toBeUndefined();
+
+    const sistemaCon = async (text: string) => {
+      const a = armar({ textos: ['Buenísimo. ¿Qué te gustaría mejorar?'] });
+      const stream = jest.spyOn((a.svc as unknown as { llm: { streamChat: (x: unknown) => unknown } }).llm, 'streamChat');
+      (a.prisma.message.findMany as jest.Mock).mockResolvedValue([{ sender: 'CUSTOMER', text }]);
+      await a.svc.atender([mensaje({ texto: text })]);
+      return (stream.mock.calls[0][0] as { messages: { content: string }[] }).messages[0].content;
+    };
+    expect(await sistemaCon('https://unatienda.mitiendanube.com/')).toContain('ya tiene su tienda online propia en Tiendanube');
+    expect(await sistemaCon('¿puedo vender telas por metro?')).not.toContain('ya tiene su tienda online propia');
   });
 
   it('cuando escribe el equipo desde el celular se calla en esa charla (aunque activo esté apagado), pero no en la de un socio', async () => {

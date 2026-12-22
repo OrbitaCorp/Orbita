@@ -13,7 +13,7 @@ import { dormir, partirEnBloques, pausaDeEscritura } from '../../orbi/atencion/b
 import { describeError } from '../../common/utils/describe-error.util';
 import { escaparHtml } from '../../common/utils/html';
 import {
-  BIENVENIDA, GRACIAS_AL_DERIVAR, MENU, OFRECE_DEMO, OPCION, PLAZO_DERIVADO_MS, PLAZO_EQUIPO_MS, SALUDO, vuelveTrasElEquipo, TITULO_OPCION, ULTIMOS_DEL_BOT_AL_DERIVAR, derivacionDe, esMarcaAutomatica, textosAlDerivar,
+  BIENVENIDA, GRACIAS_AL_DERIVAR, MENU, OFRECE_DEMO, OPCION, PLAZO_DERIVADO_MS, PLAZO_EQUIPO_MS, SALUDO, vuelveTrasElEquipo, TITULO_OPCION, ULTIMOS_DEL_BOT_AL_DERIVAR, derivacionDe, esMarcaAutomatica, sabeQueTieneTienda, textosAlDerivar, tiendaPropiaEn,
   DIAS_PRUEBA, enlacesDe, esPedidoDeInfo, esSaludo, esSi, promptDeVentas, respuestaDe, type Opcion, type Precios,
 } from '../instagram-ventas/contenido';
 import { MOTIVO_AL_DERIVAR, MOTIVO_ESCRIBIO_EL_EQUIPO, MOTIVO_PIDIO_PERSONA, opcionDe } from '../instagram-ventas/instagram-ventas.service';
@@ -31,7 +31,7 @@ import {
 import { BOTON_NO_PAGAR, BOTON_PAGAR, esBotonDePago } from './alta/pago';
 import { SABE_DE_TURISMO, TURISMO_CON_TIENDA, fechaCorta, otroRubro as textosDeOtroRubro } from './alta/textos';
 import { OTROS_RUBROS, elEquipoDiceTurismo, esMarcaDeTurismo, mencionaTurismo, otroRubroDeMarca, otroRubroMencionado, vendeProductos, type OtroRubro } from './alta/rubros';
-import { DUDA, LIMITE_CIERRE_MS, LIMITE_MS, PEDIDO_A_LA_IA, PIDE_LA_DUDA, SILENCIO_EJEMPLO_MS, SILENCIO_MS, cerroLaCharla, cierreDelEjemplo, esHoraDeRetomar, leerDeLaIa, pendienteDe, textoParaRetomar, tocaRetomar } from './seguimiento';
+import { DUDA, LIMITE_CIERRE_MS, LIMITE_MS, PEDIDO_A_LA_IA, PIDE_LA_DUDA, SILENCIO_EJEMPLO_MS, SILENCIO_MS, cerroLaCharla, cierreDelEjemplo, esHoraDeRetomar, leerDeLaIa, pendienteDe, textoConTiendaPropia, textoParaRetomar, tocaRetomar } from './seguimiento';
 import {
   NOMBRE_AVISO_TIENDA_POR_WHATSAPP, NOMBRE_PRUEBA_VENCIDA, mensajeAvisoTiendaPorWhatsapp, mensajePruebaVencida, numeroWhatsApp,
   plantillaAvisoTiendaPorWhatsapp, plantillaPruebaVencida,
@@ -285,7 +285,9 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
   /** Retoma una charla si corresponde. `mensajes`: los últimos, del más nuevo al más viejo. Devuelve si le escribió. */
   private async retomar(m: MensajeEntrante, cfg: MarketingWhatsappBot, mensajes: { sender: string; text: string; viaOrbi: boolean; createdAt: Date }[], ahora: Date): Promise<boolean> {
     if (this.esSocio(cfg, m.waId) || cerroLaCharla(m.texto ?? '')) return false;
-    if (await this.prisma.marketingLead.findFirst({ where: { waId: { in: variantesWaId(m.waId) }, bajaAt: { not: null } }, select: { id: true } })) return false;
+    // Pidió la baja, o el equipo lo marcó «No contactar» o «Descartado» en Superadmin → Leads.
+    const fuera = { OR: [{ bajaAt: { not: null } }, { estado: { in: ['NO_CONTACTAR', 'DESCARTADO'] } }] };
+    if (await this.prisma.marketingLead.findFirst({ where: { waId: { in: variantesWaId(m.waId) }, ...fuera }, select: { id: true } })) return false;
     const alta = cfg.altaActiva && this.alta ? this.alta : null;
     const quedo = alta ? await alta.comoQuedo(m) : { estado: null, alta: null };
     if (quedo.estado === 'no_molestar') return false;
@@ -331,7 +333,8 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
       await canal.botones(m, cierre, [{ id: OPCION.EMPEZAR, titulo: SI_ARMALA }, { id: DUDA, titulo: TENGO_UNA_DUDA }]);
       return true;
     }
-    let texto = textoParaRetomar(pendiente, o);
+    const conTienda = !turismo && (pendiente === 'consulta' || pendiente === 'ejemplo') && mensajes.some((x) => x.sender === 'CUSTOMER' && tiendaPropiaEn(x.text) !== undefined);
+    let texto = conTienda ? textoConTiendaPropia(o.dias) : textoParaRetomar(pendiente, o);
     if (pendiente === 'consulta' && cfg.usarIa && (await this.quedaIa(m.businessId, m.conversationId))) {
       const deIa = leerDeLaIa(await this.preguntarIa(m, alta ? { dias: alta.diasDePrueba } : undefined, turismo, PEDIDO_A_LA_IA));
       if (deIa === 'nada') return false;
@@ -339,7 +342,7 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     }
     // La demo es de una tienda: a alguien de turismo no se le ofrece.
     const opciones = !turismo && pendiente === 'demo' ? [OPCION.EMPEZAR, OPCION.PRECIOS, OPCION.PERSONA]
-      : !turismo && pendiente === 'ejemplo' ? [OPCION.DEMO, OPCION.EMPEZAR, OPCION.PERSONA]
+      : !turismo && !conTienda && pendiente === 'ejemplo' ? [OPCION.DEMO, OPCION.EMPEZAR, OPCION.PERSONA]
         : [OPCION.EMPEZAR, OPCION.PERSONA];
     await this.enviarTexto(m, texto, opciones, alta ? { [OPCION.EMPEZAR]: turismo ? 'Crear mi página' : 'Crear mi tienda' } : undefined);
     return true;
@@ -1016,6 +1019,8 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     if (primera) {
       // Pide la tienda o pregunta el precio: se le contesta eso, sin la presentación.
       if ((alta && esPedidoDeAlta(texto)) || preguntaElPrecio(texto)) return false;
+      // Pasa el link de la tienda que ya tiene: la presentación le explicaría lo que ya hace. Le contesta la IA, que lo sabe.
+      if (tiendaPropiaEn(texto) !== undefined) return false;
       // Un "no" a una oferta ("¿les paso una de ejemplo?") es un no. A "¿tienen página?" sigue la charla.
       if (esUnNo(texto) && ultimo && esOfertaDeTienda(ultimo.text)) {
         await this.enviarBloques(m, [DESPEDIDA_NO], []);
@@ -1443,7 +1448,10 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     let texto = '';
     try {
       const ventas = promptDeVentas(this.enlaces(), await this.precios(), 'WhatsApp', altaPorChat, await this.preciosTurnos());
-      const sistema = turismo ? `${ventas}\n\nIMPORTANTE, sobre la persona que te escribe: ${SABE_DE_TURISMO}` : ventas;
+      // Pasó el link de su tienda, en este mensaje o antes en la charla.
+      const suTienda = previos.filter((x) => x.sender === 'CUSTOMER').map((x) => tiendaPropiaEn(x.text)).find((x) => x !== undefined);
+      const sobreLaPersona = turismo ? SABE_DE_TURISMO : suTienda !== undefined ? sabeQueTieneTienda(suTienda) : null;
+      const sistema = sobreLaPersona ? `${ventas}\n\nIMPORTANTE, sobre la persona que te escribe: ${sobreLaPersona}` : ventas;
       for await (const ev of this.llm.streamChat({ messages: [{ role: 'system', content: sistema }, ...historial], signal: corte })) {
         if (ev.type === 'text') texto += ev.chunk;
       }
