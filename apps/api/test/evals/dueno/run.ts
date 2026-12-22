@@ -4,6 +4,7 @@
  *   pnpm test:evals:dueno                          # todos los casos, con la cadena de producción (Groq → Workers AI → Gemini)
  *   pnpm test:evals:dueno -- --caso=lucas          # solo los que matcheen ese texto
  *   pnpm test:evals:dueno -- --repeticiones=3      # cada caso N veces (el modelo no es determinista)
+ *   pnpm test:evals:dueno -- --parte=1/4           # una de cuatro partes (para correrlas a la vez)
  *   pnpm test:evals:dueno -- --proveedor=groq      # un solo proveedor (gemini | groq | workers) para compararlos
  *
  * Usa el mismo turno (whatsapp-dueno-turno.ts), el mismo prompt y las mismas herramientas que el servicio real; lo único simulado
@@ -20,6 +21,7 @@ import { WorkersAiAdapter } from '../../../src/orbi/llm/workers-ai.adapter';
 import { cadenaDeRespaldos } from '../../../src/orbi/llm/llm-adapter.provider';
 import type { LlmAdapter, LlmMessage } from '../../../src/orbi/llm/llm-adapter.interface';
 import { borradorVacio, type BorradorProducto } from '../../../src/whatsapp/whatsapp-dueno-borrador';
+import { nombreEnLaLeyenda } from '../../../src/whatsapp/whatsapp-dueno-apartadas';
 import { HerramientasDelDueno } from '../../../src/whatsapp/whatsapp-dueno-tools';
 import { turnoDelDueno } from '../../../src/whatsapp/whatsapp-dueno-turno';
 import { CASOS, CATEGORIAS, type CasoDueno } from './casos';
@@ -30,6 +32,8 @@ const arg = (nombre: string) => process.argv.find((a) => a.startsWith(`--${nombr
 const filtro = arg('caso');
 const repeticiones = Math.max(1, Number(arg('repeticiones') ?? 1));
 const proveedor = arg('proveedor');
+/** "2/4": la segunda de cuatro partes, para correrlos a la vez en varias consolas. */
+const [parte, partes] = (arg('parte') ?? '1/1').split('/').map(Number);
 
 function elegirModelo(): LlmAdapter {
   const config = new ConfigService(process.env);
@@ -63,7 +67,7 @@ async function correrCaso(caso: CasoDueno, llm: LlmAdapter, intento: number): Pr
     return {
       ...b, ...(i.nombre ? { nombre: i.nombre } : {}), ...(i.precio ? { precio: i.precio } : {}), ...(i.stock !== undefined ? { stock: i.stock } : {}),
       ...(i.categoria ? { categoria: { id: `cat-${i.categoria}`, nombre: i.categoria } } : {}),
-      fotos: Array.from({ length: i.fotos ?? 0 }, (_, n) => ({ url: `https://almacen/foto-${n + 1}.jpg` })), fase: i.confirmando ? 'CONFIRMANDO' : 'RECOLECTANDO',
+      fotos: Array.from({ length: i.fotos ?? 0 }, (_, n) => ({ url: `https://almacen/foto-${n + 1}.jpg`, ...(i.leyendas?.[n] ? { leyenda: i.leyendas[n] } : {}) })), fase: i.confirmando ? 'CONFIRMANDO' : 'RECOLECTANDO',
     };
   };
   const herramientas = new HerramientasDelDueno(iniciar(), {
@@ -79,7 +83,7 @@ async function correrCaso(caso: CasoDueno, llm: LlmAdapter, intento: number): Pr
 
   for (const m of caso.mensajes) {
     const fotos = m.fotos ?? 0;
-    if (fotos > 0) herramientas.borrador = { ...herramientas.borrador, fotos: [...herramientas.borrador.fotos, ...Array.from({ length: fotos }, (_, n) => ({ url: `https://almacen/nueva-${n + 1}.jpg` }))] };
+    if (fotos > 0) herramientas.borrador = { ...herramientas.borrador, fotos: [...herramientas.borrador.fotos, ...Array.from({ length: fotos }, (_, n) => ({ url: `https://almacen/nueva-${n + 1}.jpg`, ...(m.leyendas?.[n] ? { leyenda: m.leyendas[n] } : {}) }))] };
     herramientas.pidioResumen = false;
     historial.push({ role: 'user', content: [m.texto ?? '', fotos > 0 ? `[mandó ${fotos === 1 ? 'una foto' : `${fotos} fotos`}]` : ''].filter(Boolean).join(' ') });
 
@@ -113,6 +117,15 @@ async function correrCaso(caso: CasoDueno, llm: LlmAdapter, intento: number): Pr
     compara('categoría', b.categoria?.nombre, eb.categoria);
     if (eb.porPedido !== undefined && (b.porPedido ?? false) !== eb.porPedido) fallas.push(`por pedido: esperaba ${eb.porPedido}`);
     if (eb.fotos !== undefined && b.fotos.length !== eb.fotos) fallas.push(`fotos: esperaba ${eb.fotos} y quedaron ${b.fotos.length}`);
+    const aparte = (b.siguientes ?? []).reduce((s, p) => s + p.fotos.length, 0);
+    if (eb.apartadas !== undefined && aparte !== eb.apartadas) fallas.push(`fotos aparte: esperaba ${eb.apartadas} y quedaron ${aparte}`);
+    // Cada foto que dice de qué producto es, con el suyo.
+    for (const p of [{ nombre: b.nombre ?? '', fotos: b.fotos }, ...(b.siguientes ?? [])]) {
+      for (const f of p.fotos) {
+        const suyo = eb.apartadas !== undefined && f.leyenda ? nombreEnLaLeyenda(f.leyenda) : undefined;
+        if (suyo && suyo.toLowerCase() !== p.nombre.toLowerCase()) fallas.push(`la foto de "${suyo}" quedó en "${p.nombre}"`);
+      }
+    }
     if (eb.descripcionSin && b.descripcion && eb.descripcionSin.test(b.descripcion)) fallas.push(`la descripción inventa datos: "${b.descripcion}"`);
   }
   if (e.pideResumen !== undefined && pidioResumen !== e.pideResumen) fallas.push(e.pideResumen ? 'tenía que pedir el resumen y no lo pidió' : 'pidió el resumen sin tener todo');
@@ -126,7 +139,7 @@ async function correrCaso(caso: CasoDueno, llm: LlmAdapter, intento: number): Pr
 
 async function main() {
   const llm = elegirModelo();
-  const casos = CASOS.filter((c) => !filtro || c.id.includes(filtro) || c.descripcion.toLowerCase().includes(filtro.toLowerCase()));
+  const casos = CASOS.filter((c) => !filtro || c.id.includes(filtro) || c.descripcion.toLowerCase().includes(filtro.toLowerCase())).filter((_, i) => i % partes === parte - 1);
   console.log(`\nOrbi del dueño — ${casos.length} casos × ${repeticiones} ${proveedor ? `(solo ${proveedor})` : '(cadena de producción)'}\n`);
   const resultados: Resultado[] = [];
   for (const caso of casos) {

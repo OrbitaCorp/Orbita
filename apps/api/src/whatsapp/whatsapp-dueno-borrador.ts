@@ -59,8 +59,21 @@ export interface DestinoDeFotos {
   principal?: boolean;
 }
 
+/** Fotos que llegaron con el nombre de otro producto: esperan a que se termine este (whatsapp-dueno-apartadas.ts). */
+export interface ProductoApartado {
+  nombre: string;
+  fotos: FotoDelBorrador[];
+  /** Lo que escribió de ese producto. */
+  textos: string[];
+  /** Sus mensajes: no se le muestran a la IA mientras arma el otro, para que no le cambie el nombre. */
+  mensajes: string[];
+  cuando: string;
+}
+
 export interface BorradorProducto {
   nombre?: string;
+  /** El nombre lo propuso Orbi mirando la foto; el dueño todavía no lo dijo. */
+  nombrePropuesto?: boolean;
   precio?: number;
   /** El precio "de antes", tachado en la tienda. */
   precioAnterior?: number;
@@ -80,6 +93,8 @@ export interface BorradorProducto {
   fotos: FotoDelBorrador[];
   /** Las fotos son para un producto que ya existe (no se arma uno nuevo). */
   destino?: DestinoDeFotos;
+  /** Los productos que siguen, con las fotos que ya mandó. */
+  siguientes?: ProductoApartado[];
   /** RECOLECTANDO: faltan datos o los está cambiando. CONFIRMANDO: ya vio el resumen y espera su respuesta. */
   fase: 'RECOLECTANDO' | 'CONFIRMANDO';
   actualizadoEn: string;
@@ -99,10 +114,20 @@ export function borradorVigente(crudo: unknown, ahora = Date.now()): BorradorPro
   const b = crudo as Record<string, unknown>;
   const cuando = esTexto(b.actualizadoEn) ? Date.parse(b.actualizadoEn) : NaN;
   if (!Number.isFinite(cuando) || ahora - cuando > VIGENCIA_DEL_BORRADOR_MS) return null;
-  const fotos: FotoDelBorrador[] = Array.isArray(b.fotos)
-    ? b.fotos
+  const leerFotos = (x: unknown): FotoDelBorrador[] => (Array.isArray(x)
+    ? x
         .filter((f): f is Record<string, unknown> => !!f && typeof f === 'object' && esTexto((f as { url?: unknown }).url))
         .map((f) => ({ url: f.url as string, ...(esTexto(f.leyenda) ? { leyenda: f.leyenda } : {}), ...(esTexto(f.valor) ? { valor: f.valor } : {}) }))
+    : []);
+  const fotos = leerFotos(b.fotos);
+  const siguientes: ProductoApartado[] = Array.isArray(b.siguientes)
+    ? b.siguientes
+        .filter((p): p is Record<string, unknown> => !!p && typeof p === 'object' && esTexto((p as { nombre?: unknown }).nombre))
+        .map((p) => ({
+          nombre: p.nombre as string, fotos: leerFotos(p.fotos), textos: Array.isArray(p.textos) ? p.textos.filter(esTexto) : [],
+          mensajes: Array.isArray(p.mensajes) ? p.mensajes.filter(esTexto) : [], cuando: esTexto(p.cuando) ? p.cuando : (b.actualizadoEn as string),
+        }))
+        .filter((p) => p.fotos.length > 0)
     : [];
   const cat = b.categoria as { id?: unknown; nombre?: unknown } | undefined;
   const opciones = Array.isArray(b.opciones)
@@ -130,6 +155,7 @@ export function borradorVigente(crudo: unknown, ahora = Date.now()): BorradorPro
       : null;
   return {
     ...(esTexto(b.nombre) ? { nombre: b.nombre } : {}),
+    ...(b.nombrePropuesto === true ? { nombrePropuesto: true } : {}),
     ...(esNumero(b.precio) ? { precio: b.precio } : {}),
     ...(esNumero(b.precioAnterior) ? { precioAnterior: b.precioAnterior } : {}),
     ...(esNumero(b.costo) ? { costo: b.costo } : {}),
@@ -141,6 +167,7 @@ export function borradorVigente(crudo: unknown, ahora = Date.now()): BorradorPro
     ...(caracteristicas.length > 0 ? { caracteristicas } : {}),
     fotos,
     ...(destino ? { destino } : {}),
+    ...(siguientes.length > 0 ? { siguientes } : {}),
     fase: b.fase === 'CONFIRMANDO' ? 'CONFIRMANDO' : 'RECOLECTANDO',
     actualizadoEn: b.actualizadoEn as string,
   };
@@ -180,7 +207,7 @@ export function aplicarCambios(
 
   if (tiene('nombre')) {
     const n = esTexto(args.nombre) ? limpio(args.nombre) : '';
-    if (n.length >= 2 && n.length <= 150) { b.nombre = n; cambio = true; } else errores.push('El nombre tiene que tener entre 2 y 150 caracteres.');
+    if (n.length >= 2 && n.length <= 150) { b.nombre = n; delete b.nombrePropuesto; cambio = true; } else errores.push('El nombre tiene que tener entre 2 y 150 caracteres.');
   }
   if (tiene('precio')) {
     const p = comoNumero(args.precio);
@@ -520,6 +547,7 @@ export function estadoParaElModelo(b: BorradorProducto, opciones: { vidriera: bo
     ficha_tecnica: b.caracteristicas ?? [],
     fotos: b.fotos.map((f, i) => ({ numero: i + 1, es: f.valor ? `de ${f.valor}` : i === b.fotos.findIndex((x) => !x.valor) ? 'principal' : 'general', ...(f.leyenda ? { el_duenio_escribio: f.leyenda } : {}) })),
     ...(b.destino ? { fotos_para_producto_existente: b.destino } : {}),
+    ...(b.siguientes?.length ? { despues_de_este_siguen: b.siguientes.map((p) => ({ producto: p.nombre, fotos: p.fotos.length })) } : {}),
     fase: b.fase,
     falta: b.destino ? [] : faltantes(b, opciones),
   };

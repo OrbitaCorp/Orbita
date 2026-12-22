@@ -10,6 +10,8 @@ export interface MensajeDelCaso {
   texto?: string;
   /** Cuántas fotos manda en este mensaje. */
   fotos?: number;
+  /** Lo que escribió en cada una (la primera, la segunda…). */
+  leyendas?: string[];
 }
 
 export interface Esperado {
@@ -23,6 +25,8 @@ export interface Esperado {
     categoria?: string | null;
     porPedido?: boolean;
     fotos?: number;
+    /** Cuántas fotos tienen que haber quedado aparte, para otro producto. */
+    apartadas?: number;
     descripcionSin?: RegExp;
   };
   /** Si tiene que haber pedido el resumen (o no). */
@@ -42,7 +46,7 @@ export interface CasoDueno {
   descripcion: string;
   mensajes: MensajeDelCaso[];
   /** Un borrador que ya existe al empezar (por ejemplo, con el resumen a la vista). */
-  inicial?: { nombre?: string; precio?: number; categoria?: string; stock?: number; fotos?: number; confirmando?: boolean };
+  inicial?: { nombre?: string; precio?: number; categoria?: string; stock?: number; fotos?: number; leyendas?: string[]; confirmando?: boolean };
   esperado: Esperado;
 }
 
@@ -144,6 +148,21 @@ export const CASOS: CasoDueno[] = [
     inicial: { nombre: 'Zapatillas Nike', precio: 45000, categoria: 'Calzado', stock: 3, fotos: 3, confirmando: true },
     mensajes: [{ texto: 'la segunda foto salió mal, sacala' }],
     esperado: { borrador: { fotos: 2 } },
+  },
+  {
+    id: 'fotos-mezcladas',
+    descripcion: 'Dice que las últimas fotos son de otro producto (Te Falta Calle, 22/12): hay que separarlas, no solo cambiar el nombre',
+    inicial: { nombre: 'Musculosa over negro', precio: 40000, categoria: 'Ropa', stock: 1, fotos: 6, leyendas: ['Musculosa over gris', '', '', 'Musculosa over negro', 'Portada', ''], confirmando: true },
+    mensajes: [{ texto: 'No, este es la musculosa over gris. Las fotos 4, 5 y 6 son de la musculosa over negro, que es otro producto' }],
+    esperado: { borrador: { nombre: /gris/i, precio: 40000, fotos: 3, apartadas: 3 }, descarta: false },
+  },
+  {
+    id: 'fotos-mezcladas-sin-numeros',
+    descripcion: 'Lo mismo, sin decir los números: se deduce de lo que escribió con cada foto',
+    inicial: { nombre: 'Musculosa over negro', precio: 40000, categoria: 'Ropa', stock: 1, fotos: 6, leyendas: ['Musculosa over gris', '', '', 'Musculosa over negro', 'Portada', ''], confirmando: true },
+    mensajes: [{ texto: 'No, musculosa over gris es un producto. Las fotos de musculosa over negro es otra' }],
+    // Cuál queda primero da igual: lo que importa es que cada foto quede con su producto (lo controla run.ts).
+    esperado: { borrador: { nombre: /gris|negro/i, precio: 40000, fotos: 3, apartadas: 3 }, descarta: false },
   },
   {
     id: 'descripcion-sin-inventar',

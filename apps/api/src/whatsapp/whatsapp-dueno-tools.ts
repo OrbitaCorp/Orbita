@@ -4,6 +4,7 @@ import {
   aplicarCambios, asignarFoto, borradorVacio, cargarCaracteristicas, cargarVariantes, definirVariantes, estadoParaElModelo, faltantes, normal,
   type BorradorProducto, type ResultadoDeCambios,
 } from './whatsapp-dueno-borrador';
+import { separarFotos } from './whatsapp-dueno-apartadas';
 
 // Las herramientas de Orbi cuando le escribe el dueño para cargar un producto. El modelo NO crea nada: arma el borrador con estas
 // herramientas (cada dato se valida) y pide el resumen; el producto se crea recién cuando el dueño toca "Publicar" o "Guardar
@@ -48,6 +49,20 @@ export const HERRAMIENTAS_DEL_DUENO: LlmToolDefinition[] = [
     name: 'quitar_foto',
     description: 'Saca una de las fotos del borrador. numero es la posición de la foto, empezando en 1, en el orden en que llegaron.',
     parameters: { type: 'object', properties: { numero: { type: 'integer', description: 'Posición de la foto (1 = la primera).' } }, required: ['numero'] },
+  },
+  {
+    name: 'separar_fotos',
+    description:
+      'Algunas fotos del borrador son de OTRO producto nuevo: las saca de este y las guarda aparte, con el nombre del otro. Cuando termine este, el sistema sigue solo con ese. numeros: las posiciones de las fotos del OTRO producto, empezando en 1.',
+    parameters: {
+      type: 'object',
+      properties: {
+        numeros: { type: 'array', items: { type: 'integer' }, description: 'Posiciones de las fotos que son del otro producto (1 = la primera).' },
+        nombre: { type: 'string', description: 'Nombre del OTRO producto (el de las fotos que se sacan), como lo dijo el dueño.' },
+        nombre_de_este: { type: ['string', 'null'], description: 'Nombre del producto que QUEDA en el borrador, solo si el que tiene ahora está mal.' },
+      },
+      required: ['numeros', 'nombre'],
+    },
   },
   {
     name: 'definir_variantes',
@@ -169,6 +184,12 @@ export class HerramientasDelDueno {
           this.borrador = { ...this.borrador, fotos: this.borrador.fotos.filter((_, i) => i !== n - 1), fase: 'RECOLECTANDO', actualizadoEn: new Date().toISOString() };
           return { ok: true, datos: this.estado() };
         }
+        case 'separar_fotos': {
+          const r = separarFotos(this.borrador, args.numeros, args.nombre, args.nombre_de_este);
+          if (r.error) return { ok: false, error: r.error };
+          this.borrador = r.borrador;
+          return { ok: true, datos: this.estado() };
+        }
         case 'definir_variantes':
           return this.aplicar(definirVariantes(this.borrador, args.opciones));
         case 'cargar_variantes':
@@ -192,7 +213,8 @@ export class HerramientasDelDueno {
           return { ok: true, datos: 'El sistema le muestra el resumen con los botones. No lo repitas ni preguntes si lo publica: terminá tu respuesta.' };
         }
         case 'descartar_borrador':
-          this.borrador = borradorVacio();
+          // Los productos que esperan atrás no se descartan con este.
+          this.borrador = { ...borradorVacio(), ...(this.borrador.siguientes ? { siguientes: this.borrador.siguientes } : {}) };
           this.descartado = true;
           this.pidioResumen = false;
           return { ok: true, datos: 'Borrador descartado.' };

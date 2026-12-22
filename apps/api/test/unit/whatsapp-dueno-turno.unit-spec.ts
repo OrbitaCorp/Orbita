@@ -49,7 +49,7 @@ describe('turnoDelDueno', () => {
     expect(t.pedidos[0].tools).toEqual(['actualizar_borrador']);
     expect(t.pedidos[0].sistema).toContain('pasás lo que dijo a datos');
     expect(t.pedidos[1].tools).toEqual([
-      'actualizar_borrador', 'ver_categorias', 'crear_categoria', 'quitar_foto',
+      'actualizar_borrador', 'ver_categorias', 'crear_categoria', 'quitar_foto', 'separar_fotos',
       'definir_variantes', 'cargar_variantes', 'asignar_foto', 'cargar_ficha_tecnica', 'fotos_para_producto_existente',
       'mostrar_resumen', 'descartar_borrador',
     ]);
