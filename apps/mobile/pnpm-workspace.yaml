@@ -1,0 +1,9 @@
+# La app es un proyecto pnpm propio, igual que apps/web y apps/api (cada una
+# con su lockfile; el repo no es un workspace).
+#
+# node_modules plano: Metro (el empaquetador de React Native) y el autolinking
+# de los módulos nativos resuelven paquetes caminando carpetas, y con el árbol
+# de enlaces simbólicos que pnpm arma por defecto hay librerías que no los
+# encuentran. Es la configuración que la documentación de Expo indica cuando
+# algo no resuelve con pnpm.
+nodeLinker: hoisted

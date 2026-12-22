@@ -1,0 +1,42 @@
+{
+  "cli": {
+    "version": ">= 16.0.0",
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "base": {
+      "pnpm": "10.33.4"
+    },
+    "staging": {
+      "extends": "base",
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_ORBITA_WEB": "https://caudaliguazu.com.ar",
+        "EXPO_PUBLIC_ORBITA_API": "https://orbita-api-staging-681215569277.southamerica-east1.run.app"
+      }
+    },
+    "preview": {
+      "extends": "base",
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_ORBITA_WEB": "https://www.orbita.site"
+      }
+    },
+    "production": {
+      "extends": "base",
+      "autoIncrement": true,
+      "env": {
+        "EXPO_PUBLIC_ORBITA_WEB": "https://www.orbita.site"
+      }
+    }
+  },
+  "submit": {
+    "production": {}
+  }
+}

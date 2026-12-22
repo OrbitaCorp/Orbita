@@ -1,0 +1,7 @@
+{
+  "name": "orbita-nativo",
+  "version": "1.0.0",
+  "description": "Lo nativo de Android que necesita la app de Órbita: guardar las cookies de la vista web y mandar la app al fondo con el botón atrás.",
+  "private": true,
+  "main": "index.ts"
+}

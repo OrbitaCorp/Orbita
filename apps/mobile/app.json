@@ -1,0 +1,103 @@
+{
+  "expo": {
+    "name": "Órbita",
+    "slug": "orbita",
+    "version": "1.0.0",
+    "scheme": "orbita",
+    "orientation": "default",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "backgroundColor": "#000000",
+    "locales": {
+      "es": {
+        "ios": {
+          "CFBundleDisplayName": "Órbita",
+          "NSCameraUsageDescription": "Órbita usa la cámara para que saques fotos de tus productos y de tu negocio y las subas al panel.",
+          "NSPhotoLibraryUsageDescription": "Órbita accede a tus fotos para que elijas las imágenes de tus productos y de tu negocio.",
+          "NSMicrophoneUsageDescription": "Órbita usa el micrófono cuando grabás un video para subirlo a tu negocio.",
+          "NSLocationWhenInUseUsageDescription": "Órbita usa tu ubicación para completar la dirección de tu negocio cuando se lo pedís.",
+          "NSFaceIDUsageDescription": "Órbita usa Face ID para que entres a tu cuenta sin escribir la contraseña."
+        }
+      }
+    },
+    "ios": {
+      "bundleIdentifier": "site.orbita.app",
+      "supportsTablet": true,
+      "infoPlist": {
+        "CFBundleDevelopmentRegion": "es",
+        "CFBundleAllowMixedLocalizations": true,
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSCameraUsageDescription": "Órbita usa la cámara para que saques fotos de tus productos y de tu negocio y las subas al panel.",
+        "NSPhotoLibraryUsageDescription": "Órbita accede a tus fotos para que elijas las imágenes de tus productos y de tu negocio.",
+        "NSMicrophoneUsageDescription": "Órbita usa el micrófono cuando grabás un video para subirlo a tu negocio.",
+        "NSLocationWhenInUseUsageDescription": "Órbita usa tu ubicación para completar la dirección de tu negocio cuando se lo pedís."
+      }
+    },
+    "android": {
+      "package": "site.orbita.app",
+      "allowBackup": false,
+      "adaptiveIcon": {
+        "backgroundColor": "#080C18",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "permissions": [
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_COARSE_LOCATION"
+      ],
+      "blockedPermissions": [
+        "android.permission.CAMERA",
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.ACCESS_WIFI_STATE",
+        "com.google.android.finsky.permission.BIND_GET_INSTALL_REFERRER_SERVICE",
+        "android.permission.READ_APP_BADGE",
+        "com.sec.android.provider.badge.permission.READ",
+        "com.sec.android.provider.badge.permission.WRITE",
+        "com.htc.launcher.permission.READ_SETTINGS",
+        "com.htc.launcher.permission.UPDATE_SHORTCUT",
+        "com.sonyericsson.home.permission.BROADCAST_BADGE",
+        "com.sonymobile.home.permission.PROVIDER_INSERT_BADGE",
+        "com.anddoes.launcher.permission.UPDATE_COUNT",
+        "com.majeur.launcher.permission.UPDATE_BADGE",
+        "com.huawei.android.launcher.permission.CHANGE_BADGE",
+        "com.huawei.android.launcher.permission.READ_SETTINGS",
+        "com.huawei.android.launcher.permission.WRITE_SETTINGS",
+        "com.oppo.launcher.permission.READ_SETTINGS",
+        "com.oppo.launcher.permission.WRITE_SETTINGS",
+        "me.everything.badger.permission.BADGE_COUNT_READ",
+        "me.everything.badger.permission.BADGE_COUNT_WRITE"
+      ],
+      "predictiveBackGestureEnabled": false
+    },
+    "plugins": [
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 168,
+          "resizeMode": "contain",
+          "backgroundColor": "#000000"
+        }
+      ],
+      "expo-web-browser",
+      "expo-sharing",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Órbita usa Face ID para que entres a tu cuenta sin escribir la contraseña."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notificacion.png",
+          "color": "#3B82F6",
+          "defaultChannel": "avisos"
+        }
+      ]
+    ]
+  }
+}
