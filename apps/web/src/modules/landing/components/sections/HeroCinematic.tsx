@@ -21,6 +21,9 @@ import { IconoWhatsapp, contarContacto, LINK_CREAR, VERDE } from '@/modules/land
 import { useSitio } from '@/lib/sitio/SitioContext';
 import { heroVigente } from '@/lib/sitio/normalizar';
 import { ATRIBUTO_PREVIA } from '@/lib/sitio/previa';
+import { coloresDeFiesta } from '@/lib/sitio/color';
+import { conDetallesDeNavidad } from '@/lib/sitio/tematicas';
+import { ConGorro, RegaloSuelto, TrineoConSaludo } from '@/modules/landing/components/v2/tematica/DetallesNavidad';
 
 // Acá abajo había un carrusel de testimonios, pero eran INVENTADOS: Órbita
 // todavía no tiene clientes con citas reales para mostrar, y una landing que
@@ -70,6 +73,10 @@ export function HeroCinematic() {
     // "mirá cómo" lleva a la sección de rubros: si la ocultaron, la línea no va.
     const hayRubros = !sitio.contenido.ocultas.includes('rubros');
 
+    // Los detalles de Navidad (v2/tematica/DetallesNavidad.tsx), mientras dure esa temática.
+    const navidad = conDetallesDeNavidad(sitio.tematica);
+    const fiesta = coloresDeFiesta(sitio.tematica);
+
     useEffect(() => {
         const t = setTimeout(() => setMounted(true), 60);
         return () => clearTimeout(t);
@@ -81,6 +88,31 @@ export function HeroCinematic() {
         transition: 'opacity 900ms cubic-bezier(.16,1,.3,1), transform 900ms cubic-bezier(.16,1,.3,1)',
         transitionDelay: `${delayMs}ms`,
     });
+
+    // whitespace-nowrap + achicar en mobile: con el tamaño de
+    // desktop, esta frase (39 caracteres, mayúsculas, con
+    // tracking) no entraba en una pantalla chica y se partía en
+    // dos líneas — se ve mejor una sola línea más chica que dos
+    // con el texto grande. El puntito verde se sacó: no
+    // representaba nada (no hay un estado "en vivo" real detrás),
+    // era decoración sin motivo.
+    //
+    // Una insignia corta (el saludo de una temática: «Feliz
+    // Navidad») va más grande: esos 8,5 px son los que hacen
+    // falta para que la frase larga entre en un celular, y con
+    // dos palabras quedaba tan chica que no se leía.
+    const insignia = t.insignia ? (
+        <span
+            className={`inline-flex max-w-full items-center overflow-hidden text-ellipsis whitespace-nowrap rounded-full font-semibold uppercase text-blue-100/80 ${
+                t.insignia.length <= INSIGNIA_CORTA
+                    ? 'px-3.5 py-1.5 text-[11.5px] tracking-[0.14em] sm:px-4 sm:py-[7px] sm:text-[12.5px] sm:tracking-[0.16em]'
+                    : 'px-2.5 py-1 text-[8.5px] tracking-[0.08em] sm:px-3.5 sm:py-1.5 sm:text-[11px] sm:tracking-[0.14em]'
+            }`}
+            style={{ border: '1px solid var(--oc-accent-bd)', background: 'var(--oc-accent-soft)' }}
+        >
+            {t.insignia}
+        </span>
+    ) : null;
 
     return (
         <section
@@ -100,30 +132,11 @@ export function HeroCinematic() {
             `}</style>
 
             <div className="flex flex-1 flex-col items-center justify-center px-6 pt-28 pb-10 text-center">
-                {/* whitespace-nowrap + achicar en mobile: con el tamaño de
-                    desktop, esta frase (39 caracteres, mayúsculas, con
-                    tracking) no entraba en una pantalla chica y se partía en
-                    dos líneas — se ve mejor una sola línea más chica que dos
-                    con el texto grande. El puntito verde se sacó: no
-                    representaba nada (no hay un estado "en vivo" real detrás),
-                    era decoración sin motivo.
-
-                    Una insignia corta (el saludo de una temática: «Feliz
-                    Navidad») va más grande: esos 8,5 px son los que hacen
-                    falta para que la frase larga entre en un celular, y con
-                    dos palabras quedaba tan chica que no se leía. */}
-                {t.insignia && (
-                <span
-                    className={`inline-flex max-w-full items-center overflow-hidden text-ellipsis whitespace-nowrap rounded-full font-semibold uppercase text-blue-100/80 ${
-                        t.insignia.length <= INSIGNIA_CORTA
-                            ? 'px-3.5 py-1.5 text-[11.5px] tracking-[0.14em] sm:px-4 sm:py-[7px] sm:text-[12.5px] sm:tracking-[0.16em]'
-                            : 'px-2.5 py-1 text-[8.5px] tracking-[0.08em] sm:px-3.5 sm:py-1.5 sm:text-[11px] sm:tracking-[0.14em]'
-                    }`}
-                    style={{ ...aparece(120), border: '1px solid var(--oc-accent-bd)', background: 'var(--oc-accent-soft)' }}
-                >
-                    {t.insignia}
-                </span>
-                )}
+                {navidad ? (
+                    <div className="max-w-full" style={aparece(120)}>
+                        <TrineoConSaludo colores={fiesta} corto={t.insignia.length > 0 && t.insignia.length <= INSIGNIA_CORTA}>{insignia}</TrineoConSaludo>
+                    </div>
+                ) : insignia && <div className="max-w-full" style={aparece(120)}>{insignia}</div>}
 
                 {/* El piso sube de 44 a 58px: en celulares angostos el 9.5vw
                     quedaba muy por debajo del piso viejo (35px en un iPhone
@@ -135,8 +148,8 @@ export function HeroCinematic() {
                     className="mt-7 font-black tracking-[-0.045em]"
                     style={{ ...aparece(240), fontSize: 'clamp(58px, 9.5vw, 132px)', lineHeight: 0.92 }}
                 >
-                    <span className="text-white">{t.titulo}</span>
-                    {t.resalte && <>{' '}<span style={{ color: 'var(--oc-title-2)' }}>{t.resalte}</span></>}
+                    <span className="text-white">{navidad ? <ConGorro texto={t.titulo} /> : t.titulo}</span>
+                    {t.resalte && <>{' '}<span style={{ color: 'var(--oc-title-2)' }}>{navidad ? <ConGorro texto={t.resalte} /> : t.resalte}</span></>}
                 </h1>
 
                 {t.bajada && (
@@ -152,7 +165,11 @@ export function HeroCinematic() {
                     celular va ARRIBA de los botones: debajo quedaba fuera de la primera pantalla, tapado por el aviso de
                     cookies. De md en adelante baja (md:order-1) y queda justo debajo de los botones. Vale para los dos. */}
                 <div className="flex w-full justify-center md:order-1" style={aparece(440)}>
-                    <PromoGratis />
+                    <div className="relative w-full max-w-[320px] sm:w-auto sm:max-w-none">
+                        <PromoGratis />
+                        {/* Los días gratis son el regalo: uno apoyado en la esquina del cupón. */}
+                        {navidad && <RegaloSuelto colores={fiesta} className="oc-regalo-cupon pointer-events-none absolute" />}
+                    </div>
                 </div>
 
                 {/* En mobile los botones van apilados y a ancho completo e

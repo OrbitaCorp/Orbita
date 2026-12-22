@@ -78,6 +78,14 @@ export const TEMATICAS_DE_FABRICA: TematicaDeFabrica[] = [
     },
 ]
 
+/**
+ * Si van los detalles de Navidad de la portada (el trineo, los gorros del título y
+ * los regalos: landing/components/v2/tematica/DetallesNavidad.tsx). Salen de la
+ * temática «Navidad» y de las plantillas hechas a partir de ella; con el adorno en
+ * «ninguno» tampoco van, así el equipo los puede sacar desde el editor.
+ */
+export const conDetallesDeNavidad = (t: Pick<Tematica, 'base' | 'adorno'>): boolean => t.base === 'navidad' && t.adorno !== 'ninguno'
+
 const POR_ID = new Map(TEMATICAS_DE_FABRICA.map(t => [t.id, t]))
 
 export function tematicaDeFabrica(id: string): TematicaDeFabrica | null {
