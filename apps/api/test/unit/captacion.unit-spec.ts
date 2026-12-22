@@ -164,6 +164,10 @@ describe('Captación: los mensajes', () => {
     expect(esRespuestaAutomatica('Sumate a nuestro canal de novedades')).toBe(true);
     expect(esRespuestaAutomatica('Este es un mensaje automático, estamos fuera del horario')).toBe(true);
     expect(esRespuestaAutomatica('Hola! quién habla? tenemos un grupo con clientas')).toBe(false);
+    expect(esRespuestaAutomatica('Hola! Hacé tu pedido por acá https://unatienda.mitiendanube.com')).toBe(true);
+    // El link solo, o "ya tenemos", lo manda una persona: lo contesta Orbi.
+    expect(esRespuestaAutomatica('https://unatienda.mitiendanube.com')).toBe(false);
+    expect(esRespuestaAutomatica('Ya tenemos tienda, miren nuestra página')).toBe(false);
     expect(preguntaElPrecio('¿cuánto sale?')).toBe(true);
     expect(preguntaElPrecio('sí, preguntan precios todo el día')).toBe(false);
     expect(loVaAPensar('lo voy a pensar')).toBe(true);

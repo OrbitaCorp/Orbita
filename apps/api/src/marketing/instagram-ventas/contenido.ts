@@ -222,6 +222,34 @@ export function textosAlDerivar(tipo: Derivacion, ultimoNuestro: Date | null | u
  */
 export const esMarcaAutomatica = (respuesta: string | null | undefined) => !!respuesta && /\[\s*AUTOMATICO\s*\]/i.test(respuesta);
 
+/** Dónde está hecha una tienda, por el dominio que dan gratis. */
+const PLATAFORMAS: [RegExp, string][] = [
+  [/(^|\.)(mitiendanube|tiendanube|lojavirtualnuvem|nuvemshop)\.com/, 'Tiendanube'],
+  [/(^|\.)empretienda\.com/, 'Empretienda'],
+  [/(^|\.)myshopify\.com/, 'Shopify'],
+  [/(^|\.)mercadoshops\.com/, 'Mercado Shops'],
+  [/(^|\.)wixsite\.com/, 'Wix'],
+];
+/** Links que no son una tienda: redes, chats, mapas, archivos y lo nuestro. */
+const NO_ES_TIENDA = /(^|\.)(instagram\.com|facebook\.com|fb\.com|fb\.me|tiktok\.com|youtube\.com|youtu\.be|twitter\.com|x\.com|threads\.net|whatsapp\.com|wa\.me|linktr\.ee|google\.[a-z.]+|goo\.gl|orbita\.site)$/;
+
+/**
+ * ¿En el mensaje pasa el link de una tienda o una web propia? Devuelve en qué plataforma está (null si no se sabe), o
+ * undefined si no hay ninguno. A quien ya tiene tienda no se le habla como si no vendiera por internet (22/12/2026: a un
+ * comercio que mandó su link de Tiendanube, Orbi le dijo que no podía abrirlo y le ofreció ver una tienda de ejemplo).
+ */
+export function tiendaPropiaEn(texto: string | null | undefined): string | null | undefined {
+  for (const [, dominio] of (texto ?? '').toLowerCase().matchAll(/(?:https?:\/\/|\bwww\.)([a-z0-9.-]+\.[a-z]{2,})|\b[a-z0-9-]+\.(?:mitiendanube|empretienda|myshopify|mercadoshops|wixsite)\.com\b/g)) {
+    if (dominio && NO_ES_TIENDA.test(dominio)) continue;
+    return PLATAFORMAS.find(([r]) => r.test(dominio ?? texto!.toLowerCase()))?.[1] ?? null;
+  }
+  return undefined;
+}
+
+/** Lo que se le suma al prompt cuando la persona pasó el link de su tienda. */
+export const sabeQueTieneTienda = (plataforma: string | null) =>
+  `ya tiene su tienda online propia${plataforma ? ` en ${plataforma}` : ''}: pasó el link en esta charla. Seguí la regla de quien ya tiene tienda${plataforma ? ` (esa dirección es de ${plataforma}, no un dominio propio: no le digas que la puede seguir usando)` : ''}. Pero si el mensaje es de un contestador automático, respondé [AUTOMATICO].`;
+
 /** ¿La IA pidió pasarlo al equipo? Las marcas están en promptDeVentas. */
 export function derivacionDe(respuesta: string): Derivacion | null {
   if (/\[\s*PROPUESTA\s*\]/i.test(respuesta)) return 'PROPUESTA';
@@ -377,7 +405,7 @@ export function promptDeVentas(
     '- Respondé SOLO con la información de abajo. No inventes funciones, integraciones, plazos, descuentos ni precios.',
     '- Si la respuesta no está abajo, o te piden algo que solo puede resolver una persona (un caso puntual, un reclamo, una factura), respondé exactamente [DERIVAR] y nada más.',
     ...(canal === 'WhatsApp'
-      ? ['- Si el mensaje no lo escribió una persona sino el contestador automático de otro negocio (su saludo automático, un aviso de horarios o de que no está disponible, una invitación a su grupo, canal o comunidad de WhatsApp, su catálogo o sus ofertas), respondé exactamente [AUTOMATICO] y nada más.']
+      ? ['- Si el mensaje no lo escribió una persona sino el contestador automático de otro negocio (su saludo automático, un aviso de horarios o de que no está disponible, una invitación a su grupo, canal o comunidad de WhatsApp, su catálogo o sus ofertas, o el link de su tienda invitando a comprar o a hacer el pedido), respondé exactamente [AUTOMATICO] y nada más. Se nota porque le habla a un cliente que quiere comprarle (envíos, promos, "elegí lo que te guste") y no contesta nada de lo que le escribimos. Un link solo, o "ya tenemos tienda", sí es de una persona.']
       : []),
     '- Si no te escribe alguien interesado en tener su tienda, sino para otra cosa (una invitación, una propuesta de colaboración, una comunidad o un evento, prensa, trabajo, alguien que ofrece un servicio, un mensaje personal para el equipo), respondé exactamente [PROPUESTA] y nada más.',
     ...(altaPorChat
@@ -394,6 +422,7 @@ export function promptDeVentas(
           : []),
       ]
       : []),
+    '- Si la persona ya tiene tienda online o página (lo dice, o pasa el link), no le expliques qué es una tienda ni le ofrezcas ver una de ejemplo, y no digas que no podés abrir el link. Si dice que está conforme, que no necesita otra o solo agradece, respetalo: una frase amable de que quedamos a disposición, sin contarle nada de Órbita y sin preguntas. Si no, reconocé en una frase que ya venden por internet, contale una o dos cosas concretas que le pueden servir (que Órbita no cobra comisión por venta, que los productos se cargan desde un Excel; si tiene un dominio propio, que lo puede seguir usando) y preguntale qué le gustaría mejorar de la que tiene hoy. No opines de su tienda ni la critiques, y no hables de precios, comisiones ni funciones de otras plataformas: no los conocés.',
     '- Si en su mensaje saluda o se presenta, devolvele el saludo en una frase corta antes de contestar.',
     '- Español rioplatense, cálido y natural, como una persona del equipo que contesta por chat. Sin listas, sin asteriscos ni negritas, sin emojis.',
     '- Escribí corto: de 1 a 3 mensajes separados por una línea en blanco (cada parte le llega como un mensaje aparte), de una o dos oraciones cada uno.',

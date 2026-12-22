@@ -400,7 +400,7 @@ export function esBaja(texto: string): boolean {
  */
 export function esRespuestaAutomatica(texto: string): boolean {
   if (/chat\.whatsapp\.com\/|whatsapp\.com\/channel\//i.test(texto)) return true;
-  return /gracias por (comunicarte|comunicarse|escribir|escribirnos|contactar|contactarte|contactarnos|tu mensaje|su mensaje)|(en breve|a la brevedad|en un rato|en un ratito|lo antes posible) (te|le|les) (respondemos|responderemos|contestamos|contestaremos|atendemos|atenderemos)|horarios? de atencion|bienvenid[oa]s? a |no estamos disponibles|(unite|unete|sumate|sumete) a (nuestro|nuestra|mi) (grupo|canal|comunidad)|(respuesta|mensaje) automatic[oa]|fuera (del|de) (nuestro )?horario|(mira|mire|miren|visita|visite|conoce|conozca) nuestro catalogo/.test(normalizar(texto));
+  return /gracias por (comunicarte|comunicarse|escribir|escribirnos|contactar|contactarte|contactarnos|tu mensaje|su mensaje)|(en breve|a la brevedad|en un rato|en un ratito|lo antes posible) (te|le|les) (respondemos|responderemos|contestamos|contestaremos|atendemos|atenderemos)|horarios? de atencion|bienvenid[oa]s? a |no estamos disponibles|(unite|unete|sumate|sumete) a (nuestro|nuestra|mi) (grupo|canal|comunidad)|(respuesta|mensaje) automatic[oa]|fuera (del|de) (nuestro )?horario|(mira|mire|miren|visita|visite|conoce|conozca) nuestro catalogo|(visita|visite|conoce|conozca) nuestra (tienda|web|pagina)|(hace|haga|realiza|realice) (tu|su) (pedido|compra)/.test(normalizar(texto));
 }
 
 /**

@@ -13,7 +13,7 @@ import { dormir, partirEnBloques, pausaDeEscritura } from '../../orbi/atencion/b
 import { describeError } from '../../common/utils/describe-error.util';
 import { escaparHtml } from '../../common/utils/html';
 import {
-  BIENVENIDA, GRACIAS_AL_DERIVAR, MENU, OFRECE_DEMO, OPCION, PLAZO_DERIVADO_MS, PLAZO_EQUIPO_MS, SALUDO, vuelveTrasElEquipo, TITULO_OPCION, ULTIMOS_DEL_BOT_AL_DERIVAR, derivacionDe, esMarcaAutomatica, textosAlDerivar,
+  BIENVENIDA, GRACIAS_AL_DERIVAR, MENU, OFRECE_DEMO, OPCION, PLAZO_DERIVADO_MS, PLAZO_EQUIPO_MS, SALUDO, vuelveTrasElEquipo, TITULO_OPCION, ULTIMOS_DEL_BOT_AL_DERIVAR, derivacionDe, esMarcaAutomatica, sabeQueTieneTienda, textosAlDerivar, tiendaPropiaEn,
   DIAS_PRUEBA, enlacesDe, esPedidoDeInfo, esSaludo, esSi, promptDeVentas, respuestaDe, type Opcion, type Precios,
 } from '../instagram-ventas/contenido';
 import { MOTIVO_AL_DERIVAR, MOTIVO_ESCRIBIO_EL_EQUIPO, MOTIVO_PIDIO_PERSONA, opcionDe } from '../instagram-ventas/instagram-ventas.service';
@@ -1016,6 +1016,8 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     if (primera) {
       // Pide la tienda o pregunta el precio: se le contesta eso, sin la presentación.
       if ((alta && esPedidoDeAlta(texto)) || preguntaElPrecio(texto)) return false;
+      // Pasa el link de la tienda que ya tiene: la presentación le explicaría lo que ya hace. Le contesta la IA, que lo sabe.
+      if (tiendaPropiaEn(texto) !== undefined) return false;
       // Un "no" a una oferta ("¿les paso una de ejemplo?") es un no. A "¿tienen página?" sigue la charla.
       if (esUnNo(texto) && ultimo && esOfertaDeTienda(ultimo.text)) {
         await this.enviarBloques(m, [DESPEDIDA_NO], []);
@@ -1443,7 +1445,10 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     let texto = '';
     try {
       const ventas = promptDeVentas(this.enlaces(), await this.precios(), 'WhatsApp', altaPorChat, await this.preciosTurnos());
-      const sistema = turismo ? `${ventas}\n\nIMPORTANTE, sobre la persona que te escribe: ${SABE_DE_TURISMO}` : ventas;
+      // Pasó el link de su tienda, en este mensaje o antes en la charla.
+      const suTienda = previos.filter((x) => x.sender === 'CUSTOMER').map((x) => tiendaPropiaEn(x.text)).find((x) => x !== undefined);
+      const sobreLaPersona = turismo ? SABE_DE_TURISMO : suTienda !== undefined ? sabeQueTieneTienda(suTienda) : null;
+      const sistema = sobreLaPersona ? `${ventas}\n\nIMPORTANTE, sobre la persona que te escribe: ${sobreLaPersona}` : ventas;
       for await (const ev of this.llm.streamChat({ messages: [{ role: 'system', content: sistema }, ...historial], signal: corte })) {
         if (ev.type === 'text') texto += ev.chunk;
       }
