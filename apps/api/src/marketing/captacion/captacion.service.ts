@@ -10,9 +10,10 @@ import { escaparHtml } from '../../common/utils/html';
 import { diaYHoraArgentina, fechaArgentina, inicioDeDiaArgentina } from '../../common/utils/hora-argentina';
 import { LeadsService } from '../leads/leads.service';
 import {
-  CIERRE_DEMO, CIERRE_REAL, CIERRES, NAVIDAD, NOMBRE_RECORDATORIO, laQueMenosSalio, PIE, PLAZO_RESPUESTA_AUTOMATICA_MS, SEGUNDOS, VARIANTES, esTiempoDeNavidad, VARIANTES_ANTERIORES, ejemploDe, elegirVariante, esBaja, esBotonDePlantilla, esRespuestaAutomatica, mensajeDeVariante, plantillaDeVariante, type Variante,
+  CIERRE_DEMO, CIERRE_REAL, CIERRES, NAVIDAD, NOMBRE_RECORDATORIO, laQueMenosSalio, PIE, PLAZO_RESPUESTA_AUTOMATICA_MS, SEGUNDOS, VARIANTES, YA_TIENEN_WEB, esTiempoDeNavidad, VARIANTES_ANTERIORES, ejemploDe, elegirVariante, esBaja, esBotonDePlantilla, esRespuestaAutomatica, mensajeDeVariante, plantillaDeVariante, type Variante,
 } from './mensajes';
-import { DIAS_PARA_EL_SEGUNDO, ESPERA_DEL_LOTE_MS, INICIO, INICIO_AT, LOTE, esFechaSinEnvios, presupuestoDe, puntajeDelLead, tipoDeTienda, tocaSegundo } from './algoritmo';
+import { DIAS_PARA_EL_SEGUNDO, ESPERA_DEL_LOTE_MS, INICIO, INICIO_AT, LOTE, esFechaSinEnvios, presupuestoDe, puntajeDelLead, tieneWebPropia, tipoDeTienda, tocaSegundo } from './algoritmo';
+import { dominioDeTienda } from '../instagram-ventas/contenido';
 
 // Captación de tiendas por WhatsApp (docs/marketing/CAPTACION-WHATSAPP.md). Desde el número de la empresa, a las tiendas
 // de la lista de leads que DIERON PERMISO, las de mejor puntaje primero: N por tanda, un solo segundo mensaje a los 5 días, y
@@ -49,7 +50,7 @@ export function numeroDelLead(l: { telefono: string | null; whatsappUrl: string 
 }
 
 // También las de antes: un envío de esas que falla se sigue anotando en su lead.
-const NOMBRES = [...[NAVIDAD, ...VARIANTES, ...SEGUNDOS, ...VARIANTES_ANTERIORES].map((v) => v.nombre), NOMBRE_RECORDATORIO];
+const NOMBRES = [...[NAVIDAD, YA_TIENEN_WEB, ...VARIANTES, ...SEGUNDOS, ...VARIANTES_ANTERIORES].map((v) => v.nombre), NOMBRE_RECORDATORIO];
 
 const ultimos10 = (s: string | null | undefined) => (s ?? '').replace(/\D/g, '').slice(-10);
 
@@ -148,7 +149,7 @@ export class CaptacionService {
   private async paraElSegundo(businessId: string, cfg: MarketingWhatsappBot, ahora: Date): Promise<Candidato[]> {
     const hasta = new Date(ahora.getTime() - DIAS_PARA_EL_SEGUNDO * 24 * HORA_MS);
     const antes = hasta < INICIO_AT ? hasta : INICIO_AT;
-    const [leads, conocidos] = await Promise.all([
+    const [leads, conocidos, conLaDeWeb] = await Promise.all([
       this.prisma.marketingLead.findMany({
         where: {
           rubro: 'TIENDA', estado: 'CONTACTADO', envioAt: { lte: hasta }, respondioAt: null, bajaAt: null, envioError: null, waId: { not: null }, permisoAt: { not: null },
@@ -157,7 +158,10 @@ export class CaptacionService {
       }),
       // Sin las charlas: quien solo tiene un saludo automático figura como que escribió, y no contestó nadie.
       this.numerosYaConocidos(businessId, cfg, { charlas: false }),
+      this.prisma.whatsappPlantillaEnviada.findMany({ where: { businessId, plantilla: YA_TIENEN_WEB.nombre }, select: { waId: true } }),
     ]);
+    // La de quien ya tiene web va una sola vez y sin otra después.
+    for (const e of conLaDeWeb) conocidos.add(ultimos10(e.waId));
     return leads.flatMap((l) => (l.waId && !conocidos.has(ultimos10(l.waId)) ? [{ ...l, numero: l.waId }] : [])).sort(porPuntaje);
   }
 
@@ -178,6 +182,7 @@ export class CaptacionService {
     const segundos = await this.pedir(businessId, SEGUNDOS);
     // Las del cierre de la demo no se mandan desde acá (WhatsappVentasService.retomar): se piden junto con las demás.
     await this.pedir(businessId, CIERRES);
+    const deWeb = (await this.pedir(businessId, [YA_TIENEN_WEB])).aprobadas[0];
     const fecha = fechaArgentina(ahora);
     // La de Navidad, hasta Reyes. Mientras Meta la revisa no frena nada: salen las de siempre.
     const navidad = esTiempoDeNavidad(fecha) ? await this.pedir(businessId, [NAVIDAD]) : { aprobadas: [], enRevision: false };
@@ -227,11 +232,18 @@ export class CaptacionService {
     // arranque (pedido de Mateo, 21/12/2026: uno y uno). El segundo se turna aparte.
     const primero = laQueMenosSalio(paraElPrimero.filter(deEstaHora), await this.salidasDesdeElInicio(businessId, paraElPrimero));
     const segundo = elegirVariante(segundos.aprobadas.filter(deEstaHora), lote.segundos);
-    const pendiente = segundo ? (await this.paraElSegundo(businessId, cfg, ahora))[0] : undefined;
-    if (segundo && pendiente && tocaSegundo(lote)) return this.enviarSegundo(businessId, cfg, pendiente, segundo, ahora);
-    const nueva = primero ? (await this.candidatos(businessId, cfg)).find((l) => l.permisoAt) : undefined;
-    if (primero && nueva) return this.enviarPrimero(businessId, cfg, nueva, primero, ahora);
-    if (segundo && pendiente) return this.enviarSegundo(businessId, cfg, pendiente, segundo, ahora);
+    // A quien ya tiene web le va la suya, nunca una general: si Meta todavía no la aprobó, espera y pasa el siguiente.
+    const conSuMensaje = (leads: Candidato[], general: Variante | undefined) => {
+      const para = (l: Candidato) => (tieneWebPropia(l.webActual) ? deWeb : general);
+      const lead = leads.find(para);
+      const variante = lead && para(lead);
+      return lead && variante ? { lead, variante } : null;
+    };
+    const pendiente = conSuMensaje(await this.paraElSegundo(businessId, cfg, ahora), segundo);
+    if (pendiente && tocaSegundo(lote)) return this.enviarSegundo(businessId, cfg, pendiente.lead, pendiente.variante, ahora);
+    const nueva = conSuMensaje((await this.candidatos(businessId, cfg)).filter((l) => l.permisoAt), primero);
+    if (nueva) return this.enviarPrimero(businessId, cfg, nueva.lead, nueva.variante, ahora);
+    if (pendiente) return this.enviarSegundo(businessId, cfg, pendiente.lead, pendiente.variante, ahora);
     return { enviados: 0, motivo: 'sin-pendientes' };
   }
 
@@ -463,9 +475,12 @@ export class CaptacionService {
     if (variantes.length === 0) return null;
     const lead = await this.prisma.marketingLead.findFirst({
       where: { waId: { in: variantes }, envioAt: { not: null } },
-      select: { id: true, estado: true, respondioAt: true, bajaAt: true, envioAt: true, recordatorioAt: true },
+      select: { id: true, estado: true, respondioAt: true, bajaAt: true, envioAt: true, recordatorioAt: true, webActual: true },
     });
     if (!lead) return null;
+    // Pasó el link de su página (aunque sea el contestador): queda en el lead, y si hay otro mensaje es el de YA_TIENEN_WEB.
+    const web = dominioDeTienda(texto);
+    if (web && !tieneWebPropia(lead.webActual)) await this.prisma.marketingLead.updateMany({ where: { id: lead.id }, data: { webActual: web } });
     if (texto && esBaja(texto)) {
       await this.prisma.marketingLead.updateMany({ where: { id: lead.id }, data: { bajaAt: lead.bajaAt ?? ahora, respondioAt: lead.respondioAt ?? ahora, estado: 'NO_CONTACTAR' } });
       return 'baja';
@@ -550,11 +565,12 @@ export class CaptacionService {
     await this.leads?.asegurarSemilla();
     const estadoDe = async (nombre: string) => (await this.whatsapp.estadoPlantilla(e.businessId, nombre).catch(() => null))?.estado ?? null;
     const mostrar = (variantes: Variante[]) => Promise.all(variantes.map(async (v) => ({ id: v.id, texto: ejemploDe(v), estado: await estadoDe(v.nombre) })));
-    const [candidatos, totales, mensajes, segundos, cierres, lote, porSegunda] = await Promise.all([
+    const [candidatos, totales, mensajes, segundos, conWeb, cierres, lote, porSegunda] = await Promise.all([
       this.candidatos(e.businessId, e.cfg),
       this.numeros(e.businessId, null),
       mostrar(esTiempoDeNavidad(fechaArgentina(new Date())) ? [NAVIDAD, ...VARIANTES] : VARIANTES),
       mostrar(SEGUNDOS),
+      mostrar([YA_TIENEN_WEB]),
       mostrar(CIERRES),
       e.cfg ? this.lote(e.cfg) : null,
       e.cfg ? this.paraElSegundo(e.businessId, e.cfg, new Date()) : [],
@@ -568,6 +584,7 @@ export class CaptacionService {
       pausa: e.cfg?.captacionPausa ?? null,
       mensajes,
       segundos,
+      conWeb,
       cierres,
       // Qué va del lote y cuántas ya pueden recibir el segundo mensaje.
       lote: { enviados: lote?.enviados ?? 0, de: LOTE },

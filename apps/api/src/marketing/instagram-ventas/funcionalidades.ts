@@ -5,7 +5,7 @@
 // Los precios NO van acá: los da la API (SubscriptionsService.ofertaPublica) para que siempre sean los vigentes.
 // Si se agrega una función o cambia de plan, actualizar esta lista.
 
-export type Plan = 'Base' | 'Avanzado' | 'Base, en acceso anticipado';
+export type Plan = 'Base' | 'Avanzado' | 'Base';
 
 export interface Area {
   area: string;
@@ -116,20 +116,19 @@ export const FUNCIONALIDADES: Area[] = [
   },
   {
     area: 'Difusión en Instagram',
-    nota: 'Hoy está en acceso anticipado: se pide desde el panel y se habilita cuenta por cuenta.',
     items: [
-      { nombre: 'Conexión de la cuenta', que: 'la cuenta profesional del negocio, con todos los permisos de una vez; al conectarla trae las charlas recientes', plan: 'Base, en acceso anticipado' },
-      { nombre: 'Tablero de Difusión', que: 'alcance, interacciones y seguidores de la semana, lo pendiente de responder y los productos que no mostraste', plan: 'Base, en acceso anticipado' },
-      { nombre: 'Mensajes directos', que: 'bandeja de Instagram en Órbita: texto o foto, plantillas, mandar un producto con su link de compra', plan: 'Base, en acceso anticipado' },
-      { nombre: 'Respuestas sugeridas por Orbi', que: 'dos respuestas según la conversación, para elegir y editar', plan: 'Base, en acceso anticipado' },
-      { nombre: 'Respuestas automáticas', que: 'bienvenida para quien escribe por primera vez y mensaje de ausencia fuera de horario', plan: 'Base, en acceso anticipado' },
+      { nombre: 'Conexión de la cuenta', que: 'la cuenta profesional del negocio, con todos los permisos de una vez; al conectarla trae las charlas recientes', plan: 'Base' },
+      { nombre: 'Tablero de Difusión', que: 'alcance, interacciones y seguidores de la semana, lo pendiente de responder y los productos que no mostraste', plan: 'Base' },
+      { nombre: 'Mensajes directos', que: 'bandeja de Instagram en Órbita: texto o foto, plantillas, mandar un producto con su link de compra', plan: 'Base' },
+      { nombre: 'Respuestas sugeridas por Orbi', que: 'dos respuestas según la conversación, para elegir y editar', plan: 'Base' },
+      { nombre: 'Respuestas automáticas', que: 'bienvenida para quien escribe por primera vez y mensaje de ausencia fuera de horario', plan: 'Base' },
       { nombre: 'Orbi atiende tu Instagram', que: 'igual que en WhatsApp: contesta los mensajes directos con los datos reales de la tienda, puede tomar pedidos y te pasa la charla cuando hace falta; comparte el cupo con WhatsApp', plan: 'Avanzado' },
-      { nombre: 'Publicar y programar', que: 'fotos, carruseles de hasta 10 o reels, ahora o programados; desde un producto o tus archivos', plan: 'Base, en acceso anticipado' },
-      { nombre: 'Textos con Orbi', que: 'tres versiones del texto (cercana, vendedora y breve) con hashtags', plan: 'Base, en acceso anticipado' },
-      { nombre: 'Publicaciones sugeridas por Orbi', que: 'hasta 3 publicaciones armadas según tus ventas y lo que mejor funciona', plan: 'Base, en acceso anticipado' },
-      { nombre: 'Calendario', que: 'lo publicado y lo programado, con los mejores días', plan: 'Base, en acceso anticipado' },
-      { nombre: 'Comentarios y moderación', que: 'responder, ocultar y ocultar solos los que tengan palabras que elijas', plan: 'Base, en acceso anticipado' },
-      { nombre: 'Estadísticas', que: 'alcance, visualizaciones, interacciones, mejores horarios y formatos, explicadas por Orbi', plan: 'Base, en acceso anticipado' },
+      { nombre: 'Publicar y programar', que: 'fotos, carruseles de hasta 10 o reels, ahora o programados; desde un producto o tus archivos', plan: 'Base' },
+      { nombre: 'Textos con Orbi', que: 'tres versiones del texto (cercana, vendedora y breve) con hashtags', plan: 'Base' },
+      { nombre: 'Publicaciones sugeridas por Orbi', que: 'hasta 3 publicaciones armadas según tus ventas y lo que mejor funciona', plan: 'Base' },
+      { nombre: 'Calendario', que: 'lo publicado y lo programado, con los mejores días', plan: 'Base' },
+      { nombre: 'Comentarios y moderación', que: 'responder, ocultar y ocultar solos los que tengan palabras que elijas', plan: 'Base' },
+      { nombre: 'Estadísticas', que: 'alcance, visualizaciones, interacciones, mejores horarios y formatos, explicadas por Orbi', plan: 'Base' },
     ],
   },
   {

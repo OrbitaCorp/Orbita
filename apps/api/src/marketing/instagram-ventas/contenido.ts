@@ -231,7 +231,7 @@ const PLATAFORMAS: [RegExp, string][] = [
   [/(^|\.)wixsite\.com/, 'Wix'],
 ];
 /** Links que no son una tienda: redes, chats, mapas, archivos y lo nuestro. */
-const NO_ES_TIENDA = /(^|\.)(instagram\.com|facebook\.com|fb\.com|fb\.me|tiktok\.com|youtube\.com|youtu\.be|twitter\.com|x\.com|threads\.net|whatsapp\.com|wa\.me|linktr\.ee|google\.[a-z.]+|goo\.gl|orbita\.site)$/;
+const NO_ES_TIENDA = /(^|\.)(instagram\.com|facebook\.com|fb\.com|fb\.me|tiktok\.com|youtube\.com|youtu\.be|twitter\.com|x\.com|threads\.net|whatsapp\.com|wa\.me|linktr\.ee|google\.[a-z.]+|goo\.gl|bit\.ly|beacons\.ai|mpago\.la|mercadopago\.[a-z.]+|t\.me|orbita\.site)$/;
 
 /**
  * ¿En el mensaje pasa el link de una tienda o una web propia? Devuelve en qué plataforma está (null si no se sabe), o
@@ -239,9 +239,15 @@ const NO_ES_TIENDA = /(^|\.)(instagram\.com|facebook\.com|fb\.com|fb\.me|tiktok\
  * comercio que mandó su link de Tiendanube, Orbi le dijo que no podía abrirlo y le ofreció ver una tienda de ejemplo).
  */
 export function tiendaPropiaEn(texto: string | null | undefined): string | null | undefined {
-  for (const [, dominio] of (texto ?? '').toLowerCase().matchAll(/(?:https?:\/\/|\bwww\.)([a-z0-9.-]+\.[a-z]{2,})|\b[a-z0-9-]+\.(?:mitiendanube|empretienda|myshopify|mercadoshops|wixsite)\.com\b/g)) {
-    if (dominio && NO_ES_TIENDA.test(dominio)) continue;
-    return PLATAFORMAS.find(([r]) => r.test(dominio ?? texto!.toLowerCase()))?.[1] ?? null;
+  const dominio = dominioDeTienda(texto);
+  return dominio === undefined ? undefined : (PLATAFORMAS.find(([r]) => r.test(dominio))?.[1] ?? null);
+}
+
+/** La dirección de esa tienda ("unatienda.com.ar"), o undefined si no pasó ninguna. */
+export function dominioDeTienda(texto: string | null | undefined): string | undefined {
+  for (const [todo, conProtocolo] of (texto ?? '').toLowerCase().matchAll(/(?:https?:\/\/|\bwww\.)([a-z0-9.-]+\.[a-z]{2,})|\b[a-z0-9-]+\.(?:mitiendanube|empretienda|myshopify|mercadoshops|wixsite)\.com\b/g)) {
+    const dominio = (conProtocolo ?? todo).replace(/^www\./, '');
+    if (!NO_ES_TIENDA.test(dominio)) return dominio;
   }
   return undefined;
 }
@@ -422,7 +428,7 @@ export function promptDeVentas(
           : []),
       ]
       : []),
-    '- Si la persona ya tiene tienda online o página (lo dice, o pasa el link), no le expliques qué es una tienda ni le ofrezcas ver una de ejemplo, y no digas que no podés abrir el link. Si dice que está conforme, que no necesita otra o solo agradece, respetalo: una frase amable de que quedamos a disposición, sin contarle nada de Órbita y sin preguntas. Si no, reconocé en una frase que ya venden por internet, contale una o dos cosas concretas que le pueden servir (que Órbita no cobra comisión por venta, que los productos se cargan desde un Excel; si tiene un dominio propio, que lo puede seguir usando) y preguntale qué le gustaría mejorar de la que tiene hoy. No opines de su tienda ni la critiques, y no hables de precios, comisiones ni funciones de otras plataformas: no los conocés.',
+    '- Si la persona ya tiene tienda online o página (lo dice, o pasa el link), no le expliques qué es una tienda ni le ofrezcas ver una de ejemplo, y no digas que no podés abrir el link. Si dice que está conforme o que no necesita otra, o si ya le contaste qué nos diferencia y solo agradece, respetalo: una frase amable de que quedamos a disposición, sin contarle nada de Órbita y sin preguntas. Si no (también si solo avisa "gracias, ya tenemos página"), reconocé en una frase que ya venden por internet, contale en pocas palabras lo que más nos diferencia (un asistente por WhatsApp que carga productos con una foto, cambia precios, cuenta las ventas y también puede atender a sus clientes; publicar y programar en Instagram desde el panel; y juegos con premio, cupones y descuentos programados) y preguntale qué le gustaría mejorar de la que tiene hoy. El asistente y los juegos son del plan Avanzado, y la prueba gratis los incluye. Si duda o pregunta cómo pasarse: ya hay comercios que se pasaron a Órbita por eso (no des nombres), los productos se traen con un Excel, Órbita no cobra comisión por venta y, si tiene un dominio propio, lo puede seguir usando. No opines de su tienda ni la critiques, y no hables de precios, comisiones ni funciones de otras plataformas: no los conocés.',
     '- Si en su mensaje saluda o se presenta, devolvele el saludo en una frase corta antes de contestar.',
     '- Español rioplatense, cálido y natural, como una persona del equipo que contesta por chat. Sin listas, sin asteriscos ni negritas, sin emojis.',
     '- Escribí corto: de 1 a 3 mensajes separados por una línea en blanco (cada parte le llega como un mensaje aparte), de una o dos oraciones cada uno.',
@@ -448,7 +454,7 @@ export function promptDeVentas(
     ...PREGUNTAS_DE_LA_WEB.filter((x) => !turnos || !/turnos/i.test(x.q)).map((x) => `- ${x.q} ${x.a}`),
     '',
     ...(turnos ? [...turnosParaPrompt(turnos, !!altaPorChat), ''] : []),
-    'Todas las funcionalidades, por área. Entre corchetes, en qué plan están: Base va incluido en cualquier plan; Avanzado es el paquete Avanzado, que se suma a la suscripción (cuando preguntan por algo Avanzado, aclaralo); "en acceso anticipado" se pide desde el panel y se habilita cuenta por cuenta.',
+    'Todas las funcionalidades, por área. Entre corchetes, en qué plan están: Base va incluido en cualquier plan; Avanzado es el paquete Avanzado, que se suma a la suscripción (cuando preguntan por algo Avanzado, aclaralo).',
     ...funcionalidadesParaPrompt(),
   ].join('\n');
 }

@@ -2,7 +2,7 @@ import { JOB_RETOMAR, WhatsappVentasService } from '../../src/marketing/whatsapp
 import { AltaWhatsappService, BOTON } from '../../src/marketing/whatsapp-ventas/alta/alta-whatsapp.service';
 import { elEquipoDiceTurismo, mencionaTurismo } from '../../src/marketing/whatsapp-ventas/alta/rubros';
 import { DUDA, PIDE_LA_DUDA, cerroLaCharla, esHoraDeRetomar, leerDeLaIa, pendienteDe, tocaRetomar } from '../../src/marketing/whatsapp-ventas/seguimiento';
-import { OPCION, enlacesDe, respuestaDe } from '../../src/marketing/instagram-ventas/contenido';
+import { OFRECE_DEMO, OPCION, enlacesDe, respuestaDe } from '../../src/marketing/instagram-ventas/contenido';
 
 // Orbi retoma UNA vez la charla con quien dejó de contestar (pedido de Mateo, 19/12/2026).
 
@@ -84,7 +84,7 @@ function armar(o: Opciones) {
       findUnique: jest.fn().mockResolvedValue({ businessId: NEGOCIO, activo: true, usarIa: true, altaActiva: true, correosAviso: [], sociosActivo: true, socios: [], numero: NUMERO, ...o.cfg }),
     },
     whatsappConnection: { findUnique: jest.fn().mockResolvedValue({ status: 'ACTIVE', phoneNumberId: NUMERO }) },
-    marketingLead: { findFirst: jest.fn(async ({ where }: { where: { bajaAt?: unknown } }) => (where.bajaAt ? (o.baja ? { id: 'lead-1' } : null) : (o.lead ?? null))) },
+    marketingLead: { findFirst: jest.fn(async ({ where }: { where: { OR?: unknown } }) => (where.OR ? (o.baja ? { id: 'lead-1' } : null) : (o.lead ?? null))) },
     cronRun: {
       findMany: jest.fn(async () => [...corridas].map((runKey) => ({ runKey }))),
       createMany: jest.fn(async ({ data }: { data: { job: string; runKey: string }[] }) => {
@@ -305,5 +305,24 @@ describe('retomar la charla: a quién y qué', () => {
     await t.svc.retomarCharlas(AHORA);
     expect(t.salidos[0].texto).toContain('tu página');
     expect(t.salidos[0].texto).not.toContain('tienda');
+  });
+
+  it('no le escribe a quien el equipo marcó «No contactar» o «Descartado» ni a quien pidió la baja', async () => {
+    const t = armar({ mensajes: PREGUNTO, baja: true });
+    expect(await t.svc.retomarCharlas(AHORA)).toEqual({ enviados: 0 });
+    expect(t.prisma.marketingLead.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ OR: [{ bajaAt: { not: null } }, { estado: { in: ['NO_CONTACTAR', 'DESCARTADO'] } }] }),
+    }));
+  });
+
+  it('a quien pasó el link de su tienda no le recuerda la demo: le cuenta lo que suma Órbita', async () => {
+    const t = armar({ mensajes: [
+      { sender: 'CUSTOMER', text: 'https://unatienda.mitiendanube.com/', h: 6 },
+      { sender: 'STORE', text: `Con Órbita podés vender online. ${OFRECE_DEMO}`, viaOrbi: true, h: 6 },
+    ] });
+    expect(await t.svc.retomarCharlas(AHORA)).toEqual({ enviados: 1 });
+    expect(t.salidos[0].texto).toContain('para lo que ya tenés');
+    expect(t.salidos[0].texto).not.toContain(OFRECE_DEMO);
+    expect(t.salidos[0].botones).toEqual([OPCION.EMPEZAR, OPCION.PERSONA]);
   });
 });

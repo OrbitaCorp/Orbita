@@ -31,7 +31,7 @@ import {
 import { BOTON_NO_PAGAR, BOTON_PAGAR, esBotonDePago } from './alta/pago';
 import { SABE_DE_TURISMO, TURISMO_CON_TIENDA, fechaCorta, otroRubro as textosDeOtroRubro } from './alta/textos';
 import { OTROS_RUBROS, elEquipoDiceTurismo, esMarcaDeTurismo, mencionaTurismo, otroRubroDeMarca, otroRubroMencionado, vendeProductos, type OtroRubro } from './alta/rubros';
-import { DUDA, LIMITE_CIERRE_MS, LIMITE_MS, PEDIDO_A_LA_IA, PIDE_LA_DUDA, SILENCIO_EJEMPLO_MS, SILENCIO_MS, cerroLaCharla, cierreDelEjemplo, esHoraDeRetomar, leerDeLaIa, pendienteDe, textoParaRetomar, tocaRetomar } from './seguimiento';
+import { DUDA, LIMITE_CIERRE_MS, LIMITE_MS, PEDIDO_A_LA_IA, PIDE_LA_DUDA, SILENCIO_EJEMPLO_MS, SILENCIO_MS, cerroLaCharla, cierreDelEjemplo, esHoraDeRetomar, leerDeLaIa, pendienteDe, textoConTiendaPropia, textoParaRetomar, tocaRetomar } from './seguimiento';
 import {
   NOMBRE_AVISO_TIENDA_POR_WHATSAPP, NOMBRE_PRUEBA_VENCIDA, mensajeAvisoTiendaPorWhatsapp, mensajePruebaVencida, numeroWhatsApp,
   plantillaAvisoTiendaPorWhatsapp, plantillaPruebaVencida,
@@ -285,7 +285,9 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
   /** Retoma una charla si corresponde. `mensajes`: los últimos, del más nuevo al más viejo. Devuelve si le escribió. */
   private async retomar(m: MensajeEntrante, cfg: MarketingWhatsappBot, mensajes: { sender: string; text: string; viaOrbi: boolean; createdAt: Date }[], ahora: Date): Promise<boolean> {
     if (this.esSocio(cfg, m.waId) || cerroLaCharla(m.texto ?? '')) return false;
-    if (await this.prisma.marketingLead.findFirst({ where: { waId: { in: variantesWaId(m.waId) }, bajaAt: { not: null } }, select: { id: true } })) return false;
+    // Pidió la baja, o el equipo lo marcó «No contactar» o «Descartado» en Superadmin → Leads.
+    const fuera = { OR: [{ bajaAt: { not: null } }, { estado: { in: ['NO_CONTACTAR', 'DESCARTADO'] } }] };
+    if (await this.prisma.marketingLead.findFirst({ where: { waId: { in: variantesWaId(m.waId) }, ...fuera }, select: { id: true } })) return false;
     const alta = cfg.altaActiva && this.alta ? this.alta : null;
     const quedo = alta ? await alta.comoQuedo(m) : { estado: null, alta: null };
     if (quedo.estado === 'no_molestar') return false;
@@ -331,7 +333,8 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
       await canal.botones(m, cierre, [{ id: OPCION.EMPEZAR, titulo: SI_ARMALA }, { id: DUDA, titulo: TENGO_UNA_DUDA }]);
       return true;
     }
-    let texto = textoParaRetomar(pendiente, o);
+    const conTienda = !turismo && (pendiente === 'consulta' || pendiente === 'ejemplo') && mensajes.some((x) => x.sender === 'CUSTOMER' && tiendaPropiaEn(x.text) !== undefined);
+    let texto = conTienda ? textoConTiendaPropia(o.dias) : textoParaRetomar(pendiente, o);
     if (pendiente === 'consulta' && cfg.usarIa && (await this.quedaIa(m.businessId, m.conversationId))) {
       const deIa = leerDeLaIa(await this.preguntarIa(m, alta ? { dias: alta.diasDePrueba } : undefined, turismo, PEDIDO_A_LA_IA));
       if (deIa === 'nada') return false;
@@ -339,7 +342,7 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     }
     // La demo es de una tienda: a alguien de turismo no se le ofrece.
     const opciones = !turismo && pendiente === 'demo' ? [OPCION.EMPEZAR, OPCION.PRECIOS, OPCION.PERSONA]
-      : !turismo && pendiente === 'ejemplo' ? [OPCION.DEMO, OPCION.EMPEZAR, OPCION.PERSONA]
+      : !turismo && !conTienda && pendiente === 'ejemplo' ? [OPCION.DEMO, OPCION.EMPEZAR, OPCION.PERSONA]
         : [OPCION.EMPEZAR, OPCION.PERSONA];
     await this.enviarTexto(m, texto, opciones, alta ? { [OPCION.EMPEZAR]: turismo ? 'Crear mi página' : 'Crear mi tienda' } : undefined);
     return true;
