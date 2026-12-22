@@ -6,7 +6,8 @@
 // 22/12/2026: las de las demás fechas se sacaron). Las dos fiestas siguen el
 // mismo criterio: NO traen color propio, así que el título, el planeta y los
 // botones quedan en el azul de Órbita, y la fecha va solo en el ambiente (el
-// efecto de fondo, las esferas y estrellas colgando, el saludo y el anuncio).
+// efecto de fondo, las esferas y estrellas colgando y el saludo). Tampoco traen
+// anuncio arriba del header (ver ANUNCIOS_RETIRADOS).
 // La marca no cambia de color por unos días.
 //
 // Una temática es SOLO ambientación (ver Tematica en tipos.ts). Nunca toca el
@@ -49,8 +50,16 @@ export interface TematicaDeFabrica {
     tematica: Tematica
 }
 
-const anuncio = (texto: string): Anuncio =>
-    ({ activo: true, texto, enlaceTexto: 'Crear mi tienda', enlaceUrl: '/onboarding/rubro', estilo: 'sutil', cerrable: true })
+/**
+ * Los anuncios que las dos fiestas traían de fábrica hasta el 22/12/2026. Se sacaron
+ * porque la portada ya tiene muchos botones para crear la tienda (pedido de Mateo).
+ * Quedaron guardados con lo publicado y lo programado, así que normalizar.ts los trata
+ * como si no estuvieran. Un anuncio escrito por el equipo se sigue mostrando.
+ */
+export const ANUNCIOS_RETIRADOS: readonly string[] = [
+    'Feliz Navidad de parte de Órbita. Empezá el año con tu tienda online lista.',
+    'Feliz año nuevo de parte de Órbita. Arrancalo con tu negocio vendiendo online.',
+]
 
 const de = (id: string, nombre: string, cambios: Partial<Tematica>): Tematica => ({ ...TEMATICA_ORIGINAL, ...cambios, base: id, nombre })
 
@@ -64,7 +73,6 @@ export const TEMATICAS_DE_FABRICA: TematicaDeFabrica[] = [
         id: 'navidad', icono: 'arbol', cuando: 'Del 8 al 25 de diciembre. No cambia los colores de la marca.',
         tematica: de('navidad', 'Navidad', {
             ...DE_FIESTA, efecto: 'nieve',
-            anuncio: anuncio('Feliz Navidad de parte de Órbita. Empezá el año con tu tienda online lista.'),
             hero: { ...SIN_HERO, insignia: 'Feliz Navidad' },
         }),
     },
@@ -72,7 +80,6 @@ export const TEMATICAS_DE_FABRICA: TematicaDeFabrica[] = [
         id: 'anio-nuevo', icono: 'fuegos', cuando: 'Del 26 de diciembre al 1 de enero. No cambia los colores de la marca.',
         tematica: de('anio-nuevo', 'Año Nuevo', {
             ...DE_FIESTA, efecto: 'fuegos',
-            anuncio: anuncio('Feliz año nuevo de parte de Órbita. Arrancalo con tu negocio vendiendo online.'),
             hero: { ...SIN_HERO, insignia: 'Feliz año nuevo' },
         }),
     },
