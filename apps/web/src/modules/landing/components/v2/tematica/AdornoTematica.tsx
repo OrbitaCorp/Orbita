@@ -96,11 +96,12 @@ const VAIVEN = [0, 16, 6, 20, 3, 12];
 /**
  * El largo del hilo número `n` (de 0 a 65), en px. En el centro son cortos y
  * casi parejos (abajo está el saludo del hero y tiene que quedar con aire); el
- * vaivén entre uno y otro crece recién hacia los costados.
+ * vaivén entre uno y otro crece recién hacia los costados. Los de las puntas llegan a
+ * unos 70 px: con 90 la cortina pesaba demasiado sobre el título (Mateo, 22/12/2026).
  */
 export function largoDelHilo(n: number): number {
     const alCentro = Math.abs(n + 0.5 - TOTAL_DE_COLGANTES / 2);
-    return Math.round(12 + Math.min(alCentro, 10) * 6.2 + VAIVEN[n % VAIVEN.length] * Math.min(1, alCentro / 5));
+    return Math.round(9 + Math.min(alCentro, 10) * 4.6 + VAIVEN[n % VAIVEN.length] * 0.8 * Math.min(1, alCentro / 5));
 }
 
 function estrella(puntas: number, afuera: number, adentro: number): string {

@@ -1,6 +1,10 @@
 // Los detalles de Navidad de la portada (pedido de Mateo, 22/12/2026): Papá Noel
-// en su trineo llevando a remolque el saludo «Feliz Navidad», un gorro sobre
-// algunas letras del título y regalos apoyados en el horizonte del planeta.
+// en su trineo llevando a remolque el saludo «Feliz Navidad», un gorro sobre una
+// letra del título y regalos apoyados en el horizonte del planeta.
+//
+// Un solo gorro y nada sobre el cupón, a propósito: la primera versión tenía dos
+// gorros y otro regalo en el cupón, y el hero quedó recargado (Mateo, el mismo día).
+// Lo que manda es el título y los botones.
 //
 // Son dibujos propios en SVG, planos y con tres colores: el azul de la fiesta (el
 // de Órbita, o el de la temática si trae uno), plata, y el rojo de Navidad SOLO en
@@ -85,22 +89,13 @@ function Paquete({ caja, cinta }: { caja: string; cinta: string }) {
     );
 }
 
-/** Un regalo suelto, para apoyar en el cupón de los días gratis. */
-export function RegaloSuelto({ colores, className, style }: { colores: string[]; className?: string; style?: CSSProperties }) {
-    return (
-        <svg viewBox="0 0 48 53" aria-hidden="true" focusable="false" className={className} style={style}>
-            <g transform="translate(24 52.5)"><Paquete caja={colores[0]} cinta={CINTA} /></g>
-        </svg>
-    );
-}
-
 /** Un punto del borde del planeta: dónde está y cuánto se inclina el suelo ahí. */
 export type PuntoDelHorizonte = (x: number) => { x: number; y: number; giro: number };
 
 const ANCHO_MINIMO = 1100;
 
 /**
- * Los regalos apoyados en el horizonte, uno a cada lado del contenido. Van DENTRO
+ * Los regalos apoyados en el horizonte, a los dos lados del contenido. Van DENTRO
  * de la escena (design-system/EscenaEspacial.tsx) para que acompañen al planeta
  * cuando se scrollea. En pantallas angostas no van: ahí los botones ocupan todo el
  * ancho y los paquetes quedaban asomando por detrás.
@@ -223,8 +218,6 @@ const CSS_NAVIDAD = `
     .oc-gorro { width: .5em; left: .085em; top: .165em; transform: rotate(-5deg); transform-origin: 45% 100%; }
     /* Sobre el fondo claro la piel blanca se perdía: una sombra fina le marca el borde. */
     html.light .oc-gorro { filter: drop-shadow(0 0 1px rgba(15,23,42,.45)) drop-shadow(0 2px 3px rgba(15,23,42,.18)); }
-
-    .oc-regalo-cupon { width: 40px; left: -25px; top: -1px; transform: rotate(-12deg); }
 
     @media (prefers-reduced-motion: reduce) { .oc-trineo { animation: none; transform: rotate(-2deg); } }
 `;

@@ -23,7 +23,7 @@ import { heroVigente } from '@/lib/sitio/normalizar';
 import { ATRIBUTO_PREVIA } from '@/lib/sitio/previa';
 import { coloresDeFiesta } from '@/lib/sitio/color';
 import { conDetallesDeNavidad } from '@/lib/sitio/tematicas';
-import { ConGorro, RegaloSuelto, TrineoConSaludo } from '@/modules/landing/components/v2/tematica/DetallesNavidad';
+import { ConGorro, TrineoConSaludo, letraParaGorro } from '@/modules/landing/components/v2/tematica/DetallesNavidad';
 
 // Acá abajo había un carrusel de testimonios, pero eran INVENTADOS: Órbita
 // todavía no tiene clientes con citas reales para mostrar, y una landing que
@@ -76,6 +76,8 @@ export function HeroCinematic() {
     // Los detalles de Navidad (v2/tematica/DetallesNavidad.tsx), mientras dure esa temática.
     const navidad = conDetallesDeNavidad(sitio.tematica);
     const fiesta = coloresDeFiesta(sitio.tematica);
+    // Un solo gorro: en la parte resaltada («en órbita.») o, si no tiene dónde, en la primera.
+    const gorroEnResalte = navidad && letraParaGorro(t.resalte) >= 0;
 
     useEffect(() => {
         const t = setTimeout(() => setMounted(true), 60);
@@ -148,8 +150,8 @@ export function HeroCinematic() {
                     className="mt-7 font-black tracking-[-0.045em]"
                     style={{ ...aparece(240), fontSize: 'clamp(58px, 9.5vw, 132px)', lineHeight: 0.92 }}
                 >
-                    <span className="text-white">{navidad ? <ConGorro texto={t.titulo} /> : t.titulo}</span>
-                    {t.resalte && <>{' '}<span style={{ color: 'var(--oc-title-2)' }}>{navidad ? <ConGorro texto={t.resalte} /> : t.resalte}</span></>}
+                    <span className="text-white">{navidad && !gorroEnResalte ? <ConGorro texto={t.titulo} /> : t.titulo}</span>
+                    {t.resalte && <>{' '}<span style={{ color: 'var(--oc-title-2)' }}>{gorroEnResalte ? <ConGorro texto={t.resalte} /> : t.resalte}</span></>}
                 </h1>
 
                 {t.bajada && (
@@ -165,11 +167,7 @@ export function HeroCinematic() {
                     celular va ARRIBA de los botones: debajo quedaba fuera de la primera pantalla, tapado por el aviso de
                     cookies. De md en adelante baja (md:order-1) y queda justo debajo de los botones. Vale para los dos. */}
                 <div className="flex w-full justify-center md:order-1" style={aparece(440)}>
-                    <div className="relative w-full max-w-[320px] sm:w-auto sm:max-w-none">
-                        <PromoGratis />
-                        {/* Los días gratis son el regalo: uno apoyado en la esquina del cupón. */}
-                        {navidad && <RegaloSuelto colores={fiesta} className="oc-regalo-cupon pointer-events-none absolute" />}
-                    </div>
+                    <PromoGratis />
                 </div>
 
                 {/* En mobile los botones van apilados y a ancho completo e
