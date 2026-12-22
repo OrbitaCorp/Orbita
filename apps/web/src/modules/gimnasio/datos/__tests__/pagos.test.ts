@@ -70,6 +70,16 @@ describe('con qué puede pagar un lugar', () => {
     expect(pagosPosibles(negocio, libre, LUNES, HOY, Array.from({ length: 6 }, (_, k) => lugar({ id: `l${k}`, suscripcionId: 's-libre' }))).plan.puede).toBe(true)
   })
 
+  it('el tope de la semana cuenta también lo que usó con la membresía que venció o se reemplazó esa misma semana (como la API)', () => {
+    // Renovó a mitad de semana: lo del lunes y el martes se pagó con la membresía anterior, que ya no viene entre sus planes.
+    const ana = conPlanes([membresia({ id: 's-nueva' })])
+    const conLaVieja = [lugar({ id: 'a', suscripcionId: 's-vieja' }), lugar({ id: 'b', fecha: sumarDias(LUNES, 1), suscripcionId: 's-vieja' })]
+    expect(pagosPosibles(negocio, ana, sumarDias(LUNES, 2), HOY, conLaVieja).plan).toEqual({ puede: false, motivo: 'Ana ya usó sus 2 clases de esa semana.' })
+    // Lo pagado con un pack que ya no tiene (su plan es un pack) no gasta el tope.
+    const conUnPack = conLaVieja.map(i => ({ ...i, planId: 'p-pack' }))
+    expect(pagosPosibles(negocio, ana, sumarDias(LUNES, 2), HOY, conUnPack).plan.puede).toBe(true)
+  })
+
   it('con más de un plan se usa primero el que vence antes; si ese no alcanza, el que sigue', () => {
     const viejo = plan({ id: 's-viejo', hasta: '2026-12-05', restantes: 1 })
     const nuevo = plan({ id: 's-nuevo', hasta: '2027-02-20', restantes: 8 })

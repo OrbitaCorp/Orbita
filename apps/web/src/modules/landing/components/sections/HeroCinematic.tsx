@@ -18,6 +18,9 @@ import { MousePointerClick } from 'lucide-react';
 import { BotonVideoUnDia } from '@/modules/landing/components/v2/VideoUnDia';
 import { PromoGratis } from '@/modules/landing/components/v2/PromoGratis';
 import { IconoWhatsapp, contarContacto, LINK_CREAR, VERDE } from '@/modules/landing/components/v2/whatsappOrbita';
+import { useSitio } from '@/lib/sitio/SitioContext';
+import { heroVigente } from '@/lib/sitio/normalizar';
+import { ATRIBUTO_PREVIA } from '@/lib/sitio/previa';
 
 // Acá abajo había un carrusel de testimonios, pero eran INVENTADOS: Órbita
 // todavía no tiene clientes con citas reales para mostrar, y una landing que
@@ -54,8 +57,18 @@ const RUBROS: Rubro[] = [
     { nombre: 'De todo un poco', icon: <><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" /><path d="M3 6h18M16 10a4 4 0 0 1-8 0" /></> },
 ];
 
+/** Hasta cuántas letras una insignia se considera un saludo corto y se dibuja más grande. */
+const INSIGNIA_CORTA = 24;
+
 export function HeroCinematic() {
     const [mounted, setMounted] = useState(false);
+    // Los textos salen del sitio (lib/sitio): los de fábrica, los que el equipo
+    // escribió desde Superadmin → Sitio web, o los de la temática vigente
+    // mientras dure (una insignia de Navidad, por ejemplo).
+    const sitio = useSitio();
+    const t = heroVigente(sitio);
+    // "mirá cómo" lleva a la sección de rubros: si la ocultaron, la línea no va.
+    const hayRubros = !sitio.contenido.ocultas.includes('rubros');
 
     useEffect(() => {
         const t = setTimeout(() => setMounted(true), 60);
@@ -71,6 +84,7 @@ export function HeroCinematic() {
 
     return (
         <section
+            {...{ [ATRIBUTO_PREVIA]: 'hero' }}
             className="oc-hero relative z-10 w-full"
             style={{ minHeight: '100svh', display: 'flex', flexDirection: 'column' }}
         >
@@ -80,7 +94,7 @@ export function HeroCinematic() {
                 .oc-marquee:hover { animation-play-state: paused; }
 
                 .oc-cta:focus-visible,
-                .oc-ghost:focus-visible { outline: 2px solid #93c5fd; outline-offset: 3px; }
+                .oc-ghost:focus-visible { outline: 2px solid var(--oc-accent); outline-offset: 3px; }
 
                 @media (prefers-reduced-motion: reduce) { .oc-marquee { animation: none !important; } }
             `}</style>
@@ -92,13 +106,24 @@ export function HeroCinematic() {
                     dos líneas — se ve mejor una sola línea más chica que dos
                     con el texto grande. El puntito verde se sacó: no
                     representaba nada (no hay un estado "en vivo" real detrás),
-                    era decoración sin motivo. */}
+                    era decoración sin motivo.
+
+                    Una insignia corta (el saludo de una temática: «Feliz
+                    Navidad») va más grande: esos 8,5 px son los que hacen
+                    falta para que la frase larga entre en un celular, y con
+                    dos palabras quedaba tan chica que no se leía. */}
+                {t.insignia && (
                 <span
-                    className="inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-1 text-[8.5px] font-semibold uppercase tracking-[0.08em] text-blue-100/80 sm:px-3.5 sm:py-1.5 sm:text-[11px] sm:tracking-[0.14em]"
+                    className={`inline-flex max-w-full items-center overflow-hidden text-ellipsis whitespace-nowrap rounded-full font-semibold uppercase text-blue-100/80 ${
+                        t.insignia.length <= INSIGNIA_CORTA
+                            ? 'px-3.5 py-1.5 text-[11.5px] tracking-[0.14em] sm:px-4 sm:py-[7px] sm:text-[12.5px] sm:tracking-[0.16em]'
+                            : 'px-2.5 py-1 text-[8.5px] tracking-[0.08em] sm:px-3.5 sm:py-1.5 sm:text-[11px] sm:tracking-[0.14em]'
+                    }`}
                     style={{ ...aparece(120), border: '1px solid var(--oc-accent-bd)', background: 'var(--oc-accent-soft)' }}
                 >
-                    Tienda, stock y clientes en un solo lugar
+                    {t.insignia}
                 </span>
+                )}
 
                 {/* El piso sube de 44 a 58px: en celulares angostos el 9.5vw
                     quedaba muy por debajo del piso viejo (35px en un iPhone
@@ -110,17 +135,18 @@ export function HeroCinematic() {
                     className="mt-7 font-black tracking-[-0.045em]"
                     style={{ ...aparece(240), fontSize: 'clamp(58px, 9.5vw, 132px)', lineHeight: 0.92 }}
                 >
-                    <span className="text-white">Tu negocio,</span>{' '}
-                    <span style={{ color: 'var(--oc-title-2)' }}>en órbita.</span>
+                    <span className="text-white">{t.titulo}</span>
+                    {t.resalte && <>{' '}<span style={{ color: 'var(--oc-title-2)' }}>{t.resalte}</span></>}
                 </h1>
 
+                {t.bajada && (
                 <p
                     className="mt-6 max-w-[560px] text-[15px] leading-relaxed sm:text-lg"
                     style={{ ...aparece(360), color: 'var(--oc-text-2)' }}
                 >
-                    Tu tienda online con catálogo, stock y pedidos,
-                    sin comisiones por venta y con tu propio dominio.
+                    {t.bajada}
                 </p>
+                )}
 
                 {/* Los días gratis, como cupón: en una línea de texto gris no se veían (pedido del usuario, 13/12). En el
                     celular va ARRIBA de los botones: debajo quedaba fuera de la primera pantalla, tapado por el aviso de
@@ -143,7 +169,7 @@ export function HeroCinematic() {
                         className="oc-cta inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl px-6 text-[15px] font-bold transition-colors duration-200 md:w-auto"
                         style={{ minHeight: 48, background: 'var(--oc-cta-bg)', color: 'var(--oc-cta-fg)', boxShadow: 'var(--oc-cta-sombra)' }}
                     >
-                        Crear tu espacio
+                        {t.cta}
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                             <path d="M5 12h14M12 5l7 7-7 7" />
                         </svg>
@@ -177,7 +203,7 @@ export function HeroCinematic() {
                             <MousePointerClick size={16} strokeWidth={2} aria-hidden="true" />
                         </span>
                         <span>
-                            Probá la demo
+                            {t.ctaDemo}
                             <span className="vud-sufijo"> · sin registrarte</span>
                         </span>
                     </a>
@@ -186,9 +212,11 @@ export function HeroCinematic() {
 
             {/* ── Tira de rubros pegada al borde inferior ───────────────────── */}
             <div className="pb-10" style={aparece(760)}>
+                {t.rubros && (
                 <p className="mb-4 text-center text-[10.5px] font-bold uppercase tracking-[0.22em] text-slate-500">
-                    Pensado para negocios como el tuyo
+                    {t.rubros}
                 </p>
+                )}
                 <div
                     className="relative overflow-hidden"
                     style={{ maskImage: 'linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent)', WebkitMaskImage: 'linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent)' }}
@@ -208,7 +236,7 @@ export function HeroCinematic() {
                                 // quedaba ilegible sobre el resplandor.
                                 style={{ border: '1px solid var(--oc-panel-bd)', background: 'var(--oc-panel)' }}
                             >
-                                <svg viewBox="0 0 24 24" fill="none" stroke="#93c5fd" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"
+                                <svg viewBox="0 0 24 24" fill="none" stroke="var(--oc-accent)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"
                                     style={{ width: 16, height: 16 }} aria-hidden="true">
                                     {r.icon}
                                 </svg>
@@ -217,12 +245,14 @@ export function HeroCinematic() {
                         ))}
                     </div>
                 </div>
+                {hayRubros && (
                 <p className="mt-4 text-center text-[12.5px] text-slate-500">
                     ¿No ves el tuyo? Órbita se adapta igual,{' '}
                     <a href="#rubros" className="cursor-pointer text-blue-300 underline-offset-4 transition-colors hover:text-blue-200 hover:underline">
                         mirá cómo
                     </a>
                 </p>
+                )}
             </div>
         </section>
     );

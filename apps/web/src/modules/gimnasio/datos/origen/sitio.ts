@@ -23,7 +23,7 @@
 // prueba). Sin sesión no se descuenta un pack con solo escribir un celular.
 import { getStorefrontConfig } from '@/lib/storefront/api'
 import { ReservasApiError, sitio as sitioDeReservas } from '@/lib/reservasApi/cliente'
-import type { AnotadaEnEspera, AnotarseEnEspera, ConfigPublica, Confirmar, Recurso, ReservaConToken, Retener } from '@/lib/reservasApi/tipos'
+import type { AnotadaEnEspera, AnotarseEnEspera, ConfigPublica, Confirmar, MiEspera, MiReserva, Recurso, ReservaConToken, Retener } from '@/lib/reservasApi/tipos'
 import { diaSemana, sumarDias, type ISO } from '@/lib/reservas/fechas'
 import { actividadDe, negocioDe, profeDe, rubroPorKey, RUBROS_GYM, type NegocioGym, type RubroGym } from '../index'
 import { gimnasioSitio, type GrillaApi, type PlanApi } from './gimnasioApi'
@@ -50,8 +50,13 @@ export interface ApiDelSitio {
   grilla(desde: ISO, hasta: ISO): Promise<GrillaApi>
   retener(datos: Retener): Promise<ReservaConToken>
   confirmar(token: string, datos: Confirmar): Promise<ReservaConToken>
+  /** Cancelar un lugar con su token: también suelta uno retenido que ya no se va a usar. */
   cancelar(token: string): Promise<unknown>
   anotarseEnEspera(datos: AnotarseEnEspera): Promise<AnotadaEnEspera>
+  /** El enlace personal (/mi-clase/<token>): la reserva con lo que se puede hacer, o el lugar en la lista de espera. */
+  miReserva(token: string): Promise<MiReserva>
+  miEspera(token: string): Promise<MiEspera>
+  salirDeEspera(token: string): Promise<unknown>
 }
 
 export function apiDelSitio(slug: string): ApiDelSitio {
@@ -67,7 +72,32 @@ export function apiDelSitio(slug: string): ApiDelSitio {
     confirmar: reservas.confirmar,
     cancelar: token => reservas.cancelar(token),
     anotarseEnEspera: reservas.anotarseEnEspera,
+    miReserva: reservas.miReserva,
+    miEspera: reservas.miEspera,
+    salirDeEspera: reservas.salirDeEspera,
   }
+}
+
+// ─── Lo que se le dice a quien visita ────────────────────────────────────────
+
+const SIN_CONEXION = 'No pudimos conectarnos. Revisá tu conexión y probá de nuevo: tu lugar no se duplica.'
+const SIN_CONEXION_AL_CARGAR = 'No pudimos conectarnos. Revisá tu conexión y probá de nuevo en un rato.'
+const MUCHOS_PEDIDOS = 'Hubo muchos pedidos seguidos desde tu conexión. Esperá un minuto y probá de nuevo.'
+const ERROR_DEL_SERVIDOR = 'Tuvimos un problema de nuestro lado. Probá de nuevo en un rato.'
+
+/**
+ * El mensaje de un error, en castellano y listo para mostrar. Lo que dice la
+ * API ya viene escrito para quien reserva ("No queda lugar en ese horario");
+ * lo demás no se muestra tal cual: un corte de red ("Failed to fetch"), el
+ * freno por muchos pedidos de la API ("ThrottlerException…") o un 500.
+ */
+export function mensajeParaElVisitante(e: unknown, sinConexion = SIN_CONEXION_AL_CARGAR): string {
+  const status = typeof (e as { status?: unknown })?.status === 'number' ? (e as { status: number }).status : null
+  if (status === null) return sinConexion
+  const texto = e instanceof Error ? e.message.trim() : ''
+  if (status === 429) return /throttler|too many/i.test(texto) || !texto ? MUCHOS_PEDIDOS : texto
+  if (status >= 500 || !texto || /^Error \d+$/.test(texto)) return ERROR_DEL_SERVIDOR
+  return texto
 }
 
 /** Una clase de un día, como la muestra el sitio y con lo que hace falta para reservarla. */
@@ -130,19 +160,30 @@ export function rubroDelNegocio(subrubros: readonly string[] | null | undefined)
  * pantallas no muestran esa parte: nunca los datos del negocio de ejemplo.
  */
 export function negocioDelSitio(p: { slug: string; tienda: TiendaDelSitio; config: ConfigPublica; recursos: Recurso[]; planes: Omit<PlanApi, 'activo'>[] }): { rubro: RubroGym; negocio: NegocioGym } {
-  const rubro = rubroDelNegocio(p.tienda.business.subrubros)
-  const base: NegocioGym = {
+  const { rubro, negocio: base } = negocioDeLaTienda(p.slug, p.tienda)
+  // El sitio trae solo lo que se ofrece: los recursos activos y los planes que el negocio muestra.
+  const negocio = negocioDeApi(base, { config: p.config, recursos: p.recursos.filter(r => r.activo), bloqueos: [], planes: p.planes.map(x => ({ ...x, activo: true })) })
+  return { rubro, negocio }
+}
+
+/**
+ * Lo que el armazón del sitio necesita del negocio (nombre, logo, rubro,
+ * WhatsApp), solo con la config pública de la tienda. Lo demás queda como el
+ * de ejemplo y no se usa: quien lo llama dibuja únicamente la cabecera y el pie
+ * (el enlace personal) o lo pisa con lo de la API (negocioDelSitio).
+ */
+export function negocioDeLaTienda(slug: string, tienda: TiendaDelSitio): { rubro: RubroGym; negocio: NegocioGym } {
+  const rubro = rubroDelNegocio(tienda.business.subrubros)
+  const negocio: NegocioGym = {
     ...negocioDe(rubro),
-    nombre: p.tienda.appearance?.storeName?.trim() || p.tienda.business.name,
-    slug: p.slug,
-    descripcion: p.tienda.appearance?.tagline?.trim() ?? '',
-    telefono: p.tienda.contact?.whatsapp?.trim() ?? '',
-    logo: p.tienda.appearance?.logoUrl ?? null,
+    nombre: tienda.appearance?.storeName?.trim() || tienda.business.name,
+    slug,
+    descripcion: tienda.appearance?.tagline?.trim() ?? '',
+    telefono: tienda.contact?.whatsapp?.trim() ?? '',
+    logo: tienda.appearance?.logoUrl ?? null,
     direccion: '', ciudad: '', fotoPortada: '', galeria: [],
     dueno: { nombre: '', rol: '' },
   }
-  // El sitio trae solo lo que se ofrece: los recursos activos y los planes que el negocio muestra.
-  const negocio = negocioDeApi(base, { config: p.config, recursos: p.recursos.filter(r => r.activo), bloqueos: [], planes: p.planes.map(x => ({ ...x, activo: true })) })
   return { rubro, negocio }
 }
 
@@ -197,6 +238,32 @@ export async function releerDias(api: ApiDelSitio, carga: CargaSitio, hoy: ISO):
   return { ...carga, dias: diasDelSitio(carga.negocio, grilla) }
 }
 
+// ─── La carga, guardada un rato ──────────────────────────────────────────────
+//
+// Ir de la portada a Reservar (y volver) monta el sitio de nuevo. Sin esto se
+// pedían otra vez las cinco cosas y la página pasaba por "Cargando…" en cada
+// cambio; además, los pedidos del sitio se cuentan por IP y en un gimnasio
+// toda la gente comparte el wifi. Lo guardado vale unos minutos y solo el mismo
+// día: el negocio y sus clases casi nunca cambian, y los lugares se vuelven a
+// pedir igual al entrar (releerDias, un pedido).
+const VIDA_DE_LA_CARGA_MS = 2 * 60_000
+const guardadas = new Map<string, { carga: CargaSitio; hoy: ISO; ms: number }>()
+
+export function guardarCarga(slug: string, hoy: ISO, carga: CargaSitio, ahoraMs = Date.now()): void {
+  guardadas.set(slug, { carga, hoy, ms: ahoraMs })
+}
+
+/** La carga de hace un rato, si es del mismo día y todavía vale. */
+export function cargaReciente(slug: string, hoy: ISO, ahoraMs = Date.now()): CargaSitio | null {
+  const g = guardadas.get(slug)
+  return g && g.hoy === hoy && ahoraMs - g.ms < VIDA_DE_LA_CARGA_MS ? g.carga : null
+}
+
+/** Solo para los tests: vuelve al estado inicial. */
+export function olvidarCargas(): void {
+  guardadas.clear()
+}
+
 // ─── Los datos de quien reserva ──────────────────────────────────────────────
 
 export interface DatosDeContacto { nombre: string; telefono: string; email: string; notas: string }
@@ -216,8 +283,7 @@ const clienteDe = (d: DatosDeContacto) => ({ nombre: d.nombre.trim(), telefono: 
 
 // ─── Reservar ────────────────────────────────────────────────────────────────
 
-const SIN_CONEXION = 'No pudimos conectarnos. Revisá tu conexión y probá de nuevo: tu lugar no se duplica.'
-const mensajeDe = (e: unknown) => (e instanceof ReservasApiError ? e.message : SIN_CONEXION)
+const mensajeDe = (e: unknown) => mensajeParaElVisitante(e, SIN_CONEXION)
 
 /**
  * La clave del intento: la misma mientras se pida lo mismo, así un doble toque
@@ -241,8 +307,14 @@ export const firmaDe = (c: Pick<ClaseDelSitio, 'recursoId' | 'fecha' | 'inicio'>
 /** Un lugar tomado, a la espera de los datos de la persona. */
 export interface LugarTomado {
   token: string
-  /** El instante (ISO) hasta el que queda guardado. */
+  /** El instante (ISO) hasta el que queda guardado, según el servidor. */
   hasta: string
+  /**
+   * El mismo momento en el reloj de este dispositivo (ms). Con esto se mide si
+   * sigue guardado: un celular con la hora corrida (adelantada diez minutos)
+   * daba el lugar por vencido apenas tomado y lo volvía a pedir una y otra vez.
+   */
+  vence: number
   firma: string
 }
 
@@ -251,13 +323,20 @@ export type ResultadoDeTomar =
   /** `lleno`: la clase se completó mientras tanto (hay que volver a mirar los lugares). */
   | { ok: false; mensaje: string; lleno: boolean }
 
-const sigueTomado = (r: Pick<ReservaConToken, 'estado' | 'retenidaHasta'>, ahora: number) => r.estado === 'RETENIDA' && !!r.retenidaHasta && new Date(r.retenidaHasta).getTime() > ahora
+/** El instante de ahora del servidor, si lo mandó (retener y confirmar lo mandan); si no, el de este dispositivo. */
+const ahoraDelServidor = (r: { ahora?: string }, reloj: () => number): number => {
+  const s = r.ahora ? Date.parse(r.ahora) : NaN
+  return Number.isFinite(s) ? s : reloj()
+}
+const sigueTomado = (r: Pick<ReservaConToken, 'estado' | 'retenidaHasta' | 'ahora'>, reloj: () => number) =>
+  r.estado === 'RETENIDA' && !!r.retenidaHasta && Date.parse(r.retenidaHasta) > ahoraDelServidor(r, reloj)
 
 /**
  * Paso 1: toma el lugar mientras la persona carga sus datos. Repetirlo con el
  * mismo intento devuelve el mismo lugar. Si ese lugar ya no sirve (se venció
  * el tiempo y el servidor devuelve el de antes), cierra el intento y prueba
  * una vez con uno nuevo. No tira: dice qué pasó, con el mensaje de la API.
+ * Si sigue guardado lo decide la hora del servidor, no la del celular.
  * `reloj` da el instante de ahora (ms): el del sistema, salvo en los tests.
  */
 export async function tomarLugar(api: ApiDelSitio, intento: Intento, clase: ClaseDelSitio, reloj: () => number = Date.now): Promise<ResultadoDeTomar> {
@@ -265,12 +344,13 @@ export async function tomarLugar(api: ApiDelSitio, intento: Intento, clase: Clas
   const pedir = () => api.retener({ modulo: MODULO, recursoId: clase.recursoId, fecha: clase.fecha, inicioMinutos: clase.inicio, cantidad: 1, clave: intento.para(firma) })
   try {
     let r = await pedir()
-    if (!sigueTomado(r, reloj())) {
+    if (!sigueTomado(r, reloj)) {
       intento.cerrar()
       r = await pedir()
     }
-    if (!sigueTomado(r, reloj()) || !r.retenidaHasta) return { ok: false, mensaje: 'No pudimos guardarte el lugar. Probá de nuevo.', lleno: false }
-    return { ok: true, lugar: { token: r.token, hasta: r.retenidaHasta, firma } }
+    if (!sigueTomado(r, reloj) || !r.retenidaHasta) return { ok: false, mensaje: 'No pudimos guardarte el lugar. Probá de nuevo.', lleno: false }
+    const vence = reloj() + (Date.parse(r.retenidaHasta) - ahoraDelServidor(r, reloj))
+    return { ok: true, lugar: { token: r.token, hasta: r.retenidaHasta, vence, firma } }
   } catch (e) {
     return { ok: false, mensaje: mensajeDe(e), lleno: e instanceof ReservasApiError && e.esConflicto }
   }
@@ -288,6 +368,8 @@ export interface ReservaHecha {
   pendiente: boolean
   nombre: string
   email: string | null
+  /** El del enlace personal (/mi-clase/<token>): con él se ve y se cancela el lugar, también sin email. */
+  token: string
 }
 
 export type ResultadoDeConfirmar =
@@ -301,14 +383,15 @@ export async function confirmarLugar(api: ApiDelSitio, lugar: LugarTomado, datos
     const notas = datos.notas.trim()
     const r = await api.confirmar(lugar.token, { cliente: clienteDe(datos), ...(notas ? { notas } : {}) })
     if (r.estado !== 'CONFIRMADA' && r.estado !== 'PENDIENTE') return { ok: false, mensaje: 'La reserva no quedó tomada. Elegí la clase de nuevo.', vencido: true }
-    return { ok: true, hecha: { codigo: r.codigo, pendiente: r.estado === 'PENDIENTE', nombre: r.clienteNombre, email: r.clienteEmail } }
+    return { ok: true, hecha: { codigo: r.codigo, pendiente: r.estado === 'PENDIENTE', nombre: r.clienteNombre, email: r.clienteEmail, token: r.token || lugar.token } }
   } catch (e) {
     return { ok: false, mensaje: mensajeDe(e), vencido: e instanceof ReservasApiError && e.esConflicto }
   }
 }
 
 export type ResultadoDeEspera =
-  | { ok: true; posicion: number | null; yaEstaba: boolean }
+  /** `token`: el enlace personal del lugar en la lista (null si ya estaba anotada: la API no lo repite). */
+  | { ok: true; posicion: number | null; yaEstaba: boolean; token: string | null }
   /** `hayLugar`: se liberó un lugar mientras tanto: se reserva directo. */
   | { ok: false; mensaje: string; hayLugar: boolean }
 
@@ -316,7 +399,7 @@ export type ResultadoDeEspera =
 export async function anotarEnEspera(api: ApiDelSitio, clase: ClaseDelSitio, datos: DatosDeContacto): Promise<ResultadoDeEspera> {
   try {
     const r = await api.anotarseEnEspera({ modulo: MODULO, recursoId: clase.recursoId, fecha: clase.fecha, inicioMinutos: clase.inicio, cliente: clienteDe(datos) })
-    return { ok: true, posicion: r.posicion, yaEstaba: r.yaEstaba }
+    return { ok: true, posicion: r.posicion, yaEstaba: r.yaEstaba, token: r.token }
   } catch (e) {
     const mensaje = mensajeDe(e)
     return { ok: false, mensaje, hayLugar: e instanceof ReservasApiError && e.status === 400 && /hay lugar/i.test(mensaje) }
@@ -332,8 +415,8 @@ export async function anotarEnEspera(api: ApiDelSitio, clase: ClaseDelSitio, dat
 
 /** Cómo terminó: con el lugar reservado (firme o a confirmar por el negocio) o en la lista de espera. */
 export type ReservaTerminada =
-  | { tipo: 'reserva'; clase: ClaseDelSitio; codigo: string; pendiente: boolean; nombre: string; email: string | null }
-  | { tipo: 'espera'; clase: ClaseDelSitio; posicion: number | null; yaEstaba: boolean; nombre: string; email: string | null }
+  | { tipo: 'reserva'; clase: ClaseDelSitio; codigo: string; pendiente: boolean; nombre: string; email: string | null; token: string | null }
+  | { tipo: 'espera'; clase: ClaseDelSitio; posicion: number | null; yaEstaba: boolean; nombre: string; email: string | null; token: string | null }
 
 export interface EstadoDeReserva {
   /** 0 = elegir la clase; 1 = cargar los datos. */
@@ -360,9 +443,9 @@ export interface DepsDeReserva {
   reloj?: () => number
 }
 
-/** Si el lugar tomado es de esa clase y todavía está guardado. */
+/** Si el lugar tomado es de esa clase y todavía está guardado (`ahoraMs` en el reloj de este dispositivo, como `vence`). */
 export const estaGuardado = (lugar: LugarTomado | null, clase: Pick<ClaseDelSitio, 'recursoId' | 'fecha' | 'inicio'> | null, ahoraMs: number): boolean =>
-  !!lugar && !!clase && lugar.firma === firmaDe(clase) && new Date(lugar.hasta).getTime() > ahoraMs
+  !!lugar && !!clase && lugar.firma === firmaDe(clase) && lugar.vence > ahoraMs
 
 /**
  * "Continuar" con una clase elegida. Con lugar, lo toma y pasa a los datos;
@@ -375,7 +458,11 @@ export async function continuarReserva(e: EstadoDeReserva, clase: ClaseDelSitio,
   if (e.enviando) return
   if (estaGuardado(e.lugar, clase, (d.reloj ?? Date.now)())) { poner({ ...e, aviso: null, camino: 'lugar', paso: 1 }); return }
   if (clase.libres === 0) {
-    if (d.listaDeEspera) poner({ ...e, aviso: null, camino: 'espera', paso: 1 })
+    if (!d.listaDeEspera) return
+    // Anotarse en la espera no toma nada: un lugar guardado en otra clase ya no se va a usar y se suelta.
+    const otro = !!e.lugar && e.lugar.firma !== firmaDe(clase)
+    if (otro && e.lugar) void soltarLugar(d.api, e.lugar)
+    poner({ ...e, aviso: null, camino: 'espera', paso: 1, ...(otro ? { lugar: null } : {}) })
     return
   }
   poner({ ...e, aviso: null, enviando: true })
@@ -402,7 +489,7 @@ export async function enviarReserva(e: EstadoDeReserva, clase: ClaseDelSitio, da
     poner({ ...e, aviso: null, enviando: true })
     const r = await anotarEnEspera(d.api, clase, datos)
     if (r.ok) {
-      poner({ ...e, aviso: null, enviando: false, terminada: { tipo: 'espera', clase, posicion: r.posicion, yaEstaba: r.yaEstaba, nombre, email } })
+      poner({ ...e, aviso: null, enviando: false, terminada: { tipo: 'espera', clase, posicion: r.posicion, yaEstaba: r.yaEstaba, nombre, email, token: r.token } })
       d.onCambio()
     } else if (r.hayLugar) {
       poner({ ...e, enviando: false, paso: 0, aviso: 'Se liberó un lugar en esa clase: ya la podés reservar.' })
@@ -415,11 +502,76 @@ export async function enviarReserva(e: EstadoDeReserva, clase: ClaseDelSitio, da
   const r = await confirmarLugar(d.api, e.lugar, datos)
   if (r.ok) {
     d.intento.cerrar()
-    poner({ ...e, aviso: null, enviando: false, lugar: null, terminada: { tipo: 'reserva', clase, codigo: r.hecha.codigo, pendiente: r.hecha.pendiente, nombre: r.hecha.nombre || nombre, email: r.hecha.email ?? email } })
+    poner({ ...e, aviso: null, enviando: false, lugar: null, terminada: { tipo: 'reserva', clase, codigo: r.hecha.codigo, pendiente: r.hecha.pendiente, nombre: r.hecha.nombre || nombre, email: r.hecha.email ?? email, token: r.hecha.token } })
     d.onCambio()
   } else if (r.vencido) {
     d.intento.cerrar()
     poner({ ...e, enviando: false, lugar: null, paso: 0, aviso: r.mensaje })
     d.onCambio()
   } else poner({ ...e, enviando: false, aviso: r.mensaje })
+}
+
+// ─── Mi clase: el enlace personal ────────────────────────────────────────────
+//
+// /mi-clase/<token> es a donde llevan los emails de una reserva de Gimnasio
+// (RUTA_MI_RESERVA en el motor) y el botón del final de la reserva. El token es
+// la única llave: no hay cuenta ni búsqueda por código ni por celular. El mismo
+// enlace sirve para un lugar en la lista de espera: si el token no es de una
+// reserva, se busca entre las esperas.
+//
+// Funciona aunque el negocio esté pausado: quien ya reservó tiene que poder
+// ver y cancelar lo suyo. Por eso lo del negocio (nombre, profe, sala) se pide
+// aparte y, si no llega, la pantalla se arma igual con lo que trae la reserva.
+
+export type MiClase =
+  | { tipo: 'reserva'; mia: MiReserva }
+  | { tipo: 'espera'; mia: MiEspera }
+
+/**
+ * Lo que abre el enlace, o null si el token no es de nada de este negocio. Otro error sale tal cual. Con
+ * `primeroEspera` (el enlace que da el sitio al anotarse en la lista, ?espera=1) se busca primero ahí.
+ */
+export async function buscarMiClase(api: ApiDelSitio, token: string, primeroEspera = false): Promise<MiClase | null> {
+  const buscar: (() => Promise<MiClase>)[] = [
+    async () => ({ tipo: 'reserva', mia: await api.miReserva(token) }),
+    async () => ({ tipo: 'espera', mia: await api.miEspera(token) }),
+  ]
+  for (const b of primeroEspera ? buscar.reverse() : buscar) {
+    try {
+      return await b()
+    } catch (e) {
+      if (!(e instanceof ReservasApiError) || e.status !== 404) throw e
+    }
+  }
+  return null
+}
+
+/** Quién da la clase y dónde, con lo que el negocio publica de esa clase (vacío si no se sabe). */
+export function profeYSala(recursos: Recurso[], recursoId: string | null | undefined): { profe: string; sala: string } {
+  const g = recursos.find(r => r.id === recursoId)?.datos?.gimnasio
+  const datos = g && typeof g === 'object' ? (g as Record<string, unknown>) : {}
+  const texto = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
+  return { profe: texto(datos.profe), sala: texto(datos.sala) }
+}
+
+export type ResultadoDeMiClase = { ok: true } | { ok: false; mensaje: string }
+
+/** Cancela el lugar (con la política del negocio: la API dice si ya no se puede). Repetirlo no falla. */
+export async function cancelarMiLugar(api: ApiDelSitio, token: string): Promise<ResultadoDeMiClase> {
+  try {
+    await api.cancelar(token)
+    return { ok: true }
+  } catch (e) {
+    return { ok: false, mensaje: mensajeParaElVisitante(e) }
+  }
+}
+
+/** Sale de la lista de espera. Repetirlo no falla. */
+export async function salirDeLaLista(api: ApiDelSitio, token: string): Promise<ResultadoDeMiClase> {
+  try {
+    await api.salirDeEspera(token)
+    return { ok: true }
+  } catch (e) {
+    return { ok: false, mensaje: mensajeParaElVisitante(e) }
+  }
 }

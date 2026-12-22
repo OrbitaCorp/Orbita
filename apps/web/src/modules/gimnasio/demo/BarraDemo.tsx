@@ -50,8 +50,10 @@ export function BarraDemo() {
   const { demo, reiniciar } = useDemoGym()
   const navRef = useRef<HTMLElement>(null)
   // En el alta no va el selector de rubro: ahí el rubro se elige en su propio paso, y la
-  // tira seguía diciendo "Crossfit" aunque en el alta se eligiera otro.
+  // tira seguía diciendo "Crossfit" aunque en el alta se eligiera otro. Con ?origen=api
+  // tampoco: el panel habla con el rubro del negocio de verdad, no con el de la demo.
   const enAlta = router.pathname === '/gimnasio-demo/onboarding'
+  const conApi = router.query.origen === 'api'
   useEffect(() => {
     const nav = navRef.current
     const activa = nav?.querySelector<HTMLElement>('a[aria-current="page"]')
@@ -72,7 +74,7 @@ export function BarraDemo() {
       <nav ref={navRef} aria-label="Pantallas de la demo">
         {PANTALLAS.map(p => <Link key={p.href} href={{ pathname: p.href, query: { rubro: rubro.key } }} aria-current={router.pathname === p.href ? 'page' : undefined}>{p.label}</Link>)}
       </nav>
-      {!enAlta && (
+      {!enAlta && !conApi && (
         <select className="gid-sel" aria-label="Rubro de ejemplo" value={rubro.key} onChange={e => setRubro(e.target.value)}>
           {RUBROS_GYM.map(r => <option key={r.key} value={r.key}>{r.label}</option>)}
         </select>

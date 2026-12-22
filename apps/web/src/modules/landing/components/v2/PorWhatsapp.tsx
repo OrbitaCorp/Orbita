@@ -93,12 +93,8 @@ export function PorWhatsapp() {
                 @media (prefers-reduced-motion: reduce) { .pw-charla { transition: none; } }
             `}</style>
 
-            <Encabezado
-                eyebrow="También por WhatsApp"
-                titulo="¿Preferís escribir?"
-                resalte="Armala por WhatsApp."
-                bajada="Le escribís a Orbi, nuestro asistente, y te crea la tienda en la charla. Con el plan Avanzado, que es el de los días gratis, también la manejás desde ahí mismo. Y siempre tenés tu panel."
-            />
+            {/* Los textos salen del sitio (lib/sitio/defaults.ts, o lo editado en Superadmin → Sitio web). */}
+            <Encabezado seccion="whatsapp" />
 
             <div className="mt-12 grid grid-cols-1 items-center gap-8 lg:grid-cols-2 lg:gap-12">
                 <Reveal desde="izquierda">

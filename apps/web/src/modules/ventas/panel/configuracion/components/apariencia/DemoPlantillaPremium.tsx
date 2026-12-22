@@ -15,6 +15,7 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import { ArrowRight, ChevronLeft, ChevronRight, Monitor, Smartphone, X } from 'lucide-react'
 import { Button } from '@/design-system/components/Button'
+import { useEnApp } from '@/lib/app/enApp'
 import { CSS, Celular, cargarFuentes } from '@/modules/ventas/panel/avanzado/plantillas/piezas'
 import { Home } from '@/modules/ventas/panel/avanzado/plantillas/homes'
 import { esPlantillaLibre } from '@/modules/ventas/panel/avanzado/plantillas/libres'
@@ -37,6 +38,9 @@ export default function DemoPlantillaPremium({ plantillas, inicial, tieneAvanzad
     const [confirmar, setConfirmar] = useState(false)
     const [activando, setActivando] = useState(false)
     const [error, setError] = useState<string | null>(null)
+    // Dentro de la app de celular se dice que la plantilla es del paquete, pero
+    // no se ofrece contratarlo: las tiendas de apps no lo permiten (lib/app/enApp.ts).
+    const enLaApp = useEnApp()
     const i = Math.max(0, plantillas.findIndex(x => x.id === id))
     const p = plantillas[i]
     const libre = esPlantillaLibre(p.id)
@@ -149,12 +153,14 @@ export default function DemoPlantillaPremium({ plantillas, inicial, tieneAvanzad
                                 {p.nombre} viene con el paquete Avanzado
                             </div>
                             <div style={{ fontSize: 13.5, color: 'var(--color-body)', lineHeight: 1.6 }}>
-                                Todavía no tenés el paquete Avanzado. Con él la activás desde acá mismo, igual que las
-                                plantillas gratis de tu plan, y además tenés juegos con premio, modales de anuncios, 2x1 y más.
+                                {enLaApp
+                                    ? 'Todavía no tenés el paquete Avanzado. No se gestiona desde la app.'
+                                    : <>Todavía no tenés el paquete Avanzado. Con él la activás desde acá mismo, igual que las
+                                        plantillas gratis de tu plan, y además tenés juegos con premio, modales de anuncios, 2x1 y más.</>}
                             </div>
                             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 18 }}>
                                 <Button variant="secondary" onClick={() => setConfirmar(false)}>Cerrar</Button>
-                                <Button variant="primary" onClick={onVerPlanes}>Ver planes</Button>
+                                {!enLaApp && <Button variant="primary" onClick={onVerPlanes}>Ver planes</Button>}
                             </div>
                         </>)}
                     </div>

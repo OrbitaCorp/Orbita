@@ -287,7 +287,8 @@ export function esSi(texto: string): boolean {
 }
 
 // ── Lo que la IA sabe de Órbita ──────────────────────────────────────────────
-// Copiado de la web (ver el test). La IA responde solo con esto y, si no alcanza, deriva.
+// Copiado de la web: las preguntas de fábrica de la portada, en apps/web/src/lib/sitio/defaults.ts (ver el test).
+// Lo que se edite desde Superadmin → Sitio web no llega acá solo. La IA responde solo con esto y, si no alcanza, deriva.
 
 export const PREGUNTAS_DE_LA_WEB: { q: string; a: string }[] = [
   { q: '¿Necesito saber de tecnología?', a: 'No. Elegís tu rubro, cargás tus productos o servicios y tu tienda queda publicada. No hay nada que instalar ni servidores que configurar.' },

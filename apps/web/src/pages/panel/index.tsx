@@ -35,7 +35,11 @@ function PanelHome() {
     // (ver lib/tenant.ts#adminPath). La query viaja entera (ej: ?tutorial=
     // para forzar una variante del tutorial — ver tutoriales/estado.ts).
     // Un negocio de Alquileres va a su propio panel (lib/reservas/destinoPanel); el resto, como siempre.
-    window.location.href = destinoDelPanel(user.business.industry, window.location.search, user.business.subrubros)
+    //
+    // Con `replace` y no `href`: esta página es solo un salto, y si quedaba en
+    // el historial, "atrás" desde el panel volvía acá y rebotaba al panel otra
+    // vez. En la app de Android eso además impedía salir con el botón atrás.
+    window.location.replace(destinoDelPanel(user.business.industry, window.location.search, user.business.subrubros))
   }, [user])
 
   return <PageLoader visible message="Entrando al panel…" />

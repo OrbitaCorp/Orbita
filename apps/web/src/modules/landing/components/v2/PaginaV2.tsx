@@ -9,15 +9,64 @@
 // (ver comentario más abajo) era pedir que una de las dos copias se
 // desactualizara. Ahora ambas páginas envuelven su contenido en <PaginaV2>.
 
-import { useEffect, useRef, type ReactNode } from 'react';
-import { ThemeProvider } from '@/modules/landing/context/ThemeContext';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { ThemeProvider, useTheme } from '@/modules/landing/context/ThemeContext';
+import { SitioProvider, useSitio, useTemaDePrevia } from '@/lib/sitio/SitioContext';
+import { coloresDeFiesta, cssDeTematica } from '@/lib/sitio/color';
+import { esPrevia } from '@/lib/sitio/previa';
+import type { SitioPublico } from '@/lib/sitio/tipos';
 import { ContactoProvider } from './Contacto';
 import { EscenaEspacial } from './EscenaEspacial';
 import { NavbarV2 } from './NavbarV2';
 import { FooterV2 } from './FooterV2';
+import { AdornoTematica } from './tematica/AdornoTematica';
+import { BarraAnuncio } from './tematica/BarraAnuncio';
+import { EfectoTematica } from './tematica/EfectoTematica';
 
-export function PaginaV2({ children, scrollKey, planeta = true }: { children: ReactNode; scrollKey: string; planeta?: boolean }) {
+// `sitio` es lo que el equipo publicó desde Superadmin → Sitio web (textos y
+// temática), tal como lo dio la API. La portada lo trae de getStaticProps; las
+// demás páginas no lo pasan y el SitioProvider lo pide al entrar. Sin él, todo
+// se dibuja como viene en el código.
+//
+// `adorno`: el adorno de la temática (los colgantes de Navidad) cuelga del navbar
+// y baja hasta 134 px. Solo la portada tiene ese aire arriba del título; en las
+// demás páginas (/planes, /nosotros, /tiendas, las legales) pisaba el encabezado.
+// Ahí la temática deja el anuncio y el efecto de fondo, sin adorno.
+export function PaginaV2({ children, scrollKey, planeta = true, adorno = false, sitio = null }: { children: ReactNode; scrollKey: string; planeta?: boolean; adorno?: boolean; sitio?: SitioPublico | null }) {
+    return (
+        <SitioProvider inicial={sitio}>
+            <ConTema>
+                <Marco scrollKey={scrollKey} planeta={planeta} adorno={adorno}>{children}</Marco>
+            </ConTema>
+        </SitioProvider>
+    );
+}
+
+// Oscuro por defecto y claro a elección (pedido de Ale, 04/11/2026: "modo
+// oscuro y claro para todo, tanto home y demás"): el ThemeContext arranca
+// en oscuro, el claro solo si el visitante lo eligió con el botón del
+// navbar, y el cambio se funde (conFundidoDeTema). Del 06/09 al 04/11 estas
+// páginas fueron solo oscuras (forceDark) porque el claro de entonces
+// quedaba como una versión de segunda; la paleta clara de más abajo es la que
+// volvió a revisarse para esto.
+//
+// En la vista previa del editor del sitio el tema lo elige quien edita (fijo).
+function ConTema({ children }: { children: ReactNode }) {
+    const fijo = useTemaDePrevia();
+    return <ThemeProvider fijo={fijo}>{children}</ThemeProvider>;
+}
+
+function Marco({ children, scrollKey, planeta, adorno }: { children: ReactNode; scrollKey: string; planeta: boolean; adorno: boolean }) {
     const barraRef = useRef<HTMLDivElement>(null);
+    const { isDark } = useTheme();
+    const { tematica } = useSitio();
+    // El alto real de la barra de anuncio (null = todavía no se midió: se
+    // reserva el alto de una línea, que es lo que mide casi siempre). Lo
+    // publica --oc-anuncio-h, y con eso el navbar y el contenido le dejan lugar.
+    const [altoAnuncio, setAltoAnuncio] = useState<number | null>(null);
+    const lugarDelAnuncio = tematica.anuncio.activo ? (altoAnuncio ?? 40) : 0;
+    const cssTematica = cssDeTematica(tematica);
+    const fiesta = coloresDeFiesta(tematica);
 
     // Barra de progreso de scroll: además de ser útil, mantiene la idea de
     // "trayectoria" del tema espacial de punta a punta.
@@ -60,6 +109,10 @@ export function PaginaV2({ children, scrollKey, planeta = true }: { children: Re
     // `scrollKey` distingue la posición guardada de una página de la otra
     // (cada página del rediseño usa la suya, ej. "/", "/nosotros").
     useEffect(() => {
+        // En la vista previa del editor no se restaura ni se guarda nada: el
+        // iframe comparte el localStorage con la página real, y scrollear la
+        // previa le movería la posición guardada a quien edita.
+        if (esPrevia()) return;
         const CLAVE = `orbita-scroll:${scrollKey}`;
         if ('scrollRestoration' in window.history) window.history.scrollRestoration = 'manual';
 
@@ -102,16 +155,11 @@ export function PaginaV2({ children, scrollKey, planeta = true }: { children: Re
         };
     }, [scrollKey]);
 
-    // Oscuro por defecto y claro a elección (pedido de Ale, 04/11/2026: "modo
-    // oscuro y claro para todo, tanto home y demás"): el ThemeContext arranca
-    // en oscuro, el claro solo si el visitante lo eligió con el botón del
-    // navbar, y el cambio se funde (conFundidoDeTema). Del 06/09 al 04/11 estas
-    // páginas fueron solo oscuras (forceDark) porque el claro de entonces
-    // quedaba como una versión de segunda; la paleta clara de abajo es la que
-    // volvió a revisarse para esto.
     return (
-        <ThemeProvider>
-            <div className="oc-page relative min-h-screen" style={{ background: 'var(--oc-bg)' }}>
+            <div
+                className="oc-page relative min-h-screen"
+                style={{ background: 'var(--oc-bg)', '--oc-anuncio-h': `${lugarDelAnuncio}px` } as CSSProperties}
+            >
                 <style>{`
                     /* ── Paleta ───────────────────────────────────────────────
                        Todas las páginas del rediseño pintan con estas variables,
@@ -247,12 +295,25 @@ export function PaginaV2({ children, scrollKey, planeta = true }: { children: Re
                     .oc-faq[open] .oc-faq-chevron { transform: rotate(180deg); }
                 `}</style>
 
+                {/* La temática del sitio (Superadmin → Sitio web): si trae color,
+                    pisa la paleta de arriba con la suya, para los dos temas. Va
+                    DESPUÉS a propósito: mismos selectores, gana por orden. El CSS
+                    lo arma lib/sitio/color.ts con números propios a partir de un
+                    #rrggbb ya validado; acá no entra texto escrito por nadie. */}
+                {cssTematica && <style>{cssTematica}</style>}
+
                 {/* Progreso de scroll */}
                 <div className="fixed inset-x-0 top-0 z-50 h-[2px] bg-transparent" aria-hidden="true">
                     <div
                         ref={barraRef}
                         className="h-full origin-left"
-                        style={{ background: 'linear-gradient(90deg,#3b82f6,#818cf8,#c7d2fe)', transform: 'scaleX(0)' }}
+                        style={{
+                            // Con temática de color, la barra va en sus tonos; sin ella, el degradé de siempre.
+                            background: tematica.color
+                                ? 'linear-gradient(90deg, var(--oc-title-2), var(--oc-accent), var(--oc-accent-fuerte))'
+                                : 'linear-gradient(90deg,#3b82f6,#818cf8,#c7d2fe)',
+                            transform: 'scaleX(0)',
+                        }}
                     />
                 </div>
 
@@ -261,14 +322,21 @@ export function PaginaV2({ children, scrollKey, planeta = true }: { children: Re
                     comentario del prop en EscenaEspacial.tsx. */}
                 <EscenaEspacial planeta={planeta} />
 
+                {/* El efecto de la temática (nieve, confeti…): otro canvas fijo,
+                    entre la escena y el contenido. */}
+                <EfectoTematica efecto={tematica.efecto} intensidad={tematica.intensidad} colores={fiesta} oscuro={isDark} />
+
+                {tematica.anuncio.activo && <BarraAnuncio tematica={tematica} onAlto={setAltoAnuncio} />}
+
                 <NavbarV2 />
 
+                {adorno && <AdornoTematica adorno={tematica.adorno} colores={fiesta} />}
+
                 <ContactoProvider>
-                <main className="relative">{children}</main>
+                <main className="relative" style={{ paddingTop: 'var(--oc-anuncio-h, 0px)' }}>{children}</main>
 
                 <FooterV2 />
                 </ContactoProvider>
             </div>
-        </ThemeProvider>
     );
 }

@@ -38,16 +38,32 @@ export function altaConRubro(a: AltaGym, rubro: string): AltaGym {
 
 export type Errores = Record<string, string>
 
+/**
+ * Los topes de lo que se escribe, los mismos que la API (un cupo hasta 1000, un pack hasta 500 clases, un precio
+ * hasta 100 millones). Los campos de número se pueden vaciar (0) para escribir otro: con un mínimo de 1, borrar
+ * dejaba "1" y escribir "8" daba "18". Lo que falta lo dice la validación del paso.
+ */
+const TOPE_CUPO = 1000
+const TOPE_CLASES = 500
+const TOPE_PRECIO = 100_000_000
+const entero = (s: string, max: number) => Math.min(max, Math.max(0, Math.round(Number(s.replace(/\D/g, '').slice(0, String(max).length + 1)) || 0)))
+const campoNum = (n: number) => (n ? String(n) : '')
+
 export function validarGym(paso: 'rubro-gym' | 'actividades' | 'planes', a: AltaGym): Errores {
   const e: Errores = {}
   if (paso === 'rubro-gym' && !a.rubro) e.rubro = 'Elegí tu rubro para seguir.'
   if (paso === 'actividades') {
     if (a.actividades.length === 0) e.actividades = 'Cargá al menos una actividad.'
-    a.actividades.forEach(x => { if (!x.nombre.trim()) e[`actividad-${x.id}`] = 'Ponele un nombre.' })
+    a.actividades.forEach(x => {
+      if (!x.nombre.trim()) e[`actividad-${x.id}`] = 'Ponele un nombre.'
+      if (x.cupo < 1) e[`cupo-${x.id}`] = 'Poné el cupo.'
+    })
   }
   if (paso === 'planes') {
     // Alcanza con cualquier plan pago, el pack incluido (la prueba sola no sostiene un gimnasio).
     if (a.planes.suelta < 1 && a.planes.packPrecio < 1 && a.planes.libre < 1 && a.planes.membresia2 < 1 && a.planes.membresia3 < 1) e.planes = 'Cargá al menos un precio.'
+    // Un pack con precio tiene que decir cuántas clases trae.
+    if (a.planes.packPrecio > 0 && a.planes.packClases < 1) e.packClases = 'Poné cuántas clases trae.'
   }
   return e
 }
@@ -145,7 +161,7 @@ export function PasoActividades({ a, onChange, errores, intentado }: { a: AltaGy
           <div className="gia-fila">
             <Campo label="Actividad" value={x.nombre} onChange={v => editar(x.id, { nombre: v })} error={err(`actividad-${x.id}`)} maxLength={40} />
             <Selector label="Dura" valor={x.duracion} onChange={v => editar(x.id, { duracion: v })} opciones={[30, 45, 50, 60, 75, 90, 120, 150].map(m => ({ id: m, label: `${m} min` }))} />
-            <Campo label="Cupo" value={String(x.cupo)} onChange={v => editar(x.id, { cupo: Math.max(1, Number(v.replace(/\D/g, '')) || 1) })} inputMode="numeric" />
+            <Campo label="Cupo" value={campoNum(x.cupo)} onChange={v => editar(x.id, { cupo: entero(v, TOPE_CUPO) })} inputMode="numeric" placeholder="12" error={err(`cupo-${x.id}`)} />
             <button type="button" className="rv-btn rv-btn--icono" onClick={() => onChange({ actividades: a.actividades.filter(y => y.id !== x.id) })} aria-label={`Quitar ${x.nombre || 'esta actividad'}`} disabled={a.actividades.length <= 1}><Trash2 size={16} /></button>
           </div>
         </div>
@@ -162,26 +178,27 @@ export function PasoActividades({ a, onChange, errores, intentado }: { a: AltaGy
 export function PasoPlanes({ a, onChange, errores, intentado }: { a: AltaGym; onChange: (cambio: Partial<AltaGym>) => void; errores: Errores; intentado: boolean }) {
   const p = a.planes
   const set = (c: Partial<AltaGym['planes']>) => onChange({ planes: { ...p, ...c } })
-  const num = (s: string) => Math.max(0, Math.round(Number(s.replace(/\D/g, '')) || 0))
+  const precio = (s: string) => entero(s, TOPE_PRECIO)
   return (
     <div className="rv rv-pila" style={{ maxWidth: 640, margin: '0 auto' }}>
       <EstiloReservas />
       <div className="rv-card rv-card--pad rv-entra">
         <FilaSwitch titulo="Clase de prueba gratis" ayuda="Una vez por persona. Es lo que más socios trae." on={p.prueba} onChange={v => set({ prueba: v })} />
         <div className="rv-dos" style={{ marginTop: 12 }}>
-          <Campo label="Clase suelta" prefijo="$" value={String(p.suelta)} onChange={v => set({ suelta: num(v) })} inputMode="numeric" ayuda="0 = no se vende suelta." />
+          <Campo label="Clase suelta" prefijo="$" value={String(p.suelta)} onChange={v => set({ suelta: precio(v) })} inputMode="numeric" ayuda="0 = no se vende suelta." />
           <div className="rv-dos" style={{ gap: 8 }}>
-            <Campo label="Pack de" value={String(p.packClases)} onChange={v => set({ packClases: Math.max(1, num(v)) })} inputMode="numeric" ayuda="clases" />
-            <Campo label="Precio del pack" prefijo="$" value={String(p.packPrecio)} onChange={v => set({ packPrecio: num(v) })} inputMode="numeric" />
+            <Campo label="Pack de" value={campoNum(p.packClases)} onChange={v => set({ packClases: entero(v, TOPE_CLASES) })} inputMode="numeric" placeholder="8" ayuda="clases"
+              error={intentado ? errores.packClases : undefined} />
+            <Campo label="Precio del pack" prefijo="$" value={String(p.packPrecio)} onChange={v => set({ packPrecio: precio(v) })} inputMode="numeric" />
           </div>
         </div>
       </div>
       <div className="rv-card rv-card--pad rv-entra">
         <span className="rv-rotulo">Membresías por mes</span>
         <div className="rv-grid rv-grid--3" style={{ marginTop: 10 }}>
-          <Campo label="2 veces por semana" prefijo="$" value={String(p.membresia2)} onChange={v => set({ membresia2: num(v) })} inputMode="numeric" />
-          <Campo label="3 veces por semana" prefijo="$" value={String(p.membresia3)} onChange={v => set({ membresia3: num(v) })} inputMode="numeric" />
-          <Campo label="Pase libre" prefijo="$" value={String(p.libre)} onChange={v => set({ libre: num(v) })} inputMode="numeric" />
+          <Campo label="2 veces por semana" prefijo="$" value={String(p.membresia2)} onChange={v => set({ membresia2: precio(v) })} inputMode="numeric" />
+          <Campo label="3 veces por semana" prefijo="$" value={String(p.membresia3)} onChange={v => set({ membresia3: precio(v) })} inputMode="numeric" />
+          <Campo label="Pase libre" prefijo="$" value={String(p.libre)} onChange={v => set({ libre: precio(v) })} inputMode="numeric" />
         </div>
         <p className="rv-ayuda" style={{ margin: '10px 0 0' }}>Con 0 el plan no se ofrece. {p.membresia3 ? `La de 3 por semana queda destacada en tu sitio a ${pesos(p.membresia3)}.` : ''}</p>
       </div>

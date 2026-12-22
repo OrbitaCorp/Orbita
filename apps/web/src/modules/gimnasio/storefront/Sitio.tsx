@@ -66,8 +66,10 @@ export const CSS_SITIO = `
   .gis-marca { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--color-text); min-width: 0; }
   .gis-marca-sigla { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--color-primary); color: var(--color-on-primary); font-weight: 700; font-size: 13px; flex-shrink: 0; }
   .gis-marca b { font-size: 15px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .gis-nav { display: flex; align-items: center; gap: 4px; margin-left: auto; }
-  .gis-nav a { display: inline-flex; align-items: center; min-height: 40px; padding: 0 12px; border-radius: 8px; font-size: 14px; font-weight: 500; color: var(--color-body); text-decoration: none; }
+  /* Los links no se achican ni se parten en dos renglones ("Reservar / clase"): el que cede es el nombre, con "…". */
+  .gis-nav { display: flex; align-items: center; gap: 4px; margin-left: auto; flex-shrink: 0; }
+  .gis-nav a { display: inline-flex; align-items: center; min-height: 40px; padding: 0 12px; border-radius: 8px; font-size: 14px; font-weight: 500; color: var(--color-body); text-decoration: none; white-space: nowrap; }
+  .gis-nav-corto { display: none; }
   .gis-nav a[aria-current='page'] { color: var(--color-text); font-weight: 600; background: var(--color-surface); }
   .gis-nav a:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
   .gis-main { padding-bottom: 48px; }
@@ -81,7 +83,7 @@ export const CSS_SITIO = `
   .gis-hero { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); gap: 32px; align-items: center; padding: 32px 0 8px; }
   .gis-hero-foto { aspect-ratio: 4 / 3; border-radius: 16px; overflow: hidden; background: var(--color-surface-alt); }
   .gis-hero-foto img { width: 100%; height: 100%; object-fit: cover; }
-  .gis-hero h1 { font-size: clamp(28px, 4vw, 40px); line-height: 1.08; font-weight: 700; letter-spacing: -0.03em; color: var(--color-text); margin: 10px 0 0; text-wrap: balance; }
+  .gis-hero h1 { font-size: clamp(28px, 4vw, 40px); line-height: 1.08; font-weight: 700; letter-spacing: -0.03em; color: var(--color-text); margin: 10px 0 0; text-wrap: balance; overflow-wrap: break-word; }
   .gis-hero p { font-size: 16px; line-height: 1.6; color: var(--color-body); margin: 14px 0 0; max-width: 48ch; }
   .gis-hero-datos { display: flex; margin: 22px 0 0; padding: 0; list-style: none; border: 1px solid var(--color-border); border-radius: 12px; overflow: hidden; max-width: 460px; }
   .gis-hero-datos li { flex: 1; padding: 12px 14px; border-left: 1px solid var(--color-border); min-width: 0; }
@@ -96,13 +98,13 @@ export const CSS_SITIO = `
   .gis-clase:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
   @media (hover: hover) { .gis-clase:hover { border-color: var(--color-border-strong); } }
   .gis-clase-hora { font-family: var(--rv-mono); font-size: 18px; font-weight: 600; color: var(--color-text); }
-  .gis-clase h3 { font-size: 16px; font-weight: 700; color: var(--color-text); margin: 0; }
+  .gis-clase h3 { font-size: 16px; font-weight: 700; color: var(--color-text); margin: 0; overflow-wrap: break-word; }
   .gis-clase-sub { font-size: 13px; color: var(--color-muted); }
   /* La clase que ya empezó no se reserva: va sin link y más quieta. */
   .gis-clase[data-en-curso='true'] { background: var(--color-surface); }
 
-  /* La semana */
-  .gis-semana { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+  /* La semana: tantas columnas como días haya (hasta seis): con menos, no quedan columnas vacías. */
+  .gis-semana { display: grid; grid-template-columns: repeat(var(--gis-dias, 6), minmax(0, 1fr)); gap: 8px; }
   .gis-dia { border: 1px solid var(--color-border); border-radius: 12px; padding: 10px; min-width: 0; }
   .gis-dia-cab { font-size: 13px; font-weight: 700; color: var(--color-text); margin-bottom: 8px; display: flex; justify-content: space-between; }
   .gis-dia-cab small { font-weight: 500; color: var(--color-muted); }
@@ -124,6 +126,7 @@ export const CSS_SITIO = `
   .gis-prueba b { color: var(--color-text); }
   .gis-planes { display: grid; grid-template-columns: repeat(auto-fit, minmax(176px, 1fr)); gap: 14px; }
   .gis-plan { border: 1px solid var(--color-border); border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 8px; }
+  .gis-plan h3 { overflow-wrap: break-word; }
   .gis-plan[data-destacado='true'] { border-color: var(--color-primary); box-shadow: 0 0 0 1px var(--color-primary); }
   /* La unidad ("la clase", "por mes") no se parte: si no entra al lado del precio, baja entera. */
   .gis-precio { font-family: var(--rv-mono); font-size: 24px; line-height: 1.2; font-weight: 600; color: var(--color-text); letter-spacing: -0.02em; }
@@ -143,11 +146,17 @@ export const CSS_SITIO = `
   .gis-horarios li[data-cerrado='true'] { color: var(--color-muted); }
   /* El pie va adentro de .gis-cont (no es él): con padding: 24px 0 pisaba el padding lateral del contenedor y quedaba 24 px corrido del contenido. */
   .gis-pie { margin-top: 56px; padding: 24px 0 32px; border-top: 1px solid var(--color-border); font-size: 13px; color: var(--color-muted); display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: center; }
-  .gis-pie a { color: inherit; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
+  .gis-pie a { color: inherit; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; }
   .gis-cta-movil { display: none; }
 
   /* Lo que se enfoca con el teclado no queda escondido debajo del header fijo (40 de la demo + 64). */
   html:has(.gis) { scroll-padding-top: 112px; }
+
+  /* El aviso de cookies (components/shared/BannerCookies) se monta afuera del sitio y tomaba los colores
+     generales: el botón azul con texto blanco (3,7:1, debajo de AA) y siempre claro, también con el sitio en
+     oscuro. Con un sitio de Gimnasio en pantalla va con los del sitio; las tiendas no cambian. */
+  html:has(.gis) .ckb { --ck-bg: #FFFFFF; --ck-borde: #E3E8E7; --ck-texto: #0F172A; --ck-suave: #5B6B7E; --ck-cta-bg: #0F766E; --ck-cta-fg: #FFFFFF; --ck-hover: #F2F7F6; }
+  html:has(.gis[data-oscuro='true']) .ckb { --ck-bg: #15201D; --ck-borde: #3A4F49; --ck-texto: #F1F5F4; --ck-suave: #9AAEA8; --ck-cta-bg: #2DD4BF; --ck-cta-fg: #042F2E; --ck-hover: #1C2A26; color-scheme: dark; }
 
   @media (max-width: 960px) {
     .gis-semana { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -162,6 +171,7 @@ export const CSS_SITIO = `
   }
   @media (max-width: 768px) {
     .gis-cont { padding: 0 16px; }
+    .gis-header-in { gap: 10px; }
     .gis-nav a:not([data-fijo]) { display: none; }
     .gis-nav a, .gis-link, .gis-marca { min-height: 44px; }
     .gis-tema { width: 44px; height: 44px; }
@@ -187,13 +197,22 @@ export const CSS_SITIO = `
   /* "Cómo funciona" sigue en tres columnas en una tablet; recién en celular va de a uno. */
   @media (max-width: 600px) { .gis-pasos { grid-template-columns: minmax(0, 1fr); } }
   @media (max-width: 560px) { .gis-planes { grid-template-columns: minmax(0, 1fr); } .gis-prueba .rv-btn { flex: 1 1 100%; } }
-  @media (max-width: 480px) { .gis-hero-datos li { padding: 10px; } .gis-hero-datos b { font-size: 17px; } .gis-clases { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 480px) {
+    .gis-hero-datos li { padding: 10px; } .gis-hero-datos b { font-size: 17px; } .gis-clases { grid-template-columns: minmax(0, 1fr); }
+    /* En la demo hay dos links fijos: en un celular angosto van con su nombre corto. */
+    .gis-nav a { padding: 0 9px; }
+    .gis-nav-largo { display: none; }
+    .gis-nav-corto { display: inline; }
+  }
 `
 
 /** Lo que cambia en el sitio de un negocio real: sin la tira de la demo arriba, el header pega contra el borde. */
 const CSS_REAL = `
   .gis[data-real] { --rv-tope: 0px; }
   html:has(.gis[data-real]) { scroll-padding-top: 72px; }
+  /* En celular, con el botón fijo al pie el link de la cabecera repite la misma acción: se va y el nombre del
+     negocio entra entero (antes el link se partía en dos renglones y el nombre quedaba cortado). */
+  @media (max-width: 768px) { .gis[data-real][data-cta='true'] .gis-nav { display: none; } }
 `
 
 interface Props {
@@ -204,12 +223,12 @@ interface Props {
 }
 
 export default function Sitio({ negocio, pagina, cta, children }: Props) {
-  const sigla = negocio.nombre.split(' ').filter(Boolean).slice(0, 2).map(p => p[0]).join('').toUpperCase()
+  const sigla = siglaDe(negocio.nombre)
   const oscuro = useModoSitio('gimnasio', false)
   const sitio = useSitio()
-  const todas: { id: PaginaSitio; label: string; fijo?: boolean }[] = [
+  const todas: { id: PaginaSitio; label: string; corto?: string; fijo?: boolean }[] = [
     { id: 'inicio', label: 'Inicio' },
-    { id: 'reserva', label: 'Reservar clase', fijo: true },
+    { id: 'reserva', label: 'Reservar clase', corto: 'Reservar', fijo: true },
     { id: 'mis-clases', label: 'Mis clases', fijo: true },
   ]
   const nav = sitio.real ? todas.filter(n => n.id !== 'mis-clases') : todas
@@ -225,7 +244,11 @@ export default function Sitio({ negocio, pagina, cta, children }: Props) {
             <b>{negocio.nombre}</b>
           </Link>
           <nav className="gis-nav" aria-label="Secciones del sitio">
-            {nav.map(n => <Link key={n.id} href={sitio.ruta(n.id, negocio.rubro)} aria-current={pagina === n.id ? 'page' : undefined} data-fijo={n.fijo || undefined}>{n.label}</Link>)}
+            {nav.map(n => (
+              <Link key={n.id} href={sitio.ruta(n.id, negocio.rubro)} aria-current={pagina === n.id ? 'page' : undefined} data-fijo={n.fijo || undefined} aria-label={n.corto ? n.label : undefined}>
+                {n.corto ? <><span className="gis-nav-largo">{n.label}</span><span className="gis-nav-corto">{n.corto}</span></> : n.label}
+              </Link>
+            ))}
           </nav>
           <BotonTema modulo="gimnasio" oscuro={oscuro} className="gis-tema" />
         </div>
@@ -254,6 +277,12 @@ export default function Sitio({ negocio, pagina, cta, children }: Props) {
   )
 }
 
+/** Las iniciales del negocio para el cuadradito de la marca: las dos primeras palabras, solo letras o números. */
+export function siglaDe(nombre: string): string {
+  const letras = nombre.split(/\s+/).map(p => p.match(/[\p{L}\p{N}]/u)?.[0] ?? '').filter(Boolean)
+  return (letras.slice(0, 2).join('') || '·').toUpperCase()
+}
+
 /** Mapa de OpenStreetMap embebido, sin librerías. */
 export function Mapa({ latLng, titulo }: { latLng: [number, number]; titulo: string }) {
   const [lat, lng] = latLng
@@ -274,7 +303,7 @@ export function BarraCupo({ anotados, cupo, id, sinEspera = false }: { anotados:
   return (
     <div className="gis-cupo" id={id}>
       {/* Un div no se nombra con aria-label (el lector lo ignora): la cuenta va como texto oculto. */}
-      <span className="rv-sr">{`${anotados} de ${cupo} lugares ocupados. `}</span>
+      <span className="rv-sr">{`${anotados} de ${cupo} ${cupo === 1 ? 'lugar ocupado' : 'lugares ocupados'}. `}</span>
       <div className="gis-cupo-barra" aria-hidden><i data-tono={tono} style={{ width: `${Math.min(100, Math.round((anotados / Math.max(1, cupo)) * 100))}%` }} /></div>
       <span data-tono={tono}>{texto}</span>
     </div>

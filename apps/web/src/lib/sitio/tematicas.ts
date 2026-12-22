@@ -1,0 +1,108 @@
+// Las temáticas de fábrica de orbita.site: la ambientación lista para una
+// fecha. El equipo las usa tal cual, las ajusta, las guarda como plantilla
+// propia o las programa por fechas (Superadmin → Sitio web).
+//
+// Son tres: el sitio de siempre, Navidad y Año Nuevo (decisión de Ale del
+// 22/12/2026: las de las demás fechas se sacaron). Las dos fiestas siguen el
+// mismo criterio: NO traen color propio, así que el título, el planeta y los
+// botones quedan en el azul de Órbita, y la fecha va solo en el ambiente (el
+// efecto de fondo, las esferas y estrellas colgando, el saludo y el anuncio).
+// La marca no cambia de color por unos días.
+//
+// Una temática es SOLO ambientación (ver Tematica en tipos.ts). Nunca toca el
+// contenido de siempre, así que ponerla y sacarla no le pisa el trabajo a nadie.
+//
+// Para sumar una: agregarla a TEMATICAS_DE_FABRICA con un `id` nuevo (no se
+// reusan ni se renombran: las plantillas y programaciones guardadas lo llevan en
+// `base`), con ese mismo criterio de marca, y si es de una fecha, sumar la fecha
+// en fechas.ts. El test (__tests__/sitio.test.ts) revisa que cada una pase por
+// normalizar sin cambios.
+
+import type { Anuncio, CuentaRegresiva, Tematica } from './tipos'
+
+const SIN_ANUNCIO: Anuncio = { activo: false, texto: '', enlaceTexto: '', enlaceUrl: '', estilo: 'sutil', cerrable: true }
+const SIN_CUENTA: CuentaRegresiva = { activa: false, hasta: '', etiqueta: 'Termina en' }
+const SIN_HERO = { insignia: '', titulo: '', resalte: '', bajada: '' }
+
+/** El sitio de siempre: sin color propio, sin efecto, sin anuncio. */
+export const TEMATICA_ORIGINAL: Tematica = {
+    base: 'original',
+    nombre: 'Órbita original',
+    color: null,
+    color2: null,
+    escena: true,
+    efecto: 'ninguno',
+    intensidad: 'media',
+    adorno: 'ninguno',
+    panel: false,
+    anuncio: SIN_ANUNCIO,
+    cuenta: SIN_CUENTA,
+    hero: SIN_HERO,
+}
+
+export interface TematicaDeFabrica {
+    id: string
+    /** Clave del ícono; el dibujo lo pone el editor (así la landing no carga íconos que no usa). */
+    icono: string
+    /** Una línea para la galería: cuándo conviene. */
+    cuando: string
+    tematica: Tematica
+}
+
+const anuncio = (texto: string): Anuncio =>
+    ({ activo: true, texto, enlaceTexto: 'Crear mi tienda', enlaceUrl: '/onboarding/rubro', estilo: 'sutil', cerrable: true })
+
+const de = (id: string, nombre: string, cambios: Partial<Tematica>): Tematica => ({ ...TEMATICA_ORIGINAL, ...cambios, base: id, nombre })
+
+// Lo que comparten las dos fiestas: sin color propio, las esferas y estrellas colgando (que salen en
+// azul y plata) y un detalle en el panel de los negocios. Cambia el efecto de fondo y lo que dicen.
+const DE_FIESTA: Partial<Tematica> = { intensidad: 'suave', adorno: 'colgantes', panel: true }
+
+export const TEMATICAS_DE_FABRICA: TematicaDeFabrica[] = [
+    { id: 'original', icono: 'orbita', cuando: 'El sitio de siempre, sin ambientación.', tematica: TEMATICA_ORIGINAL },
+    {
+        id: 'navidad', icono: 'arbol', cuando: 'Del 8 al 25 de diciembre. No cambia los colores de la marca.',
+        tematica: de('navidad', 'Navidad', {
+            ...DE_FIESTA, efecto: 'nieve',
+            anuncio: anuncio('Feliz Navidad de parte de Órbita. Empezá el año con tu tienda online lista.'),
+            hero: { ...SIN_HERO, insignia: 'Feliz Navidad' },
+        }),
+    },
+    {
+        id: 'anio-nuevo', icono: 'fuegos', cuando: 'Del 26 de diciembre al 1 de enero. No cambia los colores de la marca.',
+        tematica: de('anio-nuevo', 'Año Nuevo', {
+            ...DE_FIESTA, efecto: 'fuegos',
+            anuncio: anuncio('Feliz año nuevo de parte de Órbita. Arrancalo con tu negocio vendiendo online.'),
+            hero: { ...SIN_HERO, insignia: 'Feliz año nuevo' },
+        }),
+    },
+]
+
+const POR_ID = new Map(TEMATICAS_DE_FABRICA.map(t => [t.id, t]))
+
+export function tematicaDeFabrica(id: string): TematicaDeFabrica | null {
+    return POR_ID.get(id) ?? null
+}
+
+// ── Etiquetas para el editor ─────────────────────────────────────────────────
+
+export const NOMBRE_DE_EFECTO: Record<Tematica['efecto'], string> = {
+    ninguno: 'Sin efecto',
+    nieve: 'Nieve',
+    confeti: 'Confeti',
+    corazones: 'Corazones',
+    destellos: 'Destellos',
+    petalos: 'Pétalos',
+    fuegos: 'Fuegos artificiales',
+}
+
+export const NOMBRE_DE_INTENSIDAD: Record<Tematica['intensidad'], string> = { suave: 'Suave', media: 'Media', fuerte: 'Fuerte' }
+
+export const NOMBRE_DE_ADORNO: Record<Tematica['adorno'], string> = {
+    ninguno: 'Sin adorno',
+    luces: 'Luces',
+    banderines: 'Banderines',
+    colgantes: 'Esferas y estrellas',
+}
+
+export const NOMBRE_DE_ESTILO_ANUNCIO: Record<Anuncio['estilo'], string> = { sutil: 'Sutil', solido: 'Color pleno', degrade: 'Degradé' }

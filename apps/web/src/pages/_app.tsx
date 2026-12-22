@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { MovilSSR } from '@/hooks/useMovilPlantilla'
 import { useRouter } from 'next/router'
 import type { AppProps } from 'next/app'
+import dynamic from 'next/dynamic'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import '@/styles/globals.css'
 import 'leaflet/dist/leaflet.css'
@@ -29,6 +30,8 @@ import { EVENTO_CAMBIO, estadisticasPermitidas } from '@/lib/cookies/consentimie
 import { pixelPageView } from '@/lib/analytics/metaPixel'
 import { configurarPixelTienda, tiendaPageView } from '@/lib/analytics/pixelTienda'
 import { registrarVisitaWeb } from '@/lib/analytics/origenVisita'
+import { TelefonoDeLaApp } from '@/lib/app/telefono'
+import { CuentaEnLaApp } from '@/lib/app/cuenta'
 
 const queryClient = new QueryClient()
 iniciarDemo(queryClient)
@@ -37,6 +40,16 @@ iniciarDemo(queryClient)
 // demás (login, alta de negocio, panel, superadmin) son de quien ya usa la
 // plataforma y no llevan más que las cookies necesarias.
 const PAGINAS_PUBLICAS_ORBITA = new Set(['/', '/nosotros', '/planes', '/terminos', '/privacidad', '/cookies', '/eliminacion-de-datos'])
+
+// La temática vigente de orbita.site (Superadmin → Sitio web) fuera de la portada: en las pantallas
+// de Órbita que no arma PaginaV2 (la entrada, el alta y sus pasos, recuperar la contraseña) queda solo
+// su efecto de fondo, la nieve de Navidad, para que al tocar «Crear tu espacio» no se corte la fiesta.
+// PaginaV2 ya la dibuja entera en la portada, /planes, /nosotros, /tiendas y las legales. Import
+// dinámico y sin SSR: ni las tiendas ni los paneles cargan ese código, y no hay HTML servido con el
+// que tenga que coincidir. Ver modules/landing/components/v2/tematica/EfectoEnOtrasPantallas.tsx.
+const EfectoEnOtrasPantallas = dynamic(() => import('@/modules/landing/components/v2/tematica/EfectoEnOtrasPantallas'), { ssr: false })
+const RUTAS_CON_EFECTO_DEL_SITIO = new Set(['/login', '/forgot-password', '/restablecer-contrasena', '/aceptar-invitacion', '/activar/[token]', '/demo'])
+const llevaElEfectoDelSitio = (ruta: string) => RUTAS_CON_EFECTO_DEL_SITIO.has(ruta) || ruta.startsWith('/onboarding/')
 
 // El backend ya valida colorPrimary/colorBackground como hex al guardar (ver
 // update-storefront-config.dto.ts), pero acá se vuelve a chequear: son
@@ -431,6 +444,15 @@ export default function App({ Component, pageProps }: AppProps) {
                 <Component {...pageProps} />
               </MovilSSR.Provider>
               {avisoCookies && <BannerCookies variante={avisoCookies.variante} hrefPolitica={avisoCookies.href} />}
+              {!isStorefront && llevaElEfectoDelSitio(router.pathname) && <EfectoEnOtrasPantallas />}
+              {/* Dentro de la app de celular: ata el teléfono a la sesión del
+                  panel para que le lleguen las notificaciones. Fuera de la app
+                  no hace nada (lib/app/telefono.ts). */}
+              <TelefonoDeLaApp />
+              {/* También dentro de la app: le dice de quién es la sesión (con una
+                  del equipo de Órbita, la app pide la huella o el patrón del
+                  teléfono) y cierra la sesión cuando la app lo pide (lib/app/cuenta.ts). */}
+              <CuentaEnLaApp />
             </>
           )}
         </CartProvider>

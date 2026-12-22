@@ -13,6 +13,7 @@
 import type { LEGAL_CONTENT } from '@/modules/landing/components/ui/LegalModal';
 import { PaginaV2 } from './PaginaV2';
 import { Seo } from '@/modules/landing/components/Seo';
+import type { SitioPublico } from '@/lib/sitio/tipos';
 
 export type DocumentoLegal = (typeof LEGAL_CONTENT)[keyof typeof LEGAL_CONTENT];
 
@@ -20,11 +21,13 @@ interface Props {
     documento: DocumentoLegal;
     path: string;
     descripcion: string;
+    /** Lo publicado en Superadmin → Sitio web (ver getStaticProps de cada página legal). */
+    sitio?: SitioPublico | null;
 }
 
-export function PaginaLegal({ documento, path, descripcion }: Props) {
+export function PaginaLegal({ documento, path, descripcion, sitio = null }: Props) {
     return (
-        <PaginaV2 scrollKey={path} planeta={false}>
+        <PaginaV2 scrollKey={path} planeta={false} sitio={sitio}>
             <Seo title={`${documento.title} — Órbita`} description={descripcion} path={path} />
             <main className="relative z-10 px-6 pb-8 pt-28 sm:pt-32">
                 <article

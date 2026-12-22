@@ -238,6 +238,18 @@ export default function Sidebar({ isOpen, onClose }: Props) {
     // ¿Angosto? (solo íconos, sin etiquetas)
     const esAngosto = isDesktop && (mode === 'collapsed' || (mode === 'hover' && !hoverAbierto))
 
+    // En el celular, el menú abierto es un cajón encima del panel: se presenta
+    // como un cuadro de diálogo y se cierra con Escape, igual que tocando el velo.
+    // Es lo que hace el botón atrás de Android en la app de celular (le manda un
+    // Escape a la página; ver apps/mobile/README.md, § El contrato con la web).
+    const cajonAbierto = isOpen && !isDesktop
+    useEffect(() => {
+        if (!cajonAbierto) return
+        const alTeclear = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+        window.addEventListener('keydown', alTeclear)
+        return () => window.removeEventListener('keydown', alTeclear)
+    }, [cajonAbierto, onClose])
+
     // Badge de "Mensajes": conteo real de conversaciones sin leer.
     const [mensajesNoLeidos, setMensajesNoLeidos] = useState(0)
     useEffect(() => {
@@ -389,6 +401,9 @@ export default function Sidebar({ isOpen, onClose }: Props) {
     const sidebar = (
         <aside
             className={`admin-sidebar flex flex-col h-full${isOpen ? ' sidebar-open' : ''}`}
+            role={cajonAbierto ? 'dialog' : undefined}
+            aria-modal={cajonAbierto || undefined}
+            aria-label={cajonAbierto ? 'Menú del panel' : undefined}
             onMouseEnter={handleMouseEnter}
             onMouseLeave={handleMouseLeave}
             style={{

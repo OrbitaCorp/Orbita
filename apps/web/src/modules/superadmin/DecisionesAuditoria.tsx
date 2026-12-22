@@ -113,7 +113,7 @@ export function DecisionesAuditoria({
   }, [onCambio])
 
   return createPortal(
-    <div style={{ position: 'fixed', inset: 0, zIndex: 95, background: 'var(--color-surface)', overflowY: 'auto' }}>
+    <div role="dialog" aria-modal="true" aria-label="Decisión de la auditoría" style={{ position: 'fixed', inset: 0, zIndex: 95, background: 'var(--color-surface)', overflowY: 'auto' }}>
       <style>{`
         ${MD_CSS}
         .dec-opt:focus-visible, .dec-cerrar:focus-visible, .dec-tira:focus-visible {

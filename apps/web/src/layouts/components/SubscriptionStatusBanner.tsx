@@ -16,11 +16,16 @@ import { useAuth } from '@/hooks/useAuth'
 import { esVisitanteDemo } from '@/lib/demo/modo'
 import { adminPath, currentSlug } from '@/lib/tenant'
 import { estadoCortesiaDe, EVENTO_SUSCRIPCION_ACTUALIZADA } from '@/lib/cortesia'
+import { useEnApp } from '@/lib/app/enApp'
 
 export default function SubscriptionStatusBanner() {
     const router = useRouter()
     const { user } = useAuth()
     const [sub, setSub] = useState<ApiSubscription | null>(null)
+    // Dentro de la app de iOS/Android el aviso informa el estado y lleva a
+    // Suscripción, pero no invita a pagar ni a elegir plan: las tiendas de apps
+    // no lo permiten (ver lib/app/enApp.ts). Allá la pantalla es de consulta.
+    const enLaApp = useEnApp()
     const puedeGestionar = user?.type === 'member' && (user.role === 'owner' || user.role === 'admin') && !esVisitanteDemo()
 
     useEffect(() => {
@@ -71,10 +76,10 @@ export default function SubscriptionStatusBanner() {
             >
                 <Clock size={15} strokeWidth={2} color="var(--color-warning, #d97706)" style={{ flexShrink: 0 }} />
                 <span style={{ color: 'var(--color-text)', fontWeight: 500 }}>
-                    Tu cortesía está a punto de vencer (te quedan <strong>{cortesia.tiempoRestante}</strong>). Ya podés ejecutar el pago de tu plan para seguir sin cortes.
+                    Tu cortesía está a punto de vencer (te quedan <strong>{cortesia.tiempoRestante}</strong>).{enLaApp ? '' : ' Ya podés ejecutar el pago de tu plan para seguir sin cortes.'}
                 </span>
                 <span style={{ marginLeft: 'auto', fontWeight: 700, color: 'var(--color-warning, #b45309)', whiteSpace: 'nowrap' }}>
-                    {cortesia.tienePlanElegido ? 'Ejecutar pago →' : 'Elegí tu plan y pagá →'}
+                    {enLaApp ? 'Ver suscripción →' : cortesia.tienePlanElegido ? 'Ejecutar pago →' : 'Elegí tu plan y pagá →'}
                 </span>
             </div>
         )
@@ -110,7 +115,7 @@ export default function SubscriptionStatusBanner() {
                         Cortesía activa · te quedan <strong style={{ color: 'var(--color-text)' }}>{cortesia.tiempoRestante}</strong>
                     </span>
                     <span style={{ marginLeft: 'auto', fontWeight: 600, color: 'var(--color-primary)', whiteSpace: 'nowrap' }}>
-                        {cortesia.tienePlanElegido ? 'Ver suscripción →' : 'Elegir plan →'}
+                        {enLaApp || cortesia.tienePlanElegido ? 'Ver suscripción →' : 'Elegir plan →'}
                     </span>
                 </div>
             </>
@@ -129,8 +134,8 @@ export default function SubscriptionStatusBanner() {
         : esCortesia
             ? 'Tu período de cortesía terminó.'
             : sub.planActive
-                ? 'Tu plan cambió y hay que autorizarlo.'
-                : 'Tu primer período terminó: activá tu plan para seguir.'
+                ? enLaApp ? 'Tu plan cambió.' : 'Tu plan cambió y hay que autorizarlo.'
+                : enLaApp ? 'Tu primer período terminó.' : 'Tu primer período terminó: activá tu plan para seguir.'
 
     return (
         <div
@@ -156,7 +161,7 @@ export default function SubscriptionStatusBanner() {
                 )}
             </span>
             <span style={{ marginLeft: 'auto', fontWeight: 700, color: suspendida ? 'var(--color-error)' : 'var(--color-primary)', whiteSpace: 'nowrap' }}>
-                {esCortesia && !cortesia.tienePlanElegido ? 'Elegí tu plan →' : 'Activar mi plan →'}
+                {enLaApp ? 'Ver suscripción →' : esCortesia && !cortesia.tienePlanElegido ? 'Elegí tu plan →' : 'Activar mi plan →'}
             </span>
         </div>
     )

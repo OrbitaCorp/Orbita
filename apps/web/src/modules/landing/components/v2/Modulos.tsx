@@ -66,17 +66,12 @@ export function Modulos() {
 
     return (
         <Seccion id="modulos">
-            <Encabezado
-                eyebrow="Qué incluye"
-                titulo="Todo tu negocio,"
-                resalte="en un solo panel."
-                bajada="Mirá cómo se usa: son pantallas reales de una tienda de prueba."
-            />
+            <Encabezado seccion="modulos" />
 
             <style>{`
                 .vit-item { color: var(--oc-text-2); }
                 .vit-item:hover { background: var(--oc-ghost-hover, rgba(255,255,255,.04)); }
-                .vit-item:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
+                .vit-item:focus-visible { outline: 2px solid var(--oc-accent); outline-offset: 2px; }
                 .vit-tabs::-webkit-scrollbar { display: none; }
                 @media (prefers-reduced-motion: reduce) { .vit-pantalla { transition: none !important; } }
             `}</style>

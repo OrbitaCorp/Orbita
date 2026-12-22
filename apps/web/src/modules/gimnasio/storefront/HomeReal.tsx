@@ -8,11 +8,12 @@
 // salen de la grilla (datos/origen/sitio.ts), y del negocio se muestra solo lo
 // que tiene cargado. No hay foto, mapa ni dirección de ejemplo: si falta el
 // dato, falta la parte.
-import { useState } from 'react'
+import { useState, type CSSProperties } from 'react'
 import Link from 'next/link'
 import { ArrowRight, CalendarCheck, MessageCircle, MousePointerClick, Phone, Users } from 'lucide-react'
-import { DIAS_CORTOS, diaSemana, fechaCorta, hhmm, type ISO } from '@/lib/reservas/fechas'
+import { DIAS_CORTOS, diaSemana, fechaCorta, fechaLarga, hhmm, type ISO } from '@/lib/reservas/fechas'
 import { pesos } from '@/lib/reservas/precio'
+import { normalizarWhatsApp } from '@/lib/utils'
 import type { Plan } from '../datos'
 import type { CargaSitio, ClaseDelSitio, DiaDelSitio } from '../datos/origen/sitio'
 import { useReloj } from '../datos/reloj'
@@ -39,7 +40,7 @@ export default function HomeReal({ carga }: { carga: CargaSitio }) {
     <Sitio negocio={negocio} pagina="inicio" cta={{ texto: 'Reservar clase', href: reservar() }}>
       <div className="gis-cont">
         <Hero carga={carga} deHoy={deHoy} href={reservar()} />
-        <Hoy dia={deHoy} hoy={hoy} conEspera={reglas.listaDeEspera} reservar={reservar} />
+        <Hoy dia={deHoy} hoy={hoy} conEspera={reglas.listaDeEspera} reservar={reservar} aConfirmar={`${rubro.profe} a confirmar`} />
         {proximos.length > 0 && <Proximos dias={proximos} hasta={reglas.dias} conEspera={reglas.listaDeEspera} reservar={reservar} />}
         <Planes planes={negocio.planes} nombre={negocio.nombre} href={reservar()} />
         <ComoFunciona nombre={negocio.nombre} socio={rubro.socio.toLowerCase()} conEspera={reglas.listaDeEspera} cancelaHastaHoras={reglas.cancelaHastaHoras} />
@@ -63,7 +64,7 @@ function Hero({ carga, deHoy, href }: { carga: CargaSitio; deHoy: DiaDelSitio | 
         <ul className="gis-hero-datos">
           <li><b>{negocio.clases.length}</b><span>{negocio.clases.length === 1 ? 'clase por semana' : 'clases por semana'}</span></li>
           <li><b>{libresHoy}</b><span>{libresHoy === 1 ? 'lugar libre hoy' : 'lugares libres hoy'}</span></li>
-          {pagos.length > 0 && <li><b>{`$${Math.round(Math.min(...pagos) / 1000)}k`}</b><span>planes, desde</span></li>}
+          {pagos.length > 0 && <li><b>{desdeCorto(Math.min(...pagos))}</b><span>planes, desde</span></li>}
         </ul>
         <div className="gis-hero-ctas">
           <Link href={href} className="rv-btn rv-btn--primario rv-btn--lg">Reservar clase <ArrowRight size={17} aria-hidden /></Link>
@@ -73,12 +74,22 @@ function Hero({ carga, deHoy, href }: { carga: CargaSitio; deHoy: DiaDelSitio | 
   )
 }
 
-/** Quién da la clase, dónde y cuánto dura. */
-function Sub({ c }: { c: ClaseDelSitio }) {
-  return <span className="gis-clase-sub"><Users size={13} aria-hidden style={{ verticalAlign: '-2px' }} /> {[c.profe || 'Profe a confirmar', c.sala, `${c.fin - c.inicio} min`].filter(Boolean).join(' · ')}</span>
+/**
+ * El precio más bajo, corto para el dato del hero: "$10k", "$1,5k", "$800". Sin redondear para arriba: con
+ * Math.round, $1.500 decía "$2k" (más de lo que sale) y $400 decía "$0k".
+ */
+export function desdeCorto(precio: number): string {
+  if (precio < 1000) return pesos(precio)
+  const miles = Math.floor(precio / 100) / 10
+  return `$${miles.toLocaleString('es-AR', { maximumFractionDigits: 1 })}k`
 }
 
-function Hoy({ dia, hoy, conEspera, reservar }: { dia: DiaDelSitio | null; hoy: ISO; conEspera: boolean; reservar: (q?: Record<string, string>) => string }) {
+/** Quién da la clase, dónde y cuánto dura. Sin profe, la palabra del rubro ("Coach a confirmar"). */
+function Sub({ c, aConfirmar }: { c: ClaseDelSitio; aConfirmar: string }) {
+  return <span className="gis-clase-sub"><Users size={13} aria-hidden style={{ verticalAlign: '-2px' }} /> {[c.profe || aConfirmar, c.sala, `${c.fin - c.inicio} min`].filter(Boolean).join(' · ')}</span>
+}
+
+function Hoy({ dia, hoy, conEspera, reservar, aConfirmar }: { dia: DiaDelSitio | null; hoy: ISO; conEspera: boolean; reservar: (q?: Record<string, string>) => string; aConfirmar: string }) {
   const clases = dia?.clases ?? []
   const bajada = dia?.cerrado
     ? dia.motivo ?? 'Hoy no hay clases.'
@@ -90,7 +101,7 @@ function Hoy({ dia, hoy, conEspera, reservar }: { dia: DiaDelSitio | null; hoy: 
         <div className="gis-clases">
           {clases.map(c => {
             const lleno = c.libres === 0
-            const cuerpo = <><span className="gis-clase-hora">{hhmm(c.inicio)}</span><h3>{c.actividad}</h3><Sub c={c} /><BarraCupo anotados={c.cupo - c.libres} cupo={c.cupo} sinEspera={!conEspera} /></>
+            const cuerpo = <><span className="gis-clase-hora">{hhmm(c.inicio)}</span><h3>{c.actividad}</h3><Sub c={c} aConfirmar={aConfirmar} /><BarraCupo anotados={c.cupo - c.libres} cupo={c.cupo} sinEspera={!conEspera} /></>
             // Completa y sin lista de espera: se ve (está pasando), pero no lleva a ningún lado.
             if (lleno && !conEspera) return <div key={c.id} className="gis-clase" data-en-curso="true">{cuerpo}</div>
             return (
@@ -116,16 +127,16 @@ function Proximos({ dias, hasta, conEspera, reservar }: { dias: DiaDelSitio[]; h
       <div className="gis-tabs-dias" role="group" aria-label="Día">
         {dias.map(d => <button key={d.fecha} type="button" aria-pressed={d.fecha === dia} className="rv-chip rv-chip--borde" onClick={() => setElegido(d.fecha)}>{DIAS_CORTOS[diaSemana(d.fecha)]} {Number(d.fecha.slice(-2))}</button>)}
       </div>
-      <div className="gis-semana">
+      <div className="gis-semana" style={{ '--gis-dias': Math.min(6, dias.length) } as CSSProperties}>
         {dias.map(d => (
           <div key={d.fecha} className="gis-dia" data-oculto={d.fecha !== dia}>
             <div className="gis-dia-cab"><span>{DIAS_CORTOS[diaSemana(d.fecha)]} <small>{Number(d.fecha.slice(-2))}</small></span><small>{d.cerrado ? 'Cerrado' : d.clases.length === 1 ? '1 clase' : `${d.clases.length} clases`}</small></div>
-            {d.cerrado ? <p className="rv-ayuda" style={{ margin: 0 }}>{d.motivo ?? 'Sin clases'}</p> : d.clases.map(c => {
+            {d.cerrado ? <p className="rv-ayuda" style={{ margin: 0 }}>{d.motivo ?? 'Sin clases'}</p> : d.clases.length === 0 ? <p className="rv-ayuda" style={{ margin: 0 }}>Sin clases para reservar.</p> : d.clases.map(c => {
               const lleno = c.libres === 0
               const cuerpo = <><b>{hhmm(c.inicio)}</b><span>{c.actividad}</span><span className="gis-dia-cupo">{lleno ? 'Completa' : lugaresTxt(c.libres)}</span></>
               if (lleno && !conEspera) return <div key={c.id} className="gis-dia-clase" data-lleno="true" style={{ cursor: 'default' }}>{cuerpo}</div>
               return (
-                <Link key={c.id} href={reservar({ clase: c.id, fecha: c.fecha })} className="gis-dia-clase" data-lleno={lleno} aria-label={`${c.actividad} ${hhmm(c.inicio)}, ${lleno ? completaTxt(conEspera) : lugaresTxt(c.libres)}`}>
+                <Link key={c.id} href={reservar({ clase: c.id, fecha: c.fecha })} className="gis-dia-clase" data-lleno={lleno} aria-label={`${c.actividad}, ${fechaLarga(c.fecha).toLowerCase()} a las ${hhmm(c.inicio)}, ${lleno ? completaTxt(conEspera) : lugaresTxt(c.libres)}`}>
                   {cuerpo}
                 </Link>
               )
@@ -140,7 +151,7 @@ function Proximos({ dias, hasta, conEspera, reservar }: { dias: DiaDelSitio[]; h
 /** Lo que trae cada plan, dicho para quien lo está mirando. El pago no se hace en el sitio. */
 export function textoPlanReal(p: Plan): string {
   if (p.tipo === 'suelta') return 'Para venir a una clase, sin plan.'
-  if (p.tipo === 'pack') return `${p.clases ?? 1} ${p.clases === 1 ? 'clase' : 'clases'} para usar en ${p.vigenciaDias} días.`
+  if (p.tipo === 'pack') return `${p.clases ?? 1} ${p.clases === 1 ? 'clase' : 'clases'} para usar en ${p.vigenciaDias} ${p.vigenciaDias === 1 ? 'día' : 'días'}.`
   if (p.tipo === 'membresia') return p.porSemana ? `${p.porSemana} ${p.porSemana === 1 ? 'clase' : 'clases'} por semana.` : 'Todas las clases que quieras.'
   return 'Una vez por persona.'
 }
@@ -194,9 +205,11 @@ function ComoFunciona({ nombre, socio, conEspera, cancelaHastaHoras }: { nombre:
 
 function Horarios({ horarios, telefono }: { horarios: CargaSitio['horarios']; telefono: string }) {
   if (horarios.length === 0 && !telefono) return null
+  // El número es el WhatsApp que el negocio cargó en su tienda: se ofrece escribir, además de llamar.
+  const wa = telefono ? normalizarWhatsApp(telefono) : ''
   return (
     <section className="gis-sec" aria-labelledby="gis-ubicacion">
-      <Encabezado id="gis-ubicacion" titulo="Horarios y contacto" />
+      <Encabezado id="gis-ubicacion" titulo={telefono ? (horarios.length ? 'Horarios y contacto' : 'Contacto') : 'Horarios'} />
       <div style={{ maxWidth: 460 }}>
         {horarios.length > 0 && (
           <ul className="gis-horarios">
@@ -206,7 +219,12 @@ function Horarios({ horarios, telefono }: { horarios: CargaSitio['horarios']; te
             })}
           </ul>
         )}
-        {telefono && <p style={{ margin: '14px 0 0', fontSize: 14 }}><a className="gis-link" href={`tel:${telefono.replace(/[^\d+]/g, '')}`}><Phone size={14} aria-hidden /> {telefono}</a></p>}
+        {telefono && (
+          <p style={{ margin: '14px 0 0', fontSize: 14, display: 'flex', flexWrap: 'wrap', gap: '4px 18px' }}>
+            {wa && <a className="gis-link" href={`https://wa.me/${wa}`} target="_blank" rel="noopener noreferrer"><MessageCircle size={14} aria-hidden /> Escribir por WhatsApp</a>}
+            <a className="gis-link" href={`tel:${telefono.replace(/[^\d+]/g, '')}`}><Phone size={14} aria-hidden /> {telefono}</a>
+          </p>
+        )}
       </div>
     </section>
   )

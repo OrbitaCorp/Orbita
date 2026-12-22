@@ -188,6 +188,12 @@ const F05D = '2026-12-05'
 const F06D = '2026-12-06'
 const F11D = '2026-12-11'
 const F12D = '2026-12-12'
+const F29N = '2026-11-29'
+// Lunes 07/12: la app de iOS y Android y sus notificaciones (sesión del 06 y 07/12).
+const F07D = '2026-12-07'
+// Lunes 21/12: lo de main traído a la rama, el bloqueo de la app para el equipo y el superadmin en el celular.
+const F21D = '2026-12-21'
+const F22D = '2026-12-22'
 
 export const ENTRADAS: Entrada[] = [
   // ─── Transversal · la sección Módulos ───────────────────────────────────────
@@ -5421,6 +5427,320 @@ Pasadas: 390 en claro, 768 en claro, 1280 en claro, 1280 en oscuro y 390 en oscu
       'apps/api/src/reservas/dominio/alcance-turnos.spec.ts:1',
       'apps/api/test/reservas-alcance.e2e-spec.ts:1',
       'apps/web/src/modules/turnos/admin/Equipo.tsx:80',
+    ],
+  }),
+  // ─── Gimnasio · el sitio real (23 al 25/11) y la revisión del 29/11 ──────────
+  entrada({
+    modulo: 'gimnasio', fecha: F23, slug: 'sitio-grilla-desde-la-api', tipo: 'tarea', quien: 'Ale',
+    titulo: 'El sitio del gimnasio muestra la grilla real: clases, lugares libres y días cerrados',
+    foco: 'Tarea del 23/11 del plan. La portada y Reservar del sitio de un gimnasio real salen de la API: las clases que se pueden reservar en los próximos días, con su cupo y los lugares que quedan, en un solo pedido.',
+    que: `Código del 24 y el 25/11; visto en el navegador el 29/11, con el negocio de prueba de dev (\`gimnasio-prueba\`), a 1280 y a 390, claro y oscuro.
+
+**La grilla, en un pedido.** \`GET /storefront/:slug/gimnasio/grilla\` arma de una vez las sesiones de todas las clases entre dos días (hasta 35), con el cupo y los lugares libres, y los días que el negocio cerró con su motivo. Ya viene con las reglas del sitio: no trae la clase que empezó ni la que está por empezar. El sitio no pregunta clase por clase (sus pedidos se cuentan por IP).
+
+**La portada** (\`HomeReal\`): lo que queda de hoy, los próximos días (cada clase lleva a Reservar con la clase elegida), los planes que el negocio ofrece en el sitio, cómo funciona y los horarios. Del negocio se muestra solo lo que tiene cargado: nunca el nombre, la dirección o las fotos del negocio de ejemplo.
+
+**Verificado:** el sitio muestra las mismas sesiones y los mismos cupos que el panel (el criterio de la tarea).
+
+**Lo que se corrigió el 29/11** (revisión completa, ver la entrada de ese día):
+- En el celular, "Reservar clase" se partía en dos renglones y el nombre del negocio quedaba cortado; ahora el link se va cuando abajo está el botón fijo y el nombre entra entero.
+- De la portada a Reservar y vuelta ya no se piden otra vez las cinco cosas ni se pasa por "Cargando…": lo leído vale dos minutos y solo se vuelven a pedir los lugares.
+- Con la API recién despertada (la config no llega a tiempo al servidor), la portada de un gimnasio mostraba la tienda vacía y su /reserva la de Alquileres: ahora el navegador averigua el rubro.
+- La tira de días tiene flechas para el mouse; sin profe dice la palabra del rubro ("Coach a confirmar"); el "desde" del hero ya no redondea para arriba ($1.500 decía $2k); los días sin clases lo dicen; el contacto ofrece escribir por WhatsApp; el aviso de cookies va con los colores del sitio (antes, azul con 3,7:1 y siempre claro).
+
+${comoQuedo('gimnasio', ['La portada del sitio real · 1280', 'sitio-portada-1280.webp'], ['La portada del sitio real · 390', 'sitio-portada-390.webp'], ['Reservar: la tira de días y la clase · 1280', 'sitio-reserva-clase-1280.webp'])}`,
+    archivos: [
+      'apps/web/src/modules/gimnasio/storefront/HomeReal.tsx:31',
+      'apps/web/src/modules/gimnasio/datos/origen/sitio.ts:221',
+      'apps/web/src/modules/gimnasio/datos/origen/sitio.ts:195',
+      'apps/api/src/gimnasio/gimnasio-publico.controller.ts:49',
+      'apps/api/src/reservas/disponibilidad.service.ts:195',
+      'apps/web/src/lib/storefront/sitioDelNavegador.ts:13',
+      'apps/web/src/modules/gimnasio/storefront/Sitio.tsx:70',
+    ],
+  }),
+  entrada({
+    modulo: 'gimnasio', fecha: F24, slug: 'sitio-reservar-y-lista-de-espera', tipo: 'tarea', quien: 'Ale',
+    titulo: 'Reservar desde el sitio: el lugar se guarda al continuar, se confirma con los datos y, con la clase llena, la lista de espera',
+    foco: 'Tarea del 24/11 del plan. Retener al tocar Continuar, confirmar con nombre y celular, la misma clave mientras se pide la misma clase (un doble toque no reserva dos lugares) y la lista de espera con la clase completa.',
+    que: `Código del 24 y el 25/11; visto en el navegador el 29/11 de punta a punta, a 1280 y a 390.
+
+**El camino.** Elegir el día y la clase → "Continuar" guarda el lugar unos minutos (nunca al abrir la página) → nombre y celular (el email es opcional) → "Confirmar reserva" lo deja firme con un código. Con la clase completa y la lista de espera prendida, el mismo camino anota en la lista sin tomar nada. Cómo se paga no se elige en el sitio: el lugar llega al panel sin definir.
+
+**Lo que no puede pasar:** un doble toque o un reintento después de un corte no toman dos lugares (la misma clave mientras se pide la misma clase); si el tiempo se venció, se dice y se toma de nuevo; si la clase se llenó en el medio, se vuelve a elegir con los lugares al día. El flujo está sin React en \`datos/origen/sitio.ts\`, con sus tests.
+
+**Lo que se corrigió el 29/11:**
+- El gesto de volver del celular sacaba del sitio con lo cargado: "Tus datos" entra al historial y volver vuelve a elegir la clase, con los datos.
+- Un celular con la hora corrida daba el lugar por vencido apenas tomado y pedía otro, una y otra vez: ahora se mide con la hora del servidor (la API manda \`ahora\`).
+- Un lugar guardado y no usado quedaba tapado hasta vencerse: se suelta al elegir otra clase, al ir a la lista de espera y al salir de la pantalla (antes la API no dejaba soltarlo).
+- Los errores salían en inglés ("Failed to fetch", "ThrottlerException"): ahora en castellano; el nombre y el celular tienen los topes de la API.
+- Al terminar, "Ver o cancelar tu lugar" (o "Ver tu lugar en la lista") lleva al enlace personal, también a quien no dejó email.
+- Seguridad: desde el sitio se reserva un lugar por pedido y cada visitante puede tener a lo sumo tres lugares guardados sin confirmar (ver la entrada transversal del 29/11).
+
+${comoQuedo('gimnasio', ['Elegir la clase · 390', 'sitio-reserva-clase-390.webp'], ['Tus datos, con el lugar guardado · 390', 'sitio-reserva-datos-390.webp'], ['Reservado, con el enlace personal · 1280', 'sitio-reserva-listo-1280.webp'], ['Reservado · 390', 'sitio-reserva-listo-390.webp'], ['En la lista de espera · 1280', 'sitio-espera-listo-1280.webp'])}`,
+    archivos: [
+      'apps/web/src/modules/gimnasio/storefront/ReservaReal.tsx:71',
+      'apps/web/src/modules/gimnasio/datos/origen/sitio.ts:342',
+      'apps/web/src/modules/gimnasio/datos/origen/sitio.ts:457',
+      'apps/web/src/modules/gimnasio/datos/origen/sitio.ts:484',
+      'apps/api/src/reservas/reservas-publico.controller.ts:143',
+      'apps/api/src/reservas/retenciones-por-ip.ts:23',
+    ],
+  }),
+  entrada({
+    modulo: 'gimnasio', fecha: F25, slug: 'mi-clase-y-emails', tipo: 'tarea', quien: 'Ale',
+    titulo: 'Mi clase: el enlace de los emails abre el lugar y deja cancelarlo; los emails, revisados',
+    foco: 'Tarea del 25/11 del plan. /mi-clase/<token> daba 404 desde cada email de una reserva de Gimnasio: ahora muestra el lugar con su código, deja cancelarlo según la política del negocio y, para la lista de espera, dice en qué lugar está y deja salir.',
+    que: `Hecha el 29/11.
+
+**La página** (\`<slug>.orbita.site/mi-clase/<token>\`, la de \`RUTA_MI_RESERVA\` en el motor). El token es la única llave: no hay cuenta ni búsqueda por código. Muestra la clase, el día y la hora, la sala, el profe, a nombre de quién y el código, y lo que se puede hacer:
+- **Cancelar mi lugar**, con confirmación, hasta las horas de anticipación del negocio ("Podés cancelar desde acá hasta el lunes 30 de noviembre a las 17:00"). Después, dice por qué ya no se puede y ofrece escribirle al negocio por WhatsApp.
+- **Agregar al calendario** y **Reservar otra clase**. Gimnasio no se reprograma desde el sitio: para cambiar de clase se cancela y se reserva otra (un lugar pagado con el plan tiene que volver a pasar por sus reglas).
+- Cancelada, ya pasada, ausente o sin terminar: cada una con su texto.
+- **La lista de espera** usa la misma página (\`?espera=1\`): en qué lugar está, salir de la lista y, si se liberó un lugar y pasó a ser suyo, el link a su reserva.
+- Funciona aunque el negocio esté pausado (quien reservó maneja lo suyo); en otro rubro, la ruta es un 404.
+
+**Los emails, revisados en STUB:** "Tu lugar en Gimnasio de prueba está confirmado", con la clase, el día, el horario y el código; el pie dice "Ver o cancelar tu lugar" (antes "Ver, cancelar o reprogramar", y reprogramar no existe en Gimnasio). El nombre que escribió la persona no se vuelve un link en el correo y el motivo de una cancelación va solo si lo escribió el negocio.
+
+**El manual que lee Orbi** suma "El enlace de cada reserva (Mi clase)".
+
+${comoQuedo('gimnasio', ['Mi clase · 1280', 'mi-clase-1280.webp'], ['Mi clase · 390', 'mi-clase-390.webp'], ['Cancelar, con confirmación · 390', 'mi-clase-cancelar-390.webp'], ['El lugar en la lista de espera · 1280', 'mi-clase-espera-1280.webp'])}`,
+    archivos: [
+      'apps/web/src/modules/gimnasio/storefront/MiClase.tsx:53',
+      'apps/web/src/modules/gimnasio/storefront/MiClase.tsx:258',
+      'apps/web/src/pages/tienda/[slug]/mi-clase/[token].tsx:14',
+      'apps/web/src/lib/storefront/forceSSR.ts:426',
+      'apps/web/src/modules/gimnasio/datos/origen/sitio.ts:534',
+      'apps/api/src/reservas/reservas-avisos.service.ts:114',
+      'apps/web/src/modules/gimnasio/manual.ts:437',
+    ],
+  }),
+  entrada({
+    modulo: 'gimnasio', fecha: F29N, slug: 'seguridad-del-motor-y-gimnasio', tipo: 'tarea', quien: 'Ale', transversal: true,
+    titulo: 'Transversal: auditoría de seguridad de Gimnasio y del motor de reservas compartido',
+    foco: 'Pedido de Ale del 29/11 ("hacé test de seguridad"). Gimnasio y el motor compartido revisados como lo haría alguien de afuera: las fallas graves del sitio público y de los emails, cerradas, con 22 ataques probados en vivo y sus tests.',
+    que: `Se revisó el código del sitio público, del panel de Gimnasio y del motor compartido (lo que usa Gimnasio): aislamiento entre negocios, permisos, lo que llega de afuera, los tokens, los emails y lo que pasa con dos pedidos a la vez.
+
+**Lo que se cerró**
+
+| Lo que se podía | Cómo se cerró |
+|---|---|
+| Desde el sitio, marcar el propio lugar como pagado con un plan o como clase de prueba, las veces que se quisiera | El motor saca de lo que llega por el sitio (y por la ruta del motor en el panel) lo que escribe un módulo con sus reglas: \`datos.gimnasio\` lo escribe solo GimnasioService |
+| Ver el plan y la suscripción de un alumno, o su ficha de cliente, desde el enlace personal | La respuesta pública no los trae |
+| Tomar todos los lugares de una clase sin dar datos (hasta 50 por pedido) | Desde el sitio, un lugar por pedido; y hasta tres lugares guardados sin confirmar por visitante (el cuarto, 429) |
+| Mover desde el sitio un lugar pagado con el plan a una fecha fuera del plan | Gimnasio no se reprograma desde el sitio |
+| Mandar emails con texto propio a nombre del negocio | El motivo de una cancelación va solo si lo escribió el negocio; el nombre, sin nada que el correo vuelva un link |
+| Dos clases de prueba con dos pedidos a la vez | La de prueba se mira con el candado del alumno, como un plan |
+| Un lugar soltado por el sitio seguía tapado hasta vencerse | Quien lo tomó lo suelta con su token |
+
+**Qué les cambia a Turnos y Alquileres.** Las reglas nuevas de cupo, retenciones y reprogramar son solo de Gimnasio. Para los tres: la respuesta pública ya no trae el id de la ficha del cliente (ningún sitio lo usaba), se puede soltar una retenida con su token, y los emails cuidan el nombre y el motivo. El tope de retenidas se suma a Turnos y Alquileres cuando su sitio suelte el lugar al cambiar de horario (\`MODULOS_CON_TOPE\`). Detalle en \`apps/api/src/reservas/README.md\`.
+
+**Cómo se probó:** 22 ataques en vivo contra la API local con la base de dev (todos bloqueados), tests unitarios nuevos del motor, de los emails y de Gimnasio, y los de punta a punta de Gimnasio y del motor contra dev (74 en verde).
+
+**Queda para decidir** (una tarjeta de decisión por tema en esta Auditoría, y Jira RBT-700): el sitio vincula una reserva a la ficha que ya tenga ese celular o ese email sin verificar que sea la misma persona; un tope de emails por destinatario y un captcha en el sitio; que asignar o quitar planes pida \`reservas.manage\` y no \`reservas.config\`; y si el tope de lugares guardados se suma a Turnos y Alquileres. Mientras tanto, en Gimnasio, "Cómo paga" avisa antes de usar el plan de la ficha con un lugar que vino del sitio.`,
+    archivos: [
+      'apps/api/src/reservas/dominio/datos-del-modulo.ts:22',
+      'apps/api/src/reservas/retenciones-por-ip.ts:23',
+      'apps/api/src/reservas/reservas.service.ts:129',
+      'apps/api/src/reservas/reservas.service.ts:220',
+      'apps/api/src/reservas/reservas.service.ts:353',
+      'apps/api/src/reservas/reservas.service.ts:990',
+      'apps/api/src/reservas/reservas.types.ts:251',
+      'apps/api/src/reservas/reservas-avisos.service.ts:44',
+      'apps/api/src/gimnasio/gimnasio.service.ts:321',
+      'apps/api/test/unit/reservas-seguridad.unit-spec.ts:23',
+    ],
+  }),
+  entrada({
+    modulo: 'gimnasio', fecha: F29N, slug: 'revision-completa-panel-y-sitio', tipo: 'tarea', quien: 'Ale',
+    titulo: 'Revisión completa de Gimnasio: lo que fallaba en el panel y en el sitio, arreglado',
+    foco: 'Pedido de Ale del 29/11: revisar Gimnasio entero (panel, sitio y API) y arreglar las fallas visuales y funcionales. Adelanta lo previsto para la QA del 14 al 16/12, con los datos de prueba de dev.',
+    que: `Tres revisiones del código (panel, sitio y seguridad) y un recorrido en el navegador de cada sección del panel y del sitio a 390, 768 y 1280, en claro y en oscuro, con una revisión automática de desbordes, botones partidos, textos cortados, contraste y nombres accesibles.
+
+**En el panel** (con la API):
+- **Ingresos inventaba ventas:** proyectaba una renovación por mes hacia atrás y usaba el precio de hoy. Ahora suma las ventas de verdad (el plan de cada alumno, con su precio y su día) y las clases sueltas con su precio, en el período elegido; una nota dice lo que todavía no se ve (los planes que vencieron y se reemplazaron).
+- **Horarios no guardaba:** con el horario de fábrica (lunes a viernes de 9 a 18) un gimnasio real no podía crear una clase a las 7 ni un sábado. Ahora Configuración → Horarios guarda en la API.
+- **Se colaba el negocio de ejemplo:** el rubro salía de la URL y el dueño, la dirección y el alias eran los de ejemplo. Ahora son los del negocio de la sesión.
+- **Acciones que la API rechazaba:** "Darle el lugar" y la lista de espera ya no se ofrecen con la clase empezada ni en un día sin clases, y la demo pasa a la espera igual que la API.
+- La barra de guardar quedaba prendida después de guardar; Reglas mostraba otro valor que el guardado; "Con su plan" se ofrecía y la API lo rechazaba (tope de la semana); la lista de espera apagada se respetaba solo a medias. Arreglado.
+- **"Cómo paga" con un lugar del sitio:** la reserva queda en la ficha que tenga ese celular o ese email, sin verificar que sea la misma persona, y el modal proponía el plan de esa ficha sin decir nada. Ahora, si se elige "Con su plan", avisa que hay que mirar que sea esa persona.
+- Accesibilidad (check-in y "Faltó" con el nombre, la grilla con el día, interruptores con nombre), textos y plurales, búsqueda por celular sin espacios, estados vacíos, planes apagados que se podían asignar, números que no se podían borrar, y la demo (renombrar una sala o quitar un plan rompía datos).
+- El manual que lee Orbi suma los temas que faltaban (Ingresos, Equipo, Actividades y salas, Reglas, Mensajes, Pagos, Calendarios, Datos del negocio, Horarios y Mi clase).
+
+**En el sitio:** lo de las entradas del 23, el 24 y el 25/11 (encabezado en el celular, volver del navegador, hora del servidor, lugares que quedaban tapados, errores en castellano, API en frío, el enlace personal que daba 404) y la seguridad (entrada transversal del 29/11).
+
+**Verificado:** 1.856 tests de la web, el typecheck de la web y de la API, los unitarios de reservas y Gimnasio, 74 de punta a punta contra dev y el recorrido en el navegador.
+
+**Queda abierto:** el azul de los botones principales del panel (el de Órbita) da 3,7:1 con el texto blanco, debajo de AA: es del kit y de Tienda, lo decide Ale (tarjeta "azul primario"). Los sitios de reservas no se indexan en Google (la API pide un producto publicado): hay que decidirlo antes del alta real (tarjeta del 29/11).
+
+${comoQuedo('gimnasio', ['Ingresos con las ventas de verdad · 1280', 'panel-ingresos-reales-1280.webp'], ['Ingresos · 390', 'panel-ingresos-reales-390.webp'], ['Horarios guarda en la API · 1280', 'panel-horarios-en-la-api-1280.webp'])}`,
+    archivos: [
+      'apps/web/src/modules/gimnasio/admin/ingresosDelPeriodo.ts:27',
+      'apps/web/src/modules/gimnasio/admin/Ingresos.tsx:63',
+      'apps/web/src/modules/gimnasio/datos/origen/api.ts:82',
+      'apps/web/src/modules/gimnasio/datos/origen/mapear.ts:144',
+      'apps/web/src/modules/gimnasio/datos/origen/mapear.ts:186',
+      'apps/web/src/modules/gimnasio/admin/Clases.tsx:70',
+      'apps/web/src/modules/gimnasio/admin/Clases.tsx:567',
+      'apps/web/src/modules/gimnasio/datos/negocio.ts:183',
+      'apps/web/src/modules/gimnasio/datos/index.ts:705',
+      'apps/web/src/modules/gimnasio/admin/Panel.tsx:218',
+    ],
+  }),
+  entrada({
+    modulo: 'gimnasio', fecha: F07D, slug: 'app-de-celular-y-notificaciones', tipo: 'tarea', quien: 'Ale', transversal: true,
+    titulo: 'Transversal: la app de iOS y Android abre el panel de los tres módulos y avisa las reservas en el celular',
+    foco: 'Pedido de Ale del 06 y 07/12. La app de Órbita entra al panel de cada rubro, las reservas del sitio avisan en el teléfono y el panel compartido suma "Cerrar sesión". Probado en emuladores; para que las notificaciones salgan de verdad faltan las cuentas de Expo, Firebase y Apple.',
+    que: `La app (\`apps/mobile\`) es un armazón que muestra el panel web adentro: no reescribe ninguna pantalla. Entra con el email y la contraseña de siempre y cada uno cae en su panel. Lo que sigue es lo que les toca a Turnos, Alquileres y Gimnasio; el detalle completo está en \`apps/mobile/README.md\`.
+
+**Lo que cambió en lo compartido**
+
+| Dónde | Qué | Por qué |
+|---|---|---|
+| \`design-system/reservas/LayoutPanel.tsx\` | El cuadro "Tu cuenta" suma **Cerrar sesión**, y el botón de la cuenta aparece también cuando el panel no pudo cargar (con los datos de la sesión) | En la app no hay barra de direcciones: sin ese botón no se podía salir ni cambiar de cuenta. En el navegador también sirve |
+| \`design-system/EscenaEspacial.tsx\`, \`design-system/components/OrbitaLogo.tsx\` | Adentro de la app el cielo de estrellas se dibuja una vez y el satélite del logo no gira. En el navegador siguen como siempre | Una animación que no termina hace que el teléfono redibuje la pantalla todo el tiempo: con el panel quieto eran unas 57 veces por segundo, y ahora ninguna. Es batería |
+| \`design-system/EscenaEspacial.tsx\` | El cielo deja de pedir cuadros cuando está escondido | En el panel de Tienda en claro seguía corriendo sin verse |
+| \`apps/api/src/reservas\` | Una reserva que llega del sitio, una cancelación o un cambio de horario avisan **al celular del negocio** (\`reserva_nueva\`, \`reserva_cancelada\`, \`reserva_reprogramada\`), con las palabras del rubro, y al tocar el aviso se abre la agenda | Es lo que justifica instalar la app. Sale por el mismo motor de avisos de Tienda; si falla o tarda, la reserva queda hecha igual |
+
+**Lo que cada panel tiene que seguir cumpliendo** (está en \`CLAUDE.md\`, § App de iOS y Android): lo que se abre encima lleva \`role="dialog"\` y se cierra con Escape (es lo que usa el botón atrás de Android), un desplegable se anuncia con \`aria-haspopup\` y \`aria-expanded\`, nada decorativo se anima sin parar adentro de la app, y dentro de la app no se invita a pagar nada.
+
+**Cómo se probó:** la app compilada en emuladores de Android 15 (teléfono y tablet), contra la web y la API locales y la base de desarrollo, con un negocio de prueba por rubro. Entrar con Turnos, Canchas, Salones, Cabañas y Gimnasio; cerrar sesión desde el panel compartido; una reserva hecha en el sitio de Turnos llegó al teléfono por su canal y al tocarla abrió la agenda; atrás cierra los cuadros y el menú lateral. Las notificaciones se probaron con un servidor que hace de Expo en la computadora.
+
+**Queda abierto**
+
+- **Que las notificaciones salgan de verdad:** faltan el proyecto de Expo, Firebase y la cuenta de Apple. Lo decide Ale.
+- **La pantalla de precios de Turnos** (\`modules/turnos/admin/configuracion/Cuenta.tsx\`) se ve dentro de la app, y las tiendas de apps no permiten ofrecer un pago ahí. Se esconde con \`useEnApp()\`, como en Tienda: es de Mateo.
+- **Alquileres y Gimnasio:** los avisos al celular salen por el mismo camino que los de Turnos, pero solo se probó de punta a punta una reserva de Turnos.
+- Falta un teléfono de verdad y todo lo de iPhone.
+
+${comoQuedo('gimnasio', ['El panel de Turnos dentro de la app · 390', 'app-panel-de-turnos-390.webp'], ['Cerrar sesión en el panel compartido · 390', 'app-cuenta-cerrar-sesion-390.webp'], ['Un turno y un pedido en la cortina del teléfono · 390', 'app-avisos-en-la-cortina-390.webp'], ['La invitación a activar las notificaciones · 390', 'app-invitacion-a-las-notificaciones-390.webp'])}`,
+    archivos: [
+      'apps/mobile/README.md:1',
+      'apps/web/src/design-system/reservas/LayoutPanel.tsx:328',
+      'apps/web/src/design-system/reservas/LayoutPanel.tsx:633',
+      'apps/web/src/lib/auth/AuthContext.tsx:334',
+      'apps/web/src/design-system/EscenaEspacial.tsx:311',
+      'apps/web/src/design-system/EscenaEspacial.tsx:341',
+      'apps/web/src/design-system/components/OrbitaLogo.tsx:18',
+      'apps/api/src/reservas/avisos-al-negocio.ts:56',
+      'apps/api/src/reservas/reservas-avisos.service.ts:81',
+      'apps/api/src/notificaciones-app/avisos.ts:19',
+      'apps/api/src/notificaciones-app/notificaciones-app.service.ts:69',
+      'apps/api/prisma/migrations/20261207120000_dispositivos_app/migration.sql:7',
+      'apps/web/src/lib/app/destino.ts:69',
+    ],
+  }),
+  entrada({
+    modulo: 'gimnasio', fecha: F07D, slug: 'panel-de-gimnasio-con-su-ruta', tipo: 'tarea', quien: 'Ale',
+    titulo: 'Gimnasio entra a su panel: /panel/gimnasio',
+    foco: 'Un negocio de Gimnasio que inicia sesión, en el navegador o en la app, cae en su panel y ya no en el de Tienda.',
+    que: `Hasta ahora el panel de Gimnasio solo se veía desde la demo (\`/gimnasio-demo/panel?origen=api\`), y quien entraba con su cuenta caía en el panel de Tienda.
+
+- **\`/panel/gimnasio\`** (\`pages/panel/gimnasio.tsx\`): la misma pantalla, con la API de reservas y la sesión del dueño, sin la barra de la demo. Va bajo \`/panel\` por lo mismo que Turnos y Alquileres: ahí el subdominio usa la sesión del dueño.
+- **La regla de a dónde va cada uno** (\`lib/reservas/destinoPanel.ts\`) manda a los negocios de Gimnasio a esa ruta. Es la que usan \`/panel\` y la entrada de la app (\`lib/app/destino.ts\`), así que vale para los dos.
+- Un negocio que no es de Gimnasio y abre esa ruta vuelve a \`/panel\`, que lo lleva a su panel de siempre.
+
+**Cómo se probó:** con el negocio de prueba de la app en la base de desarrollo, entrar desde la app termina en \`/panel/gimnasio\`. Ese negocio no tiene un gimnasio armado, así que el panel muestra "No pudimos abrir el panel"; desde ahí se puede cerrar sesión. Con datos, la pantalla es la misma que ya se revisó el 29/11.
+
+**Queda abierto:** el alta real sigue mostrando Gimnasio como "Próximamente" hasta que Ale lo decida; esto solo le da su ruta al panel.`,
+    archivos: [
+      'apps/web/src/pages/panel/gimnasio.tsx:1',
+      'apps/web/src/lib/reservas/destinoPanel.ts:7',
+      'apps/web/src/lib/app/destino.ts:69',
+    ],
+  }),
+  entrada({
+    modulo: 'gimnasio', fecha: F21D, slug: 'main-al-dia-y-bloqueo-de-la-app', tipo: 'tarea', quien: 'Ale', transversal: true,
+    titulo: 'Transversal: lo de main en la rama de Ale, la app sin invitaciones a pagar en lo nuevo y el superadmin en el celular con bloqueo',
+    foco: 'Pedido de Ale del 21/12. Se trajeron los 240 commits de main encima del trabajo sin subir (Gimnasio, Sitio web y la app). De paso cambió algo de Turnos y de lo compartido, que es lo que Mateo y Alan tienen que saber.',
+    que: `**Lo que se trajo.** Los 240 commits de \`main\` (Turnos real, canchas, captación, WhatsApp, espacios de una misma cuenta) quedaron debajo del trabajo de Ale que todavía no subió. Chocaban 27 archivos; se resolvieron a mano, sin descartar nada de ninguno de los dos lados.
+
+**Lo que cambió en lo compartido**
+
+- **Motor de reservas** (\`apps/api/src/reservas\`): el sitio público recibe la seña online y el Avanzado de Turnos, y además el tope de retenciones por IP y el filtro que no deja entrar \`datos.gimnasio\` desde afuera. En \`reservas.service.ts\` el ajuste del Avanzado parte de los datos ya filtrados. El recordatorio por email usa el mismo nombre saneado que los otros avisos.
+- **El panel compartido** (\`LayoutPanel.tsx\`): el menú de la cuenta muestra los otros espacios (lo de Mateo) y abajo "Cerrar sesión" (lo de la app), con la línea que los separa solo cuando hay algo arriba.
+- **El sitio público** (\`pages/tienda/[slug]\`): cuando la config no llega al servidor, el navegador averigua de qué rubro es el negocio. Ahora también resuelve el rubro de Turnos, que su sitio necesita para dibujarse.
+
+**Dentro de la app de celular no se invita a pagar.** Es condición de las tiendas de apps y la cuida una prueba (\`lib/app/__tests__/invitacionesAPagar.test.ts\`). Cuatro pantallas nuevas lo hacían:
+
+- **Turnos** (\`PanelTurnos.tsx\`, \`AvisoPlan.tsx\`): los avisos de plan de Equipo, Espacios y Avanzado traen el precio y "Ver planes", así que dentro de la app no se muestran; el de fin de la prueba avisa la fecha, sin precio ni botón. En el navegador todo sigue igual. **Mateo: es tu módulo; si preferís otra forma, se cambia.**
+- **Tienda**: la tarjeta "Manejá tu tienda por WhatsApp" del Inicio y el cartel «¿Sabías que…?» no llevan a Suscripción dentro de la app.
+- **El menú de la cuenta**: "Crear otro espacio" no se ofrece dentro de la app (es el alta, que termina en un plan). Cambiar entre los que ya tiene, sí.
+
+**La entrada de la app** (\`pages/app/index.tsx\`) no contemplaba la cuenta con más de un espacio: quedaba en "Entrando…". Ahora muestra la misma lista que el login.
+
+**El equipo de Órbita en la app.** El superadmin se abre desde la app y queda detrás del bloqueo del teléfono (huella, cara, patrón o PIN): se pide al abrir la app y al volver después de más de un minuto. El email, la contraseña y el código por mail se piden una vez por teléfono; la sesión del equipo dura 60 días adentro de la app. El detalle está en \`apps/mobile/README.md\`, § El bloqueo. El panel de un negocio no se bloquea.
+
+**El superadmin en el celular.** Las tablas se leen como tarjetas (el estándar \`ds-tabla\` del panel), los números van de a dos, los filtros y los botones tienen tamaño de dedo, y el menú y los cuadros se cierran con el botón atrás de Android.
+
+**Verificado:** web 2.338 pruebas y tipos en cero; API tipos en cero y sus pruebas (las 8 suites de \`fetch\` siguen fallando solo en esta máquina, por Node 26); app 210 pruebas. En el emulador de Android 15, con una cuenta del equipo de prueba en la base de desarrollo: teléfono sin bloqueo, con PIN y con huella; abrir, cancelar, volver a los 12 y a los 68 segundos, y entrar con otra cuenta. Con el dueño de una tienda de prueba, la app abre su panel sin pedir nada. Las 19 secciones del superadmin a 390 px, sin desbordes. **Falta:** un teléfono de verdad y iPhone (Face ID no se pudo probar acá).
+
+${comoQuedo('gimnasio', ['La app, bloqueada · 390', 'app-bloqueo-390.webp'], ['El superadmin dentro de la app · 390', 'app-superadmin-390.webp'], ['Una tabla del superadmin como tarjetas · 390', 'superadmin-tarjetas-390.webp'])}`,
+    archivos: [
+      'apps/mobile/src/bloqueo/regla.ts:1',
+      'apps/mobile/src/bloqueo/useBloqueo.ts:1',
+      'apps/mobile/src/pantallas/PantallaDeBloqueo.tsx:1',
+      'apps/web/src/lib/app/cuenta.ts:1',
+      'apps/web/src/pages/app/index.tsx:1',
+      'apps/api/src/auth/auth.service.ts:38',
+      'apps/web/src/modules/turnos/admin/PanelTurnos.tsx:287',
+      'apps/web/src/modules/turnos/admin/AvisoPlan.tsx:1',
+      'apps/web/src/design-system/reservas/LayoutPanel.tsx:630',
+      'apps/web/src/lib/storefront/sitioDelNavegador.ts:1',
+      'apps/web/src/modules/superadmin/ui.tsx:290',
+      'apps/web/src/modules/superadmin/Shell.tsx:1',
+      'apps/api/src/reservas/reservas.service.ts:264',
+    ],
+  }),
+  entrada({
+    modulo: 'gimnasio', fecha: F22D, slug: 'navidad-y-anio-nuevo-sin-tocar-la-marca', tipo: 'tarea', quien: 'Ale', transversal: true,
+    titulo: 'Transversal: Navidad y Año Nuevo sin tocar la marca, en todas las pantallas y con un detalle en el panel',
+    foco: 'Pedido de Ale de la noche del 21 al 22/12, con lo que marcaron Mateo y su compañero: una Navidad que no cambie los colores de Órbita, que se sienta en todas las pantallas y no solo en la portada, y algo en el panel de los negocios que no moleste. Sin commit ni producción: Ale lo revisa primero.',
+    que: `**Las temáticas de fábrica quedaron en tres:** Órbita original, Navidad y Año Nuevo. Las otras 16 (Reyes, San Valentín, Hot Sale, Día de la Madre…) se sacaron, con sus fechas del calendario y sus íconos. Están en la rama local \`respaldo/trabajo-local-21-12\` por si alguna vuelve.
+
+**Las dos fiestas no cambian los colores de la marca.** No traen color propio: el título, el planeta y los botones siguen en el azul de Órbita. La fecha va en el ambiente:
+
+- **el efecto de fondo**, en suave: nieve en Navidad, fuegos artificiales en Año Nuevo (salen en azul y blanco);
+- **un adorno nuevo, «Esferas y estrellas»**: hilos finos de distinto largo, más cortos en el centro para no tapar el saludo, con esferas y estrellas en azul y plata. En el celular la tira se achica entera;
+- **el saludo** («Feliz Navidad», «Feliz año nuevo») en la insignia del hero y en la barra de anuncio. Una insignia corta ahora va más grande: los 8,5 px que hacen falta para que la frase larga entre en un celular dejaban el saludo ilegible.
+
+Se probaron y se descartaron, a pedido: tres Navidades de color (dorada, polar y de pino, con una guirnalda y una aurora), la Navidad roja de las bombitas y unas cajitas de regalo colgando.
+
+**Dónde se ve cada cosa**
+
+- **La portada** lleva todo.
+- **/planes, /nosotros, /tiendas y las legales** llevan el anuncio y el efecto. El adorno ya no: cuelga hasta 134 px y en esas páginas pisaba el título (pasaba con cualquier adorno desde el 29/11). \`PaginaV2\` lo dibuja solo si recibe \`adorno\`, que pasa la portada.
+- **La entrada, el alta y sus pasos, recuperar la contraseña, aceptar una invitación y /demo** llevan solo el efecto. Antes no sabían nada de la temática: al tocar «Crear tu espacio» la Navidad se cortaba. Lo monta \`_app.tsx\` con un import dinámico y solo en esas rutas, así que las tiendas y los paneles no cargan ese código. Como cada pantalla tiene su diseño, el efecto mira qué fondo hay pintado para dibujar el copo blanco o gris azulado.
+- **El panel de los negocios** lleva solo una tirita de esferas y estrellas en el borde de arriba del encabezado, quieta, que no ocupa lugar ni recibe clics. Sin nieve ni anuncio: es donde la gente trabaja. Va en el panel de Tienda (\`layouts/components/Header.tsx\`) y en el compartido de Turnos, Alquileres y Gimnasio (\`LayoutPanel.tsx\`), y la prende el interruptor nuevo «Detalle en el panel de los negocios» de la temática.
+- **Las tiendas de los negocios, sus dominios, el superadmin y la entrada de la app** no llevan nada. Adentro de la app del celular el efecto no se dibuja (ahí nada decorativo se anima sin parar) y la tirita no se mueve.
+- **El dominio de un negocio, tampoco en las páginas de Órbita.** Tres de las pantallas con efecto (restablecer la contraseña, aceptar una invitación y activar una prueba) también se sirven bajo el subdominio y el dominio propio de un negocio. Ahí no va. Un dominio propio no se reconoce por el nombre, así que el efecto pregunta si el host es el de la plataforma (\`esHostDePlataforma\` en \`lib/tenant.ts\`) y no si es una tienda.
+
+**La vista previa del editor aguanta la navegación.** Al tocar «Crear tu espacio» adentro de la previa y volver, se veía el sitio publicado y parecía que la temática se había ido (le pasó a Ale). El marco ahora lleva un nombre y la página sabe que sigue en la previa aunque cambie de dirección.
+
+**Mateo y Alan:** de lo de ustedes se tocó una línea en el encabezado de \`LayoutPanel.tsx\` (el panel compartido) y nada más. No cambia ninguna pantalla de Turnos ni de Alquileres.
+
+**De paso:** \`/demo\` muestra en local un aviso de Next («Hydration failed») que ya venía de \`main\`: \`pages/demo.tsx\` dibuja la entrada recién cuando el router está listo, y en el navegador eso pasa antes que en el servidor. No se tocó; es de quien hizo esa pantalla.
+
+**Verificado:** web 2.347 pruebas y tipos en cero, y la build de producción compila. Servida así, pasan los chequeos de borde: dónde tiene que verse y dónde no (la tienda de un negocio y su dominio propio, el superadmin, la app), «menos movimiento», y que ningún botón quede tapado, en el panel de Tienda y en los de Turnos, Gimnasio y Alquileres. Con una cuenta del equipo de prueba en la base de desarrollo, el circuito entero del editor: la galería con las tres, cargar Navidad y Año Nuevo, la vista previa navegando al alta y volviendo, guardar como plantilla, publicar, el sitio público como visitante (portada, alta y vuelta), programar Año Nuevo del 26/12 al 1/1, volver a la original, el historial y Navidad programada desde hoy. Capturas de cada pantalla en computadora y celular, en claro y en oscuro, y del panel adentro de la app. La base de desarrollo quedó como estaba. No se probó en un teléfono real ni en producción.
+
+${comoQuedo('gimnasio', ['La portada con Navidad · 1280', 'fiestas-portada-1280.webp'], ['La portada con Año Nuevo · 1280', 'fiestas-anio-nuevo-1280.webp'], ['El alta con la nieve · 390', 'fiestas-alta-390.webp'], ['El detalle del panel, ampliado, en claro y en oscuro · 1280', 'fiestas-panel-1280.webp'], ['El editor con Navidad cargada · 1280', 'fiestas-editor-1280.webp'])}`,
+    archivos: [
+      'apps/web/src/lib/sitio/tematicas.ts:1',
+      'apps/web/src/lib/sitio/fechas.ts:1',
+      'apps/web/src/lib/sitio/tipos.ts:100',
+      'apps/web/src/lib/sitio/fondo.ts:1',
+      'apps/web/src/lib/tenant.ts:70',
+      'apps/web/src/lib/sitio/previa.ts:36',
+      'apps/web/src/modules/landing/components/v2/tematica/AdornoTematica.tsx:1',
+      'apps/web/src/modules/landing/components/v2/tematica/EfectoEnOtrasPantallas.tsx:1',
+      'apps/web/src/modules/landing/components/v2/PaginaV2.tsx:26',
+      'apps/web/src/modules/landing/components/sections/HeroCinematic.tsx:60',
+      'apps/web/src/design-system/temporada/DetalleDeTemporada.tsx:1',
+      'apps/web/src/layouts/components/Header.tsx:30',
+      'apps/web/src/design-system/reservas/LayoutPanel.tsx:47',
+      'apps/web/src/pages/_app.tsx:41',
+      'apps/web/src/modules/superadmin/sitio/FormTematica.tsx:118',
+      'apps/api/src/sitio/README.md:1',
     ],
   }),
 ]

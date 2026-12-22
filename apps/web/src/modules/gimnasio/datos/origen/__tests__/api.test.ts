@@ -14,7 +14,7 @@ import type { Bloqueo, Config, Espera, FiltroAgenda, Recurso, Reserva } from '@/
 import { negocioDe, rubroPorKey, type ClaseSemanal, type Inscripcion, type NegocioGym, type Socio } from '../../index'
 import {
   ADELANTE, ATRAS, AvisoDelPanel, ColaDeLecturas, SECCIONES_CONECTADAS, SECCIONES_DE_GIMNASIO, accionesApi, alrededorDe, capacidadesApi, conFecha, conGimnasio, conTiempo,
-  leerApi, leerGimnasio, leerMasDias, leerParte, loQueFalta, mensajeDeFalla, ocupando, reservasEntre, seDejaMirar, type DatosApi, type DepsAcciones, type Leido,
+  guardaEnApi, leerApi, leerGimnasio, leerMasDias, leerParte, loQueFalta, mensajeDeFalla, ocupando, reservasEntre, seDejaMirar, ventanaDePeriodo, type DatosApi, type DepsAcciones, type Leido,
 } from '../api'
 import type { AlumnoApi, LugarPago, PlanApi, SuscripcionApi } from '../gimnasioApi'
 
@@ -50,6 +50,7 @@ function armar(over: { recursos?: Recurso[]; clases?: ClaseSemanal[]; negocio?: 
     ...over.negocio,
   }
   const cliente = {
+    guardarConfig: vi.fn(async () => ({ modulo: 'GIMNASIO' }) as Config),
     crearRecurso: vi.fn(async () => recurso({ id: 'nuevo' })),
     editarRecurso: vi.fn(async (id: string) => recurso({ id })),
     borrarRecurso: vi.fn(async () => ({ ok: true as const })),
@@ -658,5 +659,63 @@ describe('Gimnasio sobre la API · la cola de lecturas', () => {
     expect(cola.mirada).toBeNull()
     cola.mirar('2026-12-01')
     expect(cola.mirada).toBe('2026-12-01')
+  })
+})
+
+describe('Gimnasio sobre la API · los horarios del negocio', () => {
+  it('guardar Horarios manda el mismo tramo a cada día que abre (la clave de la API: 0 es el domingo) y relee la config', async () => {
+    const { acciones, cliente, refrescar } = armar()
+    // Lunes a sábado (0 a 5 en el panel), de 07:00 a 22:00: un box que abre temprano y los sábados.
+    await acciones.configurar({ apertura: { dias: [5, 0, 1, 2, 3, 4], desde: 420, hasta: 1320 } })
+    expect(cliente.guardarConfig).toHaveBeenCalledWith({
+      modulo: 'GIMNASIO',
+      horario: { '1': [[420, 1320]], '2': [[420, 1320]], '3': [[420, 1320]], '4': [[420, 1320]], '5': [[420, 1320]], '6': [[420, 1320]] },
+    })
+    expect(refrescar.mock.calls).toEqual([[{ recursos: false, bloqueos: false, config: true }]])
+    // Lo demás de Configuración (los datos del negocio) todavía no se manda.
+    await expect(acciones.configurar({ apertura: { dias: [0], desde: 420, hasta: 600 }, nombre: 'Otro' })).rejects.toThrow(/todavía no guarda en la API/)
+    expect(cliente.guardarConfig).toHaveBeenCalledTimes(1)
+  })
+
+  it('si la API lo rechaza (un permiso, un horario raro), el error sube con su mensaje y se relee igual', async () => {
+    const { acciones, cliente, refrescar } = armar()
+    cliente.guardarConfig.mockRejectedValueOnce(new ReservasApiError(403, 'Permiso requerido: reservas.config'))
+    await expect(acciones.configurar({ apertura: { dias: [0], desde: 420, hasta: 1320 } })).rejects.toThrow(/no tiene permiso/)
+    expect(refrescar).toHaveBeenCalledTimes(1)
+  })
+
+  it('de Configuración guarda la pestaña Horarios y no los datos del negocio; el resto, como siempre', () => {
+    expect(guardaEnApi('configuracion', 'horarios', true)).toBe(true)
+    expect(guardaEnApi('configuracion', 'negocio', true)).toBe(false)
+    expect(guardaEnApi('configuracion', undefined, true)).toBe(false)
+    expect(guardaEnApi('clases', undefined, false)).toBe(true)
+    // Alumnos y Planes, solo con la API de Gimnasio.
+    expect(guardaEnApi('socios', undefined, false)).toBe(false)
+    expect(guardaEnApi('socios', undefined, true)).toBe(true)
+    expect(guardaEnApi('reglas', undefined, true)).toBe(false)
+  })
+
+  it('después de guardar el horario se relee la config, sin tocar las reservas', async () => {
+    const nueva = { modulo: 'GIMNASIO', horario: { '6': [[540, 780]] } } as Config
+    const config = vi.fn(async () => nueva)
+    const c = { config, recursos: vi.fn(), bloqueos: vi.fn(), agenda: vi.fn(), espera: vi.fn(), gimnasio: { planes: vi.fn(), alumnos: vi.fn() } }
+    const antes: DatosApi = { config: { modulo: 'GIMNASIO' } as Config, recursos: [], bloqueos: [], reservas: [], esperas: [], ventana: { desde: '2026-10-20', hasta: '2027-01-19' } }
+    const datos = await leerParte(c as never, antes, { config: true })
+    expect(config).toHaveBeenCalledWith('GIMNASIO')
+    expect(datos.config).toBe(nueva)
+    expect(c.agenda).not.toHaveBeenCalled()
+  })
+})
+
+describe('Gimnasio sobre la API · el período de Ingresos', () => {
+  it('se pide entero, sin pasarse del año para cada lado de hoy', () => {
+    expect(ventanaDePeriodo('2026-11-29', '2026-08-01', '2026-11-30')).toEqual({ desde: '2026-08-01', hasta: '2026-11-30' })
+    expect(ventanaDePeriodo('2026-11-29', '2020-01-01', '2026-11-30')).toEqual({ desde: '2025-11-28', hasta: '2026-11-30' })
+    // Un período entero fuera del año no se pide.
+    expect(ventanaDePeriodo('2026-11-29', '2030-01-01', '2030-02-01')).toBeNull()
+  })
+
+  it('Ingresos no ve el historial de ventas con la API (lo dice); la demo sí lo arma', () => {
+    expect(capacidadesApi(true).historialDeVentas).toBe(false)
   })
 })

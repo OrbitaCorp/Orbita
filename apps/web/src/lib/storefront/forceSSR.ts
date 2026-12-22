@@ -9,7 +9,7 @@ import { esSlugDemo } from '@/lib/demo/modo'
 import { temaDePlantilla } from '@/modules/ventas/cliente/inicio/plantillaReal'
 import type { Tema } from '@/modules/ventas/panel/avanzado/plantillas/tipos'
 import { esNavegadorMovil } from '@/hooks/useMovilPlantilla'
-import { esDeAlquileres, esDeTurnos, sitioConReserva } from '@/lib/reservas/destinoPanel'
+import { esDeAlquileres, esDeGimnasio, esDeTurnos, sitioConReserva } from '@/lib/reservas/destinoPanel'
 
 // Marca/branding de la tienda que el loader necesita para pintarse bien.
 // Viaja serializado en `pageProps` (vía __NEXT_DATA__), así que está
@@ -382,6 +382,17 @@ export function soloTurnos(base: GetServerSideProps): GetServerSideProps {
   }
 }
 
+/** Como `soloTurnos`, para lo que es solo de un negocio de Gimnasio (el enlace personal de un lugar en una clase). */
+export function soloGimnasio(base: GetServerSideProps): GetServerSideProps {
+  return async (ctx) => {
+    const res = await base(ctx)
+    if (!('props' in res)) return res
+    const props = (await res.props) as { __industry?: string | null; __subrubros?: string[] | null; __storeMeta?: StoreMetaSSR | null }
+    if (props.__storeMeta && !esDeGimnasio(props.__industry, props.__subrubros)) return { notFound: true }
+    return res
+  }
+}
+
 /**
  * Para /reserva: existe en el sitio de un negocio que reserva (Alquileres,
  * Gimnasio) y en una tienda es un 404. Como `soloAlquileres`: si la config no
@@ -412,6 +423,13 @@ export const getServerSidePropsTurnos = soloTurnos(crearGetServerSideProps())
 /** Como la anterior, con el token del enlace personal entre las props (ya resuelto para el primer render). */
 export const getServerSidePropsMiTurno: GetServerSideProps = async (ctx) => {
   const res = await getServerSidePropsTurnos(ctx)
+  if (!('props' in res)) return res
+  const token = typeof ctx.params?.token === 'string' ? ctx.params.token : null
+  return { props: { ...(await res.props), token } }
+}
+/** "Mi clase" (/mi-clase/<token>, el enlace de los emails de Gimnasio): solo en el sitio de un gimnasio, con el token. */
+export const getServerSidePropsMiClase: GetServerSideProps = async (ctx) => {
+  const res = await soloGimnasio(crearGetServerSideProps())(ctx)
   if (!('props' in res)) return res
   const token = typeof ctx.params?.token === 'string' ? ctx.params.token : null
   return { props: { ...(await res.props), token } }

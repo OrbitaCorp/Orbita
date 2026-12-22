@@ -4,7 +4,8 @@
 // días de gracia hay y qué pasa con las reservas de quien venció. Conectar y
 // desconectar es visual: no hay OAuth ni backend.
 import { ArrowRight, CircleCheck, PlugZap, Unplug, Wallet } from 'lucide-react'
-import { estadoPlanDe, rubroPorKey, type Socio } from '../../datos'
+import { fechaLarga } from '@/lib/reservas/fechas'
+import { estadoPlanDe, rubroPorKey, type PagosGym, type Socio } from '../../datos'
 import { useReloj } from '../../datos/reloj'
 import { BarraGuardar, Campo, Chip, Encabezado, FilaSwitch, Nota, Seccion, Selector, useBorrador } from '@/design-system/reservas/piezas'
 import { type PropsConfig } from '../piezas'
@@ -25,27 +26,31 @@ export default function Pagos({ negocio, socios, onGuardar, onIrMensajes }: Prop
   const b = useBorrador(negocio.pagos)
   const v = b.v
   const mp = v.mercadoPago
-  // Conectar y desconectar se guardan al toque (no quedan en el borrador): un "Conectado" sin guardar confundía.
-  const conectar = () => {
-    const nuevo = { ...v, mercadoPago: { conectado: true, email: `pagos@${negocio.slug}.com.ar`, desde: hoy }, cobroOnline: true }
-    b.setV(nuevo); onGuardar({ pagos: nuevo }, 'Mercado Pago conectado', 'Demo: no se conectó ninguna cuenta real.')
+  // Conectar y desconectar se guardan al toque (no quedan en el borrador): un "Conectado" sin guardar confundía. Se
+  // guarda solo eso, sobre lo que ya estaba guardado: lo demás que se esté editando (un CBU a medio escribir) sigue
+  // en el borrador, con su barra, y no se cuela sin pasar por sus reglas.
+  const conectarCon = async (cambio: Partial<PagosGym>, aviso: string, detalle: string) => {
+    if (await onGuardar({ pagos: { ...negocio.pagos, ...cambio } }, aviso, detalle)) b.setV({ ...v, ...cambio })
   }
-  const desconectar = () => {
-    const nuevo = { ...v, mercadoPago: { conectado: false, email: '', desde: null }, cobroOnline: false, renovacion: 'manual' as const }
-    b.setV(nuevo); onGuardar({ pagos: nuevo }, 'Mercado Pago desconectado', 'Mientras tanto se cobra solo en el mostrador.')
+  const conectar = () => void conectarCon({ mercadoPago: { conectado: true, email: `pagos@${negocio.slug}.com.ar`, desde: hoy }, cobroOnline: true }, 'Mercado Pago conectado', 'Demo: no se conectó ninguna cuenta real.')
+  const desconectar = () => void conectarCon({ mercadoPago: { conectado: false, email: '', desde: null }, cobroOnline: false, renovacion: 'manual' }, 'Mercado Pago desconectado', 'Mientras tanto se cobra solo en el mostrador.')
+  // Lo que se guarda con la barra: sin espacios de más (y queda así en pantalla, para que la barra se apague al guardar).
+  const guardar = async () => {
+    const limpio = { ...v, alias: v.alias.trim(), titular: v.titular.trim() }
+    if (await onGuardar({ pagos: limpio }, 'Pagos guardados')) b.setV(limpio)
   }
   const vencen = socios.filter(s => estadoPlanDe(s, hoy) === 'por-vencer').length
   const diasAviso = negocio.mensajes.plantillas.vence.cuando
   return (
     <div className="rv-pagina rv-pagina--form">
       <style>{CSS}</style>
-      <Encabezado rotulo="Reservas" titulo="Pagos" bajada={`Cómo te pagan tus ${r.socios.toLowerCase()}: en el mostrador y, con Mercado Pago, online al reservar. Los cobros del mostrador se registran a mano en cada ficha.`} />
+      <Encabezado rotulo="Reservas" titulo="Pagos" bajada={`Cómo te pagan tus ${r.socios.toLowerCase()}: en el mostrador y, con Mercado Pago, online al reservar. Los cobros del mostrador se registran aparte.`} />
       <div className="rv-pila">
         <Seccion titulo="Mercado Pago" bajada="Para cobrar planes y clases sueltas desde el sitio. La plata va directo a tu cuenta." acciones={mp.conectado ? <Chip tono="ok"><CircleCheck size={12} aria-hidden /> Conectado</Chip> : <Chip tono="aviso">Sin conectar</Chip>}>
           <div className="gpg-mp" data-conectado={mp.conectado}>
             <span className="gpg-mp-ico" aria-hidden>{mp.conectado ? <Wallet size={20} /> : <PlugZap size={20} />}</span>
             {mp.conectado
-              ? <div><b>{negocio.nombre}</b><small>{mp.email} · conectada el {mp.desde}</small></div>
+              ? <div><b>{negocio.nombre}</b><small>{mp.email}{mp.desde ? ` · conectada el ${fechaLarga(mp.desde).toLowerCase()}` : ''}</small></div>
               : <div><b>Conectá tu cuenta en un minuto</b><small>Te lleva a Mercado Pago, aceptás y volvés. Sin esto, todo se paga en el mostrador.</small></div>}
             {mp.conectado
               ? <button type="button" className="rv-btn" onClick={desconectar}><Unplug size={15} aria-hidden /> Desconectar</button>
@@ -83,13 +88,13 @@ export default function Pagos({ negocio, socios, onGuardar, onIrMensajes }: Prop
               <Selector label="Reservas al vencer" valor={v.alVencer} onChange={x => b.set('alVencer', x)} opciones={[{ id: 'mantener' as const, label: 'Se mantienen' }, { id: 'liberar' as const, label: 'Se liberan' }]} ayuda="Las clases que ya tenía reservadas quien venció." />
             </div>
             <Nota tono="info">
-              <span style={{ flex: 1, minWidth: 0 }}>{vencen ? `Esta semana vencen ${vencen} ${vencen === 1 ? 'plan' : 'planes'}. ` : 'Esta semana no vence ningún plan. '}El aviso de vencimiento sale por WhatsApp {diasAviso === 1 ? 'el día anterior' : `${diasAviso} días antes`}{negocio.mensajes.plantillas.vence.on ? '' : ' (está apagado)'}.</span>
+              <span style={{ flex: 1, minWidth: 0 }}>{vencen ? `En los próximos 7 días ${vencen === 1 ? 'vence 1 plan' : `vencen ${vencen} planes`}. ` : 'En los próximos 7 días no vence ningún plan. '}El aviso de vencimiento sale por WhatsApp {diasAviso === 1 ? 'el día anterior' : `${diasAviso} días antes`}{negocio.mensajes.plantillas.vence.on ? '' : ' (está apagado)'}.</span>
               <button type="button" className="rv-btn rv-btn--sm" onClick={onIrMensajes}>Ver mensaje <ArrowRight size={14} aria-hidden /></button>
             </Nota>
           </div>
         </Seccion>
       </div>
-      <BarraGuardar cambiado={b.cambiado} motivo={v.transferencia && v.cbu.length !== 22 ? 'El CBU tiene que tener 22 números.' : undefined} onGuardar={() => onGuardar({ pagos: { ...v, alias: v.alias.trim(), titular: v.titular.trim() } }, 'Pagos guardados')} onDescartar={b.descartar} />
+      <BarraGuardar cambiado={b.cambiado} motivo={v.transferencia && v.cbu.length !== 22 ? 'El CBU tiene que tener 22 números.' : undefined} onGuardar={() => void guardar()} onDescartar={b.descartar} />
     </div>
   )
 }

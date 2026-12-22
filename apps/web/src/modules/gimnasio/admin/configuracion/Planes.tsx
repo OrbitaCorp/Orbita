@@ -5,17 +5,17 @@
 //
 // Se guarda la lista entera, de una vez. Un negocio que recién empieza no
 // tiene ninguno: puede arrancar con los sugeridos de su rubro y cambiarlos.
+// En la demo, un plan quitado que alguien todavía tiene queda guardado y
+// apagado hasta que le venza (datos/negocio.ts): acá no se muestra.
 import { Plus, Trash2 } from 'lucide-react'
 import { negocioDe, planesDeSocio, rubroPorKey, type Plan, type Socio, type TipoPlan } from '../../datos'
 import { useReloj } from '../../datos/reloj'
 import { BarraGuardar, Campo, Chip, Encabezado, FilaSwitch, Selector, Vacio, useBorrador } from '@/design-system/reservas/piezas'
-import { num, type PropsConfig } from '../piezas'
+import { TOPES, campoNum, conLaSuya, numHasta, type PropsConfig } from '../piezas'
 
-const TIPO: Record<TipoPlan, string> = { prueba: 'Prueba · una vez por persona', suelta: 'Clase suelta', pack: 'Pack de clases', membresia: 'Membresía mensual' }
+const TIPO: Record<TipoPlan, string> = { prueba: 'Prueba · una vez por persona', suelta: 'Clase suelta', pack: 'Pack de clases', membresia: 'Membresía' }
 const VIGENCIAS = [30, 60, 90, 180]
 const POR_SEMANA = [0, 1, 2, 3, 4, 5]
-/** Las opciones de un selector más el valor que ya tiene el plan, si no es uno de los de siempre. */
-const conLaSuya = (opciones: number[], valor: number) => [...new Set([...opciones, valor])].sort((a, b) => a - b)
 const idNuevo = () => `pl${Date.now().toString(36)}`
 
 const NUEVO: Record<TipoPlan, () => Plan> = {
@@ -28,7 +28,8 @@ const NUEVO: Record<TipoPlan, () => Plan> = {
 export default function Planes({ negocio, socios, onGuardar }: PropsConfig & { socios: Socio[] }) {
   const { hoy } = useReloj()
   const r = rubroPorKey(negocio.rubro)
-  const b = useBorrador({ planes: negocio.planes })
+  // Los que se ven y se editan: sin los quitados que todavía usa alguien (la demo los guarda aparte, ver arriba).
+  const b = useBorrador({ planes: negocio.planes.filter(p => !p.quitado) })
   const lista = b.v.planes
   const editar = (id: string, c: Partial<Plan>) => b.set('planes', lista.map(p => (p.id === id ? { ...p, ...c } : p)))
   const agregar = (tipo: TipoPlan) => b.set('planes', [...lista, NUEVO[tipo]()])
@@ -38,7 +39,9 @@ export default function Planes({ negocio, socios, onGuardar }: PropsConfig & { s
   // Los sugeridos del rubro, como planes nuevos (con otro id: los guardados son los que manda el negocio).
   const sugeridos = () => b.set('planes', negocioDe(r).planes.map((p, i) => ({ ...p, id: `${idNuevo()}${i}` })))
   const sinNombre = lista.some(p => p.nombre.trim().length < 2)
-  const quitadosConGente = negocio.planes.filter(p => !lista.some(x => x.id === p.id) && conPlan(p.id) > 0).length
+  // Un pack sin cantidad de clases (el campo vacío) no se guarda: la API lo rechazaría.
+  const packSinClases = lista.some(p => p.tipo === 'pack' && !(p.clases && p.clases >= 1))
+  const quitadosConGente = negocio.planes.filter(p => !p.quitado && !lista.some(x => x.id === p.id) && conPlan(p.id) > 0).length
   const guardar = () => {
     // Lo que queda en pantalla es lo que se manda: sin espacios de más en los nombres.
     const planes = lista.map(p => ({ ...p, nombre: p.nombre.trim() }))
@@ -47,7 +50,7 @@ export default function Planes({ negocio, socios, onGuardar }: PropsConfig & { s
   }
   return (
     <div className="rv-pagina rv-pagina--form">
-      <Encabezado rotulo="Negocio" titulo="Planes y precios" bajada="La prueba es gratis, una vez por persona. Las membresías se renuevan cada mes."
+      <Encabezado rotulo="Negocio" titulo="Planes y precios" bajada="La prueba es gratis, una vez por persona. Cada pack y cada membresía valen los días de su vigencia."
         acciones={<>
           <button type="button" className="rv-btn" onClick={() => agregar('membresia')}><Plus size={15} aria-hidden /> Membresía</button>
           <button type="button" className="rv-btn" onClick={() => agregar('pack')}><Plus size={15} aria-hidden /> Pack</button>
@@ -73,8 +76,10 @@ export default function Planes({ negocio, socios, onGuardar }: PropsConfig & { s
               </div>
               <div className="rv-grid rv-grid--3">
                 <Campo label="Nombre" value={p.nombre} onChange={x => editar(p.id, { nombre: x })} maxLength={40} />
-                {p.tipo !== 'prueba' && <Campo label="Precio" prefijo="$" value={String(p.precio)} onChange={x => editar(p.id, { precio: num(x) })} inputMode="numeric" />}
-                {p.tipo === 'pack' && <Campo label="Clases" value={String(p.clases ?? 0)} onChange={x => editar(p.id, { clases: Math.max(1, num(x)) })} inputMode="numeric" />}
+                {p.tipo !== 'prueba' && <Campo label="Precio" prefijo="$" value={String(p.precio)} onChange={x => editar(p.id, { precio: numHasta(x, TOPES.precio) })} inputMode="numeric" />}
+                {/* Vacío se puede, para escribir otro número; hasta 500 clases, como la API. */}
+                {p.tipo === 'pack' && <Campo label="Clases" value={campoNum(p.clases ?? 0)} onChange={x => editar(p.id, { clases: numHasta(x, TOPES.clasesDePack) })} inputMode="numeric" placeholder="8"
+                  error={!p.clases ? 'Poné cuántas clases trae el pack.' : undefined} />}
                 {p.tipo === 'membresia' && <Selector label="Por semana" valor={p.porSemana ?? 0} onChange={x => editar(p.id, { porSemana: x })} opciones={conLaSuya(POR_SEMANA, p.porSemana ?? 0).map(k => ({ id: k, label: k ? `${k} ${k === 1 ? 'clase' : 'clases'}` : 'Libre' }))} />}
                 {(p.tipo === 'pack' || p.tipo === 'membresia') && <Selector label="Vigencia" valor={p.vigenciaDias} onChange={x => editar(p.id, { vigenciaDias: x })} opciones={conLaSuya(VIGENCIAS, p.vigenciaDias).map(d => ({ id: d, label: `${d} días` }))} />}
               </div>
@@ -86,7 +91,7 @@ export default function Planes({ negocio, socios, onGuardar }: PropsConfig & { s
         })}
       </div>
       <BarraGuardar cambiado={b.cambiado} onGuardar={guardar} onDescartar={b.descartar}
-        motivo={sinNombre ? 'Ponele un nombre a cada plan' : undefined}
+        motivo={sinNombre ? 'Ponele un nombre a cada plan' : packSinClases ? 'Cada pack tiene que decir cuántas clases trae' : undefined}
         nota={quitadosConGente ? 'Quien ya tiene un plan que quitaste lo sigue usando hasta que venza.' : undefined} />
     </div>
   )

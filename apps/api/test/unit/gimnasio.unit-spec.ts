@@ -306,6 +306,13 @@ describe('GimnasioService · anotar diciendo cómo se paga', () => {
     await expect(armar({ ...conPrueba, yaProbo: true }).svc.reservar(BIZ, MIEMBRO, pedido({ pago: 'prueba' }), AHORA)).rejects.toThrow(/una sola vez por persona/);
     await expect(armar(conPrueba).svc.reservar(BIZ, MIEMBRO, pedido({ pago: 'prueba', cantidad: 2 }), AHORA)).rejects.toThrow(/un solo lugar/);
     await expect(armar().svc.reservar(BIZ, MIEMBRO, pedido({ pago: 'prueba' }), AHORA)).rejects.toThrow(/no tiene una clase de prueba/);
+    // Una sola vez también con dos pedidos a la vez: se mira con el alumno tomado (SELECT … FOR UPDATE), antes de contar.
+    const conCandado = armar(conPrueba);
+    await conCandado.svc.reservar(BIZ, MIEMBRO, pedido({ pago: 'prueba' }), AHORA);
+    expect(conCandado.prisma.$transaction).toHaveBeenCalled();
+    const sql = (conCandado.prisma.$queryRaw.mock.calls[0][0] as string[]).join('?');
+    expect(sql).toMatch(/FOR UPDATE/);
+    expect(conCandado.prisma.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(conCandado.prisma.reserva.count.mock.invocationCallOrder[0]);
   });
 
   it('alguien nuevo se anota con los datos que se cargaron, y queda como alumno', async () => {
@@ -350,6 +357,16 @@ describe('GimnasioService · decir cómo se paga un lugar ya reservado', () => {
     const sinFicha = armar({ reservaPorId: reserva({ clienteId: null }) });
     await sinFicha.svc.definirPago(BIZ, MIEMBRO, 'res-1', { pago: 'aparte' }, AHORA);
     expect(sinFicha.prisma.reserva.updateMany.mock.calls[0][0].data).toEqual({ datos: { gimnasio: { pago: 'aparte' } } });
+  });
+
+  it('pasar a aparte un lugar del sitio le pone el precio de la clase suelta por lugar (nacía en $0 e Ingresos no lo contaba)', async () => {
+    const conSuelta = armar({ planes: [plan(), plan({ id: 'pl-suelta', tipo: 'SUELTA', nombre: 'Clase suelta', precio: new Prisma.Decimal(6000), clases: null })], reservaPorId: reserva({ cantidad: 2 }) });
+    await conSuelta.svc.definirPago(BIZ, MIEMBRO, 'res-1', { pago: 'aparte' }, AHORA);
+    expect(conSuelta.prisma.reserva.updateMany.mock.calls[0][0].data).toEqual({ datos: { gimnasio: { pago: 'aparte', planId: 'pl-suelta' } }, precio: 12000 });
+    // Con su plan o como prueba, el precio del lugar no se toca.
+    const conPlan = armar({ suscripciones: [suscripcion()], reservaPorId: reserva() });
+    await conPlan.svc.definirPago(BIZ, MIEMBRO, 'res-1', { pago: 'plan' }, AHORA);
+    expect(conPlan.prisma.reserva.updateMany.mock.calls[0][0].data).not.toHaveProperty('precio');
   });
 
   it('si el lugar se canceló justo antes de guardar, avisa en vez de darlo por hecho', async () => {

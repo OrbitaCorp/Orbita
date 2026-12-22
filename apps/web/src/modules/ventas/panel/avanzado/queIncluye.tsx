@@ -20,6 +20,7 @@
 import type { CSSProperties, ReactElement } from 'react'
 import { Modal } from '@/design-system/components/Modal'
 import { Button } from '@/design-system/components/Button'
+import { useEnApp } from '@/lib/app/enApp'
 
 export type FeatureKey = 'juegos' | 'modales' | 'dos-por-uno' | 'plantillas' | 'prueba-social' | 'oferta-relampago'
 
@@ -395,6 +396,9 @@ export function ModalQueIncluye({ featureKey, label, onClose, onActivar }: {
     onClose: () => void
     onActivar: () => void
 }) {
+    // Dentro de la app de celular se cuenta qué hace la función, pero no se
+    // ofrece contratarla: las tiendas de apps no lo permiten (lib/app/enApp.ts).
+    const enLaApp = useEnApp()
     const ficha = FICHAS[featureKey]
     if (!ficha) return null
     const { Esquema, alt, resumen, puntos, pasos } = ficha
@@ -407,7 +411,7 @@ export function ModalQueIncluye({ featureKey, label, onClose, onActivar }: {
             maxWidth={580}
             footer={<>
                 <Button variant="ghost" size="sm" onClick={onClose}>Cerrar</Button>
-                <Button variant="primary" size="sm" onClick={onActivar}>Activar el paquete</Button>
+                {!enLaApp && <Button variant="primary" size="sm" onClick={onActivar}>Activar el paquete</Button>}
             </>}
         >
             <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>

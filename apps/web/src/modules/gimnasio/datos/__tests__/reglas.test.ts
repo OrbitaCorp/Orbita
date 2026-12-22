@@ -4,9 +4,9 @@
 // espera avanza sola. Corre en node: el almacén usa localStorage dentro de un
 // try, así que acá vive en memoria.
 import { beforeEach, describe, expect, it } from 'vitest'
-import { HOY, RUBROS_GYM, clasesDelDia, cupoDe, idSocioDemo, inscripcionesDe, negocioDe, rubroPorKey, sociosDe, topeSemanal, yaUsoLaPrueba, type Inscripcion } from '../index'
-import { accionesGym, inscripcionesDelDemo, leerDemo, negocioDelDemo, sociosDelDemo } from '../negocio'
-import { sumarDias } from '@/lib/reservas/fechas'
+import { AHORA, HOY, RUBROS_GYM, clasesDelDia, cupoDe, diaBloqueado, idSocioDemo, inscripcionesDe, negocioDe, planesDeSocio, rubroPorKey, sociosDe, topeSemanal, yaUsoLaPrueba, type Inscripcion } from '../index'
+import { accionesGym, almacenSano, inscripcionesDelDemo, leerDemo, negocioDelDemo, sociosDelDemo } from '../negocio'
+import { diaSemana, sumarDias } from '@/lib/reservas/fechas'
 
 const RUBRO = 'crossfit'
 const LUNES = sumarDias(HOY, 2) // HOY es sábado
@@ -129,9 +129,9 @@ describe('lista de espera', () => {
     const d = leerDemo()
     const n = negocioDelDemo(d, RUBRO)
     const todas = inscripcionesDelDemo(d, RUBRO)
-    // Una clase que viene, llena y con gente esperando.
+    // Una clase que viene, llena y con gente esperando (en un día con clases).
     const llena = Array.from({ length: 14 }, (_, k) => sumarDias(HOY, k + 1)).flatMap(f => clasesDelDia(n, f).map(c => ({ c, f })))
-      .find(({ c, f }) => cupoDe(c, f, todas).espera > 0)!
+      .find(({ c, f }) => cupoDe(c, f, todas).espera > 0 && !diaBloqueado(n, f))!
     expect(llena).toBeDefined()
     const suyas = todas.filter(i => i.claseId === llena.c.id && i.fecha === llena.f)
     const primera = suyas.filter(i => i.estado === 'espera').sort((a, b) => a.creada.localeCompare(b.creada) || a.id.localeCompare(b.id))[0]
@@ -148,7 +148,7 @@ describe('lista de espera', () => {
     const n = negocioDelDemo(d, RUBRO)
     const todas = inscripcionesDelDemo(d, RUBRO)
     const llena = Array.from({ length: 10 }, (_, k) => sumarDias(HOY, k + 1)).flatMap(f => clasesDelDia(n, f).map(c => ({ c, f })))
-      .find(({ c, f }) => cupoDe(c, f, todas).espera > 0)!
+      .find(({ c, f }) => cupoDe(c, f, todas).espera > 0 && !diaBloqueado(n, f))!
     const antes = cupoDe(llena.c, llena.f, todas)
     accionesGym.configurar(RUBRO, { clases: n.clases.map(c => (c.id === llena.c.id ? { ...c, cupo: c.cupo + antes.espera } : c)) })
     const clase = negocioDelDemo(leerDemo(), RUBRO).clases.find(c => c.id === llena.c.id)!
@@ -168,5 +168,66 @@ describe('lista de espera', () => {
     const despues = cupoDe(clase, espera.fecha, inscripcionesDelDemo(leerDemo(), RUBRO))
     expect(despues.anotados).toBe(antes.anotados)
     expect(despues.espera).toBe(antes.espera - 1)
+  })
+
+  // Como en la API: a quien espera no se le da un lugar que ya no puede usar.
+  const conAlguienEsperando = (fecha: string, claseId: string) => {
+    accionesGym.inscribir(RUBRO, { id: 'n-res', claseId, fecha, socioId: `${RUBRO}-s20`, estado: 'reservada', creada: HOY, planId: null })
+    accionesGym.inscribir(RUBRO, { id: 'n-esp', claseId, fecha, socioId: `${RUBRO}-s21`, estado: 'espera', creada: HOY, planId: null })
+    accionesGym.cancelar(RUBRO, 'n-res')
+    return inscripcionesDelDemo(leerDemo(), RUBRO).find(i => i.id === 'n-esp')!.estado
+  }
+
+  it('en un día sin clases nadie pasa de la lista de espera cuando se libera un lugar', () => {
+    const n = negocioDelDemo(leerDemo(), RUBRO)
+    const feriado = n.bloqueos[0].desde
+    const clase = n.clases.find(c => c.dia === diaSemana(feriado))!
+    expect(diaBloqueado(n, feriado)).not.toBeNull()
+    expect(conAlguienEsperando(feriado, clase.id)).toBe('espera')
+  })
+
+  it('en una clase que ya empezó tampoco: el lugar queda libre', () => {
+    const n = negocioDelDemo(leerDemo(), RUBRO)
+    const empezada = clasesDelDia(n, HOY).find(c => c.inicio <= AHORA)!
+    expect(conAlguienEsperando(HOY, empezada.id)).toBe('espera')
+    // En una que todavía no empezó (y sin nadie esperando de antes), sí pasa.
+    accionesGym.reiniciar()
+    const todas = inscripcionesDelDemo(leerDemo(), RUBRO)
+    const despues = clasesDelDia(n, HOY).find(c => c.inicio > AHORA && cupoDe(c, HOY, todas).espera === 0)!
+    expect(conAlguienEsperando(HOY, despues.id)).toBe('reservada')
+  })
+})
+
+describe('el almacén de la demo', () => {
+  it('lo guardado con otra forma (otra versión, tocado a mano) no la rompe: lo raro se descarta pieza por pieza', () => {
+    const sano = almacenSano({
+      negocios: { crossfit: { clases: 'x', profes: [{ id: 'p1' }, { id: 'p2', nombre: 'Nico' }], salas: ['Box', 3], nombre: 'Box Sur', pagos: 'nada' } },
+      inscripciones: { crossfit: [null, { id: 'n1' }, { id: 'n2', claseId: 'k1', fecha: HOY, socioId: 's', estado: 'reservada', creada: HOY }] },
+      cambios: { i1: { estado: 'rara', nota: 'x' }, i2: 'x' },
+      socios: 5,
+      alta: 3,
+    })
+    expect(sano.negocios.crossfit).toEqual({ profes: [{ id: 'p2', nombre: 'Nico' }], salas: ['Box'], nombre: 'Box Sur' })
+    expect(sano.inscripciones.crossfit.map(i => i.id)).toEqual(['n2'])
+    expect(sano.cambios).toEqual({ i1: { nota: 'x' } })
+    expect(sano).toMatchObject({ socios: {}, cambiosSocio: {}, alta: null })
+    expect(almacenSano('roto')).toEqual({ negocios: {}, inscripciones: {}, cambios: {}, socios: {}, cambiosSocio: {}, alta: null })
+    // Y con eso la demo arma el negocio: lo que se descartó vuelve a lo de ejemplo.
+    const n = negocioDelDemo(sano, RUBRO)
+    expect(n.nombre).toBe('Box Sur')
+    expect(n.clases.length).toBeGreaterThan(0)
+  })
+
+  it('un plan quitado de Planes y precios que alguien tiene le sigue valiendo hasta que venza; uno que nadie tiene se va', () => {
+    const antes = negocioDelDemo(leerDemo(), RUBRO)
+    const pack = antes.planes.find(p => p.tipo === 'pack')!
+    const suelta = antes.planes.find(p => p.tipo === 'suelta')!
+    accionesGym.configurar(RUBRO, { planes: antes.planes.filter(p => p.id !== pack.id && p.id !== suelta.id) })
+    const n = negocioDelDemo(leerDemo(), RUBRO)
+    // El pack queda guardado, apagado y marcado como quitado: no se vende, pero a quien lo tiene le vale.
+    expect(n.planes.find(p => p.id === pack.id)).toMatchObject({ activo: false, quitado: true })
+    expect(planesDeSocio(n, socio(`${RUBRO}-s7`))).toEqual([expect.objectContaining({ planId: pack.id })])
+    // La clase suelta no la tiene nadie: se fue.
+    expect(n.planes.some(p => p.id === suelta.id)).toBe(false)
   })
 })

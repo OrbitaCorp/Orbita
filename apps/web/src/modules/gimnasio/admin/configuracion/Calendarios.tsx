@@ -26,6 +26,8 @@ export default function Calendarios({ negocio, onGuardar }: PropsConfig) {
   const [url, setUrl] = useState('')
   const [nombre, setNombre] = useState('')
   const [error, setError] = useState('')
+  // Mientras se guarda (importar o quitar) no se vuelve a tocar: un segundo clic no conecta dos veces.
+  const [guardando, setGuardando] = useState<string | null>(null)
   const exportar = () => {
     const eventos: Parameters<typeof generarICS>[0] = []
     for (let d = 0; d < 28; d++) {
@@ -33,21 +35,32 @@ export default function Calendarios({ negocio, onGuardar }: PropsConfig) {
       if (negocio.bloqueos.some(b => b.desde <= f && f < b.hasta)) continue
       for (const c of negocio.clases.filter(x => x.dia === diaSemana(f))) {
         const a = negocio.actividades.find(x => x.id === c.actividadId)
-        eventos.push({ uid: `${c.id}-${f}@orbita`, titulo: `${a?.nombre ?? 'Clase'} · ${negocio.profes.find(p => p.id === c.profeId)?.nombre ?? 'sin profe'}`, inicio: { fecha: f, minuto: c.inicio }, fin: { fecha: f, minuto: c.inicio + (a?.duracion ?? 60) }, lugar: `${c.sala} · ${negocio.direccion}` })
+        // El lugar: la sala y la dirección del negocio, lo que haya (sin la dirección cargada, solo la sala).
+        const lugar = [c.sala, negocio.direccion].filter(Boolean).join(' · ')
+        eventos.push({ uid: `${c.id}-${f}@orbita`, titulo: `${a?.nombre ?? 'Clase'} · ${negocio.profes.find(p => p.id === c.profeId)?.nombre ?? 'sin profe'}`, inicio: { fecha: f, minuto: c.inicio }, fin: { fecha: f, minuto: c.inicio + (a?.duracion ?? 60) }, ...(lugar ? { lugar } : {}) })
       }
     }
-    descargarICS(generarICS(eventos, { nombre: `Clases · ${negocio.nombre}` }), `clases-${negocio.slug}.ics`)
+    descargarICS(generarICS(eventos, { nombre: `Clases · ${negocio.nombre}` }), `clases-${negocio.slug || 'gimnasio'}.ics`)
   }
-  const importar = () => {
+  const importar = async () => {
+    if (guardando) return
     if (!/^https?:\/\/\S+\.ics(\?\S*)?$/i.test(url.trim())) { setError('Pegá una URL que termine en .ics, como la que da Google Calendar.'); return }
     setError('')
     const id = `ce${Date.now().toString(36)}`
     const bloqueos: BloqueoGym[] = leerICS(icsDeEjemplo(hoy)).map((e, i) => ({ id: `${id}-${i}`, desde: e.desde, hasta: e.hasta, motivo: `${nombre.trim() || 'Calendario externo'}: ${e.titulo}`, origen: 'ical' }))
     const cal: CalendarioExterno = { id, nombre: nombre.trim() || 'Calendario externo', url: url.trim(), ultimaSync: hoy }
-    onGuardar({ calendariosExternos: [...negocio.calendariosExternos, cal], bloqueos: [...negocio.bloqueos, ...bloqueos] }, `Calendario conectado: ${bloqueos.length} días sin clases`, 'Demo: sincronización simulada.')
-    setUrl(''); setNombre('')
+    setGuardando('importar')
+    const ok = await onGuardar({ calendariosExternos: [...negocio.calendariosExternos, cal], bloqueos: [...negocio.bloqueos, ...bloqueos] }, `Calendario conectado: ${bloqueos.length} días sin clases`, 'Demo: sincronización simulada.')
+    setGuardando(null)
+    // Si no se pudo, lo escrito sigue ahí para probar de nuevo.
+    if (ok) { setUrl(''); setNombre('') }
   }
-  const quitar = (id: string) => onGuardar({ calendariosExternos: negocio.calendariosExternos.filter(c => c.id !== id), bloqueos: negocio.bloqueos.filter(b => !b.id.startsWith(`${id}-`)) }, 'Calendario desconectado')
+  const quitar = async (id: string) => {
+    if (guardando) return
+    setGuardando(id)
+    await onGuardar({ calendariosExternos: negocio.calendariosExternos.filter(c => c.id !== id), bloqueos: negocio.bloqueos.filter(b => !b.id.startsWith(`${id}-`)) }, 'Calendario desconectado')
+    setGuardando(null)
+  }
   return (
     <div className="rv-pagina rv-pagina--form">
       <Encabezado rotulo="Negocio" titulo="Calendarios (.ics)" bajada="La grilla en Google Calendar o en el celular de cada profe, y los cierres de un calendario externo como días sin clases." />
@@ -60,7 +73,7 @@ export default function Calendarios({ negocio, onGuardar }: PropsConfig) {
           <div className="rv-pila">
             <Campo label="Nombre" value={nombre} onChange={setNombre} placeholder="Google · Cierres del box" />
             <Campo label="URL del calendario" value={url} onChange={setUrl} placeholder="https://calendar.google.com/calendar/ical/…/basic.ics" error={error || undefined} ayuda="En la demo no se descarga nada: se cargan dos días de ejemplo." />
-            <button type="button" className="rv-btn rv-btn--primario" style={{ alignSelf: 'flex-start' }} onClick={importar}><Upload size={15} aria-hidden /> Importar</button>
+            <button type="button" className="rv-btn rv-btn--primario" style={{ alignSelf: 'flex-start' }} onClick={() => void importar()} disabled={guardando !== null} aria-busy={guardando === 'importar' || undefined}><Upload size={15} aria-hidden /> {guardando === 'importar' ? 'Importando…' : 'Importar'}</button>
           </div>
           {negocio.calendariosExternos.length > 0 && (
             <div className="rv-lista" style={{ marginTop: 16, borderTop: '1px solid var(--color-border)' }}>
@@ -68,7 +81,7 @@ export default function Calendarios({ negocio, onGuardar }: PropsConfig) {
                 <div key={c.id} className="rv-item">
                   <Link2 size={16} aria-hidden style={{ color: 'var(--color-subtle)', flexShrink: 0 }} />
                   <span className="rv-item-cuerpo"><span className="rv-item-titulo">{c.nombre}</span><span className="rv-item-sub">{negocio.bloqueos.filter(b => b.id.startsWith(`${c.id}-`)).map(b => rangoTxt(b.desde, sumarDias(b.hasta, -1))).join(' · ') || 'Sin días'} · última sincronización {rangoTxt(c.ultimaSync, c.ultimaSync)}</span></span>
-                  <button type="button" className="rv-btn rv-btn--sm" onClick={() => quitar(c.id)}><Trash2 size={15} aria-hidden /> Quitar</button>
+                  <button type="button" className="rv-btn rv-btn--sm" onClick={() => void quitar(c.id)} disabled={guardando !== null} aria-label={`Quitar ${c.nombre}`}><Trash2 size={15} aria-hidden /> {guardando === c.id ? 'Quitando…' : 'Quitar'}</button>
                 </div>
               ))}
             </div>

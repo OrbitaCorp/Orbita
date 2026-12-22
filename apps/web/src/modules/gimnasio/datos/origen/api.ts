@@ -30,17 +30,22 @@
 // El panel se publica antes que la API (el deploy de la API es a mano): si la
 // API todavía no tiene las rutas de Gimnasio (404), el panel abre igual con
 // las clases y los días sin clases, y Alumnos y Planes avisan que no guardan.
+//
+// El negocio es el de la sesión: su rubro sale de sus subrubros del alta (no
+// del ?rubro= de la demo), su nombre y su subdominio de la sesión, y quien
+// administra es quien entró. Nada del negocio de ejemplo (ver baseDeApi).
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAuth } from '@/lib/auth/AuthContext'
 import { claveDeIntento, panel, ReservasApiError, type ClientePanel } from '@/lib/reservasApi/cliente'
 import type { Espera, Recurso, Reserva } from '@/lib/reservasApi/tipos'
 import { fechaCorta, maxFecha, minFecha, sumarDias, type ISO } from '@/lib/reservas/fechas'
-import { avisoDeAfectadas, negocioDe, type Inscripcion, type NegocioGym, type RubroGym, type Socio } from '../index'
+import { avisoDeAfectadas, type Inscripcion, type NegocioGym, type RubroGym, type Socio } from '../index'
 import { RELOJ_DEMO, useRelojReal } from '../reloj'
 import { gimnasioPanel, type AlumnoApi, type ClienteGimnasio, type PlanApi } from './gimnasioApi'
 import {
-  MODULO, altaDeSocio, bloqueoParaApi, detalleDePago, esEspera, esperaDeInscripcion, fechaDeEspera, horarioSinSesion, idDeEspera, inscripcionesDeApi, negocioDeApi,
-  pedidoConPago, pedidoDeInscripcion, planDeBloqueos, planDeGrilla, planesParaApi, recursoDeClase, recursoParaClase, sesionesDe, sociosDeApi, type CatalogoApi,
+  MODULO, altaDeSocio, baseDeApi, bloqueoParaApi, detalleDePago, esEspera, esperaDeInscripcion, fechaDeEspera, horarioDeApertura, horarioSinSesion, idDeEspera, inscripcionesDeApi,
+  negocioDeApi, pedidoConPago, pedidoDeInscripcion, planDeBloqueos, planDeGrilla, planesParaApi, recursoDeClase, recursoParaClase, rubroDelNegocio, sesionesDe, sociosDeApi,
+  type CatalogoApi,
 } from './mapear'
 import { LIMITE_DIAS, type AccionesGimnasio, type Capacidades, type OrigenGimnasio, type Resultado, type SeccionGimnasio, type VistaGimnasio } from './index'
 
@@ -70,11 +75,20 @@ export const conGimnasio = (d: Pick<DatosApi, 'planes' | 'alumnos'> | null): boo
 export const SECCIONES_CONECTADAS: readonly SeccionGimnasio[] = ['clases', 'bloqueos', 'socios', 'planes']
 /** De esas, las que guardan en la API de Gimnasio: sin ella, todavía no. */
 export const SECCIONES_DE_GIMNASIO: readonly SeccionGimnasio[] = ['socios', 'planes']
+/** Las pestañas que ya guardan de una sección que todavía no guarda entera: de Configuración, Horarios (la config de reservas). */
+export const PESTANAS_CONECTADAS: Partial<Record<SeccionGimnasio, readonly string[]>> = { configuracion: ['horarios'] }
+
+/** Si lo que se cambia en esa sección (y pestaña) queda guardado en la API. `gimnasio`: si la API ya tiene los planes y los alumnos. */
+export function guardaEnApi(seccion: SeccionGimnasio, pestana: string | undefined, gimnasio: boolean): boolean {
+  const pestanas = PESTANAS_CONECTADAS[seccion]
+  if (pestanas) return !!pestana && pestanas.includes(pestana)
+  return SECCIONES_CONECTADAS.includes(seccion) && (gimnasio || !SECCIONES_DE_GIMNASIO.includes(seccion))
+}
 
 /** Lo que no es igual que en la demo (ver Capacidades). `gimnasio`: si la API ya tiene los planes y los alumnos. */
 export const capacidadesApi = (gimnasio: boolean): Capacidades => ({
   corregirAsistencia: false, catalogoEnLaClase: true, esperaPasaAlSubirCupo: false, liberarEsDefinitivo: true,
-  eligePago: gimnasio, pagoSinDefinir: gimnasio, avisoDeVencimiento: false, renovarContinua: true,
+  eligePago: gimnasio, pagoSinDefinir: gimnasio, avisoDeVencimiento: false, renovarContinua: true, historialDeVentas: false,
 })
 
 export const alrededorDe = (hoy: ISO): Ventana => ({ desde: sumarDias(hoy, -ATRAS), hasta: sumarDias(hoy, ADELANTE) })
@@ -199,12 +213,16 @@ export interface Refresco {
   planes?: boolean
   /** Los alumnos con sus planes: a quien se anota con su pack, o se le libera el lugar, le cambia lo que le queda. */
   alumnos?: boolean
+  /** La config de reservas: el horario del negocio, después de guardarlo desde Horarios. */
+  config?: boolean
 }
 
 /** Lee solo eso y lo pone en lugar de lo que había: un par de pedidos, no la ventana entera. */
 export async function leerParte(cliente: Lector, antes: DatosApi, que: Refresco): Promise<DatosApi> {
   const { fecha } = que
-  const [recursos, bloqueos, delDia, planes, alumnos] = await Promise.all([
+  const [config, recursos, bloqueos, delDia, planes, alumnos] = await Promise.all([
+    // Sin config (no debería pasar: el negocio ya la tenía) se queda con la que había.
+    que.config ? cliente.config(MODULO).then(c => c ?? antes.config) : antes.config,
     que.recursos ? cliente.recursos(MODULO) : antes.recursos,
     que.bloqueos ? cliente.bloqueos(MODULO, antes.ventana.desde) : antes.bloqueos,
     fecha ? Promise.all([reservasEntre(cliente, { desde: fecha, hasta: fecha }), cliente.espera(MODULO, undefined, fecha)]) : null,
@@ -214,9 +232,9 @@ export async function leerParte(cliente: Lector, antes: DatosApi, que: Refresco)
   ])
   // Si una de las dos dejó de estar, se queda con lo que había: los planes y los alumnos van juntos.
   const gimnasio = { planes: planes ?? antes.planes, alumnos: alumnos ?? antes.alumnos }
-  if (!fecha || !delDia) return { ...antes, recursos, bloqueos, ...gimnasio }
+  if (!fecha || !delDia) return { ...antes, config, recursos, bloqueos, ...gimnasio }
   return {
-    ...antes, recursos, bloqueos, ...gimnasio,
+    ...antes, config, recursos, bloqueos, ...gimnasio,
     reservas: [...antes.reservas.filter(r => r.fecha !== fecha), ...delDia[0]],
     esperas: [...antes.esperas.filter(e => fechaDeEspera(e) !== fecha), ...delDia[1]],
   }
@@ -238,7 +256,7 @@ export async function leerMasDias(cliente: Lector, antes: DatosApi, nueva: Venta
 
 // ─── Las acciones ────────────────────────────────────────────────────────────
 
-type Escritor = Pick<ClientePanel, 'crearRecurso' | 'editarRecurso' | 'borrarRecurso' | 'crearBloqueo' | 'borrarBloqueo' | 'crear' | 'completar' | 'ausente' | 'cancelar' | 'anotarEnEspera' | 'darLugar' | 'quitarDeEspera'>
+type Escritor = Pick<ClientePanel, 'guardarConfig' | 'crearRecurso' | 'editarRecurso' | 'borrarRecurso' | 'crearBloqueo' | 'borrarBloqueo' | 'crear' | 'completar' | 'ausente' | 'cancelar' | 'anotarEnEspera' | 'darLugar' | 'quitarDeEspera'>
 type EscritorGimnasio = Pick<ClienteGimnasio, 'guardarPlanes' | 'alta' | 'asignarPlan' | 'quitarPlan' | 'reservar' | 'definirPago'>
 
 export interface DepsAcciones {
@@ -334,13 +352,15 @@ export function accionesApi(d: DepsAcciones): AccionesGimnasio {
   }
 
   return {
-    configurar: cambio => con({ recursos: !!cambio.clases, bloqueos: !!cambio.bloqueos, ...(cambio.planes ? { planes: true } : {}) }, async () => {
-      // La grilla, los días sin clases y los planes guardan en la API: el panel no manda lo demás (ver guarda()). Las
-      // actividades, los profes y las salas valen solo junto con la grilla: son los que se escribieron al cargar una
-      // clase, y viajan adentro de su recurso (la API todavía no tiene dónde guardarlos sueltos).
+    configurar: cambio => con({ recursos: !!cambio.clases, bloqueos: !!cambio.bloqueos, ...(cambio.planes ? { planes: true } : {}), ...(cambio.apertura ? { config: true } : {}) }, async () => {
+      // La grilla, los días sin clases, los planes y el horario guardan en la API: el panel no manda lo demás (ver
+      // guarda()). Las actividades, los profes y las salas valen solo junto con la grilla: son los que se escribieron
+      // al cargar una clase, y viajan adentro de su recurso (la API todavía no tiene dónde guardarlos sueltos).
       const claves = Object.keys(cambio)
-      const otras = claves.filter(k => k !== 'clases' && k !== 'bloqueos' && k !== 'planes' && !(cambio.clases && CON_LA_GRILLA.includes(k)))
+      const otras = claves.filter(k => k !== 'clases' && k !== 'bloqueos' && k !== 'planes' && k !== 'apertura' && !(cambio.clases && CON_LA_GRILLA.includes(k)))
       if (otras.length) throw new AvisoDelPanel('Esta sección todavía no guarda en la API.')
+      // El horario del negocio va a la config de reservas: el mismo tramo en cada día que abre.
+      if (cambio.apertura) await d.cliente.guardarConfig({ modulo: MODULO, horario: horarioDeApertura(cambio.apertura) })
       // La lista entera, todo o nada: los que la API ya tiene van con su id y los nuevos, sin id.
       if (cambio.planes) await gimnasio().guardarPlanes(planesParaApi(cambio.planes, d.planes))
       if (cambio.clases) await guardarGrilla(cambio.clases, { actividades: cambio.actividades ?? d.negocio.actividades, profes: cambio.profes ?? d.negocio.profes })
@@ -505,8 +525,17 @@ interface Estado {
   viejo: boolean
 }
 
-function useVistaApi(rubro: RubroGym): VistaGimnasio {
+/** La ventana para mirar un período: desde y hasta, sin pasarse del año para cada lado de hoy. */
+export const ventanaDePeriodo = (hoy: ISO, desde: ISO, hasta: ISO): Ventana | null => {
+  const v = { desde: maxFecha(desde, sumarDias(hoy, -LIMITE_DIAS)), hasta: minFecha(hasta, sumarDias(hoy, LIMITE_DIAS)) }
+  return v.desde <= v.hasta ? v : null
+}
+
+function useVistaApi(pedido: RubroGym): VistaGimnasio {
   const { user } = useAuth()
+  const miembro = user?.type === 'member' ? user : null
+  // El rubro es el del negocio (sus subrubros del alta); el que vino en la URL queda solo si la sesión no los trae.
+  const rubro = rubroDelNegocio(miembro?.business.subrubros, pedido)
   const foto = useRelojReal()
   const hoy = foto?.reloj.hoy ?? null
   const [estado, setEstado] = useState<Estado>({ datos: null, error: null, viejo: false })
@@ -562,10 +591,23 @@ function useVistaApi(rubro: RubroGym): VistaGimnasio {
     })
   }, [hoy, cola])
 
-  const base = useMemo(() => {
-    const n = negocioDe(rubro)
-    return user?.type === 'member' ? { ...n, nombre: user.business.name } : n
-  }, [rubro, user])
+  // Un período entero (el de Ingresos y el que compara): se agranda la ventana sin tocar el día que se relee cada minuto.
+  const verPeriodo = useCallback((desde: ISO, hasta: ISO) => {
+    const v = hoy ? ventanaDePeriodo(hoy, desde, hasta) : null
+    if (!hoy || !v) return
+    void cola.encolar(async antes => {
+      if (!antes) return leerApi(API, unir(alrededorDe(hoy), v))
+      return cubre(antes.ventana, v) ? null : leerMasDias(API, antes, unir(antes.ventana, v))
+    })
+  }, [hoy, cola])
+
+  // El negocio de la sesión, sin nada del de ejemplo: su nombre, su subdominio y quien administra es quien entró.
+  const nombreNegocio = miembro?.business.name ?? ''
+  const slug = miembro?.business.subdomain ?? ''
+  const quien = miembro ? { nombre: miembro.member.name, rol: ROLES[miembro.role] ?? miembro.role } : null
+  const quienNombre = quien?.nombre ?? ''
+  const quienRol = quien?.rol ?? ''
+  const base = useMemo(() => baseDeApi(rubro, { nombre: nombreNegocio, slug, dueno: { nombre: quienNombre, rol: quienRol } }), [rubro, nombreNegocio, slug, quienNombre, quienRol])
   const datos = estado.datos
   const negocio = useMemo(() => (datos ? negocioDeApi(base, datos) : base), [base, datos])
   const ms = foto?.ms ?? 0
@@ -587,20 +629,22 @@ function useVistaApi(rubro: RubroGym): VistaGimnasio {
   }, [datos, hayGimnasio, negocio, socios, inscripciones, hoy, cola])
 
   return {
-    tipo: 'api', negocio, socios, inscripciones,
+    tipo: 'api', rubro, negocio, socios, inscripciones,
     // Sin hora todavía (el render de la hidratación) el panel no está listo y no la usa.
     reloj: foto?.reloj ?? RELOJ_DEMO,
-    usuario: user?.type === 'member' ? { nombre: user.member.name, rol: ROLES[user.role] ?? user.role } : { nombre: '', rol: '' },
+    usuario: { nombre: quienNombre, rol: quienRol },
     listo: !!datos && !!foto,
     ocupado: enVuelo > 0,
     error: datos ? null : estado.error,
     reintentar: leerTodo,
     desactualizado: !!datos && estado.viejo,
     actualizar: leerTodo,
-    guarda: seccion => SECCIONES_CONECTADAS.includes(seccion) && (hayGimnasio || !SECCIONES_DE_GIMNASIO.includes(seccion)),
+    guarda: (seccion, pestana) => guardaEnApi(seccion, pestana, hayGimnasio),
     puede,
     verFecha,
+    verPeriodo,
     leidoHasta: datos?.ventana.hasta ?? null,
+    leidoDesde: datos?.ventana.desde ?? null,
     acciones,
   }
 }

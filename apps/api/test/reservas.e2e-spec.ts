@@ -143,10 +143,12 @@ describe('Reservas (e2e)', () => {
       const b = await http().post(`${PUBLICO}/mi/${tokenGanador}/confirmar`).send({ cliente });
       expect(b.status).toBe(201);
       expect(b.body.version).toBe(a.body.version);
-      // Quedó la ficha del cliente, vinculada.
+      // Quedó la ficha del cliente, vinculada (en la base). Al sitio no sale el id de la ficha: es del panel
+      // (auditoría de seguridad de Gimnasio, 29/11).
       const ficha = await prisma.customer.findFirst({ where: { businessId, email: mail('ana') } });
       expect(ficha).not.toBeNull();
-      expect(a.body.clienteId).toBe(ficha!.id);
+      expect((await prisma.reserva.findFirst({ where: { id: a.body.id, businessId } }))?.clienteId).toBe(ficha!.id);
+      expect(a.body.clienteId).toBeNull();
     });
 
     it('una retenida vencida deja de ocupar lugar aunque nadie la haya barrido', async () => {

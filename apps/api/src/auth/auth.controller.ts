@@ -26,8 +26,13 @@ import { ipDelCliente } from '../common/utils/proxy';
 // La IP es la real del cliente, no la de Vercel: login/refresh/registro pasan
 // por el BFF, que la reenvía con un secreto compartido (hallazgo
 // rate-limit-ip-proxy, ver common/utils/proxy.ts).
+//
+// `app`: el pedido viene de la app de celular de Órbita. El BFF lo avisa con
+// X-Orbita-App (apps/web, lib/auth/bff.ts#headersDeLaApp) y la sesión del panel
+// dura 60 días en vez de 7 (ver createRefreshToken).
 function deviceInfoFrom(req: Request): DeviceInfo {
-  return { userAgent: req.headers['user-agent'], ip: ipDelCliente(req) };
+  const app = req.headers['x-orbita-app'];
+  return { userAgent: req.headers['user-agent'], ip: ipDelCliente(req), app: typeof app === 'string' && app.trim().length > 0 };
 }
 
 @Controller('auth')
@@ -122,7 +127,7 @@ export class AuthController {
   @Post('logout')
   @Public()
   logout(@Body() dto: LogoutDto) {
-    return this.authService.logout(dto.refreshToken);
+    return this.authService.logout(dto.refreshToken, dto.dispositivo);
   }
 
   // Sola-lectura: no rota nada, solo dice si ese refresh token de panel

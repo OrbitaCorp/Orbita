@@ -7,6 +7,7 @@ import { esTiendaDemo, esVisitanteDemo, marcarVisitanteDemo } from '@/lib/demo/m
 import { useOrbiStore } from '@/components/orbi/useOrbiStore'
 import { cambiaDeIdentidad } from './identidad'
 import type { ElegirEspacio } from './espacios'
+import { tokenDelTelefono } from '@/lib/app/telefono'
 
 // ─── Tipos del usuario autenticado ──────────────────────────────────────────
 // El shape lo define el backend (login / GET /auth/me). Ver CONTRATO_API.md.
@@ -48,7 +49,8 @@ export type AuthUser =
       type: 'platform_admin'
       // hasTempPassword: entró con la contraseña temporal que le generó un superadmin desde Admins; el panel le
       // obliga a elegir una propia antes de usarlo. Opcional: una API vieja no lo manda.
-      admin: { id: string; name: string; email: string; role: string; hasTempPassword?: boolean }
+      // permisos: lo que un superadmin le habilitó a esta persona sin cambiarle el rol (modules/superadmin/permisos.ts).
+      admin: { id: string; name: string; email: string; role: string; hasTempPassword?: boolean; permisos?: string[] }
     }
 
 // Segundo factor del login de platform admin (RBT-647): la contraseña (o
@@ -263,10 +265,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setStatus('anonymous')
       return
     }
+    // Dentro de la app, el token de notificaciones de este teléfono viaja para
+    // darlo de baja: después de cerrar sesión no le llegan más avisos del negocio.
+    const dispositivo = tokenDelTelefono()
     await fetch('/api/auth/logout', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ channel: authChannel() }),
+      body: JSON.stringify({ channel: authChannel(), ...(dispositivo ? { dispositivo } : {}) }),
     }).catch(() => {})
     tokenStore.set(null)
     setUser(null)
@@ -326,4 +331,13 @@ export function useAuth(): AuthContextValue {
   const ctx = useContext(AuthContext)
   if (!ctx) throw new Error('useAuth debe usarse dentro de <AuthProvider>')
   return ctx
+}
+
+/**
+ * Como useAuth, pero null fuera de <AuthProvider>: para piezas compartidas que
+ * también se dibujan sueltas (el armazón de los paneles de reservas en el
+ * manual o en una prueba) y ofrecen algo de la sesión solo si la hay.
+ */
+export function useAuthSiHay(): AuthContextValue | null {
+  return useContext(AuthContext)
 }

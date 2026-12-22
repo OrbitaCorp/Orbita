@@ -306,12 +306,7 @@ export function PlanetaInteractivo() {
 
     return (
         <Seccion id="orbita">
-            <Encabezado
-                eyebrow="Tu negocio en el centro"
-                titulo="Todo gira"
-                resalte="alrededor de lo que vendés."
-                bajada="Catálogo, ventas, stock, pedidos, clientes y reportes no son programas sueltos: son el mismo negocio mirado desde distintos lados."
-            />
+            <Encabezado seccion="orbita" />
 
             <Reveal desde="escala" className="mt-12">
                 <div

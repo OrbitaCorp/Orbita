@@ -2,6 +2,7 @@ import { useRouter } from 'next/router'
 import { Percent, DollarSign, Receipt, FileText, Timer, Lock, Check, ArrowRight, Sparkles, Ban } from 'lucide-react'
 import { useEstadoRelampago, type EstadoRelampago, type OfertaVigente } from '../hooks/useEstadoRelampago'
 import { adminPath, currentSlug } from '@/lib/tenant'
+import { useEnApp } from '@/lib/app/enApp'
 import { fmtFechaHora } from '../utils'
 import type { TipoDescuento } from '../types'
 
@@ -100,6 +101,9 @@ export function TipoDescuentoSelector({ tipo, onChange, error, editandoId }: Pro
 // no se atenúa ni se desenfoca: si no se entiende qué hace, nadie la compra.
 function TarjetaRelampago({ estado, vigente, activo, onElegir }: { estado: EstadoRelampago; vigente: OfertaVigente | null; activo: boolean; onElegir: () => void }) {
   const router = useRouter()
+  // Dentro de la app de celular, sin el paquete se cuenta qué hace pero no se
+  // ofrece contratarlo: las tiendas de apps no lo permiten (lib/app/enApp.ts).
+  const enLaApp = useEnApp()
   const negocioId = currentSlug() ?? (router.query.negocioId as string) ?? 'rama-tienda'
   const moduloPadre = (router.query.moduloPadre as string) ?? 'ventas'
   const irASuscripcion = () => router.push({ pathname: adminPath(negocioId, moduloPadre, 'configuracion'), query: { vista: 'suscripcion' } })
@@ -109,6 +113,7 @@ function TarjetaRelampago({ estado, vigente, activo, onElegir }: { estado: Estad
   const disponible = estado === 'disponible'
   const ocupada = estado === 'ocupada'
   const cargando = estado === null
+  const sinOferta = enLaApp && estado === 'candado'
 
   const contenido = (
     <>
@@ -161,7 +166,7 @@ function TarjetaRelampago({ estado, vigente, activo, onElegir }: { estado: Estad
     <div className="tdr" data-activo={activo} data-bloqueada="true" data-ocupada={ocupada || undefined} aria-busy={cargando} aria-disabled={!cargando || undefined}>
       <style>{ESTILOS}</style>
       {contenido}
-      {!cargando && (
+      {!cargando && !sinOferta && (
         <button
           type="button"
           className={`tdr-accion ds-hover ${ocupada ? 'tdr-accion--ver' : 'tdr-accion--cta'}`}

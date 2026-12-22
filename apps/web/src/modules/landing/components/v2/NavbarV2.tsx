@@ -33,8 +33,10 @@ import { OrbitaLogo } from '@/design-system/components/OrbitaLogo';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { useTheme } from '@/modules/landing/context/ThemeContext';
 import { tenantUrl } from '@/lib/tenant';
+import { useSitio } from '@/lib/sitio/SitioContext';
+import { SECCION_DE_ANCLA } from '@/lib/sitio/defaults';
 
-const LINKS: { label: string; href: string }[] = [
+const TODOS_LOS_LINKS: { label: string; href: string }[] = [
     // "Cómo funciona" salió del menú (pedido 29/09): la sección sigue en la
     // página, pero el menú quedó más corto y centrado.
     { label: 'Qué incluye',   href: '#modulos'       },
@@ -54,6 +56,14 @@ export function NavbarV2() {
     const [abierto, setAbierto] = useState(false);
     const [activa, setActiva] = useState('');
     const [hoverLink, setHoverLink] = useState<string | null>(null);
+    // Un link a una sección que el equipo ocultó (Superadmin → Sitio web) sería
+    // un ancla a nada: se saca del menú junto con la sección.
+    const { contenido } = useSitio();
+    const ocultas = contenido.ocultas.join(',');
+    const LINKS = TODOS_LOS_LINKS.filter(l => {
+        const seccion = SECCION_DE_ANCLA[l.href];
+        return !seccion || !ocultas.split(',').includes(seccion);
+    });
 
     // Mismo criterio que el navbar viejo: la landing la mira sobre todo gente
     // deslogueada, así que se muestra el estado deslogueado y recién cambia si
@@ -75,14 +85,16 @@ export function NavbarV2() {
     // anclas (#seccion) de esta misma página; "Nosotros" al ser otra página
     // se marca activa por ruta, más abajo.
     useEffect(() => {
-        const ids = LINKS.filter(l => l.href.startsWith('#')).map(l => l.href.slice(1));
+        const ids = TODOS_LOS_LINKS.filter(l => l.href.startsWith('#')).map(l => l.href.slice(1));
         const obs = new IntersectionObserver(
             entradas => entradas.forEach(e => { if (e.isIntersecting) setActiva(e.target.id); }),
             { rootMargin: '-45% 0px -50% 0px' },
         );
         ids.forEach(id => { const el = document.getElementById(id); if (el) obs.observe(el); });
         return () => obs.disconnect();
-    }, []);
+        // Se vuelve a observar cuando cambia qué secciones hay: varias cargan
+        // aparte y, en la vista previa del editor, aparecen y desaparecen.
+    }, [ocultas]);
 
     const esActivo = (href: string) => (href.startsWith('#') ? activa === href.slice(1) : router.pathname === href);
 
@@ -91,8 +103,10 @@ export function NavbarV2() {
 
     return (
         <header
-            className="fixed inset-x-0 top-0 z-40 transition-colors duration-300"
+            className="fixed inset-x-0 z-40 transition-colors duration-300"
             style={{
+                // Debajo de la barra de anuncio, si hay una (PaginaV2 publica su alto).
+                top: 'var(--oc-anuncio-h, 0px)',
                 background: scrolleado ? 'var(--oc-panel)' : 'transparent',
                 borderBottom: `1px solid ${scrolleado ? 'var(--oc-card-bd)' : 'transparent'}`,
                 backdropFilter: scrolleado ? 'blur(14px)' : undefined,

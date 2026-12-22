@@ -22,20 +22,25 @@
 // Lo que no es igual en la demo y en la API llega en `puede` (Capacidades):
 // si la asistencia se corrige, si liberar un lugar tiene vuelta atrás, si la
 // actividad, el profe y la sala se escriben al cargar la clase.
+//
+// Lo que la API no deja, el panel no lo ofrece: a una clase que ya empezó no
+// se le da el lugar a nadie de la espera ni se suma gente a la espera, en un
+// día sin clases no pasa nadie, y si el negocio no usa lista de espera, una
+// clase llena no toma más anotados.
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useRouter } from 'next/router'
 import { Check, ChevronLeft, ChevronRight, Hourglass, Plus, Trash2, UserPlus, Wallet, X } from 'lucide-react'
 import { DIAS_CORTOS, DIAS_SEMANA, diaSemana, esISO, fechaCorta, fechaLarga, fechaRelativa, hhmm, sumarDias, type ISO } from '@/lib/reservas/fechas'
 import { pesos } from '@/lib/reservas/precio'
 import {
-  COLORES_ACTIVIDAD, PAGO_TXT, actividadDe, clasesDelDia, colorDe, cupoDe, diaBloqueado, lugaresDe, maximoTomadoDesde, nombreDeInscripcion, pagoDe, pagosPosibles, planesDeSocio,
+  COLORES_ACTIVIDAD, PAGO_TXT, actividadDe, celularValido, clasesDelDia, colorDe, cupoDe, diaBloqueado, lugaresDe, maximoTomadoDesde, nombreDeInscripcion, pagoDe, pagosPosibles, planesDeSocio,
   profeDe, reservadasEntre, rubroPorKey, socioPorId, type ClaseSemanal, type Inscripcion, type NegocioGym, type Pago, type PagosPosibles, type PlanDeSocio, type Socio,
 } from '../datos'
 import { LIMITE_DIAS, type Capacidades } from '../datos/origen'
 import { useReloj } from '../datos/reloj'
 import { Chip, Encabezado, Modal, Nota, Selector, Sigla, Vacio, Campo } from '@/design-system/reservas/piezas'
 import { BarraCupo, CSS_CUPO } from '../storefront/Sitio'
-import { Punto } from './piezas'
+import { Punto, TOPES, campoNum, numHasta } from './piezas'
 
 /** La actividad, el profe y la sala que se escribieron al cargar una clase y todavía no estaban en el negocio. */
 export type CatalogoNuevo = Partial<Pick<NegocioGym, 'actividades' | 'profes' | 'salas'>>
@@ -57,12 +62,12 @@ interface P {
   onGuardarGrilla: (clases: ClaseSemanal[], aviso?: string, catalogo?: CatalogoNuevo) => Promise<boolean>
 }
 
-/** El primer nombre, para los avisos ("Lu anotado"). */
+/** El primer nombre, para los avisos ("Lugar reservado para Lu"). */
 const primerNombre = (nombre: string) => nombre.trim().split(/\s+/)[0] ?? nombre
-/** Un celular como lo acepta la API: números, espacios, +, paréntesis y guiones, de 6 a 30. */
-const celularValido = (t: string) => /^[\d\s()+-]{6,30}$/.test(t.trim()) && t.replace(/\D/g, '').length >= 6
 /** Cuántos lugares se pueden pedir de una vez para alguien (una persona con amigas), como mucho. */
 const MAX_LUGARES = 10
+/** Si la clase de ese día ya empezó (o es de un día que pasó): ahí la API ya no le da el lugar a nadie de la espera. */
+const yaEmpezo = (fecha: ISO, inicio: number, hoy: ISO, ahora: number) => fecha < hoy || (fecha === hoy && inicio <= ahora)
 
 /** Un id provisorio para lo que se carga acá (la persona nueva, su lugar): el origen le pone el definitivo al guardar. */
 const idNuevo = (prefijo: string) => `${prefijo}${Date.now().toString(36)}`
@@ -189,8 +194,9 @@ export default function Clases(p: P) {
   const delDia = clasesDelDia(p.negocio, dia)
   const resumen = delDia.reduce((s, c) => { const k = cupoDe(c, dia, p.inscripciones); return { anotados: s.anotados + k.anotados, cupo: s.cupo + k.cupo, espera: s.espera + k.espera } }, { anotados: 0, cupo: 0, espera: 0 })
   const lugares = p.negocio.clases.reduce((s, c) => s + c.cupo, 0)
+  const nClases = p.negocio.clases.length
   const bajada = ver === 'grilla'
-    ? `${p.negocio.clases.length} clases por semana, ${lugares} lugares. Tocá una clase para cambiarla; lo que guardes se ve en el sitio al instante.`
+    ? `${nClases} ${nClases === 1 ? 'clase' : 'clases'} por semana, ${lugares} ${lugares === 1 ? 'lugar' : 'lugares'}. Tocá una clase para cambiarla; lo que guardes se ve en el sitio al instante.`
     : delDia.length === 0 ? 'Sin clases ese día.' : `${delDia.length} ${delDia.length === 1 ? 'clase' : 'clases'} · ${resumen.anotados} de ${resumen.cupo} lugares tomados${resumen.espera ? ` · ${resumen.espera} en lista de espera: si alguien cancela, pasa solo.` : '.'}`
 
   const guardarNueva = (c: ClaseSemanal, catalogo?: CatalogoNuevo) => p.onGuardarGrilla([...p.negocio.clases, c], 'Clase agregada a la grilla', catalogo)
@@ -220,6 +226,8 @@ function Dia({ negocio, inscripciones, socios, puede, onCambiar, onCancelar, onI
   const { hoy, ahora } = useReloj()
   const desde = sumarDias(dia, -3)
   const bloqueo = diaBloqueado(negocio, dia)
+  // Sin lista de espera, una clase llena dice "Completa", sin la espera.
+  const sinEspera = negocio.listaDeEspera === false
   const clases = clasesDelDia(negocio, dia)
   // En un día sin clases quedan a la vista las clases que todavía tienen gente: esas reservas no se
   // cancelan solas, y si no se ven acá el negocio no tiene dónde avisarles ni liberar su lugar.
@@ -283,7 +291,7 @@ function Dia({ negocio, inscripciones, socios, puede, onCambiar, onCancelar, onI
                   <span className="gic-clase-cuerpo">
                     <span className="gic-clase-titulo">{c.actividad?.nombre}</span>
                     <span className="gic-clase-sub">{c.profe ? <><Punto color={c.profe.color} />{c.profe.nombre}</> : <span className="gic-sin-profe">Sin profe</span>}{c.sala ? ` · ${c.sala}` : ''}</span>
-                    <BarraCupo anotados={k.anotados} cupo={k.cupo} />
+                    <BarraCupo anotados={k.anotados} cupo={k.cupo} sinEspera={sinEspera} />
                   </span>
                   <span className="gic-clase-chips">
                     {enCurso(c) && <Chip tono="primario">En curso</Chip>}
@@ -315,6 +323,13 @@ function DetalleClase({ negocio, clase, fecha, inscripciones, socios, pasada, si
   const act = actividadDe(negocio, clase.actividadId)
   const profe = profeDe(negocio, clase.profeId)
   const k = cupoDe(clase, fecha, inscripciones)
+  // Con la clase empezada, a la espera no se suma ni pasa nadie (la API no deja). Sin lista de espera, tampoco.
+  const empezada = yaEmpezo(fecha, clase.inicio, hoy, ahora)
+  const conEspera = negocio.listaDeEspera !== false
+  // Con la clase llena, a la lista de espera se entra solo si el negocio la usa y la clase todavía no empezó.
+  const aLaEspera = k.lleno && conEspera && !empezada
+  // Quien espera pasa solo cuando se libera un lugar si la clase no empezó y ese día hay clases (como en la API).
+  const pasaSolo = conEspera && !empezada && !sinClases
   // El check-in se abre el día de la clase, desde checkInMin minutos antes (como en Mis clases); en las pasadas sirve para corregir la asistencia.
   const checkInAbierto = fecha < hoy || (fecha === hoy && clase.inicio - negocio.checkInMin <= ahora)
   const suyas = inscripciones.filter(i => i.claseId === clase.id && i.fecha === fecha && i.estado !== 'cancelada')
@@ -365,13 +380,14 @@ function DetalleClase({ negocio, clase, fecha, inscripciones, socios, pasada, si
     setPago(null)
     setNueva({ nombre: '', telefono: '' })
     setLugares(1)
-    const ok = await onInscribir(i, k.lleno ? `${primerNombre(s.nombre)} quedó en lista de espera` : cuantos > 1 ? `${primerNombre(s.nombre)} anotado con ${cuantos} lugares` : `${primerNombre(s.nombre)} anotado`, esNueva ? s : undefined)
+    const quien = primerNombre(s.nombre)
+    const ok = await onInscribir(i, k.lleno ? `${quien} quedó en la lista de espera` : cuantos > 1 ? `${cuantos} lugares reservados para ${quien}` : `Lugar reservado para ${quien}`, esNueva ? s : undefined)
     if (!ok) { setAnotarEstado(cargado.anotar); setPago(cargado.pago); setNueva(cargado.nueva); setLugares(cargado.lugares) }
   }
   return (
     <Modal titulo={act?.nombre ?? 'Clase'} bajada={`${fechaRelativa(fecha, hoy) === 'Hoy' ? 'Hoy' : fechaLarga(fecha)} · ${hhmm(clase.inicio)} a ${hhmm(clase.inicio + (act?.duracion ?? 60))} · ${profe?.nombre ?? 'Sin profe'}${clase.sala ? ` · ${clase.sala}` : ''}`} onCerrar={onCerrar} ancho={600}
       pie={<button type="button" className="rv-btn" onClick={onCerrar}>Cerrar</button>}>
-      <BarraCupo anotados={k.anotados} cupo={k.cupo} />
+      <BarraCupo anotados={k.anotados} cupo={k.cupo} sinEspera={!conEspera} />
       <div className="rv-entre" style={{ margin: '16px 0 6px' }}>
         {/* En lugares, como la barra de arriba: quien vino con una amiga cuenta dos. */}
         <h3 className="rv-h3">{pasada ? 'Asistencia' : 'Anotados'} ({k.anotados})</h3>
@@ -400,8 +416,9 @@ function DetalleClase({ negocio, clase, fecha, inscripciones, socios, pasada, si
                     <Wallet size={14} aria-hidden /> {comoPaga ? PAGO_CORTO[comoPaga] : 'Sin definir'}
                   </button>
                 )}
-                {puedePresente && <button type="button" className="rv-btn rv-btn--sm" onClick={() => onCambiar(i.id, { estado: 'asistio' }, `Check-in de ${primerNombre(nombre)}`)}><Check size={14} aria-hidden /> Check-in</button>}
-                {puedeFalto && <button type="button" className="rv-btn rv-btn--sm rv-btn--fantasma" onClick={() => onCambiar(i.id, { estado: 'ausente' }, `${primerNombre(nombre)} quedó como que faltó`)}>Faltó</button>}
+                {/* El nombre va en la etiqueta: con el lector de pantalla, diez "Check-in" seguidos no dicen de quién es cada uno. */}
+                {puedePresente && <button type="button" className="rv-btn rv-btn--sm" onClick={() => onCambiar(i.id, { estado: 'asistio' }, `Check-in de ${primerNombre(nombre)}`)} aria-label={`Check-in de ${nombre}`}><Check size={14} aria-hidden /> Check-in</button>}
+                {puedeFalto && <button type="button" className="rv-btn rv-btn--sm rv-btn--fantasma" onClick={() => onCambiar(i.id, { estado: 'ausente' }, `${primerNombre(nombre)} quedó como que faltó`)} aria-label={`Marcar que ${nombre} faltó`}>Faltó</button>}
               </span>
               {!pasada && i.estado === 'reservada' && <button type="button" className="rv-btn rv-btn--sm rv-btn--fantasma gic-persona-sacar" onClick={() => setASacar(i)} aria-label={`Liberar el lugar de ${nombre}`} aria-haspopup="dialog"><X size={14} aria-hidden /></button>}
             </div>
@@ -418,9 +435,15 @@ function DetalleClase({ negocio, clase, fecha, inscripciones, socios, pasada, si
               return (
                 <div key={i.id} className="gic-persona">
                   <span className="rv-num" style={{ width: 24, color: 'var(--color-muted)' }}>{n + 1}.</span>
-                  <span style={{ flex: 1, minWidth: 0 }}><span className="gic-persona-nombre">{nombre}</span><span className="rv-ayuda">{puede.esperaPasaAlSubirCupo ? 'Pasa solo cuando alguien cancela' : 'Pasa solo cuando alguien cancela; si le subís el cupo a la clase, dale el lugar acá'}</span></span>
+                  <span style={{ flex: 1, minWidth: 0 }}><span className="gic-persona-nombre">{nombre}</span><span className="rv-ayuda">{
+                    sinClases ? 'Este día no hay clases: no pasa nadie'
+                      : empezada ? 'La clase ya empezó: ya no pasa nadie'
+                        : !conEspera ? 'El negocio no usa lista de espera: no pasa solo; si se libera un lugar, dáselo acá'
+                          : puede.esperaPasaAlSubirCupo ? 'Pasa solo cuando alguien cancela' : 'Pasa solo cuando alguien cancela; si le subís el cupo a la clase, dale el lugar acá'
+                  }</span></span>
                   <span className="gic-persona-acciones">
-                    {!k.lleno && !pasada && !sinClases && <button type="button" className="rv-btn rv-btn--sm rv-btn--primario" onClick={() => onCambiar(i.id, { estado: 'reservada' }, `${primerNombre(nombre)} ya tiene lugar`)}>Darle el lugar</button>}
+                    {/* Como en la API: con la clase empezada o en un día sin clases no se le da el lugar a nadie. */}
+                    {!k.lleno && !empezada && !sinClases && <button type="button" className="rv-btn rv-btn--sm rv-btn--primario" onClick={() => onCambiar(i.id, { estado: 'reservada' }, `${primerNombre(nombre)} ya tiene lugar`)} aria-label={`Darle el lugar a ${nombre}`}>Darle el lugar</button>}
                   </span>
                   <button type="button" className="rv-btn rv-btn--sm rv-btn--fantasma gic-persona-sacar" onClick={() => setASacar(i)} aria-label={`Sacar a ${nombre} de la lista de espera`} aria-haspopup="dialog"><X size={14} aria-hidden /></button>
                 </div>
@@ -430,7 +453,11 @@ function DetalleClase({ negocio, clase, fecha, inscripciones, socios, pasada, si
         </>
       )}
       {!pasada && sinClases && <p className="rv-ayuda" style={{ margin: '14px 0 0' }}>Este día figura sin clases: no se anota a nadie más. Para volver a abrirlo, quitalo de Días sin clases.</p>}
-      {!pasada && !sinClases && (
+      {/* Llena y sin espera posible (ya empezó, o el negocio no usa lista de espera): no se suma a nadie. */}
+      {!pasada && !sinClases && k.lleno && !aLaEspera && (
+        <p className="rv-ayuda" style={{ margin: '14px 0 0' }}>{empezada ? 'La clase está completa y ya empezó: no se suma nadie más, tampoco a la lista de espera.' : 'La clase está completa y el negocio no usa lista de espera: no se anota a nadie más.'}</p>
+      )}
+      {!pasada && !sinClases && (!k.lleno || aLaEspera) && (
         <>
           <div className="rv-fila gic-anotar" style={{ marginTop: 18, alignItems: 'flex-end' }}>
             <div style={{ flex: 1, minWidth: 200 }}><Selector label={`Anotar ${socioTxt.toLowerCase()}`} valor={anotar} onChange={setAnotar} opciones={[{ id: '', label: 'Elegí a alguien' }, { id: NUEVA, label: 'Alguien nuevo…' }, ...libres.map(s => ({ id: s.id, label: enLaLista(s) }))]} /></div>
@@ -440,7 +467,7 @@ function DetalleClase({ negocio, clase, fecha, inscripciones, socios, pasada, si
             <div className="rv-dos" style={{ marginTop: 10 }}>
               <Campo label="Nombre" value={nueva.nombre} onChange={x => setNueva({ ...nueva, nombre: x })} placeholder="Nombre y apellido" maxLength={120} autoComplete="name" />
               <Campo label="Celular" value={nueva.telefono} onChange={x => setNueva({ ...nueva, telefono: x })} placeholder="3757 55-0000" inputMode="tel" maxLength={30} autoComplete="tel"
-                error={nueva.telefono && celularMal ? 'Solo números (podés usar espacios, + y guiones).' : undefined} ayuda="Con el celular se la reconoce la próxima vez." />
+                error={nueva.telefono && celularMal ? 'Con el código de área y solo números (podés usar espacios, + y guiones).' : undefined} ayuda="Con el celular se la reconoce la próxima vez." />
             </div>
           )}
           {/* Abajo, cómo paga (cuando ya se sabe quién es) y el botón, que no cambia de lugar. */}
@@ -467,7 +494,7 @@ function DetalleClase({ negocio, clase, fecha, inscripciones, socios, pasada, si
           }} />
       )}
       {aSacar && (
-        <ConfirmarSacar inscripcion={aSacar} nombre={nombreDe(aSacar)} hayEspera={espera.length > 0} definitivo={puede.liberarEsDefinitivo} onVolver={() => setASacar(null)}
+        <ConfirmarSacar inscripcion={aSacar} nombre={nombreDe(aSacar)} hayEspera={espera.length > 0 && pasaSolo} definitivo={puede.liberarEsDefinitivo} onVolver={() => setASacar(null)}
           onConfirmar={() => {
             const nombre = primerNombre(nombreDe(aSacar))
             void onCancelar(aSacar.id, aSacar.estado === 'espera' ? `${nombre} salió de la lista de espera` : `Se liberó el lugar de ${nombre}`)
@@ -536,6 +563,12 @@ function ComoPaga({ negocio, inscripcion, socio, nombre, inscripciones, onVolver
       </>}>
       <Selector label="Cómo paga" valor={pago} onChange={setPago} opciones={opcionesDePago(op, lugares, conPlan, op.prueba || actual === 'prueba')} />
       {!conPlan && op.plan.motivo && <p className="rv-ayuda" style={{ margin: '8px 0 0' }}>{op.plan.motivo}</p>}
+      {/* El sitio suma la reserva a la ficha que tenga ese celular o email, sin verificar que sea la misma persona. */}
+      {inscripcion.delSitio && pago === 'plan' && socio && (
+        <p className="rv-ayuda" role="note" style={{ margin: '8px 0 0' }}>
+          Reservó desde el sitio y quedó en la ficha de {socio.nombre} porque coincide el celular o el email. Antes de usar su plan, fijate que sea esa persona.
+        </p>
+      )}
       <p className="rv-ayuda" style={{ margin: '8px 0 0' }}>Con su plan se le descuenta la clase. Si deja de pagarse con el plan, la clase le vuelve.</p>
     </Modal>
   )
@@ -557,11 +590,15 @@ function Grilla({ negocio, inscripciones, catalogoEnLaClase, onGuardar }: { nego
     return vals.length ? Math.round((vals.reduce((s, v) => s + v, 0) / vals.length) * 100) : 0
   }
   const diaMovil = dias.includes(dia) ? dia : dias[0]
+  // Sin días abiertos ni clases no hay columnas: se dice qué hacer en vez de dejar el lugar en blanco.
+  if (dias.length === 0) {
+    return <Vacio titulo="Todavía no hay días abiertos" texto="Marcá los días y el horario en que abrís en Configuración → Horarios: ahí aparecen las columnas de la grilla para cargar las clases." />
+  }
   return (
     <>
       {/* En celular la grilla muestra un día por vez: estos botones eligen cuál (en escritorio se ven todos). */}
       <div className="gic-tabs" role="group" aria-label="Día de la grilla">
-        {dias.map(d => <button key={d} type="button" aria-pressed={d === diaMovil} className="rv-chip rv-chip--borde" onClick={() => setDia(d)}>{DIAS_CORTOS[d]}</button>)}
+        {dias.map(d => <button key={d} type="button" aria-pressed={d === diaMovil} className="rv-chip rv-chip--borde" onClick={() => setDia(d)} aria-label={DIAS_SEMANA[d]}>{DIAS_CORTOS[d]}</button>)}
       </div>
       <div className="gic-grilla" style={{ ['--cols' as string]: dias.length } as CSSProperties}>
         {dias.map(d => (
@@ -571,7 +608,9 @@ function Grilla({ negocio, inscripciones, catalogoEnLaClase, onGuardar }: { nego
               const act = actividadDe(negocio, c.actividadId)
               const profe = profeDe(negocio, c.profeId)
               return (
-                <button key={c.id} type="button" className="ds-hover gic-chip" style={{ ['--tono' as string]: act?.color } as CSSProperties} onClick={() => setEditando(c)} aria-label={`${act?.nombre} ${hhmm(c.inicio)}, ${profe?.nombre ?? 'sin profe'}, editar`}>
+                // El día va en la etiqueta: con el lector de pantalla, la columna no se ve y "WOD 07:00" se repite en varios días.
+                <button key={c.id} type="button" className="ds-hover gic-chip" style={{ ['--tono' as string]: act?.color } as CSSProperties} onClick={() => setEditando(c)}
+                  aria-label={`${act?.nombre ?? 'Clase'}, ${DIAS_SEMANA[d].toLowerCase()} ${hhmm(c.inicio)}, ${profe ? `con ${profe.nombre}` : 'sin profe'}, cupo ${c.cupo}. Editar`}>
                   <b>{hhmm(c.inicio)}</b>
                   <span>{act?.nombre}</span>
                   <span className="gic-chip-sub">{profe ? <><Punto color={profe.color} />{profe.nombre}</> : <span className="gic-sin-profe">Sin profe</span>}</span>
@@ -579,7 +618,7 @@ function Grilla({ negocio, inscripciones, catalogoEnLaClase, onGuardar }: { nego
                 </button>
               )
             })}
-            <button type="button" className="ds-hover gic-mas" onClick={() => setEditando({ dia: d, inicio: negocio.apertura.desde })}><Plus size={14} aria-hidden /> Clase</button>
+            <button type="button" className="ds-hover gic-mas" onClick={() => setEditando({ dia: d, inicio: negocio.apertura.desde })} aria-label={`Clase nueva el ${DIAS_SEMANA[d].toLowerCase()}`}><Plus size={14} aria-hidden /> Clase</button>
           </div>
         ))}
       </div>
@@ -643,9 +682,10 @@ function EditarClase({ negocio, inscripciones, clase, catalogoEnLaClase, onCerra
   const salaRepetida = creaSala && negocio.salas.some(s => sinAcentos(s) === sinAcentos(sala))
   // Lo que falta para poder guardar, dicho en una línea (el botón apagado no explica nada).
   const falta = creaActividad && nombreActividad.length < 2 ? 'Escribí el nombre de la actividad.'
-    : !creaActividad && !act ? (catalogoEnLaClase ? 'Elegí una actividad.' : 'Todavía no hay actividades: cargalas en Actividades y salas.')
+    : !creaActividad && !act ? (catalogoEnLaClase || negocio.actividades.length ? 'Elegí una actividad.' : 'Todavía no hay actividades: cargalas en Actividades y salas.')
     : creaProfe && nombreProfe.length < 2 ? 'Escribí el nombre del profe.'
     : creaSala && sala.length < 2 ? 'Escribí el nombre de la sala.'
+    : v.cupo < 1 ? 'Poné cuántos lugares tiene la clase.'
     : undefined
   // Las horas del horario del negocio de 15 en 15; si la clase quedó fuera (se cambió el horario), su hora también va, para que el selector la muestre.
   const enHorario = Array.from({ length: Math.floor((negocio.apertura.hasta - negocio.apertura.desde) / 15) }, (_, i) => negocio.apertura.desde + i * 15)
@@ -664,7 +704,8 @@ function EditarClase({ negocio, inscripciones, clase, catalogoEnLaClase, onCerra
   const mueve = !esNueva && (v.dia !== clase.dia || v.inicio !== clase.inicio || dura !== duraAntes)
   const noSeMueve = mueve && porDelante > 0
   const tomado = esNueva || !clase.id ? null : maximoTomadoDesde(clase.id, hoy, inscripciones)
-  const cupoCorto = !!tomado && v.cupo < tomado.lugares
+  // Con el campo vacío (0) lo dice `falta`; acá, un cupo escrito que no alcanza.
+  const cupoCorto = !!tomado && v.cupo > 0 && v.cupo < tomado.lugares
   const lugaresTxt = (n: number) => `${n} ${n === 1 ? 'lugar reservado' : 'lugares reservados'}`
   const noSePuede = !!choca || fuera || noSeMueve || cupoCorto || actividadRepetida || salaRepetida || !!falta
 
@@ -742,10 +783,11 @@ function EditarClase({ negocio, inscripciones, clase, catalogoEnLaClase, onCerra
             {creaSala && <Campo label="Nombre de la sala" value={salaNueva} onChange={setSalaNueva} placeholder="Salón principal, Box" maxLength={40} error={salaRepetida ? 'Esa sala ya existe: elegila en la lista de arriba.' : undefined} />}
           </div>
         </div>
-        <Campo label="Cupo" value={String(v.cupo)} onChange={x => setV({ ...v, cupo: Math.max(1, Number(x.replace(/\D/g, '')) || 1) })} inputMode="numeric" ayuda="Cuántos lugares tiene esta clase. Si se pasa, el resto queda en lista de espera."
+        {/* Vacío se puede (para escribir otro número); el tope es el de la API. */}
+        <Campo label="Cupo" value={campoNum(v.cupo)} onChange={x => setV({ ...v, cupo: numHasta(x, TOPES.cupo) })} inputMode="numeric" placeholder="12" ayuda={`Cuántos lugares tiene esta clase, hasta ${TOPES.cupo}. Si se pasa, el resto queda en lista de espera.`}
           error={cupoCorto && tomado?.fecha ? `El ${fechaCorta(tomado.fecha)} ya hay ${tomado.lugares} lugares tomados: el cupo no puede ser menor.` : undefined} />
         {choca && <p className="rv-error" role="alert" style={{ margin: 0 }}>Se pisa con {actividadDe(negocio, choca.actividadId)?.nombre} de las {hhmm(choca.inicio)} en {choca.sala}.</p>}
-        {!choca && fuera && <p className="rv-error" role="alert" style={{ margin: 0 }}>{negocio.apertura.dias.includes(v.dia) ? `Queda fuera del horario: abrís de ${hhmm(negocio.apertura.desde)} a ${hhmm(negocio.apertura.hasta)} y esta clase va de ${hhmm(v.inicio)} a ${hhmm(v.inicio + dura)}.` : `Ese día no abrís: elegí otro día o cambiá los horarios en Configuración.`}</p>}
+        {!choca && fuera && <p className="rv-error" role="alert" style={{ margin: 0 }}>{negocio.apertura.dias.includes(v.dia) ? `Queda fuera del horario: abrís de ${hhmm(negocio.apertura.desde)} a ${hhmm(negocio.apertura.hasta)} y esta clase va de ${hhmm(v.inicio)} a ${hhmm(v.inicio + dura)}. Para ampliarlo, cambiá los horarios en Configuración → Horarios.` : `Ese día no abrís: elegí otro día o sumalo en Configuración → Horarios.`}</p>}
         {noSeMueve && <p className="rv-error" role="alert" style={{ margin: 0 }}>Tiene {lugaresTxt(porDelante)} por delante en este día y horario: liberalos (o esperá a que pasen) antes de cambiarle el día, la hora o la duración.</p>}
         {!esNueva && porDelante > 0 && !noSeMueve && <p className="rv-ayuda" style={{ margin: 0 }}>Tiene {lugaresTxt(porDelante)} por delante: para quitarla, primero liberalos desde la clase de cada día.</p>}
         {falta && <p className="rv-ayuda" style={{ margin: 0 }}>{falta}</p>}

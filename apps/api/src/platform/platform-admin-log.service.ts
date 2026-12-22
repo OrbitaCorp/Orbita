@@ -56,6 +56,8 @@ export const ACCION_LOG_ADMIN = {
   orbiCupoAjuste: 'orbi_cupo_ajuste',
   orbiConversacionAbierta: 'orbi_conversacion_abierta',
   contrasenaRestablecida: 'password_reset',
+  // Prefijo: la acción completa es `sitio_publicado`, `sitio_plantilla_creada`, etc.
+  sitio: 'sitio',
 } as const;
 
 // `codeId` es un id, no un secreto: la regex mira la clave entera para no
@@ -192,6 +194,29 @@ export class PlatformAdminLogService {
       targetType: 'orbi_conversation',
       targetId: e.conversationId,
       details: { businessId: e.businessId, motivo: e.motivo, ticket: e.ticket },
+    });
+  }
+
+  // Sitio web (super admin → Sitio web): qué se publicó, qué borrador se guardó
+  // o descartó, y las plantillas y programaciones que se crearon, editaron o
+  // borraron. El detalle lleva nombres y fechas, nunca el contenido entero: eso
+  // ya queda en sitio_versiones.
+  async sitio(e: {
+    adminId: string;
+    accion:
+      | 'publicado' | 'borrador_guardado' | 'borrador_descartado'
+      | 'plantilla_creada' | 'plantilla_editada' | 'plantilla_borrada'
+      | 'programacion_creada' | 'programacion_editada' | 'programacion_borrada';
+    objetivo: 'sitio' | 'sitio_plantilla' | 'sitio_programacion';
+    id: string;
+    detalle?: Record<string, unknown>;
+  }): Promise<void> {
+    await this.registrar({
+      adminId: e.adminId,
+      action: `${ACCION_LOG_ADMIN.sitio}_${e.accion}`,
+      targetType: e.objetivo,
+      targetId: e.id,
+      details: e.detalle,
     });
   }
 

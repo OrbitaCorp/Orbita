@@ -29,7 +29,10 @@
 import type { AnotarseEnEspera, Bloqueo, Cliente, Config, CrearBloqueo, CrearDesdePanel, Espera, GuardarRecurso, HorarioSemanal, Recurso, Reserva, Tramo } from '@/lib/reservasApi/tipos'
 import { diaSemana, sumarDias, type ISO } from '@/lib/reservas/fechas'
 import { pesos } from '@/lib/reservas/precio'
-import { COLORES_ACTIVIDAD, colorDe, lugaresDe, type Actividad, type Apertura, type BloqueoGym, type ClaseSemanal, type EstadoInscripcion, type Inscripcion, type NegocioGym, type Pago, type Plan, type PlanDeSocio, type Profe, type Socio, type TipoPlan } from '../index'
+import {
+  COLORES_ACTIVIDAD, RUBROS_GYM, colorDe, lugaresDe, mensajesDe, negocioDe, pagosDe, type Actividad, type Apertura, type BloqueoGym, type ClaseSemanal, type EstadoInscripcion, type Inscripcion,
+  type NegocioGym, type Pago, type Plan, type PlanDeSocio, type Profe, type RubroGym, type Socio, type TipoPlan,
+} from '../index'
 import { relojArgentina } from '../reloj'
 import type { AltaDeAlumno, AlumnoApi, GuardarPlan, PagoApi, PlanApi, ReservarConPago, SuscripcionApi, TipoPlanApi } from './gimnasioApi'
 
@@ -135,6 +138,16 @@ export function aperturaDeHorario(h: HorarioSemanal | null | undefined): Apertur
 }
 
 /**
+ * El horario como lo guarda la config de la API (PUT /reservas/config): el mismo tramo, de `desde` a `hasta`, en
+ * cada día que abre. Es la vuelta de aperturaDeHorario: leer lo que se guardó devuelve lo mismo.
+ */
+export function horarioDeApertura(a: Apertura): HorarioSemanal {
+  const h: HorarioSemanal = {}
+  for (const d of [...new Set(a.dias)].sort((x, y) => x - y)) h[claveApi(d)] = [[a.desde, a.hasta]]
+  return h
+}
+
+/**
  * Los días sin clases: los bloqueos de todo el negocio, como días [desde,
  * hasta). Un bloqueo de una sola clase no es un día sin clases: no va acá (la
  * API igual no deja reservar esa sesión).
@@ -154,18 +167,40 @@ export function bloqueosDeApi(bloqueos: Bloqueo[]): BloqueoGym[] {
  * así sirve la del panel y la pública del sitio. `planes` falta si la API todavía no tiene los de Gimnasio.
  */
 export interface CatalogoApi {
-  config: Pick<Config, 'horario' | 'anticipacionMaximaDias' | 'cancelacionHastaHoras'>
+  config: Pick<Config, 'horario' | 'anticipacionMaximaDias' | 'cancelacionHastaHoras'> & Partial<Pick<Config, 'listaDeEspera'>>
   recursos: Recurso[]
   bloqueos: Bloqueo[]
   planes?: PlanApi[]
 }
 
+/** El rubro de un negocio de verdad: el de sus subrubros del alta (`gym`, `crossfit`…); si no trae ninguno de Gimnasio, `otro`. */
+export const rubroDelNegocio = (subrubros: readonly string[] | undefined, otro: RubroGym): RubroGym =>
+  RUBROS_GYM.find(r => (subrubros ?? []).includes(r.key)) ?? otro
+
+/**
+ * El negocio de base con la API, antes de lo que se lee: el del rubro pero sin nada del negocio de ejemplo. El nombre,
+ * el subdominio y quién administra son los del negocio de verdad; lo que la API todavía no guarda (la descripción, el
+ * contacto, los mensajes, los pagos) queda vacío o en lo de fábrica, nunca con la dirección, el teléfono, el dueño o
+ * el alias de la demo (que se colaban en el .ics, en los links de los mensajes y en Equipo).
+ */
+export function baseDeApi(r: RubroGym, real: { nombre: string; slug: string; dueno: { nombre: string; rol: string } }): NegocioGym {
+  const fabrica = negocioDe(r)
+  return {
+    ...fabrica,
+    nombre: real.nombre, descripcion: '', telefono: '', direccion: '', ciudad: '', slug: real.slug, logo: null,
+    actividades: [], salas: [], profes: [], clases: [], planes: [], bloqueos: [], calendariosExternos: [],
+    dueno: real.dueno,
+    mensajes: mensajesDe(''),
+    pagos: { ...pagosDe(real.nombre, real.slug), alias: '', cbu: '', transferencia: false },
+  }
+}
+
 /**
  * El negocio del panel con lo que dice la API: horario, reglas, clases, días
  * sin clases y planes. Lo que la API todavía no guarda (los datos del negocio,
- * mensajes, pagos) sale de `base`, que es el negocio de ejemplo del rubro con
- * el nombre del negocio de verdad. Los planes de ejemplo no se muestran nunca:
- * sin los de la API, van vacíos.
+ * mensajes, pagos) sale de `base` (en el panel, baseDeApi: el negocio del rubro
+ * con el nombre del de verdad y nada del de ejemplo). Los planes de ejemplo no
+ * se muestran nunca: sin los de la API, van vacíos.
  */
 export function negocioDeApi(base: NegocioGym, c: CatalogoApi): NegocioGym {
   const clases = c.recursos.filter(r => r.tipo === 'CLASE')
@@ -181,6 +216,7 @@ export function negocioDeApi(base: NegocioGym, c: CatalogoApi): NegocioGym {
     cancelaHastaHoras: c.config.cancelacionHastaHoras,
     // La API marca presente o ausente recién cuando la clase empezó.
     checkInMin: 0,
+    listaDeEspera: c.config.listaDeEspera ?? true,
     bloqueos: bloqueosDeApi(c.bloqueos),
     calendariosExternos: [],
   }
@@ -238,6 +274,9 @@ export function inscripcionDeReserva(r: Reserva, clases: Map<string, string>, ah
     id: r.id, claseId, fecha: r.fecha, socioId: personaDe(r), estado, creada: r.creadaEn, cantidad: r.cantidad, nombre: r.clienteNombre,
     // null = sin definir: el lugar de quien pasó de la lista de espera o reservó desde el sitio.
     planId: pago?.planId ?? null, pago: pago?.pago ?? null, ...(pago?.suscripcionId ? { suscripcionId: pago.suscripcionId } : {}),
+    // Lo que vale la reserva: con ese precio cuenta Ingresos lo que se cobró aparte.
+    precio: Number(r.precio) || 0,
+    ...(r.origen === 'TIENDA' ? { delSitio: true } : {}),
   }
 }
 

@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { StorefrontModule } from '../storefront/storefront.module';
 import { MercadopagoModule } from '../mercadopago/mercadopago.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 import { ReservasPanelController } from './reservas-panel.controller';
 import { ReservasPublicoController } from './reservas-publico.controller';
 import { ReservasCatalogoService } from './reservas-catalogo.service';
@@ -13,6 +14,7 @@ import { ReservasCalendariosService } from './calendarios/reservas-calendarios.s
 import { ReservasAlcanceService } from './reservas-alcance.service';
 import { ReservasSenaService } from './reservas-sena.service';
 import { ReservasAvanzadoService } from './reservas-avanzado.service';
+import { RetencionesPorIp } from './retenciones-por-ip';
 
 // El backend compartido de Turnos, Alquileres y Gimnasio (ver README.md).
 // Importa StorefrontModule por resolveBusinessId (el slug del sitio público);
@@ -22,9 +24,10 @@ import { ReservasAvanzadoService } from './reservas-avanzado.service';
 // métodos, sin tocar sus tablas de reglas. MercadopagoModule: la seña online
 // (reservas-sena.service.ts), con la cuenta de MP que el negocio ya conectó.
 @Module({
-  imports: [StorefrontModule, MercadopagoModule],
+  // NotificationsModule: el aviso al negocio de lo que se reserva desde el sitio (ReservasAvisosService.alNegocio).
+  imports: [StorefrontModule, MercadopagoModule, NotificationsModule],
   controllers: [ReservasPanelController, ReservasPublicoController],
-  providers: [ReservasCatalogoService, DisponibilidadService, ReservasService, ReservasAvisosService, ReservasAvanzadoService, ReservasMantenimientoService, ReservasRecordatoriosService, ReservasCalendariosService, ReservasSenaService, ReservasAlcanceService],
+  providers: [ReservasCatalogoService, DisponibilidadService, ReservasService, ReservasAvisosService, ReservasAvanzadoService, ReservasMantenimientoService, ReservasRecordatoriosService, ReservasCalendariosService, ReservasSenaService, ReservasAlcanceService, RetencionesPorIp],
   // El mantenimiento y los calendarios los usa el job de cada 5 minutos (internal-cron).
   exports: [ReservasMantenimientoService, ReservasRecordatoriosService, ReservasAvisosService, ReservasAvanzadoService, ReservasCalendariosService, ReservasService, ReservasCatalogoService, DisponibilidadService,
     // La seña: Orbi en WhatsApp manda el mismo link de Mercado Pago que el sitio al sacar un turno (orbi/atencion/turnos.ts).

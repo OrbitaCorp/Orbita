@@ -49,6 +49,7 @@ import { MarketingModule } from './marketing/marketing.module';
 import { ProspeccionModule } from './marketing/prospeccion/prospeccion.module';
 import { MessageTemplatesModule } from './message-templates/message-templates.module';
 import { NotificationsModule } from './notifications/notifications.module';
+import { NotificacionesAppModule } from './notificaciones-app/notificaciones-app.module';
 import { ReviewsModule } from './reviews/reviews.module';
 import { TestimonialsModule } from './testimonials/testimonials.module';
 import { AuditModule } from './audit/audit.module';
@@ -56,6 +57,7 @@ import { ReportsModule } from './reports/reports.module';
 import { SearchModule } from './search/search.module';
 import { SubscriptionsModule } from './subscriptions/subscriptions.module';
 import { PlatformModule } from './platform/platform.module';
+import { SitioModule } from './sitio/sitio.module';
 import { DomainsModule } from './domains/domains.module';
 import { StorefrontModule } from './storefront/storefront.module';
 import { ReturnRequestsModule } from './return-requests/return-requests.module';
@@ -118,6 +120,7 @@ import { AlquileresModule } from './alquileres/alquileres.module';
     ProspeccionModule,
     MessageTemplatesModule,
     NotificationsModule,
+    NotificacionesAppModule,
     ReviewsModule,
     TestimonialsModule,
     AuditModule,
@@ -125,6 +128,7 @@ import { AlquileresModule } from './alquileres/alquileres.module';
     SearchModule,
     SubscriptionsModule,
     PlatformModule,
+    SitioModule,
     DomainsModule,
     StorefrontModule,
     ReturnRequestsModule,

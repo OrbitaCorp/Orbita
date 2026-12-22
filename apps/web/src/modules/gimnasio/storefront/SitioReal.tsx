@@ -14,12 +14,13 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { useRouter } from 'next/router'
 import { EstiloReservas } from '@/design-system/reservas/estilo'
 import { useModoSitio } from '@/design-system/reservas/modoSitio'
-import { apiDelSitio, cargarSitio, releerDias, type CargaSitio } from '../datos/origen/sitio'
+import { apiDelSitio, cargaReciente, cargarSitio, guardarCarga, mensajeParaElVisitante, releerDias, type CargaSitio } from '../datos/origen/sitio'
 import { RelojProvider, useRelojReal } from '../datos/reloj'
 import HomeReal from './HomeReal'
 import ReservaReal from './ReservaReal'
 import { CSS_SITIO } from './Sitio'
-import { SitioProvider, rutaDelNegocio } from './rutas'
+import { SitioProvider, miClaseDelNegocio, rutaDelNegocio } from './rutas'
+import { storefrontBase } from '@/lib/tenant'
 
 interface P {
   slug: string
@@ -32,17 +33,23 @@ export default function SitioReal({ slug, pagina }: P) {
   const foto = useRelojReal()
   const hoy = foto?.reloj.hoy ?? null
   const api = useMemo(() => apiDelSitio(slug), [slug])
-  const [carga, setCarga] = useState<CargaSitio | null>(null)
+  const [leida, setCarga] = useState<CargaSitio | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [vuelta, setVuelta] = useState(0)
+  // Si se cargó hace un rato (de la portada a Reservar y vuelta), se dibuja con eso en el acto, sin pasar por
+  // "Cargando…", mientras se vuelven a pedir los lugares.
+  const carga = leida ?? (hoy && vuelta === 0 ? cargaReciente(slug, hoy) : null)
 
-  // Todo de nuevo al entrar, al reintentar y cuando cambia el día (la grilla arranca en hoy).
+  // Todo de nuevo al entrar, al reintentar y cuando cambia el día (la grilla arranca en hoy). Con la carga de hace
+  // un rato, solo los lugares (un pedido).
   useEffect(() => {
     if (!hoy) return
     let vigente = true
-    cargarSitio(api, slug, hoy).then(
-      c => { if (vigente) { setCarga(c); setError(null) } },
-      e => { if (vigente) setError(e instanceof Error && e.message ? e.message : 'No pudimos cargar el sitio. Probá de nuevo en un rato.') },
+    const reciente = vuelta === 0 ? cargaReciente(slug, hoy) : null
+    const pedido = reciente ? releerDias(api, reciente, hoy).catch(() => reciente) : cargarSitio(api, slug, hoy)
+    pedido.then(
+      c => { if (vigente) { setCarga(c); setError(null); guardarCarga(slug, hoy, c) } },
+      e => { if (vigente) setError(mensajeParaElVisitante(e)) },
     )
     return () => { vigente = false }
   }, [api, slug, hoy, vuelta])
@@ -52,10 +59,34 @@ export default function SitioReal({ slug, pagina }: P) {
   // Solo los lugares: si no se pudo, queda lo que había (el próximo pedido lo dice).
   const releer = useCallback(() => {
     if (!carga || !hoy) return
-    void releerDias(api, carga, hoy).then(setCarga, () => {})
-  }, [api, carga, hoy])
+    void releerDias(api, carga, hoy).then(c => { setCarga(c); guardarCarga(slug, hoy, c) }, () => {})
+  }, [api, carga, hoy, slug])
 
-  const contexto = useMemo(() => ({ real: true, ruta: rutaDelNegocio(slug) }), [slug])
+  // En el navegador (el servidor no dibuja links: solo "Cargando…"): en el subdominio, sin /tienda/<slug>.
+  const contexto = useMemo(() => {
+    const base = storefrontBase(slug) || ''
+    return { real: true, ruta: rutaDelNegocio(slug, base), miClase: miClaseDelNegocio(slug, base) }
+  }, [slug])
+
+  // "Tus datos" entra al historial del navegador: el gesto de volver del celular (o la flecha) vuelve a elegir la
+  // clase en vez de salir del sitio con lo que se había cargado. La URL queda como se ve (en el subdominio, sin
+  // /tienda/<slug>): se arma desde asPath.
+  const conPaso = useCallback((paso: 'datos' | null, como: 'push' | 'replace') => {
+    const [ruta, qs = ''] = router.asPath.split('#')[0].split('?')
+    const q = new URLSearchParams(qs)
+    if (paso) q.set('paso', paso)
+    else q.delete('paso')
+    const s = q.toString()
+    const query = { ...router.query }
+    if (paso) query.paso = paso
+    else delete query.paso
+    void router[como]({ pathname: router.pathname, query }, `${ruta}${s ? `?${s}` : ''}`, { shallow: true, scroll: false })
+  }, [router])
+  const historial = useMemo(() => ({
+    alEntrarADatos: () => conPaso('datos', 'push'),
+    volver: () => router.back(),
+    sacarPaso: () => conPaso(null, 'replace'),
+  }), [conPaso, router])
 
   if (error && !carga) {
     return (
@@ -83,7 +114,7 @@ export default function SitioReal({ slug, pagina }: P) {
     <SitioProvider valor={contexto}>
       <RelojProvider reloj={foto.reloj}>
         {pagina === 'reserva'
-          ? <ReservaReal carga={carga} api={api} query={router.query} ahoraMs={foto.ms} onCambio={releer} />
+          ? <ReservaReal carga={carga} api={api} query={router.query} ahoraMs={foto.ms} onCambio={releer} historial={historial} />
           : <HomeReal carga={carga} />}
       </RelojProvider>
     </SitioProvider>
@@ -91,7 +122,7 @@ export default function SitioReal({ slug, pagina }: P) {
 }
 
 /** La página en blanco del sitio, para la carga y los avisos: mismos colores, sin datos del negocio. */
-function Marco({ children }: { children: ReactNode }) {
+export function Marco({ children }: { children: ReactNode }) {
   const oscuro = useModoSitio('gimnasio', false)
   return (
     <div className="rv gis" data-real data-oscuro={oscuro || undefined}>

@@ -9,8 +9,9 @@ import type { GrillaApi } from '../gimnasioApi'
 import { RUBROS_DE_GIMNASIO } from '@/lib/reservas/destinoPanel'
 import { RUBROS_GYM } from '../../index'
 import {
-  DIAS_DE_GRILLA, Intento, RESERVA_INICIAL, anotarEnEspera, cargarSitio, confirmarLugar, continuarReserva, diasDelSitio, enviarReserva, erroresDeContacto, estaGuardado,
-  firmaDe, negocioDelSitio, releerDias, rubroDelNegocio, soltarLugar, tomarLugar,
+  DIAS_DE_GRILLA, Intento, RESERVA_INICIAL, anotarEnEspera, buscarMiClase, cancelarMiLugar, cargaReciente, cargarSitio, confirmarLugar, continuarReserva, diasDelSitio,
+  enviarReserva, erroresDeContacto, estaGuardado, firmaDe, guardarCarga, mensajeParaElVisitante, negocioDelSitio, olvidarCargas, profeYSala, releerDias,
+  rubroDelNegocio, salirDeLaLista, soltarLugar, tomarLugar,
   type ApiDelSitio, type ClaseDelSitio, type DepsDeReserva, type EstadoDeReserva, type TiendaDelSitio,
 } from '../sitio'
 
@@ -78,6 +79,9 @@ function api(over: Partial<ApiDelSitio> = {}): ApiDelSitio {
     confirmar: vi.fn(async () => retenida({ estado: 'CONFIRMADA', retenidaHasta: null, clienteNombre: 'Ana Sosa', clienteEmail: 'ana@test.com' })),
     cancelar: vi.fn(async () => ({})),
     anotarseEnEspera: vi.fn(async () => ({ id: 'esp-1', token: 'tok-e', yaEstaba: false, estado: 'ESPERANDO' as const, posicion: 2, inicio: '', fin: '' })),
+    miReserva: vi.fn(async () => { throw new ReservasApiError(404, 'Esa reserva no existe.') }),
+    miEspera: vi.fn(async () => { throw new ReservasApiError(404, 'Esa espera no existe.') }),
+    salirDeEspera: vi.fn(async () => ({ ok: true })),
     ...over,
   }
 }
@@ -211,7 +215,29 @@ describe('tomar el lugar', () => {
     const a = api()
     const r = await tomarLugar(a, intento(), claseWod(), () => AHORA)
     expect(a.retener).toHaveBeenCalledWith({ modulo: 'GIMNASIO', recursoId: 'r-wod', fecha: LUNES, inicioMinutos: 1140, cantidad: 1, clave: 'clave-1' })
-    expect(r).toEqual({ ok: true, lugar: { token: 'tok-1', hasta: '2026-11-25T13:10:00.000Z', firma: 'r-wod|2026-11-30|1140' } })
+    expect(r).toEqual({ ok: true, lugar: { token: 'tok-1', hasta: '2026-11-25T13:10:00.000Z', vence: new Date('2026-11-25T13:10:00.000Z').getTime(), firma: 'r-wod|2026-11-30|1140' } })
+  })
+
+  it('con la hora del servidor: un celular adelantado 15 minutos no da por vencido el lugar recién tomado', async () => {
+    const corrido = AHORA + 15 * 60_000
+    const a = api({ retener: vi.fn(async () => retenida({ ahora: '2026-11-25T13:00:00.000Z' })) })
+    const r = await tomarLugar(a, intento(), claseWod(), () => corrido)
+    // Un solo pedido (antes lo daba por vencido, pedía otro y dejaba el primero tomado) y vence en el reloj del celular.
+    expect(a.retener).toHaveBeenCalledTimes(1)
+    expect(r).toMatchObject({ ok: true, lugar: { token: 'tok-1', vence: corrido + 10 * 60_000 } })
+    expect(r.ok && estaGuardado(r.lugar, claseWod(), corrido + 9 * 60_000)).toBe(true)
+    expect(r.ok && estaGuardado(r.lugar, claseWod(), corrido + 11 * 60_000)).toBe(false)
+  })
+
+  it('con la hora del servidor: un celular atrasado no cree guardado un lugar que el servidor ya venció', async () => {
+    const a = api({
+      retener: vi.fn()
+        .mockResolvedValueOnce(retenida({ token: 'tok-viejo', retenidaHasta: '2026-11-25T12:59:00.000Z', ahora: '2026-11-25T13:00:00.000Z' }))
+        .mockResolvedValueOnce(retenida({ token: 'tok-nuevo', ahora: '2026-11-25T13:00:00.000Z' })),
+    })
+    const r = await tomarLugar(a, intento(), claseWod(), () => AHORA - 20 * 60_000)
+    expect(a.retener).toHaveBeenCalledTimes(2)
+    expect(r).toMatchObject({ ok: true, lugar: { token: 'tok-nuevo' } })
   })
 
   it('un doble toque o un reintento mandan la misma clave: el servidor devuelve el mismo lugar', async () => {
@@ -256,19 +282,19 @@ describe('tomar el lugar', () => {
 
   it('soltar un lugar no avisa nada si no se puede: se vence solo', async () => {
     const a = api({ cancelar: vi.fn(async () => { throw new ReservasApiError(400, 'Ya no se puede cancelar.') }) })
-    await expect(soltarLugar(a, { token: 'tok-1', hasta: '', firma: '' })).resolves.toBeUndefined()
+    await expect(soltarLugar(a, { token: 'tok-1', hasta: '', vence: 0, firma: '' })).resolves.toBeUndefined()
     expect(a.cancelar).toHaveBeenCalledWith('tok-1')
   })
 })
 
 describe('confirmar el lugar', () => {
-  const lugar = { token: 'tok-1', hasta: '2026-11-25T13:10:00.000Z', firma: 'r-wod|2026-11-30|1140' }
+  const lugar = { token: 'tok-1', hasta: '2026-11-25T13:10:00.000Z', vence: new Date('2026-11-25T13:10:00.000Z').getTime(), firma: 'r-wod|2026-11-30|1140' }
 
   it('manda los datos sin espacios de más, el email y las notas solo si están, y devuelve el código', async () => {
     const a = api()
     const r = await confirmarLugar(a, lugar, ANA)
     expect(a.confirmar).toHaveBeenCalledWith('tok-1', { cliente: { nombre: 'Ana Sosa', telefono: '3757 55-0202' } })
-    expect(r).toEqual({ ok: true, hecha: { codigo: 'ABC234', pendiente: false, nombre: 'Ana Sosa', email: 'ana@test.com' } })
+    expect(r).toEqual({ ok: true, hecha: { codigo: 'ABC234', pendiente: false, nombre: 'Ana Sosa', email: 'ana@test.com', token: 'tok-1' } })
     await confirmarLugar(a, lugar, { ...ANA, email: ' ana@test.com ', notas: ' Primera vez ' })
     expect(a.confirmar).toHaveBeenLastCalledWith('tok-1', { cliente: { nombre: 'Ana Sosa', telefono: '3757 55-0202', email: 'ana@test.com' }, notas: 'Primera vez' })
   })
@@ -293,12 +319,13 @@ describe('la lista de espera', () => {
     const a = api()
     const r = await anotarEnEspera(a, llena, ANA)
     expect(a.anotarseEnEspera).toHaveBeenCalledWith({ modulo: 'GIMNASIO', recursoId: 'r-wod', fecha: LUNES, inicioMinutos: 1140, cliente: { nombre: 'Ana Sosa', telefono: '3757 55-0202' } })
-    expect(r).toEqual({ ok: true, posicion: 2, yaEstaba: false })
+    expect(r).toEqual({ ok: true, posicion: 2, yaEstaba: false, token: 'tok-e' })
   })
 
   it('si ya estaba esperando, lo dice (no se anota dos veces)', async () => {
     const a = api({ anotarseEnEspera: vi.fn(async () => ({ id: 'esp-1', token: null, yaEstaba: true, estado: 'ESPERANDO' as const, posicion: 1, inicio: '', fin: '' })) })
-    expect(await anotarEnEspera(a, llena, ANA)).toEqual({ ok: true, posicion: 1, yaEstaba: true })
+    // La API no repite el enlace personal a quien ya estaba (lo recibió la primera vez): sin token.
+    expect(await anotarEnEspera(a, llena, ANA)).toEqual({ ok: true, posicion: 1, yaEstaba: true, token: null })
   })
 
   it('si se liberó un lugar mientras tanto, avisa que se reserva directo; otro rechazo es solo su mensaje', async () => {
@@ -324,7 +351,7 @@ describe('el flujo de la reserva (lo que sigue a cada toque)', () => {
     const d: DepsDeReserva = { api: a, intento: new Intento(() => `clave-${++n}`), listaDeEspera: true, onCambio, reloj: () => AHORA, ...over }
     return { ...d, onCambio }
   }
-  const LUGAR = { token: 'tok-1', hasta: '2026-11-25T13:10:00.000Z', firma: 'r-wod|2026-11-30|1140' }
+  const LUGAR = { token: 'tok-1', hasta: '2026-11-25T13:10:00.000Z', vence: new Date('2026-11-25T13:10:00.000Z').getTime(), firma: 'r-wod|2026-11-30|1140' }
   const enDatos: EstadoDeReserva = { ...RESERVA_INICIAL, paso: 1, camino: 'lugar', lugar: LUGAR }
 
   it('continuar con lugar: muestra que está guardando, toma el lugar y pasa a los datos', async () => {
@@ -400,7 +427,8 @@ describe('el flujo de la reserva (lo que sigue a cada toque)', () => {
     const clave = d.intento.para(LUGAR.firma)
     const pasos = await correr(p => enviarReserva(enDatos, claseWod(), ANA, d, p))
     expect(pasos[0]).toEqual({ ...enDatos, enviando: true })
-    expect(pasos.at(-1)).toEqual({ ...enDatos, lugar: null, terminada: { tipo: 'reserva', clase: claseWod(), codigo: 'ABC234', pendiente: false, nombre: 'Ana Sosa', email: 'ana@test.com' } })
+    // Con el token del enlace personal (/mi-clase/<token>): el final de la reserva lo ofrece aunque no haya email.
+    expect(pasos.at(-1)).toEqual({ ...enDatos, lugar: null, terminada: { tipo: 'reserva', clase: claseWod(), codigo: 'ABC234', pendiente: false, nombre: 'Ana Sosa', email: 'ana@test.com', token: 'tok-1' } })
     expect(d.onCambio).toHaveBeenCalledTimes(1)
     // La próxima reserva de esa misma clase es otro intento, con otra clave.
     expect(d.intento.para(LUGAR.firma)).not.toBe(clave)
@@ -428,9 +456,17 @@ describe('el flujo de la reserva (lo que sigue a cada toque)', () => {
     const llena = claseWod({ libres: 0 })
     const enEspera: EstadoDeReserva = { ...RESERVA_INICIAL, paso: 1, camino: 'espera' }
     const pasos = await correr(p => enviarReserva(enEspera, llena, { ...ANA, email: 'ana@test.com' }, d, p))
-    expect(pasos.at(-1)).toEqual({ ...enEspera, terminada: { tipo: 'espera', clase: llena, posicion: 2, yaEstaba: false, nombre: 'Ana Sosa', email: 'ana@test.com' } })
+    expect(pasos.at(-1)).toEqual({ ...enEspera, terminada: { tipo: 'espera', clase: llena, posicion: 2, yaEstaba: false, nombre: 'Ana Sosa', email: 'ana@test.com', token: 'tok-e' } })
     expect(a.confirmar).not.toHaveBeenCalled()
     expect(d.onCambio).toHaveBeenCalledTimes(1)
+  })
+
+  it('ir a la lista de espera de una clase completa suelta el lugar que estaba guardado en otra', async () => {
+    const a = api()
+    const llena = claseWod({ fecha: '2026-12-07', libres: 0 })
+    const pasos = await correr(p => continuarReserva({ ...RESERVA_INICIAL, lugar: LUGAR }, llena, deps(a), p))
+    expect(a.cancelar).toHaveBeenCalledWith('tok-1')
+    expect(pasos.at(-1)).toMatchObject({ paso: 1, camino: 'espera', lugar: null })
   })
 
   it('si al anotarse en la espera se había liberado un lugar, vuelve a elegir para reservarlo directo', async () => {
@@ -450,7 +486,7 @@ describe('el flujo de la reserva (lo que sigue a cada toque)', () => {
   it('el lugar está guardado solo para su clase y hasta su hora', () => {
     expect(estaGuardado(LUGAR, claseWod(), AHORA)).toBe(true)
     expect(estaGuardado(LUGAR, claseWod({ fecha: '2026-12-07' }), AHORA)).toBe(false)
-    expect(estaGuardado(LUGAR, claseWod(), new Date(LUGAR.hasta).getTime())).toBe(false)
+    expect(estaGuardado(LUGAR, claseWod(), LUGAR.vence)).toBe(false)
     expect(estaGuardado(null, claseWod(), AHORA)).toBe(false)
     expect(estaGuardado(LUGAR, null, AHORA)).toBe(false)
   })
@@ -459,5 +495,68 @@ describe('el flujo de la reserva (lo que sigue a cada toque)', () => {
 describe('los rubros de Gimnasio, en lo compartido', () => {
   it('la lista que decide qué negocio muestra el sitio de Gimnasio es la de los rubros del módulo', () => {
     expect([...RUBROS_DE_GIMNASIO]).toEqual(RUBROS_GYM.map(r => r.key))
+  })
+})
+
+describe('lo que se le dice a quien visita', () => {
+  it('lo que dice la API va tal cual; un corte de red, el freno por muchos pedidos o un 500, en castellano', () => {
+    expect(mensajeParaElVisitante(new ReservasApiError(409, 'No queda lugar en ese horario.'))).toBe('No queda lugar en ese horario.')
+    expect(mensajeParaElVisitante(new TypeError('Failed to fetch'))).toMatch(/No pudimos conectarnos/)
+    expect(mensajeParaElVisitante(new ReservasApiError(429, 'ThrottlerException: Too Many Requests'))).toMatch(/muchos pedidos seguidos/)
+    // El tope de lugares guardados sin confirmar ya viene escrito para la persona.
+    expect(mensajeParaElVisitante(new ReservasApiError(429, 'Ya tenés varios lugares guardados sin confirmar.'))).toBe('Ya tenés varios lugares guardados sin confirmar.')
+    expect(mensajeParaElVisitante(new ReservasApiError(500, 'Internal server error'))).toMatch(/problema de nuestro lado/)
+    expect(mensajeParaElVisitante(new ReservasApiError(404, 'Error 404'))).toMatch(/problema de nuestro lado/)
+  })
+})
+
+describe('mi clase: el enlace personal', () => {
+  const miReserva = { reserva: retenida({ estado: 'CONFIRMADA' }), politica: { puedeCancelar: true, puedeReprogramar: false, cancelarHasta: null, reprogramarHasta: null, reprogramacionesRestantes: 0, senaSiCancela: 'SIN_SENA' as const, motivo: null }, recurso: { id: 'r-wod', nombre: 'WOD', tipo: 'CLASE' as const }, negocio: { nombre: 'Box Norte' } }
+  const miEspera = { id: 'esp-1', estado: 'ESPERANDO' as const, posicion: 2, inicio: '', fin: '', reserva: null }
+
+  it('un token de reserva abre la reserva; si no es de una reserva, se busca entre las esperas', async () => {
+    expect(await buscarMiClase(api({ miReserva: vi.fn(async () => miReserva) }), 't')).toEqual({ tipo: 'reserva', mia: miReserva })
+    const a = api({ miEspera: vi.fn(async () => miEspera) })
+    expect(await buscarMiClase(a, 't')).toEqual({ tipo: 'espera', mia: miEspera })
+    expect(a.miReserva).toHaveBeenCalledWith('t')
+  })
+
+  it('un token que no es de nada es null; un corte de red no se confunde con "no existe"', async () => {
+    expect(await buscarMiClase(api(), 't')).toBeNull()
+    await expect(buscarMiClase(api({ miReserva: vi.fn(async () => { throw new TypeError('Failed to fetch') }) }), 't')).rejects.toThrow(TypeError)
+  })
+
+  it('profe y sala salen de lo que el negocio publica de esa clase', () => {
+    expect(profeYSala([WOD], 'r-wod')).toEqual({ profe: WOD.datos?.gimnasio ? (WOD.datos.gimnasio as { profe: string }).profe : '', sala: WOD.datos?.gimnasio ? (WOD.datos.gimnasio as { sala: string }).sala : '' })
+    expect(profeYSala([WOD], 'otra')).toEqual({ profe: '', sala: '' })
+  })
+
+  it('cancelar y salir de la lista dicen cómo salió, con el mensaje de la API si no se pudo', async () => {
+    expect(await cancelarMiLugar(api(), 't')).toEqual({ ok: true })
+    const tarde = api({ cancelar: vi.fn(async () => { throw new ReservasApiError(400, 'Se podía cancelar hasta 2 horas antes. Comunicate con el negocio.') }) })
+    expect(await cancelarMiLugar(tarde, 't')).toEqual({ ok: false, mensaje: 'Se podía cancelar hasta 2 horas antes. Comunicate con el negocio.' })
+    expect(await salirDeLaLista(api(), 'te')).toEqual({ ok: true })
+  })
+})
+
+describe('la carga guardada un rato (de la portada a Reservar y vuelta)', () => {
+  it('vale unos minutos y solo el mismo día', async () => {
+    olvidarCargas()
+    const c = await cargarSitio(api(), 'box-norte', HOY)
+    guardarCarga('box-norte', HOY, c, AHORA)
+    expect(cargaReciente('box-norte', HOY, AHORA + 60_000)).toBe(c)
+    expect(cargaReciente('box-norte', HOY, AHORA + 3 * 60_000)).toBeNull()
+    expect(cargaReciente('box-norte', '2026-11-26', AHORA + 60_000)).toBeNull()
+    expect(cargaReciente('otro', HOY, AHORA)).toBeNull()
+    olvidarCargas()
+  })
+})
+
+describe('mi clase: el enlace de la lista de espera', () => {
+  it('con ?espera=1 se busca primero en la lista (sin pedir la reserva y recibir un 404)', async () => {
+    const miEspera = { id: 'esp-1', estado: 'ESPERANDO' as const, posicion: 1, inicio: '', fin: '', reserva: null }
+    const a = api({ miEspera: vi.fn(async () => miEspera) })
+    expect(await buscarMiClase(a, 'te', true)).toEqual({ tipo: 'espera', mia: miEspera })
+    expect(a.miReserva).not.toHaveBeenCalled()
   })
 })

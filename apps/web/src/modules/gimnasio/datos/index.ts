@@ -127,6 +127,11 @@ export interface Plan {
   vigenciaDias: number
   /** Se ofrece en el sitio. */
   activo: boolean
+  /**
+   * Solo en la demo: se quitó de Planes y precios pero alguien todavía lo tiene. Queda guardado (apagado) para que
+   * le siga valiendo hasta que venza, como con la API (cada alumno guarda la foto de su plan); no se muestra ni se vende.
+   */
+  quitado?: boolean
 }
 
 export interface NegocioGym {
@@ -153,6 +158,11 @@ export interface NegocioGym {
   cancelaHastaHoras: number
   /** Minutos antes del inicio desde los que se puede hacer check-in. */
   checkInMin: number
+  /**
+   * Si una clase llena toma gente en lista de espera. Lo dice la config de la API; sin el dato (la demo), sí. Con la
+   * lista apagada, a una clase llena no se anota a nadie más y nadie pasa solo cuando se libera un lugar.
+   */
+  listaDeEspera?: boolean
   /** Días en que no hay clases (feriado, cierre, o lo que trajo un calendario externo). */
   bloqueos: BloqueoGym[]
   calendariosExternos: CalendarioExterno[]
@@ -185,8 +195,19 @@ export const diaBloqueado = (n: NegocioGym, fecha: ISO) => n.bloqueos.find(b => 
  */
 export const COLORES_EQUIPO = ['#1D4ED8', '#BE185D', '#047857', '#B45309', '#6D28D9', '#0E7490']
 
+/** Cómo se llama cada color del equipo, para el lector de pantalla (el código del color no le dice nada a nadie). */
+export const NOMBRES_DE_COLOR: Record<string, string> = { '#1D4ED8': 'Azul', '#BE185D': 'Fucsia', '#047857': 'Verde', '#B45309': 'Naranja', '#6D28D9': 'Violeta', '#0E7490': 'Turquesa' }
+
 /** Un color fijo por nombre: la sigla de cada persona se ve siempre igual en todas las pantallas. */
 export const colorDe = (nombre: string) => COLORES_EQUIPO[[...nombre].reduce((s, ch) => s + ch.charCodeAt(0), 0) % COLORES_EQUIPO.length]
+
+/**
+ * Un celular como lo acepta la API (apps/api/src/reservas/dto/comunes.dto.ts): números, espacios, +, paréntesis y
+ * guiones, de 6 a 30 caracteres, y al menos 8 dígitos (con el código de área: con menos no se lo reconoce después).
+ */
+export const celularValido = (t: string) => /^[\d\s()+-]{6,30}$/.test(t.trim()) && t.replace(/\D/g, '').length >= 8
+/** Un email como lo acepta la API. */
+export const emailValido = (t: string) => t.trim().length <= 200 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t.trim())
 
 /** Las clases de la grilla que quedaron sin profe (se dio de baja a quien las daba). */
 export const clasesSinProfe = (n: NegocioGym) => n.clases.filter(c => !n.profes.some(p => p.id === c.profeId))
@@ -339,6 +360,8 @@ export interface Inscripcion {
   pago?: Pago | null
   /** Solo con la API: con cuál de los planes de la persona se pagó (el `id` de su PlanDeSocio). */
   suscripcionId?: string
+  /** Solo con la API: lo que vale la reserva (cobrada aparte, el precio de la clase suelta por sus lugares). */
+  precio?: number
   /** Lugares que ocupa (alguien que viene con una amiga ocupa dos). Sin el dato, uno. */
   cantidad?: number
   /**
@@ -348,6 +371,11 @@ export interface Inscripcion {
    * con el de la ficha.
    */
   nombre?: string
+  /**
+   * Solo con la API: la reservó la persona desde el sitio. La API la suma a la ficha que ya tenga ese celular o
+   * email sin verificar que sea la misma persona: antes de usar el plan de esa ficha, el panel avisa.
+   */
+  delSitio?: boolean
 }
 
 /** Los lugares que ocupa una inscripción. */
@@ -674,16 +702,22 @@ export interface PagosPosibles {
 
 const primerNombreDe = (nombre: string) => nombre.trim().split(/\s+/)[0] || nombre
 
-/** Las clases de la semana de `fecha` que el socio pagó con sus membresías. */
+/**
+ * Las clases de la semana de `fecha` que el socio pagó con una membresía, como las cuenta la API (dominio/planes.ts,
+ * usadasEnLaSemana): con todas sus membresías, también la que venció o se reemplazó a mitad de semana (renovar o
+ * cambiar de plan no regala clases). Esas ya no vienen entre sus planes: se reconocen por el plan con el que se pagó.
+ */
 function usadasConMembresia(n: NegocioGym, s: Socio, suyos: PlanDeSocio[], fecha: ISO, inscripciones: Inscripcion[]): number {
   // En la demo hay un solo plan y las inscripciones no dicen con cuál se pagaron: valen todas las de la semana.
   if (!s.planes) return clasesEnLaSemana(s.id, fecha, inscripciones)
   const membresias = new Set(suyos.filter(p => p.tipo === 'membresia').map(p => p.id))
+  const packs = new Set(suyos.filter(p => p.tipo === 'pack').map(p => p.id))
+  const conMembresia = (i: Inscripcion) => !!i.suscripcionId && (membresias.has(i.suscripcionId) || (!packs.has(i.suscripcionId) && planDe(n, i.planId)?.tipo === 'membresia'))
   const lunes = sumarDias(fecha, -diaSemana(fecha))
   const domingo = sumarDias(lunes, 6)
   return inscripciones
     .filter(i => i.socioId === s.id && i.fecha >= lunes && i.fecha <= domingo && (i.estado === 'reservada' || i.estado === 'asistio' || i.estado === 'ausente'))
-    .filter(i => i.pago === 'plan' && !!i.suscripcionId && membresias.has(i.suscripcionId))
+    .filter(i => i.pago === 'plan' && conMembresia(i))
     .reduce((t, i) => t + lugaresDe(i), 0)
 }
 

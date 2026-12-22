@@ -56,6 +56,57 @@ por email ([`espacios.ts`](apps/api/src/auth/espacios.ts)). Fuente de verdad:
 [`auth.service.ts`](apps/api/src/auth/auth.service.ts) y
 [`auth.guard.ts`](apps/api/src/common/guards/auth.guard.ts). No proponer volver a Supabase Auth.
 
+## App de iOS y Android (`apps/mobile`)
+
+Es un armazón nativo (Expo) que muestra **este mismo panel web** adentro de una vista web: no hay
+pantallas del negocio reescritas. Abre `orbita.site/app` (`apps/web/src/pages/app/index.tsx`), que
+pide email y contraseña y manda a cada uno a su panel según el rubro
+(`apps/web/src/lib/app/destino.ts`), o al superadmin si es del equipo de Órbita; la sesión es la
+cookie de siempre (dura 60 días adentro de la app, 7 en el navegador). La app no llama a la API ni guarda tokens. Manda notificaciones al
+teléfono (un pedido, una reserva, un chat): las envía la API (`apps/api/src/notificaciones-app/`)
+y el teléfono queda atado a la sesión del panel. Todo el detalle:
+[`apps/mobile/README.md`](apps/mobile/README.md).
+
+Si tocás `apps/web`, esto es lo que la app necesita que siga igual (la tabla completa está en ese
+README, § El contrato con la web):
+
+- **`/app` existe** en el dominio raíz, y la sesión vencida o cerrada termina en una navegación a
+  **`/login`** (la app la intercepta). `/app?ir=<pantalla>&negocio=<subdominio>` lleva a esa
+  pantalla: es lo que abre una notificación tocada.
+- **Todo panel tiene "Cerrar sesión" en el menú de la cuenta**, también cuando no pudo cargar
+  (`layouts/components/Header.tsx` y `design-system/reservas/LayoutPanel.tsx`). En la app no hay
+  barra de direcciones: sin ese botón no se puede salir ni cambiar de cuenta.
+- **El panel vive bajo `/admin`, `/panel` o `/superadmin`.** Una ruta de panel con otro prefijo
+  hay que sumarla a `RUTAS_DE_PANEL` en `apps/mobile/src/navegacion/clasificar.ts`, o la app la
+  abre en el navegador.
+- **Lo que se abre encima del panel (un cuadro, una hoja, el menú lateral del celular) lleva
+  `role="dialog"` y se cierra con Escape.** Es lo que usa el botón atrás de Android para cerrarlo;
+  sin eso, atrás saca de la pantalla con el cuadro abierto. Un desplegable (el menú de la cuenta,
+  la campana) se anuncia en su botón con `aria-haspopup` y `aria-expanded`, y se cierra con
+  Escape o tocando afuera.
+- **Dentro de la app no se vende nada ni se invita a pagar** (plan, Avanzado, dominios): las
+  tiendas de apps no lo permiten. Una pantalla o un cartel nuevo que ofrezca pagar algo de Órbita
+  se esconde con `useEnApp()` (`apps/web/src/lib/app/enApp.ts`), como en `Suscripcion.tsx`. El
+  test `lib/app/__tests__/invitacionesAPagar.test.ts` falla si un archivo lleva a Configuración →
+  Suscripción sin usarlo.
+- **Nada decorativo se anima sin parar adentro de la app.** Una animación que no termina hace que
+  el teléfono redibuje la pantalla todo el tiempo, y eso es batería. El satélite del logo, Orbi y
+  el cielo de estrellas ya se quedan quietos con `useEnApp()`; una animación infinita nueva en el
+  panel se apaga igual. Tampoco se deja montado algo invisible con animaciones corriendo
+  (pasaba con `PageLoader`).
+- **El superadmin, dentro de la app, queda detrás del bloqueo del teléfono** (huella, cara, patrón
+  o PIN; `apps/mobile/src/bloqueo`). Para eso la web le dice a la app de quién es la sesión y la
+  cierra cuando la app se lo pide: `lib/app/cuenta.ts` (montado en `_app.tsx`) y la entrada,
+  `pages/app/index.tsx`, que es la única que puede decir "recién entró con su contraseña". El
+  superadmin tiene que seguir bajo `/superadmin`. La sesión del equipo dura 60 días adentro de la
+  app (7 en el navegador): `APP_PLATFORM_ADMIN_REFRESH_DAYS` en `auth.service.ts`.
+- **Un evento nuevo que avisa al equipo decide si va al celular**: su valor por defecto, su canal
+  y a qué pantalla lleva están en `apps/api/src/notificaciones-app/avisos.ts`, y la misma tabla
+  está en la web (`GRUPOS` de `configuracion/Notificaciones.tsx`).
+
+La app no se despliega con nada de lo de más abajo: se compila con EAS y se publica en las tiendas
+a mano (README, § Compilar y publicar). Lo de `apps/web` sí sale con el push a `main` de siempre.
+
 ## Commit y push: cómo llevar un cambio a producción (OBLIGATORIO)
 
 Cuando alguien pida "hacé commit y pusheá", "subilo", "metelo en producción" o similar, el objetivo
@@ -139,6 +190,25 @@ pasados como borrador a TikTok o Instagram). **Nada se envía ni se publica solo
 y controles: [`docs/marketing/FLUJO-PROSPECCION-Y-VIDEOS.md`](docs/marketing/FLUJO-PROSPECCION-Y-VIDEOS.md).
 Deploy: `DEPLOYMENT.md` § Prospección y § Cola de videos. Si tocás esa API, el conector o las
 pantallas, mantené el documento al día.
+
+## Textos y temática de orbita.site (Superadmin → Sitio web)
+
+Los textos de la portada (hero, encabezado de cada sección, preguntas frecuentes, cierre y SEO)
+ya no están escritos en los componentes: los de fábrica viven en `apps/web/src/lib/sitio/defaults.ts`
+y el equipo los pisa desde **Superadmin → Sitio web**, junto con la temática de cada fecha
+(colores, efecto, adorno, anuncio), sus plantillas y su calendario. Lo publicado gana sobre lo de
+fábrica campo por campo: si cambiás un texto en el código y no se ve, fijate si alguien lo editó
+desde el superadmin. Una sección nueva de la portada se suma a `SECCIONES` en
+`lib/sitio/tipos.ts` y a `SECCION` en `pages/index.tsx`. Publicar es de superadmin; a otra persona
+se le habilita con el permiso «sitio» desde Superadmin → Admins (permisos por persona, sin cambiar el
+rol). Detalle: `apps/api/src/sitio/README.md`.
+
+Las temáticas de fábrica son tres: la original, **Navidad** y **Año Nuevo**, y las dos fiestas **no cambian
+los colores de la marca** (la fecha va en el ambiente: efecto de fondo, esferas y estrellas, saludo y anuncio).
+La portada lleva la temática entera; las demás páginas de `PaginaV2`, el anuncio y el efecto; la entrada, el
+alta y recuperar la contraseña, solo el efecto (`RUTAS_CON_EFECTO_DEL_SITIO` en `_app.tsx`), y el panel de los
+negocios, solo una tirita quieta en el encabezado (`design-system/temporada/DetalleDeTemporada.tsx`). Las tiendas
+de los negocios no llevan nada. La tabla completa está en ese README, § Temáticas de fábrica.
 
 ## UI/UX: skill ui-ux-pro-max y MCP de shadcn/React Bits
 

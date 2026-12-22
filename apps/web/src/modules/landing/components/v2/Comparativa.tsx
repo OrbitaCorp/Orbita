@@ -49,12 +49,7 @@ const COLUMNAS = ['Cuaderno o Excel', 'Solo redes sociales', 'Órbita'] as const
 export function Comparativa() {
     return (
         <Seccion id="comparativa">
-            <Encabezado
-                eyebrow="Antes y después"
-                titulo="Lo mismo que ya hacés,"
-                resalte="pero más simple."
-                bajada="Es el mismo proceso de vender y gestionar tu negocio, pero sin la parte manual que se pierde o se olvida."
-            />
+            <Encabezado seccion="comparativa" />
 
             {/* ── Dos columnas: sin Órbita / con Órbita ─────────────────────── */}
             <div className="mt-14 grid grid-cols-1 gap-4 lg:grid-cols-2">

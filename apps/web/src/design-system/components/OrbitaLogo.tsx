@@ -6,11 +6,16 @@
 // sidebar) y ninguno se parecía al de verdad.
 //
 // `animated` viene prendido: el satélite gira suave. Se puede apagar donde el
-// movimiento moleste (impresiones, emails renderizados a imagen, etc.).
+// movimiento moleste (impresiones, emails renderizados a imagen, etc.). Adentro
+// de la app de Órbita no gira: es un giro que no termina nunca y hace que el
+// teléfono redibuje la pantalla todo el tiempo, que es batería.
 
 import type { CSSProperties } from 'react'
+import { useEnApp } from '@/lib/app/enApp'
 
 export function OrbitaLogo({ size = 40, animated = true, style }: { size?: number; animated?: boolean; style?: CSSProperties }) {
+  const enLaApp = useEnApp()
+  const gira = animated && !enLaApp
   const anillo = Math.max(1, Math.round(size * 0.035))
   // Más chico que en el header (26px) se achica parejo: con un mínimo fijo, el
   // satélite quedaba tan grande como el planeta y parecía otro logo.
@@ -28,7 +33,7 @@ export function OrbitaLogo({ size = 40, animated = true, style }: { size?: numbe
         boxShadow: `0 0 ${Math.round(size * 0.3)}px rgba(59,130,246,0.45)`,
       }} />
       {/* Satélite en órbita */}
-      <span style={{ position: 'absolute', inset: 0, animation: animated ? 'orbitaLogoSpin 3.2s linear infinite' : undefined }}>
+      <span style={{ position: 'absolute', inset: 0, animation: gira ? 'orbitaLogoSpin 3.2s linear infinite' : undefined }}>
         <span style={{
           position: 'absolute', top: -Math.round(sat / 2 - anillo / 2), left: '50%',
           width: sat, height: sat, borderRadius: '50%',

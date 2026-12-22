@@ -3,9 +3,9 @@
 // /auth/me y en la config pública del sitio). Tienda va a su panel y muestra
 // su tienda, como siempre; Alquileres, a su panel (pages/panel/alquileres.tsx)
 // y a su sitio de reservas; Turnos, a su panel (pages/panel/turnos.tsx) y a su
-// sitio de turnos (modules/turnos/storefront/SitioReal.tsx); Gimnasio muestra su sitio de clases (su panel
-// todavía no tiene ruta de producción: sigue yendo al de siempre). Sin rubro,
-// o con cualquier otro, no cambia nada: es el camino de Tienda.
+// sitio de turnos (modules/turnos/storefront/SitioReal.tsx); Gimnasio, a su panel
+// (pages/panel/gimnasio.tsx) y a su sitio de clases. Sin rubro, o con cualquier
+// otro, no cambia nada: es el camino de Tienda.
 //
 // Vive en lib/reservas para que Turnos sume acá su rubro cuando tenga su
 // panel y su sitio en producción, en lugar de tocar pages/panel/index.tsx y
@@ -59,6 +59,7 @@ export const esDeGimnasio = (industry: Rubro, subrubros: Subrubros): boolean =>
 export function destinoDelPanel(industry: Rubro, query: string, subrubros?: Subrubros): string {
   if (esDeAlquileres(industry)) return `/panel/alquileres${query}`
   if (esDeTurnos(industry, subrubros)) return `/panel/turnos${query}`
+  if (esDeGimnasio(industry, subrubros)) return `/panel/gimnasio${query}`
   return `/admin/ventas/dashboard${query}`
 }
 

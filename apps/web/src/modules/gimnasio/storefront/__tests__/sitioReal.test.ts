@@ -15,7 +15,7 @@ import Home from '../Home'
 import HomeReal from '../HomeReal'
 import ReservaReal from '../ReservaReal'
 import SitioReal from '../SitioReal'
-import { SitioProvider, rutaDelNegocio } from '../rutas'
+import { SitioProvider, miClaseDelNegocio, rutaDelNegocio } from '../rutas'
 
 vi.mock('next/router', () => ({ useRouter: () => ({ query: {} }) }))
 
@@ -68,13 +68,14 @@ function carga(over: { planes?: typeof PLANES; listaDeEspera?: boolean; whatsapp
 const dibujar = (el: ReactElement) => renderToStaticMarkup(
   // Los hijos van como prop: los dos proveedores los piden en su tipo y este test no es .tsx.
   // eslint-disable-next-line react/no-children-prop
-  createElement(SitioProvider, { valor: { real: true, ruta: rutaDelNegocio('box-norte') }, children: createElement(RelojProvider, { reloj: { hoy: HOY, ahora: 600 }, children: el }) }),
+  createElement(SitioProvider, { valor: { real: true, ruta: rutaDelNegocio('box-norte'), miClase: miClaseDelNegocio('box-norte') }, children: createElement(RelojProvider, { reloj: { hoy: HOY, ahora: 600 }, children: el }) }),
 )
 /** El texto que se lee, sin etiquetas ni estilos. */
 const texto = (html: string) => html.replace(/<style[^>]*>[\s\S]*?<\/style>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&#x27;/g, "'").replace(/\s+/g, ' ')
 
 const API: ApiDelSitio = {
   tienda: vi.fn(), config: vi.fn(), recursos: vi.fn(), planes: vi.fn(), grilla: vi.fn(), retener: vi.fn(), confirmar: vi.fn(), cancelar: vi.fn(), anotarseEnEspera: vi.fn(),
+  miReserva: vi.fn(), miEspera: vi.fn(), salirDeEspera: vi.fn(),
 }
 const reserva = (c: CargaSitio, query: Record<string, unknown> = {}, inicial?: Partial<EstadoDeReserva>, ahoraMs = 0) =>
   dibujar(createElement(ReservaReal, { carga: c, api: API, query, ahoraMs, onCambio: () => {}, ...(inicial ? { inicial: { ...RESERVA_INICIAL, ...inicial } } : {}) }))
@@ -111,7 +112,7 @@ describe('la portada del sitio real', () => {
   it('hoy muestra las clases que quedan con sus lugares; la completa lleva a la lista de espera', () => {
     expect(html).toContain('href="/tienda/box-norte/reserva?clase=r-haltero&amp;fecha=2026-11-25"')
     expect(t).toContain('Halterofilia')
-    expect(t).toContain('Profe a confirmar · Box · 60 min')
+    expect(t).toContain('Coach a confirmar · Box · 60 min')
     expect(t).toContain('Completa · lista de espera')
     expect(html).toContain('aria-label="Halterofilia a las 18:00, completa: lista de espera"')
   })
@@ -159,7 +160,10 @@ describe('la portada del sitio real', () => {
     const sin = texto(dibujar(createElement(HomeReal, { carga: carga({ planes: [], whatsapp: null }) })))
     expect(sin).not.toContain('Planes y pases')
     expect(sin).not.toContain('planes, desde')
-    expect(sin).toContain('Horarios y contacto')
+    // Sin teléfono no hay contacto: la sección se llama solo "Horarios".
+    expect(sin).toContain('Horarios Lun')
+    expect(sin).not.toContain('Horarios y contacto')
+    expect(sin).not.toContain('WhatsApp')
   })
 })
 
@@ -222,7 +226,7 @@ describe('reservar en el sitio real', () => {
 describe('los datos y el final de la reserva', () => {
   const WOD = { clase: 'r-wod', fecha: LUNES }
   // El lugar del WOD del lunes, guardado hasta las 10:10 de Argentina.
-  const LUGAR = { token: 'tok-1', hasta: '2026-11-25T13:10:00.000Z', firma: 'r-wod|2026-11-30|1140' }
+  const LUGAR = { token: 'tok-1', hasta: '2026-11-25T13:10:00.000Z', vence: new Date('2026-11-25T13:10:00.000Z').getTime(), firma: 'r-wod|2026-11-30|1140' }
   const ANTES = new Date('2026-11-25T13:00:00.000Z').getTime()
   const DESPUES = new Date('2026-11-25T13:11:00.000Z').getTime()
   const claseWod = () => carga().dias.find(d => d.fecha === LUNES)!.clases[0]
@@ -265,11 +269,15 @@ describe('los datos y el final de la reserva', () => {
     expect(html).toMatch(/<p class="rv-nota rv-nota--aviso" role="alert"[^>]*>Hay que reservar con al menos 30 minutos de anticipación\.<\/p>/)
   })
 
-  it('reservado: el código, cuándo es, que el pago es en el lugar y la vuelta al inicio del negocio', () => {
-    const html = reserva(carga(), WOD, { terminada: { tipo: 'reserva', clase: claseWod(), codigo: 'ABC234', pendiente: false, nombre: 'Ana Sosa', email: 'ana@test.com' } })
+  it('reservado: el código, cuándo es, que el pago es en el lugar, el enlace personal y la vuelta al inicio del negocio', () => {
+    const html = reserva(carga(), WOD, { terminada: { tipo: 'reserva', clase: claseWod(), codigo: 'ABC234', pendiente: false, nombre: 'Ana Sosa', email: 'ana@test.com', token: 'tok-1' } })
     const t = texto(html)
     expect(t).toContain('Tu lugar está reservado')
-    expect(t).toContain('Te esperamos, Ana. Te mandamos el detalle a ana@test.com. Si no podés ir, avisá con al menos 2 h de anticipación.')
+    expect(t).toContain('Te esperamos, Ana. Te mandamos el detalle a ana@test.com. Si no podés ir, cancelalo con al menos 2 h de anticipación desde tu enlace.')
+    // El enlace personal (/mi-clase/<token>): el mismo de los emails, también para quien no dejó email.
+    expect(html).toContain('href="/tienda/box-norte/mi-clase/tok-1"')
+    expect(t).toContain('Ver o cancelar tu lugar')
+    expect(t).toContain('Guardá este enlace (también te llega por email)')
     expect(t).toMatch(/Código ABC234/)
     expect(t).toMatch(/Clase WOD Cuándo Lunes 30 de noviembre · 19:00 a 20:00 Dónde Box · con Nico Pago En Box Norte: con tu plan o la clase suelta/i)
     expect(t).toContain('Agregar al calendario')
@@ -279,20 +287,27 @@ describe('los datos y el final de la reserva', () => {
   })
 
   it('si el negocio confirma a mano, dice que el pedido quedó a confirmar', () => {
-    const t = texto(reserva(carga(), WOD, { terminada: { tipo: 'reserva', clase: claseWod(), codigo: 'ABC234', pendiente: true, nombre: 'Ana Sosa', email: null } }))
+    const t = texto(reserva(carga(), WOD, { terminada: { tipo: 'reserva', clase: claseWod(), codigo: 'ABC234', pendiente: true, nombre: 'Ana Sosa', email: null, token: 'tok-1' } }))
     expect(t).toContain('Recibimos tu pedido')
     expect(t).toContain('Box Norte tiene que confirmarlo. Preguntá en Box Norte si quedó confirmado.')
     expect(t).not.toContain('Tu lugar está reservado')
   })
 
   it('en la lista de espera: su lugar en la lista y cómo se entera; sin email, que pregunte', () => {
-    const base = { tipo: 'espera' as const, clase: claseWod(), posicion: 2, yaEstaba: false, nombre: 'Ana Sosa' }
-    const con = texto(reserva(carga(), WOD, { terminada: { ...base, email: 'ana@test.com' } }))
+    const base = { tipo: 'espera' as const, clase: claseWod(), posicion: 2, yaEstaba: false, nombre: 'Ana Sosa', token: 'tok-e' }
+    const conHtml = reserva(carga(), WOD, { terminada: { ...base, email: 'ana@test.com' } })
+    // Con el enlace de la espera se ve el lugar en la lista y se sale.
+    expect(conHtml).toContain('href="/tienda/box-norte/mi-clase/tok-e?espera=1"')
+    expect(texto(conHtml)).toContain('Ver tu lugar en la lista')
+    const con = texto(conHtml)
     expect(con).toContain('Estás en la lista de espera')
     expect(con).toContain('Estás en el lugar 2 de la lista. Si alguien cancela, el lugar pasa a ser tuyo. Te avisamos a ana@test.com.')
     expect(con).not.toContain('Agregar al calendario')
     expect(con).not.toContain('Código')
-    const sin = texto(reserva(carga(), WOD, { terminada: { ...base, email: null, yaEstaba: true } }))
+    // Quien ya estaba en la lista no recibe el enlace de nuevo (la API no lo repite): sin botón.
+    const sinHtml = reserva(carga(), WOD, { terminada: { ...base, email: null, yaEstaba: true, token: null } })
+    expect(sinHtml).not.toContain('/mi-clase/')
+    const sin = texto(sinHtml)
     expect(sin).toContain('Ya estabas en la lista de esta clase: seguís en tu lugar.')
     expect(sin).toContain('Como no dejaste un email no te llega el aviso: preguntá en Box Norte.')
   })

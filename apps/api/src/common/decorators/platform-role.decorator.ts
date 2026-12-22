@@ -31,3 +31,25 @@ export const SuperadminYMarketing = () => PlatformRole('SUPERADMIN', 'MARKETING'
 
 /** Lectura abierta a todo el equipo, marketing incluido (por ejemplo el Resumen): el OPERATOR también pasa. */
 export const TodoElEquipo = () => PlatformRole('SUPERADMIN', 'OPERATOR', 'MARKETING');
+
+// ── Permisos que se habilitan por persona ────────────────────────────────────
+//
+// Un rol decide lo que alguien puede por defecto. Un PERMISO es una excepción que
+// un superadmin le habilita (o le saca) a una persona puntual desde Superadmin →
+// Admins, sin cambiarle el rol: por ejemplo, que alguien de marketing pueda
+// publicar el sitio web. Vive en `platform_admins.permisos` y el AuthGuard lo lee
+// de la base en cada pedido, así que sacarlo corta en el próximo request.
+//
+// Un SUPERADMIN ya puede todo: los permisos solo le suman a quien no lo es.
+export const PLATFORM_PERMISO_KEY = 'platformPermiso';
+
+/** Los permisos que existen. Sumar uno acá, en el DTO de admins (ya lo toma de esta lista) y en la web (modules/superadmin/permisos.ts). */
+export const PERMISOS_DE_PLATAFORMA = ['sitio'] as const;
+export type PermisoDePlataforma = (typeof PERMISOS_DE_PLATAFORMA)[number];
+
+/**
+ * Además de los roles que pida la ruta, la abre a quien tenga este permiso, sea
+ * cual sea su rol. El sitio web, por ejemplo, es de superadmin, y un superadmin
+ * se lo puede habilitar a alguien de marketing.
+ */
+export const ConPermiso = (permiso: PermisoDePlataforma) => SetMetadata(PLATFORM_PERMISO_KEY, permiso);

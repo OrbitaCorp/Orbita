@@ -664,6 +664,33 @@ Código en `src/marketing/videos/`; tablas `marketing_videos`, `marketing_video_
 Para agregar el conector en Claude (una vez por persona): Configuración → Conectores → «Agregar conector personalizado»
 con `https://api.orbita.site/api/v1/mcp`. Requiere un plan de Claude que permita conectores personalizados.
 
+## Notificaciones de la app de celular
+
+La app de iOS y Android (`apps/mobile`) recibe en el teléfono los avisos del negocio: un pedido, un pago, una
+reserva, un chat que pide respuesta. Las manda esta API (`src/notificaciones-app/`) por el servicio de Expo, que
+entrega a Apple y a Google con un solo pedido HTTP. Cómo funciona de punta a punta: `apps/mobile/README.md`
+§ Notificaciones.
+
+- **Migración** `20261207120000_dispositivos_app`: agrega la tabla `dispositivos_app` (un teléfono por fila, atado a
+  la sesión del panel con la que se registró). Es aditiva: `./deploy/prisma-prod.sh migrate deploy` antes de
+  `deploy.sh`, como siempre.
+- **Secretos: ninguno obligatorio.** El servicio de Expo no pide clave para mandar. `EXPO_ACCESS_TOKEN` hace falta
+  solo si se prende "Enhanced Security for Push Notifications" en expo.dev; ese día se suma a Secret Manager y a
+  `SECRETS=` de `deploy.sh`. `EXPO_PUSH_API` es solo para probar en local contra un servidor que hace de Expo
+  (`apps/mobile/scripts/expo-de-prueba.cjs`): no va en producción ni en staging.
+- **Sin cron.** El aviso sale en el mismo pedido que lo dispara (el pedido a Expo va primero, porque con
+  `--cpu-throttling` lo que queda para después de responder casi no recibe CPU). Los teléfonos de sesiones
+  vencidas o revocadas se borran en el envío siguiente de ese negocio; los que Expo informa como desinstalados,
+  también.
+- **La sesión del panel dura 60 días adentro de la app** (7 en el navegador): `APP_MEMBER_REFRESH_DAYS` en
+  `auth.service.ts`. El BFF de la web marca el pedido cuando viene de la app.
+- **Para que lleguen a un teléfono real** faltan cuentas, no código: el proyecto de Expo, Firebase para Android y la
+  cuenta de Apple (`apps/mobile/README.md` § Lo que falta para que salgan de verdad). Hasta entonces la app no
+  ofrece activarlas y esta parte de la API no manda nada: sin teléfonos registrados, el envío no hace ningún
+  pedido a Expo.
+- **Staging:** comparte la base de dev, así que un teléfono registrado contra staging recibe también lo que pase en
+  local con ese negocio.
+
 ## Ver logs
 
 ```bash

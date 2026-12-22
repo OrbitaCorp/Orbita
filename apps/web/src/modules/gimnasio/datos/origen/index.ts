@@ -18,10 +18,12 @@
 //   socios    los alumnos y el plan de cada uno           tarea del 17/11
 //   planes    planes y precios                            tarea del 18/11
 //   y con qué se paga cada lugar (el pack se descuenta)   tarea del 19/11
-// Las tres últimas van por la API propia de Gimnasio (gimnasioApi.ts), al lado
-// del motor de reservas. El resto (equipo, actividades, reglas, mensajes,
-// pagos…) se ve con lo que se puede armar desde la API y todavía no guarda:
-// el panel lo avisa.
+//   configuracion → horarios: los días y el horario del negocio (la config
+//             de reservas)                                29/11
+// Socios, planes y cómo se paga van por la API propia de Gimnasio
+// (gimnasioApi.ts), al lado del motor de reservas. El resto (equipo,
+// actividades, reglas, mensajes, pagos, los datos del negocio…) se ve con lo
+// que se puede armar desde la API y todavía no guarda: el panel lo avisa.
 import { createContext, createElement, useContext, type ReactNode } from 'react'
 import type { ISO } from '@/lib/reservas/fechas'
 import type { Inscripcion, NegocioGym, Pago, RubroGym, Socio } from '../index'
@@ -77,6 +79,11 @@ export interface AccionesGimnasio {
 /** Lo que el origen le da al panel. */
 export interface VistaGimnasio {
   tipo: 'demo' | 'api'
+  /**
+   * El rubro con el que se habla (Alumnos o Socios, Coach o Profe…): en la demo, el que se eligió (?rubro=); con la
+   * API, el del negocio (sus subrubros del alta).
+   */
+  rubro: RubroGym
   negocio: NegocioGym
   socios: Socio[]
   inscripciones: Inscripcion[]
@@ -101,8 +108,11 @@ export interface VistaGimnasio {
   desactualizado: boolean
   /** Vuelve a leer todo. */
   actualizar(): void
-  /** Si lo que se cambia en esa sección queda guardado en este origen. */
-  guarda(seccion: SeccionGimnasio): boolean
+  /**
+   * Si lo que se cambia en esa sección queda guardado en este origen. `pestana`, para las secciones con pestañas: con
+   * la API, de Configuración guarda Horarios y no los datos del negocio.
+   */
+  guarda(seccion: SeccionGimnasio, pestana?: string): boolean
   /** Lo que no es igual en la demo y en la API. */
   puede: Capacidades
   /**
@@ -111,10 +121,17 @@ export interface VistaGimnasio {
    */
   verFecha(fecha: ISO): void
   /**
+   * Que estén las inscripciones de esos días, sin cambiar el día que se relee cada minuto: Ingresos pide así el período
+   * que muestra y el que compara (la API agranda la ventana; la demo ya tiene todo).
+   */
+  verPeriodo(desde: ISO, hasta: ISO): void
+  /**
    * Hasta qué día (incluido) están leídas las inscripciones; null si están todas (la demo). De lo que cae más lejos
    * todavía no se sabe nada: las reservas adentro de un día sin clases de más adelante no se muestran como cero.
    */
   leidoHasta: ISO | null
+  /** Desde qué día están leídas las inscripciones; null si están todas (la demo). Ingresos espera a tener su período. */
+  leidoDesde: ISO | null
   acciones: AccionesGimnasio
 }
 
@@ -148,6 +165,12 @@ export interface Capacidades {
    * anterior: lo resuelve la API. En la demo, el plan nuevo arranca hoy y pisa al que había.
    */
   renovarContinua: boolean
+  /**
+   * Ingresos ve todas las ventas de planes. La demo las arma con su historia de ejemplo; con la API, todavía solo los
+   * planes que la API devuelve (los que valen hoy, los que arrancan después y el último de quien no tiene ninguno): los
+   * que ya vencieron y se reemplazaron no se ven hasta que exista el historial de ventas.
+   */
+  historialDeVentas: boolean
 }
 
 export interface OrigenGimnasio {

@@ -9,11 +9,16 @@
 import { useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 
-export function Toggle({ defaultOn = false, on, onChange, disabled = false }: {
+export function Toggle({ defaultOn = false, on, onChange, disabled = false, label }: {
     defaultOn?: boolean
     on?: boolean
     onChange?: (on: boolean) => void
     disabled?: boolean
+    // Con `label`, la llavecita es un interruptor de verdad para un lector de
+    // pantalla y para el teclado (role="switch", su nombre, Enter y espacio), y
+    // se toca en 44 × 44 sin cambiar cómo se ve. Sin `label`, como siempre: las
+    // pantallas que la usan adentro de una fila o un botón que ya la manejan no cambian.
+    label?: string
 }) {
     const [interno, setInterno] = useState(defaultOn)
     const activo = on ?? interno
@@ -22,9 +27,9 @@ export function Toggle({ defaultOn = false, on, onChange, disabled = false }: {
         if (onChange) onChange(!activo)
         else setInterno(o => !o)
     }
-    return (
+    const llave = (
         <span
-            onClick={click}
+            onClick={label ? undefined : click}
             className="ds-hover"
             data-disabled={disabled || undefined}
             style={{
@@ -36,6 +41,26 @@ export function Toggle({ defaultOn = false, on, onChange, disabled = false }: {
             }}
         >
             <span style={{ position: 'absolute', top: activo ? 3 : 2, left: activo ? 21 : 2, width: 16, height: 16, borderRadius: '50%', background: '#fff', boxShadow: '0 1px 3px rgba(15,23,42,0.15)', transition: 'left 200ms' }} />
+        </span>
+    )
+    if (!label) return llave
+    return (
+        <span
+            role="switch"
+            aria-checked={activo}
+            aria-label={label}
+            aria-disabled={disabled || undefined}
+            tabIndex={disabled ? -1 : 0}
+            onClick={click}
+            onKeyDown={e => {
+                if (e.key !== 'Enter' && e.key !== ' ') return
+                e.preventDefault()
+                click()
+            }}
+            // El área de toque crece hasta 44 × 44 hacia afuera; el lugar que ocupa sigue siendo el de la llavecita.
+            style={{ display: 'inline-flex', padding: '11px 2px', margin: '-11px -2px', borderRadius: 14, cursor: disabled ? 'not-allowed' : 'pointer', flexShrink: 0 }}
+        >
+            {llave}
         </span>
     )
 }

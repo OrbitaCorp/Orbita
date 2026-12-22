@@ -14,7 +14,7 @@ import {
 } from '@/lib/platform/api'
 import {
   LayoutDashboard, Store, Globe, Users, ShieldCheck, ScrollText, Mail, Ticket, Tag, Wand2, ClipboardCheck, LifeBuoy,
-  Search, Plus, DollarSign, Bot, Send, Blocks, Megaphone, HeartHandshake,
+  Search, Plus, DollarSign, Bot, Send, Blocks, Megaphone, HeartHandshake, Paintbrush,
 } from 'lucide-react'
 import { SuperAdminShell, type ItemNav } from './Shell'
 import { TabDescuentos } from './Descuentos'
@@ -29,6 +29,8 @@ import { TabCorreo } from './Correo'
 import { TabMarketing } from './Marketing'
 import { TabSeguimiento } from './Seguimiento'
 import { TabNegociosContacto } from './NegociosContacto'
+import { TabSitio } from './sitio/Sitio'
+import { NOMBRE_CORTO_DE_PERMISO, PERMISOS_DE_PLATAFORMA, tienePermiso, type PermisoDePlataforma } from './permisos'
 import {
   useFetch, Grid, Row2, Kpi, Card, Table, StatusBadge, SubBadge, Pill, Chip,
   Loader, ErrorBox, Empty, ModalShell, Field, ConfirmModal, PageHeader,
@@ -46,7 +48,14 @@ const ES_TAB = (v: unknown): v is Tab => typeof v === 'string' && NAV.some((n) =
 // El rol de marketing ve solo estas secciones (el servidor además le cierra todo lo demás, aunque llame a la API a mano).
 // En Negocios ve otra pantalla: solo contacto y dirección de la tienda (NegociosContacto.tsx).
 const SECCIONES_DE_MARKETING: Tab[] = ['resumen', 'negocios', 'marketing', 'correo']
-export const navDelRol = (rol: string | undefined) => (rol === 'MARKETING' ? NAV.filter((n) => SECCIONES_DE_MARKETING.includes(n.id)) : NAV)
+// Lo que un permiso le suma a quien no ve esa sección por su rol (Superadmin → Admins → Editar). Hoy, a alguien de
+// marketing con el permiso «sitio» le aparece «Sitio web» (la API lo deja entrar con ese mismo permiso).
+const SECCION_DE_PERMISO: Partial<Record<Tab, PermisoDePlataforma>> = { sitio: 'sitio' }
+export const navDelRol = (rol: string | undefined, permisos: string[] = []) => (
+  rol === 'MARKETING'
+    ? NAV.filter((n) => SECCIONES_DE_MARKETING.includes(n.id) || (SECCION_DE_PERMISO[n.id] !== undefined && permisos.includes(SECCION_DE_PERMISO[n.id]!)))
+    : NAV
+)
 
 export function SuperAdminDashboard() {
   const { user, logout, marcarContrasenaPropia } = useAuth()
@@ -55,7 +64,9 @@ export function SuperAdminDashboard() {
   // sección queda enlazable, el botón "atrás" del navegador funciona, y el
   // "volver" de la ficha de un negocio aterriza en Negocios y no en Resumen.
   const rol = user?.type === 'platform_admin' ? user.admin.role : undefined
-  const tab: Tab = ES_TAB(router.query.seccion) && (rol !== 'MARKETING' || SECCIONES_DE_MARKETING.includes(router.query.seccion)) ? router.query.seccion : 'resumen'
+  const permisos = user?.type === 'platform_admin' ? (user.admin.permisos ?? []) : []
+  const visibles = navDelRol(rol, permisos)
+  const tab: Tab = ES_TAB(router.query.seccion) && visibles.some((n) => n.id === router.query.seccion) ? router.query.seccion : 'resumen'
   const setTab = (t: Tab) => void router.push(`/superadmin?seccion=${t}`, undefined, { shallow: true })
 
   // Consultas de soporte abiertas, para la pastilla del sidebar: es lo único
@@ -84,7 +95,7 @@ export function SuperAdminDashboard() {
     [esAdmin, tickSoporte],
   )
   const orbiApagado = estadoOrbi?.estado.status === 'MAINTENANCE' ? 1 : 0
-  const items = navDelRol(rol).map((n) => (
+  const items = visibles.map((n) => (
     n.id === 'soporte' ? { ...n, badge: abiertas }
       : n.id === 'orbi' ? { ...n, badge: orbiApagado, badgeLabel: 'apagado' }
         : n
@@ -112,6 +123,8 @@ export function SuperAdminDashboard() {
     >
       {tab === 'resumen' && <TabResumen sinFacturacion={user.admin.role === 'MARKETING'} />}
       {tab === 'wizard' && <TabWizard />}
+      {/* Publicar es de superadmin, o de quien tenga el permiso «sitio»; el operador solo mira (lo mismo que exige la API). */}
+      {tab === 'sitio' && <TabSitio puedeEditar={tienePermiso(user.admin, 'sitio')} />}
       {tab === 'negocios' && (user.admin.role === 'MARKETING' ? <TabNegociosContacto /> : <TabNegocios />)}
       {tab === 'seguimiento' && <TabSeguimiento puedeEnviar={user.admin.role === 'SUPERADMIN'} adminEmail={user.admin.email} />}
       {tab === 'soporte' && <TabSoporte currentAdminId={user.admin.id} onCambio={refrescarSoporte} />}
@@ -132,7 +145,7 @@ export function SuperAdminDashboard() {
   )
 }
 
-export type Tab = 'resumen' | 'wizard' | 'negocios' | 'seguimiento' | 'soporte' | 'dominios' | 'duenos' | 'descuentos' | 'campanias' | 'modulos' | 'auditoria' | 'admins' | 'logs' | 'testeo' | 'costos' | 'orbi' | 'correo' | 'marketing'
+export type Tab = 'resumen' | 'wizard' | 'negocios' | 'seguimiento' | 'soporte' | 'dominios' | 'duenos' | 'descuentos' | 'campanias' | 'modulos' | 'auditoria' | 'admins' | 'logs' | 'testeo' | 'costos' | 'orbi' | 'correo' | 'marketing' | 'sitio'
 // Mismos 7 destinos de siempre, en el mismo orden, ahora agrupados en el
 // sidebar: primero la foto general, después lo que es de los clientes y al
 // final lo de puertas adentro de Órbita.
@@ -142,6 +155,10 @@ export const NAV: ItemNav<Tab>[] = [
   // que alguien sea un negocio, y se lee junto con el resumen, no con la
   // gestión de clientes que ya entraron.
   { id: 'wizard', label: 'Wizard', Icono: Wand2, grupo: 'General' },
+  // El editor de orbita.site: textos, secciones y la temática de cada fecha
+  // (Navidad, Hot Sale…), con vista previa y sin desplegar. En General porque es
+  // la cara de Órbita hacia afuera, no la gestión de un cliente ni algo interno.
+  { id: 'sitio', label: 'Sitio web', Icono: Paintbrush, grupo: 'General' },
   { id: 'negocios', label: 'Negocios', Icono: Store, grupo: 'Clientes' },
   // Pegado a Negocios: en qué etapa está cada tienda y el correo de
   // seguimiento de esa etapa, con botón de WhatsApp al número de la casilla.
@@ -625,7 +642,12 @@ function TabAdmins({ currentAdminId }: { currentAdminId: string }) {
                 <span style={{ color: 'var(--color-body)' }}>{a.email}</span>
                 {a.personalEmail && <span style={{ fontSize: 11.5, color: 'var(--color-muted)' }}>Personal: {a.personalEmail}</span>}
               </span>,
-              <Pill key="r" text={ROLE_LABELS[a.role] ?? a.role} tone={a.role === 'SUPERADMIN' ? 'blue' : 'gray'} />,
+              <span key="r" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                <Pill text={ROLE_LABELS[a.role] ?? a.role} tone={a.role === 'SUPERADMIN' ? 'blue' : 'gray'} />
+                {a.role !== 'SUPERADMIN' && (a.permisos ?? []).map((p) => (
+                  <Chip key={p} text={`+ ${NOMBRE_CORTO_DE_PERMISO[p as PermisoDePlataforma] ?? p}`} tone="violet" title="Permiso habilitado por un superadmin" />
+                ))}
+              </span>,
               <span key="acc" style={{ fontSize: 12.5, color: 'var(--color-muted)' }}>
                 {[a.hasPassword && (a.hasTempPassword ? 'Contraseña temporal' : 'Contraseña'), a.hasGoogle && 'Google'].filter(Boolean).join(' · ') || 'Todavía no configuró'}
               </span>,
@@ -703,8 +725,10 @@ function AdminFormModal({ admin, onClose, onSaved }: { admin: AdminRow | null; o
   const [role, setRole] = useState<PlatformAdminRole>(admin?.role ?? 'OPERATOR')
   const [jobTitle, setJobTitle] = useState(admin?.jobTitle ?? '')
   const [personalEmail, setPersonalEmail] = useState(admin?.personalEmail ?? '')
+  const [permisos, setPermisos] = useState<string[]>(admin?.permisos ?? [])
   const [error, setError] = useState('')
   const [guardando, setGuardando] = useState(false)
+  const alternarPermiso = (p: PermisoDePlataforma) => setPermisos((actuales) => (actuales.includes(p) ? actuales.filter((x) => x !== p) : [...actuales, p]))
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -715,7 +739,8 @@ function AdminFormModal({ admin, onClose, onSaved }: { admin: AdminRow | null; o
     }
     setGuardando(true)
     try {
-      const input = { name: name.trim(), email: email.trim(), role, jobTitle: jobTitle.trim(), personalEmail: personalEmail.trim() }
+      // A un superadmin no se le mandan permisos: ya puede todo (y la API igual se los vaciaría).
+      const input = { name: name.trim(), email: email.trim(), role, jobTitle: jobTitle.trim(), personalEmail: personalEmail.trim(), permisos: role === 'SUPERADMIN' ? [] : permisos }
       if (admin) await platformApi.updateAdmin(admin.id, input)
       else await platformApi.createAdmin(input)
       onSaved()
@@ -752,6 +777,30 @@ function AdminFormModal({ admin, onClose, onSaved }: { admin: AdminRow | null; o
             <option value="SUPERADMIN">Super administrador</option>
           </select>
         </Field>
+        <fieldset style={{ margin: 0, padding: 0, border: 'none', display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <legend style={{ padding: 0, marginBottom: 7, fontSize: 13, fontWeight: 600, color: 'var(--color-text)' }}>Permisos extra</legend>
+          {role === 'SUPERADMIN' ? (
+            <p style={{ margin: 0, fontSize: 12, color: 'var(--color-muted)', lineHeight: 1.45 }}>Un super administrador ya puede todo: no necesita permisos extra.</p>
+          ) : (
+            <>
+              <p style={{ margin: 0, fontSize: 12, color: 'var(--color-muted)', lineHeight: 1.45 }}>
+                Lo que le habilitás a esta persona además de lo de su rol. Se lo podés sacar cuando quieras: deja de valer al instante.
+              </p>
+              {PERMISOS_DE_PLATAFORMA.map((p) => {
+                const activo = permisos.includes(p.id)
+                return (
+                  <label key={p.id} className="ds-hover" style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '10px 12px', borderRadius: 10, border: `1px solid ${activo ? 'var(--color-primary)' : 'var(--color-border)'}`, background: activo ? 'var(--color-primary-bg)' : 'var(--color-bg)', cursor: 'pointer' }}>
+                    <input type="checkbox" checked={activo} onChange={() => alternarPermiso(p.id)} style={{ marginTop: 2, width: 16, height: 16, accentColor: 'var(--color-primary)', flexShrink: 0 }} />
+                    <span>
+                      <span style={{ display: 'block', fontSize: 13, fontWeight: 600, color: 'var(--color-text)' }}>{p.nombre}</span>
+                      <span style={{ display: 'block', marginTop: 2, fontSize: 12, fontWeight: 400, color: 'var(--color-muted)', lineHeight: 1.45 }}>{p.detalle}</span>
+                    </span>
+                  </label>
+                )
+              })}
+            </>
+          )}
+        </fieldset>
         {!admin && (
           <p style={{ margin: 0, fontSize: 12, color: 'var(--color-muted)' }}>
             Sin contraseña inicial: entra vinculando su cuenta de Google en el primer login, o la creás después con "Restablecer contraseña" (le llega por mail).

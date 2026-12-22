@@ -1,6 +1,7 @@
-import { IsString, IsOptional, IsNumber, IsInt, IsBoolean, IsUUID, IsEmail, IsArray, IsIn, IsObject, ValidateNested, ValidateIf, MaxLength, Min } from 'class-validator';
+import { IsString, IsOptional, IsNumber, IsInt, IsBoolean, IsUUID, IsEmail, IsArray, IsIn, IsObject, ValidateNested, ValidateIf, MaxLength, Min, ArrayUnique } from 'class-validator';
 import { Type, Transform } from 'class-transformer';
 import { NormalizedEmail, normalizeEmail } from '../../common/decorators/normalized-email.decorator';
+import { PERMISOS_DE_PLATAFORMA } from '../../common/decorators/platform-role.decorator';
 
 export class UpsertPlatformAdminDto {
   @IsString() @MaxLength(80) name!: string;
@@ -14,4 +15,8 @@ export class UpsertPlatformAdminDto {
   @Transform(({ value }) => normalizeEmail(value))
   @IsEmail() @MaxLength(120)
   personalEmail?: string;
+  // Permisos que se le habilitan a quien no es superadmin (ver PERMISOS_DE_PLATAFORMA). Ausente = no se tocan.
+  // A un SUPERADMIN no se le guardan: ya puede todo.
+  @IsOptional() @IsArray() @ArrayUnique() @IsIn(PERMISOS_DE_PLATAFORMA, { each: true })
+  permisos?: string[];
 }

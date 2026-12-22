@@ -18,6 +18,7 @@
 // donde empezó.
 
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
+import { enApp, useEnApp } from '@/lib/app/enApp';
 
 // Paleta de la escena por tema. En claro NO se invierte sin más: un planeta
 // negro sobre fondo blanco quedaba como un agujero. Se convierte en un amanecer
@@ -230,18 +231,25 @@ function nuevoCometa(W: number, H: number, marcado = false): Cometa {
  * <main> que scrollea adentro de un armazón y la ventana no se mueve (así que el viaje del
  * planeta con el scroll no aplica y queda fijo). `satelite` suma el satélite del logo
  * recorriendo el anillo de adentro, en su propia capa; la landing no lo usa.
+ * `paletaPropia` pisa a las dos: es la paleta teñida de una temática de orbita.site (la arma
+ * lib/sitio/color.ts a partir del color de acento). Tiene que llegar memoizada: el canvas se
+ * rearma cada vez que cambia la paleta.
  */
-export function EscenaEspacial({ planeta = true, oscuro = true, paleta: nombrePaleta, contenedor = false, satelite = false }: { planeta?: boolean; oscuro?: boolean; paleta?: keyof typeof PALETAS; contenedor?: boolean; satelite?: boolean }) {
+export function EscenaEspacial({ planeta = true, oscuro = true, paleta: nombrePaleta, paletaPropia, contenedor = false, satelite = false }: { planeta?: boolean; oscuro?: boolean; paleta?: keyof typeof PALETAS; paletaPropia?: Paleta | null; contenedor?: boolean; satelite?: boolean }) {
     // Sin indicación la escena va en oscuro, que es su diseño.
     const isDark = oscuro;
-    const paleta = PALETAS[nombrePaleta ?? (isDark ? 'oscuro' : 'claro')];
+    const paleta = paletaPropia ?? PALETAS[nombrePaleta ?? (isDark ? 'oscuro' : 'claro')];
     const [medidas, setMedidas] = useState({ W: 0, H: 0 });
     const raizRef = useRef<HTMLDivElement>(null);
     const escenaRef = useRef<HTMLDivElement>(null);
     const brilloRef = useRef<HTMLDivElement>(null);
     const canvasRef = useRef<HTMLCanvasElement>(null);
     // El satélite se anima con SMIL: con prefers-reduced-motion directamente no se dibuja.
-    const sinMovimiento = useSyncExternalStore(suscribirMovimiento, movimientoReducido, () => false);
+    // El satélite que recorre el anillo es una animación que no termina: sin
+    // ella con movimiento reducido y adentro de la app (ver `quieto`, abajo).
+    const reducido = useSyncExternalStore(suscribirMovimiento, movimientoReducido, () => false);
+    const enLaApp = useEnApp();
+    const sinMovimiento = reducido || enLaApp;
     const idReact = useId();
     const idHalo = `ee-halo-${idReact.replace(/\W/g, '')}`;
 
@@ -297,7 +305,10 @@ export function EscenaEspacial({ planeta = true, oscuro = true, paleta: nombrePa
 
         const iniciar = () => {
         if (cancelado) return;
-        const quieto = window.matchMedia(MOVIMIENTO_REDUCIDO).matches;
+        // Adentro de la app de Órbita, quieta como con movimiento reducido: el
+        // cielo queda detrás de pantallas que se usan horas (el panel), y una
+        // animación que no termina nunca es batería del teléfono.
+        const quieto = window.matchMedia(MOVIMIENTO_REDUCIDO).matches || enApp();
 
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         const ctx = canvas?.getContext('2d') ?? null;
@@ -315,12 +326,34 @@ export function EscenaEspacial({ planeta = true, oscuro = true, paleta: nombrePa
         let proximoCometa = 700;
         let altoCache = document.documentElement.scrollHeight - H;
 
-        const onScroll = () => { suave.objetivo = window.scrollY; };
+        // La escena se duerme (no dibuja ni pide cuadros) en dos casos, porque
+        // pedir un cuadro por vez sin parar obliga al navegador a repintar todo
+        // el tiempo, y en un celular eso es batería (en la app de Órbita, con el
+        // panel quieto, la vista web repintaba sin descanso; 07/12):
+        //  · Escondida: el cielo del panel en claro queda montado con display:
+        //    none. Al volver a verse le cambia el tamaño, y eso la despierta.
+        //  · Quieta (movimiento reducido, o adentro de la app): las estrellas no
+        //    titilan y no hay cometas, así que nada cambia solo. Se dibuja y se
+        //    duerme hasta el próximo scroll, que es lo que mueve el planeta.
+        const raiz = raizRef.current;
+        const oculta = () => !!raiz && raiz.getClientRects().length === 0;
+        let dormida = false;
+        const despertar = () => {
+            if (!dormida || oculta()) return;
+            dormida = false;
+            anterior = performance.now();
+            raf = requestAnimationFrame(tick);
+        };
+        const despertador = raiz && typeof ResizeObserver === 'function' ? new ResizeObserver(despertar) : null;
+        despertador?.observe(raiz as HTMLDivElement);
+
+        const onScroll = () => { suave.objetivo = window.scrollY; despertar(); };
         const onResize = () => { altoCache = document.documentElement.scrollHeight - H; };
         window.addEventListener('scroll', onScroll, { passive: true });
         window.addEventListener('resize', onResize);
 
         const tick = (ahora: number) => {
+            if (oculta()) { dormida = true; return; }
             const dt = Math.min(ahora - anterior, 50);
             anterior = ahora;
 
@@ -440,11 +473,12 @@ export function EscenaEspacial({ planeta = true, oscuro = true, paleta: nombrePa
                 }
             }
 
+            if (quieto && Math.abs(suave.objetivo - suave.actual) < 0.5) { dormida = true; return; }
             raf = requestAnimationFrame(tick);
         };
 
         raf = requestAnimationFrame(tick);
-        limpiarInterna = () => { window.removeEventListener('scroll', onScroll); window.removeEventListener('resize', onResize); cancelAnimationFrame(raf); };
+        limpiarInterna = () => { window.removeEventListener('scroll', onScroll); window.removeEventListener('resize', onResize); cancelAnimationFrame(raf); despertador?.disconnect(); };
         }; // fin iniciar
 
         // requestIdleCallback no está en Safari: con setTimeout como reemplazo.

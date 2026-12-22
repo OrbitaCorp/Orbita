@@ -4,6 +4,7 @@ import { Public } from '../common/decorators/public.decorator';
 import { OptionalAuth } from '../common/decorators/optional-auth.decorator';
 import { CurrentBusiness } from '../common/decorators/current-business.decorator';
 import { assertCustomerContext } from '../common/utils/assert-customer-context';
+import { IpDelCliente } from '../common/decorators/ip-del-cliente.decorator';
 import { AuthContext } from '../common/types/auth-context.type';
 import { PrismaService } from '../prisma/prisma.service';
 import { StorefrontService } from '../storefront/storefront.service';
@@ -11,6 +12,7 @@ import { ReservasCatalogoService } from './reservas-catalogo.service';
 import { DisponibilidadService } from './disponibilidad.service';
 import { ReservasService } from './reservas.service';
 import { ReservasCalendariosService } from './calendarios/reservas-calendarios.service';
+import { RetencionesPorIp } from './retenciones-por-ip';
 import { esToken } from './dominio/codigos';
 import { ReservasSenaService } from './reservas-sena.service';
 import { ReservasAvanzadoService } from './reservas-avanzado.service';
@@ -41,6 +43,7 @@ export class ReservasPublicoController {
     private readonly reservas: ReservasService,
     private readonly calendarios: ReservasCalendariosService,
     private readonly sena: ReservasSenaService,
+    private readonly retenciones: RetencionesPorIp,
     // La tarjeta de fidelidad en "Mi turno". Opcional para los tests que arman el controller a mano.
     @Optional() private readonly avanzado?: ReservasAvanzadoService,
   ) {}
@@ -143,14 +146,20 @@ export class ReservasPublicoController {
 
   // ─── Reservar ─────────────────────────────────────────────────────────────
 
-  /** Paso 1: tomar el lugar. Devuelve la reserva RETENIDA con su token y hasta cuándo vale. */
+  /**
+   * Paso 1: tomar el lugar. Devuelve la reserva RETENIDA con su token y hasta cuándo vale. `ahora` es la hora del
+   * servidor: el sitio mide con ella cuánto le queda al lugar guardado, aunque el reloj del celular esté corrido.
+   * En Gimnasio, cada visitante tiene a lo sumo RetencionesPorIp.MAXIMO lugares guardados sin confirmar a la vez.
+   */
   @Post('retener')
   @OptionalAuth()
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
-  async retener(@Param('slug') slug: string, @CurrentBusiness() ctx: AuthContext | undefined, @Body() dto: RetenerDto) {
+  async retener(@Param('slug') slug: string, @CurrentBusiness() ctx: AuthContext | undefined, @IpDelCliente() ip: string | undefined, @Body() dto: RetenerDto) {
     const businessId = await this.negocioAbierto(slug);
+    this.retenciones.verificar(dto.modulo, businessId, ip);
     const r = await this.reservas.retener(businessId, dto, dto.clave, dto.notas, this.clienteDe(ctx, businessId));
-    return { ...reservaDto(r, { panel: false }), token: r.tokenAcceso };
+    if (r.estado === 'RETENIDA') this.retenciones.anotar(r.modulo, businessId, ip, r.tokenAcceso, r.retenidaHasta);
+    return { ...reservaDto(r, { panel: false }), token: r.tokenAcceso, ahora: new Date().toISOString() };
   }
 
   /** Paso 2: confirmar la retenida con los datos de la persona. */
@@ -160,7 +169,8 @@ export class ReservasPublicoController {
   async confirmar(@Param('slug') slug: string, @Param('token') token: string, @CurrentBusiness() ctx: AuthContext | undefined, @Body() dto: ConfirmarRetenidaDto) {
     const businessId = await this.negocioAbierto(slug);
     const r = await this.reservas.confirmarRetenida(businessId, this.token(token), dto.cliente, dto.notas, this.clienteDe(ctx, businessId));
-    return { ...reservaDto(r, { panel: false }), token: r.tokenAcceso };
+    this.retenciones.olvidar(token);
+    return { ...reservaDto(r, { panel: false }), token: r.tokenAcceso, ahora: new Date().toISOString() };
   }
 
   /** En un paso: reservar con los datos ya cargados (nace confirmada o pendiente según el negocio). */
@@ -254,6 +264,7 @@ export class ReservasPublicoController {
   async cancelar(@Param('slug') slug: string, @Param('token') token: string, @Body() dto: CancelarDto) {
     const businessId = await this.storefront.resolveBusinessId(slug);
     const r = await this.reservas.cancelar(businessId, { token: this.token(token) }, { actor: 'CLIENTE', motivo: dto.motivo, version: dto.version });
+    this.retenciones.olvidar(token);
     return { ...reservaDto(r.reserva, { panel: false }), sena: r.sena };
   }
 
@@ -288,9 +299,12 @@ export class ReservasPublicoController {
   async miEspera(@Param('slug') slug: string, @Param('token') token: string) {
     const businessId = await this.storefront.resolveBusinessId(slug);
     const { espera, posicion, reserva } = await this.reservas.posicionEnEspera(businessId, this.token(token));
+    // Qué clase (u horario) se espera, como en "mi reserva": el enlace personal lo muestra aunque el negocio esté pausado.
+    const recurso = await this.prisma.reservaRecurso.findFirst({ where: { id: espera.recursoId, businessId }, select: { id: true, nombre: true, tipo: true } });
     return {
       id: espera.id, estado: espera.estado, posicion, inicio: espera.inicio.toISOString(), fin: espera.fin.toISOString(),
       reserva: reserva ? { ...reservaDto(reserva, { panel: false }), token: reserva.tokenAcceso } : null,
+      recurso,
     };
   }
 

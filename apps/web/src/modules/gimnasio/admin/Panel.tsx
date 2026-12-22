@@ -13,8 +13,9 @@
 // Los datos y las acciones salen del origen (datos/origen): la demo, con todo
 // en el navegador (un check-in hecho acá se ve en "Mis clases"), o la API de
 // reservas con la sesión del panel. Con la API, el día y la hora son los de
-// verdad, lo que la API rechaza se avisa con su mensaje, y las secciones que
-// todavía no guardan allá lo dicen en la franja de arriba.
+// verdad, el rubro y el sitio son los del negocio, lo que la API rechaza se
+// avisa con su mensaje, y las secciones que todavía no guardan allá lo dicen
+// en la franja de arriba.
 import { useEffect, useEffectEvent } from 'react'
 import { useRouter } from 'next/router'
 import { BellRing, CalendarDays, CalendarOff, CalendarRange, CloudOff, HandCoins, Hourglass, MessageCircle, RefreshCw, Settings, Shapes, SlidersHorizontal, Tag, UserRound, UserX, Users, Wallet } from 'lucide-react'
@@ -22,11 +23,12 @@ import LayoutPanel, { type AvisoNav, type ItemBusqueda, type ItemNav } from '@/d
 import { Vacio, useAviso } from '@/design-system/reservas/piezas'
 import { SkeletonVista, useCargaSimulada, type FormaSkeleton } from '@/design-system/reservas/skeleton'
 import { DIAS_CORTOS, MESES_CORTOS, diaSemana, diasEntre, esISO, fechaCorta, hhmm, minFecha, partes, sumarDias, type ISO } from '@/lib/reservas/fechas'
-import { ESTADO_PLAN, clasesDelDia, clasesSinProfe, cupoDe, estadoPlanDe, planActualDe, type NegocioGym } from '../datos'
+import { ESTADO_PLAN, clasesDelDia, clasesSinProfe, colorDe, cupoDe, estadoPlanDe, planActualDe, type NegocioGym } from '../datos'
 import { LIMITE_DIAS, useGimnasio, type Resultado, type SeccionGimnasio } from '../datos/origen'
 import { RelojProvider, type Reloj } from '../datos/reloj'
 import { useRubroDemo } from '../demo/BarraDemo'
 import { ruta } from '../storefront/Sitio'
+import { rutaDelNegocio } from '../storefront/rutas'
 import { CSS_PANEL } from './piezas'
 import Clases from './Clases'
 import Socios from './Socios'
@@ -58,11 +60,20 @@ const q1 = (v: unknown) => (typeof v === 'string' ? v : '')
 /** "Sáb 14 nov · 10:40": el día y la hora del panel, en el header. */
 const fechaDelHeader = ({ hoy, ahora }: Reloj) => `${DIAS_CORTOS[diaSemana(hoy)]} ${partes(hoy).dia} ${MESES_CORTOS[partes(hoy).mes - 1]} · ${hhmm(ahora)}`
 const mensajeDe = (e: unknown) => (e instanceof Error && e.message ? e.message : 'No se pudo guardar. Probá de nuevo.')
+/** "vence hoy", "vence mañana" o "vence en 5 días": el aviso de la campanita. */
+const venceTxt = (dias: number) => (dias <= 0 ? 'vence hoy' : dias === 1 ? 'vence mañana' : `vence en ${dias} días`)
+/**
+ * El texto largo si entra, el corto si no: el buscador del header mide 220 px y la bajada de "Tu sitio", el ancho de
+ * la barra lateral. Con "Participantes" los textos largos quedaban cortados ("Buscar participantes, clases o s…").
+ */
+const siEntra = (largo: string, corto: string, max: number) => (largo.length <= max ? largo : corto)
 
 export default function Panel() {
   const router = useRouter()
-  const [rubro] = useRubroDemo()
-  const g = useGimnasio(rubro)
+  const [rubroDemo] = useRubroDemo()
+  const g = useGimnasio(rubroDemo)
+  // El rubro con el que se habla: el de la demo (?rubro=) o, con la API, el del negocio.
+  const rubro = g.rubro
   const { negocio, inscripciones, socios, reloj, acciones } = g
   const { hoy, ahora } = reloj
   const [avisar, aviso] = useAviso()
@@ -126,7 +137,7 @@ export default function Panel() {
     })),
     ...porVencer.slice(0, 5).map(s => ({
       id: `vence-${s.id}`, Icon: BellRing, tono: 'primario' as const, nueva: !!s.vence && diasEntre(hoy, s.vence) <= 3, cuando: s.vence ? `Vence el ${fechaCorta(s.vence)}` : '',
-      titulo: `El plan de ${s.nombre} vence en ${s.vence ? diasEntre(hoy, s.vence) : 0} días`,
+      titulo: `El plan de ${s.nombre} ${venceTxt(s.vence ? diasEntre(hoy, s.vence) : 0)}`,
       detalle: `${planActualDe(negocio, s, hoy)?.nombre ?? 'Plan'} · avisale para que renueve`,
       onAbrir: () => ir('socios', undefined, { socio: s.id }),
     })),
@@ -168,21 +179,28 @@ export default function Panel() {
     }),
   ]
 
+  // "Tu sitio": el de la demo o, con la API, el del negocio (por su subdominio).
+  const quienes = r.socios.toLowerCase()
   const armazon = {
     producto: 'Gimnasio', rubro: r.label, fecha: fechaDelHeader(reloj), activo: vista, tab, onIr: ir,
-    sitio: ruta('inicio', rubro.key), sitioDetalle: `Lo que ven tus ${r.socios.toLowerCase()} para reservar`,
+    sitio: g.tipo === 'api' ? rutaDelNegocio(negocio.slug)('inicio', rubro.key) : ruta('inicio', rubro.key),
+    sitioDetalle: siEntra(`Donde reservan tus ${quienes}`, 'Donde reservan tus clases', 26),
   }
 
   // Lo que el armazón muestra del negocio: el nombre, quién mira y el buscador. Antes de
   // tener los datos, nada: sería el de ejemplo.
   const delNegocio = g.listo
-    ? { negocio: negocio.nombre, usuario: { id: 'yo', nombre: g.usuario.nombre, rol: g.usuario.rol, color: '#1D4ED8' }, busqueda, buscar: `Buscar ${r.socios.toLowerCase()}, clases o secciones` }
+    ? { negocio: negocio.nombre, usuario: { id: 'yo', nombre: g.usuario.nombre, rol: g.usuario.rol, color: colorDe(g.usuario.nombre || negocio.nombre) }, busqueda, buscar: siEntra(`Buscar ${quienes} o clases`, `Buscar ${quienes}`, 24) }
     : { negocio: '' }
 
   // Con la API, una franja dice que el panel es el de un negocio real y si la sección
   // que se mira todavía no guarda allá (se ve con lo que se puede armar de las reservas).
   // Si la última lectura falló, eso va primero: lo que se ve puede no ser lo que hay guardado.
-  const conectadas = items.filter(i => esVista(i.id) && g.guarda(i.id)).map(i => i.label)
+  // De Configuración guarda Horarios y no los datos del negocio: la franja habla de la pestaña que se mira.
+  const conectadas = [
+    ...items.filter(i => esVista(i.id) && !i.subs && g.guarda(i.id)).map(i => i.label),
+    ...SUBS_CONFIG.filter(s => g.guarda('configuracion', s.id)).map(s => s.label),
+  ]
   const yaGuardan = conectadas.length > 1 ? `${conectadas.slice(0, -1).join(', ')} y ${conectadas[conectadas.length - 1]}` : conectadas[0] ?? ''
   const franja = g.tipo === 'api' && g.listo ? (
     g.desactualizado ? (
@@ -193,9 +211,13 @@ export default function Panel() {
       </div>
     ) : (
       <div className="gip-franja" role="status">
-        {g.guarda(vista)
+        {g.guarda(vista, tab)
           ? <span><b>{negocio.nombre}</b> · conectado a la API de reservas: lo que cambies acá queda guardado.</span>
-          : <><CloudOff size={15} aria-hidden /><span><b>Esta sección todavía no guarda en la API.</b> Muestra lo que se puede armar con las reservas o datos de ejemplo; lo que cambies no queda guardado. Ya guardan: {yaGuardan}.</span></>}
+          // Ingresos no guarda nada: con la API de Gimnasio se arma con las ventas y las reservas de verdad (lo que
+          // todavía no se ve lo dice adentro). Decir "no guarda… datos de ejemplo" ahí era falso.
+          : vista === 'ingresos' && g.puede.eligePago
+            ? <span><b>{negocio.nombre}</b> · conectado a la API de reservas: Ingresos se arma con las ventas y las reservas de verdad.</span>
+            : <><CloudOff size={15} aria-hidden /><span><b>Esta sección todavía no guarda en la API.</b> Muestra lo que se puede armar con las reservas o datos de ejemplo; lo que cambies no queda guardado. Ya guardan: {yaGuardan}.</span></>}
       </div>
     )
   ) : undefined
@@ -233,9 +255,9 @@ export default function Panel() {
     avisar('Todavía no se guarda en la API', 'Esta sección no está conectada: lo que cambiaste no quedó guardado.', 'error')
     return Promise.resolve(false)
   }
-  /** Guardar desde una sección: si con este origen todavía no guarda, se avisa y no se manda nada. */
-  const guardarDesde = (seccion: SeccionGimnasio) => (cambio: Partial<NegocioGym>, msj = 'Cambios guardados', detalle?: string): Promise<boolean> =>
-    (g.guarda(seccion) ? hacer(acciones.configurar(cambio), msj, detalle) : noGuarda())
+  /** Guardar desde una sección (o una de sus pestañas): si con este origen todavía no guarda, se avisa y no se manda nada. */
+  const guardarDesde = (seccion: SeccionGimnasio, pestana?: string) => (cambio: Partial<NegocioGym>, msj = 'Cambios guardados', detalle?: string): Promise<boolean> =>
+    (g.guarda(seccion, pestana) ? hacer(acciones.configurar(cambio), msj, detalle) : noGuarda())
 
   return (
     <LayoutPanel {...armazon} {...delNegocio} items={items} avisos={avisos} franja={franja}>
@@ -259,9 +281,10 @@ export default function Panel() {
             onQuitarPlan={(s, plan) => (g.guarda('socios') ? hacer(acciones.quitarPlan(s.id, plan.id), `${s.nombre.trim().split(/\s+/)[0]} ya no tiene ${plan.nombre}`) : noGuarda())}
             onAvisar={avisar} />
         )}
-        {vista === 'ingresos' && <Ingresos key={rubro.key} negocio={negocio} inscripciones={inscripciones} socios={socios} />}
+        {/* Con la API, Ingresos pide que estén leídos los días del período que muestra y del que compara. */}
+        {vista === 'ingresos' && <Ingresos key={rubro.key} negocio={negocio} inscripciones={inscripciones} socios={socios} puede={g.puede} leidoDesde={g.leidoDesde} onPeriodo={g.verPeriodo} />}
         {vista === 'equipo' && <Equipo key={rubro.key} negocio={negocio} onGuardar={guardarDesde('equipo')} />}
-        {vista === 'actividades' && <Actividades key={rubro.key} negocio={negocio} onGuardar={guardarDesde('actividades')} onIrEquipo={() => ir('equipo')} />}
+        {vista === 'actividades' && <Actividades key={rubro.key} negocio={negocio} inscripciones={inscripciones} onGuardar={guardarDesde('actividades')} onIrEquipo={() => ir('equipo')} />}
         {/* La clave lleva los planes guardados: al guardar uno nuevo (la API le da su id) el formulario arranca de lo guardado. */}
         {vista === 'planes' && <Planes key={`${rubro.key}:${negocio.planes.map(p => p.id).join()}`} negocio={negocio} socios={socios} onGuardar={guardarDesde('planes')} />}
         {vista === 'reglas' && <Reglas key={rubro.key} negocio={negocio} esperaPasaAlSubirCupo={g.puede.esperaPasaAlSubirCupo} onGuardar={guardarDesde('reglas')} />}
@@ -269,8 +292,8 @@ export default function Panel() {
         {vista === 'mensajes' && <Mensajes key={rubro.key} negocio={negocio} socios={socios} onGuardar={guardarDesde('mensajes')} onAvisar={avisar} />}
         {vista === 'pagos' && <Pagos key={rubro.key} negocio={negocio} socios={socios} onGuardar={guardarDesde('pagos')} onIrMensajes={() => ir('mensajes')} />}
         {vista === 'calendarios' && <Calendarios key={rubro.key} negocio={negocio} onGuardar={guardarDesde('calendarios')} />}
-        {vista === 'configuracion' && tab === 'negocio' && <Negocio key={rubro.key} negocio={negocio} onGuardar={guardarDesde('configuracion')} />}
-        {vista === 'configuracion' && tab === 'horarios' && <Horarios key={rubro.key} negocio={negocio} onGuardar={guardarDesde('configuracion')} />}
+        {vista === 'configuracion' && tab === 'negocio' && <Negocio key={rubro.key} negocio={negocio} onGuardar={guardarDesde('configuracion', 'negocio')} />}
+        {vista === 'configuracion' && tab === 'horarios' && <Horarios key={rubro.key} negocio={negocio} onGuardar={guardarDesde('configuracion', 'horarios')} />}
         </div>
       </RelojProvider>
       {aviso}

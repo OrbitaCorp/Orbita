@@ -19,6 +19,7 @@ el 26/10 y no se reemplaza: este módulo lo cubre para los tres.
 | Qué se puede reservar y cuándo | `disponibilidad.service.ts` |
 | El motor: crear, confirmar, cancelar, reprogramar, cobrar, lista de espera | `reservas.service.ts` |
 | Avisos por email | `reservas-avisos.service.ts` |
+| Avisos al negocio en el celular (la app de Órbita): alguien reservó, canceló o cambió el horario desde el sitio. Para los tres módulos, con las palabras del rubro y la pantalla del panel a la que lleva | `avisos-al-negocio.ts` (qué dice y a dónde lleva) y `alNegocio()` en `reservas-avisos.service.ts`; los eventos son `reserva_nueva`, `reserva_cancelada` y `reserva_reprogramada`, y salen por `NotificationsService.dispatch` como los de Tienda (`src/notificaciones-app/`). Nunca voltean la reserva: si el aviso falla o tarda, la reserva queda hecha igual |
 | Barrido de retenidas vencidas (Cloud Scheduler) | `reservas-mantenimiento.service.ts` |
 | Rutas del panel | `reservas-panel.controller.ts` (`/api/v1/reservas/...`) |
 | Rutas del sitio público | `reservas-publico.controller.ts` (`/api/v1/storefront/:slug/reservas/...`) |
@@ -69,7 +70,8 @@ mira la restricción de exclusión de la base.
 |---|---|
 | **Dos tocan el botón a la vez** por el mismo lugar | Crear y reprogramar corren en una transacción que primero toma el candado de la fila del recurso (`SELECT … FOR UPDATE`): entran de a uno, el segundo cuenta cuando el primero ya escribió y recibe **409** "Ese horario se acaba de ocupar". Debajo, para los recursos exclusivos (cupo 1), la base tiene `reservas_sin_solapamiento` (`EXCLUDE USING gist` sobre `recurso_id` y `[inicio, fin)` para las filas que ocupan lugar): aunque algún camino se saltee el service, el `INSERT` falla (`23P01` → 409). Probado con seis pedidos simultáneos y con ocho personas por tres lugares de una clase (`test/reservas.e2e-spec.ts`). |
 | **Doble clic / reintento** del mismo pedido | `claveIdempotencia` (un uuid por intento que manda el cliente): repetir devuelve la misma reserva. |
-| **No completa** (eligió horario y cerró la pestaña) | Nace `RETENIDA` con `retenidaHasta` = ahora + `retencionMinutos`. Vencida, deja de ocupar lugar en el acto: la disponibilidad la filtra y el motor la vence (por recurso, con candado) antes de contar. El cron de cada 5 minutos la marca `VENCIDA` y deja el historial prolijo; nada depende de él. |
+| **No completa** (eligió horario y cerró la pestaña) | Nace `RETENIDA` con `retenidaHasta` = ahora + `retencionMinutos`. Vencida, deja de ocupar lugar en el acto: la disponibilidad la filtra y el motor la vence (por recurso, con candado) antes de contar. El cron de cada 5 minutos la marca `VENCIDA` y deja el historial prolijo; nada depende de él. Quien la tomó la puede **soltar** antes con su token (`POST mi/:token/cancelar`): una retenida no pasa por la política de cancelación y queda libre en el momento (antes daba 400 y el lugar seguía tapado hasta vencerse). |
+| **Alguien toma lugares sin reservar** (sin dar datos, para tapar el cupo) | En Gimnasio, desde el sitio se reserva **de a un lugar** por pedido (`cantidad` > 1 es 400; el panel sí anota de a varios) y cada visitante tiene a lo sumo **3 lugares guardados sin confirmar** a la vez por negocio (`RetencionesPorIp`, el cuarto es 429; confirmar o soltar uno lo descuenta). Se suma al throttler de 20 pedidos por minuto por IP de `retener`. En memoria, por instancia, como el throttler. Turnos y Alquileres lo suman cuando su sitio suelte el lugar al cambiar de horario (`MODULOS_CON_TOPE`). |
 | **Se cancela** | Compare-and-set sobre el estado (y la `version` si viene): la segunda de dos acciones simultáneas recibe 409 con el estado real. Desde el sitio vale la política (`cancelacionHastaHoras`); el negocio cancela siempre. La seña paga queda `DEVUELTA`, `PERDIDA` o `SIN_SENA` en el historial y en el aviso. Si hay lista de espera para ese horario, **el primero toma el lugar en la misma transacción** (con el recurso tomado: nadie se mete en el medio). No pasa nadie si ese horario ya empezó, quedó bloqueado o el recurso está pausado: la persona recibiría un "es tuyo" que no puede usar. |
 | Confirmar, completar, marcar ausente, cobrar | Mismo compare-and-set; completar o marcar ausente solo después del inicio; el pago nunca pasa del total. Repetir una acción ya hecha no rompe nada (idempotente). |
 | Reservar fuera de horario, en un bloqueo, demasiado pronto o lejos, en una sesión que no existe | 400 con el motivo en castellano. El panel puede saltearse la apertura (`fueraDeHorario`, un turno excepcional), nunca el cupo ni los bloqueos. |
@@ -77,7 +79,7 @@ mira la restricción de exclusión de la base.
 | **El enlace personal de la espera** | Se entrega una sola vez, en la respuesta de `POST espera` del sitio. Si llega el mail o el celular de alguien que ya esperaba ese horario, la respuesta dice `yaEstaba: true` y su lugar en la lista, con `token: null`: conocer el contacto de una persona no alcanza para sacarla de la lista ni para llegar a su reserva. El panel nunca recibe ese enlace. |
 | **Editar o borrar una clase con lugares tomados** | `PUT recursos/:id` y `DELETE recursos/:id` toman el candado del recurso. En una `CLASE`, el cupo no baja de lo ya tomado en ninguna fecha que viene y no se le saca ni se le mueve una sesión que tiene reservas por delante (400 con la fecha); un recurso con reservas por delante no se borra. El panel puede avisarlo antes, pero la regla vive acá: el panel puede estar mirando datos viejos. |
 | Precio y seña | Se calculan **siempre en el servidor** a partir del servicio o del recurso y de sus extras; lo que mande el cliente se ignora. Un precio a mano desde el panel exige `reservas.config`. Una estadía (`ALOJAMIENTO`) se cobra noche por noche con la tarifa de `datos.tarifa` del recurso: temporadas, recargo de viernes y sábado y limpieza (`dominio/estadia.ts`, la misma cuenta que `apps/web/src/lib/reservas/estadia.ts`); sin tarifa, el precio del recurso por las noches. Una cancha (`CANCHA`) con `datos.reglasPrecio` (los precios por horario de Alquileres: `{ dias, desde, hasta, ajuste }` con los días como los guarda el panel, 0 = lunes) cobra cada turno con el ajuste de su franja, redondeado a cien por tramo (`dominio/precio-por-horario.ts`, la misma cuenta que `precioTurnosSeguidos` de `apps/web/src/lib/reservas/precio.ts`); sin reglas, el precio del recurso por los turnos. Al reprogramar no se recalcula. |
-| Campo libre (`datos`) | La reserva y la config tienen un `datos` JSON que el motor guarda **sin interpretar**: es de cada módulo (cuántos huéspedes vienen, el canal, las formas de pago, las plantillas de mensajes). Con tope de tamaño (2.000 caracteres en la reserva, que también llega desde el sitio; 20.000 en la config). De la config, el sitio ve solo lo que esté en `datos.publico` (sale como `publico` en la config pública). |
+| Campo libre (`datos`) | La reserva y la config tienen un `datos` JSON que el motor guarda **sin interpretar**: es de cada módulo (cuántos huéspedes vienen, el canal, las formas de pago, las plantillas de mensajes). Con tope de tamaño (2.000 caracteres en la reserva, que también llega desde el sitio; 20.000 en la config). De la config, el sitio ve solo lo que esté en `datos.publico` (sale como `publico` en la config pública). **Lo que un módulo escribe con sus reglas no entra de afuera** (`dominio/datos-del-modulo.ts`, `CLAVES_DE_MODULO`): `datos.gimnasio` (con qué se pagó un lugar) se saca de lo que llega por el sitio y por `POST /reservas` del panel; lo escribe solo GimnasioService. Tampoco sale al sitio: la respuesta pública no trae `datos.gimnasio` ni `clienteId` (auditoría de seguridad de Gimnasio, 29/11). |
 | Otro negocio | Todo filtra por `businessId` del token (lo vigila `aislamiento-consultas.unit-spec.ts`); el sitio resuelve el negocio por el `:slug` y nunca busca reservas por código ni por teléfono: solo por el token del enlace personal. |
 
 ## Rutas
@@ -91,11 +93,11 @@ mira la restricción de exclusión de la base.
 | `GET disponibilidad?modulo&recursoId&fecha[&servicioId][&duracionMinutos]` | Franjas del día con `libres` y `cupo` (`seguidas` en canchas) |
 | `GET disponibilidad/rango?modulo&recursoId&desde&hasta` | Por día, cuántas franjas con lugar (para pintar el calendario) |
 | `GET disponibilidad/noches?modulo&recursoId&desde&hasta` | Alojamientos: noches ocupadas, mínimo, check-in y check-out |
-| `POST retener` | Paso 1: toma el lugar (`RETENIDA`). Body: `modulo, recursoId, fecha, inicioMinutos, clave` (+ `servicioId`, `duracionMinutos`, `fechaHasta`, `cantidad`, `extras`, `notas`). Devuelve la reserva con `token` y `retenidaHasta` |
-| `POST mi/:token/confirmar` | Paso 2: `{ cliente: { nombre, telefono?, email? }, notas? }` → `CONFIRMADA` (o `PENDIENTE`) |
+| `POST retener` | Paso 1: toma el lugar (`RETENIDA`). Body: `modulo, recursoId, fecha, inicioMinutos, clave` (+ `servicioId`, `duracionMinutos`, `fechaHasta`, `cantidad`, `extras`, `notas`). Devuelve la reserva con `token`, `retenidaHasta` y `ahora` (la hora del servidor: con ella el sitio mide cuánto le queda al lugar aunque el reloj del celular esté corrido). En Gimnasio, un lugar por pedido y hasta 3 sin confirmar por visitante (429) |
+| `POST mi/:token/confirmar` | Paso 2: `{ cliente: { nombre, telefono?, email? }, notas? }` → `CONFIRMADA` (o `PENDIENTE`). También devuelve `ahora` |
 | `POST reservar` | En un paso: lo de retener + `cliente` |
 | `GET mi/:token` | La reserva, su `politica` (qué puede hacer ahora y hasta cuándo), el recurso y el negocio |
-| `POST mi/:token/cancelar` · `POST mi/:token/reprogramar` | Según la política del negocio |
+| `POST mi/:token/cancelar` · `POST mi/:token/reprogramar` | Según la política del negocio. Cancelar una `RETENIDA` (soltar el lugar) no pasa por la política. **Gimnasio no se reprograma desde el sitio** (400 "Para cambiar de clase, cancelá tu lugar y reservá otro.", y la `politica` dice `puedeReprogramar: false`): un lugar pagado con el plan del alumno saltearía sus reglas (vencimiento, tope de la semana). Desde el panel se mueve igual |
 | `GET mias?modulo=&pagina=` | **Exige la sesión de un cliente de ese negocio** (401 sin ella). Las reservas que guardó en su cuenta: `{ proximas, anteriores, hayMas }` (anteriores, de a 20). Sin notas ni datos de contacto |
 | `POST mi/:token/guardar` | **Exige la sesión.** Guarda esa reserva en la cuenta (`cuentaId`). Repetirlo no falla; si ya la guardó otra cuenta, 409 |
 
@@ -106,7 +108,7 @@ decidir quién ve una reserva**. Para eso está `cuentaId`, que se escribe en un
 
 | Ruta | Qué hace |
 |---|---|
-| `POST espera` · `GET espera/:token` · `DELETE espera/:token` | Lista de espera de una sesión llena. `POST` pide `cliente` con nombre y un teléfono o un email, y devuelve `{ id, token, yaEstaba, estado, posicion, inicio, fin }`: `token` es el enlace personal y viene solo la primera vez (`null` si `yaEstaba`). `DELETE` de alguien que ya tomó su lugar es 409 (lo que queda es cancelar la reserva) |
+| `POST espera` · `GET espera/:token` · `DELETE espera/:token` | Lista de espera de una sesión llena. `POST` pide `cliente` con nombre y un teléfono o un email, y devuelve `{ id, token, yaEstaba, estado, posicion, inicio, fin }`: `token` es el enlace personal y viene solo la primera vez (`null` si `yaEstaba`). `GET` trae además el `recurso` (qué se espera), como "mi reserva". `DELETE` de alguien que ya tomó su lugar es 409 (lo que queda es cancelar la reserva) |
 
 ### Panel (`/api/v1/reservas`, token de miembro)
 
@@ -154,8 +156,10 @@ cliente con su `modulo` y sus tipos de recurso.
   hasta `maximoSeguidos`), `SALON` (bloques: duración del recurso = el bloque, `margenMinutos` =
   limpieza) y `ALOJAMIENTO` (`fecha` + `fechaHasta`, noches desde `disponibilidad/noches`, check-in
   y check-out en `datos`). Extras en `datos.extras`. Enlace: `/mi-reserva/<token>`.
-- **Gimnasio (Ale):** `CLASE` con `cupo` y el horario como sesiones; `cantidad` de lugares;
-  `espera` cuando está llena; al cancelar, el primero toma el lugar. Enlace: `/mi-clase/<token>`.
+- **Gimnasio (Ale):** `CLASE` con `cupo` y el horario como sesiones; `cantidad` de lugares (uno
+  por pedido desde el sitio); `espera` cuando está llena; al cancelar, el primero toma el lugar.
+  Enlace: `/mi-clase/<token>` (ver o cancelar; sin reprogramar). Con qué se paga cada lugar vive en
+  `datos.gimnasio` y lo escribe solo `../gimnasio` (ver su README).
   El panel guarda **una clase de la grilla por recurso** (una sesión semanal), con lo propio del
   módulo en `datos.gimnasio` (actividad, color, profe y sala): así cada clase tiene su cupo y su
   profe. Desde el panel también anota en la espera y le da el lugar a quien espera (`POST espera`,
@@ -184,7 +188,15 @@ seguidas se busca a quien espera exactamente ese rango, y quien esperaba una sol
 Quien la necesite en su módulo lo suma al motor avisando antes (es lo compartido).
 
 Cada módulo tiene que servir en su sitio la ruta de "mi reserva" (`RUTA_MI_RESERVA` en
-`reservas-avisos.service.ts`): es a donde llevan los emails.
+`reservas-avisos.service.ts`): es a donde llevan los emails. Turnos sirve `/mi-turno`, Alquileres
+`/mi-reserva` y Gimnasio `/mi-clase` (desde el 29/11; antes ese link daba 404).
+
+Los emails van al que escribió quien reservó, con el nombre del negocio: lo que llega de afuera se
+cuida para que el sitio no sirva para mandar mensajes a nombre de otro. El nombre de la persona va
+sin nada que el correo convierta en un link (`sinEnlaces`: un espacio de ancho cero después del
+punto o la arroba, que no se ve) y el motivo de una cancelación va solo si lo escribió el negocio.
+El link del pie dice lo que se puede hacer: "Ver, cancelar o reprogramar" en Turnos y Alquileres,
+"Ver o cancelar tu lugar" en Gimnasio.
 
 ## Qué no hace (todavía)
 

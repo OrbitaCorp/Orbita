@@ -15,7 +15,10 @@ import { useRouter } from 'next/router'
 import { ArrowRight, BellRing, Check, MessageCircle, Plus, Search, Trash2, UserCheck, UserMinus, UserX } from 'lucide-react'
 import { diasEntre, fechaCorta, fechaLarga, hhmm, mesTxt, sumarDias } from '@/lib/reservas/fechas'
 import { pesos } from '@/lib/reservas/precio'
-import { ESTADO_INSCRIPCION, ESTADO_PLAN, PAGO_TXT, actividadDe, colorDe, estadoPlanDe, pagoDe, planActualDe, planDe, planesDeSocio, rubroPorKey, type EstadoPlan, type Inscripcion, type NegocioGym, type Plan, type PlanDeSocio, type Socio } from '../datos'
+import {
+  ESTADO_INSCRIPCION, ESTADO_PLAN, PAGO_TXT, actividadDe, celularValido, colorDe, emailValido, estadoPlanDe, pagoDe, planActualDe, planDe, planesDeSocio, rubroPorKey,
+  type EstadoPlan, type Inscripcion, type NegocioGym, type Plan, type PlanDeSocio, type Socio,
+} from '../datos'
 import type { Capacidades } from '../datos/origen'
 import { useReloj } from '../datos/reloj'
 import { Campo, Chip, Encabezado, Kpi, Modal, Nota, Selector, Sigla, Vacio } from '@/design-system/reservas/piezas'
@@ -39,6 +42,21 @@ type Filtro = 'todos' | 'vigente' | 'por-vencer' | 'vencido' | 'sin-plan'
 // Sin tildes ni mayúsculas, para buscar "ramirez" y encontrar "Ramírez".
 const plano = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
 const q1 = (v: unknown) => (typeof v === 'string' ? v : '')
+/**
+ * Si un socio entra en un filtro. "Al día" es tener un plan que vale hoy: también los que vencen en 7 días (que
+ * además tienen su filtro, para avisarles). "Vencidos" junta el plan vencido y el pack agotado.
+ */
+const entraEn = (f: Filtro, e: EstadoPlan) => f === 'todos' || (f === 'vigente' ? e === 'vigente' || e === 'por-vencer' : f === 'vencido' ? e === 'vencido' || e === 'agotado' : e === f)
+/** Lo que se busca: el nombre (sin tildes) o, con tres dígitos o más, el celular escrito como sea ("3757552101" encuentra "3757 55-2101"). */
+function coincide(s: Socio, q: string): boolean {
+  const texto = plano(q.trim())
+  if (!texto) return true
+  if (plano(`${s.nombre} ${s.telefono}`).includes(texto)) return true
+  const digitos = q.replace(/\D/g, '')
+  return digitos.length >= 3 && s.telefono.replace(/\D/g, '').includes(digitos)
+}
+/** "hoy", "mañana" o "en 5 d": lo que falta para que venza, en la columna de la lista. */
+const enDias = (d: number) => (d <= 0 ? 'hoy' : d === 1 ? 'mañana' : `en ${d} d`)
 
 // Los filtros: la tira de chips de Pedidos en Tienda (un chip por estado con su
 // cuenta, el activo en el tono del acento). En celular se vuelven píldoras que
@@ -115,10 +133,10 @@ export default function Socios({ negocio, inscripciones, socios, puede, onAgrega
   }), [socios, porSocio, hoy])
   const orden: Record<EstadoPlan, number> = { 'por-vencer': 0, vencido: 1, agotado: 1, vigente: 2, 'sin-plan': 3 }
   const visibles = filas
-    .filter(f => filtro === 'todos' || (filtro === 'vencido' ? f.estado === 'vencido' || f.estado === 'agotado' : f.estado === filtro))
-    .filter(f => !q.trim() || plano(`${f.s.nombre} ${f.s.telefono}`).includes(plano(q.trim())))
+    .filter(f => entraEn(filtro, f.estado))
+    .filter(f => coincide(f.s, q))
     .sort((a, b) => orden[a.estado] - orden[b.estado] || (a.s.vence ?? '9').localeCompare(b.s.vence ?? '9'))
-  const cuenta = (e: EstadoPlan | 'todos') => (e === 'todos' ? filas.length : filas.filter(f => (e === 'vencido' ? f.estado === 'vencido' || f.estado === 'agotado' : f.estado === e)).length)
+  const cuenta = (f: Filtro) => filas.filter(x => entraEn(f, x.estado)).length
   const fila = abierto ? filas.find(f => f.s.id === abierto) ?? null : null
   const FILTROS: { id: Filtro; label: string }[] = [{ id: 'todos', label: 'Todos' }, { id: 'vigente', label: 'Al día' }, { id: 'por-vencer', label: 'Vencen en 7 días' }, { id: 'vencido', label: 'Vencidos' }, { id: 'sin-plan', label: 'Sin plan' }]
   // El aviso de vencimientos: quiénes vencen en los próximos 7 días, el que vence primero adelante.
@@ -142,7 +160,7 @@ export default function Socios({ negocio, inscripciones, socios, puede, onAgrega
         </div>
       )}
       <div className="rv-kpis" style={{ marginBottom: 16 }}>
-        <Kpi i={0} label="Al día" valor={String(cuenta('vigente') + cuenta('por-vencer'))} Icon={UserCheck} tono="ok" nota="con plan vigente" />
+        <Kpi i={0} label="Al día" valor={String(cuenta('vigente'))} Icon={UserCheck} tono="ok" nota="con plan vigente" />
         <Kpi i={1} label="Vencen en 7 días" valor={String(cuenta('por-vencer'))} Icon={BellRing} tono="aviso" nota={cuenta('por-vencer') ? 'para avisarles esta semana' : 'nadie por ahora'} />
         <Kpi i={2} label="Vencidos" valor={String(cuenta('vencido'))} Icon={UserX} tono="error" nota="plan vencido o pack agotado" />
         <Kpi i={3} label="Sin plan" valor={String(cuenta('sin-plan'))} Icon={UserMinus} nota="de prueba, con clase suelta o sin clases" />
@@ -160,7 +178,10 @@ export default function Socios({ negocio, inscripciones, socios, puede, onAgrega
           <span className="rv-con-prefijo"><i><Search size={15} /></i><input className="rv-input" value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar por nombre o teléfono" style={{ paddingLeft: 36 }} /></span>
         </label>
       </div>
-      {visibles.length === 0 ? <Vacio titulo="Nadie con ese filtro" texto={q.trim() ? `No hay nadie que se llame "${q.trim()}" ni con ese teléfono.` : undefined} /> : (
+      {socios.length === 0 ? (
+        <Vacio titulo={`Todavía no hay ${r.socios.toLowerCase()}`} texto="Sumá a quien se anota en el mostrador, o esperá a que reserven desde el sitio: aparecen acá solos."
+          accion={<button type="button" className="rv-btn" onClick={() => setNuevo(true)}><Plus size={15} aria-hidden /> Sumar {r.socio.toLowerCase()}</button>} />
+      ) : visibles.length === 0 ? <Vacio titulo="Nadie con ese filtro" texto={q.trim() ? `No hay nadie que se llame "${q.trim()}" ni con ese teléfono.` : undefined} /> : (
         <div className="rv-card" style={{ padding: '0 16px' }}>
           <table className="rv-tabla">
             <thead><tr><th>{r.socio}</th><th>Plan</th><th>Vence</th><th>Le quedan</th><th>Asistencia 30 d</th><th><span className="rv-sr">Abrir</span></th></tr></thead>
@@ -170,8 +191,9 @@ export default function Socios({ negocio, inscripciones, socios, puede, onAgrega
                 return (
                   <tr key={f.s.id}>
                     <td data-label="Nombre"><span className="rv-fila" style={{ gap: 10, flexWrap: 'nowrap' }}><Sigla nombre={f.s.nombre} color={colorDe(f.s.nombre)} size={32} /><span style={{ minWidth: 0 }}><span className="gso-nombre">{f.s.nombre}</span><span className="rv-ayuda" style={{ fontWeight: 400 }}>{f.s.telefono}</span></span></span></td>
-                    <td data-label="Plan"><span className="rv-fila" style={{ gap: 6, flexWrap: 'nowrap' }}><Chip tono={ESTADO_PLAN[f.estado].tono}>{ESTADO_PLAN[f.estado].label}</Chip><span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{plan?.nombre ?? '—'}</span></span></td>
-                    <td data-label="Vence">{f.s.vence ? <span className="gso-vence" data-estado={f.estado === 'agotado' ? 'vencido' : f.estado}>{fechaCorta(f.s.vence)}{f.estado === 'por-vencer' ? ` · en ${diasEntre(hoy, f.s.vence)} d` : ''}</span> : '—'}</td>
+                    {/* minWidth 0: un nombre de plan largo se corta con puntos suspensivos en vez de ensanchar la tarjeta en el celular. */}
+                    <td data-label="Plan"><span className="rv-fila" style={{ gap: 6, flexWrap: 'nowrap' }}><Chip tono={ESTADO_PLAN[f.estado].tono}>{ESTADO_PLAN[f.estado].label}</Chip><span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{plan?.nombre ?? '—'}</span></span></td>
+                    <td data-label="Vence">{f.s.vence ? <span className="gso-vence" data-estado={f.estado === 'agotado' ? 'vencido' : f.estado}>{fechaCorta(f.s.vence)}{f.estado === 'por-vencer' ? ` · ${enDias(diasEntre(hoy, f.s.vence))}` : ''}</span> : '—'}</td>
                     {/* El número en mono va en su span: en la tarjeta de celular el rótulo de la celda (::before) quedaba en mono también. */}
                     <td data-label="Le quedan"><span className="rv-num">{f.s.clasesRestantes !== null ? `${f.s.clasesRestantes} ${f.s.clasesRestantes === 1 ? 'clase' : 'clases'}` : plan ? loQueTrae(plan) : '—'}</span></td>
                     <td data-label="Asistencia 30 d">{f.asistencia !== null ? `${f.asistencia}% · ${f.vino} ${f.vino === 1 ? 'clase' : 'clases'}` : <span className="rv-muted">sin clases</span>}</td>
@@ -203,8 +225,9 @@ function Ficha({ negocio, socio: s, estado, suyas, vino, falto, puede, onCerrar,
   const plan = planActualDe(negocio, s, hoy)
   // Los que valen hoy o arrancan después: son los que se pueden quitar.
   const vigentes = planesDeSocio(negocio, s).filter(p => p.hasta >= hoy)
-  // Se asigna un pack o una membresía: la prueba y la suelta son de una sola clase, no son un plan del socio.
-  const asignables = negocio.planes.filter(p => p.tipo === 'pack' || p.tipo === 'membresia')
+  // Se asigna un pack o una membresía que se siga vendiendo (apagado en Planes y precios, "no se vende más"): la
+  // prueba y la suelta son de una sola clase, no son un plan del socio.
+  const asignables = negocio.planes.filter(p => (p.tipo === 'pack' || p.tipo === 'membresia') && p.activo && !p.quitado)
   const [renovar, setRenovar] = useState<string>(plan && asignables.some(p => p.id === plan.planId) ? plan.planId : asignables.find(p => p.tipo === 'membresia')?.id ?? asignables[0]?.id ?? '')
   // Mientras se guarda no se toca nada: el botón lo dice y un segundo clic no asigna dos veces.
   const [guardando, setGuardando] = useState(false)
@@ -236,8 +259,10 @@ function Ficha({ negocio, socio: s, estado, suyas, vino, falto, puede, onCerrar,
   // El aviso de vencimiento es la plantilla de Recordatorios y mensajes; mandarlo acá es simulado.
   const avisable = puede.avisoDeVencimiento && (estado === 'por-vencer' || estado === 'vencido' || estado === 'agotado')
   const avisar = () => onAvisar(`Aviso enviado a ${nombre} por WhatsApp`, negocio.mensajes.plantillas.vence.on ? 'Demo: no se mandó nada.' : 'El aviso automático está apagado en Mensajes; este salió a mano. Demo: no se mandó nada.')
+  // El celular, el email y desde cuándo viene: lo que tenga (con la API puede no tener celular).
+  const bajada = [s.telefono, s.email, s.alta ? `desde ${mesTxt(s.alta)}` : ''].filter(Boolean).join(' · ')
   return (
-    <Modal titulo={s.nombre} bajada={`${s.telefono}${s.email ? ` · ${s.email}` : ''}${s.alta ? ` · desde ${mesTxt(s.alta)}` : ''}`} onCerrar={onCerrar} ancho={600} pie={<button type="button" className="rv-btn" onClick={onCerrar}>Cerrar</button>}>
+    <Modal titulo={s.nombre} bajada={bajada || undefined} onCerrar={onCerrar} ancho={600} pie={<button type="button" className="rv-btn" onClick={onCerrar}>Cerrar</button>}>
       {s.nota && <p className="rv-nota" style={{ marginBottom: 12 }}>{s.nota}</p>}
       <div className="rv-card rv-card--pad" style={{ background: 'var(--color-surface)', marginBottom: 14 }}>
         <div className="rv-entre">
@@ -263,7 +288,7 @@ function Ficha({ negocio, socio: s, estado, suyas, vino, falto, puede, onCerrar,
           <div style={{ flex: 1, minWidth: 200 }}><Selector label={plan ? 'Renovar o cambiar' : 'Asignar un plan'} valor={renovar} onChange={setRenovar} opciones={asignables.map(p => ({ id: p.id, label: `${p.nombre} · ${pesos(p.precio)}` }))} /></div>
           <button type="button" className="rv-btn rv-btn--primario" onClick={() => void asignar()} disabled={!asignables.length || guardando}><Check size={15} aria-hidden /> {guardando && !aQuitar ? 'Guardando…' : yaLoTiene ? 'Renovar' : 'Asignar'}</button>
         </div>
-        {asignables.length === 0 && <p className="rv-ayuda" style={{ margin: '8px 0 0' }}>Todavía no hay packs ni membresías: cargalos en Planes y precios.</p>}
+        {asignables.length === 0 && <p className="rv-ayuda" style={{ margin: '8px 0 0' }}>No hay packs ni membresías a la venta: cargalos (o prendé «Se ofrece en el sitio») en Planes y precios.</p>}
         <div className="rv-entre" style={{ marginTop: 10 }}>
           <p className="rv-ayuda" style={{ margin: 0 }}>
             {puede.renovarContinua
@@ -320,8 +345,10 @@ function NuevoSocio({ negocio, socioTxt, onCerrar, onAgregar }: { negocio: Negoc
   const [guardando, setGuardando] = useState(false)
   const guardar = async () => {
     if (guardando) return
-    if (nombre.trim().length < 3) { setError('Escribí nombre y apellido.'); return }
-    if (telefono.replace(/\D/g, '').length < 8) { setError('Escribí un celular con código de área.'); return }
+    // Las mismas reglas que la API: así lo que se rechaza se dice acá, antes de mandarlo.
+    if (nombre.trim().length < 2) { setError('Escribí su nombre y apellido.'); return }
+    if (!celularValido(telefono)) { setError('Escribí un celular con código de área, solo con números (podés usar espacios, + y guiones).'); return }
+    if (email.trim() && !emailValido(email)) { setError('Revisá el email: no parece una dirección válida.'); return }
     setError('')
     const p = planDe(negocio, planId || null)
     setGuardando(true)
@@ -333,12 +360,12 @@ function NuevoSocio({ negocio, socioTxt, onCerrar, onAgregar }: { negocio: Negoc
     <Modal titulo={`Sumar ${socioTxt.toLowerCase()}`} bajada="Para quien se anota en el mostrador. Después reserva desde el sitio con su celular." onCerrar={onCerrar} onEnviar={() => void guardar()}
       pie={<><button type="button" className="rv-btn" onClick={onCerrar} disabled={guardando}>Cancelar</button><button type="button" className="rv-btn rv-btn--primario" onClick={() => void guardar()} disabled={guardando}><Check size={15} aria-hidden /> {guardando ? 'Guardando…' : 'Sumar'}</button></>}>
       <div className="rv-pila">
-        <Campo label="Nombre y apellido" value={nombre} onChange={setNombre} autoComplete="off" />
+        <Campo label="Nombre y apellido" value={nombre} onChange={setNombre} autoComplete="off" maxLength={120} />
         <div className="rv-dos">
-          <Campo label="Celular" value={telefono} onChange={setTelefono} inputMode="tel" />
-          <Campo label="Email (opcional)" value={email} onChange={setEmail} inputMode="email" />
+          <Campo label="Celular" value={telefono} onChange={setTelefono} inputMode="tel" placeholder="3757 55-0000" maxLength={30} ayuda="Con el código de área: con el celular se la reconoce cuando reserva." />
+          <Campo label="Email (opcional)" value={email} onChange={setEmail} inputMode="email" maxLength={200} />
         </div>
-        <Selector label="Plan" valor={planId} onChange={setPlanId} opciones={[{ id: '', label: 'Sin plan por ahora' }, ...negocio.planes.filter(p => p.tipo === 'pack' || p.tipo === 'membresia').map(p => ({ id: p.id, label: `${p.nombre} · ${pesos(p.precio)}` }))]} />
+        <Selector label="Plan" valor={planId} onChange={setPlanId} opciones={[{ id: '', label: 'Sin plan por ahora' }, ...negocio.planes.filter(p => (p.tipo === 'pack' || p.tipo === 'membresia') && p.activo && !p.quitado).map(p => ({ id: p.id, label: `${p.nombre} · ${pesos(p.precio)}` }))]} />
         {error && <p className="rv-error" role="alert" style={{ margin: 0 }}>{error}</p>}
       </div>
     </Modal>

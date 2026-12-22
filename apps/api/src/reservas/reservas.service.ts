@@ -15,6 +15,7 @@ import { precioConReglas, reglasDePrecio } from './dominio/precio-por-horario';
 import { precioDeEstadia, tarifaDeAlojamiento } from './dominio/estadia';
 import { diasEntre, esFecha, fechaYMinutos, instante, MINUTOS_DIA } from './dominio/tiempo';
 import { generarCodigo, generarToken } from './dominio/codigos';
+import { sinClavesDeModulo } from './dominio/datos-del-modulo';
 import { tomarRecurso as tomarFilaDelRecurso, type FilaRecurso } from './candado';
 import type { PedidoReservaDto } from './dto/reservas.dto';
 import { ClienteDeReservasDto, miReservaDto, MisReservasDto, PoliticaDto, ResumenDto, ResumenRecursoDto } from './reservas.types';
@@ -163,6 +164,9 @@ export class ReservasService {
     if (modo === 'publico' && servicio && !servicio.reservableOnline) throw new BadRequestException(`${servicio.nombre} se reserva solo por el negocio.`);
     const cantidad = pedido.cantidad ?? 1;
     if (cantidad > recurso.cupo) throw new BadRequestException(recurso.cupo === 1 ? 'Acá se reserva de a un lugar.' : `Hay ${recurso.cupo} lugares como máximo.`);
+    // En el sitio de un gimnasio cada persona reserva su lugar: con más de uno por pedido, una sola persona dejaba una
+    // clase completa sin dar sus datos (auditoría de seguridad de Gimnasio, 29/11). El panel sí anota de a varios.
+    if (modo === 'publico' && pedido.modulo === 'GIMNASIO' && cantidad > 1) throw new BadRequestException('Desde el sitio se reserva de a un lugar por persona.');
 
     let inicio: Date;
     let fin: Date;
@@ -258,6 +262,9 @@ export class ReservasService {
     }
     const modo: Modo = o.origen === 'PANEL' ? 'panel' : 'publico';
     const p = await this.resolverPedido(businessId, pedido, modo, ahora, { fueraDeHorario: o.fueraDeHorario, precioManual: o.precioManual });
+    // Desde el sitio, `datos` llega sin lo que escribe un módulo con sus reglas (datos.gimnasio: con qué se pagó un
+    // lugar). El panel lo trae solo por GimnasioService; la ruta del motor en el panel lo saca antes (controlador).
+    const datosDelPedido = o.origen === 'TIENDA' ? sinClavesDeModulo(pedido.datos) : pedido.datos;
     const { config, recurso } = p.reglas;
 
     let cliente: DatosCliente | null = o.cliente ?? null;
@@ -277,7 +284,7 @@ export class ReservasService {
     let estado = o.estado;
     let precio = p.precio;
     let sena = p.sena;
-    let datos: Record<string, unknown> | null = pedido.datos ? { ...(pedido.datos as Record<string, unknown>) } : null;
+    let datos: Record<string, unknown> | null = datosDelPedido ? { ...(datosDelPedido as Record<string, unknown>) } : null;
     let notaInterna = o.notaInterna ?? null;
     if (this.avanzado && pedido.modulo === 'TURNOS' && clienteId && estado !== 'RETENIDA') {
       const aj = await this.avanzado.ajustar(businessId, config.datos, {
@@ -322,6 +329,10 @@ export class ReservasService {
         }
         if (creada.estado === 'CONFIRMADA') void this.avisos.confirmada(creada, recurso.nombre);
         if (creada.estado === 'PENDIENTE') void this.avisos.pendiente(creada, recurso.nombre);
+        // Reservó alguien desde el sitio: se le avisa al negocio (al celular). Lo que carga el negocio no se le avisa a él mismo.
+        if (o.origen === 'TIENDA' && (creada.estado === 'CONFIRMADA' || creada.estado === 'PENDIENTE')) {
+          await this.avisos.alNegocio?.('reserva_nueva', creada, recurso.nombre);
+        }
         return creada;
       } catch (e) {
         const choque = this.choqueDeUnico(e);
@@ -433,6 +444,7 @@ export class ReservasService {
     const recurso = await this.catalogo.recurso(businessId, final.recursoId).catch(() => null);
     if (estado === 'CONFIRMADA') void this.avisos.confirmada(final, recurso?.nombre ?? '');
     else void this.avisos.pendiente(final, recurso?.nombre ?? '');
+    await this.avisos.alNegocio?.('reserva_nueva', final, recurso?.nombre ?? '');
     return final;
   }
 
@@ -458,7 +470,10 @@ export class ReservasService {
     const recurso = await this.catalogo.recurso(businessId, r.recursoId);
 
     let sena: SenaAlCancelar = 'SIN_SENA';
-    if (o.actor === 'CLIENTE') {
+    // Un lugar retenido todavía no es una reserva: quien lo tomó (tiene su token) lo suelta cuando elige otro horario o
+    // se arrepiente, sin pasar por la política de cancelación, y el lugar queda libre en el momento en vez de quedar
+    // tapado hasta que se venza.
+    if (o.actor === 'CLIENTE' && r.estado !== 'RETENIDA') {
       if (r.inicio <= ahora) throw new BadRequestException('La reserva ya empezó: no se puede cancelar desde acá.');
       const politica = this.politica(r, config, ahora);
       if (!politica.puedeCancelar) throw new BadRequestException(politica.motivo ?? 'Ya no se puede cancelar: comunicate con el negocio.');
@@ -496,6 +511,8 @@ export class ReservasService {
     }
     if (r.estado !== 'RETENIDA') void this.avisos.cancelada(resultado.reserva, recurso.nombre, sena);
     if (resultado.promovida) void this.avisos.lugarTomado(resultado.promovida, recurso.nombre);
+    // Canceló quien reservó, desde su enlace: se le avisa al negocio. Un lugar retenido que se suelta no es una reserva.
+    if (o.actor === 'CLIENTE' && r.estado !== 'RETENIDA') await this.avisos.alNegocio?.('reserva_cancelada', resultado.reserva, recurso.nombre);
     return { ...resultado, sena };
   }
 
@@ -512,6 +529,7 @@ export class ReservasService {
     if (r.estado !== 'CONFIRMADA' && r.estado !== 'PENDIENTE') throw new ConflictException(`La reserva está ${ETIQUETA[r.estado]}: no se puede mover.`);
     const config = await this.catalogo.configOFalla(businessId, r.modulo);
     if (o.actor === 'CLIENTE') {
+      if (!reprogramableDesdeElSitio(r.modulo)) throw new BadRequestException(MENSAJE_SIN_REPROGRAMAR);
       const politica = this.politica(r, config, ahora);
       if (!politica.puedeReprogramar) throw new BadRequestException(politica.motivo ?? 'Ya no se puede reprogramar: comunicate con el negocio.');
     }
@@ -580,6 +598,7 @@ export class ReservasService {
         await this.audit?.registrar({ businessId, memberId: o.memberId, entityType: 'reserva', entityId: r.id, action: 'UPDATE', changes: [{ field: 'inicio', before: r.inicio, after: movida.inicio }, { field: 'recursoId', before: r.recursoId, after: movida.recursoId }] });
       }
       void this.avisos.reprogramada(movida, p.reglas.recurso.nombre, { inicio: r.inicio, fin: r.fin });
+      if (o.actor === 'CLIENTE') await this.avisos.alNegocio?.('reserva_reprogramada', movida, p.reglas.recurso.nombre, { inicio: r.inicio, fin: r.fin });
       return movida;
     } catch (e) {
       throw this.traducirError(e, p.reglas.recurso.cupo);
@@ -663,12 +682,13 @@ export class ReservasService {
     const cancelarHasta = new Date(r.inicio.getTime() - config.cancelacionHastaHoras * HORA_MS);
     const reprogramarHasta = new Date(r.inicio.getTime() - config.reprogramacionHastaHoras * HORA_MS);
     const puedeCancelar = activa && ahora <= cancelarHasta;
-    const restantes = Math.max(0, config.reprogramacionesMaximas - r.reprogramaciones);
-    const puedeReprogramar = activa && ahora <= reprogramarHasta && restantes > 0;
+    const reprogramable = reprogramableDesdeElSitio(r.modulo);
+    const restantes = reprogramable ? Math.max(0, config.reprogramacionesMaximas - r.reprogramaciones) : 0;
+    const puedeReprogramar = reprogramable && activa && ahora <= reprogramarHasta && restantes > 0;
     let motivo: string | null = null;
     if (!activa) motivo = r.estado === 'CONFIRMADA' || r.estado === 'PENDIENTE' ? 'La reserva ya empezó.' : `La reserva está ${ETIQUETA[r.estado]}.`;
     else if (!puedeCancelar && !puedeReprogramar) motivo = `Se podía cancelar hasta ${config.cancelacionHastaHoras} horas antes. Comunicate con el negocio.`;
-    else if (!puedeReprogramar) motivo = restantes === 0 ? 'Ya se reprogramó las veces permitidas.' : `Se podía reprogramar hasta ${config.reprogramacionHastaHoras} horas antes.`;
+    else if (!puedeReprogramar) motivo = !reprogramable ? null : restantes === 0 ? 'Ya se reprogramó las veces permitidas.' : `Se podía reprogramar hasta ${config.reprogramacionHastaHoras} horas antes.`;
     const pagado = Number(r.pagado);
     return {
       puedeCancelar, puedeReprogramar,
@@ -1181,6 +1201,17 @@ export class ReservasService {
     return e;
   }
 }
+
+/**
+ * Gimnasio no se reprograma desde el sitio: un lugar pagado con el plan del alumno tiene que volver a pasar por las
+ * reglas del plan (vencimiento, tope de la semana), y esas cuentas son de GimnasioService, no del motor. Para cambiar
+ * de clase, la persona cancela su lugar (con la política del negocio) y reserva otro; desde el panel se mueve igual
+ * que siempre (auditoría de seguridad de Gimnasio, 29/11).
+ */
+function reprogramableDesdeElSitio(modulo: ReservaModulo): boolean {
+  return modulo !== 'GIMNASIO';
+}
+const MENSAJE_SIN_REPROGRAMAR = 'Para cambiar de clase, cancelá tu lugar y reservá otro.';
 
 function describirMinutos(min: number): string {
   if (min % 1440 === 0) return `${min / 1440} ${min / 1440 === 1 ? 'día' : 'días'}`;

@@ -1,11 +1,22 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { Reserva, ReservaModulo } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { MailService } from '../mail/mail.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { escaparHtml } from '../common/utils/html';
 import { fmtPesos } from '../common/utils/pesos';
 import { describeError } from '../common/utils/describe-error.util';
 import { cuandoEs } from './dominio/tiempo';
+import { avisoAlNegocio, type EventoDeReserva } from './avisos-al-negocio';
+
+/**
+ * Lo máximo que una reserva hecha desde el sitio espera al aviso del negocio
+ * antes de contestarle a quien reservó. Se espera adentro del pedido porque en
+ * producción lo que queda después de responder casi no tiene CPU (Cloud Run con
+ * --cpu-throttling, apps/api/DEPLOYMENT.md); con tope, para que un Expo lento
+ * no demore la reserva. Lo normal es menos de medio segundo.
+ */
+const ESPERA_DEL_AVISO_MS = 2500;
 
 // Los avisos por email de una reserva: confirmada, pendiente, cancelada,
 // reprogramada, el lugar que se liberó para alguien de la lista de espera y el
@@ -23,6 +34,8 @@ export const RUTA_MI_RESERVA: Record<ReservaModulo, string> = {
 };
 
 const QUE: Record<ReservaModulo, string> = { TURNOS: 'turno', ALQUILERES: 'reserva', GIMNASIO: 'lugar' };
+/** El texto del enlace personal: Gimnasio no se reprograma desde el sitio (para cambiar de clase se cancela y se reserva otra). */
+const QUE_SE_PUEDE: Record<ReservaModulo, string> = { TURNOS: 'Ver, cancelar o reprogramar', ALQUILERES: 'Ver, cancelar o reprogramar', GIMNASIO: 'Ver o cancelar tu lugar' };
 /** "confirmado" o "confirmada", según lo que se reservó: "tu reserva está confirmada", "tu turno está confirmado". */
 const FEMENINO: Record<ReservaModulo, boolean> = { TURNOS: false, ALQUILERES: true, GIMNASIO: false };
 const concordar = (modulo: ReservaModulo, masculino: string) => (FEMENINO[modulo] ? `${masculino.slice(0, -1)}a` : masculino);
@@ -33,6 +46,16 @@ const concordar = (modulo: ReservaModulo, masculino: string) => (FEMENINO[modulo
  * en psicología, ni el nombre del servicio). Va el profesional, el día y el lugar.
  */
 const SERVICIO_RESERVADO: ReadonlySet<string> = new Set(['psico']);
+
+/**
+ * Lo que escribió quien reservó (su nombre) va en el email con el nombre del negocio como remitente: que no se pueda
+ * volver un enlace. Un espacio de ancho cero después de cada punto, arroba o "//" entre letras no se ve, pero corta lo
+ * que los clientes de correo convierten solos en links ("www.algo.com", "algo.com/x", "a@b.com"). Así el sitio no
+ * sirve para mandar enlaces a nombre de un negocio (auditoría de seguridad de Gimnasio, 29/11).
+ */
+export function sinEnlaces(texto: string): string {
+  return texto.replace(/([.@:/])(?=[\p{L}\p{N}/])/gu, '$1\u200B');
+}
 
 interface Negocio {
   id: string; name: string; subdomain: string; industry: string; subrubros: string[];
@@ -47,7 +70,30 @@ export class ReservasAvisosService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly mail: MailService,
+    // El aviso al negocio (alNegocio). Opcional para los tests que arman el service a mano.
+    @Optional() private readonly notificaciones?: NotificationsService,
   ) {}
+
+  /**
+   * Al negocio: alguien reservó, canceló o cambió el horario desde el sitio
+   * (avisos-al-negocio.ts). Va al celular del dueño y del equipo según la
+   * configuración de avisos. Nunca tira, y espera como mucho ESPERA_DEL_AVISO_MS.
+   */
+  async alNegocio(evento: EventoDeReserva, r: Reserva, recursoNombre: string, antes?: { inicio: Date; fin: Date }): Promise<void> {
+    if (!this.notificaciones) return;
+    try {
+      const negocio = await this.prisma.business.findUnique({ where: { id: r.businessId }, select: { subrubros: true } });
+      const aviso = avisoAlNegocio({ evento, reserva: r, recursoNombre, subrubros: negocio?.subrubros ?? [], antes });
+      const envio = this.notificaciones.dispatch(evento, r.businessId, aviso).catch((e) => {
+        this.logger.warn(`No se pudo avisar al negocio la reserva ${r.id} (${evento}): ${describeError(e)}`);
+      });
+      let tope: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([envio, new Promise<void>((listo) => { tope = setTimeout(listo, ESPERA_DEL_AVISO_MS); })]);
+      clearTimeout(tope);
+    } catch (e) {
+      this.logger.warn(`No se pudo avisar al negocio la reserva ${r.id} (${evento}): ${describeError(e)}`);
+    }
+  }
 
   urlMiReserva(negocio: Negocio, modulo: ReservaModulo, token: string): string {
     return `https://${negocio.subdomain}.orbita.site${RUTA_MI_RESERVA[modulo]}/${token}`;
@@ -100,9 +146,14 @@ export class ReservasAvisosService {
     }
   }
 
-  private pie(link: string, codigo: string): string {
+  private pie(link: string, codigo: string, modulo: ReservaModulo): string {
     return `<p>Tu código es <strong>${escaparHtml(codigo)}</strong>.</p>` +
-      `<p><a href="${escaparHtml(link)}">Ver, cancelar o reprogramar</a></p>`;
+      `<p><a href="${escaparHtml(link)}">${QUE_SE_PUEDE[modulo]}</a></p>`;
+  }
+
+  /** El nombre de quien reservó, listo para el HTML del email: escapado y sin nada que se vuelva un enlace. */
+  private nombre(r: Reserva): string {
+    return escaparHtml(sinEnlaces(r.clienteNombre));
   }
 
   async confirmada(r: Reserva, recursoNombre: string): Promise<void> {
@@ -110,10 +161,10 @@ export class ReservasAvisosService {
     await this.mandar(r,
       (n) => `Tu ${que} en ${n.name} está ${concordar(r.modulo, 'confirmado')}`,
       (n, link) =>
-        `<p>Hola ${escaparHtml(r.clienteNombre)}, te esperamos en <strong>${escaparHtml(n.name)}</strong>.</p>` +
+        `<p>Hola ${this.nombre(r)}, te esperamos en <strong>${escaparHtml(n.name)}</strong>.</p>` +
         `<p><strong>${escaparHtml(this.queEs(r, recursoNombre, n))}</strong><br>${escaparHtml(ReservasAvisosService.cuando(r))}</p>` +
         this.plata(r, n) +
-        this.pie(link, r.codigo),
+        this.pie(link, r.codigo, r.modulo),
     );
   }
 
@@ -121,10 +172,10 @@ export class ReservasAvisosService {
     await this.mandar(r,
       (n) => `Recibimos tu pedido en ${n.name}`,
       (n, link) =>
-        `<p>Hola ${escaparHtml(r.clienteNombre)}, <strong>${escaparHtml(n.name)}</strong> tiene que confirmar tu ${QUE[r.modulo]}. Te avisamos por acá.</p>` +
+        `<p>Hola ${this.nombre(r)}, <strong>${escaparHtml(n.name)}</strong> tiene que confirmar tu ${QUE[r.modulo]}. Te avisamos por acá.</p>` +
         `<p><strong>${escaparHtml(this.queEs(r, recursoNombre, n))}</strong><br>${escaparHtml(ReservasAvisosService.cuando(r))}</p>` +
         this.plata(r, n) +
-        this.pie(link, r.codigo),
+        this.pie(link, r.codigo, r.modulo),
     );
   }
 
@@ -133,9 +184,11 @@ export class ReservasAvisosService {
     await this.mandar(r,
       (n) => `Tu ${QUE[r.modulo]} en ${n.name} fue ${concordar(r.modulo, 'cancelado')}`,
       (n) =>
-        `<p>Hola ${escaparHtml(r.clienteNombre)}, ${porElNegocio ? `<strong>${escaparHtml(n.name)}</strong> canceló` : 'cancelaste'} tu ${QUE[r.modulo]}: ` +
+        `<p>Hola ${this.nombre(r)}, ${porElNegocio ? `<strong>${escaparHtml(n.name)}</strong> canceló` : 'cancelaste'} tu ${QUE[r.modulo]}: ` +
         `<strong>${escaparHtml(this.queEs(r, recursoNombre, n))}</strong>, ${escaparHtml(ReservasAvisosService.cuando(r))}.</p>` +
-        (r.motivoCancelacion ? `<p>${escaparHtml(r.motivoCancelacion)}</p>` : '') +
+        // El motivo va solo si lo escribió el negocio: el de quien cancela desde su enlace es texto de cualquiera, y con
+        // un email ajeno el sitio servía para mandarle un mensaje a otra persona en nombre del negocio.
+        (porElNegocio && r.motivoCancelacion ? `<p>${escaparHtml(r.motivoCancelacion)}</p>` : '') +
         (sena === 'DEVUELTA' ? `<p>Lo que pagaste (${fmtPesos(Number(r.pagado))}) se te devuelve: el negocio se comunica con vos para hacerlo.</p>` : '') +
         (sena === 'PERDIDA' ? `<p>Por las reglas del negocio, la seña no se devuelve.</p>` : ''),
     );
@@ -145,10 +198,10 @@ export class ReservasAvisosService {
     await this.mandar(r,
       (n) => `Tu ${QUE[r.modulo]} en ${n.name} cambió de horario`,
       (n, link) =>
-        `<p>Hola ${escaparHtml(r.clienteNombre)}, tu ${QUE[r.modulo]} en <strong>${escaparHtml(n.name)}</strong> pasó de ` +
+        `<p>Hola ${this.nombre(r)}, tu ${QUE[r.modulo]} en <strong>${escaparHtml(n.name)}</strong> pasó de ` +
         `${escaparHtml(ReservasAvisosService.cuando(antes))} a <strong>${escaparHtml(ReservasAvisosService.cuando(r))}</strong>.</p>` +
         `<p>${escaparHtml(this.queEs(r, recursoNombre, n))}</p>` +
-        this.pie(link, r.codigo),
+        this.pie(link, r.codigo, r.modulo),
     );
   }
 
@@ -167,11 +220,11 @@ export class ReservasAvisosService {
     await this.mandar(r,
       (n) => `Te esperamos: tu ${QUE[r.modulo]} en ${n.name}`,
       (n, link) =>
-        `<p>Hola ${escaparHtml(r.clienteNombre)}, te recordamos tu ${QUE[r.modulo]} en <strong>${escaparHtml(n.name)}</strong>.</p>` +
+        `<p>Hola ${this.nombre(r)}, te recordamos tu ${QUE[r.modulo]} en <strong>${escaparHtml(n.name)}</strong>.</p>` +
         `<p><strong>${escaparHtml(this.queEs(r, recursoNombre, n))}</strong><br>${escaparHtml(ReservasAvisosService.cuando(r))}</p>` +
         this.plata(r, n) +
         `<p>Si no podés ir, cancelalo o cambialo desde el enlace: así el lugar le queda a otra persona.</p>` +
-        this.pie(link, r.codigo),
+        this.pie(link, r.codigo, r.modulo),
     );
   }
 
@@ -180,10 +233,10 @@ export class ReservasAvisosService {
     await this.mandar(r,
       (n) => `Se liberó un lugar en ${n.name}: es tuyo`,
       (n, link) =>
-        `<p>Hola ${escaparHtml(r.clienteNombre)}, estabas en la lista de espera y se liberó un lugar: ya es tuyo.</p>` +
+        `<p>Hola ${this.nombre(r)}, estabas en la lista de espera y se liberó un lugar: ya es tuyo.</p>` +
         `<p><strong>${escaparHtml(this.queEs(r, recursoNombre, n))}</strong><br>${escaparHtml(ReservasAvisosService.cuando(r))} en ${escaparHtml(n.name)}</p>` +
         `<p>Si no podés ir, cancelalo para que pase al siguiente.</p>` +
-        this.pie(link, r.codigo),
+        this.pie(link, r.codigo, r.modulo),
     );
   }
 }

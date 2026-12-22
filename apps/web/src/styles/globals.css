@@ -1168,6 +1168,52 @@ input[type="color"]::-moz-color-swatch { border: none; border-radius: 4px; }
   .ds-tabla-fila > [data-col]:empty { display: none !important; }
 }
 
+/* ─── El superadmin en el celular ──────────────────────────────────────────
+   El panel de plataforma también se usa desde el teléfono del equipo, dentro
+   de la app (apps/mobile). Sus piezas compartidas (modules/superadmin/ui.tsx)
+   llevan estilos sueltos, sin clase, y se usan en todas las secciones: lo que
+   cambia en el celular se resuelve acá, una vez, en lugar de pantalla por
+   pantalla.
+
+   - Botones y campos, del tamaño del dedo: sus altos son variables que acá
+     valen más (38 px con el mouse, 44 con el dedo).
+   - Table: es una <table> de verdad y una tabla no se apila sola. En el
+     celular deja de ser tabla y cada fila es una tarjeta; el resto lo hacen
+     las reglas de .ds-tabla de arriba, que es el estándar del panel.
+   - ModalShell: usa el alto real de la pantalla (con la barra del navegador o
+     el teclado a la vista, 100vh es más alto que lo que se ve) y una cruz que
+     se puede tocar.
+   - Grid y Kpi: los números de cada sección, de a dos por renglón.
+
+   Los filtros y las pestañas de cada sección se agrandan en Shell.tsx, que es
+   donde está el contenedor del superadmin. */
+@media (max-width: 768px) {
+  :root { --sa-boton: 44px; --sa-boton-chico: 40px; --sa-campo: 46px; }
+
+  table.ds-tabla-min,
+  table.ds-tabla-min > tbody { display: block !important; }
+  table.ds-tabla-min > tbody > tr.ds-tabla-fila > td { padding: 0 !important; overflow-wrap: anywhere; }
+  /* La fila de "Sin resultados" ocupa el ancho entero. */
+  table.ds-tabla-min > tbody > tr:not(.ds-tabla-fila),
+  table.ds-tabla-min > tbody > tr:not(.ds-tabla-fila) > td { display: block; }
+
+  /* Un link suelto en una tarjeta (el celular del dueño, que abre WhatsApp): más alto, para acertarle. */
+  table.ds-tabla-min > tbody > tr.ds-tabla-fila > td a { display: inline-flex; align-items: center; min-height: 36px; }
+
+  .sa-cuadro { max-height: calc(100dvh - 32px) !important; }
+  .sa-cuadro-x { width: 44px !important; height: 44px !important; margin: -7px -10px -7px 0; }
+
+  /* Los números (Grid y Kpi de ui.tsx) van de a dos; el destacado, a lo ancho. */
+  .sa-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px !important; }
+  .sa-grid > .sa-kpi-acento { grid-column: 1 / -1; }
+  .sa-kpi { padding: 14px !important; min-width: 0; }
+  .sa-kpi-valor { font-size: 21px !important; overflow-wrap: anywhere; }
+}
+/* En un teléfono muy angosto dos números por renglón ya no entran. */
+@media (max-width: 339px) {
+  .sa-grid { grid-template-columns: minmax(0, 1fr) !important; }
+}
+
 /* StatCard con valor de texto (no un numero): en celular 26px no entra en una
    card de media pantalla. Se achica en vez de desbordarse. */
 @media (max-width: 480px) {

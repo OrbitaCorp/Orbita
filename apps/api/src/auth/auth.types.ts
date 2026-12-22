@@ -24,7 +24,9 @@ export interface PlatformAdminAuthResponse {
   token: string;
   refreshToken: string;
   // hasTempPassword: entró con la contraseña temporal que le generó un superadmin; el panel le pide elegir una propia.
-  admin: { id: string; name: string; email: string; role: string; hasTempPassword?: boolean };
+  // permisos: lo que un superadmin le habilitó sin cambiarle el rol (PERMISOS_DE_PLATAFORMA). El panel muestra según esto;
+  // la API igual lo vuelve a mirar en la base en cada pedido.
+  admin: { id: string; name: string; email: string; role: string; hasTempPassword?: boolean; permisos?: string[] };
   // Sin `business`: un super admin no pertenece a ningún negocio.
 }
 

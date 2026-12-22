@@ -1,6 +1,6 @@
 // Los emails de una reserva (reservas-avisos.service.ts): concordancia, la seña
 // según la config y el servicio que no se nombra en psicología (Turnos, 25/11).
-import { ReservasAvisosService } from '../../src/reservas/reservas-avisos.service';
+import { ReservasAvisosService, sinEnlaces } from '../../src/reservas/reservas-avisos.service';
 import { fmtPesos } from '../../src/common/utils/pesos';
 
 const reserva = (over: Record<string, unknown> = {}) => ({
@@ -52,6 +52,42 @@ describe('ReservasAvisosService', () => {
     const b = armar({ industry: 'alquileres', subrubros: [] });
     await b.svc.cancelada(reserva({ modulo: 'ALQUILERES', servicio: null }), 'Cabaña 1', 'SIN_SENA');
     expect(b.enviado().asunto).toBe('Tu reserva en Consultorio Norte fue cancelada');
+  });
+
+  it('Gimnasio: el enlace personal es /mi-clase y dice lo que se puede hacer (ver o cancelar: no se reprograma)', async () => {
+    const { svc, enviado } = armar({ industry: 'gimnasio', subrubros: ['crossfit'] });
+    await svc.confirmada(reserva({ modulo: 'GIMNASIO', servicio: null, precio: 0, sena: 0 }), 'WOD');
+    const { asunto, html } = enviado();
+    expect(asunto).toBe('Tu lugar en Consultorio Norte está confirmado');
+    expect(html).toContain('https://norte.orbita.site/mi-clase/');
+    expect(html).toContain('Ver o cancelar tu lugar');
+    expect(html).not.toContain('reprogramar');
+  });
+
+  it('el motivo de una cancelación va solo si lo escribió el negocio: el de quien cancela es texto de cualquiera', async () => {
+    const porCliente = armar();
+    await porCliente.svc.cancelada(reserva({ canceladaPor: 'CLIENTE', motivoCancelacion: 'Entrá a www.premio-falso.com y cobrá' }), 'Dra. Paz', 'SIN_SENA');
+    expect(porCliente.enviado().html).not.toContain('premio');
+    const porNegocio = armar();
+    await porNegocio.svc.cancelada(reserva({ canceladaPor: 'NEGOCIO', motivoCancelacion: 'La profe está enferma' }), 'Dra. Paz', 'SIN_SENA');
+    expect(porNegocio.enviado().html).toContain('La profe está enferma');
+  });
+
+  it('el nombre que escribió quien reservó no se vuelve un enlace en el email (y sigue escapado)', async () => {
+    const { svc, enviado } = armar();
+    await svc.confirmada(reserva({ clienteNombre: 'Ganaste www.premio.com <b>ya</b>' }), 'Dra. Paz');
+    const html = enviado().html;
+    expect(html).not.toContain('www.premio.com');
+    expect(html).toContain('www.\u200Bpremio.\u200Bcom');
+    expect(html).toContain('&lt;b&gt;');
+  });
+
+  it('sinEnlaces corta lo que los correos vuelven links y no cambia un nombre común', () => {
+    expect(sinEnlaces('Ana María Pérez')).toBe('Ana María Pérez');
+    expect(sinEnlaces('J. R. Gómez')).toBe('J. R. Gómez');
+    expect(sinEnlaces('https://x.co/a')).not.toMatch(/https:\/\/x\.co/);
+    expect(sinEnlaces('a@b.com')).toBe('a@\u200Bb.\u200Bcom');
+    expect(sinEnlaces('visitá bit.ly/abc')).toBe('visitá bit.\u200Bly/\u200Babc');
   });
 
   it('sin email de la persona no manda nada', async () => {

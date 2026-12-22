@@ -17,8 +17,13 @@ describe('a dónde lleva /panel', () => {
     expect(esDeAlquileres('turnos')).toBe(false)
     expect(esDeAlquileres(undefined)).toBe(false)
   })
-  it('Gimnasio todavía no tiene su panel en producción: /panel lo lleva al de siempre', () => {
+  it('un negocio de Gimnasio va a su panel, con la query entera', () => {
+    expect(destinoDelPanel('gimnasio', '', ['crossfit'])).toBe('/panel/gimnasio')
+    expect(destinoDelPanel('gimnasio', '?vista=socios', ['yoga'])).toBe('/panel/gimnasio?vista=socios')
+  })
+  it('una tienda con "gimnasio" escrito como rubro, sin un subrubro de Gimnasio, sigue en el panel de Tienda', () => {
     expect(destinoDelPanel('gimnasio', '')).toBe('/admin/ventas/dashboard')
+    expect(destinoDelPanel('gimnasio', '', ['deportes'])).toBe('/admin/ventas/dashboard')
   })
 })
 

@@ -68,6 +68,23 @@ export function currentSlug(): string | null {
 }
 
 /**
+ * ¿Este host es el de la plataforma (orbita.site) y no el de un negocio?
+ *
+ * No alcanza con `slugFromHost(host) === null`: un negocio también vive en su
+ * dominio propio (`midominiopropio.com`), que no se reconoce por el nombre, y
+ * ahí `slugFromHost` devuelve null igual que en el apex. Por eso se pregunta al
+ * revés: son de la plataforma el apex, su `www`, localhost y una IP (un negocio
+ * nunca se sirve por IP). Cualquier otro nombre puede ser el de un negocio.
+ */
+export function esHostDePlataforma(host: string | null | undefined): boolean {
+  if (!host) return false
+  if (host.startsWith('[')) return true // una IPv6: [::1]:3001
+  const hostname = host.split(':')[0].toLowerCase() // saca el puerto
+  if (hostname === 'localhost' || hostname === ROOT_DOMAIN || hostname === `www.${ROOT_DOMAIN}`) return true
+  return /^\d{1,3}(\.\d{1,3}){3}$/.test(hostname)
+}
+
+/**
  * Canal de sesión de ESTA pestaña: 'panel' (dueño/member, o platform_admin)
  * vs 'customer' (cliente del storefront). Determina qué cookie de refresh
  * usar (ver bff.ts) para que loguearse como cliente en una pestaña no pise

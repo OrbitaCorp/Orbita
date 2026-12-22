@@ -29,14 +29,24 @@ export const NOTIFICATION_EVENTS = [
   // Los dos van por panel Y email desde el principio (ver PREFS_POR_EVENTO en notifications.service.ts).
   'orbi_necesita_atencion',
   'orbi_pedido_pendiente',
+  // Turnos, Alquileres y Gimnasio (07/12): alguien reservó, canceló o cambió el horario desde el sitio del negocio
+  // (apps/api/src/reservas/avisos-al-negocio.ts). Por ahora solo van al celular: esos paneles no tienen campana.
+  'reserva_nueva',
+  'reserva_cancelada',
+  'reserva_reprogramada',
 ] as const;
 
 export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
 
-// Los que le llegan al EQUIPO del negocio: todos menos el de la invitación al
-// cliente invitado. Son los que se pueden repartir por rol.
+// Los de las reservas (Turnos, Alquileres, Gimnasio).
+export const EVENTOS_DE_RESERVAS: readonly NotificationEvent[] = ['reserva_nueva', 'reserva_cancelada', 'reserva_reprogramada'];
+
+// Los que le llegan al EQUIPO del negocio y se reparten por rol en Equipo → Roles
+// de Tienda: todos menos el de la invitación al cliente invitado y los de las
+// reservas, que esa pantalla no muestra. Un rol con la lista guardada no recibe
+// los de reservas; uno sin lista (todos) y el propietario, sí.
 export const EVENTOS_AL_EQUIPO: readonly NotificationEvent[] = NOTIFICATION_EVENTS.filter(
-  (e) => e !== 'invitacion_cuenta_invitado',
+  (e) => e !== 'invitacion_cuenta_invitado' && !EVENTOS_DE_RESERVAS.includes(e),
 );
 
 // Nombres de rol que reciben todo, siempre (mismo criterio que RolesGuard y

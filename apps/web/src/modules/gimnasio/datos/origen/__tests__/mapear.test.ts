@@ -8,9 +8,9 @@ import type { Bloqueo, Config, Espera, Recurso, Reserva } from '@/lib/reservasAp
 import { COLORES_ACTIVIDAD, estadoPlanDe, negocioDe, rubroPorKey, type ClaseSemanal, type PlanDeSocio } from '../../index'
 import type { AlumnoApi, PlanApi, SuscripcionApi } from '../gimnasioApi'
 import {
-  actividadesDe, altaDeSocio, aperturaDeHorario, bloqueoParaApi, bloqueosDeApi, claveApi, clasesDeRecurso, datosGimnasio, detalleDePago, diaPanel, estadoDeReserva, fechaDeEspera,
-  horarioConSesion, horarioSinSesion, inscripcionesDeApi, negocioDeApi, pagoDeDatos, pedidoConPago, pedidoDeInscripcion, personaDe, planDeApi, planDeBloqueos, planDeGrilla,
-  planDeSocioDeApi, planesParaApi, profesDe, quienEs, recursoDeClase, recursoParaClase, resumenDePlanes, salasDe, socioDeAlumno, sociosDeApi,
+  actividadesDe, altaDeSocio, aperturaDeHorario, baseDeApi, bloqueoParaApi, bloqueosDeApi, claveApi, clasesDeRecurso, datosGimnasio, detalleDePago, diaPanel, estadoDeReserva, fechaDeEspera,
+  horarioConSesion, horarioDeApertura, horarioSinSesion, inscripcionesDeApi, negocioDeApi, pagoDeDatos, pedidoConPago, pedidoDeInscripcion, personaDe, planDeApi, planDeBloqueos, planDeGrilla,
+  planDeSocioDeApi, planesParaApi, profesDe, quienEs, recursoDeClase, recursoParaClase, resumenDePlanes, rubroDelNegocio, salasDe, socioDeAlumno, sociosDeApi,
 } from '../mapear'
 
 // Lunes 16/11/2026: la clave '1' de la API, el día 0 del panel.
@@ -417,5 +417,51 @@ describe('Gimnasio sobre la API · lo que se manda', () => {
     expect(detalleDePago({ pago: 'prueba', plan: null, usadasEnLaSemana: null }, 0)).toBe('Es su clase de prueba.')
     // Con su plan, lo que queda es justo lo que falta saber.
     expect(detalleDePago({ pago: 'plan', plan: p, usadasEnLaSemana: null }, 0, true)).toBe('Le quedan 3 clases en Pack de 8.')
+  })
+})
+
+describe('Gimnasio sobre la API · el negocio de verdad', () => {
+  it('el horario se guarda como se lee: el mismo tramo en cada día que abre, y leerlo devuelve lo mismo', () => {
+    const apertura = { dias: [0, 2, 5], desde: 420, hasta: 1320 }
+    expect(horarioDeApertura(apertura)).toEqual({ '1': [[420, 1320]], '3': [[420, 1320]], '6': [[420, 1320]] })
+    expect(aperturaDeHorario(horarioDeApertura(apertura))).toEqual(apertura)
+    // Días repetidos o desordenados quedan una vez y en orden.
+    expect(horarioDeApertura({ dias: [6, 0, 0], desde: 480, hasta: 720 })).toEqual({ '1': [[480, 720]], '0': [[480, 720]] })
+  })
+
+  it('el rubro es el de los subrubros del negocio; sin ninguno de Gimnasio, el que se pidió', () => {
+    const pedido = rubroPorKey('crossfit')
+    expect(rubroDelNegocio(['natacion'], pedido).key).toBe('natacion')
+    expect(rubroDelNegocio(['indumentaria', 'yoga'], pedido).key).toBe('yoga')
+    expect(rubroDelNegocio(undefined, pedido)).toBe(pedido)
+    expect(rubroDelNegocio(['indumentaria'], pedido)).toBe(pedido)
+  })
+
+  it('la base no trae nada del negocio de ejemplo: ni su dirección, ni su teléfono, ni su dueño, ni su alias', () => {
+    const ejemplo = negocioDe(rubroPorKey('yoga'))
+    const base = baseDeApi(rubroPorKey('yoga'), { nombre: 'Sala Prana', slug: 'salaprana', dueno: { nombre: 'Inés Paz', rol: 'Dueño' } })
+    expect(base).toMatchObject({ rubro: 'yoga', nombre: 'Sala Prana', slug: 'salaprana', dueno: { nombre: 'Inés Paz', rol: 'Dueño' }, direccion: '', telefono: '', ciudad: '', descripcion: '' })
+    expect(base.mensajes.numero).toBe('')
+    expect(base.pagos).toMatchObject({ alias: '', cbu: '', titular: 'Sala Prana', transferencia: false })
+    expect(base.clases).toEqual([])
+    expect(base.planes).toEqual([])
+    // Ningún dato del de ejemplo se cuela en lo que se ve.
+    const texto = JSON.stringify(base)
+    for (const dato of [ejemplo.direccion, ejemplo.telefono, ejemplo.dueno.nombre, ejemplo.slug, ejemplo.pagos.alias]) expect(texto).not.toContain(dato)
+  })
+
+  it('cada reserva trae su precio (lo cobrado aparte), y la lista de espera sale de la config', () => {
+    const [i] = inscripcionesDeApi([reserva({ precio: 18000, datos: { gimnasio: { pago: 'aparte', planId: 'p-suelta' } } })], [], clasesDeRecurso(recurso()), AHORA)
+    expect(i).toMatchObject({ pago: 'aparte', planId: 'p-suelta', precio: 18000 })
+    const base = negocioDe(rubroPorKey('crossfit'))
+    expect(negocioDeApi(base, { config: config({ listaDeEspera: false }), recursos: [], bloqueos: [] }).listaDeEspera).toBe(false)
+    expect(negocioDeApi(base, { config: config(), recursos: [], bloqueos: [] }).listaDeEspera).toBe(true)
+  })
+
+  it('marca lo que se reservó desde el sitio (para avisar antes de usar el plan de la ficha)', () => {
+    const [delSitio, delPanel] = inscripcionesDeApi([reserva({ id: 'web', origen: 'TIENDA' }), reserva({ id: 'mostrador' })], [], clasesDeRecurso(recurso()), AHORA)
+    expect(delSitio).toMatchObject({ id: 'web', delSitio: true })
+    expect(delPanel.id).toBe('mostrador')
+    expect(delPanel).not.toHaveProperty('delSitio')
   })
 })

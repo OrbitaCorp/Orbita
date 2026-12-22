@@ -7,6 +7,7 @@ import { useAuth } from '@/hooks/useAuth'
 import { adminPath, currentSlug } from '@/lib/tenant'
 import { Button } from '@/design-system/components/Button'
 import { Modal } from '@/design-system/components/Modal'
+import { useEnApp } from '@/lib/app/enApp'
 
 export const SABIAS_QUE = '¿Sabías que con el plan Avanzado podés manejar tu tienda por WhatsApp?'
 
@@ -20,6 +21,8 @@ const QUE_HACE = [
 export default function SabiasQueAvanzado({ abierto, onCerrar }: { abierto: boolean; onCerrar: () => void }) {
   const router = useRouter()
   const { user } = useAuth()
+  // Dentro de la app de celular cuenta qué es, sin el botón que lleva a contratar (las tiendas de apps no lo permiten).
+  const enLaApp = useEnApp()
   const verPlan = () => {
     onCerrar()
     const negocioId = currentSlug() ?? (user?.type === 'member' ? user.business.subdomain : '')
@@ -31,7 +34,7 @@ export default function SabiasQueAvanzado({ abierto, onCerrar }: { abierto: bool
       onClose={onCerrar}
       title={SABIAS_QUE}
       maxWidth={460}
-      footer={(
+      footer={enLaApp ? <Button size="sm" onClick={onCerrar}>Entendido</Button> : (
         <>
           <Button size="sm" variant="outline" onClick={onCerrar}>Ahora no</Button>
           <Button size="sm" onClick={verPlan}>Ver plan Avanzado</Button>

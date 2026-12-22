@@ -20,6 +20,7 @@ import { llega, recortarDatos, recortarReserva, taparClave, taparTelefono, clave
 import { ReservasAlcanceService } from './reservas-alcance.service';
 import { ReservasAvanzadoService } from './reservas-avanzado.service';
 import { configDto, esperaDto, recursoDto, reservaDto, servicioDto } from './reservas.types';
+import { sinClavesDeModulo } from './dominio/datos-del-modulo';
 
 // El panel de Turnos, Alquileres y Gimnasio. Tres permisos:
 // - reservas.view: ver la agenda, las reservas, los recursos y las reglas.
@@ -366,7 +367,8 @@ export class ReservasPanelController {
     const a = await this.alcance.de(m, dto.modulo);
     this.alcance.exige(a, 'agenda.editar', dto.recursoId);
     if (dto.precio !== undefined) this.alcance.exige(a, 'servicios.editar');
-    const r = await this.reservas.crear(m.businessId, dto, {
+    // `datos.gimnasio` (con qué se pagó un lugar) lo escribe solo GimnasioService, con sus cuentas: por esta ruta no entra.
+    const r = await this.reservas.crear(m.businessId, { ...dto, datos: sinClavesDeModulo(dto.datos) }, {
       estado: dto.estado ?? 'CONFIRMADA', origen: 'PANEL', actor: 'NEGOCIO', memberId: m.memberId,
       cliente: dto.cliente, clienteId: dto.clienteId, clave: dto.clave, notas: dto.notas, notaInterna: dto.notaInterna,
       fueraDeHorario: dto.fueraDeHorario, precioManual: dto.precio,

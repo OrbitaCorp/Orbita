@@ -36,6 +36,7 @@ import { MetricasAvanzadas } from './components/MetricasAvanzadas'
 import { ManejaPorWhatsapp } from './components/ManejaPorWhatsapp'
 import { useMediaQuery } from '@/components/orbi/useMediaQuery'
 import { MEDIA_APP } from '@/layouts/components/appMovil'
+import { useEnApp } from '@/lib/app/enApp'
 import type { Pedido } from '../pedidos/types/pedidos.types'
 
 // Misma traducción de estados que usan las pantallas de pedidos.
@@ -98,6 +99,7 @@ export default function Dashboard() {
     const [expand, setExpand] = useState<null | 'ventas' | 'top'>(null)
     const [toast, setToast] = useState<string | null>(null)
     const [calendarOpen, setCalendarOpen] = useState(false)
+    const enLaApp = useEnApp()
     const [customRange, setCustomRange] = useState<{ start: Date; end: Date | null } | null>(null)
     const calendarRef = useRef<HTMLDivElement>(null)
     const tiendaMenuRef = useRef<HTMLDivElement>(null)
@@ -174,6 +176,9 @@ export default function Dashboard() {
         const negocioId = currentSlug() ?? (router.query.negocioId as string) ?? 'rama-tienda'
         void router.push({ pathname: adminPath(negocioId, 'ventas', seccion), query: extra && Object.keys(extra).length > 0 ? extra : undefined })
     }
+    // «Ver qué incluye» del plan Avanzado (ManejaPorWhatsapp). Dentro de la app de celular no se invita a pagar
+    // (lib/app/enApp.ts): sin esta acción, a quien no tiene el plan la tarjeta no se le dibuja.
+    const verPlan = enLaApp ? undefined : () => goSeccion('configuracion', { vista: 'suscripcion' })
 
     const publicar = async () => {
         if (publicada || publicando) return
@@ -522,7 +527,7 @@ export default function Dashboard() {
             {/* ── Celular (≤768): Inicio como app. Tienda, Para atender, Tus
                 números y Últimos pedidos, con los mismos datos de arriba. ── */}
             <div className="dm">
-                {celular && <ManejaPorWhatsapp onToast={setToast} onVerPlan={() => goSeccion('configuracion', { vista: 'suscripcion' })} compacto />}
+                {celular && <ManejaPorWhatsapp onToast={setToast} onVerPlan={verPlan} compacto />}
                 {linkTienda && (
                     <section aria-label="Tu tienda" className="dm-tienda">
                         <div className="dm-link">
@@ -743,7 +748,7 @@ export default function Dashboard() {
 
             {/* Manejar la tienda escribiéndole a Orbi por WhatsApp (solo si está disponible).
                 En el celular va compacta, arriba de todo (bloque .dm). */}
-            {!celular && <ManejaPorWhatsapp onToast={setToast} onVerPlan={() => goSeccion('configuracion', { vista: 'suscripcion' })} />}
+            {!celular && <ManejaPorWhatsapp onToast={setToast} onVerPlan={verPlan} />}
 
             {/* 4. Ventas semana + Top */}
             <div className="dash-charts dash-solo-compu" style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.7fr) minmax(0,1fr)', gap: 16, marginBottom: 16 }}>

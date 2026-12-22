@@ -26,8 +26,13 @@ function aplicarClase(dark: boolean) {
   html.classList.toggle('light', !dark);
 }
 
-export function ThemeProvider({ children, forceDark = false }: { children: ReactNode; forceDark?: boolean }) {
-  const [isDark, setIsDark] = useState(true); // oscuro por defecto (SSR-safe)
+// `fijo` es para la vista previa del editor del sitio (Superadmin → Sitio web):
+// quien edita elige ver la página en claro o en oscuro desde afuera del iframe.
+// Con `fijo` no se lee ni se guarda la preferencia del navegador, así mirar la
+// previa en claro no le cambia el tema a quien después entra a orbita.site.
+export function ThemeProvider({ children, forceDark = false, fijo = null }: { children: ReactNode; forceDark?: boolean; fijo?: boolean | null }) {
+  const [elegido, setIsDark] = useState(true); // oscuro por defecto (SSR-safe)
+  const isDark = fijo ?? elegido;
 
   useEffect(() => {
     if (forceDark) return; // sin toggle: siempre oscuro, no hay nada que leer
@@ -41,9 +46,9 @@ export function ThemeProvider({ children, forceDark = false }: { children: React
     aplicarClase(isDark);
     // Con forceDark no se persiste ni se toca la preferencia guardada: esta
     // página no ofrece elegir, así que no debe pisar lo que el visitante haya
-    // guardado para cuando SÍ vea una página con el toggle.
-    if (!forceDark) localStorage.setItem(CLAVE, isDark ? 'dark' : 'light');
-  }, [isDark, forceDark]);
+    // guardado para cuando SÍ vea una página con el toggle. Con `fijo`, tampoco.
+    if (!forceDark && fijo === null) localStorage.setItem(CLAVE, isDark ? 'dark' : 'light');
+  }, [isDark, forceDark, fijo]);
 
   // El cambio se funde en vez de cortar (pedido de Ale, 04/11/2026: "modo oscuro
   // y claro para todo, home incluida, con ese efecto"): conFundidoDeTema envuelve
@@ -52,7 +57,7 @@ export function ThemeProvider({ children, forceDark = false }: { children: React
   // Con forceDark, toggleTheme no hace nada en vez de habilitar un claro que la
   // página no sostiene (no debería haber botón que lo dispare).
   const toggleTheme = () => {
-    if (forceDark) return;
+    if (forceDark || fijo !== null) return;
     const siguiente = !isDark;
     conFundidoDeTema(siguiente, () => { aplicarClase(siguiente); setIsDark(siguiente); });
   };

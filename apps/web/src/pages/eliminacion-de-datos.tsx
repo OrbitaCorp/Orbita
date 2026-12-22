@@ -7,6 +7,8 @@
 // y qué se conserva por obligación fiscal). Si cambia una, cambia la otra.
 import type { DocumentoLegal } from '@/modules/landing/components/v2/PaginaLegal';
 import { PaginaLegal } from '@/modules/landing/components/v2/PaginaLegal';
+import { propsDelSitio } from '@/lib/sitio/api';
+import type { SitioPublico } from '@/lib/sitio/tipos';
 
 const DOCUMENTO: DocumentoLegal = {
     title: 'Eliminación de datos personales',
@@ -39,12 +41,17 @@ const DOCUMENTO: DocumentoLegal = {
     ],
 };
 
-export default function EliminacionDeDatosPage() {
+export default function EliminacionDeDatosPage({ sitio }: { sitio: SitioPublico | null }) {
     return (
         <PaginaLegal
+            sitio={sitio}
             documento={DOCUMENTO}
             path="/eliminacion-de-datos"
             descripcion="Cómo pedir la eliminación de tus datos personales en Órbita, qué se borra, qué se conserva por obligación fiscal y a quién dirigirte si sos cliente de una tienda."
         />
     );
 }
+
+// La temática del sitio (Superadmin → Sitio web) llega armada desde el servidor,
+// como en la portada: el primer dibujo ya sale con los colores y el anuncio del día.
+export const getStaticProps = propsDelSitio;

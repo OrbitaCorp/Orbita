@@ -140,6 +140,6 @@ describe('dónde se usa la IP real', () => {
     const svc = { login: jest.fn().mockResolvedValue({}) };
     const req = { ...porBff(), headers: { ...porBff().headers, 'user-agent': 'UA' } };
     await new AuthController(svc as never).login({ email: 'a@b.c', password: 'x' } as never, req as never, 'tienda');
-    expect(svc.login).toHaveBeenCalledWith(expect.anything(), 'tienda', { userAgent: 'UA', ip: IP_REAL });
+    expect(svc.login).toHaveBeenCalledWith(expect.anything(), 'tienda', { userAgent: 'UA', ip: IP_REAL, app: false });
   });
 });

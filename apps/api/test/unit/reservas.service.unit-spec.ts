@@ -64,7 +64,7 @@ function armar(opts: { reservas?: Record<string, unknown>[]; config?: Record<str
     servicio: jest.fn(),
   };
   const disponibilidad = new DisponibilidadService(prisma as never, catalogo as never);
-  const avisos = { confirmada: jest.fn(), pendiente: jest.fn(), cancelada: jest.fn(), reprogramada: jest.fn(), lugarTomado: jest.fn() };
+  const avisos = { confirmada: jest.fn(), pendiente: jest.fn(), cancelada: jest.fn(), reprogramada: jest.fn(), lugarTomado: jest.fn(), alNegocio: jest.fn().mockResolvedValue(undefined) };
   const audit = { registrar: jest.fn().mockResolvedValue(undefined) };
   const svc = new ReservasService(prisma as never, catalogo as never, disponibilidad, avisos as never, audit as never);
   return { svc, prisma, catalogo, avisos, audit, filas };
@@ -153,11 +153,21 @@ describe('ReservasService · resolverPedido (lo que se verifica antes del candad
   it('una clase solo se reserva en una sesión que existe, y hasta su cupo', async () => {
     const clase = cancha({ id: 'r-clase', modulo: 'GIMNASIO', tipo: 'CLASE', cupo: 10, maximoSeguidos: 1, horario: { '2': [[1140, 1200]] }, precio: 2500, datos: null });
     const { svc } = armar({ recurso: clase, config: config({ modulo: 'GIMNASIO' }) });
-    const p = await svc.resolverPedido(BIZ, { modulo: 'GIMNASIO', recursoId: 'r-clase', fecha: '2026-11-10', inicioMinutos: 1140, cantidad: 2 }, 'publico', AHORA);
+    // El panel anota de a varios lugares.
+    const p = await svc.resolverPedido(BIZ, { modulo: 'GIMNASIO', recursoId: 'r-clase', fecha: '2026-11-10', inicioMinutos: 1140, cantidad: 2 }, 'panel', AHORA);
     expect(p.fin.toISOString()).toBe(instante('2026-11-10', 1200).toISOString());
     expect(p.precio).toBe(5000); // dos lugares
     await expect(svc.resolverPedido(BIZ, { modulo: 'GIMNASIO', recursoId: 'r-clase', fecha: '2026-11-10', inicioMinutos: 1170 }, 'publico', AHORA)).rejects.toThrow(/no hay clase/);
-    await expect(svc.resolverPedido(BIZ, { modulo: 'GIMNASIO', recursoId: 'r-clase', fecha: '2026-11-10', inicioMinutos: 1140, cantidad: 11 }, 'publico', AHORA)).rejects.toThrow(/10 lugares/);
+    await expect(svc.resolverPedido(BIZ, { modulo: 'GIMNASIO', recursoId: 'r-clase', fecha: '2026-11-10', inicioMinutos: 1140, cantidad: 11 }, 'panel', AHORA)).rejects.toThrow(/10 lugares/);
+  });
+
+  it('el sitio de un gimnasio reserva de a un lugar por persona: nadie deja una clase completa con un solo pedido', async () => {
+    const clase = cancha({ id: 'r-clase', modulo: 'GIMNASIO', tipo: 'CLASE', cupo: 10, maximoSeguidos: 1, horario: { '2': [[1140, 1200]] }, precio: 2500, datos: null });
+    const { svc } = armar({ recurso: clase, config: config({ modulo: 'GIMNASIO' }) });
+    await expect(svc.resolverPedido(BIZ, { modulo: 'GIMNASIO', recursoId: 'r-clase', fecha: '2026-11-10', inicioMinutos: 1140, cantidad: 2 }, 'publico', AHORA)).rejects.toThrow(/de a un lugar por persona/);
+    await expect(svc.resolverPedido(BIZ, { modulo: 'GIMNASIO', recursoId: 'r-clase', fecha: '2026-11-10', inicioMinutos: 1140, cantidad: 10 }, 'publico', AHORA)).rejects.toThrow(BadRequestException);
+    const uno = await svc.resolverPedido(BIZ, { modulo: 'GIMNASIO', recursoId: 'r-clase', fecha: '2026-11-10', inicioMinutos: 1140 }, 'publico', AHORA);
+    expect(uno.cantidad).toBe(1);
   });
 
   it('un alojamiento se reserva por noches, con su mínimo y su check-in/check-out', async () => {
@@ -220,6 +230,23 @@ describe('ReservasService · resolverPedido (lo que se verifica antes del candad
 });
 
 describe('ReservasService · crear', () => {
+  it('una reserva firme desde el sitio le avisa al negocio; la que carga el panel o un lugar retenido, no', async () => {
+    const sitio = armar();
+    (sitio.prisma.reserva as Record<string, jest.Mock>).create = jest.fn().mockResolvedValue(reserva({ id: 'n1', estado: 'CONFIRMADA' }));
+    await sitio.svc.crear(BIZ, pedido(), { estado: 'CONFIRMADA', origen: 'TIENDA', actor: 'CLIENTE', cliente: { nombre: 'Ana', email: 'ana@test' } }, AHORA);
+    expect(sitio.avisos.alNegocio).toHaveBeenCalledWith('reserva_nueva', expect.objectContaining({ id: 'n1' }), 'Cancha 1');
+
+    const panel = armar();
+    (panel.prisma.reserva as Record<string, jest.Mock>).create = jest.fn().mockResolvedValue(reserva({ id: 'n2', estado: 'CONFIRMADA', origen: 'PANEL' }));
+    await panel.svc.crear(BIZ, pedido(), { estado: 'CONFIRMADA', origen: 'PANEL', actor: 'NEGOCIO', memberId: 'm-1', cliente: { nombre: 'Ana' } }, AHORA);
+    expect(panel.avisos.alNegocio).not.toHaveBeenCalled();
+
+    const retenida = armar();
+    (retenida.prisma.reserva as Record<string, jest.Mock>).create = jest.fn().mockResolvedValue(reserva({ id: 'n3', estado: 'RETENIDA' }));
+    await retenida.svc.crear(BIZ, pedido(), { estado: 'RETENIDA', origen: 'TIENDA', actor: 'CLIENTE', clave: 'k9' }, AHORA);
+    expect(retenida.avisos.alNegocio).not.toHaveBeenCalled();
+  });
+
   it('con una clave ya usada devuelve la reserva existente sin abrir una transacción', async () => {
     const { svc, prisma } = armar();
     (prisma.reserva as { findUnique: jest.Mock }).findUnique.mockResolvedValueOnce(reserva({ claveIdempotencia: 'k1' }));
@@ -259,6 +286,19 @@ describe('ReservasService · crear', () => {
     expect(JSON.stringify(create.mock.calls[1][0].data.datos)).not.toContain('huespedes');
   });
 
+  it('desde el sitio, `datos` llega sin lo que escribe un módulo: nadie marca su lugar como pagado con un plan o como clase de prueba', async () => {
+    const { svc, prisma } = armar();
+    const create = jest.fn().mockResolvedValue(reserva({ id: 'nueva', estado: 'RETENIDA' }));
+    (prisma.reserva as Record<string, jest.Mock>).create = create;
+    await svc.crear(BIZ, pedido({ datos: { gimnasio: { pago: 'plan', suscripcionId: 's-1' }, canal: 'sitio' } }), { estado: 'RETENIDA', origen: 'TIENDA', actor: 'CLIENTE', clave: 'k5' }, AHORA);
+    expect(create.mock.calls[0][0].data.datos).toEqual({ canal: 'sitio' });
+    await svc.crear(BIZ, pedido({ datos: { gimnasio: { pago: 'prueba' } } }), { estado: 'RETENIDA', origen: 'TIENDA', actor: 'CLIENTE', clave: 'k6' }, AHORA);
+    expect(JSON.stringify(create.mock.calls[1][0].data.datos)).not.toContain('gimnasio');
+    // Gimnasio lo escribe por el motor desde el panel, después de hacer sus cuentas con el alumno tomado: eso queda.
+    await svc.crear(BIZ, pedido({ datos: { gimnasio: { pago: 'aparte' } } }), { estado: 'CONFIRMADA', origen: 'PANEL', actor: 'NEGOCIO', memberId: 'm-1', cliente: { nombre: 'Ana' }, clave: 'k7' }, AHORA);
+    expect(create.mock.calls[2][0].data.datos).toEqual({ gimnasio: { pago: 'aparte' } });
+  });
+
   it('si el lugar ya está tomado adentro de la transacción responde 409 y no inserta', async () => {
     const { svc, prisma } = armar();
     const p = prisma.reserva as Record<string, jest.Mock>;
@@ -290,6 +330,34 @@ describe('ReservasService · transiciones', () => {
     expect(upd.where).toMatchObject({ id: 'res-1', businessId: BIZ, estado: { in: ['RETENIDA', 'PENDIENTE', 'CONFIRMADA'] } });
     expect(upd.data).toMatchObject({ estado: 'CANCELADA', canceladaPor: 'CLIENTE', motivoCancelacion: 'No puedo' });
     expect(avisos.cancelada).toHaveBeenCalled();
+    // Y al negocio le llega al celular que se la cancelaron (07/12).
+    expect(avisos.alNegocio).toHaveBeenCalledWith('reserva_cancelada', expect.objectContaining({ id: 'res-1' }), 'Cancha 1');
+  });
+
+  it('quien tomó un lugar lo suelta con su token aunque ya no esté en plazo de cancelar: queda libre en el momento y sin avisos', async () => {
+    const retenida = reserva({
+      estado: 'RETENIDA', retenidaHasta: new Date(AHORA.getTime() + 5 * 60_000), confirmadaEn: null,
+      inicio: instante('2026-11-09', 11 * 60), fin: instante('2026-11-09', 12 * 60), fecha: '2026-11-09',
+    });
+    const { svc, prisma, avisos } = armar({ reservas: [retenida] });
+    await svc.cancelar(BIZ, { token: 't'.repeat(32) }, { actor: 'CLIENTE' }, AHORA);
+    const upd = (prisma.reserva as Record<string, jest.Mock>).updateMany.mock.calls[0][0];
+    expect(upd.data).toMatchObject({ estado: 'CANCELADA', canceladaPor: 'CLIENTE', retenidaHasta: null });
+    expect(avisos.cancelada).not.toHaveBeenCalled();
+    expect(avisos.lugarTomado).not.toHaveBeenCalled();
+    expect(avisos.alNegocio).not.toHaveBeenCalled();
+  });
+
+  it('Gimnasio no se reprograma desde el sitio: un lugar pagado con el plan saltearía sus reglas', async () => {
+    const clase = cancha({ id: 'r-clase', modulo: 'GIMNASIO', tipo: 'CLASE', cupo: 10, maximoSeguidos: 1, horario: { '2': [[1140, 1200]], '3': [[1140, 1200]] }, precio: 2500, datos: null });
+    const deGym = reserva({
+      modulo: 'GIMNASIO', recursoId: 'r-clase', inicio: instante('2026-11-10', 1140), fin: instante('2026-11-10', 1200),
+      datos: { gimnasio: { pago: 'plan', suscripcionId: 's-1' } },
+    });
+    const { svc, prisma, avisos } = armar({ reservas: [deGym], recurso: clase, config: config({ modulo: 'GIMNASIO' }) });
+    await expect(svc.reprogramar(BIZ, { token: 't'.repeat(32) }, { fecha: '2026-11-11', inicioMinutos: 1140 }, { actor: 'CLIENTE' }, AHORA)).rejects.toThrow(/cancelá tu lugar y reservá otro/);
+    expect((prisma.reserva as Record<string, jest.Mock>).updateMany).not.toHaveBeenCalled();
+    expect(avisos.reprogramada).not.toHaveBeenCalled();
   });
 
   it('cancelar desde el sitio fuera del plazo: 400 con el motivo', async () => {
@@ -303,6 +371,12 @@ describe('ReservasService · transiciones', () => {
     const { svc } = armar({ reservas: [reserva({ pagado: 4000, inicio: instante('2026-11-09', 11 * 60), fin: instante('2026-11-09', 12 * 60) })] });
     const r = await svc.cancelar(BIZ, { id: 'res-1' }, { actor: 'NEGOCIO', memberId: 'm-1', mantenerSena: true }, AHORA);
     expect(r.sena).toBe('PERDIDA');
+  });
+
+  it('lo que hace el propio negocio desde el panel no se le avisa a él mismo', async () => {
+    const { svc, avisos } = armar({ reservas: [reserva({ inicio: instante('2026-11-09', 11 * 60), fin: instante('2026-11-09', 12 * 60) })] });
+    await svc.cancelar(BIZ, { id: 'res-1' }, { actor: 'NEGOCIO', memberId: 'm-1' }, AHORA);
+    expect(avisos.alNegocio).not.toHaveBeenCalled();
   });
 
   it('cancelar lo ya cancelado no hace nada; cancelar lo completado es 409', async () => {
@@ -659,6 +733,13 @@ describe('ReservasService · política', () => {
   it('ya reprogramada una vez, no se reprograma más', () => {
     const p = svc.politica(reserva({ reprogramaciones: 1 }) as never, reglas, AHORA);
     expect(p).toMatchObject({ puedeCancelar: true, puedeReprogramar: false, motivo: 'Ya se reprogramó las veces permitidas.' });
+  });
+
+  it('en Gimnasio no ofrece reprogramar (para cambiar de clase se cancela y se reserva otra); cancelar sí, con el plazo del negocio', () => {
+    const p = svc.politica(reserva({ modulo: 'GIMNASIO' }) as never, reglas, AHORA);
+    expect(p).toMatchObject({ puedeCancelar: true, puedeReprogramar: false, reprogramacionesRestantes: 0, motivo: null });
+    const tarde = svc.politica(reserva({ modulo: 'GIMNASIO', inicio: instante('2026-11-10', 360), fin: instante('2026-11-10', 420) }) as never, reglas, AHORA);
+    expect(tarde).toMatchObject({ puedeCancelar: false, puedeReprogramar: false, motivo: 'Se podía cancelar hasta 24 horas antes. Comunicate con el negocio.' });
   });
 
   it('cancelada o pasada: nada', () => {

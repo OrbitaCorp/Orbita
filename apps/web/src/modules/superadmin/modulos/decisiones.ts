@@ -393,4 +393,138 @@ No se sabe de ninguna tienda en producción con ese valor: es un riesgo, no algo
       'apps/web/src/lib/storefront/forceSSR.ts:347',
     ],
   }),
+  // ─── De la auditoría de seguridad de Gimnasio y del motor compartido (29/11/2026) ──
+  decisionAbierta({
+    modulo: 'gimnasio', slug: 'el-sitio-suma-la-reserva-a-una-ficha-sin-verificar', decide: 'Ale', transversal: true, fecha: '2026-11-29',
+    titulo: 'Transversal: una reserva del sitio se suma a la ficha que tenga ese celular o email, sin verificar que sea la misma persona',
+    foco: 'Quien reserva desde el sitio escribe su nombre, su celular y su email. El motor busca una ficha de cliente con ese email o ese celular y, si la encuentra, le suma la reserva: nadie comprueba que sea la misma persona.',
+    simple: '¿Se sigue sumando sola a la ficha que coincida, o se pide algo más antes, como un código por email o que el negocio la confirme? En Gimnasio importa más: un lugar del sitio se puede pasar al plan del alumno de esa ficha.',
+    alcance: 'El motor compartido (`vincularCliente`, en `apps/api/src/reservas`) y los tres módulos: en Turnos y Alquileres la ficha junta el historial del cliente; en Gimnasio, además, el plan. No toca Tienda ni las fichas que ya existen. La decide Ale; Mateo y Alan dicen si su módulo necesita otra cosa.',
+    propuesta: `Ya está hecho, en Gimnasio: un lugar del sitio nace "sin definir" (no se paga solo con el plan) y, si en "Cómo paga" se elige "Con su plan", el panel avisa que quedó en esa ficha por el celular o el email y que hay que mirar que sea esa persona.
+
+Lo que falta decidir, en orden de preferencia:
+
+1. **Seguir vinculando, pero marcado:** la reserva queda en la ficha con una marca de "sin verificar" que el negocio ve en Clientes y en Alumnos, hasta que la mira o la persona entra con su cuenta.
+2. **Un código por email antes de vincular,** solo si ya hay una ficha con ese email o ese celular: suma un paso y un email por reserva.
+3. **Que el sitio no vincule:** cada reserva del sitio crea su ficha y el negocio las junta a mano. Más trabajo para el negocio y fichas repetidas.
+
+**Alternativa:** dejarlo como está, con el aviso de Gimnasio.`,
+    abierta: 'Cambia cómo se juntan las fichas de clientes en los tres módulos; la segunda opción suma un paso al reservar y la tercera, trabajo al negocio.',
+    origen: 'Auditoría de seguridad del 29/11/2026 (entrada "Transversal: auditoría de seguridad de Gimnasio y del motor de reservas compartido").',
+    archivos: [
+      'apps/api/src/reservas/reservas.service.ts:943',
+      'apps/api/src/reservas/reservas.service.ts:233',
+      'apps/api/src/gimnasio/gimnasio.service.ts:348',
+      'apps/web/src/modules/gimnasio/admin/Clases.tsx:567',
+    ],
+  }),
+  decisionAbierta({
+    modulo: 'gimnasio', slug: 'sin-captcha-ni-tope-de-emails', decide: 'Ale', transversal: true, fecha: '2026-11-29',
+    titulo: 'Transversal: el sitio de reservas no tiene captcha ni tope de emails por destinatario',
+    foco: 'Cada reserva confirmada desde el sitio manda un email a la dirección que se escribió. Hoy lo frenan el límite de pedidos por minuto, el tope de reservas activas por persona y, en Gimnasio, los 3 lugares guardados por visitante. No hay captcha ni un tope de emails por dirección.',
+    simple: '¿Se suma un captcha al confirmar una reserva y un tope de emails por dirección, o alcanza con lo que hay mientras los módulos están en "Próximamente"?',
+    alcance: 'El paso de confirmar del sitio de los tres módulos y los avisos del motor (`reservas-avisos.service.ts`). El captcha necesita una clave nueva en Secret Manager y en Vercel. La decide Ale.',
+    propuesta: `1. **Tope de emails por destinatario:** a lo sumo 5 emails de reservas por dirección y por día, en todo Órbita. Los que pasan el tope no se mandan y quedan en el log.
+2. **Captcha invisible al confirmar** (Cloudflare Turnstile, gratis): la API lo verifica en \`confirmar\` y en \`reservar\`, solo para quien no tiene sesión.
+3. **Tope de reservas confirmadas por visitante y por día** (por ejemplo, 5), como el de lugares guardados.
+
+Lo que ya frena hoy: el email lleva solo texto del negocio (el motivo que escribe quien cancela no viaja y el nombre no se vuelve un link) y, en Gimnasio, desde el sitio se reserva de a un lugar.
+
+**Alternativa:** esperar a ver abuso real antes de sumar el captcha.`,
+    abierta: 'El captcha suma un servicio externo con su clave y un paso (invisible) para todos los clientes; los topes pueden frenar a un negocio que anota a varias personas con un mismo email.',
+    origen: 'Auditoría de seguridad del 29/11/2026 (entrada "Transversal: auditoría de seguridad de Gimnasio y del motor de reservas compartido").',
+    archivos: [
+      'apps/api/src/reservas/reservas-avisos.service.ts:124',
+      'apps/api/src/reservas/reservas-publico.controller.ts:152',
+      'apps/api/src/reservas/reservas-publico.controller.ts:163',
+    ],
+  }),
+  decisionAbierta({
+    modulo: 'gimnasio', slug: 'el-permiso-para-asignar-planes', decide: 'Ale', fecha: '2026-11-29',
+    titulo: 'Gimnasio: asignar o quitar un plan pide el mismo permiso que anotar en una clase',
+    foco: 'Asignar, renovar o quitar el plan de un alumno pide `reservas.manage`, el permiso de anotar en clases. Quien atiende el mostrador puede darle un pack a alguien sin que quede un cobro registrado; sí queda en la auditoría quién lo hizo.',
+    simple: '¿Asignar y quitar planes queda para cualquiera que anota en clases, o pasa a pedir el permiso de configurar (`reservas.config`), que tienen el dueño y quien él elija?',
+    alcance: 'Solo Gimnasio: dos rutas del panel (`POST /gimnasio/alumnos/:id/plan` y `DELETE /gimnasio/alumnos/:id/planes/:id`) y los botones "Renovar o cambiar" y "Quitar el plan" de la ficha del alumno. No cambia los permisos de Turnos ni de Alquileres. La decide Ale.',
+    propuesta: `Dejar \`reservas.manage\`: en un gimnasio el plan lo vende quien atiende. Y sumar en Ingresos quién asignó cada plan, con lo que ya guarda la auditoría.
+
+**Alternativa:** \`reservas.config\`; el mostrador anota en clases y el plan lo asigna el dueño.`,
+    abierta: 'Es cómo reparte el trabajo cada gimnasio: con `reservas.config`, el mostrador no puede vender un plan solo.',
+    origen: 'Auditoría de seguridad del 29/11/2026 (entrada "Transversal: auditoría de seguridad de Gimnasio y del motor de reservas compartido").',
+    archivos: [
+      'apps/api/src/gimnasio/gimnasio-panel.controller.ts:66',
+      'apps/api/src/gimnasio/gimnasio-panel.controller.ts:74',
+      'apps/api/src/gimnasio/gimnasio.service.ts:216',
+    ],
+  }),
+  decisionAbierta({
+    modulo: 'gimnasio', slug: 'el-tope-de-lugares-guardados-en-turnos-y-alquileres', decide: 'Ale', transversal: true, fecha: '2026-11-29',
+    titulo: 'Transversal: el tope de 3 lugares guardados por visitante, ¿también en Turnos y Alquileres?',
+    foco: 'Desde el 29/11, en Gimnasio cada visitante del sitio tiene a lo sumo 3 lugares guardados sin confirmar a la vez. En Turnos y Alquileres no hay tope: alguien podría guardar todos los horarios de un negocio, uno atrás del otro, y volver a guardarlos cuando vencen.',
+    simple: '¿Se prende el mismo tope en Turnos y en Alquileres, y con qué número? En el motor es sumar el módulo a una lista.',
+    alcance: 'El motor compartido (`MODULOS_CON_TOPE`, en `retenciones-por-ip.ts`) y el sitio de Turnos y de Alquileres, que antes tienen que soltar el lugar guardado cuando la persona elige otro horario y mostrar el mensaje de la API cuando se pasa el tope. La decide Ale; Mateo dice el número de Turnos y Alan el de Alquileres.',
+    propuesta: `1. **Antes, cada sitio suelta el lugar guardado al cambiar de horario** (con su token, como hace Gimnasio): si no, quien cambia tres veces de horario se queda sin poder reservar hasta que se vencen.
+2. **Turnos: 3,** como Gimnasio. **Alquileres: el número que diga Alan** (en una estadía, quizás 1).
+3. **El sitio de cada uno muestra el mensaje** que manda la API ("Ya tenés varios lugares guardados sin confirmar…").
+
+La cuenta vive en memoria, en cada instancia de Cloud Run, como el límite de pedidos por minuto: con varias instancias es aproximada, pero alcanza para frenar a un visitante.
+
+**Alternativa:** dejarlo solo en Gimnasio.`,
+    abierta: 'Cambia cómo reserva la gente en dos módulos que no son de Ale.',
+    origen: 'Auditoría de seguridad del 29/11/2026 (entrada "Transversal: auditoría de seguridad de Gimnasio y del motor de reservas compartido").',
+    archivos: [
+      'apps/api/src/reservas/retenciones-por-ip.ts:20',
+      'apps/api/src/reservas/reservas-publico.controller.ts:145',
+    ],
+  }),
+  decisionAbierta({
+    modulo: 'gimnasio', slug: 'los-sitios-de-reservas-no-aparecen-en-google', decide: 'Ale', transversal: true, fecha: '2026-11-29',
+    titulo: 'Transversal: los sitios de reservas salen con noindex y no aparecen en Google',
+    foco: 'La API deja indexar un negocio solo si tiene al menos un producto publicado. Un gimnasio, un consultorio o una cancha no tienen productos: su sitio sale siempre con noindex y sin datos estructurados.',
+    simple: '¿El sitio de un negocio de reservas aparece en Google cuando está abierto y tiene algo para reservar, o queda afuera hasta que los módulos salgan de "Próximamente"?',
+    alcance: 'La regla de SEO de la API de la tienda (`storefront.service.ts`, que usa Tienda en producción), el primer HTML del sitio y el sitemap de los tres módulos. Solo la portada del sitio: /reserva, /mi-clase y los enlaces personales siguen sin indexar. La decide Ale.',
+    propuesta: `1. **Indexable si tiene algo para reservar:** abierto, no demo, sin moderar y con al menos una clase, cancha o servicio activo (lo que en Tienda es tener un producto).
+2. **Datos estructurados del rubro:** \`ExerciseGym\` para un gimnasio y \`LocalBusiness\` para el resto, con la dirección, el teléfono y el horario.
+3. **El sitemap con la portada.**
+4. **Cuándo:** con la salida de "Próximamente"; antes no hay negocios reales para mostrar.`,
+    abierta: 'Toca la regla de SEO que usa Tienda en producción, y aparecer en Google es una decisión de producto.',
+    origen: 'Revisión del sitio de Gimnasio del 29/11/2026, al mirar el primer HTML de un sitio de reservas.',
+    archivos: [
+      'apps/api/src/storefront/storefront.service.ts:1342',
+      'apps/web/src/lib/storefront/forceSSR.ts:189',
+      'apps/web/src/pages/tienda/[slug]/index.tsx:30',
+    ],
+  }),
+  decisionAbierta({
+    modulo: 'gimnasio', slug: 'las-cuentas-para-publicar-la-app', decide: 'Ale', transversal: true, fecha: '2026-12-07',
+    titulo: 'Transversal: las cuentas para publicar la app y para que las notificaciones lleguen a un teléfono',
+    foco: 'La app está hecha y probada en emuladores, pero sin cuentas de Expo, Firebase, Apple y Google Play no se puede repartir ni mandar una notificación de verdad.',
+    simple: '¿A nombre de quién se abren las cuentas de las tiendas (la empresa o una persona)? ¿Va el identificador `site.orbita.app`, que después no se puede cambiar? ¿Sale también para iPad?',
+    alcance: 'La app de los cuatro rubros (`apps/mobile`): las cuentas de Expo, Firebase, Apple Developer y Google Play, el identificador y si sale para iPad. No toca el panel ni la API, que ya están listos. La decide Ale.',
+    propuesta: `1. **Expo y Firebase ya, que son gratis:** con eso las notificaciones se pueden probar en un Android de verdad sin esperar a las tiendas.
+2. **Las tiendas, con la cuenta que se pueda abrir antes.** Con una cuenta personal se puede publicar, y la app se puede transferir a la de la empresa más adelante. Lo que cambia: en Apple figura como vendedor el nombre legal de la persona, y Google le pide a una cuenta personal nueva una prueba cerrada con 12 personas durante 14 días antes de publicar. A nombre de la empresa, Apple pide un número D-U-N-S, que tarda días.
+3. **El identificador \`site.orbita.app\`:** dejarlo. Es el nombre interno de la app en las tiendas, casi nadie lo ve.
+4. **iPad: sí,** mientras no complique la revisión de Apple (pide capturas de iPad). El panel ya se adapta a tablet.`,
+    abierta: 'Son cuentas, plata (USD 99 por año de Apple y USD 25 de Google) y el nombre con el que Órbita aparece en las tiendas: no se resuelve con código.',
+    origen: 'La app de iOS y Android (06 y 07/12/2026). Los pasos están en `apps/mobile/README.md`, § Lo que falta para que salgan de verdad y § Antes de mandar a las tiendas.',
+    archivos: [
+      'apps/mobile/README.md:1',
+      'apps/mobile/app.json:1',
+      'apps/mobile/eas.json:1',
+    ],
+  }),
+  decisionAbierta({
+    modulo: 'turnos', slug: 'los-precios-del-plan-dentro-de-la-app', decide: 'Mateo', fecha: '2026-12-07',
+    titulo: 'La pantalla de la cuenta de Turnos muestra precios dentro de la app',
+    foco: 'La app de iOS y Android muestra el panel de Turnos tal cual. Las tiendas de apps no permiten ofrecer un pago adentro de una app por fuera de su sistema, y Configuración → Cuenta muestra los precios del plan.',
+    simple: '¿Qué ve en Configuración → Cuenta quien abre el panel de Turnos desde la app: el plan que tiene, sin precios ni botón para pagar, como hace Tienda en Suscripción?',
+    alcance: 'Solo la pantalla de la cuenta del panel de Turnos (`modules/turnos/admin/configuracion/Cuenta.tsx`) cuando se la mira dentro de la app. En el navegador no cambia nada. La decide Mateo.',
+    propuesta: `Esconder los precios y lo que invite a pagar con \`useEnApp()\` (\`lib/app/enApp.ts\`), que es verdadero solo adentro de la app, y dejar a la vista el plan actual y su estado. Es lo que hace Tienda en \`Suscripcion.tsx\`. Si después se suma un cartel que lleve a pagar, la prueba \`lib/app/__tests__/invitacionesAPagar.test.ts\` lo marca.`,
+    abierta: 'Es una pantalla del módulo de Turnos: qué se muestra y cómo lo decide su responsable. No bloquea las pruebas, pero sí publicar la app en las tiendas.',
+    origen: 'El recorrido de la app en emuladores del 06 y 07/12/2026, buscando invitaciones a pagar en cada panel.',
+    archivos: [
+      'apps/web/src/modules/turnos/admin/configuracion/Cuenta.tsx:1',
+      'apps/web/src/lib/app/enApp.ts:72',
+      'apps/web/src/modules/ventas/panel/configuracion/Suscripcion.tsx:1',
+    ],
+  }),
 ]

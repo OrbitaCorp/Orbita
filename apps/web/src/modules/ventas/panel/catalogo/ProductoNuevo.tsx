@@ -26,6 +26,7 @@ import { Skeleton } from '@/design-system/components/Skeleton'
 import { fmtMoney, formatMiles } from '@/lib/utils'
 import { adminPath, currentSlug } from '@/lib/tenant'
 import { useGuiaPrimerProducto } from '../ayuda/guiaPrimerProducto'
+import { useEnApp } from '@/lib/app/enApp'
 import { esArchivoDeImagen, normalizarImagen, optimizarImagenParaScan, MAX_IMAGEN_MB, MAX_IMAGEN_BYTES } from '@/lib/heic'
 import { estandarizarImagenProducto } from '@/lib/imageStandardizer'
 import { parseVideoEmbed } from '@/lib/storefront/utils'
@@ -402,6 +403,8 @@ export default function ProductoNuevo({ onVolver, onToast, editarId }: ProductoN
     // galería de fotos. false por default: mejor no mostrar el botón un
     // instante de más (parpadeo) que mostrarlo y que falle al tocarlo.
     const [avanzado, setAvanzado] = useState(false)
+    // Dentro de la app de celular no se ofrece el paquete: las tiendas de apps no lo permiten (lib/app/enApp.ts).
+    const enLaApp = useEnApp()
     // "Fondo con IA" — mismo gate (avanzado) que el toggle de arriba, ver
     // EstudioFondoModal.tsx.
     const [modalFondoIA, setModalFondoIA] = useState(false)
@@ -2216,7 +2219,7 @@ export default function ProductoNuevo({ onVolver, onToast, editarId }: ProductoN
                                     )}
                                     {/* Sin el paquete Avanzado: se explica y se ofrece activarlo, en vez
                                         de dejar un botón que el servidor va a rechazar. */}
-                                    {fotoParaOrbi && !orbiScanSuccess && !avanzado && (
+                                    {fotoParaOrbi && !orbiScanSuccess && !avanzado && !enLaApp && (
                                         <div
                                             role="note"
                                             style={{

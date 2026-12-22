@@ -1,6 +1,6 @@
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { PLATFORM_ROLE_KEY } from '../decorators/platform-role.decorator';
+import { PLATFORM_PERMISO_KEY, PLATFORM_ROLE_KEY } from '../decorators/platform-role.decorator';
 import { AuthContext } from '../types/auth-context.type';
 
 interface RequestWithUser {
@@ -32,6 +32,14 @@ export class PlatformAdminGuard implements CanActivate {
     if (!user || user.type !== 'platform_admin') {
       throw new ForbiddenException('Este recurso es exclusivo del panel de plataforma');
     }
+
+    // 4. Un permiso habilitado a esta persona (ver `ConPermiso`) le abre la ruta sea cual sea su rol. Va antes que
+    //    los roles a propósito: es justamente la excepción a ellos.
+    const permiso = this.reflector.getAllAndOverride<string | undefined>(PLATFORM_PERMISO_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+    if (permiso && user.permisos?.includes(permiso)) return true;
 
     const rolesPermitidos = this.reflector.getAllAndOverride<string[] | undefined>(PLATFORM_ROLE_KEY, [
       context.getHandler(),

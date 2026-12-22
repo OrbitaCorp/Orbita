@@ -75,8 +75,9 @@ describe('bot de ventas de Instagram: contenido', () => {
   });
 
   it('las preguntas frecuentes son las mismas de la web (es lo único que la IA sabe de Órbita)', () => {
-    const web = readFileSync(join(__dirname, '../../../web/src/modules/landing/components/v2/Cierre.tsx'), 'utf8').replace(/\s+/g, ' ');
-    const enLaWeb = (web.match(/\bq: '/g) ?? []).length;
+    // Las de fábrica de la portada viven en lib/sitio/defaults.ts (Superadmin → Sitio web las puede pisar).
+    const web = readFileSync(join(__dirname, '../../../web/src/lib/sitio/defaults.ts'), 'utf8').replace(/\s+/g, ' ');
+    const enLaWeb = (web.match(/\bpregunta: '/g) ?? []).length;
     expect(PREGUNTAS_DE_LA_WEB.length).toBe(enLaWeb);
     for (const { q, a } of PREGUNTAS_DE_LA_WEB) {
       expect(web).toContain(q);

@@ -20,6 +20,7 @@ import { PET_GESTOS, PET_GESTOS_COSQUILLAS, PET_MODULOS, petModulo, type PetAcce
 import { Accesorio, Cara, Cuerpo, OrbitaAdelante, OrbitaAtras, PetDefs, Visor } from './petSimbolos'
 import { useModuloPet } from './useModuloPet'
 import { useMovimientoReducido } from './movimiento'
+import { useEnApp } from '@/lib/app/enApp'
 
 /** Lo que está haciendo Orbi, más allá del módulo: cambia la cara y el accesorio. */
 export type PetEstado = 'normal' | 'escribiendo' | 'pensando'
@@ -41,11 +42,19 @@ export function OrbiPet({ modulo, size = 40, animated, disc = false, estado = 'n
   const moduloRuta = useModuloPet()
   const m = petModulo(modulo ?? moduloRuta)
   const reducido = useMovimientoReducido()
-  /** Vivo: animaciones continuas (flotar, parpadeo, órbita). */
-  const anim = (animated ?? size >= 40) && !reducido
+  const enLaApp = useEnApp()
+  const vivo = (animated ?? size >= 40) && !reducido
+  /**
+   * Animaciones continuas (flotar, parpadeo, órbita). Adentro de la app de
+   * Órbita no: con ellas el teléfono redibuja la pantalla sin parar mientras el
+   * panel está quieto, que es batería (en el emulador, de 57 cuadros por segundo
+   * a ninguno; 07/12). Ahí Orbi igual hace su gesto al aparecer, al cambiar de
+   * módulo y al tocarlo: son movimientos cortos que terminan solos.
+   */
+  const anim = vivo && !enLaApp
   /** Transformarse al cambiar de módulo: siempre, salvo movimiento reducido. */
   const trans = !reducido
-  const interactivo = anim && !!onCosquillas
+  const interactivo = vivo && !!onCosquillas
 
   // useId trae ":" — válido en ids pero incómodo dentro de url(#…).
   const uid = useId().replace(/:/g, '')
@@ -81,8 +90,8 @@ export function OrbiPet({ modulo, size = 40, animated, disc = false, estado = 'n
     const primera = moduloPrevio.current === null
     const cambio = !primera && moduloPrevio.current !== m.id
     moduloPrevio.current = m.id
-    if ((primera && anim) || (cambio && trans)) gesto(m.gesto)
-  }, [anim, trans, m.id, m.gesto, gesto])
+    if ((primera && vivo) || (cambio && trans)) gesto(m.gesto)
+  }, [vivo, trans, m.id, m.gesto, gesto])
 
   useEffect(() => () => clearTimeout(timer.current), [])
 

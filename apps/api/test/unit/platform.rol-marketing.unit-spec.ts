@@ -24,6 +24,7 @@ import { ConversacionesPlataformaController } from '../../src/platform/orbi-uso/
 import { OrbiUsoPlataformaController } from '../../src/platform/orbi-uso/orbi-uso.controller';
 import { PlatformController } from '../../src/platform/platform.controller';
 import { SeguimientoController } from '../../src/platform/seguimiento/seguimiento.controller';
+import { SitioPlataformaController } from '../../src/sitio/sitio-plataforma.controller';
 import { SupportAdminController } from '../../src/support/support-admin.controller';
 
 // Rol MARKETING (por ejemplo, Milagros): ve y usa SOLO lo que se le habilitó a propósito. Lo que no la nombra le queda cerrado,
@@ -34,7 +35,7 @@ const CONTROLADORES = [
   InstagramBandejaController, InstagramContenidoController, InstagramVentasController, WhatsappVentasController, LeadsController, CaptacionController, MarketingController, McpConsentimientoController,
   ProspeccionController, TiktokController, VideosController, TutorialesController, PlatformAuditController, CorreoPlataformaController,
   CostsController, OrbiSaludController, ConversacionesPlataformaController, OrbiUsoPlataformaController, PlatformController, SupportAdminController,
-  SeguimientoController,
+  SeguimientoController, SitioPlataformaController,
 ];
 
 type Clase = { name: string; prototype: object };
@@ -47,9 +48,9 @@ const rolesDe = (clase: Clase, metodo: string): string[] | undefined => {
 const rutasDe = (clase: Clase) =>
   Object.getOwnPropertyNames(clase.prototype).filter((m) => m !== 'constructor' && typeof (clase.prototype as Record<string, unknown>)[m] === 'function' && Reflect.getMetadata('path', (clase.prototype as Record<string, unknown>)[m] as object) !== undefined);
 
-function contexto(rol: 'SUPERADMIN' | 'OPERATOR' | 'MARKETING', clase: Clase, metodo: string): ExecutionContext {
+function contexto(rol: 'SUPERADMIN' | 'OPERATOR' | 'MARKETING', clase: Clase, metodo: string, permisos?: string[]): ExecutionContext {
   return {
-    switchToHttp: () => ({ getRequest: () => ({ user: { type: 'platform_admin', adminId: 'a-1', adminRole: rol } }) }),
+    switchToHttp: () => ({ getRequest: () => ({ user: { type: 'platform_admin', adminId: 'a-1', adminRole: rol, permisos } }) }),
     getHandler: () => (clase.prototype as Record<string, unknown>)[metodo],
     getClass: () => clase,
   } as unknown as ExecutionContext;
@@ -125,7 +126,28 @@ describe('Rol MARKETING — acceso por lista cerrada', () => {
     expect(guard.canActivate(contexto('OPERATOR', PlatformController, 'overview'))).toBe(true);
     expect(() => guard.canActivate(contexto('OPERATOR', VideosController, 'listar'))).toThrow(ForbiddenException);
     expect(guard.canActivate(contexto('OPERATOR', TiktokController, 'estado'))).toBe(true); // la lectura de TikTok sigue abierta
+    // El sitio web: lo mira, pero no lo cambia.
+    expect(guard.canActivate(contexto('OPERATOR', SitioPlataformaController, 'estado'))).toBe(true);
+    for (const m of ['guardarBorrador', 'publicar', 'crearPlantilla', 'crearProgramacion', 'borrarProgramacion']) {
+      expect(() => guard.canActivate(contexto('OPERATOR', SitioPlataformaController, m))).toThrow(ForbiddenException);
+    }
     expect(() => guard.canActivate(contexto('OPERATOR', InstagramContenidoController, 'publicar' in InstagramContenidoController.prototype ? 'publicar' : rutasDe(InstagramContenidoController)[0]))).toThrow(ForbiddenException);
+  });
+
+  // El sitio web (Superadmin → Sitio web, 29/11): por rol es de superadmin (el OPERATOR solo mira y marketing ni
+  // eso). Un superadmin le puede habilitar el permiso «sitio» a una persona puntual desde Admins (por ejemplo a Mili,
+  // de marketing): con él entra a todo el sitio, y a nada más.
+  it('el permiso «sitio» le abre el sitio web a quien lo tenga, y nada más', () => {
+    for (const m of rutasDe(SitioPlataformaController)) {
+      expect(() => guard.canActivate(contexto('MARKETING', SitioPlataformaController, m))).toThrow(ForbiddenException);
+      expect(guard.canActivate(contexto('MARKETING', SitioPlataformaController, m, ['sitio']))).toBe(true);
+      expect(guard.canActivate(contexto('OPERATOR', SitioPlataformaController, m, ['sitio']))).toBe(true);
+      expect(guard.canActivate(contexto('SUPERADMIN', SitioPlataformaController, m))).toBe(true);
+    }
+    // No se derrama a otras secciones, ni un permiso que no es el de la ruta abre nada.
+    expect(() => guard.canActivate(contexto('MARKETING', PlatformController, 'listBusinesses', ['sitio']))).toThrow(ForbiddenException);
+    expect(() => guard.canActivate(contexto('OPERATOR', PlatformController, 'suspend', ['sitio']))).toThrow(ForbiddenException);
+    expect(() => guard.canActivate(contexto('MARKETING', SitioPlataformaController, 'publicar', ['otro']))).toThrow(ForbiddenException);
   });
 
   it('un SUPERADMIN pasa por todo lo que pasa MARKETING', () => {

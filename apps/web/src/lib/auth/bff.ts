@@ -15,6 +15,7 @@
 
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { isIP } from 'net'
+import { appDesdeUserAgent } from '@/lib/app/enApp'
 
 const BACKEND_URL =
   process.env.API_URL ?? process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000/api/v1'
@@ -40,10 +41,12 @@ export function channelForUserType(type: unknown): AuthChannel {
   return type === 'customer' ? 'customer' : 'panel'
 }
 
-// El refresh token dura hasta 30d (customer) / 7d (member) del lado del
-// backend. La cookie usa el máximo: si el token expira antes, el backend
-// responde 401 al refrescar y limpiamos la cookie. El server es la autoridad.
-const REFRESH_MAX_AGE = 30 * 24 * 60 * 60 // 30 días en segundos
+// El refresh token dura, del lado del backend, 30 días el de un cliente, 7 el
+// del panel y 60 el del panel adentro de la app de celular (la app se abre de a
+// ratos y no puede pedir la contraseña cada semana; ver headersDeLaApp). La
+// cookie usa el máximo: si el token expira antes, el backend responde 401 al
+// refrescar y limpiamos la cookie. El server es la autoridad.
+const REFRESH_MAX_AGE = 60 * 24 * 60 * 60 // 60 días en segundos
 
 /**
  * Dominio de la cookie. Para compartirla entre el apex (orbita.local) y los
@@ -143,6 +146,20 @@ export function headersDeIpDelCliente(
 }
 
 /**
+ * Si el pedido viene de la app de Órbita (su marca en el User-Agent, ver
+ * lib/app/enApp.ts), se le avisa a la API con un header propio: a la API le
+ * llega el User-Agent del BFF, no el del teléfono. Con eso le da a la sesión
+ * del panel 60 días en vez de 7 (apps/api, AuthService.createRefreshToken).
+ * No es una barrera de seguridad: es la misma persona con su propia
+ * contraseña, y lo que cambia es cuánto aguanta su sesión sin usarse.
+ */
+export function headersDeLaApp(req: Pick<NextApiRequest, 'headers'>): Record<string, string> {
+  const app = appDesdeUserAgent(firstHeader(req.headers['user-agent']))
+  if (!app) return {}
+  return { 'X-Orbita-App': `${app.version}${app.plataforma ? ` (${app.plataforma})` : ''}` }
+}
+
+/**
  * Llama a un endpoint del backend server-side (sin CORS). Forwardea el body y,
  * opcionalmente, headers de auth (Authorization / X-Business-Slug). `req` es
  * obligatorio para reenviar la IP real del visitante (ver arriba): sin eso
@@ -162,6 +179,7 @@ export async function callBackend(
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     ...headersDeIpDelCliente(init.req),
+    ...headersDeLaApp(init.req),
     ...init.extraHeaders,
   }
   if (init.authorization) headers['Authorization'] = init.authorization

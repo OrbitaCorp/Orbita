@@ -42,12 +42,7 @@ export function Demo() {
 
     return (
         <Seccion id="demo">
-            <Encabezado
-                eyebrow="Demo"
-                titulo="Mirala funcionando"
-                resalte="antes de crear la tuya."
-                bajada="Una tienda de verdad, con pedidos, clientes y reportes. Entrá como cliente o como dueño: sin cuenta y sin tarjeta."
-            />
+            <Encabezado seccion="demo" />
 
             <Reveal className="mt-10">
                 <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">

@@ -6,6 +6,7 @@ import {
   Logger,
   NotFoundException,
   OnModuleInit,
+  Optional,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -29,11 +30,23 @@ import * as jwt from 'jsonwebtoken';
 import { createHash, randomBytes, randomInt } from 'crypto';
 import { contrasenaTemporalVencida } from '../common/utils/contrasena-temporal';
 import { PlatformAdminLogService } from '../platform/platform-admin-log.service';
+import { NotificacionesAppService } from '../notificaciones-app/notificaciones-app.service';
 
 import { trasIntentoFallido } from './bloqueo-login';
 import { aEspacio, ElegirEspacio, EspacioDeCuenta, huellaDeClave, mismaCuenta, TICKET_ESPACIOS_SEGUNDOS, TicketEspacios } from './espacios';
 const MEMBER_REFRESH_DAYS = 7;
 const CUSTOMER_REFRESH_DAYS = 30;
+// La sesión del panel adentro de la app de celular (decisión de Ale, 07/12): la
+// app se abre de a ratos y pedir la contraseña cada semana la vuelve inservible.
+// Es una ventana sin uso: cada vez que se abre, la cuenta vuelve a empezar.
+const APP_MEMBER_REFRESH_DAYS = 60;
+// El equipo de Órbita (superadmin) adentro de la app, desde el 21/12 (pedido de Ale: que en el teléfono se entre con
+// la huella, la cara o el patrón y no con el código que llega por mail). Hasta ese día el superadmin seguía con 7
+// aunque entrara desde la app, y cada semana sin abrirla volvía a pedir email, contraseña y código. Ahora dura lo
+// mismo que la de un negocio porque en el teléfono queda detrás del bloqueo de la app, que se pide cada vez que se
+// abre (apps/mobile/src/bloqueo). En el navegador sigue en 7. Si se pierde el teléfono: cambiar la contraseña cierra
+// todas las demás sesiones (revocarOtrasSesiones).
+const APP_PLATFORM_ADMIN_REFRESH_DAYS = 60;
 // Código de recuperación: 6 dígitos, 15 minutos, máximo 5 intentos fallidos
 // antes de invalidarlo (espacio de 1.000.000 de valores — sin este límite es
 // trivialmente adivinable por fuerza bruta en ese lapso).
@@ -68,6 +81,8 @@ export interface JwtPayload {
 export interface DeviceInfo {
   userAgent?: string;
   ip?: string;
+  /** El pedido viene de la app de celular (header X-Orbita-App, lo pone el BFF). */
+  app?: boolean;
 }
 
 // Lo que hace falta de un miembro para armarle la sesión del panel.
@@ -102,6 +117,10 @@ export class AuthService implements OnModuleInit {
     // Fechas de la demo pública al día al abrir su panel (ver demoSession).
     // Opcional por la misma razón que adminLog.
     private readonly demoFechas?: DemoFechasService,
+    // Los teléfonos con la app que reciben las notificaciones del negocio
+    // siguen a la sesión del panel: pasan a la nueva cuando el refresh token
+    // rota y se dan de baja al cerrar sesión (ver NotificacionesAppService).
+    @Optional() private readonly telefonos?: NotificacionesAppService,
   ) {
     this.jwtSecret = this.config.getOrThrow<string>('JWT_SECRET');
     // Falla rápido ante un deploy mal configurado (ej. el placeholder de
@@ -820,9 +839,10 @@ export class AuthService implements OnModuleInit {
     const jwtType =
       stored.userType === 'MEMBER' ? 'member' : stored.userType === 'CUSTOMER' ? 'customer' : 'platform_admin';
     const token = this.signToken({ sub: stored.userId, type: jwtType, businessId: stored.businessId ?? undefined });
-    const newRefreshToken = await this.createRefreshToken(stored.userId, stored.userType, stored.businessId, deviceInfo);
+    const nuevo = await this.crearRefreshToken(stored.userId, stored.userType, stored.businessId, deviceInfo);
+    if (stored.userType === 'MEMBER' && stored.businessId && nuevo.id) await this.telefonos?.seguirSesion(stored.businessId, stored.id, nuevo.id);
 
-    return { token, refreshToken: newRefreshToken };
+    return { token, refreshToken: nuevo.token };
   }
 
   // (2026-08-18) Versión de sola-lectura de refresh(): NO rota el token ni
@@ -876,12 +896,18 @@ export class AuthService implements OnModuleInit {
 
   // ── Logout ────────────────────────────────────────────────────────────────
 
-  async logout(refreshToken?: string): Promise<void> {
+  // `dispositivo`: el token de notificaciones del teléfono, si se cierra sesión
+  // adentro de la app. Ese teléfono deja de recibir las del negocio aunque haya
+  // quedado atado a otra sesión de la misma persona (dos renovaciones a la vez).
+  async logout(refreshToken?: string, dispositivo?: string): Promise<void> {
     if (!refreshToken) return;
     const tokenHash = this.hashToken(refreshToken);
     const stored = await this.prisma.refreshToken.findUnique({ where: { tokenHash } });
     if (stored && !stored.revokedAt) {
       await this.prisma.refreshToken.update({ where: { id: stored.id }, data: { revokedAt: new Date() } });
+    }
+    if (stored && stored.userType === 'MEMBER' && stored.businessId) {
+      await this.telefonos?.olvidarSesion({ id: stored.id, memberId: stored.userId, businessId: stored.businessId }, dispositivo);
     }
   }
 
@@ -1418,6 +1444,7 @@ export class AuthService implements OnModuleInit {
     email: string;
     role: string;
     hasTempPassword?: boolean;
+    permisos?: string[] | null;
   }, deviceInfo?: DeviceInfo): Promise<PlatformAdminAuthResponse> {
     const token = this.signToken({ sub: admin.id, type: 'platform_admin' });
     const refreshToken = await this.createRefreshToken(admin.id, 'PLATFORM_ADMIN', null, deviceInfo);
@@ -1425,7 +1452,7 @@ export class AuthService implements OnModuleInit {
       type: 'platform_admin',
       token,
       refreshToken,
-      admin: { id: admin.id, name: admin.name, email: admin.email, role: admin.role, hasTempPassword: admin.hasTempPassword ?? false },
+      admin: { id: admin.id, name: admin.name, email: admin.email, role: admin.role, hasTempPassword: admin.hasTempPassword ?? false, permisos: admin.permisos ?? [] },
     };
   }
 
@@ -1447,7 +1474,7 @@ export class AuthService implements OnModuleInit {
    * mail, o la sesión directa si el atajo de desarrollo está activo.
    */
   private async segundoFactorOSesion(
-    admin: { id: string; name: string; email: string; role: string; personalEmail?: string | null; hasTempPassword?: boolean },
+    admin: { id: string; name: string; email: string; role: string; personalEmail?: string | null; hasTempPassword?: boolean; permisos?: string[] | null },
     deviceInfo?: DeviceInfo,
   ): Promise<PlatformAdminMfaChallenge | PlatformAdminAuthResponse> {
     if (this.omitirSegundoFactorEnDesarrollo) {
@@ -1642,7 +1669,7 @@ export class AuthService implements OnModuleInit {
 
       return {
         type: 'platform_admin',
-        admin: { id: admin.id, name: admin.name, email: admin.email, role: admin.role, hasTempPassword: admin.hasTempPassword },
+        admin: { id: admin.id, name: admin.name, email: admin.email, role: admin.role, hasTempPassword: admin.hasTempPassword, permisos: admin.permisos ?? [] },
       };
     }
 
@@ -1684,22 +1711,40 @@ export class AuthService implements OnModuleInit {
     businessId: string | null,
     deviceInfo?: DeviceInfo,
   ): Promise<string> {
+    return (await this.crearRefreshToken(userId, userType, businessId, deviceInfo)).token;
+  }
+
+  // Lo mismo, con el id de la fila nueva: refresh() lo usa para que los
+  // teléfonos que reciben notificaciones sigan a la sesión cuando rota
+  // (ver NotificacionesAppService).
+  private async crearRefreshToken(
+    userId: string,
+    userType: 'MEMBER' | 'CUSTOMER' | 'PLATFORM_ADMIN',
+    businessId: string | null,
+    deviceInfo?: DeviceInfo,
+  ): Promise<{ token: string; id: string | null }> {
     const rawToken = randomBytes(32).toString('hex');
     const tokenHash = this.hashToken(rawToken);
-    const days = userType === 'CUSTOMER' ? CUSTOMER_REFRESH_DAYS : MEMBER_REFRESH_DAYS;
+    const days =
+      userType === 'CUSTOMER' ? CUSTOMER_REFRESH_DAYS
+        : !deviceInfo?.app ? MEMBER_REFRESH_DAYS
+          : userType === 'MEMBER' ? APP_MEMBER_REFRESH_DAYS : APP_PLATFORM_ADMIN_REFRESH_DAYS;
     const expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
 
-    await this.prisma.refreshToken.create({
+    const fila = await this.prisma.refreshToken.create({
       data: {
         tokenHash, userId, userType, businessId, expiresAt,
         // deviceInfo (user-agent + IP) lo pasa el controller desde el request en
         // login/refresh, para la pantalla "sesiones activas" (RBT-631). Es
         // opcional: los flujos que no lo pasan (Google, invitación) guardan null.
-        deviceInfo: deviceInfo ? { userAgent: deviceInfo.userAgent ?? null, ip: deviceInfo.ip ?? null } : undefined,
+        deviceInfo: deviceInfo
+          ? { userAgent: deviceInfo.userAgent ?? null, ip: deviceInfo.ip ?? null, ...(deviceInfo.app ? { app: true } : {}) }
+          : undefined,
       },
     });
 
-    return rawToken;
+    // `fila?`: los tests que arman el service con un prisma de mentira no devuelven la fila.
+    return { token: rawToken, id: fila?.id ?? null };
   }
 
   // ── Sesiones activas (RBT-631) ─────────────────────────────────────────────

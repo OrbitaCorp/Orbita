@@ -6,10 +6,16 @@ import { type PropsConfig } from '../piezas'
 export default function Negocio({ negocio, onGuardar }: PropsConfig) {
   const b = useBorrador({ nombre: negocio.nombre, descripcion: negocio.descripcion, telefono: negocio.telefono, direccion: negocio.direccion, ciudad: negocio.ciudad, dueno: negocio.dueno.nombre })
   const v = b.v
-  const guardar = () => onGuardar({
-    nombre: v.nombre.trim() || negocio.nombre, descripcion: v.descripcion.trim(), telefono: v.telefono.trim(), direccion: v.direccion.trim(), ciudad: v.ciudad.trim(),
-    dueno: { ...negocio.dueno, nombre: v.dueno.trim() || negocio.dueno.nombre },
-  }, 'Datos guardados')
+  const guardar = async () => {
+    // Sin espacios de más; un nombre borrado queda en el que tenía. Lo que queda en pantalla es lo que se guardó:
+    // si no, con un espacio al final la barra seguía diciendo "Tenés cambios sin guardar" después de guardar.
+    const limpio = {
+      nombre: v.nombre.trim() || negocio.nombre, descripcion: v.descripcion.trim(), telefono: v.telefono.trim(), direccion: v.direccion.trim(), ciudad: v.ciudad.trim(),
+      dueno: v.dueno.trim() || negocio.dueno.nombre,
+    }
+    const ok = await onGuardar({ ...limpio, dueno: { ...negocio.dueno, nombre: limpio.dueno } }, 'Datos guardados')
+    if (ok) b.setV(limpio)
+  }
   return (
     <div className="rv-pagina rv-pagina--form">
       <Encabezado rotulo="Configuración" titulo="Datos del negocio" bajada="Aparecen en tu sitio y en cada confirmación. Lo que cambiás acá se ve al instante." />
@@ -33,7 +39,7 @@ export default function Negocio({ negocio, onGuardar }: PropsConfig) {
           <Campo label="Tu nombre" value={v.dueno} onChange={x => b.set('dueno', x)} maxLength={40} />
         </Seccion>
       </div>
-      <BarraGuardar cambiado={b.cambiado} onGuardar={guardar} onDescartar={b.descartar} />
+      <BarraGuardar cambiado={b.cambiado} onGuardar={() => void guardar()} onDescartar={b.descartar} />
     </div>
   )
 }

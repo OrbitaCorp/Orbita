@@ -144,6 +144,7 @@ model Business {
   customDomains        CustomDomain[]
   domainPurchaseOrders DomainPurchaseOrder[]
   refreshTokens        RefreshToken[]
+  dispositivosApp      DispositivoApp[]
   passwordResetTokens  PasswordResetToken[]
   orbiConversations    OrbiConversation[]
   supportRequests      SupportRequest[]
@@ -607,6 +608,7 @@ model Member {
   supportRequests    SupportRequest[]
   supportMessages    SupportMessage[]
   manualFeedback     ManualFeedback[]
+  dispositivosApp    DispositivoApp[]
 
   @@unique([businessId, email])
   @@unique([businessId, googleId])
@@ -767,11 +769,42 @@ model RefreshToken {
   deviceInfo Json?     @map("device_info")
   createdAt  DateTime  @default(now()) @map("created_at")
 
-  business Business? @relation(fields: [businessId], references: [id])
+  business        Business?        @relation(fields: [businessId], references: [id])
+  dispositivosApp DispositivoApp[]
 
   @@index([userId, userType])
   @@index([businessId])
   @@map("refresh_tokens")
+}
+
+// Un teléfono con la app de Órbita que recibe las notificaciones de un negocio
+// (src/notificaciones-app). Vale mientras viva la sesión del panel con la que
+// se registró: AuthService.refresh() lo pasa a la sesión nueva cuando el
+// refresh token rota, y AuthService.logout() lo borra. El token de Expo es
+// único: un teléfono recibe las de un solo negocio a la vez, el de la sesión
+// abierta en la app.
+model DispositivoApp {
+  id             String    @id @default(uuid())
+  token          String    @unique // ExponentPushToken[…], de Expo
+  plataforma     String // "ios" | "android"
+  versionApp     String?   @map("version_app")
+  businessId     String    @map("business_id")
+  memberId       String    @map("member_id")
+  refreshTokenId String?   @map("refresh_token_id")
+  // El último envío a este teléfono. Su recibo de Expo se mira en el envío
+  // siguiente (pasados 15 minutos): así se sabe si la app ya no está.
+  ticketId       String?   @map("ticket_id")
+  ticketEn       DateTime? @map("ticket_en")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  business     Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  member       Member        @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  refreshToken RefreshToken? @relation(fields: [refreshTokenId], references: [id], onDelete: Cascade)
+
+  @@index([businessId])
+  @@index([refreshTokenId])
+  @@map("dispositivos_app")
 }
 
 // Código de 6 dígitos para que un member verifique su email desde "Mi perfil"
@@ -2977,6 +3010,90 @@ model AltaModulo {
   @@map("alta_modulos")
 }
 
+// ─── Sitio web de Órbita (super admin → Sitio web) ───────────────────────────
+// Lo que el equipo edita de orbita.site sin desplegar: los textos de la portada
+// (el "contenido") y la ambientación de temporada (la "temática": colores,
+// efecto, adorno, anuncio). Ver src/sitio/README.md.
+//
+// La API guarda estos JSON como DOCUMENTOS: revisa tamaño, profundidad y tipos
+// (src/sitio/documento.ts) pero no conoce los campos. El esquema es de la web
+// (apps/web/src/lib/sitio/normalizar.ts), que vuelve a sanear todo lo que lee
+// antes de dibujarlo. Así sumar un campo editable no pide desplegar la API.
+//
+// Ninguna tabla tiene businessId: es de la plataforma, no de un negocio.
+
+// Una sola fila (id = "orbita"): lo publicado y el borrador en curso.
+model SitioPublicacion {
+  id             String    @id
+  // Lo que se ve hoy. null = el sitio tal como viene en el código.
+  publicado      Json?
+  // Cambios guardados sin publicar. null = no hay borrador.
+  borrador       Json?
+  // Sube con cada borrador guardado y cada publicación: quien guarda manda la
+  // versión que tenía abierta y, si otra persona guardó en el medio, se le avisa
+  // en vez de pisarle el trabajo.
+  version        Int       @default(0)
+  publicadoAt    DateTime? @map("publicado_at")
+  publicadoPorId String?   @map("publicado_por_id") // platform_admins.id, sin FK
+  publicadoPor   String?   @map("publicado_por") @db.VarChar(120)
+  borradorAt     DateTime? @map("borrador_at")
+  borradorPorId  String?   @map("borrador_por_id")
+  borradorPor    String?   @map("borrador_por") @db.VarChar(120)
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  @@map("sitio_publicacion")
+}
+
+// Cada publicación queda guardada entera para poder volver atrás. Se conservan
+// las últimas (ver HISTORIAL_MAX en sitio.service.ts).
+model SitioVersion {
+  id        String   @id @default(uuid())
+  numero    Int      @unique // correlativo: 1 es la primera publicación
+  config    Json
+  nota      String?  @db.VarChar(200)
+  autorId   String?  @map("autor_id") // platform_admins.id, sin FK
+  autor     String   @db.VarChar(120)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@map("sitio_versiones")
+}
+
+// Temáticas guardadas por el equipo ("Navidad 2026"). Las de fábrica viven en el
+// código de la web (lib/sitio/tematicas.ts) y no pasan por acá.
+model SitioPlantilla {
+  id          String   @id @default(uuid())
+  nombre      String   @db.VarChar(60)
+  descripcion String?  @db.VarChar(200)
+  tematica    Json
+  autorId     String?  @map("autor_id")
+  autor       String   @db.VarChar(120)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("sitio_plantillas")
+}
+
+// "Del 8 al 25 de diciembre, mostrar esta temática." Mientras una está vigente
+// (activa y desde <= ahora < hasta) su temática reemplaza a la publicada; al
+// terminar, el sitio vuelve solo a la de siempre. La temática se copia acá al
+// programar: editar o borrar la plantilla de origen no cambia lo programado.
+model SitioProgramacion {
+  id        String   @id @default(uuid())
+  nombre    String   @db.VarChar(60)
+  tematica  Json
+  desde     DateTime
+  hasta     DateTime
+  activa    Boolean  @default(true)
+  autorId   String?  @map("autor_id")
+  autor     String   @db.VarChar(120)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([activa, desde, hasta])
+  @@map("sitio_programaciones")
+}
+
 model PlatformAdmin {
   id                    String            @id @default(uuid())
   name                  String
@@ -2999,6 +3116,10 @@ model PlatformAdmin {
   failedLoginAttempts   Int               @default(0) @map("failed_login_attempts")
   lockedUntil           DateTime?         @map("locked_until")
   lastAccessAt          DateTime?         @map("last_access_at")
+  // Lo que un superadmin le habilita a alguien del equipo que no lo es (Superadmin → Admins).
+  // Hoy: "sitio" = editar y publicar orbita.site (Superadmin → Sitio web). Un SUPERADMIN ya
+  // puede todo, así que a él no se le guarda nada. Ver PERMISOS_DE_PLATAFORMA.
+  permisos              String[]          @default([])
   createdAt             DateTime          @default(now()) @map("created_at")
   updatedAt             DateTime          @updatedAt @map("updated_at")
 

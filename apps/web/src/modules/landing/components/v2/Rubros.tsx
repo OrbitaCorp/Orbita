@@ -50,12 +50,7 @@ const PROXIMAMENTE = ['Turnos y agenda', 'Gimnasios'];
 export function Rubros() {
     return (
         <Seccion id="rubros">
-            <Encabezado
-                eyebrow="Qué vendés"
-                titulo="No es un molde genérico:"
-                resalte="el panel se arma según lo que vendés."
-                bajada="Elegís tu rubro al empezar y Órbita configura las variantes, el control de stock y la ficha de producto que ese negocio necesita."
-            />
+            <Encabezado seccion="rubros" />
 
             {/* Grilla compacta de 18 tarjetas: 2 columnas en celular (9 filas,
                 se escanea de un vistazo), 3 en escritorio. Antes en celular era

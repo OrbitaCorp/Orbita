@@ -19,6 +19,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronDown, Cookie } from 'lucide-react'
 import { esPreview } from '@/lib/storefront/previewBridge'
+import { esPrevia } from '@/lib/sitio/previa'
 import { EVENTO_ABRIR, guardarConsentimiento, leerConsentimiento } from '@/lib/cookies/consentimiento'
 import { EVENTO_PIXEL_TIENDA, tiendaConPixel } from '@/lib/analytics/pixelTienda'
 
@@ -64,8 +65,9 @@ export function BannerCookies({ variante, hrefPolitica }: Props) {
   }, [conDetalle])
 
   useEffect(() => {
-    // Adentro de la vista previa del panel (Apariencia) no se pregunta nada.
-    if (esPreview()) return
+    // Adentro de una vista previa (Apariencia de una tienda, o Sitio web en el
+    // superadmin) no se pregunta nada: el aviso taparía lo que se está editando.
+    if (esPreview() || esPrevia()) return
     const guardado = leerConsentimiento()
     // En orbita.site, un "Aceptar" de antes del píxel no cuenta como elección sobre él.
     if (guardado && (conDetalle || guardado.publicidad !== undefined)) { setEstadisticas(guardado.estadisticas); return }

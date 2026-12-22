@@ -1,5 +1,8 @@
-import type { CSSProperties } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import type { Tema } from '@/modules/ventas/panel/avanzado/plantillas/tipos'
+
+// Lo que dura el desvanecido (la transición de opacidad de abajo), con margen.
+const DESVANECIDO_MS = 400
 
 // `title`: la marca que se muestra debajo del spinner. Por default "Órbita"
 // (panel y checkout de la plataforma) — pero en el storefront de un negocio
@@ -38,6 +41,22 @@ export function PageLoader({ visible, message, title = 'Órbita', tema = null }:
       }
     : {}) as CSSProperties
 
+  // _app.tsx lo deja montado debajo de cada página, invisible, para volver a
+  // mostrarlo con un desvanecido. Ya desvanecido, deja de dibujar lo de
+  // adentro: sus animaciones son infinitas y, dibujadas, el navegador hacía 60
+  // cuadros por segundo que nadie veía. En un celular eso es batería; en la app
+  // de Órbita se vio a la vista web usar un núcleo entero con el panel quieto
+  // (07/12). La capa sigue montada, así que vuelve a aparecer con su desvanecido.
+  const [apagado, setApagado] = useState(false)
+  useEffect(() => {
+    if (visible) return
+    const espera = setTimeout(() => setApagado(true), DESVANECIDO_MS)
+    return () => {
+      clearTimeout(espera)
+      setApagado(false)
+    }
+  }, [visible])
+
   return (
     <div
       aria-hidden={!visible}
@@ -57,6 +76,7 @@ export function PageLoader({ visible, message, title = 'Órbita', tema = null }:
         pointerEvents:  visible ? 'auto' : 'none',
       }}
     >
+      {!apagado && (<>
 
       {/* Glow radial de fondo — más visible en dark mode. Sale del primario
           (antes era un azul clavado, que sobre una plantilla de otro color
@@ -174,6 +194,7 @@ export function PageLoader({ visible, message, title = 'Órbita', tema = null }:
         </div>
 
       </div>
+      </>)}
     </div>
   )
 }

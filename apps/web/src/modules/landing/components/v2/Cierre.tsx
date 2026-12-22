@@ -19,53 +19,19 @@ import { Reveal, Seccion, Encabezado, Card } from './Reveal';
 import { fmt, precioCongelado, meses, lugares, anuncio } from './planesDatos';
 import { useOferta } from './useOferta';
 import { DIAS_GRATIS, IconoWhatsapp, contarContacto, LINK_CREAR, VERDE } from './whatsappOrbita';
+import { useSitio } from '@/lib/sitio/SitioContext';
+import { ATRIBUTO_PREVIA } from '@/lib/sitio/previa';
 
-const FAQS = [
-    {
-        q: '¿Necesito saber de tecnología?',
-        a: 'No. Elegís tu rubro, cargás tus productos o servicios y tu tienda queda publicada. No hay nada que instalar ni servidores que configurar.',
-    },
-    {
-        q: '¿Tengo que pagar para empezar?',
-        a: 'No. Tenés 25 días gratis, sin tarjeta, tanto si creás tu espacio en la web como por WhatsApp. Antes de que terminen te avisamos por mail; si querés seguir, elegís el plan y lo pagás desde tu panel. Si no, la tienda queda en pausa, sin que se borre nada.',
-    },
-    {
-        q: '¿Puedo crear mi tienda por WhatsApp?',
-        a: 'Sí. Le escribís a Orbi, te hace unas pocas preguntas y te deja la tienda online. Tenés 25 días gratis, sin tarjeta, y antes de que terminen te avisamos por mail cómo seguir. Esos días son con el plan Avanzado, que incluye manejar la tienda desde el mismo chat: cargar productos, cambiar precios y consultar tus ventas. Al panel entrás cuando quieras, con cualquier plan.',
-    },
-    {
-        q: '¿Órbita se queda con una parte de mis ventas?',
-        a: 'No. La comisión por venta es 0%: cobrás vos, en tu cuenta de Mercado Pago. Lo único que pagás es la suscripción del panel.',
-    },
-    {
-        q: '¿Puedo usar mi propio dominio?',
-        a: 'Sí. Podés conectar un dominio que ya tengas, sin importar dónde lo hayas comprado, o comprar uno nuevo desde el panel y queda vinculado solo.',
-    },
-    {
-        q: '¿Y si doy turnos o tengo un gimnasio?',
-        a: 'Hoy Órbita resuelve tiendas con productos y stock. Turnos y agenda (gimnasios incluido) es lo próximo que llega: cuando esté, tu cuenta lo va a tener sin que migres nada.',
-    },
-    {
-        q: '¿Puedo vender productos con talles, números de serie o por peso?',
-        a: 'Sí. Al elegir tu rubro, el panel se configura para eso: variantes por talle y color, control por número de serie o IMEI, o venta por metro, kilo y litro, según lo que vendas.',
-    },
-    {
-        q: '¿Qué pasa si quiero dejarlo?',
-        a: 'Cancelás cuando quieras desde tu panel, sin penalidad ni permanencia: se corta el débito y no se te vuelve a cobrar.',
-    },
-];
+// Las preguntas frecuentes, los encabezados y el texto del cierre ya no están
+// escritos acá: salen del sitio (lib/sitio/defaults.ts de fábrica, o lo que el
+// equipo haya editado desde Superadmin → Sitio web).
 
 export function Precios() {
     const { campania, tarjetas } = useOferta();
     const cupo = campania ? lugares(campania) : null;
     return (
         <Seccion id="precios">
-            <Encabezado
-                eyebrow="Precio"
-                titulo="Un plan"
-                resalte="para cada momento de tu negocio."
-                bajada="Mismo panel, mismas funciones, sin comisiones por venta. Elegí si querés el paquete Avanzado desde el arranque o no."
-            />
+            <Encabezado seccion="precios" />
 
             {/* Solo con una campaña prendida. Es una línea de texto y no un
                 cartel: el dato que importa (cuántos lugares quedan) es lo único
@@ -89,8 +55,8 @@ export function Precios() {
                                 style={{ background: 'var(--oc-card-bd)' }}
                             >
                                 <div
-                                    className="h-full rounded-full bg-blue-400"
-                                    style={{ width: `${Math.min(100, Math.max(4, ((campania.maxSlots - campania.slotsLeft) / campania.maxSlots) * 100))}%` }}
+                                    className="h-full rounded-full"
+                                    style={{ background: 'var(--oc-accent)', width: `${Math.min(100, Math.max(4, ((campania.maxSlots - campania.slotsLeft) / campania.maxSlots) * 100))}%` }}
                                 />
                             </div>
                             <p className="mt-2 text-[13px] font-bold text-blue-300">{cupo}</p>
@@ -215,20 +181,21 @@ export function Precios() {
 }
 
 export function Faq() {
+    const preguntas = useSitio().contenido.faq;
     return (
         <Seccion id="faq">
-            <Encabezado eyebrow="Preguntas" titulo="Lo que" resalte="todos preguntan." />
+            <Encabezado seccion="faq" />
 
             <div className="mx-auto mt-12 max-w-[760px] space-y-3">
-                {FAQS.map((f, i) => (
-                    <Reveal key={f.q} delay={i * 60}>
+                {preguntas.map((f, i) => (
+                    <Reveal key={`${i}-${f.pregunta}`} delay={i * 60}>
                         {/* <details> nativo: accesible por teclado y sin JS de por medio. */}
                         <details className="oc-faq group">
                             <summary
                                 className="flex cursor-pointer list-none items-center justify-between gap-4 rounded-xl px-5 py-4 text-[14.5px] font-semibold text-white transition-colors duration-200"
                                 style={{ background: 'var(--oc-card-bg)', border: '1px solid var(--oc-card-bd)' }}
                             >
-                                {f.q}
+                                {f.pregunta}
                                 <svg
                                     width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--oc-accent)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"
                                     className="oc-faq-chevron shrink-0" aria-hidden="true"
@@ -236,13 +203,14 @@ export function Faq() {
                                     <polyline points="6 9 12 15 18 9" />
                                 </svg>
                             </summary>
-                            <p className="px-5 pb-5 pt-4 text-[13.5px] leading-relaxed text-slate-400">{f.a}</p>
+                            {/* pre-line: la respuesta puede traer saltos de línea escritos en el editor. */}
+                            <p className="whitespace-pre-line px-5 pb-5 pt-4 text-[13.5px] leading-relaxed text-slate-400">{f.respuesta}</p>
                         </details>
                     </Reveal>
                 ))}
             </div>
 
-            <Reveal delay={FAQS.length * 60 + 60} className="mt-10">
+            <Reveal delay={preguntas.length * 60 + 60} className="mt-10">
                 <TarjetaContacto />
             </Reveal>
         </Seccion>
@@ -250,26 +218,30 @@ export function Faq() {
 }
 
 export function CierreCta() {
+    const { contenido } = useSitio();
+    const t = contenido.cierre;
     return (
-        <section className="relative z-10 overflow-hidden px-6 pb-28 pt-14 sm:pb-40 sm:pt-20">
+        <section {...{ [ATRIBUTO_PREVIA]: 'cierre' }} className="relative z-10 overflow-hidden px-6 pb-28 pt-14 sm:pb-40 sm:pt-20">
             <Reveal desde="escala" className="mx-auto max-w-3xl text-center">
                 <h2
                     className="font-black tracking-[-0.04em] text-white"
                     style={{ fontSize: 'clamp(30px, 5.6vw, 62px)', lineHeight: 1.02 }}
                 >
-                    Tu negocio ya está listo.<br />
-                    <span style={{ color: 'var(--oc-title-2)' }}>Falta ponerlo en órbita.</span>
+                    {t.titulo}
+                    {t.resalte && <><br /><span style={{ color: 'var(--oc-title-2)' }}>{t.resalte}</span></>}
                 </h2>
+                {t.bajada && (
                 <p className="mx-auto mt-5 max-w-[500px] text-[15px] leading-relaxed text-slate-400">
-                    Creá tu espacio, cargá lo que vendés y empezá a recibir pedidos hoy mismo.
+                    {t.bajada}
                 </p>
+                )}
                 <div className="mx-auto mt-9 flex w-full max-w-[320px] flex-col items-stretch gap-3 sm:w-auto sm:max-w-none sm:flex-row sm:items-center sm:justify-center">
                     <a
                         href="/onboarding/rubro"
                         className="oc-cta inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl px-7 text-[15px] font-bold transition-colors duration-200 sm:w-auto"
                         style={{ minHeight: 50 }}
                     >
-                        Crear tu espacio
+                        {t.cta}
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                             <path d="M5 12h14M12 5l7 7-7 7" />
                         </svg>

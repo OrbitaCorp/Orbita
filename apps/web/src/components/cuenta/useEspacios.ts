@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useAuth } from '@/hooks/useAuth'
 import { esVisitanteDemo } from '@/lib/demo/modo'
+import { useEnApp } from '@/lib/app/enApp'
 import { apexUrl } from '@/lib/tenant'
 import { cambiarEspacio, otrosEspacios, type Espacio } from '@/lib/auth/espacios'
 
@@ -19,6 +20,9 @@ export interface EspaciosDeLaCuenta {
 /** `activo`: recién cuando el menú se abre, para no pedir la lista en cada pantalla del panel. */
 export function useEspacios(activo: boolean): EspaciosDeLaCuenta {
   const { user } = useAuth()
+  // Crear otro espacio es el alta, que termina en elegir un plan: dentro de la app de celular no se ofrece
+  // (las tiendas de apps no lo permiten, lib/app/enApp.ts). Cambiar entre los que ya tiene, sí.
+  const enLaApp = useEnApp()
   const miembro = user?.type === 'member' && !esVisitanteDemo() ? user : null
   const [otros, setOtros] = useState<Espacio[]>([])
   const [abriendo, setAbriendo] = useState<string | null>(null)
@@ -42,5 +46,5 @@ export function useEspacios(activo: boolean): EspaciosDeLaCuenta {
     )
   }
 
-  return { otros, abriendo, error, abrir, crear: miembro?.role === 'owner' ? apexUrl('/onboarding/rubro') : null }
+  return { otros, abriendo, error, abrir, crear: miembro?.role === 'owner' && !enLaApp ? apexUrl('/onboarding/rubro') : null }
 }

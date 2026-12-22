@@ -37,6 +37,14 @@ export function Tarjeta(p: PropsTarjeta) {
     // Sin mover el scroll: en una tarjeta más alta que la pantalla, el botón está al final.
     useEffect(() => { principal.current?.focus({ preventScroll: true }) }, [])
     const alCerrar = p.cerrar ?? p.onSecundario
+    // Escape cierra, como la X y tocar afuera: es lo que se espera de un cuadro de
+    // diálogo con el teclado, y es lo que hace el botón atrás de Android en la app
+    // de celular (le manda un Escape a la página).
+    useEffect(() => {
+        const alTeclear = (e: KeyboardEvent) => { if (e.key === 'Escape') alCerrar() }
+        window.addEventListener('keydown', alTeclear)
+        return () => window.removeEventListener('keydown', alTeclear)
+    }, [alCerrar])
     return (
         <div className="ayu-velo" onClick={alCerrar}>
             <div

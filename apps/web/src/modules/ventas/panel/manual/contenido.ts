@@ -149,7 +149,7 @@ export const CAPITULOS: Capitulo[] = [
                 { tipo: 'parrafo', texto: 'Te sigue por todo el panel, estés en la pantalla que estés.' },
                 { tipo: 'campos', items: [
                     { label: 'Búsqueda global', texto: 'Encontrá un pedido por número, un cliente por nombre o email, un producto, o una sección del panel. Escribís y los resultados aparecen en vivo.' },
-                    { label: 'Campana', texto: 'Junta lo que pasó mientras no estabas: pedidos nuevos, pagos acreditados, stock crítico, avisos del sistema. El número es lo que falta leer. Qué llega acá y qué llega por mail se elige en Configuración → Notificaciones.' },
+                    { label: 'Campana', texto: 'Junta lo que pasó mientras no estabas: pedidos nuevos, pagos acreditados, stock crítico, avisos del sistema. El número es lo que falta leer. Qué llega acá, qué llega por mail y qué llega al celular se elige en Configuración → Notificaciones.' },
                     { label: 'Modo oscuro', texto: 'Un toque y el panel entero cambia de claro a oscuro. Queda guardado en tu cuenta, así que te sigue a cualquier dispositivo.' },
                     { label: 'Orbi AI', texto: 'El asistente, al lado de la búsqueda: el botón con la mascota, que toma la forma de la pantalla en la que estás. Le preguntás por tus números, por un pedido, o cómo se hace algo, y contesta con datos de TU negocio.' },
                     { label: 'Tu avatar', texto: 'El círculo con tus iniciales, a la derecha de todo: tu nombre y tu rol, Mi perfil, [[Ir a la tienda]] para verla como cliente, y Cerrar sesión.' },
@@ -974,7 +974,9 @@ export const CAPITULOS: Capitulo[] = [
         {
             id: 'cfg-notificaciones', titulo: 'Notificaciones',
             bloques: [
-                { tipo: 'parrafo', texto: 'Una grilla donde elegís, evento por evento, si querés el aviso **en el panel** (la campana), **por email** (a tu correo y al de tu equipo), los dos, o ninguno.' },
+                { tipo: 'parrafo', texto: 'Una grilla donde elegís, evento por evento, si querés el aviso **en el panel** (la campana), **por email** (a tu correo y al de tu equipo), **en el celular** (una notificación de la app de Órbita, en tu teléfono y en el de tu equipo), en varios, o en ninguno. Las tres tarjetas de arriba prenden o apagan una columna entera.' },
+                { tipo: 'parrafo', texto: 'Al celular vienen prendidos los avisos que piden atender algo (pedidos, pagos, cancelaciones, devoluciones, los chats de Orbi, el stock crítico y las reseñas) y apagados los resúmenes y los de tu cuenta. Le llegan a quien tenga la app de Órbita instalada y la sesión abierta; al cerrar sesión, ese teléfono deja de recibirlos. Tocar la notificación abre la pantalla del aviso, por ejemplo el pedido.' },
+                { tipo: 'parrafo', texto: 'Dentro de la app aparece arriba **Este teléfono**, con el permiso de ese teléfono: [[Activar notificaciones]] lo pide, [[Abrir los ajustes]] te lleva a los ajustes del teléfono si las apagaste ahí o si dijiste que no al pedido (el teléfono no vuelve a preguntar), y con todo andando [[Probar en este teléfono]] te manda una notificación de prueba. Si dice «Conectando este teléfono…», al teléfono le falta internet: revisalo y tocá [[Reintentar]].' },
                 { tipo: 'campos', titulo: 'Ventas', items: [
                     { label: 'Nuevo pedido', texto: 'Cada vez que entra un pedido nuevo.' },
                     { label: 'Pedidos nuevos por WhatsApp', texto: 'Un interruptor aparte, debajo de la grilla, prendido de entrada. Es del **plan Avanzado** (también durante los días gratis). Cuando un cliente compra en la tienda, Orbi le escribe al dueño desde el WhatsApp de Órbita con el número de pedido, quién compró, el total, los productos y si es **con envío a domicilio** o **para retirar en el local**, y un botón que abre el pedido en el panel. Llega al **WhatsApp de atención** de la tienda (Configuración → General → Contacto) o, si ese no sirve, al último número desde el que el dueño le escribió a Orbi. Si el cliente paga con Mercado Pago, avisa cuando el pago se aprueba. No avisa por las ventas cargadas a mano en el panel.' },
@@ -996,7 +998,7 @@ export const CAPITULOS: Capitulo[] = [
                     { label: 'Reporte semanal', texto: 'Los números de la semana, los lunes.' },
                     { label: 'Reporte semanal por WhatsApp', texto: 'Un interruptor aparte, debajo de la grilla, prendido de entrada. Los lunes Órbita le escribe al **WhatsApp de atención** de la tienda (el que se carga en Configuración → General → Contacto) con cuánto vendió y cuánta gente entró, y un botón que abre el reporte completo: lo que más miraron, lo que más se vendió, lo que miran y no compran, lo que se quedó sin stock y dos o tres consejos para la semana. Si la tienda no cargó ese número, o el número es el mismo que tiene conectado a Orbi, el reporte le llega por email. El link dura 90 días y lo puede abrir cualquiera que lo tenga.' },
                 ] },
-                { tipo: 'nota', variante: 'tip', texto: 'Si recién arrancás, dejá "Nuevo pedido" por mail: es el aviso que no querés perderte. El resto lo vas afinando cuando el volumen crezca.' },
+                { tipo: 'nota', variante: 'tip', texto: 'Si recién arrancás, dejá "Nuevo pedido" por mail y en el celular: es el aviso que no querés perderte. El resto lo vas afinando cuando el volumen crezca.' },
             ],
             ir: { label: 'Abrir Notificaciones', seccion: 'configuracion', query: { vista: 'notificaciones' } },
         },

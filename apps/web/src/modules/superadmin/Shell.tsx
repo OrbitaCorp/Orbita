@@ -46,6 +46,16 @@ export function SuperAdminShell<T extends string>({
     return () => mq.removeEventListener('change', cerrar)
   }, [])
 
+  // El cajón abierto es un cuadro encima del panel: se cierra con Escape. Es
+  // también lo que usa el botón atrás de Android dentro de la app de celular
+  // (apps/mobile): sin esto, atrás sacaba de la pantalla con el menú abierto.
+  useEffect(() => {
+    if (!abierto) return
+    const alTeclear = (e: KeyboardEvent) => { if (e.key === 'Escape') setAbierto(false) }
+    document.addEventListener('keydown', alTeclear)
+    return () => document.removeEventListener('keydown', alTeclear)
+  }, [abierto])
+
   // Agrupa preservando el orden de aparición de cada grupo.
   const grupos: { nombre: string; items: ItemNav<T>[] }[] = []
   for (const it of items) {
@@ -71,10 +81,16 @@ export function SuperAdminShell<T extends string>({
             width: 15rem !important;
             z-index: 50;
             transform: translateX(-100%);
+            /* Cerrado queda fuera de la pantalla y también fuera del Tab y del
+               lector de pantalla; recién se esconde cuando terminó de salir. */
+            visibility: hidden;
+            transition: transform 280ms cubic-bezier(0.4, 0, 0.2, 1), box-shadow 280ms ease, visibility 0s linear 280ms;
           }
           .sa-sidebar.sa-open {
             transform: translateX(0);
             box-shadow: 8px 0 32px rgba(0,0,0,0.25);
+            visibility: visible;
+            transition: transform 280ms cubic-bezier(0.4, 0, 0.2, 1), box-shadow 280ms ease, visibility 0s;
           }
           /* flex y no inline-flex: con inline la barra medía lo que el logo
              (168 px) y el fondo y la línea se cortaban ahí. */
@@ -82,12 +98,20 @@ export function SuperAdminShell<T extends string>({
           .sa-contenido { padding: 20px 16px 48px !important; }
           /* En el cajón se toca con el dedo: 44 px por ítem. */
           .sa-sidebar nav button, .sa-sidebar > div:last-child button { height: 44px; }
+          /* Lo mismo los filtros y las pestañas de cada sección: son botones con
+             aria-pressed o role="tab", cada uno con su alto de escritorio (30 px)
+             escrito a mano. Acá se agrandan todos de una vez. */
+          .sa-contenido [role="tab"], .sa-contenido button[aria-pressed] { min-height: 40px; min-width: 40px; }
         }
       `}</style>
 
       <aside
         className={`sa-sidebar flex flex-col w-60 shrink-0${abierto ? ' sa-open' : ''}`}
         style={{ background: 'var(--color-bg)', borderRight: '1px solid var(--color-border)' }}
+        // Solo abierto en el celular es un cuadro; en la compu es la barra de siempre.
+        role={abierto ? 'dialog' : undefined}
+        aria-modal={abierto ? true : undefined}
+        aria-label={abierto ? 'Menú' : undefined}
       >
         {/* Encabezado: misma altura que la barra del contenido, para que las
             dos líneas inferiores se encuentren sin quiebre. */}
@@ -203,6 +227,7 @@ export function SuperAdminShell<T extends string>({
           <button
             onClick={() => setAbierto((a) => !a)}
             aria-label={abierto ? 'Cerrar menú' : 'Abrir menú'}
+            aria-expanded={abierto}
             className="ds-hover"
             style={{
               width: 44, height: 44, borderRadius: 10, border: '1px solid var(--color-border)',

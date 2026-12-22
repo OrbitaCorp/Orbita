@@ -21,6 +21,7 @@ import { ArrowRight, Ban, Lock, Timer } from 'lucide-react'
 import { ConfigPorcentajeProducto } from './ConfigPorcentajeProducto'
 import { useEstadoRelampago } from '../hooks/useEstadoRelampago'
 import { adminPath, currentSlug } from '@/lib/tenant'
+import { useEnApp } from '@/lib/app/enApp'
 import { fmtFechaHora } from '../utils'
 import type { AlcanceDescuento } from '../types'
 import { FORMATOS_OFERTA, type FormatoOferta } from '@/modules/ventas/promos/catalogo'
@@ -48,6 +49,9 @@ interface Props {
 export function ConfigOfertaRelampago({ editandoId, formato, diseno, onChangeFormato, onChangeDiseno, ...campos }: Props) {
   const router = useRouter()
   const { estado, vigente } = useEstadoRelampago(editandoId)
+  // Dentro de la app de celular, sin el paquete se avisa pero no se ofrece
+  // contratarlo: las tiendas de apps no lo permiten (lib/app/enApp.ts).
+  const enLaApp = useEnApp()
 
   const negocioId = currentSlug() ?? (router.query.negocioId as string) ?? 'rama-tienda'
   const moduloPadre = (router.query.moduloPadre as string) ?? 'ventas'
@@ -79,9 +83,11 @@ export function ConfigOfertaRelampago({ editandoId, formato, diseno, onChangeFor
         <div style={{ flex: 1, minWidth: 0 }}>
           <div className="cor-aviso-titulo">{titulo}</div>
           <p className="cor-aviso-texto">{texto}</p>
-          <button type="button" className="cor-cta ds-hover" onClick={onClick}>
-            {accion} <ArrowRight size={13} strokeWidth={2.2} aria-hidden />
-          </button>
+          {!(enLaApp && estado === 'candado') && (
+            <button type="button" className="cor-cta ds-hover" onClick={onClick}>
+              {accion} <ArrowRight size={13} strokeWidth={2.2} aria-hidden />
+            </button>
+          )}
         </div>
       </div>
     )

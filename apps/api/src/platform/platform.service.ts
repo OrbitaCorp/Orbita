@@ -986,6 +986,7 @@ export class PlatformService {
       hasGoogle: !!a.googleId,
       lastAccessAt: a.lastAccessAt,
       createdAt: a.createdAt,
+      permisos: a.permisos ?? [],
     }));
   }
 
@@ -996,10 +997,10 @@ export class PlatformService {
     // Sin password: el nuevo admin entra con Google (se vincula en el 1er login)
     // o vía reset de contraseña cuando ese flujo exista (ver PENDIENTES).
     const admin = await this.prisma.platformAdmin.create({
-      data: { name: dto.name, email: dto.email, role: dto.role, jobTitle: cargoDe(dto), personalEmail: correoPersonalDe(dto), isActive: true },
+      data: { name: dto.name, email: dto.email, role: dto.role, jobTitle: cargoDe(dto), personalEmail: correoPersonalDe(dto), isActive: true, permisos: permisosDe(dto) ?? [] },
     });
     await this.prisma.platformAdminLog.create({
-      data: { adminId: actingAdminId, action: 'create_admin', targetType: 'platform_admin', targetId: admin.id, details: { email: dto.email, role: dto.role } },
+      data: { adminId: actingAdminId, action: 'create_admin', targetType: 'platform_admin', targetId: admin.id, details: { email: dto.email, role: dto.role, permisos: admin.permisos } },
     });
     return { id: admin.id, name: admin.name, email: admin.email, role: admin.role, jobTitle: admin.jobTitle, isActive: admin.isActive };
   }
@@ -1099,13 +1100,26 @@ export class PlatformService {
     const admin = await this.prisma.platformAdmin.findUnique({ where: { id } });
     if (!admin) throw new NotFoundException('Admin no encontrado');
 
+    const permisos = permisosDe(dto);
     const updated = await this.prisma.platformAdmin.update({
       where: { id },
-      // personalEmail ausente = no se toca; vacío = se borra.
-      data: { name: dto.name, role: dto.role, jobTitle: cargoDe(dto), ...(dto.personalEmail !== undefined ? { personalEmail: correoPersonalDe(dto) } : {}) },
+      // personalEmail ausente = no se toca; vacío = se borra. Lo mismo los permisos (y a un SUPERADMIN se le vacían).
+      data: {
+        name: dto.name, role: dto.role, jobTitle: cargoDe(dto),
+        ...(dto.personalEmail !== undefined ? { personalEmail: correoPersonalDe(dto) } : {}),
+        ...(permisos !== undefined ? { permisos } : {}),
+      },
     });
+    // Qué permisos se dieron y cuáles se sacaron: es lo que importa poder rastrear después.
+    const antes = admin.permisos ?? [];
+    const ahora = updated.permisos ?? [];
+    const dados = ahora.filter((p) => !antes.includes(p));
+    const sacados = antes.filter((p) => !ahora.includes(p));
     await this.prisma.platformAdminLog.create({
-      data: { adminId: actingAdminId, action: 'update_admin', targetType: 'platform_admin', targetId: id, details: { role: dto.role } },
+      data: {
+        adminId: actingAdminId, action: 'update_admin', targetType: 'platform_admin', targetId: id,
+        details: { role: dto.role, ...(dados.length ? { permisosDados: dados } : {}), ...(sacados.length ? { permisosSacados: sacados } : {}) },
+      },
     });
     return { id: updated.id, name: updated.name, email: updated.email, role: updated.role, jobTitle: updated.jobTitle, isActive: updated.isActive };
   }
@@ -1773,6 +1787,13 @@ export class PlatformService {
 function cargoDe(dto: UpsertPlatformAdminDto): string | null {
   const c = dto.jobTitle?.trim();
   return c ? c : null;
+}
+
+// Permisos a guardar: undefined = no se tocan. A un SUPERADMIN se le vacían (ya puede todo, y si
+// algún día deja de serlo no hereda permisos viejos que nadie le volvió a mirar).
+function permisosDe(dto: UpsertPlatformAdminDto): string[] | undefined {
+  if (dto.role === 'SUPERADMIN') return [];
+  return dto.permisos === undefined ? undefined : [...new Set(dto.permisos)];
 }
 
 // El correo personal se guarda recortado y en minúsculas; vacío o ausente = null.

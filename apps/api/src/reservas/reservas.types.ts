@@ -3,6 +3,7 @@
 // reservasApi/tipos.ts lo copia): si cambia algo acá, cambia allá.
 import { Prisma, Reserva, ReservaActor, ReservaConfig, ReservaEspera, ReservaEstado, ReservaModulo, ReservaRecurso, ReservaServicio } from '@prisma/client';
 import { fechaYMinutos } from './dominio/tiempo';
+import { datosParaElSitio } from './dominio/datos-del-modulo';
 
 export interface RecursoDto {
   id: string;
@@ -321,9 +322,12 @@ export function reservaDto(r: Reserva, opciones: { panel: boolean }): ReservaDto
     id: r.id, modulo: r.modulo, recursoId: r.recursoId, servicioId: r.servicioId, codigo: r.codigo, estado: r.estado, origen: r.origen,
     inicio: r.inicio.toISOString(), fin: r.fin.toISOString(), fecha: r.fecha, inicioMinutos: ini.minutos, finMinutos: finMin,
     cantidad: r.cantidad, retenidaHasta: r.retenidaHasta?.toISOString() ?? null,
-    clienteId: r.clienteId, clienteNombre: r.clienteNombre, clienteTelefono: r.clienteTelefono, clienteEmail: r.clienteEmail,
+    // Al sitio no salen la ficha del cliente ni lo que el módulo escribe para el panel (en Gimnasio, el plan y la
+    // suscripción con que se pagó): quien tiene el token ve su reserva, no los ids internos del negocio.
+    clienteId: opciones.panel ? r.clienteId : null, clienteNombre: r.clienteNombre, clienteTelefono: r.clienteTelefono, clienteEmail: r.clienteEmail,
     notas: r.notas, ...(opciones.panel ? { notaInterna: r.notaInterna } : {}),
-    servicio: r.servicio, extras: r.extras, datos: r.datos ?? null, precio: aNumero(r.precio), sena: aNumero(r.sena), pagado: aNumero(r.pagado), pagoMetodo: r.pagoMetodo,
+    servicio: r.servicio, extras: r.extras, datos: opciones.panel ? (r.datos ?? null) : datosParaElSitio(r.datos),
+    precio: aNumero(r.precio), sena: aNumero(r.sena), pagado: aNumero(r.pagado), pagoMetodo: r.pagoMetodo,
     confirmadaEn: r.confirmadaEn?.toISOString() ?? null, completadaEn: r.completadaEn?.toISOString() ?? null,
     canceladaEn: r.canceladaEn?.toISOString() ?? null, canceladaPor: r.canceladaPor, motivoCancelacion: r.motivoCancelacion,
     reprogramaciones: r.reprogramaciones, version: r.version, creadaEn: r.createdAt.toISOString(),

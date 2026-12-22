@@ -293,9 +293,9 @@ const GIMNASIO = plan('gimnasio', 'Gimnasio', 'Ale',
     documentada(t('2026-11-19', 'Ale', 'Pases que se descuentan al reservar un lugar y renovación del plan', 'Reservar descuenta un pase; sin pases no deja reservar; renovar extiende el vencimiento'), 'auditoria.gimnasio.2026-11-19-pases-y-renovacion'),
     documentada(t('2026-11-19', 'Ale', 'Transversal: los planes de Mateo y Alan al día en Módulos (atrasos y entradas por confirmar)', 'Ningún atraso sin explicar; lo documentado confirmado o marcado'), 'auditoria.gimnasio.2026-11-19-los-tres-planes-al-dia'),
     // Semana 4 · el sitio y el checkpoint
-    t('2026-11-23', 'Ale', 'Sitio: grilla pública de clases desde la API (config pública y recursos)', 'El sitio muestra las mismas sesiones y cupos que el panel'),
-    t('2026-11-24', 'Ale', 'Sitio: reservar un lugar con retener y confirmar e idempotencia, y anotarse en la espera', 'Doble clic no duplica; con la clase llena el sitio ofrece la espera'),
-    t('2026-11-25', 'Ale', 'Sitio: /mi-clase/<token> con cancelar según la política, y los emails revisados', 'El enlace del email abre el lugar; los emails en STUB tienen los datos correctos'),
+    documentada(t('2026-11-23', 'Ale', 'Sitio: grilla pública de clases desde la API (config pública y recursos)', 'El sitio muestra las mismas sesiones y cupos que el panel'), 'auditoria.gimnasio.2026-11-23-sitio-grilla-desde-la-api'),
+    documentada(t('2026-11-24', 'Ale', 'Sitio: reservar un lugar con retener y confirmar e idempotencia, y anotarse en la espera', 'Doble clic no duplica; con la clase llena el sitio ofrece la espera'), 'auditoria.gimnasio.2026-11-24-sitio-reservar-y-lista-de-espera'),
+    documentada(t('2026-11-25', 'Ale', 'Sitio: /mi-clase/<token> con cancelar según la política, y los emails revisados', 'El enlace del email abre el lugar; los emails en STUB tienen los datos correctos'), 'auditoria.gimnasio.2026-11-25-mi-clase-y-emails'),
     t('2026-11-26', 'Ale', 'Sitio: Mis clases del alumno con sesión', 'Un alumno logueado ve sus clases futuras y pasadas'),
     t('2026-11-27', 'Ale', 'Transversal: checkpoint de mitad de ciclo en Módulos (semáforos y atrasos de los tres)', 'Semáforo de cada módulo revisado; atrasos reasignados o registrados como decisión'),
     // Semana 5 · check-in, alta real y los módulos en el alta

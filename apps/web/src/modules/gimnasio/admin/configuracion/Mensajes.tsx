@@ -87,7 +87,8 @@ export default function Mensajes({ negocio, socios, onGuardar, onAvisar }: Props
       <style>{CSS}</style>
       <Encabezado rotulo="Reservas" titulo="Recordatorios y mensajes" bajada={`Lo que les llega a tus ${r.socios.toLowerCase()} por WhatsApp sin que muevas un dedo. El recordatorio es el que más ausencias evita.`} />
       <div className="rv-pila">
-        <Seccion titulo="Desde dónde salen" bajada="El número de WhatsApp del negocio. Los mensajes se firman con el nombre para que sepan de quién son." acciones={<Chip tono="ok"><CheckCheck size={12} aria-hidden /> Verificado</Chip>}>
+        <Seccion titulo="Desde dónde salen" bajada="El número de WhatsApp del negocio. Los mensajes se firman con el nombre para que sepan de quién son."
+          acciones={v.numero.trim() ? <Chip tono="ok"><CheckCheck size={12} aria-hidden /> Verificado</Chip> : <Chip tono="aviso">Sin número</Chip>}>
           <div className="rv-pila">
             <Campo label="Número de WhatsApp" value={v.numero} onChange={x => b.set('numero', x)} inputMode="tel" />
             <FilaSwitch titulo={`Firmar como ${negocio.nombre}`} ayuda="Al final de cada mensaje." on={v.firma} onChange={x => b.set('firma', x)} />
@@ -128,7 +129,8 @@ function TarjetaMensaje({ id, meta, pl, abierto, onAbrir, onCambio, ejemplo, neg
     <section className="rv-card gms-msj" data-on={pl.on} aria-label={meta.titulo}>
       <div className="gms-cab">
         <span className="gms-ico" aria-hidden><meta.Icon size={17} strokeWidth={1.7} /></span>
-        <button type="button" className="gms-abrir" onClick={onAbrir} aria-expanded={abierto} aria-controls={idPanel}>
+        {/* aria-controls solo con el cuerpo a la vista: plegado no se dibuja, y apuntaría a un id que no existe. */}
+        <button type="button" className="gms-abrir" onClick={onAbrir} aria-expanded={abierto} aria-controls={abierto ? idPanel : undefined}>
           <span style={{ flex: 1, minWidth: 0 }}>
             <span className="gms-titulo">{meta.titulo}{cuandoLabel && <Chip tono="gris">{cuandoLabel}</Chip>}</span>
             <span className="gms-ayuda">{meta.ayuda}</span>

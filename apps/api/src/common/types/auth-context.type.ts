@@ -26,7 +26,10 @@ export interface CustomerContext {
 export interface PlatformAdminContext {
   type: 'platform_admin';
   adminId: string;
-  adminRole: PlatformAdminRole; // SUPERADMIN | OPERATOR
+  adminRole: PlatformAdminRole; // SUPERADMIN | OPERATOR | MARKETING
+  // Permisos que un superadmin le habilitó a esta persona (ver PERMISOS_DE_PLATAFORMA). Opcional: los
+  // contextos armados a mano (specs, cron) no lo traen y equivale a ninguno.
+  permisos?: string[];
 }
 
 export type AuthContext = MemberContext | CustomerContext | PlatformAdminContext;

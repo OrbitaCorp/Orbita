@@ -5,21 +5,24 @@
 import { useMemo } from 'react'
 import { fechaCorta, sumarDias } from '@/lib/reservas/fechas'
 import { HOY, avisoDeAfectadas, planDe, planDelPago, reservadasEntre, type Inscripcion, type NegocioGym, type RubroGym } from '../index'
-import { accionesGym, enEspera, inscripcionesDelDemo, leerDemo, negocioDelDemo, sociosDelDemo, useDemoGym, useHidratado } from '../negocio'
+import { accionesGym, enEspera, inscripcionesDelDemo, leerDemo, negocioDelDemo, quienPasa, sociosDelDemo, useDemoGym, useHidratado } from '../negocio'
 import { RELOJ_DEMO } from '../reloj'
 import type { AccionesGimnasio, Capacidades, OrigenGimnasio, Resultado, VistaGimnasio } from './index'
 
 const hecho: Resultado = {}
+/** Lo que en la demo no hace nada (todo vive en el navegador): siempre la misma función, para no disparar efectos. */
+const nada = () => {}
+const siempre = () => true
 
 /**
  * Lo que no es igual que con la API (ver Capacidades). La demo tiene sus secciones de Actividades y salas y de Equipo,
  * la lista de espera avanza sola al subir el cupo (datos/negocio.ts) y nada de lo que se hace le llega a nadie: se
  * puede deshacer anotando de nuevo. Quien pasa de la lista de espera usa el plan con el que se anotó, y un plan nuevo
- * arranca hoy y reemplaza al que había.
+ * arranca hoy y reemplaza al que había. Ingresos arma las ventas con la historia de ejemplo de cada socio.
  */
 const PUEDE: Capacidades = {
   corregirAsistencia: true, catalogoEnLaClase: false, esperaPasaAlSubirCupo: true, liberarEsDefinitivo: false,
-  eligePago: true, pagoSinDefinir: false, avisoDeVencimiento: true, renovarContinua: false,
+  eligePago: true, pagoSinDefinir: false, avisoDeVencimiento: true, renovarContinua: false, historialDeVentas: true,
 }
 
 /** Los días sin clases que se sumaron con este cambio, y cuántas reservas quedaron adentro (como avisa la API). */
@@ -58,8 +61,9 @@ export function accionesDemo(rubro: string): AccionesGimnasio {
     cancelar: async id => {
       const todas = inscripciones()
       const la = todas.find(i => i.id === id)
-      // Si se libera un lugar de una clase con lista de espera, el primero pasa solo: el aviso dice quién (como con la API).
-      const primero = la?.estado === 'reservada' ? enEspera(todas, la.claseId, la.fecha)[0] : undefined
+      // Si se libera un lugar de una clase con lista de espera, el primero pasa solo (si la clase no empezó y ese día
+      // hay clases): el aviso dice quién, como con la API.
+      const primero = la ? quienPasa(negocio(), todas, la) : undefined
       const anotados = socios()
       accionesGym.cancelar(rubro, id)
       if (!primero) return hecho
@@ -93,15 +97,17 @@ function useVistaDemo(rubro: RubroGym): VistaGimnasio {
   const inscripciones = useMemo(() => inscripcionesDelDemo(almacen.demo, rubro.key), [almacen.demo, rubro.key])
   const acciones = useMemo(() => accionesDemo(rubro.key), [rubro.key])
   return {
-    tipo: 'demo', negocio, socios, inscripciones, reloj: RELOJ_DEMO,
+    tipo: 'demo', rubro, negocio, socios, inscripciones, reloj: RELOJ_DEMO,
     usuario: { nombre: negocio.dueno.nombre, rol: negocio.dueno.rol },
-    listo: hidratado, ocupado: false, error: null, reintentar: () => {},
-    // Todo vive en este navegador: nunca hay una lectura que pueda fallar.
-    desactualizado: false, actualizar: () => {},
-    guarda: () => true,
+    listo: hidratado, ocupado: false, error: null, reintentar: nada,
+    // Todo vive en este navegador: nunca hay una lectura que pueda fallar ni días que falte leer.
+    desactualizado: false, actualizar: nada,
+    guarda: siempre,
     puede: PUEDE,
-    verFecha: () => {},
+    verFecha: nada,
+    verPeriodo: nada,
     leidoHasta: null,
+    leidoDesde: null,
     acciones,
   }
 }

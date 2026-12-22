@@ -121,7 +121,7 @@ describe('el catálogo en la config pública', () => {
     const guardada = { modulo: 'TURNOS', activo: true, senaOnline: false, datos: { publico: { plantilla: 'clara', catalogo: { activo: true, productos: [] } } } };
     const controller = new ReservasPublicoController(
       prisma as never, { resolveBusinessId: jest.fn().mockResolvedValue('b1') } as never, { configOFalla: jest.fn().mockResolvedValue(guardada) } as never,
-      {} as never, {} as never, {} as never, {} as never,
+      {} as never, {} as never, {} as never, {} as never, {} as never,
     );
     return (await controller.config('rios', { modulo: 'TURNOS' })).publico;
   };
@@ -135,7 +135,7 @@ describe('el catálogo en la config pública', () => {
 describe('las rutas piden la sesión de un cliente de ese negocio', () => {
   const reservas = { misReservas: jest.fn().mockResolvedValue({}), guardarEnCuenta: jest.fn().mockResolvedValue({ guardada: true }) };
   const controller = new ReservasPublicoController(
-    {} as never, { resolveBusinessId: jest.fn().mockResolvedValue('b1') } as never, {} as never, {} as never, reservas as never, {} as never, {} as never,
+    {} as never, { resolveBusinessId: jest.fn().mockResolvedValue('b1') } as never, {} as never, {} as never, reservas as never, {} as never, {} as never, {} as never,
   );
   const cliente = (businessId: string) => ({ type: 'customer', customerId: 'cuenta-1', businessId, businessMode: 'FULL' }) as never;
   beforeEach(() => jest.clearAllMocks());

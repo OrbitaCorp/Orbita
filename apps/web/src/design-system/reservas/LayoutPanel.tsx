@@ -17,11 +17,13 @@
 // inert), Escape, el velo, la X o elegir una sección lo cierran y el foco
 // vuelve al botón de menú. Nada de hover por JS: ds-hover y ds-field.
 import { useEffect, useId, useRef, useState, type KeyboardEvent as TeclaReact, type ReactNode } from 'react'
+import dynamic from 'next/dynamic'
 import type { LucideIcon } from 'lucide-react'
-import { ArrowLeft, ArrowUpRight, Bell, BellOff, CheckCheck, ChevronDown, Eye, Menu, Moon, Search, SearchX, Sun, Undo2, X } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, Bell, BellOff, CheckCheck, ChevronDown, Eye, LogOut, Menu, Moon, Search, SearchX, Sun, Undo2, X } from 'lucide-react'
 import { OrbitaLogo } from '@/design-system/components/OrbitaLogo'
 import { EscenaEspacial } from '@/design-system/EscenaEspacial'
 import { conFundidoDeTema, useDarkMode } from '@/hooks/useDarkMode'
+import { useAuthSiHay } from '@/lib/auth/AuthContext'
 import { EstiloReservas } from './estilo'
 import { retenerFoco } from './piezas'
 
@@ -43,6 +45,10 @@ const TONO: Record<NonNullable<AvisoNav['tono']>, { fg: string; bg: string }> = 
   ok: { fg: 'var(--chip-success-fg)', bg: 'var(--color-success-bg)' },
 }
 const MAX_RESULTADOS = 8
+
+// El detalle de temporada (la tirita de esferas y estrellas de Navidad y Año Nuevo): se carga después
+// de que el panel ya está en pantalla, y solo se dibuja si la temática vigente de orbita.site lo pide.
+const DetalleDeTemporada = dynamic(() => import('@/design-system/temporada/DetalleDeTemporada'), { ssr: false })
 const sinAcentos = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 const siglas = (nombre: string) => nombre.split(' ').filter(Boolean).slice(0, 2).map(p => p[0]).join('').toUpperCase()
 
@@ -129,7 +135,8 @@ const CSS = `
   .rvp-sitio small { display: block; font-size: 11.5px; color: var(--color-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* ── Header ── */
   .rvp-cuerpo { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
-  .rvp-header { display: flex; align-items: center; gap: 12px; height: 64px; padding: 0 16px; flex-shrink: 0; background: var(--color-bg); border-bottom: 1px solid var(--color-border); }
+  /* relative: de acá cuelga el detalle de temporada (DetalleDeTemporada). */
+  .rvp-header { position: relative; display: flex; align-items: center; gap: 12px; height: 64px; padding: 0 16px; flex-shrink: 0; background: var(--color-bg); border-bottom: 1px solid var(--color-border); }
   .rvp-miga { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; font-size: 14px; }
   .rvp-miga-producto, .rvp-miga-sep { color: var(--color-muted); white-space: nowrap; }
   .rvp-miga-link { background: none; border: none; padding: 0; font: inherit; font-size: 14px; color: var(--color-muted); white-space: nowrap; cursor: pointer; }
@@ -173,6 +180,7 @@ const CSS = `
   .rvp-flota-nota { font-size: 12px; color: var(--color-muted); margin-top: 1px; }
   .rvp-flota-lista { overflow-y: auto; overscroll-behavior: contain; padding: 6px; }
   .rvp-flota-grupo { padding: 8px 10px 4px; font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--color-muted); }
+  .rvp-flota-lista > .rvp-flota-salir:not(:first-child) { border-top: 1px solid var(--color-border); margin-top: 4px; padding-top: 4px; }
   .rvp-flota-item { display: flex; align-items: center; gap: 11px; width: 100%; min-height: 48px; padding: 8px 10px; border: none; border-radius: 8px; background: transparent; text-align: left; font: inherit; color: inherit; cursor: pointer; }
   .rvp-flota-item[aria-selected='true'], .rvp-flota-item[aria-current='true'] { background: var(--color-primary-bg); }
   .rvp-flota-item:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
@@ -319,6 +327,30 @@ export default function LayoutPanel({ producto = '', negocio, rubro, fecha, item
   const botonCuenta = useRef<HTMLButtonElement>(null)
   const panelCuentas = useRef<HTMLDivElement>(null)
 
+  // Cerrar sesión, solo con una sesión de verdad (no en la demo ni dibujado
+  // suelto). Como en Tienda: con recarga completa a /login, que la app de
+  // celular atrapa para volver a su entrada. El cierre da de baja este
+  // teléfono para las notificaciones (lib/auth/AuthContext.tsx#logout).
+  const auth = useAuthSiHay()
+  const conSesion = auth?.status === 'authenticated' && !!auth.user && auth.user.type !== 'customer'
+  const [saliendo, setSaliendo] = useState(false)
+  const salir = async () => {
+    if (!auth || saliendo) return
+    setSaliendo(true)
+    await auth.logout()
+    // Con recarga completa, como en el panel de Tienda (Header.tsx): es la vuelta
+    // al login de siempre, y la navegación que la app de celular intercepta.
+    window.location.href = '/login'
+  }
+  // Si el panel no trae quién lo usa (por ejemplo, porque no pudo cargar), con
+  // una sesión igual se muestra la cuenta y su salida: nadie queda adentro sin
+  // poder salir, y menos en la app, que no tiene barra de direcciones.
+  const deLaSesion = conSesion && auth?.user && auth.user.type !== 'customer'
+    ? auth.user.type === 'member' ? auth.user.member : auth.user.admin
+    : null
+  const quien: CuentaNav | null = usuario
+    ?? (deLaSesion ? { id: 'sesion', nombre: deLaSesion.name || deLaSesion.email, rol: deLaSesion.email, color: 'var(--color-primary)' } : null)
+
   // ── Buscador ──
   const [q, setQ] = useState('')
   const [lugar, setLugar] = useState<{ left: number; top: number; width: number } | null>(null)
@@ -414,7 +446,9 @@ export default function LayoutPanel({ producto = '', negocio, rubro, fecha, item
       <EstiloReservas />
       <style>{CSS}</style>
 
-      <aside ref={lateral} id={idLateral} className="rvp-lateral admin-sidebar" data-abierto={abierto} aria-label="Menú del panel">
+      {/* Abierto (solo pasa en el celular) es un cajón encima del panel: un cuadro de
+          diálogo. El botón atrás de Android de la app de celular lo cierra así, con Escape. */}
+      <aside ref={lateral} id={idLateral} className="rvp-lateral admin-sidebar" data-abierto={abierto} aria-label="Menú del panel" role={abierto ? 'dialog' : undefined} aria-modal={abierto || undefined}>
         <div className="rvp-logo">
           <OrbitaLogo size={26} />
           <div><b>Orbita</b>{producto && <small>{producto}</small>}</div>
@@ -478,6 +512,9 @@ export default function LayoutPanel({ producto = '', negocio, rubro, fecha, item
       {/* Con el cajón abierto, lo de atrás no recibe foco ni lo lee el lector de pantalla. */}
       <div className="rvp-cuerpo" inert={abierto || undefined}>
         <header className="rvp-header">
+          {/* Con una temática de fiesta puesta en orbita.site (Navidad, Año Nuevo): una tirita de esferas
+              y estrellas en el borde de arriba, quieta. No ocupa lugar ni recibe clics. */}
+          <DetalleDeTemporada />
           <button ref={botonMenu} type="button" className="ds-hover rvp-ico rvp-menu" onClick={() => setAbierto(true)} aria-label="Abrir menú" aria-expanded={abierto} aria-controls={idLateral}><Menu size={18} strokeWidth={1.8} /></button>
 
           {/* Miga completa — solo escritorio */}
@@ -525,12 +562,12 @@ export default function LayoutPanel({ producto = '', negocio, rubro, fecha, item
               <Bell size={17} strokeWidth={1.5} />
               {sinLeer.length > 0 && <span className="rvp-contador" aria-hidden>{sinLeer.length}</span>}
             </button>
-            {usuario && (
+            {quien && (
               <button
                 ref={botonCuenta} type="button" className="rvp-usuario" onClick={() => { setVerCuentas(v => !v); setVerAvisos(false); cerrarBusqueda() }}
-                aria-haspopup="dialog" aria-expanded={verCuentas} aria-label={`Tu cuenta: ${usuario.nombre}, ${usuario.rol}${cuentas.length ? '. Ver el panel de tu equipo' : ''}`} title={usuario.nombre}
+                aria-haspopup="dialog" aria-expanded={verCuentas} aria-label={`Tu cuenta: ${quien.nombre}, ${quien.rol}${cuentas.length ? '. Ver el panel de tu equipo' : ''}`} title={quien.nombre}
               >
-                <span className="rvp-avatar" style={{ ['--c' as string]: usuario.color }} aria-hidden>{siglas(usuario.nombre)}</span>
+                <span className="rvp-avatar" style={{ ['--c' as string]: quien.color }} aria-hidden>{siglas(quien.nombre)}</span>
               </button>
             )}
           </div>
@@ -572,13 +609,13 @@ export default function LayoutPanel({ producto = '', negocio, rubro, fecha, item
           </div>
         )}
 
-        {verCuentas && usuario && (
+        {verCuentas && quien && (
           <div ref={panelCuentas} role="dialog" aria-label="Tu cuenta" className="rvp-flota rvp-cuentas">
             <div className="rvp-flota-cab" style={{ padding: '14px 16px' }}>
-              <span className="rvp-avatar" style={{ ['--c' as string]: usuario.color, width: 38, height: 38, fontSize: 13.5 }} aria-hidden>{siglas(usuario.nombre)}</span>
+              <span className="rvp-avatar" style={{ ['--c' as string]: quien.color, width: 38, height: 38, fontSize: 13.5 }} aria-hidden>{siglas(quien.nombre)}</span>
               <div>
-                <div className="rvp-flota-titulo" style={{ fontSize: 14 }}>{usuario.nombre}</div>
-                <div className="rvp-flota-nota">{viendoComo ? `Estás mirando su panel · ${usuario.rol}` : `${usuario.rol} · tu panel`}</div>
+                <div className="rvp-flota-titulo" style={{ fontSize: 14 }}>{quien.nombre}</div>
+                <div className="rvp-flota-nota">{viendoComo ? `Estás mirando su panel · ${quien.rol}` : `${quien.rol} · tu panel`}</div>
               </div>
             </div>
             <div className="rvp-flota-lista">
@@ -601,6 +638,16 @@ export default function LayoutPanel({ producto = '', negocio, rubro, fecha, item
                 </button>
               ))}
               {pieCuenta}
+              {conSesion && (
+                // La línea separa la salida de lo de arriba (el equipo, los otros espacios); sin nada arriba ya la separa
+                // la cabecera (.rvp-flota-salir, en el <style>: `pieCuenta` puede no dibujar nada y acá no se sabe).
+                <div role="presentation" className="rvp-flota-salir">
+                  <button type="button" className="ds-hover rvp-flota-item" disabled={saliendo} aria-busy={saliendo || undefined} onClick={salir}>
+                    <span aria-hidden className="rvp-flota-ico" style={{ color: 'var(--color-error)', background: 'var(--color-error-bg)' }}><LogOut size={16} strokeWidth={1.7} /></span>
+                    <span><span className="rvp-flota-t">{saliendo ? 'Cerrando sesión…' : 'Cerrar sesión'}</span></span>
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         )}

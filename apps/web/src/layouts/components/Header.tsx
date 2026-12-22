@@ -10,6 +10,8 @@ import {
     type ApiSearchResults, type ApiNotification, type ApiSubscription, type MemberProfile,
 } from '@/lib/api'
 import { estadoCortesiaDe, EVENTO_SUSCRIPCION_ACTUALIZADA } from '@/lib/cortesia'
+import { useEnApp } from '@/lib/app/enApp'
+import dynamic from 'next/dynamic'
 import { Skeleton, SkeletonText } from '@/design-system/components/Skeleton'
 import { fmtMoney } from '@/lib/utils'
 import { adminPath, currentSlug } from '@/lib/tenant'
@@ -24,6 +26,10 @@ import BotonWhatsappOrbi from '@/modules/ventas/panel/whatsapp/BotonWhatsappOrbi
 import { ID_PANEL_ORBI } from '@/components/orbi/types'
 import { esRubroTurismo } from '@/modules/turismo/tipos'
 import { destinoDeVolver, esRaiz, tituloMovil, MEDIA_APP } from './appMovil'
+
+// El detalle de temporada (la tirita de esferas y estrellas de Navidad y Año Nuevo): se carga después
+// de que el panel ya está en pantalla, y solo se dibuja si la temática vigente de orbita.site lo pide.
+const DetalleDeTemporada = dynamic(() => import('@/design-system/temporada/DetalleDeTemporada'), { ssr: false })
 
 const seccionLabels: Record<string, string> = {
     dashboard: 'Inicio',
@@ -216,6 +222,9 @@ export default function Header({ onMenuClick }: Props) {
     }, [puedeGestionarSuscripcion])
 
     const cortesia = estadoCortesiaDe(puedeGestionarSuscripcion ? sub : null)
+    // Dentro de la app de celular el aviso de cortesía informa, pero no invita
+    // a pagar: las tiendas de apps no lo permiten (lib/app/enApp.ts).
+    const enLaApp = useEnApp()
 
     // Panel como app en el celular (solo rubro tienda; turismo sigue con su
     // menú lateral): sin hamburguesa ni avatar —eso vive en Más— y con un
@@ -251,8 +260,20 @@ export default function Header({ onMenuClick }: Props) {
             if (menuRef.current  && !menuRef.current.contains(e.target  as Node)) setUserMenuAbierto(false)
             if (notifRef.current && !notifRef.current.contains(e.target as Node)) setNotifOpen(false)
         }
+        // Escape cierra los dos desplegables, como cualquier menú. Es también lo
+        // que manda el botón atrás de Android en la app de celular (apps/mobile,
+        // README § El contrato con la web).
+        function handleEscape(e: KeyboardEvent) {
+            if (e.key !== 'Escape') return
+            setUserMenuAbierto(false)
+            setNotifOpen(false)
+        }
         document.addEventListener('mousedown', handleClickOutside)
-        return () => document.removeEventListener('mousedown', handleClickOutside)
+        document.addEventListener('keydown', handleEscape)
+        return () => {
+            document.removeEventListener('mousedown', handleClickOutside)
+            document.removeEventListener('keydown', handleEscape)
+        }
     }, [])
 
     const irA = (sec: string, v?: string) => {
@@ -415,6 +436,8 @@ export default function Header({ onMenuClick }: Props) {
             <div
                 className={`admin-header-bar flex items-center px-4 shrink-0${appMovil ? ' admin-header-app' : ''}`}
                 style={{
+                    // relative: de acá cuelga el detalle de temporada (DetalleDeTemporada).
+                    position: 'relative',
                     background: 'var(--color-bg)',
                     borderBottom: '1px solid var(--color-border)',
                     gap: 12,
@@ -423,6 +446,9 @@ export default function Header({ onMenuClick }: Props) {
                     paddingTop: 'env(safe-area-inset-top, 0px)',
                 }}
             >
+                {/* Con una temática de fiesta puesta en orbita.site (Navidad, Año Nuevo): una tirita
+                    de esferas y estrellas en el borde de arriba, quieta. No ocupa lugar ni recibe clics. */}
+                <DetalleDeTemporada />
 
                 {/* Hamburger — solo mobile, y solo en turismo: la tienda navega con la barra de abajo. */}
                 {!appMovil && <button
@@ -502,11 +528,17 @@ export default function Header({ onMenuClick }: Props) {
                             type="button"
                             onClick={() => irA('configuracion', 'suscripcion')}
                             className="admin-cortesia-pill"
-                            title={cortesia.vencida
-                                ? 'Tu período de cortesía terminó — ejecutá el pago para seguir'
-                                : cortesia.porVencer
-                                    ? 'Tu cortesía está a punto de vencer — ya podés ejecutar el pago'
-                                    : 'Ver detalles de tu cortesía y elegir plan'}
+                            title={enLaApp
+                                ? (cortesia.vencida
+                                    ? 'Tu período de cortesía terminó'
+                                    : cortesia.porVencer
+                                        ? 'Tu cortesía está a punto de vencer'
+                                        : 'Ver detalles de tu cortesía')
+                                : cortesia.vencida
+                                    ? 'Tu período de cortesía terminó — ejecutá el pago para seguir'
+                                    : cortesia.porVencer
+                                        ? 'Tu cortesía está a punto de vencer — ya podés ejecutar el pago'
+                                        : 'Ver detalles de tu cortesía y elegir plan'}
                             style={{
                                 background: cortesia.vencida
                                     ? 'var(--color-error-bg)'
@@ -525,11 +557,11 @@ export default function Header({ onMenuClick }: Props) {
                                 ? <AlertTriangle size={13} strokeWidth={2} />
                                 : <Clock size={13} strokeWidth={2} />}
                             {cortesia.vencida ? (
-                                <span>Cortesía vencida <span className="admin-cortesia-extra">· Ejecutar pago</span></span>
+                                <span>Cortesía vencida{!enLaApp && <span className="admin-cortesia-extra"> · Ejecutar pago</span>}</span>
                             ) : cortesia.porVencer ? (
                                 <span>
                                     Cortesía por vencer ({cortesia.tiempoRestante})
-                                    <span className="admin-cortesia-extra"> · Ya podés pagar</span>
+                                    {!enLaApp && <span className="admin-cortesia-extra"> · Ya podés pagar</span>}
                                 </span>
                             ) : (
                                 <span>Cortesía · {cortesia.tiempoRestante}</span>
@@ -616,6 +648,10 @@ export default function Header({ onMenuClick }: Props) {
                     {/* Notificaciones */}
                     <div className="relative" ref={notifRef} style={{ flexShrink: 0 }}>
                         <button
+                            type="button"
+                            aria-label={unreadCount > 0 ? `Notificaciones: ${unreadCount} sin leer` : 'Notificaciones'}
+                            aria-haspopup="dialog"
+                            aria-expanded={notifOpen}
                             onClick={() => {
                                 setNotifOpen(o => {
                                     const next = !o

@@ -30,6 +30,7 @@ import { Skeleton, SkeletonText } from '@/design-system/components/Skeleton'
 import { Modal } from '@/design-system/components/Modal'
 import { adminPath, currentSlug } from '@/lib/tenant'
 import { ApiError, panelGetAddons } from '@/lib/api'
+import { useEnApp } from '@/lib/app/enApp'
 import JuegosConfig from './JuegosConfig'
 import PromoModalConfig from './PromoModalConfig'
 import TwoForOneConfig from './TwoForOneConfig'
@@ -105,6 +106,10 @@ const ANCHO_CONTENIDO = 1080
 
 export default function Avanzado() {
     const router = useRouter()
+    // Dentro de la app de celular no se ofrece contratar el paquete ni se habla
+    // de pagar: las tiendas de apps no lo permiten (lib/app/enApp.ts). Quien ya
+    // lo tiene lo usa igual que en la web.
+    const enLaApp = useEnApp()
     const [advanced, setAdvanced] = useState(false)
     const [cargando, setCargando] = useState(true)
     const [errorCarga, setErrorCarga] = useState<string | null>(null)
@@ -194,7 +199,9 @@ export default function Avanzado() {
                 <h1 style={{ fontSize: 26, fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--color-text)', margin: 0 }}>Avanzado</h1>
             </div>
             <div className="av-bajada" style={{ fontSize: 14, color: 'var(--color-muted)', margin: '0 0 22px', maxWidth: 640 }}>
-                Funcionalidades pagas aparte de tu suscripción: juegos con premio, modales de anuncios, plantillas de Home y más.
+                {enLaApp
+                    ? 'Funciones extra para tu tienda: juegos con premio, modales de anuncios, plantillas de Home y más.'
+                    : 'Funcionalidades pagas aparte de tu suscripción: juegos con premio, modales de anuncios, plantillas de Home y más.'}
             </div>
 
             {errorCarga && (
@@ -208,9 +215,11 @@ export default function Avanzado() {
                     <Crown size={22} strokeWidth={1.8} color="var(--color-primary)" style={{ flexShrink: 0 }} />
                     <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--color-text)' }}>Todavía no tenés el paquete Avanzado</div>
-                        <div style={{ fontSize: 12.5, color: 'var(--color-muted)', marginTop: 2 }}>Activalo para desbloquear todo lo de acá abajo.</div>
+                        <div style={{ fontSize: 12.5, color: 'var(--color-muted)', marginTop: 2 }}>
+                            {enLaApp ? 'Lo de acá abajo se usa con el paquete. No se gestiona desde la app.' : 'Activalo para desbloquear todo lo de acá abajo.'}
+                        </div>
                     </div>
-                    <Button variant="primary" size="sm" onClick={irASuscripcion}>Ver qué incluye</Button>
+                    {!enLaApp && <Button variant="primary" size="sm" onClick={irASuscripcion}>Ver qué incluye</Button>}
                 </Card>
             )}
 

@@ -115,7 +115,9 @@ export function FilaSwitch({ titulo, ayuda, on, onChange }: { titulo: string; ay
   return (
     <div className="rv-fila-switch">
       <div><b id={id}>{titulo}</b>{ayuda && <small>{ayuda}</small>}</div>
-      <Switch on={on} onChange={onChange} labelledBy={id} />
+      {/* El nombre también va escrito (aria-label): aria-labelledby manda, pero hay lectores y auditorías que no
+          resuelven el id y anunciaban la llave sin nombre. Para quien sí lo resuelve, es el mismo texto. */}
+      <Switch on={on} onChange={onChange} labelledBy={id} label={titulo} />
     </div>
   )
 }

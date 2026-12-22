@@ -71,6 +71,10 @@ const NOTIFICATION_CHANNELS_LEGACY = ['whatsapp'] as const;
 // `nuevo_pedido.whatsapp_orbi` (19/12): "Pedidos nuevos por WhatsApp" (AvisoPedidoWhatsappService). Sin guardar, va prendido.
 // Con clave propia porque hay matrices viejas con `nuevo_pedido.whatsapp: false`, de cuando ese canal no hacía nada.
 const CANAL_PEDIDO_POR_WHATSAPP = 'whatsapp_orbi';
+// El celular (app de Órbita, 07/12): opcional porque las matrices guardadas
+// antes no lo traen; si viene, tiene que ser booleano. Ausente = el default de
+// cada evento (CELULAR_POR_DEFECTO en notificaciones-app/avisos.ts).
+const NOTIFICATION_CHANNELS_OPCIONALES = ['app'] as const;
 
 @Injectable()
 export class BusinessesService {
@@ -970,7 +974,7 @@ export class BusinessesService {
   }
 
   private validateNotificationMatrix(
-    matrix: Record<string, { panel: boolean; email: boolean; whatsapp?: boolean; whatsapp_orbi?: boolean }>,
+    matrix: Record<string, { panel: boolean; email: boolean; app?: boolean; whatsapp?: boolean; whatsapp_orbi?: boolean }>,
   ) {
     for (const [event, channels] of Object.entries(matrix)) {
       if (!NOTIFICATION_EVENTS.includes(event as (typeof NOTIFICATION_EVENTS)[number])) {
@@ -991,15 +995,21 @@ export class BusinessesService {
       if (channels.whatsapp_orbi !== undefined && typeof channels.whatsapp_orbi !== 'boolean') {
         throw new BadRequestException(`El evento "${event}" requiere el canal "${CANAL_PEDIDO_POR_WHATSAPP}" como booleano`);
       }
+      for (const channel of NOTIFICATION_CHANNELS_OPCIONALES) {
+        if (channel in channels && typeof channels[channel] !== 'boolean') {
+          throw new BadRequestException(`El canal "${channel}" de "${event}" tiene que ser un booleano`);
+        }
+      }
       const extraKeys = Object.keys(channels).filter(
         (k) =>
           !(event === 'nuevo_pedido' && k === CANAL_PEDIDO_POR_WHATSAPP) &&
           !NOTIFICATION_CHANNELS.includes(k as (typeof NOTIFICATION_CHANNELS)[number]) &&
+          !NOTIFICATION_CHANNELS_OPCIONALES.includes(k as (typeof NOTIFICATION_CHANNELS_OPCIONALES)[number]) &&
           !NOTIFICATION_CHANNELS_LEGACY.includes(k as (typeof NOTIFICATION_CHANNELS_LEGACY)[number]),
       );
       if (extraKeys.length > 0) {
         throw new BadRequestException(
-          `Canal(es) desconocido(s) en "${event}": ${extraKeys.join(', ')}. Canales válidos: ${NOTIFICATION_CHANNELS.join(', ')}`,
+          `Canal(es) desconocido(s) en "${event}": ${extraKeys.join(', ')}. Canales válidos: ${[...NOTIFICATION_CHANNELS, ...NOTIFICATION_CHANNELS_OPCIONALES].join(', ')}`,
         );
       }
     }

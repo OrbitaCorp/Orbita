@@ -1,4 +1,4 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { NotificationLevel } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -10,6 +10,8 @@ import { desgloseDePedido } from '../orders/order-mail-breakdown';
 import { ROLES_PROPIETARIO } from './notification-events';
 import { fechaArgentina, inicioDeDiaArgentina } from '../common/utils/hora-argentina';
 import { ListNotificationsQueryDto } from './dto/list-notifications-query.dto';
+import { NotificacionesAppService } from '../notificaciones-app/notificaciones-app.service';
+import { rutaDelAviso, vaAlCelular } from '../notificaciones-app/avisos';
 
 // WhatsApp se sacó como canal (19/08): el despacho era un stub que solo
 // logueaba, así que el aviso nunca llegaba. La clave se sigue tolerando en
@@ -18,7 +20,11 @@ import { ListNotificationsQueryDto } from './dto/list-notifications-query.dto';
 // WeeklyReportsService para mandar el link del reporte al celular del dueño.
 // El pedido nuevo por WhatsApp (`nuevo_pedido.whatsapp_orbi`) tampoco pasa por acá:
 // escucha el mismo evento en marketing/whatsapp-ventas/aviso-pedido.service.ts.
-export type NotificationChannels = { panel: boolean; email: boolean; whatsapp?: boolean };
+//
+// `app`: el celular, en los teléfonos con la app de Órbita (07/12). Una matriz
+// guardada antes no lo trae: vale el default de cada evento (CELULAR_POR_DEFECTO
+// en notificaciones-app/avisos.ts), no "apagado".
+export type NotificationChannels = { panel: boolean; email: boolean; app?: boolean; whatsapp?: boolean };
 
 export type DispatchPayload = {
   title: string;
@@ -44,6 +50,9 @@ export type DispatchPayload = {
     shipping?: string;
     orderUrl: string;
   };
+  // La notificación del celular. Sin esto usa title/body, y la pantalla que
+  // abre al tocarla sale del evento y del recurso (rutaDelAviso).
+  celular?: { titulo?: string; cuerpo?: string; ruta?: string };
 };
 
 // (RBT-645) El motor de notificaciones. `dispatch()` es el único punto de
@@ -64,6 +73,8 @@ export class NotificationsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly mail: MailService,
+    // Opcional para los tests que arman el service a mano; en runtime lo da NotificacionesAppModule (global).
+    @Optional() private readonly celular?: NotificacionesAppService,
   ) {}
 
   // Lo que vale para un evento que el dueño nunca guardó — idéntico al
@@ -75,6 +86,10 @@ export class NotificationsService {
   private static readonly PREFS_POR_EVENTO: Record<string, NotificationChannels> = {
     orbi_necesita_atencion: { panel: true, email: true },
     orbi_pedido_pendiente: { panel: true, email: true },
+    // Las reservas van solo al celular mientras los paneles de Turnos, Alquileres y Gimnasio no tengan campana.
+    reserva_nueva: { panel: false, email: false },
+    reserva_cancelada: { panel: false, email: false },
+    reserva_reprogramada: { panel: false, email: false },
   };
 
   // ── Motor de despacho — único punto de entrada ────────────────────────────
@@ -84,6 +99,18 @@ export class NotificationsService {
     const prefs = matrix[event] ?? NotificationsService.PREFS_POR_EVENTO[event] ?? NotificationsService.PREFS_POR_DEFECTO;
 
     const level = payload.level ?? NotificationLevel.INFO;
+
+    // El celular sale primero y se espera al final: ver NotificacionesAppService
+    // (con la CPU limitada después de responder, lo urgente va adelante). Nunca tira.
+    const alCelular =
+      this.celular && vaAlCelular(event, matrix[event]?.app)
+        ? this.celular.enviar(businessId, {
+            evento: event,
+            titulo: payload.celular?.titulo ?? payload.title,
+            cuerpo: payload.celular?.cuerpo ?? payload.body,
+            ruta: payload.celular?.ruta ?? rutaDelAviso(event, payload.resourceType, payload.resourceId),
+          })
+        : null;
 
     if (prefs.panel) {
       await this.prisma.notification.create({
@@ -103,6 +130,7 @@ export class NotificationsService {
       await this.sendEmailToMembers(businessId, event, payload);
     }
 
+    if (alCelular) await alCelular;
   }
 
   // El email de notificación va a los members activos del negocio cuyo ROL
@@ -217,6 +245,10 @@ export class NotificationsService {
         ...(await desgloseDePedido(this.prisma, p.businessId, p.orderId)),
         orderUrl: link,
       },
+      celular: {
+        titulo: `Nuevo pedido #${p.orderNumber} · ${fmtPesos(p.total)}`,
+        cuerpo: `${p.customerName}: ${resumenDeItems(p.items)}`,
+      },
       resourceType: 'order',
       resourceId: p.orderId,
     });
@@ -272,6 +304,7 @@ export class NotificationsService {
     await this.dispatch('pago_confirmado', p.businessId, {
       title: `Pago confirmado: Pedido #${p.orderNumber}`,
       body: `Se acreditó el pago de $${p.total.toFixed(2)}.`,
+      celular: { titulo: `Pago acreditado · pedido #${p.orderNumber}`, cuerpo: `Mercado Pago acreditó ${fmtPesos(p.total)}.` },
       resourceType: 'order',
       resourceId: p.orderId,
     });
@@ -287,6 +320,10 @@ export class NotificationsService {
     await this.dispatch('pago_confirmado', p.businessId, {
       title: `Pago acreditado sin confirmar: Pedido #${p.orderNumber}`,
       body: `Mercado Pago acreditó $${p.total.toFixed(2)} pero el pedido no se pudo confirmar (falta stock o ya estaba cancelado). Confirmalo cuando tengas el stock o devolvé el dinero.`,
+      celular: {
+        titulo: `Pago sin confirmar · pedido #${p.orderNumber}`,
+        cuerpo: `Mercado Pago acreditó ${fmtPesos(p.total)} pero el pedido no se pudo confirmar. Revisalo.`,
+      },
       level: NotificationLevel.WARNING,
       resourceType: 'order',
       resourceId: p.orderId,
@@ -423,7 +460,7 @@ export class NotificationsService {
         // nunca despacharía lo que dispatch() sí despacharía.
         const prefs =
           (c.matrix as Record<string, NotificationChannels>)[event] ?? NotificationsService.PREFS_POR_DEFECTO;
-        return prefs.panel || prefs.email;
+        return prefs.panel || prefs.email || vaAlCelular(event, prefs.app);
       })
       .map((c) => c.businessId);
   }
@@ -445,4 +482,13 @@ export class NotificationsService {
     });
     return rows.filter((r) => r.quantity <= r.stockMin).length;
   }
+}
+
+// Lo que se vendió, en una línea para la notificación del celular: "Remera · M ×2 y 3 productos más".
+export function resumenDeItems(items: { name: string; quantity: number }[]): string {
+  if (!items.length) return 'sin productos';
+  const [primero, ...resto] = items;
+  const cantidad = primero.quantity > 1 ? ` ×${primero.quantity}` : '';
+  const mas = resto.length === 1 ? ' y 1 producto más' : resto.length > 1 ? ` y ${resto.length} productos más` : '';
+  return `${primero.name}${cantidad}${mas}`;
 }

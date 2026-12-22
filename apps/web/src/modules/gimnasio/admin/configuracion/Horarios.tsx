@@ -1,17 +1,23 @@
 // Horarios: los días y el horario dentro del que se arman las clases. Si el
 // horario nuevo deja clases afuera, se avisa antes de guardar: no se mueven
-// solas, pero la grilla las marca.
+// solas, pero la grilla las marca. Con la API se guarda en la config de
+// reservas del negocio: el mismo horario para cada día que abre.
 import { DIAS_CORTOS, hhmm } from '@/lib/reservas/fechas'
 import { actividadDe } from '../../datos'
 import { BarraGuardar, Encabezado, Nota, Seccion, Selector, useBorrador } from '@/design-system/reservas/piezas'
-import { type PropsConfig } from '../piezas'
+import { conLaSuya, type PropsConfig } from '../piezas'
 
-const HORAS = Array.from({ length: 25 }, (_, i) => ({ id: i * 60, label: i === 24 ? '24:00' : hhmm(i * 60) }))
+/** Las horas en punto, de 00:00 a 24:00 (el cierre). */
+const EN_PUNTO = Array.from({ length: 25 }, (_, i) => i * 60)
+const horaTxt = (m: number) => (m === 24 * 60 ? '24:00' : hhmm(m))
 
 export default function Horarios({ negocio, onGuardar }: PropsConfig) {
   const b = useBorrador(negocio.apertura)
   const v = b.v
   const toggle = (d: number) => b.set('dias', v.dias.includes(d) ? v.dias.filter(x => x !== d) : [...v.dias, d].sort((a, c) => a - c))
+  // Las horas en punto más la que ya tiene (con la API puede abrir a las 07:30): si no, el selector mostraba otra.
+  const abre = conLaSuya(EN_PUNTO.slice(0, 24), v.desde).map(h => ({ id: h, label: horaTxt(h) }))
+  const cierra = conLaSuya(EN_PUNTO.slice(1), v.hasta).filter(h => h > v.desde).map(h => ({ id: h, label: horaTxt(h) }))
   // Las clases de la grilla que quedarían fuera: un día que ya no abre, o antes de abrir o después de cerrar.
   const fuera = negocio.clases.filter(c => !v.dias.includes(c.dia) || c.inicio < v.desde || c.inicio + (actividadDe(negocio, c.actividadId)?.duracion ?? 60) > v.hasta)
   return (
@@ -24,8 +30,8 @@ export default function Horarios({ negocio, onGuardar }: PropsConfig) {
         </div>
         <div className="rv-dos" style={{ marginTop: 14 }}>
           {/* Si abre a la hora en que cerraba (o después), el cierre se corre: si no, el selector de "Cierra" quedaba con un valor que no está entre sus opciones. */}
-          <Selector label="Abre" valor={v.desde} onChange={x => b.setV({ ...v, desde: x, hasta: v.hasta > x ? v.hasta : Math.min(24 * 60, x + 60) })} opciones={HORAS.slice(0, 24)} />
-          <Selector label="Cierra" valor={v.hasta} onChange={x => b.set('hasta', x)} opciones={HORAS.filter(h => h.id > v.desde)} />
+          <Selector label="Abre" valor={v.desde} onChange={x => b.setV({ ...v, desde: x, hasta: v.hasta > x ? v.hasta : Math.min(24 * 60, x + 60) })} opciones={abre} />
+          <Selector label="Cierra" valor={v.hasta} onChange={x => b.set('hasta', x)} opciones={cierra} />
         </div>
         {fuera.length > 0 && (
           <div style={{ marginTop: 14 }}>

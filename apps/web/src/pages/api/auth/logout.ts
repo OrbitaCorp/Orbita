@@ -1,5 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { callBackend, readRefreshCookie, clearRefreshCookie, origenPermitido } from '@/lib/auth/bff'
+import { TOKEN_DE_EXPO } from '@/lib/app/telefono'
 
 // POST /api/auth/logout
 // Revoca el refresh token en el backend y limpia la cookie httpOnly del canal
@@ -16,9 +17,17 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(400).json({ error: 'INVALID_CHANNEL' })
   }
 
+  // Dentro de la app de celular, el panel manda el token de notificaciones de
+  // este teléfono para darlo de baja: quien cierra sesión deja de recibir los
+  // avisos del negocio en este teléfono (lib/app/telefono.ts).
+  const dispositivo: unknown = req.body?.dispositivo
   const refreshToken = readRefreshCookie(req, channel)
   if (refreshToken) {
-    await callBackend('/auth/logout', { req, method: 'POST', body: { refreshToken } })
+    await callBackend('/auth/logout', {
+      req,
+      method: 'POST',
+      body: { refreshToken, ...(channel === 'panel' && typeof dispositivo === 'string' && TOKEN_DE_EXPO.test(dispositivo) ? { dispositivo } : {}) },
+    })
   }
 
   clearRefreshCookie(res, req, channel)

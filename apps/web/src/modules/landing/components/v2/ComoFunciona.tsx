@@ -89,12 +89,7 @@ export function ComoFunciona() {
 
     return (
         <Seccion id="como-funciona">
-            <Encabezado
-                eyebrow="Cómo funciona"
-                titulo="Tu tienda,"
-                resalte="lista en cuatro pasos."
-                bajada="Sin instalar nada, sin contratar a nadie y sin tener que entender de tecnología."
-            />
+            <Encabezado seccion="como-funciona" />
 
             <style>{`
                 .paso-ver { opacity: .0; transform: translateY(4px); transition: opacity 180ms ease, transform 180ms ease; }

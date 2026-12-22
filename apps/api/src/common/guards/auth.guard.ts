@@ -131,7 +131,7 @@ export class AuthGuard implements CanActivate {
       // Se verifica que el admin siga existiendo y activo en cada request.
       const admin = await this.prisma.platformAdmin.findUnique({
         where: { id: payload.sub },
-        select: { id: true, role: true, isActive: true },
+        select: { id: true, role: true, isActive: true, permisos: true },
       });
       if (!admin || !admin.isActive) throw new UnauthorizedException('Token inválido o expirado');
 
@@ -139,6 +139,8 @@ export class AuthGuard implements CanActivate {
         type: 'platform_admin',
         adminId: admin.id,
         adminRole: admin.role,
+        // De la base en cada pedido, como el rol: un permiso que se saca deja de valer en el próximo request.
+        permisos: admin.permisos ?? [],
       };
     }
 

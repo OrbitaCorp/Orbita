@@ -16,7 +16,7 @@
 export const INTRO_LANDING_MS = 2500
 
 /** Clave de sessionStorage. OJO: el mismo literal está en TEMA_SCRIPT (lib/csp.ts). */
-const CLAVE_INTRO = 'orbita-intro-landing'
+export const CLAVE_INTRO = 'orbita-intro-landing'
 
 /**
  * Cuánto tiene que quedar el loader en la carga inicial de la landing: la intro

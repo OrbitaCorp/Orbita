@@ -49,16 +49,19 @@ export const CSS_PANEL = `
   .gip-fila:last-child { padding-bottom: 0; }
 `
 
-/** Muestras de color para elegir una: un grupo de radios, con el tilde en la elegida. */
-export function Swatches({ label, colores, valor, onChange }: { label: string; colores: string[]; valor: string; onChange: (c: string) => void }) {
+/**
+ * Muestras de color para elegir una: un grupo de radios, con el tilde en la elegida. `nombres` dice cómo se llama cada
+ * color para el lector de pantalla (sin eso, "Color 1", "Color 2"…: el código del color no le dice nada a nadie).
+ */
+export function Swatches({ label, colores, nombres = {}, valor, onChange }: { label: string; colores: string[]; nombres?: Record<string, string>; valor: string; onChange: (c: string) => void }) {
   const nombre = useId()
   return (
     <div className="rv-campo">
       <span>{label}</span>
       <div className="gip-swatches" role="radiogroup" aria-label={label}>
-        {colores.map(c => (
+        {colores.map((c, i) => (
           <span key={c} className="gip-swatch" style={{ ['--c' as string]: c } as CSSProperties}>
-            <input type="radio" name={nombre} value={c} checked={valor === c} onChange={() => onChange(c)} aria-label={`Color ${c}`} />
+            <input type="radio" name={nombre} value={c} checked={valor === c} onChange={() => onChange(c)} aria-label={nombres[c] ?? `Color ${i + 1}`} />
             {valor === c && <Check size={16} strokeWidth={3} aria-hidden />}
           </span>
         ))}
@@ -72,3 +75,18 @@ export const Punto = ({ color }: { color?: string }) => <i className="gip-punto"
 
 /** Un número escrito a mano: solo dígitos, nunca negativo. */
 export const num = (s: string) => Math.max(0, Math.round(Number(s.replace(/\D/g, '')) || 0))
+
+/**
+ * Un número escrito a mano con tope (el de la API: un cupo hasta 1000, un pack hasta 500 clases). 0 es el campo vacío:
+ * así se puede borrar y escribir otro (con un mínimo de 1, borrar dejaba "1" y escribir "8" daba "18"). Quien lo usa
+ * muestra '' para el 0 (ver `campoNum`) y avisa que falta.
+ */
+export const numHasta = (s: string, max: number) => Math.min(max, num(s.slice(0, String(max).length + 1)))
+/** Lo que muestra un campo de número que puede quedar vacío: nada para el 0. */
+export const campoNum = (n: number) => (n ? String(n) : '')
+
+/** Los topes de la API para lo que se escribe en el panel (apps/api: catalogo.dto.ts y gimnasio.dto.ts). */
+export const TOPES = { cupo: 1000, clasesDePack: 500, precio: 100_000_000 } as const
+
+/** Las opciones de un selector más el valor que ya tiene, si no es uno de los de siempre (así el selector lo muestra). */
+export const conLaSuya = (opciones: number[], valor: number) => [...new Set([...opciones, valor])].sort((a, b) => a - b)

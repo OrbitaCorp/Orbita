@@ -25,6 +25,7 @@ import {
     panelSearchDomainPurchase, panelCheckoutDomainPurchase, panelGetDomainPurchaseOrder,
     type ApiDomain, type ApiDnsRecord, type ApiDomainSearchResult, type DomainPurchaseContact, type ApiDomainPurchaseOrder,
 } from '@/lib/api'
+import { useEnApp } from '@/lib/app/enApp'
 
 const fmtArs = (n: number) => `$ ${n.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
@@ -231,6 +232,10 @@ export default function Dominios() {
     const [linkInstrucciones, setLinkInstrucciones] = useState<{ domain: string; records: ApiDnsRecord[] } | null>(null)
 
     const router = useRouter()
+    // Dentro de la app de iOS/Android no se ofrece comprar un dominio: las
+    // tiendas de apps no permiten cobrar un servicio digital por fuera de su
+    // sistema de pagos (ver lib/app/enApp.ts). Vincular uno propio sí.
+    const enLaApp = useEnApp()
 
     // Cotización en vivo — debounce (mismo criterio que el buscador del
     // header del storefront), no cobra ni compra nada, solo consulta a
@@ -474,8 +479,9 @@ export default function Dominios() {
                     </Card>
                 )}
 
-                {/* Comprar dominio nuevo — real: Vercel es su propio registrador. */}
-                <Card padding="md">
+                {/* Comprar dominio nuevo — real: Vercel es su propio registrador.
+                    Dentro de la app no se muestra (ver enLaApp, más arriba). */}
+                {!enLaApp && <Card padding="md">
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
                         <ShoppingBag size={16} strokeWidth={2} color="var(--color-muted)" />
                         <div style={{ fontSize: 15, fontWeight: 600, color: 'var(--color-text)' }}>Comprar un dominio nuevo</div>
@@ -541,7 +547,7 @@ export default function Dominios() {
                             Contactar soporte →
                         </button>
                     </div>
-                </Card>
+                </Card>}
             </div>
 
             {/* Formulario de contacto (WHOIS) — titular del dominio ante Vercel */}

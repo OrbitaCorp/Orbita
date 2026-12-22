@@ -149,7 +149,14 @@ export interface Reserva {
 }
 
 /** La reserva recién creada o confirmada desde el sitio: trae el token del enlace personal (una sola vez). */
-export interface ReservaConToken extends Reserva { token: string }
+export interface ReservaConToken extends Reserva {
+  token: string
+  /**
+   * La hora del servidor (instante ISO) al responder retener y confirmar: el sitio mide con ella cuánto le queda
+   * a un lugar retenido aunque el reloj del celular esté corrido. Una API anterior no la manda.
+   */
+  ahora?: string
+}
 
 export interface Politica {
   puedeCancelar: boolean
@@ -316,6 +323,8 @@ export interface MiEspera {
   inicio: string
   fin: string
   reserva: ReservaConToken | null
+  /** Qué se esperaba (el recurso), como en "mi reserva". Una API anterior no lo manda. */
+  recurso?: { id: string; nombre: string; tipo: TipoRecurso } | null
 }
 
 /**

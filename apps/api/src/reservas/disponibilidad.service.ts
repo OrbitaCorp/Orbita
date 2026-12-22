@@ -216,6 +216,14 @@ export class DisponibilidadService {
       }),
     ]);
     const horarios = new Map(clases.map((r) => [r.id, horarioEfectivo(r.tipo, r.horario as HorarioSemanal | null, config.horario as HorarioSemanal | null)]));
+    // Las reservas de cada clase, agrupadas una sola vez: cada día mira solo las suyas en vez de recorrer todas por
+    // cada clase (el sitio es público y este pedido no tiene sesión: que no cueste de más).
+    const porClase = new Map<string, { recursoId: string; inicio: Date; fin: Date; cantidad: number }[]>();
+    for (const o of ocupadas) {
+      const suyas = porClase.get(o.recursoId);
+      if (suyas) suyas.push(o);
+      else porClase.set(o.recursoId, [o]);
+    }
     const salida: SesionesDto['dias'] = [];
     for (let i = 0; i <= dias; i++) {
       const fecha = sumarDias(q.desde, i);
@@ -227,7 +235,7 @@ export class DisponibilidadService {
       if (desdeMinuto !== null) {
         for (const r of clases) {
           const tapan = delDia.filter((b) => !b.recursoId || b.recursoId === r.id).map((b) => b.tramo);
-          const ocupacion = this.ocupacionDelDia(ocupadas.filter((o) => o.recursoId === r.id), fecha);
+          const ocupacion = this.ocupacionDelDia(porClase.get(r.id) ?? [], fecha);
           for (const f of sesionesConCupo(sesionesDelDia(horarios.get(r.id), fecha), tapan, ocupacion, r.cupo, desdeMinuto)) {
             sesiones.push({ recursoId: r.id, inicioMinutos: f.inicio, finMinutos: f.fin, libres: f.libres, cupo: f.cupo });
           }

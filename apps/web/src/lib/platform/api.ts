@@ -21,6 +21,44 @@ export class PlatformApiError extends Error {
   }
 }
 
+// Sitio web: lo que el equipo edita de orbita.site (ver apps/api/src/sitio/).
+// `publicado`, `borrador`, `config` y `tematica` viajan como JSON sin tipo: la
+// API los guarda como documentos y el esquema es de la web. Antes de usarlos
+// pasan por lib/sitio/normalizar.ts.
+export type SitioEstado = {
+  // Sube con cada borrador guardado y cada publicación. Se manda de vuelta al guardar:
+  // si otra persona guardó en el medio, la API contesta 409 en vez de pisar su trabajo.
+  version: number
+  publicado: unknown
+  publicadoAt: string | null
+  publicadoPor: string | null
+  borrador: unknown
+  borradorAt: string | null
+  borradorPor: string | null
+  // Si hay una programación en curso, su temática es la que se ve hoy (no la publicada).
+  programacionVigente: { id: string; nombre: string; hasta: string } | null
+}
+export type SitioVersionResumen = { id: string; numero: number; nota: string | null; autor: string; createdAt: string }
+export type SitioVersionDetalle = SitioVersionResumen & { config: unknown }
+export type SitioPlantilla = { id: string; nombre: string; descripcion: string | null; tematica: unknown; autor: string; createdAt: string; updatedAt: string }
+// "tapada": le tocaría verse pero otra que empezó después la pisa.
+export type EstadoDeProgramacion = 'programada' | 'en_curso' | 'tapada' | 'terminada' | 'apagada'
+export type SitioProgramacion = {
+  id: string
+  nombre: string
+  tematica: unknown
+  // Instantes. `hasta` no entra: "hasta el 25 inclusive" es las 00:00 del 26 (ver lib/sitio/fechas.ts).
+  desde: string
+  hasta: string
+  activa: boolean
+  autor: string
+  estado: EstadoDeProgramacion
+  createdAt: string
+  updatedAt: string
+}
+export type SitioPlantillaInput = { nombre: string; descripcion: string | null; tematica: unknown }
+export type SitioProgramacionInput = { nombre: string; tematica: unknown; desde: string; hasta: string; activa: boolean }
+
 // Search Console: cómo ve Google a una tienda (ver apps/api/src/search-console/).
 export type GoogleResumen = {
   configurado: boolean
@@ -923,6 +961,8 @@ export interface AdminRow {
   hasGoogle: boolean
   lastAccessAt: string | null
   createdAt: string
+  // Lo que un superadmin le habilitó sin cambiarle el rol (modules/superadmin/permisos.ts). Una API vieja no lo manda.
+  permisos?: string[]
 }
 
 export interface UpsertAdminInput {
@@ -932,6 +972,8 @@ export interface UpsertAdminInput {
   jobTitle?: string
   // Ausente = no se toca; vacío = se borra.
   personalEmail?: string
+  // Ausente = no se tocan. A un superadmin la API no le guarda ninguno: ya puede todo.
+  permisos?: string[]
 }
 
 export interface LogRow {
@@ -1601,6 +1643,23 @@ export const platformApi = {
   discountCode: (id: string) => getJSON<DiscountCodeDetail>(`/platform/discount-codes/${id}`),
   createDiscountCode: (input: CreateDiscountCodeInput) => sendJSON<DiscountCodeDetail>('/platform/discount-codes', 'POST', input),
   updateDiscountCode: (id: string, input: UpdateDiscountCodeInput) => sendJSON<DiscountCodeDetail>(`/platform/discount-codes/${id}`, 'PUT', input),
+
+  // Sitio web (orbita.site). Los errores llevan el motivo del servidor: el 409 del
+  // candado ("otra persona guardó…") y los 400 del documento se muestran tal cual.
+  sitio: () => getJSONConMensaje<SitioEstado>('/platform/sitio'),
+  sitioGuardarBorrador: (config: unknown, version: number) => sendJSON<SitioEstado>('/platform/sitio/borrador', 'PUT', { config, version }),
+  sitioDescartarBorrador: (version: number) => sendJSON<SitioEstado>('/platform/sitio/borrador/descartar', 'POST', { version }),
+  sitioPublicar: (config: unknown, version: number, nota?: string) => sendJSON<SitioEstado>('/platform/sitio/publicar', 'POST', { config, version, nota: nota || undefined }),
+  sitioVersiones: () => getJSON<SitioVersionResumen[]>('/platform/sitio/versiones'),
+  sitioVersion: (id: string) => getJSONConMensaje<SitioVersionDetalle>(`/platform/sitio/versiones/${id}`),
+  sitioPlantillas: () => getJSON<SitioPlantilla[]>('/platform/sitio/plantillas'),
+  sitioCrearPlantilla: (input: SitioPlantillaInput) => sendJSON<SitioPlantilla>('/platform/sitio/plantillas', 'POST', input),
+  sitioEditarPlantilla: (id: string, input: SitioPlantillaInput) => sendJSON<SitioPlantilla>(`/platform/sitio/plantillas/${id}`, 'PUT', input),
+  sitioBorrarPlantilla: (id: string) => sendJSON<{ ok: true }>(`/platform/sitio/plantillas/${id}`, 'DELETE'),
+  sitioProgramaciones: () => getJSON<SitioProgramacion[]>('/platform/sitio/programaciones'),
+  sitioCrearProgramacion: (input: SitioProgramacionInput) => sendJSON<SitioProgramacion>('/platform/sitio/programaciones', 'POST', input),
+  sitioEditarProgramacion: (id: string, input: SitioProgramacionInput) => sendJSON<SitioProgramacion>(`/platform/sitio/programaciones/${id}`, 'PUT', input),
+  sitioBorrarProgramacion: (id: string) => sendJSON<{ ok: true }>(`/platform/sitio/programaciones/${id}`, 'DELETE'),
 
   priceCampaigns: () => getJSON<PriceCampaignList>('/platform/price-campaigns'),
   updatePlanPrices: (input: PlanPricesInput) => sendJSON<PriceCampaignList>('/platform/plan-prices', 'PUT', input),

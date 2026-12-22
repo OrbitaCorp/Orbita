@@ -42,12 +42,7 @@ export function Avanzado() {
 
     return (
         <Seccion id="avanzado">
-            <Encabezado
-                eyebrow="Paquete avanzado"
-                titulo="Para cuando quieras"
-                resalte="el siguiente nivel."
-                bajada="Un paquete opcional con las herramientas que empujan la conversión. Así se ve en tu tienda y en tu panel:"
-            />
+            <Encabezado seccion="avanzado" />
             <style>{`
                 .av-item:hover { background: var(--oc-ghost-hover, rgba(255,255,255,.04)); }
                 .av-item:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }

@@ -8,6 +8,8 @@
 // ni top/left), y todo se apaga con prefers-reduced-motion.
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useSitio } from '@/lib/sitio/SitioContext';
+import type { IdSeccionConEncabezado } from '@/lib/sitio/tipos';
 
 type Desde = 'abajo' | 'izquierda' | 'derecha' | 'escala';
 
@@ -81,26 +83,37 @@ export function Seccion({ id, children, className = '' }: { id?: string; childre
     );
 }
 
+// Los textos del encabezado llegan de una de dos formas:
+//  · `seccion`: una sección de la portada. Los textos salen del sitio
+//    (lib/sitio): los de fábrica o los que el equipo haya escrito desde
+//    Superadmin → Sitio web. Así se editan sin tocar el componente.
+//  · escritos acá mismo (eyebrow, titulo…): las páginas propias (/planes,
+//    /nosotros, /tiendas), que no pasan por el editor.
+type TextosDelEncabezado =
+    | { seccion: IdSeccionConEncabezado }
+    | { eyebrow: string; titulo: string; resalte?: string; bajada?: string };
+
 export function Encabezado({
-    eyebrow, titulo, resalte, bajada, centrado = true, nivel = 'h2',
-}: {
-    eyebrow: string;
-    titulo: string;
-    resalte?: string;
-    bajada?: string;
+    centrado = true, nivel = 'h2', ...textos
+}: TextosDelEncabezado & {
     centrado?: boolean;
     /** El nivel del título: 'h1' en las páginas propias (una sola vez por página), 'h2' en las secciones del home. */
     nivel?: 'h1' | 'h2';
 }) {
+    const sitio = useSitio();
+    const { eyebrow, titulo, resalte, bajada } = 'seccion' in textos ? sitio.contenido.secciones[textos.seccion] : textos;
     const Titulo = nivel;
     return (
         <Reveal className={centrado ? 'text-center' : ''}>
+            {/* Sin etiqueta (la borraron en el editor) no queda la rayita sola. */}
+            {eyebrow && (
             <span className="inline-flex items-center gap-2 text-[10.5px] font-bold uppercase tracking-[0.22em] text-blue-300/70">
                 <span aria-hidden="true" style={{ width: 18, height: 1, background: 'var(--oc-linea)' }} />
                 {eyebrow}
             </span>
+            )}
             <Titulo
-                className="mt-4 font-black tracking-[-0.035em] text-white"
+                className={`${eyebrow ? 'mt-4 ' : ''}font-black tracking-[-0.035em] text-white`}
                 style={{ fontSize: 'clamp(28px, 4.6vw, 52px)', lineHeight: 1.04 }}
             >
                 {titulo}{resalte && <> <span style={{ color: 'var(--oc-title-2)' }}>{resalte}</span></>}

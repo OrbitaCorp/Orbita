@@ -35,6 +35,7 @@ import {
 } from '@/lib/api'
 import { estadoCortesiaDe, notificarSuscripcionActualizada } from '@/lib/cortesia'
 import { cadaCuanto, fmtMonto, precioPorMes, resumenCobro, textosOpcion, type DescuentoAplicado } from './montoSuscripcion'
+import { useEnApp } from '@/lib/app/enApp'
 
 // Todo lo que el add-on ADVANCED habilita de verdad en el backend (cada una de
 // estas funciones está detrás de AddonGuard / hasActiveAddon). Si se suma o se
@@ -418,6 +419,13 @@ export default function Suscripcion() {
     const [guardandoPlan, setGuardandoPlan] = useState(false)
     const [errorPlan, setErrorPlan] = useState<string | null>(null)
 
+    // Dentro de la app de iOS/Android esta pantalla es solo de consulta: se ve
+    // el plan, su estado y el período, y se puede cancelar o reactivar; no se
+    // elige plan, no se activa el Avanzado y no se paga. Las tiendas de apps no
+    // permiten cobrar un servicio digital adentro de una app por fuera de su
+    // sistema de pagos, ni invitar a pagarlo afuera (ver lib/app/enApp.ts).
+    const enLaApp = useEnApp()
+
     useEffect(() => {
         let cancelado = false
         // La oferta es solo para los precios de lista vigentes: si no llega,
@@ -623,7 +631,7 @@ export default function Suscripcion() {
                         <div style={{ fontSize: 13, color: 'var(--color-muted)', marginTop: 8 }}>
                             {esCortesia
                                 ? venciendo
-                                    ? 'Tu cortesía terminó: para seguir, elegí tu plan y activalo.'
+                                    ? enLaApp ? 'Tu cortesía terminó.' : 'Tu cortesía terminó: para seguir, elegí tu plan y activalo.'
                                     : cortesiaPorVencer
                                         ? `Suscripción de cortesía, sin cargo · te quedan ${cortesia.tiempoRestante}.`
                                         : cortesia.mostrarContador
@@ -670,7 +678,39 @@ export default function Suscripcion() {
                             </div>
                         )}
 
-                        {puedeEjecutarPago && (
+                        {/* En la app, el mismo aviso sin el selector de plan ni el pago. */}
+                        {puedeEjecutarPago && enLaApp && (
+                            <div role="status" style={{
+                                marginTop: 16, padding: 14, borderRadius: 12,
+                                background: suspendida ? 'var(--color-error-bg)' : 'var(--color-surface-alt)',
+                                border: `1px solid ${suspendida ? 'var(--color-error)' : 'var(--color-border)'}`,
+                            }}>
+                                <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--color-text)' }}>
+                                    {suspendida
+                                        ? 'Tu tienda está pausada'
+                                        : cortesiaPorVencer
+                                            ? 'Tu cortesía está a punto de vencer'
+                                            : esCortesia
+                                                ? 'Tu período de cortesía terminó'
+                                                : sub.planActive
+                                                    ? 'Tu plan cambió'
+                                                    : `Tu ${primerPeriodo(sub).toLowerCase()} terminó`}
+                                </div>
+                                <p style={{ fontSize: 12.5, color: 'var(--color-muted)', margin: '6px 0 0', lineHeight: 1.5 }}>
+                                    {suspendida
+                                        ? 'Tu panel sigue funcionando en modo solo lectura: podés ver todo, pero no editar.'
+                                        : cortesiaPorVencer
+                                            ? `Te quedan ${cortesia.tiempoRestante} de cortesía.`
+                                            : null}
+                                    {diasDeGracia !== null && (
+                                        <> Te qued{diasDeGracia === 1 ? 'a' : 'an'} <strong style={{ color: 'var(--color-text)' }}>{diasDeGracia} día{diasDeGracia === 1 ? '' : 's'}</strong> de plazo antes de que se pause.</>
+                                    )}
+                                    {' '}El plan no se gestiona desde la app.
+                                </p>
+                            </div>
+                        )}
+
+                        {puedeEjecutarPago && !enLaApp && (
                             <div style={{
                                 marginTop: 16, padding: 14, borderRadius: 12,
                                 background: suspendida
@@ -746,7 +786,7 @@ export default function Suscripcion() {
                         {/* ── Caso 1 y 3: elegir/cambiar el plan (todavía sin vencer) ──
                             Una cortesía vigente también puede dejar elegido con qué
                             plan sigue: así, cuando vence, solo le falta autorizarlo. */}
-                        {!cancelada && !puedeEjecutarPago && (
+                        {!cancelada && !puedeEjecutarPago && !enLaApp && (
                             <div style={{ marginTop: 16 }}>
                                 {!editandoPlan ? (
                                     <div className="sus-fila-accion" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
@@ -816,7 +856,7 @@ export default function Suscripcion() {
                         </div>
                     </div>
                 </Card>
-            ) : (
+            ) : enLaApp ? null : (
                 <Card padding="md" style={{ maxWidth: 820 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                         <div className="sus-ic" style={{ width: 40, height: 40, borderRadius: 10, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--color-primary-bg)' }}>
@@ -897,7 +937,9 @@ export default function Suscripcion() {
             >
                 <div style={{ fontSize: 14, color: 'var(--color-body)', lineHeight: 1.6 }}>
                     {cancelada
-                        ? 'Tu tienda vuelve a estar visible para tus clientes, tal cual la dejaste. Si tu plan ya había vencido, vas a poder activarlo de nuevo desde esta misma pantalla.'
+                        ? enLaApp
+                            ? 'Tu tienda vuelve a estar visible para tus clientes, tal cual la dejaste.'
+                            : 'Tu tienda vuelve a estar visible para tus clientes, tal cual la dejaste. Si tu plan ya había vencido, vas a poder activarlo de nuevo desde esta misma pantalla.'
                         : 'Se corta el cobro de tu suscripción y tu tienda se pausa al instante: tus clientes dejan de verla. Vas a poder reactivarla y recuperar todo durante los próximos 60 días; pasado ese plazo, se elimina de forma definitiva.'}
                 </div>
             </Modal>

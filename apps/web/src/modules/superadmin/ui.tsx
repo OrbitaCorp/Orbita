@@ -30,6 +30,16 @@ export const ACTION_LABELS: Record<string, string> = {
   instagram_disconnect: 'Desconectar la cuenta de Instagram de Órbita',
   grant_comp: 'Ceder cortesía',
   update_comp: 'Modificar cortesía',
+  // Sitio web (apps/api/src/platform/platform-admin-log.service.ts → sitio).
+  sitio_publicado: 'Publicar cambios en el sitio web',
+  sitio_borrador_guardado: 'Guardar un borrador del sitio web',
+  sitio_borrador_descartado: 'Descartar el borrador del sitio web',
+  sitio_plantilla_creada: 'Crear una plantilla del sitio web',
+  sitio_plantilla_editada: 'Editar una plantilla del sitio web',
+  sitio_plantilla_borrada: 'Borrar una plantilla del sitio web',
+  sitio_programacion_creada: 'Programar una temática en el sitio web',
+  sitio_programacion_editada: 'Editar una programación del sitio web',
+  sitio_programacion_borrada: 'Borrar una programación del sitio web',
   create_price_campaign: 'Crear campaña de precio',
   update_price_campaign: 'Editar campaña de precio',
   update_plan_prices: 'Cambiar precios de lista',
@@ -181,7 +191,8 @@ export function useFetch<T>(fn: () => Promise<T>, deps: unknown[]): { data: T | 
 
 // ─── Layout / contenedores ────────────────────────────────────────────────────
 export function Grid({ children, small }: { children: React.ReactNode; small?: boolean }) {
-  return <div style={{ display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(${small ? 170 : 200}px, 1fr))`, gap: 14 }}>{children}</div>
+  // En el celular van de a dos (.sa-grid, en styles/globals.css): de a uno, ocho números eran cuatro pantallas de scroll.
+  return <div className="sa-grid" style={{ display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(${small ? 170 : 200}px, 1fr))`, gap: 14 }}>{children}</div>
 }
 export function Row2({ children }: { children: React.ReactNode }) {
   return <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16 }}>{children}</div>
@@ -206,7 +217,7 @@ export function PageHeader({ title, subtitle, action }: { title: string; subtitl
 
 export function Kpi({ label, value, accent, hint }: { label: string; value: string; accent?: boolean; hint?: string }) {
   return (
-    <div style={{
+    <div className={accent ? 'sa-kpi sa-kpi-acento' : 'sa-kpi'} style={{
       background: 'var(--color-bg)',
       border: `1px solid ${accent ? 'var(--color-primary)' : 'var(--color-border)'}`,
       borderRadius: 14,
@@ -214,7 +225,7 @@ export function Kpi({ label, value, accent, hint }: { label: string; value: stri
       boxShadow: 'var(--shadow-card)',
     }}>
       <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--color-muted)', marginBottom: 10, lineHeight: 1.3 }}>{label}</div>
-      <div style={{
+      <div className="sa-kpi-valor" style={{
         fontSize: 26,
         fontWeight: 700,
         color: accent ? 'var(--color-primary)' : 'var(--color-text)',
@@ -285,10 +296,14 @@ export function Table({ head, rows, alignRight }: {
 }) {
   const esDerecha = (i: number, total: number) =>
     alignRight ? alignRight.includes(i) : i >= total - 3 && total > 4
+  // En el celular cada fila es una tarjeta: es el estándar del panel (las clases ds-tabla de
+  // styles/globals.css), que acá se aplica a una <table> de verdad. La primera celda es el título
+  // de la tarjeta y cada una de las otras lleva de etiqueta el nombre de su columna. Arrastrar una
+  // tabla de costado en un teléfono dejaba las columnas de la derecha sin ver.
   return (
-    <div style={{ overflowX: 'auto' }}>
-      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13.5 }}>
-        <thead>
+    <div className="ds-tabla" style={{ overflowX: 'auto' }}>
+      <table className="ds-tabla-min" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13.5 }}>
+        <thead className="ds-tabla-head">
           <tr>{head.map((h, i) => (
             <th key={i} style={{
               textAlign: esDerecha(i, head.length) ? 'right' : 'left',
@@ -306,9 +321,9 @@ export function Table({ head, rows, alignRight }: {
           {rows.length === 0 ? (
             <tr><td colSpan={head.length} style={{ padding: 28, textAlign: 'center', color: 'var(--color-muted)', fontSize: 13 }}>Sin resultados</td></tr>
           ) : rows.map((r) => (
-            <tr key={r.key} onClick={r.onClick} className={r.onClick ? 'ds-hover' : undefined} style={{ borderBottom: '1px solid var(--color-border)' }}>
+            <tr key={r.key} onClick={r.onClick} className={r.onClick ? 'ds-tabla-fila ds-hover' : 'ds-tabla-fila'} style={{ borderBottom: '1px solid var(--color-border)' }}>
               {r.cells.map((c, i) => (
-                <td key={i} style={{
+                <td key={i} data-col={head[i] ?? ''} data-principal={i === 0 ? '' : undefined} style={{
                   padding: '13px 18px',
                   textAlign: esDerecha(i, r.cells.length) ? 'right' : 'left',
                   color: 'var(--color-body)',
@@ -400,15 +415,18 @@ export function Empty({ text }: { text: string }) {
 }
 
 // ─── Botones / inputs ─────────────────────────────────────────────────────────
+// Los altos salen de variables que en el celular valen más (styles/globals.css,
+// «El superadmin en el celular»): 38 px con el mouse, 44 con el dedo. Van como
+// variables porque estos estilos se usan sueltos en cada pantalla, sin clase.
 // fontFamily: 'inherit' es obligatorio — <button> e <input> NO heredan la
 // tipografía de la página, así que sin esto el panel mezclaba la fuente de
 // Órbita con la fuente por defecto del navegador en cada control.
-export const btnGhost: React.CSSProperties = { height: 38, padding: '0 16px', borderRadius: 10, border: '1px solid var(--color-border)', background: 'var(--color-bg)', color: 'var(--color-body)', fontSize: 13.5, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 7 }
-export const btnGhostSm: React.CSSProperties = { height: 30, padding: '0 12px', borderRadius: 8, border: '1px solid var(--color-border)', background: 'var(--color-bg)', color: 'var(--color-body)', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }
+export const btnGhost: React.CSSProperties = { height: 'var(--sa-boton, 38px)', padding: '0 16px', borderRadius: 10, border: '1px solid var(--color-border)', background: 'var(--color-bg)', color: 'var(--color-body)', fontSize: 13.5, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 7 }
+export const btnGhostSm: React.CSSProperties = { height: 'var(--sa-boton-chico, 30px)', padding: '0 12px', borderRadius: 8, border: '1px solid var(--color-border)', background: 'var(--color-bg)', color: 'var(--color-body)', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }
 // color-on-primary y no '#fff': en oscuro el primario es un celeste claro, y
 // el blanco encima queda sin contraste.
-export const btnPrimary: React.CSSProperties = { height: 38, padding: '0 18px', borderRadius: 10, border: 'none', background: 'var(--color-primary)', color: 'var(--color-on-primary)', fontSize: 13.5, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 7 }
-export const inputStyle: React.CSSProperties = { height: 40, padding: '0 13px', borderRadius: 10, border: '1px solid var(--color-border)', background: 'var(--color-bg)', color: 'var(--color-text)', fontSize: 13.5, fontFamily: 'inherit', outline: 'none' }
+export const btnPrimary: React.CSSProperties = { height: 'var(--sa-boton, 38px)', padding: '0 18px', borderRadius: 10, border: 'none', background: 'var(--color-primary)', color: 'var(--color-on-primary)', fontSize: 13.5, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 7 }
+export const inputStyle: React.CSSProperties = { height: 'var(--sa-campo, 40px)', padding: '0 13px', borderRadius: 10, border: '1px solid var(--color-border)', background: 'var(--color-bg)', color: 'var(--color-text)', fontSize: 13.5, fontFamily: 'inherit', outline: 'none' }
 
 // ─── Modales ───────────────────────────────────────────────────────────────────
 /**
@@ -417,12 +435,22 @@ export const inputStyle: React.CSSProperties = { height: 40, padding: '0 13px', 
  * cerrarse sin querer (un formulario a medio llenar, una lectura registrada).
  */
 export function ModalShell({ title, children, onClose, cerrarAlClickAfuera = true, ancho = 460 }: { title: string; children: React.ReactNode; onClose: () => void; cerrarAlClickAfuera?: boolean; ancho?: number }) {
+  // Escape cierra, también con `cerrarAlClickAfuera` en falso: es un gesto a propósito, como la cruz.
+  // Con `role="dialog"` es además lo que usa el botón atrás de Android dentro de la app de celular
+  // (apps/mobile): sin esto, atrás sacaba de la pantalla con el cuadro abierto.
+  const cerrar = useRef(onClose)
+  useEffect(() => { cerrar.current = onClose })
+  useEffect(() => {
+    const alTeclear = (e: KeyboardEvent) => { if (e.key === 'Escape') cerrar.current() }
+    document.addEventListener('keydown', alTeclear)
+    return () => document.removeEventListener('keydown', alTeclear)
+  }, [])
   return (
     <div onClick={cerrarAlClickAfuera ? onClose : undefined} style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.45)', backdropFilter: 'blur(2px)', zIndex: 90, display: 'grid', placeItems: 'center', padding: 16 }}>
-      <div onClick={(e) => e.stopPropagation()} style={{ width: `min(${ancho}px, 100%)`, maxHeight: 'calc(100vh - 32px)', overflowY: 'auto', background: 'var(--color-bg)', border: '1px solid var(--color-border)', borderRadius: 16, boxShadow: 'var(--shadow-card-hover)' }}>
+      <div role="dialog" aria-modal="true" aria-label={title} className="sa-cuadro" onClick={(e) => e.stopPropagation()} style={{ width: `min(${ancho}px, 100%)`, maxHeight: 'calc(100vh - 32px)', overflowY: 'auto', background: 'var(--color-bg)', border: '1px solid var(--color-border)', borderRadius: 16, boxShadow: 'var(--shadow-card-hover)' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '18px 22px 14px', borderBottom: '1px solid var(--color-border)' }}>
           <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: 'var(--color-text)' }}>{title}</h3>
-          <button type="button" onClick={onClose} aria-label="Cerrar" className="ds-hover" style={{ width: 30, height: 30, borderRadius: 8, border: 'none', background: 'transparent', color: 'var(--color-muted)', display: 'grid', placeItems: 'center', fontFamily: 'inherit' }}>
+          <button type="button" onClick={onClose} aria-label="Cerrar" className="ds-hover sa-cuadro-x" style={{ width: 30, height: 30, borderRadius: 8, border: 'none', background: 'transparent', color: 'var(--color-muted)', display: 'grid', placeItems: 'center', fontFamily: 'inherit' }}>
             <X size={16} />
           </button>
         </div>

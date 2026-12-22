@@ -317,8 +317,17 @@ export class GimnasioService {
       const prueba = await this.planDeUnaClase(businessId, 'PRUEBA');
       if (!prueba) throw new BadRequestException('Este negocio no tiene una clase de prueba cargada en Planes y precios.');
       if (cantidad !== 1) throw new BadRequestException('La clase de prueba es de un solo lugar.');
-      if (await this.yaProbo(businessId, clienteId)) throw new ConflictException('Ya usó la clase de prueba: es una sola vez por persona. Anotalo con su plan o cobrale la clase aparte.');
-      reserva = await this.reservas.crear(businessId, conPago({ pago: 'prueba', planId: prueba.id }), opciones, ahora);
+      // Una sola vez por persona, también con dos pedidos a la vez: se mira con el alumno tomado, como un plan.
+      alumno ??= (await this.alumnoDeFicha(businessId, clienteId, hoy)).alumno;
+      const alumnoId = alumno.id;
+      reserva = await this.prisma.$transaction(
+        async (tx) => {
+          await this.tomarAlumno(tx, businessId, alumnoId);
+          if (await this.yaProbo(tx, businessId, clienteId)) throw new ConflictException('Ya usó la clase de prueba: es una sola vez por persona. Anotalo con su plan o cobrale la clase aparte.');
+          return this.reservas.crear(businessId, conPago({ pago: 'prueba', planId: prueba.id }), opciones, ahora);
+        },
+        TRANSACCION_CON_CANDADO,
+      );
     } else {
       const suelta = await this.planDeUnaClase(businessId, 'SUELTA');
       reserva = await this.reservas.crear(
@@ -343,17 +352,19 @@ export class GimnasioService {
     if (!(CUENTAN as readonly string[]).includes(r.estado)) throw new ConflictException('Ese lugar ya no está reservado.');
     const hoy = fechaYMinutos(ahora).fecha;
     const previo = r.datos && typeof r.datos === 'object' && !Array.isArray(r.datos) ? (r.datos as Record<string, unknown>) : {};
-    const guardar = async (db: Db, pago: DatosDePago) => {
+    const guardar = async (db: Db, pago: DatosDePago, precio?: number) => {
       const cambio = await db.reserva.updateMany({
         where: { id: r.id, businessId, estado: { in: [...CUENTAN] } },
-        data: { datos: { ...previo, gimnasio: { ...pago } } as Prisma.InputJsonValue },
+        data: { datos: { ...previo, gimnasio: { ...pago } } as Prisma.InputJsonValue, ...(precio !== undefined ? { precio } : {}) },
       });
       if (cambio.count === 0) throw new ConflictException('Ese lugar ya no está reservado.');
     };
 
     if (dto.pago === 'aparte') {
+      // Aparte es la clase suelta: el lugar vale lo que ella (como al anotarlo así desde el panel), así Ingresos lo cuenta.
+      // Un lugar del sitio nacía en $0 y, pasado a aparte, quedaba en $0. Sin clase suelta cargada, el precio no cambia.
       const suelta = await this.planDeUnaClase(businessId, 'SUELTA');
-      await guardar(this.prisma, { pago: 'aparte', ...(suelta ? { planId: suelta.id } : {}) });
+      await guardar(this.prisma, { pago: 'aparte', ...(suelta ? { planId: suelta.id } : {}) }, suelta ? Number(suelta.precio) * r.cantidad : undefined);
     } else {
       const clienteId = r.clienteId;
       if (!clienteId) throw new BadRequestException('Esa reserva no tiene los datos de la persona: no se le puede usar un plan. Anotala de nuevo con su celular.');
@@ -361,8 +372,16 @@ export class GimnasioService {
         const prueba = await this.planDeUnaClase(businessId, 'PRUEBA');
         if (!prueba) throw new BadRequestException('Este negocio no tiene una clase de prueba cargada en Planes y precios.');
         if (r.cantidad !== 1) throw new BadRequestException('La clase de prueba es de un solo lugar.');
-        if (await this.yaProbo(businessId, clienteId, r.id)) throw new ConflictException('Ya usó la clase de prueba: es una sola vez por persona.');
-        await guardar(this.prisma, { pago: 'prueba', planId: prueba.id });
+        // Con el alumno tomado: dos pedidos a la vez no le dan dos clases de prueba.
+        const { alumno } = await this.alumnoDeFicha(businessId, clienteId, hoy);
+        await this.prisma.$transaction(
+          async (tx) => {
+            await this.tomarAlumno(tx, businessId, alumno.id);
+            if (await this.yaProbo(tx, businessId, clienteId, r.id)) throw new ConflictException('Ya usó la clase de prueba: es una sola vez por persona.');
+            await guardar(tx, { pago: 'prueba', planId: prueba.id });
+          },
+          TRANSACCION_CON_CANDADO,
+        );
       } else {
         const { alumno } = await this.alumnoDeFicha(businessId, clienteId, hoy);
         await this.prisma.$transaction(
@@ -419,9 +438,9 @@ export class GimnasioService {
     });
   }
 
-  /** Si esa persona ya tomó (o tiene reservada) la clase de prueba. */
-  private async yaProbo(businessId: string, clienteId: string, sinContar?: string): Promise<boolean> {
-    const n = await this.prisma.reserva.count({
+  /** Si esa persona ya tomó (o tiene reservada) la clase de prueba. Con `db` la transacción que tiene al alumno tomado. */
+  private async yaProbo(db: Db, businessId: string, clienteId: string, sinContar?: string): Promise<boolean> {
+    const n = await db.reserva.count({
       where: { businessId, modulo: MODULO, clienteId, estado: { in: [...CUENTAN] }, datos: PAGO_DE_PRUEBA, ...(sinContar ? { id: { not: sinContar } } : {}) },
     });
     return n > 0;

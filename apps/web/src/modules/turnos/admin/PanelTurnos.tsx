@@ -79,6 +79,7 @@ import { mismosTurnos, pedirResumenes, resumenesDeAgenda, type AgendaLocal, type
 import { useDatosPanel, useOrigenTurnos, type DatosPanel, type FuenteAgenda, type Recordatorio } from '../datos/origen'
 import { ahoraArgentina, principalDe, unidasA, type EnEspera, type Unidos } from '../datos/origen/mapear'
 import { seccionesVisibles, type Vista } from './secciones'
+import { useEnApp } from '@/lib/app/enApp'
 
 // Las hojas que comparten varias pantallas se montan una sola vez acá; lo propio de cada pantalla lo monta ella.
 const CSS_PANEL = CSS_UI_CONFIG + CSS_PIEZAS_PANEL + CSS_ESPACIOS + CSS_PAGO + `
@@ -283,7 +284,11 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
   }, [origen, cuentaEquipo, vueltaPlan])
   const sinEquipo = plan?.vigente === 'independiente'
   const finDePrueba = avisoDeFinDePrueba(plan)
-  const verPlanes = () => ir('configuracion', 'suscripcion')
+  // Dentro de la app de celular no se ofrece nada pago (las tiendas de apps no lo permiten, lib/app/enApp.ts): los
+  // avisos de plan de Equipo, Espacios y Avanzado traen el precio y «Ver planes», así que ahí no van; el de fin de
+  // prueba avisa la fecha, sin el precio ni el botón.
+  const enLaApp = useEnApp()
+  const verPlanes = enLaApp ? undefined : () => ir('configuracion', 'suscripcion')
 
   const [abiertoEn, setAbiertoEn] = useState<{ id: string; dia: number } | null>(null)
   const abierto = abiertoEn ? delDia(abiertoEn.dia).find(t => t.id === abiertoEn.id) ?? null : null
@@ -939,7 +944,7 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
         <SkeletonVista forma={FORMAS[vista]} nombre={vista === 'configuracion' ? SUBS_CONFIG.find(s => s.id === tab)?.label : items.find(i => i.id === vista)?.label} />
       ) : (
         <>
-          {vista === 'resumen' && finDePrueba && <AvisoPlan aviso={finDePrueba} onVerPlanes={verPlanes} />}
+          {vista === 'resumen' && finDePrueba && <AvisoPlan aviso={verPlanes ? finDePrueba : { ...finDePrueba, texto: '' }} onVerPlanes={verPlanes} />}
           {vista === 'resumen' && (
             <ResumenDia
               negocio={negocio} saludo={como ? (yo?.nombre.split(' ')[0] ?? rolComo?.nombre ?? negocio) : negocio} rubro={rubro} turnos={turnos} clientes={clientes} recursos={recursosVista}

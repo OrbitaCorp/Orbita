@@ -336,12 +336,12 @@ export function Bloque({ refTitulo, titulo, sub, children }: { refTitulo: React.
 // con error. El label tiene solo el rótulo y el error va fuera, enlazado desde el
 // input (adentro del label, el lector de pantalla lo leía dos veces: en el nombre y
 // en la descripción).
-export function CampoR(p: { id: string; label: string; value: string; onChange: (v: string) => void; error?: string; placeholder?: string; inputMode?: 'text' | 'tel' | 'email'; autoComplete?: string }) {
+export function CampoR(p: { id: string; label: string; value: string; onChange: (v: string) => void; error?: string; placeholder?: string; inputMode?: 'text' | 'tel' | 'email'; autoComplete?: string; maxLength?: number }) {
   const id = `gir-${p.id}`
   return (
     <div className="rv-campo">
       <label htmlFor={id}>{p.label}</label>
-      <input id={id} className="rv-input" value={p.value} onChange={e => p.onChange(e.target.value)} placeholder={p.placeholder} inputMode={p.inputMode} autoComplete={p.autoComplete} aria-invalid={p.error ? true : undefined} aria-describedby={p.error ? `${id}-e` : undefined} />
+      <input id={id} className="rv-input" value={p.value} onChange={e => p.onChange(e.target.value)} placeholder={p.placeholder} inputMode={p.inputMode} autoComplete={p.autoComplete} maxLength={p.maxLength} aria-invalid={p.error ? true : undefined} aria-describedby={p.error ? `${id}-e` : undefined} />
       {p.error && <span id={`${id}-e`} className="rv-error" role="alert">{p.error}</span>}
     </div>
   )
@@ -399,6 +399,16 @@ export const CSS_RESERVA = `
   /* El padding (y el margen negativo que lo compensa) deja lugar al anillo de foco: el overflow lo recortaba. */
   .gir-dias { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 4px; margin: -4px; }
   .gir-dias::-webkit-scrollbar { display: none; }
+  /* Las flechas de la tira (sitio real): solo con mouse; con el dedo se desliza. Se apoyan en un degradé del fondo
+     para no tapar un día a medias sin que se note. */
+  .gir-dias-marco { position: relative; }
+  .gir-flecha { display: none; }
+  @media (hover: hover) and (pointer: fine) {
+    .gir-flecha { display: grid; place-items: center; position: absolute; top: 50%; transform: translateY(-50%); z-index: 2; width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--color-border); background: var(--color-bg); color: var(--color-text); cursor: pointer; box-shadow: 0 0 0 6px color-mix(in srgb, var(--color-bg) 70%, transparent); }
+    .gir-flecha[data-lado='izq'] { left: -6px; }
+    .gir-flecha[data-lado='der'] { right: -6px; }
+    .gir-flecha:hover { border-color: var(--color-border-strong); }
+  }
   .gir-dia { flex: 0 0 auto; min-width: 60px; min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border-radius: 10px; border: 1px solid var(--color-border); background: var(--color-bg); font: inherit; color: var(--color-body); cursor: pointer; }
   .gir-dia b { font-family: var(--rv-mono); font-size: 16px; color: var(--color-text); }
   .gir-dia small { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; }

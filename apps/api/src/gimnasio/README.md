@@ -91,6 +91,35 @@ mientras la persona carga sus datos, `mi/:token/confirmar` lo deja firme y, con 
 más adelante, con la sesión del alumno). No se descuenta un pack con solo escribir el celular de
 alguien.
 
+El enlace personal de los emails y del final de la reserva es `<slug>.orbita.site/mi-clase/<token>`
+(web: `pages/tienda/[slug]/mi-clase/[token].tsx`): muestra el lugar (o el lugar en la lista de
+espera) y deja cancelarlo con la política del negocio, o salir de la lista. Gimnasio no se
+reprograma desde el sitio: para cambiar de clase se cancela y se reserva otra.
+
+## Seguridad (auditoría del 29/11/2026)
+
+Lo que se cerró después de revisar el módulo como lo haría alguien de afuera (los tests:
+`test/unit/reservas-seguridad.unit-spec.ts`, los de `reservas.service`, `reservas-avisos` y
+`gimnasio` en `test/unit`, y `src/reservas/dominio/datos-del-modulo.spec.ts`):
+
+| Lo que se podía | Cómo se cerró |
+|---|---|
+| Mandar `datos.gimnasio` desde el sitio y marcar el lugar como pagado con un plan o como clase de prueba (las veces que se quisiera, también a nombre del celular de otro) | El motor saca las claves de un módulo (`CLAVES_DE_MODULO`) de lo que llega por el sitio y por `POST /reservas` del panel; `datos.gimnasio` lo escribe solo GimnasioService |
+| Ver el plan y la suscripción de un alumno (o su ficha de cliente) desde el enlace personal | La respuesta pública no trae `datos.gimnasio` ni `clienteId` |
+| Tomar todos los lugares de una clase en un pedido (`cantidad` hasta 50, sin dar datos) | Desde el sitio, un lugar por pedido; y hasta 3 lugares guardados sin confirmar por visitante (`RetencionesPorIp`, 429) |
+| Mover desde el sitio un lugar pagado con el plan a una fecha fuera del plan o a una semana con el tope usado | Gimnasio no se reprograma desde el sitio |
+| Dos clases de prueba con dos pedidos a la vez desde el panel | La clase de prueba se mira con el candado del alumno, como un plan |
+| Usar el sitio para mandar emails con texto propio a nombre del negocio | El motivo de una cancelación va en el email solo si lo escribió el negocio; el nombre, sin nada que se vuelva un link |
+| Un lugar soltado por el sitio (otra clase elegida) seguía tapado hasta vencerse | Cancelar una retenida con su token la libera en el momento |
+
+Lo que queda abierto (decisiones de Ale, una tarjeta por tema en Superadmin → Módulos → Auditoría, y
+en Jira RBT-700): el sitio vincula la reserva a la ficha de cliente que ya tenga ese celular o email
+sin verificar que sea la misma persona (afecta a los tres módulos; en Gimnasio, mientras tanto, el
+modal "Cómo paga" del panel avisa antes de usar el plan de esa ficha con un lugar del sitio); topes
+de emails por destinatario y un captcha en el sitio; que asignar o quitar planes pida
+`reservas.manage` y no `reservas.config`; si el tope de lugares guardados se suma a Turnos y
+Alquileres; y que los sitios de reservas no se indexan en Google (la API pide un producto publicado).
+
 ## Tests
 
 - `dominio/planes.spec.ts` (jest-src): las cuentas.

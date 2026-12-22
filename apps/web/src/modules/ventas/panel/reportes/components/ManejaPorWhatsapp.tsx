@@ -17,8 +17,11 @@ import { SABIAS_QUE } from '../../whatsapp/SabiasQueAvanzado'
 
 interface Props {
   onToast: (m: string) => void
-  /** Abre Configuración → Suscripción (lo usa quien todavía no tiene el plan Avanzado). */
-  onVerPlan: () => void
+  /**
+   * Abre Configuración → Suscripción (lo usa quien todavía no tiene el plan Avanzado). Sin esto, a quien no lo tiene
+   * no se le muestra nada: es el caso de la app de celular, donde no se invita a pagar (lib/app/enApp.ts).
+   */
+  onVerPlan?: () => void
   /** Celular (Inicio como app): una fila simple arriba de todo, sin la explicación larga. */
   compacto?: boolean
 }
@@ -135,6 +138,8 @@ export function ManejaPorWhatsapp({ onToast, onVerPlan, compacto = false }: Prop
       </Modal>
     </>
   )
+
+  if (sinPlan && !onVerPlan) return null
 
   if (compacto && sinPlan) {
     return (
