@@ -265,6 +265,7 @@ export const YA_TIENEN_WEB: Variante = {
 // «Pasame fotos de tus productos y te armo una tienda para que veas cómo queda, sin compromiso.» De 72 comercios a los que se
 // les escribió, los que contestaron pidieron la demo y ninguno creó su tienda: en vez de mostrarles una ajena, se les arma la
 // suya con lo que mandan (whatsapp-ventas/muestra). Desde que Meta aprueba una de estas, el primer mensaje sale solo con ellas.
+// Cuentan también qué es Órbita y cómo funciona, como las de antes (Mateo, 23/12): quien las recibe no nos conoce.
 
 export const QUIERO_LA_MUESTRA = 'Sí, quiero verla';
 export const VER_UN_EJEMPLO = 'Ver un ejemplo';
@@ -277,9 +278,9 @@ export const MUESTRAS: Variante[] = [
     id: 'Q',
     nombre: 'orbita_muestra_a',
     cuerpo:
-      'Hola! Somos de Órbita, de Misiones. Quieren ver cómo quedaría la tienda online de {{1}}?\n\n' +
-      'Pásennos por acá 5 fotos de sus productos y se la armamos para que la vean, con su nombre.\n\n' +
-      `${FRASE_MUESTRA} y sin compromiso: si no les gusta, no pasa nada.`,
+      'Hola! Somos de Órbita, de Misiones. Es una plataforma para que cualquier negocio tenga su tienda online: suben las fotos y los precios, y les queda un link para pasar a los clientes, que ven los productos y les hacen el pedido. Todo se maneja desde un panel, con pedidos, cupones, descuentos y estadísticas.\n\n' +
+      'Quieren ver cómo quedaría la de {{1}}? Pásennos por acá 5 fotos de sus productos y se la armamos, con su nombre.\n\n' +
+      `${FRASE_MUESTRA} y sin compromiso. Si les gusta, la dejan funcionando: son 25 días gratis y después desde $10.000 por mes los primeros 3 meses.`,
     variables: ['negocio'],
     botones: BOTONES_MUESTRA,
   },
@@ -287,8 +288,9 @@ export const MUESTRAS: Variante[] = [
     id: 'R',
     nombre: 'orbita_muestra_b',
     cuerpo:
-      'Hola! Les escribimos de Órbita, de Misiones. Manden por acá 5 fotos de lo que venden y en unos minutos les pasamos el link de una tienda online de {{1}}, con sus productos, para que vean cómo queda.\n\n' +
-      `${FRASE_MUESTRA}, no tienen que registrarse ni poner tarjeta.`,
+      'Hola! Les escribimos de Órbita, de Misiones. A {{1}} le serviría tener su tienda online, para que los clientes vean los productos y les pidan desde un link?\n\n' +
+      'Funciona así: nos mandan por acá 5 fotos de lo que venden y en unos minutos les pasamos la tienda armada, para que vean cómo queda. Si les gusta, la siguen ustedes desde su panel en orbita.site: cargan productos, reciben los pedidos y hacen cupones, descuentos y juegos para sus clientes.\n\n' +
+      `${FRASE_MUESTRA}, no tienen que registrarse ni poner tarjeta. Si la dejan funcionando, son 25 días gratis con todo incluido y después desde $10.000 por mes los primeros 3 meses.`,
     variables: ['negocio'],
     botones: BOTONES_MUESTRA,
   },
@@ -299,7 +301,8 @@ export const MUESTRA_SEGUNDO: Variante = {
   id: 'T',
   nombre: 'orbita_muestra_segundo',
   cuerpo:
-    'Hola! Somos de Órbita, les escribimos hace unos días. Si quieren ver cómo quedaría la tienda online de {{1}}, alcanza con 3 fotos sacadas con el celular: nosotros armamos el resto.\n\n' +
+    'Hola! Somos de Órbita, les escribimos hace unos días. Con Órbita los comercios tienen su tienda online, con un link para pasar a los clientes y un panel para manejar los productos y los pedidos.\n\n' +
+    'Para ver cómo quedaría la de {{1}} alcanza con 3 fotos sacadas con el celular: nosotros armamos el resto.\n\n' +
     `${FRASE_MUESTRA} y sin compromiso. Es el último mensaje que les mandamos.`,
   variables: ['negocio'],
   botones: BOTONES_MUESTRA,

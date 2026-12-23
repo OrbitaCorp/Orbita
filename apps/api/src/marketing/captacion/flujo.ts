@@ -81,7 +81,7 @@ function textoDe(definicion: unknown): { texto: string; botones: string[] } {
 const EJEMPLO = { negocio: 'Nébula Moda', url: 'https://muestra-nebula-moda-x7k2p9.orbita.site', dias: 25 };
 /** Con qué se la distingue de las otras: todas empiezan con el mismo saludo. */
 const DE_QUE_VA: Record<string, string> = {
-  Q: '¿Quieren ver cómo quedaría?', R: 'Manden 5 fotos', T: 'Alcanza con 3 fotos', Z: 'Mañana vence',
+  Q: 'Qué es Órbita', R: 'Cómo funciona', T: 'Alcanza con 3 fotos', Z: 'Mañana vence',
   V: 'Descuento de Navidad', K: 'Qué es Órbita', L: '¿Le serviría una tienda?', M: 'Todo desde el panel', N: 'La corta', P: 'Según lo que vende',
   S: 'Un link para la bio', W: 'Qué suma Órbita', X: '¿Qué te pareció la demo?', Y: '¿Qué te pareció la tienda?',
   H: 'Qué es Órbita', I: '¿Le serviría una tienda?', J: 'Todo desde el panel', E: 'Qué es Órbita', F: '¿Le serviría una tienda?', G: 'Todo desde el panel',

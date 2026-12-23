@@ -167,7 +167,8 @@ no se le vuelve a escribir a nadie.
 ## La muestra con sus fotos (23/12/2026)
 
 De 72 comercios contactados, los que contestaron pidieron la demo y ninguno creó su tienda. En vez de mostrarles una ajena, se
-les arma la suya: «pásennos 5 fotos y se la armamos para que la vean, sin compromiso».
+les arma la suya: «pásennos 5 fotos y se la armamos, sin compromiso». Los mensajes cuentan también qué es Órbita, cómo funciona y
+cuánto sale, como los de antes: quien los recibe no nos conoce.
 
 **Plantillas** (`MUESTRAS`, `MUESTRA_SEGUNDO` y `MUESTRA_VENCE` en `mensajes.ts`): `orbita_muestra_a` y `_b` de primer mensaje,
 `orbita_muestra_segundo` a los 5 días y `orbita_muestra_vence` el día antes de que venza. **Apenas Meta aprueba una de las dos
