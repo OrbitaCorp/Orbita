@@ -27,6 +27,10 @@
 > `whatsapp_numeros_del_dueno` y `whatsapp_dueno_carga_de_productos`, ya aplicadas en dev. Mirar qué hacen antes de
 > diseñar la vinculación del número del dueño, para no duplicarlo.
 
+> **Alta corta desde la muestra** (23/12/2026): quien aceptó la tienda de muestra que se le armó con sus fotos solo elige la
+> dirección, deja su email y acepta los términos; el nombre, el rubro y los productos salen de la muestra
+> (`empezarDesdeMuestra` en el alta y `muestra/traspaso.ts`). Ver `docs/marketing/CAPTACION-WHATSAPP.md` § La muestra con sus fotos.
+
 ## La idea
 
 El alta web pide muchos pasos y mucha gente abandona antes de terminar. La propuesta es que alcance con escribirle al

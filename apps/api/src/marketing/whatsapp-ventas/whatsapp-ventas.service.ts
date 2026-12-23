@@ -20,6 +20,10 @@ import { MOTIVO_AL_DERIVAR, MOTIVO_ESCRIBIO_EL_EQUIPO, MOTIVO_PIDIO_PERSONA, opc
 import { DatosInternos, HERRAMIENTAS_DE_SOCIOS, promptDeSocios } from './datos-internos';
 import type { GuardarWhatsappVentasDto } from './dto/guardar-whatsapp-ventas.dto';
 import { AltaWhatsappService, BOTON as BOTON_DEL_ALTA, esPedidoDeAlta, esPedidoDeAltaDeTurnos, type CanalDeAlta } from './alta/alta-whatsapp.service';
+import { MuestraWhatsappService, type SituacionDeLaMuestra } from './muestra/muestra-whatsapp.service';
+import { MAX_BYTES_AUDIO } from '../../whatsapp/whatsapp-bot.service';
+import { TranscripcionService } from '../../orbi/llm/transcripcion.service';
+import { MARCA_NOTA_DE_VOZ } from '../../orbi/atencion/prompt';
 import { leerModulosAlta } from '../../onboarding/modulos-alta';
 import type { PreciosTurnos } from '../../subscriptions/planes-turnos';
 import { CaptacionService } from '../captacion/captacion.service';
@@ -168,6 +172,8 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     @Optional() private readonly tiendas?: StorefrontService,
     // El teléfono del equipo de Órbita (la app es del equipo): "pidió hablar con una persona" también llega ahí.
     @Optional() private readonly equipo?: NotificacionesEquipoService,
+    @Optional() private readonly muestras?: MuestraWhatsappService,
+    @Optional() private readonly transcripcion?: TranscripcionService,
   ) {}
 
   onModuleInit() {
@@ -285,6 +291,15 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     return { enviados };
   }
 
+  /** Los mensajes de la muestra (fotos que faltan, qué les pareció, vence mañana), y apagar las vencidas. Lo corre el mismo cron. */
+  async seguirMuestras(ahora = new Date()): Promise<{ enviados: number; vencidas: number }> {
+    const nada = { enviados: 0, vencidas: 0 };
+    const businessId = this.muestras ? await this.negocioId() : null;
+    const cfg = businessId ? await this.leer(businessId) : null;
+    if (!businessId || !cfg?.activo || !cfg.numero || cfg.numero !== (await this.numeroConectado(businessId))) return nada;
+    return (await this.muestras?.seguir(businessId, { ...this.canalDeAlta(cfg), escribiendo: async () => undefined }, ahora)) ?? nada;
+  }
+
   /** Retoma una charla si corresponde. `mensajes`: los últimos, del más nuevo al más viejo. Devuelve si le escribió. */
   private async retomar(m: MensajeEntrante, cfg: MarketingWhatsappBot, mensajes: { sender: string; text: string; viaOrbi: boolean; createdAt: Date }[], ahora: Date): Promise<boolean> {
     if (this.esSocio(cfg, m.waId) || cerroLaCharla(m.texto ?? '')) return false;
@@ -296,6 +311,7 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     if (quedo.estado === 'no_molestar') return false;
     const respuestas = mensajes.slice(0, mensajes.findIndex((x) => x.sender === 'CUSTOMER'));
     const aMedias = quedo.estado === 'a_medias';
+    if (!aMedias && (await this.muestras?.laSigue(m.businessId, m.waId))) return false;
     // Fuera del alta, solo si lo último lo contestó Orbi: si le escribió una persona del equipo, la sigue el equipo.
     if (!aMedias && (respuestas.length === 0 || respuestas.some((x) => !x.viaOrbi))) return false;
 
@@ -339,7 +355,7 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     const conTienda = !turismo && (pendiente === 'consulta' || pendiente === 'ejemplo') && mensajes.some((x) => x.sender === 'CUSTOMER' && tiendaPropiaEn(x.text) !== undefined);
     let texto = conTienda ? textoConTiendaPropia(o.dias) : textoParaRetomar(pendiente, o);
     if (pendiente === 'consulta' && cfg.usarIa && (await this.quedaIa(m.businessId, m.conversationId))) {
-      const deIa = leerDeLaIa(await this.preguntarIa(m, alta ? { dias: alta.diasDePrueba } : undefined, turismo, PEDIDO_A_LA_IA));
+      const deIa = leerDeLaIa(await this.preguntarIa(m, alta ? { dias: alta.diasDePrueba } : undefined, turismo, PEDIDO_A_LA_IA, await this.muestras?.situacion(m)));
       if (deIa === 'nada') return false;
       if (deIa !== 'fijo') texto = deIa.texto;
     }
@@ -846,13 +862,21 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
 
   // ── Clientes: lo mismo que el bot de ventas de Instagram ──────────────────
 
-  private async atenderCliente(m: MensajeEntrante, cfg: MarketingWhatsappBot): Promise<void> {
+  private async atenderCliente(entrante: MensajeEntrante, cfg: MarketingWhatsappBot): Promise<void> {
+    let m = entrante;
     const conv = await this.prisma.conversation.findFirst({ where: { id: m.conversationId, businessId: m.businessId }, select: { botEstado: true, botCambiadoAt: true } });
     if (!conv) return;
+    if (m.audio && cfg.usarIa && ['DEFAULT', 'ON'].includes(conv.botEstado)) {
+      const escuchado = await this.escuchar(m);
+      if (escuchado) m = escuchado;
+    }
     // Una tienda a la que le escribimos (captación): queda como respondida, y la BAJA vale aunque la charla la tenga el equipo.
     const recibido = new Date();
     const captada = this.captacion ? await this.captacion.alResponder(m.waId, m.texto, recibido) : null;
-    if (captada === 'baja') return this.enviarTexto(m, RESPUESTA_A_LA_BAJA, []);
+    if (captada === 'baja') {
+      await this.muestras?.cancelar(m.businessId, m.waId);
+      return this.enviarTexto(m, RESPUESTA_A_LA_BAJA, []);
+    }
     if (captada === 'automatica') return;
     // Los botones del aviso de "terminaron tus días gratis" se contestan siempre: aunque la charla la tenga el equipo o
     // se haya apagado el alta, quien toca "Quiero pagar" tiene que recibir el link.
@@ -882,6 +906,8 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     // pedido del link del panel) y el menú suma "Crear mi tienda".
     const alta = cfg.altaActiva && this.alta ? this.alta : null;
     const canal = alta ? this.canalDeAlta(cfg) : null;
+    // La muestra con sus fotos: los botones de esas plantillas, las fotos y lo que diga mientras se la arma.
+    if (await this.muestras?.atender(m, this.canalDeAlta(cfg), { captada: !!captada, altaActiva: !!alta })) return;
     // Antes que el alta: tocado con el alta a medias, «Ver demo» no es la respuesta a lo que se le estaba preguntando.
     if (captada && (await this.mostrarEjemplo(m, alta))) return;
     if (alta && canal && (await alta.atender(m, canal))) return;
@@ -898,7 +924,9 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     // Con Turnos abierto en el superadmin, quien da turnos sí se crea por acá: arranca el alta del lado de Turnos.
     if (otro === 'turnos' && alta && canal && (await alta.turnosAbierto())) return alta.empezar(m, canal, { turnos: true });
     if (otro) return this.pedidoDeOtroRubro(m, cfg, otro);
-    const menu = turismo.es ? [OPCION.EMPEZAR, OPCION.PERSONA] : alta ? [OPCION.EMPEZAR, ...MENU] : MENU;
+    // Con una muestra de por medio no va el menú de siempre: la distrae de mandar las fotos o de decidir.
+    const muestra = turismo.es ? null : ((await this.muestras?.situacion(m)) ?? null);
+    const menu = muestra ? [] : turismo.es ? [OPCION.EMPEZAR, OPCION.PERSONA] : alta ? [OPCION.EMPEZAR, ...MENU] : MENU;
     const titulos: Titulos | undefined = alta ? { [OPCION.EMPEZAR]: turismo.es ? 'Crear mi página' : 'Crear mi tienda' } : undefined;
 
     // Los botones del cierre: con texto común traen su id; en la plantilla (pasadas las 24 h), solo el título.
@@ -915,11 +943,11 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     // vuelve a presentar eso (a quien ya la tiene no se le insiste).
     if (turismo.armar && alta && canal && (esSaludo(m.texto) || esPedidoDeInfo(m.texto))) return alta.empezar(m, canal, { turismo: true });
     if (esSaludo(m.texto)) return this.enviarBloques(m, [SALUDO, BIENVENIDA], menu, { titulos });
-    if (esPedidoDeInfo(m.texto)) return this.responderOpcion(m, cfg, OPCION.COMO, titulos);
+    if (!muestra && esPedidoDeInfo(m.texto)) return this.responderOpcion(m, cfg, OPCION.COMO, titulos);
 
     if (cfg.usarIa && (await this.quedaIa(m.businessId, m.conversationId))) {
       await this.mostrarEscribiendo(m);
-      const respuestaDeIa = await this.preguntarIa(m, alta ? { dias: alta.diasDePrueba, marcaTurismo: !turismo.es } : undefined, turismo.es);
+      const respuestaDeIa = await this.preguntarIa(m, alta ? { dias: alta.diasDePrueba, marcaTurismo: !turismo.es } : undefined, turismo.es, undefined, muestra);
       // Lo mandó el contestador automático de un comercio: no se contesta ni llega al equipo como consulta. Si era la
       // "primera respuesta" a la captación, vuelve a quedar sin respuesta (le llega el recordatorio).
       if (esMarcaAutomatica(respuestaDeIa)) {
@@ -1096,6 +1124,7 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
       derivar: (m, motivo, textos) => this.derivar(m, cfg, motivo, textos),
       avisarAlEquipo: (asunto, html) => this.mandarAlEquipo(cfg, asunto, html),
       otroRubro: (m, rubro, negocio) => this.pedidoDeOtroRubro(m, cfg, rubro, negocio),
+      demoPara: async (m) => this.enlaces().demoTienda.replace('demo-moda', (await this.captacion?.demoPara(m.waId)) ?? 'demo-moda'),
       duenosPorWhatsapp: cfg.duenosActivo,
       esTurismo: (m) => this.elEquipoSabeQueEsTurismo(m, cfg),
     };
@@ -1444,11 +1473,27 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     return enLaCharla < IA_POR_CHARLA && enElDia < IA_POR_DIA;
   }
 
+  /** Una nota de voz, a texto: en la charla queda lo que dijo. null si no se pudo (sigue como antes: la ve el equipo). */
+  private async escuchar(m: MensajeEntrante): Promise<MensajeEntrante | null> {
+    if (!m.audio || !this.transcripcion || !(await this.quedaIa(m.businessId, m.conversationId))) return null;
+    try {
+      const bajado = await this.whatsapp.bajarAudio(m.businessId, m.audio.mediaId, MAX_BYTES_AUDIO);
+      if (!bajado || bajado === 'largo') return null;
+      const t = await this.transcripcion.transcribir(bajado.bytes, bajado.mime || m.audio.mime);
+      if (!t?.texto) return null;
+      await this.prisma.message.updateMany({ where: { id: m.messageId, conversationId: m.conversationId }, data: { text: `${MARCA_NOTA_DE_VOZ} ${t.texto}` } });
+      return { ...m, esTexto: true, texto: t.texto };
+    } catch (e) {
+      this.logger.warn(`No se pudo escuchar un audio en ${m.conversationId}: ${describeError(e)}`);
+      return null;
+    }
+  }
+
   /**
    * La respuesta de la IA (o la marca para pasarlo al equipo: ver derivacionDe), o null si falló o no dijo nada.
    * `indicacion`: va al final de la charla en lugar de su último mensaje, que ya está contestado (retomar).
    */
-  private async preguntarIa(m: MensajeEntrante, altaPorChat?: { dias: number; marcaTurismo?: boolean }, turismo = false, indicacion?: string): Promise<string | null> {
+  private async preguntarIa(m: MensajeEntrante, altaPorChat?: { dias: number; marcaTurismo?: boolean }, turismo = false, indicacion?: string, muestra?: SituacionDeLaMuestra): Promise<string | null> {
     const previos = await this.prisma.message.findMany({
       where: { conversationId: m.conversationId, conversation: { businessId: m.businessId }, channel: 'WHATSAPP' },
       orderBy: { createdAt: 'desc' },
@@ -1465,7 +1510,7 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
       const ventas = promptDeVentas(this.enlaces(), await this.precios(), 'WhatsApp', altaPorChat, await this.preciosTurnos());
       // Pasó el link de su tienda, en este mensaje o antes en la charla.
       const suTienda = previos.filter((x) => x.sender === 'CUSTOMER').map((x) => tiendaPropiaEn(x.text)).find((x) => x !== undefined);
-      const sobreLaPersona = turismo ? SABE_DE_TURISMO : suTienda !== undefined ? sabeQueTieneTienda(suTienda) : null;
+      const sobreLaPersona = turismo ? SABE_DE_TURISMO : muestra ? muestra.contexto : suTienda !== undefined ? sabeQueTieneTienda(suTienda) : null;
       const sistema = sobreLaPersona ? `${ventas}\n\nIMPORTANTE, sobre la persona que te escribe: ${sobreLaPersona}` : ventas;
       for await (const ev of this.llm.streamChat({ messages: [{ role: 'system', content: sistema }, ...historial], signal: corte })) {
         if (ev.type === 'text') texto += ev.chunk;

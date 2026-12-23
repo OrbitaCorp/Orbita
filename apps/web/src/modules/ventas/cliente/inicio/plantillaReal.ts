@@ -17,7 +17,7 @@ import type { CSSProperties } from 'react'
 import { PLANTILLAS } from '@/modules/ventas/panel/avanzado/plantillas/datos'
 import type { ContenidoSecciones, Estante, ItemPie, Plantilla, Tema, Slide, Producto as ProductoPlantilla } from '@/modules/ventas/panel/avanzado/plantillas/tipos'
 import type { Producto } from '@/lib/storefront/types'
-import { thumbGradient, fmt, urlRedSocial } from '@/lib/storefront/utils'
+import { thumbGradient, fmt, textoPrecio, urlRedSocial } from '@/lib/storefront/utils'
 import type { StorefrontConfigResponse, StorefrontStatsItem, StorefrontHeroSlide } from '@/lib/storefront/api'
 
 // El bloque de contacto de la config (Instagram, horario...). Se usa para el
@@ -152,7 +152,7 @@ function aProductoPlantilla(p: Producto, transferPct?: number | null): ProductoP
     img2: p.imgUrl2 ?? undefined,
     slug: p.id,
     cat: p.cat || undefined,
-    precio: fmt(p.precio),
+    precio: textoPrecio(p.precio),
     antes: p.precioAnt ? fmt(p.precioAnt) : undefined,
     transfer: conTransferencia ? `${fmt(conTransferencia)} con transferencia` : undefined,
     badge: p.badge ?? undefined,

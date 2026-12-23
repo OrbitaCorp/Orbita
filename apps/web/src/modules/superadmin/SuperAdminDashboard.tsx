@@ -14,7 +14,7 @@ import {
 } from '@/lib/platform/api'
 import {
   LayoutDashboard, Store, Globe, Users, ShieldCheck, ScrollText, Mail, Ticket, Tag, Wand2, ClipboardCheck, LifeBuoy,
-  Search, Plus, DollarSign, Bot, Send, Blocks, Megaphone, HeartHandshake, Paintbrush,
+  Search, Plus, DollarSign, Bot, Send, Blocks, Megaphone, HeartHandshake, Paintbrush, Workflow,
 } from 'lucide-react'
 import { SuperAdminShell, type ItemNav } from './Shell'
 import { TabDescuentos } from './Descuentos'
@@ -27,6 +27,7 @@ import { TabCostos } from './Costos'
 import { TabOrbi } from './Orbi'
 import { TabCorreo } from './Correo'
 import { TabMarketing } from './Marketing'
+import { TabPlantillas } from './Plantillas'
 import { TabSeguimiento } from './Seguimiento'
 import { TabNegociosContacto } from './NegociosContacto'
 import { TabSitio } from './sitio/Sitio'
@@ -54,7 +55,8 @@ const SECCION_DE_PERMISO: Partial<Record<Tab, PermisoDePlataforma>> = { sitio: '
 export const navDelRol = (rol: string | undefined, permisos: string[] = []) => (
   rol === 'MARKETING'
     ? NAV.filter((n) => SECCIONES_DE_MARKETING.includes(n.id) || (SECCION_DE_PERMISO[n.id] !== undefined && permisos.includes(SECCION_DE_PERMISO[n.id]!)))
-    : NAV
+    : rol === 'OPERATOR' ? NAV.filter((n) => n.id !== 'plantillas') // la API se las muestra solo al superadmin
+      : NAV
 )
 
 export function SuperAdminDashboard() {
@@ -140,12 +142,13 @@ export function SuperAdminDashboard() {
       {tab === 'logs' && <TabLogs />}
       {tab === 'correo' && <TabCorreo puedeEnviar={user.admin.role !== 'OPERATOR'} puedeEditarCasillas={user.admin.role === 'SUPERADMIN'} adminEmail={user.admin.email} />}
       {tab === 'marketing' && <TabMarketing puedePublicar={user.admin.role !== 'OPERATOR'} puedeVerLeads={user.admin.role === 'SUPERADMIN'} puedeEditarSocios={user.admin.role === 'SUPERADMIN'} />}
+      {tab === 'plantillas' && <TabPlantillas />}
       {tab === 'testeo' && <TabTesteo />}
     </SuperAdminShell>
   )
 }
 
-export type Tab = 'resumen' | 'wizard' | 'negocios' | 'seguimiento' | 'soporte' | 'dominios' | 'duenos' | 'descuentos' | 'campanias' | 'modulos' | 'auditoria' | 'admins' | 'logs' | 'testeo' | 'costos' | 'orbi' | 'correo' | 'marketing' | 'sitio'
+export type Tab = 'plantillas' | 'resumen' | 'wizard' | 'negocios' | 'seguimiento' | 'soporte' | 'dominios' | 'duenos' | 'descuentos' | 'campanias' | 'modulos' | 'auditoria' | 'admins' | 'logs' | 'testeo' | 'costos' | 'orbi' | 'correo' | 'marketing' | 'sitio'
 // Mismos 7 destinos de siempre, en el mismo orden, ahora agrupados en el
 // sidebar: primero la foto general, después lo que es de los clientes y al
 // final lo de puertas adentro de Órbita.
@@ -191,6 +194,8 @@ export const NAV: ItemNav<Tab>[] = [
   { id: 'testeo', label: 'Testeo de emails', Icono: Mail, grupo: 'Interno' },
   // Publicar los videos de marketing de Órbita en TikTok, desde la cuenta de la empresa.
   { id: 'marketing', label: 'Marketing', Icono: Megaphone, grupo: 'Interno' },
+  // El diagrama de las plantillas de WhatsApp: qué botones tiene cada una y a dónde lleva cada botón.
+  { id: 'plantillas', label: 'Plantillas', Icono: Workflow, grupo: 'Interno' },
 ]
 
 // ─── Resumen ──────────────────────────────────────────────────────────────────

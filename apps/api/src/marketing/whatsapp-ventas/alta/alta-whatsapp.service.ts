@@ -25,6 +25,8 @@ import {
   serviciosDeTexto, serviciosDelRubro, serviciosEnTexto, type Horario, type ServicioDeAlta,
 } from './turnos';
 import { esBotonDePago, esNoQuierePagar, esPedidoDePago } from './pago';
+import { pasarMuestraALaTienda } from '../muestra/traspaso';
+import { productosPasados } from '../muestra/muestra';
 
 // Crear una tienda charlando con Orbi en el WhatsApp de la empresa (docs/producto/ALTA-POR-WHATSAPP.md, Etapa 1).
 //
@@ -64,6 +66,8 @@ export interface CanalDeAlta {
   otroRubro(m: MensajeEntrante, rubro: OtroRubro, negocio?: string): Promise<void>;
   /** ¿Se sabe por fuera del alta que trabaja en turismo o traslados (lo dijo el equipo en la charla, o su número está en la lista)? */
   esTurismo?(m: MensajeEntrante): Promise<boolean>;
+  /** La tienda de ejemplo que le toca según lo que vende. */
+  demoPara?(m: MensajeEntrante): Promise<string>;
   /** ¿El dueño puede manejar su tienda escribiéndole a este mismo número? Cambia los primeros pasos del cierre. */
   duenosPorWhatsapp?: boolean;
 }
@@ -109,6 +113,8 @@ interface Datos {
   turnos?: DatosTurnos;
   /** El rubro de Turnos que se leyó cuando no quedó claro si vende o da turnos ("estética"): si toca "Doy turnos", va ese. */
   turnoPropuesto?: string;
+  /** Viene de la muestra (muestra-whatsapp.service.ts): al crear la tienda se le pasan esos productos. */
+  muestraId?: string;
   /** Respuestas que no se entendieron seguidas: a las 3 pasa al equipo. */
   fallos?: number;
   /** Ya recibió el recordatorio de "¿seguimos?" (va uno solo por alta). */
@@ -197,7 +203,7 @@ const esDeTurismo = (d: Datos) => d.vertical === 'turismo';
 /** ¿Lo que se le está proponiendo como rubro es Turismo? */
 const proponeTurismo = (d: Datos) => (d.rubrosPropuestos ?? []).includes(RUBRO_TURISMO);
 
-const esPregunta = (t: string) =>
+export const esPregunta = (t: string) =>
   /[?¿]/.test(t) || /^(que|como|cual|cuanto|cuando|donde|para que|por que|porque|no entiendo|no se|explicame|me explicas|recomenda|me recomenda)\b/.test(normalizar(t).trim());
 
 /** ¿El alta es de un negocio de Turnos? Lo es si eligió un rubro de Turnos, o si pidió su agenda y todavía no eligió. */
@@ -370,6 +376,34 @@ export class AltaWhatsappService {
       { id: BOTON.EMPEZAR, titulo: 'Empezar' },
       { id: BOTON.DUDAS, titulo: 'Tengo dudas' },
     ]);
+  }
+
+  /** ¿Está contestando las preguntas del alta? (La presentación sola no cuenta.) */
+  async enMedio(m: Pick<MensajeEntrante, 'businessId' | 'waId'>): Promise<boolean> {
+    const alta = await this.enCurso(m);
+    return !!alta && alta.paso !== 'condiciones';
+  }
+
+  /**
+   * Vio su muestra y la quiere dejar funcionando: el mismo alta, sin la presentación y sin preguntar lo que ya se sabe.
+   * Faltan el link, el email y los Términos. Arranca como catálogo (le consultan por WhatsApp): el carrito se activa desde
+   * el panel. Los productos pasan solos al crearla (crear).
+   */
+  async empezarDesdeMuestra(m: MensajeEntrante, canal: CanalDeAlta, o: { muestraId: string; nombre: string; rubros: string[] }): Promise<void> {
+    if (await this.creadaQueSigue(m)) return this.empezar(m, canal); // le recuerda la que ya tiene
+    const enCurso = await this.enCurso(m);
+    const deLaMuestra: Datos = { muestraId: o.muestraId, modulo: 'tienda', rubros: o.rubros, modo: 'SHOWCASE', noEsTurismo: true };
+    if (enCurso && enCurso.paso !== 'condiciones' && (enCurso.datos as Datos).muestraId === o.muestraId) {
+      return this.preguntar(m, canal, enCurso.paso as Paso, enCurso.datos as Datos); // retoma donde quedó
+    }
+    if (enCurso) await this.cerrar(enCurso, 'CANCELADA');
+    const nombre = nombrePermitido(o.nombre) ? o.nombre : undefined;
+    const [sugerido] = nombre ? await this.onboarding.suggestSubdomains(nombre, 1) : [];
+    const paso: Paso = !nombre ? 'nombre' : sugerido ? 'link' : 'link_propio';
+    const datos: Datos = { ...deLaMuestra, ...(nombre ? { nombre } : {}), ...(sugerido ? { subdominio: sugerido } : {}) };
+    await this.prisma.altaWhatsapp.create({ data: { businessId: m.businessId, waId: m.waId, conversationId: m.conversationId, paso, datos: datos as Prisma.InputJsonValue } });
+    await this.decir(m, canal, T.DESDE_LA_MUESTRA);
+    await this.preguntar(m, canal, paso, datos);
   }
 
   // ── Pasos ─────────────────────────────────────────────────────────────────
@@ -600,6 +634,7 @@ export class AltaWhatsappService {
    */
   private despuesDelLink(m: MensajeEntrante, canal: CanalDeAlta, alta: AltaWhatsapp, datos: Datos): Promise<void> {
     if (esDeTurismo(datos)) return this.ir(m, canal, alta, 'email', this.comoTurismo(datos));
+    if (datos.muestraId) return this.ir(m, canal, alta, 'email', datos);
     if (!datos.noEsTurismo && mencionaTurismo(datos.nombre)) return this.ir(m, canal, alta, 'rubro_confirma', { ...datos, rubrosPropuestos: [RUBRO_TURISMO] });
     return this.ir(m, canal, alta, 'rubro', datos);
   }
@@ -1045,6 +1080,16 @@ export class AltaWhatsappService {
     // Este número ya es del dueño: puede manejar la tienda desde este chat (whatsapp-dueno-asistente) sin vincularlo.
     await this.duenos?.vincularDesdeAlta(creado.businessId, m.waId, creado.memberId).catch((e) => this.logger.warn(`No se vinculó el número del alta ${alta.id}: ${describeError(e)}`));
 
+    // Si algo falla, la tienda queda creada igual y los productos siguen en la muestra: lo ve el equipo.
+    let deLaMuestra = 0;
+    if (d.muestraId) {
+      deLaMuestra = await pasarMuestraALaTienda(this.prisma, { empresaId: m.businessId, muestraId: d.muestraId, tiendaId: creado.businessId }).catch(async (e) => {
+        this.logger.error(`No se pasaron los productos de la muestra ${d.muestraId} a la tienda ${creado.businessId}: ${describeError(e)}`);
+        await canal.avisarAlEquipo(`WhatsApp: ${d.nombre} se creó sin los productos de su muestra`, `<p>Hay que pasarlos a mano. Muestra: ${escaparHtml(d.muestraId ?? '')} · Tienda: ${escaparHtml(creado.businessId)}.</p>`).catch(() => undefined);
+        return 0;
+      });
+    }
+
     // El cierre: resumen, acceso al panel y primeros pasos (pedido del usuario 08/12: "un breve resumen, sus
     // credenciales, su tienda funcionando y otras cosas extras").
     const url = this.urlDeTienda(creado.subdomain);
@@ -1057,6 +1102,7 @@ export class AltaWhatsappService {
     } else {
       await this.decir(m, canal, `¡Listo! *${d.nombre}* ya está online: ${url}. Es gratis hasta el ${T.fechaCorta(creado.vence)}.`);
     }
+    if (deLaMuestra > 0) await this.decir(m, canal, productosPasados(deLaMuestra));
     const { email, code } = await this.auth.crearAccesoPorWhatsapp(creado.memberId, creado.businessId, HORAS_ACCESO);
     await this.decir(m, canal, T.accesoAlPanel({ email, link: this.linkDeAcceso(email, code), horas: HORAS_ACCESO, sitio: this.sitio }));
     await this.decir(m, canal, T.SEGUINOS);

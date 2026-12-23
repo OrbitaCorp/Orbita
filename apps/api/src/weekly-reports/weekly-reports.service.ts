@@ -109,6 +109,8 @@ export class WeeklyReportsService {
         isDemo: false,
         deletedAt: null,
         cancelledAt: null,
+        // Las muestras de la captación (marketing/whatsapp-ventas/muestra) tienen el WhatsApp de un comercio que no es cliente.
+        isTest: false,
         // Solo tiendas: el reporte habla de productos vistos, pedidos y visitas a la
         // tienda. Un negocio de Turnos, Alquileres o Gimnasio (tiene su ReservaConfig)
         // lo recibiría vacío. Cuando esos módulos tengan su propio reporte, va aparte.

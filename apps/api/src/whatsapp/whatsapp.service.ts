@@ -499,7 +499,7 @@ export class WhatsappService {
     // Un audio entra como "[Audio]": si Orbi atiende el chat, lo baja y lo transcribe él (atencion-de-orbi.ts), así no
     // se gasta en transcribir los chats que atiende una persona.
     const audio = m.type === 'audio' && m.audio?.id ? { audio: { mediaId: m.audio.id, mime: m.audio.mime_type ?? 'audio/ogg' } } : {};
-    return { businessId, conversationId: conv.id, customerId, messageId, waId: m.from, esTexto: m.type === 'text' || m.type === 'button' || m.type === 'interactive', texto, ...(opcionId ? { opcionId } : {}), ...audio };
+    return { businessId, conversationId: conv.id, customerId, messageId, waId: m.from, esTexto: m.type === 'text' || m.type === 'button' || m.type === 'interactive', texto, ...(opcionId ? { opcionId } : {}), ...audio, ...(adjuntos.length > 0 ? { fotos: adjuntos.map((a) => a.url) } : {}) };
   }
 
   /**

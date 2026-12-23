@@ -51,6 +51,8 @@ import { WhatsappFlowsController } from './flows/whatsapp-flows.controller';
   exports: [
     WhatsappService, WhatsappBotService, WhatsappRecordatoriosService, WhatsappRuteoService, AtencionOrbiModule,
     WhatsappDuenosService, WhatsappAsistenteDelDuenoService,
+    // La muestra de la captación (marketing/whatsapp-ventas/muestra) lee las fotos de la charla, y Orbi escucha los audios.
+    WhatsappMediosService, TranscripcionService,
   ],
 })
 export class WhatsappModule {}

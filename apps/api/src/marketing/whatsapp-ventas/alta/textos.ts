@@ -23,6 +23,9 @@ export function fechaCorta(d: Date): string {
   return d.toLocaleDateString('es-AR', { day: 'numeric', month: 'long', timeZone: 'America/Argentina/Buenos_Aires' });
 }
 
+/** Viene de ver su muestra: ya sabe qué es y cuánto sale. */
+export const DESDE_LA_MUESTRA = '¡Buenísimo! Tus productos ya están: faltan el link, tu email y aceptar los términos.';
+
 /** Cuánto salen los dos planes después de la prueba, con el precio de la campaña si hay. */
 function precioDespues(p: PreciosDeAlta): string {
   return p.campania

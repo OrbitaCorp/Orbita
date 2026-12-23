@@ -18,6 +18,8 @@ import { WhatsappVentasController } from './whatsapp-ventas/whatsapp-ventas.cont
 import { WhatsappVentasService } from './whatsapp-ventas/whatsapp-ventas.service';
 import { AvisoPedidoWhatsappService } from './whatsapp-ventas/aviso-pedido.service';
 import { AltaWhatsappService } from './whatsapp-ventas/alta/alta-whatsapp.service';
+import { MuestraWhatsappService } from './whatsapp-ventas/muestra/muestra-whatsapp.service';
+import { ProductsModule } from '../products/products.module';
 import { OnboardingModule } from '../onboarding/onboarding.module';
 import { AuthModule } from '../auth/auth.module';
 import { WhatsappModule } from '../whatsapp/whatsapp.module';
@@ -31,9 +33,9 @@ import { CaptacionService } from './captacion/captacion.service';
 // Pantalla Marketing del super panel. TikTok tiene su propio módulo (marketing/tiktok).
 @Module({
   // WhatsappModule: Orbi en el WhatsApp de la empresa (marketing/whatsapp-ventas).
-  imports: [ConversationsModule, InstagramModule, WhatsappModule, TiktokModule, VideosModule, SubscriptionsModule, OnboardingModule, AuthModule, StorefrontModule], // StorefrontModule: el directorio, para mostrar una tienda real // SubscriptionsModule: los precios que dice el bot de ventas // contestar y desconectar Instagram con los mismos servicios del panel
+  imports: [ConversationsModule, InstagramModule, WhatsappModule, TiktokModule, VideosModule, SubscriptionsModule, OnboardingModule, AuthModule, StorefrontModule, ProductsModule], // ProductsModule: las fotos de la muestra // StorefrontModule: el directorio, para mostrar una tienda real // SubscriptionsModule: los precios que dice el bot de ventas // contestar y desconectar Instagram con los mismos servicios del panel
   controllers: [MarketingController, InstagramBandejaController, InstagramContenidoController, InstagramVentasController, WhatsappVentasController, VideosController, TutorialesController, TutorialesPanelController, LeadsController, CaptacionController],
-  providers: [CanalesService, InstagramBandejaService, InstagramContenidoService, InstagramVentasService, WhatsappVentasService, AvisoPedidoWhatsappService, AltaWhatsappService, VideosPublicarService, LeadsService, LeadsDiscoveryService, CaptacionService],
+  providers: [CanalesService, InstagramBandejaService, InstagramContenidoService, InstagramVentasService, WhatsappVentasService, AvisoPedidoWhatsappService, AltaWhatsappService, MuestraWhatsappService, VideosPublicarService, LeadsService, LeadsDiscoveryService, CaptacionService],
   // El cron de 5 minutos manda el recordatorio de las altas por WhatsApp abandonadas (internal-cron).
   exports: [WhatsappVentasService, AvisoPedidoWhatsappService, CaptacionService],
 })

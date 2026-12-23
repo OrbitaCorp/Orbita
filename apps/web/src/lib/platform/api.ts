@@ -1484,6 +1484,7 @@ export const platformApi = {
     sendJSON<{ ok: true; waId: string; botEstado: WaBotEstado; botMotivo: string | null }>(`/platform/marketing/whatsapp/bandeja/${encodeURIComponent(waId)}/bot`, 'PUT', { activo }),
   waCaptacion: () => getJSONConMensaje<CaptacionEstado | null>('/platform/marketing/whatsapp/captacion'),
   waCaptacionGuardar: (input: { activa: boolean; porDia: number }) => sendJSON<CaptacionEstado | null>('/platform/marketing/whatsapp/captacion', 'PUT', input),
+  plantillasFlujo: () => getJSONConMensaje<{ captacion: { activa: boolean; pausa: string | null }; flujos: FlujoDePlantillas[] }>('/platform/marketing/whatsapp/captacion/flujo'),
   waReactivarBot: (conversationId: string) => sendJSON<{ ok: true }>(`/platform/marketing/whatsapp/conversations/${conversationId}/bot`, 'POST'),
   waConectar: (input: { code: string; phoneNumberId?: string; wabaId: string; businessId?: string }) =>
     sendJSON<{ connected: true; displayPhone: string | null; suscripta: boolean; coexistencia: boolean }>('/platform/marketing/whatsapp/embedded-signup', 'POST', input),
@@ -1741,6 +1742,23 @@ export const platformApi = {
 }
 
 // Marketing → WhatsApp → Captación de tiendas.
+// Superadmin → Plantillas (apps/api/src/marketing/captacion/flujo.ts).
+export type UsoDePlantilla = 'sale' | 'revision' | 'rechazada' | 'sin-pedir' | 'retirada'
+export interface PlantillaDelFlujo { id: string; nombre: string; titulo: string; texto: string; uso: UsoDePlantilla; enviadas: number }
+export interface NodoDelFlujo {
+  id: string
+  tipo: 'plantilla' | 'mensaje' | 'fin'
+  columna: number
+  titulo: string
+  detalle?: string
+  texto?: string
+  plantillas?: PlantillaDelFlujo[]
+  opciones: string[]
+}
+/** Con `opcion`, sale de ese botón; sin ella, `cuando` dice qué lo dispara. */
+export interface HiloDelFlujo { de: string; opcion?: string; a: string; cuando?: string }
+export interface FlujoDePlantillas { id: string; titulo: string; detalle: string; nodos: NodoDelFlujo[]; hilos: HiloDelFlujo[] }
+
 export interface CaptacionEstado {
   botListo: boolean
   activa: boolean

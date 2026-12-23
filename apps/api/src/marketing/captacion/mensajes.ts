@@ -10,12 +10,12 @@ export const PIE = 'Respondé BAJA si no querés recibir más mensajes.';
 
 export const INSTAGRAM = 'https://www.instagram.com/orbita.site/';
 
-type Datos = { negocio: string; localidad: string; subrubro?: string | null };
+type Datos = { negocio: string; localidad: string; subrubro?: string | null; link?: string };
 /** `preguntan` y `ve` salen del tipo de tienda del lead (algoritmo.ts). */
-type Dato = 'negocio' | 'localidad' | 'preguntan' | 've';
+type Dato = 'negocio' | 'localidad' | 'preguntan' | 've' | 'link';
 
 export interface Variante {
-  id: 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H' | 'I' | 'J' | 'K' | 'L' | 'M' | 'N' | 'P' | 'S' | 'V' | 'W' | 'X' | 'Y';
+  id: 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H' | 'I' | 'J' | 'K' | 'L' | 'M' | 'N' | 'P' | 'Q' | 'R' | 'S' | 'T' | 'V' | 'W' | 'X' | 'Y' | 'Z';
   nombre: string;
   /** El cuerpo con {{1}}, {{2}}… como se le manda a Meta. */
   cuerpo: string;
@@ -165,7 +165,7 @@ const ADAPTABLE: Variante = {
 };
 export const seAdapta = (v: Variante) => v.variables.includes('preguntan');
 
-/** Las del primer mensaje que se mandan hoy. */
+/** Las del primer mensaje hasta que Meta apruebe alguna de las de la muestra (MUESTRAS). */
 export const VARIANTES: Variante[] = [...DE_MISIONES, ADAPTABLE];
 
 /**
@@ -260,6 +260,78 @@ export const YA_TIENEN_WEB: Variante = {
   botones: BOTONES_MISIONES,
 };
 
+// ── La muestra con sus fotos (pedido de Mateo, 23/12/2026) ──────────────────
+//
+// «Pasame fotos de tus productos y te armo una tienda para que veas cómo queda, sin compromiso.» De 72 comercios a los que se
+// les escribió, los que contestaron pidieron la demo y ninguno creó su tienda: en vez de mostrarles una ajena, se les arma la
+// suya con lo que mandan (whatsapp-ventas/muestra). Desde que Meta aprueba una de estas, el primer mensaje sale solo con ellas.
+
+export const QUIERO_LA_MUESTRA = 'Sí, quiero verla';
+export const VER_UN_EJEMPLO = 'Ver un ejemplo';
+export const BOTONES_MUESTRA = [QUIERO_LA_MUESTRA, VER_UN_EJEMPLO] as const;
+/** Está en todas las que ofrecen la muestra: así se sabe después qué se le ofreció (ofreceMuestra). */
+const FRASE_MUESTRA = 'La muestra es gratis';
+
+export const MUESTRAS: Variante[] = [
+  {
+    id: 'Q',
+    nombre: 'orbita_muestra_a',
+    cuerpo:
+      'Hola! Somos de Órbita, de Misiones. Quieren ver cómo quedaría la tienda online de {{1}}?\n\n' +
+      'Pásennos por acá 5 fotos de sus productos y se la armamos para que la vean, con su nombre.\n\n' +
+      `${FRASE_MUESTRA} y sin compromiso: si no les gusta, no pasa nada.`,
+    variables: ['negocio'],
+    botones: BOTONES_MUESTRA,
+  },
+  {
+    id: 'R',
+    nombre: 'orbita_muestra_b',
+    cuerpo:
+      'Hola! Les escribimos de Órbita, de Misiones. Manden por acá 5 fotos de lo que venden y en unos minutos les pasamos el link de una tienda online de {{1}}, con sus productos, para que vean cómo queda.\n\n' +
+      `${FRASE_MUESTRA}, no tienen que registrarse ni poner tarjeta.`,
+    variables: ['negocio'],
+    botones: BOTONES_MUESTRA,
+  },
+];
+
+/** El segundo y último mensaje, en lugar de SEGUNDOS desde que Meta lo aprueba: también a quien había recibido una de las de antes. */
+export const MUESTRA_SEGUNDO: Variante = {
+  id: 'T',
+  nombre: 'orbita_muestra_segundo',
+  cuerpo:
+    'Hola! Somos de Órbita, les escribimos hace unos días. Si quieren ver cómo quedaría la tienda online de {{1}}, alcanza con 3 fotos sacadas con el celular: nosotros armamos el resto.\n\n' +
+    `${FRASE_MUESTRA} y sin compromiso. Es el último mensaje que les mandamos.`,
+  variables: ['negocio'],
+  botones: BOTONES_MUESTRA,
+};
+
+export const DEJARLA_FUNCIONANDO = 'Dejarla funcionando';
+// No «No, gracias»: eso es una baja (esBaja).
+export const DEJAR_QUE_VENZA = 'Dejar que venza';
+export const BOTONES_VENCE = [DEJARLA_FUNCIONANDO, DEJAR_QUE_VENZA] as const;
+
+/**
+ * El día antes de que venza la muestra, a quien no contestó. Es paga (casi siempre pasaron más de 24 h) y no cuenta para el
+ * lote ni para el tope: le llega solo a quien mandó sus fotos.
+ */
+export const MUESTRA_VENCE: Variante = {
+  id: 'Z',
+  nombre: 'orbita_muestra_vence',
+  cuerpo:
+    'Hola! Mañana vence la muestra de la tienda de {{1}}: {{2}}\n\n' +
+    `Si quieren que quede funcionando, toquen "${DEJARLA_FUNCIONANDO}" y la terminamos por acá. Son 25 días gratis, sin tarjeta, y después desde $10.000 por mes los primeros 3 meses.`,
+  variables: ['negocio', 'link'],
+  botones: BOTONES_VENCE,
+};
+
+/** ¿Lo que le mandamos le ofrecía la muestra con sus fotos? */
+export const ofreceMuestra = (texto: string) => texto.includes(FRASE_MUESTRA);
+export const esBotonDeMuestra = (texto: string | null | undefined, boton: (typeof BOTONES_MUESTRA | typeof BOTONES_VENCE)[number]) => !!texto && normalizar(texto) === normalizar(boton);
+
+/** Pide la muestra con sus palabras ("quiero la muestra", "me armás una muestra"), aunque no le hayamos escrito nosotros. */
+export const pideLaMuestra = (texto: string) =>
+  /\b(quiero|queremos|quisiera|me interesa|nos interesa|armame|armenme|armanos|armennos|haceme|haganme|me arman|me armas|nos arman|nos armas|me hacen|me haces)\b.{0,25}\bmuestra\b/.test(normalizar(texto)) && !/\bno\b/.test(normalizar(texto));
+
 /**
  * Las de las tandas del 14/12 al 18/12. Ya no se mandan, pero siguen acá: hay tiendas que las recibieron y
  * todavía pueden contestar (ver esOfertaDeTienda), y los envíos fallidos se buscan también por estos nombres.
@@ -302,8 +374,8 @@ export const VARIANTES_ANTERIORES: Variante[] = [
 export const esOfertaDeTienda = (texto: string) =>
   /una de ejemplo para que la vean|le serviría tener su tienda online/.test(texto) || esExplicativa(texto);
 
-/** El primer mensaje ya explicó todo y pidió un «Quiero probar» (E a J) o un «Quiero mi tienda» (K en adelante): a la respuesta no va la presentación. */
-export const esExplicativa = (texto: string) => texto.includes(`"${QUIERO_PROBAR}"`) || texto.includes(`"${QUIERO_MI_TIENDA}"`);
+/** El primer mensaje ya explicó todo y pidió un «Quiero probar» (E a J) o un «Quiero mi tienda» (K en adelante), u ofreció la muestra: a la respuesta no va la presentación. */
+export const esExplicativa = (texto: string) => texto.includes(`"${QUIERO_PROBAR}"`) || texto.includes(`"${QUIERO_MI_TIENDA}"`) || ofreceMuestra(texto);
 
 /** El título de uno de los botones, tal cual (Meta lo devuelve como texto). */
 export const esBotonDeCaptacion = (texto: string, boton: (typeof BOTONES_CAPTACION | typeof BOTONES_MISIONES)[number]) => normalizar(texto) === normalizar(boton);
@@ -347,11 +419,11 @@ export const aLaWeb = (sitio: string, dias: number) =>
 /** El recordatorio de antes («Capaz se perdió el mensaje…»). Ya no se manda; el nombre queda para anotar los que fallaron. */
 export const NOMBRE_RECORDATORIO = 'orbita_captacion_recordatorio';
 
-const EJEMPLO: Datos = { negocio: 'Nébula Moda', localidad: 'Puerto Iguazú', subrubro: 'Tienda de ropa' };
+const EJEMPLO: Datos = { negocio: 'Nébula Moda', localidad: 'Puerto Iguazú', subrubro: 'Tienda de ropa', link: 'https://muestra-nebula-moda-x7k2p9.orbita.site' };
 
 function valoresDe(variables: Dato[], datos: Datos): string[] {
   const { preguntan, ve } = tipoDeTienda(datos.subrubro);
-  const valores: Record<Dato, string> = { negocio: limpiarParametro(datos.negocio, 'su comercio'), localidad: limpiarParametro(datos.localidad, 'Misiones'), preguntan, ve };
+  const valores: Record<Dato, string> = { negocio: limpiarParametro(datos.negocio, 'su comercio'), localidad: limpiarParametro(datos.localidad, 'Misiones'), preguntan, ve, link: datos.link ?? '' };
   return variables.map((k) => valores[k]);
 }
 
@@ -430,7 +502,8 @@ export function esRespuestaAutomatica(texto: string): boolean {
 export const PLAZO_RESPUESTA_AUTOMATICA_MS = 20_000;
 
 /** ¿Es uno de los botones de las plantillas? Esos sí los toca una persona al instante. */
-export const esBotonDePlantilla = (texto: string) => [...BOTONES_CAPTACION, ...BOTONES_MISIONES].some((b) => esBotonDeCaptacion(texto, b));
+export const esBotonDePlantilla = (texto: string) =>
+  [...BOTONES_CAPTACION, ...BOTONES_MISIONES, ...BOTONES_MUESTRA, ...BOTONES_VENCE].some((b) => normalizar(texto) === normalizar(b));
 
 /** ¿Pregunta el precio? Eso lo contesta Orbi directo, sin la presentación. */
 export const preguntaElPrecio = (texto: string) => /\b(cuanto|costo|cuesta|cuestan|sale|salen|abono|mensualidad)\b/.test(normalizar(texto));
