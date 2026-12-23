@@ -242,6 +242,7 @@ export type IgBotVentas = {
 export type IgBotVentasInput = Omit<IgBotVentas, 'estadoMeta' | 'comentariosRecientes' | 'resumen' | 'prendidoConOtraCuenta' | 'cuentaConectada'>
 
 // Bandeja del WhatsApp de la empresa (WhatsappVentasService.bandeja / charla).
+export type WaRetomo = 'si' | 'nada' | 'fuera_de_plazo' | 'fallo'
 export type WaBotEstado = 'DEFAULT' | 'ON' | 'OFF' | 'PAUSADO' | 'DERIVADO'
 export type WaCharlaResumen = {
   waId: string
@@ -1480,12 +1481,13 @@ export const platformApi = {
   waBandeja: () => getJSONConMensaje<{ charlas: WaCharlaResumen[] }>('/platform/marketing/whatsapp/bandeja'),
   waCharla: (waId: string) =>
     getJSONConMensaje<{ waId: string; mensajes: WaMensajeBandeja[]; botEstado?: WaBotEstado; botMotivo?: string | null; esSocio?: boolean }>(`/platform/marketing/whatsapp/bandeja/${encodeURIComponent(waId)}`),
+  // `retomo`: al activarla, si Orbi ya le escribió para seguir con lo que quedó pendiente.
   waCambiarBotCharla: (waId: string, activo: boolean) =>
-    sendJSON<{ ok: true; waId: string; botEstado: WaBotEstado; botMotivo: string | null }>(`/platform/marketing/whatsapp/bandeja/${encodeURIComponent(waId)}/bot`, 'PUT', { activo }),
+    sendJSON<{ ok: true; waId: string; botEstado: WaBotEstado; botMotivo: string | null; retomo?: WaRetomo }>(`/platform/marketing/whatsapp/bandeja/${encodeURIComponent(waId)}/bot`, 'PUT', { activo }),
   waCaptacion: () => getJSONConMensaje<CaptacionEstado | null>('/platform/marketing/whatsapp/captacion'),
   waCaptacionGuardar: (input: { activa: boolean; porDia: number }) => sendJSON<CaptacionEstado | null>('/platform/marketing/whatsapp/captacion', 'PUT', input),
   plantillasFlujo: () => getJSONConMensaje<{ captacion: { activa: boolean; pausa: string | null }; flujos: FlujoDePlantillas[] }>('/platform/marketing/whatsapp/captacion/flujo'),
-  waReactivarBot: (conversationId: string) => sendJSON<{ ok: true }>(`/platform/marketing/whatsapp/conversations/${conversationId}/bot`, 'POST'),
+  waReactivarBot: (conversationId: string) => sendJSON<{ ok: true; retomo?: WaRetomo }>(`/platform/marketing/whatsapp/conversations/${conversationId}/bot`, 'POST'),
   waConectar: (input: { code: string; phoneNumberId?: string; wabaId: string; businessId?: string }) =>
     sendJSON<{ connected: true; displayPhone: string | null; suscripta: boolean; coexistencia: boolean }>('/platform/marketing/whatsapp/embedded-signup', 'POST', input),
   waDesconectar: () => sendJSON<{ connected: false }>('/platform/marketing/whatsapp/connection', 'DELETE'),

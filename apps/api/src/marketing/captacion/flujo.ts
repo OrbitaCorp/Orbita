@@ -172,7 +172,7 @@ export function flujosDePlantillas({ estados, enviadas, fecha }: Datos): Flujo[]
       fin('alta-2', 2, 'Crea su tienda por el chat', 'El mismo recorrido, con 25 días gratis.'),
       mensaje('precios', 2, 'Le pasa los precios de hoy'),
       mensaje('duda', 2, 'Pide la duda y contesta Orbi', { texto: PIDE_LA_DUDA }),
-      fin('equipo', 2, 'La charla pasa al equipo', 'Orbi se calla en ese chat y llega un correo.'),
+      fin('equipo', 2, 'La charla pasa al equipo', 'Orbi se calla en ese chat y llega un correo. Al volver a activarlo, sigue en el momento con lo que quedó pendiente.'),
     ],
     hilos: [
       { de: 'primero', a: 'segundo', cuando: cinco },

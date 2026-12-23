@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Bot, PauseCircle, PlayCircle, RefreshCw } from 'lucide-react'
-import { platformApi, PlatformApiError, type WaBotEstado, type WaCharlaResumen, type WaMensajeBandeja } from '@/lib/platform/api'
+import { platformApi, PlatformApiError, type WaBotEstado, type WaCharlaResumen, type WaMensajeBandeja, type WaRetomo } from '@/lib/platform/api'
 import { Card, Chip, Loader, ErrorBox, btnGhostSm, btnPrimary } from './ui'
 
 // Marketing → WhatsApp → Bandeja: todo lo que pasó por el número de la empresa, de solo lectura (pedido de Mateo, 14/12).
@@ -35,6 +35,14 @@ function descripcionEstadoIa(estado: WaBotEstado | undefined, motivo: string | n
   return 'Orbi contesta automáticamente en esta charla.'
 }
 
+/** Qué hizo Orbi al volver a activarlo en una charla. */
+export const AVISO_RETOMO: Record<WaRetomo, string> = {
+  si: 'Orbi ya le escribió para seguir la charla.',
+  nada: 'Orbi quedó activo y contesta cuando vuelva a escribir.',
+  fuera_de_plazo: 'Pasaron más de 24 horas de su último mensaje y WhatsApp no deja escribirle. Orbi contesta cuando vuelva a escribir.',
+  fallo: 'Orbi quedó activo, pero no pudo escribirle ahora. Contesta cuando vuelva a escribir.',
+}
+
 export function BandejaWhatsapp({ onCambioBot }: { onCambioBot?: () => void } = {}) {
   const [charlas, setCharlas] = useState<WaCharlaResumen[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -44,6 +52,7 @@ export function BandejaWhatsapp({ onCambioBot }: { onCambioBot?: () => void } = 
   const [errorCharla, setErrorCharla] = useState<string | null>(null)
   const [cambiandoBot, setCambiandoBot] = useState(false)
   const [errorBot, setErrorBot] = useState<string | null>(null)
+  const [avisoBot, setAvisoBot] = useState<string | null>(null)
 
   const cargar = useCallback(() => {
     setError(null)
@@ -60,6 +69,7 @@ export function BandejaWhatsapp({ onCambioBot }: { onCambioBot?: () => void } = 
     setEstadoCharla(null)
     setErrorCharla(null)
     setErrorBot(null)
+    setAvisoBot(null)
     platformApi.waCharla(abierta)
       .then((r) => {
         setMensajes(r.mensajes)
@@ -82,11 +92,19 @@ export function BandejaWhatsapp({ onCambioBot }: { onCambioBot?: () => void } = 
     if (!abierta || cambiandoBot) return
     setCambiandoBot(true)
     setErrorBot(null)
+    setAvisoBot(null)
+    const charla = abierta
     try {
-      const r = await platformApi.waCambiarBotCharla(abierta, activar)
+      const r = await platformApi.waCambiarBotCharla(charla, activar)
       setEstadoCharla((prev) => ({ botEstado: r.botEstado, botMotivo: r.botMotivo, esSocio: prev?.esSocio ?? esSocioActual }))
-      setCharlas((prev) => prev?.map((c) => (c.waId === abierta ? { ...c, botEstado: r.botEstado, botMotivo: r.botMotivo } : c)) ?? prev)
+      setCharlas((prev) => prev?.map((c) => (c.waId === charla ? { ...c, botEstado: r.botEstado, botMotivo: r.botMotivo } : c)) ?? prev)
       onCambioBot?.()
+      if (r.retomo) setAvisoBot(AVISO_RETOMO[r.retomo])
+      // Lo que Orbi acaba de escribir, a la vista.
+      if (r.retomo === 'si') {
+        const nueva = await platformApi.waCharla(charla).catch(() => null)
+        if (nueva) setMensajes(nueva.mensajes)
+      }
     } catch (e) {
       setErrorBot(e instanceof PlatformApiError ? e.message : 'No se pudo cambiar el estado de la IA.')
     } finally {
@@ -162,6 +180,7 @@ export function BandejaWhatsapp({ onCambioBot }: { onCambioBot?: () => void } = 
                     </button>
                   </div>
                 )}
+                {avisoBot && <div role="status" className="bwa-ia-aviso">{avisoBot}</div>}
                 {errorBot && <div role="alert" className="bwa-ia-err">{errorBot}</div>}
                 {errorCharla && <ErrorBox msg={errorCharla} />}
                 {!mensajes && !errorCharla && <Loader />}
@@ -209,6 +228,7 @@ const CSS = `
 .bwa-ia-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--color-border); background: var(--color-bg); font-size: 12.5px; color: var(--color-body); line-height: 1.45; }
 .bwa-ia-bar-pausada { background: var(--color-warning-bg); border-color: transparent; color: var(--chip-warning-fg); }
 .bwa-ia-info { display: flex; align-items: flex-start; gap: 7px; min-width: 0; flex: 1 1 220px; }
+.bwa-ia-aviso { font-size: 12.5px; color: var(--color-body); padding: 2px 4px; }
 .bwa-ia-err { font-size: 12.5px; color: var(--color-error); padding: 2px 4px; }
 .bwa-vacio { margin: auto; font-size: 13px; color: var(--color-muted); }
 .bwa-msj { align-self: flex-start; max-width: 78%; display: flex; flex-direction: column; gap: 3px; padding: 9px 12px; border-radius: 12px; background: var(--color-bg); border: 1px solid var(--color-border); }

@@ -1,6 +1,6 @@
 import { ForbiddenException, Inject, Injectable, Logger, OnModuleInit, Optional, UnprocessableEntityException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { MarketingWhatsappBot } from '@prisma/client';
+import type { MarketingWhatsappBot, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { MailService } from '../../mail/mail.service';
 import { SubscriptionsService } from '../../subscriptions/subscriptions.service';
@@ -21,7 +21,7 @@ import { DatosInternos, HERRAMIENTAS_DE_SOCIOS, promptDeSocios } from './datos-i
 import type { GuardarWhatsappVentasDto } from './dto/guardar-whatsapp-ventas.dto';
 import { AltaWhatsappService, BOTON as BOTON_DEL_ALTA, esPedidoDeAlta, esPedidoDeAltaDeTurnos, type CanalDeAlta } from './alta/alta-whatsapp.service';
 import { MuestraWhatsappService, type SituacionDeLaMuestra } from './muestra/muestra-whatsapp.service';
-import { BOTONES_OFERTA, RETOMA_LA_MUESTRA } from './muestra/muestra';
+import { BOTONES_OFERTA, RETOMA_LA_MUESTRA, fotosDelMensaje } from './muestra/muestra';
 import { MAX_BYTES_AUDIO } from '../../whatsapp/whatsapp-bot.service';
 import { TranscripcionService } from '../../orbi/llm/transcripcion.service';
 import { MARCA_NOTA_DE_VOZ } from '../../orbi/atencion/prompt';
@@ -37,7 +37,7 @@ import {
 import { BOTON_NO_PAGAR, BOTON_PAGAR, esBotonDePago } from './alta/pago';
 import { SABE_DE_TURISMO, TURISMO_CON_TIENDA, fechaCorta, otroRubro as textosDeOtroRubro } from './alta/textos';
 import { OTROS_RUBROS, elEquipoDiceTurismo, esMarcaDeTurismo, mencionaTurismo, otroRubroDeMarca, otroRubroMencionado, vendeProductos, type OtroRubro } from './alta/rubros';
-import { DUDA, LIMITE_CIERRE_MS, LIMITE_MS, PEDIDO_A_LA_IA, PIDE_LA_DUDA, SILENCIO_EJEMPLO_MS, SILENCIO_MS, cerroLaCharla, cierreDelEjemplo, esHoraDeRetomar, leerDeLaIa, pendienteDe, textoConTiendaPropia, textoParaRetomar, tocaRetomar } from './seguimiento';
+import { PEDIDO_AL_ACTIVAR, diceArmar, DUDA, LIMITE_CIERRE_MS, LIMITE_MS, PEDIDO_A_LA_IA, PIDE_LA_DUDA, SILENCIO_EJEMPLO_MS, SILENCIO_MS, cerroLaCharla, cierreDelEjemplo, esHoraDeRetomar, leerDeLaIa, pendienteDe, textoConTiendaPropia, textoParaRetomar, tocaRetomar } from './seguimiento';
 import {
   NOMBRE_AVISO_TIENDA_POR_WHATSAPP, NOMBRE_PRUEBA_VENCIDA, mensajeAvisoTiendaPorWhatsapp, mensajePruebaVencida, numeroWhatsApp,
   plantillaAvisoTiendaPorWhatsapp, plantillaPruebaVencida,
@@ -77,6 +77,12 @@ export const MOTIVO_TURISMO_CON_TIENDA = 'Ya tiene un espacio con este número y
 export const MOTIVO_OTRO_RUBRO = 'Pidió un rubro que todavía no se crea por WhatsApp; el pedido pasó al equipo.';
 
 export type BotEstadoCharla = 'DEFAULT' | 'ON' | 'OFF' | 'PAUSADO' | 'DERIVADO';
+
+/**
+ * Qué pasó al volver a activar a Orbi en una charla. `si`: ya le escribió para seguir. `nada`: no había nada pendiente, contesta
+ * cuando escriba. `fuera_de_plazo`: pasaron las 24 h en que WhatsApp deja escribir. `fallo`: quedó activo, pero no se pudo escribir.
+ */
+export type RetomoAlActivar = 'si' | 'nada' | 'fuera_de_plazo' | 'fallo';
 
 /** Clave para unificar un mismo celular argentino en la bandeja (con o sin el 9 tras el 54). */
 function claveNumero(waId: string): string {
@@ -154,6 +160,21 @@ export function partirParaWhatsapp(texto: string, max = MAX_TEXTO): string[] {
   }
   if (resto) partes.push(resto);
   return partes;
+}
+
+/** Algo que escribió la persona: una foto, un audio o un archivo quedan como «[Imagen]», «[Audio]»… (whatsapp.service.ts). */
+const esTextoSuyo = (x: { text: string }): boolean => !!x.text.trim() && !/^\[[^\]]{3,20}\]$/.test(x.text.trim());
+
+/** Con qué termina un mensaje de Orbi que ofrece armar la tienda: un «sí» a eso es que la quiere. */
+const OFRECE_ARMAR = /(armo la de ustedes|armamos ahora|la armamos|arrancamos)\?\s*$/i;
+
+/** ¿Lo último que dijo, sin Orbi, es que quiere crear su tienda? `ofrecio`: lo último que le había dicho Orbi. */
+export function quedoEnArmarla(textos: string[], ofrecio: string): boolean {
+  const pide = (t: string, i: number) =>
+    esBotonDelCierre(t, SI_ARMALA) || [QUIERO_PROBAR, QUIERO_MI_TIENDA].some((b) => esBotonDeCaptacion(t, b as typeof QUIERO_PROBAR)) ||
+    opcionDe({ texto: t }) === OPCION.EMPEZAR || (esPedidoDeAlta(t) && !esUnNo(t)) || (i === 0 && esSi(t) && OFRECE_ARMAR.test(ofrecio.trim()));
+  const desde = textos.findIndex(pide);
+  return desde >= 0 && !textos.slice(desde + 1).some((t) => esUnNo(t) || loVaAPensar(t));
 }
 
 @Injectable()
@@ -738,7 +759,7 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
   }
 
   /** Pausar (OFF) o volver a activar (DEFAULT) a Orbi en un chat puntual de la bandeja, por número. */
-  async cambiarBotDeCharla(waIdCrudo: string, activo: boolean): Promise<{ ok: true; waId: string; botEstado: BotEstadoCharla; botMotivo: string | null }> {
+  async cambiarBotDeCharla(waIdCrudo: string, activo: boolean): Promise<{ ok: true; waId: string; botEstado: BotEstadoCharla; botMotivo: string | null; retomo?: RetomoAlActivar }> {
     const businessId = await this.negocioId();
     if (!businessId) throw new UnprocessableEntityException('No se encontró el negocio de la empresa');
     const variantes = variantesWaId(waIdCrudo);
@@ -746,11 +767,8 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     if (waId.length < 8) throw new UnprocessableEntityException('El número no es válido');
     const ahora = new Date();
     if (activo) {
-      await this.prisma.conversation.updateMany({
-        where: { businessId, customer: { whatsappId: { in: variantes } } },
-        data: { botEstado: 'DEFAULT', botMotivo: null, botCambiadoAt: ahora },
-      });
-      return { ok: true, waId, botEstado: 'DEFAULT', botMotivo: null };
+      const retomo = await this.activar(businessId, { customer: { whatsappId: { in: variantes } } }, ahora);
+      return { ok: true, waId, botEstado: 'DEFAULT', botMotivo: null, retomo };
     }
     const cfg = await this.leer(businessId);
     if (cfg && this.esSocio(cfg, waId)) {
@@ -774,19 +792,110 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
   async reactivar(conversationId: string) {
     const businessId = await this.negocioId();
     if (!businessId) throw new UnprocessableEntityException('No se encontró el negocio de la empresa');
-    await this.prisma.conversation.updateMany({
-      where: { id: conversationId, businessId },
-      data: { botEstado: 'DEFAULT', botMotivo: null, botCambiadoAt: new Date() },
+    return { ok: true, retomo: await this.activar(businessId, { id: conversationId }, new Date()) };
+  }
+
+  /** Orbi vuelve a la charla y sigue en el momento con lo que quedó pendiente. Una vez por activación: con dos clics, escribe uno solo. */
+  private async activar(businessId: string, cual: Prisma.ConversationWhereInput, ahora: Date): Promise<RetomoAlActivar> {
+    const { count } = await this.prisma.conversation.updateMany({
+      where: { ...cual, businessId, botEstado: { notIn: ['DEFAULT', 'ON'] } },
+      data: { botEstado: 'DEFAULT', botMotivo: null, botCambiadoAt: ahora },
     });
-    return { ok: true };
+    if (count === 0) return 'nada';
+    try {
+      return await this.seguirDondeQuedo(businessId, cual, ahora);
+    } catch (e) {
+      this.logger.warn(`Orbi quedó activo pero no pudo seguir la charla: ${describeError(e)}`);
+      return 'fallo';
+    }
+  }
+
+  /**
+   * El equipo venía hablando y activa a Orbi (pedido de Mateo, 23/12/2026): no espera otro mensaje. Si dejó el alta por la mitad
+   * o ya dijo que sí («Sí, armala»), arranca con lo que hace falta; si su último mensaje quedó sin contestar, lo atiende como si
+   * acabara de llegar; y si lo último lo escribió el equipo, la IA mira si queda algo por decir.
+   */
+  private async seguirDondeQuedo(businessId: string, cual: Prisma.ConversationWhereInput, ahora: Date): Promise<RetomoAlActivar> {
+    const cfg = await this.leer(businessId);
+    if (!cfg?.activo || !cfg.numero || cfg.numero !== (await this.numeroConectado(businessId))) return 'nada';
+    const conv = await this.prisma.conversation.findFirst({
+      where: { ...cual, businessId },
+      orderBy: { updatedAt: 'desc' },
+      select: {
+        id: true, customerId: true, customer: { select: { whatsappId: true } },
+        messages: { where: { channel: 'WHATSAPP' }, orderBy: { createdAt: 'desc' }, take: 30, select: { id: true, sender: true, text: true, viaOrbi: true, createdAt: true, attachments: true } },
+      },
+    });
+    const waId = conv?.customer.whatsappId;
+    const suyo = conv?.messages.find((x) => x.sender === 'CUSTOMER');
+    if (!conv || !waId || !suyo || this.esSocio(cfg, waId)) return 'nada';
+    const variantes = variantesWaId(waId);
+    // Quien ya maneja su tienda por acá habla con el Orbi de los dueños, y a quien pidió la baja no se le escribe.
+    if (cfg.duenosActivo && (await this.prisma.whatsappOwnerNumber.findFirst({ where: { waId: { in: variantes }, business: { deletedAt: null } }, select: { id: true } }))) return 'nada';
+    if (await this.prisma.marketingLead.findFirst({ where: { waId: { in: variantes }, OR: [{ bajaAt: { not: null } }, { estado: 'NO_CONTACTAR' }] }, select: { id: true } })) return 'nada';
+    if (ahora.getTime() - suyo.createdAt.getTime() >= DIA_MS) return 'fuera_de_plazo';
+
+    const m: MensajeEntrante = { businessId, conversationId: conv.id, customerId: conv.customerId, messageId: suyo.id, waId, esTexto: true, texto: suyo.text };
+    const alta = cfg.altaActiva && this.alta ? this.alta : null;
+    const canal = this.canalDeAlta(cfg);
+    if (alta && (await alta.yaTieneTienda(m))) return 'nada';
+    if (alta && (await alta.enMedio(m))) {
+      await alta.empezar(m, canal, { alActivar: true });
+      return 'si';
+    }
+
+    // Lo que la persona escribió desde la última vez que habló Orbi, del más viejo al más nuevo. El «gracias, se lo pasé al equipo» no contesta nada.
+    const deOrbi = conv.messages.findIndex((x) => x.sender !== 'CUSTOMER' && x.viaOrbi && x.text !== GRACIAS_AL_DERIVAR);
+    const sinOrbi = conv.messages.slice(0, deOrbi < 0 ? conv.messages.length : deOrbi).filter((x) => x.sender === 'CUSTOMER' && esTextoSuyo(x)).reverse();
+    if (quedoEnArmarla(sinOrbi.map((x) => x.text), conv.messages[deOrbi]?.text ?? '')) return this.armarAlActivar(m, cfg, alta, canal);
+
+    const ultimaNuestra = conv.messages.findIndex((x) => x.sender !== 'CUSTOMER');
+    if (ultimaNuestra !== 0) {
+      const sinContestar = conv.messages.slice(0, ultimaNuestra < 0 ? conv.messages.length : ultimaNuestra).reverse();
+      const textos = sinContestar.filter(esTextoSuyo).slice(-5).map((x) => x.text);
+      const fotos = sinContestar.flatMap((x) => fotosDelMensaje(x).map((f) => f.url));
+      // Solo un audio o un archivo: los ve el equipo.
+      if (textos.length === 0 && fotos.length === 0) return 'nada';
+      await this.atenderCliente({ ...m, esTexto: textos.length > 0, texto: textos.join('\n'), ...(fotos.length > 0 ? { fotos } : {}) }, cfg);
+      return (await this.escribioDesde(m, ahora)) ? 'si' : 'nada';
+    }
+    if (cerroLaCharla(suyo.text) || !cfg.usarIa || !(await this.quedaIa(businessId, conv.id))) return 'nada';
+    const turismo = alta ? (await alta.turismoDe(m)).es : false;
+    const respuesta = await this.preguntarIa(m, alta ? { dias: alta.diasDePrueba } : undefined, turismo, PEDIDO_AL_ACTIVAR, (await this.muestras?.situacion(m)) ?? null);
+    if (diceArmar(respuesta)) return this.armarAlActivar(m, cfg, alta, canal);
+    const deIa = leerDeLaIa(respuesta);
+    if (deIa === 'nada' || deIa === 'fijo') return 'nada';
+    await this.enviarTexto(m, deIa.texto, []);
+    return 'si';
+  }
+
+  /** Ya dijo que sí: el alta, directo a la primera pregunta. Con la muestra lista, sigue con esos productos; con el alta apagada, el link de la web. */
+  private async armarAlActivar(m: MensajeEntrante, cfg: MarketingWhatsappBot, alta: AltaWhatsappService | null, canal: CanalDeAlta): Promise<RetomoAlActivar> {
+    if (!alta) {
+      await this.responderOpcion(m, cfg, OPCION.EMPEZAR);
+      return 'si';
+    }
+    const turismo = (await this.turismoDelChat(m, cfg, alta)).es;
+    if (!turismo && (await this.muestras?.atender({ ...m, opcionId: OPCION.EMPEZAR }, canal, { captada: false, altaActiva: true }))) return 'si';
+    await alta.empezar(m, canal, { turismo, alActivar: true });
+    return 'si';
+  }
+
+  private async escribioDesde(m: MensajeEntrante, desde: Date): Promise<boolean> {
+    return !!(await this.prisma.message.findFirst({ where: { conversationId: m.conversationId, conversation: { businessId: m.businessId }, sender: 'STORE', viaOrbi: true, createdAt: { gte: desde } }, select: { id: true } }));
   }
 
   async pausarPorPersona(businessId: string, conversationId: string): Promise<void> {
     if ((await this.negocioId()) !== businessId) return;
     const cfg = await this.leer(businessId);
     // Con un socio no hay nada que pausar: no es una charla de clientes ni de dueños.
-    const conv = await this.prisma.conversation.findFirst({ where: { id: conversationId, businessId }, select: { customer: { select: { whatsappId: true } } } });
+    const conv = await this.prisma.conversation.findFirst({ where: { id: conversationId, businessId }, select: { botEstado: true, botCambiadoAt: true, customer: { select: { whatsappId: true } } } });
     if (cfg && conv?.customer.whatsappId && this.esSocio(cfg, conv.customer.whatsappId)) return;
+    // Escribió desde el celular y enseguida activó a Orbi: si el aviso de ese mensaje llega después, no lo vuelve a pausar.
+    if (conv?.botEstado === 'DEFAULT' && conv.botCambiadoAt) {
+      const ultimo = await this.prisma.message.findFirst({ where: { conversationId, conversation: { businessId }, sender: 'STORE', viaOrbi: false }, orderBy: { createdAt: 'desc' }, select: { createdAt: true } });
+      if (ultimo && ultimo.createdAt.getTime() <= conv.botCambiadoAt.getTime()) return;
+    }
     await this.prisma.conversation.updateMany({
       where: { id: conversationId, businessId, botEstado: { not: 'OFF' } },
       data: { botEstado: 'PAUSADO', botMotivo: MOTIVO_ESCRIBIO_EL_EQUIPO, botCambiadoAt: new Date() },
