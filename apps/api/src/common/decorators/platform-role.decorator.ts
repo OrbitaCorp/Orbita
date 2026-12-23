@@ -32,6 +32,20 @@ export const SuperadminYMarketing = () => PlatformRole('SUPERADMIN', 'MARKETING'
 /** Lectura abierta a todo el equipo, marketing incluido (por ejemplo el Resumen): el OPERATOR también pasa. */
 export const TodoElEquipo = () => PlatformRole('SUPERADMIN', 'OPERATOR', 'MARKETING');
 
+// ── La cuenta de demostración (rol REVISOR) ──────────────────────────────────
+//
+// Es la cuenta que se les da a quienes revisan la app en App Store y Google
+// Play (las dos tiendas exigen un usuario para revisar una app con inicio de
+// sesión). No es del equipo: el AuthGuard global le niega TODA ruta que no
+// lleve este decorador, del controlador que sea, y por eso no se la nombra en
+// `PlatformRole`. Lo que ve en la app son datos de ejemplo que arma la web sin
+// pedirle nada a la API (apps/web/src/lib/platform/demo). Entra sin el código
+// por mail (AuthService.segundoFactorOSesion): quien revisa no tiene ese correo.
+export const ABIERTO_AL_REVISOR_KEY = 'abiertoAlRevisor';
+
+/** Deja pasar a la cuenta de demostración. Solo para lo que es de su propia sesión. */
+export const AbiertoAlRevisor = () => SetMetadata(ABIERTO_AL_REVISOR_KEY, true);
+
 // ── Permisos que se habilitan por persona ────────────────────────────────────
 //
 // Un rol decide lo que alguien puede por defecto. Un PERMISO es una excepción que

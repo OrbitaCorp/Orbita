@@ -1,12 +1,14 @@
 import {
   CanActivate,
   ExecutionContext,
+  ForbiddenException,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
 import { IS_OPTIONAL_AUTH_KEY } from '../decorators/optional-auth.decorator';
+import { ABIERTO_AL_REVISOR_KEY } from '../decorators/platform-role.decorator';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthService, JwtPayload } from '../../auth/auth.service';
 import { AuthContext } from '../types/auth-context.type';
@@ -61,9 +63,23 @@ export class AuthGuard implements CanActivate {
     const slug = request.headers['x-business-slug'];
 
     try {
-      request.user = await this.resolveAuthContext(payload, slug);
+      const user = await this.resolveAuthContext(payload, slug);
+      // La cuenta de demostración (rol REVISOR: la de quienes revisan la app en
+      // las tiendas) no entra a nada que no la nombre a propósito. Va acá, en el
+      // guard global, y no solo en PlatformAdminGuard: así vale para TODA ruta,
+      // también las que reciben a un platform_admin sin pasar por ese guard, y
+      // una ruta nueva nace cerrada para ella sin que nadie tenga que acordarse.
+      if (user.type === 'platform_admin' && user.adminRole === 'REVISOR') {
+        const abierta = this.reflector.getAllAndOverride<boolean>(ABIERTO_AL_REVISOR_KEY, [
+          context.getHandler(),
+          context.getClass(),
+        ]);
+        if (!abierta) throw new ForbiddenException('La cuenta de demostración no tiene acceso a esta parte');
+      }
+      request.user = user;
       return true;
     } catch (err) {
+      // En una ruta de sesión opcional, cualquier fallo sigue como anónima (también la cuenta de demostración).
       if (isOptionalAuth) return true;
       throw err;
     }

@@ -701,6 +701,31 @@ el servicio de Expo, que entrega a Apple y a Google con un solo pedido HTTP. Có
   teléfono de un negocio (responde 401). Se limpia en dos pasos: primero el código y, en otra versión, la tabla
   (§ Rollback).
 
+## La cuenta de demostración para las tiendas (rol REVISOR)
+
+Apple y Google piden un usuario y una contraseña para revisar una app que tiene inicio de sesión, y el superadmin
+muestra los datos de todos los negocios. Por eso existe un rol de `platform_admins` que no es del equipo: `REVISOR`
+(decisión de Ale, 23/12/2026).
+
+- **Migración** `20261223150000_rol_revisor`: suma el valor `REVISOR` al enum `PlatformAdminRole`. Aditiva.
+- **Qué puede:** nada, salvo su propia sesión. El `AuthGuard` global le responde 403 en toda ruta que no lleve
+  `@AbiertoAlRevisor()`, del controlador que sea, y esa lista es cerrada: `GET /auth/me` y
+  `POST /platform/me/change-password` (este solo mientras tiene la contraseña temporal). Una ruta nueva nace cerrada
+  para ella. `test/unit/platform.rol-revisor.unit-spec.ts` fija la lista: si alguien abre otra ruta, se rompe.
+- **Entra sin el código por mail** (`AuthService.segundoFactorOSesion`): quien revisa no tiene ese correo. Ningún
+  otro rol hereda el atajo, tampoco en desarrollo.
+- **Lo que ve:** un superadmin de demostración, con negocios y consultas inventados que arma la web sin pedirle
+  nada a la API (`apps/web/src/lib/platform/demo`).
+- **El teléfono:** puede registrarlo y mandarse la notificación de prueba (son rutas de su propia sesión), pero
+  ningún aviso de verdad la tiene entre sus destinatarios (`EVENTOS_DEL_EQUIPO`).
+- **Cómo se crea:** un superadmin, desde Superadmin → Admins → nuevo admin con el rol «Revisor de las tiendas».
+  Le llega la contraseña temporal por mail; alguien del equipo entra una vez y elige la definitiva. Después esa
+  cuenta ya no puede cambiarla sola: se la cambia un superadmin desde Admins (así quien revisa en una tienda no
+  deja afuera a quien revisa en la otra).
+- **Dónde viven el usuario y la contraseña:** solo en App Store Connect y en Google Play Console (Acceso a la
+  app). Nunca en el repositorio, que es público. Conviene cambiarla cuando termina una revisión.
+- **Si hay que cortarla:** desactivar la cuenta en Admins. Deja de valer en el pedido siguiente.
+
 ## Ver logs
 
 ```bash

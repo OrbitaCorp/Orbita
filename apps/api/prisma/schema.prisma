@@ -3225,6 +3225,10 @@ enum PlatformAdminRole {
   // Marketing (por ejemplo, Milagros): solo ve y usa lo que se le habilita a propósito (Marketing, Correo, Resumen y el
   // conector de Claude). Cualquier otra parte del super panel le queda cerrada, aunque sea de lectura: ver PlatformAdminGuard.
   MARKETING
+  // Cuenta de demostración para quienes revisan la app en App Store y Google Play: entra sin el código por mail y
+  // la API le niega TODO salvo lo que lleve @AbiertoAlRevisor (su propia sesión). El superadmin que ve es de datos
+  // de ejemplo que arma la web, sin pedirle nada a la API: ver AuthGuard y apps/web/src/lib/platform/demo.
+  REVISOR
 }
 
 // Segundo factor del login de platform admin (RBT-647): código de 6 dígitos

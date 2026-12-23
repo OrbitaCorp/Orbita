@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, Param, Post, Put, Query, Req, ServiceUnavailableException, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { PlatformAdminGuard } from '../common/guards/platform-admin.guard';
-import { SoloSuperadmin, TodoElEquipo } from '../common/decorators/platform-role.decorator';
+import { AbiertoAlRevisor, SoloSuperadmin, TodoElEquipo } from '../common/decorators/platform-role.decorator';
 import { PlatformAdminContext } from '../common/types/auth-context.type';
 import { PlatformService } from './platform.service';
 import { WizardAnalyticsService } from '../wizard-analytics/wizard-analytics.service';
@@ -304,7 +304,9 @@ export class PlatformController {
   }
 
   // Cualquier admin cambia SU contraseña (la actual como verificación). Es la salida de la contraseña temporal.
+  // La cuenta de demostración solo puede usarlo para eso, mientras tiene la temporal (lo corta el servicio).
   @Post('me/change-password')
+  @AbiertoAlRevisor()
   @Throttle({ default: { limit: 5, ttl: 900_000 } })
   changeOwnPassword(@Req() req: RequestWithAdmin, @Body() dto: ChangeOwnPasswordDto) {
     return this.platformService.changeOwnPassword(req.user.adminId, dto);
