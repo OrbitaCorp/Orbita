@@ -1,17 +1,19 @@
 // ─── Las notificaciones del teléfono, del lado de la web ────────────────────
 //
-// Dentro de la app (apps/mobile), el teléfono recibe notificaciones del
-// negocio: un pedido nuevo, una reserva, un chat que necesita a una persona.
-// La app consigue el permiso del sistema y el token de Expo; la web lo ata a
-// la sesión del panel, porque la sesión es de la web (una cookie httpOnly que
-// la app no lee). Así queda repartido:
+// La app (apps/mobile) es del equipo de Órbita, y su teléfono recibe los
+// avisos de la plataforma: una consulta de soporte, un negocio nuevo, un cobro
+// para revisar (apps/api/src/notificaciones-app/avisos-del-equipo.ts). La app
+// consigue el permiso del sistema y el token de Expo; la web lo ata a la sesión
+// del superadmin, porque la sesión es de la web (una cookie httpOnly que la app
+// no lee). Así queda repartido:
 //
 //   - La app le avisa a la página cómo están las notificaciones del teléfono
 //     (EstadoDelTelefono, en lib/app/puente.ts): con permiso o sin, y su token.
-//   - Cada vez que se abre el panel (y cuando la app vuelve del fondo), la web
-//     registra el token con su sesión: /api/app/dispositivo → API
-//     /app/dispositivos. El teléfono recibe los avisos del negocio de esa sesión
-//     hasta que se cierre o venza (apps/api/src/notificaciones-app).
+//   - Cada vez que se abre el superadmin (y cuando la app vuelve del fondo), la
+//     web registra el token con su sesión: /api/app/dispositivo → API
+//     /app/dispositivos. El teléfono recibe los avisos que le tocan a esa
+//     persona hasta que la sesión se cierre o venza. La sesión de un negocio no
+//     registra nada: la API la rechaza.
 //   - Al cerrar sesión, AuthContext manda el token para darlo de baja.
 //
 // Fuera de la app nada de esto hace nada.
@@ -77,7 +79,7 @@ export function useTelefono(): EstadoDelTelefono | null {
 
 // ── Registro ────────────────────────────────────────────────────────────────
 
-/** Cada cuánto se vuelve a registrar el mismo token mientras el panel sigue abierto. */
+/** Cada cuánto se vuelve a registrar el mismo token mientras el superadmin sigue abierto. */
 const CADA_CUANTO_MS = 10 * 60_000
 /** Si la sesión acaba de renovarse, la cookie nueva tarda un instante: se reintenta una vez. */
 const REINTENTO_MS = 4000
@@ -87,8 +89,8 @@ let ultimoRegistro = { token: '', cuando: 0 }
 export type ResultadoDelRegistro = 'ok' | 'sin-sesion' | 'fallo'
 
 /**
- * Ata este teléfono a la sesión del panel. Con el mismo token, a lo sumo una vez
- * cada 10 minutos, salvo `forzar` (la API dijo que no lo tiene, por ejemplo).
+ * Ata este teléfono a la sesión del superadmin. Con el mismo token, a lo sumo una
+ * vez cada 10 minutos, salvo `forzar` (la API dijo que no lo tiene, por ejemplo).
  */
 export async function registrarTelefono(
   estado: EstadoDelTelefono,
@@ -130,19 +132,18 @@ export async function probarTelefono(token: string): Promise<{ enviado: boolean;
   }
 }
 
-/** Las rutas del panel (las mismas que RUTAS_DE_PANEL de la app, sin el superadmin: no es de un negocio). */
-export const esRutaDePanel = (ruta: string): boolean => /^\/(admin|panel)(\/|$)/.test(ruta)
+/** Las pantallas del equipo: el superadmin (la misma RUTA_DEL_EQUIPO de la app). El panel de un negocio no. */
+export const esRutaDelEquipo = (ruta: string): boolean => /^\/superadmin(\/|$)/.test(ruta)
 
 /**
- * Registra el teléfono con la sesión del panel cada vez que se abre una
- * pantalla del panel adentro de la app. Va en _app.tsx: sirve igual para
- * Tienda, Turnos, Alquileres, Gimnasio y lo que venga.
+ * Registra el teléfono con la sesión del superadmin cada vez que se abre una de
+ * sus pantallas adentro de la app. Va en _app.tsx: vale para todas.
  */
 export function useRegistroDelTelefono(): void {
   const router = useRouter()
-  const enPanel = esRutaDePanel(router.pathname)
+  const enElSuperadmin = esRutaDelEquipo(router.pathname)
   const estado = useTelefono()
-  const token = enPanel && estado?.permiso === 'concedido' ? estado.token : null
+  const token = enElSuperadmin && estado?.permiso === 'concedido' ? estado.token : null
 
   useEffect(() => {
     if (!token || !estado) return

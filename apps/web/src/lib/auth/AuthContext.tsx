@@ -266,7 +266,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return
     }
     // Dentro de la app, el token de notificaciones de este teléfono viaja para
-    // darlo de baja: después de cerrar sesión no le llegan más avisos del negocio.
+    // darlo de baja: después de cerrar sesión no le llegan más avisos del equipo.
     const dispositivo = tokenDelTelefono()
     await fetch('/api/auth/logout', {
       method: 'POST',

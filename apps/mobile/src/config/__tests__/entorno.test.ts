@@ -7,7 +7,8 @@ describe('armarEntorno()', () => {
     const e = armarEntorno({})
     expect(e.origenDeLaWeb).toBe(WEB_DE_PRODUCCION)
     expect(e.urlDeEntrada).toBe('https://www.orbita.site/app')
-    expect(e.urlDeRespaldo).toBe('https://www.orbita.site/login')
+    // No hay otra puerta: el login común es de los clientes y la app no lo usa.
+    expect(Object.keys(e)).not.toContain('urlDeRespaldo')
     expect(e.reglas).toEqual({ hostDeLaWeb: 'www.orbita.site', dominioRaiz: 'orbita.site', hostsDeLaApi: [] })
     expect(e.sinCifrar).toBe(false)
   })
@@ -25,7 +26,7 @@ describe('armarEntorno()', () => {
     expect(e.sinCifrar).toBe(true)
   })
 
-  it('local con subdominios: la web en www.orbita.local y los negocios colgando de orbita.local', () => {
+  it('local con subdominios: la web en www.orbita.local y los negocios (que van al navegador) colgando de orbita.local', () => {
     const e = armarEntorno({ web: 'http://www.orbita.local:3001', api: 'http://localhost:3000' })
     expect(e.urlDeEntrada).toBe('http://www.orbita.local:3001/app')
     expect(e.reglas).toEqual({ hostDeLaWeb: 'www.orbita.local:3001', dominioRaiz: 'orbita.local', hostsDeLaApi: ['localhost:3000'] })
@@ -80,8 +81,8 @@ describe('esOscuro()', () => {
 
 describe('el servidor de prueba de las notificaciones', () => {
   it('solo con la web por http, que es probar en una computadora', () => {
-    expect(armarEntorno({ web: 'http://www.orbita.local:3001', pushDePrueba: 'http://10.0.2.2:3999/' }).pushDePrueba).toBe('http://10.0.2.2:3999')
-    expect(armarEntorno({ web: 'http://www.orbita.local:3001' }).pushDePrueba).toBeNull()
+    expect(armarEntorno({ web: 'http://localhost:3001', pushDePrueba: 'http://10.0.2.2:3999/' }).pushDePrueba).toBe('http://10.0.2.2:3999')
+    expect(armarEntorno({ web: 'http://localhost:3001' }).pushDePrueba).toBeNull()
   })
 
   it('contra staging o producción no existe, aunque venga la variable', () => {

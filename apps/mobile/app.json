@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "Órbita",
-    "slug": "orbita",
+    "slug": "orbita-site",
     "version": "1.0.0",
     "scheme": "orbita",
     "orientation": "default",
@@ -12,11 +12,10 @@
       "es": {
         "ios": {
           "CFBundleDisplayName": "Órbita",
-          "NSCameraUsageDescription": "Órbita usa la cámara para que saques fotos de tus productos y de tu negocio y las subas al panel.",
-          "NSPhotoLibraryUsageDescription": "Órbita accede a tus fotos para que elijas las imágenes de tus productos y de tu negocio.",
-          "NSMicrophoneUsageDescription": "Órbita usa el micrófono cuando grabás un video para subirlo a tu negocio.",
-          "NSLocationWhenInUseUsageDescription": "Órbita usa tu ubicación para completar la dirección de tu negocio cuando se lo pedís.",
-          "NSFaceIDUsageDescription": "Órbita usa Face ID para que entres a tu cuenta sin escribir la contraseña."
+          "NSCameraUsageDescription": "Órbita usa la cámara para que saques una foto o grabes un video y lo subas desde el panel.",
+          "NSPhotoLibraryUsageDescription": "Órbita accede a tus fotos para que elijas las imágenes y los videos que subís desde el panel.",
+          "NSMicrophoneUsageDescription": "Órbita usa el micrófono cuando grabás un video para subirlo desde el panel.",
+          "NSFaceIDUsageDescription": "Órbita usa Face ID para que entres al panel sin escribir la contraseña."
         }
       }
     },
@@ -27,10 +26,9 @@
         "CFBundleDevelopmentRegion": "es",
         "CFBundleAllowMixedLocalizations": true,
         "ITSAppUsesNonExemptEncryption": false,
-        "NSCameraUsageDescription": "Órbita usa la cámara para que saques fotos de tus productos y de tu negocio y las subas al panel.",
-        "NSPhotoLibraryUsageDescription": "Órbita accede a tus fotos para que elijas las imágenes de tus productos y de tu negocio.",
-        "NSMicrophoneUsageDescription": "Órbita usa el micrófono cuando grabás un video para subirlo a tu negocio.",
-        "NSLocationWhenInUseUsageDescription": "Órbita usa tu ubicación para completar la dirección de tu negocio cuando se lo pedís."
+        "NSCameraUsageDescription": "Órbita usa la cámara para que saques una foto o grabes un video y lo subas desde el panel.",
+        "NSPhotoLibraryUsageDescription": "Órbita accede a tus fotos para que elijas las imágenes y los videos que subís desde el panel.",
+        "NSMicrophoneUsageDescription": "Órbita usa el micrófono cuando grabás un video para subirlo desde el panel."
       }
     },
     "android": {
@@ -42,10 +40,7 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "permissions": [
-        "android.permission.ACCESS_FINE_LOCATION",
-        "android.permission.ACCESS_COARSE_LOCATION"
-      ],
+      "permissions": [],
       "blockedPermissions": [
         "android.permission.CAMERA",
         "android.permission.SYSTEM_ALERT_WINDOW",
@@ -87,7 +82,7 @@
       [
         "expo-local-authentication",
         {
-          "faceIDPermission": "Órbita usa Face ID para que entres a tu cuenta sin escribir la contraseña."
+          "faceIDPermission": "Órbita usa Face ID para que entres al panel sin escribir la contraseña."
         }
       ],
       [
@@ -98,6 +93,12 @@
           "defaultChannel": "avisos"
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "740b670a-09a0-45ec-b50c-7c09604db0f7"
+      }
+    },
+    "owner": "orbita2026s-team"
   }
 }

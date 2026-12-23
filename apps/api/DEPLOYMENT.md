@@ -666,30 +666,40 @@ con `https://api.orbita.site/api/v1/mcp`. Requiere un plan de Claude que permita
 
 ## Notificaciones de la app de celular
 
-La app de iOS y Android (`apps/mobile`) recibe en el teléfono los avisos del negocio: un pedido, un pago, una
-reserva, un chat que pide respuesta. Las manda esta API (`src/notificaciones-app/`) por el servicio de Expo, que
-entrega a Apple y a Google con un solo pedido HTTP. Cómo funciona de punta a punta: `apps/mobile/README.md`
-§ Notificaciones.
+La app de iOS y Android (`apps/mobile`) es del equipo de Órbita y recibe en el teléfono los avisos de la
+plataforma: una consulta de soporte, un cobro para revisar, alguien que pide hablar con una persona, un negocio
+nuevo. Las manda esta API (`src/notificaciones-app/`, `avisos-del-equipo.ts` y `NotificacionesEquipoService`) por
+el servicio de Expo, que entrega a Apple y a Google con un solo pedido HTTP. Cómo funciona de punta a punta:
+`apps/mobile/README.md` § Notificaciones.
 
-- **Migración** `20261207120000_dispositivos_app`: agrega la tabla `dispositivos_app` (un teléfono por fila, atado a
-  la sesión del panel con la que se registró). Es aditiva: `./deploy/prisma-prod.sh migrate deploy` antes de
-  `deploy.sh`, como siempre.
+- **Migración** `20261222150000_dispositivos_equipo`: agrega la tabla `dispositivos_equipo` (un teléfono por fila,
+  atado a la sesión del superadmin con la que se registró). Es aditiva: `./deploy/prisma-prod.sh migrate deploy`
+  antes de `deploy.sh`, como siempre.
 - **Secretos: ninguno obligatorio.** El servicio de Expo no pide clave para mandar. `EXPO_ACCESS_TOKEN` hace falta
   solo si se prende "Enhanced Security for Push Notifications" en expo.dev; ese día se suma a Secret Manager y a
   `SECRETS=` de `deploy.sh`. `EXPO_PUSH_API` es solo para probar en local contra un servidor que hace de Expo
   (`apps/mobile/scripts/expo-de-prueba.cjs`): no va en producción ni en staging.
 - **Sin cron.** El aviso sale en el mismo pedido que lo dispara (el pedido a Expo va primero, porque con
   `--cpu-throttling` lo que queda para después de responder casi no recibe CPU). Los teléfonos de sesiones
-  vencidas o revocadas se borran en el envío siguiente de ese negocio; los que Expo informa como desinstalados,
-  también.
-- **La sesión del panel dura 60 días adentro de la app** (7 en el navegador): `APP_MEMBER_REFRESH_DAYS` en
+  vencidas o revocadas y los de quien se desactivó en Admins se borran en el envío siguiente; los que Expo informa
+  como desinstalados, también.
+- **A quién le llega:** a quien puede abrir la pantalla del aviso, según su rol (`EVENTOS_DEL_EQUIPO`). Lo de
+  cobros, solo a los superadmin. El mail a soporte o a `ALERTAS_PLATAFORMA_EMAIL` sigue saliendo igual.
+- **La sesión del equipo dura 60 días adentro de la app** (7 en el navegador): `APP_PLATFORM_ADMIN_REFRESH_DAYS` en
   `auth.service.ts`. El BFF de la web marca el pedido cuando viene de la app.
-- **Para que lleguen a un teléfono real** faltan cuentas, no código: el proyecto de Expo, Firebase para Android y la
-  cuenta de Apple (`apps/mobile/README.md` § Lo que falta para que salgan de verdad). Hasta entonces la app no
-  ofrece activarlas y esta parte de la API no manda nada: sin teléfonos registrados, el envío no hace ningún
-  pedido a Expo.
+- **Para que lleguen a un teléfono real** faltan cuentas, no código (`apps/mobile/README.md` § Lo que falta para
+  que salgan de verdad). El proyecto de Expo ya está (22/12/2026). Faltan Firebase para Android, que quedó en
+  espera por decisión de Ale (23/12/2026: la organización de Google no deja crear la clave que pide Expo, la
+  política `iam.disableServiceAccountKeyCreation`, y permitirlo lo decide él), y la cuenta de Apple para el
+  iPhone. Hasta entonces la app no ofrece activarlas y esta parte de la API no manda nada: sin teléfonos
+  registrados, el envío no hace ningún pedido a Expo.
 - **Staging:** comparte la base de dev, así que un teléfono registrado contra staging recibe también lo que pase en
-  local con ese negocio.
+  local.
+- **Lo que quedó de cuando la app era de los negocios** (hasta el 22/12/2026) y ya no se usa: `NotificacionesAppService`,
+  la tabla `dispositivos_app` (migración `20261207120000_dispositivos_app`, vacía), los `celular:` de
+  `notifications.service.ts` y `APP_MEMBER_REFRESH_DAYS`. A `POST /app/dispositivos` ya no puede registrarse el
+  teléfono de un negocio (responde 401). Se limpia en dos pasos: primero el código y, en otra versión, la tabla
+  (§ Rollback).
 
 ## Ver logs
 

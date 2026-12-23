@@ -16,11 +16,11 @@ export type AvisoALaApp =
   // Las notificaciones del teléfono (lib/app/telefono.ts): pedir cómo están,
   // pedir el permiso del sistema, o abrir los ajustes del teléfono si se negó.
   | { tipo: 'notificaciones'; accion: 'estado' | 'pedir' | 'ajustes' }
-  // De quién es la sesión (lib/app/cuenta.ts): del equipo de Órbita o de un
-  // negocio. Con una del equipo, la app pide la huella, la cara o el patrón del
-  // teléfono antes de mostrar nada. `recien`: acaba de entrar con su contraseña
-  // (solo lo dice la entrada de la app), y entonces no se le pide además.
-  | { tipo: 'cuenta'; de: 'equipo' | 'negocio'; recien?: boolean }
+  // Hay una sesión del equipo de Órbita (lib/app/cuenta.ts): la app pide la
+  // huella, la cara o el patrón del teléfono antes de mostrar nada. `recien`:
+  // acaba de entrar con su contraseña (solo lo dice la entrada de la app), y
+  // entonces no se le pide además.
+  | { tipo: 'cuenta'; de: 'equipo'; recien?: boolean }
 
 /**
  * Lo que la app le cuenta a la página de las notificaciones del teléfono. Llega

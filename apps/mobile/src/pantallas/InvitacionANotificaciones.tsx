@@ -5,8 +5,8 @@ import { COLORES, CUBRE_TODO, TOQUE_MINIMO } from '../tema'
 
 // ─── La invitación a activar las notificaciones ─────────────────────────────
 //
-// Aparece una sola vez, encima del panel, la primera vez que se ve el panel de
-// un negocio (ver notificaciones/useTelefono.ts). Antes de gastar el pedido del
+// Aparece una sola vez, encima del superadmin, la primera vez que se lo ve
+// (ver notificaciones/useTelefono.ts). Antes de gastar el pedido del
 // sistema (que se puede mostrar una vez, dos en Android) dice para qué son, y
 // deja contestar "Ahora no" sin quemarlo. "Activar" muestra el pedido del sistema.
 //
@@ -53,7 +53,7 @@ export function InvitacionANotificaciones({ alAceptar, alRechazar }: { alAceptar
         </View>
         <Text style={estilos.titulo} accessibilityRole="header">Enterate al instante</Text>
         <Text style={estilos.cuerpo}>
-          Te avisamos cuando entra un pedido, una reserva o un chat que necesita respuesta, aunque no tengas la app abierta.
+          Te avisamos cuando entra una consulta de soporte, cuando se crea un negocio o cuando hay algo para revisar, aunque no tengas la app abierta.
         </Text>
 
         <Pressable
@@ -73,7 +73,7 @@ export function InvitacionANotificaciones({ alAceptar, alRechazar }: { alAceptar
           <Text style={estilos.textoSecundario}>Ahora no</Text>
         </Pressable>
 
-        <Text style={estilos.nota}>Solo avisos de tu negocio, nunca publicidad.</Text>
+        <Text style={estilos.nota}>Solo avisos de la plataforma, para el equipo.</Text>
       </Animated.View>
     </View>
   )

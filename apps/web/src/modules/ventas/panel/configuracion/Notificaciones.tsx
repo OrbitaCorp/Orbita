@@ -12,20 +12,14 @@
 //   2. Rediseño. Antes era una grilla pelada de nueve filas iguales; ahora los
 //      avisos van agrupados por tema, cada canal se explica arriba con su
 //      tarjeta, y cada fila tiene su ícono para que se lea de un vistazo.
-//
-// 07/12 — Tercer canal: "En el celular", con la app de Órbita (apps/mobile).
-//   Lo que pide atender algo viene prendido y los resúmenes y la cuenta,
-//   apagados (AL_CELULAR_POR_DEFECTO, igual que en la API). Dentro de la app,
-//   arriba de todo, el estado de ESTE teléfono: activar el permiso, abrir los
-//   ajustes si se negó, o probar que la notificación llegue.
 
 import { useEffect, useMemo, useState } from 'react'
 import {
-    Bell, Mail, Smartphone, ShoppingBag, XCircle, PackageX, RotateCcw, Ban,
+    Bell, Mail, ShoppingBag, XCircle, PackageX, RotateCcw, Ban,
     CreditCard, UserPlus, Sun, CalendarDays, Check,
     PartyPopper, Star, Globe, Receipt, Send, MessageCircleWarning, Sparkles,
 } from 'lucide-react'
-import type { ComponentType, CSSProperties } from 'react'
+import type { ComponentType } from 'react'
 import { Card } from '@/design-system/components/Card'
 import { Button } from '@/design-system/components/Button'
 import { Toast } from '@/design-system/components/Toast'
@@ -37,10 +31,9 @@ import {
     ApiError, panelGetNotificationConfig, panelUpdateNotificationConfig,
     type ApiNotificationChannels, type ApiNotificationMatrix,
 } from '@/lib/api'
-import { pedirALaApp, probarTelefono, registrarTelefono, useTelefono } from '@/lib/app/telefono'
 
 type IconType = ComponentType<{ size?: number; strokeWidth?: number; color?: string }>
-type Canal = 'panel' | 'email' | 'app'
+type Canal = 'panel' | 'email'
 
 // Los eventos que valida el backend (businesses.service.ts), agrupados por
 // tema: "qué pasó con una venta", "qué pasó con el stock", "los resúmenes".
@@ -108,43 +101,14 @@ export const GRUPOS: { titulo: string; desc: string; eventos: { key: string; lab
 
 const EVENTOS = GRUPOS.flatMap(g => g.eventos)
 
-/**
- * Lo que va al celular si el dueño nunca lo tocó: lo que pide atender algo, sí;
- * los resúmenes y la cuenta, no. Es CELULAR_POR_DEFECTO de la API
- * (apps/api/src/notificaciones-app/avisos.ts): un test cuida que digan lo mismo.
- */
-export const AL_CELULAR_POR_DEFECTO: Record<string, boolean> = {
-    nuevo_pedido: true, pago_confirmado: true, pedido_cancelado: true, cancelacion_pedida: true, devolucion: true, primera_venta: true,
-    orbi_necesita_atencion: true, orbi_pedido_pendiente: true, stock_critico: true, resena_nueva: true,
-    cliente_nuevo: false, resumen_diario: false, reporte_semanal: false, dominio_comprado: false, cobro_suscripcion: false,
-}
-
-/** La invitación a crear cuenta le llega al cliente: el celular del negocio no aplica. */
-export const aplica = (evento: string, canal: Canal): boolean => !(canal === 'app' && evento === 'invitacion_cuenta_invitado')
-
-// Los tres canales vivos. WhatsApp se sacó (ver cabecera del archivo).
-const CANALES: { key: Canal; label: string; corto: string; desc: string; Icon: IconType; color: string; fondo: string }[] = [
-    { key: 'panel', label: 'En el panel',   corto: 'Panel',   desc: 'Aparece en la campanita, arriba a la derecha', Icon: Bell, color: 'var(--color-primary)', fondo: 'var(--color-primary-bg)' },
-    { key: 'email', label: 'Por email',     corto: 'Email',   desc: 'Te llega al correo de tu cuenta y al de tu equipo', Icon: Mail, color: 'var(--color-success)', fondo: 'var(--color-success-bg)' },
-    { key: 'app',   label: 'En el celular', corto: 'Celular', desc: 'Notificación de la app de Órbita, en tu teléfono y en el de tu equipo', Icon: Smartphone, color: 'var(--color-warning)', fondo: 'var(--color-warning-bg)' },
+// Los dos canales vivos. WhatsApp se sacó (ver cabecera del archivo).
+const CANALES: { key: Canal; label: string; desc: string; Icon: IconType; color: string }[] = [
+    { key: 'panel', label: 'En el panel', desc: 'Aparece en la campanita, arriba a la derecha', Icon: Bell, color: 'var(--color-primary)' },
+    { key: 'email', label: 'Por email',   desc: 'Te llega al correo de tu cuenta y al de tu equipo', Icon: Mail, color: 'var(--color-success)' },
 ]
 
 const matrizVacia = (): ApiNotificationMatrix =>
-    Object.fromEntries(EVENTOS.map(e => [e.key, {
-        ...(e.defecto ?? { panel: true, email: false }),
-        ...(aplica(e.key, 'app') ? { app: AL_CELULAR_POR_DEFECTO[e.key] ?? false } : {}),
-    }]))
-
-/**
- * Lo guardado, completado con los valores por defecto evento por evento: una
- * matriz de antes del celular no trae `app`, y entonces vale el de fábrica
- * (lo mismo que hace la API).
- */
-export function completar(guardada: ApiNotificationMatrix | null | undefined): ApiNotificationMatrix {
-    const base = matrizVacia()
-    for (const [k, v] of Object.entries(guardada ?? {})) base[k] = { ...base[k], ...v }
-    return limpiar(base)
-}
+    Object.fromEntries(EVENTOS.map(e => [e.key, e.defecto ?? { panel: true, email: false }]))
 
 export default function Notificaciones({ ir }: { ir: (v: VistaConfig) => void }) {
     void ir
@@ -174,7 +138,7 @@ export default function Notificaciones({ ir }: { ir: (v: VistaConfig) => void })
                 // guardado (negocios viejos, eventos agregados después) y se
                 // descarta la clave `whatsapp` que puedan tener las matrices
                 // viejas: el canal ya no existe.
-                const completa = completar(r.matrix)
+                const completa = limpiar({ ...matrizVacia(), ...r.matrix })
                 setMatriz(completa)
                 setOriginal(JSON.stringify(completa))
                 setErrorCarga(null)
@@ -193,21 +157,19 @@ export default function Notificaciones({ ir }: { ir: (v: VistaConfig) => void })
     // Prende o apaga una columna entera — con nueve eventos, ir uno por uno
     // para "quiero todo por email" era tedioso.
     const cambiarColumna = (canal: Canal, on: boolean) => {
-        setMatriz(m => ({
-            ...m,
-            ...Object.fromEntries(EVENTOS.filter(e => aplica(e.key, canal)).map(e => [e.key, { ...m[e.key], [canal]: on }])),
-        }) as ApiNotificationMatrix)
+        setMatriz(m => Object.fromEntries(
+            EVENTOS.map(e => [e.key, { ...m[e.key], [canal]: on }]),
+        ) as ApiNotificationMatrix)
     }
 
-    const deCanal = (canal: Canal) => EVENTOS.filter(e => aplica(e.key, canal))
-    const activos = (canal: Canal) => deCanal(canal).filter(e => matriz[e.key]?.[canal]).length
+    const activos = (canal: Canal) => EVENTOS.filter(e => matriz[e.key]?.[canal]).length
 
     const guardar = async () => {
         if (guardando || !hayCambios) return
         setGuardando(true)
         try {
             const r = await panelUpdateNotificationConfig(matriz)
-            const completa = completar(r.matrix)
+            const completa = limpiar({ ...matrizVacia(), ...r.matrix })
             setMatriz(completa)
             setOriginal(JSON.stringify(completa))
             setToast({ variant: 'success', msg: 'Preferencias guardadas' })
@@ -218,14 +180,12 @@ export default function Notificaciones({ ir }: { ir: (v: VistaConfig) => void })
         }
     }
 
-    const COLS = '1fr 84px 84px 84px'
-    // En el celular, una columna angosta por canal (ver el <style> de abajo).
-    const COLS_MOVIL = `repeat(${CANALES.length}, 48px)`
+    const COLS = '1fr 92px 92px'
 
     return (
         <div className="notif-page panel-page panel-page--form">
             <style>{`
-                @media (max-width: 900px) {
+                @media (max-width: 640px) {
                     .notif-canales { grid-template-columns: minmax(0,1fr) !important; }
                 }
                 .notif-cols-movil { display: none; }
@@ -244,28 +204,23 @@ export default function Notificaciones({ ir }: { ir: (v: VistaConfig) => void })
                     .notif-canal-ic { background: transparent !important; width: 22px !important; height: 22px !important; }
                     .notif-todos { min-height: 44px; font-size: 13px !important; }
                     /* La matriz aviso x canal: cada aviso es una fila con sus
-                       interruptores a la derecha, y los nombres de las columnas
-                       (Panel, Email, Celular) van en el título de cada grupo.
-                       Con tres canales las columnas son de 48px: entran en un
-                       teléfono de 360 sin dejar el texto en un hilo. */
-                    .notif-grupo-head { display: grid; grid-template-columns: minmax(0,1fr) ${COLS_MOVIL}; column-gap: 2px; padding: 14px 16px 8px !important; }
+                       dos interruptores a la derecha, y los nombres de las
+                       columnas (Panel, Email) van en el título de cada grupo. */
+                    .notif-grupo-head { display: grid; grid-template-columns: minmax(0,1fr) 52px 52px; column-gap: 4px; padding: 14px 16px 8px !important; }
                     .notif-grupo-head > div:nth-child(1), .notif-grupo-head > div:nth-child(2) { grid-column: 1; }
                     .notif-grupo-head > .notif-cols-movil {
-                        display: grid; grid-template-columns: ${COLS_MOVIL}; column-gap: 2px;
-                        grid-column: 2 / ${CANALES.length + 2}; grid-row: 1 / 3; align-self: end;
-                        font-size: 11.5px; font-weight: 500; color: var(--color-muted); text-align: center;
+                        display: grid; grid-template-columns: 52px 52px; column-gap: 4px;
+                        grid-column: 2 / 4; grid-row: 1 / 3; align-self: end;
+                        font-size: 12px; font-weight: 500; color: var(--color-muted); text-align: center;
                     }
                     .notif-page .ds-tabla-fila.notif-fila {
-                        display: grid !important; grid-template-columns: minmax(0,1fr) ${COLS_MOVIL} !important;
-                        align-items: center !important; gap: 2px !important; padding: 12px 16px !important;
+                        display: grid !important; grid-template-columns: minmax(0,1fr) 52px 52px !important;
+                        align-items: center !important; gap: 4px !important; padding: 12px 16px !important;
                     }
                     .notif-fila > [data-col]::before { display: none !important; }
                     .notif-fila > [data-col]:not([data-principal]) { justify-content: center !important; }
                     .notif-fila > [data-principal] { justify-content: flex-start !important; }
                     .notif-fila > [data-principal] > div:first-child { display: none !important; }
-                    /* La tarjeta "Este teléfono" (dentro de la app): el botón, a lo ancho. */
-                    .notif-telefono-accion { flex: 1 1 100% !important; }
-                    .notif-telefono-accion > button { width: 100% !important; min-height: 44px; }
                     .notif-fila > [data-principal] > div:last-child { flex: 1 1 auto !important; min-width: 0 !important; }
                     .notif-fila > [data-principal] > div:last-child > div:first-child { font-size: 15px !important; }
                     .notif-fila > [data-principal] > div:last-child > div:last-child { font-size: 13px !important; line-height: 1.4; margin-top: 2px !important; }
@@ -290,21 +245,17 @@ export default function Notificaciones({ ir }: { ir: (v: VistaConfig) => void })
                 </div>
             )}
 
-            {/* Dentro de la app: cómo está ESTE teléfono (fuera de la app no se dibuja). */}
-            <EsteTelefono avisar={setToast} />
-
-            {/* Los canales, explicados — antes eran palabras sueltas en un
-                encabezado de tabla y no se entendía a dónde llegaba cada
+            {/* Los dos canales, explicados — antes eran dos palabras sueltas en
+                un encabezado de tabla y no se entendía a dónde llegaba cada
                 aviso. De paso, cada tarjeta prende o apaga su columna entera. */}
-            <div className="notif-canales" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 12, marginBottom: 16 }}>
+            <div className="notif-canales" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 16 }}>
                 {CANALES.map(c => {
                     const n = activos(c.key)
-                    const total = deCanal(c.key).length
-                    const todos = n === total
+                    const todos = n === EVENTOS.length
                     return (
                         <Card key={c.key} padding="sm">
                             <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
-                                <div className="notif-canal-ic" style={{ width: 36, height: 36, borderRadius: 9, flexShrink: 0, display: 'grid', placeItems: 'center', background: c.fondo }}>
+                                <div className="notif-canal-ic" style={{ width: 36, height: 36, borderRadius: 9, flexShrink: 0, display: 'grid', placeItems: 'center', background: c.key === 'panel' ? 'var(--color-primary-bg)' : 'var(--color-success-bg)' }}>
                                     <c.Icon size={17} strokeWidth={1.8} color={c.color} />
                                 </div>
                                 <div style={{ minWidth: 0, flex: 1 }}>
@@ -312,7 +263,7 @@ export default function Notificaciones({ ir }: { ir: (v: VistaConfig) => void })
                                     <div style={{ fontSize: 12, color: 'var(--color-muted)', marginTop: 2, lineHeight: 1.45 }}>{c.desc}</div>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 10 }}>
                                         <span style={{ fontSize: 11.5, color: 'var(--color-subtle)', fontFamily: '"Geist Mono", monospace' }}>
-                                            {cargando && original === '' ? '-' : `${n} de ${total}`}
+                                            {cargando && original === '' ? '-' : `${n} de ${EVENTOS.length}`}
                                         </span>
                                         <button
                                             type="button"
@@ -335,7 +286,7 @@ export default function Notificaciones({ ir }: { ir: (v: VistaConfig) => void })
             <Card className="ds-tabla" style={{ padding: 0, overflow: 'hidden' }}>
                 <div className="ds-tabla-head" style={{ display: 'grid', gridTemplateColumns: COLS, alignItems: 'center', gap: 8, padding: '11px 20px', borderBottom: '1px solid var(--color-border)' }}>
                     <span style={enc}>Aviso</span>
-                    {CANALES.map(c => <span key={c.key} style={{ ...enc, textAlign: 'center' }}>{c.corto}</span>)}
+                    {CANALES.map(c => <span key={c.key} style={{ ...enc, textAlign: 'center' }}>{c.key === 'panel' ? 'Panel' : 'Email'}</span>)}
                 </div>
 
                 {cargando && original === '' ? (
@@ -349,7 +300,7 @@ export default function Notificaciones({ ir }: { ir: (v: VistaConfig) => void })
                                         <SkeletonText width="62%" height={9} delay={i * 70 + 40} />
                                     </div>
                                 </div>
-                                {[0, 1, 2].map(j => (
+                                {[0, 1].map(j => (
                                     <div key={j} style={{ display: 'grid', placeItems: 'center' }}>
                                         <Skeleton width={36} height={20} radius={9999} delay={i * 70 + j * 30} />
                                     </div>
@@ -364,10 +315,10 @@ export default function Notificaciones({ ir }: { ir: (v: VistaConfig) => void })
                                 <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--color-text)', letterSpacing: '-0.01em' }}>{g.titulo}</div>
                                 <div style={{ fontSize: 11.5, color: 'var(--color-muted)', marginTop: 1 }}>{g.desc}</div>
                                 {/* Solo en el celular: los nombres de las columnas de interruptores. */}
-                                <div className="notif-cols-movil" aria-hidden="true">{CANALES.map(c => <span key={c.key}>{c.corto}</span>)}</div>
+                                <div className="notif-cols-movil" aria-hidden="true"><span>Panel</span><span>Email</span></div>
                             </div>
                             {g.eventos.map((e, i) => {
-                                const apagado = !matriz[e.key]?.panel && !matriz[e.key]?.email && !matriz[e.key]?.app
+                                const apagado = !matriz[e.key]?.panel && !matriz[e.key]?.email
                                 return (
                                     <div
                                         key={e.key}
@@ -384,10 +335,8 @@ export default function Notificaciones({ ir }: { ir: (v: VistaConfig) => void })
                                             </div>
                                         </div>
                                         {CANALES.map(c => (
-                                            <div key={c.key} data-col={c.corto} style={{ display: 'grid', placeItems: 'center' }}>
-                                                {aplica(e.key, c.key)
-                                                    ? <ToggleCfg label={`${e.label}: ${c.corto}`} on={matriz[e.key]?.[c.key] ?? false} onChange={(v: boolean) => cambiar(e.key, c.key, v)} />
-                                                    : <span title="Le llega al cliente: no va al celular de tu equipo" style={{ fontSize: 13, color: 'var(--color-subtle)' }}>—</span>}
+                                            <div key={c.key} data-col={c.key === 'panel' ? 'Panel' : 'Email'} style={{ display: 'grid', placeItems: 'center' }}>
+                                                <ToggleCfg on={matriz[e.key]?.[c.key] ?? false} onChange={(v: boolean) => cambiar(e.key, c.key, v)} />
                                             </div>
                                         ))}
                                     </div>
@@ -442,7 +391,7 @@ export default function Notificaciones({ ir }: { ir: (v: VistaConfig) => void })
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: 'var(--color-muted)', marginTop: 12 }}>
                 <Check size={13} strokeWidth={2.2} color="var(--color-success)" />
-                <span>Los avisos por email y al celular les llegan a vos y a todo tu equipo activo (al celular, a quien tenga la app de Órbita con la sesión abierta) — excepto "Invitación a crear cuenta", que le llega al cliente.</span>
+                <span>Los avisos por email les llegan a vos y a todo tu equipo activo — excepto "Invitación a crear cuenta", que le llega al cliente.</span>
             </div>
 
             {toast && (
@@ -456,112 +405,21 @@ export default function Notificaciones({ ir }: { ir: (v: VistaConfig) => void })
 
 // Saca la clave `whatsapp` de las matrices guardadas antes de que el canal se
 // diera de baja: si la dejáramos, el "¿hay cambios?" comparando JSON marcaría
-// diferencia sola apenas se toca cualquier toggle. Quedan dos excepciones, que
-// sí salen por WhatsApp desde el número de Órbita: el reporte semanal (prendido
-// salvo que el dueño lo apague) y los pedidos nuevos (`whatsapp_orbi`). `app`
-// (el celular) queda solo si es un sí o un no: si falta, la API usa su valor
-// por defecto.
+// diferencia sola apenas se toca cualquier toggle. La excepción es el reporte
+// semanal, que sí sale por WhatsApp: prendido salvo que el dueño lo apague.
 function limpiar(m: ApiNotificationMatrix): ApiNotificationMatrix {
     return Object.fromEntries(
         Object.entries(m).map(([k, v]) => [k, k === 'reporte_semanal'
-            ? { ...basicos(k, v), whatsapp: v?.whatsapp !== false }
+            ? { panel: !!v?.panel, email: !!v?.email, whatsapp: v?.whatsapp !== false }
             : k === 'nuevo_pedido'
                 ? conPedidosPorWhatsapp(v, v?.whatsapp_orbi !== false)
-                : basicos(k, v)]),
+                : { panel: !!v?.panel, email: !!v?.email }]),
     ) as ApiNotificationMatrix
-}
-
-/** Panel, email y, si se eligió, el celular: lo que tiene cualquier aviso. */
-function basicos(evento: string, v: ApiNotificationChannels | undefined): ApiNotificationChannels {
-    return { panel: !!v?.panel, email: !!v?.email, ...(typeof v?.app === 'boolean' && aplica(evento, 'app') ? { app: v.app } : {}) }
 }
 
 // Prendido es no tener la clave: así una API anterior, que no la conoce, sigue aceptando el resto de la matriz.
 function conPedidosPorWhatsapp(v: ApiNotificationChannels | undefined, on: boolean): ApiNotificationChannels {
-    return { ...basicos('nuevo_pedido', v), ...(on ? {} : { whatsapp_orbi: false }) }
+    return { panel: !!v?.panel, email: !!v?.email, ...(on ? {} : { whatsapp_orbi: false }) }
 }
-
-// ─── Este teléfono (solo dentro de la app) ──────────────────────────────────
-//
-// La columna "Celular" dice QUÉ avisos van al celular, para todo el equipo.
-// Esto dice si ESTE teléfono los puede recibir: el permiso del sistema es de
-// cada teléfono, y sin él no llega nada aunque la columna esté prendida.
-
-type Tono = 'ok' | 'pendiente' | 'apagado'
-
-function EsteTelefono({ avisar }: { avisar: (t: { variant: 'success' | 'error'; msg: string }) => void }) {
-    const telefono = useTelefono()
-    const [probando, setProbando] = useState(false)
-    if (!telefono) return null
-
-    const probar = async () => {
-        if (!telefono.token || probando) return
-        setProbando(true)
-        try {
-            let r = await probarTelefono(telefono.token)
-            // La API no tenía este teléfono (se dio de baja en otro lado): se registra de nuevo y se prueba otra vez.
-            if (!r.enviado && r.motivo === 'sin-registrar' && (await registrarTelefono(telefono, { forzar: true })) === 'ok') {
-                r = await probarTelefono(telefono.token)
-            }
-            avisar(r.enviado
-                ? { variant: 'success', msg: 'Listo: te mandamos una notificación de prueba' }
-                : { variant: 'error', msg: 'No se pudo mandar la prueba. Revisá la conexión y probá de nuevo.' })
-        } finally {
-            setProbando(false)
-        }
-    }
-
-    let tono: Tono
-    let titulo: string
-    let texto: string
-    let accion: React.ReactNode = null
-    if (!telefono.disponible) {
-        tono = 'apagado'
-        titulo = 'Sin notificaciones en esta versión'
-        texto = 'Esta versión de la app todavía no recibe notificaciones.'
-    } else if (telefono.permiso === 'concedido' && !telefono.token) {
-        // Hay permiso, pero el teléfono todavía no consiguió su dirección de notificaciones (sin internet, por ejemplo).
-        tono = 'pendiente'
-        titulo = 'Conectando este teléfono…'
-        texto = 'Las notificaciones están permitidas, pero el teléfono todavía no se pudo conectar. Revisá que tenga internet.'
-        accion = <Button variant="outline" size="sm" onClick={() => pedirALaApp('estado')}>Reintentar</Button>
-    } else if (telefono.permiso === 'concedido') {
-        tono = 'ok'
-        titulo = 'Las notificaciones llegan a este teléfono'
-        texto = 'Te llegan los avisos que estén prendidos en la columna "Celular".'
-        accion = <Button variant="outline" size="sm" loading={probando} disabled={!telefono.token} onClick={() => void probar()}>Probar en este teléfono</Button>
-    } else if (telefono.permiso === 'denegado' && !telefono.puedePreguntar) {
-        tono = 'pendiente'
-        titulo = 'Las notificaciones están apagadas'
-        // Llega acá si se apagaron en los ajustes o si se dijo que no dos veces al pedido: el teléfono ya no vuelve a preguntar.
-        texto = 'Este teléfono no deja que Órbita te avise. Prendelas en sus ajustes para enterarte de cada pedido al instante.'
-        accion = <Button variant="primary" size="sm" onClick={() => pedirALaApp('ajustes')}>Abrir los ajustes</Button>
-    } else {
-        tono = 'pendiente'
-        titulo = 'Activá las notificaciones'
-        texto = 'Enterate al instante de cada pedido, aunque no tengas la app abierta.'
-        accion = <Button variant="primary" size="sm" onClick={() => pedirALaApp('pedir')}>Activar notificaciones</Button>
-    }
-
-    const color = tono === 'ok' ? 'var(--color-success)' : tono === 'pendiente' ? 'var(--color-warning)' : 'var(--color-muted)'
-    const fondo = tono === 'ok' ? 'var(--color-success-bg)' : tono === 'pendiente' ? 'var(--color-warning-bg)' : 'var(--color-surface-alt)'
-    return (
-        <Card padding="sm" style={{ marginBottom: 12 }}>
-            <section aria-label="Este teléfono" className="notif-telefono" style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-                <div style={{ width: 36, height: 36, borderRadius: 9, flexShrink: 0, display: 'grid', placeItems: 'center', background: fondo }}>
-                    <Smartphone size={17} strokeWidth={1.8} color={color} />
-                </div>
-                <div style={{ minWidth: 0, flex: '1 1 220px' }}>
-                    <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--color-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Este teléfono</div>
-                    <div role="status" style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--color-text)', marginTop: 2 }}>{titulo}</div>
-                    <div style={{ fontSize: 12, color: 'var(--color-muted)', marginTop: 2, lineHeight: 1.45 }}>{texto}</div>
-                </div>
-                {accion && <div className="notif-telefono-accion" style={accionEstilo}>{accion}</div>}
-            </section>
-        </Card>
-    )
-}
-
-const accionEstilo: CSSProperties = { flex: '0 0 auto' }
 
 const enc: React.CSSProperties = { fontSize: 11, fontWeight: 600, color: 'var(--color-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }

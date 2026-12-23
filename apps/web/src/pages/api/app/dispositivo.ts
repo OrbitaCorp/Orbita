@@ -4,11 +4,12 @@ import { appDesdeUserAgent } from '@/lib/app/enApp'
 import { TOKEN_DE_EXPO } from '@/lib/app/telefono'
 
 // POST /api/app/dispositivo  { token }
-// Ata el teléfono (su token de Expo) a la sesión del panel, para que le lleguen
-// las notificaciones del negocio (lib/app/telefono.ts). La sesión es la cookie
-// httpOnly del panel: la app no la puede leer, por eso el registro pasa por acá
-// y no lo hace la app sola. La API valida la sesión y guarda el teléfono
-// (apps/api/src/notificaciones-app).
+// Ata el teléfono (su token de Expo) a la sesión del superadmin, para que le
+// lleguen los avisos del equipo de Órbita (lib/app/telefono.ts). La sesión es la
+// cookie httpOnly del panel: la app no la puede leer, por eso el registro pasa
+// por acá y no lo hace la app sola. La API valida que la sesión sea de alguien
+// del equipo y guarda el teléfono (apps/api/src/notificaciones-app); con la de
+// un negocio responde 401.
 //
 // Solo desde la app: la plataforma y la versión salen de su User-Agent
 // (lib/app/enApp.ts). No es una barrera de seguridad (el User-Agent se puede

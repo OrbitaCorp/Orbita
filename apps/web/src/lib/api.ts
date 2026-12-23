@@ -3042,9 +3042,7 @@ export function resetMemberPassword(id: string, sendEmail: boolean) {
 // del backend era un stub). La clave queda opcional solo para leer matrices
 // guardadas de antes; el panel no la muestra ni la manda.
 // `whatsapp_orbi`: solo en `nuevo_pedido` y solo se guarda en false (el dueño apagó los pedidos por WhatsApp).
-// `app` (07/12): al celular, con la app de Órbita. Opcional: una matriz guardada
-// antes no lo trae, y la API usa su valor por defecto (CELULAR_POR_DEFECTO).
-export type ApiNotificationChannels = { panel: boolean; email: boolean; app?: boolean; whatsapp?: boolean; whatsapp_orbi?: boolean }
+export type ApiNotificationChannels = { panel: boolean; email: boolean; whatsapp?: boolean; whatsapp_orbi?: boolean }
 export type ApiNotificationMatrix = Record<string, ApiNotificationChannels>
 
 export function panelGetNotificationConfig() {

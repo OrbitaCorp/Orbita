@@ -1,9 +1,9 @@
-// ─── Las notificaciones del negocio, en el armazón ──────────────────────────
+// ─── Las notificaciones del equipo, en el armazón ───────────────────────────
 //
 // Lo usa Armazon.tsx. Junta lo del teléfono (telefono.ts) con lo que pasa en
 // la app: cuenta a la página cómo están (cada vez que cambian), atiende lo que
 // la página pide, abre la pantalla de la notificación tocada e invita a
-// activarlas la primera vez que se ve el panel de un negocio.
+// activarlas la primera vez que se ve el superadmin.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppState } from 'react-native'
@@ -29,7 +29,7 @@ export interface Telefono {
   invitando: boolean
   /** La página pidió algo (mensaje 'notificaciones' del puente). */
   atender: (accion: 'estado' | 'pedir' | 'ajustes') => void
-  /** Qué se ve: true si es el panel de un negocio. Es donde se invita. */
+  /** Qué se ve: true si es el superadmin. Es donde se invita. */
   enElPanel: (siONo: boolean) => void
   /** Si la página tiene un cuadro abierto: mientras tanto no se invita (nada de un cuadro encima de otro). */
   conCuadro: (siONo: boolean) => void
@@ -135,7 +135,7 @@ export function useTelefono({ alTocar, contar }: {
     }
   }, [actualizar, pedir])
 
-  // La invitación: con el panel de un negocio a la vista y sin un cuadro de la
+  // La invitación: con el superadmin a la vista y sin un cuadro de la
   // página abierto, si todavía no dijo que sí ni que no (o dijo "Ahora no" hace
   // más de una semana).
   useEffect(() => {

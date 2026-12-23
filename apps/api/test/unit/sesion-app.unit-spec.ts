@@ -20,13 +20,14 @@ function auth(stored: Record<string, unknown> | null = null) {
     business: { findUnique: jest.fn() },
   };
   const telefonos = { seguirSesion: jest.fn().mockResolvedValue(undefined), olvidarSesion: jest.fn().mockResolvedValue(undefined) };
+  const delEquipo = { seguirSesion: jest.fn().mockResolvedValue(undefined), olvidarSesion: jest.fn().mockResolvedValue(undefined) };
   const config = { getOrThrow: () => 'test-secret-de-al-menos-32-caracteres', get: () => undefined };
-  const svc = new AuthService(prisma as never, {} as never, config as never, undefined, undefined, telefonos as never);
+  const svc = new AuthService(prisma as never, {} as never, config as never, undefined, undefined, telefonos as never, delEquipo as never);
   const diasDelNuevo = () => {
     const { expiresAt } = prisma.refreshToken.create.mock.calls.at(-1)![0].data as { expiresAt: Date };
     return Math.round((expiresAt.getTime() - Date.now()) / DIA);
   };
-  return { svc, prisma, telefonos, diasDelNuevo };
+  return { svc, prisma, telefonos, delEquipo, diasDelNuevo };
 }
 
 const sesion = (over: Record<string, unknown> = {}) => ({
@@ -90,6 +91,35 @@ describe('los teléfonos siguen a la sesión', () => {
     await svc.logout('x'.repeat(64), 'ExponentPushToken[abcdefghij]');
     expect(prisma.refreshToken.update).not.toHaveBeenCalled();
     expect(telefonos.olvidarSesion).toHaveBeenCalledWith({ id: 'rt-viejo', memberId: 'm-1', businessId: 'b-1' }, 'ExponentPushToken[abcdefghij]');
+  });
+});
+
+// 22/12: la app es del equipo de Órbita. El teléfono de alguien del equipo sigue a su sesión del superadmin.
+describe('los teléfonos del equipo siguen a la sesión del superadmin', () => {
+  const delSuperadmin = (over: Record<string, unknown> = {}) => sesion({ userId: 'a-1', userType: 'PLATFORM_ADMIN', businessId: null, ...over });
+
+  it('al rotar el refresh token del superadmin, sus teléfonos pasan a la sesión nueva', async () => {
+    const { svc, telefonos, delEquipo } = auth(delSuperadmin());
+    await svc.refresh('x'.repeat(64), { app: true });
+    expect(delEquipo.seguirSesion).toHaveBeenCalledWith('rt-viejo', 'rt-nuevo');
+    expect(telefonos.seguirSesion).not.toHaveBeenCalled();
+  });
+
+  it('al cerrar la sesión del superadmin se da de baja su teléfono', async () => {
+    const { svc, telefonos, delEquipo } = auth(delSuperadmin());
+    await svc.logout('x'.repeat(64), 'ExponentPushToken[abcdefghij]');
+    expect(delEquipo.olvidarSesion).toHaveBeenCalledWith({ id: 'rt-viejo', adminId: 'a-1' }, 'ExponentPushToken[abcdefghij]');
+    expect(telefonos.olvidarSesion).not.toHaveBeenCalled();
+  });
+
+  it('la sesión de un negocio o de un cliente no toca los teléfonos del equipo', async () => {
+    for (const s of [sesion(), sesion({ userType: 'CUSTOMER' })]) {
+      const { svc, delEquipo } = auth(s);
+      await svc.refresh('x'.repeat(64));
+      await svc.logout('x'.repeat(64), 'ExponentPushToken[abcdefghij]');
+      expect(delEquipo.seguirSesion).not.toHaveBeenCalled();
+      expect(delEquipo.olvidarSesion).not.toHaveBeenCalled();
+    }
   });
 });
 

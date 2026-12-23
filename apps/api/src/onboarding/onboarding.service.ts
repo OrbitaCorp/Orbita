@@ -4,10 +4,12 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { NotificacionesEquipoService } from '../notificaciones-app/notificaciones-equipo.service';
 import { leerModulosAlta } from './modulos-alta';
 import { AuthService } from '../auth/auth.service';
 import { MailService } from '../mail/mail.service';
@@ -157,6 +159,9 @@ export class OnboardingService {
     private readonly prisma: PrismaService,
     private readonly authService: AuthService,
     private readonly mail: MailService,
+    // El teléfono del equipo de Órbita (la app es del equipo): un negocio nuevo
+    // les llega como aviso. Opcional para los tests que arman el service a mano.
+    @Optional() private readonly equipo?: NotificacionesEquipoService,
   ) {}
 
   // ── RBT-292 ──────────────────────────────────────────────────────────────
@@ -397,6 +402,13 @@ export class OnboardingService {
         panelUrl: `${frontend}/admin/${result.business.id}/ventas/dashboard`,
       }, { businessId: result.business.id, memberId: result.member.id })
       .catch((e) => this.logger.warn(`No se pudo mandar la bienvenida al dueño de ${result.business.id}: ${e}`));
+
+    // Y al equipo, en el teléfono. Sin esperarlo, como la bienvenida: `avisar` nunca tira.
+    void this.equipo?.avisar({
+      evento: 'negocio_nuevo',
+      titulo: `Negocio nuevo: ${result.business.name}`,
+      cuerpo: `${dto.ownerName} creó ${result.business.subdomain}.orbita.site`,
+    });
 
     return {
       token,

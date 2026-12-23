@@ -5,16 +5,17 @@
 //    defecto que necesita pantalla táctil, y una librería que sume el permiso
 //    de cámara le dice a Google Play que la app NECESITA una cámara trasera con
 //    autoenfoque: con eso no se la ofrece a tablets y Chromebooks que no las
-//    tienen. La app usa la cámara solo para sacarle una foto a un producto (sin
-//    cámara se elige de la galería) y el panel se maneja igual con mouse y teclado.
+//    tienen. La app usa la cámara solo para subir una foto o un video desde el
+//    superadmin (sin cámara se elige de la galería) y el superadmin se maneja
+//    igual con mouse y teclado.
 //
 //    El permiso de cámara, en cambio, está bloqueado en app.json a propósito:
 //    con el permiso declarado y sin conceder, la vista web (react-native-webview)
 //    saca la opción "Cámara" del selector de fotos, y nadie lo pide. Sin
 //    declararlo, la foto la saca la app de cámara del teléfono y no hace falta
-//    pedir nada. Si algún día la web usa la cámara en vivo (getUserMedia, para
-//    leer un código de barras), hay que declararlo y pedirlo antes de abrir el
-//    selector, o la opción vuelve a desaparecer.
+//    pedir nada. Si algún día la web usa la cámara en vivo (getUserMedia), hay
+//    que declararlo y pedirlo antes de abrir el selector, o la opción vuelve a
+//    desaparecer.
 //
 // 2. Tráfico sin cifrar, solo para probar. Android no deja que una app hable
 //    por http salvo que lo declare. La app publicada va siempre por https y no
@@ -27,7 +28,10 @@
 //    - Firebase (Android): las notificaciones de Android viajan por Firebase
 //      Cloud Messaging, que se configura con google-services.json. Se usa si
 //      está en esta carpeta; sin él la app compila igual, pero en Android no
-//      recibe notificaciones (README, § Notificaciones).
+//      recibe notificaciones, y tampoco las ofrece: `extra.conFirebase` le
+//      dice a la app si se compiló con el archivo (src/notificaciones/aviso.ts,
+//      puedeRecibir). Hoy sale sin Firebase por decisión de Ale (23/12/2026):
+//      README, § Notificaciones.
 //    - APNs (iOS): el entorno de Apple es "production" en el build para las
 //      tiendas y "development" en los demás.
 //    - Sin el projectId de EAS (`eas init` lo escribe en app.json) la app no
@@ -36,8 +40,7 @@ const fs = require('fs')
 const path = require('path')
 const { withAndroidManifest } = require('expo/config-plugins')
 
-// La ubicación, lo mismo: se usa solo para completar la dirección del negocio cuando se pide.
-const OPCIONALES = ['android.hardware.camera', 'android.hardware.camera.autofocus', 'android.hardware.touchscreen', 'android.hardware.location']
+const OPCIONALES = ['android.hardware.camera', 'android.hardware.camera.autofocus', 'android.hardware.touchscreen']
 
 const webSinCifrar = /^http:\/\//i.test((process.env.EXPO_PUBLIC_ORBITA_WEB ?? '').trim())
 
@@ -68,15 +71,17 @@ function conNotificaciones(config) {
   // (GOOGLE_SERVICES_JSON, con la ruta) en vez de estar en esta carpeta.
   const enLaCarpeta = fs.existsSync(path.join(__dirname, 'google-services.json')) ? './google-services.json' : null
   const firebase = process.env.GOOGLE_SERVICES_JSON || enLaCarpeta
-  if (perfil === 'production' && process.env.EAS_BUILD_PLATFORM === 'android' && !firebase) {
-    throw new Error('Falta google-services.json (Firebase): sin él la app de Android no recibe notificaciones (README, § Notificaciones).')
+  // Sin Firebase la app de Android sale igual, sin notificaciones (no las ofrece).
+  // Que no pase sin que nadie lo vea: queda dicho en el registro del build.
+  if (process.env.EAS_BUILD_PLATFORM === 'android' && !firebase) {
+    console.warn('[Órbita] Sin google-services.json (Firebase): esta app de Android sale SIN notificaciones (README, § Notificaciones).')
   }
   const android = firebase ? { ...config.android, googleServicesFile: firebase } : config.android
 
   const plugins = (config.plugins ?? []).map(p =>
     Array.isArray(p) && p[0] === 'expo-notifications' ? [p[0], { ...p[1], mode: perfil === 'production' ? 'production' : 'development' }] : p,
   )
-  return { ...config, android, plugins }
+  return { ...config, android, plugins, extra: { ...config.extra, conFirebase: Boolean(firebase) } }
 }
 
 module.exports = ({ config }) => conManifiesto(conNotificaciones(config))

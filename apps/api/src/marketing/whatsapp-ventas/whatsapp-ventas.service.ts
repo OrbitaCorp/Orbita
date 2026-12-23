@@ -24,6 +24,7 @@ import { leerModulosAlta } from '../../onboarding/modulos-alta';
 import type { PreciosTurnos } from '../../subscriptions/planes-turnos';
 import { CaptacionService } from '../captacion/captacion.service';
 import { StorefrontService } from '../../storefront/storefront.service';
+import { NotificacionesEquipoService } from '../../notificaciones-app/notificaciones-equipo.service';
 import {
   DESPEDIDA_NO, DESPEDIDA_PENSARLO, DESPEDIDA_PENSARLO_SIN_IG, INSTAGRAM, aLaWeb, esExplicativa, quiereProbar, esBotonDeCaptacion, QUIERO_PROBAR, QUIERO_MI_TIENDA, VER_DEMO, VER_TIENDA_REAL, OFRECE_ARMARLA, bloquesDeLaDemo, bloquesDeTiendaReal, RESPUESTA_A_LA_BAJA, bloquesDeRespuesta, esElUltimoBloque, esOfertaDeTienda, esUnNo, loVaAPensar, preguntaElPrecio,
   SI_ARMALA, TENGO_UNA_DUDA, esBotonDelCierre,
@@ -165,6 +166,8 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     @Optional() private readonly alta?: AltaWhatsappService,
     @Optional() private readonly captacion?: CaptacionService,
     @Optional() private readonly tiendas?: StorefrontService,
+    // El teléfono del equipo de Órbita (la app es del equipo): "pidió hablar con una persona" también llega ahí.
+    @Optional() private readonly equipo?: NotificacionesEquipoService,
   ) {}
 
   onModuleInit() {
@@ -1308,13 +1311,25 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
         }
       }
     }
+    // Y al teléfono del equipo (la app es del equipo). Nunca tira.
+    await this.equipo?.avisar({
+      evento: 'consulta_humana',
+      titulo: `${tienda?.name ?? 'Un negocio'} pidió hablar con una persona`,
+      cuerpo: texto.trim() ? `Por WhatsApp: «${texto.trim().slice(0, 200)}»` : 'Por WhatsApp. Orbi dejó de responder en ese chat.',
+    });
     return true;
   }
 
   private async avisarAlEquipo(cfg: MarketingWhatsappBot, m: MensajeEntrante, motivo: string): Promise<void> {
-    if (!this.mail || cfg.correosAviso.length === 0) return;
     const cliente = await this.prisma.customer.findFirst({ where: { id: m.customerId, businessId: m.businessId }, select: { firstName: true } });
     const nombre = cliente?.firstName ?? 'Alguien';
+    // Al teléfono del equipo va siempre, haya o no correos de aviso cargados. Nunca tira.
+    await this.equipo?.avisar({
+      evento: 'consulta_humana',
+      titulo: `WhatsApp: ${nombre} quiere hablar con alguien`,
+      cuerpo: m.texto ? `${motivo} «${m.texto.slice(0, 200)}»` : motivo,
+    });
+    if (!this.mail || cfg.correosAviso.length === 0) return;
     const sitio = (this.config.get<string>('FRONTEND_URL') ?? 'https://orbita.site').replace(/\/+$/, '');
     const html = `<p>${escaparHtml(nombre)} (+${escaparHtml(m.waId)}) escribió al WhatsApp de Órbita. ${escaparHtml(motivo)}</p>`
       + (m.texto ? `<p>Su último mensaje: «${escaparHtml(m.texto.slice(0, 500))}»</p>` : '')

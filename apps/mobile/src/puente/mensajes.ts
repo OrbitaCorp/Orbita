@@ -16,9 +16,9 @@ export type MensajeDeLaPagina =
   | { tipo: 'tema'; arriba: string | null; abajo: string | null; cuadro: boolean }
   // La página terminó de cargar y ya no tiene su pantalla de carga encima.
   | { tipo: 'lista'; url: string }
-  // El panel cambió de pantalla sin recargar.
+  // El superadmin cambió de pantalla sin recargar.
   | { tipo: 'ruta'; url: string }
-  // La entrada de la app (/app) muestra el formulario, o encontró sesión y se va al panel.
+  // La entrada de la app (/app) muestra el formulario, o encontró sesión y se va al superadmin.
   | { tipo: 'entrada'; estado: 'formulario' | 'redirigiendo' }
   | { tipo: 'descarga'; nombre: string; mime: string; base64: string }
   | { tipo: 'descarga-fallida'; nombre: string; motivo: 'grande' | 'lectura' }
@@ -34,10 +34,10 @@ export type MensajeDeLaPagina =
   // Las notificaciones del teléfono (apps/web/src/lib/app/telefono.ts): contar cómo
   // están, pedir el permiso del sistema, o abrir los ajustes si se apagaron ahí.
   | { tipo: 'notificaciones'; accion: 'estado' | 'pedir' | 'ajustes' }
-  // De quién es la sesión que hay en la página (apps/web/src/lib/app/cuenta.tsx): del equipo de
-  // Órbita o de un negocio. `recien`: acaba de entrar con su contraseña. Con eso la app decide si
-  // pide la huella (bloqueo/regla.ts). Que no hay sesión lo dice la entrada, con `formulario`.
-  | { tipo: 'cuenta'; de: 'equipo' | 'negocio'; recien: boolean }
+  // Hay una sesión del equipo de Órbita en la página (apps/web/src/lib/app/cuenta.ts).
+  // `recien`: acaba de entrar con su contraseña. Con eso la app decide si pide la huella
+  // (bloqueo/regla.ts). Que no hay sesión lo dice la entrada, con `formulario`.
+  | { tipo: 'cuenta'; de: 'equipo'; recien: boolean }
 
 export const VERSION_DEL_PUENTE = 1
 
@@ -115,7 +115,7 @@ export function leerMensaje(datos: unknown): MensajeDeLaPagina | null {
       return m.accion === 'estado' || m.accion === 'pedir' || m.accion === 'ajustes' ? { tipo: 'notificaciones', accion: m.accion } : null
     case 'cuenta':
       // `recien` solo si viene escrito tal cual: ante la duda, la app pide la huella.
-      return m.de === 'equipo' || m.de === 'negocio' ? { tipo: 'cuenta', de: m.de, recien: m.recien === true } : null
+      return m.de === 'equipo' ? { tipo: 'cuenta', de: m.de, recien: m.recien === true } : null
     default:
       return null
   }

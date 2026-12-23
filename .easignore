@@ -1,0 +1,47 @@
+# Lo que EAS (Expo) sube para compilar la app de celular: solo apps/mobile.
+#
+# Sin este archivo, cada `eas build` copia y sube el repositorio entero, con la
+# web y la API (unas 4.000 archivos, 150 MB). Con él viaja solo la app (2 MB),
+# y el código de la web y de la API no sale de acá.
+#
+# OJO: cuando este archivo existe, EAS deja de mirar todos los .gitignore. Lo
+# que no tiene que viajar de apps/mobile se repite acá abajo: si cambia
+# apps/mobile/.gitignore, cambiar esto también. Las carpetas que se vuelven a
+# incluir van sin la barra del final: EAS pregunta por "apps", no por "apps/".
+
+# Todo afuera, menos apps/mobile
+/*
+!/apps
+/apps/*
+!/apps/mobile
+
+# De apps/mobile, lo mismo que deja afuera su .gitignore
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+.kotlin/
+*.orig.*
+*.jks
+*.p8
+*.p12
+*.key
+*.pem
+*.mobileprovision
+.metro-health-check*
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+.DS_Store
+*.tsbuildinfo
+/apps/mobile/ios
+/apps/mobile/android
+/apps/mobile/modules/*/android/build
+
+# Las variables de cada computadora no viajan: las del build están en eas.json
+.env
+.env.*
+!.env.example
+
+# La clave de la cuenta de servicio de Firebase, si alguna vez se baja acá
+*service-account*.json

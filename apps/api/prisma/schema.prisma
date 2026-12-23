@@ -771,6 +771,7 @@ model RefreshToken {
 
   business        Business?        @relation(fields: [businessId], references: [id])
   dispositivosApp DispositivoApp[]
+  dispositivosEquipo DispositivoEquipo[]
 
   @@index([userId, userType])
   @@index([businessId])
@@ -3134,8 +3135,37 @@ model PlatformAdmin {
   auditDecisiones      PlatformAuditItem[]      @relation("AuditDecisionPor")
   supportMessages      SupportMessage[]
   outboundMails        PlatformOutboundMail[]
+  dispositivos         DispositivoEquipo[]
 
   @@map("platform_admins")
+}
+
+// Los teléfonos del equipo de Órbita con la app (apps/mobile): a donde llegan
+// los avisos de la plataforma (una consulta de soporte, una alta pagada que
+// quedó sin cuenta, un negocio nuevo). Cada fila vale mientras viva la sesión
+// del superadmin con la que se registró (refresh_token_id): se borra con ella.
+// El token es único: un teléfono es de una sola persona del equipo a la vez.
+// Ver src/notificaciones-app/notificaciones-equipo.service.ts.
+model DispositivoEquipo {
+  id              String    @id @default(uuid())
+  token           String    @unique // ExponentPushToken[…], de Expo
+  plataforma      String // "ios" | "android"
+  versionApp      String?   @map("version_app")
+  platformAdminId String    @map("platform_admin_id")
+  refreshTokenId  String?   @map("refresh_token_id")
+  // El último envío a este teléfono. Su recibo de Expo se mira en el envío
+  // siguiente (pasados 15 minutos): así se sabe si la app ya no está.
+  ticketId        String?   @map("ticket_id")
+  ticketEn        DateTime? @map("ticket_en")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  admin        PlatformAdmin @relation(fields: [platformAdminId], references: [id], onDelete: Cascade)
+  refreshToken RefreshToken? @relation(fields: [refreshTokenId], references: [id], onDelete: Cascade)
+
+  @@index([platformAdminId])
+  @@index([refreshTokenId])
+  @@map("dispositivos_equipo")
 }
 
 // ─── Correo del super panel (super admin → Correo) ───────────────────────────

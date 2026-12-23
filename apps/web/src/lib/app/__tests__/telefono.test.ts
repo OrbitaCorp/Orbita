@@ -1,9 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  _olvidarUltimoRegistro, esRutaDePanel, estadoDelTelefono, normalizar, probarTelefono, registrarTelefono, tokenDelTelefono,
+  _olvidarUltimoRegistro, esRutaDelEquipo, estadoDelTelefono, normalizar, probarTelefono, registrarTelefono, tokenDelTelefono,
 } from '../telefono'
-import { AL_CELULAR_POR_DEFECTO, GRUPOS, aplica, completar } from '@/modules/ventas/panel/configuracion/Notificaciones'
 
 const TOKEN = 'ExponentPushToken[abcdefghijklmnop]'
 const UA_APP = 'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140 Mobile Safari/537.36 OrbitaApp/1.0.0 (android)'
@@ -33,17 +32,18 @@ describe('lo que cuenta la app del teléfono', () => {
     vi.unstubAllGlobals()
   })
 
-  it('las rutas del panel de un negocio (el superadmin no recibe avisos de un negocio)', () => {
-    expect(esRutaDePanel('/admin/[negocioId]/ventas/[[...seccion]]')).toBe(true)
-    expect(esRutaDePanel('/panel/turnos')).toBe(true)
-    expect(esRutaDePanel('/panel')).toBe(true)
-    expect(esRutaDePanel('/superadmin')).toBe(false)
-    expect(esRutaDePanel('/app')).toBe(false)
-    expect(esRutaDePanel('/administracion')).toBe(false)
+  it('el teléfono se registra en el superadmin y en ningún otro lado: la app es del equipo', () => {
+    expect(esRutaDelEquipo('/superadmin')).toBe(true)
+    expect(esRutaDelEquipo('/superadmin/negocios/[id]')).toBe(true)
+    // El panel de un negocio no registra nada, y la entrada todavía no tiene sesión.
+    expect(esRutaDelEquipo('/admin/[negocioId]/ventas/[[...seccion]]')).toBe(false)
+    expect(esRutaDelEquipo('/panel/turnos')).toBe(false)
+    expect(esRutaDelEquipo('/app')).toBe(false)
+    expect(esRutaDelEquipo('/superadministracion')).toBe(false)
   })
 })
 
-describe('registrar el teléfono con la sesión del panel', () => {
+describe('registrar el teléfono con la sesión del superadmin', () => {
   const fetchMock = vi.fn()
   beforeEach(() => {
     _olvidarUltimoRegistro()
@@ -99,26 +99,26 @@ describe('registrar el teléfono con la sesión del panel', () => {
   })
 })
 
-describe('Configuración → Notificaciones: el celular', () => {
-  // Lo que viene prendido al celular tiene que ser lo mismo en la pantalla y en
-  // la API: si no, la pantalla mostraría prendido algo que no llega (o al revés).
-  it('los valores por defecto son los de la API', () => {
-    const fuente = readFileSync(new URL('../../../../../api/src/notificaciones-app/avisos.ts', import.meta.url), 'utf8')
-    const bloque = /CELULAR_POR_DEFECTO[^=]*=\s*\{([\s\S]*?)\};/.exec(fuente)?.[1] ?? ''
-    const api = Object.fromEntries([...bloque.matchAll(/(\w+):\s*(true|false)/g)].map(m => [m[1], m[2] === 'true']))
-    const eventos = GRUPOS.flatMap(g => g.eventos.map(e => e.key)).filter(k => aplica(k, 'app'))
-    expect(eventos.length).toBeGreaterThan(10)
-    for (const evento of eventos) expect(AL_CELULAR_POR_DEFECTO[evento], evento).toBe(api[evento])
+describe('el acuerdo con la API y con la app', () => {
+  const leer = (...ruta: string[]) => readFileSync(new URL(`../../../../../${ruta.join('/')}`, import.meta.url), 'utf8')
+
+  it('el panel de los negocios no ofrece el celular: los avisos al teléfono son del equipo', () => {
+    const pantalla = leer('web', 'src', 'modules', 'ventas', 'panel', 'configuracion', 'Notificaciones.tsx')
+    expect(pantalla).not.toMatch(/lib\/app\/telefono|En el celular|Este teléfono/)
   })
 
-  it('una matriz guardada antes del celular toma los de fábrica; lo guardado gana', () => {
-    const m = completar({ nuevo_pedido: { panel: true, email: true }, resumen_diario: { panel: true, email: false, app: true } })
-    expect(m.nuevo_pedido).toEqual({ panel: true, email: true, app: true })
-    expect(m.resumen_diario).toEqual({ panel: true, email: false, app: true })
-    expect(m.cliente_nuevo).toEqual({ panel: true, email: false, app: false })
-    // La invitación le llega al cliente: no tiene celular.
-    expect(m.invitacion_cuenta_invitado).not.toHaveProperty('app')
-    // Lo viejo de WhatsApp no vuelve.
-    expect(completar({ nuevo_pedido: { panel: true, email: false, whatsapp: true } }).nuevo_pedido).not.toHaveProperty('whatsapp')
+  it('la API registra el teléfono solo con la sesión de alguien del equipo', () => {
+    const servicio = leer('api', 'src', 'notificaciones-app', 'notificaciones-equipo.service.ts')
+    expect(servicio).toContain("fila.userType !== 'PLATFORM_ADMIN'")
+    const controlador = leer('api', 'src', 'notificaciones-app', 'notificaciones-app.controller.ts')
+    expect(controlador).toContain('private readonly servicio: NotificacionesEquipoService')
+  })
+
+  it('todo aviso de la API lleva a una pantalla que la entrada de la app acepta', async () => {
+    const { rutaDeAviso } = await import('../destino')
+    const avisos = leer('api', 'src', 'notificaciones-app', 'avisos-del-equipo.ts')
+    const rutas = [...avisos.matchAll(/ruta: '([^']+)'/g)].map(m => m[1])
+    expect(rutas.length).toBeGreaterThanOrEqual(5)
+    for (const ruta of rutas) expect(rutaDeAviso(ruta), ruta).toBe(ruta)
   })
 })

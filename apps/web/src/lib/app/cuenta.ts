@@ -1,13 +1,12 @@
 // ─── De quién es la sesión, para la app ─────────────────────────────────────
 //
-// Dentro de la app (apps/mobile), una sesión del equipo de Órbita queda detrás
-// del bloqueo del teléfono: cada vez que se abre la app se pide la huella, la
-// cara o el patrón, en lugar del email, la contraseña y el código que llega por
+// La app (apps/mobile) es del equipo de Órbita, y su sesión queda detrás del
+// bloqueo del teléfono: cada vez que se abre la app se pide la huella, la cara
+// o el patrón, en lugar del email, la contraseña y el código que llega por
 // mail (apps/mobile/src/bloqueo). La app no sabe quién entró (la sesión es de
 // la web, una cookie que ella no lee), así que se lo dice la web:
 //
-//   - En cada pantalla con sesión de panel, de quién es: del equipo de Órbita
-//     (superadmin) o de un negocio. La de un negocio no se bloquea.
+//   - En cada pantalla del superadmin, que hay una sesión del equipo.
 //   - Que no hay sesión no se avisa desde acá: lo dice la entrada de la app
 //     cuando muestra el formulario (pages/app/index.tsx), que es a donde
 //     termina toda sesión cerrada o vencida.
@@ -30,21 +29,19 @@ import { datosDeApp } from './enApp'
 
 export const EVENTO_SALIR = 'orbitaapp:salir'
 
-export type CuentaDeLaApp = 'equipo' | 'negocio'
+export type CuentaDeLaApp = 'equipo'
 
-/** De quién es la sesión a los ojos de la app. Un cliente de una tienda no tiene panel: null. */
+/** La sesión a los ojos de la app: la del equipo de Órbita, o ninguna. La de un negocio no entra a la app. */
 export function cuentaDe(user: AuthUser | null | undefined): CuentaDeLaApp | null {
-  if (user?.type === 'platform_admin') return 'equipo'
-  if (user?.type === 'member') return 'negocio'
-  return null
+  return user?.type === 'platform_admin' ? 'equipo' : null
 }
 
 /** La entrada de la app avisa ella misma (sabe si la persona recién entró): acá no se repite. */
 export const avisaLaEntrada = (ruta: string): boolean => ruta === '/app'
 
 /**
- * Le cuenta a la app de quién es la sesión y atiende su pedido de cerrarla. Va
- * en _app.tsx: vale igual para el superadmin y para el panel de cualquier rubro.
+ * Le cuenta a la app que hay una sesión del equipo y atiende su pedido de
+ * cerrarla. Va en _app.tsx, así vale en todas las pantallas del superadmin.
  */
 export function useCuentaEnLaApp(): void {
   const router = useRouter()

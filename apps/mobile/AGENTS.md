@@ -1,8 +1,9 @@
 # apps/mobile — la app de iOS y Android de Órbita
 
-Es un armazón nativo (Expo / React Native) que muestra el panel web de Órbita adentro de una
-vista web. Antes de tocar algo, leé `README.md`: explica qué es, por qué está armada así y cuál es
-el contrato con `apps/web`.
+Es un armazón nativo (Expo / React Native) que muestra el **superadmin** de la web de Órbita
+adentro de una vista web. **Es solo del equipo de Órbita** (quienes administran la plataforma): el
+panel de un negocio no se abre acá. Antes de tocar algo, leé `README.md`: explica qué es, por qué
+está armada así y cuál es el contrato con `apps/web`.
 
 ## Expo cambió: no confíes en lo que recordás
 
@@ -35,14 +36,15 @@ Corré `pnpm typecheck` y `pnpm test` antes de dar algo por terminado.
 
 ## Reglas de este proyecto
 
-- **La app no sabe de rubros ni de negocio.** A dónde va cada persona lo decide la web
-  (`apps/web/src/lib/app/destino.ts`). Si te encontrás escribiendo "si es de Turnos…" acá, va en
-  la web.
+- **La app es del equipo y no sabe de negocios.** Quién entra lo decide la web
+  (`apps/web/src/lib/app/destino.ts`: solo un `platform_admin`), y adentro se ve el superadmin y
+  nada más. Si te encontrás sumando algo para el dueño de un negocio (su panel, sus avisos), no va
+  acá: fue una decisión de Ale (22/12/2026) sacar todo eso.
 - **La sesión es de la web.** La app no guarda contraseñas ni tokens, no llama a la API y no toca
   las cookies. El token de refresh es de un solo uso y el servidor cierra todas las sesiones si
   ve uno repetido: una segunda copia en la app es eso.
-- **El bloqueo (`src/bloqueo/`) tapa la vista web, no reemplaza a la sesión.** Con una sesión del
-  equipo de Órbita la app pide lo que desbloquea el teléfono (huella, cara, patrón o PIN) al
+- **El bloqueo (`src/bloqueo/`) tapa la vista web, no reemplaza a la sesión.** Con la sesión
+  hecha, la app pide lo que desbloquea el teléfono (huella, cara, patrón o PIN) al
   abrirse y al volver tras más de un minuto. La regla es lógica pura (`regla.ts`, con sus casos en
   `__tests__/regla.test.ts`): "ya demostró quién es" solo lo dan el pedido del sistema o haber
   entrado recién con la contraseña, y eso último solo se le cree a la entrada (`/app`). No se
@@ -50,8 +52,9 @@ Corré `pnpm typecheck` y `pnpm test` antes de dar algo por terminado.
   llave. Si agregás otra forma de destrabar, que no sea algo que una página pueda decir sola.
   README, § El bloqueo.
 - **Toda navegación pasa por `src/navegacion/clasificar.ts`.** Es lógica pura con pruebas: una
-  regla nueva va con su caso en `__tests__/clasificar.test.ts`. Una ruta de panel nueva en la web
-  con otro prefijo se suma a `RUTAS_DE_PANEL`.
+  regla nueva va con su caso en `__tests__/clasificar.test.ts`. Adentro se abre el superadmin
+  (`RUTA_DEL_EQUIPO`), la entrada y recuperar la contraseña; lo de un negocio va siempre al
+  navegador de la app.
 - **El guion (`src/puente/guion.ts`) corre adentro de la página**, no en la app: es texto,
   JavaScript de siempre, y no puede depender de cómo está hecha la web por dentro. Lo que mande
   tiene que estar en `mensajes.ts`, y se prueba contra un DOM simulado.
@@ -59,13 +62,18 @@ Corré `pnpm typecheck` y `pnpm test` antes de dar algo por terminado.
   necesite `document.documentElement` o `document.body` va en `prepararPagina()`, que espera a
   que aparezcan. Usarlos directo al arrancar falla callado (pasó: el cambio de tema no se
   vigilaba).
-- **Las notificaciones** (`src/notificaciones/`): la app no sabe de eventos. Muestra lo que
-  llega, abre la ruta que trae y le cuenta a la página el permiso y el token; el teléfono lo
-  registra la web, con su sesión. Lo que se puede probar sin teléfono va en `aviso.ts`, con su
-  caso en `__tests__/aviso.test.ts`. Los ids de los canales de Android (`pedidos`, `reservas`,
-  `avisos`) no se cambian nunca: los nombra la API. README, § Notificaciones.
-- **Dentro de la app no se vende nada ni se invita a pagar afuera.** Es condición de las tiendas
-  de apps. Lo esconde la web (`useEnApp()`); acá solo está la segunda barrera.
+- **Las notificaciones** (`src/notificaciones/`) son las del equipo: la app no sabe de eventos.
+  Muestra lo que llega, abre la pantalla del superadmin que trae (`/app?ir=…`, y solo si empieza
+  con `/superadmin`) y le cuenta a la página el permiso y el token; el teléfono lo registra la
+  web, con la sesión del superadmin. Lo que se puede probar sin teléfono va en `aviso.ts`, con su
+  caso en `__tests__/aviso.test.ts`. Los ids de los canales de Android (`soporte`, `negocios`,
+  `avisos`) no se cambian nunca: los nombra la API (`avisos-del-equipo.ts`). Las de los negocios
+  (un pedido, una reserva) no vuelven a la app sin una decisión de Ale. En Android, una app
+  compilada sin Firebase no las ofrece (`puedeRecibir`, con `extra.conFirebase` de
+  `app.config.js`): es lo que sale hoy, por decisión de Ale (23/12/2026). README, § Notificaciones.
+- **Lo que se sube a Expo al compilar es solo esta carpeta**: lo dice `.easignore`, en la raíz
+  del repositorio, que reemplaza a los `.gitignore` para EAS. Si sumás algo que no tiene que
+  viajar (un archivo con claves, una carpeta generada), va ahí además de en `.gitignore`.
 - **No hay Expo Router**: es una sola pantalla (`src/Armazon.tsx`). Si algún día hay pantallas
   nativas de verdad, ahí se suma.
 - **Las carpetas `ios/` y `android/` no se versionan ni se editan a mano**: se generan. Lo
@@ -80,10 +88,11 @@ Corré `pnpm typecheck` y `pnpm test` antes de dar algo por terminado.
   el permiso declarado y sin conceder, `react-native-webview` saca "Cámara" del selector de
   fotos; sin declararlo, la foto la saca la app de cámara del teléfono. No lo sumes salvo que la
   web pase a usar la cámara en vivo, y en ese caso hay que pedirlo antes de abrir el selector.
-- **Una librería nativa puede traer permisos de arrastre.** `expo-notifications` sumaba una
+- **Una librería nativa puede traer permisos de arrastre.** `expo-notifications` suma una
   docena (el número sobre el ícono, para cada marca de teléfono): están en `blockedPermissions`.
-  Después de sumar o actualizar una, mirar qué declara el APK
-  (`aapt dump permissions app-release.apk`): hoy son 12 (10 más los dos de la huella).
+  Después de sumar, sacar o actualizar una, mirar qué declara el APK
+  (`aapt dump permissions app-release.apk`). Desde que salió el permiso de ubicación
+  (22/12/2026) no se volvió a compilar: falta mirarlo.
 - **Cambiar `app.json` o `app.config.js` pide `expo prebuild` otra vez** antes de compilar en
   local: Gradle compila lo que hay en `android/`, que se genera de esos dos archivos.
 - **Se puede compilar acá sin EAS** para probar la app de verdad en un emulador (README, § La app

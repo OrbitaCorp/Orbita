@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Menu, X, LogOut, type LucideIcon } from 'lucide-react'
 import { OrbitLogo, Chip } from './ui'
+import { BotonDeNotificaciones } from './EsteTelefono'
 
 // Shell del panel de plataforma: sidebar fijo a la izquierda + área de
 // contenido a la derecha.
@@ -191,6 +192,8 @@ export function SuperAdminShell<T extends string>({
             </div>
             <div style={{ fontSize: 11.5, color: 'var(--color-muted)' }}>{usuario.rol}</div>
           </div>
+          {/* Solo dentro de la app de celular: cómo están las notificaciones de este teléfono. */}
+          <BotonDeNotificaciones />
           <button
             onClick={onCerrarSesion}
             className="ds-hover flex items-center h-9 rounded-md gap-2.5 w-full px-2.5"

@@ -58,51 +58,56 @@ por email ([`espacios.ts`](apps/api/src/auth/espacios.ts)). Fuente de verdad:
 
 ## App de iOS y Android (`apps/mobile`)
 
-Es un armazón nativo (Expo) que muestra **este mismo panel web** adentro de una vista web: no hay
-pantallas del negocio reescritas. Abre `orbita.site/app` (`apps/web/src/pages/app/index.tsx`), que
-pide email y contraseña y manda a cada uno a su panel según el rubro
-(`apps/web/src/lib/app/destino.ts`), o al superadmin si es del equipo de Órbita; la sesión es la
-cookie de siempre (dura 60 días adentro de la app, 7 en el navegador). La app no llama a la API ni guarda tokens. Manda notificaciones al
-teléfono (un pedido, una reserva, un chat): las envía la API (`apps/api/src/notificaciones-app/`)
-y el teléfono queda atado a la sesión del panel. Todo el detalle:
-[`apps/mobile/README.md`](apps/mobile/README.md).
+Es **del equipo de Órbita y de nadie más**: quienes administran la plataforma (Alan, Mateo, Mili y
+Ale; cualquier `platform_admin`). Es un armazón nativo (Expo) que muestra **el superadmin de esta
+web** adentro de una vista web. Abre `orbita.site/app` (`apps/web/src/pages/app/index.tsx`), que pide
+email, contraseña y el código por mail, y manda al superadmin; la cuenta de un negocio no entra (se
+le dice que su panel está en el navegador). La sesión es la cookie de siempre (dura 60 días adentro
+de la app, 7 en el navegador). La app no llama a la API ni guarda tokens. Le manda notificaciones
+al equipo (una consulta de soporte, un negocio nuevo, un cobro para revisar): las envía la API
+(`apps/api/src/notificaciones-app/`, `avisos-del-equipo.ts`) y el teléfono queda atado a la sesión
+del superadmin. No son las de los negocios: esas siguen en la campana y el mail de cada negocio.
+Al 23/12/2026 todavía no llegan a ningún teléfono: en Android falta Firebase (en espera por
+decisión de Ale) y en iPhone, la cuenta de Apple; una app compilada sin eso no las ofrece.
+Todo el detalle: [`apps/mobile/README.md`](apps/mobile/README.md).
 
 Si tocás `apps/web`, esto es lo que la app necesita que siga igual (la tabla completa está en ese
 README, § El contrato con la web):
 
 - **`/app` existe** en el dominio raíz, y la sesión vencida o cerrada termina en una navegación a
-  **`/login`** (la app la intercepta). `/app?ir=<pantalla>&negocio=<subdominio>` lleva a esa
-  pantalla: es lo que abre una notificación tocada.
-- **Todo panel tiene "Cerrar sesión" en el menú de la cuenta**, también cuando no pudo cargar
-  (`layouts/components/Header.tsx` y `design-system/reservas/LayoutPanel.tsx`). En la app no hay
-  barra de direcciones: sin ese botón no se puede salir ni cambiar de cuenta.
-- **El panel vive bajo `/admin`, `/panel` o `/superadmin`.** Una ruta de panel con otro prefijo
-  hay que sumarla a `RUTAS_DE_PANEL` en `apps/mobile/src/navegacion/clasificar.ts`, o la app la
-  abre en el navegador.
-- **Lo que se abre encima del panel (un cuadro, una hoja, el menú lateral del celular) lleva
+  **`/login`** (la app la intercepta y vuelve a `/app`; el login común nunca se muestra adentro).
+  `/app?ir=<pantalla del superadmin>` lleva a esa pantalla: es lo que abre una notificación tocada.
+- **El superadmin vive bajo `/superadmin`.** Es lo único que la app abre adentro
+  (`apps/mobile/src/navegacion/clasificar.ts`); todo lo demás va al navegador. El panel de un
+  negocio (`/admin`, `/panel`) no se abre en la app: una pantalla nueva de Tienda, Turnos,
+  Alquileres o Gimnasio no tiene que pensar en ella.
+- **Lo que se abre encima del superadmin (un cuadro, una hoja, el cajón del menú) lleva
   `role="dialog"` y se cierra con Escape.** Es lo que usa el botón atrás de Android para cerrarlo;
-  sin eso, atrás saca de la pantalla con el cuadro abierto. Un desplegable (el menú de la cuenta,
-  la campana) se anuncia en su botón con `aria-haspopup` y `aria-expanded`, y se cierra con
-  Escape o tocando afuera.
-- **Dentro de la app no se vende nada ni se invita a pagar** (plan, Avanzado, dominios): las
-  tiendas de apps no lo permiten. Una pantalla o un cartel nuevo que ofrezca pagar algo de Órbita
-  se esconde con `useEnApp()` (`apps/web/src/lib/app/enApp.ts`), como en `Suscripcion.tsx`. El
-  test `lib/app/__tests__/invitacionesAPagar.test.ts` falla si un archivo lleva a Configuración →
-  Suscripción sin usarlo.
+  sin eso, atrás saca de la pantalla con el cuadro abierto.
 - **Nada decorativo se anima sin parar adentro de la app.** Una animación que no termina hace que
   el teléfono redibuje la pantalla todo el tiempo, y eso es batería. El satélite del logo, Orbi y
-  el cielo de estrellas ya se quedan quietos con `useEnApp()`; una animación infinita nueva en el
-  panel se apaga igual. Tampoco se deja montado algo invisible con animaciones corriendo
-  (pasaba con `PageLoader`).
-- **El superadmin, dentro de la app, queda detrás del bloqueo del teléfono** (huella, cara, patrón
-  o PIN; `apps/mobile/src/bloqueo`). Para eso la web le dice a la app de quién es la sesión y la
+  el cielo de estrellas ya se quedan quietos con `useEnApp()` (`apps/web/src/lib/app/enApp.ts`);
+  una animación infinita nueva en el superadmin o en `/app` se apaga igual.
+- **El superadmin queda detrás del bloqueo del teléfono** (huella, cara, patrón o PIN;
+  `apps/mobile/src/bloqueo`). Para eso la web le dice a la app que hay una sesión del equipo y la
   cierra cuando la app se lo pide: `lib/app/cuenta.ts` (montado en `_app.tsx`) y la entrada,
-  `pages/app/index.tsx`, que es la única que puede decir "recién entró con su contraseña". El
-  superadmin tiene que seguir bajo `/superadmin`. La sesión del equipo dura 60 días adentro de la
-  app (7 en el navegador): `APP_PLATFORM_ADMIN_REFRESH_DAYS` en `auth.service.ts`.
-- **Un evento nuevo que avisa al equipo decide si va al celular**: su valor por defecto, su canal
-  y a qué pantalla lleva están en `apps/api/src/notificaciones-app/avisos.ts`, y la misma tabla
-  está en la web (`GRUPOS` de `configuracion/Notificaciones.tsx`).
+  `pages/app/index.tsx`, que es la única que puede decir "recién entró con su contraseña". La
+  sesión del equipo dura 60 días adentro de la app: `APP_PLATFORM_ADMIN_REFRESH_DAYS` en
+  `auth.service.ts`.
+- **Un suceso nuevo que el equipo tenga que mirar decide si va al teléfono**: se suma a
+  `EVENTOS_DEL_EQUIPO` en `apps/api/src/notificaciones-app/avisos-del-equipo.ts`, con su canal, la
+  pantalla del superadmin que abre y los roles que lo reciben (los que pueden abrir esa pantalla),
+  y se dispara con `NotificacionesEquipoService.avisar()`, que nunca tira. «Notificaciones», al
+  pie del menú del superadmin (`modules/superadmin/EsteTelefono.tsx`), dice si ese teléfono los
+  recibe.
+
+**Lo que quedó de cuando la app era también para los negocios** (hasta el 22/12/2026), para no
+confundirse al leerlo: los `useEnApp()` de las pantallas de Tienda y Turnos que escondían una
+invitación a pagar ya no hacen nada (esas pantallas no se abren en la app) y se pueden sacar al
+tocar cada una; y en la API quedó sin uso el envío al celular de los negocios
+(`NotificacionesAppService`, los `celular:` de `notifications.service.ts`, la tabla
+`dispositivos_app`, `APP_MEMBER_REFRESH_DAYS`), que se limpia aparte. Lo que está en uso es
+`NotificacionesEquipoService` y la tabla `dispositivos_equipo`.
 
 La app no se despliega con nada de lo de más abajo: se compila con EAS y se publica en las tiendas
 a mano (README, § Compilar y publicar). Lo de `apps/web` sí sale con el push a `main` de siempre.

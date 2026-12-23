@@ -737,7 +737,7 @@ const CUERPO = String.raw`
   //  - cómo están las notificaciones del teléfono: la web (apps/web/src/lib/app/telefono.ts)
   //    las lee de app.notificaciones y se entera de cada cambio por el evento;
   //  - que cierre la sesión: lo pide la pantalla de bloqueo cuando la persona elige entrar con
-  //    su contraseña. La sesión es de la web, así que la cierra la web (lib/app/cuenta.tsx).
+  //    su contraseña. La sesión es de la web, así que la cierra la web (lib/app/cuenta.ts).
   app.recibir = function (aviso) {
     try {
       if (aviso && aviso.tipo === 'salir') {

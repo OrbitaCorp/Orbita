@@ -20,7 +20,7 @@ import type {
 import { alFondo, guardarCookies } from '../modules/orbita-nativo'
 import { useBloqueo } from './bloqueo/useBloqueo'
 import { ENTORNO } from './config/entorno'
-import { clasificar, esDelEquipo, esDeOrbita, esDePaso, esElFinDeLaSesion, esLaEntrada, esPanelDeUnNegocio, type Accion, type Reglas } from './navegacion/clasificar'
+import { clasificar, esDelEquipo, esDeOrbita, esLaEntrada, type Accion } from './navegacion/clasificar'
 import { urlDeEnlace } from './navegacion/enlaces'
 import type { EstadoDelTelefono } from './notificaciones/aviso'
 import { borrarLasNotificaciones, urlDeArranque } from './notificaciones/telefono'
@@ -36,22 +36,24 @@ import { COLORES, CUBRE_TODO, esOscuro } from './tema'
 
 // ─── El armazón de la app ───────────────────────────────────────────────────
 //
-// La app de Órbita es una sola pantalla: el panel web, adentro de una vista
-// web, con lo que un navegador no da alrededor. Este componente es todo eso:
+// La app de Órbita es del equipo (quienes administran la plataforma) y es una
+// sola pantalla: el superadmin de la web, adentro de una vista web, con lo que
+// un navegador no da alrededor. Este componente es todo eso:
 //
-//   - Arranca en la entrada de la app (orbita.site/app): usuario y contraseña,
-//     o derecho al panel si ya había sesión. La web decide a qué panel va cada
-//     uno según su rubro; la app no sabe de rubros, por eso sirve para todos.
-//   - Decide qué se abre adentro y qué no (navegacion/clasificar.ts).
+//   - Arranca en la entrada de la app (orbita.site/app): email y contraseña, o
+//     derecho al superadmin si ya había sesión. La cuenta de un negocio no entra:
+//     se lo dice la web (apps/web/src/pages/app/index.tsx).
+//   - Decide qué se abre adentro y qué no (navegacion/clasificar.ts): adentro,
+//     solo el superadmin.
 //   - Tiene sus propias pantallas para cargar, para cuando no hay conexión y
 //     para cuando la web falla.
 //   - Pinta la barra de estado y el borde de abajo del color de la página.
 //   - Hace andar lo que una vista web no hace sola: descargas, impresión,
 //     compartir, el botón atrás de Android, el teclado (puente/).
-//   - Las notificaciones del negocio (notificaciones/): invita a activarlas, le
-//     cuenta a la página cómo están y, al tocar una, abre su pantalla.
-//   - El bloqueo (bloqueo/): con una sesión del equipo de Órbita, tapa todo hasta
-//     que el teléfono confirma que lo tiene su dueño (huella, cara o clave).
+//   - Las notificaciones del equipo (notificaciones/): invita a activarlas, le
+//     cuenta a la página cómo están y, al tocar una, abre su pantalla del superadmin.
+//   - El bloqueo (bloqueo/): con la sesión abierta, tapa todo hasta que el
+//     teléfono confirma que lo tiene su dueño (huella, cara o clave).
 //
 // La sesión es la de la web: una cookie que guarda la vista web. La app no
 // guarda contraseñas ni tokens.
@@ -92,14 +94,13 @@ const SOLO_IOS = {
   // La app ya deja libres la barra de estado y el borde de abajo.
   contentInsetAdjustmentBehavior: 'never',
   automaticallyAdjustContentInsets: false,
-  // Fotos y videos de los productos: cámara y galería sin preguntar dos veces.
+  // Las imágenes y los videos que se suben desde el superadmin: cámara y galería sin preguntar dos veces.
   mediaCapturePermissionGrantType: 'grantIfSameHostElsePrompt',
   keyboardDisplayRequiresUserAction: false,
 } as const
 
 const SOLO_ANDROID = {
   overScrollMode: 'never',
-  geolocationEnabled: true,
   downloadingMessage: 'Descargando el archivo…',
   lackPermissionToDownloadMessage: 'No se pudo descargar: falta el permiso para guardar archivos.',
 } as const
@@ -143,11 +144,8 @@ export function Armazon() {
   // con P sin definir por defecto, y TypeScript reduce eso a `never`. Con `object` quedan bien.
   const vista = useRef<WebView<object>>(null)
 
-  // Mientras la web publicada no tenga la entrada de la app (/app), se usa el
-  // login común (/login). Se descubre solo: si /app contesta 404, se cambia.
-  const [respaldo, setRespaldo] = useState(false)
-  const reglas = useMemo<Reglas>(() => ({ ...ENTORNO.reglas, entradaDeRespaldo: respaldo }), [respaldo])
-  const urlDeEntrada = respaldo ? ENTORNO.urlDeRespaldo : ENTORNO.urlDeEntrada
+  const reglas = ENTORNO.reglas
+  const urlDeEntrada = ENTORNO.urlDeEntrada
 
   // A dónde se manda la vista. Cambiar `intento` la arma de nuevo desde cero.
   const [destino, setDestino] = useState(primeraPagina)
@@ -171,12 +169,10 @@ export function Armazon() {
   const entrada = useRef({ lista: false, conFormulario: false })
 
   // ── El bloqueo del teléfono ──────────────────────────────────────────────
-  // Con la web de respaldo (/login, sin la entrada de la app) no se traba: esa
-  // web no avisa de quién es la sesión ni la cierra cuando se le pide.
   const pedirSalir = useCallback(() => {
     vista.current?.injectJavaScript(avisarALaPagina({ tipo: 'salir' }))
   }, [])
-  const bloqueo = useBloqueo({ activo: !respaldo, pedirSalir })
+  const bloqueo = useBloqueo({ pedirSalir })
   const { anotarCuenta, anotarSinSesion } = bloqueo
   const trabadaRef = useUltimo(bloqueo.trabada)
   // Al trabarse con un campo de la página abierto, el teclado no queda encima de la pantalla de bloqueo.
@@ -235,7 +231,7 @@ export function Armazon() {
 
   // La última página que falló y cuántas veces seguidas. Si falla dos veces,
   // reintentar ya no insiste con ella: vuelve a la entrada, que con sesión
-  // lleva al inicio del panel. Sin esto, una pantalla rota dejaba a la persona
+  // lleva al inicio del superadmin. Sin esto, una pantalla rota dejaba a la persona
   // encerrada en "Reintentar".
   const falla = useRef({ url: '', veces: 0 })
   const anotarFalla = useCallback(() => {
@@ -308,9 +304,6 @@ export function Armazon() {
       case 'sistema':
         if (!repetido(url)) Linking.openURL(url).catch(() => { if (esWeb(url)) void abrirEnNavegador(url) })
         break
-      case 'compra':
-        Alert.alert('No disponible en la app', 'Esta gestión no se hace desde la app.')
-        break
       default:
         break
     }
@@ -321,10 +314,6 @@ export function Armazon() {
   const alNavegar = useCallback((pedido: ShouldStartLoadRequest): boolean => {
     // iOS también pregunta por los marcos de adentro de la página: esos siguen.
     if (Platform.OS === 'ios' && pedido.isTopFrame === false) return true
-    // Cerró sesión (o se le venció): sus avisos se van ya. La entrada los
-    // vuelve a borrar al mostrar el formulario, que cubre también la sesión
-    // que se venció con la app cerrada.
-    if (esElFinDeLaSesion(pedido.url, reglasRef.current)) borrarLasNotificaciones()
     const accion = clasificar(pedido.url, reglasRef.current)
     if (accion === 'vista') return true
     ejecutar(accion, pedido.url)
@@ -354,9 +343,9 @@ export function Armazon() {
   // ── Notificaciones ───────────────────────────────────────────────────────
 
   // Tocaron una notificación: su pantalla, pasando por la entrada, que decide con
-  // la sesión (sin sesión pide la contraseña y después va). Con el panel a la
+  // la sesión (sin sesión pide la contraseña y después va). Con el superadmin a la
   // vista es una navegación más: atrás vuelve a donde estaba. La carga de la app
-  // tapa los dos saltos.
+  // tapa los dos saltos, y el bloqueo del teléfono se pide igual antes de mostrar nada.
   const abrirDeUnaNotificacion = useCallback((url: string) => {
     entrada.current = { lista: false, conFormulario: false }
     if (faseRef.current === 'lista') {
@@ -378,6 +367,7 @@ export function Armazon() {
 
   const telefono = useTelefono({ alTocar: abrirDeUnaNotificacion, contar: contarALaPagina })
   const { atender: atenderNotificaciones, enElPanel, conCuadro, aceptar: aceptarInvitacion, rechazar: rechazarInvitacion } = telefono
+  // Bloqueada no se invita: primero el teléfono confirma quién es.
   const invitando = telefono.invitando && fase === 'lista' && !bloqueo.trabada
   const invitandoRef = useUltimo(invitando)
 
@@ -459,37 +449,36 @@ export function Armazon() {
           borrarLasNotificaciones()
           if (entrada.current.lista) revelar()
         } else if (faseRef.current === 'lista') {
-          // Recién entró con su usuario y contraseña: la carga de la app tapa el
-          // salto al panel, como cuando se abre con la sesión ya hecha. Si no, se
+          // Recién entró con su email y contraseña: la carga de la app tapa el
+          // salto al superadmin, como cuando se abre con la sesión ya hecha. Si no, se
           // ven las pantallas de carga de la web, claras, después del login oscuro.
           entrada.current = { lista: false, conFormulario: false }
           mostrarCarga()
         }
         break
       case 'lista': {
-        if (esDePaso(mensaje.url, reglasRef.current)) break // /panel es solo un salto
         if (esDelEquipo(mensaje.url, reglasRef.current)) anotarCuenta('equipo', false)
         falla.current = { url: '', veces: 0 }
-        const deLaEntrada = esLaEntrada(mensaje.url, reglasRef.current) && !reglasRef.current.entradaDeRespaldo
-        if (!deLaEntrada) {
+        if (!esLaEntrada(mensaje.url, reglasRef.current)) {
           entrada.current = { lista: false, conFormulario: false }
           revelar()
-          enElPanel(esPanelDeUnNegocio(mensaje.url, reglasRef.current))
+          // La invitación a las notificaciones sale con el superadmin a la vista.
+          enElPanel(esDelEquipo(mensaje.url, reglasRef.current))
           break
         }
-        // La entrada se muestra solo si va a pedir usuario y contraseña. Si
-        // encontró una sesión y se está yendo al panel, la carga sigue puesta
-        // hasta que el panel se vea: una sola carga, no tres pantallas seguidas.
+        // La entrada se muestra solo si va a pedir email y contraseña. Si
+        // encontró una sesión y se está yendo al superadmin, la carga sigue puesta
+        // hasta que el superadmin se vea: una sola carga, no tres pantallas seguidas.
         entrada.current.lista = true
         if (entrada.current.conFormulario) revelar()
         break
       }
       case 'ruta': {
-        // El panel cambió de pantalla sin cargar una página: se le aplican las mismas reglas.
+        // El superadmin cambió de pantalla sin cargar una página: se le aplican las mismas reglas.
         if (!esWeb(mensaje.url)) break
         urlActual.current = mensaje.url
         setEnLaEntrada(esLaEntrada(mensaje.url, reglasRef.current))
-        enElPanel(esPanelDeUnNegocio(mensaje.url, reglasRef.current))
+        enElPanel(esDelEquipo(mensaje.url, reglasRef.current))
         if (esDelEquipo(mensaje.url, reglasRef.current)) anotarCuenta('equipo', false)
         if (clasificar(mensaje.url, reglasRef.current) === 'entrada') irALaEntrada()
         break
@@ -547,22 +536,13 @@ export function Armazon() {
 
   const alErrorHttp = useCallback((e: WebViewHttpErrorEvent) => {
     const { statusCode, url } = e.nativeEvent
-    const actuales = reglasRef.current
-    if (statusCode === 404 && !actuales.entradaDeRespaldo && esLaEntrada(url, actuales)) {
-      // La web publicada todavía no tiene /app: se entra por el login común.
-      // Las reglas se cambian ya (y no recién en el próximo dibujo): la
-      // navegación a /login que sigue se decide con ellas.
-      reglasRef.current = { ...actuales, entradaDeRespaldo: true }
-      urlDeEntradaRef.current = ENTORNO.urlDeRespaldo
-      setRespaldo(true)
-      setDestino(ENTORNO.urlDeRespaldo)
-      return
-    }
-    if (statusCode >= 500) {
+    // Un error del servidor, o una web que no tiene la entrada de la app (no hay otra
+    // puerta: el login común es el de los clientes y acá no se muestra).
+    if (statusCode >= 500 || (statusCode === 404 && esLaEntrada(url, reglasRef.current))) {
       anotarFalla()
       setFase('error')
     }
-  }, [anotarFalla, reglasRef, urlDeEntradaRef])
+  }, [anotarFalla, reglasRef])
 
   // El teléfono mató el proceso de la vista web (poca memoria): se arma de nuevo donde estaba.
   const alMorirLaVista = useCallback(() => {
@@ -591,11 +571,11 @@ export function Armazon() {
     return () => suscripcion.remove()
   }, [avisarReanudar, faseRef, reintentar])
 
-  // Un link de afuera que abre la app en una pantalla del panel (navegacion/enlaces.ts).
+  // Un link de afuera que abre la app en una pantalla del superadmin (navegacion/enlaces.ts).
   useEffect(() => {
     const url = urlDeEnlace(enlace, reglasRef.current, ENTORNO.sinCifrar)
     if (!url) return
-    // Con el panel a la vista se navega desde la página (queda en el historial,
+    // Con el superadmin a la vista se navega desde la página (queda en el historial,
     // se puede volver). Si la app recién arranca, es lo primero que carga.
     if (faseRef.current === 'lista') vista.current?.injectJavaScript(`window.location.assign(${JSON.stringify(url)}); true;`)
     else setDestino(url)
@@ -650,7 +630,7 @@ export function Armazon() {
             // El gesto de deslizar para volver (iOS no tiene botón atrás). En la entrada no:
             // no hay nada a lo que volver.
             {...(Platform.OS === 'ios' ? { allowsBackForwardNavigationGestures: !enLaEntrada } : null)}
-            // Los videos de los productos se reproducen en la página, no a pantalla completa.
+            // Los videos se reproducen en la página, no a pantalla completa.
             allowsInlineMediaPlayback
             webviewDebuggingEnabled={__DEV__ || ENTORNO.depurable}
           />
