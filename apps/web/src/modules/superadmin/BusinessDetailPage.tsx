@@ -5,8 +5,9 @@ import { platformApi } from '@/lib/platform/api'
 import { ArrowLeft } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
 import { apexUrl } from '@/lib/tenant'
+import { esCuentaDeDemostracion } from '@/lib/platform/demo/modo'
 import { SuperAdminShell } from './Shell'
-import { NAV } from './SuperAdminDashboard'
+import { navDelRol } from './SuperAdminDashboard'
 import {
   useFetch, Grid, Card, Table, StatusBadge, SubBadge, Loader, ErrorBox, Empty, Chip,
   ModalShell, Field, ConfirmModal, Kpi, ROLE_LABELS,
@@ -34,11 +35,17 @@ export function BusinessDetailPage() {
     if (esMarketing) void router.replace('/superadmin?seccion=negocios')
   }, [esMarketing, router])
   const cerrarSesion = () => void logout().then(() => (window.location.href = apexUrl('/login')))
+  // El mismo menú que en el resto del superadmin: el de su rol. La cuenta de demostración ve solo sus tres secciones
+  // (y la ficha de un negocio de ejemplo); para un superadmin o un operador es el menú completo de siempre.
+  const menu = navDelRol(
+    user?.type === 'platform_admin' ? user.admin.role : undefined,
+    user?.type === 'platform_admin' ? (user.admin.permisos ?? []) : [],
+  )
 
   return (
     <RequireAuth type="platform_admin">
       <SuperAdminShell
-        items={NAV}
+        items={menu}
         activo="negocios"
         onNavegar={(seccion) => void router.push(`/superadmin?seccion=${seccion}`)}
         usuario={{
@@ -46,6 +53,7 @@ export function BusinessDetailPage() {
           rol: user?.type === 'platform_admin' ? (ROLE_LABELS[user.admin.role] ?? user.admin.role) : '',
         }}
         onCerrarSesion={cerrarSesion}
+        demostracion={esCuentaDeDemostracion(user)}
       >
         <div style={{ marginBottom: 18 }}>
           <button onClick={() => router.push('/superadmin?seccion=negocios')} className="ds-hover" style={btnGhostSm}>

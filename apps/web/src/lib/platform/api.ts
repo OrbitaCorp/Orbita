@@ -6,6 +6,8 @@
 import { authedFetch } from '@/lib/auth/authClient'
 import type { InstagramArchivoSubido, InstagramEstadisticas, InstagramItemPublicacion, InstagramPublicacion, InstagramPublicacionComentada, InstagramRendimiento } from '@/lib/api'
 import type { PreciosTurnos } from '@/modules/turnos/datos/planes'
+import { enModoDemo } from './demo/modo'
+import { NO_SE_CAMBIA_EN_LA_DEMO, SIEMPRE_A_LA_API, resolverDemo, type MetodoDemo } from './demo/resolver'
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000/api/v1'
 
@@ -508,7 +510,32 @@ export type TutorialesRespuesta = {
   tutoriales: TutorialDeLaLista[]
 }
 
+// ─── La demostración ─────────────────────────────────────────────────────────
+// Con la cuenta de demostración (rol REVISOR: la que se les da a Apple y a
+// Google para revisar la app) nada de este archivo sale a la red: lo contesta
+// lib/platform/demo con negocios y consultas inventados. La API igual le niega
+// todo a esa cuenta; esto es lo que hace que vea un superadmin andando y no una
+// pantalla de errores. El interruptor lo maneja AuthContext (ver demo/modo.ts).
+//
+// Pasa por acá todo lo que piden getJSON, getJSONConMensaje y sendJSON. La
+// única excepción es elegir una contraseña propia con la temporal, que va a la
+// API de verdad (SIEMPRE_A_LA_API).
+const loContestaLaDemo = (path: string): boolean => enModoDemo() && path !== SIEMPRE_A_LA_API
+
+function desdeLaDemo<T>(metodo: MetodoDemo, path: string, body?: unknown): T {
+  const r = resolverDemo(metodo, path, body)
+  if (!r.ok) throw new PlatformApiError(r.status, r.mensaje)
+  return r.datos as T
+}
+
+// Las dos subidas de archivos (la foto de Instagram y la imagen de la firma) llaman a authedFetch por su cuenta,
+// sin pasar por sendJSON: se frenan acá para que en la demostración tampoco salgan a la red.
+function sinSubidasEnLaDemo(): void {
+  if (enModoDemo()) throw new PlatformApiError(403, NO_SE_CAMBIA_EN_LA_DEMO)
+}
+
 async function getJSON<T>(path: string): Promise<T> {
+  if (loContestaLaDemo(path)) return desdeLaDemo<T>('GET', path)
   const res = await authedFetch(`${API_BASE}${path}`, { method: 'GET' })
   if (!res.ok) throw new PlatformApiError(res.status, `Platform API ${res.status}`)
   return (await res.json()) as T
@@ -517,6 +544,7 @@ async function getJSON<T>(path: string): Promise<T> {
 // Igual que getJSON, pero el error lleva el motivo que dio el servidor (por ejemplo "Falta autorizar los comentarios:
 // volvé a conectar Instagram"), que la pantalla muestra tal cual en vez de un "Platform API 403".
 async function getJSONConMensaje<T>(path: string): Promise<T> {
+  if (loContestaLaDemo(path)) return desdeLaDemo<T>('GET', path)
   const res = await authedFetch(`${API_BASE}${path}`, { method: 'GET' })
   const data = await res.json().catch(() => null)
   if (!res.ok) {
@@ -527,6 +555,7 @@ async function getJSONConMensaje<T>(path: string): Promise<T> {
 }
 
 async function sendJSON<T>(path: string, method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', body?: unknown): Promise<T> {
+  if (loContestaLaDemo(path)) return desdeLaDemo<T>(method, path, body)
   const res = await authedFetch(`${API_BASE}${path}`, {
     method,
     headers: { 'Content-Type': 'application/json' },
@@ -944,7 +973,9 @@ export interface OrbiConversacionAbierta {
   mensajes: { rol: 'user' | 'assistant'; texto: string; fecha: string | null }[]
 }
 
-export type PlatformAdminRole = 'SUPERADMIN' | 'OPERATOR' | 'MARKETING'
+// REVISOR: la cuenta de demostración que se les da a Apple y a Google para revisar la app. No es del equipo: la API
+// le niega todo salvo su propia sesión y la web le muestra datos de ejemplo (lib/platform/demo).
+export type PlatformAdminRole = 'SUPERADMIN' | 'OPERATOR' | 'MARKETING' | 'REVISOR'
 
 export interface AdminRow {
   id: string
@@ -1496,6 +1527,7 @@ export const platformApi = {
   igContinuarPublicacion: (id: string) => sendJSON<InstagramPublicacion>(`/platform/marketing/instagram/posts/${id}/continuar`, 'POST'),
   igDescartarPublicacion: (id: string) => sendJSON<{ ok: true }>(`/platform/marketing/instagram/posts/${id}`, 'DELETE'),
   igSubirFoto: async (file: File): Promise<InstagramArchivoSubido> => {
+    sinSubidasEnLaDemo()
     const form = new FormData()
     form.append('file', file, file.name)
     const res = await authedFetch(`${API_BASE}/platform/marketing/instagram/media/foto`, { method: 'POST', body: form })
@@ -1715,6 +1747,7 @@ export const platformApi = {
   borrarCasillaCorreo: (id: string) => sendJSON<{ ok: true }>(`/platform/correo/casillas/${id}`, 'DELETE'),
   // multipart: sin Content-Type a mano, lo arma el navegador con su boundary.
   subirImagenFirma: async (file: File) => {
+    sinSubidasEnLaDemo()
     const form = new FormData()
     form.append('file', file)
     const res = await authedFetch(`${API_BASE}/platform/correo/firma-imagen`, { method: 'POST', body: form })

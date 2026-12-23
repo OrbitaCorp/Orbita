@@ -7,7 +7,9 @@ import { OrbitaLogo } from '@/design-system/components/OrbitaLogo'
 // (SuperAdminDashboard) y la página de detalle de negocio (BusinessDetailPage)
 // — extraídas de lo que antes vivía todo en pages/superadmin/index.tsx.
 
-export const ROLE_LABELS: Record<string, string> = { SUPERADMIN: 'Super administrador', OPERATOR: 'Operador', MARKETING: 'Marketing' }
+// REVISOR es la cuenta de demostración que se les da a Apple y a Google para revisar la app: ve negocios de ejemplo
+// (lib/platform/demo). Se muestra como lo que es para quien la usa, no con el nombre del rol.
+export const ROLE_LABELS: Record<string, string> = { SUPERADMIN: 'Super administrador', OPERATOR: 'Operador', MARKETING: 'Marketing', REVISOR: 'Demostración' }
 // Mismos strings que escribe PlatformService en platformAdminLog.create (ver platform.service.ts).
 export const ACTION_LABELS: Record<string, string> = {
   suspend_business: 'Suspender negocio',
