@@ -267,10 +267,11 @@ export const YA_TIENEN_WEB: Variante = {
 // suya con lo que mandan (whatsapp-ventas/muestra). Desde que Meta aprueba una de estas, el primer mensaje sale solo con ellas.
 // Cuentan también qué es Órbita y cómo funciona, como las de antes (Mateo, 23/12): quien las recibe no nos conoce.
 
-export const QUIERO_LA_MUESTRA = 'Sí, quiero verla';
+// El mensaje pide fotos: el botón tiene que decir eso (Mateo, 23/12). «Quiero verla» no dejaba claro qué hacer.
+export const LES_MANDO_FOTOS = 'Les mando fotos';
 export const VER_UN_EJEMPLO = 'Ver un ejemplo';
 // Tres como mucho: con cuatro WhatsApp muestra dos y esconde el resto detrás de «Ver todas las opciones».
-export const BOTONES_MUESTRA = [QUIERO_LA_MUESTRA, VER_UN_EJEMPLO, TENGO_UNA_DUDA] as const;
+export const BOTONES_MUESTRA = [LES_MANDO_FOTOS, VER_UN_EJEMPLO, TENGO_UNA_DUDA] as const;
 /** Está en todas las que ofrecen la muestra: así se sabe después qué se le ofreció (ofreceMuestra). */
 const FRASE_MUESTRA = 'La muestra es gratis';
 
@@ -280,7 +281,8 @@ export const MUESTRAS: Variante[] = [
     nombre: 'orbita_muestra_a',
     cuerpo:
       'Hola! Somos de Órbita, de Misiones. Es una plataforma para que cualquier negocio tenga su tienda online: suben las fotos y los precios, y les queda un link para pasar a los clientes, que ven los productos y les hacen el pedido. Todo se maneja desde un panel, con pedidos, cupones, descuentos y estadísticas.\n\n' +
-      'Quieren ver cómo quedaría la de {{1}}? Pásennos por acá 5 fotos de sus productos y se la armamos, con su nombre.\n\n' +
+      'Quieren ver cómo quedaría la de {{1}}? Pásennos por acá 5 fotos de sus productos y se la armamos, con su nombre. ' +
+      `Las pueden mandar directo o tocar "${LES_MANDO_FOTOS}".\n\n` +
       `${FRASE_MUESTRA} y sin compromiso. Si les gusta, la dejan funcionando: son 25 días gratis y después desde $10.000 por mes los primeros 3 meses.`,
     variables: ['negocio'],
     botones: BOTONES_MUESTRA,
@@ -290,7 +292,7 @@ export const MUESTRAS: Variante[] = [
     nombre: 'orbita_muestra_b',
     cuerpo:
       'Hola! Les escribimos de Órbita, de Misiones. A {{1}} le serviría tener su tienda online, para que los clientes vean los productos y les pidan desde un link?\n\n' +
-      'Funciona así: nos mandan por acá 5 fotos de lo que venden y en unos minutos les pasamos la tienda armada, para que vean cómo queda. Si les gusta, la siguen ustedes desde su panel en orbita.site: cargan productos, reciben los pedidos y hacen cupones, descuentos y juegos para sus clientes.\n\n' +
+      'Funciona así: tocan "' + LES_MANDO_FOTOS + '", nos pasan por acá 5 fotos de lo que venden y en unos minutos les pasamos la tienda armada, para que vean cómo queda. Si les gusta, la siguen ustedes desde su panel en orbita.site: cargan productos, reciben los pedidos y hacen cupones, descuentos y juegos para sus clientes.\n\n' +
       `${FRASE_MUESTRA}, no tienen que registrarse ni poner tarjeta. Si la dejan funcionando, son 25 días gratis con todo incluido y después desde $10.000 por mes los primeros 3 meses.`,
     variables: ['negocio'],
     botones: BOTONES_MUESTRA,
@@ -303,7 +305,8 @@ export const MUESTRA_SEGUNDO: Variante = {
   nombre: 'orbita_muestra_segundo',
   cuerpo:
     'Hola! Somos de Órbita, les escribimos hace unos días. Con Órbita los comercios tienen su tienda online, con un link para pasar a los clientes y un panel para manejar los productos y los pedidos.\n\n' +
-    'Para ver cómo quedaría la de {{1}} alcanza con 3 fotos sacadas con el celular: nosotros armamos el resto.\n\n' +
+    'Para ver cómo quedaría la de {{1}} alcanza con 3 fotos sacadas con el celular: nosotros armamos el resto. ' +
+    `Las pueden mandar directo o tocar "${LES_MANDO_FOTOS}".\n\n` +
     `${FRASE_MUESTRA} y sin compromiso. Es el último mensaje que les mandamos.`,
   variables: ['negocio'],
   botones: BOTONES_MUESTRA,
@@ -331,6 +334,10 @@ export const MUESTRA_VENCE: Variante = {
 /** ¿Lo que le mandamos le ofrecía la muestra con sus fotos? */
 export const ofreceMuestra = (texto: string) => texto.includes(FRASE_MUESTRA);
 export const esBotonDeMuestra = (texto: string | null | undefined, boton: (typeof BOTONES_MUESTRA | typeof BOTONES_VENCE)[number]) => !!texto && normalizar(texto) === normalizar(boton);
+
+/** «Te mando las fotos», «ahora les paso fotos»: dijo que sí, con sus palabras. Vale si se le ofreció la muestra. */
+export const vaAMandarFotos = (texto: string) =>
+  /\b(mando|mandamos|paso|pasamos|envio|enviamos|mandar|pasar|enviar|mandarles|pasarles|enviarles)\b.{0,20}\bfotos?\b/.test(normalizar(texto)) && !/\bno\b/.test(normalizar(texto));
 
 /** Pide la muestra con sus palabras ("quiero la muestra", "me armás una muestra"), aunque no le hayamos escrito nosotros. */
 export const pideLaMuestra = (texto: string) =>

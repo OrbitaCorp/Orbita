@@ -106,7 +106,7 @@ describe('La muestra con las fotos del comercio (e2e)', () => {
   });
 
   it('dice que sí: le pide las fotos, ya con el nombre del lead', async () => {
-    expect(await atender({ texto: 'Sí, quiero verla' })).toBe(true);
+    expect(await atender({ texto: 'Les mando fotos' })).toBe(true);
     expect(enviados[0]).toContain('5 fotos');
     expect(await fila()).toMatchObject({ estado: 'ESPERANDO_FOTOS', negocio: 'Ropa Lucía' });
   });

@@ -10,7 +10,7 @@ import { BOTONES_LISTA, DIAS_DE_MUESTRA, FOTOS_MINIMAS, PIDE_FOTOS, conEjemplo, 
 import { DIAS_PARA_EL_SEGUNDO } from './algoritmo';
 import {
   BOTONES_CAPTACION, BOTONES_MISIONES, BOTONES_MUESTRA, CIERRE_DEMO, CIERRE_REAL, CONTAME_MAS, DEJARLA_FUNCIONANDO, DEJAR_QUE_VENZA, MUESTRAS, MUESTRA_SEGUNDO, MUESTRA_VENCE, NAVIDAD, NO_ME_INTERESA,
-  QUIERO_LA_MUESTRA, QUIERO_MI_TIENDA, QUIERO_PROBAR, SEGUNDOS, SI_ARMALA, TENGO_UNA_DUDA, VARIANTES, VARIANTES_ANTERIORES, VER_DEMO, VER_TIENDA_REAL, VER_UN_EJEMPLO, YA_TIENEN_WEB,
+  LES_MANDO_FOTOS, QUIERO_MI_TIENDA, QUIERO_PROBAR, SEGUNDOS, SI_ARMALA, TENGO_UNA_DUDA, VARIANTES, VARIANTES_ANTERIORES, VER_DEMO, VER_TIENDA_REAL, VER_UN_EJEMPLO, YA_TIENEN_WEB,
   bloquesDeLaDemo, bloquesDeTiendaReal, ejemploDe, esTiempoDeNavidad, type Variante,
 } from './mensajes';
 
@@ -111,12 +111,12 @@ export function flujosDePlantillas({ estados, enviadas, fecha }: Datos): Flujo[]
     titulo: 'Captación con muestra',
     detalle: 'Se le arma una tienda con sus fotos. Apenas Meta aprueba una de las dos primeras, las tandas salen solo con estas.',
     nodos: [
-      conPlantillas('primero', 0, 'Primer mensaje', MUESTRAS.map((v) => plantilla(v)), BOTONES_MUESTRA, 'Salen parejo, una y una.'),
+      conPlantillas('primero', 0, 'Primer mensaje', MUESTRAS.map((v) => plantilla(v)), BOTONES_MUESTRA, 'Salen parejo, una y una. Si mandan las fotos sin tocar nada, vale igual.'),
       conPlantillas('segundo', 0, 'Segundo y último mensaje', [plantilla(MUESTRA_SEGUNDO)], BOTONES_MUESTRA, 'Si tampoco contesta, no se le escribe más.'),
       mensaje('fotos', 1, 'Pide las fotos', { detalle: 'Si no sabemos el nombre del negocio, lo pregunta antes.', texto: PIDE_FOTOS }),
       mensaje('recordar', 1, 'Recuerda las fotos', { detalle: 'Una sola vez.', texto: recordarFotos({ tengo: 0, negocio: EJEMPLO.negocio }) }),
       mensaje('ejemplo', 1, 'Muestra una tienda de ejemplo', { detalle: 'Es la demo de su rubro. Después le pide las fotos.', texto: conEjemplo(DEMO).join('\n\n') }),
-      mensaje('consulta', 1, 'Pide la duda y contesta Orbi', { detalle: 'Al contestar le recuerda que mande las fotos.', texto: PIDE_LA_DUDA }),
+      mensaje('consulta', 1, 'Pide la duda y contesta Orbi', { detalle: 'Al contestar le recuerda que mande las fotos. Si no sigue, a las 4 h se la vuelve a ofrecer, una sola vez.', texto: PIDE_LA_DUDA }),
       mensaje('lista', 2, 'Arma la tienda y manda el link', {
         detalle: 'Privada: la ve solo quien tiene el link. Le puede cambiar nombres y precios, o sumar fotos.',
         texto: muestraLista({ negocio: EJEMPLO.negocio, url: EJEMPLO.url, dias: EJEMPLO.dias, precio: 'desde $10.000 por mes los primeros 3 meses', vence: new Date(`${fecha}T12:00:00.000-03:00`), productos: [{ nombre: 'Remera básica', precio: 18000 }, { nombre: 'Jean recto', precio: 0 }] }).join('\n\n').replace(/vence el [^.]+\./, `vence a los ${DIAS_DE_MUESTRA} días.`),
@@ -130,9 +130,9 @@ export function flujosDePlantillas({ estados, enviadas, fecha }: Datos): Flujo[]
     ],
     hilos: [
       { de: 'primero', a: 'segundo', cuando: cinco },
-      { de: 'primero', opcion: QUIERO_LA_MUESTRA, a: 'fotos' },
+      { de: 'primero', opcion: LES_MANDO_FOTOS, a: 'fotos' },
       { de: 'primero', opcion: VER_UN_EJEMPLO, a: 'ejemplo' },
-      { de: 'segundo', opcion: QUIERO_LA_MUESTRA, a: 'fotos' },
+      { de: 'segundo', opcion: LES_MANDO_FOTOS, a: 'fotos' },
       { de: 'segundo', opcion: VER_UN_EJEMPLO, a: 'ejemplo' },
       { de: 'primero', opcion: TENGO_UNA_DUDA, a: 'consulta' },
       { de: 'segundo', opcion: TENGO_UNA_DUDA, a: 'consulta' },

@@ -13,7 +13,7 @@ import { SubscriptionsService } from '../../../subscriptions/subscriptions.servi
 import { WhatsappMediosService } from '../../../whatsapp/whatsapp-medios.service';
 import { WhatsappService, variantesWaId } from '../../../whatsapp/whatsapp.service';
 import { aplicarLoDicho } from '../../../whatsapp/whatsapp-dueno-tanda';
-import { esBotonDeMuestra, esBotonDePlantilla, esUnNo, loVaAPensar, mensajeDeVariante, ofreceMuestra, pideLaMuestra, quiereProbar, DEJARLA_FUNCIONANDO, DESPEDIDA_PENSARLO_SIN_IG, MUESTRA_VENCE, DEJAR_QUE_VENZA, QUIERO_LA_MUESTRA, TENGO_UNA_DUDA, VER_UN_EJEMPLO, aLaWeb } from '../../captacion/mensajes';
+import { esBotonDeMuestra, esBotonDePlantilla, esUnNo, loVaAPensar, mensajeDeVariante, ofreceMuestra, pideLaMuestra, quiereProbar, vaAMandarFotos, DEJARLA_FUNCIONANDO, DESPEDIDA_PENSARLO_SIN_IG, MUESTRA_VENCE, DEJAR_QUE_VENZA, LES_MANDO_FOTOS, TENGO_UNA_DUDA, VER_UN_EJEMPLO, aLaWeb } from '../../captacion/mensajes';
 import { OPCION, esSaludo, esSi } from '../../instagram-ventas/contenido';
 import { nombreDeRubro, nombrePermitido, RUBRO_OTRO } from '../alta/rubros';
 import { AltaWhatsappService, esPedidoDeAlta, esPregunta, type CanalDeAlta } from '../alta/alta-whatsapp.service';
@@ -101,7 +101,7 @@ export class MuestraWhatsappService {
   async atender(m: MensajeEntrante, canal: CanalDeAlta, o: { captada: boolean; altaActiva: boolean }): Promise<boolean> {
     const alta = o.altaActiva ? this.alta : undefined;
     const texto = (m.texto ?? '').trim();
-    const pideVerla = m.opcionId === M.BOTON_MUESTRA.QUIERO || esBotonDeMuestra(texto, QUIERO_LA_MUESTRA);
+    const pideVerla = m.opcionId === M.BOTON_MUESTRA.QUIERO || esBotonDeMuestra(texto, LES_MANDO_FOTOS);
     const pideEjemplo = m.opcionId === M.BOTON_MUESTRA.EJEMPLO || esBotonDeMuestra(texto, VER_UN_EJEMPLO);
     const laDeja = m.opcionId === M.BOTON_MUESTRA.DEJARLA || esBotonDeMuestra(texto, DEJARLA_FUNCIONANDO);
     const propio = pideVerla || pideEjemplo || laDeja || esBotonDeMuestra(texto, DEJAR_QUE_VENZA);
@@ -125,7 +125,7 @@ export class MuestraWhatsappService {
         await canal.botones(m, M.HOLA, M.BOTONES_OFERTA);
         return true;
       }
-      const dijoQueSi = !propio && m.esTexto && (pideLaMuestra(texto) || (quiereProbar(texto) && (await this.seLaOfrecimos(m, 1))));
+      const dijoQueSi = !propio && m.esTexto && (pideLaMuestra(texto) || (quiereProbar(texto) && (await this.seLaOfrecimos(m, 1))) || (vaAMandarFotos(texto) && (await this.seLaOfrecimos(m))));
       if (!pideVerla && !pideEjemplo && !mandoFotos && !dijoQueSi) return false;
       return this.empezar(m, canal, muestra, pideEjemplo);
     }
@@ -143,7 +143,7 @@ export class MuestraWhatsappService {
     if (muestra.estado === 'LISTA') {
       if (laDeja || m.opcionId === OPCION.EMPEZAR || esPedidoDeAlta(texto) || (m.esTexto && esSi(texto) && (await this.ultimoTermina(m, M.PREGUNTA)))) return this.aceptar(m, canal, muestra, alta);
       if (pideVerla) {
-        await canal.botones(m, `${M.DE_NUEVO}: ${await this.urlDe(muestra.tiendaId!)}\n\n${M.PREGUNTA}`, M.BOTONES_LISTA);
+        await canal.botones(m, `${M.DE_NUEVO}: ${await this.urlDe(muestra.tiendaId!)}\n\n${M.SUMAR_FOTOS}\n\n${M.PREGUNTA}`, M.BOTONES_LISTA);
         return true;
       }
       if (m.esTexto && !m.opcionId && esUnNo(texto)) return this.noLaQuiere(m, canal, muestra);

@@ -178,7 +178,7 @@ ya tiene página web le sigue yendo la suya (W).
 
 **El recorrido, sin que intervenga nadie:**
 
-1. «Sí, quiero verla» → pide 5 fotos. «Ver un ejemplo» → manda la demo de su rubro y pide las fotos. «Tengo una duda» → le pide que
+1. «Les mando fotos» → las espera (5, una por producto). «Ver un ejemplo» → manda la demo de su rubro y pide las fotos. «Tengo una duda» → le pide que
    la escriba, la contesta Orbi y le recuerda las fotos. Si manda las fotos sin tocar nada, vale igual.
 2. Con 3 fotos la arma; las que lleguen después se suman, hasta 12. La IA pone los nombres mirando las fotos, y el precio solo si lo escribieron.
 3. Manda el link, la lista de productos y dos botones: «Dejarla funcionando» y «Tengo una duda». Se corrige por número: «1: 25000».

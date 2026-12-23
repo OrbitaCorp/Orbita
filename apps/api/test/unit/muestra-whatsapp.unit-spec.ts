@@ -1,5 +1,5 @@
 import * as M from '../../src/marketing/whatsapp-ventas/muestra/muestra';
-import { MUESTRAS, MUESTRA_SEGUNDO, MUESTRA_VENCE, ejemploDe, esBaja, esBotonDePlantilla, esExplicativa, ofreceMuestra, pideLaMuestra, plantillaDeVariante } from '../../src/marketing/captacion/mensajes';
+import { MUESTRAS, MUESTRA_SEGUNDO, MUESTRA_VENCE, ejemploDe, esBaja, esBotonDePlantilla, esExplicativa, ofreceMuestra, pideLaMuestra, plantillaDeVariante, vaAMandarFotos } from '../../src/marketing/captacion/mensajes';
 
 describe('La muestra con las fotos del comercio: reglas y textos', () => {
   it('las plantillas que la ofrecen se reconocen después en la charla, y sus botones no son una baja', () => {
@@ -17,9 +17,18 @@ describe('La muestra con las fotos del comercio: reglas y textos', () => {
     }
   });
 
-  it('las que la ofrecen llevan tres botones: verla, un ejemplo o una duda', () => {
-    for (const v of [...MUESTRAS, MUESTRA_SEGUNDO]) expect(v.botones).toEqual(['Sí, quiero verla', 'Ver un ejemplo', 'Tengo una duda']);
+  it('las que la ofrecen llevan tres botones: mandar fotos, un ejemplo o una duda', () => {
+    for (const v of [...MUESTRAS, MUESTRA_SEGUNDO]) expect(v.botones).toEqual(['Les mando fotos', 'Ver un ejemplo', 'Tengo una duda']);
+    for (const v of [...MUESTRAS, MUESTRA_SEGUNDO]) {
+      expect(ejemploDe(v)).toContain('"Les mando fotos"');
+      expect(ejemploDe(v).length).toBeLessThanOrEqual(1024);
+    }
     expect(M.BOTONES_OFERTA.map((b) => b.titulo)).toEqual(MUESTRAS[0].botones);
+  });
+
+  it('avisar que manda las fotos con sus palabras', () => {
+    for (const t of ['te mando fotos', 'Ahora les paso las fotos', 'dale, ya te envío unas fotos']) expect(vaAMandarFotos(t)).toBe(true);
+    for (const t of ['no te mando fotos', 'mando a domicilio', 'tengo fotos en Instagram']) expect(vaAMandarFotos(t)).toBe(false);
   });
 
   it('pedir la muestra con sus palabras', () => {

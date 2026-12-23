@@ -2,7 +2,7 @@ import { randomInt } from 'crypto';
 import { fechaArgentina } from '../../../common/utils/hora-argentina';
 import { nombreDicho } from '../../../whatsapp/whatsapp-dueno-tanda';
 import { precioContestado } from '../../../whatsapp/whatsapp-dueno-imagen';
-import { DEJARLA_FUNCIONANDO, VER_UN_EJEMPLO, QUIERO_LA_MUESTRA, TENGO_UNA_DUDA } from '../../captacion/mensajes';
+import { DEJARLA_FUNCIONANDO, VER_UN_EJEMPLO, LES_MANDO_FOTOS, TENGO_UNA_DUDA } from '../../captacion/mensajes';
 import { DUDA } from '../seguimiento';
 import { RUBRO_OTRO, RUBRO_TURISMO, aSubdominio, esOtroRubro, rubrosPorPalabras } from '../alta/rubros';
 
@@ -142,6 +142,7 @@ export const sumadas = (cuantas: number, url: string) => `Listo, sumé ${cuantas
 export const cambiada = (url: string) => `Listo, ya está cambiado. Mírenla de nuevo: ${url}\n\n${PREGUNTA}`;
 export const NO_ENTRAN_MAS = `En la muestra entran hasta ${MAX_FOTOS} productos. Si la dejan funcionando, después cargan todos los que quieran.\n\n${PREGUNTA}`;
 export const DE_NUEVO = 'Acá la tienen de nuevo';
+export const SUMAR_FOTOS = 'Para sumar productos, mándenme más fotos por acá.';
 export const MUCHO_PEDIDO = 'Hoy estamos armando muchas muestras. Ya tengo sus fotos: se la paso por acá apenas esté.';
 export const NO_SE_PUDO = 'Se me complicó armarla. Ya tengo sus fotos: lo vuelvo a intentar y les paso el link por acá.';
 export const NO_LA_QUIERE = 'Dale, sin problema. Ya apagué la muestra. Si más adelante quieren verla de nuevo, me escriben por acá.';
@@ -178,7 +179,7 @@ export const BOTONES_LISTA = [
   { id: DUDA, titulo: TENGO_UNA_DUDA },
 ];
 export const BOTONES_OFERTA = [
-  { id: BOTON_MUESTRA.QUIERO, titulo: QUIERO_LA_MUESTRA },
+  { id: BOTON_MUESTRA.QUIERO, titulo: LES_MANDO_FOTOS },
   { id: BOTON_MUESTRA.EJEMPLO, titulo: VER_UN_EJEMPLO },
   { id: DUDA, titulo: TENGO_UNA_DUDA },
 ];
