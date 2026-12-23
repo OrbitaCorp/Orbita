@@ -531,6 +531,35 @@ se guarda 14 días; pasado ese tiempo se compila de nuevo. La firma de Android (
 creó y la guarda Expo: es la misma para todos los builds, y con ella una versión nueva se instala
 encima de la anterior.
 
+### iPhone: se compila en Codemagic
+
+Decisión de Ale (23/12/2026): la app de iPhone se compila y se sube con Codemagic, como sus otras
+apps, y no con EAS (que para firmar pide iniciar sesión en la cuenta de Apple desde una terminal).
+La configuración es `codemagic.yaml`, en la raíz del repositorio:
+
+- **`orbita-ios`** compila, firma y sube el `.ipa` a App Store Connect. Disparo manual desde el
+  panel de Codemagic: la cuenta gratis tiene 250 minutos de Mac por mes para todas las apps de
+  Ale, y cada build gasta una parte.
+- **`orbita-ios-alta`** se corre una sola vez: registra `site.orbita.app` en la cuenta de Apple
+  con la capacidad de notificaciones y crea su perfil de App Store. Después hay que traer el
+  perfil a Codemagic (Teams → Code signing identities → iOS provisioning profiles → Fetch
+  profiles).
+
+En Codemagic la app está sumada por la dirección pública del repositorio, no por la integración
+de GitHub (la cuenta de Codemagic de Ale no ve la organización): no hay disparo por push. El
+número de compilación lo pone Codemagic (`ORBITA_BUILD_NUMBER`, que lee `app.config.js`).
+
+Para que las notificaciones lleguen a un iPhone falta además cargar en Expo la clave de
+notificaciones de Apple (APNs) de esta app: expo.dev → Credentials → iOS, o `eas credentials`.
+
+### Android: la consola de Google Play
+
+La app está creada en la consola de Google Play de Ale (cuenta personal), con el paquete
+`site.orbita.app` y el nombre «Órbita» (23/12/2026). El `.aab` lo compila EAS
+(`eas build --profile production --platform android`) y se sube a mano a la consola: `eas submit`
+pide la clave de una cuenta de servicio de Google, que hoy no hay. Por ser una cuenta personal,
+antes de publicar Google exige una prueba cerrada con 12 testers durante 14 días seguidos.
+
 ### Antes de mandar a las tiendas
 
 **Cuentas y plata**

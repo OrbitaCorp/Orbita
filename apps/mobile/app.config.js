@@ -36,6 +36,11 @@
 //      tiendas y "development" en los demás.
 //    - Sin el projectId de EAS (`eas init` lo escribe en app.json) la app no
 //      puede pedir su token: el build para las tiendas no sale sin él.
+//
+// 4. El número de compilación de iOS cuando compila Codemagic (codemagic.yaml,
+//    en la raíz del repositorio): lo pasa en ORBITA_BUILD_NUMBER y sube solo en
+//    cada corrida. En EAS el número lo lleva EAS (appVersionSource: remote en
+//    eas.json) y la variable no existe: no cambia nada.
 const fs = require('fs')
 const path = require('path')
 const { withAndroidManifest } = require('expo/config-plugins')
@@ -84,4 +89,10 @@ function conNotificaciones(config) {
   return { ...config, android, plugins, extra: { ...config.extra, conFirebase: Boolean(firebase) } }
 }
 
-module.exports = ({ config }) => conManifiesto(conNotificaciones(config))
+function conNumeroDeCompilacion(config) {
+  const numero = (process.env.ORBITA_BUILD_NUMBER ?? '').trim()
+  if (!/^\d+$/.test(numero)) return config
+  return { ...config, ios: { ...config.ios, buildNumber: numero } }
+}
+
+module.exports = ({ config }) => conManifiesto(conNumeroDeCompilacion(conNotificaciones(config)))
