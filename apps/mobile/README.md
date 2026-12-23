@@ -376,8 +376,9 @@ cuenta de Apple.
    Firebase es gratis para esto.
 3. **iPhone: la cuenta paga de Apple.** La clave de notificaciones la genera EAS en el primer
    build (`eas credentials`).
-4. **La API en producción:** aplicar la migración `20261222150000_dispositivos_equipo` y
-   desplegar. No hace falta ningún secreto nuevo; `EXPO_ACCESS_TOKEN` solo si se prende la
+4. **La API en producción. Hecho (23/12/2026):** la migración
+   `20261222150000_dispositivos_equipo` está aplicada y la API, desplegada. No hizo falta ningún
+   secreto nuevo; `EXPO_ACCESS_TOKEN` solo si se prende la
    seguridad reforzada en expo.dev (`apps/api/DEPLOYMENT.md` § Notificaciones de la app).
 5. **Probarlo en un teléfono de verdad**, con la app en primer plano, en el fondo y cerrada.
 
@@ -421,8 +422,8 @@ la web y la API locales y la base de desarrollo. De eso, lo que esta versión co
 - **El superadmin dentro de la app:** atrás cierra su cajón y sus cuadros. A 390 px, las 19
   secciones y la ficha de un negocio sin desbordes.
 
-**De la versión solo del equipo (22/12/2026):** pasan las pruebas automáticas (202 de la app, las
-de `lib/app` de la web y las de la API) y se recorrió esto en un navegador que se hace pasar por
+**De la versión solo del equipo (22/12/2026):** pasan las pruebas automáticas (207 de la app al
+23/12, las de `lib/app` de la web y las de la API) y se recorrió esto en un navegador que se hace pasar por
 la app (con su marca en el User-Agent y la app simulada adentro de la página), contra la web y la
 API locales, con una cuenta del equipo de prueba y un servidor que hace de Expo:
 
@@ -444,10 +445,13 @@ API locales, con una cuenta del equipo de prueba y un servidor que hace de Expo:
 
 Falta:
 
-- [ ] **Compilarla y recorrerla así en un emulador:** lo de arriba con la app de verdad (la
-      invitación nativa, el permiso del sistema, el aviso con la app en el fondo y cerrada), abrir
-      el link de la ficha de un negocio (tiene que ir al navegador de la app), subir una imagen
-      desde Correo, bajar un archivo de Leads, y mirar los permisos del APK.
+- [ ] **Recorrer la app compilada.** El 23/12/2026 salió el primer instalable de EAS (perfil
+      `preview`, versión 1.0.0, compilación 1, contra producción) y compiló al primer intento.
+      Falta instalarlo y recorrer lo de arriba con la app de verdad: entrar, el bloqueo, abrir el
+      link de la ficha de un negocio (tiene que ir al navegador de la app), subir una imagen desde
+      Correo, bajar un archivo de Leads, que «Notificaciones» diga «Sin notificaciones en esta
+      versión», y mirar los permisos del APK. La invitación nativa, el permiso del sistema y el
+      aviso con la app en el fondo o cerrada se prueban recién con Firebase.
 - [ ] **Que una notificación salga de verdad** por Expo, Firebase y Apple: faltan las cuentas
       ([Notificaciones](#lo-que-falta-para-que-salgan-de-verdad)).
 - [ ] **Un teléfono Android de verdad:** velocidad con una GPU real, la cámara de verdad, y la
@@ -521,6 +525,12 @@ Un build de Android sin `google-services.json` sale igual, sin notificaciones, y
 el registro del build (`[Órbita] Sin google-services.json…`). Es lo que pasa hoy
 ([Notificaciones](#lo-que-falta-para-que-salgan-de-verdad)).
 
+Los builds quedan en `https://expo.dev/accounts/orbita2026s-team/projects/orbita-site/builds`:
+de ahí se baja el instalable (o se abre el link desde el teléfono). En el plan gratis el archivo
+se guarda 14 días; pasado ese tiempo se compila de nuevo. La firma de Android (el keystore) la
+creó y la guarda Expo: es la misma para todos los builds, y con ella una versión nueva se instala
+encima de la anterior.
+
 ### Antes de mandar a las tiendas
 
 **Cuentas y plata**
@@ -566,9 +576,9 @@ el registro del build (`[Órbita] Sin google-services.json…`). Es lo que pasa 
 
 **De la web y la API**
 
-- [ ] Subir a producción este cambio: `apps/web` (la entrada solo del equipo, «Notificaciones» en
+- [x] Subir a producción este cambio: `apps/web` (la entrada solo del equipo, «Notificaciones» en
       el superadmin) y `apps/api` (la migración `20261222150000_dispositivos_equipo` y los avisos
-      del equipo).
+      del equipo). Hecho el 23/12/2026.
 
 **De las tiendas**
 
@@ -583,9 +593,8 @@ el registro del build (`[Órbita] Sin google-services.json…`). Es lo que pasa 
 
 ## Pendientes, en el orden que conviene
 
-1. **El primer `.apk` de `preview`** (la cuenta de Expo ya está y la app está enlazada), para
-   instalar en un Android de verdad y recorrer la lista de
-   [Qué se probó y qué falta](#qué-se-probó-y-qué-falta).
+1. **Instalar el `.apk` de `preview` en un Android de verdad** (el primero salió el 23/12/2026)
+   y recorrer la lista de [Qué se probó y qué falta](#qué-se-probó-y-qué-falta).
 2. **Firebase**, para que las notificaciones lleguen a ese Android. En espera: lo decide Ale
    ([por qué](#lo-que-falta-para-que-salgan-de-verdad)).
 3. **Las cuentas de Google Play y de Apple**, y decidir a nombre de quién. La de Google conviene

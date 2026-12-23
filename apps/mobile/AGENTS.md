@@ -91,8 +91,8 @@ Corré `pnpm typecheck` y `pnpm test` antes de dar algo por terminado.
 - **Una librería nativa puede traer permisos de arrastre.** `expo-notifications` suma una
   docena (el número sobre el ícono, para cada marca de teléfono): están en `blockedPermissions`.
   Después de sumar, sacar o actualizar una, mirar qué declara el APK
-  (`aapt dump permissions app-release.apk`). Desde que salió el permiso de ubicación
-  (22/12/2026) no se volvió a compilar: falta mirarlo.
+  (`aapt dump permissions app-release.apk`). El primer build de EAS salió el 23/12/2026 (ya sin el
+  permiso de ubicación): falta mirar qué declara.
 - **Cambiar `app.json` o `app.config.js` pide `expo prebuild` otra vez** antes de compilar en
   local: Gradle compila lo que hay en `android/`, que se genera de esos dos archivos.
 - **Se puede compilar acá sin EAS** para probar la app de verdad en un emulador (README, § La app

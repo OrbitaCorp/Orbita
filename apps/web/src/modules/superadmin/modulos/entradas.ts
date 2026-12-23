@@ -5825,7 +5825,11 @@ ${comoQuedo('gimnasio', ['La entrada de la app, del equipo · 390', 'app-del-equ
 
 **Lo que sigue igual:** la API manda los avisos del equipo (la entrada del 22/12); mientras no haya teléfonos registrados, no manda nada. En iPhone las notificaciones no dependen de esto: dependen de la cuenta de Apple.
 
-**Verificado:** la app, 207 pruebas y tipos en cero; lo que Expo arma como configuración dice \`conFirebase: false\`; y con el mismo código que usa Expo para decidir qué copia, de los más de 4.000 archivos del repositorio viajan solo los 67 de la app. **No se probó** en un teléfono.`,
+**En producción desde el 23/12:** la web, la API y la tabla nueva de los teléfonos del equipo. La entrada de la app (\`orbita.site/app\`) ya es la del equipo, y Configuración → Notificaciones de los negocios volvió a Panel y Email.
+
+**Primera compilación en Expo, el 23/12:** un instalable de Android (versión 1.0.0, compilación 1) que abre la web de producción. Compiló al primer intento, en 9 minutos. Expo creó y guarda la firma de Android: con la misma firma, cada versión nueva se instala encima de la anterior. El instalable se baja de la lista de compilaciones del proyecto en expo.dev y en el plan gratis se guarda 14 días.
+
+**Verificado:** la app, 207 pruebas y tipos en cero; lo que Expo arma como configuración dice \`conFirebase: false\`; con el mismo código que usa Expo para decidir qué copia, de los más de 4.000 archivos del repositorio viajan solo los 67 de la app. En producción, después de subir: la entrada dice «Equipo de Órbita» a 390, el superadmin sin sesión manda a entrar, y la API no registra un teléfono sin sesión (401). **No se probó** el instalable en un teléfono ni en un emulador, ni se miraron sus permisos.`,
     decision: 'Sin notificaciones en Android por ahora. No se crea nada en Google y la política que bloquea las claves queda como está. La app se publica igual.',
     porque: 'La política (`iam.disableServiceAccountKeyCreation`) es la que Google le pone de fábrica a toda organización nueva, porque una clave de cuenta de servicio es una contraseña que no vence. Para crear la que pide Expo hay que permitirlo en algún proyecto, y eso es una decisión de seguridad de Ale, que el 23/12 eligió dejarlo para después. La recomendación para cuando se retome quedó en el README de la app: un proyecto de Google aparte, solo para la app y sin facturación; sacarle la política, crear la clave y volver a ponerla.',
     archivos: [
