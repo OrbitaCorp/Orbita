@@ -52,7 +52,7 @@ export function CaptacionWhatsapp() {
       {error && <div style={{ marginBottom: 12 }}><ErrorBox msg={error} /></div>}
       {estado && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          {estado.pausa && (/^Terminó el lote/.test(estado.pausa) ? <div style={texto}>{estado.pausa} Para mandar otro, prendela.</div> : <ErrorBox msg={`Se frenó sola: ${estado.pausa}`} />)}
+          {estado.pausa && <ErrorBox msg={`Se frenó sola: ${estado.pausa}`} />}
           {[
             { titulo: 'Primer mensaje: salen parejo, la que menos salió', mensajes: estado.mensajes },
             { titulo: 'Segundo mensaje, a los 5 días, a quien no contestó', mensajes: estado.segundos ?? [] },
@@ -103,7 +103,7 @@ export function CaptacionWhatsapp() {
           </div>
           <div style={suave}>
             {estado.botListo
-              ? 'Sale de lunes a sábado en dos tandas, a las 9 y a las 17, de a uno. Cada 40 mensajes para, espera dos días y manda el resultado por correo. Se frena sola si 2 de 20 piden la baja o si Meta baja la calidad del número.'
+              ? 'Sale de lunes a sábado en dos tandas, a las 9 y a las 17, de a uno. Los domingos no sale nada. Cada 40 mensajes espera un día las respuestas, sigue sola y manda el resultado por correo. Se frena sola si 2 de 20 piden la baja o si Meta baja la calidad del número.'
               : 'Para prenderla, primero tiene que estar Orbi atendiendo a los clientes en este número.'}
           </div>
         </div>

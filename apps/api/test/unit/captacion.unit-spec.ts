@@ -431,14 +431,44 @@ describe('Captación: la tanda', () => {
       expect(prisma.marketingWhatsappBot.update).not.toHaveBeenCalled();
     });
 
-    it('a las 24 h frena y manda el resultado de cada mensaje', async () => {
+    it('a las 24 h sigue sola y manda el resultado de cada mensaje', async () => {
       const { svc, prisma, whatsapp, mail } = armar({
         lote: lleno('2027-01-18T12:55:00.000Z'),
         plantillas: [{ plantilla: 'orbita_captacion_k', waId: '5493757400001', estado: 'read' }, { plantilla: 'orbita_captacion_l', waId: '5493757400002', estado: 'failed' }],
       });
-      expect(await svc.enviarTanda(new Date('2027-01-19T13:00:00.000Z'))).toEqual({ enviados: 0, motivo: 'lote-terminado' });
-      expect(prisma.marketingWhatsappBot.update.mock.calls[0][0].data.captacionPausa).toMatch(/^Terminó el lote: 2 enviados, 1 leídos, 0 respondieron/);
+      expect(await svc.enviarTanda(new Date('2027-01-19T13:00:00.000Z'))).toEqual({ enviados: 1 });
+      expect(prisma.marketingWhatsappBot.update).not.toHaveBeenCalled();
+      expect(mail.sendCustomEmail).toHaveBeenCalledTimes(1);
+      expect(mail.sendCustomEmail.mock.calls[0][2]).toContain('Terminó el lote: 2 enviados, 1 leídos, 0 respondieron');
       expect(mail.sendCustomEmail.mock.calls[0][2]).toContain('orbita_captacion_k: 1 enviados, 0 no llegaron, 1 leídos');
+      expect(whatsapp.enviarPlantilla).toHaveBeenCalledTimes(1);
+    });
+
+    it('si el correo del lote falla, el mensaje igual cuenta como enviado', async () => {
+      const { svc, mail } = armar({ lote: lleno('2027-01-18T12:55:00.000Z') });
+      mail.sendCustomEmail.mockRejectedValue(new Error('sin red'));
+      expect(await svc.enviarTanda(new Date('2027-01-19T13:00:00.000Z'))).toEqual({ enviados: 1 });
+    });
+
+    it('con el lote siguiente empezado sigue sin repetir el correo, y a los 80 vuelve a esperar', async () => {
+      const uno = armar({ lote: [...lleno('2027-01-16T12:55:00.000Z'), new Date('2027-01-19T12:55:00.000Z')] });
+      expect(await uno.svc.enviarTanda(new Date('2027-01-19T13:00:00.000Z'))).toEqual({ enviados: 1 });
+      expect(uno.mail.sendCustomEmail).not.toHaveBeenCalled();
+      const ochenta = armar({ lote: [...lleno('2027-01-16T12:55:00.000Z'), ...lleno('2027-01-19T12:55:00.000Z')] });
+      expect(await ochenta.svc.enviarTanda(new Date('2027-01-19T13:00:00.000Z'))).toEqual({ enviados: 0, motivo: 'lote-esperando-respuestas' });
+    });
+
+    it('los domingos no sale nada, aunque el lote ya haya esperado', async () => {
+      const { svc, whatsapp, mail } = armar({ lote: lleno('2027-01-15T12:55:00.000Z') });
+      expect(await svc.enviarTanda(new Date('2027-01-17T13:00:00.000Z'))).toEqual({ enviados: 0, motivo: 'fuera-de-horario' });
+      expect(whatsapp.enviarPlantilla).not.toHaveBeenCalled();
+      expect(mail.sendCustomEmail).not.toHaveBeenCalled();
+    });
+
+    it('seguir sola no afloja el freno: 2 bajas entre los últimos 20 la paran igual', async () => {
+      const { svc, whatsapp, prisma } = armar({ lote: lleno('2027-01-18T12:55:00.000Z'), ultimos: [{ bajaAt: AHORA }, { bajaAt: AHORA }] });
+      expect(await svc.enviarTanda(new Date('2027-01-19T13:00:00.000Z'))).toEqual({ enviados: 0, motivo: 'pausada' });
+      expect(prisma.marketingWhatsappBot.update.mock.calls[0][0].data.captacionPausa).toMatch(/pidieron la baja/);
       expect(whatsapp.enviarPlantilla).not.toHaveBeenCalled();
     });
 

@@ -223,11 +223,8 @@ export class CaptacionService {
     }
 
     const lote = await this.lote(cfg);
-    if (lote.enviados >= LOTE) {
-      if (lote.ultimo && ahora.getTime() - lote.ultimo.getTime() < ESPERA_DEL_LOTE_MS) return { enviados: 0, motivo: 'lote-esperando-respuestas' };
-      await this.cerrarLote(businessId, cfg, lote.desde);
-      return { enviados: 0, motivo: 'lote-terminado' };
-    }
+    const completo = lote.enviados >= LOTE;
+    if (completo && lote.ultimo && ahora.getTime() - lote.ultimo.getTime() < ESPERA_DEL_LOTE_MS) return { enviados: 0, motivo: 'lote-esperando-respuestas' };
 
     const desde = new Date(`${fecha}T${tanda.desde}:00.000-03:00`);
     const enLaTanda = await this.prisma.marketingLead.count({ where: { OR: [{ envioAt: { gte: desde } }, { recordatorioAt: { gte: desde } }] } });
@@ -247,11 +244,16 @@ export class CaptacionService {
       return lead && variante ? { lead, variante } : null;
     };
     const pendiente = conSuMensaje(await this.paraElSegundo(businessId, cfg, ahora), segundo);
-    if (pendiente && tocaSegundo(lote)) return this.enviarSegundo(businessId, cfg, pendiente.lead, pendiente.variante, ahora);
-    const nueva = conSuMensaje((await this.candidatos(businessId, cfg)).filter((l) => l.permisoAt), primero);
-    if (nueva) return this.enviarPrimero(businessId, cfg, nueva.lead, nueva.variante, ahora);
-    if (pendiente) return this.enviarSegundo(businessId, cfg, pendiente.lead, pendiente.variante, ahora);
-    return { enviados: 0, motivo: 'sin-pendientes' };
+    const nueva = pendiente && tocaSegundo(lote) ? null : conSuMensaje((await this.candidatos(businessId, cfg)).filter((l) => l.permisoAt), primero);
+    if (!nueva && !pendiente) return { enviados: 0, motivo: 'sin-pendientes' };
+    const salio = nueva
+      ? await this.enviarPrimero(businessId, cfg, nueva.lead, nueva.variante, ahora)
+      : await this.enviarSegundo(businessId, cfg, pendiente!.lead, pendiente!.variante, ahora);
+    // El resultado del lote anterior va con el primer mensaje del siguiente: así sale una sola vez.
+    if (completo && salio.enviados) {
+      await this.informarLote(businessId, cfg, lote.desde, ahora).catch((err: unknown) => this.logger.warn(`Captación: no salió el resultado del lote: ${describeError(err)}`));
+    }
+    return salio;
   }
 
   /** Le pide a Meta las que falten. Si no deja crear una, esa no sale pero se sigue con las demás. */
@@ -305,7 +307,10 @@ export class CaptacionService {
 
   // ── El lote ───────────────────────────────────────────────────────────────
 
-  /** Lo enviado desde que se prendió (o se volvió a prender): primeros y segundos mensajes. */
+  /**
+   * El lote en curso: lo enviado desde que se prendió (o se volvió a prender), de a LOTE. Los primeros y segundos son los de
+   * todos los lotes, para que se sigan intercalando igual.
+   */
   private async lote(cfg: MarketingWhatsappBot): Promise<{ desde: Date; enviados: number; primeros: number; segundos: number; ultimo: Date | null }> {
     const desde = cfg.captacionDesde && cfg.captacionDesde > INICIO_AT ? cfg.captacionDesde : INICIO_AT;
     const leads = await this.prisma.marketingLead.findMany({
@@ -315,14 +320,15 @@ export class CaptacionService {
     const delLote = (f: Date | null): f is Date => !!f && f >= desde;
     const primeros = leads.map((l) => l.envioAt).filter(delLote);
     const segundos = leads.map((l) => l.recordatorioAt).filter(delLote);
-    const fechas = [...primeros, ...segundos];
-    return { desde, enviados: fechas.length, primeros: primeros.length, segundos: segundos.length, ultimo: fechas.length ? new Date(Math.max(...fechas.map((f) => f.getTime()))) : null };
+    const fechas = [...primeros, ...segundos].sort((a, b) => a.getTime() - b.getTime());
+    const anteriores = Math.floor(Math.max(0, fechas.length - 1) / LOTE) * LOTE;
+    return { desde: anteriores ? fechas[anteriores] : desde, enviados: fechas.length - anteriores, primeros: primeros.length, segundos: segundos.length, ultimo: fechas[fechas.length - 1] ?? null };
   }
 
-  /** Terminó el lote y pasó la espera: frena y manda el resultado de cada mensaje. Para mandar otro hay que prenderla. */
-  private async cerrarLote(businessId: string, cfg: MarketingWhatsappBot, desde: Date): Promise<void> {
+  /** Terminó el lote y pasó la espera: manda por correo el resultado de cada mensaje. Sigue sola (pedido de Mateo, 23/12). */
+  private async informarLote(businessId: string, cfg: MarketingWhatsappBot, desde: Date, hasta: Date): Promise<void> {
     const enviadas = await this.prisma.whatsappPlantillaEnviada.findMany({
-      where: { businessId, plantilla: { in: NOMBRES }, createdAt: { gte: desde } },
+      where: { businessId, plantilla: { in: NOMBRES }, createdAt: { gte: desde, lt: hasta } },
       select: { plantilla: true, waId: true, estado: true },
     });
     const respondieron = await this.prisma.marketingLead.findMany({ where: { respondioAt: { gte: desde }, bajaAt: null, waId: { not: null } }, select: { waId: true } });
@@ -338,8 +344,7 @@ export class CaptacionService {
         return `<li>${escaparHtml(g)}: ${de(() => true)} enviados, ${de((e) => e.estado === 'failed')} no llegaron, ${de((e) => e.estado === 'read')} leídos, <b>${de(contesto)} respondieron</b></li>`;
       }).join('')}</ul>`;
     const resumen = `Terminó el lote: ${enviadas.length} enviados, ${contar((e) => e.estado === 'read')} leídos, ${contar(contesto)} respondieron, ${tiendas} crearon su tienda, ${bajas} pidieron la baja.`;
-    await this.prisma.marketingWhatsappBot.update({ where: { businessId }, data: { captacionPausa: resumen } });
-    await this.avisar(cfg, 'Captación por WhatsApp: terminó el lote', `<p>${escaparHtml(resumen)}</p><p>Por mensaje:</p>${tabla((e) => e.plantilla)}<p>Por tipo de tienda:</p>${tabla((e) => tipos.get(ultimos10(e.waId)) ?? tipoDeTienda(null).nombre)}<p>Para mandar otro lote, prendela en Superadmin → Marketing → WhatsApp.</p>`);
+    await this.avisar(cfg, 'Captación por WhatsApp: terminó el lote', `<p>${escaparHtml(resumen)}</p><p>Por mensaje:</p>${tabla((e) => e.plantilla)}<p>Por tipo de tienda:</p>${tabla((e) => tipos.get(ultimos10(e.waId)) ?? tipoDeTienda(null).nombre)}<p>El lote siguiente ya arrancó solo. Para pararla: Superadmin → Marketing → WhatsApp → Apagar.</p>`);
   }
 
   /** Se pide una sola vez: si Meta la rechaza no se reintenta sola (hay que cambiar el texto). */

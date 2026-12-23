@@ -111,7 +111,7 @@ export function flujosDePlantillas({ estados, enviadas, fecha }: Datos): Flujo[]
     titulo: 'Captación con muestra',
     detalle: 'Se le arma una tienda con sus fotos. Apenas Meta aprueba una de las dos primeras, las tandas salen solo con estas.',
     nodos: [
-      conPlantillas('primero', 0, 'Primer mensaje', MUESTRAS.map((v) => plantilla(v)), BOTONES_MUESTRA, 'Salen parejo, una y una. Si mandan las fotos sin tocar nada, vale igual.'),
+      conPlantillas('primero', 0, 'Primer mensaje', MUESTRAS.map((v) => plantilla(v)), BOTONES_MUESTRA, 'Salen parejo, una y una, de lunes a sábado. Cada 40 mensajes espera un día y sigue sola. Si mandan las fotos sin tocar nada, vale igual.'),
       conPlantillas('segundo', 0, 'Segundo y último mensaje', [plantilla(MUESTRA_SEGUNDO)], BOTONES_MUESTRA, 'Si tampoco contesta, no se le escribe más.'),
       mensaje('fotos', 1, 'Pide las fotos', { detalle: 'Si no sabemos el nombre del negocio, lo pregunta antes.', texto: PIDE_FOTOS }),
       mensaje('recordar', 1, 'Recuerda las fotos', { detalle: 'Una sola vez.', texto: recordarFotos({ tengo: 0, negocio: EJEMPLO.negocio }) }),

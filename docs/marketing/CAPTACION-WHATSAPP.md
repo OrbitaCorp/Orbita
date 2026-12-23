@@ -147,8 +147,9 @@ es agregar una fila; Meta no la revisa de nuevo. Se turna con las generales (K a
 las respuestas por mensaje y por tipo de tienda. «Ver demo» abre la tienda de ejemplo más parecida. Turnos, gimnasios y
 alquileres necesitan su propia plantilla, porque ofrecen otra cosa.
 
-**Lotes de 40:** después de 40 mensajes para. A las 24 h del último manda por correo cuántos se leyeron y cuántos contestaron
-de cada texto, y queda frenada hasta que alguien la prenda.
+**Lotes de 40:** después de 40 mensajes espera 24 h las respuestas y **sigue sola** con el lote siguiente (desde el 23/12/2026; antes
+había que prenderla). Con el primer mensaje del lote nuevo manda por correo cuántos se leyeron y cuántos contestaron de cada texto. Los
+frenos no cambian y cuentan las bajas de un lote al otro. Los domingos, y las fechas de `SIN_ENVIOS`, no sale nada.
 
 **Segundo mensaje:** uno solo, a los 5 días, a quien no contestó, y con algo nuevo (reemplaza al recordatorio «Capaz se
 perdió el mensaje»). Se intercala con las tiendas nuevas: de cada 7 mensajes, 3 son segundos (`tocaSegundo`). Es `orbita_captacion_s` (`SEGUNDOS` en `mensajes.ts`) y también se adapta; sin ninguno aprobado
