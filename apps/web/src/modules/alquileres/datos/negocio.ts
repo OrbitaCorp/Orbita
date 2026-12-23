@@ -11,7 +11,7 @@
 // y el primer pintado ven los valores de fábrica, y recién después aparece lo
 // guardado, así no hay diferencias de hidratación.
 import { useSyncExternalStore } from 'react'
-import { HOY, NEGOCIOS_DEMO, reservasDe, CLIENTES, type Bloqueo, type CalendarioExterno, type Cliente, type NegocioAlquiler, type Reserva, type TipoAlquiler } from './index'
+import { HOY, NEGOCIOS_DEMO, reservasDe, CLIENTES, type Bloqueo, type CalendarioExterno, type CambioReserva, type Cliente, type NegocioAlquiler, type Reserva, type TipoAlquiler } from './index'
 
 export interface DemoAlquiler {
   /** Lo que cambió el dueño de cada negocio de ejemplo (alta o Configuración). */
@@ -112,7 +112,7 @@ export function useDemoAlquiler() {
       })
     },
     /** Un cambio sobre una reserva (cualquiera, de ejemplo o nueva). */
-    cambiarReserva: (id: string, cambio: Partial<Reserva>) => {
+    cambiarReserva: (id: string, cambio: CambioReserva) => {
       const d = leer()
       escribir({ ...d, cambios: { ...d.cambios, [id]: { ...d.cambios[id], ...cambio } } })
     },

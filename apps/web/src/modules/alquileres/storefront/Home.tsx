@@ -10,7 +10,7 @@ import { ArrowRight, BedDouble, Bath, DoorOpen, Users, Check, ChevronLeft, Clock
 import { duracionTxt, fechaCorta, hhmm, sumarDias, diaSemana, rangoTxt, type ISO } from '@/lib/reservas/fechas'
 import { franjasDelDia } from '@/lib/reservas/disponibilidad'
 import { pesos } from '@/lib/reservas/precio'
-import { agruparNoches, motivoNoReservable, motivoNoReservableMes, nochesEntre, precioEstadia, precioMensual, primeraEntradaLibre, salidaMaxima, nochesOcupadas } from '@/lib/reservas/estadia'
+import { agruparNoches, motivoNoReservable, motivoNoReservableMes, nochesEntre, nochesMaximasDe, precioEstadia, precioMensual, primeraEntradaLibre, salidaMaxima, nochesOcupadas } from '@/lib/reservas/estadia'
 import { AHORA, HOY, aperturaDe, bloquesLibresEn, capital, cuenta, esMensual, mesesTxt, nochesTxt, ocupadoDelDia, palabrasDe, rangosOcupados, rubroPorKey, type NegocioAlquiler, type Propiedad, type Reserva } from '../datos'
 import { CalendarioRango, type Rango } from '@/design-system/reservas/Calendario'
 import { linkWhatsApp, politicaCancelacion } from '../datos/textos'
@@ -325,7 +325,7 @@ function DetallePropiedad({ negocio, reservas, propiedad: p }: P & { propiedad: 
   const [meses, setMeses] = useState(p.mensual?.minMeses ?? 1)
   const mensual = esMensual(p) && p.mensual
   const completo = rango.entrada && rango.salida
-  const motivo = mensual ? motivoNoReservableMes(entrada, meses, p.mensual!, ocupadas) : completo ? motivoNoReservable(rango.entrada!, rango.salida!, p.tarifa, ocupadas) : null
+  const motivo = mensual ? motivoNoReservableMes(entrada, meses, p.mensual!, ocupadas) : completo ? motivoNoReservable(rango.entrada!, rango.salida!, p.tarifa, ocupadas, nochesMaximasDe(p.tarifa)) : null
   const precio = !mensual && completo && !motivo ? precioEstadia(rango.entrada!, rango.salida!, p.tarifa) : null
   const precioMes = mensual && !motivo ? precioMensual(entrada, meses, p.mensual!) : null
   const hrefReserva = mensual
@@ -399,7 +399,7 @@ function DetallePropiedad({ negocio, reservas, propiedad: p }: P & { propiedad: 
                 <p className="rv-ayuda" style={{ margin: '4px 0 14px' }}>Tocá el día de entrada y después el de salida.</p>
                 <CalendarioRango mes={mes} onMes={setMes} hoy={HOY} rango={rango} onRango={setRango} minMes={HOY}
                   estadoDe={f => ({ deshabilitado: fuera(f), ocupado: tomadas.has(f), aria: tomadas.has(f) ? 'ocupado' : undefined })}
-                  salidaMaxima={e => salidaMaxima(e, ocupadas)} />
+                  salidaMaxima={e => salidaMaxima(e, ocupadas, nochesMaximasDe(p.tarifa))} />
                 {motivo && <p className="rv-error" role="alert" style={{ marginTop: 10 }}>{motivo}</p>}
                 {precio && (
                   <ul className="als-horarios" style={{ marginTop: 12 }}>

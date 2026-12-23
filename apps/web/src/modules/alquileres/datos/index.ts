@@ -425,6 +425,9 @@ export interface Reserva {
   nota?: string
 }
 
+/** Lo que el panel cambia de una reserva. Al cancelar una ya cobrada, `mantenerSena` dice si el negocio se queda con lo pagado. */
+export type CambioReserva = Partial<Reserva> & { mantenerSena?: boolean }
+
 export interface Cliente {
   id: string
   nombre: string

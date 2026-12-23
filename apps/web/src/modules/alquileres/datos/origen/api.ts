@@ -38,9 +38,10 @@ import { alquileresPanel, type IngresosApi, type ResumenDeGanancias } from './al
 import { bloqueoDeDia, bloqueoParaApi, calendarioParaApi, cambiosDeCanchas, cambiosDePropiedades, configDeCambio, idDeBloqueo, pasosDeCambio, pedidoDeReserva, recursoDeCancha, recursoDePropiedad, type Turno } from './escribir'
 import type { DatosPanelAlquiler, Escrituras, Ganancias, OrigenAlquileres } from './index'
 
-/** Cuántos días para cada lado de hoy trae el panel. */
+/** Cuántos días para atrás de hoy trae el panel. */
 export const DIAS_ATRAS = 186
-export const DIAS_ADELANTE = 186
+/** Y para adelante: todo lo que el sitio puede vender (la API no deja reservar a más de 365 días). Con menos, el dueño no veía esas reservas. */
+export const DIAS_ADELANTE = 365
 /** Cuántos días entran en un pedido del listado: la API acepta hasta 93 (MAX_DIAS_LISTADO en reservas.service.ts). */
 export const DIAS_POR_PEDIDO = 90
 /** Cuántas reservas por pedido: el máximo que acepta la API. Con 100, un complejo con historial eran diez pedidos por carga. */
@@ -416,7 +417,7 @@ export function escriturasDe(d: CargaApi, traer: Traer): Escrituras & Required<P
         else {
           // Al cancelar, la API devuelve en `sena` qué pasó con la seña (devuelta, perdida), no cuánto era:
           // se conserva el monto que ya se tenía. Y si alguien de la lista de espera tomó el lugar, viene aparte.
-          const cancelada = await w.correr(() => panel.cancelar(id))
+          const cancelada = await w.correr(() => panel.cancelar(id, paso.mantenerSena !== undefined ? { mantenerSena: paso.mantenerSena } : {}))
           if (cancelada) {
             const { sena: _queSePasoConLaSena, promovida: paso2, ...resto } = cancelada
             void _queSePasoConLaSena

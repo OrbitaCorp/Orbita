@@ -162,6 +162,7 @@ export function propiedadDeApi(r: Recurso): Propiedad {
       finDeSemanaPct: esNumero(tarifa.finDeSemanaPct) ? tarifa.finDeSemanaPct : 0,
       limpieza: esNumero(tarifa.limpieza) ? tarifa.limpieza : 0,
       minNoches: campo(d, 'nochesMinimas', esNumero, 1),
+      ...(esNumero(d?.nochesMaximas) ? { maxNoches: d.nochesMaximas } : {}),
     },
     ...(esMensual(mensual) ? { mensual } : {}),
     // Los mismos defaults que datosAlojamiento del servidor (reservas-catalogo.service.ts).

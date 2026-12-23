@@ -25,7 +25,7 @@ import { ArrowRight, CalendarPlus, Check, ChevronLeft, Clock, Lock, MessageCircl
 import { duracionTxt, esISO, fechaLarga, hhmm, rangoTxt, sumarDias, diaSemana, fechaCorta, type ISO } from '@/lib/reservas/fechas'
 import { consecutivasDesde, franjasDelDia } from '@/lib/reservas/disponibilidad'
 import { pesos, precioBloque, precioPorHora, precioTurnosSeguidos } from '@/lib/reservas/precio'
-import { agruparNoches, motivoNoReservable, motivoNoReservableMes, nochesEntre, precioEstadia, precioMensual, primeraEntradaLibre, salidaMaxima, nochesOcupadas } from '@/lib/reservas/estadia'
+import { agruparNoches, motivoNoReservable, motivoNoReservableMes, nochesEntre, nochesMaximasDe, precioEstadia, precioMensual, primeraEntradaLibre, salidaMaxima, nochesOcupadas } from '@/lib/reservas/estadia'
 import { descargarICS, generarICS } from '@/lib/reservas/ics'
 import { AHORA, codigoDe, HOY, aperturaDe, bloqueoEn, bloquesDe, bloquesLibresEn, capital, cuenta, duracionEstadiaTxt, esMensual, mesesTxt, nochesTxt, ocupadoDelDia, palabrasDe, rangosOcupados, salonDe, senaPara, type Cliente, type NegocioAlquiler, type Reserva as ReservaT } from '../datos'
 import { CalendarioDia, CalendarioRango, type Rango } from '@/design-system/reservas/Calendario'
@@ -137,7 +137,7 @@ export default function Reserva({ negocio, reservas, onReservar, enviar, horario
   const ocupadasProp = propiedad ? rangosOcupados(negocio, reservas, propiedad.id) : []
   const tomadas = nochesOcupadas(ocupadasProp)
   const rangoCompleto = !!(rango.entrada && rango.salida)
-  const motivoRango = propiedad && !mensual && rangoCompleto ? motivoNoReservable(rango.entrada!, rango.salida!, propiedad.tarifa, ocupadasProp) : null
+  const motivoRango = propiedad && !mensual && rangoCompleto ? motivoNoReservable(rango.entrada!, rango.salida!, propiedad.tarifa, ocupadasProp, nochesMaximasDe(propiedad.tarifa)) : null
   const mesesElegidos = mensual ? (meses || propiedad.mensual!.minMeses) : 0
   const motivoMes = mensual ? (entradaMes < HOY ? 'La entrada no puede ser un día que ya pasó.' : motivoNoReservableMes(entradaMes, mesesElegidos, propiedad.mensual!, ocupadasProp)) : null
   const precioMes = mensual && !motivoMes ? precioMensual(entradaMes, mesesElegidos, propiedad.mensual!) : null
@@ -456,7 +456,7 @@ export default function Reserva({ negocio, reservas, onReservar, enviar, horario
                 <div className="alr-dos">
                   <CalendarioRango mes={mes} onMes={setMes} hoy={HOY} rango={rango} onRango={setRango} minMes={HOY}
                     estadoDe={f => ({ deshabilitado: fuera(f), ocupado: tomadas.has(f), aria: tomadas.has(f) ? 'ocupado' : undefined })}
-                    salidaMaxima={e => salidaMaxima(e, ocupadasProp)} />
+                    salidaMaxima={e => salidaMaxima(e, ocupadasProp, nochesMaximasDe(propiedad.tarifa))} />
                   <div>
                     {motivoRango && <p className="rv-error" role="alert" style={{ marginBottom: 12 }}>{motivoRango}</p>}
                     {rangoCompleto && !motivoRango && (

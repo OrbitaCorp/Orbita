@@ -32,7 +32,15 @@ export interface TarifaEstadia {
   /** Tarifa fija de limpieza por estadía. */
   limpieza: number
   minNoches: number
+  /** Cuántas noches seguidas se pueden reservar desde el sitio. Sin elegir, NOCHES_MAXIMAS. El panel no tiene tope. */
+  maxNoches?: number
 }
+
+/** El máximo de fábrica: el mismo que aplica el servidor (NOCHES_MAXIMAS_DE_FABRICA en reservas-catalogo.service.ts). */
+export const NOCHES_MAXIMAS = 30
+
+/** Cuántas noches acepta el sitio para esta tarifa: nunca menos que el mínimo. */
+export const nochesMaximasDe = (t: Pick<TarifaEstadia, 'minNoches' | 'maxNoches'>) => Math.max(t.minNoches, t.maxNoches ?? NOCHES_MAXIMAS)
 
 export const nochesEntre = (entrada: ISO, salida: ISO) => Math.max(0, diasEntre(entrada, salida))
 
@@ -141,10 +149,11 @@ export function agruparNoches(noches: NochePrecio[]): GrupoNoches[] {
   return out
 }
 
-/** Por qué no se puede reservar un rango, en palabras. null = se puede. */
-export function motivoNoReservable(entrada: ISO, salida: ISO, t: TarifaEstadia, ocupadas: RangoOcupado[]): string | null {
+/** Por qué no se puede reservar un rango, en palabras. null = se puede. `tope`: el máximo de noches, que solo pide el sitio. */
+export function motivoNoReservable(entrada: ISO, salida: ISO, t: TarifaEstadia, ocupadas: RangoOcupado[], tope?: number): string | null {
   if (!rangoValido(entrada, salida)) return 'La salida tiene que ser después de la entrada.'
   if (!cumpleMinimo(entrada, salida, t.minNoches)) return `La estadía mínima es de ${t.minNoches} ${t.minNoches === 1 ? 'noche' : 'noches'}.`
+  if (tope !== undefined && nochesEntre(entrada, salida) > tope) return `La estadía máxima es de ${tope} ${tope === 1 ? 'noche' : 'noches'}. Para quedarte más, escribile al negocio.`
   const choque = chocaRango(entrada, salida, ocupadas)
   if (choque) return choque.tipo === 'bloqueo' ? 'Esas fechas no están disponibles.' : 'Esas fechas ya están reservadas.'
   return null
