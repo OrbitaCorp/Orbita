@@ -2,6 +2,7 @@ import { Body, Controller, Get, Headers, HttpCode, Post, Query, Req, UseGuards }
 import type { Request } from 'express';
 import { Throttle } from '@nestjs/throttler';
 import { Public } from '../common/decorators/public.decorator';
+import { AbiertoAlRevisor } from '../common/decorators/platform-role.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { AuthContext } from '../common/types/auth-context.type';
 import { AuthThrottlerGuard } from '../common/guards/auth-throttler.guard';
@@ -209,7 +210,9 @@ export class AuthController {
     return this.authService.verifyPlatformAdminLoginCode(dto.email, dto.code, deviceInfoFrom(req));
   }
 
+  // La cuenta de demostración también: es con lo que la web rearma su sesión.
   @Get('me')
+  @AbiertoAlRevisor()
   getMe(@CurrentUser() user: AuthContext) {
     return this.authService.getMe(user);
   }

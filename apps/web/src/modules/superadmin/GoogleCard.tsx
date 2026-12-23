@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { platformApi, type GoogleResumen, type GoogleSincronizacion } from '@/lib/platform/api'
+import { platformApi, PlatformApiError, type GoogleResumen, type GoogleSincronizacion } from '@/lib/platform/api'
 import { Card, Chip, Empty, Grid, Kpi, Loader, Table, btnGhostSm, date, useFetch } from './ui'
 
 // "Cómo te ve Google" de una tienda (orbita.site/superadmin/negocios/:id): lo que
@@ -42,8 +42,10 @@ export function GoogleCard({ businessId }: { businessId: string }) {
     setResultado(null)
     try {
       setResultado(lineasDeSincronizacion(await platformApi.syncBusinessSearchConsole(businessId)))
-    } catch {
-      setResultado(['No se pudo enviar a Google. Probá de nuevo en un rato.'])
+    } catch (e) {
+      // Un 403 no se arregla probando de nuevo, y trae el motivo escrito para leerlo (en la demostración: que ahí no
+      // se puede cambiar nada): se muestra tal cual.
+      setResultado([e instanceof PlatformApiError && e.status === 403 ? e.message : 'No se pudo enviar a Google. Probá de nuevo en un rato.'])
     } finally {
       setEnviando(false)
       setRecarga((k) => k + 1)

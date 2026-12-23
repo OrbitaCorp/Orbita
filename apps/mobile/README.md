@@ -549,6 +549,11 @@ En Codemagic la app está sumada por la dirección pública del repositorio, no 
 de GitHub (la cuenta de Codemagic de Ale no ve la organización): no hay disparo por push. El
 número de compilación lo pone Codemagic (`ORBITA_BUILD_NUMBER`, que lee `app.config.js`).
 
+El alta ya se corrió (23/12/2026): el identificador está registrado con notificaciones y su
+perfil quedó en Codemagic como `orbita_appstore_push`. En App Store Connect la app se llama
+**«Órbita Equipo»**, porque «Órbita» ya lo usaba otra app; debajo del ícono sigue diciendo
+«Órbita» (sale de `app.json`). En Google Play sí se llama «Órbita».
+
 Para que las notificaciones lleguen a un iPhone falta además cargar en Expo la clave de
 notificaciones de Apple (APNs) de esta app: expo.dev → Credentials → iOS, o `eas credentials`.
 
@@ -583,12 +588,14 @@ antes de publicar Google exige una prueba cerrada con 12 testers durante 14 día
 
 **Lo que cambia por ser una app solo del equipo**
 
-- [ ] **Una cuenta para los revisores que no vea datos de clientes.** Apple y Google piden un
+- [x] **Una cuenta para los revisores que no vea datos de clientes.** Apple y Google piden un
       usuario y una contraseña para revisar la app, y el superadmin muestra los datos de todos los
-      negocios. No se les puede dar una cuenta del equipo tal cual. Hay que resolver antes qué ve
-      esa cuenta: un rol de solo demostración con datos de ejemplo, o una instalación de prueba
-      (staging). Además el login del equipo pide un código por mail: los revisores necesitan una
-      forma de pasarlo.
+      negocios. Resuelto el 23/12/2026 con la **cuenta de demostración** (rol `REVISOR`): entra
+      sin el código por mail, la API le niega todo salvo su propia sesión, y lo que ve (Resumen,
+      Negocios y Soporte) son negocios y consultas inventados que arma la web
+      (`apps/web/src/lib/platform/demo`). Se crea desde Superadmin → Admins, y su usuario y su
+      contraseña viven solo en las consolas de las tiendas. Detalle: `apps/api/DEPLOYMENT.md`,
+      § La cuenta de demostración para las tiendas.
 - [ ] **El riesgo de que la rechacen por ser de uso interno.** Las tiendas son para apps que usa
       el público; una herramienta de cuatro personas de la empresa puede ser rechazada (en Apple,
       además, por «sitio web empaquetado», regla 4.2). Lo que juega a favor: tiene carga, errores,
@@ -628,8 +635,9 @@ antes de publicar Google exige una prueba cerrada con 12 testers durante 14 día
    ([por qué](#lo-que-falta-para-que-salgan-de-verdad)).
 3. **Las cuentas de Google Play y de Apple**, y decidir a nombre de quién. La de Google conviene
    abrirla ya: la verificación tarda y, si es personal, corre la prueba de 14 días.
-4. **La cuenta para los revisores** (qué ve y cómo pasa el código por mail): sin eso no se puede
-   mandar a revisión.
+4. **Crear la cuenta de demostración** desde Superadmin → Admins (rol «Revisor de las tiendas»),
+   elegirle la contraseña y cargarla en las dos consolas. La ficha y lo que se declara está en
+   [`tiendas/ficha.md`](tiendas/ficha.md).
 5. **Que Ale confirme los 60 días** de la sesión del equipo adentro de la app.
 6. **Limpiar lo que quedó de la versión anterior:** los `useEnApp()` de las pantallas de Tienda y
    Turnos, y en la API `NotificacionesAppService`, `APP_MEMBER_REFRESH_DAYS` y la tabla

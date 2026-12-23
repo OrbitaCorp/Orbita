@@ -3,6 +3,7 @@ import { useRouter } from 'next/router'
 import { useAuth } from '@/hooks/useAuth'
 import { apexUrl } from '@/lib/tenant'
 import { normalizarWhatsApp } from '@/lib/utils'
+import { esCuentaDeDemostracion } from '@/lib/platform/demo/modo'
 import {
   platformApi,
   type AdminRow,
@@ -52,11 +53,16 @@ const SECCIONES_DE_MARKETING: Tab[] = ['resumen', 'negocios', 'marketing', 'corr
 // Lo que un permiso le suma a quien no ve esa sección por su rol (Superadmin → Admins → Editar). Hoy, a alguien de
 // marketing con el permiso «sitio» le aparece «Sitio web» (la API lo deja entrar con ese mismo permiso).
 const SECCION_DE_PERMISO: Partial<Record<Tab, PermisoDePlataforma>> = { sitio: 'sitio' }
+// La cuenta de demostración (rol REVISOR: la que se les da a Apple y a Google para revisar la app) ve solo estas tres,
+// y con negocios y consultas de ejemplo (lib/platform/demo). Un permiso no le suma ninguna: no es del equipo.
+const SECCIONES_DE_DEMOSTRACION: Tab[] = ['resumen', 'negocios', 'soporte']
 export const navDelRol = (rol: string | undefined, permisos: string[] = []) => (
-  rol === 'MARKETING'
-    ? NAV.filter((n) => SECCIONES_DE_MARKETING.includes(n.id) || (SECCION_DE_PERMISO[n.id] !== undefined && permisos.includes(SECCION_DE_PERMISO[n.id]!)))
-    : rol === 'OPERATOR' ? NAV.filter((n) => n.id !== 'plantillas') // la API se las muestra solo al superadmin
-      : NAV
+  rol === 'REVISOR'
+    ? NAV.filter((n) => SECCIONES_DE_DEMOSTRACION.includes(n.id))
+    : rol === 'MARKETING'
+      ? NAV.filter((n) => SECCIONES_DE_MARKETING.includes(n.id) || (SECCION_DE_PERMISO[n.id] !== undefined && permisos.includes(SECCION_DE_PERMISO[n.id]!)))
+      : rol === 'OPERATOR' ? NAV.filter((n) => n.id !== 'plantillas') // la API se las muestra solo al superadmin
+        : NAV
 )
 
 export function SuperAdminDashboard() {
@@ -77,7 +83,11 @@ export function SuperAdminDashboard() {
   // minuto (solo con la pestaña visible) y cada vez que Soporte avisa que
   // respondió o cerró algo, para que el número no quede viejo un minuto.
   // Marketing no ve soporte ni el estado de Orbi: no se piden (el servidor se los negaría).
+  // La cuenta de demostración sí ve Soporte, y su pastilla sale de las consultas de ejemplo (con esa cuenta el
+  // cliente de plataforma no llega a la API). El estado de Orbi se pide solo a quien tiene esa sección en el menú.
   const esAdmin = !!user && user.type === 'platform_admin' && user.admin.role !== 'MARKETING'
+  const esDemo = esCuentaDeDemostracion(user)
+  const veOrbi = esAdmin && visibles.some((n) => n.id === 'orbi')
   const [tickSoporte, setTickSoporte] = useState(0)
   const refrescarSoporte = () => setTickSoporte((k) => k + 1)
   useEffect(() => {
@@ -93,8 +103,8 @@ export function SuperAdminDashboard() {
   const abiertas = resumenSoporte?.open ?? 0
   // Orbi apagado: pastilla "1" en su ítem. Se pide con el mismo ritmo que Soporte.
   const { data: estadoOrbi } = useFetch(
-    () => (esAdmin ? platformApi.orbiEstado().catch(() => null) : Promise.resolve(null)),
-    [esAdmin, tickSoporte],
+    () => (veOrbi ? platformApi.orbiEstado().catch(() => null) : Promise.resolve(null)),
+    [veOrbi, tickSoporte],
   )
   const orbiApagado = estadoOrbi?.estado.status === 'MAINTENANCE' ? 1 : 0
   const items = visibles.map((n) => (
@@ -122,6 +132,7 @@ export function SuperAdminDashboard() {
       onNavegar={setTab}
       usuario={{ nombre: user.admin.name, rol: ROLE_LABELS[user.admin.role] ?? user.admin.role }}
       onCerrarSesion={cerrarSesion}
+      demostracion={esDemo}
     >
       {tab === 'resumen' && <TabResumen sinFacturacion={user.admin.role === 'MARKETING'} />}
       {tab === 'wizard' && <TabWizard />}
@@ -648,7 +659,8 @@ function TabAdmins({ currentAdminId }: { currentAdminId: string }) {
                 {a.personalEmail && <span style={{ fontSize: 11.5, color: 'var(--color-muted)' }}>Personal: {a.personalEmail}</span>}
               </span>,
               <span key="r" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                <Pill text={ROLE_LABELS[a.role] ?? a.role} tone={a.role === 'SUPERADMIN' ? 'blue' : 'gray'} />
+                {/* La cuenta de demostración va en ámbar, como su aviso: de un vistazo se ve que no es alguien del equipo. */}
+                <Pill text={ROLE_LABELS[a.role] ?? a.role} tone={a.role === 'SUPERADMIN' ? 'blue' : a.role === 'REVISOR' ? 'amber' : 'gray'} />
                 {a.role !== 'SUPERADMIN' && (a.permisos ?? []).map((p) => (
                   <Chip key={p} text={`+ ${NOMBRE_CORTO_DE_PERMISO[p as PermisoDePlataforma] ?? p}`} tone="violet" title="Permiso habilitado por un superadmin" />
                 ))}
@@ -724,7 +736,8 @@ function TabAdmins({ currentAdminId }: { currentAdminId: string }) {
   )
 }
 
-function AdminFormModal({ admin, onClose, onSaved }: { admin: AdminRow | null; onClose: () => void; onSaved: () => void }) {
+// Exportado solo para probarlo: el cuadro se abre con un clic, y en las pruebas no hay a quién hacérselo.
+export function AdminFormModal({ admin, onClose, onSaved }: { admin: AdminRow | null; onClose: () => void; onSaved: () => void }) {
   const [name, setName] = useState(admin?.name ?? '')
   const [email, setEmail] = useState(admin?.email ?? '')
   const [role, setRole] = useState<PlatformAdminRole>(admin?.role ?? 'OPERATOR')
@@ -734,6 +747,8 @@ function AdminFormModal({ admin, onClose, onSaved }: { admin: AdminRow | null; o
   const [error, setError] = useState('')
   const [guardando, setGuardando] = useState(false)
   const alternarPermiso = (p: PermisoDePlataforma) => setPermisos((actuales) => (actuales.includes(p) ? actuales.filter((x) => x !== p) : [...actuales, p]))
+  // La cuenta de demostración no es del equipo: no lleva permisos y entra de otra manera.
+  const esRevisor = role === 'REVISOR'
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -745,7 +760,8 @@ function AdminFormModal({ admin, onClose, onSaved }: { admin: AdminRow | null; o
     setGuardando(true)
     try {
       // A un superadmin no se le mandan permisos: ya puede todo (y la API igual se los vaciaría).
-      const input = { name: name.trim(), email: email.trim(), role, jobTitle: jobTitle.trim(), personalEmail: personalEmail.trim(), permisos: role === 'SUPERADMIN' ? [] : permisos }
+      // A la cuenta de demostración tampoco: no se le habilita nada.
+      const input = { name: name.trim(), email: email.trim(), role, jobTitle: jobTitle.trim(), personalEmail: personalEmail.trim(), permisos: role === 'SUPERADMIN' || esRevisor ? [] : permisos }
       if (admin) await platformApi.updateAdmin(admin.id, input)
       else await platformApi.createAdmin(input)
       onSaved()
@@ -775,17 +791,21 @@ function AdminFormModal({ admin, onClose, onSaved }: { admin: AdminRow | null; o
         <Field label="Correo personal (opcional)" hint="A este correo (Gmail, etc.) viaja la contraseña temporal cuando la restablecés, y también el código de acceso al panel, además del correo de la cuenta.">
           <input type="email" value={personalEmail} onChange={(e) => setPersonalEmail(e.target.value)} placeholder="nombre@gmail.com" autoComplete="off" className="ds-field" style={inputStyle} />
         </Field>
-        <Field label="Rol">
+        {/* La ayuda aparece al elegirlo: es el único rol que no es de alguien del equipo, y hay que saber qué se está creando. */}
+        <Field label="Rol" hint={esRevisor ? 'Es la cuenta que se les da a Apple y a Google para revisar la app. Entra sin el código por mail, ve negocios y consultas de ejemplo y no puede leer ni cambiar nada real.' : undefined}>
           <select value={role} onChange={(e) => setRole(e.target.value as PlatformAdminRole)} className="ds-field" style={inputStyle}>
             <option value="OPERATOR">Operador</option>
             <option value="MARKETING">Marketing (Marketing, Correo, Resumen y el contacto de los negocios)</option>
             <option value="SUPERADMIN">Super administrador</option>
+            <option value="REVISOR">Revisor de las tiendas (demostración)</option>
           </select>
         </Field>
         <fieldset style={{ margin: 0, padding: 0, border: 'none', display: 'flex', flexDirection: 'column', gap: 8 }}>
           <legend style={{ padding: 0, marginBottom: 7, fontSize: 13, fontWeight: 600, color: 'var(--color-text)' }}>Permisos extra</legend>
           {role === 'SUPERADMIN' ? (
             <p style={{ margin: 0, fontSize: 12, color: 'var(--color-muted)', lineHeight: 1.45 }}>Un super administrador ya puede todo: no necesita permisos extra.</p>
+          ) : esRevisor ? (
+            <p style={{ margin: 0, fontSize: 12, color: 'var(--color-muted)', lineHeight: 1.45 }}>La cuenta de demostración no lleva permisos extra: no es de alguien del equipo.</p>
           ) : (
             <>
               <p style={{ margin: 0, fontSize: 12, color: 'var(--color-muted)', lineHeight: 1.45 }}>
@@ -806,9 +826,13 @@ function AdminFormModal({ admin, onClose, onSaved }: { admin: AdminRow | null; o
             </>
           )}
         </fieldset>
+        {/* A las tiendas se les pasa un usuario y una contraseña, y la temporal obliga a elegir otra al entrar: si se
+            les diera esa, quien revisa en una tienda dejaría afuera a quien revisa en la otra. */}
         {!admin && (
           <p style={{ margin: 0, fontSize: 12, color: 'var(--color-muted)' }}>
-            Sin contraseña inicial: entra vinculando su cuenta de Google en el primer login, o la creás después con "Restablecer contraseña" (le llega por mail).
+            {esRevisor
+              ? 'Sin contraseña inicial: creásela después con "Restablecer contraseña" y entrá una vez con esa temporal para elegir la definitiva. Esa es la que se les pasa a las tiendas.'
+              : 'Sin contraseña inicial: entra vinculando su cuenta de Google en el primer login, o la creás después con "Restablecer contraseña" (le llega por mail).'}
           </p>
         )}
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 6 }}>

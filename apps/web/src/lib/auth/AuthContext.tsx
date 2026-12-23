@@ -8,6 +8,7 @@ import { useOrbiStore } from '@/components/orbi/useOrbiStore'
 import { cambiaDeIdentidad } from './identidad'
 import type { ElegirEspacio } from './espacios'
 import { tokenDelTelefono } from '@/lib/app/telefono'
+import { esCuentaDeDemostracion, establecerModoDemo } from '@/lib/platform/demo/modo'
 
 // ─── Tipos del usuario autenticado ──────────────────────────────────────────
 // El shape lo define el backend (login / GET /auth/me). Ver CONTRATO_API.md.
@@ -104,6 +105,22 @@ function authHeaders(): HeadersInit {
   return headers
 }
 
+// El modo demostración del superadmin (lib/platform/demo/modo.ts) depende de
+// quién es el usuario de la sesión: la cuenta que se les da a Apple y a Google
+// para revisar la app ve negocios de ejemplo en lugar de pedirle datos a la
+// API. Se prende y se apaga ACÁ, envolviendo lo que recibe cada `setUser` que
+// pone o saca al usuario (al entrar, al rearmar la sesión con /me, al salir):
+// así queda fijado antes de que React vuelva a dibujar a los hijos. Con un
+// `useEffect` de este proveedor llegaría tarde: los efectos de los hijos corren
+// antes que los del padre, y el superadmin ya habría salido a pedir datos
+// reales. Los `setUser` que solo retocan al usuario que ya está (el avatar, la
+// marca de contraseña temporal, el modo de venta) no cambian quién es: no lo
+// necesitan.
+function conSuModo<U extends AuthUser | null>(user: U): U {
+  establecerModoDemo(esCuentaDeDemostracion(user))
+  return user
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const router = useRouter()
   const [status, setStatus] = useState<AuthStatus>('loading')
@@ -139,7 +156,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const refreshed = await tryRefresh()
       if (!refreshed) {
         if (!cancelled) {
-          setUser(null)
+          setUser(conSuModo(null))
           setStatus('anonymous')
         }
         return
@@ -147,11 +164,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const res = await bffFetch('/api/auth/me', { method: 'GET' })
       if (cancelled) return
       if (res.ok) {
-        setUser((await res.json()) as AuthUser)
+        setUser(conSuModo((await res.json()) as AuthUser))
         setStatus('authenticated')
       } else {
         tokenStore.set(null) // token válido pero no para este tenant → anónimo acá
-        setUser(null)
+        setUser(conSuModo(null))
         setStatus('anonymous')
       }
     })()
@@ -190,7 +207,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       useOrbiStore.getState().reset()
     }
     tokenStore.set(token)
-    setUser(rest as AuthUser)
+    setUser(conSuModo(rest as AuthUser))
     setStatus('authenticated')
     return rest as AuthUser
   }, [])
@@ -208,7 +225,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const { token, ...rest } = data as AuthUser & { token: string }
     tokenStore.set(token)
-    setUser(rest as AuthUser)
+    setUser(conSuModo(rest as AuthUser))
     setStatus('authenticated')
     return rest as AuthUser
   }, [])
@@ -227,7 +244,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const { token, ...rest } = data as AuthUser & { token: string }
     tokenStore.set(token)
-    setUser(rest as AuthUser)
+    setUser(conSuModo(rest as AuthUser))
     setStatus('authenticated')
     return rest as AuthUser
   }, [])
@@ -261,7 +278,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (esVisitanteDemo() || (esTiendaDemo() && authChannel() === 'customer')) {
       marcarVisitanteDemo(false)
       tokenStore.set(null)
-      setUser(null)
+      setUser(conSuModo(null))
       setStatus('anonymous')
       return
     }
@@ -274,7 +291,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       body: JSON.stringify({ channel: authChannel(), ...(dispositivo ? { dispositivo } : {}) }),
     }).catch(() => {})
     tokenStore.set(null)
-    setUser(null)
+    setUser(conSuModo(null))
     setStatus('anonymous')
   }, [])
 

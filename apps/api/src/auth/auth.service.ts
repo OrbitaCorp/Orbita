@@ -1490,6 +1490,12 @@ export class AuthService implements OnModuleInit {
       this.logger.warn(`PLATFORM_ADMIN_SIN_CODIGO activo: ${admin.email} entra al super panel sin código (solo desarrollo)`);
       return this.buildPlatformAdminResponse(admin, deviceInfo);
     }
+    // La cuenta de demostración (rol REVISOR) entra sin el código: quien revisa la app en App Store o Google Play
+    // no tiene ese correo. No le baja la guardia a nadie más: es el único rol que pasa por acá, y con su sesión
+    // la API no le deja leer ni tocar nada real (AuthGuard, @AbiertoAlRevisor).
+    if (admin.role === 'REVISOR') {
+      return this.buildPlatformAdminResponse(admin, deviceInfo);
+    }
     await this.issuePlatformAdminLoginCode(admin.id, admin.email, deviceInfo, admin.personalEmail);
     return { type: 'platform_admin_mfa_required', email: admin.email };
   }
