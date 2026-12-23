@@ -21,6 +21,7 @@ import { DatosInternos, HERRAMIENTAS_DE_SOCIOS, promptDeSocios } from './datos-i
 import type { GuardarWhatsappVentasDto } from './dto/guardar-whatsapp-ventas.dto';
 import { AltaWhatsappService, BOTON as BOTON_DEL_ALTA, esPedidoDeAlta, esPedidoDeAltaDeTurnos, type CanalDeAlta } from './alta/alta-whatsapp.service';
 import { MuestraWhatsappService, type SituacionDeLaMuestra } from './muestra/muestra-whatsapp.service';
+import { BOTONES_OFERTA, RETOMA_LA_MUESTRA } from './muestra/muestra';
 import { MAX_BYTES_AUDIO } from '../../whatsapp/whatsapp-bot.service';
 import { TranscripcionService } from '../../orbi/llm/transcripcion.service';
 import { MARCA_NOTA_DE_VOZ } from '../../orbi/atencion/prompt';
@@ -353,11 +354,17 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
       return true;
     }
     const conTienda = !turismo && (pendiente === 'consulta' || pendiente === 'ejemplo') && mensajes.some((x) => x.sender === 'CUSTOMER' && tiendaPropiaEn(x.text) !== undefined);
-    let texto = conTienda ? textoConTiendaPropia(o.dias) : textoParaRetomar(pendiente, o);
+    // Se le ofreció la muestra y preguntó algo: se retoma con eso, no con «Crear mi tienda».
+    const muestra = turismo ? null : ((await this.muestras?.situacion(m)) ?? null);
+    let texto = muestra ? RETOMA_LA_MUESTRA : conTienda ? textoConTiendaPropia(o.dias) : textoParaRetomar(pendiente, o);
     if (pendiente === 'consulta' && cfg.usarIa && (await this.quedaIa(m.businessId, m.conversationId))) {
-      const deIa = leerDeLaIa(await this.preguntarIa(m, alta ? { dias: alta.diasDePrueba } : undefined, turismo, PEDIDO_A_LA_IA, await this.muestras?.situacion(m)));
+      const deIa = leerDeLaIa(await this.preguntarIa(m, alta ? { dias: alta.diasDePrueba } : undefined, turismo, PEDIDO_A_LA_IA, muestra));
       if (deIa === 'nada') return false;
       if (deIa !== 'fijo') texto = deIa.texto;
+    }
+    if (muestra) {
+      await canal.botones(m, texto, BOTONES_OFERTA);
+      return true;
     }
     // La demo es de una tienda: a alguien de turismo no se le ofrece.
     const opciones = !turismo && pendiente === 'demo' ? [OPCION.EMPEZAR, OPCION.PRECIOS, OPCION.PERSONA]

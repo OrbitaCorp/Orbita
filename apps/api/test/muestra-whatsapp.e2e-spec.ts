@@ -10,6 +10,7 @@ import sharp from 'sharp';
 import { createTestApp, closeTestApp } from './helpers/test-app';
 import { MuestraWhatsappService } from '../src/marketing/whatsapp-ventas/muestra/muestra-whatsapp.service';
 import { BOTON_MUESTRA, PREGUNTA } from '../src/marketing/whatsapp-ventas/muestra/muestra';
+import { PIDE_LA_DUDA } from '../src/marketing/whatsapp-ventas/seguimiento';
 import { AltaWhatsappService, BOTON, type CanalDeAlta } from '../src/marketing/whatsapp-ventas/alta/alta-whatsapp.service';
 import { WhatsappMediosService } from '../src/whatsapp/whatsapp-medios.service';
 import { ProductAiService } from '../src/products/product-ai.service';
@@ -98,6 +99,12 @@ describe('La muestra con las fotos del comercio (e2e)', () => {
     await closeTestApp();
   });
 
+  it('toca «Tengo una duda» en la plantilla: le pide que la escriba, sin empezar la muestra', async () => {
+    expect(await atender({ texto: 'Tengo una duda' })).toBe(true);
+    expect(enviados).toEqual([PIDE_LA_DUDA]);
+    expect(await prisma.muestraWhatsapp.count({ where: { businessId: empresa, waId } })).toBe(0);
+  });
+
   it('dice que sí: le pide las fotos, ya con el nombre del lead', async () => {
     expect(await atender({ texto: 'Sí, quiero verla' })).toBe(true);
     expect(enviados[0]).toContain('5 fotos');
@@ -121,6 +128,13 @@ describe('La muestra con las fotos del comercio (e2e)', () => {
     expect(t).toMatchObject({ isTest: true, hiddenFromSearch: true, isActive: true, mode: 'SHOWCASE', subscription: null });
     expect((await tiendaPublica(m.tiendaId!)).status).toBe(200);
   }, 60_000);
+
+  it('con la muestra lista, «Tengo una duda» desde la plantilla no toca los productos', async () => {
+    const antes = (await productos((await fila()).tiendaId!)).map((p) => p.name);
+    expect(await atender({ texto: 'Tengo una duda' })).toBe(true);
+    expect(enviados).toEqual([PIDE_LA_DUDA]);
+    expect((await productos((await fila()).tiendaId!)).map((p) => p.name)).toEqual(antes);
+  });
 
   it('dos fotos a la vez se suman una sola vez cada una', async () => {
     enviados.length = 0;

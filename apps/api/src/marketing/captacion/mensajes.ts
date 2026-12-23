@@ -269,7 +269,8 @@ export const YA_TIENEN_WEB: Variante = {
 
 export const QUIERO_LA_MUESTRA = 'Sí, quiero verla';
 export const VER_UN_EJEMPLO = 'Ver un ejemplo';
-export const BOTONES_MUESTRA = [QUIERO_LA_MUESTRA, VER_UN_EJEMPLO] as const;
+// Tres como mucho: con cuatro WhatsApp muestra dos y esconde el resto detrás de «Ver todas las opciones».
+export const BOTONES_MUESTRA = [QUIERO_LA_MUESTRA, VER_UN_EJEMPLO, TENGO_UNA_DUDA] as const;
 /** Está en todas las que ofrecen la muestra: así se sabe después qué se le ofreció (ofreceMuestra). */
 const FRASE_MUESTRA = 'La muestra es gratis';
 

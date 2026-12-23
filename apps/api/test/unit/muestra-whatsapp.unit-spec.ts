@@ -17,6 +17,11 @@ describe('La muestra con las fotos del comercio: reglas y textos', () => {
     }
   });
 
+  it('las que la ofrecen llevan tres botones: verla, un ejemplo o una duda', () => {
+    for (const v of [...MUESTRAS, MUESTRA_SEGUNDO]) expect(v.botones).toEqual(['Sí, quiero verla', 'Ver un ejemplo', 'Tengo una duda']);
+    expect(M.BOTONES_OFERTA.map((b) => b.titulo)).toEqual(MUESTRAS[0].botones);
+  });
+
   it('pedir la muestra con sus palabras', () => {
     expect(pideLaMuestra('quiero la muestra')).toBe(true);
     expect(pideLaMuestra('me armás una muestra?')).toBe(true);

@@ -8,6 +8,12 @@ export interface Trazo { hilo: HiloDelFlujo; d: string; baja: boolean }
 /** De dónde sale un hilo: de un botón, o de la tarjeta (lo que pasa si no toca nada). */
 export const claveDeSalida = (nodo: string, opcion?: string) => (opcion ? `${nodo}·${opcion}` : nodo)
 
+/** Cuánto hay que achicar el diagrama para que se vea entero en el marco (nunca lo agranda). */
+export function escalaQueEntra(o: { ancho: number; alto: number; marcoAncho: number; marcoAlto: number }): number {
+  if (!o.ancho || !o.alto || !o.marcoAncho || !o.marcoAlto) return 1
+  return Math.min(1, o.marcoAncho / o.ancho, o.marcoAlto / o.alto)
+}
+
 /** Lo que está señalado: una tarjeta entera o uno de sus botones. */
 export interface Foco { nodo: string; opcion?: string }
 export const estaEnFoco = (h: HiloDelFlujo, f: Foco) => (f.opcion ? h.de === f.nodo && h.opcion === f.opcion : h.de === f.nodo || h.a === f.nodo)

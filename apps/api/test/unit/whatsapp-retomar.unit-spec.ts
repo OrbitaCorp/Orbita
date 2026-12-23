@@ -1,6 +1,7 @@
 import { JOB_RETOMAR, WhatsappVentasService } from '../../src/marketing/whatsapp-ventas/whatsapp-ventas.service';
 import { AltaWhatsappService, BOTON } from '../../src/marketing/whatsapp-ventas/alta/alta-whatsapp.service';
 import { elEquipoDiceTurismo, mencionaTurismo } from '../../src/marketing/whatsapp-ventas/alta/rubros';
+import { BOTONES_OFERTA, RETOMA_LA_MUESTRA } from '../../src/marketing/whatsapp-ventas/muestra/muestra';
 import { DUDA, PIDE_LA_DUDA, cerroLaCharla, esHoraDeRetomar, leerDeLaIa, pendienteDe, tocaRetomar } from '../../src/marketing/whatsapp-ventas/seguimiento';
 import { OFRECE_DEMO, OPCION, enlacesDe, respuestaDe } from '../../src/marketing/instagram-ventas/contenido';
 
@@ -71,7 +72,7 @@ describe('retomar la charla: piezas', () => {
 });
 
 type Msj = { sender: 'CUSTOMER' | 'STORE'; text: string; viaOrbi?: boolean; h: number };
-interface Opciones { cierrePago?: boolean; mensajes: Msj[]; botEstado?: string; cfg?: Record<string, unknown>; ia?: string; baja?: boolean; lead?: { negocio: string; subrubro: string }; alta?: { paso: string; datos?: Record<string, unknown>; estado?: string } | null }
+interface Opciones { ofrecida?: boolean; cierrePago?: boolean; mensajes: Msj[]; botEstado?: string; cfg?: Record<string, unknown>; ia?: string; baja?: boolean; lead?: { negocio: string; subrubro: string }; alta?: { paso: string; datos?: Record<string, unknown>; estado?: string } | null }
 
 /** El bot con el alta de verdad, una sola charla y la base en memoria. `mensajes`: del más viejo al más nuevo, `h` horas atrás. */
 function armar(o: Opciones) {
@@ -137,7 +138,8 @@ function armar(o: Opciones) {
   };
   const altaSvc = new AltaWhatsappService(prisma as never, config as never, suscripciones as never, {} as never, {} as never, llm as never);
   const captacion = { plantillaDelCierre: jest.fn(async (_b: string, p: string) => (o.cierrePago ? { nombre: `orbita_cierre_${p}`, componentes: [], texto: 'cierre' } : null)) };
-  const svc = new WhatsappVentasService(prisma as never, config as never, whatsapp as never, { registrar: jest.fn() } as never, suscripciones as never, llm as never, undefined, altaSvc, 'cierrePago' in o ? (captacion as never) : undefined);
+  const muestras = { situacion: jest.fn().mockResolvedValue({ estado: 'ofrecida', contexto: 'le ofreciste la muestra' }), laSigue: jest.fn().mockResolvedValue(false) };
+  const svc = new WhatsappVentasService(prisma as never, config as never, whatsapp as never, { registrar: jest.fn() } as never, suscripciones as never, llm as never, undefined, altaSvc, 'cierrePago' in o ? (captacion as never) : undefined, undefined, undefined, o.ofrecida ? (muestras as never) : undefined);
   return { svc, salidos, llm, prisma, altaSvc, alta: () => alta };
 }
 
@@ -208,6 +210,13 @@ describe('retomar la charla: a quién y qué', () => {
     const t = armar({ mensajes: VIO_LA_DEMO(1.2) });
     await t.svc.atender([{ businessId: NEGOCIO, conversationId: 'conv-1', customerId: 'cli-1', messageId: 'm9', waId: CLIENTE, esTexto: true, texto: 'Tengo una duda', opcionId: DUDA }]);
     expect(t.salidos).toEqual([{ texto: PIDE_LA_DUDA, botones: [] }]);
+  });
+
+  it('se le ofreció la muestra, tocó «Tengo una duda» y no siguió: se la vuelve a ofrecer, no «Crear mi tienda»', async () => {
+    const mensajes: Msj[] = [{ sender: 'CUSTOMER', text: 'Tengo una duda', h: 5 }, { sender: 'STORE', text: PIDE_LA_DUDA, viaOrbi: true, h: 5 }];
+    const t = armar({ mensajes, ofrecida: true, cfg: { usarIa: false } });
+    expect(await t.svc.retomarCharlas(AHORA)).toEqual({ enviados: 1 });
+    expect(t.salidos).toEqual([{ texto: RETOMA_LA_MUESTRA, botones: BOTONES_OFERTA.map((b) => b.id) }]);
   });
 
   it('pidió información y no siguió: le vuelve a ofrecer la tienda de ejemplo, con su botón', async () => {

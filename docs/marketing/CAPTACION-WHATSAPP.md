@@ -178,7 +178,8 @@ ya tiene página web le sigue yendo la suya (W).
 
 **El recorrido, sin que intervenga nadie:**
 
-1. «Sí, quiero verla» → pide 5 fotos. «Ver un ejemplo» → manda la demo de su rubro y pide las fotos. Si manda las fotos sin tocar nada, vale igual.
+1. «Sí, quiero verla» → pide 5 fotos. «Ver un ejemplo» → manda la demo de su rubro y pide las fotos. «Tengo una duda» → le pide que
+   la escriba, la contesta Orbi y le recuerda las fotos. Si manda las fotos sin tocar nada, vale igual.
 2. Con 3 fotos la arma; las que lleguen después se suman, hasta 12. La IA pone los nombres mirando las fotos, y el precio solo si lo escribieron.
 3. Manda el link, la lista de productos y dos botones: «Dejarla funcionando» y «Tengo una duda». Se corrige por número: «1: 25000».
 4. «Dejarla funcionando» → un alta corta (dirección, email y términos). La tienda queda publicada con sus días gratis y los productos de la muestra.
@@ -197,7 +198,7 @@ retoma las charlas. Tests: `test/unit/muestra-whatsapp.unit-spec.ts` y `test/mue
 ## El diagrama de plantillas (23/12/2026)
 
 Superadmin → **Plantillas** (solo superadmin): todas las plantillas de WhatsApp, con sus botones y un hilo a lo que dispara cada
-uno, si salen o no, qué dice Meta y cuántas se mandaron. Los textos y los botones salen de las constantes que se envían; los hilos
+uno, si salen o no, qué dice Meta y cuántas se mandaron. Se ve entero de entrada, con acercar, alejar y pantalla completa. Los textos y los botones salen de las constantes que se envían; los hilos
 están escritos en `apps/api/src/marketing/captacion/flujo.ts`. **Si cambia lo que hace un botón o se suma una plantilla, hay que
 tocarlo ahí**: `test/unit/flujo-plantillas.unit-spec.ts` falla si un botón queda sin hilo.
 

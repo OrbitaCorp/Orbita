@@ -13,11 +13,11 @@ import { SubscriptionsService } from '../../../subscriptions/subscriptions.servi
 import { WhatsappMediosService } from '../../../whatsapp/whatsapp-medios.service';
 import { WhatsappService, variantesWaId } from '../../../whatsapp/whatsapp.service';
 import { aplicarLoDicho } from '../../../whatsapp/whatsapp-dueno-tanda';
-import { esBotonDeMuestra, esBotonDePlantilla, esUnNo, loVaAPensar, mensajeDeVariante, ofreceMuestra, pideLaMuestra, quiereProbar, DEJARLA_FUNCIONANDO, DESPEDIDA_PENSARLO_SIN_IG, MUESTRA_VENCE, DEJAR_QUE_VENZA, QUIERO_LA_MUESTRA, VER_UN_EJEMPLO, aLaWeb } from '../../captacion/mensajes';
+import { esBotonDeMuestra, esBotonDePlantilla, esUnNo, loVaAPensar, mensajeDeVariante, ofreceMuestra, pideLaMuestra, quiereProbar, DEJARLA_FUNCIONANDO, DESPEDIDA_PENSARLO_SIN_IG, MUESTRA_VENCE, DEJAR_QUE_VENZA, QUIERO_LA_MUESTRA, TENGO_UNA_DUDA, VER_UN_EJEMPLO, aLaWeb } from '../../captacion/mensajes';
 import { OPCION, esSaludo, esSi } from '../../instagram-ventas/contenido';
 import { nombreDeRubro, nombrePermitido, RUBRO_OTRO } from '../alta/rubros';
 import { AltaWhatsappService, esPedidoDeAlta, esPregunta, type CanalDeAlta } from '../alta/alta-whatsapp.service';
-import { cerroLaCharla, esHoraDeRetomar, tocaRetomar } from '../seguimiento';
+import { DUDA, PIDE_LA_DUDA, cerroLaCharla, esHoraDeRetomar, tocaRetomar } from '../seguimiento';
 import * as M from './muestra';
 
 // La muestra con las fotos del comercio (pedido de Mateo, 23/12/2026; docs/marketing/CAPTACION-WHATSAPP.md § La muestra).
@@ -108,6 +108,11 @@ export class MuestraWhatsappService {
     const muestra = await this.leer(m.businessId, m.waId);
     if (muestra?.estado === 'TIENDA') return false;
     if (!propio && alta && (await alta.enMedio(m))) return false;
+    // Desde la plantilla llega como un texto más: con la muestra armada se leería como un cambio en los productos.
+    if ((m.opcionId === DUDA || esBotonDeMuestra(texto, TENGO_UNA_DUDA)) && (muestra || (await this.seLaOfrecimos(m)))) {
+      await canal.texto(m, PIDE_LA_DUDA);
+      return true;
+    }
 
     if (!muestra || !EN_CURSO.includes(muestra.estado)) {
       // Dijo que sí y no terminó el alta: la retoma con sus productos, no con una tienda vacía.

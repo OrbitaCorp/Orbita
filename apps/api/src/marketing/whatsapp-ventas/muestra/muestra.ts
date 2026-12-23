@@ -153,6 +153,8 @@ export const conEjemplo = (demo: string): string[] => [
   `Y la de ustedes la armo con sus fotos: mándenme ${FOTOS_PEDIDAS} por acá, una por producto, y les paso el link.`,
 ];
 
+/** A quien preguntó algo antes de mandar las fotos y no siguió, si no lo escribe la IA. */
+export const RETOMA_LA_MUESTRA = 'Hola, ¿te quedó alguna duda? Si querés ver cómo quedaría tu tienda, mandanos por acá 5 fotos de tus productos y te la armamos. Es gratis y sin compromiso.';
 export const HOLA = 'Hola! ¿Les armo la muestra con sus productos? Es gratis: mandan unas fotos por acá y les paso el link.';
 export const SOLO_FOTOS = 'Para la muestra solo puedo usar fotos. ¿Me la mandan como foto?';
 
@@ -178,6 +180,7 @@ export const BOTONES_LISTA = [
 export const BOTONES_OFERTA = [
   { id: BOTON_MUESTRA.QUIERO, titulo: QUIERO_LA_MUESTRA },
   { id: BOTON_MUESTRA.EJEMPLO, titulo: VER_UN_EJEMPLO },
+  { id: DUDA, titulo: TENGO_UNA_DUDA },
 ];
 
 const fechaLarga = (d: Date) => d.toLocaleDateString('es-AR', { day: 'numeric', month: 'long', timeZone: 'America/Argentina/Buenos_Aires' });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { estaEnFoco, trazar } from './plantillasHilos'
+import { escalaQueEntra, estaEnFoco, trazar } from './plantillasHilos'
 
 const nodo = (id: string, columna: number, opciones: string[] = []) => ({ id, columna, opciones, tipo: 'mensaje' as const, titulo: id })
 const flujo = {
@@ -25,5 +25,12 @@ describe('Los hilos del diagrama de plantillas', () => {
   it('señalar un botón resalta solo su hilo; señalar la tarjeta, los que entran y salen', () => {
     expect(flujo.hilos.filter((h) => estaEnFoco(h, { nodo: 'a', opcion: 'Sí' }))).toHaveLength(1)
     expect(flujo.hilos.filter((h) => estaEnFoco(h, { nodo: 'c' }))).toHaveLength(2)
+  })
+
+  it('se achica hasta entrar entero por el lado más justo, y nunca se agranda', () => {
+    expect(escalaQueEntra({ ancho: 1200, alto: 1000, marcoAncho: 1200, marcoAlto: 600 })).toBe(0.6)
+    expect(escalaQueEntra({ ancho: 1200, alto: 500, marcoAncho: 900, marcoAlto: 600 })).toBe(0.75)
+    expect(escalaQueEntra({ ancho: 600, alto: 300, marcoAncho: 1200, marcoAlto: 600 })).toBe(1)
+    expect(escalaQueEntra({ ancho: 0, alto: 0, marcoAncho: 1200, marcoAlto: 600 })).toBe(1)
   })
 })
