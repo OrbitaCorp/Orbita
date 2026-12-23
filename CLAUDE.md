@@ -101,6 +101,13 @@ README, § El contrato con la web):
   pie del menú del superadmin (`modules/superadmin/EsteTelefono.tsx`), dice si ese teléfono los
   recibe.
 
+- **Resumen, Negocios (con la ficha) y Soporte también se ven con datos de ejemplo.** Apple y Google
+  revisan la app con una cuenta de demostración (rol `REVISOR`): la API le niega todo salvo su
+  propia sesión y la web le contesta esas tres secciones con negocios y consultas inventados
+  (`apps/web/src/lib/platform/demo`). Si sumás un pedido a una de esas pantallas, sumale su
+  respuesta ahí: `pnpm test` de `apps/web` avisa cuál falta. Una ruta nueva de la API nace cerrada
+  para esa cuenta; no le pongas `@AbiertoAlRevisor()` salvo que sea de su propia sesión.
+
 **Lo que quedó de cuando la app era también para los negocios** (hasta el 22/12/2026), para no
 confundirse al leerlo: los `useEnApp()` de las pantallas de Tienda y Turnos que escondían una
 invitación a pagar ya no hacen nada (esas pantallas no se abren en la app) y se pueden sacar al

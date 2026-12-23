@@ -53,10 +53,11 @@ describe('navDelRol', () => {
   })
 
   it('los demás roles ven lo mismo que antes', () => {
-    // Superadmin, operador y quien todavía no tiene rol: el menú entero, tal cual.
+    // Superadmin y quien todavía no tiene rol: el menú entero, tal cual.
     expect(navDelRol('SUPERADMIN')).toBe(NAV)
-    expect(navDelRol('OPERATOR')).toBe(NAV)
     expect(navDelRol(undefined)).toBe(NAV)
+    // El operador, todo menos «Plantillas», que la API le muestra solo al superadmin.
+    expect(ids(navDelRol('OPERATOR'))).toEqual(ids(NAV).filter((id) => id !== 'plantillas'))
     expect(navDelRol('SUPERADMIN', ['sitio'])).toBe(NAV)
     // Y el menú entero sigue teniendo lo que la cuenta de demostración no ve.
     for (const seccion of ['wizard', 'sitio', 'seguimiento', 'dominios', 'duenos', 'descuentos', 'campanias', 'costos', 'orbi', 'modulos', 'auditoria', 'admins', 'logs', 'correo', 'testeo', 'marketing']) {

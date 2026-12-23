@@ -5842,4 +5842,37 @@ ${comoQuedo('gimnasio', ['La entrada de la app, del equipo · 390', 'app-del-equ
       'apps/api/DEPLOYMENT.md:690',
     ],
   }),
+  entrada({
+    modulo: 'gimnasio', fecha: F23D, slug: 'la-cuenta-de-demostracion-para-las-tiendas', tipo: 'tarea', quien: 'Ale', transversal: true,
+    titulo: 'Transversal: la cuenta de demostración para que Apple y Google revisen la app, y la app en las dos consolas',
+    foco: 'Ale decidió publicar la app pública en las dos tiendas. Las dos piden un usuario para revisarla, y el superadmin muestra los datos de todos los negocios: hacía falta una cuenta que entre y no vea nada real.',
+    que: `**Un rol nuevo, «Revisor de las tiendas» (\`REVISOR\`).** No es del equipo.
+
+- **Entra con correo y contraseña, sin el código por mail:** quien revisa no tiene ese correo. Ningún otro rol hereda ese atajo.
+- **La API le niega todo**, salvo ver su propia sesión y elegir su contraseña al salir de la temporal. El corte está en el guard global: vale para cualquier ruta, y una ruta nueva nace cerrada para esa cuenta.
+- **Lo que ve es una demostración:** Resumen, Negocios (con la ficha de cada uno) y Soporte, con 18 negocios y 8 consultas inventados que arma la web sin pedirle nada a la API. Arriba queda fijo el aviso «Demostración: los negocios y las consultas son de ejemplo». Responder y cerrar una consulta funciona, pero no se guarda nada ni sale ningún mail; suspender un negocio, ceder una cortesía y lo demás que toca plata o estado contestan que en la demostración no se puede.
+- **No recibe avisos de verdad** en el teléfono: ningún evento del equipo la tiene entre sus destinatarios.
+
+**Cómo se crea:** un superadmin, desde Admins, con ese rol. Le llega la contraseña temporal; alguien del equipo entra una vez y elige la definitiva, que es la que se carga en las consolas de las tiendas. Después esa cuenta ya no puede cambiarla sola.
+
+**Mateo y Alan:** si le suman un pedido a Resumen, Negocios, la ficha o Soporte, hay que sumarle su respuesta en \`apps/web/src/lib/platform/demo\`; las pruebas de la web avisan cuál falta. El repositorio es público: el usuario y la contraseña de esa cuenta no van en ningún archivo.
+
+**La app en las consolas (23/12).** En Google Play quedó creada como «Órbita», con la prueba cerrada armada (Google exige 12 testers durante 14 días antes de dejar publicar con una cuenta personal). En App Store Connect se llama «Órbita Equipo», porque «Órbita» ya lo usaba otra app; debajo del ícono sigue diciendo «Órbita». La de iPhone se compila y se sube con Codemagic, como las otras apps de Ale. La ficha y lo que se declara en cada tienda está en \`apps/mobile/tiendas/ficha.md\`.
+
+**Verificado:** la API, 24 pruebas nuevas del rol y las de siempre; la web, 2.432 pruebas y tipos en cero. De punta a punta en un navegador que hace de app, a 390 en claro y en oscuro, y en una compu a 1280, contra la web y la API locales y con una cuenta de prueba: entra sin código, el menú tiene solo las tres secciones, se abre la ficha de un negocio, suspenderlo responde que no se puede, se responde una consulta, y en todo el recorrido no sale ningún pedido de datos a la API. **No se probó** adentro de la app compilada ni con quienes revisan.
+
+${comoQuedo('gimnasio', ['El Resumen de la demostración · 390', 'app-demostracion-resumen-390.webp'], ['Negocios de ejemplo · 390', 'app-demostracion-negocios-390.webp'], ['Una consulta respondida · 390', 'app-demostracion-soporte-390.webp'])}`,
+    archivos: [
+      'apps/api/src/common/guards/auth.guard.ts:64',
+      'apps/api/src/common/decorators/platform-role.decorator.ts:41',
+      'apps/api/src/auth/auth.service.ts:1486',
+      'apps/api/prisma/migrations/20261223150000_rol_revisor/migration.sql:1',
+      'apps/api/test/unit/platform.rol-revisor.unit-spec.ts:1',
+      'apps/web/src/lib/platform/demo/resolver.ts:1',
+      'apps/web/src/lib/platform/demo/modo.ts:1',
+      'apps/web/src/lib/platform/api.ts:513',
+      'apps/web/src/modules/superadmin/Shell.tsx:278',
+      'apps/mobile/tiendas/ficha.md:1',
+    ],
+  }),
 ]
