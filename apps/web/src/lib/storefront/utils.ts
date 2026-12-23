@@ -6,6 +6,9 @@ export function fmt(n: number): string {
   return '$ ' + montoEsAr(n)
 }
 
+/** El precio de un producto en la tienda. Sin precio cargado (0) no es gratis: se consulta. */
+export const textoPrecio = (n: number): string => (n > 0 ? fmt(n) : 'Consultar precio')
+
 export function montoEsAr(n: number): string {
   const v = Math.round(Number(n) * 100) / 100
   const entero = Number.isInteger(v)

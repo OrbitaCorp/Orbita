@@ -18,9 +18,9 @@ export const PRESUPUESTO: { desde: string; hasta: string; mensajes: number; nomb
 /** El período de esa fecha (AAAA-MM-DD de Argentina), o null si no hay ninguno cargado. */
 export const presupuestoDe = (fecha: string) => PRESUPUESTO.find((p) => fecha >= p.desde && fecha <= p.hasta) ?? null;
 
-/** Cuántos mensajes salen (primeros y segundos) antes de frenar para ver qué pasó. */
+/** Cuántos mensajes salen (primeros y segundos) antes de esperar las respuestas. Después sigue sola. */
 export const LOTE = 40;
-/** Cuánto se esperan las respuestas del último mensaje del lote antes de cerrarlo. */
+/** Cuánto se esperan las respuestas del último mensaje del lote antes de seguir con el próximo. */
 export const ESPERA_DEL_LOTE_MS = 24 * 3_600_000;
 /** Cuántos días después del último mensaje va el segundo. */
 export const DIAS_PARA_EL_SEGUNDO = 5;

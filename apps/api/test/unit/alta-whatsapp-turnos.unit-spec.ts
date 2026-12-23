@@ -112,7 +112,7 @@ function armar(o: { turnos?: boolean; clasifica?: string; horario?: string; serv
     derivar: jest.fn(async (_m: unknown, _motivo: string, t: string[]) => void dichos.push(...t)),
     avisarAlEquipo: jest.fn().mockResolvedValue(undefined),
     otroRubro: jest.fn(async (_m: unknown, rubro: string, _negocio?: string) => void dichos.push(`[otro rubro: ${rubro}]`)),
-  } satisfies Record<Exclude<keyof CanalDeAlta, 'duenosPorWhatsapp' | 'esTurismo'>, jest.Mock>;
+  } satisfies Record<Exclude<keyof CanalDeAlta, 'duenosPorWhatsapp' | 'esTurismo' | 'demoPara'>, jest.Mock>;
   const msg = (texto: string, opcionId?: string) => ({
     businessId: EMPRESA, conversationId: 'conv-1', customerId: 'cli-1', messageId: `m-${Math.random()}`, waId: NUMERO, esTexto: true, texto, opcionId,
   });

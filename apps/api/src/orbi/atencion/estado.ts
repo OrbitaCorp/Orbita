@@ -27,6 +27,8 @@ export interface MensajeEntrante {
    * "[Audio]"; si Orbi atiende el chat lo transcribe y desde ahí lo trata como texto (atencion-de-orbi.ts).
    */
   audio?: { mediaId: string; mime: string };
+  /** Las fotos que mandó, ya guardadas en nuestro almacenamiento. El texto es el pie de foto o "[Imagen]". */
+  fotos?: string[];
 }
 
 /** Lo mismo, para cualquier canal: `destinatario` es a quién se le contesta (el wa_id en WhatsApp, el IGSID en Instagram). */

@@ -147,8 +147,9 @@ es agregar una fila; Meta no la revisa de nuevo. Se turna con las generales (K a
 las respuestas por mensaje y por tipo de tienda. «Ver demo» abre la tienda de ejemplo más parecida. Turnos, gimnasios y
 alquileres necesitan su propia plantilla, porque ofrecen otra cosa.
 
-**Lotes de 40:** después de 40 mensajes para. A las 24 h del último manda por correo cuántos se leyeron y cuántos contestaron
-de cada texto, y queda frenada hasta que alguien la prenda.
+**Lotes de 40:** después de 40 mensajes espera 24 h las respuestas y **sigue sola** con el lote siguiente (desde el 23/12/2026; antes
+había que prenderla). Con el primer mensaje del lote nuevo manda por correo cuántos se leyeron y cuántos contestaron de cada texto. Los
+frenos no cambian y cuentan las bajas de un lote al otro. Los domingos, y las fechas de `SIN_ENVIOS`, no sale nada.
 
 **Segundo mensaje:** uno solo, a los 5 días, a quien no contestó, y con algo nuevo (reemplaza al recordatorio «Capaz se
 perdió el mensaje»). Se intercala con las tiendas nuevas: de cada 7 mensajes, 3 son segundos (`tocaSegundo`). Es `orbita_captacion_s` (`SEGUNDOS` en `mensajes.ts`) y también se adapta; sin ninguno aprobado
@@ -163,6 +164,44 @@ no se le vuelve a escribir a nadie.
 **Primer mensaje, parejo (21/12/2026).** Las plantillas del primer mensaje (K, L, M, N, P y la de Navidad mientras dure) salen uno y uno: cada vez va la que menos salió desde el arranque, según `whatsapp_plantillas_enviadas` (`laQueMenosSalio`). Si una salió de más, las otras la alcanzan. Después no se vuelve a pedir.
 
 **Cierre después de «Ver demo» o «Ver tienda real» (21/12/2026).** Si tocó uno de esos botones y no escribe más, a la hora (no a las 4 h del seguimiento común) Orbi le manda un solo mensaje: qué le pareció, cómo quedaría la suya (con el nombre del comercio de la captación), lo que trae Órbita y los 25 días gratis, con «Sí, armala» (arranca el alta) y «Tengo una duda» (le pide que la escriba y la contesta Orbi). Va dentro de las 24 h desde que escribió: texto común, sin plantilla ni costo. Texto en `CIERRE_DEMO` y `CIERRE_REAL` (`captacion/mensajes.ts`). Esas dos plantillas (`orbita_cierre_demo`, `orbita_cierre_tienda_real`) se piden a Meta junto con las demás y solo se usan si ya pasaron las 24 h (hasta 3 días desde que escribió): son pagas y no cuentan para el lote ni para el tope del plan de gastos. Sus botones llegan como texto y hacen lo mismo.
+
+## La muestra con sus fotos (23/12/2026)
+
+De 72 comercios contactados, los que contestaron pidieron la demo y ninguno creó su tienda. En vez de mostrarles una ajena, se
+les arma la suya: «pásennos 5 fotos y se la armamos, sin compromiso». Los mensajes cuentan también qué es Órbita, cómo funciona y
+cuánto sale, como los de antes: quien los recibe no nos conoce.
+
+**Plantillas** (`MUESTRAS`, `MUESTRA_SEGUNDO` y `MUESTRA_VENCE` en `mensajes.ts`): `orbita_muestra_a` y `_b` de primer mensaje,
+`orbita_muestra_segundo` a los 5 días y `orbita_muestra_vence` el día antes de que venza. **Apenas Meta aprueba una de las dos
+primeras, el primer mensaje sale solo con ellas** (ni K a P ni la de Navidad); el segundo cambia cuando se aprueba el suyo.
+Mientras las revisa, o si las rechaza, siguen las de antes. Quien ya había recibido una de antes conserva su recorrido. A quien
+ya tiene página web le sigue yendo la suya (W).
+
+**El recorrido, sin que intervenga nadie:**
+
+1. «Les mando fotos» → las espera (5, una por producto). «Ver un ejemplo» → manda la demo de su rubro y pide las fotos. «Tengo una duda» → le pide que
+   la escriba, la contesta Orbi y le recuerda las fotos. Si manda las fotos sin tocar nada, vale igual.
+2. Con 3 fotos la arma; las que lleguen después se suman, hasta 12. La IA pone los nombres mirando las fotos, y el precio solo si lo escribieron.
+3. Manda el link, la lista de productos y dos botones: «Dejarla funcionando» y «Tengo una duda». Se corrige por número: «1: 25000».
+4. «Dejarla funcionando» → un alta corta (dirección, email y términos). La tienda queda publicada con sus días gratis y los productos de la muestra.
+
+**El seguimiento** (cada uno una sola vez, de 9 a 21, y no si dijo que no, pidió la baja o lo sigue el equipo): a las 3 h si no
+mandó las fotos; a la hora de tener la muestra, qué les pareció; y el día antes de vencer. Los dos primeros son gratis (dentro de
+las 24 h); el último usa la plantilla paga si ya pasaron. No cuenta para el lote ni para el tope.
+
+**La tienda de muestra** es un `Business` aparte, sin dueño ni suscripción, marcado como de prueba, oculto en los buscadores y en el
+directorio, en modo vidriera, con una dirección que no se puede adivinar. Vence a los 7 días: se apaga sola, y si la persona vuelve,
+se prende de nuevo. Topes: 40 muestras y 300 fotos por día. En la tienda, un producto sin precio dice «Consultar precio».
+
+Código: `apps/api/src/marketing/whatsapp-ventas/muestra/`; tabla `muestras_whatsapp`; el seguimiento lo corre el mismo cron que
+retoma las charlas. Tests: `test/unit/muestra-whatsapp.unit-spec.ts` y `test/muestra-whatsapp.e2e-spec.ts` (contra dev).
+
+## El diagrama de plantillas (23/12/2026)
+
+Superadmin → **Plantillas** (solo superadmin): todas las plantillas de WhatsApp, con sus botones y un hilo a lo que dispara cada
+uno, si salen o no, qué dice Meta y cuántas se mandaron. Se ve entero de entrada, con acercar, alejar y pantalla completa. Los textos y los botones salen de las constantes que se envían; los hilos
+están escritos en `apps/api/src/marketing/captacion/flujo.ts`. **Si cambia lo que hace un botón o se suma una plantilla, hay que
+tocarlo ahí**: `test/unit/flujo-plantillas.unit-spec.ts` falla si un botón queda sin hilo.
 
 ## Frenos
 

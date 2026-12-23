@@ -5,7 +5,7 @@ import { useRouter } from 'next/router'
 import { ProdImage } from './Thumb'
 import { VariantesTexto, textoVariantes } from './VariantesTexto'
 import { VariantPickerModal } from './VariantPickerModal'
-import { fmt, thumbGradient, thumbGradientAlt, imagenParaVariante, variantePrincipal } from '@/lib/storefront/utils'
+import { fmt, textoPrecio, thumbGradient, thumbGradientAlt, imagenParaVariante, variantePrincipal } from '@/lib/storefront/utils'
 import { useCart } from '@/lib/storefront/CartContext'
 import { getStorefrontProduct, type StorefrontProductDetail } from '@/lib/storefront/api'
 import type { Producto } from '@/lib/storefront/types'
@@ -226,7 +226,7 @@ export function ProductCard({ producto, rank, layout = 'grid', mode: modoDeLaTie
   // Precio pagando con transferencia, si el negocio tiene el descuento
   // cargado y activo — mismo cálculo que ProductoDetalle.tsx (sobre el
   // precio YA final, nunca se suma/resta nada más que esto).
-  const precioTransfer = transferPct && transferPct > 0 ? producto.precio * (1 - transferPct / 100) : null
+  const precioTransfer = transferPct && transferPct > 0 && producto.precio > 0 ? producto.precio * (1 - transferPct / 100) : null
   const { slug } = router.query as { slug: string }
   const [hov, setHov] = useState(false)
   // Color en preview (hover o click sobre un swatch, ver Swatches más
@@ -405,7 +405,7 @@ export function ProductCard({ producto, rank, layout = 'grid', mode: modoDeLaTie
               {producto.precioHasta != null && (
                 <span style={{ fontSize: 10.5, fontWeight: 600, color: 'var(--color-muted)' }}>Desde</span>
               )}
-              <span style={{ fontSize: 15, fontWeight: 700, color: 'var(--color-text)', fontFamily: '"Geist Mono", monospace' }}>{fmt(producto.precio)}</span>
+              <span style={{ fontSize: 15, fontWeight: 700, color: 'var(--color-text)', fontFamily: '"Geist Mono", monospace' }}>{textoPrecio(producto.precio)}</span>
               {producto.precioAnt && (
                 <span style={{ fontSize: 11.5, color: 'var(--color-muted)', textDecoration: 'line-through', fontFamily: '"Geist Mono", monospace' }}>{fmt(producto.precioAnt)}</span>
               )}
@@ -635,7 +635,7 @@ export function ProductCard({ producto, rank, layout = 'grid', mode: modoDeLaTie
             {producto.precioHasta != null && (
               <span style={{ fontSize: 11, fontWeight: 600, color: tema.muted }}>Desde</span>
             )}
-            <span style={{ fontSize: 18, fontWeight: 800 }}>{fmt(producto.precio)}</span>
+            <span style={{ fontSize: 18, fontWeight: 800 }}>{textoPrecio(producto.precio)}</span>
             {/* Toma el color del tema de la plantilla, no el rojo de error del
                 storefront: en una plantilla oscura ese rojo no se lee. */}
             <OfertaTermina hasta={producto.ofertaHasta} color={tema.primary} />
@@ -971,7 +971,7 @@ export function ProductCard({ producto, rank, layout = 'grid', mode: modoDeLaTie
               <span style={{ fontSize: 10.5, fontWeight: 600, color: 'var(--color-muted)', whiteSpace: 'nowrap', flexShrink: 0 }}>Desde</span>
             )}
             <span style={{ fontSize: 16, fontWeight: 700, color: 'var(--color-text)', fontFamily: '"Geist Mono", monospace', whiteSpace: 'nowrap' }}>
-              {fmt(producto.precio)}
+              {textoPrecio(producto.precio)}
             </span>
             {producto.precioAnt && (
               <span style={{ fontSize: 12, color: 'var(--color-muted)', textDecoration: 'line-through', fontFamily: '"Geist Mono", monospace', whiteSpace: 'nowrap' }}>

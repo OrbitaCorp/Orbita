@@ -23,6 +23,9 @@ export function fechaCorta(d: Date): string {
   return d.toLocaleDateString('es-AR', { day: 'numeric', month: 'long', timeZone: 'America/Argentina/Buenos_Aires' });
 }
 
+/** Viene de ver su muestra: ya sabe qué es y cuánto sale. */
+export const DESDE_LA_MUESTRA = '¡Buenísimo! Tus productos ya están: faltan el link, tu email y aceptar los términos.';
+
 /** Cuánto salen los dos planes después de la prueba, con el precio de la campaña si hay. */
 function precioDespues(p: PreciosDeAlta): string {
   return p.campania
@@ -77,6 +80,18 @@ export function condiciones(
     '¿Arrancamos?',
   ];
 }
+
+/**
+ * El equipo venía hablando y activa a Orbi en la charla de alguien que ya dijo que sí (pedido de Mateo, 23/12/2026): arranca con
+ * lo que hace falta, sin la presentación ni el botón «Empezar».
+ */
+export const arrancaAlActivar = (dias: number, p: PreciosDeAlta, turismo: boolean): string =>
+  `¡Hola! Soy Orbi, el asistente de Órbita. Veo que querés armar ${turismo ? 'tu página' : 'tu tienda'}, así que seguimos por acá.\n\n` +
+  `Necesito el nombre del negocio, ${turismo ? 'qué servicio ofrecés' : 'qué vendés'} y un email. Son un par de minutos.\n\n` +
+  `Los primeros ${dias} días son gratis y sin tarjeta. Después, ${precioDespues(p)}, sin permanencia.`;
+export const NOMBRE_AL_ACTIVAR = 'Empecemos: ¿cómo se llama tu negocio?';
+/** Había dejado el alta por la mitad: se sigue desde la pregunta donde quedó. */
+export const sigueAlActivar = (que: string): string => `¡Hola! Soy Orbi, el asistente de Órbita. Seguimos con ${que} desde donde quedó.`;
 
 export const PIDE_NOMBRE = '¡Buenísimo! ¿Cómo se llama tu negocio?';
 export const NOMBRE_INVALIDO = 'Contame el nombre del negocio, de 2 a 60 letras. Por ejemplo: Ropa Lucía.';

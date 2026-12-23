@@ -120,6 +120,7 @@ model Business {
   marketingInstagramComentarios MarketingInstagramComentario[]
   marketingWhatsappBot MarketingWhatsappBot?
   altasWhatsapp        AltaWhatsapp[]
+  muestrasWhatsapp     MuestraWhatsapp[]
   discounts            Discount[]
   discountRedemptions  DiscountRedemption[]
   returns              Return[]
@@ -2198,6 +2199,47 @@ model AltaWhatsapp {
   @@index([businessId, waId])
   @@index([businessId, estado, creadaAt])
   @@map("altas_whatsapp")
+}
+
+// La muestra que Orbi le arma a un comercio con las fotos que manda por el WhatsApp de la empresa
+// (marketing/whatsapp-ventas/muestra, docs/marketing/CAPTACION-WHATSAPP.md). Una por número: si vence y vuelve, es la misma.
+model MuestraWhatsapp {
+  id             String                @id @default(uuid())
+  businessId     String                @map("business_id") // el negocio de la empresa
+  waId           String                @map("wa_id")
+  conversationId String                @map("conversation_id")
+  estado         MuestraWhatsappEstado
+  negocio        String? // null = todavía no dijo cómo se llama (no venía de la lista de leads)
+  subrubro       String? // la categoría del lead
+  desde          DateTime // las fotos de la charla cuentan desde acá
+  fotos          String[]              @default([]) // las que ya son un producto de la muestra
+  // La tienda de la muestra (Business con isTest y hiddenFromSearch, sin dueño ni suscripción). Sin relación, como AltaWhatsapp.
+  tiendaId       String?               @map("tienda_id")
+  listaAt        DateTime?             @map("lista_at")
+  venceAt        DateTime?             @map("vence_at")
+  // Cada aviso va una sola vez: la marca se pone antes de mandarlo.
+  avisoFotosAt   DateTime?             @map("aviso_fotos_at")
+  avisoListaAt   DateTime?             @map("aviso_lista_at")
+  avisoVenceAt   DateTime?             @map("aviso_vence_at")
+  createdAt      DateTime              @default(now()) @map("created_at")
+  updatedAt      DateTime              @updatedAt @map("updated_at")
+
+  business Business @relation(fields: [businessId], references: [id])
+
+  @@unique([businessId, waId])
+  @@index([estado, venceAt])
+  @@map("muestras_whatsapp")
+}
+
+enum MuestraWhatsappEstado {
+  NOMBRE // falta el nombre del negocio
+  ESPERANDO_FOTOS
+  ARMANDO
+  LISTA
+  ACEPTADA // dijo que la quiere: está haciendo el alta
+  TIENDA // el alta terminó y los productos pasaron a su tienda
+  VENCIDA
+  CANCELADA
 }
 
 enum AltaWhatsappEstado {

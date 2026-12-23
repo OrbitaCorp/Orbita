@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { platformApi, PlatformApiError, type WaBotEmpresa, type WaSocio } from '@/lib/platform/api'
 import { useConexionIntegrada } from '@/modules/ventas/panel/mensajes/whatsapp/useConexionIntegrada'
 import { Card, ConfirmModal, Loader, ErrorBox, btnGhostSm, btnPrimary, inputStyle } from './ui'
-import { BandejaWhatsapp } from './BandejaWhatsapp'
+import { AVISO_RETOMO, BandejaWhatsapp } from './BandejaWhatsapp'
 import { CaptacionWhatsapp } from './CaptacionWhatsapp'
 
 // Marketing → WhatsApp: el número de WhatsApp de Órbita y Orbi atendiéndolo (apps/api/src/marketing/whatsapp-ventas).
@@ -114,7 +114,8 @@ export function WhatsappEmpresa({ permitido, puedeEditarSocios }: { permitido: b
   async function reactivar(id: string) {
     setReactivando(id)
     try {
-      await platformApi.waReactivarBot(id)
+      const { retomo } = await platformApi.waReactivarBot(id)
+      if (retomo) setMensaje({ ok: retomo !== 'fallo', texto: AVISO_RETOMO[retomo] })
       setBot((b) => (b ? { ...b, charlasDelEquipo: b.charlasDelEquipo.filter((c) => c.id !== id) } : b))
     } catch (e) {
       setMensaje({ ok: false, texto: e instanceof PlatformApiError ? e.message : 'No se pudo volver a poner a Orbi.' })
