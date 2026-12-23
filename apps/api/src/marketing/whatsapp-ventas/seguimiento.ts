@@ -111,6 +111,19 @@ export const PEDIDO_A_LA_IA =
   'No repitas lo que ya le explicaste, no inventes nada, no pongas precios ni links, y no le reclames que no contestó. ' +
   'Si se despidió, dijo que no o no quedó nada pendiente, respondé solamente: NADA';
 
+/**
+ * El equipo venía hablando y activa a Orbi en la charla (pedido de Mateo, 23/12/2026): qué hace la IA cuando lo pendiente no es
+ * un «Sí, armala» ni un mensaje sin contestar.
+ */
+export const PEDIDO_AL_ACTIVAR =
+  '[Indicación de Órbita, no la escribió la persona] Hasta recién atendía esta charla una persona del equipo y desde ahora seguís vos. Mirá qué quedó pendiente. ' +
+  'Si la persona quedó en crear su tienda o su página ahora, respondé solamente: ARMAR. ' +
+  'Si espera una respuesta que podés darle, escribile UN solo mensaje corto, de una o dos oraciones, para seguir con eso, sin repetir lo ya dicho, sin inventar nada y sin precios ni links. ' +
+  'Si ya le contestaron todo, se despidió, dijo que no, o espera algo que solo puede hacer el equipo (una llamada, un archivo, un arreglo especial), respondé solamente: NADA';
+
+/** La IA dice que la persona quedó en armar su tienda (PEDIDO_AL_ACTIVAR). */
+export const diceArmar = (respuesta: string | null): boolean => /^\W*armar\W*$/i.test(respuesta ?? '');
+
 /** Lo que escribió la IA: el mensaje, `nada` si no hay que escribirle, o `fijo` si no sirve y va el de respaldo. */
 export function leerDeLaIa(respuesta: string | null): { texto: string } | 'nada' | 'fijo' {
   const t = (respuesta ?? '').trim();

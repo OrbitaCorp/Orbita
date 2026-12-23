@@ -1,4 +1,4 @@
-import { JOB_RETOMAR, WhatsappVentasService } from '../../src/marketing/whatsapp-ventas/whatsapp-ventas.service';
+import { JOB_RETOMAR, WhatsappVentasService, quedoEnArmarla } from '../../src/marketing/whatsapp-ventas/whatsapp-ventas.service';
 import { AltaWhatsappService, BOTON } from '../../src/marketing/whatsapp-ventas/alta/alta-whatsapp.service';
 import { elEquipoDiceTurismo, mencionaTurismo } from '../../src/marketing/whatsapp-ventas/alta/rubros';
 import { BOTONES_OFERTA, RETOMA_LA_MUESTRA } from '../../src/marketing/whatsapp-ventas/muestra/muestra';
@@ -76,7 +76,7 @@ interface Opciones { ofrecida?: boolean; cierrePago?: boolean; mensajes: Msj[]; 
 
 /** El bot con el alta de verdad, una sola charla y la base en memoria. `mensajes`: del más viejo al más nuevo, `h` horas atrás. */
 function armar(o: Opciones) {
-  const alta = o.alta ? { id: 'alta-1', businessId: NEGOCIO, waId: CLIENTE, conversationId: 'conv-1', estado: 'EN_CURSO', createdAt: hace(10), updatedAt: new Date(), ...o.alta, datos: o.alta.datos ?? {} } : null;
+  let alta: Record<string, any> | null = o.alta ? { id: 'alta-1', businessId: NEGOCIO, waId: CLIENTE, conversationId: 'conv-1', estado: 'EN_CURSO', createdAt: hace(10), updatedAt: new Date(), ...o.alta, datos: o.alta.datos ?? {} } : null;
   const mensajes = o.mensajes.map((x, i) => ({ id: `m${i}`, viaOrbi: false, ...x, createdAt: hace(x.h) }));
   const corridas = new Set<string>();
   const prisma = {
@@ -112,6 +112,7 @@ function armar(o: Opciones) {
         [...mensajes].reverse().filter((x) => (where.viaOrbi === undefined || x.viaOrbi === where.viaOrbi) && (!where.sender || x.sender === where.sender))),
     },
     altaWhatsapp: {
+      create: jest.fn(async ({ data }: { data: Record<string, unknown> }) => (alta = { id: 'alta-1', estado: 'EN_CURSO', createdAt: new Date(), updatedAt: new Date(), ...data })),
       findFirst: jest.fn(async ({ where }: { where: { estado?: string } }) => (alta && (!where.estado || where.estado === alta.estado) ? { ...alta, datos: { ...alta.datos } } : null)),
       findMany: jest.fn(async ({ where }: { where: { estado?: string } }) => (alta && (!where.estado || where.estado === alta.estado) ? [{ ...alta, datos: { ...alta.datos } }] : [])),
       updateMany: jest.fn(async ({ data }: { data: Record<string, unknown> }) => {
@@ -333,5 +334,125 @@ describe('retomar la charla: a quién y qué', () => {
     expect(t.salidos[0].texto).toContain('para lo que ya tenés');
     expect(t.salidos[0].texto).not.toContain(OFRECE_DEMO);
     expect(t.salidos[0].botones).toEqual([OPCION.EMPEZAR, OPCION.PERSONA]);
+  });
+});
+
+describe('activar a Orbi en una charla que atendía el equipo (pedido de Mateo, 23/12/2026)', () => {
+  beforeEach(() => jest.useFakeTimers({ now: AHORA, advanceTimers: true }));
+  afterEach(() => jest.useRealTimers());
+
+  const CIERRE: Msj = { sender: 'STORE', text: '¿Qué te pareció la tienda de ejemplo? La de Artesanías puede quedar igual.\n\nSon 25 días gratis, sin tarjeta y sin compromiso. ¿Te la armamos ahora?', viaOrbi: true, h: 5 };
+  const AUDIO: Msj = { sender: 'STORE', text: '[Audio]', h: 4 };
+  const ASIGNO: Msj = { sender: 'STORE', text: 'Ahí te asigno con el asistente', h: 0.01 };
+  const DIJO_QUE_SI: Msj[] = [CIERRE, AUDIO, { sender: 'CUSTOMER', text: 'Sí, armala', h: 0.1 }, { sender: 'CUSTOMER', text: 'Ahora decime qué necesitas', h: 0.1 }];
+
+  /** La charla pausada: `activar` la encuentra una sola vez, y lo que manda Orbi queda en la base. */
+  function pausada(o: Opciones & { dueno?: boolean }) {
+    const t = armar(o);
+    const mensajes = o.mensajes.map((x, i) => ({ id: `m${i}`, viaOrbi: false, attachments: null, ...x, createdAt: hace(x.h) })).reverse();
+    let estado = 'PAUSADO';
+    Object.assign(t.prisma, { whatsappOwnerNumber: { findFirst: jest.fn(async () => (o.dueno ? { id: 'd1' } : null)) } });
+    t.prisma.conversation.updateMany = jest.fn(async ({ where, data }: any) => {
+      if (where.botEstado?.notIn?.includes(estado)) return { count: 0 };
+      if (data.botEstado) estado = data.botEstado;
+      return { count: 1 };
+    }) as never;
+    t.prisma.conversation.findFirst = jest.fn(async () => ({ id: 'conv-1', customerId: 'cli-1', customer: { whatsappId: CLIENTE }, botEstado: estado, botCambiadoAt: new Date(), messages: mensajes })) as never;
+    t.prisma.message.create = jest.fn(async ({ data }: any) => mensajes.unshift({ id: `n${mensajes.length}`, h: 0, attachments: null, ...data, createdAt: new Date() })) as never;
+    t.prisma.message.findFirst = jest.fn(async ({ where }: any) =>
+      mensajes.find((x) => x.sender === where.sender && (where.viaOrbi === undefined || x.viaOrbi === where.viaOrbi) && (!where.createdAt || x.createdAt >= where.createdAt.gte)) ?? null) as never;
+    return t;
+  }
+
+  it('dijo «Sí, armala» y el equipo le contestó: Orbi arranca en el momento con lo que necesita, sin otro «Empezar»', async () => {
+    const t = pausada({ mensajes: [...DIJO_QUE_SI, ASIGNO] });
+    expect(await t.svc.cambiarBotDeCharla(CLIENTE, true)).toMatchObject({ botEstado: 'DEFAULT', retomo: 'si' });
+    expect(t.salidos.map((s) => s.botones)).toEqual([[], []]);
+    expect(t.salidos[0].texto).toMatch(/^¡Hola! Soy Orbi, el asistente de Órbita\. Veo que querés armar tu tienda, así que seguimos por acá\./);
+    expect(t.salidos[0].texto).toContain('Necesito el nombre del negocio, qué vendés y un email.');
+    expect(t.salidos[0].texto).toContain('25 días son gratis y sin tarjeta');
+    expect(t.salidos[1].texto).toBe('Empecemos: ¿cómo se llama tu negocio?');
+    expect(t.alta()).toMatchObject({ paso: 'nombre', estado: 'EN_CURSO' });
+    expect(t.llm.streamChat).not.toHaveBeenCalled();
+    // Con dos clics no escribe dos veces.
+    expect(await t.svc.reactivar('conv-1')).toEqual({ ok: true, retomo: 'nada' });
+    expect(t.salidos).toHaveLength(2);
+  });
+
+  it('lo mismo si el equipo no llegó a contestarle', async () => {
+    const t = pausada({ mensajes: DIJO_QUE_SI });
+    expect(await t.svc.reactivar('conv-1')).toEqual({ ok: true, retomo: 'si' });
+    expect(t.salidos[1].texto).toBe('Empecemos: ¿cómo se llama tu negocio?');
+  });
+
+  it('dejó el alta por la mitad: sigue desde esa pregunta', async () => {
+    const t = pausada({ mensajes: [{ sender: 'CUSTOMER', text: 'ya vuelvo', h: 1 }, ASIGNO], alta: { paso: 'email', datos: { nombre: 'Artesanías', recordada: true } } });
+    await t.svc.reactivar('conv-1');
+    expect(t.salidos.map((s) => s.texto)).toEqual(['¡Hola! Soy Orbi, el asistente de Órbita. Seguimos con tu tienda desde donde quedó.', '¿A qué email te mandamos los avisos de tu cuenta?']);
+  });
+
+  it('preguntó algo y nadie le contestó: se lo contesta ahora', async () => {
+    const t = pausada({ mensajes: [CIERRE, AUDIO, { sender: 'CUSTOMER', text: '¿puedo vender por talle?', h: 1 }], ia: 'Sí, cargás los talles con su stock.' });
+    expect(await t.svc.reactivar('conv-1')).toEqual({ ok: true, retomo: 'si' });
+    expect(t.salidos[0].texto).toBe('Sí, cargás los talles con su stock.');
+  });
+
+  it('si lo último lo escribió el equipo, la IA decide: arma, sigue o no dice nada', async () => {
+    const mensajes: Msj[] = [CIERRE, { sender: 'CUSTOMER', text: 'mi marido dice que le metamos', h: 1 }, ASIGNO];
+    const arma = pausada({ mensajes, ia: 'ARMAR' });
+    await arma.svc.reactivar('conv-1');
+    expect(arma.salidos[1].texto).toBe('Empecemos: ¿cómo se llama tu negocio?');
+    const sigue = pausada({ mensajes, ia: '¿Querés que veamos cómo cargar tus piezas?' });
+    await sigue.svc.reactivar('conv-1');
+    expect(sigue.salidos.map((s) => s.texto)).toEqual(['¿Querés que veamos cómo cargar tus piezas?']);
+    for (const ia of ['NADA', 'Mirá https://x.com']) {
+      const calla = pausada({ mensajes, ia });
+      expect(await calla.svc.reactivar('conv-1')).toEqual({ ok: true, retomo: 'nada' });
+      expect(calla.salidos).toHaveLength(0);
+    }
+  });
+
+  it('no escribe pasadas las 24 h, ni a un dueño, a un socio, a quien pidió la baja o a quien ya creó su tienda', async () => {
+    const viejo = pausada({ mensajes: [{ sender: 'CUSTOMER', text: 'Sí, armala', h: 25 }] });
+    expect(await viejo.svc.reactivar('conv-1')).toEqual({ ok: true, retomo: 'fuera_de_plazo' });
+    const casos = [
+      pausada({ mensajes: DIJO_QUE_SI, dueno: true, cfg: { duenosActivo: true } }),
+      pausada({ mensajes: DIJO_QUE_SI, cfg: { socios: [{ nombre: 'Ale', numero: CLIENTE }] } }),
+      pausada({ mensajes: DIJO_QUE_SI, baja: true }),
+      pausada({ mensajes: DIJO_QUE_SI, alta: { paso: 'lista', estado: 'CREADA' } as never }),
+      pausada({ mensajes: DIJO_QUE_SI, cfg: { activo: false } }),
+    ];
+    for (const t of casos) {
+      expect(await t.svc.reactivar('conv-1')).toEqual({ ok: true, retomo: 'nada' });
+      expect(t.salidos).toHaveLength(0);
+    }
+  });
+
+  it('si WhatsApp falla, la charla queda activa igual', async () => {
+    const t = pausada({ mensajes: DIJO_QUE_SI });
+    (t.svc as any).whatsapp.enviarTexto = jest.fn().mockRejectedValue(new Error('Meta'));
+    expect(await t.svc.cambiarBotDeCharla(CLIENTE, true)).toMatchObject({ botEstado: 'DEFAULT', retomo: 'fallo' });
+  });
+
+  it('el aviso atrasado de lo que escribió antes de activarlo no lo vuelve a pausar; lo que escribe después, sí', async () => {
+    const t = pausada({ mensajes: [...DIJO_QUE_SI, ASIGNO] });
+    await t.svc.reactivar('conv-1');
+    const pausas = () => (t.prisma.conversation.updateMany as jest.Mock).mock.calls.filter((c) => c[0].data.botEstado === 'PAUSADO').length;
+    await t.svc.pausarPorPersona(NEGOCIO, 'conv-1');
+    expect(pausas()).toBe(0);
+    await t.prisma.message.create({ data: { sender: 'STORE', text: 'Hola, soy yo de nuevo', viaOrbi: false } } as never);
+    jest.setSystemTime(new Date(AHORA.getTime() + 60_000));
+    await t.prisma.message.create({ data: { sender: 'STORE', text: 'Te escribo yo', viaOrbi: false } } as never);
+    jest.setSystemTime(AHORA);
+    await t.svc.pausarPorPersona(NEGOCIO, 'conv-1');
+    expect(pausas()).toBe(1);
+  });
+
+  it('reconoce que quedó en armarla, y que después se arrepintió', () => {
+    for (const t of ['Sí, armala', 'Quiero mi tienda', 'quiero crear mi tienda', 'Empezar']) expect([t, quedoEnArmarla([t, 'qué necesitás?'], '')]).toEqual([t, true]);
+    expect(quedoEnArmarla(['dale'], CIERRE.text)).toBe(true);
+    expect(quedoEnArmarla(['dale'], 'Te cuento cómo funciona.')).toBe(false);
+    expect(quedoEnArmarla(['Sí, armala', 'lo voy a pensar'], '')).toBe(false);
+    expect(quedoEnArmarla(['¿cuánto sale?'], CIERRE.text)).toBe(false);
   });
 });

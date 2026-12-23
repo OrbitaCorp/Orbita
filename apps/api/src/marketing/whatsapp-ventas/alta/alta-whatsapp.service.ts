@@ -340,8 +340,9 @@ export class AltaWhatsappService {
    * "Empezar ahora" / "crear mi tienda": arranca (o retoma) el alta. Con `turismo`, la de una página de turismo o
    * traslados: la presentación y las preguntas hablan de eso desde el primer mensaje. Con Turnos abierto, "crear mi
    * agenda" (o `o.turnos`) la arranca ya del lado de Turnos: los textos hablan de la página de reservas desde el principio.
+   * `alActivar`: el equipo acaba de poner a Orbi en la charla y la persona ya dijo que sí: va directo a la primera pregunta.
    */
-  async empezar(m: MensajeEntrante, canal: CanalDeAlta, o: { turismo?: boolean; turnos?: boolean } = {}): Promise<void> {
+  async empezar(m: MensajeEntrante, canal: CanalDeAlta, o: { turismo?: boolean; turnos?: boolean; alActivar?: boolean } = {}): Promise<void> {
     const creada = await this.creadaQueSigue(m);
     if (creada) {
       const d = creada.datos as Datos;
@@ -351,6 +352,10 @@ export class AltaWhatsappService {
     const enCurso = await this.enCurso(m);
     if (enCurso && enCurso.paso !== 'condiciones') {
       // Retoma donde quedó.
+      if (o.alActivar) {
+        const d = enCurso.datos as Datos;
+        await this.decir(m, canal, T.sigueAlActivar(esDeTurismo(d) ? 'tu página' : esDeTurnos(d) ? 'tu página de reservas' : 'tu tienda'));
+      }
       await this.preguntar(m, canal, enCurso.paso as Paso, enCurso.datos as Datos);
       return;
     }
@@ -360,14 +365,21 @@ export class AltaWhatsappService {
     const pista = conTurnos && (o.turnos || (!!m.texto && esPedidoDeAltaDeTurnos(m.texto))) ? ('turnos' as const) : undefined;
     // Las claves van solo si valen: con Turnos cerrado, el alta guarda lo mismo que antes.
     const datos: Datos = turismo ? { vertical: 'turismo' } : { ...(conTurnos ? { conTurnos: true } : {}), ...(pista ? { pista } : {}) };
+    const paso: Paso = o.alActivar ? 'nombre' : 'condiciones';
     if (!enCurso) {
       await this.prisma.altaWhatsapp.create({
-        data: { businessId: m.businessId, waId: m.waId, conversationId: m.conversationId, paso: 'condiciones', datos: datos as Prisma.InputJsonValue },
+        data: { businessId: m.businessId, waId: m.waId, conversationId: m.conversationId, paso, datos: datos as Prisma.InputJsonValue },
       });
     } else if (turismo && !esDeTurismo(enCurso.datos as Datos)) {
       await this.guardar(enCurso, { datos });
     } else if (conTurnos) {
       await this.guardar(enCurso, { datos: { ...(enCurso.datos as Datos), ...datos } });
+    }
+    if (o.alActivar) {
+      if (enCurso) await this.guardar(enCurso, { paso });
+      await this.decir(m, canal, T.arrancaAlActivar(this.dias, await this.precios(), turismo));
+      await this.decir(m, canal, turismo ? T.PIDE_NOMBRE_TURISMO : T.NOMBRE_AL_ACTIVAR);
+      return;
     }
     const turnos = conTurnos ? { desde: await this.desdeTurnos(), soloTurnos: !!pista } : undefined;
     const textos = T.condiciones(this.dias, await this.precios(), turismo, canal.duenosPorWhatsapp === true, turnos);
@@ -376,6 +388,11 @@ export class AltaWhatsappService {
       { id: BOTON.EMPEZAR, titulo: 'Empezar' },
       { id: BOTON.DUDAS, titulo: 'Tengo dudas' },
     ]);
+  }
+
+  /** ¿Ya creó su tienda con este número (y no la borró)? */
+  async yaTieneTienda(m: Pick<MensajeEntrante, 'businessId' | 'waId'>): Promise<boolean> {
+    return !!(await this.creadaQueSigue(m));
   }
 
   /** ¿Está contestando las preguntas del alta? (La presentación sola no cuenta.) */
