@@ -68,6 +68,7 @@ function build(overrides: Record<string, any> = {}) {
       create: jest.fn().mockResolvedValue({ id: 'cv-nueva' }),
       update: jest.fn().mockReturnValue('conv-update'),
     },
+    whatsappPlantillaEnviada: { findFirst: jest.fn().mockResolvedValue(null), updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
     $queryRaw: jest.fn().mockResolvedValue([]),
     $transaction: jest.fn().mockResolvedValue([]),
     ...overrides,
@@ -229,6 +230,28 @@ describe('WhatsappService (unit)', () => {
       prisma.message.findUnique.mockResolvedValue({ id: 'm1', deliveryStatus: 'sent' });
       await svc.procesarWebhook(payload([], [{ id: 'wamid.X', status: 'failed', errors: [{ code: 131047, title: 'Re-engagement' }] }]));
       expect(prisma.message.update).toHaveBeenCalledWith({ where: { id: 'm1' }, data: { deliveryStatus: 'failed' } });
+    });
+
+    it('una plantilla de captación está en la charla y en el registro: el aviso llega a los dos', async () => {
+      const registro = { findFirst: jest.fn().mockResolvedValue({ id: 'p1', estado: 'sent' }), updateMany: jest.fn().mockResolvedValue({ count: 1 }) };
+      const { svc, prisma } = build({ whatsappPlantillaEnviada: registro });
+      prisma.message.findUnique.mockResolvedValue({ id: 'm1', deliveryStatus: 'sent' });
+
+      await svc.procesarWebhook(payload([], [{ id: 'wamid.X', status: 'failed', errors: [{ code: 131026, title: 'Message undeliverable' }] }]));
+      expect(prisma.message.update).toHaveBeenCalledWith({ where: { id: 'm1' }, data: { deliveryStatus: 'failed' } });
+      expect(registro.updateMany).toHaveBeenCalledWith({ where: { id: 'p1', businessId: BIZ }, data: { estado: 'failed', error: '131026 Message undeliverable' } });
+
+      await svc.procesarWebhook(payload([], [{ id: 'wamid.X', status: 'read' }]));
+      expect(registro.updateMany).toHaveBeenLastCalledWith({ where: { id: 'p1', businessId: BIZ }, data: { estado: 'read' } });
+    });
+
+    it('un mensaje común, que no está en el registro de plantillas, solo toca la charla', async () => {
+      const registro = { findFirst: jest.fn().mockResolvedValue(null), updateMany: jest.fn() };
+      const { svc, prisma } = build({ whatsappPlantillaEnviada: registro });
+      prisma.message.findUnique.mockResolvedValue({ id: 'm1', deliveryStatus: 'sent' });
+      await svc.procesarWebhook(payload([], [{ id: 'wamid.X', status: 'read' }]));
+      expect(prisma.message.update).toHaveBeenCalledWith({ where: { id: 'm1' }, data: { deliveryStatus: 'read' } });
+      expect(registro.updateMany).not.toHaveBeenCalled();
     });
   });
 

@@ -663,10 +663,10 @@ export class WhatsappService {
 
   private async actualizarEstado(s: WaStatus, businessId?: string): Promise<void> {
     const msg = await this.prisma.message.findUnique({ where: { externalId: s.id }, select: { id: true, deliveryStatus: true } });
-    if (!msg) {
-      if (businessId) await this.actualizarEstadoDePlantilla(s, businessId);
-      return;
-    }
+    // Las de captación están en los dos lados (la charla y el registro de plantillas): el aviso va a ambos. Si quedara solo en la
+    // charla, la captación no se entera de que un número no recibe y le vuelve a escribir.
+    if (businessId) await this.actualizarEstadoDePlantilla(s, businessId);
+    if (!msg) return;
     if (s.status === 'failed') {
       const causa = s.errors?.[0];
       if (causa) this.logger.warn(`WhatsApp no entregó ${s.id}: ${causa.code} ${causa.title ?? ''}`);
