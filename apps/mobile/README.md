@@ -575,9 +575,8 @@ antes de publicar Google exige una prueba cerrada con 12 testers durante 14 día
 - [ ] **Proyecto de Firebase** (gratis), para las notificaciones de Android. En espera por
       decisión de Ale (23/12/2026): antes hay que permitir crear una clave en la organización de
       Google ([Notificaciones](#lo-que-falta-para-que-salgan-de-verdad)).
-- [x] **Cuenta de Google Play Console** (USD 25, una vez) y **de Apple Developer** (USD 99 por
-      año). Hechas: las dos son cuentas personales de Ale (23/12/2026). Con una cuenta personal
-      cambia esto:
+- [ ] **Cuenta de Google Play Console** (USD 25, una vez) y **de Apple Developer** (USD 99 por
+      año). Se puede publicar con una cuenta personal; cambia esto:
       - **Apple, personal:** en la tienda figura como vendedor el nombre legal de la persona, no
         "Órbita". A nombre de la empresa pide un número D-U-N-S, que tarda días.
       - **Google, personal:** a las cuentas personales nuevas les exige, antes de publicar, una
@@ -634,13 +633,11 @@ antes de publicar Google exige una prueba cerrada con 12 testers durante 14 día
    y recorrer la lista de [Qué se probó y qué falta](#qué-se-probó-y-qué-falta).
 2. **Firebase**, para que las notificaciones lleguen a ese Android. En espera: lo decide Ale
    ([por qué](#lo-que-falta-para-que-salgan-de-verdad)).
-3. **Crear la cuenta de demostración** desde Superadmin → Admins (rol «Revisor de las tiendas»),
-   elegirle la contraseña y cargarla en las dos consolas. Es lo que destraba el envío a revisión
-   en App Store y tres declaraciones de Google Play.
-4. **Terminar las fichas en las consolas.** Al 24/12/2026 está casi todo cargado; lo que falta en
-   cada tienda (casi todo son datos y declaraciones que solo puede dar Ale, más subir el `.aab`)
-   está en [`tiendas/ficha.md`](tiendas/ficha.md), § Estado. En Google Play, después corre la
-   prueba cerrada de 14 días.
+3. **Las cuentas de Google Play y de Apple**, y decidir a nombre de quién. La de Google conviene
+   abrirla ya: la verificación tarda y, si es personal, corre la prueba de 14 días.
+4. **Crear la cuenta de demostración** desde Superadmin → Admins (rol «Revisor de las tiendas»),
+   elegirle la contraseña y cargarla en las dos consolas. La ficha y lo que se declara está en
+   [`tiendas/ficha.md`](tiendas/ficha.md).
 5. **Que Ale confirme los 60 días** de la sesión del equipo adentro de la app.
 6. **Limpiar lo que quedó de la versión anterior:** los `useEnApp()` de las pantallas de Tienda y
    Turnos, y en la API `NotificacionesAppService`, `APP_MEMBER_REFRESH_DAYS` y la tabla
