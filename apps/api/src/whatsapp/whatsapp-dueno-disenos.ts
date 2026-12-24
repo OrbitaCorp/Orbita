@@ -165,14 +165,15 @@ export function paginaDeDisenos(o: {
 
 export const DISENOS_DESPUES = 'Dale. Cuando quieras verlos, escribime *ver diseños* y te paso las opciones.';
 
-/** Lo que se contesta después de aplicar uno. `panel`: dónde entra al panel. */
-export function disenoAplicado(o: { nombre: string; portada: string; turismo: boolean; panel: string }): string {
+/** Lo que se contesta después de aplicar uno. `apariencia`: el link directo a esa pantalla del panel. */
+export function disenoAplicado(o: { nombre: string; portada: string; turismo: boolean; apariencia: string }): string {
   return [
     `Listo, apliqué *${o.nombre}*. Ya se ve así: ${o.portada}`,
     '',
     o.turismo
-      ? `Si querés cambiar más detalles, como los colores, la foto de portada o los textos, te recomiendo hacerlo desde el panel, en *Mi Página*: ${o.panel}`
-      : `Si querés cambiar más detalles, como el logo, los textos, las fotos o qué secciones se ven, te recomiendo hacerlo desde el panel, en *Configuración → Apariencia*: ${o.panel}. Ahí también podés volver a la apariencia clásica para usar tus propios colores.`,
+      ? 'Si querés algo más personalizado, como los colores, la foto de portada o los textos, entrá directo acá:'
+      : 'Si querés algo más personalizado, como el logo, los colores, los textos o las fotos, entrá directo acá:',
+    o.apariencia,
     '',
     'Si querés probar otro diseño, escribime *ver diseños*.',
   ].join('\n');

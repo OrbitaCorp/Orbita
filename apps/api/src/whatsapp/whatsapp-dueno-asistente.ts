@@ -65,7 +65,8 @@ import {
   sonVariosPorLoEscrito, sugerenciaDeTanda, type ProductoDeLaTanda, type TandaPendiente,
 } from './whatsapp-dueno-tanda';
 import { esPedidoDeConsejos, mejorasPara, mensajeDeMejoras, revisarTienda } from '../weekly-reports/mejoras-de-la-tienda';
-import { SELECT_DIRECCION_DE_LA_TIENDA, linksDeLaTienda } from '../common/utils/links-de-la-tienda';
+import { SELECT_DIRECCION_DE_LA_TIENDA, linkDelPanel, linksDeLaTienda } from '../common/utils/links-de-la-tienda';
+import { rutaDelPanel } from '../orbi/navegacion/ruta';
 import { diaYHoraArgentina } from '../common/utils/hora-argentina';
 import { BusinessesService } from '../businesses/businesses.service';
 import { TURISMO_HOME_TEMPLATES } from '../businesses/dto/set-home-template.dto';
@@ -1213,6 +1214,7 @@ export class WhatsappAsistenteDelDuenoService {
       turismo,
       disenos: disenosDe(turismo, negocio.subrubros ?? []),
       portada: linksDeLaTienda(negocio).portada,
+      apariencia: linkDelPanel(negocio.subdomain, rutaDelPanel('configuracion', 'apariencia')),
       actual: negocio.storefrontConfig?.homeTemplate ?? null,
     };
   }
@@ -1315,8 +1317,7 @@ export class WhatsappAsistenteDelDuenoService {
       await this.contestar(c, 'Uy, no pude aplicar el diseño por un problema de nuestro lado. Probá de nuevo en un rato.');
       return;
     }
-    const sitio = (this.config.get<string>('FRONTEND_URL') ?? 'https://orbita.site').replace(/\/+$/, '');
-    await this.contestar(c, disenoAplicado({ nombre: diseno.nombre, portada: n.portada, turismo: n.turismo, panel: `${sitio}/login` }));
+    await this.contestar(c, disenoAplicado({ nombre: diseno.nombre, portada: n.portada, turismo: n.turismo, apariencia: n.apariencia }));
     await this.seguirPasos(c);
   }
 

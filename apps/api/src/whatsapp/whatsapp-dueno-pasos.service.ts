@@ -1,11 +1,11 @@
 import { HttpException, Injectable, Logger, Optional } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { BusinessesService } from '../businesses/businesses.service';
 import { EmailVerificationService } from '../member-profile/email-verification.service';
 import { describeError } from '../common/utils/describe-error.util';
-import { SELECT_DIRECCION_DE_LA_TIENDA, linksDeLaTienda } from '../common/utils/links-de-la-tienda';
+import { SELECT_DIRECCION_DE_LA_TIENDA, linkDelPanel, linksDeLaTienda } from '../common/utils/links-de-la-tienda';
+import { rutaDelPanel } from '../orbi/navegacion/ruta';
 import { esConfirmacion } from './whatsapp-dueno-borrador';
 import * as P from './whatsapp-dueno-pasos';
 
@@ -28,14 +28,9 @@ export class WhatsappPrimerosPasosService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly config: ConfigService,
     @Optional() private readonly negocios?: BusinessesService,
     @Optional() private readonly verificacion?: EmailVerificationService,
   ) {}
-
-  private get panel(): string {
-    return `${(this.config.get<string>('FRONTEND_URL') ?? 'https://orbita.site').replace(/\/+$/, '')}/login`;
-  }
 
   async leer(d: DuenoEnLaGuia): Promise<P.PrimerosPasos | null> {
     const fila = await this.prisma.whatsappOwnerNumber.findFirst({ where: { id: d.numeroId, businessId: d.businessId }, select: { primerosPasos: true } });
@@ -62,6 +57,7 @@ export class WhatsappPrimerosPasosService {
     return {
       nombre: n.name,
       portada: linksDeLaTienda(n).portada,
+      subdominio: n.subdomain,
       turismo: (n.industry ?? '').toLowerCase() === 'turismo',
       modo: n.mode === 'SHOWCASE' ? 'SHOWCASE' : 'FULL',
       cargados,
@@ -136,8 +132,9 @@ export class WhatsappPrimerosPasosService {
     switch (id) {
       case P.ID_PASO_POR_ACA:
       case P.ID_PASO_PANEL: {
-        const turismo = !!(await this.avance(d.businessId, d.memberId))?.turismo;
-        return h.texto(id === P.ID_PASO_POR_ACA ? P.porAca(turismo) : P.desdeElPanel(turismo, this.panel));
+        const a = await this.avance(d.businessId, d.memberId);
+        if (!a) return h.texto(P.MAS_TARDE);
+        return h.texto(id === P.ID_PASO_POR_ACA ? P.porAca(a.turismo) : P.desdeElPanel(a.turismo, linkDelPanel(a.subdominio, rutaDelPanel('catalogo'))));
       }
       case P.ID_PASO_CODIGO:
         return this.enviarCodigo(d, h);
@@ -146,9 +143,12 @@ export class WhatsappPrimerosPasosService {
         return h.texto(P.PIDE_ALIAS, P.ID_PASO_ALIAS);
       case P.ID_PASO_ALIAS_OK:
         return this.guardarAlias(d, h);
-      case P.ID_PASO_MP:
-        await h.texto(P.mercadoPagoEnElPanel(this.panel));
+      case P.ID_PASO_MP: {
+        const a = await this.avance(d.businessId, d.memberId);
+        if (!a) return h.texto(P.MAS_TARDE);
+        await h.texto(P.mercadoPagoEnElPanel(linkDelPanel(a.subdominio, rutaDelPanel('configuracion', 'pagos'))));
         return this.saltearCallado(d, 'cobros', h);
+      }
       default:
         return h.texto(P.MAS_TARDE);
     }

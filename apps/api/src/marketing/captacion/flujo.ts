@@ -6,6 +6,8 @@ import {
 import { OPCION, TITULO_OPCION } from '../instagram-ventas/contenido';
 import { PIDE_LA_DUDA } from '../whatsapp-ventas/seguimiento';
 import { BOTON_NO_PAGAR, BOTON_PAGAR } from '../whatsapp-ventas/alta/pago';
+import { linkDelPanel } from '../../common/utils/links-de-la-tienda';
+import { rutaDelPanel } from '../../orbi/navegacion/ruta';
 import * as Pasos from '../../whatsapp/whatsapp-dueno-pasos';
 import { BOTONES_LISTA, DIAS_DE_MUESTRA, FOTOS_MINIMAS, PIDE_FOTOS, conEjemplo, muestraLista, preguntarQueLesParecio, recordarFotos } from '../whatsapp-ventas/muestra/muestra';
 import { DIAS_PARA_EL_SEGUNDO } from './algoritmo';
@@ -198,7 +200,7 @@ export function flujosDePlantillas({ estados, enviadas, fecha }: Datos): Flujo[]
 
   // Los primeros pasos no usan plantillas: son mensajes comunes, gratis, dentro de las 24 h.
   const avance: Pasos.AvanceDeLaTienda = {
-    nombre: EJEMPLO.negocio, portada: DEMO, turismo: false, modo: 'FULL', cargados: 0, email: 'maria@gmail.com', emailConfirmado: false, conDiseno: false, conCobros: false,
+    nombre: EJEMPLO.negocio, portada: DEMO, subdominio: 'tutienda', turismo: false, modo: 'FULL', cargados: 0, email: 'maria@gmail.com', emailConfirmado: false, conDiseno: false, conCobros: false,
   };
   const paso = (id: Pasos.Paso, titulo: string, detalle?: string) => {
     const m = Pasos.mensajeDelPaso(id, avance);
@@ -215,12 +217,12 @@ export function flujosDePlantillas({ estados, enviadas, fecha }: Datos): Flujo[]
       paso('diseno', '3. Elegir el diseño'),
       paso('cobros', '4. Cómo cobra', 'Solo con carrito.'),
       mensaje('por-aca', 1, 'Carga con fotos', { detalle: 'Con cada uno le dice cuántos van.', texto: Pasos.porAca(false) }),
-      mensaje('panel', 1, 'Carga desde el panel', { texto: Pasos.desdeElPanel(false, `${WEB}/login`) }),
+      mensaje('panel', 1, 'Carga desde el panel', { texto: Pasos.desdeElPanel(false, linkDelPanel('tutienda', rutaDelPanel('catalogo'))) }),
       mensaje('luego', 1, 'Espera', { texto: Pasos.MAS_TARDE }),
       mensaje('codigo', 1, 'Manda el código', { detalle: 'Lo pega en el chat y queda confirmado.', texto: Pasos.codigoEnviado('maria@gmail.com') }),
       mensaje('disenos', 1, 'Manda 5 diseños con su link', { detalle: 'Cada link muestra su tienda con ese diseño. Elige uno de la lista y Orbi lo pone.' }),
       mensaje('alias', 1, 'Pide el alias', { detalle: 'Se lo muestra para que lo confirme antes de guardarlo.', texto: Pasos.PIDE_ALIAS }),
-      mensaje('mp', 1, 'Le explica cómo conectarlo', { texto: Pasos.mercadoPagoEnElPanel(`${WEB}/login`) }),
+      mensaje('mp', 1, 'Le explica cómo conectarlo', { texto: Pasos.mercadoPagoEnElPanel(linkDelPanel('tutienda', rutaDelPanel('configuracion', 'pagos'))) }),
       fin('lista', 1, 'La tienda queda lista', 'Le pasa el link para compartir.'),
     ],
     hilos: [

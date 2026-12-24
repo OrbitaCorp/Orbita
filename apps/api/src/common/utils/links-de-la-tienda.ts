@@ -29,3 +29,9 @@ export function linksDeLaTienda(p: { subdomain: string; customDomains?: { domain
   const portada = `https://${host}`;
   return { portada, catalogo: `${portada}/catalogo` };
 }
+
+/**
+ * Un link directo a una pantalla del panel del dueño (rutaDelPanel). Va por el subdominio y no por el dominio propio, que es
+ * donde llega la sesión. Quien lo abre sin haber entrado pasa por el login y vuelve a esa pantalla (apps/web, volverAlPanel.ts).
+ */
+export const linkDelPanel = (subdomain: string, ruta: string): string => `https://${subdomain}.orbita.site${ruta}`;

@@ -22,6 +22,7 @@ import { costoDelTurno } from '../turno/costo-del-turno';
 import { proveedorDelTurno, totalesDelConsumo } from '../turno/ficha-del-turno';
 import { clasificarError } from '../salud/clasificar-error';
 import { SELECT_DIRECCION_DE_LA_TIENDA, linksDeLaTienda, type LinksDeLaTienda } from '../../common/utils/links-de-la-tienda';
+import { corregirLinksDelPanel, linksDelPanelParaElPrompt } from './links-del-panel';
 import { TURISMO_HOME_TEMPLATES } from '../../businesses/dto/set-home-template.dto';
 import { NOMBRES_PLANTILLAS_TURISMO } from '../tools/definitions/turismo.tools';
 import { GUIA_DE_IMAGENES, HACER_IMAGEN, HERRAMIENTA_DE_IMAGEN, pedirImagen, type ImagenParaElDueno } from './imagen-para-el-dueno';
@@ -107,6 +108,7 @@ export function contextoTurismoWhatsapp(p: ContextoTurismoWhatsapp): string {
     `- Si te dice cuál plantilla quiere activar, usá \`cambiarPlantillaTurismo\` con el ID exacto (${Object.entries(NOMBRES_PLANTILLAS_TURISMO).map(([id, n]) => `\`${id}\` = ${n}`).join(', ')}).`,
     `- *Testimonios de pasajeros:* el link para que sus pasajeros dejen testimonios sin registrarse es ${base}/opinar. Podés listar los pendientes o publicados con \`listarTestimonios\` y aprobar/ocultar con \`moderarTestimonio\`.`,
     '- Podés editar destinos existentes (`updateProduct`, con price=0 si es "a consultar"), borrarlos (`deleteProduct`), quitar fotos (`deleteProductPhoto`), listar destinos (`listProducts`), listar o crear zonas/categorías (`listCategories`, `createCategory`), y actualizar nombre/descripción/WhatsApp del negocio (`updateBusinessInfo`).',
+    linksDelPanelParaElPrompt(p.subdomain, true),
     `- *Recordatorio de acceso al panel:* siempre que cierres un paso o cuando pida editar detalles más finos (portada, diferenciales, cotizador, colores), recordale en una frase que puede entrar al panel en ${panelUrl} con su email *${p.emailDuena}* (y que si necesita el link de acceso o no se acuerda la clave, con escribir *"quiero entrar al panel"* acá mismo se lo mandamos).`,
     '- Si la persona pide hablar con un humano o con alguien del equipo de Órbita, NUNCA la mandes a Configuración → Soporte del panel: decile que escriba *"consulta humana"* acá mismo y el equipo le responde directo por este chat.',
   ].join('\n');
@@ -116,7 +118,7 @@ export function contextoTurismoWhatsapp(p: ContextoTurismoWhatsapp): string {
 const POR_WHATSAPP = [
   'IMPORTANTE: esta charla NO es en el panel. El dueño te escribe por WhatsApp desde su celular.',
   '- Mensajes cortos de WhatsApp: sin títulos, sin tablas ni markdown (solo *negrita*). Listas de hasta 8 renglones.',
-  '- No le digas que toque botones de la pantalla ni que vaya a una sección del panel, salvo que lo que pide solo se pueda hacer ahí: entonces decíselo en una frase.',
+  '- No le digas que toque botones de la pantalla ni que vaya a una sección del panel, salvo que lo que pide solo se pueda hacer ahí: entonces decíselo en una frase, con el link directo a esa pantalla.',
   '- Cuando propongas un cambio, el sistema le manda el resumen con los botones Confirmar y Cancelar: no los describas ni le pidas que escriba "sí".',
   '- Para cargar un producto NUEVO no uses herramientas: decile que te mande una foto del producto (o que escriba "cargar producto" con el nombre y el precio).',
   '- Para cargar muchos productos juntos: que te mande el Excel que tenga (con las columnas que sean, o la plantilla: si la pide, que escriba "mandame la plantilla"), que pegue las filas copiadas, o que te escriba la lista (uno por renglón, con precio y stock). Después de importar, le pedís las fotos de cada uno.',
@@ -126,8 +128,8 @@ const POR_WHATSAPP = [
   '- MÉTRICAS: "¿cómo vengo?", "¿cuánto vendí hoy / esta semana / este mes?", ganancias, ticket promedio, visitas o lo más vendido: getResumenDelPeriodo con el período que diga (si no dice, este_mes). Contestá con 3 a 5 números clave y la comparación contra el período anterior, no con todo lo que trae.',
   '- GANANCIA: si pide poner un precio con un porcentaje de ganancia sobre el costo, el precio es costo × (1 + porcentaje/100), redondeado a la centena. Para muchos productos a la vez usá adjustPrices; para uno, updateProduct con el precio (y el costo, si lo dio).',
   '- Antes de cambiar o borrar un producto que nombra a medias, buscalo con listProducts y usá su nombre exacto.',
-  '- El diseño de la tienda (la plantilla de la portada) se elige por acá: si lo pide, decile que escriba *ver diseños* y le llegan opciones con un link para ver cómo queda cada una. Colores, logo, textos y fotos de la portada se cambian en el panel (Configuración → Apariencia; en Turismo, Mi Página).',
-  '- Si pide algo que desde acá no podés hacer (cobros y devoluciones, el equipo, Instagram, escribirle a clientes), decile en una frase que eso solo se hace entrando al panel y en qué sección.',
+  '- El diseño de la tienda (la plantilla de la portada) se elige por acá: si lo pide, decile que escriba *ver diseños* y le llegan opciones con un link para ver cómo queda cada una. Colores, logo, textos y fotos de la portada se cambian en el panel, en Configuración → Apariencia: pasale ese link.',
+  '- Si pide algo que desde acá no podés hacer (cobros y devoluciones, el equipo, Instagram, escribirle a clientes), decile en una frase que eso solo se hace entrando al panel, y pasale el link de esa pantalla.',
   '- Si la persona pide hablar con un humano o con alguien del equipo de Órbita, NUNCA la mandes a Configuración → Soporte del panel: decile que escriba *"consulta humana"* acá mismo y el equipo le responde directo por este chat.',
 ].join('\n');
 
@@ -208,12 +210,14 @@ export class OrbiParaElDuenoService {
     let errorCategory: string | undefined;
     let texto = '';
     const propuestas: PropuestaParaElDueno[] = [];
+    let subdominio: string | null = null;
     let imagen: ImagenParaElDueno | undefined;
     try {
       const biz = await this.prisma.business.findUnique({
         where: { id: e.businessId },
         select: { industry: true, ...SELECT_DIRECCION_DE_LA_TIENDA },
       });
+      subdominio = biz?.subdomain ?? null;
       const esTurismo = (biz?.industry ?? '').toLowerCase() === 'turismo';
       const conImagenes = !!e.puedeHacerImagenes && !esTurismo;
       const dto = {
@@ -223,7 +227,7 @@ export class OrbiParaElDuenoService {
       const prompt = await this.contextBuilder.armarPrompt(dto, permisos);
       const guiaWhatsapp = esTurismo
         ? await this.armarContextoTurismo(e.businessId, biz?.subdomain ?? 'destino-iguazu', miembro.email)
-        : [POR_WHATSAPP, conImagenes ? GUIA_DE_IMAGENES : '', biz?.subdomain ? linksParaElPrompt(linksDeLaTienda(biz)) : ''].filter(Boolean).join('\n');
+        : [POR_WHATSAPP, conImagenes ? GUIA_DE_IMAGENES : '', biz?.subdomain ? linksParaElPrompt(linksDeLaTienda(biz)) : '', biz?.subdomain ? linksDelPanelParaElPrompt(biz.subdomain, false) : ''].filter(Boolean).join('\n');
       const messages = mensajesDelTurno({ sistema: prompt.sistema, contexto: `${prompt.contexto}\n\n${guiaWhatsapp}`, historial: e.historial, mensaje: e.mensaje });
       const tools = this.toolRegistry.getTools(OrbiSurface.PANEL, permisos).filter((t) => {
         if (HERRAMIENTAS_FUERA_DE_WHATSAPP.has(t.name)) return false;
@@ -296,7 +300,8 @@ export class OrbiParaElDuenoService {
     for (const sobra of propuestas.slice(MAX_PROPUESTAS)) await this.pendingActions.rechazar(sobra.actionId, e.businessId, miembro.memberId).catch(() => undefined);
     // Si lo único que pidió fue la imagen, sobra el "dale, te la armo": eso ya lo dice el asistente al empezar a armarla.
     const soloLaImagen = !!imagen && progreso.toolsPedidas.every((t) => t === HACER_IMAGEN || t === 'listProducts');
-    return { texto: soloLaImagen ? '' : limpiarResumenParaWhatsapp(texto.trim()), propuestas: propuestas.slice(0, MAX_PROPUESTAS), ...(imagen ? { imagen } : {}) };
+    const limpio = limpiarResumenParaWhatsapp(texto.trim());
+    return { texto: soloLaImagen ? '' : subdominio ? corregirLinksDelPanel(limpio, subdominio) : limpio, propuestas: propuestas.slice(0, MAX_PROPUESTAS), ...(imagen ? { imagen } : {}) };
   }
 
   /** Las herramientas del panel más la de la imagen, que solo existe en este chat (el resultado es una foto por WhatsApp). */

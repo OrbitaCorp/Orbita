@@ -45,6 +45,7 @@ export function leerPrimerosPasos(json: unknown): PrimerosPasos | null {
 export interface AvanceDeLaTienda {
   nombre: string;
   portada: string;
+  subdominio: string;
   turismo: boolean;
   modo: 'FULL' | 'SHOWCASE';
   cargados: number;
@@ -112,7 +113,17 @@ export function mensajeDelPaso(paso: Paso, a: AvanceDeLaTienda): MensajeDelPaso 
         ? `Ya tenés ${a.cargados} ${a.cargados === 1 ? c.una : c.varias}. Con ${faltan} más, ${c.sitio} queda lista para mostrar.`
         : `¿Te parece si comenzamos a cargar tus primeros ${c.varias}? Con ${PRODUCTOS_PARA_ARRANCAR}, ${c.sitio} ya queda lista para mostrar.`;
       return {
-        texto: `${arranque}\n\nLos podés cargar por acá, con una foto, o desde el panel. ¿Cómo preferís?`,
+        // Mucha gente no sabe que con una foto alcanza: se explica cómo es, sin esperar a que toque el botón.
+        texto: [
+          arranque,
+          '',
+          'Por si no sabías, los podés cargar desde este mismo chat, sin entrar a ningún otro lado:',
+          ...(a.turismo
+            ? ['1. Me mandás una foto del lugar.', '2. Yo armo el nombre y la descripción.', '3. Vos me decís la tarifa, o si va "a consultar", y ya aparece en tu página.']
+            : ['1. Le sacás una foto al producto y me la mandás.', '2. Yo te propongo el nombre y la categoría.', '3. Vos me decís el precio y ya aparece en tu tienda.']),
+          '',
+          '¿Querés probarlo? Mandame la primera foto.',
+        ].join('\n'),
         botones: [{ id: ID_PASO_POR_ACA, titulo: 'Cargar por acá' }, { id: ID_PASO_PANEL, titulo: 'Desde el panel' }, { id: ID_PASO_LUEGO, titulo: 'Más tarde' }],
       };
     }
@@ -163,11 +174,13 @@ export const saludoDe = (hhmm: string): string => (hhmm < '13:00' ? 'Buen día.'
 
 export const porAca = (turismo: boolean): string =>
   turismo
-    ? 'Dale. Mandame una foto de un lugar al que llevás gente. Yo armo el nombre y la descripción, y vos me decís la tarifa o si va "a consultar". Si tenés varias fotos, mandalas juntas, una por destino.'
-    : 'Dale. Sacale una foto a un producto y mandámela. Yo te propongo el nombre y la categoría, y vos me decís el precio. Antes de publicarlo te lo muestro. Si tenés varios, mandá las fotos juntas, una por producto.';
-export const desdeElPanel = (turismo: boolean, panel: string): string =>
+    ? 'Dale. Tocá el clip o la cámara, acá abajo, elegí una foto de un lugar al que llevás gente y mandámela. Yo te voy preguntando lo que falta. Si tenés varias, mandalas juntas, una por destino.'
+    : 'Dale. Tocá el clip o la cámara, acá abajo, sacale una foto a un producto y mandámela. Yo te voy preguntando lo que falta y te lo muestro antes de publicarlo. Si tenés varios, mandá las fotos juntas, una por producto.';
+/** `link`: el directo a Productos (o Destinos). */
+export const desdeElPanel = (turismo: boolean, link: string): string =>
   [
-    `Entrá a ${panel}, andá a *${turismo ? 'Destinos' : 'Productos'}* y ${turismo ? `cargá ${PRODUCTOS_PARA_ARRANCAR}` : `tocá *Nuevo producto*. Cargá al menos ${PRODUCTOS_PARA_ARRANCAR}`}.`,
+    `Entrá directo acá: ${link}`,
+    turismo ? `Cargá al menos ${PRODUCTOS_PARA_ARRANCAR} destinos.` : `Tocá *Nuevo producto* y cargá al menos ${PRODUCTOS_PARA_ARRANCAR}.`,
     'Si no tenés la contraseña, escribime *link del panel*.',
     '',
     'Cuando termines, escribime *seguir* y vamos con el próximo paso.',
@@ -187,12 +200,12 @@ export const ES_UN_CBU = 'Ese es el CBU o CVU, y en la tienda se muestra el alia
 export const confirmaAlias = (alias: string, titular?: string): string =>
   [`Tus clientes van a ver esto para transferirte:`, `Alias: *${alias}*`, ...(titular ? [`A nombre de: *${titular}*`] : []), '', 'Miralo bien, porque ahí te llega la plata. ¿Está bien?'].join('\n');
 export const COBRO_GUARDADO = 'Listo, ya podés cobrar por transferencia. Cuando te hagan un pedido, revisá que te haya llegado la plata antes de entregarlo.';
-export const mercadoPagoEnElPanel = (panel: string): string =>
+/** `link`: el directo a Configuración → Pagos. */
+export const mercadoPagoEnElPanel = (link: string): string =>
   [
     'Mercado Pago se conecta una sola vez y desde el panel, porque tenés que entrar con tu cuenta:',
-    `1. Entrá a ${panel}`,
-    '2. Andá a *Configuración → Pagos*',
-    '3. Prendé Mercado Pago y conectá tu cuenta',
+    `1. Entrá directo acá: ${link}`,
+    '2. Prendé Mercado Pago y conectá tu cuenta',
     '',
     'Hasta que lo hagas, te siguen comprando y el pago lo arreglan por WhatsApp.',
   ].join('\n');

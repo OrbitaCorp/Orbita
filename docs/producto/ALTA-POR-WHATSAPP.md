@@ -244,6 +244,9 @@ mensaje, el día que se terminan los días gratis** (punto 6).
      cobra (el alias se carga por el chat; Mercado Pago se conecta en el panel). El siguiente llega cuando el anterior
      está hecho, y lo que hizo desde el panel cuenta. Escribir "seguir" retoma. Textos en
      `src/whatsapp/whatsapp-dueno-pasos.ts`; el estado, en `WhatsappOwnerNumber.primerosPasos`.
+   - **Links directos (24/12):** cuando algo se hace en el panel, Orbi manda el link de esa pantalla
+     (`src/orbi/whatsapp/links-del-panel.ts`). Si la persona no había entrado, el login la devuelve ahí
+     (`apps/web/src/lib/auth/volverAlPanel.ts`), con contraseña, con Google o eligiendo espacio.
    - **Si deja de contestar, Orbi sigue al día siguiente** desde las 9: le dice qué hizo ya (mirando la tienda, así que
      cuenta lo del panel) y le manda el paso que falta. Si escribió antes de las 10:30, le escribe ese mismo día desde
      las 18, porque a la mañana siguiente ya vencieron las 24 h de WhatsApp. Uno por cada vez que deja de contestar y

@@ -4,7 +4,8 @@ import { Store, AlertCircle, ArrowRight } from 'lucide-react'
 import { tenantUrl, apexUrl } from '@/lib/tenant'
 import { OrbitaLogo } from '@/design-system/components/OrbitaLogo'
 import { ElegirEspacio } from '@/components/cuenta/ElegirEspacio'
-import type { ElegirEspacio as OpcionesDeEspacio } from '@/lib/auth/espacios'
+import { urlDelPanel, type ElegirEspacio as OpcionesDeEspacio } from '@/lib/auth/espacios'
+import { tomarVuelta, type Vuelta } from '@/lib/auth/volverAlPanel'
 
 // Único punto de aterrizaje del flujo de Google OAuth (storefront y apex —
 // ver el comentario en google-auth.controller.ts). Lee `code` (éxito) o
@@ -19,6 +20,7 @@ export default function GoogleCallback() {
   const [status, setStatus] = useState<Status>('exchanging')
   const [errorKind, setErrorKind] = useState<ErrorKind>('GOOGLE_AUTH_FAILED')
   const [opciones, setOpciones] = useState<OpcionesDeEspacio | null>(null)
+  const [vuelta, setVuelta] = useState<Vuelta | null>(null)
 
   useEffect(() => {
     if (!router.isReady) return
@@ -43,7 +45,7 @@ export default function GoogleCallback() {
         body: JSON.stringify({ code }),
       })
       const data = (await res.json().catch(() => null)) as
-        | { type: 'member' | 'customer'; business: { subdomain: string } }
+        | { type: 'member' | 'customer'; business: { id: string; subdomain: string } }
         | { type: 'platform_admin' }
         | { type: 'platform_admin_mfa_required'; email: string }
         | OpcionesDeEspacio
@@ -66,6 +68,7 @@ export default function GoogleCallback() {
 
       // La cuenta de Google tiene más de un espacio: elige a cuál entrar.
       if (data.type === 'elegir_espacio') {
+        setVuelta(tomarVuelta())
         setOpciones(data)
         return
       }
@@ -86,7 +89,7 @@ export default function GoogleCallback() {
         data.type === 'platform_admin'
           ? apexUrl('/superadmin') // super admin → panel de plataforma en el apex
           : data.type === 'member'
-            ? tenantUrl(data.business.subdomain, '/panel')
+            ? urlDelPanel(data.business, tomarVuelta())
             : returnToSeguro
               ? tenantUrl(data.business.subdomain, returnToSeguro)
               : tenantUrl(data.business.subdomain, '/')
@@ -109,7 +112,7 @@ export default function GoogleCallback() {
             <OrbitaLogo size={44} />
           </div>
           <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--color-text)', textAlign: 'center', margin: '0 0 20px' }}>¿A qué espacio querés entrar?</h1>
-          <ElegirEspacio opciones={opciones} onVolver={() => { window.location.href = apexUrl('/login') }} />
+          <ElegirEspacio opciones={opciones} vuelta={vuelta} onVolver={() => { window.location.href = apexUrl('/login') }} />
         </div>
       </div>
     )

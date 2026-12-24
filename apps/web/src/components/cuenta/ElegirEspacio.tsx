@@ -3,9 +3,10 @@
 import { useState } from 'react'
 import { ChevronRight, LoaderCircle } from 'lucide-react'
 import { AuthError } from '@/lib/auth/authClient'
+import type { Vuelta } from '@/lib/auth/volverAlPanel'
 import { detalleDe, elegirEspacio, type ElegirEspacio as Opciones } from '@/lib/auth/espacios'
 
-export function ElegirEspacio({ opciones, onVolver }: { opciones: Opciones; onVolver: () => void }) {
+export function ElegirEspacio({ opciones, vuelta, onVolver }: { opciones: Opciones; vuelta?: Vuelta | null; onVolver: () => void }) {
   const [entrando, setEntrando] = useState<string | null>(null)
   const [error, setError] = useState('')
 
@@ -13,7 +14,7 @@ export function ElegirEspacio({ opciones, onVolver }: { opciones: Opciones; onVo
     setEntrando(id)
     setError('')
     try {
-      window.location.assign(await elegirEspacio(opciones.ticket, id))
+      window.location.assign(await elegirEspacio(opciones.ticket, id, vuelta))
     } catch (e) {
       // 401: pasaron los minutos que dura el comprobante. Hay que volver a entrar.
       setError(e instanceof AuthError && e.status === 401 ? e.message : 'No pudimos entrar. Probá de nuevo.')

@@ -1127,7 +1127,7 @@ export class AltaWhatsappService {
     // no manejan la tienda por este chat, va la lista con lo que tienen que hacer en el panel.
     if (canal.duenosPorWhatsapp === true) {
       const avance: AvanceDeLaTienda = {
-        nombre: d.nombre, portada: url, turismo, modo, cargados: deLaMuestra, email: d.email, emailConfirmado: false, conDiseno: false, conCobros: false,
+        nombre: d.nombre, portada: url, subdominio: creado.subdomain, turismo, modo, cargados: deLaMuestra, email: d.email, emailConfirmado: false, conDiseno: false, conCobros: false,
       };
       const paso = pasoQueFalta(avance) ?? 'productos';
       await this.duenos?.empezarPrimerosPasos(creado.businessId, m.waId, guiaNueva(paso)).catch((e) => this.logger.warn(`No se guardó la guía del alta ${alta.id}: ${describeError(e)}`));

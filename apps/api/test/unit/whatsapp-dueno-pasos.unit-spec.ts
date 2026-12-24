@@ -34,7 +34,7 @@ function armar(o: { guia?: P.PrimerosPasos | null; cargados?: number; confirmado
     enviarCodigo: jest.fn(async () => { if (t.confirmado) throw new BadRequestException('Tu email ya está verificado.'); return { enviado: true, email: 'maria@gmail.com' }; }),
     confirmar: jest.fn(async (_m: string, c: string) => { if (c !== '123456') throw new BadRequestException('Código incorrecto. Te quedan 4 intentos.'); t.confirmado = true; return { emailVerified: true }; }),
   };
-  const svc = new WhatsappPrimerosPasosService(prisma as never, { get: () => 'https://www.orbita.site' } as never, negocios as never, verificacion as never);
+  const svc = new WhatsappPrimerosPasosService(prisma as never, negocios as never, verificacion as never);
   const anotar = (texto: string, opcionId?: string, botones?: string[]) => {
     t.dichos.push({ t: texto, ...(botones ? { botones } : {}), ...(opcionId ? { opcionId } : {}) });
     t.ultimo = { opcionId: opcionId ?? null, createdAt: new Date(Date.now() + 5) };
@@ -72,7 +72,7 @@ describe('lo que se entiende de lo que escribe', () => {
     for (const t of ['quiero ver mis pedidos', 'seguime en instagram con la tienda nueva', 'hola']) expect(P.esSeguir(t)).toBe(false);
   });
   it('los títulos de los botones entran en WhatsApp (20) y el texto también (1024)', () => {
-    const a = { nombre: 'N'.repeat(60), portada: 'https://x.orbita.site', turismo: false, modo: 'FULL' as const, cargados: 1, email: `${'e'.repeat(80)}@gmail.com`, emailConfirmado: false, conDiseno: false, conCobros: false };
+    const a = { nombre: 'N'.repeat(60), portada: 'https://x.orbita.site', subdominio: 'x', turismo: false, modo: 'FULL' as const, cargados: 1, email: `${'e'.repeat(80)}@gmail.com`, emailConfirmado: false, conDiseno: false, conCobros: false };
     for (const turismo of [true, false]) for (const paso of P.PASOS) {
       const m = P.recordatorioDelPaso(paso, { ...a, turismo }, 'Buenas tardes.');
       expect(m.texto.length).toBeLessThanOrEqual(1024);
@@ -86,7 +86,7 @@ describe('de a un paso', () => {
   it('de punta a punta: productos, email, diseño y cobros', async () => {
     const t = armar();
     await t.toca(P.ID_PASO_POR_ACA);
-    expect(t.ultimo().t).toContain('Sacale una foto');
+    expect(t.ultimo().t).toContain('Tocá el clip o la cámara');
     t.t.cargados = 1;
     expect(await t.svc.trasCargar(D)).toContain('Van 1 de 3');
     expect(await t.svc.avanzar(D, t.h)).toBe(false); // todavía no llegó: no se le manda nada más
@@ -139,7 +139,7 @@ describe('de a un paso', () => {
     expect(t.ultimo().botones).toContain(ID_DISENOS_VER);
     expect(await t.svc.saltearDiseno(D, t.h)).toBe(true);
     await t.toca(P.ID_PASO_MP);
-    expect(t.t.dichos.at(-2)?.t).toContain('Configuración → Pagos');
+    expect(t.t.dichos.at(-2)?.t).toContain('https://rama.orbita.site/admin/ventas/configuracion?vista=pagos');
     expect(t.ultimo().t).toContain('¡Eso es todo!');
   });
 
@@ -213,6 +213,7 @@ describe('el recordatorio', () => {
     expect([canal, waId]).toEqual(['empresa', '5491100000000']);
     expect(m.body.text).toContain('Buen día. ¿Seguimos con *Rama*?');
     expect(m.body.text).toContain('Ya tenés 1 producto. Con 2 más');
+    expect(m.body.text).toContain('desde este mismo chat');
   });
 
   it('le dice qué hizo ya, mirando la tienda, y sigue con lo que falta', async () => {
