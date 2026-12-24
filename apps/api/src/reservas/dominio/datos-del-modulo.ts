@@ -13,8 +13,11 @@
 // seguridad de Gimnasio, 29/11/2026). Tampoco sale en lo que ve el sitio: el
 // plan y la suscripción de un alumno son del panel.
 
-/** Las claves de `datos` que escribe un módulo con sus reglas: ni entran desde afuera ni salen al sitio. */
-export const CLAVES_DE_MODULO: readonly string[] = ['gimnasio'];
+/**
+ * Las claves de `datos` que escribe un módulo con sus reglas: ni entran desde afuera ni salen al sitio. `fidelidad` es la
+ * marca de Turnos en un turno de premio o que ya dio puntos (avanzado-turnos.ts).
+ */
+export const CLAVES_DE_MODULO: readonly string[] = ['gimnasio', 'fidelidad'];
 
 const esObjeto = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 

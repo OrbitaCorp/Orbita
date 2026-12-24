@@ -168,6 +168,7 @@ model Business {
   reservasEspera       ReservaEspera[]
   reservasBloqueos     ReservaBloqueo[]
   reservasMovimientos  ReservaMovimiento[]
+  reservasPuntos       ReservaPuntos[]
   reservasCalendarios  ReservaCalendarioExterno[]
   reservasIcalExportadas ReservaIcalExportada[]
   // Alquileres: lo que se cobró afuera (Airbnb) y con qué propiedad va cada aviso, ver el bloque al final de reservas.
@@ -713,6 +714,7 @@ model Customer {
   gameSessions      GameSession[]
   reservas          Reserva[]
   reservasGuardadas Reserva[]      @relation("ReservaCuenta")
+  puntosDeTurnos    ReservaPuntos[]
   gimnasioAlumnos   GimnasioAlumno[]
 
   @@unique([businessId, email])
@@ -4882,6 +4884,47 @@ model ReservaMovimiento {
 
   @@index([businessId, modulo, fecha])
   @@map("reservas_movimientos")
+}
+
+enum ReservaPuntosTipo {
+  /// Un turno atendido: lo suma solo la API.
+  TURNO
+  /// La primera vez que vino, si el negocio regala puntos de bienvenida.
+  BIENVENIDA
+  /// Se llevó un premio (negativo).
+  CANJE
+  /// Lo sumó o lo restó el negocio a mano, con el motivo.
+  AJUSTE
+}
+
+/// Puntos y premios de Turnos (Avanzado → Tarjeta de fidelidad): un renglón por cada vez que alguien suma o usa puntos.
+/// No hay un saldo guardado: sale de sumarlos (reservas/dominio/puntos-turnos.ts).
+model ReservaPuntos {
+  id                String            @id @default(uuid())
+  businessId        String            @map("business_id")
+  clienteId         String            @map("cliente_id")
+  tipo              ReservaPuntosTipo
+  /// Con signo: lo que se usa va negativo.
+  puntos            Int
+  /// Lo que se lee en el historial: el servicio, el premio o el motivo, como se llamaba ese día.
+  concepto          String            @db.VarChar(120)
+  reservaId         String?           @map("reserva_id")
+  /// Hasta cuándo valen (solo lo que suma). null = no vencen.
+  venceEn           DateTime?         @map("vence_en")
+  /// Cuándo se le avisó que estaban por vencer.
+  avisadoEn         DateTime?         @map("avisado_en")
+  /// Para no anotar dos veces lo mismo: "turno:<id>", "bienvenida:<ficha>" o la que manda el panel al canjear.
+  clave             String?           @db.VarChar(80)
+  creadoPorMemberId String?           @map("creado_por_member_id")
+  createdAt         DateTime          @default(now()) @map("created_at")
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  cliente  Customer @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, clave])
+  @@index([businessId, clienteId, createdAt])
+  @@index([venceEn])
+  @@map("reservas_puntos")
 }
 
 enum ReservaMovimientoTipo {

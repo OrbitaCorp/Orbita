@@ -37,7 +37,7 @@ import type { PagoEquipo, Persona, Rol } from '@/modules/turnos/datos/equipo'
 import type { CobrosPorAgenda, PorAgenda } from '@/modules/turnos/datos/resumen'
 import type { Plantillas } from '@/modules/turnos/datos/mensajes'
 import type { AvisosGuardados } from '@/modules/turnos/datos/avisos'
-import type { CanalRecordatorio, ParaVolver, Tarjeta } from '@/lib/reservasApi/tipos'
+import type { CanalRecordatorio, ParaVolver, PremioConPuntos, PuntosDeCliente, PuntosDePersona, Tarjeta } from '@/lib/reservasApi/tipos'
 import type { AvanzadoGuardado } from '@/modules/turnos/datos/avanzado'
 import type { Catalogo } from '@/modules/turnos/datos/catalogo'
 import type { FuenteMovimientos } from '@/modules/turnos/datos/movimientos'
@@ -231,6 +231,11 @@ export interface EscrituraAvanzado {
   plantillaVolver(): Promise<{ estado: string; motivo: string | null } | null>
   /** La crea en la cuenta de WhatsApp del negocio (si no hay WhatsApp conectado, el error lo dice). */
   crearPlantillaVolver(): Promise<{ estado: string; motivo: string | null }>
+  /** Los puntos de un cliente, por su clave de Clientes (null: el negocio no los usa, o esa persona no tiene ficha). */
+  puntos(clave: string): Promise<PuntosDeCliente | null>
+  /** Los dos devuelven cómo quedó. `intento` es un uuid por vez que se abre: repetirlo no lo hace dos veces. */
+  canjear(clave: string, premio: PremioConPuntos, intento: string): Promise<PuntosDePersona>
+  ajustarPuntos(clave: string, puntos: number, motivo: string, intento: string): Promise<PuntosDePersona>
 }
 
 /**

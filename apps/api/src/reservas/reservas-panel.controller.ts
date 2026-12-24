@@ -13,6 +13,7 @@ import { ConectarCalendarioDto } from './dto/calendarios.dto';
 import { CrearBloqueoDto, ListarBloqueosQueryDto, ListarCatalogoQueryDto, UpsertConfigDto, UpsertRecursoDto, UpsertServicioDto } from './dto/catalogo.dto';
 import { ModuloQueryDto } from './dto/comunes.dto';
 import { CrearMovimientoDto, ListarMovimientosQueryDto } from './dto/movimientos.dto';
+import { AjustarPuntosDto, CanjearPuntosDto, PuntosQueryDto } from './dto/puntos.dto';
 import {
   AnotarseEnEsperaDto, CambioDeEstadoDto, CancelarDto, CrearReservaPanelDto, DisponibilidadQueryDto, DisponibilidadRangoQueryDto, ListarEsperaQueryDto,
   HistorialClienteQueryDto, ListarReservasQueryDto, NotaInternaDto, RegistrarPagoDto, ReprogramarDto, ResumenQueryDto,
@@ -21,6 +22,7 @@ import { llega, recortarDatos, recortarReserva, taparClave, taparTelefono, clave
 import { ReservasAlcanceService } from './reservas-alcance.service';
 import { ReservasAvanzadoService } from './reservas-avanzado.service';
 import { ReservasMovimientosService } from './reservas-movimientos.service';
+import { ReservasPuntosService } from './reservas-puntos.service';
 import { configDto, esperaDto, recursoDto, reservaDto, servicioDto } from './reservas.types';
 import { sinClavesDeModulo } from './dominio/datos-del-modulo';
 
@@ -41,6 +43,7 @@ export class ReservasPanelController {
     private readonly alcance: ReservasAlcanceService,
     private readonly avanzado: ReservasAvanzadoService,
     private readonly movimientos: ReservasMovimientosService,
+    private readonly puntos: ReservasPuntosService,
   ) {}
 
   /** Una reserva para el panel, con lo que esa cuenta puede ver de ella. */
@@ -290,6 +293,41 @@ export class ReservasPanelController {
     const m = assertMemberContext(ctx);
     if (await this.alcance.de(m, 'TURNOS')) return [];
     return this.avanzado.paraVolver(m.businessId);
+  }
+
+  // ─── Puntos y premios (Avanzado → Tarjeta de fidelidad) ───────────────────
+  // Entrega un premio quien maneja la agenda y ve a esa persona: suele ser quien la atendió. Sumar o restar a mano es
+  // regalar plata del negocio: el dueño, los administradores y quien puede cambiar la configuración.
+
+  /** Los puntos de alguien de Clientes; `null` si el negocio no los usa o la persona no tiene ficha. */
+  @Get('puntos')
+  @RequirePermission('reservas.view')
+  async puntosDe(@CurrentBusiness() ctx: AuthContext, @Query() q: PuntosQueryDto) {
+    const m = assertMemberContext(ctx);
+    const a = await this.alcance.de(m, 'TURNOS');
+    if (a) await this.alcance.exigePersona(m, a, await this.puntos.fichas(m.businessId, q.clave));
+    const p = await this.puntos.de(m.businessId, q.clave);
+    return p && { ...p, puedeCanjear: !a || a.permisos['agenda.editar'] !== 'no', puedeAjustar: !a || a.permisos['config.editar'] !== 'no' };
+  }
+
+  @Post('puntos/canje')
+  @RequirePermission('reservas.manage')
+  async canjearPuntos(@CurrentBusiness() ctx: AuthContext, @Body() dto: CanjearPuntosDto) {
+    const m = assertMemberContext(ctx);
+    const a = await this.alcance.de(m, 'TURNOS');
+    this.alcance.exige(a, 'agenda.editar');
+    if (a) await this.alcance.exigePersona(m, a, await this.puntos.fichas(m.businessId, dto.clave));
+    return this.puntos.canjear(m.businessId, m.memberId, dto);
+  }
+
+  @Post('puntos/ajuste')
+  @RequirePermission('reservas.manage')
+  async ajustarPuntos(@CurrentBusiness() ctx: AuthContext, @Body() dto: AjustarPuntosDto) {
+    const m = assertMemberContext(ctx);
+    const a = await this.alcance.de(m, 'TURNOS');
+    this.alcance.exige(a, 'config.editar');
+    if (a) await this.alcance.exigePersona(m, a, await this.puntos.fichas(m.businessId, dto.clave));
+    return this.puntos.ajustar(m.businessId, m.memberId, dto);
   }
 
   /** Lo que reservó una persona, de lo más nuevo a lo más viejo (la ficha de un cliente). */

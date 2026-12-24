@@ -16,7 +16,7 @@ import { mensajeDeError } from '@/lib/api'
 import type { MovimientoReservas,
   AnotadaEnEspera, AnotarseEnEspera, Bloqueo, CalendarioExterno, CambioDeEstado, Cancelar, ClienteReservas, ConectarCalendario, Config, ConfigPublica, Confirmar, CrearBloqueo, CrearDesdePanel,
   DisponibilidadDia, DisponibilidadRango, Espera, FiltroAgenda, GuardarConfig, GuardarRecurso, GuardarServicio, Historial, MiEspera,
-  MiReserva, MisReservas, Modulo, Noches, Pago, Paginado, ParaVolver, Recurso, Reprogramar, Reserva, ReservaConToken, Reservar, Resumen, Retener, SenaAlCancelar,
+  MiReserva, MisReservas, Modulo, Noches, Pago, Paginado, ParaVolver, PuntosDeCliente, PuntosDePersona, Recurso, Reprogramar, Reserva, ReservaConToken, Reservar, Resumen, Retener, SenaAlCancelar,
   Servicio, Tarjeta,
 } from './tipos'
 
@@ -139,6 +139,12 @@ export const panel = {
   /** Avanzado de Turnos: la tarjeta de fidelidad de cada cliente (por su ficha) y a quiénes les toca volver. */
   tarjetas: () => delPanel<Record<string, Tarjeta>>('/avanzado/tarjetas'),
   paraVolver: () => delPanel<ParaVolver[]>('/avanzado/volver'),
+  /** Los puntos de un cliente (por su clave de Clientes). null si el negocio no los usa o si no tiene ficha. */
+  puntos: (clave: string) => delPanel<PuntosDeCliente | null>(`/puntos${query({ clave })}`),
+  /** `puntos` es lo que costaba el premio en la pantalla: si cambió, 409. Repetir el mismo `intento` no canjea dos veces. */
+  canjearPuntos: (datos: { clave: string; premioId: string; puntos: number; intento: string }) => delPanel<PuntosDePersona>('/puntos/canje', json(datos)),
+  /** Suma (o resta, en negativo) a mano, con el motivo. */
+  ajustarPuntos: (datos: { clave: string; puntos: number; motivo: string; intento: string }) => delPanel<PuntosDePersona>('/puntos/ajuste', json(datos)),
   historialCliente: (modulo: Modulo, clave: string) => delPanel<Reserva[]>(`/clientes/historial${query({ modulo, clave })}`),
   crear: (datos: CrearDesdePanel) => delPanel<Reserva>('', json(datos)),
   confirmar: (id: string, datos: CambioDeEstado = {}) => delPanel<Reserva>(`/${id}/confirmar`, json(datos)),

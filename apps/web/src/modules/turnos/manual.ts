@@ -472,9 +472,25 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                     id: 'tarjeta-de-fidelidad', titulo: 'La tarjeta de fidelidad',
                     pista: 'tarjeta de sellos, el séptimo corte gratis, premio por volver, fidelizar',
                     bloques: [
-                        { tipo: 'parrafo', texto: 'En Avanzado → **Tarjeta de fidelidad** elegís qué turno es el de premio (por ejemplo **El 7.º**), si sale gratis o con descuento y qué servicios suman. Tocá [[Guardar cambios]] y prendela con el interruptor de arriba.' },
+                        { tipo: 'parrafo', texto: 'En Avanzado → **Tarjeta de fidelidad** con **Sellos**, elegís qué turno es el de premio (por ejemplo **El 7.º**), si sale gratis o con descuento y qué servicios suman. Tocá [[Guardar cambios]] y prendela con el interruptor de arriba.' },
                         { tipo: 'parrafo', texto: 'Cada turno que marcás como **Atendido** es un sello. Con la tarjeta llena, el próximo turno que reserve sale con el premio solo, sin que nadie tenga que acordarse; si pedís seña, baja en la misma proporción. La persona ve su tarjeta en el link de su turno.' },
                         { tipo: 'nota', variante: 'dato', texto: 'No está en los rubros de salud, salvo medicina alternativa. La tarjeta es de la persona, no del dispositivo: se reconoce por el teléfono o el email con que reserva, igual que su ficha en Clientes. Las faltas y los turnos cancelados no suman.' },
+                    ],
+                },
+                {
+                    id: 'puntos-y-premios', titulo: 'Puntos y premios',
+                    pista: 'sumar puntos, canjear premios, programa de puntos, puntos que vencen, regalar un producto',
+                    bloques: [
+                        { tipo: 'parrafo', texto: 'Es el otro modo de la tarjeta de fidelidad: en lugar de sellos, cada turno da puntos y la persona los cambia por premios. Se usa uno o el otro. Está en barbería, peluquería, uñas, pestañas y cejas, depilación, estética, spa, estilistas, electroestética y medicina alternativa, con el Avanzado.' },
+                        { tipo: 'pasos', items: [
+                            { titulo: 'Elegí Puntos y premios', texto: 'En Avanzado → **Tarjeta de fidelidad**, en **Cómo premiás**.' },
+                            { titulo: 'Decí cuántos puntos da un turno', texto: 'Uno solo para todos o, si querés, otra cantidad en cada servicio. Con 0, ese servicio no suma.' },
+                            { titulo: 'Cargá los premios', texto: 'Con [[Agregar premio]], o con [[Traer del catálogo]] si ya tenés productos ahí. Al lado ves cuántos turnos hacen falta para cada uno.' },
+                            { titulo: 'Elegí la bienvenida y el vencimiento', texto: 'Los puntos pueden vencer a los 6 meses, al año o nunca. Un mes antes de que venzan sale un correo a quien dejó su email.' },
+                            { titulo: 'Guardá y prendela', texto: 'Tocá [[Guardar cambios]] y prendé el interruptor de arriba.' },
+                        ] },
+                        { tipo: 'parrafo', texto: 'Los puntos se suman solos cuando marcás el turno como **Atendido**. Para dar un premio, abrí la ficha de la persona en Clientes y tocá [[Canjear]]: ahí también están sus movimientos y, con [[Sumar o restar]], lo que corregís a mano, siempre con un motivo. La persona ve su saldo y los premios en el link de su turno.' },
+                        { tipo: 'nota', variante: 'dato', texto: 'Canjea quien puede dar turnos; sumar o restar a mano, solo quien puede cambiar la configuración. Los turnos atendidos antes de prenderlo no dan puntos, y quien no dejó teléfono ni email no tiene ficha, así que no suma.' },
                     ],
                 },
                 {

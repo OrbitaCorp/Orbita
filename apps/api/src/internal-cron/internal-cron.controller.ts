@@ -23,6 +23,7 @@ import { ReservasRecordatoriosService } from '../reservas/reservas-recordatorios
 import { WhatsappRecordatoriosService } from '../whatsapp/whatsapp-recordatorios.service';
 import { WhatsappService } from '../whatsapp/whatsapp.service';
 import { TurnosAvisosService } from '../reservas/turnos-avisos.service';
+import { ReservasPuntosService } from '../reservas/reservas-puntos.service';
 import { ReservasAvisosService } from '../reservas/reservas-avisos.service';
 import { ReservasCalendariosService } from '../reservas/calendarios/reservas-calendarios.service';
 import { WhatsappVentasService } from '../marketing/whatsapp-ventas/whatsapp-ventas.service';
@@ -132,6 +133,8 @@ export class InternalCronController {
     // Los correos de Turnos que salen a la mañana (los turnos de hoy, la semana) y al día siguiente (gracias por venir).
     private readonly turnosAvisos?: TurnosAvisosService,
     private readonly reservasAvisos?: ReservasAvisosService,
+    // El aviso de puntos por vencer de Turnos.
+    private readonly puntos?: ReservasPuntosService,
   ) {}
 
   // Antes: @Cron(EVERY_DAY_AT_3AM) + @Cron(EVERY_DAY_AT_4AM), por separado.
@@ -390,7 +393,7 @@ export class InternalCronController {
 
   /**
    * Los correos de Turnos con hora: a las 7 los turnos de hoy, los lunes a las 8 la semana y a las 10 los de después del
-   * turno de ayer. Cada uno una vez por día (o por semana); si a esa hora no se pudo, sale en la próxima corrida, pero
+   * turno de ayer y los puntos por vencer. Cada uno una vez por día (o por semana); si a esa hora no se pudo, sale en la próxima corrida, pero
    * no después del mediodía: los turnos de hoy a la tarde ya no sirven.
    */
   private async correosDeTurnos(ahora = new Date()): Promise<void> {
@@ -402,6 +405,7 @@ export class InternalCronController {
       ['turnos-del-dia', dia, true, this.turnosAvisos && (() => this.turnosAvisos!.delDia(ahora))],
       ['turnos-semana', CronRunsService.claveDeLaSemana(ahora), esLunes && hora >= 8, this.turnosAvisos && (() => this.turnosAvisos!.deLaSemana(ahora))],
       ['turnos-despues', dia, hora >= 10, this.reservasAvisos && (() => this.reservasAvisos!.despuesDelTurno(ahora))],
+      ['turnos-puntos', dia, hora >= 10, this.puntos && (() => this.puntos!.avisarVencimientos(ahora))],
     ];
     for (const [job, clave, toca, correr] of tareas) {
       if (!toca || !correr) continue;

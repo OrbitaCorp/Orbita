@@ -1,5 +1,5 @@
 import { ForbiddenException } from '@nestjs/common';
-import { faltasPendientes, leerAvanzado, tarjetaDe, tiempoDicho, type ReservaDeCliente } from '../../src/reservas/dominio/avanzado-turnos';
+import { faltasPendientes, FIDELIDAD_DE_FABRICA, leerAvanzado, tarjetaDe, tiempoDicho, type ReservaDeCliente } from '../../src/reservas/dominio/avanzado-turnos';
 import { ReservasAvanzadoService } from '../../src/reservas/reservas-avanzado.service';
 import { WhatsappRecordatoriosService } from '../../src/whatsapp/whatsapp-recordatorios.service';
 
@@ -13,20 +13,20 @@ const datosCon = (avanzado: unknown) => ({ turnos: { avanzado } });
 describe('leerAvanzado', () => {
   it('sin nada guardado, todo apagado y de fábrica', () => {
     const a = leerAvanzado(null);
-    expect(a.fidelidad).toEqual({ activa: false, cada: 7, premio: 100, servicios: null });
+    expect(a.fidelidad).toEqual({ activa: false, modo: 'sellos', cada: 7, premio: 100, servicios: null, puntos: { porTurno: 100, servicios: {}, bienvenida: 0, venceMeses: 12, premios: [] } });
     expect(a.ausencias).toEqual({ activa: false, senaPct: 50, bloquearTras: 3 });
     expect(a.mantenimiento).toEqual({ activa: false, dias: {} });
   });
 
   it('lo que no tiene forma vuelve a lo de fábrica, campo por campo', () => {
     const a = leerAvanzado(datosCon({ fidelidad: { activa: true, cada: 1, premio: 'mucho', servicios: [] }, mantenimiento: { activa: true, dias: { s1: 21, s2: 2, s3: 'x' } } }));
-    expect(a.fidelidad).toEqual({ activa: true, cada: 7, premio: 100, servicios: null });
+    expect(a.fidelidad).toEqual({ ...FIDELIDAD_DE_FABRICA, activa: true });
     expect(a.mantenimiento.dias).toEqual({ s1: 21 });
   });
 });
 
 describe('tarjetaDe', () => {
-  const f = { activa: true, cada: 7, premio: 100, servicios: null };
+  const f = { ...FIDELIDAD_DE_FABRICA, activa: true };
 
   it('seis atendidos: el próximo es el de premio', () => {
     const t = tarjetaDe(f, [1, 2, 3, 4, 5, 6].map((n) => r('COMPLETADA', n)));
@@ -43,6 +43,10 @@ describe('tarjetaDe', () => {
     const solo = { ...f, servicios: ['s1'] };
     const t = tarjetaDe(solo, [r('COMPLETADA', 1), r('AUSENTE', 2), r('COMPLETADA', 3, { servicioId: 's2' })]);
     expect(t.sellos).toBe(1);
+  });
+
+  it('un turno que ya dio puntos no es además un sello', () => {
+    expect(tarjetaDe(f, [r('COMPLETADA', 1, { datos: { fidelidad: { puntos: 100 } } }), r('COMPLETADA', 2)]).sellos).toBe(1);
   });
 });
 

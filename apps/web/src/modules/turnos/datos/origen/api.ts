@@ -367,6 +367,9 @@ export const origenApi: OrigenTurnos = {
     paraVolver: () => panel.paraVolver(),
     plantillaVolver: async () => (await getPlantillaVolver()).plantilla,
     crearPlantillaVolver: async () => (await crearPlantillaVolver()).plantilla,
+    puntos: clave => panel.puntos(clave),
+    canjear: (clave, premio, intento) => panel.canjearPuntos({ clave, premioId: premio.id, puntos: premio.puntos, intento }),
+    ajustarPuntos: (clave, puntos, motivo, intento) => panel.ajustarPuntos({ clave, puntos, motivo, intento }),
   },
   // El catálogo online va en `datos.publico`: la API lo manda tal cual en la config pública y el sitio lo lee de ahí.
   catalogo: {

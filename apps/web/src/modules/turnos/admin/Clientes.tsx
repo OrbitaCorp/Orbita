@@ -24,6 +24,7 @@ import { horaTxt, pesos, esSalud, type Cliente, type RubroTurnos } from '@/modul
 import { ChipEstado } from '@/modules/turnos/_shared/components/ChipEstado'
 import { Campo, Segmentado } from './configuracion/ui'
 import { ErrorCampo, Buscador } from './piezasPanel'
+import { PuntosCliente } from './PuntosCliente'
 import { cuandoTxt, fechaCorta, fechaDe, sinAcentos, tieneTelefono, type TurnoAgenda } from '../datos/agenda'
 import { taparTelefono } from '../datos/equipo'
 
@@ -293,6 +294,8 @@ function FichaCliente({ cliente: c, rubro, proximo, historial, deSiempre, abribl
           ))}
         </section>
       )}
+
+      <PuntosCliente key={c.id} clave={c.id} nombre={pila} />
 
       <div className="rv-rotulo" style={{ marginBottom: 8 }}>Próximo turno</div>
       {proximo ? (

@@ -8,6 +8,7 @@ import { SIN_LA_SENA, plazoDeLaSena } from './dominio/plazo-sena';
 import { DisponibilidadService, type Modo, type ReglasDelRecurso } from './disponibilidad.service';
 import { ReservasAvisosService } from './reservas-avisos.service';
 import { ReservasAvanzadoService } from './reservas-avanzado.service';
+import { ReservasPuntosService } from './reservas-puntos.service';
 import { desdeDonde, ETIQUETA, mensajeTransicion, OCUPAN } from './dominio/estados';
 import { aperturaDelDia, horarioEfectivo, sesionesDelDia, type HorarioSemanal } from './dominio/horario';
 import { minutosAbiertos, seMidePorTiempo } from './dominio/ocupacion';
@@ -140,6 +141,8 @@ export class ReservasService {
     private readonly audit?: AuditService,
     // El Avanzado de Turnos (tarjeta de fidelidad y regla de faltas). Opcional por lo mismo: sin él, nada cambia.
     @Optional() private readonly avanzado?: ReservasAvanzadoService,
+    // Los puntos que suma un turno atendido. Opcional por lo mismo.
+    @Optional() private readonly puntos?: ReservasPuntosService,
   ) {}
 
   // ─── Resolver qué se pide ──────────────────────────────────────────────────
@@ -643,6 +646,7 @@ export class ReservasService {
     }
     await this.prisma.reservaHistorial.create({ data: { businessId, reservaId: id, de: r.estado, a, quien: 'NEGOCIO', memberId, motivo: o.motivo ?? null } });
     await this.audit?.registrar({ businessId, memberId, entityType: 'reserva', entityId: id, action: 'UPDATE', changes: [{ field: 'estado', before: r.estado, after: a }] });
+    if (a === 'COMPLETADA') await this.puntos?.sumarPorTurno(r, memberId, ahora);
     const final = await this.porIdOFalla(businessId, id);
     if (a === 'CONFIRMADA') {
       const recurso = await this.catalogo.recurso(businessId, final.recursoId).catch(() => null);

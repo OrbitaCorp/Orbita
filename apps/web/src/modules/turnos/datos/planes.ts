@@ -186,7 +186,9 @@ export function sumaDelAvanzado(rubro: Pick<RubroTurnos, 'key' | 'familia'>): st
 export const INCLUYE_TODOS = 'En todos los planes: seña con Mercado Pago, lista de espera, regla para quien falta y sin comisión por turno.'
 
 /** Lo que hizo el Avanzado en un período (GET /subscription/turnos-resultados). */
-export interface ResultadosAvanzado { mensajes: number; turnos: number; avisos: number; premios: number }
+export interface ResultadosAvanzado { mensajes: number; turnos: number; avisos: number; premios: number
+  /** Premios canjeados con puntos. Opcional: una API anterior no lo manda. */
+  canjes?: number }
 
 const cuantos = (n: number, uno: string, varios: string) => `${n.toLocaleString('es-AR')} ${n === 1 ? uno : varios}`
 
@@ -201,6 +203,7 @@ export function fraseDeResultados(r: ResultadosAvanzado | null | undefined): str
     ...(orbi.length ? [`Orbi ${orbi.join(' y ')}.`] : []),
     ...(r.avisos > 0 ? [`${r.avisos === 1 ? 'Salió' : 'Salieron'} ${cuantos(r.avisos, 'aviso', 'avisos')} de «te toca volver».`] : []),
     ...(r.premios > 0 ? [`La tarjeta de fidelidad dio ${cuantos(r.premios, 'turno de premio', 'turnos de premio')}.`] : []),
+    ...(r.canjes ? [`${r.canjes === 1 ? 'Se canjeó' : 'Se canjearon'} ${cuantos(r.canjes, 'premio', 'premios')} con puntos.`] : []),
   ]
   return frases.length ? frases.join(' ') : null
 }

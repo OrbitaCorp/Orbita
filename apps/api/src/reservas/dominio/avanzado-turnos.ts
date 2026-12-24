@@ -4,6 +4,9 @@
 //   fidelidad      la tarjeta de sellos virtual: cada turno atendido suma un
 //                  sello y, al juntar los que pide el negocio, el siguiente
 //                  turno sale gratis (o con descuento). "Tu 7.º corte es gratis".
+//                  O, a elección del negocio, puntos y premios (puntos-turnos.ts).
+//                  Es una cosa o la otra: las dos juntas premiarían dos veces
+//                  el mismo turno.
 //   ausencias      la regla para quien falta sin avisar: su próximo turno del
 //                  sitio queda a confirmar por el negocio y con seña, y después
 //                  de varias faltas ya no puede reservar solo.
@@ -21,15 +24,20 @@
 // cuentas de la tarjeta y de las faltas sobre las reservas de una persona.
 // La consulta y la escritura están en reservas-avanzado.service.ts.
 import type { ReservaEstado } from '@prisma/client';
+import { leerPuntos, PUNTOS_DE_FABRICA, type ConfigPuntos } from './puntos-turnos';
 
 export interface Fidelidad {
   activa: boolean;
+  /** Sellos (un turno de premio cada tantos) o puntos (premios a elección). */
+  modo: 'sellos' | 'puntos';
   /** Cada cuántos turnos uno es de premio: 7 = seis atendidos y el séptimo gratis. */
   cada: number;
   /** Descuento del turno de premio, en %: 100 = gratis. */
   premio: number;
   /** Los servicios que suman y se pueden canjear. null = todos. */
   servicios: string[] | null;
+  /** Lo del modo puntos. Queda guardado aunque se usen los sellos, y al revés. */
+  puntos: ConfigPuntos;
 }
 
 export interface Ausencias {
@@ -52,7 +60,7 @@ export interface AvanzadoTurnos {
   mantenimiento: Mantenimiento;
 }
 
-export const FIDELIDAD_DE_FABRICA: Fidelidad = { activa: false, cada: 7, premio: 100, servicios: null };
+export const FIDELIDAD_DE_FABRICA: Fidelidad = { activa: false, modo: 'sellos', cada: 7, premio: 100, servicios: null, puntos: PUNTOS_DE_FABRICA };
 export const AUSENCIAS_DE_FABRICA: Ausencias = { activa: false, senaPct: 50, bloquearTras: 3 };
 export const MANTENIMIENTO_DE_FABRICA: Mantenimiento = { activa: false, dias: {} };
 
@@ -78,10 +86,12 @@ export function leerAvanzado(datos: unknown): AvanzadoTurnos {
   return {
     fidelidad: {
       activa: f.activa === true,
+      modo: f.modo === 'puntos' ? 'puntos' : 'sellos',
       cada: entero(f.cada, LIMITES.cada, FIDELIDAD_DE_FABRICA.cada),
       premio: entero(f.premio, LIMITES.premio, FIDELIDAD_DE_FABRICA.premio),
       // Una lista vacía sería "ninguno suma": se toma como "todos", que es lo que se quiso decir.
       servicios: servicios && servicios.length ? servicios : null,
+      puntos: leerPuntos(f.puntos),
     },
     ausencias: {
       activa: s.activa === true,
@@ -105,6 +115,16 @@ export interface ReservaDeCliente {
 /** Si la reserva fue un canje de la tarjeta (se marca al crearla, en `datos.fidelidad`). */
 export const esCanje = (datos: unknown) => obj(obj(datos)?.fidelidad)?.canje === true;
 
+/** Los puntos que ya sumó esa reserva (la marca que deja reservas-puntos.service.ts), o null si no sumó. */
+export const puntosSumados = (datos: unknown): number | null => {
+  const n = obj(obj(datos)?.fidelidad)?.puntos;
+  return typeof n === 'number' ? n : null;
+};
+
+/** Si la tarjeta está prendida y es la de sellos, o la de puntos. */
+export const usaSellos = (f: Fidelidad) => f.activa && f.modo === 'sellos';
+export const usaPuntos = (f: Fidelidad) => f.activa && f.modo === 'puntos';
+
 const NO_CUENTAN: readonly ReservaEstado[] = ['CANCELADA', 'VENCIDA'];
 
 export interface Tarjeta {
@@ -119,7 +139,8 @@ export interface Tarjeta {
 /**
  * La tarjeta de la persona: cada turno atendido de un servicio que suma es un
  * sello, y cada canje (un turno de premio que no se canceló) se lleva los
- * sellos que costó. Un canje cancelado devuelve sus sellos: no se cuenta.
+ * sellos que costó. Un canje cancelado devuelve sus sellos: no se cuenta. Un
+ * turno que ya dio puntos tampoco: el negocio cambió de modo, y ese ya se premió.
  */
 export function tarjetaDe(f: Fidelidad, reservas: ReservaDeCliente[]): Tarjeta {
   const meta = f.cada - 1;
@@ -128,7 +149,7 @@ export function tarjetaDe(f: Fidelidad, reservas: ReservaDeCliente[]): Tarjeta {
   let canjes = 0;
   for (const r of reservas) {
     if (esCanje(r.datos)) { if (!NO_CUENTAN.includes(r.estado)) canjes++; continue; }
-    if (r.estado === 'COMPLETADA' && suma(r)) sellos++;
+    if (r.estado === 'COMPLETADA' && suma(r) && puntosSumados(r.datos) === null) sellos++;
   }
   const disponibles = Math.max(0, sellos - canjes * meta);
   return { sellos: Math.min(disponibles, meta), meta, premioListo: disponibles >= meta };

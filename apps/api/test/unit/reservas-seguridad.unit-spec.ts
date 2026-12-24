@@ -109,7 +109,7 @@ describe('POST /reservas (la ruta del motor en el panel) no acepta datos.gimnasi
     const reservas = { crear: jest.fn(async () => fila({ datos: null })) };
     // El alcance por persona es de Turnos (reservas-alcance.service.ts): para Gimnasio no restringe nada.
     const alcance = { de: jest.fn(async () => null), exige: jest.fn() };
-    const controller = new ReservasPanelController({} as never, {} as never, reservas as never, {} as never, alcance as never, {} as never, {} as never);
+    const controller = new ReservasPanelController({} as never, {} as never, reservas as never, {} as never, alcance as never, {} as never, {} as never, {} as never);
     const ctx = { type: 'member', businessId: NEGOCIO, memberId: 'm-1', roleName: 'empleado', permissions: ['reservas.manage'] };
     await controller.crear(ctx as never, {
       modulo: 'GIMNASIO', recursoId: '6f1d6d3e-6f0a-4e0e-9d2b-1f6a4a1b2c3d', fecha: '2026-12-01', inicioMinutos: 1140,

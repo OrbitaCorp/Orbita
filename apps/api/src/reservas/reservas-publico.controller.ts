@@ -16,6 +16,7 @@ import { RetencionesPorIp } from './retenciones-por-ip';
 import { esToken } from './dominio/codigos';
 import { ReservasSenaService } from './reservas-sena.service';
 import { ReservasAvanzadoService } from './reservas-avanzado.service';
+import { ReservasPuntosService } from './reservas-puntos.service';
 import { tieneAvanzadoDeTurnos } from '../subscriptions/limites-turnos';
 import { MisReservasQueryDto, ModuloQueryDto } from './dto/comunes.dto';
 import {
@@ -46,6 +47,7 @@ export class ReservasPublicoController {
     private readonly retenciones: RetencionesPorIp,
     // La tarjeta de fidelidad en "Mi turno". Opcional para los tests que arman el controller a mano.
     @Optional() private readonly avanzado?: ReservasAvanzadoService,
+    @Optional() private readonly puntos?: ReservasPuntosService,
   ) {}
 
   /** El negocio del slug, si existe y está publicado y sin pausar. */
@@ -233,6 +235,8 @@ export class ReservasPublicoController {
       senaOnline: ReservasSenaService.falta(r) > 0 && (r.estado === 'PENDIENTE' || r.estado === 'CONFIRMADA') && (await this.sena.cobraOnline(businessId, r.modulo)),
       // La tarjeta de fidelidad de la persona (Turnos, si el negocio la usa): solo cuántos sellos lleva y si este turno es el de premio.
       fidelidad: r.modulo === 'TURNOS' ? ((await this.avanzado?.tarjetaDeReserva(businessId, r)) ?? null) : null,
+      // O sus puntos, si el negocio eligió puntos y premios: es una cosa o la otra.
+      puntos: r.modulo === 'TURNOS' ? ((await this.puntos?.deReserva(businessId, r)) ?? null) : null,
     };
   }
 

@@ -172,6 +172,8 @@ describe('el modelo: el plan es el tamaño y el Avanzado se suma a cualquiera', 
       .toBe('Orbi contestó 42 mensajes y sacó 9 turnos. Salieron 4 avisos de «te toca volver». La tarjeta de fidelidad dio 1 turno de premio.')
     expect(fraseDeResultados({ mensajes: 0, turnos: 1, avisos: 0, premios: 0 })).toBe('Orbi sacó 1 turno.')
     expect(fraseDeResultados({ mensajes: 0, turnos: 0, avisos: 0, premios: 0 })).toBeNull()
+    expect(fraseDeResultados({ mensajes: 0, turnos: 0, avisos: 0, premios: 0, canjes: 0 })).toBeNull()
+    expect(fraseDeResultados({ mensajes: 0, turnos: 0, avisos: 0, premios: 0, canjes: 3 })).toBe('Se canjearon 3 premios con puntos.')
   })
 })
 
