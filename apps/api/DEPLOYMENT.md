@@ -762,7 +762,9 @@ openssl req -new -key arca.key -subj "/C=AR/O=Orbita/CN=orbita/serialNumber=CUIT
 
 1. **Administración de Certificados Digitales** → agregar alias → subir el CSR (se puede generar otra clave).
 2. **Administrador de Relaciones** → nueva relación → servicio "Facturación Electrónica" → representante: el certificado (computador fiscal).
-3. Cargar los secrets, agregarlos a `deploy.sh`, `ARCA_ENTORNO=produccion` en `env-vars.yaml`, migrar (`./deploy/prisma-prod.sh migrate deploy`) y desplegar.
+3. Cargar los secrets **antes** de desplegar (`deploy.sh` ya los nombra y `env-vars.yaml` ya dice `ARCA_ENTORNO: "produccion"`):
+   `gcloud secrets create ARCA_CERT --data-file=<certificado>.crt --project orbita-api-corp`, lo mismo con `ARCA_KEY` y la clave, y `ARCA_CUIT_REPRESENTANTE` por stdin. Después, migrar (`./deploy/prisma-prod.sh migrate deploy`) y desplegar.
+   No pedir un ticket a producción desde otra máquina: ARCA da uno solo por certificado cada 12 horas y la API se queda sin poder entrar hasta que venza.
 4. Anotar el vencimiento del certificado (2 años) y renovarlo 30 días antes: `openssl x509 -in arca.crt -noout -enddate`.
 
 ### 4. Por cada negocio que activa
