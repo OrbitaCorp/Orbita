@@ -17,7 +17,7 @@ import { CODIGO_DEMO, descargarICS, linkMapa, linkWhatsApp, urlTurno } from './a
 import { fechaLarga, type Fecha } from './calendario'
 import { SELLOS_DEMO, type Cuenta } from './PasoDatos'
 import { FirmaOrbita, Fondo } from './piezas'
-import { PagarSena } from './PagarSena'
+import { PagarSena } from '@/design-system/reservas/PagarSena'
 
 interface Props {
   rubro: RubroTurnos

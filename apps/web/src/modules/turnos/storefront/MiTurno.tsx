@@ -26,7 +26,7 @@ import { recordarPorGuardar, rutaIngresar, useCuenta } from './cuenta'
 import { rutaDelNegocio } from './piezas'
 import { teclasRadio } from './reserva/acciones'
 import { CSS_AGENDA } from './reserva/estilo'
-import { PagarSena } from './reserva/PagarSena'
+import { PagarSena } from '@/design-system/reservas/PagarSena'
 import { SemanaDias } from './reserva/SemanaDias'
 
 const pesos = (n: number) => `$${Math.round(n).toLocaleString('es-AR')}`

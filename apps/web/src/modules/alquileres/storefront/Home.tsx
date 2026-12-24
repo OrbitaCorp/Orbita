@@ -433,18 +433,19 @@ function ComoFunciona({ negocio }: { negocio: NegocioAlquiler }) {
   const palabras = palabrasDe(negocio)
   const varios = negocio.salones.length > 1
   const soloMes = t === 'estadia' && negocio.propiedades.length > 0 && negocio.propiedades.every(esMensual)
+  const mp = negocio.pagos.mpConectado
   const pasos = [
     { Icon: MousePointerClick,
       titulo: t === 'cancha' ? `Elegís ${palabras.genero === 'm' ? 'el' : 'la'} ${palabras.unidad} y el horario` : t === 'bloque' ? (varios ? `Elegís el ${palabras.unidad}, la fecha y el bloque` : 'Elegís la fecha y el bloque') : soloMes ? `Elegís ${palabras.genero === 'm' ? 'el' : 'la'} ${palabras.unidad} y desde cuándo` : `Elegís ${palabras.genero === 'm' ? 'el' : 'la'} ${palabras.unidad} y las fechas`,
       texto: t === 'cancha' ? (negocio.maxFranjas > 1 ? `Ves los horarios libres de cada ${palabras.unidad} y podés tomar varios turnos seguidos.` : `Ves los horarios libres de cada ${palabras.unidad}.`) : t === 'bloque' ? 'Después el paquete según los invitados y los extras que quieras.' : soloMes ? 'Con la fecha de entrada y los meses ves el precio final.' : real ? 'Con la entrada y la salida ves el precio final.' : 'Con la entrada y la salida ves el precio final, limpieza incluida.' },
-    // En el sitio real todavía no se cobra online: la seña se coordina con el negocio, que confirma la reserva.
+    // En el sitio real la seña se paga con Mercado Pago (y al pagarla queda confirmada) o se coordina con el negocio, que confirma la reserva.
     real && t === 'cancha'
       // Por hora, en el sitio real: no se paga nada al reservar. Con confirmación a mano el horario queda tomado y el negocio confirma; si no, queda confirmado al instante.
       ? (confirmaElNegocio
-        ? { Icon: CalendarCheck, titulo: negocio.senaPct ? `Pedís la reserva y pagás la seña del ${negocio.senaPct}%` : 'Pedís la reserva', texto: negocio.senaPct ? `El horario queda tomado a tu nombre y ${negocio.nombre} lo confirma cuando recibe la seña. El resto se paga en el lugar. ${politicaCancelacion(negocio)}` : `El horario queda tomado a tu nombre y ${negocio.nombre} te lo confirma.` }
-        : { Icon: CalendarCheck, titulo: 'Queda confirmada al instante', texto: negocio.senaPct ? `No se paga nada al reservar: la seña del ${negocio.senaPct}% se coordina con ${negocio.nombre} y el resto se paga en el lugar. ${politicaCancelacion(negocio)}` : 'Sin seña: se paga en el lugar.' })
+        ? { Icon: CalendarCheck, titulo: negocio.senaPct ? `Pedís la reserva y pagás la seña del ${negocio.senaPct}%` : 'Pedís la reserva', texto: negocio.senaPct ? `El horario queda tomado a tu nombre y ${mp ? 'se confirma cuando pagás la seña con Mercado Pago' : `${negocio.nombre} lo confirma cuando recibe la seña`}. El resto se paga en el lugar. ${politicaCancelacion(negocio)}` : `El horario queda tomado a tu nombre y ${negocio.nombre} te lo confirma.` }
+        : { Icon: CalendarCheck, titulo: 'Queda confirmada al instante', texto: negocio.senaPct ? `${mp ? `La seña del ${negocio.senaPct}% la pagás con Mercado Pago` : `No se paga nada al reservar: la seña del ${negocio.senaPct}% se coordina con ${negocio.nombre}`} y el resto se paga en el lugar. ${politicaCancelacion(negocio)}` : 'Sin seña: se paga en el lugar.' })
       : real && confirmaElNegocio
-      ? { Icon: CalendarCheck, titulo: negocio.senaPct ? `Pedís la reserva y pagás la seña del ${negocio.senaPct}%` : 'Pedís la reserva', texto: negocio.senaPct ? `Las fechas quedan tomadas a tu nombre y ${negocio.nombre} las confirma cuando recibe la seña. El resto se paga en el lugar. ${politicaCancelacion(negocio)}` : `Las fechas quedan tomadas a tu nombre y ${negocio.nombre} te las confirma.` }
+      ? { Icon: CalendarCheck, titulo: negocio.senaPct ? `Pedís la reserva y pagás la seña del ${negocio.senaPct}%` : 'Pedís la reserva', texto: negocio.senaPct ? `Las fechas quedan tomadas a tu nombre y ${mp ? 'se confirman cuando pagás la seña con Mercado Pago' : `${negocio.nombre} las confirma cuando recibe la seña`}. El resto se paga en el lugar. ${politicaCancelacion(negocio)}` : `Las fechas quedan tomadas a tu nombre y ${negocio.nombre} te las confirma.` }
       : { Icon: CalendarCheck, titulo: negocio.senaPct ? `Confirmás con la seña del ${negocio.senaPct}%` : 'Confirmás al instante', texto: negocio.senaPct ? `El resto se paga en el lugar. ${politicaCancelacion(negocio)}` : 'Sin seña: la reserva queda confirmada en el momento.' },
     real
       ? { Icon: Sparkles, titulo: 'Te queda el enlace de tu reserva', texto: `Con el código, ${t === 'cancha' ? 'el día y el horario' : 'las fechas'} y cómo cancelar. Si dejás tu email, también te llega ahí.` }

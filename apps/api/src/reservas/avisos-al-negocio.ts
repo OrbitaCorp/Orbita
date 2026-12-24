@@ -45,7 +45,8 @@ const TITULO: Record<ReservaModulo, Record<EventoDeReserva | 'pendiente', string
 const primeraMayuscula = (t: string) => (t ? t[0].toUpperCase() + t.slice(1) : t);
 
 export interface DatosDelAviso {
-  evento: EventoDeReserva;
+  /** 'sena_pagada' (Alquileres) se manda con la configuración de avisos de 'reserva_nueva': no es un evento aparte para prender o apagar. */
+  evento: EventoDeReserva | 'sena_pagada';
   reserva: Pick<Reserva, 'modulo' | 'estado' | 'inicio' | 'fin' | 'fecha' | 'clienteNombre' | 'servicio' | 'id'> & Partial<Pick<Reserva, 'canceladaPor'>>;
   recursoNombre: string;
   subrubros: readonly string[];
@@ -64,10 +65,13 @@ export function avisoAlNegocio(d: DatosDelAviso): DispatchPayload {
 
   const clave = evento === 'reserva_nueva' && r.estado === 'PENDIENTE' ? 'pendiente' : evento;
   // La canceló el sistema: venció el plazo de la seña (dominio/plazo-sena.ts).
-  const quePaso = evento === 'reserva_cancelada' && r.canceladaPor === 'SISTEMA' ? 'Se liberó sin seña' : TITULO[r.modulo][clave];
+  // La seña que llega cuando la reserva ya no está: el lugar pudo haberse ocupado y la plata la tiene el negocio.
+  const pagoTarde = evento === 'sena_pagada' && r.estado !== 'PENDIENTE' && r.estado !== 'CONFIRMADA';
+  const quePaso = clave === 'sena_pagada' ? (pagoTarde ? 'Pagaron una reserva que ya no está activa' : 'Pagaron la seña')
+    : evento === 'reserva_cancelada' && r.canceladaPor === 'SISTEMA' ? 'Se liberó sin seña' : TITULO[r.modulo][clave];
   const titulo = `${quePaso}${cliente ? `: ${cliente}` : ''}`;
   const cuando = primeraMayuscula(cuandoEs(r)) + (evento === 'reserva_reprogramada' && d.antes ? ` (antes: ${cuandoEs(d.antes)})` : '');
-  const cuerpo = [que, cuando].filter(Boolean).join(' · ') + (clave === 'pendiente' ? '. Confirmala desde el panel.' : '');
+  const cuerpo = [que, cuando].filter(Boolean).join(' · ') + (clave === 'pendiente' ? '. Confirmala desde el panel.' : pagoTarde ? '. Comunicate para devolverle la seña o volver a reservarle.' : '');
 
   return {
     title: titulo,

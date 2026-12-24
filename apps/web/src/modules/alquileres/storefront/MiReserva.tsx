@@ -24,6 +24,7 @@ import { EstiloReservas } from '@/design-system/reservas/estilo'
 import { nochesTxt, type NegocioAlquiler } from '../datos'
 import { fechaArgentina, momentoTxt, plazoDeSena } from '../datos/origen/mapear'
 import { linkWhatsApp } from '../datos/textos'
+import { PagarSena } from '@/design-system/reservas/PagarSena'
 import Sitio, { CSS_SITIO } from './Sitio'
 import { CSS_RESERVA } from './Reserva'
 import { useSitio } from './rutas'
@@ -54,6 +55,19 @@ const SENA_AL_CANCELAR: Record<SenaAlCancelar, string> = {
 
 const SENA_EN_EL_MODAL: Record<SenaAlCancelar, string> = { DEVUELTA: 'Te devuelven la seña.', PERDIDA: 'La seña que pagaste no se devuelve.', SIN_SENA: '' }
 
+/** Qué se le dice a quien vuelve de Mercado Pago. `r` es null si volvió sin pagar. */
+export function avisoDelPago(r: { acreditada: boolean; reserva: { estado: Estado } } | null, estadoMp: string | null): string {
+  if (!r) return 'No se completó el pago de la seña. Podés intentarlo de nuevo.'
+  if (r.acreditada) {
+    if (r.reserva.estado === 'CONFIRMADA') return 'Recibimos tu seña: la reserva está confirmada.'
+    if (r.reserva.estado === 'CANCELADA') return 'Recibimos tu pago, pero la reserva ya estaba cancelada. Escribile al negocio para que te devuelva la seña o te reserve de nuevo.'
+    return 'Recibimos tu seña.'
+  }
+  if (estadoMp === 'pending' || estadoMp === 'in_process') return 'Tu pago está en proceso: cuando Mercado Pago lo apruebe, la seña queda paga.'
+  if (estadoMp === 'approved') return 'Estamos confirmando tu pago con Mercado Pago. En unos minutos la seña aparece como pagada: no hace falta pagarla de nuevo.'
+  return 'Mercado Pago no aprobó el pago. Podés intentarlo de nuevo.'
+}
+
 /** Los minutos del día, en Argentina, de un instante ISO. */
 const minutosArgentina = (iso: string) => { const d = new Date(Date.parse(iso) - 3 * 60 * 60 * 1000); return d.getUTCHours() * 60 + d.getUTCMinutes() }
 
@@ -75,6 +89,21 @@ export default function MiReserva({ slug, token, negocio }: P) {
     )
     return () => { vigente = false }
   }, [slug, token, vuelta])
+
+  // De vuelta de Mercado Pago: se acredita el pago (MP decide si está aprobado) y se limpia la URL.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search)
+    if (q.get('sena') !== 'mp') return
+    const pago = q.get('payment_id') ?? q.get('collection_id')
+    const estadoMp = q.get('status') ?? q.get('collection_status')
+    window.history.replaceState(null, '', window.location.pathname)
+    // Sin corte al desmontar: la URL ya se limpió, así que una segunda pasada del efecto no lo repetiría.
+    const confirmar = pago && /^\d+$/.test(pago) ? sitio(slug).confirmarSena(token, pago) : Promise.resolve(null)
+    confirmar.then(
+      r => { setAviso(avisoDelPago(r, estadoMp)); setVuelta(v => v + 1) },
+      () => setAviso('No pudimos confirmar el pago todavía. Si lo pagaste, en unos minutos aparece acá: no hace falta pagarlo de nuevo.'),
+    )
+  }, [slug, token])
 
   const reintentar = useCallback(() => { setError(null); setVuelta(v => v + 1) }, [])
   const cerrar = useCallback(() => { setPreguntando(false); setFalloCancelar(null) }, [])
@@ -115,6 +144,7 @@ export default function MiReserva({ slug, token, negocio }: P) {
   const activa = r.estado === 'PENDIENTE' || r.estado === 'CONFIRMADA' || r.estado === 'RETENIDA'
   const faltaSena = r.estado === 'PENDIENTE' && r.sena > 0 && r.pagado < r.sena
   const plazo = plazoDeSena(r)
+  const online = activa && r.sena > r.pagado && !!datos.senaOnline
   const estado = ESTADO[r.estado]
   const propiedad = negocio?.propiedades.find(p => p.id === r.recursoId)
   const donde = [propiedad?.direccion || negocio?.direccion, propiedad?.ciudad || negocio?.ciudad].filter(Boolean).join(', ')
@@ -128,6 +158,7 @@ export default function MiReserva({ slug, token, negocio }: P) {
 
   const bajada = r.estado === 'CANCELADA' && r.canceladaPor === 'SISTEMA' ? `No llegó la seña a tiempo y ${turno ? 'el horario volvió' : 'las fechas volvieron'} a quedar ${turno ? 'libre' : 'libres'}. Si todavía te interesa, podés reservar de nuevo.`
     : r.estado === 'CANCELADA' ? `Esta reserva se canceló${r.canceladaPor === 'NEGOCIO' ? ` desde ${nombreNegocio}` : ''}. ${turno ? 'El horario volvió a quedar libre' : 'Las fechas volvieron a quedar libres'}.`
+    : faltaSena && online ? `${loTomado} a tu nombre. Pagá la seña de ${pesos(r.sena - r.pagado)} y queda confirmada.`
     : faltaSena ? `${loTomado} a tu nombre. ${nombreNegocio} la confirma cuando reciba la seña de ${pesos(r.sena - r.pagado)}.`
       : r.estado === 'PENDIENTE' ? `${loTomado} a tu nombre. ${nombreNegocio} te la confirma a la brevedad.`
         : r.estado === 'CONFIRMADA' ? `Te esperamos en ${nombreNegocio}.`
@@ -160,9 +191,11 @@ export default function MiReserva({ slug, token, negocio }: P) {
         <Titulo>{recurso?.nombre ?? nombreNegocio}</Titulo>
         {bajada && <p className="rv-bajada" style={{ margin: '8px 0 0' }}>{bajada}</p>}
 
+        {online && <PagarSena slug={slug} token={token} monto={r.sena - r.pagado} className="rv-btn rv-btn--primario rv-btn--lg rv-btn--ancho" />}
+
         {faltaSena && (
           <div className="alr-sena">
-            <b>Cómo pagar la seña</b>
+            <b>{online ? 'Si preferís transferir' : 'Cómo pagar la seña'}</b>
             {alias
               ? <p>Transferí <span className="rv-num">{pesos(r.sena - r.pagado)}</span> al alias <span className="rv-num">{alias}</span>{negocio?.pagos.titular ? ` (${negocio.pagos.titular})` : ''}{wa ? ' y mandá el comprobante por WhatsApp.' : '.'}</p>
               : <p>{wa ? `Escribile a ${nombreNegocio} por WhatsApp y te pasa los datos para transferir.` : `${nombreNegocio} se va a comunicar con vos para coordinarla.`}</p>}
@@ -206,7 +239,7 @@ export default function MiReserva({ slug, token, negocio }: P) {
         )}
 
         <div className="rv-fila" style={{ marginTop: 18 }}>
-          {wa && <a className="rv-btn rv-btn--primario" href={wa} target="_blank" rel="noopener noreferrer"><MessageCircle size={16} aria-hidden /> Escribir por WhatsApp</a>}
+          {wa && <a className={`rv-btn${online ? '' : ' rv-btn--primario'}`} href={wa} target="_blank" rel="noopener noreferrer"><MessageCircle size={16} aria-hidden /> Escribir por WhatsApp</a>}
           {activa && <button type="button" className="rv-btn" onClick={calendario}><CalendarPlus size={16} aria-hidden /> Agregar al calendario</button>}
           {activa && politica.puedeCancelar && <button type="button" className="rv-btn rv-btn--peligro" onClick={() => setPreguntando(true)}>Cancelar la reserva</button>}
           {!activa && <Link href={ruta('reserva', negocio?.tipo ?? modo)} className="rv-btn rv-btn--primario">Hacer otra reserva</Link>}

@@ -307,7 +307,7 @@ export interface Pagos {
   /** Datos para transferir: se muestran al reservar si la transferencia está entre las formas. */
   alias: string
   titular: string
-  /** Mercado Pago conectado (en la demo se simula: no hay OAuth). */
+  /** Mercado Pago conectado (en la demo se simula: no hay OAuth). En un negocio real, que la seña se cobra online (`senaOnline` de la API). */
   mpConectado: boolean
   /** Negocio real: la seña se redondea al peso, como la cobra el servidor (la demo, a cien). */
   senaAlPeso?: boolean

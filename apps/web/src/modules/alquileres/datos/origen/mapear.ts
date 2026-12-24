@@ -372,7 +372,7 @@ export interface DatosNegocioApi {
 }
 
 /** Lo que se usa de la config: está tanto en la del panel como en la pública del sitio. */
-export type ConfigDelNegocio = Pick<Config, 'horario' | 'senaPorcentaje' | 'cancelacionHastaHoras' | 'senaReembolsable'> & {
+export type ConfigDelNegocio = Pick<Config, 'horario' | 'senaPorcentaje' | 'cancelacionHastaHoras' | 'senaReembolsable' | 'senaOnline'> & {
   /** Panel: el `datos` entero de la config. */
   datos?: unknown
   /** Sitio: lo único que la config pública deja ver. */
@@ -426,7 +426,7 @@ export function negocioDeApi(p: { tipo: TipoAlquiler; rubro: string; negocio: Da
     bloqueos: bloqueosDeApi(p.bloqueos, recursos.map(r => r.id)),
     calendariosExternos: [],
     mensajes: mensajesDeFabrica(tipo),
-    pagos: { senaSobre: 'total', formas: ['efectivo', 'transferencia'], alias: publico.alias, titular: publico.titular, mpConectado: false, cancelaATiempo: config.senaReembolsable ? 'devolver' : 'pierde', cancelaTarde: 'pierde', senaAlPeso: true },
+    pagos: { senaSobre: 'total', formas: ['efectivo', 'transferencia'], alias: publico.alias, titular: publico.titular, mpConectado: config.senaOnline ?? false, cancelaATiempo: config.senaReembolsable ? 'devolver' : 'pierde', cancelaTarde: 'pierde', senaAlPeso: true },
     equipo: [],
   }
 }

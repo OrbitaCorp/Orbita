@@ -79,12 +79,12 @@ export class ReservasAvisosService {
    * (avisos-al-negocio.ts). Va al celular del dueño y del equipo según la
    * configuración de avisos. Nunca tira, y espera como mucho ESPERA_DEL_AVISO_MS.
    */
-  async alNegocio(evento: EventoDeReserva, r: Reserva, recursoNombre: string, antes?: { inicio: Date; fin: Date }): Promise<void> {
+  async alNegocio(evento: EventoDeReserva | 'sena_pagada', r: Reserva, recursoNombre: string, antes?: { inicio: Date; fin: Date }): Promise<void> {
     if (!this.notificaciones) return;
     try {
       const negocio = await this.prisma.business.findUnique({ where: { id: r.businessId }, select: { subrubros: true } });
       const aviso = avisoAlNegocio({ evento, reserva: r, recursoNombre, subrubros: negocio?.subrubros ?? [], antes });
-      const envio = this.notificaciones.dispatch(evento, r.businessId, aviso).catch((e) => {
+      const envio = this.notificaciones.dispatch(evento === 'sena_pagada' ? 'reserva_nueva' : evento, r.businessId, aviso).catch((e) => {
         this.logger.warn(`No se pudo avisar al negocio la reserva ${r.id} (${evento}): ${describeError(e)}`);
       });
       let tope: ReturnType<typeof setTimeout> | undefined;
@@ -175,6 +175,8 @@ export class ReservasAvisosService {
         `<p>Hola ${this.nombre(r)}, <strong>${escaparHtml(n.name)}</strong> tiene que confirmar tu ${QUE[r.modulo]}. Te avisamos por acá.</p>` +
         `<p><strong>${escaparHtml(this.queEs(r, recursoNombre, n))}</strong><br>${escaparHtml(ReservasAvisosService.cuando(r))}</p>` +
         this.plata(r, n) +
+        // En Alquileres pagar la seña online confirma sola (reservas-sena.service.ts).
+        (r.modulo === 'ALQUILERES' && n.config?.senaOnline && Number(r.sena) > Number(r.pagado) ? '<p>Al pagarla con Mercado Pago, queda confirmada en el momento.</p>' : '') +
         (r.retenidaHasta ? `<p>Te guardamos el lugar hasta el <strong>${escaparHtml(momentoEs(r.retenidaHasta))}</strong>. Si para entonces no llegó la seña, se libera.</p>` : '') +
         this.pie(link, r.codigo, r.modulo),
     );

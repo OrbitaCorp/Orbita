@@ -471,3 +471,11 @@ describe('el plazo de la seña', () => {
     expect(momentoTxt('2026-12-26T01:05:00.000Z')).toBe('viernes 25 de diciembre a las 22:05')
   })
 })
+
+describe('el cobro online', () => {
+  it('sale de la config; una API que no lo manda es que no se cobra', () => {
+    const p = { tipo: 'estadia' as const, rubro: 'cabanas', negocio: { nombre: 'Cabañas', slug: 'cab' } as never, recursos: [], servicios: [], bloqueos: [] }
+    expect(negocioDeApi({ ...p, config: config({ senaOnline: true }) }).pagos.mpConectado).toBe(true)
+    expect(negocioDeApi({ ...p, config: config() }).pagos.mpConectado).toBe(false)
+  })
+})
