@@ -778,3 +778,30 @@ describe('ReservasService · política', () => {
     expect(svc.politica(reserva() as never, reglas, instante('2026-11-10', 700))).toMatchObject({ puedeCancelar: false, motivo: 'La reserva ya empezó.' });
   });
 });
+
+describe('ReservasService · el plazo de la seña (Alquileres, 48 horas)', () => {
+  it('al vencer, solo cancela si sigue pendiente, sin pagos y con el plazo pasado', async () => {
+    const { svc, prisma } = armar({ reservas: [reserva({ estado: 'PENDIENTE', retenidaHasta: new Date(AHORA.getTime() - 1) })] });
+    const updateMany = (prisma.reserva as { updateMany: jest.Mock }).updateMany;
+    await svc.cancelar(BIZ, { id: 'res-1' }, { actor: 'SISTEMA', siVencioLaSena: true }, AHORA);
+    expect(updateMany.mock.calls[0][0].where).toEqual({ id: 'res-1', businessId: BIZ, modulo: 'ALQUILERES', estado: 'PENDIENTE', pagado: 0, retenidaHasta: { lt: AHORA } });
+    expect(updateMany.mock.calls[0][0].data).toMatchObject({ estado: 'CANCELADA', canceladaPor: 'SISTEMA' });
+  });
+
+  it('si el pago entró justo antes, no la cancela', async () => {
+    const { svc, prisma, avisos } = armar({ reservas: [reserva({ estado: 'PENDIENTE' })] });
+    (prisma.reserva as { updateMany: jest.Mock }).updateMany.mockResolvedValue({ count: 0 });
+    await expect(svc.cancelar(BIZ, { id: 'res-1' }, { actor: 'SISTEMA', siVencioLaSena: true }, AHORA)).rejects.toThrow(ConflictException);
+    expect(avisos.cancelada).not.toHaveBeenCalled();
+  });
+
+  it('confirmar la retenida pone el plazo nuevo; confirmarla el negocio lo saca', async () => {
+    const lejos = { inicio: instante('2026-11-20', 600), fin: instante('2026-11-20', 660), fecha: '2026-11-20' };
+    const a = armar({ config: config({ confirmacion: 'MANUAL' }), reservas: [reserva({ ...lejos, estado: 'RETENIDA', retenidaHasta: new Date(AHORA.getTime() + 60_000) })] });
+    await a.svc.confirmarRetenida(BIZ, 't'.repeat(32), { nombre: 'Ana', email: 'ana@test' } as never, undefined, undefined, AHORA);
+    expect((a.prisma.reserva as { updateMany: jest.Mock }).updateMany.mock.calls[0][0].data).toMatchObject({ estado: 'PENDIENTE', retenidaHasta: new Date(AHORA.getTime() + 48 * 3_600_000) });
+    const b = armar({ reservas: [reserva({ ...lejos, estado: 'PENDIENTE' })] });
+    await b.svc.transicionPanel(BIZ, 'res-1', 'm-1', 'CONFIRMADA', {}, AHORA);
+    expect((b.prisma.reserva as { updateMany: jest.Mock }).updateMany.mock.calls[0][0].data).toMatchObject({ retenidaHasta: null, recordatorioEnviadoEn: null });
+  });
+});

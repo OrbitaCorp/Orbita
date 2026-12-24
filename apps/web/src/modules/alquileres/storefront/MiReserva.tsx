@@ -22,7 +22,7 @@ import { descargarICS, generarICS } from '@/lib/reservas/ics'
 import { Chip, Modal } from '@/design-system/reservas/piezas'
 import { EstiloReservas } from '@/design-system/reservas/estilo'
 import { nochesTxt, type NegocioAlquiler } from '../datos'
-import { fechaArgentina } from '../datos/origen/mapear'
+import { fechaArgentina, momentoTxt, plazoDeSena } from '../datos/origen/mapear'
 import { linkWhatsApp } from '../datos/textos'
 import Sitio, { CSS_SITIO } from './Sitio'
 import { CSS_RESERVA } from './Reserva'
@@ -114,6 +114,7 @@ export default function MiReserva({ slug, token, negocio }: P) {
   const huespedes = typeof r.datos?.huespedes === 'number' ? r.datos.huespedes : 0
   const activa = r.estado === 'PENDIENTE' || r.estado === 'CONFIRMADA' || r.estado === 'RETENIDA'
   const faltaSena = r.estado === 'PENDIENTE' && r.sena > 0 && r.pagado < r.sena
+  const plazo = plazoDeSena(r)
   const estado = ESTADO[r.estado]
   const propiedad = negocio?.propiedades.find(p => p.id === r.recursoId)
   const donde = [propiedad?.direccion || negocio?.direccion, propiedad?.ciudad || negocio?.ciudad].filter(Boolean).join(', ')
@@ -125,7 +126,8 @@ export default function MiReserva({ slug, token, negocio }: P) {
   const alias = negocio?.pagos.alias ?? ''
   const loTomado = turno ? 'El horario está tomado' : 'Las fechas están tomadas'
 
-  const bajada = r.estado === 'CANCELADA' ? `Esta reserva se canceló${r.canceladaPor === 'NEGOCIO' ? ` desde ${nombreNegocio}` : ''}. ${turno ? 'El horario volvió a quedar libre' : 'Las fechas volvieron a quedar libres'}.`
+  const bajada = r.estado === 'CANCELADA' && r.canceladaPor === 'SISTEMA' ? `No llegó la seña a tiempo y ${turno ? 'el horario volvió' : 'las fechas volvieron'} a quedar ${turno ? 'libre' : 'libres'}. Si todavía te interesa, podés reservar de nuevo.`
+    : r.estado === 'CANCELADA' ? `Esta reserva se canceló${r.canceladaPor === 'NEGOCIO' ? ` desde ${nombreNegocio}` : ''}. ${turno ? 'El horario volvió a quedar libre' : 'Las fechas volvieron a quedar libres'}.`
     : faltaSena ? `${loTomado} a tu nombre. ${nombreNegocio} la confirma cuando reciba la seña de ${pesos(r.sena - r.pagado)}.`
       : r.estado === 'PENDIENTE' ? `${loTomado} a tu nombre. ${nombreNegocio} te la confirma a la brevedad.`
         : r.estado === 'CONFIRMADA' ? `Te esperamos en ${nombreNegocio}.`
@@ -164,6 +166,7 @@ export default function MiReserva({ slug, token, negocio }: P) {
             {alias
               ? <p>Transferí <span className="rv-num">{pesos(r.sena - r.pagado)}</span> al alias <span className="rv-num">{alias}</span>{negocio?.pagos.titular ? ` (${negocio.pagos.titular})` : ''}{wa ? ' y mandá el comprobante por WhatsApp.' : '.'}</p>
               : <p>{wa ? `Escribile a ${nombreNegocio} por WhatsApp y te pasa los datos para transferir.` : `${nombreNegocio} se va a comunicar con vos para coordinarla.`}</p>}
+            {plazo && <p>Te guardamos el lugar hasta el <b>{momentoTxt(plazo)}</b>. Si no llega la seña, se libera.</p>}
           </div>
         )}
 

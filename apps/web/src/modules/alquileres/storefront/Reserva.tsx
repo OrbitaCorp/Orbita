@@ -33,6 +33,7 @@ import { Campo, Area, Selector } from '@/design-system/reservas/piezas'
 import Sitio, { lineaNoches } from './Sitio'
 import { rutaMiReserva, useSitio } from './rutas'
 import { linkWhatsApp, politicaCancelacion } from '../datos/textos'
+import { momentoTxt } from '../datos/origen/mapear'
 import type { PedidoDeTurno, PedidoSitio } from '../datos/origen/escribir'
 import { soloLoQueViene, type HorariosDelSitio } from './horarios'
 import { primerPasoQueFalta } from './pasos'
@@ -698,6 +699,7 @@ function ConfirmacionReal({ negocio, hecha, datos }: { negocio: NegocioAlquiler;
               {alias
                 ? <p>Transferí <span className="rv-num">{pesos(r.sena)}</span> al alias <span className="rv-num">{alias}</span>{negocio.pagos.titular ? ` (${negocio.pagos.titular})` : ''}{wa ? ' y mandá el comprobante por WhatsApp.' : '.'}</p>
                 : <p>{wa ? `Escribile a ${negocio.nombre} por WhatsApp y te pasa los datos para transferir.` : `${negocio.nombre} se va a comunicar con vos para coordinarla.`}</p>}
+              {r.seLibera && <p>Te guardamos el lugar hasta el <b>{momentoTxt(r.seLibera)}</b>. Si no llega la seña, se libera.</p>}
               {wa && <a className="rv-btn rv-btn--primario rv-btn--ancho" href={wa} target="_blank" rel="noopener noreferrer"><MessageCircle size={16} aria-hidden /> Escribir por WhatsApp</a>}
             </div>
           )}

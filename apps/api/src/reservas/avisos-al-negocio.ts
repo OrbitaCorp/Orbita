@@ -46,7 +46,7 @@ const primeraMayuscula = (t: string) => (t ? t[0].toUpperCase() + t.slice(1) : t
 
 export interface DatosDelAviso {
   evento: EventoDeReserva;
-  reserva: Pick<Reserva, 'modulo' | 'estado' | 'inicio' | 'fin' | 'fecha' | 'clienteNombre' | 'servicio' | 'id'>;
+  reserva: Pick<Reserva, 'modulo' | 'estado' | 'inicio' | 'fin' | 'fecha' | 'clienteNombre' | 'servicio' | 'id'> & Partial<Pick<Reserva, 'canceladaPor'>>;
   recursoNombre: string;
   subrubros: readonly string[];
   /** El horario de antes, si se reprogramó. */
@@ -63,7 +63,9 @@ export function avisoAlNegocio(d: DatosDelAviso): DispatchPayload {
     : typeof servicio === 'string' && servicio ? (d.recursoNombre ? `${servicio} con ${d.recursoNombre}` : servicio) : d.recursoNombre;
 
   const clave = evento === 'reserva_nueva' && r.estado === 'PENDIENTE' ? 'pendiente' : evento;
-  const titulo = `${TITULO[r.modulo][clave]}${cliente ? `: ${cliente}` : ''}`;
+  // La canceló el sistema: venció el plazo de la seña (dominio/plazo-sena.ts).
+  const quePaso = evento === 'reserva_cancelada' && r.canceladaPor === 'SISTEMA' ? 'Se liberó sin seña' : TITULO[r.modulo][clave];
+  const titulo = `${quePaso}${cliente ? `: ${cliente}` : ''}`;
   const cuando = primeraMayuscula(cuandoEs(r)) + (evento === 'reserva_reprogramada' && d.antes ? ` (antes: ${cuandoEs(d.antes)})` : '');
   const cuerpo = [que, cuando].filter(Boolean).join(' · ') + (clave === 'pendiente' ? '. Confirmala desde el panel.' : '');
 

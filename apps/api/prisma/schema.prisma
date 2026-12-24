@@ -4713,7 +4713,7 @@ model Reserva {
   cantidad      Int       @default(1)
   /// Copia de "el recurso tiene cupo 1": la restricción de exclusión de la base mira esta columna.
   exclusivo     Boolean   @default(true)
-  /// RETENIDA: hasta cuándo ocupa lugar sin confirmar.
+  /// RETENIDA: hasta cuándo ocupa lugar sin confirmar. PENDIENTE de Alquileres: hasta cuándo se espera la seña (null = no vence).
   retenidaHasta DateTime? @map("retenida_hasta")
 
   clienteId       String? @map("cliente_id")

@@ -16,7 +16,8 @@ import { RUTA_MI_RESERVA } from './reservas-avisos.service';
 //
 // Decisión: pagar no confirma la reserva sola. Si el negocio confirma cada turno
 // a mano, sigue decidiendo él (ve en el panel que la seña está paga). Y un turno
-// que no se pagó no se libera solo: el negocio lo cancela si quiere.
+// que no se pagó no se libera solo: el negocio lo cancela si quiere. En
+// Alquileres sí, a las 48 horas (dominio/plazo-sena.ts).
 //
 // Idempotencia: cada pago acreditado queda en el historial con su id de MP
 // (`datos.mpPaymentId`); el mismo aviso dos veces no suma dos veces.

@@ -25,6 +25,7 @@ import { Area, Campo, Chip, Encabezado, FilaSwitch, Modal, Nota, Segmentado, Sel
 import GrillaOcupacion, { type BarraGrilla, type DiasGrilla, type TonoBarra } from '@/design-system/reservas/GrillaOcupacion'
 import { inicioConHoy } from '@/design-system/reservas/ocupacion'
 import { linkLlamar, linkWhatsApp } from '../datos/textos'
+import { momentoTxt } from '../datos/origen/mapear'
 import { BloquearDia, BloquearFechas } from './Bloquear'
 import { BotonConfirmar } from './piezas'
 
@@ -130,7 +131,7 @@ export default function Reservas(p: P) {
     <div className="rv-pagina">
       <style>{CSS}</style>
       <Encabezado rotulo={fechaLarga(HOY)} titulo={titulo}
-        bajada={pendientes.length ? `${pendientes.length} ${pendientes.length === 1 ? 'reserva con seña pendiente' : 'reservas con seña pendiente'}. El lugar queda tomado hasta que la confirmes o la canceles.` : 'Todo al día: ninguna seña pendiente.'}
+        bajada={pendientes.length ? `${pendientes.length} ${pendientes.length === 1 ? 'reserva con seña pendiente' : 'reservas con seña pendiente'}. ${pendientes.some(r => r.seLibera) ? 'Las del sitio se liberan solas si no registrás la seña a tiempo: abrilas para ver el plazo.' : 'El lugar queda tomado hasta que la confirmes o la canceles.'}` : 'Todo al día: ninguna seña pendiente.'}
         acciones={<>
           <button type="button" className="rv-btn" onClick={() => setBloquear(true)}><Ban size={15} aria-hidden /> {tipo === 'estadia' ? 'Bloquear fechas' : 'Bloquear un día'}</button>
           <button type="button" className="rv-btn rv-btn--primario" onClick={() => setNueva({})}><Plus size={16} aria-hidden /> {tipo === 'bloque' ? 'Nuevo evento' : 'Nueva reserva'}</button>
@@ -659,6 +660,7 @@ export function Detalle({ negocio, reserva: r, cliente, onCerrar, onCambiar }: {
       )}
       <Fila k="Total" v={<b className="rv-num">{pesos(r.total)}</b>} />
       {r.sena > 0 && <Fila k="Seña" v={<span className="rv-num">{pesos(r.sena)} · {r.senaPagada ? 'pagada' : 'pendiente'}</span>} />}
+      {r.seLibera && r.estado === 'pendiente' && <Fila k="Se libera sola" v={`el ${momentoTxt(r.seLibera)}, si no registrás la seña`} />}
       {saldo > 0 && <Fila k="Saldo" v={<span className="rv-num">{pesos(saldo)} · {r.saldoPagado ? 'pagado' : mensual ? 'mes a mes' : 'se paga en el lugar'}</span>} />}
       {r.deposito ? <Fila k="Depósito de garantía" v={`${pesos(r.deposito)} · ${r.depositoRegistrado ? 'registrado' : 'pendiente'} (no se cobra desde Órbita)`} /> : null}
       <Fila k="Reservada el" v={fechaCorta(r.creada)} />

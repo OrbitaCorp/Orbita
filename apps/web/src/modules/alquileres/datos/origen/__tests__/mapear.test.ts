@@ -3,7 +3,7 @@ import { codigoDe } from '../../index'
 import type { Bloqueo as BloqueoApi, Config, Recurso, Reserva as ReservaApi, Servicio } from '@/lib/reservasApi/tipos'
 import {
   alquileresDeConfig, aperturaDeHorario, bloqueosDeApi, franjasDeApi, bloqueosDeNoches, calendarioDeApi, clienteIdDe, direccionDeConfig, ingresoDeApi, publicoDeConfig, clientesDeReservas, estadoDeApi, fechaArgentina, negocioDeApi,
-  negocioDelSitio, propiedadDeApi, reservaDeApi, salonDeApi, tipoDeRecurso, tipoDeRubro, unidadDeApi,
+  negocioDelSitio, propiedadDeApi, reservaDeApi, salonDeApi, tipoDeRecurso, tipoDeRubro, unidadDeApi, momentoTxt, plazoDeSena,
 } from '../mapear'
 
 const recurso = (r: Partial<Recurso> = {}): Recurso => ({
@@ -455,5 +455,19 @@ describe('calendarios de Airbnb', () => {
     expect(nunca.ultimaSync).toBe('2026-11-25')
     expect(nunca).not.toHaveProperty('ultimaSyncEn')
     expect(calendarioDeApi({ ...base, ultimaSync: '2026-11-25T13:10:00.000Z', ultimoError: 'Airbnb respondió 403.' }, '2026-11-25').error).toBe('Airbnb respondió 403.')
+  })
+})
+
+describe('el plazo de la seña', () => {
+  const p = { estado: 'PENDIENTE' as const, retenidaHasta: '2026-12-25T13:40:00.000Z', pagado: 0 }
+  it('solo una pendiente sin ningún pago se libera sola', () => {
+    expect(plazoDeSena(p)).toBe(p.retenidaHasta)
+    expect(plazoDeSena({ ...p, pagado: 1000 })).toBeNull()
+    expect(plazoDeSena({ ...p, estado: 'RETENIDA' })).toBeNull()
+    expect(plazoDeSena({ ...p, retenidaHasta: null })).toBeNull()
+  })
+  it('se dice en hora de Argentina, también cuando cambia el día', () => {
+    expect(momentoTxt(p.retenidaHasta)).toBe('viernes 25 de diciembre a las 10:40')
+    expect(momentoTxt('2026-12-26T01:05:00.000Z')).toBe('viernes 25 de diciembre a las 22:05')
   })
 })

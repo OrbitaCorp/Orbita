@@ -4,6 +4,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { describeError } from '../common/utils/describe-error.util';
 import { ReservasCatalogoService, datosAlojamiento } from './reservas-catalogo.service';
+import { SIN_LA_SENA, plazoDeLaSena } from './dominio/plazo-sena';
 import { DisponibilidadService, type Modo, type ReglasDelRecurso } from './disponibilidad.service';
 import { ReservasAvisosService } from './reservas-avisos.service';
 import { ReservasAvanzadoService } from './reservas-avanzado.service';
@@ -302,7 +303,9 @@ export class ReservasService {
                 businessId, modulo: pedido.modulo, recursoId: recurso.id, servicioId: p.servicio?.id ?? null,
                 codigo: generarCodigo(), tokenAcceso: generarToken(), estado, origen: o.origen,
                 inicio: p.inicio, fin: p.fin, fecha: p.fecha, cantidad: p.cantidad, exclusivo: recurso.cupo === 1,
-                retenidaHasta: estado === 'RETENIDA' ? new Date(ahora.getTime() + config.retencionMinutos * 60_000) : null,
+                retenidaHasta: estado === 'RETENIDA'
+                  ? new Date(ahora.getTime() + config.retencionMinutos * 60_000)
+                  : plazoDeLaSena({ modulo: pedido.modulo, origen: o.origen, estado, inicio: p.inicio, sena }, ahora),
                 clienteId, clienteNombre: cliente?.nombre ?? '', clienteTelefono: cliente?.telefono ?? null, clienteEmail: cliente?.email?.toLowerCase() ?? null,
                 notas: o.notas ?? null, notaInterna,
                 servicio: p.servicio ? (p.servicio as Prisma.InputJsonValue) : Prisma.DbNull,
@@ -422,10 +425,11 @@ export class ReservasService {
     const cambio = await this.prisma.reserva.updateMany({
       where: { id: r.id, businessId, estado: 'RETENIDA', retenidaHasta: { gte: ahora } },
       data: {
-        estado, retenidaHasta: null, confirmadaEn: estado === 'CONFIRMADA' ? ahora : null, version: { increment: 1 },
+        estado, confirmadaEn: estado === 'CONFIRMADA' ? ahora : null, version: { increment: 1 },
         clienteId, clienteNombre: cliente.nombre, clienteTelefono: cliente.telefono ?? null, clienteEmail: cliente.email?.toLowerCase() ?? null,
         ...(notas !== undefined ? { notas } : {}),
         ...conAjuste,
+        retenidaHasta: plazoDeLaSena({ modulo: r.modulo, origen: r.origen, estado, inicio: r.inicio, sena: aj?.sena ?? Number(r.sena) }, ahora),
       },
     });
     if (cambio.count === 0) {
@@ -454,7 +458,7 @@ export class ReservasService {
   async cancelar(
     businessId: string,
     quien: { id: string } | { token: string },
-    o: { actor: ReservaActor; memberId?: string; motivo?: string; mantenerSena?: boolean; version?: number },
+    o: { actor: ReservaActor; memberId?: string; motivo?: string; mantenerSena?: boolean; version?: number; /** Solo si sigue pendiente, sin ningún pago y con el plazo de la seña vencido. */ siVencioLaSena?: boolean },
     ahora = new Date(),
   ): Promise<{ reserva: Reserva; sena: SenaAlCancelar; promovida: Reserva | null }> {
     const r = 'id' in quien ? await this.porIdOFalla(businessId, quien.id) : await this.porTokenOFalla(businessId, quien.token);
@@ -480,7 +484,11 @@ export class ReservasService {
       async (tx) => {
         const fila = await this.tomarRecurso(tx, businessId, recurso.id);
         const cambio = await tx.reserva.updateMany({
-          where: { id: r.id, businessId, estado: { in: [...OCUPAN] }, ...(o.version ? { version: o.version } : {}) },
+          where: {
+            id: r.id, businessId, estado: { in: [...OCUPAN] }, ...(o.version ? { version: o.version } : {}),
+            // Lo repite acá, con el candado: si justo entró el pago o la confirmaron, no se toca.
+            ...(o.siVencioLaSena ? { ...SIN_LA_SENA, retenidaHasta: { lt: ahora } } : {}),
+          },
           data: { estado: 'CANCELADA', canceladaEn: ahora, canceladaPor: o.actor, motivoCancelacion: o.motivo ?? null, retenidaHasta: null, version: { increment: 1 } },
         });
         if (cambio.count === 0) return null;
@@ -612,7 +620,7 @@ export class ReservasService {
       where: { id, businessId, estado: { in: desde }, ...(o.version ? { version: o.version } : {}) },
       data: {
         estado: a, version: { increment: 1 },
-        ...(a === 'CONFIRMADA' ? { confirmadaEn: ahora, retenidaHasta: null } : {}),
+        ...(a === 'CONFIRMADA' ? { confirmadaEn: ahora, retenidaHasta: null, recordatorioEnviadoEn: null } : {}),
         ...(a === 'COMPLETADA' ? { completadaEn: ahora } : {}),
       },
     });

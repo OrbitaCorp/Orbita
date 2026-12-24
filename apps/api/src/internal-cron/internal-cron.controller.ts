@@ -256,6 +256,12 @@ export class InternalCronController {
     } catch (e) {
       this.logger.error(`Reservas retenidas vencidas: no se pudo correr — ${describeError(e)}`);
     }
+    // Alquileres: avisa a quien le queda un día para la seña y libera las que no la pagaron en 48 horas.
+    try {
+      await this.reservasMantenimiento?.liberarSinSena();
+    } catch (e) {
+      this.logger.error(`Reservas sin seña: no se pudo correr — ${describeError(e)}`);
+    }
     // Quien esperaba un horario que ya empezó sale de la lista de espera: prolijidad, igual que lo de arriba.
     try {
       await this.reservasMantenimiento?.cerrarEsperasPasadas();

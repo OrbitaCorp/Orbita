@@ -419,6 +419,8 @@ export interface Reserva {
   sena: number
   senaPagada: boolean
   saldoPagado: boolean
+  /** Negocio real: hasta cuándo se guarda el lugar sin la seña (instante ISO). Sin esto no se libera sola. */
+  seLibera?: string
   /** Depósito de garantía (salones y alquileres por mes): cuánto y si ya se registró. */
   deposito?: number
   depositoRegistrado?: boolean
