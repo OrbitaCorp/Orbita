@@ -76,6 +76,8 @@ export function quiereSacarTurno(texto: string | undefined): boolean {
   // Con datos (un día, una hora) o una frase larga, la IA lo entiende mejor de una: la lista haría elegir todo de nuevo.
   if (/\d/.test(t) || t.split(/\s+/).length > 8) return false;
   if (/\b(cancel|cambi|reprogram|mover|precio|cuanto (sale|cuesta)|direccion|donde)/.test(t)) return false;
+  // "¿Tenés disponible la pomada?", "¿venden shampoo?": pregunta por un producto, no por un turno ("disponible el jueves" sí).
+  if (!/\bturno/.test(t) && /\b(productos?|vend[eo]n?|vendes|comprar|stock)\b|\bdisponibles? (la|las|los|un|una|unos|unas|el (?!lunes|martes|miercoles|jueves|viernes|sabado|domingo|dia|finde|fin))/.test(t)) return false;
   return /\b(turno|reserv|agend|sacar (un )?(turno|hora)|tenes lugar|hay lugar|tenes hora|hay hora|disponib)/.test(t);
 }
 

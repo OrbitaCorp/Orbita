@@ -96,9 +96,9 @@ function buildService(opts: {
   return { svc, prisma, tx, mail, emitter };
 }
 
-describe('OrdersService — reserva inmediata de stock en retiro en local', () => {
-  it('create() con PICKUP y pago offline descuenta el stock inmediatamente (Reserva retiro)', async () => {
-    const { svc, tx, emitter } = buildService({ stockQty: 1 });
+describe('OrdersService — el stock se descuenta al confirmar, también con retiro en el local', () => {
+  it('create() con PICKUP y pago offline NO toca el stock: queda pendiente hasta que lo confirmen', async () => {
+    const { svc, tx } = buildService({ stockQty: 1 });
     await svc.create(
       BIZ,
       {
@@ -111,22 +111,19 @@ describe('OrdersService — reserva inmediata de stock en retiro en local', () =
       { publicCheckout: true, paymentMethodChosen: true, pagoPendiente: false },
     );
 
-    expect(tx.variantStock.updateMany).toHaveBeenCalledWith({
-      where: { id: 'vs-1', quantity: { gte: 1 } },
-      data: { quantity: { decrement: 1 } },
-    });
-    expect(tx.stockMovement.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({
-        businessId: BIZ,
-        branchId: SUC,
-        variantId: VAR,
-        type: 'SALIDA',
-        quantity: -1,
-        reason: 'Reserva retiro #40',
-        orderId: 'o-40',
-      }),
-    });
-    expect(emitter.emit).toHaveBeenCalledWith('notification.stock_critico', expect.objectContaining({ variantId: VAR }));
+    expect(tx.order.create).toHaveBeenCalledWith({ data: expect.objectContaining({ status: 'PENDING' }) });
+    expect(tx.variantStock.updateMany).not.toHaveBeenCalled();
+    expect(tx.stockMovement.create).not.toHaveBeenCalled();
+  });
+
+  it('cancelar manda el correo al comprador, salvo que el dueño elija no avisarle', async () => {
+    const conAviso = buildService();
+    await conAviso.svc.updateStatus(BIZ, 'm-1', 'o-40', 'CANCELLED');
+    expect(conAviso.mail.sendOrderCancelled).toHaveBeenCalledTimes(1);
+    const callado = buildService();
+    await callado.svc.updateStatus(BIZ, 'm-1', 'o-40', 'CANCELLED', { sinAvisar: true });
+    expect(callado.tx.order.updateMany).toHaveBeenCalled();
+    expect(callado.mail.sendOrderCancelled).not.toHaveBeenCalled();
   });
 
   it('create() con PICKUP y Mercado Pago pendiente (pagoPendiente: true) NO descuenta stock todavía', async () => {

@@ -10,7 +10,7 @@
 import { useState } from 'react'
 import { Plus, Clock, CalendarDays, Pencil, Check, UserRound, MoonStar } from 'lucide-react'
 import { Encabezado, Modal } from '@/design-system/reservas/piezas'
-import { DIAS_CORTOS, horaTxt, horarioDeRecurso, type Recurso, type RubroTurnos, type Turno } from '@/modules/turnos/datos'
+import { DIAS_CORTOS, espaciosTxt, horaTxt, horarioDeRecurso, type Recurso, type RubroTurnos, type Turno } from '@/modules/turnos/datos'
 import { AHORA, minutosAbiertos, tramosTxt, type Semana, type Tramo } from '@/modules/turnos/horario'
 import { Campo } from './configuracion/ui'
 import { ErrorCampo, Borrar, CamposAgenda, TiraJornada, IconoRecurso, agendaDeForm, agendaFormDe, errorAgenda } from './piezasPanel'
@@ -79,10 +79,6 @@ export function Ocupacion({ valor }: { valor: number }) {
   return <span className="tu-eq-ocup"><b>{Math.round(valor * 100)}%</b><small>ocupado hoy</small></span>
 }
 
-/** Cómo se llaman los espacios del rubro: es el título de la pantalla y el ítem del menú. */
-export const espaciosTxt = (r: RubroTurnos) =>
-  r.familia === 'salud' ? 'Consultorios' : r.familia === 'deporte' ? 'Equipos EMS' : 'Cabinas'
-
 /** Cuánto de la jornada de hoy está tomado (0 a 1). */
 export const ocupacionDe = (recursoId: string, turnos: Turno[], tramos: Tramo[]) => {
   const abierto = minutosAbiertos(tramos)
@@ -125,7 +121,7 @@ export default function Espacios({ rubro, semana, recursos, turnos, jornada, ran
         rotulo={`${recursos.length} ${recursos.length === 1 ? 'espacio' : 'espacios'}`}
         titulo={titulo}
         bajada="Cada espacio tiene sus días y su horario, siempre dentro del horario del negocio. Los turnos se dan en el que esté libre."
-        acciones={lleno ? undefined : <button type="button" onClick={nuevo} className="rv-btn rv-btn--primario"><Plus size={16} /> Agregar {uno}</button>}
+        acciones={lleno ? undefined : <button type="button" onClick={nuevo} data-ayuda="turnos-espacio" className="rv-btn rv-btn--primario"><Plus size={16} /> Agregar {uno}</button>}
       />
 
       {aviso && onVerPlanes && <AvisoPlan aviso={aviso} onVerPlanes={onVerPlanes} />}

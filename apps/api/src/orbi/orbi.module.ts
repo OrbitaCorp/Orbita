@@ -36,6 +36,12 @@ import {
   ListarTestimoniosTool,
   ModerarTestimonioTool,
 } from './tools/definitions/turismo.tools';
+import { toolsDeTurnos } from './tools/definitions/turnos.tools';
+import { ReservasModule } from '../reservas/reservas.module';
+import { ReservasService } from '../reservas/reservas.service';
+import { ReservasCatalogoService } from '../reservas/reservas-catalogo.service';
+import { DisponibilidadService } from '../reservas/disponibilidad.service';
+import { ReservasMovimientosService } from '../reservas/reservas-movimientos.service';
 import { ProductsService } from '../products/products.service';
 import { ProductAiService } from '../products/product-ai.service';
 import { CategoriesModule } from '../categories/categories.module';
@@ -67,6 +73,8 @@ import { PrismaService } from '../prisma/prisma.service';
 
 @Module({
   imports: [
+    // Las tools de Turnos, para el dueño que escribe por WhatsApp.
+    ReservasModule,
     ProductsModule,
     InventoryModule,
     CategoriesModule,
@@ -123,6 +131,10 @@ export class OrbiModule {
     private readonly usageMetering: UsageMeteringService,
     private readonly preciosLote: PreciosLoteService,
     private readonly inventoryService: InventoryService,
+    reservas: ReservasService,
+    catalogoDeReservas: ReservasCatalogoService,
+    disponibilidad: DisponibilidadService,
+    movimientos: ReservasMovimientosService,
   ) {
     // Zona prohibida (ver spec): NO se registra ninguna tool que borre el
     // negocio, cambie de plan, modifique credenciales o remueva miembros.
@@ -168,6 +180,8 @@ export class OrbiModule {
     this.toolRegistry.register(new GetCustomerReportTool(this.reportsService));
     this.toolRegistry.register(new GetResumenDelPeriodoTool(this.reportsService));
     this.toolRegistry.register(new GetVistasDeProductosTool(this.prisma));
+
+    for (const tool of toolsDeTurnos({ reservas, catalogo: catalogoDeReservas, disponibilidad, movimientos, prisma: this.prisma })) this.toolRegistry.register(tool);
 
     // El estado real del negocio para las dudas del manual (fase 6).
     this.toolRegistry.register(new EstadoPrimerosPasosTool(this.businessesService, this.prisma));

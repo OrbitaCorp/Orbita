@@ -10,7 +10,7 @@
 import type { ManualGenerado } from './manual.types';
 
 export const MANUAL_GENERADO: ManualGenerado = {
-  "version": "29028bf81589ddfd",
+  "version": "8e381cbf71a9189d",
   "temas": [
     {
       "id": "panel-y-tienda",
@@ -151,7 +151,7 @@ export const MANUAL_GENERADO: ManualGenerado = {
       "id": "estados",
       "capitulo": "Pedidos",
       "titulo": "Los estados y sus pestañas",
-      "texto": "Arriba de la lista hay siete pestañas con el contador real de cada una. Un pedido va avanzando de una a la otra a medida que pasa de verdad, y eso es lo que ve tu cliente en su cuenta.\n\n- Pendientes: Entró la compra pero todavía no confirmaste el pago. Acá es donde empieza tu trabajo.\n- Confirmados: El pago está y el pedido es tuyo para preparar.\n- En prep.: Lo estás armando.\n- Enviados: Salió para el cliente.\n- Entregados: Llegó. El ciclo se cerró. Las ventas de mostrador ya cobradas entran directo acá.\n- Cancelados: No se concretó. Quedan registrados, no desaparecen.\n\nDato: Un pedido con retiro en el local no pasa por En preparación ni Enviado: va de Pendiente a Confirmado y, cuando el cliente lo pasa a buscar, lo marcás como Retirado (botón Marcar como retirado). Queda en la pestaña Entregados.\n\nConsejo: En el celular las pestañas se convierten en una tira de chips que se desliza con el dedo.",
+      "texto": "Arriba de la lista hay siete pestañas con el contador real de cada una. Un pedido va avanzando de una a la otra a medida que pasa de verdad, y eso es lo que ve tu cliente en su cuenta.\n\n- Pendientes: Entró la compra pero todavía no confirmaste el pago. Acá es donde empieza tu trabajo.\n- Confirmados: El pago está y el pedido es tuyo para preparar.\n- En prep.: Lo estás armando.\n- Enviados: Salió para el cliente.\n- Entregados: Llegó. El ciclo se cerró. Las ventas de mostrador ya cobradas entran directo acá.\n- Cancelados: No se concretó. Quedan registrados, no desaparecen.\n\nDato: El stock se descuenta recién cuando confirmás el pedido, tanto con envío como con retiro en el local. Mientras está pendiente no se reserva nada: si alguien deja un pedido enorme o de broma, tus productos siguen a la venta. Lo cancelás y listo. Los pagados con Mercado Pago se confirman solos al acreditarse el pago.\n\nDato: Un pedido con retiro en el local no pasa por En preparación ni Enviado: va de Pendiente a Confirmado y, cuando el cliente lo pasa a buscar, lo marcás como Retirado (botón Marcar como retirado). Queda en la pestaña Entregados.\n\nConsejo: En el celular las pestañas se convierten en una tira de chips que se desliza con el dedo.",
       "destino": {
         "seccion": "pedidos",
         "label": "Ir a Pedidos"
@@ -161,7 +161,7 @@ export const MANUAL_GENERADO: ManualGenerado = {
       "id": "detalle-pedido",
       "capitulo": "Pedidos",
       "titulo": "Abrir un pedido",
-      "texto": "Clickeás la fila y se abre el detalle: los productos con sus cantidades, el total, los datos del cliente, cómo pagó y cómo lo recibe.\n\nDesde ahí lo movés al estado que corresponde. Cada cambio queda registrado y, según lo que hayas configurado en Notificaciones, dispara el aviso al cliente.\n\nSacar un pedido de la lista: en cada fila hay un ícono de papelera (\"Eliminar\") y, si tildás varios pedidos, aparece \"Eliminar\" en la barra de arriba. Te pide confirmación y el pedido deja de verse en la lista y en los reportes. No se borra de forma definitiva (queda guardado y registrado), pero tampoco se devuelve el stock ni se anula ningún cobro: es para ordenar la pantalla, por ejemplo para limpiar pedidos de prueba.\n\nDato: Si el pago fue con Mercado Pago, en el detalle ves la comisión que se llevó esa venta puntual. Ese mismo número, sumado por período, es el KPI \"Comisión MP\" del Inicio.",
+      "texto": "Clickeás la fila y se abre el detalle: los productos con sus cantidades, el total, los datos del cliente, cómo pagó y cómo lo recibe.\n\nDesde ahí lo movés al estado que corresponde. Cada cambio queda registrado y, según lo que hayas configurado en Notificaciones, dispara el aviso al cliente.\n\nSacar un pedido de la lista: en cada fila hay un ícono de papelera (\"Eliminar\") y, si tildás varios pedidos, aparece \"Eliminar\" en la barra de arriba. Te pide confirmación y el pedido deja de verse en la lista y en los reportes. No se borra de forma definitiva (queda guardado y registrado), pero tampoco se devuelve el stock ni se anula ningún cobro: es para ordenar la pantalla, por ejemplo para limpiar pedidos de prueba. Si ya lo habías confirmado y querés que vuelva el stock, cancelalo antes de eliminarlo.\n\nDato: Si el pago fue con Mercado Pago, en el detalle ves la comisión que se llevó esa venta puntual. Ese mismo número, sumado por período, es el KPI \"Comisión MP\" del Inicio.",
       "destino": {
         "seccion": "pedidos",
         "label": "Ir a Pedidos"
@@ -654,7 +654,7 @@ export const MANUAL_GENERADO: ManualGenerado = {
       "id": "cfg-notificaciones",
       "capitulo": "Configuración",
       "titulo": "Notificaciones",
-      "texto": "Una grilla donde elegís, evento por evento, si querés el aviso en el panel (la campana), por email (a tu correo y al de tu equipo), los dos, o ninguno.\n\nVentas:\n- Nuevo pedido: Cada vez que entra un pedido nuevo.\n- Pedidos nuevos por WhatsApp: Un interruptor aparte, debajo de la grilla, prendido de entrada. Es del plan Avanzado (también durante los días gratis). Cuando un cliente compra en la tienda, Orbi le escribe al dueño desde el WhatsApp de Órbita con el número de pedido, quién compró, el total, los productos y si es con envío a domicilio o para retirar en el local, y un botón que abre el pedido en el panel. Llega al WhatsApp de atención de la tienda (Configuración → General → Contacto) o, si ese no sirve, al último número desde el que el dueño le escribió a Orbi. Si el cliente paga con Mercado Pago, avisa cuando el pago se aprueba. No avisa por las ventas cargadas a mano en el panel.\n- Pago confirmado: Se acreditó un pago que estaba pendiente.\n- Pedido cancelado: Un pedido se canceló.\n- Cancelación pedida: Un cliente pidió cancelar un pedido ya confirmado.\n- Devolución: Un cliente inició una devolución.\n\nOrbi en WhatsApp e Instagram:\n- Un chat necesita atención: Orbi te pasó un chat de WhatsApp o de Instagram: un reclamo, una duda que no pudo resolver o alguien que pidió hablar con una persona. Te llega por la campana y por email (a lo sumo uno por chat cada 30 minutos), con el motivo, el último mensaje y el link al chat.\n- Pedido pendiente de Orbi: Orbi tomó un pedido por WhatsApp o por Instagram y quedó pendiente: falta coordinar el pago y la entrega. También te llega por la campana y por email. Si es de Instagram, el aviso te recuerda que solo podés escribirle dentro de las 24 horas de su último mensaje.\n\nStock y clientes:\n- Stock crítico: Un producto llegó a su stock mínimo.\n- Cliente nuevo: Se registró un cliente nuevo.\n\nResúmenes:\n- Resumen diario: Cómo cerró el día, todas las noches.\n- Reporte semanal: Los números de la semana, los lunes.\n- Reporte semanal por WhatsApp: Un interruptor aparte, debajo de la grilla, prendido de entrada. Los lunes Órbita le escribe al WhatsApp de atención de la tienda (el que se carga en Configuración → General → Contacto) con cuánto vendió y cuánta gente entró, y un botón que abre el reporte completo: lo que más miraron, lo que más se vendió, lo que miran y no compran, lo que se quedó sin stock y dos o tres consejos para la semana. Si la tienda no cargó ese número, o el número es el mismo que tiene conectado a Orbi, el reporte le llega por email. El link dura 90 días y lo puede abrir cualquiera que lo tenga.\n\nConsejo: Si recién arrancás, dejá \"Nuevo pedido\" por mail: es el aviso que no querés perderte. El resto lo vas afinando cuando el volumen crezca.",
+      "texto": "Una grilla donde elegís, evento por evento, si querés el aviso en el panel (la campana), por email (a tu correo y al de tu equipo), los dos, o ninguno.\n\nVentas:\n- Nuevo pedido: Cada vez que entra un pedido nuevo.\n- Pedidos nuevos por WhatsApp: Un interruptor aparte, debajo de la grilla, prendido de entrada. Es del plan Avanzado (también durante los días gratis). Cuando un cliente compra en la tienda, Orbi le escribe al dueño desde el WhatsApp de Órbita con el número de pedido, quién compró, el total, los productos y si es con envío a domicilio o para retirar en el local, y un botón que abre el pedido en el panel. Si el pedido está pendiente, trae además los botones Confirmar pedido y Cancelar pedido: confirmás desde el chat (se descuenta el stock y al cliente le llega el correo) y después lo vas pasando de estado con los botones que siguen. Al cancelar, elegís si al cliente le avisamos por correo o no. Y si el pedido es muy distinto de los de siempre (mucho más grande, varios seguidos en pocos minutos, o de alguien con otros pedidos sin confirmar), Orbi te lo dice para que le escribas antes de confirmarlo. Llega al WhatsApp de atención de la tienda (Configuración → General → Contacto) o, si ese no sirve, al último número desde el que el dueño le escribió a Orbi. Si el cliente paga con Mercado Pago, avisa cuando el pago se aprueba. No avisa por las ventas cargadas a mano en el panel.\n- Pago confirmado: Se acreditó un pago que estaba pendiente.\n- Pedido cancelado: Un pedido se canceló.\n- Cancelación pedida: Un cliente pidió cancelar un pedido ya confirmado.\n- Devolución: Un cliente inició una devolución.\n\nOrbi en WhatsApp e Instagram:\n- Un chat necesita atención: Orbi te pasó un chat de WhatsApp o de Instagram: un reclamo, una duda que no pudo resolver o alguien que pidió hablar con una persona. Te llega por la campana y por email (a lo sumo uno por chat cada 30 minutos), con el motivo, el último mensaje y el link al chat.\n- Pedido pendiente de Orbi: Orbi tomó un pedido por WhatsApp o por Instagram y quedó pendiente: falta coordinar el pago y la entrega. También te llega por la campana y por email. Si es de Instagram, el aviso te recuerda que solo podés escribirle dentro de las 24 horas de su último mensaje.\n\nStock y clientes:\n- Stock crítico: Un producto llegó a su stock mínimo.\n- Cliente nuevo: Se registró un cliente nuevo.\n\nResúmenes:\n- Resumen diario: Cómo cerró el día, todas las noches.\n- Reporte semanal: Los números de la semana, los lunes.\n- Reporte semanal por WhatsApp: Un interruptor aparte, debajo de la grilla, prendido de entrada. Los lunes Órbita le escribe al WhatsApp de atención de la tienda (el que se carga en Configuración → General → Contacto) con cuánto vendió y cuánta gente entró, y un botón que abre el reporte completo: lo que más miraron, lo que más se vendió, lo que miran y no compran, lo que se quedó sin stock y dos o tres consejos para la semana. Si la tienda no cargó ese número, o el número es el mismo que tiene conectado a Orbi, el reporte le llega por email. El link dura 90 días y lo puede abrir cualquiera que lo tenga.\n\nConsejo: Si recién arrancás, dejá \"Nuevo pedido\" por mail: es el aviso que no querés perderte. El resto lo vas afinando cuando el volumen crezca.",
       "destino": {
         "seccion": "configuracion",
         "vista": "notificaciones",
@@ -703,6 +703,28 @@ export const MANUAL_GENERADO: ManualGenerado = {
         "seccion": "configuracion",
         "vista": "peligro",
         "label": "Abrir Zona peligrosa"
+      }
+    },
+    {
+      "id": "fac-activar",
+      "capitulo": "Facturas",
+      "titulo": "Activar la facturación con ARCA",
+      "pista": "factura electrónica, AFIP, CAE, punto de venta, delegar",
+      "texto": "Con esto emitís facturas A, B o C con tu CUIT sin entrar a la página de ARCA. El módulo Facturas aparece en el menú solo cuando el servicio está habilitado: si no lo ves, todavía no está disponible.\n\n- Tocá \"Quiero facturar\".\n- En ARCA, creá un punto de venta para web services (con clave fiscal nivel 3).\n- En ARCA, delegá \"Facturación Electrónica\" al CUIT de Órbita que muestra la pantalla.\n- Completá tus datos fiscales y tocá \"Guardar datos\".\n- El equipo de Órbita revisa la delegación y habilita tu CUIT. Después, con \"Probar conexión con ARCA\" ves si falta algo.",
+      "destino": {
+        "seccion": "facturacion",
+        "label": "Ir a Facturas"
+      }
+    },
+    {
+      "id": "fac-emitir",
+      "capitulo": "Facturas",
+      "titulo": "Emitir, anular y descargar facturas",
+      "pista": "facturar un pedido, nota de crédito, PDF, factura pendiente",
+      "texto": "Se factura desde el detalle del pedido: tocá \"Facturar\", elegí a nombre de quién y confirmá con \"Emitir factura\". La letra la elige Órbita según tu condición y la del comprador. Nunca se factura sola.\n\nCon \"Descargar PDF\" bajás la factura con su CAE y su código QR. Para anularla usá \"Anular con nota de crédito\": es por el total y no se puede deshacer.\n\nSi ARCA no responde, la factura queda pendiente: tocá \"Reintentar\" más tarde y no se duplica. Todo lo emitido está en Facturas, y desde ahí también se anula.",
+      "destino": {
+        "seccion": "facturacion",
+        "label": "Ir a Facturas"
       }
     },
     {
@@ -1029,6 +1051,13 @@ export const MANUAL_GENERADO: ManualGenerado = {
       ]
     },
     {
+      "id": "facturacion",
+      "label": "Facturas",
+      "permisos": [
+        "orders.view"
+      ]
+    },
+    {
       "id": "clientes",
       "label": "Clientes",
       "permisos": [
@@ -1099,7 +1128,14 @@ export const MANUAL_GENERADO: ManualGenerado = {
           "capitulo": "El panel de Turnos",
           "titulo": "Las secciones del panel",
           "pista": "dónde está cada cosa, el menú de la izquierda",
-          "texto": "Todo está en la barra de la izquierda, agrupado en Hoy, Negocio y Reservas, más Configuración y Avanzado.\n\n- Resumen: Cómo viene el día: los turnos, la ocupación, los huecos libres y lo que falta confirmar.\n- Agenda: Los turnos por día, semana o mes, con quién atiende cada uno. Debajo del título, la lista de espera cuando hay alguien esperando.\n- Clientes o Pacientes: Cada persona que reservó, con sus visitas, lo que gastó y su historial.\n- Servicios: Lo que se ofrece, con su duración y su precio.\n- Equipo: Quién trabaja en el negocio, su agenda, su rol y cómo cobra.\n- Espacios: Solo en los negocios que agendan por sala, cabina o equipo (no por profesional): cada espacio es una columna de la agenda.\n- Ganancias: Lo facturado y cobrado, y la liquidación de cada persona del equipo.\n- Reglas de reserva: Cuándo se puede reservar, la confirmación, la seña y las cancelaciones.\n- Recordatorios y mensajes: El recordatorio automático, el WhatsApp del negocio y los mensajes para cada turno.\n- Pagos: Las señas que faltan cobrar, y el cobro online de la seña con Mercado Pago.\n- Configuración: Datos del negocio, Horarios, Apariencia, Dominio y Suscripción.\n\nArriba está el buscador de turnos y clientes, y la campanita con lo que necesita atención: turnos por confirmar y turnos nuevos.\n\nDato: En Avanzado están Tarjeta de fidelidad, Regla para quien falta, Te toca volver y Catálogo online; según el rubro aparecen todas o algunas. La regla para quien falta va en todos los planes. Las demás, y Orbi contestando tu WhatsApp, son del paquete Avanzado, que se suma a cualquier plan desde Configuración → Suscripción (Centro y la prueba gratis ya lo traen). Vender paquetes de sesiones, cobrar abonos mensuales y poner precios por horario todavía no se puede."
+          "texto": "Todo está en la barra de la izquierda, agrupado en Hoy, Negocio y Reservas, más Configuración y Avanzado.\n\n- Resumen: Cómo viene el día: los turnos, la ocupación, los huecos libres y lo que falta confirmar.\n- Agenda: Los turnos por día, semana o mes, con quién atiende cada uno. Debajo del título, la lista de espera cuando hay alguien esperando.\n- Clientes o Pacientes: Cada persona que reservó, con sus visitas, lo que gastó y su historial.\n- Servicios: Lo que se ofrece, con su duración y su precio.\n- Equipo: Quién trabaja en el negocio, su agenda, su rol y cómo cobra.\n- Espacios: Solo en los negocios que agendan por sala, cabina o equipo (no por profesional): cada espacio es una columna de la agenda.\n- Ganancias: Lo facturado y cobrado, y la liquidación de cada persona del equipo.\n- Facturas: La factura electrónica de ARCA con el CUIT del negocio. Aparece solo si el servicio está habilitado.\n- Reglas de reserva: Cuándo se puede reservar, la confirmación, la seña y las cancelaciones.\n- Recordatorios y mensajes: El recordatorio automático, el WhatsApp del negocio y los mensajes para cada turno.\n- Pagos: Las señas que faltan cobrar, y el cobro online de la seña con Mercado Pago.\n- Configuración: Datos del negocio, Horarios, Apariencia, Dominio y Suscripción.\n\nArriba está el buscador de turnos y clientes, y la campanita con lo que necesita atención: turnos por confirmar y turnos nuevos.\n\nDato: En Avanzado están Tarjeta de fidelidad, Regla para quien falta, Te toca volver y Catálogo online; según el rubro aparecen todas o algunas. La regla para quien falta va en todos los planes. Las demás, y Orbi contestando tu WhatsApp, son del paquete Avanzado, que se suma a cualquier plan desde Configuración → Suscripción (Centro y la prueba gratis ya lo traen). Vender paquetes de sesiones, cobrar abonos mensuales y poner precios por horario todavía no se puede."
+        },
+        {
+          "id": "turnos.primeros-pasos",
+          "capitulo": "El panel de Turnos",
+          "titulo": "Los primeros pasos",
+          "pista": "por dónde empiezo, recién creé mi negocio, tutorial, guía",
+          "texto": "La primera vez que el dueño entra al panel, una guía lo lleva de a un paso: revisar los servicios y precios, sumar al equipo (o cargar las cabinas, consultorios o equipos, según el rubro), elegir cómo se ve su página y agendar el primer turno. Quien eligió el plan Independiente no tiene el paso del equipo.\n\nCada paso se abre desde el Resumen y, ya en su pantalla, una franja arriba dice qué tocar. Más tarde la calla por un día y Ahora no saltea ese paso. Al final muestra las secciones que más se usan, el link de reservas para copiar y cómo escribirle a Orbi por WhatsApp.\n\nDato: Aparece solo en un negocio nuevo, sin turnos ni clientes cargados. La ven el dueño y los administradores."
         },
         {
           "id": "turnos.que-ve-cada-uno",
@@ -1225,7 +1261,35 @@ export const MANUAL_GENERADO: ManualGenerado = {
           "capitulo": "Ganancias",
           "titulo": "Pagarle a alguien del equipo",
           "pista": "liquidar, marcar como pagado, deshacer un pago, alquiler",
-          "texto": "1. Abrí su liquidación: Tocá a la persona en Ganancias. Se ve la cuenta renglón por renglón y los turnos que la componen.\n2. Registrá el pago: Tocá Marcar como pagado · $…. Queda al día hasta hoy y lo pendiente vuelve a cero.\n\nSi la persona alquila el lugar, es al revés: ella le paga al negocio, y el botón es Registrar cobro · $….\n\nAbajo de la liquidación está la lista de pagos hechos, del más nuevo al más viejo. Si el último se registró por error, \"Deshacer\" lo borra y lo que cubría vuelve a figurar como pendiente. Solo se puede deshacer el último.\n\n\"Cambiar cómo cobra\" cambia su forma de pago, y \"Avisarle\" arma un mensaje con su liquidación para mandarle por WhatsApp.\n\nDato: Quien solo ve lo suyo ve Mis ganancias: su liquidación y sus pagos, sin poder registrar ni deshacer."
+          "texto": "1. Abrí su liquidación: Tocá a la persona en Ganancias. Se ve la cuenta renglón por renglón y los turnos que la componen.\n2. Registrá el pago: Tocá Marcar como pagado · $…. Queda al día hasta hoy y lo pendiente vuelve a cero.\n\nSi le diste adelantos, se restan solos: la liquidación muestra cuánto le corresponde, cuánto ya le adelantaste y lo que queda por pagarle. Un adelanto que no entra entero queda para la próxima.\n\nSi la persona alquila el lugar, es al revés: ella le paga al negocio, y el botón es Registrar cobro · $….\n\nAbajo de la liquidación está la lista de pagos hechos, del más nuevo al más viejo. Si el último se registró por error, \"Deshacer\" lo borra y lo que cubría vuelve a figurar como pendiente. Solo se puede deshacer el último.\n\n\"Cambiar cómo cobra\" cambia su forma de pago, y \"Avisarle\" arma un mensaje con su liquidación para mandarle por WhatsApp.\n\nDato: Quien solo ve lo suyo ve Mis ganancias: su liquidación, sus pagos y sus adelantos, sin poder registrar ni deshacer pagos."
+        },
+        {
+          "id": "turnos.gastos-y-adelantos",
+          "capitulo": "Ganancias",
+          "titulo": "Anotar gastos y adelantos",
+          "pista": "alquiler, insumos, luz, vale, adelanto de sueldo, cuánto queda limpio, gastos del barbero",
+          "texto": "En Ganancias, la parte Gastos junta lo que sale: tocá para anotar uno, con su monto, la fecha y en qué fue. Arriba ves lo que queda de verdad: lo del negocio menos los gastos.\n\nCon equipo podés elegir Gasto del negocio o Adelanto. El adelanto es para una persona y se descuenta solo de su próximo pago.\n\nCada persona del equipo, desde su cuenta, anota sus propios gastos (herramientas, viajes, monotributo) y ve cuánto le queda limpio. Eso es solo suyo: no se resta de lo que gana el negocio.\n\nOjo: Un adelanto que ya se descontó en un pago no se puede borrar. Si estuvo mal, primero hay que deshacer ese pago."
+        },
+        {
+          "id": "turnos.metricas",
+          "capitulo": "Ganancias",
+          "titulo": "Métricas del negocio y de cada persona",
+          "pista": "ocupación, promedio por turno, clientes que vuelven, ausencias, servicio más pedido, comparar el equipo",
+          "texto": "En Ganancias, la parte Métricas muestra cómo viene el período y lo compara con la misma cantidad de días del anterior.\n\n- Promedio por turno: Lo facturado dividido por los turnos atendidos.\n- Ocupación: Qué parte del horario de atención estuvo tomada.\n- Clientes que vuelven: De los que vinieron en el período, cuántos ya habían venido o vinieron más de una vez.\n- Ausencias: Los que no vinieron, y qué parte son de los turnos que tenían que venir.\n\nDebajo están lo facturado por día y lo que más se pide. El dueño elige De quién ver los números y compara al equipo lado a lado; quien solo ve lo suyo ve los propios."
+        },
+        {
+          "id": "turnos.activar-facturas",
+          "capitulo": "Ganancias",
+          "titulo": "Activar la factura electrónica (ARCA)",
+          "pista": "facturar, AFIP, ARCA, CAE, punto de venta, monotributo, delegar, IVA",
+          "texto": "En Facturas activás la factura electrónica: facturas A, B o C con tu CUIT, sin entrar a la página de ARCA. Es opcional y la sección aparece solo cuando el servicio está habilitado: si no la ves, todavía no está disponible.\n\n- Tocá \"Quiero facturar\".\n- En ARCA, creá un punto de venta para web services (con clave fiscal nivel 3).\n- En ARCA, delegá \"Facturación Electrónica\" al CUIT de Órbita que muestra la pantalla.\n- Completá tus datos fiscales y tocá \"Guardar datos\". Si sos responsable inscripto, elegí también el IVA de tus servicios: 21%, 10,5% o exento. Si no sabés cuál te corresponde, preguntale a tu contador.\n- El equipo de Órbita revisa la delegación y habilita tu CUIT. Después, con \"Probar conexión con ARCA\" ves si falta algo."
+        },
+        {
+          "id": "turnos.facturar-un-turno",
+          "capitulo": "Ganancias",
+          "titulo": "Facturar un turno, anular y descargar el PDF",
+          "pista": "hacer una factura, nota de crédito, PDF, factura pendiente, factura A, consumidor final",
+          "texto": "Abrí un turno ya atendido y tocá \"Facturar\". Elegí a nombre de quién y confirmá con \"Emitir factura\": sale por el precio del turno. La letra la elige Órbita según tu condición y la del comprador. Nunca se factura sola, y lo puede hacer quien tiene permiso para cobrar.\n\nCon \"Descargar PDF\" bajás la factura con su CAE y su código QR. Para anularla usá \"Anular con nota de crédito\": es por el total y no se puede deshacer.\n\nSi ARCA no responde, la factura queda pendiente: tocá \"Reintentar\" más tarde y no se duplica. Todo lo emitido está en Facturas, y desde ahí también se anula."
         },
         {
           "id": "turnos.reglas",
@@ -1239,7 +1303,28 @@ export const MANUAL_GENERADO: ManualGenerado = {
           "capitulo": "Reservas",
           "titulo": "El recordatorio automático",
           "pista": "avisar antes del turno, que no falten, recordatorio por email o WhatsApp",
-          "texto": "En Recordatorios y mensajes, el Recordatorio automático le llega solo a cada persona antes de su turno confirmado, con el link para cancelar o cambiar.\n\n- Sin recordatorio: No se manda nada.\n- Por email: Gratis, a quien dejó su email al reservar.\n- Por WhatsApp: Desde el número del negocio. Hace falta tener WhatsApp Business conectado (más abajo en la misma pantalla), y Meta cobra cada mensaje a la cuenta del negocio. A quien no tiene un celular que se pueda usar le llega por email.\n\nEn Cuándo sale elegís cuántas horas antes. Se guarda con \"Guardar cambios\".\n\nDato: Por WhatsApp, el mensaje lo tiene que aprobar Meta: la pantalla dice si ya está aprobado. Mientras tanto, o si Meta lo pausa, sale por email.\n\nDato: Además, Órbita manda un email cuando reservan, cuando se confirma, cuando cambia el horario y cuando se cancela."
+          "texto": "En Recordatorios y mensajes, el Recordatorio automático le llega solo a cada persona antes de su turno confirmado, con el link para cancelar o cambiar.\n\n- Sin recordatorio: No se manda nada.\n- Por email: Gratis, a quien dejó su email al reservar.\n- Por WhatsApp: Desde el número del negocio. Hace falta tener WhatsApp Business conectado (más abajo en la misma pantalla), y Meta cobra cada mensaje a la cuenta del negocio. A quien no tiene un celular que se pueda usar le llega por email.\n\nEn Cuándo sale elegís cuántas horas antes. Se guarda con \"Guardar cambios\".\n\nDato: Por WhatsApp, el mensaje lo tiene que aprobar Meta: la pantalla dice si ya está aprobado. Mientras tanto, o si Meta lo pausa, sale por email."
+        },
+        {
+          "id": "turnos.que-avisa-orbita",
+          "capitulo": "Reservas",
+          "titulo": "Qué correos manda Órbita y cómo apagarlos",
+          "pista": "emails automáticos, avisos al dueño, avisos al barbero, resumen de la semana, turnos de hoy, gracias por venir",
+          "texto": "En Recordatorios y mensajes, Qué avisa Órbita por correo muestra los correos que salen solos, sin costo, y tiene un interruptor para cada uno. Se guarda al tocarlo.\n\n- A tus clientes, siempre: Cuando reservan, cuando se confirma, cuando cambia el horario, cuando se cancela, cuando les toca un lugar de la lista de espera y cuando pagan la seña con Mercado Pago. Estos no se apagan.\n- A tus clientes, si querés: Gracias por venir, al día siguiente, con el link para sacar otro turno. Te esperábamos, a quien faltó: viene apagado. Si ese mensaje ya sale solo por tu WhatsApp, no se repite por correo.\n- A vos: Cada turno que alguien saca, cancela o cambia por su cuenta, las señas que se pagan, los turnos de hoy a las 7 de la mañana y, los lunes, cómo fue la semana.\n- A tu equipo: A cada persona, solo lo suyo: los turnos de su agenda, sus turnos de hoy, los pagos y adelantos que le registrás en Ganancias y su semana.\n\nDato: Al equipo le llegan recién cuando entró con su cuenta (Equipo → invitar). Al email escrito en una ficha sin cuenta no se le manda nada.\n\nDato: Quien tiene la app en el celular recibe también una notificación de cada turno. Si su rol solo ve su agenda, le llegan únicamente los suyos."
+        },
+        {
+          "id": "turnos.costo-de-whatsapp",
+          "capitulo": "Reservas",
+          "titulo": "Cuánto cuestan los recordatorios por WhatsApp",
+          "pista": "precio por mensaje, cobro de Meta, cuánto se gasta por mes, mensajes gratis",
+          "texto": "Los mensajes que salen solos desde tu WhatsApp Business los cobra Meta, en dólares, a la tarjeta que cargás en tu cuenta de Meta. Órbita no te cobra los mensajes.\n\nEn Recordatorios y mensajes está el precio de cada uno y una tabla con lo que sería por mes, de 100 a 1.000 recordatorios. Meta puede cambiar los precios: el dato final está en su cuenta.\n\nDato: El recordatorio por email es gratis, y los mensajes que mandás vos desde tu WhatsApp con un toque tampoco los cobra Meta."
+        },
+        {
+          "id": "turnos.manejar-por-whatsapp",
+          "capitulo": "Reservas",
+          "titulo": "Manejar tu negocio por WhatsApp",
+          "pista": "escribirle a Orbi, el lunes no trabajo, cerrar un día, cambiar un precio, varios negocios con el mismo celular",
+          "texto": "Le escribís a Orbi al WhatsApp de Órbita desde el celular que cargaste en tu negocio y te reconoce solo. El número está en Recordatorios y mensajes, en Manejá tu agenda por WhatsApp. Tus clientes no ven esa charla.\n\n- Preguntarle: Qué turnos hay hoy o el viernes, qué horarios quedan libres, cuánto se facturó y qué servicios hay.\n- Cerrar o abrir la agenda: «El lunes no trabajo» cierra el día, entero o en un rato, para todos o para una persona. Si ya había turnos, te avisa cuántos: no los cancela solo.\n- Turnos: Anotar uno, moverlo, cancelarlo o marcar que vino o que faltó.\n- Servicios y plata: Cambiar un precio o la duración, sumar un servicio, anotar un gasto o un adelanto.\n\nAntes de cambiar algo te muestra qué va a hacer y espera que toques Confirmar.\n\nSi con el mismo celular tenés más de un negocio, Orbi te pregunta con cuál seguir. También podés nombrarlo («en la barbería, el lunes no trabajo») o escribirle «cambiar de negocio».\n\nDato: Es del Avanzado y también anda en los días de prueba. Lo usan el dueño y los administradores; otro celular se suma con el código de Sumar otro número."
         },
         {
           "id": "turnos.whatsapp-y-orbi",
@@ -1281,7 +1366,14 @@ export const MANUAL_GENERADO: ManualGenerado = {
           "capitulo": "Avanzado",
           "titulo": "La tarjeta de fidelidad",
           "pista": "tarjeta de sellos, el séptimo corte gratis, premio por volver, fidelizar",
-          "texto": "En Avanzado → Tarjeta de fidelidad elegís qué turno es el de premio (por ejemplo El 7.º), si sale gratis o con descuento y qué servicios suman. Tocá \"Guardar cambios\" y prendela con el interruptor de arriba.\n\nCada turno que marcás como Atendido es un sello. Con la tarjeta llena, el próximo turno que reserve sale con el premio solo, sin que nadie tenga que acordarse; si pedís seña, baja en la misma proporción. La persona ve su tarjeta en el link de su turno.\n\nDato: No está en los rubros de salud, salvo medicina alternativa. La tarjeta es de la persona, no del dispositivo: se reconoce por el teléfono o el email con que reserva, igual que su ficha en Clientes. Las faltas y los turnos cancelados no suman."
+          "texto": "En Avanzado → Tarjeta de fidelidad con Sellos, elegís qué turno es el de premio (por ejemplo El 7.º), si sale gratis o con descuento y qué servicios suman. Tocá \"Guardar cambios\" y prendela con el interruptor de arriba.\n\nCada turno que marcás como Atendido es un sello. Con la tarjeta llena, el próximo turno que reserve sale con el premio solo, sin que nadie tenga que acordarse; si pedís seña, baja en la misma proporción. La persona ve su tarjeta en el link de su turno.\n\nDato: No está en los rubros de salud, salvo medicina alternativa. La tarjeta es de la persona, no del dispositivo: se reconoce por el teléfono o el email con que reserva, igual que su ficha en Clientes. Las faltas y los turnos cancelados no suman."
+        },
+        {
+          "id": "turnos.puntos-y-premios",
+          "capitulo": "Avanzado",
+          "titulo": "Puntos y premios",
+          "pista": "sumar puntos, canjear premios, programa de puntos, puntos que vencen, regalar un producto",
+          "texto": "Es el otro modo de la tarjeta de fidelidad: en lugar de sellos, cada turno da puntos y la persona los cambia por premios. Se usa uno o el otro. Está en barbería, peluquería, uñas, pestañas y cejas, depilación, estética, spa, estilistas, electroestética y medicina alternativa, con el Avanzado.\n\n1. Elegí Puntos y premios: En Avanzado → Tarjeta de fidelidad, en Cómo premiás.\n2. Decí cuántos puntos da un turno: Uno solo para todos o, si querés, otra cantidad en cada servicio. Con 0, ese servicio no suma.\n3. Cargá los premios: Con \"Agregar premio\", o con \"Traer del catálogo\" si ya tenés productos ahí. Al lado ves cuántos turnos hacen falta para cada uno.\n4. Elegí la bienvenida y el vencimiento: Los puntos pueden vencer a los 6 meses, al año o nunca. Un mes antes de que venzan sale un correo a quien dejó su email.\n5. Guardá y prendela: Tocá \"Guardar cambios\" y prendé el interruptor de arriba.\n\nLos puntos se suman solos cuando marcás el turno como Atendido. Para dar un premio, abrí la ficha de la persona en Clientes y tocá \"Canjear\": ahí también están sus movimientos y, con \"Sumar o restar\", lo que corregís a mano, siempre con un motivo. La persona ve su saldo y los premios en el link de su turno.\n\nDato: Canjea quien puede dar turnos; sumar o restar a mano, solo quien puede cambiar la configuración. Los turnos atendidos antes de prenderlo no dan puntos, y quien no dejó teléfono ni email no tiene ficha, así que no suma."
         },
         {
           "id": "turnos.regla-para-quien-falta",
@@ -1295,21 +1387,21 @@ export const MANUAL_GENERADO: ManualGenerado = {
           "capitulo": "Avanzado",
           "titulo": "Te toca volver: el aviso por WhatsApp",
           "pista": "mantenimiento, service de pestañas, recordar que vuelva, cuándo debe venir de nuevo",
-          "texto": "En Avanzado → Te toca volver le ponés a cada servicio cada cuánto conviene volver (por ejemplo, el service de pestañas cada 3 semanas). \"Usar sugeridos\" completa los tiempos típicos y después los ajustás.\n\nCuando se cumple ese tiempo y la persona no volvió ni tiene otro turno, le llega un WhatsApp con el botón para reservar. Sale solo, de 10 a 20 h y una vez por visita. Abajo está la lista de a quiénes les toca volver, con \"Escribirle\" para mandarle un mensaje vos.\n\nOjo: Necesita tu WhatsApp conectado en Mensajes. Al prender la función se pide a Meta el mensaje (o con \"Crear el mensaje\"); Meta lo revisa una vez y hasta que lo aprueba no sale ningún aviso."
+          "texto": "En Avanzado → Te toca volver le ponés a cada servicio cada cuánto conviene volver (por ejemplo, el service de pestañas cada 3 semanas). \"Usar sugeridos\" completa los tiempos típicos y después los ajustás.\n\nCuando se cumple ese tiempo y la persona no volvió ni tiene otro turno, le llega un WhatsApp con el botón para reservar. Sale solo, de 10 a 20 h y una vez por visita. Abajo está la lista de a quiénes les toca volver, con \"Escribirle\" para mandarle un mensaje vos.\n\nOjo: Con tu WhatsApp conectado, al prender la función se pide a Meta el mensaje (o con \"Crear el mensaje\"); Meta lo revisa una vez y hasta que lo aprueba no sale ningún aviso. Si no conectaste WhatsApp, le llega por correo a quien dejó su email."
         },
         {
           "id": "turnos.catalogo-online",
           "capitulo": "Avanzado",
           "titulo": "El catálogo online",
           "pista": "vender productos, mostrar productos en la página, pomadas, esmaltes, catálogo",
-          "texto": "En Avanzado → Catálogo online mostrás en tu página de reservas los productos que vendés en el local (por ejemplo, pomadas o aceite para barba). Podés \"Empezar con ejemplos\" de tu rubro y cambiarlos, o \"Empezar de cero\".\n\nPara sumar uno completá nombre y precio (la descripción, la categoría y la foto son opcionales; la foto se carga con \"Subir foto\") y tocá \"Agregar producto\". Si se te terminó uno, apagá Disponible y deja de verse. Los cambios llegan a tu página al tocar \"Guardar cambios\", y la llave de arriba prende o apaga el catálogo.\n\nTus clientes ven cada producto con el botón \"Pedirlo por WhatsApp\", que les arma el mensaje con el producto y el precio, y la aclaración de que lo retiran en el local o se lo llevan en su próximo turno. No hay carrito ni cobro online.\n\nDato: Si tu negocio no tiene WhatsApp cargado en los datos del negocio, el botón no aparece. El catálogo no está en los rubros de salud."
+          "texto": "En Avanzado → Catálogo online mostrás en tu página de reservas los productos que vendés en el local (por ejemplo, pomadas o aceite para barba). Podés \"Empezar con ejemplos\" de tu rubro y cambiarlos, o \"Empezar de cero\".\n\nPara sumar uno completá nombre y precio (la descripción, la categoría y la foto son opcionales; la foto se carga con \"Subir foto\") y tocá \"Agregar producto\". Si se te terminó uno, apagá Disponible y deja de verse. Los cambios llegan a tu página al tocar \"Guardar cambios\", y la llave de arriba prende o apaga el catálogo.\n\nTus clientes ven cada producto con el botón \"Pedirlo por WhatsApp\", que les arma el mensaje con el producto y el precio, y la aclaración de que lo retiran en el local o se lo llevan en su próximo turno. No hay carrito ni cobro online.\n\nSi Orbi contesta tu WhatsApp, también conoce esos productos: dice cuáles hay y cuánto salen, y cuando alguien quiere uno te pasa el chat para que lo separes.\n\nDato: Si tu negocio no tiene WhatsApp cargado en los datos del negocio, el botón no aparece. No está en consulta médica, centro médico, clínica, psicología ni fonoaudiología; en los demás rubros de salud va solo con productos de venta libre, sin medicamentos."
         },
         {
           "id": "turnos.datos-del-negocio",
           "capitulo": "Configuración",
           "titulo": "Los datos del negocio, el link y el QR",
           "pista": "cambiar el nombre, la dirección, el WhatsApp o el logo, compartir el link de reservas, QR para el mostrador",
-          "texto": "En Configuración → Datos del negocio están el nombre, la descripción, el logo, la dirección, el WhatsApp, el email y el Instagram. Es lo que se ve en tu página de reservas.\n\nPara el logo, tocá \"Subir logo\" y elegí la imagen. Los cambios quedan al tocar \"Guardar cambios\"; \"Descartar\" vuelve a lo último guardado.\n\nArriba está tu link de reservas: \"Copiar link\" lo copia para compartirlo, y \"Ver QR\" muestra el código para el mostrador, que se baja con \"Descargar PNG\".\n\nDato: Si atendés solo a domicilio, dejá la dirección vacía."
+          "texto": "En Configuración → Datos del negocio están el nombre, la descripción, el logo, la dirección, el WhatsApp, el email y el Instagram. Es lo que se ve en tu página de reservas.\n\nPara el logo, tocá \"Subir logo\" y elegí la imagen. Los cambios quedan al tocar \"Guardar cambios\"; \"Descartar\" vuelve a lo último guardado.\n\nArriba está tu link de reservas: \"Copiar link\" lo copia para compartirlo, y \"Ver QR\" muestra el código para el mostrador, que se baja con \"Descargar PNG\".\n\nSi todavía no confirmaste el email de tu cuenta, ahí mismo aparece el aviso para pedir el código y confirmarlo.\n\nDato: Si atendés solo a domicilio, dejá la dirección vacía."
         },
         {
           "id": "turnos.apariencia",

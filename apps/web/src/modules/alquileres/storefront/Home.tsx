@@ -10,7 +10,7 @@ import { ArrowRight, BedDouble, Bath, DoorOpen, Users, Check, ChevronLeft, Clock
 import { duracionTxt, fechaCorta, hhmm, sumarDias, diaSemana, rangoTxt, type ISO } from '@/lib/reservas/fechas'
 import { franjasDelDia } from '@/lib/reservas/disponibilidad'
 import { pesos } from '@/lib/reservas/precio'
-import { agruparNoches, motivoNoReservable, motivoNoReservableMes, nochesEntre, precioEstadia, precioMensual, primeraEntradaLibre, salidaMaxima, nochesOcupadas } from '@/lib/reservas/estadia'
+import { agruparNoches, motivoNoReservable, motivoNoReservableMes, nochesEntre, nochesMaximasDe, precioEstadia, precioMensual, primeraEntradaLibre, salidaMaxima, nochesOcupadas } from '@/lib/reservas/estadia'
 import { AHORA, HOY, aperturaDe, bloquesLibresEn, capital, cuenta, esMensual, mesesTxt, nochesTxt, ocupadoDelDia, palabrasDe, rangosOcupados, rubroPorKey, type NegocioAlquiler, type Propiedad, type Reserva } from '../datos'
 import { CalendarioRango, type Rango } from '@/design-system/reservas/Calendario'
 import { linkWhatsApp, politicaCancelacion } from '../datos/textos'
@@ -325,7 +325,7 @@ function DetallePropiedad({ negocio, reservas, propiedad: p }: P & { propiedad: 
   const [meses, setMeses] = useState(p.mensual?.minMeses ?? 1)
   const mensual = esMensual(p) && p.mensual
   const completo = rango.entrada && rango.salida
-  const motivo = mensual ? motivoNoReservableMes(entrada, meses, p.mensual!, ocupadas) : completo ? motivoNoReservable(rango.entrada!, rango.salida!, p.tarifa, ocupadas) : null
+  const motivo = mensual ? motivoNoReservableMes(entrada, meses, p.mensual!, ocupadas) : completo ? motivoNoReservable(rango.entrada!, rango.salida!, p.tarifa, ocupadas, nochesMaximasDe(p.tarifa)) : null
   const precio = !mensual && completo && !motivo ? precioEstadia(rango.entrada!, rango.salida!, p.tarifa) : null
   const precioMes = mensual && !motivo ? precioMensual(entrada, meses, p.mensual!) : null
   const hrefReserva = mensual
@@ -399,7 +399,7 @@ function DetallePropiedad({ negocio, reservas, propiedad: p }: P & { propiedad: 
                 <p className="rv-ayuda" style={{ margin: '4px 0 14px' }}>Tocá el día de entrada y después el de salida.</p>
                 <CalendarioRango mes={mes} onMes={setMes} hoy={HOY} rango={rango} onRango={setRango} minMes={HOY}
                   estadoDe={f => ({ deshabilitado: fuera(f), ocupado: tomadas.has(f), aria: tomadas.has(f) ? 'ocupado' : undefined })}
-                  salidaMaxima={e => salidaMaxima(e, ocupadas)} />
+                  salidaMaxima={e => salidaMaxima(e, ocupadas, nochesMaximasDe(p.tarifa))} />
                 {motivo && <p className="rv-error" role="alert" style={{ marginTop: 10 }}>{motivo}</p>}
                 {precio && (
                   <ul className="als-horarios" style={{ marginTop: 12 }}>
@@ -433,18 +433,19 @@ function ComoFunciona({ negocio }: { negocio: NegocioAlquiler }) {
   const palabras = palabrasDe(negocio)
   const varios = negocio.salones.length > 1
   const soloMes = t === 'estadia' && negocio.propiedades.length > 0 && negocio.propiedades.every(esMensual)
+  const mp = negocio.pagos.mpConectado
   const pasos = [
     { Icon: MousePointerClick,
       titulo: t === 'cancha' ? `Elegís ${palabras.genero === 'm' ? 'el' : 'la'} ${palabras.unidad} y el horario` : t === 'bloque' ? (varios ? `Elegís el ${palabras.unidad}, la fecha y el bloque` : 'Elegís la fecha y el bloque') : soloMes ? `Elegís ${palabras.genero === 'm' ? 'el' : 'la'} ${palabras.unidad} y desde cuándo` : `Elegís ${palabras.genero === 'm' ? 'el' : 'la'} ${palabras.unidad} y las fechas`,
       texto: t === 'cancha' ? (negocio.maxFranjas > 1 ? `Ves los horarios libres de cada ${palabras.unidad} y podés tomar varios turnos seguidos.` : `Ves los horarios libres de cada ${palabras.unidad}.`) : t === 'bloque' ? 'Después el paquete según los invitados y los extras que quieras.' : soloMes ? 'Con la fecha de entrada y los meses ves el precio final.' : real ? 'Con la entrada y la salida ves el precio final.' : 'Con la entrada y la salida ves el precio final, limpieza incluida.' },
-    // En el sitio real todavía no se cobra online: la seña se coordina con el negocio, que confirma la reserva.
+    // En el sitio real la seña se paga con Mercado Pago (y al pagarla queda confirmada) o se coordina con el negocio, que confirma la reserva.
     real && t === 'cancha'
       // Por hora, en el sitio real: no se paga nada al reservar. Con confirmación a mano el horario queda tomado y el negocio confirma; si no, queda confirmado al instante.
       ? (confirmaElNegocio
-        ? { Icon: CalendarCheck, titulo: negocio.senaPct ? `Pedís la reserva y pagás la seña del ${negocio.senaPct}%` : 'Pedís la reserva', texto: negocio.senaPct ? `El horario queda tomado a tu nombre y ${negocio.nombre} lo confirma cuando recibe la seña. El resto se paga en el lugar. ${politicaCancelacion(negocio)}` : `El horario queda tomado a tu nombre y ${negocio.nombre} te lo confirma.` }
-        : { Icon: CalendarCheck, titulo: 'Queda confirmada al instante', texto: negocio.senaPct ? `No se paga nada al reservar: la seña del ${negocio.senaPct}% se coordina con ${negocio.nombre} y el resto se paga en el lugar. ${politicaCancelacion(negocio)}` : 'Sin seña: se paga en el lugar.' })
+        ? { Icon: CalendarCheck, titulo: negocio.senaPct ? `Pedís la reserva y pagás la seña del ${negocio.senaPct}%` : 'Pedís la reserva', texto: negocio.senaPct ? `El horario queda tomado a tu nombre y ${mp ? 'se confirma cuando pagás la seña con Mercado Pago' : `${negocio.nombre} lo confirma cuando recibe la seña`}. El resto se paga en el lugar. ${politicaCancelacion(negocio)}` : `El horario queda tomado a tu nombre y ${negocio.nombre} te lo confirma.` }
+        : { Icon: CalendarCheck, titulo: 'Queda confirmada al instante', texto: negocio.senaPct ? `${mp ? `La seña del ${negocio.senaPct}% la pagás con Mercado Pago` : `No se paga nada al reservar: la seña del ${negocio.senaPct}% se coordina con ${negocio.nombre}`} y el resto se paga en el lugar. ${politicaCancelacion(negocio)}` : 'Sin seña: se paga en el lugar.' })
       : real && confirmaElNegocio
-      ? { Icon: CalendarCheck, titulo: negocio.senaPct ? `Pedís la reserva y pagás la seña del ${negocio.senaPct}%` : 'Pedís la reserva', texto: negocio.senaPct ? `Las fechas quedan tomadas a tu nombre y ${negocio.nombre} las confirma cuando recibe la seña. El resto se paga en el lugar. ${politicaCancelacion(negocio)}` : `Las fechas quedan tomadas a tu nombre y ${negocio.nombre} te las confirma.` }
+      ? { Icon: CalendarCheck, titulo: negocio.senaPct ? `Pedís la reserva y pagás la seña del ${negocio.senaPct}%` : 'Pedís la reserva', texto: negocio.senaPct ? `Las fechas quedan tomadas a tu nombre y ${mp ? 'se confirman cuando pagás la seña con Mercado Pago' : `${negocio.nombre} las confirma cuando recibe la seña`}. El resto se paga en el lugar. ${politicaCancelacion(negocio)}` : `Las fechas quedan tomadas a tu nombre y ${negocio.nombre} te las confirma.` }
       : { Icon: CalendarCheck, titulo: negocio.senaPct ? `Confirmás con la seña del ${negocio.senaPct}%` : 'Confirmás al instante', texto: negocio.senaPct ? `El resto se paga en el lugar. ${politicaCancelacion(negocio)}` : 'Sin seña: la reserva queda confirmada en el momento.' },
     real
       ? { Icon: Sparkles, titulo: 'Te queda el enlace de tu reserva', texto: `Con el código, ${t === 'cancha' ? 'el día y el horario' : 'las fechas'} y cómo cancelar. Si dejás tu email, también te llega ahí.` }

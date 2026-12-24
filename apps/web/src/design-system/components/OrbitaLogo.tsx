@@ -9,9 +9,15 @@
 // movimiento moleste (impresiones, emails renderizados a imagen, etc.). Adentro
 // de la app de Órbita no gira: es un giro que no termina nunca y hace que el
 // teléfono redibuje la pantalla todo el tiempo, que es batería.
+//
+// Quieto, el satélite va inclinado a la derecha, como en el ícono de la marca
+// (public/icon-512.png): nunca arriba en el medio.
 
 import type { CSSProperties } from 'react'
 import { useEnApp } from '@/lib/app/enApp'
+
+/** Dónde está el satélite, en grados desde arriba hacia la derecha: medido sobre public/icon-512.png. */
+const INCLINACION = 40
 
 export function OrbitaLogo({ size = 40, animated = true, style }: { size?: number; animated?: boolean; style?: CSSProperties }) {
   const enLaApp = useEnApp()
@@ -22,7 +28,7 @@ export function OrbitaLogo({ size = 40, animated = true, style }: { size?: numbe
   const sat = size < 26 ? (size * 5) / 26 : Math.max(5, Math.round(size * 0.17))
   return (
     <span aria-hidden="true" style={{ position: 'relative', width: size, height: size, display: 'inline-block', flexShrink: 0, ...style }}>
-      <style>{`@keyframes orbitaLogoSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }`}</style>
+      <style>{`@keyframes orbitaLogoSpin { from { transform: rotate(${INCLINACION}deg); } to { transform: rotate(${INCLINACION + 360}deg); } }`}</style>
       {/* Anillo de la órbita */}
       <span style={{ position: 'absolute', inset: 0, borderRadius: '50%', border: `${anillo}px solid rgba(59,130,246,0.4)`, boxSizing: 'border-box' }} />
       {/* Planeta */}
@@ -33,7 +39,7 @@ export function OrbitaLogo({ size = 40, animated = true, style }: { size?: numbe
         boxShadow: `0 0 ${Math.round(size * 0.3)}px rgba(59,130,246,0.45)`,
       }} />
       {/* Satélite en órbita */}
-      <span style={{ position: 'absolute', inset: 0, animation: gira ? 'orbitaLogoSpin 3.2s linear infinite' : undefined }}>
+      <span style={{ position: 'absolute', inset: 0, transform: `rotate(${INCLINACION}deg)`, animation: gira ? 'orbitaLogoSpin 3.2s linear infinite' : undefined }}>
         <span style={{
           position: 'absolute', top: -Math.round(sat / 2 - anillo / 2), left: '50%',
           width: sat, height: sat, borderRadius: '50%',

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" width="800" height="450" fill="none" font-family="system-ui, -apple-system, sans-serif">
+  <rect width="800" height="450" fill="#05080F" />
+  <rect x="160" y="50" width="480" height="350" rx="10" fill="#0B101D" stroke="#1B2439" stroke-width="1.5" />
+  <text x="196" y="92" fill="#E8EDF7" font-size="16" font-weight="600">Hoy: 4 turnos en Barbería Uno</text>
+  <text x="196" y="114" fill="#7E89A6" font-size="13">1 todavía está por confirmar</text>
+  <line x1="196" y1="136" x2="604" y2="136" stroke="#2D3A59" />
+  <text x="196" y="168" fill="#E8EDF7" font-size="15" font-weight="600">09:00</text>
+  <text x="262" y="168" fill="#E8EDF7" font-size="15">Bruno Díaz</text>
+  <text x="604" y="168" fill="#7E89A6" font-size="13" text-anchor="end">Corte</text>
+  <line x1="196" y1="184" x2="604" y2="184" stroke="#1B2439" />
+  <text x="196" y="214" fill="#E8EDF7" font-size="15" font-weight="600">10:00</text>
+  <text x="262" y="214" fill="#E8EDF7" font-size="15">Ana Paz</text>
+  <text x="604" y="214" fill="#7E89A6" font-size="13" text-anchor="end">Corte y barba</text>
+  <line x1="196" y1="230" x2="604" y2="230" stroke="#1B2439" />
+  <text x="196" y="260" fill="#E8EDF7" font-size="15" font-weight="600">11:30</text>
+  <text x="262" y="260" fill="#E8EDF7" font-size="15">Leo Vera</text>
+  <text x="604" y="260" fill="#7E89A6" font-size="13" text-anchor="end">Barba</text>
+  <line x1="196" y1="276" x2="604" y2="276" stroke="#1B2439" />
+  <text x="196" y="306" fill="#E8EDF7" font-size="15" font-weight="600">15:00</text>
+  <text x="262" y="306" fill="#E8EDF7" font-size="15">Carla Ruiz</text>
+  <text x="604" y="306" fill="#7E89A6" font-size="13" text-anchor="end">Corte · por confirmar</text>
+  <line x1="196" y1="322" x2="604" y2="322" stroke="#1B2439" />
+  <text x="196" y="372" fill="#7E89A6" font-size="12.5">Llega a las 7 de la mañana</text>
+</svg>

@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" width="800" height="450" fill="none" font-family="system-ui, -apple-system, sans-serif">
+  <rect width="800" height="450" fill="#05080F" />
+  <rect x="64" y="82" width="344" height="286" rx="10" fill="#0B101D" stroke="#1B2439" stroke-width="1.5" />
+  <text x="92" y="124" fill="#E8EDF7" font-size="16" font-weight="600">Tarjeta de fidelidad</text>
+  <text x="92" y="146" fill="#7E89A6" font-size="13">Lleva 6 de 10 turnos</text>
+  <circle cx="122" cy="206" r="20" fill="#17325C" stroke="#60A5FA" stroke-width="1.5" /><path d="M116 207l4 4 8-9" stroke="#60A5FA" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+  <circle cx="178" cy="206" r="20" fill="#17325C" stroke="#60A5FA" stroke-width="1.5" /><path d="M172 207l4 4 8-9" stroke="#60A5FA" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+  <circle cx="234" cy="206" r="20" fill="#17325C" stroke="#60A5FA" stroke-width="1.5" /><path d="M228 207l4 4 8-9" stroke="#60A5FA" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+  <circle cx="290" cy="206" r="20" fill="#17325C" stroke="#60A5FA" stroke-width="1.5" /><path d="M284 207l4 4 8-9" stroke="#60A5FA" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+  <circle cx="346" cy="206" r="20" fill="#17325C" stroke="#60A5FA" stroke-width="1.5" /><path d="M340 207l4 4 8-9" stroke="#60A5FA" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+  <circle cx="122" cy="264" r="20" fill="#17325C" stroke="#60A5FA" stroke-width="1.5" /><path d="M116 265l4 4 8-9" stroke="#60A5FA" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+  <circle cx="178" cy="264" r="20" stroke="#2D3A59" stroke-width="1.5" stroke-dasharray="4 4" />
+  <circle cx="234" cy="264" r="20" stroke="#2D3A59" stroke-width="1.5" stroke-dasharray="4 4" />
+  <circle cx="290" cy="264" r="20" stroke="#2D3A59" stroke-width="1.5" stroke-dasharray="4 4" />
+  <circle cx="346" cy="264" r="20" stroke="#2D3A59" stroke-width="1.5" stroke-dasharray="4 4" /><text x="346" y="268" fill="#60A5FA" font-size="10" font-weight="700" text-anchor="middle">Gratis</text>
+  <text x="92" y="330" fill="#A9B4CB" font-size="13">El próximo premio, en 4 turnos</text>
+  <rect x="432" y="82" width="304" height="134" rx="10" fill="#0B101D" stroke="#1B2439" stroke-width="1.5" />
+  <text x="456" y="118" fill="#E8EDF7" font-size="15" font-weight="600">Te toca volver</text>
+  <text x="456" y="142" fill="#A9B4CB" font-size="13">Pasaron 3 semanas de tu corte.</text>
+  <rect x="456" y="160" width="256" height="36" rx="8" fill="#17325C" />
+  <text x="584" y="183" fill="#60A5FA" font-size="13" font-weight="600" text-anchor="middle">Reservar</text>
+  <rect x="432" y="234" width="304" height="134" rx="10" fill="#0B101D" stroke="#1B2439" stroke-width="1.5" />
+  <text x="456" y="270" fill="#E8EDF7" font-size="15" font-weight="600">Regla para quien falta</text>
+  <text x="456" y="294" fill="#A9B4CB" font-size="13">Faltó 1 vez sin avisar</text>
+  <line x1="456" y1="312" x2="712" y2="312" stroke="#1B2439" />
+  <text x="456" y="340" fill="#E8EDF7" font-size="13" font-weight="600">Reserva con seña</text>
+  <path d="M700 336l4 4 8-9" stroke="#60A5FA" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+</svg>

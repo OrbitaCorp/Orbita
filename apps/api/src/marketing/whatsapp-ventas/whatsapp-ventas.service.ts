@@ -6,6 +6,7 @@ import { MailService } from '../../mail/mail.service';
 import { SubscriptionsService } from '../../subscriptions/subscriptions.service';
 import { WhatsappService, variantesWaId } from '../../whatsapp/whatsapp.service';
 import { WhatsappRuteoService, type AtencionDeLaEmpresa } from '../../whatsapp/whatsapp-ruteo.service';
+import { WhatsappAsistenteDelDuenoService } from '../../whatsapp/whatsapp-dueno-asistente';
 import { LLM_ADAPTER_BOT, type LlmAdapter, type LlmMessage } from '../../orbi/llm/llm-adapter.interface';
 import { vueltaDeTools } from '../../orbi/turno/vuelta';
 import type { MensajeEntrante } from '../../orbi/atencion/estado';
@@ -13,7 +14,7 @@ import { dormir, partirEnBloques, pausaDeEscritura } from '../../orbi/atencion/b
 import { describeError } from '../../common/utils/describe-error.util';
 import { escaparHtml } from '../../common/utils/html';
 import {
-  BIENVENIDA, GRACIAS_AL_DERIVAR, MENU, OFRECE_DEMO, OPCION, PLAZO_DERIVADO_MS, PLAZO_EQUIPO_MS, SALUDO, vuelveTrasElEquipo, TITULO_OPCION, ULTIMOS_DEL_BOT_AL_DERIVAR, derivacionDe, esMarcaAutomatica, sabeQueTieneTienda, textosAlDerivar, tiendaPropiaEn,
+  BIENVENIDA, BIENVENIDA_CON_TURNOS, GRACIAS_AL_DERIVAR, MENU, OFRECE_DEMO, OPCION, PLAZO_DERIVADO_MS, PLAZO_EQUIPO_MS, SALUDO, vuelveTrasElEquipo, TITULO_OPCION, ULTIMOS_DEL_BOT_AL_DERIVAR, derivacionDe, esMarcaAutomatica, sabeQueTieneTienda, textosAlDerivar, tiendaPropiaEn,
   DIAS_PRUEBA, enlacesDe, esPedidoDeInfo, esSaludo, esSi, promptDeVentas, respuestaDe, type Opcion, type Precios,
 } from '../instagram-ventas/contenido';
 import { MOTIVO_AL_DERIVAR, MOTIVO_ESCRIBIO_EL_EQUIPO, MOTIVO_PIDIO_PERSONA, opcionDe } from '../instagram-ventas/instagram-ventas.service';
@@ -36,8 +37,8 @@ import {
 } from '../captacion/mensajes';
 import { BOTON_NO_PAGAR, BOTON_PAGAR, esBotonDePago } from './alta/pago';
 import { SABE_DE_TURISMO, TURISMO_CON_TIENDA, fechaCorta, otroRubro as textosDeOtroRubro } from './alta/textos';
-import { OTROS_RUBROS, elEquipoDiceTurismo, esMarcaDeTurismo, mencionaTurismo, otroRubroDeMarca, otroRubroMencionado, vendeProductos, type OtroRubro } from './alta/rubros';
-import { PEDIDO_AL_ACTIVAR, diceArmar, DUDA, LIMITE_CIERRE_MS, LIMITE_MS, PEDIDO_A_LA_IA, PIDE_LA_DUDA, SILENCIO_EJEMPLO_MS, SILENCIO_MS, cerroLaCharla, cierreDelEjemplo, esHoraDeRetomar, leerDeLaIa, pendienteDe, textoConTiendaPropia, textoParaRetomar, tocaRetomar } from './seguimiento';
+import { OTROS_RUBROS, clasificacionPorPalabras, elEquipoDiceTurismo, esMarcaDeTurismo, mencionaTurismo, otroRubroDeMarca, otroRubroMencionado, vendeProductos, type OtroRubro } from './alta/rubros';
+import { PEDIDO_AL_ACTIVAR, diceArmar, DUDA, LIMITE_CIERRE_MS, LIMITE_MS, PEDIDO_A_LA_IA, PIDE_LA_DUDA, SILENCIO_EJEMPLO_MS, SILENCIO_MS, cerroLaCharla, cierreDelEjemplo, esHoraDeRetomar, leerDeLaIa, pendienteDe, textoConTiendaPropia, textoParaRetomar, tocaRetomar, tocaSeguirLosPasos } from './seguimiento';
 import {
   NOMBRE_AVISO_TIENDA_POR_WHATSAPP, NOMBRE_PRUEBA_VENCIDA, mensajeAvisoTiendaPorWhatsapp, mensajePruebaVencida, numeroWhatsApp,
   plantillaAvisoTiendaPorWhatsapp, plantillaPruebaVencida,
@@ -71,6 +72,7 @@ const ESPERA_SOCIOS_MS = 50_000;
 const DIA_MS = 86_400_000;
 /** Las charlas que ya se retomaron quedan en cron_runs con este nombre y el id de la charla: una sola vez cada una. */
 export const JOB_RETOMAR = 'whatsapp-retomar-charla';
+export const JOB_PRIMEROS_PASOS = 'whatsapp-primeros-pasos';
 const RETOMAR_POR_CORRIDA = 5;
 export const MOTIVO_PAUSA_MANUAL = 'Pausada manualmente desde el panel.';
 export const MOTIVO_TURISMO_CON_TIENDA = 'Ya tiene un espacio con este número y quiere una página de turismo: armársela.';
@@ -196,6 +198,7 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     @Optional() private readonly equipo?: NotificacionesEquipoService,
     @Optional() private readonly muestras?: MuestraWhatsappService,
     @Optional() private readonly transcripcion?: TranscripcionService,
+    @Optional() private readonly asistenteDelDueno?: WhatsappAsistenteDelDuenoService,
   ) {}
 
   onModuleInit() {
@@ -320,6 +323,19 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     const cfg = businessId ? await this.leer(businessId) : null;
     if (!businessId || !cfg?.activo || !cfg.numero || cfg.numero !== (await this.numeroConectado(businessId))) return nada;
     return (await this.muestras?.seguir(businessId, { ...this.canalDeAlta(cfg), escribiendo: async () => undefined }, ahora)) ?? nada;
+  }
+
+  /** Sigue los primeros pasos con quien creó su tienda por WhatsApp y dejó de contestar: al día siguiente. Lo corre el mismo cron. */
+  async seguirPrimerosPasos(ahora = new Date()): Promise<{ enviados: number }> {
+    const businessId = this.asistenteDelDueno ? await this.negocioId() : null;
+    if (!businessId || !this.asistenteDelDueno || !(await this.duenosPorEsteNumero(businessId))) return { enviados: 0 };
+    return this.asistenteDelDueno.recordarPrimerosPasos(businessId, ahora, {
+      desde: new Date(ahora.getTime() - LIMITE_MS),
+      // Con una hora elegida, a esa hora aunque sea temprano.
+      toca: ({ ultimaEntrada, recordarAt }) => (recordarAt ? ahora >= new Date(recordarAt) : tocaSeguirLosPasos(ultimaEntrada, ahora)),
+      libre: async (waId) => !(await this.estaEnManosDelEquipo(businessId, waId)),
+      reclamar: async (clave) => (await this.prisma.cronRun.createMany({ data: [{ job: JOB_PRIMEROS_PASOS, runKey: clave, finishedAt: new Date(), ok: true }], skipDuplicates: true })).count > 0,
+    });
   }
 
   /** Retoma una charla si corresponde. `mensajes`: los últimos, del más nuevo al más viejo. Devuelve si le escribió. */
@@ -877,8 +893,30 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     }
     const turismo = (await this.turismoDelChat(m, cfg, alta)).es;
     if (!turismo && (await this.muestras?.atender({ ...m, opcionId: OPCION.EMPEZAR }, canal, { captada: false, altaActiva: true }))) return 'si';
-    await alta.empezar(m, canal, { turismo, alActivar: true });
+    const deTurnos = turismo ? null : await this.rubroDeTurnosDelChat(m, alta);
+    await alta.empezar(m, canal, { turismo, alActivar: true, ...(deTurnos ? { turnos: true, ...deTurnos } : {}) });
     return 'si';
+  }
+
+  /** Lo que contó en la charla dice que da turnos ("soy barbero") y Turnos está abierto: el alta va por ese lado. Lo último que dijo manda. */
+  private async rubroDeTurnosDelChat(m: MensajeEntrante, alta: AltaWhatsappService): Promise<{ rubroTurnos?: string } | null> {
+    if (!(await alta.turnosAbierto())) return null;
+    const suyos = await this.prisma.message.findMany({
+      where: { conversationId: m.conversationId, conversation: { businessId: m.businessId }, sender: 'CUSTOMER' }, orderBy: { createdAt: 'desc' }, take: 30, select: { text: true },
+    });
+    for (const x of suyos) {
+      const c = clasificacionPorPalabras(x.text);
+      if (c.tipo === 'turnos') return { rubroTurnos: c.turno };
+      if (esPedidoDeAltaDeTurnos(x.text)) return {};
+      if (c.tipo === 'tienda') return null;
+    }
+    return null;
+  }
+
+  /** El saludo del bot. Con Turnos abierto habla de las dos cosas, y el botón dice «página», que sirve para las dos. */
+  private async saludoDe(alta: AltaWhatsappService | null, turismo: boolean, titulos?: Titulos): Promise<{ texto: string; titulos?: Titulos }> {
+    if (!alta || turismo || !(await alta.turnosAbierto())) return { texto: BIENVENIDA, titulos };
+    return { texto: BIENVENIDA_CON_TURNOS, titulos: { ...titulos, [OPCION.EMPEZAR]: 'Crear mi página' } };
   }
 
   private async escribioDesde(m: MensajeEntrante, desde: Date): Promise<boolean> {
@@ -1058,7 +1096,10 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     // La bienvenida y el "cómo funciona" hablan de tiendas: a alguien de turismo que todavía no armó su página se le
     // vuelve a presentar eso (a quien ya la tiene no se le insiste).
     if (turismo.armar && alta && canal && (esSaludo(m.texto) || esPedidoDeInfo(m.texto))) return alta.empezar(m, canal, { turismo: true });
-    if (esSaludo(m.texto)) return this.enviarBloques(m, [SALUDO, BIENVENIDA], menu, { titulos });
+    if (esSaludo(m.texto)) {
+      const s = await this.saludoDe(alta, turismo.es, titulos);
+      return this.enviarBloques(m, [SALUDO, s.texto], menu, { titulos: s.titulos });
+    }
     if (!muestra && esPedidoDeInfo(m.texto)) return this.responderOpcion(m, cfg, OPCION.COMO, titulos);
 
     if (cfg.usarIa && (await this.quedaIa(m.businessId, m.conversationId))) {
@@ -1079,11 +1120,15 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
       const derivacion = respuesta ? derivacionDe(respuesta) : null;
       if (derivacion) return this.derivar(m, cfg, MOTIVO_AL_DERIVAR[derivacion], textosAlDerivar(derivacion, (await this.ultimoDelNegocio(m))?.createdAt));
       if (!respuesta && turismo.armar && alta && canal) return alta.empezar(m, canal, { turismo: true });
-      if (!respuesta) return this.enviarBloques(m, [BIENVENIDA], menu, { primeroYa: true, titulos });
+      if (!respuesta) {
+        const s = await this.saludoDe(alta, turismo.es, titulos);
+        return this.enviarBloques(m, [s.texto], menu, { primeroYa: true, titulos: s.titulos });
+      }
       return this.enviarBloques(m, partirEnBloques(respuesta), menu, { primeroYa: true, titulos });
     }
     if (turismo.armar && alta && canal) return alta.empezar(m, canal, { turismo: true });
-    return this.enviarBloques(m, [BIENVENIDA], menu, { titulos });
+    const s = await this.saludoDe(alta, turismo.es, titulos);
+    return this.enviarBloques(m, [s.texto], menu, { titulos: s.titulos });
   }
 
   /** La página de turismo: arranca el alta o, si con este número ya hay un espacio hecho (se crea uno solo por número), el pedido pasa al equipo. */

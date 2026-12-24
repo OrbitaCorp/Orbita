@@ -104,31 +104,39 @@ describe('vincularPorCelular', () => {
     expect(prisma.$queryRaw).not.toHaveBeenCalled();
   });
 
-  // El chat de dueños maneja tiendas (productos, pedidos): a un negocio de Turnos no se lo vincula. Una tienda sin rubro
-  // (industry null o vacío) sí: por eso el SQL usa IS DISTINCT FROM y no "<>", que con NULL da NULL y la descartaría.
-  it('saltea los negocios de Turnos y vincula las tiendas, tengan o no rubro', async () => {
+  // Orbi maneja tiendas y turnos por este chat; Alquileres y Gimnasio, todavía no. Una tienda sin rubro (industry null)
+  // tiene que entrar: por eso el SQL usa COALESCE, que con NULL y NOT IN la descartaría.
+  it('vincula tiendas (con o sin rubro) y negocios de Turnos, y saltea los módulos que Orbi no maneja', async () => {
     const { svc, prisma } = armar([
       { business_id: 'b-turnos', whatsapp: '3757 314451', quitado: null, name: 'Barbería Lucho', industry: 'turnos' },
       { business_id: 'b-sin-rubro', whatsapp: '3757 314451', quitado: null, name: 'Sin rubro', industry: null },
+      { business_id: 'b-alquiler', whatsapp: '3757 314451', quitado: null, name: 'Cabañas', industry: 'alquileres' },
       { business_id: 'b-tienda', whatsapp: '3757 314451', quitado: null, name: 'Venus', industry: 'tienda' },
     ]);
     await expect(svc.vincularPorCelular(WA)).resolves.toEqual([
+      { businessId: 'b-turnos', tienda: 'Barbería Lucho' },
       { businessId: 'b-sin-rubro', tienda: 'Sin rubro' },
       { businessId: 'b-tienda', tienda: 'Venus' },
     ]);
     const sql = (prisma.$queryRaw.mock.calls[0][0] as string[]).join('?');
-    expect(sql).toContain("b.industry IS DISTINCT FROM 'turnos'");
+    expect(sql).toContain("COALESCE(b.industry, '') NOT IN ('alquileres', 'gimnasio')");
     expect(sql).not.toMatch(/industry\s*<>/);
   });
 });
 
 describe('enTiendas', () => {
-  it('no trae negocios de Turnos (industry es NOT NULL: "not" no deja afuera tiendas sin rubro)', async () => {
-    const findMany = jest.fn().mockResolvedValue([]);
+  it('dice de qué es cada negocio, y no trae los de los módulos que Orbi no maneja', async () => {
+    const findMany = jest.fn().mockResolvedValue([
+      { id: 'n1', businessId: 'b1', business: { name: 'Lucho', industry: 'turnos', subrubros: ['barberia'] } },
+      { id: 'n2', businessId: 'b2', business: { name: 'Venus', industry: 'tienda', subrubros: [] } },
+    ]);
     const svc = new WhatsappDuenosService({ whatsappOwnerNumber: { findMany } } as any);
-    await svc.enTiendas(WA);
+    expect(await svc.enTiendas(WA)).toEqual([
+      { id: 'n1', businessId: 'b1', tienda: 'Lucho', rubro: 'Barbería', esTurnos: true },
+      { id: 'n2', businessId: 'b2', tienda: 'Venus', rubro: 'Tienda', esTurnos: false },
+    ]);
     expect(findMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: { waId: WA, business: { deletedAt: null, industry: { not: 'turnos' } } },
+      where: { waId: WA, business: { deletedAt: null, industry: { notIn: ['alquileres', 'gimnasio'] } } },
     }));
   });
 });

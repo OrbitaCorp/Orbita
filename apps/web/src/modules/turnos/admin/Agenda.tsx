@@ -272,7 +272,7 @@ export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada,
       <Encabezado
         rotulo={vista === 'dia' ? fechaLarga(dia) : vista === 'semana' ? rangoSemana(lunes, diasSemana[diasSemana.length - 1]) : mesTxt(dia)}
         titulo="Agenda"
-        acciones={puedeAgendar ? <button type="button" onClick={() => onNuevo({ dia: Math.max(0, dia), recursoId: recursoMovil })} className="rv-btn rv-btn--primario"><Plus size={16} /> Nuevo turno</button> : undefined}
+        acciones={puedeAgendar ? <button type="button" onClick={() => onNuevo({ dia: Math.max(0, dia), recursoId: recursoMovil })} data-ayuda="turnos-nuevo" className="rv-btn rv-btn--primario"><Plus size={16} /> Nuevo turno</button> : undefined}
       />
       {arriba}
 

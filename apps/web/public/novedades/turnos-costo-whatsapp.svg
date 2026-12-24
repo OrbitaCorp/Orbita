@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" width="800" height="450" fill="none" font-family="system-ui, -apple-system, sans-serif">
+  <rect width="800" height="450" fill="#05080F" />
+  <rect x="160" y="50" width="480" height="350" rx="10" fill="#0B101D" stroke="#1B2439" stroke-width="1.5" />
+  <text x="196" y="92" fill="#E8EDF7" font-size="16" font-weight="600">Cuánto cuesta por mes</text>
+  <text x="196" y="114" fill="#7E89A6" font-size="13">US$ 0,026 por cada recordatorio</text>
+  <text x="196" y="152" fill="#7E89A6" font-size="12">Recordatorios por mes</text>
+  <text x="604" y="152" fill="#7E89A6" font-size="12" text-anchor="end">Te cuesta</text>
+  <line x1="196" y1="164" x2="604" y2="164" stroke="#2D3A59" />
+  <text x="196" y="194" fill="#E8EDF7" font-size="15" font-weight="600">100</text>
+  <text x="248" y="194" fill="#7E89A6" font-size="12.5">unos 4 por día</text>
+  <text x="604" y="194" fill="#E8EDF7" font-size="15" font-weight="600" text-anchor="end">US$ 2,60</text>
+  <line x1="196" y1="210" x2="604" y2="210" stroke="#1B2439" />
+  <text x="196" y="240" fill="#E8EDF7" font-size="15" font-weight="600">300</text>
+  <text x="248" y="240" fill="#7E89A6" font-size="12.5">unos 12 por día</text>
+  <text x="604" y="240" fill="#E8EDF7" font-size="15" font-weight="600" text-anchor="end">US$ 7,80</text>
+  <line x1="196" y1="256" x2="604" y2="256" stroke="#1B2439" />
+  <text x="196" y="286" fill="#E8EDF7" font-size="15" font-weight="600">500</text>
+  <text x="248" y="286" fill="#7E89A6" font-size="12.5">unos 19 por día</text>
+  <text x="604" y="286" fill="#E8EDF7" font-size="15" font-weight="600" text-anchor="end">US$ 13</text>
+  <line x1="196" y1="302" x2="604" y2="302" stroke="#1B2439" />
+  <text x="196" y="332" fill="#E8EDF7" font-size="15" font-weight="600">1.000</text>
+  <text x="248" y="332" fill="#7E89A6" font-size="12.5">unos 38 por día</text>
+  <text x="604" y="332" fill="#E8EDF7" font-size="15" font-weight="600" text-anchor="end">US$ 26</text>
+  
+  <text x="196" y="378" fill="#7E89A6" font-size="12.5">Se paga directo a Meta</text>
+</svg>

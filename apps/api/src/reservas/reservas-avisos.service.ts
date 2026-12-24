@@ -6,8 +6,10 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { escaparHtml } from '../common/utils/html';
 import { fmtPesos } from '../common/utils/pesos';
 import { describeError } from '../common/utils/describe-error.util';
-import { cuandoEs } from './dominio/tiempo';
+import { cuandoEs, fechaYMinutos, momentoEs, sumarDias } from './dominio/tiempo';
+import { avisosDe } from './dominio/avisos-turnos';
 import { avisoAlNegocio, type EventoDeReserva } from './avisos-al-negocio';
+import { TurnosAvisosService } from './turnos-avisos.service';
 
 /**
  * Lo máximo que una reserva hecha desde el sitio espera al aviso del negocio
@@ -17,6 +19,8 @@ import { avisoAlNegocio, type EventoDeReserva } from './avisos-al-negocio';
  * no demore la reserva. Lo normal es menos de medio segundo.
  */
 const ESPERA_DEL_AVISO_MS = 2500;
+/** Los correos de después del turno, por negocio y por día. */
+const MAX_DESPUES_DEL_TURNO = 300;
 
 // Los avisos por email de una reserva: confirmada, pendiente, cancelada,
 // reprogramada, el lugar que se liberó para alguien de la lista de espera y el
@@ -72,6 +76,8 @@ export class ReservasAvisosService {
     private readonly mail: MailService,
     // El aviso al negocio (alNegocio). Opcional para los tests que arman el service a mano.
     @Optional() private readonly notificaciones?: NotificationsService,
+    // Los correos al dueño y al equipo de Turnos, y qué agenda ve cada uno. Opcional por lo mismo.
+    @Optional() private readonly turnos?: TurnosAvisosService,
   ) {}
 
   /**
@@ -79,20 +85,52 @@ export class ReservasAvisosService {
    * (avisos-al-negocio.ts). Va al celular del dueño y del equipo según la
    * configuración de avisos. Nunca tira, y espera como mucho ESPERA_DEL_AVISO_MS.
    */
-  async alNegocio(evento: EventoDeReserva, r: Reserva, recursoNombre: string, antes?: { inicio: Date; fin: Date }): Promise<void> {
-    if (!this.notificaciones) return;
-    try {
-      const negocio = await this.prisma.business.findUnique({ where: { id: r.businessId }, select: { subrubros: true } });
-      const aviso = avisoAlNegocio({ evento, reserva: r, recursoNombre, subrubros: negocio?.subrubros ?? [], antes });
-      const envio = this.notificaciones.dispatch(evento, r.businessId, aviso).catch((e) => {
-        this.logger.warn(`No se pudo avisar al negocio la reserva ${r.id} (${evento}): ${describeError(e)}`);
-      });
-      let tope: ReturnType<typeof setTimeout> | undefined;
-      await Promise.race([envio, new Promise<void>((listo) => { tope = setTimeout(listo, ESPERA_DEL_AVISO_MS); })]);
-      clearTimeout(tope);
-    } catch (e) {
-      this.logger.warn(`No se pudo avisar al negocio la reserva ${r.id} (${evento}): ${describeError(e)}`);
-    }
+  async alNegocio(evento: EventoDeReserva | 'sena_pagada', r: Reserva, recursoNombre: string, antes?: { inicio: Date; fin: Date }): Promise<void> {
+    const turnos = r.modulo === 'TURNOS' ? this.turnos : undefined;
+    await this.conTope(r, evento, [
+      async () => {
+        if (!this.notificaciones) return;
+        const [negocio, salvo] = await Promise.all([
+          this.prisma.business.findUnique({ where: { id: r.businessId }, select: { subrubros: true } }),
+          turnos?.sinEsaAgenda(r.businessId, r.recursoId),
+        ]);
+        const aviso = avisoAlNegocio({ evento, reserva: r, recursoNombre, subrubros: negocio?.subrubros ?? [], antes });
+        await this.notificaciones.dispatch(evento === 'sena_pagada' ? 'reserva_nueva' : evento, r.businessId, salvo?.length ? { ...aviso, celular: { ...aviso.celular, salvo } } : aviso);
+      },
+      async () => { if (evento !== 'sena_pagada') await turnos?.turno(evento, r, recursoNombre, { antes }); },
+    ]);
+  }
+
+  /**
+   * Alguien del negocio cargó, canceló o movió un turno: se le avisa a quien atiende esa agenda, si no fue la misma
+   * persona. Solo Turnos, y solo de lo que todavía no pasó. Nunca tira; espera lo mismo que alNegocio.
+   */
+  async alEquipo(evento: EventoDeReserva, r: Reserva, recursoNombre: string, hizo: string | null, o: { antes?: { inicio: Date; fin: Date }; titulo?: string } = {}): Promise<void> {
+    const turnos = this.turnos;
+    if (!turnos || !hizo || r.modulo !== 'TURNOS' || r.inicio <= new Date()) return;
+    await this.conTope(r, evento, [
+      async () => {
+        if (!this.notificaciones) return;
+        const [negocio, persona] = await Promise.all([
+          this.prisma.business.findUnique({ where: { id: r.businessId }, select: { subrubros: true } }),
+          turnos.deLaAgenda(r.businessId, r.recursoId, hizo),
+        ]);
+        if (!persona) return;
+        const aviso = avisoAlNegocio({ evento, reserva: r, recursoNombre, subrubros: negocio?.subrubros ?? [], antes: o.antes, titulo: o.titulo });
+        await this.notificaciones.dispatch(evento, r.businessId, { ...aviso, celular: { ...aviso.celular, solo: [persona] } });
+      },
+      () => turnos.turno(evento, r, recursoNombre, { hizo, ...o }),
+    ]);
+  }
+
+  /** Los avisos juntos, cada uno por su cuenta (si uno falla, los otros salen) y con ESPERA_DEL_AVISO_MS como mucho. */
+  private async conTope(r: Reserva, evento: string, avisos: (() => Promise<void>)[]): Promise<void> {
+    const envio = Promise.all(avisos.map(async (a) => {
+      try { await a(); } catch (e) { this.logger.warn(`No se pudo avisar al negocio la reserva ${r.id} (${evento}): ${describeError(e)}`); }
+    }));
+    let tope: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([envio, new Promise<void>((listo) => { tope = setTimeout(listo, ESPERA_DEL_AVISO_MS); })]);
+    clearTimeout(tope);
   }
 
   urlMiReserva(negocio: Negocio, modulo: ReservaModulo, token: string): string {
@@ -175,11 +213,40 @@ export class ReservasAvisosService {
         `<p>Hola ${this.nombre(r)}, <strong>${escaparHtml(n.name)}</strong> tiene que confirmar tu ${QUE[r.modulo]}. Te avisamos por acá.</p>` +
         `<p><strong>${escaparHtml(this.queEs(r, recursoNombre, n))}</strong><br>${escaparHtml(ReservasAvisosService.cuando(r))}</p>` +
         this.plata(r, n) +
+        // En Alquileres pagar la seña online confirma sola (reservas-sena.service.ts).
+        (r.modulo === 'ALQUILERES' && n.config?.senaOnline && Number(r.sena) > Number(r.pagado) ? '<p>Al pagarla con Mercado Pago, queda confirmada en el momento.</p>' : '') +
+        (r.retenidaHasta ? `<p>Te guardamos el lugar hasta el <strong>${escaparHtml(momentoEs(r.retenidaHasta))}</strong>. Si para entonces no llegó la seña, se libera.</p>` : '') +
+        this.pie(link, r.codigo, r.modulo),
+    );
+  }
+
+  /** Falta un día para que venza el plazo de la seña y no entró ningún pago (ReservasMantenimientoService). */
+  async faltaLaSena(r: Reserva, recursoNombre: string): Promise<void> {
+    if (!r.retenidaHasta) return;
+    const hasta = momentoEs(r.retenidaHasta);
+    await this.mandar(r,
+      (n) => `Falta la seña de tu ${QUE[r.modulo]} en ${n.name}`,
+      (n, link) =>
+        `<p>Hola ${this.nombre(r)}, <strong>${escaparHtml(n.name)}</strong> todavía no registró la seña de tu ${QUE[r.modulo]}.</p>` +
+        `<p><strong>${escaparHtml(this.queEs(r, recursoNombre, n))}</strong><br>${escaparHtml(ReservasAvisosService.cuando(r))}</p>` +
+        this.plata(r, n) +
+        `<p>Te guardamos el lugar hasta el <strong>${escaparHtml(hasta)}</strong>. Después se libera. En el enlace de tu reserva está cómo pagarla; si ya la pagaste, avisale al negocio.</p>` +
         this.pie(link, r.codigo, r.modulo),
     );
   }
 
   async cancelada(r: Reserva, recursoNombre: string, sena: 'DEVUELTA' | 'PERDIDA' | 'SIN_SENA'): Promise<void> {
+    // Nadie la canceló: venció el plazo de la seña.
+    if (r.canceladaPor === 'SISTEMA') {
+      await this.mandar(r,
+        (n) => `Se liberó tu ${QUE[r.modulo]} en ${n.name}`,
+        (n) =>
+          `<p>Hola ${this.nombre(r)}, no nos llegó la seña a tiempo y el lugar se liberó: ` +
+          `<strong>${escaparHtml(this.queEs(r, recursoNombre, n))}</strong>, ${escaparHtml(ReservasAvisosService.cuando(r))}.</p>` +
+          `<p>Si todavía te interesa, podés reservar de nuevo en el sitio. Si ya habías pagado, comunicate con <strong>${escaparHtml(n.name)}</strong>.</p>`,
+      );
+      return;
+    }
     const porElNegocio = r.canceladaPor === 'NEGOCIO';
     await this.mandar(r,
       (n) => `Tu ${QUE[r.modulo]} en ${n.name} fue ${concordar(r.modulo, 'cancelado')}`,
@@ -226,6 +293,90 @@ export class ReservasAvisosService {
         `<p>Si no podés ir, cancelalo o cambialo desde el enlace: así el lugar le queda a otra persona.</p>` +
         this.pie(link, r.codigo, r.modulo),
     );
+  }
+
+  /** La seña que pagó con Mercado Pago ya entró: el comprobante. Al negocio le avisa TurnosAvisosService. */
+  async senaRecibida(r: Reserva, recursoNombre: string, monto: number): Promise<void> {
+    await Promise.all([
+      this.mandar(r,
+        (n) => `Recibimos tu seña en ${n.name}`,
+        (n, link) =>
+          `<p>Hola ${this.nombre(r)}, entró tu seña de <strong>${fmtPesos(monto)}</strong>.</p>` +
+          `<p><strong>${escaparHtml(this.queEs(r, recursoNombre, n))}</strong><br>${escaparHtml(ReservasAvisosService.cuando(r))}</p>` +
+          (Number(r.precio) > Number(r.pagado) ? `<p>Te queda por pagar ${fmtPesos(Number(r.precio) - Number(r.pagado))} en el lugar.</p>` : '') +
+          (r.estado === 'PENDIENTE' ? `<p><strong>${escaparHtml(n.name)}</strong> todavía tiene que confirmar tu ${QUE[r.modulo]}. Te avisamos por acá.</p>` : '') +
+          this.pie(link, r.codigo, r.modulo),
+      ),
+      r.modulo === 'TURNOS' ? this.turnos?.senaPagada(r, monto) : undefined,
+    ]);
+  }
+
+  // ─── Después del turno ─────────────────────────────────────────────────────
+
+  /**
+   * Al día siguiente: "gracias por venir" a quien se atendió y "te esperábamos" a quien no vino, con el link para volver
+   * a reservar. Un correo por persona, según lo que dejó prendido cada negocio. Quien ya recibe ese mensaje por el
+   * WhatsApp del negocio (whatsapp-turnos-auto.service.ts) no lo recibe otra vez por acá. Se llama una vez por día.
+   */
+  async despuesDelTurno(ahora = new Date()): Promise<{ enviados: number }> {
+    const ayer = sumarDias(fechaYMinutos(ahora).fecha, -1);
+    const configs = await this.prisma.reservaConfig.findMany({
+      where: { modulo: 'TURNOS', activo: true, business: { isActive: true, deletedAt: null, isDemo: false } }, select: { businessId: true, datos: true },
+    });
+    let enviados = 0;
+    for (const c of configs) {
+      const avisos = avisosDe(c.datos);
+      const porWhatsapp = (id: 'completado' | 'ausente') => {
+        const w = (c.datos as { turnos?: { whatsappAuto?: Record<string, { activo?: unknown }> } } | null)?.turnos?.whatsappAuto;
+        return w?.[id]?.activo === true;
+      };
+      const estados = [...(avisos.clienteGracias ? ['COMPLETADA' as const] : []), ...(avisos.clienteNoVino ? ['AUSENTE' as const] : [])];
+      if (!estados.length) continue;
+      try {
+        const reservas = await this.prisma.reserva.findMany({
+          where: { businessId: c.businessId, modulo: 'TURNOS', fecha: ayer, estado: { in: estados }, clienteEmail: { not: null } },
+          include: { recurso: { select: { nombre: true } } }, orderBy: { inicio: 'asc' }, take: MAX_DESPUES_DEL_TURNO,
+        });
+        const yaTiene = new Set<string>();
+        for (const r of reservas) {
+          const email = r.clienteEmail!.toLowerCase();
+          if (yaTiene.has(email)) continue;
+          if (r.clienteTelefono && porWhatsapp(r.estado === 'COMPLETADA' ? 'completado' : 'ausente')) continue;
+          yaTiene.add(email);
+          await (r.estado === 'COMPLETADA' ? this.gracias(r) : this.noVino(r));
+          enviados++;
+        }
+      } catch (e) {
+        this.logger.warn(`Los correos de después del turno del negocio ${c.businessId}: no salieron — ${describeError(e)}`);
+      }
+    }
+    return { enviados };
+  }
+
+  private volverAReservar = (n: Negocio, texto: string) => `<p><a href="https://${escaparHtml(n.subdomain)}.orbita.site">${texto}</a></p>`;
+
+  private async gracias(r: Reserva): Promise<void> {
+    await this.mandar(r,
+      (n) => `Gracias por venir a ${n.name}`,
+      (n) => `<p>Hola ${this.nombre(r)}, gracias por venir a <strong>${escaparHtml(n.name)}</strong>.</p><p>Cuando quieras volver, elegís el día y la hora desde acá:</p>${this.volverAReservar(n, 'Sacar otro turno')}`,
+    );
+  }
+
+  private async noVino(r: Reserva): Promise<void> {
+    await this.mandar(r,
+      (n) => `Te esperábamos en ${n.name}`,
+      (n) => `<p>Hola ${this.nombre(r)}, ayer te esperábamos en <strong>${escaparHtml(n.name)}</strong> y no pudiste venir.</p><p>Si querés, elegí otro día:</p>${this.volverAReservar(n, 'Sacar otro turno')}`,
+    );
+  }
+
+  /** "Te toca volver" por correo: para quien no tiene un WhatsApp al que escribirle, o si el negocio no conectó el suyo. */
+  async tocaVolver(p: { businessId: string; clienteId: string; clienteNombre: string; clienteEmail: string; servicioNombre: string }, tiempo: string): Promise<boolean> {
+    const n = await this.negocio({ businessId: p.businessId, modulo: 'TURNOS' });
+    if (!n) return false;
+    const que = n.subrubros.some((s) => SERVICIO_RESERVADO.has(s)) ? 'tu último turno' : p.servicioNombre.toLowerCase();
+    return this.mail.sendCustomEmail(p.clienteEmail, `Te toca volver a ${n.name}`,
+      `<p>Hola ${escaparHtml(sinEnlaces(p.clienteNombre))}, ya pasó ${escaparHtml(tiempo)} desde ${escaparHtml(que)} en <strong>${escaparHtml(n.name)}</strong>.</p>${this.volverAReservar(n, 'Elegir día y hora')}`,
+      { businessId: p.businessId, customerId: p.clienteId });
   }
 
   /** Alguien de la lista de espera tomó el lugar que se liberó. */

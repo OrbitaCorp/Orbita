@@ -7,6 +7,7 @@
 
 import { errorDeHorario } from '../../../reservas/dominio/horario';
 import type { AltaTurnosDto } from '../../../onboarding/dto/alta-turnos.dto';
+import type { PlanTurnos } from '../../../subscriptions/planes-turnos';
 import { primerEspacioDe, type RubroTurnosApi } from '../../../onboarding/rubros-turnos';
 import { normalizar } from './rubros';
 
@@ -223,7 +224,7 @@ export function serviciosDeTexto(texto: string): ServicioDeAlta[] | null {
  * Lo que recibe sembrarTurnos, como lo arma el alta web: la primera agenda es la del dueño en los rubros por profesional
  * (con su nombre) y el primer espacio en los rubros por sala.
  */
-export function altaTurnosDe(rubro: RubroTurnosApi, d: { horario: Horario; servicios: ServicioDeAlta[]; sena: number; nombreDueno: string }): AltaTurnosDto {
+export function altaTurnosDe(rubro: RubroTurnosApi, d: { horario: Horario; servicios: ServicioDeAlta[]; sena: number; nombreDueno: string; plan?: PlanTurnos }): AltaTurnosDto {
   const persona = rubro.modo === 'profesional';
   return {
     rubro: rubro.key,
@@ -233,5 +234,22 @@ export function altaTurnosDe(rubro: RubroTurnosApi, d: { horario: Horario; servi
       ? { tipo: 'PROFESIONAL', nombre: d.nombreDueno.trim().slice(0, 120) || rubro.profesional, rol: rubro.profesional, color: COLOR_PRIMERA }
       : { tipo: 'ESPACIO', nombre: primerEspacioDe(rubro), rol: 'Espacio', color: COLOR_PRIMERA },
     servicios: d.servicios.slice(0, MAX_SERVICIOS),
+    ...(d.plan ? { plan: d.plan } : {}),
   };
+}
+
+const NUMEROS: Record<string, number> = { uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, once: 11, doce: 12, trece: 13, catorce: 14, quince: 15 };
+
+/** "Solo yo", "somos 3", "dos cabinas" → el tamaño. null = no se entiende (lo mira la IA o se vuelve a preguntar). */
+export function tamanoDeTexto(texto: string): PlanTurnos | null {
+  const t = normalizar(texto).replace(/[^a-z0-9ñ ]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!t || t.split(' ').length > 6) return null;
+  if (/^mas de (5|cinco)\b/.test(t)) return 'centro';
+  const cifra = /\b(\d{1,2})\b/.exec(t);
+  const palabra = t.split(' ').find((p) => NUMEROS[p] && !(p === 'una' || p === 'uno')) ?? t.split(' ').find((p) => NUMEROS[p]);
+  const n = cifra ? Number(cifra[1]) : palabra ? NUMEROS[palabra] : null;
+  // "Yo y otro", "con mi socia": no dice cuántos, pero no es uno solo. Con "solo somos 3" manda el número.
+  if (n !== null) return n < 1 ? null : n === 1 ? 'independiente' : n <= 5 ? 'equipo' : 'centro';
+  if (/\b(socio|socia|empleado|empleada|otro|otra|equipo|varios|varias)\b/.test(t)) return null;
+  return /^(solo|sola|yo)\b|\b(solo yo|yo solo|yo sola|trabajo solo|trabajo sola|atiendo solo|atiendo sola|yo nomas)\b/.test(t) ? 'independiente' : null;
 }

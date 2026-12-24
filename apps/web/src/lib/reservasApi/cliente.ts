@@ -13,10 +13,10 @@
 // anticipación." es un 400. Ver apps/api/src/reservas/README.md.
 import { authedFetch } from '@/lib/auth/authClient'
 import { mensajeDeError } from '@/lib/api'
-import type {
+import type { MovimientoReservas,
   AnotadaEnEspera, AnotarseEnEspera, Bloqueo, CalendarioExterno, CambioDeEstado, Cancelar, ClienteReservas, ConectarCalendario, Config, ConfigPublica, Confirmar, CrearBloqueo, CrearDesdePanel,
   DisponibilidadDia, DisponibilidadRango, Espera, FiltroAgenda, GuardarConfig, GuardarRecurso, GuardarServicio, Historial, MiEspera,
-  MiReserva, MisReservas, Modulo, Noches, Pago, Paginado, ParaVolver, Recurso, Reprogramar, Reserva, ReservaConToken, Reservar, Resumen, Retener, SenaAlCancelar,
+  MiReserva, MisReservas, Modulo, Noches, Pago, Paginado, ParaVolver, PuntosDeCliente, PuntosDePersona, Recurso, Reprogramar, Reserva, ReservaConToken, Reservar, Resumen, Retener, SenaAlCancelar,
   Servicio, Tarjeta,
 } from './tipos'
 
@@ -113,6 +113,11 @@ export const panel = {
   crearBloqueo: (datos: CrearBloqueo) => delPanel<{ id: string; inicio: string; fin: string; afectadas: number }>('/bloqueos', json(datos)),
   borrarBloqueo: (id: string) => delPanel<{ ok: true }>(`/bloqueos/${id}`, { method: 'DELETE' }),
 
+  /** Gastos y adelantos de Turnos: devuelve solo lo que esa cuenta puede ver. */
+  movimientos: (modulo: Modulo, desde: string, hasta: string) => delPanel<MovimientoReservas[]>(`/movimientos${query({ modulo, desde, hasta })}`),
+  crearMovimiento: (datos: Omit<MovimientoReservas, 'id' | 'personaId'> & { modulo: Modulo; personaId?: string }) => delPanel<MovimientoReservas>('/movimientos', json(datos)),
+  borrarMovimiento: (modulo: Modulo, id: string) => delPanel<{ ok: true }>(`/movimientos/${id}${query({ modulo })}`, { method: 'DELETE' }),
+
   calendarios: (modulo: Modulo) => delPanel<CalendarioExterno[]>(`/calendarios${query({ modulo })}`),
   /** Lo conecta y lo baja en el momento: la respuesta ya trae si el enlace sirvió (`ultimoError`). */
   conectarCalendario: (datos: ConectarCalendario) => delPanel<CalendarioExterno>('/calendarios', json(datos)),
@@ -134,6 +139,12 @@ export const panel = {
   /** Avanzado de Turnos: la tarjeta de fidelidad de cada cliente (por su ficha) y a quiénes les toca volver. */
   tarjetas: () => delPanel<Record<string, Tarjeta>>('/avanzado/tarjetas'),
   paraVolver: () => delPanel<ParaVolver[]>('/avanzado/volver'),
+  /** Los puntos de un cliente (por su clave de Clientes). null si el negocio no los usa o si no tiene ficha. */
+  puntos: (clave: string) => delPanel<PuntosDeCliente | null>(`/puntos${query({ clave })}`),
+  /** `puntos` es lo que costaba el premio en la pantalla: si cambió, 409. Repetir el mismo `intento` no canjea dos veces. */
+  canjearPuntos: (datos: { clave: string; premioId: string; puntos: number; intento: string }) => delPanel<PuntosDePersona>('/puntos/canje', json(datos)),
+  /** Suma (o resta, en negativo) a mano, con el motivo. */
+  ajustarPuntos: (datos: { clave: string; puntos: number; motivo: string; intento: string }) => delPanel<PuntosDePersona>('/puntos/ajuste', json(datos)),
   historialCliente: (modulo: Modulo, clave: string) => delPanel<Reserva[]>(`/clientes/historial${query({ modulo, clave })}`),
   crear: (datos: CrearDesdePanel) => delPanel<Reserva>('', json(datos)),
   confirmar: (id: string, datos: CambioDeEstado = {}) => delPanel<Reserva>(`/${id}/confirmar`, json(datos)),

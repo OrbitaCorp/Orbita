@@ -44,9 +44,13 @@ export class ToolRegistryService {
   // las lecturas con permiso y al final las escrituras, cada grupo por
   // nombre: así un empleado o la demo (sin escrituras) comparten con el dueño
   // el comienzo de la lista.
-  getTools(surface: OrbiSurface, permissions: string[], stepName?: string, opciones?: { soloLectura?: boolean }): LlmToolDefinition[] {
+  //
+  // `modulo`: con 'turnos' van SOLO las de Turnos; sin él, ninguna de ellas. Una
+  // barbería no tiene stock ni pedidos, y una tienda no tiene agenda.
+  getTools(surface: OrbiSurface, permissions: string[], stepName?: string, opciones?: { soloLectura?: boolean; modulo?: OrbiTool['modulo'] }): LlmToolDefinition[] {
     return Array.from(this.tools.values())
       .filter(t => t.surfaces.includes(surface))
+      .filter(t => t.modulo === opciones?.modulo)
       .filter(t => !(opciones?.soloLectura && t.requiresConfirmation))
       .filter(t => !t.steps || (stepName !== undefined && t.steps.includes(stepName)))
       .filter(t =>

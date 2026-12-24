@@ -1,9 +1,9 @@
 import { AltaWhatsappService, BOTON, esPedidoDeAltaDeTurnos, type CanalDeAlta } from '../../src/marketing/whatsapp-ventas/alta/alta-whatsapp.service';
 import { clasificacionDeRespuesta, clasificacionPorPalabras, rubroTurnosPorPalabras } from '../../src/marketing/whatsapp-ventas/alta/rubros';
 import {
-  HORARIO_SUGERIDO, altaTurnosDe, horarioDeRespuesta, horarioDeTexto, horarioEnTexto, serviciosDeRespuesta, serviciosDeTexto, serviciosEnTexto,
+  HORARIO_SUGERIDO, altaTurnosDe, horarioDeRespuesta, horarioDeTexto, horarioEnTexto, serviciosDeRespuesta, serviciosDeTexto, serviciosEnTexto, tamanoDeTexto,
 } from '../../src/marketing/whatsapp-ventas/alta/turnos';
-import { rubroTurnos } from '../../src/onboarding/rubros-turnos';
+import { RUBROS_TURNOS, genteDe, preguntaDeTamano, rubroTurnos, unidadesDe } from '../../src/onboarding/rubros-turnos';
 import { PRECIOS_TURNOS_POR_DEFECTO } from '../../src/subscriptions/planes-turnos';
 import { enlacesDe, promptDeVentas } from '../../src/marketing/instagram-ventas/contenido';
 import { linkDePago, linkDePagoDelPlan } from '../../src/marketing/whatsapp-ventas/alta/textos';
@@ -93,7 +93,7 @@ function armar(o: { turnos?: boolean; clasifica?: string; horario?: string; serv
       yield { type: 'done' };
     }),
   };
-  const duenos = { vincularDesdeAlta: jest.fn().mockResolvedValue(undefined) };
+  const duenos = { vincularDesdeAlta: jest.fn().mockResolvedValue(undefined), empezarPrimerosPasos: jest.fn().mockResolvedValue(undefined) };
   const svc = new AltaWhatsappService(prisma as never, config as never, suscripciones as never, onboarding as never, auth as never, llm as never, duenos as never);
 
   const dichos: string[] = [];
@@ -221,15 +221,16 @@ describe('Alta de Turnos por WhatsApp: la charla', () => {
     await a.escribe('Barbería Lucho');
     expect(a.ultimo()).toContain('Tu página de reservas va a estar en https://barberialucho.orbita.site');
     await a.escribe('Sí, ese', BOTON.LINK_SI);
-    expect(a.ultimo()).toContain('¿A qué te dedicás?');
-
-    await a.escribe('soy barbero');
+    // Lo dice el nombre del negocio: no se le pregunta a qué se dedica, se le propone.
     expect(a.ultimo()).toContain('Te anoto como *Barbería*');
     expect(a.ultimo()).toContain('después los cambiás desde el panel');
     expect(a.ultimo()).toContain('- Corte');
     expect(a.ultimo()).toContain(`[${BOTON.SERVICIOS_SI}|${BOTON.SERVICIOS_CAMBIAR}|${BOTON.TURNOS_OTRO_RUBRO}]`);
 
     await a.escribe('Sí, así', BOTON.SERVICIOS_SI);
+    expect(a.ultimo()).toContain('¿Cuántos atienden?');
+    expect(a.ultimo()).toContain('Ahora no pagás nada');
+    await a.escribe('Solo yo', BOTON.TAMANO_UNO);
     expect(a.ultimo()).toContain('Te propongo lunes a sábado, de 9 a 13 y de 16 a 20');
     await a.escribe('Así está bien', BOTON.HORARIO_SI);
     expect(a.ultimo()).toContain('¿Dónde atendés');
@@ -257,6 +258,7 @@ describe('Alta de Turnos por WhatsApp: la charla', () => {
           senaPorcentaje: 0,
           agenda: { tipo: 'PROFESIONAL', nombre: 'Lucho', rol: 'Barbero', color: '#3B82F6' },
           servicios: barberia.servicios.map((s) => ({ nombre: s.nombre, duracionMinutos: s.duracion, precio: s.precio })),
+          plan: 'independiente',
         },
         operatesPhysical: true,
         operatesOnline: false,
@@ -265,14 +267,15 @@ describe('Alta de Turnos por WhatsApp: la charla', () => {
     });
     expect(a.fila().estado).toBe('CREADA');
     expect(a.fila().tiendaId).toBe('negocio-1');
-    // Un negocio de Turnos no se maneja por el chat de dueños (es de tiendas).
-    expect(a.duenos.vincularDesdeAlta).not.toHaveBeenCalled();
+    // Desde ese mismo chat ya puede manejar su agenda.
+    expect(a.duenos.vincularDesdeAlta).toHaveBeenCalledWith('negocio-1', expect.any(String), expect.anything());
 
-    const cierre = a.dichos.slice(-4).join('\n');
+    const cierre = a.dichos.slice(-5).join('\n');
     expect(cierre).toContain('La página de reservas de *Barbería Lucho* ya está online: https://barberialucho.orbita.site');
     expect(cierre).toContain('Atendés en tu local: Av. Misiones 123, Posadas');
     expect(cierre).toContain('Sin seña');
-    expect(cierre).toMatch(/Independiente \$[\d.]+, Equipo \$[\d.]+ o Centro \$[\d.]+/);
+    expect(cierre).toMatch(/para tu tamaño va el plan Independiente: \$[\d.]+ por mes \(Equipo sale \$[\d.]+ y Centro sale \$[\d.]+\)/);
+    expect(cierre).toContain('Una agenda: la tuya');
     expect(cierre).toContain('restablecer-contrasena');
     expect(cierre).toContain('Servicios');
     // En todo el camino de Turnos (después de la presentación) no se habla de tienda ni de productos.
@@ -285,6 +288,7 @@ describe('Alta de Turnos por WhatsApp: la charla', () => {
     await hastaElRubro(a);
     await a.escribe('hago extensiones de pestañas');
     await a.escribe('Sí, así', BOTON.SERVICIOS_SI);
+    await a.escribe('Solo yo', BOTON.TAMANO_UNO);
     await a.escribe('Así está bien', BOTON.HORARIO_SI);
     await a.escribe('A domicilio', BOTON.LUGAR_DOMICILIO);
     expect(a.ultimo()).toContain('el 30%');
@@ -302,6 +306,7 @@ describe('Alta de Turnos por WhatsApp: la charla', () => {
     await hastaElRubro(a);
     await a.escribe('soy barbero');
     await a.escribe('Sí, así', BOTON.SERVICIOS_SI);
+    await a.escribe('Solo yo', BOTON.TAMANO_UNO);
     await a.escribe('Otro horario', BOTON.HORARIO_OTRO);
     expect(a.ultimo()).toContain('Escribime tus días y horarios');
     await a.escribe('de martes a viernes de 10 a 19 y los sábados de 9 a 13');
@@ -316,6 +321,7 @@ describe('Alta de Turnos por WhatsApp: la charla', () => {
     await hastaElRubro(a);
     await a.escribe('soy barbero');
     await a.escribe('Sí, así', BOTON.SERVICIOS_SI);
+    await a.escribe('Solo yo', BOTON.TAMANO_UNO);
     await a.escribe('Otro horario', BOTON.HORARIO_OTRO);
     await a.escribe('cuando tengo ganas');
     expect(a.ultimo()).toContain('No llegué a entender el horario');
@@ -391,6 +397,7 @@ describe('Alta de Turnos por WhatsApp: la charla', () => {
     await hastaElRubro(a);
     await a.escribe('soy barbero');
     await a.escribe('Sí, así', BOTON.SERVICIOS_SI);
+    await a.escribe('Solo yo', BOTON.TAMANO_UNO);
     await a.escribe('Así está bien', BOTON.HORARIO_SI);
     await a.escribe('A domicilio', BOTON.LUGAR_DOMICILIO);
     await a.escribe('lucho@gmail.com');
@@ -399,5 +406,105 @@ describe('Alta de Turnos por WhatsApp: la charla', () => {
     expect(a.suscripciones.crearNegocioDePrueba).not.toHaveBeenCalled();
     expect(a.canal.derivar).toHaveBeenCalled();
     expect(a.fila().estado).toBe('ABANDONADA');
+  });
+});
+
+describe('Alta de Turnos por WhatsApp: cada rubro', () => {
+  /** Hasta los servicios de un rubro, elegido de la lista. */
+  async function hastaServicios(key: string, porWhatsapp = false) {
+    const a = armar();
+    if (porWhatsapp) Object.assign(a.canal, { duenosPorWhatsapp: true });
+    await a.empieza('crear mi agenda');
+    await a.escribe('Empezar', BOTON.EMPEZAR);
+    await a.escribe('Lo de Lucho');
+    await a.escribe('Sí, ese', BOTON.LINK_SI);
+    expect(a.ultimo()).toContain('¿A qué te dedicás?');
+    a.fila().paso = 'turnos_rubro_lista';
+    await a.escribe('', `ALTA_TURNOS_K_${key}`);
+    return a;
+  }
+
+  it('la lista llega a los 23 tocando, de a 10 filas y sin repetir', async () => {
+    const a = armar();
+    await a.empieza('crear mi agenda');
+    a.fila().paso = 'turnos_rubro_lista';
+    const ids: string[] = [];
+    for (const boton of [undefined, BOTON.TURNOS_LISTA_MAS, BOTON.TURNOS_LISTA_MAS_2]) {
+      if (boton) await a.escribe('', boton);
+      else await a.empieza();
+      ids.push(...a.ultimo().replace(/.*\[lista: |\]$/gs, '').split('|'));
+    }
+    const rubros = ids.filter((x) => x.startsWith('ALTA_TURNOS_K_')).map((x) => x.replace('ALTA_TURNOS_K_', ''));
+    expect([...rubros].sort()).toEqual(RUBROS_TURNOS.map((r) => r.key).sort());
+    expect(ids).toContain(BOTON.TURNOS_LISTA_OTRO);
+    expect(ids).toContain(BOTON.TURNOS_LISTA_PRODUCTOS);
+  });
+
+  it.each(RUBROS_TURNOS.map((r) => [r.key]))('%s: de punta a punta, con sus palabras y su tamaño', async (key) => {
+    const rubro = rubroTurnos(key)!;
+    const a = await hastaServicios(key, true);
+    expect(a.ultimo()).toContain(`Te anoto como *${rubro.label}*`);
+    for (const s of rubro.servicios) expect(a.ultimo()).toContain(s.nombre);
+    await a.escribe('Sí, así', BOTON.SERVICIOS_SI);
+    expect(a.ultimo()).toContain(preguntaDeTamano(rubro));
+    await a.escribe('somos 3');
+    expect(a.fila().paso).toBe('turnos_horario');
+    await a.escribe('Así está bien', BOTON.HORARIO_SI);
+    expect(a.ultimo()).toContain(`¿Dónde atendés a tus ${genteDe(rubro)}?`);
+    await a.escribe('A domicilio', BOTON.LUGAR_DOMICILIO);
+    if (rubro.sena > 0) await a.escribe('Con seña', BOTON.SENA_SI);
+    await a.escribe('lucho@gmail.com');
+    await a.escribe('Acepto', BOTON.ACEPTO);
+    const pedido = a.suscripciones.crearNegocioDePrueba.mock.calls[0][0];
+    expect(pedido.turnos.alta).toMatchObject({ rubro: key, plan: 'equipo', senaPorcentaje: rubro.sena, agenda: { tipo: rubro.modo === 'profesional' ? 'PROFESIONAL' : 'ESPACIO' } });
+    const todo = a.dichos.join('\n');
+    expect(todo).toContain(`Hasta 5 ${unidadesDe(rubro)[1]}`);
+    expect(todo).toContain('va el plan Equipo');
+    expect(todo).not.toMatch(/tienda|producto|undefined/i);
+    if (rubro.familia === 'salud') expect(todo).not.toMatch(/tus clientes/i);
+    // El último mensaje es el primer paso, y queda guardado para seguir por este chat.
+    expect(a.ultimo()).toContain('[PASO_SERVICIOS_OK|PASO_PANEL|PASO_LUEGO]');
+    expect(a.duenos.empezarPrimerosPasos).toHaveBeenCalledWith('negocio-1', NUMERO, expect.objectContaining({ paso: 'servicios', salteados: [] }));
+  });
+
+  it('a quien ya dijo a qué se dedica no se le vuelve a preguntar', async () => {
+    const a = armar();
+    await a.svc.empezar({ businessId: EMPRESA, conversationId: 'c', customerId: 'cli-1', messageId: 'm', waId: NUMERO, esTexto: true, texto: 'soy psicóloga' }, a.canal, { turnos: true });
+    await a.escribe('Empezar', BOTON.EMPEZAR);
+    await a.escribe('Lo de Ana');
+    await a.escribe('Sí, ese', BOTON.LINK_SI);
+    expect(a.ultimo()).toContain('Te anoto como *Psicología*');
+  });
+
+  it('al activarlo en una charla de Turnos se presenta con eso y pide el nombre', async () => {
+    const a = armar();
+    await a.svc.empezar({ businessId: EMPRESA, conversationId: 'c', customerId: 'cli-1', messageId: 'm', waId: NUMERO, esTexto: false, texto: '' }, a.canal, { turnos: true, rubroTurnos: 'spa', alActivar: true });
+    expect(a.dichos.join('\n')).toContain('tu página de reservas');
+    expect(a.dichos.join('\n')).not.toMatch(/tienda/i);
+    expect(a.ultimo()).toContain('¿cómo se llama tu negocio?');
+    await a.escribe('Relax');
+    await a.escribe('Sí, ese', BOTON.LINK_SI);
+    expect(a.ultimo()).toContain('Te anoto como *Spa y masajes*');
+  });
+
+  it('si los servicios los escribió él, el primer paso es el email', async () => {
+    const a = await hastaServicios('barberia', true);
+    await a.escribe('Cambiar servicios', BOTON.SERVICIOS_CAMBIAR);
+    await a.escribe('Corte, 30 min, 15000');
+    await a.escribe('Sí, así', BOTON.SERVICIOS_SI);
+    await a.escribe('Solo yo', BOTON.TAMANO_UNO);
+    await a.escribe('Así está bien', BOTON.HORARIO_SI);
+    await a.escribe('A domicilio', BOTON.LUGAR_DOMICILIO);
+    await a.escribe('lucho@gmail.com');
+    await a.escribe('Acepto', BOTON.ACEPTO);
+    expect(a.duenos.empezarPrimerosPasos).toHaveBeenCalledWith('negocio-1', NUMERO, expect.objectContaining({ paso: 'email', salteados: ['servicios'] }));
+    expect(a.ultimo()).toContain('confirmemos tu email');
+  });
+
+  it('entiende el tamaño escrito', () => {
+    for (const t of ['solo yo', 'Sola', 'trabajo solo', '1', 'una sola', 'yo']) expect([t, tamanoDeTexto(t)]).toEqual([t, 'independiente']);
+    for (const t of ['somos 3', 'dos cabinas', 'De 2 a 5', 'cinco', 'solo somos 2']) expect([t, tamanoDeTexto(t)]).toEqual([t, 'equipo']);
+    for (const t of ['somos 8', 'más de 5', 'más de cinco', 'doce']) expect([t, tamanoDeTexto(t)]).toEqual([t, 'centro']);
+    for (const t of ['yo y mi socia', 'varios', 'no sé', 'depende del día y de la época del año']) expect([t, tamanoDeTexto(t)]).toEqual([t, null]);
   });
 });

@@ -7,6 +7,9 @@ import { turnosDelDia, type ServicioBase } from '@/modules/turnos/datos/agenda'
 import { personasDe, rolesDe, type Persona, type Rol } from '@/modules/turnos/datos/equipo'
 import { temaDe } from '@/modules/turnos/storefront/tema'
 import { subdominioDe } from '@/modules/turnos/admin/configuracion/datos'
+import { sumarDias } from '@/lib/reservas/fechas'
+import { hoyISO } from '@/modules/turnos/datos/equipo'
+import type { Movimiento } from '@/modules/turnos/datos/movimientos'
 import type { DatosPanel, FuenteAgenda, OrigenTurnos } from './index'
 
 /** Catálogo: las agendas del rubro, con el rol de cada persona debajo de su nombre, y sus servicios. */
@@ -38,7 +41,23 @@ export const agendaDemo = (rubro: RubroTurnos): FuenteAgenda => ({
   delDia: (dia, recursos, semana) => turnosDelDia(rubro, recursos, semana, dia),
 })
 
+/** Los gastos y adelantos de ejemplo: del negocio, un adelanto a la segunda persona y gastos propios de ella. */
+export function movimientosDemo(): Movimiento[] {
+  const m = (id: string, tipo: Movimiento['tipo'], dia: number, concepto: string, monto: number, personaId: string | null = null): Movimiento =>
+    ({ id, tipo, personaId, fecha: sumarDias(hoyISO(), dia), concepto, monto })
+  return [
+    m('mov1', 'GASTO_NEGOCIO', -1, 'Insumos', 38000), m('mov2', 'GASTO_NEGOCIO', -3, 'Luz', 46500), m('mov3', 'GASTO_NEGOCIO', -16, 'Alquiler', 380000),
+    m('mov4', 'ADELANTO', -2, 'Adelanto', 15000, 'p2'), m('mov5', 'GASTO_PROPIO', -2, 'Transporte', 4800, 'p2'), m('mov6', 'GASTO_PROPIO', -9, 'Herramientas', 32000, 'p2'),
+  ]
+}
+let enMemoria: Movimiento[] | null = null
+
 export const origenDemo: OrigenTurnos = {
+  movimientos: {
+    listar: async () => (enMemoria ??= movimientosDemo()),
+    crear: async m => { const nuevo = { ...m, id: crypto.randomUUID() }; enMemoria = [...(enMemoria ?? movimientosDemo()), nuevo]; return nuevo },
+    borrar: async id => { enMemoria = (enMemoria ?? movimientosDemo()).filter(x => x.id !== id) },
+  },
   tipo: 'demo',
   cargar: async (rubro): Promise<DatosPanel> => ({
     ...catalogoDemo(rubro),

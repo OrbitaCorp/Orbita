@@ -1,5 +1,5 @@
 import { ForbiddenException } from '@nestjs/common';
-import { faltasPendientes, leerAvanzado, tarjetaDe, tiempoDicho, type ReservaDeCliente } from '../../src/reservas/dominio/avanzado-turnos';
+import { faltasPendientes, FIDELIDAD_DE_FABRICA, leerAvanzado, tarjetaDe, tiempoDicho, type ReservaDeCliente } from '../../src/reservas/dominio/avanzado-turnos';
 import { ReservasAvanzadoService } from '../../src/reservas/reservas-avanzado.service';
 import { WhatsappRecordatoriosService } from '../../src/whatsapp/whatsapp-recordatorios.service';
 
@@ -13,20 +13,20 @@ const datosCon = (avanzado: unknown) => ({ turnos: { avanzado } });
 describe('leerAvanzado', () => {
   it('sin nada guardado, todo apagado y de fábrica', () => {
     const a = leerAvanzado(null);
-    expect(a.fidelidad).toEqual({ activa: false, cada: 7, premio: 100, servicios: null });
+    expect(a.fidelidad).toEqual({ activa: false, modo: 'sellos', cada: 7, premio: 100, servicios: null, puntos: { porTurno: 100, servicios: {}, bienvenida: 0, venceMeses: 12, premios: [] } });
     expect(a.ausencias).toEqual({ activa: false, senaPct: 50, bloquearTras: 3 });
     expect(a.mantenimiento).toEqual({ activa: false, dias: {} });
   });
 
   it('lo que no tiene forma vuelve a lo de fábrica, campo por campo', () => {
     const a = leerAvanzado(datosCon({ fidelidad: { activa: true, cada: 1, premio: 'mucho', servicios: [] }, mantenimiento: { activa: true, dias: { s1: 21, s2: 2, s3: 'x' } } }));
-    expect(a.fidelidad).toEqual({ activa: true, cada: 7, premio: 100, servicios: null });
+    expect(a.fidelidad).toEqual({ ...FIDELIDAD_DE_FABRICA, activa: true });
     expect(a.mantenimiento.dias).toEqual({ s1: 21 });
   });
 });
 
 describe('tarjetaDe', () => {
-  const f = { activa: true, cada: 7, premio: 100, servicios: null };
+  const f = { ...FIDELIDAD_DE_FABRICA, activa: true };
 
   it('seis atendidos: el próximo es el de premio', () => {
     const t = tarjetaDe(f, [1, 2, 3, 4, 5, 6].map((n) => r('COMPLETADA', n)));
@@ -43,6 +43,10 @@ describe('tarjetaDe', () => {
     const solo = { ...f, servicios: ['s1'] };
     const t = tarjetaDe(solo, [r('COMPLETADA', 1), r('AUSENTE', 2), r('COMPLETADA', 3, { servicioId: 's2' })]);
     expect(t.sellos).toBe(1);
+  });
+
+  it('un turno que ya dio puntos no es además un sello', () => {
+    expect(tarjetaDe(f, [r('COMPLETADA', 1, { datos: { fidelidad: { puntos: 100 } } }), r('COMPLETADA', 2)]).sellos).toBe(1);
   });
 });
 
@@ -149,16 +153,17 @@ describe('ReservasAvanzadoService.paraVolver', () => {
 });
 
 describe('WhatsappRecordatoriosService.avisarParaVolver', () => {
-  const persona = { reservaId: 'r1', businessId: 'b1', clienteId: 'c1', clienteNombre: 'Ana Pérez', clienteTelefono: '3757 123456', servicioId: 's1', servicioNombre: 'Service de extensiones', fecha: '2026-12-05', dias: 21, avisadoEn: null };
-  const armar = (estado = 'APPROVED') => {
+  const persona = { reservaId: 'r1', businessId: 'b1', clienteId: 'c1', clienteNombre: 'Ana Pérez', clienteTelefono: '3757 123456', clienteEmail: 'ana@ejemplo.invalid', servicioId: 's1', servicioNombre: 'Service de extensiones', fecha: '2026-12-05', dias: 21, avisadoEn: null };
+  const armar = (estado: string | null = 'APPROVED', connected = true) => {
     const avanzado = {
       negociosConVolver: jest.fn().mockResolvedValue(['b1']),
       negocio: jest.fn().mockResolvedValue({ nombre: 'Estudio', subdominio: 'estudio' }),
       paraVolver: jest.fn().mockResolvedValue([persona]),
       marcarAvisado: jest.fn().mockResolvedValue(undefined),
     };
-    const whatsapp = { estadoPlantilla: jest.fn().mockResolvedValue({ estado, motivo: null }), enviarPlantilla: jest.fn().mockResolvedValue('wamid') };
-    return { svc: new WhatsappRecordatoriosService({} as never, {} as never, whatsapp as never, avanzado as never), avanzado, whatsapp };
+    const whatsapp = { estadoPlantilla: jest.fn().mockResolvedValue(estado && { estado, motivo: null }), enviarPlantilla: jest.fn().mockResolvedValue('wamid'), estado: jest.fn().mockResolvedValue({ connected }) };
+    const avisos = { tocaVolver: jest.fn().mockResolvedValue(true) };
+    return { svc: new WhatsappRecordatoriosService({} as never, avisos as never, whatsapp as never, avanzado as never), avanzado, whatsapp, avisos };
   };
 
   it('a la tarde sale con la plantilla y queda anotado', async () => {
@@ -174,6 +179,20 @@ describe('WhatsappRecordatoriosService.avisarParaVolver', () => {
     const { svc, whatsapp } = armar();
     expect(await svc.avisarParaVolver(new Date(Date.UTC(2026, 11, 31, 2)))).toEqual({ enviados: 0, fallidos: 0 });
     expect(whatsapp.enviarPlantilla).not.toHaveBeenCalled();
+  });
+
+  it('sin WhatsApp conectado sale por correo', async () => {
+    const { svc, avanzado, whatsapp, avisos } = armar(null, false);
+    expect(await svc.avisarParaVolver(new Date(Date.UTC(2026, 11, 30, 15)))).toEqual({ enviados: 1, fallidos: 0 });
+    expect(whatsapp.enviarPlantilla).not.toHaveBeenCalled();
+    expect(avisos.tocaVolver).toHaveBeenCalledWith(expect.objectContaining({ clienteEmail: 'ana@ejemplo.invalid' }), '3 semanas');
+    expect(avanzado.marcarAvisado).toHaveBeenCalledWith('b1', 'r1', true, expect.any(Date));
+  });
+
+  it('por WhatsApp no sale además por correo', async () => {
+    const { svc, avisos } = armar();
+    await svc.avisarParaVolver(new Date(Date.UTC(2026, 11, 30, 15)));
+    expect(avisos.tocaVolver).not.toHaveBeenCalled();
   });
 
   it('sin la plantilla aprobada no sale ni se anota', async () => {

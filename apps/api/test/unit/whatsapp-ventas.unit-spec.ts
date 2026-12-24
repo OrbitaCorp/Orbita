@@ -760,6 +760,7 @@ describe('Orbi en el WhatsApp de la empresa: turismo y traslados', () => {
       atender: jest.fn().mockResolvedValue(false),
       empezar: jest.fn().mockResolvedValue(undefined),
       turismoDe: jest.fn().mockResolvedValue(o.previo ?? { es: false, descartado: false }),
+      turnosAbierto: jest.fn().mockResolvedValue(false),
       diasDePrueba: 25,
     };
     (a.svc as unknown as { alta: unknown }).alta = alta;

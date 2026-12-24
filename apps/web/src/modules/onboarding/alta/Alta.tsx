@@ -173,7 +173,8 @@ export default function Alta({ real = false, modulo: pedido }: {
   const tope = sinElegir ? pasos.findIndex(p => p.id === sinElegir) : n
   // En el alta real el último paso que se recorre acá es "Tu cuenta": el pago es otra pantalla.
   const iCuenta = pasos.findIndex(p => p.id === 'cuenta')
-  const paso = real ? Math.min(estado.paso, iCuenta) : Math.min(estado.paso, tope)
+  // Con la URL todavía sin leer (primer pintado) no se sabe si hay rubro: ahí no se vuelve atrás.
+  const paso = real ? Math.min(estado.paso, iCuenta, router.isReady ? tope : n) : Math.min(estado.paso, tope)
   const terminado = paso >= n
   const id = pasos[Math.min(paso, n - 1)].id
   const ultimo = paso === n - 1
@@ -380,6 +381,8 @@ export default function Alta({ real = false, modulo: pedido }: {
     alError()
   }
   const pasarAlPago = () => {
+    // Turnos sin rubro (la URL lo perdió): se vuelve a elegir. Seguir de largo daría de alta una tienda.
+    if (datos.modulo === 'turnos' && !rubro) { ir(pasos.findIndex(p => p.id === 'rubro')); return }
     const turnos = datos.modulo === 'turnos' && rubro ? altaTurnosDe(datos, rubro, servicios, sena) : undefined
     const modalidades = modalidadesAlta(datos, turnos ? rubro : null)
     const conLocal = modalidades.includes('local')
@@ -503,7 +506,7 @@ export default function Alta({ real = false, modulo: pedido }: {
             {id === 'tipo' && <PasoTipo elegidos={datos.tipos} onCambio={v => poner('tipos', v)} error={intentado ? errores.tipos : undefined} />}
             {id === 'rubro' && <PasoRubro elegido={rubro} onElegir={r => setRubroDemo(r.key)} error={intentado ? errores.rubro : undefined} />}
             {id === 'servicios' && rubro && (
-              <PasoServicios rubro={rubro} servicios={servicios} onCambio={cambiarServicios} sena={sena}
+              <PasoServicios rubro={rubro} tamano={datos.tamano} onTamano={p => poner('tamano', p)} servicios={servicios} onCambio={cambiarServicios} sena={sena}
                 onSena={p => cambiar(e => ({ ...e, senas: { ...e.senas, [rubro.key]: p } }))} errores={errores} intentado={intentado} />
             )}
             {/* Los pasos propios de Alquileres y de Gimnasio: son de cada módulo, se pintan con su kit (rv-) y se bajan recién acá. */}

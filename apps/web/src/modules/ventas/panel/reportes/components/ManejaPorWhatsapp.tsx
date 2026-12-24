@@ -22,15 +22,35 @@ interface Props {
    * no se le muestra nada: es el caso de la app de celular, donde no se invita a pagar (lib/app/enApp.ts).
    */
   onVerPlan?: () => void
+  /** En qué módulo está: Turnos la muestra en Recordatorios y mensajes y habla de la agenda, no de productos. */
+  modulo?: 'tienda' | 'turnos'
   /** Celular (Inicio como app): una fila simple arriba de todo, sin la explicación larga. */
   compacto?: boolean
 }
+
+const TEXTOS = {
+  tienda: {
+    titulo: 'Manejá tu tienda por WhatsApp',
+    sinPlan: SABIAS_QUE,
+    queHace: 'Orbi es tu asistente: le mandás la foto de un producto y lo carga, te arma la imagen para publicar, cambia precios y stock, y te cuenta tus ventas.',
+    desde: 'desde el celular que cargaste en tu tienda y te reconoce solo: mandale la foto de un producto y lo carga, pedile la imagen para publicar, cambiá precios, stock, descuentos y cupones, o mandale un Excel. Todo cambio te lo confirma antes de hacerlo.',
+    para: 'para manejar tu tienda',
+  },
+  turnos: {
+    titulo: 'Manejá tu agenda por WhatsApp',
+    sinPlan: '¿Sabías que con el Avanzado podés manejar tu agenda por WhatsApp?',
+    queHace: 'Orbi es tu asistente: le decís «el lunes no trabajo» y cierra el día, te cuenta qué turnos tenés, anota o mueve uno y cambia precios.',
+    desde: 'desde el celular que cargaste en tu negocio y te reconoce solo: preguntale qué turnos tenés, decile «el lunes no trabajo», pedile que anote o mueva un turno, que cambie un precio o que anote un gasto. Todo cambio te lo confirma antes de hacerlo. Es el WhatsApp de Órbita: tus clientes no ven esta charla.',
+    para: 'para manejar tu agenda',
+  },
+} as const
 
 const digitos = (n: string) => n.replace(/\D/g, '')
 const enlace = (numero: string, texto?: string) => `https://wa.me/${digitos(numero)}${texto ? `?text=${encodeURIComponent(texto)}` : ''}`
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 
-export function ManejaPorWhatsapp({ onToast, onVerPlan, compacto = false }: Props) {
+export function ManejaPorWhatsapp({ onToast, onVerPlan, modulo = 'tienda', compacto = false }: Props) {
+  const txt = TEXTOS[modulo]
   const [estado, setEstado] = useState<PorOrbitaEstado | null>(null)
   const [abierto, setAbierto] = useState(false)
   const [codigo, setCodigo] = useState<{ codigo: string; expiraAt: string; numero: string } | null>(null)
@@ -116,7 +136,7 @@ export function ManejaPorWhatsapp({ onToast, onVerPlan, compacto = false }: Prop
         footer={<Button size="sm" variant={listo ? 'primary' : 'outline'} onClick={() => { setAbierto(false); void cargar() }}>{listo ? 'Listo' : 'Cerrar'}</Button>}
       >
         {listo ? (
-          <p className="mpw-p">Tu número quedó vinculado. Ya le podés escribir a Orbi al <strong>{numero}</strong> para manejar tu tienda.</p>
+          <p className="mpw-p">Tu número quedó vinculado. Ya le podés escribir a Orbi al <strong>{numero}</strong> {txt.para}.</p>
         ) : (
           <div className="mpw-modal">
             <p className="mpw-p">Desde el celular que querés sumar (el de un socio, un empleado u otro tuyo), mandá este mensaje al WhatsApp de Órbita (<strong>{numero}</strong>):</p>
@@ -194,11 +214,11 @@ export function ManejaPorWhatsapp({ onToast, onVerPlan, compacto = false }: Prop
             <IconoWhatsapp size={20} color={VERDE} />
           </div>
           <div className="mpw-texto">
-            <p className="mpw-titulo">{sinPlan ? SABIAS_QUE : 'Manejá tu tienda por WhatsApp'}</p>
+            <p className="mpw-titulo">{sinPlan ? txt.sinPlan : txt.titulo}</p>
             <p className="mpw-desc">
               {sinPlan
-                ? <>Orbi es tu asistente: le mandás la foto de un producto y lo carga, te arma la imagen para publicar, cambia precios y stock, y te cuenta tus ventas.</>
-                : <>Escribile a Orbi al <strong>{numero}</strong> desde el celular que cargaste en tu tienda y te reconoce solo: mandale la foto de un producto y lo carga, pedile la imagen para publicar, cambiá precios, stock, descuentos y cupones, o mandale un Excel. Todo cambio te lo confirma antes de hacerlo.</>}
+                ? txt.queHace
+                : <>Escribile a Orbi al <strong>{numero}</strong> {txt.desde}</>}
             </p>
           </div>
         </div>

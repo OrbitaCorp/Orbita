@@ -8,16 +8,16 @@ import type { SeccionDelPanel } from '../secciones'
 import type { Novedad } from './novedades'
 import { enlaceDeOrbi, useNumeroDeOrbi } from '../whatsapp/orbiPorWhatsapp'
 
-interface Props {
-    novedades: readonly Novedad[]
+interface Props<S extends string> {
+    novedades: readonly Novedad<S>[]
     indiceInicial?: number
     onCerrar: () => void
-    onIrA: (seccion: SeccionDelPanel, query?: Record<string, string>) => void
+    onIrA: (seccion: S, query?: Record<string, string>) => void
     /** Se llama con cada novedad cuya diapositiva se mostró: eso es "leerla" (ver novedades.ts). */
     onLeida?: (id: string) => void
 }
 
-export default function ModalNovedades({ novedades, indiceInicial = 0, onCerrar, onIrA, onLeida }: Props) {
+export default function ModalNovedades<S extends string = SeccionDelPanel>({ novedades, indiceInicial = 0, onCerrar, onIrA, onLeida }: Props<S>) {
     const clampedInicial = Math.min(Math.max(0, indiceInicial), Math.max(0, novedades.length - 1))
     const [idx, setIdx] = useState(clampedInicial)
     const [imgIdx, setImgIdx] = useState(0)
@@ -300,7 +300,7 @@ export default function ModalNovedades({ novedades, indiceInicial = 0, onCerrar,
                                     }}
                                     className="nov-btn nov-btn-sec"
                                 >
-                                    <span>{novedad.irA.texto}</span>
+                                    <span>{(novedad.irA.whatsappOrbi && novedad.irA.textoSinWhatsapp) || novedad.irA.texto}</span>
                                     <ArrowUpRight size={13} strokeWidth={2} aria-hidden="true" />
                                 </button>
                             )}

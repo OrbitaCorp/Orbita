@@ -123,18 +123,20 @@ describe('la ventana de WhatsApp', () => {
 })
 
 describe('Recordatorios y mensajes en un negocio real', () => {
-  const pantalla = (real: boolean, canal: 'NINGUNO' | 'EMAIL' = 'EMAIL') => texto(renderToStaticMarkup(createElement(Mensajes, {
+  const pantalla = (real: boolean, canal: 'NINGUNO' | 'EMAIL' = 'EMAIL', conEquipo = true) => texto(renderToStaticMarkup(createElement(Mensajes, {
     rubro: rubroPorKey('barberia'), avisar: () => {}, turnosHoy: [], nombreDe: () => 'Ana', onAbrir: () => {},
     ...(real ? { real: {
       negocio: 'Barbería Norte', plantillas: { confirmado: 'Te esperamos, {nombre}' }, servicio: 'Fade', enlaceReserva: () => 'https://norte.example/reserva', onGuardar: async () => {},
-      recordatorio: { canal, horas: 24 }, onRecordatorio: async () => {}, plantillaWhatsapp: async () => null,
+      recordatorio: { canal, horas: 24 }, onRecordatorio: async () => {}, avisos: { duenoDia: false }, onAvisos: async () => {}, conEquipo, plantillaWhatsapp: async () => null,
     } } : {}),
   })))
 
   it('dice lo que pasa de verdad: el recordatorio por email, los otros emails y WhatsApp desde el turno', () => {
     const t = pantalla(true)
     expect(t).toContain('Recordatorio automático')
-    expect(t).toContain('Además, Órbita les manda un email cuando reservan')
+    expect(t).toContain('Siempre les llega un correo cuando reservan')
+    for (const quien of ['A tus clientes', 'A vos', 'A tu equipo']) expect(t).toContain(quien)
+    expect(pantalla(true, 'EMAIL', false)).not.toContain('A tu equipo')
     for (const p of PLANTILLAS) expect(t).toContain(p.titulo)
     for (const demo of ['Verificado', 'Mensajes automáticos', 'salió ayer', 'Número que envía', 'prendidos']) expect(t).not.toContain(demo)
   })
@@ -149,7 +151,7 @@ describe('Recordatorios y mensajes en un negocio real', () => {
     expect(pantalla(true, 'NINGUNO')).not.toContain('Cuándo sale')
     const h = renderToStaticMarkup(createElement(Mensajes, {
       rubro: rubroPorKey('barberia'), avisar: () => {}, turnosHoy: [], nombreDe: () => 'Ana', onAbrir: () => {},
-      real: { negocio: 'N', plantillas: {}, enlaceReserva: () => '', onGuardar: async () => {}, recordatorio: { canal: 'EMAIL', horas: 24 }, onRecordatorio: async () => {}, plantillaWhatsapp: async () => null },
+      real: { negocio: 'N', plantillas: {}, enlaceReserva: () => '', onGuardar: async () => {}, recordatorio: { canal: 'EMAIL', horas: 24 }, onRecordatorio: async () => {}, avisos: {}, onAvisos: async () => {}, conEquipo: false, plantillaWhatsapp: async () => null },
     }))
     expect(h.match(/role="radio"/g)).toHaveLength(2)
     expect(h).toMatch(/aria-checked="true"[^>]*>.{0,40}Por email/)

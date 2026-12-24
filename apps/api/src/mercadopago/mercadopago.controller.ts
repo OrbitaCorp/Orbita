@@ -53,9 +53,9 @@ export class MercadopagoController {
     try {
       if (!code) throw new Error('Falta el code de Mercado Pago');
       const { businessId, subdomain } = await this.mercadopagoService.handleCallback(code, state);
-      // Un negocio de Turnos vuelve a Pagos de su panel; el resto, a la configuración de la tienda.
-      const turnos = await this.mercadopagoService.panelDeTurnos(businessId, subdomain);
-      res.redirect(turnos ?? `${this.frontendUrl}/admin/${subdomain}/ventas/configuracion?mp=connected`);
+      // Un negocio de Turnos o de Alquileres vuelve a Pagos de su panel; el resto, a la configuración de la tienda.
+      const panel = await this.mercadopagoService.panelDeReservas(businessId, subdomain);
+      res.redirect(panel ?? `${this.frontendUrl}/admin/${subdomain}/ventas/configuracion?mp=connected`);
     } catch {
       // El state firmado ya trae el businessId, pero si falló ANTES de poder
       // verificarlo (o el negocio no existe más) no hay a dónde volver con

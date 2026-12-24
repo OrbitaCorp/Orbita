@@ -127,3 +127,6 @@ INSTAGRAM_NEGOCIOS_HABILITADOS: "*"
 # creadas por dia (freno contra abuso; al llegar, la charla pasa al equipo). Se prende desde Superadmin -> Marketing.
 ALTA_WHATSAPP_DIAS_PRUEBA: "25"
 ALTA_WHATSAPP_TOPE_DIARIO: "30"
+# Facturas (ARCA, src/arca/): con "produccion" los comprobantes son reales. ARCA_CUIT_REPRESENTANTE, ARCA_CERT y
+# ARCA_KEY son secretos (ver SECRETS en deploy.sh). Sin ellos el modulo no aparece.
+ARCA_ENTORNO: "produccion"

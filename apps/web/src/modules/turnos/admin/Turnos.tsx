@@ -11,6 +11,7 @@
 // Lo que se puede hacer depende del rol de quien mira: sin permiso para cambiar
 // turnos el detalle es de solo lectura, y sin permiso para ver contactos el
 // teléfono va tapado y no hay WhatsApp.
+import { Cargando } from '@/design-system/reservas/Cargando'
 import { useEffect, useState } from 'react'
 import { History, Phone, MessageCircle, CalendarClock, Check, UserX, Ban, Coins, FileText, ShieldCheck, Timer, Wallet, StickyNote, Lock } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
@@ -20,6 +21,7 @@ import type { PasoTurno } from '../datos/origen/mapear'
 import { ChipEstado } from '@/modules/turnos/_shared/components/ChipEstado'
 import { AHORA } from '@/modules/turnos/horario'
 import { TiraDias, HorasLibres } from './piezasPanel'
+import FacturaTurno from './FacturaTurno'
 import { Modal } from '@/design-system/reservas/piezas'
 import { fechaDe, fechaLarga, indiceDia, type GrupoLibres, type TurnoAgenda } from '../datos/agenda'
 import { taparTelefono } from '../datos/equipo'
@@ -51,6 +53,8 @@ interface Props {
   puedeEditar: boolean
   /** Puede registrar la seña como cobrada. */
   puedeCobrar: boolean
+  /** Un negocio real y quien mira cobra: la factura con ARCA, si el negocio la activó. */
+  conFactura?: boolean
   /** Puede ver el teléfono y escribirle. */
   verContacto: boolean
   onCerrar: () => void
@@ -63,7 +67,7 @@ interface Props {
   historial?: (id: string) => Promise<PasoTurno[]>
 }
 
-export default function DetalleTurno({ turno, rubro, cliente, recurso, diasMover, libresMover, puedeEditar, puedeCobrar, verContacto, onCerrar, onEstado, onMover, onSena, onAgendarOtro, onWhatsApp, historial }: Props) {
+export default function DetalleTurno({ turno, rubro, cliente, recurso, diasMover, libresMover, puedeEditar, puedeCobrar, conFactura = false, verContacto, onCerrar, onEstado, onMover, onSena, onAgendarOtro, onWhatsApp, historial }: Props) {
   const dia = turno.dia ?? 0
   const [moviendo, setMoviendo] = useState(false)
   const [aDia, setADia] = useState(Math.max(0, dia))
@@ -170,6 +174,8 @@ export default function DetalleTurno({ turno, rubro, cliente, recurso, diasMover
           </section>
         )}
 
+        {conFactura && <FacturaTurno id={turno.id} estado={turno.estado} />}
+
         {historial && <Historial id={turno.id} cargar={historial} />}
 
         {/* Ficha mínima (solo salud, solo en la demo): estructura, sin datos clínicos reales.
@@ -212,7 +218,7 @@ function Historial({ id, cargar }: { id: string; cargar: (id: string) => Promise
     <section className="rv-card tu-det-sec" aria-label="Historial del turno">
       <div className="rv-rotulo" style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}><History size={13} aria-hidden /> Historial</div>
       {error ? <p className="rv-ayuda" style={{ margin: 0 }}>No pudimos traer el historial.</p>
-        : !pasos ? <p className="rv-ayuda" style={{ margin: 0 }} aria-busy="true">Cargando…</p>
+        : !pasos ? <Cargando texto="Cargando el historial…" />
           : pasos.map((p, i) => (
             <div key={i} className="tu-det-fila">
               <span style={{ minWidth: 0 }}>

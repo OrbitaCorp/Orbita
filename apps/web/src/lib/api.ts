@@ -206,8 +206,10 @@ export interface AltaTurnos {
   senaPorcentaje: number
   agenda: { tipo: 'PROFESIONAL' | 'ESPACIO'; nombre: string; rol: string; color: string }
   servicios: { nombre: string; duracionMinutos: number; precio: number }[]
-  /** El plan elegido en el último paso (modules/turnos/datos/planes.ts). Lo pone pages/onboarding/plan.tsx. */
+  /** Cuántos atienden, como el plan que le corresponde (paso de servicios). En el último paso, pages/onboarding/plan.tsx pone el elegido. */
   plan?: PlanTurnos
+  /** Si va a sumar el Avanzado cuando termine la prueba. Lo pone pages/onboarding/plan.tsx. */
+  avanzado?: boolean
 }
 
 // Crea la cuenta + el negocio recién cuando el pago se aprobó, y de
@@ -903,6 +905,8 @@ export type PlanDeTurnosDelNegocio = {
   /** Si contrató el Avanzado (en Centro viene incluido) y cuánto suma por mes. Ausentes con una API anterior. */
   avanzado?: boolean
   precioAvanzado?: number
+  /** Lo que suma en cada plan: en Independiente sale menos que en Equipo. */
+  preciosAvanzado?: Record<PlanTurnos, number>
   /** Si hoy lo puede usar: contratado, por ser Centro o por estar en la prueba. */
   avanzadoVigente?: boolean
   /** El que rige hoy: en la prueba (y en una cortesía) es Centro, aunque haya elegido otro. */
@@ -1014,7 +1018,7 @@ export type ActivacionDePrueba = {
   turnos?: {
     plan: PlanTurnos; grupo: GrupoTurnos; precios: Record<PlanTurnos, number>
     /** Si se queda con el Avanzado, cuánto suma y qué le hizo hasta ahora. Ausentes con una API anterior. */
-    avanzado?: boolean; precioAvanzado?: number; resultados?: ResultadosAvanzado | null
+    avanzado?: boolean; precioAvanzado?: number; preciosAvanzado?: Record<PlanTurnos, number>; resultados?: ResultadosAvanzado | null
   } | null
 }
 
@@ -4092,3 +4096,115 @@ export function panelMarkNotificationRead(id: string) {
 export function panelMarkAllNotificationsRead() {
   return panelRequest<{ ok: boolean }>('/notifications/read-all', { method: 'PATCH' })
 }
+
+// ─── Facturación electrónica ARCA ───────────────────────────────────────────
+
+export type ArcaCondicion = 'MONOTRIBUTO' | 'RESPONSABLE_INSCRIPTO'
+
+export type ArcaIvaServicios = '21' | '10.5' | 'EXENTO'
+
+export interface ArcaConfigInput {
+  cuit: string
+  condicionIva: ArcaCondicion
+  puntoVenta: number
+  razonSocial: string
+  domicilio: string
+  ingresosBrutos?: string
+  inicioActividades?: string
+  concepto?: number
+  /** El IVA de los servicios de un responsable inscripto (Turnos). */
+  ivaServicios?: ArcaIvaServicios
+}
+
+export type ArcaEstado =
+  | { disponible: false }
+  | {
+      disponible: true
+      entorno: 'homologacion' | 'produccion'
+      cuitRepresentante: string
+      topeConsumidorFinal: number
+      config: (ArcaConfigInput & { ingresosBrutos: string | null; inicioActividades: string | null; concepto: number }) | null
+      habilitada: boolean
+      sugerido: { cuit: string; razonSocial: string }
+    }
+
+export interface ArcaComprobante {
+  id: string
+  /** De qué es: un pedido o un turno. */
+  orderId: string | null
+  reservaId: string | null
+  letra: 'A' | 'B' | 'C'
+  esNotaDeCredito: boolean
+  numero: string | null
+  estado: 'PENDIENTE' | 'AUTORIZADA' | 'RECHAZADA'
+  anulada: boolean
+  asociadoId: string | null
+  fecha: string
+  total: number
+  receptorNombre: string | null
+  cae: string | null
+  caeVencimiento: string | null
+  mensaje: string | null
+  dePrueba: boolean
+}
+
+export type ArcaFila = ArcaComprobante & {
+  orderNumber: number | null
+  turno: { cliente: string; fecha: string; servicio: string } | null
+}
+
+export type ArcaDeVenta =
+  | { activa: false }
+  | {
+      activa: true
+      habilitada: boolean
+      condicionEmisor: ArcaCondicion
+      topeConsumidorFinal: number
+      total: number
+      nombreSugerido: string
+      comprobantes: ArcaComprobante[]
+    }
+
+export interface ArcaReceptorInput {
+  docTipo?: 80 | 96 | 99
+  docNro?: string
+  condicion?: 1 | 4 | 5 | 6
+  nombre?: string
+}
+
+/** Las llamadas de facturación. Las mismas en Tienda (`venta` es un pedido) y en Turnos (es un turno). */
+export interface ArcaApi {
+  estado(): Promise<ArcaEstado>
+  guardar(input: ArcaConfigInput): Promise<unknown>
+  verificar(): Promise<{ listo: boolean; pasos: { clave: string; titulo: string; ok: boolean; detalle: string | null }[] }>
+  listar(): Promise<ArcaFila[]>
+  de(ventaId: string): Promise<ArcaDeVenta>
+  facturar(ventaId: string, receptor: ArcaReceptorInput): Promise<ArcaComprobante>
+  reintentar(id: string): Promise<ArcaComprobante>
+  anular(id: string): Promise<ArcaComprobante>
+  descargarPdf(c: ArcaComprobante): Promise<void>
+}
+
+const arcaEn = (base: string, ventas: string): ArcaApi => ({
+  estado: () => panelRequest(`${base}/estado`),
+  guardar: input => panelRequest(`${base}/config`, { method: 'PUT', body: JSON.stringify(input) }),
+  verificar: () => panelRequest(`${base}/verificar`, { method: 'POST' }),
+  listar: () => panelRequest(`${base}/comprobantes`),
+  de: id => panelRequest(`${base}/${ventas}/${id}`),
+  facturar: (id, receptor) => panelRequest(`${base}/${ventas}/${id}/factura`, { method: 'POST', body: JSON.stringify(receptor) }),
+  reintentar: id => panelRequest(`${base}/comprobantes/${id}/reintentar`, { method: 'POST' }),
+  anular: id => panelRequest(`${base}/comprobantes/${id}/anular`, { method: 'POST' }),
+  async descargarPdf(c) {
+    const res = await authedFetch(`${API_BASE}${base}/comprobantes/${c.id}/pdf`)
+    if (!res.ok) throw new ApiError(res.status, mensajeDeError(res.status, await res.json().catch(() => null)))
+    const url = URL.createObjectURL(await res.blob())
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `${c.esNotaDeCredito ? 'nota-de-credito' : 'factura'}-${c.letra}-${c.numero}.pdf`
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(url), 10_000)
+  },
+})
+
+export const arcaPedidos = arcaEn('/arca', 'pedidos')
+export const arcaTurnos = arcaEn('/arca/turnos', 'reservas')

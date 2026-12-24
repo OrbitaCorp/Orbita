@@ -5,7 +5,8 @@ import { describeError } from '../../common/utils/describe-error.util';
 import { fmtPesos } from '../../common/utils/pesos';
 import { WhatsappService } from '../../whatsapp/whatsapp.service';
 import { WhatsappBotService } from '../../whatsapp/whatsapp-bot.service';
-import { NOMBRE_PEDIDO_NUEVO, componentesPedidoNuevo, numeroWhatsApp, plantillaPedidoNuevo, type EntregaDelPedido } from '../../whatsapp/plantillas';
+import { NOMBRE_PEDIDO_CON_BOTONES, NOMBRE_PEDIDO_NUEVO, componentesPedidoConBotones, componentesPedidoNuevo, numeroWhatsApp, plantillaPedidoConBotones, plantillaPedidoNuevo, type EntregaDelPedido } from '../../whatsapp/plantillas';
+import { avisoDePedidoInusual } from './pedido-inusual';
 import { WhatsappVentasService, mismoNumero } from './whatsapp-ventas.service';
 
 export interface EventoPedidoNuevo {
@@ -40,6 +41,8 @@ export function productosEnTexto(items: { name: string; quantity: number }[], ma
  * Solo con el plan Avanzado (o en los días gratis), igual que Orbi por WhatsApp: cada mensaje lo cobra Meta a la cuenta de
  * la empresa, salvo dentro de las 24 h del último mensaje del dueño. No se avisa lo que el dueño carga a mano ni las ventas
  * de mostrador. Los pedidos que toma Orbi por chat no tienen entrega elegida: esos ya avisan con `orbi_pedido_pendiente`.
+ * Si el pedido quedó pendiente, va con botones para confirmarlo o cancelarlo ahí mismo (whatsapp-dueno-pedidos.ts) y, si es
+ * muy distinto de los de siempre, se lo cuenta (pedido-inusual.ts).
  * Con Mercado Pago, el evento sale recién cuando el pago se aprueba (orders.service, avisarPedidoPagado).
  */
 @Injectable()
@@ -74,10 +77,11 @@ export class AvisoPedidoWhatsappService {
     const estados: Record<string, string> = {};
     const empresa = await this.empresa();
     if (!empresa) return estados;
-    for (const entrega of ENTREGAS) {
-      const nombre = NOMBRE_PEDIDO_NUEVO[entrega];
+    const web = AvisoPedidoWhatsappService.web();
+    for (const plantilla of ENTREGAS.flatMap((e) => [plantillaPedidoNuevo(e, web), plantillaPedidoConBotones(e, web)])) {
+      const nombre = plantilla.name;
       try {
-        const p = (await this.whatsapp.estadoPlantilla(empresa, nombre)) ?? (await this.whatsapp.asegurarPlantilla(empresa, plantillaPedidoNuevo(entrega, AvisoPedidoWhatsappService.web())));
+        const p = (await this.whatsapp.estadoPlantilla(empresa, nombre)) ?? (await this.whatsapp.asegurarPlantilla(empresa, plantilla));
         estados[nombre] = p.estado;
       } catch (e) {
         this.logger.warn(`Plantilla ${nombre}: no se pudo preparar — ${describeError(e)}`);
@@ -101,7 +105,8 @@ export class AvisoPedidoWhatsappService {
     const pedido = await this.prisma.order.findFirst({
       where: { id: p.orderId, businessId: p.businessId },
       select: {
-        onlineOrderDetails: { select: { shippingMethod: true } },
+        status: true, createdAt: true,
+        onlineOrderDetails: { select: { shippingMethod: true, buyerEmail: true, buyerPhone: true } },
         business: {
           select: {
             name: true, isDemo: true,
@@ -120,19 +125,46 @@ export class AvisoPedidoWhatsappService {
 
     const empresa = await this.empresa();
     if (!empresa || empresa === p.businessId) return;
-    if ((await this.whatsapp.estadoPlantilla(empresa, NOMBRE_PEDIDO_NUEVO[entrega]))?.estado !== 'APPROVED') return;
+    const pendiente = pedido.status === 'PENDING';
+    const aprobada = async (nombre: string) => (await this.whatsapp.estadoPlantilla(empresa, nombre))?.estado === 'APPROVED';
+    const conBotones = pendiente && (await aprobada(NOMBRE_PEDIDO_CON_BOTONES[entrega]));
+    if (!conBotones && !(await aprobada(NOMBRE_PEDIDO_NUEVO[entrega]))) return;
     const numero = await this.numeroDelDueno(p.businessId, pedido.business.businessConfig?.whatsapp);
     if (!numero) return;
 
-    await this.whatsapp.enviarPlantilla(empresa, numero, NOMBRE_PEDIDO_NUEVO[entrega], componentesPedidoNuevo({
+    const ojo = pendiente ? await this.inusual(p, pedido.createdAt, pedido.onlineOrderDetails) : '';
+    const datos = {
       tienda: pedido.business.name,
       numero: p.orderNumber,
       cliente: p.customerName,
       total: fmtPesos(p.total),
-      productos: productosEnTexto(p.items),
+      // Cada dato de una plantilla entra hasta 300 letras: con el "Ojo" se listan menos productos, para que no se corte.
+      productos: ojo ? `${productosEnTexto(p.items, 60)}. ${ojo}` : productosEnTexto(p.items),
       businessId: p.businessId,
       orderId: p.orderId,
-    }));
+    };
+    await (conBotones
+      ? this.whatsapp.enviarPlantilla(empresa, numero, NOMBRE_PEDIDO_CON_BOTONES[entrega], componentesPedidoConBotones(datos))
+      : this.whatsapp.enviarPlantilla(empresa, numero, NOMBRE_PEDIDO_NUEVO[entrega], componentesPedidoNuevo(datos)));
+  }
+
+  /** Lo que tiene de raro este pedido frente a los últimos de la tienda. Si no se puede saber, el aviso sale igual. */
+  private async inusual(p: EventoPedidoNuevo, createdAt: Date, comprador: { buyerEmail: string | null; buyerPhone: string | null } | null): Promise<string> {
+    try {
+      const filas = await this.prisma.order.findMany({
+        where: { businessId: p.businessId, channel: 'ONLINE', deletedAt: null, id: { not: p.orderId } },
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+        select: { status: true, total: true, createdAt: true, onlineOrderDetails: { select: { buyerEmail: true, buyerPhone: true } } },
+      });
+      return avisoDePedidoInusual(
+        { total: p.total, createdAt, email: comprador?.buyerEmail ?? null, telefono: comprador?.buyerPhone ?? null },
+        filas.map((f) => ({ status: f.status, total: Number(f.total), createdAt: f.createdAt, email: f.onlineOrderDetails?.buyerEmail ?? null, telefono: f.onlineOrderDetails?.buyerPhone ?? null })),
+      );
+    } catch (e) {
+      this.logger.warn(`Pedido #${p.orderNumber}: no se pudo comparar con los anteriores — ${describeError(e)}`);
+      return '';
+    }
   }
 
   /**

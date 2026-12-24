@@ -17,16 +17,18 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { BookmarkPlus, CalendarClock, Gift, Repeat, Stamp, X } from 'lucide-react'
 import { ReservasApiError, sitio } from '@/lib/reservasApi/cliente'
-import type { Estado, MiReserva, SenaAlCancelar, TarjetaDeReserva } from '@/lib/reservasApi/tipos'
+import type { Estado, MiReserva, PuntosDeReserva, SenaAlCancelar, TarjetaDeReserva } from '@/lib/reservasApi/tipos'
 import { fechaLarga, hhmm, sumarDias, type ISO } from '@/lib/reservas/fechas'
 import { Chip, Modal } from '@/design-system/reservas/piezas'
 import { EstiloReservas } from '@/design-system/reservas/estilo'
+import { Loader } from '@/design-system/components/Loader'
+import { puntosTxt, venceTxt } from '@/modules/turnos/datos/puntos'
 import { ahoraArgentina } from '@/modules/turnos/datos/origen/mapear'
 import { recordarPorGuardar, rutaIngresar, useCuenta } from './cuenta'
 import { rutaDelNegocio } from './piezas'
 import { teclasRadio } from './reserva/acciones'
 import { CSS_AGENDA } from './reserva/estilo'
-import { PagarSena } from './reserva/PagarSena'
+import { PagarSena } from '@/design-system/reservas/PagarSena'
 import { SemanaDias } from './reserva/SemanaDias'
 
 const pesos = (n: number) => `$${Math.round(n).toLocaleString('es-AR')}`
@@ -91,7 +93,7 @@ export default function MiTurno({ slug, token }: { slug: string; token: string }
   }, [slug, token, vuelta])
 
   if (estado.error) return <Marco negocio={null}><p role="alert" className="rv-h3" style={{ margin: 0 }}>{estado.error}</p></Marco>
-  if (!estado.datos) return <Marco negocio={null}><p aria-busy="true" style={{ margin: 0, color: 'var(--color-muted)' }}>Abriendo tu turno…</p></Marco>
+  if (!estado.datos) return <Marco negocio={null}><div role="status" aria-label="Abriendo tu turno"><Loader /></div></Marco>
 
   const { reserva: r, politica: p, recurso, negocio } = estado.datos
   const e = ESTADO_TXT[r.estado]
@@ -132,6 +134,7 @@ export default function MiTurno({ slug, token }: { slug: string; token: string }
       </dl>
 
       {estado.datos.fidelidad && r.estado !== 'RETENIDA' && r.estado !== 'VENCIDA' && <TarjetaFidelidad t={estado.datos.fidelidad} />}
+      {estado.datos.puntos && r.estado !== 'RETENIDA' && r.estado !== 'VENCIDA' && <TarjetaPuntos p={estado.datos.puntos} sigueEnPie={activo} />}
 
       {aviso && <p role="status" style={{ margin: '20px 0 0', fontSize: 14, color: 'var(--color-text)' }}>{aviso}</p>}
 
@@ -213,6 +216,37 @@ function TarjetaFidelidad({ t }: { t: TarjetaDeReserva }) {
       </div>
       <p style={{ margin: '8px 0 0', fontSize: 13.5, color: 'var(--color-text)' }}>{texto}</p>
       {!t.suma && !t.canje && <p style={{ margin: '4px 0 0', fontSize: 12.5, color: 'var(--color-muted)' }}>Este servicio no suma sellos.</p>}
+    </div>
+  )
+}
+
+/** Lo que da (o ya dio) este turno, en una frase. Un turno cancelado o al que no fue no dice nada. */
+export function delTurnoTxt(p: Pick<PuntosDeReserva, 'delTurno' | 'sumados'>, sigueEnPie: boolean): string | null {
+  if (p.sumados) return p.delTurno > 0 ? `Con este turno sumaste ${puntosTxt(p.delTurno)}.` : null
+  if (!sigueEnPie) return null
+  return p.delTurno > 0 ? `Con este turno sumás ${puntosTxt(p.delTurno)}, cuando te atiendan.` : 'Este servicio no suma puntos.'
+}
+
+/** Sus puntos y los premios del negocio (el otro modo de la tarjeta de fidelidad). Se canjean en el local. */
+function TarjetaPuntos({ p, sigueEnPie }: { p: PuntosDeReserva; sigueEnPie: boolean }) {
+  const delTurno = delTurnoTxt(p, sigueEnPie)
+  return (
+    <div style={{ marginTop: 20, paddingTop: 16, borderTop: '1px solid var(--color-border)' }}>
+      <p className="rv-rotulo" style={{ margin: 0 }}>Tus puntos</p>
+      <p className="rv-num" style={{ margin: '4px 0 0', fontSize: 28, fontWeight: 600, lineHeight: 1.2, color: 'var(--color-text)' }}>{p.saldo.toLocaleString('es-AR')}</p>
+      {delTurno && <p style={{ margin: '6px 0 0', fontSize: 13.5, color: 'var(--color-text)' }}>{delTurno}</p>}
+      {p.porVencer && <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--color-muted)' }}>{venceTxt(p.porVencer)}.</p>}
+      {p.premios.length > 0 && <>
+        <ul style={{ listStyle: 'none', margin: '12px 0 0', padding: 0 }}>
+          {p.premios.map(x => (
+            <li key={x.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '9px 0', borderTop: '1px solid var(--color-border)', fontSize: 14 }}>
+              <span style={{ minWidth: 0, overflowWrap: 'anywhere', color: 'var(--color-text)' }}>{x.nombre}<small className="rv-num" style={{ display: 'block', fontSize: 12.5, color: 'var(--color-muted)' }}>{puntosTxt(x.puntos)}</small></span>
+              <span className="rv-num" style={{ flexShrink: 0, fontSize: 13, ...(p.saldo >= x.puntos ? { fontWeight: 600, color: 'var(--color-text)' } : { color: 'var(--color-muted)' }) }}>{p.saldo >= x.puntos ? 'Te alcanza' : `Te faltan ${(x.puntos - p.saldo).toLocaleString('es-AR')}`}</span>
+            </li>
+          ))}
+        </ul>
+        <p style={{ margin: '8px 0 0', fontSize: 12.5, color: 'var(--color-muted)' }}>Los premios se piden en el local.</p>
+      </>}
     </div>
   )
 }

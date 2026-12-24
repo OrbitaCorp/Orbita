@@ -20,6 +20,9 @@ import { vozDe, iniciales, subdominioDe, cap, type Voz } from './datos'
 import { PLANTILLAS, VARIABLES as VARIABLES_WA, plantillasDeFabrica, type Plantilla, type Plantillas } from '@/modules/turnos/datos/mensajes'
 import type { Recordatorio } from '@/modules/turnos/datos/origen'
 import WhatsappTurnos from './WhatsappTurnos'
+import type { AvisosGuardados } from '@/modules/turnos/datos/avisos'
+import QueAvisa from './QueAvisa'
+import { ManejaPorWhatsapp } from '@/modules/ventas/panel/reportes/components/ManejaPorWhatsapp'
 import { activarMensajeAuto, getMensajesAuto, revisionMensajeAuto, type EstadoMensajeAuto, type MensajeTurnoAuto } from '@/lib/api'
 import OrbiTurnos from './OrbiTurnos'
 
@@ -105,8 +108,15 @@ interface Props extends PropsTab {
     /** El recordatorio automático guardado y cómo cambiarlo. */
     recordatorio: Recordatorio
     onRecordatorio: (r: Recordatorio) => Promise<void>
+    /** Los correos que salen solos y cuáles apagó el dueño. */
+    avisos: AvisosGuardados
+    onAvisos: (a: AvisosGuardados) => Promise<void>
+    /** Si hay más de una persona en el equipo. */
+    conEquipo: boolean
     /** Cómo va la plantilla del recordatorio por WhatsApp en Meta. */
     plantillaWhatsapp: () => Promise<{ estado: string; motivo: string | null } | null>
+    /** Abre Suscripción. Sin esto (dentro de la app del celular) no se invita a pagar. */
+    onVerPlan?: () => void
   }
 }
 
@@ -463,9 +473,12 @@ function MensajesReal({ rubro, avisar, turnosHoy, nombreDe, onAbrir, real }: Pro
             <Selector label="Cuándo sale" valor={r.v.horas} onChange={x => r.set('horas', x)} style={{ marginTop: 14, marginBottom: 0, maxWidth: 260 }}
               opciones={[48, 24, 12, 3, 2].map(h => ({ id: h, label: `${horasTxt(h)} antes` }))} />
           )}
-          <p className="rv-ayuda" style={{ margin: '12px 0 0' }}>Además, Órbita les manda un email cuando reservan, cuando confirmás, cuando cambia el horario y cuando se cancela.</p>
         </SecCard>
 
+        <QueAvisa voz={voz} conEquipo={real.conEquipo} avisos={real.avisos} onGuardar={real.onAvisos} avisar={avisar} />
+
+        {/* Orbi para el dueño, por el WhatsApp de Órbita. Solo la ven el dueño y los administradores (la API les contesta a ellos). */}
+        <ManejaPorWhatsapp modulo="turnos" onToast={m => avisar(m, '')} onVerPlan={real.onVerPlan} />
         <WhatsappTurnos avisar={avisar} onConectado={setWaConectado} />
         {waConectado && <OrbiTurnos avisar={avisar} />}
 

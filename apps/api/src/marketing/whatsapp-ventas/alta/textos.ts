@@ -4,6 +4,8 @@
 // y primerosPasos), que el dueño va a querer volver a leer. Los precios NUNCA van escritos acá: salen de SubscriptionsService.ofertaPublica()
 // (el repo es público y la campaña se prende y apaga desde el super panel).
 
+import { NOMBRE_PLAN_TURNOS, PLANES_TURNOS, type PlanTurnos } from '../../../subscriptions/planes-turnos';
+
 /** Precios que dice Orbi: los de lista y, si hay, la campaña vigente. */
 export interface PreciosDeAlta {
   base: number;
@@ -54,8 +56,8 @@ export function condiciones(
   const final = 'Sin permanencia: si no te sirve, no pagás nada.';
   if (turnos?.soloTurnos) {
     return [
-      'Te armo tu página de reservas acá mismo, en un par de minutos: tus clientes sacan turno solos y vos ves todo en tu agenda.',
-      `Los primeros ${dias} días son gratis y sin tarjeta, con todo incluido.${turnos.desde ? ` Después, el plan sale desde ${pesos(turnos.desde)} por mes, según el tamaño de tu equipo.` : ''} ${final}`,
+      'Te armo tu página de reservas acá mismo, en un par de minutos: te sacan turno solos, a cualquier hora, y vos ves todo en tu agenda.',
+      `Los primeros ${dias} días son gratis y sin tarjeta, con todo incluido.${porWhatsapp ? ' Eso incluye tenerme de asistente en este chat: me pedís que anote un turno o que cierre una tarde, y lo hago.' : ''}${turnos.desde ? ` Después, el plan sale desde ${pesos(turnos.desde)} por mes, según el tamaño de tu equipo.` : ''} ${final}`,
       '¿Arrancamos?',
     ];
   }
@@ -85,8 +87,12 @@ export function condiciones(
  * El equipo venía hablando y activa a Orbi en la charla de alguien que ya dijo que sí (pedido de Mateo, 23/12/2026): arranca con
  * lo que hace falta, sin la presentación ni el botón «Empezar».
  */
-export const arrancaAlActivar = (dias: number, p: PreciosDeAlta, turismo: boolean): string =>
-  `¡Hola! Soy Orbi, el asistente de Órbita. Veo que querés armar ${turismo ? 'tu página' : 'tu tienda'}, así que seguimos por acá.\n\n` +
+export const arrancaAlActivar = (dias: number, p: PreciosDeAlta, turismo: boolean, turnos?: { desde: number | null }): string =>
+  turnos
+    ? '¡Hola! Soy Orbi, el asistente de Órbita. Veo que querés armar tu página de reservas, así que seguimos por acá.\n\n' +
+      'Necesito el nombre del negocio, tus servicios, tus horarios y un email. Son un par de minutos.\n\n' +
+      `Los primeros ${dias} días son gratis y sin tarjeta.${turnos.desde ? ` Después, el plan sale desde ${pesos(turnos.desde)} por mes, según cuántos atienden,` : ' Después elegís tu plan,'} sin permanencia.`
+    : `¡Hola! Soy Orbi, el asistente de Órbita. Veo que querés armar ${turismo ? 'tu página' : 'tu tienda'}, así que seguimos por acá.\n\n` +
   `Necesito el nombre del negocio, ${turismo ? 'qué servicio ofrecés' : 'qué vendés'} y un email. Son un par de minutos.\n\n` +
   `Los primeros ${dias} días son gratis y sin tarjeta. Después, ${precioDespues(p)}, sin permanencia.`;
 export const NOMBRE_AL_ACTIVAR = 'Empecemos: ¿cómo se llama tu negocio?';
@@ -116,10 +122,16 @@ export const PIDE_SERVICIO = '¿A qué te dedicás? Contámelo con tus palabras,
 export const confirmaRubro = (nombres: string[]) => `Te anoto como: ${nombres.join(', ')}. ¿Está bien?`;
 export const ELEGI_RUBRO = 'Elegí el que más se parezca. Si no está, tocá "Otro".';
 
+/** Un solo mensaje que explica las dos, para que no haga falta preguntar (pedido de Mateo, 24/12/2026). */
 export const PIDE_MODO = [
   '¿Cómo querés vender?',
-  'Con carrito, tus clientes compran desde la tienda. Solo catálogo: muestran tus productos y te consultan por WhatsApp. Lo podés cambiar cuando quieras.',
-];
+  '',
+  '*Carrito y pago*: funciona como una tienda online. Tu cliente elige los productos, pone sus datos y hace el pedido solo. A vos te llega el pedido armado.',
+  '',
+  '*Solo catálogo*: es una vidriera. Tu cliente mira los productos y, si algo le gusta, te escribe por WhatsApp. La venta la cerrás vos en el chat.',
+  '',
+  'Lo podés cambiar cuando quieras.',
+].join('\n');
 
 export const PIDE_EMAIL = '¿A qué email te mandamos los avisos de tu cuenta?';
 export const EMAIL_INVALIDO = 'No me parece un email válido. Escribilo así: nombre@gmail.com';
@@ -174,20 +186,16 @@ export function resumenDeTurismo(t: { nombre: string; url: string; rubro: string
   ].join('\n');
 }
 
-/** Cierre del alta de turismo, mensaje 3 de 3 (lleva el botón "Cómo cargo destinos"). */
-export function primerosPasosTurismo(porWhatsapp = false): string {
-  const pasos = porWhatsapp
-    ? [
-        'Cargá tus destinos y traslados desde este chat: mandame varias fotos juntas (hasta 10) y armo cada uno. Después me decís la tarifa o si van "a consultar".',
-        'Contame quién sos y mandame una foto tuya o de tu vehículo: con eso armo la sección Sobre nosotros.',
-        'Elegí el diseño: hay 10 plantillas de turismo. Escribime *ver diseños* y te paso los links para verlas.',
-        'Confirmá tu email en Mi perfil (te llega un código): ahí te avisamos antes de que termine la prueba.',
-      ]
-    : [
-        'Cargá tus destinos y traslados en tu panel, en Destinos: fotos, qué incluye y la tarifa (o "a consultar").',
-        'Completá Sobre nosotros y elegí una de las 10 plantillas de turismo en Mi Página.',
-        'Confirmá tu email en Mi perfil (te llega un código): ahí te avisamos antes de que termine la prueba.',
-      ];
+/**
+ * Cierre del alta de turismo si el dueño NO maneja su página por este chat (lleva el botón "Cómo cargo destinos"). Si la maneja,
+ * los pasos van de a uno: whatsapp-dueno-pasos.ts.
+ */
+export function primerosPasosTurismo(): string {
+  const pasos = [
+    'Cargá tus destinos y traslados en tu panel, en Destinos: fotos, qué incluye y la tarifa (o "a consultar").',
+    'Completá Sobre nosotros y elegí una de las 10 plantillas de turismo en Mi Página.',
+    'Confirmá tu email en Mi perfil (te llega un código): ahí te avisamos antes de que termine la prueba.',
+  ];
   return [
     '*Primeros pasos*',
     ...pasos.map((p, i) => `${i + 1}. ${p}`),
@@ -238,16 +246,12 @@ export const accesoAlPanel = (t: { email: string; link: string; horas: number; s
     `Después entrás siempre desde ${t.sitio}/login. Si se te vence el link o te olvidás la contraseña, escribime "link del panel".`,
   ].join('\n');
 
-/** Cierre del alta, mensaje 3 de 3 (lleva el botón "Cómo cargo productos"). */
-export function primerosPasos(modo: 'FULL' | 'SHOWCASE', porWhatsapp = false): string {
+/** Cierre del alta si el dueño NO maneja su tienda por este chat (lleva el botón "Cómo cargo productos"). Si la maneja: whatsapp-dueno-pasos.ts. */
+export function primerosPasos(modo: 'FULL' | 'SHOWCASE'): string {
   const pasos = [
-    porWhatsapp
-      ? 'Cargá tus productos desde este chat: mandame la foto y te propongo el nombre y la categoría; vos me decís el precio. Si tenés varios, mandame todas las fotos juntas, una por producto.'
-      : 'Cargá tus productos: con una foto, Orbi te completa el nombre y la descripción.',
+    'Cargá tus productos: con una foto, Orbi te completa el nombre y la descripción.',
     'Confirmá tu email en Mi perfil (te llega un código): ahí te avisamos antes de que termine la prueba.',
-    porWhatsapp
-      ? 'Elegí el diseño de tu tienda: escribime *ver diseños* y te paso links para ver cómo queda con cada uno. Colores y logo, en Configuración → Apariencia.'
-      : 'Elegí colores, logo y diseño en Configuración → Apariencia.',
+    'Elegí colores, logo y diseño en Configuración → Apariencia.',
     ...(modo === 'FULL' ? ['Cargá cómo cobrás (transferencia, efectivo o Mercado Pago) en Configuración → Pagos.'] : []),
   ];
   return [
@@ -311,17 +315,22 @@ export const confirmaRubroTurnos = (rubro: string, servicios: string, propios: b
     '',
     '¿Seguimos así?',
   ].join('\n');
-export const ELEGI_RUBRO_TURNOS = 'Elegí el que más se parezca. Si no está, tocá "Otro".';
+export const ELEGI_RUBRO_TURNOS = 'Elegí tu rubro de la lista, o escribime a qué te dedicás.';
+export const MAS_RUBROS_TURNOS = 'Acá tenés más. Si no está el tuyo, contámelo con tus palabras.';
 export const PIDE_SERVICIOS =
   'Escribime tus servicios, uno por línea, con cuánto dura y cuánto sale. Por ejemplo:\nCorte, 30 min, 12000\nCorte y barba, 45 min, 16500\nTambién podés pedirme un cambio: "el corte sale 15 mil".';
 export const SERVICIOS_INVALIDOS = 'No llegué a entender los servicios. Escribilos uno por línea así: Corte, 30 min, 12000';
+
+/** Cuántos atienden (o cuántas cabinas, salas...): define la agenda y el plan que se recomienda. Ahora no se paga nada. */
+export const pideTamano = (pregunta: string): string => `${pregunta} Es para dejarte la agenda armada. Ahora no pagás nada, y lo podés cambiar cuando quieras.`;
+export const TAMANO_INVALIDO = 'Contame cuántos son, por ejemplo: 3.';
 
 export const pideHorario = (horario: string, propio: boolean) =>
   propio ? `Te anoto este horario: ${horario}. ¿Está bien?` : `¿En qué horario atendés? Te propongo ${horario}.`;
 export const PIDE_HORARIO_TEXTO = 'Escribime tus días y horarios. Por ejemplo: lunes a viernes de 10 a 19, sábados de 9 a 13.';
 export const HORARIO_INVALIDO = 'No llegué a entender el horario. Escribilo así: lunes a viernes de 9 a 13 y de 16 a 20.';
 
-export const PIDE_LUGAR = '¿Dónde atendés a tus clientes?';
+export const pideLugar = (gente: string) => `¿Dónde atendés a tus ${gente}?`;
 export const PIDE_DIRECCION = '¿Cuál es la dirección? Así aparece en tu página. Si preferís cargarla después, tocá el botón.';
 
 export const pideSena = (porcentaje: number) =>
@@ -330,19 +339,27 @@ export const pideSena = (porcentaje: number) =>
 /** Cierre del alta de Turnos, mensaje 1 de 3: qué quedó creado. */
 export function resumenDeTurnos(t: {
   nombre: string; url: string; rubro: string; servicios: number; horario: string; lugar: string; sena: number; email: string; vence: Date;
+  /** El tamaño que contó: qué plan se le recomienda y cómo se dice ("Hasta 5 barberos"). */
+  plan?: { cual: PlanTurnos; tamano: string } | null;
   planes: { independiente: number; equipo: number; centro: number } | null;
-  /** Lo que suma el Avanzado por mes. null si no se pudieron leer los precios. */
-  avanzado?: number | null;
+  /** Lo que suma el Avanzado por mes en cada plan. null si no se pudieron leer los precios. */
+  avanzado?: { independiente: number; equipo: number } | null;
 }): string {
-  const planes = t.planes
+  const cual = t.plan?.cual;
+  const otros = PLANES_TURNOS.filter((p) => p !== cual);
+  const planes = t.planes && cual
+    ? `Después, para tu tamaño va el plan ${NOMBRE_PLAN_TURNOS[cual]}: ${pesos(t.planes[cual])} por mes (${otros.map((p) => `${NOMBRE_PLAN_TURNOS[p]} sale ${pesos(t.planes![p])}`).join(' y ')}).`
+      + (cual === 'centro' ? ' Ya viene con Orbi contestando el WhatsApp de tu negocio.' : t.avanzado ? ` Si querés que Orbi siga contestando tu WhatsApp, se suma el Avanzado: ${pesos(t.avanzado[cual])} más por mes.` : '')
+    : t.planes
     ? `Después elegís tu plan: Independiente ${pesos(t.planes.independiente)}, Equipo ${pesos(t.planes.equipo)} o Centro ${pesos(t.planes.centro)} por mes.`
-      + (t.avanzado ? ` Si querés que Orbi siga contestando tu WhatsApp, se suma el Avanzado por ${pesos(t.avanzado)} (en Centro ya viene).` : '')
+      + (t.avanzado ? ` Si querés que Orbi siga contestando tu WhatsApp, se suma el Avanzado: ${pesos(t.avanzado.independiente)} más en Independiente o ${pesos(t.avanzado.equipo)} más en Equipo (en Centro ya viene).` : '')
     : 'Después elegís tu plan.';
   return [
     `¡Listo! La página de reservas de *${t.nombre}* ya está online: ${t.url}`,
     '',
     'Te dejo el resumen:',
     `- Rubro: ${t.rubro}, con ${t.servicios} ${t.servicios === 1 ? 'servicio' : 'servicios'}`,
+    ...(t.plan ? [`- ${t.plan.tamano}`] : []),
     `- Horario: ${t.horario}`,
     `- ${t.lugar}`,
     `- ${t.sena > 0 ? `Seña del ${t.sena}% al reservar` : 'Sin seña al reservar'}`,

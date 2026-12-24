@@ -76,6 +76,7 @@ export const TIENDA_SUBRUBROS = [
   // materiales sueltos (simple), Mercería vende por color/medida como
   // Indumentaria (variantes).
   { key: 'artistica', icon: 'Palette', label: 'Artística', descripcion: 'Materiales, técnica y tamaño de cada obra', tipo: 'simple' },
+  { key: 'artesanias', icon: 'Amphora', label: 'Artesanías', descripcion: 'Piezas hechas a mano, por material, tamaño y color', tipo: 'simple' },
   { key: 'merceria', icon: 'Scissors', label: 'Mercería', descripcion: 'Hilos, telas y variantes de color y medida', tipo: 'variantes' },
   { key: 'pasteleria', icon: 'Cake', label: 'Pastelerías', descripcion: 'Tamaños, sabores y fecha de entrega', tipo: 'variantes' },
   { key: 'insumos', icon: 'Boxes', label: 'Insumos', descripcion: 'Materiales y materias primas variadas, sin rubro fijo', tipo: 'simple' },

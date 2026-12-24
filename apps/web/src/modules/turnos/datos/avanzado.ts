@@ -1,13 +1,14 @@
 // Las tres funciones del Avanzado de Turnos que funcionan de verdad (las aplica
 // la API: apps/api/src/reservas/dominio/avanzado-turnos.ts, que es la fuente):
 //
-//   fidelidad      tarjeta de sellos virtual ("tu 7.º turno es gratis")
+//   fidelidad      tarjeta de sellos virtual ("tu 7.º turno es gratis") o puntos para canjear por premios (datos/puntos.ts)
 //   ausencias      la regla para quien falta sin avisar
 //   mantenimiento  "te toca volver": cada servicio con su "volver cada N días"
 //
 // Se guardan en `ReservaConfig.datos.turnos.avanzado` (datosConfig.ts →
 // conCambios). Lo que se lee se valida campo por campo igual que en la API:
 // lo que no tiene forma vale lo de fábrica.
+import { PUNTOS_DE_FABRICA, leerPuntos, type ConfigPuntos } from './puntos'
 
 /**
  * En qué rubros se ofrece la tarjeta de fidelidad. En salud no ("la séptima consulta gratis" no va con un consultorio),
@@ -17,12 +18,16 @@ export const ofreceFidelidad = (r: { key: string; familia: string }) => r.famili
 
 export interface Fidelidad {
   activa: boolean
+  /** Sellos o puntos: uno de los dos, nunca juntos. */
+  modo: 'sellos' | 'puntos'
   /** Cada cuántos turnos uno es de premio: 7 = seis atendidos y el séptimo de premio. */
   cada: number
   /** Descuento del premio, en %: 100 = gratis. */
   premio: number
   /** Los servicios que suman. null = todos. */
   servicios: string[] | null
+  /** Lo del modo puntos. */
+  puntos: ConfigPuntos
 }
 
 export interface Ausencias {
@@ -46,7 +51,7 @@ export interface AvanzadoGuardado {
 }
 
 export const AVANZADO_DE_FABRICA: AvanzadoGuardado = {
-  fidelidad: { activa: false, cada: 7, premio: 100, servicios: null },
+  fidelidad: { activa: false, modo: 'sellos', cada: 7, premio: 100, servicios: null, puntos: PUNTOS_DE_FABRICA },
   ausencias: { activa: false, senaPct: 50, bloquearTras: 3 },
   mantenimiento: { activa: false, dias: {} },
 }
@@ -74,9 +79,11 @@ export function leerAvanzado(guardado: unknown): AvanzadoGuardado {
   return {
     fidelidad: {
       activa: f.activa === true,
+      modo: f.modo === 'puntos' ? 'puntos' : 'sellos',
       cada: entero(f.cada, LIMITES.cada, d.fidelidad.cada),
       premio: entero(f.premio, LIMITES.premio, d.fidelidad.premio),
       servicios: servicios && servicios.length ? servicios : null,
+      puntos: leerPuntos(f.puntos),
     },
     ausencias: {
       activa: s.activa === true,

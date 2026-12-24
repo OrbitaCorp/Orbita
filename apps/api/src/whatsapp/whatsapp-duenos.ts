@@ -1,7 +1,10 @@
 import { BadRequestException, Injectable, Optional } from '@nestjs/common';
 import { createHash, randomInt } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
+import type { PrimerosPasos } from './whatsapp-dueno-pasos';
 import { CuotaService } from '../common/cuota/cuota.service';
+import { CHARLA_NUEVA_MS, MODULOS_SIN_ORBI_DEL_DUENO, negociosNombrados, rubroDelNegocio, type NegocioParaElegir } from './whatsapp-dueno-negocios';
+import { esPedidoDeHumano } from './whatsapp-dueno-feedback';
 
 // Los números del dueño: los OTROS números de WhatsApp (su celular personal, el de un socio o un empleado) desde los que le escribe
 // al WhatsApp del negocio para cargar productos. El número del negocio no puede escribirse a sí mismo, por eso hace falta otro.
@@ -90,9 +93,16 @@ export interface MensajeDelDueno {
   opcionId?: string;
   /** Si mandó un archivo (el Excel para importar): su id en Meta y el nombre con que lo mandó. */
   documento?: { mediaId: string; nombre: string };
-  /** Por el número de Órbita, si el número es dueño de más de una tienda: todas, para poder cambiar de una a otra. */
-  tiendas?: { numeroId: string; businessId: string; nombre: string }[];
+  /** Por el número de Órbita, si el número es dueño de más de un negocio: todos, para poder cambiar de uno a otro. */
+  tiendas?: { numeroId: string; businessId: string; nombre: string; rubro?: string; esTurnos?: boolean }[];
+  /** Es un negocio de Turnos: Orbi maneja la agenda, no una tienda (whatsapp-dueno-asistente#atenderTurnos). */
+  esTurnos?: boolean;
+  /** Tiene varios negocios, empieza una charla y no dijo de cuál habla: antes de hacer nada, se le pregunta. */
+  preguntarNegocio?: boolean;
 }
+
+/** Un negocio del que es dueño un número, como lo ve el WhatsApp de Órbita. */
+export type NegocioDelNumero = NumeroDelDueno & NegocioParaElegir & { businessId: string };
 
 export type ResultadoDeVinculo = { ok: true; numero: NumeroDelDueno; yaEstaba: boolean } | { ok: false; motivo: 'codigo' | 'limite' };
 
@@ -205,6 +215,11 @@ export class WhatsappDuenosService {
     });
   }
 
+  /** Terminó el alta: queda en la guía de primeros pasos (whatsapp-dueno-pasos.ts), que sigue el asistente del dueño. */
+  async empezarPrimerosPasos(businessId: string, waId: string, guia: PrimerosPasos): Promise<void> {
+    await this.prisma.whatsappOwnerNumber.updateMany({ where: { businessId, waId }, data: { primerosPasos: { ...guia } } });
+  }
+
   /**
    * Por el WhatsApp de Órbita escribe un número que no está vinculado a ninguna tienda: si es el celular que el dueño cargó
    * en el alta (BusinessConfig.whatsapp), se lo vincula solo, sin código. Ese número lo cargó el propio dueño, y quien
@@ -214,8 +229,8 @@ export class WhatsappDuenosService {
    * El filtro por los últimos 6 dígitos (en SQL, sobre el número sin separadores) achica la lista; la comparación de verdad
    * es `mismoCelular`. Los 6 últimos son los mismos escriba o no el 15.
    *
-   * Los negocios de Turnos no se vinculan: lo que el dueño hace por este chat (whatsapp-dueno-asistente) es manejar una
-   * tienda (productos, pedidos, promos), y a un negocio de Turnos le ofrecería cosas que no tiene.
+   * Tiendas y negocios de Turnos. Alquileres y Gimnasio no: Orbi todavía no los maneja por este chat y les ofrecería
+   * cosas que no tienen.
    */
   async vincularPorCelular(waId: string, nombre?: string): Promise<{ businessId: string; tienda: string }[]> {
     const wa = soloDigitos(waId);
@@ -223,16 +238,16 @@ export class WhatsappDuenosService {
     const candidatas = await this.prisma.$queryRaw<{ business_id: string; whatsapp: string; quitado: string | null; name: string; industry?: string | null }[]>`
       SELECT c.business_id, c.whatsapp, c.whatsapp_dueno_quitado AS quitado, b.name, b.industry
       FROM business_config c JOIN businesses b ON b.id = c.business_id
-      WHERE b.deleted_at IS NULL AND c.whatsapp IS NOT NULL AND b.industry IS DISTINCT FROM 'turnos'
+      WHERE b.deleted_at IS NULL AND c.whatsapp IS NOT NULL AND COALESCE(b.industry, '') NOT IN ('alquileres', 'gimnasio')
         AND regexp_replace(c.whatsapp, '[^0-9]', '', 'g') LIKE ${'%' + wa.slice(-6)}
       LIMIT 20`;
     const vinculadas: { businessId: string; tienda: string }[] = [];
     for (const c of candidatas) {
-      if (!mismoCelular(c.whatsapp, wa) || c.quitado === wa || c.industry === 'turnos') continue;
+      if (!mismoCelular(c.whatsapp, wa) || c.quitado === wa || MODULOS_SIN_ORBI_DEL_DUENO.includes(c.industry ?? '')) continue;
       if ((await this.prisma.whatsappOwnerNumber.count({ where: { businessId: c.business_id } })) >= MAX_NUMEROS_DEL_DUENO) continue;
       await this.prisma.whatsappOwnerNumber.upsert({
         where: { businessId_waId: { businessId: c.business_id, waId: wa } },
-        create: { businessId: c.business_id, waId: wa, nombre: nombre?.trim().slice(0, 60) || null, createdBy: null, lastInboundAt: new Date() },
+        create: { businessId: c.business_id, waId: wa, nombre: nombre?.trim().slice(0, 60) || null, createdBy: null },
         update: {},
       });
       vinculadas.push({ businessId: c.business_id, tienda: c.name });
@@ -242,20 +257,71 @@ export class WhatsappDuenosService {
   }
 
   /**
-   * Las tiendas de las que es dueño este número (para el WhatsApp de Órbita), la que usó por última vez primero. Solo
-   * tiendas vivas: una dada de baja no se maneja por chat. Ni negocios de Turnos (ver vincularPorCelular): si alguno quedó
-   * vinculado, el chat de dueños lo ignora.
+   * Los negocios de los que es dueño este número (para el WhatsApp de Órbita), el que usó por última vez primero. Solo los
+   * vivos: uno dado de baja no se maneja por chat. Ni los de los módulos que Orbi no maneja (ver vincularPorCelular).
    */
-  async enTiendas(waId: string): Promise<(NumeroDelDueno & { businessId: string; tienda: string })[]> {
+  async enTiendas(waId: string): Promise<NegocioDelNumero[]> {
     const filas = await this.prisma.whatsappOwnerNumber.findMany({
-      // industry es NOT NULL (schema y migración init): "not" no deja afuera tiendas sin rubro. En el SQL de
-      // vincularPorCelular va IS DISTINCT FROM igual, por si algún día deja de serlo.
-      where: { waId, business: { deletedAt: null, industry: { not: 'turnos' } } },
+      // industry es NOT NULL (schema y migración init): "notIn" no deja afuera tiendas sin rubro. En el SQL de
+      // vincularPorCelular va COALESCE igual, por si algún día deja de serlo.
+      where: { waId, business: { deletedAt: null, industry: { notIn: MODULOS_SIN_ORBI_DEL_DUENO } } },
       orderBy: [{ lastInboundAt: { sort: 'desc', nulls: 'last' } }, { createdAt: 'asc' }],
-      select: { id: true, businessId: true, waId: true, nombre: true, createdBy: true, lastInboundAt: true, lastReplyAt: true, business: { select: { name: true } } },
+      select: { id: true, businessId: true, waId: true, nombre: true, createdBy: true, lastInboundAt: true, lastReplyAt: true, business: { select: { name: true, industry: true, subrubros: true } } },
       take: 10,
     });
-    return filas.map(({ business, ...n }) => ({ ...n, tienda: business.name }));
+    return filas.map(({ business, ...n }) => ({
+      ...n, tienda: business.name, rubro: rubroDelNegocio(business.industry, business.subrubros), esTurnos: business.industry === 'turnos',
+    }));
+  }
+
+  /**
+   * De cuál de sus negocios habla el dueño. Con uno solo, de ese. Con varios: el que eligió en la lista, el del mensaje
+   * cuyo botón tocó o el que nombra; si no, sigue con el último, salvo que la charla sea nueva: entonces hay que
+   * preguntarle, para no cerrar la agenda de un negocio cuando hablaba de otro.
+   *
+   * Mientras no elija, no se registra la entrada (el que llama) y sus mensajes quedan sin procesar en `negocios[0]`: la
+   * charla sigue siendo «nueva» y, cuando elige, pasan al negocio elegido y se atienden ahí, sin que los repita.
+   */
+  async elegirNegocio(negocios: NegocioDelNumero[], m: { texto?: string; opcionId?: string; esBoton?: boolean }): Promise<{ negocio: NegocioDelNumero; preguntar: boolean }> {
+    const ultimo = negocios[0];
+    if (negocios.length === 1) return { negocio: ultimo, preguntar: false };
+    const ids = negocios.map((n) => n.id);
+    const desde = new Date(Date.now() - CHARLA_NUEVA_MS);
+    const nueva = !negocios.some((n) => n.lastInboundAt && n.lastInboundAt > desde);
+    const elegir = async (negocio: NegocioDelNumero) => {
+      if (nueva) await this.pasarPendientes(ids, negocio, desde);
+      return { negocio, preguntar: false };
+    };
+    if (m.opcionId?.startsWith(ID_ELEGIR_TIENDA)) {
+      const elegido = negocios.find((n) => n.id === m.opcionId!.slice(ID_ELEGIR_TIENDA.length));
+      if (elegido) return elegir(elegido);
+    }
+    if (m.opcionId) {
+      // «Confirmar» y «Cancelar» llevan el id de lo propuesto: es del negocio donde se propuso, no del último que usó.
+      const id = m.opcionId.slice(m.opcionId.lastIndexOf(':') + 1);
+      const de = id.length < 20 ? null : await this.prisma.whatsappOwnerMessage.findFirst({
+        where: { businessId: { in: negocios.map((n) => n.businessId) }, ownerNumberId: { in: ids }, direction: 'OUT', opcionId: { endsWith: id } }, orderBy: { createdAt: 'desc' }, select: { ownerNumberId: true },
+      });
+      return { negocio: negocios.find((n) => n.id === de?.ownerNumberId) ?? ultimo, preguntar: false };
+    }
+    if (m.esBoton) return { negocio: ultimo, preguntar: false };
+    const nombrados = negociosNombrados(m.texto, negocios, nueva);
+    if (nombrados.length === 1) return elegir(nombrados[0]);
+    if (!nueva || esPedidoDeHumano(m.texto)) return elegir(ultimo);
+    return { negocio: ultimo, preguntar: true };
+  }
+
+  /** Lo que escribió antes de elegir pasa al negocio elegido. Lo que quedó sin contestar de otra charla se da por visto. */
+  private async pasarPendientes(ids: string[], a: { id: string; businessId: string }, desde: Date): Promise<void> {
+    const sinProcesar = { ownerNumberId: { in: ids }, direction: 'IN', procesadoAt: null };
+    await this.prisma.whatsappOwnerMessage.updateMany({ where: { ...sinProcesar, createdAt: { lt: desde } }, data: { procesadoAt: new Date() } });
+    await this.prisma.whatsappOwnerMessage.updateMany({ where: { ...sinProcesar, createdAt: { gte: desde } }, data: { ownerNumberId: a.id, businessId: a.businessId } });
+  }
+
+  /** ¿Es el dueño de un negocio de Turnos? En el WhatsApp del propio negocio se lo atiende como a un cliente. */
+  async esDeTurnos(businessId: string): Promise<boolean> {
+    const b = await this.prisma.business.findUnique({ where: { id: businessId }, select: { industry: true } });
+    return b?.industry === 'turnos';
   }
 
   /** ¿Este número es de un dueño de ESTE negocio? */

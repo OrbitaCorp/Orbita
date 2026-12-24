@@ -19,13 +19,14 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent as TeclaReact, type ReactNode } from 'react'
 import dynamic from 'next/dynamic'
 import type { LucideIcon } from 'lucide-react'
-import { ArrowLeft, ArrowUpRight, Bell, BellOff, CheckCheck, ChevronDown, Eye, LogOut, Menu, Moon, Search, SearchX, Sun, Undo2, X } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, Bell, BellOff, CheckCheck, ChevronDown, ChevronsUpDown, Eye, LogOut, Menu, Moon, Search, SearchX, Sun, Undo2, X } from 'lucide-react'
 import { OrbitaLogo } from '@/design-system/components/OrbitaLogo'
 import { EscenaEspacial } from '@/design-system/EscenaEspacial'
 import { conFundidoDeTema, useDarkMode } from '@/hooks/useDarkMode'
 import { useAuthSiHay } from '@/lib/auth/AuthContext'
 import { EstiloReservas } from './estilo'
 import { retenerFoco } from './piezas'
+import { siglas } from './siglas'
 
 /** Una sub-sección de un ítem (viaja en ?tab=). `separador` abre un grupo nuevo con una línea fina antes. */
 export interface SubNav { id: string; label: string; badge?: number; separador?: boolean }
@@ -50,7 +51,6 @@ const MAX_RESULTADOS = 8
 // de que el panel ya está en pantalla, y solo se dibuja si la temática vigente de orbita.site lo pide.
 const DetalleDeTemporada = dynamic(() => import('@/design-system/temporada/DetalleDeTemporada'), { ssr: false })
 const sinAcentos = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
-const siglas = (nombre: string) => nombre.split(' ').filter(Boolean).slice(0, 2).map(p => p[0]).join('').toUpperCase()
 
 const CSS = `
   .rvp { --rv-tope: 40px; position: relative; display: flex; height: calc(100vh - var(--rv-tope)); height: calc(100dvh - var(--rv-tope)); overflow: hidden; background: var(--color-surface); color: var(--color-body); }
@@ -91,7 +91,14 @@ const CSS = `
   .rvp-logo b { display: block; font-size: 15px; font-weight: 700; color: var(--color-text); line-height: 1.1; }
   .rvp-logo small { display: block; margin-top: 3px; font-family: var(--rv-mono); font-size: 9.5px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--color-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .rvp-negocio { display: flex; align-items: center; gap: 10px; margin: 12px 12px 2px; padding: 10px; border-radius: 10px; background: var(--color-surface); border: 1px solid var(--color-border); min-width: 0; }
-  .rvp-negocio > div { flex: 1; min-width: 0; }
+  .rvp-negocio > .rvp-negocio-txt { display: block; flex: 1; min-width: 0; }
+  /* Con menuNegocio la tarjeta es un botón y su menú cuelga de ella, adentro de la barra (así anda
+     también en el cajón del celular, que deja lo demás inert). En escritorio es más ancho que la barra. */
+  .rvp-negocio-caja { position: relative; margin: 12px 12px 2px; z-index: 2; }
+  .rvp-negocio-caja > .rvp-negocio { width: 100%; margin: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; transition: border-color 160ms ease; }
+  .rvp-negocio-caja > .rvp-negocio:hover, .rvp-negocio-caja > .rvp-negocio[aria-expanded='true'] { border-color: var(--color-border-strong); }
+  .rvp-negocio-caja > .rvp-negocio:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+  .rvp-negocio-caja > .rvp-negocio > svg { flex-shrink: 0; color: var(--color-muted); }
   /* Sigla, ítem activo, badge y contador van en tinta oscura del acento sobre su fondo claro (chip-primary-fg
      sobre primary-bg): el blanco sobre el primario a 10-14 px da 3,4-3,7:1 y no llega a AA. */
   .rvp-sigla { width: 34px; height: 34px; border-radius: 9px; flex-shrink: 0; display: grid; place-items: center; background: var(--color-primary-bg); color: var(--chip-primary-fg); font-size: 12.5px; font-weight: 700; }
@@ -184,7 +191,7 @@ const CSS = `
   .rvp-flota-item { display: flex; align-items: center; gap: 11px; width: 100%; min-height: 48px; padding: 8px 10px; border: none; border-radius: 8px; background: transparent; text-align: left; font: inherit; color: inherit; cursor: pointer; }
   .rvp-flota-item[aria-selected='true'], .rvp-flota-item[aria-current='true'] { background: var(--color-primary-bg); }
   .rvp-flota-item:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
-  .rvp-flota-item > span:not(.rvp-flota-ico):not(.rvp-avatar):not(.rvp-punto) { min-width: 0; flex: 1; }
+  .rvp-flota-item > span:not(.rvp-flota-ico):not(.rvp-avatar):not(.rvp-punto):not(.rvp-sigla) { min-width: 0; flex: 1; }
   .rvp-flota-ico { width: 32px; height: 32px; border-radius: 8px; flex-shrink: 0; display: grid; place-items: center; }
   .rvp-flota-t { display: block; font-size: 13.5px; font-weight: 600; color: var(--color-text); line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .rvp-flota-d { display: block; font-size: 12px; color: var(--color-muted); margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -195,6 +202,7 @@ const CSS = `
   .rvp-vacio small { display: block; font-size: 12.5px; color: var(--color-muted); margin-top: 3px; }
   .rvp-avisos { top: calc(var(--rv-tope) + 58px); right: 12px; width: min(380px, calc(100vw - 24px)); }
   .rvp-cuentas { top: calc(var(--rv-tope) + 58px); right: 12px; width: min(340px, calc(100vw - 24px)); }
+  .rvp-flota.rvp-espacios { position: absolute; top: calc(100% + 6px); left: 0; width: 300px; }
   .rvp-link { background: none; border: none; padding: 4px 8px; border-radius: 6px; font: inherit; font-size: 12px; font-weight: 600; color: var(--chip-primary-fg); cursor: pointer; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
   .rvp-link:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 1px; }
 
@@ -218,6 +226,7 @@ const CSS = `
     .rvp-sub-btn { min-height: 44px; font-size: 13.5px; }
     .rvp-ico, .rvp-usuario, .rvp-cerrar, .rvp-flota-cerrar { width: 44px; height: 44px; }
     .rvp-flota-item { min-height: 56px; }
+    .rvp-flota.rvp-espacios { width: 100%; }
     .rvp-link { min-height: 44px; }
   }
   @media (max-width: 360px) { .rvp-tema { display: none; } }
@@ -233,6 +242,8 @@ interface Props {
   negocio: string
   /** Rubro del negocio, debajo del nombre. */
   rubro?: string
+  /** Con esto, la tarjeta del negocio abre un menú con este contenido: sus espacios (components/cuenta/EspaciosDelNegocio). */
+  menuNegocio?: ReactNode
   /** Fecha de hoy, en el header. */
   fecha?: string
   items: ItemNav[]
@@ -243,6 +254,8 @@ interface Props {
   /** Link al sitio público; se abre en otra pestaña para no perder el estado del panel. */
   sitio?: string
   sitioDetalle?: string
+  /** Un botón propio del módulo en el header, antes del de tema (en Turnos, las novedades del panel). */
+  accion?: ReactNode
   /** Avisos de la campanita. */
   avisos?: AvisoNav[]
   /** Lo que encuentra el buscador del header. */
@@ -269,10 +282,15 @@ interface Props {
   children: ReactNode
 }
 
-export default function LayoutPanel({ producto = '', negocio, rubro, fecha, items, activo, tab, onIr, sitio, sitioDetalle, avisos = [], busqueda = [], buscar, usuario, cuentas = [], viendoComo = null, onCuenta, pieCuenta, franja, cargando = false, children }: Props) {
+export default function LayoutPanel({ producto = '', negocio, rubro, menuNegocio, fecha, items, activo, tab, onIr, sitio, sitioDetalle, accion, avisos = [], busqueda = [], buscar, usuario, cuentas = [], viendoComo = null, onCuenta, pieCuenta, franja, cargando = false, children }: Props) {
   const { isDark, setTema } = useDarkMode()
   const idLateral = useId()
   const idBusqueda = useId()
+
+  // ── El menú de la tarjeta del negocio ──
+  const [verNegocio, setVerNegocio] = useState(false)
+  const botonNegocio = useRef<HTMLButtonElement>(null)
+  const cajaNegocio = useRef<HTMLDivElement>(null)
 
   // ── El cajón del celular ──
   const [abierto, setAbierto] = useState(false)
@@ -282,7 +300,7 @@ export default function LayoutPanel({ producto = '', negocio, rubro, fecha, item
   // Si al cerrar el foco vuelve al botón de menú: se marca al cerrar y se cumple
   // en el efecto, porque con el cajón abierto el botón está en lo inert.
   const devolverFoco = useRef(false)
-  const cerrar = () => { devolverFoco.current = true; setAbierto(false) }
+  const cerrar = () => { devolverFoco.current = true; setAbierto(false); setVerNegocio(false) }
   useEffect(() => {
     if (!abierto) {
       if (devolverFoco.current) { devolverFoco.current = false; botonMenu.current?.focus({ preventScroll: true }) }
@@ -399,15 +417,15 @@ export default function LayoutPanel({ producto = '', negocio, rubro, fecha, item
   }, [busqueda.length])
 
   // Los paneles flotantes se cierran al tocar afuera, con Escape o si cambia la ventana.
-  const hayFlotante = verAvisos || verCuentas || lugar !== null
+  const hayFlotante = verAvisos || verCuentas || verNegocio || lugar !== null
   useEffect(() => {
     if (!hayFlotante) return
-    const cerrarTodo = () => { setVerAvisos(false); setVerCuentas(false); setLugar(null); setCursor(0) }
+    const cerrarTodo = () => { setVerAvisos(false); setVerCuentas(false); setVerNegocio(false); setLugar(null); setCursor(0) }
     const afuera = (e: PointerEvent) => {
       const t = e.target as Node
-      if (![campana, panelAvisos, buscador, panelBusqueda, botonCuenta, panelCuentas].some(r => r.current?.contains(t))) cerrarTodo()
+      if (![campana, panelAvisos, buscador, panelBusqueda, botonCuenta, panelCuentas, cajaNegocio].some(r => r.current?.contains(t))) cerrarTodo()
     }
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { setVerAvisos(false); setVerCuentas(false) } }
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { setVerAvisos(false); setVerCuentas(false); setVerNegocio(false) } }
     document.addEventListener('pointerdown', afuera)
     window.addEventListener('keydown', esc)
     window.addEventListener('resize', cerrarTodo)
@@ -439,7 +457,12 @@ export default function LayoutPanel({ producto = '', negocio, rubro, fecha, item
     if (g) g.items.push(it); else acc.push({ nombre, items: [it] })
     return acc
   }, [])
-  const sigla = siglas(negocio)
+  const tarjetaNegocio = (
+    <>
+      <span className="rvp-sigla" aria-hidden>{siglas(negocio) || <OrbitaLogo size={18} />}</span>
+      <span className="rvp-negocio-txt"><b>{negocio}</b>{rubro && <small>{rubro}</small>}</span>
+    </>
+  )
 
   return (
     <div className="rv rvp">
@@ -455,10 +478,20 @@ export default function LayoutPanel({ producto = '', negocio, rubro, fecha, item
           <button ref={botonCerrar} type="button" className="ds-hover rvp-ico rvp-cerrar" onClick={cerrar} aria-label="Cerrar menú"><X size={18} strokeWidth={1.8} /></button>
         </div>
 
-        <div className="rvp-negocio">
-          <span className="rvp-sigla" aria-hidden>{sigla || <OrbitaLogo size={18} />}</span>
-          <div><b>{negocio}</b>{rubro && <small>{rubro}</small>}</div>
-        </div>
+        {menuNegocio ? (
+          // Escape cierra solo este menú: sin frenarlo, en el celular cerraría también el cajón.
+          <div ref={cajaNegocio} className="rvp-negocio-caja" onKeyDown={e => { if (e.key === 'Escape' && verNegocio) { e.stopPropagation(); setVerNegocio(false); botonNegocio.current?.focus() } }}>
+            <button ref={botonNegocio} type="button" className="rvp-negocio" aria-haspopup="dialog" aria-expanded={verNegocio} onClick={() => { setVerNegocio(v => !v); setVerAvisos(false); setVerCuentas(false) }}>
+              {tarjetaNegocio}
+              <ChevronsUpDown size={15} strokeWidth={1.8} aria-hidden />
+            </button>
+            {verNegocio && (
+              <div role="dialog" aria-label="Tus espacios" className="rvp-flota rvp-espacios">
+                <div className="rvp-flota-lista">{menuNegocio}</div>
+              </div>
+            )}
+          </div>
+        ) : <div className="rvp-negocio">{tarjetaNegocio}</div>}
 
         <nav className="rvp-nav" aria-label="Secciones">
           {grupos.map(g => (
@@ -552,6 +585,7 @@ export default function LayoutPanel({ producto = '', negocio, rubro, fecha, item
             )}
             {fecha && <span className="rvp-fecha">{fecha}</span>}
             {(busqueda.length > 0 || fecha) && <span className="rvp-sep" aria-hidden />}
+            {accion}
             <button type="button" className="ds-hover rvp-ico rvp-tema" onClick={() => conFundidoDeTema(!isDark, () => setTema(isDark ? 'light' : 'dark'))} aria-label={isDark ? 'Pasar a modo claro' : 'Pasar a modo oscuro'}>
               {isDark ? <Sun size={17} strokeWidth={1.5} /> : <Moon size={17} strokeWidth={1.5} />}
             </button>

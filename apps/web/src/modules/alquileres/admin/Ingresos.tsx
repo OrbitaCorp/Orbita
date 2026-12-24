@@ -42,7 +42,7 @@ export function periodoAnterior(p: Periodo): [ISO, ISO] {
 /** Variación en %, o null si antes no hubo nada: no se inventa un porcentaje contra cero. */
 export const variacion = (ahora: number, antes: number) => (antes > 0 ? ((ahora - antes) / antes) * 100 : null)
 
-/** Lo que falta cobrar, de cualquier fecha: señas que no entraron (si no se pagan, la reserva se cae) y saldos de reservas ya realizadas. */
+/** Lo que falta cobrar, de cualquier fecha: señas que no entraron y saldos de reservas ya realizadas. */
 export function porCobrarDe(reservas: Reserva[]) {
   const senas = reservas.filter(r => r.estado === 'pendiente' && fechaDeReserva(r) >= HOY).map(r => ({ r, que: 'Seña', monto: r.sena }))
   const saldos = reservas.filter(r => r.estado === 'confirmada' && !r.saldoPagado && r.total - r.sena > 0 && fechaDeReserva(r) < HOY).map(r => ({ r, que: 'Saldo', monto: r.total - r.sena }))

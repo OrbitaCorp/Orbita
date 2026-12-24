@@ -15,6 +15,7 @@ import { achicarFoto } from '@/lib/achicarImagen'
 import { temaDe } from '@/modules/turnos/storefront/tema'
 import { FAMILIAS, MODO_LABEL } from '@/modules/turnos/datos'
 import { QR, matrizQR } from '@/modules/turnos/_shared/components/QR'
+import { VerificarEmail } from '@/modules/ventas/panel/perfil/VerificarEmail'
 import { Encabezado, SecCard, Campo, Dos, Rotulo, FilaSwitch, Boton, Chip, Vacio, type PropsTab } from './ui'
 import { BarraGuardar, Modal, useBorrador } from '@/design-system/reservas/piezas'
 import { subdominioDe, vozDe } from './datos'
@@ -216,6 +217,8 @@ function FormNegocioReal({ rubro, avisar, escritura, guardado, alGuardar }: Prop
       <Encabezado titulo="Datos del negocio" bajada={`Cómo te encuentran y te contactan tus ${voz.clientes}. Aparece en tu página y en cada recordatorio.`} />
 
       <div className="rv-pila">
+        {/* Solo si falta confirmarlo. En Turnos no hay «Mi perfil»: se confirma acá. */}
+        <VerificarEmail onVerificado={() => {}} />
         <TarjetaLink link={`${guardado.subdominio}.orbita.site`} avisar={avisar} />
 
         <SecCard titulo="Negocio" Icon={Building2} bajada="El nombre y la descripción con los que te presentás.">

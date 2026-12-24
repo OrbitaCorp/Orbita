@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" width="800" height="450" fill="none" font-family="system-ui, -apple-system, sans-serif">
+  <rect width="800" height="450" fill="#05080F" />
+  <clipPath id="chat"><rect x="190" y="18" width="420" height="414" rx="16" /></clipPath>
+  <g clip-path="url(#chat)">
+  <rect x="190" y="18" width="420" height="414" rx="0" fill="#0B141A" />
+  <rect x="190" y="18" width="420" height="54" rx="0" fill="#202C33" />
+  <circle cx="222" cy="45" r="16" fill="#3B82F6" />
+  <text x="222" y="50" fill="#fff" font-size="14" font-weight="700" text-anchor="middle">O</text>
+  <text x="248" y="41" fill="#E9EDEF" font-size="14" font-weight="600">Orbi · Órbita</text>
+  <text x="248" y="58" fill="#8696A0" font-size="11.5">en línea</text>
+  <rect x="366" y="92" width="228" height="38" rx="9" fill="#005C4B" />
+  <text x="380" y="116" fill="#E9EDEF" font-size="13">¿Cómo viene mi agenda hoy?</text>
+  <rect x="206" y="142" width="250" height="76" rx="9" fill="#202C33" />
+  <text x="220" y="164" fill="#E9EDEF" font-size="13">Tenés 6 turnos. El próximo:</text>
+  <text x="220" y="184" fill="#E9EDEF" font-size="13" font-weight="600">15:30 · Corte y barba</text>
+  <text x="220" y="204" fill="#B6C2CA" font-size="12">Te quedan libres 17:00 y 18:30</text>
+  <rect x="414" y="232" width="180" height="38" rx="9" fill="#005C4B" />
+  <text x="428" y="256" fill="#E9EDEF" font-size="13">El lunes no trabajo</text>
+  <rect x="206" y="284" width="262" height="60" rx="9" fill="#202C33" />
+  <text x="220" y="307" fill="#E9EDEF" font-size="13" font-weight="600">Cierro tu agenda el lunes 28</text>
+  <text x="220" y="327" fill="#B6C2CA" font-size="12">Nadie va a poder reservar ese día</text>
+  <rect x="206" y="350" width="129" height="34" rx="8" fill="#202C33" />
+  <text x="270.5" y="372" fill="#53BDEB" font-size="13" font-weight="600" text-anchor="middle">Confirmar</text>
+  <rect x="339" y="350" width="129" height="34" rx="8" fill="#202C33" />
+  <text x="403.5" y="372" fill="#53BDEB" font-size="13" font-weight="600" text-anchor="middle">Cancelar</text>
+  </g>
+  <rect x="190.5" y="18.5" width="419" height="413" rx="16" stroke="#1B2439" />
+</svg>

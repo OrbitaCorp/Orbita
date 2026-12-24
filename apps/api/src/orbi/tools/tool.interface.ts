@@ -32,6 +32,8 @@ export interface ToolResult {
   data?: unknown;
   error?: string;
   label: string;
+  /** Algo que la persona tiene que saber después de confirmar (quedaron turnos en el día que cerró). Lo suma el chat de WhatsApp. */
+  aviso?: string;
   /** Consumo de IA que hizo la tool (ej. generateDescription). Solo para la ficha del turno: el motor lo saca antes de mandarle el resultado al modelo. */
   consumo?: LlmUsage;
 }
@@ -41,6 +43,8 @@ export interface OrbiTool {
   description: string;
   parameters: Record<string, unknown>;
   surfaces: OrbiSurface[];
+  /** De un módulo que no es la tienda: no se ofrece salvo que se pida ese módulo (ver ToolRegistryService#getTools). */
+  modulo?: 'turnos';
   requiredPermissions: string[];
   /**
    * Restringe la tool a determinados pasos del wizard (stepName de

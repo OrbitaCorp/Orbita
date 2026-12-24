@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" width="800" height="450" fill="none" font-family="system-ui, -apple-system, sans-serif">
+  <rect width="800" height="450" fill="#05080F" />
+  <clipPath id="chat"><rect x="190" y="18" width="420" height="414" rx="16" /></clipPath>
+  <g clip-path="url(#chat)">
+  <rect x="190" y="18" width="420" height="414" rx="0" fill="#0B141A" />
+  <rect x="190" y="18" width="420" height="54" rx="0" fill="#202C33" />
+  <circle cx="222" cy="45" r="16" fill="#3B82F6" />
+  <text x="222" y="50" fill="#fff" font-size="14" font-weight="700" text-anchor="middle">B</text>
+  <text x="248" y="41" fill="#E9EDEF" font-size="14" font-weight="600">Tu barbería</text>
+  <text x="248" y="58" fill="#8696A0" font-size="11.5">en línea</text>
+  <rect x="414" y="86" width="180" height="36" rx="9" fill="#005C4B" />
+  <text x="428" y="109" fill="#E9EDEF" font-size="12.5">Hola, quiero un turno</text>
+  <rect x="190" y="142" width="420" height="290" rx="0" fill="#111B21" />
+  <rect x="190" y="142" width="420" height="46" rx="0" fill="#202C33" />
+  <text x="400" y="170" fill="#E9EDEF" font-size="14" font-weight="600" text-anchor="middle">¿A qué hora?</text>
+  <text x="214" y="214" fill="#8696A0" font-size="12.5">Corte · con Martín · viernes 8</text>
+  <rect x="214" y="230" width="116" height="42" rx="9" fill="#202C33" />
+  <text x="272" y="256" fill="#E9EDEF" font-size="14" font-weight="500" text-anchor="middle">10:00</text>
+  <rect x="340" y="230" width="116" height="42" rx="9" fill="#202C33" />
+  <text x="398" y="256" fill="#E9EDEF" font-size="14" font-weight="500" text-anchor="middle">11:30</text>
+  <rect x="466" y="230" width="116" height="42" rx="9" fill="#103529" stroke="#00A884" stroke-width="1.5" />
+  <text x="524" y="256" fill="#E9EDEF" font-size="14" font-weight="700" text-anchor="middle">15:30</text>
+  <rect x="214" y="284" width="116" height="42" rx="9" fill="#202C33" />
+  <text x="272" y="310" fill="#E9EDEF" font-size="14" font-weight="500" text-anchor="middle">17:00</text>
+  <rect x="340" y="284" width="116" height="42" rx="9" fill="#202C33" />
+  <text x="398" y="310" fill="#E9EDEF" font-size="14" font-weight="500" text-anchor="middle">18:30</text>
+  <rect x="466" y="284" width="116" height="42" rx="9" fill="#202C33" />
+  <text x="524" y="310" fill="#E9EDEF" font-size="14" font-weight="500" text-anchor="middle">19:00</text>
+  <rect x="214" y="358" width="372" height="44" rx="22" fill="#00A884" />
+  <text x="400" y="385" fill="#0B141A" font-size="14" font-weight="700" text-anchor="middle">Confirmar turno</text>
+  </g>
+  <rect x="190.5" y="18.5" width="419" height="413" rx="16" stroke="#1B2439" />
+</svg>

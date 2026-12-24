@@ -9,15 +9,16 @@ import { useOnboardingStore, useOnboardingHidratado } from '@/modules/onboarding
 import { borrarAlta, useAlta } from '@/modules/onboarding/alta/estadoAlta'
 import { EstiloTurnos } from '@/modules/turnos/_shared/orbita/estilo'
 import { EscenaEspacial } from '@/modules/landing/components/v2/EscenaEspacial'
-import { pasosDe } from '@/modules/onboarding/alta/modelo'
+import { pasosDe, rutaDeVuelta } from '@/modules/onboarding/alta/modelo'
 import { OrbitaPasos } from '@/modules/onboarding/alta/OrbitaPasos'
 import { CSS_ONBOARDING } from '@/modules/onboarding/alta/estilo'
 import { useAuth } from '@/hooks/useAuth'
 import { tenantUrl } from '@/lib/tenant'
 import { OrbitaLogo } from '@/design-system/components/OrbitaLogo'
 import { RUBROS_TURNOS, type RubroTurnos } from '@/modules/turnos/datos'
-import { PRECIOS_TURNOS_POR_DEFECTO, planRecomendado, type PlanTurnos, type PreciosTurnos } from '@/modules/turnos/datos/planes'
-import { PlanesTurnos, precioTurnos } from '@/modules/turnos/datos/PlanesTurnos'
+import { PRECIOS_TURNOS_POR_DEFECTO, avanzadoIncluido, planRecomendado, type PlanTurnos, type PreciosTurnos } from '@/modules/turnos/datos/planes'
+import { precioTurnos } from '@/modules/turnos/datos/PlanesTurnos'
+import { PlanDelAlta } from '@/modules/turnos/datos/PlanDelAlta'
 
 interface DetalleItem { titulo: string; texto: string }
 
@@ -139,12 +140,13 @@ function pasosDelAlta(rubro: string) {
 function Header({ terminado = false }: { terminado?: boolean }) {
   const router = useRouter()
   const { cambiar } = useAlta()
-  const { pasos: PASOS_ALTA, pago: PASO_PAGO } = pasosDelAlta(useOnboardingStore(st => st.wizard.rubro))
+  const wizard = useOnboardingStore(st => st.wizard)
+  const { pasos: PASOS_ALTA, pago: PASO_PAGO } = pasosDelAlta(wizard.rubro)
   const actual = terminado ? PASOS_ALTA.length : PASO_PAGO
   const volverAlPaso = (paso: number) => {
     if (terminado || paso >= PASO_PAGO) return
     cambiar(e => ({ ...e, paso, alcanzado: Math.max(e.alcanzado, PASO_PAGO - 1) }))
-    void router.push('/onboarding/rubro?paso=cuenta')
+    void router.push(rutaDeVuelta(wizard))
   }
   return (
     <header className="tuob-cab">
@@ -277,8 +279,13 @@ function CampoDescuento({ descuento, onAplicar, onQuitar }: {
   )
 }
 
-/** Un negocio de Turnos: sus tres planes en vez de Base / Base + Avanzado (ver PlanesTurnos). */
-interface PlanDeTurnos { rubro: RubroTurnos; precios: PreciosTurnos; plan: PlanTurnos; onCambiar: (p: PlanTurnos) => void }
+/** Un negocio de Turnos: su tamaño y si suma el Avanzado, en vez de Base / Base + Avanzado (ver PlanDelAlta). */
+interface PlanDeTurnos {
+  rubro: RubroTurnos; precios: PreciosTurnos; plan: PlanTurnos; onCambiar: (p: PlanTurnos) => void
+  /** Lo que contestó en el paso de servicios. */
+  declarado: PlanTurnos | null
+  avanzado: boolean; onAvanzado: (v: boolean) => void
+}
 
 function PlanScreen({ onPagar, onEmpezarGratis, onOmitir, error, descuento, faltaPassword, onVolver, onAplicarDescuento, onQuitarDescuento, plan, onCambiarPlan, campania, turnos }: {
   onPagar: () => void
@@ -356,7 +363,9 @@ function PlanScreen({ onPagar, onEmpezarGratis, onOmitir, error, descuento, falt
         <div className="tuob-titulo">
           <h1 className="tuob-h1">Último paso: <em>{enPrueba ? 'empezá gratis.' : 'tu plan.'}</em></h1>
           <p>{enPrueba
-            ? `Tu negocio está configurado. Tenés ${DIAS_GRATIS} días gratis, sin tarjeta y con todo incluido.`
+            ? turnos
+              ? 'Tu negocio está configurado. Fijate cómo seguirías después de la prueba.'
+              : `Tu negocio está configurado. Tenés ${DIAS_GRATIS} días gratis, sin tarjeta y con todo incluido.`
             : 'Tu negocio está configurado. Elegí el plan de inicio para publicar tu espacio en Órbita.'}</p>
         </div>
 
@@ -422,7 +431,7 @@ function PlanScreen({ onPagar, onEmpezarGratis, onOmitir, error, descuento, falt
             </div>
             <div style={{ fontSize: 12.5, color: 'rgba(255,255,255,0.85)', fontWeight: 600, marginBottom: 3 }}>
               {enPrueba
-                ? 'Sin tarjeta y con todo incluido'
+                ? turnos ? 'Sin tarjeta y con todo, también el Avanzado' : 'Sin tarjeta y con todo incluido'
                 : esGratis
                 ? `Con el código ${descuento!.code} no pagás nada`
                 : codigoDePorcentaje
@@ -431,7 +440,8 @@ function PlanScreen({ onPagar, onEmpezarGratis, onOmitir, error, descuento, falt
                     ? `Pagás ${fmtPesos(precioCongelado)} por mes durante ${mesesTxt(mesesCongelados)}`
                     : 'Hoy pagás solo el primer mes'}
             </div>
-            {enPrueba && (
+            {/* En Turnos el precio de después va en un solo lugar, abajo del plan (PlanDelAlta). */}
+            {enPrueba && !turnos && (
               <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)' }}>
                 Después, si querés seguir: {fmtPesos(precioDeCampania)}/mes{mesesCongelados ? ` por ${mesesTxt(mesesCongelados)}` : ''}, sin permanencia
               </div>
@@ -454,13 +464,16 @@ function PlanScreen({ onPagar, onEmpezarGratis, onOmitir, error, descuento, falt
             {/* Elegir la tarjeta determina DIRECTAMENTE el monto de arriba Y
                 qué plan se activa después del primer mes. Se puede cambiar
                 después desde el panel (Configuración → Suscripción). */}
-            <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--color-body)', marginBottom: turnos ? 14 : 9 }}>
-              {enPrueba ? 'Elegí tu plan para después de la prueba' : 'Elegí tu plan'}
-            </div>
+            {!turnos && (
+              <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--color-body)', marginBottom: 9 }}>
+                {enPrueba ? 'Elegí tu plan para después de la prueba' : 'Elegí tu plan'}
+              </div>
+            )}
             {/* Turnos: sus tres planes, sin código de descuento todavía (los
                 códigos y las campañas se calculan contra los planes de Tienda). */}
             {turnos ? (
-              <PlanesTurnos rubro={turnos.rubro} precios={turnos.precios} elegido={turnos.plan} onElegir={turnos.onCambiar} />
+              <PlanDelAlta rubro={turnos.rubro} precios={turnos.precios} plan={turnos.plan} onPlan={turnos.onCambiar} declarado={turnos.declarado}
+                avanzado={turnos.avanzado} onAvanzado={turnos.onAvanzado} dias={DIAS_GRATIS} />
             ) : (<>
             <style>{`
               .oc-wizard-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -543,13 +556,13 @@ function PlanScreen({ onPagar, onEmpezarGratis, onOmitir, error, descuento, falt
             {/* Refleja el flujo real: acá se paga un mes con un pago único, y el
                 débito automático lo autoriza el dueño después desde el panel
                 (activatePlan/confirmPlanActivation). */}
-            <p style={{ fontSize: 11.5, color: 'var(--color-subtle)', margin: '0 0 16px', lineHeight: 1.5 }}>
+            {!(turnos && enPrueba) && <p style={{ fontSize: 11.5, color: 'var(--color-subtle)', margin: '0 0 16px', lineHeight: 1.5 }}>
               {enPrueba
                 ? `No te pedimos ninguna tarjeta. Antes de que terminen los ${DIAS_GRATIS} días te avisamos por mail y, si querés seguir, pagás el plan desde tu panel. Si no, la tienda queda en pausa, sin que se borre nada.`
                 : esGratis
                 ? 'No hay ningún cobro: tu cuenta queda activa por el período que indica el código.'
                 : 'Hoy pagás solo el primer mes. Antes de que termine te avisamos por mail y autorizás el débito automático desde tu panel.'}
-            </p>
+            </p>}
 
             {/* Sin la contraseña en memoria (pasa al recargar esta pantalla: no
                 se persiste a proposito) el pago no puede arrancar. Antes el
@@ -997,12 +1010,15 @@ function PlanContenido() {
   // visual, no una preselección — igual criterio que la home (Cierre.tsx),
   // ninguna tarjeta viene marcada de entrada.
   const [plan, setPlan] = useState<PlanKey>('mensual')
-  // Turnos: el rubro (barberia, psico…) viaja en subrubros. Arranca marcado el
-  // plan que más le calza al rubro (planRecomendado); los precios son los de la
+  // Turnos: el rubro (barberia, psico…) viaja en subrubros. Arranca marcado
+  // lo que contestó en el alta (cuántos atienden) o, si no lo contestó, el plan
+  // que más le calza al rubro (planRecomendado); los precios son los de la
   // oferta pública, o los de fábrica mientras llegan.
   const rubroTurnos = wizard.rubro === 'turnos' ? RUBROS_TURNOS.find(r => r.key === wizard.subrubros?.[0]) ?? null : null
   const [planElegidoTurnos, setPlanTurnos] = useState<PlanTurnos | null>(null)
-  const planTurnos: PlanTurnos = planElegidoTurnos ?? (rubroTurnos ? planRecomendado(rubroTurnos) : 'independiente')
+  const declaradoTurnos: PlanTurnos | null = rubroTurnos ? wizard.turnos?.plan ?? null : null
+  const planTurnos: PlanTurnos = planElegidoTurnos ?? declaradoTurnos ?? (rubroTurnos ? planRecomendado(rubroTurnos) : 'independiente')
+  const [avanzadoTurnos, setAvanzadoTurnos] = useState(false)
   const [preciosTurnos, setPreciosTurnos] = useState<PreciosTurnos>(PRECIOS_TURNOS_POR_DEFECTO)
 
   // Campaña pública de precio congelado, si Órbita tiene una prendida. Mientras
@@ -1150,7 +1166,7 @@ function PlanContenido() {
     flushAnalitica()
 
     // Turnos: el plan elegido viaja con la agenda del alta y queda en Subscription.turnosPlan.
-    const enviado = rubroTurnos && wizard.turnos ? { ...wizard, turnos: { ...wizard.turnos, plan: planTurnos } } : wizard
+    const enviado = rubroTurnos && wizard.turnos ? { ...wizard, turnos: { ...wizard.turnos, plan: planTurnos, avanzado: avanzadoTurnos && !avanzadoIncluido(planTurnos) } } : wizard
     startPendingCheckout(account, enviado, plan, prueba ? undefined : descuento?.code, prueba)
       .then(({ initPoint }) => {
         // OJO: acá NO se llama resetWizard() todavía, a propósito — aunque
@@ -1190,7 +1206,7 @@ function PlanContenido() {
   function volverAPoner() {
     // El alta es una sola pantalla (modules/onboarding/alta/Alta.tsx) y
     // retoma sola en "Tu cuenta" con lo que ya estaba cargado.
-    void router.push('/onboarding/rubro?paso=cuenta')
+    void router.push(rutaDeVuelta(wizard))
   }
 
   function irAlPanel() {
@@ -1216,7 +1232,7 @@ function PlanContenido() {
       plan={plan}
       onCambiarPlan={cambiarPlan}
       campania={rubroTurnos ? null : campania}
-      turnos={rubroTurnos ? { rubro: rubroTurnos, precios: preciosTurnos, plan: planTurnos, onCambiar: setPlanTurnos } : null}
+      turnos={rubroTurnos ? { rubro: rubroTurnos, precios: preciosTurnos, plan: planTurnos, onCambiar: setPlanTurnos, declarado: declaradoTurnos, avanzado: avanzadoTurnos, onAvanzado: setAvanzadoTurnos } : null}
     />
   )
 }

@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { marcarCierreDeSesion } from './volverAlPanel'
 import type { ReactNode } from 'react'
 import { useRouter } from 'next/router'
 import { currentSlug, authChannel } from '@/lib/tenant'
@@ -285,6 +286,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Dentro de la app, el token de notificaciones de este teléfono viaja para
     // darlo de baja: después de cerrar sesión no le llegan más avisos del equipo.
     const dispositivo = tokenDelTelefono()
+    marcarCierreDeSesion()
     await fetch('/api/auth/logout', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

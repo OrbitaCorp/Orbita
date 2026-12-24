@@ -26,7 +26,7 @@ import { SeriesQueryDto } from './dto/series-query.dto';
 import { CreateDiscountCodeDto, UpdateDiscountCodeDto, SendDiscountOfferDto } from './dto/discount-code.dto';
 import { CreatePriceCampaignDto, UpdatePriceCampaignDto, UpdatePlanPricesDto, UpdateTurnosPlanPricesDto } from './dto/price-campaign.dto';
 import { ABIERTO_DE_FABRICA, LISTO, MODULOS_ALTA, esModuloAlta, leerModulosAlta } from '../onboarding/modulos-alta';
-import { CLAVE_AVANZADO_TURNOS, claveTurnos, errorDePreciosTurnos, GRUPOS_TURNOS, PLANES_TURNOS, PRECIOS_TURNOS_POR_DEFECTO, type PreciosTurnos } from '../subscriptions/planes-turnos';
+import { CLAVE_AVANZADO_INDEPENDIENTE, CLAVE_AVANZADO_TURNOS, claveTurnos, errorDePreciosTurnos, GRUPOS_TURNOS, PLANES_TURNOS, PRECIOS_TURNOS_POR_DEFECTO, type PreciosTurnos } from '../subscriptions/planes-turnos';
 import { SubscriptionsService, type PlanKey } from '../subscriptions/subscriptions.service';
 import { PlatformAdminLogService } from './platform-admin-log.service';
 import { filtroDeModulo, moduloDe } from './modulos-negocio';
@@ -1653,7 +1653,7 @@ export class PlatformService {
   // ── Precios de Turnos ─────────────────────────────────────────────────────
   // Mismo criterio que los de Tienda: una fila nueva por precio que cambia, y
   // rige para quien active o cambie su plan de ahí en más (a quien ya tiene el
-  // débito autorizado no se le toca). Los nueve de los planes y el del Avanzado.
+  // débito autorizado no se le toca). Los nueve de los planes y los dos del Avanzado.
   async updateTurnosPlanPrices(adminId: string, dto: UpdateTurnosPlanPricesDto) {
     const antes = await this.subscriptions.preciosTurnos();
     const { minAmount } = this.subscriptions.preciosDeLista();
@@ -1662,6 +1662,7 @@ export class PlatformService {
       profesionales: { ...dto.profesionales },
       bienestar: { ...dto.bienestar },
       avanzado: dto.avanzado ?? antes.avanzado,
+      avanzadoIndependiente: dto.avanzadoIndependiente ?? antes.avanzadoIndependiente,
     };
     const error = errorDePreciosTurnos(nuevos, minAmount);
     if (error) throw new BadRequestException(error);
@@ -1670,6 +1671,9 @@ export class PlatformService {
       PLANES_TURNOS.filter((p) => nuevos[g][p] !== antes[g][p]).map((p) => ({ clave: claveTurnos(g, p), antes: antes[g][p], despues: nuevos[g][p] })),
     );
     if (nuevos.avanzado !== antes.avanzado) cambios.push({ clave: CLAVE_AVANZADO_TURNOS, antes: antes.avanzado, despues: nuevos.avanzado });
+    if (nuevos.avanzadoIndependiente !== antes.avanzadoIndependiente) {
+      cambios.push({ clave: CLAVE_AVANZADO_INDEPENDIENTE, antes: antes.avanzadoIndependiente, despues: nuevos.avanzadoIndependiente });
+    }
     if (cambios.length > 0) {
       await this.prisma.$transaction([
         this.prisma.planPrice.createMany({

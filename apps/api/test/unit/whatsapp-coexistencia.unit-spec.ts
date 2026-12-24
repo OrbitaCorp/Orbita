@@ -136,6 +136,24 @@ describe('mensajes que el dueño escribe desde el celular (smb_message_echoes)',
     expect(nuevos).toHaveLength(1);
     expect(nuevos[0]).toMatchObject({ waId: '5493757367481', texto: 'Dale Mateo, ahí te confirmo' });
   });
+
+  it('el botón de un pedido anda igual con la charla en manos del equipo, y va a la tienda de ese pedido', async () => {
+    const ruteo = { duenosPorEsteNumero: jest.fn().mockResolvedValue(true), estaEnManosDelEquipo: jest.fn().mockResolvedValue(true) };
+    const tienda = (n: number) => ({ id: `n-${n}`, businessId: `tienda-${n}`, waId: '5493757367481', nombre: 'Juan', tienda: `Tienda ${n}`, lastInboundAt: null, lastReplyAt: null });
+    const duenos = { enTiendas: jest.fn().mockResolvedValue([tienda(1), tienda(2)]), vincularPorCelular: jest.fn(), registrarEntrada: jest.fn() };
+    const { prisma } = armar();
+    prisma.order = { findFirst: jest.fn().mockResolvedValue({ businessId: 'tienda-2' }) };
+    const config: any = { get: (k: string) => ({ WHATSAPP_APP_ID: 'app-1', WHATSAPP_APP_SECRET: 'secreto', WHATSAPP_TOKEN_KEY: 'clave' } as Record<string, string>)[k] };
+    const svc = new WhatsappService(prisma, config, undefined, ruteo as any, duenos as any);
+    const delDueno: any[] = [];
+    await svc.procesarWebhook(
+      cambio('messages', { messages: [{ id: 'wamid.B1', from: '5493757367481', timestamp: '1790000100', type: 'button', button: { text: 'Confirmar pedido', payload: 'dueno-pedido:ok:o-1' } }] }),
+      delDueno,
+    );
+    expect(prisma.order.findFirst.mock.calls[0][0].where).toEqual({ id: 'o-1', businessId: { in: ['tienda-1', 'tienda-2'] } });
+    expect(delDueno).toHaveLength(1);
+    expect(delDueno[0]).toMatchObject({ businessId: 'tienda-2', canalId: BIZ, texto: 'Confirmar pedido', opcionId: 'dueno-pedido:ok:o-1' });
+  });
 });
 
 describe('historial de chats (history)', () => {

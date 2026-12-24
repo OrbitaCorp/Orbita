@@ -33,8 +33,8 @@ import { describeError } from '../common/utils/describe-error.util';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { leerModulosAlta, moduloDelRubro } from '../onboarding/modulos-alta';
 import {
-  avanzadoIncluido, CLAVE_AVANZADO_TURNOS, copiarPrecios, esPlanTurnos, grupoDeRubro, leerClaveTurnos, montoDeTurnos, NOMBRE_PLAN_TURNOS,
-  PRECIOS_TURNOS_POR_DEFECTO,
+  avanzadoIncluido, CLAVE_AVANZADO_INDEPENDIENTE, CLAVE_AVANZADO_TURNOS, copiarPrecios, esPlanTurnos, grupoDeRubro, leerClaveTurnos, montoDeTurnos, NOMBRE_PLAN_TURNOS,
+  PRECIOS_TURNOS_POR_DEFECTO, preciosDelAvanzado,
   type GrupoTurnos, type PlanTurnos, type PreciosTurnos,
 } from './planes-turnos';
 import { CUENTAS_POR_PLAN, noEntraEn, usoDeTurnos, vigenteDeTurnos } from './limites-turnos';
@@ -328,6 +328,10 @@ export class SubscriptionsService implements OnModuleInit {
         turnos.avanzado = Number(f.amount);
         continue;
       }
+      if (f.plan === CLAVE_AVANZADO_INDEPENDIENTE) {
+        turnos.avanzadoIndependiente = Number(f.amount);
+        continue;
+      }
       const deTurnos = leerClaveTurnos(f.plan);
       if (deTurnos) {
         turnos[deTurnos.grupo][deTurnos.plan] = Number(f.amount);
@@ -375,7 +379,9 @@ export class SubscriptionsService implements OnModuleInit {
 
   /** El plan de Turnos de un negocio, si sumó el Avanzado, su grupo y cuánto sale hoy; null si el negocio no es de Turnos. */
   private async turnosDe(sub: SubDeTurnos): Promise<{
-    plan: PlanTurnos; avanzado: boolean; grupo: GrupoTurnos; amount: number; precios: Record<PlanTurnos, number>; precioAvanzado: number;
+    plan: PlanTurnos; avanzado: boolean; grupo: GrupoTurnos; amount: number; precios: Record<PlanTurnos, number>;
+    /** Lo que suma el Avanzado en su plan y en cada uno (cambia entre Independiente y Equipo). */
+    precioAvanzado: number; preciosAvanzado: Record<PlanTurnos, number>;
   } | null> {
     const business = await this.prisma.business.findUnique({ where: { id: sub.businessId }, select: { industry: true, subrubros: true } });
     if (!esPlanTurnos(sub.turnosPlan) && business?.industry !== 'turnos') return null;
@@ -383,8 +389,11 @@ export class SubscriptionsService implements OnModuleInit {
     const plan: PlanTurnos = esPlanTurnos(sub.turnosPlan) ? sub.turnosPlan : 'independiente';
     const grupo = grupoDeRubro(business?.subrubros?.[0]);
     const avanzado = sub.turnosAvanzado === true;
-    const precioAvanzado = this.turnos.avanzado;
-    return { plan, avanzado, grupo, amount: montoDeTurnos(this.turnos[grupo], precioAvanzado, plan, avanzado), precios: { ...this.turnos[grupo] }, precioAvanzado };
+    const preciosAvanzado = preciosDelAvanzado(this.turnos);
+    return {
+      plan, avanzado, grupo, amount: montoDeTurnos(this.turnos[grupo], preciosAvanzado, plan, avanzado), precios: { ...this.turnos[grupo] },
+      precioAvanzado: preciosAvanzado[plan], preciosAvanzado,
+    };
   }
 
   private async turnosDelPanel(sub: SubDeTurnos) {
@@ -413,7 +422,7 @@ export class SubscriptionsService implements OnModuleInit {
     const turnos = await this.turnosDe(sub);
     if (!turnos) throw new BadRequestException('Este negocio no es de Turnos.');
     const conAvanzado = avanzado ?? turnos.avanzado;
-    const monto = montoDeTurnos(turnos.precios, turnos.precioAvanzado, nuevo, conAvanzado);
+    const monto = montoDeTurnos(turnos.precios, turnos.preciosAvanzado, nuevo, conAvanzado);
     const debitoAutorizado = sub.origin === 'PAID' && sub.planActive && !!sub.mpPreapprovalId && sub.status !== 'CANCELLED';
     // Pagando, el plan rige ya: no se baja a uno donde no entra lo que tiene. En la prueba (que es Centro) se puede
     // elegir igual; el aviso queda en Suscripción y se pide resolverlo al pagar (activatePlan).
@@ -1289,6 +1298,7 @@ export class SubscriptionsService implements OnModuleInit {
           plan: 'mensualAvanzado',
           nextPlan: plan,
           turnosPlan: wizard.rubro === 'turnos' ? wizard.turnos?.plan ?? null : null,
+          turnosAvanzado: wizard.rubro === 'turnos' && wizard.turnos?.avanzado === true,
           planActive: true,
           amount: new Prisma.Decimal(0),
           currency,
@@ -1317,6 +1327,7 @@ export class SubscriptionsService implements OnModuleInit {
         status: 'ACTIVE',
         plan,
         turnosPlan: wizard.rubro === 'turnos' ? wizard.turnos?.plan ?? null : null,
+        turnosAvanzado: wizard.rubro === 'turnos' && wizard.turnos?.avanzado === true,
         planActive: esGratis,
         amount: montoSuscripcion,
         currency,
@@ -1494,6 +1505,8 @@ export class SubscriptionsService implements OnModuleInit {
         currentPeriodStart: ahora,
         currentPeriodEnd: vence,
         grantReason: `Prueba gratis de ${d.dias} días (alta por WhatsApp)`,
+        // El tamaño que contó en el alta, como en la web: es el plan que se le ofrece al activar. Mientras dura la prueba rige todo.
+        turnosPlan: t?.alta.plan ?? null,
       },
     });
     await this.syncAddonAvanzado(this.prisma, business.id, 'mensualAvanzado', vence);
@@ -1673,7 +1686,8 @@ export class SubscriptionsService implements OnModuleInit {
       // que le hizo en la prueba.
       turnos: turnos
         ? {
-            plan: turnos.plan, avanzado: turnos.avanzado, grupo: turnos.grupo, precios: turnos.precios, precioAvanzado: turnos.precioAvanzado,
+            plan: turnos.plan, avanzado: turnos.avanzado, grupo: turnos.grupo, precios: turnos.precios,
+            precioAvanzado: turnos.precioAvanzado, preciosAvanzado: turnos.preciosAvanzado,
             resultados: await resultadosDelAvanzado(this.prisma, businessId, sub.currentPeriodStart),
           }
         : null,

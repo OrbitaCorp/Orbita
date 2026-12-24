@@ -307,7 +307,7 @@ export interface Pagos {
   /** Datos para transferir: se muestran al reservar si la transferencia está entre las formas. */
   alias: string
   titular: string
-  /** Mercado Pago conectado (en la demo se simula: no hay OAuth). */
+  /** Mercado Pago conectado (en la demo se simula: no hay OAuth). En un negocio real, que la seña se cobra online (`senaOnline` de la API). */
   mpConectado: boolean
   /** Negocio real: la seña se redondea al peso, como la cobra el servidor (la demo, a cien). */
   senaAlPeso?: boolean
@@ -419,11 +419,16 @@ export interface Reserva {
   sena: number
   senaPagada: boolean
   saldoPagado: boolean
+  /** Negocio real: hasta cuándo se guarda el lugar sin la seña (instante ISO). Sin esto no se libera sola. */
+  seLibera?: string
   /** Depósito de garantía (salones y alquileres por mes): cuánto y si ya se registró. */
   deposito?: number
   depositoRegistrado?: boolean
   nota?: string
 }
+
+/** Lo que el panel cambia de una reserva. Al cancelar una ya cobrada, `mantenerSena` dice si el negocio se queda con lo pagado. */
+export type CambioReserva = Partial<Reserva> & { mantenerSena?: boolean }
 
 export interface Cliente {
   id: string

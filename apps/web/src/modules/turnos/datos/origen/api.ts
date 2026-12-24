@@ -26,7 +26,7 @@
 //   registrados en Ganancias) va en `datos` de la config.
 import { claveDeIntento, panel } from '@/lib/reservasApi/cliente'
 import { CORTESIA_VENTANA_PAGO_DIAS } from '@/lib/cortesia'
-import { avanzadoIncluido, PRECIOS_TURNOS_POR_DEFECTO } from '@/modules/turnos/datos/planes'
+import { avanzadoIncluido, avanzadoPorPlan, preciosDelAvanzado, PRECIOS_TURNOS_POR_DEFECTO } from '@/modules/turnos/datos/planes'
 import { crearPlantillaRecordatorio, crearPlantillaVolver, getPlantillaRecordatorio, getPlantillaVolver, panelGetResultadosDelAvanzado, panelGetSubscription, panelUploadStorefrontImage } from '@/lib/api'
 import { avanzadoDeDatos } from '@/modules/turnos/datos/avanzado'
 import { entraEnDatos, leerCatalogo } from '@/modules/turnos/datos/catalogo'
@@ -35,7 +35,7 @@ import { sumarDias, type ISO } from '@/lib/reservas/fechas'
 import type { Cliente, Recurso, RubroTurnos } from '@/modules/turnos/datos'
 import type { Semana } from '@/modules/turnos/horario'
 import type { ServicioBase, TurnoAgenda } from '@/modules/turnos/datos/agenda'
-import { PAGOS_GUARDADOS, rolesDe, type Persona, type Rol } from '@/modules/turnos/datos/equipo'
+import { rolesDe, sumarPago, type Persona, type Rol } from '@/modules/turnos/datos/equipo'
 import { cobrosDeApi, indicadoresDeApi } from '@/modules/turnos/datos/resumen'
 import {
   ahoraArgentina, bloqueoDeVacaciones, bloqueosDeDia, cerradosPorDia, claveDeDia, claveDeVacaciones, clientesDeApi, clientesDeReservas, principalDe, type Unidos, configDeReglas, diasCerradosDeBloqueos, horarioDeSemana,
@@ -185,6 +185,7 @@ export const origenApi: OrigenTurnos = {
       senaPct: config.senaPorcentaje,
       senaFija: config.senaMonto ?? 0,
       mensajes: leerDatos(config.datos).turnos.mensajes,
+      avisos: leerDatos(config.datos).turnos.avisos,
       // Una API anterior no lo manda: sin recordatorio, que es lo que hace.
       recordatorio: { canal: config.recordatorioCanal ?? 'NINGUNO', horas: config.recordatorioHoras ?? 24 },
       pagosEquipo: leerDatos(config.datos).turnos.pagosEquipo,
@@ -211,6 +212,15 @@ export const origenApi: OrigenTurnos = {
       delete resto[clave]
       return resto
     }),
+  },
+  // /reservas/movimientos: la API devuelve solo lo que esa cuenta puede ver.
+  movimientos: {
+    async listar(desde, hasta) {
+      const { hoy } = ahoraArgentina()
+      return panel.movimientos('TURNOS', sumarDias(hoy, desde), sumarDias(hoy, hasta))
+    },
+    crear: ({ personaId, ...m }) => panel.crearMovimiento({ modulo: 'TURNOS', ...m, ...(personaId ? { personaId } : {}) }),
+    borrar: async id => { await panel.borrarMovimiento('TURNOS', id) },
   },
   async cobros(desde, hasta) {
     const { hoy } = ahoraArgentina()
@@ -343,7 +353,7 @@ export const origenApi: OrigenTurnos = {
       ? { vence: sub.currentPeriodEnd, resultados: await panelGetResultadosDelAvanzado().catch(() => null) } : null
     return {
       vigente, elegido: t.plan, precios: t.precios, finDePrueba,
-      avanzado: { vigente: t.avanzadoVigente ?? avanzadoIncluido(vigente), elegido: t.avanzado ?? false, precio: t.precioAvanzado ?? PRECIOS_TURNOS_POR_DEFECTO.avanzado },
+      avanzado: { vigente: t.avanzadoVigente ?? avanzadoIncluido(vigente), elegido: t.avanzado ?? false, precio: (avanzadoPorPlan(t) ?? preciosDelAvanzado(PRECIOS_TURNOS_POR_DEFECTO))[t.plan] },
     }
   },
   avanzado: {
@@ -357,6 +367,9 @@ export const origenApi: OrigenTurnos = {
     paraVolver: () => panel.paraVolver(),
     plantillaVolver: async () => (await getPlantillaVolver()).plantilla,
     crearPlantillaVolver: async () => (await crearPlantillaVolver()).plantilla,
+    puntos: clave => panel.puntos(clave),
+    canjear: (clave, premio, intento) => panel.canjearPuntos({ clave, premioId: premio.id, puntos: premio.puntos, intento }),
+    ajustarPuntos: (clave, puntos, motivo, intento) => panel.ajustarPuntos({ clave, puntos, motivo, intento }),
   },
   // El catálogo online va en `datos.publico`: la API lo manda tal cual en la config pública y el sitio lo lee de ahí.
   catalogo: {
@@ -376,6 +389,10 @@ export const origenApi: OrigenTurnos = {
       const config = await configApi()
       await panel.guardarConfig({ modulo: 'TURNOS', datos: conCambios(config.datos, { turnos: { mensajes: plantillas } }) })
     },
+    async avisos(avisos) {
+      const config = await configApi()
+      await panel.guardarConfig({ modulo: 'TURNOS', datos: conCambios(config.datos, { turnos: { avisos } }) })
+    },
     async recordatorio({ canal, horas }) {
       // La plantilla primero: si Meta no la deja crear, no queda elegido un canal que no puede salir.
       if (canal === 'WHATSAPP') await crearPlantillaRecordatorio('TURNOS')
@@ -393,7 +410,7 @@ export const origenApi: OrigenTurnos = {
     async pago(p) {
       const config = await configApi()
       const antes = leerDatos(config.datos).turnos.pagosEquipo ?? []
-      await panel.guardarConfig({ modulo: 'TURNOS', datos: conCambios(config.datos, { turnos: { pagosEquipo: [...antes, p].slice(-PAGOS_GUARDADOS) } }) })
+      await panel.guardarConfig({ modulo: 'TURNOS', datos: conCambios(config.datos, { turnos: { pagosEquipo: sumarPago(antes, p) } }) })
     },
     async quitarPago(id) {
       const config = await configApi()

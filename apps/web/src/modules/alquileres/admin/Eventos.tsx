@@ -11,7 +11,7 @@ import { useState } from 'react'
 import { ArrowRight, Search } from 'lucide-react'
 import { fechaCorta, hhmm } from '@/lib/reservas/fechas'
 import { pesos } from '@/lib/reservas/precio'
-import { ESTADO_RESERVA, HOY, bloquesDe, capital, clientePorId, palabrasDe, salonDe, tituloEvento, type Cliente, type NegocioAlquiler, type Reserva } from '../datos'
+import { ESTADO_RESERVA, HOY, bloquesDe, capital, clientePorId, palabrasDe, salonDe, tituloEvento, type CambioReserva, type Cliente, type NegocioAlquiler, type Reserva } from '../datos'
 import { Chip, Encabezado, Filtros, Vacio } from '@/design-system/reservas/piezas'
 import { Detalle } from './Reservas'
 
@@ -22,7 +22,7 @@ interface P {
   /** El evento abierto en la ficha y cómo abrir otro o cerrar (null). */
   abierta: string | null
   onAbrir: (id: string | null) => void
-  onCambiar: (id: string, cambio: Partial<Reserva>, aviso?: string) => void
+  onCambiar: (id: string, cambio: CambioReserva, aviso?: string) => void
 }
 
 type Filtro = 'proximos' | 'realizados' | 'cancelados' | 'todos'

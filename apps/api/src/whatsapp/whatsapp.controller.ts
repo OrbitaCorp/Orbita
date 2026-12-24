@@ -189,8 +189,8 @@ export class WhatsappController {
   async codigoPorOrbita(@CurrentBusiness() ctx: AuthContext) {
     const { businessId, memberId } = assertMemberContext(ctx);
     const numero = await this.ruteo.numeroParaDuenos();
-    if (!numero) throw new BadRequestException('Manejar la tienda por WhatsApp todavía no está disponible.');
-    if (!(await this.bot.tienePack(businessId))) throw new BadRequestException('Manejar la tienda por WhatsApp es una función del plan Avanzado.');
+    if (!numero) throw new BadRequestException('Manejar tu negocio por WhatsApp todavía no está disponible.');
+    if (!(await this.bot.tienePack(businessId))) throw new BadRequestException('Manejar tu negocio por WhatsApp es una función del plan Avanzado.');
     return { ...(await this.duenos.generarCodigo(businessId, memberId ?? null)), numero };
   }
 

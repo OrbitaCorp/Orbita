@@ -34,6 +34,16 @@ const ACCIONES: Record<string, { etiqueta: string; pantalla: string }> = {
   actualizarSobreNosotrosTurismo: { etiqueta: 'Actualizar Sobre nosotros', pantalla: 'Mi Página' },
   gestionarChoferesTurismo: { etiqueta: 'Gestionar choferes', pantalla: 'Mi Página' },
   moderarTestimonio: { etiqueta: 'Moderar testimonio', pantalla: 'Testimonios' },
+  cambiarServicio: { etiqueta: 'Cambiar un servicio', pantalla: 'Servicios' },
+  agregarServicio: { etiqueta: 'Agregar un servicio', pantalla: 'Servicios' },
+  cerrarAgenda: { etiqueta: 'Cerrar la agenda', pantalla: 'Agenda' },
+  abrirAgenda: { etiqueta: 'Abrir la agenda', pantalla: 'Agenda' },
+  cambiarEstadoDeTurno: { etiqueta: 'Cambiar un turno', pantalla: 'Agenda' },
+  cancelarTurnos: { etiqueta: 'Cancelar turnos', pantalla: 'Agenda' },
+  moverTurno: { etiqueta: 'Mover un turno', pantalla: 'Agenda' },
+  anotarTurno: { etiqueta: 'Anotar un turno', pantalla: 'Agenda' },
+  anotarGasto: { etiqueta: 'Anotar un gasto', pantalla: 'Ganancias' },
+  anotarAdelanto: { etiqueta: 'Anotar un adelanto', pantalla: 'Ganancias' },
 };
 
 // Una tool que no está en la lista no se nombra: el nombre guardado vino de la

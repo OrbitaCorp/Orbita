@@ -126,6 +126,13 @@ export const RECORRIDOS: Record<string, Recorrido> = {
             { titulo: 'Pedí más reseñas', texto: 'Copiá o compartí por WhatsApp tu enlace para que cada pasajero deje su experiencia al terminar el viaje.', opcional: true },
         ],
     },
+    facturacion: {
+        titulo: 'Facturas',
+        pasos: [
+            { titulo: 'Facturá con ARCA', texto: 'Acá activás la factura electrónica con tu CUIT y ves lo que emitiste. Es opcional.' },
+            { donde: { boton: 'Quiero facturar' }, titulo: 'Activalo una sola vez', texto: 'Te muestra qué hacer en ARCA y qué datos cargar.', opcional: true },
+        ],
+    },
     perfil: {
         titulo: 'Mi perfil',
         pasos: [

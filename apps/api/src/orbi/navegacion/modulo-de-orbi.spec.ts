@@ -21,6 +21,7 @@ describe('moduloDeOrbiParaSeccion', () => {
     avanzado: undefined,
     manual: undefined,
     testimonios: undefined,
+    facturacion: undefined,
   };
 
   it('la tabla del test cubre exactamente SECCIONES_DEL_PANEL', () => {

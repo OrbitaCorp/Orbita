@@ -2,7 +2,7 @@ import { ForbiddenException, Injectable } from '@nestjs/common';
 import type { Prisma, ReservaEstado } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { tieneAvanzadoDeTurnos } from '../subscriptions/limites-turnos';
-import { esCanje, faltasPendientes, leerAvanzado, sumaEnLaTarjeta, tarjetaDe, type AvanzadoTurnos, type ReservaDeCliente, type Tarjeta } from './dominio/avanzado-turnos';
+import { esCanje, faltasPendientes, leerAvanzado, sumaEnLaTarjeta, tarjetaDe, usaSellos, type AvanzadoTurnos, type ReservaDeCliente, type Tarjeta } from './dominio/avanzado-turnos';
 
 // El Avanzado de Turnos que aplica el motor (dominio/avanzado-turnos.ts dice qué
 // es cada cosa): la tarjeta de fidelidad, la regla para quien falta y la lista
@@ -18,6 +18,9 @@ import { esCanje, faltasPendientes, leerAvanzado, sumaEnLaTarjeta, tarjetaDe, ty
 // sin él no se aplican, aunque hayan quedado prendidas de la prueba gratis. La
 // regla para quien falta va en todos los planes. Nada se borra: los sellos salen
 // de los turnos, así que si vuelve a contratarlo cada uno tiene los que juntó.
+//
+// Si el negocio eligió puntos en vez de sellos, acá no pasa nada con la tarjeta:
+// eso es de reservas-puntos.service.ts.
 
 /** Lo que cambia de una reserva nueva por el Avanzado. */
 export interface Ajuste {
@@ -39,6 +42,7 @@ export interface ParaVolver {
   clienteId: string;
   clienteNombre: string;
   clienteTelefono: string | null;
+  clienteEmail: string | null;
   servicioId: string;
   servicioNombre: string;
   /** AAAA-MM-DD de esa última visita. */
@@ -63,8 +67,13 @@ export class ReservasAvanzadoService {
 
   /** La configuración del Avanzado de un negocio (de fábrica si no usa Turnos), con apagado lo que no tiene contratado. */
   async de(businessId: string): Promise<AvanzadoTurnos> {
+    return (await this.conDatos(businessId)).av;
+  }
+
+  /** Lo mismo, con los `datos` de la config de donde salió (los puntos miran ahí qué fichas están unidas). */
+  async conDatos(businessId: string): Promise<{ av: AvanzadoTurnos; datos: unknown }> {
     const c = await this.prisma.reservaConfig.findUnique({ where: { businessId_modulo: { businessId, modulo: 'TURNOS' } }, select: { datos: true } });
-    return this.loQueAplica(businessId, leerAvanzado(c?.datos));
+    return { av: await this.loQueAplica(businessId, leerAvanzado(c?.datos)), datos: c?.datos ?? null };
   }
 
   /** Apaga la tarjeta y "te toca volver" si el negocio no tiene el Avanzado. Si ya estaban apagados, ni pregunta. */
@@ -98,7 +107,7 @@ export class ReservasAvanzadoService {
   ): Promise<Ajuste> {
     const av = await this.loQueAplica(businessId, leerAvanzado(datosConfig));
     const conFaltas = av.ausencias.activa && x.origen === 'TIENDA';
-    const conTarjeta = av.fidelidad.activa && !x.precioManual && sumaEnLaTarjeta(av.fidelidad, x.servicioId);
+    const conTarjeta = usaSellos(av.fidelidad) && !x.precioManual && sumaEnLaTarjeta(av.fidelidad, x.servicioId);
     const sinCambios: Ajuste = { precio: x.precio, sena: x.sena, pendiente: false, datos: null, nota: null };
     if (!conFaltas && !conTarjeta) return sinCambios;
 
@@ -134,7 +143,7 @@ export class ReservasAvanzadoService {
   async tarjetaDeReserva(businessId: string, r: { clienteId: string | null; servicioId: string | null; datos: unknown }): Promise<(Tarjeta & { premio: number; canje: boolean; suma: boolean }) | null> {
     if (!r.clienteId) return null;
     const av = await this.de(businessId);
-    if (!av.fidelidad.activa) return null;
+    if (!usaSellos(av.fidelidad)) return null;
     const t = tarjetaDe(av.fidelidad, await this.reservasDe(businessId, r.clienteId));
     return { ...t, premio: av.fidelidad.premio, canje: esCanje(r.datos), suma: sumaEnLaTarjeta(av.fidelidad, r.servicioId) };
   }
@@ -142,7 +151,7 @@ export class ReservasAvanzadoService {
   /** La tarjeta de cada cliente (por `clienteId`, que es la clave de Clientes cuando hay ficha). Vacío si no se usa. */
   async tarjetas(businessId: string): Promise<Record<string, Tarjeta>> {
     const av = await this.de(businessId);
-    if (!av.fidelidad.activa) return {};
+    if (!usaSellos(av.fidelidad)) return {};
     const filas = await this.prisma.reserva.findMany({
       where: { businessId, modulo: 'TURNOS', clienteId: { not: null }, estado: { in: ['COMPLETADA', 'PENDIENTE', 'CONFIRMADA'] } },
       select: { clienteId: true, estado: true, servicioId: true, inicio: true, datos: true },
@@ -181,7 +190,7 @@ export class ReservasAvanzadoService {
               businessId, modulo: 'TURNOS', estado: 'COMPLETADA', servicioId, clienteId: { not: null },
               inicio: { lte: new Date(ahora.getTime() - dias * dia), gte: new Date(ahora.getTime() - (dias + VENTANA_DIAS) * dia) },
             },
-            select: { id: true, clienteId: true, clienteNombre: true, clienteTelefono: true, servicio: true, inicio: true, fecha: true, datos: true },
+            select: { id: true, clienteId: true, clienteNombre: true, clienteTelefono: true, clienteEmail: true, servicio: true, inicio: true, fecha: true, datos: true },
             orderBy: { inicio: 'desc' },
             take: MAX_POR_NEGOCIO,
           }).then((l) => l.map((r) => ({ ...r, servicioId, dias }))),
@@ -208,7 +217,7 @@ export class ReservasAvanzadoService {
       const avisadoEn = typeof obj(obj(c.datos)?.volver)?.en === 'string' ? (obj(obj(c.datos)?.volver)!.en as string) : null;
       if (!conAvisados && avisadoEn) continue;
       out.push({
-        reservaId: c.id, businessId, clienteId: c.clienteId!, clienteNombre: c.clienteNombre, clienteTelefono: c.clienteTelefono,
+        reservaId: c.id, businessId, clienteId: c.clienteId!, clienteNombre: c.clienteNombre, clienteTelefono: c.clienteTelefono, clienteEmail: c.clienteEmail,
         servicioId: c.servicioId, servicioNombre: typeof obj(c.servicio)?.nombre === 'string' ? (obj(c.servicio)!.nombre as string) : 'tu turno',
         fecha: c.fecha, dias: c.dias, avisadoEn,
       });

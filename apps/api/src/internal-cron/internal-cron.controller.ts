@@ -22,6 +22,9 @@ import { ReservasMantenimientoService } from '../reservas/reservas-mantenimiento
 import { ReservasRecordatoriosService } from '../reservas/reservas-recordatorios.service';
 import { WhatsappRecordatoriosService } from '../whatsapp/whatsapp-recordatorios.service';
 import { WhatsappService } from '../whatsapp/whatsapp.service';
+import { TurnosAvisosService } from '../reservas/turnos-avisos.service';
+import { ReservasPuntosService } from '../reservas/reservas-puntos.service';
+import { ReservasAvisosService } from '../reservas/reservas-avisos.service';
 import { ReservasCalendariosService } from '../reservas/calendarios/reservas-calendarios.service';
 import { WhatsappVentasService } from '../marketing/whatsapp-ventas/whatsapp-ventas.service';
 import { AvisoPedidoWhatsappService } from '../marketing/whatsapp-ventas/aviso-pedido.service';
@@ -127,6 +130,11 @@ export class InternalCronController {
     private readonly captacion?: CaptacionService,
     // Las plantillas del aviso de pedido nuevo al dueño. Opcional por la misma razón de compatibilidad con specs unitarios.
     private readonly avisoPedido?: AvisoPedidoWhatsappService,
+    // Los correos de Turnos que salen a la mañana (los turnos de hoy, la semana) y al día siguiente (gracias por venir).
+    private readonly turnosAvisos?: TurnosAvisosService,
+    private readonly reservasAvisos?: ReservasAvisosService,
+    // El aviso de puntos por vencer de Turnos.
+    private readonly puntos?: ReservasPuntosService,
   ) {}
 
   // Antes: @Cron(EVERY_DAY_AT_3AM) + @Cron(EVERY_DAY_AT_4AM), por separado.
@@ -256,6 +264,12 @@ export class InternalCronController {
     } catch (e) {
       this.logger.error(`Reservas retenidas vencidas: no se pudo correr — ${describeError(e)}`);
     }
+    // Alquileres: avisa a quien le queda un día para la seña y libera las que no la pagaron en 48 horas.
+    try {
+      await this.reservasMantenimiento?.liberarSinSena();
+    } catch (e) {
+      this.logger.error(`Reservas sin seña: no se pudo correr — ${describeError(e)}`);
+    }
     // Quien esperaba un horario que ya empezó sale de la lista de espera: prolijidad, igual que lo de arriba.
     try {
       await this.reservasMantenimiento?.cerrarEsperasPasadas();
@@ -308,6 +322,7 @@ export class InternalCronController {
     } catch (e) {
       this.logger.error(`Mensajes de turnos por WhatsApp: no se pudo correr — ${describeError(e)}`);
     }
+    await this.correosDeTurnos();
     // WhatsApp de la empresa: un solo mensaje a quien dejó de contestar (o dejó el alta por la mitad), dentro de las 24 h
     // (texto común, sin plantilla ni costo). Mismo criterio: si falla, se anota y sigue.
     let charlasRetomadas: { enviados: number } | undefined;
@@ -315,6 +330,13 @@ export class InternalCronController {
       charlasRetomadas = await this.whatsappVentas?.retomarCharlas();
     } catch (e) {
       this.logger.error(`Retomar charlas de WhatsApp: no se pudo correr — ${describeError(e)}`);
+    }
+    // Quien creó su tienda por WhatsApp y dejó de contestar: al día siguiente sigue con el paso que le falta.
+    let primerosPasos: { enviados: number } | undefined;
+    try {
+      primerosPasos = await this.whatsappVentas?.seguirPrimerosPasos();
+    } catch (e) {
+      this.logger.error(`Primeros pasos por WhatsApp: no se pudo correr — ${describeError(e)}`);
     }
     // La muestra con las fotos del comercio: sus tres seguimientos, y apagar las que vencieron.
     let muestras: { enviados: number; vencidas: number } | undefined;
@@ -366,7 +388,33 @@ export class InternalCronController {
     } catch (e) {
       this.logger.error(`Aviso a los dueños por WhatsApp: no se pudo correr — ${describeError(e)}`);
     }
-    return { publicaciones, moderacion, reservas, dominios, calendarios, recordatorios, plantillas, porWhatsapp, charlasRetomadas, plantillaReporte, plantillasPedido, pruebasVencidas, captacion, muestras };
+    return { publicaciones, moderacion, reservas, dominios, calendarios, recordatorios, plantillas, porWhatsapp, charlasRetomadas, plantillaReporte, plantillasPedido, pruebasVencidas, captacion, muestras, primerosPasos };
+  }
+
+  /**
+   * Los correos de Turnos con hora: a las 7 los turnos de hoy, los lunes a las 8 la semana y a las 10 los de después del
+   * turno de ayer y los puntos por vencer. Cada uno una vez por día (o por semana); si a esa hora no se pudo, sale en la próxima corrida, pero
+   * no después del mediodía: los turnos de hoy a la tarde ya no sirven.
+   */
+  private async correosDeTurnos(ahora = new Date()): Promise<void> {
+    const hora = (ahora.getUTCHours() + 21) % 24;
+    if (hora < 7 || hora >= 13) return;
+    const dia = CronRunsService.claveDelDia(ahora);
+    const esLunes = new Date(`${dia}T12:00:00Z`).getUTCDay() === 1;
+    const tareas: [string, string, boolean, (() => Promise<unknown>) | undefined][] = [
+      ['turnos-del-dia', dia, true, this.turnosAvisos && (() => this.turnosAvisos!.delDia(ahora))],
+      ['turnos-semana', CronRunsService.claveDeLaSemana(ahora), esLunes && hora >= 8, this.turnosAvisos && (() => this.turnosAvisos!.deLaSemana(ahora))],
+      ['turnos-despues', dia, hora >= 10, this.reservasAvisos && (() => this.reservasAvisos!.despuesDelTurno(ahora))],
+      ['turnos-puntos', dia, hora >= 10, this.puntos && (() => this.puntos!.avisarVencimientos(ahora))],
+    ];
+    for (const [job, clave, toca, correr] of tareas) {
+      if (!toca || !correr) continue;
+      try {
+        await this.corridas.correrUnaVez(job, clave, async () => { await correr(); });
+      } catch (e) {
+        this.logger.error(`${job}: no se pudo correr — ${describeError(e)}`);
+      }
+    }
   }
 
   // Antes: @Cron('0 22 * * *')

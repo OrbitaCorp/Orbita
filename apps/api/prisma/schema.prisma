@@ -167,6 +167,8 @@ model Business {
   reservasHistorial    ReservaHistorial[]
   reservasEspera       ReservaEspera[]
   reservasBloqueos     ReservaBloqueo[]
+  reservasMovimientos  ReservaMovimiento[]
+  reservasPuntos       ReservaPuntos[]
   reservasCalendarios  ReservaCalendarioExterno[]
   reservasIcalExportadas ReservaIcalExportada[]
   // Alquileres: lo que se cobró afuera (Airbnb) y con qué propiedad va cada aviso, ver el bloque al final de reservas.
@@ -176,6 +178,8 @@ model Business {
   gimnasioPlanes       GimnasioPlan[]
   gimnasioAlumnos      GimnasioAlumno[]
   gimnasioAbonos       GimnasioSuscripcion[]
+  arcaConfig        ArcaConfig?
+  arcaComprobantes  ArcaComprobante[]
 
   @@map("businesses")
 }
@@ -712,6 +716,7 @@ model Customer {
   gameSessions      GameSession[]
   reservas          Reserva[]
   reservasGuardadas Reserva[]      @relation("ReservaCuenta")
+  puntosDeTurnos    ReservaPuntos[]
   gimnasioAlumnos   GimnasioAlumno[]
 
   @@unique([businessId, email])
@@ -1227,6 +1232,7 @@ model Order {
   stockMovements       StockMovement[]
   reviews              Review[]
   cancellationRequests CancellationRequest[]
+  arcaComprobantes     ArcaComprobante[]
 
   @@unique([businessId, orderNumber])
   @@index([businessId])
@@ -1989,6 +1995,8 @@ model WhatsappOwnerNumber {
   // Lo que mandó para importar (un Excel o filas pegadas), ya leído y validado, esperando el "Importar".
   importacion   Json?
   importacionAt DateTime? @map("importacion_at")
+  // Los primeros pasos después de crear la tienda por WhatsApp, de a uno (whatsapp-dueno-pasos.ts). Null: no está en la guía.
+  primerosPasos Json?     @map("primeros_pasos")
   createdAt     DateTime  @default(now()) @map("created_at")
 
   business Business              @relation(fields: [businessId], references: [id])
@@ -4713,7 +4721,7 @@ model Reserva {
   cantidad      Int       @default(1)
   /// Copia de "el recurso tiene cupo 1": la restricción de exclusión de la base mira esta columna.
   exclusivo     Boolean   @default(true)
-  /// RETENIDA: hasta cuándo ocupa lugar sin confirmar.
+  /// RETENIDA: hasta cuándo ocupa lugar sin confirmar. PENDIENTE de Alquileres: hasta cuándo se espera la seña (null = no vence).
   retenidaHasta DateTime? @map("retenida_hasta")
 
   clienteId       String? @map("cliente_id")
@@ -4760,6 +4768,7 @@ model Reserva {
   cliente   Customer?          @relation(fields: [clienteId], references: [id])
   cuenta    Customer?          @relation("ReservaCuenta", fields: [cuentaId], references: [id], onDelete: SetNull)
   historial ReservaHistorial[]
+  arcaComprobantes ArcaComprobante[]
 
   @@unique([businessId, codigo])
   @@unique([businessId, claveIdempotencia])
@@ -4857,6 +4866,78 @@ model ReservaBloqueo {
 enum ReservaBloqueoOrigen {
   DUENO
   ICAL
+}
+
+/// La plata que no sale de un turno, para las Ganancias de Turnos: lo que gasta el negocio, lo que gasta cada persona del
+/// equipo por su cuenta y los adelantos que se le dieron (se descuentan de su próxima liquidación).
+model ReservaMovimiento {
+  id                String                @id @default(uuid())
+  businessId        String                @map("business_id")
+  modulo            ReservaModulo
+  tipo              ReservaMovimientoTipo
+  /// La ficha del equipo (datos.turnos.equipo.personas). Vacía en un gasto del negocio.
+  personaId         String?               @map("persona_id") @db.VarChar(60)
+  /// Día de Argentina, AAAA-MM-DD.
+  fecha             String                @db.VarChar(10)
+  concepto          String                @db.VarChar(120)
+  monto             Decimal               @db.Decimal(12, 2)
+  creadoPorMemberId String?               @map("creado_por_member_id")
+  createdAt         DateTime              @default(now()) @map("created_at")
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, modulo, fecha])
+  @@map("reservas_movimientos")
+}
+
+enum ReservaPuntosTipo {
+  /// Un turno atendido: lo suma solo la API.
+  TURNO
+  /// La primera vez que vino, si el negocio regala puntos de bienvenida.
+  BIENVENIDA
+  /// Se llevó un premio (negativo).
+  CANJE
+  /// Lo sumó o lo restó el negocio a mano, con el motivo.
+  AJUSTE
+}
+
+/// Puntos y premios de Turnos (Avanzado → Tarjeta de fidelidad): un renglón por cada vez que alguien suma o usa puntos.
+/// No hay un saldo guardado: sale de sumarlos (reservas/dominio/puntos-turnos.ts).
+model ReservaPuntos {
+  id                String            @id @default(uuid())
+  businessId        String            @map("business_id")
+  clienteId         String            @map("cliente_id")
+  tipo              ReservaPuntosTipo
+  /// Con signo: lo que se usa va negativo.
+  puntos            Int
+  /// Lo que se lee en el historial: el servicio, el premio o el motivo, como se llamaba ese día.
+  concepto          String            @db.VarChar(120)
+  reservaId         String?           @map("reserva_id")
+  /// Hasta cuándo valen (solo lo que suma). null = no vencen.
+  venceEn           DateTime?         @map("vence_en")
+  /// Cuándo se le avisó que estaban por vencer.
+  avisadoEn         DateTime?         @map("avisado_en")
+  /// Para no anotar dos veces lo mismo: "turno:<id>", "bienvenida:<ficha>" o la que manda el panel al canjear.
+  clave             String?           @db.VarChar(80)
+  creadoPorMemberId String?           @map("creado_por_member_id")
+  createdAt         DateTime          @default(now()) @map("created_at")
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  cliente  Customer @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, clave])
+  @@index([businessId, clienteId, createdAt])
+  @@index([venceEn])
+  @@map("reservas_puntos")
+}
+
+enum ReservaMovimientoTipo {
+  /// Lo paga el negocio: insumos, alquiler, servicios.
+  GASTO_NEGOCIO
+  /// Lo paga la persona de su bolsillo. Lo ve solo ella: ni el dueño.
+  GASTO_PROPIO
+  /// Plata que el negocio le dio a cuenta de lo que le va a pagar.
+  ADELANTO
 }
 
 // Un calendario .ics de afuera conectado a un recurso: hoy, el de un aviso de
@@ -5176,4 +5257,117 @@ enum TestimonialStatus {
   PENDING
   APPROVED
   HIDDEN
+}
+
+// ── Facturación electrónica ARCA (14/12/2026) ────────────────────────────
+// Órbita emite con UN certificado propio y cada negocio delega el web service
+// en ese CUIT: la factura sale a nombre del negocio. Ver src/arca/.
+
+enum ArcaCondicionEmisor {
+  MONOTRIBUTO
+  RESPONSABLE_INSCRIPTO
+}
+
+enum ArcaEstado {
+  PENDIENTE // se pidió (o se va a pedir) el CAE y no hay respuesta confirmada
+  AUTORIZADA // con CAE: existe ante ARCA
+  RECHAZADA // ARCA la rechazó: no consumió número
+}
+
+model ArcaConfig {
+  businessId        String              @id @map("business_id")
+  cuit              String              @db.VarChar(11)
+  condicionIva      ArcaCondicionEmisor @map("condicion_iva")
+  puntoVenta        Int                 @map("punto_venta")
+  razonSocial       String              @map("razon_social")
+  domicilio         String
+  ingresosBrutos    String?             @map("ingresos_brutos")
+  inicioActividades String?             @map("inicio_actividades") // "AAAA-MM-DD"
+  concepto          Int                 @default(1) // 1 productos, 2 servicios, 3 ambos (un turno siempre va como servicio)
+  ivaServicios      String              @default("21") @map("iva_servicios") @db.VarChar(8) // responsable inscripto: "21", "10.5" o "EXENTO"
+  // El equipo de Órbita confirma que ese CUIT es de este negocio (superadmin).
+  // Sin esto no se emite: el certificado de Órbita puede facturar por
+  // CUALQUIER CUIT que haya delegado, así que cargar un CUIT ajeno no puede
+  // alcanzar. Cambiar el CUIT vuelve a dejarlo en null.
+  habilitadaAt      DateTime?           @map("habilitada_at")
+  createdAt         DateTime            @default(now()) @map("created_at")
+  updatedAt         DateTime            @updatedAt @map("updated_at")
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([cuit])
+  @@map("arca_config")
+}
+
+model ArcaComprobante {
+  id                String     @id @default(uuid())
+  businessId        String     @map("business_id")
+  /// De qué es: un pedido de Tienda o una reserva de Turnos. Exactamente uno (CHECK en la migración).
+  orderId           String?    @map("order_id")
+  reservaId         String?    @map("reserva_id")
+  entorno           String // "homologacion" | "produccion"
+  cuit              String     @db.VarChar(11)
+  puntoVenta        Int        @map("punto_venta")
+  tipo              Int // código ARCA: 1/6/11 facturas A/B/C, 3/8/13 notas de crédito
+  numero            Int? // null hasta que se asigna; vuelve a null si ARCA rechaza
+  estado            ArcaEstado @default(PENDIENTE)
+  anulada           Boolean    @default(false) // factura con nota de crédito autorizada
+  asociadoId        String?    @map("asociado_id") // en una nota de crédito, la factura que anula
+  fecha             String // "AAAA-MM-DD"
+  concepto          Int
+  docTipo           Int        @map("doc_tipo")
+  docNro            String     @map("doc_nro")
+  fechaServicio     String?    @map("fecha_servicio") // cuándo se prestó, si es un servicio
+  condicionReceptor Int        @map("condicion_receptor")
+  receptorNombre    String?    @map("receptor_nombre")
+  total             Decimal    @db.Decimal(12, 2)
+  neto              Decimal    @db.Decimal(12, 2)
+  iva               Decimal    @db.Decimal(12, 2)
+  alicuotaId        Int?       @map("alicuota_id")
+  emisor            Json // foto de los datos del emisor al emitir (para el PDF)
+  items             Json // foto del detalle: [{ descripcion, cantidad, precio, importe }]
+  cae               String?
+  caeVencimiento    String?    @map("cae_vencimiento") // "AAAA-MM-DD"
+  mensaje           String? // lo que respondió ARCA (error u observaciones)
+  memberId          String?    @map("member_id")
+  createdAt         DateTime   @default(now()) @map("created_at")
+  updatedAt         DateTime   @updatedAt @map("updated_at")
+
+  business Business @relation(fields: [businessId], references: [id])
+  order    Order?   @relation(fields: [orderId], references: [id])
+  reserva  Reserva? @relation(fields: [reservaId], references: [id])
+
+  // Además, en la migración: índices únicos parciales para que un pedido o un
+  // turno no tenga dos facturas vivas ni una factura dos notas de crédito.
+  @@unique([entorno, cuit, puntoVenta, tipo, numero])
+  @@index([businessId, createdAt])
+  @@index([orderId])
+  @@index([reservaId])
+  @@map("arca_comprobantes")
+}
+
+// Ticket de acceso de WSAA (dura ~12 h), compartido entre instancias: ARCA no
+// entrega otro mientras haya uno vigente.
+model ArcaTicket {
+  entorno  String
+  servicio String
+  token    String
+  sign     String
+  venceAt  DateTime @map("vence_at")
+
+  @@id([entorno, servicio])
+  @@map("arca_tickets")
+}
+
+// Candado por (CUIT, punto de venta, tipo): la numeración es correlativa y dos
+// emisiones a la vez pedirían el mismo número.
+model ArcaSecuencia {
+  entorno        String
+  cuit           String    @db.VarChar(11)
+  puntoVenta     Int       @map("punto_venta")
+  tipo           Int
+  bloqueadaHasta DateTime? @map("bloqueada_hasta")
+
+  @@id([entorno, cuit, puntoVenta, tipo])
+  @@map("arca_secuencias")
 }

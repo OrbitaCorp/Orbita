@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { agruparNoches, chocaRango, cumpleMinimo, motivoNoReservable, motivoNoReservableMes, nocheDeFinDeSemana, nochesDe, nochesEntre, precioEstadia, precioMensual, primeraEntradaLibre, salidaDeMeses, salidaMaxima, temporadaDe, type TarifaEstadia, type TarifaMensual } from '../estadia'
+import { agruparNoches, chocaRango, cumpleMinimo, motivoNoReservable, motivoNoReservableMes, nocheDeFinDeSemana, nochesDe, nochesEntre, nochesMaximasDe, precioEstadia, precioMensual, primeraEntradaLibre, salidaDeMeses, salidaMaxima, temporadaDe, type TarifaEstadia, type TarifaMensual } from '../estadia'
 
 const tarifa: TarifaEstadia = {
   precioNoche: 60000,
@@ -14,6 +14,14 @@ describe('estadía', () => {
     expect(nochesEntre('2026-11-14', '2026-11-16')).toBe(2)
     expect(nochesDe('2026-11-14', '2026-11-16')).toEqual(['2026-11-14', '2026-11-15'])
     expect(cumpleMinimo('2026-11-14', '2026-11-15', 2)).toBe(false)
+  })
+
+  it('el máximo de noches lo pide solo el sitio, y nunca es menor que el mínimo', () => {
+    expect(nochesMaximasDe(tarifa)).toBe(30)
+    expect(nochesMaximasDe({ minNoches: 5, maxNoches: 3 })).toBe(5)
+    expect(motivoNoReservable('2026-11-01', '2026-12-02', tarifa, [], 30)).toMatch(/máxima es de 30 noches/)
+    expect(motivoNoReservable('2026-11-01', '2026-12-01', tarifa, [], 30)).toBeNull()
+    expect(motivoNoReservable('2026-11-01', '2026-12-02', tarifa, [])).toBeNull()
   })
 
   it('dos estadías pueden tocarse: la salida de una es la entrada de la otra', () => {

@@ -24,6 +24,7 @@
 import type { AparienciaDemo, BeneficiosCuenta, DisenoSimple, PoliticaReserva } from '@/modules/turnos/datos/negocio'
 import { leerPagosEquipo, type PagoEquipo, type Persona, type Rol } from '@/modules/turnos/datos/equipo'
 import { leerPlantillas, type Plantillas } from '@/modules/turnos/datos/mensajes'
+import { leerAvisos, type AvisosGuardados } from '@/modules/turnos/datos/avisos'
 import type { Unidos } from './mapear'
 import type { AvanzadoGuardado } from '@/modules/turnos/datos/avanzado'
 import type { Catalogo } from '@/modules/turnos/datos/catalogo'
@@ -54,6 +55,8 @@ export interface PrivadoTurnos {
   equipo?: { personas: Persona[]; roles: Rol[] }
   /** Las plantillas de WhatsApp que el dueño cambió; las que no están, de fábrica. */
   mensajes?: Partial<Plantillas>
+  /** Los correos que el negocio prendió o apagó (datos/avisos.ts); los que no están, de fábrica. */
+  avisos?: AvisosGuardados
   /** Los pagos al equipo registrados en Ganancias (los últimos PAGOS_GUARDADOS): de ahí sale hasta cuándo está al día cada uno. */
   pagosEquipo?: PagoEquipo[]
   /** Las fichas de clientes unidas a otra (mapear.ts, "Fichas unidas"). */
@@ -112,6 +115,7 @@ export function leerDatos(datos: unknown): DatosTurnos {
         ? { personas: equipo.personas as Persona[], roles: equipo.roles as Rol[] }
         : undefined,
       mensajes: leerPlantillas(t.mensajes),
+      avisos: leerAvisos(t.avisos),
       pagosEquipo: leerPagosEquipo(t.pagosEquipo),
       unidos: leerUnidos(t.unidos),
     }),

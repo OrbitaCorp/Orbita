@@ -2,13 +2,15 @@ import { useEffect } from 'react'
 import type { ReactNode } from 'react'
 import { useAuth } from './AuthContext'
 import { apexUrl, currentSlug, storefrontBase } from '@/lib/tenant'
+import { urlDelLoginDelPanel } from './volverAlPanel'
 import { PageLoader } from '@/components/PageLoader'
 
 // ─── Guard de rutas (RBT-290) ───────────────────────────────────────────────
 //
 // Envuelve una page y exige un tipo de sesión válido PARA ESTE negocio:
 //   - type="member"   → panel del dueño; si falta, redirige al login de dueño
-//                       (apex orbita.local/login).
+//                       (apex orbita.local/login), que después lo devuelve a
+//                       la pantalla que había abierto (volverAlPanel.ts).
 //   - type="customer" → cuenta de cliente; si falta, redirige al login del
 //                       storefront con returnTo (RBT-351).
 //
@@ -74,7 +76,7 @@ export function RequireAuth({
       window.location.href = `${base}/login?returnTo=${returnTo}`
     } else {
       // member o platform_admin → login del apex (orbita.site/login).
-      window.location.href = apexUrl('/login')
+      window.location.href = type === 'member' ? urlDelLoginDelPanel() : apexUrl('/login')
     }
   }, [status, authorized, type, forzarCambio])
 

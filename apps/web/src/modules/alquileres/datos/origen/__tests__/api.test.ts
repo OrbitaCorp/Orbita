@@ -57,6 +57,14 @@ describe('tramosDeFechas', () => {
   })
 })
 
+describe('lo que trae el panel', () => {
+  it('llega tan lejos como lo que vende el sitio: 365 días, en reservas y en bloqueos', async () => {
+    await cargarApi('2026-01-01')
+    expect(panel.bloqueos).toHaveBeenCalledWith('ALQUILERES', expect.any(String), '2027-01-01')
+    expect(panel.agenda.mock.calls.at(-1)?.[0]).toMatchObject({ hasta: '2027-01-01' })
+  })
+})
+
 describe('reservasEntre', () => {
   it('trae todas las páginas de un tramo', async () => {
     panel.agenda.mockResolvedValueOnce(pagina(500, 630)).mockResolvedValueOnce(pagina(130, 630))
@@ -273,7 +281,15 @@ describe('lo que el panel real escribe en la API (estadía)', () => {
     expect(panel.pago).toHaveBeenCalledWith('x1', { monto: 76500, metodo: 'OTRO' })
     expect(panel.confirmar).toHaveBeenCalledWith('x1')
     await e.cambiarReserva('x1', { estado: 'cancelada' })
-    expect(panel.cancelar).toHaveBeenCalledWith('x1')
+    expect(panel.cancelar).toHaveBeenCalledWith('x1', {})
+  })
+
+  it('al cancelar una cobrada, lo que elige el dueño sobre la seña llega a la API', async () => {
+    const { e } = await conCabana()
+    await e.cambiarReserva('x1', { estado: 'cancelada', mantenerSena: true })
+    expect(panel.cancelar).toHaveBeenLastCalledWith('x1', { mantenerSena: true })
+    await e.cambiarReserva('x1', { estado: 'cancelada', mantenerSena: false })
+    expect(panel.cancelar).toHaveBeenLastCalledWith('x1', { mantenerSena: false })
   })
 
   it('bloquear y quitar un bloqueo', async () => {
@@ -658,7 +674,7 @@ describe('ganancias de Airbnb en el panel real', () => {
   it('carga las estadías importadas del mismo rango que las reservas y las deja en el negocio', async () => {
     alquileresPanel.ingresos.mockResolvedValue({ filas: [fila], resumen })
     const { datos } = await conCabana()
-    expect(alquileresPanel.ingresos).toHaveBeenCalledWith('2026-05-21', '2027-05-28')
+    expect(alquileresPanel.ingresos).toHaveBeenCalledWith('2026-05-21', '2027-11-23')
     expect(datos.negocio.ingresosExternos).toEqual([{ id: 'i1', unidadId: 'p1', canal: 'airbnb', codigo: 'HM1', entrada: '2026-12-20', salida: '2026-12-27', noches: 7, huesped: 'Ana', neto: 580000, bruto: 597400, comision: 17400, moneda: 'ARS' }])
     expect(datos.resumenDeGanancias).toEqual(resumen)
   })

@@ -15,6 +15,7 @@
 //   3. la foto de la portada y las fuentes del par tipográfico.
 // Lo que no se puede cambiar desde afuera (el estilo del botón, los textos y el
 // orden de las secciones) se avisa abajo del marco.
+import { Cargando } from '@/design-system/reservas/Cargando'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Monitor, Smartphone, ExternalLink, Lock, RotateCw } from 'lucide-react'
 import type { RubroTurnos } from '@/modules/turnos/datos'
@@ -199,8 +200,6 @@ export const CSS_VISTA_PREVIA = `
   .tuc-vp-tel { position: relative; flex-shrink: 0; box-sizing: content-box; overflow: hidden; background: #0B0F19; border-style: solid; border-color: #0B0F19; box-shadow: 0 0 0 1px var(--color-border-strong); }
   .tuc-vp-isla { position: absolute; top: 0; left: 50%; transform: translateX(-50%); background: #0B0F19; z-index: 2; pointer-events: none; }
   .tuc-vp-carga { position: absolute; inset: 0; display: grid; place-items: center; background: var(--color-surface); }
-  .tuc-spin { animation: tucSpin 800ms linear infinite; }
-  @keyframes tucSpin { to { transform: rotate(360deg); } }
   @media (hover: hover) {
     .tuc-vp-mini > button:not([aria-checked='true']):hover { color: var(--color-text); }
     .tuc-vp-accion:hover { color: var(--color-primary); border-color: color-mix(in srgb, var(--color-primary) 45%, var(--color-border)); }
@@ -211,7 +210,6 @@ export const CSS_VISTA_PREVIA = `
     .tuc-vp-mini > button { height: 44px; min-width: 44px; }
     .tuc-vp-accion { width: 44px; height: 44px; }
   }
-  @media (prefers-reduced-motion: reduce) { .tuc-spin { animation-duration: 2.4s; } }
 `
 
 export default function VistaPrevia({ rubroKey, probar, diseno, pisar, alto, dispositivoInicial = 'escritorio', subdominio, forma = 'web' }: {
@@ -332,10 +330,7 @@ export default function VistaPrevia({ rubroKey, probar, diseno, pisar, alto, dis
         ) : iframe(DESIGN_W, medida.alto / (escala || 1))}
         {cargando && (
           <div aria-live="polite" className="tuc-vp-carga">
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
-              <span className="tuc-spin" aria-hidden style={{ width: 24, height: 24, borderRadius: '50%', border: '2.5px solid var(--color-border)', borderTopColor: 'var(--color-primary)' }} />
-              <span style={{ fontSize: 12.5, color: 'var(--color-muted)' }}>Cargando tu sitio…</span>
-            </div>
+            <Cargando texto="Cargando tu sitio…" />
           </div>
         )}
       </div>

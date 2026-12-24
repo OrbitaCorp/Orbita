@@ -1,5 +1,6 @@
 import { pausarSiAtendiaOrbi, type MensajeEntrante } from '../orbi/atencion/estado';
-import { codigoDeVinculo, ID_ELEGIR_TIENDA, pareceIntentoDeVinculo, WhatsappDuenosService, type MensajeDelDueno } from './whatsapp-duenos';
+import { ID_PEDIDO, leerBotonDelPedido } from './whatsapp-dueno-pedidos';
+import { codigoDeVinculo, pareceIntentoDeVinculo, WhatsappDuenosService, type MensajeDelDueno } from './whatsapp-duenos';
 import {
   BadGatewayException,
   BadRequestException,
@@ -15,6 +16,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { createHmac, randomUUID, timingSafeEqual } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
+import { CHARLA_NUEVA_MS, quePodesHacer } from './whatsapp-dueno-negocios';
 import { describeError } from '../common/utils/describe-error.util';
 import { ConnectWhatsappDto } from './dto/connect-whatsapp.dto';
 import { WhatsappRuteoService } from './whatsapp-ruteo.service';
@@ -166,10 +168,6 @@ function turnoDelFormulario(json: string | undefined): string | undefined {
     return undefined;
   }
 }
-
-/** Lo que el dueño puede hacer por el WhatsApp de Órbita: se le muestra al vincularse, con código o solo por su celular. */
-const QUE_PODES_HACER =
-  'Desde este chat podés:\n• Cargar un producto: mandame una foto con el nombre y el precio.\n• Cambiar precios, stock, descuentos y cupones: pedímelo como a una persona.\n• Ver pedidos y ventas.\n• Importar muchos productos: mandame el Excel o pegá las filas.\n\nTodo cambio te lo confirmo antes de hacerlo.';
 
 /** El botón "Ver qué puedo hacer" del aviso a los dueños (llega como botón de plantilla, o escrito igual). */
 export function esBotonDelAviso(m: Pick<WaMessage, 'type' | 'text' | 'button'>): boolean {
@@ -330,6 +328,9 @@ export class WhatsappService {
     const texto = m.type === 'text' ? m.text?.body : undefined;
     if (await this.ruteo?.duenosPorEsteNumero(businessId)) return this.atenderDuenoPorOrbita(businessId, m, nombrePerfil, delDueno);
     const vinculado = await this.duenos.deNumero(businessId, m.from);
+    // En Turnos el dueño maneja su negocio por el número de Órbita. Al número de su negocio le escribe como un cliente
+    // más: así puede probar cómo atiende Orbi y sacar un turno de prueba con su celular.
+    if (vinculado && (await this.duenos.esDeTurnos(businessId))) return false;
     if (vinculado) {
       // Meta reintenta si no recibe el 200 a tiempo: lo ya contestado no se contesta de nuevo.
       if (pareceIntentoDeVinculo(texto)) {
@@ -368,20 +369,29 @@ export class WhatsappService {
     if (pareceIntentoDeVinculo(texto)) {
       const codigo = codigoDeVinculo(texto);
       const r = codigo ? await this.duenos.vincularPorOrbita(m.from, codigo, nombrePerfil) : null;
-      const tienda = r?.ok && r.businessId ? await this.prisma.business.findUnique({ where: { id: r.businessId }, select: { name: true } }) : null;
+      const tienda = r?.ok && r.businessId ? await this.prisma.business.findUnique({ where: { id: r.businessId }, select: { name: true, industry: true } }) : null;
       await contestar(
         r?.ok
-          ? `Listo, tu número quedó vinculado a *${tienda?.name ?? 'tu tienda'}* ✅\n\n${QUE_PODES_HACER}`
+          ? `Listo, tu número quedó vinculado a *${tienda?.name ?? 'tu negocio'}* ✅\n\n${quePodesHacer([{ esTurnos: tienda?.industry === 'turnos' }])}`
           : r && r.motivo === 'limite'
-            ? 'Esa tienda ya tiene el máximo de números vinculados. Quitá uno desde el panel para sumar este.'
-            : 'Ese código no es válido o ya venció. Generá uno nuevo desde el panel (Mensajes → Manejá tu tienda por WhatsApp) y mandalo de nuevo.',
+            ? 'Ese negocio ya tiene el máximo de números vinculados. Quitá uno desde el panel para sumar este.'
+            : 'Ese código no es válido o ya venció. Generá uno nuevo desde el panel y mandalo de nuevo.',
       );
       return true;
     }
     // Si alguien del equipo intervino esta charla desde el celular o pausó la IA, Orbi no contesta ni vincula solo el
     // número: el mensaje entra al hilo común (Conversation) para que siga la persona.
-    if (await this.ruteo?.estaEnManosDelEquipo(canalId, m.from)) return false;
+    // Los botones de un pedido andan igual: no son una charla, hacen lo que dicen.
+    const delPedido = leerBotonDelPedido(m.button?.payload ?? m.interactive?.button_reply?.id);
+    if (!delPedido && (await this.ruteo?.estaEnManosDelEquipo(canalId, m.from))) return false;
     let tiendas = await this.duenos.enTiendas(m.from);
+    // Ya maneja un negocio y creó otro después (una tienda y ahora una barbería): al empezar una charla se mira si hay
+    // alguno nuevo con este celular. Con el botón de un pedido no hace falta: es de un negocio que ya maneja.
+    if (!delPedido && tiendas.length > 0 && !tiendas.some((t) => t.lastInboundAt && Date.now() - t.lastInboundAt.getTime() < CHARLA_NUEVA_MS) && !(await this.ruteo?.esSocioDeLaEmpresa(m.from))) {
+      const antes = new Set(tiendas.map((t) => t.businessId));
+      const suyas = await this.duenos.vincularPorCelular(m.from, nombrePerfil);
+      if (suyas.some((s) => !antes.has(s.businessId))) tiendas = await this.duenos.enTiendas(m.from);
+    }
     if (tiendas.length === 0) {
       // ¿Es el celular que el dueño cargó al crear su tienda? Entonces se lo reconoce solo, sin código. Los socios de
       // Órbita no: siguen con su Orbi (si quieren manejar una tienda, la vinculan con el código).
@@ -390,24 +400,33 @@ export class WhatsappService {
       if (nuevas.length === 0) return false;
       const nombres = nuevas.map((n) => `*${n.tienda}*`);
       const cuales = nombres.length === 1 ? `es el de ${nombres[0]}` : `es el de ${nombres.slice(0, -1).join(', ')} y ${nombres[nombres.length - 1]}`;
-      await contestar(`¡Hola! Reconocí tu número: ${cuales} ✅\n\n${QUE_PODES_HACER}`);
       tiendas = await this.duenos.enTiendas(m.from);
+      if (!delPedido) await contestar(`¡Hola! Reconocí tu número: ${cuales} ✅\n\n${quePodesHacer(tiendas)}`);
       // Con un saludo alcanza la bienvenida; una foto o un pedido sigue con el asistente, como cualquier mensaje del dueño.
-      if (tiendas.length === 0 || esSoloSaludo(m) || esBotonDelAviso(m)) return true;
+      if (tiendas.length === 0) return true;
+      if (tiendas.length === 1 && (esSoloSaludo(m) || esBotonDelAviso(m))) {
+        await this.duenos.registrarEntrada(tiendas[0].businessId, tiendas[0].id);
+        return true;
+      }
     } else if (esBotonDelAviso(m)) {
       // Tocó "Ver qué puedo hacer" en el aviso a los dueños (plantillas.ts): la lista, sin pasar por el asistente.
-      await contestar(`${tiendas.length > 1 ? `Manejás ${tiendas.map((t) => `*${t.tienda}*`).join(', ')}. ` : ''}${QUE_PODES_HACER}\n\nY si encontrás un error o tenés una idea, contámelo acá: lo anoto para el equipo de Órbita.`);
+      await contestar(`${tiendas.length > 1 ? `Manejás ${tiendas.map((t) => `*${t.tienda}*`).join(', ')}. ` : ''}${quePodesHacer(tiendas)}\n\nY si encontrás un error o tenés una idea, contámelo acá: lo anoto para el equipo de Órbita.`);
       return true;
     }
-    // Eligió otra tienda en la lista de "cambiar de tienda": esa pasa a ser la de esta charla (la última usada).
-    const opcionId = m.interactive?.list_reply?.id ?? m.interactive?.button_reply?.id;
-    const elegida = opcionId?.startsWith(ID_ELEGIR_TIENDA) ? tiendas.find((t) => t.id === opcionId.slice(ID_ELEGIR_TIENDA.length)) : undefined;
-    const t = elegida ?? tiendas[0];
-    await this.duenos.registrarEntrada(t.businessId, t.id);
-    const { businessId, tienda: _nombre, ...numero } = t;
+    // Un botón de un pedido es de la tienda de ese pedido, aunque la última que manejó sea otra. Si no, con varios negocios:
+    // el que eligió en la lista, el que nombra o el último que usó; al empezar una charla, se le pregunta.
+    const mensaje = this.mensajeDelDueno(m);
+    const suPedido = delPedido ? await this.prisma.order.findFirst({ where: { id: delPedido.orderId, businessId: { in: tiendas.map((x) => x.businessId) } }, select: { businessId: true } }) : null;
+    const delBoton = suPedido ? tiendas.find((x) => x.businessId === suPedido.businessId) : undefined;
+    const { negocio, preguntar } = delBoton
+      ? { negocio: delBoton, preguntar: false }
+      : await this.duenos.elegirNegocio(tiendas, { texto: mensaje.texto, opcionId: mensaje.opcionId, esBoton: m.type === 'button' });
+    if (!preguntar) await this.duenos.registrarEntrada(negocio.businessId, negocio.id);
+    const { businessId, tienda: _nombre, rubro: _rubro, esTurnos, ...numero } = negocio;
     delDueno.push({
-      ...this.mensajeDelDueno(m), businessId, canalId, numero: { ...numero, lastInboundAt: new Date() },
-      ...(tiendas.length > 1 ? { tiendas: tiendas.map((x) => ({ numeroId: x.id, businessId: x.businessId, nombre: x.tienda })) } : {}),
+      ...mensaje, businessId, canalId, numero: { ...numero, lastInboundAt: new Date() },
+      ...(esTurnos ? { esTurnos } : {}), ...(preguntar ? { preguntarNegocio: true } : {}),
+      ...(tiendas.length > 1 ? { tiendas: tiendas.map((x) => ({ numeroId: x.id, businessId: x.businessId, nombre: x.tienda, rubro: x.rubro, esTurnos: x.esTurnos })) } : {}),
     });
     return true;
   }
@@ -415,7 +434,8 @@ export class WhatsappService {
   /** Lo que dijo el dueño: el texto, el pie de la foto o del archivo, o el título del botón que tocó; y la foto o el archivo. */
   private mensajeDelDueno(m: WaMessage): Pick<MensajeDelDueno, 'messageId' | 'tipo' | 'texto' | 'mediaId' | 'opcionId' | 'documento'> {
     const texto = (m.text?.body ?? m.image?.caption ?? m.document?.caption ?? m.interactive?.button_reply?.title ?? m.interactive?.list_reply?.title ?? m.button?.text ?? '').trim();
-    const opcionId = m.interactive?.list_reply?.id ?? m.interactive?.button_reply?.id;
+    const dePlantilla = m.button?.payload?.startsWith(ID_PEDIDO) ? m.button.payload : undefined;
+    const opcionId = m.interactive?.list_reply?.id ?? m.interactive?.button_reply?.id ?? dePlantilla;
     return {
       messageId: m.id, tipo: m.type, ...(texto ? { texto } : {}), ...(m.image?.id ? { mediaId: m.image.id } : {}), ...(opcionId ? { opcionId } : {}),
       ...(m.document?.id ? { documento: { mediaId: m.document.id, nombre: m.document.filename ?? 'archivo' } } : {}),
@@ -643,10 +663,10 @@ export class WhatsappService {
 
   private async actualizarEstado(s: WaStatus, businessId?: string): Promise<void> {
     const msg = await this.prisma.message.findUnique({ where: { externalId: s.id }, select: { id: true, deliveryStatus: true } });
-    if (!msg) {
-      if (businessId) await this.actualizarEstadoDePlantilla(s, businessId);
-      return;
-    }
+    // Las de captación están en los dos lados (la charla y el registro de plantillas): el aviso va a ambos. Si quedara solo en la
+    // charla, la captación no se entera de que un número no recibe y le vuelve a escribir.
+    if (businessId) await this.actualizarEstadoDePlantilla(s, businessId);
+    if (!msg) return;
     if (s.status === 'failed') {
       const causa = s.errors?.[0];
       if (causa) this.logger.warn(`WhatsApp no entregó ${s.id}: ${causa.code} ${causa.title ?? ''}`);

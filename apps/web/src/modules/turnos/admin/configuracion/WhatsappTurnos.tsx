@@ -9,13 +9,16 @@
 // celular. Si conecta un número que no está en la app, se le avisa al
 // terminar: lo que le escriban no lo vería en ningún lado.
 //
-// Conectarlo es la base de lo que viene (los recordatorios por WhatsApp y Orbi
-// atendiendo): hoy no se manda nada por ese número.
+// Por ese número salen, si están prendidos: el recordatorio (Recordatorio
+// automático → Por WhatsApp), los mensajes de después del turno, "Te toca
+// volver" y las respuestas de Orbi (Avanzado). Conectarlo solo no manda nada.
+// Lo que cobra Meta por cada uno se ve acá abajo (CostoWhatsapp.tsx).
 import { useCallback, useEffect, useState } from 'react'
 import { MessageCircle, Unplug } from 'lucide-react'
 import { ApiError, disconnectWhatsapp, getWhatsappConnection } from '@/lib/api'
 import { useConexionIntegrada, type EstadoDeConexion } from '@/modules/ventas/panel/mensajes/whatsapp/useConexionIntegrada'
 import { SecCard, Chip, Boton, BotonBorde, type PropsTab } from './ui'
+import CostoWhatsapp from './CostoWhatsapp'
 
 export type EstadoWhatsapp =
   | { caso: 'cargando' }
@@ -41,7 +44,8 @@ interface PropsTarjeta {
 }
 
 const CSS = `
-  .tuc-wab-lista { margin: 0 0 14px; padding-left: 18px; display: grid; gap: 6px; font-size: 13.5px; line-height: 1.5; color: var(--color-body); }
+  .tuc-wab-lista { margin: 0 0 14px; padding-left: 18px; list-style: disc; display: grid; gap: 6px; font-size: 13.5px; line-height: 1.5; color: var(--color-body); }
+  .tuc-wab-lista > li::marker { color: var(--color-muted); }
   .tuc-wab-fila { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
   .tuc-wab-fila > span { flex: 1 1 200px; min-width: 0; font-size: 13.5px; line-height: 1.5; color: var(--color-body); }
   .tuc-wab-num { font-weight: 600; color: var(--color-text); overflow-wrap: anywhere; }
@@ -53,7 +57,7 @@ export function TarjetaWhatsapp({ estado, conexion, error, aviso, sinApp, confir
   const badge = estado.caso === 'conectado' ? <Chip tono="ok">Conectado</Chip> : estado.caso === 'sin-conectar' ? <Chip>Sin conectar</Chip> : undefined
   return (
     <SecCard titulo="WhatsApp Business" Icon={MessageCircle} badge={badge}
-      bajada="El número desde el que van a salir los recordatorios por WhatsApp y Orbi. Conectarlo no cuesta nada.">
+      bajada="El número desde el que salen los recordatorios por WhatsApp y contesta Orbi. Conectarlo no cuesta nada.">
       <style>{CSS}</style>
       {estado.caso === 'cargando' && <p className="rv-ayuda" style={{ margin: 0 }} aria-busy="true">Mirando si ya está conectado…</p>}
 
@@ -71,7 +75,7 @@ export function TarjetaWhatsapp({ estado, conexion, error, aviso, sinApp, confir
           <ul className="tuc-wab-lista">
             <li>Conectá el número de tu <b>app WhatsApp Business</b>: la seguís usando igual y los mensajes te siguen llegando al celular.</li>
             <li>Si conectás un número que no está en la app, lo que te escriban no lo vas a ver: Turnos todavía no tiene bandeja de chats.</li>
-            <li>Meta cobra los mensajes que manda el negocio, como los recordatorios. Para eso te pide cargar una tarjeta en tu cuenta de Meta.</li>
+            <li>Para que salgan los recordatorios, Meta te pide cargar una tarjeta en tu cuenta de Meta. Abajo está cuánto cobra.</li>
           </ul>
           <Boton variant="primary" icon={<MessageCircle size={15} aria-hidden />} onClick={onConectar} disabled={conexion !== 'libre'}>
             {conexion === 'meta' ? 'Completá el proceso en la ventana de Meta…' : conexion === 'guardando' ? 'Conectando…' : 'Conectar con Meta'}
@@ -83,7 +87,7 @@ export function TarjetaWhatsapp({ estado, conexion, error, aviso, sinApp, confir
       {estado.caso === 'conectado' && (
         <>
           <div className="tuc-wab-fila">
-            <span>Conectado con <span className="tuc-wab-num rv-num">{estado.telefono ?? 'tu número'}</span>. Todavía no se manda nada desde acá: es la base de los recordatorios por WhatsApp y de Orbi.</span>
+            <span>Conectado con <span className="tuc-wab-num rv-num">{estado.telefono ?? 'tu número'}</span>. Desde acá sale solo lo que tengas prendido: el recordatorio por WhatsApp, los mensajes de después del turno, “Te toca volver” y lo que contesta Orbi.</span>
             <BotonBorde Icon={Unplug} onClick={onDesconectar}>{desconectando ? 'Desconectando…' : confirmando ? 'Sí, desconectar' : 'Desconectar'}</BotonBorde>
           </div>
           {confirmando && !desconectando && <p className="rv-ayuda" style={{ margin: '8px 0 0' }}>Tocá de nuevo para confirmar. Tu app del celular sigue funcionando igual.</p>}
@@ -94,6 +98,8 @@ export function TarjetaWhatsapp({ estado, conexion, error, aviso, sinApp, confir
           )}
         </>
       )}
+
+      {(estado.caso === 'sin-conectar' || estado.caso === 'conectado') && <CostoWhatsapp />}
 
       {error && <p role="alert" className="rv-ayuda" style={{ margin: '10px 0 0', color: 'var(--color-error)' }}>{error}</p>}
       {aviso && <p role="status" className="rv-ayuda" style={{ margin: '10px 0 0' }}>{aviso}</p>}

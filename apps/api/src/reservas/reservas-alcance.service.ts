@@ -68,6 +68,20 @@ export class ReservasAlcanceService {
     return a;
   }
 
+  /**
+   * Alguien de Clientes, por sus fichas (la suya y las unidas): 404 si esa cuenta no lo ve. Quien ve solo lo suyo
+   * alcanza a quien tuvo un turno en su agenda.
+   */
+  async exigePersona(m: MemberContext, a: AlcanceTurnos | null, fichas: string[]): Promise<void> {
+    if (!a) return;
+    this.exige(a, 'clientes.ver');
+    if (a.permisos['clientes.ver'] === 'todo') return;
+    const suya = a.recursoId && fichas.length
+      ? await this.prisma.reserva.findFirst({ where: { businessId: m.businessId, modulo: 'TURNOS', recursoId: a.recursoId, clienteId: { in: fichas }, estado: { not: 'VENCIDA' } }, select: { id: true } })
+      : null;
+    if (!suya) throw new NotFoundException('Esa persona no existe.');
+  }
+
   /** Lo mismo con alguien de la lista de espera, para darle el lugar o sacarlo. */
   async enEspera(m: MemberContext, id: string): Promise<AlcanceTurnos | null> {
     if (this.completo(m)) return null;

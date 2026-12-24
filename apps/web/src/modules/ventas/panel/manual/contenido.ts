@@ -23,7 +23,7 @@
 
 import {
     Rocket, Compass, LayoutDashboard, ShoppingBag, Users, Package, MessageSquare,
-    Tag, BarChart3, Settings, Sparkles, UserCircle, LifeBuoy, Megaphone,
+    Tag, BarChart3, Settings, Sparkles, UserCircle, LifeBuoy, Megaphone, Receipt,
 } from 'lucide-react'
 import type { ComponentType, CSSProperties } from 'react'
 import type { IlustracionId } from './ilustraciones'
@@ -324,6 +324,7 @@ export const CAPITULOS: Capitulo[] = [
                     { label: 'Entregados', color: '#94A3B8', texto: 'Llegó. El ciclo se cerró. Las ventas de mostrador ya cobradas entran directo acá.' },
                     { label: 'Cancelados', color: '#EF4444', texto: 'No se concretó. Quedan registrados, no desaparecen.' },
                 ] },
+                { tipo: 'nota', variante: 'dato', texto: '**El stock se descuenta recién cuando confirmás el pedido**, tanto con envío como con retiro en el local. Mientras está pendiente no se reserva nada: si alguien deja un pedido enorme o de broma, tus productos siguen a la venta. Lo cancelás y listo. Los pagados con Mercado Pago se confirman solos al acreditarse el pago.' },
                 { tipo: 'nota', variante: 'dato', texto: 'Un pedido con **retiro en el local** no pasa por En preparación ni Enviado: va de Pendiente a Confirmado y, cuando el cliente lo pasa a buscar, lo marcás como **Retirado** (botón **Marcar como retirado**). Queda en la pestaña Entregados.' },
                 { tipo: 'nota', variante: 'tip', texto: 'En el celular las pestañas se convierten en una tira de chips que se desliza con el dedo.' },
             ],
@@ -333,7 +334,7 @@ export const CAPITULOS: Capitulo[] = [
             bloques: [
                 { tipo: 'parrafo', texto: 'Clickeás la fila y se abre el detalle: los productos con sus cantidades, el total, los datos del cliente, cómo pagó y cómo lo recibe.' },
                 { tipo: 'parrafo', texto: 'Desde ahí lo movés al estado que corresponde. Cada cambio queda registrado y, según lo que hayas configurado en Notificaciones, dispara el aviso al cliente.' },
-                { tipo: 'parrafo', texto: '**Sacar un pedido de la lista**: en cada fila hay un ícono de papelera ([[Eliminar]]) y, si tildás varios pedidos, aparece [[Eliminar]] en la barra de arriba. Te pide confirmación y el pedido deja de verse en la lista y en los reportes. **No se borra de forma definitiva** (queda guardado y registrado), pero tampoco se devuelve el stock ni se anula ningún cobro: es para ordenar la pantalla, por ejemplo para limpiar pedidos de prueba.' },
+                { tipo: 'parrafo', texto: '**Sacar un pedido de la lista**: en cada fila hay un ícono de papelera ([[Eliminar]]) y, si tildás varios pedidos, aparece [[Eliminar]] en la barra de arriba. Te pide confirmación y el pedido deja de verse en la lista y en los reportes. **No se borra de forma definitiva** (queda guardado y registrado), pero tampoco se devuelve el stock ni se anula ningún cobro: es para ordenar la pantalla, por ejemplo para limpiar pedidos de prueba. Si ya lo habías confirmado y querés que vuelva el stock, cancelalo antes de eliminarlo.' },
                 { tipo: 'nota', variante: 'dato', texto: 'Si el pago fue con Mercado Pago, en el detalle ves la comisión que se llevó esa venta puntual. Ese mismo número, sumado por período, es el KPI "Comisión MP" del Inicio.' },
             ],
         },
@@ -977,7 +978,7 @@ export const CAPITULOS: Capitulo[] = [
                 { tipo: 'parrafo', texto: 'Una grilla donde elegís, evento por evento, si querés el aviso **en el panel** (la campana), **por email** (a tu correo y al de tu equipo), los dos, o ninguno.' },
                 { tipo: 'campos', titulo: 'Ventas', items: [
                     { label: 'Nuevo pedido', texto: 'Cada vez que entra un pedido nuevo.' },
-                    { label: 'Pedidos nuevos por WhatsApp', texto: 'Un interruptor aparte, debajo de la grilla, prendido de entrada. Es del **plan Avanzado** (también durante los días gratis). Cuando un cliente compra en la tienda, Orbi le escribe al dueño desde el WhatsApp de Órbita con el número de pedido, quién compró, el total, los productos y si es **con envío a domicilio** o **para retirar en el local**, y un botón que abre el pedido en el panel. Llega al **WhatsApp de atención** de la tienda (Configuración → General → Contacto) o, si ese no sirve, al último número desde el que el dueño le escribió a Orbi. Si el cliente paga con Mercado Pago, avisa cuando el pago se aprueba. No avisa por las ventas cargadas a mano en el panel.' },
+                    { label: 'Pedidos nuevos por WhatsApp', texto: 'Un interruptor aparte, debajo de la grilla, prendido de entrada. Es del **plan Avanzado** (también durante los días gratis). Cuando un cliente compra en la tienda, Orbi le escribe al dueño desde el WhatsApp de Órbita con el número de pedido, quién compró, el total, los productos y si es **con envío a domicilio** o **para retirar en el local**, y un botón que abre el pedido en el panel. Si el pedido está pendiente, trae además los botones **Confirmar pedido** y **Cancelar pedido**: confirmás desde el chat (se descuenta el stock y al cliente le llega el correo) y después lo vas pasando de estado con los botones que siguen. Al cancelar, elegís si al cliente le avisamos por correo o no. Y si el pedido es muy distinto de los de siempre (mucho más grande, varios seguidos en pocos minutos, o de alguien con otros pedidos sin confirmar), Orbi te lo dice para que le escribas antes de confirmarlo. Llega al **WhatsApp de atención** de la tienda (Configuración → General → Contacto) o, si ese no sirve, al último número desde el que el dueño le escribió a Orbi. Si el cliente paga con Mercado Pago, avisa cuando el pago se aprueba. No avisa por las ventas cargadas a mano en el panel.' },
                     { label: 'Pago confirmado', texto: 'Se acreditó un pago que estaba pendiente.' },
                     { label: 'Pedido cancelado', texto: 'Un pedido se canceló.' },
                     { label: 'Cancelación pedida', texto: 'Un cliente pidió cancelar un pedido ya confirmado.' },
@@ -1035,6 +1036,37 @@ export const CAPITULOS: Capitulo[] = [
                 { tipo: 'nota', variante: 'aviso', texto: 'Antes de tocar algo de acá, abrí el "¿Qué pasa si…?" de cada opción: te explica exactamente qué cambia y qué se pierde.' },
             ],
             ir: { label: 'Abrir Zona peligrosa', seccion: 'configuracion', query: { vista: 'peligro' } },
+        },
+    ],
+},
+
+{
+    id: 'facturacion', titulo: 'Facturas', Icon: Receipt,
+    resumen: 'Factura electrónica de ARCA con tu CUIT, desde cada pedido. Es opcional.',
+    ir: { label: 'Ir a Facturas', seccion: 'facturacion' },
+    temas: [
+        {
+            id: 'fac-activar', titulo: 'Activar la facturación con ARCA',
+            pista: 'factura electrónica, AFIP, CAE, punto de venta, delegar',
+            bloques: [
+                { tipo: 'parrafo', texto: 'Con esto emitís facturas A, B o C con tu CUIT sin entrar a la página de ARCA. El módulo Facturas aparece en el menú solo cuando el servicio está habilitado: si no lo ves, todavía no está disponible.' },
+                { tipo: 'lista', items: [
+                    'Tocá [[Quiero facturar]].',
+                    'En ARCA, creá un punto de venta para web services (con clave fiscal nivel 3).',
+                    'En ARCA, delegá "Facturación Electrónica" al CUIT de Órbita que muestra la pantalla.',
+                    'Completá tus datos fiscales y tocá [[Guardar datos]].',
+                    'El equipo de Órbita revisa la delegación y habilita tu CUIT. Después, con [[Probar conexión con ARCA]] ves si falta algo.',
+                ] },
+            ],
+        },
+        {
+            id: 'fac-emitir', titulo: 'Emitir, anular y descargar facturas',
+            pista: 'facturar un pedido, nota de crédito, PDF, factura pendiente',
+            bloques: [
+                { tipo: 'parrafo', texto: 'Se factura desde el detalle del pedido: tocá [[Facturar]], elegí a nombre de quién y confirmá con [[Emitir factura]]. La letra la elige Órbita según tu condición y la del comprador. Nunca se factura sola.' },
+                { tipo: 'parrafo', texto: 'Con [[Descargar PDF]] bajás la factura con su CAE y su código QR. Para anularla usá [[Anular con nota de crédito]]: es por el total y no se puede deshacer.' },
+                { tipo: 'parrafo', texto: 'Si ARCA no responde, la factura queda pendiente: tocá [[Reintentar]] más tarde y no se duplica. Todo lo emitido está en Facturas, y desde ahí también se anula.' },
+            ],
         },
     ],
 },

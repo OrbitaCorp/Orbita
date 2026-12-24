@@ -83,13 +83,16 @@ const deFabrica = (p: PlantillaSitio): Vestido => ({ plantilla: p.id, color: p.c
 /** Un negocio real: lo guardado en la API y cómo escribirlo. */
 interface ApReal { guardado: AparienciaGuardada; escritura: EscrituraApariencia; alGuardar: (a: AparienciaGuardada) => void }
 
-export default function Apariencia(props: PropsTab) {
+/** `onGuardada`: la página quedó publicada (la guía de primeros pasos sigue). */
+type PropsApariencia = PropsTab & { onGuardada?: () => void }
+
+export default function Apariencia(props: PropsApariencia) {
   const origen = useOrigenTurnos()
   return origen.apariencia ? <AparienciaReal {...props} escritura={origen.apariencia} /> : <Editor {...props} />
 }
 
 /** Trae lo guardado antes de abrir el editor: sin eso, el editor arrancaría con la plantilla de fábrica. */
-function AparienciaReal({ escritura, ...props }: PropsTab & { escritura: EscrituraApariencia }) {
+function AparienciaReal({ escritura, ...props }: PropsApariencia & { escritura: EscrituraApariencia }) {
   const [guardado, setGuardado] = useState<AparienciaGuardada | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [vuelta, setVuelta] = useState(0)
@@ -109,7 +112,7 @@ function AparienciaReal({ escritura, ...props }: PropsTab & { escritura: Escritu
   return <Editor {...props} real={{ guardado, escritura, alGuardar: setGuardado }} />
 }
 
-function Editor({ rubro, avisar, real }: PropsTab & { real?: ApReal }) {
+function Editor({ rubro, avisar, real, onGuardada }: PropsApariencia & { real?: ApReal }) {
   const voz = vozDe(rubro)
   const orden = useMemo(() => plantillasPara(rubro), [rubro])
 
@@ -202,6 +205,7 @@ function Editor({ rubro, avisar, real }: PropsTab & { real?: ApReal }) {
           real.alGuardar(nuevo)
           setDisenoBorrador(null); setVestidoBorrador(null)
           avisar('Apariencia guardada', `Tu página ya se ve con ${plantilla.nombre}.`)
+          onGuardada?.()
         },
         (e: unknown) => avisar('No se guardó la apariencia', e instanceof Error && e.message ? e.message : 'Probá de nuevo en un rato.'),
       ).finally(() => setGuardando(false))

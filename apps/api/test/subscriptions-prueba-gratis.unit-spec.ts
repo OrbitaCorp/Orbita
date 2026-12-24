@@ -376,5 +376,20 @@ describe('prueba gratis desde la web (sin pagar ni tarjeta)', () => {
     expect(t.prisma.subscription.upsert).not.toHaveBeenCalled();
     expect(t.addon).toHaveBeenCalledWith(t.prisma, 'b1', 'mensualAvanzado', sub.currentPeriodEnd);
     expect(t.businesses.publish).toHaveBeenCalledWith('b1');
+    expect(sub).toMatchObject({ turnosPlan: null, turnosAvanzado: false });
+  });
+
+  it('en Turnos guarda el plan y si va a sumar el Avanzado al terminar la prueba', async () => {
+    for (const avanzado of [true, undefined]) {
+      const t = conAlta();
+      t.prisma.altaModulo = { findMany: jest.fn().mockResolvedValue([{ modulo: 'turnos', activo: true }]) };
+      t.onboarding.sembrarTurnos = jest.fn().mockResolvedValue({ creado: true });
+      const turnos = { rubro: 'barberia', horario: {}, senaPorcentaje: 0, agenda: { tipo: 'PROFESIONAL', nombre: 'Lucho', rol: 'Barbero', color: '#3B82F6' }, servicios: [], plan: 'equipo', avanzado };
+      await t.service.startCheckoutPending(alta({ wizard: { rubro: 'turnos', subrubros: ['barberia'], subdominio: 'lucho', modoVenta: '', turnos } }) as any);
+      const { preapprovalId, payload } = t.prisma.pendingSignup.create.mock.calls[0][0].data;
+      t.prisma.pendingSignup.findUnique.mockResolvedValue({ preapprovalId, payload });
+      await t.service.confirmAndCreate(preapprovalId);
+      expect(t.prisma.subscription.create.mock.calls[0][0].data).toMatchObject({ turnosPlan: 'equipo', turnosAvanzado: avanzado === true });
+    }
   });
 });

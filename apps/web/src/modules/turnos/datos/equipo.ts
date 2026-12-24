@@ -420,7 +420,20 @@ export function pagadoHastaInicial(p: Persona): number {
 }
 
 /** Un pago (o un cobro de alquiler) registrado desde Ganancias: deja a la persona al día hasta `hasta`. */
-export interface PagoEquipo { id: string; personaId: string; monto: number; hasta: ISO }
+export interface PagoEquipo {
+  id: string
+  personaId: string
+  monto: number
+  hasta: ISO
+  /** Los adelantos que descontó (datos/movimientos.ts): deshacer el pago los vuelve a dejar pendientes. */
+  adelantos?: string[]
+  /** Los turnos del día del pago que ya estaban atendidos: los que se atendieron después entran en el próximo. */
+  turnos?: string[]
+}
+
+/** Agrega un pago a los guardados. Los turnos del día solo hacen falta en el último de cada persona: a los de antes se les sacan, para no llenar la config. */
+export const sumarPago = (antes: PagoEquipo[], p: PagoEquipo): PagoEquipo[] =>
+  [...antes.map(x => (x.personaId === p.personaId && x.turnos ? { ...x, turnos: undefined } : x)), p].slice(-PAGOS_GUARDADOS)
 
 /** Hoy como AAAA-MM-DD, del reloj del panel (en la demo, el sábado 26/09). */
 export const hoyISO = (): ISO => { const f = fechaDe(0); return iso(f.getFullYear(), f.getMonth() + 1, f.getDate()) }

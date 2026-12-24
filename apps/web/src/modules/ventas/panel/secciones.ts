@@ -31,6 +31,7 @@ export const SECCIONES_DEL_PANEL = [
   'avanzado',
   'manual',
   'testimonios',
+  'facturacion',
 ] as const
 
 // 'general' queda por compatibilidad con URLs viejas sin ?vista= (sin vista,

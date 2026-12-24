@@ -1,7 +1,7 @@
 // El alta real de Turnos: lo que viaja a la API para que el negocio nazca con su agenda.
 import { describe, expect, it } from 'vitest'
 import { rubroPorKey } from '@/modules/turnos/datos'
-import { DATOS_INICIALES, serviciosIniciales, type DatosAlta } from '../modelo'
+import { DATOS_INICIALES, rutaDeVuelta, serviciosIniciales, validar, type DatosAlta } from '../modelo'
 import { altaTurnosDe } from '../altaTurnos'
 
 const datos = (extra: Partial<DatosAlta> = {}): DatosAlta => ({
@@ -22,6 +22,21 @@ describe('alta real de Turnos', () => {
     expect(a.agenda).toEqual({ tipo: 'PROFESIONAL', nombre: 'Martín Ríos', rol: barberia.profesional, color: '#3B82F6' })
     // El servicio sin nombre no viaja.
     expect(a.servicios).toEqual([{ nombre: 'Corte', duracionMinutos: 30, precio: 12000 }])
+  })
+
+  it('cuántos atienden se pide en el paso de servicios y viaja como el plan que le corresponde', () => {
+    const barberia = rubroPorKey('barberia')
+    const servicios = serviciosIniciales(barberia)
+    const errores = (d: DatosAlta) => Object.keys(validar('servicios', d, { rubro: barberia, servicios, sub: 'libre', mail: 'libre' } as Parameters<typeof validar>[2]))
+    expect(errores(datos())).toEqual(['tamano'])
+    expect(errores(datos({ tamano: 'equipo' }))).toEqual([])
+    expect(altaTurnosDe(datos({ tamano: 'equipo' }), barberia, servicios, 0).plan).toBe('equipo')
+    expect(altaTurnosDe(datos(), barberia, servicios, 0)).not.toHaveProperty('plan')
+  })
+
+  it('volver del pago lleva el rubro: sin él, al continuar quedaba como una tienda', () => {
+    expect(rutaDeVuelta({ rubro: 'turnos', subrubros: ['barberia'] })).toBe('/onboarding/rubro?paso=cuenta&rubro=barberia')
+    expect(rutaDeVuelta({ rubro: 'tienda', subrubros: ['indumentaria'] })).toBe('/onboarding/rubro?paso=cuenta')
   })
 
   it('sin servicios con nombre van los típicos del rubro', () => {

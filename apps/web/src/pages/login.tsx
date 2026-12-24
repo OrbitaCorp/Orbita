@@ -4,8 +4,10 @@ import { Mail, Lock, Eye, ArrowLeft, ShieldCheck } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
 import { AuthError, googleLoginUrl } from '@/lib/auth/authClient'
 import { urlDelPanel, type ElegirEspacio as OpcionesDeEspacio } from '@/lib/auth/espacios'
+import { guardarVuelta, vueltaDelLogin } from '@/lib/auth/volverAlPanel'
 import { apexUrl } from '@/lib/tenant'
 import { ElegirEspacio } from '@/components/cuenta/ElegirEspacio'
+import { anchoDeLaTarjeta } from '@/components/cuenta/rubrosDeEspacios'
 import { OrbitaLogo } from '@/design-system/components/OrbitaLogo'
 import { EstiloTurnos } from '@/modules/turnos/_shared/orbita/estilo'
 import { EscenaEspacial } from '@/modules/landing/components/v2/EscenaEspacial'
@@ -72,7 +74,7 @@ function LoginContenido() {
     // subdominio dejaba al dueño sin sesión y lo reboteaba al login — loop de
     // "pongo mis credenciales y vuelvo al login". Mismo criterio que
     // onboarding/pago-retorno.tsx.
-    window.location.href = urlDelPanel(user.business)
+    window.location.href = urlDelPanel(user.business, vueltaDelLogin())
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -144,7 +146,7 @@ function LoginContenido() {
       }}>
         <ArrowLeft size={15} strokeWidth={2} /> Atrás
       </a>
-      <div className="lg-tarjeta">
+      <div className="lg-tarjeta" style={opciones ? { maxWidth: anchoDeLaTarjeta(opciones.espacios.length) } : undefined}>
         <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 16 }}>
           <OrbitaLogo size={44} />
         </div>
@@ -152,7 +154,7 @@ function LoginContenido() {
           {mfaEmail ? 'Verificá tu acceso' : opciones ? '¿A qué espacio querés entrar?' : 'Ingresá a Órbita'}
         </h1>
         <p style={{ fontSize: 14, color: 'var(--color-muted)', textAlign: 'center', margin: '0 0 24px' }}>
-          {mfaEmail ? `Te mandamos un código a ${mfaEmail}` : opciones ? 'Después podés cambiar desde el menú de tu cuenta.' : 'Panel de administración'}
+          {mfaEmail ? `Te mandamos un código a ${mfaEmail}` : opciones ? 'Después podés pasar de uno a otro desde el panel.' : 'Panel de administración'}
         </p>
         <div style={{ height: 1, background: 'var(--color-border)', marginBottom: 24 }} />
 
@@ -196,7 +198,7 @@ function LoginContenido() {
             </button>
           </form>
         ) : opciones ? (
-          <ElegirEspacio opciones={opciones} onVolver={() => { setOpciones(null); setError('') }} />
+          <ElegirEspacio opciones={opciones} vuelta={vueltaDelLogin()} onVolver={() => { setOpciones(null); setError('') }} />
         ) : (
           <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             {error && (
@@ -247,7 +249,7 @@ function LoginContenido() {
               <div style={{ flex: 1, height: 1, background: 'var(--color-border)' }} />
             </div>
 
-            <button type="button" className="ds-hover" onClick={() => { window.location.href = googleLoginUrl() }} style={{
+            <button type="button" className="ds-hover" onClick={() => { guardarVuelta(vueltaDelLogin()); window.location.href = googleLoginUrl() }} style={{
               width: '100%', height: 44, borderRadius: 10,
               background: 'var(--color-bg)', border: '1.5px solid var(--color-border)',
               fontSize: 13, fontWeight: 600, color: 'var(--color-text)',

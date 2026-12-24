@@ -92,20 +92,20 @@ describe('qué se ve en el sitio', () => {
 })
 
 describe('rubros', () => {
-  it('no se ofrece en salud; sí en el resto', () => {
-    for (const r of RUBROS) expect(ofreceCatalogo(r)).toBe(r.familia !== 'salud')
+  it('no se ofrece en consultas, centros médicos, clínicas, psicología ni fono; sí en el resto', () => {
+    expect(RUBROS.filter(r => !ofreceCatalogo(r)).map(r => r.key).sort()).toEqual(['centro-medico', 'clinica', 'consulta', 'fono', 'psico'])
   })
 
-  it('se recomienda en belleza y cuidado personal, no en pestañas ni en los demás', () => {
+  it('se recomienda en belleza y cuidado personal, no en los demás', () => {
     const recomendados = RUBROS.filter(recomiendaCatalogo).map(r => r.key).sort()
-    expect(recomendados).toEqual(['barberia', 'depilacion', 'estetica', 'estilista', 'maquillaje', 'peluqueria', 'spa', 'tatuajes', 'unas'])
-    expect(recomiendaCatalogo(rubroPorKey('pestanas'))).toBe(false)
+    expect(recomendados).toEqual(['barberia', 'depilacion', 'estetica', 'estilista', 'maquillaje', 'peluqueria', 'pestanas', 'spa', 'tatuajes', 'unas'])
   })
 
   it('cada rubro que lo ofrece tiene ejemplos válidos', () => {
     for (const r of RUBROS.filter(ofreceCatalogo)) {
       const ej = ejemplosCatalogo(r)
       expect(ej.length).toBeGreaterThan(0)
+      expect(ej[0].nombre).not.toBe('Producto de ejemplo')
       // Pasan la misma validación que lo guardado.
       expect(leerCatalogoPublico({ catalogo: { activo: true, productos: ej } }).productos).toEqual(ej)
     }

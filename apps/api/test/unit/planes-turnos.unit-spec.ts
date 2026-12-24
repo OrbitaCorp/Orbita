@@ -1,5 +1,5 @@
 import {
-  claveTurnos, copiarPrecios, montoDeTurnos, errorDePreciosTurnos, grupoDeRubro, leerClaveTurnos, PRECIOS_TURNOS_POR_DEFECTO,
+  claveTurnos, copiarPrecios, montoDeTurnos, errorDePreciosTurnos, grupoDeRubro, leerClaveTurnos, preciosDelAvanzado, PRECIOS_TURNOS_POR_DEFECTO,
 } from '../../src/subscriptions/planes-turnos';
 import { leerModulosAlta, moduloDelRubro } from '../../src/onboarding/modulos-alta';
 
@@ -18,9 +18,10 @@ describe('planes de Turnos', () => {
     expect(errorDePreciosTurnos(q, 15)).toMatch(/Belleza: Centro/);
   });
 
-  it('el Avanzado se suma al plan, menos en Centro, que ya lo trae', () => {
-    const { belleza, avanzado } = PRECIOS_TURNOS_POR_DEFECTO;
-    expect(montoDeTurnos(belleza, avanzado, 'independiente', true)).toBe(19900);
+  it('el Avanzado se suma al plan (menos en Independiente que en Equipo), y en Centro ya viene', () => {
+    const { belleza } = PRECIOS_TURNOS_POR_DEFECTO;
+    const avanzado = preciosDelAvanzado(PRECIOS_TURNOS_POR_DEFECTO);
+    expect(montoDeTurnos(belleza, avanzado, 'independiente', true)).toBe(17900);
     expect(montoDeTurnos(belleza, avanzado, 'equipo', true)).toBe(31900);
     expect(montoDeTurnos(belleza, avanzado, 'centro', true)).toBe(39900);
     expect(montoDeTurnos(belleza, avanzado, 'independiente', false)).toBe(12900);
@@ -30,6 +31,7 @@ describe('planes de Turnos', () => {
     const p = { ...copiarPrecios(PRECIOS_TURNOS_POR_DEFECTO), avanzado: 15000 };
     expect(errorDePreciosTurnos(p, 15)).toMatch(/Belleza: Equipo con Avanzado/);
     expect(errorDePreciosTurnos({ ...p, avanzado: 0 }, 15)).toMatch(/mayor a cero/);
+    expect(errorDePreciosTurnos({ ...copiarPrecios(PRECIOS_TURNOS_POR_DEFECTO), avanzadoIndependiente: 0 }, 15)).toMatch(/mayor a cero/);
   });
 
   it('ninguno por debajo del mínimo de Mercado Pago', () => {
@@ -42,6 +44,7 @@ describe('planes de Turnos', () => {
     expect(leerClaveTurnos(claveTurnos('belleza', 'equipo'))).toEqual({ grupo: 'belleza', plan: 'equipo' });
     expect(leerClaveTurnos('mensualAvanzado')).toBeNull();
     expect(leerClaveTurnos('turnos.avanzado')).toBeNull();
+    expect(leerClaveTurnos('turnos.avanzado.independiente')).toBeNull();
     expect(leerClaveTurnos('turnos.belleza.premium')).toBeNull();
   });
 

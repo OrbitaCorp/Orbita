@@ -19,6 +19,7 @@
 //
 // Todo se pide desde el navegador y sin sesión: el servidor manda la página con
 // el estado de carga, y el día y la hora son los de Argentina.
+import { Loader } from '@/design-system/components/Loader'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { EstiloReservas } from '@/design-system/reservas/estilo'
 import { getStorefrontConfig, type StorefrontConfigResponse } from '@/lib/storefront/api'
@@ -125,7 +126,7 @@ export default function SitioReal({ slug, rubro: rubroKey, pagina }: { slug: str
     )
   }
 
-  if (!carga) return <Marco><p role="status" aria-live="polite" style={{ margin: 0, color: 'var(--color-muted)' }}>Cargando…</p></Marco>
+  if (!carga) return <Marco><div role="status" aria-label="Cargando"><Loader /></div></Marco>
 
   return (
     <SitioRealProvider value={contexto}>

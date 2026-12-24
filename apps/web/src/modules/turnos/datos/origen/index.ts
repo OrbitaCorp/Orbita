@@ -36,9 +36,11 @@ import type { ServicioBase, TurnoAgenda } from '@/modules/turnos/datos/agenda'
 import type { PagoEquipo, Persona, Rol } from '@/modules/turnos/datos/equipo'
 import type { CobrosPorAgenda, PorAgenda } from '@/modules/turnos/datos/resumen'
 import type { Plantillas } from '@/modules/turnos/datos/mensajes'
-import type { CanalRecordatorio, ParaVolver, Tarjeta } from '@/lib/reservasApi/tipos'
+import type { AvisosGuardados } from '@/modules/turnos/datos/avisos'
+import type { CanalRecordatorio, ParaVolver, PremioConPuntos, PuntosDeCliente, PuntosDePersona, Tarjeta } from '@/lib/reservasApi/tipos'
 import type { AvanzadoGuardado } from '@/modules/turnos/datos/avanzado'
 import type { Catalogo } from '@/modules/turnos/datos/catalogo'
+import type { FuenteMovimientos } from '@/modules/turnos/datos/movimientos'
 import type { PlanDelPanel } from '@/modules/turnos/datos/planes'
 import type { DiasCerrados, EnEspera, PasoTurno, ReglasApi, Unidos } from './mapear'
 import type { ExtrasReglas } from './datosConfig'
@@ -75,6 +77,8 @@ export interface DatosPanel {
   senaFija?: number
   /** Con la API: las plantillas de WhatsApp que el dueño cambió. Las demás, de fábrica. */
   mensajes?: Partial<Plantillas>
+  /** Con la API: los correos que el negocio prendió o apagó. */
+  avisos?: AvisosGuardados
   /** Con la API: el recordatorio automático (por dónde sale y cuántas horas antes). */
   recordatorio?: Recordatorio
   /** Con la API: los pagos al equipo registrados en Ganancias. */
@@ -206,6 +210,8 @@ export interface EscrituraMensajes {
    * en la cuenta de Meta del negocio (si ya estaba, no hace nada).
    */
   recordatorio(r: Recordatorio): Promise<void>
+  /** Qué correos salen ("Qué avisa Órbita"). */
+  avisos(a: AvisosGuardados): Promise<void>
   /** Cómo va la plantilla de WhatsApp del recordatorio en Meta (null: no se creó o no hay WhatsApp conectado). */
   plantillaWhatsapp(): Promise<{ estado: string; motivo: string | null } | null>
 }
@@ -225,6 +231,11 @@ export interface EscrituraAvanzado {
   plantillaVolver(): Promise<{ estado: string; motivo: string | null } | null>
   /** La crea en la cuenta de WhatsApp del negocio (si no hay WhatsApp conectado, el error lo dice). */
   crearPlantillaVolver(): Promise<{ estado: string; motivo: string | null }>
+  /** Los puntos de un cliente, por su clave de Clientes (null: el negocio no los usa, o esa persona no tiene ficha). */
+  puntos(clave: string): Promise<PuntosDeCliente | null>
+  /** Los dos devuelven cómo quedó. `intento` es un uuid por vez que se abre: repetirlo no lo hace dos veces. */
+  canjear(clave: string, premio: PremioConPuntos, intento: string): Promise<PuntosDePersona>
+  ajustarPuntos(clave: string, puntos: number, motivo: string, intento: string): Promise<PuntosDePersona>
 }
 
 /**
@@ -261,6 +272,8 @@ export interface OrigenTurnos {
   horarios?: EscrituraHorarios
   reglas?: EscrituraReglas
   equipo?: EscrituraEquipo
+  /** Los gastos y los adelantos (Ganancias). La demo los guarda en memoria. */
+  movimientos?: FuenteMovimientos
   turnos?: EscrituraTurnos
   mensajes?: EscrituraMensajes
   /** Datos del negocio (nombre, contacto, dirección, logo). La demo no lo tiene: se edita en memoria. */

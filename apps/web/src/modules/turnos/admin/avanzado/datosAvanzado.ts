@@ -9,6 +9,7 @@ import type { LucideIcon } from 'lucide-react'
 import { Package, Crown, BadgePercent, CalendarPlus, Wallet, Stamp, UserX, BellRing, Repeat, ShoppingBag, Store } from 'lucide-react'
 import { ofreceCatalogo, recomiendaCatalogo } from '@/modules/turnos/datos/catalogo'
 import { ofreceFidelidad, type AvanzadoGuardado } from '@/modules/turnos/datos/avanzado'
+import { ofrecePuntos } from '@/modules/turnos/datos/puntos'
 import { CLIENTES, type RubroTurnos, type ServicioTipo } from '@/modules/turnos/datos'
 
 // ─── Catálogo de funciones ────────────────────────────────────────────────────
@@ -77,7 +78,7 @@ export const FUNCIONES: Funcion[] = [
     desc: 'Cuando se cumple el tiempo de su próximo turno, le avisa por WhatsApp con el link para reservar.',
     recomendada: en('pestanas', 'unas', 'depilacion', 'barberia', 'peluqueria', 'estilista', 'estetica', 'podologia', 'odonto', 'medicina-estetica', 'nutricion') },
 
-  // Vender productos (no en los rubros de salud)
+  // Vender productos (no en consultas médicas, centros médicos, clínicas, psicología ni fonoaudiología)
   { id: 'catalogo', grupo: 'vender', label: 'Catálogo online', Icon: ShoppingBag,
     desc: 'Mostrá en tu página los productos que vendés, con un botón para pedirlos por WhatsApp.',
     recomendada: recomiendaCatalogo, ofrecida: ofreceCatalogo },
@@ -85,6 +86,7 @@ export const FUNCIONES: Funcion[] = [
 
 /** Las funciones que se ofrecen en un rubro. En un negocio real (`deVerdad`), solo las que funcionan. */
 export const funcionesDe = (r: RubroTurnos, deVerdad = false) => FUNCIONES.filter(f => (f.ofrecida?.(r) ?? true) && !(deVerdad && f.muestra))
+  .map(f => (f.id === 'fidelidad' && ofrecePuntos(r) ? { ...f, desc: 'Premiá a quien vuelve: con sellos y un turno de regalo, o con puntos que cambia por premios.' } : f))
 
 export const funcionPorId = (id: string) => FUNCIONES.find(f => f.id === id)
 

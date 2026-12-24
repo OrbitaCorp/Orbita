@@ -28,7 +28,7 @@ export function JsonHasta(maximo: number, opciones?: ValidationOptions): Propert
 
 /** Tope del `datos` de una reserva (llega también desde el sitio) y del de la config (solo desde el panel). */
 export const MAX_DATOS_RESERVA = 2_000;
-export const MAX_DATOS_CONFIG = 20_000;
+export const MAX_DATOS_CONFIG = 60_000;
 
 /** Recorta espacios; un texto vacío queda undefined para que lo opcional sea opcional de verdad. */
 export const recortar = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() || undefined : value);

@@ -1,6 +1,7 @@
 import type { LlmEvent, LlmMessage } from '../../src/orbi/llm/llm-adapter.interface';
 import { WhatsappAsistenteDelDuenoService } from '../../src/whatsapp/whatsapp-dueno-asistente';
 import { ID_CAMBIAR, ID_COMO_BORRADOR, ID_FOTOS_NO, ID_FOTOS_OK, ID_PUBLICAR, MAX_FOTOS_POR_WHATSAPP, borradorVacio, type BorradorProducto } from '../../src/whatsapp/whatsapp-dueno-borrador';
+import { WhatsappDuenoPedidosService } from '../../src/whatsapp/whatsapp-dueno-pedidos.service';
 import type { MensajeDelDueno, NumeroDelDueno } from '../../src/whatsapp/whatsapp-duenos';
 
 // Orbi cuando le escribe el dueño para cargar un producto: junta las fotos y los textos, la IA arma el borrador con herramientas que
@@ -37,6 +38,7 @@ interface Opciones {
   suscripcion?: unknown;
   /** Con Orbi del panel conectado (lo que no es cargar un producto va ahí). */
   gestion?: boolean;
+  pedidos?: Pick<WhatsappDuenoPedidosService, 'boton'>;
 }
 
 function armar(o: Opciones = {}) {
@@ -161,7 +163,7 @@ function armar(o: Opciones = {}) {
   const soporte: any = { desdeWhatsapp: jest.fn().mockResolvedValue(7) };
   ruteo.derivarDuenoAHumano = jest.fn().mockResolvedValue(undefined);
   const svc = new WhatsappAsistenteDelDuenoService(
-    prisma, config, whatsapp, duenos, bot, productos, llm, importacion, o.gestion ? orbi : undefined, ruteo, undefined, soporte, undefined, undefined, o.miradas ? imagenes : undefined,
+    prisma, config, whatsapp, duenos, bot, productos, llm, importacion, o.gestion ? orbi : undefined, ruteo, undefined, soporte, undefined, undefined, o.miradas ? imagenes : undefined, undefined, o.pedidos as never,
   );
   return { imagenes, soporte, svc, prisma, numero, mensajes, whatsapp, duenos, bot, productos, llm, historiales, orbi, importacion, ruteo };
 }
@@ -182,6 +184,18 @@ describe('el saludo automático del WhatsApp Business del dueño', () => {
     expect(t.llm.streamChat).not.toHaveBeenCalled();
     expect(t.whatsapp.responderAlNumero).not.toHaveBeenCalled();
     expect(t.whatsapp.enviarInteractivoAlNumero).not.toHaveBeenCalled();
+  });
+});
+
+describe('los botones de un pedido', () => {
+  it('atiende los de dos pedidos tocados seguidos y manda los botones que siguen', async () => {
+    const boton = jest.fn().mockImplementation(async (_b: string, _m: string, id: string) => (id.endsWith('o-1') ? { texto: 'Confirmado 1', botones: [['enviado', 'Ya lo envié']] } : { texto: 'Cancelado 2' }));
+    const t = armar({ gestion: true, pedidos: { boton } });
+    await t.svc.atender([msg({ tipo: 'button', texto: 'Confirmar pedido', opcionId: 'dueno-pedido:ok:o-1' }), msg({ tipo: 'interactive', texto: 'Cancelar', opcionId: 'dueno-pedido:avisar:o-2' })]);
+    expect(boton.mock.calls).toEqual([[BIZ, 'mem-1', 'dueno-pedido:ok:o-1'], [BIZ, 'mem-1', 'dueno-pedido:avisar:o-2']]);
+    expect(t.whatsapp.enviarInteractivoAlNumero.mock.calls[0][2].action.buttons[0].reply).toEqual({ id: 'dueno-pedido:enviado:o-1', title: 'Ya lo envié' });
+    expect(t.whatsapp.responderAlNumero).toHaveBeenCalledWith(BIZ, PERSONAL, 'Cancelado 2', expect.any(Date));
+    expect(t.orbi.turno).not.toHaveBeenCalled();
   });
 });
 
@@ -508,6 +522,68 @@ describe('manejar la tienda (Orbi del panel)', () => {
     const [, , interactivo] = t.whatsapp.enviarInteractivoAlNumero.mock.calls[0];
     expect(interactivo.type).toBe('list');
     expect(interactivo.action.sections[0].rows.map((r: any) => r.id)).toEqual(['dueno-tienda:n1', 'dueno-tienda:n2']);
+  });
+});
+
+describe('un negocio de Turnos', () => {
+  const tiendas = [
+    { numeroId: 'n1', businessId: BIZ, nombre: 'Barbería Lucho', rubro: 'Barbería', esTurnos: true },
+    { numeroId: 'n2', businessId: 'biz-2', nombre: 'Venus', rubro: 'Tienda', esTurnos: false },
+  ];
+  const deTurnos = (extra: Partial<MensajeDelDueno> = {}) => msg({ canalId: 'orbita', esTurnos: true, ...extra });
+
+  it('lo que pide va a Orbi, nunca al armado de un producto', async () => {
+    const t = armar({ gestion: true, turno: { texto: '', propuestas: [{ actionId: 'a-1', resumen: 'Cerrar la agenda el lunes' }] } });
+    await t.svc.atender([deTurnos({ texto: 'cargar producto: corte 5000' })]);
+    expect(t.orbi.turno).toHaveBeenCalledWith(expect.objectContaining({ businessId: BIZ, mensaje: 'cargar producto: corte 5000' }));
+    expect(t.llm.streamChat).not.toHaveBeenCalled();
+    expect(t.whatsapp.enviarInteractivoAlNumero.mock.calls[0][2].body.text).toBe('Cerrar la agenda el lunes');
+  });
+
+  it('una foto sola no arma nada: le dice que se cargan en el panel', async () => {
+    const t = armar({ gestion: true });
+    await t.svc.atender([deTurnos({ tipo: 'image', mediaId: 'f1', texto: '' })]);
+    expect(t.whatsapp.responderAlNumero).toHaveBeenCalledWith('orbita', PERSONAL, expect.stringContaining('en el panel'), expect.any(Date));
+    expect(t.orbi.turno).not.toHaveBeenCalled();
+  });
+
+  it('sin el Avanzado, lo cuenta con palabras de Turnos', async () => {
+    const t = armar({ gestion: true, pack: false });
+    await t.svc.atender([deTurnos({ texto: '¿qué tengo hoy?' })]);
+    const dicho = t.whatsapp.responderAlNumero.mock.calls[0][2];
+    expect(dicho).toContain('agenda');
+    expect(dicho).not.toMatch(/producto|tienda|stock/i);
+  });
+
+  it('con varios negocios y sin decir cuál, pregunta con la lista y deja lo que escribió pendiente', async () => {
+    const t = armar({ gestion: true });
+    await t.svc.atender([deTurnos({ texto: 'el lunes no trabajo', tiendas, preguntarNegocio: true })]);
+    const lista = t.whatsapp.enviarInteractivoAlNumero.mock.calls[0][2];
+    expect(lista.body.text).toBe('¡Hola! ¿Con cuál de tus negocios seguimos?');
+    expect(lista.action.sections[0].rows).toEqual([
+      { id: 'dueno-tienda:n1', title: 'Barbería Lucho', description: 'Barbería' },
+      { id: 'dueno-tienda:n2', title: 'Venus', description: 'Tienda' },
+    ]);
+    expect(t.orbi.turno).not.toHaveBeenCalled();
+    expect(t.mensajes.find((m) => m.direction === 'IN').procesadoAt).toBeNull();
+
+    // Elige: se atiende lo que ya había pedido, sin que lo repita.
+    await t.svc.atender([deTurnos({ tipo: 'interactive', texto: 'Barbería Lucho', opcionId: 'dueno-tienda:n1', tiendas })]);
+    expect(t.orbi.turno).toHaveBeenCalledWith(expect.objectContaining({ mensaje: 'el lunes no trabajo' }));
+  });
+
+  it('si solo había saludado, al elegir le pregunta qué necesita', async () => {
+    const t = armar({ gestion: true });
+    await t.svc.atender([deTurnos({ texto: 'hola', tiendas, preguntarNegocio: true })]);
+    await t.svc.atender([deTurnos({ texto: 'la barbería', tiendas })]);
+    expect(t.whatsapp.responderAlNumero).toHaveBeenCalledWith('orbita', PERSONAL, expect.stringContaining('ahora estás manejando *Barbería Lucho*'), expect.any(Date));
+    expect(t.orbi.turno).not.toHaveBeenCalled();
+  });
+
+  it('con varios negocios, lo que confirma dice en cuál', async () => {
+    const t = armar({ gestion: true, turno: { texto: '', propuestas: [{ actionId: 'a-1', resumen: 'Cerrar la agenda el lunes' }] } });
+    await t.svc.atender([deTurnos({ texto: 'el lunes no trabajo', tiendas })]);
+    expect(t.whatsapp.enviarInteractivoAlNumero.mock.calls[0][2].body.text).toBe('*Barbería Lucho*\nCerrar la agenda el lunes');
   });
 });
 

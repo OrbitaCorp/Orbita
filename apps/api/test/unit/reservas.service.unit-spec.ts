@@ -229,6 +229,37 @@ describe('ReservasService · resolverPedido (lo que se verifica antes del candad
   });
 });
 
+describe('ReservasService · tope de noches y bloqueos con el candado tomado', () => {
+  const cabana = (datos: Record<string, unknown> = {}) => cancha({ id: 'r-cab', tipo: 'ALOJAMIENTO', duracionMinutos: null, maximoSeguidos: 1, precio: 30_000, datos });
+  const estadia = (fechaHasta: string) => pedido({ recursoId: 'r-cab', fecha: '2026-11-20', inicioMinutos: undefined, fechaHasta });
+
+  it('el sitio acepta hasta 30 noches de fábrica; el panel no tiene tope', async () => {
+    const { svc } = armar({ recurso: cabana() });
+    await expect(svc.resolverPedido(BIZ, estadia('2026-12-20'), 'publico', AHORA)).resolves.toBeDefined(); // 30
+    await expect(svc.resolverPedido(BIZ, estadia('2026-12-21'), 'publico', AHORA)).rejects.toThrow(/máxima es de 30 noches/); // 31
+    await expect(svc.resolverPedido(BIZ, estadia('2036-11-20'), 'publico', AHORA)).rejects.toThrow(/máxima es de 30 noches/); // 10 años
+    await expect(svc.resolverPedido(BIZ, estadia('2026-12-21'), 'panel', AHORA)).resolves.toBeDefined();
+  });
+
+  it('el máximo que eligió el dueño manda, y nunca queda por debajo del mínimo', async () => {
+    const siete = armar({ recurso: cabana({ nochesMaximas: 7 }) });
+    await expect(siete.svc.resolverPedido(BIZ, estadia('2026-11-28'), 'publico', AHORA)).rejects.toThrow(/máxima es de 7 noches/);
+    const larga = armar({ recurso: cabana({ nochesMinimas: 40, nochesMaximas: 7 }) });
+    await expect(larga.svc.resolverPedido(BIZ, estadia('2026-12-30'), 'publico', AHORA)).resolves.toBeDefined(); // 40
+  });
+
+  it('si las noches se bloquean entre que se miró y que se tomó el candado, no se crea la reserva', async () => {
+    const { svc, prisma } = armar({ recurso: cabana() });
+    const crear = jest.fn();
+    (prisma.reserva as Record<string, unknown>).create = crear;
+    (prisma.reservaBloqueo as { findMany: jest.Mock }).findMany
+      .mockResolvedValueOnce([]) // al resolver el pedido
+      .mockResolvedValueOnce([{ origen: 'ICAL', externoTipo: 'RESERVA' }]); // con el candado tomado
+    await expect(svc.crear(BIZ, estadia('2026-11-22'), { estado: 'PENDIENTE', origen: 'TIENDA', actor: 'CLIENTE', cliente: { nombre: 'Ana', email: 'ana@test' } }, AHORA)).rejects.toThrow(/no están disponibles/);
+    expect(crear).not.toHaveBeenCalled();
+  });
+});
+
 describe('ReservasService · crear', () => {
   it('una reserva firme desde el sitio le avisa al negocio; la que carga el panel o un lugar retenido, no', async () => {
     const sitio = armar();
@@ -745,5 +776,32 @@ describe('ReservasService · política', () => {
   it('cancelada o pasada: nada', () => {
     expect(svc.politica(reserva({ estado: 'CANCELADA' }) as never, reglas, AHORA)).toMatchObject({ puedeCancelar: false, puedeReprogramar: false, cancelarHasta: null });
     expect(svc.politica(reserva() as never, reglas, instante('2026-11-10', 700))).toMatchObject({ puedeCancelar: false, motivo: 'La reserva ya empezó.' });
+  });
+});
+
+describe('ReservasService · el plazo de la seña (Alquileres, 48 horas)', () => {
+  it('al vencer, solo cancela si sigue pendiente, sin pagos y con el plazo pasado', async () => {
+    const { svc, prisma } = armar({ reservas: [reserva({ estado: 'PENDIENTE', retenidaHasta: new Date(AHORA.getTime() - 1) })] });
+    const updateMany = (prisma.reserva as { updateMany: jest.Mock }).updateMany;
+    await svc.cancelar(BIZ, { id: 'res-1' }, { actor: 'SISTEMA', siVencioLaSena: true }, AHORA);
+    expect(updateMany.mock.calls[0][0].where).toEqual({ id: 'res-1', businessId: BIZ, modulo: 'ALQUILERES', estado: 'PENDIENTE', pagado: 0, retenidaHasta: { lt: AHORA } });
+    expect(updateMany.mock.calls[0][0].data).toMatchObject({ estado: 'CANCELADA', canceladaPor: 'SISTEMA' });
+  });
+
+  it('si el pago entró justo antes, no la cancela', async () => {
+    const { svc, prisma, avisos } = armar({ reservas: [reserva({ estado: 'PENDIENTE' })] });
+    (prisma.reserva as { updateMany: jest.Mock }).updateMany.mockResolvedValue({ count: 0 });
+    await expect(svc.cancelar(BIZ, { id: 'res-1' }, { actor: 'SISTEMA', siVencioLaSena: true }, AHORA)).rejects.toThrow(ConflictException);
+    expect(avisos.cancelada).not.toHaveBeenCalled();
+  });
+
+  it('confirmar la retenida pone el plazo nuevo; confirmarla el negocio lo saca', async () => {
+    const lejos = { inicio: instante('2026-11-20', 600), fin: instante('2026-11-20', 660), fecha: '2026-11-20' };
+    const a = armar({ config: config({ confirmacion: 'MANUAL' }), reservas: [reserva({ ...lejos, estado: 'RETENIDA', retenidaHasta: new Date(AHORA.getTime() + 60_000) })] });
+    await a.svc.confirmarRetenida(BIZ, 't'.repeat(32), { nombre: 'Ana', email: 'ana@test' } as never, undefined, undefined, AHORA);
+    expect((a.prisma.reserva as { updateMany: jest.Mock }).updateMany.mock.calls[0][0].data).toMatchObject({ estado: 'PENDIENTE', retenidaHasta: new Date(AHORA.getTime() + 48 * 3_600_000) });
+    const b = armar({ reservas: [reserva({ ...lejos, estado: 'PENDIENTE' })] });
+    await b.svc.transicionPanel(BIZ, 'res-1', 'm-1', 'CONFIRMADA', {}, AHORA);
+    expect((b.prisma.reserva as { updateMany: jest.Mock }).updateMany.mock.calls[0][0].data).toMatchObject({ retenidaHasta: null, recordatorioEnviadoEn: null });
   });
 });

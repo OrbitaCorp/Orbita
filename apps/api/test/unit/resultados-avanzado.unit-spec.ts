@@ -7,8 +7,10 @@ describe('resultadosDelAvanzado', () => {
     const prisma: any = {
       message: { count: jest.fn().mockResolvedValue(42) },
       reserva: { count: jest.fn().mockResolvedValueOnce(9).mockResolvedValueOnce(4).mockResolvedValueOnce(1) },
+      reservaPuntos: { count: jest.fn().mockResolvedValue(3) },
     };
-    await expect(resultadosDelAvanzado(prisma, 'b1', desde)).resolves.toEqual({ mensajes: 42, turnos: 9, avisos: 4, premios: 1 });
+    await expect(resultadosDelAvanzado(prisma, 'b1', desde)).resolves.toEqual({ mensajes: 42, turnos: 9, avisos: 4, premios: 1, canjes: 3 });
+    expect(prisma.reservaPuntos.count).toHaveBeenCalledWith({ where: { businessId: 'b1', tipo: 'CANJE', createdAt: { gte: desde } } });
     expect(prisma.message.count).toHaveBeenCalledWith({ where: { viaOrbi: true, createdAt: { gte: desde }, conversation: { businessId: 'b1' } } });
     for (const [a] of prisma.reserva.count.mock.calls) expect(a.where).toMatchObject({ businessId: 'b1', modulo: 'TURNOS' });
     expect(prisma.reserva.count.mock.calls[0][0].where).toMatchObject({ estado: { notIn: ['CANCELADA', 'VENCIDA'] }, datos: { path: ['canal'], equals: 'whatsapp' } });

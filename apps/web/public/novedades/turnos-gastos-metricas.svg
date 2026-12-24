@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" width="800" height="450" fill="none" font-family="system-ui, -apple-system, sans-serif">
+  <rect width="800" height="450" fill="#05080F" />
+  <rect x="120" y="50" width="560" height="350" rx="10" fill="#0B101D" stroke="#1B2439" stroke-width="1.5" />
+  <text x="156" y="92" fill="#E8EDF7" font-size="16" font-weight="600">Ganancias</text>
+  <text x="644" y="92" fill="#7E89A6" font-size="13" text-anchor="end">Esta semana</text>
+  <line x1="120" y1="114" x2="680" y2="114" stroke="#1B2439" />
+  <circle cx="172" cy="152" r="16" fill="#151D31" stroke="#60A5FA" stroke-width="1.5" />
+  <text x="172" y="157" fill="#E8EDF7" font-size="12" font-weight="700" text-anchor="middle">LB</text>
+  <text x="202" y="149" fill="#E8EDF7" font-size="14" font-weight="600">Lucas Benítez</text>
+  <text x="202" y="167" fill="#7E89A6" font-size="12">Comisión 50%</text>
+  <rect x="364" y="146" width="280" height="12" rx="6" fill="#151D31" />
+  <rect x="364" y="146" width="188" height="12" rx="6" fill="#3B82F6" />
+  <line x1="156" y1="192" x2="644" y2="192" stroke="#1B2439" />
+  <text x="156" y="222" fill="#E8EDF7" font-size="14">Facturó</text>
+  <text x="644" y="222" fill="#E8EDF7" font-size="14" font-weight="600" text-anchor="end">$240.000</text>
+  <text x="156" y="252" fill="#E8EDF7" font-size="14">Su comisión</text>
+  <text x="644" y="252" fill="#E8EDF7" font-size="14" font-weight="600" text-anchor="end">$120.000</text>
+  <text x="156" y="282" fill="#E8EDF7" font-size="14">Adelanto del martes</text>
+  <text x="644" y="282" fill="#A9B4CB" font-size="14" font-weight="600" text-anchor="end">−$30.000</text>
+  <line x1="156" y1="302" x2="644" y2="302" stroke="#1B2439" />
+  <text x="156" y="336" fill="#E8EDF7" font-size="15" font-weight="600">Le queda por cobrar</text>
+  <text x="644" y="338" fill="#60A5FA" font-size="20" font-weight="700" text-anchor="end">$90.000</text>
+  <text x="156" y="368" fill="#7E89A6" font-size="13">Gastos de la semana</text>
+  <text x="644" y="368" fill="#7E89A6" font-size="13" text-anchor="end">$18.500</text>
+</svg>

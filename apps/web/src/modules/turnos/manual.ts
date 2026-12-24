@@ -37,6 +37,7 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                             { label: 'Equipo', texto: 'Quién trabaja en el negocio, su agenda, su rol y cómo cobra.' },
                             { label: 'Espacios', texto: 'Solo en los negocios que agendan por sala, cabina o equipo (no por profesional): cada espacio es una columna de la agenda.' },
                             { label: 'Ganancias', texto: 'Lo facturado y cobrado, y la liquidación de cada persona del equipo.' },
+                            { label: 'Facturas', texto: 'La factura electrónica de ARCA con el CUIT del negocio. Aparece solo si el servicio está habilitado.' },
                             { label: 'Reglas de reserva', texto: 'Cuándo se puede reservar, la confirmación, la seña y las cancelaciones.' },
                             { label: 'Recordatorios y mensajes', texto: 'El recordatorio automático, el WhatsApp del negocio y los mensajes para cada turno.' },
                             { label: 'Pagos', texto: 'Las señas que faltan cobrar, y el cobro online de la seña con Mercado Pago.' },
@@ -44,6 +45,15 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                         ] },
                         { tipo: 'parrafo', texto: 'Arriba está el buscador de turnos y clientes, y la campanita con lo que necesita atención: turnos por confirmar y turnos nuevos.' },
                         { tipo: 'nota', variante: 'dato', texto: 'En Avanzado están Tarjeta de fidelidad, Regla para quien falta, Te toca volver y Catálogo online; según el rubro aparecen todas o algunas. La regla para quien falta va en todos los planes. Las demás, y Orbi contestando tu WhatsApp, son del paquete Avanzado, que se suma a cualquier plan desde Configuración → Suscripción (Centro y la prueba gratis ya lo traen). Vender paquetes de sesiones, cobrar abonos mensuales y poner precios por horario todavía no se puede.' },
+                    ],
+                },
+                {
+                    id: 'primeros-pasos', titulo: 'Los primeros pasos',
+                    pista: 'por dónde empiezo, recién creé mi negocio, tutorial, guía',
+                    bloques: [
+                        { tipo: 'parrafo', texto: 'La primera vez que el dueño entra al panel, una guía lo lleva de a un paso: revisar los **servicios y precios**, sumar al **equipo** (o cargar las **cabinas, consultorios o equipos**, según el rubro), elegir cómo se ve **su página** y agendar el **primer turno**. Quien eligió el plan Independiente no tiene el paso del equipo.' },
+                        { tipo: 'parrafo', texto: 'Cada paso se abre desde el Resumen y, ya en su pantalla, una franja arriba dice qué tocar. **Más tarde** la calla por un día y **Ahora no** saltea ese paso. Al final muestra las secciones que más se usan, el link de reservas para copiar y cómo escribirle a Orbi por WhatsApp.' },
+                        { tipo: 'nota', variante: 'dato', texto: 'Aparece solo en un negocio nuevo, sin turnos ni clientes cargados. La ven el dueño y los administradores.' },
                     ],
                 },
                 {
@@ -264,7 +274,7 @@ export const MANUAL_TURNOS: ManualDeModulo = {
         },
         {
             id: 'ganancias', titulo: 'Ganancias',
-            resumen: 'Lo facturado y lo cobrado, y cuánto le toca a cada persona del equipo.',
+            resumen: 'Lo facturado y lo cobrado, cuánto le toca a cada persona del equipo, los gastos y las métricas.',
             temas: [
                 {
                     id: 'ver-ganancias', titulo: 'Ver lo facturado y lo cobrado',
@@ -290,10 +300,58 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                             { titulo: 'Abrí su liquidación', texto: 'Tocá a la persona en Ganancias. Se ve la cuenta renglón por renglón y los turnos que la componen.' },
                             { titulo: 'Registrá el pago', texto: 'Tocá **Marcar como pagado · $…**. Queda al día hasta hoy y lo pendiente vuelve a cero.' },
                         ] },
+                        { tipo: 'parrafo', texto: 'Si le diste adelantos, se restan solos: la liquidación muestra cuánto le corresponde, cuánto ya le adelantaste y lo que queda por pagarle. Un adelanto que no entra entero queda para la próxima.' },
                         { tipo: 'parrafo', texto: 'Si la persona alquila el lugar, es al revés: ella le paga al negocio, y el botón es **Registrar cobro · $…**.' },
                         { tipo: 'parrafo', texto: 'Abajo de la liquidación está la lista de pagos hechos, del más nuevo al más viejo. Si el último se registró por error, [[Deshacer]] lo borra y lo que cubría vuelve a figurar como pendiente. Solo se puede deshacer el último.' },
                         { tipo: 'parrafo', texto: '[[Cambiar cómo cobra]] cambia su forma de pago, y [[Avisarle]] arma un mensaje con su liquidación para mandarle por WhatsApp.' },
-                        { tipo: 'nota', variante: 'dato', texto: 'Quien solo ve lo suyo ve **Mis ganancias**: su liquidación y sus pagos, sin poder registrar ni deshacer.' },
+                        { tipo: 'nota', variante: 'dato', texto: 'Quien solo ve lo suyo ve **Mis ganancias**: su liquidación, sus pagos y sus adelantos, sin poder registrar ni deshacer pagos.' },
+                    ],
+                },
+                {
+                    id: 'gastos-y-adelantos', titulo: 'Anotar gastos y adelantos',
+                    pista: 'alquiler, insumos, luz, vale, adelanto de sueldo, cuánto queda limpio, gastos del barbero',
+                    bloques: [
+                        { tipo: 'parrafo', texto: 'En Ganancias, la parte **Gastos** junta lo que sale: tocá para anotar uno, con su monto, la fecha y en qué fue. Arriba ves lo que queda de verdad: lo del negocio menos los gastos.' },
+                        { tipo: 'parrafo', texto: 'Con equipo podés elegir **Gasto del negocio** o **Adelanto**. El adelanto es para una persona y se descuenta solo de su próximo pago.' },
+                        { tipo: 'parrafo', texto: 'Cada persona del equipo, desde su cuenta, anota sus propios gastos (herramientas, viajes, monotributo) y ve cuánto le queda limpio. Eso es solo suyo: no se resta de lo que gana el negocio.' },
+                        { tipo: 'nota', variante: 'aviso', texto: 'Un adelanto que ya se descontó en un pago no se puede borrar. Si estuvo mal, primero hay que deshacer ese pago.' },
+                    ],
+                },
+                {
+                    id: 'metricas', titulo: 'Métricas del negocio y de cada persona',
+                    pista: 'ocupación, promedio por turno, clientes que vuelven, ausencias, servicio más pedido, comparar el equipo',
+                    bloques: [
+                        { tipo: 'parrafo', texto: 'En Ganancias, la parte **Métricas** muestra cómo viene el período y lo compara con la misma cantidad de días del anterior.' },
+                        { tipo: 'campos', items: [
+                            { label: 'Promedio por turno', texto: 'Lo facturado dividido por los turnos atendidos.' },
+                            { label: 'Ocupación', texto: 'Qué parte del horario de atención estuvo tomada.' },
+                            { label: 'Clientes que vuelven', texto: 'De los que vinieron en el período, cuántos ya habían venido o vinieron más de una vez.' },
+                            { label: 'Ausencias', texto: 'Los que no vinieron, y qué parte son de los turnos que tenían que venir.' },
+                        ] },
+                        { tipo: 'parrafo', texto: 'Debajo están lo facturado por día y lo que más se pide. El dueño elige **De quién** ver los números y compara al equipo lado a lado; quien solo ve lo suyo ve los propios.' },
+                    ],
+                },
+                {
+                    id: 'activar-facturas', titulo: 'Activar la factura electrónica (ARCA)',
+                    pista: 'facturar, AFIP, ARCA, CAE, punto de venta, monotributo, delegar, IVA',
+                    bloques: [
+                        { tipo: 'parrafo', texto: 'En Facturas activás la factura electrónica: facturas A, B o C con tu CUIT, sin entrar a la página de ARCA. Es opcional y la sección aparece solo cuando el servicio está habilitado: si no la ves, todavía no está disponible.' },
+                        { tipo: 'lista', items: [
+                            'Tocá [[Quiero facturar]].',
+                            'En ARCA, creá un punto de venta para web services (con clave fiscal nivel 3).',
+                            'En ARCA, delegá "Facturación Electrónica" al CUIT de Órbita que muestra la pantalla.',
+                            'Completá tus datos fiscales y tocá [[Guardar datos]]. Si sos responsable inscripto, elegí también el IVA de tus servicios: 21%, 10,5% o exento. Si no sabés cuál te corresponde, preguntale a tu contador.',
+                            'El equipo de Órbita revisa la delegación y habilita tu CUIT. Después, con [[Probar conexión con ARCA]] ves si falta algo.',
+                        ] },
+                    ],
+                },
+                {
+                    id: 'facturar-un-turno', titulo: 'Facturar un turno, anular y descargar el PDF',
+                    pista: 'hacer una factura, nota de crédito, PDF, factura pendiente, factura A, consumidor final',
+                    bloques: [
+                        { tipo: 'parrafo', texto: 'Abrí un turno ya atendido y tocá [[Facturar]]. Elegí a nombre de quién y confirmá con [[Emitir factura]]: sale por el precio del turno. La letra la elige Órbita según tu condición y la del comprador. Nunca se factura sola, y lo puede hacer quien tiene permiso para cobrar.' },
+                        { tipo: 'parrafo', texto: 'Con [[Descargar PDF]] bajás la factura con su CAE y su código QR. Para anularla usá [[Anular con nota de crédito]]: es por el total y no se puede deshacer.' },
+                        { tipo: 'parrafo', texto: 'Si ARCA no responde, la factura queda pendiente: tocá [[Reintentar]] más tarde y no se duplica. Todo lo emitido está en Facturas, y desde ahí también se anula.' },
                     ],
                 },
             ],
@@ -330,7 +388,46 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                         ] },
                         { tipo: 'parrafo', texto: 'En **Cuándo sale** elegís cuántas horas antes. Se guarda con [[Guardar cambios]].' },
                         { tipo: 'nota', variante: 'dato', texto: 'Por WhatsApp, el mensaje lo tiene que aprobar Meta: la pantalla dice si ya está aprobado. Mientras tanto, o si Meta lo pausa, sale por email.' },
-                        { tipo: 'nota', variante: 'dato', texto: 'Además, Órbita manda un email cuando reservan, cuando se confirma, cuando cambia el horario y cuando se cancela.' },
+                    ],
+                },
+                {
+                    id: 'que-avisa-orbita', titulo: 'Qué correos manda Órbita y cómo apagarlos',
+                    pista: 'emails automáticos, avisos al dueño, avisos al barbero, resumen de la semana, turnos de hoy, gracias por venir',
+                    bloques: [
+                        { tipo: 'parrafo', texto: 'En Recordatorios y mensajes, **Qué avisa Órbita por correo** muestra los correos que salen solos, sin costo, y tiene un interruptor para cada uno. Se guarda al tocarlo.' },
+                        { tipo: 'campos', items: [
+                            { label: 'A tus clientes, siempre', texto: 'Cuando reservan, cuando se confirma, cuando cambia el horario, cuando se cancela, cuando les toca un lugar de la lista de espera y cuando pagan la seña con Mercado Pago. Estos no se apagan.' },
+                            { label: 'A tus clientes, si querés', texto: '**Gracias por venir**, al día siguiente, con el link para sacar otro turno. **Te esperábamos**, a quien faltó: viene apagado. Si ese mensaje ya sale solo por tu WhatsApp, no se repite por correo.' },
+                            { label: 'A vos', texto: 'Cada turno que alguien saca, cancela o cambia por su cuenta, las señas que se pagan, los turnos de hoy a las 7 de la mañana y, los lunes, cómo fue la semana.' },
+                            { label: 'A tu equipo', texto: 'A cada persona, solo lo suyo: los turnos de su agenda, sus turnos de hoy, los pagos y adelantos que le registrás en Ganancias y su semana.' },
+                        ] },
+                        { tipo: 'nota', variante: 'dato', texto: 'Al equipo le llegan recién cuando entró con su cuenta (Equipo → invitar). Al email escrito en una ficha sin cuenta no se le manda nada.' },
+                        { tipo: 'nota', variante: 'dato', texto: 'Quien tiene la app en el celular recibe también una notificación de cada turno. Si su rol solo ve su agenda, le llegan únicamente los suyos.' },
+                    ],
+                },
+                {
+                    id: 'costo-de-whatsapp', titulo: 'Cuánto cuestan los recordatorios por WhatsApp',
+                    pista: 'precio por mensaje, cobro de Meta, cuánto se gasta por mes, mensajes gratis',
+                    bloques: [
+                        { tipo: 'parrafo', texto: 'Los mensajes que salen solos desde tu WhatsApp Business los cobra Meta, en dólares, a la tarjeta que cargás en tu cuenta de Meta. Órbita no te cobra los mensajes.' },
+                        { tipo: 'parrafo', texto: 'En Recordatorios y mensajes está el precio de cada uno y una tabla con lo que sería por mes, de 100 a 1.000 recordatorios. Meta puede cambiar los precios: el dato final está en su cuenta.' },
+                        { tipo: 'nota', variante: 'dato', texto: 'El recordatorio por email es gratis, y los mensajes que mandás vos desde tu WhatsApp con un toque tampoco los cobra Meta.' },
+                    ],
+                },
+                {
+                    id: 'manejar-por-whatsapp', titulo: 'Manejar tu negocio por WhatsApp',
+                    pista: 'escribirle a Orbi, el lunes no trabajo, cerrar un día, cambiar un precio, varios negocios con el mismo celular',
+                    bloques: [
+                        { tipo: 'parrafo', texto: 'Le escribís a Orbi al WhatsApp de Órbita desde el celular que cargaste en tu negocio y te reconoce solo. El número está en Recordatorios y mensajes, en **Manejá tu agenda por WhatsApp**. Tus clientes no ven esa charla.' },
+                        { tipo: 'campos', items: [
+                            { label: 'Preguntarle', texto: 'Qué turnos hay hoy o el viernes, qué horarios quedan libres, cuánto se facturó y qué servicios hay.' },
+                            { label: 'Cerrar o abrir la agenda', texto: '«El lunes no trabajo» cierra el día, entero o en un rato, para todos o para una persona. Si ya había turnos, te avisa cuántos: no los cancela solo.' },
+                            { label: 'Turnos', texto: 'Anotar uno, moverlo, cancelarlo o marcar que vino o que faltó.' },
+                            { label: 'Servicios y plata', texto: 'Cambiar un precio o la duración, sumar un servicio, anotar un gasto o un adelanto.' },
+                        ] },
+                        { tipo: 'parrafo', texto: 'Antes de cambiar algo te muestra qué va a hacer y espera que toques **Confirmar**.' },
+                        { tipo: 'parrafo', texto: 'Si con el mismo celular tenés más de un negocio, Orbi te pregunta con cuál seguir. También podés nombrarlo («en la barbería, el lunes no trabajo») o escribirle «cambiar de negocio».' },
+                        { tipo: 'nota', variante: 'dato', texto: 'Es del Avanzado y también anda en los días de prueba. Lo usan el dueño y los administradores; otro celular se suma con el código de **Sumar otro número**.' },
                     ],
                 },
                 {
@@ -399,9 +496,25 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                     id: 'tarjeta-de-fidelidad', titulo: 'La tarjeta de fidelidad',
                     pista: 'tarjeta de sellos, el séptimo corte gratis, premio por volver, fidelizar',
                     bloques: [
-                        { tipo: 'parrafo', texto: 'En Avanzado → **Tarjeta de fidelidad** elegís qué turno es el de premio (por ejemplo **El 7.º**), si sale gratis o con descuento y qué servicios suman. Tocá [[Guardar cambios]] y prendela con el interruptor de arriba.' },
+                        { tipo: 'parrafo', texto: 'En Avanzado → **Tarjeta de fidelidad** con **Sellos**, elegís qué turno es el de premio (por ejemplo **El 7.º**), si sale gratis o con descuento y qué servicios suman. Tocá [[Guardar cambios]] y prendela con el interruptor de arriba.' },
                         { tipo: 'parrafo', texto: 'Cada turno que marcás como **Atendido** es un sello. Con la tarjeta llena, el próximo turno que reserve sale con el premio solo, sin que nadie tenga que acordarse; si pedís seña, baja en la misma proporción. La persona ve su tarjeta en el link de su turno.' },
                         { tipo: 'nota', variante: 'dato', texto: 'No está en los rubros de salud, salvo medicina alternativa. La tarjeta es de la persona, no del dispositivo: se reconoce por el teléfono o el email con que reserva, igual que su ficha en Clientes. Las faltas y los turnos cancelados no suman.' },
+                    ],
+                },
+                {
+                    id: 'puntos-y-premios', titulo: 'Puntos y premios',
+                    pista: 'sumar puntos, canjear premios, programa de puntos, puntos que vencen, regalar un producto',
+                    bloques: [
+                        { tipo: 'parrafo', texto: 'Es el otro modo de la tarjeta de fidelidad: en lugar de sellos, cada turno da puntos y la persona los cambia por premios. Se usa uno o el otro. Está en barbería, peluquería, uñas, pestañas y cejas, depilación, estética, spa, estilistas, electroestética y medicina alternativa, con el Avanzado.' },
+                        { tipo: 'pasos', items: [
+                            { titulo: 'Elegí Puntos y premios', texto: 'En Avanzado → **Tarjeta de fidelidad**, en **Cómo premiás**.' },
+                            { titulo: 'Decí cuántos puntos da un turno', texto: 'Uno solo para todos o, si querés, otra cantidad en cada servicio. Con 0, ese servicio no suma.' },
+                            { titulo: 'Cargá los premios', texto: 'Con [[Agregar premio]], o con [[Traer del catálogo]] si ya tenés productos ahí. Al lado ves cuántos turnos hacen falta para cada uno.' },
+                            { titulo: 'Elegí la bienvenida y el vencimiento', texto: 'Los puntos pueden vencer a los 6 meses, al año o nunca. Un mes antes de que venzan sale un correo a quien dejó su email.' },
+                            { titulo: 'Guardá y prendela', texto: 'Tocá [[Guardar cambios]] y prendé el interruptor de arriba.' },
+                        ] },
+                        { tipo: 'parrafo', texto: 'Los puntos se suman solos cuando marcás el turno como **Atendido**. Para dar un premio, abrí la ficha de la persona en Clientes y tocá [[Canjear]]: ahí también están sus movimientos y, con [[Sumar o restar]], lo que corregís a mano, siempre con un motivo. La persona ve su saldo y los premios en el link de su turno.' },
+                        { tipo: 'nota', variante: 'dato', texto: 'Canjea quien puede dar turnos; sumar o restar a mano, solo quien puede cambiar la configuración. Los turnos atendidos antes de prenderlo no dan puntos, y quien no dejó teléfono ni email no tiene ficha, así que no suma.' },
                     ],
                 },
                 {
@@ -418,7 +531,7 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                     bloques: [
                         { tipo: 'parrafo', texto: 'En Avanzado → **Te toca volver** le ponés a cada servicio cada cuánto conviene volver (por ejemplo, el service de pestañas cada 3 semanas). [[Usar sugeridos]] completa los tiempos típicos y después los ajustás.' },
                         { tipo: 'parrafo', texto: 'Cuando se cumple ese tiempo y la persona no volvió ni tiene otro turno, le llega un WhatsApp con el botón para reservar. Sale solo, de 10 a 20 h y una vez por visita. Abajo está la lista de a quiénes les toca volver, con [[Escribirle]] para mandarle un mensaje vos.' },
-                        { tipo: 'nota', variante: 'aviso', texto: 'Necesita tu WhatsApp conectado en Mensajes. Al prender la función se pide a Meta el mensaje (o con [[Crear el mensaje]]); Meta lo revisa una vez y hasta que lo aprueba no sale ningún aviso.' },
+                        { tipo: 'nota', variante: 'aviso', texto: 'Con tu WhatsApp conectado, al prender la función se pide a Meta el mensaje (o con [[Crear el mensaje]]); Meta lo revisa una vez y hasta que lo aprueba no sale ningún aviso. Si no conectaste WhatsApp, le llega por correo a quien dejó su email.' },
                     ],
                 },
                 {
@@ -428,7 +541,8 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                         { tipo: 'parrafo', texto: 'En Avanzado → **Catálogo online** mostrás en tu página de reservas los productos que vendés en el local (por ejemplo, pomadas o aceite para barba). Podés [[Empezar con ejemplos]] de tu rubro y cambiarlos, o [[Empezar de cero]].' },
                         { tipo: 'parrafo', texto: 'Para sumar uno completá nombre y precio (la descripción, la categoría y la foto son opcionales; la foto se carga con [[Subir foto]]) y tocá [[Agregar producto]]. Si se te terminó uno, apagá **Disponible** y deja de verse. Los cambios llegan a tu página al tocar [[Guardar cambios]], y la llave de arriba prende o apaga el catálogo.' },
                         { tipo: 'parrafo', texto: 'Tus clientes ven cada producto con el botón [[Pedirlo por WhatsApp]], que les arma el mensaje con el producto y el precio, y la aclaración de que lo retiran en el local o se lo llevan en su próximo turno. No hay carrito ni cobro online.' },
-                        { tipo: 'nota', variante: 'dato', texto: 'Si tu negocio no tiene WhatsApp cargado en los datos del negocio, el botón no aparece. El catálogo no está en los rubros de salud.' },
+                        { tipo: 'parrafo', texto: 'Si Orbi contesta tu WhatsApp, también conoce esos productos: dice cuáles hay y cuánto salen, y cuando alguien quiere uno te pasa el chat para que lo separes.' },
+                        { tipo: 'nota', variante: 'dato', texto: 'Si tu negocio no tiene WhatsApp cargado en los datos del negocio, el botón no aparece. No está en consulta médica, centro médico, clínica, psicología ni fonoaudiología; en los demás rubros de salud va solo con productos de venta libre, sin medicamentos.' },
                     ],
                 },
             ],
@@ -444,6 +558,7 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                         { tipo: 'parrafo', texto: 'En Configuración → Datos del negocio están el nombre, la descripción, el logo, la dirección, el WhatsApp, el email y el Instagram. Es lo que se ve en tu página de reservas.' },
                         { tipo: 'parrafo', texto: 'Para el logo, tocá [[Subir logo]] y elegí la imagen. Los cambios quedan al tocar [[Guardar cambios]]; [[Descartar]] vuelve a lo último guardado.' },
                         { tipo: 'parrafo', texto: 'Arriba está **tu link de reservas**: [[Copiar link]] lo copia para compartirlo, y [[Ver QR]] muestra el código para el mostrador, que se baja con [[Descargar PNG]].' },
+                        { tipo: 'parrafo', texto: 'Si todavía no confirmaste el email de tu cuenta, ahí mismo aparece el aviso para pedir el código y confirmarlo.' },
                         { tipo: 'nota', variante: 'dato', texto: 'Si atendés solo a domicilio, dejá la dirección vacía.' },
                     ],
                 },

@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { Prisma, ReservaConfig, ReservaModulo, ReservaRecurso, ReservaRecursoTipo, ReservaServicio } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
@@ -7,6 +7,7 @@ import { errorDeHorario, sesionesDelDia, type HorarioSemanal } from './dominio/h
 import { cuandoEs, esFecha, fechaYMinutos, instante, MINUTOS_DIA } from './dominio/tiempo';
 import { OCUPAN } from './dominio/estados';
 import { tomarRecurso, TRANSACCION_CON_CANDADO } from './candado';
+import { TurnosAvisosService } from './turnos-avisos.service';
 import { verificarAgendaNueva, verificarEquipoNuevo } from '../subscriptions/limites-turnos';
 
 // Lo que el negocio configura para reservar: las reglas (config), qué se
@@ -34,14 +35,20 @@ export const MODULO_DEL_TIPO: Record<ReservaRecursoTipo, ReservaModulo> = {
   CLASE: 'GIMNASIO',
 };
 
-/** Lo que trae `datos` de un alojamiento, con valores de fábrica: check-in 14:00, check-out 10:00, una noche mínima. */
-export function datosAlojamiento(datos: unknown): { checkIn: number; checkOut: number; nochesMinimas: number } {
+/** Cuántas noches seguidas acepta el sitio si el negocio no eligió otra cosa. El mismo valor que NOCHES_MAXIMAS del front (lib/reservas/estadia.ts). */
+export const NOCHES_MAXIMAS_DE_FABRICA = 30;
+
+/** Lo que trae `datos` de un alojamiento, con valores de fábrica: check-in 14:00, check-out 10:00, una noche mínima y 30 como máximo. */
+export function datosAlojamiento(datos: unknown): { checkIn: number; checkOut: number; nochesMinimas: number; nochesMaximas: number } {
   const d = (datos && typeof datos === 'object' ? datos : {}) as Record<string, unknown>;
   const entero = (v: unknown, def: number, min: number, max: number) => (Number.isInteger(v) && (v as number) >= min && (v as number) <= max ? (v as number) : def);
+  const nochesMinimas = entero(d.nochesMinimas, 1, 1, 365);
   return {
     checkIn: entero(d.checkIn, 14 * 60, 0, MINUTOS_DIA - 1),
     checkOut: entero(d.checkOut, 10 * 60, 0, MINUTOS_DIA - 1),
-    nochesMinimas: entero(d.nochesMinimas, 1, 1, 365),
+    nochesMinimas,
+    // Nunca por debajo del mínimo: si no, la propiedad no se podría reservar.
+    nochesMaximas: Math.max(nochesMinimas, entero(d.nochesMaximas, NOCHES_MAXIMAS_DE_FABRICA, 1, 365)),
   };
 }
 
@@ -51,6 +58,8 @@ export class ReservasCatalogoService {
     private readonly prisma: PrismaService,
     // Opcional solo para los tests unitarios; Nest lo inyecta siempre.
     private readonly audit?: AuditService,
+    // Los pagos al equipo se guardan con la config: a cada persona se le avisa el suyo.
+    @Optional() private readonly turnos?: TurnosAvisosService,
   ) {}
 
   // ─── Config ────────────────────────────────────────────────────────────────
@@ -92,6 +101,7 @@ export class ReservasCatalogoService {
       businessId, memberId, entityType: 'reserva_config', entityId: despues.id, action: antes ? 'UPDATE' : 'CREATE',
       changes: AuditService.diferencias((antes ?? {}) as Record<string, unknown>, despues as unknown as Record<string, unknown>, CAMPOS_CONFIG),
     });
+    if (dto.modulo === 'TURNOS' && antes && libres !== undefined) await this.turnos?.pagosRegistrados(businessId, antes.datos, despues.datos, memberId);
     return despues;
   }
 

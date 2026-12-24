@@ -1,6 +1,6 @@
 // "Mi turno": los textos de la página del enlace personal y su guarda (26/11).
 import { describe, expect, it } from 'vitest'
-import { ESTADO_TXT, senaAlCancelarTxt } from '../MiTurno'
+import { ESTADO_TXT, delTurnoTxt, senaAlCancelarTxt } from '../MiTurno'
 import { RUBROS_DE_TURNOS, destinoDelPanel, esDeTurnos, rubroDeTurnos } from '@/lib/reservas/destinoPanel'
 import { RUBROS_TURNOS } from '@/modules/turnos/datos'
 
@@ -10,6 +10,13 @@ describe('mi turno', () => {
     expect(senaAlCancelarTxt('PERDIDA', 3600, 1000)).toBe('Si cancelás ahora, la seña de $1.000 no se devuelve.')
     expect(senaAlCancelarTxt('DEVUELTA', 3600, 0)).toBe('')
     expect(senaAlCancelarTxt('SIN_SENA', 0, 0)).toBe('')
+  })
+
+  it('dice los puntos que da el turno, los que ya dio, o nada si no se hizo', () => {
+    expect(delTurnoTxt({ delTurno: 100, sumados: false }, true)).toBe('Con este turno sumás 100 puntos, cuando te atiendan.')
+    expect(delTurnoTxt({ delTurno: 0, sumados: false }, true)).toBe('Este servicio no suma puntos.')
+    expect(delTurnoTxt({ delTurno: 1, sumados: true }, false)).toBe('Con este turno sumaste 1 punto.')
+    expect(delTurnoTxt({ delTurno: 100, sumados: false }, false)).toBeNull()
   })
 
   it('cada estado tiene su texto para quien reservó', () => {

@@ -113,6 +113,42 @@ export const RUBROS_TURNOS: readonly RubroTurnosApi[] = [
   ] },
 ];
 
+// Qué cuenta cada rubro cuando se le pregunta el tamaño (cuántos atienden, o cuántos espacios tiene): uno y varios. Copia de
+// UNIDAD en apps/web/src/modules/turnos/datos/planes.ts; el mismo test compara las dos. Los que no están: profesional.
+export const UNIDAD_DE_TURNOS: Record<string, [string, string]> = {
+  barberia: ['barbero', 'barberos'],
+  peluqueria: ['estilista', 'estilistas'],
+  estilista: ['estilista', 'estilistas'],
+  maquillaje: ['maquilladora', 'maquilladoras'],
+  estetica: ['cabina', 'cabinas'],
+  unas: ['manicura', 'manicuras'],
+  pestanas: ['lashista', 'lashistas'],
+  depilacion: ['cabina', 'cabinas'],
+  spa: ['sala', 'salas'],
+  tatuajes: ['artista', 'artistas'],
+  clinica: ['consultorio', 'consultorios'],
+  electro: ['equipo', 'equipos'],
+  clases: ['profe', 'profes'],
+};
+/** ["barbero", "barberos"], ["cabina", "cabinas"]. */
+export const unidadesDe = (r: Pick<RubroTurnosApi, 'key'>): [string, string] => UNIDAD_DE_TURNOS[r.key] ?? ['profesional', 'profesionales'];
+/** Se cuenta por cabina, consultorio o equipo, y no por persona. */
+export const esPorEspacio = (r: Pick<RubroTurnosApi, 'modo'>): boolean => r.modo === 'recurso';
+/** "¿Cuántos atienden?", o "¿Cuántas cabinas tenés?" en los rubros que cuentan espacios (preguntaTamano en la web). */
+export function preguntaDeTamano(r: Pick<RubroTurnosApi, 'key' | 'modo'>): string {
+  if (!esPorEspacio(r)) return '¿Cuántos atienden?';
+  const [uno, varios] = unidadesDe(r);
+  return `¿${uno === 'consultorio' || uno === 'equipo' ? 'Cuántos' : 'Cuántas'} ${varios} tenés?`;
+}
+/** Cómo se les dice a quienes atiende. */
+export const genteDe = (r: Pick<RubroTurnosApi, 'familia'>): 'pacientes' | 'clientes' => (r.familia === 'salud' ? 'pacientes' : 'clientes');
+
+/**
+ * Los rubros sin catálogo de productos: copia de SIN_CATALOGO en la web (datos/catalogo.ts), que un test compara. Un
+ * negocio que cambió de rubro puede tener productos guardados: si el suyo está acá, no se muestran.
+ */
+export const SIN_CATALOGO: readonly string[] = ['consulta', 'centro-medico', 'clinica', 'psico', 'fono'];
+
 export const rubroTurnos = (key: string | null | undefined): RubroTurnosApi | undefined => RUBROS_TURNOS.find((r) => r.key === key);
 
 /**

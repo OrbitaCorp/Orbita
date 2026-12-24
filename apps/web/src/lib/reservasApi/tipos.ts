@@ -32,6 +32,8 @@ export interface DatosRecurso {
   checkIn?: number
   checkOut?: number
   nochesMinimas?: number
+  /** Cuántas noches seguidas acepta el sitio (el panel no tiene tope). */
+  nochesMaximas?: number
   [clave: string]: unknown
 }
 
@@ -179,6 +181,8 @@ export interface MiReserva {
   senaOnline?: boolean
   /** La tarjeta de fidelidad de la persona (Turnos, si el negocio la usa). Opcional: una API anterior no lo manda. */
   fidelidad?: TarjetaDeReserva | null
+  /** Sus puntos, si el negocio usa puntos en lugar de sellos. Opcional: una API anterior no lo manda. */
+  puntos?: PuntosDeReserva | null
 }
 
 /** Una tarjeta de sellos: cuántos lleva (de 0 a `meta`) y si el próximo turno que sume es el de premio. */
@@ -186,6 +190,24 @@ export interface Tarjeta { sellos: number; meta: number; premioListo: boolean }
 
 /** La tarjeta vista desde un turno: además, el descuento del premio, si este turno es el canje y si este servicio suma. */
 export interface TarjetaDeReserva extends Tarjeta { premio: number; canje: boolean; suma: boolean }
+
+export interface PremioConPuntos { id: string; nombre: string; puntos: number }
+
+/** Los puntos de una persona (Avanzado de Turnos → Tarjeta de fidelidad, en modo puntos). */
+export interface PuntosDePersona {
+  saldo: number
+  /** Los próximos en vencer y el último día que valen (AAAA-MM-DD). */
+  porVencer: { puntos: number; hasta: string } | null
+  premios: PremioConPuntos[]
+  /** Del más nuevo al más viejo, con signo. */
+  movimientos: { id: string; tipo: 'TURNO' | 'BIENVENIDA' | 'CANJE' | 'AJUSTE' | 'VENCIMIENTO'; puntos: number; concepto: string; en: string }[]
+}
+
+/** Para la ficha del panel: además, lo que puede hacer quien mira. */
+export interface PuntosDeCliente extends PuntosDePersona { puedeCanjear: boolean; puedeAjustar: boolean }
+
+/** Los puntos vistos desde un turno: lo que va a dar cuando se atienda o, si ya se atendió, lo que dio. */
+export interface PuntosDeReserva extends Omit<PuntosDePersona, 'movimientos'> { delTurno: number; sumados: boolean }
 
 /** Alguien a quien le toca volver (Avanzado de Turnos → Te toca volver). */
 export interface ParaVolver {
@@ -262,6 +284,9 @@ export interface Historial {
   datos: unknown
   createdAt: string
 }
+
+/** Un gasto o un adelanto de Turnos (Ganancias). */
+export interface MovimientoReservas { id: string; tipo: 'GASTO_NEGOCIO' | 'GASTO_PROPIO' | 'ADELANTO'; personaId: string | null; fecha: string; concepto: string; monto: number }
 
 export interface Bloqueo {
   id: string

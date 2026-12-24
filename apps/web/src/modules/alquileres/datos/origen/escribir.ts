@@ -9,7 +9,7 @@
 import type { ConectarCalendario, CrearBloqueo, CrearDesdePanel, GuardarConfig, GuardarRecurso, HorarioSemanal, Reserva as ReservaApi, Reservar } from '@/lib/reservasApi/tipos'
 import type { Extra, ReglaFranja } from '@/lib/reservas/precio'
 import { sumarDias } from '@/lib/reservas/fechas'
-import { precioDelTurno, type Apertura, type Bloqueo, type CalendarioExterno, type Cliente, type NegocioAlquiler, type Propiedad, type Reserva, type TipoAlquiler, type Unidad } from '../index'
+import { precioDelTurno, type Apertura, type Bloqueo, type CalendarioExterno, type CambioReserva, type Cliente, type NegocioAlquiler, type Propiedad, type Reserva, type TipoAlquiler, type Unidad } from '../index'
 
 /** Una propiedad como recurso ALOJAMIENTO: lo que el servidor usa para reservar va en sus campos; lo descriptivo, en `datos`. */
 export function recursoDePropiedad(p: Propiedad, orden: number): GuardarRecurso {
@@ -27,6 +27,7 @@ export function recursoDePropiedad(p: Propiedad, orden: number): GuardarRecurso 
       checkIn: p.checkIn,
       checkOut: p.checkOut,
       nochesMinimas: p.tarifa.minNoches,
+      ...(p.tarifa.maxNoches !== undefined ? { nochesMaximas: p.tarifa.maxNoches } : {}),
       tipo: p.tipo,
       huespedes: p.huespedes,
       ambientes: p.ambientes,
@@ -207,15 +208,15 @@ export function pedidoDeReserva(r: Reserva, cliente: Cliente, tipo: TipoAlquiler
   }
 }
 
-export type Paso = { tipo: 'pago'; monto: number } | { tipo: 'confirmar' } | { tipo: 'completar' } | { tipo: 'cancelar' }
+export type Paso = { tipo: 'pago'; monto: number } | { tipo: 'confirmar' } | { tipo: 'completar' } | { tipo: 'cancelar'; mantenerSena?: boolean }
 
 /**
  * Los pasos que pide un cambio hecho en la ficha de una reserva, en orden.
  * `actual` es la reserva como la tiene la API: de ahí sale cuánto falta pagar,
  * así nunca se anota dos veces lo mismo.
  */
-export function pasosDeCambio(actual: Pick<ReservaApi, 'estado' | 'precio' | 'sena' | 'pagado'>, cambio: Partial<Reserva>): Paso[] {
-  if (cambio.estado === 'cancelada') return [{ tipo: 'cancelar' }]
+export function pasosDeCambio(actual: Pick<ReservaApi, 'estado' | 'precio' | 'sena' | 'pagado'>, cambio: CambioReserva): Paso[] {
+  if (cambio.estado === 'cancelada') return [{ tipo: 'cancelar', ...(cambio.mantenerSena !== undefined ? { mantenerSena: cambio.mantenerSena } : {}) }]
   const pasos: Paso[] = []
   let pagado = actual.pagado
   if (cambio.senaPagada && pagado < actual.sena) { pasos.push({ tipo: 'pago', monto: actual.sena - pagado }); pagado = actual.sena }

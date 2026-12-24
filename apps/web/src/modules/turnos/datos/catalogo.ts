@@ -52,19 +52,24 @@ export const LIMITES_CATALOGO = {
 } as const
 
 /** Tope del `datos` de la config en la API (MAX_DATOS_CONFIG en apps/api/src/reservas/dto/comunes.dto.ts). */
-export const MAX_DATOS_CONFIG = 20_000
+export const MAX_DATOS_CONFIG = 60_000
 
 export const CATALOGO_VACIO: Catalogo = { activo: false, productos: [] }
 
 // ─── Rubros ───────────────────────────────────────────────────────────────────
 
-/** En la familia salud (consultorios, kinesio, psicología…) no se ofrece: ahí no aparece ni en el hub. */
-export const ofreceCatalogo = (r: Pick<RubroTurnos, 'familia'>) => r.familia !== 'salud'
+/**
+ * Donde vender productos no es lo habitual: no aparece ni en el hub. En el resto de salud sí (24/12: una podóloga vende
+ * cremas; una nutricionista, viandas). La API tiene la misma lista (SIN_CATALOGO en onboarding/rubros-turnos.ts; un test
+ * las compara): con ella Orbi sabe si ese negocio muestra productos.
+ */
+const SIN_CATALOGO = ['consulta', 'centro-medico', 'clinica', 'psico', 'fono']
+export const ofreceCatalogo = (r: Pick<RubroTurnos, 'key'>) => !SIN_CATALOGO.includes(r.key)
 
-const RECOMENDADO_EN = ['barberia', 'peluqueria', 'estilista', 'maquillaje', 'estetica', 'unas', 'spa', 'tatuajes', 'depilacion']
+const RECOMENDADO_EN = ['barberia', 'peluqueria', 'estilista', 'maquillaje', 'estetica', 'unas', 'pestanas', 'spa', 'tatuajes', 'depilacion']
 
 /** Donde vender productos en el local es lo de todos los días. */
-export const recomiendaCatalogo = (r: Pick<RubroTurnos, 'key' | 'familia'>) => ofreceCatalogo(r) && RECOMENDADO_EN.includes(r.key)
+export const recomiendaCatalogo = (r: Pick<RubroTurnos, 'key'>) => ofreceCatalogo(r) && RECOMENDADO_EN.includes(r.key)
 
 // ─── Lectura ──────────────────────────────────────────────────────────────────
 
@@ -239,6 +244,36 @@ const EJEMPLOS: Record<string, Ejemplo[]> = {
   tatuajes: [
     ['Crema de cuidado post tatuaje', 9500, 'Para las primeras semanas de cicatrización.'],
     ['Jabón neutro', 4200, 'El indicado para lavar el tatuaje nuevo.'],
+  ],
+  podologia: [
+    ['Crema para pies secos', 9500, 'Hidrata talones y zonas ásperas.', 'Cuidado'],
+    ['Plantillas de gel', 14000, 'Alivian la pisada. Varios talles.', 'Descanso'],
+    ['Separadores de dedos', 4500, 'De silicona, lavables.', 'Descanso'],
+  ],
+  'medicina-estetica': [
+    ['Protector solar FPS 50', 16000, 'Textura liviana, para todos los días.', 'Rostro'],
+    ['Sérum de vitamina C', 22000, 'Unifica el tono y da luminosidad.', 'Rostro'],
+    ['Crema hidratante facial', 18500, 'Uso diario, piel normal a seca.', 'Rostro'],
+  ],
+  kinesio: [
+    ['Banda elástica', 6500, 'Para hacer los ejercicios en casa.'],
+    ['Compresa de frío y calor', 9800, 'Reutilizable, va al freezer o al microondas.'],
+    ['Pelota de masajes', 5500, 'Para aflojar espalda y pies.'],
+  ],
+  nutricion: [
+    ['Vianda saludable', 7500, 'Porción individual, lista para calentar.'],
+    ['Recetario', 9000, 'Treinta recetas simples para la semana.'],
+    ['Mix de frutos secos', 5200, 'Bolsa de 250 gramos.'],
+  ],
+  odonto: [
+    ['Cepillo de dientes suave', 3500, 'Cerdas finas, cuida las encías.'],
+    ['Hilo dental', 2800, 'Encerado, 50 metros.'],
+    ['Irrigador bucal', 45000, 'Portátil y recargable.'],
+  ],
+  'medicina-alternativa': [
+    ['Aceite esencial de lavanda', 8900, 'Frasco de 10 ml.'],
+    ['Sahumerios', 3200, 'Caja de 12 varillas.'],
+    ['Vela de soja', 9900, 'Aroma suave, para relajarte en casa.'],
   ],
   electro: [
     ['Bebida isotónica', 2500, 'Para después de la sesión.'],

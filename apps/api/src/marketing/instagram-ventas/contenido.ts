@@ -78,6 +78,8 @@ export const PALABRAS_CLAVE_POR_DEFECTO = ['info', 'precio', 'precios', 'quiero'
 /** El saludo: dos mensajes cortos. El último lleva el menú (y lo dice en el texto, para la computadora). */
 export const SALUDO = '¡Hola! Gracias por escribirnos.';
 export const BIENVENIDA = '¿Querés vender online? Contame qué vendés, o elegí: cómo funciona, precios, la demo o hablar con alguien.';
+/** En el WhatsApp de la empresa, con Turnos abierto en el superadmin: también se arman páginas de reservas. */
+export const BIENVENIDA_CON_TURNOS = '¿Querés vender online, o que te saquen turno solos? Contame a qué te dedicás, o elegí: cómo funciona, precios, la demo o hablar con alguien.';
 
 /**
  * La pregunta con la que el bot ofrece la demo. Si la persona contesta que sí ("dale", "sí"), le llega la demo: por eso la
@@ -373,7 +375,7 @@ export function turnosParaPrompt(t: PreciosTurnos, altaPorChat: boolean): string
     '- Regla para quien falta: al próximo turno se le pide seña.',
     'Planes de Turnos, por mes. El plan es el tamaño del negocio, cuántos atienden: Independiente (1 agenda, solo el dueño), Equipo (hasta 5 agendas, con una cuenta para cada uno, cada uno ve solo su agenda, y las comisiones de cada uno) y Centro (hasta 15 agendas, con el Avanzado incluido y ayuda del equipo de Órbita para cargar el equipo y los servicios). El precio depende del tipo de negocio:',
     ...GRUPOS_TURNOS.map((g) => `- ${NOMBRE_GRUPO_TURNOS[g]}: Independiente ${pesos(t[g].independiente)}, Equipo ${pesos(t[g].equipo)}, Centro ${pesos(t[g].centro)}.`),
-    `Avanzado de Turnos, opcional, en cualquier plan: ${pesos(t.avanzado)} más por mes (en Centro ya viene incluido). Suma a Orbi contestando el WhatsApp del negocio con precios y horarios y agendando turnos, el aviso por WhatsApp de "te toca volver", la tarjeta de fidelidad y el catálogo de productos (la tarjeta y el catálogo no están en los rubros de salud). Le sirve también a quien atiende solo.`,
+    `Avanzado de Turnos, opcional, en cualquier plan: ${pesos(t.avanzadoIndependiente)} más por mes en Independiente y ${pesos(t.avanzado)} más por mes en Equipo (en Centro ya viene incluido). Suma a Orbi contestando el WhatsApp del negocio con precios y horarios y agendando turnos, el aviso por WhatsApp de "te toca volver", la tarjeta de fidelidad y el catálogo de productos (la tarjeta y el catálogo no están en los rubros de salud). Le sirve también a quien atiende solo.`,
     'Si dudan qué elegir: primero cuántos atienden (eso define el plan) y después si quieren que Orbi les conteste y haga volver a los clientes (eso es el Avanzado).',
     'La prueba gratis de Turnos dura lo mismo que la de una tienda y tiene todo, Avanzado incluido; al terminar, elige su plan y si se queda con el Avanzado. Los planes de tienda (Base y Base + Avanzado) no aplican a Turnos.',
     // La pregunta frecuente de la web que se saca con Turnos abierto también hablaba de gimnasios: eso sigue igual.

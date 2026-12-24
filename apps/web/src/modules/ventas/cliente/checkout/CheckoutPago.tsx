@@ -52,7 +52,7 @@ const METODO_TRANSFER_RETIRO = { Icon: Landmark, titulo: 'Transferencia', desc: 
 // entrega (Entrega), independiente de cómo se paga (ver checkout.dto.ts).
 const ENTREGA_META: Record<Entrega, { Icon: React.ElementType; titulo: string; desc: string }> = {
   DELIVERY: { Icon: Truck, titulo: 'Envío a domicilio', desc: 'El costo se coordina por WhatsApp' },
-  PICKUP:   { Icon: Store, titulo: 'Retiro en local',    desc: 'Reservamos el stock, retirás cuando quieras' },
+  PICKUP:   { Icon: Store, titulo: 'Retiro en local',    desc: 'Pasás a buscarlo por el local' },
 }
 // Con qué transportista prefiere el cliente que se coordine el envío — no es
 // una cotización (todavía no hay costo calculado, ver Seguimiento.tsx que ya
@@ -705,8 +705,8 @@ export default function CheckoutPago() {
                             <div style={{ padding: 14, borderRadius: 10, background: 'var(--color-warning-bg)', border: '1px solid rgba(245,158,11,0.25)', display: 'flex', alignItems: 'flex-start', gap: 10 }}>
                               <CheckCircle2 size={16} strokeWidth={2} color="#D97706" style={{ flexShrink: 0, marginTop: 1 }} />
                               <div>
-                                <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text)' }}>Tu stock queda reservado</div>
-                                <div style={{ fontSize: 12, color: 'var(--color-body)', marginTop: 2 }}>Al confirmar, reservamos los productos. Abonás al retirar.</div>
+                                <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text)' }}>Pagás al retirar</div>
+                                <div style={{ fontSize: 12, color: 'var(--color-body)', marginTop: 2 }}>Cuando la tienda confirme tu pedido te avisamos por correo, y ahí quedan separados tus productos.</div>
                               </div>
                             </div>
                             <div style={{ padding: 16, borderRadius: 10, background: 'var(--color-surface)', border: '1px solid var(--color-border)' }}>
@@ -1330,7 +1330,7 @@ export default function CheckoutPago() {
                   >
                     <Lock size={15} strokeWidth={1.75} style={{ flexShrink: 0 }} />
                     <span>
-                      {enviando ? 'Confirmando…' : envio === 'PICKUP' ? 'Reservar y retirar en local' : 'Confirmar compra'}
+                      {enviando ? 'Confirmando…' : envio === 'PICKUP' ? 'Confirmar y retirar en local' : 'Confirmar compra'}
                     </span>
                     <span aria-hidden="true">·</span>
                     <span style={{ fontFamily: '"Geist Mono", monospace', whiteSpace: 'nowrap' }}>{fmt(totalAPagar)}</span>

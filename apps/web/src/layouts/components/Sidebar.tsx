@@ -18,11 +18,11 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/router'
-import { LayoutDashboard, ShoppingBag, Users, Package, MessageSquare, Megaphone, Tag, Settings, BookOpen, Sparkles, Maximize2, Minimize2, MousePointer, ChevronDown, Compass, Star, Palette } from 'lucide-react'
+import { LayoutDashboard, ShoppingBag, Users, Package, MessageSquare, Megaphone, Tag, Settings, BookOpen, Receipt, Sparkles, Maximize2, Minimize2, MousePointer, ChevronDown, Compass, Star, Palette } from 'lucide-react'
 import type { ComponentType } from 'react'
 import { esRubroTurismo } from '@/modules/turismo/tipos'
 
-import { getUnreadConversationsCount, getInstagramNoLeidos, ApiError } from '@/lib/api'
+import { getUnreadConversationsCount, getInstagramNoLeidos, arcaPedidos, ApiError } from '@/lib/api'
 import { useAuth } from '@/hooks/useAuth'
 import { OrbitaLogo } from '@/design-system/components/OrbitaLogo'
 import { OrbiTrigger } from '@/components/orbi/OrbiTrigger'
@@ -52,6 +52,8 @@ const MODULOS: Modulo[] = [
             { label: 'Nuevo +', seccion: 'pedidos', vista: 'nuevo', permisos: ['orders.manage'] },
         ],
     },
+    // Solo aparece si la facturación con ARCA está disponible en el servidor.
+    { id: 'facturacion', label: 'Facturas', Icon: Receipt, seccion: 'facturacion' },
     {
         id: 'clientes', label: 'Clientes', Icon: Users, seccion: 'clientes',
         subs: [
@@ -191,8 +193,18 @@ export default function Sidebar({ isOpen, onClose }: Props) {
     const rol = user?.type === 'member' ? user.role : null
     // Vidriera digital: sin las pantallas que solo sirven con checkout (vidriera.ts).
     const vidriera = user?.type === 'member' && esVidriera(user.business?.mode)
+    // Facturación electrónica: sin certificado de Órbita en el servidor no existe.
+    const [hayArca, setHayArca] = useState(false)
+    useEffect(() => {
+        if (user?.type !== 'member') return
+        let cancelado = false
+        arcaPedidos.estado().then(r => { if (!cancelado) setHayArca(r.disponible) }).catch(() => {})
+        return () => { cancelado = true }
+    }, [user?.type])
+
     const listaBase = esTurismo ? MODULOS_TURISMO : MODULOS
     const modulosVisibles = listaBase.filter(m => {
+        if (m.id === 'facturacion' && !hayArca) return false
         if (!esTurismo && vidriera && soloConCheckout(m.seccion)) return false
         const roles = ROLES_MODULO[m.id]
         if (roles && rol && !roles.includes(rol)) return false

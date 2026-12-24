@@ -38,6 +38,8 @@ interface ConnectStatePayload {
 }
 
 const STATE_TTL_MS = 10 * 60 * 1000; // tiempo de sobra para completar el consent en MP
+/** ISO 8601 con el huso de Argentina, como lo pide MP para la vigencia de una preferencia. */
+const enArgentina = (d: Date) => new Date(d.getTime() - 3 * 3_600_000).toISOString().replace('Z', '-03:00');
 const DEFAULT_EXPIRES_IN_SECONDS = 180 * 24 * 60 * 60; // 180 días — fallback si MP no manda expires_in
 const REFRESH_MARGIN_MS = 24 * 60 * 60 * 1000; // refresca si vence en menos de 24hs
 
@@ -593,7 +595,7 @@ export class MercadopagoService {
     const mpPaymentId = data?.id ?? (body?.id as string | undefined);
     const orderId = typeof query.orderId === 'string' ? query.orderId : undefined;
 
-    // La seña de una reserva de Turnos (ver createReservaSenaPreference): la acredita el módulo de reservas.
+    // La seña de una reserva (Turnos, Alquileres; ver createReservaSenaPreference): la acredita el módulo de reservas.
     const reservaId = typeof query.reservaId === 'string' ? query.reservaId : undefined;
     if (reservaId) {
       const negocioId = typeof query.businessId === 'string' ? query.businessId : undefined;
@@ -617,7 +619,7 @@ export class MercadopagoService {
     return { received: true };
   }
 
-  // ── Seña de una reserva (Turnos) ──────────────────────────────────────────
+  // ── Seña de una reserva ───────────────────────────────────────────────────
   // Mismo circuito que un pedido: preferencia con el token del negocio, el
   // webhook trae el id propio en la query y nunca se confía en su contenido.
   // El dominio (cuánto falta, en qué estado está la reserva, el historial) es
@@ -632,17 +634,17 @@ export class MercadopagoService {
   }
 
   /**
-   * A dónde vuelve un negocio de Turnos después de conectar su cuenta: Pagos de su
-   * panel (<sub>.<dominio>/panel/turnos). null si no es de Turnos, o en local
+   * A dónde vuelve un negocio de Turnos o de Alquileres después de conectar su cuenta: Pagos de
+   * su panel (<sub>.<dominio>/panel/turnos o /alquileres). null si es de otro rubro, o en local
    * (localhost no tiene subdominios: vuelve como cualquier negocio).
    */
-  async panelDeTurnos(businessId: string, subdomain: string): Promise<string | null> {
+  async panelDeReservas(businessId: string, subdomain: string): Promise<string | null> {
     const b = await this.prisma.business.findUnique({ where: { id: businessId }, select: { industry: true } });
-    if (b?.industry !== 'turnos') return null;
+    if (b?.industry !== 'turnos' && b?.industry !== 'alquileres') return null;
     try {
       const u = new URL(this.frontendUrl);
       if (u.hostname === 'localhost' || /^[\d.]+$/.test(u.hostname)) return null;
-      return `${u.protocol}//${subdomain}.${u.hostname.replace(/^www\./, '')}${u.port ? `:${u.port}` : ''}/panel/turnos?vista=pagos&mp=connected`;
+      return `${u.protocol}//${subdomain}.${u.hostname.replace(/^www\./, '')}${u.port ? `:${u.port}` : ''}/panel/${b.industry}?vista=pagos&mp=connected`;
     } catch {
       return null;
     }
@@ -655,7 +657,7 @@ export class MercadopagoService {
 
   async createReservaSenaPreference(
     businessId: string,
-    o: { reservaId: string; titulo: string; monto: number; volverA: string },
+    o: { reservaId: string; titulo: string; monto: number; volverA: string; /** Hasta cuándo se puede pagar. */ vence?: Date },
   ): Promise<{ initPoint: string }> {
     const accessToken = await this.getValidAccessToken(businessId);
     if (!accessToken) throw new UnprocessableEntityException('Este negocio no tiene Mercado Pago conectado.');
@@ -666,6 +668,12 @@ export class MercadopagoService {
         notification_url: `${this.paymentsWebhookUrl}?businessId=${businessId}&reservaId=${o.reservaId}`,
         back_urls: { success: o.volverA, pending: o.volverA, failure: o.volverA },
         auto_return: 'approved',
+        // Con plazo, el link deja de servir cuando se libera el lugar. Sin cupones en efectivo: tardan en
+        // acreditarse (el lugar se liberaría con la seña paga) y MP no acepta que venzan en menos de un día.
+        ...(o.vence ? {
+          expires: true, expiration_date_from: enArgentina(new Date()), expiration_date_to: enArgentina(o.vence),
+          payment_methods: { excluded_payment_types: [{ id: 'ticket' }, { id: 'atm' }] },
+        } : {}),
       },
     });
     if (!response.id || !response.init_point) throw new UnprocessableEntityException('Mercado Pago no devolvió una preferencia válida');

@@ -505,8 +505,8 @@ export class OrdersService {
       }
       await tx.orderStatusHistory.create({ data: { orderId: order.id, status: 'CANCELLED' } });
 
-      // Si el pedido PENDING había reservado stock al crearse (ej. retiro en
-      // local sin Mercado Pago), se devuelven esas unidades al inventario.
+      // Si el pedido PENDING había reservado stock al crearse (los de retiro en
+      // el local de antes del 24/12/2026), se devuelven esas unidades.
       const salidas = typeof tx.stockMovement?.findMany === 'function'
         ? await tx.stockMovement.findMany({
             where: { orderId: order.id, businessId, type: 'SALIDA' },
@@ -585,11 +585,6 @@ export class OrdersService {
     },
   ) {
     const esPresencial = dto.channel === 'POS';
-    // Retiro en local sin pago pendiente de pasarela (ej. efectivo, transferir
-    // o coordinar): reserva el stock al crearse para no vender la misma unidad
-    // a otra persona mientras el comprador pasa a retirar. Si paga con Mercado
-    // Pago (`pagoPendiente: true`), recién descuenta cuando el webhook aprueba.
-    const reservaStockAlCrear = !esPresencial && dto.shippingMethod === 'PICKUP' && !opts?.pagoPendiente;
     if (esPresencial && opts?.publicCheckout) {
       throw new UnprocessableEntityException('La tienda online solo puede crear pedidos online.');
     }
@@ -959,10 +954,13 @@ export class OrdersService {
           });
           await tx.orderStatusHistory.create({ data: { orderId: order.id, status: esPresencial ? 'COMPLETED' : 'PENDING' } });
 
-          // Venta presencial (POS) o reserva para retiro en local sin pago
-          // externo pendiente: el stock se descuenta acá mismo (con su
-          // movimiento en inventario) para que no quede disponible en el catálogo.
-          if (esPresencial || reservaStockAlCrear) {
+          // Venta presencial (POS): la mercadería ya se entregó, el stock se
+          // descuenta acá mismo (con su movimiento en inventario). Un pedido
+          // online NO lo toca mientras está pendiente, tampoco con retiro en el
+          // local (del 16/12 al 24/12 sí lo reservaba): cualquiera puede dejar un
+          // pedido sin pagar y vaciarle el stock a la tienda. Se descuenta al
+          // confirmarlo (updateStatus) o cuando Mercado Pago aprueba el pago.
+          if (esPresencial) {
             const renglonesConStock = renglones.filter((r) => !idsPorPedido.has(r.variantId));
             if (renglonesConStock.length > 0) {
               await this.descontarStockEnTx(
@@ -971,7 +969,6 @@ export class OrdersService {
                 opts?.memberId ?? null,
                 { id: order.id, orderNumber: order.orderNumber, branchId: order.branchId },
                 renglonesConStock.map((r) => ({ variantId: r.variantId, productName: r.productName, quantity: r.quantity })),
-                reservaStockAlCrear ? 'Reserva retiro' : 'Venta',
               );
             }
           }
@@ -1103,7 +1100,7 @@ export class OrdersService {
           });
           await this.emitirPrimeraVentaSiCorresponde(businessId, creado.id);
         }
-        if (esPresencial || reservaStockAlCrear) {
+        if (esPresencial) {
           const idsConStock = renglones.filter((r) => !idsPorPedido.has(r.variantId)).map((r) => r.variantId);
           if (idsConStock.length > 0) {
             await this.avisarStockCritico(businessId, creado.branchId, idsConStock);
@@ -1401,7 +1398,8 @@ export class OrdersService {
     memberId: string | null,
     id: string,
     nuevo: OrderStatus,
-    opts?: { porSolicitudDeCancelacion?: boolean },
+    // `sinAvisar`: el dueño eligió no mandarle al comprador el correo de este cambio (cancelar desde WhatsApp).
+    opts?: { porSolicitudDeCancelacion?: boolean; sinAvisar?: boolean },
   ) {
     const order = await this.prisma.order.findFirst({
       where: { id, businessId, deletedAt: null },
@@ -1481,10 +1479,9 @@ export class OrdersService {
       }
       await tx.orderStatusHistory.create({ data: { orderId: order.id, status: nuevo } });
 
-      // Pedidos de retiro en local con pago offline ya reservan stock al
-      // crearse (en PENDING): verificamos en la misma tx si ya hubo SALIDA
-      // para evitar descontar dos veces al confirmar o devolver stock si se
-      // cancela estando todavía PENDING.
+      // Los pedidos con retiro en el local de antes del 24/12/2026 reservaban
+      // stock estando pendientes: verificamos en la misma tx si ya hubo SALIDA
+      // para no descontar dos veces al confirmar, y para devolverlo si se cancela.
       const yaTieneSalida = typeof tx.stockMovement?.count === 'function'
         ? (await tx.stockMovement.count({ where: { orderId: order.id, businessId, type: 'SALIDA' } })) > 0
         : false;
@@ -1558,7 +1555,7 @@ export class OrdersService {
     // no hay, al de la ficha del cliente. El aviso nunca puede romper el
     // cambio de estado: si el mail falla, queda anotado en el log y listo.
     const destino = order.onlineOrderDetails?.buyerEmail ?? order.customer?.email ?? null;
-    if (destino) {
+    if (destino && !opts?.sinAvisar) {
       const frontend = process.env.FRONTEND_URL ?? 'http://localhost:3001';
       const meta = { businessId, customerId: order.customerId ?? undefined };
       // "Ver mi pedido" solo para compradores CON cuenta — misma razón que en
@@ -1660,7 +1657,6 @@ export class OrdersService {
     memberId: string | null,
     order: { id: string; orderNumber: number; branchId: string },
     renglones: { variantId: string; productName: string; quantity: number }[],
-    motivoPrefijo = 'Venta',
   ) {
     const stockRows = await tx.variantStock.findMany({
       where: { variantId: { in: renglones.map((it) => it.variantId) }, branchId: order.branchId },
@@ -1700,7 +1696,7 @@ export class OrdersService {
         data: {
           businessId, branchId: order.branchId, variantId,
           type: 'SALIDA', quantity: -pedido.cantidad,
-          reason: `${motivoPrefijo} #${order.orderNumber}`,
+          reason: `Venta #${order.orderNumber}`,
           orderId: order.id, createdBy: memberId,
         },
       });

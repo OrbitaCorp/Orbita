@@ -1,7 +1,7 @@
 import { TIENDA_SUBRUBROS } from '../../../onboarding/onboarding.service';
 import { RUBROS_TURNOS, rubroTurnos } from '../../../onboarding/rubros-turnos';
 
-// El rubro en el alta por WhatsApp. Los rubros de tienda son 28 y una lista de WhatsApp muestra hasta 10 filas: por eso
+// El rubro en el alta por WhatsApp. Los rubros de tienda son 29 y una lista de WhatsApp muestra hasta 10 filas: por eso
 // se pregunta "¿qué vendés?" en texto libre y la IA lo traduce a la lista cerrada (con estas palabras como respaldo si la
 // IA no contesta). Si no sale nada, se muestran los más comunes.
 
@@ -122,13 +122,14 @@ const SINONIMOS: Record<string, string[]> = {
   jugueteria: ['juguete', 'regalo', 'regaleria', 'peluche', 'cotillon'],
   petshop: ['mascota', 'perro', 'gato', 'veterinari', 'alimento balanceado'],
   repuestos: ['repuesto', 'auto', 'moto', 'neumatico', 'lubricante'],
-  joyeria: ['joya', 'anillo', 'aro', 'collar', 'pulsera', 'bijou', 'plata', 'oro', 'reloj'],
+  joyeria: ['joya', 'anillo', 'aro', 'collar', 'pulsera', 'bijou', 'bisuteria', 'plata', 'oro', 'reloj'],
   muebleria: ['mueble', 'silla', 'mesa', 'colchon', 'sillon'],
   informatica: ['computadora', 'notebook', 'pc', 'impresora', 'informatic'],
   mayorista: ['mayorista', 'distribuidora', 'por mayor'],
   limpieza: ['limpieza', 'detergente', 'lavandina', 'jabon'],
   vivero: ['planta', 'flor', 'vivero', 'maceta', 'suculenta'],
-  artistica: ['arte', 'cuadro', 'pintura artistica', 'lienzo', 'artesania'],
+  artistica: ['arte ', 'cuadro', 'pintura artistica', 'lienzo'],
+  artesanias: ['artesan', 'ceramista', 'alfareria', 'macrame', 'atrapasuenos', 'tallado', 'hecho a mano', 'hechos a mano', 'hecha a mano', 'hechas a mano'],
   merceria: ['merceria', 'hilo', 'tela', 'lana', 'boton'],
   pasteleria: ['torta', 'pastel', 'reposteria', 'cupcake', 'budin', 'alfajor', 'dulce'],
   pesca: ['pesca', 'cana', 'anzuelo', 'reel'],
@@ -204,6 +205,8 @@ export function promptDeRubros(conTurnos = false): string {
 // escribe con Turnos apagado.
 
 export const RUBROS_TURNOS_COMUNES = ['barberia', 'peluqueria', 'unas', 'pestanas', 'estetica', 'kinesio', 'psico', 'consulta'];
+/** Los demás, en las páginas que siguen de la lista (WhatsApp muestra hasta 10 filas): así se llega a todos tocando. */
+export const RUBROS_TURNOS_OTROS = RUBROS_TURNOS.map((r) => r.key).filter((k) => !RUBROS_TURNOS_COMUNES.includes(k));
 export const nombreDeRubroTurnos = (key: string) => rubroTurnos(key)?.label ?? key;
 
 const SINONIMOS_TURNOS: Record<string, string[]> = {
@@ -229,17 +232,21 @@ const SINONIMOS_TURNOS: Record<string, string[]> = {
   nutricion: ['nutricion', 'nutricionista', 'dietista'],
   podologia: ['podolog', 'podologa'],
   fono: ['fonoaudiolog', 'fono'],
-  'medicina-alternativa': ['acupuntura', 'reiki', 'homeopat', 'reflexolog'],
+  'medicina-alternativa': ['medicina alternativa', 'acupuntura', 'reiki', 'homeopat', 'reflexolog'],
   electro: ['electroestimulacion', 'electrodos', 'ems '],
   clases: ['clases', 'profesora', 'profesor', 'profe', 'apoyo escolar', 'maestra particular'],
 };
+
+// "Consultorio" y "clínica" los dice cualquiera de salud ("clínica odontológica", "centro médico"): se miran al final.
+const GENERICOS_DE_SALUD = ['clinica', 'consulta'];
+const EN_ORDEN = [...RUBROS_TURNOS.map((r) => r.key).filter((k) => !GENERICOS_DE_SALUD.includes(k)), ...GENERICOS_DE_SALUD];
 
 /** Respaldo sin IA para Turnos: el rubro cuyo nombre o sinónimos aparecen en el texto, o null. */
 export function rubroTurnosPorPalabras(texto: string): string | null {
   const t = ` ${normalizar(texto).replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ')} `;
   if (t.trim() === 'unas') return 'unas';
-  for (const r of RUBROS_TURNOS) {
-    if ((SINONIMOS_TURNOS[r.key] ?? []).some((p) => t.includes(` ${p}`))) return r.key;
+  for (const key of EN_ORDEN) {
+    if ((SINONIMOS_TURNOS[key] ?? []).some((p) => t.includes(` ${p}`))) return key;
   }
   return null;
 }

@@ -68,8 +68,8 @@ const ids = (i: unknown) => (i as Botones).action.buttons.map((x) => x.reply.id)
 
 describe('qué se contesta con botones', () => {
   it('"quiero un turno" y parecidos abren la reserva; una pregunta con datos, cancelar o el precio los conversa la IA', () => {
-    for (const t of ['Quiero un turno', 'turno', 'hola, quiero reservar', 'tenés lugar?', 'me agendás?']) expect(quiereSacarTurno(t)).toBe(true);
-    for (const t of ['quiero cancelar mi turno', 'cuánto sale el turno?', 'turno mañana a las 10', 'hola', 'quiero cambiar mi turno del jueves por otro día porque no llego']) expect(quiereSacarTurno(t)).toBe(false);
+    for (const t of ['Quiero un turno', 'turno', 'hola, quiero reservar', 'tenés lugar?', 'me agendás?', 'tenés disponible el jueves?']) expect(quiereSacarTurno(t)).toBe(true);
+    for (const t of ['tenés disponible la pomada?', 'tenés disponible el aceite de barba?', 'venden shampoo? puedo reservar uno?', 'quiero cancelar mi turno', 'cuánto sale el turno?', 'turno mañana a las 10', 'hola', 'quiero cambiar mi turno del jueves por otro día porque no llego']) expect(quiereSacarTurno(t)).toBe(false);
   });
 
   it('un saludo corto abre con las opciones', () => {
