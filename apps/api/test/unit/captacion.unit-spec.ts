@@ -257,6 +257,17 @@ describe('Captación: la tanda', () => {
     expect(prisma.message.create).toHaveBeenCalled();
   });
 
+  it('las cargadas a mano van antes que las de mejor puntaje, pero no sin permiso', async () => {
+    const buena = lead({ id: 'buena', resenas: '4.8★ (200)', fuente: 'Google Maps auto' });
+    const aMano = lead({ id: 'a-mano', telefono: '03757 40-0002', resenas: null, fuente: 'Manual (Mateo)' });
+    const con = armar({ leads: [buena, aMano] });
+    await con.svc.enviarTanda(AHORA);
+    expect(con.whatsapp.enviarPlantilla.mock.calls[0][1]).toBe('5493757400002');
+    const sin = armar({ leads: [buena, { ...aMano, permisoAt: null }] });
+    await sin.svc.enviarTanda(AHORA);
+    expect(sin.whatsapp.enviarPlantilla.mock.calls[0][1]).toBe('5493757400001');
+  });
+
   it('le escribe primero a la de mejor puntaje, no a la más vieja', async () => {
     const { svc, whatsapp } = armar({ leads: [
       lead({ resenas: null }),

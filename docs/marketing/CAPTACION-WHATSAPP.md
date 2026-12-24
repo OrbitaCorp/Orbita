@@ -139,6 +139,7 @@ Está en `apps/api/src/marketing/captacion/algoritmo.ts`. Las ideas salen de
 | Tiene Instagram | 10 |
 
 A igual puntaje, primero Iguazú y alrededores. Sin reseñas no se descarta: va después.
+Las que alguien carga a mano en Marketing → Leads van antes que todas (24/12/2026); igual necesitan el permiso.
 
 **Mensaje según el tipo de tienda:** `orbita_captacion_p` es una sola plantilla con tres variables: el negocio, qué les
 preguntan todo el día y qué ve el cliente. Las dos últimas salen de la categoría de Google del lead (`TIPOS` en

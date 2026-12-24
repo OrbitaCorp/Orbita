@@ -57,8 +57,14 @@ const ultimos10 = (s: string | null | undefined) => (s ?? '').replace(/\D/g, '')
 
 type Candidato = MarketingLead & { numero: string };
 
-/** Primero el de mejor puntaje; a igual puntaje, Iguazú y alrededores. */
-const porPuntaje = (a: MarketingLead, b: MarketingLead) => puntajeDelLead(b) - puntajeDelLead(a) || ordenDe(a.localidad) - ordenDe(b.localidad);
+/** Las que cargó una persona en Marketing → Leads (LeadsService.crear), no las que trajo la búsqueda. */
+const cargadaAMano = (l: { fuente?: string | null }) => (l.fuente?.startsWith('Manual') ? 1 : 0);
+
+/**
+ * Primero las cargadas a mano: alguien las eligió, y una tienda nueva no tiene reseñas que le sumen puntaje (pedido de Mateo,
+ * 24/12/2026). Después, el mejor puntaje; a igual puntaje, Iguazú y alrededores.
+ */
+const porPuntaje = (a: MarketingLead, b: MarketingLead) => cargadaAMano(b) - cargadaAMano(a) || puntajeDelLead(b) - puntajeDelLead(a) || ordenDe(a.localidad) - ordenDe(b.localidad);
 
 const ultimoEnvio = (l: { envioAt: Date | null; recordatorioAt: Date | null }) => Math.max(l.envioAt?.getTime() ?? 0, l.recordatorioAt?.getTime() ?? 0);
 
