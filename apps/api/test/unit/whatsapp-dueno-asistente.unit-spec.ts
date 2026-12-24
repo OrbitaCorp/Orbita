@@ -1,6 +1,7 @@
 import type { LlmEvent, LlmMessage } from '../../src/orbi/llm/llm-adapter.interface';
 import { WhatsappAsistenteDelDuenoService } from '../../src/whatsapp/whatsapp-dueno-asistente';
 import { ID_CAMBIAR, ID_COMO_BORRADOR, ID_FOTOS_NO, ID_FOTOS_OK, ID_PUBLICAR, MAX_FOTOS_POR_WHATSAPP, borradorVacio, type BorradorProducto } from '../../src/whatsapp/whatsapp-dueno-borrador';
+import { WhatsappDuenoPedidosService } from '../../src/whatsapp/whatsapp-dueno-pedidos.service';
 import type { MensajeDelDueno, NumeroDelDueno } from '../../src/whatsapp/whatsapp-duenos';
 
 // Orbi cuando le escribe el dueño para cargar un producto: junta las fotos y los textos, la IA arma el borrador con herramientas que
@@ -37,6 +38,7 @@ interface Opciones {
   suscripcion?: unknown;
   /** Con Orbi del panel conectado (lo que no es cargar un producto va ahí). */
   gestion?: boolean;
+  pedidos?: Pick<WhatsappDuenoPedidosService, 'boton'>;
 }
 
 function armar(o: Opciones = {}) {
@@ -161,7 +163,7 @@ function armar(o: Opciones = {}) {
   const soporte: any = { desdeWhatsapp: jest.fn().mockResolvedValue(7) };
   ruteo.derivarDuenoAHumano = jest.fn().mockResolvedValue(undefined);
   const svc = new WhatsappAsistenteDelDuenoService(
-    prisma, config, whatsapp, duenos, bot, productos, llm, importacion, o.gestion ? orbi : undefined, ruteo, undefined, soporte, undefined, undefined, o.miradas ? imagenes : undefined,
+    prisma, config, whatsapp, duenos, bot, productos, llm, importacion, o.gestion ? orbi : undefined, ruteo, undefined, soporte, undefined, undefined, o.miradas ? imagenes : undefined, undefined, o.pedidos as never,
   );
   return { imagenes, soporte, svc, prisma, numero, mensajes, whatsapp, duenos, bot, productos, llm, historiales, orbi, importacion, ruteo };
 }
@@ -182,6 +184,18 @@ describe('el saludo automático del WhatsApp Business del dueño', () => {
     expect(t.llm.streamChat).not.toHaveBeenCalled();
     expect(t.whatsapp.responderAlNumero).not.toHaveBeenCalled();
     expect(t.whatsapp.enviarInteractivoAlNumero).not.toHaveBeenCalled();
+  });
+});
+
+describe('los botones de un pedido', () => {
+  it('atiende los de dos pedidos tocados seguidos y manda los botones que siguen', async () => {
+    const boton = jest.fn().mockImplementation(async (_b: string, _m: string, id: string) => (id.endsWith('o-1') ? { texto: 'Confirmado 1', botones: [['enviado', 'Ya lo envié']] } : { texto: 'Cancelado 2' }));
+    const t = armar({ gestion: true, pedidos: { boton } });
+    await t.svc.atender([msg({ tipo: 'button', texto: 'Confirmar pedido', opcionId: 'dueno-pedido:ok:o-1' }), msg({ tipo: 'interactive', texto: 'Cancelar', opcionId: 'dueno-pedido:avisar:o-2' })]);
+    expect(boton.mock.calls).toEqual([[BIZ, 'mem-1', 'dueno-pedido:ok:o-1'], [BIZ, 'mem-1', 'dueno-pedido:avisar:o-2']]);
+    expect(t.whatsapp.enviarInteractivoAlNumero.mock.calls[0][2].action.buttons[0].reply).toEqual({ id: 'dueno-pedido:enviado:o-1', title: 'Ya lo envié' });
+    expect(t.whatsapp.responderAlNumero).toHaveBeenCalledWith(BIZ, PERSONAL, 'Cancelado 2', expect.any(Date));
+    expect(t.orbi.turno).not.toHaveBeenCalled();
   });
 });
 

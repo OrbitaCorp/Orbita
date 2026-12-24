@@ -1,6 +1,6 @@
 import {
-  NOMBRE_AVISO_TIENDA_POR_WHATSAPP, NOMBRE_PEDIDO_NUEVO, NOMBRE_PRUEBA_VENCIDA, NOMBRE_REPORTE_SEMANAL, NOMBRE_VOLVER,
-  mensajeAvisoTiendaPorWhatsapp, nombreRecordatorio, nombreRecordatorioConBotones, plantillaAvisoTiendaPorWhatsapp, plantillaPedidoNuevo, plantillaPruebaVencida,
+  NOMBRE_AVISO_TIENDA_POR_WHATSAPP, NOMBRE_PEDIDO_CON_BOTONES, NOMBRE_PEDIDO_NUEVO, NOMBRE_PRUEBA_VENCIDA, NOMBRE_REPORTE_SEMANAL, NOMBRE_VOLVER,
+  mensajeAvisoTiendaPorWhatsapp, nombreRecordatorio, nombreRecordatorioConBotones, plantillaAvisoTiendaPorWhatsapp, plantillaPedidoConBotones, plantillaPedidoNuevo, plantillaPruebaVencida,
   plantillaRecordatorio, plantillaRecordatorioConBotones, plantillaReporteSemanal, plantillaVolver,
 } from '../../whatsapp/plantillas';
 import { OPCION, TITULO_OPCION } from '../instagram-ventas/contenido';
@@ -9,6 +9,7 @@ import { BOTON_NO_PAGAR, BOTON_PAGAR } from '../whatsapp-ventas/alta/pago';
 import { linkDelPanel } from '../../common/utils/links-de-la-tienda';
 import { rutaDelPanel } from '../../orbi/navegacion/ruta';
 import * as Pasos from '../../whatsapp/whatsapp-dueno-pasos';
+import { NO_CANCELAR, pedidoCambiado, preguntarSiCancela, type PedidoParaElDueno } from '../../whatsapp/whatsapp-dueno-pedidos';
 import { BOTONES_LISTA, DIAS_DE_MUESTRA, FOTOS_MINIMAS, PIDE_FOTOS, conEjemplo, muestraLista, preguntarQueLesParecio, recordarFotos } from '../whatsapp-ventas/muestra/muestra';
 import { DIAS_PARA_EL_SEGUNDO } from './algoritmo';
 import {
@@ -242,6 +243,12 @@ export function flujosDePlantillas({ estados, enviadas, fecha }: Datos): Flujo[]
 
   const reporte = textoDe(plantillaReporteSemanal(WEB));
   const pedidos = (['DELIVERY', 'PICKUP'] as const).map((e) => ({ nombre: NOMBRE_PEDIDO_NUEVO[e], titulo: e === 'DELIVERY' ? 'Con envío' : 'Con retiro', ...textoDe(plantillaPedidoNuevo(e, WEB)) }));
+  const conAcciones = (['DELIVERY', 'PICKUP'] as const).map((e) => ({ nombre: NOMBRE_PEDIDO_CON_BOTONES[e], titulo: e === 'DELIVERY' ? 'Con envío' : 'Con retiro', ...textoDe(plantillaPedidoConBotones(e, WEB)) }));
+  const unPedido: PedidoParaElDueno = {
+    numero: 1042, tienda: EJEMPLO.negocio, cliente: 'Ana', total: '$38.500', status: 'PENDING', channel: 'ONLINE', shippingMethod: 'DELIVERY', tieneCorreo: true, pagadoConMercadoPago: false, link: `${WEB}/ver-pedido/…`,
+  };
+  const confirmado = pedidoCambiado({ ...unPedido, status: 'CONFIRMED' });
+  const siCancela = preguntarSiCancela(unPedido);
   const vencida = textoDe(plantillaPruebaVencida([BOTON_PAGAR, BOTON_NO_PAGAR]));
   const aviso = textoDe(plantillaAvisoTiendaPorWhatsapp());
   const duenos: Flujo = {
@@ -249,11 +256,17 @@ export function flujosDePlantillas({ estados, enviadas, fecha }: Datos): Flujo[]
     titulo: 'Dueños de tiendas',
     detalle: 'Las que les manda el número de Órbita a quienes ya tienen su tienda.',
     nodos: [
-      conPlantillas('pedido', 0, 'Entró un pedido', pedidos.map((p) => deMeta(p.nombre, p.titulo, p.texto)), pedidos[0].botones, 'Con cada pedido online. Plan Avanzado o en prueba.'),
+      conPlantillas('pedido', 0, 'Entró un pedido', pedidos.map((p) => deMeta(p.nombre, p.titulo, p.texto)), pedidos[0].botones, 'Los que ya entran pagados con Mercado Pago, y todos mientras Meta revisa la otra.'),
+      conPlantillas('pedido-botones', 0, 'Entró un pedido pendiente', conAcciones.map((p) => deMeta(p.nombre, p.titulo, p.texto)), conAcciones[0].botones, 'Con cada pedido online sin pagar. Plan Avanzado o en prueba. Si es muy distinto de los de siempre, lo avisa.'),
       conPlantillas('reporte', 0, 'Reporte de la semana', [deMeta(NOMBRE_REPORTE_SEMANAL, 'Reporte semanal', reporte.texto)], reporte.botones, 'Los lunes.'),
       conPlantillas('vencida', 0, 'Terminó la prueba gratis', [deMeta(NOMBRE_PRUEBA_VENCIDA, 'Prueba vencida', vencida.texto)], vencida.botones, 'El día que se terminan los días gratis, a quien creó su tienda por WhatsApp.'),
       conPlantillas('aviso', 0, 'La tienda se maneja por WhatsApp', [deMeta(NOMBRE_AVISO_TIENDA_POR_WHATSAPP, 'Aviso a dueños', mensajeAvisoTiendaPorWhatsapp(EJEMPLO.negocio).texto, !!enviadas[NOMBRE_AVISO_TIENDA_POR_WHATSAPP])], aviso.botones, 'Fue un envío único.'),
       fin('ver-pedido', 1, 'Abre el pedido en el panel'),
+      mensaje('confirmado', 1, 'Confirma el pedido', { detalle: 'Descuenta el stock y le manda el correo al cliente. Después lo va pasando de estado con los botones.', texto: confirmado.texto, opciones: confirmado.botones!.map((b) => b[1]) }),
+      mensaje('si-cancela', 1, 'Pregunta si lo cancela', { detalle: 'Elige si al cliente le llega el correo.', texto: siCancela.texto, opciones: siCancela.botones!.map((b) => b[1]) }),
+      fin('cambio-estado', 2, 'El pedido cambia de estado', 'Igual que en el panel, con el correo al cliente si está enviado o entregado.'),
+      fin('cancelado', 2, 'El pedido queda cancelado', 'Si se había descontado stock, vuelve.'),
+      fin('sigue-igual', 2, 'El pedido queda como estaba'),
       fin('ver-reporte', 1, 'Abre su reporte', 'Se ve sin iniciar sesión.'),
       mensaje('pagar', 1, 'Manda el link para activar el plan', { detalle: 'Elige el plan y paga con Mercado Pago.' }),
       mensaje('no-pagar', 1, 'Le avisa que no se le cobra nada', { detalle: 'La tienda queda en pausa después de la fecha del mensaje. No se borra nada.' }),
@@ -261,6 +274,9 @@ export function flujosDePlantillas({ estados, enviadas, fecha }: Datos): Flujo[]
     ],
     hilos: [
       { de: 'pedido', opcion: pedidos[0].botones[0], a: 'ver-pedido' },
+      ...['confirmado', 'si-cancela', 'ver-pedido'].map((a, i) => ({ de: 'pedido-botones', opcion: conAcciones[0].botones[i], a })),
+      ...confirmado.botones!.map(([accion, opcion]) => ({ de: 'confirmado', opcion, a: accion === 'no' ? 'si-cancela' : 'cambio-estado' })),
+      ...siCancela.botones!.map(([, opcion]) => ({ de: 'si-cancela', opcion, a: opcion === NO_CANCELAR ? 'sigue-igual' : 'cancelado' })),
       { de: 'reporte', opcion: reporte.botones[0], a: 'ver-reporte' },
       { de: 'vencida', opcion: BOTON_PAGAR, a: 'pagar' },
       { de: 'vencida', opcion: BOTON_NO_PAGAR, a: 'no-pagar' },

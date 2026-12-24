@@ -17,6 +17,8 @@ const NOMBRE_PLANTILLA: Record<string, string> = {
   orbita_prueba_vencida: 'Aviso de prueba vencida',
   orbita_pedido_envio: 'Pedido con envío',
   orbita_pedido_retiro: 'Pedido con retiro',
+  orbita_pedido_envio_botones: 'Pedido con envío',
+  orbita_pedido_retiro_botones: 'Pedido con retiro',
 }
 
 function etiquetaPlantilla(nombre?: string): string {

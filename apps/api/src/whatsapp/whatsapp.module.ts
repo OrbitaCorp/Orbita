@@ -24,6 +24,8 @@ import { BusinessesModule } from '../businesses/businesses.module';
 import { ImageStudioModule } from '../image-studio/image-studio.module';
 import { WhatsappDuenoImagenService } from './whatsapp-dueno-imagen.service';
 import { MemberProfileModule } from '../member-profile/member-profile.module';
+import { OrdersModule } from '../orders/orders.module';
+import { WhatsappDuenoPedidosService } from './whatsapp-dueno-pedidos.service';
 import { WhatsappPrimerosPasosService } from './whatsapp-dueno-pasos.service';
 import { WhatsappFlowsService } from './flows/whatsapp-flows.service';
 import { WhatsappFlowsController } from './flows/whatsapp-flows.controller';
@@ -36,13 +38,14 @@ import { WhatsappFlowsController } from './flows/whatsapp-flows.controller';
   // OrbiModule: lo demás que pide por WhatsApp (precios, stock, descuentos, cupones, pedidos) lo resuelve el mismo Orbi del
   // panel, con sus herramientas, permisos, cuota y acciones que se confirman (OrbiParaElDuenoService).
   // BusinessesModule: aplicar el diseño (plantilla de portada) que el dueño elige por WhatsApp, con las mismas reglas del panel.
+  // OrdersModule: confirmar, cancelar y pasar de estado un pedido con los botones del aviso (whatsapp-dueno-pedidos.service.ts).
   // MemberProfileModule: confirmar el email con el código pegado en el chat (los primeros pasos del dueño).
   // ImageStudioModule: la imagen para publicar que el dueño le pide a Orbi ("Fondo con IA" del panel).
-  imports: [AtencionOrbiModule, ReservasModule, ProductsModule, CategoriesModule, OrbiModule, SupportModule, BusinessesModule, ImageStudioModule, MemberProfileModule],
+  imports: [AtencionOrbiModule, ReservasModule, ProductsModule, CategoriesModule, OrbiModule, SupportModule, BusinessesModule, ImageStudioModule, MemberProfileModule, OrdersModule],
   controllers: [WhatsappController, WhatsappWebhookController, WhatsappFlowsController],
   providers: [
     WhatsappService, WhatsappMediosService, WhatsappBotService, WhatsappRecordatoriosService, WhatsappTurnosAutoService, WhatsappRuteoService,
-    WhatsappDuenosService, WhatsappAsistenteDelDuenoService, WhatsappDuenoProductosService, WhatsappDuenoImportacionService, WhatsappTurismoLoteService, WhatsappDuenoImagenService, WhatsappPrimerosPasosService, llmAdapterDelDuenoProvider,
+    WhatsappDuenosService, WhatsappAsistenteDelDuenoService, WhatsappDuenoProductosService, WhatsappDuenoImportacionService, WhatsappTurismoLoteService, WhatsappDuenoImagenService, WhatsappPrimerosPasosService, WhatsappDuenoPedidosService, llmAdapterDelDuenoProvider,
     // Las notas de voz de los clientes, a texto para Orbi (Workers AI → Groq).
     TranscripcionService,
     // El formulario de WhatsApp para sacar turnos (Avanzado de Turnos): su endpoint cifrado y su alta en cada cuenta.

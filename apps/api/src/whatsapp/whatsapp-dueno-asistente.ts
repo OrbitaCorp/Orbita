@@ -10,6 +10,8 @@ import { OrbiParaElDuenoService, type PropuestaParaElDueno } from '../orbi/whats
 import { WhatsappService } from './whatsapp.service';
 import { WhatsappBotService } from './whatsapp-bot.service';
 import { WhatsappRuteoService } from './whatsapp-ruteo.service';
+import { ID_PEDIDO, idDelPedido } from './whatsapp-dueno-pedidos';
+import { WhatsappDuenoPedidosService } from './whatsapp-dueno-pedidos.service';
 import { ID_ELEGIR_TIENDA, WhatsappDuenosService, type MensajeDelDueno, type NumeroDelDueno } from './whatsapp-duenos';
 import { WhatsappDuenoProductosService } from './whatsapp-dueno-productos';
 import {
@@ -204,6 +206,7 @@ export class WhatsappAsistenteDelDuenoService {
     @Optional() private readonly negocios?: BusinessesService,
     @Optional() private readonly imagenes?: WhatsappDuenoImagenService,
     @Optional() private readonly pasos?: WhatsappPrimerosPasosService,
+    @Optional() private readonly pedidos?: WhatsappDuenoPedidosService,
   ) {}
 
   /** Llamado por el webhook con lo que escribieron los números vinculados. Nunca tira: el webhook tiene que contestar 200. */
@@ -284,6 +287,11 @@ export class WhatsappAsistenteDelDuenoService {
       await this.resolverPropuesta(c, ultimo.opcionId);
       return;
     }
+    // 6a. Los botones de un pedido (el aviso de pedido nuevo y los que siguen). Puede tocar los de dos pedidos seguidos: se
+    // atienden todos, y si además escribió algo, sigue.
+    const dePedidos = this.pedidos ? entrantes.filter((e) => e.opcionId?.startsWith(ID_PEDIDO)) : [];
+    for (const e of dePedidos) await this.botonDePedido(c, e.opcionId!);
+    if (dePedidos.some((e) => e.id === ultimo.id)) return;
     // 6b. Los diseños de la portada: "Ver diseños" (al terminar el alta), "Ver más diseños" o el que eligió de la lista.
     if (ultimo.opcionId?.startsWith(ID_DISENOS)) {
       await this.botonDeDisenos(c, ultimo.opcionId);
@@ -1093,6 +1101,14 @@ export class WhatsappAsistenteDelDuenoService {
       },
     };
     await this.enviarInteractivo(c, interactivo, p.resumen, `${ID_CONFIRMAR}${p.actionId}`, `${p.resumen}\n\nRespondé *sí* para confirmarlo.`);
+  }
+
+  private async botonDePedido(c: Charla, opcionId: string): Promise<void> {
+    const r = await this.pedidos!.boton(c.businessId, c.numero.createdBy ?? null, opcionId);
+    if (!r.botones?.length) return this.contestar(c, r.texto);
+    const orderId = opcionId.slice(opcionId.lastIndexOf(':') + 1);
+    const buttons = r.botones.map(([accion, title]) => ({ type: 'reply', reply: { id: idDelPedido(accion, orderId), title } }));
+    await this.enviarInteractivo(c, { type: 'button', body: { text: r.texto.slice(0, 1024) }, action: { buttons } }, r.texto, null, r.texto);
   }
 
   private async resolverPropuesta(c: Charla, opcionId: string): Promise<void> {
