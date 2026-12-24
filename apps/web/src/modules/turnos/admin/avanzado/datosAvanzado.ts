@@ -77,7 +77,7 @@ export const FUNCIONES: Funcion[] = [
     desc: 'Cuando se cumple el tiempo de su próximo turno, le avisa por WhatsApp con el link para reservar.',
     recomendada: en('pestanas', 'unas', 'depilacion', 'barberia', 'peluqueria', 'estilista', 'estetica', 'podologia', 'odonto', 'medicina-estetica', 'nutricion') },
 
-  // Vender productos (no en los rubros de salud)
+  // Vender productos (no en consultas médicas, centros médicos, clínicas, psicología ni fonoaudiología)
   { id: 'catalogo', grupo: 'vender', label: 'Catálogo online', Icon: ShoppingBag,
     desc: 'Mostrá en tu página los productos que vendés, con un botón para pedirlos por WhatsApp.',
     recomendada: recomiendaCatalogo, ofrecida: ofreceCatalogo },

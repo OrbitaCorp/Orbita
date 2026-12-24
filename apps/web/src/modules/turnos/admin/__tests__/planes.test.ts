@@ -119,7 +119,7 @@ describe('Avanzado rubro por rubro', () => {
     expect(sin).toEqual([])
   })
 
-  it('en salud no hay tarjeta de fidelidad ni catálogo, salvo la tarjeta en medicina alternativa; y el texto de los planes dice lo mismo', () => {
+  it('en salud no hay tarjeta de fidelidad, salvo en medicina alternativa; y el texto de los planes dice lo mismo', () => {
     for (const r of RUBROS_TURNOS) {
       const ids = funcionesDe(r, true).map(f => f.id)
       expect(ids.includes('fidelidad')).toBe(r.familia !== 'salud' || r.key === 'medicina-alternativa')

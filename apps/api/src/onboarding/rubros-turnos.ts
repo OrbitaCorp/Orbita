@@ -143,6 +143,12 @@ export function preguntaDeTamano(r: Pick<RubroTurnosApi, 'key' | 'modo'>): strin
 /** Cómo se les dice a quienes atiende. */
 export const genteDe = (r: Pick<RubroTurnosApi, 'familia'>): 'pacientes' | 'clientes' => (r.familia === 'salud' ? 'pacientes' : 'clientes');
 
+/**
+ * Los rubros sin catálogo de productos: copia de SIN_CATALOGO en la web (datos/catalogo.ts), que un test compara. Un
+ * negocio que cambió de rubro puede tener productos guardados: si el suyo está acá, no se muestran.
+ */
+export const SIN_CATALOGO: readonly string[] = ['consulta', 'centro-medico', 'clinica', 'psico', 'fono'];
+
 export const rubroTurnos = (key: string | null | undefined): RubroTurnosApi | undefined => RUBROS_TURNOS.find((r) => r.key === key);
 
 /**

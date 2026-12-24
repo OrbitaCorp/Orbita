@@ -493,9 +493,11 @@ export abstract class AtencionDeOrbi<Cfg extends ConfigDeAtencion> {
       if (pedido && historial.length > 0 && historial[historial.length - 1].role === 'user') historial[historial.length - 1] = { role: 'user', content: pedido };
       // En Turnos, Orbi agenda si este canal le da el motor de reservas y el número de quien escribe (solo WhatsApp).
       const agenda = deTurnos && this.herramientasDeTurnos!.puedeAgendar(ctx);
+      // Y conoce los productos de su catálogo online, si los muestra.
+      const conProductos = deTurnos && (await this.herramientasDeTurnos!.productos(businessId)).length > 0;
       const r = await this.correrModelo({
         sistema: deTurnos
-          ? promptDeTurnos({ negocio: negocio.name, slug: negocio.subdomain, cliente: nombreDePila(cliente?.firstName), instrucciones: cfg.instrucciones, esPrimeraRespuesta: previas === 0, agenda })
+          ? promptDeTurnos({ negocio: negocio.name, slug: negocio.subdomain, cliente: nombreDePila(cliente?.firstName), instrucciones: cfg.instrucciones, esPrimeraRespuesta: previas === 0, agenda, conProductos })
           : promptDelBot({
           tienda: negocio.name,
           link: `https://${negocio.subdomain}.orbita.site`,
@@ -508,7 +510,7 @@ export abstract class AtencionDeOrbi<Cfg extends ConfigDeAtencion> {
         historial,
         ctx: ctxIa,
         tomaPedidos,
-        ...(deTurnos ? { tools: herramientasDeTurnos(agenda), ejecutar: (n: string, a: Record<string, unknown>, c: ContextoDelBot) => this.herramientasDeTurnos!.ejecutar(n, a, c) } : {}),
+        ...(deTurnos ? { tools: herramientasDeTurnos(agenda, conProductos), ejecutar: (n: string, a: Record<string, unknown>, c: ContextoDelBot) => this.herramientasDeTurnos!.ejecutar(n, a, c) } : {}),
       });
       const texto = r.texto.trim().slice(0, this.maxCaracteres());
       // El modelo tarda: mientras pensaba, el cliente pudo seguir escribiendo o contestar una persona. En ese caso esta

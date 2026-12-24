@@ -3,7 +3,7 @@
 import { BadRequestException } from '@nestjs/common';
 import type { LlmEvent, LlmMessage, LlmToolDefinition } from '../../src/orbi/llm/llm-adapter.interface';
 import type { MensajeEntrante } from '../../src/orbi/atencion/estado';
-import { HerramientasDeTurnos, HERRAMIENTAS_DE_TURNOS, horarioEnPalabras, hoyEnPalabras, promptDeTurnos } from '../../src/orbi/atencion/turnos';
+import { HerramientasDeTurnos, HERRAMIENTAS_DE_TURNOS, herramientasDeTurnos, horarioEnPalabras, hoyEnPalabras, productosALaVista, promptDeTurnos } from '../../src/orbi/atencion/turnos';
 import { WhatsappBotService } from '../../src/whatsapp/whatsapp-bot.service';
 import { instante } from '../../src/reservas/dominio/tiempo';
 
@@ -123,8 +123,8 @@ describe('lo que sabe Orbi en un negocio de Turnos', () => {
 
 const MSG: MensajeEntrante = { businessId: 'b1', conversationId: 'cv1', customerId: 'c1', messageId: 'm1', waId: '5491122334455', esTexto: true };
 
-function bot(industry: string | null, o: { eventos?: LlmEvent[][]; modalidad?: string; sub?: Record<string, unknown> | null } = {}) {
-  const { h: _h, ...turnos } = herramientas();
+function bot(industry: string | null, o: { config?: object;  eventos?: LlmEvent[][]; modalidad?: string; sub?: Record<string, unknown> | null } = {}) {
+  const { h: _h, ...turnos } = herramientas(o.config ? { config: o.config } : {});
   void _h;
   const prisma: any = {
     whatsappBotConfig: { findUnique: jest.fn().mockResolvedValue({ id: 'c', businessId: 'b1', enabled: true, modo: 'TODOS', instrucciones: null, topeCreditos: null, modalidad: o.modalidad ?? 'CONVERSACIONAL', tomaPedidos: true }) },
@@ -162,6 +162,51 @@ function bot(industry: string | null, o: { eventos?: LlmEvent[][]; modalidad?: s
   const svc = new WhatsappBotService(prisma, config, whatsapp, turnos.tienda as never, llm, pedidos, { dispatch: jest.fn() } as never, { delDia: turnos.delDia } as never);
   return { svc, llamadas, whatsapp, delDia: turnos.delDia, pedidos };
 }
+
+const CATALOGO = { publico: { catalogo: { activo: true, productos: [
+  { id: 'p1', nombre: 'Pomada mate', precio: 12000, descripcion: 'Fijación fuerte.', categoria: 'Peinado', disponible: true },
+  { id: 'p2', nombre: 'Aceite para barba', precio: 9500, disponible: false },
+  { id: 'p3', nombre: '', precio: 100 }, { id: 'p4', nombre: 'Sin precio' }, 'roto',
+] } } };
+
+describe('los productos del catálogo online', () => {
+  it('solo los que están a la vista y bien cargados; nada si está apagado o el rubro no lleva catálogo', () => {
+    const pomada = { nombre: 'Pomada mate', precio: 12000, descripcion: 'Fijación fuerte.', categoria: 'Peinado' };
+    expect(productosALaVista(CATALOGO, 'barberia')).toEqual([pomada]);
+    expect(productosALaVista(CATALOGO, 'podologia')).toEqual([pomada]);
+    expect(productosALaVista(CATALOGO, 'psico')).toEqual([]);
+    expect(productosALaVista({ publico: { catalogo: { ...CATALOGO.publico.catalogo, activo: false } } }, 'barberia')).toEqual([]);
+    for (const nada of [null, undefined, 'x', {}, { publico: null }, { publico: { catalogo: { activo: true, productos: 'x' } } }]) expect(productosALaVista(nada, 'barberia')).toEqual([]);
+  });
+
+  it('la herramienta y lo que sabe Orbi van solo si hay productos, también cuando agenda', () => {
+    for (const agenda of [false, true]) {
+      expect(herramientasDeTurnos(agenda).map((t) => t.name)).not.toContain('productos');
+      expect(herramientasDeTurnos(agenda, true).map((t) => t.name)).toContain('productos');
+      const con = promptDeTurnos({ negocio: 'N', slug: 'n', cliente: null, instrucciones: null, esPrimeraRespuesta: false, ahora: AHORA, agenda, conProductos: true });
+      expect(con).toContain('herramienta productos');
+      expect(con).toContain('No digas que ya está separado');
+    }
+  });
+
+  it('un cliente pregunta por la pomada: Orbi la busca en el catálogo del negocio', async () => {
+    const t = bot('turnos', { config: { datos: CATALOGO, business: { subrubros: ['barberia'] } }, eventos: [
+      [{ type: 'tool_call', call: { id: 'p1', name: 'productos', arguments: {} } }, { type: 'done' }],
+      [{ type: 'text', chunk: 'Sí, la pomada mate sale $12.000.' }, { type: 'done' }],
+    ] });
+    await t.svc.atender([MSG]);
+    expect(t.llamadas[0].tools.map((x) => x.name)).toContain('productos');
+    const vuelta = JSON.stringify(t.llamadas[1].messages);
+    expect(vuelta).toContain('Pomada mate');
+    expect(vuelta).not.toContain('Aceite para barba');
+  });
+
+  it('si el catálogo no se puede leer, Orbi contesta igual', async () => {
+    const { h, prisma } = herramientas();
+    prisma.reservaConfig.findUnique.mockRejectedValueOnce(new Error('sin base'));
+    expect(await h.productos('b1')).toEqual([]);
+  });
+});
 
 describe('el flujo común elige por el rubro', () => {
   it('un negocio de Turnos: sus herramientas, su prompt, sin pedidos aunque estén prendidos', async () => {

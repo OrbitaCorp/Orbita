@@ -1,6 +1,6 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { RUBROS_TURNOS, UNIDAD_DE_TURNOS, preguntaDeTamano, primerEspacioDe, rubroTurnos } from '../../src/onboarding/rubros-turnos';
+import { RUBROS_TURNOS, SIN_CATALOGO, UNIDAD_DE_TURNOS, preguntaDeTamano, primerEspacioDe, rubroTurnos } from '../../src/onboarding/rubros-turnos';
 import { RUBROS_TURNOS_COMUNES, clasificacionPorPalabras } from '../../src/marketing/whatsapp-ventas/alta/rubros';
 import { grupoDeRubro } from '../../src/subscriptions/planes-turnos';
 
@@ -50,6 +50,13 @@ describe('Rubros de Turnos: la API y la web dicen lo mismo', () => {
       familia: w.familia, label: w.label, modo: w.modo, sena: w.sena, profesional: w.profesional,
     });
     expect(api.servicios).toEqual(w.servicios);
+  });
+
+  it('los mismos rubros sin catálogo de productos', () => {
+    const fuente = readFileSync(join(__dirname, '../../../web/src/modules/turnos/datos/catalogo.ts'), 'utf8');
+    const lista = /const SIN_CATALOGO = \[([^\]]+)\]/.exec(fuente)?.[1] ?? '';
+    expect([...lista.matchAll(/'([\w-]+)'/g)].map((m) => m[1])).toEqual([...SIN_CATALOGO]);
+    for (const k of SIN_CATALOGO) expect(rubroTurnos(k)).toBeDefined();
   });
 
   it('cada rubro tiene servicios para sugerir y un grupo de precios', () => {

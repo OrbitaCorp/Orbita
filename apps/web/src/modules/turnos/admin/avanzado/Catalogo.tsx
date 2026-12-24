@@ -17,6 +17,7 @@ import {
 } from '@/modules/turnos/datos/catalogo'
 import { achicarFoto } from '@/lib/achicarImagen'
 import { temaDe } from '@/modules/turnos/storefront/tema'
+import { esSalud } from '@/modules/turnos/datos'
 import { Volver } from '../piezasPanel'
 import { Boton, BotonIcono, CampoLibre, Dato, FilaSwitch, SecCard, ShellFuncion, Vacio, VistaCliente, BotonVista } from './ui'
 import type { PropsFuncion } from './tipos'
@@ -227,6 +228,11 @@ function Editor(p: PropsFuncion & { inicial: CatalogoGuardado; whatsapp: string 
             </div>
           )
           : <p className="rv-ayuda" style={{ margin: 0 }}>Tenés {lista.length === 1 ? '1 producto' : `${lista.length} productos`} y {visibles.length === 1 ? '1 se ve' : `${visibles.length} se ven`} en tu página{activo ? '' : ' cuando prendas el catálogo'}.</p>}
+        {esSalud(rubro) && (
+          <p className="rv-ayuda" role="note" style={{ margin: '10px 0 0' }}>
+            Cargá solo productos de venta libre, como cremas o accesorios. Los medicamentos no van en el catálogo.
+          </p>
+        )}
         {sinWhatsapp && (
           <p className="rv-ayuda" role="note" style={{ margin: '10px 0 0', display: 'flex', gap: 6, alignItems: 'flex-start' }}>
             <MessageCircle size={14} aria-hidden style={{ flexShrink: 0, marginTop: 2, color: 'var(--color-primary)' }} />
