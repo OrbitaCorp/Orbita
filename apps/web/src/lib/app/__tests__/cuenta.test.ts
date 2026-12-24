@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import type { AuthUser } from '@/lib/auth/AuthContext'
 import { avisaLaEntrada, cuentaDe, EVENTO_SALIR } from '../cuenta'
 
-// De quién es la sesión, para la app de celular: con una del equipo de Órbita la
+// La sesión, a los ojos de la app de celular: es del equipo de Órbita, y con ella la
 // app pide la huella, la cara o el patrón del teléfono (apps/mobile/src/bloqueo).
 // Acá se cuida el acuerdo entre las dos puntas, que viven en carpetas distintas.
 
@@ -12,14 +12,14 @@ const negocio = { id: 'b1', name: 'Mi negocio', subdomain: 'minegocio', mode: 'F
 const leer = (...ruta: string[]) => readFileSync(join(process.cwd(), ...ruta), 'utf8')
 
 describe('cuentaDe()', () => {
-  it('el superadmin es del equipo; un dueño o un empleado, de un negocio', () => {
+  it('el superadmin es del equipo; el dueño o el empleado de un negocio no cuenta para la app', () => {
     const admin = { type: 'platform_admin', admin: { id: 'a1', name: 'Ale', email: 'ale@orbita.site', role: 'SUPERADMIN' } } as unknown as AuthUser
     const dueno = { type: 'member', member: { id: 'm1', name: 'Ana', email: 'ana@x.com' }, role: 'owner', permissions: [], business: negocio } as AuthUser
     expect(cuentaDe(admin)).toBe('equipo')
-    expect(cuentaDe(dueno)).toBe('negocio')
+    expect(cuentaDe(dueno)).toBeNull()
   })
 
-  it('un cliente de una tienda no tiene panel, y sin sesión no hay cuenta', () => {
+  it('un cliente de una tienda tampoco, y sin sesión no hay cuenta', () => {
     const cliente = { type: 'customer', customer: { id: 'c1', firstName: 'Cli', lastName: null, email: null, avatarUrl: null }, business: negocio } as AuthUser
     expect(cuentaDe(cliente)).toBeNull()
     expect(cuentaDe(null)).toBeNull()
@@ -45,8 +45,10 @@ describe('quién le avisa a la app', () => {
     expect(entrada).toContain('recien: entrandoConClave.current')
   })
 
-  it('la entrada contempla la cuenta con más de un negocio (si no, queda en "Entrando…")', () => {
-    expect(leer('src', 'pages', 'app', 'index.tsx')).toContain("resultado.type === 'elegir_espacio'")
+  it('la entrada no deja en "Entrando…" a la cuenta de un negocio, tenga uno o varios', () => {
+    const entrada = leer('src', 'pages', 'app', 'index.tsx')
+    expect(entrada).toContain("resultado.type !== 'platform_admin'")
+    expect(entrada).toContain("resultado.type !== 'elegir_espacio'")
   })
 })
 
@@ -56,7 +58,8 @@ describe('el acuerdo con la app (apps/mobile)', () => {
 
   it('la app entiende el aviso de la cuenta con los mismos valores', () => {
     expect(mensajes).toContain("case 'cuenta':")
-    expect(mensajes).toContain("m.de === 'equipo' || m.de === 'negocio'")
+    expect(mensajes).toContain("m.de === 'equipo'")
+    expect(mensajes).not.toContain("'negocio'")
   })
 
   it('el pedido de cerrar la sesión llega con el evento que la web escucha', () => {

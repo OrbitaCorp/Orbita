@@ -7,6 +7,7 @@ import { useState } from 'react'
 import { ArrowRight } from 'lucide-react'
 import { duracionTxt } from '@/lib/reservas/fechas'
 import { BarraGuardar, Nota, Seccion, Selector } from '@/design-system/reservas/piezas'
+import { nochesMaximasDe } from '@/lib/reservas/estadia'
 import { TIPOS, esMensual, mesesTxt, palabrasDe, type NegocioAlquiler, type Propiedad } from '../../datos'
 import type { Vista } from '../navegacion'
 import { HORAS, PaginaForm, igual, type Form } from './comun'
@@ -65,7 +66,10 @@ export default function Reglas({ negocio, onGuardar, onIr }: Form & { onIr: (vis
                         <Selector label="Máximo de meses" valor={p.mensual.maxMeses} onChange={x => editarProp(p.id, { mensual: { ...p.mensual!, maxMeses: x } })} opciones={MESES_OPCIONES.filter(n => n >= p.mensual!.minMeses).map(n => ({ id: n, label: mesesTxt(n) }))} />
                       </>
                     ) : (
-                      <Selector label="Mínimo de noches" valor={p.tarifa.minNoches} onChange={x => editarProp(p.id, { tarifa: { ...p.tarifa, minNoches: x } })} opciones={[1, 2, 3, 5, 7].map(n => ({ id: n, label: n === 1 ? '1 noche' : `${n} noches` }))} />
+                      <>
+                        <Selector label="Mínimo de noches" valor={p.tarifa.minNoches} onChange={x => editarProp(p.id, { tarifa: { ...p.tarifa, minNoches: x } })} opciones={[1, 2, 3, 5, 7].map(n => ({ id: n, label: n === 1 ? '1 noche' : `${n} noches` }))} />
+                        <Selector label="Máximo desde el sitio" valor={nochesMaximasDe(p.tarifa)} onChange={x => editarProp(p.id, { tarifa: { ...p.tarifa, maxNoches: x } })} opciones={[...new Set([7, 14, 30, 60, 90, nochesMaximasDe(p.tarifa)])].filter(n => n >= p.tarifa.minNoches).sort((a, b) => a - b).map(n => ({ id: n, label: `${n} noches` }))} />
+                      </>
                     )}
                     <Selector label="Entrada desde" valor={p.checkIn} onChange={x => editarProp(p.id, { checkIn: x })} opciones={HORAS.slice(8, 22)} />
                     <Selector label="Salida hasta" valor={p.checkOut} onChange={x => editarProp(p.id, { checkOut: x })} opciones={HORAS.slice(7, 20)} />

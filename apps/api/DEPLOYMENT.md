@@ -666,30 +666,65 @@ con `https://api.orbita.site/api/v1/mcp`. Requiere un plan de Claude que permita
 
 ## Notificaciones de la app de celular
 
-La app de iOS y Android (`apps/mobile`) recibe en el teléfono los avisos del negocio: un pedido, un pago, una
-reserva, un chat que pide respuesta. Las manda esta API (`src/notificaciones-app/`) por el servicio de Expo, que
-entrega a Apple y a Google con un solo pedido HTTP. Cómo funciona de punta a punta: `apps/mobile/README.md`
-§ Notificaciones.
+La app de iOS y Android (`apps/mobile`) es del equipo de Órbita y recibe en el teléfono los avisos de la
+plataforma: una consulta de soporte, un cobro para revisar, alguien que pide hablar con una persona, un negocio
+nuevo. Las manda esta API (`src/notificaciones-app/`, `avisos-del-equipo.ts` y `NotificacionesEquipoService`) por
+el servicio de Expo, que entrega a Apple y a Google con un solo pedido HTTP. Cómo funciona de punta a punta:
+`apps/mobile/README.md` § Notificaciones.
 
-- **Migración** `20261207120000_dispositivos_app`: agrega la tabla `dispositivos_app` (un teléfono por fila, atado a
-  la sesión del panel con la que se registró). Es aditiva: `./deploy/prisma-prod.sh migrate deploy` antes de
-  `deploy.sh`, como siempre.
+- **Migración** `20261222150000_dispositivos_equipo`: agrega la tabla `dispositivos_equipo` (un teléfono por fila,
+  atado a la sesión del superadmin con la que se registró). Es aditiva: `./deploy/prisma-prod.sh migrate deploy`
+  antes de `deploy.sh`, como siempre.
 - **Secretos: ninguno obligatorio.** El servicio de Expo no pide clave para mandar. `EXPO_ACCESS_TOKEN` hace falta
   solo si se prende "Enhanced Security for Push Notifications" en expo.dev; ese día se suma a Secret Manager y a
   `SECRETS=` de `deploy.sh`. `EXPO_PUSH_API` es solo para probar en local contra un servidor que hace de Expo
   (`apps/mobile/scripts/expo-de-prueba.cjs`): no va en producción ni en staging.
 - **Sin cron.** El aviso sale en el mismo pedido que lo dispara (el pedido a Expo va primero, porque con
   `--cpu-throttling` lo que queda para después de responder casi no recibe CPU). Los teléfonos de sesiones
-  vencidas o revocadas se borran en el envío siguiente de ese negocio; los que Expo informa como desinstalados,
-  también.
-- **La sesión del panel dura 60 días adentro de la app** (7 en el navegador): `APP_MEMBER_REFRESH_DAYS` en
+  vencidas o revocadas y los de quien se desactivó en Admins se borran en el envío siguiente; los que Expo informa
+  como desinstalados, también.
+- **A quién le llega:** a quien puede abrir la pantalla del aviso, según su rol (`EVENTOS_DEL_EQUIPO`). Lo de
+  cobros, solo a los superadmin. El mail a soporte o a `ALERTAS_PLATAFORMA_EMAIL` sigue saliendo igual.
+- **La sesión del equipo dura 60 días adentro de la app** (7 en el navegador): `APP_PLATFORM_ADMIN_REFRESH_DAYS` en
   `auth.service.ts`. El BFF de la web marca el pedido cuando viene de la app.
-- **Para que lleguen a un teléfono real** faltan cuentas, no código: el proyecto de Expo, Firebase para Android y la
-  cuenta de Apple (`apps/mobile/README.md` § Lo que falta para que salgan de verdad). Hasta entonces la app no
-  ofrece activarlas y esta parte de la API no manda nada: sin teléfonos registrados, el envío no hace ningún
-  pedido a Expo.
+- **Para que lleguen a un teléfono real** faltan cuentas, no código (`apps/mobile/README.md` § Lo que falta para
+  que salgan de verdad). El proyecto de Expo ya está (22/12/2026). Faltan Firebase para Android, que quedó en
+  espera por decisión de Ale (23/12/2026: la organización de Google no deja crear la clave que pide Expo, la
+  política `iam.disableServiceAccountKeyCreation`, y permitirlo lo decide él), y la cuenta de Apple para el
+  iPhone. Hasta entonces la app no ofrece activarlas y esta parte de la API no manda nada: sin teléfonos
+  registrados, el envío no hace ningún pedido a Expo.
 - **Staging:** comparte la base de dev, así que un teléfono registrado contra staging recibe también lo que pase en
-  local con ese negocio.
+  local.
+- **Lo que quedó de cuando la app era de los negocios** (hasta el 22/12/2026) y ya no se usa: `NotificacionesAppService`,
+  la tabla `dispositivos_app` (migración `20261207120000_dispositivos_app`, vacía), los `celular:` de
+  `notifications.service.ts` y `APP_MEMBER_REFRESH_DAYS`. A `POST /app/dispositivos` ya no puede registrarse el
+  teléfono de un negocio (responde 401). Se limpia en dos pasos: primero el código y, en otra versión, la tabla
+  (§ Rollback).
+
+## La cuenta de demostración para las tiendas (rol REVISOR)
+
+Apple y Google piden un usuario y una contraseña para revisar una app que tiene inicio de sesión, y el superadmin
+muestra los datos de todos los negocios. Por eso existe un rol de `platform_admins` que no es del equipo: `REVISOR`
+(decisión de Ale, 23/12/2026).
+
+- **Migración** `20261223150000_rol_revisor`: suma el valor `REVISOR` al enum `PlatformAdminRole`. Aditiva.
+- **Qué puede:** nada, salvo su propia sesión. El `AuthGuard` global le responde 403 en toda ruta que no lleve
+  `@AbiertoAlRevisor()`, del controlador que sea, y esa lista es cerrada: `GET /auth/me` y
+  `POST /platform/me/change-password` (este solo mientras tiene la contraseña temporal). Una ruta nueva nace cerrada
+  para ella. `test/unit/platform.rol-revisor.unit-spec.ts` fija la lista: si alguien abre otra ruta, se rompe.
+- **Entra sin el código por mail** (`AuthService.segundoFactorOSesion`): quien revisa no tiene ese correo. Ningún
+  otro rol hereda el atajo, tampoco en desarrollo.
+- **Lo que ve:** un superadmin de demostración, con negocios y consultas inventados que arma la web sin pedirle
+  nada a la API (`apps/web/src/lib/platform/demo`).
+- **El teléfono:** puede registrarlo y mandarse la notificación de prueba (son rutas de su propia sesión), pero
+  ningún aviso de verdad la tiene entre sus destinatarios (`EVENTOS_DEL_EQUIPO`).
+- **Cómo se crea:** un superadmin, desde Superadmin → Admins → nuevo admin con el rol «Revisor de las tiendas».
+  Le llega la contraseña temporal por mail; alguien del equipo entra una vez y elige la definitiva. Después esa
+  cuenta ya no puede cambiarla sola: se la cambia un superadmin desde Admins (así quien revisa en una tienda no
+  deja afuera a quien revisa en la otra).
+- **Dónde viven el usuario y la contraseña:** solo en App Store Connect y en Google Play Console (Acceso a la
+  app). Nunca en el repositorio, que es público. Conviene cambiarla cuando termina una revisión.
+- **Si hay que cortarla:** desactivar la cuenta en Admins. Deja de valer en el pedido siguiente.
 
 ## Ver logs
 

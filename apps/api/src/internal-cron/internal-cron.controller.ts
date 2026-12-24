@@ -261,6 +261,12 @@ export class InternalCronController {
     } catch (e) {
       this.logger.error(`Reservas retenidas vencidas: no se pudo correr — ${describeError(e)}`);
     }
+    // Alquileres: avisa a quien le queda un día para la seña y libera las que no la pagaron en 48 horas.
+    try {
+      await this.reservasMantenimiento?.liberarSinSena();
+    } catch (e) {
+      this.logger.error(`Reservas sin seña: no se pudo correr — ${describeError(e)}`);
+    }
     // Quien esperaba un horario que ya empezó sale de la lista de espera: prolijidad, igual que lo de arriba.
     try {
       await this.reservasMantenimiento?.cerrarEsperasPasadas();
@@ -322,6 +328,20 @@ export class InternalCronController {
     } catch (e) {
       this.logger.error(`Retomar charlas de WhatsApp: no se pudo correr — ${describeError(e)}`);
     }
+    // Quien creó su tienda por WhatsApp y dejó de contestar: al día siguiente sigue con el paso que le falta.
+    let primerosPasos: { enviados: number } | undefined;
+    try {
+      primerosPasos = await this.whatsappVentas?.seguirPrimerosPasos();
+    } catch (e) {
+      this.logger.error(`Primeros pasos por WhatsApp: no se pudo correr — ${describeError(e)}`);
+    }
+    // La muestra con las fotos del comercio: sus tres seguimientos, y apagar las que vencieron.
+    let muestras: { enviados: number; vencidas: number } | undefined;
+    try {
+      muestras = await this.whatsappVentas?.seguirMuestras();
+    } catch (e) {
+      this.logger.error(`Muestras por WhatsApp: no se pudo correr — ${describeError(e)}`);
+    }
     // La plantilla del reporte semanal se pide a Meta apenas existe la API nueva, no recién el lunes: así llega
     // aprobada al primer envío. Una vez creada es una lectura de la base (el lunes ya no la vuelve a pedir).
     let plantillaReporte: string | null | undefined;
@@ -365,7 +385,7 @@ export class InternalCronController {
     } catch (e) {
       this.logger.error(`Aviso a los dueños por WhatsApp: no se pudo correr — ${describeError(e)}`);
     }
-    return { publicaciones, moderacion, reservas, dominios, calendarios, recordatorios, plantillas, porWhatsapp, charlasRetomadas, plantillaReporte, plantillasPedido, pruebasVencidas, captacion };
+    return { publicaciones, moderacion, reservas, dominios, calendarios, recordatorios, plantillas, porWhatsapp, charlasRetomadas, plantillaReporte, plantillasPedido, pruebasVencidas, captacion, muestras, primerosPasos };
   }
 
   /**

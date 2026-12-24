@@ -12,7 +12,7 @@ import { diaSemana, fechaCorta, fechaLarga, fechaRelativa, hhmm, rangoTxt, sumar
 import { franjasDelDia } from '@/lib/reservas/disponibilidad'
 import { pesos } from '@/lib/reservas/precio'
 import { chocaRango, motivoNoReservable, primeraEntradaLibre, salidaDeMeses, salidaMaxima } from '@/lib/reservas/estadia'
-import { AHORA, HOY, aperturaDe, bloqueoEn, bloquesDe, bloquesLibresEn, clientePorId, cuenta, esMensual, mesesTxt, nochesTxt, ocupadoDelDia, palabrasDe, rangosOcupados, type Cliente, type NegocioAlquiler, type Propiedad, type Reserva, type Salon } from '../datos'
+import { AHORA, HOY, aperturaDe, bloqueoEn, bloquesDe, bloquesLibresEn, clientePorId, cuenta, esMensual, mesesTxt, nochesTxt, ocupadoDelDia, palabrasDe, rangosOcupados, type CambioReserva, type Cliente, type NegocioAlquiler, type Propiedad, type Reserva, type Salon } from '../datos'
 import { Campo, Chip, Encabezado, Kpi, Selector, Vacio } from '@/design-system/reservas/piezas'
 import { CSS_TIRA, Detalle, NuevaReserva, TiraDias } from './Reservas'
 import { sinFoto } from './configuracion/fotos'
@@ -27,7 +27,7 @@ interface P {
   reservas: Reserva[]
   clientes: Cliente[]
   onReservar: (r: Reserva, c: Cliente) => void
-  onCambiar: (id: string, cambio: Partial<Reserva>, aviso?: string) => void
+  onCambiar: (id: string, cambio: CambioReserva, aviso?: string) => void
 }
 
 const CSS = `

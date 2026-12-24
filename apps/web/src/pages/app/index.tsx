@@ -4,12 +4,9 @@ import Link from 'next/link'
 import { AlertCircle, Eye, EyeOff, Lock, Mail, ShieldCheck } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
 import { AuthError } from '@/lib/auth/authClient'
-import { apexUrl, sesionViajaASubdominios, tenantUrl } from '@/lib/tenant'
+import { apexUrl } from '@/lib/tenant'
 import { destinoDeEntrada, pedidoDeLaUrl } from '@/lib/app/destino'
 import { cuentaDe } from '@/lib/app/cuenta'
-import type { ElegirEspacio as OpcionesDeEspacio } from '@/lib/auth/espacios'
-import { ElegirEspacio } from '@/components/cuenta/ElegirEspacio'
-import { anchoDeLaTarjeta } from '@/components/cuenta/rubrosDeEspacios'
 import { avisarALaApp } from '@/lib/app/puente'
 import { useDatosDeApp } from '@/lib/app/enApp'
 import { OrbitaLogo } from '@/design-system/components/OrbitaLogo'
@@ -18,26 +15,28 @@ import { EstiloTurnos } from '@/modules/turnos/_shared/orbita/estilo'
 
 // ─── La puerta de la app de Órbita (iOS y Android) ──────────────────────────
 //
-// Es lo primero que abre la app (apps/mobile): orbita.site/app. Una sola
-// pantalla para todos los rubros y para todos los que tienen un panel:
+// Es lo primero que abre la app (apps/mobile): orbita.site/app. La app es del
+// equipo de Órbita (quienes administran la plataforma) y lleva a un solo lugar,
+// el superadmin:
 //
-//   - Si ya hay una sesión viva en el teléfono, no muestra nada y va derecho al
-//     panel que le toca (lib/app/destino.ts): cada vez que se abre la app.
-//   - Si no hay sesión, pide usuario y contraseña, y después va al mismo lugar.
-//
-// Al equipo de Órbita, además, el código que llega por mail: una vez por
-// teléfono. Desde ahí la app le pide la huella, la cara o el patrón cada vez
-// que se abre, en vez de todo eso (apps/mobile/src/bloqueo). Por eso esta
-// pantalla le avisa a la app de quién es la sesión y si la persona recién entró
-// con su contraseña: a esa no se le pide además la huella.
+//   - Si ya hay una sesión del equipo viva en el teléfono, no muestra nada y va
+//     derecho al superadmin (lib/app/destino.ts): cada vez que se abre la app.
+//   - Si no hay sesión, pide email y contraseña, y el código que llega por
+//     mail: una vez por teléfono. Desde ahí la app pide la huella, la cara o el
+//     patrón cada vez que se abre, en vez de todo eso (apps/mobile/src/bloqueo).
+//     Por eso esta pantalla le avisa a la app que hay una sesión del equipo y si
+//     la persona recién entró con su contraseña: a esa no se le pide además la
+//     huella.
+//   - La cuenta de un negocio no entra: se le dice que su panel está en el
+//     navegador y, si la sesión llegó a abrirse con este formulario, se cierra.
+//     La que ya estaba abierta (alguien que abre /app en su navegador con el
+//     panel de su negocio en otra pestaña) no se toca.
 //
 // La sesión es la misma de la web (cookie httpOnly de refresh, ver
 // lib/auth/bff.ts): la app no guarda contraseñas ni tokens por su cuenta.
 //
 // En qué se diferencia de /login, a propósito:
-//   - No ofrece crear una cuenta ni lleva a los planes: las tiendas de apps no
-//     permiten vender un servicio digital adentro de una app por fuera de su
-//     sistema de pagos. La cuenta se crea en la web.
+//   - No ofrece crear una cuenta ni lleva a los planes: no es para clientes.
 //   - No tiene "Continuar con Google": Google rechaza el inicio de sesión
 //     dentro de la vista web de una app.
 //   - No tiene "Atrás" a la portada: en la app no hay portada.
@@ -47,10 +46,13 @@ import { EstiloTurnos } from '@/modules/turnos/_shared/orbita/estilo'
 // También abre en un navegador común (sirve para probarla), pero no se indexa.
 // El contrato completo con la app está en apps/mobile/README.md.
 
-const URLS = { urlDelNegocio: tenantUrl, urlDeOrbita: apexUrl }
+const URLS = { urlDeOrbita: apexUrl }
+
+const SOLO_EQUIPO = 'Esa cuenta es de un negocio y esta app es solo para el equipo de Órbita. Tu panel está en orbita.site, desde el navegador.'
+const SESION_DE_NEGOCIO = 'Tenés abierta la sesión de un negocio. Esta app es solo para el equipo de Órbita: entrá con una cuenta del equipo.'
 
 export default function EntradaDeLaApp() {
-  const { status, user, login, verifyPlatformAdminCode } = useAuth()
+  const { status, user, login, logout, verifyPlatformAdminCode } = useAuth()
   const app = useDatosDeApp()
 
   const [email, setEmail] = useState('')
@@ -65,9 +67,6 @@ export default function EntradaDeLaApp() {
   // código que llegó por mail (RBT-647).
   const [emailDelCodigo, setEmailDelCodigo] = useState<string | null>(null)
   const [codigo, setCodigo] = useState('')
-  // La misma cuenta tiene más de un negocio (lib/auth/espacios.ts): la contraseña
-  // ya está bien y falta elegir a cuál entrar.
-  const [opciones, setOpciones] = useState<OpcionesDeEspacio | null>(null)
 
   const idEmail = useId()
   const idClave = useId()
@@ -81,28 +80,29 @@ export default function EntradaDeLaApp() {
   // se espera la respuesta, y el aviso a la app sale en ese mismo instante.
   const entrandoConClave = useRef(false)
 
-  // Al tocar una notificación, la app abre /app?ir=<pantalla>&negocio=<subdominio>:
+  // Al tocar una notificación, la app abre /app?ir=<pantalla del superadmin>:
   // con sesión va derecho a esa pantalla, y sin sesión, después de entrar.
   const [pedido] = useState(() => (typeof window === 'undefined' ? null : pedidoDeLaUrl(window.location.search)))
 
-  // Con sesión (la que ya estaba, o la que se acaba de crear al entrar), a su panel.
-  const destino = status === 'authenticated' && user ? destinoDeEntrada(user, { ...URLS, viajaASubdominios: sesionViajaASubdominios() }, pedido) : null
+  // Con sesión del equipo (la que ya estaba, o la que se acaba de crear al entrar), al superadmin.
+  const destino = status === 'authenticated' && user ? destinoDeEntrada(user, URLS, pedido) : null
   const urlDestino = destino?.tipo === 'ir' ? destino.url : null
-  const sinPanel = destino?.tipo === 'sin-panel'
+  // Una sesión que no es del equipo: se muestra el formulario, con el aviso.
+  const soloEquipo = destino?.tipo === 'solo-equipo'
   const cuenta = status === 'authenticated' ? cuentaDe(user) : null
 
   useEffect(() => {
     if (!urlDestino) return
-    // Primero de quién es la sesión: la app decide si pide la huella antes de mostrar el panel.
+    // Primero que la sesión es del equipo: la app decide si pide la huella antes de mostrar el superadmin.
     if (cuenta) avisarALaApp({ tipo: 'cuenta', de: cuenta, recien: entrandoConClave.current })
     avisarALaApp({ tipo: 'entrada', estado: 'redirigiendo' })
     window.location.replace(urlDestino)
   }, [urlDestino, cuenta])
 
-  // Sin sesión: la app ya puede sacar su pantalla de carga y mostrar el formulario.
+  // Sin sesión del equipo: la app ya puede sacar su pantalla de carga y mostrar el formulario.
   useEffect(() => {
-    if (status === 'anonymous' || sinPanel) avisarALaApp({ tipo: 'entrada', estado: 'formulario' })
-  }, [status, sinPanel])
+    if (status === 'anonymous' || soloEquipo) avisarALaApp({ tipo: 'entrada', estado: 'formulario' })
+  }, [status, soloEquipo])
 
   function alEditar(guardar: (v: string) => void) {
     return (v: string) => {
@@ -127,14 +127,17 @@ export default function EntradaDeLaApp() {
         entrandoConClave.current = false
         setEmailDelCodigo(resultado.email)
         setEnviando(false)
-      } else if (resultado.type === 'elegir_espacio') {
-        // Tampoco entró todavía: le falta elegir el negocio. De ahí va derecho a su panel.
+      } else if (resultado.type !== 'platform_admin') {
+        // La cuenta de un negocio (o la que tiene que elegir entre varios): acá
+        // no entra. Si la sesión llegó a abrirse, se cierra: la app no puede
+        // quedar con una sesión que no va a mostrar.
         entrandoConClave.current = false
-        setOpciones(resultado)
+        if (resultado.type !== 'elegir_espacio') await logout()
         setClave('')
+        setError(SOLO_EQUIPO)
         setEnviando(false)
       }
-      // Si entró, el efecto de arriba lo lleva a su panel; el botón queda en
+      // Si entró, el efecto de arriba lo lleva al superadmin; el botón queda en
       // "Entrando…" hasta que cambia la página.
     } catch (err) {
       // El backend contesta lo mismo para una contraseña mal y para un email
@@ -174,7 +177,8 @@ export default function EntradaDeLaApp() {
   }
 
   const resolviendo = status === 'loading' || !!urlDestino
-  const mensajeDeError = error || (sinPanel ? 'Esta cuenta no tiene un panel para administrar.' : '')
+  // Mientras se cierra la sesión recién rechazada no se muestra el otro aviso: el botón sigue en "Entrando…".
+  const mensajeDeError = error || (soloEquipo && !enviando ? SESION_DE_NEGOCIO : '')
 
   return (
     <div className="tuo-espacio ap-pantalla">
@@ -196,7 +200,7 @@ export default function EntradaDeLaApp() {
         </div>
 
         {resolviendo ? (
-          <p className="ap-estado" role="status">{urlDestino ? 'Entrando a tu panel…' : 'Un momento…'}</p>
+          <p className="ap-estado" role="status">{urlDestino ? 'Entrando…' : 'Un momento…'}</p>
         ) : emailDelCodigo ? (
           <form className="ap-tarjeta" onSubmit={verificarCodigo} noValidate>
             <h1 className="ap-titulo">Verificá tu acceso</h1>
@@ -236,16 +240,10 @@ export default function EntradaDeLaApp() {
               Volver
             </button>
           </form>
-        ) : opciones ? (
-          <div className="ap-tarjeta" style={{ maxWidth: anchoDeLaTarjeta(opciones.espacios.length) }}>
-            <h1 className="ap-titulo">¿A cuál querés entrar?</h1>
-            <p className="ap-bajada">Tu cuenta tiene más de un negocio.</p>
-            <ElegirEspacio opciones={opciones} onVolver={() => { setOpciones(null); setError('') }} />
-          </div>
         ) : (
           <form className="ap-tarjeta" onSubmit={entrar} noValidate>
-            <h1 className="ap-titulo">Ingresá a tu negocio</h1>
-            <p className="ap-bajada">Con el mismo email y contraseña que usás en la web.</p>
+            <h1 className="ap-titulo">Equipo de Órbita</h1>
+            <p className="ap-bajada">Entrá con tu cuenta del equipo.</p>
 
             {mensajeDeError && <Aviso id={idError} texto={mensajeDeError} />}
 

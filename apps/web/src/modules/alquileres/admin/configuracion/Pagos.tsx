@@ -12,6 +12,7 @@ import { PaginaForm, igual, num, type Form } from './comun'
 import { BotonConfirmar } from '../piezas'
 import { SENA_A_TIEMPO as A_TIEMPO, SENA_TARDE as TARDE, milesTxt } from '../../datos/textos'
 import { plazoTxt } from './Reglas'
+import CobroOnline from './CobroOnline'
 
 const de = (n: NegocioAlquiler) => ({ senaPct: n.senaPct, pagos: n.pagos, telefono: n.telefono, depositos: Object.fromEntries(n.salones.map(s => [s.id, s.deposito])) as Record<string, number> })
 
@@ -20,8 +21,8 @@ const de = (n: NegocioAlquiler) => ({ senaPct: n.senaPct, pagos: n.pagos, telefo
  * `real`: el panel de un negocio de verdad. Queda lo que la API guarda hoy: el
  * porcentaje de seña, si se devuelve al cancelar a tiempo y lo que el sitio le
  * muestra a quien pidió una reserva para coordinar la seña (WhatsApp, alias y
- * titular). Todavía no se cobra online, así que no hay formas de pago que
- * elegir ni Mercado Pago que conectar; "si cancelan tarde" tampoco se guarda.
+ * titular). El cobro con Mercado Pago va aparte (CobroOnline.tsx) y se guarda
+ * al tocarlo; "si cancelan tarde" no se guarda.
  */
 export default function Pagos({ negocio, onGuardar, onIr, real = false }: Form & { onIr: (vista: Vista) => void; real?: boolean }) {
   const [v, setV] = useState(de(negocio))
@@ -60,8 +61,10 @@ export default function Pagos({ negocio, onGuardar, onIr, real = false }: Form &
           <p className="ala-pie-nota">{v.senaPct === 0 ? 'Sin seña: la reserva queda confirmada en el momento y todo se paga en el lugar.' : `Por ejemplo, ${ejemplo.que}: total ${pesos(ejemplo.total)}, seña ${pesos(senaEjemplo)}${senaEjemplo < ejemplo.total ? ` y ${pesos(ejemplo.total - senaEjemplo)} en el lugar` : ''}.`}</p>
         </Seccion>
 
+        {real && <CobroOnline pideSena={negocio.senaPct > 0} />}
+
         {real && (
-          <Seccion titulo="Para coordinar la seña" bajada="Todavía no se cobra online: quien pide una reserva en tu sitio ve estos datos para escribirte y transferirte. Vos la confirmás cuando llega la plata.">
+          <Seccion titulo="Seña por transferencia" bajada="Quien reserva en tu sitio ve estos datos para escribirte y transferirte. Vos confirmás la reserva cuando llega la plata.">
             <Campo label="WhatsApp para reservas" value={v.telefono} onChange={x => setV({ ...v, telefono: x })} inputMode="tel" autoComplete="tel" placeholder="Con código de área" ayuda="Tu sitio ofrece escribirte acá, con el código de la reserva ya armado." />
             <div className="rv-dos" style={{ marginTop: 14 }}>
               <Campo label="Alias para transferir" value={v.pagos.alias} onChange={x => setPagos({ alias: x })} autoComplete="off" ayuda="Opcional. Sin alias, el sitio pide que te escriban." />

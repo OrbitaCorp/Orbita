@@ -64,6 +64,9 @@ export function cuandoEs(r: { inicio: Date; fin: Date }): string {
   return `${dia} de ${hhmm(ini)} a ${hhmm(fin)}`;
 }
 
+/** "viernes, 25 de diciembre a las 10:40": un instante dicho en palabras, en hora de Argentina. */
+export const momentoEs = (d: Date): string => `${FECHA_LARGA.format(d)} a las ${hhmm(fechaYMinutos(d).minutos)}`;
+
 /** Dos tramos se pisan si comparten al menos un minuto. Tocarse en el borde no es pisarse. */
 export const seSolapan = (a: Tramo, b: Tramo): boolean => a[0] < b[1] && b[0] < a[1];
 

@@ -8,10 +8,10 @@
 //
 // La regla tiene dos datos:
 //
-//   - `cuenta`: de quién es la sesión que hay en la vista web. Lo dice la web
-//     (apps/web/src/lib/app/cuenta.tsx) y, por las dudas, la dirección: lo que
-//     está bajo /superadmin es del equipo. Solo el equipo queda detrás del
-//     bloqueo; el panel de un negocio se abre como siempre.
+//   - `cuenta`: si hay una sesión del equipo en la vista web. Lo dice la web
+//     (apps/web/src/lib/app/cuenta.ts) y, por las dudas, la dirección: lo que
+//     está bajo /superadmin es del equipo. La app es solo del equipo, así que
+//     toda sesión queda detrás del bloqueo.
 //   - `presente`: la persona ya demostró ser quien es en este rato de uso, con
 //     el teléfono o porque acaba de entrar con su contraseña. Se pierde al
 //     cerrar la app y al dejarla en segundo plano más de un minuto.
@@ -20,10 +20,10 @@
 // (__tests__/regla.test.ts). Lo que la hace andar en el teléfono está en
 // useBloqueo.ts.
 
-export type Cuenta = 'equipo' | 'negocio'
+export type Cuenta = 'equipo'
 
 export interface Estado {
-  /** De quién es la sesión, según lo último que se supo. null = no hay (o todavía no se sabe). */
+  /** La sesión del equipo, según lo último que se supo. null = no hay (o todavía no se sabe). */
   cuenta: Cuenta | null
   /** Ya demostró ser quien es en este rato de uso. */
   presente: boolean
@@ -32,7 +32,7 @@ export interface Estado {
 export type Suceso =
   // La app recién abre: lo que quedó guardado de la vez anterior (guardado.ts).
   | { tipo: 'arranque'; guardada: Cuenta | null }
-  // La página dijo de quién es la sesión. `recien`: acaba de entrar con su contraseña, en la entrada de la app.
+  // La página dijo que hay una sesión del equipo. `recien`: acaba de entrar con su contraseña, en la entrada de la app.
   | { tipo: 'cuenta'; de: Cuenta; recien: boolean }
   // La entrada de la app muestra el formulario: no hay sesión que cuidar.
   | { tipo: 'sin-sesion' }

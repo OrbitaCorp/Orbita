@@ -120,6 +120,7 @@ model Business {
   marketingInstagramComentarios MarketingInstagramComentario[]
   marketingWhatsappBot MarketingWhatsappBot?
   altasWhatsapp        AltaWhatsapp[]
+  muestrasWhatsapp     MuestraWhatsapp[]
   discounts            Discount[]
   discountRedemptions  DiscountRedemption[]
   returns              Return[]
@@ -772,6 +773,7 @@ model RefreshToken {
 
   business        Business?        @relation(fields: [businessId], references: [id])
   dispositivosApp DispositivoApp[]
+  dispositivosEquipo DispositivoEquipo[]
 
   @@index([userId, userType])
   @@index([businessId])
@@ -1988,6 +1990,8 @@ model WhatsappOwnerNumber {
   // Lo que mandó para importar (un Excel o filas pegadas), ya leído y validado, esperando el "Importar".
   importacion   Json?
   importacionAt DateTime? @map("importacion_at")
+  // Los primeros pasos después de crear la tienda por WhatsApp, de a uno (whatsapp-dueno-pasos.ts). Null: no está en la guía.
+  primerosPasos Json?     @map("primeros_pasos")
   createdAt     DateTime  @default(now()) @map("created_at")
 
   business Business              @relation(fields: [businessId], references: [id])
@@ -2198,6 +2202,47 @@ model AltaWhatsapp {
   @@index([businessId, waId])
   @@index([businessId, estado, creadaAt])
   @@map("altas_whatsapp")
+}
+
+// La muestra que Orbi le arma a un comercio con las fotos que manda por el WhatsApp de la empresa
+// (marketing/whatsapp-ventas/muestra, docs/marketing/CAPTACION-WHATSAPP.md). Una por número: si vence y vuelve, es la misma.
+model MuestraWhatsapp {
+  id             String                @id @default(uuid())
+  businessId     String                @map("business_id") // el negocio de la empresa
+  waId           String                @map("wa_id")
+  conversationId String                @map("conversation_id")
+  estado         MuestraWhatsappEstado
+  negocio        String? // null = todavía no dijo cómo se llama (no venía de la lista de leads)
+  subrubro       String? // la categoría del lead
+  desde          DateTime // las fotos de la charla cuentan desde acá
+  fotos          String[]              @default([]) // las que ya son un producto de la muestra
+  // La tienda de la muestra (Business con isTest y hiddenFromSearch, sin dueño ni suscripción). Sin relación, como AltaWhatsapp.
+  tiendaId       String?               @map("tienda_id")
+  listaAt        DateTime?             @map("lista_at")
+  venceAt        DateTime?             @map("vence_at")
+  // Cada aviso va una sola vez: la marca se pone antes de mandarlo.
+  avisoFotosAt   DateTime?             @map("aviso_fotos_at")
+  avisoListaAt   DateTime?             @map("aviso_lista_at")
+  avisoVenceAt   DateTime?             @map("aviso_vence_at")
+  createdAt      DateTime              @default(now()) @map("created_at")
+  updatedAt      DateTime              @updatedAt @map("updated_at")
+
+  business Business @relation(fields: [businessId], references: [id])
+
+  @@unique([businessId, waId])
+  @@index([estado, venceAt])
+  @@map("muestras_whatsapp")
+}
+
+enum MuestraWhatsappEstado {
+  NOMBRE // falta el nombre del negocio
+  ESPERANDO_FOTOS
+  ARMANDO
+  LISTA
+  ACEPTADA // dijo que la quiere: está haciendo el alta
+  TIENDA // el alta terminó y los productos pasaron a su tienda
+  VENCIDA
+  CANCELADA
 }
 
 enum AltaWhatsappEstado {
@@ -3135,8 +3180,37 @@ model PlatformAdmin {
   auditDecisiones      PlatformAuditItem[]      @relation("AuditDecisionPor")
   supportMessages      SupportMessage[]
   outboundMails        PlatformOutboundMail[]
+  dispositivos         DispositivoEquipo[]
 
   @@map("platform_admins")
+}
+
+// Los teléfonos del equipo de Órbita con la app (apps/mobile): a donde llegan
+// los avisos de la plataforma (una consulta de soporte, una alta pagada que
+// quedó sin cuenta, un negocio nuevo). Cada fila vale mientras viva la sesión
+// del superadmin con la que se registró (refresh_token_id): se borra con ella.
+// El token es único: un teléfono es de una sola persona del equipo a la vez.
+// Ver src/notificaciones-app/notificaciones-equipo.service.ts.
+model DispositivoEquipo {
+  id              String    @id @default(uuid())
+  token           String    @unique // ExponentPushToken[…], de Expo
+  plataforma      String // "ios" | "android"
+  versionApp      String?   @map("version_app")
+  platformAdminId String    @map("platform_admin_id")
+  refreshTokenId  String?   @map("refresh_token_id")
+  // El último envío a este teléfono. Su recibo de Expo se mira en el envío
+  // siguiente (pasados 15 minutos): así se sabe si la app ya no está.
+  ticketId        String?   @map("ticket_id")
+  ticketEn        DateTime? @map("ticket_en")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  admin        PlatformAdmin @relation(fields: [platformAdminId], references: [id], onDelete: Cascade)
+  refreshToken RefreshToken? @relation(fields: [refreshTokenId], references: [id], onDelete: Cascade)
+
+  @@index([platformAdminId])
+  @@index([refreshTokenId])
+  @@map("dispositivos_equipo")
 }
 
 // ─── Correo del super panel (super admin → Correo) ───────────────────────────
@@ -3196,6 +3270,10 @@ enum PlatformAdminRole {
   // Marketing (por ejemplo, Milagros): solo ve y usa lo que se le habilita a propósito (Marketing, Correo, Resumen y el
   // conector de Claude). Cualquier otra parte del super panel le queda cerrada, aunque sea de lectura: ver PlatformAdminGuard.
   MARKETING
+  // Cuenta de demostración para quienes revisan la app en App Store y Google Play: entra sin el código por mail y
+  // la API le niega TODO salvo lo que lleve @AbiertoAlRevisor (su propia sesión). El superadmin que ve es de datos
+  // de ejemplo que arma la web, sin pedirle nada a la API: ver AuthGuard y apps/web/src/lib/platform/demo.
+  REVISOR
 }
 
 // Segundo factor del login de platform admin (RBT-647): código de 6 dígitos
@@ -4638,7 +4716,7 @@ model Reserva {
   cantidad      Int       @default(1)
   /// Copia de "el recurso tiene cupo 1": la restricción de exclusión de la base mira esta columna.
   exclusivo     Boolean   @default(true)
-  /// RETENIDA: hasta cuándo ocupa lugar sin confirmar.
+  /// RETENIDA: hasta cuándo ocupa lugar sin confirmar. PENDIENTE de Alquileres: hasta cuándo se espera la seña (null = no vence).
   retenidaHasta DateTime? @map("retenida_hasta")
 
   clienteId       String? @map("cliente_id")

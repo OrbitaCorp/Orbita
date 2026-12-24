@@ -1,0 +1,234 @@
+# Compilación de la app de iPhone de Órbita en Codemagic (https://codemagic.io).
+#
+# La app (apps/mobile) es de Expo. Android se compila en EAS (README de la app,
+# § Compilar y publicar). iOS solo se compila en una Mac, y para eso EAS pide
+# iniciar sesión en la cuenta de Apple desde una terminal; Ale ya sube sus
+# otras apps de iPhone con Codemagic, así que esta usa EL MISMO esquema
+# (decisión de Ale, 23/12/2026):
+#   - la integración de App Store Connect `fadely_asc`, ya cargada en Codemagic
+#     (la clave es de la cuenta de Apple: sirve para cualquier app);
+#   - el certificado de distribución que ya está en Codemagic → Code signing
+#     identities. Lo único nuevo es el perfil de aprovisionamiento de ESTA app
+#     (`site.orbita.app`), que crea el workflow `orbita-ios-alta` de más abajo.
+#
+# Disparo MANUAL: casi todos los commits son de la web y de la API y no tocan
+# `apps/mobile/`, y la cuenta de Codemagic tiene 250 minutos de Mac gratis por
+# mes para todas las apps. Se arranca a mano desde el panel de Codemagic.
+#
+# En Codemagic la app está sumada por la dirección pública del repositorio
+# (HTTPS), no por la integración de GitHub: no hay avisos de estado en los
+# commits ni disparo por push.
+#
+# Este archivo es público, como todo el repositorio: acá no va ninguna clave.
+# Pasos y decisiones: apps/mobile/README.md, § Compilar y publicar.
+
+workflows:
+  orbita-ios:
+    name: Órbita · iOS
+    max_build_duration: 45
+    instance_type: mac_mini_m2
+    triggering:
+      events: [] # sin disparo automático: ver el porqué arriba
+    integrations:
+      app_store_connect: fadely_asc
+    environment:
+      node: 22
+      xcode: latest
+      cocoapods: default
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: site.orbita.app
+      vars:
+        # Lo mismo que el perfil `production` de apps/mobile/eas.json.
+        EXPO_PUBLIC_ORBITA_WEB: https://www.orbita.site
+        # app.config.js mira estas dos para saber que es el build de las
+        # tiendas (las notificaciones de Apple, en modo producción).
+        EAS_BUILD_PROFILE: production
+        EAS_BUILD_PLATFORM: ios
+        EXPO_NO_TELEMETRY: "1"
+        EXPO_NO_GIT_STATUS: "1"
+    scripts:
+      - name: Dependencias
+        script: |
+          cd apps/mobile
+          npm install --global pnpm@10.33.4
+          pnpm install --frozen-lockfile
+
+      - name: Tipos y pruebas (frena acá si hay algo roto, antes de gastar minutos de Mac)
+        script: |
+          cd apps/mobile
+          pnpm typecheck
+          pnpm test
+
+      - name: Proyecto de Xcode (expo prebuild)
+        script: |
+          cd apps/mobile
+          # El número de compilación lo pone Codemagic y sube solo en cada
+          # corrida. app.config.js lo toma de esta variable.
+          export ORBITA_BUILD_NUMBER="$PROJECT_BUILD_NUMBER"
+          npx expo prebuild --platform ios
+          ls -d ios/*.xcworkspace ios/*.xcodeproj
+
+      - name: Perfiles de firma del proyecto Xcode
+        script: |
+          xcode-project use-profiles --project "apps/mobile/ios/*.xcodeproj"
+
+      - name: Compilar el .ipa
+        script: |
+          cat "$HOME/export_options.plist"
+          # El nombre del proyecto lo arma Expo a partir del nombre de la app:
+          # se lee de lo que generó, no se escribe a mano.
+          ESPACIO="$(ls -d apps/mobile/ios/*.xcworkspace | head -1)"
+          ESQUEMA="$(basename "$ESPACIO" .xcworkspace)"
+          echo "Workspace: $ESPACIO · esquema: $ESQUEMA"
+          xcode-project build-ipa --workspace "$ESPACIO" --scheme "$ESQUEMA"
+
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+
+    # Sube el .ipa a App Store Connect con la integración fadely_asc. No se
+    # manda a la prueba externa de TestFlight (igual que Fadely y Hefesto): la
+    # compilación queda lista para elegirla en la versión de la App Store y
+    # enviarla a revisión desde App Store Connect.
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: false
+
+  # --- Alta de la firma de iOS: se corre UNA sola vez --------------------------
+  # Registra en la cuenta de Apple el identificador de la app con la capacidad
+  # de notificaciones (Push Notifications) y crea su perfil de App Store con el
+  # certificado de distribución que ya existe. Después hay que traer ese perfil
+  # a Codemagic: Teams → Code signing identities → iOS provisioning profiles →
+  # Fetch profiles.
+  #
+  # Es el mismo guion que el alta de Hefesto 3D (habla directo con la API de
+  # App Store Connect), cambiando la capacidad. Se puede volver a correr: lo que
+  # ya está bien no se toca.
+  orbita-ios-alta:
+    name: Órbita · iOS · alta de la firma (una sola vez)
+    max_build_duration: 15
+    instance_type: mac_mini_m2
+    triggering:
+      events: []
+    integrations:
+      app_store_connect: fadely_asc
+    environment:
+      vars:
+        BUNDLE_ID: site.orbita.app
+        APP_NAME: Orbita
+        PROFILE_NAME: Orbita App Store
+    scripts:
+      - name: Identificador, notificaciones y perfil de App Store
+        script: |
+          pip3 install --quiet --disable-pip-version-check "pyjwt[crypto]" requests
+          python3 - <<'PY'
+          import json, os, re, sys, time
+          import jwt, requests
+
+          def resolve(name):
+              # La integración puede dejar el valor en texto o como referencia
+              # "@env:OTRA_VARIABLE" / "@file:/ruta" (el formato que entiende la
+              # herramienta de Codemagic). Se informa solo el TIPO, nunca el valor.
+              v, kind = os.environ.get(name, ""), "texto"
+              for _ in range(3):
+                  if v.startswith("@env:"):
+                      v, kind = os.environ.get(v[5:], ""), "@env"
+                  elif v.startswith("@file:"):
+                      with open(os.path.expanduser(v[6:]), encoding="utf-8") as fh:
+                          v, kind = fh.read(), "@file"
+                  else:
+                      break
+              print(f"{name}: {kind}, {len(v)} caracteres")
+              return v.strip()
+
+          env = {n: resolve(n) for n in (
+              "APP_STORE_CONNECT_ISSUER_ID", "APP_STORE_CONNECT_KEY_IDENTIFIER", "APP_STORE_CONNECT_PRIVATE_KEY")}
+          faltan = [n for n, v in env.items() if not v]
+          if faltan:
+              sys.exit(f"Faltan variables de la integración: {faltan}")
+          key = env["APP_STORE_CONNECT_PRIVATE_KEY"]
+          # Saltos de línea escritos como "\n" o reemplazados por espacios: se
+          # rearma el PEM (cabecera, cuerpo en líneas de 64, pie).
+          if "\\n" in key and "\n" not in key:
+              key = key.replace("\\n", "\n")
+          m = re.search(r"-----BEGIN ([A-Z ]+)-----(.*?)-----END \1-----", key, re.S)
+          if m:
+              body = re.sub(r"\s+", "", m.group(2))
+              key = (f"-----BEGIN {m.group(1)}-----\n"
+                     + "\n".join(body[i:i + 64] for i in range(0, len(body), 64))
+                     + f"\n-----END {m.group(1)}-----\n")
+          elif re.fullmatch(r"[A-Za-z0-9+/=\s]+", key):
+              body = re.sub(r"\s+", "", key)
+              key = ("-----BEGIN PRIVATE KEY-----\n"
+                     + "\n".join(body[i:i + 64] for i in range(0, len(body), 64))
+                     + "\n-----END PRIVATE KEY-----\n")
+          print("Formato de la clave:", "PEM" if key.startswith("-----BEGIN") else "desconocido")
+          now = int(time.time())
+          token = jwt.encode(
+              {"iss": env["APP_STORE_CONNECT_ISSUER_ID"], "iat": now, "exp": now + 900, "aud": "appstoreconnect-v1"},
+              key, algorithm="ES256", headers={"kid": env["APP_STORE_CONNECT_KEY_IDENTIFIER"], "typ": "JWT"})
+          API = "https://api.appstoreconnect.apple.com/v1"
+          H = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+
+          def call(method, path, body=None):
+              r = requests.request(method, API + path, headers=H, data=json.dumps(body) if body else None, timeout=60)
+              if r.status_code >= 300:
+                  sys.exit(f"{method} {path} -> {r.status_code}: {r.text[:1000]}")
+              return r.json() if r.text else {}
+
+          bundle, app_name, profile_name = os.environ["BUNDLE_ID"], os.environ["APP_NAME"], os.environ["PROFILE_NAME"]
+
+          print("== 1. Identificador", bundle)
+          found = [b for b in call("GET", f"/bundleIds?filter[identifier]={bundle}&limit=200")["data"]
+                   if b["attributes"]["identifier"] == bundle]
+          if found:
+              bid = found[0]["id"]
+              print("Ya existía:", bid)
+          else:
+              bid = call("POST", "/bundleIds", {"data": {"type": "bundleIds", "attributes": {
+                  "identifier": bundle, "name": app_name, "platform": "IOS"}}})["data"]["id"]
+              print("Creado:", bid)
+
+          print("== 2. Notificaciones (Push Notifications)")
+          caps = [c["attributes"]["capabilityType"]
+                  for c in call("GET", f"/bundleIds/{bid}/bundleIdCapabilities")["data"]]
+          print("Capacidades:", caps)
+          changed = False
+          if "PUSH_NOTIFICATIONS" in caps:
+              print("Ya estaba habilitada.")
+          else:
+              call("POST", "/bundleIdCapabilities", {"data": {
+                  "type": "bundleIdCapabilities",
+                  "attributes": {"capabilityType": "PUSH_NOTIFICATIONS"},
+                  "relationships": {"bundleId": {"data": {"type": "bundleIds", "id": bid}}}}})
+              changed = True
+              print("Habilitada.")
+
+          print("== 3. Perfil de App Store")
+          store = [p for p in call("GET", f"/bundleIds/{bid}/profiles")["data"]
+                   if p["attributes"]["profileType"] == "IOS_APP_STORE"]
+          valid = [p for p in store if p["attributes"]["profileState"] == "ACTIVE"]
+          if valid and not changed:
+              print("Ya hay un perfil válido:", [p["attributes"]["name"] for p in valid])
+          else:
+              # Un perfil creado antes de habilitar la capacidad no la incluye:
+              # se borra y se vuelve a crear (son de ESTA app, no de las otras).
+              for p in store:
+                  call("DELETE", f"/profiles/{p['id']}")
+                  print("Perfil viejo borrado:", p["attributes"]["name"], p["id"])
+              certs = [c["id"] for c in call(
+                  "GET", "/certificates?filter[certificateType]=DISTRIBUTION,IOS_DISTRIBUTION&limit=200")["data"]]
+              if not certs:
+                  sys.exit("La cuenta no tiene certificados de distribución.")
+              print("Certificados:", certs)
+              prof = call("POST", "/profiles", {"data": {
+                  "type": "profiles",
+                  "attributes": {"name": profile_name, "profileType": "IOS_APP_STORE"},
+                  "relationships": {
+                      "bundleId": {"data": {"type": "bundleIds", "id": bid}},
+                      "certificates": {"data": [{"type": "certificates", "id": c} for c in certs]}}}})["data"]
+              print("Perfil creado:", prof["attributes"]["name"], prof["id"], prof["attributes"]["profileState"])
+          print("Listo. Falta traer el perfil a Codemagic (Fetch profiles).")
+          PY

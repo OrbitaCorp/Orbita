@@ -1,15 +1,21 @@
 import { Global, Module } from '@nestjs/common';
 import { NotificacionesAppController } from './notificaciones-app.controller';
 import { NotificacionesAppService } from './notificaciones-app.service';
+import { NotificacionesEquipoService } from './notificaciones-equipo.service';
 import { ExpoPush } from './expo-push';
 
-// Global: lo usan AuthService (la sesión del teléfono sigue a la del panel) y
-// NotificationsService (el celular es un canal más). No importa a ninguno de
-// los dos, así que no arma ciclos.
+// Global: lo usan AuthService (el teléfono sigue a la sesión del superadmin) y
+// los servicios que le avisan algo al equipo (soporte, altas, WhatsApp). No
+// importa a ninguno de ellos, así que no arma ciclos.
+//
+// NotificacionesEquipoService es el que está en uso: la app es del equipo de
+// Órbita (22/12/2026). NotificacionesAppService es el de cuando la app era
+// también de los negocios: ya no se le puede registrar un teléfono (el
+// controlador no lo ofrece) y queda hasta la limpieza, con la tabla dispositivos_app.
 @Global()
 @Module({
   controllers: [NotificacionesAppController],
-  providers: [NotificacionesAppService, ExpoPush],
-  exports: [NotificacionesAppService],
+  providers: [NotificacionesAppService, NotificacionesEquipoService, ExpoPush],
+  exports: [NotificacionesAppService, NotificacionesEquipoService],
 })
 export class NotificacionesAppModule {}

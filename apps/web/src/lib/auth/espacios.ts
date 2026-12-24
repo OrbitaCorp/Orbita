@@ -5,6 +5,7 @@
 import { ROOT_DOMAIN, sesionViajaASubdominios, tenantUrl } from '@/lib/tenant'
 import { sitioDelNegocio } from '@/lib/reservas/destinoPanel'
 import { AuthError, authedFetch } from './authClient'
+import type { Vuelta } from './volverAlPanel'
 
 export interface Espacio {
   id: string
@@ -33,10 +34,13 @@ export const detalleDe = (e: Pick<Espacio, 'industry' | 'subrubros' | 'subdomini
 /**
  * El panel de un negocio, para entrar recién logueado. Vive en su subdominio,
  * salvo donde la sesión no llega hasta ahí (dev con ROOT_DOMAIN=localhost):
- * ahí se entra por el mismo host, con el negocio en la ruta.
+ * ahí se entra por el mismo host, con el negocio en la ruta. `vuelta`: la
+ * pantalla que había abierto antes del login, si era de este negocio.
  */
-export const urlDelPanel = (n: { id: string; subdomain: string }): string =>
-  sesionViajaASubdominios() ? tenantUrl(n.subdomain, '/panel') : `/admin/${n.id}/ventas/dashboard`
+export const urlDelPanel = (n: { id: string; subdomain: string }, vuelta?: Vuelta | null): string => {
+  if (!sesionViajaASubdominios()) return `/admin/${n.id}/ventas/dashboard`
+  return tenantUrl(n.subdomain, vuelta?.slug === n.subdomain ? vuelta.ruta : '/panel')
+}
 
 type Sesion = { type: 'member'; business: { id: string; subdomain: string } }
 
@@ -47,13 +51,13 @@ async function sesionDe(res: Response): Promise<Sesion> {
 }
 
 /** Segundo paso del login: entra al espacio elegido. Devuelve la dirección de su panel. */
-export async function elegirEspacio(ticket: string, businessId: string): Promise<string> {
+export async function elegirEspacio(ticket: string, businessId: string, vuelta?: Vuelta | null): Promise<string> {
   const res = await fetch('/api/auth/elegir-espacio', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ ticket, businessId }),
   })
-  return urlDelPanel((await sesionDe(res)).business)
+  return urlDelPanel((await sesionDe(res)).business, vuelta)
 }
 
 /** Los otros espacios de la cuenta con la que se está en el panel. */

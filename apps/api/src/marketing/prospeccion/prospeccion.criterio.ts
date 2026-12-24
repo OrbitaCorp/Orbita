@@ -22,7 +22,7 @@ export interface Subrubro {
   argumento: string;
 }
 
-// Los 28 subrubros de tienda del alta (onboarding.service.ts, TIENDA_SUBRUBROS). El nivel de encaje es una
+// Los 29 subrubros de tienda del alta (onboarding.service.ts, TIENDA_SUBRUBROS). El nivel de encaje es una
 // hipótesis: A = variantes o stock por unidad y mucha venta por Instagram en la zona; C = rubros donde el
 // cliente suele tener ya un sistema, vende en mostrador o es un negocio para otros negocios.
 export const SUBRUBROS: Subrubro[] = [
@@ -42,7 +42,8 @@ export const SUBRUBROS: Subrubro[] = [
   { key: 'mayorista', etiqueta: 'Distribuidora / Mayorista', tipo: 'volumen', encaje: 'C', palabras: /mayorista|por mayor|distribuidora|revendedor/gi, argumento: 'Precios escalonados por volumen y lista para revendedores.' },
   { key: 'limpieza', etiqueta: 'Limpieza', tipo: 'volumen', encaje: 'B', palabras: /limpieza|lavandina|detergente|desinfectante|\bjab[oó]n/gi, argumento: 'Venta por litros y concentración, con recompra frecuente.' },
   { key: 'vivero', etiqueta: 'Vivero / Floricultura', tipo: 'volumen', encaje: 'B', palabras: /vivero|plantas|flores|macetas|florer[ií]a|\bramos?\b/gi, argumento: 'Plantas y flores con cuidados especiales y temporadas.' },
-  { key: 'artistica', etiqueta: 'Artística', tipo: 'simple', encaje: 'B', palabras: /\barte\b|cuadro|[oó]leo|artesan[ií]a|acr[ií]lico|ilustraci[oó]n|obra/gi, argumento: 'Cada obra con sus materiales, técnica y tamaño, sin duplicar piezas únicas.' },
+  { key: 'artistica', etiqueta: 'Artística', tipo: 'simple', encaje: 'B', palabras: /\barte\b|cuadro|[oó]leo|acr[ií]lico|ilustraci[oó]n|obra/gi, argumento: 'Cada obra con sus materiales, técnica y tamaño, sin duplicar piezas únicas.' },
+  { key: 'artesanias', etiqueta: 'Artesanías', tipo: 'simple', encaje: 'B', palabras: /artesan|hech[oa]s? a mano|macram[eé]|ceramista|alfarer[ií]a|atrapasue[nñ]os/gi, argumento: 'Piezas hechas a mano, muchas únicas, con su material y su medida.' },
   { key: 'merceria', etiqueta: 'Mercería', tipo: 'variantes', encaje: 'B', palabras: /mercer[ií]a|hilos?|\btelas?\b|botones|lanas|tejido|bordado/gi, argumento: 'Hilos y telas con variantes de color y medida.' },
   { key: 'pasteleria', etiqueta: 'Pastelerías', tipo: 'variantes', encaje: 'A', palabras: /torta|pasteler|cupcake|alfajor|cookie|reposter|mesa dulce|\bbudin|brownie/gi, argumento: 'Tamaños, sabores y fecha de entrega, con pedidos programados.' },
   { key: 'insumos', etiqueta: 'Insumos', tipo: 'simple', encaje: 'C', palabras: /insumos|materia prima|packaging|descartables|\bembalaje/gi, argumento: 'Materiales variados, normalmente para otros negocios.' },

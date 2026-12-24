@@ -1,16 +1,18 @@
-// ─── Las notificaciones del negocio: la lógica que no necesita un teléfono ──
+// ─── Las notificaciones del equipo: la lógica que no necesita un teléfono ───
 //
-// Las notificaciones las manda la API (apps/api/src/notificaciones-app) por el
-// servicio de Expo: un pedido nuevo, un pago, un turno, un chat que necesita a
-// una persona. La app hace tres cosas, y ninguna sabe de rubros ni de negocio:
+// La app es del equipo de Órbita. Las notificaciones las manda la API
+// (apps/api/src/notificaciones-app, avisos-del-equipo.ts) por el servicio de
+// Expo: una consulta de soporte, un negocio nuevo, un cobro para revisar. La
+// app hace tres cosas, y no sabe qué es cada aviso:
 //
 //   1. Consigue el permiso del teléfono y su token de Expo, y se lo cuenta a la
-//      página (EstadoDelTelefono). La que lo ata a la sesión del panel es la
-//      web (apps/web/src/lib/app/telefono.ts): la sesión es suya.
+//      página (EstadoDelTelefono). La que lo ata a la sesión del superadmin es
+//      la web (apps/web/src/lib/app/telefono.ts): la sesión es suya.
 //   2. Cuando llega una notificación con la app abierta, la muestra igual.
-//   3. Al tocarla, abre la pantalla del aviso: /app?ir=<pantalla>&negocio=<subdominio>.
+//   3. Al tocarla, abre la pantalla del aviso: /app?ir=<pantalla del superadmin>.
 //      La entrada de la web decide (apps/web/src/lib/app/destino.ts): con
 //      sesión va a esa pantalla; sin sesión pide la contraseña y después va.
+//      El bloqueo del teléfono se pide igual antes de mostrar nada.
 //
 // Acá va lo que se puede probar sin teléfono (ver __tests__/aviso.test.ts).
 
@@ -29,22 +31,44 @@ export interface EstadoDelTelefono {
 
 export const SIN_NOTIFICACIONES: EstadoDelTelefono = { disponible: false, permiso: 'sin-preguntar', puedePreguntar: false, token: null }
 
+/**
+ * Si esta app puede recibir notificaciones: si tiene a quién pedirle su token.
+ * Hace falta el proyecto de EAS y, en Android, que la app se haya compilado
+ * con Firebase (google-services.json): sin él el teléfono no consigue token
+ * nunca, y ofrecer activarlas sería pedir un permiso para nada. Con el
+ * servidor de prueba de una computadora no hace falta ninguna de las dos.
+ */
+export function puedeRecibir({ prueba, proyecto, plataforma, firebase }: {
+  /** Se compiló contra el servidor que hace de Expo en una computadora. */
+  prueba: boolean
+  /** Tiene el projectId de EAS. */
+  proyecto: boolean
+  /** Platform.OS. */
+  plataforma: string
+  /** Se compiló con el archivo de Firebase (lo dice app.config.js en `extra.conFirebase`). */
+  firebase: boolean
+}): boolean {
+  if (prueba) return true
+  if (!proyecto) return false
+  return plataforma !== 'android' || firebase
+}
+
 /** La forma de un token de Expo. La misma regla que la API (TOKEN_DE_EXPO en avisos.ts). */
 export const TOKEN_DE_EXPO = /^Expo(nent)?PushToken\[[^\]\s]{6,200}\]$/
 
 /**
  * Los canales de Android. Cada persona puede silenciar uno desde los ajustes
  * del teléfono sin perder los otros. Los ids no cambian nunca: la API los nombra
- * (canalDelAviso en apps/api/src/notificaciones-app/avisos.ts) y Android no
- * muestra un aviso que llega con un canal que la app no creó.
+ * (EVENTOS_DEL_EQUIPO en apps/api/src/notificaciones-app/avisos-del-equipo.ts) y
+ * Android no muestra un aviso que llega con un canal que la app no creó.
  *
  * `privado`: en la pantalla bloqueada se ve que hay un aviso, pero no qué dice.
- * Las reservas lo llevan porque un turno de un consultorio es un dato de salud.
+ * Soporte lo lleva porque el aviso trae lo que escribió el dueño de un negocio.
  */
 export const CANALES = [
-  { id: 'pedidos', nombre: 'Pedidos y pagos', descripcion: 'Pedidos nuevos, pagos acreditados, cancelaciones y devoluciones.', privado: false },
-  { id: 'reservas', nombre: 'Reservas y turnos', descripcion: 'Reservas, turnos y lugares que te toman, cancelan o cambian desde tu sitio.', privado: true },
-  { id: 'avisos', nombre: 'Otros avisos', descripcion: 'Chats que necesitan una persona, stock crítico, reseñas y avisos de tu cuenta.', privado: false },
+  { id: 'soporte', nombre: 'Soporte', descripcion: 'Consultas de los negocios y pedidos de hablar con una persona.', privado: true },
+  { id: 'negocios', nombre: 'Negocios nuevos', descripcion: 'Cada vez que alguien crea un negocio en Órbita.', privado: false },
+  { id: 'avisos', nombre: 'Otros avisos', descripcion: 'Cobros para revisar y avisos de la plataforma.', privado: false },
 ] as const
 
 export type IdDeCanal = (typeof CANALES)[number]['id']
@@ -58,21 +82,20 @@ export function permisoDe(estado: { status?: string; granted?: boolean; canAskAg
   return { permiso: 'sin-preguntar', puedePreguntar: estado.canAskAgain !== false }
 }
 
-// Solo pantallas del panel de un negocio: /admin/… (Tienda) y /panel/… (Turnos,
-// Alquileres, Gimnasio). Lo demás que traiga una notificación no se abre.
-const RUTA_DEL_PANEL = /^\/(admin|panel)(\/[A-Za-z0-9\-._~/]*)?(\?[A-Za-z0-9\-._~%&=+]*)?$/
-const SUBDOMINIO = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
+// Solo pantallas del superadmin: es lo único que la app muestra. Lo demás que
+// traiga una notificación (el panel de un negocio, otro sitio) no se abre. La
+// misma regla que la entrada de la web (rutaDeAviso en lib/app/destino.ts).
+const RUTA_DEL_SUPERADMIN = /^\/superadmin(\/[A-Za-z0-9\-._~/]*)?(\?[A-Za-z0-9\-._~%&=+]*)?$/
 
 /**
  * La página que abre una notificación al tocarla: la entrada de la app con la
- * pantalla del aviso. null si no trae una pantalla del panel que se pueda abrir.
+ * pantalla del aviso. null si no trae una pantalla del superadmin que se pueda abrir.
  */
 export function urlDeLaNotificacion(datos: unknown, urlDeEntrada: string): string | null {
   if (!datos || typeof datos !== 'object') return null
-  const { ir, negocio } = datos as Record<string, unknown>
-  if (typeof ir !== 'string' || ir.length > 300 || !RUTA_DEL_PANEL.test(ir) || ir.includes('//') || ir.includes('..')) return null
-  const conNegocio = typeof negocio === 'string' && SUBDOMINIO.test(negocio) ? `&negocio=${encodeURIComponent(negocio)}` : ''
-  return `${urlDeEntrada}?ir=${encodeURIComponent(ir)}${conNegocio}`
+  const { ir } = datos as Record<string, unknown>
+  if (typeof ir !== 'string' || ir.length > 300 || !RUTA_DEL_SUPERADMIN.test(ir) || ir.includes('//') || ir.includes('..')) return null
+  return `${urlDeEntrada}?ir=${encodeURIComponent(ir)}`
 }
 
 // ── La invitación a activarlas ──────────────────────────────────────────────
@@ -81,7 +104,7 @@ export function urlDeLaNotificacion(datos: unknown, urlDeEntrada: string): strin
 // que no sin entender para qué es, solo queda ir a los ajustes. Por eso antes
 // la app explica qué le va a llegar y le deja decir "Ahora no" sin gastar ese
 // pedido. Si dice que no, se vuelve a invitar a la semana, hasta tres veces; y
-// desde Configuración → Notificaciones del panel se activan cuando quiera.
+// desde «Notificaciones», al pie del menú del superadmin, se activan cuando quiera.
 
 export interface Recuerdo {
   /** Cuántas veces dijo "Ahora no" (o no al sistema). */

@@ -495,36 +495,25 @@ La cuenta vive en memoria, en cada instancia de Cloud Run, como el límite de pe
     ],
   }),
   decisionAbierta({
-    modulo: 'gimnasio', slug: 'las-cuentas-para-publicar-la-app', decide: 'Ale', transversal: true, fecha: '2026-12-07',
-    titulo: 'Transversal: las cuentas para publicar la app y para que las notificaciones lleguen a un teléfono',
-    foco: 'La app está hecha y probada en emuladores, pero sin cuentas de Expo, Firebase, Apple y Google Play no se puede repartir ni mandar una notificación de verdad.',
-    simple: '¿A nombre de quién se abren las cuentas de las tiendas (la empresa o una persona)? ¿Va el identificador `site.orbita.app`, que después no se puede cambiar? ¿Sale también para iPad?',
-    alcance: 'La app de los cuatro rubros (`apps/mobile`): las cuentas de Expo, Firebase, Apple Developer y Google Play, el identificador y si sale para iPad. No toca el panel ni la API, que ya están listos. La decide Ale.',
-    propuesta: `1. **Expo y Firebase ya, que son gratis:** con eso las notificaciones se pueden probar en un Android de verdad sin esperar a las tiendas.
-2. **Las tiendas, con la cuenta que se pueda abrir antes.** Con una cuenta personal se puede publicar, y la app se puede transferir a la de la empresa más adelante. Lo que cambia: en Apple figura como vendedor el nombre legal de la persona, y Google le pide a una cuenta personal nueva una prueba cerrada con 12 personas durante 14 días antes de publicar. A nombre de la empresa, Apple pide un número D-U-N-S, que tarda días.
-3. **El identificador \`site.orbita.app\`:** dejarlo. Es el nombre interno de la app en las tiendas, casi nadie lo ve.
-4. **iPad: sí,** mientras no complique la revisión de Apple (pide capturas de iPad). El panel ya se adapta a tablet.`,
-    abierta: 'Son cuentas, plata (USD 99 por año de Apple y USD 25 de Google) y el nombre con el que Órbita aparece en las tiendas: no se resuelve con código.',
-    origen: 'La app de iOS y Android (06 y 07/12/2026). Los pasos están en `apps/mobile/README.md`, § Lo que falta para que salgan de verdad y § Antes de mandar a las tiendas.',
+    modulo: 'gimnasio', slug: 'lo-que-falta-para-publicar-la-app-del-equipo', decide: 'Ale', transversal: true, fecha: '2026-12-22',
+    titulo: 'Transversal: lo que falta para publicar la app del equipo en App Store y Play Store',
+    foco: 'Ale decidió publicar la app en las tiendas aunque sea solo para el equipo («la idea es la app publicada y punto»). El código está; faltan las cuentas y resolver con qué cuenta la revisan Apple y Google sin ver datos de clientes.',
+    simple: '¿A nombre de quién se abren las cuentas (la empresa o una persona)? ¿Con qué usuario entran los revisores de las tiendas, y qué ve ese usuario? ¿Va el identificador `site.orbita.app`, que después no se puede cambiar?',
+    alcance: 'La publicación de `apps/mobile`: Firebase (en espera), las cuentas de Apple Developer y Google Play, la cuenta para los revisores y el identificador. La cuenta de Expo ya está. El código, la web y la API ya están. No toca nada de los negocios. La decide Ale.',
+    propuesta: `1. **Expo ya está (22/12) y Firebase quedó en espera (23/12).** Con Expo se compila un instalable (\`eas build --profile preview --platform android\`) para probarla en un Android de verdad sin esperar a las tiendas. Firebase hace falta para que a ese Android le lleguen las notificaciones, y antes hay que permitir crear una clave en la organización de Google: Ale eligió «sin Android por ahora». Cuando se retome, lo recomendado es un proyecto de Google aparte, solo para la app.
+2. **Google Play (USD 25, una vez) cuanto antes.** A una cuenta personal nueva le pide una prueba cerrada con 12 personas durante 14 días antes de publicar: el equipo son cuatro, así que hay que sumar ocho o abrir la cuenta a nombre de la empresa (que pide más papeles). La verificación tarda días.
+3. **Apple Developer (USD 99 por año).** A nombre de una persona figura su nombre legal como vendedor; a nombre de la empresa pide un número D-U-N-S, que tarda.
+4. **La cuenta para los revisores: resuelto el 23/12 con una cuenta de demostración** (rol \`REVISOR\`, que ve negocios de ejemplo y a la que la API le niega todo lo real). Lo que se había planteado: no darles una del equipo. El superadmin muestra los datos de todos los negocios. Hace falta un usuario que vea datos de ejemplo (un rol de demostración, o una instalación de prueba) y una forma de pasar el código que el login manda por mail. Sin esto no se puede mandar a revisión.
+5. **Si la rechazan por ser de uso interno** (puede pasar: las tiendas son para apps del público), repartirla en privado: TestFlight en iPhone y la pista de prueba interna en Google Play.
+6. **El identificador \`site.orbita.app\`:** dejarlo.
+
+Los requisitos de Apple y de Google cambian: confirmarlos en sus páginas antes de pagar.`,
+    abierta: 'Son cuentas, plata y qué datos se le muestran a un tercero (los revisores): no se resuelve con código hasta que se decida.',
+    origen: 'Los pedidos de Ale del 22/12/2026 («es una app móvil para ver los administradores nomás» y «quiero publicar igual… la idea es la app publicada y punto»). Reemplaza a la decisión del 07/12 sobre las cuentas para publicar la app de los negocios. Los pasos están en `apps/mobile/README.md`, § Compilar y publicar.',
     archivos: [
       'apps/mobile/README.md:1',
       'apps/mobile/app.json:1',
       'apps/mobile/eas.json:1',
-    ],
-  }),
-  decisionAbierta({
-    modulo: 'turnos', slug: 'los-precios-del-plan-dentro-de-la-app', decide: 'Mateo', fecha: '2026-12-07',
-    titulo: 'La pantalla de la cuenta de Turnos muestra precios dentro de la app',
-    foco: 'La app de iOS y Android muestra el panel de Turnos tal cual. Las tiendas de apps no permiten ofrecer un pago adentro de una app por fuera de su sistema, y Configuración → Cuenta muestra los precios del plan.',
-    simple: '¿Qué ve en Configuración → Cuenta quien abre el panel de Turnos desde la app: el plan que tiene, sin precios ni botón para pagar, como hace Tienda en Suscripción?',
-    alcance: 'Solo la pantalla de la cuenta del panel de Turnos (`modules/turnos/admin/configuracion/Cuenta.tsx`) cuando se la mira dentro de la app. En el navegador no cambia nada. La decide Mateo.',
-    propuesta: `Esconder los precios y lo que invite a pagar con \`useEnApp()\` (\`lib/app/enApp.ts\`), que es verdadero solo adentro de la app, y dejar a la vista el plan actual y su estado. Es lo que hace Tienda en \`Suscripcion.tsx\`. Si después se suma un cartel que lleve a pagar, la prueba \`lib/app/__tests__/invitacionesAPagar.test.ts\` lo marca.`,
-    abierta: 'Es una pantalla del módulo de Turnos: qué se muestra y cómo lo decide su responsable. No bloquea las pruebas, pero sí publicar la app en las tiendas.',
-    origen: 'El recorrido de la app en emuladores del 06 y 07/12/2026, buscando invitaciones a pagar en cada panel.',
-    archivos: [
-      'apps/web/src/modules/turnos/admin/configuracion/Cuenta.tsx:1',
-      'apps/web/src/lib/app/enApp.ts:72',
-      'apps/web/src/modules/ventas/panel/configuracion/Suscripcion.tsx:1',
     ],
   }),
 ]

@@ -4,10 +4,12 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { NotificacionesEquipoService } from '../notificaciones-app/notificaciones-equipo.service';
 import { leerModulosAlta } from './modulos-alta';
 import { AuthService } from '../auth/auth.service';
 import { MailService } from '../mail/mail.service';
@@ -74,6 +76,7 @@ export const TIENDA_SUBRUBROS = [
   // materiales sueltos (simple), Mercería vende por color/medida como
   // Indumentaria (variantes).
   { key: 'artistica', icon: 'Palette', label: 'Artística', descripcion: 'Materiales, técnica y tamaño de cada obra', tipo: 'simple' },
+  { key: 'artesanias', icon: 'Amphora', label: 'Artesanías', descripcion: 'Piezas hechas a mano, por material, tamaño y color', tipo: 'simple' },
   { key: 'merceria', icon: 'Scissors', label: 'Mercería', descripcion: 'Hilos, telas y variantes de color y medida', tipo: 'variantes' },
   { key: 'pasteleria', icon: 'Cake', label: 'Pastelerías', descripcion: 'Tamaños, sabores y fecha de entrega', tipo: 'variantes' },
   { key: 'insumos', icon: 'Boxes', label: 'Insumos', descripcion: 'Materiales y materias primas variadas, sin rubro fijo', tipo: 'simple' },
@@ -157,6 +160,9 @@ export class OnboardingService {
     private readonly prisma: PrismaService,
     private readonly authService: AuthService,
     private readonly mail: MailService,
+    // El teléfono del equipo de Órbita (la app es del equipo): un negocio nuevo
+    // les llega como aviso. Opcional para los tests que arman el service a mano.
+    @Optional() private readonly equipo?: NotificacionesEquipoService,
   ) {}
 
   // ── RBT-292 ──────────────────────────────────────────────────────────────
@@ -397,6 +403,13 @@ export class OnboardingService {
         panelUrl: `${frontend}/admin/${result.business.id}/ventas/dashboard`,
       }, { businessId: result.business.id, memberId: result.member.id })
       .catch((e) => this.logger.warn(`No se pudo mandar la bienvenida al dueño de ${result.business.id}: ${e}`));
+
+    // Y al equipo, en el teléfono. Sin esperarlo, como la bienvenida: `avisar` nunca tira.
+    void this.equipo?.avisar({
+      evento: 'negocio_nuevo',
+      titulo: `Negocio nuevo: ${result.business.name}`,
+      cuerpo: `${dto.ownerName} creó ${result.business.subdomain}.orbita.site`,
+    });
 
     return {
       token,

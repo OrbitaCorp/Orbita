@@ -194,6 +194,7 @@ const F07D = '2026-12-07'
 // Lunes 21/12: lo de main traído a la rama, el bloqueo de la app para el equipo y el superadmin en el celular.
 const F21D = '2026-12-21'
 const F22D = '2026-12-22'
+const F23D = '2026-12-23'
 
 export const ENTRADAS: Entrada[] = [
   // ─── Transversal · la sección Módulos ───────────────────────────────────────
@@ -5741,6 +5742,137 @@ ${comoQuedo('gimnasio', ['La portada con Navidad · 1280', 'fiestas-portada-1280
       'apps/web/src/pages/_app.tsx:41',
       'apps/web/src/modules/superadmin/sitio/FormTematica.tsx:118',
       'apps/api/src/sitio/README.md:1',
+    ],
+  }),
+  entrada({
+    modulo: 'gimnasio', fecha: F22D, slug: 'la-app-es-solo-del-equipo', tipo: 'tarea', quien: 'Ale', transversal: true,
+    titulo: 'Transversal: la app de celular pasa a ser solo del equipo de Órbita, con sus propios avisos',
+    foco: 'Pedidos de Ale del 22/12: «en la app eliminá todo lo que es de clientes, es una app móvil para ver los administradores nomás» y, después, «quiero publicar igual, y metamos lo de las notificaciones». La app deja de ser para los negocios: es para quienes administran la plataforma (Alan, Mateo, Mili y Ale), y les avisa a ellos.',
+    que: `**La app (\`apps/mobile\`) ahora muestra el superadmin y nada más.**
+
+- **Adentro solo se abre el superadmin**, la entrada y recuperar la contraseña. El panel de un negocio, su tienda y su login van al navegador de la app (por ejemplo, el link de la ficha de un negocio).
+- **Sin el permiso de ubicación**, que era para completar la dirección de un negocio. Fotos y videos se siguen pudiendo subir (Correo, Marketing y Publicaciones los usan).
+- **El login común ya no hace de puerta de respaldo:** es el de los clientes. Si la web no tiene \`/app\`, la app muestra su pantalla de error.
+- **El bloqueo del teléfono** (huella, cara, patrón o PIN) vale para toda sesión: en la app ya no hay otra.
+
+**La entrada (\`/app\`) solo deja pasar a una cuenta del equipo.** Con la de un negocio dice que esa app es del equipo y que su panel está en orbita.site, y no le deja la sesión abierta. A quien ya tenía abierto el panel de su negocio en el navegador no se le toca la sesión.
+
+**Las notificaciones pasaron a ser las del equipo.** Ya no llegan pedidos ni reservas de un negocio: llega lo que la plataforma avisaba por mail, y a quien puede abrir su pantalla.
+
+- **Una consulta de soporte** (nueva, o una respuesta del negocio), desde el panel, la web pública, WhatsApp o una denuncia: a superadmin y operador.
+- **Alguien pidió hablar con una persona** por el WhatsApp de Órbita: a todo el equipo.
+- **Un cobro para revisar** (un alta pagada sin cuenta, dos suscripciones autorizadas, un cobro cuyo aviso se perdió): solo a los superadmin, y con el asunto solo; el detalle queda en el mail.
+- **Un negocio nuevo:** a todo el equipo.
+
+El mail sigue saliendo igual. El teléfono se registra con la sesión del superadmin (tabla nueva \`dispositivos_equipo\`) y se da de baja al cerrar sesión, si la sesión vence o si a la persona se la desactiva en Admins. Con la sesión de un negocio la API no registra nada. En el superadmin, al pie del menú y solo dentro de la app, **«Notificaciones»** dice si ese teléfono las recibe, deja activarlas y mandar una prueba.
+
+**Los negocios dejaron de ver la app.** Configuración → Notificaciones volvió a tener Panel y Email, como la dejó Mateo: se fueron la columna «En el celular» y la tarjeta «Este teléfono», que estuvieron unas horas en producción. El manual del panel y Orbi ya no la nombran.
+
+**Lo que se dejó a propósito**
+
+- **Los \`useEnApp()\` de las pantallas de Tienda y Turnos** (los que escondían una invitación a pagar adentro de la app) quedaron sin efecto, porque esas pantallas ya no se abren en la app. No se tocaron: son pantallas de clientes y sacarlos no cambia nada a la vista. Se sacan cuando se toque cada pantalla. La prueba que obligaba a ponerlos (\`invitacionesAPagar\`) se borró.
+- **En la API** quedó sin uso el envío al celular de los negocios (\`NotificacionesAppService\`, la tabla \`dispositivos_app\`, los \`celular:\` del motor de avisos y la sesión de 60 días de un negocio adentro de la app). Ya no se le puede registrar un teléfono. Se limpia aparte, en dos pasos: primero el código y después la tabla.
+- No hay una pantalla para elegir qué avisos recibe cada uno: en Android se silencia un canal desde los ajustes del teléfono.
+
+**Mateo y Alan:** de lo de ustedes se tocaron tres servicios de la API para sumar el aviso al teléfono al lado del mail que ya mandaban: \`support.service.ts\`, \`whatsapp-ventas.service.ts\` y \`subscriptions.service.ts\`. No cambia lo que hacen. \`PanelTurnos.tsx\` y \`AvisoPlan.tsx\` quedan como están. Ya no hace falta pensar en la app al sumar una pantalla de un negocio.
+
+**Publicarla** en App Store y Play Store es decisión de Ale, tomada el 22/12. Lo que falta para eso quedó como decisión abierta (las cuentas y la cuenta para los revisores).
+
+**Verificado:** la app, 202 pruebas y tipos en cero; la web, tipos en cero y todas sus pruebas; la API, tipos en cero, sus pruebas nuevas y las de siempre. De punta a punta en un navegador que hace de app, a 390, con una cuenta del equipo de prueba y un servidor que hace de Expo: entra y cae en el superadmin; activa las notificaciones y el teléfono queda registrado; la prueba y una consulta de la web pública llegan por su canal y abren su pantalla; al cerrar sesión el teléfono se da de baja; con la cuenta de un negocio no entra. **No se probó** la app compilada en un emulador ni en un teléfono, ni una notificación de verdad (faltan las cuentas de Expo, Firebase y Apple): lo que se recorrió el 07 y el 21/12 fue la versión anterior.
+
+${comoQuedo('gimnasio', ['La entrada de la app, del equipo · 390', 'app-del-equipo-entrada-390.webp'], ['Con la cuenta de un negocio no entra · 390', 'app-del-equipo-cuenta-de-negocio-390.webp'], ['Notificaciones, sin activar · 390', 'app-del-equipo-notificaciones-activar-390.webp'], ['Notificaciones, activadas y probadas · 390', 'app-del-equipo-notificaciones-activadas-390.webp'])}`,
+    archivos: [
+      'apps/mobile/src/navegacion/clasificar.ts:1',
+      'apps/mobile/src/Armazon.tsx:41',
+      'apps/mobile/src/notificaciones/aviso.ts:1',
+      'apps/mobile/src/bloqueo/regla.ts:1',
+      'apps/mobile/app.json:1',
+      'apps/mobile/README.md:1',
+      'apps/web/src/pages/app/index.tsx:15',
+      'apps/web/src/lib/app/destino.ts:1',
+      'apps/web/src/lib/app/telefono.ts:1',
+      'apps/web/src/modules/superadmin/EsteTelefono.tsx:1',
+      'apps/web/src/modules/ventas/panel/configuracion/Notificaciones.tsx:1',
+      'apps/web/src/modules/ventas/panel/manual/contenido.ts:977',
+      'apps/api/src/notificaciones-app/avisos-del-equipo.ts:1',
+      'apps/api/src/notificaciones-app/notificaciones-equipo.service.ts:1',
+      'apps/api/prisma/migrations/20261222150000_dispositivos_equipo/migration.sql:1',
+      'apps/api/src/support/support.service.ts:117',
+      'apps/mobile/AGENTS.md:1',
+    ],
+  }),
+  entrada({
+    modulo: 'turnos', fecha: F22D, slug: 'los-precios-dentro-de-la-app-ya-no-aplican', tipo: 'decisión', quien: 'Ale',
+    titulo: 'La cuenta de Turnos no esconde nada dentro de la app: la app ya no muestra el panel',
+    foco: 'Estaba abierto qué veía en Configuración → Cuenta quien abría el panel de Turnos desde la app. Ya no hay nada que decidir: la app es solo del equipo de Órbita.',
+    que: `La decisión abierta del 07/12 («La pantalla de la cuenta de Turnos muestra precios dentro de la app») se cierra sin cambios en Turnos. La app de celular dejó de mostrar el panel de los negocios, así que la pantalla de la cuenta se ve siempre en el navegador, con sus precios y su botón para pagar.`,
+    decision: 'No se esconde nada en la pantalla de la cuenta de Turnos. Queda como está.',
+    porque: 'El 22/12 Ale definió que la app es solo para el equipo de Órbita (el superadmin). Las tiendas de apps no permiten ofrecer un pago adentro de una app, pero el panel de un negocio ya no se abre ahí: va al navegador. Lo mismo vale para cualquier pantalla nueva de Turnos, Alquileres o Gimnasio.',
+    archivos: [
+      'apps/web/src/modules/turnos/admin/configuracion/Cuenta.tsx:1',
+      'apps/mobile/src/navegacion/clasificar.ts:144',
+    ],
+  }),
+  entrada({
+    modulo: 'gimnasio', fecha: F23D, slug: 'la-app-enlazada-a-expo-sin-avisos-en-android', tipo: 'decisión', quien: 'Ale', transversal: true,
+    titulo: 'Transversal: la app queda enlazada a Expo y, por ahora, sale sin notificaciones en Android',
+    foco: 'Para que las notificaciones lleguen a un Android, Expo pide una clave de Google, y la organización de Google de Órbita no deja crear claves. Ale decidió no tocar eso por ahora y publicar igual.',
+    que: `**La cuenta de Expo ya está** y la app quedó enlazada a su proyecto (\`@orbita2026s-team/orbita-site\`): \`app.json\` trae el dueño, el nombre corto y el id del proyecto. Con eso se compila en la nube.
+
+**En Android la app sale sin notificaciones, y no las ofrece.** Una app compilada sin Firebase invitaba a activarlas, pedía el permiso del teléfono y no pasaba nada. Ahora la app sabe si se compiló con Firebase (\`extra.conFirebase\`, que escribe \`app.config.js\`) y, si no, «Notificaciones», al pie del menú del superadmin, dice «Sin notificaciones en esta versión». El día que esté Firebase no hay que tocar código: se suma su archivo y se compila de nuevo.
+
+**A Expo viaja solo la carpeta de la app.** Un archivo nuevo en la raíz del repositorio (\`.easignore\`) hace que cada compilación suba 2 MB en vez de los 150 MB del repositorio entero: el código de la web y de la API no sale de acá.
+
+**Lo que sigue igual:** la API manda los avisos del equipo (la entrada del 22/12); mientras no haya teléfonos registrados, no manda nada. En iPhone las notificaciones no dependen de esto: dependen de la cuenta de Apple.
+
+**En producción desde el 23/12:** la web, la API y la tabla nueva de los teléfonos del equipo. La entrada de la app (\`orbita.site/app\`) ya es la del equipo, y Configuración → Notificaciones de los negocios volvió a Panel y Email.
+
+**Primera compilación en Expo, el 23/12:** un instalable de Android (versión 1.0.0, compilación 1) que abre la web de producción. Compiló al primer intento, en 9 minutos. Expo creó y guarda la firma de Android: con la misma firma, cada versión nueva se instala encima de la anterior. El instalable se baja de la lista de compilaciones del proyecto en expo.dev y en el plan gratis se guarda 14 días.
+
+**Verificado:** la app, 207 pruebas y tipos en cero; lo que Expo arma como configuración dice \`conFirebase: false\`; con el mismo código que usa Expo para decidir qué copia, de los más de 4.000 archivos del repositorio viajan solo los 67 de la app. En producción, después de subir: la entrada dice «Equipo de Órbita» a 390, el superadmin sin sesión manda a entrar, y la API no registra un teléfono sin sesión (401). **No se probó** el instalable en un teléfono ni en un emulador, ni se miraron sus permisos.`,
+    decision: 'Sin notificaciones en Android por ahora. No se crea nada en Google y la política que bloquea las claves queda como está. La app se publica igual.',
+    porque: 'La política (`iam.disableServiceAccountKeyCreation`) es la que Google le pone de fábrica a toda organización nueva, porque una clave de cuenta de servicio es una contraseña que no vence. Para crear la que pide Expo hay que permitirlo en algún proyecto, y eso es una decisión de seguridad de Ale, que el 23/12 eligió dejarlo para después. La recomendación para cuando se retome quedó en el README de la app: un proyecto de Google aparte, solo para la app y sin facturación; sacarle la política, crear la clave y volver a ponerla.',
+    archivos: [
+      'apps/mobile/app.json:1',
+      'apps/mobile/app.config.js:73',
+      'apps/mobile/src/notificaciones/aviso.ts:41',
+      'apps/mobile/src/notificaciones/telefono.ts:33',
+      'apps/mobile/src/notificaciones/__tests__/aviso.test.ts:61',
+      'apps/mobile/README.md:346',
+      'apps/api/DEPLOYMENT.md:690',
+    ],
+  }),
+  entrada({
+    modulo: 'gimnasio', fecha: F23D, slug: 'la-cuenta-de-demostracion-para-las-tiendas', tipo: 'tarea', quien: 'Ale', transversal: true,
+    titulo: 'Transversal: la cuenta de demostración para que Apple y Google revisen la app, y la app en las dos consolas',
+    foco: 'Ale decidió publicar la app pública en las dos tiendas. Las dos piden un usuario para revisarla, y el superadmin muestra los datos de todos los negocios: hacía falta una cuenta que entre y no vea nada real.',
+    que: `**Un rol nuevo, «Revisor de las tiendas» (\`REVISOR\`).** No es del equipo.
+
+- **Entra con correo y contraseña, sin el código por mail:** quien revisa no tiene ese correo. Ningún otro rol hereda ese atajo.
+- **La API le niega todo**, salvo ver su propia sesión y elegir su contraseña al salir de la temporal. El corte está en el guard global: vale para cualquier ruta, y una ruta nueva nace cerrada para esa cuenta.
+- **Lo que ve es una demostración:** Resumen, Negocios (con la ficha de cada uno) y Soporte, con 18 negocios y 8 consultas inventados que arma la web sin pedirle nada a la API. Arriba queda fijo el aviso «Demostración: los negocios y las consultas son de ejemplo». Responder y cerrar una consulta funciona, pero no se guarda nada ni sale ningún mail; suspender un negocio, ceder una cortesía y lo demás que toca plata o estado contestan que en la demostración no se puede.
+- **No recibe avisos de verdad** en el teléfono: ningún evento del equipo la tiene entre sus destinatarios.
+
+**Cómo se crea:** un superadmin, desde Admins, con ese rol. Le llega la contraseña temporal; alguien del equipo entra una vez y elige la definitiva, que es la que se carga en las consolas de las tiendas. Después esa cuenta ya no puede cambiarla sola.
+
+**Mateo y Alan:** si le suman un pedido a Resumen, Negocios, la ficha o Soporte, hay que sumarle su respuesta en \`apps/web/src/lib/platform/demo\`; las pruebas de la web avisan cuál falta. El repositorio es público: el usuario y la contraseña de esa cuenta no van en ningún archivo.
+
+**La app en las consolas (23/12).** En Google Play quedó creada como «Órbita», con la prueba cerrada armada (Google exige 12 testers durante 14 días antes de dejar publicar con una cuenta personal). En App Store Connect se llama «Órbita Equipo», porque «Órbita» ya lo usaba otra app; debajo del ícono sigue diciendo «Órbita». La de iPhone se compila y se sube con Codemagic, como las otras apps de Ale. La ficha y lo que se declara en cada tienda está en \`apps/mobile/tiendas/ficha.md\`.
+
+**Verificado:** la API, 24 pruebas nuevas del rol y las de siempre; la web, 2.432 pruebas y tipos en cero. De punta a punta en un navegador que hace de app, a 390 en claro y en oscuro, y en una compu a 1280, contra la web y la API locales y con una cuenta de prueba: entra sin código, el menú tiene solo las tres secciones, se abre la ficha de un negocio, suspenderlo responde que no se puede, se responde una consulta, y en todo el recorrido no sale ningún pedido de datos a la API. **No se probó** adentro de la app compilada ni con quienes revisan.
+
+${comoQuedo('gimnasio', ['El Resumen de la demostración · 390', 'app-demostracion-resumen-390.webp'], ['Negocios de ejemplo · 390', 'app-demostracion-negocios-390.webp'], ['Una consulta respondida · 390', 'app-demostracion-soporte-390.webp'])}`,
+    archivos: [
+      'apps/api/src/common/guards/auth.guard.ts:64',
+      'apps/api/src/common/decorators/platform-role.decorator.ts:41',
+      'apps/api/src/auth/auth.service.ts:1486',
+      'apps/api/prisma/migrations/20261223150000_rol_revisor/migration.sql:1',
+      'apps/api/test/unit/platform.rol-revisor.unit-spec.ts:1',
+      'apps/web/src/lib/platform/demo/resolver.ts:1',
+      'apps/web/src/lib/platform/demo/modo.ts:1',
+      'apps/web/src/lib/platform/api.ts:513',
+      'apps/web/src/modules/superadmin/Shell.tsx:278',
+      'apps/mobile/tiendas/ficha.md:1',
     ],
   }),
 ]

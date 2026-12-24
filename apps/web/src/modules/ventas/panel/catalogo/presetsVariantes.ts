@@ -259,6 +259,15 @@ export const PRESETS: Record<string, PresetsRubro> = {
         specs: ['Marca', 'Técnica', 'Composición', 'Medidas'],
     },
 
+    artesanias: {
+        variantes: [
+            { id: 'ate-tamano', nombre: 'Tamaño y color', opciones: [{ nombre: 'Tamaño', valores: ['Chico', 'Mediano', 'Grande'], pre: ['Chico', 'Mediano', 'Grande'] }, COLOR] },
+            { id: 'ate-material', nombre: 'Material', opciones: [{ nombre: 'Material', valores: ['Madera', 'Cerámica', 'Cuero', 'Piedra', 'Metal', 'Fibra natural', 'Tela'], pre: ['Madera', 'Cerámica'] }] },
+            { id: 'ate-piedra', nombre: 'Bijouterie con piedras', opciones: [{ nombre: 'Piedra', valores: ['Amatista', 'Ágata', 'Cuarzo rosa', 'Cuarzo cristal', 'Citrino', 'Jaspe', 'Ojo de tigre'], pre: ['Amatista', 'Ágata', 'Cuarzo rosa'] }] },
+        ],
+        specs: ['Material', 'Medidas', 'Técnica', 'Origen'],
+    },
+
     merceria: {
         variantes: [
             { id: 'mer-hilo', nombre: 'Hilos y lanas', opciones: [COLOR, { nombre: 'Peso', valores: ['50 g', '100 g', '200 g', '500 g'], pre: ['100 g'] }] },

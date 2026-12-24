@@ -4,10 +4,12 @@ import { leerMensaje } from '../mensajes'
 const m = (datos: object) => leerMensaje(JSON.stringify({ orbita: 1, ...datos }))
 
 describe('leerMensaje()', () => {
-  it('lee de quién es la sesión, y "recién entró" solo si viene dicho tal cual', () => {
+  it('lee que hay una sesión del equipo, y "recién entró" solo si viene dicho tal cual', () => {
     expect(m({ tipo: 'cuenta', de: 'equipo' })).toEqual({ tipo: 'cuenta', de: 'equipo', recien: false })
-    expect(m({ tipo: 'cuenta', de: 'negocio', recien: true })).toEqual({ tipo: 'cuenta', de: 'negocio', recien: true })
+    expect(m({ tipo: 'cuenta', de: 'equipo', recien: true })).toEqual({ tipo: 'cuenta', de: 'equipo', recien: true })
     expect(m({ tipo: 'cuenta', de: 'equipo', recien: 'true' })).toEqual({ tipo: 'cuenta', de: 'equipo', recien: false })
+    // La sesión de un negocio no existe para la app: la web ya no la avisa y, si llegara, se descarta.
+    expect(m({ tipo: 'cuenta', de: 'negocio', recien: true })).toBeNull()
     expect(m({ tipo: 'cuenta', de: 'otra-cosa' })).toBeNull()
     expect(m({ tipo: 'cuenta' })).toBeNull()
   })

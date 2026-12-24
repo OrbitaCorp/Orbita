@@ -36,4 +36,9 @@ export class CaptacionController {
     return this.captacion.guardar(req.user.adminId, dto);
   }
 
+  /** Superadmin → Plantillas: a dónde lleva cada botón de cada plantilla. */
+  @Get('flujo')
+  flujo() {
+    return this.captacion.flujo();
+  }
 }

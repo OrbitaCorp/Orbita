@@ -30,8 +30,8 @@ import { EVENTO_CAMBIO, estadisticasPermitidas } from '@/lib/cookies/consentimie
 import { pixelPageView } from '@/lib/analytics/metaPixel'
 import { configurarPixelTienda, tiendaPageView } from '@/lib/analytics/pixelTienda'
 import { registrarVisitaWeb } from '@/lib/analytics/origenVisita'
-import { TelefonoDeLaApp } from '@/lib/app/telefono'
 import { CuentaEnLaApp } from '@/lib/app/cuenta'
+import { TelefonoDeLaApp } from '@/lib/app/telefono'
 
 const queryClient = new QueryClient()
 iniciarDemo(queryClient)
@@ -445,14 +445,13 @@ export default function App({ Component, pageProps }: AppProps) {
               </MovilSSR.Provider>
               {avisoCookies && <BannerCookies variante={avisoCookies.variante} hrefPolitica={avisoCookies.href} />}
               {!isStorefront && llevaElEfectoDelSitio(router.pathname) && <EfectoEnOtrasPantallas />}
-              {/* Dentro de la app de celular: ata el teléfono a la sesión del
-                  panel para que le lleguen las notificaciones. Fuera de la app
-                  no hace nada (lib/app/telefono.ts). */}
-              <TelefonoDeLaApp />
-              {/* También dentro de la app: le dice de quién es la sesión (con una
-                  del equipo de Órbita, la app pide la huella o el patrón del
-                  teléfono) y cierra la sesión cuando la app lo pide (lib/app/cuenta.ts). */}
+              {/* Dentro de la app de celular (la del equipo de Órbita): le dice que
+                  hay una sesión del equipo, para que pida la huella o el patrón del
+                  teléfono, y cierra la sesión cuando la app lo pide (lib/app/cuenta.ts). */}
               <CuentaEnLaApp />
+              {/* Y ata el teléfono a la sesión del superadmin, para que le lleguen
+                  los avisos del equipo (lib/app/telefono.ts). Fuera de la app no hace nada. */}
+              <TelefonoDeLaApp />
             </>
           )}
         </CartProvider>

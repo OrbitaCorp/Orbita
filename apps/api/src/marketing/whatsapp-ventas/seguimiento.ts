@@ -1,4 +1,4 @@
-import { diaYHoraArgentina } from '../../common/utils/hora-argentina';
+import { diaYHoraArgentina, fechaArgentina } from '../../common/utils/hora-argentina';
 import { CIERRE_DEMO, CIERRE_REAL, ES_TIENDA_DE_EJEMPLO, ES_TIENDA_REAL, loVaAPensar, esBaja, esUnNo } from '../captacion/mensajes';
 import { tipoDeTienda } from '../captacion/algoritmo';
 import { OFRECE_DEMO, derivacionDe } from '../instagram-ventas/contenido';
@@ -32,6 +32,16 @@ export function esHoraDeRetomar(ahora: Date): boolean {
 /** ¿Pasó el silencio y todavía se puede escribir? `ultimo`: el último mensaje de la charla, de quien sea. */
 export function tocaRetomar(ultimoDeLaPersona: Date, ultimo: Date, ahora: Date, silencio = SILENCIO_MS, limite = LIMITE_MS): boolean {
   return ahora.getTime() - ultimo.getTime() >= silencio && ahora.getTime() - ultimoDeLaPersona.getTime() <= limite;
+}
+
+/**
+ * Los primeros pasos del dueño (whatsapp-dueno-pasos.ts) siguen al día siguiente, a la mañana (pedido de Mateo, 24/12/2026).
+ * Quien escribió antes de las 10:30 ya no entra en las 24 h de WhatsApp a esa hora: a ese se le escribe el mismo día, a la tarde.
+ */
+export function tocaSeguirLosPasos(ultimoDeLaPersona: Date, ahora: Date): boolean {
+  if (!esHoraDeRetomar(ahora) || ahora.getTime() - ultimoDeLaPersona.getTime() > LIMITE_MS) return false;
+  if (fechaArgentina(ahora) !== fechaArgentina(ultimoDeLaPersona)) return true;
+  return diaYHoraArgentina(ultimoDeLaPersona).hhmm < '10:30' && diaYHoraArgentina(ahora).hhmm >= '18:00';
 }
 
 /** ¿Lo último que dijo cierra la charla (gracias, no, chau, lo voy a pensar)? A esa persona no se le insiste. */
@@ -110,6 +120,19 @@ export const PEDIDO_A_LA_IA =
   'Nombrá eso que le interesaba. Si vos le habías hecho una pregunta, volvé a hacérsela con otras palabras. ' +
   'No repitas lo que ya le explicaste, no inventes nada, no pongas precios ni links, y no le reclames que no contestó. ' +
   'Si se despidió, dijo que no o no quedó nada pendiente, respondé solamente: NADA';
+
+/**
+ * El equipo venía hablando y activa a Orbi en la charla (pedido de Mateo, 23/12/2026): qué hace la IA cuando lo pendiente no es
+ * un «Sí, armala» ni un mensaje sin contestar.
+ */
+export const PEDIDO_AL_ACTIVAR =
+  '[Indicación de Órbita, no la escribió la persona] Hasta recién atendía esta charla una persona del equipo y desde ahora seguís vos. Mirá qué quedó pendiente. ' +
+  'Si la persona quedó en crear su tienda o su página ahora, respondé solamente: ARMAR. ' +
+  'Si espera una respuesta que podés darle, escribile UN solo mensaje corto, de una o dos oraciones, para seguir con eso, sin repetir lo ya dicho, sin inventar nada y sin precios ni links. ' +
+  'Si ya le contestaron todo, se despidió, dijo que no, o espera algo que solo puede hacer el equipo (una llamada, un archivo, un arreglo especial), respondé solamente: NADA';
+
+/** La IA dice que la persona quedó en armar su tienda (PEDIDO_AL_ACTIVAR). */
+export const diceArmar = (respuesta: string | null): boolean => /^\W*armar\W*$/i.test(respuesta ?? '');
 
 /** Lo que escribió la IA: el mensaje, `nada` si no hay que escribirle, o `fijo` si no sirve y va el de respaldo. */
 export function leerDeLaIa(respuesta: string | null): { texto: string } | 'nada' | 'fijo' {

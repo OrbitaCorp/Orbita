@@ -31,6 +31,7 @@ import { createHash, randomBytes, randomInt } from 'crypto';
 import { contrasenaTemporalVencida } from '../common/utils/contrasena-temporal';
 import { PlatformAdminLogService } from '../platform/platform-admin-log.service';
 import { NotificacionesAppService } from '../notificaciones-app/notificaciones-app.service';
+import { NotificacionesEquipoService } from '../notificaciones-app/notificaciones-equipo.service';
 
 import { trasIntentoFallido } from './bloqueo-login';
 import { aEspacio, ElegirEspacio, EspacioDeCuenta, huellaDeClave, mismaCuenta, TICKET_ESPACIOS_SEGUNDOS, TicketEspacios } from './espacios';
@@ -121,6 +122,10 @@ export class AuthService implements OnModuleInit {
     // siguen a la sesión del panel: pasan a la nueva cuando el refresh token
     // rota y se dan de baja al cerrar sesión (ver NotificacionesAppService).
     @Optional() private readonly telefonos?: NotificacionesAppService,
+    // Lo mismo para los teléfonos del equipo de Órbita, que siguen a la sesión
+    // del superadmin (ver NotificacionesEquipoService). La app es del equipo:
+    // este es el que hoy registra teléfonos; el de arriba quedó sin ninguno.
+    @Optional() private readonly telefonosDelEquipo?: NotificacionesEquipoService,
   ) {
     this.jwtSecret = this.config.getOrThrow<string>('JWT_SECRET');
     // Falla rápido ante un deploy mal configurado (ej. el placeholder de
@@ -841,6 +846,7 @@ export class AuthService implements OnModuleInit {
     const token = this.signToken({ sub: stored.userId, type: jwtType, businessId: stored.businessId ?? undefined });
     const nuevo = await this.crearRefreshToken(stored.userId, stored.userType, stored.businessId, deviceInfo);
     if (stored.userType === 'MEMBER' && stored.businessId && nuevo.id) await this.telefonos?.seguirSesion(stored.businessId, stored.id, nuevo.id);
+    if (stored.userType === 'PLATFORM_ADMIN' && nuevo.id) await this.telefonosDelEquipo?.seguirSesion(stored.id, nuevo.id);
 
     return { token, refreshToken: nuevo.token };
   }
@@ -897,7 +903,7 @@ export class AuthService implements OnModuleInit {
   // ── Logout ────────────────────────────────────────────────────────────────
 
   // `dispositivo`: el token de notificaciones del teléfono, si se cierra sesión
-  // adentro de la app. Ese teléfono deja de recibir las del negocio aunque haya
+  // adentro de la app. Ese teléfono deja de recibir los avisos aunque haya
   // quedado atado a otra sesión de la misma persona (dos renovaciones a la vez).
   async logout(refreshToken?: string, dispositivo?: string): Promise<void> {
     if (!refreshToken) return;
@@ -908,6 +914,9 @@ export class AuthService implements OnModuleInit {
     }
     if (stored && stored.userType === 'MEMBER' && stored.businessId) {
       await this.telefonos?.olvidarSesion({ id: stored.id, memberId: stored.userId, businessId: stored.businessId }, dispositivo);
+    }
+    if (stored && stored.userType === 'PLATFORM_ADMIN') {
+      await this.telefonosDelEquipo?.olvidarSesion({ id: stored.id, adminId: stored.userId }, dispositivo);
     }
   }
 
@@ -1479,6 +1488,12 @@ export class AuthService implements OnModuleInit {
   ): Promise<PlatformAdminMfaChallenge | PlatformAdminAuthResponse> {
     if (this.omitirSegundoFactorEnDesarrollo) {
       this.logger.warn(`PLATFORM_ADMIN_SIN_CODIGO activo: ${admin.email} entra al super panel sin código (solo desarrollo)`);
+      return this.buildPlatformAdminResponse(admin, deviceInfo);
+    }
+    // La cuenta de demostración (rol REVISOR) entra sin el código: quien revisa la app en App Store o Google Play
+    // no tiene ese correo. No le baja la guardia a nadie más: es el único rol que pasa por acá, y con su sesión
+    // la API no le deja leer ni tocar nada real (AuthGuard, @AbiertoAlRevisor).
+    if (admin.role === 'REVISOR') {
       return this.buildPlatformAdminResponse(admin, deviceInfo);
     }
     await this.issuePlatformAdminLoginCode(admin.id, admin.email, deviceInfo, admin.personalEmail);

@@ -56,7 +56,7 @@ Cualquiera puede cortar sus propias conexiones desde Marketing → Prospección 
    creador), con datos públicos. Hasta 20 cuentas por consulta.
 3. **Se puntúan** con el criterio de cliente ideal (0–100): venta por mensaje (25), dolor operativo (25), tracción (20),
    encaje de rubro (15), contacto y zona (10) y catálogo amplio (5). Niveles: **A** (70+, contactar ya), **B** (50+, esta
-   semana), **C** (30+, más adelante), **D** (descartar o revisar). Acopla con los **28 subrubros** de tienda del alta de Órbita.
+   semana), **C** (30+, más adelante), **D** (descartar o revisar). Acopla con los **29 subrubros** de tienda del alta de Órbita.
 4. **Claude analiza** cada cuenta (rubro, si vende productos, por dónde vende, señales de dolor, nivel final) y redacta un
    **borrador de mensaje** corto, con la guía de lo que se puede y no se puede decir.
 5. **La persona revisa** en Marketing → Prospección, ajusta el estado (nuevo, contactado, respondió, demo, cliente,
@@ -175,7 +175,7 @@ almacenamiento crece con los **aprobados y los rechazados** (se conservan); solo
 Son palancas posibles, no promesas de resultados:
 
 1. **Más personas, más volumen, mismo costo fijo:** cada integrante genera con su Claude y su PC, y todos aprueban en una cola compartida. Se escala sumando personas, no infraestructura.
-2. **Más variantes por video:** los 28 subrubros × los moldes de gancho del banco (`marketing/guiones/banco-de-ganchos.md` del repo de videos) × las funciones del producto dan cientos de combinaciones para probar qué convierte (A/B de ganchos).
+2. **Más variantes por video:** los 29 subrubros × los moldes de gancho del banco (`marketing/guiones/banco-de-ganchos.md` del repo de videos) × las funciones del producto dan cientos de combinaciones para probar qué convierte (A/B de ganchos).
 3. **Prospección que alimenta el contenido:** los rubros y dolores que más responden en la prospección dicen sobre qué hacer los próximos videos.
 4. **Foco por zona:** empezar por Iguazú y la región, y repetir el mismo método en otras localidades.
 5. **Biblioteca de aprobados:** lo aprobado queda como registro reutilizable (remontar, cambiar el gancho, otros formatos).

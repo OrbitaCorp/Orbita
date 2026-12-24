@@ -4,6 +4,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
   ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
@@ -11,6 +12,7 @@ import { Prisma, SupportRequestStatus } from '@prisma/client';
 import sharp from 'sharp';
 import { PrismaService } from '../prisma/prisma.service';
 import { MailService } from '../mail/mail.service';
+import { NotificacionesEquipoService } from '../notificaciones-app/notificaciones-equipo.service';
 import { SupabaseService } from '../supabase/supabase.service';
 import { ENTRADA_IMAGEN } from '../common/utils/subida-imagen';
 import { SendSupportRequestDto, type SupportCategory } from './dto/send-support-request.dto';
@@ -107,7 +109,20 @@ export class SupportService {
     private readonly prisma: PrismaService,
     private readonly mail: MailService,
     private readonly supabase: SupabaseService,
+    // El teléfono de quien atiende (la app del equipo). Opcional para los tests
+    // que arman el service a mano; en runtime lo da NotificacionesAppModule (global).
+    @Optional() private readonly equipo?: NotificacionesEquipoService,
   ) {}
+
+  // Además del mail, la consulta llega al teléfono de quien atiende Soporte.
+  // `avisar` nunca tira: cuando se llega acá la consulta ya está guardada.
+  private async avisarAlTelefono(numero: number, quien: string, texto: string, esRespuesta: boolean): Promise<void> {
+    await this.equipo?.avisar({
+      evento: esRespuesta ? 'soporte_respuesta' : 'soporte_consulta',
+      titulo: esRespuesta ? `${quien} respondió la consulta #${numero}` : `Consulta nueva #${numero} · ${quien}`,
+      cuerpo: texto,
+    });
+  }
 
   // ── Desde el WhatsApp de Órbita ───────────────────────────────────────────
 
@@ -177,6 +192,7 @@ export class SupportService {
     } catch (e) {
       this.logger.error(`No se pudo avisar la consulta #${req.number} (WhatsApp, quedó guardada): ${e instanceof Error ? e.message : e}`);
     }
+    await this.avisarAlTelefono(req.number, business.name, abierta ? cuerpo : req.subject, !!abierta);
     return req.number;
   }
 
@@ -568,6 +584,7 @@ export class SupportService {
     } catch (e) {
       this.logger.error(`No se pudo mandar el aviso de la consulta #${req.number} (quedó guardada igual): ${e instanceof Error ? e.message : e}`);
     }
+    await this.avisarAlTelefono(req.number, business.name, isReply ? message : req.subject, isReply);
   }
 
   // Configuración → Soporte del panel del negocio, con la consulta abierta.
@@ -723,6 +740,7 @@ export class SupportService {
     } catch (e) {
       this.logger.error(`No se pudo mandar el aviso de la consulta #${creada.number} (landing, quedó guardada igual): ${e instanceof Error ? e.message : e}`);
     }
+    await this.avisarAlTelefono(creada.number, creada.business?.name ?? creada.contactName ?? dto.name.trim(), creada.subject, false);
     return { ok: true, number: creada.number };
   }
 
@@ -785,6 +803,7 @@ ${dto.details.trim()}`;
     } catch (e) {
       this.logger.error(`No se pudo mandar el aviso de la denuncia #${creada.number} (quedó guardada igual): ${e instanceof Error ? e.message : String(e)}`);
     }
+    await this.avisarAlTelefono(creada.number, dto.name.trim(), asunto, false);
     return { ok: true, number: creada.number };
   }
 }

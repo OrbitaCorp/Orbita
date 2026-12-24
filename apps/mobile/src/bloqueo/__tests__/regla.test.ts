@@ -3,9 +3,9 @@ import { convienePreguntarSola, GRACIA_SEGUNDOS, PAUSA_ENTRE_PEDIDOS_MS, siguien
 
 const pasar = (sucesos: Suceso[], desde: Estado = SIN_NADA) => sucesos.reduce(siguiente, desde)
 
-const arranque = (guardada: 'equipo' | 'negocio' | null): Suceso => ({ tipo: 'arranque', guardada })
+const arranque = (guardada: 'equipo' | null): Suceso => ({ tipo: 'arranque', guardada })
 const equipo = (recien = false): Suceso => ({ tipo: 'cuenta', de: 'equipo', recien })
-const negocio = (recien = false): Suceso => ({ tipo: 'cuenta', de: 'negocio', recien })
+const sinSesion: Suceso = { tipo: 'sin-sesion' }
 const volvio = (segundosAfuera: number): Suceso => ({ tipo: 'volvio', segundosAfuera })
 
 describe('al abrir la app', () => {
@@ -13,9 +13,8 @@ describe('al abrir la app', () => {
     expect(trabada(pasar([arranque('equipo')]))).toBe(true)
   })
 
-  it('sin nada guardado, o con el panel de un negocio, no', () => {
+  it('sin nada guardado no: todavía no se sabe si hay una sesión', () => {
     expect(trabada(pasar([arranque(null)]))).toBe(false)
-    expect(trabada(pasar([arranque('negocio')]))).toBe(false)
   })
 
   it('aunque no hubiera nada guardado, se traba apenas la página dice que la sesión es del equipo', () => {
@@ -50,10 +49,10 @@ describe('entrar con la contraseña', () => {
   })
 })
 
-describe('el panel de un negocio', () => {
-  it('no se traba nunca', () => {
-    expect(trabada(pasar([arranque(null), negocio()]))).toBe(false)
-    expect(trabada(pasar([arranque(null), negocio(), volvio(3600)]))).toBe(false)
+describe('sin sesión', () => {
+  it('no hay nada que tapar: la entrada muestra el formulario y la app no se traba', () => {
+    expect(trabada(pasar([arranque('equipo'), sinSesion]))).toBe(false)
+    expect(trabada(pasar([arranque(null), sinSesion, volvio(3600)]))).toBe(false)
   })
 })
 
@@ -75,9 +74,9 @@ describe('ir y volver', () => {
     expect(trabada(siguiente(adentro, volvio(Number.NaN)))).toBe(true)
   })
 
-  it('lo demostrado antes de irse no vale para una sesión del equipo que aparece después', () => {
-    // Estaba mirando el panel de un negocio, se fue un rato largo y al volver la sesión es del equipo.
-    const e = pasar([arranque(null), negocio(true), volvio(600), equipo()])
+  it('lo demostrado antes de irse no vale para la sesión que aparece después de un rato largo', () => {
+    // Entró con su contraseña, se fue un rato largo y al volver la página dice que la sesión sigue ahí.
+    const e = pasar([arranque(null), equipo(true), volvio(600), equipo()])
     expect(trabada(e)).toBe(true)
   })
 })

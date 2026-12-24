@@ -608,7 +608,7 @@ function ListaView({ ir, onToast }: { ir: (v: VistaPedido, id?: string) => void;
                         {porEliminar.ids.length === 1
                             ? <>Vas a eliminar el pedido <strong>{porEliminar.numeros[0]}</strong> del listado.</>
                             : <>Vas a eliminar {porEliminar.ids.length} pedidos del listado: <strong>{porEliminar.numeros.slice(0, 6).join(', ')}{porEliminar.numeros.length > 6 ? '…' : ''}</strong>.</>}
-                        {' '}Dejan de verse en la lista y en los reportes. No se borran de forma definitiva, pero tampoco se devuelve el stock ni se anula ningún cobro.
+                        {' '}Dejan de verse en la lista y en los reportes. No se borran de forma definitiva, pero tampoco se devuelve el stock ni se anula ningún cobro. Si ya lo habías confirmado y querés que vuelva el stock, cancelalo antes de eliminarlo.
                     </p>
                 )}
             </Modal>

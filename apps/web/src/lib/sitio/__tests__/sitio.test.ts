@@ -4,7 +4,7 @@ import {
     SITIO_POR_DEFECTO, color, enlace, heroVigente, mismoGuardado, normalizarContenido, normalizarGuardado, normalizarTematica,
     ordenEfectivo, podar, resolver, resolverCrudo, seccionesVisibles,
 } from '../normalizar'
-import { TEMATICAS_DE_FABRICA, TEMATICA_ORIGINAL, tematicaDeFabrica } from '../tematicas'
+import { ANUNCIOS_RETIRADOS, TEMATICAS_DE_FABRICA, TEMATICA_ORIGINAL, tematicaDeFabrica } from '../tematicas'
 import { SECCIONES, SECCIONES_CON_ENCABEZADO, type Tematica } from '../tipos'
 
 // La API guarda la config del sitio como un documento sin conocer los campos
@@ -153,9 +153,19 @@ describe('normalizarTematica', () => {
             expect(t.tematica.adorno, t.id).toBe('colgantes')
             expect(t.tematica.panel, t.id).toBe(true)
             expect(t.tematica.hero.insignia, t.id).toMatch(/^Feliz /)
-            expect(t.tematica.anuncio.texto, t.id).toMatch(/^Feliz /)
+            expect(t.tematica.anuncio.activo, t.id).toBe(false)
         }
         expect(TEMATICA_ORIGINAL.panel).toBe(false)
+    })
+
+    it('los anuncios retirados no se muestran aunque estén guardados, y los propios sí', () => {
+        for (const base of ['navidad', 'anio-nuevo']) {
+            for (const texto of ANUNCIOS_RETIRADOS) {
+                const guardada = { base, anuncio: { activo: true, texto, enlaceTexto: 'Crear mi tienda', enlaceUrl: '/onboarding/rubro', estilo: 'sutil', cerrable: true } }
+                expect(normalizarTematica(guardada)).toEqual(tematicaDeFabrica(base)!.tematica)
+            }
+            expect(normalizarTematica({ base, anuncio: { activo: true, texto: 'Cerramos el 25' } }).anuncio).toMatchObject({ activo: true, texto: 'Cerramos el 25' })
+        }
     })
 
     it('el detalle del panel se prende y se apaga, y con basura queda como el de fábrica', () => {

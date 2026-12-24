@@ -58,14 +58,8 @@ async function averiguarMetodo(): Promise<Metodo> {
   }
 }
 
-/**
- * `activo`: en falso la app no se traba nunca. Es el caso de la web publicada
- * que todavía no tiene la entrada de la app (/app): no avisa de quién es la
- * sesión ni sabe cerrarla cuando se lo piden, y trabar así dejaría encerrada a
- * la persona.
- * `pedirSalir`: le pide a la página que cierre la sesión (Armazon.tsx).
- */
-export function useBloqueo({ activo, pedirSalir }: { activo: boolean; pedirSalir: () => void }): Bloqueo {
+/** `pedirSalir`: le pide a la página que cierre la sesión (Armazon.tsx). */
+export function useBloqueo({ pedirSalir }: { pedirSalir: () => void }): Bloqueo {
   const [guardada] = useState(leerCuenta)
   const [estado, setEstado] = useState<Estado>(() => siguiente(SIN_NADA, { tipo: 'arranque', guardada }))
   const [metodo, setMetodo] = useState<Metodo | null>(null)
@@ -145,7 +139,7 @@ export function useBloqueo({ activo, pedirSalir }: { activo: boolean; pedirSalir
     })()
   }, [anotar])
 
-  const estaTrabada = activo && trabada(estado)
+  const estaTrabada = trabada(estado)
   const puede = metodo !== null && metodo.nivel !== 'ninguno'
 
   // Al trabarse, y al volver del segundo plano estando trabada, el pedido sale solo.
@@ -162,13 +156,13 @@ export function useBloqueo({ activo, pedirSalir }: { activo: boolean; pedirSalir
   // ── Lo que dice la página ────────────────────────────────────────────────
   const anotarCuenta = useCallback((de: Cuenta, recien: boolean) => {
     anotar({ tipo: 'cuenta', de, recien })
-    if (!activo || !recien || de !== 'equipo') return
+    if (!recien) return
     // Recién entró con su contraseña: se le cuenta cómo va a entrar la próxima vez.
     void averiguarMetodo().then(m => {
       const { titulo, cuerpo } = avisoDePrimeraVez(m, PLATAFORMA)
       Alert.alert(titulo, cuerpo, [{ text: 'Entendido' }])
     })
-  }, [activo, anotar])
+  }, [anotar])
 
   const esperaDeSalida = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => () => { if (esperaDeSalida.current) clearTimeout(esperaDeSalida.current) }, [])

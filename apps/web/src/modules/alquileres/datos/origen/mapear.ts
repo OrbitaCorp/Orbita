@@ -21,7 +21,7 @@ import type { IngresoExterno } from '../index'
 import type { Bloqueo as BloqueoApi, CalendarioExterno as CalendarioApi, Config, Estado, Noches, Recurso, Reserva as ReservaApi, Servicio } from '@/lib/reservasApi/tipos'
 import type { Extra } from '@/lib/reservas/precio'
 import type { Temporada, TarifaMensual } from '@/lib/reservas/estadia'
-import { sumarDias, type ISO } from '@/lib/reservas/fechas'
+import { fechaLarga, sumarDias, type ISO } from '@/lib/reservas/fechas'
 import {
   RUBROS_ALQUILERES, TIPOS_PROPIEDAD, mensajesDeFabrica,
   type Apertura, type Bloqueo, type CalendarioExterno, type Cliente, type EstadoReserva, type NegocioAlquiler, type Paquete, type Propiedad,
@@ -162,6 +162,7 @@ export function propiedadDeApi(r: Recurso): Propiedad {
       finDeSemanaPct: esNumero(tarifa.finDeSemanaPct) ? tarifa.finDeSemanaPct : 0,
       limpieza: esNumero(tarifa.limpieza) ? tarifa.limpieza : 0,
       minNoches: campo(d, 'nochesMinimas', esNumero, 1),
+      ...(esNumero(d?.nochesMaximas) ? { maxNoches: d.nochesMaximas } : {}),
     },
     ...(esMensual(mensual) ? { mensual } : {}),
     // Los mismos defaults que datosAlojamiento del servidor (reservas-catalogo.service.ts).
@@ -193,6 +194,14 @@ export function clientesDeReservas(rs: ReservaApi[]): Cliente[] {
   return [...porId.values()]
 }
 
+/** Hasta cuándo se guarda el lugar de una pendiente sin ningún pago; null si no se libera sola. */
+export const plazoDeSena = (r: Pick<ReservaApi, 'estado' | 'retenidaHasta' | 'pagado'>): string | null =>
+  r.estado === 'PENDIENTE' && r.pagado <= 0 ? r.retenidaHasta : null
+
+/** "viernes 25 de diciembre a las 10:40", en hora de Argentina. */
+export const momentoTxt = (iso: string): string =>
+  `${fechaLarga(fechaArgentina(iso)).toLowerCase()} a las ${new Date(Date.parse(iso) - TRES_HORAS).toISOString().slice(11, 16)}`
+
 /**
  * Una reserva de la API como reserva del panel, o null si no se muestra. La
  * forma (noches o franja) sale del modo del negocio: así una reserva de una
@@ -221,6 +230,7 @@ export function reservaDeApi(r: ReservaApi, tipo: TipoAlquiler): Reserva | null 
     sena: r.sena,
     senaPagada: r.sena > 0 && r.pagado >= r.sena,
     saldoPagado: r.pagado >= r.precio,
+    ...(plazoDeSena(r) ? { seLibera: plazoDeSena(r)! } : {}),
     ...(nota ? { nota } : {}),
     ...(tipo === 'estadia' && esNumero(huespedes) && huespedes > 0 ? { huespedes } : {}),
   }
@@ -362,7 +372,7 @@ export interface DatosNegocioApi {
 }
 
 /** Lo que se usa de la config: está tanto en la del panel como en la pública del sitio. */
-export type ConfigDelNegocio = Pick<Config, 'horario' | 'senaPorcentaje' | 'cancelacionHastaHoras' | 'senaReembolsable'> & {
+export type ConfigDelNegocio = Pick<Config, 'horario' | 'senaPorcentaje' | 'cancelacionHastaHoras' | 'senaReembolsable' | 'senaOnline'> & {
   /** Panel: el `datos` entero de la config. */
   datos?: unknown
   /** Sitio: lo único que la config pública deja ver. */
@@ -416,7 +426,7 @@ export function negocioDeApi(p: { tipo: TipoAlquiler; rubro: string; negocio: Da
     bloqueos: bloqueosDeApi(p.bloqueos, recursos.map(r => r.id)),
     calendariosExternos: [],
     mensajes: mensajesDeFabrica(tipo),
-    pagos: { senaSobre: 'total', formas: ['efectivo', 'transferencia'], alias: publico.alias, titular: publico.titular, mpConectado: false, cancelaATiempo: config.senaReembolsable ? 'devolver' : 'pierde', cancelaTarde: 'pierde', senaAlPeso: true },
+    pagos: { senaSobre: 'total', formas: ['efectivo', 'transferencia'], alias: publico.alias, titular: publico.titular, mpConectado: config.senaOnline ?? false, cancelaATiempo: config.senaReembolsable ? 'devolver' : 'pierde', cancelaTarde: 'pierde', senaAlPeso: true },
     equipo: [],
   }
 }

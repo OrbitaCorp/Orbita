@@ -1067,6 +1067,12 @@ export class PlatformService {
     if (!admin.passwordHash) {
       throw new BadRequestException('Tu cuenta entra con Google y todavía no tiene una contraseña propia.');
     }
+    // La cuenta de demostración la comparten quienes revisan la app en las tiendas: elige su contraseña una vez
+    // (al salir de la temporal, y eso lo hace alguien del equipo) y después solo la cambia un superadmin desde
+    // Admins. Si no, quien revisa en una tienda podría dejar afuera a quien revisa en la otra.
+    if (admin.role === 'REVISOR' && !admin.hasTempPassword) {
+      throw new ForbiddenException('La contraseña de la cuenta de demostración la cambia un superadmin desde Admins.');
+    }
     if (!(await argon2.verify(admin.passwordHash, dto.currentPassword))) {
       throw new BadRequestException('La contraseña actual no es correcta.');
     }
@@ -1796,7 +1802,8 @@ function cargoDe(dto: UpsertPlatformAdminDto): string | null {
 // Permisos a guardar: undefined = no se tocan. A un SUPERADMIN se le vacían (ya puede todo, y si
 // algún día deja de serlo no hereda permisos viejos que nadie le volvió a mirar).
 function permisosDe(dto: UpsertPlatformAdminDto): string[] | undefined {
-  if (dto.role === 'SUPERADMIN') return [];
+  // A la cuenta de demostración tampoco: no es del equipo y no se le habilita nada.
+  if (dto.role === 'SUPERADMIN' || dto.role === 'REVISOR') return [];
   return dto.permisos === undefined ? undefined : [...new Set(dto.permisos)];
 }
 

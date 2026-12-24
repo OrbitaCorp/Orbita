@@ -9,7 +9,7 @@
 // un href.
 
 import { CONTENIDO_POR_DEFECTO, LIMITES, ORDEN_POR_DEFECTO } from './defaults'
-import { TEMATICA_ORIGINAL, tematicaDeFabrica } from './tematicas'
+import { ANUNCIOS_RETIRADOS, TEMATICA_ORIGINAL, tematicaDeFabrica } from './tematicas'
 import {
     ADORNOS, EFECTOS, ESTILOS_ANUNCIO, INTENSIDADES, SECCIONES, SECCIONES_CON_ENCABEZADO,
     type Contenido, type ContenidoGuardado, type IdSeccion, type Pregunta, type Sitio, type SitioGuardado, type Tematica, type TextoHero,
@@ -86,7 +86,9 @@ export function normalizarTematica(crudo: unknown): Tematica {
     const base = texto(t.base, 40) || 'original'
     // Lo que falte sale de su temática de fábrica (o de la original si ya no existe).
     const fabrica = tematicaDeFabrica(base)?.tematica ?? TEMATICA_ORIGINAL
-    const a = dic(t.anuncio), c = dic(t.cuenta), h = dic(t.hero)
+    const guardado = dic(t.anuncio), c = dic(t.cuenta), h = dic(t.hero)
+    // Un anuncio de fábrica que ya no va, aunque haya quedado guardado: como si no estuviera.
+    const a = ANUNCIOS_RETIRADOS.includes(texto(guardado.texto, LIMITES.anuncio) ?? '') ? {} : guardado
 
     const anuncioTexto = texto(a.texto, LIMITES.anuncio) ?? fabrica.anuncio.texto
     const enlaceUrl = a.enlaceUrl === undefined ? fabrica.anuncio.enlaceUrl : enlace(a.enlaceUrl)

@@ -1,4 +1,5 @@
 import { pausarSiAtendiaOrbi, type MensajeEntrante } from '../orbi/atencion/estado';
+import { ID_PEDIDO, leerBotonDelPedido } from './whatsapp-dueno-pedidos';
 import { codigoDeVinculo, pareceIntentoDeVinculo, WhatsappDuenosService, type MensajeDelDueno } from './whatsapp-duenos';
 import {
   BadGatewayException,
@@ -380,11 +381,13 @@ export class WhatsappService {
     }
     // Si alguien del equipo intervino esta charla desde el celular o pausó la IA, Orbi no contesta ni vincula solo el
     // número: el mensaje entra al hilo común (Conversation) para que siga la persona.
-    if (await this.ruteo?.estaEnManosDelEquipo(canalId, m.from)) return false;
+    // Los botones de un pedido andan igual: no son una charla, hacen lo que dicen.
+    const delPedido = leerBotonDelPedido(m.button?.payload ?? m.interactive?.button_reply?.id);
+    if (!delPedido && (await this.ruteo?.estaEnManosDelEquipo(canalId, m.from))) return false;
     let tiendas = await this.duenos.enTiendas(m.from);
     // Ya maneja un negocio y creó otro después (una tienda y ahora una barbería): al empezar una charla se mira si hay
-    // alguno nuevo con este celular.
-    if (tiendas.length > 0 && !tiendas.some((t) => t.lastInboundAt && Date.now() - t.lastInboundAt.getTime() < CHARLA_NUEVA_MS) && !(await this.ruteo?.esSocioDeLaEmpresa(m.from))) {
+    // alguno nuevo con este celular. Con el botón de un pedido no hace falta: es de un negocio que ya maneja.
+    if (!delPedido && tiendas.length > 0 && !tiendas.some((t) => t.lastInboundAt && Date.now() - t.lastInboundAt.getTime() < CHARLA_NUEVA_MS) && !(await this.ruteo?.esSocioDeLaEmpresa(m.from))) {
       const antes = new Set(tiendas.map((t) => t.businessId));
       const suyas = await this.duenos.vincularPorCelular(m.from, nombrePerfil);
       if (suyas.some((s) => !antes.has(s.businessId))) tiendas = await this.duenos.enTiendas(m.from);
@@ -398,7 +401,7 @@ export class WhatsappService {
       const nombres = nuevas.map((n) => `*${n.tienda}*`);
       const cuales = nombres.length === 1 ? `es el de ${nombres[0]}` : `es el de ${nombres.slice(0, -1).join(', ')} y ${nombres[nombres.length - 1]}`;
       tiendas = await this.duenos.enTiendas(m.from);
-      await contestar(`¡Hola! Reconocí tu número: ${cuales} ✅\n\n${quePodesHacer(tiendas)}`);
+      if (!delPedido) await contestar(`¡Hola! Reconocí tu número: ${cuales} ✅\n\n${quePodesHacer(tiendas)}`);
       // Con un saludo alcanza la bienvenida; una foto o un pedido sigue con el asistente, como cualquier mensaje del dueño.
       if (tiendas.length === 0) return true;
       if (tiendas.length === 1 && (esSoloSaludo(m) || esBotonDelAviso(m))) {
@@ -410,9 +413,14 @@ export class WhatsappService {
       await contestar(`${tiendas.length > 1 ? `Manejás ${tiendas.map((t) => `*${t.tienda}*`).join(', ')}. ` : ''}${quePodesHacer(tiendas)}\n\nY si encontrás un error o tenés una idea, contámelo acá: lo anoto para el equipo de Órbita.`);
       return true;
     }
-    // Con varios negocios: el que eligió en la lista, el que nombra o el último que usó; al empezar una charla, se le pregunta.
+    // Un botón de un pedido es de la tienda de ese pedido, aunque la última que manejó sea otra. Si no, con varios negocios:
+    // el que eligió en la lista, el que nombra o el último que usó; al empezar una charla, se le pregunta.
     const mensaje = this.mensajeDelDueno(m);
-    const { negocio, preguntar } = await this.duenos.elegirNegocio(tiendas, { texto: mensaje.texto, opcionId: mensaje.opcionId, esBoton: m.type === 'button' });
+    const suPedido = delPedido ? await this.prisma.order.findFirst({ where: { id: delPedido.orderId, businessId: { in: tiendas.map((x) => x.businessId) } }, select: { businessId: true } }) : null;
+    const delBoton = suPedido ? tiendas.find((x) => x.businessId === suPedido.businessId) : undefined;
+    const { negocio, preguntar } = delBoton
+      ? { negocio: delBoton, preguntar: false }
+      : await this.duenos.elegirNegocio(tiendas, { texto: mensaje.texto, opcionId: mensaje.opcionId, esBoton: m.type === 'button' });
     if (!preguntar) await this.duenos.registrarEntrada(negocio.businessId, negocio.id);
     const { businessId, tienda: _nombre, rubro: _rubro, esTurnos, ...numero } = negocio;
     delDueno.push({
@@ -426,7 +434,8 @@ export class WhatsappService {
   /** Lo que dijo el dueño: el texto, el pie de la foto o del archivo, o el título del botón que tocó; y la foto o el archivo. */
   private mensajeDelDueno(m: WaMessage): Pick<MensajeDelDueno, 'messageId' | 'tipo' | 'texto' | 'mediaId' | 'opcionId' | 'documento'> {
     const texto = (m.text?.body ?? m.image?.caption ?? m.document?.caption ?? m.interactive?.button_reply?.title ?? m.interactive?.list_reply?.title ?? m.button?.text ?? '').trim();
-    const opcionId = m.interactive?.list_reply?.id ?? m.interactive?.button_reply?.id;
+    const dePlantilla = m.button?.payload?.startsWith(ID_PEDIDO) ? m.button.payload : undefined;
+    const opcionId = m.interactive?.list_reply?.id ?? m.interactive?.button_reply?.id ?? dePlantilla;
     return {
       messageId: m.id, tipo: m.type, ...(texto ? { texto } : {}), ...(m.image?.id ? { mediaId: m.image.id } : {}), ...(opcionId ? { opcionId } : {}),
       ...(m.document?.id ? { documento: { mediaId: m.document.id, nombre: m.document.filename ?? 'archivo' } } : {}),
@@ -510,7 +519,7 @@ export class WhatsappService {
     // Un audio entra como "[Audio]": si Orbi atiende el chat, lo baja y lo transcribe él (atencion-de-orbi.ts), así no
     // se gasta en transcribir los chats que atiende una persona.
     const audio = m.type === 'audio' && m.audio?.id ? { audio: { mediaId: m.audio.id, mime: m.audio.mime_type ?? 'audio/ogg' } } : {};
-    return { businessId, conversationId: conv.id, customerId, messageId, waId: m.from, esTexto: m.type === 'text' || m.type === 'button' || m.type === 'interactive', texto, ...(opcionId ? { opcionId } : {}), ...audio };
+    return { businessId, conversationId: conv.id, customerId, messageId, waId: m.from, esTexto: m.type === 'text' || m.type === 'button' || m.type === 'interactive', texto, ...(opcionId ? { opcionId } : {}), ...audio, ...(adjuntos.length > 0 ? { fotos: adjuntos.map((a) => a.url) } : {}) };
   }
 
   /**

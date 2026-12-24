@@ -26,7 +26,7 @@ export function leerCuenta(): Cuenta | null {
   }
 }
 
-/** Solo se anota el equipo: lo demás se abre sin bloqueo, y no hace falta recordarlo. */
+/** Se anota que hay una sesión del equipo; sin sesión, se borra. */
 export function guardarCuenta(cuenta: Cuenta | null): void {
   try {
     const a = archivo()

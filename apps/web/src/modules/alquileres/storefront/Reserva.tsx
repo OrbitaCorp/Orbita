@@ -25,7 +25,7 @@ import { ArrowRight, CalendarPlus, Check, ChevronLeft, Clock, Lock, MessageCircl
 import { duracionTxt, esISO, fechaLarga, hhmm, rangoTxt, sumarDias, diaSemana, fechaCorta, type ISO } from '@/lib/reservas/fechas'
 import { consecutivasDesde, franjasDelDia } from '@/lib/reservas/disponibilidad'
 import { pesos, precioBloque, precioPorHora, precioTurnosSeguidos } from '@/lib/reservas/precio'
-import { agruparNoches, motivoNoReservable, motivoNoReservableMes, nochesEntre, precioEstadia, precioMensual, primeraEntradaLibre, salidaMaxima, nochesOcupadas } from '@/lib/reservas/estadia'
+import { agruparNoches, motivoNoReservable, motivoNoReservableMes, nochesEntre, nochesMaximasDe, precioEstadia, precioMensual, primeraEntradaLibre, salidaMaxima, nochesOcupadas } from '@/lib/reservas/estadia'
 import { descargarICS, generarICS } from '@/lib/reservas/ics'
 import { AHORA, codigoDe, HOY, aperturaDe, bloqueoEn, bloquesDe, bloquesLibresEn, capital, cuenta, duracionEstadiaTxt, esMensual, mesesTxt, nochesTxt, ocupadoDelDia, palabrasDe, rangosOcupados, salonDe, senaPara, type Cliente, type NegocioAlquiler, type Reserva as ReservaT } from '../datos'
 import { CalendarioDia, CalendarioRango, type Rango } from '@/design-system/reservas/Calendario'
@@ -33,6 +33,8 @@ import { Campo, Area, Selector } from '@/design-system/reservas/piezas'
 import Sitio, { lineaNoches } from './Sitio'
 import { rutaMiReserva, useSitio } from './rutas'
 import { linkWhatsApp, politicaCancelacion } from '../datos/textos'
+import { momentoTxt } from '../datos/origen/mapear'
+import { PagarSena } from '@/design-system/reservas/PagarSena'
 import type { PedidoDeTurno, PedidoSitio } from '../datos/origen/escribir'
 import { soloLoQueViene, type HorariosDelSitio } from './horarios'
 import { primerPasoQueFalta } from './pasos'
@@ -137,7 +139,7 @@ export default function Reserva({ negocio, reservas, onReservar, enviar, horario
   const ocupadasProp = propiedad ? rangosOcupados(negocio, reservas, propiedad.id) : []
   const tomadas = nochesOcupadas(ocupadasProp)
   const rangoCompleto = !!(rango.entrada && rango.salida)
-  const motivoRango = propiedad && !mensual && rangoCompleto ? motivoNoReservable(rango.entrada!, rango.salida!, propiedad.tarifa, ocupadasProp) : null
+  const motivoRango = propiedad && !mensual && rangoCompleto ? motivoNoReservable(rango.entrada!, rango.salida!, propiedad.tarifa, ocupadasProp, nochesMaximasDe(propiedad.tarifa)) : null
   const mesesElegidos = mensual ? (meses || propiedad.mensual!.minMeses) : 0
   const motivoMes = mensual ? (entradaMes < HOY ? 'La entrada no puede ser un día que ya pasó.' : motivoNoReservableMes(entradaMes, mesesElegidos, propiedad.mensual!, ocupadasProp)) : null
   const precioMes = mensual && !motivoMes ? precioMensual(entradaMes, mesesElegidos, propiedad.mensual!) : null
@@ -169,7 +171,7 @@ export default function Reserva({ negocio, reservas, onReservar, enviar, horario
 
   // ── Pasos ──
   // La Seña figura desde el principio si el negocio la cobra: antes aparecía recién al tener un total y la barra de pasos crecía en el medio.
-  // En el sitio real todavía no se cobra online: la seña se coordina después, con la reserva ya tomada.
+  // En el sitio real la seña se paga después, con la reserva ya tomada: con Mercado Pago o coordinando con el negocio.
   const conSena = !real && negocio.senaPct > 0 && (!precio || sena > 0)
   const pasos: PasoId[] = tipo === 'cancha' ? ['unidad', 'cuando', ...(listaExtras.length ? ['extras' as PasoId] : []), 'datos', ...(conSena ? ['pago' as PasoId] : [])]
     : tipo === 'bloque' ? [...(unSalon ? [] : ['unidad' as PasoId]), 'cuando', 'paquete', ...(listaExtras.length ? ['extras' as PasoId] : []), 'datos', ...(conSena ? ['pago' as PasoId] : [])]
@@ -456,7 +458,7 @@ export default function Reserva({ negocio, reservas, onReservar, enviar, horario
                 <div className="alr-dos">
                   <CalendarioRango mes={mes} onMes={setMes} hoy={HOY} rango={rango} onRango={setRango} minMes={HOY}
                     estadoDe={f => ({ deshabilitado: fuera(f), ocupado: tomadas.has(f), aria: tomadas.has(f) ? 'ocupado' : undefined })}
-                    salidaMaxima={e => salidaMaxima(e, ocupadasProp)} />
+                    salidaMaxima={e => salidaMaxima(e, ocupadasProp, nochesMaximasDe(propiedad.tarifa))} />
                   <div>
                     {motivoRango && <p className="rv-error" role="alert" style={{ marginBottom: 12 }}>{motivoRango}</p>}
                     {rangoCompleto && !motivoRango && (
@@ -555,7 +557,7 @@ export default function Reserva({ negocio, reservas, onReservar, enviar, horario
                 </button>
               )}
               <p className="rv-ayuda alr-falta" style={{ minHeight: 20, margin: '8px 0 0', textAlign: 'center' }}>{listo[actual] ? '' : falta[actual]}</p>
-              {real && <p className="rv-ayuda" style={{ margin: '4px 0 0', textAlign: 'center' }}>No se cobra nada ahora.{sena > 0 ? ` La seña se coordina con ${negocio.nombre}.` : ''}</p>}
+              {real && <p className="rv-ayuda" style={{ margin: '4px 0 0', textAlign: 'center' }}>No se cobra nada ahora.{sena > 0 ? (negocio.pagos.mpConectado ? ' En el paso que sigue pagás la seña con Mercado Pago.' : ` La seña se coordina con ${negocio.nombre}.`) : ''}</p>}
             </div>
           </aside>
         </div>
@@ -669,6 +671,8 @@ function ConfirmacionReal({ negocio, hecha, datos }: { negocio: NegocioAlquiler;
   const tomado = turno ? 'El horario queda tomado' : 'Las fechas quedan tomadas'
   const donde = [propiedad?.direccion || negocio.direccion, propiedad?.ciudad || negocio.ciudad].filter(Boolean).join(', ')
   const conSena = hecha.pendiente && r.sena > 0
+  // Con Mercado Pago la seña se ofrece también si la reserva ya quedó confirmada.
+  const online = negocio.pagos.mpConectado && r.sena > 0
   const alias = negocio.pagos.alias
   const wa = linkWhatsApp(negocio.telefono, `Hola, hice la reserva ${hecha.codigo} en ${negocio.nombre}: ${que ?? ''}, ${cuando}.${conSena ? ` Quiero pagar la seña de ${pesos(r.sena)}.` : ''}`)
   const calendario = () => {
@@ -687,18 +691,20 @@ function ConfirmacionReal({ negocio, hecha, datos }: { negocio: NegocioAlquiler;
           <h1 ref={titulo} tabIndex={-1} className="rv-h1" style={{ marginTop: 14, outline: 'none' }}>{hecha.pendiente ? 'Recibimos tu pedido de reserva' : 'Tu reserva está confirmada'}</h1>
           <p className="rv-bajada" style={{ margin: '10px auto 0' }}>
             {hecha.pendiente
-              ? (conSena ? `${tomado} a tu nombre. ${negocio.nombre} la confirma cuando reciba la seña de ${pesos(r.sena)}.` : `${tomado} a tu nombre. ${negocio.nombre} te la confirma a la brevedad.`)
+              ? (conSena ? `${tomado} a tu nombre. ${online ? `Pagá la seña de ${pesos(r.sena)} y queda confirmada.` : `${negocio.nombre} la confirma cuando reciba la seña de ${pesos(r.sena)}.`}` : `${tomado} a tu nombre. ${negocio.nombre} te la confirma a la brevedad.`)
               : `Te esperamos en ${negocio.nombre}.`}
             {' '}{datos.email.trim() ? 'Te mandamos un email con el enlace para verla o cancelarla.' : 'Guardá el enlace de abajo: es la forma de verla o cancelarla.'}
           </p>
           <div className="alr-codigo"><span className="rv-rotulo">Código</span><b className="rv-num">{hecha.codigo}</b></div>
+          {online && <PagarSena slug={negocio.slug} token={hecha.token} monto={r.sena} className="rv-btn rv-btn--primario rv-btn--lg rv-btn--ancho" />}
           {conSena && (
             <div className="alr-sena">
-              <b>Cómo pagar la seña</b>
+              <b>{online ? 'Si preferís transferir' : 'Cómo pagar la seña'}</b>
               {alias
                 ? <p>Transferí <span className="rv-num">{pesos(r.sena)}</span> al alias <span className="rv-num">{alias}</span>{negocio.pagos.titular ? ` (${negocio.pagos.titular})` : ''}{wa ? ' y mandá el comprobante por WhatsApp.' : '.'}</p>
                 : <p>{wa ? `Escribile a ${negocio.nombre} por WhatsApp y te pasa los datos para transferir.` : `${negocio.nombre} se va a comunicar con vos para coordinarla.`}</p>}
-              {wa && <a className="rv-btn rv-btn--primario rv-btn--ancho" href={wa} target="_blank" rel="noopener noreferrer"><MessageCircle size={16} aria-hidden /> Escribir por WhatsApp</a>}
+              {r.seLibera && <p>Te guardamos el lugar hasta el <b>{momentoTxt(r.seLibera)}</b>. Si no llega la seña, se libera.</p>}
+              {wa && <a className={`rv-btn rv-btn--ancho${online ? '' : ' rv-btn--primario'}`} href={wa} target="_blank" rel="noopener noreferrer"><MessageCircle size={16} aria-hidden /> Escribir por WhatsApp</a>}
             </div>
           )}
           <dl className="alr-ticket" style={{ textAlign: 'left', marginTop: 20 }}>
@@ -712,7 +718,7 @@ function ConfirmacionReal({ negocio, hecha, datos }: { negocio: NegocioAlquiler;
             {donde && <div><dt>Dónde</dt><dd>{donde}</dd></div>}
           </dl>
           <div className="rv-fila" style={{ justifyContent: 'center', marginTop: 20 }}>
-            <Link href={rutaMiReserva(negocio.slug, hecha.token)} className={`rv-btn${conSena && wa ? '' : ' rv-btn--primario'}`}><Users size={16} aria-hidden /> Ver mi reserva</Link>
+            <Link href={rutaMiReserva(negocio.slug, hecha.token)} className={`rv-btn${online || (conSena && wa) ? '' : ' rv-btn--primario'}`}><Users size={16} aria-hidden /> Ver mi reserva</Link>
             <button type="button" className="rv-btn" onClick={calendario}><CalendarPlus size={16} aria-hidden /> Agregar al calendario</button>
           </div>
         </div>

@@ -12,6 +12,7 @@
 // variables no van al principio ni al final del texto; cada una lleva su
 // ejemplo; y un valor no puede tener saltos de línea, tabulaciones ni más de
 // cuatro espacios seguidos (limpiarParametro).
+import { CANCELAR_PEDIDO, CONFIRMAR_PEDIDO, idDelPedido } from './whatsapp-dueno-pedidos';
 import type { ReservaModulo } from '@prisma/client';
 import { RUTA_MI_RESERVA } from '../reservas/reservas-avisos.service';
 
@@ -277,6 +278,48 @@ export function plantillaPedidoNuevo(entrega: EntregaDelPedido, web: string) {
       },
     ],
   };
+}
+
+// Desde el 24/12/2026, el mismo aviso con botones: "Confirmar pedido" y "Cancelar pedido" se resuelven en el chat
+// (whatsapp-dueno-pedidos.ts) y "Ver pedido" sigue abriendo el panel. Es otra plantilla (otro nombre): mientras Meta la revisa
+// sale la de arriba, que también queda para los pedidos que ya entran confirmados (pagados con Mercado Pago).
+
+export const NOMBRE_PEDIDO_CON_BOTONES: Record<EntregaDelPedido, string> = {
+  DELIVERY: 'orbita_pedido_envio_botones',
+  PICKUP: 'orbita_pedido_retiro_botones',
+};
+
+export function plantillaPedidoConBotones(entrega: EntregaDelPedido, web: string) {
+  const como = entrega === 'DELIVERY' ? 'con envío a domicilio' : 'para retirar en el local';
+  return {
+    name: NOMBRE_PEDIDO_CON_BOTONES[entrega],
+    language: IDIOMA,
+    category: 'UTILITY',
+    components: [
+      {
+        type: 'BODY',
+        text: `Hola, entró un pedido nuevo en {{1}}, ${como}. Es el #{{2}}, de {{3}}, por {{4}}: {{5}}. Está pendiente: el stock se descuenta recién cuando lo confirmás.`,
+        example: { body_text: [['Nébula Moda', '1042', 'Ana', '$38.500', '2 × Remera básica, 1 × Gorra']] },
+      },
+      {
+        type: 'BUTTONS',
+        buttons: [
+          { type: 'QUICK_REPLY', text: CONFIRMAR_PEDIDO },
+          { type: 'QUICK_REPLY', text: CANCELAR_PEDIDO },
+          { type: 'URL', text: 'Ver pedido', url: `${web}/ver-pedido/{{1}}`, example: [`${web}/ver-pedido/7d1f3c52-0b1e-4c1a-9a53-2f6f0e8b4a11_c2a9e0d4-5b77-4e0e-8f3d-91b6a7c5d320`] },
+        ],
+      },
+    ],
+  };
+}
+
+export function componentesPedidoConBotones(v: Parameters<typeof componentesPedidoNuevo>[0]) {
+  const [cuerpo, link] = componentesPedidoNuevo(v);
+  return [
+    cuerpo,
+    ...(['ok', 'no'] as const).map((accion, i) => ({ type: 'button', sub_type: 'quick_reply', index: String(i), parameters: [{ type: 'payload', payload: idDelPedido(accion, v.orderId) }] })),
+    { ...link, index: '2' },
+  ];
 }
 
 export function componentesPedidoNuevo(v: { tienda: string; numero: number; cliente: string; total: string; productos: string; businessId: string; orderId: string }) {

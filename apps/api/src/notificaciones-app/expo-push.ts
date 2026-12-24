@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { MensajeExpo } from './avisos';
+import type { MensajeAlEquipo } from './avisos-del-equipo';
 
 // El servicio de notificaciones de Expo: entrega a Apple (APNs) y a Google (FCM)
 // con un solo pedido HTTP. Referencia: https://docs.expo.dev/push-notifications/sending-notifications/
@@ -39,7 +40,7 @@ export class ExpoPush {
   }
 
   /** Un ticket por mensaje, en el mismo orden; null donde el pedido entero falló. */
-  async enviar(mensajes: MensajeExpo[]): Promise<(TicketExpo | null)[]> {
+  async enviar(mensajes: readonly (MensajeExpo | MensajeAlEquipo)[]): Promise<(TicketExpo | null)[]> {
     const tickets: (TicketExpo | null)[] = [];
     for (let i = 0; i < mensajes.length; i += POR_PEDIDO) {
       const tanda = mensajes.slice(i, i + POR_PEDIDO);

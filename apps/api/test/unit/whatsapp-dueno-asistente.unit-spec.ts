@@ -1,6 +1,7 @@
 import type { LlmEvent, LlmMessage } from '../../src/orbi/llm/llm-adapter.interface';
 import { WhatsappAsistenteDelDuenoService } from '../../src/whatsapp/whatsapp-dueno-asistente';
 import { ID_CAMBIAR, ID_COMO_BORRADOR, ID_FOTOS_NO, ID_FOTOS_OK, ID_PUBLICAR, MAX_FOTOS_POR_WHATSAPP, borradorVacio, type BorradorProducto } from '../../src/whatsapp/whatsapp-dueno-borrador';
+import { WhatsappDuenoPedidosService } from '../../src/whatsapp/whatsapp-dueno-pedidos.service';
 import type { MensajeDelDueno, NumeroDelDueno } from '../../src/whatsapp/whatsapp-duenos';
 
 // Orbi cuando le escribe el dueño para cargar un producto: junta las fotos y los textos, la IA arma el borrador con herramientas que
@@ -37,6 +38,7 @@ interface Opciones {
   suscripcion?: unknown;
   /** Con Orbi del panel conectado (lo que no es cargar un producto va ahí). */
   gestion?: boolean;
+  pedidos?: Pick<WhatsappDuenoPedidosService, 'boton'>;
 }
 
 function armar(o: Opciones = {}) {
@@ -161,7 +163,7 @@ function armar(o: Opciones = {}) {
   const soporte: any = { desdeWhatsapp: jest.fn().mockResolvedValue(7) };
   ruteo.derivarDuenoAHumano = jest.fn().mockResolvedValue(undefined);
   const svc = new WhatsappAsistenteDelDuenoService(
-    prisma, config, whatsapp, duenos, bot, productos, llm, importacion, o.gestion ? orbi : undefined, ruteo, undefined, soporte, undefined, undefined, o.miradas ? imagenes : undefined,
+    prisma, config, whatsapp, duenos, bot, productos, llm, importacion, o.gestion ? orbi : undefined, ruteo, undefined, soporte, undefined, undefined, o.miradas ? imagenes : undefined, undefined, o.pedidos as never,
   );
   return { imagenes, soporte, svc, prisma, numero, mensajes, whatsapp, duenos, bot, productos, llm, historiales, orbi, importacion, ruteo };
 }
@@ -182,6 +184,18 @@ describe('el saludo automático del WhatsApp Business del dueño', () => {
     expect(t.llm.streamChat).not.toHaveBeenCalled();
     expect(t.whatsapp.responderAlNumero).not.toHaveBeenCalled();
     expect(t.whatsapp.enviarInteractivoAlNumero).not.toHaveBeenCalled();
+  });
+});
+
+describe('los botones de un pedido', () => {
+  it('atiende los de dos pedidos tocados seguidos y manda los botones que siguen', async () => {
+    const boton = jest.fn().mockImplementation(async (_b: string, _m: string, id: string) => (id.endsWith('o-1') ? { texto: 'Confirmado 1', botones: [['enviado', 'Ya lo envié']] } : { texto: 'Cancelado 2' }));
+    const t = armar({ gestion: true, pedidos: { boton } });
+    await t.svc.atender([msg({ tipo: 'button', texto: 'Confirmar pedido', opcionId: 'dueno-pedido:ok:o-1' }), msg({ tipo: 'interactive', texto: 'Cancelar', opcionId: 'dueno-pedido:avisar:o-2' })]);
+    expect(boton.mock.calls).toEqual([[BIZ, 'mem-1', 'dueno-pedido:ok:o-1'], [BIZ, 'mem-1', 'dueno-pedido:avisar:o-2']]);
+    expect(t.whatsapp.enviarInteractivoAlNumero.mock.calls[0][2].action.buttons[0].reply).toEqual({ id: 'dueno-pedido:enviado:o-1', title: 'Ya lo envié' });
+    expect(t.whatsapp.responderAlNumero).toHaveBeenCalledWith(BIZ, PERSONAL, 'Cancelado 2', expect.any(Date));
+    expect(t.orbi.turno).not.toHaveBeenCalled();
   });
 });
 
@@ -1088,5 +1102,71 @@ describe('el aviso de un álbum de fotos', () => {
     t.prisma.whatsappOwnerMessage.findFirst.mockImplementation(async (a: any) => (a.where.createdAt && a.where.direction === 'IN' && ++consultas === 2 ? { id: 'foto' } : original(a)));
     await t.svc.atender([msg({ tipo: 'unsupported', texto: '' })]);
     expect(t.whatsapp.responderAlNumero).not.toHaveBeenCalled();
+  });
+});
+
+describe('fotos de otro producto con uno a medio cargar (Te Falta Calle, 22/12)', () => {
+  const gris = (extra: Partial<BorradorProducto> = {}) => completo({ nombre: 'Musculosa over gris', precio: 40000, stock: undefined, categoria: { id: 'cat-2', nombre: 'Ropa' }, fase: 'RECOLECTANDO', ...extra });
+  const negras = () => [foto('n1', 'Musculosa over negro'), foto('n2', 'Portada'), foto('n3')];
+  const textos = (t: ReturnType<typeof armar>) => t.mensajes.filter((x) => x.direction === 'OUT').map((x) => x.texto as string);
+
+  it('no las mezcla: termina la gris, la publica con su foto y sigue sola con la negra', async () => {
+    const t = armar({ borrador: gris(), eventos: [vuelta(llamada('actualizar_borrador', { stock: 1 }))], miradas: [{ nombre: 'Musculosa Negra Oversize', descripcion: 'De corte amplio.', categoria: { id: 'cat-2', nombre: 'Ropa' } }] });
+    await t.svc.atender([...negras(), msg({ texto: 'Único talle, publicar' })]);
+    // La IA que arma la gris no ve el nombre de la negra (antes le cambiaba el nombre).
+    expect(JSON.stringify(t.historiales[0].slice(1))).not.toContain('over negro');
+    expect(t.numero.borrador).toMatchObject({ nombre: 'Musculosa over gris', stock: 1, fase: 'CONFIRMANDO', fotos: [{}], siguientes: [{ nombre: 'Musculosa over negro' }] });
+    expect(textos(t).at(-1)).toContain('Esas 3 fotos parecen de otro producto (*Musculosa over negro*)');
+
+    await t.svc.atender([msg({ tipo: 'interactive', texto: 'Publicar', opcionId: ID_PUBLICAR })]);
+    expect(t.productos.crear).toHaveBeenCalledWith(BIZ, expect.objectContaining({ nombre: 'Musculosa over gris', fotos: [expect.anything()] }), true);
+    expect(t.numero.borrador).toMatchObject({ nombre: 'Musculosa over negro', descripcion: 'De corte amplio.', categoria: { nombre: 'Ropa' }, fase: 'RECOLECTANDO' });
+    expect(t.numero.borrador.precio).toBeUndefined();
+    expect(t.numero.borrador.siguientes).toBeUndefined();
+    expect(t.numero.borrador.fotos.map((f: { url: string }) => f.url.split('/').pop())).toEqual(['n2.jpg', 'n1.jpg', 'n3.jpg']);
+    expect(textos(t).at(-1)).toBe('Ahora seguimos con *Musculosa over negro* (3 fotos).\n\n¿A qué precio lo vendés y cuántos tenés?');
+  });
+
+  it('si solo llegaron esas fotos, avisa con el botón y pregunta lo que falta del actual, sin IA', async () => {
+    const t = armar({ borrador: gris() });
+    await t.svc.atender(negras());
+    expect(t.llm.streamChat).not.toHaveBeenCalled();
+    const enviado = t.whatsapp.enviarInteractivoAlNumero.mock.calls[0][2];
+    expect(enviado.body.text).toContain('¿Cuántas unidades tenés?');
+    expect(enviado.action.buttons[0].reply.title).toBe('Son del mismo');
+
+    await t.svc.atender([msg({ tipo: 'interactive', texto: 'Son del mismo', opcionId: enviado.action.buttons[0].reply.id })]);
+    expect(t.numero.borrador.fotos).toHaveLength(4);
+    expect(t.numero.borrador.siguientes).toBeUndefined();
+    expect(textos(t).at(-1)).toContain('Listo, sumé esas 3 fotos a *Musculosa over gris*.');
+  });
+
+  it('si el actual ya estaba completo, lo que escribió después es del otro y se usa al llegarle el turno', async () => {
+    const t = armar({ borrador: gris({ stock: 1, fase: 'CONFIRMANDO' }), eventos: [vuelta(llamada('actualizar_borrador', { precio: 42000, stock: 2, categoria: 'Ropa' }))] });
+    await t.svc.atender([...negras(), msg({ texto: '42 mil, tengo 2' })]);
+    expect(t.numero.borrador).toMatchObject({ nombre: 'Musculosa over gris', precio: 40000, stock: 1, fase: 'CONFIRMANDO' });
+    await t.svc.atender([msg({ tipo: 'interactive', texto: 'Publicar', opcionId: ID_PUBLICAR })]);
+    expect(t.numero.borrador).toMatchObject({ nombre: 'Musculosa over negro', precio: 42000, stock: 2, fase: 'CONFIRMANDO' });
+    expect(t.numero.borrador.fotos).toHaveLength(3);
+  });
+
+  it('si descarta el actual, sigue con el que esperaba', async () => {
+    const t = armar({ borrador: gris(), eventos: [vuelta(), vuelta(llamada('descartar_borrador')), texto('Listo, lo descarté.')] });
+    await t.svc.atender(negras());
+    await t.svc.atender([msg({ texto: 'mejor descartá este' })]);
+    expect(t.numero.borrador).toMatchObject({ nombre: 'Musculosa over negro' });
+  });
+
+  it('si ya estaban mezcladas y dice que son dos, no muestra el resumen con todas: conversa y las separa', async () => {
+    const t = armar({
+      borrador: completo({ nombre: 'Musculosa over negro', fotos: ['a', 'b', 'c', 'd'].map((url) => ({ url })) }),
+      eventos: [
+        vuelta(llamada('actualizar_borrador', { nombre: 'Musculosa over gris' })),
+        vuelta(llamada('separar_fotos', { numeros: [3, 4], nombre: 'Musculosa over negro' }), llamada('mostrar_resumen')),
+        texto(''),
+      ],
+    });
+    await t.svc.atender([msg({ texto: 'Este es la gris, las fotos de la negra son otro producto' })]);
+    expect(t.numero.borrador).toMatchObject({ nombre: 'Musculosa over gris', fotos: [{ url: 'a' }, { url: 'b' }], siguientes: [{ nombre: 'Musculosa over negro', fotos: [{ url: 'c' }, { url: 'd' }] }] });
   });
 });

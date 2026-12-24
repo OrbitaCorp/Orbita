@@ -1,4 +1,5 @@
-import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, OnModuleInit, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, OnModuleInit, Optional, ServiceUnavailableException } from '@nestjs/common';
+import { NotificacionesEquipoService } from '../notificaciones-app/notificaciones-equipo.service';
 import * as argon2 from 'argon2';
 import { ConfigService } from '@nestjs/config';
 import {
@@ -296,6 +297,9 @@ export class SubscriptionsService implements OnModuleInit {
     // Aviso configurable de cobro exitoso (cobro_suscripcion) — mismo
     // criterio, opcional.
     private readonly eventEmitter?: EventEmitter2,
+    // El teléfono de los fundadores (la app del equipo): los avisos internos
+    // de cobros también llegan ahí. Mismo criterio, opcional.
+    @Optional() private readonly equipo?: NotificacionesEquipoService,
   ) {}
 
   async onModuleInit() {
@@ -3816,6 +3820,9 @@ export class SubscriptionsService implements OnModuleInit {
     } catch (err) {
       this.logger.warn(`No se pudo mandar el aviso interno "${asunto}": ${describeError(err)}`);
     }
+    // Y al teléfono de los fundadores, con el asunto solo: el detalle (emails,
+    // montos) queda en el mail, no en una pantalla bloqueada. Nunca tira.
+    await this.equipo?.avisar({ evento: 'cobro_para_revisar', titulo: asunto, cuerpo: 'El detalle está en el mail de alertas de la plataforma.' });
   }
 
   // ── Lectura ──────────────────────────────────────────────────────────────

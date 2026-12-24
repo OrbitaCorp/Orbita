@@ -7,14 +7,14 @@ import type { AuthStatus, AuthUser } from '@/lib/auth/AuthContext'
 // cada estado de la sesión. Vive acá y no al lado de la página porque todo lo
 // que hay dentro de `pages/` es una ruta.
 //
-// Lo que cuida: que la pantalla diga lo que tiene que decir en cada caso y,
-// sobre todo, lo que NO puede tener dentro de una app de iOS o Android: alta
-// de cuenta, planes, ni "Continuar con Google" (ver el comentario de la página).
+// Lo que cuida: que la pantalla diga lo que tiene que decir en cada caso, que
+// solo una cuenta del equipo de Órbita pase, y lo que NO puede tener: alta de
+// cuenta, planes, ni "Continuar con Google" (ver el comentario de la página).
 
 const sesion = vi.hoisted(() => ({ status: 'anonymous' as AuthStatus, user: null as AuthUser | null }))
 
 vi.mock('@/hooks/useAuth', () => ({
-  useAuth: () => ({ status: sesion.status, user: sesion.user, login: vi.fn(), verifyPlatformAdminCode: vi.fn() }),
+  useAuth: () => ({ status: sesion.status, user: sesion.user, login: vi.fn(), logout: vi.fn(), verifyPlatformAdminCode: vi.fn() }),
 }))
 
 const { default: EntradaDeLaApp } = await import('@/pages/app/index')
@@ -37,7 +37,8 @@ beforeEach(() => {
 describe('la entrada de la app', () => {
   it('sin sesión pide email y contraseña', () => {
     const html = dibujar()
-    expect(html).toContain('Ingresá a tu negocio')
+    expect(html).toContain('Equipo de Órbita')
+    expect(html).not.toMatch(/tu negocio/i)
     expect(html).toContain('autoComplete="username"')
     expect(html).toContain('autoComplete="current-password"')
     expect(html).toContain('>Ingresar<')
@@ -73,15 +74,25 @@ describe('la entrada de la app', () => {
     expect(html).not.toContain('<form')
   })
 
-  it('con sesión avisa que está entrando y no muestra el formulario', () => {
+  it('con sesión del equipo avisa que está entrando y no muestra el formulario', () => {
     sesion.status = 'authenticated'
-    sesion.user = miembro
+    sesion.user = { type: 'platform_admin', admin: { id: 'a1', name: 'Ale', email: 'ale@orbita.site', role: 'SUPERADMIN' } } as unknown as AuthUser
     const html = dibujar()
-    expect(html).toContain('Entrando a tu panel…')
+    expect(html).toContain('Entrando…')
     expect(html).not.toContain('<form')
   })
 
-  it('una cuenta de cliente no tiene panel: lo dice y deja entrar con otra', () => {
+  it('con la sesión de un negocio no entra: lo dice y deja entrar con una cuenta del equipo', () => {
+    sesion.status = 'authenticated'
+    sesion.user = miembro
+    const html = dibujar()
+    expect(html).not.toContain('Entrando…')
+    expect(html).toContain('solo para el equipo de Órbita')
+    expect(html).toContain('role="alert"')
+    expect(html).toContain('<form')
+  })
+
+  it('con la sesión de un cliente de una tienda, lo mismo', () => {
     sesion.status = 'authenticated'
     sesion.user = {
       type: 'customer',
@@ -89,8 +100,16 @@ describe('la entrada de la app', () => {
       business: miembro.business,
     }
     const html = dibujar()
-    expect(html).toContain('Esta cuenta no tiene un panel para administrar.')
-    expect(html).toContain('role="alert"')
+    expect(html).toContain('solo para el equipo de Órbita')
     expect(html).toContain('<form')
+  })
+
+  it('quien prueba con la cuenta de un negocio no queda con la sesión abierta', () => {
+    const fuente = EntradaDeLaApp.toString()
+    // Todo lo que no sea del equipo se rechaza, y la sesión recién abierta se cierra.
+    expect(fuente).toMatch(/resultado\.type !== ['"]platform_admin['"]/)
+    expect(fuente).toMatch(/await logout\(\)/)
+    // Ya no existe el paso de elegir entre varios negocios.
+    expect(fuente).not.toContain('ElegirEspacio')
   })
 })

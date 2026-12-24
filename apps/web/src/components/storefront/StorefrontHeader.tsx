@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from 'react'
 import { useRouter } from 'next/router'
 import { ShoppingBag, Search, User, Menu, X, ArrowRight, ShoppingCart, Minus, Plus, Trash2, Package, MapPin, LogOut, Store, Sun, Moon, ImageOff } from 'lucide-react'
 import { ProdImage } from './Thumb'
-import { fmt } from '@/lib/storefront/utils'
+import { fmt, textoPrecio } from '@/lib/storefront/utils'
 import { useAuth } from '@/hooks/useAuth'
 import { useCart } from '@/lib/storefront/CartContext'
 import { useStorefrontTheme } from '@/hooks/useStorefrontTheme'
@@ -380,7 +380,7 @@ export function StorefrontHeader({ tienda, logoUrl, headerLinks, showSearch = tr
                   )}
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--color-text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.name}</div>
-                    <div style={{ fontSize: 12, color: 'var(--color-muted)', fontFamily: '"Geist Mono", monospace', marginTop: 1 }}>{fmt(p.price)}</div>
+                    <div style={{ fontSize: 12, color: 'var(--color-muted)', fontFamily: '"Geist Mono", monospace', marginTop: 1 }}>{textoPrecio(p.price)}</div>
                   </div>
                 </button>
               ))

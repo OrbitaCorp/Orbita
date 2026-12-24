@@ -1,6 +1,6 @@
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { PLATFORM_PERMISO_KEY, PLATFORM_ROLE_KEY } from '../decorators/platform-role.decorator';
+import { ABIERTO_AL_REVISOR_KEY, PLATFORM_PERMISO_KEY, PLATFORM_ROLE_KEY } from '../decorators/platform-role.decorator';
 import { AuthContext } from '../types/auth-context.type';
 
 interface RequestWithUser {
@@ -31,6 +31,18 @@ export class PlatformAdminGuard implements CanActivate {
     const { user } = context.switchToHttp().getRequest<RequestWithUser>();
     if (!user || user.type !== 'platform_admin') {
       throw new ForbiddenException('Este recurso es exclusivo del panel de plataforma');
+    }
+
+    // 0. La cuenta de demostración (REVISOR) no es del equipo: solo pasa por lo que la nombra (`AbiertoAlRevisor`).
+    //    El AuthGuard global ya la frena antes; esto es el segundo candado, y va antes que los permisos: a ella
+    //    un permiso no le abre nada.
+    if (user.adminRole === 'REVISOR') {
+      const abierta = this.reflector.getAllAndOverride<boolean>(ABIERTO_AL_REVISOR_KEY, [
+        context.getHandler(),
+        context.getClass(),
+      ]);
+      if (!abierta) throw new ForbiddenException('La cuenta de demostración no tiene acceso a esta parte');
+      return true;
     }
 
     // 4. Un permiso habilitado a esta persona (ver `ConPermiso`) le abre la ruta sea cual sea su rol. Va antes que

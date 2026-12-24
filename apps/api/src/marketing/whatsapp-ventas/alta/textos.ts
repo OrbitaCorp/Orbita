@@ -23,6 +23,9 @@ export function fechaCorta(d: Date): string {
   return d.toLocaleDateString('es-AR', { day: 'numeric', month: 'long', timeZone: 'America/Argentina/Buenos_Aires' });
 }
 
+/** Viene de ver su muestra: ya sabe qué es y cuánto sale. */
+export const DESDE_LA_MUESTRA = '¡Buenísimo! Tus productos ya están: faltan el link, tu email y aceptar los términos.';
+
 /** Cuánto salen los dos planes después de la prueba, con el precio de la campaña si hay. */
 function precioDespues(p: PreciosDeAlta): string {
   return p.campania
@@ -78,6 +81,18 @@ export function condiciones(
   ];
 }
 
+/**
+ * El equipo venía hablando y activa a Orbi en la charla de alguien que ya dijo que sí (pedido de Mateo, 23/12/2026): arranca con
+ * lo que hace falta, sin la presentación ni el botón «Empezar».
+ */
+export const arrancaAlActivar = (dias: number, p: PreciosDeAlta, turismo: boolean): string =>
+  `¡Hola! Soy Orbi, el asistente de Órbita. Veo que querés armar ${turismo ? 'tu página' : 'tu tienda'}, así que seguimos por acá.\n\n` +
+  `Necesito el nombre del negocio, ${turismo ? 'qué servicio ofrecés' : 'qué vendés'} y un email. Son un par de minutos.\n\n` +
+  `Los primeros ${dias} días son gratis y sin tarjeta. Después, ${precioDespues(p)}, sin permanencia.`;
+export const NOMBRE_AL_ACTIVAR = 'Empecemos: ¿cómo se llama tu negocio?';
+/** Había dejado el alta por la mitad: se sigue desde la pregunta donde quedó. */
+export const sigueAlActivar = (que: string): string => `¡Hola! Soy Orbi, el asistente de Órbita. Seguimos con ${que} desde donde quedó.`;
+
 export const PIDE_NOMBRE = '¡Buenísimo! ¿Cómo se llama tu negocio?';
 export const NOMBRE_INVALIDO = 'Contame el nombre del negocio, de 2 a 60 letras. Por ejemplo: Ropa Lucía.';
 export const NOMBRE_NO_PERMITIDO = 'Ese nombre no lo puedo usar. ¿Probamos con otro?';
@@ -101,10 +116,16 @@ export const PIDE_SERVICIO = '¿A qué te dedicás? Contámelo con tus palabras,
 export const confirmaRubro = (nombres: string[]) => `Te anoto como: ${nombres.join(', ')}. ¿Está bien?`;
 export const ELEGI_RUBRO = 'Elegí el que más se parezca. Si no está, tocá "Otro".';
 
+/** Un solo mensaje que explica las dos, para que no haga falta preguntar (pedido de Mateo, 24/12/2026). */
 export const PIDE_MODO = [
   '¿Cómo querés vender?',
-  'Con carrito, tus clientes compran desde la tienda. Solo catálogo: muestran tus productos y te consultan por WhatsApp. Lo podés cambiar cuando quieras.',
-];
+  '',
+  '*Carrito y pago*: funciona como una tienda online. Tu cliente elige los productos, pone sus datos y hace el pedido solo. A vos te llega el pedido armado.',
+  '',
+  '*Solo catálogo*: es una vidriera. Tu cliente mira los productos y, si algo le gusta, te escribe por WhatsApp. La venta la cerrás vos en el chat.',
+  '',
+  'Lo podés cambiar cuando quieras.',
+].join('\n');
 
 export const PIDE_EMAIL = '¿A qué email te mandamos los avisos de tu cuenta?';
 export const EMAIL_INVALIDO = 'No me parece un email válido. Escribilo así: nombre@gmail.com';
@@ -159,20 +180,16 @@ export function resumenDeTurismo(t: { nombre: string; url: string; rubro: string
   ].join('\n');
 }
 
-/** Cierre del alta de turismo, mensaje 3 de 3 (lleva el botón "Cómo cargo destinos"). */
-export function primerosPasosTurismo(porWhatsapp = false): string {
-  const pasos = porWhatsapp
-    ? [
-        'Cargá tus destinos y traslados desde este chat: mandame varias fotos juntas (hasta 10) y armo cada uno. Después me decís la tarifa o si van "a consultar".',
-        'Contame quién sos y mandame una foto tuya o de tu vehículo: con eso armo la sección Sobre nosotros.',
-        'Elegí el diseño: hay 10 plantillas de turismo. Escribime *ver diseños* y te paso los links para verlas.',
-        'Confirmá tu email en Mi perfil (te llega un código): ahí te avisamos antes de que termine la prueba.',
-      ]
-    : [
-        'Cargá tus destinos y traslados en tu panel, en Destinos: fotos, qué incluye y la tarifa (o "a consultar").',
-        'Completá Sobre nosotros y elegí una de las 10 plantillas de turismo en Mi Página.',
-        'Confirmá tu email en Mi perfil (te llega un código): ahí te avisamos antes de que termine la prueba.',
-      ];
+/**
+ * Cierre del alta de turismo si el dueño NO maneja su página por este chat (lleva el botón "Cómo cargo destinos"). Si la maneja,
+ * los pasos van de a uno: whatsapp-dueno-pasos.ts.
+ */
+export function primerosPasosTurismo(): string {
+  const pasos = [
+    'Cargá tus destinos y traslados en tu panel, en Destinos: fotos, qué incluye y la tarifa (o "a consultar").',
+    'Completá Sobre nosotros y elegí una de las 10 plantillas de turismo en Mi Página.',
+    'Confirmá tu email en Mi perfil (te llega un código): ahí te avisamos antes de que termine la prueba.',
+  ];
   return [
     '*Primeros pasos*',
     ...pasos.map((p, i) => `${i + 1}. ${p}`),
@@ -223,16 +240,12 @@ export const accesoAlPanel = (t: { email: string; link: string; horas: number; s
     `Después entrás siempre desde ${t.sitio}/login. Si se te vence el link o te olvidás la contraseña, escribime "link del panel".`,
   ].join('\n');
 
-/** Cierre del alta, mensaje 3 de 3 (lleva el botón "Cómo cargo productos"). */
-export function primerosPasos(modo: 'FULL' | 'SHOWCASE', porWhatsapp = false): string {
+/** Cierre del alta si el dueño NO maneja su tienda por este chat (lleva el botón "Cómo cargo productos"). Si la maneja: whatsapp-dueno-pasos.ts. */
+export function primerosPasos(modo: 'FULL' | 'SHOWCASE'): string {
   const pasos = [
-    porWhatsapp
-      ? 'Cargá tus productos desde este chat: mandame la foto y te propongo el nombre y la categoría; vos me decís el precio. Si tenés varios, mandame todas las fotos juntas, una por producto.'
-      : 'Cargá tus productos: con una foto, Orbi te completa el nombre y la descripción.',
+    'Cargá tus productos: con una foto, Orbi te completa el nombre y la descripción.',
     'Confirmá tu email en Mi perfil (te llega un código): ahí te avisamos antes de que termine la prueba.',
-    porWhatsapp
-      ? 'Elegí el diseño de tu tienda: escribime *ver diseños* y te paso links para ver cómo queda con cada uno. Colores y logo, en Configuración → Apariencia.'
-      : 'Elegí colores, logo y diseño en Configuración → Apariencia.',
+    'Elegí colores, logo y diseño en Configuración → Apariencia.',
     ...(modo === 'FULL' ? ['Cargá cómo cobrás (transferencia, efectivo o Mercado Pago) en Configuración → Pagos.'] : []),
   ];
   return [

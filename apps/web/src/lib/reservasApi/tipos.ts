@@ -32,6 +32,8 @@ export interface DatosRecurso {
   checkIn?: number
   checkOut?: number
   nochesMinimas?: number
+  /** Cuántas noches seguidas acepta el sitio (el panel no tiene tope). */
+  nochesMaximas?: number
   [clave: string]: unknown
 }
 

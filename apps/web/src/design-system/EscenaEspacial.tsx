@@ -17,7 +17,7 @@
 // cometa lejano), y vuelve a asomar sobre el final para cerrar detrás del footer
 // donde empezó.
 
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { enApp, useEnApp } from '@/lib/app/enApp';
 
 // Paleta de la escena por tema. En claro NO se invierte sin más: un planeta
@@ -234,8 +234,11 @@ function nuevoCometa(W: number, H: number, marcado = false): Cometa {
  * `paletaPropia` pisa a las dos: es la paleta teñida de una temática de orbita.site (la arma
  * lib/sitio/color.ts a partir del color de acento). Tiene que llegar memoizada: el canvas se
  * rearma cada vez que cambia la paleta.
+ * `sobreElHorizonte` dibuja algo apoyado en el borde del planeta (los regalos de Navidad de la
+ * portada) y viaja con él: recibe una función que, para una x, da el punto del horizonte y su
+ * inclinación en grados, y el ancho de la escena.
  */
-export function EscenaEspacial({ planeta = true, oscuro = true, paleta: nombrePaleta, paletaPropia, contenedor = false, satelite = false }: { planeta?: boolean; oscuro?: boolean; paleta?: keyof typeof PALETAS; paletaPropia?: Paleta | null; contenedor?: boolean; satelite?: boolean }) {
+export function EscenaEspacial({ planeta = true, oscuro = true, paleta: nombrePaleta, paletaPropia, contenedor = false, satelite = false, sobreElHorizonte }: { planeta?: boolean; oscuro?: boolean; paleta?: keyof typeof PALETAS; paletaPropia?: Paleta | null; contenedor?: boolean; satelite?: boolean; sobreElHorizonte?: (punto: (x: number) => { x: number; y: number; giro: number }, W: number) => ReactNode }) {
     // Sin indicación la escena va en oscuro, que es su diseño.
     const isDark = oscuro;
     const paleta = paletaPropia ?? PALETAS[nombrePaleta ?? (isDark ? 'oscuro' : 'claro')];
@@ -498,6 +501,10 @@ export function EscenaEspacial({ planeta = true, oscuro = true, paleta: nombrePa
     const R = 1.1 * W;
     const cy = (esMovil ? 0.86 : 0.72) * H + R;
     const horizonte = W > 0 ? arco(W / 2, cy, R, W) : '';
+    const puntoDelHorizonte = (x: number) => {
+        const dx = x - W / 2;
+        return { x, y: cy - Math.sqrt(Math.max(R * R - dx * dx, 0)), giro: (Math.asin(Math.max(-1, Math.min(1, dx / R))) * 180) / Math.PI };
+    };
     const escalaAnillo = esMovil ? RING_SCALE_MOVIL : RING_SCALE;
 
     return (
@@ -556,6 +563,8 @@ export function EscenaEspacial({ planeta = true, oscuro = true, paleta: nombrePa
 
                             {/* La "línea del amanecer", nítida, al final de todo. */}
                             <path d={horizonte} fill="none" stroke={paleta.linea} strokeWidth={1.6} />
+
+                            {sobreElHorizonte?.(puntoDelHorizonte, W)}
                         </svg>
                     )}
 

@@ -129,10 +129,13 @@ describe('qué cambió', () => {
         expect(situacion(publicado, publicado, borrador)).toEqual({ sinGuardar: true, sinPublicar: false })
     })
 
+    // De fábrica Navidad ya no trae anuncio: acá va uno escrito por el equipo.
+    const CON_ANUNCIO = { ...NAVIDAD, anuncio: { ...NAVIDAD.anuncio, activo: true, texto: 'Cerramos el 25' } }
+
     it('el resumen dice qué cambia, en palabras', () => {
         expect(resumenDeCambios(SITIO_DE_FABRICA, SITIO_DE_FABRICA)).toEqual([])
         const cambios = resumenDeCambios(
-            sitio({ hero: { titulo: 'Nuevo' }, secciones: { faq: { titulo: 'Dudas' } }, ocultas: ['demo'], orden: [...ORDEN_POR_DEFECTO].reverse(), faq: [{ pregunta: '¿Una?', respuesta: 'Sí.' }], seo: { titulo: 'Otro' } }, NAVIDAD),
+            sitio({ hero: { titulo: 'Nuevo' }, secciones: { faq: { titulo: 'Dudas' } }, ocultas: ['demo'], orden: [...ORDEN_POR_DEFECTO].reverse(), faq: [{ pregunta: '¿Una?', respuesta: 'Sí.' }], seo: { titulo: 'Otro' } }, CON_ANUNCIO),
             SITIO_DE_FABRICA,
         )
         expect(cambios).toEqual([
@@ -149,7 +152,7 @@ describe('qué cambió', () => {
     })
 
     it('dentro de la misma temática, detalla qué parte cambió', () => {
-        const cambios = resumenDeCambios(sitio({}, { ...NAVIDAD, color: '#00ff00', efecto: 'ninguno', adorno: 'ninguno', anuncio: { ...NAVIDAD.anuncio, activo: false } }), sitio({}, NAVIDAD))
+        const cambios = resumenDeCambios(sitio({}, { ...CON_ANUNCIO, color: '#00ff00', efecto: 'ninguno', adorno: 'ninguno', anuncio: { ...CON_ANUNCIO.anuncio, activo: false } }), sitio({}, CON_ANUNCIO))
         expect(cambios).toEqual(['Colores de la temática', 'Efecto de la temática', 'Adorno de la temática', 'Anuncio: se apaga'])
     })
 

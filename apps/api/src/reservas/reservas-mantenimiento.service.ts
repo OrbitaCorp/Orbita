@@ -1,12 +1,19 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { describeError } from '../common/utils/describe-error.util';
+import { ReservasAvisosService } from './reservas-avisos.service';
+import { ReservasService } from './reservas.service';
+import { HORAS_DE_AVISO, SIN_LA_SENA } from './dominio/plazo-sena';
+
+/** Cuántas se avisan o se liberan por corrida: la próxima sigue con las que queden. */
+const POR_CORRIDA = 100;
 
 // Lo que pasa solo con el tiempo. Lo dispara Cloud Scheduler (cada 5 minutos,
 // colgado del disparo de Instagram: ver InternalCronController) y cualquiera
 // puede llamarlo a mano. Es idempotente y recorre todos los negocios: por eso
 // está en EXCEPCIONES de aislamiento-consultas.unit-spec.ts.
 //
-// Nada de la integridad depende de que esto corra: una retenida vencida deja
+// Salvo liberarSinSena, nada depende de que esto corra: una retenida vencida deja
 // de ocupar lugar en el momento en que vence (DisponibilidadService la filtra
 // y ReservasService la vence antes de contar). Acá solo se deja prolijo el
 // estado y el historial.
@@ -14,7 +21,66 @@ import { PrismaService } from '../prisma/prisma.service';
 export class ReservasMantenimientoService {
   private readonly logger = new Logger(ReservasMantenimientoService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    // Opcionales para los tests que arman el service a mano.
+    @Optional() private readonly reservas?: ReservasService,
+    @Optional() private readonly avisos?: ReservasAvisosService,
+  ) {}
+
+  /**
+   * Alquileres: las reservas del sitio sin la seña (dominio/plazo-sena.ts).
+   * Primero avisa por email a las que les queda menos de un día; después
+   * cancela las que ya vencieron. A diferencia de una retenida, estas SÍ
+   * siguen ocupando el lugar hasta que esto corre.
+   */
+  async liberarSinSena(ahora = new Date()): Promise<{ avisadas: number; liberadas: number }> {
+    let avisadas = 0;
+    let liberadas = 0;
+    if (!this.reservas || !this.avisos) return { avisadas, liberadas };
+
+    const porVencer = await this.prisma.reserva.findMany({
+      where: {
+        ...SIN_LA_SENA, recordatorioEnviadoEn: null, clienteEmail: { not: null }, inicio: { gt: ahora },
+        retenidaHasta: { gt: ahora, lte: new Date(ahora.getTime() + HORAS_DE_AVISO * 3_600_000) },
+      },
+      include: { recurso: { select: { nombre: true } } },
+      orderBy: { retenidaHasta: 'asc' },
+      take: POR_CORRIDA,
+    });
+    for (const r of porVencer) {
+      // Se reclama antes de mandar, como los recordatorios: dos corridas a la vez mandan uno. Al confirmarse vuelve a
+      // null (ReservasService.transicionPanel), así el recordatorio de antes de la entrada sale igual.
+      const reclamada = await this.prisma.reserva.updateMany({
+        where: { id: r.id, businessId: r.businessId, ...SIN_LA_SENA, recordatorioEnviadoEn: null },
+        data: { recordatorioEnviadoEn: ahora },
+      });
+      if (reclamada.count !== 1) continue;
+      await this.avisos.faltaLaSena(r, r.recurso.nombre);
+      avisadas++;
+    }
+
+    // Una que ya empezó no se cancela: el negocio sabe si la persona vino.
+    const vencidas = await this.prisma.reserva.findMany({
+      where: { ...SIN_LA_SENA, retenidaHasta: { lt: ahora }, inicio: { gt: ahora } },
+      select: { id: true, businessId: true, recurso: { select: { nombre: true } } },
+      orderBy: { retenidaHasta: 'asc' },
+      take: POR_CORRIDA,
+    });
+    for (const v of vencidas) {
+      // De a una: si a una justo le entró el pago (409) o falla, las demás siguen.
+      try {
+        const { reserva } = await this.reservas.cancelar(v.businessId, { id: v.id }, { actor: 'SISTEMA', motivo: 'No llegó la seña a tiempo.', siVencioLaSena: true }, ahora);
+        if (reserva.canceladaPor !== 'SISTEMA') continue;
+        liberadas++;
+        await this.avisos.alNegocio('reserva_cancelada', reserva, v.recurso.nombre);
+      } catch (e) {
+        this.logger.warn(`Reserva ${v.id} sin seña: no se liberó — ${describeError(e)}`);
+      }
+    }
+    if (avisadas || liberadas) this.logger.log(`Reservas sin seña: ${avisadas} avisadas, ${liberadas} liberadas`);
+    return { avisadas, liberadas };
+  }
 
   /** Marca VENCIDA toda retenida cuyo tiempo pasó. Devuelve cuántas. */
   async vencerRetenidas(ahora = new Date()): Promise<{ vencidas: number }> {

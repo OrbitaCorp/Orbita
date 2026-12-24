@@ -1,4 +1,4 @@
-// ─── Las notificaciones del negocio: lo que habla con el teléfono ───────────
+// ─── Las notificaciones del equipo: lo que habla con el teléfono ────────────
 //
 // Permiso, canales de Android, token de Expo y qué notificación se tocó. La
 // lógica que no necesita un teléfono está en aviso.ts; el uso, en useTelefono.ts.
@@ -7,7 +7,8 @@
 // código (README, § Notificaciones): el proyecto de EAS (`eas init`, que deja
 // su projectId en app.json), Firebase para Android (google-services.json y la
 // clave de FCM cargada en EAS) y la cuenta paga de Apple para iOS. Sin el
-// projectId la app no ofrece activarlas: no tendría a dónde mandarlas.
+// projectId, o en Android sin Firebase, la app no ofrece activarlas: no
+// tendría a dónde mandarlas (puedeRecibir, en aviso.ts).
 
 import Constants from 'expo-constants'
 import { File, Paths } from 'expo-file-system'
@@ -15,12 +16,13 @@ import * as Notifications from 'expo-notifications'
 import { Linking, Platform } from 'react-native'
 import { ENTORNO } from '../config/entorno'
 import {
-  CANALES, SIN_NOTIFICACIONES, SIN_RECHAZOS, TOKEN_DE_EXPO, avisosDePrueba, leerRecuerdo, permisoDe, urlDeLaNotificacion,
+  CANALES, SIN_NOTIFICACIONES, SIN_RECHAZOS, TOKEN_DE_EXPO, avisosDePrueba, leerRecuerdo, permisoDe, puedeRecibir, urlDeLaNotificacion,
   type AvisoDePrueba, type EstadoDelTelefono, type Recuerdo,
 } from './aviso'
 
-type ConfigDeEas = { eas?: { projectId?: unknown } }
-const extra = Constants.expoConfig?.extra as ConfigDeEas | undefined
+// Lo que app.json y app.config.js dejan en `extra`: el proyecto de EAS y si se compiló con Firebase.
+type ConfigDeLaApp = { eas?: { projectId?: unknown }; conFirebase?: unknown }
+const extra = Constants.expoConfig?.extra as ConfigDeLaApp | undefined
 const idDelProyecto = extra?.eas?.projectId ?? Constants.easConfig?.projectId
 const PROJECT_ID = typeof idDelProyecto === 'string' && idDelProyecto.length > 0 ? idDelProyecto : null
 
@@ -28,7 +30,12 @@ const PROJECT_ID = typeof idDelProyecto === 'string' && idDelProyecto.length > 0
 export const PRUEBA = ENTORNO.pushDePrueba
 
 /** Si esta app puede recibir notificaciones. */
-export const DISPONIBLE = PRUEBA !== null || PROJECT_ID !== null
+export const DISPONIBLE = puedeRecibir({
+  prueba: PRUEBA !== null,
+  proyecto: PROJECT_ID !== null,
+  plataforma: Platform.OS,
+  firebase: extra?.conFirebase === true,
+})
 
 // ── Al arrancar ─────────────────────────────────────────────────────────────
 
@@ -43,7 +50,7 @@ let configurado = false
 export function configurar(): void {
   if (configurado) return
   configurado = true
-  // Con la app abierta también se ve arriba: es un pedido nuevo, no un mensaje de la página.
+  // Con la app abierta también se ve arriba: es una consulta nueva, no un mensaje de la página.
   Notifications.setNotificationHandler({
     handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),
   })
@@ -86,7 +93,7 @@ async function obtenerToken(): Promise<string | null> {
     const token = PRUEBA ? await tokenDePrueba() : PROJECT_ID ? (await Notifications.getExpoPushTokenAsync({ projectId: PROJECT_ID })).data : null
     tokenEnMemoria = token && TOKEN_DE_EXPO.test(token) ? token : null
   } catch {
-    // Sin internet, o Firebase sin configurar: se vuelve a intentar la próxima vez que se pida.
+    // Sin internet, o un teléfono sin los servicios de Google: se vuelve a intentar la próxima vez que se pida.
     tokenEnMemoria = null
   }
   return tokenEnMemoria
@@ -154,9 +161,9 @@ export function urlDeArranque(): string | null {
 
 /**
  * Sin sesión, las notificaciones que quedaron en el teléfono son de una cuenta
- * que ya no está: pedidos, clientes y montos que quien entre después no tiene
- * por qué ver, y que tocadas llevarían a un panel que no es el suyo. Se borran
- * (solo las de Órbita: el sistema no deja tocar las de otras apps).
+ * que ya no está: consultas y nombres de negocios que quien entre después no
+ * tiene por qué ver. Se borran (solo las de Órbita: el sistema no deja tocar
+ * las de otras apps).
  */
 export function borrarLasNotificaciones(): void {
   if (!DISPONIBLE) return

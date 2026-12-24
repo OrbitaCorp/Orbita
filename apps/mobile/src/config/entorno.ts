@@ -1,7 +1,7 @@
 // ─── Contra qué web corre la app ────────────────────────────────────────────
 //
-// La app no tiene pantallas propias del negocio: muestra el panel web. Lo
-// único que necesita saber es dónde está esa web. Sale de tres variables que
+// La app no tiene pantallas propias: muestra el superadmin de la web. Lo
+// único que necesita saber es dónde está esa web. Sale de estas variables que
 // Expo resuelve al empaquetar (las EXPO_PUBLIC_* quedan escritas en el código
 // de la app: no van secretos acá):
 //
@@ -31,18 +31,15 @@ import type { Reglas } from '../navegacion/clasificar'
 
 export const WEB_DE_PRODUCCION = 'https://www.orbita.site'
 
-// La entrada de la app en la web (apps/web/src/pages/app/index.tsx) y el
-// login común, que hace de respaldo mientras la web publicada no tenga la primera.
+// La entrada de la app en la web (apps/web/src/pages/app/index.tsx).
 const RUTA_DE_ENTRADA = '/app'
-const RUTA_DE_RESPALDO = '/login'
 
 export interface Entorno {
   /** "https://www.orbita.site" */
   origenDeLaWeb: string
   urlDeEntrada: string
-  urlDeRespaldo: string
-  /** Las reglas de navegación, sin el dato de si se está usando el respaldo (eso lo sabe el armazón). */
-  reglas: Omit<Reglas, 'entradaDeRespaldo'>
+  /** Las reglas de navegación. */
+  reglas: Reglas
   /** true si la web va por http (desarrollo local). */
   sinCifrar: boolean
   /** true si la página se puede inspeccionar desde la computadora en una app compilada. Nunca contra producción. */
@@ -73,7 +70,6 @@ export function armarEntorno(variables: { web?: string; dominio?: string; api?: 
   return {
     origenDeLaWeb: web.origen,
     urlDeEntrada: `${web.origen}${RUTA_DE_ENTRADA}`,
-    urlDeRespaldo: `${web.origen}${RUTA_DE_RESPALDO}`,
     reglas: { hostDeLaWeb: web.hostConPuerto, dominioRaiz, hostsDeLaApi },
     sinCifrar: web.esquema === 'http',
     // Quien inspecciona la página ve todo lo que hay en ella, también la sesión:

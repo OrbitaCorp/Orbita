@@ -44,7 +44,7 @@ const LOTE_ID = { type: 'string', description: 'Identificador del lote (un UUID,
 export const HERRAMIENTAS: Herramienta[] = [
   {
     name: 'prospeccion_criterio',
-    description: 'Devuelve el criterio de cliente ideal de Órbita: dimensiones del puntaje, niveles, los 28 subrubros de tienda (con su tipo de producto y argumento de venta) y la guía para redactar mensajes.',
+    description: 'Devuelve el criterio de cliente ideal de Órbita: dimensiones del puntaje, niveles, los 29 subrubros de tienda (con su tipo de producto y argumento de venta) y la guía para redactar mensajes.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     annotations: { title: 'Criterio de cliente ideal', readOnlyHint: true, openWorldHint: false },
   },
@@ -110,7 +110,7 @@ export const HERRAMIENTAS: Herramienta[] = [
             type: 'object',
             properties: {
               usuario: { type: 'string' },
-              subrubro: { type: 'string', description: 'Etiqueta de uno de los 28 subrubros, o «De todo un poco».' },
+              subrubro: { type: 'string', description: 'Etiqueta de uno de los 29 subrubros, o «De todo un poco».' },
               confianza: { type: 'string', enum: ['alta', 'media', 'baja'] },
               vende_productos: { type: 'boolean' },
               canal_venta: { type: 'string' },

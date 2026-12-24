@@ -17,7 +17,7 @@ import { MESES, diasDelMes, duracionTxt, fechaCorta, fechaLarga, fechaRelativa, 
 import { consecutivasDesde, franjasDelDia } from '@/lib/reservas/disponibilidad'
 import { pesos, precioBloque, precioTurnosSeguidos } from '@/lib/reservas/precio'
 import { motivoNoReservable, motivoNoReservableMes, nochesOcupadas, precioEstadia, precioMensual, salidaMaxima } from '@/lib/reservas/estadia'
-import { AHORA, codigoDe, ESTADO_RESERVA, HOY, aperturaDe, bloqueoEn, bloquesDe, bloquesLibresEn, capital, clientePorId, cuenta, duracionEstadiaTxt, esMensual, fechaDeReserva, mesesTxt, ocupadoDelDia, palabrasDe, rangosOcupados, reservasDelDia, salonDe, senaPara, tituloEvento, unidadPorId, type Bloqueo, type Cliente, type NegocioAlquiler, type Reserva } from '../datos'
+import { AHORA, codigoDe, ESTADO_RESERVA, HOY, aperturaDe, bloqueoEn, bloquesDe, bloquesLibresEn, capital, clientePorId, cuenta, duracionEstadiaTxt, esMensual, fechaDeReserva, mesesTxt, ocupadoDelDia, palabrasDe, rangosOcupados, reservasDelDia, salonDe, senaPara, tituloEvento, unidadPorId, type Bloqueo, type CambioReserva, type Cliente, type NegocioAlquiler, type Reserva } from '../datos'
 import { estadiaDelBloqueo } from '../datos/estadisticas'
 import type { IngresoExterno } from '../datos'
 import { CalendarioDia, CalendarioRango, type Rango } from '@/design-system/reservas/Calendario'
@@ -25,6 +25,7 @@ import { Area, Campo, Chip, Encabezado, FilaSwitch, Modal, Nota, Segmentado, Sel
 import GrillaOcupacion, { type BarraGrilla, type DiasGrilla, type TonoBarra } from '@/design-system/reservas/GrillaOcupacion'
 import { inicioConHoy } from '@/design-system/reservas/ocupacion'
 import { linkLlamar, linkWhatsApp } from '../datos/textos'
+import { momentoTxt } from '../datos/origen/mapear'
 import { BloquearDia, BloquearFechas } from './Bloquear'
 import { BotonConfirmar } from './piezas'
 
@@ -35,7 +36,7 @@ interface P {
   /** La reserva abierta en el detalle (viaja en ?reserva=) y cómo abrir otra o cerrar (null). */
   reservaAbierta: string | null
   onAbrirReserva: (id: string | null) => void
-  onCambiar: (id: string, cambio: Partial<Reserva>, aviso?: string) => void
+  onCambiar: (id: string, cambio: CambioReserva, aviso?: string) => void
   onReservar: (r: Reserva, c: Cliente) => void
   onBloqueo: (b: Bloqueo) => void
   onQuitarBloqueo: (id: string) => void
@@ -130,7 +131,7 @@ export default function Reservas(p: P) {
     <div className="rv-pagina">
       <style>{CSS}</style>
       <Encabezado rotulo={fechaLarga(HOY)} titulo={titulo}
-        bajada={pendientes.length ? `${pendientes.length} ${pendientes.length === 1 ? 'reserva con seña pendiente' : 'reservas con seña pendiente'}: si no se paga, el lugar se libera.` : 'Todo al día: ninguna seña pendiente.'}
+        bajada={pendientes.length ? `${pendientes.length} ${pendientes.length === 1 ? 'reserva con seña pendiente' : 'reservas con seña pendiente'}. ${pendientes.some(r => r.seLibera) ? 'Las del sitio se liberan solas si no registrás la seña a tiempo: abrilas para ver el plazo.' : 'El lugar queda tomado hasta que la confirmes o la canceles.'}` : 'Todo al día: ninguna seña pendiente.'}
         acciones={<>
           <button type="button" className="rv-btn" onClick={() => setBloquear(true)}><Ban size={15} aria-hidden /> {tipo === 'estadia' ? 'Bloquear fechas' : 'Bloquear un día'}</button>
           <button type="button" className="rv-btn rv-btn--primario" onClick={() => setNueva({})}><Plus size={16} aria-hidden /> {tipo === 'bloque' ? 'Nuevo evento' : 'Nueva reserva'}</button>
@@ -579,6 +580,12 @@ export function Detalle({ negocio, reserva: r, cliente, onCerrar, onCambiar }: {
   // Lo que no se deshace se pregunta antes, en el mismo pie: cancelar, y cerrar una reserva con saldo sin registrar.
   const [preguntando, setPreguntando] = useState<null | 'cancelar' | 'realizada'>(null)
   const debeSaldo = !r.saldoPagado && saldo > 0
+  // Lo que ya entró: al cancelar hay que decidir si se devuelve, porque al cliente se le avisa eso.
+  const cobrado = (r.senaPagada ? r.sena : 0) + (r.saldoPagado ? saldo : 0)
+  const cancelar = (mantenerSena?: boolean) => {
+    onCambiar(r.id, { estado: 'cancelada', ...(mantenerSena !== undefined ? { mantenerSena } : {}) }, mantenerSena === undefined ? 'Reserva cancelada. El lugar quedó libre.' : mantenerSena ? 'Reserva cancelada, sin devolución. El lugar quedó libre.' : `Reserva cancelada. Acordate de devolver ${pesos(cobrado)}: Órbita no hace la transferencia.`)
+    onCerrar()
+  }
   const realizar = (cobrado: boolean) => {
     onCambiar(r.id, { estado: 'completada', ...(cobrado ? { saldoPagado: true } : {}) }, mensual ? 'Contrato terminado.' : cobrado || !debeSaldo ? 'Marcada como realizada.' : `Marcada como realizada. El saldo de ${pesos(saldo)} sigue en "Por cobrar".`)
     onCerrar()
@@ -588,9 +595,14 @@ export function Detalle({ negocio, reserva: r, cliente, onCerrar, onCambiar }: {
   const llamar = cliente?.telefono ? linkLlamar(cliente.telefono) : null
   const pie = preguntando === 'cancelar' ? (
     <>
-      <span className="rv-modal-izq rv-ayuda" style={{ color: 'var(--color-text)' }}><b>¿Cancelar {mensual ? 'el contrato' : ev ? 'el evento' : 'la reserva'} de {quien}?</b> El lugar queda libre.{r.senaPagada && r.sena > 0 ? ` La seña de ${pesos(r.sena)} ya está cobrada: si corresponde devolverla, hacelo por fuera.` : ''}</span>
+      <span className="rv-modal-izq rv-ayuda" style={{ color: 'var(--color-text)' }}><b>¿Cancelar {mensual ? 'el contrato' : ev ? 'el evento' : 'la reserva'} de {quien}?</b> El lugar queda libre.{cobrado > 0 ? ` Ya cobraste ${pesos(cobrado)}: elegí si se devuelve. Si dejó su email, se lo avisamos; la devolución la hacés vos.` : ''}</span>
       <button type="button" className="rv-btn" onClick={() => setPreguntando(null)} autoFocus>No, volver</button>
-      <button type="button" className="rv-btn rv-btn--peligro" onClick={() => { onCambiar(r.id, { estado: 'cancelada' }, 'Reserva cancelada. El lugar quedó libre.'); onCerrar() }}><Ban size={15} aria-hidden /> Sí, cancelar</button>
+      {cobrado > 0 ? (
+        <>
+          <button type="button" className="rv-btn rv-btn--peligro" onClick={() => cancelar(true)}>Cancelar sin devolver</button>
+          <button type="button" className="rv-btn rv-btn--peligro" onClick={() => cancelar(false)}><Ban size={15} aria-hidden /> Cancelar y devolver</button>
+        </>
+      ) : <button type="button" className="rv-btn rv-btn--peligro" onClick={() => cancelar()}><Ban size={15} aria-hidden /> Sí, cancelar</button>}
     </>
   ) : preguntando === 'realizada' ? (
     <>
@@ -648,6 +660,7 @@ export function Detalle({ negocio, reserva: r, cliente, onCerrar, onCambiar }: {
       )}
       <Fila k="Total" v={<b className="rv-num">{pesos(r.total)}</b>} />
       {r.sena > 0 && <Fila k="Seña" v={<span className="rv-num">{pesos(r.sena)} · {r.senaPagada ? 'pagada' : 'pendiente'}</span>} />}
+      {r.seLibera && r.estado === 'pendiente' && <Fila k="Se libera sola" v={`el ${momentoTxt(r.seLibera)}, si no registrás la seña`} />}
       {saldo > 0 && <Fila k="Saldo" v={<span className="rv-num">{pesos(saldo)} · {r.saldoPagado ? 'pagado' : mensual ? 'mes a mes' : 'se paga en el lugar'}</span>} />}
       {r.deposito ? <Fila k="Depósito de garantía" v={`${pesos(r.deposito)} · ${r.depositoRegistrado ? 'registrado' : 'pendiente'} (no se cobra desde Órbita)`} /> : null}
       <Fila k="Reservada el" v={fechaCorta(r.creada)} />

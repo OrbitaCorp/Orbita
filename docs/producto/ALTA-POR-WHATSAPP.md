@@ -27,6 +27,10 @@
 > `whatsapp_numeros_del_dueno` y `whatsapp_dueno_carga_de_productos`, ya aplicadas en dev. Mirar qué hacen antes de
 > diseñar la vinculación del número del dueño, para no duplicarlo.
 
+> **Alta corta desde la muestra** (23/12/2026): quien aceptó la tienda de muestra que se le armó con sus fotos solo elige la
+> dirección, deja su email y acepta los términos; el nombre, el rubro y los productos salen de la muestra
+> (`empezarDesdeMuestra` en el alta y `muestra/traspaso.ts`). Ver `docs/marketing/CAPTACION-WHATSAPP.md` § La muestra con sus fotos.
+
 ## La idea
 
 El alta web pide muchos pasos y mucha gente abandona antes de terminar. La propuesta es que alcance con escribirle al
@@ -113,7 +117,7 @@ que los lugares son limitados.
 
 **5. Cómo vende.** "¿Querés que te compren con carrito y pago online, o solo mostrar los productos y que te
 consulten?"
-- Botones: "Carrito y pago" / "Solo catálogo".
+- Botones: "Carrito y pago" / "Solo catálogo". El mensaje explica qué es cada una (24/12).
 - Se guarda como `mode` FULL o SHOWCASE. Ver la decisión D3.
 
 **6. Email.** "¿A qué email te mandamos los avisos de tu cuenta?"
@@ -229,13 +233,24 @@ mensaje, el día que se terminan los días gratis** (punto 6).
    plantilla ni costo). No va si la persona se despidió o dijo que no, si ya tiene su tienda o si la charla la tiene el
    equipo. Lo manda el cron de 5 minutos (`WhatsappVentasService.retomarCharlas`, piezas en `seguimiento.ts`). Si el
    equipo dijo en la charla que es de traslados, Orbi deja de hablarle de "tienda" y le confirma el rubro.
-5. **Cierre del alta (pedido del usuario 08/12):** al crear la tienda Orbi manda tres mensajes:
+5. **Cierre del alta (pedido del usuario 08/12):** al crear la tienda Orbi manda:
    - un **resumen**: link de la tienda, rubro, carrito o catálogo, email de la cuenta, hasta cuándo es gratis y cuánto
      sale después;
    - el **acceso al panel**: usuario, link para elegir la contraseña (72 h), dónde entrar después y cómo pedir otro
      link;
-   - los **primeros pasos**: cargar productos con foto, confirmar el email (ahí llegan los avisos), Apariencia y, con
-     carrito, cómo cobra. Lleva el botón "Cómo cargo productos".
+   - **el primer paso, y nada más** (24/12): "¿Te parece si comenzamos a cargar tus primeros productos?". Antes iba la
+     lista completa y encima la oferta de diseños, y abrumaba. Orbi acompaña de a un paso: 1) 3 productos, por el chat
+     o por el panel; 2) confirmar el email con un código que se pega en el chat; 3) el diseño; 4) con carrito, cómo
+     cobra (el alias se carga por el chat; Mercado Pago se conecta en el panel). El siguiente llega cuando el anterior
+     está hecho, y lo que hizo desde el panel cuenta. Escribir "seguir" retoma. Textos en
+     `src/whatsapp/whatsapp-dueno-pasos.ts`; el estado, en `WhatsappOwnerNumber.primerosPasos`.
+   - **Links directos (24/12):** cuando algo se hace en el panel, Orbi manda el link de esa pantalla
+     (`src/orbi/whatsapp/links-del-panel.ts`). Si la persona no había entrado, el login la devuelve ahí
+     (`apps/web/src/lib/auth/volverAlPanel.ts`), con contraseña, con Google o eligiendo espacio.
+   - **Si deja de contestar, Orbi sigue al día siguiente** desde las 9: le dice qué hizo ya (mirando la tienda, así que
+     cuenta lo del panel) y le manda el paso que falta. Si escribió antes de las 10:30, le escribe ese mismo día desde
+     las 18, porque a la mañana siguiente ya vencieron las 24 h de WhatsApp. Uno por cada vez que deja de contestar y
+     hasta dos por el mismo paso (`WhatsappVentasService.seguirPrimerosPasos`, cron de 5 minutos).
 
 6. **El día que termina la prueba, un WhatsApp** (`WhatsappVentasService.avisarPruebasVencidas`, cron de 5 minutos): al
    número con que creó la tienda, con los botones "Quiero pagar" y "No quiero pagar".

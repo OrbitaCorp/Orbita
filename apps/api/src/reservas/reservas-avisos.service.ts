@@ -6,7 +6,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { escaparHtml } from '../common/utils/html';
 import { fmtPesos } from '../common/utils/pesos';
 import { describeError } from '../common/utils/describe-error.util';
-import { cuandoEs, fechaYMinutos, sumarDias } from './dominio/tiempo';
+import { cuandoEs, fechaYMinutos, momentoEs, sumarDias } from './dominio/tiempo';
 import { avisosDe } from './dominio/avisos-turnos';
 import { avisoAlNegocio, type EventoDeReserva } from './avisos-al-negocio';
 import { TurnosAvisosService } from './turnos-avisos.service';
@@ -85,7 +85,7 @@ export class ReservasAvisosService {
    * (avisos-al-negocio.ts). Va al celular del dueño y del equipo según la
    * configuración de avisos. Nunca tira, y espera como mucho ESPERA_DEL_AVISO_MS.
    */
-  async alNegocio(evento: EventoDeReserva, r: Reserva, recursoNombre: string, antes?: { inicio: Date; fin: Date }): Promise<void> {
+  async alNegocio(evento: EventoDeReserva | 'sena_pagada', r: Reserva, recursoNombre: string, antes?: { inicio: Date; fin: Date }): Promise<void> {
     const turnos = r.modulo === 'TURNOS' ? this.turnos : undefined;
     await this.conTope(r, evento, [
       async () => {
@@ -95,9 +95,9 @@ export class ReservasAvisosService {
           turnos?.sinEsaAgenda(r.businessId, r.recursoId),
         ]);
         const aviso = avisoAlNegocio({ evento, reserva: r, recursoNombre, subrubros: negocio?.subrubros ?? [], antes });
-        await this.notificaciones.dispatch(evento, r.businessId, salvo?.length ? { ...aviso, celular: { ...aviso.celular, salvo } } : aviso);
+        await this.notificaciones.dispatch(evento === 'sena_pagada' ? 'reserva_nueva' : evento, r.businessId, salvo?.length ? { ...aviso, celular: { ...aviso.celular, salvo } } : aviso);
       },
-      async () => { await turnos?.turno(evento, r, recursoNombre, { antes }); },
+      async () => { if (evento !== 'sena_pagada') await turnos?.turno(evento, r, recursoNombre, { antes }); },
     ]);
   }
 
@@ -213,11 +213,40 @@ export class ReservasAvisosService {
         `<p>Hola ${this.nombre(r)}, <strong>${escaparHtml(n.name)}</strong> tiene que confirmar tu ${QUE[r.modulo]}. Te avisamos por acá.</p>` +
         `<p><strong>${escaparHtml(this.queEs(r, recursoNombre, n))}</strong><br>${escaparHtml(ReservasAvisosService.cuando(r))}</p>` +
         this.plata(r, n) +
+        // En Alquileres pagar la seña online confirma sola (reservas-sena.service.ts).
+        (r.modulo === 'ALQUILERES' && n.config?.senaOnline && Number(r.sena) > Number(r.pagado) ? '<p>Al pagarla con Mercado Pago, queda confirmada en el momento.</p>' : '') +
+        (r.retenidaHasta ? `<p>Te guardamos el lugar hasta el <strong>${escaparHtml(momentoEs(r.retenidaHasta))}</strong>. Si para entonces no llegó la seña, se libera.</p>` : '') +
+        this.pie(link, r.codigo, r.modulo),
+    );
+  }
+
+  /** Falta un día para que venza el plazo de la seña y no entró ningún pago (ReservasMantenimientoService). */
+  async faltaLaSena(r: Reserva, recursoNombre: string): Promise<void> {
+    if (!r.retenidaHasta) return;
+    const hasta = momentoEs(r.retenidaHasta);
+    await this.mandar(r,
+      (n) => `Falta la seña de tu ${QUE[r.modulo]} en ${n.name}`,
+      (n, link) =>
+        `<p>Hola ${this.nombre(r)}, <strong>${escaparHtml(n.name)}</strong> todavía no registró la seña de tu ${QUE[r.modulo]}.</p>` +
+        `<p><strong>${escaparHtml(this.queEs(r, recursoNombre, n))}</strong><br>${escaparHtml(ReservasAvisosService.cuando(r))}</p>` +
+        this.plata(r, n) +
+        `<p>Te guardamos el lugar hasta el <strong>${escaparHtml(hasta)}</strong>. Después se libera. En el enlace de tu reserva está cómo pagarla; si ya la pagaste, avisale al negocio.</p>` +
         this.pie(link, r.codigo, r.modulo),
     );
   }
 
   async cancelada(r: Reserva, recursoNombre: string, sena: 'DEVUELTA' | 'PERDIDA' | 'SIN_SENA'): Promise<void> {
+    // Nadie la canceló: venció el plazo de la seña.
+    if (r.canceladaPor === 'SISTEMA') {
+      await this.mandar(r,
+        (n) => `Se liberó tu ${QUE[r.modulo]} en ${n.name}`,
+        (n) =>
+          `<p>Hola ${this.nombre(r)}, no nos llegó la seña a tiempo y el lugar se liberó: ` +
+          `<strong>${escaparHtml(this.queEs(r, recursoNombre, n))}</strong>, ${escaparHtml(ReservasAvisosService.cuando(r))}.</p>` +
+          `<p>Si todavía te interesa, podés reservar de nuevo en el sitio. Si ya habías pagado, comunicate con <strong>${escaparHtml(n.name)}</strong>.</p>`,
+      );
+      return;
+    }
     const porElNegocio = r.canceladaPor === 'NEGOCIO';
     await this.mandar(r,
       (n) => `Tu ${QUE[r.modulo]} en ${n.name} fue ${concordar(r.modulo, 'cancelado')}`,

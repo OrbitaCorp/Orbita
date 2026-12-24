@@ -161,7 +161,8 @@ export class NegociosAlquileresService {
             anticipacionMinimaMinutos: 0, anticipacionMaximaDias: 365,
             cancelacionHastaHoras: 48, reprogramacionHastaHoras: 48,
             senaPorcentaje: 30, senaReembolsable: true,
-            maximoActivasPorCliente: 0, listaDeEspera: false,
+            // En la estadía, una misma persona no puede tomar todas las fechas desde el sitio: la pendiente no se vence sola.
+            maximoActivasPorCliente: (RUBROS_DE_ESTADIA as readonly string[]).includes(dto.rubro) ? 5 : 0, listaDeEspera: false,
           },
         });
         await tx.platformAdminLog.create({

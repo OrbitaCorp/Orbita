@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Menu, X, LogOut, type LucideIcon } from 'lucide-react'
 import { OrbitLogo, Chip } from './ui'
+import { BotonDeNotificaciones } from './EsteTelefono'
 
 // Shell del panel de plataforma: sidebar fijo a la izquierda + área de
 // contenido a la derecha.
@@ -29,11 +30,15 @@ interface Props<T extends string> {
   onNavegar: (id: T) => void
   usuario: { nombre: string; rol: string }
   onCerrarSesion: () => void
+  // La sesión es la de la cuenta de demostración (la que revisan Apple y Google,
+  // ver lib/platform/demo): arriba del contenido queda a la vista, en todas las
+  // pantallas, que los negocios y las consultas son de ejemplo.
+  demostracion?: boolean
   children: React.ReactNode
 }
 
 export function SuperAdminShell<T extends string>({
-  items, activo, onNavegar, usuario, onCerrarSesion, children,
+  items, activo, onNavegar, usuario, onCerrarSesion, demostracion = false, children,
 }: Props<T>) {
   const [abierto, setAbierto] = useState(false)
 
@@ -102,6 +107,33 @@ export function SuperAdminShell<T extends string>({
              aria-pressed o role="tab", cada uno con su alto de escritorio (30 px)
              escrito a mano. Acá se agrandan todos de una vez. */
           .sa-contenido [role="tab"], .sa-contenido button[aria-pressed] { min-height: 40px; min-width: 40px; }
+        }
+        /* El aviso de la cuenta de demostración: una franja fina que no se va al
+           bajar la página, con el mismo ámbar de las pastillas de aviso. En la
+           compu queda arriba de todo; en el celular, pegada debajo de la barra
+           (h-16, 4rem). El fondo va en dos capas porque en oscuro el tinte de
+           aviso es transparente y dejaría ver el contenido que pasa por abajo.
+           Sin alto fijo: en un teléfono angosto el texto baja a dos renglones. */
+        .sa-demo {
+          position: sticky;
+          top: 0;
+          z-index: 29;
+          padding: 7px 16px;
+          text-align: center;
+          font-size: 12.5px;
+          line-height: 1.4;
+          font-weight: 500;
+          color: var(--chip-warning-fg);
+          background-color: var(--color-bg);
+          background-image: linear-gradient(var(--color-warning-bg), var(--color-warning-bg));
+          border-bottom: 1px solid var(--color-border);
+        }
+        .sa-demo strong { font-weight: 700; }
+        /* Lo que recibe el foco con el teclado no queda escondido debajo de la franja. */
+        html:has(.sa-demo) { scroll-padding-top: 48px; }
+        @media (max-width: 768px) {
+          .sa-demo { top: 4rem; font-size: 12px; }
+          html:has(.sa-demo) { scroll-padding-top: calc(4rem + 56px); }
         }
       `}</style>
 
@@ -191,6 +223,8 @@ export function SuperAdminShell<T extends string>({
             </div>
             <div style={{ fontSize: 11.5, color: 'var(--color-muted)' }}>{usuario.rol}</div>
           </div>
+          {/* Solo dentro de la app de celular: cómo están las notificaciones de este teléfono. */}
+          <BotonDeNotificaciones />
           <button
             onClick={onCerrarSesion}
             className="ds-hover flex items-center h-9 rounded-md gap-2.5 w-full px-2.5"
@@ -240,6 +274,12 @@ export function SuperAdminShell<T extends string>({
           <OrbitLogo />
           <span className="text-[15px] font-bold" style={{ color: 'var(--color-text)' }}>Órbita</span>
         </div>
+
+        {demostracion && (
+          <div className="sa-demo" role="note">
+            <strong>Demostración:</strong> los negocios y las consultas son de ejemplo
+          </div>
+        )}
 
         <div className="sa-contenido" style={{ maxWidth: 1240, margin: '0 auto', padding: '28px 28px 56px' }}>
           {children}

@@ -4,6 +4,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { describeError } from '../common/utils/describe-error.util';
 import { ReservasCatalogoService, datosAlojamiento } from './reservas-catalogo.service';
+import { SIN_LA_SENA, plazoDeLaSena } from './dominio/plazo-sena';
 import { DisponibilidadService, type Modo, type ReglasDelRecurso } from './disponibilidad.service';
 import { ReservasAvisosService } from './reservas-avisos.service';
 import { ReservasAvanzadoService } from './reservas-avanzado.service';
@@ -174,9 +175,11 @@ export class ReservasService {
     if (recurso.tipo === 'ALOJAMIENTO') {
       if (!pedido.fechaHasta) throw new BadRequestException('Decinos hasta qué día (check-out).');
       const noches = diasEntre(pedido.fecha, pedido.fechaHasta);
-      const { checkIn, checkOut, nochesMinimas } = datosAlojamiento(recurso.datos);
+      const { checkIn, checkOut, nochesMinimas, nochesMaximas } = datosAlojamiento(recurso.datos);
       if (noches < 1) throw new BadRequestException('El check-out tiene que ser después del check-in.');
       if (noches < nochesMinimas) throw new BadRequestException(`La estadía mínima es de ${nochesMinimas} ${nochesMinimas === 1 ? 'noche' : 'noches'}.`);
+      // Solo desde el sitio: sin tope, cualquiera tomaba la propiedad por años sin pagar. El negocio, en su panel, carga lo que quiera.
+      if (modo === 'publico' && noches > nochesMaximas) throw new BadRequestException(`La estadía máxima es de ${nochesMaximas} ${nochesMaximas === 1 ? 'noche' : 'noches'}. Para quedarte más, escribile al negocio.`);
       inicio = instante(pedido.fecha, checkIn);
       fin = instante(pedido.fechaHasta, checkOut);
       unidades = noches;
@@ -216,15 +219,7 @@ export class ReservasService {
     }
 
     const bloqueos = await this.disponibilidad.bloqueosEntre(businessId, pedido.modulo, recurso.id, inicio, fin);
-    // Desde el panel, lo que el dueño cerró a mano en Airbnb ("no disponible") no le impide cargar su propia
-    // reserva: suele cerrarlo allá justamente para anotarla acá, y ese bloqueo no se puede quitar a mano. Una
-    // reserva hecha en Airbnb sí tapa, también para el panel. Desde el sitio tapa todo.
-    const tapan = bloqueos.filter((b) => !(modo === 'panel' && b.origen === 'ICAL' && b.externoTipo === 'CERRADO'));
-    if (tapan.length > 0) {
-      if (modo === 'panel' && tapan.some((b) => b.origen === 'ICAL')) throw new BadRequestException('Esas noches están reservadas en Airbnb.');
-      // En un alojamiento el bloqueo puede venir del dueño o de su calendario de Airbnb: se dice en noches y sin culpar a nadie.
-      throw new BadRequestException(recurso.tipo === 'ALOJAMIENTO' ? 'Esas noches no están disponibles. Elegí otras fechas.' : 'Ese horario está bloqueado por el negocio.');
-    }
+    this.rechazarSiEstaBloqueado(bloqueos, modo, recurso.tipo);
 
     const datos = (recurso.datos && typeof recurso.datos === 'object' ? recurso.datos : {}) as Record<string, unknown>;
     const extras = extrasElegidos(datos.extras, pedido.extras);
@@ -302,13 +297,15 @@ export class ReservasService {
           async (tx) => {
             await this.tomarRecurso(tx, businessId, recurso.id);
             await this.vencerRetenidasDe(tx, businessId, recurso.id, ahora);
-            await this.verificarLugar(tx, businessId, p, ahora);
+            await this.verificarLugar(tx, businessId, p, modo, ahora);
             const reserva = await tx.reserva.create({
               data: {
                 businessId, modulo: pedido.modulo, recursoId: recurso.id, servicioId: p.servicio?.id ?? null,
                 codigo: generarCodigo(), tokenAcceso: generarToken(), estado, origen: o.origen,
                 inicio: p.inicio, fin: p.fin, fecha: p.fecha, cantidad: p.cantidad, exclusivo: recurso.cupo === 1,
-                retenidaHasta: estado === 'RETENIDA' ? new Date(ahora.getTime() + config.retencionMinutos * 60_000) : null,
+                retenidaHasta: estado === 'RETENIDA'
+                  ? new Date(ahora.getTime() + config.retencionMinutos * 60_000)
+                  : plazoDeLaSena({ modulo: pedido.modulo, origen: o.origen, estado, inicio: p.inicio, sena }, ahora),
                 clienteId, clienteNombre: cliente?.nombre ?? '', clienteTelefono: cliente?.telefono ?? null, clienteEmail: cliente?.email?.toLowerCase() ?? null,
                 notas: o.notas ?? null, notaInterna,
                 servicio: p.servicio ? (p.servicio as Prisma.InputJsonValue) : Prisma.DbNull,
@@ -431,10 +428,11 @@ export class ReservasService {
     const cambio = await this.prisma.reserva.updateMany({
       where: { id: r.id, businessId, estado: 'RETENIDA', retenidaHasta: { gte: ahora } },
       data: {
-        estado, retenidaHasta: null, confirmadaEn: estado === 'CONFIRMADA' ? ahora : null, version: { increment: 1 },
+        estado, confirmadaEn: estado === 'CONFIRMADA' ? ahora : null, version: { increment: 1 },
         clienteId, clienteNombre: cliente.nombre, clienteTelefono: cliente.telefono ?? null, clienteEmail: cliente.email?.toLowerCase() ?? null,
         ...(notas !== undefined ? { notas } : {}),
         ...conAjuste,
+        retenidaHasta: plazoDeLaSena({ modulo: r.modulo, origen: r.origen, estado, inicio: r.inicio, sena: aj?.sena ?? Number(r.sena) }, ahora),
       },
     });
     if (cambio.count === 0) {
@@ -463,7 +461,7 @@ export class ReservasService {
   async cancelar(
     businessId: string,
     quien: { id: string } | { token: string },
-    o: { actor: ReservaActor; memberId?: string; motivo?: string; mantenerSena?: boolean; version?: number },
+    o: { actor: ReservaActor; memberId?: string; motivo?: string; mantenerSena?: boolean; version?: number; /** Solo si sigue pendiente, sin ningún pago y con el plazo de la seña vencido. */ siVencioLaSena?: boolean },
     ahora = new Date(),
   ): Promise<{ reserva: Reserva; sena: SenaAlCancelar; promovida: Reserva | null }> {
     const r = 'id' in quien ? await this.porIdOFalla(businessId, quien.id) : await this.porTokenOFalla(businessId, quien.token);
@@ -489,7 +487,11 @@ export class ReservasService {
       async (tx) => {
         const fila = await this.tomarRecurso(tx, businessId, recurso.id);
         const cambio = await tx.reserva.updateMany({
-          where: { id: r.id, businessId, estado: { in: [...OCUPAN] }, ...(o.version ? { version: o.version } : {}) },
+          where: {
+            id: r.id, businessId, estado: { in: [...OCUPAN] }, ...(o.version ? { version: o.version } : {}),
+            // Lo repite acá, con el candado: si justo entró el pago o la confirmaron, no se toca.
+            ...(o.siVencioLaSena ? { ...SIN_LA_SENA, retenidaHasta: { lt: ahora } } : {}),
+          },
           data: { estado: 'CANCELADA', canceladaEn: ahora, canceladaPor: o.actor, motivoCancelacion: o.motivo ?? null, retenidaHasta: null, version: { increment: 1 } },
         });
         if (cambio.count === 0) return null;
@@ -545,6 +547,7 @@ export class ReservasService {
     }
     const duracionActual = Math.round((r.fin.getTime() - r.inicio.getTime()) / 60_000);
     const servicioSnap = r.servicio && typeof r.servicio === 'object' ? (r.servicio as { id?: string }) : null;
+    const modo: Modo = o.actor === 'CLIENTE' ? 'publico' : 'panel';
     const p = await this.resolverPedido(
       businessId,
       {
@@ -553,7 +556,7 @@ export class ReservasService {
         // Canchas: la misma cantidad de franjas que tenía.
         duracionMinutos: recursoViejo.tipo === 'CANCHA' || recursoViejo.tipo === 'SALON' ? duracionActual : undefined,
       },
-      o.actor === 'CLIENTE' ? 'publico' : 'panel',
+      modo,
       ahora,
       { fueraDeHorario: o.actor === 'NEGOCIO' ? cambio.fueraDeHorario : false },
     ).catch((e) => {
@@ -572,7 +575,7 @@ export class ReservasService {
           // Los dos recursos, siempre en el mismo orden, para que dos movimientos cruzados no se traben entre sí.
           for (const id of [...new Set([r.recursoId, recursoId])].sort()) await this.tomarRecurso(tx, businessId, id);
           await this.vencerRetenidasDe(tx, businessId, recursoId, ahora);
-          await this.verificarLugar(tx, businessId, p, ahora, r.id);
+          await this.verificarLugar(tx, businessId, p, modo, ahora, r.id);
           const res = await tx.reserva.updateMany({
             where: { id: r.id, businessId, estado: { in: ['CONFIRMADA', 'PENDIENTE'] }, ...(cambio.version ? { version: cambio.version } : {}) },
             data: {
@@ -629,7 +632,7 @@ export class ReservasService {
       where: { id, businessId, estado: { in: desde }, ...(o.version ? { version: o.version } : {}) },
       data: {
         estado: a, version: { increment: 1 },
-        ...(a === 'CONFIRMADA' ? { confirmadaEn: ahora, retenidaHasta: null } : {}),
+        ...(a === 'CONFIRMADA' ? { confirmadaEn: ahora, retenidaHasta: null, recordatorioEnviadoEn: null } : {}),
         ...(a === 'COMPLETADA' ? { completadaEn: ahora } : {}),
       },
     });
@@ -1055,9 +1058,29 @@ export class ReservasService {
     await tx.reservaHistorial.createMany({ data: ids.map((id) => ({ businessId, reservaId: id, de: 'RETENIDA' as const, a: 'VENCIDA' as const, quien: 'SISTEMA' as const, motivo: 'Se venció el tiempo para confirmar.' })) });
   }
 
-  /** Cuenta, con el recurso ya tomado, si entra lo pedido. 409 si no. */
-  private async verificarLugar(tx: Prisma.TransactionClient, businessId: string, p: PedidoResuelto, ahora: Date, salvo?: string): Promise<void> {
+  /** 400 si alguno de esos bloqueos tapa lo pedido. */
+  private rechazarSiEstaBloqueado(bloqueos: { origen: string; externoTipo: string | null }[], modo: Modo, tipo: ReservaRecurso['tipo']): void {
+    // Desde el panel, lo que el dueño cerró a mano en Airbnb ("no disponible") no le impide cargar su propia
+    // reserva: suele cerrarlo allá justamente para anotarla acá, y ese bloqueo no se puede quitar a mano. Una
+    // reserva hecha en Airbnb sí tapa, también para el panel. Desde el sitio tapa todo.
+    const tapan = bloqueos.filter((b) => !(modo === 'panel' && b.origen === 'ICAL' && b.externoTipo === 'CERRADO'));
+    if (tapan.length === 0) return;
+    if (modo === 'panel' && tapan.some((b) => b.origen === 'ICAL')) throw new BadRequestException('Esas noches están reservadas en Airbnb.');
+    // En un alojamiento el bloqueo puede venir del dueño o de su calendario de Airbnb: se dice en noches y sin culpar a nadie.
+    throw new BadRequestException(tipo === 'ALOJAMIENTO' ? 'Esas noches no están disponibles. Elegí otras fechas.' : 'Ese horario está bloqueado por el negocio.');
+  }
+
+  /**
+   * Con el recurso ya tomado, si entra lo pedido: 400 si se bloqueó después de resolver el pedido (Airbnb sincronizó
+   * o el negocio cerró el día mientras se esperaba el candado), 409 si no queda lugar.
+   */
+  private async verificarLugar(tx: Prisma.TransactionClient, businessId: string, p: PedidoResuelto, modo: Modo, ahora: Date, salvo?: string): Promise<void> {
     const { recurso } = p.reglas;
+    const bloqueos = await tx.reservaBloqueo.findMany({
+      where: { businessId, modulo: recurso.modulo, OR: [{ recursoId: null }, { recursoId: recurso.id }], inicio: { lt: p.fin }, fin: { gt: p.inicio } },
+      select: { origen: true, externoTipo: true },
+    });
+    this.rechazarSiEstaBloqueado(bloqueos, modo, recurso.tipo);
     const margenMs = p.reglas.margen * 60_000;
     const ocupadas = await tx.reserva.findMany({
       where: {

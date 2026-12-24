@@ -11,7 +11,7 @@ import { ProdImage } from '@/components/storefront/Thumb'
 import { useDeslizar } from '@/hooks/useDeslizar'
 import { Skeleton, SkeletonText, SkeletonChip } from '@/design-system/components/Skeleton'
 import type { Producto, TiendaConfig } from '@/lib/storefront/types'
-import { fmt, descuento, quedanPocas, imagenParaVariante, variantePrincipal, openWpp, parseVideoEmbed, agruparImagenesGaleria } from '@/lib/storefront/utils'
+import { fmt, textoPrecio, descuento, quedanPocas, imagenParaVariante, variantePrincipal, openWpp, parseVideoEmbed, agruparImagenesGaleria } from '@/lib/storefront/utils'
 import { useCart } from '@/lib/storefront/CartContext'
 import { useAuth } from '@/hooks/useAuth'
 import { tiendaEvento } from '@/lib/analytics/pixelTienda'
@@ -495,7 +495,7 @@ export default function ProductoDetalle() {
     if (!producto || !tienda.wpp) return
     const partes = [`Hola! Quería consultar sobre "${producto.name}"`]
     if (varianteLabel) partes.push(`(${varianteLabel})`)
-    const msg = `${partes.join(' ')}, ${fmt(precio)}. ¿Está disponible?`
+    const msg = `${partes.join(' ')}${precio > 0 ? `, ${fmt(precio)}` : ''}. ¿Está disponible?`
     openWpp(tienda.wpp, msg)
   }
 
@@ -792,7 +792,7 @@ export default function ProductoDetalle() {
             )}
 
             <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, marginBottom: 4 }}>
-              <span style={{ fontSize: 34, fontWeight: 800, color: 'var(--color-text)', fontFamily: '"Geist Mono", monospace' }}>{fmt(precio)}</span>
+              <span style={{ fontSize: 34, fontWeight: 800, color: 'var(--color-text)', fontFamily: '"Geist Mono", monospace' }}>{textoPrecio(precio)}</span>
               {precioAnt && <span style={{ fontSize: 16, color: 'var(--color-subtle)', textDecoration: 'line-through', fontFamily: '"Geist Mono", monospace' }}>{fmt(precioAnt)}</span>}
             </div>
             {ahorro > 0 && <div style={{ fontSize: 13, color: 'var(--color-success)', fontWeight: 600, marginBottom: 4 }}>Ahorrás {fmt(ahorro)}</div>}

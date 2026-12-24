@@ -2,7 +2,7 @@ import { costoDelTurno } from '../orbi/turno/costo-del-turno';
 import { nuevoProgresoDelTurno, sumarConsumo } from '../orbi/turno/motor-de-turno';
 import { vueltaDeTools } from '../orbi/turno/vuelta';
 import type { LlmAdapter, LlmMessage } from '../orbi/llm/llm-adapter.interface';
-import { faltantes, type BorradorProducto } from './whatsapp-dueno-borrador';
+import { faltantes, normal, type BorradorProducto } from './whatsapp-dueno-borrador';
 import { HERRAMIENTAS_DEL_DUENO, HERRAMIENTA_ACTUALIZAR, HerramientasDelDueno } from './whatsapp-dueno-tools';
 import { promptDeExtraccion, promptDelDueno } from './whatsapp-dueno-prompt';
 
@@ -58,6 +58,10 @@ export interface ResultadoDelTurno {
 /** Solo los datos del producto (no las fotos ni la fase): sirve para saber si el último mensaje cambió algo. */
 const datosDe = (b: BorradorProducto) => JSON.stringify([b.nombre, b.precio, b.precioAnterior, b.costo, b.descripcion, b.categoria?.id, b.stock, b.porPedido, b.opciones, b.variantes, b.caracteristicas]);
 
+/** "Es otro producto", "son dos productos", "van aparte": hay que separar algo, así que conversa la IA aunque el borrador esté completo. */
+const hablaDeOtroProducto = (t: string) =>
+  /\b(otr[oa]s? (producto|articulo|prenda|modelo)s?|(es|son|va|van) (otr[oa]s?|aparte|distint[oa]s?|diferentes?|un producto)|(dos|tres|\d) productos|productos? (distint|diferent)\w*|separ[aeo]\w*|mezcl\w*)\b/.test(normal(t));
+
 export async function turnoDelDueno(e: EntradaDelTurno): Promise<ResultadoDelTurno> {
   const progreso = nuevoProgresoDelTurno();
   const corte = AbortSignal.timeout(TIEMPO_MAX_MS);
@@ -111,7 +115,7 @@ export async function turnoDelDueno(e: EntradaDelTurno): Promise<ResultadoDelTur
 
   // 2a. Si quedó completo, el sistema muestra el resumen. No hace falta que converse la IA.
   const b = e.herramientas.borrador;
-  if (cambio && !b.destino && problemas.length === 0 && !e.herramientas.mencionoVariantes && faltantes(b, opciones).length === 0) {
+  if (cambio && !b.destino && !(b.fotos.length > 1 && hablaDeOtroProducto(ultimoTexto(e.historial))) && problemas.length === 0 && !e.herramientas.mencionoVariantes && faltantes(b, opciones).length === 0) {
     e.herramientas.borrador = { ...b, fase: 'CONFIRMANDO', actualizadoEn: new Date().toISOString() };
     e.herramientas.pidioResumen = true;
     return { texto: '', metricas: metricas(progreso) };

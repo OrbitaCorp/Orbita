@@ -1,7 +1,7 @@
 import { TIENDA_SUBRUBROS } from '../../../onboarding/onboarding.service';
 import { RUBROS_TURNOS, rubroTurnos } from '../../../onboarding/rubros-turnos';
 
-// El rubro en el alta por WhatsApp. Los rubros de tienda son 28 y una lista de WhatsApp muestra hasta 10 filas: por eso
+// El rubro en el alta por WhatsApp. Los rubros de tienda son 29 y una lista de WhatsApp muestra hasta 10 filas: por eso
 // se pregunta "¿qué vendés?" en texto libre y la IA lo traduce a la lista cerrada (con estas palabras como respaldo si la
 // IA no contesta). Si no sale nada, se muestran los más comunes.
 
@@ -122,13 +122,14 @@ const SINONIMOS: Record<string, string[]> = {
   jugueteria: ['juguete', 'regalo', 'regaleria', 'peluche', 'cotillon'],
   petshop: ['mascota', 'perro', 'gato', 'veterinari', 'alimento balanceado'],
   repuestos: ['repuesto', 'auto', 'moto', 'neumatico', 'lubricante'],
-  joyeria: ['joya', 'anillo', 'aro', 'collar', 'pulsera', 'bijou', 'plata', 'oro', 'reloj'],
+  joyeria: ['joya', 'anillo', 'aro', 'collar', 'pulsera', 'bijou', 'bisuteria', 'plata', 'oro', 'reloj'],
   muebleria: ['mueble', 'silla', 'mesa', 'colchon', 'sillon'],
   informatica: ['computadora', 'notebook', 'pc', 'impresora', 'informatic'],
   mayorista: ['mayorista', 'distribuidora', 'por mayor'],
   limpieza: ['limpieza', 'detergente', 'lavandina', 'jabon'],
   vivero: ['planta', 'flor', 'vivero', 'maceta', 'suculenta'],
-  artistica: ['arte', 'cuadro', 'pintura artistica', 'lienzo', 'artesania'],
+  artistica: ['arte ', 'cuadro', 'pintura artistica', 'lienzo'],
+  artesanias: ['artesan', 'ceramista', 'alfareria', 'macrame', 'atrapasuenos', 'tallado', 'hecho a mano', 'hechos a mano', 'hecha a mano', 'hechas a mano'],
   merceria: ['merceria', 'hilo', 'tela', 'lana', 'boton'],
   pasteleria: ['torta', 'pastel', 'reposteria', 'cupcake', 'budin', 'alfajor', 'dulce'],
   pesca: ['pesca', 'cana', 'anzuelo', 'reel'],
