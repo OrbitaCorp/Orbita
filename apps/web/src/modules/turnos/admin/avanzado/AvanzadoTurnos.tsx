@@ -17,6 +17,7 @@ import { useEffect, useState, type ComponentType } from 'react'
 import { useRouter } from 'next/router'
 import { ArrowRight, Sparkles, SearchX } from 'lucide-react'
 import { Encabezado } from '@/design-system/reservas/piezas'
+import { Cargando } from '@/design-system/reservas/Cargando'
 import type { RubroTurnos } from '@/modules/turnos/datos'
 import { useNegocioDemo } from '@/modules/turnos/datos/negocio'
 import { useOrigenTurnos } from '@/modules/turnos/datos/origen'
@@ -102,7 +103,7 @@ function Hub({ rubro, avisar, plan, onVerPlanes }: Omit<Props, 'servicios'>) {
 
   if (abierta) {
     // Las reales arrancan de lo guardado: hasta que llega, no se abren (si no, "Guardar" pisaría con lo de fábrica).
-    if (abierta.real && !real.config) return <div className="rv-pagina"><p className="rv-ayuda" role="status">Cargando…</p></div>
+    if (abierta.real && !real.config) return <div className="rv-pagina"><Cargando forma="pagina" texto={`Abriendo ${abierta.label}…`} /></div>
     const Pantalla = PANTALLAS[abierta.id]
     // key por rubro: al cambiar de rubro la pantalla arranca con sus datos de ejemplo.
     return <Pantalla key={`${abierta.id}-${rubro.key}`} rubro={rubro} funcion={abierta} activo={activas[abierta.id]} onActivo={setActiva(abierta.id)} onVolver={() => irA()} avisar={avisar} />

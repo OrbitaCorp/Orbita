@@ -3,6 +3,7 @@
 // turno, le llega un WhatsApp con el link para reservar (de 10 a 20 h, una vez
 // por visita). Hace falta la plantilla aprobada por Meta en el WhatsApp del
 // negocio; sin ella, la lista igual se ve acá y se le escribe a mano.
+import { Cargando } from '@/design-system/reservas/Cargando'
 import { useEffect, useState } from 'react'
 import { CalendarClock, MessageCircle, Users, Wand2 } from 'lucide-react'
 import { Boton, ShellFuncion, SecCard, VistaCliente } from './ui'
@@ -132,7 +133,7 @@ function EstadoPlantilla({ plantilla, onCrear }: { plantilla: Plantilla | 'sin-w
 }
 
 function ListaVolver({ lista, rubro }: { lista: ParaVolver[] | null; rubro: PropsFuncion['rubro'] }) {
-  if (!lista) return <p className="rv-ayuda" style={{ margin: 0 }}>Cargando…</p>
+  if (!lista) return <Cargando texto="Buscando a quiénes les toca…" />
   if (lista.length === 0) return <p className="rv-ayuda" style={{ margin: 0 }}>Por ahora nadie. Aparecen acá cuando se cumple su tiempo.</p>
   return (
     <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 8 }} aria-label={`A quiénes les toca volver en ${rubro.label}`}>

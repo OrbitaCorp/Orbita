@@ -7,6 +7,7 @@
 // Sin bandeja de chats en Turnos, contesta en todos los chats (modo TODOS) y solo conversando (sin el menú de la
 // tienda): lo que escribe se ve en la app WhatsApp Business del dueño. Es del Avanzado de Turnos,
 // que se suma a cualquier plan (Centro y la prueba gratis ya lo traen): `disponible` lo dice la API (tienePack).
+import { Cargando } from '@/design-system/reservas/Cargando'
 import { useEffect, useState } from 'react'
 import { Sparkles } from 'lucide-react'
 import { ApiError, getWhatsappBot, updateWhatsappBot, type WhatsappBotEstado } from '@/lib/api'
@@ -35,7 +36,7 @@ export function TarjetaOrbi({ estado, instrucciones, guardando, onPrender, onIns
   return (
     <SecCard titulo="Orbi en WhatsApp" Icon={Sparkles} badge={bot ? (prendido ? <Chip tono="ok">Contestando</Chip> : <Chip>Apagado</Chip>) : undefined}
       bajada="Contesta los WhatsApp de tu número: servicios, precios y horarios libres, y saca los turnos por vos.">
-      {estado.caso === 'cargando' && <p className="rv-ayuda" style={{ margin: 0 }} aria-busy="true">Cargando…</p>}
+      {estado.caso === 'cargando' && <Cargando texto="Viendo cómo está Orbi…" />}
       {estado.caso === 'error' && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           <span className="rv-ayuda" style={{ flex: '1 1 200px' }}>No pudimos ver cómo está Orbi. {estado.mensaje}</span>

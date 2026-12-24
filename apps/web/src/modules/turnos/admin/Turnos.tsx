@@ -11,6 +11,7 @@
 // Lo que se puede hacer depende del rol de quien mira: sin permiso para cambiar
 // turnos el detalle es de solo lectura, y sin permiso para ver contactos el
 // teléfono va tapado y no hay WhatsApp.
+import { Cargando } from '@/design-system/reservas/Cargando'
 import { useEffect, useState } from 'react'
 import { History, Phone, MessageCircle, CalendarClock, Check, UserX, Ban, Coins, FileText, ShieldCheck, Timer, Wallet, StickyNote, Lock } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
@@ -212,7 +213,7 @@ function Historial({ id, cargar }: { id: string; cargar: (id: string) => Promise
     <section className="rv-card tu-det-sec" aria-label="Historial del turno">
       <div className="rv-rotulo" style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}><History size={13} aria-hidden /> Historial</div>
       {error ? <p className="rv-ayuda" style={{ margin: 0 }}>No pudimos traer el historial.</p>
-        : !pasos ? <p className="rv-ayuda" style={{ margin: 0 }} aria-busy="true">Cargando…</p>
+        : !pasos ? <Cargando texto="Cargando el historial…" />
           : pasos.map((p, i) => (
             <div key={i} className="tu-det-fila">
               <span style={{ minWidth: 0 }}>

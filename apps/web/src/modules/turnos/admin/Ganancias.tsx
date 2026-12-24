@@ -25,6 +25,7 @@
 //
 // Quien atiende solo (plan Independiente, sin equipo) no tiene con quién repartir: ve lo facturado, lo cobrado,
 // cuánto deja cada turno y la lista de lo que atendió.
+import { Cargando } from '@/design-system/reservas/Cargando'
 import { useEffect, useState } from 'react'
 import { Banknote, Building2, CalendarCheck, Check, ChevronRight, Clock3, HandCoins, MessageCircle, Settings2, Undo2, Users, Wallet } from 'lucide-react'
 import { Encabezado, Kpi, Modal, Sigla, Vacio } from '@/design-system/reservas/piezas'
@@ -271,7 +272,7 @@ export default function Ganancias({ rubro, personas, roles, clientes, turnosDelD
                 valor={api ? plata(api.cobrado) : '—'}
                 nota={api ? 'señas y pagos registrados'
                   : cobrosAhora?.error ? <>No se pudo traer. <button type="button" className="rv-link" onClick={() => setIntento(n => n + 1)}>Reintentar</button></>
-                    : 'Cargando…'}
+                    : <Cargando forma="linea" />}
               />
             )}
             {solo ? <Kpi label="Promedio por turno" valor={negocioTotal.turnos ? plata(Math.round(negocioTotal.total / negocioTotal.turnos)) : '—'} Icon={CalendarCheck} /> : <>

@@ -9,6 +9,7 @@
 // maestro guarda al toque si se ve o no (con la lista ya guardada, no con la que
 // se está editando). En la demo todo queda en la pantalla: arranca con los
 // productos de ejemplo del rubro.
+import { Cargando } from '@/design-system/reservas/Cargando'
 import { useEffect, useId, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, ImagePlus, MessageCircle, PackageOpen, Plus, ShoppingBag, Store, Trash2, X, Eye, Image as ImageIcon } from 'lucide-react'
 import { useOrigenTurnos } from '@/modules/turnos/datos/origen'
@@ -83,7 +84,7 @@ export default function Catalogo(p: PropsFuncion) {
         <Volver a="Avanzado" onClick={p.onVolver} />
         {error
           ? <Vacio Icon={PackageOpen} titulo="No pudimos abrir tu catálogo" accion={<Boton variant="outline" onClick={() => { setError(null); setIntento(n => n + 1) }}>Probar de nuevo</Boton>}>{error}</Vacio>
-          : <p className="rv-ayuda" role="status">Cargando…</p>}
+          : <Cargando forma="pagina" texto="Abriendo tu catálogo…" />}
       </div>
     )
   }

@@ -21,6 +21,7 @@ import type { Estado, MiReserva, PuntosDeReserva, SenaAlCancelar, TarjetaDeReser
 import { fechaLarga, hhmm, sumarDias, type ISO } from '@/lib/reservas/fechas'
 import { Chip, Modal } from '@/design-system/reservas/piezas'
 import { EstiloReservas } from '@/design-system/reservas/estilo'
+import { Loader } from '@/design-system/components/Loader'
 import { puntosTxt, venceTxt } from '@/modules/turnos/datos/puntos'
 import { ahoraArgentina } from '@/modules/turnos/datos/origen/mapear'
 import { recordarPorGuardar, rutaIngresar, useCuenta } from './cuenta'
@@ -92,7 +93,7 @@ export default function MiTurno({ slug, token }: { slug: string; token: string }
   }, [slug, token, vuelta])
 
   if (estado.error) return <Marco negocio={null}><p role="alert" className="rv-h3" style={{ margin: 0 }}>{estado.error}</p></Marco>
-  if (!estado.datos) return <Marco negocio={null}><p aria-busy="true" style={{ margin: 0, color: 'var(--color-muted)' }}>Abriendo tu turno…</p></Marco>
+  if (!estado.datos) return <Marco negocio={null}><div role="status" aria-label="Abriendo tu turno"><Loader /></div></Marco>
 
   const { reserva: r, politica: p, recurso, negocio } = estado.datos
   const e = ESTADO_TXT[r.estado]

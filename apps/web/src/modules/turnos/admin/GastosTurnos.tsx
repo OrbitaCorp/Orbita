@@ -1,6 +1,7 @@
 // Ganancias → Gastos: lo que no sale de un turno. El dueño anota los gastos del negocio y los adelantos que le dio a
 // alguien (se descuentan solos de su próxima liquidación) y ve cuánto le queda de verdad. Quien entra con "Mis
 // ganancias" anota lo que gasta de su bolsillo, que no ve nadie más, y mira los adelantos que le dieron.
+import { Cargando } from '@/design-system/reservas/Cargando'
 import { useState } from 'react'
 import { Check, Plus } from 'lucide-react'
 import { Modal, Vacio } from '@/design-system/reservas/piezas'
@@ -51,7 +52,7 @@ export default function GastosTurnos({ propio, solo, personas, movimientos, erro
   if (!movimientos) {
     return error
       ? <div className="rv-nota rv-nota--aviso" role="alert"><span><b>No pudimos traer los gastos.</b> {error} <button type="button" className="rv-link" onClick={onReintentar}>Reintentar</button></span></div>
-      : <p className="rv-ayuda" role="status">Cargando los gastos…</p>
+      : <Cargando texto="Cargando los gastos…" />
   }
   const gastos = movimientosEntre(movimientos, propio ? 'GASTO_PROPIO' : 'GASTO_NEGOCIO', desde, hasta)
   const adelantos = movimientosEntre(movimientos, 'ADELANTO', desde, hasta)
