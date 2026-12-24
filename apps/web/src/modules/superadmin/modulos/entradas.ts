@@ -195,9 +195,6 @@ const F07D = '2026-12-07'
 const F21D = '2026-12-21'
 const F22D = '2026-12-22'
 const F23D = '2026-12-23'
-// Jueves 10/12: el día del plan de las dos transversales que quedaron hechas en el motor; y el 24/12, el plan de Gimnasio puesto al día.
-const F10D = '2026-12-10'
-const F24D = '2026-12-24'
 
 export const ENTRADAS: Entrada[] = [
   // ─── Transversal · la sección Módulos ───────────────────────────────────────
@@ -5876,75 +5873,6 @@ ${comoQuedo('gimnasio', ['El Resumen de la demostración · 390', 'app-demostrac
       'apps/web/src/lib/platform/api.ts:513',
       'apps/web/src/modules/superadmin/Shell.tsx:278',
       'apps/mobile/tiendas/ficha.md:1',
-    ],
-  }),
-  // ─── Gimnasio · el plan puesto al día con lo que ya está hecho (24/12) ───────
-  entrada({
-    modulo: 'gimnasio', fecha: F10D, slug: 'recordatorio-y-sena-online-en-el-motor', tipo: 'tarea', quien: 'Ale', transversal: true,
-    titulo: 'Transversal: el recordatorio automático y el cobro online de la seña ya están en el motor compartido',
-    foco: 'Tareas del 09 y el 10/12 del plan. Las dos se hicieron dentro de Turnos (Mateo, 03 y 11/12) pero en el motor que usan los tres módulos. Gimnasio todavía no las ofrece en su panel.',
-    que: `Anotado el 24/12, al poner el plan de Gimnasio al día. No es trabajo nuevo: deja escrito que las dos tareas transversales ya existen y dónde.
-
-| Tarea del plan | Qué hay | Dónde está contado |
-|---|---|---|
-| Recordatorio del día anterior (09/12) | El motor manda el recordatorio solo, por email o por WhatsApp, las horas antes que elija el negocio. Sale una sola vez por reserva: se reclama con \`recordatorioEnviadoEn\` antes de mandar, y al reprogramar se vuelve a habilitar | Auditoría de Turnos, 03/12: «Recordatorio automático por email» y «por WhatsApp» |
-| Cobro online de la seña con Mercado Pago (10/12) | El negocio cobra la seña con su propia cuenta de Mercado Pago; el pago se anota solo en la reserva, una sola vez aunque el aviso llegue repetido | Auditoría de Turnos, 11/12: «La seña puede ser un monto fijo y se puede pagar online» |
-
-**Lo que cambió respecto del plan.** El recordatorio no quedó colgado del cron de las 22 h: va con el disparo de cada 5 minutos, porque el negocio elige cuántas horas antes sale.
-
-**Lo que falta en Gimnasio.** Las dos cosas se guardan por módulo en la configuración de reservas, así que el motor ya las acepta para un gimnasio. Pero el panel de Gimnasio no las deja elegir todavía: «Recordatorios y mensajes» arma los textos de WhatsApp y no prende el recordatorio automático, y «Pagos» no ofrece cobrar online. En Gimnasio un lugar se paga con el plan o aparte en el mostrador, así que la seña online puede no hacer falta: lo decide Ale.
-
-**No se probó** un recordatorio ni un cobro con un negocio de Gimnasio.`,
-    archivos: [
-      'apps/api/src/reservas/reservas-recordatorios.service.ts:19',
-      'apps/api/src/reservas/reservas-sena.service.ts:46',
-      'apps/api/src/internal-cron/internal-cron.controller.ts:116',
-      'apps/web/src/modules/gimnasio/admin/configuracion/Mensajes.tsx:1',
-    ],
-  }),
-  entrada({
-    modulo: 'gimnasio', fecha: F24D, slug: 'el-plan-de-gimnasio-al-cierre-del-ciclo', tipo: 'tarea', quien: 'Ale',
-    titulo: 'El plan de Gimnasio al cierre del ciclo: lo que ya estaba hecho quedó marcado, y lo que falta',
-    foco: 'Pedido de Ale del 24/12: poner el plan al día con lo de Gimnasio que ya está creado. Nueve tareas pasaron a tener su entrada; doce siguen sin hacer.',
-    que: `El ciclo terminó el 23/12 y el plan de Gimnasio mostraba sin hacer varias tareas cuyo trabajo ya estaba en producción desde el 22/12. Se revisó cada una contra el código y se marcó solo la que cumple su criterio. No se tocó nada de Turnos ni de Alquileres.
-
-**Las que pasaron a tener entrada**
-
-| Día | Tarea | Con qué entrada |
-|---|---|---|
-| 04/12 | Pasada en oscuro y a 390 px | Revisión completa del 29/11 |
-| 07/12 | Ingresos por plan y por mes sobre la API | Revisión completa del 29/11 (Ingresos dejó de inventar ventas) |
-| 09/12 | Transversal: recordatorio automático | La entrada del 10/12 (lo hizo Mateo en el motor) |
-| 10/12 | Transversal: cobro online de la seña | La misma |
-| 14, 15 y 16/12 | QA a 390, 768 y 1280 y en oscuro | Revisión completa del 29/11, que la adelantó |
-| 17/12 | Transversal: QA del superadmin | La entrada del 21/12: las 19 secciones a 390 sin desbordes y las tablas como tarjetas. A 768 y 1280 no se repitió la pasada |
-| 21/12 | El manual de Gimnasio en Orbi | Revisión completa del 29/11 y Mi clase del 25/11: el manual tiene cada sección del panel y el sitio, y un test falla si nombra un botón que no existe |
-
-**Las que siguen sin hacer**
-
-| Día | Tarea | Qué hay hoy |
-|---|---|---|
-| 06/11 | Avisar a Mateo y Alan el arranque del ciclo | Depende de que ellos confirmen |
-| 26/11 | Mis clases del alumno con sesión | Existe solo en la demo; el sitio real no tiene esa página |
-| 27/11 | Checkpoint de mitad de ciclo | No se hizo |
-| 30/11 | Check-in buscando al alumno, con aviso de plan vencido | El check-in está dentro de cada clase del día; no hay un buscador de alumnos que registre el ingreso |
-| 01/12 | El alta real de Gimnasio | El alta no crea un gimnasio: en la API, Gimnasio figura como no listo y sigue en «Próximamente» |
-| 02/12 | El alta única crea Turnos y Alquileres | Turnos sí (26/11); Alquileres no |
-| 03/12 | Cuándo sale cada módulo de «Próximamente» | Decisión de Ale, sin tomar |
-| 11/12 | Entrada de la conexión al backend, con antes y después | No se armó |
-| 18/12 | Correcciones de la QA y prueba cruzada | Las correcciones están; la prueba cruzada con Mateo y Alan no se hizo |
-| 21/12 | Correcciones finales | Quedan decisiones abiertas de Gimnasio |
-| 22 y 23/12 | Cierre del ciclo, retro y plan del siguiente | No se hicieron |
-| 22/12 | Tutoriales de Gimnasio | No se cargó la lista ni se grabó ninguno |
-
-**En producción:** el panel (\`/panel/gimnasio\`), el sitio real con la reserva, la lista de espera y Mi clase, y la API de planes, alumnos y pases salieron el 22/12. Ningún negocio puede darse de alta como gimnasio todavía: se prueba con el negocio de prueba de la base de desarrollo.`,
-    archivos: [
-      'apps/web/src/modules/superadmin/modulos/plan.ts:258',
-      'apps/api/src/onboarding/modulos-alta.ts:18',
-      'apps/web/src/modules/gimnasio/storefront/MisClases.tsx:1',
-      'apps/web/src/modules/gimnasio/admin/Clases.tsx:333',
-      'apps/web/src/modules/gimnasio/manual.ts:21',
-      'apps/web/src/modules/gimnasio/__tests__/manual.test.ts:1',
     ],
   }),
 ]
