@@ -568,6 +568,10 @@ export class WhatsappAsistenteDelDuenoService {
   /** El dueño de una barbería, una estética…: pedir una persona, confirmar con un «sí», y lo demás con Orbi. */
   private async atenderTurnos(c: Charla, entrantes: Entrante[]): Promise<void> {
     const ultimo = entrantes[entrantes.length - 1];
+    if (this.pasos && ultimo.opcionId?.startsWith(ID_PASO)) {
+      await this.pasos.boton(this.enLaGuia(c), ultimo.opcionId, this.hablarle(c));
+      return;
+    }
     const texto = entrantes.filter((e) => !e.opcionId && e.texto.trim() && !(e.adjuntos && e.texto.startsWith('[')) && !e.texto.startsWith('[Foto que no')).map((e) => e.texto).join('\n');
     if (!texto.trim()) {
       await this.contestar(c, entrantes.some((e) => e.tipo === 'image' || e.tipo === 'document')
@@ -580,6 +584,8 @@ export class WhatsappAsistenteDelDuenoService {
       await this.contestar(c, MENSAJE_DERIVADO_A_HUMANO);
       return;
     }
+    // Lo que contesta a los primeros pasos: el código del email, «están bien», «listo».
+    if (this.pasos && !ultimo.opcionId && (await this.pasos.escrito(this.enLaGuia(c), texto, this.hablarle(c), false))) return;
     if (!ultimo.opcionId && esConfirmacion(ultimo.texto)) {
       const propuesta = await this.ultimaPropuesta(c);
       if (propuesta) {
@@ -610,7 +616,7 @@ export class WhatsappAsistenteDelDuenoService {
 
   /** Si con esto terminó el paso en el que estaba, le manda el siguiente. */
   private async seguirPasos(c: Charla): Promise<void> {
-    await this.pasos?.avanzar(this.enLaGuia(c), this.hablarle(c));
+    if (!(await this.pasos?.avanzar(this.enLaGuia(c), this.hablarle(c)))) await this.pasos?.trasCambio(this.enLaGuia(c), this.hablarle(c));
   }
 
   /**

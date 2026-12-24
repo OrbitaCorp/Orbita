@@ -1,7 +1,7 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { RUBROS_TURNOS, primerEspacioDe, rubroTurnos } from '../../src/onboarding/rubros-turnos';
-import { RUBROS_TURNOS_COMUNES } from '../../src/marketing/whatsapp-ventas/alta/rubros';
+import { RUBROS_TURNOS, UNIDAD_DE_TURNOS, preguntaDeTamano, primerEspacioDe, rubroTurnos } from '../../src/onboarding/rubros-turnos';
+import { RUBROS_TURNOS_COMUNES, clasificacionPorPalabras } from '../../src/marketing/whatsapp-ventas/alta/rubros';
 import { grupoDeRubro } from '../../src/subscriptions/planes-turnos';
 
 // El catálogo de rubros de Turnos de la API (src/onboarding/rubros-turnos.ts, lo usa el alta por WhatsApp) es una copia
@@ -64,6 +64,24 @@ describe('Rubros de Turnos: la API y la web dicen lo mismo', () => {
 
   it('los rubros de la lista del WhatsApp existen', () => {
     for (const k of RUBROS_TURNOS_COMUNES) expect(rubroTurnos(k)).toBeDefined();
+  });
+
+  it('cuenta barberos, cabinas o consultorios como la web, y pregunta el tamaño igual', () => {
+    const planes = readFileSync(join(__dirname, '../../../web/src/modules/turnos/datos/planes.ts'), 'utf8');
+    const tabla = (nombre: string) => planes.slice(planes.indexOf(`const ${nombre}`), planes.indexOf('\n}', planes.indexOf(`const ${nombre}`)));
+    const unidades = Object.fromEntries([...tabla('UNIDAD').matchAll(/(\w+): \['([^']+)', '([^']+)'\]/g)].map((m) => [m[1], [m[2], m[3]]]));
+    expect(UNIDAD_DE_TURNOS).toEqual(unidades);
+    const preguntas = Object.fromEntries([...tabla('PREGUNTA_ESPACIOS').matchAll(/(\w+): '([^']+)'/g)].map((m) => [m[1], m[2]]));
+    for (const r of RUBROS_TURNOS) expect([r.key, preguntaDeTamano(r)]).toEqual([r.key, preguntas[r.key] ?? '¿Cuántos atienden?']);
+  });
+
+  it('sin IA, el nombre de cada rubro alcanza para reconocerlo', () => {
+    for (const r of RUBROS_TURNOS) {
+      const c = clasificacionPorPalabras(r.label);
+      expect([r.key, 'turno' in c ? c.turno : c.tipo]).toEqual([r.key, r.key]);
+    }
+    expect(clasificacionPorPalabras('tengo un consultorio de psicología')).toEqual({ tipo: 'turnos', turno: 'psico' });
+    expect(clasificacionPorPalabras('soy médico, tengo consultorio')).toEqual({ tipo: 'turnos', turno: 'consulta' });
   });
 
   it('el primer espacio se llama como en la web (Consultorio, Equipo o Cabina)', () => {

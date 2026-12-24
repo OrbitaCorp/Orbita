@@ -8,8 +8,20 @@
 //
 // Acá van los textos y lo que se entiende de lo que escribe; la base, en whatsapp-dueno-pasos.service.ts.
 
-export type Paso = 'productos' | 'email' | 'diseno' | 'cobros';
-export const PASOS: readonly Paso[] = ['productos', 'email', 'diseno', 'cobros'];
+//
+// Un negocio de Turnos tiene los suyos (whatsapp-dueno-pasos-turnos.ts): acá se elige cuál va con `a.turnos`.
+import {
+  PASOS_DE_TURNOS, loQueYaHizoEnTurnos, mensajeDelPasoDeTurnos, pasoQueFaltaDeTurnos, todoListoEnTurnos, type AvanceDeTurnos, type PasoDeTurnos,
+} from './whatsapp-dueno-pasos-turnos';
+import {
+  ID_PASO_ALIAS, ID_PASO_ALIAS_OK, ID_PASO_CODIGO, ID_PASO_LUEGO, ID_PASO_MP, ID_PASO_PANEL, ID_PASO_POR_ACA, ID_PASO_SALTAR, ID_PASO_SERVICIOS_OK, ID_PASO_YA_ESTA,
+} from './whatsapp-dueno-pasos-ids';
+
+export * from './whatsapp-dueno-pasos-ids';
+
+type PasoDeTienda = 'productos' | 'email' | 'diseno' | 'cobros';
+export type Paso = PasoDeTienda | PasoDeTurnos;
+export const PASOS: readonly PasoDeTienda[] = ['productos', 'email', 'diseno', 'cobros'];
 /** Con cuántos productos (o destinos) está hecho el primer paso. */
 export const PRODUCTOS_PARA_ARRANCAR = 3;
 
@@ -37,7 +49,7 @@ export const guiaNueva = (paso: Paso, ahora = new Date()): PrimerosPasos => ({ p
 
 export function leerPrimerosPasos(json: unknown): PrimerosPasos | null {
   const g = json as Partial<PrimerosPasos> | null;
-  if (!g || typeof g !== 'object' || !PASOS.includes(g.paso as Paso) || typeof g.pedidoAt !== 'string') return null;
+  if (!g || typeof g !== 'object' || ![...PASOS, ...PASOS_DE_TURNOS].includes(g.paso as Paso) || typeof g.pedidoAt !== 'string') return null;
   return { ...(g as PrimerosPasos), salteados: Array.isArray(g.salteados) ? g.salteados : [], espera: g.espera ?? 'paso' };
 }
 
@@ -55,9 +67,11 @@ export interface AvanceDeLaTienda {
   conDiseno: boolean;
   /** Ya eligió algún medio de pago (con «a coordinar», que es como nace, todavía no). */
   conCobros: boolean;
+  /** Es un negocio de Turnos: la guía es otra y lo de arriba no se usa. */
+  turnos?: AvanceDeTurnos;
 }
 
-const hecho: Record<Paso, (a: AvanceDeLaTienda) => boolean> = {
+const hecho: Record<PasoDeTienda, (a: AvanceDeLaTienda) => boolean> = {
   productos: (a) => a.cargados >= PRODUCTOS_PARA_ARRANCAR,
   email: (a) => a.emailConfirmado || !a.email,
   diseno: (a) => a.conDiseno,
@@ -66,21 +80,10 @@ const hecho: Record<Paso, (a: AvanceDeLaTienda) => boolean> = {
 };
 
 /** El primer paso que no hizo ni salteó, o null si no le falta nada. */
-export const pasoQueFalta = (a: AvanceDeLaTienda, salteados: readonly Paso[] = []): Paso | null => PASOS.find((p) => !hecho[p](a) && !salteados.includes(p)) ?? null;
+export const pasoQueFalta = (a: AvanceDeLaTienda, salteados: readonly Paso[] = []): Paso | null =>
+  a.turnos ? pasoQueFaltaDeTurnos(a.turnos, salteados) : PASOS.find((p) => !hecho[p](a) && !salteados.includes(p)) ?? null;
 
 // ── Botones ──────────────────────────────────────────────────────────────────
-// Los atiende el asistente del dueño: no empiezan con ALTA_, que reinicia un alta. También marcan los mensajes de la guía
-// (opcionId del saliente), para saber si lo que escribe contesta a eso.
-export const ID_PASO = 'PASO_';
-export const ID_PASO_PREGUNTA = 'PASO_PREGUNTA';
-export const ID_PASO_POR_ACA = 'PASO_POR_ACA';
-export const ID_PASO_PANEL = 'PASO_PANEL';
-export const ID_PASO_LUEGO = 'PASO_LUEGO';
-export const ID_PASO_CODIGO = 'PASO_CODIGO';
-export const ID_PASO_SALTAR = 'PASO_SALTAR_';
-export const ID_PASO_ALIAS = 'PASO_ALIAS';
-export const ID_PASO_ALIAS_OK = 'PASO_ALIAS_OK';
-export const ID_PASO_MP = 'PASO_MP';
 /** El de la lista de diseños (whatsapp-dueno-disenos.ts): el paso del diseño usa lo que ya existe. */
 const ID_VER_DISENOS = 'DIS_VER';
 
@@ -97,13 +100,17 @@ export const etiquetaDelPaso = (id: string): string =>
   ({
     [ID_PASO_POR_ACA]: 'Cargar por acá', [ID_PASO_PANEL]: 'Desde el panel', [ID_PASO_LUEGO]: 'Más tarde', [ID_PASO_CODIGO]: 'Enviar código',
     [ID_PASO_ALIAS]: 'Transferencia', [ID_PASO_ALIAS_OK]: 'Sí, está bien', [ID_PASO_MP]: 'Mercado Pago', [`${ID_PASO_SALTAR}cobros`]: 'Dejarlo así',
+    [ID_PASO_SERVICIOS_OK]: 'Están bien', [ID_PASO_YA_ESTA]: 'Ya está', [`${ID_PASO_SALTAR}pagina`]: 'Dejarla como está',
   })[id] ?? 'Saltear este paso';
 
 // ── Los pasos ────────────────────────────────────────────────────────────────
 
 const cosas = (a: Pick<AvanceDeLaTienda, 'turismo'>) => (a.turismo ? { una: 'destino', varias: 'destinos', sitio: 'tu página' } : { una: 'producto', varias: 'productos', sitio: 'tu tienda' });
 
-export function mensajeDelPaso(paso: Paso, a: AvanceDeLaTienda): MensajeDelPaso {
+/** El mensaje de un paso. En Turnos y en Tienda los pasos son distintos: el que no es del suyo cae en el primero que tiene. */
+export function mensajeDelPaso(cual: Paso, a: AvanceDeLaTienda): MensajeDelPaso {
+  if (a.turnos) return mensajeDelPasoDeTurnos(PASOS_DE_TURNOS.find((p) => p === cual) ?? 'servicios', a.turnos);
+  const paso = PASOS.find((p) => p === cual) ?? 'productos';
   const c = cosas(a);
   const saltar = { id: `${ID_PASO_SALTAR}${paso}`, titulo: 'Saltear este paso' };
   switch (paso) {
@@ -154,7 +161,7 @@ export function mensajeDelPaso(paso: Paso, a: AvanceDeLaTienda): MensajeDelPaso 
 /** Lo que ya tiene hecho, para decírselo antes de lo que falta. '' si todavía no hizo nada. */
 export function loQueYaHizo(a: AvanceDeLaTienda): string {
   const c = cosas(a);
-  const ya = [
+  const ya = a.turnos ? loQueYaHizoEnTurnos(a.turnos) : [
     ...(hecho.productos(a) ? [`cargaste ${a.cargados} ${c.varias}`] : []),
     ...(a.emailConfirmado ? ['confirmaste tu email'] : []),
     ...(a.conDiseno ? ['elegiste el diseño'] : []),
@@ -192,7 +199,7 @@ export const vanCargados = (a: AvanceDeLaTienda): string => `Van ${a.cargados} d
 export const codigoEnviado = (email: string): string =>
   `Te mandé el código a ${email}. Cuando te llegue, copialo y pegalo acá. Si no lo ves, fijate en Spam. Vale 30 minutos.`;
 export const EMAIL_CONFIRMADO = 'Listo, tu email quedó confirmado.';
-export const SIN_CUENTA = 'Eso lo confirmás desde el panel, en Mi perfil.';
+export const SIN_CUENTA = 'Eso lo confirmás desde el panel, en los datos de tu cuenta.';
 
 export const PIDE_ALIAS = 'Pasame tu alias, el que usás para que te transfieran. Si querés, sumá a nombre de quién está. Por ejemplo: maria.ventas.mp, a nombre de María López.';
 export const DONDE_ESTA_EL_ALIAS = 'Está en la app de tu banco o de Mercado Pago: buscá «Tu alias» o «Tu CVU». Son palabras separadas por puntos, como maria.ventas.mp. Cuando lo tengas, copialo y pegalo acá.';
@@ -211,7 +218,7 @@ export const mercadoPagoEnElPanel = (link: string): string =>
   ].join('\n');
 
 export const todoListo = (a: AvanceDeLaTienda): string =>
-  [
+  a.turnos ? todoListoEnTurnos(a.turnos) : [
     `¡Eso es todo! *${a.nombre}* ya está lista: ${a.portada}`,
     '',
     'Compartí el link en tu Instagram y en tu estado de WhatsApp.',
@@ -228,6 +235,10 @@ const plano = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').
 /** "Seguir", "¿qué falta?", "ya los cargué". */
 export const esSeguir = (t: string): boolean =>
   /^((dale|ok|bueno|listo|si) )?(seguir|seguimos|sigamos|sigo|continuar|continuemos|retomar|retomemos|(el )?(siguiente|proximo) paso|que (mas )?(falta|sigue)|como sigo|listo|ya esta|ya (los |las )?(cargue|subi)|termine)( .{0,20})?$/.test(plano(t));
+/** "Más tarde", "ahora no": lo deja para después. */
+export const esMasTarde = (t: string): boolean => /^(no|ahora no|mas tarde|despues|luego|en otro momento|manana)$/.test(plano(t));
+/** "Están bien", "así está bien", "todo perfecto". */
+export const estaBien = (t: string): boolean => /^((si|dale|listo|ok|asi|todo|todos|ya) )*(esta|estan) (todo |todos )?(bien|perfecto|perfectos|ok|joya)( asi)?$|^(dejalo|dejalos|dejala) (asi|como esta|como estan)$/.test(plano(t));
 export const esLuego = (t: string): boolean => /^(no|ahora no|mas tarde|despues|luego|en otro momento|manana|saltear|saltar|no gracias|dejalo( asi)?|asi esta bien)$/.test(plano(t));
 
 /** "Enviame el código", "confirmar mi email". No el de un cupón ni el de barras. */

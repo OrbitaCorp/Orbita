@@ -9,6 +9,8 @@ import { BOTON_NO_PAGAR, BOTON_PAGAR } from '../whatsapp-ventas/alta/pago';
 import { linkDelPanel } from '../../common/utils/links-de-la-tienda';
 import { rutaDelPanel } from '../../orbi/navegacion/ruta';
 import * as Pasos from '../../whatsapp/whatsapp-dueno-pasos';
+import * as PasosTurnos from '../../whatsapp/whatsapp-dueno-pasos-turnos';
+import { rubroTurnos } from '../../onboarding/rubros-turnos';
 import { NO_CANCELAR, pedidoCambiado, preguntarSiCancela, type PedidoParaElDueno } from '../../whatsapp/whatsapp-dueno-pedidos';
 import { BOTONES_LISTA, DIAS_DE_MUESTRA, FOTOS_MINIMAS, PIDE_FOTOS, conEjemplo, muestraLista, preguntarQueLesParecio, recordarFotos } from '../whatsapp-ventas/muestra/muestra';
 import { DIAS_PARA_EL_SEGUNDO } from './algoritmo';
@@ -241,6 +243,46 @@ export function flujosDePlantillas({ estados, enviadas, fecha }: Datos): Flujo[]
     ],
   };
 
+  // Los mismos, de un negocio de Turnos: con una barbería de hasta 5 que pide seña, que es la que pasa por todos.
+  const barberia = rubroTurnos('barberia')!;
+  const avanceTurnos: PasosTurnos.AvanceDeTurnos = {
+    nombre: 'Barbería Lucho', portada: DEMO, subdominio: 'tuagenda', rubro: barberia, plan: 'equipo', servicios: barberia.servicios, agendas: 1,
+    email: 'lucho@gmail.com', emailConfirmado: false, conSena: true, cobraOnline: false, conPagina: false,
+  };
+  const pasoTurnos = (id: PasosTurnos.PasoDeTurnos, titulo: string, detalle?: string) => {
+    const m = PasosTurnos.mensajeDelPasoDeTurnos(id, avanceTurnos);
+    return mensaje(id, 0, titulo, { ...(detalle ? { detalle } : {}), texto: m.texto, opciones: m.botones.map((b) => b.titulo) });
+  };
+  const primerosPasosTurnos: Flujo = {
+    id: 'primeros-pasos-turnos',
+    titulo: 'Primeros pasos de Turnos',
+    detalle: 'Lo mismo, para quien crea su página de reservas por WhatsApp. Las palabras cambian con el rubro: barberos, cabinas o consultorios, clientes o pacientes. Lo que ya hizo desde el panel se lo saltea.',
+    nodos: [
+      pasoTurnos('servicios', '1. Revisar los servicios', 'Es el último mensaje del alta. Si los escribió él, este paso no va. Puede pedir un cambio ahí mismo y Orbi se lo muestra antes de guardarlo.'),
+      pasoTurnos('email', '2. Confirmar el email'),
+      pasoTurnos('equipo', '3. Sumar al equipo', 'Solo si dijo que son más de uno. En los rubros por cabina, sala o consultorio, pide cargar los demás.'),
+      pasoTurnos('sena', '4. Cobrar la seña', 'Solo si pide seña.'),
+      pasoTurnos('pagina', '5. Cómo se ve su página'),
+      mensaje('panel', 1, 'Los cambia desde el panel', { texto: PasosTurnos.serviciosDesdeElPanel(avanceTurnos) }),
+      mensaje('luego', 1, 'Espera', { texto: Pasos.MAS_TARDE }),
+      mensaje('codigo', 1, 'Manda el código', { detalle: 'Lo pega en el chat y queda confirmado.', texto: Pasos.codigoEnviado('lucho@gmail.com') }),
+      mensaje('lista', 1, 'La página queda lista', { detalle: 'Le pasa el link para compartir y qué le puede pedir a Orbi.', texto: PasosTurnos.todoListoEnTurnos(avanceTurnos) }),
+    ],
+    hilos: [
+      { de: 'servicios', opcion: 'Están bien', a: 'email' },
+      { de: 'servicios', opcion: 'Desde el panel', a: 'panel' },
+      { de: 'servicios', opcion: 'Más tarde', a: 'luego' },
+      { de: 'email', opcion: 'Enviar código', a: 'codigo' },
+      { de: 'email', opcion: 'Saltear este paso', a: 'equipo' },
+      { de: 'equipo', opcion: 'Ya está', a: 'sena' },
+      { de: 'equipo', opcion: 'Saltear este paso', a: 'sena' },
+      { de: 'sena', opcion: 'Ya está', a: 'pagina' },
+      { de: 'sena', opcion: 'Saltear este paso', a: 'pagina' },
+      { de: 'pagina', opcion: 'Ya está', a: 'lista' },
+      { de: 'pagina', opcion: 'Dejarla como está', a: 'lista' },
+    ],
+  };
+
   const reporte = textoDe(plantillaReporteSemanal(WEB));
   const pedidos = (['DELIVERY', 'PICKUP'] as const).map((e) => ({ nombre: NOMBRE_PEDIDO_NUEVO[e], titulo: e === 'DELIVERY' ? 'Con envío' : 'Con retiro', ...textoDe(plantillaPedidoNuevo(e, WEB)) }));
   const conAcciones = (['DELIVERY', 'PICKUP'] as const).map((e) => ({ nombre: NOMBRE_PEDIDO_CON_BOTONES[e], titulo: e === 'DELIVERY' ? 'Con envío' : 'Con retiro', ...textoDe(plantillaPedidoConBotones(e, WEB)) }));
@@ -328,7 +370,7 @@ export function flujosDePlantillas({ estados, enviadas, fecha }: Datos): Flujo[]
     ],
   };
 
-  return [muestra, captacion, primerosPasos, duenos, turnos, retiradas];
+  return [muestra, captacion, primerosPasos, primerosPasosTurnos, duenos, turnos, retiradas];
 }
 
 /** Las plantillas que manda cada negocio desde su número (no el de Órbita). */

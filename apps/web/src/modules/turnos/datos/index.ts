@@ -248,6 +248,10 @@ export const RUBROS_TURNOS: RubroTurnos[] = [
 export const rubroPorKey = (key: string) => RUBROS_TURNOS.find(r => r.key === key) ?? RUBROS_TURNOS[0]
 export const esSalud = (r: RubroTurnos) => r.familia === 'salud'
 
+/** Cómo se llaman los espacios del rubro: es el título de la pantalla y el ítem del menú. */
+export const espaciosTxt = (r: Pick<RubroTurnos, 'familia'>) =>
+  r.familia === 'salud' ? 'Consultorios' : r.familia === 'deporte' ? 'Equipos EMS' : 'Cabinas'
+
 // ─── Formato ──────────────────────────────────────────────────────────────────
 
 export const pesos = (n: number) => n === 0 ? 'Incluido' : `$${n.toLocaleString('es-AR')}`

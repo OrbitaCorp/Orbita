@@ -205,6 +205,8 @@ export function promptDeRubros(conTurnos = false): string {
 // escribe con Turnos apagado.
 
 export const RUBROS_TURNOS_COMUNES = ['barberia', 'peluqueria', 'unas', 'pestanas', 'estetica', 'kinesio', 'psico', 'consulta'];
+/** Los demás, en las páginas que siguen de la lista (WhatsApp muestra hasta 10 filas): así se llega a todos tocando. */
+export const RUBROS_TURNOS_OTROS = RUBROS_TURNOS.map((r) => r.key).filter((k) => !RUBROS_TURNOS_COMUNES.includes(k));
 export const nombreDeRubroTurnos = (key: string) => rubroTurnos(key)?.label ?? key;
 
 const SINONIMOS_TURNOS: Record<string, string[]> = {
@@ -230,17 +232,21 @@ const SINONIMOS_TURNOS: Record<string, string[]> = {
   nutricion: ['nutricion', 'nutricionista', 'dietista'],
   podologia: ['podolog', 'podologa'],
   fono: ['fonoaudiolog', 'fono'],
-  'medicina-alternativa': ['acupuntura', 'reiki', 'homeopat', 'reflexolog'],
+  'medicina-alternativa': ['medicina alternativa', 'acupuntura', 'reiki', 'homeopat', 'reflexolog'],
   electro: ['electroestimulacion', 'electrodos', 'ems '],
   clases: ['clases', 'profesora', 'profesor', 'profe', 'apoyo escolar', 'maestra particular'],
 };
+
+// "Consultorio" y "clínica" los dice cualquiera de salud ("clínica odontológica", "centro médico"): se miran al final.
+const GENERICOS_DE_SALUD = ['clinica', 'consulta'];
+const EN_ORDEN = [...RUBROS_TURNOS.map((r) => r.key).filter((k) => !GENERICOS_DE_SALUD.includes(k)), ...GENERICOS_DE_SALUD];
 
 /** Respaldo sin IA para Turnos: el rubro cuyo nombre o sinónimos aparecen en el texto, o null. */
 export function rubroTurnosPorPalabras(texto: string): string | null {
   const t = ` ${normalizar(texto).replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ')} `;
   if (t.trim() === 'unas') return 'unas';
-  for (const r of RUBROS_TURNOS) {
-    if ((SINONIMOS_TURNOS[r.key] ?? []).some((p) => t.includes(` ${p}`))) return r.key;
+  for (const key of EN_ORDEN) {
+    if ((SINONIMOS_TURNOS[key] ?? []).some((p) => t.includes(` ${p}`))) return key;
   }
   return null;
 }

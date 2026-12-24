@@ -8,6 +8,9 @@ import { SELECT_DIRECCION_DE_LA_TIENDA, linkDelPanel, linksDeLaTienda } from '..
 import { rutaDelPanel } from '../orbi/navegacion/ruta';
 import { esConfirmacion } from './whatsapp-dueno-borrador';
 import * as P from './whatsapp-dueno-pasos';
+import * as PT from './whatsapp-dueno-pasos-turnos';
+import { rubroTurnos } from '../onboarding/rubros-turnos';
+import { esPlanTurnos } from '../subscriptions/planes-turnos';
 
 /** El dueño con el que se habla: su tienda, su número y su cuenta (el miembro con que se creó la tienda). */
 export interface DuenoEnLaGuia {
@@ -47,7 +50,7 @@ export class WhatsappPrimerosPasosService {
     const [n, cargados, cfg, miembro] = await Promise.all([
       this.prisma.business.findFirst({
         where: { id: businessId, deletedAt: null },
-        select: { name: true, industry: true, mode: true, storefrontConfig: { select: { homeTemplate: true } }, ...SELECT_DIRECCION_DE_LA_TIENDA },
+        select: { name: true, industry: true, subrubros: true, mode: true, storefrontConfig: { select: { homeTemplate: true } }, ...SELECT_DIRECCION_DE_LA_TIENDA },
       }),
       this.prisma.product.count({ where: { businessId, deletedAt: null } }),
       this.prisma.businessConfig.findUnique({ where: { businessId }, select: { acceptsMercadopago: true, acceptsCash: true, acceptsTransfer: true, acceptsCard: true } }),
@@ -65,6 +68,37 @@ export class WhatsappPrimerosPasosService {
       emailConfirmado: !!miembro?.emailVerified,
       conDiseno: !!n.storefrontConfig?.homeTemplate,
       conCobros: !!cfg && (cfg.acceptsMercadopago || cfg.acceptsCash || cfg.acceptsTransfer || cfg.acceptsCard),
+      ...(n.industry === 'turnos'
+        ? {
+            turnos: await this.avanceDeTurnos(businessId, {
+              nombre: n.name, portada: linksDeLaTienda(n).portada, subdominio: n.subdomain, rubro: n.subrubros?.[0], email: miembro?.email ?? null, emailConfirmado: !!miembro?.emailVerified,
+            }),
+          }
+        : {}),
+    };
+  }
+
+  /** Lo mismo, de un negocio de Turnos: sus servicios, cuántas agendas tiene, la seña y su página. */
+  private async avanceDeTurnos(businessId: string, n: Pick<PT.AvanceDeTurnos, 'nombre' | 'portada' | 'subdominio' | 'email' | 'emailConfirmado'> & { rubro?: string }): Promise<PT.AvanceDeTurnos> {
+    const deTurnos = { businessId, modulo: 'TURNOS' as const, activo: true, eliminadoEn: null };
+    const [cfg, servicios, agendas, sub, mp] = await Promise.all([
+      this.prisma.reservaConfig.findUnique({ where: { businessId_modulo: { businessId, modulo: 'TURNOS' } }, select: { senaPorcentaje: true, senaMonto: true, senaOnline: true, datos: true } }),
+      this.prisma.reservaServicio.findMany({ where: deTurnos, orderBy: { orden: 'asc' }, take: 40, select: { nombre: true, duracionMinutos: true, precio: true } }),
+      this.prisma.reservaRecurso.count({ where: deTurnos }),
+      this.prisma.subscription.findUnique({ where: { businessId }, select: { turnosPlan: true } }),
+      this.prisma.mpCredentials.findUnique({ where: { businessId }, select: { isActive: true } }),
+    ]);
+    // Lo que se elige en Configuración → Apariencia (apps/web, datosConfig.ts).
+    const publico = (cfg?.datos as { publico?: { apariencia?: unknown; simple?: unknown } } | null)?.publico;
+    return {
+      ...n,
+      rubro: rubroTurnos(n.rubro) ?? rubroTurnos('barberia')!,
+      plan: esPlanTurnos(sub?.turnosPlan) ? sub.turnosPlan : null,
+      servicios: servicios.map((s) => ({ nombre: s.nombre, duracion: s.duracionMinutos, precio: Number(s.precio) })),
+      agendas,
+      conSena: !!cfg && (cfg.senaPorcentaje > 0 || cfg.senaMonto > 0),
+      cobraOnline: !!cfg?.senaOnline && !!mp?.isActive,
+      conPagina: !!publico?.apariencia || !!publico?.simple,
     };
   }
 
@@ -127,6 +161,29 @@ export class WhatsappPrimerosPasosService {
     return true;
   }
 
+  /** Turnos: cambió algo con Orbi mientras revisaba sus servicios. Se le ofrece cambiar otro, o seguir. */
+  async trasCambio(d: DuenoEnLaGuia, h: HablarleAlDueno): Promise<void> {
+    const g = await this.leer(d);
+    if (!g || g.terminado || g.paso !== 'servicios') return;
+    await this.guardar(d, { ...g, espera: 'paso', pedidoAt: new Date().toISOString() });
+    await h.botones(PT.otroServicio.texto, PT.otroServicio.botones, P.ID_PASO_PREGUNTA);
+  }
+
+  /** Turnos: «Ya está». Si no se ve hecho, se le dice qué falta en vez de repetirle el paso entero. */
+  private async yaEsta(d: DuenoEnLaGuia, h: HablarleAlDueno): Promise<void> {
+    const g = await this.leer(d);
+    if (!g || g.terminado) return h.texto(P.MAS_TARDE);
+    const a = (await this.avance(d.businessId, d.memberId))?.turnos;
+    const paso = PT.PASOS_DE_TURNOS.find((p) => p === g.paso);
+    const falta = a && paso ? PT.todaviaNo(paso, a) : null;
+    if (falta && paso) {
+      await this.guardar(d, { ...g, espera: 'paso', pedidoAt: new Date().toISOString() });
+      return h.botones(falta, PT.botonesDeTodaviaNo(paso), P.ID_PASO_PREGUNTA);
+    }
+    // La página pudo dejarla como estaba: también es una elección.
+    return this.saltear(d, g.paso, h);
+  }
+
   async boton(d: DuenoEnLaGuia, id: string, h: HablarleAlDueno): Promise<void> {
     if (id.startsWith(P.ID_PASO_SALTAR)) return this.saltear(d, id.slice(P.ID_PASO_SALTAR.length) as P.Paso, h);
     switch (id) {
@@ -134,8 +191,14 @@ export class WhatsappPrimerosPasosService {
       case P.ID_PASO_PANEL: {
         const a = await this.avance(d.businessId, d.memberId);
         if (!a) return h.texto(P.MAS_TARDE);
+        // «listo» después de este mensaje es la respuesta al paso: por eso va marcado.
+        if (a.turnos) return h.texto(PT.serviciosDesdeElPanel(a.turnos), P.ID_PASO_PANEL);
         return h.texto(id === P.ID_PASO_POR_ACA ? P.porAca(a.turismo) : P.desdeElPanel(a.turismo, linkDelPanel(a.subdominio, rutaDelPanel('catalogo'))));
       }
+      case P.ID_PASO_SERVICIOS_OK:
+        return this.saltear(d, 'servicios', h);
+      case P.ID_PASO_YA_ESTA:
+        return this.yaEsta(d, h);
       case P.ID_PASO_CODIGO:
         return this.enviarCodigo(d, h);
       case P.ID_PASO_ALIAS:
@@ -211,6 +274,15 @@ export class WhatsappPrimerosPasosService {
     }
     if (g.terminado) return false;
     if (eraEso && g.espera === 'paso') {
+      if (g.paso === 'servicios') {
+        // Se le preguntó si están bien: «no» es que quiere cambiar algo, no que lo deja para después.
+        if (/^\s*no\s*[.!]*\s*$/i.test(texto)) return this.hecho(h.texto(PT.QUE_SERVICIO_CAMBIA, P.ID_PASO_PREGUNTA));
+        if (P.esMasTarde(texto)) return this.hecho(h.texto(P.MAS_TARDE));
+        if (P.estaBien(texto) || P.esSeguir(texto) || esConfirmacion(texto)) return this.hecho(this.boton(d, P.ID_PASO_SERVICIOS_OK, h));
+      }
+      if ((g.paso === 'equipo' || g.paso === 'sena' || g.paso === 'pagina') && !P.esLuego(texto) && (P.esSeguir(texto) || P.estaBien(texto))) {
+        return this.hecho(this.boton(d, P.ID_PASO_YA_ESTA, h));
+      }
       if (g.paso === 'cobros') {
         if (/mercado\s*pago/i.test(texto)) return this.hecho(this.boton(d, P.ID_PASO_MP, h));
         if (/transfer|\balias\b/i.test(texto)) return (await this.leerAlias(d, texto, h)) || this.hecho(this.boton(d, P.ID_PASO_ALIAS, h));
@@ -221,7 +293,7 @@ export class WhatsappPrimerosPasosService {
         if (g.paso === 'productos') return this.hecho(this.boton(d, P.ID_PASO_POR_ACA, h));
         if (g.paso === 'email') return this.hecho(this.enviarCodigo(d, h));
         // Los diseños los manda el asistente, y en los cobros hay que elegir.
-        if (g.paso === 'cobros') return this.avanzar(d, h, { forzar: true });
+        if (g.paso !== 'diseno') return this.avanzar(d, h, { forzar: true });
       }
     }
     if (!enMedio && P.esSeguir(texto)) return this.avanzar(d, h, { forzar: true });

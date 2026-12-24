@@ -127,6 +127,8 @@ export const avanzadoRecomendado = (rubro: Pick<RubroTurnos, 'key'>) => CON_AVAN
 
 /** "barbero", "cabina", "profesional": lo que cuenta el plan en ese rubro. */
 export const unidadTxt = (rubro: Pick<RubroTurnos, 'key'>) => (UNIDAD[rubro.key] ?? ['profesional'])[0]
+/** Uno y varios: ["barbero", "barberos"]. */
+export const unidadesTxt = (rubro: Pick<RubroTurnos, 'key'>): [string, string] => UNIDAD[rubro.key] ?? ['profesional', 'profesionales']
 
 /**
  * Qué gana el negocio con cada tamaño, para el alta (PlanDelAlta.tsx). Solo lo

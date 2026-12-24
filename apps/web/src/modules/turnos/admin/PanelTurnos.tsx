@@ -47,7 +47,7 @@ import { SkeletonVista, useCargaSimulada, type FormaSkeleton } from '@/design-sy
 import { temaDe } from '@/modules/turnos/storefront/tema'
 import { useRubroDemo } from '@/modules/turnos/demo/BarraDemo'
 import { useNegocioDemo } from '@/modules/turnos/datos/negocio'
-import { ESTADO_TURNO, RUBROS_TURNOS, rubroPorKey, semanaDe, tramosDeRecurso, esSalud, horaTxt, duracionTxt, pesos, pideSena, senaDe, type EstadoTurno, type Turno, type Cliente, type Recurso, type RubroTurnos } from '@/modules/turnos/datos'
+import { ESTADO_TURNO, RUBROS_TURNOS, espaciosTxt, rubroPorKey, semanaDe, tramosDeRecurso, esSalud, horaTxt, duracionTxt, pesos, pideSena, senaDe, type EstadoTurno, type Turno, type Cliente, type Recurso, type RubroTurnos } from '@/modules/turnos/datos'
 import { AHORA, HOY_DIA, extremos, fijarReloj, restar, tramosDelDia, type Semana, type Tramo } from '@/modules/turnos/horario'
 import ResumenDia from './KPIs'
 import ListaEspera from './ListaEspera'
@@ -55,7 +55,7 @@ import Agenda from './Agenda'
 import DetalleTurno from './Turnos'
 import Servicios from './Servicios'
 import Equipo from './Equipo'
-import Espacios, { CSS_ESPACIOS, espaciosTxt } from './Espacios'
+import Espacios, { CSS_ESPACIOS } from './Espacios'
 import Ganancias from './Ganancias'
 import { CSS_PAGO } from './PagoPersona'
 import Clientes, { pluralCliente } from './Clientes'
@@ -70,6 +70,7 @@ import { Dominio, Suscripcion } from './configuracion/Cuenta'
 import AvanzadoTurnos from './avanzado/AvanzadoTurnos'
 import AvisoPlan from './AvisoPlan'
 import NovedadesTurnos from './NovedadesTurnos'
+import { usePrimerosPasosTurnos } from './PrimerosPasosTurnos'
 import { avisoDeFinDePrueba, type PlanDelPanel } from '../datos/planes'
 import { CSS_UI_CONFIG } from './configuracion/ui'
 import { SUBS_CONFIG, TABS_VIEJAS, type TabConfig } from './configuracion/datos'
@@ -285,10 +286,11 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
   // leer (alguien del equipo, un error), no se frena nada acá: los límites los pone la API.
   const [plan, setPlan] = useState<PlanDelPanel | null>(null)
   const [vueltaPlan, setVueltaPlan] = useState(0)
+  const [planFallo, setPlanFallo] = useState(false)
   useEffect(() => {
     if (!origen.plan || cuentaEquipo) return
     let vivo = true
-    origen.plan().then(p => { if (vivo) setPlan(p) }, () => {})
+    origen.plan().then(p => { if (vivo) setPlan(p) }, () => { if (vivo) setPlanFallo(true) })
     return () => { vivo = false }
   }, [origen, cuentaEquipo, vueltaPlan])
   const sinEquipo = plan?.vigente === 'independiente'
@@ -370,6 +372,14 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
   const abrir = (t: TurnoAgenda) => setAbiertoEn({ id: t.id, dia: t.dia ?? 0 })
   const agendar = (pre: NuevoTurnoPre = {}) => { setAbiertoEn(null); setClienteSel(null); setNuevo(pre) }
 
+  // ── Los primeros pasos de quien recién crea su negocio (PrimerosPasosTurnos.tsx) ──
+  const guia = usePrimerosPasosTurnos({
+    activa: !!real?.cuenta?.completo && !como && !!cargados && !cargando && (!!plan || planFallo),
+    rubro, elegido: plan?.elegido ?? null, vista, tab: vista === 'configuracion' ? tab : undefined,
+    agendas: recursos.length, hayTurnos: [...porDia.dias.values()].some(l => l.length > 0), hayClientes: clientes.length > 0,
+    onIr: ir, onAgendar: () => agendar(), enlaceReserva: () => enlaceReserva(),
+  })
+
   // ── Turnos ──
   // Con la API cada acción va al origen y el turno queda como lo devolvió (sin cambios locales encima).
   const aplicar = (t: TurnoAgenda) => {
@@ -443,6 +453,7 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
       aplicar(creado)
       setNuevos(n => [...n, creado.id])
       setNuevo(null)
+      guia.hizo('turno')
       avisar('Turno agendado', `${quien.nombre} · ${cuandoTxt(creado.dia ?? 0)} a las ${horaTxt(creado.inicio)}`)
       return
     }
@@ -654,6 +665,7 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
       guardado = antes ? await origen.servicios.editar(aBase(s)) : await origen.servicios.crear(aBase(s), servicios.length)
     } catch (e) { noSePudo(antes ? 'No se guardaron los cambios' : 'No se creó el servicio', e); return }
     setServicios(l => (antes ? l.map(x => (x.id === s.id ? guardado : x)) : [...l, guardado]))
+    guia.toco('servicios')
     // Un servicio pausado que cambia de nombre sigue pausado.
     if (antes?.estado === 'pausado' && antes.nombre !== s.nombre) setPausados(nombresPausados.map(n => (n === antes.nombre ? s.nombre : n)))
     if (!silencio) avisar(antes ? 'Cambios guardados' : 'Servicio creado', `${guardado.nombre} · ${duracionTxt(guardado.duracion)}`)
@@ -686,6 +698,7 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
       guardado = era ? await origen.agendas.editar(r, ctxAgenda()) : await origen.agendas.crear(r, { ...ctxAgenda(), orden: recursos.length })
     } catch (e) { noSePudo(era ? 'No se guardaron los cambios' : 'No se agregó a la agenda', e); return }
     setRecursos(l => (era ? l.map(x => (x.id === r.id ? guardado : x)) : [...l, guardado]))
+    guia.toco('espacios')
     avisar(era ? 'Cambios guardados' : 'Agregado a la agenda', `${guardado.nombre} · ${guardado.dias}${guardado.horario ? `, ${guardado.horario}` : ''}`)
   }
   const borrarRecurso = async (id: string) => {
@@ -785,6 +798,7 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
       }
     }
     setPersonas(l => guardar(l, persona))
+    if (!era) guia.toco('equipo')
     if (errorCuenta) {
       avisar(era ? 'Se guardó, pero no su cuenta' : `${p.nombre} quedó en el equipo, sin invitación`, errorCuenta)
       return { error: errorCuenta }
@@ -957,7 +971,7 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
       tab={vista === 'configuracion' ? tab : undefined}
       onIr={ir}
       sitio={real ? '/' : `/turnos-demo/negocio?rubro=${encodeURIComponent(rubro.key)}`}
-      accion={real?.cuenta?.completo && !como ? <NovedadesTurnos enInicio={vista === 'resumen'} abrirSolo={!!cargados && clientes.length > 0} onIr={ir} /> : undefined}
+      accion={real?.cuenta?.completo && !como ? <NovedadesTurnos enInicio={vista === 'resumen'} abrirSolo={!!cargados && clientes.length > 0 && !guia.enCurso} onIr={ir} /> : undefined}
       avisos={avisos}
       busqueda={busqueda}
       buscar="Buscar turno o cliente"
@@ -970,13 +984,13 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
           <Eye size={15} aria-hidden />
           <span>Tu cuenta todavía no está en el equipo de Turnos. Pedile al dueño que te sume en Equipo con <b>{cuentaEquipo.email}</b>.</span>
         </div>
-      ) : comoElegido && !cuentaEquipo && (
+      ) : comoElegido && !cuentaEquipo ? (
         <div className="tu-como" role="status">
           <Eye size={15} aria-hidden />
           <span>Estás viendo el panel como <b>{usuario.nombre}</b>{yo ? <> · {usuario.rol}</> : null}. Ve solo lo que su rol le permite.</span>
           <button type="button" className="rv-btn rv-btn--sm" onClick={volverAMiPanel}>Volver a mi panel</button>
         </div>
-      )}
+      ) : guia.franja}
       cargando={cargando}
     >
       <style>{CSS_PANEL}</style>
@@ -1046,7 +1060,7 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
           {vista === 'pagos' && <Pagos {...config} real={!enDemo} senas={senasPendientes} nombreDe={nombreDe} onAbrir={abrir} onRegistrar={registrarSena} onIr={ir} />}
           {vista === 'configuracion' && tab === 'negocio' && <Negocio {...config} />}
           {vista === 'configuracion' && tab === 'horarios' && <Horarios {...config} semana={semana} onSemanaGuardada={(s, rs) => { setSemanaGuardada(s); setRecursos(rs); setVueltaTurnos(n => n + 1) }} onDiasCerrados={() => { setAgendaVieja(true); setVueltaTurnos(n => n + 1) }} />}
-          {vista === 'configuracion' && tab === 'apariencia' && <Apariencia {...config} />}
+          {vista === 'configuracion' && tab === 'apariencia' && <Apariencia {...config} onGuardada={() => guia.hizo('pagina')} />}
           {vista === 'configuracion' && tab === 'dominio' && <Dominio {...config} />}
           {vista === 'configuracion' && tab === 'suscripcion' && <Suscripcion {...config} onPlanCambiado={() => setVueltaPlan(n => n + 1)} />}
           {vista === 'avanzado' && <AvanzadoTurnos rubro={rubro} avisar={avisar} servicios={serviciosBase} plan={plan} onVerPlanes={verPlanes} />}
@@ -1078,6 +1092,7 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
 
       {nuevo && <NuevoTurno rubro={rubro} pre={nuevo} clientes={clientesVista.length ? clientesVista : clientes} recursos={recursosAgendables} servicios={serviciosActivos} turnosDelDia={delDia} jornada={jornada} verContacto={verContacto} onCerrar={() => setNuevo(null)} onCrear={crearTurno} />}
       {mensaje && <MensajeWhatsApp key={mensaje.texto} mensaje={mensaje} real={!enDemo} onCerrar={() => setMensaje(null)} avisar={avisar} />}
+      {guia.encima}
       {aviso}
     </LayoutPanel>
   )

@@ -468,19 +468,35 @@ lo atiende el equipo.
    son palabras de los dos catálogos (`clasificacionPorPalabras`).
 4. **Rubro y servicios en un solo mensaje:** «Te anoto como *Barbería*. Te dejo estos servicios para empezar (después los
    cambiás desde el panel)» con la lista (duración y precio) y botones **Sí, así / Cambiar servicios / Otro rubro**.
-   «Otro rubro» abre una lista con los 8 más comunes, «Otro» (lo cuenta con sus palabras) y «Vendo productos». Los
+   «Otro rubro» abre una lista con los 8 más comunes, «Ver más rubros» (en tres páginas están los 23) y «Vendo productos».
+   Si ya dijo a qué se dedica («soy barbero») o lo dice el nombre del negocio, no se le pregunta: va directo a este paso. Los
    cambios se escriben con sus palabras («el corte sale 15 mil», o la lista entera); los lee la IA y se le vuelven a
    mostrar para confirmar.
-5. **Horario:** propone lunes a sábado de 9 a 13 y de 16 a 20 (**Así está bien / Otro horario**). «Otro»: lo escribe
+5. **Cuántos atienden** (24/12/2026): **Solo yo / De 2 a 5 / Más de 5**, o escrito («somos 3»). En los rubros por espacio
+   pregunta cuántas cabinas, salas, consultorios o equipos tiene (las mismas palabras que la web, `datos/planes.ts`). Define
+   el plan que se le recomienda al final y queda en `Subscription.turnosPlan`; no se cobra nada.
+6. **Horario:** propone lunes a sábado de 9 a 13 y de 16 a 20 (**Así está bien / Otro horario**). «Otro»: lo escribe
    como quiera; la IA lo pasa a tramos, se valida con `errorDeHorario` de reservas y se le muestra («Te anoto este
    horario: … ¿Está bien?»). Sin IA, un lector simple entiende «lunes a viernes de 10 a 19, sábados de 9 a 13».
-6. **Dónde atiende:** **En mi local / A domicilio / Las dos.** Con local, la dirección (opcional: «Después la cargo»).
-7. **Seña:** solo si el rubro suele pedirla (`sena` del catálogo): **Sin seña / Seña del X%**. Si no, sin seña.
-8. **Email** y **Términos**, como la tienda.
-9. **Cierre:** el resumen (link de la página de reservas, rubro y cantidad de servicios, horario, dónde atiende, seña,
-   email, hasta cuándo es gratis y el precio de Independiente, Equipo y Centro para su grupo de rubro), el acceso al
+7. **Dónde atiende:** **En mi local** (en salud, **En mi consultorio**) **/ A domicilio / Las dos.** Con local, la dirección (opcional: «Después la cargo»).
+8. **Seña:** solo si el rubro suele pedirla (`sena` del catálogo): **Sin seña / Seña del X%**. Si no, sin seña.
+9. **Email** y **Términos**, como la tienda.
+10. **Cierre:** el resumen (link de la página de reservas, rubro y cantidad de servicios, horario, dónde atiende, seña,
+   email, hasta cuándo es gratis y el plan que le va por su tamaño, con su precio y el de los otros dos), el acceso al
    panel con el link para elegir la contraseña, y los primeros pasos de Turnos (Servicios; Pagos → Cobro online si pidió
    seña, o Reglas de reserva para prenderla; Configuración → Apariencia; compartir el link). Sin «Cómo cargo productos».
+
+### Los primeros pasos, de a uno (24/12/2026)
+
+Con «los dueños manejan su tienda por WhatsApp» prendido, en vez de la lista va un paso por vez, como en la tienda
+(`whatsapp/whatsapp-dueno-pasos-turnos.ts`), y a quien deja de contestar Orbi le escribe al día siguiente con lo que falta:
+
+1. **Revisar los servicios:** se los muestra; «Están bien», «Desde el panel», o escribe el cambio y Orbi se lo propone. Si
+   los escribió él en el alta, este paso no va.
+2. **Confirmar el email** con el código de 6 números, en el chat.
+3. **Sumar al equipo** o cargar los demás espacios, solo si dijo que son más de uno (link directo a Equipo o a Espacios).
+4. **Conectar Mercado Pago**, solo si pide seña.
+5. **Elegir cómo se ve la página.** Al final, el link para compartir y ejemplos de lo que le puede pedir a Orbi.
 
 En todo el camino de Turnos no se habla de «tienda» ni de «productos» (lo fija un test).
 
@@ -502,8 +518,8 @@ sin saber de Turnos.
 
 ### Después del alta
 
-- El número **no** se vincula como dueño: el chat de dueños («la tienda por WhatsApp») es de tiendas, y
-  `WhatsappDuenosService` saltea los negocios de Turnos (`enTiendas` y `vincularPorCelular`).
+- El número queda vinculado como dueño: desde ese chat maneja su agenda (`whatsapp-dueno-asistente.ts`, `atenderTurnos`) y
+  sigue los primeros pasos.
 - El reporte semanal y el aviso a dueños ya excluían a los negocios con `ReservaConfig`.
 - «Quiero pagar» contesta con el link de activación y habla de Independiente, Equipo o Centro (`comoPagar().turnos`).
 - **Pendiente:** la plantilla de Meta del día que vence la prueba (`orbita_prueba_vencida`) dice «tu tienda»: está

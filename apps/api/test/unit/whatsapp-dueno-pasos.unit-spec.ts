@@ -4,6 +4,9 @@ import * as P from '../../src/whatsapp/whatsapp-dueno-pasos';
 import { WhatsappAsistenteDelDuenoService } from '../../src/whatsapp/whatsapp-dueno-asistente';
 import { WhatsappVentasService } from '../../src/marketing/whatsapp-ventas/whatsapp-ventas.service';
 import { ID_DISENOS_VER } from '../../src/whatsapp/whatsapp-dueno-disenos';
+import { AGENDAS_POR_PLAN, type PlanTurnos } from '../../src/subscriptions/planes-turnos';
+import { RUBROS_TURNOS, genteDe, rubroTurnos, unidadesDe } from '../../src/onboarding/rubros-turnos';
+import * as PT from '../../src/whatsapp/whatsapp-dueno-pasos-turnos';
 import { rubrosPorPalabras } from '../../src/marketing/whatsapp-ventas/alta/rubros';
 
 // Los primeros pasos de quien creó su tienda por WhatsApp, de a uno: el siguiente llega recién cuando el anterior está hecho.
@@ -271,5 +274,106 @@ describe('el rubro Artesanías', () => {
     expect(rubrosPorPalabras('soy artesano, hago macramé')).toEqual(['artesanias']);
     expect(rubrosPorPalabras('artesanías en piedra y cuadros')).toEqual(['artistica', 'artesanias']);
     expect(rubrosPorPalabras('materiales de arte')).toEqual(['artistica']);
+  });
+});
+
+describe('los primeros pasos de Turnos', () => {
+  function conTurnos(o: { plan?: PlanTurnos | null; sena?: number; rubro?: string } = {}) {
+    const t = armar({ guia: P.guiaNueva('servicios', new Date(Date.now() - 1000)) });
+    const rubro = rubroTurnos(o.rubro ?? 'barberia')!;
+    const e = { agendas: 1, mp: false, publico: {} as Record<string, unknown> };
+    Object.assign(t.prisma, {
+      business: { findFirst: jest.fn(async () => ({ name: 'Lucho', subdomain: 'lucho', industry: 'turnos', subrubros: [rubro.key], mode: 'FULL', storefrontConfig: null })) },
+      reservaConfig: { findUnique: jest.fn(async () => ({ senaPorcentaje: o.sena ?? 0, senaMonto: 0, senaOnline: e.mp, datos: { publico: e.publico } })) },
+      reservaServicio: { findMany: jest.fn(async () => rubro.servicios.map((s) => ({ nombre: s.nombre, duracionMinutos: s.duracion, precio: s.precio }))) },
+      reservaRecurso: { count: jest.fn(async () => e.agendas) },
+      subscription: { findUnique: jest.fn(async () => ({ turnosPlan: o.plan === undefined ? 'equipo' : o.plan })) },
+      mpCredentials: { findUnique: jest.fn(async () => ({ isActive: e.mp })) },
+    });
+    return { ...t, e };
+  }
+
+  it('de punta a punta: servicios, email, equipo, seña y página', async () => {
+    const t = conTurnos({ sena: 20 });
+    await t.svc.avanzar(D, t.h, { forzar: true });
+    expect(t.ultimo().t).toContain('Estos son tus servicios');
+    expect(t.ultimo().botones).toEqual([P.ID_PASO_SERVICIOS_OK, P.ID_PASO_PANEL, P.ID_PASO_LUEGO]);
+    // Cambió uno con Orbi: sigue en los servicios hasta que diga que están.
+    expect(await t.svc.avanzar(D, t.h)).toBe(false);
+    await t.svc.trasCambio(D, t.h);
+    expect(t.ultimo().botones).toEqual([P.ID_PASO_SERVICIOS_OK]);
+    expect(await t.escribe('están bien')).toBe(true);
+    expect(t.ultimo().botones).toEqual([P.ID_PASO_CODIGO, `${P.ID_PASO_SALTAR}email`]);
+    await t.toca(P.ID_PASO_CODIGO);
+    expect(await t.escribe('123456')).toBe(true);
+    expect(t.ultimo().t).toContain('Sumá a los demás (hasta 5 en total)');
+    expect(t.ultimo().t).toContain('/panel/turnos?vista=equipo');
+    // Dice que ya está y no se ve: le dice qué falta.
+    expect(await t.escribe('listo')).toBe(true);
+    expect(t.ultimo().t).toContain('Todavía veo una sola agenda');
+    t.e.agendas = 3;
+    await t.toca(P.ID_PASO_YA_ESTA);
+    expect(t.ultimo().t).toContain('/panel/turnos?vista=pagos');
+    t.e.mp = true;
+    await t.toca(P.ID_PASO_YA_ESTA);
+    expect(t.ultimo().t).toContain('tab=apariencia');
+    await t.toca(P.ID_PASO_YA_ESTA);
+    expect(t.ultimo().t).toContain('¡Eso es todo!');
+    expect(t.ultimo().t).toContain('ya recibe reservas');
+    expect(t.t.guia?.terminado).toBe(true);
+  });
+
+  it('a quien atiende solo y sin seña no se le pide equipo ni Mercado Pago', async () => {
+    const t = conTurnos({ plan: 'independiente' });
+    await t.toca(P.ID_PASO_SERVICIOS_OK);
+    await t.toca(`${P.ID_PASO_SALTAR}email`);
+    expect(t.ultimo().t).toContain('tab=apariencia');
+    await t.toca(`${P.ID_PASO_SALTAR}pagina`);
+    expect(t.ultimo().t).toContain('¡Eso es todo!');
+  });
+
+  it('«no» en los servicios pregunta qué cambia; «más tarde» espera; un cambio lo atiende Orbi', async () => {
+    const t = conTurnos();
+    await t.svc.avanzar(D, t.h, { forzar: true });
+    expect(await t.escribe('no')).toBe(true);
+    expect(t.ultimo().t).toBe(PT.QUE_SERVICIO_CAMBIA);
+    expect(await t.escribe('el corte sale 15000')).toBe(false);
+    expect(await t.escribe('más tarde')).toBe(true);
+    expect(t.ultimo().t).toBe(P.MAS_TARDE);
+    expect(t.t.guia?.paso).toBe('servicios');
+    await t.toca(P.ID_PASO_PANEL);
+    expect(t.ultimo().t).toContain('/panel/turnos?vista=servicios');
+    expect(await t.escribe('listo')).toBe(true);
+    expect(t.ultimo().t).toContain('confirmemos tu email');
+  });
+
+  it('en los 23 rubros: con sus palabras, y entra en WhatsApp', () => {
+    for (const rubro of RUBROS_TURNOS) for (const plan of ['equipo', 'centro'] as const) {
+      const turnos: PT.AvanceDeTurnos = {
+        nombre: 'N'.repeat(60), portada: 'https://x.orbita.site', subdominio: 'x', rubro, plan, agendas: 1, email: `${'e'.repeat(60)}@gmail.com`, emailConfirmado: false, conSena: true, cobraOnline: false, conPagina: false,
+        servicios: Array.from({ length: 30 }, () => ({ nombre: 'S'.repeat(120), duracion: 60, precio: 100_000 })),
+      };
+      const a = { nombre: turnos.nombre, portada: turnos.portada, subdominio: 'x', turismo: false, modo: 'FULL' as const, cargados: 0, email: turnos.email, emailConfirmado: false, conDiseno: false, conCobros: false, turnos };
+      for (const paso of PT.PASOS_DE_TURNOS) {
+        const m = P.recordatorioDelPaso(paso, a, 'Buenas tardes.');
+        expect(m.texto.length).toBeLessThanOrEqual(1024);
+        expect(m.texto).not.toMatch(/tienda|producto|undefined/i);
+        expect(m.botones.length).toBeLessThanOrEqual(3);
+        for (const b of m.botones) expect(b.titulo.length).toBeLessThanOrEqual(20);
+      }
+      const equipo = P.mensajeDelPaso('equipo', a).texto;
+      expect(equipo).toContain(rubro.modo === 'recurso' ? unidadesDe(rubro)[1] : `cada ${unidadesDe(rubro)[0]}`);
+      expect(equipo).toContain(String(AGENDAS_POR_PLAN[plan]));
+      expect(equipo).toContain(rubro.modo === 'recurso' ? 'vista=espacios' : 'vista=equipo');
+      expect(P.todoListo(a)).toContain(`a tus ${genteDe(rubro)}`);
+    }
+  });
+
+  it('un botón de la guía lo atiende el asistente también en Turnos', async () => {
+    const pasos = { boton: jest.fn(), escrito: jest.fn().mockResolvedValue(true) };
+    const asistente = Object.create(WhatsappAsistenteDelDuenoService.prototype) as Record<string, unknown> & { atenderTurnos: (c: unknown, e: unknown[]) => Promise<void> };
+    Object.assign(asistente, { pasos, enLaGuia: () => D, hablarle: () => ({}) });
+    await asistente.atenderTurnos({}, [{ opcionId: P.ID_PASO_SERVICIOS_OK, texto: 'Están bien' }]);
+    expect(pasos.boton).toHaveBeenCalledWith(D, P.ID_PASO_SERVICIOS_OK, {});
   });
 });

@@ -120,7 +120,7 @@ export default function Equipo({ rubro, semana, personas, roles, recursos, turno
         titulo="Equipo"
         bajada={sinEquipo ? (porPersona ? 'Tu ficha: los días y el horario en que atendés.' : 'Tu ficha en el negocio.')
           : 'Quién trabaja en el negocio, con qué rol entra al panel y cómo cobra. Cada uno ve solo lo que su rol le permite.'}
-        acciones={sinEquipo ? undefined : <button type="button" onClick={() => setInvitando(true)} className="rv-btn rv-btn--primario"><UserPlus size={16} /> Invitar miembro</button>}
+        acciones={sinEquipo ? undefined : <button type="button" onClick={() => setInvitando(true)} data-ayuda="turnos-invitar" className="rv-btn rv-btn--primario"><UserPlus size={16} /> Invitar miembro</button>}
       />
 
       {aviso && onVerPlanes && <AvisoPlan aviso={aviso} onVerPlanes={onVerPlanes} />}

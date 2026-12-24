@@ -10,7 +10,7 @@
 import type { ManualGenerado } from './manual.types';
 
 export const MANUAL_GENERADO: ManualGenerado = {
-  "version": "aee5f3628f165983",
+  "version": "402e2c479235ac3c",
   "temas": [
     {
       "id": "panel-y-tienda",
@@ -1102,6 +1102,13 @@ export const MANUAL_GENERADO: ManualGenerado = {
           "texto": "Todo está en la barra de la izquierda, agrupado en Hoy, Negocio y Reservas, más Configuración y Avanzado.\n\n- Resumen: Cómo viene el día: los turnos, la ocupación, los huecos libres y lo que falta confirmar.\n- Agenda: Los turnos por día, semana o mes, con quién atiende cada uno. Debajo del título, la lista de espera cuando hay alguien esperando.\n- Clientes o Pacientes: Cada persona que reservó, con sus visitas, lo que gastó y su historial.\n- Servicios: Lo que se ofrece, con su duración y su precio.\n- Equipo: Quién trabaja en el negocio, su agenda, su rol y cómo cobra.\n- Espacios: Solo en los negocios que agendan por sala, cabina o equipo (no por profesional): cada espacio es una columna de la agenda.\n- Ganancias: Lo facturado y cobrado, y la liquidación de cada persona del equipo.\n- Reglas de reserva: Cuándo se puede reservar, la confirmación, la seña y las cancelaciones.\n- Recordatorios y mensajes: El recordatorio automático, el WhatsApp del negocio y los mensajes para cada turno.\n- Pagos: Las señas que faltan cobrar, y el cobro online de la seña con Mercado Pago.\n- Configuración: Datos del negocio, Horarios, Apariencia, Dominio y Suscripción.\n\nArriba está el buscador de turnos y clientes, y la campanita con lo que necesita atención: turnos por confirmar y turnos nuevos.\n\nDato: En Avanzado están Tarjeta de fidelidad, Regla para quien falta, Te toca volver y Catálogo online; según el rubro aparecen todas o algunas. La regla para quien falta va en todos los planes. Las demás, y Orbi contestando tu WhatsApp, son del paquete Avanzado, que se suma a cualquier plan desde Configuración → Suscripción (Centro y la prueba gratis ya lo traen). Vender paquetes de sesiones, cobrar abonos mensuales y poner precios por horario todavía no se puede."
         },
         {
+          "id": "turnos.primeros-pasos",
+          "capitulo": "El panel de Turnos",
+          "titulo": "Los primeros pasos",
+          "pista": "por dónde empiezo, recién creé mi negocio, tutorial, guía",
+          "texto": "La primera vez que el dueño entra al panel, una guía lo lleva de a un paso: revisar los servicios y precios, sumar al equipo (o cargar las cabinas, consultorios o equipos, según el rubro), elegir cómo se ve su página y agendar el primer turno. Quien eligió el plan Independiente no tiene el paso del equipo.\n\nCada paso se abre desde el Resumen y, ya en su pantalla, una franja arriba dice qué tocar. Más tarde la calla por un día y Ahora no saltea ese paso. Al final muestra las secciones que más se usan, el link de reservas para copiar y cómo escribirle a Orbi por WhatsApp.\n\nDato: Aparece solo en un negocio nuevo, sin turnos ni clientes cargados. La ven el dueño y los administradores."
+        },
+        {
           "id": "turnos.que-ve-cada-uno",
           "capitulo": "El panel de Turnos",
           "titulo": "Qué ve cada persona del equipo",
@@ -1344,7 +1351,7 @@ export const MANUAL_GENERADO: ManualGenerado = {
           "capitulo": "Configuración",
           "titulo": "Los datos del negocio, el link y el QR",
           "pista": "cambiar el nombre, la dirección, el WhatsApp o el logo, compartir el link de reservas, QR para el mostrador",
-          "texto": "En Configuración → Datos del negocio están el nombre, la descripción, el logo, la dirección, el WhatsApp, el email y el Instagram. Es lo que se ve en tu página de reservas.\n\nPara el logo, tocá \"Subir logo\" y elegí la imagen. Los cambios quedan al tocar \"Guardar cambios\"; \"Descartar\" vuelve a lo último guardado.\n\nArriba está tu link de reservas: \"Copiar link\" lo copia para compartirlo, y \"Ver QR\" muestra el código para el mostrador, que se baja con \"Descargar PNG\".\n\nDato: Si atendés solo a domicilio, dejá la dirección vacía."
+          "texto": "En Configuración → Datos del negocio están el nombre, la descripción, el logo, la dirección, el WhatsApp, el email y el Instagram. Es lo que se ve en tu página de reservas.\n\nPara el logo, tocá \"Subir logo\" y elegí la imagen. Los cambios quedan al tocar \"Guardar cambios\"; \"Descartar\" vuelve a lo último guardado.\n\nArriba está tu link de reservas: \"Copiar link\" lo copia para compartirlo, y \"Ver QR\" muestra el código para el mostrador, que se baja con \"Descargar PNG\".\n\nSi todavía no confirmaste el email de tu cuenta, ahí mismo aparece el aviso para pedir el código y confirmarlo.\n\nDato: Si atendés solo a domicilio, dejá la dirección vacía."
         },
         {
           "id": "turnos.apariencia",

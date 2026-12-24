@@ -78,6 +78,8 @@ export const PALABRAS_CLAVE_POR_DEFECTO = ['info', 'precio', 'precios', 'quiero'
 /** El saludo: dos mensajes cortos. El último lleva el menú (y lo dice en el texto, para la computadora). */
 export const SALUDO = '¡Hola! Gracias por escribirnos.';
 export const BIENVENIDA = '¿Querés vender online? Contame qué vendés, o elegí: cómo funciona, precios, la demo o hablar con alguien.';
+/** En el WhatsApp de la empresa, con Turnos abierto en el superadmin: también se arman páginas de reservas. */
+export const BIENVENIDA_CON_TURNOS = '¿Querés vender online, o que te saquen turno solos? Contame a qué te dedicás, o elegí: cómo funciona, precios, la demo o hablar con alguien.';
 
 /**
  * La pregunta con la que el bot ofrece la demo. Si la persona contesta que sí ("dale", "sí"), le llega la demo: por eso la

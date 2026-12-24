@@ -47,6 +47,15 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                     ],
                 },
                 {
+                    id: 'primeros-pasos', titulo: 'Los primeros pasos',
+                    pista: 'por dónde empiezo, recién creé mi negocio, tutorial, guía',
+                    bloques: [
+                        { tipo: 'parrafo', texto: 'La primera vez que el dueño entra al panel, una guía lo lleva de a un paso: revisar los **servicios y precios**, sumar al **equipo** (o cargar las **cabinas, consultorios o equipos**, según el rubro), elegir cómo se ve **su página** y agendar el **primer turno**. Quien eligió el plan Independiente no tiene el paso del equipo.' },
+                        { tipo: 'parrafo', texto: 'Cada paso se abre desde el Resumen y, ya en su pantalla, una franja arriba dice qué tocar. **Más tarde** la calla por un día y **Ahora no** saltea ese paso. Al final muestra las secciones que más se usan, el link de reservas para copiar y cómo escribirle a Orbi por WhatsApp.' },
+                        { tipo: 'nota', variante: 'dato', texto: 'Aparece solo en un negocio nuevo, sin turnos ni clientes cargados. La ven el dueño y los administradores.' },
+                    ],
+                },
+                {
                     id: 'que-ve-cada-uno', titulo: 'Qué ve cada persona del equipo',
                     pista: 'permisos, por qué alguien no ve una sección, ver el panel como otro',
                     bloques: [
@@ -508,6 +517,7 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                         { tipo: 'parrafo', texto: 'En Configuración → Datos del negocio están el nombre, la descripción, el logo, la dirección, el WhatsApp, el email y el Instagram. Es lo que se ve en tu página de reservas.' },
                         { tipo: 'parrafo', texto: 'Para el logo, tocá [[Subir logo]] y elegí la imagen. Los cambios quedan al tocar [[Guardar cambios]]; [[Descartar]] vuelve a lo último guardado.' },
                         { tipo: 'parrafo', texto: 'Arriba está **tu link de reservas**: [[Copiar link]] lo copia para compartirlo, y [[Ver QR]] muestra el código para el mostrador, que se baja con [[Descargar PNG]].' },
+                        { tipo: 'parrafo', texto: 'Si todavía no confirmaste el email de tu cuenta, ahí mismo aparece el aviso para pedir el código y confirmarlo.' },
                         { tipo: 'nota', variante: 'dato', texto: 'Si atendés solo a domicilio, dejá la dirección vacía.' },
                     ],
                 },

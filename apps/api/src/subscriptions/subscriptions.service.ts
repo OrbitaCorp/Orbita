@@ -1505,6 +1505,8 @@ export class SubscriptionsService implements OnModuleInit {
         currentPeriodStart: ahora,
         currentPeriodEnd: vence,
         grantReason: `Prueba gratis de ${d.dias} días (alta por WhatsApp)`,
+        // El tamaño que contó en el alta, como en la web: es el plan que se le ofrece al activar. Mientras dura la prueba rige todo.
+        turnosPlan: t?.alta.plan ?? null,
       },
     });
     await this.syncAddonAvanzado(this.prisma, business.id, 'mensualAvanzado', vence);
