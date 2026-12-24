@@ -90,8 +90,14 @@ export class WhatsappPrimerosPasosService {
       return true;
     }
     if (falta === g.paso && !o.forzar) return false;
+    const avisos = g.avisos ?? [];
+    if (o.saludo && avisos.filter((p) => p === falta).length >= P.MAX_AVISOS_POR_PASO) return false;
     // Se guarda antes de escribir: `pedidoAt` queda antes del mensaje.
-    await this.guardar(d, { paso: falta, salteados: g.salteados, pedidoAt: new Date().toISOString(), espera: 'paso' });
+    const ahora = new Date().toISOString();
+    await this.guardar(d, {
+      paso: falta, salteados: g.salteados, pedidoAt: ahora, espera: 'paso',
+      ...(o.saludo ? { avisadoAt: ahora, avisos: [...avisos, falta] } : { avisadoAt: g.avisadoAt, avisos: g.avisos }),
+    });
     const m = o.saludo ? P.recordatorioDelPaso(falta, a, o.saludo) : P.mensajeDelPaso(falta, a);
     await h.botones(m.texto, m.botones, P.ID_PASO_PREGUNTA);
     return true;

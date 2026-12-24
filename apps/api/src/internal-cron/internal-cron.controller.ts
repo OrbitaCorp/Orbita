@@ -322,7 +322,7 @@ export class InternalCronController {
     } catch (e) {
       this.logger.error(`Retomar charlas de WhatsApp: no se pudo correr — ${describeError(e)}`);
     }
-    // Quien creó su tienda por WhatsApp y dejó los primeros pasos sin hacer: un solo recordatorio, con el paso que le falta.
+    // Quien creó su tienda por WhatsApp y dejó de contestar: al día siguiente sigue con el paso que le falta.
     let primerosPasos: { enviados: number } | undefined;
     try {
       primerosPasos = await this.whatsappVentas?.seguirPrimerosPasos();

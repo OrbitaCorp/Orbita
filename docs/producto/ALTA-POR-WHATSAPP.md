@@ -244,8 +244,10 @@ mensaje, el día que se terminan los días gratis** (punto 6).
      cobra (el alias se carga por el chat; Mercado Pago se conecta en el panel). El siguiente llega cuando el anterior
      está hecho, y lo que hizo desde el panel cuenta. Escribir "seguir" retoma. Textos en
      `src/whatsapp/whatsapp-dueno-pasos.ts`; el estado, en `WhatsappOwnerNumber.primerosPasos`.
-   - A quien no sigue le llega **un solo recordatorio** con el paso que le falta: tras 4 h de silencio, de 9 a 21 y
-     dentro de las 24 h de WhatsApp (`WhatsappVentasService.seguirPrimerosPasos`, cron de 5 minutos).
+   - **Si deja de contestar, Orbi sigue al día siguiente** desde las 9: le dice qué hizo ya (mirando la tienda, así que
+     cuenta lo del panel) y le manda el paso que falta. Si escribió antes de las 10:30, le escribe ese mismo día desde
+     las 18, porque a la mañana siguiente ya vencieron las 24 h de WhatsApp. Uno por cada vez que deja de contestar y
+     hasta dos por el mismo paso (`WhatsappVentasService.seguirPrimerosPasos`, cron de 5 minutos).
 
 6. **El día que termina la prueba, un WhatsApp** (`WhatsappVentasService.avisarPruebasVencidas`, cron de 5 minutos): al
    número con que creó la tienda, con los botones "Quiero pagar" y "No quiero pagar".

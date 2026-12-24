@@ -22,10 +22,16 @@ export interface PrimerosPasos {
   espera: 'paso' | 'codigo' | 'alias' | 'alias-ok';
   alias?: string;
   titular?: string;
-  /** El recordatorio sale a esta hora exacta (ISO) en vez de esperar el silencio de siempre. */
+  /** El recordatorio sale a esta hora exacta (ISO) en vez de al día siguiente. */
   recordarAt?: string;
+  /** Cuándo salió el último recordatorio (ISO): uno por cada vez que deja de contestar. */
+  avisadoAt?: string;
+  /** Los pasos que ya se le recordaron, uno por aviso: el mismo no se le insiste más de MAX_AVISOS_POR_PASO veces. */
+  avisos?: Paso[];
   terminado?: boolean;
 }
+
+export const MAX_AVISOS_POR_PASO = 2;
 
 export const guiaNueva = (paso: Paso, ahora = new Date()): PrimerosPasos => ({ paso, salteados: [], pedidoAt: ahora.toISOString(), espera: 'paso' });
 
@@ -134,10 +140,24 @@ export function mensajeDelPaso(paso: Paso, a: AvanceDeLaTienda): MensajeDelPaso 
   }
 }
 
-/** El único recordatorio, a quien creó la tienda y no siguió. */
+/** Lo que ya tiene hecho, para decírselo antes de lo que falta. '' si todavía no hizo nada. */
+export function loQueYaHizo(a: AvanceDeLaTienda): string {
+  const c = cosas(a);
+  const ya = [
+    ...(hecho.productos(a) ? [`cargaste ${a.cargados} ${c.varias}`] : []),
+    ...(a.emailConfirmado ? ['confirmaste tu email'] : []),
+    ...(a.conDiseno ? ['elegiste el diseño'] : []),
+    ...(a.conCobros ? ['configuraste cómo cobrás'] : []),
+  ];
+  if (!ya.length) return '';
+  return `Ya ${ya.length === 1 ? ya[0] : `${ya.slice(0, -1).join(', ')} y ${ya[ya.length - 1]}`}. ¡Muy bien!`;
+}
+
+/** El recordatorio a quien dejó de contestar: qué hizo ya y el paso que sigue. */
 export function recordatorioDelPaso(paso: Paso, a: AvanceDeLaTienda, saludo: string): MensajeDelPaso {
   const m = mensajeDelPaso(paso, a);
-  return { ...m, texto: `${saludo} ¿Seguimos con *${a.nombre}*? Lo hacemos por acá, un paso a la vez, y yo te ayudo.\n\n${m.texto}` };
+  const ya = loQueYaHizo(a);
+  return { ...m, texto: `${saludo} ¿Seguimos con *${a.nombre}*? ${ya || 'Lo hacemos por acá, un paso a la vez, y yo te ayudo.'}\n\n${m.texto}` };
 }
 export const saludoDe = (hhmm: string): string => (hhmm < '13:00' ? 'Buen día.' : hhmm < '20:00' ? 'Buenas tardes.' : 'Buenas noches.');
 

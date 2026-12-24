@@ -184,14 +184,14 @@ describe('de a un paso', () => {
 describe('el recordatorio', () => {
   const HORA = 3_600_000;
   const DE_DIA = new Date('2026-12-24T15:00:00Z'); // 12 h en Argentina
-  function conCron(o: { guia?: Partial<P.PrimerosPasos>; entradaHace?: number; ahora?: Date; equipo?: boolean; cargados?: number } = {}) {
+  function conCron(o: { guia?: Partial<P.PrimerosPasos>; entradaHace?: number; ahora?: Date; equipo?: boolean; cargados?: number; confirmado?: boolean } = {}) {
     const ahora = o.ahora ?? DE_DIA;
-    const g = armar({ cargados: o.cargados ?? 1, guia: { ...P.guiaNueva('productos', new Date(ahora.getTime() - 6 * HORA)), ...o.guia } });
-    const numero = { id: 'n1', businessId: 'biz-1', waId: '5491100000000', createdBy: 'mem-1', lastInboundAt: new Date(ahora.getTime() - (o.entradaHace ?? 6) * HORA), lastReplyAt: null, primerosPasos: g.t.guia };
+    const g = armar({ cargados: o.cargados ?? 1, confirmado: o.confirmado, guia: { ...P.guiaNueva('productos', new Date(ahora.getTime() - 6 * HORA)), ...o.guia } });
+    const numero = { id: 'n1', businessId: 'biz-1', waId: '5491100000000', createdBy: 'mem-1', lastInboundAt: new Date(ahora.getTime() - (o.entradaHace ?? 15) * HORA), lastReplyAt: null, primerosPasos: g.t.guia };
     const yaVan = new Set<string>();
     const prisma = {
       ...g.prisma,
-      whatsappOwnerNumber: { ...g.prisma.whatsappOwnerNumber, findMany: jest.fn(async ({ where }: { where: { lastInboundAt: { gte: Date } } }) => (numero.lastInboundAt >= where.lastInboundAt.gte ? [numero] : [])) },
+      whatsappOwnerNumber: { ...g.prisma.whatsappOwnerNumber, findMany: jest.fn(async ({ where }: { where: { lastInboundAt: { gte: Date } } }) => (numero.lastInboundAt >= where.lastInboundAt.gte ? [{ ...numero, primerosPasos: g.t.guia }] : [])) },
       whatsappOwnerMessage: { ...g.prisma.whatsappOwnerMessage, create: jest.fn(async () => ({})) },
       cronRun: { createMany: jest.fn(async ({ data }: { data: { runKey: string }[] }) => { const nuevo = !yaVan.has(data[0].runKey); yaVan.add(data[0].runKey); return { count: nuevo ? 1 : 0 }; }) },
     };
@@ -202,10 +202,10 @@ describe('el recordatorio', () => {
     );
     const ventas = Object.create(WhatsappVentasService.prototype) as WhatsappVentasService;
     Object.assign(ventas, { prisma, asistenteDelDueno: asistente, negocioId: async () => 'empresa', duenosPorEsteNumero: async () => true, estaEnManosDelEquipo: async () => !!o.equipo });
-    return { ventas, whatsapp, ahora, g };
+    return { ventas, whatsapp, ahora, g, numero };
   }
 
-  it('le escribe una sola vez, por el número de Órbita y con lo que le falta', async () => {
+  it('al día siguiente le escribe una sola vez, por el número de Órbita y con lo que le falta', async () => {
     const t = conCron();
     expect(await t.ventas.seguirPrimerosPasos(t.ahora)).toEqual({ enviados: 1 });
     expect(await t.ventas.seguirPrimerosPasos(t.ahora)).toEqual({ enviados: 0 });
@@ -215,8 +215,40 @@ describe('el recordatorio', () => {
     expect(m.body.text).toContain('Ya tenés 1 producto. Con 2 más');
   });
 
-  it('no a la noche, ni antes de las 4 h, ni pasadas las 23, ni si lo atiende el equipo, ni si ya terminó', async () => {
-    for (const o of [{ ahora: new Date('2026-12-24T02:00:00Z') }, { entradaHace: 2 }, { entradaHace: 23.5 }, { equipo: true }, { guia: { terminado: true } }]) {
+  it('le dice qué hizo ya, mirando la tienda, y sigue con lo que falta', async () => {
+    const t = conCron({ cargados: 5, confirmado: true });
+    await t.ventas.seguirPrimerosPasos(t.ahora);
+    const texto = t.whatsapp.enviarInteractivoAlNumero.mock.calls[0][2].body.text;
+    expect(texto).toContain('Ya cargaste 5 productos y confirmaste tu email. ¡Muy bien!');
+    expect(texto).toContain('Ahora elijamos cómo se ve tu tienda');
+  });
+
+  it('si contesta y vuelve a dejar de contestar, sigue al otro día; el mismo paso, hasta dos veces', async () => {
+    const t = conCron();
+    const DIA = 24 * HORA;
+    let enviados = 0;
+    for (let i = 0; i < 4; i++) {
+      const ahora = new Date(t.ahora.getTime() + i * DIA);
+      t.numero.lastInboundAt = new Date(ahora.getTime() - 15 * HORA);
+      // La base guarda la hora de verdad; acá se la lleva a la del caso.
+      if (t.g.t.guia?.avisadoAt) t.g.t.guia = { ...t.g.t.guia, avisadoAt: new Date(ahora.getTime() - DIA).toISOString() };
+      enviados += (await t.ventas.seguirPrimerosPasos(ahora)).enviados;
+    }
+    expect(enviados).toBe(2);
+    t.g.t.cargados = 3; // avanzó: el paso nuevo sí se le recuerda
+    const ahora = new Date(t.ahora.getTime() + 5 * DIA);
+    t.numero.lastInboundAt = new Date(ahora.getTime() - 15 * HORA);
+    expect(await t.ventas.seguirPrimerosPasos(ahora)).toEqual({ enviados: 1 });
+  });
+
+  it('a quien escribió temprano, esa misma tarde: a la mañana siguiente ya no se le puede escribir', async () => {
+    const tarde = new Date('2026-12-24T21:05:00Z'); // 18:05
+    expect(await conCron({ ahora: tarde, entradaHace: 9 }).ventas.seguirPrimerosPasos(tarde)).toEqual({ enviados: 1 }); // 9:05
+    expect(await conCron({ ahora: tarde, entradaHace: 6 }).ventas.seguirPrimerosPasos(tarde)).toEqual({ enviados: 0 }); // 12:05
+  });
+
+  it('no a la noche, ni el mismo día, ni pasadas las 23 h, ni si lo atiende el equipo, ni si ya terminó', async () => {
+    for (const o of [{ ahora: new Date('2026-12-24T02:00:00Z') }, { entradaHace: 6 }, { entradaHace: 23.5 }, { equipo: true }, { guia: { terminado: true } }]) {
       const t = conCron(o);
       expect(await t.ventas.seguirPrimerosPasos(t.ahora)).toEqual({ enviados: 0 });
       expect(t.whatsapp.enviarInteractivoAlNumero).not.toHaveBeenCalled();

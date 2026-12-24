@@ -208,7 +208,7 @@ export function flujosDePlantillas({ estados, enviadas, fecha }: Datos): Flujo[]
   const primerosPasos: Flujo = {
     id: 'primeros-pasos',
     titulo: 'Primeros pasos',
-    detalle: 'Lo que sigue apenas crea su tienda por WhatsApp, de a un paso. Si algo ya lo hizo desde el panel, se lo saltea. A quien no sigue se le recuerda una sola vez, tras 4 h y de día, con el paso que le falta.',
+    detalle: 'Lo que sigue apenas crea su tienda por WhatsApp, de a un paso. Si algo ya lo hizo desde el panel, se lo saltea. A quien deja de contestar, Orbi le escribe al día siguiente: le dice qué hizo ya y sigue con lo que falta, hasta dos veces por paso.',
     nodos: [
       paso('productos', '1. Cargar productos', 'Es el último mensaje del alta.'),
       paso('email', '2. Confirmar el email'),

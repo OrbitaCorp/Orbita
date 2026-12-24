@@ -556,14 +556,15 @@ export class WhatsappAsistenteDelDuenoService {
   }
 
   /**
-   * Un solo recordatorio a quien creó su tienda por WhatsApp y dejó los primeros pasos sin hacer, dentro de las 24 h en que se
-   * le puede escribir (texto común, sin plantilla ni costo). Lo llama el cron por el número de Órbita (`canalId`).
+   * Sigue la guía con quien creó su tienda por WhatsApp y dejó de contestar: le dice qué hizo ya y le manda el paso que falta,
+   * dentro de las 24 h en que se le puede escribir (texto común, sin plantilla ni costo). Uno por cada vez que deja de
+   * contestar, y no más de dos por el mismo paso. Lo llama el cron por el número de Órbita (`canalId`).
    * `toca`: si ya corresponde. `libre`: nadie del equipo está hablando con esa persona.
    */
   async recordarPrimerosPasos(
     canalId: string,
     ahora: Date,
-    o: { desde: Date; toca: (n: { ultimaEntrada: Date; ultimo: Date; recordarAt?: string }) => boolean; reclamar: (numeroId: string) => Promise<boolean>; libre: (waId: string) => Promise<boolean> },
+    o: { desde: Date; toca: (n: { ultimaEntrada: Date; recordarAt?: string }) => boolean; reclamar: (clave: string) => Promise<boolean>; libre: (waId: string) => Promise<boolean> },
   ): Promise<{ enviados: number }> {
     if (!this.pasos) return { enviados: 0 };
     const numeros = await this.prisma.whatsappOwnerNumber.findMany({
@@ -576,10 +577,10 @@ export class WhatsappAsistenteDelDuenoService {
       const guia = leerPrimerosPasos(numero.primerosPasos);
       const ultimaEntrada = numero.lastInboundAt;
       if (!guia || guia.terminado || !ultimaEntrada) continue;
-      const ultimo = numero.lastReplyAt && numero.lastReplyAt > ultimaEntrada ? numero.lastReplyAt : ultimaEntrada;
-      if (!o.toca({ ultimaEntrada, ultimo, recordarAt: guia.recordarAt })) continue;
+      if (guia.avisadoAt && new Date(guia.avisadoAt) > ultimaEntrada) continue;
+      if (!o.toca({ ultimaEntrada, recordarAt: guia.recordarAt })) continue;
       try {
-        if (!(await o.libre(numero.waId)) || !(await this.bot.tienePack(numero.businessId)) || !(await o.reclamar(numero.id))) continue;
+        if (!(await o.libre(numero.waId)) || !(await this.bot.tienePack(numero.businessId)) || !(await o.reclamar(`${numero.id}:${ultimaEntrada.toISOString()}`))) continue;
         const c: Charla = { businessId: numero.businessId, canalId, numero, ultimaEntrada };
         if (await this.pasos.avanzar(this.enLaGuia(c), this.hablarle(c), { forzar: true, saludo: saludoDe(diaYHoraArgentina(ahora).hhmm) })) enviados++;
       } catch (e) {

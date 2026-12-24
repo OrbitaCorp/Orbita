@@ -1,4 +1,4 @@
-import { diaYHoraArgentina } from '../../common/utils/hora-argentina';
+import { diaYHoraArgentina, fechaArgentina } from '../../common/utils/hora-argentina';
 import { CIERRE_DEMO, CIERRE_REAL, ES_TIENDA_DE_EJEMPLO, ES_TIENDA_REAL, loVaAPensar, esBaja, esUnNo } from '../captacion/mensajes';
 import { tipoDeTienda } from '../captacion/algoritmo';
 import { OFRECE_DEMO, derivacionDe } from '../instagram-ventas/contenido';
@@ -32,6 +32,16 @@ export function esHoraDeRetomar(ahora: Date): boolean {
 /** ¿Pasó el silencio y todavía se puede escribir? `ultimo`: el último mensaje de la charla, de quien sea. */
 export function tocaRetomar(ultimoDeLaPersona: Date, ultimo: Date, ahora: Date, silencio = SILENCIO_MS, limite = LIMITE_MS): boolean {
   return ahora.getTime() - ultimo.getTime() >= silencio && ahora.getTime() - ultimoDeLaPersona.getTime() <= limite;
+}
+
+/**
+ * Los primeros pasos del dueño (whatsapp-dueno-pasos.ts) siguen al día siguiente, a la mañana (pedido de Mateo, 24/12/2026).
+ * Quien escribió antes de las 10:30 ya no entra en las 24 h de WhatsApp a esa hora: a ese se le escribe el mismo día, a la tarde.
+ */
+export function tocaSeguirLosPasos(ultimoDeLaPersona: Date, ahora: Date): boolean {
+  if (!esHoraDeRetomar(ahora) || ahora.getTime() - ultimoDeLaPersona.getTime() > LIMITE_MS) return false;
+  if (fechaArgentina(ahora) !== fechaArgentina(ultimoDeLaPersona)) return true;
+  return diaYHoraArgentina(ultimoDeLaPersona).hhmm < '10:30' && diaYHoraArgentina(ahora).hhmm >= '18:00';
 }
 
 /** ¿Lo último que dijo cierra la charla (gracias, no, chau, lo voy a pensar)? A esa persona no se le insiste. */

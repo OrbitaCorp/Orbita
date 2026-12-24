@@ -38,7 +38,7 @@ import {
 import { BOTON_NO_PAGAR, BOTON_PAGAR, esBotonDePago } from './alta/pago';
 import { SABE_DE_TURISMO, TURISMO_CON_TIENDA, fechaCorta, otroRubro as textosDeOtroRubro } from './alta/textos';
 import { OTROS_RUBROS, elEquipoDiceTurismo, esMarcaDeTurismo, mencionaTurismo, otroRubroDeMarca, otroRubroMencionado, vendeProductos, type OtroRubro } from './alta/rubros';
-import { PEDIDO_AL_ACTIVAR, diceArmar, DUDA, LIMITE_CIERRE_MS, LIMITE_MS, PEDIDO_A_LA_IA, PIDE_LA_DUDA, SILENCIO_EJEMPLO_MS, SILENCIO_MS, cerroLaCharla, cierreDelEjemplo, esHoraDeRetomar, leerDeLaIa, pendienteDe, textoConTiendaPropia, textoParaRetomar, tocaRetomar } from './seguimiento';
+import { PEDIDO_AL_ACTIVAR, diceArmar, DUDA, LIMITE_CIERRE_MS, LIMITE_MS, PEDIDO_A_LA_IA, PIDE_LA_DUDA, SILENCIO_EJEMPLO_MS, SILENCIO_MS, cerroLaCharla, cierreDelEjemplo, esHoraDeRetomar, leerDeLaIa, pendienteDe, textoConTiendaPropia, textoParaRetomar, tocaRetomar, tocaSeguirLosPasos } from './seguimiento';
 import {
   NOMBRE_AVISO_TIENDA_POR_WHATSAPP, NOMBRE_PRUEBA_VENCIDA, mensajeAvisoTiendaPorWhatsapp, mensajePruebaVencida, numeroWhatsApp,
   plantillaAvisoTiendaPorWhatsapp, plantillaPruebaVencida,
@@ -325,16 +325,16 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     return (await this.muestras?.seguir(businessId, { ...this.canalDeAlta(cfg), escribiendo: async () => undefined }, ahora)) ?? nada;
   }
 
-  /** Un solo recordatorio a quien creó su tienda por WhatsApp y dejó los primeros pasos sin hacer. Lo corre el mismo cron. */
+  /** Sigue los primeros pasos con quien creó su tienda por WhatsApp y dejó de contestar: al día siguiente. Lo corre el mismo cron. */
   async seguirPrimerosPasos(ahora = new Date()): Promise<{ enviados: number }> {
     const businessId = this.asistenteDelDueno ? await this.negocioId() : null;
     if (!businessId || !this.asistenteDelDueno || !(await this.duenosPorEsteNumero(businessId))) return { enviados: 0 };
     return this.asistenteDelDueno.recordarPrimerosPasos(businessId, ahora, {
       desde: new Date(ahora.getTime() - LIMITE_MS),
-      // Con una hora elegida, a esa hora aunque sea temprano; si no, de día y tras el silencio de siempre.
-      toca: ({ ultimaEntrada, ultimo, recordarAt }) => (recordarAt ? ahora >= new Date(recordarAt) : esHoraDeRetomar(ahora) && tocaRetomar(ultimaEntrada, ultimo, ahora)),
+      // Con una hora elegida, a esa hora aunque sea temprano.
+      toca: ({ ultimaEntrada, recordarAt }) => (recordarAt ? ahora >= new Date(recordarAt) : tocaSeguirLosPasos(ultimaEntrada, ahora)),
       libre: async (waId) => !(await this.estaEnManosDelEquipo(businessId, waId)),
-      reclamar: async (numeroId) => (await this.prisma.cronRun.createMany({ data: [{ job: JOB_PRIMEROS_PASOS, runKey: numeroId, finishedAt: new Date(), ok: true }], skipDuplicates: true })).count > 0,
+      reclamar: async (clave) => (await this.prisma.cronRun.createMany({ data: [{ job: JOB_PRIMEROS_PASOS, runKey: clave, finishedAt: new Date(), ok: true }], skipDuplicates: true })).count > 0,
     });
   }
 
