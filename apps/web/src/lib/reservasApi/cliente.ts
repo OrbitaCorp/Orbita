@@ -13,7 +13,7 @@
 // anticipación." es un 400. Ver apps/api/src/reservas/README.md.
 import { authedFetch } from '@/lib/auth/authClient'
 import { mensajeDeError } from '@/lib/api'
-import type {
+import type { MovimientoReservas,
   AnotadaEnEspera, AnotarseEnEspera, Bloqueo, CalendarioExterno, CambioDeEstado, Cancelar, ClienteReservas, ConectarCalendario, Config, ConfigPublica, Confirmar, CrearBloqueo, CrearDesdePanel,
   DisponibilidadDia, DisponibilidadRango, Espera, FiltroAgenda, GuardarConfig, GuardarRecurso, GuardarServicio, Historial, MiEspera,
   MiReserva, MisReservas, Modulo, Noches, Pago, Paginado, ParaVolver, Recurso, Reprogramar, Reserva, ReservaConToken, Reservar, Resumen, Retener, SenaAlCancelar,
@@ -112,6 +112,11 @@ export const panel = {
   /** Devuelve cuántas reservas activas quedaron adentro: no las cancela, el panel avisa. */
   crearBloqueo: (datos: CrearBloqueo) => delPanel<{ id: string; inicio: string; fin: string; afectadas: number }>('/bloqueos', json(datos)),
   borrarBloqueo: (id: string) => delPanel<{ ok: true }>(`/bloqueos/${id}`, { method: 'DELETE' }),
+
+  /** Gastos y adelantos de Turnos: devuelve solo lo que esa cuenta puede ver. */
+  movimientos: (modulo: Modulo, desde: string, hasta: string) => delPanel<MovimientoReservas[]>(`/movimientos${query({ modulo, desde, hasta })}`),
+  crearMovimiento: (datos: Omit<MovimientoReservas, 'id' | 'personaId'> & { modulo: Modulo; personaId?: string }) => delPanel<MovimientoReservas>('/movimientos', json(datos)),
+  borrarMovimiento: (modulo: Modulo, id: string) => delPanel<{ ok: true }>(`/movimientos/${id}${query({ modulo })}`, { method: 'DELETE' }),
 
   calendarios: (modulo: Modulo) => delPanel<CalendarioExterno[]>(`/calendarios${query({ modulo })}`),
   /** Lo conecta y lo baja en el momento: la respuesta ya trae si el enlace sirvió (`ultimoError`). */

@@ -166,6 +166,7 @@ model Business {
   reservasHistorial    ReservaHistorial[]
   reservasEspera       ReservaEspera[]
   reservasBloqueos     ReservaBloqueo[]
+  reservasMovimientos  ReservaMovimiento[]
   reservasCalendarios  ReservaCalendarioExterno[]
   reservasIcalExportadas ReservaIcalExportada[]
   // Alquileres: lo que se cobró afuera (Airbnb) y con qué propiedad va cada aviso, ver el bloque al final de reservas.
@@ -4781,6 +4782,37 @@ model ReservaBloqueo {
 enum ReservaBloqueoOrigen {
   DUENO
   ICAL
+}
+
+/// La plata que no sale de un turno, para las Ganancias de Turnos: lo que gasta el negocio, lo que gasta cada persona del
+/// equipo por su cuenta y los adelantos que se le dieron (se descuentan de su próxima liquidación).
+model ReservaMovimiento {
+  id                String                @id @default(uuid())
+  businessId        String                @map("business_id")
+  modulo            ReservaModulo
+  tipo              ReservaMovimientoTipo
+  /// La ficha del equipo (datos.turnos.equipo.personas). Vacía en un gasto del negocio.
+  personaId         String?               @map("persona_id") @db.VarChar(60)
+  /// Día de Argentina, AAAA-MM-DD.
+  fecha             String                @db.VarChar(10)
+  concepto          String                @db.VarChar(120)
+  monto             Decimal               @db.Decimal(12, 2)
+  creadoPorMemberId String?               @map("creado_por_member_id")
+  createdAt         DateTime              @default(now()) @map("created_at")
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, modulo, fecha])
+  @@map("reservas_movimientos")
+}
+
+enum ReservaMovimientoTipo {
+  /// Lo paga el negocio: insumos, alquiler, servicios.
+  GASTO_NEGOCIO
+  /// Lo paga la persona de su bolsillo. Lo ve solo ella: ni el dueño.
+  GASTO_PROPIO
+  /// Plata que el negocio le dio a cuenta de lo que le va a pagar.
+  ADELANTO
 }
 
 // Un calendario .ics de afuera conectado a un recurso: hoy, el de un aviso de

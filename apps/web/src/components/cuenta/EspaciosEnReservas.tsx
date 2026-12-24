@@ -1,5 +1,6 @@
-// Los otros espacios de la cuenta, en el menú del avatar de los paneles de
-// Turnos y de Alquileres (design-system/reservas/LayoutPanel, `pieCuenta`). Se
+// Los otros espacios de la cuenta, en el menú del avatar del panel de
+// Alquileres (design-system/reservas/LayoutPanel, `pieCuenta`; en Turnos están
+// en la tarjeta del negocio, EspaciosDelNegocio). Se
 // monta al abrir el menú: recién ahí se pide la lista.
 import { ArrowLeftRight, Plus } from 'lucide-react'
 import { detalleDe } from '@/lib/auth/espacios'

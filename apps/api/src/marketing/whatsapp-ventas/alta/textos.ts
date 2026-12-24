@@ -316,12 +316,12 @@ export const pideSena = (porcentaje: number) =>
 export function resumenDeTurnos(t: {
   nombre: string; url: string; rubro: string; servicios: number; horario: string; lugar: string; sena: number; email: string; vence: Date;
   planes: { independiente: number; equipo: number; centro: number } | null;
-  /** Lo que suma el Avanzado por mes. null si no se pudieron leer los precios. */
-  avanzado?: number | null;
+  /** Lo que suma el Avanzado por mes en cada plan. null si no se pudieron leer los precios. */
+  avanzado?: { independiente: number; equipo: number } | null;
 }): string {
   const planes = t.planes
     ? `Después elegís tu plan: Independiente ${pesos(t.planes.independiente)}, Equipo ${pesos(t.planes.equipo)} o Centro ${pesos(t.planes.centro)} por mes.`
-      + (t.avanzado ? ` Si querés que Orbi siga contestando tu WhatsApp, se suma el Avanzado por ${pesos(t.avanzado)} (en Centro ya viene).` : '')
+      + (t.avanzado ? ` Si querés que Orbi siga contestando tu WhatsApp, se suma el Avanzado: ${pesos(t.avanzado.independiente)} más en Independiente o ${pesos(t.avanzado.equipo)} más en Equipo (en Centro ya viene).` : '')
     : 'Después elegís tu plan.';
   return [
     `¡Listo! La página de reservas de *${t.nombre}* ya está online: ${t.url}`,

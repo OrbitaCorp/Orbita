@@ -39,14 +39,15 @@ import type { ResultadoCuenta } from '../datos/origen/cuentasApi'
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/router'
 import { LayoutDashboard, CalendarDays, Users, Contact, Settings, Sparkles, BellRing, UserX, Ban, CalendarClock, HandCoins, LayoutGrid, Eye, CalendarCog, Bell, Wallet } from 'lucide-react'
-import { EspaciosEnReservas } from '@/components/cuenta/EspaciosEnReservas'
+import { EspaciosDelNegocio } from '@/components/cuenta/EspaciosDelNegocio'
+import type { Espacio } from '@/lib/auth/espacios'
 import LayoutPanel, { type ItemNav, type AvisoNav, type ItemBusqueda } from '@/design-system/reservas/LayoutPanel'
 import { useAviso, Vacio } from '@/design-system/reservas/piezas'
 import { SkeletonVista, useCargaSimulada, type FormaSkeleton } from '@/design-system/reservas/skeleton'
 import { temaDe } from '@/modules/turnos/storefront/tema'
 import { useRubroDemo } from '@/modules/turnos/demo/BarraDemo'
 import { useNegocioDemo } from '@/modules/turnos/datos/negocio'
-import { ESTADO_TURNO, rubroPorKey, semanaDe, tramosDeRecurso, esSalud, horaTxt, duracionTxt, pesos, pideSena, senaDe, type EstadoTurno, type Turno, type Cliente, type Recurso, type RubroTurnos } from '@/modules/turnos/datos'
+import { ESTADO_TURNO, RUBROS_TURNOS, rubroPorKey, semanaDe, tramosDeRecurso, esSalud, horaTxt, duracionTxt, pesos, pideSena, senaDe, type EstadoTurno, type Turno, type Cliente, type Recurso, type RubroTurnos } from '@/modules/turnos/datos'
 import { AHORA, HOY_DIA, extremos, fijarReloj, restar, tramosDelDia, type Semana, type Tramo } from '@/modules/turnos/horario'
 import ResumenDia from './KPIs'
 import ListaEspera from './ListaEspera'
@@ -68,12 +69,15 @@ import Pagos from './configuracion/Pagos'
 import { Dominio, Suscripcion } from './configuracion/Cuenta'
 import AvanzadoTurnos from './avanzado/AvanzadoTurnos'
 import AvisoPlan from './AvisoPlan'
+import NovedadesTurnos from './NovedadesTurnos'
 import { avisoDeFinDePrueba, type PlanDelPanel } from '../datos/planes'
 import { CSS_UI_CONFIG } from './configuracion/ui'
 import { SUBS_CONFIG, TABS_VIEJAS, type TabConfig } from './configuracion/datos'
 import { CSS_PIEZAS_PANEL, MensajeWhatsApp } from './piezasPanel'
 import { aEstaHora, ahoraCorto, cuandoTxt, fechaLarga, indiceDia, libresPorTramo, tieneTelefono, type MensajeWA, type NuevoTurnoPre, type ServicioBase, type ServicioPanel, type TurnoAgenda } from '../datos/agenda'
-import { clientesDeLaAgenda, hoyISO, pagadoHastaDe, pagadoHastaInicial, plata, puedeDe, taparTelefono, type Pago, type PagoEquipo, type Persona, type Rol, type VerComo } from '../datos/equipo'
+import { clientesDeLaAgenda, hoyISO, sumarPago, pagadoHastaDe, pagadoHastaInicial, plata, puedeDe, taparTelefono, type Pago, type PagoEquipo, type Persona, type Rol, type VerComo } from '../datos/equipo'
+import { cubiertosHoy, type Movimiento, type MovimientoNuevo } from '../datos/movimientos'
+import type { AvisosGuardados } from '../datos/avisos'
 import { armarMensaje, plantillaDe, plantillasDeFabrica, type Plantillas } from '../datos/mensajes'
 import { mismosTurnos, pedirResumenes, resumenesDeAgenda, type AgendaLocal, type Resumenes } from '../datos/resumen'
 import { useDatosPanel, useOrigenTurnos, type DatosPanel, type FuenteAgenda, type Recordatorio } from '../datos/origen'
@@ -105,6 +109,9 @@ const FORMAS: Record<Vista, FormaSkeleton> = {
   reglas: 'formulario', mensajes: 'formulario', pagos: 'formulario', configuracion: 'formulario', avanzado: 'tarjetas-icono',
 }
 const esVista = (v: string): v is Vista => v in FORMAS
+
+/** El rubro de otro espacio de la cuenta, si también es de Turnos ("Barbería"). */
+const rubroDeEspacio = (e: Espacio) => (e.industry === 'turnos' ? RUBROS_TURNOS.find(r => e.subrubros.includes(r.key))?.label : undefined)
 
 /** El negocio real del panel (pages/panel/turnos.tsx): su rubro de Turnos (Business.subrubros) y su nombre. */
 export interface NegocioReal {
@@ -159,6 +166,7 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
   const [nuevos, setNuevos] = useState<string[]>([])
   // Las plantillas de WhatsApp que el dueño cambió (las demás, de fábrica): con la API, las de la config.
   const [plantillas, setPlantillas] = useState<Partial<Plantillas>>({})
+  const [correos, setCorreos] = useState<AvisosGuardados>({})
   const [recordatorio, setRecordatorio] = useState<Recordatorio>({ canal: 'NINGUNO', horas: 24 })
   // Los pagos al equipo registrados en Ganancias (con la API, guardados): de ahí sale hasta cuándo
   // está al día cada uno; quien no tiene ninguno, hasta el último cierre según cada cuánto cobra.
@@ -185,6 +193,7 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
     setNuevos([])
     setAgendaNueva(null)
     setPlantillas(carga.datos.mensajes ?? {})
+    setCorreos(carga.datos.avisos ?? {})
     setRecordatorio(carga.datos.recordatorio ?? { canal: 'NINGUNO', horas: 24 })
     setPagosEquipo(carga.datos.pagosEquipo ?? [])
     setUnidos(carga.datos.unidos ?? {})
@@ -470,6 +479,10 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
   const guardarRecordatorio = async (r: Recordatorio) => {
     await origen.mensajes?.recordatorio(r)
     setRecordatorio(r)
+  }
+  const guardarCorreos = async (a: AvisosGuardados) => {
+    await origen.mensajes?.avisos(a)
+    setCorreos(a)
   }
   const escribirACliente = (c: Cliente) => setMensaje({
     titulo: `Escribirle a ${c.nombre.split(' ')[0]}`, para: c.nombre, telefono: tieneTelefono(c.telefono) ? c.telefono : undefined,
@@ -833,15 +846,15 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
     setPersonas(l => l.map(p => (p.id === personaId ? { ...p, pago } : p)))
     avisar('Forma de pago actualizada', personas.find(p => p.id === personaId)?.nombre)
   }
-  const registrarPago = async (personaId: string, monto: number) => {
+  const registrarPago = async (personaId: string, monto: number, adelantos: string[]) => {
     const p = personas.find(x => x.id === personaId)
     const cobro = p?.pago?.forma === 'alquiler'
-    const nuevo: PagoEquipo = { id: crypto.randomUUID(), personaId, monto, hasta: hoyISO() }
+    const nuevo: PagoEquipo = { id: crypto.randomUUID(), personaId, monto, hasta: hoyISO(), ...(adelantos.length ? { adelantos } : {}), ...(p ? { turnos: cubiertosHoy(p, delDia) } : {}) }
     // Con la API se guarda; en la demo queda en la pantalla.
     if (origen.equipo) {
       try { await origen.equipo.pago(nuevo) } catch (e) { noSePudo(cobro ? 'No se registró el cobro' : 'No se registró el pago', e); return }
     }
-    setPagosEquipo(l => [...l, nuevo])
+    setPagosEquipo(l => sumarPago(l, nuevo))
     avisar(cobro ? 'Cobro registrado' : 'Pago registrado', `${plata(monto)} · ${p?.nombre ?? ''}. Queda al día hasta hoy.`)
   }
   const deshacerPago = async (id: string) => {
@@ -855,6 +868,36 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
     avisar(cobro ? 'Cobro deshecho' : 'Pago deshecho', `${pago ? plata(pago.monto) : ''} · ${p?.nombre ?? ''}. Vuelve a figurar como pendiente.`)
   }
 
+
+  // ── Gastos y adelantos (Ganancias) ──
+  // Se piden al entrar a Ganancias: seis meses para atrás alcanzan para el período más largo y para un adelanto viejo sin descontar.
+  const [movimientos, setMovimientos] = useState<Movimiento[] | null>(null)
+  const [errorMovimientos, setErrorMovimientos] = useState<string | null>(null)
+  const [vueltaMovimientos, setVueltaMovimientos] = useState(0)
+  const enGanancias = vista === 'ganancias'
+  useEffect(() => {
+    if (!enGanancias || !origen.movimientos) return
+    let vivo = true
+    origen.movimientos.listar(-180, 0).then(
+      l => { if (vivo) { setMovimientos(l); setErrorMovimientos(null) } },
+      (e: unknown) => { if (vivo) setErrorMovimientos(e instanceof Error && e.message ? e.message : 'Probá de nuevo en un rato.') },
+    )
+    return () => { vivo = false }
+  }, [enGanancias, origen, vueltaMovimientos])
+  const crearMovimiento = async (m: MovimientoNuevo): Promise<boolean> => {
+    if (!origen.movimientos) return false
+    try {
+      const nuevo = await origen.movimientos.crear(m)
+      setMovimientos(l => [...(l ?? []), nuevo])
+      avisar(m.tipo === 'ADELANTO' ? 'Adelanto anotado' : 'Gasto anotado', `${plata(nuevo.monto)} · ${nuevo.concepto}`)
+      return true
+    } catch (e) { noSePudo('No se pudo anotar', e); return false }
+  }
+  const borrarMovimiento = async (m: Movimiento) => {
+    try { await origen.movimientos?.borrar(m.id) } catch (e) { noSePudo('No se pudo borrar', e); return }
+    setMovimientos(l => (l ?? []).filter(x => x.id !== m.id))
+    avisar(m.tipo === 'ADELANTO' ? 'Adelanto borrado' : 'Gasto borrado', `${plata(m.monto)} · ${m.concepto}`)
+  }
 
   // ── Ver el panel como alguien del equipo ──
   const verComo = (c: VerComo) => {
@@ -907,17 +950,18 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
       producto="Turnos"
       negocio={negocio}
       rubro={rubro.label}
+      menuNegocio={real ? <EspaciosDelNegocio negocio={negocio} rubro={rubro.label} rubroDe={rubroDeEspacio} /> : undefined}
       fecha={real && !reloj ? undefined : ahoraCorto()}
       items={items}
       activo={vista}
       tab={vista === 'configuracion' ? tab : undefined}
       onIr={ir}
       sitio={real ? '/' : `/turnos-demo/negocio?rubro=${encodeURIComponent(rubro.key)}`}
+      accion={real?.cuenta?.completo && !como ? <NovedadesTurnos enInicio={vista === 'resumen'} abrirSolo={!!cargados && clientes.length > 0} onIr={ir} /> : undefined}
       avisos={avisos}
       busqueda={busqueda}
       buscar="Buscar turno o cliente"
       usuario={usuario}
-      pieCuenta={real ? <EspaciosEnReservas /> : undefined}
       cuentas={cuentaEquipo ? [] : cuentas}
       viendoComo={comoElegido ? usuario.id : null}
       onCuenta={id => { const p = id ? personas.find(x => x.id === id) : null; if (p) verComo({ rolId: p.rolId, personaId: p.id }); else volverAMiPanel() }}
@@ -990,12 +1034,14 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
               alcance={puede('ganancias.ver') === 'propio' ? 'propio' : 'todo'} puedeLiquidar={puede('ganancias.liquidar') !== 'no'}
               onPagar={registrarPago} onPago={guardarPago} onAvisar={setMensaje}
               pedirCobros={origen.cobros} vuelta={vueltaTurnos} solo={sinEquipo && personas.length <= 1}
+              movimientos={movimientos} errorMovimientos={errorMovimientos} onReintentarMovimientos={() => setVueltaMovimientos(n => n + 1)}
+              onCrearMovimiento={crearMovimiento} onBorrarMovimiento={borrarMovimiento} esSuCuenta={enDemo || !!comoFijo} recursos={recursos} jornada={jornada}
             />
           )}
           {vista === 'reglas' && <Reservas {...config} servicios={serviciosActivos} />}
           {vista === 'mensajes' && (
             <Mensajes {...config} turnosHoy={turnos} nombreDe={nombreDe} onAbrir={abrir}
-              real={origen.mensajes ? { negocio, plantillas, servicio: serviciosActivos[0]?.nombre, enlaceReserva, onGuardar: guardarMensajes, recordatorio, onRecordatorio: guardarRecordatorio, plantillaWhatsapp: origen.mensajes.plantillaWhatsapp } : undefined} />
+              real={origen.mensajes ? { negocio, plantillas, servicio: serviciosActivos[0]?.nombre, enlaceReserva, onGuardar: guardarMensajes, recordatorio, onRecordatorio: guardarRecordatorio, avisos: correos, onAvisos: guardarCorreos, conEquipo: personas.length > 1, plantillaWhatsapp: origen.mensajes.plantillaWhatsapp, onVerPlan: verPlanes } : undefined} />
           )}
           {vista === 'pagos' && <Pagos {...config} real={!enDemo} senas={senasPendientes} nombreDe={nombreDe} onAbrir={abrir} onRegistrar={registrarSena} onIr={ir} />}
           {vista === 'configuracion' && tab === 'negocio' && <Negocio {...config} />}

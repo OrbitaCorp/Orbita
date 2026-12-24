@@ -52,7 +52,7 @@ export const LIMITES_CATALOGO = {
 } as const
 
 /** Tope del `datos` de la config en la API (MAX_DATOS_CONFIG en apps/api/src/reservas/dto/comunes.dto.ts). */
-export const MAX_DATOS_CONFIG = 20_000
+export const MAX_DATOS_CONFIG = 60_000
 
 export const CATALOGO_VACIO: Catalogo = { activo: false, productos: [] }
 

@@ -265,8 +265,8 @@ describe('Alta de Turnos por WhatsApp: la charla', () => {
     });
     expect(a.fila().estado).toBe('CREADA');
     expect(a.fila().tiendaId).toBe('negocio-1');
-    // Un negocio de Turnos no se maneja por el chat de dueños (es de tiendas).
-    expect(a.duenos.vincularDesdeAlta).not.toHaveBeenCalled();
+    // Desde ese mismo chat ya puede manejar su agenda.
+    expect(a.duenos.vincularDesdeAlta).toHaveBeenCalledWith('negocio-1', expect.any(String), expect.anything());
 
     const cierre = a.dichos.slice(-4).join('\n');
     expect(cierre).toContain('La página de reservas de *Barbería Lucho* ya está online: https://barberialucho.orbita.site');

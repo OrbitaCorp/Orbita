@@ -16,6 +16,7 @@ import {
   BENEFICIOS_INICIALES, modalidadesPosibles, modalidadesRubro,
   type BeneficiosCuenta, type FormaSitio, type IdentidadDemo, type Modalidad,
 } from '@/modules/turnos/datos/negocio'
+import { preguntaTamano, type PlanTurnos } from '@/modules/turnos/datos/planes'
 import { JORNADA_INICIAL, errorJornada, jornadaTxt, type Jornada } from '@/modules/turnos/horario'
 import { TEXTOS } from './textos'
 import { moduloAbierto } from './modulosAlta'
@@ -57,6 +58,15 @@ export function pasosDe(m: Modulo | null, rotulos?: Partial<Record<PasoId, strin
   return rotulos ? pasos.map(p => ({ ...p, label: rotulos[p.id] ?? p.label })) : pasos
 }
 
+/**
+ * Volver del pago al alta, en "Tu cuenta". El rubro de Turnos vive en la URL (?rubro=, ver
+ * Alta.tsx): sin él, el alta no sabe qué negocio es y lo seguiría como una tienda.
+ */
+export function rutaDeVuelta(wizard: { rubro: string; subrubros?: string[] }) {
+  const rubro = wizard.rubro === 'turnos' ? wizard.subrubros?.[0] : undefined
+  return `/onboarding/rubro?paso=cuenta${rubro ? `&rubro=${encodeURIComponent(rubro)}` : ''}`
+}
+
 // Los pasos propios de Alquileres y de Gimnasio: sus pantallas y sus reglas son de cada módulo.
 const PASOS_RESERVAS: readonly PasoId[] = ['tipo-alquiler', 'que-alquilas', 'rubro-gym', 'actividades', 'planes']
 export const esPasoReservas = (id: PasoId) => PASOS_RESERVAS.includes(id)
@@ -89,6 +99,8 @@ export interface DatosAlta {
   latLng: [number, number]
   /** Turnos a domicilio: barrios o localidades, en texto libre. */
   zonas: string
+  /** Turnos: cuántos atienden (o cuántas cabinas tiene), como el plan que le corresponde. null = todavía no lo contestó. */
+  tamano: PlanTurnos | null
   /** 0 = lunes … 6 = domingo. */
   dias: number[]
   /** Turnos: horario de atención, partido en mañana y tarde. */
@@ -116,7 +128,7 @@ const PUERTO_IGUAZU: [number, number] = [-25.5972, -54.5786]
 export const DATOS_INICIALES: DatosAlta = {
   modulo: null, tipos: [], modoVenta: 'ecommerce',
   logo: null, negocio: '', descripcion: '', telefono: '', slug: '',
-  modalidades: null, direccion: '', ciudad: '', latLng: PUERTO_IGUAZU, zonas: '',
+  modalidades: null, direccion: '', ciudad: '', latLng: PUERTO_IGUAZU, zonas: '', tamano: null,
   dias: [0, 1, 2, 3, 4, 5], jornada: JORNADA_INICIAL,
   forma: 'web', cuentas: BENEFICIOS_INICIALES, portada: null,
   nombre: '', email: '', clave: '', clave2: '', acepta: false,
@@ -262,6 +274,7 @@ export function validar(id: PasoId, d: DatosAlta, c: ContextoAlta): Errores {
   if (id === 'tipo' && d.tipos.length === 0) e.tipos = 'Elegí al menos un rubro para seguir.'
   if (id === 'rubro' && !c.rubro) e.rubro = 'Elegí un rubro para seguir.'
   if (id === 'servicios') {
+    if (!d.tamano) e.tamano = c.rubro ? `${preguntaTamano(c.rubro)} Elegí una opción para seguir.` : 'Elegí una opción para seguir.'
     if (c.servicios.length === 0) e.servicios = 'Cargá al menos un servicio para abrir tu agenda.'
     c.servicios.forEach(s => { if (!s.nombre.trim()) e[`servicio-${s.id}`] = 'Ponele un nombre.' })
   }

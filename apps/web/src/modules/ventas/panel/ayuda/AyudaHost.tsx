@@ -52,7 +52,7 @@ import { EVENTO_ABRIR_NOVEDADES } from './NovedadesBoton'
 import Foco from './Foco'
 import EleccionTutorial from './EleccionTutorial'
 import ModalNovedades from './ModalNovedades'
-import { NOVEDADES, indiceInicialNovedades, novedadesSinVer, novedadesVigentes, type Novedad } from './novedades'
+import { NOVEDADES, conNovedadLeida, indiceInicialNovedades, novedadesSinVer, novedadesVigentes, type Novedad } from './novedades'
 
 // Mientras hay un paso a medias se vuelve a preguntar cada tanto: crear la
 // categoría o el producto no cambia de ruta, y el cierre tiene que aparecer
@@ -410,14 +410,7 @@ export default function AyudaHost() {
     // Leída = su diapositiva se mostró (la avisa ModalNovedades). Desde ahí la
     // novedad sigue 3 días y se va (ver novedades.ts).
     const marcarNovedadLeida = useCallback((id: string) => {
-        actualizarAyuda(a => {
-            if (typeof a.novedadesLeidasEn[id] === 'number') return a
-            return {
-                ...a,
-                novedadesVistas: a.novedadesVistas.includes(id) ? a.novedadesVistas : [...a.novedadesVistas, id],
-                novedadesLeidasEn: { ...a.novedadesLeidasEn, [id]: Date.now() },
-            }
-        })
+        actualizarAyuda(a => conNovedadLeida(a, id, Date.now()))
     }, [actualizarAyuda])
 
     // Abre el modal con las vigentes, parado en la primera sin leer.

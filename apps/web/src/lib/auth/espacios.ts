@@ -23,9 +23,12 @@ export interface ElegirEspacio {
 
 const RUBROS = { tienda: 'Tienda', turnos: 'Turnos', alquileres: 'Alquileres', gimnasio: 'Gimnasio' } as const
 
+/** El módulo del espacio: "Tienda", "Turnos"… */
+export const moduloDe = (e: Pick<Espacio, 'industry' | 'subrubros'>) => RUBROS[sitioDelNegocio(e.industry, e.subrubros)]
+
 /** "Turnos · barberia-norte.orbita.site": lo que distingue un espacio de otro con un nombre parecido. */
 export const detalleDe = (e: Pick<Espacio, 'industry' | 'subrubros' | 'subdominio'>): string =>
-  `${RUBROS[sitioDelNegocio(e.industry, e.subrubros)]} · ${e.subdominio}.${ROOT_DOMAIN}`
+  `${moduloDe(e)} · ${e.subdominio}.${ROOT_DOMAIN}`
 
 /**
  * El panel de un negocio, para entrar recién logueado. Vive en su subdominio,

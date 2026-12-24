@@ -316,8 +316,15 @@ const RUBROS_DEL_GRUPO = Object.fromEntries(
   GRUPOS_TURNOS.map((g) => [g, RUBROS_TURNOS.filter((r) => grupoDeFamilia(r.familia) === g).map((r) => r.label)]),
 ) as Record<GrupoTurnos, string[]>
 
-/** Una API anterior al Avanzado de Turnos no manda su precio. */
-const avanzadoDe = (data: PriceCampaignList) => data.turnos.avanzado ?? PRECIOS_TURNOS_POR_DEFECTO.avanzado
+/** Los planes donde el Avanzado se paga aparte: en Centro ya viene. */
+const CON_AVANZADO_APARTE = ['independiente', 'equipo'] as const
+type PlanConAvanzado = (typeof CON_AVANZADO_APARTE)[number]
+
+/** Una API anterior manda un solo precio del Avanzado, o ninguno. */
+const avanzadoDe = (data: PriceCampaignList): Record<PlanConAvanzado, number> => ({
+  independiente: data.turnos.avanzadoIndependiente ?? data.turnos.avanzado ?? PRECIOS_TURNOS_POR_DEFECTO.avanzadoIndependiente,
+  equipo: data.turnos.avanzado ?? PRECIOS_TURNOS_POR_DEFECTO.avanzado,
+})
 
 const cabezaPlan = (p: PlanTurnos) => `${NOMBRE_PLAN[p]} · ${AGENDAS_POR_PLAN[p] === 1 ? '1 agenda' : `hasta ${AGENDAS_POR_PLAN[p]}`}`
 
@@ -348,7 +355,7 @@ function PreciosTurnosCard({ data, onEditar }: { data: PriceCampaignList; onEdit
         }))}
       />
       <p style={{ margin: 0, padding: '12px 18px', borderTop: '1px solid var(--color-border)', fontSize: 13, color: 'var(--color-body)' }}>
-        <b style={{ color: 'var(--color-text)' }}>Avanzado</b>, en Independiente o Equipo de cualquier rubro: <span style={mono}>+ {money(avanzadoDe(data))}</span>. Centro ya lo incluye.
+        <b style={{ color: 'var(--color-text)' }}>Avanzado</b>, en cualquier rubro: <span style={mono}>+ {money(avanzadoDe(data).independiente)}</span> en Independiente y <span style={mono}>+ {money(avanzadoDe(data).equipo)}</span> en Equipo. Centro ya lo incluye.
       </p>
     </Card>
   )
@@ -358,11 +365,13 @@ function ModalPreciosTurnos({ data, onClose, onGuardado }: { data: PriceCampaign
   const [valores, setValores] = useState<Record<GrupoTurnos, Record<PlanTurnos, string>>>(() =>
     Object.fromEntries(GRUPOS_TURNOS.map((g) => [g, Object.fromEntries(PLANES_TURNOS.map((p) => [p, String(data.turnos[g][p])]))])) as Record<GrupoTurnos, Record<PlanTurnos, string>>,
   )
-  const [avanzado, setAvanzado] = useState(String(avanzadoDe(data)))
+  const antesAvanzado = avanzadoDe(data)
+  const [avanzado, setAvanzado] = useState<Record<PlanConAvanzado, string>>({ independiente: String(antesAvanzado.independiente), equipo: String(antesAvanzado.equipo) })
   const [error, setError] = useState('')
   const [guardando, setGuardando] = useState(false)
-  const avanzadoValido = avanzado.trim() !== '' && Number(avanzado) > 0
-  const cambioAvanzado = avanzadoValido && Number(avanzado) !== avanzadoDe(data)
+  const avanzadoValido = CON_AVANZADO_APARTE.every((p) => avanzado[p].trim() !== '' && Number(avanzado[p]) > 0)
+  const cambiosAvanzado = CON_AVANZADO_APARTE.filter((p) => Number(avanzado[p]) > 0 && Number(avanzado[p]) !== antesAvanzado[p])
+  const hayCambios = cambiosAvanzado.length > 0
   const num = (g: GrupoTurnos, p: PlanTurnos) => Number(valores[g][p])
   const valido = (g: GrupoTurnos, p: PlanTurnos) => valores[g][p].trim() !== '' && Number.isFinite(num(g, p)) && num(g, p) > 0
   const cambiados = GRUPOS_TURNOS.flatMap((g) => PLANES_TURNOS.filter((p) => valido(g, p) && num(g, p) !== data.turnos[g][p]).map((p) => ({ g, p })))
@@ -371,12 +380,13 @@ function ModalPreciosTurnos({ data, onClose, onGuardado }: { data: PriceCampaign
     e.preventDefault()
     setError('')
     if (GRUPOS_TURNOS.some((g) => PLANES_TURNOS.some((p) => !valido(g, p)))) { setError('Completá los nueve precios.'); return }
-    if (!avanzadoValido) { setError('Completá el precio del Avanzado.'); return }
+    if (!avanzadoValido) { setError('Completá los dos precios del Avanzado.'); return }
     setGuardando(true)
     try {
       const nuevos = {
         ...Object.fromEntries(GRUPOS_TURNOS.map((g) => [g, Object.fromEntries(PLANES_TURNOS.map((p) => [p, num(g, p)]))])),
-        avanzado: Number(avanzado),
+        avanzado: Number(avanzado.equipo),
+        avanzadoIndependiente: Number(avanzado.independiente),
       } as PreciosTurnos
       await platformApi.updateTurnosPlanPrices(nuevos)
       onGuardado()
@@ -413,15 +423,27 @@ function ModalPreciosTurnos({ data, onClose, onGuardado }: { data: PriceCampaign
           </fieldset>
         ))}
 
-        <Field label="Avanzado · se suma a Independiente o Equipo, en cualquier rubro">
-          <input
-            type="number" min={1} value={avanzado} aria-label="Avanzado de Turnos"
-            onChange={(e) => setAvanzado(e.target.value)}
-            className="ds-field" style={{ ...inputStyle, width: '100%' }}
-          />
-        </Field>
+        <fieldset style={{ border: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <legend style={{ padding: 0, marginBottom: 8 }}>
+            <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <span style={{ fontWeight: 600, color: 'var(--color-text)' }}>Avanzado</span>
+              <span style={{ ...tenue, fontSize: 11.5 }}>Lo que se suma al plan, en cualquier rubro. En Centro ya viene.</span>
+            </span>
+          </legend>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 10 }}>
+            {CON_AVANZADO_APARTE.map((p) => (
+              <Field key={p} label={`En ${NOMBRE_PLAN[p]}`}>
+                <input
+                  type="number" min={1} value={avanzado[p]} aria-label={`Avanzado de Turnos en ${NOMBRE_PLAN[p]}`}
+                  onChange={(e) => setAvanzado((v) => ({ ...v, [p]: e.target.value }))}
+                  className="ds-field" style={{ ...inputStyle, width: '100%' }}
+                />
+              </Field>
+            ))}
+          </div>
+        </fieldset>
 
-        {(cambiados.length > 0 || cambioAvanzado) && (
+        {(cambiados.length > 0 || hayCambios) && (
           <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12.5, color: 'var(--color-body)' }}>
             {cambiados.map(({ g, p }) => (
               <li key={`${g}.${p}`}>
@@ -429,12 +451,12 @@ function ModalPreciosTurnos({ data, onClose, onGuardado }: { data: PriceCampaign
                 <span style={{ ...mono, fontWeight: 700 }}>{money(num(g, p))}</span>
               </li>
             ))}
-            {cambioAvanzado && (
-              <li>
-                Avanzado: <span style={{ ...mono, color: 'var(--color-muted)', textDecoration: 'line-through' }}>{money(avanzadoDe(data))}</span>{' '}
-                <span style={{ ...mono, fontWeight: 700 }}>{money(Number(avanzado))}</span>
+            {cambiosAvanzado.map((p) => (
+              <li key={`avanzado.${p}`}>
+                Avanzado en {NOMBRE_PLAN[p]}: <span style={{ ...mono, color: 'var(--color-muted)', textDecoration: 'line-through' }}>{money(antesAvanzado[p])}</span>{' '}
+                <span style={{ ...mono, fontWeight: 700 }}>{money(Number(avanzado[p]))}</span>
               </li>
-            )}
+            ))}
           </ul>
         )}
 
@@ -442,7 +464,7 @@ function ModalPreciosTurnos({ data, onClose, onGuardado }: { data: PriceCampaign
 
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
           <button type="button" onClick={onClose} className="ds-hover" style={btnGhost}>Cancelar</button>
-          <button type="submit" disabled={guardando || (cambiados.length === 0 && !cambioAvanzado)} className="ds-hover" style={{ ...btnPrimary, ...(guardando || (cambiados.length === 0 && !cambioAvanzado) ? { opacity: 0.5, cursor: 'default' } : {}) }}>
+          <button type="submit" disabled={guardando || (cambiados.length === 0 && !hayCambios)} className="ds-hover" style={{ ...btnPrimary, ...(guardando || (cambiados.length === 0 && !hayCambios) ? { opacity: 0.5, cursor: 'default' } : {}) }}>
             {guardando ? 'Guardando…' : 'Guardar precios'}
           </button>
         </div>

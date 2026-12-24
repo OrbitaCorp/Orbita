@@ -332,6 +332,9 @@ export class ReservasService {
         // Reservó alguien desde el sitio: se le avisa al negocio (al celular). Lo que carga el negocio no se le avisa a él mismo.
         if (o.origen === 'TIENDA' && (creada.estado === 'CONFIRMADA' || creada.estado === 'PENDIENTE')) {
           await this.avisos.alNegocio?.('reserva_nueva', creada, recurso.nombre);
+        } else if (o.origen === 'PANEL') {
+          // Lo cargó alguien del negocio en la agenda de otra persona: a esa persona sí.
+          await this.avisos.alEquipo?.('reserva_nueva', creada, recurso.nombre, o.memberId ?? null);
         }
         return creada;
       } catch (e) {
@@ -513,6 +516,7 @@ export class ReservasService {
     if (resultado.promovida) void this.avisos.lugarTomado(resultado.promovida, recurso.nombre);
     // Canceló quien reservó, desde su enlace: se le avisa al negocio. Un lugar retenido que se suelta no es una reserva.
     if (o.actor === 'CLIENTE' && r.estado !== 'RETENIDA') await this.avisos.alNegocio?.('reserva_cancelada', resultado.reserva, recurso.nombre);
+    if (o.actor === 'NEGOCIO') await this.avisos.alEquipo?.('reserva_cancelada', resultado.reserva, recurso.nombre, o.memberId ?? null, { titulo: 'Se canceló un turno' });
     return { ...resultado, sena };
   }
 
@@ -599,6 +603,14 @@ export class ReservasService {
       }
       void this.avisos.reprogramada(movida, p.reglas.recurso.nombre, { inicio: r.inicio, fin: r.fin });
       if (o.actor === 'CLIENTE') await this.avisos.alNegocio?.('reserva_reprogramada', movida, p.reglas.recurso.nombre, { inicio: r.inicio, fin: r.fin });
+      else if (movida.recursoId === r.recursoId) await this.avisos.alEquipo?.('reserva_reprogramada', movida, p.reglas.recurso.nombre, o.memberId ?? null, { antes: { inicio: r.inicio, fin: r.fin }, titulo: 'Se cambió un turno' });
+      else {
+        // Pasó de una persona a otra: a cada una lo suyo.
+        await Promise.all([
+          this.avisos.alEquipo?.('reserva_nueva', movida, p.reglas.recurso.nombre, o.memberId ?? null, { titulo: 'Te pasaron un turno' }),
+          this.avisos.alEquipo?.('reserva_cancelada', r, '', o.memberId ?? null, { titulo: 'Un turno tuyo pasó a otra persona' }),
+        ]);
+      }
       return movida;
     } catch (e) {
       throw this.traducirError(e, p.reglas.recurso.cupo);

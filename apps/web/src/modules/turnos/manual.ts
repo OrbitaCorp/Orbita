@@ -264,7 +264,7 @@ export const MANUAL_TURNOS: ManualDeModulo = {
         },
         {
             id: 'ganancias', titulo: 'Ganancias',
-            resumen: 'Lo facturado y lo cobrado, y cuánto le toca a cada persona del equipo.',
+            resumen: 'Lo facturado y lo cobrado, cuánto le toca a cada persona del equipo, los gastos y las métricas.',
             temas: [
                 {
                     id: 'ver-ganancias', titulo: 'Ver lo facturado y lo cobrado',
@@ -290,10 +290,35 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                             { titulo: 'Abrí su liquidación', texto: 'Tocá a la persona en Ganancias. Se ve la cuenta renglón por renglón y los turnos que la componen.' },
                             { titulo: 'Registrá el pago', texto: 'Tocá **Marcar como pagado · $…**. Queda al día hasta hoy y lo pendiente vuelve a cero.' },
                         ] },
+                        { tipo: 'parrafo', texto: 'Si le diste adelantos, se restan solos: la liquidación muestra cuánto le corresponde, cuánto ya le adelantaste y lo que queda por pagarle. Un adelanto que no entra entero queda para la próxima.' },
                         { tipo: 'parrafo', texto: 'Si la persona alquila el lugar, es al revés: ella le paga al negocio, y el botón es **Registrar cobro · $…**.' },
                         { tipo: 'parrafo', texto: 'Abajo de la liquidación está la lista de pagos hechos, del más nuevo al más viejo. Si el último se registró por error, [[Deshacer]] lo borra y lo que cubría vuelve a figurar como pendiente. Solo se puede deshacer el último.' },
                         { tipo: 'parrafo', texto: '[[Cambiar cómo cobra]] cambia su forma de pago, y [[Avisarle]] arma un mensaje con su liquidación para mandarle por WhatsApp.' },
-                        { tipo: 'nota', variante: 'dato', texto: 'Quien solo ve lo suyo ve **Mis ganancias**: su liquidación y sus pagos, sin poder registrar ni deshacer.' },
+                        { tipo: 'nota', variante: 'dato', texto: 'Quien solo ve lo suyo ve **Mis ganancias**: su liquidación, sus pagos y sus adelantos, sin poder registrar ni deshacer pagos.' },
+                    ],
+                },
+                {
+                    id: 'gastos-y-adelantos', titulo: 'Anotar gastos y adelantos',
+                    pista: 'alquiler, insumos, luz, vale, adelanto de sueldo, cuánto queda limpio, gastos del barbero',
+                    bloques: [
+                        { tipo: 'parrafo', texto: 'En Ganancias, la parte **Gastos** junta lo que sale: tocá para anotar uno, con su monto, la fecha y en qué fue. Arriba ves lo que queda de verdad: lo del negocio menos los gastos.' },
+                        { tipo: 'parrafo', texto: 'Con equipo podés elegir **Gasto del negocio** o **Adelanto**. El adelanto es para una persona y se descuenta solo de su próximo pago.' },
+                        { tipo: 'parrafo', texto: 'Cada persona del equipo, desde su cuenta, anota sus propios gastos (herramientas, viajes, monotributo) y ve cuánto le queda limpio. Eso es solo suyo: no se resta de lo que gana el negocio.' },
+                        { tipo: 'nota', variante: 'aviso', texto: 'Un adelanto que ya se descontó en un pago no se puede borrar. Si estuvo mal, primero hay que deshacer ese pago.' },
+                    ],
+                },
+                {
+                    id: 'metricas', titulo: 'Métricas del negocio y de cada persona',
+                    pista: 'ocupación, promedio por turno, clientes que vuelven, ausencias, servicio más pedido, comparar el equipo',
+                    bloques: [
+                        { tipo: 'parrafo', texto: 'En Ganancias, la parte **Métricas** muestra cómo viene el período y lo compara con la misma cantidad de días del anterior.' },
+                        { tipo: 'campos', items: [
+                            { label: 'Promedio por turno', texto: 'Lo facturado dividido por los turnos atendidos.' },
+                            { label: 'Ocupación', texto: 'Qué parte del horario de atención estuvo tomada.' },
+                            { label: 'Clientes que vuelven', texto: 'De los que vinieron en el período, cuántos ya habían venido o vinieron más de una vez.' },
+                            { label: 'Ausencias', texto: 'Los que no vinieron, y qué parte son de los turnos que tenían que venir.' },
+                        ] },
+                        { tipo: 'parrafo', texto: 'Debajo están lo facturado por día y lo que más se pide. El dueño elige **De quién** ver los números y compara al equipo lado a lado; quien solo ve lo suyo ve los propios.' },
                     ],
                 },
             ],
@@ -330,7 +355,46 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                         ] },
                         { tipo: 'parrafo', texto: 'En **Cuándo sale** elegís cuántas horas antes. Se guarda con [[Guardar cambios]].' },
                         { tipo: 'nota', variante: 'dato', texto: 'Por WhatsApp, el mensaje lo tiene que aprobar Meta: la pantalla dice si ya está aprobado. Mientras tanto, o si Meta lo pausa, sale por email.' },
-                        { tipo: 'nota', variante: 'dato', texto: 'Además, Órbita manda un email cuando reservan, cuando se confirma, cuando cambia el horario y cuando se cancela.' },
+                    ],
+                },
+                {
+                    id: 'que-avisa-orbita', titulo: 'Qué correos manda Órbita y cómo apagarlos',
+                    pista: 'emails automáticos, avisos al dueño, avisos al barbero, resumen de la semana, turnos de hoy, gracias por venir',
+                    bloques: [
+                        { tipo: 'parrafo', texto: 'En Recordatorios y mensajes, **Qué avisa Órbita por correo** muestra los correos que salen solos, sin costo, y tiene un interruptor para cada uno. Se guarda al tocarlo.' },
+                        { tipo: 'campos', items: [
+                            { label: 'A tus clientes, siempre', texto: 'Cuando reservan, cuando se confirma, cuando cambia el horario, cuando se cancela, cuando les toca un lugar de la lista de espera y cuando pagan la seña con Mercado Pago. Estos no se apagan.' },
+                            { label: 'A tus clientes, si querés', texto: '**Gracias por venir**, al día siguiente, con el link para sacar otro turno. **Te esperábamos**, a quien faltó: viene apagado. Si ese mensaje ya sale solo por tu WhatsApp, no se repite por correo.' },
+                            { label: 'A vos', texto: 'Cada turno que alguien saca, cancela o cambia por su cuenta, las señas que se pagan, los turnos de hoy a las 7 de la mañana y, los lunes, cómo fue la semana.' },
+                            { label: 'A tu equipo', texto: 'A cada persona, solo lo suyo: los turnos de su agenda, sus turnos de hoy, los pagos y adelantos que le registrás en Ganancias y su semana.' },
+                        ] },
+                        { tipo: 'nota', variante: 'dato', texto: 'Al equipo le llegan recién cuando entró con su cuenta (Equipo → invitar). Al email escrito en una ficha sin cuenta no se le manda nada.' },
+                        { tipo: 'nota', variante: 'dato', texto: 'Quien tiene la app en el celular recibe también una notificación de cada turno. Si su rol solo ve su agenda, le llegan únicamente los suyos.' },
+                    ],
+                },
+                {
+                    id: 'costo-de-whatsapp', titulo: 'Cuánto cuestan los recordatorios por WhatsApp',
+                    pista: 'precio por mensaje, cobro de Meta, cuánto se gasta por mes, mensajes gratis',
+                    bloques: [
+                        { tipo: 'parrafo', texto: 'Los mensajes que salen solos desde tu WhatsApp Business los cobra Meta, en dólares, a la tarjeta que cargás en tu cuenta de Meta. Órbita no te cobra los mensajes.' },
+                        { tipo: 'parrafo', texto: 'En Recordatorios y mensajes está el precio de cada uno y una tabla con lo que sería por mes, de 100 a 1.000 recordatorios. Meta puede cambiar los precios: el dato final está en su cuenta.' },
+                        { tipo: 'nota', variante: 'dato', texto: 'El recordatorio por email es gratis, y los mensajes que mandás vos desde tu WhatsApp con un toque tampoco los cobra Meta.' },
+                    ],
+                },
+                {
+                    id: 'manejar-por-whatsapp', titulo: 'Manejar tu negocio por WhatsApp',
+                    pista: 'escribirle a Orbi, el lunes no trabajo, cerrar un día, cambiar un precio, varios negocios con el mismo celular',
+                    bloques: [
+                        { tipo: 'parrafo', texto: 'Le escribís a Orbi al WhatsApp de Órbita desde el celular que cargaste en tu negocio y te reconoce solo. El número está en Recordatorios y mensajes, en **Manejá tu agenda por WhatsApp**. Tus clientes no ven esa charla.' },
+                        { tipo: 'campos', items: [
+                            { label: 'Preguntarle', texto: 'Qué turnos hay hoy o el viernes, qué horarios quedan libres, cuánto se facturó y qué servicios hay.' },
+                            { label: 'Cerrar o abrir la agenda', texto: '«El lunes no trabajo» cierra el día, entero o en un rato, para todos o para una persona. Si ya había turnos, te avisa cuántos: no los cancela solo.' },
+                            { label: 'Turnos', texto: 'Anotar uno, moverlo, cancelarlo o marcar que vino o que faltó.' },
+                            { label: 'Servicios y plata', texto: 'Cambiar un precio o la duración, sumar un servicio, anotar un gasto o un adelanto.' },
+                        ] },
+                        { tipo: 'parrafo', texto: 'Antes de cambiar algo te muestra qué va a hacer y espera que toques **Confirmar**.' },
+                        { tipo: 'parrafo', texto: 'Si con el mismo celular tenés más de un negocio, Orbi te pregunta con cuál seguir. También podés nombrarlo («en la barbería, el lunes no trabajo») o escribirle «cambiar de negocio».' },
+                        { tipo: 'nota', variante: 'dato', texto: 'Es del Avanzado y también anda en los días de prueba. Lo usan el dueño y los administradores; otro celular se suma con el código de **Sumar otro número**.' },
                     ],
                 },
                 {
@@ -418,7 +482,7 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                     bloques: [
                         { tipo: 'parrafo', texto: 'En Avanzado → **Te toca volver** le ponés a cada servicio cada cuánto conviene volver (por ejemplo, el service de pestañas cada 3 semanas). [[Usar sugeridos]] completa los tiempos típicos y después los ajustás.' },
                         { tipo: 'parrafo', texto: 'Cuando se cumple ese tiempo y la persona no volvió ni tiene otro turno, le llega un WhatsApp con el botón para reservar. Sale solo, de 10 a 20 h y una vez por visita. Abajo está la lista de a quiénes les toca volver, con [[Escribirle]] para mandarle un mensaje vos.' },
-                        { tipo: 'nota', variante: 'aviso', texto: 'Necesita tu WhatsApp conectado en Mensajes. Al prender la función se pide a Meta el mensaje (o con [[Crear el mensaje]]); Meta lo revisa una vez y hasta que lo aprueba no sale ningún aviso.' },
+                        { tipo: 'nota', variante: 'aviso', texto: 'Con tu WhatsApp conectado, al prender la función se pide a Meta el mensaje (o con [[Crear el mensaje]]); Meta lo revisa una vez y hasta que lo aprueba no sale ningún aviso. Si no conectaste WhatsApp, le llega por correo a quien dejó su email.' },
                     ],
                 },
                 {

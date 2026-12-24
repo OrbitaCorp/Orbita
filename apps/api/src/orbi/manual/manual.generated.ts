@@ -10,7 +10,7 @@
 import type { ManualGenerado } from './manual.types';
 
 export const MANUAL_GENERADO: ManualGenerado = {
-  "version": "2fd6c4a53a6c0a33",
+  "version": "c9b55353fa60dca0",
   "temas": [
     {
       "id": "panel-y-tienda",
@@ -1225,7 +1225,21 @@ export const MANUAL_GENERADO: ManualGenerado = {
           "capitulo": "Ganancias",
           "titulo": "Pagarle a alguien del equipo",
           "pista": "liquidar, marcar como pagado, deshacer un pago, alquiler",
-          "texto": "1. Abrí su liquidación: Tocá a la persona en Ganancias. Se ve la cuenta renglón por renglón y los turnos que la componen.\n2. Registrá el pago: Tocá Marcar como pagado · $…. Queda al día hasta hoy y lo pendiente vuelve a cero.\n\nSi la persona alquila el lugar, es al revés: ella le paga al negocio, y el botón es Registrar cobro · $….\n\nAbajo de la liquidación está la lista de pagos hechos, del más nuevo al más viejo. Si el último se registró por error, \"Deshacer\" lo borra y lo que cubría vuelve a figurar como pendiente. Solo se puede deshacer el último.\n\n\"Cambiar cómo cobra\" cambia su forma de pago, y \"Avisarle\" arma un mensaje con su liquidación para mandarle por WhatsApp.\n\nDato: Quien solo ve lo suyo ve Mis ganancias: su liquidación y sus pagos, sin poder registrar ni deshacer."
+          "texto": "1. Abrí su liquidación: Tocá a la persona en Ganancias. Se ve la cuenta renglón por renglón y los turnos que la componen.\n2. Registrá el pago: Tocá Marcar como pagado · $…. Queda al día hasta hoy y lo pendiente vuelve a cero.\n\nSi le diste adelantos, se restan solos: la liquidación muestra cuánto le corresponde, cuánto ya le adelantaste y lo que queda por pagarle. Un adelanto que no entra entero queda para la próxima.\n\nSi la persona alquila el lugar, es al revés: ella le paga al negocio, y el botón es Registrar cobro · $….\n\nAbajo de la liquidación está la lista de pagos hechos, del más nuevo al más viejo. Si el último se registró por error, \"Deshacer\" lo borra y lo que cubría vuelve a figurar como pendiente. Solo se puede deshacer el último.\n\n\"Cambiar cómo cobra\" cambia su forma de pago, y \"Avisarle\" arma un mensaje con su liquidación para mandarle por WhatsApp.\n\nDato: Quien solo ve lo suyo ve Mis ganancias: su liquidación, sus pagos y sus adelantos, sin poder registrar ni deshacer pagos."
+        },
+        {
+          "id": "turnos.gastos-y-adelantos",
+          "capitulo": "Ganancias",
+          "titulo": "Anotar gastos y adelantos",
+          "pista": "alquiler, insumos, luz, vale, adelanto de sueldo, cuánto queda limpio, gastos del barbero",
+          "texto": "En Ganancias, la parte Gastos junta lo que sale: tocá para anotar uno, con su monto, la fecha y en qué fue. Arriba ves lo que queda de verdad: lo del negocio menos los gastos.\n\nCon equipo podés elegir Gasto del negocio o Adelanto. El adelanto es para una persona y se descuenta solo de su próximo pago.\n\nCada persona del equipo, desde su cuenta, anota sus propios gastos (herramientas, viajes, monotributo) y ve cuánto le queda limpio. Eso es solo suyo: no se resta de lo que gana el negocio.\n\nOjo: Un adelanto que ya se descontó en un pago no se puede borrar. Si estuvo mal, primero hay que deshacer ese pago."
+        },
+        {
+          "id": "turnos.metricas",
+          "capitulo": "Ganancias",
+          "titulo": "Métricas del negocio y de cada persona",
+          "pista": "ocupación, promedio por turno, clientes que vuelven, ausencias, servicio más pedido, comparar el equipo",
+          "texto": "En Ganancias, la parte Métricas muestra cómo viene el período y lo compara con la misma cantidad de días del anterior.\n\n- Promedio por turno: Lo facturado dividido por los turnos atendidos.\n- Ocupación: Qué parte del horario de atención estuvo tomada.\n- Clientes que vuelven: De los que vinieron en el período, cuántos ya habían venido o vinieron más de una vez.\n- Ausencias: Los que no vinieron, y qué parte son de los turnos que tenían que venir.\n\nDebajo están lo facturado por día y lo que más se pide. El dueño elige De quién ver los números y compara al equipo lado a lado; quien solo ve lo suyo ve los propios."
         },
         {
           "id": "turnos.reglas",
@@ -1239,7 +1253,28 @@ export const MANUAL_GENERADO: ManualGenerado = {
           "capitulo": "Reservas",
           "titulo": "El recordatorio automático",
           "pista": "avisar antes del turno, que no falten, recordatorio por email o WhatsApp",
-          "texto": "En Recordatorios y mensajes, el Recordatorio automático le llega solo a cada persona antes de su turno confirmado, con el link para cancelar o cambiar.\n\n- Sin recordatorio: No se manda nada.\n- Por email: Gratis, a quien dejó su email al reservar.\n- Por WhatsApp: Desde el número del negocio. Hace falta tener WhatsApp Business conectado (más abajo en la misma pantalla), y Meta cobra cada mensaje a la cuenta del negocio. A quien no tiene un celular que se pueda usar le llega por email.\n\nEn Cuándo sale elegís cuántas horas antes. Se guarda con \"Guardar cambios\".\n\nDato: Por WhatsApp, el mensaje lo tiene que aprobar Meta: la pantalla dice si ya está aprobado. Mientras tanto, o si Meta lo pausa, sale por email.\n\nDato: Además, Órbita manda un email cuando reservan, cuando se confirma, cuando cambia el horario y cuando se cancela."
+          "texto": "En Recordatorios y mensajes, el Recordatorio automático le llega solo a cada persona antes de su turno confirmado, con el link para cancelar o cambiar.\n\n- Sin recordatorio: No se manda nada.\n- Por email: Gratis, a quien dejó su email al reservar.\n- Por WhatsApp: Desde el número del negocio. Hace falta tener WhatsApp Business conectado (más abajo en la misma pantalla), y Meta cobra cada mensaje a la cuenta del negocio. A quien no tiene un celular que se pueda usar le llega por email.\n\nEn Cuándo sale elegís cuántas horas antes. Se guarda con \"Guardar cambios\".\n\nDato: Por WhatsApp, el mensaje lo tiene que aprobar Meta: la pantalla dice si ya está aprobado. Mientras tanto, o si Meta lo pausa, sale por email."
+        },
+        {
+          "id": "turnos.que-avisa-orbita",
+          "capitulo": "Reservas",
+          "titulo": "Qué correos manda Órbita y cómo apagarlos",
+          "pista": "emails automáticos, avisos al dueño, avisos al barbero, resumen de la semana, turnos de hoy, gracias por venir",
+          "texto": "En Recordatorios y mensajes, Qué avisa Órbita por correo muestra los correos que salen solos, sin costo, y tiene un interruptor para cada uno. Se guarda al tocarlo.\n\n- A tus clientes, siempre: Cuando reservan, cuando se confirma, cuando cambia el horario, cuando se cancela, cuando les toca un lugar de la lista de espera y cuando pagan la seña con Mercado Pago. Estos no se apagan.\n- A tus clientes, si querés: Gracias por venir, al día siguiente, con el link para sacar otro turno. Te esperábamos, a quien faltó: viene apagado. Si ese mensaje ya sale solo por tu WhatsApp, no se repite por correo.\n- A vos: Cada turno que alguien saca, cancela o cambia por su cuenta, las señas que se pagan, los turnos de hoy a las 7 de la mañana y, los lunes, cómo fue la semana.\n- A tu equipo: A cada persona, solo lo suyo: los turnos de su agenda, sus turnos de hoy, los pagos y adelantos que le registrás en Ganancias y su semana.\n\nDato: Al equipo le llegan recién cuando entró con su cuenta (Equipo → invitar). Al email escrito en una ficha sin cuenta no se le manda nada.\n\nDato: Quien tiene la app en el celular recibe también una notificación de cada turno. Si su rol solo ve su agenda, le llegan únicamente los suyos."
+        },
+        {
+          "id": "turnos.costo-de-whatsapp",
+          "capitulo": "Reservas",
+          "titulo": "Cuánto cuestan los recordatorios por WhatsApp",
+          "pista": "precio por mensaje, cobro de Meta, cuánto se gasta por mes, mensajes gratis",
+          "texto": "Los mensajes que salen solos desde tu WhatsApp Business los cobra Meta, en dólares, a la tarjeta que cargás en tu cuenta de Meta. Órbita no te cobra los mensajes.\n\nEn Recordatorios y mensajes está el precio de cada uno y una tabla con lo que sería por mes, de 100 a 1.000 recordatorios. Meta puede cambiar los precios: el dato final está en su cuenta.\n\nDato: El recordatorio por email es gratis, y los mensajes que mandás vos desde tu WhatsApp con un toque tampoco los cobra Meta."
+        },
+        {
+          "id": "turnos.manejar-por-whatsapp",
+          "capitulo": "Reservas",
+          "titulo": "Manejar tu negocio por WhatsApp",
+          "pista": "escribirle a Orbi, el lunes no trabajo, cerrar un día, cambiar un precio, varios negocios con el mismo celular",
+          "texto": "Le escribís a Orbi al WhatsApp de Órbita desde el celular que cargaste en tu negocio y te reconoce solo. El número está en Recordatorios y mensajes, en Manejá tu agenda por WhatsApp. Tus clientes no ven esa charla.\n\n- Preguntarle: Qué turnos hay hoy o el viernes, qué horarios quedan libres, cuánto se facturó y qué servicios hay.\n- Cerrar o abrir la agenda: «El lunes no trabajo» cierra el día, entero o en un rato, para todos o para una persona. Si ya había turnos, te avisa cuántos: no los cancela solo.\n- Turnos: Anotar uno, moverlo, cancelarlo o marcar que vino o que faltó.\n- Servicios y plata: Cambiar un precio o la duración, sumar un servicio, anotar un gasto o un adelanto.\n\nAntes de cambiar algo te muestra qué va a hacer y espera que toques Confirmar.\n\nSi con el mismo celular tenés más de un negocio, Orbi te pregunta con cuál seguir. También podés nombrarlo («en la barbería, el lunes no trabajo») o escribirle «cambiar de negocio».\n\nDato: Es del Avanzado y también anda en los días de prueba. Lo usan el dueño y los administradores; otro celular se suma con el código de Sumar otro número."
         },
         {
           "id": "turnos.whatsapp-y-orbi",
@@ -1295,7 +1330,7 @@ export const MANUAL_GENERADO: ManualGenerado = {
           "capitulo": "Avanzado",
           "titulo": "Te toca volver: el aviso por WhatsApp",
           "pista": "mantenimiento, service de pestañas, recordar que vuelva, cuándo debe venir de nuevo",
-          "texto": "En Avanzado → Te toca volver le ponés a cada servicio cada cuánto conviene volver (por ejemplo, el service de pestañas cada 3 semanas). \"Usar sugeridos\" completa los tiempos típicos y después los ajustás.\n\nCuando se cumple ese tiempo y la persona no volvió ni tiene otro turno, le llega un WhatsApp con el botón para reservar. Sale solo, de 10 a 20 h y una vez por visita. Abajo está la lista de a quiénes les toca volver, con \"Escribirle\" para mandarle un mensaje vos.\n\nOjo: Necesita tu WhatsApp conectado en Mensajes. Al prender la función se pide a Meta el mensaje (o con \"Crear el mensaje\"); Meta lo revisa una vez y hasta que lo aprueba no sale ningún aviso."
+          "texto": "En Avanzado → Te toca volver le ponés a cada servicio cada cuánto conviene volver (por ejemplo, el service de pestañas cada 3 semanas). \"Usar sugeridos\" completa los tiempos típicos y después los ajustás.\n\nCuando se cumple ese tiempo y la persona no volvió ni tiene otro turno, le llega un WhatsApp con el botón para reservar. Sale solo, de 10 a 20 h y una vez por visita. Abajo está la lista de a quiénes les toca volver, con \"Escribirle\" para mandarle un mensaje vos.\n\nOjo: Con tu WhatsApp conectado, al prender la función se pide a Meta el mensaje (o con \"Crear el mensaje\"); Meta lo revisa una vez y hasta que lo aprueba no sale ningún aviso. Si no conectaste WhatsApp, le llega por correo a quien dejó su email."
         },
         {
           "id": "turnos.catalogo-online",

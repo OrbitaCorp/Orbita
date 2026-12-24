@@ -427,7 +427,8 @@ describe('cobro de un negocio de Turnos', () => {
       const [item] = preference.create.mock.calls[0][0].body.items;
       return [item.title, item.unit_price];
     };
-    expect(await cobro('independiente')).toEqual(['Órbita Turnos — plan Independiente + Avanzado', 19900]);
+    expect(await cobro('independiente')).toEqual(['Órbita Turnos — plan Independiente + Avanzado', 17900]);
+    expect(await cobro('equipo')).toEqual(['Órbita Turnos — plan Equipo + Avanzado', 31900]);
     expect(await cobro('centro')).toEqual(['Órbita Turnos — plan Centro', 39900]);
   });
 

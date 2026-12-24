@@ -77,11 +77,14 @@ export class WhatsappRecordatoriosService {
     const hora = (ahora.getUTCHours() + 21) % 24;
     if (hora < 10 || hora >= 20) return cuenta;
     for (const businessId of await this.avanzado.negociosConVolver()) {
-      if ((await this.estadoPlantillaVolver(businessId))?.estado !== 'APPROVED') continue;
+      // Sin WhatsApp conectado sale por correo. Con WhatsApp y el mensaje todavía en revisión se espera, para no gastar
+      // el aviso de esa visita por el canal que menos se lee.
+      const conWhatsapp = (await this.estadoPlantillaVolver(businessId))?.estado === 'APPROVED';
+      if (!conWhatsapp && (await this.whatsapp.estado(businessId)).connected) continue;
       const negocio = (await this.avanzado.negocio(businessId))?.nombre ?? 'el negocio';
       const lista = (await this.avanzado.paraVolver(businessId, ahora, false)).slice(0, MAX_VOLVER_POR_CORRIDA);
       for (const p of lista) {
-        const numero = numeroWhatsApp(p.clienteTelefono);
+        const numero = conWhatsapp ? numeroWhatsApp(p.clienteTelefono) : null;
         let ok = false;
         if (numero) {
           try {
@@ -90,6 +93,13 @@ export class WhatsappRecordatoriosService {
             ok = true;
           } catch (e) {
             this.logger.warn(`"Te toca volver" de la reserva ${p.reservaId}: no salió — ${describeError(e)}`);
+          }
+        }
+        if (!ok && p.clienteEmail) {
+          try {
+            ok = await this.avisos.tocaVolver({ ...p, clienteEmail: p.clienteEmail }, tiempoDicho(p.dias));
+          } catch (e) {
+            this.logger.warn(`"Te toca volver" por correo de la reserva ${p.reservaId}: no salió — ${describeError(e)}`);
           }
         }
         // Se anota aunque no salga: un teléfono que no sirve no tiene que reintentarse cada 5 minutos.

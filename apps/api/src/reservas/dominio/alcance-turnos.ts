@@ -56,6 +56,14 @@ function equipoDe(datos: unknown): { personas: Obj[]; roles: Obj[] } {
   return { personas: objetos(e?.personas), roles: objetos(e?.roles) };
 }
 
+export interface PersonaDelEquipo { id: string; nombre: string; email: string; memberId: string | null; recursoId: string | null; rolId: string }
+
+/** Las fichas del equipo, con lo que hace falta para nombrarlas y avisarles. */
+export const personasDelEquipo = (datos: unknown): PersonaDelEquipo[] =>
+  equipoDe(datos).personas.map((p) => ({
+    id: texto(p.id), nombre: texto(p.nombre), email: texto(p.email).trim(), memberId: texto(p.memberId) || null, recursoId: texto(p.recursoId) || null, rolId: texto(p.rolId),
+  }));
+
 /**
  * Lo que alcanza una cuenta: se la reconoce por su id y, si su ficha es de antes
  * de las cuentas, por su email (solo una ficha que no es ya de otra cuenta). Sin

@@ -39,6 +39,7 @@ export interface ParaVolver {
   clienteId: string;
   clienteNombre: string;
   clienteTelefono: string | null;
+  clienteEmail: string | null;
   servicioId: string;
   servicioNombre: string;
   /** AAAA-MM-DD de esa última visita. */
@@ -181,7 +182,7 @@ export class ReservasAvanzadoService {
               businessId, modulo: 'TURNOS', estado: 'COMPLETADA', servicioId, clienteId: { not: null },
               inicio: { lte: new Date(ahora.getTime() - dias * dia), gte: new Date(ahora.getTime() - (dias + VENTANA_DIAS) * dia) },
             },
-            select: { id: true, clienteId: true, clienteNombre: true, clienteTelefono: true, servicio: true, inicio: true, fecha: true, datos: true },
+            select: { id: true, clienteId: true, clienteNombre: true, clienteTelefono: true, clienteEmail: true, servicio: true, inicio: true, fecha: true, datos: true },
             orderBy: { inicio: 'desc' },
             take: MAX_POR_NEGOCIO,
           }).then((l) => l.map((r) => ({ ...r, servicioId, dias }))),
@@ -208,7 +209,7 @@ export class ReservasAvanzadoService {
       const avisadoEn = typeof obj(obj(c.datos)?.volver)?.en === 'string' ? (obj(obj(c.datos)?.volver)!.en as string) : null;
       if (!conAvisados && avisadoEn) continue;
       out.push({
-        reservaId: c.id, businessId, clienteId: c.clienteId!, clienteNombre: c.clienteNombre, clienteTelefono: c.clienteTelefono,
+        reservaId: c.id, businessId, clienteId: c.clienteId!, clienteNombre: c.clienteNombre, clienteTelefono: c.clienteTelefono, clienteEmail: c.clienteEmail,
         servicioId: c.servicioId, servicioNombre: typeof obj(c.servicio)?.nombre === 'string' ? (obj(c.servicio)!.nombre as string) : 'tu turno',
         fecha: c.fecha, dias: c.dias, avisadoEn,
       });

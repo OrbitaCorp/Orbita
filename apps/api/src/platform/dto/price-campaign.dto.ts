@@ -88,8 +88,9 @@ export class UpdateTurnosPlanPricesDto {
   @IsDefined() @ValidateNested() @Type(() => PreciosPlanesTurnosDto) belleza!: PreciosPlanesTurnosDto;
   @IsDefined() @ValidateNested() @Type(() => PreciosPlanesTurnosDto) profesionales!: PreciosPlanesTurnosDto;
   @IsDefined() @ValidateNested() @Type(() => PreciosPlanesTurnosDto) bienestar!: PreciosPlanesTurnosDto;
-  /** Lo que suma el Avanzado de Turnos, igual en todos los rubros. Sin mandarlo queda como estaba. */
+  /** Lo que suma el Avanzado de Turnos en Equipo y en Independiente, igual en todos los rubros. Sin mandarlo queda como estaba. */
   @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(1) avanzado?: number;
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(1) avanzadoIndependiente?: number;
 }
 
 // Prender o apagar un módulo en el alta (modulos-alta.ts).

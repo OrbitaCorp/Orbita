@@ -4,6 +4,7 @@ import { Store, AlertCircle, ArrowRight } from 'lucide-react'
 import { tenantUrl, apexUrl } from '@/lib/tenant'
 import { OrbitaLogo } from '@/design-system/components/OrbitaLogo'
 import { ElegirEspacio } from '@/components/cuenta/ElegirEspacio'
+import { anchoDeLaTarjeta } from '@/components/cuenta/rubrosDeEspacios'
 import type { ElegirEspacio as OpcionesDeEspacio } from '@/lib/auth/espacios'
 
 // Único punto de aterrizaje del flujo de Google OAuth (storefront y apex —
@@ -103,7 +104,7 @@ export default function GoogleCallback() {
       <div style={{ minHeight: '100vh', background: 'var(--color-surface)', display: 'grid', placeItems: 'center', padding: 16 }}>
         <div style={{
           background: 'var(--color-bg)', border: '1px solid var(--color-border)', boxSizing: 'border-box',
-          borderRadius: 16, padding: '36px 28px 24px', width: '100%', maxWidth: 420, boxShadow: '0 1px 3px rgba(15,23,42,0.06)',
+          borderRadius: 16, padding: '36px 28px 24px', width: '100%', maxWidth: anchoDeLaTarjeta(opciones.espacios.length), boxShadow: '0 1px 3px rgba(15,23,42,0.06)',
         }}>
           <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 20 }}>
             <OrbitaLogo size={44} />

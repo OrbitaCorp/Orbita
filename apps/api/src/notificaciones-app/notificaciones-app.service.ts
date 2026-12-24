@@ -140,10 +140,10 @@ export class NotificacionesAppService {
 
   // ── Envío ─────────────────────────────────────────────────────────────────
 
-  /** Manda el aviso a los teléfonos del negocio que les corresponde. Nunca tira. */
-  async enviar(businessId: string, aviso: AvisoAlCelular): Promise<void> {
+  /** Manda el aviso a los teléfonos del negocio que les corresponde (`solo` o `salvo` esas cuentas). Nunca tira. */
+  async enviar(businessId: string, aviso: AvisoAlCelular, cuentas: { solo?: string[]; salvo?: string[] } = {}): Promise<void> {
     try {
-      await this.enviarATodos(businessId, aviso);
+      await this.enviarATodos(businessId, aviso, cuentas);
     } catch (e) {
       this.logger.warn(`No se pudo mandar "${aviso.evento}" al celular (negocio ${businessId}): ${describir(e)}`);
     }
@@ -154,7 +154,7 @@ export class NotificacionesAppService {
   // pendiente después de responder el pedido que disparó el aviso casi no
   // recibe CPU (apps/api/DEPLOYMENT.md). Una vez que el pedido a Expo salió,
   // el aviso llega aunque lo que sigue (anotar, recibos, limpieza) se demore.
-  private async enviarATodos(businessId: string, aviso: AvisoAlCelular): Promise<void> {
+  private async enviarATodos(businessId: string, aviso: AvisoAlCelular, { solo, salvo }: { solo?: string[]; salvo?: string[] }): Promise<void> {
     const ahora = new Date();
     const desde = new Date(ahora.getTime() - GRACIA_DE_ROTACION_MS);
 
@@ -165,12 +165,12 @@ export class NotificacionesAppService {
         refreshToken: { is: { expiresAt: { gt: ahora }, OR: [{ revokedAt: null }, { replacedAt: { gt: desde } }] } },
       },
       select: {
-        id: true, token: true, ticketId: true, ticketEn: true,
+        id: true, token: true, ticketId: true, ticketEn: true, memberId: true,
         member: { select: { role: { select: { name: true, notificationEvents: true } } } },
         business: { select: { subdomain: true } },
       },
     });
-    const destinatarios = dispositivos.filter((d) => leCorresponde(d.member.role, aviso.evento));
+    const destinatarios = dispositivos.filter((d) => leCorresponde(d.member.role, aviso.evento) && (!solo || solo.includes(d.memberId)) && !salvo?.includes(d.memberId));
 
     if (destinatarios.length) {
       const tickets = await this.expo.enviar(destinatarios.map((d) => armarMensaje(d.token, aviso, d.business.subdomain)));

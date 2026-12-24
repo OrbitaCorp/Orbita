@@ -52,7 +52,9 @@ export type DispatchPayload = {
   };
   // La notificación del celular. Sin esto usa title/body, y la pantalla que
   // abre al tocarla sale del evento y del recurso (rutaDelAviso).
-  celular?: { titulo?: string; cuerpo?: string; ruta?: string };
+  // `solo`: a esas cuentas y a nadie más, por ningún otro canal (el turno que le cargaron a un barbero).
+  // `salvo`: a todos los que les toque por su rol menos esas (la gente que solo ve su agenda, y no es esta).
+  celular?: { titulo?: string; cuerpo?: string; ruta?: string; solo?: string[]; salvo?: string[] };
 };
 
 // (RBT-645) El motor de notificaciones. `dispatch()` es el único punto de
@@ -109,8 +111,9 @@ export class NotificationsService {
             titulo: payload.celular?.titulo ?? payload.title,
             cuerpo: payload.celular?.cuerpo ?? payload.body,
             ruta: payload.celular?.ruta ?? rutaDelAviso(event, payload.resourceType, payload.resourceId),
-          })
+          }, ...(payload.celular?.solo || payload.celular?.salvo ? [{ solo: payload.celular.solo, salvo: payload.celular.salvo }] : []))
         : null;
+    if (payload.celular?.solo) { await alCelular; return; }
 
     if (prefs.panel) {
       await this.prisma.notification.create({

@@ -7,19 +7,20 @@ import { fijarReloj, SEMANA_PARTIDA } from '../../horario'
 import type { TurnoAgenda } from '../../datos/agenda'
 import { rolesDe, type Persona } from '../../datos/equipo'
 import {
-  avanzadoRecomendado, avisoDeAgendas, avisoDeAvanzado, avisoDeEquipo, avisoDeFinDePrueba, fraseDeResultados, montoTurnos, planRecomendado, PRECIOS_TURNOS_POR_DEFECTO, sumaDelAvanzado,
+  avanzadoRecomendado, avisoDeAgendas, avisoDeAvanzado, avisoDeEquipo, avisoDeFinDePrueba, fraseDeResultados, montoTurnos, planRecomendado, preciosDelAvanzado, preguntaTamano, PRECIOS_TURNOS_POR_DEFECTO, sumaDelAvanzado,
   type PlanDelPanel,
 } from '../../datos/planes'
 import { funcionesDe } from '../avanzado/datosAvanzado'
 import AvanzadoTurnos from '../avanzado/AvanzadoTurnos'
 import { TarjetaAvanzado } from '../configuracion/SuscripcionTurnos'
+import { PlanDelAlta } from '../../datos/PlanDelAlta'
 import Equipo from '../Equipo'
 import Espacios from '../Espacios'
 import Ganancias from '../Ganancias'
 
 const precios = { independiente: 12900, equipo: 24900, centro: 39900 }
 const plan = (vigente: PlanDelPanel['vigente'], elegido = vigente, contrato = false): PlanDelPanel => ({
-  vigente, elegido, precios, avanzado: { vigente: contrato || vigente === 'centro', elegido: contrato, precio: 7000 },
+  vigente, elegido, precios, avanzado: { vigente: contrato || vigente === 'centro', elegido: contrato, precio: elegido === 'independiente' ? 5000 : 7000 },
 })
 const texto = (h: string) => h.replace(/<style>[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
 const nada = () => {}
@@ -137,12 +138,12 @@ describe('el modelo: el plan es el tamaño y el Avanzado se suma a cualquiera', 
     const r = rubroPorKey(key)
     const p = planRecomendado(r)
     const grupo = r.familia === 'salud' ? 'profesionales' : r.familia === 'belleza' ? 'belleza' : 'bienestar'
-    return montoTurnos(PRECIOS_TURNOS_POR_DEFECTO[grupo], PRECIOS_TURNOS_POR_DEFECTO.avanzado, p, avanzadoRecomendado(r))
+    return montoTurnos(PRECIOS_TURNOS_POR_DEFECTO[grupo], preciosDelAvanzado(PRECIOS_TURNOS_POR_DEFECTO), p, avanzadoRecomendado(r))
   }
 
   it('lo que se le recomienda a cada tipo de negocio', () => {
-    for (const k of ['unas', 'pestanas', 'estilista']) expect(recomendado(k)).toBe(19900)
-    for (const k of ['podologia', 'nutricion']) expect(recomendado(k)).toBe(22900)
+    for (const k of ['unas', 'pestanas', 'estilista']) expect(recomendado(k)).toBe(17900)
+    for (const k of ['podologia', 'nutricion']) expect(recomendado(k)).toBe(20900)
     for (const k of ['maquillaje', 'tatuajes', 'clases']) expect(recomendado(k)).toBe(12900)
     for (const k of ['psico', 'kinesio', 'fono', 'consulta', 'medicina-alternativa']) expect(recomendado(k)).toBe(15900)
     for (const k of ['barberia', 'peluqueria', 'estetica', 'depilacion', 'spa', 'electro']) expect(recomendado(k)).toBe(31900)
@@ -151,7 +152,7 @@ describe('el modelo: el plan es el tamaño y el Avanzado se suma a cualquiera', 
   })
 
   it('el aviso del hub: falta contratarlo, se está probando, o nada', () => {
-    expect(avisoDeAvanzado(plan('independiente'))).toMatchObject({ tipo: 'frena', titulo: 'Sumá el Avanzado por $7.000 por mes' })
+    expect(avisoDeAvanzado(plan('independiente'))).toMatchObject({ tipo: 'frena', titulo: 'Sumá el Avanzado por $5.000 por mes' })
     expect(avisoDeAvanzado(plan('centro', 'independiente'))).toMatchObject({ tipo: 'prueba' })
     for (const p of [plan('independiente', 'independiente', true), plan('centro', 'equipo', true), plan('centro'), null]) expect(avisoDeAvanzado(p)).toBeNull()
   })
@@ -161,9 +162,9 @@ describe('el modelo: el plan es el tamaño y el Avanzado se suma a cualquiera', 
     expect(avisoDeFinDePrueba(plan('centro', 'independiente'))).toBeNull()
     expect(avisoDeFinDePrueba({ ...plan('centro', 'independiente'), finDePrueba: fin })).toMatchObject({
       titulo: 'Tu prueba gratis termina el 22 de diciembre',
-      texto: 'Orbi contestó 42 mensajes y sacó 9 turnos. Elegiste Independiente, $12.900 por mes. Para que Orbi siga contestando, sumá el Avanzado por $7.000 por mes más.',
+      texto: 'Orbi contestó 42 mensajes y sacó 9 turnos. Elegiste Independiente, $12.900 por mes. Para que Orbi siga contestando, sumá el Avanzado por $5.000 por mes más.',
     })
-    expect(avisoDeFinDePrueba({ ...plan('centro', 'independiente', true), finDePrueba: { ...fin, resultados: null } })?.texto).toBe('Seguís con Independiente + Avanzado por $19.900 por mes.')
+    expect(avisoDeFinDePrueba({ ...plan('centro', 'independiente', true), finDePrueba: { ...fin, resultados: null } })?.texto).toBe('Seguís con Independiente + Avanzado por $17.900 por mes.')
   })
 
   it('la frase de lo que hizo no muestra ceros', () => {
@@ -171,6 +172,43 @@ describe('el modelo: el plan es el tamaño y el Avanzado se suma a cualquiera', 
       .toBe('Orbi contestó 42 mensajes y sacó 9 turnos. Salieron 4 avisos de «te toca volver». La tarjeta de fidelidad dio 1 turno de premio.')
     expect(fraseDeResultados({ mensajes: 0, turnos: 1, avisos: 0, premios: 0 })).toBe('Orbi sacó 1 turno.')
     expect(fraseDeResultados({ mensajes: 0, turnos: 0, avisos: 0, premios: 0 })).toBeNull()
+  })
+})
+
+describe('el plan en el alta', () => {
+  const alta = (key: string, elegido: PlanDelPanel['elegido'], avanzado = false, declarado: PlanDelPanel['elegido'] | null = elegido) =>
+    texto(renderToStaticMarkup(createElement(PlanDelAlta, {
+      rubro: rubroPorKey(key), precios: PRECIOS_TURNOS_POR_DEFECTO, plan: elegido, onPlan: nada, declarado, avanzado, onAvanzado: nada, dias: 25,
+    }))).replace(/\u00a0/g, ' ')
+
+  it('suma el tamaño y el Avanzado en un solo precio', () => {
+    expect(alta('barberia', 'independiente')).toContain('Plan Independiente $ 12.900 por mes')
+    expect(alta('barberia', 'independiente', true)).toContain('Plan Independiente + Avanzado $ 17.900 por mes')
+    const t = alta('barberia', 'equipo', true)
+    for (const si of ['Solo yo', 'Hasta 5 barberos', 'Cada barbero entra con su usuario', '+ $ 7.000 por mes', 'Plan Equipo + Avanzado $ 31.900 por mes', '$ 4.980 por barbero']) expect(t).toContain(si)
+  })
+
+  it('en Centro el Avanzado viene incluido: no se ofrece ni se suma', () => {
+    const t = alta('barberia', 'centro', true)
+    expect(t).toContain('Ya incluido')
+    expect(t).not.toContain('Sumar el Avanzado')
+    expect(t).toContain('Plan Centro $ 39.900 por mes')
+  })
+
+  it('si elige menos de lo que dijo tener, cuenta qué queda afuera y cuánto es la diferencia', () => {
+    const t = alta('barberia', 'independiente', false, 'equipo')
+    expect(t).toContain('Nos dijiste «Hasta 5 barberos»')
+    expect(t).toContain('$ 12.000 por mes')
+    expect(alta('barberia', 'equipo', false, 'centro')).toContain('entran 5')
+    for (const d of ['independiente', 'equipo', null] as const) expect(alta('barberia', 'equipo', false, d)).not.toContain('Nos dijiste')
+  })
+
+  it('en un rubro por cabinas no habla de personas', () => {
+    const t = alta('estetica', 'independiente')
+    expect(t).toContain('1 cabina')
+    expect(t).not.toContain('Solo yo')
+    expect(preguntaTamano(rubroPorKey('estetica'))).toBe('¿Cuántas cabinas tenés?')
+    expect(preguntaTamano(rubroPorKey('barberia'))).toBe('¿Cuántos atienden?')
   })
 })
 

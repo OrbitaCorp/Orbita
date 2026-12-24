@@ -18,17 +18,26 @@
 // turnos (señas y pagos), y ocupa el lugar de "Queda para el negocio", que ya
 // está en "Cómo se reparte". Los pagos al equipo se guardan (datos/equipo.ts).
 //
+// Lo pendiente es siempre lo que se debe HOY (del último pago en adelante, menos los adelantos), sin importar el período
+// que se mira: el pago deja al día hasta hoy, así que tiene que cubrir todo (datos/movimientos.ts).
+//
+// Arriba se elige qué mirar: la liquidación, los gastos y adelantos (GastosTurnos) o las métricas (MetricasTurnos).
+//
 // Quien atiende solo (plan Independiente, sin equipo) no tiene con quién repartir: ve lo facturado, lo cobrado,
 // cuánto deja cada turno y la lista de lo que atendió.
 import { useEffect, useState } from 'react'
 import { Banknote, Building2, CalendarCheck, Check, ChevronRight, Clock3, HandCoins, MessageCircle, Settings2, Undo2, Users, Wallet } from 'lucide-react'
 import { Encabezado, Kpi, Modal, Sigla, Vacio } from '@/design-system/reservas/piezas'
-import { horaTxt, type Cliente, type RubroTurnos } from '@/modules/turnos/datos'
+import { horaTxt, type Cliente, type Recurso, type RubroTurnos } from '@/modules/turnos/datos'
 import { Segmentado } from './configuracion/ui'
 import { DatoFila } from './piezasPanel'
 import { diasEntre } from '@/lib/reservas/fechas'
 import { sumarCobros, type Cobros, type CobrosPorAgenda } from '../datos/resumen'
 import { CamposPago } from './PagoPersona'
+import GastosTurnos from './GastosTurnos'
+import MetricasTurnos from './MetricasTurnos'
+import { pendienteDe, type Movimiento, type MovimientoNuevo, type Pendiente } from '../datos/movimientos'
+import type { Tramo } from '@/modules/turnos/horario'
 import { fechaCorta, fechaLarga, type MensajeWA, type TurnoAgenda } from '../datos/agenda'
 import {
   CADA_TXT, PERIODO_LABEL, aCobrar, aPagar, atendidosEntre, entreTxt, facturadoEntre, formaCorta, liquidarEntre, lugarAlquiler, hoyISO, pagadoHastaInicial, pagoInicialDe, pagosDe, pagoTxt, periodoTxt, plata, rangoDe, sinPagoDefinido,
@@ -87,7 +96,7 @@ const CSS = `
   }
 `
 
-interface Fila { p: Persona; rol?: Rol; l: Liquidacion; pend: Liquidacion; hastaPago: number }
+interface Fila { p: Persona; rol?: Rol; l: Liquidacion; pend: Pendiente; hastaPago: number }
 
 interface Props {
   rubro: RubroTurnos
@@ -101,7 +110,8 @@ interface Props {
   /** 'propio': quien mira ve solo lo suyo y no registra pagos. */
   alcance: 'todo' | 'propio'
   puedeLiquidar: boolean
-  onPagar: (personaId: string, monto: number) => void
+  /** `adelantos`: los que se descontaron en ese pago. */
+  onPagar: (personaId: string, monto: number, adelantos: string[]) => void
   onPago: (personaId: string, pago: Pago) => void
   onAvisar: (m: MensajeWA) => void
   /** Los pagos al equipo registrados, para listarlos en la liquidación de cada uno. */
@@ -114,14 +124,27 @@ interface Props {
   vuelta?: number
   /** Atiende solo: sin reparto, comisiones ni liquidaciones. */
   solo?: boolean
+  /** Los gastos y los adelantos que puede ver quien mira. null mientras llegan. */
+  movimientos?: Movimiento[] | null
+  errorMovimientos?: string | null
+  onReintentarMovimientos?: () => void
+  onCrearMovimiento?: (m: MovimientoNuevo) => Promise<boolean>
+  onBorrarMovimiento?: (m: Movimiento) => void
+  /** Quien mira es esa persona de verdad (no el dueño con "ver como"): sus gastos son privados. */
+  esSuCuenta?: boolean
+  recursos?: Recurso[]
+  jornada?: (recursoId: string, dia: number) => Tramo[]
 }
+
+type Seccion = 'reparto' | 'gastos' | 'metricas'
 
 /** Lo cobrado del período: null mientras se pide. */
 type EstadoCobros = { clave: string; datos: Cobros | null; error: string | null }
 
 const PERIODOS: Periodo[] = ['hoy', 'semana', 'mes', 'anterior']
 
-export default function Ganancias({ rubro, personas, roles, clientes, turnosDelDia, pagadoHasta, alcance, puedeLiquidar, onPagar, onPago, onAvisar, pagos = [], onDeshacer, pedirCobros, vuelta = 0, solo = false }: Props) {
+export default function Ganancias({ rubro, personas, roles, clientes, turnosDelDia, pagadoHasta, alcance, puedeLiquidar, onPagar, onPago, onAvisar, pagos = [], onDeshacer, pedirCobros, vuelta = 0, solo = false, movimientos = [], errorMovimientos = null, onReintentarMovimientos, onCrearMovimiento, onBorrarMovimiento, esSuCuenta = true, recursos = [], jornada }: Props) {
+  const [seccion, setSeccion] = useState<Seccion>('reparto')
   const [periodo, setPeriodo] = useState<Periodo>('semana')
   const [abierta, setAbierta] = useState<string | null>(null)
   const [editando, setEditando] = useState<string | null>(null)
@@ -149,7 +172,7 @@ export default function Ganancias({ rubro, personas, roles, clientes, turnosDelD
     return {
       p, rol: roles.find(r => r.id === p.rolId), hastaPago,
       l: liquidarEntre(p, desde, hasta, turnosDelDia),
-      pend: liquidarEntre(p, Math.max(desde, hastaPago + 1), hasta, turnosDelDia),
+      pend: pendienteDe(p, hastaPago, pagos, movimientos ?? [], turnosDelDia),
     }
   })
   const deAgenda = facturadoEntre(desde, hasta, turnosDelDia)
@@ -158,8 +181,8 @@ export default function Ganancias({ rubro, personas, roles, clientes, turnosDelD
   const negocioTotal = api ? { total: api.facturado, turnos: api.atendidos } : deAgenda
   const equipo = filas.reduce((s, f) => s + f.l.paraLaPersona, 0)
   const negocio = negocioTotal.total - equipo
-  const pendiente = filas.reduce((s, f) => s + aPagar(f.p, f.pend), 0)
-  const conPendiente = filas.filter(f => aPagar(f.p, f.pend) > 0).length
+  const pendiente = filas.reduce((s, f) => s + f.pend.neto, 0)
+  const conPendiente = filas.filter(f => f.pend.neto > 0).length
   const yo = propio ? filas[0] ?? null : null
 
   // Cómo se reparte lo facturado: lo que se lleva cada uno y lo que queda en el negocio.
@@ -174,7 +197,7 @@ export default function Ganancias({ rubro, personas, roles, clientes, turnosDelD
 
   const avisar = (f: Fila) => {
     const pila = f.p.nombre.split(' ')[0]
-    const monto = aPagar(f.p, f.pend)
+    const monto = f.pend.neto
     const cuanto = f.p.recursoId ? `${f.l.turnos} turno${f.l.turnos === 1 ? '' : 's'} atendido${f.l.turnos === 1 ? '' : 's'} (${plata(f.l.facturado)} facturados)` : ''
     onAvisar({
       titulo: `Avisarle a ${pila}`, para: f.p.nombre, telefono: f.p.telefono || undefined,
@@ -203,6 +226,32 @@ export default function Ganancias({ rubro, personas, roles, clientes, turnosDelD
         acciones={selectorPeriodo}
       />
 
+      <div style={{ marginBottom: 16 }}>
+        <Segmentado label="Qué ver" valor={seccion} onChange={setSeccion} opciones={[
+          { id: 'reparto', label: propio ? 'Mi liquidación' : solo ? 'Lo que atendiste' : 'Liquidaciones' },
+          { id: 'gastos', label: propio ? 'Mis gastos' : solo ? 'Gastos' : 'Gastos y adelantos' },
+          { id: 'metricas', label: propio ? 'Mis métricas' : 'Métricas' },
+        ]} />
+      </div>
+
+      {seccion === 'gastos' && (
+        <GastosTurnos
+          propio={propio} solo={solo} personas={personas.filter(p => p.pago && p.pago.forma !== 'alquiler')}
+          movimientos={propio && movimientos ? movimientos.filter(m => m.personaId === yo?.p.id) : movimientos}
+          error={errorMovimientos} onReintentar={() => onReintentarMovimientos?.()} rango={[desde, hasta]}
+          base={yo ? { label: 'Te corresponde', valor: yo.l.paraLaPersona } : solo ? { label: 'Facturaste', valor: negocioTotal.total } : { label: 'Queda para el negocio', valor: negocio }}
+          descontados={new Set(pagos.flatMap(p => p.adelantos ?? []))}
+          puedeAnotar={!!onCrearMovimiento && (propio ? esSuCuenta : puedeLiquidar)}
+          onCrear={async m => (onCrearMovimiento ? onCrearMovimiento(propio ? { ...m, personaId: yo?.p.id ?? null } : m) : false)}
+          onBorrar={m => onBorrarMovimiento?.(m)}
+        />
+      )}
+      {seccion === 'metricas' && (
+        <MetricasTurnos propio={propio} periodo={periodo} personas={personas} recursos={recursos} turnosDelDia={turnosDelDia} jornada={jornada ?? (() => [])} visitas={id => clientes.find(c => c.id === id)?.visitas ?? 0} />
+      )}
+
+      {seccion === 'reparto' && <>
+
       <div className="rv-kpis" style={{ marginBottom: 16 }}>
         {yo ? (
           <>
@@ -210,8 +259,8 @@ export default function Ganancias({ rubro, personas, roles, clientes, turnosDelD
             <Kpi label="Facturaste" valor={plata(yo.l.facturado)} Icon={Wallet} />
             <Kpi label="Te corresponde" valor={plata(yo.l.paraLaPersona)} Icon={HandCoins} nota={pagoTxt(yo.p.pago, rubro, sinPagoDefinido(yo.p))} />
             {yo.p.pago?.forma === 'alquiler'
-              ? <Kpi label="Alquiler por pagar" valor={plata(aCobrar(yo.p, yo.pend))} Icon={Clock3} nota={aCobrar(yo.p, yo.pend) > 0 ? `lo pagás ${CADA_TXT[yo.p.pago.cada]}` : 'Estás al día'} />
-              : <Kpi label="Pendiente de cobro" valor={plata(aPagar(yo.p, yo.pend))} Icon={Clock3} nota={aPagar(yo.p, yo.pend) > 0 ? `se te liquida ${yo.p.pago ? CADA_TXT[yo.p.pago.cada] : ''}` : 'Estás al día'} />}
+              ? <Kpi label="Alquiler por pagar" valor={plata(aCobrar(yo.p, yo.pend.l))} Icon={Clock3} nota={aCobrar(yo.p, yo.pend.l) > 0 ? `lo pagás ${CADA_TXT[yo.p.pago.cada]}` : 'Estás al día'} />
+              : <Kpi label="Pendiente de cobro" valor={plata(yo.pend.neto)} Icon={Clock3} nota={yo.pend.neto > 0 ? `se te liquida ${yo.p.pago ? CADA_TXT[yo.p.pago.cada] : ''}` : 'Estás al día'} />}
           </>
         ) : (
           <>
@@ -281,8 +330,8 @@ export default function Ganancias({ rubro, personas, roles, clientes, turnosDelD
           </div>
           <div className="tu-filas">
             {filas.map(f => {
-              const debe = aPagar(f.p, f.pend)
-              const cobra = aCobrar(f.p, f.pend)
+              const debe = f.pend.neto
+              const cobra = aCobrar(f.p, f.pend.l)
               const estado = !f.p.pago ? (sinPagoDefinido(f.p) ? <span className="rv-chip rv-chip--aviso">Sin definir</span> : <span className="rv-chip rv-chip--gris">No se liquida</span>)
                 : f.p.pago.forma === 'alquiler' ? (cobra > 0 ? <span className="rv-chip rv-chip--aviso">Te debe <span className="rv-num">{plata(cobra)}</span></span> : <span className="rv-chip rv-chip--ok"><Check size={12} /> Al día</span>)
                   : debe > 0 ? <span className="rv-chip rv-chip--aviso">Pendiente <span className="rv-num">{plata(debe)}</span></span> : <span className="rv-chip rv-chip--ok"><Check size={12} /> Pagado</span>
@@ -316,12 +365,14 @@ export default function Ganancias({ rubro, personas, roles, clientes, turnosDelD
         </div>
       )}
 
+      </>}
+
       {fila && (
         <DetalleLiquidacion
           fila={fila} rubro={rubro} periodo={periodo} clientes={clientes}
           propio={propio} puedeLiquidar={puedeLiquidar && !propio}
           onCerrar={() => setAbierta(null)}
-          onPagar={() => onPagar(fila.p.id, aPagar(fila.p, fila.pend) || aCobrar(fila.p, fila.pend))}
+          onPagar={() => onPagar(fila.p.id, fila.pend.neto || aCobrar(fila.p, fila.pend.l), fila.pend.adelantos.map(a => a.id))}
           onEditarPago={() => setEditando(fila.p.id)}
           onAvisar={() => avisar(fila)}
           pagos={pagosDe(pagos, fila.p.id)} onDeshacer={onDeshacer}
@@ -342,8 +393,8 @@ function DetalleLiquidacion({ fila, rubro, periodo, clientes, propio, puedeLiqui
 }) {
   const { p, rol, l, pend } = fila
   const pago = p.pago
-  const debe = aPagar(p, pend)
-  const cobra = aCobrar(p, pend)
+  const debe = pend.neto
+  const cobra = aCobrar(p, pend.l)
   const alquila = pago?.forma === 'alquiler'
   const le = propio ? 'Te' : 'Le'
 
@@ -402,8 +453,8 @@ function Cuenta({ fila: { p, l }, rubro, propio }: { fila: Fila; rubro: RubroTur
 function EstadoPago({ fila: { p, l, pend, hastaPago }, propio }: { fila: Fila; propio: boolean }) {
   const pago = p.pago
   if (!pago) return null
-  const debe = aPagar(p, pend)
-  const cobra = aCobrar(p, pend)
+  const debe = pend.neto
+  const cobra = aCobrar(p, pend.l)
   const alquila = pago.forma === 'alquiler'
   const pila = p.nombre.split(' ')[0]
   if (debe > 0 || cobra > 0) {
@@ -412,8 +463,18 @@ function EstadoPago({ fila: { p, l, pend, hastaPago }, propio }: { fila: Fila; p
         <Clock3 size={15} aria-hidden />
         <span>
           {alquila ? <><b>{propio ? 'Debés' : `${pila} te debe`} {plata(cobra)}</b> de alquiler</> : <><b>Pendiente de {propio ? 'cobro' : 'pago'}: {plata(debe)}</b></>}
-          {pend.desde > l.desde ? `, ${entreTxt(pend.desde, pend.hasta).toLowerCase()}. Lo anterior ya está ${alquila ? (propio ? 'pagado' : 'cobrado') : (propio ? 'cobrado' : 'pagado')}.` : `, ${entreTxt(pend.desde, pend.hasta).toLowerCase()}.`}
+          {`, ${entreTxt(pend.l.desde, pend.l.hasta).toLowerCase()}. Lo anterior ya está ${alquila ? (propio ? 'pagado' : 'cobrado') : (propio ? 'cobrado' : 'pagado')}.`}
+          {pend.adelantado > 0 && <> Son {plata(aPagar(p, pend.l))} menos {plata(pend.adelantado)} de adelanto{pend.adelantos.length === 1 ? '' : 's'}.</>}
         </span>
+      </div>
+    )
+  }
+  // El adelanto alcanza para todo lo que generó: no hay nada para pagar, pero tampoco está al día.
+  if (pend.adelantado > 0) {
+    return (
+      <div role="status" className="rv-nota" style={{ marginBottom: 16 }}>
+        <Clock3 size={15} aria-hidden />
+        <span><b>{propio ? 'Ya cobraste' : `${pila} ya cobró`} {plata(pend.adelantado)} por adelantado.</b> {propio ? 'Te corresponden' : 'Le corresponden'} {plata(aPagar(p, pend.l))} desde el último pago: la diferencia se descuenta de lo próximo.</span>
       </div>
     )
   }

@@ -10,15 +10,16 @@
 // Avanzado, que se suma a cualquier tamaño: quien atiende solo puede querer
 // todo. En Centro ya viene. El precio de los planes cambia por grupo de rubros
 // (belleza, profesionales con consultorio, que es la familia "Salud", y
-// bienestar y clases); el del Avanzado es el mismo en todos.
+// bienestar y clases); el del Avanzado es el mismo en todos los rubros, y sale
+// menos en Independiente que en Equipo.
 import { ofreceFidelidad } from './avanzado'
 import { ofreceCatalogo } from './catalogo'
 import type { FamiliaId, RubroTurnos } from '.'
 
 export type GrupoTurnos = 'belleza' | 'profesionales' | 'bienestar'
 export type PlanTurnos = 'independiente' | 'equipo' | 'centro'
-/** Los nueve precios de los planes y, en `avanzado`, lo que suma el Avanzado en cualquier rubro. */
-export type PreciosTurnos = Record<GrupoTurnos, Record<PlanTurnos, number>> & { avanzado: number }
+/** Los nueve precios de los planes y lo que suma el Avanzado, en cualquier rubro: en Equipo (`avanzado`) y en Independiente. */
+export type PreciosTurnos = Record<GrupoTurnos, Record<PlanTurnos, number>> & { avanzado: number; avanzadoIndependiente: number }
 
 export const PLANES_TURNOS: PlanTurnos[] = ['independiente', 'equipo', 'centro']
 export const GRUPOS_TURNOS: GrupoTurnos[] = ['belleza', 'profesionales', 'bienestar']
@@ -31,14 +32,25 @@ export const PRECIOS_TURNOS_POR_DEFECTO: PreciosTurnos = {
   profesionales: { independiente: 15900, equipo: 29900, centro: 49900 },
   bienestar: { independiente: 12900, equipo: 24900, centro: 39900 },
   avanzado: 7000,
+  avanzadoIndependiente: 5000,
 }
 
 /** El Avanzado viene con Centro, sin pagarlo aparte. */
 export const avanzadoIncluido = (plan: PlanTurnos) => plan === 'centro'
 
-/** Lo que sale por mes: el plan y, si se suma y no viene incluido, el Avanzado. Igual que montoDeTurnos de la API. */
-export const montoTurnos = (precios: Record<PlanTurnos, number>, precioAvanzado: number, plan: PlanTurnos, avanzado: boolean) =>
-  precios[plan] + (avanzado && !avanzadoIncluido(plan) ? precioAvanzado : 0)
+/** Lo que suma el Avanzado en cada plan. En Centro no se cobra: ahí va el de Equipo, solo como referencia. */
+export const preciosDelAvanzado = (p: Pick<PreciosTurnos, 'avanzado' | 'avanzadoIndependiente'>): Record<PlanTurnos, number> =>
+  ({ independiente: p.avanzadoIndependiente, equipo: p.avanzado, centro: p.avanzado })
+
+/** Lo mismo, con lo que manda la API de un negocio. Una anterior trae un solo precio para todos los planes, o ninguno (null). */
+export function avanzadoPorPlan(t: { preciosAvanzado?: Record<PlanTurnos, number>; precioAvanzado?: number }): Record<PlanTurnos, number> | null {
+  if (t.preciosAvanzado) return t.preciosAvanzado
+  return t.precioAvanzado === undefined ? null : { independiente: t.precioAvanzado, equipo: t.precioAvanzado, centro: t.precioAvanzado }
+}
+
+/** Lo que sale por mes: el plan y, si se suma y no viene incluido, el Avanzado de ese plan. Igual que montoDeTurnos de la API. */
+export const montoTurnos = (precios: Record<PlanTurnos, number>, preciosAvanzado: Record<PlanTurnos, number>, plan: PlanTurnos, avanzado: boolean) =>
+  precios[plan] + (avanzado && !avanzadoIncluido(plan) ? preciosAvanzado[plan] : 0)
 
 export const AGENDAS_POR_PLAN: Record<PlanTurnos, number> = { independiente: 1, equipo: 5, centro: 15 }
 
@@ -79,6 +91,18 @@ export function agendasTxt(rubro: RubroTurnos, plan: PlanTurnos): string {
   return n === 1 ? `1 ${uno}` : `Hasta ${n} ${varios}`
 }
 
+// Los rubros que cuentan espacios o equipos, no personas: ahí se pregunta cuántos tiene.
+const PREGUNTA_ESPACIOS: Record<string, string> = {
+  estetica: '¿Cuántas cabinas tenés?', depilacion: '¿Cuántas cabinas tenés?', spa: '¿Cuántas salas tenés?',
+  clinica: '¿Cuántos consultorios tenés?', electro: '¿Cuántos equipos tenés?',
+}
+/** La única pregunta del alta sobre el plan, con las palabras del rubro. */
+export const preguntaTamano = (rubro: Pick<RubroTurnos, 'key'>) => PREGUNTA_ESPACIOS[rubro.key] ?? '¿Cuántos atienden?'
+
+/** La respuesta de cada plan a esa pregunta: "Solo yo", "Hasta 5 barberos", "1 cabina". */
+export const tamanoTxt = (rubro: RubroTurnos, plan: PlanTurnos) =>
+  plan === 'independiente' && !PREGUNTA_ESPACIOS[rubro.key] ? 'Solo yo' : agendasTxt(rubro, plan)
+
 // El plan que el alta deja marcado en cada rubro: el tamaño más común del
 // rubro, no el más caro. Se cambia con un toque.
 const RECOMENDADO: Record<string, PlanTurnos> = {
@@ -101,12 +125,34 @@ const CON_AVANZADO = new Set([
 ])
 export const avanzadoRecomendado = (rubro: Pick<RubroTurnos, 'key'>) => CON_AVANZADO.has(rubro.key)
 
-/** Para quién es cada plan, en una línea. */
-export function paraQuien(rubro: RubroTurnos, plan: PlanTurnos): string {
-  const salud = rubro.familia === 'salud'
-  if (plan === 'independiente') return salud ? 'Para tu consultorio, si atendés solo/a' : 'Si atendés vos solo/a'
-  if (plan === 'equipo') return salud ? 'Para un consultorio compartido' : 'Para un local con equipo'
-  return salud ? 'Para un centro con varios profesionales' : 'Para un local grande o con sucursales'
+/** "barbero", "cabina", "profesional": lo que cuenta el plan en ese rubro. */
+export const unidadTxt = (rubro: Pick<RubroTurnos, 'key'>) => (UNIDAD[rubro.key] ?? ['profesional'])[0]
+
+/**
+ * Qué gana el negocio con cada tamaño, para el alta (PlanDelAlta.tsx). Solo lo
+ * que el sistema hace hoy: cuentas con rol (Equipo), comisiones (Ganancias) y la
+ * elección del profesional al reservar.
+ */
+export function ventajasDelTamano(rubro: RubroTurnos, plan: PlanTurnos): string[] {
+  if (plan === 'independiente') return sumaDelPlan(rubro, plan)
+  if (plan === 'centro') return ['Todo lo del plan Equipo, con más lugar', 'El Avanzado incluido', 'Te ayudamos a cargar tu equipo y tus servicios']
+  const porEspacio = !!PREGUNTA_ESPACIOS[rubro.key]
+  return [
+    porEspacio ? 'Una agenda para cada lugar, con turnos a la vez' : `Cada ${unidadTxt(rubro)} entra con su usuario y ve su propia agenda`,
+    porEspacio ? 'Un usuario para cada persona de tu equipo, con su rol' : 'Vos decidís qué puede ver y hacer cada uno, según su rol',
+    'Las comisiones y lo que le toca a cada uno, ya calculado',
+    ...(porEspacio ? [] : [`Tus ${rubro.familia === 'salud' ? 'pacientes' : 'clientes'} eligen con quién atenderse`]),
+  ]
+}
+
+/** Si elige un tamaño más chico que el que dijo tener: qué queda afuera. null si le alcanza. */
+export function avisoDeTamano(rubro: RubroTurnos, declarado: PlanTurnos | null, elegido: PlanTurnos): string | null {
+  if (!declarado || PLANES_TURNOS.indexOf(elegido) >= PLANES_TURNOS.indexOf(declarado)) return null
+  const dijo = `Nos dijiste «${tamanoTxt(rubro, declarado)}».`
+  if (elegido !== 'independiente') return `${dijo} Con este plan entran ${AGENDAS_POR_PLAN[elegido]}: a los demás no los vas a poder sumar.`
+  return PREGUNTA_ESPACIOS[rubro.key]
+    ? `${dijo} Con este plan hay una sola agenda: no vas a poder dar dos turnos a la vez, y tu equipo no tiene usuario propio.`
+    : `${dijo} Con este plan hay una sola agenda: los demás no tienen usuario ni turnos propios, y no se puede elegir con quién atenderse.`
 }
 
 /**
@@ -169,7 +215,7 @@ export interface PlanDelPanel {
   elegido: PlanTurnos
   /** Lo que sale cada uno por mes en su grupo de rubros. */
   precios: Record<PlanTurnos, number>
-  /** El Avanzado: si hoy lo puede usar (contratado, por Centro o por la prueba), si lo contrató y cuánto suma por mes. */
+  /** El Avanzado: si hoy lo puede usar (contratado, por Centro o por la prueba), si lo contrató y cuánto suma por mes en el plan que eligió. */
   avanzado: { vigente: boolean; elegido: boolean; precio: number }
   /** Solo en los últimos días de la prueba gratis: cuándo termina y lo que hizo el Avanzado. */
   finDePrueba?: { vence: string; resultados: ResultadosAvanzado | null } | null
@@ -223,7 +269,7 @@ export function avisoDeFinDePrueba(plan: PlanDelPanel | null | undefined): Aviso
   const dia = new Date(vence).toLocaleDateString('es-AR', { day: 'numeric', month: 'long', timeZone: 'America/Argentina/Buenos_Aires' })
   const frase = fraseDeResultados(resultados)
   const { elegido, precio } = plan.avanzado
-  const monto = pesosPorMes(montoTurnos(plan.precios, precio, plan.elegido, elegido))
+  const monto = pesosPorMes(plan.precios[plan.elegido] + (elegido && !avanzadoIncluido(plan.elegido) ? precio : 0))
   const sigue = avanzadoIncluido(plan.elegido) ? `Seguís con ${NOMBRE_PLAN[plan.elegido]}, con el Avanzado incluido, por ${monto}.`
     : elegido ? `Seguís con ${NOMBRE_PLAN[plan.elegido]} + Avanzado por ${monto}.`
       : `Elegiste ${NOMBRE_PLAN[plan.elegido]}, ${monto}. Para que Orbi siga contestando, sumá el Avanzado por ${pesosPorMes(precio)} más.`

@@ -25,7 +25,7 @@ import {
 import { CORTESIA_VENTANA_PAGO_DIAS } from '@/lib/cortesia'
 import { PlanesTurnos } from '@/modules/turnos/datos/PlanesTurnos'
 import {
-  AGENDAS_POR_PLAN, GRUPOS_TURNOS, NOMBRE_PLAN, PRECIOS_TURNOS_POR_DEFECTO, agendasTxt, avanzadoIncluido, avanzadoRecomendado, fraseDeResultados, sumaDelAvanzado,
+  AGENDAS_POR_PLAN, GRUPOS_TURNOS, NOMBRE_PLAN, PRECIOS_TURNOS_POR_DEFECTO, agendasTxt, avanzadoIncluido, avanzadoPorPlan, avanzadoRecomendado, fraseDeResultados, preciosDelAvanzado, sumaDelAvanzado,
   type PlanTurnos, type PreciosTurnos, type ResultadosAvanzado,
 } from '@/modules/turnos/datos/planes'
 import type { RubroTurnos } from '@/modules/turnos/datos'
@@ -131,10 +131,11 @@ export default function SuscripcionTurnos({ rubro, onPlanCambiado }: { rubro: Ru
   const puedeActivar = estado === 'vencido' || (estado === 'prueba' && finMs - Date.now() <= CORTESIA_VENTANA_PAGO_DIAS * 86_400_000)
   const precioActual = estado === 'activo' ? sub.amount : turnos.amount
   // PlanesTurnos lee el precio del grupo del rubro: acá son los del grupo de este negocio.
-  const precioAvanzado = turnos.precioAvanzado ?? PRECIOS_TURNOS_POR_DEFECTO.avanzado
+  const preciosAvanzado = avanzadoPorPlan(turnos) ?? preciosDelAvanzado(PRECIOS_TURNOS_POR_DEFECTO)
+  const precioAvanzado = preciosAvanzado[turnos.plan]
   const conAvanzado = turnos.avanzado ?? false
   const sumaAvanzado = conAvanzado && !avanzadoIncluido(turnos.plan)
-  const precios = { ...Object.fromEntries(GRUPOS_TURNOS.map(g => [g, turnos.precios])), avanzado: precioAvanzado } as PreciosTurnos
+  const precios = { ...Object.fromEntries(GRUPOS_TURNOS.map(g => [g, turnos.precios])), avanzado: preciosAvanzado.equipo, avanzadoIndependiente: preciosAvanzado.independiente } as PreciosTurnos
   // Lo que usa contra el plan elegido (el que va a pagar, o el que paga).
   const uso = turnos.uso
   const topeAgendas = AGENDAS_POR_PLAN[turnos.plan]
@@ -253,7 +254,7 @@ export default function SuscripcionTurnos({ rubro, onPlanCambiado }: { rubro: Ru
 
       {estado !== 'cancelado' && (
         <SecCard titulo="Cambiar de plan" Icon={Receipt} bajada={`Según cuántos atiendan. ${estado === 'activo' ? 'El plan nuevo rige ya; el monto nuevo, desde el próximo débito.' : 'Es el plan que se activa cuando pagues.'}`}>
-          <PlanesTurnos rubro={rubro} precios={precios} elegido={turnos.plan} onElegir={elegir} conRecomendado={false} conAvanzado={false} disabled={guardando} />
+          <PlanesTurnos rubro={rubro} precios={precios} elegido={turnos.plan} onElegir={elegir} disabled={guardando} />
           {aviso && <p role="status" style={{ margin: 0, fontSize: 13, color: 'var(--color-body)' }}>{aviso}</p>}
         </SecCard>
       )}

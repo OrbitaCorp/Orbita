@@ -263,6 +263,9 @@ export interface Historial {
   createdAt: string
 }
 
+/** Un gasto o un adelanto de Turnos (Ganancias). */
+export interface MovimientoReservas { id: string; tipo: 'GASTO_NEGOCIO' | 'GASTO_PROPIO' | 'ADELANTO'; personaId: string | null; fecha: string; concepto: string; monto: number }
+
 export interface Bloqueo {
   id: string
   modulo: Modulo

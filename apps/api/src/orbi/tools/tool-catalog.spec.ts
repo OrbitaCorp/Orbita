@@ -21,6 +21,7 @@ import {
   ListarTestimoniosTool,
   ModerarTestimonioTool,
 } from './definitions/turismo.tools';
+import { toolsDeTurnos, type ServiciosDeTurnos } from './definitions/turnos.tools';
 import { getWizardPrompt } from '../prompts/wizard';
 import { CODIGOS_DEL_CATALOGO } from '../../common/permisos/catalogo';
 
@@ -63,6 +64,29 @@ const prismaFalso = {
     })),
   },
 } as any;
+
+// Turnos: los nombres son los centinelas de la invariante 4. Los turnos llevan su código adentro, y los cierres, su fecha.
+const turnoFalso = (codigo: string) => ({
+  id: `r-${codigo}`, codigo, clienteNombre: `cliente-${codigo}`, clienteEmail: null, servicio: { nombre: 'Corte' }, recursoId: 'rec-0', estado: 'CONFIRMADA',
+  fecha: '2027-01-04', inicio: new Date('2027-01-04T13:00:00Z'), fin: new Date('2027-01-04T13:30:00Z'), precio: 100, pagado: 0,
+});
+const serviciosDeTurnos = {
+  reservas: {},
+  catalogo: {
+    recursos: async () => ['centinela-profesional', 'otro-profesional'].map((nombre, i) => ({ id: `rec-${i}`, nombre })),
+    servicios: async () => ['centinela-servicio', 'otro-servicio'].map((nombre, i) => ({ id: `s-${i}`, nombre, precio: 100, duracionMinutos: 30, recursoIds: [], reservableOnline: true })),
+    bloqueos: async () => [],
+    configOFalla: async () => ({ datos: { turnos: { equipo: { personas: [{ id: 'p-0', nombre: 'centinela-persona' }, { id: 'p-1', nombre: 'otro-persona' }] } } } }),
+  },
+  disponibilidad: {},
+  movimientos: {},
+  prisma: {
+    reserva: {
+      findFirst: async ({ where }: any) => turnoFalso(where.codigo.equals),
+      findMany: async () => [],
+    },
+  },
+} as unknown as ServiciosDeTurnos;
 
 describe('Orbi — catálogo completo de tools', () => {
   let registry: ToolRegistryService;
@@ -112,6 +136,7 @@ describe('Orbi — catálogo completo de tools', () => {
     registry.register(new SuggestSubdomainTool(stub));
     registry.register(new SelectWizardOptionTool());
     registry.register(new FillWizardFieldTool());
+    for (const tool of toolsDeTurnos(serviciosDeTurnos)) registry.register(tool);
   });
 
   const PANEL_TOOL_NAMES = [
@@ -247,12 +272,14 @@ describe('Orbi — catálogo completo de tools', () => {
     'getSalesReport', 'getProductReport', 'getCustomerReport',
     'leerTemaDelManual', 'estadoPrimerosPasos', 'accesoDelEquipo', 'getResumenDelPeriodo', 'getVistasDeProductos',
     'listarTestimonios',
+    'verAgenda', 'verHorariosLibres', 'verServicios', 'resumenDeTurnos',
   ];
   const ESCRIBEN = [
     'createProduct', 'createCategory', 'createDiscount', 'createCoupon', 'updateOrderStatus',
     'updateBusinessInfo', 'updatePaymentMethods', 'updateShipping',
     'updateProduct', 'adjustPrices', 'setDiscountStatus', 'deleteProduct', 'deleteProductPhoto', 'updatePromo', 'deletePromo',
     'cambiarPlantillaTurismo', 'actualizarSobreNosotrosTurismo', 'gestionarChoferesTurismo', 'moderarTestimonio',
+    'cambiarServicio', 'agregarServicio', 'cerrarAgenda', 'abrirAgenda', 'cambiarEstadoDeTurno', 'cancelarTurnos', 'moverTurno', 'anotarTurno', 'anotarGasto', 'anotarAdelanto',
   ];
 
   it('invariante 1: todo permiso que pide una tool existe en el catálogo real', () => {
@@ -354,6 +381,20 @@ describe('Orbi — catálogo completo de tools', () => {
       gestionarChoferesTurismo: ['config.edit'],
       listarTestimonios: ['catalog.view'],
       moderarTestimonio: ['config.edit'],
+      verAgenda: ['reservas.view'],
+      verHorariosLibres: ['reservas.view'],
+      verServicios: ['reservas.view'],
+      resumenDeTurnos: ['reservas.view'],
+      cambiarServicio: ['reservas.config'],
+      agregarServicio: ['reservas.config'],
+      cerrarAgenda: ['reservas.manage'],
+      abrirAgenda: ['reservas.manage'],
+      cambiarEstadoDeTurno: ['reservas.manage'],
+      cancelarTurnos: ['reservas.manage'],
+      moverTurno: ['reservas.manage'],
+      anotarTurno: ['reservas.manage'],
+      anotarGasto: ['reservas.manage'],
+      anotarAdelanto: ['reservas.manage'],
     };
     for (const [nombre, permisos] of Object.entries(esperado)) {
       const tool = (registry as any).tools.get(nombre);
@@ -450,6 +491,7 @@ describe('Orbi — catálogo completo de tools', () => {
       'updateBusinessInfo', 'updatePaymentMethods', 'updateShipping',
       'updateProduct', 'adjustPrices', 'setDiscountStatus', 'deleteProduct', 'deleteProductPhoto', 'updatePromo', 'deletePromo',
       'cambiarPlantillaTurismo', 'actualizarSobreNosotrosTurismo', 'gestionarChoferesTurismo', 'moderarTestimonio',
+      'cambiarServicio', 'agregarServicio', 'cerrarAgenda', 'abrirAgenda', 'cambiarEstadoDeTurno', 'cancelarTurnos', 'moverTurno', 'anotarTurno', 'anotarGasto', 'anotarAdelanto',
     ])('%s', async (nombre) => {
       const tool = (registry as any).tools.get(nombre);
       expect(tool.requiresConfirmation).toBe(true);
@@ -484,6 +526,13 @@ describe('Orbi — catálogo completo de tools', () => {
       expect(prismaFalso.category.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { businessId: 'biz-cat' } }));
       expect(prismaFalso.product.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { businessId: 'biz-cat', deletedAt: null } }));
     });
+  });
+
+  it('las tools de Turnos salen solo si se pide Turnos, y entonces no sale ninguna de la tienda', () => {
+    const deTurnos = toolsDeTurnos(serviciosDeTurnos).map(t => t.name).sort();
+    const panel = registry.getTools(OrbiSurface.PANEL, CODIGOS_DEL_CATALOGO).map(t => t.name);
+    for (const n of deTurnos) expect(panel).not.toContain(n);
+    expect(registry.getTools(OrbiSurface.PANEL, CODIGOS_DEL_CATALOGO, undefined, { modulo: 'turnos' }).map(t => t.name).sort()).toEqual(deTurnos);
   });
 
   it('un usuario sin permisos no ve ninguna tool de datos del negocio', () => {

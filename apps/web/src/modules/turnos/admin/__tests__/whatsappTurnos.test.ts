@@ -24,15 +24,27 @@ describe('WhatsApp Business en Turnos', () => {
     expect(texto(h)).toContain('Cancelar y volver a intentar')
   })
 
-  it('conectado: el número, que todavía no se manda nada, y desconectar en dos toques', () => {
+  it('conectado: el número, qué sale desde ahí, y desconectar en dos toques', () => {
     const t = texto(html({ estado: { caso: 'conectado', telefono: '+54 9 11 5555-0101' } }))
     expect(t).toContain('Conectado con +54 9 11 5555-0101')
-    expect(t).toContain('Todavía no se manda nada')
+    expect(t).toContain('Desde acá sale solo lo que tengas prendido')
+    expect(t).not.toContain('Todavía no se manda nada')
     expect(t).toContain('Desconectar')
     expect(t).not.toContain('Conectar con Meta')
     const confirmando = texto(html({ estado: { caso: 'conectado', telefono: null }, confirmando: true }))
     expect(confirmando).toContain('Sí, desconectar')
     expect(confirmando).toContain('Tocá de nuevo para confirmar')
+  })
+
+  it('lo que cobra Meta se ve conectado o no, en una tabla, y no mientras no se sabe', () => {
+    for (const caso of [{ caso: 'sin-conectar' }, { caso: 'conectado', telefono: null }] as Props['estado'][]) {
+      const h = html({ estado: caso })
+      expect(h).toContain('<table')
+      expect(h).toContain('scope="row"')
+      const t = texto(h)
+      for (const s of ['US$ 0,026', 'US$ 2,60', 'US$ 7,80', 'US$ 13', 'US$ 26', 'US$ 0,0618', '1.000', 'Los recordatorios no entran ahí', 'Lo cobra Meta', '1/10/2026', 'los puede cambiar']) expect(t).toContain(s)
+    }
+    for (const caso of [{ caso: 'cargando' }, { caso: 'no-disponible' }, { caso: 'error', mensaje: '' }] as Props['estado'][]) expect(html({ estado: caso })).not.toContain('<table')
   })
 
   it('si el número no está en la app, lo advierte', () => {

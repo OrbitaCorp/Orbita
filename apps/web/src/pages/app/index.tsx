@@ -9,6 +9,7 @@ import { destinoDeEntrada, pedidoDeLaUrl } from '@/lib/app/destino'
 import { cuentaDe } from '@/lib/app/cuenta'
 import type { ElegirEspacio as OpcionesDeEspacio } from '@/lib/auth/espacios'
 import { ElegirEspacio } from '@/components/cuenta/ElegirEspacio'
+import { anchoDeLaTarjeta } from '@/components/cuenta/rubrosDeEspacios'
 import { avisarALaApp } from '@/lib/app/puente'
 import { useDatosDeApp } from '@/lib/app/enApp'
 import { OrbitaLogo } from '@/design-system/components/OrbitaLogo'
@@ -236,7 +237,7 @@ export default function EntradaDeLaApp() {
             </button>
           </form>
         ) : opciones ? (
-          <div className="ap-tarjeta">
+          <div className="ap-tarjeta" style={{ maxWidth: anchoDeLaTarjeta(opciones.espacios.length) }}>
             <h1 className="ap-titulo">¿A cuál querés entrar?</h1>
             <p className="ap-bajada">Tu cuenta tiene más de un negocio.</p>
             <ElegirEspacio opciones={opciones} onVolver={() => { setOpciones(null); setError('') }} />

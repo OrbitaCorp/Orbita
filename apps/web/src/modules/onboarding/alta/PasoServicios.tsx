@@ -1,4 +1,6 @@
-// Paso 2 del alta: los servicios con los que abre la agenda. Llegan cargados
+// Paso 2 del alta: cuántos atienden y los servicios con los que abre la agenda.
+// Lo primero va arriba, sin precios: es para conocer el negocio, y en el pago ya
+// aparece marcado el plan que le corresponde. Los servicios Llegan cargados
 // con los típicos del rubro y se editan en el lugar (nombre, duración, precio);
 // se pueden quitar y agregar. Al costado (arriba en celular), la seña y cómo se
 // agenda: a la vista desde que se entra al paso, no abajo de la lista, donde
@@ -8,10 +10,11 @@
 // (cada fila lleva su label, pero solo para el lector de pantalla); en celular
 // cada fila muestra los suyos, porque ahí los campos se apilan.
 import { useRef, useState } from 'react'
-import { Plus, Trash2 } from 'lucide-react'
+import { Building2, Plus, Trash2, User, Users } from 'lucide-react'
 import { MODO_LABEL, duracionTxt, type RubroTurnos } from '@/modules/turnos/datos'
 import { Llave } from '@/modules/turnos/admin/piezasPanel'
-import { MensajeError } from './campos'
+import { AGENDAS_POR_PLAN, PLANES_TURNOS, preguntaTamano, tamanoTxt, unidadTxt, type PlanTurnos } from '@/modules/turnos/datos/planes'
+import { MensajeError, Opcion } from './campos'
 import { DESCRIPCION_MODO, DURACIONES, type Errores, type ServicioAlta } from './modelo'
 
 // Lo que tarda la animación de salida (tuobServSale): recién ahí se saca la fila.
@@ -19,8 +22,15 @@ const MS_SALIDA = 240
 // Los porcentajes de seña a un toque; "Otro" deja escribir cualquiera.
 const SENAS = [20, 30, 50]
 
+const ICONO_TAMANO = { independiente: User, equipo: Users, centro: Building2 }
+const textoTamano = (p: PlanTurnos, uno: string) =>
+  p === 'independiente' ? 'Una sola agenda.' : p === 'equipo' ? `De 2 a ${AGENDAS_POR_PLAN.equipo}: una agenda por ${uno}.` : `De ${AGENDAS_POR_PLAN.equipo + 1} a ${AGENDAS_POR_PLAN.centro}: una agenda por ${uno}.`
+
 interface Props {
   rubro: RubroTurnos
+  /** Cuántos atienden; null hasta que lo contesta. */
+  tamano: PlanTurnos | null
+  onTamano: (p: PlanTurnos) => void
   servicios: ServicioAlta[]
   /** Recibe una función sobre la lista vigente (como setState): quitar una fila
    *  termina 240 ms después del clic y no tiene que pisar lo editado entretanto. */
@@ -33,7 +43,7 @@ interface Props {
   intentado: boolean
 }
 
-export function PasoServicios({ rubro, servicios, onCambio, sena, onSena, errores, intentado }: Props) {
+export function PasoServicios({ rubro, tamano, onTamano, servicios, onCambio, sena, onSena, errores, intentado }: Props) {
   const [saliendo, setSaliendo] = useState<string[]>([])
   const [tocados, setTocados] = useState<string[]>([])
   const contador = useRef(0)
@@ -63,6 +73,16 @@ export function PasoServicios({ rubro, servicios, onCambio, sena, onSena, errore
 
   return (
     <div className="tuob-ancho">
+      <div role="radiogroup" aria-labelledby="tuob-tamano" aria-describedby={intentado && errores.tamano ? 'tuob-tamano-error' : undefined} style={{ marginBottom: 28 }}>
+        <h2 id="tuob-tamano" style={{ margin: '0 0 12px', fontSize: 16, fontWeight: 600, color: 'var(--color-text)' }}>{preguntaTamano(rubro)}</h2>
+        <div className="tuob-opciones" data-n="3">
+          {PLANES_TURNOS.map(p => (
+            <Opcion key={p} grupo="tuob-tamano" valor={p} elegido={tamano === p} onElegir={() => onTamano(p)} Icon={ICONO_TAMANO[p]}
+              titulo={tamanoTxt(rubro, p)} texto={textoTamano(p, unidadTxt(rubro))} />
+          ))}
+        </div>
+        {intentado && errores.tamano && <div style={{ marginTop: 10 }}><MensajeError id="tuob-tamano-error">{errores.tamano}</MensajeError></div>}
+      </div>
       <div className="tuob-serv-grid">
         <div style={{ minWidth: 0 }}>
           <div className="tuob-serv-cab" aria-hidden>

@@ -36,9 +36,11 @@ import type { ServicioBase, TurnoAgenda } from '@/modules/turnos/datos/agenda'
 import type { PagoEquipo, Persona, Rol } from '@/modules/turnos/datos/equipo'
 import type { CobrosPorAgenda, PorAgenda } from '@/modules/turnos/datos/resumen'
 import type { Plantillas } from '@/modules/turnos/datos/mensajes'
+import type { AvisosGuardados } from '@/modules/turnos/datos/avisos'
 import type { CanalRecordatorio, ParaVolver, Tarjeta } from '@/lib/reservasApi/tipos'
 import type { AvanzadoGuardado } from '@/modules/turnos/datos/avanzado'
 import type { Catalogo } from '@/modules/turnos/datos/catalogo'
+import type { FuenteMovimientos } from '@/modules/turnos/datos/movimientos'
 import type { PlanDelPanel } from '@/modules/turnos/datos/planes'
 import type { DiasCerrados, EnEspera, PasoTurno, ReglasApi, Unidos } from './mapear'
 import type { ExtrasReglas } from './datosConfig'
@@ -75,6 +77,8 @@ export interface DatosPanel {
   senaFija?: number
   /** Con la API: las plantillas de WhatsApp que el dueño cambió. Las demás, de fábrica. */
   mensajes?: Partial<Plantillas>
+  /** Con la API: los correos que el negocio prendió o apagó. */
+  avisos?: AvisosGuardados
   /** Con la API: el recordatorio automático (por dónde sale y cuántas horas antes). */
   recordatorio?: Recordatorio
   /** Con la API: los pagos al equipo registrados en Ganancias. */
@@ -206,6 +210,8 @@ export interface EscrituraMensajes {
    * en la cuenta de Meta del negocio (si ya estaba, no hace nada).
    */
   recordatorio(r: Recordatorio): Promise<void>
+  /** Qué correos salen ("Qué avisa Órbita"). */
+  avisos(a: AvisosGuardados): Promise<void>
   /** Cómo va la plantilla de WhatsApp del recordatorio en Meta (null: no se creó o no hay WhatsApp conectado). */
   plantillaWhatsapp(): Promise<{ estado: string; motivo: string | null } | null>
 }
@@ -261,6 +267,8 @@ export interface OrigenTurnos {
   horarios?: EscrituraHorarios
   reglas?: EscrituraReglas
   equipo?: EscrituraEquipo
+  /** Los gastos y los adelantos (Ganancias). La demo los guarda en memoria. */
+  movimientos?: FuenteMovimientos
   turnos?: EscrituraTurnos
   mensajes?: EscrituraMensajes
   /** Datos del negocio (nombre, contacto, dirección, logo). La demo no lo tiene: se edita en memoria. */

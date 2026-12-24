@@ -149,16 +149,17 @@ describe('ReservasAvanzadoService.paraVolver', () => {
 });
 
 describe('WhatsappRecordatoriosService.avisarParaVolver', () => {
-  const persona = { reservaId: 'r1', businessId: 'b1', clienteId: 'c1', clienteNombre: 'Ana Pérez', clienteTelefono: '3757 123456', servicioId: 's1', servicioNombre: 'Service de extensiones', fecha: '2026-12-05', dias: 21, avisadoEn: null };
-  const armar = (estado = 'APPROVED') => {
+  const persona = { reservaId: 'r1', businessId: 'b1', clienteId: 'c1', clienteNombre: 'Ana Pérez', clienteTelefono: '3757 123456', clienteEmail: 'ana@ejemplo.invalid', servicioId: 's1', servicioNombre: 'Service de extensiones', fecha: '2026-12-05', dias: 21, avisadoEn: null };
+  const armar = (estado: string | null = 'APPROVED', connected = true) => {
     const avanzado = {
       negociosConVolver: jest.fn().mockResolvedValue(['b1']),
       negocio: jest.fn().mockResolvedValue({ nombre: 'Estudio', subdominio: 'estudio' }),
       paraVolver: jest.fn().mockResolvedValue([persona]),
       marcarAvisado: jest.fn().mockResolvedValue(undefined),
     };
-    const whatsapp = { estadoPlantilla: jest.fn().mockResolvedValue({ estado, motivo: null }), enviarPlantilla: jest.fn().mockResolvedValue('wamid') };
-    return { svc: new WhatsappRecordatoriosService({} as never, {} as never, whatsapp as never, avanzado as never), avanzado, whatsapp };
+    const whatsapp = { estadoPlantilla: jest.fn().mockResolvedValue(estado && { estado, motivo: null }), enviarPlantilla: jest.fn().mockResolvedValue('wamid'), estado: jest.fn().mockResolvedValue({ connected }) };
+    const avisos = { tocaVolver: jest.fn().mockResolvedValue(true) };
+    return { svc: new WhatsappRecordatoriosService({} as never, avisos as never, whatsapp as never, avanzado as never), avanzado, whatsapp, avisos };
   };
 
   it('a la tarde sale con la plantilla y queda anotado', async () => {
@@ -174,6 +175,20 @@ describe('WhatsappRecordatoriosService.avisarParaVolver', () => {
     const { svc, whatsapp } = armar();
     expect(await svc.avisarParaVolver(new Date(Date.UTC(2026, 11, 31, 2)))).toEqual({ enviados: 0, fallidos: 0 });
     expect(whatsapp.enviarPlantilla).not.toHaveBeenCalled();
+  });
+
+  it('sin WhatsApp conectado sale por correo', async () => {
+    const { svc, avanzado, whatsapp, avisos } = armar(null, false);
+    expect(await svc.avisarParaVolver(new Date(Date.UTC(2026, 11, 30, 15)))).toEqual({ enviados: 1, fallidos: 0 });
+    expect(whatsapp.enviarPlantilla).not.toHaveBeenCalled();
+    expect(avisos.tocaVolver).toHaveBeenCalledWith(expect.objectContaining({ clienteEmail: 'ana@ejemplo.invalid' }), '3 semanas');
+    expect(avanzado.marcarAvisado).toHaveBeenCalledWith('b1', 'r1', true, expect.any(Date));
+  });
+
+  it('por WhatsApp no sale además por correo', async () => {
+    const { svc, avisos } = armar();
+    await svc.avisarParaVolver(new Date(Date.UTC(2026, 11, 30, 15)));
+    expect(avisos.tocaVolver).not.toHaveBeenCalled();
   });
 
   it('sin la plantilla aprobada no sale ni se anota', async () => {

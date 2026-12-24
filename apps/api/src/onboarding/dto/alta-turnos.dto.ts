@@ -3,6 +3,7 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsBoolean,
   IsDefined,
   IsIn,
   IsInt,
@@ -50,4 +51,6 @@ export class AltaTurnosDto {
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(30) @ValidateNested({ each: true }) @Type(() => ServicioAltaDto) servicios!: ServicioAltaDto[];
   /** El plan elegido en el último paso del alta (Subscription.turnosPlan). Opcional: las altas de antes no lo mandan. */
   @IsOptional() @IsIn(PLANES_TURNOS) plan?: PlanTurnos;
+  /** Si en el último paso eligió sumar el Avanzado al pagar (Subscription.turnosAvanzado). Opcional: las altas de antes no lo mandan. */
+  @IsOptional() @IsBoolean() avanzado?: boolean;
 }

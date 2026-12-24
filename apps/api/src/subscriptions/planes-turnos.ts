@@ -8,8 +8,9 @@
 // El plan es el TAMAÑO. Aparte, y en cualquier tamaño, se puede sumar el
 // Avanzado: Orbi contestando el WhatsApp, "te toca volver", tarjeta de
 // fidelidad y catálogo. Quien atiende solo puede querer todo, así que no
-// depende de tener un plan más grande. Sale lo mismo en todos los rubros
-// (clave `turnos.avanzado`) y en Centro no se cobra aparte.
+// depende de tener un plan más grande. Sale lo mismo en todos los rubros, pero
+// menos en Independiente que en Equipo (claves `turnos.avanzado.independiente` y
+// `turnos.avanzado`), y en Centro no se cobra aparte.
 //
 // El precio cambia por GRUPO de rubros, no por rubro: belleza, profesionales
 // (consultorios: lo que en el alta es la familia "Salud") y bienestar y clases.
@@ -37,8 +38,8 @@ export const NOMBRE_PLAN_TURNOS: Record<PlanTurnos, string> = { independiente: '
 /** Cuántas agendas (profesionales o espacios) entran en cada plan. */
 export const AGENDAS_POR_PLAN: Record<PlanTurnos, number> = { independiente: 1, equipo: 5, centro: 15 };
 
-/** Los nueve precios de los planes y, en `avanzado`, lo que se suma por el Avanzado en cualquier rubro. */
-export type PreciosTurnos = Record<GrupoTurnos, Record<PlanTurnos, number>> & { avanzado: number };
+/** Los nueve precios de los planes y lo que se suma por el Avanzado, en cualquier rubro: en Equipo (`avanzado`) y en Independiente. */
+export type PreciosTurnos = Record<GrupoTurnos, Record<PlanTurnos, number>> & { avanzado: number; avanzadoIndependiente: number };
 
 /** Por mes, precio final. Los profesionales pagan algo más: su turno vale más y cada ausencia les cuesta más. */
 export const PRECIOS_TURNOS_POR_DEFECTO: PreciosTurnos = {
@@ -46,6 +47,7 @@ export const PRECIOS_TURNOS_POR_DEFECTO: PreciosTurnos = {
   profesionales: { independiente: 15900, equipo: 29900, centro: 49900 },
   bienestar: { independiente: 12900, equipo: 24900, centro: 39900 },
   avanzado: 7000,
+  avanzadoIndependiente: 5000,
 };
 
 // Qué grupo le toca a cada rubro de Turnos (las claves de RUBROS_TURNOS en el
@@ -62,8 +64,9 @@ export function grupoDeRubro(rubro: string | null | undefined): GrupoTurnos {
   return 'belleza';
 }
 
-/** La clave de plan_prices del Avanzado de Turnos. */
+/** Las claves de plan_prices del Avanzado de Turnos: la de Equipo y la de Independiente. */
 export const CLAVE_AVANZADO_TURNOS = 'turnos.avanzado';
+export const CLAVE_AVANZADO_INDEPENDIENTE = 'turnos.avanzado.independiente';
 
 export const claveTurnos = (grupo: GrupoTurnos, plan: PlanTurnos) => `turnos.${grupo}.${plan}`;
 
@@ -76,15 +79,19 @@ export function leerClaveTurnos(clave: string): { grupo: GrupoTurnos; plan: Plan
 }
 
 export function copiarPrecios(p: PreciosTurnos): PreciosTurnos {
-  return { belleza: { ...p.belleza }, profesionales: { ...p.profesionales }, bienestar: { ...p.bienestar }, avanzado: p.avanzado };
+  return { belleza: { ...p.belleza }, profesionales: { ...p.profesionales }, bienestar: { ...p.bienestar }, avanzado: p.avanzado, avanzadoIndependiente: p.avanzadoIndependiente };
 }
 
 /** El Avanzado viene con Centro, sin pagarlo aparte. */
 export const avanzadoIncluido = (plan: PlanTurnos) => plan === 'centro';
 
-/** Lo que paga por mes: el plan y, si lo contrató y no viene incluido, el Avanzado. */
-export function montoDeTurnos(precios: Record<PlanTurnos, number>, precioAvanzado: number, plan: PlanTurnos, avanzado: boolean): number {
-  return precios[plan] + (avanzado && !avanzadoIncluido(plan) ? precioAvanzado : 0);
+/** Lo que suma el Avanzado en cada plan. En Centro no se cobra (montoDeTurnos): ahí va el de Equipo, solo como referencia. */
+export const preciosDelAvanzado = (p: Pick<PreciosTurnos, 'avanzado' | 'avanzadoIndependiente'>): Record<PlanTurnos, number> =>
+  ({ independiente: p.avanzadoIndependiente, equipo: p.avanzado, centro: p.avanzado });
+
+/** Lo que paga por mes: el plan y, si lo contrató y no viene incluido, el Avanzado de ese plan. */
+export function montoDeTurnos(precios: Record<PlanTurnos, number>, preciosAvanzado: Record<PlanTurnos, number>, plan: PlanTurnos, avanzado: boolean): number {
+  return precios[plan] + (avanzado && !avanzadoIncluido(plan) ? preciosAvanzado[plan] : 0);
 }
 
 /**
@@ -104,7 +111,7 @@ export function errorDePreciosTurnos(p: PreciosTurnos, minimo: number): string |
     if (p[g].equipo <= p[g].independiente) return `${NOMBRE_GRUPO[g]}: Equipo tiene que costar más que Independiente.`;
     if (p[g].centro <= p[g].equipo) return `${NOMBRE_GRUPO[g]}: Centro tiene que costar más que Equipo.`;
   }
-  if (!Number.isFinite(p.avanzado) || p.avanzado <= 0) return 'El Avanzado tiene que tener un precio mayor a cero.';
+  if ([p.avanzado, p.avanzadoIndependiente].some((v) => !Number.isFinite(v) || v <= 0)) return 'El Avanzado tiene que tener un precio mayor a cero.';
   for (const g of GRUPOS_TURNOS) {
     if (p[g].equipo + p.avanzado >= p[g].centro) return `${NOMBRE_GRUPO[g]}: Equipo con Avanzado tiene que costar menos que Centro, que ya lo incluye.`;
   }

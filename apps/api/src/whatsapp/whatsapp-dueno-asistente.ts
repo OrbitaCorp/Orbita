@@ -7,7 +7,8 @@ import { CuotaService } from '../common/cuota/cuota.service';
 import { describeError } from '../common/utils/describe-error.util';
 import { LLM_ADAPTER_DUENO, type LlmAdapter, type LlmMessage } from '../orbi/llm/llm-adapter.interface';
 import { OrbiParaElDuenoService, type PropuestaParaElDueno } from '../orbi/whatsapp/orbi-para-el-dueno.service';
-import { WhatsappService } from './whatsapp.service';
+import { esSoloSaludo, WhatsappService } from './whatsapp.service';
+import { esSoloElNegocio } from './whatsapp-dueno-negocios';
 import { WhatsappBotService } from './whatsapp-bot.service';
 import { WhatsappRuteoService } from './whatsapp-ruteo.service';
 import { ID_ELEGIR_TIENDA, WhatsappDuenosService, type MensajeDelDueno, type NumeroDelDueno } from './whatsapp-duenos';
@@ -161,7 +162,7 @@ export const esFotoParaSobreNosotros = (t: string): boolean =>
 export const ultimoMensajePidioFotoSobreNosotros = (t: string | null | undefined): boolean =>
   !!t && /\bsobre\s+nosotros\b/i.test(t) && /\b(foto|imagen|auto|veh[ií]culo|chofer|tuya)\b/i.test(t);
 
-export const esCambiarDeTienda = (t: string): boolean => /\b(cambiar|otra|elegir|cambi[aá])\b\s*(de\s+)?(la\s+)?tienda\b/i.test(t);
+export const esCambiarDeTienda = (t: string): boolean => /\b(cambiar|otra|otro|elegir|cambi[aá])\s+(de\s+)?(la\s+|el\s+)?(tienda|negocio|espacio|local)\b/i.test(t);
 
 const esImportar = (t: string): boolean => /^\s*(importar|importalos|importá|dale importar|s[ií],? importar)\s*[.!]*\s*$/i.test(t);
 
@@ -237,15 +238,24 @@ export class WhatsappAsistenteDelDuenoService {
       orderBy: { createdAt: 'asc' },
     });
     if (pendientes.length === 0) return;
+    // 3a. Tiene varios negocios y no dijo de cuál habla: se le pregunta, y lo que escribió queda pendiente hasta que elija
+    // (WhatsappDuenosService#elegirNegocio lo pasa al negocio elegido).
+    if (grupo[grupo.length - 1].preguntarNegocio && tiendas.length > 1 && !pendientes.every((p) => esRespuestaAutomatica(p.texto ?? ''))) {
+      const quien = await this.prisma.whatsappOwnerNumber.findFirst({ where: { id: numero.id, businessId } });
+      if (quien) await this.enviarTiendas({ businessId, canalId, numero: quien, ultimaEntrada }, tiendas);
+      return;
+    }
     const reclamo = await this.prisma.whatsappOwnerMessage.updateMany({ where: { businessId, id: { in: pendientes.map((p) => p.id) }, procesadoAt: null }, data: { procesadoAt: new Date() } });
     if (reclamo.count === 0) return;
 
     const actual = await this.prisma.whatsappOwnerNumber.findFirst({ where: { id: numero.id, businessId } });
     if (!actual) return; // lo desvincularon mientras tanto
-    const entrantes: Entrante[] = pendientes.map((p) => ({ id: p.id, externalId: p.externalId, tipo: p.tipo, texto: p.texto, opcionId: p.opcionId, adjuntos: p.adjuntos, createdAt: p.createdAt }));
-    const c: Charla = { businessId, canalId, numero: actual, ultimaEntrada };
+    let entrantes: Entrante[] = pendientes.map((p) => ({ id: p.id, externalId: p.externalId, tipo: p.tipo, texto: p.texto, opcionId: p.opcionId, adjuntos: p.adjuntos, createdAt: p.createdAt }));
+    const esTurnos = !!grupo[grupo.length - 1].esTurnos;
+    const este = tiendas.length > 1 ? tiendas.find((t) => t.businessId === businessId) : undefined;
+    const c: Charla = { businessId, canalId, numero: actual, ultimaEntrada, ...(este ? { deVarios: este.nombre } : {}) };
     const respuesta = (texto: string, opcionId?: string) => this.contestar(c, texto, opcionId);
-    const ultimo = entrantes[entrantes.length - 1];
+    let ultimo = entrantes[entrantes.length - 1];
 
     // 3b. El saludo o la ausencia automática del WhatsApp Business del dueño ("¡Gracias por escribir a…! En un ratito te
     // respondemos") no es el dueño hablando: no se contesta. Pasó con el aviso «tu tienda se maneja por WhatsApp» (16/12):
@@ -254,10 +264,17 @@ export class WhatsappAsistenteDelDuenoService {
 
     // 4. Cambiar de tienda (solo por el número de Órbita, si el número es dueño de varias). Antes que el plan: puede tener una tienda
     // con el Avanzado y otra sin.
-    if (ultimo.opcionId?.startsWith(ID_ELEGIR_TIENDA)) {
-      const negocio = await this.prisma.business.findFirst({ where: { id: businessId }, select: { name: true } });
-      await respuesta(`Listo, ahora estás manejando *${negocio?.name ?? 'tu tienda'}*. ¿Qué necesitás?`);
-      return;
+    const soloEligio = !!este && !ultimo.opcionId && esSoloElNegocio(ultimo.texto, { tienda: este.nombre, rubro: este.rubro ?? '', esTurnos });
+    if (ultimo.opcionId?.startsWith(ID_ELEGIR_TIENDA) || soloEligio) {
+      // Lo que había pedido antes de elegir: se atiende ahora, sin que lo repita. Un «hola» no es un pedido.
+      const antes = entrantes.slice(0, -1).filter((e) => e.opcionId || e.adjuntos || (e.texto.trim() && !esSoloSaludo({ type: 'text', text: { body: e.texto } })));
+      if (antes.length === 0) {
+        const nombre = este?.nombre ?? (await this.prisma.business.findFirst({ where: { id: businessId }, select: { name: true } }))?.name;
+        await respuesta(`Listo, ahora estás manejando *${nombre ?? 'tu tienda'}*. ¿Qué necesitás?`);
+        return;
+      }
+      entrantes = antes;
+      ultimo = antes[antes.length - 1];
     }
     if (tiendas.length > 1 && entrantes.some((e) => esCambiarDeTienda(e.texto))) {
       await this.enviarTiendas(c, tiendas);
@@ -266,13 +283,18 @@ export class WhatsappAsistenteDelDuenoService {
 
     // 5. Tener a Orbi de asistente por WhatsApp es del plan Avanzado, por los dos números (los días de prueba lo incluyen).
     if (!(await this.bot.tienePack(businessId))) {
-      await this.atenderSinAvanzado(c, entrantes, porOrbita);
+      await this.atenderSinAvanzado(c, entrantes, porOrbita, esTurnos);
       return;
     }
 
     // 6. Botones de un cambio que propuso Orbi, y de una importación.
     if (ultimo.opcionId?.startsWith(ID_CONFIRMAR) || ultimo.opcionId?.startsWith(ID_CANCELAR)) {
       await this.resolverPropuesta(c, ultimo.opcionId);
+      return;
+    }
+    // Un negocio de Turnos no tiene productos ni pedidos: lo que sigue es de la tienda.
+    if (esTurnos) {
+      await this.atenderTurnos(c, entrantes);
       return;
     }
     // 6b. Los diseños de la portada: "Ver diseños" (al terminar el alta), "Ver más diseños" o el que eligió de la lista.
@@ -506,13 +528,40 @@ export class WhatsappAsistenteDelDuenoService {
     await this.gestionar(c, entrantes, textoJunto);
   }
 
+  // ── Un negocio de Turnos ───────────────────────────────────────────────────
+
+  /** El dueño de una barbería, una estética…: pedir una persona, confirmar con un «sí», y lo demás con Orbi. */
+  private async atenderTurnos(c: Charla, entrantes: Entrante[]): Promise<void> {
+    const ultimo = entrantes[entrantes.length - 1];
+    const texto = entrantes.filter((e) => !e.opcionId && e.texto.trim() && !(e.adjuntos && e.texto.startsWith('[')) && !e.texto.startsWith('[Foto que no')).map((e) => e.texto).join('\n');
+    if (!texto.trim()) {
+      await this.contestar(c, entrantes.some((e) => e.tipo === 'image' || e.tipo === 'document')
+        ? 'Las fotos y los archivos de tu negocio se cargan en el panel. Por acá escribime lo que necesitás: tu agenda, un precio, un día que no trabajás…'
+        : 'Por ahora entiendo solo texto. Escribime lo que necesitás 🙏');
+      return;
+    }
+    if (!ultimo.opcionId && esPedidoDeHumano(texto)) {
+      await this.ruteo?.derivarDuenoAHumano(c.canalId, c.businessId, c.numero.waId, c.numero.nombre, texto);
+      await this.contestar(c, MENSAJE_DERIVADO_A_HUMANO);
+      return;
+    }
+    if (!ultimo.opcionId && esConfirmacion(ultimo.texto)) {
+      const propuesta = await this.ultimaPropuesta(c);
+      if (propuesta) {
+        await this.resolverPropuesta(c, `${ID_CONFIRMAR}${propuesta}`);
+        return;
+      }
+    }
+    await this.gestionar(c, entrantes, texto);
+  }
+
   // ── Sin el plan Avanzado ───────────────────────────────────────────────────
 
   /**
    * La tienda tiene el plan normal (o se le terminó la prueba). Orbi no maneja la tienda, pero sigue resolviendo lo que no es ser su
    * asistente: hablar con una persona, pagar el plan, entrar al panel y avisar de un error.
    */
-  private async atenderSinAvanzado(c: Charla, entrantes: Entrante[], porOrbita: boolean): Promise<void> {
+  private async atenderSinAvanzado(c: Charla, entrantes: Entrante[], porOrbita: boolean, esTurnos = false): Promise<void> {
     const ultimo = entrantes[entrantes.length - 1];
     const texto = entrantes.filter((e) => !e.opcionId && e.texto.trim()).map((e) => e.texto).join('\n');
     const yaAvisado = !!c.numero.lastReplyAt && Date.now() - c.numero.lastReplyAt.getTime() <= AVISO_SIN_PACK_CADA_MS;
@@ -531,7 +580,7 @@ export class WhatsappAsistenteDelDuenoService {
       this.prisma.business.findFirst({ where: { id: c.businessId }, select: { name: true } }),
       this.prisma.subscription.findUnique({ where: { businessId: c.businessId }, select: { esPrueba: true, origin: true } }),
     ]);
-    await this.contestar(c, mensajeSinAvanzado({ tienda: negocio?.name ?? 'tu tienda', pruebaVencida: !!sub?.esPrueba && sub.origin === 'COMP', yaAvisado }));
+    await this.contestar(c, mensajeSinAvanzado({ tienda: negocio?.name ?? (esTurnos ? 'tu negocio' : 'tu tienda'), pruebaVencida: !!sub?.esPrueba && sub.origin === 'COMP', yaAvisado, esTurnos }));
   }
 
   /** Un error o una idea sobre Órbita: queda en Soporte del superadmin y se avisa por mail. Devuelve si quedó anotado. */
@@ -996,7 +1045,9 @@ export class WhatsappAsistenteDelDuenoService {
   }
 
   /** Cada cambio que propuso Orbi, con "Confirmar" y "Cancelar". El botón lleva solo el id: lo que se aplica vive en el servidor. */
-  private async enviarPropuesta(c: Charla, p: PropuestaParaElDueno): Promise<void> {
+  private async enviarPropuesta(c: Charla, propuesta: PropuestaParaElDueno): Promise<void> {
+    // Con varios negocios, lo que confirma dice en cuál.
+    const p = c.deVarios ? { ...propuesta, resumen: `*${c.deVarios}*\n${propuesta.resumen}` } : propuesta;
     const interactivo = {
       type: 'button',
       body: { text: p.resumen.slice(0, 1024) },
@@ -1031,16 +1082,21 @@ export class WhatsappAsistenteDelDuenoService {
   }
 
   private async enviarTiendas(c: Charla, tiendas: NonNullable<MensajeDelDueno['tiendas']>): Promise<void> {
+    const soloTiendas = !tiendas.some((t) => t.esTurnos);
+    const pregunta = soloTiendas ? '¿Qué tienda querés manejar?' : '¡Hola! ¿Con cuál de tus negocios seguimos?';
     const interactivo = {
       type: 'list',
-      body: { text: '¿Qué tienda querés manejar?' },
+      body: { text: pregunta },
       action: {
-        button: 'Elegir tienda',
-        sections: [{ title: 'Tus tiendas', rows: tiendas.slice(0, 10).map((t) => ({ id: `${ID_ELEGIR_TIENDA}${t.numeroId}`, title: t.nombre.slice(0, 24) })) }],
+        button: soloTiendas ? 'Elegir tienda' : 'Elegir negocio',
+        sections: [{
+          title: soloTiendas ? 'Tus tiendas' : 'Tus negocios',
+          rows: tiendas.slice(0, 10).map((t) => ({ id: `${ID_ELEGIR_TIENDA}${t.numeroId}`, title: t.nombre.slice(0, 24), ...(!soloTiendas && t.rubro ? { description: t.rubro.slice(0, 72) } : {}) })),
+        }],
       },
     };
-    const enTexto = `Tus tiendas: ${tiendas.map((t) => t.nombre).join(', ')}. Para cambiar, tocá "Elegir tienda".`;
-    await this.enviarInteractivo(c, interactivo, '¿Qué tienda querés manejar?', null, enTexto);
+    const enTexto = `${pregunta}\n${tiendas.map((t) => `• ${t.nombre}${!soloTiendas && t.rubro ? ` (${t.rubro})` : ''}`).join('\n')}\n\nContestame con el nombre.`;
+    await this.enviarInteractivo(c, interactivo, pregunta, null, enTexto);
   }
 
   // ── Importar muchos productos ──────────────────────────────────────────────
@@ -1776,6 +1832,8 @@ interface Charla {
   canalId: string;
   numero: WhatsappOwnerNumber;
   ultimaEntrada: Date;
+  /** El nombre del negocio, si el dueño tiene varios: va en cada cambio que se le pide confirmar. */
+  deVarios?: string;
 }
 
 /** Lo que guarda un mensaje de Orbi además del texto: el pedido de una imagen (con su id, que va en los botones) o la imagen mandada. */

@@ -4,7 +4,7 @@ import { useRouter } from 'next/router'
 import { activarPrueba, ApiError, getActivacionDePrueba, type ActivacionDePrueba } from '@/lib/api'
 import { fmtMoney } from '@/lib/utils'
 import { tenantUrl } from '@/lib/tenant'
-import { AGENDAS_POR_PLAN, NOMBRE_PLAN, PLANES_TURNOS, avanzadoIncluido, esPlanTurnos, fraseDeResultados, montoTurnos, type PlanTurnos } from '@/modules/turnos/datos/planes'
+import { AGENDAS_POR_PLAN, NOMBRE_PLAN, PLANES_TURNOS, avanzadoIncluido, avanzadoPorPlan, esPlanTurnos, fraseDeResultados, montoTurnos, type PlanTurnos } from '@/modules/turnos/datos/planes'
 
 // Pagar el plan sin iniciar sesión (docs/producto/ALTA-POR-WHATSAPP.md, Etapa 2).
 //
@@ -77,7 +77,7 @@ export default function ActivarPruebaPage() {
   const titulo = datos ? `Activá el plan de ${datos.negocio}` : 'Activá tu plan'
   const turnos = datos?.turnos ?? null
   // Con una API anterior no viene el precio del Avanzado: no se ofrece.
-  const precioAvanzado = turnos?.precioAvanzado ?? null
+  const preciosAvanzado = turnos ? avanzadoPorPlan(turnos) : null
   const incluido = esPlanTurnos(plan) && avanzadoIncluido(plan)
   const frase = fraseDeResultados(turnos?.resultados)
   // Lo que se corta si no paga: la tienda, o la página de reservas de un negocio de Turnos.
@@ -170,7 +170,7 @@ export default function ActivarPruebaPage() {
                 })}
               </fieldset>
 
-              {turnos && precioAvanzado !== null && esPlanTurnos(plan) && (
+              {turnos && preciosAvanzado && esPlanTurnos(plan) && (
                 <div style={{ margin: '0 0 20px' }}>
                   <label
                     style={{
@@ -184,7 +184,7 @@ export default function ActivarPruebaPage() {
                     />
                     <span style={{ minWidth: 0 }}>
                       <span style={{ display: 'block', fontSize: 15, fontWeight: 600, color: 'var(--color-text)' }}>
-                        Avanzado <span style={{ fontWeight: 400, color: 'var(--color-muted)' }}>· {incluido ? 'incluido en Centro' : `${fmtMoney(precioAvanzado)} más por mes`}</span>
+                        Avanzado <span style={{ fontWeight: 400, color: 'var(--color-muted)' }}>· {incluido ? 'incluido en Centro' : `${fmtMoney(preciosAvanzado[plan])} más por mes`}</span>
                       </span>
                       <span style={{ display: 'block', fontSize: 13, color: 'var(--color-muted)', marginTop: 2, lineHeight: 1.45 }}>
                         Orbi contesta tu WhatsApp y saca turnos, y tus clientes reciben el aviso de que les toca volver.
@@ -193,7 +193,7 @@ export default function ActivarPruebaPage() {
                     </span>
                   </label>
                   <p style={{ display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 15, fontWeight: 600, color: 'var(--color-text)', margin: '16px 0 0' }}>
-                    <span>Total por mes</span><span aria-live="polite">{fmtMoney(montoTurnos(turnos.precios, precioAvanzado, plan, conAvanzado))}</span>
+                    <span>Total por mes</span><span aria-live="polite">{fmtMoney(montoTurnos(turnos.precios, preciosAvanzado, plan, conAvanzado))}</span>
                   </p>
                 </div>
               )}

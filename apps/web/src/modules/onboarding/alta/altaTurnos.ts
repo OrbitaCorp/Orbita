@@ -6,6 +6,7 @@
 //   seña      la del paso de servicios
 //   agenda    la del dueño (rubros por profesional) o el primer espacio (por sala)
 //   servicios los cargados; si no cargó ninguno, los típicos del rubro
+//   plan      cuántos atienden: en el pago llega marcado y se puede cambiar
 import type { AltaTurnos } from '@/lib/api'
 import { recursosDe, type RubroTurnos } from '@/modules/turnos/datos'
 import { horarioDeSemana } from '@/modules/turnos/datos/origen/mapear'
@@ -25,5 +26,6 @@ export function altaTurnosDe(d: DatosAlta, rubro: RubroTurnos, servicios: Servic
       ? { tipo: 'PROFESIONAL', nombre: d.nombre.trim() || d.negocio.trim(), rol: rubro.profesional, color: COLOR_PRIMERA }
       : { tipo: 'ESPACIO', nombre: recursosDe(rubro)[0]?.nombre ?? 'Espacio 1', rol: 'Espacio', color: COLOR_PRIMERA },
     servicios: identidad.servicios.slice(0, 30).map(s => ({ nombre: s.nombre, duracionMinutos: s.duracion, precio: s.precio })),
+    ...(d.tamano ? { plan: d.tamano } : {}),
   }
 }

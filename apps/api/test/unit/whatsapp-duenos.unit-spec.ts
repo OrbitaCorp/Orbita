@@ -204,7 +204,7 @@ function armarWebhook() {
     },
     customer: { findUnique: jest.fn().mockResolvedValue({ id: 'cli-1', deletedAt: null }), create: jest.fn().mockResolvedValue({ id: 'cli-n' }), update: jest.fn().mockResolvedValue({}) },
     conversation: { findFirst: jest.fn().mockResolvedValue({ id: 'cv-1' }), create: jest.fn().mockResolvedValue({ id: 'cv-n' }), update: jest.fn().mockReturnValue('u') },
-    business: { findFirst: jest.fn().mockResolvedValue({ name: 'Rama' }) },
+    business: { findFirst: jest.fn().mockResolvedValue({ name: 'Rama' }), findUnique: jest.fn().mockResolvedValue({ industry: 'Indumentaria' }) },
     $transaction: jest.fn().mockImplementation(async (ops: any[]) => Promise.all(ops)),
   };
   const config: any = { get: (k: string) => ({ WHATSAPP_APP_ID: 'app-1', WHATSAPP_APP_SECRET: 'secreto', WHATSAPP_TOKEN_KEY: 'clave' } as Record<string, string>)[k] };
@@ -226,6 +226,16 @@ describe('el webhook y los números del dueño', () => {
     expect(t.prisma.customer.create).not.toHaveBeenCalled();
     expect(delDueno).toHaveLength(1);
     expect(delDueno[0]).toMatchObject({ businessId: BIZ, texto: 'zapatillas nike 45 mil', tipo: 'text', numero: { waId: PERSONAL } });
+  });
+
+  it('en Turnos el dueño le escribe al número de SU negocio como un cliente: lo maneja por el de Órbita', async () => {
+    const t = armarWebhook();
+    t.prisma.business.findUnique.mockResolvedValue({ industry: 'turnos' });
+    await t.duenos.vincular(BIZ, PERSONAL, (await t.duenos.generarCodigo(BIZ, null)).codigo);
+    const delDueno: MensajeDelDueno[] = [];
+    const clientes = await t.svc.procesarWebhook(mensaje(PERSONAL, 'quiero un turno'), delDueno);
+    expect(delDueno).toHaveLength(0);
+    expect(clientes).toHaveLength(1);
   });
 
   it('del dueño llega también el pie de la foto, el id de la foto y el botón que tocó', async () => {

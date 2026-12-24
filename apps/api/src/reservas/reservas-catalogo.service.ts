@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { Prisma, ReservaConfig, ReservaModulo, ReservaRecurso, ReservaRecursoTipo, ReservaServicio } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
@@ -7,6 +7,7 @@ import { errorDeHorario, sesionesDelDia, type HorarioSemanal } from './dominio/h
 import { cuandoEs, esFecha, fechaYMinutos, instante, MINUTOS_DIA } from './dominio/tiempo';
 import { OCUPAN } from './dominio/estados';
 import { tomarRecurso, TRANSACCION_CON_CANDADO } from './candado';
+import { TurnosAvisosService } from './turnos-avisos.service';
 import { verificarAgendaNueva, verificarEquipoNuevo } from '../subscriptions/limites-turnos';
 
 // Lo que el negocio configura para reservar: las reglas (config), qué se
@@ -51,6 +52,8 @@ export class ReservasCatalogoService {
     private readonly prisma: PrismaService,
     // Opcional solo para los tests unitarios; Nest lo inyecta siempre.
     private readonly audit?: AuditService,
+    // Los pagos al equipo se guardan con la config: a cada persona se le avisa el suyo.
+    @Optional() private readonly turnos?: TurnosAvisosService,
   ) {}
 
   // ─── Config ────────────────────────────────────────────────────────────────
@@ -92,6 +95,7 @@ export class ReservasCatalogoService {
       businessId, memberId, entityType: 'reserva_config', entityId: despues.id, action: antes ? 'UPDATE' : 'CREATE',
       changes: AuditService.diferencias((antes ?? {}) as Record<string, unknown>, despues as unknown as Record<string, unknown>, CAMPOS_CONFIG),
     });
+    if (dto.modulo === 'TURNOS' && antes && libres !== undefined) await this.turnos?.pagosRegistrados(businessId, antes.datos, despues.datos, memberId);
     return despues;
   }
 

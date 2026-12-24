@@ -14,6 +14,9 @@
 // (NOVEDAD_LEIDA_DURA_MS). Si nunca la lee, no se va nunca. Se cuenta por
 // dispositivo, como el resto de la ayuda (ver almacen.ts). Sin ninguna vigente
 // el botón del encabezado no aparece.
+//
+// Esta es la lista de Tienda. Turnos tiene la suya (turnos/admin/novedades.ts)
+// y usa este mismo botón, este modal y estas reglas.
 
 import type { SeccionDelPanel } from '../secciones'
 
@@ -24,7 +27,8 @@ export interface CapturaNovedad {
     epigrafe: string
 }
 
-export interface Novedad {
+/** `S`: las secciones del panel al que pertenece (las de Tienda, si no se dice otra cosa). */
+export interface Novedad<S extends string = SeccionDelPanel> {
     /** Identificador único e inmutable para recordar si el propietario ya la vio. */
     id: string
     etiqueta: 'Nuevo' | 'Mejora'
@@ -35,13 +39,15 @@ export interface Novedad {
     imagenes: readonly CapturaNovedad[]
     irA?: {
         texto: string
-        seccion: SeccionDelPanel
+        seccion: S
         query?: Record<string, string>
         /**
          * Abre el chat con Orbi en el WhatsApp de Órbita en vez de ir a una sección (ver whatsapp/orbiPorWhatsapp.ts). Si
          * la función está apagada, va a `seccion`.
          */
         whatsappOrbi?: boolean
+        /** Con `whatsappOrbi`: lo que dice el botón cuando el chat no se puede abrir y va a `seccion`. Sin esto, `texto`. */
+        textoSinWhatsapp?: string
     }
 }
 
@@ -319,7 +325,7 @@ export function leidaEn(id: string, a: Lecturas): number | null {
 }
 
 /** Las que se muestran: las no leídas y las leídas hace menos de 3 días, en el orden de `NOVEDADES`. */
-export function novedadesVigentes(a: Lecturas, ahora: number, lista: readonly Novedad[] = NOVEDADES): Novedad[] {
+export function novedadesVigentes<N extends { id: string } = Novedad>(a: Lecturas, ahora: number, lista: readonly N[] = NOVEDADES as readonly { id: string }[] as readonly N[]): N[] {
     return lista.filter(n => {
         const en = leidaEn(n.id, a)
         return en === null || ahora - en < NOVEDAD_LEIDA_DURA_MS
@@ -327,18 +333,28 @@ export function novedadesVigentes(a: Lecturas, ahora: number, lista: readonly No
 }
 
 /** Devuelve las novedades que todavía no fueron vistas en este dispositivo. */
-export function novedadesSinVer(
+export function novedadesSinVer<N extends { id: string } = Novedad>(
     vistas: readonly string[],
-    lista: readonly Novedad[] = NOVEDADES,
-): Novedad[] {
+    lista: readonly N[] = NOVEDADES as readonly { id: string }[] as readonly N[],
+): N[] {
     const vistasSet = new Set(vistas)
     return lista.filter(n => !vistasSet.has(n.id))
+}
+
+/** Marca una novedad como leída (si ya lo estaba, devuelve lo mismo: los 3 días corren desde la primera vez). */
+export function conNovedadLeida<A extends Lecturas>(a: A, id: string, ahora: number): A {
+    if (typeof a.novedadesLeidasEn[id] === 'number') return a
+    return {
+        ...a,
+        novedadesVistas: a.novedadesVistas.includes(id) ? a.novedadesVistas : [...a.novedadesVistas, id],
+        novedadesLeidasEn: { ...a.novedadesLeidasEn, [id]: ahora },
+    }
 }
 
 /** Índice de la primera novedad sin ver, o 0 si todas ya fueron vistas. */
 export function indiceInicialNovedades(
     vistas: readonly string[],
-    lista: readonly Novedad[] = NOVEDADES,
+    lista: readonly { id: string }[] = NOVEDADES,
 ): number {
     const vistasSet = new Set(vistas)
     const idx = lista.findIndex(n => !vistasSet.has(n.id))

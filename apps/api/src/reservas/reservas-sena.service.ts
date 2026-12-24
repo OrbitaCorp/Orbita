@@ -1,9 +1,9 @@
-import { ConflictException, Injectable, Logger, OnModuleInit, UnprocessableEntityException } from '@nestjs/common';
-import type { Reserva } from '@prisma/client';
+import { ConflictException, Injectable, Logger, OnModuleInit, Optional, UnprocessableEntityException } from '@nestjs/common';
+import { Prisma, type Reserva } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { MercadopagoService } from '../mercadopago/mercadopago.service';
 import { ReservasCatalogoService } from './reservas-catalogo.service';
-import { RUTA_MI_RESERVA } from './reservas-avisos.service';
+import { ReservasAvisosService, RUTA_MI_RESERVA } from './reservas-avisos.service';
 
 // La seña online: el cliente la paga con el Mercado Pago del negocio (la cuenta
 // que el negocio conecta en Configuración → Pagos, la misma de la tienda).
@@ -31,6 +31,8 @@ export class ReservasSenaService implements OnModuleInit {
     private readonly prisma: PrismaService,
     private readonly mp: MercadopagoService,
     private readonly catalogo: ReservasCatalogoService,
+    // El comprobante a quien pagó y el aviso al negocio. Opcional para los tests que arman el service a mano.
+    @Optional() private readonly avisos?: ReservasAvisosService,
   ) {}
 
   onModuleInit() {
@@ -110,6 +112,9 @@ export class ReservasSenaService implements OnModuleInit {
         if (actual.estado !== 'PENDIENTE' && actual.estado !== 'CONFIRMADA') {
           // La plata ya entró: se anota igual y el negocio la devuelve si corresponde.
           this.logger.warn(`Seña ${mpPaymentId} acreditada a la reserva ${r.id}, que está ${actual.estado}`);
+        } else if (this.avisos) {
+          const recurso = await this.catalogo.recurso(businessId, actual.recursoId).catch(() => null);
+          await this.avisos.senaRecibida({ ...actual, pagado: new Prisma.Decimal(pagado) }, recurso?.nombre ?? '', pago.monto);
         }
         return true;
       }

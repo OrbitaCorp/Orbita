@@ -511,6 +511,68 @@ describe('manejar la tienda (Orbi del panel)', () => {
   });
 });
 
+describe('un negocio de Turnos', () => {
+  const tiendas = [
+    { numeroId: 'n1', businessId: BIZ, nombre: 'Barbería Lucho', rubro: 'Barbería', esTurnos: true },
+    { numeroId: 'n2', businessId: 'biz-2', nombre: 'Venus', rubro: 'Tienda', esTurnos: false },
+  ];
+  const deTurnos = (extra: Partial<MensajeDelDueno> = {}) => msg({ canalId: 'orbita', esTurnos: true, ...extra });
+
+  it('lo que pide va a Orbi, nunca al armado de un producto', async () => {
+    const t = armar({ gestion: true, turno: { texto: '', propuestas: [{ actionId: 'a-1', resumen: 'Cerrar la agenda el lunes' }] } });
+    await t.svc.atender([deTurnos({ texto: 'cargar producto: corte 5000' })]);
+    expect(t.orbi.turno).toHaveBeenCalledWith(expect.objectContaining({ businessId: BIZ, mensaje: 'cargar producto: corte 5000' }));
+    expect(t.llm.streamChat).not.toHaveBeenCalled();
+    expect(t.whatsapp.enviarInteractivoAlNumero.mock.calls[0][2].body.text).toBe('Cerrar la agenda el lunes');
+  });
+
+  it('una foto sola no arma nada: le dice que se cargan en el panel', async () => {
+    const t = armar({ gestion: true });
+    await t.svc.atender([deTurnos({ tipo: 'image', mediaId: 'f1', texto: '' })]);
+    expect(t.whatsapp.responderAlNumero).toHaveBeenCalledWith('orbita', PERSONAL, expect.stringContaining('en el panel'), expect.any(Date));
+    expect(t.orbi.turno).not.toHaveBeenCalled();
+  });
+
+  it('sin el Avanzado, lo cuenta con palabras de Turnos', async () => {
+    const t = armar({ gestion: true, pack: false });
+    await t.svc.atender([deTurnos({ texto: '¿qué tengo hoy?' })]);
+    const dicho = t.whatsapp.responderAlNumero.mock.calls[0][2];
+    expect(dicho).toContain('agenda');
+    expect(dicho).not.toMatch(/producto|tienda|stock/i);
+  });
+
+  it('con varios negocios y sin decir cuál, pregunta con la lista y deja lo que escribió pendiente', async () => {
+    const t = armar({ gestion: true });
+    await t.svc.atender([deTurnos({ texto: 'el lunes no trabajo', tiendas, preguntarNegocio: true })]);
+    const lista = t.whatsapp.enviarInteractivoAlNumero.mock.calls[0][2];
+    expect(lista.body.text).toBe('¡Hola! ¿Con cuál de tus negocios seguimos?');
+    expect(lista.action.sections[0].rows).toEqual([
+      { id: 'dueno-tienda:n1', title: 'Barbería Lucho', description: 'Barbería' },
+      { id: 'dueno-tienda:n2', title: 'Venus', description: 'Tienda' },
+    ]);
+    expect(t.orbi.turno).not.toHaveBeenCalled();
+    expect(t.mensajes.find((m) => m.direction === 'IN').procesadoAt).toBeNull();
+
+    // Elige: se atiende lo que ya había pedido, sin que lo repita.
+    await t.svc.atender([deTurnos({ tipo: 'interactive', texto: 'Barbería Lucho', opcionId: 'dueno-tienda:n1', tiendas })]);
+    expect(t.orbi.turno).toHaveBeenCalledWith(expect.objectContaining({ mensaje: 'el lunes no trabajo' }));
+  });
+
+  it('si solo había saludado, al elegir le pregunta qué necesita', async () => {
+    const t = armar({ gestion: true });
+    await t.svc.atender([deTurnos({ texto: 'hola', tiendas, preguntarNegocio: true })]);
+    await t.svc.atender([deTurnos({ texto: 'la barbería', tiendas })]);
+    expect(t.whatsapp.responderAlNumero).toHaveBeenCalledWith('orbita', PERSONAL, expect.stringContaining('ahora estás manejando *Barbería Lucho*'), expect.any(Date));
+    expect(t.orbi.turno).not.toHaveBeenCalled();
+  });
+
+  it('con varios negocios, lo que confirma dice en cuál', async () => {
+    const t = armar({ gestion: true, turno: { texto: '', propuestas: [{ actionId: 'a-1', resumen: 'Cerrar la agenda el lunes' }] } });
+    await t.svc.atender([deTurnos({ texto: 'el lunes no trabajo', tiendas })]);
+    expect(t.whatsapp.enviarInteractivoAlNumero.mock.calls[0][2].body.text).toBe('*Barbería Lucho*\nCerrar la agenda el lunes');
+  });
+});
+
 describe('importar muchos productos', () => {
   it('un Excel se baja con el número que lo recibió, se lee y se muestra el resumen con Importar y Cancelar', async () => {
     const t = armar({ gestion: true });

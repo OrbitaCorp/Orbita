@@ -24,6 +24,8 @@ import { clasificarError } from '../salud/clasificar-error';
 import { SELECT_DIRECCION_DE_LA_TIENDA, linksDeLaTienda, type LinksDeLaTienda } from '../../common/utils/links-de-la-tienda';
 import { TURISMO_HOME_TEMPLATES } from '../../businesses/dto/set-home-template.dto';
 import { NOMBRES_PLANTILLAS_TURISMO } from '../tools/definitions/turismo.tools';
+import { armarContextoTurnos } from './turnos-para-el-dueno';
+import { CORE_PROMPT } from '../prompts/core';
 import { GUIA_DE_IMAGENES, HACER_IMAGEN, HERRAMIENTA_DE_IMAGEN, pedirImagen, type ImagenParaElDueno } from './imagen-para-el-dueno';
 
 /**
@@ -181,7 +183,7 @@ export class OrbiParaElDuenoService {
    */
   async turno(e: { businessId: string; memberId: string | null; mensaje: string; historial: LlmMessage[]; puedeHacerImagenes?: boolean }): Promise<TurnoDelDueno> {
     const miembro = await this.miembro(e.businessId, e.memberId);
-    if (!miembro) return { texto: 'No encuentro tu usuario en la tienda. Pedile al dueño que te vuelva a vincular desde el panel.', propuestas: [] };
+    if (!miembro) return { texto: 'No encuentro tu usuario en el negocio. Pedile al dueño que te vuelva a vincular desde el panel.', propuestas: [] };
     if (miembro.readOnly) return { texto: 'Esta cuenta es de solo lectura.', propuestas: [] };
 
     const turnId = randomUUID();
@@ -215,17 +217,19 @@ export class OrbiParaElDuenoService {
         select: { industry: true, ...SELECT_DIRECCION_DE_LA_TIENDA },
       });
       const esTurismo = (biz?.industry ?? '').toLowerCase() === 'turismo';
-      const conImagenes = !!e.puedeHacerImagenes && !esTurismo;
+      const esTurnos = biz?.industry === 'turnos';
+      const conImagenes = !!e.puedeHacerImagenes && !esTurismo && !esTurnos;
       const dto = {
         message: e.mensaje,
         context: { surface: OrbiSurface.PANEL, module: 'ventas', section: 'whatsapp', businessId: e.businessId },
       } as OrbiChatDto;
-      const prompt = await this.contextBuilder.armarPrompt(dto, permisos);
-      const guiaWhatsapp = esTurismo
+      // Turnos no lleva el prompt del panel de la tienda (su manual, sus reglas, su foto del negocio): habla de productos y pedidos.
+      const prompt = esTurnos ? { sistema: CORE_PROMPT, contexto: await armarContextoTurnos(this.prisma, e.businessId) } : await this.contextBuilder.armarPrompt(dto, permisos);
+      const guiaWhatsapp = esTurnos ? '' : esTurismo
         ? await this.armarContextoTurismo(e.businessId, biz?.subdomain ?? 'destino-iguazu', miembro.email)
         : [POR_WHATSAPP, conImagenes ? GUIA_DE_IMAGENES : '', biz?.subdomain ? linksParaElPrompt(linksDeLaTienda(biz)) : ''].filter(Boolean).join('\n');
-      const messages = mensajesDelTurno({ sistema: prompt.sistema, contexto: `${prompt.contexto}\n\n${guiaWhatsapp}`, historial: e.historial, mensaje: e.mensaje });
-      const tools = this.toolRegistry.getTools(OrbiSurface.PANEL, permisos).filter((t) => {
+      const messages = mensajesDelTurno({ sistema: prompt.sistema, contexto: guiaWhatsapp ? `${prompt.contexto}\n\n${guiaWhatsapp}` : prompt.contexto, historial: e.historial, mensaje: e.mensaje });
+      const tools = this.toolRegistry.getTools(OrbiSurface.PANEL, permisos, undefined, esTurnos ? { modulo: 'turnos' } : undefined).filter((t) => {
         if (HERRAMIENTAS_FUERA_DE_WHATSAPP.has(t.name)) return false;
         if (esTurismo && HERRAMIENTAS_SOLO_TIENDA.has(t.name)) return false;
         if (!esTurismo && HERRAMIENTAS_SOLO_TURISMO.has(t.name)) return false;
@@ -343,7 +347,7 @@ export class OrbiParaElDuenoService {
         };
       }
     }
-    return { ok: true, mensaje: `Listo ✅ ${resumenLimpio}` };
+    return { ok: true, mensaje: `Listo ✅ ${resumenLimpio}${result.aviso ? `\n\n${result.aviso}` : ''}` };
   }
 
   /** El dueño tocó "Cancelar". */

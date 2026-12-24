@@ -206,8 +206,10 @@ export interface AltaTurnos {
   senaPorcentaje: number
   agenda: { tipo: 'PROFESIONAL' | 'ESPACIO'; nombre: string; rol: string; color: string }
   servicios: { nombre: string; duracionMinutos: number; precio: number }[]
-  /** El plan elegido en el último paso (modules/turnos/datos/planes.ts). Lo pone pages/onboarding/plan.tsx. */
+  /** Cuántos atienden, como el plan que le corresponde (paso de servicios). En el último paso, pages/onboarding/plan.tsx pone el elegido. */
   plan?: PlanTurnos
+  /** Si va a sumar el Avanzado cuando termine la prueba. Lo pone pages/onboarding/plan.tsx. */
+  avanzado?: boolean
 }
 
 // Crea la cuenta + el negocio recién cuando el pago se aprobó, y de
@@ -903,6 +905,8 @@ export type PlanDeTurnosDelNegocio = {
   /** Si contrató el Avanzado (en Centro viene incluido) y cuánto suma por mes. Ausentes con una API anterior. */
   avanzado?: boolean
   precioAvanzado?: number
+  /** Lo que suma en cada plan: en Independiente sale menos que en Equipo. */
+  preciosAvanzado?: Record<PlanTurnos, number>
   /** Si hoy lo puede usar: contratado, por ser Centro o por estar en la prueba. */
   avanzadoVigente?: boolean
   /** El que rige hoy: en la prueba (y en una cortesía) es Centro, aunque haya elegido otro. */
@@ -1014,7 +1018,7 @@ export type ActivacionDePrueba = {
   turnos?: {
     plan: PlanTurnos; grupo: GrupoTurnos; precios: Record<PlanTurnos, number>
     /** Si se queda con el Avanzado, cuánto suma y qué le hizo hasta ahora. Ausentes con una API anterior. */
-    avanzado?: boolean; precioAvanzado?: number; resultados?: ResultadosAvanzado | null
+    avanzado?: boolean; precioAvanzado?: number; preciosAvanzado?: Record<PlanTurnos, number>; resultados?: ResultadosAvanzado | null
   } | null
 }
 

@@ -11,7 +11,7 @@ import { describeError } from '../../../common/utils/describe-error.util';
 import { WhatsappDuenosService } from '../../../whatsapp/whatsapp-duenos';
 import { escaparHtml } from '../../../common/utils/html';
 import { enlacesDe, promptDeVentas } from '../../instagram-ventas/contenido';
-import { grupoDeRubro, type PreciosTurnos } from '../../../subscriptions/planes-turnos';
+import { grupoDeRubro, preciosDelAvanzado, type PreciosTurnos } from '../../../subscriptions/planes-turnos';
 import { RUBROS_TURNOS, rubroTurnos } from '../../../onboarding/rubros-turnos';
 import * as T from './textos';
 import { ID_DISENOS_DESPUES, ID_DISENOS_VER, ofrecerDisenos } from '../../../whatsapp/whatsapp-dueno-disenos';
@@ -1087,9 +1087,6 @@ export class AltaWhatsappService {
   /**
    * El final del alta de Turnos: el negocio con su agenda armada (crearNegocioDePrueba con `turnos`), el link de la página
    * de reservas, el acceso al panel y los primeros pasos de Turnos. Ya pasó por los frenos de `crear`.
-   *
-   * El número NO se vincula como dueño (vincularDesdeAlta): lo que el dueño hace por WhatsApp (whatsapp-dueno-asistente)
-   * es manejar una tienda (productos, pedidos, promos) y a un negocio de Turnos le hablaría de cosas que no tiene.
    */
   private async crearTurnos(m: MensajeEntrante, canal: CanalDeAlta, alta: AltaWhatsapp, d: Datos): Promise<void> {
     const t = d.turnos ?? {};
@@ -1130,6 +1127,8 @@ export class AltaWhatsappService {
       creadaAt: new Date(),
       datos: { ...d, subdominio: creado.subdomain },
     });
+    // Este número ya es del dueño: puede manejar su agenda desde este chat (whatsapp-dueno-asistente#atenderTurnos).
+    await this.duenos?.vincularDesdeAlta(creado.businessId, m.waId, creado.memberId).catch((e) => this.logger.warn(`No se vinculó el número del alta ${alta.id}: ${describeError(e)}`));
 
     const url = this.urlDeTienda(creado.subdomain);
     const precios = await this.preciosTurnos().catch(() => null);
@@ -1147,7 +1146,7 @@ export class AltaWhatsappService {
         email: d.email,
         vence: creado.vence,
         planes: precios ? precios[grupoDeRubro(rubro.key)] : null,
-        avanzado: precios?.avanzado ?? null,
+        avanzado: precios ? preciosDelAvanzado(precios) : null,
       }),
     );
     const { email, code } = await this.auth.crearAccesoPorWhatsapp(creado.memberId, creado.businessId, HORAS_ACCESO);

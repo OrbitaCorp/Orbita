@@ -12,6 +12,7 @@ import { ReservasCalendariosService } from './calendarios/reservas-calendarios.s
 import { ConectarCalendarioDto } from './dto/calendarios.dto';
 import { CrearBloqueoDto, ListarBloqueosQueryDto, ListarCatalogoQueryDto, UpsertConfigDto, UpsertRecursoDto, UpsertServicioDto } from './dto/catalogo.dto';
 import { ModuloQueryDto } from './dto/comunes.dto';
+import { CrearMovimientoDto, ListarMovimientosQueryDto } from './dto/movimientos.dto';
 import {
   AnotarseEnEsperaDto, CambioDeEstadoDto, CancelarDto, CrearReservaPanelDto, DisponibilidadQueryDto, DisponibilidadRangoQueryDto, ListarEsperaQueryDto,
   HistorialClienteQueryDto, ListarReservasQueryDto, NotaInternaDto, RegistrarPagoDto, ReprogramarDto, ResumenQueryDto,
@@ -19,6 +20,7 @@ import {
 import { llega, recortarDatos, recortarReserva, taparClave, taparTelefono, clavesTapadas, PREFIJO_OCULTA, veQuien, veTurnos, type AlcanceTurnos } from './dominio/alcance-turnos';
 import { ReservasAlcanceService } from './reservas-alcance.service';
 import { ReservasAvanzadoService } from './reservas-avanzado.service';
+import { ReservasMovimientosService } from './reservas-movimientos.service';
 import { configDto, esperaDto, recursoDto, reservaDto, servicioDto } from './reservas.types';
 import { sinClavesDeModulo } from './dominio/datos-del-modulo';
 
@@ -38,6 +40,7 @@ export class ReservasPanelController {
     private readonly calendariosExternos: ReservasCalendariosService,
     private readonly alcance: ReservasAlcanceService,
     private readonly avanzado: ReservasAvanzadoService,
+    private readonly movimientos: ReservasMovimientosService,
   ) {}
 
   /** Una reserva para el panel, con lo que esa cuenta puede ver de ella. */
@@ -64,6 +67,27 @@ export class ReservasPanelController {
     const a = await this.alcance.de(m, dto.modulo);
     const c = await this.catalogo.guardarConfig(m.businessId, m.memberId, await this.alcance.cambioDeConfig(m, a, dto));
     return a ? { ...configDto(c), datos: recortarDatos(m.businessId, c.datos, a) } : configDto(c);
+  }
+
+  // ─── Gastos y adelantos (Ganancias de Turnos) ─────────────────────────────
+  // Con `reservas.view` alcanza: cada uno anota sus propios gastos. Lo del negocio lo cuida el servicio, por rol.
+
+  @Get('movimientos')
+  @RequirePermission('reservas.view')
+  async listarMovimientos(@CurrentBusiness() ctx: AuthContext, @Query() q: ListarMovimientosQueryDto) {
+    return this.movimientos.listar(assertMemberContext(ctx), q.modulo, q.desde, q.hasta);
+  }
+
+  @Post('movimientos')
+  @RequirePermission('reservas.view')
+  async crearMovimiento(@CurrentBusiness() ctx: AuthContext, @Body() dto: CrearMovimientoDto) {
+    return this.movimientos.crear(assertMemberContext(ctx), dto);
+  }
+
+  @Delete('movimientos/:id')
+  @RequirePermission('reservas.view')
+  async borrarMovimiento(@CurrentBusiness() ctx: AuthContext, @Param('id') id: string, @Query() q: ModuloQueryDto) {
+    return this.movimientos.borrar(assertMemberContext(ctx), q.modulo, id);
   }
 
   // ─── Recursos y servicios ─────────────────────────────────────────────────

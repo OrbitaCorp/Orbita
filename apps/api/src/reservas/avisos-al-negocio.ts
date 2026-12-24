@@ -51,6 +51,8 @@ export interface DatosDelAviso {
   subrubros: readonly string[];
   /** El horario de antes, si se reprogramó. */
   antes?: { inicio: Date; fin: Date };
+  /** Otro título que el del evento (lo que hizo alguien del negocio: "Te pasaron un turno"). */
+  titulo?: string;
 }
 
 export function avisoAlNegocio(d: DatosDelAviso): DispatchPayload {
@@ -63,7 +65,7 @@ export function avisoAlNegocio(d: DatosDelAviso): DispatchPayload {
     : typeof servicio === 'string' && servicio ? (d.recursoNombre ? `${servicio} con ${d.recursoNombre}` : servicio) : d.recursoNombre;
 
   const clave = evento === 'reserva_nueva' && r.estado === 'PENDIENTE' ? 'pendiente' : evento;
-  const titulo = `${TITULO[r.modulo][clave]}${cliente ? `: ${cliente}` : ''}`;
+  const titulo = `${d.titulo ?? TITULO[r.modulo][clave]}${cliente ? `: ${cliente}` : ''}`;
   const cuando = primeraMayuscula(cuandoEs(r)) + (evento === 'reserva_reprogramada' && d.antes ? ` (antes: ${cuandoEs(d.antes)})` : '');
   const cuerpo = [que, cuando].filter(Boolean).join(' · ') + (clave === 'pendiente' ? '. Confirmala desde el panel.' : '');
 
