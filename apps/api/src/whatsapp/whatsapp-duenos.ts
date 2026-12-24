@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, Optional } from '@nestjs/common';
 import { createHash, randomInt } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
+import type { PrimerosPasos } from './whatsapp-dueno-pasos';
 import { CuotaService } from '../common/cuota/cuota.service';
 
 // Los números del dueño: los OTROS números de WhatsApp (su celular personal, el de un socio o un empleado) desde los que le escribe
@@ -203,6 +204,11 @@ export class WhatsappDuenosService {
       create: { businessId, waId, nombre: nombre?.trim().slice(0, 60) || null, createdBy: memberId, lastInboundAt: new Date() },
       update: {},
     });
+  }
+
+  /** Terminó el alta: queda en la guía de primeros pasos (whatsapp-dueno-pasos.ts), que sigue el asistente del dueño. */
+  async empezarPrimerosPasos(businessId: string, waId: string, guia: PrimerosPasos): Promise<void> {
+    await this.prisma.whatsappOwnerNumber.updateMany({ where: { businessId, waId }, data: { primerosPasos: { ...guia } } });
   }
 
   /**

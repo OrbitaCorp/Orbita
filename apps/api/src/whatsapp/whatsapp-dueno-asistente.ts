@@ -50,6 +50,8 @@ import { SupportService } from '../support/support.service';
 import { MENSAJE_CUPO_AGOTADO, MENSAJE_FALLA_TECNICA, MENSAJE_SIN_ENTENDER } from './whatsapp-dueno-prompt';
 import { turnoDelDueno, type ResultadoDelTurno } from './whatsapp-dueno-turno';
 import { esPedidoDelLink, mensajeDelLink } from './whatsapp-dueno-link';
+import { ID_PASO, etiquetaDelPaso, leerPrimerosPasos, saludoDe } from './whatsapp-dueno-pasos';
+import { WhatsappPrimerosPasosService, type DuenoEnLaGuia, type HablarleAlDueno } from './whatsapp-dueno-pasos.service';
 import { mensajeSinAvanzado } from './whatsapp-dueno-plan';
 import { WhatsappDuenoImagenService, type ProductoParaLaImagen } from './whatsapp-dueno-imagen.service';
 import {
@@ -64,6 +66,7 @@ import {
 } from './whatsapp-dueno-tanda';
 import { esPedidoDeConsejos, mejorasPara, mensajeDeMejoras, revisarTienda } from '../weekly-reports/mejoras-de-la-tienda';
 import { SELECT_DIRECCION_DE_LA_TIENDA, linksDeLaTienda } from '../common/utils/links-de-la-tienda';
+import { diaYHoraArgentina } from '../common/utils/hora-argentina';
 import { BusinessesService } from '../businesses/businesses.service';
 import { TURISMO_HOME_TEMPLATES } from '../businesses/dto/set-home-template.dto';
 import {
@@ -99,6 +102,7 @@ import {
 //   resumen y recién con "Importar" se crean (whatsapp-dueno-importacion.ts). Si no es la plantilla (otras columnas, una lista del
 //   bloc de notas, un texto largo), la IA lo acomoda y se ofrece "Ver en Excel". Después de importar, Orbi pide las fotos de cada
 //   producto nuevo, de a uno. Si pide "la plantilla", se la manda como archivo.
+// - Quien creó su tienda por WhatsApp recibe los primeros pasos de a uno: productos, email, diseño y cobros (whatsapp-dueno-pasos.ts).
 // - Todo lo demás (precios, stock, descuentos, cupones, pedidos, ventas): el MISMO Orbi del panel, con sus herramientas, permisos
 //   y cuota (OrbiParaElDuenoService). Cada cambio le llega como un mensaje con "Confirmar" y "Cancelar".
 //
@@ -198,6 +202,7 @@ export class WhatsappAsistenteDelDuenoService {
     @Optional() private readonly turismoLote?: WhatsappTurismoLoteService,
     @Optional() private readonly negocios?: BusinessesService,
     @Optional() private readonly imagenes?: WhatsappDuenoImagenService,
+    @Optional() private readonly pasos?: WhatsappPrimerosPasosService,
   ) {}
 
   /** Llamado por el webhook con lo que escribieron los números vinculados. Nunca tira: el webhook tiene que contestar 200. */
@@ -283,6 +288,11 @@ export class WhatsappAsistenteDelDuenoService {
       await this.botonDeDisenos(c, ultimo.opcionId);
       return;
     }
+    // 6b bis. Los primeros pasos después de crear la tienda, de a uno.
+    if (this.pasos && ultimo.opcionId?.startsWith(ID_PASO)) {
+      await this.pasos.boton(this.enLaGuia(c), ultimo.opcionId, this.hablarle(c));
+      return;
+    }
     // 6c. Los botones de la imagen para publicar y de varios productos juntos.
     if (ultimo.opcionId?.startsWith(ID_IMAGEN)) {
       await this.botonDeImagen(c, ultimo);
@@ -353,6 +363,18 @@ export class WhatsappAsistenteDelDuenoService {
       await this.ruteo?.derivarDuenoAHumano(c.canalId, c.businessId, c.numero.waId, c.numero.nombre, textoJunto);
       await respuesta(MENSAJE_DERIVADO_A_HUMANO);
       return;
+    }
+
+    // 8b. Lo que contesta a los primeros pasos: el código del email, su alias, "seguir". Va antes que la lectura de productos,
+    // que tomaría esos números como precios.
+    if (this.pasos && !ultimo.opcionId && entrantes.every((e) => e.tipo === 'text')) {
+      const guia = this.enLaGuia(c);
+      if (await this.pasos.aceptaVerDisenos(guia, textoJunto)) {
+        await this.enviarDisenos(c, 0);
+        return;
+      }
+      const b = borradorVigente(actual.borrador);
+      if (await this.pasos.escrito(guia, textoJunto, this.hablarle(c), (!!b && tieneContenido(b)) || !!actual.importacion)) return;
     }
 
     // 9. Un Excel (o un .csv) o filas pegadas de una planilla: importación masiva.
@@ -508,6 +530,63 @@ export class WhatsappAsistenteDelDuenoService {
 
     // 11. Lo demás: Orbi del panel.
     await this.gestionar(c, entrantes, textoJunto);
+  }
+
+  // ── Los primeros pasos (whatsapp-dueno-pasos.ts) ──────────────────────────
+
+  private enLaGuia(c: Charla): DuenoEnLaGuia {
+    return { businessId: c.businessId, numeroId: c.numero.id, memberId: c.numero.createdBy ?? null };
+  }
+
+  private hablarle(c: Charla): HablarleAlDueno {
+    return {
+      texto: (t, opcionId) => this.contestar(c, t, opcionId),
+      botones: (t, botones, opcionId) =>
+        this.enviarInteractivo(
+          c,
+          { type: 'button', body: { text: t.slice(0, 1024) }, action: { buttons: botones.map((b) => ({ type: 'reply', reply: { id: b.id, title: b.titulo } })) } },
+          t, opcionId, t,
+        ),
+    };
+  }
+
+  /** Si con esto terminó el paso en el que estaba, le manda el siguiente. */
+  private async seguirPasos(c: Charla): Promise<void> {
+    await this.pasos?.avanzar(this.enLaGuia(c), this.hablarle(c));
+  }
+
+  /**
+   * Un solo recordatorio a quien creó su tienda por WhatsApp y dejó los primeros pasos sin hacer, dentro de las 24 h en que se
+   * le puede escribir (texto común, sin plantilla ni costo). Lo llama el cron por el número de Órbita (`canalId`).
+   * `toca`: si ya corresponde. `libre`: nadie del equipo está hablando con esa persona.
+   */
+  async recordarPrimerosPasos(
+    canalId: string,
+    ahora: Date,
+    o: { desde: Date; toca: (n: { ultimaEntrada: Date; ultimo: Date; recordarAt?: string }) => boolean; reclamar: (numeroId: string) => Promise<boolean>; libre: (waId: string) => Promise<boolean> },
+  ): Promise<{ enviados: number }> {
+    if (!this.pasos) return { enviados: 0 };
+    const numeros = await this.prisma.whatsappOwnerNumber.findMany({
+      where: { primerosPasos: { not: Prisma.DbNull }, lastInboundAt: { gte: o.desde }, business: { deletedAt: null } },
+      orderBy: { lastInboundAt: 'asc' },
+      take: 200,
+    });
+    let enviados = 0;
+    for (const numero of numeros) {
+      const guia = leerPrimerosPasos(numero.primerosPasos);
+      const ultimaEntrada = numero.lastInboundAt;
+      if (!guia || guia.terminado || !ultimaEntrada) continue;
+      const ultimo = numero.lastReplyAt && numero.lastReplyAt > ultimaEntrada ? numero.lastReplyAt : ultimaEntrada;
+      if (!o.toca({ ultimaEntrada, ultimo, recordarAt: guia.recordarAt })) continue;
+      try {
+        if (!(await o.libre(numero.waId)) || !(await this.bot.tienePack(numero.businessId)) || !(await o.reclamar(numero.id))) continue;
+        const c: Charla = { businessId: numero.businessId, canalId, numero, ultimaEntrada };
+        if (await this.pasos.avanzar(this.enLaGuia(c), this.hablarle(c), { forzar: true, saludo: saludoDe(diaYHoraArgentina(ahora).hhmm) })) enviados++;
+      } catch (e) {
+        this.logger.warn(`No se pudo recordar los primeros pasos (${numero.businessId}): ${describeError(e)}`);
+      }
+    }
+    return { enviados };
   }
 
   // ── Sin el plan Avanzado ───────────────────────────────────────────────────
@@ -1021,6 +1100,8 @@ export class WhatsappAsistenteDelDuenoService {
     const memberId = c.numero.createdBy ?? null;
     const mensaje = confirmar ? (await this.orbi.confirmar(actionId, c.businessId, memberId)).mensaje : await this.orbi.cancelar(actionId, c.businessId, memberId);
     await this.contestar(c, mensaje);
+    // Pudo ser justo lo que le faltaba (cómo cobra, por ejemplo).
+    if (confirmar) await this.seguirPasos(c);
   }
 
   /** El id del último cambio que propuso Orbi en esta charla, si es reciente y no hubo nada en el medio. */
@@ -1137,6 +1218,7 @@ export class WhatsappAsistenteDelDuenoService {
 
   private async botonDeDisenos(c: Charla, opcionId: string): Promise<void> {
     if (opcionId === ID_DISENOS_DESPUES) {
+      if (await this.pasos?.saltearDiseno(this.enLaGuia(c), this.hablarle(c))) return;
       await this.contestar(c, DISENOS_DESPUES);
       return;
     }
@@ -1234,6 +1316,7 @@ export class WhatsappAsistenteDelDuenoService {
     }
     const sitio = (this.config.get<string>('FRONTEND_URL') ?? 'https://orbita.site').replace(/\/+$/, '');
     await this.contestar(c, disenoAplicado({ nombre: diseno.nombre, portada: n.portada, turismo: n.turismo, panel: `${sitio}/login` }));
+    await this.seguirPasos(c);
   }
 
   /** La plantilla para completar, con las categorías de la tienda en la lista desplegable. */
@@ -1319,6 +1402,7 @@ export class WhatsappAsistenteDelDuenoService {
         ? `${conFotos > 0 ? `Listo, cargué fotos a ${conFotos}. ` : ''}Quedan ${faltan} sin fotos: cuando las tengas, mandámelas y decime de qué producto son. Los que estén en borrador los publicás cuando quieras ("publicá la remera").`
         : 'Listo, todos tienen fotos 🙌 Los que estén en borrador los publicás cuando quieras ("publicá todo" o "publicá la remera").';
       await this.contestar(c, `${antes}${cierre}`);
+      await this.seguirPasos(c);
       return;
     }
     const nueva: RondaDeFotos = { ...ronda, ronda: { ...ronda.ronda, indice: siguiente } };
@@ -1384,7 +1468,11 @@ export class WhatsappAsistenteDelDuenoService {
     };
     await Promise.all([subir(), subir(), subir()]);
     if (sinFoto.length) await this.empezarRonda(c, sinFoto.map(({ id, nombre }) => ({ id, nombre })));
-    else if (conFoto.length) await this.contestar(c, 'Cada uno quedó con su foto. ¿Cargamos más? Mandame las que siguen.');
+    else {
+      const guia = (await this.pasos?.trasCargar(this.enLaGuia(c))) ?? null;
+      if (conFoto.length) await this.contestar(c, `Cada uno quedó con su foto.${guia === null ? ' ¿Cargamos más? Mandame las que siguen.' : guia && ` ${guia}`}`);
+      if (guia === '') await this.seguirPasos(c);
+    }
   }
 
   // ── Cargar un producto nuevo (armado con fotos) ────────────────────────────
@@ -1655,8 +1743,11 @@ export class WhatsappAsistenteDelDuenoService {
       await this.seguirConElSiguiente(c, borrador.siguientes, porOrbita);
       return;
     }
-    await respuesta(`Listo ✅ *${borrador.nombre}* ${donde}\n\n${cierre}`, ID_PRODUCTO_CARGADO);
-    if (!esTurismo) await this.sugerirTanda(c);
+    // En los primeros pasos se le dice cuántos van; al llegar, sigue el próximo paso.
+    const guia = (await this.pasos?.trasCargar(this.enLaGuia(c))) ?? null;
+    await respuesta([`Listo ✅ *${borrador.nombre}* ${donde}`, guia ?? cierre].filter(Boolean).join('\n\n'), ID_PRODUCTO_CARGADO);
+    if (guia === '') await this.seguirPasos(c);
+    else if (guia === null && !esTurismo) await this.sugerirTanda(c);
   }
 
   // ── Lote visual de destinos en Turismo ────────────────────────────────────
@@ -1731,11 +1822,14 @@ export class WhatsappAsistenteDelDuenoService {
     const sub = negocio?.subdomain ?? 'destino-iguazu';
     const listaOk = r.creados.map((x) => `• *${x.nombre}*${x.precio > 0 ? ` (\$${Math.round(x.precio).toLocaleString('es-AR')} est.)` : ' (a consultar)'}`).join('\n');
     const listaErr = r.fallidos.length > 0 ? `\n\nNo pude cargar:\n${r.fallidos.map((f) => `• ${f.nombre}: ${f.error}`).join('\n')}` : '';
+    const guia = (await this.pasos?.trasCargar(this.enLaGuia(c))) ?? null;
+    const cierre = guia === null ? '\n\n¿Mandás otra tanda de fotos o armamos tu sección *Sobre nosotros*?' : guia && `\n\n${guia}`;
     const okMsg =
       r.creados.length > 0
-        ? `Listo ✅ Publiqué *${r.creados.length}* destino${r.creados.length === 1 ? '' : 's'} en tu página:\n${listaOk}\n\nVerlos: https://${sub}.orbita.site${listaErr}\n\n¿Mandás otra tanda de fotos o armamos tu sección *Sobre nosotros*?`
+        ? `Listo ✅ Publiqué *${r.creados.length}* destino${r.creados.length === 1 ? '' : 's'} en tu página:\n${listaOk}\n\nVerlos: https://${sub}.orbita.site${listaErr}${cierre}`
         : `No pude publicar los destinos.${listaErr}`;
     await this.contestar(c, okMsg);
+    if (guia === '') await this.seguirPasos(c);
   }
 
   // ── Mensajes ───────────────────────────────────────────────────────────────
@@ -1907,6 +2001,7 @@ function documentoDe(adjuntos: unknown): { mediaId: string; nombre: string } | n
 function etiquetaDeLaOpcion(id: string): string {
   if (id.startsWith(ID_CONFIRMAR)) return 'Confirmar';
   if (id.startsWith(ID_CANCELAR)) return 'Cancelar';
+  if (id.startsWith(ID_PASO)) return etiquetaDelPaso(id);
   if (id === ID_IMPORTAR) return 'Importar';
   if (id === ID_NO_IMPORTAR) return 'Cancelar la importación';
   if (id === ID_LOTE_CONSULTAR) return 'Todos a consultar';

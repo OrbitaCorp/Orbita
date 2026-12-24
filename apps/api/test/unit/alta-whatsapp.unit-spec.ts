@@ -206,6 +206,33 @@ describe('Alta por WhatsApp: la charla', () => {
     expect(todo.match(/contraseña: .*/gi)).toEqual(['Contraseña: la elegís vos con este link (vale 72 horas): https://www.orbita.site/restablecer-contrasena?email=lu%40gmail.com&code=123456']);
   });
 
+  it('si el dueño maneja la tienda por este chat, el cierre termina con un solo paso: cargar productos', async () => {
+    const a = armar();
+    Object.assign(a.canal, { duenosPorWhatsapp: true });
+    await hastaTerminos(a);
+    const antes = a.dichos.length;
+    await a.escribe('Acepto', BOTON.ACEPTO);
+    const cierre = a.dichos.slice(antes);
+    expect(cierre).toHaveLength(5); // creando, resumen, acceso, Instagram y el primer paso
+    expect(cierre.join('\n')).not.toContain('Primeros pasos');
+    expect(a.ultimo()).toContain('comenzamos a cargar tus primeros productos');
+    expect(a.ultimo()).toContain('[PASO_POR_ACA|PASO_PANEL|PASO_LUEGO]');
+  });
+
+  it('al preguntar cómo vende explica las dos opciones, en un solo mensaje', async () => {
+    const a = armar();
+    await a.empieza();
+    await a.escribe('Empezar', BOTON.EMPEZAR);
+    await a.escribe('Ropa Lucía');
+    await a.escribe('Sí, ese', BOTON.LINK_SI);
+    await a.escribe('ropa de mujer');
+    await a.escribe('Sí', BOTON.RUBRO_SI);
+    expect(a.ultimo()).toContain('¿Cómo querés vender?');
+    expect(a.ultimo()).toContain('*Carrito y pago*:');
+    expect(a.ultimo()).toContain('*Solo catálogo*:');
+    expect(a.ultimo()).toContain(BOTON.MODO_FULL);
+  });
+
   it('una pregunta en vez de "Empezar" deja el alta y la contesta el bot de ventas', async () => {
     const a = armar();
     await a.empieza();

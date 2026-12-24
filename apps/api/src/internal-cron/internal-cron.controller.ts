@@ -322,6 +322,13 @@ export class InternalCronController {
     } catch (e) {
       this.logger.error(`Retomar charlas de WhatsApp: no se pudo correr — ${describeError(e)}`);
     }
+    // Quien creó su tienda por WhatsApp y dejó los primeros pasos sin hacer: un solo recordatorio, con el paso que le falta.
+    let primerosPasos: { enviados: number } | undefined;
+    try {
+      primerosPasos = await this.whatsappVentas?.seguirPrimerosPasos();
+    } catch (e) {
+      this.logger.error(`Primeros pasos por WhatsApp: no se pudo correr — ${describeError(e)}`);
+    }
     // La muestra con las fotos del comercio: sus tres seguimientos, y apagar las que vencieron.
     let muestras: { enviados: number; vencidas: number } | undefined;
     try {
@@ -372,7 +379,7 @@ export class InternalCronController {
     } catch (e) {
       this.logger.error(`Aviso a los dueños por WhatsApp: no se pudo correr — ${describeError(e)}`);
     }
-    return { publicaciones, moderacion, reservas, dominios, calendarios, recordatorios, plantillas, porWhatsapp, charlasRetomadas, plantillaReporte, plantillasPedido, pruebasVencidas, captacion, muestras };
+    return { publicaciones, moderacion, reservas, dominios, calendarios, recordatorios, plantillas, porWhatsapp, charlasRetomadas, plantillaReporte, plantillasPedido, pruebasVencidas, captacion, muestras, primerosPasos };
   }
 
   // Antes: @Cron('0 22 * * *')

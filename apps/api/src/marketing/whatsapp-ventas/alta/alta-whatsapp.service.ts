@@ -14,7 +14,7 @@ import { enlacesDe, promptDeVentas } from '../../instagram-ventas/contenido';
 import { grupoDeRubro, type PreciosTurnos } from '../../../subscriptions/planes-turnos';
 import { RUBROS_TURNOS, rubroTurnos } from '../../../onboarding/rubros-turnos';
 import * as T from './textos';
-import { ID_DISENOS_DESPUES, ID_DISENOS_VER, ofrecerDisenos } from '../../../whatsapp/whatsapp-dueno-disenos';
+import { guiaNueva, mensajeDelPaso, pasoQueFalta, type AvanceDeLaTienda } from '../../../whatsapp/whatsapp-dueno-pasos';
 import {
   RUBROS_COMUNES, RUBROS_TURNOS_COMUNES, RUBRO_OTRO, RUBRO_TURISMO, aSubdominio, clasificacionDeRespuesta, clasificacionPorPalabras, esOtroRubro, type OtroRubro,
   mencionaTurismo, nombreDeRubro, nombreDeRubroTurnos, nombrePermitido, normalizar, otroRubroMencionado, promptDeRubros, rubroTurnosPorPalabras, rubrosDeRespuesta, rubrosPorPalabras,
@@ -844,8 +844,7 @@ export class AltaWhatsappService {
           { id: PREFIJO_RUBRO + RUBRO_OTRO, titulo: 'Otro', descripcion: 'De todo un poco' },
         ]);
       case 'modo':
-        await this.decir(m, canal, T.PIDE_MODO[0]);
-        return canal.botones(m, T.PIDE_MODO[1], [
+        return canal.botones(m, T.PIDE_MODO, [
           { id: BOTON.MODO_FULL, titulo: 'Carrito y pago' },
           { id: BOTON.MODO_CATALOGO, titulo: 'Solo catálogo' },
         ]);
@@ -949,7 +948,7 @@ export class AltaWhatsappService {
       case 'rubro_confirma': return T.confirmaRubro((datos.rubrosPropuestos ?? []).map(nombreDeRubro));
       case 'rubro_lista': return T.ELEGI_RUBRO;
       case 'rubro_tipo': return T.TIPO_DE_NEGOCIO;
-      case 'modo': return `${T.PIDE_MODO[0]} ${T.PIDE_MODO[1]}`;
+      case 'modo': return T.PIDE_MODO;
       case 'terminos': return T.terminos(this.sitio);
       case 'turnos_rubro': return this.confirmaRubroTurnos(datos);
       case 'turnos_rubro_lista': return T.ELEGI_RUBRO_TURNOS;
@@ -1123,18 +1122,21 @@ export class AltaWhatsappService {
     const { email, code } = await this.auth.crearAccesoPorWhatsapp(creado.memberId, creado.businessId, HORAS_ACCESO);
     await this.decir(m, canal, T.accesoAlPanel({ email, link: this.linkDeAcceso(email, code), horas: HORAS_ACCESO, sitio: this.sitio }));
     await this.decir(m, canal, T.SEGUINOS);
-    if (turismo) {
-      await canal.botones(m, T.primerosPasosTurismo(canal.duenosPorWhatsapp === true), [{ id: BOTON.COMO_DESTINOS, titulo: 'Cómo cargo destinos' }]);
-    } else {
-      await canal.botones(m, T.primerosPasos(modo, canal.duenosPorWhatsapp === true), [{ id: BOTON.COMO_CARGO, titulo: 'Cómo cargo productos' }]);
-    }
-    // "¿Avanzamos con el diseño?" (pedido de Mateo, 18/12/2026). Los botones los atiende el asistente del dueño, que es
-    // quien le contesta a este número desde ahora: por eso solo si el dueño maneja la tienda por este chat.
+    // Los primeros pasos van de a uno (pedido de Mateo, 24/12/2026: la lista entera abrumaba). Acá sale solo el primero; los
+    // botones y lo que sigue los atiende el asistente del dueño, que le contesta a este número desde ahora. Si los dueños
+    // no manejan la tienda por este chat, va la lista con lo que tienen que hacer en el panel.
     if (canal.duenosPorWhatsapp === true) {
-      await canal.botones(m, ofrecerDisenos(turismo), [
-        { id: ID_DISENOS_VER, titulo: 'Ver diseños' },
-        { id: ID_DISENOS_DESPUES, titulo: 'Más tarde' },
-      ]);
+      const avance: AvanceDeLaTienda = {
+        nombre: d.nombre, portada: url, turismo, modo, cargados: deLaMuestra, email: d.email, emailConfirmado: false, conDiseno: false, conCobros: false,
+      };
+      const paso = pasoQueFalta(avance) ?? 'productos';
+      await this.duenos?.empezarPrimerosPasos(creado.businessId, m.waId, guiaNueva(paso)).catch((e) => this.logger.warn(`No se guardó la guía del alta ${alta.id}: ${describeError(e)}`));
+      const primero = mensajeDelPaso(paso, avance);
+      await canal.botones(m, primero.texto, primero.botones);
+    } else if (turismo) {
+      await canal.botones(m, T.primerosPasosTurismo(), [{ id: BOTON.COMO_DESTINOS, titulo: 'Cómo cargo destinos' }]);
+    } else {
+      await canal.botones(m, T.primerosPasos(modo), [{ id: BOTON.COMO_CARGO, titulo: 'Cómo cargo productos' }]);
     }
 
     await canal

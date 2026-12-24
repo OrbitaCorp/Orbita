@@ -6,6 +6,7 @@ import {
 import { OPCION, TITULO_OPCION } from '../instagram-ventas/contenido';
 import { PIDE_LA_DUDA } from '../whatsapp-ventas/seguimiento';
 import { BOTON_NO_PAGAR, BOTON_PAGAR } from '../whatsapp-ventas/alta/pago';
+import * as Pasos from '../../whatsapp/whatsapp-dueno-pasos';
 import { BOTONES_LISTA, DIAS_DE_MUESTRA, FOTOS_MINIMAS, PIDE_FOTOS, conEjemplo, muestraLista, preguntarQueLesParecio, recordarFotos } from '../whatsapp-ventas/muestra/muestra';
 import { DIAS_PARA_EL_SEGUNDO } from './algoritmo';
 import {
@@ -195,6 +196,48 @@ export function flujosDePlantillas({ estados, enviadas, fecha }: Datos): Flujo[]
     ],
   };
 
+  // Los primeros pasos no usan plantillas: son mensajes comunes, gratis, dentro de las 24 h.
+  const avance: Pasos.AvanceDeLaTienda = {
+    nombre: EJEMPLO.negocio, portada: DEMO, turismo: false, modo: 'FULL', cargados: 0, email: 'maria@gmail.com', emailConfirmado: false, conDiseno: false, conCobros: false,
+  };
+  const paso = (id: Pasos.Paso, titulo: string, detalle?: string) => {
+    const m = Pasos.mensajeDelPaso(id, avance);
+    return mensaje(id, 0, titulo, { ...(detalle ? { detalle } : {}), texto: m.texto, opciones: m.botones.map((b) => b.titulo) });
+  };
+  const SALTEAR = Pasos.etiquetaDelPaso(`${Pasos.ID_PASO_SALTAR}email`);
+  const primerosPasos: Flujo = {
+    id: 'primeros-pasos',
+    titulo: 'Primeros pasos',
+    detalle: 'Lo que sigue apenas crea su tienda por WhatsApp, de a un paso. Si algo ya lo hizo desde el panel, se lo saltea. A quien no sigue se le recuerda una sola vez, tras 4 h y de día, con el paso que le falta.',
+    nodos: [
+      paso('productos', '1. Cargar productos', 'Es el último mensaje del alta.'),
+      paso('email', '2. Confirmar el email'),
+      paso('diseno', '3. Elegir el diseño'),
+      paso('cobros', '4. Cómo cobra', 'Solo con carrito.'),
+      mensaje('por-aca', 1, 'Carga con fotos', { detalle: 'Con cada uno le dice cuántos van.', texto: Pasos.porAca(false) }),
+      mensaje('panel', 1, 'Carga desde el panel', { texto: Pasos.desdeElPanel(false, `${WEB}/login`) }),
+      mensaje('luego', 1, 'Espera', { texto: Pasos.MAS_TARDE }),
+      mensaje('codigo', 1, 'Manda el código', { detalle: 'Lo pega en el chat y queda confirmado.', texto: Pasos.codigoEnviado('maria@gmail.com') }),
+      mensaje('disenos', 1, 'Manda 5 diseños con su link', { detalle: 'Cada link muestra su tienda con ese diseño. Elige uno de la lista y Orbi lo pone.' }),
+      mensaje('alias', 1, 'Pide el alias', { detalle: 'Se lo muestra para que lo confirme antes de guardarlo.', texto: Pasos.PIDE_ALIAS }),
+      mensaje('mp', 1, 'Le explica cómo conectarlo', { texto: Pasos.mercadoPagoEnElPanel(`${WEB}/login`) }),
+      fin('lista', 1, 'La tienda queda lista', 'Le pasa el link para compartir.'),
+    ],
+    hilos: [
+      { de: 'productos', a: 'email', cuando: `${Pasos.PRODUCTOS_PARA_ARRANCAR} productos cargados` },
+      { de: 'productos', opcion: 'Cargar por acá', a: 'por-aca' },
+      { de: 'productos', opcion: 'Desde el panel', a: 'panel' },
+      { de: 'productos', opcion: 'Más tarde', a: 'luego' },
+      { de: 'email', opcion: 'Enviar código', a: 'codigo' },
+      { de: 'email', opcion: SALTEAR, a: 'diseno' },
+      { de: 'diseno', opcion: 'Ver diseños', a: 'disenos' },
+      { de: 'diseno', opcion: SALTEAR, a: 'cobros' },
+      { de: 'cobros', opcion: 'Transferencia', a: 'alias' },
+      { de: 'cobros', opcion: 'Mercado Pago', a: 'mp' },
+      { de: 'cobros', opcion: 'Dejarlo así', a: 'lista' },
+    ],
+  };
+
   const reporte = textoDe(plantillaReporteSemanal(WEB));
   const pedidos = (['DELIVERY', 'PICKUP'] as const).map((e) => ({ nombre: NOMBRE_PEDIDO_NUEVO[e], titulo: e === 'DELIVERY' ? 'Con envío' : 'Con retiro', ...textoDe(plantillaPedidoNuevo(e, WEB)) }));
   const vencida = textoDe(plantillaPruebaVencida([BOTON_PAGAR, BOTON_NO_PAGAR]));
@@ -267,7 +310,7 @@ export function flujosDePlantillas({ estados, enviadas, fecha }: Datos): Flujo[]
     ],
   };
 
-  return [muestra, captacion, duenos, turnos, retiradas];
+  return [muestra, captacion, primerosPasos, duenos, turnos, retiradas];
 }
 
 /** Las plantillas que manda cada negocio desde su número (no el de Órbita). */

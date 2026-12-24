@@ -83,9 +83,9 @@ describe('exclusiones', () => {
 });
 
 describe('detección de subrubro por palabras clave', () => {
-  it('los 28 subrubros del alta están cargados, con claves distintas y encaje A, B o C', () => {
-    expect(SUBRUBROS).toHaveLength(28);
-    expect(new Set(SUBRUBROS.map((s) => s.key)).size).toBe(28);
+  it('los 29 subrubros del alta están cargados, con claves distintas y encaje A, B o C', () => {
+    expect(SUBRUBROS).toHaveLength(29);
+    expect(new Set(SUBRUBROS.map((s) => s.key)).size).toBe(29);
     for (const s of SUBRUBROS) expect(['A', 'B', 'C']).toContain(s.encaje);
   });
 

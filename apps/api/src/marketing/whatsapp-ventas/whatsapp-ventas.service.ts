@@ -6,6 +6,7 @@ import { MailService } from '../../mail/mail.service';
 import { SubscriptionsService } from '../../subscriptions/subscriptions.service';
 import { WhatsappService, variantesWaId } from '../../whatsapp/whatsapp.service';
 import { WhatsappRuteoService, type AtencionDeLaEmpresa } from '../../whatsapp/whatsapp-ruteo.service';
+import { WhatsappAsistenteDelDuenoService } from '../../whatsapp/whatsapp-dueno-asistente';
 import { LLM_ADAPTER_BOT, type LlmAdapter, type LlmMessage } from '../../orbi/llm/llm-adapter.interface';
 import { vueltaDeTools } from '../../orbi/turno/vuelta';
 import type { MensajeEntrante } from '../../orbi/atencion/estado';
@@ -71,6 +72,7 @@ const ESPERA_SOCIOS_MS = 50_000;
 const DIA_MS = 86_400_000;
 /** Las charlas que ya se retomaron quedan en cron_runs con este nombre y el id de la charla: una sola vez cada una. */
 export const JOB_RETOMAR = 'whatsapp-retomar-charla';
+export const JOB_PRIMEROS_PASOS = 'whatsapp-primeros-pasos';
 const RETOMAR_POR_CORRIDA = 5;
 export const MOTIVO_PAUSA_MANUAL = 'Pausada manualmente desde el panel.';
 export const MOTIVO_TURISMO_CON_TIENDA = 'Ya tiene un espacio con este número y quiere una página de turismo: armársela.';
@@ -196,6 +198,7 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     @Optional() private readonly equipo?: NotificacionesEquipoService,
     @Optional() private readonly muestras?: MuestraWhatsappService,
     @Optional() private readonly transcripcion?: TranscripcionService,
+    @Optional() private readonly asistenteDelDueno?: WhatsappAsistenteDelDuenoService,
   ) {}
 
   onModuleInit() {
@@ -320,6 +323,19 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     const cfg = businessId ? await this.leer(businessId) : null;
     if (!businessId || !cfg?.activo || !cfg.numero || cfg.numero !== (await this.numeroConectado(businessId))) return nada;
     return (await this.muestras?.seguir(businessId, { ...this.canalDeAlta(cfg), escribiendo: async () => undefined }, ahora)) ?? nada;
+  }
+
+  /** Un solo recordatorio a quien creó su tienda por WhatsApp y dejó los primeros pasos sin hacer. Lo corre el mismo cron. */
+  async seguirPrimerosPasos(ahora = new Date()): Promise<{ enviados: number }> {
+    const businessId = this.asistenteDelDueno ? await this.negocioId() : null;
+    if (!businessId || !this.asistenteDelDueno || !(await this.duenosPorEsteNumero(businessId))) return { enviados: 0 };
+    return this.asistenteDelDueno.recordarPrimerosPasos(businessId, ahora, {
+      desde: new Date(ahora.getTime() - LIMITE_MS),
+      // Con una hora elegida, a esa hora aunque sea temprano; si no, de día y tras el silencio de siempre.
+      toca: ({ ultimaEntrada, ultimo, recordarAt }) => (recordarAt ? ahora >= new Date(recordarAt) : esHoraDeRetomar(ahora) && tocaRetomar(ultimaEntrada, ultimo, ahora)),
+      libre: async (waId) => !(await this.estaEnManosDelEquipo(businessId, waId)),
+      reclamar: async (numeroId) => (await this.prisma.cronRun.createMany({ data: [{ job: JOB_PRIMEROS_PASOS, runKey: numeroId, finishedAt: new Date(), ok: true }], skipDuplicates: true })).count > 0,
+    });
   }
 
   /** Retoma una charla si corresponde. `mensajes`: los últimos, del más nuevo al más viejo. Devuelve si le escribió. */

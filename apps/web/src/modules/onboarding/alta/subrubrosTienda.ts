@@ -1,4 +1,4 @@
-// DEMO INTERNA — los 28 subrubros de Tienda, copiados del catálogo real
+// DEMO INTERNA — los 29 subrubros de Tienda, copiados del catálogo real
 // (apps/api/src/onboarding/onboarding.service.ts, TIENDA_SUBRUBROS): mismas
 // keys, mismos textos y el mismo `tipo`, que es lo que decide cómo se arma el
 // alta de producto. Acá el ícono es el componente (allá viaja como string).
@@ -6,7 +6,7 @@
 import type { LucideIcon } from 'lucide-react'
 import {
   Store, Shirt, Footprints, Sparkles, Smartphone, Hammer, Package2, BookOpen, Gift, PawPrint, Car, Gem, Sofa, Monitor,
-  Package, Droplets, Sprout, Palette, Scissors, Cake, Boxes, Fish, Dumbbell, Baby, Apple, Headphones, Lamp, Bike,
+  Package, Droplets, Sprout, Palette, Scissors, Cake, Boxes, Fish, Dumbbell, Baby, Apple, Headphones, Lamp, Bike, Amphora,
   Layers, ScanLine, Scale,
 } from 'lucide-react'
 
@@ -32,6 +32,7 @@ export const SUBRUBROS_TIENDA: SubrubroTienda[] = [
   { key: 'limpieza', Icon: Droplets, label: 'Limpieza', descripcion: 'Litros y concentración', tipo: 'volumen' },
   { key: 'vivero', Icon: Sprout, label: 'Vivero / Floricultura', descripcion: 'Plantas y flores con cuidados especiales', tipo: 'volumen' },
   { key: 'artistica', Icon: Palette, label: 'Artística', descripcion: 'Materiales, técnica y tamaño de cada obra', tipo: 'simple' },
+  { key: 'artesanias', Icon: Amphora, label: 'Artesanías', descripcion: 'Piezas hechas a mano, por material, tamaño y color', tipo: 'simple' },
   { key: 'merceria', Icon: Scissors, label: 'Mercería', descripcion: 'Hilos, telas y variantes de color y medida', tipo: 'variantes' },
   { key: 'pasteleria', Icon: Cake, label: 'Pastelerías', descripcion: 'Tamaños, sabores y fecha de entrega', tipo: 'variantes' },
   { key: 'insumos', Icon: Boxes, label: 'Insumos', descripcion: 'Materiales y materias primas variadas, sin rubro fijo', tipo: 'simple' },

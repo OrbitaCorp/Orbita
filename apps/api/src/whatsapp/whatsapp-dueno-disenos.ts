@@ -25,7 +25,7 @@ export interface Diseno {
 export const DISENOS_TIENDA: readonly Diseno[] = [
   { id: 'vidriera', nombre: 'Vidriera', para: 'indumentaria, accesorios y venta masiva', rubros: ['indumentaria', 'calzado', 'mayorista', 'merceria'] },
   { id: 'escaparate', nombre: 'Escaparate', para: 'indumentaria, calzado y moda urbana', rubros: ['indumentaria', 'calzado'] },
-  { id: 'mosaico', nombre: 'Mosaico', para: 'casa, deco y tiendas con muchas categorías', rubros: ['muebleria', 'hogar', 'detodo', 'mayorista', 'limpieza'] },
+  { id: 'mosaico', nombre: 'Mosaico', para: 'casa, deco y tiendas con muchas categorías', rubros: ['muebleria', 'hogar', 'detodo', 'mayorista', 'limpieza', 'artesanias'] },
   { id: 'premium', nombre: 'Premium', para: 'joyería, relojería y accesorios de alta gama', rubros: ['joyeria'] },
   { id: 'nocturno', nombre: 'Nocturno', para: 'gaming, audio y componentes', rubros: ['informatica', 'electronica', 'celulares'] },
   { id: 'glow', nombre: 'Glow', para: 'cosmética, skincare y perfumería', rubros: ['cosmetica'] },
@@ -37,18 +37,18 @@ export const DISENOS_TIENDA: readonly Diseno[] = [
   { id: 'crecer', nombre: 'Crecer', para: 'bebés, juguetería y ropa infantil', rubros: ['jugueteria'] },
   { id: 'circuito', nombre: 'Circuito', para: 'tecnología, audio, periféricos y gaming', rubros: ['electronica', 'informatica', 'celulares'] },
   { id: 'vera', nombre: 'Vera', para: 'joyería en plata y oro y relojería', rubros: ['joyeria'] },
-  { id: 'cobijo', nombre: 'Cobijo', para: 'muebles, deco, textiles y bazar', rubros: ['muebleria', 'hogar'] },
+  { id: 'cobijo', nombre: 'Cobijo', para: 'muebles, deco, textiles y bazar', rubros: ['muebleria', 'hogar', 'artesanias'] },
   { id: 'nitida', nombre: 'Nítida', para: 'cosmética, skincare y perfumería', rubros: ['cosmetica'] },
-  { id: 'lienzo', nombre: 'Lienzo', para: 'moda, indumentaria y diseño de autor', rubros: ['indumentaria', 'merceria'] },
+  { id: 'lienzo', nombre: 'Lienzo', para: 'moda, indumentaria y diseño de autor', rubros: ['indumentaria', 'merceria', 'artesanias'] },
   { id: 'pulso', nombre: 'Pulso', para: 'deportes, suplementos y outdoor', rubros: ['pesca'] },
-  { id: 'terracota', nombre: 'Terracota', para: 'deco, muebles y bazar', rubros: ['muebleria', 'hogar', 'vivero'] },
+  { id: 'terracota', nombre: 'Terracota', para: 'deco, muebles y bazar', rubros: ['muebleria', 'hogar', 'vivero', 'artesanias'] },
   { id: 'base', nombre: 'Base', para: 'cualquier rubro', rubros: [] },
   { id: 'carbon', nombre: 'Carbón', para: 'cualquier rubro', rubros: [] },
   { id: 'bloque', nombre: 'Bloque', para: 'cualquier rubro', rubros: [] },
   { id: 'sobrio', nombre: 'Sobrio', para: 'cualquier rubro', rubros: [] },
   { id: 'roble', nombre: 'Roble', para: 'ferretería, construcción e industria', rubros: ['ferreteria', 'corralon', 'insumos', 'repuestos'] },
   { id: 'petalo', nombre: 'Pétalo', para: 'bebés, infantil y juguetería', rubros: ['jugueteria'] },
-  { id: 'sello', nombre: 'Sello', para: 'joyería, relojería y regalos finos', rubros: ['joyeria', 'jugueteria'] },
+  { id: 'sello', nombre: 'Sello', para: 'joyería, relojería y regalos finos', rubros: ['joyeria', 'jugueteria', 'artesanias'] },
   { id: 'granel', nombre: 'Granel', para: 'almacén, dietética y alimentos naturales', rubros: ['alimentos', 'mayorista'] },
   { id: 'horno', nombre: 'Horno', para: 'panadería, pastelería y cafetería', rubros: ['pasteleria', 'alimentos'] },
   { id: 'brote', nombre: 'Brote', para: 'vivero, plantas y florería', rubros: ['vivero'] },
@@ -162,12 +162,6 @@ export function paginaDeDisenos(o: {
   ].join('\n');
   return { texto, pregunta: cierre, filas, hayMas, enTexto };
 }
-
-/** Al terminar el alta: la invitación a elegir el diseño. */
-export const ofrecerDisenos = (turismo: boolean) =>
-  turismo
-    ? 'Tu página ya está creada. ¿Te parece si avanzamos con el diseño? Te paso algunas opciones para que veas cómo puede quedar con cada una.'
-    : 'Tu tienda ya está creada. ¿Te parece si avanzamos con el diseño? Te paso algunas opciones para que veas cómo puede quedar con cada una.';
 
 export const DISENOS_DESPUES = 'Dale. Cuando quieras verlos, escribime *ver diseños* y te paso las opciones.';
 

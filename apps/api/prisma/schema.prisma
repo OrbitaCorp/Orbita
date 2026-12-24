@@ -1989,6 +1989,8 @@ model WhatsappOwnerNumber {
   // Lo que mandó para importar (un Excel o filas pegadas), ya leído y validado, esperando el "Importar".
   importacion   Json?
   importacionAt DateTime? @map("importacion_at")
+  // Los primeros pasos después de crear la tienda por WhatsApp, de a uno (whatsapp-dueno-pasos.ts). Null: no está en la guía.
+  primerosPasos Json?     @map("primeros_pasos")
   createdAt     DateTime  @default(now()) @map("created_at")
 
   business Business              @relation(fields: [businessId], references: [id])
