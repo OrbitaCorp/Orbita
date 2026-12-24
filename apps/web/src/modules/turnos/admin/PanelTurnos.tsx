@@ -38,7 +38,7 @@
 import type { ResultadoCuenta } from '../datos/origen/cuentasApi'
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/router'
-import { LayoutDashboard, CalendarDays, Users, Contact, Settings, Sparkles, BellRing, UserX, Ban, CalendarClock, HandCoins, LayoutGrid, Eye, CalendarCog, Bell, Wallet } from 'lucide-react'
+import { LayoutDashboard, CalendarDays, Users, Contact, Settings, Sparkles, BellRing, UserX, Ban, CalendarClock, HandCoins, LayoutGrid, Eye, CalendarCog, Bell, Wallet, Receipt } from 'lucide-react'
 import { EspaciosDelNegocio } from '@/components/cuenta/EspaciosDelNegocio'
 import type { Espacio } from '@/lib/auth/espacios'
 import LayoutPanel, { type ItemNav, type AvisoNav, type ItemBusqueda } from '@/design-system/reservas/LayoutPanel'
@@ -53,6 +53,8 @@ import ResumenDia from './KPIs'
 import ListaEspera from './ListaEspera'
 import Agenda from './Agenda'
 import DetalleTurno from './Turnos'
+import Facturas from './Facturas'
+import { arcaTurnos } from '@/lib/api'
 import Servicios from './Servicios'
 import Equipo from './Equipo'
 import Espacios, { CSS_ESPACIOS } from './Espacios'
@@ -107,7 +109,7 @@ type Agenda = { atiende: number[]; horario: string; dias: string }
 // de tarjetas; el resto, formularios de configuración (en Configuración, todas las pestañas).
 const FORMAS: Record<Vista, FormaSkeleton> = {
   resumen: 'tablero', agenda: 'agenda', clientes: 'tabla', servicios: 'tabla', equipo: 'tarjetas-icono', espacios: 'tarjetas-icono', ganancias: 'tablero',
-  reglas: 'formulario', mensajes: 'formulario', pagos: 'formulario', configuracion: 'formulario', avanzado: 'tarjetas-icono',
+  reglas: 'formulario', mensajes: 'formulario', pagos: 'formulario', facturas: 'formulario', configuracion: 'formulario', avanzado: 'tarjetas-icono',
 }
 const esVista = (v: string): v is Vista => v in FORMAS
 
@@ -323,7 +325,16 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
     : []
   // Qué secciones hay sale de secciones.ts (la tabla rubro → sidebar); acá cada una toma su nombre,
   // su ícono y su badge. Quien puede configurar las tiene todas; el resto, las que su rol permite.
-  const visibles = seccionesVisibles(rubro.modo, puede)
+  // Facturas: en un negocio real, y solo si el servidor puede facturar con ARCA.
+  const [hayFacturas, setHayFacturas] = useState(false)
+  const miraFacturas = origen.tipo !== 'demo' && puede('config.editar') !== 'no'
+  useEffect(() => {
+    if (!miraFacturas) return
+    let vivo = true
+    arcaTurnos.estado().then(e => { if (vivo) setHayFacturas(e.disponible) }, () => {})
+    return () => { vivo = false }
+  }, [miraFacturas])
+  const visibles = seccionesVisibles(rubro.modo, puede).filter(s => s !== 'facturas' || (miraFacturas && hayFacturas))
   const veSeccion = (s: Vista) => visibles.includes(s)
   const enConfig = puede('config.editar') !== 'no'
   const negocioTxt = enConfig ? 'Negocio' : puede('equipo.editar') !== 'no' || puede('clientes.ver') === 'todo' ? 'El negocio' : 'Lo tuyo'
@@ -335,6 +346,7 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
     equipo: { label: 'Equipo', Icon: Users, grupo: negocioTxt },
     espacios: { label: espaciosTxt(rubro), Icon: LayoutGrid, grupo: negocioTxt },
     ganancias: { label: puede('ganancias.ver') === 'propio' ? 'Mis ganancias' : 'Ganancias', Icon: HandCoins, grupo: negocioTxt },
+    facturas: { label: 'Facturas', Icon: Receipt, grupo: negocioTxt },
     reglas: { label: 'Reglas de reserva', Icon: CalendarCog, grupo: 'Reservas' },
     mensajes: { label: 'Recordatorios y mensajes', Icon: Bell, grupo: 'Reservas' },
     pagos: { label: 'Pagos', Icon: Wallet, grupo: 'Reservas', badge: senasPendientes.length || undefined },
@@ -1052,6 +1064,7 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
               onCrearMovimiento={crearMovimiento} onBorrarMovimiento={borrarMovimiento} esSuCuenta={enDemo || !!comoFijo} recursos={recursos} jornada={jornada}
             />
           )}
+          {vista === 'facturas' && <Facturas puedeAnular={puede('caja.cobrar') !== 'no'} />}
           {vista === 'reglas' && <Reservas {...config} servicios={serviciosActivos} />}
           {vista === 'mensajes' && (
             <Mensajes {...config} turnosHoy={turnos} nombreDe={nombreDe} onAbrir={abrir}
@@ -1080,6 +1093,7 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
           libresMover={libresMover}
           puedeEditar={editaTurno(abierto)}
           puedeCobrar={puede('caja.cobrar') !== 'no'}
+          conFactura={!enDemo && puede('caja.cobrar') !== 'no'}
           verContacto={verContacto}
           onCerrar={() => setAbiertoEn(null)}
           onEstado={cambiarEstado}

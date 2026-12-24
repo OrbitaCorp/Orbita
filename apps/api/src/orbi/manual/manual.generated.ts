@@ -10,7 +10,7 @@
 import type { ManualGenerado } from './manual.types';
 
 export const MANUAL_GENERADO: ManualGenerado = {
-  "version": "36f6f3bac054ae80",
+  "version": "8e381cbf71a9189d",
   "temas": [
     {
       "id": "panel-y-tienda",
@@ -706,6 +706,28 @@ export const MANUAL_GENERADO: ManualGenerado = {
       }
     },
     {
+      "id": "fac-activar",
+      "capitulo": "Facturas",
+      "titulo": "Activar la facturación con ARCA",
+      "pista": "factura electrónica, AFIP, CAE, punto de venta, delegar",
+      "texto": "Con esto emitís facturas A, B o C con tu CUIT sin entrar a la página de ARCA. El módulo Facturas aparece en el menú solo cuando el servicio está habilitado: si no lo ves, todavía no está disponible.\n\n- Tocá \"Quiero facturar\".\n- En ARCA, creá un punto de venta para web services (con clave fiscal nivel 3).\n- En ARCA, delegá \"Facturación Electrónica\" al CUIT de Órbita que muestra la pantalla.\n- Completá tus datos fiscales y tocá \"Guardar datos\".\n- El equipo de Órbita revisa la delegación y habilita tu CUIT. Después, con \"Probar conexión con ARCA\" ves si falta algo.",
+      "destino": {
+        "seccion": "facturacion",
+        "label": "Ir a Facturas"
+      }
+    },
+    {
+      "id": "fac-emitir",
+      "capitulo": "Facturas",
+      "titulo": "Emitir, anular y descargar facturas",
+      "pista": "facturar un pedido, nota de crédito, PDF, factura pendiente",
+      "texto": "Se factura desde el detalle del pedido: tocá \"Facturar\", elegí a nombre de quién y confirmá con \"Emitir factura\". La letra la elige Órbita según tu condición y la del comprador. Nunca se factura sola.\n\nCon \"Descargar PDF\" bajás la factura con su CAE y su código QR. Para anularla usá \"Anular con nota de crédito\": es por el total y no se puede deshacer.\n\nSi ARCA no responde, la factura queda pendiente: tocá \"Reintentar\" más tarde y no se duplica. Todo lo emitido está en Facturas, y desde ahí también se anula.",
+      "destino": {
+        "seccion": "facturacion",
+        "label": "Ir a Facturas"
+      }
+    },
+    {
       "id": "que-es-avanzado",
       "capitulo": "Avanzado",
       "titulo": "Qué es el paquete Avanzado",
@@ -1029,6 +1051,13 @@ export const MANUAL_GENERADO: ManualGenerado = {
       ]
     },
     {
+      "id": "facturacion",
+      "label": "Facturas",
+      "permisos": [
+        "orders.view"
+      ]
+    },
+    {
       "id": "clientes",
       "label": "Clientes",
       "permisos": [
@@ -1099,7 +1128,7 @@ export const MANUAL_GENERADO: ManualGenerado = {
           "capitulo": "El panel de Turnos",
           "titulo": "Las secciones del panel",
           "pista": "dónde está cada cosa, el menú de la izquierda",
-          "texto": "Todo está en la barra de la izquierda, agrupado en Hoy, Negocio y Reservas, más Configuración y Avanzado.\n\n- Resumen: Cómo viene el día: los turnos, la ocupación, los huecos libres y lo que falta confirmar.\n- Agenda: Los turnos por día, semana o mes, con quién atiende cada uno. Debajo del título, la lista de espera cuando hay alguien esperando.\n- Clientes o Pacientes: Cada persona que reservó, con sus visitas, lo que gastó y su historial.\n- Servicios: Lo que se ofrece, con su duración y su precio.\n- Equipo: Quién trabaja en el negocio, su agenda, su rol y cómo cobra.\n- Espacios: Solo en los negocios que agendan por sala, cabina o equipo (no por profesional): cada espacio es una columna de la agenda.\n- Ganancias: Lo facturado y cobrado, y la liquidación de cada persona del equipo.\n- Reglas de reserva: Cuándo se puede reservar, la confirmación, la seña y las cancelaciones.\n- Recordatorios y mensajes: El recordatorio automático, el WhatsApp del negocio y los mensajes para cada turno.\n- Pagos: Las señas que faltan cobrar, y el cobro online de la seña con Mercado Pago.\n- Configuración: Datos del negocio, Horarios, Apariencia, Dominio y Suscripción.\n\nArriba está el buscador de turnos y clientes, y la campanita con lo que necesita atención: turnos por confirmar y turnos nuevos.\n\nDato: En Avanzado están Tarjeta de fidelidad, Regla para quien falta, Te toca volver y Catálogo online; según el rubro aparecen todas o algunas. La regla para quien falta va en todos los planes. Las demás, y Orbi contestando tu WhatsApp, son del paquete Avanzado, que se suma a cualquier plan desde Configuración → Suscripción (Centro y la prueba gratis ya lo traen). Vender paquetes de sesiones, cobrar abonos mensuales y poner precios por horario todavía no se puede."
+          "texto": "Todo está en la barra de la izquierda, agrupado en Hoy, Negocio y Reservas, más Configuración y Avanzado.\n\n- Resumen: Cómo viene el día: los turnos, la ocupación, los huecos libres y lo que falta confirmar.\n- Agenda: Los turnos por día, semana o mes, con quién atiende cada uno. Debajo del título, la lista de espera cuando hay alguien esperando.\n- Clientes o Pacientes: Cada persona que reservó, con sus visitas, lo que gastó y su historial.\n- Servicios: Lo que se ofrece, con su duración y su precio.\n- Equipo: Quién trabaja en el negocio, su agenda, su rol y cómo cobra.\n- Espacios: Solo en los negocios que agendan por sala, cabina o equipo (no por profesional): cada espacio es una columna de la agenda.\n- Ganancias: Lo facturado y cobrado, y la liquidación de cada persona del equipo.\n- Facturas: La factura electrónica de ARCA con el CUIT del negocio. Aparece solo si el servicio está habilitado.\n- Reglas de reserva: Cuándo se puede reservar, la confirmación, la seña y las cancelaciones.\n- Recordatorios y mensajes: El recordatorio automático, el WhatsApp del negocio y los mensajes para cada turno.\n- Pagos: Las señas que faltan cobrar, y el cobro online de la seña con Mercado Pago.\n- Configuración: Datos del negocio, Horarios, Apariencia, Dominio y Suscripción.\n\nArriba está el buscador de turnos y clientes, y la campanita con lo que necesita atención: turnos por confirmar y turnos nuevos.\n\nDato: En Avanzado están Tarjeta de fidelidad, Regla para quien falta, Te toca volver y Catálogo online; según el rubro aparecen todas o algunas. La regla para quien falta va en todos los planes. Las demás, y Orbi contestando tu WhatsApp, son del paquete Avanzado, que se suma a cualquier plan desde Configuración → Suscripción (Centro y la prueba gratis ya lo traen). Vender paquetes de sesiones, cobrar abonos mensuales y poner precios por horario todavía no se puede."
         },
         {
           "id": "turnos.primeros-pasos",
@@ -1247,6 +1276,20 @@ export const MANUAL_GENERADO: ManualGenerado = {
           "titulo": "Métricas del negocio y de cada persona",
           "pista": "ocupación, promedio por turno, clientes que vuelven, ausencias, servicio más pedido, comparar el equipo",
           "texto": "En Ganancias, la parte Métricas muestra cómo viene el período y lo compara con la misma cantidad de días del anterior.\n\n- Promedio por turno: Lo facturado dividido por los turnos atendidos.\n- Ocupación: Qué parte del horario de atención estuvo tomada.\n- Clientes que vuelven: De los que vinieron en el período, cuántos ya habían venido o vinieron más de una vez.\n- Ausencias: Los que no vinieron, y qué parte son de los turnos que tenían que venir.\n\nDebajo están lo facturado por día y lo que más se pide. El dueño elige De quién ver los números y compara al equipo lado a lado; quien solo ve lo suyo ve los propios."
+        },
+        {
+          "id": "turnos.activar-facturas",
+          "capitulo": "Ganancias",
+          "titulo": "Activar la factura electrónica (ARCA)",
+          "pista": "facturar, AFIP, ARCA, CAE, punto de venta, monotributo, delegar, IVA",
+          "texto": "En Facturas activás la factura electrónica: facturas A, B o C con tu CUIT, sin entrar a la página de ARCA. Es opcional y la sección aparece solo cuando el servicio está habilitado: si no la ves, todavía no está disponible.\n\n- Tocá \"Quiero facturar\".\n- En ARCA, creá un punto de venta para web services (con clave fiscal nivel 3).\n- En ARCA, delegá \"Facturación Electrónica\" al CUIT de Órbita que muestra la pantalla.\n- Completá tus datos fiscales y tocá \"Guardar datos\". Si sos responsable inscripto, elegí también el IVA de tus servicios: 21%, 10,5% o exento. Si no sabés cuál te corresponde, preguntale a tu contador.\n- El equipo de Órbita revisa la delegación y habilita tu CUIT. Después, con \"Probar conexión con ARCA\" ves si falta algo."
+        },
+        {
+          "id": "turnos.facturar-un-turno",
+          "capitulo": "Ganancias",
+          "titulo": "Facturar un turno, anular y descargar el PDF",
+          "pista": "hacer una factura, nota de crédito, PDF, factura pendiente, factura A, consumidor final",
+          "texto": "Abrí un turno ya atendido y tocá \"Facturar\". Elegí a nombre de quién y confirmá con \"Emitir factura\": sale por el precio del turno. La letra la elige Órbita según tu condición y la del comprador. Nunca se factura sola, y lo puede hacer quien tiene permiso para cobrar.\n\nCon \"Descargar PDF\" bajás la factura con su CAE y su código QR. Para anularla usá \"Anular con nota de crédito\": es por el total y no se puede deshacer.\n\nSi ARCA no responde, la factura queda pendiente: tocá \"Reintentar\" más tarde y no se duplica. Todo lo emitido está en Facturas, y desde ahí también se anula."
         },
         {
           "id": "turnos.reglas",

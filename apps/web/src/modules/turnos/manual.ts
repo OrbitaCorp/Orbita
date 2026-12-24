@@ -37,6 +37,7 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                             { label: 'Equipo', texto: 'Quién trabaja en el negocio, su agenda, su rol y cómo cobra.' },
                             { label: 'Espacios', texto: 'Solo en los negocios que agendan por sala, cabina o equipo (no por profesional): cada espacio es una columna de la agenda.' },
                             { label: 'Ganancias', texto: 'Lo facturado y cobrado, y la liquidación de cada persona del equipo.' },
+                            { label: 'Facturas', texto: 'La factura electrónica de ARCA con el CUIT del negocio. Aparece solo si el servicio está habilitado.' },
                             { label: 'Reglas de reserva', texto: 'Cuándo se puede reservar, la confirmación, la seña y las cancelaciones.' },
                             { label: 'Recordatorios y mensajes', texto: 'El recordatorio automático, el WhatsApp del negocio y los mensajes para cada turno.' },
                             { label: 'Pagos', texto: 'Las señas que faltan cobrar, y el cobro online de la seña con Mercado Pago.' },
@@ -328,6 +329,29 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                             { label: 'Ausencias', texto: 'Los que no vinieron, y qué parte son de los turnos que tenían que venir.' },
                         ] },
                         { tipo: 'parrafo', texto: 'Debajo están lo facturado por día y lo que más se pide. El dueño elige **De quién** ver los números y compara al equipo lado a lado; quien solo ve lo suyo ve los propios.' },
+                    ],
+                },
+                {
+                    id: 'activar-facturas', titulo: 'Activar la factura electrónica (ARCA)',
+                    pista: 'facturar, AFIP, ARCA, CAE, punto de venta, monotributo, delegar, IVA',
+                    bloques: [
+                        { tipo: 'parrafo', texto: 'En Facturas activás la factura electrónica: facturas A, B o C con tu CUIT, sin entrar a la página de ARCA. Es opcional y la sección aparece solo cuando el servicio está habilitado: si no la ves, todavía no está disponible.' },
+                        { tipo: 'lista', items: [
+                            'Tocá [[Quiero facturar]].',
+                            'En ARCA, creá un punto de venta para web services (con clave fiscal nivel 3).',
+                            'En ARCA, delegá "Facturación Electrónica" al CUIT de Órbita que muestra la pantalla.',
+                            'Completá tus datos fiscales y tocá [[Guardar datos]]. Si sos responsable inscripto, elegí también el IVA de tus servicios: 21%, 10,5% o exento. Si no sabés cuál te corresponde, preguntale a tu contador.',
+                            'El equipo de Órbita revisa la delegación y habilita tu CUIT. Después, con [[Probar conexión con ARCA]] ves si falta algo.',
+                        ] },
+                    ],
+                },
+                {
+                    id: 'facturar-un-turno', titulo: 'Facturar un turno, anular y descargar el PDF',
+                    pista: 'hacer una factura, nota de crédito, PDF, factura pendiente, factura A, consumidor final',
+                    bloques: [
+                        { tipo: 'parrafo', texto: 'Abrí un turno ya atendido y tocá [[Facturar]]. Elegí a nombre de quién y confirmá con [[Emitir factura]]: sale por el precio del turno. La letra la elige Órbita según tu condición y la del comprador. Nunca se factura sola, y lo puede hacer quien tiene permiso para cobrar.' },
+                        { tipo: 'parrafo', texto: 'Con [[Descargar PDF]] bajás la factura con su CAE y su código QR. Para anularla usá [[Anular con nota de crédito]]: es por el total y no se puede deshacer.' },
+                        { tipo: 'parrafo', texto: 'Si ARCA no responde, la factura queda pendiente: tocá [[Reintentar]] más tarde y no se duplica. Todo lo emitido está en Facturas, y desde ahí también se anula.' },
                     ],
                 },
             ],

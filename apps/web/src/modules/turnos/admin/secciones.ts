@@ -15,7 +15,7 @@ import type { ModoAgenda } from '../datos'
 
 /** Las secciones del panel: lo que puede venir en ?vista=. */
 export type Vista =
-  | 'resumen' | 'agenda' | 'clientes' | 'servicios' | 'equipo' | 'espacios' | 'ganancias'
+  | 'resumen' | 'agenda' | 'clientes' | 'servicios' | 'equipo' | 'espacios' | 'ganancias' | 'facturas'
   | 'reglas' | 'mensajes' | 'pagos' | 'configuracion' | 'avanzado'
 
 export type GrupoSeccion = 'hoy' | 'negocio' | 'reservas' | 'suelta'
@@ -40,6 +40,8 @@ export const REGLAS_SECCIONES: ReglaSeccion[] = [
   { id: 'equipo', grupo: 'negocio', modos: AMBOS, permiso: 'equipo.editar' },
   { id: 'espacios', grupo: 'negocio', modos: ['recurso'], permiso: 'equipo.editar' },
   { id: 'ganancias', grupo: 'negocio', modos: AMBOS, permiso: 'ganancias.ver' },
+  // Además, solo si la facturación con ARCA está disponible en el servidor (lo mira PanelTurnos).
+  { id: 'facturas', grupo: 'negocio', modos: AMBOS, permiso: 'config.editar' },
   { id: 'reglas', grupo: 'reservas', modos: AMBOS, permiso: 'config.editar' },
   { id: 'mensajes', grupo: 'reservas', modos: AMBOS, permiso: 'config.editar' },
   { id: 'pagos', grupo: 'reservas', modos: AMBOS, permiso: 'config.editar' },

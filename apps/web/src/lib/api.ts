@@ -4096,3 +4096,115 @@ export function panelMarkNotificationRead(id: string) {
 export function panelMarkAllNotificationsRead() {
   return panelRequest<{ ok: boolean }>('/notifications/read-all', { method: 'PATCH' })
 }
+
+// ─── Facturación electrónica ARCA ───────────────────────────────────────────
+
+export type ArcaCondicion = 'MONOTRIBUTO' | 'RESPONSABLE_INSCRIPTO'
+
+export type ArcaIvaServicios = '21' | '10.5' | 'EXENTO'
+
+export interface ArcaConfigInput {
+  cuit: string
+  condicionIva: ArcaCondicion
+  puntoVenta: number
+  razonSocial: string
+  domicilio: string
+  ingresosBrutos?: string
+  inicioActividades?: string
+  concepto?: number
+  /** El IVA de los servicios de un responsable inscripto (Turnos). */
+  ivaServicios?: ArcaIvaServicios
+}
+
+export type ArcaEstado =
+  | { disponible: false }
+  | {
+      disponible: true
+      entorno: 'homologacion' | 'produccion'
+      cuitRepresentante: string
+      topeConsumidorFinal: number
+      config: (ArcaConfigInput & { ingresosBrutos: string | null; inicioActividades: string | null; concepto: number }) | null
+      habilitada: boolean
+      sugerido: { cuit: string; razonSocial: string }
+    }
+
+export interface ArcaComprobante {
+  id: string
+  /** De qué es: un pedido o un turno. */
+  orderId: string | null
+  reservaId: string | null
+  letra: 'A' | 'B' | 'C'
+  esNotaDeCredito: boolean
+  numero: string | null
+  estado: 'PENDIENTE' | 'AUTORIZADA' | 'RECHAZADA'
+  anulada: boolean
+  asociadoId: string | null
+  fecha: string
+  total: number
+  receptorNombre: string | null
+  cae: string | null
+  caeVencimiento: string | null
+  mensaje: string | null
+  dePrueba: boolean
+}
+
+export type ArcaFila = ArcaComprobante & {
+  orderNumber: number | null
+  turno: { cliente: string; fecha: string; servicio: string } | null
+}
+
+export type ArcaDeVenta =
+  | { activa: false }
+  | {
+      activa: true
+      habilitada: boolean
+      condicionEmisor: ArcaCondicion
+      topeConsumidorFinal: number
+      total: number
+      nombreSugerido: string
+      comprobantes: ArcaComprobante[]
+    }
+
+export interface ArcaReceptorInput {
+  docTipo?: 80 | 96 | 99
+  docNro?: string
+  condicion?: 1 | 4 | 5 | 6
+  nombre?: string
+}
+
+/** Las llamadas de facturación. Las mismas en Tienda (`venta` es un pedido) y en Turnos (es un turno). */
+export interface ArcaApi {
+  estado(): Promise<ArcaEstado>
+  guardar(input: ArcaConfigInput): Promise<unknown>
+  verificar(): Promise<{ listo: boolean; pasos: { clave: string; titulo: string; ok: boolean; detalle: string | null }[] }>
+  listar(): Promise<ArcaFila[]>
+  de(ventaId: string): Promise<ArcaDeVenta>
+  facturar(ventaId: string, receptor: ArcaReceptorInput): Promise<ArcaComprobante>
+  reintentar(id: string): Promise<ArcaComprobante>
+  anular(id: string): Promise<ArcaComprobante>
+  descargarPdf(c: ArcaComprobante): Promise<void>
+}
+
+const arcaEn = (base: string, ventas: string): ArcaApi => ({
+  estado: () => panelRequest(`${base}/estado`),
+  guardar: input => panelRequest(`${base}/config`, { method: 'PUT', body: JSON.stringify(input) }),
+  verificar: () => panelRequest(`${base}/verificar`, { method: 'POST' }),
+  listar: () => panelRequest(`${base}/comprobantes`),
+  de: id => panelRequest(`${base}/${ventas}/${id}`),
+  facturar: (id, receptor) => panelRequest(`${base}/${ventas}/${id}/factura`, { method: 'POST', body: JSON.stringify(receptor) }),
+  reintentar: id => panelRequest(`${base}/comprobantes/${id}/reintentar`, { method: 'POST' }),
+  anular: id => panelRequest(`${base}/comprobantes/${id}/anular`, { method: 'POST' }),
+  async descargarPdf(c) {
+    const res = await authedFetch(`${API_BASE}${base}/comprobantes/${c.id}/pdf`)
+    if (!res.ok) throw new ApiError(res.status, mensajeDeError(res.status, await res.json().catch(() => null)))
+    const url = URL.createObjectURL(await res.blob())
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `${c.esNotaDeCredito ? 'nota-de-credito' : 'factura'}-${c.letra}-${c.numero}.pdf`
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(url), 10_000)
+  },
+})
+
+export const arcaPedidos = arcaEn('/arca', 'pedidos')
+export const arcaTurnos = arcaEn('/arca/turnos', 'reservas')

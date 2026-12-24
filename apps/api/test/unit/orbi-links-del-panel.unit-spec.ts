@@ -17,7 +17,7 @@ describe('los links directos del panel que manda Orbi por WhatsApp', () => {
     expect(c('Entrá a /admin/ventas/pedidos.')).toBe('Entrá a https://rama.orbita.site/admin/ventas/pedidos.');
     expect(c('https://www.orbita.site/admin/ventas/configuracion?vista=envios')).toBe('https://rama.orbita.site/admin/ventas/configuracion?vista=envios');
     expect(c('https://rama.orbita.site/admin/ventas/configuracion?vista=apariencia')).toBe('https://rama.orbita.site/admin/ventas/configuracion?vista=apariencia');
-    expect(c('https://rama.orbita.site/admin/ventas/facturacion')).toBe('https://rama.orbita.site/panel');
+    expect(c('https://rama.orbita.site/admin/ventas/contabilidad')).toBe('https://rama.orbita.site/panel');
     expect(c('https://rama.orbita.site/admin/ventas/configuracion?vista=magia')).toBe('https://rama.orbita.site/panel');
     expect(c('Tu tienda: https://rama.orbita.site/catalogo')).toBe('Tu tienda: https://rama.orbita.site/catalogo');
   });

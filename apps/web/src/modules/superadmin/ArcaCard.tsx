@@ -1,0 +1,55 @@
+// Facturación ARCA de un negocio, para habilitar su CUIT. Solo aparece si cargó sus datos fiscales.
+import { useCallback, useEffect, useState } from 'react'
+import { platformApi } from '@/lib/platform/api'
+import { Card, btnGhostSm } from './ui'
+
+type Fila = Awaited<ReturnType<typeof platformApi.arcaList>>[number]
+
+export function ArcaCard({ businessId }: { businessId: string }) {
+  const [fila, setFila] = useState<Fila | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [guardando, setGuardando] = useState(false)
+  const [aviso, setAviso] = useState<string | null>(null)
+
+  const cargar = useCallback(() => {
+    platformApi.arcaList()
+      .then((filas) => setFila(filas.find((f) => f.businessId === businessId) ?? null))
+      .catch(() => setFila(null))
+  }, [businessId])
+  useEffect(cargar, [cargar])
+
+  if (!fila) return null
+
+  async function cambiar(habilitar: boolean) {
+    setGuardando(true)
+    setError(null)
+    setAviso(null)
+    try {
+      const r = await platformApi.arcaHabilitar(businessId, habilitar)
+      setAviso(r.aviso)
+      cargar()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'No se pudo guardar')
+    } finally {
+      setGuardando(false)
+    }
+  }
+
+  return (
+    <Card
+      title="Facturación ARCA"
+      subtitle={fila.habilitadaAt ? 'CUIT habilitado para emitir' : 'Pendiente: aceptá la delegación en ARCA y confirmá que el CUIT es de este negocio'}
+      action={
+        <button className="ds-hover" style={btnGhostSm} disabled={guardando} onClick={() => cambiar(!fila.habilitadaAt)}>
+          {fila.habilitadaAt ? 'Deshabilitar' : guardando ? 'Comprobando en ARCA…' : 'Habilitar CUIT'}
+        </button>
+      }
+    >
+      <div style={{ fontSize: 13.5, color: 'var(--color-body)' }}>
+        {fila.razonSocial} · CUIT {fila.cuit} · punto de venta {fila.puntoVenta}
+      </div>
+      {aviso && <div role="status" style={{ fontSize: 13, color: 'var(--color-body)', marginTop: 8 }}>{aviso}</div>}
+      {error && <div role="alert" style={{ fontSize: 13, color: 'var(--color-error)', marginTop: 8 }}>{error}</div>}
+    </Card>
+  )
+}

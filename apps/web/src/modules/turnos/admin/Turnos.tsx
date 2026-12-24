@@ -21,6 +21,7 @@ import type { PasoTurno } from '../datos/origen/mapear'
 import { ChipEstado } from '@/modules/turnos/_shared/components/ChipEstado'
 import { AHORA } from '@/modules/turnos/horario'
 import { TiraDias, HorasLibres } from './piezasPanel'
+import FacturaTurno from './FacturaTurno'
 import { Modal } from '@/design-system/reservas/piezas'
 import { fechaDe, fechaLarga, indiceDia, type GrupoLibres, type TurnoAgenda } from '../datos/agenda'
 import { taparTelefono } from '../datos/equipo'
@@ -52,6 +53,8 @@ interface Props {
   puedeEditar: boolean
   /** Puede registrar la seña como cobrada. */
   puedeCobrar: boolean
+  /** Un negocio real y quien mira cobra: la factura con ARCA, si el negocio la activó. */
+  conFactura?: boolean
   /** Puede ver el teléfono y escribirle. */
   verContacto: boolean
   onCerrar: () => void
@@ -64,7 +67,7 @@ interface Props {
   historial?: (id: string) => Promise<PasoTurno[]>
 }
 
-export default function DetalleTurno({ turno, rubro, cliente, recurso, diasMover, libresMover, puedeEditar, puedeCobrar, verContacto, onCerrar, onEstado, onMover, onSena, onAgendarOtro, onWhatsApp, historial }: Props) {
+export default function DetalleTurno({ turno, rubro, cliente, recurso, diasMover, libresMover, puedeEditar, puedeCobrar, conFactura = false, verContacto, onCerrar, onEstado, onMover, onSena, onAgendarOtro, onWhatsApp, historial }: Props) {
   const dia = turno.dia ?? 0
   const [moviendo, setMoviendo] = useState(false)
   const [aDia, setADia] = useState(Math.max(0, dia))
@@ -170,6 +173,8 @@ export default function DetalleTurno({ turno, rubro, cliente, recurso, diasMover
             {cliente.nota && <p className="tu-det-nota" style={{ marginTop: 12 }}>{cliente.nota}</p>}
           </section>
         )}
+
+        {conFactura && <FacturaTurno id={turno.id} estado={turno.estado} />}
 
         {historial && <Historial id={turno.id} cargar={historial} />}
 

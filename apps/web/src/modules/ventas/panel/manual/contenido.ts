@@ -23,7 +23,7 @@
 
 import {
     Rocket, Compass, LayoutDashboard, ShoppingBag, Users, Package, MessageSquare,
-    Tag, BarChart3, Settings, Sparkles, UserCircle, LifeBuoy, Megaphone,
+    Tag, BarChart3, Settings, Sparkles, UserCircle, LifeBuoy, Megaphone, Receipt,
 } from 'lucide-react'
 import type { ComponentType, CSSProperties } from 'react'
 import type { IlustracionId } from './ilustraciones'
@@ -1036,6 +1036,37 @@ export const CAPITULOS: Capitulo[] = [
                 { tipo: 'nota', variante: 'aviso', texto: 'Antes de tocar algo de acá, abrí el "¿Qué pasa si…?" de cada opción: te explica exactamente qué cambia y qué se pierde.' },
             ],
             ir: { label: 'Abrir Zona peligrosa', seccion: 'configuracion', query: { vista: 'peligro' } },
+        },
+    ],
+},
+
+{
+    id: 'facturacion', titulo: 'Facturas', Icon: Receipt,
+    resumen: 'Factura electrónica de ARCA con tu CUIT, desde cada pedido. Es opcional.',
+    ir: { label: 'Ir a Facturas', seccion: 'facturacion' },
+    temas: [
+        {
+            id: 'fac-activar', titulo: 'Activar la facturación con ARCA',
+            pista: 'factura electrónica, AFIP, CAE, punto de venta, delegar',
+            bloques: [
+                { tipo: 'parrafo', texto: 'Con esto emitís facturas A, B o C con tu CUIT sin entrar a la página de ARCA. El módulo Facturas aparece en el menú solo cuando el servicio está habilitado: si no lo ves, todavía no está disponible.' },
+                { tipo: 'lista', items: [
+                    'Tocá [[Quiero facturar]].',
+                    'En ARCA, creá un punto de venta para web services (con clave fiscal nivel 3).',
+                    'En ARCA, delegá "Facturación Electrónica" al CUIT de Órbita que muestra la pantalla.',
+                    'Completá tus datos fiscales y tocá [[Guardar datos]].',
+                    'El equipo de Órbita revisa la delegación y habilita tu CUIT. Después, con [[Probar conexión con ARCA]] ves si falta algo.',
+                ] },
+            ],
+        },
+        {
+            id: 'fac-emitir', titulo: 'Emitir, anular y descargar facturas',
+            pista: 'facturar un pedido, nota de crédito, PDF, factura pendiente',
+            bloques: [
+                { tipo: 'parrafo', texto: 'Se factura desde el detalle del pedido: tocá [[Facturar]], elegí a nombre de quién y confirmá con [[Emitir factura]]. La letra la elige Órbita según tu condición y la del comprador. Nunca se factura sola.' },
+                { tipo: 'parrafo', texto: 'Con [[Descargar PDF]] bajás la factura con su CAE y su código QR. Para anularla usá [[Anular con nota de crédito]]: es por el total y no se puede deshacer.' },
+                { tipo: 'parrafo', texto: 'Si ARCA no responde, la factura queda pendiente: tocá [[Reintentar]] más tarde y no se duplica. Todo lo emitido está en Facturas, y desde ahí también se anula.' },
+            ],
         },
     ],
 },

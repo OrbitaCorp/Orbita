@@ -34,6 +34,8 @@ import { RetencionesPorIp } from './retenciones-por-ip';
   // El mantenimiento y los calendarios los usa el job de cada 5 minutos (internal-cron).
   exports: [TurnosAvisosService, ReservasMovimientosService, ReservasMantenimientoService, ReservasRecordatoriosService, ReservasAvisosService, ReservasAvanzadoService, ReservasPuntosService, ReservasCalendariosService, ReservasService, ReservasCatalogoService, DisponibilidadService,
     // La seña: Orbi en WhatsApp manda el mismo link de Mercado Pago que el sitio al sacar un turno (orbi/atencion/turnos.ts).
-    ReservasSenaService],
+    ReservasSenaService,
+    // Facturar un turno mira lo mismo que la agenda: qué alcanza la cuenta que pide (arca/arca-turnos.controller.ts).
+    ReservasAlcanceService],
 })
 export class ReservasModule {}
