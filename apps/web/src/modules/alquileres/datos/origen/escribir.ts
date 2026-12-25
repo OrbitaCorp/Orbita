@@ -113,7 +113,7 @@ export function horarioDeApertura(a: Apertura): HorarioSemanal {
 
 /** Lo que hay guardado, para saber qué cambió y no pisar lo demás de `datos`. Lo de un negocio por hora es opcional: la estadía no lo usa. */
 export interface ActualDeConfig {
-  negocio: Pick<NegocioAlquiler, 'telefono' | 'pagos'> & Partial<Pick<NegocioAlquiler, 'direccion' | 'pasoMin' | 'duracionMin' | 'maxFranjas' | 'extras' | 'reglasPrecio'>>
+  negocio: Pick<NegocioAlquiler, 'telefono' | 'pagos'> & Partial<Pick<NegocioAlquiler, 'apariencia' | 'direccion' | 'pasoMin' | 'duracionMin' | 'maxFranjas' | 'extras' | 'reglasPrecio'>>
   datos: Record<string, unknown> | null
 }
 
@@ -146,9 +146,11 @@ export function configDeCambio(cambio: Partial<NegocioAlquiler>, actual?: Actual
     const cambioContacto = (cambio.pagos || cambio.telefono !== undefined) && (ahora.alias !== antes.alias || ahora.titular !== antes.titular || ahora.telefono !== antes.telefono)
     const direccion = cambio.direccion?.trim()
     const cambioDireccion = direccion !== undefined && direccion !== (actual.negocio.direccion ?? '')
-    if (cambioContacto || cambioDireccion) {
+    // La plantilla del sitio y su portada: van enteras.
+    const apariencia = cambio.apariencia && JSON.stringify(cambio.apariencia) !== JSON.stringify(actual.negocio.apariencia) ? cambio.apariencia : null
+    if (cambioContacto || cambioDireccion || apariencia) {
       const d = base()
-      datos = { ...d, publico: { ...objeto(d.publico), ...(cambioContacto ? ahora : {}), ...(cambioDireccion ? { direccion } : {}) } }
+      datos = { ...d, publico: { ...objeto(d.publico), ...(cambioContacto ? ahora : {}), ...(cambioDireccion ? { direccion } : {}), ...(apariencia ? { apariencia } : {}) } }
     }
 
     // Cómo se arma un turno: va entero, con lo que no cambió.

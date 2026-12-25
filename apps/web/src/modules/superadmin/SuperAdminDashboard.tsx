@@ -23,6 +23,7 @@ import { TabCampanias } from './Campanias'
 import { TabWizard } from './Wizard'
 import { TabAuditoria } from './Auditoria'
 import { TabModulos } from './Modulos'
+import CrearNegocioAlquileres from './CrearNegocioAlquileres'
 import { TabSoporte } from './Soporte'
 import { TabCostos } from './Costos'
 import { TabOrbi } from './Orbi'
@@ -338,6 +339,11 @@ function TabResumen({ sinFacturacion = false }: { sinFacturacion?: boolean }) {
 // ─── Negocios ─────────────────────────────────────────────────────────────────
 function TabNegocios() {
   const router = useRouter()
+  const { user } = useAuth()
+  const puedeCrear = user?.type === 'platform_admin' && user.admin.role === 'SUPERADMIN'
+  const [creando, setCreando] = useState(false)
+  // Al cerrar el alta se vuelve a pedir la lista: el negocio nuevo tiene que estar.
+  const [vuelta, setVuelta] = useState(0)
   const [search, setSearch] = useState('')
   const [debounced, setDebounced] = useState('')
   useEffect(() => {
@@ -347,7 +353,7 @@ function TabNegocios() {
 
   const [tipo, setTipo] = useState<TipoDeNegocios>('reales')
   const [modulo, setModulo] = useState<ModuloNegocio | null>(null)
-  const { data, error } = useFetch(() => platformApi.businesses({ search: debounced, tipo, modulo: modulo ?? undefined, limit: 50 }), [debounced, tipo, modulo])
+  const { data, error } = useFetch(() => platformApi.businesses({ search: debounced, tipo, modulo: modulo ?? undefined, limit: 50 }), [debounced, tipo, modulo, vuelta])
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
@@ -356,7 +362,10 @@ function TabNegocios() {
         subtitle={tipo === 'reales'
           ? 'Los negocios de clientes. Hacé clic en una fila para ver su detalle.'
           : 'Negocios de prueba del equipo y la demo: siguen funcionando, pero no cuentan en ninguna métrica.'}
+        // El alta pública todavía no abre Alquileres: para probarlo se crea desde acá. Solo el superadmin (la API lo exige).
+        action={puedeCrear && <button type="button" onClick={() => setCreando(true)} style={{ ...btnPrimary, display: 'inline-flex', alignItems: 'center', gap: 6 }}><Plus size={15} strokeWidth={2} aria-hidden /> Crear negocio de Alquileres</button>}
       />
+      {creando && <CrearNegocioAlquileres onCerrar={() => { setCreando(false); setVuelta((v) => v + 1) }} />}
 
       <div role="tablist" aria-label="Tipo de negocios" style={{ display: 'flex', gap: 6 }}>
         {([['reales', 'Reales', data?.tipos?.reales], ['pruebas', 'De prueba', data?.tipos?.pruebas]] as const).map(([k, label, n]) => (

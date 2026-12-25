@@ -18,7 +18,7 @@
 // API de reservas (datos/origen), que por ahora solo lee.
 import { useEffect, useEffectEvent, useState } from 'react'
 import { useRouter } from 'next/router'
-import { Ban, Banknote, Building2, CalendarCheck, CalendarDays, CalendarSearch, Clock, Contact, HandCoins, Home, Link2, LogIn, LogOut, MessageSquare, Package, PartyPopper, Settings, ShieldCheck, Sparkles, Sun, Tag, Trophy, Wallet, type LucideIcon } from 'lucide-react'
+import { Ban, Banknote, Building2, CalendarCheck, CalendarDays, CalendarSearch, Clock, Contact, HandCoins, Home, Link2, LogIn, LogOut, MessageSquare, Package, Palette, PartyPopper, Settings, ShieldCheck, Sparkles, Sun, Tag, Trophy, Wallet, type LucideIcon } from 'lucide-react'
 import { EspaciosEnReservas } from '@/components/cuenta/EspaciosEnReservas'
 import LayoutPanel, { type AvisoNav, type ItemBusqueda, type ItemNav } from '@/design-system/reservas/LayoutPanel'
 import { Nota, Vacio, useAviso } from '@/design-system/reservas/piezas'
@@ -52,6 +52,7 @@ import Temporadas from './configuracion/Temporadas'
 import Bloqueos from './configuracion/Bloqueos'
 import Mensajes from './configuracion/Mensajes'
 import Pagos from './configuracion/Pagos'
+import Apariencia from './configuracion/Apariencia'
 import Calendarios from './configuracion/Calendarios'
 import Airbnb from './configuracion/Airbnb'
 import GananciasAirbnb from './configuracion/GananciasAirbnb'
@@ -59,14 +60,14 @@ import GananciasAirbnb from './configuracion/GananciasAirbnb'
 const ICONOS: Record<Vista, LucideIcon> = {
   reservas: CalendarDays, disponibilidad: CalendarSearch, clientes: Contact, eventos: PartyPopper, ingresos: HandCoins, ganancias: Banknote,
   unidades: Trophy, extras: Sparkles, horarios: Clock, precios: Tag, salones: Building2, paquetes: Package, propiedades: Home, temporadas: Sun,
-  reglas: ShieldCheck, bloqueos: Ban, mensajes: MessageSquare, pagos: Wallet, calendarios: Link2, configuracion: Settings,
+  reglas: ShieldCheck, bloqueos: Ban, mensajes: MessageSquare, pagos: Wallet, apariencia: Palette, calendarios: Link2, configuracion: Settings,
 }
 
 /** La silueta de cada sección mientras cargan sus datos: la forma de la pantalla que viene después. */
 const FORMAS: Record<Vista, FormaSkeleton> = {
   reservas: 'agenda', disponibilidad: 'lista', clientes: 'lista', eventos: 'tabla', ingresos: 'tablero', ganancias: 'formulario',
   unidades: 'formulario', extras: 'formulario', horarios: 'formulario', precios: 'formulario', salones: 'formulario', paquetes: 'formulario', propiedades: 'formulario', temporadas: 'formulario',
-  reglas: 'formulario', bloqueos: 'formulario', mensajes: 'formulario', pagos: 'formulario', calendarios: 'formulario', configuracion: 'formulario',
+  reglas: 'formulario', bloqueos: 'formulario', mensajes: 'formulario', pagos: 'formulario', apariencia: 'formulario', calendarios: 'formulario', configuracion: 'formulario',
 }
 
 /** El "hoy" del header: "Sáb 14 nov · 10:40". Se arma al dibujar: en la demo es un día fijo, en el panel real es hoy (usarHoyReal). */
@@ -265,6 +266,7 @@ export default function Panel() {
           {vista === 'reglas' && <Reglas key={kForm} negocio={negocio} onGuardar={onGuardar} onIr={irA} />}
           {vista === 'bloqueos' && <Bloqueos key={k} negocio={negocio} reservas={reservas} onBloqueo={bloquear} onQuitarBloqueo={quitarBloqueo} onBloqueos={bloquearVarios} onQuitarBloqueos={quitarVarios} onIr={irA} />}
           {vista === 'mensajes' && <Mensajes key={k} negocio={negocio} reservas={reservas} clientes={clientes} onGuardar={onGuardar} onAviso={avisar} />}
+          {vista === 'apariencia' && <Apariencia key={kForm} negocio={negocio} onGuardar={onGuardar} sitio={real ? '/' : ruta('inicio', tipo)} />}
           {vista === 'pagos' && <Pagos key={kForm} negocio={negocio} onGuardar={onGuardar} onIr={irA} real={real} />}
           {vista === 'calendarios' && real && (
             // key = k y no kForm: la pantalla lee todo de `negocio`, así que no hace falta volver a montarla cuando llegan

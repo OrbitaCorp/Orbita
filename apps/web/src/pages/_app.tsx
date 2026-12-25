@@ -443,7 +443,7 @@ export default function App({ Component, pageProps }: AppProps) {
               <MovilSSR.Provider value={!!(pageProps as { __movil?: boolean }).__movil}>
                 <Component {...pageProps} />
               </MovilSSR.Provider>
-              {avisoCookies && <BannerCookies variante={avisoCookies.variante} hrefPolitica={avisoCookies.href} />}
+              {avisoCookies && <BannerCookies variante={avisoCookies.variante} hrefPolitica={avisoCookies.href} reservas={(pageProps as { __industry?: string | null }).__industry === 'alquileres'} />}
               {!isStorefront && llevaElEfectoDelSitio(router.pathname) && <EfectoEnOtrasPantallas />}
               {/* Dentro de la app de celular (la del equipo de Órbita): le dice que
                   hay una sesión del equipo, para que pida la huella o el patrón del

@@ -59,7 +59,7 @@ export default function CrearNegocioAlquileres({ onCerrar }: { onCerrar: () => v
             <li>Entrá con <b>{creado.email}</b> y la contraseña que elegiste.</li>
             <li>El panel está en <a href={panel} style={{ color: 'var(--color-primary)', fontWeight: 600, overflowWrap: 'anywhere' }}>{panel.replace(/^https?:\/\//, '')}</a>.</li>
           </ol>
-          <p style={{ margin: 0, fontSize: 12.5, color: 'var(--color-muted)' }}>El sitio público ({sitio.replace(/^https?:\/\//, '').replace(/\/$/, '')}) todavía muestra la tienda vacía: el sitio de Alquileres es la etapa siguiente.</p>
+          <p style={{ margin: 0, fontSize: 12.5, color: 'var(--color-muted)' }}>El sitio público ({sitio.replace(/^https?:\/\//, '').replace(/\/$/, '')}) se ve completo apenas cargues la primera propiedad o cancha. Cómo se ve se elige en el panel, en «Tu sitio» (alojamientos).</p>
           <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', flexWrap: 'wrap', marginTop: 4 }}>
             <button type="button" onClick={copiar} style={{ ...btnGhost, display: 'inline-flex', alignItems: 'center', gap: 6 }}>{copiado ? <Check size={15} aria-hidden /> : <Copy size={15} aria-hidden />} {copiado ? 'Link copiado' : 'Copiar el link del panel'}</button>
             <button type="button" onClick={onCerrar} style={btnPrimary}>Listo</button>

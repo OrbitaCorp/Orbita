@@ -92,7 +92,7 @@ export default function Reserva({ negocio, reservas, onReservar, enviar, horario
   // Dos huéspedes de entrada, o menos si la propiedad que vino por la URL no los admite.
   const [datos, setDatos] = useState<Datos>(() => {
     const p = tipo === 'estadia' ? negocio.propiedades.find(x => x.id === unidadInicial) : undefined
-    return { ...DATOS_VACIOS, huespedes: String(Math.min(2, p?.huespedes ?? 2)) }
+    return { ...DATOS_VACIOS, huespedes: String(Math.min(Math.max(1, Math.trunc(Number(q1(q.huespedes))) || 2), p?.huespedes ?? 2)) }
   })
   const [intento, setIntento] = useState(false)
   const [enviando, setEnviando] = useState(false)

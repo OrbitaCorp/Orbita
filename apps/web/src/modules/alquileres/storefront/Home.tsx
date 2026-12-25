@@ -3,7 +3,7 @@
 // o varios) con sus paquetes y fechas libres; propiedades con su precio por
 // noche o por mes y el detalle de cada una (galería, comodidades, mapa y
 // calendario, o la fecha de entrada y los meses).
-import { useCallback, useEffect, useEffectEvent, useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/router'
 import { ArrowRight, BedDouble, Bath, DoorOpen, Users, Check, ChevronLeft, Clock, MapPin, CalendarCheck, Sparkles, MousePointerClick } from 'lucide-react'
@@ -14,8 +14,10 @@ import { agruparNoches, motivoNoReservable, motivoNoReservableMes, nochesEntre, 
 import { AHORA, HOY, aperturaDe, bloquesLibresEn, capital, cuenta, esMensual, mesesTxt, nochesTxt, ocupadoDelDia, palabrasDe, rangosOcupados, rubroPorKey, type NegocioAlquiler, type Propiedad, type Reserva } from '../datos'
 import { CalendarioRango, type Rango } from '@/design-system/reservas/Calendario'
 import { linkWhatsApp, politicaCancelacion } from '../datos/textos'
-import { Campo, Modal, Selector } from '@/design-system/reservas/piezas'
-import Sitio, { Horarios, Mapa, lineaNoches } from './Sitio'
+import { Campo, Selector } from '@/design-system/reservas/piezas'
+import Sitio, { Horarios, Mapa, lineaNoches, usePlantilla } from './Sitio'
+import { Galeria } from './Galeria'
+import Portada from './plantillas/Portadas'
 import { useSitio } from './rutas'
 import { libresHoy, proximosLibres, soloLoQueViene, type HorariosDelSitio } from './horarios'
 
@@ -33,14 +35,22 @@ export default function Home({ negocio, reservas, horarios }: P) {
   const palabras = palabrasDe(negocio)
   const propiedadId = typeof router.query.propiedad === 'string' ? router.query.propiedad : null
   const propiedad = tipo === 'estadia' && propiedadId ? negocio.propiedades.find(p => p.id === propiedadId) ?? null : null
+  const plantilla = usePlantilla(negocio)
   if (propiedad) return <DetallePropiedad negocio={negocio} reservas={reservas} propiedad={propiedad} />
+  // Un alojamiento tiene sus plantillas (plantillas/catalogo.ts); las canchas y los salones, la portada de siempre.
+  if (plantilla) {
+    return (
+      <Sitio negocio={negocio} pagina="inicio" portada cta={{ texto: palabras.verbo, href: ruta('reserva', tipo) }}>
+        <Portada negocio={negocio} reservas={reservas} plantilla={plantilla.id} />
+      </Sitio>
+    )
+  }
   return (
     <Sitio negocio={negocio} pagina="inicio" cta={{ texto: palabras.verbo, href: ruta('reserva', tipo) }}>
       <div className="als-cont">
         <Hero negocio={negocio} reservas={reservas} horarios={horarios} />
         {tipo === 'cancha' && <Canchas negocio={negocio} reservas={reservas} horarios={horarios} />}
         {tipo === 'bloque' && <Salones negocio={negocio} reservas={reservas} />}
-        {tipo === 'estadia' && <Propiedades negocio={negocio} />}
         <ComoFunciona negocio={negocio} />
         <Ubicacion negocio={negocio} />
       </div>
@@ -258,58 +268,7 @@ function Salones({ negocio, reservas }: P) {
   )
 }
 
-// ─── Propiedades ─────────────────────────────────────────────────────────────
-
-function Propiedades({ negocio }: { negocio: NegocioAlquiler }) {
-  const { ruta } = useSitio()
-  const palabras = palabrasDe(negocio)
-  const hayMes = negocio.propiedades.some(esMensual)
-  const hayNoche = negocio.propiedades.some(p => !esMensual(p))
-  return (
-    <section className="als-sec" aria-labelledby="als-propiedades">
-      <Encabezado id="als-propiedades" titulo={capital(palabras.unidades)} bajada={hayMes && hayNoche ? 'Por noche o por mes: elegí la tuya y mirá las fechas libres.' : hayMes ? 'Se alquilan por mes: elegí la tuya y mirá desde cuándo.' : 'Elegí la tuya y mirá las fechas libres. La salida no cuenta como noche.'} />
-      <div className="als-tarjetas">
-        {negocio.propiedades.map(p => (
-          <Link key={p.id} href={ruta('inicio', 'estadia', { propiedad: p.id })} className="als-tarjeta rv-card--accion">
-            {p.fotos[0] && <div className="als-tarjeta-foto"><img src={p.fotos[0]} alt="" loading="lazy" /></div>}
-            <div className="als-tarjeta-cuerpo">
-              <span className="rv-rotulo">{p.tipo}{esMensual(p) ? ' · por mes' : ''}</span>
-              <h3>{p.nombre}</h3>
-              <span className="als-tarjeta-sub"><Users size={13} aria-hidden style={{ verticalAlign: '-2px' }} /> {cuenta(p.huespedes, esMensual(p) ? 'persona' : 'huésped', esMensual(p) ? 'personas' : 'huéspedes')} · {p.ambientes} amb. · {p.camas} {p.camas === 1 ? 'cama' : 'camas'}</span>
-              {esMensual(p) && p.mensual
-                ? <span className="als-precio">{pesos(p.mensual.precioMes)} <small>el mes · mínimo {mesesTxt(p.mensual.minMeses)}</small></span>
-                : <span className="als-precio">{pesos(p.tarifa.precioNoche)} <small>la noche · mínimo {p.tarifa.minNoches} {p.tarifa.minNoches === 1 ? 'noche' : 'noches'}</small></span>}
-            </div>
-          </Link>
-        ))}
-      </div>
-    </section>
-  )
-}
-
-/** Las fotos de una propiedad. Sin fotos (una propiedad nueva del panel real) no se dibuja: la grilla vacía dejaba un hueco. */
-export function Galeria({ fotos }: { fotos: string[] }) {
-  const [abierta, setAbierta] = useState<number | null>(null)
-  // Estable a propósito: el modal vuelve a enfocar su caja cada vez que cambia onCerrar, y acá se pasa de foto sin cerrarlo.
-  const cerrar = useCallback(() => setAbierta(null), [])
-  if (!fotos.length) return null
-  return (
-    <>
-      <div className="als-galeria" data-n={Math.min(fotos.length, 5)}>
-        {fotos.slice(0, 5).map((f, i) => <button key={`${i}-${f}`} type="button" onClick={() => setAbierta(i)} aria-label={`Ver foto ${i + 1} de ${fotos.length}`}><img src={f} alt="" loading="lazy" /></button>)}
-      </div>
-      {abierta !== null && (
-        <Modal titulo={`Foto ${abierta + 1} de ${fotos.length}`} onCerrar={cerrar} ancho={860}
-          pie={<>
-            <button type="button" className="rv-btn" onClick={() => setAbierta((abierta + fotos.length - 1) % fotos.length)}><ChevronLeft size={16} aria-hidden /> Anterior</button>
-            <button type="button" className="rv-btn" onClick={() => setAbierta((abierta + 1) % fotos.length)}>Siguiente <ArrowRight size={16} aria-hidden /></button>
-          </>}>
-          <img src={fotos[abierta]} alt="" style={{ width: '100%', borderRadius: 10, aspectRatio: '16 / 10', objectFit: 'cover' }} />
-        </Modal>
-      )}
-    </>
-  )
-}
+// ─── La ficha de una propiedad ───────────────────────────────────────────────
 
 function DetallePropiedad({ negocio, reservas, propiedad: p }: P & { propiedad: Propiedad }) {
   const { ruta, ultimoDia } = useSitio()
@@ -337,7 +296,7 @@ function DetallePropiedad({ negocio, reservas, propiedad: p }: P & { propiedad: 
     <Sitio negocio={negocio} pagina="inicio" cta={{ texto: listo ? (mensual ? 'Alquilar' : 'Reservar') : 'Elegir fechas', sub: `${p.nombre} · ${resumen}`, href: hrefReserva, deshabilitado: !!motivo }}>
       <div className="als-cont">
         <div style={{ padding: '18px 0 14px' }}>
-          <Link href={ruta('inicio', 'estadia')} className="als-link"><ChevronLeft size={15} aria-hidden /> {capital(todasTxt(palabras.genero, palabras.unidades))}</Link>
+          <Link href={ruta('inicio', 'estadia')} className="als-link"><ChevronLeft size={15} aria-hidden /> {negocio.propiedades.length === 1 ? 'Volver al inicio' : capital(todasTxt(palabras.genero, palabras.unidades))}</Link>
         </div>
         <Galeria fotos={p.fotos} />
         <div className="als-detalle">

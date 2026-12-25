@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { primerPasoQueFalta } from '../pasos'
-import { Galeria } from '../Home'
+import { Galeria } from '../Galeria'
 
 describe('reservar: volver al paso que dejó de estar listo', () => {
   const pasos = ['unidad', 'cuando', 'extras', 'datos'] as const

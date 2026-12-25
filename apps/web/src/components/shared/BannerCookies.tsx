@@ -27,6 +27,8 @@ type Props = {
   variante: 'tienda' | 'orbita'
   /** Página de la política de cookies de este sitio. */
   hrefPolitica: string
+  /** El sitio de un negocio que se reserva, no una tienda: no se habla de carrito. */
+  reservas?: boolean
 }
 
 const DEMORA_MS = 900
@@ -34,7 +36,7 @@ const SALIDA_MS = 320
 
 const reducido = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-export function BannerCookies({ variante, hrefPolitica }: Props) {
+export function BannerCookies({ variante, hrefPolitica, reservas = false }: Props) {
   const [abierto, setAbierto] = useState(false)
   const [saliendo, setSaliendo] = useState(false)
   const [detalle, setDetalle] = useState(false)
@@ -123,7 +125,9 @@ export function BannerCookies({ variante, hrefPolitica }: Props) {
         {conDetalle && conPixel
           ? 'Usamos cookies necesarias para que la tienda funcione (tu sesión y tu carrito) y, si nos dejás, contamos las visitas de forma anónima y usamos el píxel de Meta para medir nuestros anuncios en Instagram y Facebook.'
           : conDetalle
-          ? 'Usamos cookies necesarias para que la tienda funcione (tu sesión y tu carrito) y, si nos dejás, contamos las visitas de forma anónima para mejorarla.'
+          ? reservas
+            ? 'Usamos cookies necesarias para que el sitio funcione y, si nos dejás, contamos las visitas de forma anónima para mejorarlo.'
+            : 'Usamos cookies necesarias para que la tienda funcione (tu sesión y tu carrito) y, si nos dejás, contamos las visitas de forma anónima para mejorarla.'
           : 'Usamos cookies necesarias para que el sitio funcione y el píxel de Meta para saber qué nos traen nuestros anuncios en Instagram y Facebook. Si no querés que lo usemos, elegí "Solo necesarias".'}
       </p>
 

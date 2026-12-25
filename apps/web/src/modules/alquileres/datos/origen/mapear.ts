@@ -24,7 +24,7 @@ import type { Temporada, TarifaMensual } from '@/lib/reservas/estadia'
 import { fechaLarga, sumarDias, type ISO } from '@/lib/reservas/fechas'
 import {
   RUBROS_ALQUILERES, TIPOS_PROPIEDAD, mensajesDeFabrica,
-  type Apertura, type Bloqueo, type CalendarioExterno, type Cliente, type EstadoReserva, type NegocioAlquiler, type Paquete, type Propiedad,
+  type Apariencia, type Apertura, type Bloqueo, type CalendarioExterno, type Cliente, type EstadoReserva, type NegocioAlquiler, type Paquete, type Propiedad,
   type Reserva, type Salon, type TipoAlquiler, type TipoPropiedad, type Unidad,
 } from '../index'
 
@@ -303,6 +303,13 @@ export function publicoDeConfig(publico: unknown): PublicoDeConfig {
   return { alias: campo(publico, 'alias', esTexto, ''), titular: campo(publico, 'titular', esTexto, ''), telefono: campo(publico, 'telefono', esTexto, '') }
 }
 
+/** La plantilla del sitio y lo que el dueño cargó para su portada. undefined si todavía no eligió nada. */
+export function aparienciaDeConfig(publico: unknown): Apariencia | undefined {
+  const a = comoDatos(publico).apariencia
+  if (!a || typeof a !== 'object' || Array.isArray(a)) return undefined
+  return { plantilla: campo(a, 'plantilla', esTexto, ''), titulo: campo(a, 'titulo', esTexto, ''), texto: campo(a, 'texto', esTexto, ''), foto: campo(a, 'foto', esTexto, '') }
+}
+
 /**
  * Un calendario conectado, como lo muestra el panel. `hoy` es para el que
  * todavía no se bajó nunca (su día de sincronización no puede quedar vacío).
@@ -393,6 +400,7 @@ export function negocioDeApi(p: { tipo: TipoAlquiler; rubro: string; negocio: Da
   const extras = new Map<string, Extra>()
   for (const c of canchas) for (const e of campo(c.datos, 'extras', esExtras, [])) if (!extras.has(e.id)) extras.set(e.id, e)
   const primera = canchas[0]
+  const apariencia = tipo === 'estadia' ? aparienciaDeConfig(loPublico) : undefined
   // La primera foto que haya: una cancha o una propiedad sin foto propia no deja la portada vacía si otra tiene.
   const fotoPortada = unidades.find(u => u.foto)?.foto || salones.find(s => s.fotos[0])?.fotos[0] || propiedades.find(p => p.fotos[0])?.fotos[0] || ''
   return {
@@ -400,6 +408,7 @@ export function negocioDeApi(p: { tipo: TipoAlquiler; rubro: string; negocio: Da
     rubro: p.rubro,
     nombre: p.negocio.nombre,
     descripcion: p.negocio.descripcion ?? '',
+    apariencia,
     // El WhatsApp para reservas que cargó en su panel; si no, el del negocio.
     telefono: publico.telefono || (p.negocio.telefono ?? ''),
     // La que cargó en su panel (un complejo queda en un solo lugar); si no, la del negocio.

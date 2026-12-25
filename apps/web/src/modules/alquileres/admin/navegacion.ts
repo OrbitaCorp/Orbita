@@ -21,7 +21,7 @@
 // `corregir`, para que el panel reescriba la URL.
 import type { Palabras, TipoAlquiler } from '../datos'
 
-export type Vista = 'reservas' | 'disponibilidad' | 'clientes' | 'eventos' | 'ingresos' | 'ganancias' | 'unidades' | 'extras' | 'horarios' | 'precios' | 'salones' | 'paquetes' | 'propiedades' | 'temporadas' | 'reglas' | 'bloqueos' | 'mensajes' | 'pagos' | 'calendarios' | 'configuracion'
+export type Vista = 'reservas' | 'disponibilidad' | 'clientes' | 'eventos' | 'ingresos' | 'ganancias' | 'unidades' | 'extras' | 'horarios' | 'precios' | 'salones' | 'paquetes' | 'propiedades' | 'temporadas' | 'reglas' | 'bloqueos' | 'mensajes' | 'pagos' | 'apariencia' | 'calendarios' | 'configuracion'
 export type TabConfiguracion = 'negocio' | 'horarios' | 'equipo'
 
 export interface SubNav { id: TabConfiguracion; label: string }
@@ -107,6 +107,8 @@ function todasLasSecciones(tipo: TipoAlquiler, palabras: Pick<Palabras, 'unidade
     { id: 'ganancias', label: 'Ganancias de Airbnb', grupo: HOY },
     { id: 'propiedades', label: unidades, grupo: unidades }, { id: 'temporadas', label: 'Temporadas y precios', grupo: unidades }, { id: 'bloqueos', label: 'Bloqueos', grupo: unidades },
     reglas, mensajes, pagos,
+    // Las plantillas del sitio son de alojamiento; canchas y salones tienen la portada de siempre.
+    { id: 'apariencia', label: 'Tu sitio', grupo: 'Página web' },
     calendarios, configuracion,
   ]
 }

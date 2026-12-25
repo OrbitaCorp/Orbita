@@ -327,6 +327,17 @@ export const ROLES: Record<RolEquipo, { label: [string, string]; puede: string }
 }
 export const rolDe = (p: Persona) => ROLES[p.rol].label[p.genero === 'f' ? 1 : 0]
 
+/** Cómo se ve el sitio de un alojamiento (storefront/plantillas): la plantilla elegida y lo que el dueño carga para su portada. */
+export interface Apariencia {
+  plantilla: string
+  /** El título grande. Vacío: el nombre del negocio. */
+  titulo: string
+  /** Vacío: la descripción del negocio. */
+  texto: string
+  /** Vacía: la primera foto de sus propiedades. */
+  foto: string
+}
+
 export interface NegocioAlquiler {
   tipo: TipoAlquiler
   rubro: string
@@ -339,6 +350,8 @@ export interface NegocioAlquiler {
   slug: string
   logo: string | null
   fotoPortada: string
+  /** Solo alojamiento. Sin esto, la plantilla de fábrica. */
+  apariencia?: Apariencia
   apertura: Apertura
   /** Seña al reservar, en % del total. 0 = sin seña. */
   senaPct: number
@@ -443,6 +456,12 @@ export interface Cliente {
 const FOTOS_CANCHA = ['/turnos/can-hero.jpg', '/turnos/can-padel.jpg', '/turnos/can-arco.jpg', '/turnos/can-partido.jpg', '/turnos/can-pelota.jpg', '/turnos/can-paletas.jpg']
 const FOTOS_SALON = ['/plantillas/regalo-globos.jpg', '/plantillas/comida-torta.jpg', '/plantillas/regalo-juguetes.jpg', '/plantillas/vino-brindis.jpg', '/plantillas/local-salon.jpg', '/plantillas/comida-salon.jpg']
 const FOTOS_CASA = ['/plantillas/casa-interior.jpg', '/plantillas/casa-living.jpg', '/plantillas/casa-living-2.jpg', '/plantillas/casa-sillon.jpg', '/plantillas/casa-moderno.jpg', '/plantillas/casa-deco.jpg', '/plantillas/casa-plantas.jpg', '/plantillas/casa-sofa-naranja.jpg', '/plantillas/casa-ceramica.jpg']
+
+/** Las del alojamiento de la demo (Unsplash, licencia libre): el paisaje, la cabaña y la casa con pileta. */
+const unsplash = (id: string) => `https://images.unsplash.com/photo-${id}?w=1600&q=75&auto=format&fit=crop`
+const FOTO_PAISAJE = unsplash('1701091490268-2ae3de5f5f2f')
+const FOTOS_BOSQUE = ['1697807650304-907257330a3e', '1631630259742-c0f0b17c6c10', '1795460024710-9bc66a4258ce', '1697462248369-254119899872', '1698933787134-af2d451985c7'].map(unsplash)
+const FOTOS_PILETA = ['1721989519334-40923a0ee1c0', '1721989518229-3e84837fc398', '1631756964162-25c8c07579b5', '1664369058082-ee8e36028106', '1721222204238-68a33440fea3'].map(unsplash)
 
 const IGUAZU: [number, number] = [-25.5972, -54.5786]
 
@@ -556,7 +575,8 @@ export const NEGOCIOS_DEMO: Record<TipoAlquiler, NegocioAlquiler> = {
     ...BASE,
     tipo: 'estadia', rubro: 'cabana', nombre: 'Cabañas del Bosque', slug: 'cabanasdelbosque',
     descripcion: 'Dos cabañas en el bosque por noche, a diez minutos de las Cataratas, y un departamento en el centro que se alquila por mes.',
-    direccion: 'Ruta 12 km 5', fotoPortada: FOTOS_CASA[0],
+    direccion: 'Ruta 12 km 5', fotoPortada: FOTO_PAISAJE,
+    apariencia: { plantilla: 'horizonte', titulo: 'Dormí en medio de la selva', texto: '', foto: '' },
     apertura: { dias: [0, 1, 2, 3, 4, 5, 6], desde: 0, hasta: 24 * 60 },
     senaPct: 30, cancelaHastaHoras: 7 * 24,
     mensajes: mensajesDeFabrica('estadia'),
@@ -571,14 +591,14 @@ export const NEGOCIOS_DEMO: Record<TipoAlquiler, NegocioAlquiler> = {
       {
         id: 'c1', nombre: 'Cabaña Arrayán', tipo: 'Cabaña', modalidad: 'noche', descripcion: 'Dos ambientes en el bosque, con deck y parrilla. Silencio, pájaros y a diez minutos del centro.',
         huespedes: 4, ambientes: 2, camas: 2, banos: 1, comodidades: ['Wi-Fi', 'Aire acondicionado', 'Parrilla', 'Cocina equipada', 'Estacionamiento', 'Ropa blanca'],
-        fotos: [FOTOS_CASA[0], FOTOS_CASA[1], FOTOS_CASA[5], FOTOS_CASA[6]], direccion: 'Ruta 12 km 5', ciudad: 'Puerto Iguazú', latLng: [-25.6105, -54.5612],
+        fotos: FOTOS_BOSQUE, direccion: 'Ruta 12 km 5', ciudad: 'Puerto Iguazú', latLng: [-25.6105, -54.5612],
         tarifa: { precioNoche: 68000, temporadas: [{ id: 'alta', nombre: 'Temporada alta', desde: '2026-12-18', hasta: '2027-02-28', precioNoche: 98000 }, { id: 'carnaval', nombre: 'Carnaval', desde: '2027-02-13', hasta: '2027-02-16', precioNoche: 120000 }, { id: 'baja', nombre: 'Temporada baja', desde: '2027-04-05', hasta: '2027-06-30', precioNoche: 56000 }], finDeSemanaPct: 15, limpieza: 25000, minNoches: 2 },
         checkIn: 15 * 60, checkOut: 10 * 60,
       },
       {
         id: 'c2', nombre: 'Cabaña Lapacho', tipo: 'Cabaña', modalidad: 'noche', descripcion: 'Tres ambientes con pileta compartida y vista al monte. Ideal para dos familias.',
         huespedes: 6, ambientes: 3, camas: 4, banos: 2, comodidades: ['Wi-Fi', 'Aire acondicionado', 'Pileta', 'Parrilla', 'Cocina equipada', 'Estacionamiento', 'Ropa blanca'],
-        fotos: [FOTOS_CASA[2], FOTOS_CASA[3], FOTOS_CASA[4], FOTOS_CASA[8]], direccion: 'Ruta 12 km 5', ciudad: 'Puerto Iguazú', latLng: [-25.6112, -54.5598],
+        fotos: FOTOS_PILETA, direccion: 'Ruta 12 km 5', ciudad: 'Puerto Iguazú', latLng: [-25.6112, -54.5598],
         tarifa: { precioNoche: 92000, temporadas: [{ id: 'alta', nombre: 'Temporada alta', desde: '2026-12-18', hasta: '2027-02-28', precioNoche: 135000 }, { id: 'baja', nombre: 'Temporada baja', desde: '2027-04-05', hasta: '2027-06-30', precioNoche: 76000 }], finDeSemanaPct: 15, limpieza: 32000, minNoches: 2 },
         checkIn: 15 * 60, checkOut: 10 * 60,
       },

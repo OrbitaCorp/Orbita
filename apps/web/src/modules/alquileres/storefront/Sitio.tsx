@@ -14,9 +14,10 @@
 // --color-muted va un punto más oscuro que el del panel: los textos
 // secundarios caen sobre los fondos tintados del tema y con el gris de
 // siempre no llegaban a 4.5:1 (AA).
-import type { CSSProperties, ReactNode } from 'react'
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import Link from 'next/link'
-import { ArrowRight, MapPin, MessageCircle, Phone } from 'lucide-react'
+import { useRouter } from 'next/router'
+import { ArrowRight, LayoutDashboard, MapPin, MessageCircle, Phone } from 'lucide-react'
 import { OrbitaLogo } from '@/design-system/components/OrbitaLogo'
 import { hhmm, DIAS_CORTOS } from '@/lib/reservas/fechas'
 import { pesos } from '@/lib/reservas/precio'
@@ -26,6 +27,8 @@ import { linkLlamar, linkWhatsApp } from '../datos/textos'
 import { EstiloReservas } from '@/design-system/reservas/estilo'
 import { BotonTema, useModoSitio } from '@/design-system/reservas/modoSitio'
 import { useSitio, type PaginaSitio } from './rutas'
+import { PLANTILLA_DE_FABRICA, cargarFuentes, cssDePlantilla, esPlantilla, plantillaPorId, type PlantillaAlojamiento } from './plantillas/catalogo'
+import { CSS_PLANTILLAS } from './plantillas/estilo'
 
 // Los links salen del contexto (rutas.ts): la demo o el sitio de un negocio real.
 // `ruta` queda exportada para el panel de la demo, que linkea a su sitio de ejemplo.
@@ -140,6 +143,13 @@ export const CSS_SITIO = `
   .als-mapa { aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; border: 1px solid var(--color-border); background: var(--color-surface-alt); }
   .als-mapa iframe { width: 100%; height: 100%; border: 0; display: block; }
 
+  /* El dueño, en su propio sitio: el atajo a su panel. */
+  .als-panel { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 13px; border-radius: 8px; border: 1px solid var(--color-border-strong); color: var(--color-text); font-size: 14px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+  .als-panel:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+  @media (max-width: 768px) { .als-panel { min-height: 44px; } }
+  /* En celular el nombre del negocio necesita el lugar: queda el ícono. */
+  @media (max-width: 480px) { .als-panel { width: 44px; padding: 0; justify-content: center; flex-shrink: 0; } .als-panel span { display: none; } .als-header-in { gap: 8px; } }
+
   /* Pasos */
   .als-pasos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
   .als-paso { padding: 18px; border-radius: 14px; background: var(--color-surface); }
@@ -205,18 +215,51 @@ export const CSS_SITIO = `
   }
 `
 
+/**
+ * La plantilla con la que se viste el sitio de un alojamiento: la que eligió el
+ * dueño, o la que se está mirando con ?plantilla= (vista previa). null en las
+ * canchas y los salones, que no tienen plantillas.
+ */
+export function usePlantilla(negocio: NegocioAlquiler): PlantillaAlojamiento | null {
+  const { query } = useRouter()
+  if (negocio.tipo !== 'estadia') return null
+  return plantillaPorId(esPlantilla(query.plantilla) ? query.plantilla : negocio.apariencia?.plantilla ?? PLANTILLA_DE_FABRICA)
+}
+
+/** Si este navegador tiene abierta la sesión del panel de este negocio. Solo en un sitio real. */
+function useEsDelNegocio(real: boolean): boolean {
+  const [es, setEs] = useState(false)
+  useEffect(() => {
+    if (!real) return
+    let vigente = true
+    fetch('/api/auth/has-session?channel=panel')
+      .then(r => r.json())
+      .then((d: { exists?: boolean }) => { if (vigente) setEs(!!d.exists) })
+      .catch(() => { /* sin saberlo, no se ofrece */ })
+    return () => { vigente = false }
+  }, [real])
+  return es
+}
+
 interface Props {
   negocio: NegocioAlquiler
   pagina: PaginaSitio
   /** El botón fijo al pie en celular. Sin esto, no se muestra. */
   cta?: { texto: string; sub?: string; href?: string; onClick?: () => void; deshabilitado?: boolean }
+  /** La portada: hay plantillas que ponen la cabecera encima de la foto. */
+  portada?: boolean
   children: ReactNode
 }
 
-export default function Sitio({ negocio, pagina, cta, children }: Props) {
+export default function Sitio({ negocio, pagina, cta, portada = false, children }: Props) {
   const tipo = negocio.tipo
   const { real, ruta, miReserva } = useSitio()
-  const oscuro = useModoSitio('alquileres', false)
+  const plantilla = usePlantilla(negocio)
+  useEffect(() => { if (plantilla) cargarFuentes(plantilla) }, [plantilla])
+  const oscuro = useModoSitio('alquileres', plantilla?.oscuro ?? false)
+  const esDelNegocio = useEsDelNegocio(real)
+  const panel = real ? '/panel' : `/alquileres-demo/panel?tipo=${tipo}`
+  const encima = portada && (plantilla?.id === 'horizonte' || plantilla?.id === 'refugio')
   const sigla = negocio.nombre.split(' ').filter(Boolean).slice(0, 2).map(p => p[0]).join('').toUpperCase()
   // En el sitio real no hay "Mis reservas" (no hay cuenta): si se reservó desde este navegador, va el enlace a esa reserva.
   const nav: { id: PaginaSitio; label: string; href: string; fijo?: boolean }[] = [
@@ -228,9 +271,10 @@ export default function Sitio({ negocio, pagina, cta, children }: Props) {
   const donde = [negocio.direccion, negocio.ciudad].filter(Boolean).join(', ')
   return (
     // --rv-tope: en el sitio real no está la tira de la demo.
-    <div className="rv als" data-tipo={tipo} data-real={real || undefined} data-oscuro={oscuro || undefined} data-cta={cta ? true : undefined} style={real ? ({ '--rv-tope': '0px' } as CSSProperties) : undefined}>
+    <div className="rv als" data-tipo={tipo} data-real={real || undefined} data-oscuro={oscuro || undefined} data-cta={cta ? true : undefined} data-plantilla={plantilla?.id} data-encima={encima || undefined} style={real ? ({ '--rv-tope': '0px' } as CSSProperties) : undefined}>
       <EstiloReservas />
       <style>{CSS_SITIO}</style>
+      {plantilla && <style>{cssDePlantilla(plantilla) + CSS_PLANTILLAS}</style>}
       <header className="als-header">
         <div className="als-cont als-header-in">
           <Link href={ruta('inicio', tipo)} className="als-marca" aria-label={`${negocio.nombre}: inicio`}>
@@ -240,6 +284,7 @@ export default function Sitio({ negocio, pagina, cta, children }: Props) {
           <nav className="als-nav" aria-label="Secciones del sitio">
             {nav.map(n => <Link key={n.id} href={n.href} aria-current={pagina === n.id ? 'page' : undefined} data-fijo={n.fijo || undefined} data-accion={n.id === 'reserva' || undefined}>{n.label}</Link>)}
           </nav>
+          {(esDelNegocio || !real) && <a href={panel} className="als-panel" aria-label="Ir al panel"><LayoutDashboard size={16} aria-hidden /> <span>Panel</span></a>}
           <BotonTema modulo="alquileres" oscuro={oscuro} className="als-tema" />
         </div>
       </header>
@@ -252,7 +297,7 @@ export default function Sitio({ negocio, pagina, cta, children }: Props) {
           {linkWhatsApp(negocio.telefono) && <> · <a href={linkWhatsApp(negocio.telefono, `Hola, te escribo desde la página de ${negocio.nombre}.`) ?? undefined} target="_blank" rel="noopener noreferrer"><MessageCircle size={13} aria-hidden style={{ verticalAlign: '-2px', marginRight: 5 }} />WhatsApp</a></>}
           {donde && <>{negocio.telefono ? ' · ' : ''}<MapPin size={13} aria-hidden style={{ verticalAlign: '-2px', marginRight: 4 }} />{donde}</>}
         </span>
-        <span>Reservas con <a href="https://orbita.site" target="_blank" rel="noreferrer"><OrbitaLogo size={14} animated={false} /> Órbita</a></span>
+        <span><a href={panel} style={{ marginRight: 18 }}>Entrar al panel</a>Reservas con <a href="https://orbita.site" target="_blank" rel="noreferrer"><OrbitaLogo size={14} animated={false} /> Órbita</a></span>
       </footer>
       {cta && (
         <div className="als-cta-movil">

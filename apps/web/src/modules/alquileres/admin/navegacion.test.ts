@@ -92,7 +92,7 @@ describe('resolverRuta', () => {
 describe('el panel real (con la API) muestra solo lo que ya guarda de verdad', () => {
   it('en estadía quedan la agenda, las estadísticas, las ganancias de Airbnb, las propiedades, los precios, los bloqueos, las reglas, la seña y Airbnb', () => {
     const ids = seccionesDe('estadia', undefined, true).map(s => s.id)
-    expect(ids).toEqual(['reservas', 'disponibilidad', 'clientes', 'ingresos', 'ganancias', 'propiedades', 'temporadas', 'bloqueos', 'reglas', 'pagos', 'calendarios'])
+    expect(ids).toEqual(['reservas', 'disponibilidad', 'clientes', 'ingresos', 'ganancias', 'propiedades', 'temporadas', 'bloqueos', 'reglas', 'pagos', 'apariencia', 'calendarios'])
   })
   it('las ganancias de Airbnb tienen su propia entrada, al lado de Estadísticas (no se buscan adentro de Airbnb)', () => {
     const secciones = seccionesDe('estadia', undefined, true)
