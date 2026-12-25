@@ -202,7 +202,8 @@ export interface Propiedad {
   fotos: string[]
   direccion: string
   ciudad: string
-  latLng: [number, number]
+  /** El punto en el mapa; null si el dueño todavía no lo marcó (ahí se usa la dirección escrita y no se dibuja mapa). */
+  latLng: [number, number] | null
   modalidad: Modalidad
   /** Por noche: precio, temporadas, fin de semana, limpieza y noches mínimas. */
   tarifa: TarifaEstadia
@@ -346,7 +347,8 @@ export interface NegocioAlquiler {
   telefono: string
   direccion: string
   ciudad: string
-  latLng: [number, number]
+  /** El punto en el mapa; null si el dueño todavía no lo marcó (ahí se usa la dirección escrita y no se dibuja mapa). */
+  latLng: [number, number] | null
   slug: string
   logo: string | null
   fotoPortada: string

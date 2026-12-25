@@ -7,8 +7,7 @@ import { Plus, Trash2 } from 'lucide-react'
 import { pesos } from '@/lib/reservas/precio'
 import { Area, BarraGuardar, Campo, Vacio } from '@/design-system/reservas/piezas'
 import { TIPOS, capital, cuenta, palabrasDe, type Paquete, type Reserva, type Salon } from '../../datos'
-import { PaginaForm, idNuevo, igual, num, type Form } from './comun'
-import { milesTxt } from '../../datos/textos'
+import { PaginaForm, idNuevo, igual, CampoNumero, type Form } from './comun'
 
 export default function Paquetes({ negocio, reservas, onGuardar }: Form & { reservas: Reserva[] }) {
   const palabras = palabrasDe(negocio)
@@ -42,8 +41,8 @@ export default function Paquetes({ negocio, reservas, onGuardar }: Form & { rese
               <div className="alc-paquete">
                 <div className="alc-fila alc-fila--paquete">
                   <Campo label="Nombre" value={p.nombre} onChange={x => editar(p.id, { nombre: x })} />
-                  <Campo label="Hasta" value={String(p.hastaInvitados)} onChange={x => editar(p.id, { hastaInvitados: num(x) })} inputMode="numeric" error={p.hastaInvitados > capacidad ? `${s?.nombre ?? 'El salón'} es para ${capacidad}` : undefined} />
-                  <Campo label="Precio" prefijo="$" value={milesTxt(p.precio)} onChange={x => editar(p.id, { precio: num(x) })} inputMode="numeric" />
+                  <CampoNumero label="Hasta" valor={p.hastaInvitados} onValor={n => editar(p.id, { hastaInvitados: n })} error={p.hastaInvitados > capacidad ? `${s?.nombre ?? 'El salón'} es para ${capacidad}` : undefined} />
+                  <CampoNumero label="Precio" valor={p.precio} plata onValor={n => editar(p.id, { precio: n })} />
                   <button type="button" className="rv-btn rv-btn--icono" onClick={() => setLista(lista.filter(x => x.id !== p.id))} aria-label={`Quitar ${p.nombre}`} disabled={lista.length <= 1}><Trash2 size={16} /></button>
                 </div>
                 {/* Uno por renglón. Se guarda el texto tal cual mientras se escribe (si no, el renglón vacío del Enter desaparecía) y se limpia al guardar. */}

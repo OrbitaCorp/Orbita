@@ -4,6 +4,9 @@
 // el indicador con ícono y variación, la barra de guardar) viene del kit de
 // reservas del design system; acá va solo lo que el kit no tiene.
 import { useState, type ReactNode } from 'react'
+import { Plus } from 'lucide-react'
+import { Vacio } from '@/design-system/reservas/piezas'
+import type { Palabras } from '../datos'
 
 export const CSS_PANEL = `
   /* Una fila de la lista con su rótulo y su acción a la derecha. */
@@ -25,6 +28,14 @@ export const CSS_PANEL = `
 `
 
 export const EstiloPanelAlquileres = () => <style>{CSS_PANEL}</style>
+
+/** El panel sin nada cargado todavía: qué falta, con el botón que lleva a cargarlo. */
+export function SinUnidades({ palabras, onCargar }: { palabras: Pick<Palabras, 'unidad' | 'genero'>; onCargar: () => void }) {
+  return (
+    <Vacio titulo={`Todavía no cargaste ${palabras.genero === 'm' ? 'ningún' : 'ninguna'} ${palabras.unidad}`} texto="Cargá lo que alquilás, con su precio y sus fotos, para empezar a tomar reservas."
+      accion={<button type="button" className="rv-btn rv-btn--primario" onClick={onCargar}><Plus size={15} aria-hidden /> Cargar {palabras.genero === 'm' ? 'el primero' : 'la primera'}</button>} />
+  )
+}
 
 /**
  * Un botón que quita algo (un bloqueo, un calendario, una persona, la cuenta

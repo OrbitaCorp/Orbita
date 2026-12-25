@@ -8,7 +8,8 @@ import { fmtPesos } from '../common/utils/pesos';
 import { describeError } from '../common/utils/describe-error.util';
 import { cuandoEs, fechaYMinutos, momentoEs, sumarDias } from './dominio/tiempo';
 import { avisosDe } from './dominio/avisos-turnos';
-import { avisoAlNegocio, type EventoDeReserva } from './avisos-al-negocio';
+import { avisoAlNegocio, rutaDeLaReserva, type EventoDeReserva } from './avisos-al-negocio';
+import { ROLES_PROPIETARIO } from '../notifications/notification-events';
 import { TurnosAvisosService } from './turnos-avisos.service';
 
 /**
@@ -83,7 +84,9 @@ export class ReservasAvisosService {
   /**
    * Al negocio: alguien reservó, canceló o cambió el horario desde el sitio
    * (avisos-al-negocio.ts). Va al celular del dueño y del equipo según la
-   * configuración de avisos. Nunca tira, y espera como mucho ESPERA_DEL_AVISO_MS.
+   * configuración de avisos, y por correo a los dueños: en Turnos con sus
+   * propias reglas (TurnosAvisosService) y en Alquileres siempre
+   * (correoDeAlquileres). Nunca tira, y espera como mucho ESPERA_DEL_AVISO_MS.
    */
   async alNegocio(evento: EventoDeReserva | 'sena_pagada', r: Reserva, recursoNombre: string, antes?: { inicio: Date; fin: Date }): Promise<void> {
     const turnos = r.modulo === 'TURNOS' ? this.turnos : undefined;
@@ -98,7 +101,42 @@ export class ReservasAvisosService {
         await this.notificaciones.dispatch(evento === 'sena_pagada' ? 'reserva_nueva' : evento, r.businessId, salvo?.length ? { ...aviso, celular: { ...aviso.celular, salvo } } : aviso);
       },
       async () => { if (evento !== 'sena_pagada') await turnos?.turno(evento, r, recursoNombre, { antes }); },
+      async () => { if (r.modulo === 'ALQUILERES') await this.correoDeAlquileres(evento, r, recursoNombre, antes); },
     ]);
+  }
+
+  /**
+   * Alquileres: el correo al dueño. Es la única forma de que se entere sin tener el panel abierto (la app de celular es
+   * solo del equipo de Órbita desde el 22/12), y una reserva sin seña se libera sola a las 48 horas. Lleva lo que hace
+   * falta para actuar: quién es, cómo escribirle, la plata, el plazo y el enlace a esa reserva en el panel.
+   */
+  private async correoDeAlquileres(evento: EventoDeReserva | 'sena_pagada', r: Reserva, recursoNombre: string, antes?: { inicio: Date; fin: Date }): Promise<void> {
+    const [negocio, duenos] = await Promise.all([
+      this.prisma.business.findUnique({ where: { id: r.businessId }, select: { subdomain: true, isActive: true, deletedAt: true, isDemo: true } }),
+      this.prisma.member.findMany({ where: { businessId: r.businessId, status: 'ACTIVE', role: { name: { in: ROLES_PROPIETARIO } } }, select: { email: true } }),
+    ]);
+    if (!negocio || !negocio.isActive || negocio.deletedAt || negocio.isDemo) return;
+    const aviso = avisoAlNegocio({ evento, reserva: r, recursoNombre, subrubros: [], antes });
+    const total = Number(r.precio);
+    const sena = Number(r.sena);
+    const pagado = Number(r.pagado);
+    const contacto = [r.clienteTelefono, r.clienteEmail].filter((x): x is string => !!x).map((x) => escaparHtml(sinEnlaces(x))).join(' · ');
+    const plata = total <= 0 ? '' : [`Total: ${fmtPesos(total)}`, ...(sena > 0 ? [`seña: ${fmtPesos(sena)}`] : []), ...(pagado > 0 ? [`ya pagó: ${fmtPesos(pagado)}`] : [])].join(' · ');
+    const plazo = r.estado === 'PENDIENTE' && r.retenidaHasta && pagado <= 0
+      ? `<p>Si no registrás la seña antes del <strong>${escaparHtml(momentoEs(r.retenidaHasta))}</strong>, se libera sola.</p>` : '';
+    const enlace = `https://${negocio.subdomain}.orbita.site${rutaDeLaReserva('ALQUILERES', r.fecha)}&reserva=${encodeURIComponent(r.id)}`;
+    const html = `<p>${escaparHtml(aviso.body)}</p>` +
+      `<p><strong>${this.nombre(r)}</strong>${contacto ? `<br>${contacto}` : ''}</p>` +
+      (plata ? `<p>${plata}</p>` : '') + plazo +
+      `<p><a href="${escaparHtml(enlace)}">Ver la reserva en el panel</a></p>`;
+    // Cada correo por su cuenta: si uno falla, los demás salen igual.
+    await Promise.all(duenos.map(async ({ email }) => {
+      try {
+        await this.mail.sendCustomEmail(email, sinEnlaces(aviso.title), html, { businessId: r.businessId });
+      } catch (e) {
+        this.logger.warn(`No se pudo mandar al negocio el correo de la reserva ${r.id}: ${describeError(e)}`);
+      }
+    }));
   }
 
   /**

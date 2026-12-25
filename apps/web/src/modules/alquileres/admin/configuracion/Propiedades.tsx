@@ -9,7 +9,9 @@ import { Area, BarraGuardar, Campo, Nota, Seccion, Selector, Vacio } from '@/des
 import { TIPOS, TIPOS_PROPIEDAD, capital, esMensual, palabrasDe, type Modalidad, type Propiedad } from '../../datos'
 import { Mapa } from '../../storefront/Sitio'
 import type { Vista } from '../navegacion'
-import { PaginaForm, idNuevo, igual, num, type Form } from './comun'
+import Ubicacion from './Ubicacion'
+import { problemaDePrecios } from './tarifas'
+import { PaginaForm, idNuevo, igual, CampoNumero, type Form } from './comun'
 import SubirFoto from './SubirFoto'
 import { sumarFoto } from './fotos'
 
@@ -26,11 +28,11 @@ export default function Propiedades({ negocio, onGuardar, onIr, real = false }: 
   const [abierta, setAbierta] = useState(lista[0]?.id ?? '')
   const cambiado = !igual(lista, negocio.propiedades)
   const p = lista.find(x => x.id === abierta)
-  const editar = (c: Partial<Propiedad>) => setLista(lista.map(x => (x.id === abierta ? { ...x, ...c } : x)))
+  const editar = (c: Partial<Propiedad>) => setLista(l => l.map(x => (x.id === abierta ? { ...x, ...c } : x)))
   const cambiarModalidad = (m: Modalidad) => p && editar({ modalidad: m, mensual: m === 'mes' ? p.mensual ?? { ...MENSUAL_INICIAL } : p.mensual })
   const agregar = () => {
     const id = idNuevo('c')
-    setLista([...lista, { id, nombre: `${capital(palabras.unidad)} nueva`, tipo: 'Casa', modalidad: 'noche', descripcion: '', huespedes: 4, ambientes: 2, camas: 2, banos: 1, comodidades: ['Wi-Fi'], fotos: real ? [] : [negocio.fotoPortada], direccion: negocio.direccion, ciudad: negocio.ciudad, latLng: negocio.latLng, tarifa: { precioNoche: 50000, temporadas: [], finDeSemanaPct: 0, limpieza: real ? 0 : 15000, minNoches: 1 }, checkIn: 15 * 60, checkOut: 10 * 60 }])
+    setLista([...lista, { id, nombre: `${capital(palabras.unidad)} nueva`, tipo: 'Casa', modalidad: 'noche', descripcion: '', huespedes: 4, ambientes: 2, camas: 2, banos: 1, comodidades: real ? [] : ['Wi-Fi'], fotos: real ? [] : [negocio.fotoPortada], direccion: negocio.direccion, ciudad: negocio.ciudad, latLng: real ? null : negocio.latLng, tarifa: { precioNoche: real ? 0 : 50000, temporadas: [], finDeSemanaPct: 0, limpieza: real ? 0 : 15000, minNoches: 1 }, checkIn: 15 * 60, checkOut: 10 * 60 }])
     setAbierta(id)
   }
   return (
@@ -49,12 +51,13 @@ export default function Propiedades({ negocio, onGuardar, onIr, real = false }: 
                 <Selector label="Tipo" valor={p.tipo} onChange={x => editar({ tipo: x })} opciones={TIPOS_PROPIEDAD.map(t => ({ id: t, label: t }))} />
                 {!real && <Selector label="Se alquila" valor={p.modalidad} onChange={cambiarModalidad} opciones={[{ id: 'noche' as const, label: 'Por noche' }, { id: 'mes' as const, label: 'Por mes' }]} ayuda={esMensual(p) ? 'Una fecha y cuántos meses, con depósito.' : 'Entrada y salida, con temporadas.'} />}
               </div>
+              {real && !esMensual(p) && <div className="rv-dos"><CampoNumero label="Precio por noche" plata valor={p.tarifa.precioNoche} onValor={n => editar({ tarifa: { ...p.tarifa, precioNoche: n } })} ayuda="El de base. Las temporadas y el fin de semana van en Temporadas y precios." /></div>}
               <Area label="Descripción" value={p.descripcion} onChange={x => editar({ descripcion: x })} maxLength={400} />
               <div className="rv-grid rv-grid--4">
-                <Campo label={esMensual(p) ? 'Personas (máximo)' : 'Huéspedes (máximo)'} value={String(p.huespedes)} onChange={x => editar({ huespedes: Math.max(1, num(x)) })} inputMode="numeric" />
-                <Campo label="Ambientes" value={String(p.ambientes)} onChange={x => editar({ ambientes: num(x) })} inputMode="numeric" />
-                <Campo label="Camas" value={String(p.camas)} onChange={x => editar({ camas: num(x) })} inputMode="numeric" />
-                <Campo label="Baños" value={String(p.banos)} onChange={x => editar({ banos: num(x) })} inputMode="numeric" />
+                <CampoNumero label={esMensual(p) ? 'Personas (máximo)' : 'Huéspedes (máximo)'} min={1} valor={p.huespedes} onValor={n => editar({ huespedes: n })} />
+                <CampoNumero label="Ambientes" valor={p.ambientes} onValor={n => editar({ ambientes: n })} />
+                <CampoNumero label="Camas" valor={p.camas} onValor={n => editar({ camas: n })} />
+                <CampoNumero label="Baños" valor={p.banos} onValor={n => editar({ banos: n })} />
               </div>
             </div>
           </Seccion>
@@ -87,18 +90,18 @@ export default function Propiedades({ negocio, onGuardar, onIr, real = false }: 
               : <p className="ala-pie-nota">En la demo son fotos de ejemplo: no se cargan nuevas.</p>}
             {real && p.fotos.length === 0 && <p className="ala-pie-nota">Todavía no tiene fotos: en tu sitio se ve sin imagen.</p>}
           </Seccion>
-          <Seccion titulo="Ubicación" bajada={real ? 'La dirección que se muestra en tu sitio. El punto del mapa todavía no se mueve al cambiarla.' : 'Así se ve en tu sitio. En la demo el punto del mapa no se mueve al cambiar la dirección.'}>
-            <div className="rv-dos">
+          <Seccion titulo="Ubicación" bajada={real ? 'La dirección que se muestra en tu sitio y el punto que abre el huésped para llegar.' : 'Así se ve en tu sitio. En la demo el punto del mapa no se mueve al cambiar la dirección.'}>
+            {real ? <Ubicacion key={p.id} p={p} onCambio={editar} /> : <><div className="rv-dos">
               <Campo label="Dirección" value={p.direccion} onChange={x => editar({ direccion: x })} />
               <Campo label="Ciudad" value={p.ciudad} onChange={x => editar({ ciudad: x })} />
             </div>
-            <div style={{ marginTop: 10 }}><Mapa latLng={p.latLng} titulo={p.nombre} /></div>
+            <div style={{ marginTop: 10 }}><Mapa latLng={p.latLng} titulo={p.nombre} /></div></>}
           </Seccion>
           <Nota><span style={{ flex: 1, minWidth: 0 }}>{esMensual(p) ? `El precio por mes y el depósito de ${p.nombre} están en Temporadas y precios; los meses mínimos y máximos y los horarios de entrada y salida, en Reglas de reserva` : `El precio por noche y las temporadas de ${p.nombre} están en Temporadas y precios; las noches mínimas y los horarios de entrada y salida, en Reglas de reserva`}; las fechas bloqueadas, en Bloqueos.</span><button type="button" className="rv-btn rv-btn--sm" onClick={() => onIr('temporadas')}>Temporadas y precios <ArrowRight size={14} aria-hidden /></button></Nota>
           {lista.length > 1 && <button type="button" className="rv-btn rv-btn--peligro" style={{ alignSelf: 'flex-start' }} onClick={() => { const resto = lista.filter(x => x.id !== p.id); setLista(resto); setAbierta(resto[0].id) }}><Trash2 size={15} aria-hidden /> Quitar {p.nombre}</button>}
         </div>
       )}
-      <BarraGuardar cambiado={cambiado} onDescartar={() => { setLista(negocio.propiedades); setAbierta(negocio.propiedades[0]?.id ?? '') }} onGuardar={() => onGuardar({ propiedades: lista.map(x => ({ ...x, nombre: x.nombre.trim() || capital(palabras.unidad) })) })} />
+      <BarraGuardar cambiado={cambiado} motivo={problemaDePrecios(lista)} onDescartar={() => { setLista(negocio.propiedades); setAbierta(negocio.propiedades[0]?.id ?? '') }} onGuardar={() => onGuardar({ propiedades: lista.map(x => ({ ...x, nombre: x.nombre.trim() || capital(palabras.unidad) })) })} />
     </PaginaForm>
   )
 }

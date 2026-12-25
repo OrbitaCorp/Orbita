@@ -222,9 +222,10 @@ export function pasosDeCambio(actual: Pick<ReservaApi, 'estado' | 'precio' | 'se
   const pasos: Paso[] = []
   let pagado = actual.pagado
   if (cambio.senaPagada && pagado < actual.sena) { pasos.push({ tipo: 'pago', monto: actual.sena - pagado }); pagado = actual.sena }
-  if (cambio.saldoPagado && pagado < actual.precio) pasos.push({ tipo: 'pago', monto: actual.precio - pagado })
   if (cambio.estado === 'confirmada' && (actual.estado === 'PENDIENTE' || actual.estado === 'RETENIDA')) pasos.push({ tipo: 'confirmar' })
+  // Primero se cierra y después se anota el saldo: si la API no deja cerrarla, no queda un cobro anotado que no se puede deshacer.
   if (cambio.estado === 'completada') pasos.push({ tipo: 'completar' })
+  if (cambio.saldoPagado && pagado < actual.precio) pasos.push({ tipo: 'pago', monto: actual.precio - pagado })
   return pasos
 }
 

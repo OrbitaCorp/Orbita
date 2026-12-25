@@ -18,7 +18,8 @@ el 26/10 y no se reemplaza: este módulo lo cubre para los tres.
 | Reglas del negocio, recursos, servicios y bloqueos | `reservas-catalogo.service.ts` |
 | Qué se puede reservar y cuándo | `disponibilidad.service.ts` |
 | El motor: crear, confirmar, cancelar, reprogramar, cobrar, lista de espera | `reservas.service.ts` |
-| Avisos por email | `reservas-avisos.service.ts` |
+| Avisos por email a quien reservó | `reservas-avisos.service.ts` |
+| Correo al dueño (Alquileres): reserva nueva, cancelada, cambiada, liberada sin seña o seña pagada, con el contacto, la plata, el plazo y el enlace a la reserva | `correoDeAlquileres()` en `reservas-avisos.service.ts`. El de Turnos, con sus propias opciones, está en `turnos-avisos.service.ts` |
 | Avisos al negocio en el celular (la app de Órbita): alguien reservó, canceló o cambió el horario desde el sitio. Para los tres módulos, con las palabras del rubro y la pantalla del panel a la que lleva | `avisos-al-negocio.ts` (qué dice y a dónde lleva) y `alNegocio()` en `reservas-avisos.service.ts`; los eventos son `reserva_nueva`, `reserva_cancelada` y `reserva_reprogramada`, y salen por `NotificationsService.dispatch` como los de Tienda (`src/notificaciones-app/`). Nunca voltean la reserva: si el aviso falla o tarda, la reserva queda hecha igual |
 | Barrido de retenidas vencidas (Cloud Scheduler) | `reservas-mantenimiento.service.ts` |
 | Rutas del panel | `reservas-panel.controller.ts` (`/api/v1/reservas/...`) |

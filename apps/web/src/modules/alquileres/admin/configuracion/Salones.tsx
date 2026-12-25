@@ -12,7 +12,7 @@ import { pesos } from '@/lib/reservas/precio'
 import { BarraGuardar, Campo, Nota, Seccion, Selector } from '@/design-system/reservas/piezas'
 import { HOY, TIPOS, capital, cuenta, laUnidad, palabrasDe, type Reserva, type Salon } from '../../datos'
 import type { Vista } from '../navegacion'
-import { PaginaForm, idNuevo, igual, num, type Form } from './comun'
+import { PaginaForm, idNuevo, igual, CampoNumero, type Form } from './comun'
 
 export default function Salones({ negocio, reservas, onGuardar, onIr }: Form & { reservas: Reserva[]; onIr: (vista: Vista) => void }) {
   const palabras = palabrasDe(negocio)
@@ -50,7 +50,7 @@ export default function Salones({ negocio, reservas, onGuardar, onIr }: Form & {
                 <Campo label="Detalle" value={s.detalle} onChange={x => editar({ detalle: x })} placeholder="Pelotero y patio · hasta 60" maxLength={60} ayuda="Se ve debajo del nombre en el sitio." />
               </div>
               <div className="rv-grid rv-grid--3">
-                <Campo label="Capacidad máxima" value={String(s.capacidad)} onChange={x => editar({ capacidad: num(x) })} inputMode="numeric" ayuda="Personas, contando a los adultos. Nadie puede reservar para más." />
+                <CampoNumero label="Capacidad máxima" valor={s.capacidad} onValor={n => editar({ capacidad: n })} ayuda="Personas, contando a los adultos. Nadie puede reservar para más." />
                 <Selector label="Cada bloque dura" valor={s.duracionBloque} onChange={x => editar({ duracionBloque: x })} opciones={[180, 240, 300, 360].map(m => ({ id: m, label: `${m / 60} horas` }))} />
                 <Selector label="Limpieza entre bloques" valor={s.limpieza} onChange={x => editar({ limpieza: x })} opciones={[30, 60, 90, 120].map(m => ({ id: m, label: `${m} minutos` }))} />
               </div>

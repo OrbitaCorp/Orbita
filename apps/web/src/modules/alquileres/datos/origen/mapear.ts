@@ -33,7 +33,15 @@ import type { ReglaFranja } from '@/lib/reservas/precio'
 import type { DisponibilidadDia } from '@/lib/reservasApi/tipos'
 import type { Franja } from '@/lib/reservas/disponibilidad'
 
-const IGUAZU: [number, number] = [-25.5972, -54.5786]
+/**
+ * El punto que el panel le ponía a toda propiedad nueva antes de que se pudiera marcar en el mapa: el centro de Puerto
+ * Iguazú. Guardado así no es una ubicación elegida, y mandaba a los huéspedes ahí aunque el lugar estuviera en Salta.
+ */
+const PUNTO_DE_RELLENO = [-25.5972, -54.5786]
+const puntoDe = (d: unknown): [number, number] | null => {
+  const v = comoDatos(d).latLng
+  return esLatLng(v) && !(v[0] === PUNTO_DE_RELLENO[0] && v[1] === PUNTO_DE_RELLENO[1]) ? v : null
+}
 const TRES_HORAS = 3 * 60 * 60 * 1000
 const MINUTOS_DIA = 24 * 60
 
@@ -154,7 +162,7 @@ export function propiedadDeApi(r: Recurso): Propiedad {
     fotos: campo(d, 'fotos', esTextos, []),
     direccion: campo(d, 'direccion', esTexto, ''),
     ciudad: campo(d, 'ciudad', esTexto, ''),
-    latLng: campo(d, 'latLng', esLatLng, IGUAZU),
+    latLng: puntoDe(d),
     modalidad: campo(d, 'modalidad', esModalidad, 'noche'),
     tarifa: {
       precioNoche: r.precio,
@@ -414,7 +422,7 @@ export function negocioDeApi(p: { tipo: TipoAlquiler; rubro: string; negocio: Da
     // La que cargó en su panel (un complejo queda en un solo lugar); si no, la del negocio.
     direccion: direccionDeConfig(loPublico) || (p.negocio.direccion ?? ''),
     ciudad: p.negocio.ciudad ?? '',
-    latLng: propiedades[0]?.latLng ?? IGUAZU,
+    latLng: propiedades[0]?.latLng ?? null,
     slug: p.negocio.slug,
     logo: p.negocio.logo ?? null,
     fotoPortada,

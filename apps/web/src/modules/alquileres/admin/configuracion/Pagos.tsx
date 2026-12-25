@@ -8,9 +8,9 @@ import { pesos, senaDe } from '@/lib/reservas/precio'
 import { BarraGuardar, Campo, Chip, FilaSwitch, Nota, Seccion, Selector } from '@/design-system/reservas/piezas'
 import { FORMAS_PAGO, TIPOS, palabrasDe, type FormaPago, type NegocioAlquiler } from '../../datos'
 import type { Vista } from '../navegacion'
-import { PaginaForm, igual, num, type Form } from './comun'
+import { PaginaForm, igual, CampoNumero, type Form } from './comun'
 import { BotonConfirmar } from '../piezas'
-import { SENA_A_TIEMPO as A_TIEMPO, SENA_TARDE as TARDE, milesTxt } from '../../datos/textos'
+import { SENA_A_TIEMPO as A_TIEMPO, SENA_TARDE as TARDE } from '../../datos/textos'
 import { plazoTxt } from './Reglas'
 import CobroOnline from './CobroOnline'
 
@@ -101,7 +101,7 @@ export default function Pagos({ negocio, onGuardar, onIr, real = false }: Form &
         {tipo === 'bloque' && (
           <Seccion titulo="Depósito de garantía" bajada={`Se entrega el día del evento y se devuelve al terminar. Solo se registra: no se cobra desde Órbita.${negocio.salones.length > 1 ? ` Cada ${palabras.unidad} tiene el suyo.` : ''}`}>
             <div className="rv-dos">
-              {negocio.salones.map(s => <Campo key={s.id} label={negocio.salones.length > 1 ? s.nombre : 'Depósito'} prefijo="$" value={milesTxt(v.depositos[s.id] ?? 0)} onChange={x => setV({ ...v, depositos: { ...v.depositos, [s.id]: num(x) } })} inputMode="numeric" ayuda="0 = no se pide." />)}
+              {negocio.salones.map(s => <CampoNumero key={s.id} label={negocio.salones.length > 1 ? s.nombre : 'Depósito'} valor={v.depositos[s.id] ?? 0} plata onValor={n => setV({ ...v, depositos: { ...v.depositos, [s.id]: n } })} ayuda="0 = no se pide." />)}
             </div>
           </Seccion>
         )}

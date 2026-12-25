@@ -110,6 +110,62 @@ describe('ReservasAvisosService.alNegocio', () => {
     }
   });
 
+  describe('el correo al dueño de Alquileres', () => {
+    const estadia = (over: Record<string, unknown> = {}) => reserva({
+      modulo: 'ALQUILERES', estado: 'PENDIENTE', servicio: null, clienteNombre: 'Ana www.trampa.com', clienteTelefono: '3757 55-0101', clienteEmail: null,
+      inicio: new Date('2026-12-20T17:00:00Z'), fin: new Date('2026-12-23T13:00:00Z'), fecha: '2026-12-20', precio: 300000, sena: 90000, pagado: 0,
+      retenidaHasta: new Date('2026-12-10T15:00:00Z'), ...over,
+    });
+    function conCorreo(negocio: Record<string, unknown> = {}, enviar = jest.fn().mockResolvedValue(undefined)) {
+      const prisma = {
+        business: { findUnique: jest.fn().mockResolvedValue({ subrubros: ['cabana'], subdomain: 'bosque', isActive: true, deletedAt: null, isDemo: false, ...negocio }) },
+        member: { findMany: jest.fn().mockResolvedValue([{ email: 'duena@bosque.test' }, { email: 'socio@bosque.test' }]) },
+      };
+      const dispatch = jest.fn().mockResolvedValue(undefined);
+      return { svc: new ReservasAvisosService(prisma as never, { sendCustomEmail: enviar } as never, { dispatch } as never), enviar, prisma };
+    }
+
+    it('a cada dueño: quién, contacto, plata, plazo y el enlace a esa reserva', async () => {
+      const { svc, enviar, prisma } = conCorreo();
+      await svc.alNegocio('reserva_nueva', estadia(), 'Cabaña del lago');
+      expect(enviar.mock.calls.map((c) => c[0])).toEqual(['duena@bosque.test', 'socio@bosque.test']);
+      expect(prisma.member.findMany.mock.calls[0][0].where).toMatchObject({ businessId: 'b1', status: 'ACTIVE', role: { name: { in: ['owner', 'admin'] } } });
+      const [, asunto, html] = enviar.mock.calls[0];
+      expect(asunto).toContain('Reserva para confirmar');
+      expect(html).toContain('Cabaña del lago');
+      expect(html).toContain('3757 55-0101');
+      expect(html).toContain('se libera sola');
+      expect(html).toContain('https://bosque.orbita.site/panel/alquileres?vista=reservas&amp;reserva=r1');
+      // Lo que escribió quien reservó no se vuelve un enlace.
+      expect(html).not.toContain('www.trampa.com');
+      expect(asunto).not.toContain('www.trampa.com');
+    });
+
+    it('también cuando pagan la seña, y ahí no habla de liberarla', async () => {
+      const { svc, enviar } = conCorreo();
+      await svc.alNegocio('sena_pagada', estadia({ estado: 'CONFIRMADA', pagado: 90000 }), 'Cabaña del lago');
+      expect(enviar.mock.calls[0][1]).toContain('Pagaron la seña');
+      expect(enviar.mock.calls[0][2]).not.toContain('se libera sola');
+    });
+
+    it('si un correo falla, el otro sale igual y la reserva sigue', async () => {
+      const enviar = jest.fn().mockRejectedValueOnce(new Error('rebotó')).mockResolvedValue(undefined);
+      const { svc } = conCorreo({}, enviar);
+      await expect(svc.alNegocio('reserva_cancelada', estadia(), 'Cabaña')).resolves.toBeUndefined();
+      expect(enviar).toHaveBeenCalledTimes(2);
+    });
+
+    it('una demo o un negocio apagado no mandan nada, y Gimnasio tampoco', async () => {
+      const demo = conCorreo({ isDemo: true });
+      await demo.svc.alNegocio('reserva_nueva', estadia(), 'Cabaña');
+      const apagado = conCorreo({ isActive: false });
+      await apagado.svc.alNegocio('reserva_nueva', estadia(), 'Cabaña');
+      const gimnasio = conCorreo();
+      await gimnasio.svc.alNegocio('reserva_nueva', estadia({ modulo: 'GIMNASIO' }), 'Crossfit');
+      for (const x of [demo, apagado, gimnasio]) expect(x.enviar).not.toHaveBeenCalled();
+    });
+  });
+
   it('sin el motor (tests viejos que arman el servicio a mano) no hace nada', async () => {
     const svc = new ReservasAvisosService({} as never, {} as never);
     await expect(svc.alNegocio('reserva_nueva', reserva(), 'Juan')).resolves.toBeUndefined();

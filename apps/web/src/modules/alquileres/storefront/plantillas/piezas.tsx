@@ -14,7 +14,7 @@ import { pesos } from '@/lib/reservas/precio'
 import { CalendarioRango, type Rango } from '@/design-system/reservas/Calendario'
 import { HOY, capital, cuenta, esMensual, mesesTxt, nochesTxt, palabrasDe, type NegocioAlquiler, type Propiedad, type Reserva } from '../../datos'
 import { linkWhatsApp, politicaCancelacion } from '../../datos/textos'
-import { Mapa } from '../Sitio'
+import { Mapa, linkMapa } from '../Sitio'
 import { Visor } from '../Galeria'
 import { useSitio } from '../rutas'
 import { calendarioDe, ordenadas, resultadoDe, type Resultado } from './busqueda'
@@ -280,7 +280,7 @@ export function Donde({ negocio }: { negocio: NegocioAlquiler }) {
     <div className="alp-donde">
       <Mapa latLng={negocio.latLng} titulo={negocio.nombre} />
       <div className="alp-donde-pie">
-        {donde && <a href={`https://www.google.com/maps/search/?api=1&query=${negocio.latLng.join('%2C')}`} target="_blank" rel="noopener noreferrer"><MapPin size={17} aria-hidden /> {donde}</a>}
+        {donde && <a href={linkMapa(negocio.latLng, donde) ?? undefined} target="_blank" rel="noopener noreferrer"><MapPin size={17} aria-hidden /> {donde}</a>}
         {wa && <a href={wa} target="_blank" rel="noopener noreferrer"><MessageCircle size={17} aria-hidden /> Escribir por WhatsApp</a>}
       </div>
     </div>

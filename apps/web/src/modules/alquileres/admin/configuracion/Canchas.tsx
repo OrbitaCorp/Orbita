@@ -8,10 +8,9 @@ import { MESES, duracionTxt, partes } from '@/lib/reservas/fechas'
 import { conAjuste, pesos, redondearCien } from '@/lib/reservas/precio'
 import { BarraGuardar, Campo } from '@/design-system/reservas/piezas'
 import { HOY, TIPOS, cadaUna, capital, cuenta, palabrasDe, precioDelTurno, type Reserva, type Unidad } from '../../datos'
-import { PaginaForm, idNuevo, igual, num, type Form } from './comun'
+import { PaginaForm, idNuevo, igual, CampoNumero, type Form } from './comun'
 import SubirFoto from './SubirFoto'
 import { sinFoto } from './fotos'
-import { milesTxt } from '../../datos/textos'
 
 export default function Canchas({ negocio, reservas, onGuardar, real = false }: Form & { reservas: Reserva[]; real?: boolean }) {
   const palabras = palabrasDe(negocio)
@@ -36,7 +35,7 @@ export default function Canchas({ negocio, reservas, onGuardar, real = false }: 
               <div className="alc-fila">
                 <Campo label="Nombre" value={u.nombre} onChange={x => editar(u.id, { nombre: x })} />
                 <Campo label="Detalle" value={u.detalle} onChange={x => editar(u.id, { detalle: x })} placeholder={negocio.rubro === 'canchas' ? 'Fútbol 5 · techada' : 'Qué tiene, para cuántos'} />
-                <Campo label="Por hora" prefijo="$" value={milesTxt(u.tarifaHora)} onChange={x => editar(u.id, { tarifaHora: num(x) })} inputMode="numeric" />
+                <CampoNumero label="Por hora" valor={u.tarifaHora} plata onValor={n => editar(u.id, { tarifaHora: n })} />
                 <button type="button" className="rv-btn rv-btn--icono" onClick={() => setLista(lista.filter(x => x.id !== u.id))} aria-label={`Quitar ${u.nombre}`} disabled={lista.length <= 1}><Trash2 size={16} /></button>
               </div>
               <p className="ala-pie-nota">

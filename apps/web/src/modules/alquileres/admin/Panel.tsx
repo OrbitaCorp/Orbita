@@ -16,12 +16,12 @@
 // se hace desde el sitio aparece acá (y en la campanita). Eso es con el origen
 // de la demo, el de fábrica; el panel de un negocio real monta el origen de la
 // API de reservas (datos/origen), que por ahora solo lee.
-import { useEffect, useEffectEvent, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useRouter } from 'next/router'
 import { Ban, Banknote, Building2, CalendarCheck, CalendarDays, CalendarSearch, Clock, Contact, HandCoins, Home, Link2, LogIn, LogOut, MessageSquare, Package, Palette, PartyPopper, Settings, ShieldCheck, Sparkles, Sun, Tag, Trophy, Wallet, type LucideIcon } from 'lucide-react'
 import { EspaciosEnReservas } from '@/components/cuenta/EspaciosEnReservas'
 import LayoutPanel, { type AvisoNav, type ItemBusqueda, type ItemNav } from '@/design-system/reservas/LayoutPanel'
-import { Nota, Vacio, useAviso } from '@/design-system/reservas/piezas'
+import { Modal, Nota, Vacio, useAviso } from '@/design-system/reservas/piezas'
 import { SkeletonVista, useCargaSimulada, type FormaSkeleton } from '@/design-system/reservas/skeleton'
 import { DIAS_CORTOS, MESES_CORTOS, diaSemana, fechaCorta, hhmm, partes, rangoTxt } from '@/lib/reservas/fechas'
 import { pesos } from '@/lib/reservas/precio'
@@ -29,6 +29,8 @@ import { AHORA, HOY, capital, clientePorId, cuenta, duracionEstadiaTxt, fechaDeR
 import { hace } from '../datos/textos'
 import { avisoDeCalendario, ejecutar, fechasPorDelante, unaPorVez } from './acciones'
 import { useOrigenAlquileres } from '../datos/origen'
+import { motivoDe } from '../datos/origen/aviso'
+import { hayCambiosSinGuardar } from '@/design-system/reservas/sinGuardar'
 import { ruta } from '../storefront/Sitio'
 import { debeCorregirRuta, resolverRuta, seccionesDe, type TabConfiguracion, type Vista } from './navegacion'
 import { EstiloPanelAlquileres } from './piezas'
@@ -110,27 +112,57 @@ export default function Panel() {
   const subActual = tab ? secciones.find(s => s.id === vista)?.subs?.find(s => s.id === tab) : undefined
   const nombreVista = subActual?.label ?? secciones.find(s => s.id === vista)?.label
 
+  // ── Antes de irse con cambios sin guardar ──
+  // Lo que quedó esperando la respuesta: a dónde iba. Vale para el menú, los botones que llevan a otra sección, el
+  // buscador y el botón atrás; cerrar o recargar la pestaña lo pregunta el navegador.
+  const [pendiente, setPendiente] = useState<{ seguir: () => void } | null>(null)
+  const preguntarAntes = (seguir: () => void) => { if (hayCambiosSinGuardar()) setPendiente({ seguir }); else seguir() }
+  const saliendo = useRef(false)
+  // La entrada del historial de esta pantalla, como la dejó Next, para poder reponerla.
+  const entrada = useRef<unknown>(null)
+  useEffect(() => { entrada.current = window.history.state }, [router.asPath])
+  const alVolver = useEffectEvent(() => {
+    if (saliendo.current || !hayCambiosSinGuardar()) { saliendo.current = false; return true }
+    // El navegador ya se movió: se agrega de nuevo esta pantalla encima y se pregunta. Con router.push no alcanza: al
+    // ser la misma dirección, Next reemplaza el paso en vez de agregarlo, y el siguiente "atrás" salía del panel.
+    window.history.pushState(entrada.current, '', router.asPath)
+    setPendiente({ seguir: () => { saliendo.current = true; router.back() } })
+    return false
+  })
+  useEffect(() => {
+    router.beforePopState(() => alVolver())
+    const alCerrar = (e: BeforeUnloadEvent) => { if (hayCambiosSinGuardar()) e.preventDefault() }
+    window.addEventListener('beforeunload', alCerrar)
+    return () => { router.beforePopState(() => true); window.removeEventListener('beforeunload', alCerrar) }
+  }, [router])
+
   // ── Navegación: todo viaja en la URL ──
-  const irA = (v: Vista, t?: TabConfiguracion, extra: Record<string, string> = {}) => {
+  // Cambiar de sección o abrir una ficha suma un paso al historial: el botón atrás del celular vuelve a lo anterior
+  // en vez de salir del panel. Cerrar una ficha es volver ese paso.
+  const irA = (v: Vista, t?: TabConfiguracion, extra: Record<string, string> = {}, como: 'push' | 'replace' = 'push') => {
     const { tab: _t, reserva: _r, cliente: _c, ...resto } = router.query
     void _t; void _r; void _c
-    void router.replace({ pathname: router.pathname, query: { ...resto, vista: v, ...(t ? { tab: t } : {}), ...extra } }, undefined, { shallow: true })
+    const query = { ...resto, vista: v, ...(t ? { tab: t } : {}), ...extra }
+    const moverse = () => { void router[como]({ pathname: router.pathname, query }, undefined, { shallow: true }) }
+    // La misma sección no es irse: los cambios sin guardar siguen ahí.
+    if (v !== vista || (t ?? tab) !== tab) preguntarAntes(moverse)
+    else moverse()
   }
   const ir = (id: string, t?: string) => irA(id as Vista, t as TabConfiguracion | undefined)
   // Un link viejo (?vista=configuracion&tab=reglas, ?vista=salon) o una sección de otro modo: la URL se reescribe una vez.
-  const corregir = useEffectEvent(() => irA(r.vista, r.tab))
+  const corregir = useEffectEvent(() => irA(r.vista, r.tab, {}, 'replace'))
   const hayQueCorregir = debeCorregirRuta(r, listo)
   useEffect(() => { if (hayQueCorregir) corregir() }, [hayQueCorregir, r.vista, r.tab])
-  const abrirReserva = (id: string | null) => {
-    const { reserva: _r, ...resto } = router.query
-    void _r
-    void router.replace({ pathname: router.pathname, query: { ...resto, ...(id ? { reserva: id } : {}) } }, undefined, { shallow: true, scroll: false })
+  // La ficha que se abrió desde esta pantalla: esa se cierra volviendo atrás. Una que venía en el link, sacándola de la URL.
+  const fichaAbierta = useRef<string | null>(null)
+  const ficha = (clave: 'reserva' | 'cliente', id: string | null) => {
+    const { [clave]: actual, ...resto } = router.query
+    if (!id && actual && fichaAbierta.current === actual) { fichaAbierta.current = null; router.back(); return }
+    fichaAbierta.current = id
+    void router[id ? 'push' : 'replace']({ pathname: router.pathname, query: { ...resto, ...(id ? { [clave]: id } : {}) } }, undefined, { shallow: true, scroll: false })
   }
-  const abrirCliente = (id: string | null) => {
-    const { cliente: _c, ...resto } = router.query
-    void _c
-    void router.replace({ pathname: router.pathname, query: { ...resto, ...(id ? { cliente: id } : {}) } }, undefined, { shallow: true, scroll: false })
-  }
+  const abrirReserva = (id: string | null) => ficha('reserva', id)
+  const abrirCliente = (id: string | null) => ficha('cliente', id)
   /** Desde cualquier sección: a la agenda con esa reserva abierta. */
   const verReserva = (id: string) => irA('reservas', undefined, { reserva: id })
 
@@ -198,7 +230,14 @@ export default function Panel() {
   const hacer = (accion: () => void | Promise<void>, texto?: string, detalle?: string) => (real ? deAUna(() => ejecutar(accion, avisar, { real, texto, detalle })) : ejecutar(accion, avisar, { real, texto, detalle }))
   const onGuardar = (cambio: Partial<NegocioAlquiler>, texto?: string, detalle?: string) => { void hacer(() => n.configurar(tipo, cambio), texto ?? 'Cambios guardados', detalle) }
   const cambiar = (id: string, cambio: CambioReserva, texto?: string) => { void hacer(() => n.cambiarReserva(id, cambio), texto) }
-  const reservar = (x: Reserva, c: Parameters<typeof n.reservar>[2]) => void hacer(() => n.reservar(tipo, x, c), x.meses ? 'Contrato agendado' : 'Reserva agendada', real ? 'Ya figura en la agenda.' : 'Ya figura en la agenda y en Mis reservas.')
+  // Devuelve por qué no se pudo, o null si quedó: la ventana de Nueva reserva no se cierra hasta saberlo.
+  const reservar = async (x: Reserva, c: Parameters<typeof n.reservar>[2]): Promise<string | null> => {
+    let motivo = 'Todavía se está guardando lo anterior. Probá de nuevo en un momento.'
+    const hecha = await hacer(async () => {
+      try { await n.reservar(tipo, x, c) } catch (e) { motivo = motivoDe(e); throw e }
+    }, x.meses ? 'Contrato agendado' : 'Reserva agendada', real ? 'Ya figura en la agenda.' : 'Ya figura en la agenda y en Mis reservas.')
+    return hecha ? null : motivo
+  }
   const bloquear = (b: Bloqueo) => void hacer(() => n.agregarBloqueo(tipo, b), tipo === 'estadia' ? 'Fechas bloqueadas' : 'Día bloqueado', tipo === 'estadia' ? 'No se van a poder reservar.' : 'No se va a poder reservar.')
   const quitarBloqueo = (id: string) => void hacer(() => n.quitarBloqueo(tipo, id), 'Bloqueo quitado')
   // Varios de una (un día en todas las canchas): con la API es una sola escritura, con una recarga y un aviso.
@@ -215,7 +254,7 @@ export default function Panel() {
 
   return (
     <LayoutPanel producto="Alquileres" negocio={negocio.nombre} rubro={rubroPorKey(negocio.rubro).label} fecha={fechaDelHeader()} items={items} activo={vista} tab={tab} onIr={ir} sitio={real ? '/' : ruta('inicio', tipo)}
-      avisos={cargando ? [] : avisos} busqueda={busqueda} buscar={`Buscar ${palabras.clientes === 'eventos' ? 'eventos' : palabras.clientes}, reservas o secciones`} usuario={usuario} pieCuenta={real ? <EspaciosEnReservas /> : undefined} cargando={cargando}>
+      avisos={cargando ? [] : avisos} busqueda={busqueda} buscar={`Buscar ${palabras.clientes === 'eventos' ? 'eventos' : palabras.clientes}, reservas o secciones`} usuario={usuario} pieCuenta={real ? <EspaciosEnReservas /> : undefined} cargando={cargando} sinTira={real}>
       <EstiloPanelAlquileres />
       {n.soloLectura && !n.error && <div style={{ marginBottom: 16 }}><Nota tono="info"><span>Prueba con la API: lo que cambies acá todavía no se guarda.</span></Nota></div>}
       {/* Un guardado que falló por la mitad dejó canchas con el turno o los extras de antes: se dice, y se termina con un toque. */}
@@ -240,8 +279,8 @@ export default function Panel() {
               </Nota>
             </div>
           )}
-          {vista === 'reservas' && <Reservas key={k} negocio={negocio} reservas={reservas} clientes={clientes} reservaAbierta={reservaAbierta} onAbrirReserva={abrirReserva} onCambiar={cambiar} onReservar={reservar} onBloqueo={bloquear} onQuitarBloqueo={quitarBloqueo} onBloqueos={bloquearVarios} onQuitarBloqueos={quitarVarios} />}
-          {vista === 'disponibilidad' && <Disponibilidad key={k} negocio={negocio} reservas={reservas} clientes={clientes} onReservar={reservar} onCambiar={cambiar} />}
+          {vista === 'reservas' && <Reservas key={k} negocio={negocio} reservas={reservas} clientes={clientes} reservaAbierta={reservaAbierta} onAbrirReserva={abrirReserva} onCambiar={cambiar} onReservar={reservar} onBloqueo={bloquear} onQuitarBloqueo={quitarBloqueo} onBloqueos={bloquearVarios} onQuitarBloqueos={quitarVarios} onCargar={() => irA(vistaUnidades)} />}
+          {vista === 'disponibilidad' && <Disponibilidad key={k} negocio={negocio} reservas={reservas} clientes={clientes} onReservar={reservar} onCambiar={cambiar} onCargar={() => irA(vistaUnidades)} />}
           {vista === 'eventos' && <Eventos key={k} negocio={negocio} reservas={reservas} clientes={clientes} abierta={reservaAbierta} onAbrir={abrirReserva} onCambiar={cambiar} />}
           {vista === 'clientes' && <Clientes key={k} negocio={negocio} reservas={reservas} clientes={clientes} abierto={clienteAbierto} onAbrir={abrirCliente} />}
           {vista === 'ingresos' && tipo !== 'estadia' && <Ingresos key={k} negocio={negocio} reservas={reservas} clientes={clientes} onAbrirReserva={verReserva} />}
@@ -284,6 +323,15 @@ export default function Panel() {
         </>
       )}
       {aviso}
+      {pendiente && (
+        <Modal titulo="Tenés cambios sin guardar" bajada="Si salís ahora, se pierden." ancho={440} onCerrar={() => setPendiente(null)}
+          pie={<>
+            <button type="button" className="rv-btn rv-btn--peligro" onClick={() => { setPendiente(null); pendiente.seguir() }}>Salir sin guardar</button>
+            <button type="button" className="rv-btn rv-btn--primario" onClick={() => setPendiente(null)}>Seguir editando</button>
+          </>}>
+          <p style={{ margin: 0 }}>Para conservarlos, seguí editando y tocá «Guardar cambios».</p>
+        </Modal>
+      )}
     </LayoutPanel>
   )
 }

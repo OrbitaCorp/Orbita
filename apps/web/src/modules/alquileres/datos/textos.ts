@@ -69,8 +69,18 @@ export const linkLlamar = (telefono: string) => (telefono.replace(/\D/g, '') ? `
 /** "120.000": el monto con el punto de los miles, para un campo de plata. */
 export const milesTxt = (n: number) => Math.max(0, Math.round(n)).toLocaleString('es-AR')
 
-/** Lo que se escribió en un campo de plata, como número: solo los dígitos. */
-export const leerPesos = (s: string) => Number(s.replace(/\D/g, '')) || 0
+/**
+ * Lo que se escribió en un campo de plata, como número. Los centavos se descartan: "45.000,50" es 45.000 (antes se
+ * juntaban los dígitos y quedaba en 4.500.050). El punto es el de los miles, salvo en "45000.50", que no puede serlo:
+ * son centavos escritos con punto. "45.00" (lo que queda al borrar un cero de "45.000") sigue siendo 4.500.
+ */
+export function leerPesos(s: string): number {
+  const entero = s.split(',')[0].replace(/^(\D*\d{4,})\.\d{1,2}$/, '$1')
+  return Number(entero.replace(/\D/g, '')) || 0
+}
+
+/** Una cantidad entera ("4 huéspedes"): lo que va después de un punto o una coma no cuenta ("2.5" es 2). */
+export const leerCantidad = (s: string) => Number(s.split(/[.,]/)[0].replace(/\D/g, '')) || 0
 
 /**
  * Hace cuánto pasó algo, para leer de un vistazo: "recién", "hace 12 min",

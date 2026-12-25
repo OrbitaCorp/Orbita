@@ -11,6 +11,9 @@ import { cuandoEs } from './dominio/tiempo';
 // el panel). Pasa por el motor de avisos de siempre (NotificationsService):
 // mismos roles, misma configuración por evento. Por ahora solo al celular: los
 // paneles de Turnos, Alquileres y Gimnasio no tienen campana (PREFS_POR_EVENTO).
+// Turnos y Alquileres mandan además un correo a los dueños (TurnosAvisosService
+// y ReservasAvisosService.correoDeAlquileres): la app quedó solo para el equipo
+// de Órbita el 22/12, y sin el correo el dueño no se enteraba.
 //
 // Lógica pura, probada en test/unit/reservas-avisos-al-negocio.unit-spec.ts.
 

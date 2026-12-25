@@ -11,8 +11,9 @@ import { CalendarCheck, CalendarSearch, Plus, Sun } from 'lucide-react'
 import { diaSemana, fechaCorta, fechaLarga, fechaRelativa, hhmm, rangoTxt, sumarDias, type ISO } from '@/lib/reservas/fechas'
 import { franjasDelDia } from '@/lib/reservas/disponibilidad'
 import { pesos } from '@/lib/reservas/precio'
-import { chocaRango, motivoNoReservable, primeraEntradaLibre, salidaDeMeses, salidaMaxima } from '@/lib/reservas/estadia'
+import { agruparNoches, chocaRango, motivoNoReservable, precioEstadia, primeraEntradaLibre, salidaDeMeses, salidaMaxima } from '@/lib/reservas/estadia'
 import { AHORA, HOY, aperturaDe, bloqueoEn, bloquesDe, bloquesLibresEn, clientePorId, cuenta, esMensual, mesesTxt, nochesTxt, ocupadoDelDia, palabrasDe, rangosOcupados, type CambioReserva, type Cliente, type NegocioAlquiler, type Propiedad, type Reserva, type Salon } from '../datos'
+import { SinUnidades } from './piezas'
 import { Campo, Chip, Encabezado, Kpi, Selector, Vacio } from '@/design-system/reservas/piezas'
 import { CSS_TIRA, Detalle, NuevaReserva, TiraDias } from './Reservas'
 import { sinFoto } from './configuracion/fotos'
@@ -26,8 +27,10 @@ interface P {
   negocio: NegocioAlquiler
   reservas: Reserva[]
   clientes: Cliente[]
-  onReservar: (r: Reserva, c: Cliente) => void
+  onReservar: (r: Reserva, c: Cliente) => Promise<string | null>
   onCambiar: (id: string, cambio: CambioReserva, aviso?: string) => void
+  /** A cargar lo que se alquila, cuando todavía no hay nada. */
+  onCargar: () => void
 }
 
 const CSS = `
@@ -38,6 +41,9 @@ const CSS = `
   .ald-unidad-cab > div { flex: 1; min-width: 0; }
   .ald-unidad-cab b { display: block; font-size: 15px; color: var(--color-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ald-unidad-cab small { display: block; font-size: 12.5px; color: var(--color-muted); }
+  .ald-precio { margin: 0; font-size: 13.5px; color: var(--color-body); }
+  .ald-precio b { font-size: 18px; color: var(--color-text); }
+  .ald-precio small { display: block; margin-top: 2px; font-size: 12.5px; color: var(--color-muted); }
   .ald-libres { display: flex; flex-wrap: wrap; gap: 6px; }
   .ald-libre { display: inline-flex; align-items: center; gap: 5px; min-height: 36px; padding: 0 11px; border-radius: 8px; border: 1px solid var(--color-border); background: var(--color-bg); color: var(--color-text); font: inherit; font-family: var(--rv-mono); font-size: 13px; cursor: pointer; }
   .ald-libre:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
@@ -63,7 +69,7 @@ export default function Disponibilidad(p: P) {
       {tipo === 'cancha' && <LibrePorHora {...p} palabras={palabras} onNueva={setNueva} onAbrir={setAbierta} />}
       {tipo === 'bloque' && <LibrePorBloque {...p} palabras={palabras} onNueva={setNueva} onAbrir={setAbierta} />}
       {tipo === 'estadia' && <LibrePorPeriodo {...p} palabras={palabras} onNueva={setNueva} onAbrir={setAbierta} />}
-      {nueva && <NuevaReserva negocio={p.negocio} reservas={p.reservas} clientes={p.clientes} pre={nueva} onCerrar={() => setNueva(null)} onReservar={(r, c) => { p.onReservar(r, c); setNueva(null) }} />}
+      {nueva && <NuevaReserva negocio={p.negocio} reservas={p.reservas} clientes={p.clientes} pre={nueva} onCerrar={() => setNueva(null)} onReservar={p.onReservar} />}
       {reserva && <Detalle negocio={p.negocio} reserva={reserva} cliente={clientePorId(reserva.clienteId, p.clientes)} onCerrar={() => setAbierta(null)} onCambiar={p.onCambiar} />}
     </div>
   )
@@ -173,7 +179,7 @@ function LibrePorBloque({ negocio, reservas, palabras, onNueva }: Sub) {
 
 // ─── Por noche y por mes ─────────────────────────────────────────────────────
 
-function LibrePorPeriodo({ negocio, reservas, clientes, palabras, onNueva, onAbrir }: Sub) {
+function LibrePorPeriodo({ negocio, reservas, clientes, palabras, onNueva, onAbrir, onCargar }: Sub) {
   const [entrada, setEntrada] = useState<ISO>(HOY)
   const [noches, setNoches] = useState(2)
   const [meses, setMeses] = useState(3)
@@ -210,14 +216,19 @@ function LibrePorPeriodo({ negocio, reservas, clientes, palabras, onNueva, onAbr
           const ocupante = choque?.tipo === 'reserva' ? reservas.find(r => r.id === choque.id) : undefined
           const desdeLibre = choque ? (mensual ? primeraEntradaLibre(choque.salida, meses, ocupadas, 365) : (() => { const d = choque.salida; const max = salidaMaxima(d, ocupadas); return max && sumarDias(d, noches) <= max ? d : primeraNocheLibre(d, noches, ocupadas) })()) : null
           const limite = !choque && !mensual ? salidaMaxima(entrada, ocupadas) : null
-          const precio = mensual ? `${pesos(p.mensual!.precioMes)} el mes` : `${pesos(p.tarifa.precioNoche)} la noche`
+          // El precio de ESAS fechas, con la temporada, el fin de semana y la limpieza: el de base hacía pasar mal el precio.
+          const cuesta = mensual ? null : precioEstadia(entrada, salida, p.tarifa)
           return (
             <section key={p.id} className="rv-card rv-card--pad ald-unidad" aria-label={p.nombre}>
               <div className="ald-unidad-cab">
                 <MiniFoto src={p.fotos[0]} />
-                <div><b>{p.nombre}</b><small>{p.tipo} · {mensual ? 'por mes' : cuenta(p.huespedes, 'huésped', 'huéspedes')} · {precio}</small></div>
+                <div><b>{p.nombre}</b><small>{p.tipo} · {mensual ? `por mes · ${pesos(p.mensual!.precioMes)} el mes` : `hasta ${cuenta(p.huespedes, 'huésped', 'huéspedes')}`}</small></div>
                 <Chip tono={libre ? 'ok' : choque ? (choque.tipo === 'bloqueo' ? 'gris' : 'aviso') : 'gris'}>{libre ? 'Libre' : choque ? (choque.tipo === 'bloqueo' ? 'Bloqueada' : mensual ? 'Alquilada' : 'Reservada') : 'No entra'}</Chip>
               </div>
+              {cuesta && libre && (
+                <p className="ald-precio"><b className="rv-num">{pesos(cuesta.total)}</b> {nochesTxt(noches)}
+                  <small>{agruparNoches(cuesta.noches).map(g => `${g.noches} × ${pesos(g.precio)}${g.temporada ? ` (${g.temporada.toLowerCase()})` : ''}`).join(' + ')}{cuesta.limpieza > 0 ? ` + limpieza ${pesos(cuesta.limpieza)}` : ''}</small></p>
+              )}
               <div className="ald-estado">
                 <span>
                   {libre
@@ -232,7 +243,7 @@ function LibrePorPeriodo({ negocio, reservas, clientes, palabras, onNueva, onAbr
             </section>
           )
         })}
-        {negocio.propiedades.length === 0 && <Vacio titulo={`Sin ${palabras.unidades}`} texto="Cargá la primera en Configuración." />}
+        {negocio.propiedades.length === 0 && <SinUnidades palabras={palabras} onCargar={onCargar} />}
       </div>
     </>
   )

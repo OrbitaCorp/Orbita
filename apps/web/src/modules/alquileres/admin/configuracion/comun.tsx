@@ -9,10 +9,11 @@
 //
 // En celular cada fila de campos se apila: nada de anchos fijos que no entren
 // en 390 px.
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { hhmm } from '@/lib/reservas/fechas'
 import type { NegocioAlquiler } from '../../datos'
-import { Encabezado } from '@/design-system/reservas/piezas'
+import { leerCantidad, leerPesos, milesTxt } from '../../datos/textos'
+import { Campo, Encabezado } from '@/design-system/reservas/piezas'
 
 /** Lo que recibe cada página: el negocio y cómo guardar (con el aviso que se muestra, y un detalle opcional debajo). */
 export type Form = { negocio: NegocioAlquiler; onGuardar: (cambio: Partial<NegocioAlquiler>, aviso?: string, detalle?: string) => void }
@@ -20,8 +21,21 @@ export type Form = { negocio: NegocioAlquiler; onGuardar: (cambio: Partial<Negoc
 /** Id para lo que se agrega. Solo desde handlers: Date.now no va en el render. */
 export const idNuevo = (prefijo: string) => `${prefijo}${Date.now().toString(36)}`
 
-/** Un número entero y positivo escrito a mano ("$ 45.000" → 45000). */
-export const num = (s: string) => Math.max(0, Math.round(Number(s.replace(/\D/g, '')) || 0))
+/**
+ * Un campo de número entero y positivo. Mientras se escribe muestra lo tipeado: se puede borrar todo y escribir de
+ * nuevo (antes, en un campo con mínimo 1, borrar el 4 y escribir 6 daba 16) y la coma de los centavos se ve en vez de
+ * desaparecer y sumar ceros. Vacío vale `min`; al salir del campo queda el número que se va a guardar.
+ */
+export function CampoNumero({ valor, onValor, min = 0, plata = false, ...resto }: { label: string; valor: number; onValor: (n: number) => void; min?: number; plata?: boolean; ayuda?: string; error?: string }) {
+  const [texto, setTexto] = useState<string | null>(null)
+  const escribir = (x: string) => {
+    const n = plata ? leerPesos(x) : leerCantidad(x)
+    // En plata los puntos de los miles se van acomodando, salvo que esté escribiendo centavos.
+    setTexto(!/\d/.test(x) ? '' : plata && !x.includes(',') ? milesTxt(n) : x.replace(/[^\d.,]/g, ''))
+    onValor(Math.max(min, n))
+  }
+  return <Campo {...resto} prefijo={plata ? '$' : undefined} value={texto ?? (plata ? milesTxt(valor) : String(valor))} onChange={escribir} onBlur={() => setTexto(null)} inputMode="numeric" />
+}
 
 export const HORAS = Array.from({ length: 25 }, (_, i) => ({ id: i * 60, label: i === 24 ? '24:00' : hhmm(i * 60) }))
 
@@ -46,6 +60,7 @@ export const CSS_CONFIG = `
   .alc-foto-vacia { display: grid; place-items: center; font-size: 12px; color: var(--color-muted); border: 1px dashed var(--color-border); }
   .alc .als-mapa { aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; border: 1px solid var(--color-border); background: var(--color-surface-alt); }
   .alc .als-mapa iframe { width: 100%; height: 100%; border: 0; display: block; }
+  .alc-mapa { border-radius: 12px; overflow: hidden; border: 1px solid var(--color-border); }
   .alc-bloqueos { margin: 0 0 4px 28px; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--color-body); }
   .alc-bloqueos li { display: flex; flex-wrap: wrap; gap: 2px 10px; }
   .alc-bloqueos li span:first-child { font-weight: 600; color: var(--color-text); }

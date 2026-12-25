@@ -336,7 +336,15 @@ export function Horarios({ negocio }: { negocio: NegocioAlquiler }) {
  * queda. Fuera del orden del Tab: el foco entraba al iframe (de otro origen) y
  * no se veía en ningún lado; la dirección ya va escrita al lado.
  */
-export function Mapa({ latLng, titulo }: { latLng: [number, number]; titulo: string }) {
+/** Google Maps en el punto que marcó el dueño o, si no lo marcó, en la dirección escrita. null si no hay ninguno. */
+export const linkMapa = (latLng: [number, number] | null, direccion: string): string | null => {
+  const que = latLng ? latLng.join(',') : direccion.trim()
+  return que ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(que)}` : null
+}
+
+/** El mapa con el punto. Sin punto no se dibuja nada: un mapa de otro lado es peor que ninguno. */
+export function Mapa({ latLng, titulo }: { latLng: [number, number] | null; titulo: string }) {
+  if (!latLng) return null
   const [lat, lng] = latLng
   const d = 0.008
   const src = `https://www.openstreetmap.org/export/embed.html?bbox=${lng - d}%2C${lat - d}%2C${lng + d}%2C${lat + d}&layer=mapnik&marker=${lat}%2C${lng}`

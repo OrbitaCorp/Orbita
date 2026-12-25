@@ -15,7 +15,7 @@ import { AHORA, HOY, aperturaDe, bloquesLibresEn, capital, cuenta, esMensual, me
 import { CalendarioRango, type Rango } from '@/design-system/reservas/Calendario'
 import { linkWhatsApp, politicaCancelacion } from '../datos/textos'
 import { Campo, Selector } from '@/design-system/reservas/piezas'
-import Sitio, { Horarios, Mapa, lineaNoches, usePlantilla } from './Sitio'
+import Sitio, { Horarios, Mapa, linkMapa, lineaNoches, usePlantilla } from './Sitio'
 import { Galeria } from './Galeria'
 import Portada from './plantillas/Portadas'
 import { useSitio } from './rutas'
@@ -330,7 +330,7 @@ function DetallePropiedad({ negocio, reservas, propiedad: p }: P & { propiedad: 
             <section className="als-sec" style={{ paddingTop: 28 }}>
               <h2 className="rv-h2" style={{ marginBottom: 12 }}>Dónde queda</h2>
               <Mapa latLng={p.latLng} titulo={p.nombre} />
-              {(p.direccion || p.ciudad) && <p style={{ margin: '10px 0 0', fontSize: 14 }}><MapPin size={14} aria-hidden style={{ verticalAlign: '-2px' }} /> {[p.direccion, p.ciudad].filter(Boolean).join(', ')}</p>}
+              {(p.direccion || p.ciudad) && <p style={{ margin: p.latLng ? '10px 0 0' : 0, fontSize: 14 }}><MapPin size={14} aria-hidden style={{ verticalAlign: '-2px' }} /> <a href={linkMapa(p.latLng, [p.direccion, p.ciudad].filter(Boolean).join(', ')) ?? undefined} target="_blank" rel="noopener noreferrer" style={{ color: 'inherit' }}>{[p.direccion, p.ciudad].filter(Boolean).join(', ')}</a></p>}
             </section>
           </div>
           <aside className="als-lateral rv-card rv-card--pad">
@@ -426,7 +426,7 @@ function Ubicacion({ negocio }: { negocio: NegocioAlquiler }) {
   const wa = linkWhatsApp(negocio.telefono, `Hola, te escribo desde la página de ${negocio.nombre}.`)
   // Un negocio real por hora carga su dirección pero no sus coordenadas: sin mapa (caería en cualquier lado),
   // con la dirección y un enlace para abrirla en Google Maps.
-  const sinMapa = real && negocio.tipo !== 'estadia'
+  const sinMapa = (real && negocio.tipo !== 'estadia') || !negocio.latLng
   return (
     <section className="als-sec" aria-labelledby="als-ubicacion">
       <Encabezado id="als-ubicacion" titulo={sinMapa && !donde ? 'Cuándo' : 'Dónde y cuándo'} />

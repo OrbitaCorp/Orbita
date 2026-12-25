@@ -6,6 +6,7 @@ import { useEffect, useEffectEvent, useId, useRef, useState, type CSSProperties,
 import type { LucideIcon } from 'lucide-react'
 import { Check, RotateCcw, SlidersHorizontal, X } from 'lucide-react'
 import { Toast } from '@/design-system/components/Toast'
+import { anotarSinGuardar } from './sinGuardar'
 
 export function Encabezado({ rotulo, titulo, bajada, acciones }: { rotulo?: string; titulo: ReactNode; bajada?: ReactNode; acciones?: ReactNode }) {
   return (
@@ -56,13 +57,13 @@ function NotaCampo({ id, error, ayuda }: { id: string; error?: string; ayuda?: s
 
 export function Campo({ label, ayuda, error, prefijo, ...resto }: {
   label: string; ayuda?: string; error?: string; prefijo?: string; value: string; onChange: (v: string) => void
-  type?: string; placeholder?: string; maxLength?: number; inputMode?: 'text' | 'numeric' | 'tel' | 'email' | 'decimal'; autoComplete?: string; disabled?: boolean; readOnly?: boolean; children?: never
+  type?: string; placeholder?: string; maxLength?: number; inputMode?: 'text' | 'numeric' | 'tel' | 'email' | 'decimal'; autoComplete?: string; disabled?: boolean; readOnly?: boolean; onBlur?: () => void; children?: never
   /** Para un campo de fecha: desde y hasta qué día deja elegir el navegador. */
   min?: string; max?: string
 }) {
   const id = useId()
-  const { value, onChange, type = 'text', placeholder, maxLength, inputMode, autoComplete, disabled, readOnly, min, max } = resto
-  const input = <input id={id} className="rv-input" type={type} value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder} maxLength={maxLength} inputMode={inputMode} autoComplete={autoComplete} disabled={disabled} readOnly={readOnly} min={min} max={max} aria-invalid={error ? true : undefined} aria-describedby={idNota(id, error, ayuda)} />
+  const { value, onChange, type = 'text', placeholder, maxLength, inputMode, autoComplete, disabled, readOnly, onBlur, min, max } = resto
+  const input = <input id={id} className="rv-input" type={type} value={value} onChange={e => onChange(e.target.value)} onBlur={onBlur} placeholder={placeholder} maxLength={maxLength} inputMode={inputMode} autoComplete={autoComplete} disabled={disabled} readOnly={readOnly} min={min} max={max} aria-invalid={error ? true : undefined} aria-describedby={idNota(id, error, ayuda)} />
   return (
     <div className="rv-campo">
       <label htmlFor={id}>{label}</label>
@@ -288,6 +289,8 @@ export function useBorrador<T extends object>(base: T | (() => T)) {
  * debajo del estado ("Al quitar una actividad, sus clases salen de la grilla").
  */
 export function BarraGuardar({ cambiado, onGuardar, onDescartar, motivo, nota }: { cambiado: boolean; onGuardar: () => void; onDescartar: () => void; motivo?: string; nota?: string }) {
+  // Mientras hay cambios, el panel lo sabe y puede preguntar antes de irse (sinGuardar.ts).
+  useEffect(() => (cambiado ? anotarSinGuardar() : undefined), [cambiado])
   if (!cambiado) return null
   return (
     <div className="rv-guardar" role="region" aria-label="Cambios sin guardar">

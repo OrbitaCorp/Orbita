@@ -68,8 +68,8 @@ describe('pasosDeCambio', () => {
   it('registrar el saldo: lo que falta para llegar al total', () => {
     expect(pasosDeCambio(api({ estado: 'CONFIRMADA', pagado: 30000 }), { saldoPagado: true })).toEqual([{ tipo: 'pago', monto: 70000 }])
   })
-  it('marcar realizada cobrando el saldo, o dejándolo pendiente', () => {
-    expect(pasosDeCambio(api({ estado: 'CONFIRMADA', pagado: 30000 }), { estado: 'completada', saldoPagado: true })).toEqual([{ tipo: 'pago', monto: 70000 }, { tipo: 'completar' }])
+  it('marcar realizada cobrando el saldo (primero se cierra: si la API no deja, el cobro no queda anotado), o dejándolo pendiente', () => {
+    expect(pasosDeCambio(api({ estado: 'CONFIRMADA', pagado: 30000 }), { estado: 'completada', saldoPagado: true })).toEqual([{ tipo: 'completar' }, { tipo: 'pago', monto: 70000 }])
     expect(pasosDeCambio(api({ estado: 'CONFIRMADA', pagado: 30000 }), { estado: 'completada' })).toEqual([{ tipo: 'completar' }])
   })
   it('cancelar es un solo paso, y no se paga dos veces lo ya pagado', () => {

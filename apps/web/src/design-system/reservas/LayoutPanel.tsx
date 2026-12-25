@@ -16,7 +16,7 @@
 // abre con el botón de menú, el foco entra, no se escapa (lo de atrás queda
 // inert), Escape, el velo, la X o elegir una sección lo cierran y el foco
 // vuelve al botón de menú. Nada de hover por JS: ds-hover y ds-field.
-import { useEffect, useId, useRef, useState, type KeyboardEvent as TeclaReact, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent as TeclaReact, type ReactNode } from 'react'
 import dynamic from 'next/dynamic'
 import type { LucideIcon } from 'lucide-react'
 import { ArrowLeft, ArrowUpRight, Bell, BellOff, CheckCheck, ChevronDown, ChevronsUpDown, Eye, LogOut, Menu, Moon, Search, SearchX, Sun, Undo2, X } from 'lucide-react'
@@ -279,10 +279,12 @@ interface Props {
    * fundido que al cambiar de sección.
    */
   cargando?: boolean
+  /** El panel de un negocio real: arriba no está la tira de la demo, así que no se le guarda lugar (--rv-tope: 0). */
+  sinTira?: boolean
   children: ReactNode
 }
 
-export default function LayoutPanel({ producto = '', negocio, rubro, menuNegocio, fecha, items, activo, tab, onIr, sitio, sitioDetalle, accion, avisos = [], busqueda = [], buscar, usuario, cuentas = [], viendoComo = null, onCuenta, pieCuenta, franja, cargando = false, children }: Props) {
+export default function LayoutPanel({ producto = '', negocio, rubro, menuNegocio, fecha, items, activo, tab, onIr, sitio, sitioDetalle, accion, avisos = [], busqueda = [], buscar, usuario, cuentas = [], viendoComo = null, onCuenta, pieCuenta, franja, cargando = false, sinTira = false, children }: Props) {
   const { isDark, setTema } = useDarkMode()
   const idLateral = useId()
   const idBusqueda = useId()
@@ -465,7 +467,7 @@ export default function LayoutPanel({ producto = '', negocio, rubro, menuNegocio
   )
 
   return (
-    <div className="rv rvp">
+    <div className="rv rvp" style={sinTira ? ({ '--rv-tope': '0px' } as CSSProperties) : undefined}>
       <EstiloReservas />
       <style>{CSS}</style>
 
