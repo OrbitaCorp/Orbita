@@ -22,7 +22,9 @@ const DEF: Record<'gimnasio' | 'turnos' | 'alquileres', DefModulo> = {
   turnos: { slug: 'turnos', nombre: 'Turnos', persona: 'Mateo' },
   alquileres: { slug: 'alquileres', nombre: 'Alquileres', persona: 'Alan' },
 }
-const datos = (estado: EstadoModulos = ESTADO_VACIO, planes: PlanModulo[] = PLANES, entradas: Entrada[] = todasLasEntradas(estado)): DatosModulos => ({ planes, entradas, estado })
+// Las del código como si nadie las hubiera confirmado: lo que ya está confirmado para todos cambia con el tiempo.
+const sinConfirmar = (estado: EstadoModulos) => todasLasEntradas(estado).map((e) => ({ ...e, confirmada: null }))
+const datos = (estado: EstadoModulos = ESTADO_VACIO, planes: PlanModulo[] = PLANES, entradas: Entrada[] = sinConfirmar(estado)): DatosModulos => ({ planes, entradas, estado })
 const conEstado = (cambio: Partial<EstadoModulos>): EstadoModulos => ({ ...ESTADO_VACIO, ...cambio })
 // Los planes sin ninguna tarea documentada: para ver los atrasos como si nada se hubiera hecho.
 const sinDocumentar = PLANES.map((p) => ({ ...p, tareas: p.tareas.map((t) => ({ ...t, auditoria: undefined })) }))
@@ -161,7 +163,7 @@ describe('Modulos — modelo', () => {
   })
 
   it('una entrada cargada en el navegador se suma a su módulo y documenta su tarea; si repite una key del código, vale la del código', () => {
-    const nueva: Entrada = { ...ENTRADAS[0], key: 'auditoria.turnos.2026-11-05-rubros-revisados', modulo: 'turnos', transversal: false, titulo: 'Rubros revisados', origen: 'navegador' }
+    const nueva: Entrada = { ...ENTRADAS[0], key: 'auditoria.turnos.2026-11-05-rubros-revisados', modulo: 'turnos', transversal: false, titulo: 'Rubros revisados', origen: 'navegador', confirmada: null }
     const repetida: Entrada = { ...ENTRADAS[0], titulo: 'Otra con la misma key', origen: 'navegador' }
     // Una tarea que todavía no tenga entrada: las documentadas avanzan a medida que se hacen.
     const libre = armarModulo(DEF.turnos, datos(conEstado({})), '2026-11-06').tareas.find((t) => !t.entrada)!.tarea.id

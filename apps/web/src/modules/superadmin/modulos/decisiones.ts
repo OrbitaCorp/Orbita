@@ -170,9 +170,9 @@ export const DECISIONES: Entrada[] = [
   decisionAbierta({
     modulo: 'gimnasio', slug: 'pedidos-del-kit-sin-tomar', decide: 'Ale', transversal: true, fecha: '2026-10-27',
     titulo: 'Transversal: pedidos del kit que quedaron sin tomar',
-    simple: 'Quedan cinco pedidos de los módulos al kit compartido: el toque de 44 de la llave, la tira de chips de 38 px, la vista previa de mensajes (WhatsApp o chat neutro), el gris sobre primary-bg y un celular de vista previa común. Para cada uno: ¿va al kit, se resuelve en cada módulo o se descarta?',
+    simple: 'Quedan seis pedidos de los módulos al kit compartido: el toque de 44 de la llave, la tira de chips de 38 px, la vista previa de mensajes (WhatsApp o chat neutro), el gris sobre primary-bg, un celular de vista previa común y el gris del número del menú. Para cada uno: ¿va al kit, se resuelve en cada módulo o se descarta?',
     alcance: 'El kit `design-system/reservas` (les cambia a los tres) y, en dos puntos, globals.css de Tienda. La decide Ale; cada responsable dice en su respuesta qué prefiere para su módulo.',
-    foco: 'Lo que Alquileres, Gimnasio y Turnos le pidieron al kit design-system/reservas y el 27/10 no se tomó. El 03/11 se tomaron el Kpi, la barra de guardar y la cabecera del Modal (puntos 1, 2 y 6, ver la entrada "el kit toma el Kpi…"); quedan el toque de 44 de la llave en el medidor común, la tira de chips de 38 px de globals.css, la vista previa de mensajes (WhatsApp o chat neutro), el gris sobre primary-bg y el celular de vista previa.',
+    foco: 'Lo que Alquileres, Gimnasio y Turnos le pidieron al kit design-system/reservas y el 27/10 no se tomó. El 03/11 se tomaron el Kpi, la barra de guardar y la cabecera del Modal (puntos 1, 2 y 6, ver la entrada "el kit toma el Kpi…"); quedan el toque de 44 de la llave en el medidor común, la tira de chips de 38 px de globals.css, la vista previa de mensajes (WhatsApp o chat neutro), el gris sobre primary-bg y el celular de vista previa. El 25/12 se sumó el gris del número del menú.',
     propuesta: `1. ~~**\`Kpi\` con ícono y variación** en el kit~~ **Hecho el 03/11** (entrada "Transversal: el kit toma el Kpi con variación…"): \`Kpi\` con \`Icon?\`, \`tono?\` y \`delta?\` en \`piezas.tsx\`; se borraron \`Kpi\` de Alquileres, \`KpiGym\` de Gimnasio e \`Indicador\` de Turnos.
 2. ~~**Barra de guardar y borrador** en el kit~~ **Hecho el 03/11:** \`useBorrador\` y \`BarraGuardar\` con \`motivo\` (la versión de Gimnasio) en el kit; Alquileres y Turnos migraron.
 3. **El toque de 44 de la llave \`rv-switch\`:** no tocar el kit (el \`::before\` con \`inset: -10px -6px\` ya da 54×44, verificado el 27/10) y que el medidor común de la QA (\`pw/superadmin/visual.cjs\`, en el scratchpad) cuente el pseudo-elemento, como ya hace el de Gimnasio; si se prefiere una caja real de 44, es un \`min-height: 44px\` con el visual adentro.
@@ -180,17 +180,19 @@ export const DECISIONES: Entrada[] = [
 5. **Vista previa de mensajes:** Gimnasio la muestra como WhatsApp (verde) y Alquileres y Turnos como un chat neutro con los colores del panel. Unificar en una pieza del kit (Alan y Mateo proponen la neutra; Ale decide cuál) o dejar las dos.
 6. ~~**La cabecera del \`Modal\` del kit estira su primer \`div\`**~~ **Hecho el 03/11:** estira solo \`.rv-modal-cab-txt\`; Turnos borró su Modal propio y usa el del kit (que sumó \`onEnviar\`, \`encima\` y \`foco\`).
 7. **\`--color-muted\` sobre \`--color-primary-bg\` da 4,37:1:** Turnos pasa esos textos a \`--color-body\` y el kit ya dejó escrito en \`estilo.tsx\` qué tokens sirven para texto (da07e). La alternativa es subir un punto \`--color-muted\` en claro (#5B6B82 da 4,6:1 sobre #EFF6FF), pero eso es \`globals.css\`, de Tienda.
-8. **Un celular de vista previa compartido:** el \`VistaCliente\` de Avanzado de Turnos (marco plano, pantalla con las variables \`--color-*\` del tema) no sabe de turnos; Apariencia tiene otro con iframe. Si el kit quiere un "celular", ese es el candidato.`,
-    abierta: 'Quedan el tercero y el cuarto, que tocan la herramienta de QA y globals.css de Tienda, que está en producción; el quinto, una decisión de diseño entre dos criterios defendibles; el séptimo, que cambia un token de toda la app; y el octavo, API del kit que conviene decidir una vez. El primero, el segundo y el sexto se tomaron el 03/11.',
+8. **Un celular de vista previa compartido:** el \`VistaCliente\` de Avanzado de Turnos (marco plano, pantalla con las variables \`--color-*\` del tema) no sabe de turnos; Apariencia tiene otro con iframe. Si el kit quiere un "celular", ese es el candidato.
+9. **El número del menú de los paneles (\`.rvp-badge\`) da 4,3:1 en claro** (sumado el 25/12, QA de Gimnasio): es \`--color-muted\` sobre \`--color-surface-alt\`, y se ve en los tres paneles. Con \`--color-body\` pasa de 9:1 y el aspecto casi no cambia.`,
+    abierta: 'Quedan el tercero y el cuarto, que tocan la herramienta de QA y globals.css de Tienda, que está en producción; el quinto, una decisión de diseño entre dos criterios defendibles; el séptimo, que cambia un token de toda la app; el octavo, API del kit que conviene decidir una vez; y el noveno, que se ve en los tres paneles. El primero, el segundo y el sexto se tomaron el 03/11.',
     origen: 'pedidos-kit-alquileres.md, pedidos-kit-gimnasio.md y pedidos-kit-turnos.md (26 y 27/10/2026, en el scratchpad de la sesión); el kit tomó el resto el 27/10 (entrada "El kit toma lo que pidieron los módulos", commits f1623 y da07e).',
     archivos: [
-      'apps/web/src/design-system/reservas/piezas.tsx:313',
-      'apps/web/src/design-system/reservas/piezas.tsx:283',
-      'apps/web/src/design-system/reservas/piezas.tsx:185',
+      'apps/web/src/design-system/reservas/piezas.tsx:320',
+      'apps/web/src/design-system/reservas/piezas.tsx:290',
+      'apps/web/src/design-system/reservas/piezas.tsx:189',
       'apps/web/src/design-system/reservas/estilo.tsx:278',
-      'apps/web/src/styles/globals.css:915',
-      'apps/web/src/modules/gimnasio/admin/Socios.tsx:51',
-      'apps/web/src/modules/gimnasio/admin/configuracion/Mensajes.tsx:37',
+      'apps/web/src/design-system/reservas/LayoutPanel.tsx:116',
+      'apps/web/src/styles/globals.css:966',
+      'apps/web/src/modules/gimnasio/admin/Socios.tsx:63',
+      'apps/web/src/modules/gimnasio/admin/configuracion/Mensajes.tsx:40',
       'apps/web/src/modules/alquileres/admin/configuracion/comun.tsx:58',
       'apps/web/src/modules/turnos/admin/configuracion/Mensajes.tsx:53',
       'apps/web/src/modules/turnos/admin/avanzado/ui.tsx:56-57',
@@ -202,23 +204,22 @@ export const DECISIONES: Entrada[] = [
   decisionAbierta({
     modulo: 'gimnasio', slug: 'backend-compartido-pendientes', decide: 'Ale', transversal: true, fecha: '2026-11-03',
     titulo: 'Transversal: lo que el backend compartido de reservas deja para decidir',
-    simple: 'El motor de reservas ya está en producción. Quedan cinco cosas por decidir: cobrar la seña online con Mercado Pago, devolverla sola al cancelar, avisar por WhatsApp, cuándo mandar el recordatorio y cuándo habilitar cada módulo en el alta real.',
-    alcance: 'El backend compartido (`apps/api/src/reservas`) y los tres módulos a la vez; las dos primeras mueven plata de los clientes. La decide Ale; cada responsable dice en su respuesta qué necesita su módulo y cuándo.',
-    foco: 'El motor de reservas está hecho y probado, pero cinco cosas tocan plata o el alta real y las decide Ale: cobrar la seña online, devolverla sola, avisar por WhatsApp, cuándo mandar el recordatorio y habilitar los módulos en el alta real. La sexta, desplegar, se decidió el 04/11.',
-    propuesta: `1. **Cobro online de la seña con Mercado Pago.** Hoy el panel registra pagos a mano (\`POST /reservas/:id/pago\`). Propuesta: al confirmar desde el sitio, si el negocio tiene MP conectado y \`senaPorcentaje > 0\`, crear una preferencia por la seña y dejar la reserva PENDIENTE hasta el webhook, como hace el checkout de Tienda; sin MP conectado, como hoy.
+    simple: 'De las seis cosas que quedaban, cuatro ya están hechas. Falta decidir una acá: si la seña que se pagó online se devuelve sola al cancelar a tiempo. Cuándo se abre cada módulo tiene su propia tarjeta.',
+    alcance: 'El backend compartido (`apps/api/src/reservas`) y los tres módulos a la vez: mueve plata de los clientes. La decide Ale; cada responsable dice en su respuesta qué necesita su módulo.',
+    foco: 'La seña online, el recordatorio, el WhatsApp y desplegar ya están hechos. Queda la devolución: hoy, si alguien cancela a tiempo, el email le dice que se le devuelve la seña y el negocio la devuelve a mano.',
+    propuesta: `1. ~~**Cobro online de la seña con Mercado Pago.**~~ **Hecho:** Mateo el 11/12, en Turnos, y Alan el 23/12, en Alquileres. El cliente paga a la cuenta del negocio. En Alquileres pagarla confirma la reserva; en Turnos sigue decidiendo el negocio.
 2. **Devolución automática al cancelar a tiempo.** Hoy "DEVUELTA" es un aviso al negocio (lo devuelve a mano). Propuesta: reembolso por la API de MP como hace Cancelaciones de Tienda, solo para lo cobrado por MP.
-3. **WhatsApp.** Solo email. Propuesta: cuando los negocios de reservas tengan WhatsApp conectado (el de Orbi), mandar confirmación y cancelación por ahí con plantillas; mientras tanto, el panel arma el texto y abre wa.me.
-4. **El recordatorio del día anterior.** Propuesta: colgarlo del cron de las 22 h (sale entre 2 y 26 horas antes). La opción "a las X horas exactas" necesita un job más de Cloud Scheduler (US$0,10/mes).
-5. **Habilitar Turnos, Alquileres y Gimnasio en el alta real.** Siguen como "Próximamente" (\`MODULOS_PROXIMAMENTE\`). Hace falta que el alta cree la config del módulo (\`PUT /reservas/config\`) y sus recursos, y que cada módulo esté conectado al backend. Propuesta: después de que los tres planes cierren sus tareas de conexión. Ale lo confirmó el 04/11: siguen en "Próximamente" mientras los módulos no estén conectados.
+3. ~~**WhatsApp.**~~ **Hecho en Turnos** por Mateo (recordatorio con email de respaldo). Alquileres y Gimnasio todavía no lo ofrecen en su panel: lo decide cada uno.
+4. ~~**El recordatorio del día anterior.**~~ **Hecho** por Mateo el 03/12: sale las horas antes que elija cada negocio, una sola vez.
+5. **Habilitar cada módulo en el alta real.** Pasó a su propia tarjeta: "Transversal: cuándo sale cada módulo de «Próximamente»".
 6. ~~**Desplegar.**~~ **Decidido el 04/11:** Ale mandó la rama entera a producción (entrada "todo a producción con los módulos en Próximamente…"): \`main\` en Vercel, la migración \`20261103120000_reservas\` con \`prisma-prod.sh migrate deploy\` y la API con \`deploy.sh\`. Las rutas nuevas no afectan a Tienda: son tablas y endpoints que nadie llama hasta que un módulo se conecte.`,
-    abierta: 'Las dos primeras mueven plata de los clientes; la tercera y la cuarta cuestan (WhatsApp, un job de Cloud Scheduler); la quinta abre un cobro nuevo en el alta real. Ninguna se destraba escribiendo código. La sexta, desplegar, se tomó el 04/11.',
-    origen: 'Sesión del 03/11/2026, al terminar el backend compartido (entrada "Transversal: el backend compartido de reservas").',
+    abierta: 'Devolver sola la seña mueve plata de los clientes desde la cuenta de cada negocio.',
+    origen: 'Sesión del 03/11/2026, al terminar el backend compartido (entrada "Transversal: el backend compartido de reservas"). Puesta al día el 25/12/2026.',
     archivos: [
-      'apps/api/src/reservas/README.md:129',
-      'apps/api/src/reservas/reservas.service.ts:465',
-      'apps/api/src/reservas/reservas-avisos.service.ts:18',
-      'apps/web/src/modules/onboarding/alta/modelo.ts:67',
-      'apps/api/prisma/migrations/20261103120000_reservas/migration.sql:1',
+      'apps/api/src/reservas/reservas-avisos.service.ts:259',
+      'apps/api/src/reservas/reservas.service.ts:486',
+      'apps/api/src/reservas/reservas-sena.service.ts:9',
+      'apps/api/src/reservas/reservas-recordatorios.service.ts:35',
     ],
   }),
 
@@ -492,28 +493,6 @@ La cuenta vive en memoria, en cada instancia de Cloud Run, como el límite de pe
       'apps/api/src/storefront/storefront.service.ts:1342',
       'apps/web/src/lib/storefront/forceSSR.ts:189',
       'apps/web/src/pages/tienda/[slug]/index.tsx:30',
-    ],
-  }),
-  decisionAbierta({
-    modulo: 'gimnasio', slug: 'lo-que-falta-para-publicar-la-app-del-equipo', decide: 'Ale', transversal: true, fecha: '2026-12-22',
-    titulo: 'Transversal: lo que falta para publicar la app del equipo en App Store y Play Store',
-    foco: 'Ale decidió publicar la app en las tiendas aunque sea solo para el equipo («la idea es la app publicada y punto»). El código está; faltan las cuentas y resolver con qué cuenta la revisan Apple y Google sin ver datos de clientes.',
-    simple: '¿A nombre de quién se abren las cuentas (la empresa o una persona)? ¿Con qué usuario entran los revisores de las tiendas, y qué ve ese usuario? ¿Va el identificador `site.orbita.app`, que después no se puede cambiar?',
-    alcance: 'La publicación de `apps/mobile`: Firebase (en espera), las cuentas de Apple Developer y Google Play, la cuenta para los revisores y el identificador. La cuenta de Expo ya está. El código, la web y la API ya están. No toca nada de los negocios. La decide Ale.',
-    propuesta: `1. **Expo ya está (22/12) y Firebase quedó en espera (23/12).** Con Expo se compila un instalable (\`eas build --profile preview --platform android\`) para probarla en un Android de verdad sin esperar a las tiendas. Firebase hace falta para que a ese Android le lleguen las notificaciones, y antes hay que permitir crear una clave en la organización de Google: Ale eligió «sin Android por ahora». Cuando se retome, lo recomendado es un proyecto de Google aparte, solo para la app.
-2. **Google Play (USD 25, una vez) cuanto antes.** A una cuenta personal nueva le pide una prueba cerrada con 12 personas durante 14 días antes de publicar: el equipo son cuatro, así que hay que sumar ocho o abrir la cuenta a nombre de la empresa (que pide más papeles). La verificación tarda días.
-3. **Apple Developer (USD 99 por año).** A nombre de una persona figura su nombre legal como vendedor; a nombre de la empresa pide un número D-U-N-S, que tarda.
-4. **La cuenta para los revisores: resuelto el 23/12 con una cuenta de demostración** (rol \`REVISOR\`, que ve negocios de ejemplo y a la que la API le niega todo lo real). Lo que se había planteado: no darles una del equipo. El superadmin muestra los datos de todos los negocios. Hace falta un usuario que vea datos de ejemplo (un rol de demostración, o una instalación de prueba) y una forma de pasar el código que el login manda por mail. Sin esto no se puede mandar a revisión.
-5. **Si la rechazan por ser de uso interno** (puede pasar: las tiendas son para apps del público), repartirla en privado: TestFlight en iPhone y la pista de prueba interna en Google Play.
-6. **El identificador \`site.orbita.app\`:** dejarlo.
-
-Los requisitos de Apple y de Google cambian: confirmarlos en sus páginas antes de pagar.`,
-    abierta: 'Son cuentas, plata y qué datos se le muestran a un tercero (los revisores): no se resuelve con código hasta que se decida.',
-    origen: 'Los pedidos de Ale del 22/12/2026 («es una app móvil para ver los administradores nomás» y «quiero publicar igual… la idea es la app publicada y punto»). Reemplaza a la decisión del 07/12 sobre las cuentas para publicar la app de los negocios. Los pasos están en `apps/mobile/README.md`, § Compilar y publicar.',
-    archivos: [
-      'apps/mobile/README.md:1',
-      'apps/mobile/app.json:1',
-      'apps/mobile/eas.json:1',
     ],
   }),
 ]
