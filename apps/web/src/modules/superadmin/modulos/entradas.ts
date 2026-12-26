@@ -189,17 +189,26 @@ const F06D = '2026-12-06'
 const F11D = '2026-12-11'
 const F12D = '2026-12-12'
 const F29N = '2026-11-29'
-// Lunes 07/12: la app de iOS y Android y sus notificaciones (sesión del 06 y 07/12).
+// Lunes 07/12: el panel de Gimnasio con su ruta (sesión del 06 y 07/12).
 const F07D = '2026-12-07'
-// Lunes 21/12: lo de main traído a la rama, el bloqueo de la app para el equipo y el superadmin en el celular.
+// Lunes 21/12: lo de main traído a la rama y el superadmin en el celular.
 const F21D = '2026-12-21'
 const F22D = '2026-12-22'
-const F23D = '2026-12-23'
+// Gimnasio al cierre del ciclo (24/12): lo que ya estaba hecho, cada tarea con el día que le tocaba en el plan.
+const F04D = '2026-12-04'
+const F09D = '2026-12-09'
+const F10D = '2026-12-10'
+const F14D = '2026-12-14'
+const F15D = '2026-12-15'
+const F16D = '2026-12-16'
+const F17D = '2026-12-17'
+const F24D = '2026-12-24'
+const F25D = '2026-12-25'
 
 export const ENTRADAS: Entrada[] = [
   // ─── Transversal · la sección Módulos ───────────────────────────────────────
   entrada({
-    modulo: 'gimnasio', fecha: F, slug: 'seccion-modulos', tipo: 'tarea', quien: 'Ale', transversal: true,
+    modulo: 'gimnasio', fecha: F, slug: 'seccion-modulos', tipo: 'tarea', confirmada: '2026-12-24', quien: 'Ale', transversal: true,
     titulo: 'Transversal: sección Módulos del superadmin',
     foco: 'Pestaña Módulos del superadmin con el plan diario de Turnos, Alquileres y Gimnasio, sus entradas de auditoría y las decisiones abiertas. Solo visual: los datos viven en la web y lo que se marca, en el navegador.',
     que: `Se creó la sección Módulos del superadmin (Interno → Módulos, \`/superadmin?seccion=modulos\`): cuatro tarjetas (Tienda, Turnos, Gimnasio y Alquileres) con responsable, fin estimado, progreso y semáforo, y la vista de cada módulo con las pestañas Plan, Auditoría y Resumen.
@@ -701,7 +710,7 @@ ${comoQuedo('alquileres', ['Exportar · 1280', 'configuracion-calendarios-1280.w
 
   // ─── Gimnasio · Ale ─────────────────────────────────────────────────────────
   entrada({
-    modulo: 'gimnasio', fecha: F, slug: 'grilla-y-reserva', tipo: 'tarea', quien: 'Ale',
+    modulo: 'gimnasio', fecha: F, slug: 'grilla-y-reserva', tipo: 'tarea', confirmada: '2026-12-24', quien: 'Ale',
     titulo: 'Gimnasio: grilla semanal, reserva de lugar y lista de espera',
     foco: 'Clases con cupo, profe y sala en una grilla que se repite cada semana; se reserva el lugar sin registrarse y, si la clase está llena, la lista de espera avanza sola.',
     que: `Cada negocio tiene una grilla semanal de clases (actividad, día, hora, profe, sala y cupo) que se repite todas las semanas y se edita desde el panel (Clases → Grilla semanal).
@@ -724,7 +733,7 @@ ${comoQuedo('gimnasio', ['Sitio · 1280', 'sitio-1280.webp'], ['Reserva · 390',
   }),
 
   entrada({
-    modulo: 'gimnasio', fecha: F, slug: 'planes', tipo: 'tarea', quien: 'Ale',
+    modulo: 'gimnasio', fecha: F, slug: 'planes', tipo: 'tarea', confirmada: '2026-12-24', quien: 'Ale',
     titulo: 'Gimnasio: planes de prueba, clase suelta, pack y membresía',
     foco: 'Cuatro tipos de plan para todos los rubros: prueba gratis una vez por persona, clase suelta, pack que se descuenta al reservar y membresía con tope semanal o pase libre.',
     que: `Todos los rubros usan los mismos cuatro tipos de plan, cada uno con precio, vigencia en días y si se ofrece en el sitio:
@@ -747,7 +756,7 @@ ${comoQuedo('gimnasio', ['Mis clases · 390', 'mis-clases-390.webp'])}`,
   }),
 
   entrada({
-    modulo: 'gimnasio', fecha: F, slug: 'socios-vencimientos', tipo: 'tarea', quien: 'Ale',
+    modulo: 'gimnasio', fecha: F, slug: 'socios-vencimientos', tipo: 'tarea', confirmada: '2026-12-24', quien: 'Ale',
     titulo: 'Gimnasio: socios con plan, vencimiento y aviso a 7 días',
     foco: 'Cada socio con su plan, vencimiento, clases que le quedan y asistencia; los que vencen en los próximos 7 días van primero, con un aviso arriba y la renovación desde la ficha.',
     que: `Socios (Atletas en crossfit; Alumnos o Participantes en otros rubros) muestra a cada persona con su plan, cuándo vence, cuántas clases le quedan (pack o tope semanal) y su asistencia de los últimos 30 días.
@@ -767,7 +776,7 @@ ${comoQuedo('gimnasio', ['Socios · 1280', 'panel-socios-1280.webp'], ['Socios �
   }),
 
   entrada({
-    modulo: 'gimnasio', fecha: F, slug: 'check-in-y-pagina-publica', tipo: 'tarea', quien: 'Ale',
+    modulo: 'gimnasio', fecha: F, slug: 'check-in-y-pagina-publica', tipo: 'tarea', confirmada: '2026-12-24', quien: 'Ale',
     titulo: 'Gimnasio: check-in y página pública',
     foco: 'Check-in desde la lista de asistencia de cada clase en el panel y desde Mis clases; página pública con hoy, la semana, los planes, cómo llegar y Mis clases.',
     que: `**Check-in**, en los dos lados:
@@ -792,7 +801,7 @@ ${comoQuedo('gimnasio', ['Clases del día · 1280', 'panel-clases-1280.webp'], [
   }),
 
   entrada({
-    modulo: 'gimnasio', fecha: F, slug: 'panel-e-ingresos', tipo: 'tarea', quien: 'Ale',
+    modulo: 'gimnasio', fecha: F, slug: 'panel-e-ingresos', tipo: 'tarea', confirmada: '2026-12-24', quien: 'Ale',
     titulo: 'Gimnasio: panel con clases, socios, ingresos y configuración',
     foco: 'El panel del gimnasio tiene cuatro secciones: Clases (el día y la grilla), Socios, Ingresos por período y por plan, y Configuración con horarios, actividades, profes, planes y calendarios.',
     que: `Cuatro secciones:
@@ -816,7 +825,7 @@ ${comoQuedo('gimnasio', ['Ingresos · 1280', 'panel-ingresos-1280.webp'], ['Ingr
   }),
 
   entrada({
-    modulo: 'gimnasio', fecha: F, slug: 'un-motor-para-clases-con-cupo', tipo: 'decisión', quien: 'Ale',
+    modulo: 'gimnasio', fecha: F, slug: 'un-motor-para-clases-con-cupo', tipo: 'decisión', confirmada: '2026-12-24', quien: 'Ale',
     titulo: 'Gimnasio: un solo motor para todos los rubros con cupo',
     foco: 'Gimnasio, crossfit, funcional, yoga y pilates, danza, artes marciales, natación y talleres comparten un solo motor; lo que cambia por rubro son los datos y los nombres.',
     que: `Los ocho rubros usan la misma grilla semanal con cupo, profe y sala; los mismos cuatro tipos de plan; los mismos socios, check-in y lista de espera; y las mismas pantallas. Lo que cambia por rubro está en los datos: actividades, salas, profes, planes y precios por defecto, fotos y cómo se llama cada cosa (Coach y Atletas en crossfit, Sensei en artes marciales, Tallerista y Participantes en talleres). Desde el pulido final (commit 6c542) cada rubro tiene su foto de portada; natación, danza y artes marciales usan la más neutra que hay porque faltan fotos propias (pileta, salón de baile, dojo).`,
@@ -831,7 +840,7 @@ ${comoQuedo('gimnasio', ['Ingresos · 1280', 'panel-ingresos-1280.webp'], ['Ingr
   }),
 
   entrada({
-    modulo: 'gimnasio', fecha: F, slug: 'qa-responsive-gimnasio', tipo: 'tarea', quien: 'Ale',
+    modulo: 'gimnasio', fecha: F, slug: 'qa-responsive-gimnasio', tipo: 'tarea', confirmada: '2026-12-24', quien: 'Ale',
     titulo: 'Gimnasio: QA responsive en 390, 768 y 1280',
     foco: 'Recorrida en el navegador de cinco rubros en cuatro anchos y 294 verificaciones de flujos: arreglos de recarga, datos de ejemplo coherentes, check-in y contraste.',
     que: `Se recorrieron en el navegador cinco rubros a 1280, 768, 390 y 390 en oscuro, con 294 verificaciones de flujos en Playwright a 1280 y a 390 con toque. Lo que se arregló (commit b1b1c):
@@ -854,7 +863,7 @@ ${comoQuedo('gimnasio', ['Ingresos · 1280', 'panel-ingresos-1280.webp'], ['Ingr
 
   // ─── Transversal (en Gimnasio, el módulo de Ale) ────────────────────────────
   entrada({
-    modulo: 'gimnasio', fecha: F, slug: 'lib-reservas', tipo: 'tarea', quien: 'Ale', transversal: true,
+    modulo: 'gimnasio', fecha: F, slug: 'lib-reservas', tipo: 'tarea', confirmada: '2026-12-24', quien: 'Ale', transversal: true,
     titulo: 'Transversal: lib/reservas, la lógica compartida de reservas',
     foco: 'Reglas puras de calendario y de plata para Alquileres, Gimnasio, el alta y Turnos: fechas, solapamiento, disponibilidad, precio, estadía e iCal, con 40 tests.',
     que: `\`apps/web/src/lib/reservas/\` es una librería de funciones puras: sin React, sin estado, sin leer el navegador ni la hora actual (el "hoy" entra como parámetro). Cada archivo con sus tests de vitest, 40 en total:
@@ -881,7 +890,7 @@ La usan Alquileres, Gimnasio, el kit de reservas, los pasos de reservas del alta
   }),
 
   entrada({
-    modulo: 'gimnasio', fecha: F, slug: 'kit-reservas', tipo: 'tarea', quien: 'Ale', transversal: true,
+    modulo: 'gimnasio', fecha: F, slug: 'kit-reservas', tipo: 'tarea', confirmada: '2026-12-24', quien: 'Ale', transversal: true,
     titulo: 'Transversal: kit design-system/reservas',
     foco: 'La UI compartida de Alquileres, Gimnasio y los pasos de reservas del alta (prefijo rv-): calendario de día y de rango, campos, modales que en celular son hoja inferior, indicadores, barras y el panel con cajón.',
     que: `\`apps/web/src/design-system/reservas/\` es el kit visual de reservas, con las mismas reglas que \`lib/reservas\`: no sabe de ningún módulo.
@@ -904,7 +913,7 @@ La QA (commit 8ebb7) lo ajustó en celular: el cajón llega hasta abajo, el moda
   }),
 
   entrada({
-    modulo: 'gimnasio', fecha: F, slug: 'modulos-independientes', tipo: 'decisión', quien: 'Ale', transversal: true,
+    modulo: 'gimnasio', fecha: F, slug: 'modulos-independientes', tipo: 'decisión', confirmada: '2026-12-24', quien: 'Ale', transversal: true,
     titulo: 'Transversal: módulos independientes, lo compartido solo en lib/reservas y el kit',
     foco: 'Turnos, Alquileres y Gimnasio no se importan entre sí; lo que comparten vive en lib/reservas y design-system/reservas, que no conocen a ningún módulo, y eslint lo hace cumplir.',
     que: `Turnos, Alquileres y Gimnasio no se importan entre sí ni importan el alta. Lo que comparten vive en dos lugares que no conocen a ningún módulo: \`lib/reservas\` (reglas de calendario y de plata) y \`design-system/reservas\` (el kit \`rv-\`). El único que conoce a los cuatro módulos es el alta, en un solo sentido. El porqué está escrito en \`lib/reservas/README.md\`, y eslint lo hace cumplir con \`no-restricted-imports\`: un import de un módulo a otro, o de lo compartido a un módulo, es error. Alquileres y Gimnasio tampoco dependen de Tienda ni de la landing.`,
@@ -934,7 +943,7 @@ La QA (commit 8ebb7) lo ajustó en celular: el cajón llega hasta abajo, el moda
   }),
 
   entrada({
-    modulo: 'gimnasio', fecha: F, slug: 'modulos-solo-visual', tipo: 'decisión', quien: 'Ale', transversal: true,
+    modulo: 'gimnasio', fecha: F, slug: 'modulos-solo-visual', tipo: 'decisión', confirmada: '2026-12-24', quien: 'Ale', transversal: true,
     titulo: 'Transversal: Módulos es solo visual, sin backend',
     foco: 'La sección Módulos no usa la API ni la base: el plan, las entradas y las decisiones viven en la web, y lo que se marca queda en el navegador de quien lo marca.',
     que: `La primera versión de Módulos (commit 82f05) guardaba el plan y las entradas en el tablero de auditoría de la API: un ítem por plan y uno por entrada, sembrados al listar el tablero y con reglas en el servicio. El 26/10 pasó todo a la web:
@@ -955,7 +964,7 @@ En el cliente de la API (\`lib/platform/api.ts\`) se sacaron los campos que se h
   }),
 
   entrada({
-    modulo: 'gimnasio', fecha: F, slug: 'qa-superadmin', tipo: 'tarea', quien: 'Ale', transversal: true,
+    modulo: 'gimnasio', fecha: F, slug: 'qa-superadmin', tipo: 'tarea', confirmada: '2026-12-24', quien: 'Ale', transversal: true,
     titulo: 'Transversal: QA de la sección Módulos y del superadmin en 390, 768 y 1280',
     foco: 'Recorrida en el navegador de la sección Módulos (119 verificaciones de flujos) y arreglos en la barra del superadmin, la Auditoría general y el Documento: 44 px, contraste AA y foco.',
     que: `Se recorrió en el navegador la sección Módulos a 1280, 768 y 390, en claro y en oscuro, con 119 verificaciones de flujos (en ese momento con la API simulada a partir de los datos reales). Lo que se arregló (commit 0c9df):
@@ -998,7 +1007,7 @@ ${comoQuedo('gimnasio', ['Resumen de un módulo · 1280', 'superadmin-modulos-re
 
   // ─── Transversal · el alta única ────────────────────────────────────────────
   entrada({
-    modulo: 'gimnasio', fecha: F, slug: 'alta-unica', tipo: 'tarea', quien: 'Ale', transversal: true,
+    modulo: 'gimnasio', fecha: F, slug: 'alta-unica', tipo: 'tarea', confirmada: '2026-12-24', quien: 'Ale', transversal: true,
     titulo: 'Transversal: alta única con los cuatro módulos',
     foco: 'Un solo alta para Tienda, Turnos, Alquileres y Gimnasio: arranca eligiendo el módulo y cada uno sigue su recorrido; en el alta real, Tienda sigue igual y los otros tres salen como "Próximamente".',
     que: `El alta se mudó de \`modules/turnos/onboarding\` a \`modules/onboarding/alta\`: ya no es de Turnos, es de los cuatro módulos. Arranca con el paso Módulo (cuatro tarjetas, ver el diseño "Paso Módulo con cuatro tarjetas") y el arco de arriba suma las estaciones del módulo elegido:
@@ -1044,7 +1053,7 @@ Los pasos comunes cambian sus textos según el módulo (\`textos.ts\`, un mapa p
   }),
 
   entrada({
-    modulo: 'gimnasio', fecha: F, slug: 'alta-real-sin-codigo-de-reservas', tipo: 'tarea', quien: 'Ale', transversal: true,
+    modulo: 'gimnasio', fecha: F, slug: 'alta-real-sin-codigo-de-reservas', tipo: 'tarea', confirmada: '2026-12-24', quien: 'Ale', transversal: true,
     titulo: 'Transversal: el alta real no baja el código de Alquileres ni de Gimnasio',
     foco: 'En /onboarding/rubro, /onboarding/plan y /onboarding/pago-retorno no se descarga nada de Alquileres, Gimnasio, el kit ni lib/reservas: se carga recién al elegir uno de esos módulos.',
     que: `En el alta real Alquileres y Gimnasio están en "Próximamente", así que su código no tiene por qué llegar al navegador. Antes, las páginas reales del alta arrastraban 13 archivos de \`modules/alquileres\`, \`modules/gimnasio\`, \`design-system/reservas\` y \`lib/reservas\`. Ahora:
@@ -1064,7 +1073,7 @@ La QA del alta (88a99) lo revisó chunk por chunk: el alta real sigue sin bajar 
   }),
 
   entrada({
-    modulo: 'gimnasio', fecha: F, slug: 'alta-paso-modulo', tipo: 'diseño', quien: 'Ale', transversal: true,
+    modulo: 'gimnasio', fecha: F, slug: 'alta-paso-modulo', tipo: 'diseño', confirmada: '2026-12-24', quien: 'Ale', transversal: true,
     titulo: 'Transversal: paso Módulo del alta con cuatro tarjetas',
     foco: 'El primer paso del alta pasó de dos tarjetas (Tienda y "Turnos y reservas") a cuatro (Tienda, Turnos, Alquileres y Gimnasio), en una columna en celular y dos desde tablet.',
     que: `Antes el paso Módulo ofrecía dos opciones: Tienda online y "Turnos y reservas" en Próximamente, que prometía "agenda por profesional, sala, cancha o clase con cupo". Ahora son cuatro tarjetas, una por módulo, cada una con qué trae y para quién es:
@@ -1368,7 +1377,7 @@ Las capturas del después (207 archivos en cuatro anchos, en el scratchpad de la
 
   // ─── Gimnasio · Ale · rediseño ──────────────────────────────────────────────
   entrada({
-    modulo: 'gimnasio', fecha: F, slug: 'todo-en-el-sidebar', tipo: 'diseño', quien: 'Ale',
+    modulo: 'gimnasio', fecha: F, slug: 'todo-en-el-sidebar', tipo: 'diseño', confirmada: '2026-12-24', quien: 'Ale',
     titulo: 'Gimnasio al estándar de Órbita: todas las secciones en el sidebar',
     foco: 'Un solo panel para los ocho rubros con la barra lateral de Tienda: Hoy (Clases, Alumnos, Ingresos), Negocio (Equipo, Actividades y salas, Planes y precios), Reservas (Reglas, Días sin clases, Mensajes, Pagos), Calendarios y Configuración con Datos del negocio y Horarios; antes eran cuatro ítems y una columna de pestañas.',
     que: `Mismo pedido de Ale que en los otros módulos ("todo en el sidebar", "minimalista pero el estándar visual de Órbita"). El panel de Gimnasio tenía Clases, Atletas, Ingresos y Configuración, y adentro de Configuración una columna de siete pestañas. Ahora usa \`LayoutPanel\` v2 (el armazón de Tienda, entrada transversal "LayoutPanel v2") y la barra lateral completa, la misma para los ocho rubros (\`RUBROS_GYM\`: cambia el rótulo de la gente, Alumnos, Socios o Participantes, y el del profe, Coach, Instructora, Sensei…, no las secciones):
@@ -1395,7 +1404,7 @@ En las capturas, Configuración a 1280 antes (cuatro ítems y la columna de pest
   }),
 
   entrada({
-    modulo: 'gimnasio', fecha: F, slug: 'header-del-panel', tipo: 'tarea', quien: 'Ale',
+    modulo: 'gimnasio', fecha: F, slug: 'header-del-panel', tipo: 'tarea', confirmada: '2026-12-24', quien: 'Ale',
     titulo: 'Gimnasio: header del estándar con buscador, avisos y cuenta',
     foco: 'Miga, fecha de la demo, buscador que encuentra secciones, clases de hoy, el equipo y los alumnos, campanita con lo que necesita atención (lista de espera, planes por vencer, clases completas o sin profe) y la cuenta del dueño del rubro.',
     que: `Con \`LayoutPanel\` v2, el panel de Gimnasio tiene el header completo de Tienda (\`Panel.tsx\`): \`producto="Gimnasio"\`, el rubro, la fecha de la demo ("Sáb 14 nov · 10:40", \`FECHA_DEMO\`), el link al sitio ("Lo que ven tus alumnos para reservar") y:
@@ -1419,7 +1428,7 @@ ${comoQuedo('gimnasio', ['Campanita · 1280', 'header-avisos-1280.webp'], ['Caj�
   }),
 
   entrada({
-    modulo: 'gimnasio', fecha: F, slug: 'configuracion-en-secciones', tipo: 'tarea', quien: 'Ale',
+    modulo: 'gimnasio', fecha: F, slug: 'configuracion-en-secciones', tipo: 'tarea', confirmada: '2026-12-24', quien: 'Ale',
     titulo: 'Gimnasio: Configuración partida en secciones del sidebar y piezas comunes del panel',
     foco: 'Configuracion.tsx (con su columna de pestañas) se borró; cada sección es una página de admin/configuracion/ (39 a 186 líneas) más admin/Equipo.tsx; lo común (useBorrador, BarraGuardar con motivo, Swatches como radios, KpiGym) vive en admin/piezas.tsx.',
     que: `\`admin/Configuracion.tsx\` tenía adentro las pestañas y su propia columna para elegirlas. Se borró (\`git rm\`) y cada sección es una página en \`admin/configuracion/\`: Negocio (39 líneas), Horarios (41), Reglas (56), Planes (57), Actividades (81), Bloqueos (79), Calendarios (76), Mensajes (186) y Pagos (93), más \`admin/Equipo.tsx\` (143). Todas usan \`rv-pagina rv-pagina--form\` (880 px) salvo Equipo, que es un listado.
@@ -1444,7 +1453,7 @@ Lo que se hizo en cada sección nueva está en "Secciones nuevas con contenido r
   }),
 
   entrada({
-    modulo: 'gimnasio', fecha: F, slug: 'secciones-nuevas', tipo: 'tarea', quien: 'Ale',
+    modulo: 'gimnasio', fecha: F, slug: 'secciones-nuevas', tipo: 'tarea', confirmada: '2026-12-24', quien: 'Ale',
     titulo: 'Gimnasio: secciones nuevas con contenido real',
     foco: 'Equipo (profes con color, actividades e invitación; dar de baja deja sus clases sin profe), Actividades y salas, Planes y precios, Reglas de reserva, Días sin clases, Recordatorios y mensajes (WhatsApp con variables y vista previa), Pagos (Mercado Pago, mostrador, renovaciones) y Calendarios (.ics).',
     que: `Con todo en el sidebar aparecieron secciones nuevas, todas con datos de ejemplo en \`datos/index.ts\`:
@@ -1486,7 +1495,7 @@ ${comoQuedo('gimnasio', ['Equipo · 1280', 'secciones-equipo-1280.webp'], ['Reco
   }),
 
   entrada({
-    modulo: 'gimnasio', fecha: F, slug: 'clases-como-listado', tipo: 'diseño', quien: 'Ale',
+    modulo: 'gimnasio', fecha: F, slug: 'clases-como-listado', tipo: 'diseño', confirmada: '2026-12-24', quien: 'Ale',
     titulo: 'Gimnasio: Clases, el día y la grilla como un listado de Tienda',
     foco: 'Segmentado Día / Grilla semanal y "Nueva clase" en el encabezado; el día con la tira de siete días, una fila por clase (hora en mono, actividad, profe con su punto de color, barra de cupo y chips) y el detalle en un modal; la grilla con una columna por día y un chip por clase con el borde del color de la actividad.',
     que: `Clases era una lista de tarjetas con el día y, aparte, la grilla. Ahora es un listado del estándar de Tienda (\`Clases.tsx\`):
@@ -1513,7 +1522,7 @@ El 27/10 la QA ajustó la tira en celular: el día elegido queda entero a la vis
   }),
 
   entrada({
-    modulo: 'gimnasio', fecha: F, slug: 'alumnos', tipo: 'diseño', quien: 'Ale',
+    modulo: 'gimnasio', fecha: F, slug: 'alumnos', tipo: 'diseño', confirmada: '2026-12-24', quien: 'Ale',
     titulo: 'Gimnasio: Alumnos (antes Atletas) con indicadores, filtros en tira y paginado',
     foco: 'La sección pasó a llamarse Alumnos (Socios en el gimnasio tradicional, Participantes en talleres); arriba, el aviso de quiénes vencen en 7 días y cuatro indicadores; filtros con cuenta por estado en una tira, buscador sin tildes, tabla con sigla en color fijo y "Mostrar 25 más".',
     que: `"Atletas" pasó a **Alumnos** (es el rótulo de crossfit, funcional, yoga, danza, artes marciales y natación; el gimnasio tradicional dice Socios y los talleres, Participantes). La pantalla (\`Socios.tsx\`):
@@ -1541,7 +1550,7 @@ El texto "Un cupo por atleta" del sitio pasó a "Un cupo por alumno".`,
   }),
 
   entrada({
-    modulo: 'gimnasio', fecha: F27, slug: 'ingresos-comparaciones-honestas', tipo: 'diseño', quien: 'Ale',
+    modulo: 'gimnasio', fecha: F27, slug: 'ingresos-comparaciones-honestas', tipo: 'diseño', confirmada: '2026-12-24', quien: 'Ale',
     titulo: 'Gimnasio: Ingresos como tablero del estándar, con comparaciones honestas',
     foco: 'Cuatro indicadores con ícono y variación, "Por semana" con Barras del kit y tres listas con barra fina (por plan, ocupación por actividad, asistencia por día); el período en curso se compara con el mismo tramo del anterior y sin historial no se inventa un delta.',
     que: `Ingresos (\`Ingresos.tsx\`) es el tablero del panel de Tienda: el segmentado Este mes / Mes pasado / Últimos 3 meses, cuatro \`KpiGym\` con ícono y variación (Ingresos, Alumnos al día, Vencen en 7 días, Ocupación), "Por semana" con \`Barras\` del kit (una serie, un acento, el valor solo en la columna más alta y al foco) y tres listas con barra fina (\`.gii-filas\`): por plan, ocupación por actividad y asistencia por día de la semana. Las ventas se cuentan por la fecha en que arrancó el plan (y una renovación por vigencia desde el alta), más las clases sueltas (\`ventasEntre\`).
@@ -1572,7 +1581,7 @@ Con los datos de ejemplo da "▲ 11,3 % · 57 ventas · vs. 1 al 14 de octubre" 
   }),
 
   entrada({
-    modulo: 'gimnasio', fecha: F27, slug: 'qa-rediseno', tipo: 'tarea', quien: 'Ale',
+    modulo: 'gimnasio', fecha: F27, slug: 'qa-rediseno', tipo: 'tarea', confirmada: '2026-12-24', quien: 'Ale',
     titulo: 'Gimnasio: QA del rediseño en 1280, 768, 390 y 390 oscuro, y los arreglos del 27/10',
     foco: '459 verificaciones con Playwright y 0 fallas en cuatro anchos; las 13 fallas del 26/10 eran tres cosas (flechas de 27 px, llaves que el medidor no contaba y un contraste medido contra el fondo equivocado); se borraron los parches locales que el kit tomó.',
     que: `Antes: \`tsc\` 0 errores en \`modules/gimnasio\` y \`pages/gimnasio-demo\`, eslint 0 errores (solo \`no-img-element\`, aceptados), vitest 14/14 (\`datos/__tests__/reglas.test.ts\`).
@@ -1603,7 +1612,7 @@ ${comoQuedo('gimnasio', ['Tira de Clases con "Semana siguiente" · 390', 'qa-cla
   }),
 
   entrada({
-    modulo: 'gimnasio', fecha: F, slug: 'alumnos-y-equipo', tipo: 'decisión', quien: 'Ale',
+    modulo: 'gimnasio', fecha: F, slug: 'alumnos-y-equipo', tipo: 'decisión', confirmada: '2026-12-24', quien: 'Ale',
     titulo: 'Gimnasio: Atletas pasa a Alumnos y los profes van a Equipo',
     foco: '"Atletas" pasó a Alumnos solo en crossfit, funcional, yoga, danza, artes marciales y natación (el gimnasio tradicional sigue con Socios y los talleres con Participantes); los profes salieron de Actividades y salas a una sección Equipo, y dar de baja no borra sus clases: quedan sin profe.',
     que: `1. **Alumnos:** \`socio: 'Alumno/a'\` y \`socios: 'Alumnos'\` en seis rubros (\`RUBROS_GYM\`); el gimnasio tradicional sigue con **Socios** y los talleres con **Participantes**. El texto "Un cupo por atleta" del sitio pasó a "Un cupo por alumno".
@@ -1696,7 +1705,7 @@ ${comoQuedo('gimnasio', ['Tira de Clases con "Semana siguiente" · 390', 'qa-cla
 
   // ─── Transversal · el kit y el armazón (en Gimnasio, el módulo de Ale) ─────
   entrada({
-    modulo: 'gimnasio', fecha: F, slug: 'layoutpanel-v2', tipo: 'tarea', quien: 'Ale', transversal: true,
+    modulo: 'gimnasio', fecha: F, slug: 'layoutpanel-v2', tipo: 'tarea', confirmada: '2026-12-24', quien: 'Ale', transversal: true,
     titulo: 'Transversal: LayoutPanel v2, el armazón del panel de Tienda para los módulos',
     foco: 'El armazón del kit pasó de una barra con ítems sueltos y un header mínimo al estándar de Tienda: grupos rotulados, sub-secciones plegables, header de 64 px con miga, buscador (Ctrl K), fecha, tema, campanita y cuenta, el contenido scrolleando adentro de main y el cajón en celular.',
     que: `Para que los tres paneles fueran "el estándar de Órbita" sin importar nada de Tienda (regla "Módulos independientes"), el armazón \`LayoutPanel\` del kit \`design-system/reservas\` se reescribió con las medidas y el lenguaje de \`layouts/AdminLayout\`, \`Sidebar\` y \`Header\` de Tienda, sin su sesión ni su API:
@@ -1720,7 +1729,7 @@ Antes el armazón era una barra con ítems sueltos y un header con el nombre del
   }),
 
   entrada({
-    modulo: 'gimnasio', fecha: F27, slug: 'kit-toma-los-pedidos', tipo: 'diseño', quien: 'Ale', transversal: true,
+    modulo: 'gimnasio', fecha: F27, slug: 'kit-toma-los-pedidos', tipo: 'diseño', confirmada: '2026-12-24', quien: 'Ale', transversal: true,
     titulo: 'Transversal: el kit toma lo que pidieron los módulos',
     foco: 'Contrastes AA del armazón LayoutPanel (ítem y sub-sección activos, badge, sigla, contador y links en tinta del acento sobre su fondo claro), Sigla con paleta 700, chip apretado tintado, segmentado y chip gris en color-body, botón de peligro con el rojo de los chips, scroll arriba al cambiar de sección, Switch suelto, Nota que envuelve, Area con ref, Campo disabled.',
     que: `Alquileres y Gimnasio anotaron lo que necesitaron del kit \`design-system/reservas\` y lo resolvieron mientras tanto con parches locales (\`pedidos-kit-alquileres.md\` y \`pedidos-kit-gimnasio.md\`, en el scratchpad de la sesión). El 27/10 el kit tomó lo que era suyo (commit f1623) y los módulos borraron sus parches:
@@ -2031,7 +2040,7 @@ ${comoQuedo('turnos', ['Horarios con los siete días · 390', 'qa-horarios-390.w
 
   // ─── 03/11/2026 · el backend compartido de reservas ─────────────────────────
   entrada({
-    modulo: 'gimnasio', fecha: F3, slug: 'un-motor-para-los-tres', tipo: 'decisión', quien: 'Ale', transversal: true,
+    modulo: 'gimnasio', fecha: F3, slug: 'un-motor-para-los-tres', tipo: 'decisión', confirmada: '2026-12-24', quien: 'Ale', transversal: true,
     titulo: 'Transversal: un solo backend de reservas para Turnos, Alquileres y Gimnasio',
     foco: 'Se deja de pensar un backend por módulo (el de Turnos, appointments, se había borrado el 26/10): los tres comparten un motor de reservas en apps/api/src/reservas, y cada módulo sigue siendo dueño de su panel y su sitio.',
     que: `Hasta el 26/10 la idea era que cada módulo tuviera su backend cuando lo necesitara, y Turnos había tenido uno propio (\`appointments\`, cinco ramas que se borraron sin llegar a \`main\`). El 03/11 Ale pidió otra cosa: *"eliminar lo del backend de turnos, dejar uno profesional de lo que es los 3 y que compartan, cubriendo toda la integridad de turnos: si dos tocan el botón al mismo tiempo, si se cancela, si no completa"*.
@@ -2053,7 +2062,7 @@ Lo que no cambia: la sección Módulos del superadmin sigue siendo solo visual, 
   }),
 
   entrada({
-    modulo: 'gimnasio', fecha: F3, slug: 'backend-compartido-de-reservas', tipo: 'tarea', quien: 'Ale', transversal: true,
+    modulo: 'gimnasio', fecha: F3, slug: 'backend-compartido-de-reservas', tipo: 'tarea', confirmada: '2026-12-24', quien: 'Ale', transversal: true,
     titulo: 'Transversal: el backend compartido de reservas, con su integridad probada contra Postgres',
     foco: 'Módulo apps/api/src/reservas: modelo, migración, motor con candado por recurso, retenciones que vencen solas, cancelación con lista de espera, reprogramación, rutas del panel y del sitio, cliente tipado en la web y tests (26 de dominio, 25 unitarios, 15 e2e).',
     que: `## El modelo
@@ -2128,7 +2137,7 @@ El cobro online de la seña (Mercado Pago), la devolución automática, WhatsApp
   }),
 
   entrada({
-    modulo: 'gimnasio', fecha: F3, slug: 'merge-con-main', tipo: 'tarea', quien: 'Ale', transversal: true,
+    modulo: 'gimnasio', fecha: F3, slug: 'merge-con-main', tipo: 'tarea', confirmada: '2026-12-24', quien: 'Ale', transversal: true,
     titulo: 'Transversal: la rama de los módulos al día con main (139 commits) y el typecheck de la web en Windows',
     foco: 'feat/turnos-visual estaba 139 commits atrás de origin/main (staging, Marketing, WhatsApp con Orbi, Difusión); se mergeó con dos conflictos en el superadmin y se arregló un nombre de archivo que rompía el typecheck en Windows y macOS.',
     que: `- **Merge de \`origin/main\`** (commit 56c40): solo dos archivos en conflicto, los dos del superadmin, porque \`main\` sumó Marketing e Instagram al menú y la rama había sumado Módulos: quedaron las tres secciones. \`pages/superadmin/index.tsx\` conserva el título de la pestaña de la rama y el retorno a "Conectar Claude" de \`main\`.
@@ -2143,7 +2152,7 @@ El cobro online de la seña (Mercado Pago), la devolución automática, WhatsApp
   }),
 
   entrada({
-    modulo: 'gimnasio', fecha: F3, slug: 'kit-kpi-guardar-modal', tipo: 'diseño', quien: 'Ale', transversal: true,
+    modulo: 'gimnasio', fecha: F3, slug: 'kit-kpi-guardar-modal', tipo: 'diseño', confirmada: '2026-12-24', quien: 'Ale', transversal: true,
     titulo: 'Transversal: el kit toma el Kpi con variación, la barra de guardar con borrador y la cabecera del Modal; toques de 44 px en Alquileres',
     foco: 'Puntos 1, 2 y 6 de "pedidos del kit sin tomar": un solo Kpi (con ícono, tono y variación), un solo useBorrador + BarraGuardar y un solo Modal para los tres módulos; se borraron las copias de Alquileres, Gimnasio y Turnos (48 archivos, −581 líneas). Las flechas de la semana y los horarios de Nueva reserva de Alquileres miden 44 px a 390.',
     que: `Lo que los tres módulos tenían repetido pasó al kit (\`design-system/reservas/piezas.tsx\` y \`estilo.tsx\`) y las copias se borraron:
@@ -2184,7 +2193,7 @@ Quedan abiertos del mismo pedido los puntos 3, 4, 5, 7 y 8 (globals.css de Tiend
   }),
 
   entrada({
-    modulo: 'gimnasio', fecha: F3, slug: 'fondo-claro-planeta', tipo: 'diseño', quien: 'Ale', transversal: true,
+    modulo: 'gimnasio', fecha: F3, slug: 'fondo-claro-planeta', tipo: 'diseño', confirmada: '2026-12-24', quien: 'Ale', transversal: true,
     titulo: 'Transversal: el fondo claro de los paneles es el planeta de la landing, fijo abajo, con cielo claro y meteoritos',
     foco: 'La opción que eligió Ale el 27/10 ("Planeta como la landing"): en claro, el planeta de orbita.site en versión clara queda fijo abajo de la pantalla con su línea de luz, los anillos y el satélite del logo; arriba un cielo celeste muy suave con estrellas blancas y cometas azules; el contenido pasa por encima. Sin la banda debajo del encabezado. Oscuro, igual que antes.',
     que: `Lo que Ale eligió entre las opciones del 27/10 (la banda del horizonte "me gusta, pero la idea es que no quede blanco lo demás"), hecho con la misma escena de la landing (\`design-system/EscenaEspacial\`):
@@ -2217,7 +2226,7 @@ Lo que queda para que decida Ale está en la decisión "Fondo claro: ajustes": c
   }),
 
   entrada({
-    modulo: 'gimnasio', fecha: F3, slug: 'fundido-de-tema', tipo: 'diseño', quien: 'Ale', transversal: true,
+    modulo: 'gimnasio', fecha: F3, slug: 'fundido-de-tema', tipo: 'diseño', confirmada: '2026-12-24', quien: 'Ale', transversal: true,
     titulo: 'Transversal: el cambio de tema se funde en vez de cortar: la noche baja desde arriba y el día sube desde el horizonte',
     foco: 'Pedido de Ale del 03/11 ("sumaría una transición de lo que es modo claro a oscuro para hacerlo más limpio y bonito"). Al tocar la luna o el sol, el navegador fotografía la pantalla y la nueva se revela encima con una máscara degradada tan alta como la pantalla: cuando anochece, la noche baja desde el encabezado; cuando amanece, la luz sube desde el horizonte, donde está el planeta. 640 ms, sin borde visible; el botón responde en el acto.',
     que: `Antes, al tocar la luna el cuadro siguiente ya era el oscuro: un corte. Ahora es un fundido con dirección. Las capturas de "después" son el mismo instante, 320 ms después del toque, con la noche a mitad de camino.
@@ -2247,7 +2256,7 @@ Lo que queda a gusto de Ale (punto 6 de la decisión "Fondo claro: ajustes"): la
   }),
 
   entrada({
-    modulo: 'gimnasio', fecha: F3, slug: 'siluetas-de-carga', tipo: 'diseño', quien: 'Ale', transversal: true,
+    modulo: 'gimnasio', fecha: F3, slug: 'siluetas-de-carga', tipo: 'diseño', confirmada: '2026-12-24', quien: 'Ale', transversal: true,
     titulo: 'Transversal: cada sección de los tres paneles muestra su silueta mientras llegan los datos (skeleton)',
     foco: 'Pedido de Ale del 03/11 ("falta cargar el skeleton para todo"). Un kit compartido de siluetas con ocho formas (tablero, agenda, calendario, lista, tabla, tarjetas con foto, tarjetas con ícono y formulario) y cada panel dice cuál va en cada sección: mientras cargan los datos se ve la forma de la pantalla que viene, no un rectángulo gris ni una pantalla en blanco.',
     que: `Antes, al entrar a un panel el contenido aparecía de golpe (las demos tienen los datos en memoria) y Gimnasio mostraba un encabezado "Cargando" pelado hasta leer lo guardado. Con el backend compartido ya en la API, cada sección va a esperar su pedido: ahora esa espera tiene forma. Las capturas de "antes" son el Resumen de Turnos tal como aparecía (de golpe, sin estado de carga); las de "después", su silueta.
@@ -2326,7 +2335,7 @@ Lo que no entró y queda como decisión abierta ("cosas con stock"): alquilar ob
 
   // ─── 04/11/2026: a producción ───────────────────────────────────────────────
   entrada({
-    modulo: 'gimnasio', fecha: F4, slug: 'a-produccion-con-proximamente', tipo: 'decisión', quien: 'Ale', transversal: true,
+    modulo: 'gimnasio', fecha: F4, slug: 'a-produccion-con-proximamente', tipo: 'decisión', confirmada: '2026-12-24', quien: 'Ale', transversal: true,
     titulo: 'Transversal: todo a producción con los módulos en Próximamente, el fundido del tema en todo Órbita y lo compartido a la vista',
     foco: 'Ale decidió el 04/11 mandar la rama entera a producción: Turnos, Alquileres y Gimnasio salen en el alta real como "Próximamente" (no se pueden elegir), el backend compartido se migra y se despliega, el cambio de tema se funde en el home, el panel, la tienda y los paneles, y Módulos muestra qué carpetas comparten los tres y las reglas para tocarlas.',
     que: `Hasta hoy todo esto vivía en la rama \`feat/turnos-visual\` y se veía solo en localhost; Ale pidió verlo en producción y dejar claro al equipo qué es compartido.
@@ -2607,7 +2616,7 @@ Esas tres cosas se resuelven con las tareas de la semana 2.
 
   // ─── Ciclo 2 · Gimnasio (Ale) ───────────────────────────────────────────────
   entrada({
-    modulo: 'gimnasio', fecha: F4, slug: 'plan-orbi-y-tutoriales', tipo: 'tarea', quien: 'Ale', transversal: true,
+    modulo: 'gimnasio', fecha: F4, slug: 'plan-orbi-y-tutoriales', tipo: 'tarea', confirmada: '2026-12-24', quien: 'Ale', transversal: true,
     titulo: 'Transversal: el plan suma el manual de Orbi y los tutoriales de cada módulo, y lo que decide cada uno',
     foco: 'Pedido de Ale del 04/11: cada plan cierra con el manual del módulo en Orbi (21/12) y sus tutoriales (22/12); Gimnasio suma la transversal del 12/11 que engancha a los módulos en Orbi y en la lista de tutoriales; Alan decide cómo entran sus paquetes, temporadas y alquiler por mes; y Cómo se trabaja suma dos reglas.',
     que: `Cambio del plan que pidió Ale el 04/11, para que Mateo y Alan lo sepan (la regla es que un cambio del plan queda en una entrada):
@@ -2626,7 +2635,7 @@ Esas tres cosas se resuelven con las tareas de la semana 2.
     ],
   }),
   entrada({
-    modulo: 'gimnasio', fecha: G5, slug: 'mapa-sobre-el-backend', tipo: 'tarea', quien: 'Ale',
+    modulo: 'gimnasio', fecha: G5, slug: 'mapa-sobre-el-backend', tipo: 'tarea', confirmada: '2026-12-24', quien: 'Ale',
     titulo: 'El mapa de Gimnasio sobre el backend compartido: cada pantalla con su ruta, y planes, pases y alumnos aparte',
     foco: 'Cada pantalla del panel y cada página del sitio de Gimnasio con la ruta de /reservas que la cubre. Las clases son reservas (cupo, sesiones, lista de espera); los planes, los pases y los alumnos no son reservas y quedan marcados como del módulo, con su decisión aparte (16/11).',
     que: `Tarea del 05/11 del plan: leer el contrato del backend compartido (\`apps/api/src/reservas\`, su README y \`lib/reservasApi\`) y armar el mapa de Gimnasio, con lo que no cubre marcado.
@@ -2685,7 +2694,7 @@ Esas tres cosas se resuelven con las tareas de la semana 2.
     ],
   }),
   entrada({
-    modulo: 'gimnasio', fecha: G5, slug: 'api-en-produccion', tipo: 'tarea', quien: 'Ale', transversal: true,
+    modulo: 'gimnasio', fecha: G5, slug: 'api-en-produccion', tipo: 'tarea', confirmada: '2026-12-24', quien: 'Ale', transversal: true,
     titulo: 'Transversal: la API de reservas responde en producción y el deploy queda cerrado en Módulos',
     foco: 'GET /api/v1/reservas/config en api.orbita.site responde 401 (la ruta existe y pide sesión) y no 404, y la ruta pública del sitio también existe. El deploy del motor compartido figura como decisión tomada (04/11).',
     que: `Tarea del 05/11 del plan: verificar que el backend compartido de reservas está vivo en producción y dar por cerrado su deploy en Módulos.
@@ -2706,7 +2715,7 @@ Esas tres cosas se resuelven con las tareas de la semana 2.
     ],
   }),
   entrada({
-    modulo: 'gimnasio', fecha: G6, slug: 'negocio-de-prueba', tipo: 'tarea', quien: 'Ale',
+    modulo: 'gimnasio', fecha: G6, slug: 'negocio-de-prueba', tipo: 'tarea', confirmada: '2026-12-24', quien: 'Ale',
     titulo: 'El negocio de prueba de Gimnasio en dev: config de reservas y dos clases con cupo',
     foco: 'Un script deja en la base de dev el negocio "Gimnasio de prueba" con su dueño, la config de reservas de GIMNASIO (lunes a sábado de 7 a 22, con lista de espera) y dos clases como recursos CLASE con cupo y su sesión semanal. Se puede correr de nuevo sin duplicar nada.',
     que: `Tarea del 06/11 del plan. El alta real todavía muestra Gimnasio como "Próximamente", así que el negocio de prueba lo crea un script: \`apps/api/scripts/gimnasio-de-prueba.ts\`.
@@ -2732,7 +2741,7 @@ La segunda corrida no duplicó nada. Para usarlo: con la API local levantada con
     ],
   }),
   entrada({
-    modulo: 'gimnasio', fecha: G9, slug: 'clases-como-recursos', tipo: 'tarea', quien: 'Ale',
+    modulo: 'gimnasio', fecha: G9, slug: 'clases-como-recursos', tipo: 'tarea', confirmada: '2026-12-24', quien: 'Ale',
     titulo: 'Las clases de la grilla son recursos CLASE: el panel de Gimnasio lee y guarda en la API',
     foco: 'El panel de Gimnasio ya no arma sus datos por su cuenta: se los pide a un origen, la demo o la API de reservas. Crear, cambiar o quitar una clase de la grilla crea, edita o borra su recurso CLASE (cupo, duración, sesión en el horario, y profe y sala en datos). La demo queda igual.',
     que: `Tarea del 09/11 del plan.
@@ -2769,7 +2778,7 @@ ${comoQuedo('gimnasio', ['Grilla semanal sobre la API · 1280', 'api-grilla-1280
     ],
   }),
   entrada({
-    modulo: 'gimnasio', fecha: G10, slug: 'grilla-con-cupo-real', tipo: 'tarea', quien: 'Ale',
+    modulo: 'gimnasio', fecha: G10, slug: 'grilla-con-cupo-real', tipo: 'tarea', confirmada: '2026-12-24', quien: 'Ale',
     titulo: 'Las clases de cada día muestran las sesiones reales con cuántos lugares quedan',
     foco: 'Con la API, las clases de cada día salen de las sesiones de los recursos y los lugares tomados, de las reservas que ocupan lugar (también las retenidas que todavía no vencieron), como cuenta el motor. Lo que dice el panel coincide con GET disponibilidad.',
     que: `Tarea del 10/11 del plan.
@@ -2794,7 +2803,7 @@ ${comoQuedo('gimnasio', ['Clases de hoy sobre la API · 1280', 'api-clases-dia-1
     ],
   }),
   entrada({
-    modulo: 'gimnasio', fecha: G11, slug: 'anotar-y-lista-de-espera', tipo: 'tarea', quien: 'Ale',
+    modulo: 'gimnasio', fecha: G11, slug: 'anotar-y-lista-de-espera', tipo: 'tarea', confirmada: '2026-12-24', quien: 'Ale',
     titulo: 'Anotar desde el panel (también a alguien nuevo y con varios lugares) y la lista de espera sobre la API',
     foco: 'En la clase del día se anota a quien ya vino o a alguien nuevo (nombre y celular), con varios lugares si viene acompañado. Con la clase llena el panel ofrece la lista de espera y avisa en qué lugar quedó; al liberarse un lugar, el primero pasa solo.',
     que: `Tarea del 11/11 del plan.
@@ -2821,7 +2830,7 @@ ${comoQuedo('gimnasio', ['Clase llena con lista de espera · 1280', 'api-clase-l
     ],
   }),
   entrada({
-    modulo: 'gimnasio', fecha: G11, slug: 'espera-desde-el-panel', tipo: 'tarea', quien: 'Ale', transversal: true,
+    modulo: 'gimnasio', fecha: G11, slug: 'espera-desde-el-panel', tipo: 'tarea', confirmada: '2026-12-24', quien: 'Ale', transversal: true,
     titulo: 'Transversal: el motor de reservas anota en la espera y le da el lugar a quien espera, desde el panel',
     foco: 'Dos rutas nuevas del panel en el backend compartido: POST /reservas/espera (el negocio anota a alguien en un horario lleno, hasta que empieza) y POST /reservas/espera/:id/lugar (darle el lugar, con el mismo candado y la misma cuenta que una reserva nueva). La lista del panel ya no trae el token del enlace personal. Sirve a los tres módulos.',
     que: `Hacía falta para la tarea del 11/11 de Gimnasio y les sirve a Turnos y Alquileres: el panel no tenía cómo anotar a alguien en la espera ni cómo darle un lugar a quien esperaba. **Es lo compartido: hay que avisarles a Mateo y Alan antes de mergear.**
@@ -2850,7 +2859,7 @@ ${comoQuedo('gimnasio', ['Clase llena con lista de espera · 1280', 'api-clase-l
     ],
   }),
   entrada({
-    modulo: 'gimnasio', fecha: G12, slug: 'liberar-presente-ausente', tipo: 'tarea', quien: 'Ale',
+    modulo: 'gimnasio', fecha: G12, slug: 'liberar-presente-ausente', tipo: 'tarea', confirmada: '2026-12-24', quien: 'Ale',
     titulo: 'Liberar un lugar, check-in y faltó desde la clase del día, sobre la API',
     foco: 'La cruz libera el lugar (si había espera, el primero pasa solo y el aviso dice quién), Check-in completa la reserva y Faltó la marca ausente. Con la API son estados finales: se marcan una vez, sobre un lugar reservado y desde que la clase empezó.',
     que: `Tarea del 12/11 del plan.
@@ -2878,7 +2887,7 @@ ${comoQuedo('gimnasio', ['El primero de la espera toma el lugar · 1280', 'api-e
     ],
   }),
   entrada({
-    modulo: 'gimnasio', fecha: G12, slug: 'orbi-y-tutoriales-por-modulo', tipo: 'tarea', quien: 'Ale', transversal: true,
+    modulo: 'gimnasio', fecha: G12, slug: 'orbi-y-tutoriales-por-modulo', tipo: 'tarea', confirmada: '2026-12-24', quien: 'Ale', transversal: true,
     titulo: 'Transversal: Orbi y la lista de tutoriales reciben a los módulos',
     foco: 'Cada módulo escribe su manual para Orbi sin importar a Tienda (lib/manual) y el generador lo junta en el artefacto de la API, aparte de los temas de Tienda: no entra al prompt, no se paga IA por los módulos. La lista de tutoriales distingue el módulo y cada responsable carga la suya con tutoriales_crear.',
     que: `Tarea transversal del 12/11 del plan (sumada el 04/11): que el manual de cada módulo llegue a Orbi y que la lista de tutoriales distinga el módulo.
@@ -2927,7 +2936,7 @@ ${comoQuedo('gimnasio', ['El primero de la espera toma el lugar · 1280', 'api-e
     ],
   }),
   entrada({
-    modulo: 'gimnasio', fecha: F13, slug: 'dias-sin-clases', tipo: 'tarea', quien: 'Ale',
+    modulo: 'gimnasio', fecha: F13, slug: 'dias-sin-clases', tipo: 'tarea', confirmada: '2026-12-24', quien: 'Ale',
     titulo: 'Días sin clases sobre /reservas/bloqueos: el bloqueo saca las sesiones y avisa cuántas reservas quedaron adentro',
     foco: 'Agregar días crea un bloqueo de todo el negocio (del primer día a las 00:00 al final del último) y Quitar lo borra. La API no deja reservar esos días y devuelve cuántas reservas quedaron adentro: el panel lo avisa, porque no se cancelan solas.',
     que: `Tarea del 13/11 del plan.
@@ -2951,7 +2960,7 @@ ${comoQuedo('gimnasio', ['Días sin clases sobre la API · 1280', 'api-dias-sin-
   }),
 
   entrada({
-    modulo: 'gimnasio', fecha: F16, slug: 'planes-pases-alumnos', tipo: 'decisión', quien: 'Ale',
+    modulo: 'gimnasio', fecha: F16, slug: 'planes-pases-alumnos', tipo: 'decisión', confirmada: '2026-12-24', quien: 'Ale',
     titulo: 'Planes, pases y alumnos viven en tablas propias de Gimnasio, al lado del motor de reservas',
     foco: 'Tarea del 16/11 del plan. Lo que no es una reserva (los planes, las clases que le quedan a cada alumno y los alumnos mismos) se guarda en tablas gimnasio_* de la API, con su propio módulo, sin tocar el motor compartido.',
     que: `Las clases ya eran reservas en el motor compartido. Faltaba decidir dónde se guarda lo demás antes de conectar Alumnos (17/11), Planes (18/11) y los pases (19/11). Había tres caminos: tablas propias de Gimnasio, los datos sueltos (JSON) de las clases o de la config, o la ficha de cliente de Tienda con campos de más.
@@ -2983,7 +2992,7 @@ Se implementa con las tareas del 17 al 19/11. Lleva una migración nueva, que en
   }),
   // Lo que encontró la revisión de Gimnasio sobre la API (pedida por Ale el 16/11) y cómo quedó.
   entrada({
-    modulo: 'gimnasio', fecha: F16, slug: 'el-motor-cuida-la-espera-y-las-clases', tipo: 'tarea', quien: 'Ale', transversal: true,
+    modulo: 'gimnasio', fecha: F16, slug: 'el-motor-cuida-la-espera-y-las-clases', tipo: 'tarea', confirmada: '2026-12-24', quien: 'Ale', transversal: true,
     titulo: 'Transversal: el motor de reservas cuida la lista de espera y las clases con lugares tomados',
     foco: 'Cambia para los tres módulos, sin migración: anotarse en la espera, darle el lugar a alguien y editar o borrar un recurso pasan por el mismo candado; nadie recibe un lugar que no puede usar; y el enlace personal de la espera se entrega una sola vez.',
     que: `Ale pidió el 16/11 revisar todo lo que quedó conectado de Gimnasio a la API y arreglar lo que apareciera. Esto es lo que cambió en el motor que comparten Turnos, Alquileres y Gimnasio (\`apps/api/src/reservas\`). **No lleva migración.** Se terminó y se probó el 24/11, ya sobre lo que Alan sumó al motor el 23/11 (el precio de la estadía, el campo \`datos\` y los bloqueos con \`reservas.manage\`).
@@ -3036,7 +3045,7 @@ El candado quedó en un solo lugar (\`candado.ts\`) y lo usan el motor y el cat�
     ],
   }),
   entrada({
-    modulo: 'gimnasio', fecha: F16, slug: 'el-panel-sobre-la-api-revisado', tipo: 'tarea', quien: 'Ale',
+    modulo: 'gimnasio', fecha: F16, slug: 'el-panel-sobre-la-api-revisado', tipo: 'tarea', confirmada: '2026-12-24', quien: 'Ale',
     titulo: 'El panel de Gimnasio sobre la API, revisado: relee solo lo que cambió, avisa cuando algo falla y pregunta antes de liberar un lugar',
     foco: 'Lo que apareció al revisar el panel conectado a la API y cómo quedó: lecturas de a una y solo de lo tocado, una franja cuando los datos pueden estar viejos, confirmación al liberar un lugar, formularios que esperan la respuesta y los días sin clases con sus reservas a la vista.',
     que: `Revisión pedida por Ale el 16/11 sobre las tareas del 09 al 13/11; terminada y probada el 24/11. La demo sigue igual: lo que no es igual en la demo y con la API llega a las pantallas en \`puede\` (Capacidades).
@@ -3102,7 +3111,7 @@ ${comoQuedo('gimnasio',
     ],
   }),
   entrada({
-    modulo: 'gimnasio', fecha: F16, slug: 'tutoriales-se-corrigen-no-se-borran', tipo: 'tarea', quien: 'Ale', transversal: true,
+    modulo: 'gimnasio', fecha: F16, slug: 'tutoriales-se-corrigen-no-se-borran', tipo: 'tarea', confirmada: '2026-12-24', quien: 'Ale', transversal: true,
     titulo: 'Transversal: un tutorial cargado con un error se corrige por el conector, y dos altas a la vez no quedan en el mismo lugar',
     foco: 'La lista de tutoriales por módulo, revisada: tutoriales_actualizar también cambia el título y el grupo, los títulos se comparan sin comodines, los grupos sin mirar acentos, y lo que toca un título o un lugar corre de a uno. Sin borrado y sin migración.',
     que: `Revisión pedida por Ale el 16/11 sobre la tarea transversal del 12/11 (la lista de tutoriales recibe a los módulos).
@@ -3131,7 +3140,7 @@ La documentación está en \`docs/marketing/FLUJO-PROSPECCION-Y-VIDEOS.md\` (§ 
     ],
   }),
   entrada({
-    modulo: 'gimnasio', fecha: F16, slug: 'la-independencia-y-el-manual-los-cuidan-los-tests', tipo: 'tarea', quien: 'Ale', transversal: true,
+    modulo: 'gimnasio', fecha: F16, slug: 'la-independencia-y-el-manual-los-cuidan-los-tests', tipo: 'tarea', confirmada: '2026-12-24', quien: 'Ale', transversal: true,
     titulo: 'Transversal: que un módulo no importe a otro y que el manual nombre botones que existen ahora lo bloquean los tests',
     foco: 'Dos reglas del ciclo dependían del lint, que en el CI es informativo. Ahora un test falla si Turnos, Alquileres o Gimnasio importan a otro módulo, y otro si el manual de cualquier módulo nombra un botón que no está en sus pantallas.',
     que: `Parte de la revisión que Ale pidió el 16/11: mirar también las reglas del ciclo.
@@ -3156,7 +3165,7 @@ La documentación está en \`docs/marketing/FLUJO-PROSPECCION-Y-VIDEOS.md\` (§ 
 
   // Las tareas del 17 al 19/11 (hechas el 24 y el 25/11, al retomar el módulo): Alumnos, Planes y los pases sobre la API.
   entrada({
-    modulo: 'gimnasio', fecha: G17, slug: 'alumnos-sobre-la-api', tipo: 'tarea', quien: 'Ale',
+    modulo: 'gimnasio', fecha: G17, slug: 'alumnos-sobre-la-api', tipo: 'tarea', confirmada: '2026-12-24', quien: 'Ale',
     titulo: 'Alumnos sobre la API: se dan de alta con su plan y cada uno dice hasta cuándo vale',
     foco: 'Tarea del 17/11 del plan. Alumnos guarda en la API de Gimnasio: el alta (con o sin plan), el plan que usa hoy con su vencimiento y, para quien reservó sin ser alumno, la ficha de cliente que ya tenía.',
     que: `La decisión del 16/11 dejó a los alumnos en tablas propias de Gimnasio, al lado del motor de reservas. Hecha el 24 y el 25/11.
@@ -3200,7 +3209,7 @@ ${comoQuedo('gimnasio', ['Alumnos sobre la API · 1280', 'alumnos-api-1280.webp'
     ],
   }),
   entrada({
-    modulo: 'gimnasio', fecha: F18, slug: 'planes-sobre-la-api', tipo: 'tarea', quien: 'Ale',
+    modulo: 'gimnasio', fecha: F18, slug: 'planes-sobre-la-api', tipo: 'tarea', confirmada: '2026-12-24', quien: 'Ale',
     titulo: 'Planes y precios sobre la API: la clase de prueba, la suelta, los packs y las membresías',
     foco: 'Tarea del 18/11 del plan. Planes y precios guarda en la API de Gimnasio: los cuatro tipos con su precio, cuántos alumnos tiene cada uno y si se ofrece en el sitio, que ya los puede leer sin sesión.',
     que: `Hecha el 24 y el 25/11, junto con Alumnos.
@@ -3240,7 +3249,7 @@ ${comoQuedo('gimnasio', ['Sin planes: los sugeridos del rubro · 1280', 'planes-
     ],
   }),
   entrada({
-    modulo: 'gimnasio', fecha: F19, slug: 'pases-y-renovacion', tipo: 'tarea', quien: 'Ale',
+    modulo: 'gimnasio', fecha: F19, slug: 'pases-y-renovacion', tipo: 'tarea', confirmada: '2026-12-24', quien: 'Ale',
     titulo: 'Cada lugar dice cómo se paga: el pack se descuenta al reservar y renovar no pierde días',
     foco: 'Tarea del 19/11 del plan. Al anotar a alguien se dice cómo paga ese lugar (con su plan, aparte o como clase de prueba): el pack descuenta, la membresía cuenta su tope de la semana y, si el plan no alcanza, el panel dice por qué. Renovar la misma membresía la continúa.',
     que: `Hecha el 24 y el 25/11. Es lo que le da sentido a Alumnos y a Planes: que el plan se use.
@@ -3309,7 +3318,7 @@ ${comoQuedo('gimnasio',
     ],
   }),
   entrada({
-    modulo: 'gimnasio', fecha: F19, slug: 'los-tres-planes-al-dia', tipo: 'tarea', quien: 'Ale', transversal: true,
+    modulo: 'gimnasio', fecha: F19, slug: 'los-tres-planes-al-dia', tipo: 'tarea', confirmada: '2026-12-24', quien: 'Ale', transversal: true,
     titulo: 'Transversal: cómo viene cada plan: lo que espera confirmación y los atrasos, con su porqué',
     foco: 'Tarea del 19/11 del plan, con corte al 25/11. Turnos tiene 15 tareas documentadas sin confirmar y le faltan las tres del sitio; Alquileres muestra 14 atrasos porque fue primero con la estadía, que ya está en producción; Gimnasio quedó al día hasta el 19/11.',
     que: `Revisión de los tres planes de Módulos al **miércoles 25/11**. No toca el plan ni las entradas de Turnos ni de Alquileres: dice cómo están y qué le toca a cada uno.
@@ -5432,7 +5441,7 @@ Pasadas: 390 en claro, 768 en claro, 1280 en claro, 1280 en oscuro y 390 en oscu
   }),
   // ─── Gimnasio · el sitio real (23 al 25/11) y la revisión del 29/11 ──────────
   entrada({
-    modulo: 'gimnasio', fecha: F23, slug: 'sitio-grilla-desde-la-api', tipo: 'tarea', quien: 'Ale',
+    modulo: 'gimnasio', fecha: F23, slug: 'sitio-grilla-desde-la-api', tipo: 'tarea', confirmada: '2026-12-24', quien: 'Ale',
     titulo: 'El sitio del gimnasio muestra la grilla real: clases, lugares libres y días cerrados',
     foco: 'Tarea del 23/11 del plan. La portada y Reservar del sitio de un gimnasio real salen de la API: las clases que se pueden reservar en los próximos días, con su cupo y los lugares que quedan, en un solo pedido.',
     que: `Código del 24 y el 25/11; visto en el navegador el 29/11, con el negocio de prueba de dev (\`gimnasio-prueba\`), a 1280 y a 390, claro y oscuro.
@@ -5461,7 +5470,7 @@ ${comoQuedo('gimnasio', ['La portada del sitio real · 1280', 'sitio-portada-128
     ],
   }),
   entrada({
-    modulo: 'gimnasio', fecha: F24, slug: 'sitio-reservar-y-lista-de-espera', tipo: 'tarea', quien: 'Ale',
+    modulo: 'gimnasio', fecha: F24, slug: 'sitio-reservar-y-lista-de-espera', tipo: 'tarea', confirmada: '2026-12-24', quien: 'Ale',
     titulo: 'Reservar desde el sitio: el lugar se guarda al continuar, se confirma con los datos y, con la clase llena, la lista de espera',
     foco: 'Tarea del 24/11 del plan. Retener al tocar Continuar, confirmar con nombre y celular, la misma clave mientras se pide la misma clase (un doble toque no reserva dos lugares) y la lista de espera con la clase completa.',
     que: `Código del 24 y el 25/11; visto en el navegador el 29/11 de punta a punta, a 1280 y a 390.
@@ -5489,7 +5498,7 @@ ${comoQuedo('gimnasio', ['Elegir la clase · 390', 'sitio-reserva-clase-390.webp
     ],
   }),
   entrada({
-    modulo: 'gimnasio', fecha: F25, slug: 'mi-clase-y-emails', tipo: 'tarea', quien: 'Ale',
+    modulo: 'gimnasio', fecha: F25, slug: 'mi-clase-y-emails', tipo: 'tarea', confirmada: '2026-12-24', quien: 'Ale',
     titulo: 'Mi clase: el enlace de los emails abre el lugar y deja cancelarlo; los emails, revisados',
     foco: 'Tarea del 25/11 del plan. /mi-clase/<token> daba 404 desde cada email de una reserva de Gimnasio: ahora muestra el lugar con su código, deja cancelarlo según la política del negocio y, para la lista de espera, dice en qué lugar está y deja salir.',
     que: `Hecha el 29/11.
@@ -5517,7 +5526,7 @@ ${comoQuedo('gimnasio', ['Mi clase · 1280', 'mi-clase-1280.webp'], ['Mi clase �
     ],
   }),
   entrada({
-    modulo: 'gimnasio', fecha: F29N, slug: 'seguridad-del-motor-y-gimnasio', tipo: 'tarea', quien: 'Ale', transversal: true,
+    modulo: 'gimnasio', fecha: F29N, slug: 'seguridad-del-motor-y-gimnasio', tipo: 'tarea', confirmada: '2026-12-24', quien: 'Ale', transversal: true,
     titulo: 'Transversal: auditoría de seguridad de Gimnasio y del motor de reservas compartido',
     foco: 'Pedido de Ale del 29/11 ("hacé test de seguridad"). Gimnasio y el motor compartido revisados como lo haría alguien de afuera: las fallas graves del sitio público y de los emails, cerradas, con 22 ataques probados en vivo y sus tests.',
     que: `Se revisó el código del sitio público, del panel de Gimnasio y del motor compartido (lo que usa Gimnasio): aislamiento entre negocios, permisos, lo que llega de afuera, los tokens, los emails y lo que pasa con dos pedidos a la vez.
@@ -5553,7 +5562,7 @@ ${comoQuedo('gimnasio', ['Mi clase · 1280', 'mi-clase-1280.webp'], ['Mi clase �
     ],
   }),
   entrada({
-    modulo: 'gimnasio', fecha: F29N, slug: 'revision-completa-panel-y-sitio', tipo: 'tarea', quien: 'Ale',
+    modulo: 'gimnasio', fecha: F29N, slug: 'revision-completa-panel-y-sitio', tipo: 'tarea', confirmada: '2026-12-24', quien: 'Ale',
     titulo: 'Revisión completa de Gimnasio: lo que fallaba en el panel y en el sitio, arreglado',
     foco: 'Pedido de Ale del 29/11: revisar Gimnasio entero (panel, sitio y API) y arreglar las fallas visuales y funcionales. Adelanta lo previsto para la QA del 14 al 16/12, con los datos de prueba de dev.',
     que: `Tres revisiones del código (panel, sitio y seguridad) y un recorrido en el navegador de cada sección del panel y del sitio a 390, 768 y 1280, en claro y en oscuro, con una revisión automática de desbordes, botones partidos, textos cortados, contraste y nombres accesibles.
@@ -5589,50 +5598,7 @@ ${comoQuedo('gimnasio', ['Ingresos con las ventas de verdad · 1280', 'panel-ing
     ],
   }),
   entrada({
-    modulo: 'gimnasio', fecha: F07D, slug: 'app-de-celular-y-notificaciones', tipo: 'tarea', quien: 'Ale', transversal: true,
-    titulo: 'Transversal: la app de iOS y Android abre el panel de los tres módulos y avisa las reservas en el celular',
-    foco: 'Pedido de Ale del 06 y 07/12. La app de Órbita entra al panel de cada rubro, las reservas del sitio avisan en el teléfono y el panel compartido suma "Cerrar sesión". Probado en emuladores; para que las notificaciones salgan de verdad faltan las cuentas de Expo, Firebase y Apple.',
-    que: `La app (\`apps/mobile\`) es un armazón que muestra el panel web adentro: no reescribe ninguna pantalla. Entra con el email y la contraseña de siempre y cada uno cae en su panel. Lo que sigue es lo que les toca a Turnos, Alquileres y Gimnasio; el detalle completo está en \`apps/mobile/README.md\`.
-
-**Lo que cambió en lo compartido**
-
-| Dónde | Qué | Por qué |
-|---|---|---|
-| \`design-system/reservas/LayoutPanel.tsx\` | El cuadro "Tu cuenta" suma **Cerrar sesión**, y el botón de la cuenta aparece también cuando el panel no pudo cargar (con los datos de la sesión) | En la app no hay barra de direcciones: sin ese botón no se podía salir ni cambiar de cuenta. En el navegador también sirve |
-| \`design-system/EscenaEspacial.tsx\`, \`design-system/components/OrbitaLogo.tsx\` | Adentro de la app el cielo de estrellas se dibuja una vez y el satélite del logo no gira. En el navegador siguen como siempre | Una animación que no termina hace que el teléfono redibuje la pantalla todo el tiempo: con el panel quieto eran unas 57 veces por segundo, y ahora ninguna. Es batería |
-| \`design-system/EscenaEspacial.tsx\` | El cielo deja de pedir cuadros cuando está escondido | En el panel de Tienda en claro seguía corriendo sin verse |
-| \`apps/api/src/reservas\` | Una reserva que llega del sitio, una cancelación o un cambio de horario avisan **al celular del negocio** (\`reserva_nueva\`, \`reserva_cancelada\`, \`reserva_reprogramada\`), con las palabras del rubro, y al tocar el aviso se abre la agenda | Es lo que justifica instalar la app. Sale por el mismo motor de avisos de Tienda; si falla o tarda, la reserva queda hecha igual |
-
-**Lo que cada panel tiene que seguir cumpliendo** (está en \`CLAUDE.md\`, § App de iOS y Android): lo que se abre encima lleva \`role="dialog"\` y se cierra con Escape (es lo que usa el botón atrás de Android), un desplegable se anuncia con \`aria-haspopup\` y \`aria-expanded\`, nada decorativo se anima sin parar adentro de la app, y dentro de la app no se invita a pagar nada.
-
-**Cómo se probó:** la app compilada en emuladores de Android 15 (teléfono y tablet), contra la web y la API locales y la base de desarrollo, con un negocio de prueba por rubro. Entrar con Turnos, Canchas, Salones, Cabañas y Gimnasio; cerrar sesión desde el panel compartido; una reserva hecha en el sitio de Turnos llegó al teléfono por su canal y al tocarla abrió la agenda; atrás cierra los cuadros y el menú lateral. Las notificaciones se probaron con un servidor que hace de Expo en la computadora.
-
-**Queda abierto**
-
-- **Que las notificaciones salgan de verdad:** faltan el proyecto de Expo, Firebase y la cuenta de Apple. Lo decide Ale.
-- **La pantalla de precios de Turnos** (\`modules/turnos/admin/configuracion/Cuenta.tsx\`) se ve dentro de la app, y las tiendas de apps no permiten ofrecer un pago ahí. Se esconde con \`useEnApp()\`, como en Tienda: es de Mateo.
-- **Alquileres y Gimnasio:** los avisos al celular salen por el mismo camino que los de Turnos, pero solo se probó de punta a punta una reserva de Turnos.
-- Falta un teléfono de verdad y todo lo de iPhone.
-
-${comoQuedo('gimnasio', ['El panel de Turnos dentro de la app · 390', 'app-panel-de-turnos-390.webp'], ['Cerrar sesión en el panel compartido · 390', 'app-cuenta-cerrar-sesion-390.webp'], ['Un turno y un pedido en la cortina del teléfono · 390', 'app-avisos-en-la-cortina-390.webp'], ['La invitación a activar las notificaciones · 390', 'app-invitacion-a-las-notificaciones-390.webp'])}`,
-    archivos: [
-      'apps/mobile/README.md:1',
-      'apps/web/src/design-system/reservas/LayoutPanel.tsx:328',
-      'apps/web/src/design-system/reservas/LayoutPanel.tsx:633',
-      'apps/web/src/lib/auth/AuthContext.tsx:334',
-      'apps/web/src/design-system/EscenaEspacial.tsx:311',
-      'apps/web/src/design-system/EscenaEspacial.tsx:341',
-      'apps/web/src/design-system/components/OrbitaLogo.tsx:18',
-      'apps/api/src/reservas/avisos-al-negocio.ts:56',
-      'apps/api/src/reservas/reservas-avisos.service.ts:81',
-      'apps/api/src/notificaciones-app/avisos.ts:19',
-      'apps/api/src/notificaciones-app/notificaciones-app.service.ts:69',
-      'apps/api/prisma/migrations/20261207120000_dispositivos_app/migration.sql:7',
-      'apps/web/src/lib/app/destino.ts:69',
-    ],
-  }),
-  entrada({
-    modulo: 'gimnasio', fecha: F07D, slug: 'panel-de-gimnasio-con-su-ruta', tipo: 'tarea', quien: 'Ale',
+    modulo: 'gimnasio', fecha: F07D, slug: 'panel-de-gimnasio-con-su-ruta', tipo: 'tarea', confirmada: '2026-12-24', quien: 'Ale',
     titulo: 'Gimnasio entra a su panel: /panel/gimnasio',
     foco: 'Un negocio de Gimnasio que inicia sesión, en el navegador o en la app, cae en su panel y ya no en el de Tienda.',
     que: `Hasta ahora el panel de Gimnasio solo se veía desde la demo (\`/gimnasio-demo/panel?origen=api\`), y quien entraba con su cuenta caía en el panel de Tienda.
@@ -5651,41 +5617,23 @@ ${comoQuedo('gimnasio', ['El panel de Turnos dentro de la app · 390', 'app-pane
     ],
   }),
   entrada({
-    modulo: 'gimnasio', fecha: F21D, slug: 'main-al-dia-y-bloqueo-de-la-app', tipo: 'tarea', quien: 'Ale', transversal: true,
-    titulo: 'Transversal: lo de main en la rama de Ale, la app sin invitaciones a pagar en lo nuevo y el superadmin en el celular con bloqueo',
-    foco: 'Pedido de Ale del 21/12. Se trajeron los 240 commits de main encima del trabajo sin subir (Gimnasio, Sitio web y la app). De paso cambió algo de Turnos y de lo compartido, que es lo que Mateo y Alan tienen que saber.',
+    modulo: 'gimnasio', fecha: F21D, slug: 'main-al-dia-y-bloqueo-de-la-app', tipo: 'tarea', confirmada: '2026-12-24', quien: 'Ale', transversal: true,
+    titulo: 'Transversal: lo de main en la rama de Ale y el superadmin en el celular',
+    foco: 'Pedido de Ale del 21/12. Se trajeron los 240 commits de main encima del trabajo sin subir (Gimnasio y Sitio web). De paso cambió algo de Turnos y de lo compartido, que es lo que Mateo y Alan tienen que saber.',
     que: `**Lo que se trajo.** Los 240 commits de \`main\` (Turnos real, canchas, captación, WhatsApp, espacios de una misma cuenta) quedaron debajo del trabajo de Ale que todavía no subió. Chocaban 27 archivos; se resolvieron a mano, sin descartar nada de ninguno de los dos lados.
 
 **Lo que cambió en lo compartido**
 
 - **Motor de reservas** (\`apps/api/src/reservas\`): el sitio público recibe la seña online y el Avanzado de Turnos, y además el tope de retenciones por IP y el filtro que no deja entrar \`datos.gimnasio\` desde afuera. En \`reservas.service.ts\` el ajuste del Avanzado parte de los datos ya filtrados. El recordatorio por email usa el mismo nombre saneado que los otros avisos.
-- **El panel compartido** (\`LayoutPanel.tsx\`): el menú de la cuenta muestra los otros espacios (lo de Mateo) y abajo "Cerrar sesión" (lo de la app), con la línea que los separa solo cuando hay algo arriba.
+- **El panel compartido** (\`LayoutPanel.tsx\`): el menú de la cuenta muestra los otros espacios (lo de Mateo) y abajo "Cerrar sesión", con la línea que los separa solo cuando hay algo arriba.
 - **El sitio público** (\`pages/tienda/[slug]\`): cuando la config no llega al servidor, el navegador averigua de qué rubro es el negocio. Ahora también resuelve el rubro de Turnos, que su sitio necesita para dibujarse.
 
-**Dentro de la app de celular no se invita a pagar.** Es condición de las tiendas de apps y la cuida una prueba (\`lib/app/__tests__/invitacionesAPagar.test.ts\`). Cuatro pantallas nuevas lo hacían:
+**El superadmin en el celular.** Las tablas se leen como tarjetas (el estándar \`ds-tabla\` del panel), los números van de a dos, los filtros y los botones tienen tamaño de dedo, y el menú y los cuadros se cierran con el botón atrás del celular.
 
-- **Turnos** (\`PanelTurnos.tsx\`, \`AvisoPlan.tsx\`): los avisos de plan de Equipo, Espacios y Avanzado traen el precio y "Ver planes", así que dentro de la app no se muestran; el de fin de la prueba avisa la fecha, sin precio ni botón. En el navegador todo sigue igual. **Mateo: es tu módulo; si preferís otra forma, se cambia.**
-- **Tienda**: la tarjeta "Manejá tu tienda por WhatsApp" del Inicio y el cartel «¿Sabías que…?» no llevan a Suscripción dentro de la app.
-- **El menú de la cuenta**: "Crear otro espacio" no se ofrece dentro de la app (es el alta, que termina en un plan). Cambiar entre los que ya tiene, sí.
+**Verificado:** web 2.338 pruebas y tipos en cero; API tipos en cero y sus pruebas (las 8 suites de \`fetch\` siguen fallando solo en esta máquina, por Node 26). Las 19 secciones del superadmin a 390 px, sin desbordes.
 
-**La entrada de la app** (\`pages/app/index.tsx\`) no contemplaba la cuenta con más de un espacio: quedaba en "Entrando…". Ahora muestra la misma lista que el login.
-
-**El equipo de Órbita en la app.** El superadmin se abre desde la app y queda detrás del bloqueo del teléfono (huella, cara, patrón o PIN): se pide al abrir la app y al volver después de más de un minuto. El email, la contraseña y el código por mail se piden una vez por teléfono; la sesión del equipo dura 60 días adentro de la app. El detalle está en \`apps/mobile/README.md\`, § El bloqueo. El panel de un negocio no se bloquea.
-
-**El superadmin en el celular.** Las tablas se leen como tarjetas (el estándar \`ds-tabla\` del panel), los números van de a dos, los filtros y los botones tienen tamaño de dedo, y el menú y los cuadros se cierran con el botón atrás de Android.
-
-**Verificado:** web 2.338 pruebas y tipos en cero; API tipos en cero y sus pruebas (las 8 suites de \`fetch\` siguen fallando solo en esta máquina, por Node 26); app 210 pruebas. En el emulador de Android 15, con una cuenta del equipo de prueba en la base de desarrollo: teléfono sin bloqueo, con PIN y con huella; abrir, cancelar, volver a los 12 y a los 68 segundos, y entrar con otra cuenta. Con el dueño de una tienda de prueba, la app abre su panel sin pedir nada. Las 19 secciones del superadmin a 390 px, sin desbordes. **Falta:** un teléfono de verdad y iPhone (Face ID no se pudo probar acá).
-
-${comoQuedo('gimnasio', ['La app, bloqueada · 390', 'app-bloqueo-390.webp'], ['El superadmin dentro de la app · 390', 'app-superadmin-390.webp'], ['Una tabla del superadmin como tarjetas · 390', 'superadmin-tarjetas-390.webp'])}`,
+${comoQuedo('gimnasio', ['Una tabla del superadmin como tarjetas · 390', 'superadmin-tarjetas-390.webp'])}`,
     archivos: [
-      'apps/mobile/src/bloqueo/regla.ts:1',
-      'apps/mobile/src/bloqueo/useBloqueo.ts:1',
-      'apps/mobile/src/pantallas/PantallaDeBloqueo.tsx:1',
-      'apps/web/src/lib/app/cuenta.ts:1',
-      'apps/web/src/pages/app/index.tsx:1',
-      'apps/api/src/auth/auth.service.ts:38',
-      'apps/web/src/modules/turnos/admin/PanelTurnos.tsx:287',
-      'apps/web/src/modules/turnos/admin/AvisoPlan.tsx:1',
       'apps/web/src/design-system/reservas/LayoutPanel.tsx:630',
       'apps/web/src/lib/storefront/sitioDelNavegador.ts:1',
       'apps/web/src/modules/superadmin/ui.tsx:290',
@@ -5694,7 +5642,7 @@ ${comoQuedo('gimnasio', ['La app, bloqueada · 390', 'app-bloqueo-390.webp'], ['
     ],
   }),
   entrada({
-    modulo: 'gimnasio', fecha: F22D, slug: 'navidad-y-anio-nuevo-sin-tocar-la-marca', tipo: 'tarea', quien: 'Ale', transversal: true,
+    modulo: 'gimnasio', fecha: F22D, slug: 'navidad-y-anio-nuevo-sin-tocar-la-marca', tipo: 'tarea', confirmada: '2026-12-24', quien: 'Ale', transversal: true,
     titulo: 'Transversal: Navidad y Año Nuevo sin tocar la marca, en todas las pantallas y con un detalle en el panel',
     foco: 'Pedido de Ale de la noche del 21 al 22/12, con lo que marcaron Mateo y su compañero: una Navidad que no cambie los colores de Órbita, que se sienta en todas las pantallas y no solo en la portada, y algo en el panel de los negocios que no moleste. Sin commit ni producción: Ale lo revisa primero.',
     que: `**Las temáticas de fábrica quedaron en tres:** Órbita original, Navidad y Año Nuevo. Las otras 16 (Reyes, San Valentín, Hot Sale, Día de la Madre…) se sacaron, con sus fechas del calendario y sus íconos. Están en la rama local \`respaldo/trabajo-local-21-12\` por si alguna vuelve.
@@ -5745,63 +5693,6 @@ ${comoQuedo('gimnasio', ['La portada con Navidad · 1280', 'fiestas-portada-1280
     ],
   }),
   entrada({
-    modulo: 'gimnasio', fecha: F22D, slug: 'la-app-es-solo-del-equipo', tipo: 'tarea', quien: 'Ale', transversal: true,
-    titulo: 'Transversal: la app de celular pasa a ser solo del equipo de Órbita, con sus propios avisos',
-    foco: 'Pedidos de Ale del 22/12: «en la app eliminá todo lo que es de clientes, es una app móvil para ver los administradores nomás» y, después, «quiero publicar igual, y metamos lo de las notificaciones». La app deja de ser para los negocios: es para quienes administran la plataforma (Alan, Mateo, Mili y Ale), y les avisa a ellos.',
-    que: `**La app (\`apps/mobile\`) ahora muestra el superadmin y nada más.**
-
-- **Adentro solo se abre el superadmin**, la entrada y recuperar la contraseña. El panel de un negocio, su tienda y su login van al navegador de la app (por ejemplo, el link de la ficha de un negocio).
-- **Sin el permiso de ubicación**, que era para completar la dirección de un negocio. Fotos y videos se siguen pudiendo subir (Correo, Marketing y Publicaciones los usan).
-- **El login común ya no hace de puerta de respaldo:** es el de los clientes. Si la web no tiene \`/app\`, la app muestra su pantalla de error.
-- **El bloqueo del teléfono** (huella, cara, patrón o PIN) vale para toda sesión: en la app ya no hay otra.
-
-**La entrada (\`/app\`) solo deja pasar a una cuenta del equipo.** Con la de un negocio dice que esa app es del equipo y que su panel está en orbita.site, y no le deja la sesión abierta. A quien ya tenía abierto el panel de su negocio en el navegador no se le toca la sesión.
-
-**Las notificaciones pasaron a ser las del equipo.** Ya no llegan pedidos ni reservas de un negocio: llega lo que la plataforma avisaba por mail, y a quien puede abrir su pantalla.
-
-- **Una consulta de soporte** (nueva, o una respuesta del negocio), desde el panel, la web pública, WhatsApp o una denuncia: a superadmin y operador.
-- **Alguien pidió hablar con una persona** por el WhatsApp de Órbita: a todo el equipo.
-- **Un cobro para revisar** (un alta pagada sin cuenta, dos suscripciones autorizadas, un cobro cuyo aviso se perdió): solo a los superadmin, y con el asunto solo; el detalle queda en el mail.
-- **Un negocio nuevo:** a todo el equipo.
-
-El mail sigue saliendo igual. El teléfono se registra con la sesión del superadmin (tabla nueva \`dispositivos_equipo\`) y se da de baja al cerrar sesión, si la sesión vence o si a la persona se la desactiva en Admins. Con la sesión de un negocio la API no registra nada. En el superadmin, al pie del menú y solo dentro de la app, **«Notificaciones»** dice si ese teléfono las recibe, deja activarlas y mandar una prueba.
-
-**Los negocios dejaron de ver la app.** Configuración → Notificaciones volvió a tener Panel y Email, como la dejó Mateo: se fueron la columna «En el celular» y la tarjeta «Este teléfono», que estuvieron unas horas en producción. El manual del panel y Orbi ya no la nombran.
-
-**Lo que se dejó a propósito**
-
-- **Los \`useEnApp()\` de las pantallas de Tienda y Turnos** (los que escondían una invitación a pagar adentro de la app) quedaron sin efecto, porque esas pantallas ya no se abren en la app. No se tocaron: son pantallas de clientes y sacarlos no cambia nada a la vista. Se sacan cuando se toque cada pantalla. La prueba que obligaba a ponerlos (\`invitacionesAPagar\`) se borró.
-- **En la API** quedó sin uso el envío al celular de los negocios (\`NotificacionesAppService\`, la tabla \`dispositivos_app\`, los \`celular:\` del motor de avisos y la sesión de 60 días de un negocio adentro de la app). Ya no se le puede registrar un teléfono. Se limpia aparte, en dos pasos: primero el código y después la tabla.
-- No hay una pantalla para elegir qué avisos recibe cada uno: en Android se silencia un canal desde los ajustes del teléfono.
-
-**Mateo y Alan:** de lo de ustedes se tocaron tres servicios de la API para sumar el aviso al teléfono al lado del mail que ya mandaban: \`support.service.ts\`, \`whatsapp-ventas.service.ts\` y \`subscriptions.service.ts\`. No cambia lo que hacen. \`PanelTurnos.tsx\` y \`AvisoPlan.tsx\` quedan como están. Ya no hace falta pensar en la app al sumar una pantalla de un negocio.
-
-**Publicarla** en App Store y Play Store es decisión de Ale, tomada el 22/12. Lo que falta para eso quedó como decisión abierta (las cuentas y la cuenta para los revisores).
-
-**Verificado:** la app, 202 pruebas y tipos en cero; la web, tipos en cero y todas sus pruebas; la API, tipos en cero, sus pruebas nuevas y las de siempre. De punta a punta en un navegador que hace de app, a 390, con una cuenta del equipo de prueba y un servidor que hace de Expo: entra y cae en el superadmin; activa las notificaciones y el teléfono queda registrado; la prueba y una consulta de la web pública llegan por su canal y abren su pantalla; al cerrar sesión el teléfono se da de baja; con la cuenta de un negocio no entra. **No se probó** la app compilada en un emulador ni en un teléfono, ni una notificación de verdad (faltan las cuentas de Expo, Firebase y Apple): lo que se recorrió el 07 y el 21/12 fue la versión anterior.
-
-${comoQuedo('gimnasio', ['La entrada de la app, del equipo · 390', 'app-del-equipo-entrada-390.webp'], ['Con la cuenta de un negocio no entra · 390', 'app-del-equipo-cuenta-de-negocio-390.webp'], ['Notificaciones, sin activar · 390', 'app-del-equipo-notificaciones-activar-390.webp'], ['Notificaciones, activadas y probadas · 390', 'app-del-equipo-notificaciones-activadas-390.webp'])}`,
-    archivos: [
-      'apps/mobile/src/navegacion/clasificar.ts:1',
-      'apps/mobile/src/Armazon.tsx:41',
-      'apps/mobile/src/notificaciones/aviso.ts:1',
-      'apps/mobile/src/bloqueo/regla.ts:1',
-      'apps/mobile/app.json:1',
-      'apps/mobile/README.md:1',
-      'apps/web/src/pages/app/index.tsx:15',
-      'apps/web/src/lib/app/destino.ts:1',
-      'apps/web/src/lib/app/telefono.ts:1',
-      'apps/web/src/modules/superadmin/EsteTelefono.tsx:1',
-      'apps/web/src/modules/ventas/panel/configuracion/Notificaciones.tsx:1',
-      'apps/web/src/modules/ventas/panel/manual/contenido.ts:977',
-      'apps/api/src/notificaciones-app/avisos-del-equipo.ts:1',
-      'apps/api/src/notificaciones-app/notificaciones-equipo.service.ts:1',
-      'apps/api/prisma/migrations/20261222150000_dispositivos_equipo/migration.sql:1',
-      'apps/api/src/support/support.service.ts:117',
-      'apps/mobile/AGENTS.md:1',
-    ],
-  }),
-  entrada({
     modulo: 'turnos', fecha: F22D, slug: 'los-precios-dentro-de-la-app-ya-no-aplican', tipo: 'decisión', quien: 'Ale',
     titulo: 'La cuenta de Turnos no esconde nada dentro de la app: la app ya no muestra el panel',
     foco: 'Estaba abierto qué veía en Configuración → Cuenta quien abría el panel de Turnos desde la app. Ya no hay nada que decidir: la app es solo del equipo de Órbita.',
@@ -5813,66 +5704,528 @@ ${comoQuedo('gimnasio', ['La entrada de la app, del equipo · 390', 'app-del-equ
       'apps/mobile/src/navegacion/clasificar.ts:144',
     ],
   }),
+  // ─── Gimnasio · el plan puesto al día con lo que ya está hecho (24/12) ───────
   entrada({
-    modulo: 'gimnasio', fecha: F23D, slug: 'la-app-enlazada-a-expo-sin-avisos-en-android', tipo: 'decisión', quien: 'Ale', transversal: true,
-    titulo: 'Transversal: la app queda enlazada a Expo y, por ahora, sale sin notificaciones en Android',
-    foco: 'Para que las notificaciones lleguen a un Android, Expo pide una clave de Google, y la organización de Google de Órbita no deja crear claves. Ale decidió no tocar eso por ahora y publicar igual.',
-    que: `**La cuenta de Expo ya está** y la app quedó enlazada a su proyecto (\`@orbita2026s-team/orbita-site\`): \`app.json\` trae el dueño, el nombre corto y el id del proyecto. Con eso se compila en la nube.
+    modulo: 'gimnasio', fecha: F04D, slug: 'pasada-en-oscuro-y-a-390-px-de-gimnasio', tipo: 'tarea', confirmada: '2026-12-24', quien: 'Ale',
+    titulo: 'Pasada en oscuro y a 390 px de Gimnasio',
+    foco: 'Clases, Alumnos, Planes y el check-in se usan en oscuro y a 390 px sin scroll horizontal y sin colores fijos. Se hizo el 29/11 contra la API y se repitió el 24/12.',
+    que: `| Sección de la tarea | En oscuro | A 390 px |
+|---|---|---|
+| Clases (día y grilla semanal) | Bien | Sin scroll horizontal; la tira de días se desliza dentro de su lugar |
+| Alumnos y su ficha | Bien | Sin scroll horizontal; los filtros se deslizan dentro de su lugar |
+| Planes y precios | Bien | Sin scroll horizontal |
+| Check-in | Bien | Está dentro de la clase del día y entra entero |
 
-**En Android la app sale sin notificaciones, y no las ofrece.** Una app compilada sin Firebase invitaba a activarlas, pedía el permiso del teléfono y no pasaba nada. Ahora la app sabe si se compiló con Firebase (\`extra.conFirebase\`, que escribe \`app.config.js\`) y, si no, «Notificaciones», al pie del menú del superadmin, dice «Sin notificaciones en esta versión». El día que esté Firebase no hay que tocar código: se suma su archivo y se compila de nuevo.
+**Colores fijos.** Ninguno en esas secciones: salen todos del tema. Los que están escritos a mano en el módulo son a propósito: la vista previa de WhatsApp (con su versión oscura), la paleta del sitio, los colores que se eligen para cada coach y actividad, y la barra de la demo.
 
-**A Expo viaja solo la carpeta de la app.** Un archivo nuevo en la raíz del repositorio (\`.easignore\`) hace que cada compilación suba 2 MB en vez de los 150 MB del repositorio entero: el código de la web y de la API no sale de acá.
+**Cómo se hizo.** El 29/11, con el negocio de prueba contra la API de desarrollo. El 24/12 se volvió a medir con los datos de la demo, sumando lo que se abre encima: la clase del día, la ficha del alumno y los formularios.
 
-**Lo que sigue igual:** la API manda los avisos del equipo (la entrada del 22/12); mientras no haya teléfonos registrados, no manda nada. En iPhone las notificaciones no dependen de esto: dependen de la cuenta de Apple.
-
-**En producción desde el 23/12:** la web, la API y la tabla nueva de los teléfonos del equipo. La entrada de la app (\`orbita.site/app\`) ya es la del equipo, y Configuración → Notificaciones de los negocios volvió a Panel y Email.
-
-**Primera compilación en Expo, el 23/12:** un instalable de Android (versión 1.0.0, compilación 1) que abre la web de producción. Compiló al primer intento, en 9 minutos. Expo creó y guarda la firma de Android: con la misma firma, cada versión nueva se instala encima de la anterior. El instalable se baja de la lista de compilaciones del proyecto en expo.dev y en el plan gratis se guarda 14 días.
-
-**Verificado:** la app, 207 pruebas y tipos en cero; lo que Expo arma como configuración dice \`conFirebase: false\`; con el mismo código que usa Expo para decidir qué copia, de los más de 4.000 archivos del repositorio viajan solo los 67 de la app. En producción, después de subir: la entrada dice «Equipo de Órbita» a 390, el superadmin sin sesión manda a entrar, y la API no registra un teléfono sin sesión (401). **No se probó** el instalable en un teléfono ni en un emulador, ni se miraron sus permisos.`,
-    decision: 'Sin notificaciones en Android por ahora. No se crea nada en Google y la política que bloquea las claves queda como está. La app se publica igual.',
-    porque: 'La política (`iam.disableServiceAccountKeyCreation`) es la que Google le pone de fábrica a toda organización nueva, porque una clave de cuenta de servicio es una contraseña que no vence. Para crear la que pide Expo hay que permitirlo en algún proyecto, y eso es una decisión de seguridad de Ale, que el 23/12 eligió dejarlo para después. La recomendación para cuando se retome quedó en el README de la app: un proyecto de Google aparte, solo para la app y sin facturación; sacarle la política, crear la clave y volver a ponerla.',
+Las otras secciones y sus fallas están en las entradas de QA del 14, 15 y 16/12.`,
     archivos: [
-      'apps/mobile/app.json:1',
-      'apps/mobile/app.config.js:73',
-      'apps/mobile/src/notificaciones/aviso.ts:41',
-      'apps/mobile/src/notificaciones/telefono.ts:33',
-      'apps/mobile/src/notificaciones/__tests__/aviso.test.ts:61',
-      'apps/mobile/README.md:346',
-      'apps/api/DEPLOYMENT.md:690',
+      'apps/web/src/modules/gimnasio/admin/Clases.tsx:216',
+      'apps/web/src/modules/gimnasio/admin/Socios.tsx:94',
+      'apps/web/src/modules/gimnasio/admin/configuracion/Planes.tsx:28',
+      'apps/web/src/modules/gimnasio/admin/configuracion/Mensajes.tsx:40',
     ],
   }),
   entrada({
-    modulo: 'gimnasio', fecha: F23D, slug: 'la-cuenta-de-demostracion-para-las-tiendas', tipo: 'tarea', quien: 'Ale', transversal: true,
-    titulo: 'Transversal: la cuenta de demostración para que Apple y Google revisen la app, y la app en las dos consolas',
-    foco: 'Ale decidió publicar la app pública en las dos tiendas. Las dos piden un usuario para revisarla, y el superadmin muestra los datos de todos los negocios: hacía falta una cuenta que entre y no vea nada real.',
-    que: `**Un rol nuevo, «Revisor de las tiendas» (\`REVISOR\`).** No es del equipo.
+    modulo: 'gimnasio', fecha: F09D, slug: 'el-recordatorio-automatico-ya-esta-en-el-motor-compartido', tipo: 'tarea', confirmada: '2026-12-24', quien: 'Ale', transversal: true,
+    titulo: 'Transversal: el recordatorio automático ya está en el motor compartido',
+    foco: 'El recordatorio sale solo, una vez por reserva, por email o por WhatsApp. Lo hizo Mateo el 03/12 en el motor que usan los tres módulos; el panel de Gimnasio todavía no lo ofrece.',
+    que: `Esta entrada no es trabajo nuevo: deja anotado que la tarea ya está resuelta, por quién y dónde.
 
-- **Entra con correo y contraseña, sin el código por mail:** quien revisa no tiene ese correo. Ningún otro rol hereda ese atajo.
-- **La API le niega todo**, salvo ver su propia sesión y elegir su contraseña al salir de la temporal. El corte está en el guard global: vale para cualquier ruta, y una ruta nueva nace cerrada para esa cuenta.
-- **Lo que ve es una demostración:** Resumen, Negocios (con la ficha de cada uno) y Soporte, con 18 negocios y 8 consultas inventados que arma la web sin pedirle nada a la API. Arriba queda fijo el aviso «Demostración: los negocios y las consultas son de ejemplo». Responder y cerrar una consulta funciona, pero no se guarda nada ni sale ningún mail; suspender un negocio, ceder una cortesía y lo demás que toca plata o estado contestan que en la demostración no se puede.
-- **No recibe avisos de verdad** en el teléfono: ningún evento del equipo la tiene entre sus destinatarios.
+| Qué pedía la tarea | Cómo quedó |
+|---|---|
+| Que salga una sola vez por reserva | Cada reserva se marca como avisada antes de mandar, así dos corridas a la vez no mandan dos |
+| El día anterior | Las horas antes que elija cada negocio |
+| Colgado del cron de las 22 h | Va con el disparo de cada 5 minutos, porque cada negocio elige cuántas horas antes |
 
-**Cómo se crea:** un superadmin, desde Admins, con ese rol. Le llega la contraseña temporal; alguien del equipo entra una vez y elige la definitiva, que es la que se carga en las consolas de las tiendas. Después esa cuenta ya no puede cambiarla sola.
+**Quién lo hizo.** Mateo, el 03/12, para Turnos. El detalle está en la Auditoría de Turnos: «Recordatorio automático por email, a elección del negocio» y «Recordatorio automático por WhatsApp, con email de respaldo».
 
-**Mateo y Alan:** si le suman un pedido a Resumen, Negocios, la ficha o Soporte, hay que sumarle su respuesta en \`apps/web/src/lib/platform/demo\`; las pruebas de la web avisan cuál falta. El repositorio es público: el usuario y la contraseña de esa cuenta no van en ningún archivo.
-
-**La app en las consolas (23/12).** En Google Play quedó creada como «Órbita», con la prueba cerrada armada (Google exige 12 testers durante 14 días antes de dejar publicar con una cuenta personal). En App Store Connect se llama «Órbita Equipo», porque «Órbita» ya lo usaba otra app; debajo del ícono sigue diciendo «Órbita». La de iPhone se compila y se sube con Codemagic, como las otras apps de Ale. La ficha y lo que se declara en cada tienda está en \`apps/mobile/tiendas/ficha.md\`.
-
-**Verificado:** la API, 24 pruebas nuevas del rol y las de siempre; la web, 2.432 pruebas y tipos en cero. De punta a punta en un navegador que hace de app, a 390 en claro y en oscuro, y en una compu a 1280, contra la web y la API locales y con una cuenta de prueba: entra sin código, el menú tiene solo las tres secciones, se abre la ficha de un negocio, suspenderlo responde que no se puede, se responde una consulta, y en todo el recorrido no sale ningún pedido de datos a la API. **No se probó** adentro de la app compilada ni con quienes revisan.
-
-${comoQuedo('gimnasio', ['El Resumen de la demostración · 390', 'app-demostracion-resumen-390.webp'], ['Negocios de ejemplo · 390', 'app-demostracion-negocios-390.webp'], ['Una consulta respondida · 390', 'app-demostracion-soporte-390.webp'])}`,
+**Lo que falta.** En el panel de Gimnasio, «Recordatorios y mensajes» arma los textos pero no prende este recordatorio, y no se probó con un negocio de Gimnasio. Según las entradas de Mateo, también falta ver llegar un email y un WhatsApp de verdad.`,
     archivos: [
-      'apps/api/src/common/guards/auth.guard.ts:64',
-      'apps/api/src/common/decorators/platform-role.decorator.ts:41',
-      'apps/api/src/auth/auth.service.ts:1486',
-      'apps/api/prisma/migrations/20261223150000_rol_revisor/migration.sql:1',
-      'apps/api/test/unit/platform.rol-revisor.unit-spec.ts:1',
-      'apps/web/src/lib/platform/demo/resolver.ts:1',
-      'apps/web/src/lib/platform/demo/modo.ts:1',
-      'apps/web/src/lib/platform/api.ts:513',
-      'apps/web/src/modules/superadmin/Shell.tsx:278',
-      'apps/mobile/tiendas/ficha.md:1',
+      'apps/api/src/reservas/reservas-recordatorios.service.ts:19',
+      'apps/api/src/internal-cron/internal-cron.controller.ts:120',
+      'apps/web/src/modules/gimnasio/admin/configuracion/Mensajes.tsx:1',
+    ],
+  }),
+  entrada({
+    modulo: 'gimnasio', fecha: F10D, slug: 'el-cobro-online-de-la-sena-ya-esta-en-el-motor-compartido', tipo: 'tarea', confirmada: '2026-12-24', quien: 'Ale', transversal: true,
+    titulo: 'Transversal: el cobro online de la seña ya está en el motor compartido',
+    foco: 'El negocio cobra la seña con su propia cuenta de Mercado Pago y el pago se anota solo en la reserva. Lo hicieron Mateo (11/12) y Alan (23/12). Gimnasio no lo ofrece y falta el primer cobro real.',
+    que: `Esta entrada no es trabajo nuevo: deja anotado que la tarea ya está resuelta, por quién y dónde.
+
+| Qué pedía la tarea | Cómo quedó |
+|---|---|
+| Pagar la seña con Mercado Pago | El cliente paga desde el sitio a la cuenta del negocio. El pago se anota una sola vez, aunque el aviso llegue repetido |
+| Que el pago confirme la reserva | En Alquileres, pagar la seña entera la confirma. En Turnos no, a propósito: si el negocio confirma cada turno a mano, sigue decidiendo él. Para un gimnasio valdría lo mismo que en Turnos |
+
+**Quién lo hizo.** Mateo, el 11/12 (Auditoría de Turnos: «La seña puede ser un monto fijo y se puede pagar online con Mercado Pago»), y Alan, el 23/12, en Alquileres.
+
+**Lo que falta.** El primer cobro con plata de verdad: la entrada de Mateo dice que se probó con Mercado Pago simulado. El panel de Gimnasio no ofrece cobrar una seña, porque el lugar se paga con el plan o en el mostrador. Si hace falta o no, lo decide Ale.
+
+**Queda una decisión:** si la seña se devuelve sola al cancelar a tiempo. Está en la tarjeta «Transversal: lo que el backend compartido de reservas deja para decidir».`,
+    archivos: [
+      'apps/api/src/reservas/reservas-sena.service.ts:110',
+      'apps/web/src/modules/gimnasio/admin/configuracion/Pagos.tsx:1',
+    ],
+  }),
+  entrada({
+    modulo: 'gimnasio', fecha: F11D, slug: 'gimnasio-conectado-al-backend-antes-demo-y-despues-api', tipo: 'diseño', confirmada: '2026-12-24', quien: 'Ale',
+    titulo: 'Gimnasio conectado al backend: antes (demo) y después (API)',
+    foco: 'El panel y el sitio de Gimnasio dejaron los datos de ejemplo de la demo y pasaron a leer y guardar en la API de reservas. Las capturas muestran la misma pantalla antes y después.',
+    que: `| Parte | Antes (demo) | Después (API) |
+|---|---|---|
+| Panel: clases del día | El gimnasio de ejemplo, «Box Norte», guardado en el navegador | El negocio de prueba, con sus clases, cupos y lugares tomados de la API |
+| Panel: alumnos, planes y pases | En el navegador | En tablas propias de Gimnasio en la API |
+| Sitio: grilla y reserva | Clases de ejemplo | Las mismas clases y cupos que el panel, con el lugar retenido mientras se completa la reserva y lista de espera |
+
+Las capturas de antes y después de más abajo son del panel. Estas son del sitio:
+
+![Sitio, antes · 1280](/auditoria/modulos/gimnasio/sitio-1280.webp)
+![Sitio, después · 1280](/auditoria/modulos/gimnasio/sitio-portada-1280.webp)
+
+![Reserva, antes · 390](/auditoria/modulos/gimnasio/reserva-390.webp)
+![Reserva, después · 390](/auditoria/modulos/gimnasio/sitio-reserva-clase-390.webp)
+
+El detalle de cada paso está en las entradas del 05 al 25/11, y «Mis clases» con sesión, en la del 26/11.`,
+    antes: { 1280: 'clases-despues-1280.webp', 390: 'clases-despues-390.webp' },
+    despues: { 1280: 'api-clases-dia-1280.webp', 390: 'api-clases-dia-390.webp' },
+    archivos: [
+      'apps/web/src/modules/gimnasio/datos/origen/api.ts:82',
+      'apps/web/src/modules/gimnasio/datos/origen/mapear.ts:144',
+      'apps/web/src/modules/gimnasio/storefront/Sitio.tsx:1',
+      'apps/api/src/gimnasio/gimnasio-panel.controller.ts:45',
+    ],
+  }),
+  entrada({
+    modulo: 'gimnasio', fecha: F14D, slug: 'qa-de-gimnasio-a-390-px', tipo: 'tarea', confirmada: '2026-12-24', quien: 'Ale',
+    titulo: 'QA de Gimnasio a 390 px',
+    foco: 'Panel y sitio revisados a 390 px, en claro y en oscuro, con el negocio de prueba contra la API. Sin scroll horizontal. De cinco fallas, cuatro están arregladas y una es de la barra que comparten los tres paneles.',
+    que: `| Falla a 390 px | Dónde | Estado |
+|---|---|---|
+| «Reservar clase» se partía en dos renglones y el nombre del negocio se cortaba | Sitio, encabezado | Arreglada el 29/11 |
+| Los interruptores no decían su nombre a un lector de pantalla | Panel: Planes, Mensajes y Pagos | Arreglada el 29/11 |
+| El título de la barra de arriba se corta con puntos suspensivos | Panel: «Recordatorios y mensajes» y «Datos del negocio» | Queda así: es la barra de los tres paneles, y el título entero está en la página, justo debajo |
+| El aviso de planes por vencer tenía el ícono pegado al texto y el botón «Ver» suelto | Panel: Alumnos | Arreglada el 24/12 |
+| Los estados de cada clase («En curso», «en espera») caían debajo de la hora | Panel: Clases | Arreglada el 24/12 |
+
+**Qué se recorrió.** Del sitio, la portada y la reserva. Del panel, las 13 pantallas y lo que se abre encima: la clase del día, la ficha del alumno y los formularios.
+
+**Cuándo.** El 29/11, adelantada, con el negocio de prueba contra la API de desarrollo. El 24/12 se repitió el panel con los datos de la demo, y ahí aparecieron las dos últimas fallas. El detalle de los arreglos está en «Correcciones finales de Gimnasio».`,
+    archivos: [
+      'apps/web/src/modules/gimnasio/storefront/Sitio.tsx:1',
+      'apps/web/src/modules/gimnasio/admin/Socios.tsx:144',
+      'apps/web/src/modules/gimnasio/admin/configuracion/Mensajes.tsx:1',
+    ],
+  }),
+  entrada({
+    modulo: 'gimnasio', fecha: F15D, slug: 'qa-de-gimnasio-a-768-px', tipo: 'tarea', confirmada: '2026-12-24', quien: 'Ale',
+    titulo: 'QA de Gimnasio a 768 px',
+    foco: 'Panel y sitio revisados a 768 px, en claro y en oscuro. Sin scroll horizontal, botones partidos ni textos cortados. La única falla, el aviso de planes por vencer de Alumnos, está arreglada.',
+    que: `| Falla a 768 px | Dónde | Estado |
+|---|---|---|
+| El aviso de planes por vencer tenía el ícono pegado al texto y el botón «Ver» solo en el renglón de abajo | Panel: Alumnos | Arreglada el 24/12 |
+
+**Por qué pasaba.** La nota compartida mete todo en un solo bloque de texto, así que el ícono, el texto y el botón dejaban de ir en fila. La nota de Pagos con «Ver mensaje» estaba armada igual. Se arreglaron las dos dentro de Gimnasio, sin tocar lo compartido.
+
+**Qué se recorrió.** Del sitio, la portada y la reserva (29/11, contra la API de desarrollo). Del panel, las 13 pantallas, la grilla semanal y siete ventanas (24/12, con los datos de la demo).
+
+**Corrección.** La entrada del 29/11 dice que el panel se había recorrido también a 768. No fue así: ese día se hizo a 390 y a 1280. A 768 se hizo recién el 24/12.`,
+    archivos: [
+      'apps/web/src/modules/gimnasio/admin/Socios.tsx:144',
+      'apps/web/src/modules/gimnasio/admin/configuracion/Pagos.tsx:90',
+      'apps/web/src/design-system/reservas/piezas.tsx:393',
+    ],
+  }),
+  entrada({
+    modulo: 'gimnasio', fecha: F16D, slug: 'qa-de-gimnasio-a-1280-px-y-en-oscuro', tipo: 'tarea', confirmada: '2026-12-24', quien: 'Ale',
+    titulo: 'QA de Gimnasio a 1280 px y en oscuro',
+    foco: 'Panel y sitio revisados a 1280 px y en oscuro, con el negocio de prueba contra la API. Sin scroll horizontal ni textos cortados. Quedan dos contrastes, de piezas que comparten los tres paneles y con su tarjeta de decisión.',
+    que: `| Falla a 1280 px o en oscuro | Dónde | Estado |
+|---|---|---|
+| Se cortaba el texto que acompaña a «Tu sitio», al pie del menú | Panel | Arreglada el 29/11 |
+| La tira de días no tenía flechas para moverla con el mouse | Sitio, reserva | Arreglada el 29/11 |
+| Los botones azules dan 3,7:1 con el texto blanco, en claro (lo recomendado es 4,5) | Panel | En decisión: es el azul de Órbita («azul primario») |
+| El número del menú (Clases y Alumnos) da 4,3:1 en claro | Panel | En decisión: es de los tres paneles («pedidos del kit que quedaron sin tomar») |
+| La firma de la vista previa de WhatsApp daba 4,2:1 en oscuro | Panel: Recordatorios y mensajes | Arreglada el 25/12: da 5,4:1 |
+| El aviso de planes por vencer tenía el ícono pegado al texto | Panel: Alumnos | Arreglada el 24/12 |
+
+**Una falsa alarma.** La revisión automática del 29/11 marcaba bajo contraste en los números de las barras de Ingresos, en oscuro. Mirado de cerca, el número va arriba de la barra, sobre la tarjeta, y se lee bien.
+
+**Qué se recorrió.** Del sitio, la portada y la reserva. Del panel, las 13 pantallas, la grilla semanal y siete ventanas.
+
+**Cuándo.** El 29/11, adelantada, con el negocio de prueba contra la API de desarrollo. El 24/12 se repitió el panel con los datos de la demo.`,
+    archivos: [
+      'apps/web/src/modules/gimnasio/admin/Panel.tsx:92',
+      'apps/web/src/modules/gimnasio/admin/configuracion/Mensajes.tsx:56',
+      'apps/web/src/modules/gimnasio/admin/Socios.tsx:144',
+    ],
+  }),
+  entrada({
+    modulo: 'gimnasio', fecha: F17D, slug: 'qa-del-superadmin-modulos-y-auditoria-a-390-768-y-1280', tipo: 'tarea', confirmada: '2026-12-24', quien: 'Ale', transversal: true,
+    titulo: 'Transversal: QA del superadmin (Módulos y Auditoría) a 390, 768 y 1280',
+    foco: 'Módulos, la vista de Gimnasio (Plan, Auditoría y Resumen) y la Auditoría general, medidas en producción a los tres anchos: sin scroll horizontal y, a 390, tarjetas en una columna y listas en vez de tablas.',
+    que: `| Pantalla | 390 | 768 | 1280 |
+|---|---|---|---|
+| Módulos | Bien | Bien | Bien |
+| Gimnasio · Plan | Bien | Bien | Bien |
+| Gimnasio · Auditoría | Bien | Bien | Bien |
+| Gimnasio · Resumen | Bien | Bien | Bien |
+| Auditoría general | Bien | Bien | Bien |
+
+**Qué se miró.** Que la página no sea más ancha que la pantalla, que no quede nada afuera y que no haya partes que se deslicen de costado. Las de 390 se miraron además a ojo.
+
+**Cuándo.** El 24/12, en orbita.site. Las vistas de Turnos y de Alquileres son la misma pantalla con otros datos; no se midieron aparte.`,
+    archivos: [
+      'apps/web/src/modules/superadmin/Modulos.tsx:457',
+    ],
+  }),
+  entrada({
+    modulo: 'gimnasio', fecha: F21D, slug: 'el-manual-de-gimnasio-en-orbi', tipo: 'tarea', confirmada: '2026-12-24', quien: 'Ale',
+    titulo: 'El manual de Gimnasio en Orbi',
+    foco: 'El manual que lee Orbi tiene cada pantalla del panel y del sitio de Gimnasio con los nombres exactos de los botones: once capítulos y 27 temas. Es solo texto: nada de Gimnasio llama a Orbi.',
+    que: `**Qué cubre.** Las doce secciones del menú del panel y Horarios, la reserva desde el sitio con la lista de espera, «Mi clase», la página a la que lleva el email, y «Mis clases», la cuenta de quien entrena.
+
+**Cómo se sabe que está bien.** Un test falla si el manual nombra un botón que no existe en el panel, y otro si el archivo que lee Orbi quedó viejo. Los dos pasan (25/12).
+
+**Cuándo.** Se fue escribiendo con cada parte del módulo, y los temas que faltaban se sumaron en la revisión del 29/11.
+
+**Sin gasto de IA.** No se agregó ninguna herramienta ni ninguna llamada al modelo.`,
+    archivos: [
+      'apps/web/src/modules/gimnasio/manual.ts:21',
+      'apps/web/src/modules/gimnasio/__tests__/manual.test.ts:1',
+      'apps/api/src/orbi/manual/manual.generated.ts:1',
+    ],
+  }),
+  entrada({
+    modulo: 'gimnasio', fecha: F24D, slug: 'el-plan-de-gimnasio-al-cierre-del-ciclo', tipo: 'tarea', confirmada: '2026-12-24', quien: 'Ale',
+    titulo: 'El plan de Gimnasio al cierre del ciclo',
+    foco: 'Revisión tarea por tarea del plan de Gimnasio, al 25/12: 32 de las 39 están hechas y tienen su entrada. Las 7 que quedan dependen de una persona, no de escribir código.',
+    que: `Se marcó solo lo que cumple el criterio que dice cada tarea.
+
+**Las que siguen sin hacer**
+
+| Día | Tarea | Qué falta | De quién depende |
+|---|---|---|---|
+| 06/11 | Avisar a Mateo y Alan el arranque del ciclo | Saber si los dos confirmaron que lo vieron | Ale |
+| 02/12 | El alta única crea Turnos y Alquileres | Turnos ya se crea; el alta de Alquileres no está hecha | Alan |
+| 03/12 | Cuándo sale cada módulo de «Próximamente» | Contestar la tarjeta: ya tiene la propuesta | Ale |
+| 18/12 | Correcciones de la QA y prueba cruzada | Las correcciones están. Falta que cada uno reserve en el sitio de los otros dos | Los tres |
+| 22/12 | Cierre del ciclo de los tres módulos | Las entradas de cierre de Turnos y de Alquileres | Mateo y Alan |
+| 22/12 | Tutoriales de Gimnasio | La lista está armada. Falta cargarla y grabarlos | Ale |
+| 23/12 | Retro y plan del ciclo siguiente | Contestar la tarjeta: ya tiene lo que quedó y una propuesta | Ale |
+
+**Sin choques con Turnos ni con Alquileres**
+
+- Gimnasio no usa código de los otros dos, ni los otros dos usan código de Gimnasio.
+- El motor de reservas que comparten pasó sus pruebas contra la base de desarrollo: Gimnasio 42 de 42, el alta 9 de 9, reservas 24 de 24 y permisos de Turnos 7 de 7.
+- Lo compartido que se tocó solo suma casos de Gimnasio: el proceso de cada 5 minutos, el alta, las suscripciones, los datos públicos del sitio y la entrada de sus páginas. Hay que contárselo a Mateo y a Alan antes de subirlo.
+
+**En producción y en la rama.** En producción está lo publicado el 22/12: el panel, el sitio con la reserva y «Mi clase». Lo del 24 y el 25/12 (Mis clases, el check-in, el alta, Ingresos y las correcciones) está en la rama, sin subir. Ningún negocio puede darse de alta como gimnasio todavía.`,
+    archivos: [
+      'apps/web/src/modules/superadmin/modulos/plan.ts:258',
+      'apps/web/src/modules/superadmin/modulos/decisiones.ts:1',
+      'apps/api/src/onboarding/modulos-alta.ts:21',
+      'apps/api/test/gimnasio.e2e-spec.ts:44',
+      'apps/api/test/onboarding-gimnasio.e2e-spec.ts:61',
+    ],
+  }),
+  // ─── Gimnasio · lo que faltaba del plan, hecho en la rama el 24 y 25/12 ─────
+  entrada({
+    modulo: 'gimnasio', fecha: F26, slug: 'mis-clases-quien-tiene-cuenta-ve-juntas-sus-clases-futuras-y', tipo: 'tarea', confirmada: '2026-12-25', quien: 'Ale',
+    titulo: 'Mis clases: quien tiene cuenta ve juntas sus clases futuras y pasadas',
+    foco: 'El sitio de un gimnasio tiene /mis-clases, con la misma cuenta de cliente de Tienda: las próximas y las anteriores, cada una con su estado. Reservar y cancelar sigue sin pedir cuenta.',
+    que: `| Qué pedía la tarea | Cómo quedó |
+|---|---|
+| Un alumno logueado ve sus clases futuras y pasadas | En \`<slug>.orbita.site/mis-clases\` están las próximas y, abajo, las anteriores, cada una como reservada, por confirmar, fuiste, ausente o cancelada. Al tocar una se abre su enlace, que es donde se cancela |
+
+**Cómo llega una clase a la cuenta**
+
+- **Al reservar con la sesión abierta,** sola. Va aparte de la reserva: si eso falla, la reserva ya está hecha.
+- **Desde el enlace del email,** con «Guardar en Mis clases». Sin sesión, lleva a ingresar y la guarda al volver. El enlace personal no viaja en esa dirección.
+- **Las que anota el negocio desde el panel,** cuando la persona abre el enlace que le llega y las guarda.
+
+**Lo que se decidió**
+
+- **No se busca por celular ni por email:** la ficha podría ser de otra persona. La primera cuenta que guarda una clase se la queda.
+- **No muestra el plan** ni cuántas clases le quedan, por lo mismo. Eso lo ve el negocio en Alumnos.
+- **La lista de espera no aparece** hasta que la persona tiene su lugar. Mientras tanto, su enlace le dice en qué puesto está.
+
+**La API no cambió.** El motor ya tenía las rutas, que hizo Mateo para Mis turnos.
+
+**Lo compartido que se tocó, para avisarles a Mateo y a Alan:** \`forceSSR.ts\` suma la entrada de las páginas que son solo de Gimnasio. Lo de Turnos, Alquileres y Tienda no cambia.
+
+**Cómo se probó.** Cuatro pruebas contra la base de desarrollo y los tests de la web. La página se miró a 390, 768 y 1280, en claro y en oscuro, con datos de ejemplo. Falta recorrerla en un navegador contra la API.
+
+${comoQuedo('gimnasio', ['Mis clases · 1280', 'mis-clases-con-cuenta-1280.webp'], ['Mis clases · 390', 'mis-clases-con-cuenta-390.webp'], ['Guardar una clase desde su enlace · 390', 'mis-clases-guardar-390.webp'])}`,
+    archivos: [
+      'apps/web/src/pages/tienda/[slug]/mis-clases.tsx:12',
+      'apps/web/src/modules/gimnasio/storefront/MisClasesReal.tsx:35',
+      'apps/web/src/modules/gimnasio/storefront/EnMisClases.tsx:24',
+      'apps/web/src/modules/gimnasio/storefront/cuenta.ts:20',
+      'apps/web/src/lib/storefront/forceSSR.ts:444',
+      'apps/api/test/gimnasio.e2e-spec.ts:581',
+    ],
+  }),
+  entrada({
+    modulo: 'gimnasio', fecha: F27N, slug: 'control-del-ciclo-como-esta-cada-modulo', tipo: 'tarea', confirmada: '2026-12-25', quien: 'Ale', transversal: true,
+    titulo: 'Transversal: control del ciclo, cómo está cada módulo',
+    foco: 'El control era del 27/11 y no se había hecho. Se hizo el 25/12, con el estado de ese día: qué anda de verdad en cada módulo, qué le falta y dónde quedó anotado cada atraso.',
+    que: `| Módulo | Tareas con su entrada | Qué anda de verdad | Qué falta |
+|---|---|---|---|
+| Turnos · Mateo | 33 de 39 | Alta, panel, sitio, Mis turnos, cuentas del equipo, seña online, recordatorios por email y WhatsApp, y su manual | El antes y después, la prueba cruzada, las correcciones finales, la propuesta de salida, el cierre y los tutoriales |
+| Alquileres · Alan | 8 de 38 | Alojamiento por noche y canchas, en producción: el negocio se crea desde Superadmin, con su panel, su sitio, Airbnb y la seña online | Los salones, el alta, el manual, la QA y el cierre. Y vincular en el plan lo que ya está hecho |
+| Gimnasio · Ale | 32 de 39 | Alta, panel, sitio, Mis clases y check-in. Lo último está en la rama, sin publicar | Lo que depende de una persona: está en «El plan de Gimnasio al cierre del ciclo» |
+
+**Lo que el plan no muestra.** Alquileres parece el más atrasado y no lo es tanto: hay trabajo de alojamiento y de canchas ya publicado, con su entrada, que no está vinculado a su tarea.
+
+**Los atrasos.** No se reasignó ninguna tarea, porque eso lo decide Ale con cada responsable. Quedaron en la tarjeta «Transversal: qué se hace con lo que quedó del ciclo y cómo sigue el próximo», con una propuesta.
+
+**De dónde sale.** Del plan y las entradas que están en el código al 25/12. Lo que cada uno marcó en su navegador no se ve desde acá.`,
+    archivos: [
+      'apps/web/src/modules/superadmin/modulos/plan.ts:43',
+      'apps/web/src/modules/superadmin/modulos/entradas.ts:207',
+    ],
+  }),
+  entrada({
+    modulo: 'gimnasio', fecha: F30N, slug: 'check-in-buscando-a-la-persona-con-aviso-si-el-plan-esta-ven', tipo: 'tarea', confirmada: '2026-12-25', quien: 'Ale',
+    titulo: 'Check-in buscando a la persona, con aviso si el plan está vencido',
+    foco: 'Arriba de las clases de hoy hay un buscador: se escribe el nombre o el celular y se le da el presente sin abrir la clase. Si el plan venció, lo dice y se renueva ahí mismo.',
+    que: `| Qué pedía la tarea | Cómo quedó |
+|---|---|
+| Buscar un alumno registra su ingreso | La persona aparece con lo que reservó para hoy y su botón de check-in, uno por clase si tiene más de una |
+| Con plan vencido, avisa y ofrece renovar | Dice qué plan venció y qué día, con «Renovar» al lado. Antes de renovar pide confirmación |
+
+**También resuelve a quien llega sin reserva.** «Anotar» le busca lugar en las clases que quedan de hoy y dice cómo paga. Si la clase ya abrió el check-in, entra con el presente dado.
+
+**Desde cuándo.** Media hora antes de la clase. Hasta que la clase empieza, su lugar sigue ocupado y el panel ya lo muestra presente. Cuando empieza, la reserva pasa sola a realizada.
+
+**Lo que no hace, a propósito**
+
+- Un presente dado por error no se deshace.
+- La media hora es fija: no se cambia desde Reglas de reserva.
+
+**Lo compartido que se tocó, para avisarles a Mateo y a Alan:** el proceso que corre cada 5 minutos suma un paso (\`completarLlegadas\`). Mira solo reservas de Gimnasio.
+
+**Cómo se probó.** Contra la base de desarrollo y con los tests de la API y de la web. Los recorridos se hicieron en el navegador con los datos de la demo: presente, sin reserva, plan vencido y clase de más tarde.
+
+${comoQuedo('gimnasio', ['El buscador, arriba de las clases de hoy · 1280', 'check-in-hoy-1280.webp'], ['El buscador · 390', 'check-in-hoy-390.webp'], ['Con el plan vencido · 390', 'check-in-plan-vencido-390.webp'])}`,
+    archivos: [
+      'apps/web/src/modules/gimnasio/admin/CheckIn.tsx:71',
+      'apps/web/src/modules/gimnasio/admin/quienLlega.ts:25',
+      'apps/web/src/modules/gimnasio/admin/anotar.ts:8',
+      'apps/api/src/gimnasio/dominio/ingreso.ts:19',
+      'apps/api/src/gimnasio/gimnasio.service.ts:443',
+      'apps/api/src/reservas/reservas-mantenimiento.service.ts:115',
+    ],
+  }),
+  entrada({
+    modulo: 'gimnasio', fecha: F01D, slug: 'el-alta-real-de-gimnasio-crea-el-negocio-con-su-config-y-sus', tipo: 'tarea', confirmada: '2026-12-25', quien: 'Ale',
+    titulo: 'El alta real de Gimnasio crea el negocio con su config y sus clases',
+    foco: 'El alta de orbita.site arma un gimnasio de verdad: horario, actividades, clases de la semana, planes, foto y dirección, con los días gratis. Está en la rama y sigue en «Próximamente».',
+    que: `| Lo que se carga en el alta | Lo que queda creado |
+|---|---|
+| Qué días abre y a qué hora | El horario del negocio y las reglas de un gimnasio: se reserva hasta 14 días adelante y se cancela hasta 2 horas antes |
+| Cada actividad, con sus días y horas | Una clase por día y hora, en la grilla y en el sitio. Una actividad sin horarios queda en la lista para armarle la grilla después |
+| Los planes y sus precios | Los planes del panel, en el mismo orden |
+| Nombre, descripción, teléfono, dirección y foto | La portada del sitio. Si todavía no hay clases, en lugar de reservar ofrece escribir por WhatsApp |
+
+**El mismo camino que Tienda y Turnos.** Lo cargado se revisa antes de crear nada. Al confirmar los días gratis nacen la cuenta, el negocio y el gimnasio, y confirmar dos veces no crea dos.
+
+**Cómo se probó.** Nueve pruebas de punta a punta contra la base de desarrollo: de pedir los días gratis a la primera reserva desde el sitio, que el dueño ve en su panel. No quedó nada de la prueba en la base. El alta y el sitio se miraron a 390, 768 y 1280.
+
+**Lo compartido que se tocó, para avisarles a Mateo y a Alan:** el alta, las suscripciones y los datos públicos del sitio suman el caso de Gimnasio. Tienda y Turnos siguen igual. Además, el email de bienvenida de los módulos lleva al panel de Tienda: a un gimnasio ahora lo redirige al suyo, y a Turnos y Alquileres les falta.
+
+**Lo que queda antes de abrirla**
+
+- Publicar la API.
+- Decidir cuánto paga un gimnasio después de los días gratis: hoy le tocaría el precio de Tienda. Tiene su tarjeta.
+- Que el panel deje cambiar el nombre, el teléfono, la descripción, la dirección y la foto. Por ahora quedan como se cargaron en el alta.
+
+${comoQuedo('gimnasio', ['El paso de actividades, con sus días y horas · 1280', 'alta-real-actividades-1280.webp'], ['El paso de actividades · 390', 'alta-real-actividades-390.webp'], ['El sitio recién creado · 1280', 'alta-real-sitio-1280.webp'], ['El sitio recién creado · 390', 'alta-real-sitio-390.webp'], ['Sin clases todavía · 390', 'alta-real-sin-clases-390.webp'])}`,
+    archivos: [
+      'apps/api/src/onboarding/alta-gimnasio.ts:78',
+      'apps/api/src/onboarding/onboarding.service.ts:556',
+      'apps/api/src/onboarding/modulos-alta.ts:21',
+      'apps/api/src/subscriptions/subscriptions.service.ts:1235',
+      'apps/api/test/onboarding-gimnasio.e2e-spec.ts:61',
+      'apps/web/src/modules/gimnasio/onboarding/cuando.tsx:25',
+      'apps/web/src/modules/gimnasio/onboarding/pasos.tsx:17',
+      'apps/web/src/modules/gimnasio/storefront/HomeReal.tsx:35',
+      'apps/web/src/modules/ventas/panel/AdminSeccionShell.tsx:153',
+    ],
+  }),
+  entrada({
+    modulo: 'gimnasio', fecha: F07D, slug: 'ingresos-por-plan-y-por-mes-con-todas-las-ventas', tipo: 'tarea', confirmada: '2026-12-25', quien: 'Ale',
+    titulo: 'Ingresos por plan y por mes, con todas las ventas',
+    foco: 'Ingresos suma todo lo vendido en el período, también los planes que ya vencieron o se cambiaron por otro, y lo compara con los mismos días del mes anterior.',
+    que: `| Qué pedía la tarea | Cómo quedó |
+|---|---|
+| Ingresos del mes coincide con la suma de pagos y renovaciones | Cada plan vendido o renovado suma una vez, el día en que arranca y con el precio que tenía. Las clases sueltas suman el día de la clase |
+| Comparación honesta contra el mes anterior | Se comparan los mismos días: del 1 al 14 contra del 1 al 14. Si no hay historia para comparar, lo dice en lugar de mostrar un porcentaje |
+
+**Qué estaba mal.** La API devolvía solo los planes que cada persona tiene hoy. Si un plan vencía y se reemplazaba por otro, dejaba de sumar y el total quedaba corto. Ahora hay un historial de ventas, y cada plan sabe a cuál continúa o reemplaza.
+
+**Qué cuenta y qué no**
+
+- Un plan quitado porque se asignó por error no cuenta.
+- Es lo vendido, no la caja: los cobros se anotan aparte.
+
+**Sin cambios en la base:** no hay migración. Las membresías que se cambiaron por otra antes de esto no guardaron a cuál reemplazaban y no aparecen; hoy solo hay datos de prueba.
+
+**Cómo se probó.** Contra la base de desarrollo, con renovaciones, cambios de plan y planes quitados, y con los tests de la API y de la web.
+
+${comoQuedo('gimnasio', ['Ingresos del mes · 1280', 'ingresos-por-ventas-1280.webp'], ['Ingresos del mes · 390', 'ingresos-por-ventas-390.webp'])}`,
+    archivos: [
+      'apps/api/src/gimnasio/dominio/planes.ts:114',
+      'apps/api/src/gimnasio/gimnasio.service.ts:280',
+      'apps/api/test/gimnasio.e2e-spec.ts:214',
+      'apps/web/src/modules/gimnasio/admin/ingresosDelPeriodo.ts:30',
+      'apps/web/src/modules/gimnasio/admin/Ingresos.tsx:66',
+    ],
+  }),
+  entrada({
+    modulo: 'gimnasio', fecha: F21D, slug: 'correcciones-finales-de-gimnasio', tipo: 'tarea', confirmada: '2026-12-25', quien: 'Ale',
+    titulo: 'Correcciones finales de Gimnasio',
+    foco: 'Las fallas que habían quedado abiertas en las pasadas a 390, 768 y 1280 están arregladas. Las que son de una pieza compartida por los tres paneles tienen su tarjeta de decisión.',
+    que: `| Falla | Dónde | Estado |
+|---|---|---|
+| El aviso con el ícono pegado al texto y el botón suelto | Panel: Alumnos y Pagos | Arreglada |
+| En el celular, los estados de cada clase («En curso», «en espera») caían debajo de la hora | Panel: Clases | Arreglada |
+| La firma de la vista previa de WhatsApp, en oscuro, se leía poco | Panel: Recordatorios y mensajes | Arreglada: pasó de 4,2:1 a 5,4:1 |
+| Reglas de reserva no guardaba con un negocio real | Panel | Arreglada: guarda hasta cuándo se reserva y hasta cuándo se cancela |
+| Los botones azules con texto blanco dan 3,7:1 | Todo Órbita | En decisión: «azul primario» |
+| El número del menú da 4,3:1 en claro | Los tres paneles | En decisión: «pedidos del kit que quedaron sin tomar» |
+| El título de la barra de arriba se corta en «Recordatorios y mensajes» y «Datos del negocio», a 390 | Los tres paneles | Queda así: el título entero está en la página, justo debajo |
+
+**Lo que todavía no guarda.** Equipo, Actividades y salas, Recordatorios y mensajes, Pagos, Calendarios y Datos del negocio avisan arriba que no guardan. No es una falla suelta sino trabajo del próximo ciclo, y está en su propuesta.
+
+**Para avisarle a Alan:** Alquileres tiene catorce avisos armados igual que los que se corrigieron acá.
+
+**Cómo se probó.** Las 13 secciones del panel a 390, 768 y 1280, en claro y en oscuro, con los datos de la demo: sin scroll horizontal, sin botones partidos y sin errores.
+
+${comoQuedo('gimnasio', ['El aviso de Alumnos · 1280', 'correcciones-aviso-de-alumnos-1280.webp'], ['El aviso de Alumnos · 390', 'correcciones-aviso-de-alumnos-390.webp'])}`,
+    archivos: [
+      'apps/web/src/modules/gimnasio/admin/piezas.tsx:82',
+      'apps/web/src/modules/gimnasio/admin/Socios.tsx:144',
+      'apps/web/src/modules/gimnasio/admin/configuracion/Pagos.tsx:90',
+      'apps/web/src/modules/gimnasio/admin/configuracion/Reglas.tsx:58',
+      'apps/web/src/modules/gimnasio/admin/configuracion/Mensajes.tsx:56',
+      'apps/web/src/modules/gimnasio/datos/origen/mapear.ts:183',
+    ],
+  }),
+  entrada({
+    modulo: 'gimnasio', fecha: F22D, slug: 'la-lista-de-tutoriales-de-gimnasio-armada-para-cargar', tipo: 'tarea', confirmada: '2026-12-25', quien: 'Ale',
+    titulo: 'La lista de tutoriales de Gimnasio, armada para cargar',
+    foco: 'Trece tutoriales en cuatro grupos, cada uno con la pantalla donde se ofrece. La lista está armada; falta cargarla en Marketing → Videos → Tutoriales y grabarlos.',
+    que: `| Grupo | Tutorial | Pantalla |
+|---|---|---|
+| Arrancar | Conocé tu panel de Gimnasio | \`gimnasio/clases\` |
+| Arrancar | Armá la grilla de clases de la semana | \`gimnasio/clases\` |
+| Arrancar | Cargá los planes y precios de tu gimnasio | \`gimnasio/planes\` |
+| Arrancar | Poné las reglas para reservar y cancelar clases | \`gimnasio/reglas\` |
+| El día a día | Hacé el check-in de quien llega | \`gimnasio/clases\` |
+| El día a día | Anotá a alguien en una clase y decí cómo paga | \`gimnasio/clases\` |
+| El día a día | Usá la lista de espera de una clase llena | \`gimnasio/clases\` |
+| El día a día | Cargá un feriado o unas vacaciones en tu gimnasio | \`gimnasio/bloqueos\` |
+| Alumnos y ventas | Sumá un alumno y asignale su plan | \`gimnasio/socios\` |
+| Alumnos y ventas | Renová un plan que está por vencer | \`gimnasio/socios\` |
+| Alumnos y ventas | Mirá cuánto vendió tu gimnasio en el mes | \`gimnasio/ingresos\` |
+| Para tus alumnos | Cómo reserva una clase tu alumno | \`gimnasio/clases\` |
+| Para tus alumnos | Mis clases: la cuenta de quien entrena | \`gimnasio/clases\` |
+
+Los dos últimos son opcionales: sirven para mandárselos a un alumno.
+
+**Por qué no están cargados.** La lista se carga con el conector de Órbita, que escribe en producción, y cada video se graba y se sube a YouTube a mano.
+
+**Cuándo conviene grabarlos.** Cuando esté decidido el diseño nuevo del panel: si las pantallas cambian, hay que grabarlos de nuevo.`,
+    archivos: [
+      'apps/web/src/modules/superadmin/ListaDeTutoriales.tsx:1',
+      'apps/api/src/marketing/videos/tutoriales.service.ts:144',
+      'apps/web/src/modules/gimnasio/manual.ts:17',
+    ],
+  }),
+  // ─── Gimnasio · las tres decisiones del cierre y el primer paso de lo que sigue (25/12) ───
+  entrada({
+    modulo: 'gimnasio', fecha: F25D, slug: 'cuando-sale-cada-modulo-de-proximamente', tipo: 'decisión', confirmada: '2026-12-25', quien: 'Ale', transversal: true,
+    titulo: 'Transversal: los módulos salen de «Próximamente» de a uno',
+    foco: 'Primero Turnos, después Gimnasio y por último Alquileres, con unas dos semanas entre uno y otro. Cada uno sale cuando cumple su condición, no en una fecha fija.',
+    que: `| Orden | Módulo | Qué tiene que pasar antes |
+|---|---|---|
+| 1 | Turnos (Mateo) | La prueba cruzada y la entrada de cierre de Mateo |
+| 2 | Gimnasio (Ale) | Publicar la API, tener su suscripción y que el panel guarde los datos del negocio |
+| 3 | Alquileres (Alan) | El alta. Puede abrir para alojamiento y canchas, y sumar los salones después |
+
+Abrir un módulo es prender su interruptor en Superadmin → Wizard. Hoy no se abrió ninguno.`,
+    decision: 'De a uno y en ese orden, con un par de semanas entre uno y otro.',
+    porque: 'Deja tiempo para atender lo que aparezca con los primeros negocios de cada módulo, y Turnos no espera al último. La alternativa era abrir los tres juntos. Ale aprobó la propuesta el 25/12.',
+    archivos: ['apps/api/src/onboarding/modulos-alta.ts:21', 'apps/web/src/modules/superadmin/AltaModulos.tsx:17'],
+  }),
+  entrada({
+    modulo: 'gimnasio', fecha: F25D, slug: 'cuanto-paga-un-gimnasio', tipo: 'decisión', confirmada: '2026-12-25', quien: 'Ale',
+    titulo: 'Un gimnasio paga un solo precio, el mismo que Tienda',
+    foco: 'Un precio con todo incluido, sin Avanzado, y con su propia pantalla de suscripción. Se revisa con los primeros diez gimnasios.',
+    que: `Queda definido el precio. Falta hacer la pantalla de suscripción en el panel del gimnasio: qué paga, desde cuándo y cómo darse de baja. No cambian los precios de Tienda ni los de Turnos.`,
+    decision: 'Un solo precio, igual al de Tienda, sin Avanzado. Se revisa con los primeros diez gimnasios.',
+    porque: 'Es lo que ya dice el alta y no hay que explicar tamaños. Avanzado trae cosas que son para tiendas. La alternativa era cobrar por cantidad de alumnos, como los tamaños de Turnos. Ale aprobó la propuesta el 25/12.',
+    archivos: ['apps/web/src/pages/onboarding/plan.tsx:67', 'apps/api/src/subscriptions/subscriptions.service.ts:1235'],
+  }),
+  entrada({
+    modulo: 'gimnasio', fecha: F25D, slug: 'como-sigue-el-proximo-ciclo', tipo: 'decisión', confirmada: '2026-12-25', quien: 'Ale', transversal: true,
+    titulo: 'Transversal: qué pasa al próximo ciclo y en qué orden sigue Gimnasio',
+    foco: 'Gimnasio sigue con cuatro pasos: que el panel guarde todo, el diseño nuevo, las rutinas por QR y la suscripción. Falta la fecha de arranque.',
+    que: `**Gimnasio, en este orden**
+
+| Paso | Qué | Estado |
+|---|---|---|
+| 1 | Que el panel guarde los datos del negocio con su foto, actividades y salas, equipo, pagos y mensajes | Hecho, sin publicar |
+| 2 | El diseño nuevo del panel y del sitio, con las plantillas que elija Ale | Falta |
+| 3 | Las rutinas que el alumno ve sin cuenta, con un QR | Falta |
+| 4 | La suscripción del gimnasio y su salida de «Próximamente» | Falta |
+
+Se suma una tarea: **que el equipo entre al panel con permisos propios.** Con los de hoy, un profe vería a todos los alumnos y los ingresos.
+
+**Los otros dos módulos.** Turnos pasa lo que le queda tal cual. En Alquileres, primero se vincula en el plan lo que ya está hecho. Cada responsable confirma lo suyo.
+
+**Lo que falta definir:** el día de arranque. Hasta entonces, el plan sigue mostrando el ciclo que terminó el 23/12.`,
+    decision: 'Lo que quedó pasa al próximo ciclo, y Gimnasio avanza en ese orden.',
+    porque: 'Un gimnasio real no puede usar un panel que no guarda, así que eso va primero. El diseño va antes que las rutinas para no hacer sus pantallas dos veces. Ale aprobó la propuesta el 25/12.',
+    archivos: ['apps/web/src/modules/superadmin/modulos/plan.ts:51'],
+  }),
+  entrada({
+    modulo: 'gimnasio', fecha: F25D, slug: 'el-panel-guarda-los-datos-el-equipo-los-pagos-y-los-mensajes', tipo: 'tarea', quien: 'Ale',
+    titulo: 'El panel guarda los datos del negocio, las actividades, el equipo, los pagos y los mensajes',
+    foco: 'Cinco secciones que avisaban «todavía no guarda» ya guardan con un negocio real. Solo queda Calendarios.',
+    que: `| Sección | Qué guarda | Dónde se ve |
+|---|---|---|
+| Datos del negocio | Nombre, descripción, logo, foto de portada, WhatsApp y dirección | En el sitio |
+| Actividades y salas | La lista entera. Un cambio de nombre, color o duración pasa a todas sus clases | En la grilla y en el sitio |
+| Equipo | Quién da las clases, con sus actividades. Una baja deja sus clases sin profe | En la grilla y en el sitio |
+| Recordatorios y mensajes | Si sale el recordatorio por email y cuántas horas antes | En el email del alumno |
+| Pagos | Efectivo, transferencia, alias, titular y CBU | Al terminar una reserva |
+
+**Lo que no hace todavía, y la pantalla no lo ofrece**
+
+- El equipo queda cargado, pero no recibe invitación ni entra al panel.
+- Los mensajes salen solo por email, no por WhatsApp.
+- Se cobra en el lugar: no hay cobro online.
+
+**Límites conocidos**
+
+- Cambiarle el nombre a una actividad hace un pedido por clase. Con unas 60 o más puede cortarse: se guarda de nuevo un minuto después y sigue desde donde quedó.
+- Si dos personas guardan en el mismo instante, puede quedar solo lo de una.
+
+**Cómo se probó.** En un navegador, con una API simulada: cada sección guarda y la demo sigue igual. A 390, 768 y 1280, en claro y en oscuro, sin scroll horizontal ni errores. **Falta** probarlo contra la API real.
+
+${comoQuedo('gimnasio', ['Datos del negocio · 1280', 'guarda-negocio-1280.webp'], ['Datos del negocio · 390', 'guarda-negocio-390.webp'], ['Recordatorios y mensajes · 1280', 'guarda-mensajes-1280.webp'], ['Recordatorios y mensajes · 390', 'guarda-mensajes-390.webp'])}`,
+    archivos: [
+      'apps/web/src/modules/gimnasio/datos/origen/api.ts:1',
+      'apps/web/src/modules/gimnasio/datos/origen/negocioApi.ts:1',
+      'apps/web/src/modules/gimnasio/datos/origen/datosConfig.ts:1',
+      'apps/web/src/modules/gimnasio/admin/configuracion/Negocio.tsx:1',
+      'apps/web/src/modules/gimnasio/admin/configuracion/Mensajes.tsx:1',
+      'apps/web/src/modules/gimnasio/storefront/ReservaReal.tsx:1',
     ],
   }),
 ]
