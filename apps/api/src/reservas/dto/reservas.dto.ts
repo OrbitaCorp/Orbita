@@ -141,6 +141,10 @@ export class ReprogramarDto {
   @IsOptional() @IsBoolean()
   fueraDeHorario?: boolean;
 
+  /** El precio acordado para la reserva movida (exige reservas.config). Solo desde el panel: el sitio no lo usa. */
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(100_000_000)
+  precio?: number;
+
   @IsOptional() @IsInt() @Min(1)
   version?: number;
 }

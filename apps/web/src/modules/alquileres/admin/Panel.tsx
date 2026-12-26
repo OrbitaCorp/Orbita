@@ -18,14 +18,14 @@
 // API de reservas (datos/origen), que por ahora solo lee.
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useRouter } from 'next/router'
-import { Ban, Banknote, Building2, CalendarCheck, CalendarDays, CalendarSearch, Clock, Contact, HandCoins, Home, Link2, LogIn, LogOut, MessageSquare, Package, Palette, PartyPopper, Settings, ShieldCheck, Sparkles, Sun, Tag, Trophy, Wallet, type LucideIcon } from 'lucide-react'
+import { Ban, Banknote, Building2, CalendarCheck, CalendarDays, CalendarSearch, Clock, Contact, HandCoins, Home, Link2, ListChecks, LogIn, LogOut, MessageSquare, Package, Palette, PartyPopper, Settings, ShieldCheck, Sparkles, Sun, Tag, Trophy, Wallet, type LucideIcon } from 'lucide-react'
 import { EspaciosEnReservas } from '@/components/cuenta/EspaciosEnReservas'
 import LayoutPanel, { type AvisoNav, type ItemBusqueda, type ItemNav } from '@/design-system/reservas/LayoutPanel'
 import { Modal, Nota, Vacio, useAviso } from '@/design-system/reservas/piezas'
 import { SkeletonVista, useCargaSimulada, type FormaSkeleton } from '@/design-system/reservas/skeleton'
 import { DIAS_CORTOS, MESES_CORTOS, diaSemana, fechaCorta, hhmm, partes, rangoTxt } from '@/lib/reservas/fechas'
 import { pesos } from '@/lib/reservas/precio'
-import { AHORA, HOY, capital, clientePorId, cuenta, duracionEstadiaTxt, fechaDeReserva, palabrasDe, reservasDelDia, rolDe, rubroPorKey, tituloEvento, unidadPorId, unidadesDe, type Bloqueo, type CambioReserva, type NegocioAlquiler, type Reserva } from '../datos'
+import { AHORA, HOY, capital, clientePorId, codigoDe, cuenta, duracionEstadiaTxt, fechaDeReserva, palabrasDe, reservasDelDia, rolDe, rubroPorKey, tituloEvento, unidadPorId, unidadesDe, type Bloqueo, type CambioReserva, type NegocioAlquiler, type Reserva } from '../datos'
 import { hace } from '../datos/textos'
 import { avisoDeCalendario, ejecutar, fechasPorDelante, unaPorVez } from './acciones'
 import { useOrigenAlquileres } from '../datos/origen'
@@ -34,6 +34,8 @@ import { hayCambiosSinGuardar } from '@/design-system/reservas/sinGuardar'
 import { ruta } from '../storefront/Sitio'
 import { debeCorregirRuta, resolverRuta, seccionesDe, type TabConfiguracion, type Vista } from './navegacion'
 import { EstiloPanelAlquileres } from './piezas'
+import { reservasDe } from './ListaReservas'
+import Hoy from './Hoy'
 import Reservas from './Reservas'
 import Disponibilidad from './Disponibilidad'
 import Clientes from './Clientes'
@@ -60,6 +62,7 @@ import Airbnb from './configuracion/Airbnb'
 import GananciasAirbnb from './configuracion/GananciasAirbnb'
 
 const ICONOS: Record<Vista, LucideIcon> = {
+  hoy: ListChecks,
   reservas: CalendarDays, disponibilidad: CalendarSearch, clientes: Contact, eventos: PartyPopper, ingresos: HandCoins, ganancias: Banknote,
   unidades: Trophy, extras: Sparkles, horarios: Clock, precios: Tag, salones: Building2, paquetes: Package, propiedades: Home, temporadas: Sun,
   reglas: ShieldCheck, bloqueos: Ban, mensajes: MessageSquare, pagos: Wallet, apariencia: Palette, calendarios: Link2, configuracion: Settings,
@@ -67,6 +70,7 @@ const ICONOS: Record<Vista, LucideIcon> = {
 
 /** La silueta de cada sección mientras cargan sus datos: la forma de la pantalla que viene después. */
 const FORMAS: Record<Vista, FormaSkeleton> = {
+  hoy: 'lista',
   reservas: 'agenda', disponibilidad: 'lista', clientes: 'lista', eventos: 'tabla', ingresos: 'tablero', ganancias: 'formulario',
   unidades: 'formulario', extras: 'formulario', horarios: 'formulario', precios: 'formulario', salones: 'formulario', paquetes: 'formulario', propiedades: 'formulario', temporadas: 'formulario',
   reglas: 'formulario', bloqueos: 'formulario', mensajes: 'formulario', pagos: 'formulario', apariencia: 'formulario', calendarios: 'formulario', configuracion: 'formulario',
@@ -208,11 +212,12 @@ export default function Panel() {
     for (const c of clientes.filter(c => conReserva.has(c.id))) busqueda.push({ id: `cl-${c.id}`, grupo: capital(palabras.clientes), titulo: c.nombre, detalle: c.telefono, Icon: Contact, onElegir: () => irA('clientes', undefined, { cliente: c.id }) })
   }
   const deHoy = tipo === 'estadia'
-    ? reservas.filter(x => x.estado !== 'cancelada' && x.entrada && x.salida && x.entrada <= HOY && HOY <= x.salida)
+    // Todas, también las que ya pasaron y las canceladas: se busca por nombre o por código. Primero lo que viene.
+    ? [...reservasDe('proximas', reservas), ...reservasDe('pasadas', reservas), ...reservasDe('canceladas', reservas)]
     : tipo === 'bloque'
       ? reservas.filter(x => (x.estado === 'pendiente' || x.estado === 'confirmada') && (x.fecha ?? '') >= HOY).sort((a, b) => (a.fecha ?? '').localeCompare(b.fecha ?? '')).slice(0, 30)
       : reservasDelDia(reservas, HOY)
-  for (const x of deHoy) busqueda.push({ id: `r-${x.id}`, grupo: tipo === 'estadia' ? 'En casa hoy' : tipo === 'bloque' ? 'Próximos eventos' : 'Reservas de hoy', titulo: tipo === 'bloque' ? tituloEvento(x.evento) : nombre(x), detalle: tipo === 'bloque' ? `${nombre(x)} · ${cuandoDe(negocio, x)}` : cuandoDe(negocio, x), Icon: CalendarCheck, onElegir: () => verReserva(x.id) })
+  for (const x of deHoy) busqueda.push({ id: `r-${x.id}`, grupo: tipo === 'estadia' ? 'Reservas' : tipo === 'bloque' ? 'Próximos eventos' : 'Reservas de hoy', titulo: tipo === 'bloque' ? tituloEvento(x.evento) : nombre(x), detalle: tipo === 'bloque' ? `${nombre(x)} · ${cuandoDe(negocio, x)}` : `${cuandoDe(negocio, x)}${tipo === 'estadia' ? ` · ${codigoDe(x)}${x.estado === 'cancelada' ? ' · cancelada' : ''}` : ''}`, Icon: CalendarCheck, onElegir: () => verReserva(x.id) })
   const vistaUnidades: Vista = tipo === 'cancha' ? 'unidades' : tipo === 'bloque' ? 'salones' : 'propiedades'
   for (const u of unidadesDe(negocio)) busqueda.push({ id: `u-${u.id}`, grupo: capital(palabras.unidades), titulo: u.nombre, detalle: u.detalle, Icon: ICONOS[vistaUnidades], onElegir: () => irA(vistaUnidades) })
 
@@ -229,15 +234,15 @@ export default function Panel() {
   const [deAUna] = useState(() => unaPorVez())
   const hacer = (accion: () => void | Promise<void>, texto?: string, detalle?: string) => (real ? deAUna(() => ejecutar(accion, avisar, { real, texto, detalle })) : ejecutar(accion, avisar, { real, texto, detalle }))
   const onGuardar = (cambio: Partial<NegocioAlquiler>, texto?: string, detalle?: string) => { void hacer(() => n.configurar(tipo, cambio), texto ?? 'Cambios guardados', detalle) }
-  const cambiar = (id: string, cambio: CambioReserva, texto?: string) => { void hacer(() => n.cambiarReserva(id, cambio), texto) }
-  // Devuelve por qué no se pudo, o null si quedó: la ventana de Nueva reserva no se cierra hasta saberlo.
-  const reservar = async (x: Reserva, c: Parameters<typeof n.reservar>[2]): Promise<string | null> => {
+  // Devuelve por qué no se pudo, o null si quedó: las ventanas que cargan o cambian una reserva no se cierran hasta saberlo.
+  const conMotivo = async (accion: () => void | Promise<void>, texto?: string, detalle?: string): Promise<string | null> => {
     let motivo = 'Todavía se está guardando lo anterior. Probá de nuevo en un momento.'
-    const hecha = await hacer(async () => {
-      try { await n.reservar(tipo, x, c) } catch (e) { motivo = motivoDe(e); throw e }
-    }, x.meses ? 'Contrato agendado' : 'Reserva agendada', real ? 'Ya figura en la agenda.' : 'Ya figura en la agenda y en Mis reservas.')
+    const hecha = await hacer(async () => { try { await accion() } catch (e) { motivo = motivoDe(e); throw e } }, texto, detalle)
     return hecha ? null : motivo
   }
+  const cambiar = (id: string, cambio: CambioReserva, texto?: string) => conMotivo(() => n.cambiarReserva(id, cambio), texto)
+  const reservar = (x: Reserva, c: Parameters<typeof n.reservar>[2]) =>
+    conMotivo(() => n.reservar(tipo, x, c), x.meses ? 'Contrato agendado' : 'Reserva agendada', real ? 'Ya figura en la agenda.' : 'Ya figura en la agenda y en Mis reservas.')
   const bloquear = (b: Bloqueo) => void hacer(() => n.agregarBloqueo(tipo, b), tipo === 'estadia' ? 'Fechas bloqueadas' : 'Día bloqueado', tipo === 'estadia' ? 'No se van a poder reservar.' : 'No se va a poder reservar.')
   const quitarBloqueo = (id: string) => void hacer(() => n.quitarBloqueo(tipo, id), 'Bloqueo quitado')
   // Varios de una (un día en todas las canchas): con la API es una sola escritura, con una recarga y un aviso.
@@ -271,7 +276,7 @@ export default function Panel() {
       ) : cargando ? <SkeletonVista forma={FORMAS[vista]} nombre={nombreVista} /> : (
         <>
           {/* Airbnb y Órbita tomaron las mismas noches (entraron entre una sincronización y la otra): se dice arriba de todo, con el código. */}
-          {vista === 'reservas' && real && conflictosDeAirbnb.length > 0 && (
+          {(vista === 'reservas' || vista === 'hoy') && real && conflictosDeAirbnb.length > 0 && (
             <div className="rv-pagina" style={{ paddingBottom: 0 }}>
               <Nota tono="aviso">
                 <span style={{ flex: 1, minWidth: 0 }}><b>Airbnb tiene reservadas noches que también tenés acá.</b> {conflictosDeAirbnb.map(x => `${rangoTxt(x.entrada, x.salida)} (código ${x.codigo})`).join(' · ')}. Decidí con cuál te quedás: acá no se cancela nada solo.</span>
@@ -279,10 +284,11 @@ export default function Panel() {
               </Nota>
             </div>
           )}
+          {vista === 'hoy' && <Hoy key={k} negocio={negocio} reservas={reservas} clientes={clientes} reservaAbierta={reservaAbierta} onAbrirReserva={abrirReserva} onCambiar={cambiar} onVerCalendario={() => irA('reservas')} onReservar={reservar} onCargar={() => irA(vistaUnidades)} />}
           {vista === 'reservas' && <Reservas key={k} negocio={negocio} reservas={reservas} clientes={clientes} reservaAbierta={reservaAbierta} onAbrirReserva={abrirReserva} onCambiar={cambiar} onReservar={reservar} onBloqueo={bloquear} onQuitarBloqueo={quitarBloqueo} onBloqueos={bloquearVarios} onQuitarBloqueos={quitarVarios} onCargar={() => irA(vistaUnidades)} />}
-          {vista === 'disponibilidad' && <Disponibilidad key={k} negocio={negocio} reservas={reservas} clientes={clientes} onReservar={reservar} onCambiar={cambiar} onCargar={() => irA(vistaUnidades)} />}
+          {vista === 'disponibilidad' && <Disponibilidad key={k} negocio={negocio} reservas={reservas} clientes={clientes} onReservar={reservar} onCambiar={cambiar} onCargar={() => irA(vistaUnidades)} enlace={real && typeof window !== 'undefined' ? window.location.origin : null} />}
           {vista === 'eventos' && <Eventos key={k} negocio={negocio} reservas={reservas} clientes={clientes} abierta={reservaAbierta} onAbrir={abrirReserva} onCambiar={cambiar} />}
-          {vista === 'clientes' && <Clientes key={k} negocio={negocio} reservas={reservas} clientes={clientes} abierto={clienteAbierto} onAbrir={abrirCliente} />}
+          {vista === 'clientes' && <Clientes key={k} negocio={negocio} reservas={reservas} clientes={clientes} abierto={clienteAbierto} onAbrir={abrirCliente} onAbrirReserva={verReserva} />}
           {vista === 'ingresos' && tipo !== 'estadia' && <Ingresos key={k} negocio={negocio} reservas={reservas} clientes={clientes} onAbrirReserva={verReserva} />}
           {/* La estadía tiene su propia pantalla: Estadísticas (ocupación, canales, Airbnb). */}
           {vista === 'ingresos' && tipo === 'estadia' && (

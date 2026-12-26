@@ -7,13 +7,15 @@
 // elegido (NuevaReserva, el mismo modal de la agenda). Lo ocupado abre la
 // reserva que lo ocupa.
 import { useState } from 'react'
-import { CalendarCheck, CalendarSearch, Plus, Sun } from 'lucide-react'
-import { diaSemana, fechaCorta, fechaLarga, fechaRelativa, hhmm, rangoTxt, sumarDias, type ISO } from '@/lib/reservas/fechas'
+import { CalendarCheck, CalendarSearch, Check, Copy, MessageCircle, Plus, Sun } from 'lucide-react'
+import { diaSemana, diasEntre, fechaCorta, fechaLarga, fechaRelativa, hhmm, rangoTxt, sumarDias, type ISO } from '@/lib/reservas/fechas'
 import { franjasDelDia } from '@/lib/reservas/disponibilidad'
 import { pesos } from '@/lib/reservas/precio'
 import { agruparNoches, chocaRango, motivoNoReservable, precioEstadia, primeraEntradaLibre, salidaDeMeses, salidaMaxima } from '@/lib/reservas/estadia'
-import { AHORA, HOY, aperturaDe, bloqueoEn, bloquesDe, bloquesLibresEn, clientePorId, cuenta, esMensual, mesesTxt, nochesTxt, ocupadoDelDia, palabrasDe, rangosOcupados, type CambioReserva, type Cliente, type NegocioAlquiler, type Propiedad, type Reserva, type Salon } from '../datos'
+import { AHORA, HOY, aperturaDe, bloqueoEn, bloquesDe, bloquesLibresEn, clientePorId, cuenta, esMensual, mesesTxt, nochesTxt, ocupadoDelDia, palabrasDe, rangosOcupados, type Cliente, type NegocioAlquiler, type Propiedad, type Reserva, type Salon } from '../datos'
 import { SinUnidades } from './piezas'
+import type { Cambiar } from './CambiosReserva'
+import { respuestaWhatsApp } from './respuesta'
 import { Campo, Chip, Encabezado, Kpi, Selector, Vacio } from '@/design-system/reservas/piezas'
 import { CSS_TIRA, Detalle, NuevaReserva, TiraDias } from './Reservas'
 import { sinFoto } from './configuracion/fotos'
@@ -28,9 +30,11 @@ interface P {
   reservas: Reserva[]
   clientes: Cliente[]
   onReservar: (r: Reserva, c: Cliente) => Promise<string | null>
-  onCambiar: (id: string, cambio: CambioReserva, aviso?: string) => void
+  onCambiar: Cambiar
   /** A cargar lo que se alquila, cuando todavía no hay nada. */
   onCargar: () => void
+  /** La dirección del sitio, para la respuesta de WhatsApp. En la demo no hay. */
+  enlace?: string | null
 }
 
 const CSS = `
@@ -70,7 +74,7 @@ export default function Disponibilidad(p: P) {
       {tipo === 'bloque' && <LibrePorBloque {...p} palabras={palabras} onNueva={setNueva} onAbrir={setAbierta} />}
       {tipo === 'estadia' && <LibrePorPeriodo {...p} palabras={palabras} onNueva={setNueva} onAbrir={setAbierta} />}
       {nueva && <NuevaReserva negocio={p.negocio} reservas={p.reservas} clientes={p.clientes} pre={nueva} onCerrar={() => setNueva(null)} onReservar={p.onReservar} />}
-      {reserva && <Detalle negocio={p.negocio} reserva={reserva} cliente={clientePorId(reserva.clienteId, p.clientes)} onCerrar={() => setAbierta(null)} onCambiar={p.onCambiar} />}
+      {reserva && <Detalle negocio={p.negocio} reservas={p.reservas} reserva={reserva} cliente={clientePorId(reserva.clienteId, p.clientes)} onCerrar={() => setAbierta(null)} onCambiar={p.onCambiar} />}
     </div>
   )
 }
@@ -179,16 +183,28 @@ function LibrePorBloque({ negocio, reservas, palabras, onNueva }: Sub) {
 
 // ─── Por noche y por mes ─────────────────────────────────────────────────────
 
-function LibrePorPeriodo({ negocio, reservas, clientes, palabras, onNueva, onAbrir, onCargar }: Sub) {
+function LibrePorPeriodo({ negocio, reservas, clientes, palabras, onNueva, onAbrir, onCargar, enlace }: Sub) {
   const [entrada, setEntrada] = useState<ISO>(HOY)
   const [noches, setNoches] = useState(2)
+  const [personas, setPersonas] = useState(2)
   const [meses, setMeses] = useState(3)
   const salida = sumarDias(entrada, noches)
   const ocupadasDe = (p: Propiedad) => rangosOcupados(negocio, reservas, p.id)
   const porNoche = negocio.propiedades.filter(p => !esMensual(p))
   const porMes = negocio.propiedades.filter(p => esMensual(p))
   // Cuántas propiedades por noche están libres para esas fechas, y cuántas esta noche.
-  const libresFechas = porNoche.filter(p => !motivoNoReservable(entrada, salida, p.tarifa, ocupadasDe(p))).length
+  const entran = (p: Propiedad) => p.huespedes >= personas
+  const libres = porNoche.filter(p => entran(p) && !motivoNoReservable(entrada, salida, p.tarifa, ocupadasDe(p)))
+  const libresFechas = libres.length
+  // Si no hay nada, la fecha más cercana con lugar para esa cantidad de gente y de noches.
+  const otra = libres.length ? null : porNoche.filter(entran)
+    .flatMap(p => { const f = primeraNocheLibre(entrada, Math.max(noches, p.tarifa.minNoches), ocupadasDe(p)); return f ? [{ nombre: p.nombre, entrada: f, salida: sumarDias(f, Math.max(noches, p.tarifa.minNoches)) }] : [] })
+    .sort((a, b) => a.entrada.localeCompare(b.entrada))[0] ?? null
+  const respuesta = respuestaWhatsApp({ entrada, salida, personas }, {
+    libres: libres.map(p => ({ nombre: p.nombre, total: precioEstadia(entrada, salida, p.tarifa).total })), senaPct: negocio.senaPct, otra,
+    enlace: enlace ? (libres.length === 1 ? `${enlace}/reserva?propiedad=${libres[0].id}&entrada=${entrada}&salida=${salida}&huespedes=${personas}` : enlace) : null,
+  })
+  const maxPersonas = Math.max(2, ...porNoche.map(p => p.huespedes))
   const libresHoy = porNoche.filter(p => !chocaRango(HOY, sumarDias(HOY, 1), ocupadasDe(p))).length
   const libresMes = porMes.filter(p => !chocaRango(entrada, salidaDeMeses(entrada, meses), ocupadasDe(p))).length
   const quien = (id: string) => clientePorId(id, clientes)?.nombre ?? '—'
@@ -201,16 +217,18 @@ function LibrePorPeriodo({ negocio, reservas, clientes, palabras, onNueva, onAbr
       </div>
       <div className="ald-fechas">
         <Campo label="Entrada" type="date" value={entrada} onChange={v => { if (v) setEntrada(v) }} min={HOY} />
-        {porNoche.length > 0 && <Selector label="Noches" valor={noches} onChange={setNoches} opciones={[1, 2, 3, 4, 5, 7, 10, 14].map(n => ({ id: n, label: nochesTxt(n) }))} />}
+        {porNoche.length > 0 && <Campo label="Salida" type="date" value={salida} onChange={v => { const n = v ? diasEntre(entrada, v) : 0; if (n > 0) setNoches(n) }} min={sumarDias(entrada, 1)} />}
+        {porNoche.length > 0 && <Selector label="Personas" valor={personas} onChange={setPersonas} opciones={Array.from({ length: maxPersonas }, (_, i) => ({ id: i + 1, label: cuenta(i + 1, 'persona', 'personas') }))} />}
         {porMes.length > 0 && <Selector label="Meses (por mes)" valor={meses} onChange={setMeses} opciones={[1, 2, 3, 6, 12].map(n => ({ id: n, label: mesesTxt(n) }))} />}
       </div>
+      {porNoche.length > 0 && <Respuesta key={respuesta} texto={respuesta} />}
       <div className="ald-unidades">
         {negocio.propiedades.map(p => {
           const ocupadas = ocupadasDe(p)
           const mensual = esMensual(p) && p.mensual
           const hasta = mensual ? salidaDeMeses(entrada, meses) : salida
           const choque = chocaRango(entrada, hasta, ocupadas)
-          const motivo = mensual ? (meses < p.mensual!.minMeses ? `Mínimo ${mesesTxt(p.mensual!.minMeses)}.` : null) : motivoNoReservable(entrada, salida, p.tarifa, ocupadas)
+          const motivo = mensual ? (meses < p.mensual!.minMeses ? `Mínimo ${mesesTxt(p.mensual!.minMeses)}.` : null) : !entran(p) ? `Entran hasta ${cuenta(p.huespedes, 'persona', 'personas')}.` : motivoNoReservable(entrada, salida, p.tarifa, ocupadas)
           const libre = !choque && !motivo
           // Si está ocupada: quién, hasta cuándo, y desde cuándo vuelve a estar libre para ese largo.
           const ocupante = choque?.tipo === 'reserva' ? reservas.find(r => r.id === choque.id) : undefined
@@ -236,7 +254,7 @@ function LibrePorPeriodo({ negocio, reservas, clientes, palabras, onNueva, onAbr
                     : motivo && !choque ? motivo
                       : choque ? `${choque.tipo === 'bloqueo' ? 'Bloqueada' : `${mensual ? 'Alquilada por' : 'Reservada por'} ${ocupante ? quien(ocupante.clienteId) : '—'}`} hasta el ${fechaCorta(choque.salida)}${desdeLibre ? ` · libre ${mensual ? mesesTxt(meses) : nochesTxt(noches)} desde el ${fechaCorta(desdeLibre)}` : ''}.` : ''}
                 </span>
-                {libre && <button type="button" className="rv-btn rv-btn--sm rv-btn--primario" onClick={() => onNueva(mensual ? { unidadId: p.id, entrada, meses } : { unidadId: p.id, entrada, salida })}><Plus size={14} aria-hidden /> Agendar</button>}
+                {libre && <button type="button" className="rv-btn rv-btn--sm rv-btn--primario" onClick={() => onNueva(mensual ? { unidadId: p.id, entrada, meses } : { unidadId: p.id, entrada, salida, huespedes: personas })}><Plus size={14} aria-hidden /> Agendar</button>}
                 {!libre && ocupante && <button type="button" className="rv-btn rv-btn--sm" onClick={() => onAbrir(ocupante.id)}>Ver reserva</button>}
                 {!libre && desdeLibre && !ocupante && <button type="button" className="rv-btn rv-btn--sm" onClick={() => onNueva(mensual ? { unidadId: p.id, entrada: desdeLibre, meses } : { unidadId: p.id, entrada: desdeLibre, salida: sumarDias(desdeLibre, noches) })}><Plus size={14} aria-hidden /> Agendar desde el {fechaCorta(desdeLibre)}</button>}
               </div>
@@ -246,6 +264,27 @@ function LibrePorPeriodo({ negocio, reservas, clientes, palabras, onNueva, onAbr
         {negocio.propiedades.length === 0 && <SinUnidades palabras={palabras} onCargar={onCargar} />}
       </div>
     </>
+  )
+}
+
+/** La respuesta para el que preguntó: se ve entera antes de mandarla, y se copia o se abre en WhatsApp. */
+function Respuesta({ texto }: { texto: string }) {
+  const [estado, setEstado] = useState<'quieto' | 'copiada' | 'fallo'>('quieto')
+  const copiar = async () => {
+    try { await navigator.clipboard.writeText(texto); setEstado('copiada') } catch { setEstado('fallo') }
+  }
+  return (
+    <section className="rv-card rv-card--pad" style={{ marginBottom: 16 }} aria-label="Respuesta para WhatsApp">
+      <div className="rv-entre">
+        <h2 className="rv-h3" style={{ margin: 0 }}>Respuesta para el que preguntó</h2>
+        <span className="rv-fila" style={{ gap: 8 }}>
+          <button type="button" className="rv-btn rv-btn--sm" onClick={() => { void copiar() }}>{estado === 'copiada' ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />} {estado === 'copiada' ? 'Copiada' : 'Copiar'}</button>
+          <a className="rv-btn rv-btn--sm" href={`https://wa.me/?text=${encodeURIComponent(texto)}`} target="_blank" rel="noopener noreferrer"><MessageCircle size={14} aria-hidden /> Mandar</a>
+        </span>
+      </div>
+      <p style={{ margin: '10px 0 0', whiteSpace: 'pre-line', fontSize: 14, overflowWrap: 'anywhere' }}>{texto}</p>
+      {estado === 'fallo' && <p className="rv-error" role="alert" style={{ margin: '8px 0 0' }}>No se pudo copiar. Mantené apretado el texto para copiarlo.</p>}
+    </section>
   )
 }
 

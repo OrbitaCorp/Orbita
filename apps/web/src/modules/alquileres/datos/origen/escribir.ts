@@ -6,10 +6,10 @@
 // y lo que se alquila por hora (plan 2026-11-28-alquileres-canchas-c1.md). Los
 // salones todavía no. El precio de una reserva no viaja nunca: lo calcula el
 // servidor (precio por noche × noches, o precio del turno × turnos).
-import type { ConectarCalendario, CrearBloqueo, CrearDesdePanel, GuardarConfig, GuardarRecurso, HorarioSemanal, Reserva as ReservaApi, Reservar } from '@/lib/reservasApi/tipos'
+import type { ConectarCalendario, CrearBloqueo, CrearDesdePanel, GuardarConfig, GuardarRecurso, HorarioSemanal, Reprogramar, Reserva as ReservaApi, Reservar } from '@/lib/reservasApi/tipos'
 import type { Extra, ReglaFranja } from '@/lib/reservas/precio'
 import { sumarDias } from '@/lib/reservas/fechas'
-import { precioDelTurno, type Apertura, type Bloqueo, type CalendarioExterno, type CambioReserva, type Cliente, type NegocioAlquiler, type Propiedad, type Reserva, type TipoAlquiler, type Unidad } from '../index'
+import { precioDelTurno, type Apertura, type Bloqueo, type CalendarioExterno, type CambioReserva, type Cliente, type MetodoDePago, type NegocioAlquiler, type Propiedad, type Reserva, type TipoAlquiler, type Unidad } from '../index'
 
 /** Una propiedad como recurso ALOJAMIENTO: lo que el servidor usa para reservar va en sus campos; lo descriptivo, en `datos`. */
 export function recursoDePropiedad(p: Propiedad, orden: number): GuardarRecurso {
@@ -195,6 +195,7 @@ export function pedidoDeReserva(r: Reserva, cliente: Cliente, tipo: TipoAlquiler
     cliente: { nombre: cliente.nombre, ...(cliente.telefono ? { telefono: cliente.telefono } : {}), ...(cliente.email ? { email: cliente.email } : {}) },
     ...(nota ? { notaInterna: nota } : {}),
     estado: r.estado === 'confirmada' ? 'CONFIRMADA' as const : 'PENDIENTE' as const,
+    ...(r.precioAcordado ? { precio: r.total } : {}),
   }
   if (tipo === 'cancha') {
     if (!r.fecha || r.inicio === undefined || r.fin === undefined || r.fin <= r.inicio) throw new Error('Elegí el día y el horario.')
@@ -210,7 +211,7 @@ export function pedidoDeReserva(r: Reserva, cliente: Cliente, tipo: TipoAlquiler
   }
 }
 
-export type Paso = { tipo: 'pago'; monto: number } | { tipo: 'confirmar' } | { tipo: 'completar' } | { tipo: 'cancelar'; mantenerSena?: boolean }
+export type Paso = { tipo: 'mover'; cambio: Reprogramar } | { tipo: 'pago'; monto: number; metodo?: MetodoDePago } | { tipo: 'confirmar' } | { tipo: 'completar' } | { tipo: 'cancelar'; mantenerSena?: boolean }
 
 /**
  * Los pasos que pide un cambio hecho en la ficha de una reserva, en orden.
@@ -220,12 +221,24 @@ export type Paso = { tipo: 'pago'; monto: number } | { tipo: 'confirmar' } | { t
 export function pasosDeCambio(actual: Pick<ReservaApi, 'estado' | 'precio' | 'sena' | 'pagado'>, cambio: CambioReserva): Paso[] {
   if (cambio.estado === 'cancelada') return [{ tipo: 'cancelar', ...(cambio.mantenerSena !== undefined ? { mantenerSena: cambio.mantenerSena } : {}) }]
   const pasos: Paso[] = []
+  // Las fechas, la propiedad o el precio: la ventana de cambiar la reserva manda las tres cosas juntas.
+  if (cambio.entrada && cambio.salida && cambio.unidadId) {
+    pasos.push({ tipo: 'mover', cambio: { fecha: cambio.entrada, fechaHasta: cambio.salida, recursoId: cambio.unidadId, ...(cambio.precioAcordado && cambio.total !== undefined ? { precio: cambio.total } : {}) } })
+    return pasos
+  }
+  // Un pago con su monto: se anota ese y, si alcanzó para la seña, se confirma.
+  if (cambio.pago) {
+    pasos.push({ tipo: 'pago', monto: cambio.pago.monto, metodo: cambio.pago.metodo })
+    if (cambio.estado === 'confirmada' && (actual.estado === 'PENDIENTE' || actual.estado === 'RETENIDA')) pasos.push({ tipo: 'confirmar' })
+    return pasos
+  }
   let pagado = actual.pagado
-  if (cambio.senaPagada && pagado < actual.sena) { pasos.push({ tipo: 'pago', monto: actual.sena - pagado }); pagado = actual.sena }
+  const metodo = cambio.pagoMetodo ? { metodo: cambio.pagoMetodo } : {}
+  if (cambio.senaPagada && pagado < actual.sena) { pasos.push({ tipo: 'pago', monto: actual.sena - pagado, ...metodo }); pagado = actual.sena }
   if (cambio.estado === 'confirmada' && (actual.estado === 'PENDIENTE' || actual.estado === 'RETENIDA')) pasos.push({ tipo: 'confirmar' })
   // Primero se cierra y después se anota el saldo: si la API no deja cerrarla, no queda un cobro anotado que no se puede deshacer.
   if (cambio.estado === 'completada') pasos.push({ tipo: 'completar' })
-  if (cambio.saldoPagado && pagado < actual.precio) pasos.push({ tipo: 'pago', monto: actual.precio - pagado })
+  if (cambio.saldoPagado && pagado < actual.precio) pasos.push({ tipo: 'pago', monto: actual.precio - pagado, ...metodo })
   return pasos
 }
 

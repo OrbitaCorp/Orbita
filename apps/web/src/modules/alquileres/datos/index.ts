@@ -434,6 +434,12 @@ export interface Reserva {
   sena: number
   senaPagada: boolean
   saldoPagado: boolean
+  /** Cuánto pagó en total. En la demo puede no venir: sale de la seña y el saldo (pagadoDe). */
+  pagado?: number
+  /** Cómo pagó la última vez. */
+  pagoMetodo?: MetodoDePago
+  /** El total lo puso el dueño a mano: no es el de sus precios. */
+  precioAcordado?: boolean
   /** Negocio real: hasta cuándo se guarda el lugar sin la seña (instante ISO). Sin esto no se libera sola. */
   seLibera?: string
   /** Depósito de garantía (salones y alquileres por mes): cuánto y si ya se registró. */
@@ -442,8 +448,20 @@ export interface Reserva {
   nota?: string
 }
 
-/** Lo que el panel cambia de una reserva. Al cancelar una ya cobrada, `mantenerSena` dice si el negocio se queda con lo pagado. */
-export type CambioReserva = Partial<Reserva> & { mantenerSena?: boolean }
+/**
+ * Lo que el panel cambia de una reserva. Al cancelar una ya cobrada, `mantenerSena` dice si el negocio se queda con lo
+ * pagado; `pago` es lo que acaba de entrar.
+ */
+export type CambioReserva = Partial<Reserva> & { mantenerSena?: boolean; pago?: { monto: number; metodo: MetodoDePago } }
+
+export type MetodoDePago = 'EFECTIVO' | 'TRANSFERENCIA' | 'TARJETA' | 'MERCADOPAGO' | 'OTRO'
+export const METODOS_DE_PAGO: { id: MetodoDePago; label: string }[] = [
+  { id: 'TRANSFERENCIA', label: 'Transferencia' }, { id: 'EFECTIVO', label: 'Efectivo' }, { id: 'MERCADOPAGO', label: 'Mercado Pago' }, { id: 'TARJETA', label: 'Tarjeta' }, { id: 'OTRO', label: 'Otro' },
+]
+
+/** Cuánto pagó hasta ahora, en total. */
+export const pagadoDe = (r: Pick<Reserva, 'pagado' | 'total' | 'sena' | 'senaPagada' | 'saldoPagado'>): number =>
+  r.pagado ?? (r.saldoPagado ? r.total : r.senaPagada ? r.sena : 0)
 
 export interface Cliente {
   id: string

@@ -78,7 +78,7 @@ describe('marcar realizada', () => {
 describe('las pantallas', () => {
   const negocio = (propiedades: Propiedad[]): NegocioAlquiler => ({ ...base, propiedades, bloqueos: [], calendariosExternos: [] })
   const nada = () => {}
-  const libre = (propiedades: Propiedad[]) => renderToStaticMarkup(<Disponibilidad negocio={negocio(propiedades)} reservas={[]} clientes={[]} onReservar={() => Promise.resolve(null)} onCambiar={nada} onCargar={nada} />)
+  const libre = (propiedades: Propiedad[]) => renderToStaticMarkup(<Disponibilidad negocio={negocio(propiedades)} reservas={[]} clientes={[]} onReservar={() => Promise.resolve(null)} onCambiar={() => Promise.resolve(null)} onCargar={nada} />)
   it('Qué hay libre dice el total de esas fechas, con la temporada y la limpieza', () => {
     const html = libre([prop({ tarifa: { ...prop().tarifa, temporadas: [{ id: 't', nombre: 'Alta', desde: '2020-01-01', hasta: '2040-01-01', precioNoche: 126000 }] } })])
     expect(html).toContain('$262.000')
@@ -86,7 +86,7 @@ describe('las pantallas', () => {
     expect(html).not.toContain('$90.000')
   })
   it('sin propiedades, el botón que lleva a cargar la primera (y no a Configuración, que no existe)', () => {
-    const agenda = renderToStaticMarkup(<Reservas negocio={negocio([])} reservas={[]} clientes={[]} reservaAbierta={null} onAbrirReserva={nada} onCambiar={nada} onReservar={() => Promise.resolve(null)} onBloqueo={nada} onQuitarBloqueo={nada} onCargar={nada} />)
+    const agenda = renderToStaticMarkup(<Reservas negocio={negocio([])} reservas={[]} clientes={[]} reservaAbierta={null} onAbrirReserva={nada} onCambiar={() => Promise.resolve(null)} onReservar={() => Promise.resolve(null)} onBloqueo={nada} onQuitarBloqueo={nada} onCargar={nada} />)
     for (const html of [agenda, libre([])]) {
       expect(html).toMatch(/Cargar (la primera|el primero)<\/button>/)
       expect(html).not.toContain('Configuración')

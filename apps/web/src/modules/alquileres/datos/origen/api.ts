@@ -193,7 +193,7 @@ export function modoDeRecarga(o: Parameters<Traer>[0], tipo: TipoAlquiler | null
 const SOLO_ESTADIA = 'Los calendarios de Airbnb son de los alojamientos por noche.'
 const SIN_SALONES = 'Por ahora el panel no guarda salones.'
 const NO_SE_GUARDA = 'Esto todavía no se guarda en el panel.'
-/** El medio de pago no se pregunta todavía en la ficha: queda como "otro" hasta que se sume. */
+/** Un pago del que no se dijo el medio. */
 const METODO = 'OTRO' as const
 
 /**
@@ -399,7 +399,7 @@ export function escriturasDe(d: CargaApi, traer: Traer): Escrituras & Required<P
       const w = enOrden(traer)
       const creada = await w.correr(() => panel.crear(pedidoDeReserva(r, cliente, d.tipo)))
       // "Ya pagó la seña": la seña la calcula el servidor; se anota esa.
-      const pagada = r.senaPagada && creada.sena > 0 ? await w.correr(() => panel.pago(creada.id, { monto: creada.sena, metodo: METODO })) : null
+      const pagada = r.senaPagada && creada.sena > 0 ? await w.correr(() => panel.pago(creada.id, { monto: creada.sena, metodo: r.pagoMetodo ?? METODO })) : null
       await recargarCon([pagada ?? creada])
     },
     cambiarReserva: async (id, cambio) => {
@@ -411,7 +411,8 @@ export function escriturasDe(d: CargaApi, traer: Traer): Escrituras & Required<P
       let quedo: ReservaApi | null = null
       let promovida: ReservaApi | null = null
       for (const paso of pasosDeCambio(actual, cambio)) {
-        if (paso.tipo === 'pago') quedo = (await w.correr(() => panel.pago(id, { monto: paso.monto, metodo: METODO }))) ?? quedo
+        if (paso.tipo === 'pago') quedo = (await w.correr(() => panel.pago(id, { monto: paso.monto, metodo: paso.metodo ?? METODO }))) ?? quedo
+        else if (paso.tipo === 'mover') quedo = (await w.correr(() => panel.reprogramar(id, { ...paso.cambio, version: actual.version }))) ?? quedo
         else if (paso.tipo === 'confirmar') quedo = (await w.correr(() => panel.confirmar(id))) ?? quedo
         else if (paso.tipo === 'completar') quedo = (await w.correr(() => panel.completar(id))) ?? quedo
         else {

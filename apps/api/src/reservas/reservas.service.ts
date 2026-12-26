@@ -158,7 +158,8 @@ export class ReservasService {
     pedido: PedidoReservaDto,
     modo: Modo,
     ahora: Date,
-    opciones: { fueraDeHorario?: boolean; precioManual?: number } = {},
+    /** `desdeAntes`: cuándo empieza la reserva que se está moviendo. Si no cambia, puede haber empezado hace días (alargar una estadía en curso). */
+    opciones: { fueraDeHorario?: boolean; precioManual?: number; desdeAntes?: Date } = {},
   ): Promise<PedidoResuelto> {
     if (!esFecha(pedido.fecha) || (pedido.fechaHasta && !esFecha(pedido.fechaHasta))) throw new BadRequestException('Esa fecha no existe.');
     const reglas = await this.disponibilidad.reglasDe(businessId, pedido.modulo, pedido.recursoId, pedido.servicioId, pedido.duracionMinutos);
@@ -217,7 +218,7 @@ export class ReservasService {
       if (diasEntre(fechaYMinutos(ahora).fecha, pedido.fecha) > config.anticipacionMaximaDias) {
         throw new BadRequestException(`Se puede reservar hasta ${config.anticipacionMaximaDias} días adelante.`);
       }
-    } else if (inicio.getTime() < ahora.getTime() - 24 * HORA_MS) {
+    } else if (inicio.getTime() < ahora.getTime() - 24 * HORA_MS && inicio.getTime() !== opciones.desdeAntes?.getTime()) {
       throw new BadRequestException('Ese horario ya pasó.');
     }
 
@@ -530,7 +531,7 @@ export class ReservasService {
   async reprogramar(
     businessId: string,
     quien: { id: string } | { token: string },
-    cambio: { fecha: string; inicioMinutos?: number; fechaHasta?: string; recursoId?: string; fueraDeHorario?: boolean; version?: number },
+    cambio: { fecha: string; inicioMinutos?: number; fechaHasta?: string; recursoId?: string; fueraDeHorario?: boolean; precio?: number; version?: number },
     o: { actor: ReservaActor; memberId?: string },
     ahora = new Date(),
   ): Promise<Reserva> {
@@ -561,16 +562,18 @@ export class ReservasService {
       },
       modo,
       ahora,
-      { fueraDeHorario: o.actor === 'NEGOCIO' ? cambio.fueraDeHorario : false },
+      o.actor === 'NEGOCIO' ? { fueraDeHorario: cambio.fueraDeHorario, precioManual: cambio.precio, desdeAntes: r.inicio } : { fueraDeHorario: false },
     ).catch((e) => {
       // Un servicio borrado después de reservar no impide mover el turno.
       if (e instanceof NotFoundException && servicioSnap?.id) throw new BadRequestException('El servicio de esta reserva ya no existe: cancelala y creá una nueva.');
       throw e;
     });
-    if (p.inicio.getTime() === r.inicio.getTime() && p.fin.getTime() === r.fin.getTime() && recursoId === r.recursoId) return r;
+    const precioAcordado = o.actor === 'NEGOCIO' ? cambio.precio : undefined;
+    const seMueve = p.inicio.getTime() !== r.inicio.getTime() || p.fin.getTime() !== r.fin.getTime() || recursoId !== r.recursoId;
+    if (!seMueve && (precioAcordado === undefined || precioAcordado === Number(r.precio))) return r;
     // El precio solo se recalcula en un alojamiento, si el total de las noches nuevas es otro (más o menos noches,
-    // otra temporada, un fin de semana); lo demás queda como se pactó.
-    const precioNuevo = recursoViejo.tipo === 'ALOJAMIENTO' && p.precio !== Number(r.precio) ? p.precio : null;
+    // otra temporada, un fin de semana) o si el negocio puso otro a mano; lo demás queda como se pactó.
+    const precioNuevo = (recursoViejo.tipo === 'ALOJAMIENTO' || precioAcordado !== undefined) && p.precio !== Number(r.precio) ? p.precio : null;
 
     try {
       const movida = await this.prisma.$transaction(
@@ -592,8 +595,11 @@ export class ReservasService {
           if (res.count === 0) return null;
           await tx.reservaHistorial.create({
             data: {
-              businessId, reservaId: r.id, de: r.estado, a: r.estado, quien: o.actor, memberId: o.memberId ?? null, motivo: 'Reprogramada.',
-              datos: { antes: { recursoId: r.recursoId, inicio: r.inicio.toISOString(), fin: r.fin.toISOString() }, despues: { recursoId, inicio: p.inicio.toISOString(), fin: p.fin.toISOString() } },
+              businessId, reservaId: r.id, de: r.estado, a: r.estado, quien: o.actor, memberId: o.memberId ?? null, motivo: seMueve ? 'Reprogramada.' : 'Cambio de precio.',
+              datos: {
+                antes: { recursoId: r.recursoId, inicio: r.inicio.toISOString(), fin: r.fin.toISOString(), ...(precioNuevo !== null ? { precio: Number(r.precio) } : {}) },
+                despues: { recursoId, inicio: p.inicio.toISOString(), fin: p.fin.toISOString(), ...(precioNuevo !== null ? { precio: precioNuevo } : {}) },
+              },
             },
           });
           return tx.reserva.findFirstOrThrow({ where: { id: r.id, businessId } });
@@ -605,8 +611,10 @@ export class ReservasService {
         throw new ConflictException(cambio.version && actual.version !== cambio.version ? 'La reserva cambió mientras la mirabas. Volvé a cargarla.' : `La reserva está ${ETIQUETA[actual.estado]}: no se puede mover.`);
       }
       if (o.actor === 'NEGOCIO') {
-        await this.audit?.registrar({ businessId, memberId: o.memberId, entityType: 'reserva', entityId: r.id, action: 'UPDATE', changes: [{ field: 'inicio', before: r.inicio, after: movida.inicio }, { field: 'recursoId', before: r.recursoId, after: movida.recursoId }] });
+        await this.audit?.registrar({ businessId, memberId: o.memberId, entityType: 'reserva', entityId: r.id, action: 'UPDATE', changes: [{ field: 'inicio', before: r.inicio, after: movida.inicio }, { field: 'recursoId', before: r.recursoId, after: movida.recursoId }, ...(precioNuevo !== null ? [{ field: 'precio', before: Number(r.precio), after: precioNuevo }] : [])] });
       }
+      // Solo cambió el precio: nadie cambió de fecha ni de lugar, así que no hay nada que avisar como un cambio de horario.
+      if (!seMueve) return movida;
       void this.avisos.reprogramada(movida, p.reglas.recurso.nombre, { inicio: r.inicio, fin: r.fin });
       if (o.actor === 'CLIENTE') await this.avisos.alNegocio?.('reserva_reprogramada', movida, p.reglas.recurso.nombre, { inicio: r.inicio, fin: r.fin });
       else if (movida.recursoId === r.recursoId) await this.avisos.alEquipo?.('reserva_reprogramada', movida, p.reglas.recurso.nombre, o.memberId ?? null, { antes: { inicio: r.inicio, fin: r.fin }, titulo: 'Se cambió un turno' });

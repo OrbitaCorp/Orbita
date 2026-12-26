@@ -448,7 +448,7 @@ export interface CrearDesdePanel extends Pedido {
 }
 
 export interface Cancelar { motivo?: string; mantenerSena?: boolean; version?: number }
-export interface Reprogramar { fecha: string; inicioMinutos?: number; fechaHasta?: string; recursoId?: string; fueraDeHorario?: boolean; version?: number }
+export interface Reprogramar { fecha: string; inicioMinutos?: number; fechaHasta?: string; recursoId?: string; fueraDeHorario?: boolean; /** El precio acordado. Exige reservas.config. */ precio?: number; version?: number }
 export interface CambioDeEstado { motivo?: string; version?: number }
 export interface Pago { monto: number; metodo: MetodoDePago; referencia?: string }
 

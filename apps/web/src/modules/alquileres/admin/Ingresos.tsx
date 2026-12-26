@@ -17,7 +17,7 @@ import { CalendarCheck, Gauge, HandCoins, LogIn, LogOut, Wallet } from 'lucide-r
 import { diaSemana, diasEntre, fechaCorta, fechaRelativa, hhmm, moverMes, rangoTxt, sumarDias, type ISO } from '@/lib/reservas/fechas'
 import { pesos } from '@/lib/reservas/precio'
 import { Barras, Chip, Encabezado, Filtros, Kpi, Segmentado } from '@/design-system/reservas/piezas'
-import { HOY, bloquesDe, cadaUna, clientePorId, cuenta, duracionEstadiaTxt, fechaDeReserva, lasUnidades, palabrasDe, tituloEvento, unidadPorId, unidadesDe, type Cliente, type NegocioAlquiler, type Reserva } from '../datos'
+import { HOY, bloquesDe, cadaUna, clientePorId, cuenta, duracionEstadiaTxt, fechaDeReserva, lasUnidades, pagadoDe, palabrasDe, tituloEvento, unidadPorId, unidadesDe, type Cliente, type NegocioAlquiler, type Reserva } from '../datos'
 
 export type Periodo = 'mes' | 'anterior' | 'trimestre'
 export const PERIODOS: { id: Periodo; label: string }[] = [{ id: 'mes', label: 'Este mes' }, { id: 'anterior', label: 'Mes pasado' }, { id: 'trimestre', label: 'Últimos 3 meses' }]
@@ -44,8 +44,8 @@ export const variacion = (ahora: number, antes: number) => (antes > 0 ? ((ahora 
 
 /** Lo que falta cobrar, de cualquier fecha: señas que no entraron y saldos de reservas ya realizadas. */
 export function porCobrarDe(reservas: Reserva[]) {
-  const senas = reservas.filter(r => r.estado === 'pendiente' && fechaDeReserva(r) >= HOY).map(r => ({ r, que: 'Seña', monto: r.sena }))
-  const saldos = reservas.filter(r => r.estado === 'confirmada' && !r.saldoPagado && r.total - r.sena > 0 && fechaDeReserva(r) < HOY).map(r => ({ r, que: 'Saldo', monto: r.total - r.sena }))
+  const senas = reservas.filter(r => r.estado === 'pendiente' && fechaDeReserva(r) >= HOY).map(r => ({ r, que: 'Seña', monto: Math.max(0, r.sena - pagadoDe(r)) }))
+  const saldos = reservas.filter(r => r.estado === 'confirmada' && pagadoDe(r) < r.total && fechaDeReserva(r) < HOY).map(r => ({ r, que: 'Saldo', monto: r.total - pagadoDe(r) }))
   return {
     lista: [...senas, ...saldos].sort((a, b) => fechaDeReserva(a.r).localeCompare(fechaDeReserva(b.r))),
     totalSenas: senas.reduce((s, x) => s + x.monto, 0),

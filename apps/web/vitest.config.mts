@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url'
 // que no hace falta jsdom ni testing-library. Correr con `pnpm test`.
 export default defineConfig({
   test: {
-    include: ['src/**/*.test.ts'],
+    // También .tsx: las que dibujan un componente a texto (renderToStaticMarkup). Sin esto no corrían y nadie se enteraba.
+    include: ['src/**/*.test.{ts,tsx}'],
     environment: 'node',
     // Sin tope, vitest abre un proceso por núcleo: en una notebook de 32 núcleos eran 35 procesos y 2,7 GB para
     // terminar casi en el mismo tiempo que con 4 (1 GB). En CI (4 núcleos) no cambia nada.

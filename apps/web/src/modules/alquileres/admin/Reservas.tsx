@@ -12,12 +12,12 @@
 // desde cualquier parte del panel. El modal de agendar a mano (NuevaReserva)
 // también lo abre Qué hay libre, con lo elegido ya puesto.
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { ArrowRight, Ban, Check, ChevronLeft, ChevronRight, Lock, MessageCircle, Phone, Plus, Wallet } from 'lucide-react'
+import { ArrowRight, Ban, CalendarRange, Check, ChevronLeft, ChevronRight, Lock, MessageCircle, Phone, Plus, Wallet } from 'lucide-react'
 import { MESES, diasDelMes, duracionTxt, fechaCorta, fechaLarga, fechaRelativa, hhmm, mesTxt, moverMes, partes, rangoTxt, sumarDias, diaSemana, diasEntre, type ISO } from '@/lib/reservas/fechas'
 import { consecutivasDesde, franjasDelDia } from '@/lib/reservas/disponibilidad'
 import { pesos, precioBloque, precioTurnosSeguidos } from '@/lib/reservas/precio'
 import { motivoNoReservable, motivoNoReservableMes, nochesOcupadas, precioEstadia, precioMensual, salidaMaxima } from '@/lib/reservas/estadia'
-import { AHORA, codigoDe, ESTADO_RESERVA, HOY, aperturaDe, bloqueoEn, bloquesDe, bloquesLibresEn, capital, clientePorId, cuenta, duracionEstadiaTxt, esMensual, fechaDeReserva, mesesTxt, ocupadoDelDia, palabrasDe, rangosOcupados, reservasDelDia, salonDe, senaPara, tituloEvento, unidadPorId, type Bloqueo, type CambioReserva, type Cliente, type NegocioAlquiler, type Reserva } from '../datos'
+import { AHORA, codigoDe, ESTADO_RESERVA, HOY, aperturaDe, bloqueoEn, bloquesDe, bloquesLibresEn, capital, clientePorId, cuenta, duracionEstadiaTxt, esMensual, fechaDeReserva, mesesTxt, ocupadoDelDia, palabrasDe, rangosOcupados, reservasDelDia, salonDe, senaPara, tituloEvento, unidadPorId, METODOS_DE_PAGO, pagadoDe, type Bloqueo, type Cliente, type MetodoDePago, type NegocioAlquiler, type Reserva } from '../datos'
 import { estadiaDelBloqueo } from '../datos/estadisticas'
 import type { IngresoExterno } from '../datos'
 import { CalendarioDia, CalendarioRango, type Rango } from '@/design-system/reservas/Calendario'
@@ -28,6 +28,9 @@ import { linkLlamar, linkWhatsApp } from '../datos/textos'
 import { momentoTxt } from '../datos/origen/mapear'
 import { BloquearDia, BloquearFechas } from './Bloquear'
 import { BotonConfirmar, SinUnidades } from './piezas'
+import { MoverReserva, RegistrarPago, type Cambiar } from './CambiosReserva'
+import ListaReservas from './ListaReservas'
+import { CampoNumero } from './configuracion/comun'
 
 interface P {
   negocio: NegocioAlquiler
@@ -36,7 +39,7 @@ interface P {
   /** La reserva abierta en el detalle (viaja en ?reserva=) y cómo abrir otra o cerrar (null). */
   reservaAbierta: string | null
   onAbrirReserva: (id: string | null) => void
-  onCambiar: (id: string, cambio: CambioReserva, aviso?: string) => void
+  onCambiar: Cambiar
   /** Resuelve con el motivo si no se pudo guardar, o null si quedó hecha. */
   onReservar: (r: Reserva, c: Cliente) => Promise<string | null>
   onBloqueo: (b: Bloqueo) => void
@@ -150,7 +153,7 @@ export default function Reservas(p: P) {
       {tipo === 'cancha' && <AgendaCanchas {...p} onAbrir={p.onAbrirReserva} onNueva={setNueva} />}
       {tipo === 'bloque' && <AgendaSalones {...p} onAbrir={p.onAbrirReserva} onNueva={setNueva} />}
       {tipo === 'estadia' && <Estadias {...p} onAbrir={p.onAbrirReserva} onNueva={setNueva} />}
-      {reserva && <Detalle negocio={p.negocio} reserva={reserva} cliente={clientePorId(reserva.clienteId, p.clientes)} onCerrar={() => p.onAbrirReserva(null)} onCambiar={p.onCambiar} />}
+      {reserva && <Detalle negocio={p.negocio} reservas={p.reservas} reserva={reserva} cliente={clientePorId(reserva.clienteId, p.clientes)} onCerrar={() => p.onAbrirReserva(null)} onCambiar={p.onCambiar} />}
       {nueva && <NuevaReserva negocio={p.negocio} reservas={p.reservas} clientes={p.clientes} pre={nueva} onCerrar={() => setNueva(null)} onReservar={p.onReservar} />}
       {bloquear && (tipo === 'estadia'
         ? <BloquearFechas negocio={p.negocio} reservas={p.reservas} onCerrar={() => setBloquear(false)} onBloqueo={b => { p.onBloqueo(b); setBloquear(false) }} />
@@ -552,13 +555,13 @@ function GrillaEstadias({ negocio, reservas, clientes, onAbrir, onNueva, onQuita
 
 /** Estadía: la grilla de todas las propiedades o el mes de una sola, con sus llegadas y salidas. */
 function Estadias(p: Sub) {
-  const [vista, setVista] = useState<'grilla' | 'propiedad'>('grilla')
+  const [vista, setVista] = useState<'grilla' | 'propiedad' | 'lista'>('grilla')
   return (
     <>
       <div style={{ marginBottom: 16 }}>
-        <Segmentado label="Cómo ver el calendario" valor={vista} onChange={setVista} opciones={[{ id: 'grilla', label: 'Todas' }, { id: 'propiedad', label: `Por ${palabrasDe(p.negocio).unidad}` }]} />
+        <Segmentado label="Cómo ver el calendario" valor={vista} onChange={setVista} opciones={[{ id: 'grilla', label: 'Todas' }, { id: 'propiedad', label: `Por ${palabrasDe(p.negocio).unidad}` }, { id: 'lista', label: 'Lista' }]} />
       </div>
-      {vista === 'grilla' ? <GrillaEstadias {...p} /> : <Ocupacion {...p} />}
+      {vista === 'grilla' ? <GrillaEstadias {...p} /> : vista === 'propiedad' ? <Ocupacion {...p} /> : <ListaReservas negocio={p.negocio} reservas={p.reservas} clientes={p.clientes} onAbrir={p.onAbrir} />}
     </>
   )
 }
@@ -575,11 +578,13 @@ const Fila = ({ k, v }: { k: string; v: ReactNode }) => <div className="rv-entre
  * mes, el contrato: desde cuándo, cuántos meses y el depósito. Lo usan también
  * las listas de Eventos y de Qué hay libre.
  */
-export function Detalle({ negocio, reserva: r, cliente, onCerrar, onCambiar }: { negocio: NegocioAlquiler; reserva: Reserva; cliente?: Cliente; onCerrar: () => void; onCambiar: P['onCambiar'] }) {
+export function Detalle({ negocio, reservas, reserva: r, cliente, onCerrar, onCambiar }: { negocio: NegocioAlquiler; reservas: Reserva[]; reserva: Reserva; cliente?: Cliente; onCerrar: () => void; onCambiar: P['onCambiar'] }) {
   const u = unidadPorId(negocio, r.unidadId)
   const mensual = !!r.meses
   const cuando = r.entrada && r.salida ? `${rangoTxt(r.entrada, r.salida)} · ${duracionEstadiaTxt(r)}` : r.fecha ? `${fechaLarga(r.fecha)} · ${hhmm(r.inicio ?? 0)} a ${hhmm(r.fin ?? 0)}` : ''
-  const saldo = r.total - r.sena
+  const pagado = pagadoDe(r)
+  /** Lo que falta cobrar, sea seña o saldo. */
+  const saldo = Math.max(0, r.total - pagado)
   const activa = r.estado === 'pendiente' || r.estado === 'confirmada'
   const salon = negocio.tipo === 'bloque' ? salonDe(negocio, r.unidadId) : undefined
   const paquete = salon?.paquetes.find(p => p.id === r.paqueteId)
@@ -590,15 +595,18 @@ export function Detalle({ negocio, reserva: r, cliente, onCerrar, onCambiar }: {
   const bajada = ev && negocio.salones.length > 1 && u ? `${u.nombre} · ${cuando}` : cuando
   // Lo que no se deshace se pregunta antes, en el mismo pie: cancelar, y cerrar una reserva con saldo sin registrar.
   const [preguntando, setPreguntando] = useState<null | 'cancelar' | 'realizada'>(null)
-  const debeSaldo = !r.saldoPagado && saldo > 0
+  const [ventana, setVentana] = useState<null | 'pago' | 'mover'>(null)
+  const [metodo, setMetodo] = useState<MetodoDePago>('EFECTIVO')
+  const debeSaldo = saldo > 0
+  const seMueve = activa && negocio.tipo === 'estadia' && !mensual
   // Lo que ya entró: al cancelar hay que decidir si se devuelve, porque al cliente se le avisa eso.
-  const cobrado = (r.senaPagada ? r.sena : 0) + (r.saldoPagado ? saldo : 0)
+  const cobrado = pagado
   const cancelar = (mantenerSena?: boolean) => {
-    onCambiar(r.id, { estado: 'cancelada', ...(mantenerSena !== undefined ? { mantenerSena } : {}) }, mantenerSena === undefined ? 'Reserva cancelada. El lugar quedó libre.' : mantenerSena ? 'Reserva cancelada, sin devolución. El lugar quedó libre.' : `Reserva cancelada. Acordate de devolver ${pesos(cobrado)}: Órbita no hace la transferencia.`)
+    void onCambiar(r.id, { estado: 'cancelada', ...(mantenerSena !== undefined ? { mantenerSena } : {}) }, mantenerSena === undefined ? 'Reserva cancelada. El lugar quedó libre.' : mantenerSena ? 'Reserva cancelada, sin devolución. El lugar quedó libre.' : `Reserva cancelada. Acordate de devolver ${pesos(cobrado)}: Órbita no hace la transferencia.`)
     onCerrar()
   }
   const realizar = (cobrado: boolean) => {
-    onCambiar(r.id, { estado: 'completada', ...(cobrado ? { saldoPagado: true } : {}) }, mensual ? 'Contrato terminado.' : cobrado || !debeSaldo ? 'Marcada como realizada.' : `Marcada como realizada. El saldo de ${pesos(saldo)} sigue en "Por cobrar".`)
+    void onCambiar(r.id, { estado: 'completada', ...(cobrado ? { saldoPagado: true, pagado: r.total, pagoMetodo: metodo } : {}) }, mensual ? 'Contrato terminado.' : cobrado || !debeSaldo ? 'Marcada como realizada.' : `Marcada como realizada. El saldo de ${pesos(saldo)} sigue en "Por cobrar".`)
     onCerrar()
   }
   const quien = cliente?.nombre ?? palabrasDe(negocio).cliente
@@ -623,15 +631,18 @@ export function Detalle({ negocio, reserva: r, cliente, onCerrar, onCambiar }: {
     </>
   ) : (
     <>
-      {r.estado === 'pendiente' && <button type="button" className="rv-btn rv-btn--primario" onClick={() => onCambiar(r.id, { estado: 'confirmada', senaPagada: true }, `Seña de ${pesos(r.sena)} registrada. Reserva confirmada.`)}><Wallet size={15} aria-hidden /> Registrar seña {pesos(r.sena)}</button>}
-      {r.estado === 'confirmada' && debeSaldo && <button type="button" className="rv-btn" onClick={() => onCambiar(r.id, { saldoPagado: true }, `Saldo de ${pesos(saldo)} registrado.`)}><Wallet size={15} aria-hidden /> Registrar saldo {pesos(saldo)}</button>}
-      {r.estado === 'confirmada' && r.deposito && !r.depositoRegistrado ? <button type="button" className="rv-btn" onClick={() => onCambiar(r.id, { depositoRegistrado: true }, `Depósito de ${pesos(r.deposito ?? 0)} registrado.`)}><Lock size={15} aria-hidden /> Registrar depósito</button> : null}
+      {r.estado === 'pendiente' && <button type="button" className="rv-btn rv-btn--primario" onClick={() => setVentana('pago')}><Wallet size={15} aria-hidden /> Registrar la seña</button>}
+      {r.estado === 'confirmada' && debeSaldo && <button type="button" className="rv-btn" onClick={() => setVentana('pago')}><Wallet size={15} aria-hidden /> Registrar un pago</button>}
+      {seMueve && <button type="button" className="rv-btn" onClick={() => setVentana('mover')}><CalendarRange size={15} aria-hidden /> Cambiar</button>}
+      {r.estado === 'confirmada' && r.deposito && !r.depositoRegistrado ? <button type="button" className="rv-btn" onClick={() => void onCambiar(r.id, { depositoRegistrado: true }, `Depósito de ${pesos(r.deposito ?? 0)} registrado.`)}><Lock size={15} aria-hidden /> Registrar depósito</button> : null}
       {r.estado === 'confirmada' && yaEmpezo(negocio, r) && <button type="button" className="rv-btn rv-btn--primario" onClick={() => (debeSaldo && !mensual ? setPreguntando('realizada') : realizar(true))}><Check size={15} aria-hidden /> {mensual ? 'Terminar contrato' : 'Marcar realizada'}</button>}
       {/* Cancelar va último: abajo de todo en celular, a la izquierda en escritorio (ala-ultimo). */}
       {activa && <button type="button" className="rv-btn rv-btn--peligro ala-ultimo" onClick={() => setPreguntando('cancelar')}><Ban size={15} aria-hidden /> Cancelar {mensual ? 'contrato' : 'reserva'}</button>}
       {!activa && <button type="button" className="rv-btn" onClick={onCerrar}>Cerrar</button>}
     </>
   )
+  if (ventana === 'pago') return <RegistrarPago reserva={r} quien={`${quien} · ${cuando}`} onCerrar={() => setVentana(null)} onCambiar={onCambiar} />
+  if (ventana === 'mover') return <MoverReserva negocio={negocio} reservas={reservas} reserva={r} quien={`${quien} · ${cuando}`} onCerrar={() => setVentana(null)} onCambiar={onCambiar} />
   return (
     <Modal titulo={ev ? tituloEvento(ev) : u?.nombre ?? negocio.nombre} bajada={bajada} onCerrar={onCerrar} ancho={560}
       pie={pie}>
@@ -670,9 +681,11 @@ export function Detalle({ negocio, reserva: r, cliente, onCerrar, onCambiar }: {
         </>
       )}
       <Fila k="Total" v={<b className="rv-num">{pesos(r.total)}</b>} />
-      {r.sena > 0 && <Fila k="Seña" v={<span className="rv-num">{pesos(r.sena)} · {r.senaPagada ? 'pagada' : 'pendiente'}</span>} />}
+      {pagado > 0 && <Fila k={r.estado === 'cancelada' ? 'Había pagado' : 'Ya pagó'} v={<span className="rv-num">{pesos(pagado)}{r.pagoMetodo ? ` · ${(METODOS_DE_PAGO.find(m => m.id === r.pagoMetodo)?.label ?? '').toLowerCase()}` : ''}</span>} />}
+      {r.sena > 0 && r.estado === 'pendiente' && <Fila k="Seña" v={<span className="rv-num">{pesos(r.sena)} · {pagado > 0 ? `faltan ${pesos(Math.max(0, r.sena - pagado))}` : 'pendiente'}</span>} />}
       {r.seLibera && r.estado === 'pendiente' && <Fila k="Se libera sola" v={`el ${momentoTxt(r.seLibera)}, si no registrás la seña`} />}
-      {saldo > 0 && <Fila k="Saldo" v={<span className="rv-num">{pesos(saldo)} · {r.saldoPagado ? 'pagado' : mensual ? 'mes a mes' : 'se paga en el lugar'}</span>} />}
+      {saldo > 0 && r.estado !== 'cancelada' && <Fila k="Falta cobrar" v={<span className="rv-num">{pesos(saldo)}{mensual ? ' · mes a mes' : ''}</span>} />}
+      {preguntando === 'realizada' && <div style={{ marginTop: 12 }}><Selector label="Si lo cobraste, ¿cómo te pagó?" valor={metodo} onChange={setMetodo} opciones={METODOS_DE_PAGO} /></div>}
       {r.deposito ? <Fila k="Depósito de garantía" v={`${pesos(r.deposito)} · ${r.depositoRegistrado ? 'registrado' : 'pendiente'} (no se cobra desde Órbita)`} /> : null}
       <Fila k="Reservada el" v={fechaCorta(r.creada)} />
     </Modal>
@@ -695,6 +708,9 @@ export function NuevaReserva({ negocio, reservas, clientes, pre, onCerrar, onRes
   const [clienteId, setClienteId] = useState('')
   const [buscar, setBuscar] = useState('')
   const [yaPago, setYaPago] = useState(false)
+  const [metodo, setMetodo] = useState<MetodoDePago>('TRANSFERENCIA')
+  // El precio que arregló el dueño; null = el de sus precios.
+  const [acordado, setAcordado] = useState<number | null>(null)
   const [nuevoNombre, setNuevoNombre] = useState('')
   const [nuevoTel, setNuevoTel] = useState('')
   const [unidadId, setUnidadId] = useState(pre.unidadId ?? (tipo === 'cancha' ? negocio.unidades[0]?.id : tipo === 'estadia' ? negocio.propiedades[0]?.id : negocio.salones[0]?.id) ?? '')
@@ -711,7 +727,7 @@ export function NuevaReserva({ negocio, reservas, clientes, pre, onCerrar, onRes
   const [rango, setRango] = useState<Rango>({ entrada: pre.entrada ?? null, salida: pre.salida ?? null })
   const [mes, setMes] = useState<ISO>(pre.entrada ?? HOY)
   const [meses, setMeses] = useState(pre.meses ?? 0)
-  const [huespedes, setHuespedes] = useState('2')
+  const [huespedes, setHuespedes] = useState(String(pre.huespedes ?? 2))
   const [error, setError] = useState('')
   const [guardando, setGuardando] = useState(false)
   // La ventana se cierra recién cuando quedó guardada: si la API la rechaza (justo se ocuparon esas noches, se cortó
@@ -751,10 +767,12 @@ export function NuevaReserva({ negocio, reservas, clientes, pre, onCerrar, onRes
   const precioNoches = tipo === 'estadia' && prop && !mensual && rango.entrada && rango.salida ? precioEstadia(rango.entrada, rango.salida, prop.tarifa) : null
   const precioMes = mensual && prop.mensual ? precioMensual(fecha, mesesElegidos, prop.mensual) : null
   const base = tipo === 'cancha' ? precioCancha : tipo === 'bloque' ? paquete?.precio ?? 0 : mensual ? precioMes?.precioMes ?? 0 : precioNoches?.subtotal ?? 0
-  const total = tipo === 'cancha' ? (precioCancha ? precioBloque(precioCancha, negocio.extras, extrasElegidos).total : 0)
+  const deLista = tipo === 'cancha' ? (precioCancha ? precioBloque(precioCancha, negocio.extras, extrasElegidos).total : 0)
     : tipo === 'bloque' && s ? precioBloque(paquete?.precio ?? 0, negocio.extras, extrasElegidos).total
       : mensual ? precioMes?.total ?? 0 : precioNoches?.total ?? 0
-  const sena = senaPara(negocio, base, total)
+  const conAcuerdo = acordado !== null && !!precioNoches
+  const total = conAcuerdo ? acordado : deLista
+  const sena = conAcuerdo ? senaPara(negocio, acordado, acordado) : senaPara(negocio, base, total)
   const listaExtras = tipo === 'estadia' ? [] : negocio.extras
 
   const guardar = () => {
@@ -763,7 +781,7 @@ export function NuevaReserva({ negocio, reservas, clientes, pre, onCerrar, onRes
     if (clienteId === 'nuevo' && cliente.nombre.length < 3) { setError(`Escribí el nombre del ${palabras.cliente}.`); return }
     // "Ya pagó la seña": lo que se cobró en el mostrador o por transferencia nace confirmado.
     const senaYa = sena > 0 && yaPago
-    const base = { id: idNuevo('n'), unidadId, clienteId: cliente.id, creada: HOY, extras: extrasElegidos, total, sena, senaPagada: senaYa, saldoPagado: false, estado: (sena > 0 && !senaYa ? 'pendiente' : 'confirmada') as Reserva['estado'], nota: notas.trim() || undefined }
+    const base = { id: idNuevo('n'), unidadId, clienteId: cliente.id, creada: HOY, extras: extrasElegidos, total, sena, senaPagada: senaYa, saldoPagado: false, ...(senaYa ? { pagoMetodo: metodo } : {}), ...(conAcuerdo ? { precioAcordado: true } : {}), estado: (sena > 0 && !senaYa ? 'pendiente' : 'confirmada') as Reserva['estado'], nota: notas.trim() || undefined }
     if (tipo === 'cancha') {
       if (hora === '') { setError('Elegí un horario.'); return }
       if (!franjas.some(f => f.inicio === hora && f.libre)) { setError('Ese horario ya está tomado. Elegí otro.'); return }
@@ -789,6 +807,7 @@ export function NuevaReserva({ negocio, reservas, clientes, pre, onCerrar, onRes
       if (!prop || !rango.entrada || !rango.salida) { setError('Elegí entrada y salida.'); return }
       const motivo = motivoNoReservable(rango.entrada, rango.salida, prop.tarifa, ocupadas)
       if (motivo) { setError(motivo); return }
+      if (total <= 0) { setError('Escribí el precio.'); return }
       void mandar({ ...base, entrada: rango.entrada, salida: rango.salida, huespedes: Number(huespedes) || 1 }, cliente)
     }
   }
@@ -866,7 +885,7 @@ export function NuevaReserva({ negocio, reservas, clientes, pre, onCerrar, onRes
         {tipo === 'estadia' && prop && (
           <>
             <div className="rv-dos">
-              <Selector label={capital(palabras.unidad)} valor={unidadId} onChange={v => { setUnidadId(v); setRango({ entrada: null, salida: null }); setMeses(0) }} opciones={negocio.propiedades.map(p => ({ id: p.id, label: `${p.nombre}${esMensual(p) ? ' · por mes' : ''}` }))} />
+              <Selector label={capital(palabras.unidad)} valor={unidadId} onChange={v => { setUnidadId(v); setRango({ entrada: null, salida: null }); setMeses(0); setAcordado(null) }} opciones={negocio.propiedades.map(p => ({ id: p.id, label: `${p.nombre}${esMensual(p) ? ' · por mes' : ''}` }))} />
               <Selector label={mensual ? 'Personas' : 'Huéspedes'} valor={huespedes} onChange={setHuespedes} opciones={Array.from({ length: prop.huespedes }, (_, i) => ({ id: String(i + 1), label: String(i + 1) }))} />
             </div>
             {mensual && prop.mensual ? (
@@ -879,14 +898,16 @@ export function NuevaReserva({ negocio, reservas, clientes, pre, onCerrar, onRes
               </>
             ) : (
               <>
-                <CalendarioRango mes={mes} onMes={setMes} hoy={HOY} rango={rango} onRango={setRango} minMes={HOY}
+                <CalendarioRango mes={mes} onMes={setMes} hoy={HOY} rango={rango} onRango={x => { setRango(x); setAcordado(null) }} minMes={HOY}
                   estadoDe={f => ({ deshabilitado: f < HOY, ocupado: tomadas.has(f) })} salidaMaxima={e => salidaMaxima(e, ocupadas)} />
                 {rango.entrada && rango.salida && <p className="rv-ayuda" style={{ margin: 0 }}>{rangoTxt(rango.entrada, rango.salida)} · {duracionEstadiaTxt({ entrada: rango.entrada, salida: rango.salida })}</p>}
               </>
             )}
           </>
         )}
+        {precioNoches && <CampoNumero label="Precio total" plata valor={total} onValor={setAcordado} ayuda={total !== deLista ? `Con tus precios serían ${pesos(deLista)}.` : 'Sale de tus precios. Podés poner otro si arreglaste distinto.'} />}
         {sena > 0 && <FilaSwitch titulo={`Ya pagó la seña (${pesos(sena)})`} ayuda="Si la cobraste en el lugar o por transferencia: la reserva queda confirmada." on={yaPago} onChange={setYaPago} />}
+        {sena > 0 && yaPago && <Selector label="Cómo la pagó" valor={metodo} onChange={setMetodo} opciones={METODOS_DE_PAGO} />}
         <Area label={tipo === 'bloque' ? 'Notas del evento (opcional)' : 'Nota (opcional)'} value={notas} onChange={setNotas} maxLength={300} placeholder={tipo === 'bloque' ? 'Temática, alergias, horario de la torta…' : ''} />
       </div>
     </Modal>

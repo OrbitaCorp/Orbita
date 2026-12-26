@@ -277,7 +277,7 @@ export class ReservasPublicoController {
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   async reprogramar(@Param('slug') slug: string, @Param('token') token: string, @Body() dto: ReprogramarDto) {
     const businessId = await this.negocioAbierto(slug);
-    const { fueraDeHorario: _f, ...cambio } = dto;
+    const { fueraDeHorario: _f, precio: _p, ...cambio } = dto;
     return reservaDto(await this.reservas.reprogramar(businessId, { token: this.token(token) }, cambio, { actor: 'CLIENTE' }), { panel: false });
   }
 

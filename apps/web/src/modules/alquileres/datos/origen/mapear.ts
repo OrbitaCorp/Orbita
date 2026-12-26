@@ -23,7 +23,7 @@ import type { Extra } from '@/lib/reservas/precio'
 import type { Temporada, TarifaMensual } from '@/lib/reservas/estadia'
 import { fechaLarga, sumarDias, type ISO } from '@/lib/reservas/fechas'
 import {
-  RUBROS_ALQUILERES, TIPOS_PROPIEDAD, mensajesDeFabrica,
+  METODOS_DE_PAGO, RUBROS_ALQUILERES, TIPOS_PROPIEDAD, mensajesDeFabrica, type MetodoDePago,
   type Apariencia, type Apertura, type Bloqueo, type CalendarioExterno, type Cliente, type EstadoReserva, type NegocioAlquiler, type Paquete, type Propiedad,
   type Reserva, type Salon, type TipoAlquiler, type TipoPropiedad, type Unidad,
 } from '../index'
@@ -202,6 +202,8 @@ export function clientesDeReservas(rs: ReservaApi[]): Cliente[] {
   return [...porId.values()]
 }
 
+const esMetodo = (m: unknown): m is MetodoDePago => METODOS_DE_PAGO.some(x => x.id === m)
+
 /** Hasta cuándo se guarda el lugar de una pendiente sin ningún pago; null si no se libera sola. */
 export const plazoDeSena = (r: Pick<ReservaApi, 'estado' | 'retenidaHasta' | 'pagado'>): string | null =>
   r.estado === 'PENDIENTE' && r.pagado <= 0 ? r.retenidaHasta : null
@@ -238,6 +240,8 @@ export function reservaDeApi(r: ReservaApi, tipo: TipoAlquiler): Reserva | null 
     sena: r.sena,
     senaPagada: r.sena > 0 && r.pagado >= r.sena,
     saldoPagado: r.pagado >= r.precio,
+    pagado: r.pagado,
+    ...(esMetodo(r.pagoMetodo) ? { pagoMetodo: r.pagoMetodo } : {}),
     ...(plazoDeSena(r) ? { seLibera: plazoDeSena(r)! } : {}),
     ...(nota ? { nota } : {}),
     ...(tipo === 'estadia' && esNumero(huespedes) && huespedes > 0 ? { huespedes } : {}),

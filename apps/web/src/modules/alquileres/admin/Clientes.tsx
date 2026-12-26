@@ -7,7 +7,7 @@ import { useState } from 'react'
 import { ArrowRight, CalendarCheck, Contact, MessageCircle, Phone, Search, UserPlus } from 'lucide-react'
 import { MESES, fechaCorta, hhmm, moverMes, partes, rangoTxt } from '@/lib/reservas/fechas'
 import { pesos } from '@/lib/reservas/precio'
-import { ESTADO_RESERVA, HOY, capital, duracionEstadiaTxt, fechaDeReserva, palabrasDe, unidadPorId, type Cliente, type NegocioAlquiler, type Reserva } from '../datos'
+import { ESTADO_RESERVA, HOY, capital, duracionEstadiaTxt, fechaDeReserva, pagadoDe, palabrasDe, unidadPorId, type Cliente, type NegocioAlquiler, type Reserva } from '../datos'
 import { linkLlamar, linkWhatsApp } from '../datos/textos'
 import { Chip, Encabezado, Kpi, Modal, Sigla, Vacio } from '@/design-system/reservas/piezas'
 
@@ -18,6 +18,7 @@ interface P {
   /** La ficha abierta (viaja en ?cliente=) y cómo abrir otra o cerrar (null). */
   abierto: string | null
   onAbrir: (id: string | null) => void
+  onAbrirReserva: (id: string) => void
 }
 
 const plano = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
@@ -33,16 +34,19 @@ const CSS_FICHA = `
 /** Los que llegaron con la demo: desde el sitio (kn…) o agendados a mano en el panel (ka…). Se ven aunque hayan cancelado. */
 const esNuevo = (c: Cliente) => c.id.startsWith('kn') || c.id.startsWith('ka')
 
-export default function Clientes({ negocio, reservas, clientes, abierto, onAbrir }: P) {
+export default function Clientes({ negocio, reservas, clientes, abierto, onAbrir, onAbrirReserva }: P) {
   const [q, setQ] = useState('')
   const palabras = palabrasDe(negocio)
   const filas = clientes.map(c => {
-    const suyas = reservas.filter(r => r.clienteId === c.id && r.estado !== 'cancelada').sort((a, b) => fechaDeReserva(b).localeCompare(fechaDeReserva(a)))
-    const gastado = suyas.filter(r => r.estado === 'completada' || r.estado === 'confirmada').reduce((s, r) => s + r.total, 0)
+    // Las canceladas se ven en su historial (puede haber una devolución pendiente), pero no cuentan como visitas.
+    const historial = reservas.filter(r => r.clienteId === c.id).sort((a, b) => fechaDeReserva(b).localeCompare(fechaDeReserva(a)))
+    const suyas = historial.filter(r => r.estado !== 'cancelada')
+    // Lo que pagó de verdad: antes sumaba el total de reservas todavía sin cobrar.
+    const gastado = suyas.reduce((s, r) => s + pagadoDe(r), 0)
     // "Última" es la última que ya pasó: con la más lejana de todas salía una fecha futura, después de "Próxima".
     const pasada = suyas.find(r => fechaDeReserva(r) < HOY)
-    return { c, suyas, cuantas: suyas.length, reciente: suyas[0] ? fechaDeReserva(suyas[0]) : null, primera: suyas.length ? fechaDeReserva(suyas[suyas.length - 1]) : null, ultima: pasada ? fechaDeReserva(pasada) : null, gastado, proxima: suyas.filter(r => fechaDeReserva(r) >= HOY).sort((a, b) => fechaDeReserva(a).localeCompare(fechaDeReserva(b)))[0] ?? null }
-  }).filter(f => f.cuantas > 0 || esNuevo(f.c)).sort((a, b) => (b.reciente ?? '').localeCompare(a.reciente ?? ''))
+    return { c, historial, suyas, cuantas: suyas.length, reciente: suyas[0] ? fechaDeReserva(suyas[0]) : null, primera: suyas.length ? fechaDeReserva(suyas[suyas.length - 1]) : null, ultima: pasada ? fechaDeReserva(pasada) : null, gastado, proxima: suyas.filter(r => fechaDeReserva(r) >= HOY).sort((a, b) => fechaDeReserva(a).localeCompare(fechaDeReserva(b)))[0] ?? null }
+  }).filter(f => f.historial.length > 0 || esNuevo(f.c)).sort((a, b) => (b.reciente ?? '').localeCompare(a.reciente ?? ''))
   const visibles = filas.filter(f => !q.trim() || plano(`${f.c.nombre} ${f.c.telefono} ${f.c.email ?? ''}`).includes(plano(q.trim())))
   const fila = abierto ? filas.find(f => f.c.id === abierto) ?? null : null
   const cuando = (r: Reserva) => r.entrada && r.salida ? `${rangoTxt(r.entrada, r.salida)} · ${duracionEstadiaTxt(r)}` : r.fecha ? `${fechaCorta(r.fecha)} · ${hhmm(r.inicio ?? 0)}` : ''
@@ -56,7 +60,7 @@ export default function Clientes({ negocio, reservas, clientes, abierto, onAbrir
     <div className="rv-pagina">
       <Encabezado rotulo={`${filas.length} en total`} titulo={plural} bajada={`Quiénes reservaron, cuántas veces y cuánto gastaron. Se arma solo con cada ${negocio.tipo === 'bloque' ? 'evento' : 'reserva'}.`} />
       <div className="rv-kpis rv-kpis--3" style={{ marginBottom: 16 }}>
-        <Kpi i={0} label={plural} Icon={Contact} valor={filas.length} nota="con al menos una reserva" />
+        <Kpi i={0} label={plural} Icon={Contact} valor={filas.length} nota="alguna vez reservaron" />
         <Kpi i={1} label="Nuevos este mes" Icon={UserPlus} valor={nuevos} nota={`primera reserva en ${MESES[partes(HOY).mes - 1]}`} />
         <Kpi i={2} label="Con reserva próxima" Icon={CalendarCheck} valor={conProxima} nota="ya tienen fecha" />
       </div>
@@ -100,13 +104,13 @@ export default function Clientes({ negocio, reservas, clientes, abierto, onAbrir
           </dl>
           <div className="rv-rotulo" style={{ marginBottom: 6 }}>Historial</div>
           <div className="rv-lista">
-            {fila.suyas.map(r => (
-              <div key={r.id} className="rv-item">
+            {fila.historial.map(r => (
+              <button key={r.id} type="button" className="rv-item" onClick={() => onAbrirReserva(r.id)}>
                 <span className="rv-item-cuerpo"><span className="rv-item-titulo">{unidadPorId(negocio, r.unidadId)?.nombre ?? negocio.nombre}{r.evento ? ` · ${r.evento.agasajado}` : ''}</span><span className="rv-item-sub">{cuando(r)} · {pesos(r.total)}</span></span>
                 <Chip tono={ESTADO_RESERVA[r.estado].tono}>{ESTADO_RESERVA[r.estado].label}</Chip>
-              </div>
+              </button>
             ))}
-            {fila.suyas.length === 0 && <p className="rv-ayuda" style={{ margin: '6px 0' }}>Todavía sin reservas.</p>}
+            {fila.historial.length === 0 && <p className="rv-ayuda" style={{ margin: '6px 0' }}>Todavía sin reservas.</p>}
           </div>
         </Modal>
       )}

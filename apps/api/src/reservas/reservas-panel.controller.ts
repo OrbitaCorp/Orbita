@@ -475,7 +475,12 @@ export class ReservasPanelController {
   @RequirePermission('reservas.manage')
   async reprogramar(@CurrentBusiness() ctx: AuthContext, @Param('id') id: string, @Body() dto: ReprogramarDto) {
     const m = assertMemberContext(ctx);
+    // Un precio a mano, lo mismo que al crear.
+    if (dto.precio !== undefined && m.roleName !== 'owner' && !m.permissions.includes('reservas.config')) {
+      throw new ForbiddenException('Permiso requerido: reservas.config');
+    }
     const a = await this.alcance.enReserva(m, id, 'agenda.editar');
+    if (dto.precio !== undefined) this.alcance.exige(a, 'servicios.editar');
     if (dto.recursoId) this.alcance.exige(a, 'agenda.editar', dto.recursoId);
     return this.ver(m, await this.reservas.reprogramar(m.businessId, { id }, dto, { actor: 'NEGOCIO', memberId: m.memberId }), a);
   }
