@@ -20,6 +20,7 @@ import { useState } from 'react'
 import { Phone, MessageCircle, ShieldCheck, ChevronRight, CalendarPlus, CalendarClock, UserPlus, Check, Lock, Merge } from 'lucide-react'
 import { Avatar } from '@/design-system/components/Avatar'
 import { Encabezado, Modal, Vacio } from '@/design-system/reservas/piezas'
+import { VerTutorial } from './TutorialTurnos'
 import { horaTxt, pesos, esSalud, type Cliente, type RubroTurnos } from '@/modules/turnos/datos'
 import { ChipEstado } from '@/modules/turnos/_shared/components/ChipEstado'
 import { Campo, Segmentado } from './configuracion/ui'
@@ -162,7 +163,7 @@ export default function Clientes({ rubro, clientes, selId, onSel, proximo, histo
         acciones={puedeAgendar ? <button type="button" onClick={() => setAgregando('')} className="rv-btn rv-btn--primario"><UserPlus size={16} /> Agregar</button> : undefined}
       />
 
-      <div className="tu-cli-filtros">
+      <div className="tu-cli-filtros" data-ayuda="turnos-buscar-cliente">
         <Buscador value={q} onChange={setQ} placeholder={verContacto ? 'Buscar por nombre o teléfono' : 'Buscar por nombre'} label={`Buscar ${titulo.toLowerCase()}`} />
         <Segmentado label="Filtrar" valor={filtro} onChange={setFiltro} opciones={[{ id: 'todos', label: 'Todos' }, { id: 'frecuentes', label: 'Frecuentes' }, { id: 'nuevos', label: 'Nuevos' }]} />
       </div>
@@ -267,6 +268,7 @@ function FichaCliente({ cliente: c, rubro, proximo, historial, deSiempre, abribl
       titulo={c.nombre}
       bajada={<span className="rv-num" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>{verContacto ? <><Phone size={12} />{c.telefono}</> : <><Lock size={12} />{taparTelefono(c.telefono)}</>}</span>}
       icono={<Avatar name={c.nombre} size={44} />}
+      accion={<VerTutorial clave="clientes/ficha" />}
       onCerrar={onCerrar}
       pie={<>
         {onUnir && <button type="button" onClick={() => setUniendo(true)} className="rv-btn rv-btn--fantasma rv-modal-izq"><Merge size={15} /> Unir con otra ficha</button>}
@@ -276,7 +278,7 @@ function FichaCliente({ cliente: c, rubro, proximo, historial, deSiempre, abribl
           : <button type="button" onClick={onCerrar} className="rv-btn rv-btn--primario">Listo</button>}
       </>}
     >
-      <div className={`tu-cli-tiles${tiles.length === 4 ? ' tu-cli-tiles--4' : ''}`}>
+      <div data-ayuda="turnos-ficha-numeros" className={`tu-cli-tiles${tiles.length === 4 ? ' tu-cli-tiles--4' : ''}`}>
         {tiles.map(([k, v]) => (
           <div key={k} className="tu-cli-tile"><small>{k}</small><b className="rv-num">{v}</b></div>
         ))}
@@ -415,6 +417,7 @@ function FormCliente({ inicial, rubro, clientes, onCerrar, onAgregar }: {
       rotulo={pluralCliente(rubro)}
       titulo={`Agregar ${rubro.cliente.toLowerCase()}`}
       bajada="Queda en tu lista y ya le podés dar un turno."
+      accion={<VerTutorial clave="clientes/nuevo" />}
       onCerrar={onCerrar}
       onEnviar={guardar}
       pie={<>

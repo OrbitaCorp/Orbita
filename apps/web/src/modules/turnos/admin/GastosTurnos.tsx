@@ -5,6 +5,7 @@ import { Cargando } from '@/design-system/reservas/Cargando'
 import { useState } from 'react'
 import { Check, Plus } from 'lucide-react'
 import { Modal, Vacio } from '@/design-system/reservas/piezas'
+import { VerTutorial } from './TutorialTurnos'
 import { diasEntre, fechaNumerica } from '@/lib/reservas/fechas'
 import { Campo, Dos, Rotulo, Segmentado, Selector } from './configuracion/ui'
 import { DatoFila } from './piezasPanel'
@@ -144,6 +145,7 @@ function NuevoMovimiento({ propio, conAdelantos, personas, onCerrar, onCrear }: 
     <Modal
       ancho={520} rotulo="Ganancias" titulo={adelanto ? 'Anotar un adelanto' : 'Anotar un gasto'}
       bajada={propio ? 'Lo ves solo vos.' : adelanto ? 'Se descuenta solo de lo próximo que le pagues.' : 'Se resta de lo que queda para el negocio.'}
+      accion={<VerTutorial clave="ganancias/gasto" />}
       onCerrar={onCerrar} onEnviar={() => { if (!guardando) void guardar() }}
       pie={<>
         <button type="button" onClick={onCerrar} className="rv-btn">Cancelar</button>

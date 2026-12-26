@@ -23,6 +23,7 @@ import { AHORA } from '@/modules/turnos/horario'
 import { TiraDias, HorasLibres } from './piezasPanel'
 import FacturaTurno from './FacturaTurno'
 import { Modal } from '@/design-system/reservas/piezas'
+import { VerTutorial } from './TutorialTurnos'
 import { fechaDe, fechaLarga, indiceDia, type GrupoLibres, type TurnoAgenda } from '../datos/agenda'
 import { taparTelefono } from '../datos/equipo'
 
@@ -120,6 +121,7 @@ export default function DetalleTurno({ turno, rubro, cliente, recurso, diasMover
       rotulo={`${fechaLarga(dia)}${recurso ? ` · ${recurso.nombre}` : ''}`}
       titulo={<span className="rv-num" style={{ textDecoration: turno.estado === 'cancelado' ? 'line-through' : undefined }}>{horaTxt(turno.inicio)} – {horaTxt(turno.inicio + turno.duracion)}</span>}
       bajada={<span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}><span>{turno.servicio}</span><ChipEstado estado={turno.estado} size="sm" /></span>}
+      accion={<VerTutorial clave="agenda/turno" />}
       onCerrar={onCerrar}
       pie={pie}
     >

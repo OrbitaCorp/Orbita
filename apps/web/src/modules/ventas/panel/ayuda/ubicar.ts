@@ -13,8 +13,8 @@ export type Donde =
     | { ayuda: string }
     /** Un botón o enlace por su rótulo. `parcial`: alcanza con que empiece así ("Pendientes 5"). */
     | { boton: string; parcial?: boolean }
-    /** Un texto cualquiera de la pantalla. `tarjeta`: resalta la caja que lo contiene, no solo el texto. */
-    | { texto: string; parcial?: boolean; tarjeta?: boolean }
+    /** Un texto cualquiera de la pantalla. `tarjeta`: resalta la caja que lo contiene, no solo el texto. `campo`: es el rótulo de un campo, y se resalta el campo entero. */
+    | { texto: string; parcial?: boolean; tarjeta?: boolean; campo?: boolean }
 
 /** Sin tildes, sin mayúsculas, sin símbolos de flecha o tilde, con espacios simples. */
 export function normalizar(t: string): string {
@@ -41,13 +41,16 @@ function visible(el: Element): boolean {
     return r.width > 0 && r.height > 0
 }
 
-function buscarTexto(raiz: Element, buscado: string, parcial?: boolean): HTMLElement | null {
+/** El campo de un formulario con su rótulo y su ayuda (los del kit de reservas y los de Configuración de Turnos). */
+const campoDe = (el: Element) => el.closest<HTMLElement>('.rv-campo, [data-campo]')
+
+function buscarTexto(raiz: Element, buscado: string, parcial?: boolean, sirve: (el: HTMLElement) => boolean = () => true): HTMLElement | null {
     const caminante = document.createTreeWalker(raiz, NodeFilter.SHOW_TEXT)
     for (let n = caminante.nextNode(); n; n = caminante.nextNode()) {
         const crudo = n.textContent ?? ''
         if (!crudo.trim() || !coincide(crudo, buscado, parcial)) continue
         const el = n.parentElement
-        if (!el || ['SCRIPT', 'STYLE'].includes(el.tagName) || esNuestro(el) || !visible(el)) continue
+        if (!el || ['SCRIPT', 'STYLE'].includes(el.tagName) || esNuestro(el) || !visible(el) || !sirve(el)) continue
         return el
     }
     return null
@@ -67,18 +70,22 @@ function tarjetaDe(el: HTMLElement): HTMLElement {
 }
 
 export function ubicar(donde: Donde): HTMLElement | null {
+    // Con un modal del kit de reservas abierto, la pantalla es ese modal (el de más arriba): lo de atrás está tapado.
+    const modal = Array.from(document.querySelectorAll('.rv-modal')).at(-1)
+    const todo = modal ?? document
     if ('ayuda' in donde) {
-        const candidatos = document.querySelectorAll<HTMLElement>(`[data-ayuda="${donde.ayuda}"]`)
+        const candidatos = todo.querySelectorAll<HTMLElement>(`[data-ayuda="${donde.ayuda}"]`)
         return Array.from(candidatos).find(visible) ?? null
     }
     if ('boton' in donde) {
-        const candidatos = document.querySelectorAll<HTMLElement>('button, a, [role="button"]')
+        const candidatos = todo.querySelectorAll<HTMLElement>('button, a, [role="button"]')
         return Array.from(candidatos).find(el => !esNuestro(el) && visible(el) && coincide(el.textContent ?? '', donde.boton, donde.parcial)) ?? null
     }
     // Primero en el contenido de la pantalla: el mismo texto puede estar en el menú o en la barra de arriba.
-    for (const raiz of [document.querySelector('main'), document.body]) {
+    for (const raiz of modal ? [modal] : [document.querySelector('main'), document.body]) {
         if (!raiz) continue
-        const el = buscarTexto(raiz, donde.texto, donde.parcial)
+        const el = buscarTexto(raiz, donde.texto, donde.parcial, donde.campo ? e => !!campoDe(e) : undefined)
+        if (el && donde.campo) return campoDe(el)
         if (el) return donde.tarjeta ? tarjetaDe(el) : el
     }
     return null

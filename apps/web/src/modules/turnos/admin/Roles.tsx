@@ -11,6 +11,7 @@ import type { RubroTurnos } from '@/modules/turnos/datos'
 import { Campo, Selector } from './configuracion/ui'
 import { Borrar, ErrorCampo, Llave } from './piezasPanel'
 import { Modal } from '@/design-system/reservas/piezas'
+import { VerTutorial } from './TutorialTurnos'
 import { sinAcentos } from '../datos/agenda'
 import {
   PERMISOS_MINIMOS, normalizar, permisosDe, resumenRol, rolCambiado, rolDeFabrica, trabaDe,
@@ -169,6 +170,7 @@ function EditorRol({ inicial, rubro, roles, cuantos, onCerrar, onGuardar, onBorr
       rotulo="Roles y permisos"
       titulo={esNuevo ? 'Crear un rol' : inicial.nombre}
       bajada={esNuevo ? 'Quien tenga este rol entra al panel y ve solo lo que le prendas acá.' : `${cuantos === 0 ? 'Nadie tiene este rol todavía' : cuantos === 1 ? 'Lo tiene 1 persona' : `Lo tienen ${cuantos} personas`}. Los cambios valen para todos los que lo tengan.`}
+      accion={<VerTutorial clave="equipo/rol" />}
       onCerrar={onCerrar}
       onEnviar={guardar}
       pie={<>
@@ -187,7 +189,7 @@ function EditorRol({ inicial, rubro, roles, cuantos, onCerrar, onGuardar, onBorr
           opciones={[{ id: '', label: 'De cero: solo ve su agenda' }, ...copiables.map(r => ({ id: r.id, label: `Igual que ${r.nombre}` }))]} />
       )}
 
-      <div className="tu-rol-atiende">
+      <div className="tu-rol-atiende" data-ayuda="turnos-rol-atiende">
         <div>
           <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--color-text)' }}>Atiende turnos</div>
           <div className="tuc-ayuda">

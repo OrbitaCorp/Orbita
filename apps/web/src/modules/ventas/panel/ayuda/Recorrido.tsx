@@ -46,8 +46,10 @@ export default function Recorrido({ recorrido, onCerrar, onAbrir }: Props) {
 
     useEffect(() => {
         const alTeclear = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') onCerrar()
-            else if (e.key === 'ArrowRight') siguiente()
+            if (e.key === 'Escape') { onCerrar(); return }
+            // En un campo, las flechas mueven el cursor: no pasan de paso mientras se escribe.
+            if (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable="true"], [role="radiogroup"]')) return
+            if (e.key === 'ArrowRight') siguiente()
             else if (e.key === 'ArrowLeft') setI(n => Math.max(0, n - 1))
         }
         window.addEventListener('keydown', alTeclear)
@@ -71,7 +73,7 @@ export default function Recorrido({ recorrido, onCerrar, onAbrir }: Props) {
     return (
         <>
             {caja && paso.donde && <Penumbra caja={caja} />}
-            <div className="ayu-rec" data-ayuda-ui role="dialog" aria-label={`Tutorial de ${recorrido.titulo}`} style={posicion}>
+            <div className="ayu-rec" data-ayuda-ui data-esc="encima" role="dialog" aria-label={`Tutorial de ${recorrido.titulo}`} style={posicion}>
                 <div className="ayu-rec-cab">
                     {/* Con un solo paso, "1 de 1" no dice nada. */}
                     <span className="ayu-rec-n">{pasos.length > 1 && `${i + 1} de ${pasos.length}`}</span>

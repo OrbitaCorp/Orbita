@@ -278,7 +278,7 @@ export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada,
 
       {/* Vista, navegación de fecha y lo que se ve en números */}
       <div className="tu-ag-barra">
-        <div className="rv-seg" role="group" aria-label="Vista de la agenda">
+        <div className="rv-seg" role="group" aria-label="Vista de la agenda" data-ayuda="turnos-vistas">
           {VISTAS.map(([v, l]) => <button key={v} type="button" onClick={() => setVista(v)} aria-pressed={vista === v}>{l}</button>)}
         </div>
         <div className="tu-ag-nav">

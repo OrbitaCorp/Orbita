@@ -218,7 +218,7 @@ export function Campo({ label, ayuda, value, onChange, prefijo, sufijo, placehol
 }) {
   const id = useId()
   return (
-    <div style={{ marginBottom: 16, minWidth: 0, ...style }}>
+    <div data-campo style={{ marginBottom: 16, minWidth: 0, ...style }}>
       <Rotulo htmlFor={id} ayuda={ayuda}>{label}</Rotulo>
       {area ? (
         <textarea id={id} value={value} onChange={e => onChange?.(e.target.value)} readOnly={readOnly} placeholder={placeholder} maxLength={maxLength} rows={3} className="rv-textarea" />
@@ -239,7 +239,7 @@ export function Selector<T extends string | number>({ label, ayuda, valor, opcio
 }) {
   const id = useId()
   return (
-    <div style={{ marginBottom: 16, minWidth: 0, ...style }}>
+    <div data-campo style={{ marginBottom: 16, minWidth: 0, ...style }}>
       <Rotulo htmlFor={id} ayuda={ayuda}>{label}</Rotulo>
       <select id={id} value={String(valor)} className="rv-select"
         onChange={e => { const o = opciones.find(x => String(x.id) === e.target.value); if (o) onChange(o.id) }}>

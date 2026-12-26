@@ -10,7 +10,8 @@
 import { useId, useState } from 'react'
 import { Plus, Globe, Pencil, Check, Pause, Play } from 'lucide-react'
 import { Encabezado, Modal, Vacio } from '@/design-system/reservas/piezas'
-import { pesos, duracionTxt, pideSena, senaDe, senaRotulo, senaTxt, type RubroTurnos } from '@/modules/turnos/datos'
+import { VerTutorial } from './TutorialTurnos'
+import { esSalud, pesos, duracionTxt, pideSena, senaDe, senaRotulo, senaTxt, type RubroTurnos } from '@/modules/turnos/datos'
 import { Campo, Selector, Segmentado } from './configuracion/ui'
 import { ErrorCampo, Borrar, Buscador, Llave } from './piezasPanel'
 import { sinAcentos, type ServicioPanel } from '../datos/agenda'
@@ -178,7 +179,8 @@ function FormServicio({ inicial, rubro, onCerrar, onGuardar, onPausar, onBorrar 
     <Modal
       rotulo="Servicios"
       titulo={esNuevo ? 'Nuevo servicio' : inicial.nombre}
-      bajada={esNuevo ? 'Así lo van a ver tus clientes al reservar.' : undefined}
+      bajada={esNuevo ? `Así lo van a ver tus ${esSalud(rubro) ? 'pacientes' : 'clientes'} al reservar.` : undefined}
+      accion={<VerTutorial clave="servicios/form" />}
       onCerrar={onCerrar}
       onEnviar={guardar}
       pie={<>
@@ -193,7 +195,7 @@ function FormServicio({ inicial, rubro, onCerrar, onGuardar, onPausar, onBorrar 
         label="Precio" type="number" mono prefijo="$" value={precio} onChange={setPrecio} placeholder="0"
         ayuda={sena > 0 ? `Al reservar se pide una seña ${senaTxt(rubro)}: ${pesos(sena)}.` : 'Dejalo en 0 si está incluido en el abono o no se cobra.'}
       />
-      <div className="tu-sv-estado">
+      <div className="tu-sv-estado" data-ayuda="turnos-servicio-online">
         <Globe size={16} aria-hidden color={online ? 'var(--color-primary)' : 'var(--color-subtle)'} />
         <div>
           <b id={idOnline}>{online ? 'Se reserva online' : 'Solo lo agendás vos'}</b>

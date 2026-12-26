@@ -183,7 +183,7 @@ export function ShellFuncion({ funcion, rubro, activo, onActivo, onVolver, avisa
       />
 
       {/* Interruptor maestro: decide si todo lo de abajo se ve en el sitio. */}
-      <div className="rv-card rv-card--pad tua-maestro" data-on={activo}>
+      <div className="rv-card rv-card--pad tua-maestro" data-on={activo} data-ayuda="turnos-prender">
         <div>
           <b>{activo ? 'Activo en tu sitio de reservas' : 'Apagado'}</b>
           <small>{activo ? textoOn : 'Podés dejar todo configurado y prenderlo cuando quieras. Tus clientes no ven nada mientras esté apagado.'}</small>

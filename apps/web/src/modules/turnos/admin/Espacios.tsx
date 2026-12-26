@@ -10,6 +10,7 @@
 import { useState } from 'react'
 import { Plus, Clock, CalendarDays, Pencil, Check, UserRound, MoonStar } from 'lucide-react'
 import { Encabezado, Modal } from '@/design-system/reservas/piezas'
+import { VerTutorial } from './TutorialTurnos'
 import { DIAS_CORTOS, espaciosTxt, horaTxt, horarioDeRecurso, type Recurso, type RubroTurnos, type Turno } from '@/modules/turnos/datos'
 import { AHORA, minutosAbiertos, tramosTxt, type Semana, type Tramo } from '@/modules/turnos/horario'
 import { Campo } from './configuracion/ui'
@@ -199,6 +200,7 @@ function FormEspacio({ inicial, semana, titulo, uno, ejemplo, turnosHoy, unico, 
       rotulo={titulo}
       titulo={esNuevo ? `Agregar ${uno}` : inicial.nombre}
       bajada={esNuevo ? 'Queda con su propia columna en la agenda.' : undefined}
+      accion={<VerTutorial clave="espacios/form" />}
       onCerrar={onCerrar}
       onEnviar={guardar}
       pie={<>

@@ -10,7 +10,7 @@
 import type { ManualGenerado } from './manual.types';
 
 export const MANUAL_GENERADO: ManualGenerado = {
-  "version": "8e381cbf71a9189d",
+  "version": "078d80dbf65063f6",
   "temas": [
     {
       "id": "panel-y-tienda",
@@ -1136,6 +1136,13 @@ export const MANUAL_GENERADO: ManualGenerado = {
           "titulo": "Los primeros pasos",
           "pista": "por dónde empiezo, recién creé mi negocio, tutorial, guía",
           "texto": "La primera vez que el dueño entra al panel, una guía lo lleva de a un paso: revisar los servicios y precios, sumar al equipo (o cargar las cabinas, consultorios o equipos, según el rubro), elegir cómo se ve su página y agendar el primer turno. Quien eligió el plan Independiente no tiene el paso del equipo.\n\nCada paso se abre desde el Resumen y, ya en su pantalla, una franja arriba dice qué tocar. Más tarde la calla por un día y Ahora no saltea ese paso. Al final muestra las secciones que más se usan, el link de reservas para copiar y cómo escribirle a Orbi por WhatsApp.\n\nDato: Aparece solo en un negocio nuevo, sin turnos ni clientes cargados. La ven el dueño y los administradores."
+        },
+        {
+          "id": "turnos.tutoriales",
+          "capitulo": "El panel de Turnos",
+          "titulo": "El tutorial de cada sección",
+          "pista": "ver tutorial, cómo funciona esta pantalla, no entiendo una sección, volver a ver la explicación",
+          "texto": "La primera vez que entrás a una sección, un aviso te pregunta si querés ver cómo funciona. Si tocás \"Ver tutorial\", señala lo importante de la pantalla y lo explica en pocos pasos. Con \"Ahora no\" se cierra y no vuelve a preguntar.\n\nLos formularios también tienen el suyo: crear un servicio, dar un turno, agregar a alguien a tu lista, invitar al equipo o anotar un gasto.\n\nConsejo: Para verlo de nuevo, tocá \"Ver tutorial\": está arriba en cada sección, y en la cabecera de cada formulario."
         },
         {
           "id": "turnos.que-ve-cada-uno",

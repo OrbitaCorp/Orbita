@@ -17,6 +17,7 @@ import type { Tramo } from '@/modules/turnos/horario'
 import { Campo, Dos, Selector } from './configuracion/ui'
 import { ErrorCampo, DatoFila, TiraDias, HorasLibres } from './piezasPanel'
 import { Modal } from '@/design-system/reservas/piezas'
+import { VerTutorial } from './TutorialTurnos'
 import { fechaLarga, horariosLibres, libresPorTramo, sinAcentos, tieneTelefono, type NuevoTurnoPre, type ServicioPanel, type TurnoAgenda } from '../datos/agenda'
 import { clientesTxt, taparTelefono } from '../datos/equipo'
 
@@ -175,6 +176,7 @@ export default function NuevoTurno({ rubro, pre, clientes, recursos, servicios, 
       titulo="Nuevo turno"
       bajada="Escribí el nombre para buscar a quién le das el turno. Si viene por primera vez, lo agregás ahí mismo."
       foco={buscador}
+      accion={<VerTutorial clave="agenda/nuevo" />}
       onCerrar={onCerrar}
       onEnviar={crear}
       pie={<>
@@ -188,7 +190,7 @@ export default function NuevoTurno({ rubro, pre, clientes, recursos, servicios, 
       {cliente ? (
         <>
           <div className="tuc-rotulo" style={{ marginBottom: 8 }}>{rubro.cliente}</div>
-          <div className="tu-nt-elegido">
+          <div className="tu-nt-elegido" data-ayuda="turnos-nt-cliente">
             <Avatar name={cliente.nombre} size={40} />
             <div>
               <div style={{ fontSize: 14.5, fontWeight: 600, color: 'var(--color-text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{cliente.nombre}</div>
@@ -198,7 +200,7 @@ export default function NuevoTurno({ rubro, pre, clientes, recursos, servicios, 
           </div>
         </>
       ) : nuevo ? (
-        <div className="tu-nt-nuevo">
+        <div className="tu-nt-nuevo" data-ayuda="turnos-nt-cliente">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
             <span className="rv-chip rv-chip--primario"><UserPlus size={13} /> {rubro.cliente} que viene por primera vez</span>
             <button type="button" className="tuc-link" style={{ marginLeft: 'auto' }} onClick={() => { setNuevo(null); setLista(true); limpiar() }}><Search size={13} aria-hidden /> Buscar en mi lista</button>
@@ -213,7 +215,7 @@ export default function NuevoTurno({ rubro, pre, clientes, recursos, servicios, 
       ) : (
         <>
           <label htmlFor="tu-nt-cliente" className="tuc-rotulo" style={{ marginBottom: 8 }}>{rubro.cliente}</label>
-          <div className="tu-nt-combo" data-esc={lista ? 'propio' : undefined} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setLista(false) }}>
+          <div className="tu-nt-combo" data-ayuda="turnos-nt-cliente" data-esc={lista ? 'propio' : undefined} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setLista(false) }}>
             <div className="tuc-field--fila">
               <span className="tuc-field-adorno"><Search size={15} aria-hidden /></span>
               <input
@@ -259,7 +261,7 @@ export default function NuevoTurno({ rubro, pre, clientes, recursos, servicios, 
       {recursos.length > 1 && (
         <div style={{ marginBottom: 16 }}>
           <div className="tuc-rotulo" style={{ marginBottom: 8 }}>{etiquetaRecurso}</div>
-          <div className="tu-nt-quien" role="group" aria-label={etiquetaRecurso}>
+          <div className="tu-nt-quien" data-ayuda="turnos-nt-quien" role="group" aria-label={etiquetaRecurso}>
             {recursos.map(r => (
               <button key={r.id} type="button" className="rv-chip rv-chip--borde" aria-pressed={r.id === recursoId} onClick={() => { setRecursoElegido(r.id); limpiar() }}>
                 <i aria-hidden style={{ background: r.color }} />{r.nombre}
@@ -270,7 +272,7 @@ export default function NuevoTurno({ rubro, pre, clientes, recursos, servicios, 
       )}
 
       {/* ── Cuándo ── */}
-      <div style={{ marginBottom: 16 }}>
+      <div data-ayuda="turnos-nt-cuando" style={{ marginBottom: 16 }}>
         <div className="tuc-rotulo" style={{ marginBottom: 8 }}>Día</div>
         <TiraDias dias={dias} valor={dia} onElegir={d => { setDiaElegido(d); limpiar() }} />
         <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 10, margin: '6px 0 12px' }}>

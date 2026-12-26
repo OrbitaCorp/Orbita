@@ -26,10 +26,15 @@ export default function AyudaEnPagina() {
     const tieneRecorrido = esRubroTurismo(user.business.industry) ? recorridoTurismoDe(c) : recorridoDe(c)
     if (!tieneRecorrido) return null
 
+    return <FilaTutorial onClick={() => window.dispatchEvent(new Event(EVENTO_ABRIR_AYUDA))} />
+}
+
+/** La fila sola, para un panel que decide por su cuenta qué tutorial abre (Turnos). */
+export function FilaTutorial({ onClick }: { onClick: () => void }) {
     return (
         <div className="ayu-enpagina">
             <style>{CSS_EN_PAGINA}</style>
-            <button type="button" onClick={() => window.dispatchEvent(new Event(EVENTO_ABRIR_AYUDA))}>
+            <button type="button" onClick={onClick}>
                 <HelpCircle size={18} strokeWidth={1.7} aria-hidden="true" />
                 <span>Ver tutorial</span>
                 <ChevronRight size={16} strokeWidth={1.8} aria-hidden="true" className="ayu-enpagina-flecha" />

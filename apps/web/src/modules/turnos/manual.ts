@@ -57,6 +57,15 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                     ],
                 },
                 {
+                    id: 'tutoriales', titulo: 'El tutorial de cada sección',
+                    pista: 'ver tutorial, cómo funciona esta pantalla, no entiendo una sección, volver a ver la explicación',
+                    bloques: [
+                        { tipo: 'parrafo', texto: 'La primera vez que entrás a una sección, un aviso te pregunta si querés ver cómo funciona. Si tocás [[Ver tutorial]], señala lo importante de la pantalla y lo explica en pocos pasos. Con [[Ahora no]] se cierra y no vuelve a preguntar.' },
+                        { tipo: 'parrafo', texto: 'Los formularios también tienen el suyo: crear un servicio, dar un turno, agregar a alguien a tu lista, invitar al equipo o anotar un gasto.' },
+                        { tipo: 'nota', variante: 'tip', texto: 'Para verlo de nuevo, tocá [[Ver tutorial]]: está arriba en cada sección, y en la cabecera de cada formulario.' },
+                    ],
+                },
+                {
                     id: 'que-ve-cada-uno', titulo: 'Qué ve cada persona del equipo',
                     pista: 'permisos, por qué alguien no ve una sección, ver el panel como otro',
                     bloques: [

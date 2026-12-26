@@ -19,6 +19,7 @@
 import { useState } from 'react'
 import { Check, Eye, Mail, MapPin, Pencil, Plus, UserPlus } from 'lucide-react'
 import { Encabezado, Modal, Sigla } from '@/design-system/reservas/piezas'
+import { VerTutorial } from './TutorialTurnos'
 import { type Recurso, type RubroTurnos, type Turno } from '@/modules/turnos/datos'
 import type { Semana, Tramo } from '@/modules/turnos/horario'
 import { Campo, Dos, Selector } from './configuracion/ui'
@@ -283,6 +284,7 @@ function FormPersona({ inicial, verPago, solo, rubro, semana, roles, recursos, p
       titulo={esNueva ? 'Sumar al equipo' : inicial.nombre}
       bajada={esNueva ? 'Elegí su rol: de eso depende qué ve cuando entra al panel.' : undefined}
       icono={esNueva ? undefined : <Sigla nombre={inicial.nombre} color={inicial.color} size={40} />}
+      accion={<VerTutorial clave="equipo/persona" />}
       onCerrar={onCerrar}
       onEnviar={guardar}
       pie={<>

@@ -73,7 +73,9 @@ import AvanzadoTurnos from './avanzado/AvanzadoTurnos'
 import AvisoPlan from './AvisoPlan'
 import NovedadesTurnos from './NovedadesTurnos'
 import { usePrimerosPasosTurnos } from './PrimerosPasosTurnos'
-import { avisoDeFinDePrueba, type PlanDelPanel } from '../datos/planes'
+import { TutorialTurnosProvider, useTutorialTurnos } from './TutorialTurnos'
+import { funcionesDe } from './avanzado/datosAvanzado'
+import { avisoDeEquipo, avisoDeFinDePrueba, type PlanDelPanel } from '../datos/planes'
 import { CSS_UI_CONFIG } from './configuracion/ui'
 import { SUBS_CONFIG, TABS_VIEJAS, type TabConfig } from './configuracion/datos'
 import { CSS_PIEZAS_PANEL, MensajeWhatsApp } from './piezasPanel'
@@ -131,7 +133,12 @@ export default function PanelTurnos({ real }: { real?: NegocioReal }) {
   // key: cada rubro arranca con sus propios datos de ejemplo, sin arrastrar lo
   // que se cargó en otro. Y si para este rubro se hizo el alta, el panel se arma
   // de nuevo con ese negocio (nombre, servicios, horarios) en lugar del de muestra.
-  return <PanelDeRubro key={rubro.alta ? `${rubro.key}:alta` : rubro.key} rubro={rubro} real={real} />
+  // Los tutoriales de cada módulo son del panel de verdad: la demo pública no los ofrece.
+  return (
+    <TutorialTurnosProvider activo={!!real}>
+      <PanelDeRubro key={rubro.alta ? `${rubro.key}:alta` : rubro.key} rubro={rubro} real={real} />
+    </TutorialTurnosProvider>
+  )
 }
 
 function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: NegocioReal }) {
@@ -390,6 +397,23 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
     rubro, elegido: plan?.elegido ?? null, vista, tab: vista === 'configuracion' ? tab : undefined,
     agendas: recursos.length, hayTurnos: [...porDia.dias.values()].some(l => l.length > 0), hayClientes: clientes.length > 0,
     onIr: ir, onAgendar: () => agendar(), enlaceReserva: () => enlaceReserva(),
+  })
+
+  // ── El tutorial de cada módulo y de cada formulario (TutorialTurnos.tsx) ──
+  const sinInvitar = avisoDeEquipo(plan)?.tipo === 'frena'
+  const soloEnGanancias = sinEquipo && personas.length <= 1
+  const propiasGanancias = puede('ganancias.ver') === 'propio'
+  const puedeLiquidar = puede('ganancias.liquidar') !== 'no'
+  const quienMira = useMemo(
+    () => ({ sinInvitar, solo: soloEnGanancias, puedeAgendar, propiaAgenda: soloMiAgenda, propiasGanancias, puedeLiquidar }),
+    [sinInvitar, soloEnGanancias, puedeAgendar, soloMiAgenda, propiasGanancias, puedeLiquidar],
+  )
+  // Una función del Avanzado abre su pantalla solo si el plan la incluye (lo mismo que decide AvanzadoTurnos).
+  const funcion = funcionesDe(rubro, !!real).find(f => f.id === router.query.funcion && (f.enTodos || !plan || plan.avanzado.vigente))
+  const tutorial = useTutorialTurnos({
+    rubro, quien: quienMira,
+    pantalla: vista === 'configuracion' ? `configuracion/${tab}` : vista === 'avanzado' && funcion ? `avanzado/${funcion.id}` : vista,
+    libre: !!cargados && !cargando && !carga.error && !guia.enCurso && !comoElegido && (!cuentaEquipo || !!miPersona),
   })
 
   // ── Turnos ──
@@ -983,7 +1007,10 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
       tab={vista === 'configuracion' ? tab : undefined}
       onIr={ir}
       sitio={real ? '/' : `/turnos-demo/negocio?rubro=${encodeURIComponent(rubro.key)}`}
-      accion={real?.cuenta?.completo && !como ? <NovedadesTurnos enInicio={vista === 'resumen'} abrirSolo={!!cargados && clientes.length > 0 && !guia.enCurso} onIr={ir} /> : undefined}
+      accion={<>
+        {!cargando && !carga.error && tutorial.boton}
+        {real?.cuenta?.completo && !como && <NovedadesTurnos enInicio={vista === 'resumen'} abrirSolo={!!cargados && clientes.length > 0 && !guia.enCurso} onIr={ir} />}
+      </>}
       avisos={avisos}
       busqueda={busqueda}
       buscar="Buscar turno o cliente"
@@ -1014,6 +1041,7 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
         <SkeletonVista forma={FORMAS[vista]} nombre={vista === 'configuracion' ? SUBS_CONFIG.find(s => s.id === tab)?.label : items.find(i => i.id === vista)?.label} />
       ) : (
         <>
+          {tutorial.fila}
           {vista === 'resumen' && finDePrueba && <AvisoPlan aviso={verPlanes ? finDePrueba : { ...finDePrueba, texto: '' }} onVerPlanes={verPlanes} />}
           {vista === 'resumen' && (
             <ResumenDia
@@ -1107,6 +1135,7 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
       {nuevo && <NuevoTurno rubro={rubro} pre={nuevo} clientes={clientesVista.length ? clientesVista : clientes} recursos={recursosAgendables} servicios={serviciosActivos} turnosDelDia={delDia} jornada={jornada} verContacto={verContacto} onCerrar={() => setNuevo(null)} onCrear={crearTurno} />}
       {mensaje && <MensajeWhatsApp key={mensaje.texto} mensaje={mensaje} real={!enDemo} onCerrar={() => setMensaje(null)} avisar={avisar} />}
       {guia.encima}
+      {tutorial.encima}
       {aviso}
     </LayoutPanel>
   )

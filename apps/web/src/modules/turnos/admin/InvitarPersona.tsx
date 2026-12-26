@@ -19,6 +19,7 @@ import type { RubroTurnos } from '@/modules/turnos/datos'
 import { Campo, OpcionTarjeta } from './configuracion/ui'
 import { ErrorCampo } from './piezasPanel'
 import { Modal } from '@/design-system/reservas/piezas'
+import { VerTutorial } from './TutorialTurnos'
 import { pagoTxt, resumenRol, type Pago, type Persona, type Rol } from '../datos/equipo'
 
 const LETRAS = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'
@@ -150,6 +151,7 @@ export default function InvitarPersona({ rubro, roles, personas, pago, onCerrar,
   return (
     <Modal rotulo="Equipo" titulo="Invitar nuevo miembro" ancho={560} onCerrar={onCerrar} onEnviar={() => void enviar()}
       bajada="Le llega un mail con el acceso a su panel. Después ajustás su agenda y cómo cobra."
+      accion={<VerTutorial clave="equipo/invitar" />}
       pie={<><button type="button" className="rv-btn" onClick={onCerrar}>Cancelar</button><button type="submit" className="rv-btn rv-btn--primario" disabled={enviando}>{enviando ? 'Enviando…' : 'Enviar invitación'}</button></>}>
       <style>{CSS}</style>
       <Campo label="Nombre completo" value={nombre} onChange={v => { setNombre(v); setErr(e => ({ ...e, nombre: undefined })) }} placeholder="Julián Acosta" maxLength={40} />
@@ -158,7 +160,7 @@ export default function InvitarPersona({ rubro, roles, personas, pago, onCerrar,
       {err.email && <ErrorCampo>{err.email}</ErrorCampo>}
 
       <div className="tuc-rotulo" style={{ marginBottom: 8 }}>Rol asignado</div>
-      <div role="radiogroup" aria-label="Rol asignado" className="tu-inv-roles">
+      <div role="radiogroup" aria-label="Rol asignado" className="tu-inv-roles" data-ayuda="turnos-inv-roles">
         {elegibles.map(r => <OpcionTarjeta key={r.id} activa={r.id === rol?.id} onClick={() => setRolId(r.id)} titulo={r.nombre} ayuda={r.descripcion} />)}
       </div>
       {permisos.length > 0 && (
