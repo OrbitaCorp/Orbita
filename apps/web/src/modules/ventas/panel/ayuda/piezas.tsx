@@ -210,41 +210,38 @@ const CSS_AYUDA = `
 
 .ayu-btn-chico { flex: none; min-height: 38px; padding: 0 18px; font-size: 14px; }
 
-/* Recorrido: la explicación de un paso. Chica y quieta; al pie en el celular. */
+/* Recorrido: la explicación de un paso. Franja de color arriba; Omitir, volver y seguir al pie. Dónde va: cartel.ts. */
 .ayu-rec {
-    position: fixed; z-index: 230; box-sizing: border-box; max-width: calc(100vw - 24px);
-    background: var(--color-bg); color: var(--color-text);
-    border: 1px solid var(--color-border-strong); border-radius: 14px; padding: 12px 14px 12px;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+    position: fixed; z-index: 230; box-sizing: border-box; display: flex; flex-direction: column;
+    max-width: calc(100vw - 24px); max-height: calc(100dvh - 24px); overflow: hidden;
+    background: var(--color-bg); color: var(--color-text); border-radius: 18px;
+    box-shadow: 0 16px 44px rgba(0, 0, 0, 0.34);
     animation: ayuEntra 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-.ayu-rec-cab { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
-.ayu-rec-n { font-size: 12px; font-weight: 500; color: var(--color-muted); font-variant-numeric: tabular-nums; }
-.ayu-rec-omitir {
-    display: inline-flex; align-items: center; gap: 3px; min-height: 28px; padding: 0 8px; margin-right: -8px;
-    border: none; border-radius: 8px; background: none; cursor: pointer; font-family: inherit;
-    font-size: 12.5px; font-weight: 500; color: var(--color-muted);
-    transition: background-color 150ms ease, color 150ms ease;
-}
-.ayu-rec-omitir:hover { background: var(--color-surface-alt); color: var(--color-text); }
-.ayu-rec-omitir:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
-.ayu-rec-titulo { font-size: 15.5px; font-weight: 650; letter-spacing: -0.01em; line-height: 1.35; }
-.ayu-rec-texto { margin: 4px 0 12px; font-size: 14px; line-height: 1.55; color: var(--color-body); }
-.ayu-rec-pie { display: flex; align-items: center; justify-content: flex-end; gap: 16px; }
-
-/* La versión destacada: franja de color arriba, y Omitir / volver / seguir al pie. */
-.ayu-rec-dest { padding: 0; border: none; border-radius: 18px; overflow: hidden; box-shadow: 0 16px 44px rgba(0, 0, 0, 0.34); }
 .ayu-rec-franja {
-    display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 18px;
+    flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 18px;
     background: var(--color-primary); color: #fff; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums;
 }
-.ayu-rec-cuerpo { padding: 15px 18px 0; }
-.ayu-rec-dest .ayu-rec-titulo { font-size: 17px; }
-.ayu-rec-dest .ayu-rec-texto { margin-bottom: 14px; }
-.ayu-rec-dest .ayu-rec-pie { gap: 8px; padding: 0 14px 14px; }
-.ayu-rec-dest .ayu-rec-omitir { min-height: 44px; margin: 0 auto 0 -4px; font-size: 13.5px; font-weight: 600; color: var(--color-text); }
-.ayu-rec-dest .ayu-btn { min-height: 44px; border-radius: 12px; }
+.ayu-rec-cuerpo { padding: 15px 18px 14px; overflow-y: auto; }
+.ayu-rec-titulo { font-size: 17px; font-weight: 650; letter-spacing: -0.01em; line-height: 1.35; }
+.ayu-rec-texto { margin: 4px 0 0; font-size: 14px; line-height: 1.55; color: var(--color-body); }
+.ayu-rec-pie { flex-shrink: 0; display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 0 14px 14px; }
+.ayu-rec-pie .ayu-btn { min-height: 44px; border-radius: 12px; }
 .ayu-rec-atras { width: 44px; padding: 0; }
+.ayu-rec-omitir {
+    min-height: 44px; margin-right: auto; margin-left: -4px; padding: 0 8px;
+    border: none; border-radius: 8px; background: none; cursor: pointer; font-family: inherit;
+    font-size: 13.5px; font-weight: 600; color: var(--color-text); transition: background-color 150ms ease;
+}
+.ayu-rec-omitir:hover { background: var(--color-surface-alt); }
+.ayu-rec-omitir:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+@media (max-width: 639px) { .ayu-rec-texto { font-size: 15px; } }
+/* Un teléfono acostado: el cartel se achica para dejar ver la pantalla. */
+@media (max-height: 460px) {
+    .ayu-rec-franja { padding: 7px 16px; }
+    .ayu-rec-cuerpo { padding: 10px 16px 8px; }
+    .ayu-rec-pie { padding-bottom: 10px; }
+}
 
 .ayu-sug {
     position: fixed; z-index: 160; box-sizing: border-box;
@@ -253,7 +250,6 @@ const CSS_AYUDA = `
     box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
     animation: ayuDesliza 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-@media (max-width: 639px) { .ayu-sug { top: 68px; left: 12px; right: 12px; } }
 @media (min-width: 640px) { .ayu-sug { bottom: 20px; right: 20px; width: 300px; } }
 .ayu-sug-fila { display: flex; align-items: flex-start; gap: 6px; }
 .ayu-sug-titulo { flex: 1; font-size: 13.5px; font-weight: 500; line-height: 1.45; padding-top: 3px; }
@@ -272,6 +268,15 @@ const CSS_AYUDA = `
 .ayu-link-sec { font-weight: 500; color: var(--color-muted); }
 .ayu-link-sec:hover { color: var(--color-text); }
 .ayu-sug-x:focus-visible, .ayu-link:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; border-radius: 4px; }
+
+/* En el celular va arriba, a lo ancho, y con botones que se tocan bien con el dedo. */
+@media (max-width: 639px) {
+    .ayu-sug { top: calc(68px + env(safe-area-inset-top)); left: 12px; right: 12px; }
+    .ayu-sug-titulo { font-size: 14.5px; padding-top: 9px; }
+    .ayu-sug-x { width: 40px; height: 40px; }
+    .ayu-sug-acciones { gap: 20px; }
+    .ayu-sug-acciones .ayu-link { min-height: 44px; font-size: 14.5px; }
+}
 
 @keyframes ayuVelo { from { opacity: 0 } to { opacity: 1 } }
 @keyframes ayuEntra { from { opacity: 0; transform: translateY(14px) scale(0.98) } to { opacity: 1; transform: none } }

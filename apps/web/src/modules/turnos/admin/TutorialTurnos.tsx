@@ -160,7 +160,7 @@ export function useTutorialTurnos({ rubro, quien, pantalla, libre }: Entrada): {
           secundaria="Ahora no" onSecundaria={cerrarAviso} onCerrar={cerrarAviso}
         />
       )}
-      {abierto && <Recorrido key={abierto.clave} destacado recorrido={abierto.recorrido} onCerrar={() => setAbierto(null)} onAbrir={setSigue} />}
+      {abierto && <Recorrido key={abierto.clave} recorrido={abierto.recorrido} onCerrar={() => setAbierto(null)} onAbrir={setSigue} />}
     </>,
   }
 }

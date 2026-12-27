@@ -1,8 +1,7 @@
 // ─── Foco: resalta el botón que hay que tocar ────────────────────────────────
 //
-// Sin cursor fantasma ni animaciones: la pantalla se atenúa y se difumina con
-// un degradado, y el botón del paso queda nítido, con un aro y una frase corta
-// al lado (ver Penumbra). No bloquea nada: quien quiera tocar otra cosa puede
+// Sin cursor fantasma ni animaciones: la pantalla se oscurece y el botón del
+// paso queda iluminado, con un borde y una frase corta al lado (ver Penumbra). No bloquea nada: quien quiera tocar otra cosa puede
 // hacerlo, y en cuanto toca el botón el foco se va.
 //
 // El botón se encuentra por `data-ayuda="<objetivo>"`, no por su texto: si
@@ -43,9 +42,8 @@ export default function Foco({ objetivo, texto, alTocar }: Props) {
             <div aria-hidden="true" data-ayuda-ui style={{
                 position: 'fixed', zIndex: 221, pointerEvents: 'none', top, left, width: ancho, minHeight: ALTO_FRASE,
                 display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center',
-                padding: '8px 12px', borderRadius: 10, boxSizing: 'border-box',
-                background: 'var(--color-bg)', color: 'var(--color-text)',
-                border: '1px solid var(--color-border-strong)',
+                padding: '8px 14px', borderRadius: 12, boxSizing: 'border-box',
+                background: 'var(--color-primary)', color: '#fff',
                 fontSize: 14, fontWeight: 600, lineHeight: 1.35,
                 boxShadow: '0 6px 20px rgba(0,0,0,0.18)',
                 transition: 'top 160ms ease, left 160ms ease',

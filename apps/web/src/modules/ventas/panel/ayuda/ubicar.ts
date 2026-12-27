@@ -106,7 +106,7 @@ function conScroll(el: HTMLElement): HTMLElement | null {
  */
 export function traerAVista(el: HTMLElement, movil: boolean): void {
     const r = el.getBoundingClientRect()
-    const margenAbajo = movil ? 230 : 40
+    const margenAbajo = movil ? 250 : 40
     const entra = r.top >= 70 && r.bottom <= window.innerHeight - margenAbajo
     if (entra) return
     const alto = window.innerHeight
