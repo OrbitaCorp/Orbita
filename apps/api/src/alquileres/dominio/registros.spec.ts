@@ -29,6 +29,7 @@ const EJEMPLOS: Record<TipoRegistro, Record<string, unknown>> = {
   arreglo: { titulo: 'Calefón', detalle: 'Pierde', quien: 'Sosa', costo: 55000, resueltoEl: '2026-12-27' },
   premio: { clienteId: 'c1', clienteNombre: 'Ana', descuento: 80000, usos: [{ reservaId: 'r1', cantidad: 1 }, { reservaId: 'r2', cantidad: 4 }] },
   ficha: { clienteId: 'c1', clienteNombre: 'Ana', telefono: '3757', bloqueado: true, motivo: 'No vino', perdonadas: ['r1'] },
+  llave: { entro: 910, salio: 600 },
 };
 const motivo = (tipo: TipoRegistro, datos: unknown) => { const r = normalizarDatos(tipo, datos); return r.ok ? null : r.motivo; };
 

@@ -32,6 +32,7 @@ export const ESTADOS = {
   arreglo: ['pendiente', 'encurso', 'resuelto'],
   premio: ['usado'],
   ficha: ['activa'],
+  llave: ['entregada', 'devuelta'],
 } as const satisfies Record<string, readonly string[]>;
 export type TipoRegistro = keyof typeof ESTADOS;
 export const TIPOS = Object.keys(ESTADOS) as TipoRegistro[];
@@ -51,7 +52,7 @@ export const VUELVEN_SIEMPRE: Partial<Record<TipoRegistro, string[]>> = {
 };
 
 export const UNICO_POR: Partial<Record<TipoRegistro, 'reserva' | 'recurso' | 'recurso-fecha' | 'cliente'>> = {
-  jugadores: 'reserva', hoja: 'reserva', plan: 'reserva', entrega: 'reserva', inventario: 'recurso', guia: 'recurso', limpieza: 'recurso-fecha', premio: 'reserva', ficha: 'cliente',
+  jugadores: 'reserva', hoja: 'reserva', plan: 'reserva', entrega: 'reserva', inventario: 'recurso', guia: 'recurso', limpieza: 'recurso-fecha', premio: 'reserva', ficha: 'cliente', llave: 'reserva',
 };
 
 export interface TurnoDeSerie { fecha: string; reservaId?: string; motivo?: string }
@@ -224,6 +225,8 @@ const LEER: Record<TipoRegistro, (d: Datos) => Datos> = {
     if (usos.length === 0) mal('Faltan las visitas con las que se ganó el premio.');
     return { clienteId: texto(d.clienteId, 'el cliente', 80), clienteNombre: textoLibre(d.clienteNombre, 'el nombre', 120), descuento: plata(d.descuento, 'el descuento'), usos };
   },
+  // Hoy: el huésped ya llegó (tiene la llave) o ya se fue (la devolvió). La hora, en minutos desde las 00:00.
+  llave: (d) => ({ entro: enteroOpcional(d.entro, 'la hora de llegada', 0, MINUTOS_DIA), salio: enteroOpcional(d.salio, 'la hora de salida', 0, MINUTOS_DIA) }),
   // Faltas: lo que el negocio decidió de una persona. Las faltas mismas son reservas marcadas como ausentes.
   ficha: (d) => ({
     clienteId: texto(d.clienteId, 'el cliente', 80), clienteNombre: textoLibre(d.clienteNombre, 'el nombre', 120), telefono: textoLibre(d.telefono, 'el teléfono', 40),
@@ -247,6 +250,8 @@ export function normalizarDatos(tipo: TipoRegistro, datos: unknown): Resultado<D
 /** Lo que cada tipo no puede no tener: de qué reserva, de qué unidad o de qué día es. */
 const EXIGE: Partial<Record<TipoRegistro, ('reservaId' | 'recursoId' | 'fecha')[]>> = {
   jugadores: ['reservaId'], hoja: ['reservaId'], plan: ['reservaId'], entrega: ['reservaId'], uso: ['reservaId'], huesped: ['reservaId'], premio: ['reservaId'],
+  // Con fecha, así las viejas dejan de volver en la lista.
+  llave: ['reservaId', 'fecha'],
   inventario: ['recursoId'], guia: ['recursoId'], contrato: ['recursoId'], serie: ['recursoId'], limpieza: ['recursoId', 'fecha'], gasto: ['fecha'], entrada: ['fecha'],
 };
 const FALTA = { reservaId: 'Elegí la reserva.', recursoId: 'Elegí la unidad.', fecha: 'Elegí la fecha.' };
@@ -274,7 +279,7 @@ export function claveDe(tipo: TipoRegistro, u: Ubicacion, datos: Datos = {}): st
 const YA_HAY: Partial<Record<TipoRegistro, string>> = {
   jugadores: 'Esa reserva ya tiene su lista de jugadores.', hoja: 'Esa reserva ya tiene su hoja.', plan: 'Esa reserva ya tiene su plan de cuotas.', entrega: 'Esa reserva ya tiene su entrega.',
   inventario: 'Esa unidad ya tiene su inventario.', guia: 'Esa unidad ya tiene su guía.', limpieza: 'Ya hay una limpieza de esa unidad para ese día.',
-  premio: 'En esa reserva ya se usó un premio.', ficha: 'Esa persona ya tiene su ficha.',
+  premio: 'En esa reserva ya se usó un premio.', ficha: 'Esa persona ya tiene su ficha.', llave: 'Eso ya estaba marcado.',
 };
 export const yaHay = (tipo: TipoRegistro) => `${YA_HAY[tipo] ?? 'Eso ya está anotado.'} Recargá la página para verlo.`;
 

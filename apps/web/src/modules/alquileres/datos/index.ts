@@ -806,8 +806,10 @@ function reservasEstadia(n: NegocioAlquiler): Reserva[] {
         const precio = precioEstadia(entrada, salida, p.tarifa)
         const total = precio.total
         const sena = senaPara(n, precio.subtotal, total)
-        const pasada = d + noches <= 0
-        const estado: EstadoReserva = pasada ? (rota(k) === 0 ? 'cancelada' : 'completada') : rota(k + 2) === 1 ? 'pendiente' : 'confirmada'
+        const pasada = d + noches < 0
+        // El que sale hoy todavía está, y debe el saldo: es lo que el dueño ve en Hoy.
+        const saleHoy = d + noches === 0
+        const estado: EstadoReserva = pasada ? (rota(k) === 0 ? 'cancelada' : 'completada') : !saleHoy && rota(k + 2) === 1 ? 'pendiente' : 'confirmada'
         out.push({
           id: `re${k++}`, unidadId: p.id, clienteId: CLIENTES[(d + pi + 80) % 10].id, estado, creada: sumarDias(entrada, -(5 + rota(k) * 4)),
           entrada, salida, huespedes: Math.max(1, p.huespedes - (rota(d) % 2)), extras: [], total, sena,
