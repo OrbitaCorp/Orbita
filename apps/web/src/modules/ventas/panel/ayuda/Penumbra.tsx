@@ -87,8 +87,9 @@ const CSS_PENUMBRA = `
 @keyframes ayuFoco { from { opacity: 0 } to { opacity: 1 } }
 .ayu-recorte {
     position: absolute; border-radius: 14px;
-    box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--color-primary), 0 0 0 200vmax rgba(15, 23, 42, 0.66);
+    box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--color-primary) 55%, transparent), 0 0 0 200vmax rgba(15, 23, 42, 0.5);
     transition: top 200ms ease, left 200ms ease, width 200ms ease, height 200ms ease;
 }
+.dark .ayu-recorte { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--color-primary) 45%, transparent), 0 0 0 200vmax rgba(2, 6, 23, 0.55); }
 @media (prefers-reduced-motion: reduce) { .ayu-penumbra { animation: none; } .ayu-recorte { transition: none; } }
 `
