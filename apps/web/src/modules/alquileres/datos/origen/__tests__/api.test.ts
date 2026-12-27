@@ -9,7 +9,7 @@ const panel = vi.hoisted(() => ({
   calendarios: vi.fn(), conectarCalendario: vi.fn(), desconectarCalendario: vi.fn(), sincronizarCalendario: vi.fn(),
 }))
 const panelGetBusiness = vi.hoisted(() => vi.fn())
-const alquileresPanel = vi.hoisted(() => ({ ingresos: vi.fn(), vistaPreviaDeAirbnb: vi.fn(), importarDeAirbnb: vi.fn(), borrarLoDeAirbnb: vi.fn(), borrarAvisoDeAirbnb: vi.fn() }))
+const alquileresPanel = vi.hoisted(() => ({ ingresos: vi.fn(), registros: vi.fn(), crearRegistro: vi.fn(), cambiarRegistro: vi.fn(), borrarRegistro: vi.fn(), crearSerie: vi.fn(), terminarSerie: vi.fn(), vistaPreviaDeAirbnb: vi.fn(), importarDeAirbnb: vi.fn(), borrarLoDeAirbnb: vi.fn(), borrarAvisoDeAirbnb: vi.fn() }))
 vi.mock('@/lib/reservasApi/cliente', () => ({ panel }))
 vi.mock('../alquileresApi', () => ({ alquileresPanel }))
 vi.mock('@/lib/api', () => ({ panelGetBusiness }))
@@ -44,6 +44,7 @@ beforeEach(() => {
   panel.bloqueos.mockResolvedValue([])
   panel.agenda.mockResolvedValue(pagina(0, 0))
   panel.calendarios.mockResolvedValue([])
+  alquileresPanel.registros.mockResolvedValue([])
   alquileresPanel.ingresos.mockResolvedValue({ filas: [], resumen: { estadias: 0, ultimaImportacion: null, hasta: null } })
 })
 
