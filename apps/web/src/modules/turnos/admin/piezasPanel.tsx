@@ -8,9 +8,9 @@
 // lo propio va con prefijo tu- en CSS_PIEZAS_PANEL, que PanelTurnos monta una
 // sola vez. Nada de hover por JS: lo que se toca lleva ds-hover o una clase
 // del kit que ya trae su hover y su foco.
-import { useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
-import { ArrowLeft, Copy, Check, CheckCheck, Clock3, Search, Send, Share2, Trash2, PhoneOff, Sun, Sunset, CalendarX, MessageCircle } from 'lucide-react'
+import { ArrowLeft, ChevronLeft, ChevronRight, Copy, Check, CheckCheck, Clock3, Search, Send, Share2, Trash2, PhoneOff, Sun, Sunset, MessageCircle } from 'lucide-react'
 import { Modal } from '@/design-system/reservas/piezas'
 import { DIAS, DIAS_CORTOS, horaTxt, type Recurso, type Turno } from '@/modules/turnos/datos'
 import { AHORA, MEDIAS_HORAS, diasAbiertos, diasTxt, errorJornada, hhmm, jornadaDe, jornadaTxt, tramosDe, type Bloque, type Jornada, type Semana, type Tramo } from '@/modules/turnos/horario'
@@ -71,20 +71,27 @@ export const CSS_PIEZAS_PANEL = `
   .tu-bloque-off { font-size: 13px; color: var(--color-muted); }
 
   /* ── Tira de días: el día se elige tocándolo, igual que en la reserva del cliente ── */
-  .tu-tira-dias { display: flex; gap: 6px; overflow-x: auto; padding: 3px 3px 8px; margin: 0 -3px; scrollbar-width: thin; }
+  .tu-dias-cab { display: flex; align-items: center; gap: 4px; min-height: 32px; margin-bottom: 5px; }
+  .tu-dias-cab > :first-child { flex: 1; min-width: 0; }
+  .tu-dias-cab > button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: none; border-radius: var(--rv-r-sm); background: transparent; color: var(--color-muted); cursor: pointer; }
+  .tu-dias-cab > button:hover { background: var(--color-surface-alt); color: var(--color-text); }
+  .tu-dias-cab > button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 1px; }
+  /* Con el dedo la tira se desliza: las flechas sobran. */
+  @media (pointer: coarse) { .tu-dias-cab > button { display: none; } }
+  .tu-tira-dias { display: flex; gap: 6px; overflow-x: auto; padding: 3px; margin: 0 -3px; scrollbar-width: none; }
+  .tu-tira-dias::-webkit-scrollbar { display: none; }
+  @media (prefers-reduced-motion: no-preference) { .tu-tira-dias { scroll-behavior: smooth; } }
   .tu-dia-btn { flex: 0 0 auto; width: 58px; min-height: 62px; padding: 7px 4px; border-radius: var(--rv-r-sm); border: 1px solid var(--color-border); background: var(--color-bg); font: inherit; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
   .tu-dia-btn > small { font-size: 11px; font-weight: 500; color: var(--color-muted); }
   .tu-dia-btn > b { font-family: var(--rv-mono); font-size: 16px; font-weight: 600; color: var(--color-text); font-variant-numeric: tabular-nums; }
   .tu-dia-btn[aria-pressed='true'] { border-color: var(--color-primary); background: var(--color-primary-bg); }
   .tu-dia-btn[aria-pressed='true'] > small, .tu-dia-btn[aria-pressed='true'] > b { color: var(--chip-primary-fg); }
-  .tu-dia-btn:disabled { cursor: not-allowed; opacity: 0.42; border-style: dashed; }
+  .tu-dia-btn:disabled { cursor: not-allowed; opacity: 0.42; border-color: transparent; }
   .tu-dia-btn:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 
   /* ── Horarios libres, agrupados por la mañana y la tarde ── */
-  .tu-horas-cab { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; font-size: 12.5px; font-weight: 600; color: var(--color-text); }
-  .tu-horas-cab > span { font-weight: 400; color: var(--color-muted); }
-  .tu-corte { display: flex; align-items: center; gap: 10px; margin: 12px 0; font-size: 11.5px; color: var(--color-muted); }
-  .tu-corte::before, .tu-corte::after { content: ''; flex: 1; height: 1px; background: var(--color-border); }
+  .tu-horas-cab { margin-bottom: 8px; font-size: 12.5px; color: var(--color-muted); }
+  .tu-horas-vacio { font-size: 13.5px; line-height: 1.5; color: var(--color-body); }
 
   /* ── La jornada en línea: rayado = cerrado, liso = atiende, color = un turno ── */
   .tu-jornada { position: relative; height: 10px; }
@@ -323,11 +330,28 @@ export function TiraJornada({ rango, tramos, turnos, color, ahora, label }: { ra
 /**
  * Tira de días para elegir (los días se cuentan desde hoy: 0 = hoy). Los que
  * vienen con `cerrado` se ven apagados y no se pueden tocar: la agenda no
- * atiende ese día.
+ * atiende ese día. Arriba, el día elegido completo (`titulo`) y las flechas para
+ * correr la tira con el mouse.
  */
-export function TiraDias({ dias, valor, onElegir, etiqueta = 'Día' }: { dias: { dia: number; cerrado?: boolean }[]; valor: number; onElegir: (dia: number) => void; etiqueta?: string }) {
-  return (
-    <div className="tu-tira-dias" role="group" aria-label={etiqueta}>
+export function TiraDias({ dias, valor, onElegir, titulo, etiqueta = 'Día' }: { dias: { dia: number; cerrado?: boolean }[]; valor: number; onElegir: (dia: number) => void; titulo: ReactNode; etiqueta?: string }) {
+  const tira = useRef<HTMLDivElement>(null)
+  // El día elegido siempre a la vista. Se mueve solo la tira, no el formulario.
+  useEffect(() => {
+    const el = tira.current
+    const d = el?.querySelector('[aria-pressed="true"]')?.getBoundingClientRect()
+    if (!el || !d) return
+    const t = el.getBoundingClientRect()
+    if (d.left < t.left) el.scrollLeft -= t.left - d.left + 3
+    else if (d.right > t.right) el.scrollLeft += d.right - t.right + 3
+  }, [valor])
+  const correr = (lado: 1 | -1) => { if (tira.current) tira.current.scrollLeft += lado * tira.current.clientWidth * 0.85 }
+  return (<>
+    <div className="tu-dias-cab">
+      <div>{titulo}</div>
+      <button type="button" onClick={() => correr(-1)} aria-label="Días anteriores"><ChevronLeft size={17} aria-hidden /></button>
+      <button type="button" onClick={() => correr(1)} aria-label="Días siguientes"><ChevronRight size={17} aria-hidden /></button>
+    </div>
+    <div ref={tira} className="tu-tira-dias" role="group" aria-label={etiqueta}>
       {dias.map(({ dia, cerrado }) => {
         const semana = indiceDia(dia)
         const nombre = `${DIAS[semana]} ${fechaDe(dia).getDate()}`
@@ -340,26 +364,21 @@ export function TiraDias({ dias, valor, onElegir, etiqueta = 'Día' }: { dias: {
         )
       })}
     </div>
-  )
+  </>)
 }
 
-/** Los horarios libres de un día, en las franjas del kit, separados por la mañana y la tarde (con el corte a la vista). */
+/** Los horarios libres de un día, en las franjas del kit, separados por la mañana y la tarde. Lo que no tiene lugar no se muestra. */
 export function HorasLibres({ grupos, valor, onElegir, vacio }: { grupos: GrupoLibres[]; valor: number | null; onElegir: (m: number) => void; vacio: ReactNode }) {
-  if (!grupos.some(g => g.libres.length > 0)) {
-    return <div role="status" className="rv-nota rv-nota--aviso"><CalendarX size={15} aria-hidden /><span>{vacio}</span></div>
-  }
+  const conLugar = grupos.filter(g => g.libres.length > 0)
+  if (conLugar.length === 0) return <div role="status" className="tu-horas-vacio">{vacio}</div>
   return (
-    <div>
-      {grupos.map((g, i) => (
+    <div style={{ display: 'grid', gap: 14 }}>
+      {conLugar.map(g => (
         <div key={`${g.nombre}${g.rango}`}>
-          {i > 0 && g.rango && grupos[i - 1].rango && <div className="tu-corte">Cerrado de {grupos[i - 1].rango.split(' a ')[1]} a {g.rango.split(' a ')[0]}</div>}
-          {i > 0 && !g.rango && <div style={{ height: 14 }} />}
-          <div className="tu-horas-cab">{g.nombre}{g.rango && <span className="rv-num">{g.rango}</span>}<span>· {g.libres.length ? `${g.libres.length} libre${g.libres.length === 1 ? '' : 's'}` : 'sin lugar'}</span></div>
-          {g.libres.length > 0 && (
-            <div className="rv-franjas" role="group" aria-label={`Horarios de la ${g.nombre.toLowerCase()}`}>
-              {g.libres.map(m => <button key={m} type="button" className="rv-franja" aria-pressed={m === valor} onClick={() => onElegir(m)}>{horaTxt(m)}</button>)}
-            </div>
-          )}
+          <div className="tu-horas-cab">{g.nombre}</div>
+          <div className="rv-franjas" role="group" aria-label={`Horarios de la ${g.nombre.toLowerCase()}`}>
+            {g.libres.map(m => <button key={m} type="button" className="rv-franja" aria-pressed={m === valor} onClick={() => onElegir(m)}>{horaTxt(m)}</button>)}
+          </div>
         </div>
       ))}
     </div>

@@ -4,18 +4,21 @@
 // pedazo del teléfono. Si no está, la misma lista ofrece agregarlo y el alta se
 // hace ahí mismo, sin salir del turno: queda en la lista de clientes al agendar.
 //
+// A la vista va solo lo que hace falta para agendar: la nota se abre si la piden
+// y, sin un día elegido, arranca en el primero que tiene lugar.
+//
 // El día se elige en una tira (los días que esa agenda no atiende van apagados)
 // y los horarios que se ofrecen son los que de verdad están libres para esa
 // persona o espacio, donde entra la duración del servicio, separados por la
 // mañana y la tarde. Solo se ofrecen los servicios activos: uno pausado no se
 // da ni desde acá. En la demo el turno queda en memoria.
 import { useRef, useState, type KeyboardEvent } from 'react'
-import { CalendarPlus, CalendarX, Search, UserPlus, X } from 'lucide-react'
+import { CalendarPlus, CalendarX, Plus, Search, UserPlus, X } from 'lucide-react'
 import { Avatar } from '@/design-system/components/Avatar'
 import { duracionTxt, horaTxt, pesos, senaDe, senaRotulo, type Cliente, type Recurso, type RubroTurnos } from '@/modules/turnos/datos'
 import type { Tramo } from '@/modules/turnos/horario'
 import { Campo, Dos, Selector } from './configuracion/ui'
-import { ErrorCampo, DatoFila, TiraDias, HorasLibres } from './piezasPanel'
+import { ErrorCampo, TiraDias, HorasLibres } from './piezasPanel'
 import { Modal } from '@/design-system/reservas/piezas'
 import { VerTutorial } from './TutorialTurnos'
 import { fechaLarga, horariosLibres, libresPorTramo, sinAcentos, tieneTelefono, type NuevoTurnoPre, type ServicioPanel, type TurnoAgenda } from '../datos/agenda'
@@ -23,6 +26,8 @@ import { clientesTxt, taparTelefono } from '../datos/equipo'
 
 const DIAS_A_LA_VISTA = 14
 const MAX_RESULTADOS = 6
+/** Al abrir la nota, el cursor ya está ahí. Fuera del componente: así corre una sola vez, al aparecer. */
+const enfocarNota = (el: HTMLDivElement | null) => { el?.querySelector('textarea')?.focus() }
 
 interface Props {
   rubro: RubroTurnos
@@ -56,7 +61,8 @@ const CSS = `
   .tu-nt-vacio { padding: 14px 10px 10px; font-size: 13px; color: var(--color-muted); }
   .tu-nt-elegido { display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 12px; margin-bottom: 16px; border-radius: var(--rv-r-sm); border: 1px solid var(--color-border); background: var(--color-surface); }
   .tu-nt-elegido > div { flex: 1; min-width: 0; }
-  .tu-nt-nuevo { padding: 14px 14px 0; margin-bottom: 16px; border-radius: var(--rv-r-sm); border: 1px dashed var(--color-border-strong); background: var(--color-surface); }
+  .tu-nt-nuevo-cab { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+  .tu-nt-resumen { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--color-body); }
   .tu-nt-quien { display: flex; flex-wrap: wrap; gap: 6px; }
   .tu-nt-quien > button > i { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
   @media (max-width: 768px) { .tu-nt-op { min-height: 56px; } }
@@ -80,9 +86,11 @@ export default function NuevoTurno({ rubro, pre, clientes, recursos, servicios, 
     return (entra ?? servicios[0])?.id ?? ''
   })
   const [recursoElegido, setRecursoElegido] = useState(pre.recursoId ?? recursos[0]?.id ?? '')
-  const [diaElegido, setDiaElegido] = useState(Math.max(0, pre.dia ?? 0))
+  // null: nadie eligió el día todavía. Abrir desde "hoy" sin una hora no cuenta como elegirlo.
+  const [diaElegido, setDiaElegido] = useState<number | null>(pre.inicio !== undefined || (pre.dia ?? 0) > 0 ? Math.max(0, pre.dia ?? 0) : null)
   const [hora, setHora] = useState<number | null>(pre.inicio ?? null)
   const [nota, setNota] = useState('')
+  const [conNota, setConNota] = useState(false)
   // Los errores del cliente van debajo de sus campos; el del horario, al final.
   const [error, setError] = useState<{ en: 'cliente' | 'turno'; texto: string } | null>(null)
   const buscador = useRef<HTMLInputElement>(null)
@@ -97,10 +105,15 @@ export default function NuevoTurno({ rubro, pre, clientes, recursos, servicios, 
   const cliente = clienteId ? clientes.find(c => c.id === clienteId) ?? null : null
 
   // El día: el elegido si esa agenda atiende; si no, el primero que sí (mira tres semanas).
+  // Sin elegir, el primero con lugar: así no abre en un día completo o que ya terminó.
   const atiende = (d: number) => jornada(recursoId, d).length > 0
-  const dia = atiende(diaElegido) ? diaElegido : Array.from({ length: 21 }, (_, i) => diaElegido + i).find(atiende) ?? diaElegido
+  const conLugar = (d: number) => !!servicio && horariosLibres(turnosDelDia(d), jornada(recursoId, d), recursoId, servicio.duracion, d).length > 0
+  const desde = (d: number, sirve: (d: number) => boolean) => Array.from({ length: 21 }, (_, i) => d + i).find(sirve)
+  const dia = diaElegido === null ? desde(0, conLugar) ?? desde(0, atiende) ?? 0 : desde(diaElegido, atiende) ?? diaElegido
   const dias = Array.from({ length: Math.max(DIAS_A_LA_VISTA, dia + 1) }, (_, d) => ({ dia: d, cerrado: !atiende(d) }))
   const grupos = servicio ? libresPorTramo(turnosDelDia(dia), jornada(recursoId, dia), recursoId, servicio.duracion, dia) : []
+  const sinLugar = !grupos.some(g => g.libres.length > 0)
+  const proximo = sinLugar ? desde(dia + 1, conLugar) : undefined
   // Si el horario elegido dejó de estar libre (cambió el día, el servicio o la agenda), hay que elegir de nuevo.
   const inicio = hora !== null && grupos.some(g => g.libres.includes(hora)) ? hora : null
   const sena = servicio ? senaDe(servicio.precio, rubro) : 0
@@ -172,9 +185,7 @@ export default function NuevoTurno({ rubro, pre, clientes, recursos, servicios, 
   return (
     <Modal
       ancho={560}
-      rotulo="Agenda"
       titulo="Nuevo turno"
-      bajada="Escribí el nombre para buscar a quién le das el turno. Si viene por primera vez, lo agregás ahí mismo."
       foco={buscador}
       accion={<VerTutorial clave="agenda/nuevo" />}
       onCerrar={onCerrar}
@@ -200,16 +211,15 @@ export default function NuevoTurno({ rubro, pre, clientes, recursos, servicios, 
           </div>
         </>
       ) : nuevo ? (
-        <div className="tu-nt-nuevo" data-ayuda="turnos-nt-cliente">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
-            <span className="rv-chip rv-chip--primario"><UserPlus size={13} /> {rubro.cliente} que viene por primera vez</span>
-            <button type="button" className="tuc-link" style={{ marginLeft: 'auto' }} onClick={() => { setNuevo(null); setLista(true); limpiar() }}><Search size={13} aria-hidden /> Buscar en mi lista</button>
+        <div data-ayuda="turnos-nt-cliente">
+          <div className="tu-nt-nuevo-cab">
+            <span className="tuc-rotulo">Primera vez</span>
+            <button type="button" className="tuc-link" onClick={() => { setNuevo(null); setLista(true); limpiar() }}><Search size={13} aria-hidden /> Buscar en mi lista</button>
           </div>
           <Dos>
-            <Campo label="Nombre y apellido" value={nuevo.nombre} onChange={v => { setNuevo({ ...nuevo, nombre: v.slice(0, 60) }); limpiar() }} placeholder="Ej.: Paula Herrera" style={{ marginBottom: 10 }} />
-            <Campo label="Teléfono" value={nuevo.telefono} onChange={v => { setNuevo({ ...nuevo, telefono: v }); limpiar() }} placeholder="11 5555-0000" type="tel" mono style={{ marginBottom: 10 }} />
+            <Campo label="Nombre y apellido" value={nuevo.nombre} onChange={v => { setNuevo({ ...nuevo, nombre: v.slice(0, 60) }); limpiar() }} placeholder="Ej.: Paula Herrera" />
+            <Campo label="Teléfono" value={nuevo.telefono} onChange={v => { setNuevo({ ...nuevo, telefono: v }); limpiar() }} placeholder="Opcional" type="tel" />
           </Dos>
-          <p className="rv-ayuda" style={{ margin: '0 0 14px' }}>El teléfono es opcional: ahí le llegan la confirmación y el recordatorio. Queda en tu lista al agendar.</p>
           {error?.en === 'cliente' && <ErrorCampo>{error.texto}</ErrorCampo>}
         </div>
       ) : (
@@ -273,26 +283,25 @@ export default function NuevoTurno({ rubro, pre, clientes, recursos, servicios, 
 
       {/* ── Cuándo ── */}
       <div data-ayuda="turnos-nt-cuando" style={{ marginBottom: 16 }}>
-        <div className="tuc-rotulo" style={{ marginBottom: 8 }}>Día</div>
-        <TiraDias dias={dias} valor={dia} onElegir={d => { setDiaElegido(d); limpiar() }} />
-        <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 10, margin: '6px 0 12px' }}>
-          <span className="tuc-rotulo">Horario</span>
-          <span style={{ fontSize: 12.5, color: 'var(--color-muted)' }}>{fechaLarga(dia)}</span>
-        </div>
-        <HorasLibres grupos={grupos} valor={inicio} onElegir={m => { setHora(m); limpiar() }}
-          vacio={<>No quedan horarios libres ese día para {recurso?.nombre ?? 'esa agenda'}. Probá con otro día{recursos.length > 1 ? ' o con otra agenda' : ''}.</>} />
+        <TiraDias dias={dias} valor={dia} onElegir={d => { setDiaElegido(d); limpiar() }} titulo={<span className="tuc-rotulo">{fechaLarga(dia)}</span>} />
+        <div style={{ height: 14 }} />
+        <HorasLibres grupos={grupos} valor={inicio} onElegir={m => { setHora(m); setDiaElegido(dia); limpiar() }}
+          vacio={<>
+            {recurso ? `${recurso.nombre} no tiene lugar` : 'No hay lugar'} ese día.{' '}
+            {proximo !== undefined && <button type="button" className="tuc-link" onClick={() => { setDiaElegido(proximo); limpiar() }}>Ir al {fechaLarga(proximo).toLowerCase()}</button>}
+          </>} />
       </div>
       {error?.en === 'turno' && <div style={{ marginTop: 16 }}><ErrorCampo>{error.texto}</ErrorCampo></div>}
 
-      <Campo label="Nota" ayuda="Opcional. Solo la ve tu equipo." value={nota} onChange={setNota} area maxLength={140} placeholder="Ej.: viene con su hijo" />
+      {conNota
+        ? <div ref={enfocarNota}><Campo label="Nota para tu equipo" value={nota} onChange={setNota} area maxLength={140} placeholder="Ej.: viene con su hijo" /></div>
+        : <button type="button" className="tuc-link" style={{ marginBottom: 16 }} onClick={() => setConNota(true)}><Plus size={14} aria-hidden /> Agregar una nota</button>}
 
       {servicio && inicio !== null && (
-        <div className="rv-card" style={{ padding: '6px 14px', background: 'var(--color-surface)' }}>
-          <DatoFila label="Cuándo">{fechaLarga(dia)} · <span className="rv-num">{horaTxt(inicio)} – {horaTxt(inicio + servicio.duracion)}</span></DatoFila>
-          {recurso && <DatoFila label={rubro.modo === 'profesional' ? rubro.profesional : 'Dónde'}>{recurso.nombre}</DatoFila>}
-          <DatoFila label="Precio"><span className="rv-num">{pesos(servicio.precio)}</span></DatoFila>
-          {sena > 0 && <DatoFila label={senaRotulo(rubro)}><span className="rv-num">{pesos(sena)}</span> · pendiente</DatoFila>}
-        </div>
+        <p className="tu-nt-resumen" role="status">
+          {fechaLarga(dia)}, de <span className="rv-num">{horaTxt(inicio)}</span> a <span className="rv-num">{horaTxt(inicio + servicio.duracion)}</span>.
+          {sena > 0 && <> {senaRotulo(rubro)} de <span className="rv-num">{pesos(sena)}</span>, pendiente.</>}
+        </p>
       )}
     </Modal>
   )

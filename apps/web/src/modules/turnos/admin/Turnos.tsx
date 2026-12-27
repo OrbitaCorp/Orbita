@@ -146,8 +146,9 @@ export default function DetalleTurno({ turno, rubro, cliente, recurso, diasMover
         {moviendo && (
           <section className="rv-card tu-det-sec" style={{ borderColor: 'var(--color-primary)' }} aria-label="Mover el turno">
             <div className="rv-rotulo" style={{ marginBottom: 10 }}>Mover a</div>
-            <TiraDias dias={diasMover} valor={aDia} onElegir={d => { setADia(d); setAHora(null) }} etiqueta="Día al que se mueve" />
-            <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text)', margin: '8px 0 12px' }}>{fechaLarga(aDia)}{recurso ? ` · ${recurso.nombre}` : ''}</div>
+            <TiraDias dias={diasMover} valor={aDia} onElegir={d => { setADia(d); setAHora(null) }} etiqueta="Día al que se mueve"
+              titulo={<span style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text)' }}>{fechaLarga(aDia)}{recurso ? ` · ${recurso.nombre}` : ''}</span>} />
+            <div style={{ height: 12 }} />
             <HorasLibres grupos={grupos} valor={elegida} onElegir={setAHora}
               vacio={<>{recurso ? `${recurso.nombre} no tiene` : 'No hay'} lugar ese día para un turno de {duracionTxt(turno.duracion)}. Probá con otro día.</>} />
           </section>

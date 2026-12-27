@@ -111,8 +111,8 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                         { tipo: 'pasos', items: [
                             { titulo: 'Abrí el turno nuevo', texto: 'Tocá [[Nuevo turno]] (en la Agenda o en el Resumen), o un horario libre de la agenda del día.' },
                             { titulo: 'Elegí para quién es', texto: 'Escribí el nombre o el teléfono para buscarlo en tu lista. Si viene por primera vez, tocá **Agregar a "…"** y cargá su nombre y su teléfono: se suma a tu lista.' },
-                            { titulo: 'Elegí el servicio, el día y el horario', texto: 'Solo aparecen los horarios en que entra ese servicio entero. Si hay más de una agenda, elegí también con quién o dónde.' },
-                            { titulo: 'Sumá una nota, si hace falta', texto: 'Opcional, y solo la ve tu equipo.' },
+                            { titulo: 'Elegí el servicio, el día y el horario', texto: 'El formulario abre en el primer día con lugar, y solo muestra los horarios en que entra ese servicio entero. Si hay más de una agenda, elegí también con quién o dónde.' },
+                            { titulo: 'Sumá una nota, si hace falta', texto: 'Tocá [[Agregar una nota]]. Es opcional, y solo la ve tu equipo.' },
                             { titulo: 'Agendalo', texto: 'Tocá [[Agendar turno]]. El turno aparece en la agenda, ya confirmado.' },
                         ] },
                         { tipo: 'nota', variante: 'dato', texto: 'Quien atiende con un rol que solo ve su agenda da turnos solo en la suya.' },

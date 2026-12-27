@@ -10,7 +10,7 @@
 import type { ManualGenerado } from './manual.types';
 
 export const MANUAL_GENERADO: ManualGenerado = {
-  "version": "078d80dbf65063f6",
+  "version": "8a3cad83156bc04b",
   "temas": [
     {
       "id": "panel-y-tienda",
@@ -1170,7 +1170,7 @@ export const MANUAL_GENERADO: ManualGenerado = {
           "capitulo": "Agenda",
           "titulo": "Dar un turno a mano",
           "pista": "agendar, reservar por alguien que llamó o escribió, cliente nuevo",
-          "texto": "1. Abrí el turno nuevo: Tocá \"Nuevo turno\" (en la Agenda o en el Resumen), o un horario libre de la agenda del día.\n2. Elegí para quién es: Escribí el nombre o el teléfono para buscarlo en tu lista. Si viene por primera vez, tocá Agregar a \"…\" y cargá su nombre y su teléfono: se suma a tu lista.\n3. Elegí el servicio, el día y el horario: Solo aparecen los horarios en que entra ese servicio entero. Si hay más de una agenda, elegí también con quién o dónde.\n4. Sumá una nota, si hace falta: Opcional, y solo la ve tu equipo.\n5. Agendalo: Tocá \"Agendar turno\". El turno aparece en la agenda, ya confirmado.\n\nDato: Quien atiende con un rol que solo ve su agenda da turnos solo en la suya."
+          "texto": "1. Abrí el turno nuevo: Tocá \"Nuevo turno\" (en la Agenda o en el Resumen), o un horario libre de la agenda del día.\n2. Elegí para quién es: Escribí el nombre o el teléfono para buscarlo en tu lista. Si viene por primera vez, tocá Agregar a \"…\" y cargá su nombre y su teléfono: se suma a tu lista.\n3. Elegí el servicio, el día y el horario: El formulario abre en el primer día con lugar, y solo muestra los horarios en que entra ese servicio entero. Si hay más de una agenda, elegí también con quién o dónde.\n4. Sumá una nota, si hace falta: Tocá \"Agregar una nota\". Es opcional, y solo la ve tu equipo.\n5. Agendalo: Tocá \"Agendar turno\". El turno aparece en la agenda, ya confirmado.\n\nDato: Quien atiende con un rol que solo ve su agenda da turnos solo en la suya."
         },
         {
           "id": "turnos.estados",
