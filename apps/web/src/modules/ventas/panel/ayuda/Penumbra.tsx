@@ -70,7 +70,19 @@ export function useCaja(donde: Donde | null | undefined, clave: string, movil: b
     return { caja, noEncontrado }
 }
 
-export function Penumbra({ caja }: { caja: Caja }) {
+/**
+ * `recorte`: la pantalla se oscurece pareja y queda iluminado solo lo señalado, con
+ * su forma. Sin esto, un círculo que se difumina hacia afuera.
+ */
+export function Penumbra({ caja, recorte }: { caja: Caja; recorte?: boolean }) {
+    if (recorte) {
+        return (
+            <div aria-hidden="true" data-ayuda-ui className="ayu-penumbra" style={{ position: 'fixed', inset: 0, zIndex: 220, pointerEvents: 'none', overflow: 'hidden' }}>
+                <style>{CSS_PENUMBRA}</style>
+                <div className="ayu-recorte" style={{ top: caja.top - 6, left: caja.left - 6, width: caja.width + 12, height: caja.height + 12 }} />
+            </div>
+        )
+    }
     // Solo cuenta la parte que se ve: con algo más alto que la pantalla (una
     // tarjeta larga en el celular), el centro de la caja entera cae afuera y
     // quedaba oscuro justo lo señalado.
@@ -107,5 +119,10 @@ export function Penumbra({ caja }: { caja: Caja }) {
 const CSS_PENUMBRA = `
 .ayu-penumbra { animation: ayuFoco 280ms ease-out; }
 @keyframes ayuFoco { from { opacity: 0 } to { opacity: 1 } }
-@media (prefers-reduced-motion: reduce) { .ayu-penumbra { animation: none; } }
+.ayu-recorte {
+    position: absolute; border-radius: 14px;
+    box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--color-primary), 0 0 0 200vmax rgba(15, 23, 42, 0.66);
+    transition: top 200ms ease, left 200ms ease, width 200ms ease, height 200ms ease;
+}
+@media (prefers-reduced-motion: reduce) { .ayu-penumbra { animation: none; } .ayu-recorte { transition: none; } }
 `

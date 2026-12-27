@@ -232,6 +232,20 @@ const CSS_AYUDA = `
 .ayu-rec-texto { margin: 4px 0 12px; font-size: 14px; line-height: 1.55; color: var(--color-body); }
 .ayu-rec-pie { display: flex; align-items: center; justify-content: flex-end; gap: 16px; }
 
+/* La versión destacada: franja de color arriba, y Omitir / volver / seguir al pie. */
+.ayu-rec-dest { padding: 0; border: none; border-radius: 18px; overflow: hidden; box-shadow: 0 16px 44px rgba(0, 0, 0, 0.34); }
+.ayu-rec-franja {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 18px;
+    background: var(--color-primary); color: #fff; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums;
+}
+.ayu-rec-cuerpo { padding: 15px 18px 0; }
+.ayu-rec-dest .ayu-rec-titulo { font-size: 17px; }
+.ayu-rec-dest .ayu-rec-texto { margin-bottom: 14px; }
+.ayu-rec-dest .ayu-rec-pie { gap: 8px; padding: 0 14px 14px; }
+.ayu-rec-dest .ayu-rec-omitir { min-height: 44px; margin: 0 auto 0 -4px; font-size: 13.5px; font-weight: 600; color: var(--color-text); }
+.ayu-rec-dest .ayu-btn { min-height: 44px; border-radius: 12px; }
+.ayu-rec-atras { width: 44px; padding: 0; }
+
 .ayu-sug {
     position: fixed; z-index: 160; box-sizing: border-box;
     background: var(--color-bg); color: var(--color-text);
