@@ -3,7 +3,7 @@
 // cómo lo ve el cliente en "Mi turno". Las reglas (y lo que se valida al
 // guardar) están en datos/puntos.ts; lo aplica la API.
 import { useState } from 'react'
-import { Clock, Gift, Coins, Plus, Trash2 } from 'lucide-react'
+import { Plus, Trash2 } from 'lucide-react'
 import { useOrigenTurnos } from '@/modules/turnos/datos/origen'
 import type { ServicioBase } from '@/modules/turnos/datos/agenda'
 import type { RubroTurnos } from '@/modules/turnos/datos'
@@ -45,11 +45,11 @@ export function PuntosConfig({ b, poner, servicios, rubro, avisar }: {
 
   return (
     <>
-      <SecCard titulo="Cuántos puntos da un turno" Icon={Coins} bajada="Se suman solos cuando marcás el turno como atendido. Una falta o un turno cancelado no suman.">
+      <SecCard titulo="Cuántos puntos da un turno" bajada="Se suman solos cuando marcás el turno como atendido.">
         <CampoLibre label="Puntos por turno" htmlFor="tua-pts-turno" style={{ marginBottom: 12 }}>
           <CampoPuntos id="tua-pts-turno" value={b.porTurno} onChange={v => poner({ porTurno: v })} placeholder="100" />
         </CampoLibre>
-        <FilaSwitch titulo="Algunos servicios dan otra cantidad" ayuda="Por ejemplo, más puntos por un servicio más caro. Con 0, ese servicio no suma."
+        <FilaSwitch titulo="Algunos servicios dan otra cantidad" ayuda={b.servicios !== null ? 'Con 0, ese servicio no suma.' : undefined}
           on={b.servicios !== null} onChange={v => poner({ servicios: v ? {} : null })}>
           <div style={{ display: 'grid', gap: 8 }}>
             {servicios.map(s => (
@@ -63,7 +63,7 @@ export function PuntosConfig({ b, poner, servicios, rubro, avisar }: {
         </FilaSwitch>
       </SecCard>
 
-      <SecCard titulo="Los premios" Icon={Gift} bajada="Los cambia tu equipo desde la ficha de cada cliente, cuando se los lleva.">
+      <SecCard titulo="Los premios" bajada="Los canjeás desde la ficha de cada cliente.">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {b.premios.map((p, i) => {
             const turnos = turnosPara(num(p.puntos), num(b.porTurno))
@@ -92,12 +92,12 @@ export function PuntosConfig({ b, poner, servicios, rubro, avisar }: {
         {lleno && <p className="rv-ayuda" style={{ margin: '10px 0 0' }}>Hasta {LIMITES_PUNTOS.premios} premios.</p>}
       </SecCard>
 
-      <SecCard titulo="Bienvenida y vencimiento" Icon={Clock}>
-        <CampoLibre label="Puntos de bienvenida" htmlFor="tua-pts-bienvenida" ayuda="De regalo, una sola vez, con el primer turno atendido. Dejalo vacío si no querés dar.">
+      <SecCard titulo="Bienvenida y vencimiento">
+        <CampoLibre label="Puntos de bienvenida" htmlFor="tua-pts-bienvenida" ayuda="Una sola vez, con el primer turno atendido. Vacío, no se dan.">
           <CampoPuntos id="tua-pts-bienvenida" value={b.bienvenida} onChange={v => poner({ bienvenida: v })} placeholder="0" />
         </CampoLibre>
         <CampoLibre label="Cuándo vencen" style={{ marginBottom: 0 }}
-          ayuda={b.venceMeses ? 'Un mes antes le avisamos por correo, si dejó su email. Un cambio acá vale para los puntos que se sumen de ahora en más.' : 'Quedan guardados hasta que los use.'}>
+          ayuda={b.venceMeses ? 'Un mes antes le avisamos por correo. Un cambio vale para los puntos nuevos.' : undefined}>
           <Segmentado label="Cuándo vencen los puntos" valor={b.venceMeses} onChange={v => poner({ venceMeses: v })} opciones={VENCE} />
         </CampoLibre>
       </SecCard>
@@ -112,7 +112,7 @@ export function PreviewPuntos({ b, rubro }: { b: BorradorPuntos; rubro: RubroTur
   const premios = b.premios.filter(p => p.nombre.trim() && num(p.puntos) > 0).map(p => ({ ...p, n: num(p.puntos) })).sort((x, y) => x.n - y.n).slice(0, 4)
   const anio = new Date().getFullYear() + 1
   return (
-    <VistaCliente rubro={rubro} nota="Así se ve en el link de su turno. El saldo es de ejemplo.">
+    <VistaCliente rubro={rubro} nota="En el link de su turno, con un saldo de ejemplo.">
       <div>
         <div style={{ fontSize: 12.5, color: 'var(--color-muted)' }}>Tus puntos</div>
         <div className="tua-titulo rv-num" style={{ fontSize: 30, marginTop: 2 }}>{saldo.toLocaleString('es-AR')}</div>

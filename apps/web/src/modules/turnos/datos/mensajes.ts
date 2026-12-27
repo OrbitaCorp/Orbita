@@ -38,6 +38,9 @@ export function plantillasDeFabrica(): Plantillas {
   }
 }
 
+/** Los textos con los que abre la pantalla: los de fábrica, y encima los que guardó el dueño. */
+export const textosAlAbrir = (guardados: Partial<Plantillas>): Plantillas => ({ ...plantillasDeFabrica(), ...guardados })
+
 /** Qué plantilla corresponde a un turno: uno en curso usa la del confirmado. */
 export const plantillaDe = (e: EstadoTurno): Plantilla => (e === 'en-curso' ? 'confirmado' : e)
 

@@ -122,7 +122,7 @@ export function recorridoTurnosDe(clave: string, r: RubroTurnos, q: QuienMira = 
 
     case 'mensajes': return { titulo: 'los recordatorios', pasos: [
       { donde: { texto: 'Recordatorio automático', tarjeta: true }, titulo: 'Que no se olviden', texto: `Le llega solo a cada ${cliente} antes del turno. Por email es gratis.` },
-      { donde: { texto: 'Hoy', tarjeta: true }, titulo: 'Quién falta confirmar', texto: 'Acá ves cuántos confirmaron su turno de hoy y cuántos no.' },
+      { donde: { texto: 'Hoy', tarjeta: true }, titulo: 'Quién falta confirmar', texto: 'Si alguien no confirmó su turno de hoy, aparece acá.' },
       { donde: { texto: 'Mensajes por WhatsApp' }, titulo: 'Tus mensajes, ya escritos', texto: 'Cambiá los textos a tu manera. Después los mandás desde cada turno con un toque.' },
     ] }
 
@@ -232,7 +232,7 @@ export function recorridoTurnosDe(clave: string, r: RubroTurnos, q: QuienMira = 
     case 'equipo/invitar': return { titulo: 'una invitación', pregunta: '¿Querés ver cómo se suma a alguien?', pasos: [
       { donde: { texto: 'Nombre completo', campo: true }, titulo: 'Quién es', texto: porPersona ? `Con este nombre lo ven tus ${clientes} al reservar.` : 'Con este nombre lo ves en tu equipo.' },
       { donde: { texto: 'Email', campo: true }, titulo: 'Su email', texto: 'Ahí le llega el acceso, con una contraseña para entrar la primera vez.' },
-      { donde: { ayuda: 'turnos-inv-roles' }, titulo: 'Qué va a poder hacer', texto: 'Tocá un rol y abajo te mostramos lo que puede. Después tocá "Enviar invitación".' },
+      { donde: { ayuda: 'turnos-inv-roles' }, titulo: 'Qué va a poder hacer', texto: 'Elegí un rol: abajo dice para qué es. Después tocá "Enviar invitación".' },
     ] }
 
     case 'equipo/persona': return { titulo: 'esta ficha', pregunta: '¿Querés ver qué se puede cambiar acá?', pasos: [

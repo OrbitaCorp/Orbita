@@ -11,7 +11,7 @@
 // productos de ejemplo del rubro.
 import { Cargando } from '@/design-system/reservas/Cargando'
 import { useEffect, useId, useRef, useState } from 'react'
-import { ArrowDown, ArrowUp, ImagePlus, MessageCircle, PackageOpen, Plus, ShoppingBag, Store, Trash2, X, Eye, Image as ImageIcon } from 'lucide-react'
+import { ArrowDown, ArrowUp, ImagePlus, MessageCircle, PackageOpen, Plus, ShoppingBag, Store, Trash2, X } from 'lucide-react'
 import { useOrigenTurnos } from '@/modules/turnos/datos/origen'
 import {
   LIMITES_CATALOGO, LINEA_RETIRO, ejemplosCatalogo, mensajePedido, precioCatalogo, type Catalogo as CatalogoGuardado, type ProductoCatalogo,
@@ -20,7 +20,7 @@ import { achicarFoto } from '@/lib/achicarImagen'
 import { temaDe } from '@/modules/turnos/storefront/tema'
 import { esSalud } from '@/modules/turnos/datos'
 import { Volver } from '../piezasPanel'
-import { Boton, BotonIcono, CampoLibre, Dato, FilaSwitch, SecCard, ShellFuncion, Vacio, VistaCliente, BotonVista } from './ui'
+import { Boton, BotonIcono, CampoLibre, FilaSwitch, SecCard, ShellFuncion, Vacio, VistaCliente, BotonVista } from './ui'
 import type { PropsFuncion } from './tipos'
 
 type Borrador = { nombre: string; precio: number | ''; descripcion: string; categoria: string; foto: string; disponible: boolean }
@@ -115,9 +115,8 @@ function Editor(p: PropsFuncion & { inicial: CatalogoGuardado; whatsapp: string 
   }
   const lleno = lista.length >= LIMITES_CATALOGO.productos
   const categorias = [...new Set(lista.map(x => x.categoria).filter((c): c is string => !!c))]
-  const visibles = lista.filter(x => x.disponible)
   const sinWhatsapp = p.whatsapp !== null && !p.whatsapp.trim()
-  const cambios = JSON.stringify(lista.map(x => aProducto(x.id, aBorrador(x)))) !== JSON.stringify(inicial.productos)
+  const avisos = esSalud(rubro) || sinWhatsapp
 
   const agregar = () => {
     const falta = problemaDe(nuevo)
@@ -208,42 +207,25 @@ function Editor(p: PropsFuncion & { inicial: CatalogoGuardado; whatsapp: string 
       {...p}
       activo={activo}
       onActivo={cambiarActivo}
-      bajada="Mostrá en tu página los productos que vendés en el local. Tus clientes los ven al reservar y te los piden por WhatsApp: sin carrito ni cobro online."
-      textoOn="Tus productos aparecen en tu página de reservas, con el botón para pedirlos por WhatsApp."
+      bajada="Mostrá los productos que vendés en el local. Tus clientes te los piden por WhatsApp."
+      textoOn="Se ve en tu página de reservas."
       onGuardar={guardar}
       guardando={guardando}
-      kpis={<>
-        <Dato label="Productos" valor={`${lista.length} de ${LIMITES_CATALOGO.productos}`} nota={cambios ? 'Con cambios sin guardar' : 'En tu catálogo'} Icon={ShoppingBag} />
-        <Dato label="A la vista" valor={String(visibles.length)} nota="Los disponibles" Icon={Eye} />
-        <Dato label="Con foto" valor={String(lista.filter(x => x.foto).length)} nota="Con foto se venden mejor" Icon={ImageIcon} />
-      </>}
       preview={<Preview {...p} productos={enPreview} activo={activo} conWhatsapp={!sinWhatsapp} />}
     >
-      <SecCard titulo="¿Querés tener tu catálogo?" Icon={Store}
-        bajada={`Sirve si vendés productos en el local (por ejemplo, ${ejemplosCatalogo(rubro).slice(0, 2).map(x => x.nombre.toLowerCase()).join(' o ')}). Tus clientes los piden por WhatsApp y los retiran en el local, o se los llevás en su próximo turno.`}>
-        {lista.length === 0
-          ? (
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <Boton variant="outline" icon={<Plus size={15} aria-hidden />} onClick={cargarEjemplos}>Empezar con ejemplos</Boton>
-              <Boton variant="ghost" onClick={() => document.getElementById(`${ids}-nombre`)?.focus()}>Empezar de cero</Boton>
-            </div>
-          )
-          : <p className="rv-ayuda" style={{ margin: 0 }}>Tenés {lista.length === 1 ? '1 producto' : `${lista.length} productos`} y {visibles.length === 1 ? '1 se ve' : `${visibles.length} se ven`} en tu página{activo ? '' : ' cuando prendas el catálogo'}.</p>}
-        {esSalud(rubro) && (
-          <p className="rv-ayuda" role="note" style={{ margin: '10px 0 0' }}>
-            Cargá solo productos de venta libre, como cremas o accesorios. Los medicamentos no van en el catálogo.
-          </p>
+      <SecCard titulo="Tus productos">
+        {avisos && (
+          <div className="rv-ayuda" role="note" style={{ marginBottom: 14, display: 'grid', gap: 6 }}>
+            {esSalud(rubro) && <span>Solo productos de venta libre, como cremas o accesorios. Los medicamentos no van en el catálogo.</span>}
+            {sinWhatsapp && <span>Falta tu WhatsApp: sin él, tus clientes no ven el botón para pedir. Cargalo en Configuración → Negocio.</span>}
+          </div>
         )}
-        {sinWhatsapp && (
-          <p className="rv-ayuda" role="note" style={{ margin: '10px 0 0', display: 'flex', gap: 6, alignItems: 'flex-start' }}>
-            <MessageCircle size={14} aria-hidden style={{ flexShrink: 0, marginTop: 2, color: 'var(--color-primary)' }} />
-            Tu negocio no tiene WhatsApp cargado: tus clientes ven los productos pero no el botón para pedirlos. Cargalo en Configuración → Negocio.
-          </p>
+        {lista.length === 0 && (
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <Boton variant="outline" onClick={cargarEjemplos}>Empezar con ejemplos</Boton>
+            <Boton variant="ghost" onClick={() => document.getElementById(`${ids}-nombre`)?.focus()}>Empezar de cero</Boton>
+          </div>
         )}
-      </SecCard>
-
-      <SecCard titulo="Tus productos" Icon={ShoppingBag} bajada="Tocá uno para editarlo. El orden de la lista es el de tu página.">
-        {lista.length === 0 && <p className="rv-ayuda" style={{ margin: 0 }}>Todavía no cargaste ningún producto.</p>}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {lista.map((x, i) => {
             const s = sel === x.id
@@ -255,7 +237,7 @@ function Editor(p: PropsFuncion & { inicial: CatalogoGuardado; whatsapp: string 
                 </span>
                 <button type="button" className="tua-item-txt" aria-pressed={s} onClick={() => setSel(s ? 'nuevo' : x.id)}>
                   <b>{x.nombre || 'Sin nombre'}</b>
-                  <small>{[x.categoria, x.disponible ? 'A la vista' : 'Sin stock: no se muestra'].filter(Boolean).join(' · ')}</small>
+                  <small>{[x.categoria, x.disponible ? '' : 'Sin stock: no se muestra'].filter(Boolean).join(' · ')}</small>
                 </button>
                 <span className="tua-item-num"><b className="rv-num">{precioCatalogo(x.precio)}</b></span>
                 <span style={{ display: 'flex', gap: 4 }}>
@@ -269,8 +251,7 @@ function Editor(p: PropsFuncion & { inicial: CatalogoGuardado; whatsapp: string 
         </div>
       </SecCard>
 
-      <SecCard titulo={editado ? `Editar ${editado.nombre || 'producto'}` : 'Nuevo producto'} Icon={editado ? ShoppingBag : Plus}
-        bajada={editado ? 'Los cambios se ven al toque en la vista previa. Para que lleguen a tu página, guardalos.' : 'Mientras lo cargás, la vista previa te muestra cómo va a quedar.'}>
+      <SecCard titulo={editado ? `Editar ${editado.nombre || 'producto'}` : 'Nuevo producto'}>
         <div className="tua-2">
           <CampoLibre label="Nombre" htmlFor={`${ids}-nombre`}>
             <input id={`${ids}-nombre`} className="rv-input" value={b.nombre} maxLength={LIMITES_CATALOGO.nombre} placeholder={ejemplosCatalogo(rubro)[0].nombre} onChange={e => poner({ nombre: e.target.value })} />
@@ -280,14 +261,14 @@ function Editor(p: PropsFuncion & { inicial: CatalogoGuardado; whatsapp: string 
               value={b.precio} onChange={e => poner({ precio: e.target.value === '' ? '' : Math.round(Number(e.target.value)) })} /></span>
           </CampoLibre>
         </div>
-        <CampoLibre label="Descripción corta (opcional)" htmlFor={`${ids}-desc`} ayuda={`${b.descripcion.length}/${LIMITES_CATALOGO.descripcion}. Qué es o para qué sirve, en una línea.`}>
-          <input id={`${ids}-desc`} className="rv-input" value={b.descripcion} maxLength={LIMITES_CATALOGO.descripcion} onChange={e => poner({ descripcion: e.target.value })} />
+        <CampoLibre label="Descripción corta (opcional)" htmlFor={`${ids}-desc`}>
+          <input id={`${ids}-desc`} placeholder="Qué es, en una línea" className="rv-input" value={b.descripcion} maxLength={LIMITES_CATALOGO.descripcion} onChange={e => poner({ descripcion: e.target.value })} />
         </CampoLibre>
-        <CampoLibre label="Categoría (opcional)" htmlFor={`${ids}-cat`} ayuda="Si usás más de una, tu página los agrupa.">
+        <CampoLibre label="Categoría (opcional)" htmlFor={`${ids}-cat`}>
           <input id={`${ids}-cat`} className="rv-input" list={`${ids}-cats`} value={b.categoria} maxLength={LIMITES_CATALOGO.categoria} placeholder={ejemplosCatalogo(rubro).find(x => x.categoria)?.categoria ?? 'Cuidado'} onChange={e => poner({ categoria: e.target.value })} />
           <datalist id={`${ids}-cats`}>{categorias.map(c => <option key={c} value={c} />)}</datalist>
         </CampoLibre>
-        <CampoLibre label="Foto (opcional)" ayuda="Cuadrada y con fondo liso se ve mejor.">
+        <CampoLibre label="Foto (opcional)">
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             {b.foto && (
               // eslint-disable-next-line @next/next/no-img-element -- foto subida por el negocio
@@ -301,7 +282,7 @@ function Editor(p: PropsFuncion & { inicial: CatalogoGuardado; whatsapp: string 
             {b.foto && <Boton variant="ghost" icon={<X size={15} aria-hidden />} onClick={() => poner({ foto: '' })}>Quitar foto</Boton>}
           </div>
         </CampoLibre>
-        <FilaSwitch titulo="Disponible" ayuda="Apagalo si se te terminó: no se muestra en tu página hasta que lo prendas." on={b.disponible} onChange={v => poner({ disponible: v })} />
+        <FilaSwitch titulo="Disponible" ayuda="Apagalo si se te terminó: deja de verse en tu página." on={b.disponible} onChange={v => poner({ disponible: v })} />
         <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
           {editado
             ? <Boton variant="outline" icon={<Plus size={15} aria-hidden />} onClick={() => setSel('nuevo')}>Cargar otro producto</Boton>
@@ -317,7 +298,7 @@ function Editor(p: PropsFuncion & { inicial: CatalogoGuardado; whatsapp: string 
 function Preview({ rubro, productos, activo, conWhatsapp }: PropsFuncion & { productos: ProductoCatalogo[]; activo: boolean; conWhatsapp: boolean }) {
   const visibles = productos.filter(x => x.disponible)
   return (
-    <VistaCliente rubro={rubro} nota={activo ? 'Así aparece en tu página, debajo de los datos del negocio.' : 'Apagado: tus clientes todavía no lo ven.'}>
+    <VistaCliente rubro={rubro} nota={activo ? undefined : 'Tus clientes todavía no lo ven.'}>
       <div className="tua-eyebrow">También vendemos</div>
       {visibles.length === 0 && <div className="tua-tarjeta" style={{ fontSize: 13, color: 'var(--color-muted)' }}>Sin productos a la vista, la sección no aparece en tu página.</div>}
       {visibles.map(x => (

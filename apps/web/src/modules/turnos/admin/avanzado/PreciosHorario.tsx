@@ -2,7 +2,7 @@
 // pico) para repartir la demanda. El mapa de ocupación de ejemplo ayuda a ver
 // dónde conviene; la vista previa muestra los horarios con su precio final.
 import { useState, type CSSProperties } from 'react'
-import { Plus, Trash2, TrendingDown, Percent, CalendarCheck, Grid3x3, BadgePercent } from 'lucide-react'
+import { Plus, Trash2 } from 'lucide-react'
 import { Boton, ShellFuncion, SecCard, Segmentado, FilaSwitch, Dato, VistaCliente, BotonVista, BotonIcono } from './ui'
 import { ars, servicioBase, FRANJAS_INICIALES, OCUPACION, FRANJAS_OCUPACION, type Franja } from './datosAvanzado'
 import { DIAS_CORTOS } from '@/modules/turnos/datos'
@@ -26,16 +26,16 @@ export default function PreciosHorario(p: PropsFuncion) {
   return (
     <ShellFuncion
       {...p}
-      bajada="Poné un descuento en los horarios que cuesta llenar. El precio final se ve al elegir horario, así cada uno decide."
-      textoOn="Los horarios con descuento se marcan en la reserva con el porcentaje y el precio final."
+      bajada="Un descuento en los horarios que cuesta llenar."
+      textoOn="Los horarios con descuento se marcan al reservar."
       kpis={<>
-        <Dato label="Ocupación en franjas con descuento" valor="+18 pts" nota="Antes vs. después · ejemplo" Icon={TrendingDown} />
-        <Dato label="Descuento promedio" valor={`${Math.round(Math.abs(conDescuento.reduce((s, f) => s + f.ajuste, 0) / Math.max(1, conDescuento.length)))}%`} nota="Según tus franjas" Icon={Percent} />
-        <Dato label="Turnos con precio especial" valor="37" nota="Este mes · ejemplo" Icon={CalendarCheck} />
+        <Dato label="Ocupación en franjas con descuento" valor="+18 pts" />
+        <Dato label="Descuento promedio" valor={`${Math.round(Math.abs(conDescuento.reduce((s, f) => s + f.ajuste, 0) / Math.max(1, conDescuento.length)))}%`} />
+        <Dato label="Turnos con precio especial" valor="37" />
       </>}
       preview={<PreviewHorarios {...p} franjas={franjas} tachado={tachado} />}
     >
-      <SecCard titulo="Dónde sobra lugar" Icon={Grid3x3} bajada="Ocupación de ejemplo de las últimas 4 semanas. Cuanto más claro, más cuesta llenar.">
+      <SecCard titulo="Dónde sobra lugar" bajada="Las últimas 4 semanas, con datos de ejemplo.">
         <div style={{ overflowX: 'auto' }}>
           <table className="tua-mapa">
             <caption className="rv-sr">Ocupación por día y franja horaria, en porcentaje</caption>
@@ -61,7 +61,7 @@ export default function PreciosHorario(p: PropsFuncion) {
         </div>
       </SecCard>
 
-      <SecCard titulo="Franjas con precio especial" Icon={BadgePercent} badge={
+      <SecCard titulo="Franjas con precio especial" badge={
         <Boton variant="outline" size="sm" icon={<Plus size={14} aria-hidden />} onClick={() => { setFranjas(l => [...l, { id: `f${siguiente}`, dias: 'Lun a vie', desde: '12:00', hasta: '14:00', ajuste: -10 }]); setSiguiente(n => n + 1) }}>Agregar</Boton>
       }>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -89,7 +89,7 @@ export default function PreciosHorario(p: PropsFuncion) {
           {franjas.length === 0 && <p className="rv-ayuda" style={{ margin: 0 }}>Sin franjas: todos los horarios tienen el precio de lista.</p>}
         </div>
         <div style={{ marginTop: 14 }}>
-          <FilaSwitch titulo="Mostrar el precio de lista tachado" ayuda="Así se nota el descuento al elegir horario." on={tachado} onChange={setTachado} />
+          <FilaSwitch titulo="Mostrar el precio de lista tachado" on={tachado} onChange={setTachado} />
         </div>
       </SecCard>
     </ShellFuncion>

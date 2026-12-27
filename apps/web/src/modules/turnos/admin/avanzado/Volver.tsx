@@ -5,7 +5,7 @@
 // negocio; sin ella, la lista igual se ve acá y se le escribe a mano.
 import { Cargando } from '@/design-system/reservas/Cargando'
 import { useEffect, useState } from 'react'
-import { CalendarClock, MessageCircle, Users, Wand2 } from 'lucide-react'
+import { Wand2 } from 'lucide-react'
 import { Boton, ShellFuncion, SecCard, VistaCliente } from './ui'
 import { servicioBase } from './datosAvanzado'
 import { useAvanzadoReal } from './avanzadoReal'
@@ -76,15 +76,15 @@ export default function Volver(p: PropsFuncion) {
     <ShellFuncion
       {...p}
       onActivo={onActivo}
-      bajada={`Decile a cada servicio cada cuánto conviene volver. Cuando se cumple el tiempo y no reservó, le llega un WhatsApp con el link para elegir día. Lo que no vuelve solo, vuelve con un aviso.`}
-      textoOn={`Los avisos salen solos por tu WhatsApp, de 10 a 20 h, una vez por visita. A tus ${clientes} con turno ya dado no les llega nada.`}
+      bajada="Cuando se cumple el tiempo y no reservó, le llega un WhatsApp con el link."
+      textoOn={`Sale solo por tu WhatsApp, de 10 a 20 h. A tus ${clientes} con turno no les llega.`}
       onGuardar={guardar}
       guardando={real.guardando}
       preview={<Preview {...p} m={m} />}
     >
-      <SecCard titulo="Cada cuánto vuelve" Icon={CalendarClock} badge={
+      <SecCard titulo="Cada cuánto vuelve" badge={
         <Boton variant="outline" size="sm" icon={<Wand2 size={14} aria-hidden />} onClick={sugerir} disabled={servicios.length === 0}>Usar sugeridos</Boton>
-      } bajada="Solo los servicios con un tiempo elegido mandan aviso.">
+      }>
         <div style={{ display: 'grid', gap: 8 }}>
           {servicios.map(s => (
             <div key={s.id} style={{ display: 'flex', gap: 10, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
@@ -100,11 +100,11 @@ export default function Volver(p: PropsFuncion) {
         </div>
       </SecCard>
 
-      <SecCard titulo="El mensaje de WhatsApp" Icon={MessageCircle} bajada="Meta revisa el mensaje una sola vez antes de dejarlo salir. Suele tardar minutos, a veces un día.">
+      <SecCard titulo="El mensaje de WhatsApp">
         <EstadoPlantilla plantilla={escritura ? plantilla : 'demo'} onCrear={crearPlantilla} />
       </SecCard>
 
-      <SecCard titulo={`A quiénes les toca volver`} Icon={Users} bajada="Los que ya pasaron su tiempo y no tienen otro turno. Podés escribirles vos también.">
+      <SecCard titulo={`A quiénes les toca volver`}>
         <ListaVolver lista={escritura ? lista : ejemplo(conTiempo.map(s => ({ id: s.id, nombre: s.nombre, dias: m.dias[s.id] })))} rubro={p.rubro} />
       </SecCard>
     </ShellFuncion>
@@ -114,7 +114,7 @@ export default function Volver(p: PropsFuncion) {
 function EstadoPlantilla({ plantilla, onCrear }: { plantilla: Plantilla | 'sin-whatsapp' | 'demo' | undefined; onCrear: () => void }) {
   if (plantilla === undefined) return <p className="rv-ayuda" style={{ margin: 0 }}>Revisando…</p>
   if (plantilla === 'demo') return <p className="rv-ayuda" style={{ margin: 0 }}>En tu panel real se pide a Meta al prender la función.</p>
-  if (plantilla === 'sin-whatsapp') return <p className="rv-ayuda" style={{ margin: 0 }}>Conectá tu WhatsApp en <b>Mensajes</b> para que los avisos salgan solos. Mientras tanto, la lista de abajo te muestra a quién escribirle.</p>
+  if (plantilla === 'sin-whatsapp') return <p className="rv-ayuda" style={{ margin: 0 }}>Conectá tu WhatsApp en <b>Mensajes</b> para que los avisos salgan solos. Mientras tanto, escribiles vos desde la lista.</p>
   if (plantilla === null) return (
     <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
       <p className="rv-ayuda" style={{ margin: 0, flex: '1 1 200px' }}>Todavía no está creado en tu WhatsApp.</p>
@@ -123,7 +123,7 @@ function EstadoPlantilla({ plantilla, onCrear }: { plantilla: Plantilla | 'sin-w
   )
   const txt: Record<string, string> = {
     APPROVED: 'Aprobado: los avisos salen solos.',
-    PENDING: 'Meta lo está revisando. Apenas lo apruebe, los avisos empiezan a salir.',
+    PENDING: 'Meta lo está revisando: tarda minutos, a veces un día. Después salen solos.',
     IN_APPEAL: 'Meta lo está revisando de nuevo.',
     REJECTED: `Meta no lo aprobó${plantilla.motivo ? ` (${plantilla.motivo})` : ''}. Escribinos y lo revisamos.`,
     PAUSED: 'Meta lo pausó por un tiempo: puede ser que muchos lo marquen como no deseado.',
@@ -172,7 +172,7 @@ function Preview({ rubro, m }: PropsFuncion & { m: Mantenimiento }) {
   const servicio = conTiempo?.nombre ?? servicioBase(rubro).nombre
   const dias = conTiempo ? m.dias[conTiempo.id] : 21
   return (
-    <VistaCliente rubro={rubro} titulo="Así le llega" nota="El mensaje sale por tu WhatsApp. Si contesta, el chat te llega a vos (o a Orbi, si atiende tu WhatsApp).">
+    <VistaCliente rubro={rubro} titulo="Así le llega" nota="Por tu WhatsApp. Si contesta, te llega a vos.">
       <div style={{ background: 'var(--color-bg-subtle, var(--color-primary-bg))', borderRadius: 12, padding: '10px 12px', fontSize: 13.5, color: 'var(--color-text)', lineHeight: 1.45 }}>
         Hola Ana, ya pasaron {tiempo(dias)} desde tu último {servicio.toLowerCase()} en {demo.identidad?.nombre ?? 'tu negocio'}. ¿Reservamos el próximo?
         Elegí el día desde el botón o respondé este mensaje.

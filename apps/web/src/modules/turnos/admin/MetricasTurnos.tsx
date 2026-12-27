@@ -1,7 +1,6 @@
 // Ganancias → Métricas: los números de una persona (los propios, para quien atiende) o de todo el negocio, contra la
 // misma cantidad de días del período anterior. El dueño elige a quién mirar y abajo compara al equipo en una tabla.
 import { useState } from 'react'
-import { CalendarCheck, Gauge, Receipt, Repeat2, UserX, Wallet } from 'lucide-react'
 import { ColumnChart } from '@/design-system/components/Chart'
 import { Kpi, Vacio } from '@/design-system/reservas/piezas'
 import type { Recurso } from '@/modules/turnos/datos'
@@ -64,19 +63,19 @@ export default function MetricasTurnos({ propio, periodo, personas, recursos, tu
           opciones={[{ id: TODOS, label: 'Todo el negocio' }, ...conAgenda.map(p => ({ id: p.id, label: p.nombre }))]} />
       )}
       <div className="rv-kpis">
-        <Kpi label="Facturado" valor={plata(m.facturado)} Icon={Wallet} delta={delta(m.facturado, antes?.facturado)} />
-        <Kpi label="Turnos atendidos" valor={m.atendidos} Icon={CalendarCheck} delta={delta(m.atendidos, antes?.atendidos)} />
-        <Kpi label="Promedio por turno" valor={m.atendidos ? plata(m.promedio) : '—'} Icon={Receipt} delta={delta(m.promedio, antes?.promedio)} />
-        <Kpi label="Ocupación" valor={m.ocupacion === null ? '—' : pct(m.ocupacion)} Icon={Gauge} delta={puntos(m.ocupacion, antes?.ocupacion)} nota={m.ocupacion === null ? 'sin horario de atención en estos días' : undefined} />
-        <Kpi label="Clientes que vuelven" valor={m.clientes ? pct(m.vuelven / m.clientes) : '—'} Icon={Repeat2} nota={m.clientes ? `${m.vuelven} de ${m.clientes} · ${m.nuevos} nuevo${m.nuevos === 1 ? '' : 's'}` : 'todavía sin clientes en el período'} />
-        <Kpi label="Ausencias" valor={m.ausentes} Icon={UserX} delta={puntos(m.tasaAusencias, antes?.tasaAusencias, true)} nota={`${pct(m.tasaAusencias)} de los turnos · ${m.cancelados} cancelado${m.cancelados === 1 ? '' : 's'}`} />
+        <Kpi label="Facturado" valor={plata(m.facturado)} delta={delta(m.facturado, antes?.facturado)} />
+        <Kpi label="Turnos atendidos" valor={m.atendidos} delta={delta(m.atendidos, antes?.atendidos)} />
+        <Kpi label="Promedio por turno" valor={m.atendidos ? plata(m.promedio) : '—'} delta={delta(m.promedio, antes?.promedio)} />
+        <Kpi label="Ocupación" valor={m.ocupacion === null ? '—' : pct(m.ocupacion)} delta={puntos(m.ocupacion, antes?.ocupacion)} />
+        <Kpi label="Clientes que vuelven" valor={m.clientes ? pct(m.vuelven / m.clientes) : '—'} nota={m.clientes ? `${m.vuelven} de ${m.clientes}` : undefined} />
+        <Kpi label="Ausencias" valor={m.ausentes} delta={puntos(m.tasaAusencias, antes?.tasaAusencias, true)} />
       </div>
 
       {hayTurnos && (
         <div className="tu-met-cols">
           <section className="rv-card rv-card--pad" aria-label="Facturado por día">
             <h2 className="rv-h2">Facturado por día</h2>
-            <p className="rv-ayuda" style={{ margin: '3px 0 14px' }}>{m.mejorDia ? <>El día que mejor rinde es el <b>{m.mejorDia.toLowerCase()}</b>.</> : 'Lo que valen los turnos atendidos cada día.'}</p>
+            <p className="rv-ayuda" style={{ margin: '3px 0 14px' }}>{m.mejorDia && `Tu mejor día: ${m.mejorDia.toLowerCase()}`}</p>
             {m.dias.length > 1
               ? <ColumnChart values={m.dias.map(d => d.facturado)} labels={m.dias.map(d => fechaCorta(d.dia))} formatValue={plata} valueName="Facturado" maxLabels={7} />
               : <p className="rv-ayuda" style={{ margin: 0 }}>Elegí la semana o el mes para ver un día al lado del otro.</p>}

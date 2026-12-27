@@ -24,7 +24,7 @@ export function gruposDeAvisos(voz: Voz, conEquipo: boolean): GrupoDeAvisos[] {
   return [
     {
       id: 'cliente', titulo: `A tus ${voz.clientes}`,
-      siempre: 'Siempre les llega un correo cuando reservan, cuando confirmás, cuando cambia el horario, cuando se cancela y cuando pagan la seña con Mercado Pago.',
+      siempre: 'Los de la reserva salen siempre: confirmación, cambio de horario, cancelación y seña pagada.',
       avisos: [
         { id: 'clienteGracias', titulo: 'Gracias por venir', ayuda: `Al día siguiente, con el link para sacar otro ${voz.turno}.` },
         { id: 'clienteNoVino', titulo: 'Te esperábamos', ayuda: 'Al día siguiente, a quien marcaste como ausente.' },
@@ -33,19 +33,19 @@ export function gruposDeAvisos(voz: Voz, conEquipo: boolean): GrupoDeAvisos[] {
     {
       id: 'dueno', titulo: 'A vos',
       avisos: [
-        { id: 'duenoTurnos', titulo: `Cada ${voz.turno} que entra`, ayuda: 'Cuando alguien reserva, cancela o cambia el horario por su cuenta, y cuando paga una seña.' },
+        { id: 'duenoTurnos', titulo: `Cada ${voz.turno} que entra`, ayuda: 'También si cancelan, cambian el horario o pagan una seña.' },
         { id: 'duenoDia', titulo: `Los ${voz.turnos} de hoy`, ayuda: `A las 7 de la mañana, si hay ${voz.turnos}.` },
-        { id: 'duenoSemana', titulo: 'Tu semana', ayuda: 'Los lunes: cuántos atendiste, cuánto facturaste, quiénes faltaron y cómo le fue a cada persona.' },
+        { id: 'duenoSemana', titulo: 'Tu semana', ayuda: 'Los lunes, el resumen de la semana anterior.' },
       ],
     },
     ...(conEquipo ? [{
       id: 'equipo' as const, titulo: 'A tu equipo',
-      siempre: 'Le llega a cada persona que ya entró con su cuenta, y solo lo suyo.',
+      siempre: 'A cada uno, solo lo suyo.',
       avisos: [
-        { id: 'equipoTurnos' as const, titulo: `${cap(voz.turnos)} en su agenda`, ayuda: 'Los que entran, se cancelan o cambian, también si los cargás vos.' },
+        { id: 'equipoTurnos' as const, titulo: `${cap(voz.turnos)} en su agenda`, ayuda: 'Los que entran, se cancelan o cambian.' },
         { id: 'equipoDia' as const, titulo: `Sus ${voz.turnos} de hoy`, ayuda: 'A las 7 de la mañana, si tiene.' },
         { id: 'equipoPagos' as const, titulo: 'Pagos y adelantos', ayuda: 'Cuando le registrás un pago o un adelanto en Ganancias.' },
-        { id: 'equipoSemana' as const, titulo: 'Su semana', ayuda: 'Los lunes: cuántos atendió y, si puede ver sus ganancias, cuánto facturó.' },
+        { id: 'equipoSemana' as const, titulo: 'Su semana', ayuda: 'Los lunes, el resumen de la semana anterior.' },
       ],
     }] : []),
   ]

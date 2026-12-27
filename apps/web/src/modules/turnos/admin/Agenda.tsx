@@ -17,10 +17,10 @@
 // la demo. Tocar un espacio libre de una columna abre "Nuevo turno" con esa
 // hora y esa agenda ya elegidas.
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
-import { CalendarDays, ChevronLeft, ChevronRight, Plus, Coins, MoonStar } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { Encabezado, Sigla } from '@/design-system/reservas/piezas'
-import { ESTADO_TURNO, DIAS, DIAS_CORTOS, horaTxt, pideSena, type Recurso, type Cliente, type RubroTurnos } from '@/modules/turnos/datos'
-import { AHORA, diasAbiertos, extremos, minutosAbiertos, tramosDelDia, tramosFrase, type Semana, type Tramo } from '@/modules/turnos/horario'
+import { ESTADO_TURNO, DIAS, DIAS_CORTOS, horaTxt, type Recurso, type Cliente, type RubroTurnos } from '@/modules/turnos/datos'
+import { AHORA, diasAbiertos, extremos, tramosDelDia, type Semana, type Tramo } from '@/modules/turnos/horario'
 import { IconoRecurso } from './piezasPanel'
 import { fechaCorta, fechaDe, fechaLarga, grillaDelMes, indiceDia, lunesDe, mesTxt, mismoMes, moverMes, rangoSemana, type NuevoTurnoPre, type TurnoAgenda } from '../datos/agenda'
 
@@ -31,10 +31,9 @@ const VISTAS: [Vista, string][] = [['dia', 'Día'], ['semana', 'Semana'], ['mes'
 const CSS = `
   .tu-ag-barra { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
   .tu-ag-nav { display: flex; gap: 6px; }
-  /* En una pastilla con fondo: la barra de la agenda queda sobre la banda del panel. */
-  .tu-ag-leyenda { margin-left: auto; display: flex; gap: 14px; flex-wrap: wrap; padding: 6px 12px; border-radius: 999px; background: var(--color-bg); border: 1px solid var(--color-border); }
-  .tu-ag-leyenda > span { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--color-muted); }
-  .tu-ag-leyenda i { width: 8px; height: 8px; border-radius: 50%; }
+  /* El período que se mira y cuántos turnos tiene, sueltos sobre el fondo de la página. */
+  .tu-ag-fecha { display: inline-flex; align-items: baseline; gap: 8px; margin-left: 6px; font-size: 13px; color: var(--rv-tinta-fondo, var(--color-muted)); }
+  .tu-ag-fecha > b { font-size: 15px; font-weight: 600; color: var(--color-text); }
   .tu-ag-tira { display: flex; gap: 8px; margin-bottom: 12px; overflow-x: auto; scrollbar-width: none; }
   .tu-ag-tira > .rv-chip > i { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
   .tu-ag-movil { display: none; }
@@ -48,7 +47,6 @@ const CSS = `
   .tu-ag-cab[data-hoy='true'] b { color: var(--chip-primary-fg); }
   .tu-ag-cab small { display: block; font-size: 11.5px; color: var(--color-muted); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tu-ag-cab[data-hoy='true'] small { color: var(--color-body); }
-  .tu-ag-cab-n { min-width: 24px; height: 22px; padding: 0 7px; border-radius: 999px; display: grid; place-items: center; font-size: 11px; font-weight: 600; color: var(--color-body); background: var(--color-surface-alt); }
   .tu-ag-horas { position: sticky; left: 0; z-index: 4; background: var(--color-bg); border-right: 1px solid var(--color-border); }
   .tu-ag-hora-rot { font-size: 11.5px; color: var(--color-muted); text-align: right; padding: 5px 10px 0 0; }
   .tu-ag-hora-rot[data-actual='true'] { color: var(--chip-primary-fg); font-weight: 600; }
@@ -96,7 +94,6 @@ const CSS = `
   /* Hoy va tintado y con anillo, no lleno: el número en blanco sobre el acento no llega a AA a 13 px. */
   .tu-ag-celda[data-hoy='true'] .tu-ag-celda-num { background: var(--color-primary-bg); color: var(--chip-primary-fg); box-shadow: inset 0 0 0 1.5px var(--color-primary); }
   .tu-ag-celda[data-sel='true'] { box-shadow: inset 0 0 0 2px var(--color-primary); background: color-mix(in srgb, var(--color-primary) 5%, var(--color-bg)); z-index: 1; }
-  .tu-ag-celda-total { font-size: 11px; font-weight: 500; color: var(--color-body); white-space: nowrap; }
   .tu-ag-pill { display: flex; align-items: center; gap: 5px; min-width: 0; height: 21px; padding: 0 6px 0 0; border-radius: 6px; overflow: hidden; font-size: 11.5px; color: var(--color-text); background: color-mix(in srgb, var(--c) 13%, var(--color-bg)); }
   .tu-ag-pill::before { content: ''; align-self: stretch; width: 3px; flex-shrink: 0; background: var(--c); }
   .tu-ag-pill > b { font-family: var(--rv-mono); font-size: 10.5px; font-weight: 500; color: var(--color-body); font-variant-numeric: tabular-nums; flex-shrink: 0; }
@@ -105,8 +102,6 @@ const CSS = `
   .tu-ag-celda-mas { font-size: 11px; font-weight: 600; color: var(--chip-primary-fg); padding-left: 8px; }
   .tu-ag-celda-nota { font-size: 11.5px; color: var(--color-body); }
   .tu-ag-celda-puntos { display: none; }
-  .tu-ag-celda-ocup { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: transparent; overflow: hidden; }
-  .tu-ag-celda-ocup > i { display: block; height: 100%; background: var(--color-primary); opacity: 0.85; }
   @media (hover: hover) { .tu-ag-celda:not([data-sel='true']):hover { background: color-mix(in srgb, var(--color-primary) 4%, var(--color-bg)); } }
   .tu-ag-celda:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; z-index: 2; }
 
@@ -127,7 +122,6 @@ const CSS = `
   .tu-ag-fila[data-apagado='true'] { opacity: 0.55; }
   .tu-ag-fila:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
   .tu-ag-diasel-vacio { padding: 30px 20px; text-align: center; font-size: 13px; line-height: 1.5; color: var(--color-muted); }
-  .tu-ag-diasel-vacio > svg { display: block; margin: 0 auto 10px; color: var(--color-subtle); }
   @media (max-width: 1180px) {
     .tu-ag-mes-wrap { grid-template-columns: minmax(0, 1fr); }
     .tu-ag-diasel { position: static; max-height: none; }
@@ -135,7 +129,7 @@ const CSS = `
 
   @media (max-width: 768px) {
     .tu-ag-movil { display: flex; }
-    .tu-ag-leyenda { display: none; }
+    .tu-ag-fecha { flex: 1 1 auto; margin-left: 2px; }
     /* La tira de agendas sigue el .ds-tira-chip de Tienda, pero con 44 px de alto y la activa tintada
        (primary-bg + tinta del acento + borde) en vez de llena: el blanco sobre el acento a 13 px da 3,7:1. */
     .tu-ag-tira > .ds-tira-chip { min-height: 44px !important; }
@@ -158,7 +152,7 @@ const CSS = `
     .tu-ag-celda { min-height: 62px; padding: 6px 2px 9px; align-items: center; gap: 4px; }
     .tu-ag-celda-cab { margin: 0; }
     .tu-ag-celda-num { margin: 0; }
-    .tu-ag-pill, .tu-ag-celda-mas, .tu-ag-celda-total, .tu-ag-celda-nota { display: none; }
+    .tu-ag-pill, .tu-ag-celda-mas, .tu-ag-celda-nota { display: none; }
     .tu-ag-celda-puntos { display: flex; gap: 3px; justify-content: center; flex-wrap: wrap; max-width: 34px; }
     .tu-ag-celda-puntos > i { width: 6px; height: 6px; border-radius: 50%; }
   }
@@ -230,7 +224,6 @@ export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada,
     : vista === 'semana' ? deLaSemana.flat().filter(t => t.recursoId === recursoMovil)
       : celdas.filter(d => mismoMes(d, dia)).flatMap(delMes)
   const activos = aLaVista.filter(t => t.estado !== 'cancelado')
-  const sinConfirmar = aLaVista.filter(t => t.estado === 'pendiente').length
   const hoyALaVista = vista === 'dia' ? dia === 0 : vista === 'semana' ? lunes <= 0 && lunes + 6 >= 0 : mismoMes(dia, 0)
   const cerradoHoy = vista === 'dia' && !abre(dia)
 
@@ -270,13 +263,12 @@ export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada,
       <style>{CSS}</style>
 
       <Encabezado
-        rotulo={vista === 'dia' ? fechaLarga(dia) : vista === 'semana' ? rangoSemana(lunes, diasSemana[diasSemana.length - 1]) : mesTxt(dia)}
         titulo="Agenda"
         acciones={puedeAgendar ? <button type="button" onClick={() => onNuevo({ dia: Math.max(0, dia), recursoId: recursoMovil })} data-ayuda="turnos-nuevo" className="rv-btn rv-btn--primario"><Plus size={16} /> Nuevo turno</button> : undefined}
       />
       {arriba}
 
-      {/* Vista, navegación de fecha y lo que se ve en números */}
+      {/* Vista, navegación y qué día se mira */}
       <div className="tu-ag-barra">
         <div className="rv-seg" role="group" aria-label="Vista de la agenda" data-ayuda="turnos-vistas">
           {VISTAS.map(([v, l]) => <button key={v} type="button" onClick={() => setVista(v)} aria-pressed={vista === v}>{l}</button>)}
@@ -286,16 +278,10 @@ export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada,
           <button type="button" onClick={() => setDia(0)} aria-pressed={hoyALaVista} className="rv-btn">Hoy</button>
           <button type="button" onClick={() => mover(1)} aria-label={`${unidad} siguiente`} className="rv-btn rv-btn--icono"><ChevronRight size={16} /></button>
         </div>
-        <span role="status" className="rv-chip rv-chip--primario"><b className="rv-num">{activos.length}</b> turno{activos.length === 1 ? '' : 's'}</span>
-        {cerradoHoy && <span className="rv-chip"><MoonStar size={13} /> {DIAS[indiceDia(dia)]}: cerrado</span>}
-        {sinConfirmar > 0 && <span className="rv-chip rv-chip--aviso"><b className="rv-num">{sinConfirmar}</b> sin confirmar</span>}
-        {vista !== 'mes' && (
-          <span className="tu-ag-leyenda">
-            {(['confirmado', 'pendiente', 'en-curso', 'ausente'] as const).map(e => (
-              <span key={e}><i aria-hidden style={{ background: ESTADO_TURNO[e].dot }} />{ESTADO_TURNO[e].label}</span>
-            ))}
-          </span>
-        )}
+        <span role="status" className="tu-ag-fecha">
+          <b>{vista === 'dia' ? fechaLarga(dia) : vista === 'semana' ? rangoSemana(lunes, diasSemana[diasSemana.length - 1]) : mesTxt(dia)}</b>
+          <span className="rv-num">{cerradoHoy ? 'Cerrado' : `${activos.length} turno${activos.length === 1 ? '' : 's'}`}</span>
+        </span>
       </div>
 
       {/* A quién se mira: en celular para el día, siempre para la semana; en el mes, además, a todos juntos */}
@@ -320,8 +306,6 @@ export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada,
                 const abierto = abre(d)
                 const noAtiende = abierto && filtroMes !== 'todos' && jornada(filtroMes, d).length === 0
                 const lista = delMes(d).filter(t => t.estado !== 'cancelado').sort((x, z) => x.inicio - z.inicio)
-                const minutos = recursosMes.reduce((s, r) => s + minutosAbiertos(jornada(r.id, d)), 0)
-                const ocupacion = minutos ? Math.min(1, lista.reduce((s, t) => s + t.duracion, 0) / minutos) : 0
                 const motivo = !abierto ? 'Cerrado' : noAtiende ? 'No atiende' : ''
                 const muestra = lista.length > 3 ? lista.slice(0, 2) : lista
                 return (
@@ -330,7 +314,6 @@ export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada,
                     aria-label={`${fechaLarga(d)}: ${motivo || `${lista.length} turno${lista.length === 1 ? '' : 's'}`}`}>
                     <span className="tu-ag-celda-cab">
                       <span className="tu-ag-celda-num">{fechaDe(d).getDate()}</span>
-                      {lista.length > 0 && <span className="tu-ag-celda-total">{lista.length} turno{lista.length === 1 ? '' : 's'}</span>}
                     </span>
                     {lista.length === 0 && motivo && <span className="tu-ag-celda-nota">{motivo}</span>}
                     {muestra.map(t => (
@@ -342,7 +325,6 @@ export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada,
                     <span className="tu-ag-celda-puntos" aria-hidden>
                       {lista.slice(0, 4).map(t => <i key={t.id} style={{ background: colorDe(t.recursoId) }} />)}
                     </span>
-                    {ocupacion > 0 && <span className="tu-ag-celda-ocup" aria-hidden><i style={{ width: `${ocupacion * 100}%` }} /></span>}
                   </button>
                 )
               })}
@@ -353,16 +335,15 @@ export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada,
             <div className="tu-ag-diasel-cab">
               <div className="rv-h2">{fechaLarga(dia)}{dia === 0 ? ' · hoy' : ''}</div>
               <div className="tu-ag-diasel-sub">
-                {!abre(dia) ? 'El negocio está cerrado' : `${delDiaSel.length} turno${delDiaSel.length === 1 ? '' : 's'}${filtroMes !== 'todos' ? ` de ${recursosMes[0]?.nombre ?? ''}` : ''} · abre ${tramosFrase(tramosDelDia(semana, indiceDia(dia)))}`}
+                {!abre(dia) ? 'El negocio está cerrado' : `${delDiaSel.length} turno${delDiaSel.length === 1 ? '' : 's'}${filtroMes !== 'todos' ? ` de ${recursosMes[0]?.nombre ?? ''}` : ''}`}
               </div>
               <div className="tu-ag-diasel-acc">
-                <button type="button" className="rv-btn rv-btn--sm" onClick={() => setVista('dia')}><CalendarDays size={14} /> Ver el día</button>
-                {puedeAgendar && dia >= 0 && abre(dia) && <button type="button" className="rv-btn rv-btn--sm rv-btn--primario" onClick={() => onNuevo({ dia, recursoId: filtroMes !== 'todos' ? filtroMes : undefined })}><Plus size={14} /> Nuevo turno</button>}
+                <button type="button" className="rv-btn rv-btn--sm" onClick={() => setVista('dia')}>Ver el día</button>
+                {puedeAgendar && dia >= 0 && abre(dia) && <button type="button" className="rv-btn rv-btn--sm rv-btn--primario" onClick={() => onNuevo({ dia, recursoId: filtroMes !== 'todos' ? filtroMes : undefined })}>Nuevo turno</button>}
               </div>
             </div>
             {delDiaSel.length === 0 ? (
               <div className="tu-ag-diasel-vacio">
-                {abre(dia) ? <CalendarDays size={26} strokeWidth={1.5} aria-hidden /> : <MoonStar size={26} strokeWidth={1.5} aria-hidden />}
                 {!abre(dia) ? `Los ${DIAS[indiceDia(dia)].toLowerCase()} no se atiende.` : dia < 0 ? 'Ese día no hubo turnos.' : 'Todavía no hay turnos para este día.'}
               </div>
             ) : (
@@ -389,16 +370,14 @@ export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada,
             {/* Cabeceras */}
             <div style={{ position: 'sticky', top: 0, left: 0, zIndex: 6, background: 'var(--color-bg)', borderBottom: '1px solid var(--color-border)', borderRight: '1px solid var(--color-border)' }} />
             {cols.map(c => {
-              const n = c.lista.filter(t => t.estado !== 'cancelado').length
               const destacada = c.esDia && c.dia === 0
               return (
                 <div key={c.key} data-recurso data-visible={vista === 'semana' || c.recursoId === recursoMovil} className="tu-ag-cab" data-hoy={destacada}>
-                  {!c.esDia && (esPersona ? <Sigla nombre={c.titulo} color={c.color} size={34} /> : <IconoRecurso color={c.color} Icon={rubro.Icon} size={34} />)}
+                  {!c.esDia && (esPersona ? <Sigla nombre={c.titulo} color={c.color} size={28} /> : <IconoRecurso color={c.color} Icon={rubro.Icon} size={28} />)}
                   <div>
                     <b>{c.titulo}{destacada ? ' · hoy' : ''}</b>
-                    <small>{c.sub}</small>
+                    {c.esDia && <small>{c.sub}</small>}
                   </div>
-                  <span className="tu-ag-cab-n rv-num" title={`${n} turnos`}>{n}</span>
                 </div>
               )
             })}
@@ -440,6 +419,8 @@ export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada,
                 )}
                 {c.lista.map(t => {
                   const est = ESTADO_TURNO[t.estado]
+                  // El estado se dice con palabras y solo cuando no es el normal: así no hace falta una leyenda de colores.
+                  const avisa = t.estado !== 'confirmado' && t.estado !== 'completado'
                   const apagado = t.estado === 'cancelado' || t.estado === 'completado'
                   const alto = Math.max(24, (t.duracion / 60) * PX_HORA - 4)
                   // Turnos cortos (< ~30 min): hora y nombre en una sola línea para que no se corten.
@@ -450,14 +431,13 @@ export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada,
                       style={{ ['--c' as string]: c.color, top: y(t.inicio) + 2, height: alto }}>
                       <span className="rv-num tu-ag-hora">
                         {horaTxt(t.inicio)}{!corto && <span className="tu-ag-fin">{` – ${horaTxt(t.inicio + t.duracion)}`}</span>}
-                        {!corto && <span aria-hidden className="tu-ag-punto" style={{ background: est.dot }} />}
+                        {!corto && avisa && <span aria-hidden className="tu-ag-punto" style={{ background: est.dot }} />}
                       </span>
                       <span className="tu-ag-nombre" style={{ textDecoration: t.estado === 'cancelado' ? 'line-through' : undefined }}>{nombreCliente(t.clienteId)}</span>
-                      {corto && <span aria-hidden className="tu-ag-punto" style={{ background: est.dot, marginLeft: 0 }} />}
+                      {corto && avisa && <span aria-hidden className="tu-ag-punto" style={{ background: est.dot, marginLeft: 0 }} />}
                       {alto > 58 && (
                         <span className="tu-ag-serv">
-                          {t.servicio}
-                          {pideSena(rubro) && t.senaPagada && <Coins size={11} aria-label="Seña pagada" style={{ flexShrink: 0, color: 'var(--color-success)' }} />}
+                          {t.servicio}{avisa ? ` · ${est.label.toLowerCase()}` : ''}
                         </span>
                       )}
                     </button>

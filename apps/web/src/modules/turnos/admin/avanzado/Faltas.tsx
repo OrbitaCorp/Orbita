@@ -3,7 +3,7 @@
 // ya no reserva sola y tiene que escribirle al negocio. Las faltas se cuentan
 // desde la última vez que vino. La aplica la API (reservas-avanzado.service.ts).
 import { useState } from 'react'
-import { UserX, Wallet, Ban, CircleAlert } from 'lucide-react'
+import { CircleAlert } from 'lucide-react'
 import { ShellFuncion, SecCard, Segmentado, VistaCliente, BotonVista } from './ui'
 import { ars, servicioBase } from './datosAvanzado'
 import { useAvanzadoReal } from './avanzadoReal'
@@ -31,25 +31,18 @@ export default function Faltas(p: PropsFuncion) {
   return (
     <ShellFuncion
       {...p}
-      bajada="Quien faltó sin avisar no reserva igual que los demás: su próximo turno queda a confirmar y con seña. Si vuelve y lo atendés, arranca de cero."
-      textoOn="Se aplica a lo que se reserva por tu página. Lo que cargás vos desde el panel no cambia."
+      bajada="Quien faltó sin avisar deja una seña y espera tu confirmación. Si vuelve y lo atendés, arranca de cero."
+      textoOn="Rige en tu página. Los turnos que cargás vos no cambian."
       onGuardar={guardar}
       guardando={real.guardando}
       preview={<Preview {...p} a={a} bloqueo={verBloqueo && a.bloquearTras > 0} onBloqueo={setVerBloqueo} />}
     >
-      <SecCard titulo="Cómo se cuenta una falta" Icon={UserX}>
-        <p className="rv-ayuda" style={{ margin: 0 }}>
-          Una falta es un turno que marcaste como <b>Ausente</b> en la agenda. Se cuentan las faltas desde la última vez que vino: si
-          después lo atendiste, no cuentan más.
-        </p>
-      </SecCard>
-
-      <SecCard titulo="Con una falta" Icon={Wallet} bajada="El turno queda a confirmar por vos, y para reservar paga una seña.">
+      <SecCard titulo="Con una falta" bajada="Es una falta cada turno que marcás como Ausente. ¿Cuánta seña le pedís la próxima vez?">
         <Segmentado label="Seña que se le pide" valor={a.senaPct} onChange={v => poner({ senaPct: v })} opciones={SENAS} />
-        <p className="rv-ayuda" style={{ margin: '10px 0 0' }}>Si tu seña de siempre es más alta, queda la tuya.</p>
+        <p className="rv-ayuda" style={{ margin: '10px 0 0' }}>Si tu seña de siempre es más alta, vale esa.</p>
       </SecCard>
 
-      <SecCard titulo="Cuándo ya no reserva sola" Icon={Ban} bajada="Con tantas faltas, la página no le toma el turno y le pide que te escriba.">
+      <SecCard titulo="Cuándo ya no reserva sola" bajada="Tu página le pide que te escriba.">
         <Segmentado label="Con cuántas faltas" valor={a.bloquearTras} onChange={v => poner({ bloquearTras: v })} opciones={TOPES} />
       </SecCard>
     </ShellFuncion>
@@ -60,7 +53,7 @@ function Preview({ rubro, a, bloqueo, onBloqueo }: PropsFuncion & { a: Ausencias
   const base = servicioBase(rubro)
   const sena = Math.round(base.precio * a.senaPct / 100)
   return (
-    <VistaCliente rubro={rubro} nota="Lo que ve al reservar alguien que faltó la última vez.">
+    <VistaCliente rubro={rubro} nota="Lo que ve al reservar quien faltó.">
       {a.bloquearTras > 0 && (
         <Segmentado label="Ver como" valor={bloqueo ? 'tope' : 'una'} onChange={v => onBloqueo(v === 'tope')} lleno
           opciones={[{ id: 'una', label: '1 falta' }, { id: 'tope', label: `${a.bloquearTras} faltas` }]} />

@@ -9,10 +9,9 @@
 // que se suma a cualquier plan (Centro y la prueba gratis ya lo traen): `disponible` lo dice la API (tienePack).
 import { Cargando } from '@/design-system/reservas/Cargando'
 import { useEffect, useState } from 'react'
-import { Sparkles } from 'lucide-react'
 import { ApiError, getWhatsappBot, updateWhatsappBot, type WhatsappBotEstado } from '@/lib/api'
 import { MAX_INSTRUCCIONES, textoDelCupo } from '@/modules/ventas/panel/_shared/orbiAtencion'
-import { SecCard, Chip, Switch, Boton, BotonBorde, type PropsTab } from './ui'
+import { SecCard, Mas, Switch, Boton, BotonBorde, type PropsTab } from './ui'
 
 export type EstadoOrbi =
   | { caso: 'cargando' }
@@ -34,8 +33,8 @@ export function TarjetaOrbi({ estado, instrucciones, guardando, onPrender, onIns
   const bot = estado.caso === 'listo' ? estado.bot : null
   const prendido = !!bot?.enabled
   return (
-    <SecCard titulo="Orbi en WhatsApp" Icon={Sparkles} badge={bot ? (prendido ? <Chip tono="ok">Contestando</Chip> : <Chip>Apagado</Chip>) : undefined}
-      bajada="Contesta los WhatsApp de tu número: servicios, precios y horarios libres, y saca los turnos por vos.">
+    <SecCard titulo="Orbi en WhatsApp"
+      bajada="Contesta los WhatsApp de tu número y saca los turnos por vos.">
       {estado.caso === 'cargando' && <Cargando texto="Viendo cómo está Orbi…" />}
       {estado.caso === 'error' && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
@@ -50,17 +49,20 @@ export function TarjetaOrbi({ estado, instrucciones, guardando, onPrender, onIns
             <span style={{ flex: 1, minWidth: 0, fontSize: 14, color: 'var(--color-text)', fontWeight: 600 }}>Que Orbi conteste los mensajes</span>
             <Switch on={prendido} onChange={onPrender} label="Que Orbi conteste los mensajes de WhatsApp" />
           </div>
-          <ul style={{ margin: '12px 0 0', paddingLeft: 18, display: 'grid', gap: 6, fontSize: 13.5, lineHeight: 1.5, color: 'var(--color-body)' }}>
-            <li>Saca el turno él mismo: ofrece horarios, confirma los datos con la persona y lo reserva con las reglas de tu agenda (seña, confirmación, anticipación).</li>
-            <li>Cambia o cancela solo los turnos que esa persona sacó por WhatsApp, dentro de tus plazos. Entiende notas de voz.</li>
-            <li>Si hace falta una persona (un reclamo, algo fuera de tus plazos, algo de salud), deja de contestar en ese chat y te avisa por email.</li>
-            <li>Todo lo que escribe lo ves en tu app WhatsApp Business.</li>
-          </ul>
+          <p style={{ margin: '12px 0 0', fontSize: 13.5, lineHeight: 1.5, color: 'var(--color-body)' }}>Si hace falta una persona, deja de contestar en ese chat y te avisa por email.</p>
+          <Mas titulo="Qué puede hacer">
+            <ul style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 6, fontSize: 13.5, lineHeight: 1.5, color: 'var(--color-body)' }}>
+              <li>Saca el turno él mismo, con las reglas de tu agenda.</li>
+              <li>Cambia o cancela solo los turnos que esa persona sacó por WhatsApp, dentro de tus plazos.</li>
+              <li>Entiende notas de voz.</li>
+              <li>Lo que escribe lo ves en tu app WhatsApp Business.</li>
+            </ul>
+          </Mas>
           <div className="rv-campo" style={{ marginTop: 14 }}>
             <label htmlFor="tuc-orbi-instr">Indicaciones para Orbi (opcional)</label>
             <textarea id="tuc-orbi-instr" className="rv-textarea" rows={3} maxLength={MAX_INSTRUCCIONES} value={instrucciones} onChange={e => onInstrucciones(e.target.value)}
-              placeholder="Ej.: los sábados atendemos solo con turno. Si preguntan por estacionamiento, hay uno en la esquina." />
-            <span className="rv-ayuda">{instrucciones.length}/{MAX_INSTRUCCIONES}</span>
+              placeholder="Ej.: los sábados atendemos solo con turno." />
+            {instrucciones.length >= MAX_INSTRUCCIONES * 0.85 && <span className="rv-ayuda">{instrucciones.length}/{MAX_INSTRUCCIONES}</span>}
           </div>
           {(instrucciones.trim() || null) !== (bot.instrucciones ?? null) && (
             <Boton variant="primary" size="sm" onClick={onGuardarInstrucciones} disabled={guardando}>{guardando ? 'Guardando…' : 'Guardar indicaciones'}</Boton>

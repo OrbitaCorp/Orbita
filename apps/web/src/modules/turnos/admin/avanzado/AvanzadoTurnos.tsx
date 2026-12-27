@@ -111,7 +111,6 @@ function Hub({ rubro, avisar, plan, onVerPlanes }: Omit<Props, 'servicios'>) {
 
   const recomendadas = FUNCIONES.filter(f => f.recomendada(rubro))
   const hayRecomendadas = recomendadas.length > 0
-  const nActivas = FUNCIONES.filter(f => activas[f.id]).length // lo guardado de funciones que ya no existen no cuenta
   const q = busca.trim().toLowerCase()
   const visibles = (f: Funcion) =>
     (filtro === 'todas' || (filtro === 'recomendadas' ? f.recomendada(rubro) : activas[f.id]))
@@ -119,32 +118,26 @@ function Hub({ rubro, avisar, plan, onVerPlanes }: Omit<Props, 'servicios'>) {
   const hayAlguna = FUNCIONES.some(visibles)
   const clientes = pluralCliente(rubro).toLowerCase()
   const filtros: { id: Filtro; label: string }[] = [
-    { id: 'todas', label: `Todas (${FUNCIONES.length})` },
-    ...(hayRecomendadas ? [{ id: 'recomendadas' as const, label: `Recomendadas (${recomendadas.length})` }] : []),
-    { id: 'activas', label: `Activas (${nActivas})` },
+    { id: 'todas', label: 'Todas' },
+    ...(hayRecomendadas ? [{ id: 'recomendadas' as const, label: 'Recomendadas' }] : []),
+    { id: 'activas', label: 'Activas' },
   ]
 
   return (
     <div className="rv-pagina">
       <style>{CSS_AVANZADO}</style>
       <Encabezado
-        rotulo={aviso?.tipo === 'frena' ? 'Se suma a tu plan' : aviso ? 'En tu prueba gratis' : 'Incluido en tu plan'}
         titulo="Avanzado"
-        bajada={<>
-          {FUNCIONES.length} herramientas para llenar huecos, cobrar mejor y que tus {clientes} vuelvan.
-          {hayRecomendadas
-            ? <> Las recomendadas son las que mejor le calzan a {rubro.label.toLowerCase()}.</>
-            : <> Para {rubro.label.toLowerCase()} sirven todas por igual: elegí por lo que más te importa hoy.</>}
-        </>}
-        acciones={<span className="rv-chip rv-chip--primario" role="status"><b className="rv-num">{nActivas}</b> de {FUNCIONES.length} activas</span>}
+        bajada={`Para que tus ${clientes} vuelvan y cobrar mejor.`}
       />
 
       {aviso && onVerPlanes && <AvisoPlan aviso={aviso} onVerPlanes={onVerPlanes} />}
 
-      <div className="tua-barra">
+      {/* Con pocas funciones entran todas a la vista: buscar y filtrar sobra. */}
+      {FUNCIONES.length > 6 && <div className="tua-barra">
         <Buscador value={busca} onChange={setBusca} placeholder="Buscar una función" />
         <Segmentado label="Filtrar funciones" valor={filtro} onChange={setFiltro} opciones={filtros} />
-      </div>
+      </div>}
 
       <div aria-live="polite" className="rv-sr">{hayAlguna ? `${FUNCIONES.filter(visibles).length} funciones` : 'Ninguna función coincide'}</div>
 
@@ -157,11 +150,7 @@ function Hub({ rubro, avisar, plan, onVerPlanes }: Omit<Props, 'servicios'>) {
         return (
           <section key={g.id} aria-labelledby={`tua-g-${g.id}`} className="tua-grupo">
             <div className="tua-grupo-cab">
-              <span className="tuc-card-ico" aria-hidden><g.Icon size={16} strokeWidth={1.7} /></span>
-              <div>
-                <h2 id={`tua-g-${g.id}`} className="rv-h2">{g.label}</h2>
-                <p className="tuc-card-bajada">{g.desc}</p>
-              </div>
+              <h2 id={`tua-g-${g.id}`} className="rv-h2">{g.label}</h2>
             </div>
             <div className="tua-hub">
               {lista.map(f => <TarjetaFuncion key={f.id} f={f} rubro={rubro} activa={activas[f.id]} cerrada={cerrada(f)} onAbrir={() => (cerrada(f) ? onVerPlanes?.() : irA(f.id))} />)}
@@ -188,16 +177,16 @@ function TarjetaFuncion({ f, rubro, activa, cerrada, onAbrir }: { f: Funcion; ru
   const rec = f.recomendada(rubro)
   return (
     <button type="button" onClick={onAbrir} className="rv-card rv-card--accion tua-funcion" aria-label={`${f.label}. ${cerrada ? 'Es del Avanzado' : activa ? 'Activo' : 'Inactivo'}${rec ? `. Recomendado para ${rubro.label}` : ''}. ${cerrada ? 'Ver planes' : 'Configurar'}`}>
-      <span className="tuc-card-ico" aria-hidden><f.Icon size={16} strokeWidth={1.7} /></span>
+      <f.Icon size={18} strokeWidth={1.6} aria-hidden style={{ color: 'var(--color-muted)' }} />
       <span className="tua-funcion-txt">
         <span className="tua-funcion-tit">
           <span className="rv-h3">{f.label}</span>
-          {rec && <span className="rv-chip rv-chip--primario" style={{ height: 22, fontSize: 11 }}><Sparkles size={11} aria-hidden />Recomendado</span>}
+          {rec && !activa && <span style={{ fontSize: 12.5, color: 'var(--chip-primary-fg)' }}>Recomendado</span>}
         </span>
         <span className="tua-funcion-desc" style={{ display: 'block' }}>{f.desc}</span>
       </span>
       <span className="tua-funcion-lado">
-        {cerrada ? <span className="rv-chip">Con Avanzado</span> : <BadgeEstado on={activa} />}
+        {!cerrada && activa && <BadgeEstado on />}
         <span className="tua-funcion-ir"><span>{cerrada ? 'Ver planes' : 'Configurar'}</span><ArrowRight size={15} aria-hidden /></span>
       </span>
     </button>

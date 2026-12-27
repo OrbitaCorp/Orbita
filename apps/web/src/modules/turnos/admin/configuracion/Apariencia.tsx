@@ -17,23 +17,15 @@
 // descripción y el logo se cargan en Datos del negocio. En la demo, el botón, el
 // logo, las secciones y los textos siguen siendo de muestra, en memoria.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import {
-  Sparkles, Droplets, Type, Square, Image as ImageIcon, LayoutTemplate, PanelsTopLeft, AlignLeft,
-  Check, Upload, GripVertical, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Lock, Eye, X, Trash2, Info, RotateCcw,
-  MonitorSmartphone, Smartphone, type LucideIcon,
-} from 'lucide-react'
+import { Sparkles, Check, Upload, GripVertical, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Eye, X, Trash2, RotateCcw } from 'lucide-react'
 import { DISENOS_SIMPLE, useNegocioDemo, type AparienciaDemo, type DisenoSimple, type FormaSitio } from '@/modules/turnos/datos/negocio'
 import { useOrigenTurnos } from '@/modules/turnos/datos/origen'
 import type { AparienciaGuardada, EscrituraApariencia } from '@/modules/turnos/datos/origen/negocioApi'
 import { SkeletonVista } from '@/design-system/reservas/skeleton'
 import { achicarFoto } from '@/lib/achicarImagen'
 import { temaDe } from '@/modules/turnos/storefront/tema'
-import {
-  cargarFuentesTurnos, plantillaEnUso, plantillasPara, temaConPlantilla, paletaCon,
-  TIPOGRAFIAS, tipografiaPorId, RADIOS, radioDeTema, ESTILOS_BOTON, seccionesIniciales, fotosPara,
-  botonesSugeridos, esHex, iniciales, subdominioDe, vozDe, type EstiloBoton, type Paleta, type PlantillaSitio,
-} from './datos'
-import { Encabezado, SecCard, Rotulo, Switch, Campo, Chip, Boton, Vacio, type PropsTab } from './ui'
+import { cargarFuentesTurnos, plantillaEnUso, plantillasPara, temaConPlantilla, paletaCon, TIPOGRAFIAS, tipografiaPorId, RADIOS, radioDeTema, ESTILOS_BOTON, seccionesIniciales, fotosPara, botonesSugeridos, esHex, iniciales, subdominioDe, type EstiloBoton, type Paleta, type PlantillaSitio } from './datos'
+import { Encabezado, SecCard, Rotulo, Switch, Campo, Boton, Vacio, type PropsTab } from './ui'
 import { BarraGuardar, useBorrador } from '@/design-system/reservas/piezas'
 import VistaPrevia, { armarPisar, CSS_VISTA_PREVIA } from './VistaPrevia'
 import { MiniSitio, TarjetaPlantilla, datosMini, CSS_MINI, CSS_PLANTILLA } from './MiniSitio'
@@ -61,20 +53,15 @@ interface Ap {
   boton: string
 }
 
-const FORMAS: { id: FormaSitio; Icon: LucideIcon; titulo: string; texto: string }[] = [
-  { id: 'web', Icon: PanelsTopLeft, titulo: 'Sitio web completo', texto: 'Portada, servicios y precios, equipo, nosotros, fotos y cómo llegar. El botón de reservar acompaña toda la página.' },
-  { id: 'simple', Icon: Smartphone, titulo: 'Página simple', texto: 'Una sola pantalla: tu portada, tu logo, el nombre, una descripción corta y el botón. Se toca y se reserva, paso a paso.' },
+const FORMAS: { id: FormaSitio; titulo: string; texto: string }[] = [
+  { id: 'web', titulo: 'Sitio web completo', texto: 'Portada, servicios, equipo, fotos y cómo llegar.' },
+  { id: 'simple', titulo: 'Página simple', texto: 'Una sola pantalla, con el botón de reservar.' },
 ]
-// Lo que muestra la página simple, que no tiene secciones para ordenar.
-const EN_SIMPLE = ['Foto de portada', 'Logo y nombre', 'Descripción corta', 'Botón de reservar', 'Dónde y cuándo atendés', 'Beneficios de la cuenta, si los ofrecés']
 
 // Los cinco diseños de la página simple: mismo contenido, otra composición.
-const DISENOS: { id: DisenoSimple; titulo: string; texto: string }[] = [
-  { id: 'tarjeta', titulo: 'Tarjeta', texto: 'La foto arriba y una tarjeta con todo lo demás.' },
-  { id: 'portada', titulo: 'Portada', texto: 'La foto ocupa la pantalla y el texto va encima.' },
-  { id: 'partida', titulo: 'Partida', texto: 'Foto a un lado y texto al otro; en el celular, apilados.' },
-  { id: 'editorial', titulo: 'Editorial', texto: 'El nombre bien grande y la foto como una lámina.' },
-  { id: 'enlaces', titulo: 'Enlaces', texto: 'Logo al centro y botones uno debajo del otro.' },
+const DISENOS: { id: DisenoSimple; titulo: string }[] = [
+  { id: 'tarjeta', titulo: 'Tarjeta' }, { id: 'portada', titulo: 'Portada' }, { id: 'partida', titulo: 'Partida' },
+  { id: 'editorial', titulo: 'Editorial' }, { id: 'enlaces', titulo: 'Enlaces' },
 ]
 
 /** Los valores de fábrica de una plantilla: lo que se pisa al elegirla. */
@@ -113,7 +100,6 @@ function AparienciaReal({ escritura, ...props }: PropsApariencia & { escritura: 
 }
 
 function Editor({ rubro, avisar, real, onGuardada }: PropsApariencia & { real?: ApReal }) {
-  const voz = vozDe(rubro)
   const orden = useMemo(() => plantillasPara(rubro), [rubro])
 
   // Lo que se guarda en el negocio de la demo: el tipo de página, el diseño de la
@@ -252,11 +238,8 @@ function Editor({ rubro, avisar, real, onGuardada }: PropsApariencia & { real?: 
       {/* Las hojas de la miniatura, la tarjeta de plantilla y la vista previa viven en sus archivos; se montan acá, una vez. */}
       <style>{CSS_MINI + CSS_PLANTILLA + CSS_VISTA_PREVIA + CSS_APARIENCIA}</style>
       <Encabezado
-        rotulo="Tu sitio"
         titulo="Apariencia"
-        bajada="La identidad de tu sitio de reservas: elegí una plantilla y ajustala a tu marca. Cada cambio se ve al instante en la vista previa."
         acciones={<>
-          <Chip tono={cambiado ? 'aviso' : 'ok'}>{cambiado ? 'Cambios sin guardar' : <><Check size={12} strokeWidth={3} aria-hidden />Publicado</>}</Chip>
           <span className="tuc-solo-angosto"><Boton variant="outline" icon={<Eye size={15} aria-hidden />} onClick={() => setPreviewAbierta(true)}>Ver vista previa</Boton></span>
           <span className="tuc-solo-ancho"><Boton variant="primary" disabled={!cambiado} onClick={guardar}>Guardar cambios</Boton></span>
         </>}
@@ -264,15 +247,13 @@ function Editor({ rubro, avisar, real, onGuardada }: PropsApariencia & { real?: 
 
       {/* ── Tipo de página (un negocio real, por ahora, tiene la página simple) ── */}
       {!real && <section aria-labelledby="tuc-forma-tit" className="tuc-forma-zona">
-        <h2 id="tuc-forma-tit" className="rv-h2" style={{ display: 'flex', alignItems: 'center', gap: 8 }}><MonitorSmartphone size={16} aria-hidden style={{ color: 'var(--color-primary)' }} />Tipo de página</h2>
-        <p className="tuc-card-bajada">Lo que ven tus {voz.clientes} al entrar a tu link. Las dos llevan tus colores y el botón de reservar, y en las dos se reserva sin registrarse.</p>
+        <h2 id="tuc-forma-tit" className="rv-h2">Tipo de página</h2>
         <div role="radiogroup" aria-labelledby="tuc-forma-tit" className="tuc-grid-2 tuc-formas">
           {FORMAS.map(f => {
             const a = forma === f.id
             return (
               <button key={f.id} type="button" role="radio" aria-checked={a} onClick={() => setFormaBorrador(f.id)} className="tuc-opcion tuc-forma">
                 <span className="tuc-opcion-tilde" aria-hidden><Check size={12} strokeWidth={3} /></span>
-                <span className="tuc-forma-ico" aria-hidden><f.Icon size={19} strokeWidth={1.7} /></span>
                 <span style={{ minWidth: 0 }}>
                   <span className="tuc-forma-tit">{f.titulo}</span>
                   <span className="tuc-forma-txt">{f.texto}</span>
@@ -287,8 +268,7 @@ function Editor({ rubro, avisar, real, onGuardada }: PropsApariencia & { real?: 
       <section aria-label="Plantilla" className="tuc-riel-zona">
         <div className="tuc-riel-cab">
           <div style={{ minWidth: 0, flex: '1 1 260px' }}>
-            <h2 className="rv-h2" style={{ display: 'flex', alignItems: 'center', gap: 8 }}><Sparkles size={16} aria-hidden style={{ color: 'var(--color-primary)' }} />Plantilla</h2>
-            <p className="tuc-card-bajada">El punto de partida: {orden.length} identidades completas, pensadas para {rubro.label.toLowerCase()}. Elegí una y ajustala abajo.</p>
+            <h2 className="rv-h2">Plantilla</h2>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             {tocada && <button type="button" className="tuc-link" onClick={() => elegir(plantilla)}><RotateCcw size={13} aria-hidden />Volver a los valores de {plantilla.nombre}</button>}
@@ -316,15 +296,13 @@ function Editor({ rubro, avisar, real, onGuardada }: PropsApariencia & { real?: 
 
           {/* El diseño de la página simple va acá, al lado de la vista previa: se elige viendo cómo queda. */}
           {simple && (
-            <SecCard titulo="Diseño de la página simple" Icon={LayoutTemplate} bajada="El mismo contenido, compuesto de cinco formas. Tocá uno y miralo en la vista previa de al lado."
-              badge={<Chip tono="primario">{DISENOS.find(d => d.id === diseno)?.titulo}</Chip>}>
+            <SecCard titulo="Diseño de la página simple">
               <div role="radiogroup" aria-label="Diseño de la página simple" className="tuc-disenos">
                 {DISENOS.map(d => (
                   <button key={d.id} type="button" role="radio" aria-checked={diseno === d.id} onClick={() => setDisenoBorrador(d.id)} className="tuc-opcion tuc-diseno">
                     <span className="tuc-opcion-tilde" aria-hidden><Check size={12} strokeWidth={3} /></span>
                     <BocetoSimple diseno={d.id} c={paleta} radio={radioPx} />
                     <span className="tuc-forma-tit" style={{ marginTop: 10 }}>{d.titulo}</span>
-                    <span className="tuc-forma-txt">{d.texto}</span>
                   </button>
                 ))}
               </div>
@@ -332,7 +310,7 @@ function Editor({ rubro, avisar, real, onGuardada }: PropsApariencia & { real?: 
             </SecCard>
           )}
 
-          <SecCard titulo="Colores" Icon={Droplets} bajada={`La paleta de ${plantilla.nombre}, con el acento que elijas para botones, links y detalles.`}>
+          <SecCard titulo="Colores">
             <div role="radiogroup" aria-label="Paleta de colores" className="tuc-paletas">
               {plantilla.acentos.map((c, i) => {
                 const a = c.toLowerCase() === vestido.color.toLowerCase()
@@ -367,7 +345,7 @@ function Editor({ rubro, avisar, real, onGuardada }: PropsApariencia & { real?: 
             {!esHex(vestido.color) && <div id="tuc-hex-error" role="alert" style={{ fontSize: 12, color: 'var(--color-error)', marginTop: 8 }}>Escribilo como #RRGGBB, por ejemplo #C9A36A. Mientras tanto se usa el color de la plantilla.</div>}
           </SecCard>
 
-          <SecCard titulo="Tipografía" Icon={Type} bajada="Un par de letras: una para títulos y otra para textos. Cada muestra está escrita con su propia letra.">
+          <SecCard titulo="Tipografía">
             <div role="radiogroup" aria-label="Tipografía" className="tuc-grid-2">
               {TIPOGRAFIAS.map(t => {
                 const a = t.id === tipo.id
@@ -375,18 +353,14 @@ function Editor({ rubro, avisar, real, onGuardada }: PropsApariencia & { real?: 
                   <button key={t.id} type="button" role="radio" aria-checked={a} onClick={() => vestir({ tipo: t.id })} className="tuc-opcion" aria-label={`${t.nombre}: ${t.titulo} para títulos y ${t.texto} para textos`}>
                     <span className="tuc-opcion-tilde" aria-hidden><Check size={12} strokeWidth={3} /></span>
                     <span style={{ display: 'block', fontFamily: t.fh, fontSize: 23, fontWeight: t.peso, color: 'var(--color-text)', lineHeight: 1.1, textTransform: t.mayus ? 'uppercase' : 'none', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', paddingRight: 24 }}>{ap.nombre || 'Tu negocio'}</span>
-                    <span style={{ display: 'block', fontFamily: t.fb, fontSize: 12.5, color: 'var(--color-body)', marginTop: 7, lineHeight: 1.45 }}>Elegí día y horario en segundos, desde el celular.</span>
-                    <span style={{ display: 'flex', alignItems: 'baseline', gap: 6, marginTop: 12, flexWrap: 'wrap' }}>
-                      <span style={{ fontSize: 12, fontWeight: 700, color: a ? 'var(--chip-primary-fg)' : 'var(--color-text)' }}>{t.nombre}</span>
-                      <span className="rv-rotulo" style={{ textTransform: 'none', letterSpacing: 0, fontSize: 11, color: 'var(--color-body)' }}>{t.titulo} + {t.texto}</span>
-                    </span>
+                    <span style={{ display: 'block', fontFamily: t.fb, fontSize: 12.5, color: a ? 'var(--chip-primary-fg)' : 'var(--color-body)', marginTop: 8 }}>{t.nombre}</span>
                   </button>
                 )
               })}
             </div>
           </SecCard>
 
-          <SecCard titulo="Bordes y botones" Icon={Square} bajada="Qué tan redondeados se ven botones, tarjetas y fotos, y cómo se dibuja el botón de reservar.">
+          <SecCard titulo="Bordes y botones">
             <Rotulo>Bordes</Rotulo>
             <div role="radiogroup" aria-label="Bordes" className="tuc-grid-4">
               {RADIOS.map(r => {
@@ -414,7 +388,6 @@ function Editor({ rubro, avisar, real, onGuardada }: PropsApariencia & { real?: 
                     <span aria-hidden className="tuc-boton-muestra" style={{ background: paleta.bg, border: `1px solid ${paleta.border}` }}>{muestraBoton(e.id, 'Reservar')}</span>
                     <span className="tuc-boton-txt">
                       <span style={{ display: 'block', fontSize: 12.5, fontWeight: a ? 700 : 600, color: a ? 'var(--chip-primary-fg)' : 'var(--color-text)' }}>{e.label}</span>
-                      <span style={{ display: 'block', fontSize: 11.5, color: 'var(--color-body)' }}>{e.ayuda}</span>
                     </span>
                   </button>
                 )
@@ -423,27 +396,26 @@ function Editor({ rubro, avisar, real, onGuardada }: PropsApariencia & { real?: 
             </>}
           </SecCard>
 
-          {!real && <SecCard titulo="Logo" Icon={ImageIcon} bajada="Va en el encabezado del sitio y en los mensajes de WhatsApp.">
+          {!real && <SecCard titulo="Logo">
             <Logo ap={ap} tipoFh={tipo.fh} color={paleta.primary} sobre={paleta.onPrimary} onLogo={v => b.set('logo', v)} onMonograma={v => b.set('monograma', v)} />
           </SecCard>}
 
-          <SecCard titulo="Portada" Icon={LayoutTemplate} bajada="Lo primero que ven al entrar: la foto grande y el botón para reservar.">
+          <SecCard titulo="Portada">
             {/* La página simple tiene una sola composición: la foto arriba y todo lo demás debajo. */}
             {!simple && <Rotulo>Diseño de la portada</Rotulo>}
             <div role="radiogroup" aria-label="Diseño de la portada" className="tuc-grid-2" style={{ marginBottom: 18, ...(simple ? { display: 'none' } : null) }}>
-              {([['sangre', 'A sangre', 'Foto de fondo, texto encima'], ['partido', 'Partida', 'Texto a un lado, foto al otro']] as const).map(([id, titulo, ayuda]) => {
+              {([['sangre', 'Foto de fondo'], ['partido', 'Foto al costado']] as const).map(([id, titulo]) => {
                 const a = hero === id
                 return (
                   <button key={id} type="button" role="radio" aria-checked={a} onClick={() => b.set('hero', id)} className="tuc-opcion tuc-opcion--mini">
                     <span className="tuc-opcion-tilde" aria-hidden><Check size={12} strokeWidth={3} /></span>
                     <span className="tuc-opcion-marco"><MiniSitio tema={{ ...temaActual, hero: id }} datos={datos} boton={estiloBoton} /></span>
                     <span style={{ display: 'block', fontSize: 13, fontWeight: 600, color: a ? 'var(--chip-primary-fg)' : 'var(--color-text)', marginTop: 10 }}>{titulo}</span>
-                    <span style={{ display: 'block', fontSize: 11.5, color: 'var(--color-body)' }}>{ayuda}</span>
                   </button>
                 )
               })}
             </div>
-            <Rotulo ayuda="Horizontal y de al menos 1600 px de ancho se ve mejor.">Foto de portada</Rotulo>
+            <Rotulo ayuda="Mejor horizontal y grande.">Foto de portada</Rotulo>
             <div role="radiogroup" aria-label="Foto de portada" className="tuc-fotos">
               <label className="tuc-subir">
                 <Upload size={17} aria-hidden />Subir foto
@@ -461,24 +433,8 @@ function Editor({ rubro, avisar, real, onGuardada }: PropsApariencia & { real?: 
             </div>
           </SecCard>
 
-          {simple && (
-            <SecCard titulo="Qué muestra tu página" Icon={Smartphone} bajada="La página simple es una sola pantalla: no tiene secciones para prender ni ordenar.">
-              <ul className="tuc-simple-lista">
-                {EN_SIMPLE.map(x => <li key={x}><Check size={14} strokeWidth={2.6} aria-hidden />{x}</li>)}
-              </ul>
-            </SecCard>
-          )}
-
-          <SecCard titulo="Secciones de la página" Icon={PanelsTopLeft} bajada="Prendé, apagá y ordená lo que se muestra debajo de la portada: arrastrando o con las flechas." style={simple ? { display: 'none' } : undefined}
-            badge={<Chip tono="primario"><span className="rv-num">{ap.secciones.filter(s => s.on).length}/{ap.secciones.length}</span> visibles</Chip>}>
+          <SecCard titulo="Secciones de la página" bajada="Se ordenan arrastrando o con las flechas." style={simple ? { display: 'none' } : undefined}>
             <ol style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <li style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 12, background: 'var(--color-surface)', border: '1px dashed var(--color-border-strong)' }}>
-                <Lock size={15} aria-hidden style={{ color: 'var(--color-subtle)', flexShrink: 0 }} />
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--color-text)' }}>Portada</div>
-                  <div style={{ fontSize: 12, color: 'var(--color-muted)' }}>Siempre va primero</div>
-                </div>
-              </li>
               {ap.secciones.map((s, i) => {
                 const m = metaSecciones.find(x => x.id === s.id)
                 if (!m) return null
@@ -496,10 +452,8 @@ function Editor({ rubro, avisar, real, onGuardada }: PropsApariencia & { real?: 
                     onDrop={e => { e.preventDefault(); soltarEn(i) }}
                     onDragEnd={() => setArrastra(null)}>
                     <GripVertical size={16} aria-hidden style={{ color: 'var(--color-subtle)', flexShrink: 0 }} />
-                    <span className="tuc-fila-ico" aria-hidden style={s.on ? { background: 'var(--color-primary-bg)', color: 'var(--color-primary)' } : undefined}><m.Icon size={15} strokeWidth={1.7} /></span>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--color-text)' }}>{m.label}</div>
-                      <div className="tuc-seccion-ayuda">{m.ayuda}</div>
                     </div>
                     <div style={{ display: 'flex', gap: 2, flexShrink: 0 }}>
                       <BotonFlecha label={`Subir ${m.label}`} disabled={i === 0} onClick={() => mover(-1)}><ChevronUp size={15} /></BotonFlecha>
@@ -513,12 +467,12 @@ function Editor({ rubro, avisar, real, onGuardada }: PropsApariencia & { real?: 
           </SecCard>
 
           {real ? (
-            <SecCard titulo="Nombre, descripción y logo" Icon={AlignLeft} bajada="Son los de tu negocio: se cambian en Configuración → Datos del negocio y se ven acá y en tu página.">
+            <SecCard titulo="Nombre, descripción y logo" bajada="Se cambian en Datos del negocio.">
               <a className="tuc-link" href="?vista=configuracion&tab=negocio">Ir a Datos del negocio</a>
             </SecCard>
           ) : (
-          <SecCard titulo="Textos" Icon={AlignLeft} bajada="Lo que dice la portada. Cortito se lee mejor en el celular.">
-            <Campo label="Nombre visible" value={ap.nombre} onChange={v => b.set('nombre', v)} maxLength={40} ayuda="Puede ser distinto de la razón social." />
+          <SecCard titulo="Textos">
+            <Campo label="Nombre visible" value={ap.nombre} onChange={v => b.set('nombre', v)} maxLength={40} />
             <Campo label={simple ? 'Descripción corta' : 'Frase principal'} value={ap.frase} onChange={v => b.set('frase', v)} maxLength={90} area />
             <Campo label="Texto del botón principal" value={ap.boton} onChange={v => b.set('boton', v)} maxLength={24} style={{ marginBottom: 8 }} />
             <div role="group" aria-label="Textos sugeridos para el botón" style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
@@ -598,10 +552,7 @@ function BocetoSimple({ diseno, c, radio }: { diseno: DisenoSimple; c: Paleta; r
 
 function NotaAproximada() {
   return (
-    <p style={{ display: 'flex', gap: 7, alignItems: 'flex-start', fontSize: 12, color: 'var(--rv-tinta-fondo, var(--color-muted))', margin: '12px 2px 0', lineHeight: 1.5 }}>
-      <Info size={13} aria-hidden style={{ flexShrink: 0, marginTop: 2 }} />
-      <span>La vista previa muestra tu sitio con la plantilla, el acento, la letra, los bordes y la foto que elegiste: es lo que se guarda. El diseño de la portada, el estilo del botón, los textos, el logo y el orden de las secciones se ven en las miniaturas.</span>
-    </p>
+    <p style={{ fontSize: 12, color: 'var(--rv-tinta-fondo, var(--color-muted))', margin: '12px 2px 0', lineHeight: 1.5 }}>Es una vista previa: algunos detalles se ven recién en tu página.</p>
   )
 }
 
@@ -653,7 +604,6 @@ export const CSS_APARIENCIA = `
   .tuc-forma-zona > .tuc-card-bajada, .tuc-riel-cab .tuc-card-bajada { color: var(--rv-tinta-fondo, var(--color-muted)); }
   .tuc-formas { margin-top: 12px; max-width: 900px; }
   .tuc-forma { display: flex; align-items: flex-start; gap: 12px; text-align: left; padding: 14px 46px 14px 14px; }
-  .tuc-forma-ico { width: 40px; height: 40px; border-radius: 11px; flex-shrink: 0; display: grid; place-items: center; color: var(--color-primary); background: var(--color-primary-bg); }
   .tuc-forma-tit { display: block; font-size: 14px; font-weight: 600; color: var(--color-text); transition: color 160ms ease; }
   .tuc-forma[aria-checked='true'] .tuc-forma-tit { color: var(--chip-primary-fg); }
   .tuc-forma-txt { display: block; margin-top: 3px; font-size: 12.5px; line-height: 1.5; color: var(--color-muted); }
@@ -662,9 +612,6 @@ export const CSS_APARIENCIA = `
   .tuc-diseno { display: flex; flex-direction: column; text-align: left; padding: 10px 10px 12px; }
   .tuc-diseno .tuc-opcion-tilde { z-index: 2; top: 16px; right: 16px; }
   .tuc-boceto { position: relative; display: block; width: 100%; aspect-ratio: 9 / 13; border-radius: 10px; border: 1px solid; overflow: hidden; }
-  .tuc-simple-lista { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; font-size: 13px; color: var(--color-body); }
-  .tuc-simple-lista li { display: flex; align-items: flex-start; gap: 8px; line-height: 1.45; }
-  .tuc-simple-lista svg { flex-shrink: 0; margin-top: 3px; color: var(--color-success); }
   .tuc-riel-zona { margin: 0 0 26px; min-width: 0; }
   .tuc-riel-cab { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
   .tuc-riel-flechas { display: inline-flex; gap: 6px; }
@@ -709,10 +656,9 @@ export const CSS_APARIENCIA = `
 
   .tuc-seccion { display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 8px; }
   .tuc-seccion > *, .tuc-seccion { transition: opacity 200ms ease, border-color 160ms ease, box-shadow 200ms ease; }
-  .tuc-seccion[data-on='false'] > div:nth-of-type(1), .tuc-seccion[data-on='false'] > .tuc-fila-ico { opacity: 0.55; }
+  .tuc-seccion[data-on='false'] > div:nth-of-type(1) { opacity: 0.55; }
   .tuc-seccion[draggable='true'] { cursor: grab; }
   .tuc-seccion[data-arrastra='true'] { opacity: 0.5; border-style: dashed; border-color: var(--color-primary); }
-  .tuc-seccion-ayuda { font-size: 12px; color: var(--color-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tuc-cerrar-claro { width: 44px; height: 44px; border-radius: 12px; background: rgba(255,255,255,0.14); border: none; color: #fff; cursor: pointer; display: grid; place-items: center; transition: background 150ms ease; }
 
   @media (hover: hover) {
@@ -729,12 +675,10 @@ export const CSS_APARIENCIA = `
     .tuc-solo-ancho { display: none; }
     .tuc-riel-flechas { display: none; }
     .tuc-disenos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .tuc-seccion-ayuda { display: none; }
     .tuc-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
   @media (max-width: 560px) {
-    .tuc-simple-lista { grid-template-columns: minmax(0, 1fr); }
-    .tuc-grid-2 { grid-template-columns: minmax(0, 1fr); }
+      .tuc-grid-2 { grid-template-columns: minmax(0, 1fr); }
     .tuc-grid-3 { grid-template-columns: minmax(0, 1fr); }
     .tuc-grid-3 > .tuc-opcion--centro { flex-direction: row; text-align: left; }
     .tuc-grid-3 > .tuc-opcion--centro > .tuc-boton-muestra { width: 132px; flex-shrink: 0; }

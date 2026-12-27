@@ -3,12 +3,12 @@
 // ganancias" anota lo que gasta de su bolsillo, que no ve nadie más, y mira los adelantos que le dieron.
 import { Cargando } from '@/design-system/reservas/Cargando'
 import { useState } from 'react'
-import { Check, Plus } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { Modal, Vacio } from '@/design-system/reservas/piezas'
 import { VerTutorial } from './TutorialTurnos'
 import { diasEntre, fechaNumerica } from '@/lib/reservas/fechas'
 import { Campo, Dos, Rotulo, Segmentado, Selector } from './configuracion/ui'
-import { DatoFila } from './piezasPanel'
+import { DatoFila, ErrorCampo } from './piezasPanel'
 import { hoyISO, plata, type Persona } from '../datos/equipo'
 import { CONCEPTOS, movimientosEntre, sumaDe, type Movimiento, type MovimientoNuevo, type TipoMovimiento } from '../datos/movimientos'
 
@@ -76,11 +76,8 @@ export default function GastosTurnos({ propio, solo, personas, movimientos, erro
           <div className="rv-rotulo" style={{ margin: '18px 0 2px' }}>En qué se fue</div>
           {porConcepto.map(([c, n]) => <DatoFila key={c} label={c}><span className="rv-num">{plata(n)}</span></DatoFila>)}
         </>}
-        <p className="rv-ayuda" style={{ margin: '14px 0 0' }}>
-          {propio ? 'Tus gastos los ves solo vos: el negocio no los puede ver.'
-            : solo ? 'Los gastos se restan de lo que facturaste en el período.'
-              : 'Un adelanto no es un gasto aparte: ya está adentro de lo que le corresponde a cada uno, y se descuenta de su próximo pago.'}
-        </p>
+        {propio ? <p className="rv-ayuda" style={{ margin: '14px 0 0' }}>Tus gastos los ves solo vos.</p>
+          : adelantos.length > 0 && <p className="rv-ayuda" style={{ margin: '14px 0 0' }}>Los adelantos no se restan acá: ya están en lo que le toca a cada uno.</p>}
       </section>
 
       <section className="rv-card rv-card--pad" aria-label="Movimientos">
@@ -89,7 +86,7 @@ export default function GastosTurnos({ propio, solo, personas, movimientos, erro
           {lista.length > 0 && boton}
         </div>
         {lista.length === 0
-          ? <Vacio titulo="Nada anotado en este período" texto={propio ? 'Anotá lo que gastás en herramientas, insumos o viajes y vas a saber cuánto te queda limpio.' : 'Anotá el alquiler, los insumos y los servicios para saber cuánto queda de verdad.'} accion={boton || undefined} />
+          ? <Vacio titulo="Nada anotado en este período" texto={propio ? 'Anotá lo que gastás y vas a saber cuánto te queda limpio.' : 'Anotá el alquiler, los insumos y la luz para saber cuánto queda.'} accion={boton || undefined} />
           : (todos ? lista : lista.slice(0, A_LA_VISTA)).map(m => {
             const adelanto = m.tipo === 'ADELANTO'
             const borrable = puedeAnotar && !(propio && adelanto) && !descontados.has(m.id)
@@ -143,13 +140,13 @@ function NuevoMovimiento({ propio, conAdelantos, personas, onCerrar, onCrear }: 
 
   return (
     <Modal
-      ancho={520} rotulo="Ganancias" titulo={adelanto ? 'Anotar un adelanto' : 'Anotar un gasto'}
-      bajada={propio ? 'Lo ves solo vos.' : adelanto ? 'Se descuenta solo de lo próximo que le pagues.' : 'Se resta de lo que queda para el negocio.'}
+      ancho={520} titulo={adelanto ? 'Anotar un adelanto' : 'Anotar un gasto'}
+      bajada={propio ? 'Lo ves solo vos.' : adelanto ? 'Se descuenta solo de su próximo pago.' : undefined}
       accion={<VerTutorial clave="ganancias/gasto" />}
       onCerrar={onCerrar} onEnviar={() => { if (!guardando) void guardar() }}
       pie={<>
         <button type="button" onClick={onCerrar} className="rv-btn">Cancelar</button>
-        <button type="submit" disabled={guardando} className="rv-btn rv-btn--primario"><Check size={16} /> {guardando ? 'Guardando…' : 'Guardar'}</button>
+        <button type="submit" disabled={guardando} className="rv-btn rv-btn--primario">{guardando ? 'Guardando…' : 'Guardar'}</button>
       </>}
     >
       {conAdelantos && personas.length > 0 && (
@@ -165,7 +162,7 @@ function NuevoMovimiento({ propio, conAdelantos, personas, onCerrar, onCrear }: 
       </Dos>
       <Campo label={adelanto ? 'Detalle (opcional)' : 'En qué'} value={concepto} onChange={setConcepto} maxLength={120} placeholder={adelanto ? 'Adelanto' : propio ? 'Navajas, viajes, un curso…' : 'Alquiler, insumos, luz…'} />
       {!adelanto && <div className="tu-gas-chips" role="group" aria-label="Gastos habituales">{CONCEPTOS[tipo].map(c => <button key={c} type="button" className="rv-chip rv-chip--borde" aria-pressed={concepto === c} onClick={() => setConcepto(c)}>{c}</button>)}</div>}
-      {error && <p role="alert" className="rv-nota rv-nota--aviso" style={{ margin: 0 }}>{error}</p>}
+      {error && <ErrorCampo>{error}</ErrorCampo>}
     </Modal>
   )
 }

@@ -81,11 +81,11 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                         { tipo: 'parrafo', texto: 'Es la primera pantalla. Arriba dice cuántos turnos hay hoy y si alguno falta confirmar: tocándolo se abre para confirmarlo o mandarle un recordatorio.' },
                         { tipo: 'campos', items: [
                             { label: 'Turnos hoy', texto: 'Los turnos del día.' },
-                            { label: 'Ocupación de hoy', texto: 'El tiempo tomado sobre el horario de atención de cada agenda.' },
+                            { label: 'Ocupación', texto: 'El tiempo tomado sobre el horario de atención de cada agenda.' },
                             { label: 'Ausencias', texto: 'Los que no vinieron.' },
                             { label: 'Ingresos estimados', texto: 'Lo que valen los turnos según el precio de cada servicio. Lo cobrado de verdad está en Ganancias.' },
                         ] },
-                        { tipo: 'parrafo', texto: 'Más abajo están el turno en curso, los próximos, la semana contra la pasada y los **huecos para ofrecer**: los ratos libres de acá al cierre en cada agenda. [[Compartir]] arma un mensaje con esos huecos y el link de reservas para mandarlo por WhatsApp o copiarlo.' },
+                        { tipo: 'parrafo', texto: 'Más abajo están los próximos turnos, la semana contra la pasada y los **huecos para ofrecer**: los ratos libres de acá al cierre en cada agenda. [[Compartir]] arma un mensaje con esos huecos y el link de reservas para mandarlo por WhatsApp o copiarlo.' },
                         { tipo: 'nota', variante: 'dato', texto: 'El Resumen se actualiza solo cada dos minutos mientras está abierto, y al volver a la pestaña: así entra lo que se reservó desde el sitio. Si no pudo traer los números, tocá [[Reintentar]].' },
                     ],
                 },
@@ -143,7 +143,7 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                             { label: 'Mandar recordatorio', texto: 'En un turno confirmado que todavía no llegó, [[Mandar recordatorio]] abre el mensaje de WhatsApp armado (ver Recordatorios y mensajes).' },
                         ] },
                         { tipo: 'parrafo', texto: 'Cuando el turno ya está atendido, ausente o cancelado, el botón de abajo es [[Agendar otro turno]], con la misma persona ya elegida.' },
-                        { tipo: 'nota', variante: 'dato', texto: 'Más abajo, el detalle muestra la ficha del cliente (visitas, última visita) y el historial del turno: cuándo se reservó, se confirmó, se movió o se canceló, y quién lo hizo.' },
+                        { tipo: 'nota', variante: 'dato', texto: 'Más abajo están los datos del cliente. **Historial** se abre al tocarlo: cuándo se reservó, se confirmó, se movió o se canceló, y quién lo hizo.' },
                     ],
                 },
                 {
@@ -245,7 +245,7 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                         { tipo: 'pasos', items: [
                             { titulo: 'Abrí el formulario', texto: 'En Equipo, tocá [[Invitar miembro]].' },
                             { titulo: 'Completá sus datos', texto: 'Nombre completo y email.' },
-                            { titulo: 'Elegí su rol', texto: 'De eso depende qué ve cuando entra al panel; abajo se ve qué puede hacer. Si su rol atiende turnos, entra con su agenda, en los días y el horario del negocio.' },
+                            { titulo: 'Elegí su rol', texto: 'De eso depende qué ve cuando entra al panel; abajo dice para qué es. Si su rol atiende turnos, entra con su agenda, en los días y el horario del negocio.' },
                             { titulo: 'Invitalo', texto: 'Tocá [[Enviar invitación]]. Le llega un email con el acceso y una contraseña temporal, que también podés copiar. Su agenda aparece como una columna más.' },
                             { titulo: 'Ajustá su agenda y cómo cobra', texto: 'Desde la pantalla que sigue, [[Agenda y pago]] abre su ficha: sus días y su horario, dónde atiende y cómo cobra (comisión, sueldo fijo, sueldo más comisión o alquiler, y cada cuánto se le liquida, que es lo que usa Ganancias). Guardalo con [[Guardar cambios]], o tocá [[Listo]] para dejarlo como entró.' },
                         ] },
@@ -258,7 +258,7 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                     id: 'roles', titulo: 'Roles y permisos',
                     pista: 'qué puede ver o hacer cada uno, crear un rol',
                     bloques: [
-                        { tipo: 'parrafo', texto: 'En Equipo, [[Roles y permisos]] lista los roles: qué puede hacer cada uno y quién lo tiene. Un rol se edita y vale para todos los que lo tienen.' },
+                        { tipo: 'parrafo', texto: 'En Equipo, [[Roles y permisos]] lista los roles: para qué es cada uno y quién lo tiene. Un rol se edita y vale para todos los que lo tienen.' },
                         { tipo: 'pasos', items: [
                             { titulo: 'Creá el rol', texto: 'Tocá [[Crear un rol]], ponele un nombre y, si querés, para qué es.' },
                             { titulo: 'Elegí desde dónde empezar', texto: 'De cero (solo ve su agenda) o copiando uno que ya existe.' },
@@ -377,11 +377,10 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                             { label: 'Cuándo se puede reservar', texto: 'La anticipación mínima, hasta cuánto antes se ve la agenda, cada cuánto se ofrecen horarios y el margen entre turnos.' },
                             { label: 'Confirmación', texto: '**Automática**, o **La reviso yo**: el turno queda pendiente hasta que lo aceptás desde la agenda.' },
                             { label: 'Seña', texto: 'Pedir seña para reservar: un porcentaje del precio o un monto fijo. Se cobra online si lo prendés en Pagos; si no, se coordina y se registra ahí.' },
-                            { label: 'Cancelaciones y cambios', texto: 'Hasta cuándo se cancela sin cargo, si se puede reprogramar y cuántas veces, y qué pasa con la seña.' },
-                            { label: 'Llegadas tarde', texto: 'La tolerancia.' },
-                            { label: 'Lista de espera', texto: 'El tiempo para aceptar un lugar antes de que pase al siguiente.' },
+                            { label: 'Cancelaciones y cambios', texto: 'Hasta cuándo se cancela sin cargo, si se puede reprogramar y cuántas veces, qué pasa con la seña y la tolerancia si alguien llega tarde.' },
+                            { label: 'Lista de espera', texto: 'Si un horario está lleno, se anotan. Si alguien cancela, el primero que esperaba se queda con el lugar.' },
                         ] },
-                        { tipo: 'parrafo', texto: '**Tu política, en palabras** arma el texto de cancelaciones y cambios: [[Copiar el texto]] lo copia para pegarlo en WhatsApp, Instagram o un cartel.' },
+                        { tipo: 'parrafo', texto: 'En **Cancelaciones y cambios**, tocá **Lo que leen tus clientes** para ver tu política escrita: [[Copiar el texto]] lo copia para pegarlo en WhatsApp, Instagram o un cartel.' },
                         { tipo: 'parrafo', texto: 'Los cambios se guardan con [[Guardar cambios]] en la barra de abajo, y [[Descartar]] vuelve a lo guardado. Valen para las reservas nuevas.' },
                     ],
                 },
@@ -403,7 +402,7 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                     id: 'que-avisa-orbita', titulo: 'Qué correos manda Órbita y cómo apagarlos',
                     pista: 'emails automáticos, avisos al dueño, avisos al barbero, resumen de la semana, turnos de hoy, gracias por venir',
                     bloques: [
-                        { tipo: 'parrafo', texto: 'En Recordatorios y mensajes, **Qué avisa Órbita por correo** muestra los correos que salen solos, sin costo, y tiene un interruptor para cada uno. Se guarda al tocarlo.' },
+                        { tipo: 'parrafo', texto: 'En Recordatorios y mensajes, **Qué avisa Órbita por correo** tiene los correos que salen solos, sin costo, agrupados según quién los recibe. Tocá un grupo para abrirlo: cada correo tiene su interruptor, que se guarda al tocarlo.' },
                         { tipo: 'campos', items: [
                             { label: 'A tus clientes, siempre', texto: 'Cuando reservan, cuando se confirma, cuando cambia el horario, cuando se cancela, cuando les toca un lugar de la lista de espera y cuando pagan la seña con Mercado Pago. Estos no se apagan.' },
                             { label: 'A tus clientes, si querés', texto: '**Gracias por venir**, al día siguiente, con el link para sacar otro turno. **Te esperábamos**, a quien faltó: viene apagado. Si ese mensaje ya sale solo por tu WhatsApp, no se repite por correo.' },
@@ -419,7 +418,7 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                     pista: 'precio por mensaje, cobro de Meta, cuánto se gasta por mes, mensajes gratis',
                     bloques: [
                         { tipo: 'parrafo', texto: 'Los mensajes que salen solos desde tu WhatsApp Business los cobra Meta, en dólares, a la tarjeta que cargás en tu cuenta de Meta. Órbita no te cobra los mensajes.' },
-                        { tipo: 'parrafo', texto: 'En Recordatorios y mensajes está el precio de cada uno y una tabla con lo que sería por mes, de 100 a 1.000 recordatorios. Meta puede cambiar los precios: el dato final está en su cuenta.' },
+                        { tipo: 'parrafo', texto: 'En Recordatorios y mensajes está el precio de cada uno. **Cuánto sería por mes** abre una tabla, de 100 a 1.000 recordatorios. Meta puede cambiar los precios: el dato final está en su cuenta.' },
                         { tipo: 'nota', variante: 'dato', texto: 'El recordatorio por email es gratis, y los mensajes que mandás vos desde tu WhatsApp con un toque tampoco los cobra Meta.' },
                     ],
                 },

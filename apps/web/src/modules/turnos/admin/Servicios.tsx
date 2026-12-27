@@ -8,30 +8,29 @@
 // cuando se quiera; eliminar lo borra de verdad, con confirmación. La lista
 // vive en PanelTurnos, así un servicio nuevo aparece también al agendar.
 import { useId, useState } from 'react'
-import { Plus, Globe, Pencil, Check, Pause, Play } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { Encabezado, Modal, Vacio } from '@/design-system/reservas/piezas'
 import { VerTutorial } from './TutorialTurnos'
-import { esSalud, pesos, duracionTxt, pideSena, senaDe, senaRotulo, senaTxt, type RubroTurnos } from '@/modules/turnos/datos'
+import { pesos, duracionTxt, pideSena, senaDe, senaRotulo, type RubroTurnos } from '@/modules/turnos/datos'
 import { Campo, Selector, Segmentado } from './configuracion/ui'
 import { ErrorCampo, Borrar, Buscador, Llave } from './piezasPanel'
 import { sinAcentos, type ServicioPanel } from '../datos/agenda'
 
 const DURACIONES = [10, 15, 20, 25, 30, 40, 45, 50, 60, 75, 90, 120, 150, 180, 240]
+/** Hasta cuántos servicios se ven sin buscador. */
+const POCOS = 6
 type Filtro = 'todos' | 'publicados' | 'pausados'
 
 const CSS = `
   .tu-sv-filtros { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
   .tu-sv-filtros > .tu-buscar { flex: 1 1 240px; }
   .tu-sv-nombre { display: flex; align-items: center; gap: 10px; min-width: 0; }
-  .tu-sv-ico { width: 34px; height: 34px; border-radius: 8px; flex-shrink: 0; display: grid; place-items: center; color: var(--color-primary); background: var(--color-primary-bg); }
   .tu-sv-nombre > div { min-width: 0; }
   .tu-sv-nombre b { display: block; font-size: 14px; font-weight: 600; color: var(--color-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tu-sv-nombre small { display: block; margin-top: 2px; font-size: 12.5px; color: var(--color-muted); }
-  .rv-tabla tr[data-pausado='true'] .tu-sv-ico { color: var(--color-muted); background: var(--color-surface-alt); }
   .rv-tabla tr[data-pausado='true'] td { color: var(--color-muted); }
   .tu-sv-acciones { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
-  .tu-sv-estado { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: var(--rv-r-sm); border: 1px solid var(--color-border); background: var(--color-surface); margin-bottom: 12px; }
-  .tu-sv-estado > svg { flex-shrink: 0; }
+  .tu-sv-estado { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 12px 0; border-top: 1px solid var(--color-border); }
   .tu-sv-estado > div { flex: 1; min-width: 0; }
   .tu-sv-estado b { display: block; font-size: 13.5px; font-weight: 600; color: var(--color-text); }
   .tu-sv-estado small { display: block; font-size: 12.5px; color: var(--color-muted); margin-top: 2px; line-height: 1.45; }
@@ -58,7 +57,6 @@ export default function Servicios({ rubro, servicios, onGuardar, onBorrar, onPau
   const [filtro, setFiltro] = useState<Filtro>('todos')
   const [editando, setEditando] = useState<ServicioPanel | null>(null)
   const texto = sinAcentos(q.trim())
-  const publicados = servicios.filter(s => s.estado === 'activo')
   const pausados = servicios.filter(s => s.estado === 'pausado')
   const lista = servicios
     .filter(s => filtro === 'todos' || (filtro === 'publicados' ? s.estado === 'activo' : s.estado === 'pausado'))
@@ -70,18 +68,17 @@ export default function Servicios({ rubro, servicios, onGuardar, onBorrar, onPau
     <div className="rv-pagina">
       <style>{CSS}</style>
       <Encabezado
-        rotulo={`${publicados.length} publicado${publicados.length === 1 ? '' : 's'}${pausados.length ? ` · ${pausados.length} pausado${pausados.length === 1 ? '' : 's'}` : ''}`}
         titulo="Servicios"
-        bajada="Lo que ofrecés, cuánto dura y cuánto sale. Lo publicado aparece en tu página de reservas; lo pausado queda guardado hasta que lo reanudes."
         acciones={<button type="button" onClick={() => nuevo()} className="rv-btn rv-btn--primario"><Plus size={16} /> Nuevo servicio</button>}
       />
 
-      <div className="tu-sv-filtros">
+      {/* Con pocos servicios se ven todos juntos: el buscador y el filtro aparecen cuando hacen falta. */}
+      {(servicios.length > POCOS || pausados.length > 0) && <div className="tu-sv-filtros">
         <Buscador value={q} onChange={setQ} placeholder="Buscar servicios" />
         <Segmentado label="Mostrar" valor={filtro} onChange={setFiltro} opciones={[
-          { id: 'todos', label: `Todos (${servicios.length})` }, { id: 'publicados', label: `Publicados (${publicados.length})` }, { id: 'pausados', label: `Pausados (${pausados.length})` },
+          { id: 'todos', label: 'Todos' }, { id: 'publicados', label: 'Publicados' }, { id: 'pausados', label: 'Pausados' },
         ]} />
-      </div>
+      </div>}
 
       {lista.length === 0 ? (
         <Vacio
@@ -110,10 +107,9 @@ export default function Servicios({ rubro, servicios, onGuardar, onBorrar, onPau
                   <tr key={s.id} data-pausado={pausado}>
                     <td>
                       <div className="tu-sv-nombre">
-                        <span className="tu-sv-ico" aria-hidden><rubro.Icon size={16} strokeWidth={1.7} /></span>
                         <div>
                           <b>{s.nombre}</b>
-                          <small>{pausado ? 'Pausado: no se ofrece' : s.online ? 'Publicado' : 'Publicado · solo lo agendás vos'}</small>
+                          {pausado && <small>Pausado</small>}
                         </div>
                       </div>
                     </td>
@@ -126,8 +122,8 @@ export default function Servicios({ rubro, servicios, onGuardar, onBorrar, onPau
                     </td>
                     <td>
                       <div className="tu-sv-acciones">
-                        <button type="button" className="rv-btn rv-btn--sm" onClick={() => onPausar(s.id, !pausado)} aria-label={`${pausado ? 'Reanudar' : 'Pausar'} ${s.nombre}`}>{pausado ? <><Play size={14} /> Reanudar</> : <><Pause size={14} /> Pausar</>}</button>
-                        <button type="button" className="rv-btn rv-btn--sm" onClick={() => setEditando(s)} aria-label={`Editar ${s.nombre}`}><Pencil size={14} /> Editar</button>
+                        <button type="button" className="rv-btn rv-btn--sm" onClick={() => onPausar(s.id, !pausado)} aria-label={`${pausado ? 'Reanudar' : 'Pausar'} ${s.nombre}`}>{pausado ? 'Reanudar' : 'Pausar'}</button>
+                        <button type="button" className="rv-btn rv-btn--sm" onClick={() => setEditando(s)} aria-label={`Editar ${s.nombre}`}>Editar</button>
                       </div>
                     </td>
                   </tr>
@@ -177,15 +173,13 @@ function FormServicio({ inicial, rubro, onCerrar, onGuardar, onPausar, onBorrar 
 
   return (
     <Modal
-      rotulo="Servicios"
       titulo={esNuevo ? 'Nuevo servicio' : inicial.nombre}
-      bajada={esNuevo ? `Así lo van a ver tus ${esSalud(rubro) ? 'pacientes' : 'clientes'} al reservar.` : undefined}
       accion={<VerTutorial clave="servicios/form" />}
       onCerrar={onCerrar}
       onEnviar={guardar}
       pie={<>
         <button type="button" onClick={onCerrar} className="rv-btn">Cancelar</button>
-        <button type="submit" className="rv-btn rv-btn--primario"><Check size={16} /> {esNuevo ? 'Crear servicio' : 'Guardar cambios'}</button>
+        <button type="submit" className="rv-btn rv-btn--primario">{esNuevo ? 'Crear servicio' : 'Guardar cambios'}</button>
       </>}
     >
       <Campo label="Nombre" value={nombre} onChange={v => { setNombre(v); setError('') }} placeholder="Ej.: Corte y lavado" maxLength={50} />
@@ -193,23 +187,21 @@ function FormServicio({ inicial, rubro, onCerrar, onGuardar, onPausar, onBorrar 
       <Selector label="Duración" valor={duracion} onChange={setDuracion} opciones={duraciones} />
       <Campo
         label="Precio" type="number" mono prefijo="$" value={precio} onChange={setPrecio} placeholder="0"
-        ayuda={sena > 0 ? `Al reservar se pide una seña ${senaTxt(rubro)}: ${pesos(sena)}.` : 'Dejalo en 0 si está incluido en el abono o no se cobra.'}
+        ayuda={sena > 0 ? `La seña es de ${pesos(sena)}.` : undefined}
       />
       <div className="tu-sv-estado" data-ayuda="turnos-servicio-online">
-        <Globe size={16} aria-hidden color={online ? 'var(--color-primary)' : 'var(--color-subtle)'} />
         <div>
-          <b id={idOnline}>{online ? 'Se reserva online' : 'Solo lo agendás vos'}</b>
-          <small>{online ? 'Aparece en tu página de reservas.' : 'No se muestra en tu página de reservas.'}</small>
+          <b id={idOnline}>Se reserva online</b>
+          {!online && <small>Solo lo agendás vos.</small>}
         </div>
         <button type="button" role="switch" aria-checked={online} aria-labelledby={idOnline} className="rv-switch" onClick={() => setOnline(!online)} />
       </div>
 
       {!esNuevo && (
         <div className="tu-sv-estado">
-          {pausado ? <Pause size={16} aria-hidden color="var(--chip-warning-fg)" /> : <Play size={16} aria-hidden color="var(--color-success)" />}
           <div>
             <b>{pausado ? 'Pausado' : 'Publicado'}</b>
-            <small>{pausado ? 'No se ofrece en tu sitio ni al dar un turno. Los turnos ya dados no se tocan.' : 'Pausarlo lo saca de tu sitio y de Nuevo turno sin borrarlo: lo reanudás cuando quieras.'}</small>
+            <small>{pausado ? 'No se ofrece hasta que lo reanudes.' : 'Pausarlo no lo borra.'}</small>
           </div>
           <button type="button" className="rv-btn rv-btn--sm" onClick={() => onPausar(!pausado)}>{pausado ? 'Reanudar' : 'Pausar'}</button>
         </div>

@@ -17,17 +17,14 @@
 // la API (subscriptions/limites-turnos.ts). Acá se muestra lo que usa contra el
 // plan elegido y, si no entra, qué sobra: pagar o bajar a ese plan lo pide la API.
 import { useEffect, useState } from 'react'
-import { Check, Crown, CreditCard, Receipt, Sparkles } from 'lucide-react'
+import { Check } from 'lucide-react'
 import {
   ApiError, panelActivatePlan, panelCambiarPlanDeTurnos, panelGetResultadosDelAvanzado, panelGetSubscription, panelGetSubscriptionPayments,
   type ApiSubscription, type ApiSubscriptionPayment,
 } from '@/lib/api'
 import { CORTESIA_VENTANA_PAGO_DIAS } from '@/lib/cortesia'
 import { PlanesTurnos } from '@/modules/turnos/datos/PlanesTurnos'
-import {
-  AGENDAS_POR_PLAN, GRUPOS_TURNOS, NOMBRE_PLAN, PRECIOS_TURNOS_POR_DEFECTO, agendasTxt, avanzadoIncluido, avanzadoPorPlan, avanzadoRecomendado, fraseDeResultados, preciosDelAvanzado, sumaDelAvanzado,
-  type PlanTurnos, type PreciosTurnos, type ResultadosAvanzado,
-} from '@/modules/turnos/datos/planes'
+import { AGENDAS_POR_PLAN, GRUPOS_TURNOS, NOMBRE_PLAN, PRECIOS_TURNOS_POR_DEFECTO, agendasTxt, avanzadoIncluido, avanzadoPorPlan, fraseDeResultados, preciosDelAvanzado, sumaDelAvanzado, type PlanTurnos, type PreciosTurnos, type ResultadosAvanzado } from '@/modules/turnos/datos/planes'
 import type { RubroTurnos } from '@/modules/turnos/datos'
 import { SkeletonVista } from '@/design-system/reservas/skeleton'
 import { Boton, Chip, SecCard } from './ui'
@@ -66,8 +63,8 @@ export function TarjetaAvanzado({ rubro, plan, contratado, precio, estado, resul
     : contratado ? <Chip tono={estado === 'activo' ? 'ok' : 'primario'}>{estado === 'activo' ? 'Activo' : 'Elegido'}</Chip>
       : enPrueba ? <Chip>Solo en la prueba</Chip> : undefined
   return (
-    <SecCard titulo="Avanzado" Icon={Sparkles} badge={chip}
-      bajada={incluido ? 'Ya viene con tu plan, sin pagar aparte.' : `Que Órbita trabaje por vos, en cualquier plan. Suma ${fmt(precio)} por mes.`}>
+    <SecCard titulo="Avanzado" badge={chip}
+      bajada={incluido ? 'Ya viene con tu plan, sin pagar aparte.' : `Se suma a cualquier plan por ${fmt(precio)} por mes.`}>
       {frase && (
         <p style={{ margin: '0 0 14px', fontSize: 15, lineHeight: 1.5, fontWeight: 600, color: 'var(--color-text)' }}>
           <span style={{ display: 'block', fontSize: 13, fontWeight: 400, color: 'var(--color-muted)' }}>{enPrueba ? 'En tu prueba' : 'En este período'}</span>
@@ -77,7 +74,7 @@ export function TarjetaAvanzado({ rubro, plan, contratado, precio, estado, resul
       <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'grid', gap: 7, fontSize: 13.5, color: 'var(--color-body)' }}>
         {sumaDelAvanzado(rubro).map(t => (
           <li key={t} style={{ display: 'flex', gap: 8, lineHeight: 1.45 }}>
-            <Check size={14} strokeWidth={2.5} aria-hidden style={{ flexShrink: 0, marginTop: 3, color: 'var(--color-primary)' }} />{t}
+            <Check size={14} strokeWidth={2.5} aria-hidden style={{ flexShrink: 0, marginTop: 3, color: 'var(--color-muted)' }} />{t}
           </li>
         ))}
       </ul>
@@ -90,7 +87,7 @@ export function TarjetaAvanzado({ rubro, plan, contratado, precio, estado, resul
             {contratado
               ? 'Si lo sacás, Orbi deja de contestar y los avisos no salen más. Lo que configuraste queda guardado.'
               : enPrueba
-                ? `Hoy lo estás usando gratis. Si no lo sumás, se apaga al terminar la prueba.${avanzadoRecomendado(rubro) ? ' En tu rubro es lo que más conviene.' : ''}`
+                ? `Hoy lo estás usando gratis. Si no lo sumás, se apaga al terminar la prueba.`
                 : estado === 'activo' ? 'Lo tenés al instante y se suma en el próximo débito.' : 'Se suma cuando actives tu plan.'}
           </span>
         </div>
@@ -205,7 +202,7 @@ export default function SuscripcionTurnos({ rubro, onPlanCambiado }: { rubro: Ru
 
   return (
     <div className="rv-pila">
-      <SecCard titulo="Tu plan" Icon={Crown} badge={chip} bajada={bajada}>
+      <SecCard titulo="Tu plan" badge={chip} bajada={bajada}>
         <div style={{ display: 'flex', alignItems: 'flex-end', gap: 16, flexWrap: 'wrap' }}>
           <div style={{ flex: '1 1 220px' }}>
             <div style={{ fontSize: 13, color: 'var(--color-muted)' }}>{NOMBRE_PLAN[turnos.plan]}{sumaAvanzado ? ' + Avanzado' : ''} · {agendasTxt(rubro, turnos.plan)}</div>
@@ -239,7 +236,7 @@ export default function SuscripcionTurnos({ rubro, onPlanCambiado }: { rubro: Ru
         )}
         {sobra && estado !== 'cancelado' && (
           <p role="status" style={{ margin: '12px 0 0', fontSize: 13, color: 'var(--color-text)' }}>
-            Lo que tenés armado no entra en {NOMBRE_PLAN[turnos.plan]}. Para {estado === 'activo' ? 'seguir sumando' : 'activarlo'}, elegí un plan más grande o desactivá las agendas y cuentas que no uses.
+            Lo que armaste no entra en {NOMBRE_PLAN[turnos.plan]}: elegí un plan más grande o desactivá las agendas y cuentas que no uses.
           </p>
         )}
       </SecCard>
@@ -253,13 +250,13 @@ export default function SuscripcionTurnos({ rubro, onPlanCambiado }: { rubro: Ru
       )}
 
       {estado !== 'cancelado' && (
-        <SecCard titulo="Cambiar de plan" Icon={Receipt} bajada={`Según cuántos atiendan. ${estado === 'activo' ? 'El plan nuevo rige ya; el monto nuevo, desde el próximo débito.' : 'Es el plan que se activa cuando pagues.'}`}>
+        <SecCard titulo="Cambiar de plan" bajada={`Según cuántos atiendan. ${estado === 'activo' ? 'El plan nuevo rige ya; el monto nuevo, desde el próximo débito.' : 'Es el plan que se activa cuando pagues.'}`}>
           <PlanesTurnos rubro={rubro} precios={precios} elegido={turnos.plan} onElegir={elegir} disabled={guardando} />
           {aviso && <p role="status" style={{ margin: 0, fontSize: 13, color: 'var(--color-body)' }}>{aviso}</p>}
         </SecCard>
       )}
 
-      <SecCard titulo="Pagos" Icon={CreditCard} bajada="Tus últimos cobros de Órbita.">
+      <SecCard titulo="Pagos">
         {pagos.length === 0 ? (
           <p style={{ margin: 0, fontSize: 13.5, color: 'var(--color-body)' }}>Todavía no hay cobros.</p>
         ) : (
@@ -267,7 +264,7 @@ export default function SuscripcionTurnos({ rubro, onPlanCambiado }: { rubro: Ru
             {pagos.map(p => (
               <div key={p.id} className="tuc-cobro" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '11px 0', borderTop: '1px solid var(--color-border)', fontSize: 13.5 }}>
                 <span className="rv-num" style={{ flex: 1, color: 'var(--color-body)' }}>{new Date(p.paidAt ?? p.periodStart).toLocaleDateString('es-AR')}</span>
-                {p.status === 'APPROVED' ? <Chip tono="ok">Pagado</Chip> : p.status === 'FAILED' ? <Chip tono="aviso">Rechazado</Chip> : <Chip>Pendiente</Chip>}
+                {p.status === 'APPROVED' ? null : p.status === 'FAILED' ? <Chip tono="aviso">Rechazado</Chip> : <Chip>Pendiente</Chip>}
                 <span className="rv-num" style={{ color: 'var(--color-text)', fontWeight: 600, minWidth: 80, textAlign: 'right' }}>{fmt(p.amount)}</span>
               </div>
             ))}

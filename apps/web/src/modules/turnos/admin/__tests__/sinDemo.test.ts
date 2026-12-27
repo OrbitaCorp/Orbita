@@ -59,7 +59,6 @@ describe('Reglas de reserva en un negocio real', () => {
     const t = reglas(true)
     expect(t).toContain('que pagás con Mercado Pago o coordinás con el negocio')
     expect(t).toContain('te avisa por email')
-    expect(t).toContain('Mis turnos')
     expect(t).toContain('desde el link del email de confirmación')
     expect(t).toContain('el negocio te la devuelve')
     for (const demo of ['por WhatsApp', 'Tarjeta de sellos', 'Descuento de bienvenida', 'Promos por WhatsApp', 'recordatorio', 'medio de pago', 'antes de pagar']) expect(t).not.toContain(demo)

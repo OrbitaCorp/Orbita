@@ -7,22 +7,20 @@
 // el email e Instagram en su contacto, y la dirección en su sucursal. El link es el
 // de su subdominio de verdad.
 import { useEffect, useState } from 'react'
-import { Building2, MapPin, Phone, AtSign, Mail, Link2, Copy, QrCode, Check, MessageCircle, Download, Image as ImageIcon, Upload, Trash2 } from 'lucide-react'
+import { Building2, MapPin, AtSign, Mail, Copy, QrCode, Check, MessageCircle, Download, Image as ImageIcon, Upload, Trash2 } from 'lucide-react'
 import { useOrigenTurnos } from '@/modules/turnos/datos/origen'
 import type { DatosNegocio, EscrituraNegocio } from '@/modules/turnos/datos/origen/negocioApi'
 import { SkeletonVista } from '@/design-system/reservas/skeleton'
 import { achicarFoto } from '@/lib/achicarImagen'
 import { temaDe } from '@/modules/turnos/storefront/tema'
-import { FAMILIAS, MODO_LABEL } from '@/modules/turnos/datos'
 import { QR, matrizQR } from '@/modules/turnos/_shared/components/QR'
 import { VerificarEmail } from '@/modules/ventas/panel/perfil/VerificarEmail'
-import { Encabezado, SecCard, Campo, Dos, Rotulo, FilaSwitch, Boton, Chip, Vacio, type PropsTab } from './ui'
+import { Encabezado, SecCard, Campo, Dos, Rotulo, FilaSwitch, Boton, Vacio, type PropsTab } from './ui'
 import { BarraGuardar, Modal, useBorrador } from '@/design-system/reservas/piezas'
 import { subdominioDe, vozDe } from './datos'
 
 const CSS = `
   .tuc-link-url { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 0 14px; margin-bottom: 14px; border-radius: var(--rv-r-sm); border: 1px solid var(--color-border); background: var(--color-surface); font-family: var(--rv-mono); font-size: 15px; font-weight: 500; color: var(--color-text); }
-  .tuc-link-url > i { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; background: var(--color-success); }
   .tuc-link-url > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tuc-qr-marco { display: inline-block; padding: 16px; background: #fff; border-radius: var(--rv-r); border: 1px solid var(--color-border); }
   .tuc-mapa { position: relative; height: 180px; border-radius: var(--rv-r-sm); overflow: hidden; border: 1px solid var(--color-border); background: var(--color-surface); }
@@ -50,32 +48,27 @@ function NegocioDemo({ rubro, avisar }: PropsTab) {
     }
   })
   const v = b.v
-  const familia = FAMILIAS.find(f => f.id === rubro.familia)
   const link = `${subdominioDe(v.nombre)}.orbita.site`
 
   return (
     <div className="rv-pagina rv-pagina--form">
       <style>{CSS}</style>
-      <Encabezado titulo="Datos del negocio" bajada={`Cómo te encuentran y te contactan tus ${voz.clientes}. Aparece en tu sitio y en cada recordatorio.`} />
+      <Encabezado titulo="Datos del negocio" />
 
       <div className="rv-pila">
         {/* El link es lo que más se usa de esta pantalla: va primero. */}
         <TarjetaLink link={link} avisar={avisar} />
 
-        <SecCard titulo="Negocio" Icon={Building2} bajada="El nombre y la descripción con los que te presentás.">
+        <SecCard titulo="Negocio">
           <Campo label="Nombre del negocio" value={v.nombre} onChange={x => b.set('nombre', x)} maxLength={40} />
           <div style={{ marginBottom: 16 }}>
-            <Rotulo ayuda="Define cómo se arma tu agenda. Para cambiarlo, escribinos a soporte.">Rubro</Rotulo>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-              <span className="rv-chip rv-chip--primario" style={{ height: 32, padding: '0 12px', fontSize: 13 }}><rubro.Icon size={15} strokeWidth={1.8} aria-hidden /> {rubro.label}</span>
-              <span className="rv-chip" style={{ height: 32, padding: '0 12px', fontSize: 12.5, fontWeight: 500 }}>{familia?.label}</span>
-              <span className="rv-chip" style={{ height: 32, padding: '0 12px', fontSize: 12.5, fontWeight: 500 }}>Agenda: {MODO_LABEL[rubro.modo].toLowerCase()}</span>
-            </div>
+            <Rotulo>Rubro</Rotulo>
+            <p className="rv-ayuda" style={{ margin: 0 }}><b style={{ fontWeight: 600, color: 'var(--color-text)' }}>{rubro.label}</b>. Para cambiarlo, escribinos a soporte.</p>
           </div>
-          <Campo label="Descripción" value={v.descripcion} onChange={x => b.set('descripcion', x)} area maxLength={240} ayuda="Aparece debajo del nombre en tu sitio y cuando compartís el link." style={{ marginBottom: 0 }} />
+          <Campo label="Descripción" value={v.descripcion} onChange={x => b.set('descripcion', x)} area maxLength={240} style={{ marginBottom: 0 }} />
         </SecCard>
 
-        <SecCard titulo="Ubicación" Icon={MapPin} bajada="Dónde queda y cómo llegar.">
+        <SecCard titulo="Ubicación">
           <Dos>
             <Campo label="Dirección" value={v.direccion} onChange={x => b.set('direccion', x)} />
             <Campo label="Barrio y ciudad" value={v.barrio} onChange={x => b.set('barrio', x)} />
@@ -87,12 +80,12 @@ function NegocioDemo({ rubro, avisar }: PropsTab) {
           <Mapa direccion={`${v.direccion}, ${v.barrio}`} />
         </SecCard>
 
-        <SecCard titulo="Contacto" Icon={Phone} bajada="Por dónde te escriben y te llaman.">
+        <SecCard titulo="Contacto">
           <Dos>
             <Campo label="Teléfono" value={v.telefono} onChange={x => b.set('telefono', x)} prefijo="+54" type="tel" mono />
             <Campo label="Email" value={v.email} onChange={x => b.set('email', x)} prefijo={<Mail size={14} aria-hidden />} type="email" />
           </Dos>
-          <FilaSwitch Icon={MessageCircle} titulo="Mismo número para WhatsApp" ayuda={`Tus ${voz.clientes} te escriben desde el botón de WhatsApp del sitio.`} on={v.mismoWhatsapp} onChange={x => b.set('mismoWhatsapp', x)} />
+          <FilaSwitch titulo="Mismo número para WhatsApp" on={v.mismoWhatsapp} onChange={x => b.set('mismoWhatsapp', x)} />
           {!v.mismoWhatsapp && <Campo label="WhatsApp" value={v.whatsapp} onChange={x => b.set('whatsapp', x)} prefijo="+54" type="tel" mono />}
           <Campo label="Instagram" value={v.instagram} onChange={x => b.set('instagram', x.replace(/^@/, ''))} prefijo={<AtSign size={14} aria-hidden />} style={{ marginTop: 6, marginBottom: 0 }} />
         </SecCard>
@@ -139,8 +132,8 @@ function TarjetaLink({ link, avisar }: { link: string; avisar: PropsTab['avisar'
 
   return (
     <>
-      <SecCard titulo="Tu link de reservas" Icon={Link2} badge={<Chip tono="ok"><Check size={12} strokeWidth={3} aria-hidden />Publicado</Chip>} bajada="Compartilo en tu bio de Instagram, en Google y en tu WhatsApp Business: quien lo abre reserva sin escribirte.">
-        <div className="tuc-link-url"><i aria-hidden /><span>{link}</span></div>
+      <SecCard titulo="Tu link de reservas" bajada="Ponelo en tu bio de Instagram y en Google.">
+        <div className="tuc-link-url"><span>{link}</span></div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <Boton variant="primary" icon={copiado ? <Check size={15} aria-hidden /> : <Copy size={15} aria-hidden />} onClick={copiar}>{copiado ? 'Copiado' : 'Copiar link'}</Boton>
           <Boton variant="outline" icon={<QrCode size={15} aria-hidden />} onClick={() => setQr(true)}>Ver QR</Boton>
@@ -148,12 +141,12 @@ function TarjetaLink({ link, avisar }: { link: string; avisar: PropsTab['avisar'
         <div aria-live="polite" className="rv-sr">{copiado ? 'Link copiado' : ''}</div>
       </SecCard>
       {qr && (
-        <Modal titulo="QR para tu mostrador" rotulo="Tu link de reservas" ancho={420} onCerrar={() => setQr(false)}
+        <Modal titulo="QR para tu mostrador" ancho={420} onCerrar={() => setQr(false)}
           pie={<><button type="button" className="rv-btn" onClick={() => setQr(false)}>Cerrar</button><Boton variant="primary" icon={<Download size={15} aria-hidden />} onClick={descargarQR}>Descargar PNG</Boton></>}>
           <div style={{ textAlign: 'center' }}>
             <div className="tuc-qr-marco"><QR texto={`https://${link}`} size={184} titulo={`QR de ${link}`} /></div>
             <div className="rv-num" style={{ fontSize: 12.5, color: 'var(--color-text)', margin: '14px 0 4px', overflowWrap: 'anywhere' }}>{link}</div>
-            <p className="rv-ayuda" style={{ margin: 0 }}>Imprimilo y pegalo en el mostrador: lo escanean y reservan desde el celular.</p>
+            <p className="rv-ayuda" style={{ margin: 0 }}>Lo escanean y reservan desde el celular.</p>
           </div>
         </Modal>
       )}
@@ -184,10 +177,8 @@ function NegocioReal({ rubro, avisar, escritura }: PropsTab & { escritura: Escri
 }
 
 function FormNegocioReal({ rubro, avisar, escritura, guardado, alGuardar }: PropsTab & { escritura: EscrituraNegocio; guardado: DatosNegocio; alGuardar: (d: DatosNegocio) => void }) {
-  const voz = vozDe(rubro)
   const b = useBorrador<DatosNegocio>(() => guardado)
   const v = b.v
-  const familia = FAMILIAS.find(f => f.id === rubro.familia)
   const [guardando, setGuardando] = useState(false)
   const [subiendo, setSubiendo] = useState(false)
   const sinNombre = !v.nombre.trim()
@@ -214,26 +205,23 @@ function FormNegocioReal({ rubro, avisar, escritura, guardado, alGuardar }: Prop
   return (
     <div className="rv-pagina rv-pagina--form">
       <style>{CSS}</style>
-      <Encabezado titulo="Datos del negocio" bajada={`Cómo te encuentran y te contactan tus ${voz.clientes}. Aparece en tu página y en cada recordatorio.`} />
+      <Encabezado titulo="Datos del negocio" />
 
       <div className="rv-pila">
         {/* Solo si falta confirmarlo. En Turnos no hay «Mi perfil»: se confirma acá. */}
         <VerificarEmail onVerificado={() => {}} />
         <TarjetaLink link={`${guardado.subdominio}.orbita.site`} avisar={avisar} />
 
-        <SecCard titulo="Negocio" Icon={Building2} bajada="El nombre y la descripción con los que te presentás.">
+        <SecCard titulo="Negocio">
           <Campo label="Nombre del negocio" value={v.nombre} onChange={x => b.set('nombre', x)} maxLength={60} ayuda={sinNombre ? 'Poné el nombre de tu negocio.' : undefined} />
           <div style={{ marginBottom: 16 }}>
-            <Rotulo ayuda="Define cómo se arma tu agenda. Para cambiarlo, escribinos a soporte.">Rubro</Rotulo>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-              <span className="rv-chip rv-chip--primario" style={{ height: 32, padding: '0 12px', fontSize: 13 }}><rubro.Icon size={15} strokeWidth={1.8} aria-hidden /> {rubro.label}</span>
-              {familia && <span className="rv-chip" style={{ height: 32, padding: '0 12px', fontSize: 12.5, fontWeight: 500 }}>{familia.label}</span>}
-            </div>
+            <Rotulo>Rubro</Rotulo>
+            <p className="rv-ayuda" style={{ margin: 0 }}><b style={{ fontWeight: 600, color: 'var(--color-text)' }}>{rubro.label}</b>. Para cambiarlo, escribinos a soporte.</p>
           </div>
-          <Campo label="Descripción" value={v.descripcion} onChange={x => b.set('descripcion', x)} area maxLength={240} ayuda="Aparece debajo del nombre en tu página." style={{ marginBottom: 0 }} />
+          <Campo label="Descripción" value={v.descripcion} onChange={x => b.set('descripcion', x)} area maxLength={240} style={{ marginBottom: 0 }} />
         </SecCard>
 
-        <SecCard titulo="Logo" Icon={ImageIcon} bajada="Va arriba de todo en tu página.">
+        <SecCard titulo="Logo">
           <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
             <span aria-hidden style={{ width: 64, height: 64, borderRadius: 'var(--rv-r-sm)', border: '1px solid var(--color-border)', background: 'var(--color-surface)', display: 'grid', placeItems: 'center', overflow: 'hidden', flexShrink: 0 }}>
               {v.logo ? <img src={v.logo} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain' }} /> : <ImageIcon size={22} style={{ color: 'var(--color-muted)' }} />}
@@ -248,13 +236,13 @@ function FormNegocioReal({ rubro, avisar, escritura, guardado, alGuardar }: Prop
           </div>
         </SecCard>
 
-        <SecCard titulo="Ubicación" Icon={MapPin} bajada="Dónde queda. Si atendés solo a domicilio, dejala vacía.">
-          <Campo label="Dirección" value={v.direccion} onChange={x => b.set('direccion', x)} placeholder="Av. Siempre Viva 742, piso 2, Posadas" style={{ marginBottom: 0 }} />
+        <SecCard titulo="Ubicación">
+          <Campo label="Dirección" value={v.direccion} onChange={x => b.set('direccion', x)} placeholder="Av. Siempre Viva 742, piso 2, Posadas" ayuda="Si atendés solo a domicilio, dejala vacía." style={{ marginBottom: 0 }} />
         </SecCard>
 
-        <SecCard titulo="Contacto" Icon={Phone} bajada="Por dónde te escriben.">
+        <SecCard titulo="Contacto">
           <Dos>
-            <Campo label="WhatsApp" value={v.whatsapp} onChange={x => b.set('whatsapp', x)} prefijo={<MessageCircle size={14} aria-hidden />} type="tel" mono ayuda={`Tus ${voz.clientes} te escriben desde el botón de WhatsApp de tu página.`} />
+            <Campo label="WhatsApp" value={v.whatsapp} onChange={x => b.set('whatsapp', x)} prefijo={<MessageCircle size={14} aria-hidden />} type="tel" mono />
             <Campo label="Email" value={v.email} onChange={x => b.set('email', x)} prefijo={<Mail size={14} aria-hidden />} type="email" ayuda={emailMal ? 'Revisá el email: falta la @ o el dominio.' : undefined} />
           </Dos>
           <Campo label="Instagram" value={v.instagram} onChange={x => b.set('instagram', x.replace(/^@/, ''))} prefijo={<AtSign size={14} aria-hidden />} style={{ marginBottom: 0 }} />

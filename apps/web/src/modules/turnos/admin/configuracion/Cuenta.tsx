@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
 import { useOrigenTurnos } from '@/modules/turnos/datos/origen'
 import { SkeletonVista } from '@/design-system/reservas/skeleton'
-import { Globe, Link2, Copy, Check, Server, Crown, CreditCard, Receipt, CalendarDays, CircleCheck } from 'lucide-react'
+import { Copy, Check } from 'lucide-react'
 import { temaDe } from '@/modules/turnos/storefront/tema'
 import { Encabezado, SecCard, Campo, Dos, Chip, BotonBorde, Boton, type PropsTab } from './ui'
 import { BarraGuardar, Modal, useBorrador } from '@/design-system/reservas/piezas'
@@ -24,7 +24,7 @@ export function Dominio(props: PropsTab) {
   if (useOrigenTurnos().tipo === 'api') {
     return (
       <div className="rv-pagina rv-pagina--form">
-        <Encabezado titulo="Dominio" bajada="La dirección de tu sitio de reservas: tu link de Órbita o un dominio propio." />
+        <Encabezado titulo="Dominio" />
         <DominiosReal />
       </div>
     )
@@ -58,14 +58,14 @@ function DominioDemo({ rubro, avisar }: PropsTab) {
 
   return (
     <div className="rv-pagina rv-pagina--form">
-      <Encabezado titulo="Dominio" bajada="La dirección de tu sitio de reservas." />
+      <Encabezado titulo="Dominio" />
       <div className="rv-pila">
-        <SecCard titulo="Dirección de Órbita" Icon={Link2} badge={<Chip tono="ok">Activa</Chip>} bajada="Gratis e incluida en tu plan. Si la cambiás, la vieja deja de funcionar.">
+        <SecCard titulo="Dirección de Órbita" bajada="Si la cambiás, la vieja deja de funcionar.">
           <Campo label="Tu dirección" value={b.v.sub} onChange={x => b.set('sub', x.toLowerCase().replace(/[^a-z0-9-]/g, ''))} sufijo=".orbita.site" mono maxLength={30}
             ayuda={subOk ? 'Solo letras, números y guiones.' : <span style={{ color: 'var(--color-error)' }}>Tiene que tener al menos 3 caracteres.</span>} />
         </SecCard>
 
-        <SecCard titulo="Dominio propio" Icon={Globe} bajada="Si ya tenés uno (por ejemplo, en NIC Argentina), apuntalo a tu sitio de reservas.">
+        <SecCard titulo="Dominio propio" bajada="Si ya tenés uno, por ejemplo en NIC Argentina.">
           <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}>
             <Campo label="Tu dominio" value={b.v.propio} onChange={x => b.set('propio', x.toLowerCase().trim())} placeholder={`www.${subdominioDe(t.nombre)}.com.ar`} mono style={{ flex: '1 1 240px', marginBottom: 0 }} />
             <Boton variant="primary" className="tuc-alto-campo" disabled={!/\.[a-z]{2,}$/.test(b.v.propio)} onClick={conectar}>Conectar</Boton>
@@ -73,17 +73,16 @@ function DominioDemo({ rubro, avisar }: PropsTab) {
           {conectando && (
             <div className="tuc-fila-hijos" style={{ marginTop: 16 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
-                <Server size={15} aria-hidden style={{ color: 'var(--color-muted)' }} />
                 <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--color-text)', flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{conectando}</span>
-                <span aria-live="polite">{estado === 'activo' ? <Chip tono="ok"><CircleCheck size={12} aria-hidden />Conectado</Chip> : <Chip tono="aviso">{estado === 'verificando' ? 'Verificando…' : 'Esperando DNS'}</Chip>}</span>
+                <span aria-live="polite">{estado === 'activo' ? <Chip tono="ok">Conectado</Chip> : <Chip tono="aviso">{estado === 'verificando' ? 'Verificando…' : 'Esperando DNS'}</Chip>}</span>
               </div>
               <p className="tuc-ayuda" style={{ margin: '0 0 12px' }}>{estado === 'activo'
-                ? 'Listo: tu sitio de reservas ya se abre desde tu dominio. Dejá estos registros cargados para que siga funcionando.'
-                : 'Cargá estos registros donde compraste el dominio. Puede tardar de minutos a unas horas; te avisamos por mail cuando quede.'}</p>
+                ? 'Listo. Dejá estos registros cargados para que siga funcionando.'
+                : 'Cargá estos registros donde compraste el dominio. Puede tardar unas horas.'}</p>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {registros.map(([tipo, nombre, valor]) => (
                   <div key={tipo} className="tuc-renglon" style={{ display: 'grid', gridTemplateColumns: '64px minmax(0, 1fr) auto', gap: 10, alignItems: 'center', padding: '8px 10px' }}>
-                    <Chip tono="primario">{tipo}</Chip>
+                    <span className="rv-num" style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--color-text)' }}>{tipo}</span>
                     <div className="rv-num" style={{ minWidth: 0, fontSize: 12.5 }}>
                       <div style={{ color: 'var(--color-muted)' }}>{nombre}</div>
                       <div style={{ color: 'var(--color-text)', overflowWrap: 'anywhere' }}>{valor}</div>
@@ -116,7 +115,6 @@ const $ = (n: number) => `$${n.toLocaleString('es-AR')}`
 
 const CSS_SUSCRIPCION = `
   .tuc-planes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-  .tuc-plan-conviene { position: absolute; top: -10px; right: 10px; }
   .tuc-uso { display: flex; flex-direction: column; gap: 14px; margin-top: 20px; }
   .tuc-uso-cab { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; margin-bottom: 6px; }
   .tuc-cobro { display: flex; align-items: center; gap: 12px; padding: 11px 0; border-top: 1px solid var(--color-border); font-size: 13.5px; }
@@ -128,7 +126,7 @@ export function Suscripcion(props: PropsTab & { /** Cambió el plan: el panel lo
   if (useOrigenTurnos().tipo === 'api') {
     return (
       <div className="rv-pagina rv-pagina--form">
-        <Encabezado titulo="Suscripción" bajada="Tu plan de Órbita y tus pagos." />
+        <Encabezado titulo="Suscripción" />
         <SuscripcionReal rubro={props.rubro} onPlanCambiado={props.onPlanCambiado} />
       </div>
     )
@@ -159,17 +157,16 @@ function SuscripcionDemo({ rubro, avisar }: PropsTab) {
   return (
     <div className="rv-pagina rv-pagina--form">
       <style>{CSS_SUSCRIPCION}</style>
-      <Encabezado titulo="Suscripción" bajada="Tu plan de Órbita Turnos, lo que usás y tus pagos." />
+      <Encabezado titulo="Suscripción" />
       <div className="rv-pila">
-        <SecCard titulo="Plan actual" Icon={Crown} badge={<Chip tono="ok">Activo</Chip>}>
+        <SecCard titulo="Plan actual">
           <div style={{ display: 'flex', alignItems: 'flex-end', gap: 16, flexWrap: 'wrap' }}>
             <div style={{ flex: '1 1 220px' }}>
               <div style={{ fontSize: 13, color: 'var(--color-muted)' }}>Plan {actual.nombre}</div>
               <div className="rv-num" style={{ fontSize: 30, lineHeight: 1.1, fontWeight: 700, color: 'var(--color-text)' }}>{$(actual.precio)}<span style={{ fontSize: 14, color: 'var(--color-muted)', fontWeight: 500 }}>/mes</span></div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: 'var(--color-body)', marginTop: 6 }}><CalendarDays size={13} aria-hidden /> Se renueva el 02/10/2026</div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: 'var(--color-body)', marginTop: 6 }}>Se renueva el 02/10/2026</div>
             </div>
-            <div className="tuc-renglon" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px' }}>
-              <CreditCard size={18} aria-hidden style={{ color: 'var(--color-muted)' }} />
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <div style={{ fontSize: 12.5 }}>
                 <div style={{ color: 'var(--color-text)', fontWeight: 600 }}>{tarjeta.marca} ···· {tarjeta.final}</div>
                 <div style={{ color: 'var(--color-muted)' }}>Vence {tarjeta.vence}</div>
@@ -192,13 +189,12 @@ function SuscripcionDemo({ rubro, avisar }: PropsTab) {
           </div>
         </SecCard>
 
-        <SecCard titulo="Cambiar de plan" Icon={Receipt} bajada="Mismas funciones en todos: cambia cada cuánto pagás.">
+        <SecCard titulo="Cambiar de plan" bajada="Cambia cada cuánto pagás.">
           <div role="radiogroup" aria-label="Plan" className="tuc-planes">
             {PLANES.map(p => {
               const a = p.id === plan
               return (
                 <button key={p.id} type="button" role="radio" aria-checked={a} onClick={() => { setPlan(p.id); if (!a) avisar(`Pasás al plan ${p.nombre}`, 'Demo: no se cobra nada.') }} className="tuc-opcion" style={{ overflow: 'visible' }}>
-                  {p.id === 'anual' && <span className="tuc-plan-conviene"><Chip tono="ok">Conviene</Chip></span>}
                   <div style={{ fontSize: 13.5, fontWeight: 600, color: a ? 'var(--chip-primary-fg)' : 'var(--color-text)' }}>{p.nombre}</div>
                   <div className="rv-num" style={{ fontSize: 21, fontWeight: 600, color: 'var(--color-text)', marginTop: 4 }}>{$(p.precio)}<span style={{ fontSize: 12, color: 'var(--color-body)', fontWeight: 500 }}>/mes</span></div>
                   <div style={{ fontSize: 12, color: 'var(--color-body)', marginTop: 4, lineHeight: 1.4 }}>{p.nota}</div>
@@ -208,12 +204,11 @@ function SuscripcionDemo({ rubro, avisar }: PropsTab) {
           </div>
         </SecCard>
 
-        <SecCard titulo="Pagos" Icon={CreditCard} bajada="Tus últimos cobros de Órbita.">
+        <SecCard titulo="Pagos">
           <div style={{ display: 'flex', flexDirection: 'column' }}>
             {[['02/09/2026', 16500], ['02/08/2026', 16500], ['02/07/2026', 16500]].map(([f, m]) => (
               <div key={String(f)} className="tuc-cobro">
                 <span className="rv-num" style={{ flex: 1, color: 'var(--color-body)' }}>{f}</span>
-                <Chip tono="ok">Pagado</Chip>
                 <span className="rv-num" style={{ color: 'var(--color-text)', fontWeight: 600, minWidth: 80, textAlign: 'right' }}>{$(Number(m))}</span>
               </div>
             ))}
@@ -222,7 +217,7 @@ function SuscripcionDemo({ rubro, avisar }: PropsTab) {
       </div>
 
       {nueva && (
-        <Modal titulo="Cambiar la tarjeta" rotulo="Suscripción" bajada="Es una demo: probá con números inventados, no con tu tarjeta." ancho={440} onCerrar={() => setNueva(null)} onEnviar={guardarTarjeta}
+        <Modal titulo="Cambiar la tarjeta" bajada="Es una demo: probá con números inventados, no con tu tarjeta." ancho={440} onCerrar={() => setNueva(null)} onEnviar={guardarTarjeta}
           pie={<><Boton variant="ghost" onClick={() => setNueva(null)}>Cancelar</Boton><Boton type="submit" variant="primary" disabled={!nuevaOk}>Guardar tarjeta</Boton></>}>
           <Campo label="Número de la tarjeta" value={nueva.numero} mono placeholder="4509 9535 6623 3704"
             onChange={x => setNueva({ ...nueva, numero: x.replace(/\D/g, '').slice(0, 16).replace(/(\d{4})(?=\d)/g, '$1 ') })} />

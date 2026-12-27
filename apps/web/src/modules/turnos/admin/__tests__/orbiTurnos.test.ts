@@ -23,14 +23,12 @@ describe('Orbi en WhatsApp en Turnos', () => {
   it('apagado: se puede prender, dice qué hace y qué no, y cuánto cupo va', () => {
     const h = html({})
     const t = texto(h)
-    expect(t).toContain('Apagado')
     expect(h).toMatch(/role="switch" aria-checked="false"/)
     for (const s of ['Saca el turno él mismo', 'solo los turnos que esa persona sacó por WhatsApp', 'notas de voz', 'te avisa por email', 'app WhatsApp Business', 'Usaste 120 de 2.000 créditos (6%)']) expect(t).toContain(s)
   })
 
-  it('prendido: lo dice y el interruptor está prendido', () => {
+  it('prendido: el interruptor está prendido', () => {
     const h = html({ estado: { caso: 'listo', bot: bot({ enabled: true }) } })
-    expect(texto(h)).toContain('Contestando')
     expect(h).toMatch(/role="switch" aria-checked="true"/)
   })
 

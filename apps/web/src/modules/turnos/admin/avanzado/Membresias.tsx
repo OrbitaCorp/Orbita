@@ -2,7 +2,7 @@
 // con renovación automática. Sirve para lo que se repite todas las semanas:
 // sesiones de kinesio, de electroestimulación o de estética.
 import { useState } from 'react'
-import { Plus, Trash2, Users, Wallet, CalendarClock, Check, Crown, CreditCard, PauseCircle } from 'lucide-react'
+import { Plus, Trash2, Check } from 'lucide-react'
 import { Boton, ShellFuncion, SecCard, CampoLibre, Segmentado, FilaSwitch, Dato, VistaCliente, BotonVista, BotonIcono } from './ui'
 import { ars, planesDe, type PlanMembresia } from './datosAvanzado'
 import type { PropsFuncion } from './tipos'
@@ -29,16 +29,16 @@ export default function Membresias(p: PropsFuncion) {
   return (
     <ShellFuncion
       {...p}
-      bajada={`Planes mensuales con ${unidad} por semana o pase libre. Se cobran solos cada mes y quien tiene uno reserva sin pagar cada vez.`}
-      textoOn={`Los planes se ven en tu sitio y quien tiene uno activo reserva sus ${unidad} sin pagar en el momento.`}
+      bajada="Planes por mes que se cobran solos."
+      textoOn="Los planes se ven en tu sitio."
       kpis={<>
-        <Dato label="Con plan activo" valor={String(conPlan.reduce((a, b) => a + b, 0))} nota="Datos de ejemplo" Icon={Users} />
-        <Dato label="Ingreso mensual recurrente" valor={ars(recurrente)} nota="Si todos renuevan · ejemplo" Icon={Wallet} />
-        <Dato label="Vencen esta semana" valor="7" nota="Se les avisa 3 días antes" Icon={CalendarClock} />
+        <Dato label="Con plan activo" valor={String(conPlan.reduce((a, b) => a + b, 0))} />
+        <Dato label="Ingreso mensual recurrente" valor={ars(recurrente)} />
+        <Dato label="Vencen esta semana" valor="7" />
       </>}
       preview={<PreviewPlanes planes={planes} detalle={detalle} renueva={renueva} pausa={pausa} diasPausa={diasPausa} matricula={matricula === '' ? 0 : matricula} unidad={unidad} {...p} />}
     >
-      <SecCard titulo="Planes" Icon={Crown} bajada="Marcá uno como “Más elegido” para destacarlo." badge={
+      <SecCard titulo="Planes" badge={
         <Boton variant="outline" size="sm" icon={<Plus size={14} aria-hidden />} onClick={() => { setPlanes(l => [...l, { id: `m${siguiente}`, nombre: 'Plan nuevo', porSemana: 1, precio: 20000 }]); setSiguiente(n => n + 1) }}>Agregar</Boton>
       }>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -65,17 +65,17 @@ export default function Membresias(p: PropsFuncion) {
         </div>
       </SecCard>
 
-      <SecCard titulo="Cobro y renovación" Icon={CreditCard}>
-        <FilaSwitch titulo="Renovación automática" ayuda="Se cobra solo cada mes con la tarjeta que cargó. Puede darla de baja cuando quiera desde su cuenta." on={renueva} onChange={setRenueva} />
+      <SecCard titulo="Cobro y renovación">
+        <FilaSwitch titulo="Renovación automática" ayuda="La puede dar de baja cuando quiera, desde su cuenta." on={renueva} onChange={setRenueva} />
         <CampoLibre label="Día de cobro" style={{ marginTop: 14 }}>
           <Segmentado label="Día de cobro" valor={diaCobro} onChange={setDiaCobro} opciones={[{ id: '1', label: 'El 1 de cada mes' }, { id: '10', label: 'El 10' }, { id: 'alta', label: 'El día que se anotó' }]} />
         </CampoLibre>
-        <CampoLibre label="Matrícula (opcional)" htmlFor="tua-mem-mat" ayuda="Se cobra una sola vez, con el primer mes. Dejalo vacío si no cobrás." style={{ marginBottom: 0 }}>
+        <CampoLibre label="Matrícula (opcional)" htmlFor="tua-mem-mat" ayuda="Se cobra una sola vez, con el primer mes." style={{ marginBottom: 0 }}>
           <span className="rv-con-prefijo" style={{ display: 'block', maxWidth: 240 }}><i>$</i><input id="tua-mem-mat" className="rv-input rv-num" type="number" inputMode="numeric" min={0} step={500} placeholder="Sin matrícula" value={matricula} onChange={e => setMatricula(e.target.value === '' ? '' : Number(e.target.value))} /></span>
         </CampoLibre>
       </SecCard>
 
-      <SecCard titulo="Pausas y vencimientos" Icon={PauseCircle}>
+      <SecCard titulo="Pausas y vencimientos">
         <FilaSwitch titulo="Permitir congelar el plan" ayuda="Por vacaciones o lesión: el mes se corre sin perder lo pagado." on={pausa} onChange={setPausa}>
           <CampoLibre label="Hasta cuántos días por año" style={{ marginBottom: 0 }}>
             <Segmentado label="Días de pausa por año" valor={diasPausa} onChange={setDiasPausa} opciones={[7, 15, 30].map(n => ({ id: n, label: `${n} días` }))} />
@@ -93,7 +93,7 @@ function PreviewPlanes({ planes, detalle, renueva, pausa, diasPausa, matricula, 
       <div style={{ fontSize: 12.5, color: 'var(--color-muted)', marginTop: -6 }}>Reservá tus {unidad} desde el celular, sin pagar cada vez.</div>
       {planes.map(x => (
         <div key={x.id} className="tua-tarjeta" style={{ position: 'relative', ...(x.destacado ? { borderColor: 'var(--color-primary)', background: 'var(--color-primary-bg)' } : null) }}>
-          {x.destacado && <span style={{ position: 'absolute', top: -10, right: 12, padding: '2px 9px', borderRadius: 999, background: 'var(--color-primary)', color: 'var(--color-on-primary)', fontSize: 10.5, fontWeight: 800, letterSpacing: '.06em', textTransform: 'uppercase' }}>Más elegido</span>}
+          {x.destacado && <span style={{ position: 'absolute', top: -10, right: 12, padding: '2px 9px', borderRadius: 999, background: 'var(--color-primary)', color: 'var(--color-on-primary)', fontSize: 11, fontWeight: 600 }}>Más elegido</span>}
           <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
             <span style={{ fontFamily: 'var(--tu-fh)', fontSize: 16, fontWeight: 700, color: 'var(--color-text)', minWidth: 0, overflowWrap: 'anywhere' }}>{x.nombre || 'Sin nombre'}</span>
             <span style={{ whiteSpace: 'nowrap' }}><b style={{ fontSize: 18, color: 'var(--color-text)' }}>{ars(x.precio)}</b><span style={{ fontSize: 11, color: 'var(--color-muted)' }}>/mes</span></span>

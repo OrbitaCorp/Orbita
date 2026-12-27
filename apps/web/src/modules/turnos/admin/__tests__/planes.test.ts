@@ -33,7 +33,7 @@ const lu: Persona = { id: 'p1', nombre: 'Lu Benítez', rolId: 'profesional', ema
 
 const equipo = (p?: PlanDelPanel | null) => texto(renderToStaticMarkup(createElement(Equipo, {
   rubro: barberia, semana: SEMANA_PARTIDA, recursos: recursosDe(barberia).slice(0, 1), turnos: [], personas: [lu], roles: rolesDe(barberia),
-  jornada: () => [], rango: [540, 1200], onGuardar: async () => undefined, onBorrar: nada, onGuardarRol: nada, onBorrarRol: nada, onVerComo: nada,
+  jornada: () => [], onGuardar: async () => undefined, onBorrar: nada, onGuardarRol: nada, onBorrarRol: nada, onVerComo: nada,
   real: true, plan: p, onVerPlanes: nada,
 } as unknown as Parameters<typeof Equipo>[0])))
 
@@ -67,7 +67,7 @@ describe('Espacios según el plan', () => {
     const base = recursosDe(spa)[0]
     return texto(renderToStaticMarkup(createElement(Espacios, {
       rubro: spa, semana: SEMANA_PARTIDA, recursos: Array.from({ length: cuantos }, (_, i) => ({ ...base, id: `r${i}`, nombre: `Sala ${i + 1}` })),
-      turnos: [], jornada: () => [], rango: [540, 1200], personas: [], onGuardar: nada, onBorrar: nada, plan: p, onVerPlanes: nada,
+      turnos: [], jornada: () => [], personas: [], onGuardar: nada, onBorrar: nada, plan: p, onVerPlanes: nada,
     } as unknown as Parameters<typeof Espacios>[0])))
   }
 

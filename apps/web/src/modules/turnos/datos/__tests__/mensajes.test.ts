@@ -2,7 +2,7 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
-import { armarMensaje, enlaceWhatsApp, leerPlantillas, numeroWhatsApp, plantillaDe, plantillasDeFabrica, PLANTILLAS } from '../mensajes'
+import { armarMensaje, enlaceWhatsApp, leerPlantillas, numeroWhatsApp, plantillaDe, plantillasDeFabrica, PLANTILLAS, textosAlAbrir } from '../mensajes'
 import { conCambios, leerDatos } from '../origen/datosConfig'
 
 const guardarConfig = vi.fn()
@@ -111,8 +111,8 @@ describe('la ventana de WhatsApp', () => {
   })
 
   it('con un número que no se puede leer, o sin teléfono, avisa que se elige el contacto', () => {
-    expect(ventana(true, '5555-0101')).toContain('No pudimos leer el número')
-    expect(ventana(true)).toContain('elijas el contacto')
+    expect(ventana(true, '5555-0101')).toContain('No pudimos leer ese número')
+    expect(ventana(true)).toContain('no tiene un teléfono cargado. Elegís el contacto en WhatsApp.')
   })
 
   it('la demo sigue simulando el envío', () => {
@@ -134,15 +134,16 @@ describe('Recordatorios y mensajes en un negocio real', () => {
   it('dice lo que pasa de verdad: el recordatorio por email, los otros emails y WhatsApp desde el turno', () => {
     const t = pantalla(true)
     expect(t).toContain('Recordatorio automático')
-    expect(t).toContain('Siempre les llega un correo cuando reservan')
+    expect(t).toContain('Los de la reserva salen siempre')
     for (const quien of ['A tus clientes', 'A vos', 'A tu equipo']) expect(t).toContain(quien)
     expect(pantalla(true, 'EMAIL', false)).not.toContain('A tu equipo')
     for (const p of PLANTILLAS) expect(t).toContain(p.titulo)
     for (const demo of ['Verificado', 'Mensajes automáticos', 'salió ayer', 'Número que envía', 'prendidos']) expect(t).not.toContain(demo)
   })
 
-  it('abre con la plantilla del recordatorio y muestra la guardada por el dueño', () => {
-    expect(pantalla(true)).toContain('Te esperamos, Ana')
+  it('arranca con los mensajes plegados, y con el texto que guardó el dueño', () => {
+    expect(pantalla(true)).not.toContain('Así le llega')
+    expect(textosAlAbrir({ confirmado: 'Te esperamos, {nombre}' })).toEqual({ ...plantillasDeFabrica(), confirmado: 'Te esperamos, {nombre}' })
   })
 
   it('el recordatorio se elige: sin él o por email (con cuándo sale); WhatsApp, recién con el número conectado', () => {

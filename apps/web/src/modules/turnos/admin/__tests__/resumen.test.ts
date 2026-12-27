@@ -33,9 +33,7 @@ const texto = (h: string) => h.replace(/<style>[\s\S]*?<\/style>/g, '').replace(
 describe('el Resumen', () => {
   it('muestra hoy y la semana sumando las agendas, y la ocupación de cada una', () => {
     const t = texto(html())
-    expect(t).toContain('Semana del 30 de noviembre al 6 de diciembre')
-    expect(t).toMatch(/Ocupación de hoy\s+25%/) // 180 de 720
-    expect(t).toContain('3 h de 12 h')
+    expect(t).toMatch(/Ocupación\s+25%/) // 180 de 720
     expect(t).toMatch(/Turnos 31 17/)
     expect(t).toMatch(/Ocupación 40% 33%/)
     expect(t).toMatch(/Ausencias 2 0/)
@@ -46,7 +44,6 @@ describe('el Resumen', () => {
   it('quien ve solo su agenda ve solo sus números; sin permiso, nada de plata', () => {
     const t = texto(html({ recursos: [recursos[1]], verNumeros: false }))
     expect(t).toMatch(/Turnos 10 0/)
-    expect(t).toContain('Lucía')
     expect(t).not.toContain('Martín')
     expect(t).not.toMatch(/Ingresos|\$/)
   })
@@ -71,9 +68,7 @@ describe('el Resumen', () => {
   it('un día sin atención lo dice y no ofrece horarios', () => {
     const cerrado = { ...INDICADORES, hoy: { a: ind(0, 0, 0, 0), b: ind(0, 0, 0, 0) } }
     const t = texto(html({ indicadores: cerrado, jornada: () => [] }))
-    expect(t).toContain('hoy no hay atención')
     expect(t).toContain('Hoy no atiende')
-    expect(t).toContain('No queda tiempo libre')
     expect(t).not.toContain('Completo')
   })
 

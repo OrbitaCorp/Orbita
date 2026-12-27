@@ -7,7 +7,7 @@
 // que se cambian por premios (PuntosConfig.tsx). Es uno o el otro. Lo cargado
 // en el que no se usa queda guardado, por si vuelve.
 import { useState } from 'react'
-import { Award, Coins, Stamp, Gift, ListChecks } from 'lucide-react'
+import { Stamp, Gift } from 'lucide-react'
 import { OpcionTarjeta } from '../configuracion/ui'
 import { ShellFuncion, SecCard, Segmentado, FilaSwitch, VistaCliente, BotonVista } from './ui'
 import { ars, servicioBase } from './datosAvanzado'
@@ -54,10 +54,10 @@ export default function Fidelidad(p: PropsFuncion) {
   const prender = (v: boolean) => (v && real.config && f.modo !== real.config.fidelidad.modo
     ? p.avisar?.('Guardá los cambios primero', 'Después la prendés con lo que elegiste.') : p.onActivo(v))
   const selector = (ofrecePuntos(p.rubro) || conPuntos) && (
-    <SecCard titulo="Cómo premiás" Icon={Award} bajada="Se usa uno de los dos. Si después cambiás, los turnos de antes no se pasan de uno al otro.">
+    <SecCard titulo="Cómo premiás" bajada="Si después cambiás, lo que ya juntaron no se pasa de uno al otro.">
       <div role="radiogroup" aria-label="Cómo premiás" className="tua-2">
-        <OpcionTarjeta activa={!conPuntos} onClick={() => poner({ modo: 'sellos' })} Icon={Stamp} titulo="Sellos" ayuda="Cada tantos turnos, uno gratis o con descuento. Se aplica solo." />
-        <OpcionTarjeta activa={conPuntos} onClick={() => poner({ modo: 'puntos' })} Icon={Coins} titulo="Puntos y premios" ayuda="Cada turno da puntos y los cambian por los premios que cargues." />
+        <OpcionTarjeta activa={!conPuntos} onClick={() => poner({ modo: 'sellos' })} titulo="Sellos" ayuda="Cada tantos turnos, uno gratis o con descuento." />
+        <OpcionTarjeta activa={conPuntos} onClick={() => poner({ modo: 'puntos' })} titulo="Puntos y premios" ayuda="Cada turno da puntos y los cambian por premios." />
       </div>
     </SecCard>
   )
@@ -66,8 +66,8 @@ export default function Fidelidad(p: PropsFuncion) {
     <ShellFuncion
       {...p}
       onActivo={prender}
-      bajada="Cada turno atendido da puntos, y tus clientes los cambian por premios: un producto, un servicio o lo que quieras regalar."
-      textoOn={`Tus ${clientes} ven sus puntos y los premios en el link de cada turno. Los premios se canjean desde la ficha, en Clientes.`}
+      bajada="Cada turno atendido da puntos, y se cambian por premios."
+      textoOn={`Tus ${clientes} ven sus puntos en el link de cada turno. Los canjeás vos, desde su ficha.`}
       onGuardar={guardar}
       guardando={real.guardando}
       preview={<PreviewPuntos b={puntos} rubro={p.rubro} />}
@@ -82,25 +82,23 @@ export default function Fidelidad(p: PropsFuncion) {
     <ShellFuncion
       {...p}
       onActivo={prender}
-      bajada={`Una tarjeta de sellos, pero virtual: cada turno atendido suma un sello y el ${ordinal(f.cada)} sale ${premioTxt}. Nadie tiene que acordarse de nada: el premio se aplica solo al reservar.`}
-      textoOn={`Tus ${clientes} ven su tarjeta en el link de cada turno, y el turno de premio se descuenta solo.`}
+      bajada={`Cada turno atendido suma un sello y el ${ordinal(f.cada)} sale ${premioTxt}. Se aplica solo al reservar.`}
+      textoOn={`Tus ${clientes} ven su tarjeta en el link de cada turno.`}
       onGuardar={guardar}
       guardando={real.guardando}
       preview={<Preview {...p} f={f} />}
     >
       {selector}
-      <SecCard titulo="Cada cuántos turnos" Icon={Stamp} bajada="Cuentan solo los turnos que marcás como atendidos: una falta o un turno cancelado no suman.">
+      <SecCard titulo="Cada cuántos turnos" bajada="Suman solo los turnos que marcás como atendidos.">
         <Segmentado label="Qué turno es el de premio" valor={f.cada} onChange={v => poner({ cada: v })} opciones={CADA.map(n => ({ id: n, label: `El ${ordinal(n)}` }))} />
-        <p className="rv-ayuda" style={{ margin: '10px 0 0' }}>Con {f.cada - 1} turnos atendidos, el {ordinal(f.cada)} es el de premio. Después la tarjeta arranca de nuevo.</p>
       </SecCard>
 
-      <SecCard titulo="El premio" Icon={Gift}>
+      <SecCard titulo="El premio" bajada="Si cobrás seña, baja en la misma proporción.">
         <Segmentado label="Premio" valor={f.premio} onChange={v => poner({ premio: v })} opciones={PREMIOS} />
-        <p className="rv-ayuda" style={{ margin: '10px 0 0' }}>Si cobrás seña, baja en la misma proporción: un turno gratis no pide seña.</p>
       </SecCard>
 
-      <SecCard titulo="Qué servicios suman" Icon={ListChecks}>
-        <FilaSwitch titulo="Suman todos los servicios" ayuda="Apagalo para elegir cuáles." on={todos} onChange={v => poner({ servicios: v ? null : servicios.map(s => s.id) })} />
+      <SecCard titulo="Qué servicios suman">
+        <FilaSwitch titulo="Todos" on={todos} onChange={v => poner({ servicios: v ? null : servicios.map(s => s.id) })} />
         {!todos && (
           <fieldset style={{ border: 0, padding: 0, margin: '12px 0 0', display: 'grid', gap: 8 }}>
             <legend className="rv-sr">Servicios que suman sellos</legend>
@@ -124,7 +122,7 @@ function Preview({ rubro, f }: PropsFuncion & { f: Config }) {
   const sellos = Math.min(meta - 1, Math.max(1, meta - 2))
   const falta = meta - sellos
   return (
-    <VistaCliente rubro={rubro} nota="Así se ve en el link de su turno. Los sellos son de ejemplo.">
+    <VistaCliente rubro={rubro} nota="En el link de su turno, con sellos de ejemplo.">
       <div>
         <div className="tua-titulo" style={{ fontSize: 19 }}>Tu tarjeta</div>
         <div style={{ fontSize: 12.5, color: 'var(--color-muted)', marginTop: 2 }}>

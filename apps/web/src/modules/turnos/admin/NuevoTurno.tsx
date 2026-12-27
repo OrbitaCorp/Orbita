@@ -172,7 +172,7 @@ export default function NuevoTurno({ rubro, pre, clientes, recursos, servicios, 
 
   if (servicios.length === 0 || recursos.length === 0) {
     return (
-      <Modal rotulo="Agenda" titulo="Nuevo turno" onCerrar={onCerrar} pie={<button type="button" onClick={onCerrar} className="rv-btn rv-btn--primario">Entendido</button>}>
+      <Modal titulo="Nuevo turno" onCerrar={onCerrar} pie={<button type="button" onClick={onCerrar} className="rv-btn rv-btn--primario">Entendido</button>}>
         <div style={{ textAlign: 'center', padding: '28px 8px' }}>
           <CalendarX size={24} color="var(--color-subtle)" />
           <div style={{ fontSize: 14.5, fontWeight: 600, color: 'var(--color-text)', marginTop: 10 }}>Todavía no se puede agendar</div>

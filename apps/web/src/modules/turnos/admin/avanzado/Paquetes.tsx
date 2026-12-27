@@ -2,7 +2,7 @@
 // van descontando solos con cada turno. La vista previa muestra el pack en
 // venta y, abajo, cómo ve el cliente su pack en curso.
 import { useState } from 'react'
-import { Plus, Trash2, Package, Wallet, Layers, Eye, BellRing, Users } from 'lucide-react'
+import { Plus, Trash2, Eye } from 'lucide-react'
 import { Barra } from '../piezasPanel'
 import { Boton, ShellFuncion, SecCard, CampoLibre, Segmentado, FilaSwitch, Dato, VistaCliente, BotonVista, BotonIcono } from './ui'
 import { ars, paquetesDe, serviciosVendibles, redondear, USOS_PAQUETE, type Paquete } from './datosAvanzado'
@@ -48,16 +48,16 @@ export default function Paquetes(p: PropsFuncion) {
   return (
     <ShellFuncion
       {...p}
-      bajada={`Armá packs de sesiones con descuento (por ejemplo, ${vendibles[0].nombre.toLowerCase()} x10). Se paga una vez, y cada turno que reserva se descuenta solo del pack.`}
-      textoOn="Los paquetes aparecen en tu sitio junto a los servicios, y al reservar se ofrece usar una sesión del pack."
+      bajada="Varias sesiones por un precio menor. Se paga una vez y cada turno se descuenta solo."
+      textoOn="Los paquetes se ven en tu sitio."
       kpis={<>
-        <Dato label="Packs vendidos" valor={String(paquetes.reduce((s, x) => s + x.vendidos, 0))} nota="Datos de ejemplo" Icon={Package} />
-        <Dato label="Cobrado por adelantado" valor={ars(cobrado)} nota="Datos de ejemplo" Icon={Wallet} />
-        <Dato label="Sesiones por usar" valor="38" nota="En packs vigentes · ejemplo" Icon={Layers} />
+        <Dato label="Packs vendidos" valor={String(paquetes.reduce((s, x) => s + x.vendidos, 0))} />
+        <Dato label="Cobrado por adelantado" valor={ars(cobrado)} />
+        <Dato label="Sesiones por usar" valor="38" />
       </>}
       preview={<PreviewPaquete p={enPreview} precioSuelto={precioServicio(enPreview.servicio)} {...p} />}
     >
-      <SecCard titulo="Tus paquetes" Icon={Package} bajada="Tocá uno para verlo en la vista previa.">
+      <SecCard titulo="Tus paquetes">
         {paquetes.length === 0 && <p className="rv-ayuda" style={{ margin: 0 }}>Todavía no armaste ningún paquete.</p>}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {paquetes.map(x => {
@@ -81,7 +81,7 @@ export default function Paquetes(p: PropsFuncion) {
         </div>
       </SecCard>
 
-      <SecCard titulo="Nuevo paquete" Icon={Plus} bajada="Mientras lo armás, la vista previa te muestra cómo va a quedar.">
+      <SecCard titulo="Nuevo paquete">
         <div className="tua-2">
           <CampoLibre label="Servicio" htmlFor="tua-paq-serv">
             <select id="tua-paq-serv" className="rv-select" value={servicio} onChange={e => { setServicio(e.target.value); tocarBorrador() }}>
@@ -95,7 +95,7 @@ export default function Paquetes(p: PropsFuncion) {
         <CampoLibre label="Cantidad de sesiones">
           <Segmentado label="Cantidad de sesiones" valor={sesiones} onChange={v => { setSesiones(v); tocarBorrador() }} opciones={[4, 6, 8, 10, 12].map(n => ({ id: n, label: String(n) }))} />
         </CampoLibre>
-        <CampoLibre label="Vencimiento" ayuda="Un vencimiento razonable evita sesiones colgadas de hace un año.">
+        <CampoLibre label="Vencimiento">
           <Segmentado label="Vencimiento" valor={vence} onChange={v => { setVence(v); tocarBorrador() }} opciones={[{ id: 60, label: '60 días' }, { id: 90, label: '90 días' }, { id: 120, label: '4 meses' }, { id: 180, label: '6 meses' }, { id: 0, label: 'No vence' }]} />
         </CampoLibre>
         <FilaSwitch titulo="Se puede compartir" ayuda="Por ejemplo, entre dos personas de la misma familia." on={compartir} onChange={v => { setCompartir(v); tocarBorrador() }} />
@@ -106,7 +106,7 @@ export default function Paquetes(p: PropsFuncion) {
         <div role="status" className="tua-estado">{estado}</div>
       </SecCard>
 
-      <SecCard titulo={`${pluralCliente(rubro)} con un pack en curso`} Icon={Users} bajada="Se descuenta una sesión cada vez que asisten. Datos de ejemplo.">
+      <SecCard titulo={`${pluralCliente(rubro)} con un pack en curso`} bajada="Datos de ejemplo.">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           {USOS_PAQUETE.map(u => {
             const pk = paquetes.find(x => x.id === u.paquete) ?? paquetesDe(rubro).find(x => x.id === u.paquete)!
@@ -123,9 +123,9 @@ export default function Paquetes(p: PropsFuncion) {
         </div>
       </SecCard>
 
-      <SecCard titulo="Avisos automáticos" Icon={BellRing}>
+      <SecCard titulo="Avisos automáticos">
         <FilaSwitch titulo="Avisar cuando quedan 2 sesiones" ayuda="Un WhatsApp con el link para renovar el pack." on={avisoUltimas} onChange={setAvisoUltimas} />
-        <FilaSwitch titulo="Avisar 7 días antes de que venza" ayuda="Para que use lo que le queda y no lo pierda." on={avisoVence} onChange={setAvisoVence} />
+        <FilaSwitch titulo="Avisar 7 días antes de que venza" on={avisoVence} onChange={setAvisoVence} />
       </SecCard>
     </ShellFuncion>
   )

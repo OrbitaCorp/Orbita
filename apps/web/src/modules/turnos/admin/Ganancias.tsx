@@ -27,7 +27,7 @@
 // cuánto deja cada turno y la lista de lo que atendió.
 import { Cargando } from '@/design-system/reservas/Cargando'
 import { useEffect, useState } from 'react'
-import { Banknote, Building2, CalendarCheck, Check, ChevronRight, Clock3, HandCoins, MessageCircle, Settings2, Undo2, Users, Wallet } from 'lucide-react'
+import { ChevronRight, Undo2 } from 'lucide-react'
 import { Encabezado, Kpi, Modal, Sigla, Vacio } from '@/design-system/reservas/piezas'
 import { horaTxt, type Cliente, type Recurso, type RubroTurnos } from '@/modules/turnos/datos'
 import { Segmentado } from './configuracion/ui'
@@ -40,13 +40,10 @@ import MetricasTurnos from './MetricasTurnos'
 import { pendienteDe, type Movimiento, type MovimientoNuevo, type Pendiente } from '../datos/movimientos'
 import type { Tramo } from '@/modules/turnos/horario'
 import { fechaCorta, fechaLarga, type MensajeWA, type TurnoAgenda } from '../datos/agenda'
-import {
-  CADA_TXT, PERIODO_LABEL, aCobrar, aPagar, atendidosEntre, entreTxt, facturadoEntre, formaCorta, liquidarEntre, lugarAlquiler, hoyISO, pagadoHastaInicial, pagoInicialDe, pagosDe, pagoTxt, periodoTxt, plata, rangoDe, sinPagoDefinido,
-  type Liquidacion, type Pago, type PagoEquipo, type Periodo, type Persona, type Rol,
-} from '../datos/equipo'
+import { CADA_TXT, PERIODO_LABEL, aCobrar, aPagar, atendidosEntre, entreTxt, facturadoEntre, liquidarEntre, lugarAlquiler, hoyISO, pagadoHastaInicial, pagoInicialDe, pagosDe, pagoTxt, periodoTxt, plata, rangoDe, sinPagoDefinido, type Liquidacion, type Pago, type PagoEquipo, type Periodo, type Persona, type Rol } from '../datos/equipo'
 
 // La tabla se acomoda al ancho que le toca (container query): con menos de
-// ~1000 px cada persona es una tarjeta con sus números en una grilla.
+// ~760 px cada persona es una tarjeta con sus números en una grilla.
 const CSS = `
   .tu-gan-barra { display: flex; height: 10px; border-radius: 999px; overflow: hidden; background: var(--color-surface-alt); }
   .tu-gan-barra > span { min-width: 3px; }
@@ -55,7 +52,7 @@ const CSS = `
   .tu-gan-leyenda > span { display: inline-flex; align-items: center; gap: 7px; }
   .tu-gan-leyenda i { width: 9px; height: 9px; border-radius: 3px; flex-shrink: 0; }
   .tu-gan-tabla { container: tu-gan-tabla / inline-size; overflow: hidden; }
-  .tu-gan-head, .tu-gan-fila { grid-template-columns: minmax(0, 1.5fr) 132px 62px 112px 126px 126px 150px 18px; gap: 12px; }
+  .tu-gan-head, .tu-gan-fila { grid-template-columns: minmax(0, 1.5fr) 70px 120px 130px 170px 18px; gap: 12px; }
   .tu-gan-head { display: grid; }
   .tu-gan-fila { display: grid; align-items: center; font-size: 13.5px; }
   .tu-gan-head > .tu-gan-num, .tu-gan-fila > .tu-gan-num { text-align: right; }
@@ -66,32 +63,27 @@ const CSS = `
   .tu-gan-flecha { color: var(--color-subtle); }
   .tu-gan-rotulo { display: none; }
   .tu-gan-nums { display: none; }
-  .tu-gan-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-bottom: 16px; }
-  .tu-gan-tile { padding: 11px 12px; border-radius: var(--rv-r-sm); background: var(--color-surface); border: 1px solid var(--color-border); min-width: 0; }
-  .tu-gan-tile > small { display: block; font-size: 11px; color: var(--color-muted); margin-bottom: 3px; }
-  .tu-gan-tile > b { display: block; font-family: var(--rv-mono); font-size: 15px; font-weight: 600; color: var(--color-text); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tu-gan-renglon { display: grid; grid-template-columns: 92px minmax(0, 1fr) 92px 92px; gap: 10px; align-items: center; padding: 9px 0; border-top: 1px solid var(--color-border); font-size: 13px; }
   .tu-gan-renglon:first-child { border-top: none; }
   .tu-gan-pago { display: grid; grid-template-columns: minmax(0, 1fr) auto 86px; gap: 12px; align-items: center; min-height: 40px; padding: 6px 0; border-top: 1px solid var(--color-border); font-size: 13px; color: var(--color-body); }
   .tu-gan-pago:first-of-type { border-top: none; }
   .tu-gan-pago > .rv-link { justify-self: end; min-height: 32px; }
   .tu-gan-renglon > span:nth-child(n+3) { text-align: right; }
+  .tu-gan-estado-pago { margin: 0 0 16px; font-size: 13.5px; line-height: 1.5; color: var(--color-body); }
+  .tu-gan-estado-pago > b { font-weight: 600; color: var(--color-text); }
   .tu-gan-mio { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 16px; align-items: start; }
   .tu-gan-mio--solo { grid-template-columns: minmax(0, 640px); }
-  @container tu-gan-tabla (max-width: 1000px) {
+  @container tu-gan-tabla (max-width: 760px) {
     .tu-gan-head { display: none; }
     .tu-gan-fila { grid-template-columns: minmax(0, 1fr) auto 18px; row-gap: 10px; }
-    .tu-gan-fila > .tu-gan-forma { display: none; }
     .tu-gan-fila > .tu-gan-estado { grid-column: 2; grid-row: 1; justify-self: end; }
     .tu-gan-fila > .tu-gan-flecha { grid-column: 3; grid-row: 1; }
     .tu-gan-fila > .tu-gan-num { display: none; }
-    .tu-gan-fila > .tu-gan-nums { display: grid; grid-column: 1 / -1; grid-row: 2; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+    .tu-gan-fila > .tu-gan-nums { display: grid; grid-column: 1 / -1; grid-row: 2; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
     .tu-gan-rotulo { display: block; font-size: 10.5px; color: var(--color-muted); margin-bottom: 2px; }
   }
-  @container tu-gan-tabla (max-width: 520px) { .tu-gan-fila > .tu-gan-nums { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 1100px) { .tu-gan-mio { grid-template-columns: minmax(0, 1fr); } }
   @media (max-width: 560px) {
-    .tu-gan-tiles { grid-template-columns: minmax(0, 1fr); }
     .tu-gan-renglon { grid-template-columns: 76px minmax(0, 1fr) 78px; }
     .tu-gan-renglon > span:nth-child(3) { display: none; }
   }
@@ -211,7 +203,7 @@ export default function Ganancias({ rubro, personas, roles, clientes, turnosDelD
   if (propio && !yo) {
     return (
       <div className="rv-pagina">
-        <Encabezado rotulo={periodoTxt(periodo)} titulo="Mis ganancias" bajada="Lo que atendiste y lo que te corresponde cobrar, según lo que acordaste con el negocio." />
+        <Encabezado titulo="Mis ganancias" bajada={periodoTxt(periodo)} />
         <Vacio titulo="Todavía no hay nadie con este rol" texto="Cuando alguien del equipo lo tenga, acá va a ver sus turnos atendidos y lo que le corresponde cobrar." />
       </div>
     )
@@ -221,9 +213,8 @@ export default function Ganancias({ rubro, personas, roles, clientes, turnosDelD
     <div className="rv-pagina">
       <style>{CSS}</style>
       <Encabezado
-        rotulo={periodoTxt(periodo)}
         titulo={propio ? 'Mis ganancias' : 'Ganancias'}
-        bajada={propio ? 'Lo que atendiste y lo que te corresponde cobrar, según lo que acordaste con el negocio.' : solo ? 'Lo que facturaste y lo que ya cobraste en cada período.' : 'Cuánto facturó cada uno, cuánto le corresponde según cómo cobra y cuánto queda para el negocio.'}
+        bajada={periodoTxt(periodo)}
         acciones={selectorPeriodo}
       />
 
@@ -256,29 +247,29 @@ export default function Ganancias({ rubro, personas, roles, clientes, turnosDelD
       <div className="rv-kpis" style={{ marginBottom: 16 }}>
         {yo ? (
           <>
-            <Kpi label="Turnos atendidos" valor={yo.l.turnos} Icon={CalendarCheck} />
-            <Kpi label="Facturaste" valor={plata(yo.l.facturado)} Icon={Wallet} />
-            <Kpi label="Te corresponde" valor={plata(yo.l.paraLaPersona)} Icon={HandCoins} nota={pagoTxt(yo.p.pago, rubro, sinPagoDefinido(yo.p))} />
+            <Kpi label="Turnos atendidos" valor={yo.l.turnos} />
+            <Kpi label="Facturaste" valor={plata(yo.l.facturado)} />
+            <Kpi label="Te corresponde" valor={plata(yo.l.paraLaPersona)} />
             {yo.p.pago?.forma === 'alquiler'
-              ? <Kpi label="Alquiler por pagar" valor={plata(aCobrar(yo.p, yo.pend.l))} Icon={Clock3} nota={aCobrar(yo.p, yo.pend.l) > 0 ? `lo pagás ${CADA_TXT[yo.p.pago.cada]}` : 'Estás al día'} />
-              : <Kpi label="Pendiente de cobro" valor={plata(yo.pend.neto)} Icon={Clock3} nota={yo.pend.neto > 0 ? `se te liquida ${yo.p.pago ? CADA_TXT[yo.p.pago.cada] : ''}` : 'Estás al día'} />}
+              ? <Kpi label="Alquiler por pagar" valor={plata(aCobrar(yo.p, yo.pend.l))} />
+              : <Kpi label="Pendiente de cobro" valor={plata(yo.pend.neto)} />}
           </>
         ) : (
           <>
-            <Kpi label="Facturado" valor={plata(negocioTotal.total)} Icon={Wallet} nota={`${negocioTotal.turnos} turno${negocioTotal.turnos === 1 ? '' : 's'} atendido${negocioTotal.turnos === 1 ? '' : 's'}`} />
+            <Kpi label="Facturado" valor={plata(negocioTotal.total)} nota={`${negocioTotal.turnos} turno${negocioTotal.turnos === 1 ? '' : 's'} atendido${negocioTotal.turnos === 1 ? '' : 's'}`} />
             {conCobros && (
               <Kpi
-                label="Cobrado" Icon={Banknote}
+                label="Cobrado"
                 valor={api ? plata(api.cobrado) : '—'}
-                nota={api ? 'señas y pagos registrados'
+                nota={api ? undefined
                   : cobrosAhora?.error ? <>No se pudo traer. <button type="button" className="rv-link" onClick={() => setIntento(n => n + 1)}>Reintentar</button></>
                     : <Cargando forma="linea" />}
               />
             )}
-            {solo ? <Kpi label="Promedio por turno" valor={negocioTotal.turnos ? plata(Math.round(negocioTotal.total / negocioTotal.turnos)) : '—'} Icon={CalendarCheck} /> : <>
-            <Kpi label="Para el equipo" valor={plata(equipo)} Icon={Users} nota="comisiones y sueldos" />
-            {!conCobros && <Kpi label="Queda para el negocio" valor={plata(negocio)} Icon={Building2} nota={negocioTotal.total > 0 ? `${Math.round((negocio / negocioTotal.total) * 100)}% de lo facturado` : undefined} />}
-            <Kpi label="Pendiente de pago" valor={plata(pendiente)} Icon={Clock3} nota={conPendiente ? `a ${conPendiente} persona${conPendiente === 1 ? '' : 's'}` : 'Estás al día'} />
+            {solo ? <Kpi label="Promedio por turno" valor={negocioTotal.turnos ? plata(Math.round(negocioTotal.total / negocioTotal.turnos)) : '—'} /> : <>
+            <Kpi label="Para el equipo" valor={plata(equipo)} />
+            {!conCobros && <Kpi label="Queda para el negocio" valor={plata(negocio)} />}
+            <Kpi label="Pendiente de pago" valor={plata(pendiente)} nota={conPendiente ? `a ${conPendiente} persona${conPendiente === 1 ? '' : 's'}` : undefined} />
             </>}
           </>
         )}
@@ -288,13 +279,13 @@ export default function Ganancias({ rubro, personas, roles, clientes, turnosDelD
         <section className="rv-card rv-card--pad" style={{ marginBottom: 16 }} aria-label="Cómo se reparte lo facturado">
           <div className="rv-entre" style={{ alignItems: 'baseline', marginBottom: 14 }}>
             <h2 className="rv-h2">Cómo se reparte</h2>
-            <span className="rv-ayuda">{negocio < 0 ? 'En este período los sueldos superan lo facturado.' : 'Lo que se lleva cada uno y lo que queda en el negocio.'}</span>
+            {negocio < 0 && <span className="rv-ayuda">Los sueldos superan lo facturado.</span>}
           </div>
           <div className="tu-gan-barra" role="img" aria-label={partes.map(x => `${x.nombre}: ${plata(x.valor)}`).join(', ')}>
             {partes.map(x => <span key={x.id} title={`${x.nombre}: ${plata(x.valor)}`} style={{ width: `${(x.valor / suma) * 100}%`, background: x.color }} />)}
           </div>
           <div className="tu-gan-leyenda">
-            {partes.map(x => <span key={x.id}><i aria-hidden style={{ background: x.color }} />{x.nombre} <b className="rv-num" style={{ color: 'var(--color-text)' }}>{plata(x.valor)}</b> <span style={{ color: 'var(--color-muted)' }}>{Math.round((x.valor / suma) * 100)}%</span></span>)}
+            {partes.map(x => <span key={x.id}><i aria-hidden style={{ background: x.color }} />{x.nombre} <b className="rv-num" style={{ color: 'var(--color-text)' }}>{plata(x.valor)}</b></span>)}
           </div>
         </section>
       )}
@@ -311,7 +302,7 @@ export default function Ganancias({ rubro, personas, roles, clientes, turnosDelD
               <h2 className="rv-h2" style={{ marginBottom: 8 }}>Lo que atendiste</h2>
               {yo.l.renglones.length > 0
                 ? <Renglones l={yo.l} pago={yo.p.pago} clientes={clientes} propio />
-                : <p className="rv-ayuda" style={{ margin: 0, fontSize: 13.5 }}>En este período todavía no atendiste turnos. Cuando marques uno como atendido aparece acá, con lo que te toca.</p>}
+                : <p className="rv-ayuda" style={{ margin: 0, fontSize: 13.5 }}>Todavía no atendiste turnos en este período.</p>}
             </section>
           )}
         </div>
@@ -320,44 +311,41 @@ export default function Ganancias({ rubro, personas, roles, clientes, turnosDelD
           <h2 className="rv-h2" style={{ marginBottom: 8 }}>Lo que atendiste</h2>
           {deAgenda.turnos > 0
             ? <Renglones l={atendidosEntre(desde, hasta, turnosDelDia)} pago={null} clientes={clientes} propio />
-            : <p className="rv-ayuda" style={{ margin: 0, fontSize: 13.5 }}>En este período todavía no atendiste turnos. Cuando marques uno como atendido aparece acá.</p>}
+            : <p className="rv-ayuda" style={{ margin: 0, fontSize: 13.5 }}>Todavía no atendiste turnos en este período.</p>}
         </section>
       ) : (
         <div className="rv-card tu-gan-tabla">
           <div className="tu-fila-cab tu-gan-head" aria-hidden>
-            <span>Persona</span><span>Cómo cobra</span>
-            {['Turnos', 'Facturó', 'Le corresponde', 'Para el negocio'].map(k => <span key={k} className="tu-gan-num">{k}</span>)}
+            <span>Persona</span>
+            {['Turnos', 'Facturó', 'Le corresponde'].map(k => <span key={k} className="tu-gan-num">{k}</span>)}
             <span>Pago</span><span />
           </div>
           <div className="tu-filas">
             {filas.map(f => {
               const debe = f.pend.neto
               const cobra = aCobrar(f.p, f.pend.l)
-              const estado = !f.p.pago ? (sinPagoDefinido(f.p) ? <span className="rv-chip rv-chip--aviso">Sin definir</span> : <span className="rv-chip rv-chip--gris">No se liquida</span>)
-                : f.p.pago.forma === 'alquiler' ? (cobra > 0 ? <span className="rv-chip rv-chip--aviso">Te debe <span className="rv-num">{plata(cobra)}</span></span> : <span className="rv-chip rv-chip--ok"><Check size={12} /> Al día</span>)
-                  : debe > 0 ? <span className="rv-chip rv-chip--aviso">Pendiente <span className="rv-num">{plata(debe)}</span></span> : <span className="rv-chip rv-chip--ok"><Check size={12} /> Pagado</span>
+              const estado = !f.p.pago ? (sinPagoDefinido(f.p) ? 'Sin definir' : '')
+                : f.p.pago.forma === 'alquiler' ? (cobra > 0 ? `Te debe ${plata(cobra)}` : 'Al día')
+                  : debe > 0 ? `Pendiente ${plata(debe)}` : 'Al día'
               const corresponde = f.p.pago ? plata(f.l.paraLaPersona) : '—'
               // Quien no atiende (recepción) va con una raya en los turnos.
               const numeros: [string, string][] = [
                 ['Turnos', f.p.recursoId ? String(f.l.turnos) : '—'],
                 ['Facturó', f.p.recursoId ? plata(f.l.facturado) : '—'],
                 ['Le corresponde', corresponde],
-                ['Para el negocio', plata(f.l.paraElNegocio)],
               ]
-              const rojo = (k: string) => (k === 'Para el negocio' && f.l.paraElNegocio < 0 ? 'var(--chip-error-fg)' : undefined)
               return (
                 <button key={f.p.id} type="button" onClick={() => setAbierta(f.p.id)} className="ds-hover tu-fila tu-gan-fila" aria-label={`Ver la liquidación de ${f.p.nombre}`}>
                   <span className="tu-gan-quien">
-                    <Sigla nombre={f.p.nombre} color={f.p.color} size={36} />
+                    <Sigla nombre={f.p.nombre} color={f.p.color} size={32} />
                     <span><b>{f.p.nombre}</b><small>{f.rol?.nombre ?? 'Sin rol'}</small></span>
                   </span>
-                  <span className="tu-gan-forma"><span className="rv-chip rv-chip--borde" style={{ height: 24, fontSize: 11.5 }}>{formaCorta(f.p.pago, sinPagoDefinido(f.p))}</span></span>
-                  {numeros.map(([k, v]) => <span key={k} className="tu-gan-num rv-num" style={{ color: rojo(k) }}>{k === 'Le corresponde' ? <b style={{ color: 'var(--color-text)' }}>{v}</b> : v}</span>)}
-                  <span className="tu-gan-estado">{estado}</span>
+                  {numeros.map(([k, v]) => <span key={k} className="tu-gan-num rv-num">{k === 'Le corresponde' ? <b style={{ color: 'var(--color-text)' }}>{v}</b> : v}</span>)}
+                  <span className="tu-gan-estado rv-num" style={{ color: debe > 0 || cobra > 0 ? 'var(--color-text)' : 'var(--color-muted)' }}>{estado}</span>
                   <ChevronRight size={16} className="tu-gan-flecha" aria-hidden />
                   {/* En pantallas angostas los números bajan a una grilla, cada uno con su rótulo. */}
                   <span className="tu-gan-nums">
-                    {numeros.map(([k, v]) => <span key={k}><span className="tu-gan-rotulo">{k}</span><span className="rv-num" style={{ fontWeight: k === 'Le corresponde' ? 600 : 400, color: k === 'Le corresponde' ? 'var(--color-text)' : rojo(k) }}>{v}</span></span>)}
+                    {numeros.map(([k, v]) => <span key={k}><span className="tu-gan-rotulo">{k}</span><span className="rv-num" style={{ fontWeight: k === 'Le corresponde' ? 600 : 400, color: k === 'Le corresponde' ? 'var(--color-text)' : undefined }}>{v}</span></span>)}
                   </span>
                 </button>
               )
@@ -370,7 +358,7 @@ export default function Ganancias({ rubro, personas, roles, clientes, turnosDelD
 
       {fila && (
         <DetalleLiquidacion
-          fila={fila} rubro={rubro} periodo={periodo} clientes={clientes}
+          fila={fila} rubro={rubro} clientes={clientes}
           propio={propio} puedeLiquidar={puedeLiquidar && !propio}
           onCerrar={() => setAbierta(null)}
           onPagar={() => onPagar(fila.p.id, fila.pend.neto || aCobrar(fila.p, fila.pend.l), fila.pend.adelantos.map(a => a.id))}
@@ -387,8 +375,8 @@ export default function Ganancias({ rubro, personas, roles, clientes, turnosDelD
 const A_LA_VISTA = 6
 
 /** La liquidación de una persona: la cuenta, lo que está pendiente y los turnos que la componen. */
-function DetalleLiquidacion({ fila, rubro, periodo, clientes, propio, puedeLiquidar, onCerrar, onPagar, onEditarPago, onAvisar, pagos, onDeshacer }: {
-  fila: Fila; rubro: RubroTurnos; periodo: Periodo; clientes: Cliente[]; propio: boolean; puedeLiquidar: boolean
+function DetalleLiquidacion({ fila, rubro, clientes, propio, puedeLiquidar, onCerrar, onPagar, onEditarPago, onAvisar, pagos, onDeshacer }: {
+  fila: Fila; rubro: RubroTurnos; clientes: Cliente[]; propio: boolean; puedeLiquidar: boolean
   onCerrar: () => void; onPagar: () => void; onEditarPago: () => void; onAvisar: () => void
   pagos: PagoEquipo[]; onDeshacer?: (id: string) => void
 }) {
@@ -397,30 +385,22 @@ function DetalleLiquidacion({ fila, rubro, periodo, clientes, propio, puedeLiqui
   const debe = pend.neto
   const cobra = aCobrar(p, pend.l)
   const alquila = pago?.forma === 'alquiler'
-  const le = propio ? 'Te' : 'Le'
 
   return (
     <Modal
       ancho={640}
-      rotulo={`Liquidación · ${PERIODO_LABEL[periodo]}`}
       titulo={p.nombre}
       bajada={<>{rol?.nombre ?? 'Sin rol'} · {pagoTxt(pago, rubro, sinPagoDefinido(p))}{pago ? ` · ${alquila ? 'paga' : 'se le liquida'} ${CADA_TXT[pago.cada]}` : ''}</>}
       icono={<Sigla nombre={p.nombre} color={p.color} size={40} />}
       onCerrar={onCerrar}
       pie={<>
-        {puedeLiquidar && (pago || sinPagoDefinido(p)) && <button type="button" onClick={onEditarPago} className="rv-btn rv-btn--fantasma rv-modal-izq"><Settings2 size={15} /> {pago ? 'Cambiar cómo cobra' : 'Definir cómo cobra'}</button>}
-        {!propio && pago && <button type="button" onClick={onAvisar} className="rv-btn"><MessageCircle size={15} /> Avisarle</button>}
+        {puedeLiquidar && (pago || sinPagoDefinido(p)) && <button type="button" onClick={onEditarPago} className="rv-btn rv-btn--fantasma rv-modal-izq">{pago ? 'Cambiar cómo cobra' : 'Definir cómo cobra'}</button>}
+        {!propio && pago && <button type="button" onClick={onAvisar} className="rv-btn">Avisarle</button>}
         {puedeLiquidar && pago
-          ? <button type="button" onClick={onPagar} disabled={debe <= 0 && cobra <= 0} className="rv-btn rv-btn--primario"><Check size={16} /> {alquila ? (cobra > 0 ? `Registrar cobro · ${plata(cobra)}` : 'Alquiler al día') : debe > 0 ? `Marcar como pagado · ${plata(debe)}` : 'Ya está pagado'}</button>
+          ? <button type="button" onClick={onPagar} disabled={debe <= 0 && cobra <= 0} className="rv-btn rv-btn--primario">{alquila ? (cobra > 0 ? `Registrar cobro · ${plata(cobra)}` : 'Alquiler al día') : debe > 0 ? `Marcar como pagado · ${plata(debe)}` : 'Ya está pagado'}</button>
           : <button type="button" onClick={onCerrar} className="rv-btn rv-btn--primario">Listo</button>}
       </>}
     >
-      <div className="tu-gan-tiles">
-        <div className="tu-gan-tile"><small>Turnos atendidos</small><b>{p.recursoId ? l.turnos : '—'}</b></div>
-        <div className="tu-gan-tile"><small>Facturó</small><b>{p.recursoId ? plata(l.facturado) : '—'}</b></div>
-        <div className="tu-gan-tile"><small>{le} corresponde</small><b>{pago ? plata(l.paraLaPersona) : '—'}</b></div>
-      </div>
-
       <Cuenta fila={fila} rubro={rubro} propio={propio} />
       <EstadoPago fila={fila} propio={propio} />
       {pago && pagos.length > 0 && <PagosHechos pagos={pagos} alquila={alquila} propio={propio} onDeshacer={puedeLiquidar ? onDeshacer : undefined} />}
@@ -437,8 +417,9 @@ function Cuenta({ fila: { p, l }, rubro, propio }: { fila: Fila; rubro: RubroTur
   const parte = `la parte de ${dias === 1 ? 'este día' : `estos ${dias} días`}`
   const lugar = lugarAlquiler(rubro)
   return (
-    <div className="rv-card" style={{ padding: '4px 14px', background: 'var(--color-surface)', marginBottom: 16 }}>
+    <div style={{ marginBottom: 16 }}>
       <DatoFila label="Período"><span>{entreTxt(l.desde, l.hasta)}</span></DatoFila>
+      {pago?.forma === 'sueldo' && p.recursoId && <DatoFila label={propio ? 'Facturaste' : 'Facturó'}><span className="rv-num">{plata(l.facturado)}</span></DatoFila>}
       {!pago && <DatoFila label="Es el dueño">Lo que factura queda para el negocio</DatoFila>}
       {pago && (pago.forma === 'comision' || pago.forma === 'mixto') && <DatoFila label={`Comisión del ${pago.comision}% sobre ${plata(l.facturado)}`}><span className="rv-num">{plata(l.comision)}</span></DatoFila>}
       {pago && (pago.forma === 'sueldo' || pago.forma === 'mixto') && <DatoFila label={`Sueldo de ${plata(pago.sueldo)}: ${parte}`}><span className="rv-num">{plata(l.fijo)}</span></DatoFila>}
@@ -460,30 +441,25 @@ function EstadoPago({ fila: { p, l, pend, hastaPago }, propio }: { fila: Fila; p
   const pila = p.nombre.split(' ')[0]
   if (debe > 0 || cobra > 0) {
     return (
-      <div role="status" className="rv-nota rv-nota--aviso" style={{ marginBottom: 16 }}>
-        <Clock3 size={15} aria-hidden />
-        <span>
+      <p role="status" className="tu-gan-estado-pago">
           {alquila ? <><b>{propio ? 'Debés' : `${pila} te debe`} {plata(cobra)}</b> de alquiler</> : <><b>Pendiente de {propio ? 'cobro' : 'pago'}: {plata(debe)}</b></>}
-          {`, ${entreTxt(pend.l.desde, pend.l.hasta).toLowerCase()}. Lo anterior ya está ${alquila ? (propio ? 'pagado' : 'cobrado') : (propio ? 'cobrado' : 'pagado')}.`}
+          {`, ${entreTxt(pend.l.desde, pend.l.hasta).toLowerCase()}.`}
           {pend.adelantado > 0 && <> Son {plata(aPagar(p, pend.l))} menos {plata(pend.adelantado)} de adelanto{pend.adelantos.length === 1 ? '' : 's'}.</>}
-        </span>
-      </div>
+      </p>
     )
   }
   // El adelanto alcanza para todo lo que generó: no hay nada para pagar, pero tampoco está al día.
   if (pend.adelantado > 0) {
     return (
-      <div role="status" className="rv-nota" style={{ marginBottom: 16 }}>
-        <Clock3 size={15} aria-hidden />
-        <span><b>{propio ? 'Ya cobraste' : `${pila} ya cobró`} {plata(pend.adelantado)} por adelantado.</b> {propio ? 'Te corresponden' : 'Le corresponden'} {plata(aPagar(p, pend.l))} desde el último pago: la diferencia se descuenta de lo próximo.</span>
-      </div>
+      <p role="status" className="tu-gan-estado-pago">
+        <b>{propio ? 'Ya cobraste' : `${pila} ya cobró`} {plata(pend.adelantado)} por adelantado.</b> {propio ? 'Te corresponden' : 'Le corresponden'} {plata(aPagar(p, pend.l))} desde el último pago: la diferencia se descuenta de lo próximo.
+      </p>
     )
   }
   return (
-    <div role="status" className="rv-nota tu-nota--ok" style={{ marginBottom: 16 }}>
-      <Check size={15} aria-hidden />
-      <span><b>{alquila ? 'Alquiler al día.' : propio ? 'Estás al día.' : 'Está pagado.'}</b> {hastaPago >= l.hasta ? `Hasta el ${fechaLarga(Math.min(hastaPago, 0)).toLowerCase()} no queda nada pendiente.` : 'En este período no hay nada para liquidar.'}</span>
-    </div>
+    <p role="status" className="tu-gan-estado-pago">
+      <b>{alquila ? 'Alquiler al día.' : propio ? 'Estás al día.' : 'Está pagado.'}</b> {hastaPago >= l.hasta ? `Hasta el ${fechaLarga(Math.min(hastaPago, 0)).toLowerCase()} no queda nada pendiente.` : 'En este período no hay nada para liquidar.'}
+    </p>
   )
 }
 
@@ -562,14 +538,13 @@ function EditorPago({ persona, rubro, onCerrar, onGuardar }: { persona: Persona;
     <Modal
       encima
       ancho={560}
-      rotulo="Ganancias"
       titulo={`Cómo cobra ${persona.nombre.split(' ')[0]}`}
       bajada="El cambio vale de acá en adelante y también recalcula lo que está pendiente."
       onCerrar={onCerrar}
       onEnviar={() => onGuardar(pago)}
       pie={<>
         <button type="button" onClick={onCerrar} className="rv-btn">Cancelar</button>
-        <button type="submit" className="rv-btn rv-btn--primario"><Check size={16} /> Guardar</button>
+        <button type="submit" className="rv-btn rv-btn--primario">Guardar</button>
       </>}
     >
       <CamposPago pago={pago} onChange={setPago} rubro={rubro} nombre={persona.nombre} />

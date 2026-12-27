@@ -17,7 +17,7 @@
 // teléfono va tapado y no hay WhatsApp; sin permiso para ver los números del
 // negocio, tampoco cuánto gastó cada uno.
 import { useState } from 'react'
-import { Phone, MessageCircle, ShieldCheck, ChevronRight, CalendarPlus, CalendarClock, UserPlus, Check, Lock, Merge } from 'lucide-react'
+import { ChevronRight, UserPlus } from 'lucide-react'
 import { Avatar } from '@/design-system/components/Avatar'
 import { Encabezado, Modal, Vacio } from '@/design-system/reservas/piezas'
 import { VerTutorial } from './TutorialTurnos'
@@ -35,7 +35,6 @@ export const pluralCliente = (r: RubroTurnos) => esSalud(r) ? 'Pacientes' : 'Cli
 const A_LA_VISTA = 5
 
 type Filtro = 'todos' | 'frecuentes' | 'nuevos'
-const nivel = (c: Cliente) => c.visitas >= 10 ? { txt: 'Frecuente', clase: 'rv-chip--primario' } : c.visitas <= 2 ? { txt: 'Nuevo', clase: 'rv-chip--ok' } : null
 
 const CSS = `
   .tu-cli-filtros { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
@@ -46,20 +45,13 @@ const CSS = `
   .tu-cli-quien { display: flex; align-items: center; gap: 12px; min-width: 0; }
   .tu-cli-quien > span { min-width: 0; }
   .tu-cli-quien b { font-size: 14px; font-weight: 600; color: var(--color-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .tu-cli-quien small { display: block; font-size: 12px; color: var(--color-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
-  .tu-cli-nombre { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .tu-cli-dato { font-size: 13px; color: var(--color-body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tu-cli-flecha { color: var(--color-subtle); }
   .tu-cli-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 16px; }
-  .tu-cli-tile { padding: 11px 12px; border-radius: var(--rv-r-sm); background: var(--color-surface); border: 1px solid var(--color-border); min-width: 0; }
-  .tu-cli-tile > small { display: block; font-size: 11px; color: var(--color-muted); margin-bottom: 3px; }
+  .tu-cli-tile { min-width: 0; }
+  .tu-cli-tile > small { display: block; font-size: 12.5px; color: var(--color-muted); margin-bottom: 3px; }
   .tu-cli-tile > b { display: block; font-size: 14.5px; font-weight: 600; color: var(--color-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tu-cli-nota { margin: 0 0 18px; padding-left: 12px; border-left: 2px solid var(--color-border-strong); font-size: 13px; line-height: 1.5; color: var(--color-body); }
-  .tu-cli-prox { display: flex; align-items: center; gap: 12px; width: 100%; padding: 11px 14px; margin-bottom: 20px; }
-  .tu-cli-prox-ico { width: 36px; height: 36px; border-radius: 8px; flex: 0 0 36px; display: grid; place-items: center; color: var(--color-primary); background: var(--color-primary-bg); }
-  .tu-cli-prox > span:not(.tu-cli-prox-ico) { flex: 1; min-width: 0; }
-  .tu-cli-prox b { display: block; font-size: 14px; font-weight: 600; color: var(--color-text); }
-  .tu-cli-prox small { display: block; font-size: 12.5px; color: var(--color-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tu-cli-hist { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 0; border: none; border-top: 1px solid var(--color-border); border-radius: 0; background: none; font: inherit; font-size: 13px; color: inherit; text-align: left; cursor: pointer; }
   .tu-cli-hists > .tu-cli-hist:first-child { border-top: none; }
   div.tu-cli-hist { cursor: default; }
@@ -73,7 +65,7 @@ const CSS = `
     .tu-cli-head { display: none; }
     .tu-cli-fila { grid-template-columns: minmax(0, 1fr) auto 18px; row-gap: 4px; }
     .tu-cli-tel, .tu-cli-ult { display: none; }
-    .tu-cli-vis { grid-column: 1; grid-row: 2; padding-left: 52px; }
+    .tu-cli-vis { grid-column: 1; grid-row: 2; padding-left: 46px; }
     .tu-cli-extra { grid-column: 2; grid-row: 1; justify-self: end; }
     .tu-cli-flecha { grid-column: 3; grid-row: 1; }
   }
@@ -89,7 +81,7 @@ const CSS = `
   .tu-cli-unida--elegir { cursor: pointer; border-radius: 0; }
   .tu-cli-unida--elegir:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; border-radius: 6px; }
   .tu-cli-tiles--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  @media (max-width: 480px) { .tu-cli-tiles { grid-template-columns: minmax(0, 1fr); } .tu-cli-tiles--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 480px) { .tu-cli-tiles--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 `
 
 interface Props {
@@ -157,9 +149,7 @@ export default function Clientes({ rubro, clientes, selId, onSel, proximo, histo
       <style>{CSS}</style>
 
       <Encabezado
-        rotulo={`${clientes.length} ${clientes.length === 1 ? titulo.slice(0, -1).toLowerCase() : titulo.toLowerCase()}${soloLosSuyos ? ' · a quienes atendés' : ''}`}
         titulo={soloLosSuyos ? `Mis ${titulo.toLowerCase()}` : titulo}
-        bajada="Quién viene, cada cuánto y cuándo fue la última vez. Tocá a cualquiera para ver su historial."
         acciones={puedeAgendar ? <button type="button" onClick={() => setAgregando('')} className="rv-btn rv-btn--primario"><UserPlus size={16} /> Agregar</button> : undefined}
       />
 
@@ -184,18 +174,14 @@ export default function Clientes({ rubro, clientes, selId, onSel, proximo, histo
           </div>
           <div className="tu-filas">
             {lista.map(c => {
-              const n = nivel(c)
               return (
                 <button key={c.id} type="button" onClick={() => onSel(c.id)} className="ds-hover tu-fila tu-cli-fila" aria-label={`${c.nombre}, ${c.visitas} visitas`}>
                   <span className="tu-cli-quien">
-                    <Avatar name={c.nombre} size={40} />
-                    <span>
-                      <span className="tu-cli-nombre"><b>{c.nombre}</b>{n && <span className={`rv-chip ${n.clase}`} style={{ height: 20, padding: '0 7px', fontSize: 10.5 }}>{n.txt}</span>}</span>
-                      {c.nota && <small>{c.nota}</small>}
-                    </span>
+                    <Avatar name={c.nombre} size={34} />
+                    <b>{c.nombre}</b>
                   </span>
                   <span className="tu-cli-tel tu-cli-dato rv-num">{telefonoDe(c)}</span>
-                  <span className="tu-cli-vis tu-cli-dato"><b className="rv-num" style={{ color: 'var(--color-text)' }}>{c.visitas}</b> visita{c.visitas === 1 ? '' : 's'}</span>
+                  <span className="tu-cli-vis tu-cli-dato"><span className="rv-num">{c.visitas}</span> visita{c.visitas === 1 ? '' : 's'}</span>
                   <span className="tu-cli-ult tu-cli-dato rv-num">{c.ultima}</span>
                   <span className={`tu-cli-extra tu-cli-dato${salud ? '' : ' rv-num'}`} style={{ fontWeight: 500, color: 'var(--color-text)' }}>{salud ? c.obraSocial : !verNumeros ? '' : c.gastado ? pesos(c.gastado) : '—'}</span>
                   <ChevronRight size={16} className="tu-cli-flecha" aria-hidden />
@@ -264,17 +250,16 @@ function FichaCliente({ cliente: c, rubro, proximo, historial, deSiempre, abribl
   return (
     <Modal
       ancho={560}
-      rotulo={rubro.cliente}
       titulo={c.nombre}
-      bajada={<span className="rv-num" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>{verContacto ? <><Phone size={12} />{c.telefono}</> : <><Lock size={12} />{taparTelefono(c.telefono)}</>}</span>}
+      bajada={<span className="rv-num">{verContacto ? c.telefono : taparTelefono(c.telefono)}</span>}
       icono={<Avatar name={c.nombre} size={44} />}
       accion={<VerTutorial clave="clientes/ficha" />}
       onCerrar={onCerrar}
       pie={<>
-        {onUnir && <button type="button" onClick={() => setUniendo(true)} className="rv-btn rv-btn--fantasma rv-modal-izq"><Merge size={15} /> Unir con otra ficha</button>}
-        {verContacto && <button type="button" onClick={onWhatsApp} className="rv-btn" aria-label={`Escribirle a ${pila} por WhatsApp`}><MessageCircle size={16} /> WhatsApp</button>}
+        {onUnir && <button type="button" onClick={() => setUniendo(true)} className="rv-btn rv-btn--fantasma rv-modal-izq">Unir con otra ficha</button>}
+        {verContacto && <button type="button" onClick={onWhatsApp} className="rv-btn" aria-label={`Escribirle a ${pila} por WhatsApp`}>WhatsApp</button>}
         {puedeAgendar
-          ? <button type="button" onClick={onAgendar} className="rv-btn rv-btn--primario"><CalendarPlus size={16} /> Agendar turno</button>
+          ? <button type="button" onClick={onAgendar} className="rv-btn rv-btn--primario">Agendar turno</button>
           : <button type="button" onClick={onCerrar} className="rv-btn rv-btn--primario">Listo</button>}
       </>}
     >
@@ -301,9 +286,8 @@ function FichaCliente({ cliente: c, rubro, proximo, historial, deSiempre, abribl
 
       <div className="rv-rotulo" style={{ marginBottom: 8 }}>Próximo turno</div>
       {proximo ? (
-        <button type="button" onClick={() => onAbrirTurno(proximo)} className="rv-card rv-card--accion tu-cli-prox" aria-label={`Ver el turno de ${cuandoTxt(proximo.dia ?? 0).toLowerCase()} a las ${horaTxt(proximo.inicio)}`}>
-          <span className="tu-cli-prox-ico" aria-hidden><CalendarClock size={17} /></span>
-          <span><b>{cuandoTxt(proximo.dia ?? 0)} · <span className="rv-num">{horaTxt(proximo.inicio)}</span></b><small>{proximo.servicio}</small></span>
+        <button type="button" onClick={() => onAbrirTurno(proximo)} className="ds-hover tu-cli-hist" style={{ marginBottom: 20 }} aria-label={`Ver el turno de ${cuandoTxt(proximo.dia ?? 0).toLowerCase()} a las ${horaTxt(proximo.inicio)}`}>
+          <span className="tu-cli-hist-que">{cuandoTxt(proximo.dia ?? 0)} · <span className="rv-num">{horaTxt(proximo.inicio)}</span><small>{proximo.servicio}</small></span>
           <ChevronRight size={16} color="var(--color-subtle)" aria-hidden />
         </button>
       ) : (
@@ -312,7 +296,7 @@ function FichaCliente({ cliente: c, rubro, proximo, historial, deSiempre, abribl
 
       <div className="rv-entre" style={{ marginBottom: 6 }}>
         <span className="rv-rotulo">Historial</span>
-        {historial.length > 0 && <span className="rv-rotulo">{historial.length} turno{historial.length === 1 ? '' : 's'}{deSiempre ? '' : ' en dos meses'}</span>}
+        {historial.length > 0 && <span className="rv-ayuda rv-num">{historial.length} turno{historial.length === 1 ? '' : 's'}{deSiempre ? '' : ' en dos meses'}</span>}
       </div>
       {historial.length === 0 && <p className="rv-ayuda" style={{ margin: '4px 0 0', fontSize: 13 }}>{c.visitas > 0 && !deSiempre ? 'En los últimos dos meses no tuvo turnos.' : 'Todavía no vino: el historial arranca con su primer turno.'}</p>}
       {/* Cada turno pasado se abre como cualquier otro de la agenda. */}
@@ -322,7 +306,7 @@ function FichaCliente({ cliente: c, rubro, proximo, historial, deSiempre, abribl
           <span className="tu-cli-hist-cuando rv-num">{fechaDelHistorial(t.dia ?? 0)}</span>
           <span className="tu-cli-hist-que">{t.servicio}<small className="rv-num">{horaTxt(t.inicio)}</small></span>
           {verNumeros && <span className="tu-cli-hist-precio rv-num">{pesos(t.precio)}</span>}
-          <ChipEstado estado={t.estado} size="sm" />
+          {t.estado !== 'completado' && <ChipEstado estado={t.estado} size="sm" />}
         </>
         return abrible(t)
           ? <button key={t.id} type="button" className="ds-hover tu-cli-hist" onClick={() => onAbrirTurno(t)} aria-label={`Ver el turno del ${fechaDelHistorial(t.dia ?? 0)}, ${t.servicio}`}>{cuerpo}</button>
@@ -335,7 +319,7 @@ function FichaCliente({ cliente: c, rubro, proximo, historial, deSiempre, abribl
         </button>
       )}
       {uniendo && onUnir && <UnirFicha cliente={c} otras={otras} verContacto={verContacto} onCerrar={() => setUniendo(false)} onUnir={id => { setUniendo(false); onUnir(id) }} />}
-      {salud && <p className="rv-ayuda" style={{ display: 'flex', gap: 7, margin: '16px 0 0' }}><ShieldCheck size={14} style={{ flexShrink: 0, marginTop: 1 }} /> Datos de salud: solo visibles para el equipo del consultorio.</p>}
+      {salud && <p className="rv-ayuda" style={{ margin: '16px 0 0' }}>Datos de salud: solo los ve el equipo del consultorio.</p>}
     </Modal>
   )
 }
@@ -359,15 +343,14 @@ function UnirFicha({ cliente: c, otras, verContacto, onCerrar, onUnir }: {
     <Modal
       encima
       ancho={520}
-      rotulo="Unir fichas"
       titulo={elegida ? `¿Unir a ${elegida.nombre} con ${c.nombre}?` : `La otra ficha de ${pila}`}
       bajada={elegida
         ? `Sus turnos, visitas y lo gastado pasan a la ficha de ${c.nombre}. Si te equivocaste, la separás desde ahí.`
-        : 'Por si reservó con otro teléfono u otro email. Buscala por nombre o teléfono.'}
+        : 'Por si reservó con otro teléfono u otro email.'}
       onCerrar={onCerrar}
       pie={elegida ? <>
         <button type="button" onClick={() => setElegida(null)} className="rv-btn">Volver</button>
-        <button type="button" onClick={() => onUnir(elegida.id)} className="rv-btn rv-btn--primario"><Merge size={16} /> Unir</button>
+        <button type="button" onClick={() => onUnir(elegida.id)} className="rv-btn rv-btn--primario">Unir</button>
       </> : <button type="button" onClick={onCerrar} className="rv-btn">Cancelar</button>}
     >
       {!elegida && (
@@ -414,23 +397,21 @@ function FormCliente({ inicial, rubro, clientes, onCerrar, onAgregar }: {
 
   return (
     <Modal
-      rotulo={pluralCliente(rubro)}
       titulo={`Agregar ${rubro.cliente.toLowerCase()}`}
-      bajada="Queda en tu lista y ya le podés dar un turno."
       accion={<VerTutorial clave="clientes/nuevo" />}
       onCerrar={onCerrar}
       onEnviar={guardar}
       pie={<>
         <button type="button" onClick={onCerrar} className="rv-btn">Cancelar</button>
-        <button type="submit" className="rv-btn rv-btn--primario"><Check size={16} /> Agregar</button>
+        <button type="submit" className="rv-btn rv-btn--primario">Agregar</button>
       </>}
     >
       <Campo label="Nombre y apellido" value={nombre} onChange={v => { setNombre(v); setError(null) }} placeholder="Ej.: Paula Herrera" maxLength={60} />
       {error?.campo === 'nombre' && <ErrorCampo>{error.texto}</ErrorCampo>}
-      <Campo label="Teléfono" ayuda="Opcional. Ahí le llegan la confirmación y el recordatorio de cada turno." value={telefono} onChange={v => { setTelefono(v); setError(null) }} placeholder="11 5555-0000" type="tel" mono />
+      <Campo label="Teléfono" value={telefono} onChange={v => { setTelefono(v); setError(null) }} placeholder="Opcional" type="tel" mono />
       {error?.campo === 'telefono' && <ErrorCampo>{error.texto}</ErrorCampo>}
-      {salud && <Campo label="Cobertura" ayuda="Obra social o prepaga, con el plan. Si no tiene, Particular." value={cobertura} onChange={setCobertura} maxLength={40} />}
-      <Campo label="Nota" ayuda="Opcional. Solo la ve tu equipo." value={nota} onChange={setNota} area maxLength={140} placeholder="Ej.: prefiere turnos a la tarde" />
+      {salud && <Campo label="Cobertura" value={cobertura} onChange={setCobertura} maxLength={40} placeholder="Obra social o prepaga" />}
+      <Campo label="Nota" value={nota} onChange={setNota} area maxLength={140} placeholder="Opcional. Solo la ve tu equipo." />
     </Modal>
   )
 }

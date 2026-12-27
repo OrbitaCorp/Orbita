@@ -10,14 +10,14 @@
 // afuera es una tarjeta plana más del panel.
 import { createContext, useCallback, useContext, useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
-import { Check, Eye, Signal, Sparkles, Wifi, BatteryFull } from 'lucide-react'
+import { Check, Signal, Wifi, BatteryFull } from 'lucide-react'
 import { Encabezado, Kpi } from '@/design-system/reservas/piezas'
 import type { RubroTurnos } from '@/modules/turnos/datos'
 import { temaDe, variablesTema } from '@/modules/turnos/storefront/tema'
 import { Llave, Volver } from '../piezasPanel'
 import { Boton, FilaSwitch, Rotulo, SecCard, Segmentado, Vacio } from '../configuracion/ui'
 import { cargarFuentesTurnos } from '../configuracion/datos'
-import { grupoPorId, type Funcion } from './datosAvanzado'
+import { type Funcion } from './datosAvanzado'
 
 export { Boton, FilaSwitch, SecCard, Segmentado, Vacio }
 
@@ -71,7 +71,7 @@ export const CSS_AVANZADO = `
   /* El mapa de ocupación: una escala de un solo tono, del acento, que nunca pasa del 55 % para que el
      texto (siempre en tinta de texto) siga leyéndose AA en la celda más llena. */
   .tua-mapa { border-collapse: separate; border-spacing: 3px; width: 100%; min-width: 300px; font-size: 11px; }
-  .tua-mapa th { font-weight: 500; color: var(--color-muted); padding: 0 0 4px; font-family: var(--rv-mono); font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase; }
+  .tua-mapa th { font-weight: 500; color: var(--color-muted); padding: 0 0 4px; font-size: 11.5px; }
   .tua-mapa th[scope='row'] { text-align: left; padding: 0 6px 0 0; }
   .tua-mapa td { height: 32px; border-radius: 6px; text-align: center; font-family: var(--rv-mono); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--color-text); background: color-mix(in srgb, var(--color-primary) var(--p, 0%), var(--color-surface-alt)); }
   .tua-mapa td[data-vacio='true'] { background: transparent; border: 1px dashed var(--color-border); color: var(--color-muted); }
@@ -88,7 +88,7 @@ export const CSS_AVANZADO = `
   .tua-pantalla-cuerpo::-webkit-scrollbar { display: none; }
   .tua-pantalla-cuerpo > * { flex-shrink: 0; }
   .tua-tarjeta { border-radius: var(--tu-r2); border: 1px solid var(--color-border); background: var(--color-surface); padding: 14px; }
-  .tua-eyebrow { font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--color-primary); }
+  .tua-eyebrow { font-size: 13px; font-weight: 700; color: var(--color-primary); }
   .tua-titulo { font-family: var(--tu-fh); font-size: 21px; line-height: 1.1; font-weight: 700; color: var(--color-text); }
   /* Lo que se toca adentro del celular: el botón del sitio y un aviso que contesta qué pasaría. */
   .tua-vbtn { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 44px; box-sizing: border-box; padding: 0 12px; border: none; border-radius: var(--tu-r-btn, var(--tu-r)); background: var(--color-primary); color: var(--color-on-primary); font-family: inherit; font-weight: 700; font-size: 14px; line-height: 1.2; text-align: center; text-decoration: none; cursor: pointer; }
@@ -128,9 +128,9 @@ export function CampoLibre({ label, htmlFor, ayuda, children, style }: { label: 
   )
 }
 
-/** Número de contexto de una función. La nota dice siempre si es un dato de ejemplo. */
-export function Dato({ label, valor, nota, Icon }: { label: string; valor: string; nota?: string; Icon?: LucideIcon }) {
-  return <Kpi label={label} valor={valor} nota={nota} Icon={Icon ?? Sparkles} />
+/** Número de contexto de una función. */
+export function Dato({ label, valor, nota }: { label: string; valor: string; nota?: string }) {
+  return <Kpi label={label} valor={valor} nota={nota} />
 }
 
 /** Botón de solo ícono (borrar, subir, bajar): 34 px en escritorio, 44 en celular. Siempre con `label`. */
@@ -168,25 +168,18 @@ interface ShellProps {
   guardando?: boolean
 }
 
-export function ShellFuncion({ funcion, rubro, activo, onActivo, onVolver, avisar, bajada, textoOn, kpis, children, preview, onGuardar, guardando }: ShellProps) {
-  const grupo = grupoPorId(funcion.grupo)
-  const recomendada = funcion.recomendada(rubro)
+export function ShellFuncion({ funcion, activo, onActivo, onVolver, avisar, bajada, textoOn, kpis, children, preview, onGuardar, guardando }: ShellProps) {
   return (
     <div className="rv-pagina">
       <style>{CSS_AVANZADO}</style>
       <Volver a="Avanzado" onClick={onVolver} />
-      <Encabezado
-        rotulo={`Avanzado · ${grupo.label}`}
-        titulo={funcion.label}
-        bajada={bajada}
-        acciones={recomendada ? <span className="rv-chip rv-chip--primario"><Sparkles size={12} aria-hidden /> Recomendado para {rubro.label.toLowerCase()}</span> : undefined}
-      />
+      <Encabezado titulo={funcion.label} bajada={bajada} />
 
       {/* Interruptor maestro: decide si todo lo de abajo se ve en el sitio. */}
       <div className="rv-card rv-card--pad tua-maestro" data-on={activo} data-ayuda="turnos-prender">
         <div>
-          <b>{activo ? 'Activo en tu sitio de reservas' : 'Apagado'}</b>
-          <small>{activo ? textoOn : 'Podés dejar todo configurado y prenderlo cuando quieras. Tus clientes no ven nada mientras esté apagado.'}</small>
+          <b>{activo ? 'Prendido' : 'Apagado'}</b>
+          <small>{activo ? textoOn : 'Tus clientes no ven nada hasta que lo prendas.'}</small>
         </div>
         <Llave on={activo} onChange={onActivo} label={`${funcion.label}: ${activo ? 'activo' : 'apagado'}`} />
       </div>
@@ -248,11 +241,9 @@ export function VistaCliente({ rubro, titulo = 'Así lo ve tu cliente', nota, ch
     <section aria-label={titulo} className="rv-card rv-card--pad">
       <div className="tua-vista-cab">
         <div>
-          <div className="rv-rotulo" style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}><Eye size={12} aria-hidden style={{ color: 'var(--color-primary)' }} />Vista previa</div>
           <h2 className="rv-h2">{titulo}</h2>
-          <p className="rv-ayuda" style={{ margin: '4px 0 0' }}>{nota ?? 'Con datos de ejemplo. Se actualiza mientras editás.'}</p>
+          <p className="rv-ayuda" style={{ margin: '4px 0 0' }}>{nota ?? 'Con datos de ejemplo.'}</p>
         </div>
-        <span className="rv-chip rv-chip--ok" style={{ height: 22, fontSize: 11 }}>En vivo</span>
       </div>
 
       <div className="tua-escena">

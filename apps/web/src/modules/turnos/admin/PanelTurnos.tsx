@@ -48,7 +48,7 @@ import { temaDe } from '@/modules/turnos/storefront/tema'
 import { useRubroDemo } from '@/modules/turnos/demo/BarraDemo'
 import { useNegocioDemo } from '@/modules/turnos/datos/negocio'
 import { ESTADO_TURNO, RUBROS_TURNOS, espaciosTxt, rubroPorKey, semanaDe, tramosDeRecurso, esSalud, horaTxt, duracionTxt, pesos, pideSena, senaDe, type EstadoTurno, type Turno, type Cliente, type Recurso, type RubroTurnos } from '@/modules/turnos/datos'
-import { AHORA, HOY_DIA, extremos, fijarReloj, restar, tramosDelDia, type Semana, type Tramo } from '@/modules/turnos/horario'
+import { AHORA, fijarReloj, restar, type Semana, type Tramo } from '@/modules/turnos/horario'
 import ResumenDia from './KPIs'
 import ListaEspera from './ListaEspera'
 import Agenda from './Agenda'
@@ -268,8 +268,6 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
     const r = recursos.find(x => x.id === recursoId)
     return r ? restar(tramosDeRecurso(r, semana, indiceDia(dia)), agenda?.cerrado?.(recursoId, dia) ?? []) : []
   }
-  const tramosHoy = tramosDelDia(semana, HOY_DIA)
-  const rangoHoy: Tramo = tramosHoy.length ? [tramosHoy[0][0], tramosHoy[tramosHoy.length - 1][1]] : extremos(semana)
 
   // ── Quién mira ──
   const rolDe = (id: string) => roles.find(r => r.id === id)
@@ -1072,13 +1070,13 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
           {vista === 'servicios' && veSeccion('servicios') && <Servicios rubro={rubro} servicios={servicios} onGuardar={guardarServicio} onBorrar={borrarServicio} onPausar={pausarServicio} />}
           {vista === 'equipo' && veSeccion('equipo') && (
             <Equipo
-              rubro={rubro} semana={semana} personas={personas} roles={roles} recursos={recursos} turnos={delDia(0)} jornada={id => jornada(id, 0)} rango={rangoHoy}
+              rubro={rubro} semana={semana} personas={personas} roles={roles} recursos={recursos} turnos={delDia(0)} jornada={id => jornada(id, 0)}
               onGuardar={guardarPersona} onBorrar={borrarPersona} onGuardarRol={guardarRol} onBorrarRol={borrarRol} onVerComo={verComo} real={!enDemo} verPago={puede('ganancias.ver') === 'todo'}
               plan={plan} onVerPlanes={verPlanes}
             />
           )}
           {vista === 'espacios' && veSeccion('espacios') && (
-            <Espacios rubro={rubro} semana={semana} recursos={recursos} turnos={delDia(0)} jornada={id => jornada(id, 0)} rango={rangoHoy} personas={personas} onGuardar={guardarRecurso} onBorrar={borrarRecurso} plan={plan} onVerPlanes={verPlanes} />
+            <Espacios rubro={rubro} semana={semana} recursos={recursos} turnos={delDia(0)} jornada={id => jornada(id, 0)} personas={personas} onGuardar={guardarRecurso} onBorrar={borrarRecurso} plan={plan} onVerPlanes={verPlanes} />
           )}
           {vista === 'ganancias' && veSeccion('ganancias') && (
             <Ganancias

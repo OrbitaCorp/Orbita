@@ -1,10 +1,9 @@
 // "Qué avisa Órbita": los correos que salen solos, por quién los recibe, y cuáles apagar. Cada interruptor se guarda
 // al tocarlo. Qué dice cada uno y cuándo sale: datos/avisos.ts (y la API, reservas/turnos-avisos.service.ts).
 import { useState } from 'react'
-import { Mail } from 'lucide-react'
 import { AVISOS_DE_FABRICA, gruposDeAvisos, type AvisosGuardados, type AvisoTurnos } from '@/modules/turnos/datos/avisos'
 import type { Voz } from './datos'
-import { FilaSwitch, SecCard } from './ui'
+import { FilaSwitch, Mas, SecCard } from './ui'
 
 export default function QueAvisa({ voz, conEquipo, avisos, onGuardar, avisar }: {
   voz: Voz
@@ -27,13 +26,12 @@ export default function QueAvisa({ voz, conEquipo, avisos, onGuardar, avisar }: 
     } finally { setEnCurso(null) }
   }
   return (
-    <SecCard titulo="Qué avisa Órbita por correo" Icon={Mail} bajada="Salen solos y no tienen costo. Apagá los que no quieras.">
-      {gruposDeAvisos(voz, conEquipo).map((g, i) => (
-        <div key={g.id} role="group" aria-label={g.titulo} aria-busy={!!enCurso} style={{ marginTop: i ? 20 : 0 }}>
-          <h3 className="rv-h3" style={{ margin: '0 0 4px' }}>{g.titulo}</h3>
+    <SecCard titulo="Qué avisa Órbita por correo" bajada="Salen solos y son gratis.">
+      {gruposDeAvisos(voz, conEquipo).map(g => (
+        <Mas key={g.id} titulo={g.titulo}>
           {g.siempre && <p className="rv-ayuda" style={{ margin: '0 0 6px' }}>{g.siempre}</p>}
           {g.avisos.map(a => <FilaSwitch key={a.id} titulo={a.titulo} ayuda={a.ayuda} on={v[a.id]} onChange={x => void cambiar(a.id, x)} />)}
-        </div>
+        </Mas>
       ))}
     </SecCard>
   )
