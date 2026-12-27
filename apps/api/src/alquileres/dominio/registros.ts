@@ -34,6 +34,7 @@ export const ESTADOS = {
   ficha: ['activa'],
   llave: ['entregada', 'devuelta'],
   oferta: ['abierta', 'tomada'],
+  espera: ['esperando', 'cerrada'],
 } as const satisfies Record<string, readonly string[]>;
 export type TipoRegistro = keyof typeof ESTADOS;
 export const TIPOS = Object.keys(ESTADOS) as TipoRegistro[];
@@ -236,6 +237,12 @@ const LEER: Record<TipoRegistro, (d: Datos) => Datos> = {
     // Llenar huecos: pidió que no le ofrezcan más.
     ...(d.sinAvisos === true ? { sinAvisos: true } : {}),
   }),
+  // «Avisame si se libera»: qué lugar ocupado quiere y cómo avisarle. Lo escribe el sitio (alquileres-espera.service.ts).
+  espera: (d) => {
+    const inicio = enteroOpcional(d.inicio, 'desde qué hora es', 0, MINUTOS_DIA), fin = enteroOpcional(d.fin, 'hasta qué hora es', 0, MINUTOS_DIA), salida = fechaOpcional(d.salida, 'el día de salida');
+    if (!salida && (inicio === undefined || fin === undefined || fin <= inicio)) mal('Falta de qué hora a qué hora es.');
+    return { inicio, fin, salida, nombre: texto(d.nombre, 'el nombre', 120), telefono: texto(d.telefono, 'el teléfono', 40) };
+  },
   // Llenar huecos: un lugar que se liberó, a cuánto se ofreció y a quién se le escribió.
   oferta: (d) => {
     const inicio = enteroOpcional(d.inicio, 'desde qué hora es', 0, MINUTOS_DIA), fin = enteroOpcional(d.fin, 'hasta qué hora es', 0, MINUTOS_DIA), salida = fechaOpcional(d.salida, 'el día de salida');
@@ -263,7 +270,7 @@ export function normalizarDatos(tipo: TipoRegistro, datos: unknown): Resultado<D
 const EXIGE: Partial<Record<TipoRegistro, ('reservaId' | 'recursoId' | 'fecha')[]>> = {
   jugadores: ['reservaId'], hoja: ['reservaId'], plan: ['reservaId'], entrega: ['reservaId'], uso: ['reservaId'], huesped: ['reservaId'], premio: ['reservaId'],
   // Con fecha, así las viejas dejan de volver en la lista.
-  llave: ['reservaId', 'fecha'], oferta: ['recursoId', 'fecha'],
+  llave: ['reservaId', 'fecha'], oferta: ['recursoId', 'fecha'], espera: ['recursoId', 'fecha'],
   inventario: ['recursoId'], guia: ['recursoId'], contrato: ['recursoId'], serie: ['recursoId'], limpieza: ['recursoId', 'fecha'], gasto: ['fecha'], entrada: ['fecha'],
 };
 const FALTA = { reservaId: 'Elegí la reserva.', recursoId: 'Elegí la unidad.', fecha: 'Elegí la fecha.' };
@@ -294,6 +301,14 @@ const YA_HAY: Partial<Record<TipoRegistro, string>> = {
   premio: 'En esa reserva ya se usó un premio.', ficha: 'Esa persona ya tiene su ficha.', llave: 'Eso ya estaba marcado.',
 };
 export const yaHay = (tipo: TipoRegistro) => `${YA_HAY[tipo] ?? 'Eso ya está anotado.'} Recargá la página para verlo.`;
+
+/** Los rubros que traen Llenar huecos prendido de fábrica: lo mismo que datos/modulos.ts del panel. */
+export const RUBROS_CON_HUECOS = ['canchas'];
+/** Si el negocio usa Llenar huecos: lo que eligió el dueño o, si nunca lo tocó, lo de su rubro. */
+export function conHuecos(datosConfig: unknown, subrubros: string[]): boolean {
+  const elegido = ['alquileres', 'modulos', 'huecos'].reduce<unknown>((o, k) => (o && typeof o === 'object' ? (o as Datos)[k] : undefined), datosConfig);
+  return typeof elegido === 'boolean' ? elegido : subrubros.some((r) => RUBROS_CON_HUECOS.includes(r));
+}
 
 // ─── Turnos fijos ────────────────────────────────────────────────────────────
 

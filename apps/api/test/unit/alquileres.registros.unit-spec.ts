@@ -567,7 +567,7 @@ describe('La guía del huésped en el sitio', () => {
     const a = armar();
     const r = { id: 'r1', businessId: BIZ, modulo: 'ALQUILERES', estado: 'CONFIRMADA', recursoId: CASA, inicio: ENTRADA, fin: new Date('2027-01-12T13:00:00Z'), pagado: new Prisma.Decimal(1000), precio: new Prisma.Decimal(1000), ...x };
     const motor = { porTokenOFalla: jest.fn(async (b: string, t: string) => { if (b !== BIZ || t !== TOKEN) throw new NotFoundException('Esa reserva no existe.'); return r; }) };
-    const ctrl = new AlquileresPublicoController({ resolveBusinessId: async (s: string) => (s === 'casa' ? BIZ : OTRO) } as never, motor as never, a.svc);
+    const ctrl = new AlquileresPublicoController({ resolveBusinessId: async (s: string) => (s === 'casa' ? BIZ : OTRO) } as never, motor as never, a.svc, {} as never, {} as never);
     return { ...a, r, ctrl, motorPublico: motor };
   }
 

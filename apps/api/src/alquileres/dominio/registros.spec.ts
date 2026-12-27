@@ -3,8 +3,7 @@ import { join } from 'node:path';
 import * as ts from 'typescript';
 import {
   claveDe, contratosSePisan, diaDelPanel, equiposLibres, ESTADOS, estadoValido, faltaUbicacion, fechasDeSerie, guiaParaElHuesped, MAXIMO_DATOS, normalizarDatos, SEMANAS_DE_SERIE, UNICO_POR,
-  type TipoRegistro, type UsoDeEquipo,
-} from './registros';
+  type TipoRegistro, type UsoDeEquipo, conHuecos, RUBROS_CON_HUECOS } from './registros';
 
 // Un ejemplo completo de cada tipo: lo que manda el panel tiene que quedar guardado igual.
 const EJEMPLOS: Record<TipoRegistro, Record<string, unknown>> = {
@@ -29,6 +28,7 @@ const EJEMPLOS: Record<TipoRegistro, Record<string, unknown>> = {
   arreglo: { titulo: 'Calefón', detalle: 'Pierde', quien: 'Sosa', costo: 55000, resueltoEl: '2026-12-27' },
   premio: { clienteId: 'c1', clienteNombre: 'Ana', descuento: 80000, usos: [{ reservaId: 'r1', cantidad: 1 }, { reservaId: 'r2', cantidad: 4 }] },
   ficha: { clienteId: 'c1', clienteNombre: 'Ana', telefono: '3757', bloqueado: true, motivo: 'No vino', perdonadas: ['r1'], sinAvisos: true },
+  espera: { inicio: 1200, fin: 1260, salida: '2026-12-29', nombre: 'Ana', telefono: '3757 55-0101' },
   oferta: { inicio: 1200, fin: 1260, salida: '2026-12-29', precio: 41400, antes: 51800, avisados: [{ clienteId: 'c1', clienteNombre: 'Ana', telefono: '3757', el: '2026-12-27' }] },
   llave: { entro: 910, salio: 600 },
 };
@@ -205,6 +205,16 @@ describe('dice lo mismo que el panel', () => {
     expect(panel.ESTADOS).toEqual(ESTADOS);
     expect(panel.UNICO_POR).toEqual(UNICO_POR);
     expect(panel.SEMANAS_DE_SERIE).toBe(SEMANAS_DE_SERIE);
+  });
+
+  it('en qué rubros viene prendido Llenar huecos', () => {
+    const modulos = cargar('modules/alquileres/datos/modulos.ts') as unknown as { deFabrica: (r: string, m: string) => boolean };
+    const rubros = ['canchas', 'salas-ensayo', 'boxes', 'estudio', 'cowork', 'sala-reuniones', 'casa', 'depto', 'cabana', 'quinta', 'hostel', 'camping'];
+    expect(rubros.filter((r) => modulos.deFabrica(r, 'huecos'))).toEqual(RUBROS_CON_HUECOS);
+    expect(conHuecos(null, ['canchas'])).toBe(true);
+    expect(conHuecos({ alquileres: { modulos: { huecos: false } } }, ['canchas'])).toBe(false);
+    expect(conHuecos({ alquileres: { modulos: { huecos: true } } }, ['cabana'])).toBe(true);
+    expect(conHuecos({ alquileres: {} }, ['cabana'])).toBe(false);
   });
 
   it('las fechas de una serie, para todos los días de la semana', () => {

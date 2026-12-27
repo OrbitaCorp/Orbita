@@ -5,13 +5,13 @@
 // anotado a quién se le escribió, para no repetir ni cansar a nadie, y al que
 // dice que sí se le reserva desde acá.
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, BellOff, Check, ChevronRight, MessageCircle, Pencil, Plus, Users } from 'lucide-react'
-import { DIAS_SEMANA, diaSemana, fechaCorta, hhmm, type ISO } from '@/lib/reservas/fechas'
+import { ArrowLeft, BellOff, BellRing, Check, ChevronRight, MessageCircle, Pencil, Plus, Users, X } from 'lucide-react'
+import { DIAS_SEMANA, diaSemana, fechaCorta, hhmm, rangoTxt, type ISO } from '@/lib/reservas/fechas'
 import { franjasDelDia } from '@/lib/reservas/disponibilidad'
 import { pesos } from '@/lib/reservas/precio'
 import { Area, Modal, Vacio } from '@/design-system/reservas/piezas'
 import { AHORA, HOY, aperturaDe, cuenta, unidadPorId, type Cliente, type Reserva } from '../../datos'
-import { aQuienOfrecer, claveDeHueco, conDescuento, liberados, mensajeDeHueco, nochesSueltas, paraTodos, paraUno, precioDeHueco, sigueLibre, tituloDeHueco, type Hueco } from '../../datos/huecos'
+import { aQuienOfrecer, claveDeHueco, conDescuento, enEspera, liberados, loEsperan, mensajeDeHueco, nochesSueltas, paraQuienPidio, paraTodos, paraUno, precioDeHueco, sigueLibre, tituloDeHueco, type Hueco } from '../../datos/huecos'
 import { deTipo, type DatosDe, type Registro } from '../../datos/registros'
 import { libreEnFechas } from '../../datos/series'
 import { linkWhatsApp } from '../../datos/textos'
@@ -36,6 +36,7 @@ const CSS = `
   .hue-cupon > strong::after { bottom: -10px; }
   .hue-cupon > strong em { font-style: normal; font-size: 13.5px; font-weight: 600; letter-spacing: 0; padding: 4px 10px; border-radius: 999px; background: #FFC83D; color: #2E1D00; white-space: nowrap; }
   .hue-cupon > strong s { font-size: 14px; font-weight: 500; color: #D5E2FB; }
+  .hue-espera { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; padding: 5px 10px; border-radius: 999px; font-style: normal; font-size: 14px; font-weight: 600; background: #8FE3BE; color: #06301F; }
   .hue-cupon:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 3px; }
   div.hue-cupon { cursor: default; }
   .hue-suelta { background: var(--color-bg); color: var(--color-text); box-shadow: inset 0 0 0 1px var(--color-border); }
@@ -48,6 +49,7 @@ const CSS = `
   .hue-gente li + li { border-top: 1px solid var(--color-border); }
   .hue-gente li > div:first-child b { display: block; font-size: 16px; color: var(--color-text); }
   .hue-gente li > div:first-child span { font-size: 14px; line-height: 1.35; color: var(--color-body); }
+  .hue-gente li > div:first-child span b.hue-pidio { display: inline; font-size: 14px; color: var(--chip-success-fg, #0B6B42); }
   .hue-gente li[data-escrito='true'] { background: var(--color-surface-alt); }
   .hue-gente .rv-btn { min-height: 44px; }
   .hue-acc { display: flex; gap: 6px; }
@@ -65,6 +67,8 @@ export default function Huecos(p: PropsModulo) {
   const [elegido, setElegido] = useState<Hueco | null>(() => libres.find(h => h.de === reservaInicial) ?? null)
   const [otro, setOtro] = useState(false)
   const [todas, setTodas] = useState(false)
+  const [quitar, setQuitar] = useState<Registro<'espera'> | null>(null)
+  const esperan = enEspera(registros, HOY)
   const ofertas = deTipo(registros, 'oferta')
   const llenos = ofertas.filter(o => o.estado === 'tomada' && o.fecha && o.fecha.slice(0, 7) === HOY.slice(0, 7))
   const ofertaDe = (h: Hueco) => ofertas.find(o => o.recursoId === h.unidadId && o.fecha === h.fecha && (o.datos.inicio ?? o.datos.salida) === (h.inicio ?? h.salida))
@@ -73,9 +77,10 @@ export default function Huecos(p: PropsModulo) {
   const cupon = (h: Hueco, suelta = false) => {
     const de = reservas.find(r => r.id === h.de)
     const escritos = ofertaDe(h)?.datos.avisados.length ?? 0
+    const loQuieren = loEsperan(registros, h, HOY)
     return (
       <button key={claveDeHueco(h)} type="button" className={`hue-cupon${suelta ? ' hue-suelta' : ''}`} onClick={() => setElegido(h)}>
-        <span><b>{tituloDeHueco(h, HOY)}</b><small>{unidadPorId(negocio, h.unidadId)?.nombre}{de ? `. Era de ${quienDe(de, clientes)}` : ''}{escritos > 0 ? `. Ya le escribiste a ${escritos}` : ''}</small></span>
+        <span><b>{tituloDeHueco(h, HOY)}</b><small>{unidadPorId(negocio, h.unidadId)?.nombre}{de ? `. Era de ${quienDe(de, clientes)}` : ''}{escritos > 0 ? `. Ya le escribiste a ${escritos}` : ''}</small>{loQuieren.length > 0 && <em className="hue-espera"><BellRing size={15} aria-hidden /> {loQuieren.length === 1 ? `${nombreDePila(loQuieren[0].datos.nombre)} lo está esperando` : `${loQuieren.length} lo están esperando`}</em>}</span>
         <strong>{pesos(h.precio)}<em>Ofrecer</em></strong>
       </button>
     )
@@ -88,8 +93,13 @@ export default function Huecos(p: PropsModulo) {
         {!libres.length && !sueltas.length && <p style={{ margin: '0 0 16px', fontSize: 16, lineHeight: 1.45 }}>Cuando alguien cancele, va a aparecer acá para que se lo ofrezcas a otros.</p>}
         {negocio.tipo === 'cancha' && <button type="button" className="rv-btn" style={{ minHeight: 52, width: '100%', fontSize: 16, borderRadius: 14 }} onClick={() => setOtro(true)}><Plus size={18} aria-hidden /> Ofrecer otro horario</button>}
         {sueltas.length > 0 && <>{libres.length > 0 && <h2>Noches sueltas entre dos reservas</h2>}{sueltas.slice(0, todas ? undefined : 4).map(h => cupon(h, true))}{sueltas.length > 4 && !todas && <button type="button" className="rv-btn" style={{ width: '100%', minHeight: 48 }} onClick={() => setTodas(true)}>Ver las {sueltas.length}</button>}</>}
+        {esperan.length > 0 && <><h2>Esperan que se libere ({esperan.length})</h2><ul className="hue-gente">{esperan.map(e => {
+          const wa = linkWhatsApp(e.datos.telefono)
+          return <li key={e.id}><div><b>{e.datos.nombre}</b><span>{unidadPorId(negocio, e.recursoId ?? '')?.nombre}, {e.datos.salida ? rangoTxt(e.fecha!, e.datos.salida) : `${fechaCorta(e.fecha!)} a las ${hhmm(e.datos.inicio ?? 0)}`}</span></div><div className="hue-acc">{wa && <a className="rv-btn" href={wa} target="_blank" rel="noopener noreferrer" aria-label={`Escribirle a ${e.datos.nombre} por WhatsApp`}><MessageCircle size={18} aria-hidden /></a>}<button type="button" className="rv-btn rv-btn--icono" onClick={() => setQuitar(e)} aria-label={`Quitar de la espera a ${e.datos.nombre}`}><X size={17} aria-hidden /></button></div></li>
+        })}</ul></>}
         {llenos.length > 0 && <p style={{ margin: '22px 0 0', fontSize: 16, lineHeight: 1.45 }}><b style={{ color: 'var(--color-text)' }}>Este mes recuperaste {pesos(llenos.reduce((s, o) => s + o.datos.precio, 0))}</b> llenando {cuenta(llenos.length, 'hueco', 'huecos')}.</p>}
       </div>
+      {quitar && <Pregunta titulo={`¿Quitar a ${quitar.datos.nombre} de la espera?`} texto="No te lo vamos a proponer cuando ese lugar se libere." volver="Volver" onVolver={() => setQuitar(null)} respuestas={[{ label: 'Quitar', Icon: X, onElegir: () => { void p.cambiar(quitar, { estado: 'cerrada' }, 'Quitado de la espera'); setQuitar(null) } }]} />}
       {otro && <OtroHorario {...p} onCerrar={() => setOtro(false)} onElegir={h => { setOtro(false); setElegido(h) }} />}
     </div>
   )
@@ -137,7 +147,10 @@ function Ofrecer({ negocio: n, reservas, clientes, registros, personas = [], hue
   const libre = sigueLibre(n, reservas, h, HOY, AHORA)
   const tomada = oferta?.estado === 'tomada' ? oferta : undefined
   const unidad = unidadPorId(n, h.unidadId)
-  const enlace = (c: Cliente) => linkWhatsApp(c.telefono, paraUno(n, nombreDePila(c.nombre), texto)) ?? '#'
+  const loPidio = (c: Cliente) => candidatos.find(x => x.cliente.id === c.id)?.espera
+  const mensajePara = (c: Cliente) => (loPidio(c) ? paraQuienPidio : paraUno)(n, nombreDePila(c.nombre), texto)
+  const enlace = (c: Cliente) => linkWhatsApp(c.telefono, mensajePara(c)) ?? '#'
+  const pidieron = candidatos.filter(c => c.espera).length
 
   // Se toca uno atrás de otro, más rápido de lo que contesta el servidor: se junta lo pendiente y se guarda de a una vez.
   const ultima = useRef(oferta)
@@ -173,6 +186,8 @@ function Ofrecer({ negocio: n, reservas, clientes, registros, personas = [], hue
     }
     const motivo = await onReservar(r, c)
     if (motivo) { setError(motivo); return }
+    const pedido = loPidio(c)
+    if (pedido) await cambiar(pedido, { estado: 'cerrada' })
     const datos = datosCon([])
     const fallo = ultima.current ? await cambiar(ultima.current, { estado: 'tomada', datos: { ...datos, precio } }) : await crear({ tipo: 'oferta', estado: 'tomada', recursoId: h.unidadId, fecha: h.fecha, datos })
     if (fallo) setError(`La reserva quedó hecha, pero no se pudo anotar el hueco como lleno: ${fallo}`)
@@ -197,6 +212,7 @@ function Ofrecer({ negocio: n, reservas, clientes, registros, personas = [], hue
           <Vacio titulo={nueva ? `Se lo quedó ${quienDe(nueva, clientes)}` : 'Ya no está libre'} texto={nueva ? 'El hueco está lleno. Ya figura en la agenda.' : 'Pasó la hora o se bloqueó.'} accion={nueva ? <button type="button" className="rv-btn rv-btn--primario" onClick={() => onVerReserva(nueva.id)}>Ver la reserva</button> : undefined} />
         ) : <>
           <h2>¿A cuánto lo ofrecés?</h2>
+          {pidieron > 0 && <p style={{ margin: '-4px 0 12px', fontSize: 15, lineHeight: 1.4 }}><b style={{ color: 'var(--color-text)' }}>{pidieron === 1 ? 'Hay alguien esperándolo' : `Hay ${pidieron} esperándolo`}.</b> Probá primero sin descuento.</p>}
           <Facil>
             <div className="aln-medios" style={{ gridTemplateColumns: 'repeat(5, minmax(0, 1fr))' }} role="group" aria-label="Descuento">
               {PCTS.map(x => <button key={x} type="button" className="aln-medio" aria-pressed={pct === x} onClick={() => setPct(x)}>{x ? `−${x}%` : 'Igual'}</button>)}
@@ -206,7 +222,7 @@ function Ofrecer({ negocio: n, reservas, clientes, registros, personas = [], hue
           </Facil>
 
           <h2>Lo que les llega</h2>
-          {editando ? <Area label="El mensaje" ayuda="El saludo con su nombre y cómo dejar de recibir estos avisos se agregan solos." value={texto} onChange={setCuerpo} maxLength={600} /> : <p className="hue-texto">{paraUno(n, nombreDePila(siguiente?.cliente.nombre ?? 'Ana'), texto).split(/\*([^*\n]+)\*/).map((t, i) => (i % 2 ? <b key={i}>{t}</b> : t))}</p>}
+          {editando ? <Area label="El mensaje" ayuda="El saludo con su nombre y cómo dejar de recibir estos avisos se agregan solos." value={texto} onChange={setCuerpo} maxLength={600} /> : <p className="hue-texto">{(siguiente ? mensajePara(siguiente.cliente) : paraUno(n, 'Ana', texto)).split(/\*([^*\n]+)\*/).map((t, i) => (i % 2 ? <b key={i}>{t}</b> : t))}</p>}
           <div className="rv-fila" style={{ gap: 8, marginTop: 10 }}>
             <button type="button" className="rv-btn" style={{ minHeight: 44 }} onClick={() => setEditando(!editando)}>{editando ? <Check size={16} aria-hidden /> : <Pencil size={16} aria-hidden />} {editando ? 'Listo' : 'Cambiar'}</button>
             <a className="rv-btn" style={{ minHeight: 44 }} href={`https://wa.me/?text=${encodeURIComponent(paraTodos(n, texto))}`} target="_blank" rel="noopener noreferrer"><Users size={16} aria-hidden /> Mandar a un grupo o estado</a>
@@ -214,15 +230,15 @@ function Ofrecer({ negocio: n, reservas, clientes, registros, personas = [], hue
 
           <h2>{candidatos.length ? `A quién le conviene (${candidatos.length})` : 'No hay a quién ofrecérselo'}</h2>
           {candidatos.length > 0 && <p style={{ margin: '-4px 0 12px', fontSize: 15, lineHeight: 1.4 }}>Primero, quienes más probable es que vengan. {avisados.length > 0 && <b style={{ color: 'var(--color-text)' }}>Ya le escribiste a {avisados.length}.</b>}</p>}
-          <ul className="hue-gente">{candidatos.slice(0, cuantos).map(({ cliente: c, motivo, escritoEl }) => {
+          <ul className="hue-gente">{candidatos.slice(0, cuantos).map(({ cliente: c, motivo, escritoEl, espera }) => {
             const ya = escrito(c)
             return (
               <li key={c.id} data-escrito={ya}>
-                <div><b>{c.nombre}</b><span>{ya ? 'Le escribiste' : escritoEl ? `Le escribiste por otro hueco el ${fechaCorta(escritoEl)}` : motivo}</span></div>
+                <div><b>{c.nombre}</b><span>{ya ? 'Le escribiste' : escritoEl ? `Le escribiste por otro hueco el ${fechaCorta(escritoEl)}` : espera ? <b className="hue-pidio">{motivo}</b> : motivo}</span></div>
                 <div className="hue-acc">
                   {ya ? <button type="button" className="rv-btn rv-btn--primario" onClick={() => setDijoQueSi(c)}><Check size={16} aria-hidden /> Dijo que sí</button>
                     : <a className="rv-btn" href={enlace(c)} target="_blank" rel="noopener noreferrer" onClick={() => anotar(c)} aria-label={`Escribirle a ${c.nombre} por WhatsApp`}><MessageCircle size={18} aria-hidden /></a>}
-                  <button type="button" className="rv-btn rv-btn--icono" onClick={() => setCallar(c)} aria-label={`No ofrecerle más huecos a ${c.nombre}`}><BellOff size={17} aria-hidden /></button>
+                  {!espera && <button type="button" className="rv-btn rv-btn--icono" onClick={() => setCallar(c)} aria-label={`No ofrecerle más huecos a ${c.nombre}`}><BellOff size={17} aria-hidden /></button>}
                 </div>
               </li>
             )

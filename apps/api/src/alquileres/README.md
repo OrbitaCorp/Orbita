@@ -136,3 +136,8 @@ Dos módulos opcionales. La regla de cada uno la escribe el panel en `ReservaCon
 ## Alquilar por mes un alojamiento
 
 Un `contrato` sobre un recurso `ALOJAMIENTO` ocupa el calendario: el servicio deja en `reservas_bloqueos` una fila con **el mismo id que el contrato** (`ocupar`), en la misma transacción y con el candado del recurso. Por eso el motor, el sitio y lo que se exporta a Airbnb lo respetan sin saber qué es un contrato. Sin fecha de fin ocupa diez años; al terminarlo se corta en ese día. Crear o correr fechas da 400 si hay una reserva (de acá o de Airbnb) en el medio. Ese bloqueo no se puede quitar a mano (`borrarBloqueo`): se libera terminando el alquiler.
+
+## Llenar huecos y «Avisame si se libera»
+
+- **Llenar huecos**: el panel anota en un registro `oferta` a quién se le ofreció un lugar que se liberó. La lista de a quién la arma el panel (`apps/web/src/modules/alquileres/datos/huecos.ts`). La API no manda nada.
+- **Avisame si se libera** (`alquileres-espera.service.ts`): `GET` y `POST /storefront/:slug/alquileres/espera`, sin sesión. Deja un registro `espera` con el lugar, el nombre y el teléfono. Solo si ese lugar está ocupado (409 si está libre) y si el negocio usa Llenar huecos (`conHuecos`). El mismo teléfono por el mismo lugar no se repite; hasta 5 en pie por teléfono y 5 pedidos por minuto por IP.

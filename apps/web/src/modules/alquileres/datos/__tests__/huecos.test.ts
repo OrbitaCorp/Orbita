@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { diaSemana, sumarDias } from '@/lib/reservas/fechas'
 import { AHORA, CLIENTES, HOY, NEGOCIOS_DEMO, type NegocioAlquiler, type Reserva } from '../index'
 import type { Persona } from '../fidelidad'
-import { BAJA, aQuienOfrecer, conDescuento, liberados, mensajeDeHueco, nochesSueltas, paraTodos, paraUno, type Hueco } from '../huecos'
+import { BAJA, aQuienOfrecer, conDescuento, enEspera, liberados, mensajeDeHueco, nochesSueltas, paraTodos, paraUno, type Hueco } from '../huecos'
 import type { Registro } from '../registros'
 
 const d = (n: number) => sumarDias(HOY, n)
@@ -53,6 +53,32 @@ describe('a quién', () => {
     const l = lista([e('k6', d(-30), d(-27), { estado: 'completada' }), e('k7', d(7), d(9), { unidadId: est.propiedades[1].id })], [], [], x, est)
     expect(l.candidatos[0]).toMatchObject({ cliente: { id: 'k6' }, motivo: `Ya se quedó en ${est.propiedades[0].nombre}` })
     expect(l.afuera.conReserva).toBe(1)
+  })
+})
+
+describe('quien pidió que le avisen', () => {
+  const pide = (x: object, o: object = {}) => reg('espera', { inicio: 1200, fin: 1260, nombre: 'Rocío', telefono: '3757 55-9001', ...x }, { estado: 'esperando', recursoId: 'u1', fecha: h.fecha, ...o })
+  it('va primero, aunque sea nuevo; el de otra cancha, después del que pidió esta', () => {
+    const l = lista([t('k3', d(0), 1200)], [pide({ nombre: 'Otra', telefono: '3757 55-9002' }, { recursoId: 'u2' }), pide({})]).candidatos
+    expect(l.map(x => x.cliente.nombre).slice(0, 3)).toEqual(['Rocío', 'Otra', 'Valentina Gómez'])
+    expect(l.map(x => x.motivo).slice(0, 2)).toEqual(['Pidió que le avises si se libera', 'Quería Cancha 2 a esa hora'])
+  })
+  it('si ya es cliente no sale dos veces, y pesa más que tener otra reserva o haber pedido que no le escriban', () => {
+    const tel = CLIENTES[2].telefono
+    const l = lista([t('k3', h.fecha, 600)], [pide({ telefono: tel }), reg('ficha', { clienteId: 'k3', telefono: tel, perdonadas: [], bloqueado: false, sinAvisos: true })])
+    expect(l.candidatos.filter(x => x.cliente.id === 'k3')).toHaveLength(1)
+    expect(l.afuera).toEqual({ conReserva: 0, frenados: 0, noQuieren: 0, sinTelefono: 0 })
+  })
+  it('otra hora, un pedido viejo o uno cerrado no cuentan', () => {
+    const regs = [pide({ inicio: 600, fin: 660 }), pide({}, { estado: 'cerrada' }), pide({}, { fecha: d(-1) })]
+    expect(lista([], regs).candidatos).toEqual([])
+    expect(enEspera(regs, HOY)).toHaveLength(1)
+  })
+  it('en un alojamiento alcanza con que se crucen las noches', () => {
+    const x: Hueco = { unidadId: est.propiedades[0].id, fecha: d(5), salida: d(8), precio: 1 }
+    const p = (fecha: string, salida: string) => pide({ inicio: undefined, fin: undefined, salida }, { recursoId: x.unidadId, fecha })
+    expect(lista([], [p(d(7), d(9))], [], x, est).candidatos).toHaveLength(1)
+    expect(lista([], [p(d(8), d(9))], [], x, est).candidatos).toHaveLength(0)
   })
 })
 

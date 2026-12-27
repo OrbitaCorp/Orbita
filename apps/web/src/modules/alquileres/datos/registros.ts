@@ -51,6 +51,8 @@ export interface DatosDe {
   llave: { entro?: number; salio?: number }
   /** Una por cliente: si el dueño lo bloqueó y qué faltas le perdonó. Las faltas son sus reservas con `noVino`. */
   ficha: { clienteId: string; clienteNombre: string; telefono: string; bloqueado: boolean; motivo?: string; perdonadas: string[]; /** Pidió que no le ofrezcan huecos (módulo Llenar huecos). */ sinAvisos?: boolean }
+  /** «Avisame si se libera», pedido desde el sitio: qué lugar ocupado quiere. `fecha` es el día, o el de llegada si tiene `salida`. */
+  espera: { inicio?: number; fin?: number; salida?: ISO; nombre: string; telefono: string }
   /** Un hueco que se ofreció: a cuánto y a quién se le escribió (`el` = qué día). `fecha` es el día, o el de llegada si tiene `salida`. */
   oferta: { inicio?: number; fin?: number; salida?: ISO; precio: number; antes: number; avisados: { clienteId: string; clienteNombre: string; telefono: string; el: ISO }[] }
 }
@@ -59,7 +61,7 @@ export type TipoRegistro = keyof DatosDe
 export const ESTADOS = {
   serie: ['activa', 'terminada'], jugadores: ['abierto'], producto: ['activo'], cargo: ['abierto'], equipo: ['activo'], uso: ['pedido', 'devuelto', 'roto'], pack: ['activo'],
   hoja: ['abierta', 'lista'], presupuesto: ['consulta', 'enviado', 'aceptado', 'perdido'], plan: ['abierto'], inventario: ['activo'], entrega: ['pendiente', 'entregado', 'cerrado'],
-  entrada: ['adentro', 'salio'], limpieza: ['pendiente', 'lista'], guia: ['activa'], huesped: ['activo'], gasto: ['activo'], contrato: ['vigente', 'terminado'], arreglo: ['pendiente', 'encurso', 'resuelto'], premio: ['usado'], ficha: ['activa'], llave: ['entregada', 'devuelta'], oferta: ['abierta', 'tomada'],
+  entrada: ['adentro', 'salio'], limpieza: ['pendiente', 'lista'], guia: ['activa'], huesped: ['activo'], gasto: ['activo'], contrato: ['vigente', 'terminado'], arreglo: ['pendiente', 'encurso', 'resuelto'], premio: ['usado'], ficha: ['activa'], llave: ['entregada', 'devuelta'], oferta: ['abierta', 'tomada'], espera: ['esperando', 'cerrada'],
 } as const satisfies Record<TipoRegistro, readonly string[]>
 export type EstadoDe<T extends TipoRegistro> = (typeof ESTADOS)[T][number]
 

@@ -11,6 +11,8 @@
 // no). Lo que el sitio no sabe de las reservas ajenas lo da la API: en un
 // alojamiento, las noches ocupadas de cada propiedad; en una cancha, los
 // horarios de cada día, que se piden recién cuando hacen falta (horarios.ts).
+import type { PedidoDeAviso } from '../datos/huecos'
+import { pedirAviso, tomaAvisos } from '../datos/origen/esperaApi'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { claveDeIntento } from '@/lib/reservasApi/cliente'
 import { EstiloReservas } from '@/design-system/reservas/estilo'
@@ -111,6 +113,16 @@ export default function SitioReal({ slug, pagina, token }: P) {
     return res
   }, [slug, olvidarHorarios])
 
+  // «Avisame si se libera»: solo si el negocio usa Llenar huecos.
+  const [conAvisos, setConAvisos] = useState(false)
+  useEffect(() => {
+    if (pagina !== 'reserva') return
+    let vivo = true
+    void tomaAvisos(slug).then(si => { if (vivo) setConAvisos(si) })
+    return () => { vivo = false }
+  }, [slug, pagina])
+  const onAvisar = useCallback((p: PedidoDeAviso) => pedirAviso(slug, p), [slug])
+
   const contexto = {
     real: true,
     ruta: rutaDelNegocio(slug),
@@ -151,7 +163,7 @@ export default function SitioReal({ slug, pagina, token }: P) {
   return (
     <SitioProvider valor={contexto}>
       {pagina === 'reserva'
-        ? <Reserva negocio={carga.negocio} reservas={[]} enviar={porHora ? undefined : enviar} horarios={porHora ? horarios : undefined} enviarTurno={porHora ? enviarTurno : undefined} />
+        ? <Reserva negocio={carga.negocio} reservas={[]} enviar={porHora ? undefined : enviar} horarios={porHora ? horarios : undefined} enviarTurno={porHora ? enviarTurno : undefined} onAvisar={conAvisos ? onAvisar : undefined} />
         : <Home negocio={carga.negocio} reservas={[]} horarios={porHora ? horarios : undefined} />}
     </SitioProvider>
   )

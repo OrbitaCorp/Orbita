@@ -21,6 +21,7 @@
 import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { festejaCumples, preguntaDelEvento } from '../datos'
+import { Avisame, type Avisar } from './Avisame'
 import { useRouter } from 'next/router'
 import { ArrowRight, CalendarPlus, Check, ChevronLeft, Clock, Lock, MessageCircle, Users } from 'lucide-react'
 import { duracionTxt, esISO, fechaLarga, hhmm, rangoTxt, sumarDias, diaSemana, fechaCorta, type ISO } from '@/lib/reservas/fechas'
@@ -55,6 +56,8 @@ interface P {
   horarios?: HorariosDelSitio
   /** El sitio real por hora: manda el pedido de un turno a la API. */
   enviarTurno?: (p: Omit<PedidoDeTurno, 'clave'>) => Promise<ResultadoPedido>
+  /** Anotarse para que le avisen si se libera un lugar ocupado. Falta si el negocio no lo usa. */
+  onAvisar?: Avisar
 }
 
 type PasoId = 'unidad' | 'cuando' | 'paquete' | 'extras' | 'datos' | 'pago'
@@ -66,7 +69,7 @@ const DATOS_VACIOS: Datos = { nombre: '', telefono: '', email: '', notas: '', ag
 
 const q1 = (v: unknown) => (typeof v === 'string' ? v : '')
 
-export default function Reserva({ negocio, reservas, onReservar, frenar, enviar, horarios, enviarTurno }: P) {
+export default function Reserva({ negocio, reservas, onReservar, frenar, enviar, horarios, enviarTurno, onAvisar }: P) {
   const router = useRouter()
   const { real, ultimoDia, confirmaElNegocio } = useSitio()
   // Nombre de cada grupo de radios y prefijo de los ids que los nombran y describen.
@@ -403,6 +406,7 @@ export default function Reserva({ negocio, reservas, onReservar, frenar, enviar,
                         </div>
                       )
                     )}
+                    {onAvisar && fecha && (!horarios || delServidor?.estado === 'listo') && !bloqueoEn(negocio, unidad.id, fecha) && <Avisame key={`${unidad.id}:${fecha}`} unidadId={unidad.id} nombre={unidad.nombre} negocio={negocio.nombre} fecha={fecha} ocupadas={franjasDia.filter(f => !f.libre && (fecha !== HOY || f.inicio > AHORA)).map(f => f.inicio)} duracion={deLaCancha.duracionMin} onAvisar={onAvisar} />}
                     {hora !== null && maxSeguidas > 1 && (
                       <div style={{ marginTop: 14 }}>
                         <div className="rv-rotulo" style={{ marginBottom: 8 }}>¿Cuánto tiempo?</div>
@@ -470,6 +474,7 @@ export default function Reserva({ negocio, reservas, onReservar, frenar, enviar,
                       <p style={{ margin: '0 0 12px', fontSize: 14 }}><b>{nochesTxt(nochesEntre(rango.entrada!, rango.salida!))}</b> · {rangoTxt(rango.entrada!, rango.salida!)}</p>
                     )}
                     <Selector label="¿Cuántos vienen?" valor={datos.huespedes} onChange={v => setDatos({ ...datos, huespedes: v })} opciones={Array.from({ length: propiedad.huespedes }, (_, i) => ({ id: String(i + 1), label: `${i + 1} ${i === 0 ? 'huésped' : 'huéspedes'}` }))} />
+                    {onAvisar && tomadas.size > 0 && !(rangoCompleto && !motivoRango) && <Avisame key={propiedad.id} unidadId={propiedad.id} nombre={propiedad.nombre} negocio={negocio.nombre} onAvisar={onAvisar} />}
                   </div>
                 </div>
               </Bloque>

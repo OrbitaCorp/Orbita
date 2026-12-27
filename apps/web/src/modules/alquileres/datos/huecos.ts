@@ -14,6 +14,8 @@ import { linkWhatsApp } from './textos'
 
 /** Un horario de una cancha (inicio y fin) o unas noches de un alojamiento (salida) que están libres. */
 export interface Hueco { unidadId: string; fecha: ISO; inicio?: number; fin?: number; salida?: ISO; precio: number; /** La reserva que se canceló, si salió de una. */ de?: string; huespedes?: number }
+/** Lo que manda el sitio cuando alguien quiere un lugar ocupado. */
+export interface PedidoDeAviso { unidadId: string; fecha: ISO; inicio?: number; fin?: number; salida?: ISO; nombre: string; telefono: string }
 export const claveDeHueco = (h: Pick<Hueco, 'unidadId' | 'fecha' | 'inicio' | 'salida'>) => `${h.unidadId}:${h.fecha}:${h.inicio ?? h.salida}`
 /** Más lejos que esto no hay apuro: se vende solo. */
 export const DIAS_DE_HUECOS = 30
@@ -64,13 +66,22 @@ export function nochesSueltas(n: NegocioAlquiler, reservas: Reserva[], hoy: ISO)
 }
 
 // ─── A quién ─────────────────────────────────────────────────────────────────
-export interface Candidato { cliente: Cliente; /** Por qué se lo propone, en una frase. */ motivo: string; /** Se le escribió hace poco por otro hueco: cuándo. */ escritoEl?: ISO }
+export interface Candidato { cliente: Cliente; /** Por qué se lo propone, en una frase. */ motivo: string; /** Se le escribió hace poco por otro hueco: cuándo. */ escritoEl?: ISO; /** Pidió desde el sitio que le avisen: su pedido. */ espera?: Registro<'espera'> }
 export interface Lista { candidatos: Candidato[]; /** Con reserva ese día, frenados por faltas, que pidieron que no, o sin teléfono. */ afuera: { conReserva: number; frenados: number; noQuieren: number; sinTelefono: number } }
 
 const quienEs = (c: Cliente) => telefonoComparable(c.telefono) ?? `id:${c.id}`
 const pideQueNo = (registros: Registro[]) => {
   const l = deTipo(registros, 'ficha').filter(f => f.datos.sinAvisos)
   return (c: Cliente) => { const t = telefonoComparable(c.telefono); return l.some(f => f.datos.clienteId === c.id || (t !== null && telefonoComparable(f.datos.telefono) === t)) }
+}
+
+/** Los pedidos de aviso que siguen en pie, el más próximo primero. */
+export const enEspera = (registros: Registro[], hoy: ISO) => deTipo(registros, 'espera').filter(e => e.estado === 'esperando' && !!e.fecha && e.fecha >= hoy).sort((a, b) => a.fecha!.localeCompare(b.fecha!) || (a.datos.inicio ?? 0) - (b.datos.inicio ?? 0) || a.creado.localeCompare(b.creado))
+
+/** Quiénes pidieron justo eso (o lo mismo en otra unidad, después). Van en el orden en que lo pidieron. */
+export function loEsperan(registros: Registro[], h: Hueco, hoy: ISO): Registro<'espera'>[] {
+  return enEspera(registros, hoy).filter(e => h.salida ? !!e.datos.salida && e.fecha! < h.salida && e.datos.salida > h.fecha : e.fecha === h.fecha && (e.datos.inicio ?? 0) < (h.fin ?? 0) && (e.datos.fin ?? 0) > (h.inicio ?? 0))
+    .sort((a, b) => Number(b.recursoId === h.unidadId) - Number(a.recursoId === h.unidadId) || a.creado.localeCompare(b.creado))
 }
 
 export function aQuienOfrecer(n: NegocioAlquiler, reservas: Reserva[], clientes: Cliente[], registros: Registro[], personas: Persona[], h: Hueco, hoy: ISO): Lista {
@@ -88,9 +99,19 @@ export function aQuienOfrecer(n: NegocioAlquiler, reservas: Reserva[], clientes:
     for (const a of o.datos.avisados) { const k = telefonoComparable(a.telefono) ?? `id:${a.clienteId}`; if (a.el > (escritos.get(k) ?? '')) escritos.set(k, a.el) }
   }
 
+  // Quien lo pidió va primero y pase lo que pase con las otras reglas: esta vez es la persona la que quiere que le escriban.
+  const vistos = new Set<string>()
+  const pidieron = loEsperan(registros, h, hoy).flatMap((e): Candidato[] => {
+    const k = telefonoComparable(e.datos.telefono) ?? `id:${e.id}`
+    if (vistos.has(k) || !linkWhatsApp(e.datos.telefono)) return []
+    vistos.add(k)
+    const cliente = grupos.get(k)?.cliente ?? { id: `espera-${e.id}`, nombre: e.datos.nombre, telefono: e.datos.telefono }
+    if (personas.some(p => p.frenado && p.ids.includes(cliente.id))) return []
+    return [{ cliente, espera: e, motivo: e.recursoId === h.unidadId ? 'Pidió que le avises si se libera' : `Quería ${unidadPorId(n, e.recursoId ?? '')?.nombre ?? 'otra'} ${h.salida ? 'en esas fechas' : 'a esa hora'}` }]
+  })
   const conPuntos = [...grupos.values()].flatMap(({ cliente, ids }) => {
     // El que lo soltó no lo quiere: ni cuenta ni se nombra.
-    if (soltó && ids.has(soltó)) return []
+    if ((soltó && ids.has(soltó)) || vistos.has(quienEs(cliente))) return []
     const todas = [...ids].flatMap(id => suyas.get(id) ?? [])
     // Sin ninguna reserva acá no hay de qué suponer que le interese, ni confianza para escribirle.
     if (!todas.length) return []
@@ -119,7 +140,7 @@ export function aQuienOfrecer(n: NegocioAlquiler, reservas: Reserva[], clientes:
     return [{ cliente, motivo, escritoEl: cerca, puntos: justo * 6 + aEsaHora * 2 + mismoDia.length * 2 + ahi + reciente }]
   })
   const candidatos = conPuntos.sort((a, b) => Number(!!a.escritoEl) - Number(!!b.escritoEl) || b.puntos - a.puntos || a.cliente.nombre.localeCompare(b.cliente.nombre, 'es')).map(({ cliente, motivo, escritoEl }) => ({ cliente, motivo, ...(escritoEl ? { escritoEl } : {}) }))
-  return { candidatos, afuera }
+  return { candidatos: [...pidieron, ...candidatos], afuera }
 }
 
 // ─── Qué se les dice ─────────────────────────────────────────────────────────
@@ -140,6 +161,8 @@ export function mensajeDeHueco(n: NegocioAlquiler, h: Hueco, precio: number, hoy
   ].join('\n')
 }
 export const BAJA = 'Si no querés que te avise de estas cosas, decime y listo.'
+/** Al que pidió que le avisen: sin la línea para salirse, porque esto es lo que pidió. */
+export const paraQuienPidio = (n: Pick<NegocioAlquiler, 'nombre'>, saludo: string, cuerpo: string) => `¡Hola ${saludo}! Te escribo de ${n.nombre}: me pediste que te avise.\n\n${cuerpo.trim()}`
 /** `saludo`: cómo se le dice (nombreDePila de llaves.ts). */
 export const paraUno = (n: Pick<NegocioAlquiler, 'nombre'>, saludo: string, cuerpo: string) => `¡Hola ${saludo}! Te escribo de ${n.nombre}.\n\n${cuerpo.trim()}\n\n${BAJA}`
 export const paraTodos = (n: Pick<NegocioAlquiler, 'nombre'>, cuerpo: string) => `¡Hola! De ${n.nombre}:\n\n${cuerpo.trim()}`

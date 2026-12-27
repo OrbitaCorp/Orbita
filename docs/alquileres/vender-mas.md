@@ -20,15 +20,24 @@ En alojamientos muestra además las noches sueltas (hasta tres) entre dos reserv
 - Tampoco manda correos: antes hay que decidir el permiso, la baja con un enlace y un tope por día, porque todos los negocios comparten la reputación del correo de Órbita.
 - La lista sale de las reservas que carga el panel: quien no viene desde antes de ese período no aparece.
 
+## Hecho: Avisame si se libera
+
+`storefront/Avisame.tsx`, `datos/origen/esperaApi.ts`, `alquileres-espera.service.ts`, registro `espera`. Imagen: `diseno-avisame.jpg`.
+
+En el sitio, debajo de los horarios (o del calendario), quien quería un lugar ocupado deja nombre y WhatsApp, sin cuenta. El dueño ve quiénes esperan y, cuando ese lugar se libera, van primeros en Llenar huecos, con un mensaje que dice «me pediste que te avise». Si nadie pidió esa cancha pero sí otra a la misma hora, va después.
+
+- Solo aparece si el negocio usa Llenar huecos. En un alojamiento es opcional: hay que prenderlo en Módulos.
+- **No avisa solo:** escribe el dueño, con un toque.
+- El servidor rechaza lo que está libre («ya lo podés reservar»), lo repetido y más de 5 pedidos en pie por teléfono. No comprueba que el teléfono sea de quien lo escribe.
+
 ## Lo que sigue, en orden
 
 | Idea | Qué hace | Por qué en ese lugar | Tamaño |
 |---|---|---|---|
-| 1. Avisame si se libera | En el sitio, si la hora está ocupada, la persona deja su WhatsApp. Al liberarse, aparece primera en Llenar huecos | Pidió esa hora: es quien más probable es que diga que sí. Y da permiso para escribirle | Medio |
-| 2. Pasalo a fijo | Detecta a quien vino casi todos los sábados a la misma hora y propone ofrecerle el turno fijo | Un fijo son ocho turnos vendidos de una vez. Usa lo que ya hay | Chico |
-| 3. Hace rato que no vienen | Quienes venían seguido y dejaron de venir, con un mensaje y un descuento | La misma pantalla que Llenar huecos, con otra lista | Chico |
-| 4. Horas flojas | Qué horas quedan vacías todas las semanas y cuánta plata es; con un toque, precio rebajado en el sitio | Los precios por horario ya existen: falta decir dónde ponerlos | Chico |
-| 5. Falta uno | Quien reservó comparte un enlace y se suman jugadores | Trae gente nueva, no solo la de siempre | Grande |
-| 6. Envío automático | Llenar huecos manda solo, por correo o por el WhatsApp oficial | Tiene costo y pide permiso de la persona: conviene después de la 1, que lo consigue | Medio |
+| 1. Pasalo a fijo | Detecta a quien vino casi todos los sábados a la misma hora y propone ofrecerle el turno fijo | Un fijo son ocho turnos vendidos de una vez. Usa lo que ya hay | Chico |
+| 2. Hace rato que no vienen | Quienes venían seguido y dejaron de venir, con un mensaje y un descuento | La misma pantalla que Llenar huecos, con otra lista | Chico |
+| 3. Horas flojas | Qué horas quedan vacías todas las semanas y cuánta plata es; con un toque, precio rebajado en el sitio | Los precios por horario ya existen: falta decir dónde ponerlos | Chico |
+| 4. Falta uno | Quien reservó comparte un enlace y se suman jugadores | Trae gente nueva, no solo la de siempre | Grande |
+| 5. Envío automático | Llenar huecos manda solo, por correo o por el WhatsApp oficial | Tiene costo y pide permiso de la persona: quien usa «Avisame si se libera» ya pidió que le escriban, pero solo por ese lugar | Medio |
 
 No se consultó a ningún dueño: el orden es una estimación.
