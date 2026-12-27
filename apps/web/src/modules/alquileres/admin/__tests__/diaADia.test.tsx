@@ -102,10 +102,10 @@ describe('cambiar una reserva', () => {
   })
   it('la ficha ofrece cambiarla si está viva; una cancelada dice lo que había pagado', () => {
     const ficha = (x: Reserva) => renderToStaticMarkup(<Detalle negocio={negocio} reservas={[x]} reserva={x} onCerrar={() => {}} onCambiar={() => Promise.resolve(null)} />)
-    expect(ficha(una)).toContain('Cambiar</button>')
+    expect(ficha(una)).toContain('Cambiar fechas o precio</button>')
     const cancelada = ficha({ ...una, estado: 'cancelada' })
     expect(cancelada).toContain('Había pagado')
-    expect(cancelada).not.toContain('Cambiar</button>')
+    expect(cancelada).not.toContain('Cambiar fechas o precio</button>')
     expect(cancelada).not.toContain('Falta cobrar')
   })
 })

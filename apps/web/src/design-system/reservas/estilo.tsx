@@ -276,6 +276,9 @@ export const CSS_RESERVAS = `
   /* Solo el texto se estira (.rv-modal-cab-txt): un ícono o un avatar antes del título conserva su tamaño. */
   .rv-modal-cab > * { flex-shrink: 0; }
   .rv-modal-cab-txt { flex: 1; min-width: 0; }
+  .rv-modal-propia { position: relative; flex-shrink: 0; z-index: 1; }
+  .rv-modal-cruz { position: absolute; top: 12px; right: 12px; width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--color-bg); color: var(--color-text); box-shadow: 0 0 0 1px var(--color-border); cursor: pointer; }
+  .rv-modal-cruz:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
   /* Con onEnviar, el cuerpo y el pie van adentro de un <form>: hereda la columna del modal para que el cuerpo scrollee. */
   .rv-modal-form { display: flex; flex-direction: column; flex: 1; min-height: 0; margin: 0; }
   /* Un modal apilado sobre otro (encima) va por delante del primero. */

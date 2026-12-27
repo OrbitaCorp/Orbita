@@ -6,7 +6,8 @@ import type { Registro } from '../../datos/registros'
 import { diaDe } from '../diaDeHoy'
 import { fraseDelDia, llavesDe, movimientosDe, rato, siglaDeUnidad } from '../llaves'
 import Hoy from '../Hoy'
-import { atajosDe, buscarClientes, opcionesPara, salidaDeAtajo } from '../NuevaEstadia'
+import { buscarClientes } from '../facil'
+import { atajosDe, opcionesPara, salidaDeAtajo } from '../NuevaEstadia'
 
 vi.mock('next/router', () => ({ useRouter: () => ({ query: {}, push: () => Promise.resolve(true) }) }))
 

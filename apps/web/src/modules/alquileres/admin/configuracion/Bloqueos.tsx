@@ -75,7 +75,7 @@ export default function Bloqueos({ negocio, reservas, onBloqueo, onQuitarBloqueo
       </div>
       {abrir && (deDias
         ? <BloquearDia negocio={negocio} reservas={reservas} onCerrar={() => setAbrir(false)} onBloqueos={bs => { if (onBloqueos) onBloqueos(bs); else bs.forEach(b => onBloqueo(b)); setAbrir(false) }} />
-        : <BloquearFechas negocio={negocio} reservas={reservas} onCerrar={() => setAbrir(false)} onBloqueo={b => { onBloqueo(b); setAbrir(false) }} />)}
+        : <BloquearFechas negocio={negocio} reservas={reservas} onCerrar={() => setAbrir(false)} onBloqueos={bs => { if (onBloqueos) onBloqueos(bs); else bs.forEach(b => onBloqueo(b)); setAbrir(false) }} />)}
     </PaginaForm>
   )
 }

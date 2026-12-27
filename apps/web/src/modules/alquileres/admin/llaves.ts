@@ -72,15 +72,15 @@ export function movimientosDe(n: Pick<NegocioAlquiler, 'propiedades'>, d: DiaDel
     .sort((a, b) => Number(a.hecho) - Number(b.hecho) || a.hora - b.hora || Number(a.que === 'llega') - Number(b.que === 'llega'))
 }
 
-const primero = (c: Cliente | undefined) => (c?.nombre ?? 'alguien').split(' ')[0]
+/** Cómo nombrar a alguien en poco lugar: "Sofía", pero "Familia Ortiz" entero ("Se va Familia" no dice nada). */
+export const nombreDePila = (nombre: string) => (/^(familia|flia|grupo|los|las)\b/i.test(nombre) ? nombre : nombre.split(' ')[0])
 /** El día en una frase: lo que falta que pase. */
 export function fraseDelDia(movs: Movimiento[], cliente: (r: Reserva) => Cliente | undefined): string {
   const faltan = movs.filter(m => !m.hecho)
   if (!movs.length) return 'Hoy no entra ni sale nadie'
   if (!faltan.length) return 'Listo por hoy: ya están todos'
   const van = faltan.filter(m => m.que === 'seVa'), llegan = faltan.filter(m => m.que === 'llega')
-  // Una familia o un grupo no se dice por su primera palabra: "Se va Familia".
-  const quien = (m: Movimiento) => { const nombre = cliente(m.r)?.nombre ?? 'alguien'; return /^(familia|flia|grupo|los|las)\b/i.test(nombre) ? nombre : primero(cliente(m.r)) }
+  const quien = (m: Movimiento) => nombreDePila(cliente(m.r)?.nombre ?? 'alguien')
   const partes = [
     van.length === 1 ? `se va ${quien(van[0])}` : van.length ? `se van ${van.length}` : '',
     llegan.length === 1 ? `llega ${quien(llegan[0])}` : llegan.length ? `llegan ${llegan.length}` : '',

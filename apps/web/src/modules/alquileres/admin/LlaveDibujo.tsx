@@ -17,12 +17,23 @@ const FORMAS = [
 const forma = (i: number) => FORMAS[i % FORMAS.length]
 /** Los colores: claros, con la sigla en azul noche encima. Sin ámbar, que en esta pantalla es la plata. */
 const COLORES = ['#8FE8C6', '#FFB0C8', '#9FD0FF', '#DDF56F', '#D6C2FF', '#F4F6FF', '#7FE3EC', '#FFC2B3']
-const color = (i: number) => COLORES[i % COLORES.length]
+export const colorDeLlave = (i: number) => COLORES[i % COLORES.length]
+
+/** Va una vez en el panel (EstiloPanelAlquileres): el llavero aparece en casi todas las pantallas. */
+export const CSS_LLAVERO = `
+  .alh-llavero { display: block; flex-shrink: 0; }
+  /* Sobre blanco, un color claro necesita borde para que la forma se lea. */
+  .alh-llavero path { fill: var(--fob); stroke: #12275A; stroke-width: 3; }
+  .alh-llavero text { fill: #12275A; font-weight: 800; letter-spacing: -0.03em; }
+  .alh-llavero[data-lleno='false'] path { fill: transparent; stroke-dasharray: 7 6; }
+  .dark .alh-llavero path { stroke: var(--fob); }
+  .dark .alh-llavero[data-lleno='false'] text { fill: var(--fob); }
+`
 
 /** El llavero solo, para las listas. `lleno` = la llave está acá (o es una llegada, en la semana). */
 export function Llavero({ i, sigla, lleno = true, size = 40 }: { i: number; sigla: string; lleno?: boolean; size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="-2 -2 68 68" aria-hidden className="alh-llavero" data-lleno={lleno} style={{ '--fob': color(i) } as CSSProperties}>
+    <svg width={size} height={size} viewBox="-2 -2 68 68" aria-hidden className="alh-llavero" data-lleno={lleno} style={{ '--fob': colorDeLlave(i) } as CSSProperties}>
       <path d={forma(i)} />
       {size >= 28 && <text x="32" y="34" textAnchor="middle" dominantBaseline="middle" fontSize={sigla.length > 2 ? 18 : 23}>{sigla}</text>}
     </svg>
@@ -32,7 +43,7 @@ export function Llavero({ i, sigla, lleno = true, size = 40 }: { i: number; sigl
 /** La llave en su gancho. Afuera, queda el gancho vacío con la silueta de lo que falta. */
 export function LlaveColgada({ i, sigla, esta }: { i: number; sigla: string; esta: boolean }) {
   return (
-    <svg viewBox="0 0 128 128" aria-hidden className="alh-llave" data-esta={esta} style={{ '--fob': color(i) } as CSSProperties}>
+    <svg viewBox="0 0 128 128" aria-hidden className="alh-llave" data-esta={esta} style={{ '--fob': colorDeLlave(i) } as CSSProperties}>
       <g className="alh-cuelga">
         <circle cx="64" cy="27" r="14" className="alh-aro" />
         {/* La llave y el llavero cuelgan del mismo aro, uno para cada lado. */}

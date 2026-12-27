@@ -6,7 +6,7 @@ Pedido de Alan (27/12/2026): nada ordinario, un diseño propio, toda la informac
 |---|---|---|---|
 | Hoy | ¿Qué hago ahora y en qué cabaña? | El tablero de llaves de la recepción | Hecha (`diseno-hoy.jpg`) |
 | Qué hay libre | ¿Le digo que sí, y a cuánto? | El cartel de ruta «HAY LUGAR / COMPLETO»: la respuesta y el total arriba, fechas en una línea, «Mandar por WhatsApp» siempre a mano | Propuesta |
-| Calendario | ¿Quién está y dónde hay huecos? | La soga de ropa: cada cabaña una soga, cada estadía una sábana; el hueco dice cuántas noches | Propuesta |
+| Calendario | ¿Quién está y dónde hay huecos? | La soga de ropa: cada cabaña una soga, cada estadía una sábana; el hueco dice cuántas noches | Hecha (`diseno-calendario.jpg`) |
 | Huéspedes | ¿Quién es y cómo lo trato? | El libro de visitas: un sello por estadía; primero los que están ahora | Propuesta |
 | Estadísticas | ¿Vengo bien este mes? | El mes de ventanas encendidas: una por noche, y una frase con la conclusión | Propuesta |
 
@@ -24,6 +24,17 @@ Cuántas unidades aguanta (pregunta de Alan, 27/12): hasta 4, llaves grandes; de
 ## Nueva reserva (por noche)
 
 `NuevaEstadia.tsx`. En el orden de una llamada: cuándo, cuál está libre (con su total), para quién y cuánto. Un paso por vez; lo elegido queda arriba y se toca para cambiarlo. Por mes, por hora y por bloque siguen con el formulario de una página.
+
+## Los modales
+
+Piezas comunes en `admin/facil.tsx`: elegir persona, propiedad (por su llavero), medio de pago y motivo con botones grandes, nunca con desplegables. Reglas: un solo botón abajo, con lo que va a pasar escrito («Cobré $50.000»); lo que no se deshace pregunta en una ventana aparte y cada respuesta dice qué pasa; el amarillo es cobrar.
+
+- **Ficha** (`Ficha.tsx`): el pasaje arriba en el color de su estado, la persona, la plata con su barra y el resto. Es la misma para canchas, salones y alojamientos.
+- **Cobrar, cambiar** (`CambiosReserva.tsx`), **bloquear** (`Bloquear.tsx`, una o varias propiedades a la vez). El cobro de los módulos (`modulos/comunes.tsx`) usa el mismo selector.
+
+## Calendario
+
+`CalendarioEstadia.tsx` y sus cuentas en `soga.ts`. Se corre con el dedo: una semana en el celular, dos o tres en la computadora. La sábana va del medio del día de llegada al medio del de salida. Seña pendiente: rayada y con un solo broche, amarillo. Tocar un hueco carga la reserva desde ese día; tocar el nombre abre el mes de esa unidad.
 
 ## Cómo se guarda
 

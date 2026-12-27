@@ -258,7 +258,7 @@ export default function Panel() {
   // En la demo cada una es al instante, como siempre.
   const { agregarBloqueos, quitarBloqueos } = n
   const bloquearVarios = (bs: Bloqueo[]) => {
-    if (agregarBloqueos && bs.length > 1) void hacer(() => agregarBloqueos(tipo, bs), 'Día bloqueado', 'No se va a poder reservar.')
+    if (agregarBloqueos && bs.length > 1) void hacer(() => agregarBloqueos(tipo, bs), tipo === 'estadia' ? 'Fechas bloqueadas' : 'Día bloqueado', tipo === 'estadia' ? 'No se van a poder reservar.' : 'No se va a poder reservar.')
     else bs.forEach(bloquear)
   }
   const quitarVarios = (ids: string[]) => {

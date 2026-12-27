@@ -17,7 +17,7 @@ import { momentoTxt } from '../datos/origen/mapear'
 import { RegistrarPago, type Cambiar } from './CambiosReserva'
 import { diaDe, ocupadasEstaNoche } from './diaDeHoy'
 import { LlaveColgada, Llavero } from './LlaveDibujo'
-import { fraseDelDia, llavesDe, movimientosDe, nombreCorto, yaSeFue, rato, siglaDeUnidad, type EstadoDeLlave, type Llave, type Movimiento } from './llaves'
+import { fraseDelDia, llavesDe, movimientosDe, nombreCorto, nombreDePila, yaSeFue, rato, siglaDeUnidad, type EstadoDeLlave, type Llave, type Movimiento } from './llaves'
 import { tareasEntre, type Tarea } from './modulos/Limpieza'
 import { SinUnidades } from './piezas'
 import { Detalle, NuevaReserva } from './Reservas'
@@ -118,14 +118,6 @@ const CSS = `
   .alh-mov[data-hecho='true'] { background: transparent; border-style: dashed; padding: 6px 6px 6px 14px; display: flex; align-items: center; gap: 10px; color: var(--color-body); font-size: 14px; }
   .alh-mov[data-hecho='true'] > span { flex: 1; min-width: 0; }
 
-  .alh-llavero { display: block; flex-shrink: 0; }
-  /* En blanco, un color claro necesita borde para que la forma se lea. */
-  .alh-llavero path { fill: var(--fob); stroke: var(--fob-txt); stroke-width: 3; }
-  .alh-llavero text { fill: var(--fob-txt); font-weight: 800; letter-spacing: -0.03em; }
-  .alh-llavero[data-lleno='false'] path { fill: transparent; stroke-dasharray: 7 6; }
-  .dark .alh-llavero path { stroke: var(--fob); }
-  .dark .alh-llavero[data-lleno='false'] text { fill: var(--fob); }
-
   .alh-lado { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
   .alh-panel { background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 16px; padding: 16px 14px; }
   .alh-panel-cab { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
@@ -213,7 +205,7 @@ export default function Hoy({ negocio, reservas, clientes, reservaAbierta, onAbr
   const llaves = llavesDe(negocio, d, registros, HOY, new Set(sucias.map(t => t.unidadId)))
   const movs = movimientosDe(negocio, d, registros, AHORA)
   const cliente = (r: Reserva) => clientePorId(r.clienteId, clientes)
-  const corto = (r?: Reserva) => { const x = r ? cliente(r)?.nombre ?? '—' : '—'; return /^(familia|flia|grupo|los|las)\b/i.test(x) ? x : x.split(' ')[0] }
+  const corto = (r?: Reserva) => nombreDePila((r && cliente(r)?.nombre) ?? '—')
   const nombreDe = (r: Reserva) => unidadPorId(negocio, r.unidadId)?.nombre ?? negocio.nombre
   const falta = (r: Reserva) => Math.max(0, r.total - pagadoDe(r))
   const buscar = (id: string | null) => (id ? reservas.find(r => r.id === id) ?? null : null)

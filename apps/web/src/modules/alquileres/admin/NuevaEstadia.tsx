@@ -6,58 +6,18 @@
 //
 // Lo que se alquila por mes sigue en el formulario de siempre (Reservas.tsx).
 import { useRef, useState, type ReactNode } from 'react'
-import { Check, ChevronRight, Minus, Pencil, Plus, UserPlus } from 'lucide-react'
+import { Check, Minus, Plus } from 'lucide-react'
 import { diaSemana, fechaCorta, rangoTxt, sumarDias, type ISO } from '@/lib/reservas/fechas'
 import { pesos } from '@/lib/reservas/precio'
 import { chocaRango, motivoNoReservable, nochesEntre, nochesOcupadas, precioEstadia, salidaMaxima, type RangoOcupado } from '@/lib/reservas/estadia'
 import { CalendarioRango, type Rango } from '@/design-system/reservas/Calendario'
-import { Area, Campo, Modal } from '@/design-system/reservas/piezas'
-import { HOY, METODOS_DE_PAGO, cuenta, esMensual, nochesTxt, palabrasDe, rangosOcupados, senaPara, type Cliente, type MetodoDePago, type NegocioAlquiler, type Propiedad, type Reserva } from '../datos'
+import { Area, Modal } from '@/design-system/reservas/piezas'
+import { HOY, cuenta, esMensual, nochesTxt, palabrasDe, rangosOcupados, senaPara, type Cliente, type MetodoDePago, type NegocioAlquiler, type Propiedad, type Reserva } from '../datos'
 import { CampoNumero, idNuevo } from './configuracion/comun'
+import { BotonFinal, ElegirMetodo, ElegirPersona, Facil, Hecho } from './facil'
 import { Llavero } from './LlaveDibujo'
 import { siglaDeUnidad } from './llaves'
 import { AvisoDeCliente } from './modulos/situacion'
-
-const CSS = `
-  .aln { --fob-txt: #12275A; display: flex; flex-direction: column; gap: 10px; }
-  .aln-hecho { appearance: none; border: 1px solid var(--color-border); background: var(--color-surface); border-radius: 14px; font: inherit; color: var(--color-text); text-align: left; cursor: pointer; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 14px; font-size: 16px; font-weight: 600; }
-  .aln-hecho > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-  .aln-hecho small { display: block; font-size: 13px; font-weight: 500; color: var(--color-body); }
-  .aln-hecho svg:last-child { color: var(--color-muted); flex-shrink: 0; }
-  .aln-paso > h3 { margin: 6px 0 12px; font-size: 26px; line-height: 1.05; font-weight: 700; letter-spacing: -0.03em; color: var(--color-text); }
-  .aln-falta { margin: 0; padding: 4px 2px; font-size: 16px; font-weight: 600; color: var(--color-muted); }
-  .aln-atajos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 14px; }
-  .aln-atajo { appearance: none; border: 0; background: var(--color-primary-bg); color: var(--chip-primary-fg); border-radius: 12px; font: inherit; font-size: 14.5px; line-height: 1.2; font-weight: 700; min-height: 58px; padding: 6px 4px; cursor: pointer; }
-  .aln-atajo small { display: block; font-size: 13px; font-weight: 500; margin-top: 2px; }
-  .aln-atajo:disabled { background: var(--color-surface-alt); color: var(--color-muted); cursor: not-allowed; }
-  .aln .rv-cal { max-width: none; }
-  .aln-guia { margin: 10px 0 0; font-size: 14.5px; color: var(--color-body); min-height: 22px; }
-  .aln-gente { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; font-size: 16px; color: var(--color-text); }
-  .aln-gente > span { flex: 1; }
-  .aln-gente b { font-size: 22px; min-width: 28px; text-align: center; font-variant-numeric: tabular-nums; }
-  .aln .rv-btn--icono { width: 48px; min-height: 48px; }
-  .aln-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-  .aln-op { appearance: none; border: 1px solid var(--color-border); background: var(--color-bg); border-radius: 14px; font: inherit; color: var(--color-text); text-align: left; width: 100%; cursor: pointer; display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 8px 14px 8px 10px; }
-  .aln-op > span { flex: 1; min-width: 0; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
-  .aln-op small { display: block; font-size: 13.5px; font-weight: 400; color: var(--color-body); }
-  .aln-op strong { font-size: 18px; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-  .aln-op:disabled { background: transparent; border-style: dashed; cursor: not-allowed; }
-  .aln-op:disabled :is(.alh-llavero, strong) { opacity: 0.45; }
-  @media (hover: hover) { .aln-op:not(:disabled):hover, .aln-hecho:hover { border-color: var(--color-primary); } }
-  .aln :is(.aln-op, .aln-hecho, .aln-atajo, .aln-medio):focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
-  .aln .rv-input { min-height: 52px; font-size: 17px; border-radius: 12px; }
-  .aln-total { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 0 4px; font-size: 16px; color: var(--color-body); }
-  .aln-total b { font-size: 34px; line-height: 1; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; color: var(--color-text); }
-  .aln-dos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 14px 0 0; }
-  .aln-medios { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-  .aln-medio { appearance: none; border: 2px solid var(--color-border); background: var(--color-bg); color: var(--color-text); border-radius: 12px; font: inherit; font-size: 15px; font-weight: 600; min-height: 48px; padding: 6px 14px; cursor: pointer; }
-  .aln-medio small { display: block; font-size: 13.5px; font-weight: 500; color: var(--color-body); }
-  .aln-medio[aria-pressed='true'] { border-color: var(--color-primary); background: var(--color-primary-bg); }
-  .aln .alh-llavero { flex-shrink: 0; }
-  .aln .alh-llavero path { fill: var(--fob); stroke: var(--fob-txt); stroke-width: 3; }
-  .aln .alh-llavero text { fill: var(--fob-txt); font-weight: 800; letter-spacing: -0.03em; }
-  .dark .aln .alh-llavero path { stroke: var(--fob); }
-`
 
 type Paso = 'cuando' | 'cual' | 'quien' | 'plata'
 export interface Opcion { p: Propiedad; i: number; total: number; motivo: string | null; ocupada: boolean }
@@ -93,13 +53,6 @@ export function salidaDeAtajo(a: { entrada: ISO; salida: ISO }, unidades: { minN
   return unidades.map(u => ({ s: sumarDias(a.entrada, Math.max(pedidas, u.minNoches)), u })).filter(x => !chocaRango(a.entrada, x.s, x.u.ocupadas)).map(x => x.s).sort()[0] ?? null
 }
 
-const plano = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim()
-/** Los que coinciden con lo escrito, por nombre o teléfono. */
-export function buscarClientes(clientes: Cliente[], texto: string): Cliente[] {
-  const q = plano(texto), tel = q.replace(/\D/g, '')
-  return q ? clientes.filter(c => plano(c.nombre).includes(q) || (tel.length >= 3 && c.telefono.replace(/\D/g, '').includes(tel))) : []
-}
-
 export function NuevaEstadia({ negocio, reservas, clientes, pre, onCerrar, onReservar, onPorMes }: { negocio: NegocioAlquiler; reservas: Reserva[]; clientes: Cliente[]; pre: Partial<Reserva>; onCerrar: () => void; onReservar: (r: Reserva, c: Cliente) => Promise<string | null>; onPorMes: (unidadId: string) => void }) {
   const palabras = palabrasDe(negocio)
   const porNoche = negocio.propiedades.filter(p => !esMensual(p))
@@ -109,8 +62,6 @@ export function NuevaEstadia({ negocio, reservas, clientes, pre, onCerrar, onRes
   const [personas, setPersonas] = useState(pre.huespedes ?? 2)
   const [unidadId, setUnidadId] = useState(pre.unidadId ?? (porNoche.length === 1 ? porNoche[0].id : ''))
   const [cliente, setCliente] = useState<Cliente | null>(null)
-  const [busca, setBusca] = useState('')
-  const [nuevo, setNuevo] = useState<{ nombre: string; telefono: string } | null>(null)
   const [acordado, setAcordado] = useState<number | null>(null)
   const [cambiaPrecio, setCambiaPrecio] = useState(false)
   const [yaPago, setYaPago] = useState(false)
@@ -127,7 +78,6 @@ export function NuevaEstadia({ negocio, reservas, clientes, pre, onCerrar, onRes
   const hayFechas = !!entrada && !!salida
   const opciones = hayFechas ? opcionesPara(negocio, reservas, entrada, salida, personas) : []
   const opcion = opciones.find(o => o.p.id === unidadId && !o.motivo)
-  const nuevoListo = !!nuevo && nuevo.nombre.trim().length >= 3
   const quien: Cliente | null = cliente
   const paso: Paso = abierto ?? (!hayFechas ? 'cuando' : !opcion ? 'cual' : !quien ? 'quien' : 'plata')
   const total = opcion ? acordado ?? opcion.total : 0
@@ -156,24 +106,16 @@ export function NuevaEstadia({ negocio, reservas, clientes, pre, onCerrar, onRes
     setGuardando(false); setError(motivo)
   }
 
-  const hecho = (p: Paso, contenido: ReactNode, dibujo?: ReactNode) => <button type="button" className="aln-hecho" onClick={() => setAbierto(p)}>{dibujo}<span>{contenido}</span><Pencil size={17} aria-label="Cambiar" /></button>
-  const coinciden = buscarClientes(clientes, busca)
-  // Sin escribir nada: los últimos que reservaron, que son los que más vuelven a llamar.
-  const recientes = [...reservas].sort((a, b) => b.creada.localeCompare(a.creada)).map(r => clientes.find(c => c.id === r.clienteId)).filter((c, i, l): c is Cliente => !!c && l.indexOf(c) === i).slice(0, 4)
-  const sugeridos = busca.trim() ? coinciden.slice(0, 6) : recientes
-  const elegirCliente = (c: Cliente) => { setCliente(c); setNuevo(null); setBusca(''); setAbierto(null); setError('') }
-  const abrirNuevo = () => { const soloTel = /^[\d\s()+-]{6,}$/.test(busca.trim()); setNuevo(soloTel ? { nombre: '', telefono: busca.trim() } : { nombre: busca.trim(), telefono: '' }) }
+  const hecho = (p: Paso, contenido: ReactNode, dibujo?: ReactNode) => <Hecho dibujo={dibujo} onCambiar={() => setAbierto(p)}>{contenido}</Hecho>
+  const elegirCliente = (c: Cliente) => { setCliente(c); setAbierto(null); setError('') }
   const ocupadasTxt = opciones.filter(o => o.ocupada).length
 
   return (
     <Modal titulo="Nueva reserva" onCerrar={onCerrar} ancho={520} pie={<>
       {error && <span className="rv-modal-izq rv-error" role="alert" style={{ fontSize: 14 }}>{error}</span>}
-      <button type="button" className="rv-btn rv-btn--primario" style={{ minHeight: 54, fontSize: 17, flex: '1 1 100%', borderRadius: 14 }} onClick={() => void agendar()} disabled={guardando || !opcion || !quien} aria-busy={guardando}>
-        <Check size={19} aria-hidden /> {guardando ? 'Guardando…' : opcion ? `Agendar por ${pesos(total)}` : 'Agendar'}
-      </button>
+      <BotonFinal onClick={() => void agendar()} disabled={guardando || !opcion || !quien} aria-busy={guardando}><Check size={19} aria-hidden /> {guardando ? 'Guardando…' : opcion ? `Agendar por ${pesos(total)}` : 'Agendar'}</BotonFinal>
     </>}>
-      <div className="aln">
-        <style>{CSS}</style>
+      <Facil>
         {/* 1 · Cuándo */}
         {paso !== 'cuando' ? hecho('cuando', <>{rangoTxt(entrada!, salida!)}<small>{nochesTxt(nochesEntre(entrada!, salida!))}</small></>) : (
           <section className="aln-paso">
@@ -215,24 +157,7 @@ export function NuevaEstadia({ negocio, reservas, clientes, pre, onCerrar, onRes
         {opcion && paso !== 'cuando' && paso !== 'cual' && (paso !== 'quien' && quien ? <>{hecho('quien', <>{quien.nombre}{quien.telefono && <small>{quien.telefono}</small>}</>)}<AvisoDeCliente id={quien.id} /></> : paso === 'quien' && (
           <section className="aln-paso">
             <h3>¿Para quién?</h3>
-            {nuevo ? (
-              <div className="rv-pila">
-                <Campo label="Nombre" value={nuevo.nombre} onChange={nombre => setNuevo({ ...nuevo, nombre })} />
-                <Campo label="Celular" value={nuevo.telefono} onChange={telefono => setNuevo({ ...nuevo, telefono })} inputMode="tel" ayuda="Para escribirle por WhatsApp." />
-                <div className="aln-dos" style={{ marginTop: 0 }}>
-                  <button type="button" className="rv-btn" style={{ minHeight: 48 }} onClick={() => setNuevo(null)}>Volver a buscar</button>
-                  <button type="button" className="rv-btn rv-btn--primario" style={{ minHeight: 48 }} disabled={!nuevoListo} onClick={() => elegirCliente({ id: idNuevo('ka'), nombre: nuevo.nombre.trim(), telefono: nuevo.telefono.trim() })}>Listo</button>
-                </div>
-              </div>
-            ) : (
-              <>
-                <Campo label="Nombre o teléfono" value={busca} onChange={setBusca} placeholder="Escribí para buscar" />
-                <ul className="aln-lista" style={{ marginTop: 12 }}>
-                  <li><button type="button" className="aln-op" onClick={abrirNuevo}><UserPlus size={22} aria-hidden style={{ margin: '0 8px', color: 'var(--color-primary)' }} /><span>{busca.trim() ? `Agregar a ${busca.trim()}` : 'Alguien nuevo'}</span><ChevronRight size={18} aria-hidden /></button></li>
-                  {sugeridos.map(c => { const veces = reservas.filter(r => r.clienteId === c.id && r.estado !== 'cancelada' && (r.salida ?? '') <= HOY).length; return <li key={c.id}><button type="button" className="aln-op" style={{ paddingLeft: 14 }} onClick={() => elegirCliente(c)}><span>{c.nombre}<small>{[c.telefono, veces ? `ya vino ${cuenta(veces, 'vez', 'veces')}` : ''].filter(Boolean).join(' · ')}</small></span><ChevronRight size={18} aria-hidden /></button></li> })}
-                </ul>
-              </>
-            )}
+            <ElegirPersona clientes={clientes} reservas={reservas} onElegir={elegirCliente} />
           </section>
         ))}
 
@@ -244,11 +169,11 @@ export function NuevaEstadia({ negocio, reservas, clientes, pre, onCerrar, onRes
             {cambiaPrecio ? <CampoNumero label="El precio que arreglaron" plata valor={total} onValor={setAcordado} ayuda={`Con tus precios serían ${pesos(opcion.total)}.`} /> : <button type="button" className="rv-link" style={{ minHeight: 44, fontSize: 15 }} onClick={() => setCambiaPrecio(true)}>Arreglamos otro precio</button>}
             {sena > 0 && (
               <>
-                <div className="aln-dos" role="group" aria-label="La seña">
+                <div className="aln-dos" style={{ marginTop: 14 }} role="group" aria-label="La seña">
                   <button type="button" className="aln-medio" aria-pressed={!yaPago} onClick={() => setYaPago(false)}>Falta la seña<small>{pesos(sena)}</small></button>
                   <button type="button" className="aln-medio" aria-pressed={yaPago} onClick={() => setYaPago(true)}>Ya la pagó<small>queda confirmada</small></button>
                 </div>
-                {yaPago && <div className="aln-medios" role="group" aria-label="Cómo la pagó">{METODOS_DE_PAGO.map(m => <button key={m.id} type="button" className="aln-medio" aria-pressed={metodo === m.id} onClick={() => setMetodo(m.id)}>{m.label}</button>)}</div>}
+                {yaPago && <ElegirMetodo titulo="¿Cómo la pagó?" valor={metodo} onChange={setMetodo} />}
               </>
             )}
             {conNota ? <div style={{ marginTop: 14 }}><Area label="Nota" value={nota} onChange={setNota} maxLength={300} placeholder="Vienen con perro, llegan tarde…" /></div> : <button type="button" className="rv-link" style={{ minHeight: 44, fontSize: 15, marginTop: 6 }} onClick={() => setConNota(true)}><Plus size={16} aria-hidden /> Agregar una nota</button>}
@@ -259,7 +184,7 @@ export function NuevaEstadia({ negocio, reservas, clientes, pre, onCerrar, onRes
         {paso === 'cuando' && <p className="aln-falta">Después: cuál, para quién y cuánto</p>}
         {paso === 'cual' && <p className="aln-falta">Después: para quién y cuánto</p>}
         {porMes.length > 0 && (paso === 'cuando' || paso === 'cual') && <button type="button" className="rv-link" style={{ minHeight: 44, fontSize: 15, alignSelf: 'flex-start' }} onClick={() => onPorMes(porMes[0].id)}>Es un alquiler por mes</button>}
-      </div>
+      </Facil>
     </Modal>
   )
 }

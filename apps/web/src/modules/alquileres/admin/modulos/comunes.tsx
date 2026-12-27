@@ -4,11 +4,12 @@ import { useState, type ReactNode } from 'react'
 import { fechaCorta, hhmm, rangoTxt, type ISO } from '@/lib/reservas/fechas'
 import { pesos } from '@/lib/reservas/precio'
 import { Modal, Selector } from '@/design-system/reservas/piezas'
-import { HOY, METODOS_DE_PAGO, clientePorId, fechaDeReserva, tituloEvento, unidadPorId, type Cliente, type MetodoDePago, type NegocioAlquiler, type Reserva } from '../../datos'
+import { HOY, clientePorId, fechaDeReserva, tituloEvento, unidadPorId, type Cliente, type MetodoDePago, type NegocioAlquiler, type Reserva } from '../../datos'
 import type { InfoModulo } from '../../datos/modulos'
 import type { Persona } from '../../datos/fidelidad'
 import type { CambioRegistro, NuevaSerie, NuevoRegistro, Registro, TipoRegistro } from '../../datos/registros'
 import type { Cambiar } from '../CambiosReserva'
+import { BotonFinal, ElegirMetodo, Facil } from '../facil'
 
 /** Lo que recibe la pantalla de cada módulo. Lo que escribe devuelve por qué no se pudo, o null si quedó; con `texto` avisa al terminar. */
 export interface PropsModulo {
@@ -63,9 +64,9 @@ export function Cobrar({ titulo, bajada, monto, onCobrar, onCerrar, children }: 
   }
   return (
     <Modal titulo={titulo} bajada={bajada} ancho={440} onCerrar={onCerrar}
-      pie={<><button type="button" className="rv-btn" onClick={onCerrar}>Volver</button><button type="button" className="rv-btn rv-btn--primario" disabled={guardando} onClick={() => void cobrar()}>{guardando ? 'Guardando…' : `Cobré ${pesos(monto)}`}</button></>}>
+      pie={<BotonFinal plata disabled={guardando} onClick={() => void cobrar()}>{guardando ? 'Guardando…' : `Cobré ${pesos(monto)}`}</BotonFinal>}>
       {children}
-      <Selector label="¿Cómo pagó?" valor={metodo} onChange={setMetodo} opciones={METODOS_DE_PAGO} />
+      <Facil><ElegirMetodo valor={metodo} onChange={setMetodo} /></Facil>
       {error && <p role="alert" className="rv-error" style={{ marginBottom: 0 }}>{error}</p>}
     </Modal>
   )
