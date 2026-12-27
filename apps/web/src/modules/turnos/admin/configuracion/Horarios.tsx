@@ -206,7 +206,7 @@ function FormHorarios({ rubro, avisar, semana, onSemanaGuardada, onDiasCerrados,
       <style>{CSS}</style>
       <Encabezado titulo="Horarios" />
 
-      <div className="rv-pila">
+      <div className="tuc-cols">
         <SecCard titulo="Horario semanal"
           bajada={rubro.modo === 'profesional' ? `Cada ${voz.recurso} puede tener el suyo, desde Equipo.` : undefined}>
           <div style={{ marginBottom: 16 }}>
@@ -257,6 +257,7 @@ function FormHorarios({ rubro, avisar, semana, onSemanaGuardada, onDiasCerrados,
           )}
         </SecCard>
 
+        <div className="tuc-hoja">
         <SecCard titulo="Días especiales y feriados"
           bajada={`Los ${voz.turnos} ya dados para ese día no se cancelan solos.`}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -288,6 +289,7 @@ function FormHorarios({ rubro, avisar, semana, onSemanaGuardada, onDiasCerrados,
             <Campo label="Aviso en tu sitio" value={v.vacMensaje} onChange={x => b.set('vacMensaje', x)} area maxLength={160} style={{ marginBottom: 0 }} />
           </FilaSwitch>
         </SecCard>
+        </div>
       </div>
 
       <BarraGuardar cambiado={b.cambiado || semanaDirty} onDescartar={descartar} onGuardar={guardar} motivo={guardando ? 'Guardando…' : undefined} />

@@ -24,6 +24,43 @@ export const CSS_UI_CONFIG = `
   .rvp .rv-kpi-rotulo { font-size: 13px; font-weight: 500; letter-spacing: 0; text-transform: none; }
   .rvp .rv-kpi-cab { margin-bottom: 10px; }
 
+  /* ── El lugar que ocupa cada pantalla ──
+     Todo el ancho del monitor, desde la izquierda, también en configuración (el kit la corta en 880 px y la centra).
+     Qué va en cada columna lo decide cada pantalla según lo que muestra: no hay un molde único. */
+  .rvp .rv-pagina { --rv-ancho: 1840px; margin: 0; }
+  @media (min-width: 769px) {
+    /* tu-llena: la pantalla llega hasta abajo aunque haya poco para mostrar. */
+    .rvp-vista:has(> .tu-llena) { min-height: 100%; display: flex; flex-direction: column; }
+    .rvp-vista > .tu-llena { flex: 1 0 auto; display: flex; flex-direction: column; padding-bottom: 28px; }
+    /* Los números de arriba, en una sola tira partida por líneas y no en cuatro cajas. El borde transparente
+       queda a propósito: es lo que el tutorial reconoce como la caja de cada número. */
+    .rvp .rv-kpis { gap: 1px; overflow: hidden; border: 1px solid var(--color-border); border-radius: var(--rv-r); background: var(--color-bg); }
+    .rvp .rv-kpis > .rv-card { border-color: transparent; border-radius: 0; box-shadow: 1px 0 0 var(--color-border), 0 1px 0 var(--color-border); }
+  }
+
+  /* ── La hoja: los apartados de una pantalla, uno abajo del otro en una sola superficie partida por líneas.
+     Con --lado y lugar, el título de cada uno queda a la izquierda y sus campos a la derecha. En el celular, una tarjeta por apartado. ── */
+  .tuc-hoja { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  @media (min-width: 769px) {
+    .tuc-hoja { gap: 0; border: 1px solid var(--color-border); border-radius: var(--rv-r); background: var(--color-bg); }
+    .tuc-hoja > .tuc-card { padding: 24px 28px; background: none; border: 0 solid var(--color-border); border-top-width: 1px; border-radius: 0; }
+    .tuc-hoja > .tuc-card:first-child { border-top-color: transparent; }
+    .tuc-hoja > :not(.tuc-card) { padding: 20px 28px; }
+  }
+  @media (min-width: 1600px) {
+    .tuc-hoja--lado > .tuc-card { display: grid; grid-template-columns: minmax(170px, 240px) minmax(0, 1fr); gap: 0 36px; align-items: start; }
+    .tuc-hoja--lado > .tuc-card > .tuc-card-cuerpo { margin-top: 0; }
+    .tuc-hoja--lado > .tuc-card > .tuc-card-cab { flex-wrap: wrap; }
+  }
+  /* Dos columnas: parejas, o con lo que se mira cada tanto en una angosta a la izquierda (--izq). */
+  .tuc-cols { display: grid; gap: 14px; align-items: start; }
+  .tuc-cols > * { min-width: 0; }
+  .tuc-cols > :only-child { grid-column: 1 / -1; }
+  @media (min-width: 1200px) {
+    .tuc-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; }
+    .tuc-cols--izq { grid-template-columns: minmax(300px, 400px) minmax(0, 1fr); }
+  }
+
   /* ── Tarjeta de sección ── */
   .tuc-card { scroll-margin-top: 24px; }
   .tuc-card-cab { display: flex; align-items: center; gap: 12px; }

@@ -1,5 +1,7 @@
 // Clientes (o pacientes) con su historial de turnos: una lista con buscador y
-// filtros rápidos, como la de Tienda, y la ficha de cada uno en un modal.
+// filtros rápidos, como la de Tienda, y la ficha de cada uno: en un monitor ancho
+// se abre al lado de la lista (se pasa de una persona a otra sin cerrar nada) y en
+// el resto, en un modal.
 //
 // La lista vive en PanelTurnos: quien se agrega acá aparece al dar un turno.
 // El historial de la ficha sale de la misma agenda (los turnos pasados de esa
@@ -16,11 +18,12 @@
 // Lo que se ve depende del rol de quien mira: sin permiso para ver contactos el
 // teléfono va tapado y no hay WhatsApp; sin permiso para ver los números del
 // negocio, tampoco cuánto gastó cada uno.
-import { useState } from 'react'
-import { ChevronRight, UserPlus } from 'lucide-react'
+import { useId, useState, type ComponentProps } from 'react'
+import { ChevronRight, UserPlus, X } from 'lucide-react'
 import { Avatar } from '@/design-system/components/Avatar'
 import { Encabezado, Modal, Vacio } from '@/design-system/reservas/piezas'
 import { VerTutorial } from './TutorialTurnos'
+import { useAnchoDesde } from './useAncho'
 import { horaTxt, pesos, esSalud, type Cliente, type RubroTurnos } from '@/modules/turnos/datos'
 import { ChipEstado } from '@/modules/turnos/_shared/components/ChipEstado'
 import { Campo, Segmentado } from './configuracion/ui'
@@ -39,7 +42,16 @@ type Filtro = 'todos' | 'frecuentes' | 'nuevos'
 const CSS = `
   .tu-cli-filtros { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
   .tu-cli-filtros > .tu-buscar { flex: 1 1 240px; }
-  .tu-cli-head, .tu-cli-fila { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) 80px 80px 120px 18px; gap: 14px; }
+  .tu-cli-head, .tu-cli-fila { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1.3fr) 90px 90px 120px 18px; gap: 14px; }
+  .tu-cli-fila[aria-pressed='true'] { background: var(--color-primary-bg); }
+  .tu-cli-sin { color: var(--color-muted); }
+  /* La ficha al lado de la lista: queda a la vista mientras se recorre. */
+  .tu-cli-dos { display: grid; grid-template-columns: minmax(0, 1fr) minmax(400px, 480px); gap: 20px; align-items: start; }
+  /* Lo pegajoso arma su propia capa: con una ventana abierta desde la ficha (canjear puntos), sube con ella. */
+  .tu-cli-lado:has(.rv-velo) { z-index: 150; }
+  .tu-cli-dos .tu-cli-head, .tu-cli-dos .tu-cli-fila { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.2fr) 90px 110px 18px; }
+  .tu-cli-dos :is(.tu-cli-tel, .tu-cli-ult) { display: none; }
+  .tu-cli-lado { position: sticky; top: 24px; display: flex; flex-direction: column; max-height: calc(100dvh - var(--rv-tope) - 64px - 48px); overflow: hidden; }
   .tu-cli-head { display: grid; }
   .tu-cli-fila { display: grid; align-items: center; }
   .tu-cli-quien { display: flex; align-items: center; gap: 12px; min-width: 0; }
@@ -64,7 +76,7 @@ const CSS = `
   @media (max-width: 900px) {
     .tu-cli-head { display: none; }
     .tu-cli-fila { grid-template-columns: minmax(0, 1fr) auto 18px; row-gap: 4px; }
-    .tu-cli-tel, .tu-cli-ult { display: none; }
+    .tu-cli-tel, .tu-cli-ult, .tu-cli-prox { display: none; }
     .tu-cli-vis { grid-column: 1; grid-row: 2; padding-left: 46px; }
     .tu-cli-extra { grid-column: 2; grid-row: 1; justify-self: end; }
     .tu-cli-flecha { grid-column: 3; grid-row: 1; }
@@ -92,6 +104,8 @@ interface Props {
   onSel: (id: string | null) => void
   /** Próximo turno de alguien (de acá en adelante), si tiene. */
   proximo: (clienteId: string) => TurnoAgenda | null
+  /** El próximo turno de cada uno, para la lista. */
+  proximos: ReadonlyMap<string, TurnoAgenda>
   /** Los turnos pasados de alguien (atendidos o ausentes), del más reciente al más viejo. */
   historial: (clienteId: string) => TurnoAgenda[]
   /** Si el historial de alguien es el de siempre (con la API) o el de los dos meses de la agenda. */
@@ -122,11 +136,12 @@ interface Props {
 /** Una ficha unida a otra, como se llamaba. */
 export interface FichaUnida { clave: string; nombre: string; telefono: string | null }
 
-export default function Clientes({ rubro, clientes, selId, onSel, proximo, historial, deSiempre, abrible, unidas, onUnir, onSeparar, onAbrirTurno, onAgregar, onAgendar, onWhatsApp, verContacto, verNumeros, puedeAgendar, soloLosSuyos, alta = false }: Props) {
+export default function Clientes({ rubro, clientes, selId, onSel, proximo, proximos, historial, deSiempre, abrible, unidas, onUnir, onSeparar, onAbrirTurno, onAgregar, onAgendar, onWhatsApp, verContacto, verNumeros, puedeAgendar, soloLosSuyos, alta = false }: Props) {
   const [q, setQ] = useState('')
   const [filtro, setFiltro] = useState<Filtro>('todos')
   // null: formulario cerrado; si no, el nombre con el que arranca.
   const [agregando, setAgregando] = useState<string | null>(alta ? '' : null)
+  const alLado = useAnchoDesde(1440)
   const salud = esSalud(rubro)
   const titulo = pluralCliente(rubro)
   const sel = clientes.find(c => c.id === selId) ?? null
@@ -160,6 +175,7 @@ export default function Clientes({ rubro, clientes, selId, onSel, proximo, histo
         <Segmentado label="Filtrar" valor={filtro} onChange={setFiltro} opciones={[{ id: 'todos', label: 'Todos' }, { id: 'frecuentes', label: 'Frecuentes' }, { id: 'nuevos', label: 'Nuevos' }]} />
       </div>
 
+      <div className={sel && alLado ? 'tu-cli-dos' : undefined}>
       {lista.length === 0 ? (
         <Vacio
           titulo={q.trim() ? `Nadie coincide con “${q.trim()}”` : 'No hay nadie con ese filtro'}
@@ -172,17 +188,19 @@ export default function Clientes({ rubro, clientes, selId, onSel, proximo, histo
       ) : (
         <div className="rv-card" style={{ overflow: 'hidden' }}>
           <div className="tu-fila-cab tu-cli-head" aria-hidden>
-            <span>Nombre</span><span>Teléfono</span><span>Visitas</span><span>Última</span><span>{extraCab}</span><span />
+            <span>Nombre</span><span className="tu-cli-tel">Teléfono</span><span className="tu-cli-prox">Próximo turno</span><span>Visitas</span><span className="tu-cli-ult">Última</span><span>{extraCab}</span><span />
           </div>
           <div className="tu-filas">
             {lista.map(c => {
+              const prox = proximos.get(c.id)
               return (
-                <button key={c.id} type="button" onClick={() => onSel(c.id)} className="ds-hover tu-fila tu-cli-fila" aria-label={`${c.nombre}, ${c.visitas} visitas`}>
+                <button key={c.id} type="button" onClick={() => onSel(alLado && c.id === selId ? null : c.id)} aria-pressed={alLado ? c.id === selId : undefined} className="ds-hover tu-fila tu-cli-fila" aria-label={`${c.nombre}, ${c.visitas} visitas`}>
                   <span className="tu-cli-quien">
                     <Avatar name={c.nombre} size={34} />
                     <b>{c.nombre}</b>
                   </span>
                   <span className="tu-cli-tel tu-cli-dato rv-num">{telefonoDe(c)}</span>
+                  <span className={`tu-cli-prox tu-cli-dato${prox ? '' : ' tu-cli-sin'}`}>{prox ? <>{cuandoTxt(prox.dia ?? 0)} · <span className="rv-num">{horaTxt(prox.inicio)}</span></> : 'Sin turno'}</span>
                   <span className="tu-cli-vis tu-cli-dato"><span className="rv-num">{c.visitas}</span> visita{c.visitas === 1 ? '' : 's'}</span>
                   <span className="tu-cli-ult tu-cli-dato rv-num">{c.ultima}</span>
                   <span className={`tu-cli-extra tu-cli-dato${salud ? '' : ' rv-num'}`} style={{ fontWeight: 500, color: 'var(--color-text)' }}>{salud ? c.obraSocial : !verNumeros ? '' : c.gastado ? pesos(c.gastado) : '—'}</span>
@@ -197,6 +215,7 @@ export default function Clientes({ rubro, clientes, selId, onSel, proximo, histo
       {sel && (
         <FichaCliente
           key={sel.id}
+          alLado={alLado}
           cliente={sel}
           rubro={rubro}
           proximo={proximo(sel.id)}
@@ -214,6 +233,7 @@ export default function Clientes({ rubro, clientes, selId, onSel, proximo, histo
           onWhatsApp={() => onWhatsApp(sel)}
         />
       )}
+      </div>
 
       {agregando !== null && (
         <FormCliente inicial={agregando} rubro={rubro} clientes={clientes} onCerrar={() => setAgregando(null)} onAgregar={agregar} />
@@ -228,13 +248,36 @@ export function fechaDelHistorial(dia: number): string {
   return f.getFullYear() === fechaDe(0).getFullYear() ? fechaCorta(dia) : `${fechaCorta(dia)}/${String(f.getFullYear()).slice(-2)}`
 }
 
+/** La ficha como columna, con la misma cabecera y el mismo pie que en el modal. Se cierra con la cruz o con Escape. */
+function AlLado({ titulo, bajada, icono, accion, onCerrar, children, pie }: ComponentProps<typeof Modal>) {
+  const id = useId()
+  return (
+    <aside className="rv-card tu-cli-lado" aria-labelledby={id} onKeyDown={e => { if (e.key === 'Escape' && !(e.target instanceof Element && e.target.closest('.rv-modal'))) onCerrar() }}>
+      <div className="rv-modal-cab">
+        {icono}
+        <div className="rv-modal-cab-txt">
+          <h2 id={id} className="rv-h2" style={{ fontSize: 18, overflowWrap: 'anywhere' }}>{titulo}</h2>
+          {bajada && <div className="rv-bajada" style={{ marginTop: 3, fontSize: 13 }}>{bajada}</div>}
+        </div>
+        {accion}
+        <button type="button" className="rv-btn rv-btn--icono rv-btn--sm" onClick={onCerrar} aria-label="Cerrar la ficha"><X size={16} /></button>
+      </div>
+      <div className="rv-modal-cuerpo">{children}</div>
+      {pie && <div className="rv-modal-pie">{pie}</div>}
+    </aside>
+  )
+}
+
 /** Ficha de una persona: números, próximo turno, historial y acciones. */
-function FichaCliente({ cliente: c, rubro, proximo, historial, deSiempre, abrible, unidas, otras, onUnir, onSeparar, verContacto, verNumeros, puedeAgendar, onCerrar, onAbrirTurno, onAgendar, onWhatsApp }: {
+function FichaCliente({ alLado, cliente: c, rubro, proximo, historial, deSiempre, abrible, unidas, otras, onUnir, onSeparar, verContacto, verNumeros, puedeAgendar, onCerrar, onAbrirTurno, onAgendar, onWhatsApp }: {
+  /** Va al lado de la lista y no en un modal. */
+  alLado: boolean
   cliente: Cliente; rubro: RubroTurnos; proximo: TurnoAgenda | null; historial: TurnoAgenda[]; deSiempre: boolean; abrible: (t: TurnoAgenda) => boolean
   unidas: FichaUnida[]; otras: Cliente[]; onUnir?: (otraId: string) => void; onSeparar?: (clave: string) => void
   verContacto: boolean; verNumeros: boolean; puedeAgendar: boolean
   onCerrar: () => void; onAbrirTurno: (t: TurnoAgenda) => void; onAgendar: () => void; onWhatsApp: () => void
 }) {
+  const Marco = alLado ? AlLado : Modal
   const salud = esSalud(rubro)
   const pila = c.nombre.split(' ')[0]
   const [todos, setTodos] = useState(false)
@@ -250,7 +293,8 @@ function FichaCliente({ cliente: c, rubro, proximo, historial, deSiempre, abribl
   ]
 
   return (
-    <Modal
+    <>
+    <Marco
       ancho={560}
       titulo={c.nombre}
       bajada={<span className="rv-num">{verContacto ? c.telefono : taparTelefono(c.telefono)}</span>}
@@ -262,7 +306,7 @@ function FichaCliente({ cliente: c, rubro, proximo, historial, deSiempre, abribl
         {verContacto && <button type="button" onClick={onWhatsApp} className="rv-btn" aria-label={`Escribirle a ${pila} por WhatsApp`}>WhatsApp</button>}
         {puedeAgendar
           ? <button type="button" onClick={onAgendar} className="rv-btn rv-btn--primario">Agendar turno</button>
-          : <button type="button" onClick={onCerrar} className="rv-btn rv-btn--primario">Listo</button>}
+          : !alLado && <button type="button" onClick={onCerrar} className="rv-btn rv-btn--primario">Listo</button>}
       </>}
     >
       <div data-ayuda="turnos-ficha-numeros" className={`tu-cli-tiles${tiles.length === 4 ? ' tu-cli-tiles--4' : ''}`}>
@@ -320,9 +364,10 @@ function FichaCliente({ cliente: c, rubro, proximo, historial, deSiempre, abribl
           {todos ? 'Ver menos' : `Ver los ${historial.length} turnos`}
         </button>
       )}
-      {uniendo && onUnir && <UnirFicha cliente={c} otras={otras} verContacto={verContacto} onCerrar={() => setUniendo(false)} onUnir={id => { setUniendo(false); onUnir(id) }} />}
       {salud && <p className="rv-ayuda" style={{ margin: '16px 0 0' }}>Datos de salud: solo los ve el equipo del consultorio.</p>}
-    </Modal>
+    </Marco>
+    {uniendo && onUnir && <UnirFicha cliente={c} otras={otras} verContacto={verContacto} onCerrar={() => setUniendo(false)} onUnir={id => { setUniendo(false); onUnir(id) }} />}
+    </>
   )
 }
 

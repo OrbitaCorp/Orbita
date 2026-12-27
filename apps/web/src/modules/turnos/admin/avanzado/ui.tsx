@@ -31,16 +31,33 @@ export const CSS_AVANZADO = `
   .tua-grupos { columns: 2 380px; column-gap: 20px; }
   .tua-grupo { break-inside: avoid; margin-bottom: 22px; }
   .tua-grupo-cab { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+  .tua-hub { display: flex; flex-direction: column; gap: 8px; }
   .tua-grupo-cab > div { flex: 1; min-width: 0; }
   /* El título del grupo queda suelto sobre el fondo de la página (la banda en claro). */
   .tua-grupo-cab .tuc-card-bajada { color: var(--rv-tinta-fondo, var(--color-muted)); }
-  .tua-hub { display: flex; flex-direction: column; gap: 8px; }
   .tua-funcion { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; align-items: center; column-gap: 12px; width: 100%; padding: 14px 16px; text-align: left; }
   .tua-funcion-txt { min-width: 0; }
   .tua-funcion-tit { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .tua-funcion-desc { font-size: 12.5px; line-height: 1.5; color: var(--color-muted); margin: 3px 0 0; }
   .tua-funcion-lado { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
   .tua-funcion-ir { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; color: var(--chip-primary-fg); white-space: nowrap; }
+  /* Con lugar, una sola lista: el objetivo a la izquierda y sus funciones a la derecha, separadas por líneas. */
+  @media (min-width: 1100px) {
+    .tua-grupos { columns: auto; border: 1px solid var(--color-border); border-radius: var(--rv-r); background: var(--color-bg); overflow: hidden; }
+    .tua-grupos:empty { display: none; }
+    .tua-grupo { display: grid; grid-template-columns: minmax(200px, 280px) minmax(0, 1fr); margin: 0; border-top: 1px solid var(--color-border); }
+    .tua-grupo:first-child { border-top: none; }
+    .tua-grupo-cab { align-items: start; margin: 0; padding: 22px 20px 18px 24px; }
+    .tua-hub { gap: 0; border-left: 1px solid var(--color-border); }
+    .tua-hub > .tua-funcion { padding: 18px 24px; border: 0 solid var(--color-border); border-top-width: 1px; border-radius: 0; background: none; }
+    .tua-hub > .tua-funcion:first-child { border-top-color: transparent; }
+    .tua-hub .tua-funcion-lado { flex-direction: row; align-items: center; gap: 16px; }
+  }
+  @media (min-width: 1500px) {
+    .tua-hub .tua-funcion-txt { display: grid; grid-template-columns: minmax(200px, 300px) minmax(0, 1fr); gap: 28px; align-items: center; }
+    .tua-hub .tua-funcion-desc { margin: 0; font-size: 13.5px; }
+  }
+  @media (hover: hover) and (min-width: 1100px) { .tua-hub > .tua-funcion:hover { background: var(--color-surface-alt); } }
 
   /* ── Una función: el interruptor maestro, los números y las dos columnas ── */
   .tua-maestro { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; }
@@ -188,7 +205,7 @@ export function ShellFuncion({ funcion, activo, onActivo, onVolver, avisar, baja
 
       <div className="tua-cols">
         <div className="rv-pila" style={{ minWidth: 0 }}>
-          {children}
+          <div className="tuc-hoja tuc-hoja--lado">{children}</div>
           <div className="tua-guardar">
             <Boton variant="primary" icon={<Check size={15} strokeWidth={2.4} aria-hidden />} disabled={guardando}
               onClick={() => (onGuardar ? onGuardar() : avisar?.('Cambios guardados', 'Es una demo: quedan solo en esta pantalla.'))}>

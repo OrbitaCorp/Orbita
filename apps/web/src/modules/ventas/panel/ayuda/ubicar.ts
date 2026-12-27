@@ -33,8 +33,8 @@ export function coincide(texto: string, buscado: string, parcial?: boolean): boo
     return parcial ? t.startsWith(b) : t === b
 }
 
-/** Lo que la ayuda misma dibuja no cuenta como "la pantalla". */
-const esNuestro = (el: Element) => !!el.closest('[data-ayuda-ui]')
+/** Lo que la ayuda misma dibuja no cuenta como "la pantalla"; tampoco un índice que repite los títulos (`data-ayuda-no`). */
+const esNuestro = (el: Element) => !!el.closest('[data-ayuda-ui], [data-ayuda-no]')
 
 function visible(el: Element): boolean {
     const r = el.getBoundingClientRect()

@@ -22,6 +22,14 @@ const CSS = `
   .tu-rol-pie { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: auto; padding-top: 10px; }
 
   /* Editor: un renglón por permiso, con su alcance a la derecha. */
+  /* En la compu, un renglón por rol: qué es, qué puede y quién lo tiene. */
+  @media (min-width: 1100px) {
+    .tu-rol-grid { gap: 0; grid-template-columns: minmax(0, 1fr); border: 1px solid var(--color-border); border-radius: var(--rv-r); background: var(--color-bg); }
+    .tu-rol { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(0, 2fr) minmax(0, 1fr) 230px; gap: 28px; align-items: center; min-height: 76px; padding: 14px 20px; border: 0; border-top: 1px solid var(--color-border); border-radius: 0; background: none; }
+    .tu-rol:first-child { border-top-color: transparent; }
+    .tu-rol-gente { color: var(--color-body); }
+    .tu-rol-pie { margin: 0; padding: 0; justify-content: flex-end; }
+  }
   .tu-rol-grupo { margin-top: 18px; }
   .tu-rol-grupo > .rv-rotulo { display: block; margin-bottom: 4px; }
   .tu-rol-permiso { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-top: 1px solid var(--color-border); }
@@ -68,7 +76,7 @@ export default function RolesPermisos({ rubro, roles, personas, onGuardar, onBor
             <article key={rol.id} className="rv-card rv-card--pad tu-rol">
               <h3 className="rv-h3">{rol.nombre}</h3>
               <p className="tu-rol-desc">{rol.descripcion || (rol.fijo ? 'Puede todo.' : 'Sin descripción.')}</p>
-              <p className="tu-rol-desc">{gente.length === 0 ? 'Nadie lo tiene' : gente.length <= 3 ? gente.map(p => p.nombre.split(' ')[0]).join(', ') : `${gente.length} personas`}</p>
+              <p className="tu-rol-desc tu-rol-gente">{gente.length === 0 ? 'Nadie lo tiene' : gente.length <= 3 ? gente.map(p => p.nombre.split(' ')[0]).join(', ') : `${gente.length} personas`}</p>
               <div className="tu-rol-pie">
                 {!rol.fijo && onVerComo && (
                   <button type="button" className="rv-btn rv-btn--sm" onClick={() => onVerComo({ rolId: rol.id, personaId: gente[0]?.id })} aria-label={`Ver el panel como ${rol.nombre}`}>Ver su panel</button>

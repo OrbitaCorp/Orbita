@@ -63,7 +63,7 @@ export default function Pagos({ rubro, avisar, senas, nombreDe, onAbrir, onRegis
     <div className="rv-pagina rv-pagina--form">
       <style>{CSS}</style>
       <Encabezado titulo="Pagos" />
-      <div className="rv-pila">
+      <div className="tuc-cols">
 
         {pideSena(rubro) ? (
           <SecCard titulo="Señas por cobrar" bajada={senas.length > 0 ? <><span className="rv-num">{pesos(totalSenas)}</span> en las próximas dos semanas. Registralas cuando te las paguen.</> : undefined}>
@@ -101,7 +101,7 @@ export default function Pagos({ rubro, avisar, senas, nombreDe, onAbrir, onRegis
           </SecCard>
         )}
 
-        {real ? <CobroOnline cliente={voz.cliente} turno={voz.turno} pideSena={pideSena(rubro)} avisar={avisar} onIr={onIr} /> : (<>
+        {real ? <CobroOnline cliente={voz.cliente} turno={voz.turno} pideSena={pideSena(rubro)} avisar={avisar} onIr={onIr} /> : (<div className="tuc-hoja">
         <SecCard titulo="Mercado Pago" bajada="Para cobrar online. La plata va directo a tu cuenta.">
           {v.conectado ? (
             <>
@@ -151,7 +151,7 @@ export default function Pagos({ rubro, avisar, senas, nombreDe, onAbrir, onRegis
             <FilaSwitch titulo="Mandar estos datos en la confirmación" on={v.mostrarDatos} onChange={x => b.set('mostrarDatos', x)} />
           </SecCard>
         )}
-        </>)}
+        </div>)}
       </div>
 
       {!real && <BarraGuardar cambiado={b.cambiado} onDescartar={b.descartar} onGuardar={() => { b.guardar(); avisar('Pagos guardados', 'Es una demo: no se guardó nada de verdad.') }} />}

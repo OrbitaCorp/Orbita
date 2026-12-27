@@ -201,7 +201,8 @@ export default function SuscripcionTurnos({ rubro, onPlanCambiado }: { rubro: Ru
   const chip = { prueba: <Chip tono="primario">Prueba gratis</Chip>, activo: <Chip tono="ok">Activo</Chip>, vencido: <Chip tono="aviso">Vencido</Chip>, cancelado: <Chip>Dado de baja</Chip> }[estado]
 
   return (
-    <div className="rv-pila">
+    <div className="tuc-cols">
+      <div className="tuc-hoja">
       <SecCard titulo="Tu plan" badge={chip} bajada={bajada}>
         <div style={{ display: 'flex', alignItems: 'flex-end', gap: 16, flexWrap: 'wrap' }}>
           <div style={{ flex: '1 1 220px' }}>
@@ -248,7 +249,9 @@ export default function SuscripcionTurnos({ rubro, onPlanCambiado }: { rubro: Ru
           {avisoAvanzado && <p role="status" style={{ margin: 0, fontSize: 13, color: 'var(--color-body)' }}>{avisoAvanzado}</p>}
         </>
       )}
+      </div>
 
+      <div className="tuc-hoja">
       {estado !== 'cancelado' && (
         <SecCard titulo="Cambiar de plan" bajada={`Según cuántos atiendan. ${estado === 'activo' ? 'El plan nuevo rige ya; el monto nuevo, desde el próximo débito.' : 'Es el plan que se activa cuando pagues.'}`}>
           <PlanesTurnos rubro={rubro} precios={precios} elegido={turnos.plan} onElegir={elegir} disabled={guardando} />
@@ -271,6 +274,7 @@ export default function SuscripcionTurnos({ rubro, onPlanCambiado }: { rubro: Ru
           </div>
         )}
       </SecCard>
+      </div>
     </div>
   )
 }

@@ -567,6 +567,16 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
     }
     return null
   }
+  /** El próximo turno de cada uno, de una sola pasada por las tres semanas que vienen: la columna de la lista de Clientes. */
+  const proximosDeTodos = () => {
+    const out = new Map<string, TurnoAgenda>()
+    for (let d = 0; d <= 21; d++) {
+      for (const t of delDiaVista(d).filter(x => (x.estado === 'confirmado' || x.estado === 'pendiente') && (d > 0 || x.inicio > AHORA)).sort((a, b) => a.inicio - b.inicio)) {
+        if (!out.has(t.clienteId)) out.set(t.clienteId, t)
+      }
+    }
+    return out
+  }
   /** Lo que alguien ya tuvo: sus turnos atendidos (o a los que faltó) de los últimos dos meses, del más reciente al más viejo. Es la misma agenda, no una lista aparte. */
   const historialDe = (clienteId: string): TurnoAgenda[] => {
     const out: TurnoAgenda[] = []
@@ -1060,6 +1070,7 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
   return (
     <LayoutPanel
       producto="Turnos"
+      sinTira={!!real}
       negocio={negocio}
       rubro={rubro.label}
       menuNegocio={real ? <EspaciosDelNegocio negocio={negocio} rubro={rubro.label} rubroDe={rubroDeEspacio} /> : undefined}
@@ -1130,7 +1141,7 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
           {vista === 'clientes' && (
             <Clientes key={claveAlta} alta={abreAlta('cliente')}
               rubro={rubro} clientes={clientesVista} selId={clienteSel} onSel={setClienteSel}
-              proximo={proximoDe} historial={historialFicha} deSiempre={historialDeSiempre} abrible={enLaAgenda}
+              proximo={proximoDe} proximos={proximosDeTodos()} historial={historialFicha} deSiempre={historialDeSiempre} abrible={enLaAgenda}
               unidas={id => unidasA(unidos, id).map(clave => ({ clave, nombre: unidos[clave].nombre, telefono: unidos[clave].telefono }))}
               onUnir={origen.clientes && puede('clientes.ver') === 'todo' && verContacto && puedeAgendar ? unirClientes : undefined}
               onSeparar={origen.clientes && puede('clientes.ver') === 'todo' && verContacto && puedeAgendar ? separarCliente : undefined}

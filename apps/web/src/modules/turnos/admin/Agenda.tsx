@@ -13,6 +13,11 @@
 // La hora actual es una línea del color del acento con su hora en una etiqueta.
 // Lo que ya pasó queda apenas velado, así el ojo cae solo en lo que falta del día.
 //
+// En la compu la agenda ocupa toda la pantalla: la barra arriba en un solo renglón
+// (el período, la vista y "Nuevo turno") y la grilla hasta abajo; si el horario es
+// corto, las horas se estiran para llenarla. En un monitor ancho, a la derecha queda
+// el mes en chico para saltar a un día, lo que falta confirmar y la lista de espera.
+//
 // Las flechas mueven de a un día, una semana o un mes, y "Hoy" vuelve al día de
 // la demo. Tocar un espacio libre de una columna (del día o de la semana) abre
 // "Nuevo turno" con ese día, esa hora y esa agenda ya elegidos; con el mouse, el
@@ -23,8 +28,9 @@
 // confirma (ConfirmarMover.tsx): mover le avisa al cliente.
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
-import { Encabezado, Sigla } from '@/design-system/reservas/piezas'
+import { Sigla } from '@/design-system/reservas/piezas'
 import { ESTADO_TURNO, DIAS, DIAS_CORTOS, horaTxt, type Recurso, type Cliente, type RubroTurnos } from '@/modules/turnos/datos'
+import { MiniMes } from './MiniMes'
 import { AHORA, diasAbiertos, extremos, tramosDelDia, type Semana, type Tramo } from '@/modules/turnos/horario'
 import { IconoRecurso } from './piezasPanel'
 import { fechaCorta, fechaDe, fechaLarga, grillaDelMes, indiceDia, lunesDe, mesTxt, mismoMes, moverMes, rangoSemana, type NuevoTurnoPre, type TurnoAgenda } from '../datos/agenda'
@@ -32,7 +38,11 @@ import { dondeCae, dondeCaeEnElDia, huecoEn, mismoLugar, sePuedeMover, type Dest
 import { useArrastre } from './useArrastre'
 import { ConfirmarMover } from './ConfirmarMover'
 
-const PX_HORA = 92
+/** Lo mínimo que mide una hora en la grilla; con lugar de sobra se estira, hasta PX_HORA_MAX. */
+const PX_HORA_MIN = 92
+const PX_HORA_MAX = 160
+/** Lo que ocupan las cabeceras de las columnas. */
+const ALTO_CAB = 56
 type Vista = 'dia' | 'semana' | 'mes'
 const VISTAS: [Vista, string][] = [['dia', 'Día'], ['semana', 'Semana'], ['mes', 'Mes']]
 
@@ -45,7 +55,37 @@ const CSS = `
   .tu-ag-tira { display: flex; gap: 8px; margin-bottom: 12px; overflow-x: auto; scrollbar-width: none; }
   .tu-ag-tira > .rv-chip > i { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
   .tu-ag-movil { display: none; }
-  .tu-ag-marco { overflow: auto; max-height: calc(100vh - 300px); min-height: 440px; }
+  /* La agenda y lo que la acompaña, en una sola superficie partida por una línea. */
+  .tu-ag-cuerpo { display: flex; flex-direction: column; overflow: hidden; }
+  .tu-ag-marco { overflow: auto; max-height: calc(100vh - 300px); min-height: 440px; min-width: 0; }
+  .tu-ag-lado { order: -1; display: flex; flex-direction: column; min-width: 0; border-bottom: 1px solid var(--color-border); }
+  .tu-ag-lado > * + * { border-top: 1px solid var(--color-border); }
+  .tu-ag-lado .tu-esp { margin: 0; border-width: 0; border-radius: 0; background: none; }
+  .tu-ag-lado > * + .tu-esp { border-top-width: 1px; }
+  .tu-ag-cuerpo[data-vista='mes'] > .tu-ag-lado { order: 0; border-bottom: none; border-top: 1px solid var(--color-border); }
+  .tu-ag-pend { padding: 14px 8px 10px; }
+  .tu-ag-pend > h2 { margin: 0 0 4px; padding: 0 8px; font-size: 14px; font-weight: 600; color: var(--color-text); }
+  .tu-ag-pend > ul { list-style: none; margin: 0; padding: 0; }
+  @media (max-width: 1439px) {
+    .tu-ag-mini, .tu-ag-pend { display: none; }
+    .tu-ag-cuerpo:not([data-vista='mes']) > .tu-ag-lado[data-solo-ancho='true'] { display: none; }
+  }
+  @media (min-width: 769px) {
+    .rvp-vista:has(> .tu-ag) { height: 100%; display: flex; flex-direction: column; }
+    .tu-ag { flex: 1 1 0; min-height: 560px; display: flex; flex-direction: column; padding-top: 16px; padding-bottom: 20px; }
+    .tu-ag-barra > .tu-ag-nav { order: 1; }
+    .tu-ag-barra > .tu-ag-fecha { order: 2; flex: 1; margin-left: 8px; }
+    .tu-ag-barra > .rv-seg { order: 3; }
+    .tu-ag-barra > .rv-btn { order: 4; }
+    .tu-ag-fecha > b { font-size: 20px; letter-spacing: -0.01em; }
+    .tu-ag-cuerpo { flex: 1; min-height: 0; }
+    .tu-ag-marco { flex: 1; min-height: 0; max-height: none; }
+    .tu-ag-cuerpo:not([data-vista='mes']) > .tu-ag-lado { max-height: 40%; flex-shrink: 0; overflow-y: auto; }
+  }
+  @media (min-width: 1440px) {
+    .tu-ag-cuerpo:not([data-vista='mes']) { flex-direction: row; }
+    .tu-ag-cuerpo:not([data-vista='mes']) > .tu-ag-lado { order: 0; width: 296px; max-height: none; border-bottom: none; border-left: 1px solid var(--color-border); margin-left: -1px; }
+  }
   .tu-ag-grid { display: grid; grid-template-columns: 60px repeat(var(--tu-cols), minmax(160px, 1fr)); min-width: min-content; }
   .tu-ag-cab { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: var(--color-bg); border-bottom: 1px solid var(--color-border); border-right: 1px solid var(--color-border); }
   .tu-ag-cab[data-hoy='true'] { background: var(--color-primary-bg); }
@@ -97,11 +137,11 @@ const CSS = `
   .tu-ag-serv { font-size: 11.5px; color: var(--color-body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; display: flex; align-items: center; gap: 4px; }
 
   /* Mes: el calendario a la izquierda y, a la derecha, el día elegido con sus turnos. */
-  .tu-ag-mes-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 328px; gap: 16px; align-items: start; }
+  .tu-ag-cal { min-width: 0; }
   .tu-ag-mes-cab, .tu-ag-mes { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
   .tu-ag-mes-cab { border-bottom: 1px solid var(--color-border); }
   .tu-ag-mes-cab > span { padding: 12px 12px 10px; text-align: right; }
-  .tu-ag-mes { gap: 1px; background: var(--color-border); border-radius: 0 0 var(--rv-r) var(--rv-r); overflow: hidden; }
+  .tu-ag-mes { gap: 1px; background: var(--color-border); }
   .tu-ag-celda { position: relative; min-height: 128px; min-width: 0; padding: 8px 8px 12px; display: flex; flex-direction: column; align-items: stretch; gap: 3px; text-align: left; border: none; background: var(--color-bg); font: inherit; color: inherit; cursor: pointer; }
   .tu-ag-celda[data-fuera='true'] { background: var(--color-surface); }
   .tu-ag-celda[data-fuera='true'] > * { opacity: 0.45; }
@@ -126,7 +166,7 @@ const CSS = `
   .tu-ag-celda:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; z-index: 2; }
 
   /* El día elegido */
-  .tu-ag-diasel { position: sticky; top: 16px; display: flex; flex-direction: column; max-height: calc(100vh - 140px); overflow: hidden; }
+  .tu-ag-diasel { display: flex; flex-direction: column; min-height: 0; }
   .tu-ag-diasel-cab { padding: 16px 16px 14px; border-bottom: 1px solid var(--color-border); }
   .tu-ag-diasel-sub { margin-top: 3px; font-size: 12.5px; color: var(--color-muted); }
   .tu-ag-diasel-acc { display: flex; gap: 8px; margin-top: 12px; }
@@ -142,9 +182,19 @@ const CSS = `
   .tu-ag-fila[data-apagado='true'] { opacity: 0.55; }
   .tu-ag-fila:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
   .tu-ag-diasel-vacio { padding: 30px 20px; text-align: center; font-size: 13px; line-height: 1.5; color: var(--color-muted); }
-  @media (max-width: 1180px) {
-    .tu-ag-mes-wrap { grid-template-columns: minmax(0, 1fr); }
-    .tu-ag-diasel { position: static; max-height: none; }
+  @media (min-width: 769px) and (max-width: 1180px) {
+    /* Sin lugar al lado, el día elegido va abajo del calendario y scrollea la pantalla entera. */
+    .rvp-vista:has(> .tu-ag .tu-ag-cal) { height: auto; }
+    .tu-ag:has(.tu-ag-cal) { flex: none; }
+  }
+  @media (min-width: 1181px) {
+    .tu-ag-cuerpo[data-vista='mes'] { flex-direction: row; }
+    .tu-ag-cuerpo[data-vista='mes'] > .tu-ag-lado { width: 328px; flex-shrink: 0; border-top: none; border-left: 1px solid var(--color-border); overflow-y: auto; }
+    /* Las semanas se reparten el alto que haya. */
+    .tu-ag-cal { flex: 1; display: flex; flex-direction: column; overflow-y: auto; }
+    .tu-ag-mes { flex: 1 0 auto; grid-auto-rows: minmax(104px, 1fr); }
+    .tu-ag-celda { min-height: 0; }
+    .tu-ag-diasel { flex: 1 0 auto; }
   }
 
   @media (max-width: 768px) {
@@ -197,7 +247,7 @@ interface Props {
   /** Mover un turno ya confirmado: el día (contado desde hoy), la hora y la agenda. Avisa si no se pudo. */
   onMover: (t: TurnoAgenda, dia: number, inicio: number, recursoId: string) => Promise<void>
   onAbrir: (t: TurnoAgenda) => void
-  /** Lo que va entre el título y la grilla (la lista de espera): debajo del título, no antes (QA del 06/12). */
+  /** Lo que va entre el título y la grilla (la lista de espera): al costado en un monitor ancho, arriba de la grilla en el resto. */
   arriba?: ReactNode
   onNuevo: (pre?: NuevoTurnoPre) => void
   /** Qué día y qué agenda se están mirando: el "+" del celular da el turno ahí. */
@@ -222,6 +272,7 @@ export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada,
   const [dia, setDia] = useState(0)
   const [elegido, setElegido] = useState(recursos[0]?.id)
   const [enMes, setEnMes] = useState('todos')
+  const [pxHora, setPxHora] = useState(PX_HORA_MIN)
   // Si el elegido ya no está (se sacó del equipo), se muestra el primero.
   const recursoMovil = recursos.some(r => r.id === elegido) ? elegido : recursos[0]?.id
   useEffect(() => { onMirar?.({ dia: Math.max(0, dia), recursoId: recursoMovil }) }, [onMirar, dia, recursoMovil])
@@ -253,6 +304,8 @@ export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada,
     : vista === 'semana' ? deLaSemana.flat().filter(t => t.recursoId === recursoMovil)
       : celdas.filter(d => mismoMes(d, dia)).flatMap(delMes)
   const activos = aLaVista.filter(t => t.estado !== 'cancelado')
+  // Al costado, en un monitor ancho: los del período que todavía esperan confirmación.
+  const sinConfirmar = vista === 'mes' ? [] : aLaVista.filter(t => t.estado === 'pendiente').sort((a, b) => (a.dia ?? 0) - (b.dia ?? 0) || a.inicio - b.inicio)
   const hoyALaVista = vista === 'dia' ? dia === 0 : vista === 'semana' ? lunes <= 0 && lunes + 6 >= 0 : mismoMes(dia, 0)
   const cerradoHoy = vista === 'dia' && !abre(dia)
 
@@ -262,18 +315,28 @@ export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada,
   const enGrilla = vista === 'mes' ? [] : cols.flatMap(c => c.lista)
   const desde = Math.floor(Math.min(abreSemana, ...enGrilla.map(t => t.inicio)) / 60) * 60
   const hasta = Math.ceil(Math.max(cierraSemana, ...enGrilla.map(t => t.inicio + t.duracion)) / 60) * 60
-  const y = (min: number) => ((min - desde) / 60) * PX_HORA
+  const y = (min: number) => ((min - desde) / 60) * pxHora
   const horas = Array.from({ length: (hasta - desde) / 60 }, (_, i) => desde + i * 60)
 
   // La grilla abre parada en "ahora" (con un poco de aire arriba), no en la apertura.
   const grilla = useRef<HTMLDivElement>(null)
-  useEffect(() => { grilla.current?.scrollTo({ top: Math.max(0, ((AHORA - desde) / 60) * PX_HORA - 190) }) }, [vista, desde])
+  useEffect(() => { grilla.current?.scrollTo({ top: Math.max(0, ((AHORA - desde) / 60) * PX_HORA_MIN - 190) }) }, [vista, desde])
+  // En la compu la grilla llega hasta abajo: si las horas no la llenan, se estiran.
+  const cuantasHoras = (hasta - desde) / 60
+  useEffect(() => {
+    const marco = grilla.current
+    if (!marco) return
+    const medir = () => setPxHora(window.innerWidth <= 768 ? PX_HORA_MIN : Math.min(PX_HORA_MAX, Math.max(PX_HORA_MIN, Math.floor((marco.clientHeight - ALTO_CAB) / cuantasHoras))))
+    const ojo = new ResizeObserver(medir)
+    ojo.observe(marco)
+    return () => ojo.disconnect()
+  }, [vista, cuantasHoras])
 
   const mover = (sentido: 1 | -1) => setDia(d => (vista === 'mes' ? moverMes(d, sentido) : d + sentido * (vista === 'semana' ? 7 : 1)))
   const unidad = vista === 'dia' ? 'Día' : vista === 'semana' ? 'Semana' : 'Mes'
 
   // El fondo de una columna (no un turno ni una franja cerrada): qué horario libre hay ahí.
-  const minutoEn = (columna: Element, clientY: number) => desde + ((clientY - columna.getBoundingClientRect().top) / PX_HORA) * 60
+  const minutoEn = (columna: Element, clientY: number) => desde + ((clientY - columna.getBoundingClientRect().top) / pxHora) * 60
   const enDia = (recursoId: string, d: number) => ({ recursoId, dia: d, turnos: turnosDelDia(d), tramos: jornada(recursoId, d) })
   const libreEn = (e: { target: EventTarget; currentTarget: Element; clientY: number }, recursoId: string, d: number) =>
     (e.target === e.currentTarget ? huecoEn(enDia(recursoId, d), minutoEn(e.currentTarget, e.clientY)) : null)
@@ -323,11 +386,7 @@ export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada,
     <div ref={raiz} className="rv-pagina tu-ag" data-arrastrando={!!arrastre} onClickCapture={alClic}>
       <style>{CSS}</style>
 
-      <Encabezado
-        titulo="Agenda"
-        acciones={puedeAgendar ? <button type="button" onClick={() => onNuevo({ dia: Math.max(0, dia), recursoId: recursoMovil })} data-ayuda="turnos-nuevo" className="rv-btn rv-btn--primario rv-solo-compu"><Plus size={16} /> Nuevo turno</button> : undefined}
-      />
-      {arriba}
+      <h1 className="rv-sr">Agenda</h1>
 
       {/* Vista, navegación y qué día se mira */}
       <div className="tu-ag-barra">
@@ -343,6 +402,7 @@ export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada,
           <b>{vista === 'dia' ? fechaLarga(dia) : vista === 'semana' ? rangoSemana(lunes, diasSemana[diasSemana.length - 1]) : mesTxt(dia)}</b>
           <span className="rv-num">{cerradoHoy ? 'Cerrado' : `${activos.length} turno${activos.length === 1 ? '' : 's'}`}</span>
         </span>
+        {puedeAgendar && <button type="button" onClick={() => onNuevo({ dia: Math.max(0, dia), recursoId: recursoMovil })} data-ayuda="turnos-nuevo" className="rv-btn rv-btn--primario rv-solo-compu"><Plus size={16} /> Nuevo turno</button>}
       </div>
 
       {/* A quién se mira: en celular para el día, siempre para la semana; en el mes, además, a todos juntos */}
@@ -356,9 +416,9 @@ export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada,
         </div>
       )}
 
-      {vista === 'mes' ? (
-        <div className="tu-ag-mes-wrap">
-          <div className="rv-card" style={{ overflow: 'hidden' }}>
+      <div className="rv-card tu-ag-cuerpo" data-vista={vista}>
+        {vista === 'mes' ? (
+          <div className="tu-ag-cal">
             <div className="tu-ag-mes-cab rv-rotulo" aria-hidden>
               {DIAS_CORTOS.map(d => <span key={d}>{d}</span>)}
             </div>
@@ -391,8 +451,108 @@ export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada,
               })}
             </div>
           </div>
+        ) : (
+        <div ref={grilla} className="tu-ag-marco">
+          <div className="tu-ag-grid" data-vista={vista} style={{ ['--tu-cols' as string]: cols.length }}>
+            {/* Cabeceras */}
+            <div style={{ position: 'sticky', top: 0, left: 0, zIndex: 6, background: 'var(--color-bg)', borderBottom: '1px solid var(--color-border)', borderRight: '1px solid var(--color-border)' }} />
+            {cols.map(c => {
+              const destacada = c.esDia && c.dia === 0
+              return (
+                <div key={c.key} data-recurso data-visible={vista === 'semana' || c.recursoId === recursoMovil} className="tu-ag-cab" data-hoy={destacada}>
+                  {!c.esDia && (esPersona ? <Sigla nombre={c.titulo} color={c.color} size={28} /> : <IconoRecurso color={c.color} Icon={rubro.Icon} size={28} />)}
+                  <div>
+                    <b>{c.titulo}{destacada ? ' · hoy' : ''}</b>
+                    {c.esDia && <small>{c.sub}</small>}
+                  </div>
+                </div>
+              )
+            })}
 
-          <aside className="rv-card tu-ag-diasel" aria-label={`Turnos del ${fechaLarga(dia)}`}>
+            {/* Columna de horas */}
+            <div className="tu-ag-horas" style={{ height: y(hasta) }}>
+              {horas.map(hh => {
+                const actual = hoyALaVista && hh <= AHORA && hh + 60 > AHORA
+                return <div key={hh} className="rv-num tu-ag-hora-rot" data-actual={actual} style={{ height: pxHora }}>{horaTxt(hh)}</div>
+              })}
+              {hoyALaVista && AHORA >= desde && AHORA <= hasta && <span className="rv-num tu-ag-ahora-etq" aria-hidden style={{ top: y(AHORA) - 10 }}>{horaTxt(AHORA)}</span>}
+            </div>
+
+            {/* Columnas */}
+            {cols.map((c, ci) => {
+              const hoy = c.dia === 0
+              const recursoId = c.recursoId
+              const libre = puedeAgendar && !!recursoId && editables.includes(recursoId) && c.dia >= 0 && c.tramos.length > 0
+              const cae = enMano?.destino && enMano.destino.dia === c.dia && enMano.destino.recursoId === recursoId ? enMano.destino : null
+              const cerrado = c.tramos.length === 0
+              return (
+              <div key={c.key} className="tu-ag-col" data-col={ci} data-recurso data-visible={vista === 'semana' || c.recursoId === recursoMovil} data-libre={libre}
+                onClick={libre ? e => { const inicio = libreEn(e, recursoId, c.dia); if (inicio !== null) onNuevo({ recursoId, inicio, dia: c.dia }) } : undefined}
+                onPointerMove={libre ? e => mirarHueco(e, c.key, recursoId, c.dia) : undefined} onPointerLeave={libre ? () => setHueco(null) : undefined} style={{
+                height: y(hasta),
+                backgroundImage: `linear-gradient(to bottom, var(--color-border) 0, var(--color-border) 1px, transparent 1px), linear-gradient(to bottom, transparent ${pxHora / 2}px, color-mix(in srgb, var(--color-border) 45%, transparent) ${pxHora / 2}px, color-mix(in srgb, var(--color-border) 45%, transparent) ${pxHora / 2 + 1}px, transparent ${pxHora / 2 + 1}px)`,
+                backgroundSize: `100% ${pxHora}px`,
+              }}>
+                {/* Cuando no se atiende: antes de abrir, el corte del mediodía, después de cerrar, o el día entero */}
+                {bandasCerradas(c.tramos, desde, hasta).map(b => (
+                  <div key={b.a} className="tu-ag-banda" style={{ top: y(b.a), height: y(b.b) - y(b.a), alignItems: cerrado ? 'start' : undefined, paddingTop: cerrado ? 18 : undefined }}>
+                    {cerrado ? <span>{!abre(c.dia) ? 'Cerrado' : esPersona ? 'No atiende este día' : 'No se usa este día'}</span>
+                      : b.corte && y(b.b) - y(b.a) >= 34 ? <span>Cerrado de {horaTxt(b.a)} a {horaTxt(b.b)}</span> : null}
+                  </div>
+                ))}
+                {/* Lo que ya pasó del día */}
+                {c.dia <= 0 && <div aria-hidden className="tu-ag-pasado" style={{ height: hoy ? Math.max(0, y(AHORA)) : '100%' }} />}
+                {hoy && AHORA >= desde && AHORA <= hasta && (
+                  <div aria-hidden className="tu-ag-ahora" style={{ top: y(AHORA) - 1 }}>
+                    {(ci === 0 || c.esDia) && <i />}
+                  </div>
+                )}
+                {libre && hueco?.col === c.key && !enMano && (
+                  <div aria-hidden className="tu-ag-hueco" style={{ top: y(hueco.inicio) + 2, height: pxHora / 2 - 4 }}><Plus size={13} /><span className="rv-num">{horaTxt(hueco.inicio)}</span></div>
+                )}
+                {cae && enMano && !mismoLugar(enMano.turno, cae) && (
+                  <div aria-hidden className="tu-ag-cae" data-libre={cae.libre} style={{ ['--c' as string]: c.color, top: y(cae.inicio) + 2, height: Math.max(24, (enMano.turno.duracion / 60) * pxHora - 4) }}>
+                    {cae.libre
+                      ? <><b className="rv-num">{horaTxt(cae.inicio)}</b>{enMano.turno.duracion >= 30 && <span>{nombreCliente(enMano.turno.clienteId)}</span>}</>
+                      : 'No hay lugar'}
+                  </div>
+                )}
+                {c.lista.map(t => {
+                  const est = ESTADO_TURNO[t.estado]
+                  // El estado se dice con palabras y solo cuando no es el normal: así no hace falta una leyenda de colores.
+                  const avisa = t.estado !== 'confirmado' && t.estado !== 'completado'
+                  const apagado = t.estado === 'cancelado' || t.estado === 'completado'
+                  const alto = Math.max(24, (t.duracion / 60) * pxHora - 4)
+                  // Turnos cortos (< ~30 min): hora y nombre en una sola línea para que no se corten.
+                  const corto = alto < 50
+                  return (
+                    <button key={t.id} type="button" onClick={e => { e.stopPropagation(); onAbrir(t) }} className="tu-ag-bloque" onPointerDown={movible(t) ? e => agarrar(e, t) : undefined} data-movible={movible(t)} data-va={enMano?.turno.id === t.id} data-corto={corto} data-apagado={apagado} data-pendiente={t.estado === 'pendiente'} data-en-curso={t.estado === 'en-curso'}
+                      title={`${horaTxt(t.inicio)} · ${nombreCliente(t.clienteId)} · ${t.servicio} · ${est.label}`} aria-label={`${horaTxt(t.inicio)}, ${nombreCliente(t.clienteId)}, ${t.servicio}, ${est.label}`}
+                      style={{ ['--c' as string]: c.color, top: y(t.inicio) + 2, height: alto }}>
+                      <span className="rv-num tu-ag-hora">
+                        {horaTxt(t.inicio)}{!corto && <span className="tu-ag-fin">{` – ${horaTxt(t.inicio + t.duracion)}`}</span>}
+                        {!corto && avisa && <span aria-hidden className="tu-ag-punto" style={{ background: est.dot }} />}
+                      </span>
+                      <span className="tu-ag-nombre" style={{ textDecoration: t.estado === 'cancelado' ? 'line-through' : undefined }}>{nombreCliente(t.clienteId)}</span>
+                      {corto && avisa && <span aria-hidden className="tu-ag-punto" style={{ background: est.dot, marginLeft: 0 }} />}
+                      {alto > 58 && (
+                        <span className="tu-ag-serv">
+                          {t.servicio}{avisa ? ` · ${est.label.toLowerCase()}` : ''}
+                        </span>
+                      )}
+                    </button>
+                  )
+                })}
+              </div>
+              )
+            })}
+          </div>
+        </div>
+        )}
+
+        <aside className="tu-ag-lado" data-solo-ancho={!arriba}>
+          {vista === 'mes' ? (
+          <section className="tu-ag-diasel" aria-label={`Turnos del ${fechaLarga(dia)}`}>
             <div className="tu-ag-diasel-cab">
               <div className="rv-h2">{fechaLarga(dia)}{dia === 0 ? ' · hoy' : ''}</div>
               <div className="tu-ag-diasel-sub">
@@ -423,106 +583,31 @@ export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada,
                 ))}
               </ul>
             )}
-          </aside>
-        </div>
-      ) : (
-        <div ref={grilla} className="rv-card tu-ag-marco">
-          <div className="tu-ag-grid" data-vista={vista} style={{ ['--tu-cols' as string]: cols.length }}>
-            {/* Cabeceras */}
-            <div style={{ position: 'sticky', top: 0, left: 0, zIndex: 6, background: 'var(--color-bg)', borderBottom: '1px solid var(--color-border)', borderRight: '1px solid var(--color-border)' }} />
-            {cols.map(c => {
-              const destacada = c.esDia && c.dia === 0
-              return (
-                <div key={c.key} data-recurso data-visible={vista === 'semana' || c.recursoId === recursoMovil} className="tu-ag-cab" data-hoy={destacada}>
-                  {!c.esDia && (esPersona ? <Sigla nombre={c.titulo} color={c.color} size={28} /> : <IconoRecurso color={c.color} Icon={rubro.Icon} size={28} />)}
-                  <div>
-                    <b>{c.titulo}{destacada ? ' · hoy' : ''}</b>
-                    {c.esDia && <small>{c.sub}</small>}
-                  </div>
-                </div>
-              )
-            })}
-
-            {/* Columna de horas */}
-            <div className="tu-ag-horas" style={{ height: y(hasta) }}>
-              {horas.map(hh => {
-                const actual = hoyALaVista && hh <= AHORA && hh + 60 > AHORA
-                return <div key={hh} className="rv-num tu-ag-hora-rot" data-actual={actual} style={{ height: PX_HORA }}>{horaTxt(hh)}</div>
-              })}
-              {hoyALaVista && AHORA >= desde && AHORA <= hasta && <span className="rv-num tu-ag-ahora-etq" aria-hidden style={{ top: y(AHORA) - 10 }}>{horaTxt(AHORA)}</span>}
-            </div>
-
-            {/* Columnas */}
-            {cols.map((c, ci) => {
-              const hoy = c.dia === 0
-              const recursoId = c.recursoId
-              const libre = puedeAgendar && !!recursoId && editables.includes(recursoId) && c.dia >= 0 && c.tramos.length > 0
-              const cae = enMano?.destino && enMano.destino.dia === c.dia && enMano.destino.recursoId === recursoId ? enMano.destino : null
-              const cerrado = c.tramos.length === 0
-              return (
-              <div key={c.key} className="tu-ag-col" data-col={ci} data-recurso data-visible={vista === 'semana' || c.recursoId === recursoMovil} data-libre={libre}
-                onClick={libre ? e => { const inicio = libreEn(e, recursoId, c.dia); if (inicio !== null) onNuevo({ recursoId, inicio, dia: c.dia }) } : undefined}
-                onPointerMove={libre ? e => mirarHueco(e, c.key, recursoId, c.dia) : undefined} onPointerLeave={libre ? () => setHueco(null) : undefined} style={{
-                height: y(hasta),
-                backgroundImage: `linear-gradient(to bottom, var(--color-border) 0, var(--color-border) 1px, transparent 1px), linear-gradient(to bottom, transparent ${PX_HORA / 2}px, color-mix(in srgb, var(--color-border) 45%, transparent) ${PX_HORA / 2}px, color-mix(in srgb, var(--color-border) 45%, transparent) ${PX_HORA / 2 + 1}px, transparent ${PX_HORA / 2 + 1}px)`,
-                backgroundSize: `100% ${PX_HORA}px`,
-              }}>
-                {/* Cuando no se atiende: antes de abrir, el corte del mediodía, después de cerrar, o el día entero */}
-                {bandasCerradas(c.tramos, desde, hasta).map(b => (
-                  <div key={b.a} className="tu-ag-banda" style={{ top: y(b.a), height: y(b.b) - y(b.a), alignItems: cerrado ? 'start' : undefined, paddingTop: cerrado ? 18 : undefined }}>
-                    {cerrado ? <span>{!abre(c.dia) ? 'Cerrado' : esPersona ? 'No atiende este día' : 'No se usa este día'}</span>
-                      : b.corte && y(b.b) - y(b.a) >= 34 ? <span>Cerrado de {horaTxt(b.a)} a {horaTxt(b.b)}</span> : null}
-                  </div>
-                ))}
-                {/* Lo que ya pasó del día */}
-                {c.dia <= 0 && <div aria-hidden className="tu-ag-pasado" style={{ height: hoy ? Math.max(0, y(AHORA)) : '100%' }} />}
-                {hoy && AHORA >= desde && AHORA <= hasta && (
-                  <div aria-hidden className="tu-ag-ahora" style={{ top: y(AHORA) - 1 }}>
-                    {(ci === 0 || c.esDia) && <i />}
-                  </div>
-                )}
-                {libre && hueco?.col === c.key && !enMano && (
-                  <div aria-hidden className="tu-ag-hueco" style={{ top: y(hueco.inicio) + 2, height: PX_HORA / 2 - 4 }}><Plus size={13} /><span className="rv-num">{horaTxt(hueco.inicio)}</span></div>
-                )}
-                {cae && enMano && !mismoLugar(enMano.turno, cae) && (
-                  <div aria-hidden className="tu-ag-cae" data-libre={cae.libre} style={{ ['--c' as string]: c.color, top: y(cae.inicio) + 2, height: Math.max(24, (enMano.turno.duracion / 60) * PX_HORA - 4) }}>
-                    {cae.libre
-                      ? <><b className="rv-num">{horaTxt(cae.inicio)}</b>{enMano.turno.duracion >= 30 && <span>{nombreCliente(enMano.turno.clienteId)}</span>}</>
-                      : 'No hay lugar'}
-                  </div>
-                )}
-                {c.lista.map(t => {
-                  const est = ESTADO_TURNO[t.estado]
-                  // El estado se dice con palabras y solo cuando no es el normal: así no hace falta una leyenda de colores.
-                  const avisa = t.estado !== 'confirmado' && t.estado !== 'completado'
-                  const apagado = t.estado === 'cancelado' || t.estado === 'completado'
-                  const alto = Math.max(24, (t.duracion / 60) * PX_HORA - 4)
-                  // Turnos cortos (< ~30 min): hora y nombre en una sola línea para que no se corten.
-                  const corto = alto < 50
-                  return (
-                    <button key={t.id} type="button" onClick={e => { e.stopPropagation(); onAbrir(t) }} className="tu-ag-bloque" onPointerDown={movible(t) ? e => agarrar(e, t) : undefined} data-movible={movible(t)} data-va={enMano?.turno.id === t.id} data-corto={corto} data-apagado={apagado} data-pendiente={t.estado === 'pendiente'} data-en-curso={t.estado === 'en-curso'}
-                      title={`${horaTxt(t.inicio)} · ${nombreCliente(t.clienteId)} · ${t.servicio} · ${est.label}`} aria-label={`${horaTxt(t.inicio)}, ${nombreCliente(t.clienteId)}, ${t.servicio}, ${est.label}`}
-                      style={{ ['--c' as string]: c.color, top: y(t.inicio) + 2, height: alto }}>
-                      <span className="rv-num tu-ag-hora">
-                        {horaTxt(t.inicio)}{!corto && <span className="tu-ag-fin">{` – ${horaTxt(t.inicio + t.duracion)}`}</span>}
-                        {!corto && avisa && <span aria-hidden className="tu-ag-punto" style={{ background: est.dot }} />}
-                      </span>
-                      <span className="tu-ag-nombre" style={{ textDecoration: t.estado === 'cancelado' ? 'line-through' : undefined }}>{nombreCliente(t.clienteId)}</span>
-                      {corto && avisa && <span aria-hidden className="tu-ag-punto" style={{ background: est.dot, marginLeft: 0 }} />}
-                      {alto > 58 && (
-                        <span className="tu-ag-serv">
-                          {t.servicio}{avisa ? ` · ${est.label.toLowerCase()}` : ''}
-                        </span>
-                      )}
-                    </button>
-                  )
-                })}
-              </div>
-              )
-            })}
-          </div>
-        </div>
-      )}
+          </section>
+          ) : (
+            <>
+              <MiniMes dia={dia} semana={vista === 'semana'} conTurnos={d => turnosDelDia(d).some(t => t.estado !== 'cancelado')} onElegir={setDia} />
+              {sinConfirmar.length > 0 && (
+                <section className="tu-ag-pend" aria-labelledby="tu-ag-pend">
+                  <h2 id="tu-ag-pend">Sin confirmar</h2>
+                  <ul>
+                    {sinConfirmar.slice(0, 6).map(t => (
+                      <li key={t.id}>
+                        <button type="button" className="ds-hover tu-ag-fila" onClick={() => onAbrir(t)} style={{ ['--c' as string]: colorDe(t.recursoId) }}>
+                          <span className="tu-ag-fila-hora rv-num">{horaTxt(t.inicio)}</span>
+                          <span className="tu-ag-fila-txt"><b>{nombreCliente(t.clienteId)}</b><span>{vista === 'semana' ? `${DIAS[indiceDia(t.dia ?? 0)]} · ` : ''}{t.servicio}</span></span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                  {sinConfirmar.length > 6 && <p className="rv-ayuda" style={{ margin: '4px 8px 0' }}>y {sinConfirmar.length - 6} más</p>}
+                </section>
+              )}
+            </>
+          )}
+          {arriba}
+        </aside>
+      </div>
 
       {/* En el mes no hay horas: el turno va con el puntero y dice a qué hora quedaría ese día */}
       {arrastre && vista === 'mes' && (

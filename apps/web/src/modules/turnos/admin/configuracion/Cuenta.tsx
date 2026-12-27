@@ -59,7 +59,7 @@ function DominioDemo({ rubro, avisar }: PropsTab) {
   return (
     <div className="rv-pagina rv-pagina--form">
       <Encabezado titulo="Dominio" />
-      <div className="rv-pila">
+      <div className="tuc-cols">
         <SecCard titulo="Dirección de Órbita" bajada="Si la cambiás, la vieja deja de funcionar.">
           <Campo label="Tu dirección" value={b.v.sub} onChange={x => b.set('sub', x.toLowerCase().replace(/[^a-z0-9-]/g, ''))} sufijo=".orbita.site" mono maxLength={30}
             ayuda={subOk ? 'Solo letras, números y guiones.' : <span style={{ color: 'var(--color-error)' }}>Tiene que tener al menos 3 caracteres.</span>} />
@@ -158,7 +158,7 @@ function SuscripcionDemo({ rubro, avisar }: PropsTab) {
     <div className="rv-pagina rv-pagina--form">
       <style>{CSS_SUSCRIPCION}</style>
       <Encabezado titulo="Suscripción" />
-      <div className="rv-pila">
+      <div className="tuc-cols">
         <SecCard titulo="Plan actual">
           <div style={{ display: 'flex', alignItems: 'flex-end', gap: 16, flexWrap: 'wrap' }}>
             <div style={{ flex: '1 1 220px' }}>
@@ -189,6 +189,7 @@ function SuscripcionDemo({ rubro, avisar }: PropsTab) {
           </div>
         </SecCard>
 
+        <div className="tuc-hoja">
         <SecCard titulo="Cambiar de plan" bajada="Cambia cada cuánto pagás.">
           <div role="radiogroup" aria-label="Plan" className="tuc-planes">
             {PLANES.map(p => {
@@ -214,6 +215,7 @@ function SuscripcionDemo({ rubro, avisar }: PropsTab) {
             ))}
           </div>
         </SecCard>
+        </div>
       </div>
 
       {nueva && (

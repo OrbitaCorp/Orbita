@@ -55,10 +55,11 @@ function NegocioDemo({ rubro, avisar }: PropsTab) {
       <style>{CSS}</style>
       <Encabezado titulo="Datos del negocio" />
 
-      <div className="rv-pila">
+      <div className="tuc-cols tuc-cols--izq">
         {/* El link es lo que más se usa de esta pantalla: va primero. */}
         <TarjetaLink link={link} avisar={avisar} />
 
+        <div className="tuc-hoja tuc-hoja--lado">
         <SecCard titulo="Negocio">
           <Campo label="Nombre del negocio" value={v.nombre} onChange={x => b.set('nombre', x)} maxLength={40} />
           <div style={{ marginBottom: 16 }}>
@@ -89,6 +90,7 @@ function NegocioDemo({ rubro, avisar }: PropsTab) {
           {!v.mismoWhatsapp && <Campo label="WhatsApp" value={v.whatsapp} onChange={x => b.set('whatsapp', x)} prefijo="+54" type="tel" mono />}
           <Campo label="Instagram" value={v.instagram} onChange={x => b.set('instagram', x.replace(/^@/, ''))} prefijo={<AtSign size={14} aria-hidden />} style={{ marginTop: 6, marginBottom: 0 }} />
         </SecCard>
+        </div>
       </div>
 
       <BarraGuardar cambiado={b.cambiado} onDescartar={b.descartar} onGuardar={() => { b.guardar(); avisar('Datos guardados', 'Es una demo: no se guardó nada de verdad.') }} />
@@ -207,19 +209,11 @@ function FormNegocioReal({ rubro, avisar, escritura, guardado, alGuardar }: Prop
       <style>{CSS}</style>
       <Encabezado titulo="Datos del negocio" />
 
-      <div className="rv-pila">
+      <div className="tuc-cols tuc-cols--izq">
+        <div className="rv-pila">
         {/* Solo si falta confirmarlo. En Turnos no hay «Mi perfil»: se confirma acá. */}
         <VerificarEmail onVerificado={() => {}} />
         <TarjetaLink link={`${guardado.subdominio}.orbita.site`} avisar={avisar} />
-
-        <SecCard titulo="Negocio">
-          <Campo label="Nombre del negocio" value={v.nombre} onChange={x => b.set('nombre', x)} maxLength={60} ayuda={sinNombre ? 'Poné el nombre de tu negocio.' : undefined} />
-          <div style={{ marginBottom: 16 }}>
-            <Rotulo>Rubro</Rotulo>
-            <p className="rv-ayuda" style={{ margin: 0 }}><b style={{ fontWeight: 600, color: 'var(--color-text)' }}>{rubro.label}</b>. Para cambiarlo, escribinos a soporte.</p>
-          </div>
-          <Campo label="Descripción" value={v.descripcion} onChange={x => b.set('descripcion', x)} area maxLength={240} style={{ marginBottom: 0 }} />
-        </SecCard>
 
         <SecCard titulo="Logo">
           <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
@@ -235,6 +229,17 @@ function FormNegocioReal({ rubro, avisar, escritura, guardado, alGuardar }: Prop
             </div>
           </div>
         </SecCard>
+        </div>
+
+        <div className="tuc-hoja tuc-hoja--lado">
+        <SecCard titulo="Negocio">
+          <Campo label="Nombre del negocio" value={v.nombre} onChange={x => b.set('nombre', x)} maxLength={60} ayuda={sinNombre ? 'Poné el nombre de tu negocio.' : undefined} />
+          <div style={{ marginBottom: 16 }}>
+            <Rotulo>Rubro</Rotulo>
+            <p className="rv-ayuda" style={{ margin: 0 }}><b style={{ fontWeight: 600, color: 'var(--color-text)' }}>{rubro.label}</b>. Para cambiarlo, escribinos a soporte.</p>
+          </div>
+          <Campo label="Descripción" value={v.descripcion} onChange={x => b.set('descripcion', x)} area maxLength={240} style={{ marginBottom: 0 }} />
+        </SecCard>
 
         <SecCard titulo="Ubicación">
           <Campo label="Dirección" value={v.direccion} onChange={x => b.set('direccion', x)} placeholder="Av. Siempre Viva 742, piso 2, Posadas" ayuda="Si atendés solo a domicilio, dejala vacía." style={{ marginBottom: 0 }} />
@@ -247,6 +252,7 @@ function FormNegocioReal({ rubro, avisar, escritura, guardado, alGuardar }: Prop
           </Dos>
           <Campo label="Instagram" value={v.instagram} onChange={x => b.set('instagram', x.replace(/^@/, ''))} prefijo={<AtSign size={14} aria-hidden />} style={{ marginBottom: 0 }} />
         </SecCard>
+        </div>
       </div>
 
       <BarraGuardar cambiado={b.cambiado} onDescartar={b.descartar} onGuardar={guardar}

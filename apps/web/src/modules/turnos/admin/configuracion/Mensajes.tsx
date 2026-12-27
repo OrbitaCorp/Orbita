@@ -55,7 +55,17 @@ function textos(voz: Voz): Record<string, string> {
 }
 
 const CSS = `
+  /* Los mensajes: un renglón por cada uno en la misma superficie; el que se abre muestra el texto y cómo llega. */
+  .tuc-msjs { display: flex; flex-direction: column; gap: 14px; }
+  .tuc-msjs-cab { margin-top: 8px; }
+  .tuc-msjs-cab > p { margin: 4px 0 0; }
   .tuc-msj { overflow: hidden; }
+  @media (min-width: 769px) {
+    .tuc-msjs { gap: 0; border: 1px solid var(--color-border); border-radius: var(--rv-r); background: var(--color-bg); }
+    .tuc-msjs-cab { margin: 0; padding: 20px 20px 16px; }
+    .tuc-msjs > .tuc-msj { border: 0 solid var(--color-border); border-top-width: 1px; border-radius: 0; background: none; }
+    .tuc-msjs > .tuc-msj > div { padding-left: 20px !important; padding-right: 20px !important; }
+  }
   .tuc-msj[data-on='false'] { opacity: 0.8; }
   .tuc-msj[data-abierto='true'] { border-color: var(--color-border-strong); }
   .tuc-msj-flecha { color: var(--color-muted); flex-shrink: 0; }
@@ -67,7 +77,7 @@ const CSS = `
   .tuc-asi { min-width: 0; align-self: start; }
   .tuc-asi > p { margin: 8px 0 0; padding: 12px 14px; border-radius: var(--rv-r-sm); background: var(--color-surface-alt); color: var(--color-text); font-size: 13.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
   .tuc-hoy { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 13.5px; line-height: 1.5; color: var(--color-body); }
-  @media (max-width: 760px) { .tuc-msj-cuerpo { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 760px), (min-width: 1200px) and (max-width: 1599px) { .tuc-msj-cuerpo { grid-template-columns: minmax(0, 1fr); } }
   /* Los canales van a la par del selector de "Cuándo": 42 px como el campo, 46 en celular (también el campo crece). */
   .rv-chip.tuc-canal { min-height: 42px; }
   /* Por dónde sale el recordatorio (negocio real): una opción por renglón, elegida con borde y fondo del acento. */
@@ -146,7 +156,8 @@ function MensajesDemo({ rubro, avisar, turnosHoy, nombreDe, onAbrir }: Props) {
       <style>{CSS}</style>
       <Encabezado titulo="Recordatorios y mensajes" />
 
-      <div className="rv-pila">
+      <div className="tuc-cols">
+        <div className="rv-pila">
         <Hoy voz={voz} turnos={deHoy.length} sinConfirmar={sinConfirmar} nombreDe={nombreDe} onAbrir={onAbrir} />
 
         <SecCard titulo="Canales">
@@ -157,7 +168,10 @@ function MensajesDemo({ rubro, avisar, turnosHoy, nombreDe, onAbrir }: Props) {
           <FilaSwitch titulo={`Firmar con el nombre de ${t.nombre}`} on={v.firma} onChange={x => b.set('firma', x)} />
         </SecCard>
 
-        <div className="rv-entre" style={{ margin: '8px 2px 0' }}>
+        </div>
+
+        <section className="tuc-msjs">
+        <div className="tuc-msjs-cab">
           <h2 className="rv-h2">Mensajes automáticos</h2>
         </div>
 
@@ -170,6 +184,7 @@ function MensajesDemo({ rubro, avisar, turnosHoy, nombreDe, onAbrir }: Props) {
               original={textos(voz)[m.id]} />
           )
         })}
+        </section>
       </div>
 
       <BarraGuardar cambiado={b.cambiado} onDescartar={b.descartar} onGuardar={() => { b.guardar(); avisar('Mensajes guardados', 'Es una demo: no se envía nada.') }} />
@@ -399,7 +414,8 @@ function MensajesReal({ rubro, avisar, turnosHoy, nombreDe, onAbrir, real }: Pro
       <style>{CSS}</style>
       <Encabezado titulo="Recordatorios y mensajes" />
 
-      <div className="rv-pila">
+      <div className="tuc-cols">
+        <div className="rv-pila">
         <Hoy voz={voz} turnos={deHoy.length} sinConfirmar={sinConfirmar} nombreDe={nombreDe} onAbrir={onAbrir} />
 
         <SecCard titulo="Recordatorio automático" bajada={`Antes de cada ${voz.turno} confirmado, con el link para cancelar o cambiar.`}>
@@ -437,12 +453,15 @@ function MensajesReal({ rubro, avisar, turnosHoy, nombreDe, onAbrir, real }: Pro
         <WhatsappTurnos avisar={avisar} onConectado={setWaConectado} />
         {waConectado && <OrbiTurnos avisar={avisar} />}
 
-        <div className="rv-entre" style={{ margin: '8px 2px 0' }}>
-          <h2 className="rv-h2">Mensajes por WhatsApp</h2>
         </div>
-        <p className="rv-ayuda" style={{ margin: '-4px 2px 0' }}>
+
+        <section className="tuc-msjs">
+        <div className="tuc-msjs-cab">
+          <h2 className="rv-h2">Mensajes por WhatsApp</h2>
+        <p className="rv-ayuda">
           Los mandás vos, con el botón WhatsApp de cada {voz.turno}.{waConectado ? ` Los de después del ${voz.turno} también pueden salir solos.` : ''}
         </p>
+        </div>
 
         {PLANTILLAS.map(p => (
           <PlantillaWA key={p.id} id={p.id} titulo={p.titulo} ayuda={p.ayuda} texto={b.v[p.id]} original={fabrica[p.id]} abierto={abierto === p.id}
@@ -450,6 +469,7 @@ function MensajesReal({ rubro, avisar, turnosHoy, nombreDe, onAbrir, real }: Pro
             solo={waConectado ? <SaleSolo id={p.id} texto={b.v[p.id]} auto={auto} ocupado={autoOcupado === p.id} turno={voz.turno}
               onRevision={() => void mandarARevision(p.id as MensajeTurnoAuto)} onActivo={v => void activarAuto(p.id as MensajeTurnoAuto, v)} /> : undefined} />
         ))}
+        </section>
       </div>
 
       {/* Como Horarios: con un motivo, el botón de guardar queda apagado y se dice por qué. */}

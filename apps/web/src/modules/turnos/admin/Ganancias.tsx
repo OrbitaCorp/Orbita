@@ -51,6 +51,17 @@ const CSS = `
   .tu-gan-leyenda { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 14px; font-size: 12.5px; color: var(--color-body); }
   .tu-gan-leyenda > span { display: inline-flex; align-items: center; gap: 7px; }
   .tu-gan-leyenda i { width: 9px; height: 9px; border-radius: 3px; flex-shrink: 0; }
+  /* La tabla del equipo, ancha, y al lado cómo se reparte lo facturado. */
+  .tu-gan-cols { display: grid; gap: 16px; align-items: start; }
+  .tu-gan-cols > * { min-width: 0; }
+  @media (min-width: 1440px) {
+    .tu-gan-cols { grid-template-columns: minmax(0, 1fr) 340px; }
+    .tu-gan-cols > section { order: 2; }
+    .tu-gan-cols .tu-gan-leyenda { flex-direction: column; flex-wrap: nowrap; gap: 0; margin-top: 10px; font-size: 13.5px; }
+    .tu-gan-cols .tu-gan-leyenda > span { padding: 9px 0; border-top: 1px solid var(--color-border); }
+    .tu-gan-cols .tu-gan-leyenda > span:first-child { border-top: none; }
+    .tu-gan-cols .tu-gan-leyenda b { margin-left: auto; }
+  }
   .tu-gan-tabla { container: tu-gan-tabla / inline-size; overflow: hidden; }
   .tu-gan-head, .tu-gan-fila { grid-template-columns: minmax(0, 1.5fr) 70px 120px 130px 170px 18px; gap: 12px; }
   .tu-gan-head { display: grid; }
@@ -278,8 +289,9 @@ export default function Ganancias({ rubro, personas, roles, clientes, turnosDelD
         )}
       </div>
 
+      <div className={!propio && !solo && suma > 0 ? 'tu-gan-cols' : undefined}>
       {!propio && !solo && suma > 0 && (
-        <section className="rv-card rv-card--pad" style={{ marginBottom: 16 }} aria-label="Cómo se reparte lo facturado">
+        <section className="rv-card rv-card--pad" aria-label="Cómo se reparte lo facturado">
           <div className="rv-entre" style={{ alignItems: 'baseline', marginBottom: 14 }}>
             <h2 className="rv-h2">Cómo se reparte</h2>
             {negocio < 0 && <span className="rv-ayuda">Los sueldos superan lo facturado.</span>}
@@ -356,6 +368,7 @@ export default function Ganancias({ rubro, personas, roles, clientes, turnosDelD
           </div>
         </div>
       )}
+      </div>
 
       </>}
 

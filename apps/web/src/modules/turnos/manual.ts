@@ -31,7 +31,7 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                         { tipo: 'parrafo', texto: 'En la computadora, todo está en la barra de la izquierda, agrupado en **Hoy**, **Negocio** y **Reservas**, más Configuración y Avanzado.' },
                         { tipo: 'campos', items: [
                             { label: 'Resumen', texto: 'Cómo viene el día: los turnos, la ocupación, los huecos libres y lo que falta confirmar.' },
-                            { label: 'Agenda', texto: 'Los turnos por día, semana o mes, con quién atiende cada uno. Debajo del título, la lista de espera cuando hay alguien esperando.' },
+                            { label: 'Agenda', texto: 'Los turnos por día, semana o mes, con quién atiende cada uno. En una pantalla ancha, a la derecha está el mes en chico para saltar a un día, lo que falta confirmar y la lista de espera.' },
                             { label: 'Clientes o Pacientes', texto: 'Cada persona que reservó, con sus visitas, lo que gastó y su historial.' },
                             { label: 'Servicios', texto: 'Lo que se ofrece, con su duración y su precio.' },
                             { label: 'Equipo', texto: 'Quién trabaja en el negocio, su agenda, su rol y cómo cobra.' },
@@ -98,7 +98,7 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                             { label: 'Ausencias', texto: 'Los que no vinieron.' },
                             { label: 'Ingresos estimados', texto: 'Lo que valen los turnos según el precio de cada servicio. Lo cobrado de verdad está en Ganancias.' },
                         ] },
-                        { tipo: 'parrafo', texto: 'Más abajo están los próximos turnos, la semana contra la pasada y los **huecos para ofrecer**: los ratos libres de acá al cierre en cada agenda. [[Compartir]] arma un mensaje con esos huecos y el link de reservas para mandarlo por WhatsApp o copiarlo.' },
+                        { tipo: 'parrafo', texto: 'Más abajo están los próximos turnos, los **huecos para ofrecer** (los ratos libres de acá al cierre en cada agenda) y la semana contra la pasada. [[Compartir]] arma un mensaje con esos huecos y el link de reservas para mandarlo por WhatsApp o copiarlo.' },
                         { tipo: 'nota', variante: 'dato', texto: 'El Resumen se actualiza solo cada dos minutos mientras está abierto, y al volver a la pestaña: así entra lo que se reservó desde el sitio. Si no pudo traer los números, tocá [[Reintentar]].' },
                     ],
                 },
@@ -397,6 +397,7 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                         ] },
                         { tipo: 'parrafo', texto: 'En **Cancelaciones y cambios**, tocá **Lo que leen tus clientes** para ver tu política escrita: [[Copiar el texto]] lo copia para pegarlo en WhatsApp, Instagram o un cartel.' },
                         { tipo: 'parrafo', texto: 'Los cambios se guardan con [[Guardar cambios]] en la barra de abajo, y [[Descartar]] vuelve a lo guardado. Valen para las reservas nuevas.' },
+                        { tipo: 'nota', variante: 'tip', texto: 'En una pantalla ancha, a la izquierda hay un índice con lo que tenés elegido en cada apartado: tocá uno para ir directo.' },
                     ],
                 },
                 {

@@ -2,7 +2,8 @@
 // cuándo y cómo puede reservar un cliente (anticipación, grilla, seña,
 // cancelación, lista de espera). A la derecha, "Así lo ve tu cliente" traduce
 // cada elección a lo que va a leer el que reserva: es la mejor forma de que el
-// dueño entienda qué está configurando sin leer ayudas.
+// dueño entienda qué está configurando sin leer ayudas. A la izquierda, en
+// pantallas anchas, el índice con lo elegido en cada apartado (Indice.tsx).
 //
 // En la demo casi todo se "guarda" en memoria. Las excepciones son la cuenta de
 // clientes con sus beneficios y la política de cancelación y llegadas tarde:
@@ -40,6 +41,7 @@ import { useOrigenTurnos, type EscrituraReglas } from '@/modules/turnos/datos/or
 import type { ReglasApi } from '@/modules/turnos/datos/origen/mapear'
 import type { ExtrasReglas } from '@/modules/turnos/datos/origen/datosConfig'
 import { vozDe, cap } from './datos'
+import { CSS_INDICE, Indice, type Apartado } from './Indice'
 
 const ANT_MIN = [{ id: 0, label: 'Sin mínimo' }, { id: 60, label: '1 hora' }, { id: 120, label: '2 horas' }, { id: 240, label: '4 horas' }, { id: 720, label: '12 horas' }, { id: 1440, label: '1 día' }]
 const ANT_MAX = [{ id: 7, label: '1 semana' }, { id: 14, label: '2 semanas' }, { id: 30, label: '30 días' }, { id: 60, label: '2 meses' }, { id: 90, label: '3 meses' }]
@@ -63,7 +65,7 @@ const CSS = `
   .tuc-resumen > h2 { margin: 0; padding: 14px 16px; font-size: 14px; font-weight: 600; color: var(--color-text); }
   .tuc-resumen-lineas { margin: 0; padding: 14px 18px; display: grid; gap: 8px; font-size: 13px; line-height: 1.5; color: var(--color-body); }
   .tuc-resumen-lineas p { margin: 0; }
-  .tuc-res-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); gap: 20px; align-items: start; }
+  .tuc-res-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 400px); gap: 20px; align-items: start; }
   .tuc-res-resumen { position: sticky; top: 16px; }
   @media (max-width: 1024px) {
     .tuc-res-split { grid-template-columns: minmax(0, 1fr); }
@@ -208,15 +210,31 @@ export function FormReglas({ rubro, avisar, servicios, api }: PropsReglas & { ap
   }
   const descartar = () => { b.descartar(); setCuentasBorrador(null); setPoliticaBorrador(null) }
 
+  const elegido = (opciones: { id: number; label: string }[], valor: number, si: string) => opciones.find(o => o.id === valor)?.label ?? si
+  const minimo = elegido(ANT_MIN, v.minAnt, `${v.minAnt} min`)
+  const pedidos = [v.obraSocial && 'Obra social', v.dni && 'DNI', v.motivo && 'Motivo'].filter(Boolean).join(', ')
+  const apartados: Apartado[] = [
+    { id: 'regla-cuando', titulo: 'Cuándo se puede reservar', valor: v.minAnt ? `Hasta ${minimo} antes` : 'Hasta último momento' },
+    { id: 'regla-confirmacion', titulo: 'Confirmación', valor: v.confirmacion === 'auto' ? 'Automática' : 'La revisás vos' },
+    ...(api ? [] : [{ id: 'regla-cuenta', titulo: 'Cuenta y beneficios', valor: cuentas.activo ? 'Opcional' : 'Sin cuenta' }]),
+    { id: 'regla-quien', titulo: rubro.modo === 'profesional' ? `Elegir ${voz.recurso}` : 'Asignación de espacios', valor: rubro.modo === 'profesional' ? (v.elegirRecurso ? 'Elige quien reserva' : 'Lo asigna la agenda') : v.elegirRecurso ? 'Automática' : 'A mano' },
+    { id: 'regla-sena', titulo: 'Seña', valor: !v.sena ? 'No se pide' : v.senaTipo === 'pct' ? `${v.senaPct}% del precio` : pesos(Number(v.senaFijo) || 0) },
+    { id: 'regla-cancelar', titulo: 'Cancelaciones y cambios', valor: elegido(PLAZOS, politica.cancelaHasta, `${politica.cancelaHasta} horas antes`) },
+    { id: 'regla-limites', titulo: 'Límites y lista de espera', valor: `${elegido(LIMITE, v.limite, `${v.limite} a la vez`)}${v.espera ? ', con espera' : ''}` },
+    ...(salud ? [{ id: 'regla-datos', titulo: 'Datos del paciente', valor: pedidos || 'No se piden' }] : []),
+  ]
+
   return (
     <div className="rv-pagina">
-      <style>{CSS}</style>
+      <style>{CSS}{CSS_INDICE}</style>
       <Encabezado titulo="Reglas de reserva" />
 
       <div className="tuc-res-split">
-        <div className="rv-pila">
+        <div className="tuc-libro">
+        <Indice apartados={apartados} etiqueta="Apartados de las reglas" />
+        <div className="tuc-hoja">
 
-          <SecCard titulo="Cuándo se puede reservar">
+          <SecCard id="regla-cuando" titulo="Cuándo se puede reservar">
             <Dos>
               <Selector label="Anticipación mínima" valor={v.minAnt} opciones={conActual(ANT_MIN, v.minAnt, `${v.minAnt} min`)} onChange={x => b.set('minAnt', x)} />
               <Selector label="Hasta cuánto antes" valor={v.maxAnt} opciones={conActual(ANT_MAX, v.maxAnt, `${v.maxAnt} días`)} onChange={x => b.set('maxAnt', x)} />
@@ -228,7 +246,7 @@ export function FormReglas({ rubro, avisar, servicios, api }: PropsReglas & { ap
             <Segmentado label={`Margen entre ${voz.turnos}`} valor={v.buffer} onChange={x => b.set('buffer', x)} opciones={[...new Set([0, 5, 10, 15, v.buffer])].sort((x, y) => x - y).map(m => ({ id: m, label: m ? `${m} min` : 'Sin margen' }))} />
           </SecCard>
 
-          <SecCard titulo="Confirmación">
+          <SecCard id="regla-confirmacion" titulo="Confirmación">
             <div role="radiogroup" aria-label="Confirmación" className="rv-dos">
               <OpcionTarjeta activa={v.confirmacion === 'auto'} onClick={() => b.set('confirmacion', 'auto')} titulo="Automática" ayuda="Queda confirmado al instante." />
               <OpcionTarjeta activa={v.confirmacion === 'manual'} onClick={() => b.set('confirmacion', 'manual')} titulo="La reviso yo" ayuda="Queda pendiente hasta que lo aceptás." />
@@ -237,7 +255,7 @@ export function FormReglas({ rubro, avisar, servicios, api }: PropsReglas & { ap
 
           {/* En un negocio real no hay nada para elegir: se reserva sin registrarse. */}
           {!api && (
-          <SecCard titulo={`Cuenta de ${voz.clientes} y beneficios`} bajada="Para reservar nunca hace falta registrarse.">
+          <SecCard id="regla-cuenta" titulo={`Cuenta de ${voz.clientes} y beneficios`} bajada="Para reservar nunca hace falta registrarse.">
             <FilaSwitch titulo="Ofrecer una cuenta opcional" ayuda="Entra con su celular, sin contraseña." on={cuentas.activo} onChange={x => ponerCuenta({ activo: x })}>
               <Dos>
                 <Selector label="Descuento de bienvenida" ayuda={`En el primer ${voz.turno} con cuenta.`} valor={cuentas.bienvenida} opciones={BIENVENIDA} onChange={x => ponerCuenta({ bienvenida: x })} />
@@ -248,7 +266,7 @@ export function FormReglas({ rubro, avisar, servicios, api }: PropsReglas & { ap
           </SecCard>
           )}
 
-          <SecCard titulo={rubro.modo === 'profesional' ? `Elegir ${voz.recurso}` : 'Asignación de espacios'}>
+          <SecCard id="regla-quien" titulo={rubro.modo === 'profesional' ? `Elegir ${voz.recurso}` : 'Asignación de espacios'}>
             {rubro.modo === 'recurso' ? (
               <FilaSwitch titulo={`Asignar ${voz.recurso} automáticamente`} ayuda="Toma el primero que esté libre." on={v.elegirRecurso} onChange={x => b.set('elegirRecurso', x)} />
             ) : (
@@ -258,7 +276,7 @@ export function FormReglas({ rubro, avisar, servicios, api }: PropsReglas & { ap
             )}
           </SecCard>
 
-          <SecCard titulo="Seña" bajada={api ? 'Se paga con Mercado Pago si prendés el cobro online en Pagos. Si no, la coordinás vos.' : 'Se paga con Mercado Pago al reservar.'}>
+          <SecCard id="regla-sena" titulo="Seña" bajada={api ? 'Se paga con Mercado Pago si prendés el cobro online en Pagos. Si no, la coordinás vos.' : 'Se paga con Mercado Pago al reservar.'}>
             <FilaSwitch titulo="Pedir seña para reservar" on={v.sena} onChange={x => b.set('sena', x)}>
               <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap' }}>
                 <div>
@@ -284,7 +302,7 @@ export function FormReglas({ rubro, avisar, servicios, api }: PropsReglas & { ap
             )}
           </SecCard>
 
-          <SecCard titulo="Cancelaciones y cambios">
+          <SecCard id="regla-cancelar" titulo="Cancelaciones y cambios">
             <Dos>
               <Selector label="Se cancela sin cargo" ayuda={api ? 'A tiempo, le devolvés la seña.' : 'A tiempo, la seña se devuelve al mismo medio de pago.'} valor={politica.cancelaHasta} opciones={conActual(PLAZOS, politica.cancelaHasta, `${politica.cancelaHasta} horas antes`)} onChange={x => ponerPolitica({ cancelaHasta: x })} />
               <Selector label={politica.cancelaHasta > 0 ? 'Fuera de plazo o si falta, la seña…' : 'Si falta, la seña…'} valor={politica.senaFueraDePlazo} opciones={FUERA} onChange={x => ponerPolitica({ senaFueraDePlazo: x })} />
@@ -307,7 +325,7 @@ export function FormReglas({ rubro, avisar, servicios, api }: PropsReglas & { ap
             </Mas>
           </SecCard>
 
-          <SecCard titulo="Límites y lista de espera">
+          <SecCard id="regla-limites" titulo="Límites y lista de espera">
             <Selector label={`${cap(voz.turnos)} activos por ${voz.cliente}`} valor={v.limite} opciones={conActual(LIMITE, v.limite, `${v.limite} a la vez`)} onChange={x => b.set('limite', x)} />
             {api ? (
               <FilaSwitch titulo="Lista de espera" ayuda="Si alguien cancela, el primero de la lista se queda con el lugar y le avisamos." on={v.espera} onChange={x => b.set('espera', x)} />
@@ -320,12 +338,13 @@ export function FormReglas({ rubro, avisar, servicios, api }: PropsReglas & { ap
           </SecCard>
 
           {salud && (
-            <SecCard titulo="Datos del paciente" bajada="Lo que se pide al reservar. Solo lo ven vos y tu equipo.">
+            <SecCard id="regla-datos" titulo="Datos del paciente" bajada="Lo que se pide al reservar. Solo lo ven vos y tu equipo.">
               <FilaSwitch titulo="Obra social o prepaga" on={v.obraSocial} onChange={x => b.set('obraSocial', x)} />
               <FilaSwitch titulo="DNI" on={v.dni} onChange={x => b.set('dni', x)} />
               <FilaSwitch titulo="Motivo de la consulta" ayuda="Pedí que no escriban un diagnóstico: alcanza con “control” o “primera consulta”." on={v.motivo} onChange={x => b.set('motivo', x)} />
             </SecCard>
           )}
+        </div>
         </div>
 
         <aside className="tuc-res-resumen" aria-label="Así lo ve tu cliente">

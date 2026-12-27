@@ -11,7 +11,7 @@ export default function Facturas({ puedeAnular }: { puedeAnular: boolean }) {
   return (
     <div className="rv-pagina rv-pagina--form">
       <Encabezado titulo="Facturas" bajada="Factura electrónica de ARCA con tu CUIT." />
-      <div className="rv-pila">
+      <div className="tuc-cols">
         <PantallaFacturas
           api={arcaTurnos}
           puedeConfigurar

@@ -36,6 +36,7 @@ import { avisoDeEquipo, type PlanDelPanel } from '../datos/planes'
 const CSS = `
   .tu-per-tabs { margin-bottom: 16px; }
   .tu-per-nota { font-size: 13px; line-height: 1.5; color: var(--color-muted); margin: 0 0 12px; }
+  @media (min-width: 1100px) { .tu-per-nota { margin: 0; } }
   .tu-per-pago { align-self: flex-start; min-height: 32px; padding: 0; border: none; background: none; font: inherit; font-size: 13px; color: var(--color-body); text-align: left; cursor: pointer; }
   .tu-per-pago[data-definir='true'] { font-weight: 600; color: var(--color-primary); }
   .tu-per-pago:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; border-radius: 4px; }
@@ -136,16 +137,20 @@ export default function Equipo({ rubro, semana, personas, roles, recursos, turno
                   </div>
                 </div>
 
+                <div className="tu-eq-medio">
                 {porPersona && rec
                   ? <ResumenAgenda recurso={rec} semana={semana} turnos={turnos} tramos={tramos} verbo="atiende" />
                   : <p className="tu-per-nota">{rol?.descripcion}</p>}
 
                 {!porPersona && rec && <p className="tu-eq-linea">Atiende en {rec.nombre}</p>}
+                </div>
 
+                <div className="tu-eq-cobra">
                 {/* El dueño no se liquida: no lleva renglón. */}
                 {verPago && (p.pago
                   ? <button type="button" className="tu-per-pago" onClick={() => setEditando(p)} aria-label={`Cómo cobra ${p.nombre}: ${pagoTxt(p.pago, rubro)}. Cambiar`}>{pagoTxt(p.pago, rubro)}</button>
                   : sinPagoDefinido(p) && <button type="button" className="tu-per-pago" data-definir="true" onClick={() => setEditando(p)} aria-label={`Definir cómo cobra ${p.nombre}`}>Definir cómo cobra</button>)}
+                </div>
 
                 <div className="tu-eq-pie">
                   {!rol?.fijo && !sinEquipo && <button type="button" className="rv-btn rv-btn--sm" onClick={() => onVerComo({ rolId: p.rolId, personaId: p.id })} aria-label={`Ver el panel como ${p.nombre}`}>Ver su panel</button>}

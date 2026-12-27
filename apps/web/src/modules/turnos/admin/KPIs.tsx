@@ -42,7 +42,27 @@ const CSS = `
   .tu-res-aviso:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
   .tu-res-error { align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
   .tu-res-error > span { flex: 1 1 220px; min-width: 0; }
-  .tu-res-cols { display: grid; grid-template-columns: minmax(0, 2fr) minmax(290px, 1fr); gap: 16px; align-items: start; margin-top: 16px; }
+  /* Lo que viene, los huecos que quedan y cómo va la semana: una sola superficie partida por líneas. */
+  .tu-res-cols { display: grid; gap: 14px; margin-top: 16px; }
+  .tu-res-prox { min-width: 0; }
+  .tu-res-prox-cab { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+  .tu-res-num { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  @media (min-width: 769px) {
+    .tu-res-cols { flex: 1; gap: 0; border: 1px solid var(--color-border); border-radius: var(--rv-r); background: var(--color-bg); overflow: hidden;
+      grid-template: 'prox huecos' auto 'prox num' 1fr / minmax(0, 1.5fr) minmax(300px, 1fr); }
+    .tu-res-cols .rv-card { border: 0 solid var(--color-border); border-top-width: 1px; border-radius: 0; background: none; }
+    .tu-res-prox { grid-area: prox; }
+    .tu-res-prox-cab { margin: 0; padding: 16px 12px 10px 20px; }
+    .tu-res-prox .tu-fila { padding-left: 20px; padding-right: 20px; }
+    .tu-res-huecos-sec { grid-area: huecos; border-left: 1px solid var(--color-border) !important; }
+    .tu-res-cols > .tu-res-huecos-sec { border-top-color: transparent; }
+    .tu-res-num { grid-area: num; gap: 0; border-left: 1px solid var(--color-border); }
+    .tu-res-cols .rv-card--pad { padding: 18px 20px; }
+  }
+  @media (min-width: 1400px) {
+    .tu-res-cols { grid-template: 'prox huecos num' 1fr / minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr); }
+    .tu-res-num > .rv-card:first-child { border-top-color: transparent; }
+  }
   .tu-res-ocup { display: flex; flex-direction: column; gap: 14px; }
   .tu-res-ocup > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; align-items: baseline; font-size: 13.5px; }
   .tu-res-ocup b { color: var(--color-text); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -57,13 +77,11 @@ const CSS = `
   .tu-res-semana .skel { margin-left: auto; }
   .tu-res-huecos { display: flex; flex-wrap: wrap; gap: 6px; }
   .tu-res-agenda { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--color-body); margin: 14px 0 7px; }
-  @media (max-width: 1024px) { .tu-res-cols { grid-template-columns: minmax(0, 1fr); } }
   @media (max-width: 768px) {
     /* En celular cada hueco es un botón de 44 px en una grilla pareja. */
     .tu-res-huecos { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 8px; }
     .tu-res-huecos > .rv-chip { justify-content: center; }
   }
-  @media (max-width: 640px) { .tu-res-ahora { grid-template-columns: minmax(0, 1fr); } }
 `
 
 interface Props {
@@ -132,7 +150,7 @@ export default function ResumenDia({ negocio, saludo: aQuien, rubro, turnos, ind
   }
 
   return (
-    <div className="rv-pagina">
+    <div className="rv-pagina tu-llena">
       <style>{CSS}</style>
 
       <Encabezado
@@ -163,15 +181,42 @@ export default function ResumenDia({ negocio, saludo: aQuien, rubro, turnos, ind
       </div>
 
       <div className="tu-res-cols">
-        <section style={{ minWidth: 0 }}>
-          <div className="rv-entre" style={{ marginBottom: 10 }}>
+        <section className="tu-res-prox">
+          <div className="tu-res-prox-cab">
             <h2 className="rv-h2">Próximos turnos</h2>
             <button type="button" onClick={() => onIr('agenda')} className="rv-btn rv-btn--sm rv-btn--fantasma" style={{ color: 'var(--rv-tinta-link, var(--chip-primary-fg))' }}>Ver agenda <ArrowRight size={14} /></button>
           </div>
           <TurnosLista turnos={proximos} clientes={clientes} recursos={recursos} onAbrir={onAbrir} />
         </section>
 
-        <div className="rv-pila" style={{ gap: 16 }}>
+        <section className="rv-card rv-card--pad tu-res-huecos-sec">
+          <div className="rv-entre">
+            <h2 className="rv-h2">Huecos para ofrecer</h2>
+            {puedeAgendar && <button type="button" onClick={compartir} disabled={totalOfrecibles === 0} className="rv-btn rv-btn--sm" aria-label="Compartir los huecos libres">Compartir</button>}
+          </div>
+          {ofrecibles.map(({ r, libres }) => {
+            const todos = desplegados.includes(r.id)
+            return (
+              <div key={r.id}>
+                {recursos.length > 1 ? <div className="tu-res-agenda">{r.nombre}</div> : <div style={{ height: 14 }} />}
+                <div className="tu-res-huecos">
+                  {libres.length === 0
+                    ? <span className="rv-ayuda">{jornada(r.id).length === 0 ? (rubro.modo === 'profesional' ? 'Hoy no atiende' : 'Hoy no se usa') : 'Completo'}</span>
+                    : libres.slice(0, todos ? libres.length : A_LA_VISTA).map(m => puedeAgendar
+                      ? <button key={m} type="button" onClick={() => onNuevo({ recursoId: r.id, inicio: m, dia: 0 })} className="rv-chip rv-chip--borde rv-num" aria-label={`Agendar a las ${horaTxt(m)} con ${r.nombre}`}>{horaTxt(m)}</button>
+                      : <span key={m} className="rv-chip rv-chip--borde rv-num">{horaTxt(m)}</span>)}
+                  {libres.length > A_LA_VISTA && (
+                    <button type="button" onClick={() => setDesplegados(d => (todos ? d.filter(x => x !== r.id) : [...d, r.id]))} aria-expanded={todos} aria-label={todos ? `Ver menos horarios de ${r.nombre}` : `Ver los ${libres.length - A_LA_VISTA} horarios que faltan de ${r.nombre}`} className="rv-chip rv-chip--gris rv-num">
+                      {todos ? 'Ver menos' : `+${libres.length - A_LA_VISTA}`}
+                    </button>
+                  )}
+                </div>
+              </div>
+            )
+          })}
+        </section>
+
+        <div className="tu-res-num">
           <section className="rv-card rv-card--pad">
             <h2 className="rv-h2" id="tu-res-semana">Esta semana</h2>
             <table className="tu-res-semana" aria-labelledby="tu-res-semana" aria-busy={!indicadores && !error}>
@@ -203,33 +248,6 @@ export default function ResumenDia({ negocio, saludo: aQuien, rubro, turnos, ind
               })}
             </div>
           </section>}
-
-          <section className="rv-card rv-card--pad">
-            <div className="rv-entre">
-              <h2 className="rv-h2">Huecos para ofrecer</h2>
-              {puedeAgendar && <button type="button" onClick={compartir} disabled={totalOfrecibles === 0} className="rv-btn rv-btn--sm" aria-label="Compartir los huecos libres">Compartir</button>}
-            </div>
-            {ofrecibles.map(({ r, libres }) => {
-              const todos = desplegados.includes(r.id)
-              return (
-                <div key={r.id}>
-                  {recursos.length > 1 ? <div className="tu-res-agenda">{r.nombre}</div> : <div style={{ height: 14 }} />}
-                  <div className="tu-res-huecos">
-                    {libres.length === 0
-                      ? <span className="rv-ayuda">{jornada(r.id).length === 0 ? (rubro.modo === 'profesional' ? 'Hoy no atiende' : 'Hoy no se usa') : 'Completo'}</span>
-                      : libres.slice(0, todos ? libres.length : A_LA_VISTA).map(m => puedeAgendar
-                        ? <button key={m} type="button" onClick={() => onNuevo({ recursoId: r.id, inicio: m, dia: 0 })} className="rv-chip rv-chip--borde rv-num" aria-label={`Agendar a las ${horaTxt(m)} con ${r.nombre}`}>{horaTxt(m)}</button>
-                        : <span key={m} className="rv-chip rv-chip--borde rv-num">{horaTxt(m)}</span>)}
-                    {libres.length > A_LA_VISTA && (
-                      <button type="button" onClick={() => setDesplegados(d => (todos ? d.filter(x => x !== r.id) : [...d, r.id]))} aria-expanded={todos} aria-label={todos ? `Ver menos horarios de ${r.nombre}` : `Ver los ${libres.length - A_LA_VISTA} horarios que faltan de ${r.nombre}`} className="rv-chip rv-chip--gris rv-num">
-                        {todos ? 'Ver menos' : `+${libres.length - A_LA_VISTA}`}
-                      </button>
-                    )}
-                  </div>
-                </div>
-              )
-            })}
-          </section>
         </div>
       </div>
     </div>

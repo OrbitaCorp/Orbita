@@ -31,6 +31,17 @@ export const CSS_ESPACIOS = `
   .tu-eq-pie { display: flex; gap: 8px; margin-top: auto; padding-top: 12px; }
   .tu-eq-pie > .rv-btn { flex: 1; }
   @media (max-width: 480px) { .tu-eq-grid { grid-template-columns: minmax(0, 1fr); } }
+  /* En la compu, un renglón por persona (o por espacio): quién, cuándo atiende, cómo cobra y qué se puede hacer. */
+  @media (min-width: 1100px) {
+    .tu-eq-grid { gap: 0; grid-template-columns: minmax(0, 1fr); border: 1px solid var(--color-border); border-radius: var(--rv-r); background: var(--color-bg); }
+    .tu-eq-card { display: grid; grid-template-columns: minmax(200px, 1.1fr) minmax(0, 1.5fr) minmax(0, 1.2fr) 230px; gap: 28px; align-items: center; min-height: 84px; padding: 14px 20px; border: 0; border-top: 1px solid var(--color-border); border-radius: 0; background: none; }
+    .tu-eq-card:first-child { border-top-color: transparent; }
+    .tu-eq-cab { margin: 0; }
+    .tu-eq-medio > .tu-eq-linea:last-child, .tu-eq-cobra > .tu-eq-linea { margin: 0; }
+    .tu-eq-medio > .tu-eq-linea + .tu-eq-linea { color: var(--color-muted); }
+    .tu-eq-pie { margin: 0; padding: 0; justify-content: flex-end; }
+    .tu-eq-pie > .rv-btn { flex: 0 1 auto; }
+  }
 `
 
 /**
@@ -107,10 +118,12 @@ export default function Espacios({ rubro, semana, recursos, turnos, jornada, per
                 <IconoRecurso color={r.color} Icon={rubro.Icon} size={36} />
                 <div><b>{r.nombre}</b><small>{r.rol}</small></div>
               </div>
-              <ResumenAgenda recurso={r} semana={semana} turnos={turnos} tramos={tramos} verbo="se usa" />
+              <div className="tu-eq-medio"><ResumenAgenda recurso={r} semana={semana} turnos={turnos} tramos={tramos} verbo="se usa" /></div>
+              <div className="tu-eq-cobra">
               {quien.length > 0 && (
                 <p className="tu-eq-linea">Atiende {quien.map(p => p.nombre.split(' ')[0]).join(' y ')}</p>
               )}
+              </div>
               <div className="tu-eq-pie">
                 <button type="button" className="rv-btn rv-btn--sm" onClick={() => setEditando(r)} aria-label={`Editar ${r.nombre}`}>Editar</button>
               </div>
