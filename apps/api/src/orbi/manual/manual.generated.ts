@@ -10,7 +10,7 @@
 import type { ManualGenerado } from './manual.types';
 
 export const MANUAL_GENERADO: ManualGenerado = {
-  "version": "fdcb0770efa1cd7e",
+  "version": "f40b4d52639347cc",
   "temas": [
     {
       "id": "panel-y-tienda",
@@ -1163,14 +1163,14 @@ export const MANUAL_GENERADO: ManualGenerado = {
           "capitulo": "Agenda",
           "titulo": "Ver la agenda",
           "pista": "día, semana, mes, turnos de otro día, de otra persona",
-          "texto": "Arriba elegís cómo verla: \"Día\", \"Semana\" o \"Mes\". Las flechas pasan al anterior o al siguiente y \"Hoy\" vuelve al día de hoy. En el día, cada agenda (cada profesional o cada espacio) es una columna.\n\nCada turno dice la hora, el cliente y el servicio, con el color de su estado. Tocalo para abrirlo. Los días y horarios cerrados se ven grisados, igual que los días especiales y las vacaciones cargados en Horarios.\n\nConsejo: En el día, tocar un horario libre abre el turno nuevo con esa hora y esa agenda ya elegidas."
+          "texto": "Arriba elegís cómo verla: \"Día\", \"Semana\" o \"Mes\". Las flechas pasan al anterior o al siguiente y \"Hoy\" vuelve al día de hoy. En el día, cada agenda (cada profesional o cada espacio) es una columna.\n\nCada turno dice la hora, el cliente y el servicio, con el color de su estado. Tocalo para abrirlo. Los días y horarios cerrados se ven grisados, igual que los días especiales y las vacaciones cargados en Horarios.\n\nConsejo: En el día y en la semana, tocar un horario libre abre el turno nuevo con el día, la hora y la agenda ya elegidos. Y un turno se puede arrastrar para moverlo."
         },
         {
           "id": "turnos.dar-un-turno",
           "capitulo": "Agenda",
           "titulo": "Dar un turno a mano",
           "pista": "agendar, reservar por alguien que llamó o escribió, cliente nuevo",
-          "texto": "1. Abrí el turno nuevo: Tocá \"Nuevo turno\" (en la Agenda o en el Resumen), o un horario libre de la agenda del día.\n2. Elegí para quién es: Escribí el nombre o el teléfono para buscarlo en tu lista. Si viene por primera vez, tocá Agregar a \"…\" y cargá su nombre y su teléfono: se suma a tu lista.\n3. Elegí el servicio, el día y el horario: El formulario abre en el primer día con lugar, y solo muestra los horarios en que entra ese servicio entero. Si hay más de una agenda, elegí también con quién o dónde.\n4. Sumá una nota, si hace falta: Tocá \"Agregar una nota\". Es opcional, y solo la ve tu equipo.\n5. Agendalo: Tocá \"Agendar turno\". El turno aparece en la agenda, ya confirmado.\n\nDato: Quien atiende con un rol que solo ve su agenda da turnos solo en la suya."
+          "texto": "1. Abrí el turno nuevo: Tocá \"Nuevo turno\" (en la Agenda o en el Resumen), o un horario libre de la agenda, en la vista del día o de la semana.\n2. Elegí para quién es: Escribí el nombre o el teléfono para buscarlo en tu lista. Si viene por primera vez, tocá Agregar a \"…\" y cargá su nombre y su teléfono: se suma a tu lista.\n3. Elegí el servicio, el día y el horario: El formulario abre en el primer día con lugar, y solo muestra los horarios en que entra ese servicio entero. Si hay más de una agenda, elegí también con quién o dónde.\n4. Sumá una nota, si hace falta: Tocá \"Agregar una nota\". Es opcional, y solo la ve tu equipo.\n5. Agendalo: Tocá \"Agendar turno\". El turno aparece en la agenda, ya confirmado.\n\nDato: Quien atiende con un rol que solo ve su agenda da turnos solo en la suya."
         },
         {
           "id": "turnos.estados",
@@ -1190,8 +1190,8 @@ export const MANUAL_GENERADO: ManualGenerado = {
           "id": "turnos.mover-o-cancelar",
           "capitulo": "Agenda",
           "titulo": "Mover o cancelar un turno",
-          "pista": "reprogramar, cambiar el horario, cambiar de día",
-          "texto": "1. Abrí el turno: Desde la Agenda, el Resumen o la ficha del cliente.\n2. Tocá Mover: Tocá \"Mover\". Aparece la tira de días y los horarios libres de esa misma agenda en que entra el turno entero.\n3. Elegí día y horario: El botón de abajo dice adónde va (por ejemplo, Mover a mañana, a las 10:30). Tocalo para moverlo. \"Dejarlo como está\" vuelve sin cambiar nada.\n\nPara cancelarlo, tocá \"Cancelar turno\" y confirmá con \"Sí, cancelar\". Arriba dice si a la persona le llega el aviso por email o si tenés que avisarle vos. \"Volver\" lo deja como estaba.\n\nOjo: Cancelar no se deshace: el horario queda libre para otra persona. Si fue un error, hay que darle el turno de nuevo."
+          "pista": "reprogramar, cambiar el horario, cambiar de día, arrastrar, pasar a otra persona",
+          "texto": "Lo más rápido es arrastrarlo en la Agenda: en el día, a otra hora o a la columna de otra persona o espacio; en la semana, a otra hora o a otro día; en el mes, a otro día. En el celular, mantené el dedo apretado sobre el turno y después movelo. Al soltarlo, confirmá con \"Mover turno\".\n\nTambién se mueve desde el turno:\n\n1. Abrí el turno: Desde la Agenda, el Resumen o la ficha del cliente.\n2. Tocá Mover: Tocá \"Mover\". Aparece la tira de días y los horarios libres de esa misma agenda en que entra el turno entero.\n3. Elegí día y horario: El botón de abajo dice adónde va (por ejemplo, Mover a mañana, a las 10:30). Tocalo para moverlo. \"Dejarlo como está\" vuelve sin cambiar nada.\n\nPara cancelarlo, tocá \"Cancelar turno\" y confirmá con \"Sí, cancelar\". Arriba dice si a la persona le llega el aviso por email o si tenés que avisarle vos. \"Volver\" lo deja como estaba.\n\nOjo: Cancelar no se deshace: el horario queda libre para otra persona. Si fue un error, hay que darle el turno de nuevo."
         },
         {
           "id": "turnos.sena-de-un-turno",

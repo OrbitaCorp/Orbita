@@ -14,15 +14,23 @@
 // Lo que ya pasó queda apenas velado, así el ojo cae solo en lo que falta del día.
 //
 // Las flechas mueven de a un día, una semana o un mes, y "Hoy" vuelve al día de
-// la demo. Tocar un espacio libre de una columna abre "Nuevo turno" con esa
-// hora y esa agenda ya elegidas.
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+// la demo. Tocar un espacio libre de una columna (del día o de la semana) abre
+// "Nuevo turno" con ese día, esa hora y esa agenda ya elegidos; con el mouse, el
+// hueco dice la hora antes de tocarlo.
+//
+// Un turno se arrastra para moverlo: a otra hora y a otra agenda en el día, a
+// otra hora y a otro día en la semana, a otro día en el mes. Al soltarlo se
+// confirma (ConfirmarMover.tsx): mover le avisa al cliente.
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { Encabezado, Sigla } from '@/design-system/reservas/piezas'
 import { ESTADO_TURNO, DIAS, DIAS_CORTOS, horaTxt, type Recurso, type Cliente, type RubroTurnos } from '@/modules/turnos/datos'
 import { AHORA, diasAbiertos, extremos, tramosDelDia, type Semana, type Tramo } from '@/modules/turnos/horario'
 import { IconoRecurso } from './piezasPanel'
 import { fechaCorta, fechaDe, fechaLarga, grillaDelMes, indiceDia, lunesDe, mesTxt, mismoMes, moverMes, rangoSemana, type NuevoTurnoPre, type TurnoAgenda } from '../datos/agenda'
+import { dondeCae, dondeCaeEnElDia, huecoEn, mismoLugar, sePuedeMover, type Destino } from '../datos/arrastre'
+import { useArrastre } from './useArrastre'
+import { ConfirmarMover } from './ConfirmarMover'
 
 const PX_HORA = 92
 type Vista = 'dia' | 'semana' | 'mes'
@@ -53,9 +61,19 @@ const CSS = `
   /* La etiqueta de "ahora": tinta del acento sobre el fondo, con borde (el blanco sobre el acento no llega a AA a 10,5 px). */
   .tu-ag-ahora-etq { position: absolute; right: 4px; height: 20px; padding: 0 6px; border-radius: 6px; display: grid; place-items: center; font-size: 10.5px; font-weight: 600; color: var(--chip-primary-fg); background: var(--color-bg); border: 1px solid var(--color-primary); }
   .tu-ag-col { position: relative; border-right: 1px solid var(--color-border); }
-  .tu-ag-col[data-libre="true"] { cursor: cell; }
+  .tu-ag-col[data-libre="true"] { cursor: pointer; }
   .tu-ag-col > [aria-hidden] { pointer-events: none; }
-  @media (hover: hover) { .tu-ag-col[data-libre="true"]:hover { background-color: color-mix(in srgb, var(--color-primary) 3%, transparent); } }
+  /* El hueco bajo el mouse: qué hora se daría al tocar ahí. */
+  .tu-ag-hueco { position: absolute; left: 6px; right: 6px; z-index: 1; display: flex; align-items: center; gap: 6px; padding: 0 10px; border-radius: var(--rv-r-sm); font-size: 12px; font-weight: 600; color: var(--chip-primary-fg); background: var(--color-primary-bg); border: 1px dashed var(--color-primary); }
+  /* Arrastrar un turno: el suyo queda apagado y se ve dónde caería. */
+  .tu-ag[data-arrastrando='true'] { cursor: grabbing; user-select: none; -webkit-user-select: none; }
+  .tu-ag[data-arrastrando='true'] * { cursor: grabbing !important; }
+  .tu-ag [data-movible='true'] { cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .tu-ag [data-va='true'] { opacity: 0.4 !important; }
+  .tu-ag-cae { position: absolute; left: 6px; right: 6px; z-index: 4; display: flex; flex-direction: column; justify-content: center; gap: 1px; padding: 0 10px; overflow: hidden; white-space: nowrap; border-radius: var(--rv-r-sm); font-size: 12px; font-weight: 600; color: var(--color-text); background: color-mix(in srgb, var(--c) 24%, var(--color-bg)); border: 2px solid var(--c); box-shadow: 0 6px 18px rgba(0,0,0,0.16); }
+  .tu-ag-cae > span { font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
+  .tu-ag-cae[data-libre='false'] { color: var(--chip-error-fg); background: var(--color-error-bg); border: 1.5px dashed var(--color-error); box-shadow: none; }
+  .tu-ag-flota { position: fixed; left: 0; top: 0; transform: translate(-999px, 0); z-index: 50; pointer-events: none; padding: 6px 10px; border-radius: var(--rv-r-sm); font-size: 12px; font-weight: 600; white-space: nowrap; color: var(--color-text); background: var(--color-bg); border: 1px solid var(--color-border-strong); box-shadow: 0 6px 18px rgba(0,0,0,0.18); }
   /* Fuera de la atención: rayado, con su motivo si hay lugar para leerlo. */
   .tu-ag-banda { position: absolute; left: 0; right: 0; display: grid; place-items: center; overflow: hidden; cursor: default; background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--color-border-strong) 42%, transparent) 0 1px, transparent 1px 9px), color-mix(in srgb, var(--color-surface-alt) 50%, var(--color-bg)); }
   .tu-ag-banda > span { max-width: calc(100% - 12px); padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 500; color: var(--color-muted); background: var(--color-bg); border: 1px solid var(--color-border); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -94,6 +112,8 @@ const CSS = `
   /* Hoy va tintado y con anillo, no lleno: el número en blanco sobre el acento no llega a AA a 13 px. */
   .tu-ag-celda[data-hoy='true'] .tu-ag-celda-num { background: var(--color-primary-bg); color: var(--chip-primary-fg); box-shadow: inset 0 0 0 1.5px var(--color-primary); }
   .tu-ag-celda[data-sel='true'] { box-shadow: inset 0 0 0 2px var(--color-primary); background: color-mix(in srgb, var(--color-primary) 5%, var(--color-bg)); z-index: 1; }
+  .tu-ag-celda[data-cae='si'] { box-shadow: inset 0 0 0 2px var(--color-primary); background: var(--color-primary-bg); z-index: 1; }
+  .tu-ag-celda[data-cae='no'] { box-shadow: inset 0 0 0 1.5px var(--color-error); background: var(--color-error-bg); z-index: 1; }
   .tu-ag-pill { display: flex; align-items: center; gap: 5px; min-width: 0; height: 21px; padding: 0 6px 0 0; border-radius: 6px; overflow: hidden; font-size: 11.5px; color: var(--color-text); background: color-mix(in srgb, var(--c) 13%, var(--color-bg)); }
   .tu-ag-pill::before { content: ''; align-self: stretch; width: 3px; flex-shrink: 0; background: var(--c); }
   .tu-ag-pill > b { font-family: var(--rv-mono); font-size: 10.5px; font-weight: 500; color: var(--color-body); font-variant-numeric: tabular-nums; flex-shrink: 0; }
@@ -170,6 +190,10 @@ interface Props {
   clientes: Cliente[]
   /** Quien mira puede dar turnos. */
   puedeAgendar: boolean
+  /** Las agendas que puede cambiar quien mira: ahí da turnos y los mueve. */
+  editables: string[]
+  /** Mover un turno ya confirmado: el día (contado desde hoy), la hora y la agenda. Avisa si no se pudo. */
+  onMover: (t: TurnoAgenda, dia: number, inicio: number, recursoId: string) => Promise<void>
   onAbrir: (t: TurnoAgenda) => void
   /** Lo que va entre el título y la grilla (la lista de espera): debajo del título, no antes (QA del 06/12). */
   arriba?: ReactNode
@@ -189,7 +213,7 @@ function bandasCerradas(tramos: Tramo[], desde: number, hasta: number): { a: num
   return out
 }
 
-export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada, clientes, puedeAgendar, onAbrir, onNuevo, arriba }: Props) {
+export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada, clientes, puedeAgendar, editables, onMover, onAbrir, onNuevo, arriba }: Props) {
   const [vista, setVista] = useState<Vista>('dia')
   const [dia, setDia] = useState(0)
   const [elegido, setElegido] = useState(recursos[0]?.id)
@@ -243,14 +267,46 @@ export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada,
   const mover = (sentido: 1 | -1) => setDia(d => (vista === 'mes' ? moverMes(d, sentido) : d + sentido * (vista === 'semana' ? 7 : 1)))
   const unidad = vista === 'dia' ? 'Día' : vista === 'semana' ? 'Semana' : 'Mes'
 
-  // Tocar el fondo de una columna (no un turno ni una franja cerrada) agenda en esa media hora.
-  const agendarEn = (e: MouseEvent<HTMLDivElement>, recursoId: string | undefined, d: number, tramos: Tramo[]) => {
-    if (e.target !== e.currentTarget || !recursoId) return
-    const px = e.clientY - e.currentTarget.getBoundingClientRect().top
-    const inicio = desde + Math.floor((px / PX_HORA) * 2) * 30
-    if (!tramos.some(([a, b]) => inicio >= a && inicio < b) || (d === 0 && inicio + 30 <= AHORA)) return
-    onNuevo({ recursoId, inicio, dia: d })
+  // El fondo de una columna (no un turno ni una franja cerrada): qué horario libre hay ahí.
+  const minutoEn = (columna: Element, clientY: number) => desde + ((clientY - columna.getBoundingClientRect().top) / PX_HORA) * 60
+  const enDia = (recursoId: string, d: number) => ({ recursoId, dia: d, turnos: turnosDelDia(d), tramos: jornada(recursoId, d) })
+  const libreEn = (e: { target: EventTarget; currentTarget: Element; clientY: number }, recursoId: string, d: number) =>
+    (e.target === e.currentTarget ? huecoEn(enDia(recursoId, d), minutoEn(e.currentTarget, e.clientY)) : null)
+  const [hueco, setHueco] = useState<{ col: string; inicio: number } | null>(null)
+  const mirarHueco = (e: PointerEvent<HTMLDivElement>, col: string, recursoId: string, d: number) => {
+    if (e.pointerType !== 'mouse') return
+    const inicio = libreEn(e, recursoId, d)
+    setHueco(h => (inicio === null ? null : h?.col === col && h.inicio === inicio ? h : { col, inicio }))
   }
+
+  // ── Arrastrar un turno ──
+  const raiz = useRef<HTMLDivElement>(null)
+  const flotante = useRef<HTMLDivElement>(null)
+  // Lo que se soltó en otro lugar, hasta que se confirma.
+  const [propuesta, setPropuesta] = useState<{ turno: TurnoAgenda; destino: Destino } | null>(null)
+  const destinoEn = (t: TurnoAgenda, x: number, yPuntero: number, agarre: number): Destino | null => {
+    if (vista === 'mes') {
+      const celda = document.elementFromPoint(x, yPuntero)?.closest<HTMLElement>('[data-dia]')
+      return celda ? dondeCaeEnElDia(t, enDia(t.recursoId, Number(celda.dataset.dia))) : null
+    }
+    const marco = grilla.current
+    const r = marco?.getBoundingClientRect()
+    if (!marco || !r || x < r.left || x > r.right || yPuntero < r.top || yPuntero > r.bottom) return null
+    for (const el of marco.querySelectorAll<HTMLElement>('[data-col]')) {
+      const c = el.getBoundingClientRect()
+      const col = cols[Number(el.dataset.col)]
+      if (c.width === 0 || x < c.left || x >= c.right || !col?.recursoId) continue
+      const cae = dondeCae(t, enDia(col.recursoId, col.dia), minutoEn(el, yPuntero - agarre))
+      return editables.includes(col.recursoId) ? cae : { ...cae, libre: false }
+    }
+    return null
+  }
+  const { arrastre, agarrar, alClic } = useArrastre({
+    raiz, marco: grilla, flotante, destinoEn, onTocar: onAbrir,
+    onSoltar: (turno, destino) => { if (destino.libre && !mismoLugar(turno, destino)) setPropuesta({ turno, destino }) },
+  })
+  const enMano = arrastre ?? propuesta
+  const movible = (t: TurnoAgenda) => sePuedeMover(t) && editables.includes(t.recursoId)
 
   const chip = (id: string, activo: boolean, contenido: ReactNode, onClick: () => void) => (
     <button key={id} type="button" onClick={onClick} aria-pressed={activo} className="rv-chip rv-chip--borde ds-tira-chip" data-activa={activo} style={{ flexShrink: 0 }}>
@@ -259,7 +315,7 @@ export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada,
   )
 
   return (
-    <div className="rv-pagina">
+    <div ref={raiz} className="rv-pagina tu-ag" data-arrastrando={!!arrastre} onClickCapture={alClic}>
       <style>{CSS}</style>
 
       <Encabezado
@@ -309,7 +365,7 @@ export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada,
                 const motivo = !abierto ? 'Cerrado' : noAtiende ? 'No atiende' : ''
                 const muestra = lista.length > 3 ? lista.slice(0, 2) : lista
                 return (
-                  <button key={d} type="button" className="tu-ag-celda" data-hoy={d === 0} data-sel={d === dia} data-fuera={!mismoMes(d, dia)} data-cerrado={!abierto || noAtiende} data-pasado={d < 0}
+                  <button key={d} type="button" className="tu-ag-celda" data-dia={d} data-cae={enMano?.destino?.dia === d && d !== (enMano.turno.dia ?? 0) ? (enMano.destino.libre ? 'si' : 'no') : undefined} data-hoy={d === 0} data-sel={d === dia} data-fuera={!mismoMes(d, dia)} data-cerrado={!abierto || noAtiende} data-pasado={d < 0}
                     aria-pressed={d === dia} onClick={() => setDia(d)} onDoubleClick={() => { setDia(d); setVista('dia') }}
                     aria-label={`${fechaLarga(d)}: ${motivo || `${lista.length} turno${lista.length === 1 ? '' : 's'}`}`}>
                     <span className="tu-ag-celda-cab">
@@ -317,7 +373,7 @@ export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada,
                     </span>
                     {lista.length === 0 && motivo && <span className="tu-ag-celda-nota">{motivo}</span>}
                     {muestra.map(t => (
-                      <span key={t.id} className="tu-ag-pill" data-pendiente={t.estado === 'pendiente'} style={{ ['--c' as string]: colorDe(t.recursoId) }}>
+                      <span key={t.id} className="tu-ag-pill" data-movible={movible(t)} data-va={enMano?.turno.id === t.id} onPointerDown={movible(t) ? e => agarrar(e, t) : undefined} data-pendiente={t.estado === 'pendiente'} style={{ ['--c' as string]: colorDe(t.recursoId) }}>
                         <b>{horaTxt(t.inicio)}</b><span>{nombreCliente(t.clienteId).split(' ')[0]}</span>
                       </span>
                     ))}
@@ -350,7 +406,7 @@ export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada,
               <ul className="tu-ag-diasel-lista">
                 {delDiaSel.map(t => (
                   <li key={t.id}>
-                    <button type="button" className="ds-hover tu-ag-fila" data-apagado={t.estado === 'cancelado' || t.estado === 'completado'} style={{ ['--c' as string]: colorDe(t.recursoId) }} onClick={() => onAbrir(t)}>
+                    <button type="button" className="ds-hover tu-ag-fila" data-movible={movible(t)} data-va={enMano?.turno.id === t.id} onPointerDown={movible(t) ? e => agarrar(e, t, true) : undefined} data-apagado={t.estado === 'cancelado' || t.estado === 'completado'} style={{ ['--c' as string]: colorDe(t.recursoId) }} onClick={() => onAbrir(t)}>
                       <span className="tu-ag-fila-hora rv-num">{horaTxt(t.inicio)}</span>
                       <span className="tu-ag-fila-txt">
                         <b style={{ textDecoration: t.estado === 'cancelado' ? 'line-through' : undefined }}>{nombreCliente(t.clienteId)}</b>
@@ -394,11 +450,14 @@ export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada,
             {/* Columnas */}
             {cols.map((c, ci) => {
               const hoy = c.dia === 0
-              const libre = puedeAgendar && c.dia >= 0 && c.tramos.length > 0
+              const recursoId = c.recursoId
+              const libre = puedeAgendar && !!recursoId && editables.includes(recursoId) && c.dia >= 0 && c.tramos.length > 0
+              const cae = enMano?.destino && enMano.destino.dia === c.dia && enMano.destino.recursoId === recursoId ? enMano.destino : null
               const cerrado = c.tramos.length === 0
               return (
-              <div key={c.key} className="tu-ag-col" data-recurso data-visible={vista === 'semana' || c.recursoId === recursoMovil} data-libre={libre}
-                onClick={libre ? e => agendarEn(e, c.recursoId, c.dia, c.tramos) : undefined} title={libre ? 'Tocá un horario libre para agendar' : undefined} style={{
+              <div key={c.key} className="tu-ag-col" data-col={ci} data-recurso data-visible={vista === 'semana' || c.recursoId === recursoMovil} data-libre={libre}
+                onClick={libre ? e => { const inicio = libreEn(e, recursoId, c.dia); if (inicio !== null) onNuevo({ recursoId, inicio, dia: c.dia }) } : undefined}
+                onPointerMove={libre ? e => mirarHueco(e, c.key, recursoId, c.dia) : undefined} onPointerLeave={libre ? () => setHueco(null) : undefined} style={{
                 height: y(hasta),
                 backgroundImage: `linear-gradient(to bottom, var(--color-border) 0, var(--color-border) 1px, transparent 1px), linear-gradient(to bottom, transparent ${PX_HORA / 2}px, color-mix(in srgb, var(--color-border) 45%, transparent) ${PX_HORA / 2}px, color-mix(in srgb, var(--color-border) 45%, transparent) ${PX_HORA / 2 + 1}px, transparent ${PX_HORA / 2 + 1}px)`,
                 backgroundSize: `100% ${PX_HORA}px`,
@@ -417,6 +476,16 @@ export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada,
                     {(ci === 0 || c.esDia) && <i />}
                   </div>
                 )}
+                {libre && hueco?.col === c.key && !enMano && (
+                  <div aria-hidden className="tu-ag-hueco" style={{ top: y(hueco.inicio) + 2, height: PX_HORA / 2 - 4 }}><Plus size={13} /><span className="rv-num">{horaTxt(hueco.inicio)}</span></div>
+                )}
+                {cae && enMano && !mismoLugar(enMano.turno, cae) && (
+                  <div aria-hidden className="tu-ag-cae" data-libre={cae.libre} style={{ ['--c' as string]: c.color, top: y(cae.inicio) + 2, height: Math.max(24, (enMano.turno.duracion / 60) * PX_HORA - 4) }}>
+                    {cae.libre
+                      ? <><b className="rv-num">{horaTxt(cae.inicio)}</b>{enMano.turno.duracion >= 30 && <span>{nombreCliente(enMano.turno.clienteId)}</span>}</>
+                      : 'No hay lugar'}
+                  </div>
+                )}
                 {c.lista.map(t => {
                   const est = ESTADO_TURNO[t.estado]
                   // El estado se dice con palabras y solo cuando no es el normal: así no hace falta una leyenda de colores.
@@ -426,7 +495,7 @@ export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada,
                   // Turnos cortos (< ~30 min): hora y nombre en una sola línea para que no se corten.
                   const corto = alto < 50
                   return (
-                    <button key={t.id} type="button" onClick={e => { e.stopPropagation(); onAbrir(t) }} className="tu-ag-bloque" data-corto={corto} data-apagado={apagado} data-pendiente={t.estado === 'pendiente'} data-en-curso={t.estado === 'en-curso'}
+                    <button key={t.id} type="button" onClick={e => { e.stopPropagation(); onAbrir(t) }} className="tu-ag-bloque" onPointerDown={movible(t) ? e => agarrar(e, t) : undefined} data-movible={movible(t)} data-va={enMano?.turno.id === t.id} data-corto={corto} data-apagado={apagado} data-pendiente={t.estado === 'pendiente'} data-en-curso={t.estado === 'en-curso'}
                       title={`${horaTxt(t.inicio)} · ${nombreCliente(t.clienteId)} · ${t.servicio} · ${est.label}`} aria-label={`${horaTxt(t.inicio)}, ${nombreCliente(t.clienteId)}, ${t.servicio}, ${est.label}`}
                       style={{ ['--c' as string]: c.color, top: y(t.inicio) + 2, height: alto }}>
                       <span className="rv-num tu-ag-hora">
@@ -448,6 +517,21 @@ export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada,
             })}
           </div>
         </div>
+      )}
+
+      {/* En el mes no hay horas: el turno va con el puntero y dice a qué hora quedaría ese día */}
+      {arrastre && vista === 'mes' && (
+        <div ref={flotante} aria-hidden className="tu-ag-flota" style={{ visibility: arrastre.destino ? undefined : 'hidden' }}>
+          {arrastre.destino?.libre === false ? 'No hay lugar ese día' : <><span className="rv-num">{horaTxt(arrastre.destino?.inicio ?? arrastre.turno.inicio)}</span> {nombreCliente(arrastre.turno.clienteId).split(' ')[0]}</>}
+        </div>
+      )}
+      {propuesta && (
+        <ConfirmarMover
+          turno={propuesta.turno} destino={propuesta.destino} cliente={nombreCliente(propuesta.turno.clienteId)} esPersona={esPersona}
+          recurso={propuesta.destino.recursoId !== propuesta.turno.recursoId ? recursos.find(r => r.id === propuesta.destino.recursoId) : undefined}
+          onCerrar={() => setPropuesta(null)}
+          onMover={() => onMover(propuesta.turno, propuesta.destino.dia, propuesta.destino.inicio, propuesta.destino.recursoId)}
+        />
       )}
     </div>
   )

@@ -60,7 +60,7 @@ export function recorridoTurnosDe(clave: string, r: RubroTurnos, q: QuienMira = 
     case 'agenda': return { titulo: q.propiaAgenda ? 'tu agenda' : 'la Agenda', pasos: [
       ...si(q.puedeAgendar, { donde: { ayuda: 'turnos-nuevo' }, alTocar: 'agenda/nuevo', titulo: 'Cargá un turno', texto: 'Para los que te piden por WhatsApp, por teléfono o en persona. Los que reservan en tu página entran solos.' }),
       { donde: { ayuda: 'turnos-vistas' }, titulo: 'Día, semana o mes', texto: 'Cambiá la vista acá. Con las flechas te movés, y "Hoy" te trae de vuelta.' },
-      { titulo: 'Tocá la agenda', texto: q.puedeAgendar ? 'En un horario libre, das un turno ahí mismo. En un turno, lo confirmás, lo movés o lo cancelás.' : 'Tocá un turno para ver de quién es y qué se va a hacer.' },
+      { titulo: 'Tocá la agenda', texto: q.puedeAgendar ? 'Un horario libre, para dar un turno ahí. Un turno, para abrirlo. Y si lo arrastrás, lo cambiás de hora o de día.' : 'Tocá un turno para ver de quién es y qué se va a hacer.' },
     ] }
 
     // ── Negocio ──

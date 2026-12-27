@@ -443,27 +443,32 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
     else if (estado === 'ausente') avisar('Marcado como ausente', quien ? `Queda anotado en la ficha de ${quien}.` : undefined)
     else if (estado === 'cancelado') avisar('Turno cancelado', 'El horario volvió a quedar libre.')
   }
-  /** Mover un turno: a otro horario del mismo día, o a otro día (ahí deja el suyo y aparece en el nuevo). */
-  const moverTurno = async (t: TurnoAgenda, aDia: number, inicio: number) => {
+  /**
+   * Mover un turno: a otro horario del mismo día, o a otro día (ahí deja el suyo y aparece en el nuevo).
+   * Arrastrándolo en la agenda puede pasar a otra agenda (`recursoId`) y su detalle no se abre.
+   */
+  const moverTurno = async (t: TurnoAgenda, aDia: number, inicio: number, { recursoId = t.recursoId, abrirlo = true }: { recursoId?: string; abrirlo?: boolean } = {}) => {
     const quien = pila(t.clienteId)
+    const cambiaAgenda = recursoId !== t.recursoId
+    const conQuien = cambiaAgenda ? `, ${rubro.modo === 'profesional' ? 'con' : 'en'} ${recursos.find(r => r.id === recursoId)?.nombre ?? ''}` : ''
     if (origen.turnos) {
       let movido: TurnoAgenda
-      try { movido = await origen.turnos.mover(t.id, aDia, inicio) } catch (e) { noSePudo('No se movió el turno', e); return }
+      try { movido = await origen.turnos.mover(t.id, aDia, inicio, cambiaAgenda ? recursoId : undefined) } catch (e) { noSePudo('No se movió el turno', e); return }
       aplicar(movido)
-      setAbiertoEn({ id: movido.id, dia: movido.dia ?? aDia })
-      avisar('Turno reprogramado', `Pasó ${aDia === 0 ? 'a hoy' : aDia === 1 ? 'a mañana' : `al ${fechaLarga(aDia).toLowerCase()}`}, ${horaTxt(inicio)}. ${avisoA(movido, quien)}`)
+      if (abrirlo) setAbiertoEn({ id: movido.id, dia: movido.dia ?? aDia })
+      avisar('Turno reprogramado', `Pasó ${aDia === 0 ? 'a hoy' : aDia === 1 ? 'a mañana' : `al ${fechaLarga(aDia).toLowerCase()}`}, ${horaTxt(inicio)}${conQuien}. ${avisoA(movido, quien)}`)
       return
     }
     if (aDia === (t.dia ?? 0)) {
-      setCambios(c => ({ ...c, [t.id]: { ...c[t.id], inicio, estado: 'confirmado' } }))
-      avisar('Turno reprogramado', `Pasó a las ${horaTxt(inicio)}. Le avisamos a ${quien}.`)
+      setCambios(c => ({ ...c, [t.id]: { ...c[t.id], recursoId, inicio, estado: 'confirmado' } }))
+      avisar('Turno reprogramado', `Pasó a las ${horaTxt(inicio)}${conQuien}. Le avisamos a ${quien}.`)
       return
     }
     const id = `n${++serie.current}`
     setOcultos(o => [...o, t.id])
-    setAgregados(a => [...a.filter(x => x.id !== t.id), { ...t, id, dia: aDia, inicio, estado: 'confirmado' }])
-    setAbiertoEn({ id, dia: aDia })
-    avisar('Turno reprogramado', `Pasó ${aDia === 0 ? 'a hoy' : aDia === 1 ? 'a mañana' : `al ${fechaLarga(aDia).toLowerCase()}`}, ${horaTxt(inicio)}. Le avisamos a ${quien}.`)
+    setAgregados(a => [...a.filter(x => x.id !== t.id), { ...t, id, recursoId, dia: aDia, inicio, estado: 'confirmado' }])
+    if (abrirlo) setAbiertoEn({ id, dia: aDia })
+    avisar('Turno reprogramado', `Pasó ${aDia === 0 ? 'a hoy' : aDia === 1 ? 'a mañana' : `al ${fechaLarga(aDia).toLowerCase()}`}, ${horaTxt(inicio)}${conQuien}. Le avisamos a ${quien}.`)
   }
   const registrarSena = async (t: TurnoAgenda) => {
     if (origen.turnos) {
@@ -1052,6 +1057,7 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
           {vista === 'agenda' && (
             <Agenda
               rubro={rubro} semana={semana} recursos={recursosVista} turnosDelDia={delDiaVista} jornada={jornada} clientes={clientes} puedeAgendar={puedeAgendar} onAbrir={abrir} onNuevo={agendar}
+              editables={puedeAgendar ? recursosAgendables.map(r => r.id) : []} onMover={(t, d, inicio, recursoId) => moverTurno(t, d, inicio, { recursoId, abrirlo: false })}
               arriba={esperas.length > 0 ? <ListaEspera esperas={esperas} recursos={recursos} puedeEditar={puedeAgendar} verContacto={verContacto} onDarLugar={darLugar} onQuitar={quitarDeEspera} /> : undefined}
             />
           )}

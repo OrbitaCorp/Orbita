@@ -101,7 +101,7 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                     bloques: [
                         { tipo: 'parrafo', texto: 'Arriba elegís cómo verla: [[Día]], [[Semana]] o [[Mes]]. Las flechas pasan al anterior o al siguiente y [[Hoy]] vuelve al día de hoy. En el día, cada agenda (cada profesional o cada espacio) es una columna.' },
                         { tipo: 'parrafo', texto: 'Cada turno dice la hora, el cliente y el servicio, con el color de su estado. Tocalo para abrirlo. Los días y horarios cerrados se ven grisados, igual que los días especiales y las vacaciones cargados en Horarios.' },
-                        { tipo: 'nota', variante: 'tip', texto: 'En el día, tocar un horario libre abre el turno nuevo con esa hora y esa agenda ya elegidas.' },
+                        { tipo: 'nota', variante: 'tip', texto: 'En el día y en la semana, tocar un horario libre abre el turno nuevo con el día, la hora y la agenda ya elegidos. Y un turno se puede arrastrar para moverlo.' },
                     ],
                 },
                 {
@@ -109,7 +109,7 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                     pista: 'agendar, reservar por alguien que llamó o escribió, cliente nuevo',
                     bloques: [
                         { tipo: 'pasos', items: [
-                            { titulo: 'Abrí el turno nuevo', texto: 'Tocá [[Nuevo turno]] (en la Agenda o en el Resumen), o un horario libre de la agenda del día.' },
+                            { titulo: 'Abrí el turno nuevo', texto: 'Tocá [[Nuevo turno]] (en la Agenda o en el Resumen), o un horario libre de la agenda, en la vista del día o de la semana.' },
                             { titulo: 'Elegí para quién es', texto: 'Escribí el nombre o el teléfono para buscarlo en tu lista. Si viene por primera vez, tocá **Agregar a "…"** y cargá su nombre y su teléfono: se suma a tu lista.' },
                             { titulo: 'Elegí el servicio, el día y el horario', texto: 'El formulario abre en el primer día con lugar, y solo muestra los horarios en que entra ese servicio entero. Si hay más de una agenda, elegí también con quién o dónde.' },
                             { titulo: 'Sumá una nota, si hace falta', texto: 'Tocá [[Agregar una nota]]. Es opcional, y solo la ve tu equipo.' },
@@ -148,8 +148,10 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                 },
                 {
                     id: 'mover-o-cancelar', titulo: 'Mover o cancelar un turno',
-                    pista: 'reprogramar, cambiar el horario, cambiar de día',
+                    pista: 'reprogramar, cambiar el horario, cambiar de día, arrastrar, pasar a otra persona',
                     bloques: [
+                        { tipo: 'parrafo', texto: 'Lo más rápido es arrastrarlo en la Agenda: en el día, a otra hora o a la columna de otra persona o espacio; en la semana, a otra hora o a otro día; en el mes, a otro día. En el celular, mantené el dedo apretado sobre el turno y después movelo. Al soltarlo, confirmá con [[Mover turno]].' },
+                        { tipo: 'parrafo', texto: 'También se mueve desde el turno:' },
                         { tipo: 'pasos', items: [
                             { titulo: 'Abrí el turno', texto: 'Desde la Agenda, el Resumen o la ficha del cliente.' },
                             { titulo: 'Tocá Mover', texto: 'Tocá [[Mover]]. Aparece la tira de días y los horarios libres de esa misma agenda en que entra el turno entero.' },
