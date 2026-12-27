@@ -33,6 +33,7 @@ export const ESTADOS = {
   premio: ['usado'],
   ficha: ['activa'],
   llave: ['entregada', 'devuelta'],
+  oferta: ['abierta', 'tomada'],
 } as const satisfies Record<string, readonly string[]>;
 export type TipoRegistro = keyof typeof ESTADOS;
 export const TIPOS = Object.keys(ESTADOS) as TipoRegistro[];
@@ -232,7 +233,18 @@ const LEER: Record<TipoRegistro, (d: Datos) => Datos> = {
     clienteId: texto(d.clienteId, 'el cliente', 80), clienteNombre: textoLibre(d.clienteNombre, 'el nombre', 120), telefono: textoLibre(d.telefono, 'el teléfono', 40),
     bloqueado: cierto(d.bloqueado, 'si está bloqueado'), motivo: textoOpcional(d.motivo, 'el motivo', 300),
     perdonadas: lista(Array.isArray(d.perdonadas) ? d.perdonadas.map((id: unknown) => ({ id })) : d.perdonadas, 'las faltas perdonadas', 400, (x) => ({ id: referencia(x.id, 'la falta') })).map((x) => x.id),
+    // Llenar huecos: pidió que no le ofrezcan más.
+    ...(d.sinAvisos === true ? { sinAvisos: true } : {}),
   }),
+  // Llenar huecos: un lugar que se liberó, a cuánto se ofreció y a quién se le escribió.
+  oferta: (d) => {
+    const inicio = enteroOpcional(d.inicio, 'desde qué hora es', 0, MINUTOS_DIA), fin = enteroOpcional(d.fin, 'hasta qué hora es', 0, MINUTOS_DIA), salida = fechaOpcional(d.salida, 'el día de salida');
+    if (!salida && (inicio === undefined || fin === undefined || fin <= inicio)) mal('Falta de qué hora a qué hora es.');
+    return {
+      inicio, fin, salida, precio: plata(d.precio, 'el precio'), antes: plata(d.antes, 'el precio de siempre'),
+      avisados: lista(d.avisados, 'a quién se le escribió', 120, (a) => ({ clienteId: texto(a.clienteId, 'el cliente', 80), clienteNombre: textoLibre(a.clienteNombre, 'el nombre', 120), telefono: textoLibre(a.telefono, 'el teléfono', 40), el: fecha(a.el, 'cuándo se le escribió') })),
+    };
+  },
 };
 
 /** `datos` limpio, listo para guardar, o por qué no. */
@@ -251,7 +263,7 @@ export function normalizarDatos(tipo: TipoRegistro, datos: unknown): Resultado<D
 const EXIGE: Partial<Record<TipoRegistro, ('reservaId' | 'recursoId' | 'fecha')[]>> = {
   jugadores: ['reservaId'], hoja: ['reservaId'], plan: ['reservaId'], entrega: ['reservaId'], uso: ['reservaId'], huesped: ['reservaId'], premio: ['reservaId'],
   // Con fecha, así las viejas dejan de volver en la lista.
-  llave: ['reservaId', 'fecha'],
+  llave: ['reservaId', 'fecha'], oferta: ['recursoId', 'fecha'],
   inventario: ['recursoId'], guia: ['recursoId'], contrato: ['recursoId'], serie: ['recursoId'], limpieza: ['recursoId', 'fecha'], gasto: ['fecha'], entrada: ['fecha'],
 };
 const FALTA = { reservaId: 'Elegí la reserva.', recursoId: 'Elegí la unidad.', fecha: 'Elegí la fecha.' };

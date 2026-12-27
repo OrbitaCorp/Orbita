@@ -38,7 +38,7 @@ const MOLDES: Record<string, Molde> = {
 }
 
 /** Opcionales que la demo muestra prendidos, para poder mirarlos. En un negocio real vienen apagados. */
-const PRENDIDOS: Record<string, ModulosElegidos> = { canchas: { fidelidad: true, faltas: true }, cabana: { fidelidad: true, contratos: true }, casa: { fidelidad: true }, depto: { fidelidad: true } }
+const PRENDIDOS: Record<string, ModulosElegidos> = { canchas: { fidelidad: true, faltas: true }, cabana: { fidelidad: true, contratos: true, huecos: true }, casa: { fidelidad: true }, depto: { fidelidad: true } }
 
 /** El negocio de ejemplo de un subrubro. */
 export function negocioDeEjemplo(rubro: string): NegocioAlquiler {
@@ -118,11 +118,18 @@ function conHistoria(n: NegocioAlquiler, l: Reserva[]): Reserva[] {
   }), ...l]
 }
 
+/** Alguien que avisó que no viene, para mirar Llenar huecos. */
+const seCayo = (n: NegocioAlquiler): Reserva[] => {
+  const r = { clienteId: 'k2', estado: 'cancelada' as const, creada: sumarDias(HOY, -6), extras: [], sena: 0, senaPagada: false, saldoPagado: false }
+  if (n.rubro === 'canchas') return [{ ...r, id: 'rc-hoy', unidadId: 'u1', fecha: HOY, inicio: 1200, fin: 1260, total: 51800 }, { ...r, id: 'rc-jue', clienteId: 'k4', unidadId: 'u3', fecha: sumarDias(HOY, 5), inicio: 1260, fin: 1320, total: 41400 }]
+  return []
+}
+
 /** Las reservas de ejemplo de un subrubro. Por mes no hay: se administra con contratos. */
 export const reservasDeEjemplo = (rubro: string): Reserva[] => {
   const n = negocioDeEjemplo(rubro)
   if (n.propiedades.length > 0 && n.propiedades.every(p => p.modalidad === 'mes')) return []
-  const base = conHistoria(n, conEvento(rubro, reservasDe(n)))
+  const base = [...conHistoria(n, conEvento(rubro, reservasDe(n))), ...seCayo(n)]
   return [...base, ...fijosDeEjemplo(n, base).nuevas]
 }
 

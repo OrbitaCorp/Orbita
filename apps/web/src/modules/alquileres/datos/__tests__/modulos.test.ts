@@ -24,7 +24,7 @@ describe('los módulos de cada subrubro', () => {
     expect([...MODULOS_ORDEN].filter(m => !usados.has(m))).toEqual(['fidelidad', 'faltas'])
   })
   it('el dueño apaga uno de fábrica y prende uno opcional; lo que no es de su rubro no aparece aunque esté guardado', () => {
-    expect(ids('canchas', { lluvia: false, gastos: true, contratos: true })).toEqual(['fijos', 'jugadores', 'consumos', 'gastos'])
+    expect(ids('canchas', { lluvia: false, gastos: true, contratos: true })).toEqual(['fijos', 'huecos', 'jugadores', 'consumos', 'gastos'])
   })
   it('de lo guardado lee solo interruptores de módulos que existen', () => {
     expect(leerModulos({ lluvia: false, otro: true, gastos: 'si' })).toEqual({ lluvia: false })

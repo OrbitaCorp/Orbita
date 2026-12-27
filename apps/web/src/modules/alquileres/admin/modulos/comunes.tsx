@@ -30,6 +30,8 @@ export interface PropsModulo {
   /** Cobrar, mover o cancelar la reserva misma (la plata del alquiler va siempre ahí). */
   onCambiarReserva: Cambiar
   onVerReserva: (id: string) => void
+  /** Cargar una reserva nueva (Llenar huecos: al que dijo que sí). */
+  onReservar?: (r: Reserva, c: Cliente) => Promise<string | null>
   /** Solo Fidelidad y Faltas: cada persona con lo que juntó y lo que faltó, y cómo guardar la regla. */
   personas?: Persona[]
   onConfigurar?: (c: Partial<NegocioAlquiler>, texto?: string) => Promise<string | null>

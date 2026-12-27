@@ -14,6 +14,8 @@ export interface Accesos {
   personas?: Persona[]
   conFidelidad?: boolean
   conFaltas?: boolean
+  /** Con Llenar huecos prendido: ofrecer a otros el lugar que dejó una reserva cancelada. */
+  onOfrecer?: (reservaId: string) => void
   /** Un turno fijo. Falta si ese rubro no los usa o la API todavía no los guarda. */
   crearSerie?: (s: NuevaSerie) => Promise<string | null>
   /** Alquilar por mes un alojamiento. Falta por lo mismo. */

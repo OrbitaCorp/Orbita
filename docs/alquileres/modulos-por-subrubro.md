@@ -12,6 +12,7 @@ subrubro prende los suyos.
 | Módulo | Para qué | Subrubros que lo traen prendido |
 |---|---|---|
 | Turnos fijos | Mismo día y hora todas las semanas | Canchas, salas de ensayo, boxes |
+| Llenar huecos | Alguien no viene: ofrecer ese lugar a quien más probable es que lo tome | Canchas; opcional en lo que va por hora y por noche |
 | Lluvia | Avisar y reubicar a los afectados | Canchas |
 | Jugadores | Quién juega y quién pagó su parte | Canchas |
 | Consumos | Cobrar lo que no es el alquiler | Canchas, sala de reuniones, cabañas, hostel, camping, pelotero |

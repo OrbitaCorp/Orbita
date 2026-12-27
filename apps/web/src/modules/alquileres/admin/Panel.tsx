@@ -38,6 +38,7 @@ import { personasDe, unirVisitas, visitasDe } from '../datos/fidelidad'
 import { EstiloPanelAlquileres } from './piezas'
 import { reservasDe } from './ListaReservas'
 import { esModulo, infoDeModulo, modulosOfrecidos, modulosPrendidos, type ModuloId } from '../datos/modulos'
+import { liberados, tituloDeHueco } from '../datos/huecos'
 import { deTipo, type DatosDe, type NuevaSerie } from '../datos/registros'
 import { DE_LA_RESERVA, ICONOS_DE_MODULO, MODULOS_PANTALLAS } from './modulos'
 import Modulos from './modulos/Modulos'
@@ -191,6 +192,10 @@ export default function Panel() {
   for (const x of (n.demo?.reservas[tipo] ?? []).slice(-3).reverse()) {
     avisos.push({ id: `nueva-${x.id}`, Icon: CalendarCheck, titulo: `${x.meses ? 'Nuevo contrato' : 'Nueva reserva'}: ${nombre(x)}`, detalle: cuandoDe(negocio, x), cuando: `Hoy ${hhmm(AHORA)}`, nueva: true, onAbrir: () => verReserva(x.id) })
   }
+  // Un lugar que se liberó es plata que se pierde por hora: va antes que las señas.
+  for (const h of modulosPrendidos(negocio).some(m => m.id === 'huecos') && n.registros ? liberados(negocio, reservas, HOY, AHORA).slice(0, 2) : []) {
+    avisos.push({ id: `hueco-${h.de}`, Icon: ICONOS.huecos, tono: 'aviso', titulo: `Se liberó ${unidadPorId(negocio, h.unidadId)?.nombre ?? ''}`, detalle: `${tituloDeHueco(h, HOY)} · ofrecelo a otros`, cuando: pesos(h.precio), nueva: true, onAbrir: () => irA('huecos', undefined, { de: h.de! }) })
+  }
   pendientes.slice(0, 3).forEach((x, i) => {
     avisos.push({ id: `sena-${x.id}`, Icon: Wallet, tono: 'aviso', titulo: `Seña pendiente: ${tipo === 'bloque' ? tituloEvento(x.evento) : nombre(x)}`, detalle: `${pesos(x.sena)} · ${cuandoDe(negocio, x)}`, cuando: `Reservada el ${fechaCorta(x.creada)}`, nueva: i === 0, onAbrir: () => verReserva(x.id) })
   })
@@ -290,7 +295,7 @@ export default function Panel() {
   const accesos = n.registros ? modulosPrendidos(negocio).filter(m => DE_LA_RESERVA.includes(m.id)).map(m => ({ id: m.id, label: m.label, Icon: ICONOS[m.id] })) : []
 
   return (
-    <AccesosDeReserva.Provider value={{ accesos, onIr: (id, reservaId) => irA(id, undefined, { de: reservaId }), personas, conFidelidad, conFaltas, crearSerie: nuevaSerie, crearContrato: nuevoContrato, serieDe }}>
+    <AccesosDeReserva.Provider value={{ accesos, onIr: (id, reservaId) => irA(id, undefined, { de: reservaId }), personas, conFidelidad, conFaltas, crearSerie: nuevaSerie, crearContrato: nuevoContrato, serieDe, onOfrecer: prendido('huecos') && n.registros ? id => irA('huecos', undefined, { de: id }) : undefined }}>
     <LayoutPanel producto="Alquileres" negocio={negocio.nombre} rubro={rubroPorKey(negocio.rubro).label} fecha={fechaDelHeader()} items={items} activo={vista} tab={tab} onIr={ir} sitio={real ? '/' : ruta('inicio', tipo)}
       avisos={cargando ? [] : avisos} busqueda={busqueda} buscar={`Buscar ${palabras.clientes === 'eventos' ? 'eventos' : palabras.clientes}, reservas o secciones`} usuario={usuario} pieCuenta={real ? <EspaciosEnReservas /> : undefined} cargando={cargando} sinTira>
       <EstiloPanelAlquileres />
@@ -363,7 +368,7 @@ export default function Panel() {
             <Pantalla key={`${k}:${negocio.rubro}:${vista}:${deReserva ?? ''}`} negocio={negocio} reservas={n.reservas} clientes={clientes} real={real} modulo={infoDeModulo(negocio.rubro, vista)} registros={n.registros ?? []} reservaInicial={deReserva}
               crear={(r, texto) => conMotivo(() => mod.crear(r), texto)} cambiar={(r, c, texto) => conMotivo(() => mod.cambiar(r, c), texto)} borrar={(r, texto) => conMotivo(() => mod.borrar(r), texto)}
               crearSerie={s => conMotivo(() => mod.crearSerie(s), 'Quedó agendado', 'Las próximas semanas ya figuran en la agenda.')} terminarSerie={r => conMotivo(() => mod.terminarSerie(r), 'Quedó terminado', 'Lo que quedaba por delante sin pagar quedó libre.')}
-              onCambiarReserva={cambiar} onVerReserva={verReserva} personas={personas} onConfigurar={(c, texto) => conMotivo(() => n.configurar(tipo, c), texto)} />
+              onCambiarReserva={cambiar} onVerReserva={verReserva} onReservar={reservar} personas={personas} onConfigurar={(c, texto) => conMotivo(() => n.configurar(tipo, c), texto)} />
           )}
           {vista === 'configuracion' && tab === 'negocio' && <Negocio key={k} negocio={negocio} onGuardar={onGuardar} />}
           {vista === 'configuracion' && tab === 'horarios' && <Horarios key={k} negocio={negocio} onGuardar={onGuardar} />}

@@ -5,7 +5,7 @@
 // no vino) va al final y pregunta en una ventana aparte, con lo que pasa en
 // cada respuesta.
 import { useContext, useState } from 'react'
-import { ArrowRight, Ban, CalendarRange, Check, Lock, MessageCircle, Phone, Repeat, Undo2, UserX, Wallet } from 'lucide-react'
+import { ArrowRight, Ban, CalendarRange, Check, Lock, Megaphone, MessageCircle, Phone, Repeat, Undo2, UserX, Wallet } from 'lucide-react'
 import { MESES, fechaCorta, fechaLarga, hhmm } from '@/lib/reservas/fechas'
 import { pesos } from '@/lib/reservas/precio'
 import { Modal } from '@/design-system/reservas/piezas'
@@ -59,7 +59,7 @@ const CSS = `
 
 export function Detalle({ negocio, reservas, reserva: r, cliente, onCerrar, onCambiar }: { negocio: NegocioAlquiler; reservas: Reserva[]; reserva: Reserva; cliente?: Cliente; onCerrar: () => void; onCambiar: Cambiar }) {
   const modulos = useContext(AccesosDeReserva)
-  const [ventana, setVentana] = useState<null | 'pago' | 'mes' | 'mover' | 'cancelar' | 'novino' | 'realizada'>(null)
+  const [ventana, setVentana] = useState<null | 'pago' | 'mes' | 'mover' | 'cancelar' | 'novino' | 'realizada' | 'liberado'>(null)
   const u = unidadPorId(negocio, r.unidadId)
   const i = negocio.propiedades.findIndex(p => p.id === r.unidadId)
   const prop = negocio.propiedades[i]
@@ -91,7 +91,12 @@ export function Detalle({ negocio, reservas, reserva: r, cliente, onCerrar, onCa
 
   const hacer = (cambio: Parameters<Cambiar>[1], aviso: string) => { void onCambiar(r.id, cambio, aviso); onCerrar() }
   const realizar = (metodo: MetodoDePago | null) => hacer({ estado: 'completada', ...(metodo ? { saldoPagado: true, pagado: r.total, pagoMetodo: metodo } : {}) }, mensual ? 'Contrato terminado.' : metodo || !saldo ? 'Marcada como realizada.' : `Marcada como realizada. El saldo de ${pesos(saldo)} sigue en "Por cobrar".`)
-  const cancelar = (mantenerSena?: boolean) => hacer({ estado: 'cancelada', ...(mantenerSena !== undefined ? { mantenerSena } : {}) }, mantenerSena === undefined ? 'Reserva cancelada. El lugar quedó libre.' : mantenerSena ? 'Reserva cancelada, sin devolución. El lugar quedó libre.' : `Reserva cancelada. Acordate de devolver ${pesos(pagado)}: Órbita no hace la transferencia.`)
+  // Cancelada con tiempo, ese lugar todavía se puede vender: se pregunta ahí mismo.
+  const alCancelar = (cambio: Parameters<Cambiar>[1], aviso: string) => {
+    if (!modulos.onOfrecer || mensual || ev || empezo) { hacer(cambio, aviso); return }
+    void onCambiar(r.id, cambio, aviso).then(motivo => (motivo === null ? setVentana('liberado') : setVentana(null)))
+  }
+  const cancelar = (mantenerSena?: boolean) => alCancelar({ estado: 'cancelada', ...(mantenerSena !== undefined ? { mantenerSena } : {}) }, mantenerSena === undefined ? 'Reserva cancelada. El lugar quedó libre.' : mantenerSena ? 'Reserva cancelada, sin devolución. El lugar quedó libre.' : `Reserva cancelada. Acordate de devolver ${pesos(pagado)}: Órbita no hace la transferencia.`)
   const cerrar = () => (saldo > 0 && !mensual ? setVentana('realizada') : realizar(null))
 
   if (ventana === 'pago') return <RegistrarPago reserva={r} quien={`${quien} · ${cuando}`} onCerrar={() => setVentana(null)} onCambiar={onCambiar} />
@@ -102,8 +107,12 @@ export function Detalle({ negocio, reservas, reserva: r, cliente, onCerrar, onCa
     return <Pregunta titulo={`¿Te pagó los ${pesos(totalMes)}?`} texto={`Los ${cuenta(delMes.length, 'turno', 'turnos')} de ${mesTxt} que faltan: ${delMes.map(x => fechaCorta(x.fecha!)).join(', ')}.`} volver="Volver" onVolver={() => setVentana(null)}
       respuestas={MEDIOS.map(m => ({ label: m.id === 'OTRO' ? 'De otra forma' : m.label, Icon: m.Icon, onElegir: () => void cobrarMes(m.id) }))} />
   }
+  if (ventana === 'liberado') {
+    return <Pregunta titulo="Quedó libre. ¿Se lo ofrecés a otros?" texto={`Te armamos la lista de quiénes pueden querer ${estadia ? 'esas noches' : 'ese horario'}, con el mensaje escrito.`} volver="Ahora no" onVolver={onCerrar}
+      respuestas={[{ label: 'Sí, ver a quién', detalle: 'Con descuento, si querés.', Icon: Megaphone, /* Sin cerrar antes: cerrar también cambia la dirección y le ganaba a esta. */ onElegir: () => modulos.onOfrecer?.(r.id) }]} />
+  }
   if (ventana === 'cancelar') {
-    return <Pregunta titulo={`¿Cancelar ${que} de ${quien}?`} onVolver={() => setVentana(null)} texto={`El lugar queda libre y no se puede deshacer.${cliente?.email ? ' Le avisamos por email.' : ''}${pagado > 0 ? ` Ya pagó ${pesos(pagado)}: ¿qué hacés con esa plata?` : ''}`}
+    return <Pregunta titulo={`¿Cancelar ${que} de ${quien}?`} onVolver={() => setVentana(null)} texto={`${fijas.length ? `Se cancela solo el ${fechaCorta(r.fecha!)}: los demás turnos siguen. ` : ''}El lugar queda libre y no se puede deshacer.${cliente?.email ? ' Le avisamos por email.' : ''}${pagado > 0 ? ` Ya pagó ${pesos(pagado)}: ¿qué hacés con esa plata?` : ''}`}
       respuestas={pagado > 0 ? [
         { label: `Se la devuelvo`, detalle: `Le transferís vos los ${pesos(pagado)}: Órbita no mueve la plata.`, peligro: true, Icon: Undo2, onElegir: () => cancelar(false) },
         { label: 'Me la quedo', detalle: 'Cancelar sin devolver, según tus reglas.', peligro: true, Icon: Wallet, onElegir: () => cancelar(true) },
@@ -179,7 +188,7 @@ export function Detalle({ negocio, reservas, reserva: r, cliente, onCerrar, onCa
         )}
         {activa && (
           <div className="alf-final">
-            <button type="button" onClick={() => setVentana('cancelar')}><Ban size={17} aria-hidden /> Cancelar {mensual ? 'contrato' : ev ? 'evento' : 'reserva'}</button>
+            <button type="button" onClick={() => setVentana('cancelar')}><Ban size={17} aria-hidden /> {fijas.length ? 'Este día no viene' : `Cancelar ${mensual ? 'contrato' : ev ? 'evento' : 'reserva'}`}</button>
             {modulos.conFaltas && r.estado === 'confirmada' && !mensual && empezo && <button type="button" onClick={() => setVentana('novino')}><UserX size={17} aria-hidden /> No vino</button>}
           </div>
         )}

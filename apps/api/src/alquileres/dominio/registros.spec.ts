@@ -28,7 +28,8 @@ const EJEMPLOS: Record<TipoRegistro, Record<string, unknown>> = {
   contrato: { inquilino: 'Lucía', telefono: '', email: 'a@b.c', documento: '1', garante: 'Pedro', patente: 'AC1', inicio: '2026-08-01', fin: '2028-08-01', diaPago: 10, precios: [{ desde: '2026-08', monto: 480000 }], expensas: [{ desde: '2026-08', monto: 0 }, { desde: '2026-12', monto: 20000 }], cadaMeses: 4, indice: 'IPC', deposito: 480000, depositoDevueltoEl: '2028-08-02', terminadoEl: '2028-08-01', notas: 'x', pagos: [{ id: 'a', periodo: '2026-08', monto: 480000, metodo: 'EFECTIVO', fecha: '2026-08-05' }] },
   arreglo: { titulo: 'Calefón', detalle: 'Pierde', quien: 'Sosa', costo: 55000, resueltoEl: '2026-12-27' },
   premio: { clienteId: 'c1', clienteNombre: 'Ana', descuento: 80000, usos: [{ reservaId: 'r1', cantidad: 1 }, { reservaId: 'r2', cantidad: 4 }] },
-  ficha: { clienteId: 'c1', clienteNombre: 'Ana', telefono: '3757', bloqueado: true, motivo: 'No vino', perdonadas: ['r1'] },
+  ficha: { clienteId: 'c1', clienteNombre: 'Ana', telefono: '3757', bloqueado: true, motivo: 'No vino', perdonadas: ['r1'], sinAvisos: true },
+  oferta: { inicio: 1200, fin: 1260, salida: '2026-12-29', precio: 41400, antes: 51800, avisados: [{ clienteId: 'c1', clienteNombre: 'Ana', telefono: '3757', el: '2026-12-27' }] },
   llave: { entro: 910, salio: 600 },
 };
 const motivo = (tipo: TipoRegistro, datos: unknown) => { const r = normalizarDatos(tipo, datos); return r.ok ? null : r.motivo; };
