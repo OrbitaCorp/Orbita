@@ -71,6 +71,7 @@ export function recorridoTurnosDe(clave: string, r: RubroTurnos, q: QuienMira = 
     case 'clientes': return { titulo: esSalud(r) ? 'Pacientes' : 'Clientes', pasos: [
       ...si(q.puedeAgendar, { donde: { boton: 'Agregar' }, alTocar: 'clientes/nuevo', titulo: `Sumá un ${cliente}`, texto: 'Quien reserva en tu página se agrega solo. Acá cargás a los que ya tenías.' }),
       { donde: { ayuda: 'turnos-buscar-cliente' }, titulo: 'Encontrá a cualquiera', texto: 'Buscá por nombre, o mirá quiénes vienen seguido y quiénes son nuevos.' },
+      { donde: { ayuda: 'turnos-ver-como' }, titulo: 'Mirala como prefieras', texto: 'En renglones, en tarjetas o como una libreta. Queda guardado como lo dejes.', opcional: true },
       { titulo: 'Cada uno tiene su ficha', texto: 'Tocá a alguien de la lista y vas a ver su próximo turno, su historial y sus notas.' },
     ] }
 
@@ -118,10 +119,10 @@ export function recorridoTurnosDe(clave: string, r: RubroTurnos, q: QuienMira = 
 
     // ── Reservas ──
     case 'reglas': return { titulo: 'las Reglas de reserva', pasos: [
-      { donde: { texto: 'Cuándo se puede reservar', tarjeta: true }, titulo: 'Con cuánta anticipación', texto: 'Para que nadie te reserve a último momento, ni con meses de más.' },
-      { donde: { texto: 'Confirmación', tarjeta: true }, titulo: 'Quién confirma', texto: 'Que el turno quede confirmado solo, o que lo revises vos primero.' },
-      { donde: { texto: 'Seña', tarjeta: true }, titulo: 'Pedir seña', texto: 'Si querés, pedí una parte para reservar. Ayuda a que no falten.' },
-      { donde: { texto: 'Cancelaciones y cambios', tarjeta: true }, titulo: 'Hasta cuándo cancelan', texto: 'Elegí hasta cuántas horas antes pueden cancelar o mover su turno.' },
+      { donde: { ayuda: 'reglas-horarios' }, titulo: 'Con cuánta anticipación', texto: 'Tocá lo que quieras cambiar. Acá elegís con cuánto tiempo antes te pueden reservar.' },
+      { donde: { ayuda: 'reglas-reservan' }, titulo: 'Quién confirma', texto: 'Que el turno quede confirmado solo, o que lo revises vos primero.' },
+      { donde: { ayuda: 'reglas-sena' }, titulo: 'Seña y cancelaciones', texto: 'Si pedís una parte para reservar, y hasta cuándo pueden cancelar o mover su turno.' },
+      { donde: { ayuda: 'turnos-ver-como' }, titulo: 'Miralas como prefieras', texto: 'En palabras, en renglones o en tablero. Queda guardado como lo dejes.', opcional: true },
     ] }
 
     case 'mensajes': return { titulo: 'los recordatorios', pasos: [

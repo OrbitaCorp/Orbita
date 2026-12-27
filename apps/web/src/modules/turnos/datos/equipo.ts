@@ -12,7 +12,7 @@
 // invitaciones de verdad.
 import { esSalud, type Recurso, type RubroTurnos } from '@/modules/turnos/datos'
 import { diasEntre, esISO, iso, type ISO } from '@/lib/reservas/fechas'
-import { fechaDe, fechaLarga, lunesDe, type TurnoAgenda } from './agenda'
+import { fechaDe, fechaCorta, fechaLarga, lunesDe, type TurnoAgenda } from './agenda'
 
 // ─── Permisos ────────────────────────────────────────────────────────────────
 
@@ -473,6 +473,20 @@ export function facturadoEntre(desde: number, hasta: number, turnosDelDia: (dia:
   let total = 0, turnos = 0
   for (let d = desde; d <= hasta; d++) for (const t of turnosDelDia(d)) if (t.estado === 'completado') { total += t.precio; turnos++ }
   return { total, turnos }
+}
+
+export interface Entrada { desde: number; label: string; /** Para el eje de un gráfico. */ corto: string; valor: number }
+
+/** Lo que entró, día por día; en períodos de más de una semana, por semana (de lunes a domingo). */
+export function entradasDe(desde: number, hasta: number, turnosDelDia: (dia: number) => TurnoAgenda[]): Entrada[] {
+  const porDia = hasta - desde < 7
+  const out: Entrada[] = []
+  for (let d = desde; d <= hasta;) {
+    const fin = porDia ? d : Math.min(lunesDe(d) + 6, hasta)
+    out.push({ desde: d, label: d === 0 && porDia ? 'Hoy' : entreTxt(d, fin), corto: fechaCorta(d), valor: facturadoEntre(d, fin, turnosDelDia).total })
+    d = fin + 1
+  }
+  return out
 }
 
 /**

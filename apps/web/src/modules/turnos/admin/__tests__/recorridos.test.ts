@@ -73,6 +73,6 @@ describe('lo que señalan existe en las pantallas', () => {
       if (donde) vistos.add('ayuda' in donde ? `data-ayuda="${donde.ayuda}"` : 'boton' in donde ? donde.boton : donde.texto)
     }
   }
-  it.each([...vistos])('%s', v => { expect(fuente.includes(v), `ninguna pantalla muestra «${v}»`).toBe(true) })
+  it.each([...vistos])('%s', v => { expect(fuente.includes(v) || fuente.includes(v.replace(/^data-ayuda="(.+)"$/, "'data-ayuda': '$1'")), `ninguna pantalla muestra «${v}»`).toBe(true) })
   it.each(CLAVES_DE_FORMULARIO)('el formulario %s ofrece su guía', c => { expect(fuente).toContain(`<VerTutorial clave="${c}" />`) })
 })

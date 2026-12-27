@@ -1,0 +1,153 @@
+// "Ver como": qué se guarda, y que todas las formas de un módulo muestren lo mismo.
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { RUBROS_TURNOS, esSalud, rubroPorKey, type Cliente } from '../../datos'
+import { fijarReloj } from '../../horario'
+import type { TurnoAgenda } from '../../datos/agenda'
+import { agruparClientes, diasSinVenir, porLetra } from '../../datos/clientes'
+import { ahoraYDespues, nombreCorto, pasoSiguiente, ratosLibres, ratosTxt } from '../../datos/dia'
+import { entradasDe } from '../../datos/equipo'
+import { BENEFICIOS_INICIALES, POLITICA_INICIAL } from '../../datos/negocio'
+import { AgendaLibreta, AgendaPorEstado, AgendaTablero } from '../AgendaFormas'
+import { gruposDeReglas, type CtxReglas, type Regla, type Reglas } from '../configuracion/reglas'
+import { ReglasFormas } from '../configuracion/ReglasFormas'
+import { FORMAS_DE, claveDeFormas, parsearFormas } from '../formas'
+
+const texto = (h: string) => h.replace(/<style>[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').replace(/ ([.,;])/g, '$1')
+beforeEach(() => fijarReloj({ hoy: '2026-12-05', minutos: 11 * 60 }))
+afterEach(() => fijarReloj(null))
+
+describe('lo guardado', () => {
+  it('lee lo que eligió cada uno e ignora lo que no existe', () => {
+    expect(parsearFormas('{"agenda":"libreta","clientes":"columnas","otro":"tablero","reglas":"tablero"}')).toEqual({ agenda: 'libreta', reglas: 'tablero' })
+    for (const roto of [null, '', 'no es json', 'null', '[]', '3']) expect(parsearFormas(roto)).toEqual({})
+  })
+  it('es de cada persona, y la demo tiene la suya', () => {
+    expect(new Set([claveDeFormas('a'), claveDeFormas('b'), claveDeFormas()]).size).toBe(3)
+  })
+  it('las de fábrica', () => {
+    expect(Object.fromEntries(Object.entries(FORMAS_DE).map(([m, f]) => [m, f[0]]))).toEqual({
+      agenda: 'columnas', clientes: 'renglones', servicios: 'renglones', equipo: 'renglones', espacios: 'renglones', ganancias: 'renglones', reglas: 'palabras',
+    })
+  })
+})
+
+const turno = (id: string, inicio: number, estado: TurnoAgenda['estado'], extra: Partial<TurnoAgenda> = {}): TurnoAgenda =>
+  ({ id, recursoId: 'r1', dia: 0, inicio, duracion: 30, clienteId: id, servicio: 'Corte', precio: 1000, estado, ...extra }) as TurnoAgenda
+
+describe('el día', () => {
+  const turnos = [turno('a', 600, 'completado'), turno('b', 645, 'en-curso'), turno('c', 720, 'confirmado'), turno('d', 750, 'pendiente'), turno('e', 690, 'cancelado')]
+  it('quién está y quién sigue', () => {
+    const { ahora, sigue } = ahoraYDespues(turnos, 'r1', 0)
+    expect([ahora?.id, sigue?.id]).toEqual(['b', 'c'])
+    expect(ahoraYDespues(turnos, 'r1', 1)).toMatchObject({ ahora: null, sigue: { id: 'a' } })
+    expect(ahoraYDespues(turnos, 'r1', -1)).toEqual({ ahora: null, sigue: null })
+  })
+  it('los ratos libres, de ahora en adelante y sin contar los cancelados', () => {
+    const ratos = ratosLibres(turnos, [[540, 780], [960, 1080]], 'r1', 0)
+    expect(ratos).toEqual([[675, 720], [960, 1080]])
+    expect(ratosTxt(ratos)).toBe('de 11:15 a 12:00 y de 16:00 a 18:00')
+    expect(ratosTxt([])).toBe('')
+    expect(ratosLibres(turnos, [[540, 780]], 'r1', -1)).toEqual([])
+  })
+  it('el paso que sigue: nunca atendido antes de la hora', () => {
+    expect(pasoSiguiente(turno('x', 900, 'pendiente'))?.estado).toBe('confirmado')
+    expect(pasoSiguiente(turno('x', 900, 'confirmado'))).toBeNull()
+    expect(pasoSiguiente(turno('x', 600, 'confirmado', { dia: 2 }))).toBeNull()
+    expect(pasoSiguiente(turno('x', 600, 'confirmado'))?.estado).toBe('completado')
+    expect(pasoSiguiente(turno('x', 645, 'en-curso'))?.estado).toBe('completado')
+    for (const e of ['completado', 'ausente', 'cancelado'] as const) expect(pasoSiguiente(turno('x', 600, e))).toBeNull()
+  })
+  it('los nombres cortos', () => {
+    expect([nombreCorto('Lucas Díaz', true), nombreCorto('Dra. Ana Ruiz', true), nombreCorto('Cabina 2', false)]).toEqual(['Lucas', 'Dra. Ana', 'Cabina 2'])
+  })
+
+  const rubro = rubroPorKey('barberia')
+  const props = {
+    rubro, dia: 0, turnos, recursos: [{ id: 'r1', nombre: 'Lucas Díaz', rol: 'Barbero', color: '#3B82F6', horario: '', dias: '', atiende: [] }],
+    jornada: () => [[540, 780], [960, 1080]] as [number, number][], nombreCliente: (id: string) => `Cliente ${id.toUpperCase()}`, puedeAgendar: true, editables: ['r1'],
+    onAbrir: () => {}, onNuevo: () => {}, onEstado: async () => {},
+  }
+  it('tablero', () => {
+    const t = texto(renderToStaticMarkup(createElement(AgendaTablero, { ...props, desde: 540, hasta: 1080 })))
+    for (const x of ['Lucas está con', 'hasta 11:15', 'Sigue Cliente C a las 12:00', 'Falta confirmar', 'Lugar libre hoy', 'Dar turno']) expect(t).toContain(x)
+  })
+  it('libreta y por estado muestran todos los turnos', () => {
+    const lib = texto(renderToStaticMarkup(createElement(AgendaLibreta, props)))
+    for (const id of 'ABCDE') expect(lib).toContain(`Cliente ${id}`)
+    expect(lib).toContain('Mañana')
+    const est = texto(renderToStaticMarkup(createElement(AgendaPorEstado, props)))
+    for (const id of 'ABCD') expect(est).toContain(`Cliente ${id}`)
+    expect(est).not.toContain('Cliente E')
+    expect(est).toContain('En el sillón 1')
+  })
+  it('sin permiso no ofrece nada para tocar de un paso', () => {
+    const sin = { ...props, editables: [], puedeAgendar: false }
+    expect(texto(renderToStaticMarkup(createElement(AgendaPorEstado, sin)))).not.toContain('Atendido ')
+    expect(texto(renderToStaticMarkup(createElement(AgendaTablero, { ...sin, desde: 540, hasta: 1080 })))).not.toContain('Dar turno')
+    expect(texto(renderToStaticMarkup(createElement(AgendaLibreta, sin)))).not.toContain('Anotar')
+  })
+})
+
+describe('los clientes', () => {
+  const c = (id: string, nombre: string, ultima: string) => ({ id, nombre, ultima, visitas: 1 }) as Cliente
+  it('cuánto hace que no vienen', () => {
+    expect([diasSinVenir('01/12'), diasSinVenir('05/12/25'), diasSinVenir('—')]).toEqual([4, 365, null])
+  })
+  it('hoy, los que se alejaron y los demás: cada uno en un solo grupo', () => {
+    const lista = [c('1', 'Ana', '01/12'), c('2', 'Beto', '01/09'), c('3', 'Caro', '01/09'), c('4', 'Dani', '—')]
+    const grupos = agruparClientes(lista, new Map([['3', turno('t', 700, 'confirmado')]]))
+    expect(grupos.map(g => [g.id, g.lista.map(x => x.id).join()])).toEqual([['hoy', '3'], ['lejos', '2'], ['demas', '1,4']])
+  })
+  it('por orden alfabético, la letra una sola vez', () => {
+    expect(porLetra([c('1', 'Óscar', ''), c('2', 'ana', ''), c('3', 'Olga', '')]).map(x => `${x.letra}:${x.c.nombre}`)).toEqual(['A:ana', 'O:Olga', ':Óscar'])
+  })
+})
+
+it('lo que entró: por día en la semana, por semana en el mes, y siempre suma lo mismo', () => {
+  const del = (d: number) => [turno(`t${d}`, 600, 'completado', { dia: d })]
+  const semana = entradasDe(-5, 0, del), mes = entradasDe(-34, 0, del)
+  expect(semana).toHaveLength(6)
+  expect(semana.at(-1)?.label).toBe('Hoy')
+  expect(mes.length).toBeLessThan(8)
+  expect(mes.reduce((s, e) => s + e.valor, 0)).toBe(35_000)
+})
+
+describe('las reglas dicen lo mismo en las tres formas', () => {
+  const base: Reglas = {
+    minAnt: 120, maxAnt: 30, buffer: 5, grilla: 30, confirmacion: 'auto', elegirRecurso: true, cualquiera: true, sena: true, senaTipo: 'pct', senaPct: 30, senaFijo: '5000',
+    reprogramar: true, reproHoras: 12, reproMax: 2, limite: 2, espera: true, esperaMin: 30, ausentes: true, obraSocial: true, dni: true, motivo: false,
+  }
+  const ctx = (o: Partial<CtxReglas> = {}): CtxReglas => ({
+    rubro: rubroPorKey('barberia'), real: true, v: base, set: () => {}, politica: POLITICA_INICIAL, ponerPolitica: () => {}, cuentas: BENEFICIOS_INICIALES, ponerCuenta: () => {},
+    ejemplo: { nombre: 'Corte', precio: 10000, duracion: 30 }, senaMonto: 3000, ...o,
+  })
+  const enTexto = (rs: (string | Regla)[]) => rs.filter((x): x is Regla => typeof x !== 'string').map(r => r.id).sort()
+
+  it.each(RUBROS_TURNOS.map(r => [r.key, r] as const))('%s: con seña, toda regla está en las palabras', (_, rubro) => {
+    for (const real of [true, false]) for (const g of gruposDeReglas(ctx({ rubro, real }))) {
+      expect(enTexto(g.texto), g.id).toEqual(g.reglas.map(r => r.id).sort())
+      for (const r of g.reglas) { expect(r.valor, r.id).not.toBe(''); expect(renderToStaticMarkup(createElement('div', null, r.editor(() => {})))).toContain('<button') }
+    }
+  })
+  it('se lee de corrido', () => {
+    const t = texto(renderToStaticMarkup(createElement(ReglasFormas, { forma: 'palabras', grupos: gruposDeReglas(ctx()) })))
+    expect(t).toContain('Tus clientes reservan con 2 horas de anticipación y hasta 30 días antes. Ven un horario cada 30 min, con 5 min de margen entre turnos.')
+    expect(t).toContain('El turno se confirma solo. Tus clientes eligen con quién atenderse y pueden tener hasta 2 turnos a la vez.')
+    expect(t).toContain('Para reservar pagan una seña del 30%.')
+  })
+  it('sin seña no se habla de qué pasa con ella, y los valores raros de la API se muestran', () => {
+    const [h, , s] = gruposDeReglas(ctx({ v: { ...base, sena: false, minAnt: 90 } }))
+    expect(enTexto(s.texto)).not.toContain('fuera')
+    expect(h.reglas[0].valor).toBe('90 min')
+  })
+  it('los datos del paciente, solo en salud', () => {
+    for (const r of RUBROS_TURNOS) expect(gruposDeReglas(ctx({ rubro: r })).some(g => g.reglas.some(x => x.id === 'datos'))).toBe(esSalud(r))
+  })
+  it.each(['renglones', 'tablero'] as const)('%s muestra todas con su valor', forma => {
+    const grupos = gruposDeReglas(ctx())
+    const t = texto(renderToStaticMarkup(createElement(ReglasFormas, { forma, grupos })))
+    for (const r of grupos.flatMap(g => g.reglas)) { expect(t).toContain(r.label); expect(t).toContain(r.valor) }
+  })
+})

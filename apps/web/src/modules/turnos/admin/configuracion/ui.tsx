@@ -25,9 +25,9 @@ export const CSS_UI_CONFIG = `
   .rvp .rv-kpi-cab { margin-bottom: 10px; }
 
   /* ── El lugar que ocupa cada pantalla ──
-     Todo el ancho del monitor, desde la izquierda, también en configuración (el kit la corta en 880 px y la centra).
-     Qué va en cada columna lo decide cada pantalla según lo que muestra: no hay un molde único. */
-  .rvp .rv-pagina { --rv-ancho: 1840px; margin: 0; }
+     El mismo en todas, también en configuración (el kit la corta en 880 px): 1280 y centrado. A todo el monitor
+     los datos quedaban lejos entre sí. Se saca la variable en vez de pisarla porque los modales heredan --rv-ancho. */
+  .rvp .rv-pagina { --rv-ancho: initial; }
   @media (min-width: 769px) {
     /* tu-llena: la pantalla llega hasta abajo aunque haya poco para mostrar. */
     .rvp-vista:has(> .tu-llena) { min-height: 100%; display: flex; flex-direction: column; }

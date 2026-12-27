@@ -18,8 +18,9 @@ import { ErrorCampo, Borrar, CamposAgenda, IconoRecurso, agendaDeForm, agendaFor
 import { COLORES_EQUIPO, type Persona } from '../datos/equipo'
 import { avisoDeAgendas, type PlanDelPanel } from '../datos/planes'
 import AvisoPlan from './AvisoPlan'
+import { useForma } from './VerComo'
 
-// Las tarjetas de una agenda (una persona en Equipo, un espacio acá): la misma grilla y las mismas piezas.
+// Una agenda (una persona en Equipo, un espacio acá) es una tarjeta; en renglones (data-forma), en la compu, una fila.
 export const CSS_ESPACIOS = `
   .tu-eq-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
   .tu-eq-card { display: flex; flex-direction: column; }
@@ -31,16 +32,18 @@ export const CSS_ESPACIOS = `
   .tu-eq-pie { display: flex; gap: 8px; margin-top: auto; padding-top: 12px; }
   .tu-eq-pie > .rv-btn { flex: 1; }
   @media (max-width: 480px) { .tu-eq-grid { grid-template-columns: minmax(0, 1fr); } }
-  /* En la compu, un renglón por persona (o por espacio): quién, cuándo atiende, cómo cobra y qué se puede hacer. */
+  .tu-eq-grid[data-forma='tablero'] > .tu-eq-card { padding: 20px 22px; border: none; border-radius: 18px; background: var(--tuf-pieza); }
+  .tu-eq-grid[data-forma='tablero'] .tu-eq-cab b { font-size: 17px; }
+  /* En renglones: quién, cuándo atiende, cómo cobra y qué se puede hacer. */
   @media (min-width: 1100px) {
-    .tu-eq-grid { gap: 0; grid-template-columns: minmax(0, 1fr); border: 1px solid var(--color-border); border-radius: var(--rv-r); background: var(--color-bg); }
-    .tu-eq-card { display: grid; grid-template-columns: minmax(200px, 1.1fr) minmax(0, 1.5fr) minmax(0, 1.2fr) 230px; gap: 28px; align-items: center; min-height: 84px; padding: 14px 20px; border: 0; border-top: 1px solid var(--color-border); border-radius: 0; background: none; }
-    .tu-eq-card:first-child { border-top-color: transparent; }
-    .tu-eq-cab { margin: 0; }
-    .tu-eq-medio > .tu-eq-linea:last-child, .tu-eq-cobra > .tu-eq-linea { margin: 0; }
-    .tu-eq-medio > .tu-eq-linea + .tu-eq-linea { color: var(--color-muted); }
-    .tu-eq-pie { margin: 0; padding: 0; justify-content: flex-end; }
-    .tu-eq-pie > .rv-btn { flex: 0 1 auto; }
+    .tu-eq-grid[data-forma='renglones'] { gap: 0; grid-template-columns: minmax(0, 1fr); border: 1px solid var(--color-border); border-radius: var(--rv-r); background: var(--color-bg); }
+    [data-forma='renglones'] > .tu-eq-card { display: grid; grid-template-columns: minmax(200px, 1.1fr) minmax(0, 1.5fr) minmax(0, 1.2fr) 230px; gap: 28px; align-items: center; min-height: 84px; padding: 14px 20px; border: 0; border-top: 1px solid var(--color-border); border-radius: 0; background: none; }
+    [data-forma='renglones'] > .tu-eq-card:first-child { border-top-color: transparent; }
+    [data-forma='renglones'] .tu-eq-cab { margin: 0; }
+    [data-forma='renglones'] :is(.tu-eq-medio > .tu-eq-linea:last-child, .tu-eq-cobra > .tu-eq-linea) { margin: 0; }
+    [data-forma='renglones'] .tu-eq-medio > .tu-eq-linea + .tu-eq-linea { color: var(--color-muted); }
+    [data-forma='renglones'] .tu-eq-pie { margin: 0; padding: 0; justify-content: flex-end; }
+    [data-forma='renglones'] .tu-eq-pie > .rv-btn { flex: 0 1 auto; }
   }
 `
 
@@ -90,6 +93,7 @@ const espacioNuevo = (recursos: Recurso[]): Recurso => ({
 })
 
 export default function Espacios({ rubro, semana, recursos, turnos, jornada, personas, onGuardar, onBorrar, plan, onVerPlanes, alta = false }: Props) {
+  const { forma, verComo } = useForma('espacios')
   const aviso = avisoDeAgendas(plan, recursos.length)
   const lleno = aviso?.tipo === 'frena'
   const [editando, setEditando] = useState<Recurso | null>(() => (alta && !lleno ? espacioNuevo(recursos) : null))
@@ -108,7 +112,9 @@ export default function Espacios({ rubro, semana, recursos, turnos, jornada, per
 
       {aviso && onVerPlanes && <AvisoPlan aviso={aviso} onVerPlanes={onVerPlanes} />}
 
-      <div className="tu-eq-grid">
+      {verComo}
+
+      <div className="tu-eq-grid" data-forma={forma}>
         {recursos.map(r => {
           const tramos = jornada(r.id)
           const quien = personas.filter(p => p.recursoId === r.id)

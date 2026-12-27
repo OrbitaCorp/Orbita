@@ -80,6 +80,8 @@ import { TutorialTurnosProvider, useTutorialTurnos } from './TutorialTurnos'
 import { funcionesDe } from './avanzado/datosAvanzado'
 import { avisoDeAgendas, avisoDeEquipo, avisoDeFinDePrueba, type PlanDelPanel } from '../datos/planes'
 import { CSS_UI_CONFIG } from './configuracion/ui'
+import { claveDeFormas } from './formas'
+import { CSS_FORMAS, ClaveFormas } from './VerComo'
 import { SUBS_CONFIG, TABS_VIEJAS, type TabConfig } from './configuracion/datos'
 import { CSS_PIEZAS_PANEL, MensajeWhatsApp } from './piezasPanel'
 import { aEstaHora, ahoraCorto, cuandoTxt, fechaLarga, indiceDia, libresPorTramo, tieneTelefono, type MensajeWA, type NuevoTurnoPre, type ServicioBase, type ServicioPanel, type TurnoAgenda } from '../datos/agenda'
@@ -94,7 +96,7 @@ import { seccionesVisibles, type Vista } from './secciones'
 import { useEnApp } from '@/lib/app/enApp'
 
 // Las hojas que comparten varias pantallas se montan una sola vez acá; lo propio de cada pantalla lo monta ella.
-const CSS_PANEL = CSS_UI_CONFIG + CSS_PIEZAS_PANEL + CSS_ESPACIOS + CSS_PAGO + `
+const CSS_PANEL = CSS_UI_CONFIG + CSS_FORMAS + CSS_PIEZAS_PANEL + CSS_ESPACIOS + CSS_PAGO + `
   /* La franja de "estás viendo el panel de otra persona". */
   .tu-como { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; flex-shrink: 0; padding: 8px 16px; font-size: 13px; line-height: 1.4; color: var(--chip-primary-fg); background: var(--color-primary-bg); border-bottom: 1px solid var(--color-border); }
   .tu-como > svg { flex-shrink: 0; }
@@ -139,7 +141,9 @@ export default function PanelTurnos({ real }: { real?: NegocioReal }) {
   // Los tutoriales de cada módulo son del panel de verdad: la demo pública no los ofrece.
   return (
     <TutorialTurnosProvider activo={!!real}>
-      <PanelDeRubro key={rubro.alta ? `${rubro.key}:alta` : rubro.key} rubro={rubro} real={real} />
+      <ClaveFormas.Provider value={claveDeFormas(real?.cuenta?.memberId)}>
+        <PanelDeRubro key={rubro.alta ? `${rubro.key}:alta` : rubro.key} rubro={rubro} real={real} />
+      </ClaveFormas.Provider>
     </TutorialTurnosProvider>
   )
 }
@@ -443,7 +447,7 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
   /** Qué se le dice al dueño sobre el aviso al cliente: en la demo, que se le avisó; con la API, si le llega por email o no. */
   const avisoA = (t: Pick<TurnoAgenda, 'conEmail'> | null | undefined, quien: string) =>
     !quien ? undefined : origen.tipo === 'demo' ? `Le avisamos a ${quien}.` : t?.conEmail ? `Le avisamos a ${quien} por email.` : `${quien} no dejó email: avisale vos.`
-  const cambiarEstado = async (id: string, estado: EstadoTurno) => {
+  const cambiarEstado = async (id: string, estado: EstadoTurno, turno = abierto) => {
     if (origen.turnos) {
       let r: Awaited<ReturnType<typeof origen.turnos.estado>>
       try { r = await origen.turnos.estado(id, estado) } catch (e) { noSePudo('No se cambió el turno', e); return }
@@ -456,8 +460,8 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
         return
       }
     } else setCambios(c => ({ ...c, [id]: { ...c[id], estado } }))
-    const quien = abierto ? pila(abierto.clienteId) : ''
-    if (estado === 'confirmado') avisar('Turno confirmado', avisoA(abierto, quien))
+    const quien = turno ? pila(turno.clienteId) : ''
+    if (estado === 'confirmado') avisar('Turno confirmado', avisoA(turno, quien))
     else if (estado === 'completado') avisar('Turno atendido', 'Quedó en el historial.')
     else if (estado === 'ausente') avisar('Marcado como ausente', quien ? `Queda anotado en la ficha de ${quien}.` : undefined)
     else if (estado === 'cancelado') avisar('Turno cancelado', 'El horario volvió a quedar libre.')
@@ -1134,7 +1138,7 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
           {vista === 'agenda' && (
             <Agenda
               rubro={rubro} semana={semana} recursos={recursosVista} turnosDelDia={delDiaVista} jornada={jornada} clientes={clientes} puedeAgendar={puedeAgendar} onAbrir={abrir} onNuevo={agendar}
-              onMirar={alMirar} editables={puedeAgendar ? recursosAgendables.map(r => r.id) : []} onMover={(t, d, inicio, recursoId) => moverTurno(t, d, inicio, { recursoId, abrirlo: false })}
+              onMirar={alMirar} editables={puedeAgendar ? recursosAgendables.map(r => r.id) : []} onMover={(t, d, inicio, recursoId) => moverTurno(t, d, inicio, { recursoId, abrirlo: false })} onEstado={(t, estado) => cambiarEstado(t.id, estado, t)}
               arriba={esperas.length > 0 ? <ListaEspera esperas={esperas} recursos={recursos} puedeEditar={puedeAgendar} verContacto={verContacto} onDarLugar={darLugar} onQuitar={quitarDeEspera} /> : undefined}
             />
           )}

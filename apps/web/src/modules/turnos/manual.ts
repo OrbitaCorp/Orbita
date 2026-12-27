@@ -31,7 +31,7 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                         { tipo: 'parrafo', texto: 'En la computadora, todo está en la barra de la izquierda, agrupado en **Hoy**, **Negocio** y **Reservas**, más Configuración y Avanzado.' },
                         { tipo: 'campos', items: [
                             { label: 'Resumen', texto: 'Cómo viene el día: los turnos, la ocupación, los huecos libres y lo que falta confirmar.' },
-                            { label: 'Agenda', texto: 'Los turnos por día, semana o mes, con quién atiende cada uno. En una pantalla ancha, a la derecha está el mes en chico para saltar a un día, lo que falta confirmar y la lista de espera.' },
+                            { label: 'Agenda', texto: 'Los turnos por día, semana o mes, con quién atiende cada uno. También la lista de espera.' },
                             { label: 'Clientes o Pacientes', texto: 'Cada persona que reservó, con sus visitas, lo que gastó y su historial.' },
                             { label: 'Servicios', texto: 'Lo que se ofrece, con su duración y su precio.' },
                             { label: 'Equipo', texto: 'Quién trabaja en el negocio, su agenda, su rol y cómo cobra.' },
@@ -114,6 +114,14 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                     bloques: [
                         { tipo: 'parrafo', texto: 'Arriba elegís cómo verla: [[Día]], [[Semana]] o [[Mes]]. Las flechas pasan al anterior o al siguiente y [[Hoy]] vuelve al día de hoy. En el día, cada agenda (cada profesional o cada espacio) es una columna.' },
                         { tipo: 'parrafo', texto: 'Cada turno dice la hora, el cliente y el servicio, con el color de su estado. Tocalo para abrirlo. Los días y horarios cerrados se ven grisados, igual que los días especiales y las vacaciones cargados en Horarios.' },
+                        { tipo: 'parrafo', texto: 'En la compu, el día se puede ver de cuatro formas. Las elegís en **Ver como**, debajo de la barra, y queda guardada la que dejes:' },
+                        { tipo: 'campos', items: [
+                            { label: 'Columnas', texto: 'Una columna por agenda, con las horas a la izquierda. Es la que viene elegida y la única donde se arrastra un turno.' },
+                            { label: 'Tablero', texto: 'Con quién está cada uno ahora y quién sigue, el día en una línea, lo que falta confirmar y los lugares libres.' },
+                            { label: 'Libreta', texto: 'La mañana y la tarde en dos hojas, un renglón por turno.' },
+                            { label: 'Por estado', texto: 'Los que faltan confirmar, los confirmados, a quién están atendiendo y los atendidos. Se pasa al estado que sigue con un toque.' },
+                        ] },
+                        { tipo: 'nota', variante: 'dato', texto: '**Ver como** está también en Clientes, Servicios, Equipo, Espacios, Ganancias y Reglas de reserva. Cada persona elige la suya, y se recuerda en ese navegador. En el celular no aparece.' },
                         { tipo: 'nota', variante: 'tip', texto: 'En el día y en la semana, tocar un horario libre abre el turno nuevo con el día, la hora y la agenda ya elegidos. Y un turno se puede arrastrar para moverlo.' },
                     ],
                 },
@@ -202,6 +210,7 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                     pista: 'buscar a alguien, frecuentes, nuevos, cuánto gastó',
                     bloques: [
                         { tipo: 'parrafo', texto: 'Están todas las personas que alguna vez reservaron, con sus visitas, su última visita y lo que gastaron. Se buscan por nombre o teléfono, y el filtro separa **Frecuentes** y **Nuevos**.' },
+                        { tipo: 'parrafo', texto: 'En renglones van agrupadas: quienes vienen hoy, quienes hace más de un mes que no vienen, y las demás. En **Ver como** se cambia a tarjetas (**Tablero**) o a una lista por orden alfabético (**Libreta**).' },
                         { tipo: 'parrafo', texto: 'Tocá a alguien para abrir su ficha: su próximo turno, su historial completo (también los turnos de hace años), las veces que faltó, y los botones [[WhatsApp]] y [[Agendar turno]].' },
                         { tipo: 'nota', variante: 'dato', texto: 'Una persona se reconoce por su teléfono o, si no lo dejó, por su email: si reserva siempre con el mismo, todo queda en una sola ficha.' },
                         { tipo: 'nota', variante: 'aviso', texto: '[[Agregar]] suma a alguien a la lista para darle un turno enseguida, pero la ficha queda guardada recién cuando tiene su primer turno.' },
@@ -311,6 +320,7 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                             { label: 'Para el equipo', texto: 'Lo que le corresponde a cada persona según cómo cobra.' },
                         ] },
                         { tipo: 'parrafo', texto: 'Debajo, una fila por persona: cómo cobra, sus turnos, lo que facturó, lo que le corresponde y si está al día o tiene algo pendiente. Tocala para ver su liquidación.' },
+                        { tipo: 'parrafo', texto: 'En **Ver como**, **Tablero** muestra lo facturado con su gráfico y una tarjeta por persona, y **Libreta** pone de un lado lo que entró y del otro lo que es del equipo.' },
                         { tipo: 'parrafo', texto: 'Quien todavía no tiene cargado cómo cobra figura **Sin definir**: no se le liquida nada hasta que lo cargues. Lo cargás desde su liquidación, con [[Definir cómo cobra]], o desde Equipo.' },
                         { tipo: 'nota', variante: 'dato', texto: 'En el plan Independiente no hay con quién repartir: ves lo facturado, lo cobrado, el promedio por turno y la lista de lo que atendiste.' },
                         { tipo: 'nota', variante: 'dato', texto: 'Lo cobrado es lo registrado en Órbita: lo que se cobró en el local y no se marcó no aparece.' },
@@ -388,16 +398,16 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                     id: 'reglas', titulo: 'Reglas de reserva',
                     pista: 'anticipación, confirmar a mano, pedir seña, política de cancelación',
                     bloques: [
+                        { tipo: 'parrafo', texto: 'Las reglas se leen como un texto: tocá lo que está subrayado para cambiarlo. En **Ver como** se pasa a **Renglones** o a **Tablero**, con las mismas reglas.' },
                         { tipo: 'campos', items: [
-                            { label: 'Cuándo se puede reservar', texto: 'La anticipación mínima, hasta cuánto antes se ve la agenda, cada cuánto se ofrecen horarios y el margen entre turnos.' },
+                            { label: 'Horarios', texto: 'La anticipación mínima, hasta cuánto antes se ve la agenda, cada cuánto se ofrecen horarios y el margen entre turnos.' },
                             { label: 'Confirmación', texto: '**Automática**, o **La reviso yo**: el turno queda pendiente hasta que lo aceptás desde la agenda.' },
                             { label: 'Seña', texto: 'Pedir seña para reservar: un porcentaje del precio o un monto fijo. Se cobra online si lo prendés en Pagos; si no, se coordina y se registra ahí.' },
-                            { label: 'Cancelaciones y cambios', texto: 'Hasta cuándo se cancela sin cargo, si se puede reprogramar y cuántas veces, qué pasa con la seña y la tolerancia si alguien llega tarde.' },
+                            { label: 'Cancelaciones', texto: 'Hasta cuándo se cancela sin cargo, si se puede cambiar el turno de día y cuántas veces, qué pasa con la seña y la tolerancia si alguien llega tarde.' },
                             { label: 'Lista de espera', texto: 'Si un horario está lleno, se anotan. Si alguien cancela, el primero que esperaba se queda con el lugar.' },
                         ] },
-                        { tipo: 'parrafo', texto: 'En **Cancelaciones y cambios**, tocá **Lo que leen tus clientes** para ver tu política escrita: [[Copiar el texto]] lo copia para pegarlo en WhatsApp, Instagram o un cartel.' },
+                        { tipo: 'parrafo', texto: 'Abajo de todo, tocá **Lo que leen tus clientes** para ver tu política escrita: [[Copiar el texto]] lo copia para pegarlo en WhatsApp, Instagram o un cartel.' },
                         { tipo: 'parrafo', texto: 'Los cambios se guardan con [[Guardar cambios]] en la barra de abajo, y [[Descartar]] vuelve a lo guardado. Valen para las reservas nuevas.' },
-                        { tipo: 'nota', variante: 'tip', texto: 'En una pantalla ancha, a la izquierda hay un índice con lo que tenés elegido en cada apartado: tocá uno para ir directo.' },
                     ],
                 },
                 {

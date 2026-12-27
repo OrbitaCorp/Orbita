@@ -1,9 +1,9 @@
 // Reglas de reserva: la pantalla más propia de Turnos. Todo lo que decide
 // cuándo y cómo puede reservar un cliente (anticipación, grilla, seña,
-// cancelación, lista de espera). A la derecha, "Así lo ve tu cliente" traduce
-// cada elección a lo que va a leer el que reserva: es la mejor forma de que el
-// dueño entienda qué está configurando sin leer ayudas. A la izquierda, en
-// pantallas anchas, el índice con lo elegido en cada apartado (Indice.tsx).
+// cancelación, lista de espera). Las reglas están definidas en reglas.tsx y se
+// ven en palabras, en renglones o en tablero (ReglasFormas.tsx), como elija cada
+// persona. En palabras, al lado va "Así lo ve tu cliente": traduce cada elección
+// a lo que va a leer el que reserva.
 //
 // En la demo casi todo se "guarda" en memoria. Las excepciones son la cuenta de
 // clientes con sus beneficios y la política de cancelación y llegadas tarde:
@@ -34,32 +34,21 @@ import { DIAS } from '@/modules/turnos/datos'
 import { AHORA as AHORA_PANEL } from '@/modules/turnos/horario'
 import { fechaDe, indiceDia } from '@/modules/turnos/datos/agenda'
 import { temaDe } from '@/modules/turnos/storefront/tema'
-import { Encabezado, SecCard, Segmentado, Selector, Campo, Dos, FilaSwitch, Divisor, Mas, BotonBorde, Rotulo, OpcionTarjeta, Vacio, type PropsTab } from './ui'
+import { Encabezado, Mas, BotonBorde, Vacio, type PropsTab } from './ui'
 import { BarraGuardar, useBorrador } from '@/design-system/reservas/piezas'
 import { SkeletonVista } from '@/design-system/reservas/skeleton'
 import { useOrigenTurnos, type EscrituraReglas } from '@/modules/turnos/datos/origen'
 import type { ReglasApi } from '@/modules/turnos/datos/origen/mapear'
 import type { ExtrasReglas } from '@/modules/turnos/datos/origen/datosConfig'
-import { vozDe, cap } from './datos'
-import { CSS_INDICE, Indice, type Apartado } from './Indice'
-
-const ANT_MIN = [{ id: 0, label: 'Sin mínimo' }, { id: 60, label: '1 hora' }, { id: 120, label: '2 horas' }, { id: 240, label: '4 horas' }, { id: 720, label: '12 horas' }, { id: 1440, label: '1 día' }]
-const ANT_MAX = [{ id: 7, label: '1 semana' }, { id: 14, label: '2 semanas' }, { id: 30, label: '30 días' }, { id: 60, label: '2 meses' }, { id: 90, label: '3 meses' }]
-const CANCEL_H = [{ id: 2, label: '2 horas antes' }, { id: 6, label: '6 horas antes' }, { id: 12, label: '12 horas antes' }, { id: 24, label: '24 horas antes' }, { id: 48, label: '48 horas antes' }]
-// Hasta cuándo se cancela sin cargo, en horas antes del turno (0 = hasta último momento).
-const PLAZOS = [0, 2, 6, 12, 24, 48, 72].map(h => ({ id: h, label: h === 0 ? 'Hasta último momento' : h < 48 ? `${h} horas antes` : `${h / 24} días antes` }))
-const FUERA: { id: PoliticaReserva['senaFueraDePlazo']; label: string }[] = [{ id: 'se-pierde', label: 'No se devuelve' }, { id: 'queda-a-favor', label: 'Queda a favor para otro turno' }]
-const TOLERANCIAS = [0, 5, 10, 15, 20, 30].map(m => ({ id: m, label: m ? `${m} min` : 'Sin tolerancia' }))
-const LIMITE = [{ id: 0, label: 'Sin límite' }, { id: 1, label: '1 a la vez' }, { id: 2, label: '2 a la vez' }, { id: 3, label: '3 a la vez' }, { id: 5, label: '5 a la vez' }]
-const BIENVENIDA = [0, 5, 10, 15, 20].map(p => ({ id: p, label: p ? `${p}% de descuento` : 'No ofrecer' }))
-const SELLOS = [0, 5, 6, 8, 10].map(n => ({ id: n, label: n ? `Premio a los ${n} sellos` : 'No ofrecer' }))
-/** Con la API puede venir un valor que no está en la lista (cargado de otro lado): se suma para no mostrar otro. */
-const conActual = (opciones: { id: number; label: string }[], valor: number, label: string) =>
-  (opciones.some(o => o.id === valor) ? opciones : [...opciones, { id: valor, label }].sort((a, b) => a.id - b.id))
+import { vozDe } from './datos'
+import { gruposDeReglas, type Reglas, type ServicioEjemplo } from './reglas'
+import { CSS_REGLAS, ReglasFormas } from './ReglasFormas'
+import { useForma } from '../VerComo'
 
 const CSS = `
   .tuc-politica p { margin: 0; font-size: 13.5px; line-height: 1.6; color: var(--color-body); text-wrap: pretty; }
   .tuc-politica p + p { margin-top: 8px; }
+  .tuc-leen { padding: 8px 22px; }
   .tuc-politica + .rv-btn { margin-bottom: 4px; }
   .tuc-resumen { overflow: hidden; }
   .tuc-resumen > h2 { margin: 0; padding: 14px 16px; font-size: 14px; font-weight: 600; color: var(--color-text); }
@@ -73,15 +62,6 @@ const CSS = `
   }
 `
 
-interface Reglas {
-  minAnt: number; maxAnt: number; buffer: number; grilla: number; confirmacion: 'auto' | 'manual'; elegirRecurso: boolean; cualquiera: boolean
-  sena: boolean; senaTipo: 'pct' | 'fijo'; senaPct: number; senaFijo: string
-  reprogramar: boolean; reproHoras: number; reproMax: number; limite: number; espera: boolean; esperaMin: number; ausentes: boolean
-  obraSocial: boolean; dni: boolean; motivo: boolean
-}
-
-/** Un servicio para el ejemplo de la seña y la vista previa. */
-interface ServicioEjemplo { nombre: string; precio: number; duracion: number }
 type PropsReglas = PropsTab & {
   /** Con la API: los servicios activos del negocio. Sin ellos, los de ejemplo del rubro. */
   servicios?: ServicioEjemplo[]
@@ -141,7 +121,6 @@ export function FormReglas({ rubro, avisar, servicios, api }: PropsReglas & { ap
   const senaMonto = v.senaTipo === 'fijo'
     ? Math.min(Number(v.senaFijo) || 0, ejemplo.precio || Infinity)
     : api ? Math.round(ejemplo.precio * v.senaPct / 100) : Math.round(ejemplo.precio * v.senaPct / 100 / 100) * 100
-  const grillas = [15, 30, 60]
 
   // La cuenta de clientes. null = sin tocar: vale lo guardado en el negocio de la
   // demo (que llega del navegador recién después de hidratar, por eso no se copia
@@ -210,112 +189,20 @@ export function FormReglas({ rubro, avisar, servicios, api }: PropsReglas & { ap
   }
   const descartar = () => { b.descartar(); setCuentasBorrador(null); setPoliticaBorrador(null) }
 
-  const elegido = (opciones: { id: number; label: string }[], valor: number, si: string) => opciones.find(o => o.id === valor)?.label ?? si
-  const minimo = elegido(ANT_MIN, v.minAnt, `${v.minAnt} min`)
-  const pedidos = [v.obraSocial && 'Obra social', v.dni && 'DNI', v.motivo && 'Motivo'].filter(Boolean).join(', ')
-  const apartados: Apartado[] = [
-    { id: 'regla-cuando', titulo: 'Cuándo se puede reservar', valor: v.minAnt ? `Hasta ${minimo} antes` : 'Hasta último momento' },
-    { id: 'regla-confirmacion', titulo: 'Confirmación', valor: v.confirmacion === 'auto' ? 'Automática' : 'La revisás vos' },
-    ...(api ? [] : [{ id: 'regla-cuenta', titulo: 'Cuenta y beneficios', valor: cuentas.activo ? 'Opcional' : 'Sin cuenta' }]),
-    { id: 'regla-quien', titulo: rubro.modo === 'profesional' ? `Elegir ${voz.recurso}` : 'Asignación de espacios', valor: rubro.modo === 'profesional' ? (v.elegirRecurso ? 'Elige quien reserva' : 'Lo asigna la agenda') : v.elegirRecurso ? 'Automática' : 'A mano' },
-    { id: 'regla-sena', titulo: 'Seña', valor: !v.sena ? 'No se pide' : v.senaTipo === 'pct' ? `${v.senaPct}% del precio` : pesos(Number(v.senaFijo) || 0) },
-    { id: 'regla-cancelar', titulo: 'Cancelaciones y cambios', valor: elegido(PLAZOS, politica.cancelaHasta, `${politica.cancelaHasta} horas antes`) },
-    { id: 'regla-limites', titulo: 'Límites y lista de espera', valor: `${elegido(LIMITE, v.limite, `${v.limite} a la vez`)}${v.espera ? ', con espera' : ''}` },
-    ...(salud ? [{ id: 'regla-datos', titulo: 'Datos del paciente', valor: pedidos || 'No se piden' }] : []),
-  ]
+  const { forma, verComo } = useForma('reglas')
+  const grupos = gruposDeReglas({ rubro, real: !!api, v, set: b.set, politica, ponerPolitica, cuentas, ponerCuenta, ejemplo, senaMonto })
+  const conVista = forma === 'palabras'
 
   return (
     <div className="rv-pagina">
-      <style>{CSS}{CSS_INDICE}</style>
+      <style>{CSS}{CSS_REGLAS}</style>
       <Encabezado titulo="Reglas de reserva" />
+      {verComo}
 
-      <div className="tuc-res-split">
-        <div className="tuc-libro">
-        <Indice apartados={apartados} etiqueta="Apartados de las reglas" />
-        <div className="tuc-hoja">
-
-          <SecCard id="regla-cuando" titulo="Cuándo se puede reservar">
-            <Dos>
-              <Selector label="Anticipación mínima" valor={v.minAnt} opciones={conActual(ANT_MIN, v.minAnt, `${v.minAnt} min`)} onChange={x => b.set('minAnt', x)} />
-              <Selector label="Hasta cuánto antes" valor={v.maxAnt} opciones={conActual(ANT_MAX, v.maxAnt, `${v.maxAnt} días`)} onChange={x => b.set('maxAnt', x)} />
-            </Dos>
-            <Rotulo>Horarios disponibles cada</Rotulo>
-            <Segmentado label="Horarios disponibles cada" valor={v.grilla} onChange={x => b.set('grilla', x)} opciones={grillas.map(g => ({ id: g, label: duracionTxt(g) }))} />
-            <div style={{ height: 16 }} />
-            <Rotulo>Margen entre {voz.turnos}</Rotulo>
-            <Segmentado label={`Margen entre ${voz.turnos}`} valor={v.buffer} onChange={x => b.set('buffer', x)} opciones={[...new Set([0, 5, 10, 15, v.buffer])].sort((x, y) => x - y).map(m => ({ id: m, label: m ? `${m} min` : 'Sin margen' }))} />
-          </SecCard>
-
-          <SecCard id="regla-confirmacion" titulo="Confirmación">
-            <div role="radiogroup" aria-label="Confirmación" className="rv-dos">
-              <OpcionTarjeta activa={v.confirmacion === 'auto'} onClick={() => b.set('confirmacion', 'auto')} titulo="Automática" ayuda="Queda confirmado al instante." />
-              <OpcionTarjeta activa={v.confirmacion === 'manual'} onClick={() => b.set('confirmacion', 'manual')} titulo="La reviso yo" ayuda="Queda pendiente hasta que lo aceptás." />
-            </div>
-          </SecCard>
-
-          {/* En un negocio real no hay nada para elegir: se reserva sin registrarse. */}
-          {!api && (
-          <SecCard id="regla-cuenta" titulo={`Cuenta de ${voz.clientes} y beneficios`} bajada="Para reservar nunca hace falta registrarse.">
-            <FilaSwitch titulo="Ofrecer una cuenta opcional" ayuda="Entra con su celular, sin contraseña." on={cuentas.activo} onChange={x => ponerCuenta({ activo: x })}>
-              <Dos>
-                <Selector label="Descuento de bienvenida" ayuda={`En el primer ${voz.turno} con cuenta.`} valor={cuentas.bienvenida} opciones={BIENVENIDA} onChange={x => ponerCuenta({ bienvenida: x })} />
-                <Selector label="Tarjeta de sellos" valor={cuentas.sellos} opciones={SELLOS} onChange={x => ponerCuenta({ sellos: x })} />
-              </Dos>
-              <FilaSwitch titulo="Promos por WhatsApp" on={cuentas.promos} onChange={x => ponerCuenta({ promos: x })} />
-            </FilaSwitch>
-          </SecCard>
-          )}
-
-          <SecCard id="regla-quien" titulo={rubro.modo === 'profesional' ? `Elegir ${voz.recurso}` : 'Asignación de espacios'}>
-            {rubro.modo === 'recurso' ? (
-              <FilaSwitch titulo={`Asignar ${voz.recurso} automáticamente`} ayuda="Toma el primero que esté libre." on={v.elegirRecurso} onChange={x => b.set('elegirRecurso', x)} />
-            ) : (
-              <FilaSwitch titulo="Dejar elegir con quién atenderse" on={v.elegirRecurso} onChange={x => b.set('elegirRecurso', x)}>
-                <FilaSwitch titulo="Mostrar la opción “Cualquiera”" ayuda="Muestra todos los horarios libres, sin importar quién atiende." on={v.cualquiera} onChange={x => b.set('cualquiera', x)} />
-              </FilaSwitch>
-            )}
-          </SecCard>
-
-          <SecCard id="regla-sena" titulo="Seña" bajada={api ? 'Se paga con Mercado Pago si prendés el cobro online en Pagos. Si no, la coordinás vos.' : 'Se paga con Mercado Pago al reservar.'}>
-            <FilaSwitch titulo="Pedir seña para reservar" on={v.sena} onChange={x => b.set('sena', x)}>
-              <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap' }}>
-                <div>
-                  <Rotulo>Tipo</Rotulo>
-                  <Segmentado label="Tipo de seña" valor={v.senaTipo} onChange={x => b.set('senaTipo', x)} opciones={[{ id: 'pct', label: 'Porcentaje' }, { id: 'fijo', label: 'Monto fijo' }]} />
-                </div>
-                {v.senaTipo === 'pct' ? (
-                  <div style={{ flex: '1 1 200px', minWidth: 0 }}>
-                    <Rotulo htmlFor="tuc-sena">Porcentaje del precio: <span className="rv-num" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>{v.senaPct}%</span></Rotulo>
-                    <input id="tuc-sena" type="range" min={10} max={100} step={5} value={v.senaPct} onChange={e => b.set('senaPct', Number(e.target.value))} className="tuc-rango" />
-                  </div>
-                ) : (
-                  <Campo label="Monto" value={v.senaFijo} onChange={x => b.set('senaFijo', x.replace(/\D/g, ''))} prefijo="$" style={{ flex: '1 1 160px', marginBottom: 0 }} />
-                )}
-              </div>
-              <div className="tuc-ayuda" style={{ marginTop: 10 }}>Ejemplo: en “{ejemplo.nombre}” (<span className="rv-num">{pesos(ejemplo.precio)}</span>) la seña es <b className="rv-num" style={{ color: 'var(--color-text)' }}>{pesos(senaMonto)}</b>.</div>
-            </FilaSwitch>
-            {!api && (
-              <>
-                <Divisor />
-                <FilaSwitch titulo="Pedir seña a quien faltó sin avisar" ayuda="En su próximo turno, aunque no le pidas a los demás." on={v.ausentes} onChange={x => b.set('ausentes', x)} />
-              </>
-            )}
-          </SecCard>
-
-          <SecCard id="regla-cancelar" titulo="Cancelaciones y cambios">
-            <Dos>
-              <Selector label="Se cancela sin cargo" ayuda={api ? 'A tiempo, le devolvés la seña.' : 'A tiempo, la seña se devuelve al mismo medio de pago.'} valor={politica.cancelaHasta} opciones={conActual(PLAZOS, politica.cancelaHasta, `${politica.cancelaHasta} horas antes`)} onChange={x => ponerPolitica({ cancelaHasta: x })} />
-              <Selector label={politica.cancelaHasta > 0 ? 'Fuera de plazo o si falta, la seña…' : 'Si falta, la seña…'} valor={politica.senaFueraDePlazo} opciones={FUERA} onChange={x => ponerPolitica({ senaFueraDePlazo: x })} />
-            </Dos>
-            <FilaSwitch titulo="Permitir reprogramar" ayuda={`Desde el link del ${api ? 'email de confirmación' : 'recordatorio'}. La seña pasa al nuevo ${voz.turno}.`} on={v.reprogramar} onChange={x => b.set('reprogramar', x)}>
-              <Dos>
-                <Selector label="Hasta" valor={v.reproHoras} opciones={conActual(CANCEL_H, v.reproHoras, `${v.reproHoras} horas antes`)} onChange={x => b.set('reproHoras', x)} />
-                <Selector label="Cuántas veces" valor={v.reproMax} opciones={conActual([1, 2, 3].map(n => ({ id: n, label: n === 1 ? '1 vez' : `${n} veces` })), v.reproMax, `${v.reproMax} veces`)} onChange={x => b.set('reproMax', x)} />
-              </Dos>
-            </FilaSwitch>
-            <Divisor />
-            <Rotulo>Tolerancia si llega tarde</Rotulo>
-            <Segmentado label="Tolerancia si llega tarde" valor={politica.tolerancia} onChange={x => ponerPolitica({ tolerancia: x })} opciones={TOLERANCIAS} />
+      <div className={conVista ? 'tuc-res-split' : undefined}>
+        <div className="tur">
+          <ReglasFormas forma={forma} grupos={grupos} />
+          <div className="tuf-pieza tuc-leen">
             <Mas titulo={`Lo que leen tus ${voz.clientes}`}>
               <div className="tuc-politica">
                 <p>{textos.cambios}</p>
@@ -323,38 +210,16 @@ export function FormReglas({ rubro, avisar, servicios, api }: PropsReglas & { ap
               </div>
               <BotonBorde style={{ marginTop: 12 }} onClick={copiarPolitica}>Copiar el texto</BotonBorde>
             </Mas>
-          </SecCard>
-
-          <SecCard id="regla-limites" titulo="Límites y lista de espera">
-            <Selector label={`${cap(voz.turnos)} activos por ${voz.cliente}`} valor={v.limite} opciones={conActual(LIMITE, v.limite, `${v.limite} a la vez`)} onChange={x => b.set('limite', x)} />
-            {api ? (
-              <FilaSwitch titulo="Lista de espera" ayuda="Si alguien cancela, el primero de la lista se queda con el lugar y le avisamos." on={v.espera} onChange={x => b.set('espera', x)} />
-            ) : (
-              <FilaSwitch titulo="Lista de espera" ayuda="Si alguien cancela, le ofrecemos el lugar al primero por WhatsApp." on={v.espera} onChange={x => b.set('espera', x)}>
-                <Rotulo>Tiempo para aceptar el lugar</Rotulo>
-                <Segmentado label="Tiempo para aceptar el lugar" valor={v.esperaMin} onChange={x => b.set('esperaMin', x)} opciones={[15, 30, 60].map(m => ({ id: m, label: duracionTxt(m) }))} />
-              </FilaSwitch>
-            )}
-          </SecCard>
-
-          {salud && (
-            <SecCard id="regla-datos" titulo="Datos del paciente" bajada="Lo que se pide al reservar. Solo lo ven vos y tu equipo.">
-              <FilaSwitch titulo="Obra social o prepaga" on={v.obraSocial} onChange={x => b.set('obraSocial', x)} />
-              <FilaSwitch titulo="DNI" on={v.dni} onChange={x => b.set('dni', x)} />
-              <FilaSwitch titulo="Motivo de la consulta" ayuda="Pedí que no escriban un diagnóstico: alcanza con “control” o “primera consulta”." on={v.motivo} onChange={x => b.set('motivo', x)} />
-            </SecCard>
-          )}
-        </div>
+          </div>
         </div>
 
-        <aside className="tuc-res-resumen" aria-label="Así lo ve tu cliente">
+        {conVista && <aside className="tuc-res-resumen" aria-label="Así lo ve tu cliente">
           <Resumen v={v} rubro={rubro} ejemplo={ejemplo} senaMonto={senaMonto} politica={politica} motor={!!api} />
-        </aside>
+        </aside>}
       </div>
 
       <BarraGuardar cambiado={b.cambiado || seAplica} onDescartar={descartar} onGuardar={guardar}
-        motivo={guardando ? 'Guardando…' : senaFijaSinMonto ? 'Poné el monto de la seña.' : undefined}
- />
+        motivo={guardando ? 'Guardando…' : senaFijaSinMonto ? 'Poné el monto de la seña.' : undefined} />
     </div>
   )
 }

@@ -3,6 +3,9 @@
 // se abre al lado de la lista (se pasa de una persona a otra sin cerrar nada) y en
 // el resto, en un modal.
 //
+// La lista se ve en renglones (agrupados: quiénes vienen hoy y quiénes hace rato que no),
+// en tarjetas o como una libreta por orden alfabético: lo elige cada persona (VerComo.tsx).
+//
 // La lista vive en PanelTurnos: quien se agrega acá aparece al dar un turno.
 // El historial de la ficha sale de la misma agenda (los turnos pasados de esa
 // persona), no de una lista aparte: lo que se ve acá es lo que se ve en Agenda.
@@ -18,7 +21,7 @@
 // Lo que se ve depende del rol de quien mira: sin permiso para ver contactos el
 // teléfono va tapado y no hay WhatsApp; sin permiso para ver los números del
 // negocio, tampoco cuánto gastó cada uno.
-import { useId, useState, type ComponentProps } from 'react'
+import { Fragment, useId, useState, type ComponentProps } from 'react'
 import { ChevronRight, UserPlus, X } from 'lucide-react'
 import { Avatar } from '@/design-system/components/Avatar'
 import { Encabezado, Modal, Vacio } from '@/design-system/reservas/piezas'
@@ -30,7 +33,9 @@ import { Campo, Segmentado } from './configuracion/ui'
 import { ErrorCampo, Buscador } from './piezasPanel'
 import { PuntosCliente } from './PuntosCliente'
 import { cuandoTxt, fechaCorta, fechaDe, sinAcentos, tieneTelefono, type TurnoAgenda } from '../datos/agenda'
+import { agruparClientes, grupoDe, porLetra } from '../datos/clientes'
 import { taparTelefono } from '../datos/equipo'
+import { useForma } from './VerComo'
 
 export const pluralCliente = (r: RubroTurnos) => esSalud(r) ? 'Pacientes' : 'Clientes'
 
@@ -42,15 +47,28 @@ type Filtro = 'todos' | 'frecuentes' | 'nuevos'
 const CSS = `
   .tu-cli-filtros { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
   .tu-cli-filtros > .tu-buscar { flex: 1 1 240px; }
-  .tu-cli-head, .tu-cli-fila { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1.3fr) 90px 90px 120px 18px; gap: 14px; }
+  .tu-cli-head, .tu-cli-fila { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1.3fr) 100px 100px 130px; gap: 14px; }
+  .tu-cli-grupo { margin: 0; padding: 11px 16px; font-size: 13.5px; font-weight: 600; color: var(--color-text); background: var(--color-surface-alt); border-top: 1px solid var(--color-border); }
+  .tu-cli-grupo > span { margin-left: 6px; font-weight: 500; color: var(--color-body); }
+  @media (min-width: 901px) { .tu-cli-fila :is(.tu-cli-foto, .tu-cli-flecha) { display: none; } }
+  /* Tablero: una tarjeta por persona, con lo que importa hoy abajo. */
+  .tu-cli-tarjeta { display: flex; flex-direction: column; justify-content: space-between; gap: 16px; min-height: 126px; }
+  .tu-cli-tarjeta > b { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; color: var(--color-text); overflow-wrap: anywhere; }
+  .tu-cli-tarjeta > span { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; width: 100%; font-size: 13px; color: var(--color-muted); }
+  .tu-cli-tarjeta strong { display: block; margin-top: 1px; font-size: 15.5px; font-weight: 600; color: var(--color-text); }
+  .tu-cli-tarjeta strong[data-lejos='true'] { color: var(--chip-warning-fg); }
+  .tu-cli-tarjeta strong[data-sin='true'] { font-weight: 500; color: var(--color-body); }
+  .tu-cli-letra { flex: 0 0 28px; font-size: 24px; font-weight: 650; color: var(--color-muted); }
+  .tuf-linea.tu-cli-abc { min-height: 68px; }
+  .tu-cli-abc small { display: block; margin-top: 1px; font-size: 13px; font-weight: 400; color: var(--color-muted); }
   .tu-cli-fila[aria-pressed='true'] { background: var(--color-primary-bg); }
   .tu-cli-sin { color: var(--color-muted); }
   /* La ficha al lado de la lista: queda a la vista mientras se recorre. */
   .tu-cli-dos { display: grid; grid-template-columns: minmax(0, 1fr) minmax(400px, 480px); gap: 20px; align-items: start; }
   /* Lo pegajoso arma su propia capa: con una ventana abierta desde la ficha (canjear puntos), sube con ella. */
   .tu-cli-lado:has(.rv-velo) { z-index: 150; }
-  .tu-cli-dos .tu-cli-head, .tu-cli-dos .tu-cli-fila { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.2fr) 90px 110px 18px; }
-  .tu-cli-dos :is(.tu-cli-tel, .tu-cli-ult) { display: none; }
+  .tu-cli-dos .tu-cli-head, .tu-cli-dos .tu-cli-fila { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.2fr) 80px 100px; }
+  .tu-cli-dos .tu-cli-ult { display: none; }
   .tu-cli-lado { position: sticky; top: 24px; display: flex; flex-direction: column; max-height: calc(100dvh - var(--rv-tope) - 64px - 48px); overflow: hidden; }
   .tu-cli-head { display: grid; }
   .tu-cli-fila { display: grid; align-items: center; }
@@ -76,7 +94,7 @@ const CSS = `
   @media (max-width: 900px) {
     .tu-cli-head { display: none; }
     .tu-cli-fila { grid-template-columns: minmax(0, 1fr) auto 18px; row-gap: 4px; }
-    .tu-cli-tel, .tu-cli-ult, .tu-cli-prox { display: none; }
+    .tu-cli-ult, .tu-cli-prox { display: none; }
     .tu-cli-vis { grid-column: 1; grid-row: 2; padding-left: 46px; }
     .tu-cli-extra { grid-column: 2; grid-row: 1; justify-self: end; }
     .tu-cli-flecha { grid-column: 3; grid-row: 1; }
@@ -141,7 +159,9 @@ export default function Clientes({ rubro, clientes, selId, onSel, proximo, proxi
   const [filtro, setFiltro] = useState<Filtro>('todos')
   // null: formulario cerrado; si no, el nombre con el que arranca.
   const [agregando, setAgregando] = useState<string | null>(alta ? '' : null)
-  const alLado = useAnchoDesde(1440)
+  const { forma, verComo } = useForma('clientes')
+  // Al lado de la lista entra solo con los renglones.
+  const alLado = useAnchoDesde(1440) && forma === 'renglones'
   const salud = esSalud(rubro)
   const titulo = pluralCliente(rubro)
   const sel = clientes.find(c => c.id === selId) ?? null
@@ -153,6 +173,31 @@ export default function Clientes({ rubro, clientes, selId, onSel, proximo, proxi
     .filter(c => filtro === 'todos' || (filtro === 'frecuentes' ? c.visitas >= 10 : c.visitas <= 2))
   const telefonoDe = (c: Cliente) => (verContacto ? c.telefono : taparTelefono(c.telefono))
   const extraCab = salud ? 'Cobertura' : verNumeros ? 'Gastado' : ''
+
+  const cuandoVa = (t: TurnoAgenda) => `${cuandoTxt(t.dia ?? 0)} ${horaTxt(t.inicio)}`
+  const visitasTxt = (c: Cliente) => `${c.visitas} visita${c.visitas === 1 ? '' : 's'}`
+  // Buscando a alguien no hace falta separar: se quiere encontrarlo.
+  const grupos = texto ? [{ id: 'todos', titulo: '', lista }] : agruparClientes(lista, proximos)
+  const abc = forma === 'libreta' ? porLetra(lista) : []
+  const mitad = Math.ceil(abc.length / 2)
+  const hojas = [abc.slice(0, mitad), abc.slice(mitad)].filter(h => h.length > 0)
+
+  const renglon = (c: Cliente) => {
+    const prox = proximos.get(c.id)
+    return (
+      <button key={c.id} type="button" onClick={() => onSel(alLado && c.id === selId ? null : c.id)} aria-pressed={alLado ? c.id === selId : undefined} className="ds-hover tu-fila tu-cli-fila" aria-label={`${c.nombre}, ${visitasTxt(c)}`}>
+        <span className="tu-cli-quien">
+          <span className="tu-cli-foto"><Avatar name={c.nombre} size={34} /></span>
+          <b>{c.nombre}</b>
+        </span>
+        <span className={`tu-cli-prox tu-cli-dato${prox ? '' : ' tu-cli-sin'}`}>{prox ? <>{cuandoTxt(prox.dia ?? 0)} · <span className="rv-num">{horaTxt(prox.inicio)}</span></> : 'Sin turno'}</span>
+        <span className="tu-cli-vis tu-cli-dato"><span className="rv-num">{c.visitas}</span> visita{c.visitas === 1 ? '' : 's'}</span>
+        <span className="tu-cli-ult tu-cli-dato rv-num">{c.ultima}</span>
+        <span className={`tu-cli-extra tu-cli-dato${salud ? '' : ' rv-num'}`} style={{ fontWeight: 500, color: 'var(--color-text)' }}>{salud ? c.obraSocial : !verNumeros ? '' : c.gastado ? pesos(c.gastado) : '—'}</span>
+        <ChevronRight size={16} className="tu-cli-flecha" aria-hidden />
+      </button>
+    )
+  }
 
   const agregar = (c: Cliente) => {
     onAgregar(c)
@@ -170,6 +215,8 @@ export default function Clientes({ rubro, clientes, selId, onSel, proximo, proxi
         acciones={puedeAgendar ? <button type="button" onClick={() => setAgregando('')} className="rv-btn rv-btn--primario"><UserPlus size={16} /> Agregar</button> : undefined}
       />
 
+      {verComo}
+
       <div className="tu-cli-filtros" data-ayuda="turnos-buscar-cliente">
         <Buscador value={q} onChange={setQ} placeholder={verContacto ? 'Buscar por nombre o teléfono' : 'Buscar por nombre'} label={`Buscar ${titulo.toLowerCase()}`} />
         <Segmentado label="Filtrar" valor={filtro} onChange={setFiltro} opciones={[{ id: 'todos', label: 'Todos' }, { id: 'frecuentes', label: 'Frecuentes' }, { id: 'nuevos', label: 'Nuevos' }]} />
@@ -185,30 +232,51 @@ export default function Clientes({ rubro, clientes, selId, onSel, proximo, proxi
             {puedeAgendar && q.trim() && !digitos && <button type="button" onClick={() => setAgregando(q.trim())} className="rv-btn rv-btn--primario"><UserPlus size={16} /> Agregar “{q.trim()}”</button>}
           </div>}
         />
+      ) : forma === 'tablero' ? (
+        <div className="tuf-grilla">
+          {grupos.flatMap(g => g.lista).map(c => {
+            const prox = proximos.get(c.id)
+            const lejos = grupoDe(c, prox) === 'lejos'
+            return (
+              <button key={c.id} type="button" onClick={() => onSel(c.id)} className="tuf-pieza tu-cli-tarjeta">
+                <b>{c.nombre}</b>
+                <span>
+                  <span>{lejos ? 'No viene desde el' : 'Próximo turno'}<strong className="rv-num" data-lejos={lejos} data-sin={!lejos && !prox}>{lejos ? c.ultima : prox ? cuandoVa(prox) : 'Sin turno'}</strong></span>
+                  <span className="rv-num">{visitasTxt(c)}</span>
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      ) : forma === 'libreta' ? (
+        <div className="tuf-libreta">
+          {hojas.map((h, i) => (
+            <section key={i} className="tuf-hoja" aria-label={`${titulo}, hoja ${i + 1}`}>
+              {h.map(({ c, letra }) => {
+                const prox = proximos.get(c.id)
+                return (
+                  <button key={c.id} type="button" onClick={() => onSel(c.id)} className="tuf-linea tu-cli-abc">
+                    <span aria-hidden className="tu-cli-letra">{letra}</span>
+                    <span className="tuf-crece">{c.nombre}<small className="rv-num">{telefonoDe(c)}</small></span>
+                    <span className={`rv-num${prox ? '' : ' tuf-apagado'}`}>{prox ? cuandoVa(prox) : 'Sin turno'}</span>
+                  </button>
+                )
+              })}
+            </section>
+          ))}
+        </div>
       ) : (
         <div className="rv-card" style={{ overflow: 'hidden' }}>
           <div className="tu-fila-cab tu-cli-head" aria-hidden>
-            <span>Nombre</span><span className="tu-cli-tel">Teléfono</span><span className="tu-cli-prox">Próximo turno</span><span>Visitas</span><span className="tu-cli-ult">Última</span><span>{extraCab}</span><span />
+            <span>Nombre</span><span className="tu-cli-prox">Próximo turno</span><span>Visitas</span><span className="tu-cli-ult">Última</span><span>{extraCab}</span>
           </div>
-          <div className="tu-filas">
-            {lista.map(c => {
-              const prox = proximos.get(c.id)
-              return (
-                <button key={c.id} type="button" onClick={() => onSel(alLado && c.id === selId ? null : c.id)} aria-pressed={alLado ? c.id === selId : undefined} className="ds-hover tu-fila tu-cli-fila" aria-label={`${c.nombre}, ${c.visitas} visitas`}>
-                  <span className="tu-cli-quien">
-                    <Avatar name={c.nombre} size={34} />
-                    <b>{c.nombre}</b>
-                  </span>
-                  <span className="tu-cli-tel tu-cli-dato rv-num">{telefonoDe(c)}</span>
-                  <span className={`tu-cli-prox tu-cli-dato${prox ? '' : ' tu-cli-sin'}`}>{prox ? <>{cuandoTxt(prox.dia ?? 0)} · <span className="rv-num">{horaTxt(prox.inicio)}</span></> : 'Sin turno'}</span>
-                  <span className="tu-cli-vis tu-cli-dato"><span className="rv-num">{c.visitas}</span> visita{c.visitas === 1 ? '' : 's'}</span>
-                  <span className="tu-cli-ult tu-cli-dato rv-num">{c.ultima}</span>
-                  <span className={`tu-cli-extra tu-cli-dato${salud ? '' : ' rv-num'}`} style={{ fontWeight: 500, color: 'var(--color-text)' }}>{salud ? c.obraSocial : !verNumeros ? '' : c.gastado ? pesos(c.gastado) : '—'}</span>
-                  <ChevronRight size={16} className="tu-cli-flecha" aria-hidden />
-                </button>
-              )
-            })}
-          </div>
+          {grupos.map(g => (
+            <Fragment key={g.id}>
+              {/* Un grupo solo no separa nada: la lista va sin título. */}
+              {grupos.length > 1 && <h2 className="tu-cli-grupo">{g.titulo}<span className="rv-num">{g.lista.length}</span></h2>}
+              <div className="tu-filas">{g.lista.map(renglon)}</div>
+            </Fragment>
+          ))}
         </div>
       )}
 
