@@ -233,6 +233,8 @@ export interface Bloqueo {
   externoTipo?: 'RESERVADO' | 'CERRADO'
   /** Si es de un alquiler por mes (datos/contratos.ts): de quién. Su id es el del contrato. */
   inquilino?: string
+  /** Lo que paga por mes, desde cada mes (AAAA-MM): para contar su plata por noche en Estadísticas. */
+  porMes?: { desde: string; monto: number }[]
 }
 
 export interface CalendarioExterno {

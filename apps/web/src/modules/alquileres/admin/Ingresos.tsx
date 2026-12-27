@@ -8,16 +8,18 @@
 // inventa un porcentaje.
 //
 // La estadía tiene su propia pantalla, Estadisticas.tsx, que reusa de acá los
-// períodos, "Por cobrar" y "Llegadas y salidas".
+// períodos y "Por cobrar".
 //
 // Sin useMemo: son cuentas chicas y react-compiler ya memoiza el componente;
 // a mano no se podía, porque las listas se arman en cada render.
-import { useState } from 'react'
-import { CalendarCheck, Gauge, HandCoins, LogIn, LogOut, Wallet } from 'lucide-react'
-import { diaSemana, diasEntre, fechaCorta, fechaRelativa, hhmm, moverMes, rangoTxt, sumarDias, type ISO } from '@/lib/reservas/fechas'
+import { useState, type CSSProperties } from 'react'
+import { DIAS_CORTOS, DIAS_SEMANA, diaSemana, diasEntre, fechaCorta, hhmm, moverMes, rangoTxt, sumarDias, type ISO } from '@/lib/reservas/fechas'
 import { pesos } from '@/lib/reservas/precio'
-import { Barras, Chip, Encabezado, Filtros, Kpi, Segmentado } from '@/design-system/reservas/piezas'
-import { HOY, bloquesDe, cadaUna, clientePorId, cuenta, duracionEstadiaTxt, fechaDeReserva, lasUnidades, pagadoDe, palabrasDe, tituloEvento, unidadPorId, unidadesDe, type Cliente, type NegocioAlquiler, type Reserva } from '../datos'
+import { Barras } from '@/design-system/reservas/piezas'
+import { HOY, bloquesDe, cadaUna, clientePorId, cuenta, fechaDeReserva, pagadoDe, palabrasDe, tituloEvento, unidadPorId, unidadesDe, type Cliente, type NegocioAlquiler, type Reserva } from '../datos'
+import { Llavero } from './LlaveDibujo'
+import { siglaDeUnidad } from './llaves'
+import { CSS_RESUMEN, Opciones, Parte, Titular, cuantoMas } from './resumen'
 
 export type Periodo = 'mes' | 'anterior' | 'trimestre'
 export const PERIODOS: { id: Periodo; label: string }[] = [{ id: 'mes', label: 'Este mes' }, { id: 'anterior', label: 'Mes pasado' }, { id: 'trimestre', label: 'Últimos 3 meses' }]
@@ -61,51 +63,16 @@ export function PorCobrar({ negocio, reservas, clientes, onAbrirReserva }: DeLis
   const nombre = (r: Reserva) => clientePorId(r.clienteId, clientes)?.nombre ?? '—'
   const donde = (r: Reserva) => unidadPorId(negocio, r.unidadId)?.nombre ?? negocio.nombre
   const cuando = (r: Reserva) => (r.entrada && r.salida ? rangoTxt(r.entrada, r.salida) : `${fechaCorta(r.fecha ?? HOY)} ${hhmm(r.inicio ?? 0)}`)
+  if (!lista.length) return <section><h2>No te deben nada</h2></section>
   return (
-    <section className="rv-card rv-card--pad">
-      <div className="ala-cab-lista">
-        <div style={{ minWidth: 0 }}><h2 className="rv-h2">Por cobrar</h2><p className="rv-ayuda" style={{ margin: '2px 0 0' }}>Señas que no entraron y saldos de reservas ya realizadas. Tocá una para registrar el pago.</p></div>
-        <Chip tono={lista.length ? 'aviso' : 'ok'}>{lista.length ? pesos(totalSenas + totalSaldos) : 'Al día'}</Chip>
-      </div>
-      {lista.length === 0 ? <p className="rv-ayuda" style={{ margin: 0 }}>No hay nada pendiente de cobro.</p> : (
-        <div className="rv-lista">
-          {lista.slice(0, 8).map(({ r, que, monto }) => (
-            <button key={`${que}-${r.id}`} type="button" className="rv-item" onClick={() => onAbrirReserva(r.id)}>
-              <span className="rv-item-cuerpo"><span className="rv-item-titulo">{negocio.tipo === 'bloque' ? tituloEvento(r.evento) : nombre(r)}</span><span className="rv-item-sub">{donde(r)} · {cuando(r)}</span></span>
-              <span className="rv-num" style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--color-text)' }}>{pesos(monto)}</span>
-              <Chip tono={que === 'Seña' ? 'aviso' : 'gris'}>{que}</Chip>
-            </button>
-          ))}
-          {lista.length > 8 && <p className="rv-ayuda" style={{ margin: '8px 0 0' }}>Y {cuenta(lista.length - 8, 'más', 'más')}: están en la agenda.</p>}
-        </div>
-      )}
-    </section>
-  )
-}
-
-/** Estadía: las llegadas y las salidas de los próximos siete días, en todas las propiedades. */
-export function LlegadasYSalidas({ negocio, reservas, clientes, onAbrirReserva }: DeLista) {
-  const enSemana = (f: ISO) => { const d = diasEntre(HOY, f); return d >= 0 && d < 7 }
-  const movimientos = reservas.filter(r => r.estado !== 'cancelada' && r.entrada && r.salida)
-    .flatMap(r => [...(enSemana(r.entrada!) ? [{ r, llega: true, f: r.entrada! }] : []), ...(enSemana(r.salida!) ? [{ r, llega: false, f: r.salida! }] : [])])
-    .sort((a, b) => a.f.localeCompare(b.f) || Number(b.llega) - Number(a.llega))
-  const nombre = (r: Reserva) => clientePorId(r.clienteId, clientes)?.nombre ?? '—'
-  const donde = (r: Reserva) => unidadPorId(negocio, r.unidadId)?.nombre ?? negocio.nombre
-  const horaDe = (r: Reserva, llega: boolean) => { const p = negocio.propiedades.find(x => x.id === r.unidadId); return hhmm(llega ? p?.checkIn ?? 15 * 60 : p?.checkOut ?? 10 * 60) }
-  return (
-    <section className="rv-card rv-card--pad">
-      <div className="ala-cab-lista"><div style={{ minWidth: 0 }}><h2 className="rv-h2">Llegadas y salidas</h2><p className="rv-ayuda" style={{ margin: '2px 0 0' }}>Los próximos siete días, en todas las propiedades.</p></div></div>
-      {movimientos.length === 0 ? <p className="rv-ayuda" style={{ margin: 0 }}>Sin llegadas ni salidas esta semana.</p> : (
-        <div className="rv-lista">
-          {movimientos.slice(0, 10).map(({ r, llega, f }) => (
-            <button key={`${llega ? 'in' : 'out'}-${r.id}`} type="button" className="rv-item" onClick={() => onAbrirReserva(r.id)}>
-              <span className="rv-kpi-ico" aria-hidden style={{ width: 30, height: 30, ...(llega ? {} : { background: 'var(--color-surface-alt)', color: 'var(--color-muted)' }) }}>{llega ? <LogIn size={15} strokeWidth={1.7} /> : <LogOut size={15} strokeWidth={1.7} />}</span>
-              <span className="rv-item-cuerpo"><span className="rv-item-titulo">{nombre(r)}</span><span className="rv-item-sub">{donde(r)} · {r.meses ? duracionEstadiaTxt(r) : cuenta(r.huespedes ?? 1, 'huésped', 'huéspedes')} · {horaDe(r, llega)}</span></span>
-              <Chip tono={llega ? 'ok' : 'gris'}>{llega ? (r.meses ? 'Entra' : 'Llega') : 'Sale'} {fechaRelativa(f, HOY).toLowerCase()}</Chip>
-            </button>
-          ))}
-        </div>
-      )}
+    <section>
+      <h2>Te falta cobrar {pesos(totalSenas + totalSaldos)}</h2>
+      <ul className="res-lista">
+        {lista.slice(0, 8).map(({ r, que, monto }) => (
+          <li key={`${que}-${r.id}`}><button type="button" className="ing-debe" onClick={() => onAbrirReserva(r.id)}><span><b>{negocio.tipo === 'bloque' ? tituloEvento(r.evento) : nombre(r)}</b><small>{que} de {donde(r)}, {cuando(r)}</small></span><strong>{pesos(monto)}</strong></button></li>
+        ))}
+      </ul>
+      {lista.length > 8 && <p className="res-sub" style={{ margin: '10px 0 0' }}>Y {lista.length - 8} más, en la agenda.</p>}
     </section>
   )
 }
@@ -125,7 +92,6 @@ export default function Ingresos({ negocio, reservas, clientes, onAbrirReserva }
   const tipo = negocio.tipo
   const palabras = palabrasDe(negocio)
   const unSalon = tipo === 'bloque' && negocio.salones.length === 1
-  const { lista: porCobrar, totalSenas, totalSaldos } = porCobrarDe(reservas)
 
   // Por semana: las semanas del período, con el lunes como rótulo.
   const semanas: { rotulo: string; valor: number }[] = []
@@ -138,60 +104,93 @@ export default function Ingresos({ negocio, reservas, clientes, onAbrirReserva }
   const porParte = unSalon
     ? bloquesDe(negocio, negocio.salones[0]).map(b => ({ rotulo: b.nombre, valor: suma(ahora.cobradas.filter(r => r.bloqueId === b.id)) }))
     : unidadesDe(negocio).map(u => ({ rotulo: u.nombre, valor: suma(ahora.cobradas.filter(r => r.unidadId === u.id)) }))
-  // Canchas: horas reservadas por franja de tres horas (para afinar Precios por horario). Salón: cuántos eventos por paquete.
-  const franjas: { rotulo: string; valor: number }[] = []
-  if (tipo === 'cancha') {
-    for (let h = negocio.apertura.desde; h < negocio.apertura.hasta; h += 180) {
-      const fin = Math.min(h + 180, negocio.apertura.hasta)
-      const minutos = ahora.cobradas.reduce((s, r) => s + Math.max(0, Math.min(r.fin ?? 0, fin) - Math.max(r.inicio ?? 0, h)), 0)
-      franjas.push({ rotulo: `${h / 60}–${fin / 60}`, valor: Math.round(minutos / 60) })
-    }
-  }
   // Los paquetes de cada salón; con varios, el rótulo lleva el salón ("Jardín · 30").
   const paquetes = tipo === 'bloque' ? negocio.salones.flatMap(s => s.paquetes.map(p => ({ rotulo: unSalon ? p.nombre : `${s.nombre.split(' ').pop()} · ${p.hastaInvitados}`, valor: ahora.cobradas.filter(r => r.paqueteId === p.id).length }))) : []
-  const ocupacionNota = tipo === 'bloque' ? 'de los bloques hasta hoy' : 'de las horas abiertas hasta hoy'
+  const cambio = variacion(ahora.facturado, antes.facturado)
+  const titular = !ahora.cobradas.length ? 'Todavía no hay reservas en estas fechas' : cambio === null ? `Facturaste ${pesos(ahora.facturado)}` : Math.abs(cambio) < 3 ? 'Venís igual que antes' : cambio > 0 ? 'Venís mejor que antes' : 'Venís más flojo que antes'
+  const mayorParte = Math.max(1, ...porParte.map(x => x.valor))
+  const masPaquetes = Math.max(1, ...paquetes.map(x => x.valor))
+  const pizarra = tipo === 'cancha' ? cuandoSeLlena(negocio, ahora.cobradas, desde, hasta) : null
 
   return (
-    <div className="rv-pagina">
-      <Encabezado rotulo={`${fechaCorta(desde)} al ${fechaCorta(hasta)}`} titulo="Ingresos" bajada="Lo facturado cuenta las reservas confirmadas y realizadas, por la fecha de la reserva. Cada variación es contra el período anterior."
-        acciones={<Filtros resumen={PERIODOS.find(p => p.id === periodo)?.label}><Segmentado label="Período" valor={periodo} onChange={setPeriodo} opciones={PERIODOS} /></Filtros>} />
-      <div className="rv-kpis" style={{ marginBottom: 14 }}>
-        <Kpi i={0} label="Facturado" Icon={HandCoins} valor={pesos(ahora.facturado)} delta={{ valor: variacion(ahora.facturado, antes.facturado), vs: VS[periodo] }} />
-        <Kpi i={1} label={tipo === 'bloque' ? 'Eventos' : 'Reservas'} Icon={CalendarCheck} valor={ahora.cobradas.length} delta={{ valor: antes.cobradas.length ? ahora.cobradas.length - antes.cobradas.length : null, unidades: true, vs: VS[periodo] }} />
-        <Kpi i={2} label="Ocupación" Icon={Gauge} valor={`${Math.round(ahora.ocupacion * 100)}%`} delta={{ valor: antes.cobradas.length ? Math.round((ahora.ocupacion - antes.ocupacion) * 100) : null, unidades: true, sufijo: ' pts', vs: VS[periodo] }} nota={ocupacionNota} />
-        <Kpi i={3} label="Por cobrar" Icon={Wallet} valor={pesos(totalSenas + totalSaldos)} nota={porCobrar.length ? `${pesos(totalSenas)} de señas · ${pesos(totalSaldos)} de saldos` : 'todo cobrado'} />
-      </div>
-      <div className="rv-grid rv-grid--2" style={{ marginBottom: 14 }}>
-        <section className="rv-card rv-card--pad">
-          <h2 className="rv-h2" style={{ marginBottom: 4 }}>Por semana</h2>
-          <p className="rv-ayuda" style={{ marginBottom: 10 }}>Semana por semana, por la fecha de la reserva.</p>
-          <Barras datos={semanas} formato={pesos} label="Facturado por semana" />
+    <div className="rv-pagina res"><style>{CSS_RESUMEN + CSS_INGRESOS}</style>
+      <Titular bajada={ahora.cobradas.length > 0 && <>{!titular.startsWith('Facturaste') && <>Facturaste <b>{pesos(ahora.facturado)}</b>{cambio !== null && Math.abs(cambio) >= 3 && <>, {cuantoMas(cambio)} que {VS[periodo]}</>}. </>}{cuenta(ahora.cobradas.length, tipo === 'bloque' ? 'evento' : 'reserva', tipo === 'bloque' ? 'eventos' : 'reservas')}, con {Math.round(ahora.ocupacion * 100)}% {tipo === 'bloque' ? 'de los turnos ocupados' : 'de las horas ocupadas'} hasta hoy.</>}>{titular}</Titular>
+      <Opciones label="Período" valor={periodo} onChange={setPeriodo} opciones={PERIODOS} />
+
+      {pizarra && ahora.cobradas.length > 0 && (
+        <section className="piz" aria-label="Cuándo se llena">
+          <h2>Cuándo se llena</h2>
+          <p>{pizarra.flojo ? <>Lo que más queda vacío: <b>{pizarra.flojo}</b>. Ahí conviene un precio más bajo.</> : 'Está parejo toda la semana.'}</p>
+          <div className="piz-grilla" style={{ '--dias': pizarra.dias.length } as CSSProperties} role="table" aria-label="Qué parte de las horas se ocupó, por día y horario">
+            <div role="row"><span role="columnheader" />{pizarra.dias.map(d => <span key={d} role="columnheader">{DIAS_CORTOS[d]}</span>)}</div>
+            {pizarra.filas.map(f => <div key={f.desde} role="row"><span role="rowheader">{f.desde / 60} a {f.hasta / 60}</span>{f.partes.map((x, i) => <span key={i} role="cell" data-fuerte={x >= 0.55} style={{ '--lleno': `${Math.round(x * 100)}%` } as CSSProperties}>{Math.round(x * 100)}%</span>)}</div>)}
+          </div>
         </section>
-        <section className="rv-card rv-card--pad">
-          <h2 className="rv-h2" style={{ marginBottom: 4 }}>Por {unSalon ? 'bloque' : palabras.unidad}</h2>
-          <p className="rv-ayuda" style={{ marginBottom: 10 }}>Qué parte del total aporta {unSalon ? 'cada uno' : cadaUna(palabras)}.</p>
-          <Barras datos={porParte} formato={pesos} label={unSalon ? 'Facturado por bloque' : `Facturado por ${palabras.unidad}`} />
+      )}
+
+      <div className="res-dos">
+        <section>
+          <h2>Cuánto dejó {unSalon ? 'cada turno' : cadaUna(palabras)}</h2>
+          <ul className="res-lista">{porParte.map((x, i) => <Parte key={x.rotulo} dibujo={unSalon ? undefined : <Llavero i={i} sigla={siglaDeUnidad(x.rotulo)} size={38} />} nombre={x.rotulo} valor={pesos(x.valor)} parte={x.valor / mayorParte} />)}</ul>
         </section>
-      </div>
-      <div className="rv-grid rv-grid--2">
-        <PorCobrar negocio={negocio} reservas={reservas} clientes={clientes} onAbrirReserva={onAbrirReserva} />
-        {tipo === 'cancha' && (
-          <section className="rv-card rv-card--pad">
-            <h2 className="rv-h2" style={{ marginBottom: 4 }}>Horas reservadas por franja</h2>
-            <p className="rv-ayuda" style={{ marginBottom: 10 }}>En qué horarios se llenan {lasUnidades(palabras)}: sirve para armar Precios por horario.</p>
-            <Barras datos={franjas} formato={v => cuenta(v, 'hora', 'horas')} label="Horas reservadas por franja horaria" />
-          </section>
-        )}
-        {tipo === 'bloque' && (
-          <section className="rv-card rv-card--pad">
-            <h2 className="rv-h2" style={{ marginBottom: 4 }}>Por paquete</h2>
-            <p className="rv-ayuda" style={{ marginBottom: 10 }}>Cuántos eventos eligieron cada paquete.</p>
-            <Barras datos={paquetes} formato={v => cuenta(v, 'evento', 'eventos')} label="Eventos por paquete" />
-          </section>
+        <section>
+          <h2>Semana por semana</h2>
+          <div className="res-lista" style={{ padding: '16px 14px 12px' }}><Barras datos={semanas} formato={pesos} label="Facturado por semana" /></div>
+        </section>
+        {tipo === 'bloque' && paquetes.length > 0 && (
+          <section><h2>Qué paquete eligen</h2><ul className="res-lista">{paquetes.map(x => <Parte key={x.rotulo} nombre={x.rotulo} valor={x.valor} parte={x.valor / masPaquetes} />)}</ul></section>
         )}
       </div>
+      <PorCobrar negocio={negocio} reservas={reservas} clientes={clientes} onAbrirReserva={onAbrirReserva} />
     </div>
   )
+}
+
+const CSS_INGRESOS = `
+  .piz { max-width: 760px; border-radius: 22px; background: #12275A; color: #FFFFFF; padding: 20px 16px; }
+  .res .piz h2 { margin: 0 0 4px; color: #FFFFFF; font-size: 24px; }
+  .piz p { margin: 0 0 14px; font-size: 15px; line-height: 1.4; color: #DCE6FB; } .piz p b { color: #FFFFFF; }
+  .piz-grilla { display: grid; gap: 4px; }
+  .piz-grilla > div { display: grid; grid-template-columns: 54px repeat(var(--dias, 7), minmax(0, 1fr)); gap: 4px; }
+  .piz-grilla span { display: grid; place-items: center; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .piz-grilla :is([role='columnheader'], [role='rowheader']) { color: #C9D8F7; } .piz-grilla [role='rowheader'] { justify-content: start; font-size: 13px; }
+  .piz-grilla [role='cell'] { height: 44px; border-radius: 8px; background: color-mix(in srgb, #9FE9C6 var(--lleno), #0B1A40); color: #FFFFFF; }
+  .piz-grilla [role='cell'][data-fuerte='true'] { color: #06301F; }
+  @media (min-width: 700px) { .piz { padding: 26px; } .piz-grilla > div { grid-template-columns: 74px repeat(var(--dias, 7), minmax(0, 1fr)); } .piz-grilla span { font-size: 14px; } }
+`
+
+/**
+ * Qué parte de las horas abiertas se ocupó, por día de la semana y franja de tres horas, hasta hoy. `flojo`: las franjas
+ * más vacías en palabras ("lunes a jueves de 9 a 12"), si de verdad están vacías al lado del resto.
+ */
+export function cuandoSeLlena(n: NegocioAlquiler, cobradas: Reserva[], desde: ISO, hasta: ISO) {
+  const fin = hasta < HOY ? hasta : HOY
+  const fechas = Array.from({ length: Math.max(0, diasEntre(desde, fin) + 1) }, (_, i) => sumarDias(desde, i))
+  const dias = [...n.apertura.dias].sort((a, b) => a - b)
+  const filas: { desde: number; hasta: number; partes: number[] }[] = []
+  for (let h = n.apertura.desde; h < n.apertura.hasta; h += 180) {
+    const z = Math.min(h + 180, n.apertura.hasta)
+    filas.push({ desde: h, hasta: z, partes: dias.map(d => {
+      const abiertos = fechas.filter(f => diaSemana(f) === d).length * (z - h) * n.unidades.length
+      const usados = cobradas.filter(r => r.fecha && r.fecha <= fin && diaSemana(r.fecha) === d).reduce((s, r) => s + Math.max(0, Math.min(r.fin ?? 0, z) - Math.max(r.inicio ?? 0, h)), 0)
+      return abiertos ? Math.min(1, usados / abiertos) : 0
+    }) })
+  }
+  const media = filas.reduce((s, f) => s + f.partes.reduce((a, x) => a + x, 0), 0) / Math.max(1, filas.length * dias.length)
+  const proms = filas.map(f => f.partes.reduce((a, x) => a + x, 0) / Math.max(1, dias.length))
+  const k = proms.indexOf(Math.min(...proms))
+  const peor = filas[k] && { f: filas[k], prom: proms[k] }
+  if (!peor || fechas.length < 7 || peor.prom > media * 0.7) return { dias, filas, flojo: '' }
+  // En esa franja, los días que están por debajo de lo normal; si son todos, "todos los días".
+  const vacios = dias.filter((_, i) => peor.f.partes[i] <= media * 0.7)
+  // Las franjas de al lado que están igual de vacías se dicen juntas: "de 9 a 15".
+  let a = k, z = k
+  while (a > 0 && proms[a - 1] <= peor.prom + 0.05) a--
+  while (z < filas.length - 1 && proms[z + 1] <= peor.prom + 0.05) z++
+  const seguidos = vacios.length > 2 && vacios.every((d, i) => i === 0 || d === vacios[i - 1] + 1)
+  const nombre = (d: number) => DIAS_SEMANA[d].toLowerCase()
+  const cuando = vacios.length === dias.length ? 'todos los días' : seguidos ? `${nombre(vacios[0])} a ${nombre(vacios[vacios.length - 1])}` : vacios.map(nombre).join(', ').replace(/, ([^,]*)$/, ' y $1')
+  return { dias, filas, flojo: `${cuando}, de ${filas[a].desde / 60} a ${filas[z].hasta / 60}` }
 }
 
 /** Qué parte de lo disponible se reservó: horas o bloques, según el modo. Solo mira hasta hoy. (La estadía hace su cuenta en datos/estadisticas.ts.) */

@@ -17,6 +17,6 @@ export function conContratos(n: NegocioAlquiler, registros: Registro[] | null, h
   const contratos = deTipo(registros ?? [], 'contrato')
   if (!contratos.length) return n
   const ids = new Set(contratos.map(c => c.id))
-  const suyos = contratos.flatMap((c): Bloqueo[] => { const r = ocupaElContrato(c.datos, hoy); return r && c.recursoId ? [{ id: c.id, unidadId: c.recursoId, ...r, motivo: `Por mes: ${c.datos.inquilino}`, origen: 'dueno', inquilino: c.datos.inquilino }] : [] })
+  const suyos = contratos.flatMap((c): Bloqueo[] => { const r = ocupaElContrato(c.datos, hoy); return r && c.recursoId ? [{ id: c.id, unidadId: c.recursoId, ...r, motivo: `Por mes: ${c.datos.inquilino}`, origen: 'dueno', inquilino: c.datos.inquilino, porMes: c.datos.precios }] : [] })
   return { ...n, bloqueos: [...n.bloqueos.filter(b => !ids.has(b.id)), ...suyos] }
 }
