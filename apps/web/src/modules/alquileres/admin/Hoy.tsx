@@ -7,17 +7,18 @@
 // primera pantalla y "Nueva reserva" siempre al alcance del pulgar. En la
 // computadora, la plata y la semana van al costado. Las cuentas: llaves.ts.
 import { useState, type ReactNode } from 'react'
-import { ArrowRight, Check, MessageCircle, Plus, Undo2 } from 'lucide-react'
-import { DIAS_CORTOS, diaSemana, fechaCorta, fechaLarga, fechaRelativa, hhmm, partes, rangoTxt, sumarDias, type ISO } from '@/lib/reservas/fechas'
+import { ArrowRight, Brush, Check, ChevronDown, LogIn, LogOut, MessageCircle, Plus, Undo2, type LucideIcon } from 'lucide-react'
+import { DIAS_CORTOS, diaSemana, fechaCorta, fechaLarga, fechaRelativa, hhmm, diasEntre, partes, rangoTxt, sumarDias, type ISO } from '@/lib/reservas/fechas'
 import { pesos } from '@/lib/reservas/precio'
-import { AHORA, HOY, capital, clientePorId, cuenta, pagadoDe, palabrasDe, unidadPorId, type Cliente, type NegocioAlquiler, type Reserva } from '../datos'
-import { deReserva, type CambioRegistro, type NuevoRegistro, type Registro } from '../datos/registros'
+import { AHORA, HOY, capital, clientePorId, cuenta, nochesTxt, pagadoDe, palabrasDe, unidadPorId, type Cliente, type NegocioAlquiler, type Reserva } from '../datos'
+import { deReserva, type CambioRegistro, type NuevoRegistro, type Registro, type TipoRegistro } from '../datos/registros'
 import { linkWhatsApp } from '../datos/textos'
 import { momentoTxt } from '../datos/origen/mapear'
 import { RegistrarPago, type Cambiar } from './CambiosReserva'
 import { diaDe, ocupadasEstaNoche } from './diaDeHoy'
 import { LlaveColgada, Llavero } from './LlaveDibujo'
-import { fraseDelDia, llavesDe, movimientosDe, rato, siglaDeUnidad, type Llave, type Movimiento } from './llaves'
+import { fraseDelDia, llavesDe, movimientosDe, nombreCorto, yaSeFue, rato, siglaDeUnidad, type EstadoDeLlave, type Llave, type Movimiento } from './llaves'
+import { tareasEntre, type Tarea } from './modulos/Limpieza'
 import { SinUnidades } from './piezas'
 import { Detalle, NuevaReserva } from './Reservas'
 
@@ -32,14 +33,38 @@ const CSS = `
   .alh-cab { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
 
   .alh-tablero { background: var(--tab); color: var(--tab-txt); border-radius: 20px; padding: 0 8px 14px; overflow: hidden; }
-  .alh-riel { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); }
-  .alh-riel::before { content: ''; grid-column: 1 / -1; height: 12px; margin: 0 -8px; background: var(--tab-2); }
-  .alh-riel + .alh-riel { margin-top: 10px; }
+  /* Hasta cuatro, grandes. Con más, se achican y entran cinco por renglón (en la computadora, las que quepan). */
+  .alh-llaves { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); margin: 0 -8px; padding: 0 8px; row-gap: 6px; background: linear-gradient(var(--tab-2), var(--tab-2)) 0 0 / 100% 12px no-repeat; }
+  .alh-llaves[data-compacto='true'] { grid-template-columns: repeat(auto-fill, minmax(66px, 1fr)); background: none; }
+  .alh-llaves[data-compacto='true'] .alh-puesto { position: relative; padding: 0 2px 8px; border-radius: 0; }
+  .alh-llaves[data-compacto='true'] .alh-puesto::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 7px; background: var(--tab-2); }
+  .alh-llaves[data-compacto='true'] .alh-llave { position: relative; width: 62px; margin-top: -1px; }
+  .alh-llaves[data-compacto='true'] .alh-puesto b { font-size: 12.5px; letter-spacing: -0.02em; margin-top: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .alh-llaves[data-compacto='true'] .alh-puesto span { font-size: 12.5px; margin-top: 1px; }
+  .alh-llaves[data-compacto='true'] .alh-etiqueta { font-size: 12px; padding: 2px 7px 2px 5px; margin-top: 2px; }
+
+  @media (min-width: 769px) { .alh-llaves[data-compacto='true'] { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); } }
+
+  /* Cuántas hay de cada cosa. Tocar un número deja solo esas. */
+  .alh-cuentas { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; padding: 12px 4px; }
+  .alh-cuenta { appearance: none; border: 2px solid transparent; background: var(--tab-2); color: var(--tab-suave); border-radius: 12px; font: inherit; font-size: 12.5px; line-height: 1.15; min-height: 58px; padding: 6px 2px; cursor: pointer; }
+  .alh-cuenta b { display: block; font-size: 23px; line-height: 1.05; letter-spacing: -0.03em; color: var(--tab-txt); }
+  .alh-cuenta[aria-pressed='true'] { background: #FFFFFF; color: #12275A; }
+  .alh-cuenta[aria-pressed='true'] b { color: #12275A; }
+  .alh-cuenta:disabled { opacity: 0.5; cursor: default; }
+  .alh-cuenta:focus-visible, .alh-mas:focus-visible { outline: 3px solid #FFFFFF; outline-offset: -3px; }
+  .alh-mas { appearance: none; border: 0; background: var(--tab-2); color: #FFFFFF; border-radius: 12px; font: inherit; font-size: 15px; font-weight: 600; width: calc(100% - 8px); margin: 4px 4px 0; min-height: 46px; cursor: pointer; }
+
+  /* Llega, se va, limpiar: el mismo dibujo y color en el tablero y en las tarjetas. */
+  .alh { --llega: #0B7448; --seva: #12275A; --limpiar: #D3E5FF; }
+  .alh-puesto .alh-etiqueta { display: inline-flex; align-items: center; gap: 4px; border-radius: 999px; padding: 3px 9px 3px 7px; margin-top: 5px; font-size: 13px; font-weight: 700; color: #12275A; background: #FFFFFF; white-space: nowrap; }
+  .alh-puesto .alh-etiqueta[data-que='llega'] { background: #15935D; color: #FFFFFF; }
+  .alh-puesto .alh-etiqueta[data-que='limpiar'] { background: var(--limpiar); color: #12275A; }
   .alh-puesto { appearance: none; border: 0; background: none; color: inherit; font: inherit; text-align: center; padding: 0 3px 8px; cursor: pointer; border-radius: 12px; min-width: 0; display: flex; flex-direction: column; align-items: center; }
   .alh-puesto:focus-visible { outline: 3px solid #FFFFFF; outline-offset: -3px; }
   .alh-puesto b { display: block; font-size: 14px; line-height: 1.2; font-weight: 700; margin-top: 4px; max-width: 100%; overflow-wrap: anywhere; }
   .alh-puesto span { display: block; font-size: 13px; line-height: 1.25; margin-top: 3px; color: var(--tab-suave); max-width: 100%; overflow-wrap: anywhere; }
-  .alh-puesto[data-hoy='true'] span { color: var(--tab-txt); font-weight: 600; }
+  .alh-puesto[data-hoy='true'] span:not(.alh-etiqueta) { color: var(--tab-txt); }
   .alh-llave { width: min(100%, 132px); height: auto; margin-top: -3px; overflow: visible; }
   .alh-gancho { fill: none; stroke: var(--metal); stroke-width: 4; stroke-linecap: round; }
   .alh-aro { fill: none; stroke: var(--metal); stroke-width: 3; }
@@ -61,17 +86,34 @@ const CSS = `
 
   /* Lo de hoy: la hora manda. */
   .alh-movs { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
-  .alh-mov { background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 16px; padding: 14px; }
-  .alh-mov-info { appearance: none; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; width: 100%; padding: 0; display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 12px; align-items: center; border-radius: 8px; }
+  .alh-mov { background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 16px; overflow: hidden; }
+  .alh-mov:not([data-hecho]) { display: grid; grid-template-columns: 78px minmax(0, 1fr); }
+  /* El talón: qué pasa y a qué hora, sin leer el resto. */
+  .alh-talon { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 10px 4px; text-align: center; font-size: 14px; font-weight: 700; line-height: 1.15; background: var(--seva); color: #FFFFFF; }
+  .alh-talon[data-que='llega'] { background: var(--llega); }
+  .alh-talon[data-que='limpiar'] { background: var(--limpiar); color: #12275A; }
+  .dark .alh-talon[data-que='seVa'] { background: #2C4A8F; }
+  .alh-talon b { font-size: 19px; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .alh-talon small { font-size: 12.5px; font-weight: 500; }
+  .alh-mov[data-plegada='true'] .alh-talon { padding: 8px 4px; font-size: 13px; }
+  .alh-mov[data-plegada='true'] .alh-talon small { display: none; }
+  .alh-mov[data-plegada='true'] .alh-talon b { font-size: 16px; }
+  .alh-mov[data-plegada='true'] .alh-cuerpo { padding: 8px 12px; display: flex; align-items: center; }
+  .alh-cuerpo { padding: 12px; min-width: 0; }
+  .alh-nota { margin: 8px 0 0; padding: 8px 10px; border-radius: 10px; background: var(--color-surface-alt); font-size: 14px; line-height: 1.35; color: var(--color-text); }
+  .alh-mov-info { appearance: none; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; width: 100%; padding: 0; display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; gap: 10px; align-items: center; border-radius: 8px; min-height: 44px; }
   .alh-mov-info:focus-visible, .alh-cobro-info:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
   .alh-mov-info b { display: block; font-size: 17px; line-height: 1.2; color: var(--color-text); overflow-wrap: anywhere; }
   .alh-mov-info small { display: block; font-size: 14px; line-height: 1.35; color: var(--color-body); margin-top: 2px; }
-  .alh-hora { text-align: right; font-size: 22px; line-height: 1; font-weight: 700; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--color-text); }
-  .alh-hora i { display: block; font-style: normal; font-size: 13px; font-weight: 500; letter-spacing: 0; color: var(--color-muted); margin-bottom: 4px; }
+  .alh-debe { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--chip-warning-fg); display: inline-flex; align-items: center; gap: 4px; }
   .alh-tarde { color: var(--chip-error-fg); font-weight: 600; }
   .alh-acciones { display: flex; gap: 8px; margin-top: 12px; }
   .alh-acciones .rv-btn { min-height: 46px; font-size: 15px; padding: 0 12px; }
-  .alh-acciones .alh-crece { flex: 1 1 0; min-width: 0; }
+  .alh-acciones .alh-crece { flex: 1 1 0; min-width: 0; min-height: 50px; }
+  .alh-acciones .rv-btn--icono { width: 50px; min-height: 50px; }
+  /* La plata en dos renglones: un monto largo entra entero en cualquier celular. */
+  .alh-acciones .alh-plata { flex-direction: column; gap: 0; font-size: 13px; line-height: 1.15; font-weight: 600; }
+  .alh-acciones .alh-plata b { font-size: 16.5px; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
   .alh-plata, .alh-plata.rv-btn:not(:disabled):hover { background: #FFC83D; color: #2E1D00; border-color: transparent; }
   .alh-mov[data-hecho='true'] { background: transparent; border-style: dashed; padding: 6px 6px 6px 14px; display: flex; align-items: center; gap: 10px; color: var(--color-body); font-size: 14px; }
   .alh-mov[data-hecho='true'] > span { flex: 1; min-width: 0; }
@@ -129,26 +171,46 @@ interface P {
   onVerCalendario: () => void
   onReservar: (r: Reserva, c: Cliente) => Promise<string | null>
   onCargar: () => void
+  /** Con el módulo Limpieza prendido: lo que hay que limpiar hoy entra en la lista. */
+  conLimpieza?: boolean
   /** Anotar que llegó o que se fue. Sin esto (la API todavía no lo guarda) el tablero sale solo de las fechas. */
-  llaves?: { registros: Registro[]; crear: (r: NuevoRegistro) => Promise<string | null>; cambiar: (r: Registro<'llave'>, c: CambioRegistro<'llave'>) => Promise<string | null>; borrar: (r: Registro<'llave'>) => Promise<string | null> }
+  llaves?: { registros: Registro[]; crear: (r: NuevoRegistro) => Promise<string | null>; cambiar: <T extends TipoRegistro>(r: Registro<T>, c: CambioRegistro<T>) => Promise<string | null>; borrar: (r: Registro<'llave'>) => Promise<string | null> }
 }
 
-/** Cuántas llaves por riel: hasta cuatro entran grandes en un celular. */
-export const porRiel = (n: number) => (n <= 4 ? n : n <= 6 ? 3 : 4)
+/** Hasta cuántas llaves se dibujan grandes; con más, el tablero se achica. */
+const GRANDES = 4
+/** Cuántas chicas se ven sin tocar "Ver todas": tres renglones de cinco en el celular. */
+const CHICAS_A_LA_VISTA = 15
+/** Hasta cuántas tarjetas van abiertas; con más, solo la que sigue. */
+const TARJETAS_ABIERTAS = 3
+
+const QUE: Record<'llega' | 'seVa' | 'limpiar', { label: string; Icon: LucideIcon }> = { llega: { label: 'Llega', Icon: LogIn }, seVa: { label: 'Se va', Icon: LogOut }, limpiar: { label: 'Limpiar', Icon: Brush } }
+const ETIQUETA: Partial<Record<EstadoDeLlave, keyof typeof QUE>> = { entregar: 'llega', volver: 'seVa', limpiar: 'limpiar' }
+const CUENTAS: { id: EstadoDeLlave; uno: string; varios: string }[] = [{ id: 'volver', uno: 'se va', varios: 'se van' }, { id: 'limpiar', uno: 'limpiar', varios: 'limpiar' }, { id: 'entregar', uno: 'llega', varios: 'llegan' }, { id: 'afuera', uno: 'se queda', varios: 'se quedan' }, { id: 'libre', uno: 'libre', varios: 'libres' }]
+/** Una que hay que limpiar porque hoy entra gente cuenta en las dos cosas. */
+const esDe = (l: Llave, e: EstadoDeLlave) => l.estado === e || (e === 'entregar' && l.estado === 'limpiar' && !!l.r)
 
 /** Cuántos cobros se ven sin tocar "Ver todos". */
 const COBROS_A_LA_VISTA = 3
 
-export default function Hoy({ negocio, reservas, clientes, reservaAbierta, onAbrirReserva, onCambiar, onVerCalendario, onReservar, onCargar, llaves: anotador }: P) {
+export default function Hoy({ negocio, reservas, clientes, reservaAbierta, onAbrirReserva, onCambiar, onVerCalendario, onReservar, onCargar, conLimpieza = false, llaves: anotador }: P) {
   const [nueva, setNueva] = useState<Partial<Reserva> | null>(null)
   const [cobrando, setCobrando] = useState<string | null>(null)
   const [marcando, setMarcando] = useState<string | null>(null)
   const [todos, setTodos] = useState(false)
+  const [solo, setSolo] = useState<EstadoDeLlave | null>(null)
+  const [todas, setTodas] = useState(false)
+  /** La tarjeta abierta cuando son muchas. null = la primera; '' = ninguna. */
+  const [desplegada, setDesplegada] = useState<string | null>(null)
   const [diaElegido, setDiaElegido] = useState<ISO | null>(null)
   const palabras = palabrasDe(negocio)
   const registros = anotador?.registros ?? []
   const d = diaDe(reservas, HOY)
-  const llaves = llavesDe(negocio, d, registros, HOY)
+  const enCasa = new Set(d.seVan.filter(r => !yaSeFue(registros, r)).map(r => r.unidadId))
+  // Lo que se limpia hoy, desde que se fue la gente. Mientras están adentro no hay nada que hacer.
+  const limpiezas = conLimpieza && anotador ? tareasEntre(negocio, reservas, registros, HOY, HOY).filter(t => t.origen !== 'cancelada' && !enCasa.has(t.unidadId)) : []
+  const sucias = limpiezas.filter(t => t.registro?.estado !== 'lista')
+  const llaves = llavesDe(negocio, d, registros, HOY, new Set(sucias.map(t => t.unidadId)))
   const movs = movimientosDe(negocio, d, registros, AHORA)
   const cliente = (r: Reserva) => clientePorId(r.clienteId, clientes)
   const corto = (r?: Reserva) => { const x = r ? cliente(r)?.nombre ?? '—' : '—'; return /^(familia|flia|grupo|los|las)\b/i.test(x) ? x : x.split(' ')[0] }
@@ -156,7 +218,7 @@ export default function Hoy({ negocio, reservas, clientes, reservaAbierta, onAbr
   const falta = (r: Reserva) => Math.max(0, r.total - pagadoDe(r))
   const buscar = (id: string | null) => (id ? reservas.find(r => r.id === id) ?? null : null)
   const abierta = buscar(reservaAbierta), aCobrar = buscar(cobrando)
-  const llavero = (r: Reserva, o: { lleno?: boolean; size?: number } = {}) => { const i = negocio.propiedades.findIndex(p => p.id === r.unidadId); return <Llavero i={Math.max(0, i)} sigla={i >= 0 ? siglaDeUnidad(negocio.propiedades[i].nombre) : '?'} {...o} /> }
+  const llavero = (r: Pick<Reserva, 'unidadId'>, o: { lleno?: boolean; size?: number } = {}) => { const i = negocio.propiedades.findIndex(p => p.id === r.unidadId); return <Llavero i={Math.max(0, i)} sigla={i >= 0 ? siglaDeUnidad(negocio.propiedades[i].nombre) : '?'} {...o} /> }
   const whatsapp = (r: Reserva, texto: string) => {
     const c = cliente(r)
     const wa = c?.telefono ? linkWhatsApp(c.telefono, `Hola ${c.nombre.split(' ')[0]}, ${texto}`) : null
@@ -183,6 +245,12 @@ export default function Hoy({ negocio, reservas, clientes, reservaAbierta, onAbr
     void anotar(m.r.id, () => (m.que === 'seVa' && ya.datos.entro !== undefined ? anotador.cambiar(ya, { estado: 'entregada', datos: { entro: ya.datos.entro } }) : anotador.borrar(ya)))
   }
 
+  const limpia = (t: Tarea, si: boolean) => {
+    if (!anotador) return
+    const g = t.registro
+    void anotar(t.clave, () => (g ? anotador.cambiar(g, { estado: si ? 'lista' : 'pendiente' }) : anotador.crear({ tipo: 'limpieza', estado: 'lista', recursoId: t.unidadId, fecha: HOY, datos: {}, ...(t.reservaId ? { reservaId: t.reservaId } : {}) })))
+  }
+
   // ── El tablero ──
   const dice = (l: Llave): string => {
     if (l.estado === 'libre') return 'Libre'
@@ -190,6 +258,7 @@ export default function Hoy({ negocio, reservas, clientes, reservaAbierta, onAbr
     if (l.airbnb) return `Airbnb, hasta ${fechaCorta(l.hasta ?? HOY)}`
     if (l.estado === 'entregar') return `Llega ${corto(l.r)}`
     if (l.estado === 'volver') return `Se va ${corto(l.r)}`
+    if (l.estado === 'limpiar') return l.r ? `Limpiar antes de que llegue ${corto(l.r)}` : 'Limpiar'
     return `${corto(l.r)}, hasta ${fechaCorta(l.r?.salida ?? HOY)}`
   }
   const tocar = (l: Llave) => {
@@ -197,8 +266,13 @@ export default function Hoy({ negocio, reservas, clientes, reservaAbierta, onAbr
     else if (l.estado === 'libre') setNueva({ unidadId: l.p.id, entrada: HOY, salida: sumarDias(HOY, Math.max(1, l.p.tarifa.minNoches)) })
     else onVerCalendario()
   }
-  const n = porRiel(llaves.length)
-  const rieles = Array.from({ length: Math.ceil(llaves.length / n) }, (_, i) => llaves.slice(i * n, i * n + n))
+  /** Hasta qué día está ocupada, corto: "al 19/11". */
+  const numero = (l: Llave) => { const f = l.r?.salida ?? l.hasta ?? HOY; const x = partes(f); return `${x.dia}/${x.mes}` }
+  const muchas = llaves.length > GRANDES
+  const elegidas = solo ? llaves.filter(l => esDe(l, solo)) : llaves
+  const visibles = todas || solo ? elegidas : elegidas.slice(0, CHICAS_A_LA_VISTA)
+  const compacto = visibles.length > GRANDES
+  const cuentas = CUENTAS.map(c => ({ ...c, n: llaves.filter(l => esDe(l, c.id)).length })).filter(c => c.id !== 'limpiar' || c.n > 0)
 
   // ── La plata ──
   const cobros = [
@@ -214,37 +288,83 @@ export default function Hoy({ negocio, reservas, clientes, reservaAbierta, onAbr
   const total = negocio.propiedades.length
   const noche = ocupadas === total ? (total === 1 ? 'Esta noche está ocupada' : 'Esta noche está todo ocupado') : ocupadas === 0 ? 'Esta noche no duerme nadie' : `Esta noche: ${ocupadas} de ${total} con gente`
 
-  const movimiento = (m: Movimiento): ReactNode => {
-    const { r, que } = m
-    const c = cliente(r)
-    if (m.hecho) {
-      const deshacible = !!anotador && r.estado !== 'completada'
-      return (
-        <li key={`${que}-${r.id}`} className="alh-mov" data-hecho="true">
-          <Check size={18} aria-hidden style={{ flexShrink: 0, color: 'var(--chip-success-fg)' }} />
-          <span><b style={{ color: 'var(--color-text)' }}>{c?.nombre ?? '—'}</b> {que === 'llega' ? 'ya llegó a' : 'ya se fue de'} {nombreDe(r)}{m.falta > 0 && <> · <span className="alh-tarde">falta cobrar {pesos(m.falta)}</span></>}</span>
-          {m.falta > 0 && <button type="button" className="rv-btn alh-plata" style={{ minHeight: 44 }} onClick={() => setCobrando(r.id)}>Cobrar</button>}
-          {deshacible && <button type="button" className="rv-btn rv-btn--fantasma rv-btn--icono" disabled={marcando === r.id} onClick={() => deshacer(m)} aria-label={`Deshacer: ${c?.nombre} ${que === 'llega' ? 'todavía no llegó' : 'todavía no se fue'}`}><Undo2 size={18} aria-hidden /></button>}
-        </li>
-      )
-    }
-    const detalle = que === 'llega' ? cuenta(r.huespedes ?? 1, 'huésped', 'huéspedes') : m.vencido ? <span className="alh-tarde">{rato(AHORA - m.hora)} tarde</span> : m.recambio ? 'Hoy mismo entra otra persona' : 'Después queda libre'
-    const texto = que === 'llega' ? `te esperamos hoy en ${nombreDe(r)} desde las ${hhmm(m.hora)}. ¿A qué hora calculás llegar?` : `gracias por elegirnos. Te recordamos que hoy la salida es hasta las ${hhmm(m.hora)}.`
+  /** Una tarjeta: el talón con qué y cuándo, y al lado quién, dónde y los botones. Plegada, queda solo el renglón. */
+  const tarjeta = (o: { clave: string; unidadId: string; que: keyof typeof QUE; hora: ReactNode; titulo: string; sub: ReactNode; nota?: string; debe?: number; onAbrir?: () => void; acciones: ReactNode }, i: number, cuantas: number) => {
+    const { label, Icon } = QUE[o.que]
+    const plegable = cuantas > TARJETAS_ABIERTAS
+    const abiertaYa = !plegable || (desplegada === null ? i === 0 : desplegada === o.clave)
     return (
-      <li key={`${que}-${r.id}`} className="alh-mov">
-        <button type="button" className="alh-mov-info" onClick={() => onAbrirReserva(r.id)}>
-          {llavero(r, { lleno: que === 'llega', size: 44 })}
-          <span style={{ minWidth: 0 }}><b>{que === 'llega' ? 'Llega' : 'Se va'} {c?.nombre ?? '—'}</b><small>{nombreDe(r)} · {detalle}{m.recambio && que === 'llega' ? ' · limpiar antes' : ''}</small></span>
-          <span className="alh-hora"><i>{que === 'llega' ? 'desde' : 'hasta'}</i>{hhmm(m.hora)}</span>
-        </button>
-        <div className="alh-acciones">
-          {m.falta > 0 && <button type="button" className="rv-btn alh-plata alh-crece" style={{ flexGrow: 1.35 }} onClick={() => setCobrando(r.id)}>Cobrar {pesos(m.falta)}</button>}
-          {anotador && <button type="button" className={`rv-btn alh-crece${m.falta > 0 ? '' : ' rv-btn--primario'}`} disabled={marcando === r.id} onClick={() => marcar(m)}>{que === 'llega' ? 'Ya llegó' : 'Ya se fue'}</button>}
-          {whatsapp(r, texto)}
+      <li key={o.clave} className="alh-mov" data-plegada={!abiertaYa}>
+        <span className="alh-talon" data-que={o.que}><Icon size={abiertaYa ? 24 : 19} strokeWidth={2.4} aria-hidden /><span>{label}</span>{o.hora}</span>
+        <div className="alh-cuerpo">
+          <button type="button" className="alh-mov-info" onClick={() => (plegable ? setDesplegada(abiertaYa ? '' : o.clave) : o.onAbrir?.())} aria-expanded={plegable ? abiertaYa : undefined}>
+            {llavero({ unidadId: o.unidadId }, { lleno: o.que !== 'seVa', size: 38 })}
+            <span style={{ minWidth: 0 }}><b>{o.titulo}</b><small>{o.sub}</small></span>
+            {plegable && <span className="alh-debe">{!abiertaYa && !!o.debe && pesos(o.debe)}<ChevronDown size={18} aria-hidden style={{ color: 'var(--color-muted)', transform: abiertaYa ? 'rotate(180deg)' : undefined }} /></span>}
+          </button>
+          {abiertaYa && <>
+            {o.nota && <p className="alh-nota">{o.nota}</p>}
+            <div className="alh-acciones">{o.acciones}</div>
+            {plegable && o.onAbrir && <button type="button" className="rv-link" style={{ minHeight: 44, fontSize: 14 }} onClick={o.onAbrir}>Ver la reserva <ArrowRight size={14} aria-hidden /></button>}
+          </>}
         </div>
       </li>
     )
   }
+  const visitas = (r: Reserva) => reservas.filter(x => x.clienteId === r.clienteId && x.id !== r.id && x.estado !== 'cancelada' && (x.salida ?? '') <= (r.entrada ?? '')).length
+
+  const deMovimiento = (m: Movimiento): Parameters<typeof tarjeta>[0] => {
+    const { r, que } = m
+    const c = cliente(r)
+    const llega = que === 'llega'
+    const antes = visitas(r)
+    const texto = llega ? `te esperamos hoy en ${nombreDe(r)} desde las ${hhmm(m.hora)}. ¿A qué hora calculás llegar?` : `gracias por elegirnos. Te recordamos que hoy la salida es hasta las ${hhmm(m.hora)}.`
+    return {
+      clave: `${que}-${r.id}`, unidadId: r.unidadId, que, hora: <><small>{llega ? 'desde las' : 'hasta las'}</small><b>{hhmm(m.hora)}</b></>, titulo: c?.nombre ?? '—', debe: m.falta, onAbrir: () => onAbrirReserva(r.id), nota: c?.nota ?? r.nota,
+      sub: <>{nombreDe(r)}<br />{llega ? [cuenta(r.huespedes ?? 1, 'persona', 'personas'), r.entrada && r.salida ? nochesTxt(diasEntre(r.entrada, r.salida)) : '', antes ? `ya vino ${cuenta(antes, 'vez', 'veces')}` : 'primera vez'].filter(Boolean).join(' · ') : m.vencido ? <span className="alh-tarde">{rato(AHORA - m.hora)} tarde</span> : m.recambio ? 'Hoy mismo entra otra persona' : 'Después queda libre'}</>,
+      acciones: <>
+        {m.falta > 0 && <button type="button" className="rv-btn alh-plata alh-crece" onClick={() => setCobrando(r.id)}>Cobrar <b>{pesos(m.falta)}</b></button>}
+        {anotador && <button type="button" className={`rv-btn alh-crece${m.falta > 0 ? '' : ' rv-btn--primario'}`} disabled={marcando === r.id} onClick={() => marcar(m)}>{llega ? 'Ya llegó' : 'Ya se fue'}</button>}
+        {whatsapp(r, texto)}
+      </>,
+    }
+  }
+  const deLimpieza = (t: Tarea): Parameters<typeof tarjeta>[0] => {
+    const g = t.registro?.datos
+    const wa = g?.telefono ? linkWhatsApp(g.telefono, `Hola${g.quien ? ` ${g.quien.split(' ')[0]}` : ''}, ya se desocupó ${t.unidad}.${t.para !== undefined ? ` Tiene que estar lista para las ${hhmm(t.para)}.` : ''}`) : null
+    return {
+      clave: `limpiar-${t.clave}`, unidadId: t.unidadId, que: 'limpiar', hora: t.para !== undefined ? <><small>hasta las</small><b>{hhmm(t.para)}</b></> : <small>sin apuro</small>, titulo: t.unidad,
+      sub: [t.para !== undefined ? 'Hoy entra gente' : 'Hoy no entra nadie', g?.quien ? `le toca a ${g.quien}` : ''].filter(Boolean).join(' · '), nota: g?.nota,
+      acciones: <>
+        <button type="button" className="rv-btn alh-crece" disabled={marcando === t.clave} onClick={() => limpia(t, true)}><Check size={17} aria-hidden /> Ya está limpia</button>
+        {wa && <a className="rv-btn rv-btn--icono" href={wa} target="_blank" rel="noopener noreferrer" aria-label={`Avisarle a ${g?.quien ?? 'quien limpia'} por WhatsApp`}><MessageCircle size={19} aria-hidden /></a>}
+      </>,
+    }
+  }
+  // Una limpieza con alguien por llegar va justo antes que esa llegada; sin apuro, después de todo.
+  const pendientes = [
+    ...movs.filter(m => !m.hecho).map(m => ({ orden: m.hora + (m.que === 'llega' ? 0.5 : 0), t: deMovimiento(m) })),
+    ...sucias.map(t => ({ orden: t.para ?? 24 * 60, t: deLimpieza(t) })),
+  ].sort((a, b) => a.orden - b.orden).map(x => x.t)
+    // Con "llegan" o "se van" elegido en el tablero, la lista muestra lo mismo.
+    .filter(t => !solo || !ETIQUETA[solo] || t.que === ETIQUETA[solo])
+
+  const hechoFila = (clave: string, texto: ReactNode, o: { extra?: ReactNode; deshacer?: () => void; que: string }) => (
+    <li key={clave} className="alh-mov" data-hecho="true"><Check size={18} aria-hidden style={{ flexShrink: 0, color: 'var(--chip-success-fg)' }} /><span>{texto}</span>{o.extra}
+      {o.deshacer && <button type="button" className="rv-btn rv-btn--fantasma rv-btn--icono" disabled={marcando !== null} onClick={o.deshacer} aria-label={`Deshacer: ${o.que}`}><Undo2 size={18} aria-hidden /></button>}
+    </li>
+  )
+  const hechas = [
+    ...movs.filter(m => m.hecho).map(m => {
+      const { r, que } = m
+      const nombre = cliente(r)?.nombre ?? '—'
+      return hechoFila(`${que}-${r.id}`, <><b style={{ color: 'var(--color-text)' }}>{nombre}</b> {que === 'llega' ? 'ya llegó a' : 'ya se fue de'} {nombreDe(r)}{m.falta > 0 && <> · <span className="alh-tarde">falta cobrar {pesos(m.falta)}</span></>}</>, {
+        que: `${nombre} ${que === 'llega' ? 'todavía no llegó' : 'todavía no se fue'}`, deshacer: anotador && r.estado !== 'completada' ? () => deshacer(m) : undefined,
+        extra: m.falta > 0 && <button type="button" className="rv-btn alh-plata" style={{ minHeight: 44 }} onClick={() => setCobrando(r.id)}>Cobrar</button>,
+      })
+    }),
+    ...limpiezas.filter(t => t.registro?.estado === 'lista').map(t => hechoFila(`limpiar-${t.clave}`, <><b style={{ color: 'var(--color-text)' }}>{t.unidad}</b> ya está limpia</>, { que: `falta limpiar ${t.unidad}`, deshacer: () => limpia(t, false) })),
+  ]
 
   return (
     <div className="rv-pagina alh-pagina">
@@ -256,21 +376,29 @@ export default function Hoy({ negocio, reservas, clientes, reservaAbierta, onAbr
       <div className="alh">
         <div style={{ minWidth: 0 }}>
           <section className="alh-tablero" aria-label={`Las llaves: ${noche.toLowerCase()}`}>
-            {rieles.map((fila, i) => (
-              <div key={i} className="alh-riel" style={{ '--n': n } as React.CSSProperties}>
-                {fila.map(l => {
-                  const deHoy = l.estado === 'entregar' || l.estado === 'volver'
-                  return (
-                    <button key={l.p.id} type="button" className="alh-puesto" data-hoy={deHoy} onClick={() => tocar(l)} aria-label={`${l.p.nombre}: ${dice(l)}. ${l.r ? 'Ver la reserva' : l.estado === 'libre' ? 'Cargar una reserva' : 'Ver el calendario'}`}>
-                      <LlaveColgada i={l.forma} sigla={l.sigla} esta={l.estado === 'libre' || l.estado === 'entregar' || l.estado === 'cerrada'} />
-                      <b>{l.p.nombre}</b><span>{dice(l)}</span>
-                    </button>
-                  )
-                })}
+            {muchas && (
+              <div className="alh-cuentas" role="group" aria-label="Ver solo">
+                {cuentas.map(c => <button key={c.id} type="button" className="alh-cuenta" aria-pressed={solo === c.id} disabled={c.n === 0} onClick={() => setSolo(solo === c.id ? null : c.id)}><b>{c.n}</b>{c.n === 1 ? c.uno : c.varios}</button>)}
               </div>
-            ))}
+            )}
+            <div className="alh-llaves" data-compacto={compacto} style={{ '--n': Math.max(muchas ? 2 : 1, visibles.length) } as React.CSSProperties}>
+              {visibles.map(l => {
+                const que = ETIQUETA[l.estado]
+                const e = que ? QUE[que] : null
+                return (
+                  <button key={l.p.id} type="button" className="alh-puesto" data-hoy={!!e} onClick={() => tocar(l)} aria-label={`${l.p.nombre}: ${dice(l)}. ${l.r ? 'Ver la reserva' : l.estado === 'libre' ? 'Cargar una reserva' : 'Ver el calendario'}`}>
+                    <LlaveColgada i={l.forma} sigla={l.sigla} esta={l.estado !== 'afuera' && l.estado !== 'volver'} />
+                    {/* "Cabaña 12" ya se lee en el llavero: chica, no hace falta repetirlo. */}
+                    {!(compacto && nombreCorto(l.p.nombre) === l.sigla) && <b>{compacto ? nombreCorto(l.p.nombre) : l.p.nombre}</b>}
+                    {e && <span className="alh-etiqueta" data-que={que}><e.Icon size={compacto ? 12 : 14} strokeWidth={2.6} aria-hidden />{e.label}</span>}
+                    {e ? !compacto && l.r && <span>{l.estado === 'limpiar' ? `llega ${corto(l.r)}` : corto(l.r)}</span> : <span>{compacto ? (l.estado === 'libre' ? 'Libre' : l.estado === 'cerrada' ? 'Cerrada' : `al ${numero(l)}`) : dice(l)}</span>}
+                  </button>
+                )
+              })}
+            </div>
+            {!solo && llaves.length > CHICAS_A_LA_VISTA && <button type="button" className="alh-mas" onClick={() => setTodas(!todas)}>{todas ? 'Ver menos' : `Ver las ${llaves.length}`}</button>}
           </section>
-          {movs.length > 0 && <ul className="alh-movs" aria-label="Lo de hoy">{movs.map(movimiento)}</ul>}
+          {pendientes.length + hechas.length > 0 && <ul className="alh-movs" aria-label="Lo de hoy">{pendientes.map((t, i) => tarjeta(t, i, pendientes.length))}{hechas}</ul>}
         </div>
         <div className="alh-lado">
           {cobros.length > 0 && (

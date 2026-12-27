@@ -14,6 +14,7 @@
 import { useContext, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { AccesosDeReserva } from './modulos/accesos'
 import { AvisoDeCliente, ChipsDeCliente } from './modulos/situacion'
+import { NuevaEstadia } from './NuevaEstadia'
 import { yaEmpezo } from './yaEmpezo'
 import { festejaCumples, preguntaDelEvento } from '../datos'
 import { ArrowRight, Ban, CalendarRange, Check, ChevronLeft, ChevronRight, Lock, MessageCircle, Phone, Plus, Wallet, UserX } from 'lucide-react'
@@ -710,7 +711,16 @@ export function Detalle({ negocio, reservas, reserva: r, cliente, onCerrar, onCa
  * ya elegido (la cancha y la hora de la celda, el salón y el bloque, la
  * propiedad y la entrada desde Qué hay libre). Lo usan la agenda y Qué hay libre.
  */
-export function NuevaReserva({ negocio, reservas, clientes, pre, onCerrar, onReservar }: { negocio: NegocioAlquiler; reservas: Reserva[]; clientes: Cliente[]; pre: Partial<Reserva>; onCerrar: () => void; onReservar: (r: Reserva, c: Cliente) => Promise<string | null> }) {
+interface DeNueva { negocio: NegocioAlquiler; reservas: Reserva[]; clientes: Cliente[]; pre: Partial<Reserva>; onCerrar: () => void; onReservar: (r: Reserva, c: Cliente) => Promise<string | null> }
+export function NuevaReserva(p: DeNueva) {
+  const [porMes, setPorMes] = useState<string | null>(null)
+  const pedida = p.negocio.propiedades.find(x => x.id === p.pre.unidadId)
+  // Por noche va paso a paso (NuevaEstadia); por mes, por hora y por bloque, el formulario de una página.
+  if (p.negocio.tipo === 'estadia' && !porMes && !(pedida && esMensual(pedida)) && p.negocio.propiedades.some(x => !esMensual(x))) return <NuevaEstadia {...p} onPorMes={setPorMes} />
+  return <NuevaDeUnaPagina key={porMes ?? 'pre'} {...p} pre={porMes ? { unidadId: porMes } : p.pre} />
+}
+
+function NuevaDeUnaPagina({ negocio, reservas, clientes, pre, onCerrar, onReservar }: DeNueva) {
   const tipo = negocio.tipo
   const palabras = palabrasDe(negocio)
   // Nombre del grupo de radios de los horarios.

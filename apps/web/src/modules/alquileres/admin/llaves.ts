@@ -2,7 +2,7 @@
 // que pase y en qué orden. Puro, para probarlo sin pantalla.
 //
 // La llave está colgada (libre), la tiene un huésped (afuera), se va hoy
-// (entregar) o vuelve hoy (volver). "Ya llegó" y "Ya se fue" se anotan en un
+// (entregar), vuelve hoy (volver) o ya volvió y falta limpiar (limpiar). "Ya llegó" y "Ya se fue" se anotan en un
 // registro `llave` de la reserva; si nadie los toca, mañana el tablero sale
 // bien igual, porque se arma con las fechas.
 import type { ISO } from '@/lib/reservas/fechas'
@@ -10,7 +10,7 @@ import { pagadoDe, type Cliente, type NegocioAlquiler, type Propiedad, type Rese
 import { deReserva, type Registro } from '../datos/registros'
 import type { DiaDelAlojamiento } from './diaDeHoy'
 
-export type EstadoDeLlave = 'libre' | 'afuera' | 'entregar' | 'volver' | 'cerrada'
+export type EstadoDeLlave = 'libre' | 'afuera' | 'entregar' | 'volver' | 'limpiar' | 'cerrada'
 export interface Llave {
   p: Propiedad
   /** Qué llavero le toca (su lugar en la lista): el mismo dibujo en toda la pantalla. */
@@ -36,16 +36,21 @@ export function siglaDeUnidad(nombre: string): string {
   return (lista[0] ?? '?').slice(0, 2).toUpperCase()
 }
 
+/** El nombre sin la palabra que se repite en todas: "Arrayán" por "Cabaña Arrayán". Si no queda nada, entero. */
+export const nombreCorto = (nombre: string) => nombre.split(/\s+/).filter(w => !GENERICAS.test(w)).join(' ') || nombre
+
 const llaveDe = (registros: Registro[], r: Reserva) => deReserva(registros, 'llave', r.id)[0]
 export const yaLlego = (registros: Registro[], r: Reserva) => !!llaveDe(registros, r)
 export const yaSeFue = (registros: Registro[], r: Reserva) => r.estado === 'completada' || llaveDe(registros, r)?.estado === 'devuelta'
 
-export function llavesDe(n: Pick<NegocioAlquiler, 'propiedades' | 'bloqueos'>, d: DiaDelAlojamiento, registros: Registro[], hoy: ISO): Llave[] {
+export function llavesDe(n: Pick<NegocioAlquiler, 'propiedades' | 'bloqueos'>, d: DiaDelAlojamiento, registros: Registro[], hoy: ISO, sucias: Set<string> = new Set()): Llave[] {
   return n.propiedades.map((p, forma) => {
     const base = { p, forma, sigla: siglaDeUnidad(p.nombre) }
     const de = (l: Reserva[]) => l.find(r => r.unidadId === p.id)
     const sale = de(d.seVan), llega = de(d.llegan), esta = de(d.estan)
     if (sale && !yaSeFue(registros, sale)) return { ...base, estado: 'volver', r: sale }
+    // Ya se fueron y falta limpiar: eso va antes que la llegada, que no puede entrar así.
+    if (sucias.has(p.id) && !(llega && yaLlego(registros, llega))) return { ...base, estado: 'limpiar', r: llega }
     if (llega) return { ...base, estado: yaLlego(registros, llega) ? 'afuera' : 'entregar', r: llega }
     if (esta) return { ...base, estado: 'afuera', r: esta }
     const b = n.bloqueos.find(x => x.unidadId === p.id && x.desde <= hoy && x.hasta > hoy)

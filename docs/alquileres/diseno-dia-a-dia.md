@@ -19,4 +19,12 @@ Pedido de Alan (27/12/2026): nada ordinario, un diseño propio, toda la informac
 
 ## Hoy
 
+Cuántas unidades aguanta (pregunta de Alan, 27/12): hasta 4, llaves grandes; de 5 a 15, chicas, cinco por renglón en el celular, con los números arriba (se van, limpiar, llegan, se quedan, libres), que además filtran; con más de 15, «Ver las N». Las tarjetas van abiertas hasta tres; con más, solo la que sigue y las otras plegadas en un renglón. Cada tarjeta tiene un talón de color: azul noche y puerta de salida (se va), verde y puerta de entrada (llega), celeste y cepillo (limpiar, solo con el módulo Limpieza).
+
+## Nueva reserva (por noche)
+
+`NuevaEstadia.tsx`. En el orden de una llamada: cuándo, cuál está libre (con su total), para quién y cuánto. Un paso por vez; lo elegido queda arriba y se toca para cambiarlo. Por mes, por hora y por bloque siguen con el formulario de una página.
+
+## Cómo se guarda
+
 «Ya llegó» y «Ya se fue» se guardan en un registro `llave` (uno por reserva, sin migración). Si nadie los toca, al otro día el tablero sale bien igual: se arma con las fechas. Una salida se marca tarde cuando pasó la hora; una llegada no, porque la hora es «desde».

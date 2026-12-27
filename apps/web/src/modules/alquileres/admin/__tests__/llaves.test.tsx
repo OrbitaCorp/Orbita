@@ -5,7 +5,8 @@ import { sumarDias } from '@/lib/reservas/fechas'
 import type { Registro } from '../../datos/registros'
 import { diaDe } from '../diaDeHoy'
 import { fraseDelDia, llavesDe, movimientosDe, rato, siglaDeUnidad } from '../llaves'
-import Hoy, { porRiel } from '../Hoy'
+import Hoy from '../Hoy'
+import { atajosDe, buscarClientes, opcionesPara, salidaDeAtajo } from '../NuevaEstadia'
 
 vi.mock('next/router', () => ({ useRouter: () => ({ query: {}, push: () => Promise.resolve(true) }) }))
 
@@ -62,24 +63,66 @@ describe('lo de hoy, en orden', () => {
 
 describe('la pantalla', () => {
   const nada = async () => null
-  const dibujar = (n: NegocioAlquiler, rs: Reserva[], conLlaves = true) => renderToStaticMarkup(<Hoy negocio={n} reservas={rs} clientes={clientes} reservaAbierta={null} onAbrirReserva={() => {}} onCambiar={nada} onVerCalendario={() => {}} onReservar={nada} onCargar={() => {}} llaves={conLlaves ? { registros: [], crear: nada, cambiar: nada, borrar: nada } : undefined} />)
+  const dibujar = (n: NegocioAlquiler, rs: Reserva[], conLlaves = true, conLimpieza = false) => renderToStaticMarkup(<Hoy conLimpieza={conLimpieza} negocio={n} reservas={rs} clientes={clientes} reservaAbierta={null} onAbrirReserva={() => {}} onCambiar={nada} onVerCalendario={() => {}} onReservar={nada} onCargar={() => {}} llaves={conLlaves ? { registros: [], crear: nada, cambiar: nada, borrar: nada } : undefined} />)
   it('con cero movimientos sigue mostrando cada llave', () => {
     const h = dibujar(neg(3), [])
     expect(h).toContain('Hoy no entra ni sale nadie')
     expect(h.match(/class="alh-puesto"/g)).toHaveLength(3)
     expect(h).not.toContain('Falta cobrar')
   })
-  it('con ocho unidades y seis movimientos entran todas, en dos rieles', () => {
+  it('con más de cuatro unidades el tablero se achica, cuenta cada cosa y pliega las tarjetas', () => {
     const rs = ['ana', 'beto', 'cata', 'd', 'e', 'f'].map((id, i) => r(id, `${i + 1}`, i < 3 ? HOY : ayer, i < 3 ? pronto : HOY, { pagado: 500 }))
-    const h = dibujar(neg(8), rs)
-    expect(h.match(/class="alh-riel"/g)).toHaveLength(2)
+    const h = dibujar(neg(10), rs)
+    expect(h).toContain('data-compacto="true"')
+    expect(h).toContain('<b>3</b>se van')
+    expect(h).toContain('<b>4</b>libres')
+    expect(h.match(/data-plegada="true"/g)).toHaveLength(5)
     expect(h.match(/class="alh-mov"/g)).toHaveLength(6)
     expect(h).toContain('Se van 3 y llegan 3')
-    expect([1, 3, 4, 5, 6, 7, 8, 12].map(porRiel)).toEqual([1, 3, 4, 3, 3, 4, 4, 4])
+    expect(dibujar(neg(30), rs).match(/class="alh-puesto"/g)).toHaveLength(15)
+    expect(dibujar(neg(30), rs)).toContain('Ver las 30')
+    expect(dibujar(neg(4), [])).not.toContain('alh-cuenta"')
   })
   it('si la API todavía no guarda las llaves, no ofrece marcarlas pero sí cobrar', () => {
     const h = dibujar(neg(1), [r('ana', '1', HOY, pronto, { pagado: 400 })], false)
     expect(h).not.toContain('Ya llegó')
-    expect(h).toContain('Cobrar $600')
+    expect(h).toContain('Cobrar <b>$600</b>')
+  })
+  it('con Limpieza prendida, lo que se desocupó pide limpieza antes de la llegada; con gente adentro, todavía no', () => {
+    const rs = [r('cata', '1', ayer, HOY, { estado: 'completada' }), r('beto', '1', HOY, pronto)]
+    const h = dibujar(neg(1), rs, true, true)
+    expect(h.indexOf('Ya está limpia')).toBeGreaterThan(0)
+    expect(h.indexOf('Ya está limpia')).toBeLessThan(h.indexOf('Ya llegó'))
+    expect(dibujar(neg(1), [{ ...rs[0], estado: 'confirmada' }, rs[1]], true, true)).not.toContain('Ya está limpia')
+    expect(dibujar(neg(1), rs)).not.toContain('Ya está limpia')
+  })
+})
+
+describe('cargar una estadía', () => {
+  it('ofrece primero las libres de la más barata, y dice por qué no las otras', () => {
+    const n = neg(4)
+    n.propiedades = n.propiedades.map((p, i) => ({ ...p, huespedes: i === 2 ? 1 : 4, tarifa: { precioNoche: [300, 200, 100, 400][i] * 100, temporadas: [], finDeSemanaPct: 0, limpieza: 0, minNoches: 1 } }))
+    const o = opcionesPara(n, [r('ana', '4', HOY, pronto)], HOY, sumarDias(HOY, 2), 2)
+    expect(o.map(x => [x.p.id, x.motivo])).toEqual([['2', null], ['1', null], ['3', 'Entran hasta 1'], ['4', 'Ocupada esos días']])
+    expect(o[0].total).toBe(40000)
+  })
+  it('los atajos van de viernes a domingo, también si hoy ya es finde', () => {
+    expect(atajosDe('2026-11-18').map(a => [a.label, a.entrada, a.salida])).toEqual([['Esta noche', '2026-11-18', '2026-11-19'], ['Este finde', '2026-11-20', '2026-11-22'], ['El otro finde', '2026-11-27', '2026-11-29']])
+    expect(atajosDe('2026-11-20')[1].entrada).toBe('2026-11-20')
+    expect(atajosDe('2026-11-21')[1]).toEqual({ label: 'Finde que viene', entrada: '2026-11-27', salida: '2026-11-29' })
+    expect(atajosDe('2026-11-22')[1].entrada).toBe('2026-11-27')
+  })
+  it('si lo libre pide más noches, el atajo ofrece esas; sin nada libre, no hay', () => {
+    const a = { entrada: '2026-11-14', salida: '2026-11-15' }
+    const tomada = [{ entrada: '2026-11-14', salida: '2026-11-16' }]
+    expect(salidaDeAtajo(a, [{ minNoches: 1, ocupadas: tomada }, { minNoches: 2, ocupadas: [] }])).toBe('2026-11-16')
+    expect(salidaDeAtajo(a, [{ minNoches: 1, ocupadas: [] }, { minNoches: 2, ocupadas: [] }])).toBe('2026-11-15')
+    expect(salidaDeAtajo(a, [{ minNoches: 1, ocupadas: tomada }])).toBeNull()
+  })
+  it('busca por nombre sin acentos y por teléfono', () => {
+    const l: Cliente[] = [{ id: '1', nombre: 'Sofía Ramírez', telefono: '3757 55-1101' }, { id: '2', nombre: 'Juan', telefono: '3757 55-1102' }]
+    expect(buscarClientes(l, 'sofia').map(c => c.id)).toEqual(['1'])
+    expect(buscarClientes(l, '551102').map(c => c.id)).toEqual(['2'])
+    expect(buscarClientes(l, '')).toEqual([])
   })
 })

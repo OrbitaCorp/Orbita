@@ -306,6 +306,7 @@ export default function Panel() {
             </div>
           )}
           {vista === 'hoy' && <Hoy key={k} negocio={negocio} reservas={reservas} clientes={clientes} reservaAbierta={reservaAbierta} onAbrirReserva={abrirReserva} onCambiar={cambiar} onVerCalendario={() => irA('reservas')} onReservar={reservar} onCargar={() => irA(vistaUnidades)}
+            conLimpieza={prendido('limpieza')}
             llaves={n.registros ? { registros: n.registros, crear: x => conMotivo(() => mod.crear(x)), cambiar: (x, c) => conMotivo(() => mod.cambiar(x, c)), borrar: x => conMotivo(() => mod.borrar(x)) } : undefined} />}
           {vista === 'reservas' && <Reservas key={k} negocio={negocio} reservas={reservas} clientes={clientes} reservaAbierta={reservaAbierta} onAbrirReserva={abrirReserva} onCambiar={cambiar} onReservar={reservar} onBloqueo={bloquear} onQuitarBloqueo={quitarBloqueo} onBloqueos={bloquearVarios} onQuitarBloqueos={quitarVarios} onCargar={() => irA(vistaUnidades)} />}
           {vista === 'disponibilidad' && <Disponibilidad key={k} negocio={negocio} reservas={reservas} clientes={clientes} onReservar={reservar} onCambiar={cambiar} onCargar={() => irA(vistaUnidades)} enlace={real && typeof window !== 'undefined' ? window.location.origin : null} />}
