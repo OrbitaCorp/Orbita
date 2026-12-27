@@ -3,15 +3,16 @@
 // persona. Lo que la reserva tenga pagado de más (la seña) se ve y se puede
 // asignar a alguien sin cobrarlo de nuevo.
 import { useState } from 'react'
-import { Check, Copy, Divide, MessageCircle, Pencil, Plus, Trash2, Wallet } from 'lucide-react'
+import { Check, Divide, MessageCircle, Pencil, Trash2, Wallet } from 'lucide-react'
+import { fechaCorta, hhmm } from '@/lib/reservas/fechas'
 import { pesos } from '@/lib/reservas/precio'
-import { Area, Campo, Chip, Encabezado, Modal, Nota, Seccion, Vacio } from '@/design-system/reservas/piezas'
-import { AHORA, HOY, METODOS_DE_PAGO, clientePorId, cuenta, pagadoDe, type MetodoDePago, type NegocioAlquiler, type Reserva } from '../../datos'
+import { Area, Campo, Modal, Nota, Vacio } from '@/design-system/reservas/piezas'
+import { AHORA, HOY, METODOS_DE_PAGO, pagadoDe, type MetodoDePago, type NegocioAlquiler, type Reserva } from '../../datos'
 import { deReserva, type DatosDe, type Registro } from '../../datos/registros'
-import { linkWhatsApp } from '../../datos/textos'
 import { cambioPorPago } from '../CambiosReserva'
 import { CampoNumero } from '../configuracion/comun'
-import { BotonConfirmar } from '../piezas'
+import { Pregunta } from '../facil'
+import { CSS_RESUMEN, Titular } from '../resumen'
 import { Cobrar, ElegirReserva, dondeYCuando, idCorto, quienDe, reservasVigentes, type PropsModulo } from './comunes'
 
 type Jugador = DatosDe['jugadores']['jugadores'][number]
@@ -59,6 +60,13 @@ export function motivoDeNoCobrar(j: Jugador, saldo: number): string | null {
   if (saldo <= 0) return 'La reserva ya está pagada entera.'
   if (j.monto > saldo) return `Su parte es más de lo que falta de la reserva (${pesos(saldo)}).`
   return null
+}
+
+/** Qué se le puede hacer a uno al tocar su camiseta. Con el pago ya hecho y sin marcar, solo marcarlo. */
+export function quePuede(j: Jugador, c: Pick<ReturnType<typeof cuentasDe>, 'saldo' | 'sinAsignar'>, marcaPendiente: boolean): ('cobrar' | 'yaPago' | 'editar' | 'quitar')[] {
+  if (j.pagado) return []
+  if (marcaPendiente) return ['cobrar']
+  return [...(motivoDeNoCobrar(j, c.saldo) ? [] : ['cobrar' as const]), ...(j.monto > 0 && j.monto <= c.sinAsignar ? ['yaPago' as const] : []), 'editar', 'quitar']
 }
 
 /** "Ana, Beto y uno por renglón" en una lista de nombres. */
@@ -142,20 +150,32 @@ function Editar({ jugador, onGuardar, onCerrar }: { jugador: Jugador; onGuardar:
   )
 }
 
-function Resumen({ texto, telefono, quien }: { texto: string; telefono: string; quien: string }) {
-  const [estado, setEstado] = useState<'quieto' | 'copiado' | 'fallo'>('quieto')
-  const copiar = async () => { try { await navigator.clipboard.writeText(texto); setEstado('copiado') } catch { setEstado('fallo') } }
-  const wa = linkWhatsApp(telefono, texto)
-  return (
-    <Seccion titulo="Quién falta, para mandar" bajada="WhatsApp lo abre escrito. No se manda solo.">
-      <p style={{ margin: 0, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontSize: 14 }}>{texto}</p>
-      <div className="rv-fila" style={{ marginTop: 12 }}>
-        <button type="button" className="rv-btn rv-btn--sm" onClick={() => void copiar()}>{estado === 'copiado' ? <Check size={15} aria-hidden /> : <Copy size={15} aria-hidden />} <span aria-live="polite">{estado === 'copiado' ? 'Copiado' : 'Copiar'}</span></button>
-        {wa && <a className="rv-btn rv-btn--sm" href={wa} target="_blank" rel="noopener noreferrer"><MessageCircle size={15} aria-hidden /> WhatsApp a {quien}</a>}
-      </div>
-      {estado === 'fallo' && <p className="rv-error" role="alert" style={{ margin: '8px 0 0' }}>No se pudo copiar. Mantené apretado el texto para copiarlo.</p>}
-    </Seccion>
-  )
+const CSS = `
+  /* La formación: cada jugador es una camiseta en la cancha. Llena, pagó; en contorno, falta. */
+  .jug { max-width: 760px; }
+  .jug-turnos { display: flex; gap: 8px; margin: 0 0 16px; overflow-x: auto; scrollbar-width: none; padding: 2px; }
+  .jug-turnos::-webkit-scrollbar { display: none; }
+  .jug-turnos button { appearance: none; flex-shrink: 0; max-width: 190px; min-height: 58px; padding: 8px 14px; border: 0; border-radius: 14px; background: var(--color-bg); color: var(--color-body); font: inherit; font-size: 14px; line-height: 1.3; text-align: left; cursor: pointer; }
+  .jug-turnos b { display: block; font-size: 16px; color: var(--color-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .jug-turnos button[aria-pressed='true'] { background: #12275A; color: #D5E2FB; } .jug-turnos button[aria-pressed='true'] b { color: #FFFFFF; }
+  .jug-cancha { position: relative; border-radius: 22px; padding: 26px 12px 22px; background: repeating-linear-gradient(180deg, #14804F 0 64px, #117347 64px 128px); overflow: hidden; }
+  .jug-cancha::before { content: ''; position: absolute; inset: 10px; border: 2px solid rgba(255,255,255,0.45); border-radius: 12px; pointer-events: none; }
+  .jug-cancha::after { content: ''; position: absolute; left: 10px; right: 10px; top: 50%; border-top: 2px solid rgba(255,255,255,0.45); pointer-events: none; }
+  .jug-cancha ul { position: relative; z-index: 1; list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 4px; }
+  .jug-cancha li { width: 19%; min-width: 66px; }
+  .jug-cancha button { appearance: none; width: 100%; border: 0; background: none; padding: 2px 0; font: inherit; color: #FFFFFF; cursor: pointer; display: grid; justify-items: center; gap: 2px; border-radius: 12px; }
+  .jug-cancha button:focus-visible { outline: 3px solid #FFFFFF; outline-offset: 1px; }
+  .jug-cancha svg { width: 52px; height: 48px; display: block; }
+  .jug-cancha svg path { fill: rgba(6,48,31,0.35); stroke: #FFFFFF; stroke-width: 2.5; stroke-linejoin: round; stroke-dasharray: 5 4; } .jug-cancha svg text { fill: #FFFFFF; font-weight: 800; font-size: 19px; }
+  .jug-cancha [data-pago='true'] svg path { fill: #FFFFFF; stroke-dasharray: none; } .jug-cancha [data-pago='true'] svg text { fill: #0B6B42; }
+  .jug-cancha b { max-width: 100%; padding: 0 2px; font-size: 13.5px; line-height: 1.15; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; text-shadow: 0 1px 2px rgba(0,0,0,0.35); }
+  .jug-cancha small { font-size: 13px; line-height: 1.2; font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px rgba(0,0,0,0.35); }
+  .jug-acciones { display: grid; gap: 8px; margin: 14px 0 0; } .jug-acciones .rv-btn { min-height: 52px; font-size: 16px; border-radius: 14px; }
+  .jug-acciones > div { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .jug-acciones > div > :only-child { grid-column: 1 / -1; }
+`
+function Camiseta({ letra, pago }: { letra: string; pago: boolean }) {
+  return <svg viewBox="0 0 64 58" aria-hidden><path d="M21 4C24 10 40 10 43 4L60 14L53 27L47 24V54H17V24L11 27L4 14Z" />{pago ? <text x="32" y="40" textAnchor="middle">✓</text> : <text x="32" y="40" textAnchor="middle">{letra}</text>}</svg>
 }
 
 export default function Jugadores({ negocio, reservas, clientes, modulo, registros, reservaInicial, crear, cambiar, onCambiarReserva, onVerReserva }: PropsModulo) {
@@ -164,7 +184,7 @@ export default function Jugadores({ negocio, reservas, clientes, modulo, registr
     const vigentes = reservasVigentes(reservas)
     return (vigentes.find(r => (r.fecha ?? '') > HOY || (r.fin ?? 0) > AHORA) ?? vigentes[0])?.id ?? ''
   })
-  const [ventana, setVentana] = useState<null | { que: 'agregar' } | { que: 'editar' | 'cobrar'; id: string }>(null)
+  const [ventana, setVentana] = useState<null | { que: 'agregar' } | { que: 'ver' | 'editar' | 'cobrar'; id: string }>(null)
   const [error, setError] = useState('')
   const [ocupado, setOcupado] = useState(false)
   // Pagos que quedaron en la reserva y sin marcar acá: reintentar solo marca.
@@ -178,7 +198,6 @@ export default function Jugadores({ negocio, reservas, clientes, modulo, registr
   const jugador = ventana && ventana.que !== 'agregar' ? jugadores.find(j => j.id === ventana.id) : undefined
   // Con una marca a medio hacer no se vuelve a dividir: le cambiaría el monto a alguien que ya puso el suyo.
   const aMedias = jugadores.some(j => sinMarcar[j.id] !== undefined)
-  const cliente = reserva ? clientePorId(reserva.clienteId, clientes) : undefined
 
   const guardar = async (lista: Jugador[], texto: string): Promise<string | null> => {
     if (registro) return cambiar(registro, { datos: { jugadores: lista } }, texto)
@@ -200,65 +219,50 @@ export default function Jugadores({ negocio, reservas, clientes, modulo, registr
     return x.motivo
   }
 
+  const vigentes = reservasVigentes(reservas).filter(r => (r.fecha ?? '') > HOY || (r.fin ?? 0) > AHORA)
+  // La elegida primero si no está entre las próximas (se llegó desde su ficha).
+  const turnos = [...(reserva && !vigentes.slice(0, 8).some(r => r.id === reserva.id) ? [reserva] : []), ...vigentes.slice(0, 8)]
+  const texto = reserva ? resumenDeFaltan(negocio, reserva, jugadores) : ''
+  const wa = pendientes.length ? `https://wa.me/?text=${encodeURIComponent(texto)}` : null
+  const parejo = pendientes.length > 0 && pendientes.every(j => j.monto > 0)
+  const marcaDe = (j: Jugador) => sinMarcar[j.id] !== undefined
+
   return (
-    <div className="rv-pagina">
-      <Encabezado titulo={modulo.label} bajada={modulo.para} />
-      <div className="rv-pila">
-        <div style={{ maxWidth: 560 }}><ElegirReserva negocio={negocio} reservas={reservas} clientes={clientes} valor={reservaId} onChange={id => { setReservaId(id); setError('') }} /></div>
-        {!reserva || !c ? <Vacio titulo="Elegí una reserva" texto="Vas a ver quién juega y quién ya pagó su parte." /> : reserva.estado === 'cancelada' ? <Vacio titulo="Esa reserva está cancelada" texto="Elegí otra." /> : (
-          <>
-            <Seccion titulo={quienDe(reserva, clientes)} bajada={dondeYCuando(negocio, reserva)} acciones={<button type="button" className="rv-btn rv-btn--sm" onClick={() => onVerReserva(reserva.id)}>Ver reserva</button>}>
-              <div className="rv-fila" style={{ gap: '6px 20px' }}>
-                <span>Total <b className="rv-num">{pesos(reserva.total)}</b></span>
-                <span>Pagado <b className="rv-num">{pesos(c.pagado)}</b></span>
-                <span>{c.saldo > 0 ? <>Falta <b className="rv-num">{pesos(c.saldo)}</b></> : <Chip tono="ok">Pagada entera</Chip>}</span>
-              </div>
-            </Seccion>
-            <Seccion titulo={jugadores.length ? cuenta(jugadores.length, 'jugador', 'jugadores') : 'Jugadores'} bajada={jugadores.length ? (pendientes.length ? `${pendientes.length === 1 ? 'Falta' : 'Faltan'} pagar ${pendientes.length}: ${pesos(c.falta)}` : 'Pagaron todos.') : undefined}
-              acciones={<button type="button" className="rv-btn rv-btn--sm rv-btn--primario" onClick={() => setVentana({ que: 'agregar' })}><Plus size={15} aria-hidden /> Agregar</button>}>
-              {jugadores.length === 0 ? <p className="rv-ayuda" style={{ margin: 0 }}>Agregá a los que juegan y dividí el total entre todos.</p> : (
-                <>
-                  {pendientes.length > 0 && (
-                    <div className="rv-fila" style={{ marginBottom: 10, gap: 8 }}>
-                      <button type="button" className="rv-btn rv-btn--sm" disabled={ocupado || aMedias} onClick={() => void directo(dividirEntre(jugadores, c.porDividir), 'Total dividido')}><Divide size={15} aria-hidden /> Dividir el total</button>
-                      {c.sinAsignar > 0 && c.saldo > 0 && <button type="button" className="rv-btn rv-btn--sm" disabled={ocupado || aMedias} onClick={() => void directo(dividirEntre(jugadores, c.saldo), 'Lo que falta quedó dividido')}>Dividir solo lo que falta ({pesos(c.saldo)})</button>}
-                      <span className="rv-ayuda">En partes iguales, entre los que no pagaron.</span>
-                    </div>
-                  )}
-                  {c.sinAsignar > 0 && pendientes.length > 0 && <div style={{ marginBottom: 10 }}><Nota tono="info">La reserva tiene <b>{pesos(c.sinAsignar)}</b> pagados que no son de nadie de esta lista (la seña, por ejemplo). Si los puso alguien de acá, tocá «Ya lo pagó»: se marca sin cobrar de nuevo.</Nota></div>}
-                  {c.falta !== c.saldo && pendientes.length > 0 && <p className="rv-ayuda" style={{ margin: '0 0 8px' }}>Las partes que faltan suman {pesos(c.falta)} y de la reserva {c.saldo > 0 ? `faltan ${pesos(c.saldo)}` : 'no falta nada'}.</p>}
-                  {error && <p className="rv-error" role="alert" style={{ margin: '0 0 8px' }}>{error}</p>}
-                  <ul className="rv-lista" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
-                    {jugadores.map(j => {
-                      const marcaPendiente = sinMarcar[j.id] !== undefined
-                      const no = marcaPendiente ? null : motivoDeNoCobrar(j, c.saldo)
-                      return (
-                        <li key={j.id} className="rv-item" style={{ flexWrap: 'wrap' }}>
-                          <div style={{ flex: '1 1 180px', minWidth: 0 }}>
-                            <span className="rv-item-titulo" style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>{j.nombre}</span>
-                            <span className="rv-item-sub"><span className="rv-num">{pesos(j.monto)}</span>{!j.pagado && no ? ` · ${no}` : ''}{marcaPendiente ? ' · El pago está en la reserva: falta marcarlo.' : ''}</span>
-                          </div>
-                          {j.pagado ? <Chip tono="ok"><Check size={13} aria-hidden /> Pagó{j.metodo ? ` · ${(METODOS_DE_PAGO.find(m => m.id === j.metodo)?.label ?? '').toLowerCase()}` : ''}</Chip> : (
-                            <div className="rv-fila" style={{ gap: 8 }}>
-                              {!no && <button type="button" className="rv-btn rv-btn--sm" disabled={ocupado} onClick={() => { setError(''); setVentana({ que: 'cobrar', id: j.id }) }} aria-label={marcaPendiente ? `Marcar que pagó ${j.nombre}` : `Cobrar la parte de ${j.nombre}`}><Wallet size={15} aria-hidden /> {marcaPendiente ? 'Marcar' : 'Cobrar'}</button>}
-                              {!marcaPendiente && j.monto > 0 && j.monto <= c.sinAsignar && registro && <button type="button" className="rv-btn rv-btn--sm" disabled={ocupado} onClick={() => void directo(marcar(registro, j.id, reserva.pagoMetodo).jugadores, `${j.nombre} quedó marcado. No se cobró de nuevo.`)} aria-label={`${j.nombre} ya lo pagó: marcar sin cobrar`}>Ya lo pagó</button>}
-                              {!marcaPendiente && <>
-                                <button type="button" className="rv-btn rv-btn--sm" disabled={ocupado} onClick={() => setVentana({ que: 'editar', id: j.id })} aria-label={`Editar a ${j.nombre}`}><Pencil size={15} aria-hidden /></button>
-                                <BotonConfirmar pregunta="¿Quitar?" onConfirmar={() => void directo(jugadores.filter(x => x.id !== j.id), 'Jugador quitado')}><Trash2 size={15} aria-hidden /><span className="rv-sr">Quitar a {j.nombre}</span></BotonConfirmar>
-                              </>}
-                            </div>
-                          )}
-                        </li>
-                      )
-                    })}
-                  </ul>
-                </>
-              )}
-            </Seccion>
-            {pendientes.length > 0 && <Resumen key={reserva.id + c.falta} texto={resumenDeFaltan(negocio, reserva, jugadores)} telefono={cliente?.telefono ?? ''} quien={cliente?.nombre.split(' ')[0] ?? ''} />}
-          </>
-        )}
-      </div>
+    <div className="rv-pagina res jug"><style>{CSS_RESUMEN + CSS}</style>
+      <Titular bajada={reserva && c && reserva.estado !== 'cancelada' ? <>{dondeYCuando(negocio, reserva)}. {c.saldo > 0 ? <>Faltan <b>{pesos(c.saldo)}</b> de {pesos(reserva.total)}.</> : <b>Está pagada entera.</b>}</> : modulo.para}>
+        <span className="rv-sr">{modulo.label}: </span>{!reserva || !jugadores.length ? '¿Quiénes juegan?' : pendientes.length ? `${pendientes.length === 1 ? 'Falta que pague' : 'Faltan que paguen'} ${pendientes.length}` : 'Pagaron todos'}
+      </Titular>
+      {turnos.length > 0 && <div className="jug-turnos" role="group" aria-label="Qué reserva">{turnos.map(r => <button key={r.id} type="button" aria-pressed={r.id === reservaId} onClick={() => { setReservaId(r.id); setError('') }}><b>{quienDe(r, clientes)}</b>{r.fecha === HOY ? 'Hoy' : fechaCorta(r.fecha ?? HOY)}, {hhmm(r.inicio ?? 0)}</button>)}</div>}
+      {vigentes.length > 8 && <details style={{ margin: '-4px 0 16px' }}><summary style={{ minHeight: 44, display: 'flex', alignItems: 'center', cursor: 'pointer', fontSize: 15, fontWeight: 600 }}>Es otra reserva</summary><ElegirReserva negocio={negocio} reservas={reservas} clientes={clientes} valor={reservaId} onChange={id => { setReservaId(id); setError('') }} /></details>}
+      {!reserva || !c ? <Vacio titulo="Elegí una reserva" texto="Vas a ver quién juega y quién ya pagó su parte." /> : reserva.estado === 'cancelada' ? <Vacio titulo="Esa reserva está cancelada" texto="Elegí otra." /> : <>
+        <section className="jug-cancha" aria-label="Jugadores">
+          <ul>
+            {jugadores.map(j => <li key={j.id}><button type="button" data-pago={j.pagado} disabled={ocupado} onClick={() => { setError(''); setVentana({ que: 'ver', id: j.id }) }} aria-label={`${j.nombre}: ${j.pagado ? 'pagó' : marcaDe(j) ? 'falta marcar su pago' : j.monto > 0 ? `falta ${pesos(j.monto)}` : 'sin su parte'}`}><Camiseta letra={j.nombre.trim().charAt(0).toUpperCase()} pago={j.pagado} /><b>{j.nombre}</b><small>{j.pagado ? 'Pagó' : marcaDe(j) ? 'Marcar' : j.monto > 0 ? pesos(j.monto) : 'Sin parte'}</small></button></li>)}
+            <li><button type="button" onClick={() => setVentana({ que: 'agregar' })} aria-label="Agregar jugadores"><Camiseta letra="+" pago={false} /><b>Agregar</b></button></li>
+          </ul>
+        </section>
+        {error && <p className="rv-error" role="alert" style={{ margin: '10px 0 0' }}>{error}</p>}
+        {pendientes.length > 0 && <div className="jug-acciones">
+          {!parejo && <button type="button" className="rv-btn rv-btn--primario" disabled={ocupado || aMedias} onClick={() => void directo(dividirEntre(jugadores, c.sinAsignar > 0 ? c.saldo : c.porDividir), 'Dividido en partes iguales')}><Divide size={18} aria-hidden /> Dividir {pesos(c.sinAsignar > 0 ? c.saldo : c.porDividir)} entre {pendientes.length}</button>}
+          {parejo && wa && <a className="rv-btn rv-btn--primario" href={wa} target="_blank" rel="noopener noreferrer"><MessageCircle size={19} aria-hidden /> Mandar al grupo quién falta</a>}
+          <div>
+            {parejo && c.falta !== c.saldo && c.saldo > 0 && <button type="button" className="rv-btn" disabled={ocupado || aMedias} onClick={() => void directo(dividirEntre(jugadores, c.saldo), 'Lo que falta quedó dividido')}>Repartir los {pesos(c.saldo)}</button>}
+            <button type="button" className="rv-btn" onClick={() => onVerReserva(reserva.id)}>Ver la reserva</button>
+          </div>
+        </div>}
+        {c.sinAsignar > 0 && pendientes.length > 0 && <p style={{ margin: '14px 0 0', fontSize: 15, lineHeight: 1.45 }}>Hay <b style={{ color: 'var(--color-text)' }}>{pesos(c.sinAsignar)}</b> pagados que no son de nadie de la lista (la seña, por ejemplo). Si los puso uno de ellos, tocá su camiseta y elegí «Ya lo había pagado».</p>}
+      </>}
+      {ventana?.que === 'ver' && jugador && reserva && c && (() => {
+        const no = marcaDe(jugador) ? null : motivoDeNoCobrar(jugador, c.saldo)
+        const j = jugador
+        const puede = quePuede(j, c, marcaDe(j))
+        if (j.pagado) return <Pregunta titulo={`${j.nombre} ya pagó`} texto={`Puso ${pesos(j.monto)}${j.metodo ? `, ${(METODOS_DE_PAGO.find(m => m.id === j.metodo)?.label ?? '').toLowerCase()}` : ''}. Está anotado en la reserva.`} volver="Cerrar" onVolver={() => setVentana(null)} respuestas={[]} />
+        return <Pregunta titulo={j.nombre} texto={marcaDe(j) ? 'El pago ya está en la reserva: falta marcarlo acá.' : j.monto > 0 ? `Le toca poner ${pesos(j.monto)}.${no ? ` ${no}` : ''}` : 'Todavía no tiene su parte.'} volver="Cerrar" onVolver={() => setVentana(null)} respuestas={[
+          ...(puede.includes('cobrar') ? [{ label: marcaDe(j) ? 'Marcar que pagó' : `Cobrar ${pesos(j.monto)}`, detalle: 'Queda como un pago de la reserva.', Icon: Wallet, onElegir: () => setVentana({ que: 'cobrar', id: j.id }) }] : []),
+          ...(puede.includes('yaPago') && registro ? [{ label: 'Ya lo había pagado', detalle: 'Se marca sin cobrarlo de nuevo.', Icon: Check, onElegir: () => { setVentana(null); void directo(marcar(registro, j.id, reserva.pagoMetodo).jugadores, `${j.nombre} quedó marcado. No se cobró de nuevo.`) } }] : []),
+          ...(puede.includes('editar') ? [{ label: 'Cambiar nombre o monto', Icon: Pencil, onElegir: () => setVentana({ que: 'editar', id: j.id }) }, { label: 'Quitar de la lista', peligro: true, Icon: Trash2, onElegir: () => { setVentana(null); void directo(jugadores.filter(x => x.id !== j.id), 'Jugador quitado') } }] : []),
+        ]} />
+      })()}
       {ventana?.que === 'agregar' && reserva && <Agregar hay={jugadores.length} onCerrar={() => setVentana(null)} onGuardar={nombres => guardar([...jugadores, ...nombres.map(nombre => ({ id: idCorto(), nombre, monto: 0, pagado: false }))], nombres.length === 1 ? 'Jugador agregado' : 'Jugadores agregados')} />}
       {ventana?.que === 'editar' && jugador && !jugador.pagado && <Editar jugador={jugador} onCerrar={() => setVentana(null)} onGuardar={x => guardar(jugadores.map(j => (j.id === jugador.id ? { ...j, ...x } : j)), 'Jugador guardado')} />}
       {ventana?.que === 'cobrar' && jugador && !jugador.pagado && (

@@ -7,8 +7,11 @@ Pedido de Alan (27/12/2026): nada ordinario, un diseño propio, toda la informac
 | Hoy | ¿Qué hago ahora y en qué cabaña? | El tablero de llaves de la recepción | Hecha (`diseno-hoy.jpg`) |
 | Qué hay libre | ¿Le digo que sí, y a cuánto? | El cartel de ruta: HAY LUGAR o COMPLETO, y lo libre como destinos con su precio | Hecha (`diseno-libres.jpg`) |
 | Calendario | ¿Quién está y dónde hay huecos? | La soga de ropa: cada cabaña una soga, cada estadía una sábana; el hueco dice cuántas noches | Hecha (`diseno-calendario.jpg`) |
-| Huéspedes | ¿Quién es y cómo lo trato? | El libro de visitas: un sello por estadía; primero los que están ahora | Propuesta |
-| Estadísticas | ¿Vengo bien este mes? | El mes de ventanas encendidas: una por noche, y una frase con la conclusión | Propuesta |
+| Huéspedes / Clientes | ¿Quién es y cómo lo trato? | El libro de visitas: un sello por visita, con la forma de cada unidad; primero los que están ahora | Hecha (`diseno-resumenes.jpg`) |
+| Estadísticas | ¿Vengo bien este mes? | La fachada: una ventana por noche, un vidrio por propiedad, y una frase con la conclusión | Hecha (`diseno-resumenes.jpg`) |
+| Ingresos (canchas) | ¿Vengo bien y qué hora está floja? | La pizarra de cuándo se llena: día por horario, más claro cuanto más lleno | Hecha (`diseno-resumenes.jpg`) |
+| Turnos fijos | ¿Quién no viene esta semana? | Hojas de almanaque: ocho fechas por persona | Hecha (`diseno-modulos-1.jpg`) |
+| Jugadores | ¿Quién falta pagar? | La formación: camisetas en la cancha; llena, pagó | Hecha (`diseno-modulos-1.jpg`) |
 
 ## Reglas comunes
 
@@ -32,6 +35,12 @@ Pedido de Alan (27/12): el turno que es «su hora» todos los sábados, y quien 
 - **Turno fijo** (canchas, salas, boxes): al cargar la reserva se elige «Solo ese día» o «Todos los sábados», y hasta cuándo: sin fin, este mes o una fecha. Cada hora dice en cuántas de las próximas ocho semanas está libre. Crea la serie de «Turnos fijos»; las fechas ocupadas se saltean y se dicen antes. Desde la ficha se cobra un turno o todo el mes.
 - **En Qué hay libre**: «Una vez» o «Todos los sábados». Si falla en una o dos fechas, el cartel dice CASI SIEMPRE y el mensaje las nombra.
 - **Por mes** (alojamientos): «Es por mes, todos los meses» crea un contrato (módulo «Alquileres por mes», que se prende solo). Puede no tener fin. Ocupa el calendario, el sitio y lo que se exporta a Airbnb, y no se puede pisar con una reserva. En la soga es una sábana con costuras; en Hoy, la llave dice «por mes» y el alquiler vencido figura en lo que falta cobrar.
+
+## Lo que se lee de un vistazo
+
+Piezas en `admin/resumen.tsx`: `Titular` (la conclusión en una frase), `Opciones` (a la vista, no detrás de «Filtros») y `Parte` (una parte del total con su barra). Reemplazan al encabezado con párrafo gris y a las tarjetas de indicadores. Los módulos que faltan pasan a esto de a uno.
+
+Orden de lo que falta: Suspender por lluvia, Consumos, Fidelidad, Faltas · Limpieza, Guía, Gastos, Alquileres por mes · Entrega, Registro de huéspedes, Arreglos, Aumentos · Equipos, Packs, Cuentas, Hoja · Presupuestos, Plan de pagos, Entradas. Después, Configuración.
 
 ## Los modales
 

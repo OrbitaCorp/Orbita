@@ -4,7 +4,7 @@ import { CLIENTES, HOY, type Reserva } from '../../../datos'
 import { negocioDeEjemplo, registrosDeEjemplo, reservasDeEjemplo } from '../../../datos/ejemplos'
 import { infoDeModulo } from '../../../datos/modulos'
 import type { Registro } from '../../../datos/registros'
-import Jugadores, { cobrarParte, cuentasDe, dividirEntre, leerNombres, motivoDeNoCobrar, repartir, resumenDeFaltan } from '../Jugadores'
+import Jugadores, { quePuede, cobrarParte, cuentasDe, dividirEntre, leerNombres, motivoDeNoCobrar, repartir, resumenDeFaltan } from '../Jugadores'
 
 const suma = (l: number[]) => l.reduce((a, b) => a + b, 0)
 const j = (id: string, monto: number, pagado = false) => ({ id, nombre: id, monto, pagado })
@@ -90,13 +90,15 @@ describe('la pantalla', () => {
   it('abre con los jugadores del ejemplo', () => {
     const registros = registrosDeEjemplo('canchas')
     const de = registros.find(x => x.tipo === 'jugadores')?.reservaId
-    expect(ver(reservasDeEjemplo('canchas'), registros, de)).toContain('Jugador 10')
+    expect(ver(reservasDeEjemplo('canchas'), registros, de)).toContain('Mariano')
   })
-  it('un pagado no ofrece editar ni quitar; la seña suelta ofrece «Ya lo pagó»', () => {
+  it('un pagado no se edita ni se quita; la seña suelta deja marcar sin cobrar; con el pago a medio anotar, solo marcarlo', () => {
+    const c = cuentasDe(r, [j('Ana', 4000, true), j('Beto', 5000)])
+    expect(quePuede(j('Ana', 4000, true), c, false)).toEqual([])
+    expect(quePuede(j('Beto', 5000), c, false)).toEqual(expect.arrayContaining(['yaPago', 'editar', 'quitar']))
+    expect(quePuede(j('Beto', 5000), c, true)).toEqual(['cobrar'])
     const html = ver([r], [reg([j('Ana', 4000, true), j('Beto', 5000)]) as unknown as Registro], 'r1')
-    expect(html).not.toContain('Editar a Ana')
-    expect(html).not.toContain('Quitar a Ana')
-    expect(html).toContain('Editar a Beto')
-    expect(html).toContain('Beto ya lo pagó: marcar sin cobrar')
+    expect(html).toContain('Ana: pagó')
+    expect(html).toContain('Beto: falta $5.000')
   })
 })

@@ -206,7 +206,7 @@ export function registrosDeEjemplo(rubro: string): Registro[] {
       reg('espera', 'esperando', { inicio: 1140, fin: 1200, nombre: 'Diego Sosa', telefono: '3757 55-1302' }, { recursoId: 'u1', fecha: HOY })
       productos([['Agua', 1800], ['Gaseosa', 2800], ['Cerveza', 4000], ['Alquiler de paletas', 5000]])
       cargo(p1, 'Gaseosa', 3, 2800); cargo(p1, 'Agua', 2, 1800, true)
-      if (p1) { const parte = Math.round((p1.total - pagadoDe(p1)) / 10); reg('jugadores', 'abierto', { jugadores: Array.from({ length: 10 }, (_, i) => ({ id: `j${i}`, nombre: i === 0 ? quien(p1) : `Jugador ${i + 1}`, monto: parte, pagado: false })) }, { reservaId: p1.id }) }
+      if (p1) { const parte = Math.round((p1.total - pagadoDe(p1)) / 10); reg('jugadores', 'abierto', { jugadores: Array.from({ length: 10 }, (_, i) => ({ id: `j${i}`, nombre: i === 0 ? quien(p1) : ['Nico', 'Lucas', 'Mariano', 'Fede', 'Seba', 'Gonza', 'Tomi', 'Rodri', 'Dani'][i - 1], monto: parte, pagado: false })) }, { reservaId: p1.id }) }
       break
     }
     case 'salas-ensayo':
