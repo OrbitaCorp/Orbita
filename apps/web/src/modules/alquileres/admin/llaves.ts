@@ -22,6 +22,8 @@ export interface Llave {
   /** Hasta cuándo no está, si no es de una reserva de acá (Airbnb, un cierre). */
   hasta?: ISO
   airbnb?: boolean
+  /** Si está alquilada por mes: a quién. */
+  inquilino?: string
 }
 export interface Movimiento { r: Reserva; p?: Propiedad; que: 'llega' | 'seVa'; hora: number; hecho: boolean; vencido: boolean; recambio: boolean; falta: number }
 
@@ -54,6 +56,7 @@ export function llavesDe(n: Pick<NegocioAlquiler, 'propiedades' | 'bloqueos'>, d
     if (llega) return { ...base, estado: yaLlego(registros, llega) ? 'afuera' : 'entregar', r: llega }
     if (esta) return { ...base, estado: 'afuera', r: esta }
     const b = n.bloqueos.find(x => x.unidadId === p.id && x.desde <= hoy && x.hasta > hoy)
+    if (b?.inquilino) return { ...base, estado: 'afuera', hasta: b.hasta, inquilino: b.inquilino }
     if (b) { const airbnb = b.origen === 'ical' && b.externoTipo !== 'CERRADO'; return { ...base, estado: airbnb ? 'afuera' : 'cerrada', hasta: b.hasta, airbnb } }
     return { ...base, estado: 'libre' }
   })

@@ -132,3 +132,7 @@ Dos módulos opcionales. La regla de cada uno la escribe el panel en `ReservaCon
 
 - **Fidelidad**: el premio lo aplica el negocio en una reserva. Queda un registro `premio` (uno por reserva) con las visitas que gastó, y la rebaja va en el precio de la reserva. Si la reserva se cancela, esas visitas vuelven a contar. La cuenta la hace el panel (`apps/web/src/modules/alquileres/datos/fidelidad.ts`): el servidor no verifica que las visitas alcancen, porque bajar un precio ya pide `reservas.config`.
 - **Faltas**: una falta es una reserva `AUSENTE`. Un registro `ficha` por persona guarda si el negocio la bloqueó y qué faltas perdonó. El freno sí es del servidor: `reservas/reservas-faltas.service.ts`, al reservar, al confirmar una retenida y al anotarse en la espera, solo desde el sitio. Reconoce a la persona por ficha, teléfono (últimos diez números) o email: quien usa otro teléfono y otro email pasa.
+
+## Alquilar por mes un alojamiento
+
+Un `contrato` sobre un recurso `ALOJAMIENTO` ocupa el calendario: el servicio deja en `reservas_bloqueos` una fila con **el mismo id que el contrato** (`ocupar`), en la misma transacción y con el candado del recurso. Por eso el motor, el sitio y lo que se exporta a Airbnb lo respetan sin saber qué es un contrato. Sin fecha de fin ocupa diez años; al terminarlo se corta en ese día. Crear o correr fechas da 400 si hay una reserva (de acá o de Airbnb) en el medio. Ese bloqueo no se puede quitar a mano (`borrarBloqueo`): se libera terminando el alquiler.

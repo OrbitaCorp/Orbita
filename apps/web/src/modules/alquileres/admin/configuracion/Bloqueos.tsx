@@ -46,7 +46,8 @@ export default function Bloqueos({ negocio, reservas, onBloqueo, onQuitarBloqueo
   const unidades = unidadesDe(negocio)
   const nombre = (id: string) => unidades.find(u => u.id === id)?.nombre ?? id
   const crudos: (Omit<Grupo, 'que'> & { unidades: string[] })[] = []
-  for (const b of negocio.bloqueos) {
+  // Lo alquilado por mes no es un bloqueo para quitar: se termina en su módulo.
+  for (const b of negocio.bloqueos.filter(x => !x.inquilino)) {
     const clave = `${b.desde}|${b.hasta}|${b.motivo}|${b.origen}|${b.calendarioId ?? ''}`
     const g = crudos.find(x => x.clave === clave)
     if (g) { g.ids.push(b.id); g.unidades.push(nombre(b.unidadId)) } else crudos.push({ clave, ids: [b.id], unidades: [nombre(b.unidadId)], desde: b.desde, hasta: b.hasta, motivo: b.motivo, origen: b.origen })

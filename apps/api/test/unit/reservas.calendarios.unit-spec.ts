@@ -492,8 +492,8 @@ describe('ReservasCalendariosService · el .ics que se le da a Airbnb', () => {
 });
 
 describe('Calendarios externos · guardas del catálogo', () => {
-  const catalogoCon = (o: { bloqueos?: Fila[]; calendarios?: Fila[]; reservas?: Fila[] } = {}) => {
-    const t = { reservaBloqueo: tabla(o.bloqueos ?? []), reservaCalendarioExterno: tabla(o.calendarios ?? []), reserva: tabla(o.reservas ?? []), reservaRecurso: tabla([cabana()]) };
+  const catalogoCon = (o: { bloqueos?: Fila[]; calendarios?: Fila[]; reservas?: Fila[]; registros?: Fila[] } = {}) => {
+    const t = { reservaBloqueo: tabla(o.bloqueos ?? []), reservaCalendarioExterno: tabla(o.calendarios ?? []), reserva: tabla(o.reservas ?? []), reservaRecurso: tabla([cabana()]), alquilerRegistro: tabla(o.registros ?? []) };
     // $queryRaw es el candado del recurso (candado.ts): devuelve su fila.
     const prisma = {
       ...t,
@@ -503,6 +503,12 @@ describe('Calendarios externos · guardas del catálogo', () => {
     return { t, svc: new ReservasCatalogoService(prisma as never, { registrar: jest.fn().mockResolvedValue(undefined) } as never) };
   };
   const deAirbnb = (id: string, calendarioId = 'cal-1'): Fila => ({ id, businessId: BIZ, modulo: 'ALQUILERES', recursoId: 'r-cab', origen: 'ICAL', calendarioId, inicio: AHORA, fin: AHORA });
+
+  it('el de un alquiler por mes tampoco: se libera terminando el alquiler', async () => {
+    const { svc, t } = catalogoCon({ bloqueos: [bloqueoDueno('2026-12-10', '2026-12-12')], registros: [{ id: 'blo-2026-12-10', businessId: BIZ, tipo: 'contrato' }] });
+    await expect(svc.borrarBloqueo(BIZ, 'm-1', 'blo-2026-12-10')).rejects.toThrow(/alquilado por mes/);
+    expect(t.reservaBloqueo.filas).toHaveLength(1);
+  });
 
   it('un bloqueo que vino de Airbnb no se quita a mano: se dice cómo se va', async () => {
     const { svc, t } = catalogoCon({ bloqueos: [deAirbnb('b-ical'), bloqueoDueno('2026-12-10', '2026-12-12')] });

@@ -38,7 +38,7 @@ const MOLDES: Record<string, Molde> = {
 }
 
 /** Opcionales que la demo muestra prendidos, para poder mirarlos. En un negocio real vienen apagados. */
-const PRENDIDOS: Record<string, ModulosElegidos> = { canchas: { fidelidad: true, faltas: true }, cabana: { fidelidad: true }, casa: { fidelidad: true }, depto: { fidelidad: true } }
+const PRENDIDOS: Record<string, ModulosElegidos> = { canchas: { fidelidad: true, faltas: true }, cabana: { fidelidad: true, contratos: true }, casa: { fidelidad: true }, depto: { fidelidad: true } }
 
 /** El negocio de ejemplo de un subrubro. */
 export function negocioDeEjemplo(rubro: string): NegocioAlquiler {
@@ -107,6 +107,8 @@ function conHistoria(n: NegocioAlquiler, l: Reserva[]): Reserva[] {
     const deAyer = new Set(l.filter(r => r.fecha === sumarDias(HOY, -1) && r.estado === 'completada' && !noVino.has(r.id)).slice(-3).map(r => r.id))
     return l.map(r => (noVino.has(r.id) ? { ...r, estado: 'cancelada', noVino: true, saldoPagado: false } : deAyer.has(r.id) ? { ...r, estado: 'confirmada', saldoPagado: false } : r))
   }
+  // El que se alquila por mes va con su contrato, no con reservas sueltas.
+  if (n.modulos?.contratos) l = l.filter(r => !r.meses)
   const p = n.propiedades[0]
   const vuelve = l.find(r => r.estado === 'confirmada' && (r.entrada ?? '') > HOY)
   if (!n.modulos?.fidelidad || !p || !vuelve) return l
@@ -230,7 +232,7 @@ export function registrosDeEjemplo(rubro: string): Registro[] {
       equipos([['Proyector', 2, 15000], ['Micrófono inalámbrico', 4, 6000], ['Grabación', 1, 45000]]); hoja(p1, { armado: 'Auditorio', personas: '90', empresa: 'Cooperativa Norte' }, ['Acomodar 90 sillas', 'Probar proyector', 'Agua en el atril']); break
     case 'casa': case 'quinta': limpieza(); guia(); inventario([['Platos', 12], ['Copas', 12], ['Sábanas (juegos)', 6], ['Reposeras', 6]]); break
     case 'depto': limpieza(); guia(); huesped('Ariel Costa', '30.111.222', 'Argentina'); gasto('Expensas de noviembre', 'Expensas', 68000); gasto('Luz', 'Servicios', 24500, 1); break
-    case 'cabana': limpieza(); guia(); productos([['Bolsa de leña', 6000], ['Desayuno', 9000], ['Salida tarde', 20000]]); cargo(p1, 'Bolsa de leña', 2, 6000); gasto('Arreglo de bomba', 'Mantenimiento', 85000); gasto('Artículos de limpieza', 'Limpieza', 32000, 1); break
+    case 'cabana': contrato(2, 'Brenda Ojeda', 2, 1); limpieza(); guia(); productos([['Bolsa de leña', 6000], ['Desayuno', 9000], ['Salida tarde', 20000]]); cargo(p1, 'Bolsa de leña', 2, 6000); gasto('Arreglo de bomba', 'Mantenimiento', 85000); gasto('Artículos de limpieza', 'Limpieza', 32000, 1); break
     case 'hostel': limpieza(); guia(); huesped('Marie Laurent', 'AB123456', 'Francia'); huesped('Diego Ruiz', '33.222.111', 'Argentina'); productos([['Cerveza', 4000], ['Lavado de ropa', 9000], ['Cena', 12000]]); cargo(p1, 'Cerveza', 2, 4000); cargo(p2, 'Lavado de ropa', 1, 9000, true); break
     case 'camping':
       huesped('Familia Ortiz (titular)', '28.333.444', 'Argentina', 'AB 123 CD'); productos([['Bolsa de leña', 5000], ['Hielo', 3000]]); cargo(p1, 'Bolsa de leña', 2, 5000)

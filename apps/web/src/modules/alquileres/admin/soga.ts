@@ -3,7 +3,7 @@
 import { diasEntre, diaSemana, sumarDias, type ISO } from '@/lib/reservas/fechas'
 import { HOY, clientePorId, esMensual, type Bloqueo, type Cliente, type NegocioAlquiler, type Reserva } from '../datos'
 
-export type Tono = 'reserva' | 'pendiente' | 'pasada' | 'externo' | 'cerrado' | 'bloqueo'
+export type Tono = 'reserva' | 'pendiente' | 'mes' | 'pasada' | 'externo' | 'cerrado' | 'bloqueo'
 export interface Sabana {
   id: string
   unidadId: string
@@ -33,7 +33,7 @@ export function sabanasDe(n: NegocioAlquiler, reservas: Reserva[], clientes: Cli
     })),
     ...n.bloqueos.map((b): Sabana => ({
       id: b.id, unidadId: b.unidadId, desde: b.desde, hasta: b.hasta,
-      ...(b.origen === 'dueno' ? { titulo: b.motivo || 'Bloqueada', tono: 'bloqueo' as const } : b.externoTipo === 'CERRADO' ? { titulo: `Cerrada en ${canalExterno(n, b)}`, tono: 'cerrado' as const } : { titulo: canalExterno(n, b), tono: 'externo' as const }),
+      ...(b.inquilino ? { titulo: b.inquilino, tono: b.hasta <= hoy ? 'pasada' as const : 'mes' as const } : b.origen === 'dueno' ? { titulo: b.motivo || 'Bloqueada', tono: 'bloqueo' as const } : b.externoTipo === 'CERRADO' ? { titulo: `Cerrada en ${canalExterno(n, b)}`, tono: 'cerrado' as const } : { titulo: canalExterno(n, b), tono: 'externo' as const }),
     })),
   ]
 }

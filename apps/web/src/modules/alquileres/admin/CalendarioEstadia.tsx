@@ -10,7 +10,7 @@
 // La cabecera de los días queda fija arriba mientras se baja por las sogas:
 // por eso está afuera de la caja que se corre y la sigue (alCorrer).
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
-import { Ban, ChevronLeft, ChevronRight, Lock, Plus, Search, Wallet } from 'lucide-react'
+import { Ban, ChevronLeft, ChevronRight, Lock, Plus, Repeat, Search, Wallet } from 'lucide-react'
 import { DIAS_CORTOS, diaSemana, diasEntre, fechaCorta, fechaLarga, partes, rangoTxt, sumarDias } from '@/lib/reservas/fechas'
 import { pesos } from '@/lib/reservas/precio'
 import { HOY, capital, cuenta, esMensual, pagadoDe, palabrasDe, type Cliente, type NegocioAlquiler, type Reserva } from '../datos'
@@ -86,6 +86,8 @@ const CSS = `
   .sog-claves span { display: inline-flex; align-items: center; gap: 6px; }
   .sog-claves i { width: 20px; height: 14px; border-radius: 3px; background: #9FD0FF; box-shadow: 0 0 0 1px #12275A; }
   .sog-claves [data-tono='pendiente'] { background: repeating-linear-gradient(135deg, #9FD0FF 0 4px, #5F83B8 4px 8px); }
+  .sog-sabana[data-tono='mes'] .sog-tela { background: repeating-linear-gradient(90deg, var(--fob) 0 calc(var(--col) - 2px), color-mix(in srgb, var(--fob) 78%, #12275A) calc(var(--col) - 2px) var(--col)); }
+  .sog-claves [data-tono='mes'] { background: repeating-linear-gradient(90deg, #9FD0FF 0 5px, #5F83B8 5px 7px); }
   .sog-claves [data-tono='pasada'] { background: #5C7EA8; }
   .sog-claves [data-tono='externo'] { background: #E6EAF5; }
   .sog-claves [data-tono='bloqueo'], .sog-claves [data-tono='cerrado'] { background: repeating-linear-gradient(135deg, #5A75B5 0 3px, #2A4482 3px 6px); }
@@ -98,8 +100,8 @@ const CSS = `
   }
 `
 
-const CLAVES: Record<Tono, string> = { reserva: 'Confirmada', pendiente: 'Falta la seña', pasada: 'Ya se fue', externo: 'Reservada en Airbnb', cerrado: 'Cerrada en Airbnb', bloqueo: 'Bloqueada por vos' }
-const ORDEN: Tono[] = ['reserva', 'pendiente', 'pasada', 'externo', 'cerrado', 'bloqueo']
+const CLAVES: Record<Tono, string> = { reserva: 'Confirmada', pendiente: 'Falta la seña', mes: 'Alquilada por mes', pasada: 'Ya se fue', externo: 'Reservada en Airbnb', cerrado: 'Cerrada en Airbnb', bloqueo: 'Bloqueada por vos' }
+const ORDEN: Tono[] = ['reserva', 'pendiente', 'mes', 'pasada', 'externo', 'cerrado', 'bloqueo']
 
 interface P {
   negocio: NegocioAlquiler
@@ -132,7 +134,7 @@ export default function CalendarioEstadia({ negocio, reservas, clientes, onAbrir
       {vista === 'sogas' ? (
         <>
           <header className="sog-cab"><div><p className="sog-dia">{capital(fechaCorta(HOY))}</p><h1 className="sog-frase">{frase}</h1></div><div className="sog-cab-acciones">{acciones}</div></header>
-          <Sogas negocio={negocio} reservas={reservas} sabanas={sabanas} onAbrir={s => (s.tono === 'bloqueo' || s.tono === 'externo' || s.tono === 'cerrado' ? onAbrirBloqueo(s.id) : onAbrir(s.id))} onNueva={onNueva} onUnidad={unidad => setVista({ unidad })} onBuscar={() => setVista('lista')} />
+          <Sogas negocio={negocio} reservas={reservas} sabanas={sabanas} onAbrir={s => (negocio.bloqueos.some(b => b.id === s.id) ? onAbrirBloqueo(s.id) : onAbrir(s.id))} onNueva={onNueva} onUnidad={unidad => setVista({ unidad })} onBuscar={() => setVista('lista')} />
           <div className="sog-pie">{acciones}</div>
         </>
       ) : (
@@ -238,7 +240,7 @@ function Sogas({ negocio, reservas, sabanas, onAbrir, onNueva, onUnidad, onBusca
                   ))}
                   {suyas.map(s => (
                     <button key={s.id} type="button" data-id={s.id} className="sog-sabana" data-tono={s.tono} data-marcada={marcada === s.id} style={lugar(s)} onClick={() => onAbrir(s)} aria-label={`${p.nombre}: ${s.titulo}, ${rangoTxt(s.desde, s.hasta)}. ${CLAVES[s.tono]}`}>
-                      <span className="sog-tela"><span>{(s.tono === 'bloqueo' || s.tono === 'cerrado') && <Lock size={13} aria-hidden />}{diasEntre(s.desde, s.hasta) <= 4 && s.tono !== 'cerrado' && s.tono !== 'bloqueo' ? nombreDePila(s.titulo) : s.titulo}</span></span>
+                      <span className="sog-tela"><span>{(s.tono === 'bloqueo' || s.tono === 'cerrado') && <Lock size={13} aria-hidden />}{s.tono === 'mes' && <Repeat size={14} strokeWidth={2.6} aria-hidden />}{diasEntre(s.desde, s.hasta) <= 4 && s.tono !== 'cerrado' && s.tono !== 'bloqueo' ? nombreDePila(s.titulo) : s.titulo}</span></span>
                     </button>
                   ))}
                 </div>

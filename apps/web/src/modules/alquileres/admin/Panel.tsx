@@ -37,7 +37,8 @@ import { AccesosDeReserva } from './modulos/accesos'
 import { personasDe, unirVisitas, visitasDe } from '../datos/fidelidad'
 import { EstiloPanelAlquileres } from './piezas'
 import { reservasDe } from './ListaReservas'
-import { esModulo, infoDeModulo, modulosPrendidos } from '../datos/modulos'
+import { esModulo, infoDeModulo, modulosOfrecidos, modulosPrendidos, type ModuloId } from '../datos/modulos'
+import { deTipo, type DatosDe, type NuevaSerie } from '../datos/registros'
 import { DE_LA_RESERVA, ICONOS_DE_MODULO, MODULOS_PANTALLAS } from './modulos'
 import Modulos from './modulos/Modulos'
 import { reservasConPack } from './modulos/Packs'
@@ -275,10 +276,21 @@ export default function Panel() {
   const conFidelidad = prendido('fidelidad'), conFaltas = prendido('faltas')
   // Quién juntó para un premio y quién faltó: se cuenta solo si alguno de los dos módulos está prendido.
   const personas = (conFidelidad || conFaltas) && listo ? personasDe(negocio, unirVisitas(n.historial ?? [], visitasDe(n.reservas, clientes, HOY, AHORA)), n.registros ?? [], n.reservas, HOY) : []
+  // Un turno fijo o un alquiler por mes cargado desde una reserva: si su módulo estaba apagado se prende, para que se vea.
+  const seOfrece = (id: ModuloId) => n.registros !== null && modulosOfrecidos(negocio.rubro).some(m => m.id === id)
+  const conSuModulo = async (id: ModuloId, hacer: () => Promise<string | null>) => {
+    const motivo = await hacer()
+    if (motivo === null && !prendido(id)) await conMotivo(() => n.configurar(tipo, { modulos: { ...negocio.modulos, [id]: true } }), 'Quedó agendado', `Lo vas a encontrar en «${infoDeModulo(negocio.rubro, id).label}».`)
+    return motivo
+  }
+  const nuevaSerie = seOfrece('fijos') ? (s: NuevaSerie) => conSuModulo('fijos', () => conMotivo(() => mod.crearSerie(s), 'Turno fijo agendado', 'Las próximas semanas ya figuran en la agenda.')) : undefined
+  const nuevoContrato = tipo === 'estadia' && seOfrece('contratos') ? (recursoId: string, datos: DatosDe['contrato']) => conSuModulo('contratos', () => conMotivo(() => mod.crear({ tipo: 'contrato', estado: 'vigente', recursoId, datos }), 'Alquiler por mes guardado', 'Esas fechas ya no se pueden reservar.')) : undefined
+  const series = deTipo(n.registros ?? [], 'serie')
+  const serieDe = (id: string) => series.find(s => s.datos.turnos.some(t => t.reservaId === id))?.datos.turnos.flatMap(t => (t.reservaId ? [t.reservaId] : [])) ?? []
   const accesos = n.registros ? modulosPrendidos(negocio).filter(m => DE_LA_RESERVA.includes(m.id)).map(m => ({ id: m.id, label: m.label, Icon: ICONOS[m.id] })) : []
 
   return (
-    <AccesosDeReserva.Provider value={{ accesos, onIr: (id, reservaId) => irA(id, undefined, { de: reservaId }), personas, conFidelidad, conFaltas }}>
+    <AccesosDeReserva.Provider value={{ accesos, onIr: (id, reservaId) => irA(id, undefined, { de: reservaId }), personas, conFidelidad, conFaltas, crearSerie: nuevaSerie, crearContrato: nuevoContrato, serieDe }}>
     <LayoutPanel producto="Alquileres" negocio={negocio.nombre} rubro={rubroPorKey(negocio.rubro).label} fecha={fechaDelHeader()} items={items} activo={vista} tab={tab} onIr={ir} sitio={real ? '/' : ruta('inicio', tipo)}
       avisos={cargando ? [] : avisos} busqueda={busqueda} buscar={`Buscar ${palabras.clientes === 'eventos' ? 'eventos' : palabras.clientes}, reservas o secciones`} usuario={usuario} pieCuenta={real ? <EspaciosEnReservas /> : undefined} cargando={cargando} sinTira={real}>
       <EstiloPanelAlquileres />
@@ -306,7 +318,7 @@ export default function Panel() {
             </div>
           )}
           {vista === 'hoy' && <Hoy key={k} negocio={negocio} reservas={reservas} clientes={clientes} reservaAbierta={reservaAbierta} onAbrirReserva={abrirReserva} onCambiar={cambiar} onVerCalendario={() => irA('reservas')} onReservar={reservar} onCargar={() => irA(vistaUnidades)}
-            conLimpieza={prendido('limpieza')}
+            conLimpieza={prendido('limpieza')} onVerContratos={() => irA('contratos')}
             llaves={n.registros ? { registros: n.registros, crear: x => conMotivo(() => mod.crear(x)), cambiar: (x, c) => conMotivo(() => mod.cambiar(x, c)), borrar: x => conMotivo(() => mod.borrar(x)) } : undefined} />}
           {vista === 'reservas' && <Reservas key={k} negocio={negocio} reservas={reservas} clientes={clientes} reservaAbierta={reservaAbierta} onAbrirReserva={abrirReserva} onCambiar={cambiar} onReservar={reservar} onBloqueo={bloquear} onQuitarBloqueo={quitarBloqueo} onBloqueos={bloquearVarios} onQuitarBloqueos={quitarVarios} onCargar={() => irA(vistaUnidades)} />}
           {vista === 'disponibilidad' && <Disponibilidad key={k} negocio={negocio} reservas={reservas} clientes={clientes} onReservar={reservar} onCambiar={cambiar} onCargar={() => irA(vistaUnidades)} enlace={real && typeof window !== 'undefined' ? window.location.origin : null} />}

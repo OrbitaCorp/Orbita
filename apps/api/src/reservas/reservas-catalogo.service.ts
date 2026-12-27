@@ -401,6 +401,9 @@ export class ReservasCatalogoService {
     // volvería en la próxima corrida (y mientras tanto la noche quedaría libre con alguien adentro).
     const externo = await this.prisma.reservaBloqueo.findFirst({ where: { id, businessId, origen: 'ICAL' }, select: { id: true } });
     if (externo) throw new BadRequestException('Ese bloqueo viene de Airbnb: se va solo cuando Airbnb libera esas noches, o desconectando el calendario.');
+    // El de un alquiler por mes lleva el id de su contrato (alquileres-registros.service.ts): quitarlo dejaría a la venta un lugar con alguien adentro.
+    const contrato = await this.prisma.alquilerRegistro.findFirst({ where: { id, businessId, tipo: 'contrato' }, select: { id: true } });
+    if (contrato) throw new BadRequestException('Eso está alquilado por mes: para liberarlo, terminá ese alquiler.');
     const r = await this.prisma.reservaBloqueo.deleteMany({ where: { id, businessId, origen: 'DUENO' } });
     if (r.count === 0) throw new NotFoundException('Ese bloqueo no existe.');
     await this.audit?.registrar({ businessId, memberId, entityType: 'reserva_bloqueo', entityId: id, action: 'DELETE' });

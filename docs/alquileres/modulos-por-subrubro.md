@@ -27,7 +27,7 @@ subrubro prende los suyos.
 | Guía del huésped | Cómo llegar, wifi, normas y clave | Casa, depto, cabañas, quinta, hostel |
 | Registro de huéspedes | Datos de quienes se alojan | Depto, hostel, camping |
 | Gastos | Lo que sale, por unidad | Depto, cabañas, y los tres por mes |
-| Contratos y cobros | Cuotas del mes, quién debe, recibo | Los tres por mes |
+| Contratos y cobros | Cuotas del mes, quién debe, recibo | Los tres por mes. En los que alquilan por noche es opcional («Alquileres por mes») y ocupa el calendario |
 | Aumentos | Avisa y calcula; confirma el dueño | Los tres por mes |
 | Arreglos | Reclamos y reparaciones | Depto y oficina por mes |
 

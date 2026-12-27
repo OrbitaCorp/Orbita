@@ -3,11 +3,11 @@ import { AlquilerRegistro, Prisma, Reserva } from '@prisma/client';
 import { isDeepStrictEqual } from 'node:util';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
-import { ReservasCatalogoService } from '../reservas/reservas-catalogo.service';
-import { TRANSACCION_CON_CANDADO } from '../reservas/candado';
-import { diasEntre, fechaYMinutos, sumarDias } from '../reservas/dominio/tiempo';
+import { datosAlojamiento, ReservasCatalogoService } from '../reservas/reservas-catalogo.service';
+import { tomarRecurso, TRANSACCION_CON_CANDADO } from '../reservas/candado';
+import { diasEntre, fechaYMinutos, instante, sumarDias } from '../reservas/dominio/tiempo';
 import {
-  claveDe, contratosSePisan, equiposLibres, ESTADOS, estadoValido, faltaUbicacion, guiaParaElHuesped, normalizarDatos, VUELVEN_SIEMPRE, yaHay,
+  claveDe, contratosSePisan, equiposLibres, ESTADOS, estadoValido, faltaUbicacion, guiaParaElHuesped, normalizarDatos, ocupaElContrato, VUELVEN_SIEMPRE, yaHay,
   type Datos, type GuiaPublica, type TipoRegistro, type UsoDeEquipo,
 } from './dominio/registros';
 import { registroDto, type RegistroDto, type VisitaDto } from './registros.types';
@@ -20,6 +20,8 @@ import { registroDto, type RegistroDto, type VisitaDto } from './registros.types
 //   que abren la hoja a la vez no crean dos.
 // - Los equipos y los contratos se guardan con un candado por negocio: dos pedidos a la vez del último equipo, o dos
 //   contratos de la misma unidad, entran de a uno.
+// - Un contrato de un alojamiento ocupa sus fechas: deja un bloqueo con SU MISMO id, en la misma transacción. Así el
+//   calendario, el sitio y lo que se exporta a Airbnb lo respetan sin saber qué es un contrato.
 // - Un turno fijo no se crea ni se mueve por acá: tiene reservas atrás (alquileres-series.service.ts).
 // - En auditoría queda qué se tocó, sin nombres, documentos ni montos.
 
@@ -89,7 +91,9 @@ export class AlquileresRegistrosService {
       if (r.tipo === 'contrato' && estado === 'vigente') {
         return this.conCandado('contratos', businessId, async (tx) => {
           await this.queEsteLibre(tx, businessId, donde.recursoId, datos);
-          return guardar(tx);
+          const c = await guardar(tx);
+          await this.ocupar(tx, businessId, memberId, c, true);
+          return c;
         });
       }
       return guardar(this.prisma);
@@ -128,7 +132,17 @@ export class AlquileresRegistrosService {
       if (tipo === 'contrato' && estado === 'vigente' && (antes.estado !== 'vigente' || ['inicio', 'fin', 'terminadoEl'].some((k) => (antes.datos as Datos)[k] !== datos[k]))) {
         return this.conCandado('contratos', businessId, async (tx) => {
           await this.queEsteLibre(tx, businessId, antes.recursoId, datos, id);
-          return guardar(tx);
+          const c = await guardar(tx);
+          await this.ocupar(tx, businessId, memberId, c, true);
+          return c;
+        });
+      }
+      // Terminarlo o cambiar de quién es nunca se frena, pero el calendario tiene que decir lo mismo.
+      if (tipo === 'contrato' && (estado !== antes.estado || ['terminadoEl', 'inquilino'].some((k) => (antes.datos as Datos)[k] !== datos[k]))) {
+        return this.conCandado('contratos', businessId, async (tx) => {
+          const c = await guardar(tx);
+          await this.ocupar(tx, businessId, memberId, c, false);
+          return c;
         });
       }
       return guardar(this.prisma);
@@ -157,6 +171,11 @@ export class AlquileresRegistrosService {
           where: { businessId, tipo: 'uso', estado: 'pedido', datos: { path: ['equipoId'], equals: id }, reserva: { isNot: { estado: CAIDAS } } },
         });
         if (afuera > 0) throw new BadRequestException(`Está anotado en ${afuera} ${afuera === 1 ? 'reserva' : 'reservas'} y todavía no se devolvió. Marcalo como devuelto y después borralo.`);
+        await tx.alquilerRegistro.deleteMany({ where: { id, businessId } });
+      });
+    } else if (r.tipo === 'contrato') {
+      await this.conCandado('contratos', businessId, async (tx) => {
+        await tx.reservaBloqueo.deleteMany({ where: { id, businessId } });
         await tx.alquilerRegistro.deleteMany({ where: { id, businessId } });
       });
     } else {
@@ -281,6 +300,40 @@ export class AlquileresRegistrosService {
     const vigentes = await tx.alquilerRegistro.findMany({ where: { businessId, tipo: 'contrato', estado: 'vigente', recursoId, ...(salvo ? { id: { not: salvo } } : {}) } });
     const otro = vigentes.map((v) => v.datos as Datos).find((v) => contratosSePisan(v, datos));
     if (otro) throw new BadRequestException(`Esa unidad ya tiene un contrato vigente en esas fechas, con ${String(otro.inquilino)}. Terminá ese contrato o cambiá las fechas.`);
+  }
+
+  /**
+   * Deja en el calendario lo que ocupa el contrato, si es de un alojamiento. Con `revisar`, 400 si en esas fechas ya hay
+   * una reserva (de acá o de Airbnb): el candado del recurso es el mismo que toma una reserva nueva, así que entre
+   * mirar y ocupar no se cuela ninguna.
+   */
+  private async ocupar(tx: Prisma.TransactionClient, businessId: string, memberId: string, c: AlquilerRegistro, revisar: boolean, ahora = new Date()): Promise<void> {
+    if (!c.recursoId) return;
+    const recurso = await tx.reservaRecurso.findFirst({ where: { id: c.recursoId, businessId, tipo: 'ALOJAMIENTO', eliminadoEn: null }, select: { id: true, datos: true } });
+    if (!recurso) return;
+    await tomarRecurso(tx, businessId, recurso.id);
+    const datos = c.datos as Datos;
+    const rango = ocupaElContrato(datos, fechaYMinutos(ahora).fecha);
+    if (!rango) { await tx.reservaBloqueo.deleteMany({ where: { id: c.id, businessId } }); return; }
+    const { checkIn, checkOut } = datosAlojamiento(recurso.datos);
+    const inicio = instante(rango.desde, checkIn);
+    const fin = instante(rango.hasta, checkOut);
+    if (revisar && fin > ahora) {
+      const desde = inicio > ahora ? inicio : ahora;
+      const r = await tx.reserva.findFirst({
+        where: { businessId, recursoId: recurso.id, inicio: { lt: fin }, fin: { gt: desde }, OR: [{ estado: { in: ['PENDIENTE', 'CONFIRMADA'] } }, { estado: 'RETENIDA', retenidaHasta: { gte: ahora } }] },
+        select: { clienteNombre: true, fecha: true }, orderBy: { inicio: 'asc' },
+      });
+      if (r) throw new BadRequestException(`En esas fechas ya hay una reserva${r.clienteNombre ? ` de ${r.clienteNombre}` : ''}, desde el ${r.fecha.split('-').reverse().join('/')}. Movela o cancelala, o elegí otras fechas.`);
+      const afuera = await tx.reservaBloqueo.findFirst({ where: { businessId, recursoId: recurso.id, origen: 'ICAL', externoTipo: 'RESERVADO', inicio: { lt: fin }, fin: { gt: desde } }, select: { inicio: true } });
+      if (afuera) throw new BadRequestException(`En esas fechas ya hay una reserva de Airbnb, desde el ${fechaYMinutos(afuera.inicio).fecha.split('-').reverse().join('/')}. Elegí otras fechas.`);
+    }
+    const motivo = `Por mes: ${String(datos.inquilino)}`.slice(0, 200);
+    await tx.reservaBloqueo.upsert({
+      where: { id: c.id },
+      create: { id: c.id, businessId, modulo: 'ALQUILERES', recursoId: recurso.id, inicio, fin, motivo, creadoPorMemberId: memberId },
+      update: { inicio, fin, motivo },
+    });
   }
 
   /** 400 si a esa hora no quedan tantos. Se llama con el candado puesto y todo se lee adentro. */

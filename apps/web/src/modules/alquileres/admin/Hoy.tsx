@@ -8,10 +8,10 @@
 // computadora, la plata y la semana van al costado. Las cuentas: llaves.ts.
 import { useState, type ReactNode } from 'react'
 import { ArrowRight, Brush, Check, ChevronDown, LogIn, LogOut, MessageCircle, Plus, Undo2, type LucideIcon } from 'lucide-react'
-import { DIAS_CORTOS, diaSemana, fechaCorta, fechaLarga, fechaRelativa, hhmm, diasEntre, partes, rangoTxt, sumarDias, type ISO } from '@/lib/reservas/fechas'
+import { DIAS_CORTOS, MESES, diaSemana, fechaCorta, fechaLarga, fechaRelativa, hhmm, diasEntre, partes, rangoTxt, sumarDias, type ISO } from '@/lib/reservas/fechas'
 import { pesos } from '@/lib/reservas/precio'
 import { AHORA, HOY, capital, clientePorId, cuenta, nochesTxt, pagadoDe, palabrasDe, unidadPorId, type Cliente, type NegocioAlquiler, type Reserva } from '../datos'
-import { deReserva, type CambioRegistro, type NuevoRegistro, type Registro, type TipoRegistro } from '../datos/registros'
+import { cuotasDe, deReserva, deTipo, type CambioRegistro, type NuevoRegistro, type Registro, type TipoRegistro } from '../datos/registros'
 import { linkWhatsApp } from '../datos/textos'
 import { momentoTxt } from '../datos/origen/mapear'
 import { RegistrarPago, type Cambiar } from './CambiosReserva'
@@ -163,6 +163,8 @@ interface P {
   onVerCalendario: () => void
   onReservar: (r: Reserva, c: Cliente) => Promise<string | null>
   onCargar: () => void
+  /** Al módulo de los alquileres por mes. */
+  onVerContratos?: () => void
   /** Con el módulo Limpieza prendido: lo que hay que limpiar hoy entra en la lista. */
   conLimpieza?: boolean
   /** Anotar que llegó o que se fue. Sin esto (la API todavía no lo guarda) el tablero sale solo de las fechas. */
@@ -185,7 +187,7 @@ const esDe = (l: Llave, e: EstadoDeLlave) => l.estado === e || (e === 'entregar'
 /** Cuántos cobros se ven sin tocar "Ver todos". */
 const COBROS_A_LA_VISTA = 3
 
-export default function Hoy({ negocio, reservas, clientes, reservaAbierta, onAbrirReserva, onCambiar, onVerCalendario, onReservar, onCargar, conLimpieza = false, llaves: anotador }: P) {
+export default function Hoy({ negocio, reservas, clientes, reservaAbierta, onAbrirReserva, onCambiar, onVerCalendario, onReservar, onCargar, onVerContratos, conLimpieza = false, llaves: anotador }: P) {
   const [nueva, setNueva] = useState<Partial<Reserva> | null>(null)
   const [cobrando, setCobrando] = useState<string | null>(null)
   const [marcando, setMarcando] = useState<string | null>(null)
@@ -247,6 +249,7 @@ export default function Hoy({ negocio, reservas, clientes, reservaAbierta, onAbr
   const dice = (l: Llave): string => {
     if (l.estado === 'libre') return 'Libre'
     if (l.estado === 'cerrada') return `Cerrada hasta ${fechaCorta(l.hasta ?? HOY)}`
+    if (l.inquilino) return `${nombreDePila(l.inquilino)}, por mes`
     if (l.airbnb) return `Airbnb, hasta ${fechaCorta(l.hasta ?? HOY)}`
     if (l.estado === 'entregar') return `Llega ${corto(l.r)}`
     if (l.estado === 'volver') return `Se va ${corto(l.r)}`
@@ -256,6 +259,7 @@ export default function Hoy({ negocio, reservas, clientes, reservaAbierta, onAbr
   const tocar = (l: Llave) => {
     if (l.r) onAbrirReserva(l.r.id)
     else if (l.estado === 'libre') setNueva({ unidadId: l.p.id, entrada: HOY, salida: sumarDias(HOY, Math.max(1, l.p.tarifa.minNoches)) })
+    else if (l.inquilino && onVerContratos) onVerContratos()
     else onVerCalendario()
   }
   /** Hasta qué día está ocupada, corto: "al 19/11". */
@@ -271,6 +275,10 @@ export default function Hoy({ negocio, reservas, clientes, reservaAbierta, onAbr
     ...d.senas.map(r => ({ r, clave: `sena-${r.id}`, monto: Math.max(0, r.sena - pagadoDe(r)), que: <>Seña · {nombreDe(r)}, {rangoTxt(r.entrada!, r.salida!)}{r.seLibera && <><br /><span className="alh-tarde">Se libera el {momentoTxt(r.seLibera)}</span></>}</>, texto: `para confirmar tu reserva en ${nombreDe(r)} (${rangoTxt(r.entrada!, r.salida!)}) falta la seña de ${pesos(Math.max(0, r.sena - pagadoDe(r)))}.` })),
     ...d.deudas.map(r => ({ r, clave: `saldo-${r.id}`, monto: falta(r), que: <>Quedó debiendo · {nombreDe(r)}, se fue el {fechaCorta(r.salida!)}</>, texto: `te escribimos de ${negocio.nombre}: de tu estadía en ${nombreDe(r)} quedaron ${pesos(falta(r))} pendientes.` })),
   ]
+
+  // El mes de quien alquila por mes, desde el día en que vence.
+  const meses = deTipo(registros, 'contrato').flatMap(c => cuotasDe(c.datos, HOY).filter(q => q.falta > 0 && q.vence <= HOY).map(q => ({ clave: `${c.id}-${q.periodo}`, c, q })))
+  const porCobrar = cobros.reduce((s, x) => s + x.monto, 0) + meses.reduce((s, x) => s + x.q.falta, 0)
 
   // ── La semana ──
   const semana = Array.from({ length: 6 }, (_, i) => { const fecha = sumarDias(HOY, i + 1); return { fecha, cosas: d.proximos.filter(x => x.fecha === fecha) } })
@@ -378,12 +386,12 @@ export default function Hoy({ negocio, reservas, clientes, reservaAbierta, onAbr
                 const que = ETIQUETA[l.estado]
                 const e = que ? QUE[que] : null
                 return (
-                  <button key={l.p.id} type="button" className="alh-puesto" data-hoy={!!e} onClick={() => tocar(l)} aria-label={`${l.p.nombre}: ${dice(l)}. ${l.r ? 'Ver la reserva' : l.estado === 'libre' ? 'Cargar una reserva' : 'Ver el calendario'}`}>
+                  <button key={l.p.id} type="button" className="alh-puesto" data-hoy={!!e} onClick={() => tocar(l)} aria-label={`${l.p.nombre}: ${dice(l)}. ${l.r ? 'Ver la reserva' : l.estado === 'libre' ? 'Cargar una reserva' : l.inquilino ? 'Ver sus pagos' : 'Ver el calendario'}`}>
                     <LlaveColgada i={l.forma} sigla={l.sigla} esta={l.estado !== 'afuera' && l.estado !== 'volver'} />
                     {/* "Cabaña 12" ya se lee en el llavero: chica, no hace falta repetirlo. */}
                     {!(compacto && nombreCorto(l.p.nombre) === l.sigla) && <b>{compacto ? nombreCorto(l.p.nombre) : l.p.nombre}</b>}
                     {e && <span className="alh-etiqueta" data-que={que}><e.Icon size={compacto ? 12 : 14} strokeWidth={2.6} aria-hidden />{e.label}</span>}
-                    {e ? !compacto && l.r && <span>{l.estado === 'limpiar' ? `llega ${corto(l.r)}` : corto(l.r)}</span> : <span>{compacto ? (l.estado === 'libre' ? 'Libre' : l.estado === 'cerrada' ? 'Cerrada' : `al ${numero(l)}`) : dice(l)}</span>}
+                    {e ? !compacto && l.r && <span>{l.estado === 'limpiar' ? `llega ${corto(l.r)}` : corto(l.r)}</span> : <span>{compacto ? (l.estado === 'libre' ? 'Libre' : l.estado === 'cerrada' ? 'Cerrada' : l.inquilino ? 'Por mes' : `al ${numero(l)}`) : dice(l)}</span>}
                   </button>
                 )
               })}
@@ -393,9 +401,12 @@ export default function Hoy({ negocio, reservas, clientes, reservaAbierta, onAbr
           {pendientes.length + hechas.length > 0 && <ul className="alh-movs" aria-label="Lo de hoy">{pendientes.map((t, i) => tarjeta(t, i, pendientes.length))}{hechas}</ul>}
         </div>
         <div className="alh-lado">
-          {cobros.length > 0 && (
+          {cobros.length + meses.length > 0 && (
             <section className="alh-panel" aria-label="Falta cobrar">
-              <div className="alh-panel-cab"><h2>{movs.some(m => m.falta > 0) ? 'Además falta cobrar' : 'Falta cobrar'}</h2><strong>{pesos(cobros.reduce((s, x) => s + x.monto, 0))}</strong></div>
+              <div className="alh-panel-cab"><h2>{movs.some(m => m.falta > 0) ? 'Además falta cobrar' : 'Falta cobrar'}</h2><strong>{pesos(porCobrar)}</strong></div>
+              {meses.map(({ clave, c, q }) => (
+                <div key={clave} className="alh-cobro"><button type="button" className="alh-cobro-info" onClick={onVerContratos}><b>{c.datos.inquilino}<span>{pesos(q.falta)}</span></b><small>Alquiler de {MESES[Number(q.periodo.slice(5)) - 1]} · {negocio.propiedades.find(p => p.id === c.recursoId)?.nombre}, vencía el {fechaCorta(q.vence)}</small></button></div>
+              ))}
               {(todos ? cobros : cobros.slice(0, COBROS_A_LA_VISTA)).map(x => (
                 <div key={x.clave} className="alh-cobro">
                   <button type="button" className="alh-cobro-info" onClick={() => setCobrando(x.r.id)} aria-label={`Registrar el pago de ${cliente(x.r)?.nombre}: ${pesos(x.monto)}`}><b>{cliente(x.r)?.nombre ?? '—'}<span>{pesos(x.monto)}</span></b><small>{x.que}</small></button>

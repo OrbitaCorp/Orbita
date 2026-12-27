@@ -322,6 +322,19 @@ export function contratosSePisan(a: Datos, b: Datos): boolean {
   return (a.inicio as string) < fin(b) && (b.inicio as string) < fin(a);
 }
 
+/** Cuánto para adelante ocupa un alquiler por mes sin fecha de fin. Más que lo que se puede reservar (un año). */
+export const DIAS_SIN_FIN = 3650;
+
+/**
+ * Lo que un contrato ocupa en el calendario, [desde, hasta): hasta que se fue, hasta que termina o, sin fin, los próximos
+ * diez años. null si no ocupa nada (terminó antes de empezar).
+ */
+export function ocupaElContrato(datos: Datos, hoy: string): { desde: string; hasta: string } | null {
+  const desde = datos.inicio as string;
+  const hasta = (datos.terminadoEl ?? datos.fin ?? sumarDias(hoy > desde ? hoy : desde, DIAS_SIN_FIN)) as string;
+  return hasta > desde ? { desde, hasta } : null;
+}
+
 // ─── La guía del huésped ─────────────────────────────────────────────────────
 
 /** Desde cuántas horas antes de la entrada se ve cómo entrar. */

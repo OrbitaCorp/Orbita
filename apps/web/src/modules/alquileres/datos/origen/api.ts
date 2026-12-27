@@ -32,6 +32,7 @@ import { panel } from '@/lib/reservasApi/cliente'
 import type { Recurso, Reserva as ReservaApi } from '@/lib/reservasApi/tipos'
 import { sumarDias, type ISO } from '@/lib/reservas/fechas'
 import { NEGOCIOS_DEMO, cuenta, type Bloqueo, type TipoAlquiler } from '../index'
+import { conContratos } from '../contratos'
 import { leerModulos } from '../modulos'
 import { calendarioDeApi, clienteIdDe, clientesDeReservas, fechaArgentina, ingresoDeApi, negocioDeApi, reservaDeApi, soloPorNoche, tipoDeRecurso, tipoDeRubro } from './mapear'
 import { HechoConAviso, motivoDe } from './aviso'
@@ -161,10 +162,10 @@ export function armarCarga(c: Crudo): CargaApi {
   })
   return {
     tipo,
-    negocio: {
+    negocio: conContratos({
       ...armado, propiedades: armado.propiedades.map(soloPorNoche), calendariosExternos: calendarios.map(x => calendarioDeApi(x, hoy)),
       ...(tipo === 'estadia' ? { ingresosExternos: (ganancias?.filas ?? []).map(ingresoDeApi) } : {}),
-    },
+    }, c.registros ?? null, hoy),
     reservas: delModo.map(r => reservaDeApi(r, tipo)).filter(r => r !== null),
     clientes: clientesDeReservas(delModo),
     registros: c.registros ?? null,

@@ -3,14 +3,15 @@
 // lado. Desde ahí ese día (o esas noches) no se reserva. Lo que ya estaba
 // reservado sigue en pie: se avisa, y se cancela desde la agenda si no se va
 // a poder usar. Los abre la agenda (Reservas) y la sección Días bloqueados / Bloqueos.
-import { useState } from 'react'
-import { Ban, Unlock } from 'lucide-react'
-import { diaSemana, fechaCorta, fechaLarga, rangoTxt, sumarDias, type ISO } from '@/lib/reservas/fechas'
+import { useContext, useState } from 'react'
+import { Ban, Receipt, Unlock } from 'lucide-react'
+import { diaSemana, diasEntre, fechaCorta, fechaLarga, rangoTxt, sumarDias, type ISO } from '@/lib/reservas/fechas'
 import { chocaRango, nochesOcupadas, salidaMaxima } from '@/lib/reservas/estadia'
 import { pesos } from '@/lib/reservas/precio'
 import { HOY, bloqueoEn, capital, cuenta, esMensual, palabrasDe, rangosOcupados, todasLasUnidades, unidadesDe, type Bloqueo, type IngresoExterno, type NegocioAlquiler, type Propiedad, type Reserva } from '../datos'
 import { CalendarioDia, CalendarioRango, type Rango } from '@/design-system/reservas/Calendario'
 import { Modal, Nota } from '@/design-system/reservas/piezas'
+import { AccesosDeReserva } from './modulos/accesos'
 import { BotonFinal, ElegirLlaves, ElegirMotivo, Facil, Pregunta } from './facil'
 
 /** Id para lo que se bloquea. Se llama solo desde handlers: Date.now no va en el render. */
@@ -97,6 +98,11 @@ export function BloquearFechas({ negocio, reservas, propiedadInicial, onCerrar, 
 
 /** Unas fechas bloqueadas, abiertas desde el calendario: las del dueño se quitan acá; las de un calendario externo, desconectándolo. `estadia`: si se importaron sus ganancias, quién fue y cuánto pagó Airbnb. */
 export function ModalBloqueo({ bloqueo, unidad, estadia, onCerrar, onQuitar }: { bloqueo: Bloqueo; unidad?: string; estadia?: IngresoExterno; onCerrar: () => void; onQuitar: (id: string) => void }) {
+  const { onIr } = useContext(AccesosDeReserva)
+  if (bloqueo.inquilino) {
+    return <Pregunta titulo={bloqueo.inquilino} volver="Cerrar" onVolver={onCerrar} texto={<>{unidad && <b style={{ color: 'var(--color-text)' }}>{unidad}. </b>}Alquilada por mes desde el {fechaCorta(bloqueo.desde)}{diasEntre(HOY, bloqueo.hasta) > 1500 ? ', sin fecha de fin' : ` hasta el ${fechaCorta(bloqueo.hasta)}`}.</>}
+      respuestas={[{ label: 'Ver sus pagos', detalle: 'Cobrar el mes, cambiar el precio o terminar el alquiler.', Icon: Receipt, onElegir: () => { onCerrar(); onIr('contratos', '') } }]} />
+  }
   const mio = bloqueo.origen === 'dueno'
   const afuera = !mio && bloqueo.externoTipo !== 'CERRADO'
   return (

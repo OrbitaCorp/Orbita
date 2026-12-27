@@ -6,9 +6,9 @@
 // Arriba va lo que preguntaron (cuándo y cuántos), con lo más pedido a un
 // toque. En alojamiento se pregunta por noches; en canchas, por día y hora; en
 // salones, por día. Si no hay, el cartel ofrece lo más cercano que sí hay.
-import { useState, type ReactNode } from 'react'
-import { ArrowRight, CalendarDays, CalendarRange, Check, ChevronLeft, ChevronRight, Copy, MessageCircle, Minus, Plus, Trophy } from 'lucide-react'
-import { DIAS_CORTOS, diaSemana, diasEntre, fechaCorta, fechaLarga, hhmm, mesTxt, partes, rangoTxt, sumarDias, type ISO } from '@/lib/reservas/fechas'
+import { useContext, useState, type ReactNode } from 'react'
+import { ArrowRight, CalendarDays, CalendarRange, Check, Copy, MessageCircle, Minus, Plus, Trophy } from 'lucide-react'
+import { diaSemana, fechaCorta, fechaLarga, hhmm, rangoTxt, sumarDias, type ISO } from '@/lib/reservas/fechas'
 import { franjasDelDia } from '@/lib/reservas/disponibilidad'
 import { pesos, precioTurnosSeguidos } from '@/lib/reservas/precio'
 import { agruparNoches, chocaRango, motivoNoReservable, nochesEntre, nochesOcupadas, precioEstadia, primeraEntradaLibre, salidaMaxima } from '@/lib/reservas/estadia'
@@ -19,7 +19,12 @@ import type { Cambiar } from './CambiosReserva'
 import { Facil } from './facil'
 import { Llavero } from './LlaveDibujo'
 import { siglaDeUnidad } from './llaves'
+import { diasPlural, type PreReserva } from './NuevaCancha'
 import { atajosDe, salidaDeAtajo } from './NuevaEstadia'
+import { AccesosDeReserva } from './modulos/accesos'
+import { Semana } from './Semana'
+import { SEMANAS_DE_SERIE } from '../datos/registros'
+import { libreEnFechas } from '../datos/series'
 import { SinUnidades } from './piezas'
 import { Detalle, NuevaReserva } from './Reservas'
 import { respuestaWhatsApp } from './respuesta'
@@ -100,21 +105,6 @@ const CSS = `
   .car-mes .car-chapa { padding-top: 0; border-width: 2px; }
   .car-mes .car-destinos li:first-child button { border-top: 0; }
 
-  .car-semana { margin-bottom: 16px; }
-  .car-semana > div:first-child { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; font-size: 16px; font-weight: 700; color: var(--color-text); }
-  .car-semana > div:first-child .rv-btn { width: 46px; min-height: 44px; padding: 0; }
-  .car-siete { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
-  .car-siete button { appearance: none; border: 2px solid transparent; background: var(--color-bg); color: var(--color-body); border-radius: 12px; font: inherit; font-size: 13px; line-height: 1.2; min-height: 70px; padding: 6px 0; cursor: pointer; }
-  .car-siete b { display: block; font-size: 20px; line-height: 1.15; color: var(--color-text); }
-  .car-siete i { display: block; width: 8px; height: 8px; border-radius: 50%; margin: 4px auto 0; background: #15935D; }
-  .car-siete i[data-hay='false'] { background: none; box-shadow: inset 0 0 0 2px var(--color-subtle); }
-  .car-siete button[aria-pressed='true'] { border-color: var(--color-primary); background: var(--color-primary-bg); }
-  .car-horas { display: grid; grid-template-columns: repeat(auto-fill, minmax(66px, 1fr)); gap: 6px; margin-bottom: 16px; }
-  .car-horas button { appearance: none; border: 2px solid var(--color-border); background: var(--color-bg); color: var(--color-text); border-radius: 12px; font: inherit; font-size: 16px; line-height: 1.15; font-weight: 700; min-height: 52px; padding: 5px 2px; cursor: pointer; font-variant-numeric: tabular-nums; }
-  .car-horas small { display: block; font-size: 12.5px; font-weight: 500; color: var(--color-body); }
-  .car-horas button[aria-pressed='true'] { border-color: var(--color-primary); background: var(--color-primary-bg); }
-  .car-horas button:disabled { border-style: dashed; background: transparent; color: var(--color-muted); cursor: not-allowed; }
-
   @media (max-width: 1080px) { .car { grid-template-columns: minmax(0, 1fr); } .car-lado { grid-column: 1; grid-row: auto; display: contents; } .car-mensaje { grid-column: 1; margin-top: 16px; } }
   @media (max-width: 768px) {
     /* Mandar queda siempre a mano: es para lo que se abre esta pantalla. */
@@ -124,7 +114,7 @@ const CSS = `
 `
 
 export default function Disponibilidad(p: P) {
-  const [nueva, setNueva] = useState<Partial<Reserva> | null>(null)
+  const [nueva, setNueva] = useState<PreReserva | null>(null)
   const [abierta, setAbierta] = useState<string | null>(null)
   const tipo = p.negocio.tipo
   const reserva = abierta ? p.reservas.find(r => r.id === abierta) ?? null : null
@@ -141,7 +131,7 @@ export default function Disponibilidad(p: P) {
   )
 }
 
-type Sub = P & { onNueva: (pre: Partial<Reserva>) => void; onAbrir: (id: string) => void }
+type Sub = P & { onNueva: (pre: PreReserva) => void; onAbrir: (id: string) => void }
 
 // ─── El cartel ───────────────────────────────────────────────────────────────
 
@@ -187,23 +177,6 @@ function Mensaje({ texto, cuentas = [] }: { texto: string; cuentas?: { nombre: s
         <a className="rv-btn rv-btn--primario" href={`https://wa.me/?text=${encodeURIComponent(texto)}`} target="_blank" rel="noopener noreferrer"><MessageCircle size={19} aria-hidden /> Mandar por WhatsApp</a>
       </div>
     </>
-  )
-}
-
-/** Siete días para elegir, con un punto lleno en los que hay lugar. */
-function Semana({ dia, onDia, hay }: { dia: ISO; onDia: (f: ISO) => void; hay: (f: ISO) => boolean }) {
-  const desde = sumarDias(HOY, Math.floor(diasEntre(HOY, dia) / 7) * 7)
-  return (
-    <div className="car-semana">
-      <div>
-        <button type="button" className="rv-btn" disabled={desde <= HOY} onClick={() => onDia(sumarDias(desde, -7))} aria-label="Semana anterior"><ChevronLeft size={18} aria-hidden /></button>
-        <span>{capital(mesTxt(dia))}</span>
-        <button type="button" className="rv-btn" onClick={() => onDia(sumarDias(desde, 7))} aria-label="Semana siguiente"><ChevronRight size={18} aria-hidden /></button>
-      </div>
-      <div className="car-siete" role="group" aria-label="Qué día">
-        {Array.from({ length: 7 }, (_, i) => sumarDias(desde, i)).map(f => { const si = hay(f); return <button key={f} type="button" aria-pressed={f === dia} onClick={() => onDia(f)} aria-label={`${fechaLarga(f)}, ${si ? 'hay lugar' : 'sin lugar'}`}>{f === HOY ? 'Hoy' : DIAS_CORTOS[diaSemana(f)]}<b>{partes(f).dia}</b><i data-hay={si} aria-hidden /></button> })}
-      </div>
-    </div>
   )
 }
 
@@ -319,38 +292,51 @@ function PorHora({ negocio, reservas, onNueva, enlace }: Sub) {
   const palabras = palabrasDe(negocio)
   const [dia, setDia] = useState<ISO>(HOY)
   const [hora, setHora] = useState<number | null>(null)
+  const { crearSerie } = useContext(AccesosDeReserva)
+  const [fijo, setFijo] = useState(false)
   const libresDe = (id: string, f: ISO) => (bloqueoEn(negocio, id, f) ? [] : franjasDelDia(aperturaDe(negocio, f), ocupadoDelDia(negocio, reservas, id, f), { paso: negocio.pasoMin, duracion: negocio.duracionMin, desde: f === HOY ? AHORA : undefined }).filter(x => x.libre && (f !== HOY || x.inicio >= AHORA)))
   const hay = (f: ISO) => negocio.unidades.some(u => libresDe(u.id, f).length > 0)
   const precio = (tarifa: number, h: number) => precioTurnosSeguidos(tarifa, negocio.duracionMin, 1, diaSemana(dia), h, negocio.reglasPrecio).final
-  const filas = negocio.unidades.map(u => ({ u, libres: libresDe(u.id, dia) }))
+  // Un turno fijo está libre si lo está las próximas ocho semanas. Con una o dos tomadas se ofrece igual, diciendo cuáles.
+  const semanas = (h: number) => Array.from({ length: SEMANAS_DE_SERIE }, (_, i) => sumarDias(dia, i * 7)).filter(f => f !== HOY || h >= AHORA)
+  const todasLasHoras = franjasDelDia(aperturaDe(negocio, dia), [], { paso: negocio.pasoMin, duracion: negocio.duracionMin })
+  const tomadasDe = (id: string, h: number) => libreEnFechas(negocio, reservas, id, semanas(h), h, h + negocio.duracionMin).tomadas
+  const filas = negocio.unidades.map(u => ({ u, libres: fijo ? todasLasHoras.filter(f => tomadasDe(u.id, f.inicio).length === 0) : libresDe(u.id, dia) }))
+  const casiA = (h: number) => (fijo ? negocio.unidades.map(u => ({ u, tomadas: tomadasDe(u.id, h) })).filter(x => x.tomadas.length > 0 && x.tomadas.length <= 2) : [])
+  const casi = hora !== null ? casiA(hora) : []
+  const menos = (t: ISO[]) => `menos el ${t.map(fechaCorta).join(' y el ')}`
   const apertura = aperturaDe(negocio, dia)
-  const horas = apertura.length ? franjasDelDia(apertura, [], { paso: negocio.pasoMin, duracion: negocio.duracionMin }).map(f => f.inicio).filter(h => dia !== HOY || h >= AHORA) : []
+  const horas = apertura.length ? franjasDelDia(apertura, [], { paso: negocio.pasoMin, duracion: negocio.duracionMin }).map(f => f.inicio).filter(h => fijo || dia !== HOY || h >= AHORA) : []
   const cuantas = (h: number) => filas.filter(x => x.libres.some(f => f.inicio === h)).length
   const elegidas = filas.filter(x => (hora === null ? x.libres.length > 0 : x.libres.some(f => f.inicio === hora)))
   // Sin nada ese día (o a esa hora): el día siguiente que sí, o las horas más cercanas.
   const proximo = (() => { for (let i = 1; i <= 30; i++) { const f = sumarDias(dia, i); if (hay(f)) return f } return null })()
   const otrasHoras = hora === null ? [] : horas.filter(h => cuantas(h) > 0).sort((a, b) => Math.abs(a - hora) - Math.abs(b - hora) || a - b).slice(0, 3)
-  const cuando = `${dia === HOY ? 'Hoy' : capital(fechaCorta(dia))}${hora !== null ? ` a las ${hhmm(hora)}` : ''}`
+  const cuando = `${fijo ? `Todos los ${diasPlural(diaSemana(dia))}` : dia === HOY ? 'Hoy' : capital(fechaCorta(dia))}${hora !== null ? ` a las ${hhmm(hora)}` : ''}`
   const icono = <span className="car-icono" aria-hidden><Trophy size={20} /></span>
   const cambiarDia = (f: ISO) => { setDia(f); setHora(null) }
-  const texto = respuestaDeTurnos(dia, HOY, elegidas.map(({ u, libres }) => ({ nombre: u.nombre, horas: libres.map(f => ({ inicio: f.inicio, precio: precio(u.tarifaHora, f.inicio) })) })), { ...(hora !== null ? { hora } : {}), proximo, enlace })
+  const texto = respuestaDeTurnos(dia, HOY, [...elegidas.map(({ u, libres }) => ({ nombre: u.nombre, horas: libres.map(f => ({ inicio: f.inicio, precio: precio(u.tarifaHora, f.inicio) })) })), ...casi.map(({ u, tomadas }) => ({ nombre: u.nombre, horas: [{ inicio: hora!, precio: precio(u.tarifaHora, hora!) }], menos: menos(tomadas) }))], { ...(hora !== null ? { hora } : {}), proximo: fijo ? null : proximo, enlace, ...(fijo ? { fijo: diasPlural(diaSemana(dia)) } : {}) })
   return (
     <>
       <div className="car-pregunta">
         <Semana dia={dia} onDia={cambiarDia} hay={hay} />
+        {crearSerie && <div className="car-atajos" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', marginBottom: 12 }} role="group" aria-label="¿Una vez o turno fijo?">
+          <button type="button" aria-pressed={!fijo} onClick={() => setFijo(false)}>Una vez</button>
+          <button type="button" aria-pressed={fijo} onClick={() => setFijo(true)}>Todos los {diasPlural(diaSemana(dia))}</button>
+        </div>}
         {horas.length > 0 && (
           <div className="car-horas" role="group" aria-label="A qué hora">
-            {horas.map(h => { const n = cuantas(h); return <button key={h} type="button" aria-pressed={hora === h} disabled={n === 0} onClick={() => setHora(hora === h ? null : h)} aria-label={`${hhmm(h)}, ${n ? cuenta(n, 'libre', 'libres') : 'sin lugar'}`}>{hhmm(h)}<small>{n ? cuenta(n, 'libre', 'libres') : 'nada'}</small></button> })}
+            {horas.map(h => { const n = cuantas(h), c = !n && casiA(h).length > 0; const t = n ? cuenta(n, 'libre', 'libres') : c ? `${semanas(h).length - Math.min(...casiA(h).map(x => x.tomadas.length))} de ${semanas(h).length}` : 'nada'; return <button key={h} type="button" aria-pressed={hora === h} disabled={!n && !c} onClick={() => setHora(hora === h ? null : h)} aria-label={`${hhmm(h)}, ${c ? `libre ${t} semanas` : n ? t : 'sin lugar'}`}>{hhmm(h)}<small>{t}</small></button> })}
           </div>
         )}
       </div>
-      <Cartel hay={elegidas.length > 0} titulo={!apertura.length ? 'Cerrado' : undefined}
-        texto={elegidas.length ? (hora === null ? `${cuando}. Tocá una hora arriba para ver los precios.` : `${cuando}. Tocá ${palabras.genero === 'm' ? 'uno' : 'una'} para reservar.`) : `${cuando}. ${otrasHoras.length || proximo ? 'Lo más cerca que hay:' : 'Nada en los próximos 30 días.'}`}
-        destinos={elegidas.length ? elegidas.map(({ u, libres }) => ({
+      <Cartel hay={elegidas.length + casi.length > 0} titulo={!apertura.length ? 'Cerrado' : !elegidas.length && casi.length ? 'Casi siempre' : undefined}
+        texto={elegidas.length + casi.length ? (hora === null ? `${cuando}. Tocá una hora arriba para ver los precios.` : `${cuando}${fijo ? `, las próximas ${semanas(hora).length} semanas` : ''}. Tocá ${palabras.genero === 'm' ? 'uno' : 'una'} para reservar.`) : `${cuando}. ${otrasHoras.length || (proximo && !fijo) ? 'Lo más cerca que hay:' : fijo ? 'Ninguna hora está libre todas las semanas.' : 'Nada en los próximos 30 días.'}`}
+        destinos={elegidas.length + casi.length ? [...elegidas.map(({ u, libres }) => ({
           clave: u.id, dibujo: icono, nombre: u.nombre, detalle: hora === null ? `${cuenta(libres.length, 'horario', 'horarios')}, desde las ${hhmm(libres[0].inicio)}` : u.detalle, precio: hora === null ? undefined : precio(u.tarifaHora, hora),
-          aria: hora === null ? `Reservar ${u.nombre}` : `Reservar ${u.nombre} a las ${hhmm(hora)}`, onTocar: () => onNueva({ unidadId: u.id, fecha: dia, ...(hora !== null ? { inicio: hora } : {}) }),
-        })) : otrasHoras.length ? otrasHoras.map(h => ({ clave: String(h), dibujo: icono, nombre: hhmm(h), detalle: cuenta(cuantas(h), 'libre', 'libres'), aria: `Ver a las ${hhmm(h)}`, onTocar: () => setHora(h) }))
-          : proximo ? [{ clave: proximo, dibujo: <span className="car-icono" aria-hidden><CalendarDays size={20} /></span>, nombre: capital(fechaLarga(proximo)), aria: `Ver el ${fechaLarga(proximo)}`, onTocar: () => cambiarDia(proximo) }] : []} />
+          aria: hora === null ? `Reservar ${u.nombre}` : `Reservar ${u.nombre} a las ${hhmm(hora)}`, onTocar: () => onNueva({ unidadId: u.id, fecha: dia, repite: fijo, ...(hora !== null ? { inicio: hora } : {}) }),
+        })), ...casi.map(({ u, tomadas }) => ({ clave: u.id, dibujo: icono, nombre: u.nombre, detalle: menos(tomadas), precio: precio(u.tarifaHora, hora!), aria: `Reservar ${u.nombre} todas las semanas, ${menos(tomadas)}`, onTocar: () => onNueva({ unidadId: u.id, fecha: dia, inicio: hora!, repite: true }) }))] : otrasHoras.length ? otrasHoras.map(h => ({ clave: String(h), dibujo: icono, nombre: hhmm(h), detalle: cuenta(cuantas(h), 'libre', 'libres'), aria: `Ver a las ${hhmm(h)}`, onTocar: () => setHora(h) }))
+          : proximo && !fijo ? [{ clave: proximo, dibujo: <span className="car-icono" aria-hidden><CalendarDays size={20} /></span>, nombre: capital(fechaLarga(proximo)), aria: `Ver el ${fechaLarga(proximo)}`, onTocar: () => cambiarDia(proximo) }] : []} />
       <div className="car-lado"><Mensaje key={texto} texto={texto} /></div>
     </>
   )

@@ -5,14 +5,14 @@
 // no vino) va al final y pregunta en una ventana aparte, con lo que pasa en
 // cada respuesta.
 import { useContext, useState } from 'react'
-import { ArrowRight, Ban, CalendarRange, Check, Lock, MessageCircle, Phone, Undo2, UserX, Wallet } from 'lucide-react'
-import { fechaCorta, fechaLarga, hhmm } from '@/lib/reservas/fechas'
+import { ArrowRight, Ban, CalendarRange, Check, Lock, MessageCircle, Phone, Repeat, Undo2, UserX, Wallet } from 'lucide-react'
+import { MESES, fechaCorta, fechaLarga, hhmm } from '@/lib/reservas/fechas'
 import { pesos } from '@/lib/reservas/precio'
 import { Modal } from '@/design-system/reservas/piezas'
 import { HOY, METODOS_DE_PAGO, capital, codigoDe, cuenta, duracionEstadiaTxt, estadoDe, fechaDeReserva, festejaCumples, pagadoDe, palabrasDe, preguntaDelEvento, salonDe, tituloEvento, unidadPorId, type Cliente, type MetodoDePago, type NegocioAlquiler, type Reserva } from '../datos'
 import { momentoTxt } from '../datos/origen/mapear'
 import { linkLlamar, linkWhatsApp } from '../datos/textos'
-import { MoverReserva, RegistrarPago, type Cambiar } from './CambiosReserva'
+import { MoverReserva, RegistrarPago, cambioPorPago, type Cambiar } from './CambiosReserva'
 import { BotonFinal, Facil, MEDIOS, Pregunta } from './facil'
 import { Llavero } from './LlaveDibujo'
 import { siglaDeUnidad } from './llaves'
@@ -59,7 +59,7 @@ const CSS = `
 
 export function Detalle({ negocio, reservas, reserva: r, cliente, onCerrar, onCambiar }: { negocio: NegocioAlquiler; reservas: Reserva[]; reserva: Reserva; cliente?: Cliente; onCerrar: () => void; onCambiar: Cambiar }) {
   const modulos = useContext(AccesosDeReserva)
-  const [ventana, setVentana] = useState<null | 'pago' | 'mover' | 'cancelar' | 'novino' | 'realizada'>(null)
+  const [ventana, setVentana] = useState<null | 'pago' | 'mes' | 'mover' | 'cancelar' | 'novino' | 'realizada'>(null)
   const u = unidadPorId(negocio, r.unidadId)
   const i = negocio.propiedades.findIndex(p => p.id === r.unidadId)
   const prop = negocio.propiedades[i]
@@ -78,6 +78,11 @@ export function Detalle({ negocio, reservas, reserva: r, cliente, onCerrar, onCa
   const cuando = estadia ? `${fechaCorta(r.entrada!)} al ${fechaCorta(r.salida!)}` : r.fecha ? `${dia}, ${hhmm(r.inicio ?? 0)} a ${hhmm(r.fin ?? 0)}` : ''
   const que = mensual ? 'el contrato' : ev ? 'el evento' : 'la reserva'
   const veces = reservas.filter(x => x.clienteId === r.clienteId && x.id !== r.id && x.estado !== 'cancelada' && fechaDeReserva(x) < fechaDeReserva(r)).length
+  // Si es de un turno fijo: lo que falta cobrar de los suyos en ese mes, que es como se suele pagar.
+  const fijas = modulos.serieDe?.(r.id) ?? []
+  const delMes = fijas.length ? reservas.filter(x => fijas.includes(x.id) && x.estado !== 'cancelada' && x.fecha?.slice(0, 7) === r.fecha?.slice(0, 7) && x.total > pagadoDe(x)) : []
+  const totalMes = delMes.reduce((s, x) => s + x.total - pagadoDe(x), 0)
+  const mesTxt = r.fecha ? MESES[Number(r.fecha.slice(5, 7)) - 1] : ''
   const senaFalta = Math.max(0, r.sena - pagado)
   const empezo = yaEmpezo(negocio, r)
   /** Ya es hora de cerrarla: el día en que se van, o cuando empezó lo que dura unas horas. */
@@ -91,6 +96,12 @@ export function Detalle({ negocio, reservas, reserva: r, cliente, onCerrar, onCa
 
   if (ventana === 'pago') return <RegistrarPago reserva={r} quien={`${quien} · ${cuando}`} onCerrar={() => setVentana(null)} onCambiar={onCambiar} />
   if (ventana === 'mover') return <MoverReserva negocio={negocio} reservas={reservas} reserva={r} quien={quien} onCerrar={() => setVentana(null)} onCambiar={onCambiar} />
+  if (ventana === 'mes') {
+    // De a una: cada turno queda pagado en su ficha. Si una falla, las anteriores ya están y se ve cuánto falta.
+    const cobrarMes = async (m: MetodoDePago) => { setVentana(null); for (const [k, x] of delMes.entries()) if (await onCambiar(x.id, cambioPorPago(x, x.total - pagadoDe(x), m), k === delMes.length - 1 ? `${capital(mesTxt)} cobrado: ${pesos(totalMes)}` : undefined)) return }
+    return <Pregunta titulo={`¿Te pagó los ${pesos(totalMes)}?`} texto={`Los ${cuenta(delMes.length, 'turno', 'turnos')} de ${mesTxt} que faltan: ${delMes.map(x => fechaCorta(x.fecha!)).join(', ')}.`} volver="Volver" onVolver={() => setVentana(null)}
+      respuestas={MEDIOS.map(m => ({ label: m.id === 'OTRO' ? 'De otra forma' : m.label, Icon: m.Icon, onElegir: () => void cobrarMes(m.id) }))} />
+  }
   if (ventana === 'cancelar') {
     return <Pregunta titulo={`¿Cancelar ${que} de ${quien}?`} onVolver={() => setVentana(null)} texto={`El lugar queda libre y no se puede deshacer.${cliente?.email ? ' Le avisamos por email.' : ''}${pagado > 0 ? ` Ya pagó ${pesos(pagado)}: ¿qué hacés con esa plata?` : ''}`}
       respuestas={pagado > 0 ? [
@@ -155,11 +166,13 @@ export function Detalle({ negocio, reservas, reserva: r, cliente, onCerrar, onCa
           </>}
           {r.seLibera && r.estado === 'pendiente' && <><br /><span>Si no cobrás la seña, se libera sola el {momentoTxt(r.seLibera)}.</span></>}
         </section>
+        {delMes.length > 1 && <button type="button" className="rv-btn aln-plata" style={{ minHeight: 52, fontSize: 16, borderRadius: 14 }} onClick={() => setVentana('mes')}>Cobrar todo {mesTxt}: {pesos(totalMes)}</button>}
         <div className="alf-datos"><dl>{datos.map(([k, v]) => [<dt key={k}>{k}</dt>, <dd key={`${k}v`}>{v}</dd>])}</dl></div>
         {(activa || (r.estado !== 'cancelada' && modulos.accesos.length > 0)) && (
           <div className="alf-mas">
             {activa && negocio.tipo === 'estadia' && !mensual && <button type="button" className="rv-btn" onClick={() => setVentana('mover')}><CalendarRange size={19} aria-hidden /> Cambiar fechas o precio</button>}
             {r.estado === 'confirmada' && r.deposito && !r.depositoRegistrado && !modulos.accesos.some(m => m.id === 'entrega') ? <button type="button" className="rv-btn" onClick={() => void onCambiar(r.id, { depositoRegistrado: true }, `Depósito de ${pesos(r.deposito ?? 0)} registrado.`)}><Lock size={19} aria-hidden /> Registrar depósito</button> : null}
+            {fijas.length > 0 && <button type="button" className="rv-btn" onClick={() => modulos.onIr('fijos', r.id)}><Repeat size={19} aria-hidden /> Todos sus turnos</button>}
             {r.estado !== 'cancelada' && modulos.accesos.map(m => <button key={m.id} type="button" className="rv-btn" onClick={() => modulos.onIr(m.id, r.id)}><m.Icon size={19} aria-hidden /> {m.label}</button>)}
             {r.estado === 'confirmada' && empezo && !tocaCerrar && <button type="button" className="rv-btn" onClick={cerrar}><ArrowRight size={19} aria-hidden /> {mensual ? cierre : 'Se fue antes'}</button>}
           </div>

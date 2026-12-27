@@ -67,12 +67,12 @@ const DE_RUBRO: Record<string, DelRubro> = {
   quincho: { fabrica: ['entrega'], opcionales: ['consumos', 'hoja', 'gastos', 'arreglos'], nombres: { hoja: 'Hoja del día' } },
   auditorio: { fabrica: ['presupuestos', 'hoja', 'equipos'], opcionales: ['consumos', 'cuotas', 'gastos'], nombres: { hoja: 'Armado de sala', consumos: 'Catering y servicios' } },
   // Por noche
-  casa: { fabrica: ['limpieza', 'guia', 'entrega'], opcionales: ['fidelidad', 'faltas', 'huespedes', 'gastos', 'consumos', 'arreglos'] },
-  depto: { fabrica: ['limpieza', 'guia', 'huespedes', 'gastos'], opcionales: ['fidelidad', 'faltas', 'entrega', 'consumos', 'arreglos'] },
-  cabana: { fabrica: ['limpieza', 'guia', 'consumos', 'gastos'], opcionales: ['fidelidad', 'faltas', 'huespedes', 'entrega', 'equipos', 'arreglos'], nombres: { consumos: 'Pedidos y consumos' } },
-  quinta: { fabrica: ['limpieza', 'guia', 'entrega'], opcionales: ['fidelidad', 'faltas', 'huespedes', 'gastos', 'consumos', 'arreglos'] },
-  hostel: { fabrica: ['limpieza', 'huespedes', 'consumos', 'guia'], opcionales: ['fidelidad', 'faltas', 'gastos', 'equipos', 'arreglos'], nombres: { limpieza: 'Limpieza de habitaciones', consumos: 'Consumos a la cuenta' } },
-  camping: { fabrica: ['entradas', 'huespedes', 'consumos'], opcionales: ['fidelidad', 'faltas', 'guia', 'equipos', 'limpieza', 'gastos', 'arreglos'], nombres: { entradas: 'Visitantes de día', huespedes: 'Registro de acampantes', consumos: 'Proveeduría y leña', guia: 'Guía del acampante' } },
+  casa: { fabrica: ['limpieza', 'guia', 'entrega'], opcionales: ['contratos', 'fidelidad', 'faltas', 'huespedes', 'gastos', 'consumos', 'arreglos'], nombres: { contratos: 'Alquileres por mes' } },
+  depto: { fabrica: ['limpieza', 'guia', 'huespedes', 'gastos'], opcionales: ['contratos', 'fidelidad', 'faltas', 'entrega', 'consumos', 'arreglos'], nombres: { contratos: 'Alquileres por mes' } },
+  cabana: { fabrica: ['limpieza', 'guia', 'consumos', 'gastos'], opcionales: ['contratos', 'fidelidad', 'faltas', 'huespedes', 'entrega', 'equipos', 'arreglos'], nombres: { contratos: 'Alquileres por mes', consumos: 'Pedidos y consumos' } },
+  quinta: { fabrica: ['limpieza', 'guia', 'entrega'], opcionales: ['contratos', 'fidelidad', 'faltas', 'huespedes', 'gastos', 'consumos', 'arreglos'], nombres: { contratos: 'Alquileres por mes' } },
+  hostel: { fabrica: ['limpieza', 'huespedes', 'consumos', 'guia'], opcionales: ['contratos', 'fidelidad', 'faltas', 'gastos', 'equipos', 'arreglos'], nombres: { contratos: 'Alquileres por mes', limpieza: 'Limpieza de habitaciones', consumos: 'Consumos a la cuenta' } },
+  camping: { fabrica: ['entradas', 'huespedes', 'consumos'], opcionales: ['contratos', 'fidelidad', 'faltas', 'guia', 'equipos', 'limpieza', 'gastos', 'arreglos'], nombres: { contratos: 'Alquileres por mes', entradas: 'Visitantes de día', huespedes: 'Registro de acampantes', consumos: 'Proveeduría y leña', guia: 'Guía del acampante' } },
   // Por mes
   'depto-mes': { fabrica: ['contratos', 'aumentos', 'arreglos', 'gastos'], opcionales: [], esconde: POR_MES },
   cochera: { fabrica: ['contratos', 'aumentos'], opcionales: ['gastos', 'arreglos'], nombres: { contratos: 'Cocheras y cobros' }, esconde: POR_MES },

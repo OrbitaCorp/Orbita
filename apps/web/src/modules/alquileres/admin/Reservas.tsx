@@ -10,9 +10,12 @@
 // ?reserva=: así la campanita, el buscador, Ingresos y Qué hay libre la abren
 // desde cualquier parte del panel. El modal de agendar a mano (NuevaReserva)
 // también lo abre Qué hay libre, con lo elegido ya puesto.
-import { useEffect, useId, useRef, useState, type CSSProperties } from 'react'
+import { useContext, useEffect, useId, useRef, useState, type CSSProperties } from 'react'
 import { AvisoDeCliente } from './modulos/situacion'
+import { NuevaCancha, type PreReserva } from './NuevaCancha'
 import { NuevaEstadia } from './NuevaEstadia'
+import { NuevoPorMes } from './NuevoPorMes'
+import { AccesosDeReserva } from './modulos/accesos'
 import { yaEmpezo } from './yaEmpezo'
 import { festejaCumples, preguntaDelEvento } from '../datos'
 import { ArrowRight, Ban, Check, ChevronLeft, ChevronRight, Plus } from 'lucide-react'
@@ -482,12 +485,16 @@ function Ocupacion({ negocio, reservas, clientes, onAbrir, onNueva, onQuitarBloq
  * ya elegido (la cancha y la hora de la celda, el salón y el bloque, la
  * propiedad y la entrada desde Qué hay libre). Lo usan la agenda y Qué hay libre.
  */
-interface DeNueva { negocio: NegocioAlquiler; reservas: Reserva[]; clientes: Cliente[]; pre: Partial<Reserva>; onCerrar: () => void; onReservar: (r: Reserva, c: Cliente) => Promise<string | null> }
+interface DeNueva { negocio: NegocioAlquiler; reservas: Reserva[]; clientes: Cliente[]; pre: PreReserva; onCerrar: () => void; onReservar: (r: Reserva, c: Cliente) => Promise<string | null> }
 export function NuevaReserva(p: DeNueva) {
+  const { crearContrato } = useContext(AccesosDeReserva)
   const [porMes, setPorMes] = useState<string | null>(null)
   const pedida = p.negocio.propiedades.find(x => x.id === p.pre.unidadId)
-  // Por noche va paso a paso (NuevaEstadia); por mes, por hora y por bloque, el formulario de una página.
-  if (p.negocio.tipo === 'estadia' && !porMes && !(pedida && esMensual(pedida)) && p.negocio.propiedades.some(x => !esMensual(x))) return <NuevaEstadia {...p} onPorMes={setPorMes} />
+  if (p.negocio.tipo === 'cancha') return <NuevaCancha {...p} />
+  // Por mes con su contrato (se cobra todos los meses y puede no tener fin). Si la API todavía no los guarda, el formulario de siempre.
+  if (p.negocio.tipo === 'estadia' && crearContrato && (porMes !== null || (pedida && esMensual(pedida)))) return <NuevoPorMes {...p} pre={porMes !== null ? { unidadId: porMes || undefined } : p.pre} />
+  // Por noche va paso a paso (NuevaEstadia); por bloque, el formulario de una página.
+  if (p.negocio.tipo === 'estadia' && porMes === null && !(pedida && esMensual(pedida)) && p.negocio.propiedades.some(x => !esMensual(x))) return <NuevaEstadia {...p} onPorMes={setPorMes} />
   return <NuevaDeUnaPagina key={porMes ?? 'pre'} {...p} pre={porMes ? { unidadId: porMes } : p.pre} />
 }
 

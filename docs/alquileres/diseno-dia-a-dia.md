@@ -23,7 +23,15 @@ Cuántas unidades aguanta (pregunta de Alan, 27/12): hasta 4, llaves grandes; de
 
 ## Nueva reserva (por noche)
 
-`NuevaEstadia.tsx`. En el orden de una llamada: cuándo, cuál está libre (con su total), para quién y cuánto. Un paso por vez; lo elegido queda arriba y se toca para cambiarlo. Por mes, por hora y por bloque siguen con el formulario de una página.
+`NuevaEstadia.tsx`. En el orden de una llamada: cuándo, cuál está libre (con su total), para quién y cuánto. Un paso por vez; lo elegido queda arriba y se toca para cambiarlo. Por hora va `NuevaCancha.tsx`, con el mismo orden; por mes, `NuevoPorMes.tsx`. Solo por bloque sigue con el formulario de una página.
+
+## Lo que se repite
+
+Pedido de Alan (27/12): el turno que es «su hora» todos los sábados, y quien alquila todos los meses. Imagen: `diseno-repetidos.jpg`.
+
+- **Turno fijo** (canchas, salas, boxes): al cargar la reserva se elige «Solo ese día» o «Todos los sábados», y hasta cuándo: sin fin, este mes o una fecha. Cada hora dice en cuántas de las próximas ocho semanas está libre. Crea la serie de «Turnos fijos»; las fechas ocupadas se saltean y se dicen antes. Desde la ficha se cobra un turno o todo el mes.
+- **En Qué hay libre**: «Una vez» o «Todos los sábados». Si falla en una o dos fechas, el cartel dice CASI SIEMPRE y el mensaje las nombra.
+- **Por mes** (alojamientos): «Es por mes, todos los meses» crea un contrato (módulo «Alquileres por mes», que se prende solo). Puede no tener fin. Ocupa el calendario, el sitio y lo que se exporta a Airbnb, y no se puede pisar con una reserva. En la soga es una sábana con costuras; en Hoy, la llave dice «por mes» y el alquiler vencido figura en lo que falta cobrar.
 
 ## Los modales
 

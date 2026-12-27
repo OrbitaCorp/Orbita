@@ -4,9 +4,9 @@
 // de propiedades trae solo las libres para esas fechas, con su total: no hay
 // que adivinar cuál tiene lugar. Pensado para el pulgar: nada de desplegables.
 //
-// Lo que se alquila por mes sigue en el formulario de siempre (Reservas.tsx).
-import { useRef, useState, type ReactNode } from 'react'
-import { Check, Minus, Plus } from 'lucide-react'
+// Lo que se alquila por mes, todos los meses, va en NuevoPorMes.tsx.
+import { useContext, useRef, useState, type ReactNode } from 'react'
+import { Check, ChevronRight, Minus, Plus, Repeat } from 'lucide-react'
 import { diaSemana, fechaCorta, rangoTxt, sumarDias, type ISO } from '@/lib/reservas/fechas'
 import { pesos } from '@/lib/reservas/precio'
 import { chocaRango, motivoNoReservable, nochesEntre, nochesOcupadas, precioEstadia, salidaMaxima, type RangoOcupado } from '@/lib/reservas/estadia'
@@ -17,6 +17,7 @@ import { CampoNumero, idNuevo } from './configuracion/comun'
 import { BotonFinal, ElegirMetodo, ElegirPersona, Facil, Hecho } from './facil'
 import { Llavero } from './LlaveDibujo'
 import { siglaDeUnidad } from './llaves'
+import { AccesosDeReserva } from './modulos/accesos'
 import { AvisoDeCliente } from './modulos/situacion'
 
 type Paso = 'cuando' | 'cual' | 'quien' | 'plata'
@@ -54,6 +55,7 @@ export function salidaDeAtajo(a: { entrada: ISO; salida: ISO }, unidades: { minN
 }
 
 export function NuevaEstadia({ negocio, reservas, clientes, pre, onCerrar, onReservar, onPorMes }: { negocio: NegocioAlquiler; reservas: Reserva[]; clientes: Cliente[]; pre: Partial<Reserva>; onCerrar: () => void; onReservar: (r: Reserva, c: Cliente) => Promise<string | null>; onPorMes: (unidadId: string) => void }) {
+  const { crearContrato } = useContext(AccesosDeReserva)
   const palabras = palabrasDe(negocio)
   const porNoche = negocio.propiedades.filter(p => !esMensual(p))
   const porMes = negocio.propiedades.filter(p => esMensual(p))
@@ -127,6 +129,7 @@ export function NuevaEstadia({ negocio, reservas, clientes, pre, onCerrar, onRes
                 return <button key={a.label} type="button" className="aln-atajo" disabled={!hasta} onClick={() => { setMes(a.entrada); elegirFechas({ entrada: a.entrada, salida: hasta }) }}>{a.label}<small>{!hasta ? 'sin lugar' : de > nochesEntre(a.entrada, a.salida) ? `desde ${nochesTxt(de)}` : fechaCorta(a.entrada)}</small></button>
               })}
             </div>
+            {(crearContrato || porMes.length > 0) && <button type="button" className="aln-op" style={{ paddingLeft: 14, margin: '8px 0 14px' }} onClick={() => onPorMes(pre.unidadId ?? (crearContrato ? '' : porMes[0].id))}><Repeat size={21} aria-hidden style={{ flexShrink: 0, color: 'var(--color-primary)' }} /><span>Es por mes, todos los meses<small>A la misma persona, con un pago por mes</small></span><ChevronRight size={18} aria-hidden /></button>}
             <CalendarioRango mes={mes} onMes={setMes} hoy={HOY} minMes={HOY} rango={rango} onRango={elegirFechas} estadoDe={f => ({ deshabilitado: f < HOY, ocupado: tomadas.every(t => t.has(f)) })} salidaMaxima={topeDe} />
             <p className="aln-guia">{!entrada ? 'Tocá el día que llegan.' : !salida ? `Llegan el ${fechaCorta(entrada)}. Ahora tocá el día que se van.` : 'Para cambiarlas, tocá otro día de llegada.'}</p>
           </section>
@@ -183,7 +186,6 @@ export function NuevaEstadia({ negocio, reservas, clientes, pre, onCerrar, onRes
         {/* Lo que falta, para saber cuánto queda. */}
         {paso === 'cuando' && <p className="aln-falta">Después: cuál, para quién y cuánto</p>}
         {paso === 'cual' && <p className="aln-falta">Después: para quién y cuánto</p>}
-        {porMes.length > 0 && (paso === 'cuando' || paso === 'cual') && <button type="button" className="rv-link" style={{ minHeight: 44, fontSize: 15, alignSelf: 'flex-start' }} onClick={() => onPorMes(porMes[0].id)}>Es un alquiler por mes</button>}
       </Facil>
     </Modal>
   )

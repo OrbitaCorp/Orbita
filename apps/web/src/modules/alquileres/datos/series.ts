@@ -7,6 +7,12 @@ import { precioTurnosSeguidos } from '@/lib/reservas/precio'
 import { aperturaDe, ocupadoDelDia, type NegocioAlquiler, type Reserva } from './index'
 import { fechasDeSerie, type DatosDe, type NuevaSerie } from './registros'
 
+/** De esas fechas, en cuáles está libre ese horario y en cuáles no (tomado, bloqueado o cerrado). */
+export function libreEnFechas(n: NegocioAlquiler, reservas: Reserva[], unidadId: string, fechas: ISO[], inicio: number, fin: number): { libres: ISO[]; tomadas: ISO[] } {
+  const libre = (f: ISO) => aperturaDe(n, f).some(([a, b]) => a <= inicio && fin <= b) && !ocupadoDelDia(n, reservas, unidadId, f).some(t => seSolapan(t, [inicio, fin]))
+  return { libres: fechas.filter(libre), tomadas: fechas.filter(f => !libre(f)) }
+}
+
 /** Las reservas de una serie nueva y sus turnos, con el motivo de cada fecha que no se pudo. */
 export function armarSerie(n: NegocioAlquiler, reservas: Reserva[], s: NuevaSerie, clienteId: string, hoy: ISO, id: string): { reservas: Reserva[]; turnos: DatosDe['serie']['turnos'] } {
   const nuevas: Reserva[] = []

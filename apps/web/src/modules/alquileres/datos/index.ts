@@ -231,6 +231,8 @@ export interface Bloqueo {
   calendarioId?: string
   /** Negocio real, si vino de Airbnb: allá es una reserva, o noches que el dueño cerró a mano. */
   externoTipo?: 'RESERVADO' | 'CERRADO'
+  /** Si es de un alquiler por mes (datos/contratos.ts): de quién. Su id es el del contrato. */
+  inquilino?: string
 }
 
 export interface CalendarioExterno {
@@ -911,4 +913,4 @@ export const reservasDelDia = (reservas: Reserva[], fecha: ISO) =>
  * "decime tu código" tiene que dar con la reserva. En un negocio real es el
  * que generó la API; en la demo, las últimas seis letras del id.
  */
-export const codigoDe = (r: Pick<Reserva, 'id' | 'codigo'>): string => r.codigo ?? r.id.slice(-6).toUpperCase()
+export const codigoDe = (r: Pick<Reserva, 'id' | 'codigo'>): string => r.codigo ?? r.id.replace(/\W/g, '').slice(-6).toUpperCase()

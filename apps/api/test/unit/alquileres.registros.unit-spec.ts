@@ -76,6 +76,7 @@ function armar() {
       return { count: fuera.length };
     }),
   };
+  const bloqueos: Fila[] = [];
   const candados = new Map<string, Promise<void>>();
   const prisma: Fila = {
     alquilerRegistro,
@@ -83,6 +84,13 @@ function armar() {
       findFirst: jest.fn(async (a: Fila) => reservas.find((r) => coincide(r, a.where)) ?? null),
       findMany: jest.fn(async (a: Fila) => reservas.filter((r) => coincide(r, a.where)).map((r) => ({ ...r }))),
     },
+    reservaRecurso: { findFirst: jest.fn(async (a: Fila) => { const r = recursos[a.where.id]; return r && r.businessId === a.where.businessId && r.tipo === a.where.tipo ? { id: r.id, datos: null } : null; }) },
+    reservaBloqueo: {
+      findFirst: jest.fn(async (a: Fila) => bloqueos.find((b) => coincide(b, a.where)) ?? null),
+      upsert: jest.fn(async (a: Fila) => { const b = bloqueos.find((x) => x.id === a.where.id); if (b) Object.assign(b, a.update); else bloqueos.push({ origen: 'DUENO', ...a.create }); }),
+      deleteMany: jest.fn(async (a: Fila) => { bloqueos.filter((b) => coincide(b, a.where)).forEach((b) => bloqueos.splice(bloqueos.indexOf(b), 1)); }),
+    },
+    $queryRaw: jest.fn(async (_sql: unknown, id: string) => [{ id, cupo: 1, activo: true, nombre: 'Casa' }]),
     $transaction: jest.fn(async (fn: (tx: unknown) => Promise<unknown>) => {
       let soltar: (() => void) | undefined;
       const tx = {
@@ -133,7 +141,7 @@ function armar() {
     reservas.push({ id, businessId: BIZ, modulo: 'ALQUILERES', recursoId: CANCHA, estado: 'CONFIRMADA', inicio: new Date(desde), fin: new Date(hasta), pagado: 0, precio: 1000, ...x });
   const svc = new AlquileresRegistrosService(prisma as never, catalogo as never, audit as never);
   const series = new AlquileresSeriesService(prisma as never, catalogo as never, motor as never, audit as never);
-  return { svc, series, registros, reservas, reserva, audit, motor, falla };
+  return { svc, series, registros, reservas, reserva, bloqueos, audit, motor, falla };
 }
 
 const guia = { llegada: 'Portón', wifi: 'Red', claveWifi: 'secreta', acceso: '4821', normas: '', contacto: '', recomendaciones: '' };
@@ -340,6 +348,63 @@ describe('Registros · contratos', () => {
     a.registros[0].estado = 'vigente';
     const pagos = [{ id: 'p', periodo: '2026-07', monto: 1000, metodo: 'EFECTIVO', fecha: '2026-07-10' }];
     await expect(a.svc.cambiar(BIZ, YO, dos.id, { version: 2, datos: { ...a.registros[1].datos, pagos } })).resolves.toMatchObject({ version: 3 });
+  });
+});
+
+describe('Un contrato ocupa el calendario de su alojamiento', () => {
+  const contrato = (o: Fila = {}) => ({ inquilino: 'Lucía', telefono: '', inicio: '2027-01-05', diaPago: 10, precios: [{ desde: '2027-01', monto: 1000 }], cadaMeses: 0, indice: '', deposito: 0, pagos: [], ...o });
+  const crear = (a: ReturnType<typeof armar>, o: Fila = {}, x: Fila = {}) => a.svc.crear(BIZ, YO, { tipo: 'contrato', recursoId: CASA, datos: contrato(o), ...x });
+  beforeAll(() => { jest.useFakeTimers({ now: AHORA, doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] }); });
+  afterAll(() => { jest.useRealTimers(); });
+
+  it('deja un bloqueo con su mismo id, de la hora de entrada a la de salida; sin fin, por años', async () => {
+    const a = armar();
+    const c = await crear(a, { fin: '2027-07-05' });
+    expect(a.bloqueos).toEqual([expect.objectContaining({ id: c.id, businessId: BIZ, recursoId: CASA, modulo: 'ALQUILERES', motivo: 'Por mes: Lucía' })]);
+    expect(a.bloqueos[0].inicio.toISOString()).toBe('2027-01-05T17:00:00.000Z');
+    expect(a.bloqueos[0].fin.toISOString()).toBe('2027-07-05T13:00:00.000Z');
+    const b = armar();
+    await crear(b);
+    expect(b.bloqueos[0].fin.getUTCFullYear()).toBeGreaterThan(2035);
+  });
+  it('lo que no es un alojamiento no se bloquea', async () => {
+    const a = armar();
+    await crear(a, {}, { recursoId: CANCHA });
+    expect(a.bloqueos).toEqual([]);
+  });
+  it('si ya hay una reserva en el medio, 400 con quién y nada ocupado; una cancelada o una que ya pasó no frena', async () => {
+    const a = armar();
+    a.reserva('r1', '2027-02-10T17:00:00Z', '2027-02-12T13:00:00Z', { recursoId: CASA, clienteNombre: 'Camila', fecha: '2027-02-10' });
+    await expect(crear(a)).rejects.toThrow(/reserva de Camila, desde el 10\/02\/2027/);
+    expect(a.bloqueos).toEqual([]);
+    // La tabla en memoria no deshace la transacción que falló (la base sí): se prueba en una limpia.
+    const c = armar();
+    c.reserva('r1', '2027-02-10T17:00:00Z', '2027-02-12T13:00:00Z', { recursoId: CASA });
+    await expect(crear(c, { fin: '2027-02-10' })).resolves.toBeDefined();
+    const b = armar();
+    b.reserva('r2', '2027-02-10T17:00:00Z', '2027-02-12T13:00:00Z', { recursoId: CASA, estado: 'CANCELADA' });
+    b.reserva('r3', '2026-12-10T17:00:00Z', '2026-12-12T13:00:00Z', { recursoId: CASA });
+    await expect(crear(b, { inicio: '2026-12-01' })).resolves.toBeDefined();
+  });
+  it('una reserva de Airbnb también frena; un bloqueo del dueño, no', async () => {
+    const a = armar();
+    a.bloqueos.push({ id: 'x', businessId: BIZ, recursoId: CASA, origen: 'DUENO', externoTipo: null, inicio: new Date('2027-03-01'), fin: new Date('2027-03-03') });
+    await expect(crear(a, { fin: '2027-03-20' })).resolves.toBeDefined();
+    const b = armar();
+    b.bloqueos.push({ id: 'y', businessId: BIZ, recursoId: CASA, origen: 'ICAL', externoTipo: 'RESERVADO', inicio: new Date('2027-03-01'), fin: new Date('2027-03-03') });
+    await expect(crear(b)).rejects.toThrow(/Airbnb/);
+  });
+  it('al terminarlo se libera desde ese día; al borrarlo, del todo; anotar un pago no lo toca', async () => {
+    const a = armar();
+    const c = await crear(a, { inicio: '2026-10-01' });
+    const pagos = [{ id: 'p', periodo: '2026-10', monto: 1000, metodo: 'EFECTIVO', fecha: '2026-10-05' }];
+    const antes = a.bloqueos[0].fin;
+    const p = await a.svc.cambiar(BIZ, YO, c.id, { version: 1, datos: { ...c.datos, pagos } });
+    expect(a.bloqueos[0].fin).toBe(antes);
+    await a.svc.cambiar(BIZ, YO, c.id, { version: 2, estado: 'terminado', datos: { ...p.datos, terminadoEl: '2026-12-20' } });
+    expect(a.bloqueos[0].fin.toISOString()).toBe('2026-12-20T13:00:00.000Z');
+    await a.svc.borrar(BIZ, YO, c.id);
+    expect(a.bloqueos).toEqual([]);
   });
 });
 
