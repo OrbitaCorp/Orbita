@@ -91,6 +91,21 @@ describe('ReservasService · resolverPedido (lo que se verifica antes del candad
     await expect(svc.resolverPedido(BIZ, pedido({ duracionMinutos: 90 }), 'publico', AHORA)).rejects.toThrow(/múltiplo de 60/);
   });
 
+  it('un turno fijo puede tener más turnos seguidos que los del sitio, hasta doce, dentro del horario; moverlo desde el panel también', async () => {
+    const { svc } = armar();
+    const p = await svc.resolverPedido(BIZ, pedido({ duracionMinutos: 240 }), 'panel', AHORA, { seguidos: 12 });
+    expect(p.precio).toBe(32_000);
+    await expect(svc.resolverPedido(BIZ, pedido({ duracionMinutos: 13 * 60 }), 'panel', AHORA, { seguidos: 12 })).rejects.toThrow(/hasta 12 franjas/);
+    await expect(svc.resolverPedido(BIZ, pedido({ duracionMinutos: 10 * 60 }), 'panel', AHORA, { seguidos: 12 })).rejects.toThrow(/fuera de la apertura/);
+    // Sin la opción interna, el panel sigue con el tope de siempre.
+    await expect(svc.resolverPedido(BIZ, pedido({ duracionMinutos: 240 }), 'panel', AHORA)).rejects.toThrow(/hasta 2 franjas/);
+
+    const larga = { fin: instante('2026-11-10', 840) };
+    const mover = (over: Record<string, unknown>, actor: 'NEGOCIO' | 'CLIENTE') => armar({ reservas: [reserva({ ...larga, ...over })] }).svc.reprogramar(BIZ, { id: 'res-1' }, { fecha: '2026-11-16', inicioMinutos: 600 }, { actor }, AHORA);
+    await expect(mover({ claveIdempotencia: 'serie:x:2026-11-10' }, 'NEGOCIO')).resolves.toBeDefined();
+    await expect(mover({}, 'NEGOCIO')).rejects.toThrow(/hasta 2 franjas/);
+  });
+
   // ── Precios por horario de una cancha (Alquileres): el panel guarda los días con 0 = lunes; el 10/11 es martes. ──
   const martesDe10a12 = [{ dias: [1], desde: 600, hasta: 720, ajuste: -20 }];
 
@@ -440,6 +455,14 @@ describe('ReservasService · transiciones', () => {
     const { svc, prisma } = armar({ reservas: [cerca] });
     await expect(svc.cancelar(BIZ, { id: 'res-1' }, { actor: 'CLIENTE' }, AHORA)).rejects.toThrow(/24 horas antes/);
     expect((prisma.reserva as Record<string, jest.Mock>).updateMany).not.toHaveBeenCalled();
+  });
+
+  it('soloSinPagos lo mira con el candado puesto: si entró un pago, 409', async () => {
+    const { svc, prisma } = armar();
+    const { updateMany } = prisma.reserva as Record<string, jest.Mock>;
+    updateMany.mockResolvedValue({ count: 0 });
+    await expect(svc.cancelar(BIZ, { id: 'res-1' }, { actor: 'NEGOCIO', soloSinPagos: true }, AHORA)).rejects.toThrow(ConflictException);
+    expect(updateMany.mock.calls[0][0].where).toMatchObject({ pagado: 0 });
   });
 
   it('el negocio cancela siempre; mantenerSena deja la seña como perdida', async () => {

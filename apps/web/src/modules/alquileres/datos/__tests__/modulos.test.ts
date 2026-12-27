@@ -4,6 +4,8 @@ import { MODULOS_ORDEN, leerModulos, modulosOfrecidos, modulosPrendidos } from '
 import { negocioDeEjemplo, registrosDeEjemplo, reservasDeEjemplo } from '../ejemplos'
 import { ESTADOS, UNICO_POR, cuotasDe, equiposLibres, fechasDeSerie, proximoAumento, type DatosDe, type Registro } from '../registros'
 import { armarSerie } from '../series'
+import { configDeCambio } from '../origen/escribir'
+import { negocioDeApi } from '../origen/mapear'
 import { resolverRuta, seccionesDelRubro } from '../../admin/navegacion'
 
 const ids = (rubro: string, modulos?: NegocioAlquiler['modulos']) => modulosPrendidos({ rubro, modulos }).map(m => m.id)
@@ -122,5 +124,15 @@ describe('equipos', () => {
     const l = [reg('e', 'equipo', 'activo', { nombre: 'x', cantidad: 3, precio: 0 }), reg('1', 'uso', 'pedido', { equipoId: 'e', cantidad: 1 }, 'b'), reg('2', 'uso', 'pedido', { equipoId: 'e', cantidad: 1 }, 'c'), reg('3', 'uso', 'pedido', { equipoId: 'e', cantidad: 1 }, 'd')]
     expect(equiposLibres(l, rs, 'e', rs[0])).toBe(2)
     expect(equiposLibres([...l, reg('4', 'uso', 'roto', { equipoId: 'e', cantidad: 1 }, 'c')], rs, 'e', rs[0])).toBe(1)
+  })
+})
+
+describe('los módulos elegidos van y vuelven de la config', () => {
+  it('se guardan sin pisar lo demás y se leen igual', () => {
+    const n = negocioDeEjemplo('cabana')
+    const c = configDeCambio({ modulos: { arreglos: true, guia: false } }, { negocio: n, datos: { publico: { alias: 'a' }, alquileres: { extras: [] } } })
+    expect(c?.datos).toEqual({ publico: { alias: 'a' }, alquileres: { extras: [], modulos: { arreglos: true, guia: false } } })
+    const vuelta = negocioDeApi({ tipo: 'estadia', rubro: 'cabana', recursos: [], servicios: [], bloqueos: [], negocio: { nombre: 'x', slug: 'x', descripcion: '' }, config: { horario: {}, senaPorcentaje: 0, cancelacionHastaHoras: 24, senaReembolsable: true, datos: c?.datos } } as unknown as Parameters<typeof negocioDeApi>[0])
+    expect(vuelta.modulos).toEqual({ arreglos: true, guia: false })
   })
 })

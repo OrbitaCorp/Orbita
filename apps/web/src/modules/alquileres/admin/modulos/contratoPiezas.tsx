@@ -1,0 +1,56 @@
+// Las piezas que comparten Contratos, Aumentos y Arreglos: la ventana que no se
+// cierra hasta que quedó guardado, la fila de una lista con sus acciones y el
+// link de WhatsApp.
+import { useState, type ReactNode } from 'react'
+import { Check, MessageCircle } from 'lucide-react'
+import { Modal } from '@/design-system/reservas/piezas'
+import { linkWhatsApp } from '../../datos/textos'
+
+export const CSS_CONTRATOS = `
+  .alct-fila { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; padding: 14px 0; min-width: 0; }
+  .alct-cuerpo { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
+  .alct-titulo { display: flex; align-items: center; gap: 4px 8px; flex-wrap: wrap; font-size: 14.5px; font-weight: 600; color: var(--color-text); }
+  .alct-sub { margin: 3px 0 0; font-size: 13px; line-height: 1.45; color: var(--color-muted); }
+  .alct-monto { font-family: var(--rv-mono); font-size: 15px; font-weight: 600; color: var(--color-text); white-space: nowrap; }
+  .alct-acciones { display: flex; gap: 8px; flex-wrap: wrap; }
+  .alct-datos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; margin: 0; }
+  .alct-datos dd { margin: 3px 0 0; font-size: 14px; color: var(--color-text); overflow-wrap: anywhere; }
+  .alct-check { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 14px; color: var(--color-text); cursor: pointer; }
+  .alct-check input { width: 20px; height: 20px; flex-shrink: 0; accent-color: var(--color-primary); }
+  @media (max-width: 640px) { .alct-acciones { flex: 1 1 100%; } .alct-acciones > .rv-btn { flex: 1 1 auto; } }
+  @media (max-width: 420px) { .alct-datos { grid-template-columns: minmax(0, 1fr); } }
+`
+
+/** `onListo` es a dónde ir cuando quedó guardado; sin eso, se cierra. */
+export function Ventana({ titulo, bajada, boton, bloqueado, ancho = 560, onCerrar, onListo, onGuardar, children }: {
+  titulo: string; bajada?: ReactNode; boton: string; bloqueado?: string | null; ancho?: number
+  onCerrar: () => void; onListo?: () => void; onGuardar: () => Promise<string | null>; children: ReactNode
+}) {
+  const [error, setError] = useState('')
+  const [guardando, setGuardando] = useState(false)
+  const guardar = async () => {
+    if (guardando) return
+    if (bloqueado) { setError(bloqueado); return }
+    setError(''); setGuardando(true)
+    const motivo = await onGuardar()
+    if (motivo === null) { (onListo ?? onCerrar)(); return }
+    setGuardando(false); setError(motivo)
+  }
+  return (
+    <Modal titulo={titulo} bajada={bajada} ancho={ancho} onCerrar={onCerrar} onEnviar={() => void guardar()} pie={<>
+      {error && <span className="rv-modal-izq rv-error" role="alert">{error}</span>}
+      <button type="button" className="rv-btn" onClick={onCerrar} disabled={guardando}>Volver</button>
+      <button type="submit" className="rv-btn rv-btn--primario" disabled={guardando} aria-busy={guardando}><Check size={15} aria-hidden /> {guardando ? 'Guardando…' : boton}</button>
+    </>}>
+      <div className="rv-pila">{children}</div>
+    </Modal>
+  )
+}
+
+/** Abre WhatsApp con el mensaje escrito. Sin un teléfono que sirva, no aparece. */
+export function BotonWhatsApp({ telefono, texto, quien, children = 'WhatsApp', className = 'rv-btn rv-btn--sm' }: { telefono?: string; texto: string; quien: string; children?: ReactNode; className?: string }) {
+  const href = linkWhatsApp(telefono ?? '', texto)
+  return href ? <a className={className} href={href} target="_blank" rel="noopener noreferrer" aria-label={`Escribirle a ${quien} por WhatsApp`}><MessageCircle size={15} aria-hidden /> {children}</a> : null
+}
+
+export const Dato = ({ label, children }: { label: string; children: ReactNode }) => <div><dt className="rv-rotulo">{label}</dt><dd>{children}</dd></div>

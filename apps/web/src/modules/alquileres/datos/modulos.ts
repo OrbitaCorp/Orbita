@@ -62,7 +62,7 @@ const DE_RUBRO: Record<string, DelRubro> = {
   'salon-cumples': { fabrica: ['hoja', 'consumos'], opcionales: ['presupuestos', 'cuotas', 'entrega', 'gastos'], nombres: { hoja: 'Hoja del cumple' } },
   'salon-eventos': { fabrica: ['presupuestos', 'hoja', 'cuotas'], opcionales: ['entrega', 'consumos', 'equipos', 'gastos'], nombres: { hoja: 'Hoja del evento' } },
   pelotero: { fabrica: ['entradas', 'hoja', 'consumos'], opcionales: ['packs', 'presupuestos', 'gastos', 'arreglos'], nombres: { entradas: 'Entrada libre', hoja: 'Hoja del cumple', packs: 'Pases', consumos: 'Cantina y consumos' } },
-  quincho: { fabrica: ['entrega'], opcionales: ['consumos', 'hoja', 'fijos', 'gastos', 'arreglos'], nombres: { hoja: 'Hoja del día', fijos: 'Turnos fijos' } },
+  quincho: { fabrica: ['entrega'], opcionales: ['consumos', 'hoja', 'gastos', 'arreglos'], nombres: { hoja: 'Hoja del día' } },
   auditorio: { fabrica: ['presupuestos', 'hoja', 'equipos'], opcionales: ['consumos', 'cuotas', 'gastos'], nombres: { hoja: 'Armado de sala', consumos: 'Catering y servicios' } },
   // Por noche
   casa: { fabrica: ['limpieza', 'guia', 'entrega'], opcionales: ['huespedes', 'gastos', 'consumos', 'arreglos'] },

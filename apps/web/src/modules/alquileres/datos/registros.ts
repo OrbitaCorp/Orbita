@@ -35,11 +35,12 @@ export interface DatosDe {
   /** Una por unidad. Es privada: el sitio la da solo con el enlace de la reserva, y el acceso, cerca de la llegada y con todo pago. */
   guia: { llegada: string; wifi: string; claveWifi: string; acceso: string; normas: string; contacto: string; recomendaciones: string }
   huesped: { nombre: string; documento: string; nacionalidad: string; nacimiento?: ISO; domicilio?: string; vehiculo?: string }
-  gasto: { concepto: string; categoria: string; monto: number }
-  /** `precios`: desde qué mes (AAAA-MM) vale cada uno. Las cuotas no se guardan: salen de acá (cuotasDe). */
+  /** `arregloId`: si salió de un arreglo, cuál. Así no se anota dos veces. */
+  gasto: { concepto: string; categoria: string; monto: number; arregloId?: string }
+  /** `precios` y `expensas`: desde qué mes (AAAA-MM) vale cada uno; antes de las primeras expensas no se cobran. Las cuotas no se guardan: salen de acá (cuotasDe). */
   contrato: {
     inquilino: string; telefono: string; email?: string; documento?: string; garante?: string; patente?: string
-    inicio: ISO; fin?: ISO; diaPago: number; precios: { desde: string; monto: number }[]; expensas?: number; cadaMeses: number; indice: string
+    inicio: ISO; fin?: ISO; diaPago: number; precios: { desde: string; monto: number }[]; expensas?: { desde: string; monto: number }[]; cadaMeses: number; indice: string
     deposito: number; depositoDevueltoEl?: ISO; terminadoEl?: ISO; notas?: string
     pagos: { id: string; periodo: string; monto: number; metodo: MetodoDePago; fecha: ISO }[]
   }
@@ -93,6 +94,9 @@ export interface Cuota { periodo: string; vence: ISO; monto: number; pagado: num
 const mesSiguiente = (p: string) => { const [a, m] = p.split('-').map(Number); return m === 12 ? `${a + 1}-01` : `${a}-${String(m + 1).padStart(2, '0')}` }
 export const precioDelMes = (c: Pick<DatosDe['contrato'], 'precios'>, periodo: string) =>
   [...c.precios].sort((a, b) => a.desde.localeCompare(b.desde)).filter((p, i) => i === 0 || p.desde <= periodo).at(-1)?.monto ?? 0
+/** Las expensas de un mes. Antes de las primeras, cero. */
+export const expensasDelMes = (c: Pick<DatosDe['contrato'], 'expensas'>, periodo: string) =>
+  [...(c.expensas ?? [])].sort((a, b) => a.desde.localeCompare(b.desde)).filter(e => e.desde <= periodo).at(-1)?.monto ?? 0
 /** Las cuotas de un contrato hasta un mes (AAAA-MM), una por mes desde que empieza. La del primer mes no vence antes de entrar. */
 export function cuotasDe(c: DatosDe['contrato'], hoy: ISO, hastaMes = hoy.slice(0, 7)): Cuota[] {
   const fin = c.terminadoEl ?? c.fin
@@ -102,7 +106,7 @@ export function cuotasDe(c: DatosDe['contrato'], hoy: ISO, hastaMes = hoy.slice(
     if (fin && `${p}-01` >= fin) break
     const enElMes = `${p}-${String(Math.min(28, Math.max(1, c.diaPago))).padStart(2, '0')}`
     const vence = enElMes < c.inicio ? c.inicio : enElMes
-    const monto = precioDelMes(c, p) + (c.expensas ?? 0)
+    const monto = precioDelMes(c, p) + expensasDelMes(c, p)
     const pagado = c.pagos.filter(x => x.periodo === p).reduce((s, x) => s + x.monto, 0)
     const falta = Math.max(0, monto - pagado)
     out.push({ periodo: p, vence, monto, pagado, falta, estado: falta === 0 ? 'pagada' : vence < hoy ? 'vencida' : pagado > 0 ? 'parcial' : 'pendiente' })

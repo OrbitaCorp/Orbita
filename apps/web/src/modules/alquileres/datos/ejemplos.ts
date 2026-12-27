@@ -3,8 +3,12 @@
 // ids, así las reservas de ejemplo sirven), con sus nombres, sus precios y lo
 // que ese negocio alquila de verdad.
 import { sumarDias, type ISO } from '@/lib/reservas/fechas'
-import { AHORA, HOY, NEGOCIOS_DEMO, clientePorId, reservasDe, rubroPorKey, type NegocioAlquiler, type Propiedad, type Reserva, type TipoPropiedad } from './index'
-import { fechasDeSerie, type DatosDe, type EstadoDe, type Registro, type TipoRegistro } from './registros'
+import { AHORA, HOY, NEGOCIOS_DEMO, clientePorId, pagadoDe, reservasDe, rubroPorKey, type Cliente, type NegocioAlquiler, type Propiedad, type Reserva, type TipoPropiedad } from './index'
+import { armarSerie } from './series'
+import type { DatosDe, EstadoDe, Registro, TipoRegistro } from './registros'
+
+/** Cuántos entran en cada unidad de ejemplo. */
+const HUESPEDES: Record<string, number[]> = { hostel: [2, 4], depto: [2, 4], casa: [6, 4], quinta: [12, 4], camping: [6, 6] }
 
 /** El subrubro con el que abre cada modo. */
 export const RUBRO_DEFAULT = { cancha: 'canchas', bloque: 'salon-cumples', estadia: 'cabana' } as const
@@ -48,15 +52,49 @@ export function negocioDeEjemplo(rubro: string): NegocioAlquiler {
   const porMes = r.key.endsWith('-mes') || r.key === 'cochera'
   return { ...n, propiedades: m.unidades.map(([nombre, descripcion, precio], i): Propiedad => {
     const p = base.propiedades[porMes ? 2 : i]
-    return { ...p, id: `c${i + 1}`, nombre, descripcion, tipo: m.tipo ?? p.tipo,
+    const huespedes = HUESPEDES[r.key]?.[i] ?? p.huespedes
+    return { ...p, id: `c${i + 1}`, huespedes, nombre, descripcion, tipo: m.tipo ?? p.tipo,
       ...(porMes ? { mensual: { precioMes: precio, minMeses: 1, maxMeses: 24, deposito: precio } } : { tarifa: { ...p.tarifa, precioNoche: precio, temporadas: [] } }) }
   }) }
+}
+
+/** Lo que se festeja o se hace en los rubros por bloque que no son de cumpleaños. */
+const EVENTOS: Record<string, string[]> = {
+  'salon-eventos': ['Casamiento de Mica y Fede', 'Quince de Abril', 'Bodas de plata', '50 años de Raúl', 'Fiesta de egresados'],
+  quincho: ['Asado de fin de año', 'Reunión familiar', 'Cumple de Graciela', 'Despedida del trabajo'],
+  auditorio: ['Capacitación de ventas', 'Jornada docente', 'Charla de seguridad', 'Asamblea de cooperativa'],
+}
+const conEvento = (rubro: string, l: Reserva[]): Reserva[] => (EVENTOS[rubro] ? l.map((r, i) => (r.evento ? { ...r, evento: { agasajado: EVENTOS[rubro][i % EVENTOS[rubro].length], invitados: r.evento.invitados } } : r)) : l)
+
+// Los turnos fijos de ejemplo: [quién, teléfono, unidad, día (0 = lunes), hora, horas, precio acordado].
+const FIJOS: Record<string, [string, string, string, number, number, number, number?][]> = {
+  canchas: [['Los del Martes', '3757 55-1201', 'u1', 1, 21, 1], ['Pádel Mixto', '3757 55-1202', 'u3', 3, 20, 1, 34000]],
+  'salas-ensayo': [['Los Nísperos', '3757 55-1203', 'u1', 2, 20, 2, 38000], ['Trío Yaguareté', '3757 55-1204', 'u2', 4, 19, 2]],
+  boxes: [['Lic. Ana Duarte', '3757 55-1205', 'u2', 0, 9, 4, 28000], ['Kinesio Vera', '3757 55-1206', 'u1', 2, 14, 4]],
+}
+/** Quienes tienen un turno fijo de ejemplo: no están entre los clientes de siempre. */
+export const CLIENTES_FIJOS: Cliente[] = Object.entries(FIJOS).flatMap(([rubro, l]) => l.map(([nombre, telefono], i) => ({ id: `kf-${rubro}-${i}`, nombre, telefono })))
+
+/** Las series de ejemplo con las reservas que crearon: la misma cuenta que un turno fijo nuevo. */
+function fijosDeEjemplo(n: NegocioAlquiler, reservas: Reserva[]) {
+  const nuevas: Reserva[] = []
+  const series = (FIJOS[n.rubro] ?? []).map(([clienteNombre, telefono, recursoId, dia, hora, horas, precio], i) => {
+    const s = { recursoId, clienteNombre, telefono, dia, inicio: hora * 60, fin: (hora + horas) * 60, desde: sumarDias(HOY, -30), ...(precio ? { precio } : {}) }
+    const a = armarSerie(n, [...reservas, ...nuevas], s, `kf-${n.rubro}-${i}`, HOY, `rf-${n.rubro}-${i}`)
+    nuevas.push(...a.reservas)
+    const { recursoId: _r, ...datos } = s
+    void _r
+    return { recursoId, datos: { ...datos, turnos: a.turnos } }
+  })
+  return { series, nuevas }
 }
 
 /** Las reservas de ejemplo de un subrubro. Por mes no hay: se administra con contratos. */
 export const reservasDeEjemplo = (rubro: string): Reserva[] => {
   const n = negocioDeEjemplo(rubro)
-  return n.propiedades.length > 0 && n.propiedades.every(p => p.modalidad === 'mes') ? [] : reservasDe(n)
+  if (n.propiedades.length > 0 && n.propiedades.every(p => p.modalidad === 'mes')) return []
+  const base = conEvento(rubro, reservasDe(n))
+  return [...base, ...fijosDeEjemplo(n, base).nuevas]
 }
 
 // ─── Lo que ya anotaron los módulos ──────────────────────────────────────────
@@ -77,10 +115,7 @@ export function registrosDeEjemplo(rubro: string): Registro[] {
   const quien = (r: Reserva) => clientePorId(r.clienteId)?.nombre ?? '—'
   const mes = HOY.slice(0, 7)
 
-  const serie = (clienteNombre: string, telefono: string, recursoId: string, diaSem: number, inicio: number, horas: number, precio?: number) => {
-    const s = { clienteNombre, telefono, dia: diaSem, inicio, fin: inicio + horas * 60, desde: sumarDias(HOY, -30), ...(precio ? { precio } : {}) }
-    reg('serie', 'activa', { ...s, turnos: fechasDeSerie(s, HOY).map((fecha, i) => (i === 2 ? { fecha, motivo: 'Ese horario ya estaba tomado.' } : { fecha })) }, { recursoId })
-  }
+  for (const s of FIJOS[n.rubro] ? fijosDeEjemplo(n, reservasDe(n)).series : []) reg('serie', 'activa', s.datos, { recursoId: s.recursoId })
   const productos = (lista: [string, number][]) => lista.map(([nombre, precio]) => reg('producto', 'activo', { nombre, precio }))
   const cargo = (r: Reserva | undefined, concepto: string, cantidad: number, precio: number, pagado = false) => { if (r) reg('cargo', 'abierto', { concepto, cantidad, precio, pagado, ...(pagado ? { metodo: 'EFECTIVO' as const } : {}) }, { reservaId: r.id, fecha: HOY }) }
   const equipos = (lista: [string, number, number][]) => {
@@ -92,7 +127,7 @@ export function registrosDeEjemplo(rubro: string): Registro[] {
   const limpieza = () => { if (n.propiedades[0]) reg('limpieza', 'pendiente', { quien: 'Rosa', telefono: '3757 55-0177', hora: 11 * 60, nota: 'Cambiar toallas y sábanas' }, { recursoId: n.propiedades[0].id, fecha: HOY }) }
   const guia = () => { if (n.propiedades[0]) reg('guia', 'activa', { llegada: `${n.direccion}. Entrando por el portón verde, a la derecha.`, wifi: 'Huespedes', claveWifi: 'bienvenidos2026', acceso: 'La llave está en la caja de la entrada. Código 4821.', normas: 'Sin fiestas. Silencio de 23 a 8.', contacto: `${n.equipo[0]?.nombre} · ${n.telefono}`, recomendaciones: 'La feria del centro, los sábados a la tarde.' }, { recursoId: n.propiedades[0].id }) }
   const gasto = (concepto: string, categoria: string, monto: number, i = 0) => reg('gasto', 'activo', { concepto, categoria, monto }, { fecha: sumarDias(HOY, -3 * (i + 1)), ...(n.propiedades[i] ? { recursoId: n.propiedades[i].id } : {}) })
-  const huesped = (nombre: string, documento: string, nacionalidad: string, vehiculo?: string) => { if (p1) reg('huesped', 'activo', { nombre, documento, nacionalidad, ...(vehiculo ? { vehiculo } : {}) }, { reservaId: p1.id }) }
+  const huesped = (nombre: string, documento: string, nacionalidad: string, vehiculo?: string) => { if (p1 && out.filter(x => x.tipo === 'huesped').length < (p1.huespedes ?? 1)) reg('huesped', 'activo', { nombre, documento, nacionalidad, ...(vehiculo ? { vehiculo } : {}) }, { reservaId: p1.id }) }
   const inventario = (items: [string, number][]) => {
     const u = n.salones[0]?.id ?? n.propiedades[0]?.id
     if (u) reg('inventario', 'activo', { items: items.map(([nombre, cantidad], i) => ({ id: `i${i}`, nombre, cantidad })) }, { recursoId: u })
@@ -116,17 +151,14 @@ export function registrosDeEjemplo(rubro: string): Registro[] {
 
   switch (n.rubro) {
     case 'canchas':
-      serie('Los del Martes', '3757 55-1201', 'u1', 1, 21 * 60, 1); serie('Pádel Mixto', '3757 55-1202', 'u3', 3, 20 * 60, 1, 34000)
       productos([['Agua', 1800], ['Gaseosa', 2800], ['Cerveza', 4000], ['Alquiler de paletas', 5000]])
       cargo(p1, 'Gaseosa', 3, 2800); cargo(p1, 'Agua', 2, 1800, true)
-      if (p1) { const parte = Math.round(p1.total / 10); reg('jugadores', 'abierto', { jugadores: Array.from({ length: 10 }, (_, i) => ({ id: `j${i}`, nombre: i === 0 ? quien(p1) : `Jugador ${i + 1}`, monto: parte, pagado: false })) }, { reservaId: p1.id }) }
+      if (p1) { const parte = Math.round((p1.total - pagadoDe(p1)) / 10); reg('jugadores', 'abierto', { jugadores: Array.from({ length: 10 }, (_, i) => ({ id: `j${i}`, nombre: i === 0 ? quien(p1) : `Jugador ${i + 1}`, monto: parte, pagado: false })) }, { reservaId: p1.id }) }
       break
     case 'salas-ensayo':
-      serie('Los Nísperos', '3757 55-1203', 'u1', 2, 20 * 60, 2, 38000); serie('Trío Yaguareté', '3757 55-1204', 'u2', 4, 19 * 60, 2)
       equipos([['Amplificador de bajo', 2, 4000], ['Teclado', 1, 6000], ['Micrófono', 6, 1500]])
       reg('pack', 'activo', { clienteNombre: 'Los Nísperos', telefono: '3757 55-1203', nombre: '10 horas', horas: 10, precio: 180000, pagado: true, metodo: 'TRANSFERENCIA', vence: sumarDias(HOY, 60), usos: [{ id: 'h1', fecha: sumarDias(HOY, -7), horas: 2 }, { id: 'h2', fecha: sumarDias(HOY, -14), horas: 2 }] })
       break
-    case 'boxes': serie('Lic. Ana Duarte', '3757 55-1205', 'u2', 0, 9 * 60, 4, 28000); serie('Kinesio Vera', '3757 55-1206', 'u1', 2, 14 * 60, 4); break
     case 'estudio':
       equipos([['Flash con softbox', 3, 9000], ['Fondo de papel', 2, 12000], ['Micrófono de condensador', 2, 8000]])
       hoja(p1, { tipo: 'Producto', personas: '3', contacto: p1 ? quien(p1) : '' }, ['Montar fondo blanco', 'Probar luces', 'Agua y café']); break
@@ -148,7 +180,7 @@ export function registrosDeEjemplo(rubro: string): Registro[] {
     case 'salon-eventos':
       presupuesto('enviado', 'Julieta y Marcos', 'Casamiento', 150, [['Salón Principal', 1, 3200000], ['DJ y luces', 1, 380000]]); presupuesto('consulta', 'Familia Acuña', 'Quince de Mora', 110, []); presupuesto('aceptado', 'Brenda Ojeda', '50 años', 80, [['Salón Jardín', 1, 1330000]])
       hoja(p1, { menu: 'Recepción, plato y mesa dulce', alergias: '2 celíacos, 1 vegano', proveedores: 'DJ Leo 3757 55-0190 · Flores Abril', cronograma: '21 recepción · 23 cena · 1 vals' }, ['Confirmar DJ', 'Mesas con mantel blanco', 'Prueba de sonido'])
-      if (p1) { const c = Math.round(p1.total / 3); reg('plan', 'abierto', { cuotas: [{ id: 'q1', vence: sumarDias(HOY, -20), monto: c, pagada: true, metodo: 'TRANSFERENCIA', pagadaEl: sumarDias(HOY, -21) }, { id: 'q2', vence: sumarDias(HOY, 3), monto: c, pagada: false }, { id: 'q3', vence: sumarDias(HOY, 20), monto: p1.total - 2 * c, pagada: false }] }, { reservaId: p1.id }) }
+      if (p1) { const ya = pagadoDe(p1); const falta = p1.total - ya; const c = Math.floor(falta / 2); reg('plan', 'abierto', { cuotas: [...(ya ? [{ id: 'q1', vence: sumarDias(HOY, -20), monto: ya, pagada: true, metodo: 'TRANSFERENCIA' as const, pagadaEl: sumarDias(HOY, -21) }] : []), { id: 'q2', vence: sumarDias(HOY, 3), monto: c, pagada: false }, { id: 'q3', vence: sumarDias(HOY, 20), monto: falta - c, pagada: false }] }, { reservaId: p1.id }) }
       break
     case 'quincho': inventario([['Platos', 50], ['Vasos', 50], ['Cubiertos (juegos)', 50], ['Sillas', 48], ['Mesas', 8]]); break
     case 'auditorio':
@@ -161,7 +193,7 @@ export function registrosDeEjemplo(rubro: string): Registro[] {
     case 'camping':
       huesped('Familia Ortiz (titular)', '28.333.444', 'Argentina', 'AB 123 CD'); productos([['Bolsa de leña', 5000], ['Hielo', 3000]]); cargo(p1, 'Bolsa de leña', 2, 5000)
       reg('entrada', 'adentro', { nombre: 'Familia Rojas', cantidad: 5, precio: 30000, pagado: true, metodo: 'EFECTIVO', ingreso: 9 * 60 + 30, nota: 'Auto AC 456 EF' }, { fecha: HOY }); break
-    case 'depto-mes': contrato(0, 'Lucía Fernández', 7, 0, { fin: sumarDias(HOY, 400), garante: 'Pedro Fernández · 3757 55-0195' }); contrato(1, 'Matías Rolón', 4, 1, { fin: sumarDias(HOY, 40), expensas: 0 }); reg('arreglo', 'pendiente', { titulo: 'Pierde el calefón', detalle: 'Avisó Matías por WhatsApp', quien: 'Gasista Sosa' }, { recursoId: 'c2', fecha: sumarDias(HOY, -2) }); gasto('Expensas extraordinarias', 'Expensas', 45000); break
+    case 'depto-mes': contrato(0, 'Lucía Fernández', 7, 0, { fin: sumarDias(HOY, 400), garante: 'Pedro Fernández · 3757 55-0195' }); contrato(1, 'Matías Rolón', 4, 1, { fin: sumarDias(HOY, 40), expensas: [{ desde: mes, monto: 45000 }] }); reg('arreglo', 'pendiente', { titulo: 'Pierde el calefón', detalle: 'Avisó Matías por WhatsApp', quien: 'Gasista Sosa' }, { recursoId: 'c2', fecha: sumarDias(HOY, -2) }); gasto('Expensas extraordinarias', 'Expensas', 45000); break
     case 'cochera': contrato(0, 'Sergio Báez', 9, 0, { patente: 'AB 123 CD' }); contrato(1, 'Nadia Ferro', 3, 2, { patente: 'AF 555 GH' }); contrato(2, 'Fletes Mbarigüí', 5, 1, { patente: 'KJH 210' }); break
     case 'oficina-mes': contrato(0, 'Estudio Paredes', 11, 0, { fin: sumarDias(HOY, 50), documento: '30-00000000-0' }); contrato(1, 'Diseño Ñandú', 2, 1); gasto('Limpieza de áreas comunes', 'Limpieza', 60000); reg('arreglo', 'encurso', { titulo: 'Aire acondicionado sin frío', quien: 'Clima Norte', costo: 55000 }, { recursoId: 'c1', fecha: sumarDias(HOY, -4) }); break
   }

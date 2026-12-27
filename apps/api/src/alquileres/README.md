@@ -5,7 +5,8 @@ bloqueos y el calendario de Airbnb son del motor compartido (`src/reservas/`, ve
 vive lo que el motor no tiene y solo le sirve a Alquileres, en tablas propias y sin tocar las del
 motor, igual que Gimnasio (`src/gimnasio/`).
 
-Hoy: **las ganancias de Airbnb**. El dueño de un alojamiento descarga de Airbnb su archivo de
+Hoy: **lo que anotan los módulos de cada subrubro** (consumos, equipos, contratos, turnos fijos: ver
+"Registros" más abajo) y **las ganancias de Airbnb**. El dueño de un alojamiento descarga de Airbnb su archivo de
 ganancias (CSV) y lo importa desde el panel. Con eso las Estadísticas cuentan esa plata, esas
 noches y esos huéspedes. Diseño: `docs/superpowers/specs/2026-11-26-alquileres-estadisticas-y-csv-airbnb-design.md`.
 
@@ -66,6 +67,57 @@ falta decidir un aviso o si la propiedad no es un alojamiento; 404 si la propied
 
 Las dos con RLS. Migraciones `20261126120000_alquileres_ingresos_externos` y
 `20261126120100_alquileres_ingresos_movimientos` (las columnas `aviso` y `movimientos`).
+
+La tercera tabla, `alquileres_registros`, es la de la sección que sigue.
+
+## Registros: lo que anotan los módulos
+
+Un renglón de `alquileres_registros` por cosa anotada. `tipo` dice qué es y `datos` (JSON) tiene su forma. La forma, los
+estados y cuáles hay uno solo por reserva o por unidad están en `dominio/registros.ts`, que dice lo mismo que
+`apps/web/src/modules/alquileres/datos/registros.ts` (`dominio/registros.spec.ts` compara los estados y las fechas de los
+turnos fijos contra ese archivo). Migración: `20261227120000_alquileres_registros`.
+
+| Ruta | Permiso | Qué hace |
+|---|---|---|
+| `GET registros` | `reservas.view` | `{ data, desde }`. Todo lo que no tiene fecha, lo fechado de los últimos 190 días (`desde`) y, por vieja que sea su fecha, lo que sigue abierto o sin cobrar, los contratos, los packs y **todos los huéspedes** (son datos personales: el dueño tiene que poder verlos y borrarlos). Sin tope de cantidad |
+| `POST registros` | `reservas.manage` | Anota. 409 si es de los que hay uno solo y ya está |
+| `PATCH registros/:id` `{ version, … }` | `reservas.manage` | Cambia; `datos` va entero. 409 si `version` no es la guardada |
+| `DELETE registros/:id` | `reservas.manage` | Borra. 400 en un equipo sin devolver y en un turno fijo activo |
+| `POST series` | `reservas.manage` (con `precio`, también `reservas.config`) | Crea un turno fijo y sus reservas |
+| `POST series/:id/terminar` | `reservas.manage` | Lo termina y cancela lo que viene sin pagar |
+| `GET /storefront/:slug/alquileres/guia/:token` | público, con el token del enlace personal | La guía del huésped, o `{ guia: null }` |
+
+- **La plata de una reserva está en la reserva.** Acá va lo que no es el alquiler.
+- **Lista blanca.** Un campo que no es del tipo no se guarda; uno mal cargado es 400 con el motivo. Montos en pesos
+  enteros, y 30.000 caracteres como máximo por registro.
+- **La reserva y la unidad** tienen que ser del negocio y de Alquileres.
+- **Equipos:** no se presta más de lo que hay a esa hora. Se cuenta con un candado por negocio
+  (`pg_advisory_xact_lock`): dos que piden el último a la vez entran de a uno. Uno roto falta siempre. Devolver, marcar
+  roto o pedir menos no se frena nunca. Mover una reserva **no** vuelve a mirar sus equipos.
+- **Contratos:** dos vigentes de la misma unidad no se pueden pisar (400), con el mismo tipo de candado. El día en que
+  termina uno puede empezar el otro. Se mira al crear, al cambiar las fechas y al reactivar, no al anotar un pago.
+- **Auditoría:** qué campos se tocaron, nunca qué decían (hay documentos y la clave del wifi).
+
+### Turnos fijos (`alquileres-series.service.ts`)
+
+Un registro `serie` y una reserva común por semana, con ocho por delante. Solo en una `CANCHA`. `dia` es 0 = lunes.
+
+- Cada fecha la crea `ReservasService.crear` con la clave `serie:<id>:<fecha>`: repetir no duplica, y una que el dueño
+  canceló no vuelve. La reserva lleva `datos.serieId`.
+- Una fecha tomada, cerrada o bloqueada queda en `turnos` con su `motivo` y no se vuelve a probar. Si no se pudo ninguna,
+  400 y no queda nada. Un error inesperado corta, cancela lo creado y borra la serie.
+- Hasta 12 turnos seguidos aunque el recurso permita menos en el sitio (opción interna `seguidos` del motor).
+- No sale ningún correo: la reserva lleva el teléfono y no un email.
+- **Se extiende solo:** `extenderPendientes`, colgado del disparo de cada 5 minutos de `internal-cron`, revisa cada serie
+  una vez por día (20 por corrida). Cuándo se revisó es su `updated_at`. La que llegó a `hasta` queda terminada.
+- **Terminar** cancela lo que viene sin ningún pago. Lo pagado queda para que decida el dueño.
+- Por el `PATCH` común solo se corrige de quién es y su teléfono.
+
+### La guía del huésped
+
+Solo con la reserva `CONFIRMADA`. `wifi`, `claveWifi` y `acceso` van desde 48 horas antes de la entrada hasta el día de
+salida, y con el total pagado; si no, `null` y `faltaPara` dice `'pago'` o `'fecha'` (si faltan las dos cosas, `'pago'`).
+Sin wifi ni acceso cargados, `faltaPara` es `null`: no se promete algo que no hay.
 
 ## Lo que falta confirmar
 

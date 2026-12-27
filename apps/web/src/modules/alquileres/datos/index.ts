@@ -404,6 +404,13 @@ export interface Evento {
   notas?: string
 }
 
+/** Los que festejan cumpleaños: preguntan quién cumple y la edad. En los demás (una fiesta, un quincho, una sala) se pregunta para qué es. */
+export const festejaCumples = (n: Pick<NegocioAlquiler, 'rubro'>) => n.rubro === 'salon-cumples' || n.rubro === 'pelotero'
+export const preguntaDelEvento = (n: Pick<NegocioAlquiler, 'rubro'>) =>
+  festejaCumples(n) ? { label: '¿Quién cumple?', ejemplo: 'Ej.: Olivia', ficha: 'Cumpleañero/a', falta: 'Completá quién cumple' }
+    : n.rubro === 'auditorio' ? { label: '¿Qué actividad es?', ejemplo: 'Ej.: Capacitación de ventas', ficha: 'Actividad', falta: 'Completá qué actividad es' }
+      : { label: '¿Qué se festeja?', ejemplo: 'Ej.: Casamiento de Julieta y Marcos', ficha: 'Evento', falta: 'Completá qué se festeja' }
+
 /** "Cumple de Olivia (7)" si hay edad; si no, lo que se festeja tal cual ("Aniversario de la empresa"). */
 export const tituloEvento = (e?: Evento) => (!e ? 'Evento' : e.edad ? `Cumple de ${e.agasajado} (${e.edad})` : e.agasajado || 'Evento')
 

@@ -25,7 +25,7 @@ import { Modal, Nota, Vacio, useAviso } from '@/design-system/reservas/piezas'
 import { SkeletonVista, useCargaSimulada, type FormaSkeleton } from '@/design-system/reservas/skeleton'
 import { DIAS_CORTOS, MESES_CORTOS, diaSemana, fechaCorta, hhmm, partes, rangoTxt } from '@/lib/reservas/fechas'
 import { pesos } from '@/lib/reservas/precio'
-import { AHORA, HOY, capital, clientePorId, codigoDe, cuenta, duracionEstadiaTxt, fechaDeReserva, palabrasDe, reservasDelDia, rolDe, rubroPorKey, tituloEvento, unidadPorId, unidadesDe, type Bloqueo, type CambioReserva, type NegocioAlquiler, type Reserva } from '../datos'
+import { AHORA, HOY, capital, clientePorId, codigoDe, cuenta, duracionEstadiaTxt, pagadoDe, fechaDeReserva, palabrasDe, reservasDelDia, rolDe, rubroPorKey, tituloEvento, unidadPorId, unidadesDe, type Bloqueo, type CambioReserva, type NegocioAlquiler, type Reserva } from '../datos'
 import { hace } from '../datos/textos'
 import { avisoDeCalendario, ejecutar, fechasPorDelante, unaPorVez } from './acciones'
 import { useOrigenAlquileres } from '../datos/origen'
@@ -39,6 +39,7 @@ import { reservasDe } from './ListaReservas'
 import { esModulo, infoDeModulo, modulosPrendidos } from '../datos/modulos'
 import { DE_LA_RESERVA, ICONOS_DE_MODULO, MODULOS_PANTALLAS } from './modulos'
 import Modulos from './modulos/Modulos'
+import { reservasConPack } from './modulos/Packs'
 import Hoy from './Hoy'
 import Reservas from './Reservas'
 import Disponibilidad from './Disponibilidad'
@@ -94,7 +95,10 @@ export default function Panel() {
   // Los datos salen del origen del contexto: la demo por defecto, la API en el panel de un negocio real (datos/origen).
   const origen = useOrigenAlquileres()
   const n = origen.useDatos()
-  const { tipo, negocio, reservas, clientes, listo } = n
+  const { tipo, negocio, clientes, listo } = n
+  const conPack = reservasConPack(n.registros ?? [])
+  // Lo que se usó de un pack ya se pagó con el pack: fuera de sus módulos, esa reserva no debe nada.
+  const reservas = conPack.size ? n.reservas.map(r => (conPack.has(r.id) ? { ...r, total: pagadoDe(r), sena: 0, nota: ['Cubierta con un pack', r.nota].filter(Boolean).join(' · ') } : r)) : n.reservas
   const [avisar, aviso] = useAviso()
   // El "ahora" de la campanita, tomado al abrir el panel: alcanza para decir "hace 12 min".
   const [ahoraMs] = useState(() => Date.now())
@@ -337,9 +341,9 @@ export default function Panel() {
           {vista === 'calendarios' && !real && <Calendarios key={k} negocio={negocio} reservas={reservas} onCalendario={(c, b) => { n.agregarCalendario(tipo, c, b); avisar('Calendario conectado', `${b.length} ${b.length === 1 ? 'fecha bloqueada' : 'fechas bloqueadas'}. Demo: sincronización simulada.`) }} onQuitarCalendario={id => { n.quitarCalendario(tipo, id); avisar('Calendario desconectado') }} />}
           {vista === 'modulos' && <Modulos key={`${k}:${negocio.rubro}`} negocio={negocio} onGuardar={onGuardar} onIr={irA} />}
           {Pantalla && esModulo(vista) && (
-            <Pantalla key={`${k}:${negocio.rubro}:${vista}:${deReserva ?? ''}`} negocio={negocio} reservas={reservas} clientes={clientes} real={real} modulo={infoDeModulo(negocio.rubro, vista)} registros={n.registros ?? []} reservaInicial={deReserva}
+            <Pantalla key={`${k}:${negocio.rubro}:${vista}:${deReserva ?? ''}`} negocio={negocio} reservas={n.reservas} clientes={clientes} real={real} modulo={infoDeModulo(negocio.rubro, vista)} registros={n.registros ?? []} reservaInicial={deReserva}
               crear={(r, texto) => conMotivo(() => mod.crear(r), texto)} cambiar={(r, c, texto) => conMotivo(() => mod.cambiar(r, c), texto)} borrar={(r, texto) => conMotivo(() => mod.borrar(r), texto)}
-              crearSerie={s => conMotivo(() => mod.crearSerie(s), 'Turno fijo creado', 'Ya figura en la agenda.')} terminarSerie={r => conMotivo(() => mod.terminarSerie(r), 'Turno fijo terminado', 'Lo que quedaba por delante sin pagar quedó libre.')}
+              crearSerie={s => conMotivo(() => mod.crearSerie(s), 'Quedó agendado', 'Las próximas semanas ya figuran en la agenda.')} terminarSerie={r => conMotivo(() => mod.terminarSerie(r), 'Quedó terminado', 'Lo que quedaba por delante sin pagar quedó libre.')}
               onCambiarReserva={cambiar} onVerReserva={verReserva} />
           )}
           {vista === 'configuracion' && tab === 'negocio' && <Negocio key={k} negocio={negocio} onGuardar={onGuardar} />}

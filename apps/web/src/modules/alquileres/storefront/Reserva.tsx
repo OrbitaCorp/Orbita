@@ -20,6 +20,7 @@
 // ocuparon mientras tanto, se vuelve a elegir fechas con el calendario al día.
 import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
+import { festejaCumples, preguntaDelEvento } from '../datos'
 import { useRouter } from 'next/router'
 import { ArrowRight, CalendarPlus, Check, ChevronLeft, Clock, Lock, MessageCircle, Users } from 'lucide-react'
 import { duracionTxt, esISO, fechaLarga, hhmm, rangoTxt, sumarDias, diaSemana, fechaCorta, type ISO } from '@/lib/reservas/fechas'
@@ -510,8 +511,8 @@ export default function Reserva({ negocio, reservas, onReservar, enviar, horario
                 <form className="rv-pila" onSubmit={e => { e.preventDefault(); siguiente() }} noValidate>
                   {tipo === 'bloque' && (
                     <div className="rv-dos">
-                      <CampoR id="agasajado" label="¿Quién cumple o qué se festeja?" value={datos.agasajado} onChange={v => setDatos({ ...datos, agasajado: v })} error={intento ? errores.agasajado : undefined} placeholder="Ej.: Olivia" />
-                      <CampoR id="edad" label="Edad (opcional)" value={datos.edad} onChange={v => setDatos({ ...datos, edad: v.replace(/\D/g, '') })} inputMode="numeric" maxLength={3} />
+                      <CampoR id="agasajado" label={preguntaDelEvento(negocio).label} value={datos.agasajado} onChange={v => setDatos({ ...datos, agasajado: v })} error={intento ? errores.agasajado : undefined} placeholder={preguntaDelEvento(negocio).ejemplo} />
+                      {festejaCumples(negocio) && <CampoR id="edad" label="Edad (opcional)" value={datos.edad} onChange={v => setDatos({ ...datos, edad: v.replace(/\D/g, '') })} inputMode="numeric" maxLength={3} />}
                     </div>
                   )}
                   <div className="rv-dos">
@@ -598,7 +599,7 @@ function validar(d: Datos, tipo: NegocioAlquiler['tipo'], hasta: number, maxHues
   if (d.telefono.replace(/\D/g, '').length < 8) e.telefono = 'Escribí un celular con código de área.'
   if (d.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(d.email.trim())) e.email = 'Revisá el email: le falta algo.'
   if (tipo === 'bloque') {
-    if (d.agasajado.trim().length < 2) e.agasajado = 'Contanos quién cumple o qué se festeja.'
+    if (d.agasajado.trim().length < 2) e.agasajado = 'Falta completar esto.'
     const n = Number(d.invitados || 0)
     if (n < 1) e.invitados = 'Decinos cuántos invitados vienen.'
     else if (hasta && n > hasta) e.invitados = `Ese paquete es hasta ${hasta} invitados.`

@@ -13,6 +13,7 @@
 // también lo abre Qué hay libre, con lo elegido ya puesto.
 import { useContext, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { AccesosDeReserva } from './modulos/accesos'
+import { festejaCumples, preguntaDelEvento } from '../datos'
 import { ArrowRight, Ban, CalendarRange, Check, ChevronLeft, ChevronRight, Lock, MessageCircle, Phone, Plus, Wallet } from 'lucide-react'
 import { MESES, diasDelMes, duracionTxt, fechaCorta, fechaLarga, fechaRelativa, hhmm, mesTxt, moverMes, partes, rangoTxt, sumarDias, diaSemana, diasEntre, type ISO } from '@/lib/reservas/fechas'
 import { consecutivasDesde, franjasDelDia } from '@/lib/reservas/disponibilidad'
@@ -636,7 +637,7 @@ export function Detalle({ negocio, reservas, reserva: r, cliente, onCerrar, onCa
       {r.estado === 'pendiente' && <button type="button" className="rv-btn rv-btn--primario" onClick={() => setVentana('pago')}><Wallet size={15} aria-hidden /> Registrar la seña</button>}
       {r.estado === 'confirmada' && debeSaldo && <button type="button" className="rv-btn" onClick={() => setVentana('pago')}><Wallet size={15} aria-hidden /> Registrar un pago</button>}
       {seMueve && <button type="button" className="rv-btn" onClick={() => setVentana('mover')}><CalendarRange size={15} aria-hidden /> Cambiar</button>}
-      {r.estado === 'confirmada' && r.deposito && !r.depositoRegistrado ? <button type="button" className="rv-btn" onClick={() => void onCambiar(r.id, { depositoRegistrado: true }, `Depósito de ${pesos(r.deposito ?? 0)} registrado.`)}><Lock size={15} aria-hidden /> Registrar depósito</button> : null}
+      {r.estado === 'confirmada' && r.deposito && !r.depositoRegistrado && !modulos.accesos.some(m => m.id === 'entrega') ? <button type="button" className="rv-btn" onClick={() => void onCambiar(r.id, { depositoRegistrado: true }, `Depósito de ${pesos(r.deposito ?? 0)} registrado.`)}><Lock size={15} aria-hidden /> Registrar depósito</button> : null}
       {r.estado === 'confirmada' && yaEmpezo(negocio, r) && <button type="button" className="rv-btn rv-btn--primario" onClick={() => (debeSaldo && !mensual ? setPreguntando('realizada') : realizar(true))}><Check size={15} aria-hidden /> {mensual ? 'Terminar contrato' : 'Marcar realizada'}</button>}
       {/* Cancelar va último: abajo de todo en celular, a la izquierda en escritorio (ala-ultimo). */}
       {activa && <button type="button" className="rv-btn rv-btn--peligro ala-ultimo" onClick={() => setPreguntando('cancelar')}><Ban size={15} aria-hidden /> Cancelar {mensual ? 'contrato' : 'reserva'}</button>}
@@ -666,8 +667,8 @@ export function Detalle({ negocio, reservas, reserva: r, cliente, onCerrar, onCa
         <>
           <div className="rv-rotulo" style={{ margin: '14px 0 2px' }}>Ficha del evento</div>
           {negocio.salones.length > 1 && <Fila k={capital(palabrasDe(negocio).unidad)} v={u?.nombre ?? '—'} />}
-          <Fila k="Cumpleañero/a" v={ev.agasajado || '—'} />
-          <Fila k="Edad" v={ev.edad ? `${ev.edad} años` : '—'} />
+          <Fila k={preguntaDelEvento(negocio).ficha} v={ev.agasajado || '—'} />
+          {(ev.edad || festejaCumples(negocio)) && <Fila k="Edad" v={ev.edad ? `${ev.edad} años` : '—'} />}
           <Fila k="Invitados" v={paquete ? `${ev.invitados} (el paquete es hasta ${paquete.hastaInvitados})` : ev.invitados} />
           {paquete && <Fila k="Paquete" v={`${paquete.nombre} · ${pesos(paquete.precio)}`} />}
           <Fila k="Extras" v={extras.length ? extras.map(e => `${e.nombre} (${pesos(e.precio)})`).join(', ') : 'Sin extras'} />
@@ -801,7 +802,7 @@ export function NuevaReserva({ negocio, reservas, clientes, pre, onCerrar, onRes
       if (bloqueoDia) { setError(`Ese día está bloqueado: ${bloqueoDia.motivo}.`); return }
       if (!b) { setError('Elegí un bloque.'); return }
       if (!libresDelDia.some(x => x.id === b.id)) { setError('Ese bloque ya está tomado, o queda pegado a otro evento sin tiempo de limpieza.'); return }
-      if (agasajado.trim().length < 2 || !n) { setError('Completá quién cumple y cuántos vienen.'); return }
+      if (agasajado.trim().length < 2 || !n) { setError(`${preguntaDelEvento(negocio).falta} y cuántos vienen.`); return }
       if (paquete && n > paquete.hastaInvitados) { setError(`Ese paquete es hasta ${paquete.hastaInvitados} invitados.`); return }
       if (n > s.capacidad) { setError(`${s.nombre} tiene lugar para ${s.capacidad} personas.`); return }
       void mandar({ ...base, nota: undefined, fecha, inicio: b.inicio, fin: b.fin, bloqueId: b.id, paqueteId, evento: { agasajado: agasajado.trim(), edad: Number(edad) || undefined, invitados: n, notas: notas.trim() || undefined }, deposito: s.deposito || undefined, depositoRegistrado: false }, cliente)
@@ -869,8 +870,8 @@ export function NuevaReserva({ negocio, reservas, clientes, pre, onCerrar, onRes
             </div>
             {bloqueoDia && <Nota tono="aviso">Ese día está bloqueado: {bloqueoDia.motivo}.</Nota>}
             <div className="rv-dos">
-              <Campo label="¿Quién cumple?" value={agasajado} onChange={setAgasajado} />
-              <Campo label="Edad (opcional)" value={edad} onChange={v => setEdad(v.replace(/\D/g, ''))} inputMode="numeric" maxLength={3} />
+              <Campo label={preguntaDelEvento(negocio).label} value={agasajado} onChange={setAgasajado} />
+              {festejaCumples(negocio) && <Campo label="Edad (opcional)" value={edad} onChange={v => setEdad(v.replace(/\D/g, ''))} inputMode="numeric" maxLength={3} />}
             </div>
             <div className="rv-dos">
               <Campo label="Invitados" value={invitados} onChange={v => setInvitados(v.replace(/\D/g, ''))} inputMode="numeric" maxLength={3} ayuda={`${s.nombre} tiene lugar para ${s.capacidad}.`} />

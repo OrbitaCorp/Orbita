@@ -33,5 +33,13 @@ Tabla `alquileres_registros` y rutas en `apps/api/src/alquileres/`:
 - `GET /storefront/:slug/alquileres/guia/:token` → la guía de la unidad de esa reserva, o `{ guia: null }`.
 `Registro` = `{ id, tipo, estado, recursoId, reservaId, fecha, datos, version, creado }`, con `null` en lo que no tiene.
 
+Ajustes al construir: el GET devuelve también `desde` y no tiene tope de cantidad; una serie solo cambia de nombre y teléfono
+(para lo demás se termina y se arma otra); los montos van en pesos enteros; dos contratos vigentes que se pisan dan 400.
+
+## Para publicar
+1. Migración `20261227120000_alquileres_registros` (una tabla nueva, no toca ninguna otra). **Todavía no se aplicó en ninguna base.**
+   Va antes que la API: sin la tabla, el panel de Alquileres no carga.
+2. Web y API juntas. Si la web sale antes, los módulos no se muestran hasta que esté la API.
+
 ## Queda para después
 Hacer reales los modos por bloque y por mes; precio por persona y vehículo; camas; pasar el día; medianoche; índices; ARCA.

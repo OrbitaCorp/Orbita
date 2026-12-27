@@ -12,7 +12,7 @@
 // guardado, así no hay diferencias de hidratación.
 import { useSyncExternalStore } from 'react'
 import { ESTADOS } from './registros'
-import { RUBRO_DEFAULT, negocioDeEjemplo, registrosDeEjemplo, reservasDeEjemplo } from './ejemplos'
+import { CLIENTES_FIJOS, RUBRO_DEFAULT, negocioDeEjemplo, registrosDeEjemplo, reservasDeEjemplo } from './ejemplos'
 import type { CambioRegistro, NuevoRegistro, Registro } from './registros'
 import { HOY, CLIENTES, type Bloqueo, type CalendarioExterno, type CambioReserva, type Cliente, type NegocioAlquiler, type Reserva, type TipoAlquiler } from './index'
 
@@ -87,7 +87,7 @@ export function reservasDelDemo(demo: DemoAlquiler, tipo: TipoAlquiler): Reserva
 const unidadExiste = (n: NegocioAlquiler, id: string) =>
   n.tipo === 'bloque' ? n.salones.some(s => s.id === id) : n.tipo === 'cancha' ? n.unidades.some(u => u.id === id) : n.propiedades.some(p => p.id === id)
 
-export const clientesDelDemo = (demo: DemoAlquiler): Cliente[] => [...CLIENTES, ...demo.clientes]
+export const clientesDelDemo = (demo: DemoAlquiler): Cliente[] => [...CLIENTES, ...CLIENTES_FIJOS, ...demo.clientes]
 
 const sinCambios = () => () => {}
 

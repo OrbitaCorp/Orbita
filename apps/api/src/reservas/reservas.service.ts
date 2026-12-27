@@ -18,6 +18,7 @@ import { precioDeEstadia, tarifaDeAlojamiento } from './dominio/estadia';
 import { diasEntre, esFecha, fechaYMinutos, instante, MINUTOS_DIA } from './dominio/tiempo';
 import { generarCodigo, generarToken } from './dominio/codigos';
 import { sinClavesDeModulo } from './dominio/datos-del-modulo';
+import { esDeUnaSerie, SEGUIDOS_DE_UN_TURNO_FIJO } from './dominio/turnos-fijos';
 import { tomarRecurso as tomarFilaDelRecurso, type FilaRecurso } from './candado';
 import type { PedidoReservaDto } from './dto/reservas.dto';
 import { ClienteDeReservasDto, miReservaDto, MisReservasDto, PoliticaDto, ResumenDto, ResumenRecursoDto } from './reservas.types';
@@ -74,6 +75,8 @@ export interface OpcionesCrear {
   notaInterna?: string;
   fueraDeHorario?: boolean;
   precioManual?: number;
+  /** Cuántas franjas seguidas entran, en vez de las del recurso. Lo dice solo un turno fijo (dominio/turnos-fijos.ts): no viene en ningún DTO. */
+  seguidos?: number;
 }
 
 export type SenaAlCancelar = 'DEVUELTA' | 'PERDIDA' | 'SIN_SENA';
@@ -159,10 +162,10 @@ export class ReservasService {
     modo: Modo,
     ahora: Date,
     /** `desdeAntes`: cuándo empieza la reserva que se está moviendo. Si no cambia, puede haber empezado hace días (alargar una estadía en curso). */
-    opciones: { fueraDeHorario?: boolean; precioManual?: number; desdeAntes?: Date } = {},
+    opciones: { fueraDeHorario?: boolean; precioManual?: number; desdeAntes?: Date; seguidos?: number } = {},
   ): Promise<PedidoResuelto> {
     if (!esFecha(pedido.fecha) || (pedido.fechaHasta && !esFecha(pedido.fechaHasta))) throw new BadRequestException('Esa fecha no existe.');
-    const reglas = await this.disponibilidad.reglasDe(businessId, pedido.modulo, pedido.recursoId, pedido.servicioId, pedido.duracionMinutos);
+    const reglas = await this.disponibilidad.reglasDe(businessId, pedido.modulo, pedido.recursoId, pedido.servicioId, pedido.duracionMinutos, opciones.seguidos);
     const { config, recurso, servicio } = reglas;
     if (modo === 'publico' && !config.activo) throw new NotFoundException('Las reservas online están pausadas por el momento.');
     if (!recurso.activo) throw new BadRequestException(`${recurso.nombre} no está disponible por el momento.`);
@@ -260,7 +263,7 @@ export class ReservasService {
       if (repetida) return repetida;
     }
     const modo: Modo = o.origen === 'PANEL' ? 'panel' : 'publico';
-    const p = await this.resolverPedido(businessId, pedido, modo, ahora, { fueraDeHorario: o.fueraDeHorario, precioManual: o.precioManual });
+    const p = await this.resolverPedido(businessId, pedido, modo, ahora, { fueraDeHorario: o.fueraDeHorario, precioManual: o.precioManual, seguidos: o.seguidos });
     // Desde el sitio, `datos` llega sin lo que escribe un módulo con sus reglas (datos.gimnasio: con qué se pagó un
     // lugar). El panel lo trae solo por GimnasioService; la ruta del motor en el panel lo saca antes (controlador).
     const datosDelPedido = o.origen === 'TIENDA' ? sinClavesDeModulo(pedido.datos) : pedido.datos;
@@ -465,7 +468,7 @@ export class ReservasService {
   async cancelar(
     businessId: string,
     quien: { id: string } | { token: string },
-    o: { actor: ReservaActor; memberId?: string; motivo?: string; mantenerSena?: boolean; version?: number; /** Solo si sigue pendiente, sin ningún pago y con el plazo de la seña vencido. */ siVencioLaSena?: boolean },
+    o: { actor: ReservaActor; memberId?: string; motivo?: string; mantenerSena?: boolean; version?: number; /** Solo si sigue pendiente, sin ningún pago y con el plazo de la seña vencido. */ siVencioLaSena?: boolean; /** Solo si no tiene ningún pago (un turno fijo que termina): si justo entró uno, 409 y no se toca. */ soloSinPagos?: boolean },
     ahora = new Date(),
   ): Promise<{ reserva: Reserva; sena: SenaAlCancelar; promovida: Reserva | null }> {
     const r = 'id' in quien ? await this.porIdOFalla(businessId, quien.id) : await this.porTokenOFalla(businessId, quien.token);
@@ -495,6 +498,7 @@ export class ReservasService {
             id: r.id, businessId, estado: { in: [...OCUPAN] }, ...(o.version ? { version: o.version } : {}),
             // Lo repite acá, con el candado: si justo entró el pago o la confirmaron, no se toca.
             ...(o.siVencioLaSena ? { ...SIN_LA_SENA, retenidaHasta: { lt: ahora } } : {}),
+            ...(o.soloSinPagos ? { pagado: 0 } : {}),
           },
           data: { estado: 'CANCELADA', canceladaEn: ahora, canceladaPor: o.actor, motivoCancelacion: o.motivo ?? null, retenidaHasta: null, version: { increment: 1 } },
         });
@@ -562,7 +566,7 @@ export class ReservasService {
       },
       modo,
       ahora,
-      o.actor === 'NEGOCIO' ? { fueraDeHorario: cambio.fueraDeHorario, precioManual: cambio.precio, desdeAntes: r.inicio } : { fueraDeHorario: false },
+      o.actor === 'NEGOCIO' ? { fueraDeHorario: cambio.fueraDeHorario, precioManual: cambio.precio, desdeAntes: r.inicio, seguidos: esDeUnaSerie(r.claveIdempotencia) ? SEGUIDOS_DE_UN_TURNO_FIJO : undefined } : { fueraDeHorario: false },
     ).catch((e) => {
       // Un servicio borrado después de reservar no impide mover el turno.
       if (e instanceof NotFoundException && servicioSnap?.id) throw new BadRequestException('El servicio de esta reserva ya no existe: cancelala y creá una nueva.');
