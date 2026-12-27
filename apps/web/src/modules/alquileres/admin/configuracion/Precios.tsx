@@ -6,7 +6,7 @@ import { Plus, Trash2 } from 'lucide-react'
 import { DIAS_CORTOS, DIAS_SEMANA, hhmm } from '@/lib/reservas/fechas'
 import { pesos, precioPorHora, type ReglaFranja } from '@/lib/reservas/precio'
 import { BarraGuardar, Seccion, Selector, Vacio } from '@/design-system/reservas/piezas'
-import { TIPOS } from '../../datos'
+import { TIPOS, capital, palabrasDe } from '../../datos'
 import { HORAS, PaginaForm, igual, type Form } from './comun'
 
 const AJUSTES = [-30, -20, -15, -10, 0, 10, 15, 20, 30].map(a => ({ id: a, label: a === 0 ? 'Sin cambio' : `${a > 0 ? '+' : ''}${a}%` }))
@@ -63,7 +63,7 @@ export default function Precios({ negocio, onGuardar }: Form) {
         {unidad && (
           <Seccion titulo="Así queda" bajada="Lo que vale cada hora con estas franjas, antes de los extras.">
             <div className="rv-dos" style={{ marginBottom: 12 }}>
-              <Selector label="Cancha" valor={unidad.id} onChange={setUnidadId} opciones={negocio.unidades.map(u => ({ id: u.id, label: `${u.nombre} · ${pesos(u.tarifaHora)} la hora` }))} />
+              <Selector label={capital(palabrasDe(negocio).unidad)} valor={unidad.id} onChange={setUnidadId} opciones={negocio.unidades.map(u => ({ id: u.id, label: `${u.nombre} · ${pesos(u.tarifaHora)} la hora` }))} />
               <Selector label="Día" valor={dia} onChange={setDia} opciones={DIAS_SEMANA.map((d, i) => ({ id: i, label: d }))} />
             </div>
             {!abre ? <p className="rv-ayuda" style={{ margin: 0 }}>Los {DIAS_SEMANA[dia].toLowerCase()} el complejo no abre.</p> : (

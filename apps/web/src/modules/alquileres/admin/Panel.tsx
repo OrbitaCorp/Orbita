@@ -18,7 +18,7 @@
 // API de reservas (datos/origen), que por ahora solo lee.
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useRouter } from 'next/router'
-import { Ban, Banknote, Building2, CalendarCheck, CalendarDays, CalendarSearch, Clock, Contact, HandCoins, Home, Link2, ListChecks, LogIn, LogOut, MessageSquare, Package, Palette, PartyPopper, Settings, ShieldCheck, Sparkles, Sun, Tag, Trophy, Wallet, type LucideIcon } from 'lucide-react'
+import { Ban, Banknote, Blocks, Building2, CalendarCheck, CalendarDays, CalendarSearch, Clock, Contact, HandCoins, Home, Link2, ListChecks, LogIn, LogOut, MessageSquare, Package, Palette, PartyPopper, Settings, ShieldCheck, Sparkles, Sun, Tag, Trophy, Wallet, type LucideIcon } from 'lucide-react'
 import { EspaciosEnReservas } from '@/components/cuenta/EspaciosEnReservas'
 import LayoutPanel, { type AvisoNav, type ItemBusqueda, type ItemNav } from '@/design-system/reservas/LayoutPanel'
 import { Modal, Nota, Vacio, useAviso } from '@/design-system/reservas/piezas'
@@ -32,9 +32,13 @@ import { useOrigenAlquileres } from '../datos/origen'
 import { motivoDe } from '../datos/origen/aviso'
 import { hayCambiosSinGuardar } from '@/design-system/reservas/sinGuardar'
 import { ruta } from '../storefront/Sitio'
-import { debeCorregirRuta, resolverRuta, seccionesDe, type TabConfiguracion, type Vista } from './navegacion'
+import { debeCorregirRuta, resolverRuta, seccionesDelRubro, type TabConfiguracion, type Vista } from './navegacion'
+import { AccesosDeReserva } from './modulos/accesos'
 import { EstiloPanelAlquileres } from './piezas'
 import { reservasDe } from './ListaReservas'
+import { esModulo, infoDeModulo, modulosPrendidos } from '../datos/modulos'
+import { DE_LA_RESERVA, ICONOS_DE_MODULO, MODULOS_PANTALLAS } from './modulos'
+import Modulos from './modulos/Modulos'
 import Hoy from './Hoy'
 import Reservas from './Reservas'
 import Disponibilidad from './Disponibilidad'
@@ -65,11 +69,11 @@ const ICONOS: Record<Vista, LucideIcon> = {
   hoy: ListChecks,
   reservas: CalendarDays, disponibilidad: CalendarSearch, clientes: Contact, eventos: PartyPopper, ingresos: HandCoins, ganancias: Banknote,
   unidades: Trophy, extras: Sparkles, horarios: Clock, precios: Tag, salones: Building2, paquetes: Package, propiedades: Home, temporadas: Sun,
-  reglas: ShieldCheck, bloqueos: Ban, mensajes: MessageSquare, pagos: Wallet, apariencia: Palette, calendarios: Link2, configuracion: Settings,
+  reglas: ShieldCheck, bloqueos: Ban, mensajes: MessageSquare, pagos: Wallet, apariencia: Palette, calendarios: Link2, configuracion: Settings, modulos: Blocks, ...ICONOS_DE_MODULO,
 }
 
 /** La silueta de cada sección mientras cargan sus datos: la forma de la pantalla que viene después. */
-const FORMAS: Record<Vista, FormaSkeleton> = {
+const FORMAS: Partial<Record<Vista, FormaSkeleton>> = {
   hoy: 'lista',
   reservas: 'agenda', disponibilidad: 'lista', clientes: 'lista', eventos: 'tabla', ingresos: 'tablero', ganancias: 'formulario',
   unidades: 'formulario', extras: 'formulario', horarios: 'formulario', precios: 'formulario', salones: 'formulario', paquetes: 'formulario', propiedades: 'formulario', temporadas: 'formulario',
@@ -108,8 +112,8 @@ export default function Panel() {
   // Los formularios siembran su estado con el negocio: después de guardar en la API se vuelven a montar con lo que quedó.
   const kForm = `${k}:${n.version ?? 0}`
   // Las ganancias de Airbnb las importa el servidor: si la API todavía no tiene esa ruta, la sección no se ofrece.
-  const secciones = seccionesDe(tipo, palabras, real).filter(s => s.id !== 'ganancias' || !!n.ganancias)
-  const r = resolverRuta(router.query, tipo, real)
+  const secciones = seccionesDelRubro(negocio, palabras, real, n.registros !== null).filter(s => s.id !== 'ganancias' || !!n.ganancias)
+  const r = resolverRuta(router.query, tipo, real, secciones)
   const { vista, tab } = r
   const reservaAbierta = typeof router.query.reserva === 'string' ? router.query.reserva : null
   const clienteAbierto = typeof router.query.cliente === 'string' ? router.query.cliente : null
@@ -144,8 +148,8 @@ export default function Panel() {
   // Cambiar de sección o abrir una ficha suma un paso al historial: el botón atrás del celular vuelve a lo anterior
   // en vez de salir del panel. Cerrar una ficha es volver ese paso.
   const irA = (v: Vista, t?: TabConfiguracion, extra: Record<string, string> = {}, como: 'push' | 'replace' = 'push') => {
-    const { tab: _t, reserva: _r, cliente: _c, ...resto } = router.query
-    void _t; void _r; void _c
+    const { tab: _t, reserva: _r, cliente: _c, de: _d, ...resto } = router.query
+    void _t; void _r; void _c; void _d
     const query = { ...resto, vista: v, ...(t ? { tab: t } : {}), ...extra }
     const moverse = () => { void router[como]({ pathname: router.pathname, query }, undefined, { shallow: true }) }
     // La misma sección no es irse: los cambios sin guardar siguen ahí.
@@ -257,7 +261,15 @@ export default function Panel() {
     else ids.forEach(quitarBloqueo)
   }
 
+  // ── Los módulos del subrubro ──
+  const deReserva = typeof router.query.de === 'string' ? router.query.de : undefined
+  const { modulos: mod } = n
+  const Pantalla = esModulo(vista) ? MODULOS_PANTALLAS[vista] : null
+  /** Desde la ficha de una reserva, a lo que cada módulo tiene anotado de ella. */
+  const accesos = n.registros ? modulosPrendidos(negocio).filter(m => DE_LA_RESERVA.includes(m.id)).map(m => ({ id: m.id, label: m.label, Icon: ICONOS[m.id] })) : []
+
   return (
+    <AccesosDeReserva.Provider value={{ accesos, onIr: (id, reservaId) => irA(id, undefined, { de: reservaId }) }}>
     <LayoutPanel producto="Alquileres" negocio={negocio.nombre} rubro={rubroPorKey(negocio.rubro).label} fecha={fechaDelHeader()} items={items} activo={vista} tab={tab} onIr={ir} sitio={real ? '/' : ruta('inicio', tipo)}
       avisos={cargando ? [] : avisos} busqueda={busqueda} buscar={`Buscar ${palabras.clientes === 'eventos' ? 'eventos' : palabras.clientes}, reservas o secciones`} usuario={usuario} pieCuenta={real ? <EspaciosEnReservas /> : undefined} cargando={cargando} sinTira={real}>
       <EstiloPanelAlquileres />
@@ -273,7 +285,7 @@ export default function Panel() {
       )}
       {n.error ? (
         <Vacio titulo="No pudimos traer los datos del panel" texto={n.error} accion={<button type="button" className="rv-btn rv-btn--sm" onClick={n.reintentar}>Reintentar</button>} />
-      ) : cargando ? <SkeletonVista forma={FORMAS[vista]} nombre={nombreVista} /> : (
+      ) : cargando ? <SkeletonVista forma={FORMAS[vista] ?? 'lista'} nombre={nombreVista} /> : (
         <>
           {/* Airbnb y Órbita tomaron las mismas noches (entraron entre una sincronización y la otra): se dice arriba de todo, con el código. */}
           {(vista === 'reservas' || vista === 'hoy') && real && conflictosDeAirbnb.length > 0 && (
@@ -323,6 +335,13 @@ export default function Panel() {
               onVerReserva={verReserva} onIrAGanancias={n.ganancias ? () => irA('ganancias') : undefined} />
           )}
           {vista === 'calendarios' && !real && <Calendarios key={k} negocio={negocio} reservas={reservas} onCalendario={(c, b) => { n.agregarCalendario(tipo, c, b); avisar('Calendario conectado', `${b.length} ${b.length === 1 ? 'fecha bloqueada' : 'fechas bloqueadas'}. Demo: sincronización simulada.`) }} onQuitarCalendario={id => { n.quitarCalendario(tipo, id); avisar('Calendario desconectado') }} />}
+          {vista === 'modulos' && <Modulos key={`${k}:${negocio.rubro}`} negocio={negocio} onGuardar={onGuardar} onIr={irA} />}
+          {Pantalla && esModulo(vista) && (
+            <Pantalla key={`${k}:${negocio.rubro}:${vista}:${deReserva ?? ''}`} negocio={negocio} reservas={reservas} clientes={clientes} real={real} modulo={infoDeModulo(negocio.rubro, vista)} registros={n.registros ?? []} reservaInicial={deReserva}
+              crear={(r, texto) => conMotivo(() => mod.crear(r), texto)} cambiar={(r, c, texto) => conMotivo(() => mod.cambiar(r, c), texto)} borrar={(r, texto) => conMotivo(() => mod.borrar(r), texto)}
+              crearSerie={s => conMotivo(() => mod.crearSerie(s), 'Turno fijo creado', 'Ya figura en la agenda.')} terminarSerie={r => conMotivo(() => mod.terminarSerie(r), 'Turno fijo terminado', 'Lo que quedaba por delante sin pagar quedó libre.')}
+              onCambiarReserva={cambiar} onVerReserva={verReserva} />
+          )}
           {vista === 'configuracion' && tab === 'negocio' && <Negocio key={k} negocio={negocio} onGuardar={onGuardar} />}
           {vista === 'configuracion' && tab === 'horarios' && <Horarios key={k} negocio={negocio} onGuardar={onGuardar} />}
           {vista === 'configuracion' && tab === 'equipo' && <Equipo key={k} negocio={negocio} onGuardar={onGuardar} />}
@@ -339,5 +358,6 @@ export default function Panel() {
         </Modal>
       )}
     </LayoutPanel>
+    </AccesosDeReserva.Provider>
   )
 }

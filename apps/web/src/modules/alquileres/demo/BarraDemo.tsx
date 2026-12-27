@@ -4,13 +4,13 @@
 //
 // Mide 40 px de alto y es siempre oscura, así se lee como una herramienta
 // aparte y no como parte del negocio que se está mirando.
-import { useEffect, useRef } from 'react'
+import { useEffect, useEffectEvent, useRef } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/router'
 import { X } from 'lucide-react'
 import { OrbitaLogo } from '@/design-system/components/OrbitaLogo'
-import { TIPOS, TIPOS_ORDEN, type TipoAlquiler } from '../datos'
-import { useDemoAlquiler } from '../datos/negocio'
+import { RUBROS_ALQUILERES, TIPOS, TIPOS_ORDEN, rubrosDe, type TipoAlquiler } from '../datos'
+import { negocioDe, useDemoAlquiler } from '../datos/negocio'
 
 export const PANTALLAS = [
   { href: '/alquileres-demo', label: 'Índice' },
@@ -56,7 +56,24 @@ const CSS = `
 export function BarraDemo() {
   const router = useRouter()
   const [tipo, setTipo] = useTipoDemo()
-  const { demo, reiniciar } = useDemoAlquiler()
+  const { demo, reiniciar, verRubro } = useDemoAlquiler()
+  const rubro = negocioDe(demo, tipo).rubro
+  const elegir = (key: string) => {
+    const r = RUBROS_ALQUILERES.find(x => x.key === key)
+    if (!r) return
+    verRubro(r.tipo, r.key)
+    if (r.tipo !== tipo) setTipo(r.tipo)
+  }
+  // Un link con ?rubro=camping abre ese subrubro; la dirección queda sin él, así el selector manda.
+  const pedido = router.query.rubro
+  const alLlegar = useEffectEvent((key: string) => {
+    const r = RUBROS_ALQUILERES.find(x => x.key === key)
+    if (r) verRubro(r.tipo, r.key)
+    const { rubro: _r, ...resto } = router.query
+    void _r
+    void router.replace({ pathname: router.pathname, query: { ...resto, ...(r ? { tipo: r.tipo } : {}) } }, undefined, { shallow: true, scroll: false })
+  })
+  useEffect(() => { if (typeof pedido === 'string') alLlegar(pedido) }, [pedido])
   const navRef = useRef<HTMLElement>(null)
   // En el alta no va el selector de modo: ahí lo que se alquila se elige en su primer
   // paso, y la tira seguía diciendo "Canchas" aunque en el alta se eligiera otra cosa.
@@ -69,7 +86,7 @@ export function BarraDemo() {
     nav.scrollLeft = Math.max(0, activa.offsetLeft - (nav.clientWidth - activa.offsetWidth) / 2)
   }, [router.pathname])
 
-  const hayCambios = Object.keys(demo.negocios).length > 0 || Object.keys(demo.cambios).length > 0 || Object.values(demo.reservas).some(l => l && l.length)
+  const hayCambios = Object.values(demo.negocios).some(Boolean) || Object.keys(demo.registros).length > 0 || Object.keys(demo.cambios).length > 0 || Object.values(demo.reservas).some(l => l && l.length)
   return (
     <div className="ald-barra" role="region" aria-label="Barra de la demo de Alquileres">
       <style>{CSS}</style>
@@ -86,8 +103,8 @@ export function BarraDemo() {
         ))}
       </nav>
       {!enAlta && (
-        <select className="ald-sel" aria-label="Modo de ejemplo" value={tipo} onChange={e => setTipo(e.target.value as TipoAlquiler)}>
-          {TIPOS_ORDEN.map(t => <option key={t} value={t}>{TIPOS[t].label}</option>)}
+        <select className="ald-sel" aria-label="Subrubro de ejemplo" value={rubro} onChange={e => elegir(e.target.value)}>
+          {TIPOS_ORDEN.map(t => <optgroup key={t} label={TIPOS[t].label}>{rubrosDe(t).map(r => <option key={r.key} value={r.key}>{r.label}</option>)}</optgroup>)}
         </select>
       )}
     </div>

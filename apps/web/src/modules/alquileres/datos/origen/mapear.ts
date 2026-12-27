@@ -16,6 +16,7 @@
 //   F12 equipo y roles             equipo = []
 // Todo lo descriptivo de una propiedad o de un salón vive en `datos` del
 // recurso y se lee con cuidado: un campo con otro tipo toma su default.
+import { leerModulos } from '../modulos'
 import type { IngresoExternoApi } from './alquileresApi'
 import type { IngresoExterno } from '../index'
 import type { Bloqueo as BloqueoApi, CalendarioExterno as CalendarioApi, Config, Estado, Noches, Recurso, Reserva as ReservaApi, Servicio } from '@/lib/reservasApi/tipos'
@@ -440,6 +441,7 @@ export function negocioDeApi(p: { tipo: TipoAlquiler; rubro: string; negocio: Da
     maxFranjas: delNegocio.turno?.maxFranjas ?? primera?.maximoSeguidos ?? 1,
     unidades,
     extras: delNegocio.extras ?? [...extras.values()],
+    modulos: leerModulos(comoDatos(comoDatos(config.datos).alquileres).modulos),
     // Los precios por horario: los de la config; si no los tiene, los de la primera cancha (el sitio no ve la config).
     reglasPrecio: delNegocio.reglasPrecio ?? campo(primera?.datos, 'reglasPrecio', esReglas, []),
     salones,

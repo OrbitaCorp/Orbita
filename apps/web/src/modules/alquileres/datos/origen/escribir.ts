@@ -175,6 +175,12 @@ export function configDeCambio(cambio: Partial<NegocioAlquiler>, actual?: Actual
       datos = { ...d, alquileres: { ...objeto(d.alquileres), extras: cambio.extras } }
     }
 
+    // Los módulos prendidos o apagados del subrubro.
+    if (cambio.modulos !== undefined) {
+      const d = base()
+      datos = { ...d, alquileres: { ...objeto(d.alquileres), modulos: cambio.modulos } }
+    }
+
     if (datos) c.datos = datos
   }
   return Object.keys(c).length > 1 ? c : null

@@ -22,6 +22,7 @@ import { diaSemana, diasEntre, sumarDias, type ISO } from '@/lib/reservas/fechas
 import { seSolapan, type Tramo } from '@/lib/reservas/solapamiento'
 import { armarBloques, bloquesLibres, type Bloque } from '@/lib/reservas/disponibilidad'
 import { precioTurnosSeguidos, redondearCien, senaDe, type Extra, type ReglaFranja } from '@/lib/reservas/precio'
+import type { ModulosElegidos } from './modulos'
 import { precioEstadia, precioMensual, salidaDeMeses, type RangoOcupado, type TarifaEstadia, type TarifaMensual } from '@/lib/reservas/estadia'
 
 // ─── El "hoy" de la demo ─────────────────────────────────────────────────────
@@ -97,9 +98,9 @@ export const RUBROS_ALQUILERES: RubroAlquiler[] = [
   // Por hora
   { key: 'canchas', tipo: 'cancha', label: 'Complejo de canchas', descripcion: 'Fútbol 5, pádel, tenis', Icon: Trophy },
   { key: 'salas-ensayo', tipo: 'cancha', label: 'Salas de ensayo', descripcion: 'Por hora, con equipos', Icon: Music, palabras: { unidad: 'sala', unidades: 'salas', genero: 'f', verbo: 'Reservar sala' } },
-  { key: 'boxes', tipo: 'cancha', label: 'Boxes y consultorios por hora', descripcion: 'Para profesionales que alquilan el espacio', Icon: Box, palabras: { unidad: 'box', unidades: 'boxes', genero: 'm', verbo: 'Reservar box' } },
+  { key: 'boxes', tipo: 'cancha', label: 'Boxes y consultorios por hora', descripcion: 'Para profesionales que alquilan el espacio', Icon: Box, palabras: { cliente: 'profesional', clientes: 'profesionales', unidad: 'box', unidades: 'boxes', genero: 'm', verbo: 'Reservar box' } },
   { key: 'estudio', tipo: 'cancha', label: 'Estudio de foto o grabación', descripcion: 'Por hora, con equipos y asistente', Icon: Camera, palabras: { unidad: 'estudio', unidades: 'estudios', genero: 'm', verbo: 'Reservar estudio' } },
-  { key: 'cowork', tipo: 'cancha', label: 'Coworking', descripcion: 'Puestos y salas por hora', Icon: Laptop, palabras: { unidad: 'espacio', unidades: 'espacios', genero: 'm', verbo: 'Reservar espacio' } },
+  { key: 'cowork', tipo: 'cancha', label: 'Coworking', descripcion: 'Puestos y salas por hora', Icon: Laptop, palabras: { cliente: 'miembro', clientes: 'miembros', unidad: 'espacio', unidades: 'espacios', genero: 'm', verbo: 'Reservar espacio' } },
   { key: 'sala-reuniones', tipo: 'cancha', label: 'Sala de reuniones', descripcion: 'Para empresas y capacitaciones', Icon: Users, palabras: { unidad: 'sala', unidades: 'salas', genero: 'f', verbo: 'Reservar sala' } },
   // Por bloque
   { key: 'salon-cumples', tipo: 'bloque', label: 'Salón de cumpleaños', descripcion: 'Infantiles, con paquetes por invitados', Icon: Cake },
@@ -380,6 +381,8 @@ export interface NegocioAlquiler {
   pagos: Pagos
   /** El primero es quien figura como dueño del panel. */
   equipo: Persona[]
+  /** Los módulos que el dueño prendió o apagó (datos/modulos.ts). Sin esto, los de fábrica de su subrubro. */
+  modulos?: ModulosElegidos
 }
 
 // ─── Reservas y clientes ─────────────────────────────────────────────────────

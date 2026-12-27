@@ -3,7 +3,7 @@
 // reservas que se hicieron. Lo usan el sitio, la reserva, "Mis reservas" y el
 // panel: es la única puerta a los datos.
 import { useMemo } from 'react'
-import { clientesDelDemo, negocioDe, reservasDelDemo, useDemoAlquiler, useHidratado } from '../datos/negocio'
+import { clientesDelDemo, negocioDe, registrosDelDemo, reservasDelDemo, useDemoAlquiler, useHidratado } from '../datos/negocio'
 import { useTipoDemo } from './BarraDemo'
 
 export function useNegocio() {
@@ -14,5 +14,6 @@ export function useNegocio() {
   const negocio = useMemo(() => negocioDe(almacen.demo, tipo), [almacen.demo, tipo])
   const reservas = useMemo(() => reservasDelDemo(almacen.demo, tipo), [almacen.demo, tipo])
   const clientes = useMemo(() => clientesDelDemo(almacen.demo), [almacen.demo])
-  return { tipo, setTipo, negocio, reservas, clientes, hidratado, ...almacen }
+  const registros = useMemo(() => registrosDelDemo(almacen.demo, tipo), [almacen.demo, tipo])
+  return { tipo, setTipo, negocio, registros, reservas, clientes, hidratado, ...almacen }
 }

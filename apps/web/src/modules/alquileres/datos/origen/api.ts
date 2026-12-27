@@ -35,8 +35,9 @@ import { NEGOCIOS_DEMO, cuenta, type Bloqueo, type TipoAlquiler } from '../index
 import { calendarioDeApi, clientesDeReservas, fechaArgentina, ingresoDeApi, negocioDeApi, reservaDeApi, soloPorNoche, tipoDeRecurso, tipoDeRubro } from './mapear'
 import { HechoConAviso, motivoDe } from './aviso'
 import { alquileresPanel, type IngresosApi, type ResumenDeGanancias } from './alquileresApi'
+import type { Registro } from '../registros'
 import { bloqueoDeDia, bloqueoParaApi, calendarioParaApi, cambiosDeCanchas, cambiosDePropiedades, configDeCambio, idDeBloqueo, pasosDeCambio, pedidoDeReserva, recursoDeCancha, recursoDePropiedad, type Turno } from './escribir'
-import type { DatosPanelAlquiler, Escrituras, Ganancias, OrigenAlquileres } from './index'
+import type { EscriturasDeModulos, DatosPanelAlquiler, Escrituras, Ganancias, OrigenAlquileres } from './index'
 
 /** Cuántos días para atrás de hoy trae el panel. */
 export const DIAS_ATRAS = 186
@@ -78,7 +79,7 @@ export async function reservasEntre(desde: ISO, hasta: ISO): Promise<ReservaApi[
 }
 
 /** Lo que trae una carga: lo que el panel dibuja y, para escribir, las reservas tal como las tiene la API. */
-export type CargaApi = Pick<DatosPanelAlquiler, 'tipo' | 'negocio' | 'reservas' | 'clientes'> & {
+export type CargaApi = Pick<DatosPanelAlquiler, 'tipo' | 'negocio' | 'reservas' | 'clientes' | 'registros'> & {
   reservasApi: ReservaApi[]
   /** Lo que se alquila hoy (los recursos activos del modo), tal como los tiene la API: de ahí se sabe si una cancha quedó con el turno de antes. */
   recursosApi: Recurso[]
@@ -101,6 +102,8 @@ export interface Crudo {
   reservasApi: ReservaApi[]
   calendarios: Awaited<ReturnType<typeof panel.calendarios>>
   ganancias: IngresosApi | null
+  /** null: la API todavía no tiene los módulos. */
+  registros?: Registro[] | null
 }
 
 /**
@@ -133,7 +136,8 @@ export async function traerCrudo(hoy: ISO, reservasYaTraidas?: ReservaApi[]): Pr
   const ganancias: IngresosApi | null = tipo === 'estadia'
     ? await alquileresPanel.ingresos(desde, hasta).catch((e: unknown) => { if ((e as { status?: number } | null)?.status === 404) return null; throw e })
     : null
-  return { hoy, tipo, rubro, negocio, config, recursosTodos, servicios, bloqueos, reservasApi, calendarios, ganancias }
+  const registros = await alquileresPanel.registros().catch((e: unknown) => { if ((e as { status?: number } | null)?.status === 404) return null; throw e })
+  return { hoy, tipo, rubro, negocio, config, recursosTodos, servicios, bloqueos, reservasApi, calendarios, ganancias, registros }
 }
 
 /** Lo que el panel dibuja, armado con lo que trajo la API. Puro: no pide nada. */
@@ -156,6 +160,7 @@ export function armarCarga(c: Crudo): CargaApi {
     },
     reservas: delModo.map(r => reservaDeApi(r, tipo)).filter(r => r !== null),
     clientes: clientesDeReservas(delModo),
+    registros: c.registros ?? null,
     reservasApi: delModo,
     recursosApi: recursos,
     datosConfig: config.datos ?? null,
@@ -186,6 +191,7 @@ const RESERVAS_FRESCAS_MS = 2 * 60 * 1000
  *   En un alojamiento se pide lo demás igual, porque los cruces con Airbnb dependen de las reservas.
  */
 export function modoDeRecarga(o: Parameters<Traer>[0], tipo: TipoAlquiler | null, msDesdeLaCompleta: number): 'completa' | 'sin-reservas' | 'local' {
+  if (o?.registros && tipo !== null) return 'local'
   if (!o || (!o.sinReservas && !o.reservas) || tipo === null || msDesdeLaCompleta > RESERVAS_FRESCAS_MS) return 'completa'
   return o.reservas && tipo !== 'estadia' ? 'local' : 'sin-reservas'
 }
@@ -240,10 +246,11 @@ export const hayQueRefrescar = (visible: boolean, msDesdeLaCompleta: number, car
  * Volver a traer el panel después de escribir. Sin opciones, todo.
  * - `sinReservas`: lo guardado no toca las reservas, así que no se vuelven a pedir.
  * - `reservas`: las reservas que esta escritura cambió, como las devolvió la API: se cambian en el lugar.
+ * - `registros`: cómo queda lo anotado en los módulos: se cambia en el lugar y no se pide nada.
  * - `sinRemontar`: no se guardó nada (el refresco al volver a la pestaña): los formularios no se vuelven a
  *   montar, así lo que el dueño está escribiendo no se pierde.
  */
-export type Traer = (o?: { sinReservas?: boolean; reservas?: ReservaApi[]; sinRemontar?: boolean }) => Promise<void>
+export type Traer = (o?: { sinReservas?: boolean; reservas?: ReservaApi[]; sinRemontar?: boolean; registros?: (antes: Registro[]) => Registro[] }) => Promise<void>
 
 /**
  * Lo que decide qué se vuelve a pedir después de cada escritura y qué se aplica cuando llega. Vive afuera del
@@ -273,7 +280,7 @@ export function crearRecargador(d: { traer: (reservasYaTraidas?: ReservaApi[]) =
         ultimaCompleta = d.ahora()
       } else {
         const reservas = conReservas(antes.reservasApi, o?.reservas ?? [])
-        nuevo = modo === 'local' ? { ...antes, reservasApi: reservas } : await d.traer(reservas)
+        nuevo = modo === 'local' ? { ...antes, reservasApi: reservas, ...(o?.registros ? { registros: o.registros(antes.registros ?? []) } : {}) } : await d.traer(reservas)
         if (mio !== turno) return
       }
       crudo = nuevo
@@ -499,8 +506,23 @@ export function gananciasDe(d: CargaApi, recargar: () => Promise<void>): Gananci
   }
 }
 
+/** Lo que escriben los módulos. Un registro que cambió se reemplaza en el lugar; una serie toca reservas y trae todo. */
+export function modulosDe(traer: Traer): EscriturasDeModulos {
+  const poner = (r: Registro) => traerDeNuevo(() => traer({ sinRemontar: true, registros: l => (l.some(x => x.id === r.id) ? l.map(x => (x.id === r.id ? r : x)) : [...l, r]) }))
+  return {
+    crear: async r => poner(await alquileresPanel.crearRegistro(r)),
+    cambiar: async (r, c) => poner(await alquileresPanel.cambiarRegistro(r.id, { ...c, version: r.version })),
+    borrar: async r => {
+      await alquileresPanel.borrarRegistro(r.id)
+      await traerDeNuevo(() => traer({ sinRemontar: true, registros: l => l.filter(x => x.id !== r.id) }))
+    },
+    crearSerie: async s => { await alquileresPanel.crearSerie(s); await traerDeNuevo(() => traer({ sinRemontar: true })) },
+    terminarSerie: async r => { await alquileresPanel.terminarSerie(r.id); await traerDeNuevo(() => traer({ sinRemontar: true })) },
+  }
+}
+
 /** Mientras llega lo de verdad, el panel muestra su silueta: lo de abajo no se ve, solo le da forma. */
-const VACIO: CargaApi = { tipo: 'cancha', negocio: { ...NEGOCIOS_DEMO.cancha, nombre: '', unidades: [], salones: [], propiedades: [], bloqueos: [], equipo: [] }, reservas: [], clientes: [], reservasApi: [], recursosApi: [], datosConfig: null, resumenDeGanancias: null }
+const VACIO: CargaApi = { tipo: 'cancha', negocio: { ...NEGOCIOS_DEMO.cancha, nombre: '', unidades: [], salones: [], propiedades: [], bloqueos: [], equipo: [] }, reservas: [], clientes: [], registros: null, reservasApi: [], recursosApi: [], datosConfig: null, resumenDeGanancias: null }
 
 const hoyReal = () => fechaArgentina(new Date().toISOString())
 const mensajeDe = (e: unknown) => (e instanceof Error && e.message ? e.message : 'No pudimos traer los datos del panel.')
@@ -543,7 +565,7 @@ export const origenApi: OrigenAlquileres = {
     }, [])
     const datos = estado.datos ?? VACIO
     return {
-      tipo: datos.tipo, negocio: datos.negocio, reservas: datos.reservas, clientes: datos.clientes,
+      tipo: datos.tipo, negocio: datos.negocio, reservas: datos.reservas, clientes: datos.clientes, registros: datos.registros, modulos: modulosDe(recargar),
       listo: estado.datos !== null, error: estado.error, reintentar, soloLectura: false, version,
       ...escriturasDe(datos, recargar),
       ganancias: gananciasDe(datos, recargar),

@@ -11,7 +11,8 @@
 // ?reserva=: así la campanita, el buscador, Ingresos y Qué hay libre la abren
 // desde cualquier parte del panel. El modal de agendar a mano (NuevaReserva)
 // también lo abre Qué hay libre, con lo elegido ya puesto.
-import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useContext, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { AccesosDeReserva } from './modulos/accesos'
 import { ArrowRight, Ban, CalendarRange, Check, ChevronLeft, ChevronRight, Lock, MessageCircle, Phone, Plus, Wallet } from 'lucide-react'
 import { MESES, diasDelMes, duracionTxt, fechaCorta, fechaLarga, fechaRelativa, hhmm, mesTxt, moverMes, partes, rangoTxt, sumarDias, diaSemana, diasEntre, type ISO } from '@/lib/reservas/fechas'
 import { consecutivasDesde, franjasDelDia } from '@/lib/reservas/disponibilidad'
@@ -580,6 +581,7 @@ const Fila = ({ k, v }: { k: string; v: ReactNode }) => <div className="rv-entre
  */
 export function Detalle({ negocio, reservas, reserva: r, cliente, onCerrar, onCambiar }: { negocio: NegocioAlquiler; reservas: Reserva[]; reserva: Reserva; cliente?: Cliente; onCerrar: () => void; onCambiar: P['onCambiar'] }) {
   const u = unidadPorId(negocio, r.unidadId)
+  const modulos = useContext(AccesosDeReserva)
   const mensual = !!r.meses
   const cuando = r.entrada && r.salida ? `${rangoTxt(r.entrada, r.salida)} · ${duracionEstadiaTxt(r)}` : r.fecha ? `${fechaLarga(r.fecha)} · ${hhmm(r.inicio ?? 0)} a ${hhmm(r.fin ?? 0)}` : ''
   const pagado = pagadoDe(r)
@@ -688,6 +690,11 @@ export function Detalle({ negocio, reservas, reserva: r, cliente, onCerrar, onCa
       {preguntando === 'realizada' && <div style={{ marginTop: 12 }}><Selector label="Si lo cobraste, ¿cómo te pagó?" valor={metodo} onChange={setMetodo} opciones={METODOS_DE_PAGO} /></div>}
       {r.deposito ? <Fila k="Depósito de garantía" v={`${pesos(r.deposito)} · ${r.depositoRegistrado ? 'registrado' : 'pendiente'} (no se cobra desde Órbita)`} /> : null}
       <Fila k="Reservada el" v={fechaCorta(r.creada)} />
+      {r.estado !== 'cancelada' && modulos.accesos.length > 0 && (
+        <div className="rv-fila" style={{ marginTop: 14, flexWrap: 'wrap' }}>
+          {modulos.accesos.map(m => <button key={m.id} type="button" className="rv-btn rv-btn--sm" onClick={() => modulos.onIr(m.id, r.id)}><m.Icon size={15} aria-hidden /> {m.label}</button>)}
+        </div>
+      )}
     </Modal>
   )
 }

@@ -23,7 +23,7 @@ export default function Extras({ negocio, reservas, onGuardar }: Form & { reserv
   const sumaMes = delMes.reduce((s, r) => s + origen.filter(e => r.extras.includes(e.id)).reduce((a, e) => a + e.precio, 0), 0)
   const guardar = () => onGuardar({ extras: lista.map(e => ({ ...e, nombre: e.nombre.trim() || 'Extra' })) })
   return (
-    <PaginaForm rotulo={TIPOS[negocio.tipo].label} titulo="Extras" bajada={enSalon ? `DJ, inflables, animador, mozo, torta, decoración: lo que se suma al paquete${negocio.salones.length > 1 ? ', en cualquiera de los salones' : ''}.` : 'Iluminación, pelotas, pecheras: se suman al total si el cliente los marca.'}
+    <PaginaForm rotulo={TIPOS[negocio.tipo].label} titulo="Extras" bajada={enSalon ? `DJ, inflables, animador, mozo, torta, decoración: lo que se suma al paquete${negocio.salones.length > 1 ? ', en cualquiera de los salones' : ''}.` : negocio.rubro === 'canchas' ? 'Iluminación, pelotas, pecheras: se suman al total si el cliente los marca.' : 'Lo que se suma al total si el cliente lo marca al reservar.'}
       acciones={<button type="button" className="rv-btn rv-btn--sm" onClick={() => setLista([...lista, { id: idNuevo('e'), nombre: 'Nuevo extra', precio: enSalon ? 20000 : 2000 }])}><Plus size={15} aria-hidden /> Agregar extra</button>}>
       <div className="rv-pila">
         {lista.length === 0 ? <Vacio titulo="Sin extras" texto="El paso de extras se saltea al reservar." /> : (
