@@ -16,6 +16,7 @@ import Recorrido from '@/modules/ventas/panel/ayuda/Recorrido'
 import type { Recorrido as RecorridoDef } from '@/modules/ventas/panel/ayuda/recorridos'
 import { ubicar } from '@/modules/ventas/panel/ayuda/ubicar'
 import type { RubroTurnos } from '../datos'
+import { DibujoAgenda } from './DibujosAgenda'
 import { recorridoTurnosDe, type ClaveFormulario, type QuienMira } from './recorridos'
 
 interface Tutorial {
@@ -160,7 +161,7 @@ export function useTutorialTurnos({ rubro, quien, pantalla, libre }: Entrada): {
           secundaria="Ahora no" onSecundaria={cerrarAviso} onCerrar={cerrarAviso}
         />
       )}
-      {abierto && <Recorrido key={abierto.clave} recorrido={abierto.recorrido} onCerrar={() => setAbierto(null)} onAbrir={setSigue} />}
+      {abierto && <Recorrido key={abierto.clave} recorrido={abierto.recorrido} onCerrar={() => setAbierto(null)} onAbrir={setSigue} dibujar={d => <DibujoAgenda escena={d} rubro={rubro} />} />}
     </>,
   }
 }

@@ -28,7 +28,7 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                     id: 'secciones', titulo: 'Las secciones del panel',
                     pista: 'dónde está cada cosa, el menú de la izquierda',
                     bloques: [
-                        { tipo: 'parrafo', texto: 'Todo está en la barra de la izquierda, agrupado en **Hoy**, **Negocio** y **Reservas**, más Configuración y Avanzado.' },
+                        { tipo: 'parrafo', texto: 'En la computadora, todo está en la barra de la izquierda, agrupado en **Hoy**, **Negocio** y **Reservas**, más Configuración y Avanzado.' },
                         { tipo: 'campos', items: [
                             { label: 'Resumen', texto: 'Cómo viene el día: los turnos, la ocupación, los huecos libres y lo que falta confirmar.' },
                             { label: 'Agenda', texto: 'Los turnos por día, semana o mes, con quién atiende cada uno. Debajo del título, la lista de espera cuando hay alguien esperando.' },
@@ -45,6 +45,19 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                         ] },
                         { tipo: 'parrafo', texto: 'Arriba está el buscador de turnos y clientes, y la campanita con lo que necesita atención: turnos por confirmar y turnos nuevos.' },
                         { tipo: 'nota', variante: 'dato', texto: 'En Avanzado están Tarjeta de fidelidad, Regla para quien falta, Te toca volver y Catálogo online; según el rubro aparecen todas o algunas. La regla para quien falta va en todos los planes. Las demás, y Orbi contestando tu WhatsApp, son del paquete Avanzado, que se suma a cualquier plan desde Configuración → Suscripción (Centro y la prueba gratis ya lo traen). Vender paquetes de sesiones, cobrar abonos mensuales y poner precios por horario todavía no se puede.' },
+                    ],
+                },
+                {
+                    id: 'en-el-celular', titulo: 'El panel en el celular',
+                    pista: 'usar el panel desde el teléfono, el botón más, dónde está la configuración en el celular, cerrar sesión, modo oscuro, cambiar de negocio',
+                    bloques: [
+                        { tipo: 'parrafo', texto: 'En el celular el panel se usa como una app, con una barra abajo: **Resumen**, **Agenda**, el botón **+**, **Clientes** (o Pacientes) y **Más**. Quien no ve los clientes tiene ahí otra de sus secciones.' },
+                        { tipo: 'campos', items: [
+                            { label: 'El botón +', texto: 'Crea lo que elijas: un turno, un cliente, un servicio, un gasto, alguien del equipo o un espacio. Muestra solo lo que tu rol y tu plan permiten. Desde la Agenda, el turno arranca con el día que estás mirando.' },
+                            { label: 'Más', texto: 'El buscador y todas las demás secciones: servicios, equipo, ganancias, reservas, configuración y Avanzado. También cambiar de espacio, el modo oscuro, ver tu página, ver el panel como alguien del equipo y cerrar sesión.' },
+                            { label: 'Volver', texto: 'Con la flecha de arriba a la izquierda, o con el botón atrás del teléfono.' },
+                        ] },
+                        { tipo: 'nota', variante: 'dato', texto: 'En las pantallas de configuración la barra no está, para que el botón de guardar quede a mano. Con la flecha volvés a Más.' },
                     ],
                 },
                 {
@@ -109,7 +122,7 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                     pista: 'agendar, reservar por alguien que llamó o escribió, cliente nuevo',
                     bloques: [
                         { tipo: 'pasos', items: [
-                            { titulo: 'Abrí el turno nuevo', texto: 'Tocá [[Nuevo turno]] (en la Agenda o en el Resumen), o un horario libre de la agenda, en la vista del día o de la semana.' },
+                            { titulo: 'Abrí el turno nuevo', texto: 'Tocá [[Nuevo turno]] (en la Agenda o en el Resumen; en el celular, el **+** de abajo y después **Turno**), o un horario libre de la agenda, en la vista del día o de la semana.' },
                             { titulo: 'Elegí para quién es', texto: 'Escribí el nombre o el teléfono para buscarlo en tu lista. Si viene por primera vez, tocá **Agregar a "…"** y cargá su nombre y su teléfono: se suma a tu lista.' },
                             { titulo: 'Elegí el servicio, el día y el horario', texto: 'El formulario abre en el primer día con lugar, y solo muestra los horarios en que entra ese servicio entero. Si hay más de una agenda, elegí también con quién o dónde.' },
                             { titulo: 'Sumá una nota, si hace falta', texto: 'Tocá [[Agregar una nota]]. Es opcional, y solo la ve tu equipo.' },

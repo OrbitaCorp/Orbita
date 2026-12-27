@@ -41,6 +41,7 @@ const CSS = `
   .tu-per-pago:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; border-radius: 4px; }
   @media (hover: hover) { .tu-per-pago:hover { text-decoration: underline; } }
   @media (max-width: 768px) {
+    .tu-per-pago { min-height: 44px; }
     .tu-per-tabs > .rv-seg { display: flex; width: 100%; }
     .tu-per-tabs > .rv-seg > button { flex: 1; }
   }
@@ -72,16 +73,18 @@ interface Props {
   /** El plan de Órbita (un negocio real). Sin él no se frena nada acá: decide la API. */
   plan?: PlanDelPanel | null
   onVerPlanes?: () => void
+  /** Se llegó desde el "+" del celular: entra con el formulario abierto. */
+  alta?: boolean
 }
 
-export default function Equipo({ rubro, semana, personas, roles, recursos, turnos, jornada, onGuardar, onBorrar, onGuardarRol, onBorrarRol, onVerComo, real = false, verPago: conPago = true, plan, onVerPlanes }: Props) {
+export default function Equipo({ rubro, semana, personas, roles, recursos, turnos, jornada, onGuardar, onBorrar, onGuardarRol, onBorrarRol, onVerComo, real = false, verPago: conPago = true, plan, onVerPlanes, alta = false }: Props) {
   const aviso = avisoDeEquipo(plan)
   // Sin equipo no hay a quién invitar, ni roles, ni a quién pagarle.
   const sinEquipo = aviso?.tipo === 'frena'
   const verPago = conPago && !sinEquipo
   const [tab, setTab] = useState<'personas' | 'roles'>('personas')
   const [editando, setEditando] = useState<Persona | null>(null)
-  const [invitando, setInvitando] = useState(false)
+  const [invitando, setInvitando] = useState(alta && !sinEquipo)
   // La última persona invitada: desde la pantalla de éxito se puede seguir a su ficha.
   const [invitadaId, setInvitadaId] = useState('')
   const porPersona = rubro.modo === 'profesional'

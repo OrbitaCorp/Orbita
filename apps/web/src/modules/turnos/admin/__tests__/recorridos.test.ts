@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { RUBROS_TURNOS, esSalud, pideSena } from '../../datos'
 import { funcionesDe } from '../avanzado/datosAvanzado'
 import { SUBS_CONFIG } from '../configuracion/datos'
+import { ESCENAS_AGENDA } from '../DibujosAgenda'
 import { CLAVES_DE_FORMULARIO, DUENO, recorridoTurnosDe, type QuienMira } from '../recorridos'
 import { seccionesVisibles } from '../secciones'
 
@@ -53,6 +54,15 @@ describe.each(RUBROS_TURNOS)('tutoriales de $key', r => {
         if (p.alTocar) expect(CLAVES_DE_FORMULARIO as readonly string[], `${clave} → ${p.alTocar}`).toContain(p.alTocar)
       }
     }
+  })
+})
+
+describe('el tutorial de la agenda se ve, no solo se lee', () => {
+  const [peluqueria] = RUBROS_TURNOS
+  it.each(Object.entries(MIRADAS))('%s: cada paso tiene su dibujo', (_, quien) => {
+    const dibujos = recorridoTurnosDe('agenda', peluqueria, quien)!.pasos.map(p => p.dibujo)
+    expect(dibujos.every(d => (ESCENAS_AGENDA as readonly (string | undefined)[]).includes(d))).toBe(true)
+    expect(new Set(dibujos).size).toBe(dibujos.length)
   })
 })
 

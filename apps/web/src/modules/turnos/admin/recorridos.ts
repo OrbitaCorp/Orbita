@@ -58,9 +58,13 @@ export function recorridoTurnosDe(clave: string, r: RubroTurnos, q: QuienMira = 
     ] }
 
     case 'agenda': return { titulo: q.propiaAgenda ? 'tu agenda' : 'la Agenda', pasos: [
-      ...si(q.puedeAgendar, { donde: { ayuda: 'turnos-nuevo' }, alTocar: 'agenda/nuevo', titulo: 'Cargá un turno', texto: 'Para los que te piden por WhatsApp, por teléfono o en persona. Los que reservan en tu página entran solos.' }),
-      { donde: { ayuda: 'turnos-vistas' }, titulo: 'Día, semana o mes', texto: 'Cambiá la vista acá. Con las flechas te movés, y "Hoy" te trae de vuelta.' },
-      { titulo: 'Tocá la agenda', texto: q.puedeAgendar ? 'Un horario libre, para dar un turno ahí. Un turno, para abrirlo. Y si lo arrastrás, lo cambiás de hora o de día.' : 'Tocá un turno para ver de quién es y qué se va a hacer.' },
+      { dibujo: 'agenda/leer', titulo: 'Así se lee', texto: 'Cada bloque es un turno. Los que reservan en tu página aparecen solos, y lo rayado es cuando no atendés.' },
+      ...si(q.puedeAgendar,
+        { dibujo: 'agenda/tocar', donde: { ayuda: 'turnos-nuevo' }, alTocar: 'agenda/nuevo', titulo: 'Tocá un horario libre', texto: 'Se abre un turno nuevo con ese día y esa hora. También podés empezar desde este botón.' },
+        { dibujo: 'agenda/abrir', titulo: 'Tocá un turno para abrirlo', texto: 'Ves de quién es, y desde ahí lo confirmás, lo movés, lo cancelás o le escribís.' },
+        { dibujo: 'agenda/arrastrar', titulo: 'Arrastralo para moverlo', texto: 'Llevalo a otra hora o a otro día. En el celular, dejá el dedo apoyado y después movelo. Antes de cambiarlo te pregunta.' }),
+      ...si(!q.puedeAgendar, { dibujo: 'agenda/ver', titulo: 'Tocá un turno para abrirlo', texto: 'Vas a ver de quién es y qué se va a hacer.' }),
+      { dibujo: 'agenda/vistas', donde: { ayuda: 'turnos-vistas' }, titulo: 'Día, semana o mes', texto: 'Cambiá la vista acá. Con las flechas te movés, y "Hoy" te trae de vuelta.' },
     ] }
 
     // ── Negocio ──

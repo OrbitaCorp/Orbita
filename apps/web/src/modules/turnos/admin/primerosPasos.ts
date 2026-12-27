@@ -198,7 +198,7 @@ export function copyDelPaso(paso: PasoTurnos, rubro: RubroTurnos): CopyPaso {
     titulo: 'Agendá tu primer turno',
     texto: `Cargá el próximo que tengas con ${esSalud(rubro) ? 'un paciente' : 'un cliente'}. Si todavía no hay ninguno, hacé uno de prueba a tu nombre para ver cómo queda, y después lo cancelás.`,
     boton: 'Agendar un turno', despues: 'Ahora no',
-    tira: 'Tocá "Nuevo turno", o un horario libre de la agenda.',
+    tira: 'Tocá "Nuevo turno" (en el celular, el + de abajo) o un horario libre de la agenda.',
     seguir: 'Ahora no',
     foco: { objetivo: 'turnos-nuevo', texto: 'Tocá acá para agendarlo' },
   }

@@ -148,6 +148,8 @@ const CSS = `
   }
 
   @media (max-width: 768px) {
+    /* La grilla llega justo hasta la barra de abajo, en cualquier alto de teléfono. */
+    .tu-ag-marco { max-height: calc(100dvh - 300px - var(--rv-pie, 0px)); min-height: 340px; }
     .tu-ag-movil { display: flex; }
     .tu-ag-fecha { flex: 1 1 auto; margin-left: 2px; }
     /* La tira de agendas sigue el .ds-tira-chip de Tienda, pero con 44 px de alto y la activa tintada
@@ -198,6 +200,8 @@ interface Props {
   /** Lo que va entre el título y la grilla (la lista de espera): debajo del título, no antes (QA del 06/12). */
   arriba?: ReactNode
   onNuevo: (pre?: NuevoTurnoPre) => void
+  /** Qué día y qué agenda se están mirando: el "+" del celular da el turno ahí. */
+  onMirar?: (pre: NuevoTurnoPre) => void
 }
 
 /** Lo que queda fuera de la atención entre `desde` y `hasta`: antes de abrir, el corte del mediodía y después de cerrar. */
@@ -213,13 +217,14 @@ function bandasCerradas(tramos: Tramo[], desde: number, hasta: number): { a: num
   return out
 }
 
-export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada, clientes, puedeAgendar, editables, onMover, onAbrir, onNuevo, arriba }: Props) {
+export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada, clientes, puedeAgendar, editables, onMover, onAbrir, onNuevo, onMirar, arriba }: Props) {
   const [vista, setVista] = useState<Vista>('dia')
   const [dia, setDia] = useState(0)
   const [elegido, setElegido] = useState(recursos[0]?.id)
   const [enMes, setEnMes] = useState('todos')
   // Si el elegido ya no está (se sacó del equipo), se muestra el primero.
   const recursoMovil = recursos.some(r => r.id === elegido) ? elegido : recursos[0]?.id
+  useEffect(() => { onMirar?.({ dia: Math.max(0, dia), recursoId: recursoMovil }) }, [onMirar, dia, recursoMovil])
   const filtroMes = enMes !== 'todos' && recursos.some(r => r.id === enMes) ? enMes : 'todos'
   const nombreCliente = (id: string) => clientes.find(c => c.id === id)?.nombre ?? '—'
   const esPersona = rubro.modo === 'profesional'
@@ -320,7 +325,7 @@ export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada,
 
       <Encabezado
         titulo="Agenda"
-        acciones={puedeAgendar ? <button type="button" onClick={() => onNuevo({ dia: Math.max(0, dia), recursoId: recursoMovil })} data-ayuda="turnos-nuevo" className="rv-btn rv-btn--primario"><Plus size={16} /> Nuevo turno</button> : undefined}
+        acciones={puedeAgendar ? <button type="button" onClick={() => onNuevo({ dia: Math.max(0, dia), recursoId: recursoMovil })} data-ayuda="turnos-nuevo" className="rv-btn rv-btn--primario rv-solo-compu"><Plus size={16} /> Nuevo turno</button> : undefined}
       />
       {arriba}
 

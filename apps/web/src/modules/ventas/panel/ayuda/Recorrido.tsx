@@ -20,6 +20,8 @@ interface Props {
     onCerrar: () => void
     /** Tocó lo señalado en un paso que sigue con otra guía (ver PasoRecorrido.alTocar). */
     onAbrir?: (clave: string) => void
+    /** El dibujo de un paso (PasoRecorrido.dibujo). */
+    dibujar?: (clave: string) => React.ReactNode
 }
 
 /** Lo que mide el cartel hasta que se lo mide de verdad (un cuadro después de aparecer). */
@@ -36,7 +38,7 @@ function usePantalla() {
     return { ancho, alto }
 }
 
-export default function Recorrido({ recorrido, onCerrar, onAbrir }: Props) {
+export default function Recorrido({ recorrido, onCerrar, onAbrir, dibujar }: Props) {
     const { pasos } = recorrido
     const [i, setI] = useState(0)
     const paso = pasos[i]
@@ -92,6 +94,8 @@ export default function Recorrido({ recorrido, onCerrar, onAbrir }: Props) {
                     {/* Con un solo paso, "1 de 1" no dice nada. */}
                     {pasos.length > 1 && <span>Paso {i + 1} de {pasos.length}</span>}
                 </div>
+                {/* key: en cada paso el dibujo arranca de nuevo. */}
+                {paso.dibujo && dibujar && <div key={paso.dibujo} className="ayu-rec-dibujo">{dibujar(paso.dibujo)}</div>}
                 <div className="ayu-rec-cuerpo" aria-live="polite">
                     <div className="ayu-rec-titulo">{paso.titulo}</div>
                     <p className="ayu-rec-texto">{paso.texto}</p>

@@ -20,6 +20,8 @@ export interface PasoRecorrido {
     opcional?: boolean
     /** Clave del recorrido que sigue si la persona toca lo señalado (ej.: "Crear descuento" → la guía del formulario). */
     alTocar?: string
+    /** Un dibujo que muestra cómo se hace, arriba del texto. Lo pone quien monta el recorrido (`dibujar` en Recorrido.tsx). */
+    dibujo?: string
 }
 
 export interface Recorrido {

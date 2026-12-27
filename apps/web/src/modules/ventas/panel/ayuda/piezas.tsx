@@ -226,6 +226,7 @@ const CSS_AYUDA = `
     background: color-mix(in srgb, var(--color-primary) 8%, var(--ayu-cartel)); border-bottom: 1px solid var(--color-border);
     color: var(--color-body); font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums;
 }
+.ayu-rec-dibujo { flex-shrink: 0; background: color-mix(in srgb, var(--color-primary) 5%, var(--ayu-cartel)); border-bottom: 1px solid var(--color-border); }
 .ayu-rec-cuerpo { padding: 15px 18px 14px; overflow-y: auto; }
 .ayu-rec-titulo { font-size: 17px; font-weight: 650; letter-spacing: -0.01em; line-height: 1.35; }
 .ayu-rec-texto { margin: 4px 0 0; font-size: 14px; line-height: 1.55; color: var(--color-body); }
@@ -244,6 +245,7 @@ const CSS_AYUDA = `
 .ayu-rec-omitir:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 @media (max-width: 639px) { .ayu-rec-texto { font-size: 15px; } }
 /* Un teléfono acostado: el cartel se achica para dejar ver la pantalla. */
+@media (max-height: 540px) { .ayu-rec-dibujo { display: none; } }
 @media (max-height: 460px) {
     .ayu-rec-franja { padding: 7px 16px; }
     .ayu-rec-cuerpo { padding: 10px 16px 8px; }

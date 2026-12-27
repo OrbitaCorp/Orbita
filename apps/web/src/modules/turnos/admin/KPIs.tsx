@@ -138,7 +138,7 @@ export default function ResumenDia({ negocio, saludo: aQuien, rubro, turnos, ind
       <Encabezado
         titulo={`${saludo(AHORA)}, ${aQuien}`}
         bajada={`${HOY_TXT}${sigue ? ` · el próximo turno es en ${faltan(sigue.inicio - AHORA)}` : ''}`}
-        acciones={puedeAgendar ? <button type="button" className="rv-btn rv-btn--primario" onClick={() => onNuevo()}><Plus size={16} /> Nuevo turno</button> : undefined}
+        acciones={puedeAgendar ? <button type="button" className="rv-btn rv-btn--primario rv-solo-compu" onClick={() => onNuevo()}><Plus size={16} /> Nuevo turno</button> : undefined}
       />
 
       {sinConfirmar > 0 && (

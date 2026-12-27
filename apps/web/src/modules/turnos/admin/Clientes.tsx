@@ -115,16 +115,18 @@ interface Props {
   puedeAgendar: boolean
   /** Ve solo a quienes atendió (y no a todo el negocio). */
   soloLosSuyos: boolean
+  /** Se llegó desde el "+" del celular: entra con el formulario abierto. */
+  alta?: boolean
 }
 
 /** Una ficha unida a otra, como se llamaba. */
 export interface FichaUnida { clave: string; nombre: string; telefono: string | null }
 
-export default function Clientes({ rubro, clientes, selId, onSel, proximo, historial, deSiempre, abrible, unidas, onUnir, onSeparar, onAbrirTurno, onAgregar, onAgendar, onWhatsApp, verContacto, verNumeros, puedeAgendar, soloLosSuyos }: Props) {
+export default function Clientes({ rubro, clientes, selId, onSel, proximo, historial, deSiempre, abrible, unidas, onUnir, onSeparar, onAbrirTurno, onAgregar, onAgendar, onWhatsApp, verContacto, verNumeros, puedeAgendar, soloLosSuyos, alta = false }: Props) {
   const [q, setQ] = useState('')
   const [filtro, setFiltro] = useState<Filtro>('todos')
   // null: formulario cerrado; si no, el nombre con el que arranca.
-  const [agregando, setAgregando] = useState<string | null>(null)
+  const [agregando, setAgregando] = useState<string | null>(alta ? '' : null)
   const salud = esSalud(rubro)
   const titulo = pluralCliente(rubro)
   const sel = clientes.find(c => c.id === selId) ?? null

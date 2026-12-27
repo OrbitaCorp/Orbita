@@ -50,19 +50,23 @@ interface Props {
   onBorrar: (id: string) => void
   /** Pausar (true) saca el servicio del sitio y de Nuevo turno; reanudar (false) lo devuelve. */
   onPausar: (id: string, pausado: boolean) => void
+  /** Se llegó desde el "+" del celular: entra con el formulario abierto. */
+  alta?: boolean
 }
 
-export default function Servicios({ rubro, servicios, onGuardar, onBorrar, onPausar }: Props) {
+const servicioNuevo = (nombre = ''): ServicioPanel => ({ id: '', nombre, duracion: 30, precio: 0, online: true, estado: 'activo' })
+
+export default function Servicios({ rubro, servicios, onGuardar, onBorrar, onPausar, alta = false }: Props) {
   const [q, setQ] = useState('')
   const [filtro, setFiltro] = useState<Filtro>('todos')
-  const [editando, setEditando] = useState<ServicioPanel | null>(null)
+  const [editando, setEditando] = useState<ServicioPanel | null>(alta ? servicioNuevo() : null)
   const texto = sinAcentos(q.trim())
   const pausados = servicios.filter(s => s.estado === 'pausado')
   const lista = servicios
     .filter(s => filtro === 'todos' || (filtro === 'publicados' ? s.estado === 'activo' : s.estado === 'pausado'))
     .filter(s => !texto || sinAcentos(s.nombre).includes(texto))
   const conSena = pideSena(rubro)
-  const nuevo = (nombre = '') => setEditando({ id: '', nombre, duracion: 30, precio: 0, online: true, estado: 'activo' })
+  const nuevo = (nombre = '') => setEditando(servicioNuevo(nombre))
 
   return (
     <div className="rv-pagina">

@@ -23,9 +23,22 @@ const CSS = `
   .tu-met-tabla th:first-child { text-align: left; padding-left: 0; font-weight: 500; color: var(--color-text); }
   .tu-met-tabla td:last-child, .tu-met-tabla th:last-child { padding-right: 0; }
   @media (max-width: 1000px) { .tu-met-cols { grid-template-columns: minmax(0, 1fr); } }
+  /* En el celular no hay que correr la tabla de costado: cada persona es un bloque, con sus números de a dos por fila. */
+  @media (max-width: 768px) {
+    .tu-met-tabla { display: block; min-width: 0; }
+    .tu-met-tabla thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .tu-met-tabla tbody { display: block; }
+    .tu-met-tabla tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 20px; padding: 14px 0; border-top: 1px solid var(--color-border); }
+    .tu-met-tabla tbody tr:first-child { border-top: none; padding-top: 6px; }
+    .tu-met-tabla tbody th, .tu-met-tabla tbody td { padding: 0; border: none; }
+    .tu-met-tabla tbody th { grid-column: 1 / -1; font-size: 14.5px; font-weight: 600; }
+    .tu-met-tabla tbody td { display: flex; justify-content: space-between; gap: 8px; }
+    .tu-met-tabla tbody td::before { content: attr(data-label); font-family: var(--font-sans, inherit); color: var(--color-muted); }
+  }
 `
 const pct = (n: number) => `${Math.round(n * 100)}%`
 const TODOS = 'todos'
+const COLUMNAS = ['Atendidos', 'Facturado', 'Por turno', 'Ocupación', 'Vuelven', 'Ausencias']
 
 interface Props {
   propio: boolean
@@ -98,19 +111,17 @@ export default function MetricasTurnos({ propio, periodo, personas, recursos, tu
           <h2 className="rv-h2" style={{ marginBottom: 8 }}>El equipo, lado a lado</h2>
           <div className="tu-met-scroll">
             <table className="tu-met-tabla">
-              <thead><tr>{['Persona', 'Atendidos', 'Facturado', 'Por turno', 'Ocupación', 'Vuelven', 'Ausencias'].map(h => <th key={h} scope="col">{h}</th>)}</tr></thead>
+              <thead><tr>{['Persona', ...COLUMNAS].map(h => <th key={h} scope="col">{h}</th>)}</tr></thead>
               <tbody>
                 {conAgenda.map(p => {
                   const x = metricasDe({ ...datos, recursos: [p.recursoId!] }, rango)
                   return (
                     <tr key={p.id}>
                       <th scope="row">{p.nombre}</th>
-                      <td className="rv-num">{x.atendidos}</td>
-                      <td className="rv-num">{plata(x.facturado)}</td>
-                      <td className="rv-num">{x.atendidos ? plata(x.promedio) : '—'}</td>
-                      <td className="rv-num">{x.ocupacion === null ? '—' : pct(x.ocupacion)}</td>
-                      <td className="rv-num">{x.clientes ? pct(x.vuelven / x.clientes) : '—'}</td>
-                      <td className="rv-num">{pct(x.tasaAusencias)}</td>
+                      {[
+                        x.atendidos, plata(x.facturado), x.atendidos ? plata(x.promedio) : '—', x.ocupacion === null ? '—' : pct(x.ocupacion),
+                        x.clientes ? pct(x.vuelven / x.clientes) : '—', pct(x.tasaAusencias),
+                      ].map((valor, i) => <td key={COLUMNAS[i]} data-label={COLUMNAS[i]} className="rv-num">{valor}</td>)}
                     </tr>
                   )
                 })}

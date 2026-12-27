@@ -82,6 +82,7 @@ const CSS = `
     .tu-gan-fila > .tu-gan-nums { display: grid; grid-column: 1 / -1; grid-row: 2; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
     .tu-gan-rotulo { display: block; font-size: 10.5px; color: var(--color-muted); margin-bottom: 2px; }
   }
+  @media (max-width: 768px) { .tu-gan-pago > .rv-link { min-height: 44px; } }
   @media (max-width: 1100px) { .tu-gan-mio { grid-template-columns: minmax(0, 1fr); } }
   @media (max-width: 560px) {
     .tu-gan-renglon { grid-template-columns: 76px minmax(0, 1fr) 78px; }
@@ -127,6 +128,8 @@ interface Props {
   esSuCuenta?: boolean
   recursos?: Recurso[]
   jornada?: (recursoId: string, dia: number) => Tramo[]
+  /** Se llegó desde el "+" del celular: entra con el formulario abierto. */
+  alta?: boolean
 }
 
 type Seccion = 'reparto' | 'gastos' | 'metricas'
@@ -136,8 +139,8 @@ type EstadoCobros = { clave: string; datos: Cobros | null; error: string | null 
 
 const PERIODOS: Periodo[] = ['hoy', 'semana', 'mes', 'anterior']
 
-export default function Ganancias({ rubro, personas, roles, clientes, turnosDelDia, pagadoHasta, alcance, puedeLiquidar, onPagar, onPago, onAvisar, pagos = [], onDeshacer, pedirCobros, vuelta = 0, solo = false, movimientos = [], errorMovimientos = null, onReintentarMovimientos, onCrearMovimiento, onBorrarMovimiento, esSuCuenta = true, recursos = [], jornada }: Props) {
-  const [seccion, setSeccion] = useState<Seccion>('reparto')
+export default function Ganancias({ rubro, personas, roles, clientes, turnosDelDia, pagadoHasta, alcance, puedeLiquidar, onPagar, onPago, onAvisar, pagos = [], onDeshacer, pedirCobros, vuelta = 0, solo = false, movimientos = [], errorMovimientos = null, onReintentarMovimientos, onCrearMovimiento, onBorrarMovimiento, esSuCuenta = true, recursos = [], jornada, alta = false }: Props) {
+  const [seccion, setSeccion] = useState<Seccion>(alta ? 'gastos' : 'reparto')
   const [periodo, setPeriodo] = useState<Periodo>('semana')
   const [abierta, setAbierta] = useState<string | null>(null)
   const [editando, setEditando] = useState<string | null>(null)
@@ -233,7 +236,7 @@ export default function Ganancias({ rubro, personas, roles, clientes, turnosDelD
           error={errorMovimientos} onReintentar={() => onReintentarMovimientos?.()} rango={[desde, hasta]}
           base={yo ? { label: 'Te corresponde', valor: yo.l.paraLaPersona } : solo ? { label: 'Facturaste', valor: negocioTotal.total } : { label: 'Queda para el negocio', valor: negocio }}
           descontados={new Set(pagos.flatMap(p => p.adelantos ?? []))}
-          puedeAnotar={!!onCrearMovimiento && (propio ? esSuCuenta : puedeLiquidar)}
+          alta={alta} puedeAnotar={!!onCrearMovimiento && (propio ? esSuCuenta : puedeLiquidar)}
           onCrear={async m => (onCrearMovimiento ? onCrearMovimiento(propio ? { ...m, personaId: yo?.p.id ?? null } : m) : false)}
           onBorrar={m => onBorrarMovimiento?.(m)}
         />

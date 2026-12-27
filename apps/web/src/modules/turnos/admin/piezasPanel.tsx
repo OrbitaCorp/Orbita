@@ -92,6 +92,8 @@ export const CSS_PIEZAS_PANEL = `
   .tu-horas-vacio { font-size: 13.5px; line-height: 1.5; color: var(--color-body); }
 
   @media (max-width: 768px) {
+    /* En el celular la flecha de volver es la del encabezado. */
+    .rvp[data-app] .tu-volver { display: none; }
     .tu-volver { min-height: 44px; padding: 0 8px; margin: -12px 0 0 -8px; }
     .tu-buscar { max-width: none; }
     .tu-fila { min-height: 56px; padding: 12px 14px; }
@@ -100,6 +102,7 @@ export const CSS_PIEZAS_PANEL = `
     .tu-bloque-horas, .tu-bloque-off { grid-column: 1 / -1; grid-row: 2; padding-bottom: 6px; }
     .tu-bloque-horas > .rv-select { flex: 1; width: auto; min-height: 46px; }
     .tu-dias > button { min-height: 44px; }
+    .tu-dias-cab > button { width: 44px; height: 44px; }
     .tu-dia-btn { width: 60px; min-height: 64px; }
   }
   /* A 390 los siete días adentro de una tarjeta quedaban en 42 px de ancho: menos aire entre ellos y 4 px robados a cada lado. */

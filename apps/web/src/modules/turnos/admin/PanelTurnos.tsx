@@ -36,12 +36,13 @@
 // su rol le permite. Es la forma de ver, sin cuentas de verdad, que cada
 // persona tiene su propio panel.
 import type { ResultadoCuenta } from '../datos/origen/cuentasApi'
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/router'
-import { LayoutDashboard, CalendarDays, Users, Contact, Settings, Sparkles, BellRing, UserX, Ban, CalendarClock, HandCoins, LayoutGrid, Eye, CalendarCog, Bell, Wallet, Receipt } from 'lucide-react'
+import { LayoutDashboard, CalendarDays, Users, Contact, Settings, Sparkles, BellRing, UserX, Ban, CalendarClock, HandCoins, LayoutGrid, Eye, CalendarCog, CalendarPlus, Menu, Bell, Wallet, Receipt, UserPlus, type LucideIcon } from 'lucide-react'
 import { EspaciosDelNegocio } from '@/components/cuenta/EspaciosDelNegocio'
 import type { Espacio } from '@/lib/auth/espacios'
-import LayoutPanel, { type ItemNav, type AvisoNav, type ItemBusqueda } from '@/design-system/reservas/LayoutPanel'
+import { useEsCelular } from '@/design-system/app/barraApp'
+import LayoutPanel, { type AppPanel, type ItemNav, type AvisoNav, type ItemBusqueda } from '@/design-system/reservas/LayoutPanel'
 import { useAviso, Vacio } from '@/design-system/reservas/piezas'
 import { SkeletonVista, useCargaSimulada, type FormaSkeleton } from '@/design-system/reservas/skeleton'
 import { temaDe } from '@/modules/turnos/storefront/tema'
@@ -72,10 +73,12 @@ import { Dominio, Suscripcion } from './configuracion/Cuenta'
 import AvanzadoTurnos from './avanzado/AvanzadoTurnos'
 import AvisoPlan from './AvisoPlan'
 import NovedadesTurnos from './NovedadesTurnos'
+import MasTurnos from './MasTurnos'
+import { altasDe, conBarra, pestanaActiva, pestanasDe, SECCION_DE_ALTA, volverA, type Alta, type PantallaApp } from './appMovil'
 import { usePrimerosPasosTurnos } from './PrimerosPasosTurnos'
 import { TutorialTurnosProvider, useTutorialTurnos } from './TutorialTurnos'
 import { funcionesDe } from './avanzado/datosAvanzado'
-import { avisoDeEquipo, avisoDeFinDePrueba, type PlanDelPanel } from '../datos/planes'
+import { avisoDeAgendas, avisoDeEquipo, avisoDeFinDePrueba, type PlanDelPanel } from '../datos/planes'
 import { CSS_UI_CONFIG } from './configuracion/ui'
 import { SUBS_CONFIG, TABS_VIEJAS, type TabConfig } from './configuracion/datos'
 import { CSS_PIEZAS_PANEL, MensajeWhatsApp } from './piezasPanel'
@@ -368,21 +371,37 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
   const pedida = redirigida ?? vistaQuery
   // Una vista que este rol no tiene (?vista=ganancias para quien no las ve) cae en el resumen.
   const vista: Vista = esVista(pedida) && items.some(i => i.id === pedida) ? pedida : 'resumen'
+  // "Más" (MasTurnos.tsx): del celular, donde hace de menú.
+  const enMas = pedida === 'mas'
+  const pantallaApp: PantallaApp = enMas ? 'mas' : vista
   const tab: TabConfig = SUBS_CONFIG.some(s => s.id === tabQuery) ? (tabQuery as TabConfig) : 'negocio'
 
   // Cambia la URL (y nada más). La sub-sección de Configuración y la función abierta de Avanzado son
   // de esa sección: al cambiar de sección se van. Si no, "Avanzado" en el menú no volvía al hub desde
   // una función, y al volver más tarde se abría la última función en vez del hub.
-  const navegar = (v: string, t?: string) => {
+  // En el celular cada pantalla queda en el historial: el botón atrás del teléfono vuelve a la anterior, como en una app.
+  const celular = useEsCelular()
+  const navegar = (v: string, t?: string, enHistorial = celular) => {
     const { tab: _t, funcion: _f, ...resto } = router.query
     void _t; void _f
-    void router.replace({ pathname: router.pathname, query: { ...resto, vista: v, ...(t ? { tab: t } : {}) } }, undefined, { shallow: true })
+    const destino = { pathname: router.pathname, query: { ...resto, vista: v, ...(t ? { tab: t } : {}) } }
+    void (enHistorial ? router.push : router.replace)(destino, undefined, { shallow: true })
   }
   const ir = (v: string, t?: string) => { setClienteSel(null); navegar(v, t) }
   // Un link viejo se corrige en la barra apenas carga. Solo toca la URL: cambiar estado acá adentro
   // encadenaría otro render (y no hay ficha abierta todavía que cerrar).
-  const redirigir = useEffectEvent((v: string) => navegar(v))
+  const redirigir = useEffectEvent((v: string) => navegar(v, undefined, false))
   useEffect(() => { if (redirigida) redirigir(redirigida) }, [redirigida])
+
+  // Lo que se eligió en el "+": la sección entra con ese formulario abierto (`n` la monta de nuevo si ya se estaba ahí).
+  const [alta, setAlta] = useState<{ que: Alta; n: number; pendiente: boolean } | null>(null)
+  // Una vez abierto se consume: volver a esa sección más tarde no lo abre otra vez.
+  const altaALaVista = !!alta?.pendiente && !enMas && vista === SECCION_DE_ALTA[alta.que]
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { if (altaALaVista) setAlta(a => a && { ...a, pendiente: false }) }, [altaALaVista])
+  // Qué día y qué agenda se miran en la Agenda: el "+" da el turno ahí.
+  const mirando = useRef<NuevoTurnoPre>({})
+  const alMirar = useCallback((pre: NuevoTurnoPre) => { mirando.current = pre }, [])
 
   const nombreDe = (id: string) => clientes.find(c => c.id === id)?.nombre ?? '—'
   const pila = (id: string) => nombreDe(id).split(' ')[0]
@@ -391,7 +410,7 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
 
   // ── Los primeros pasos de quien recién crea su negocio (PrimerosPasosTurnos.tsx) ──
   const guia = usePrimerosPasosTurnos({
-    activa: !!real?.cuenta?.completo && !como && !!cargados && !cargando && (!!plan || planFallo),
+    activa: !!real?.cuenta?.completo && !como && !enMas && !!cargados && !cargando && (!!plan || planFallo),
     rubro, elegido: plan?.elegido ?? null, vista, tab: vista === 'configuracion' ? tab : undefined,
     agendas: recursos.length, hayTurnos: [...porDia.dias.values()].some(l => l.length > 0), hayClientes: clientes.length > 0,
     onIr: ir, onAgendar: () => agendar(), enlaceReserva: () => enlaceReserva(),
@@ -410,7 +429,7 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
   const funcion = funcionesDe(rubro, !!real).find(f => f.id === router.query.funcion && (f.enTodos || !plan || plan.avanzado.vigente))
   const tutorial = useTutorialTurnos({
     rubro, quien: quienMira,
-    pantalla: vista === 'configuracion' ? `configuracion/${tab}` : vista === 'avanzado' && funcion ? `avanzado/${funcion.id}` : vista,
+    pantalla: enMas ? 'mas' : vista === 'configuracion' ? `configuracion/${tab}` : vista === 'avanzado' && funcion ? `avanzado/${funcion.id}` : vista,
     libre: !!cargados && !cargando && !carga.error && !guia.enCurso && !comoElegido && (!cuentaEquipo || !!miPersona),
   })
 
@@ -969,6 +988,8 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
   const usuario = como
     ? { id: yo?.id ?? 'rol', nombre: yo?.nombre ?? `Rol ${rolComo?.nombre ?? ''}`, rol: rolComo?.nombre ?? '', color: yo?.color ?? '#3B82F6' }
     : { id: dueno?.id ?? 'dueno', nombre: dueno?.nombre ?? negocio, rol: rolDe(dueno?.rolId ?? 'dueno')?.nombre ?? 'Dueño/a', color: dueno?.color ?? '#3B82F6' }
+  const cambiarCuenta = (id: string | null) => { const p = id ? personas.find(x => x.id === id) : null; if (p) verComo({ rolId: p.rolId, personaId: p.id }); else volverAMiPanel() }
+  const sitio = real ? '/' : `/turnos-demo/negocio?rubro=${encodeURIComponent(rubro.key)}`
   const cuentas = personas.filter(p => !rolDe(p.rolId)?.fijo).map(p => ({ id: p.id, nombre: p.nombre, rol: rolDe(p.rolId)?.nombre ?? 'Sin rol', color: p.color }))
 
   // ── Campanita y buscador del header ──
@@ -998,6 +1019,44 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
 
   const config = { rubro, avisar }
 
+  // ── El panel como app en el celular (appMovil.ts): la barra de abajo, el "+" y la flecha de volver ──
+  const puedeAlta: Record<Alta, boolean> = {
+    cliente: puedeAgendar,
+    servicio: true,
+    gasto: !!origen.movimientos && (propiasGanancias ? enDemo || !!comoFijo : puedeLiquidar),
+    persona: !sinInvitar,
+    espacio: avisoDeAgendas(plan, recursos.length)?.tipo !== 'frena',
+  }
+  const ALTA: Record<Alta, { label: string; Icon: LucideIcon }> = {
+    cliente: { label: esSalud(rubro) ? 'Paciente' : 'Cliente', Icon: UserPlus },
+    servicio: { label: 'Servicio', Icon: rubro.Icon },
+    gasto: { label: 'Gasto', Icon: Wallet },
+    persona: { label: 'Alguien del equipo', Icon: Users },
+    espacio: { label: rubro.familia === 'salud' ? 'Consultorio' : rubro.familia === 'deporte' ? 'Equipo' : 'Cabina', Icon: LayoutGrid },
+  }
+  const altas = altasDe(visibles, puedeAlta)
+  const enFuncion = vista === 'avanzado' && !!funcion
+  const vuelve = volverA(pantallaApp, visibles, enFuncion)
+  const app: AppPanel = {
+    pestanas: pestanasDe(visibles).map(p => ({
+      id: p, label: p === 'mas' ? 'Más' : ITEM[p].label, Icon: p === 'mas' ? Menu : ITEM[p].Icon,
+      badge: p === 'agenda' ? pendientes : 0, badgeTxt: 'por confirmar',
+    })),
+    activa: pestanaActiva(pantallaApp, visibles),
+    onIr: id => ir(id),
+    conBarra: conBarra(pantallaApp, enFuncion),
+    entrada: pantallaApp === 'resumen',
+    titulo: enMas ? 'Más' : vista === 'resumen' ? negocio : enFuncion && funcion ? funcion.label : vista === 'configuracion' ? SUBS_CONFIG.find(s => s.id === tab)?.label ?? 'Configuración' : ITEM[vista].label,
+    onVolver: vuelve ? () => ir(vuelve) : undefined,
+    crear: !cargando && !carga.error && (puedeAgendar || altas.length > 0) ? {
+      principal: puedeAgendar ? { id: 'turno', label: 'Turno', detalle: 'Elegís para quién, el día y la hora', Icon: CalendarPlus, onElegir: () => agendar(vista === 'agenda' && !enMas ? mirando.current : {}) } : undefined,
+      opciones: altas.map(a => ({ id: a, ...ALTA[a], onElegir: () => { setAlta({ que: a, n: (alta?.n ?? 0) + 1, pendiente: true }); ir(SECCION_DE_ALTA[a]) } })),
+      ayuda: 'turnos-nuevo',
+    } : undefined,
+  }
+  const abreAlta = (a: Alta) => !!alta?.pendiente && alta.que === a
+  const claveAlta = alta?.n ?? 0
+
   return (
     <LayoutPanel
       producto="Turnos"
@@ -1006,10 +1065,11 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
       menuNegocio={real ? <EspaciosDelNegocio negocio={negocio} rubro={rubro.label} rubroDe={rubroDeEspacio} /> : undefined}
       fecha={real && !reloj ? undefined : ahoraCorto()}
       items={items}
-      activo={vista}
-      tab={vista === 'configuracion' ? tab : undefined}
+      activo={pantallaApp}
+      app={app}
+      tab={!enMas && vista === 'configuracion' ? tab : undefined}
       onIr={ir}
-      sitio={real ? '/' : `/turnos-demo/negocio?rubro=${encodeURIComponent(rubro.key)}`}
+      sitio={sitio}
       accion={<>
         {!cargando && !carga.error && tutorial.boton}
         {real?.cuenta?.completo && !como && <NovedadesTurnos enInicio={vista === 'resumen'} abrirSolo={!!cargados && clientes.length > 0 && !guia.enCurso} onIr={ir} />}
@@ -1020,7 +1080,7 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
       usuario={usuario}
       cuentas={cuentaEquipo ? [] : cuentas}
       viendoComo={comoElegido ? usuario.id : null}
-      onCuenta={id => { const p = id ? personas.find(x => x.id === id) : null; if (p) verComo({ rolId: p.rolId, personaId: p.id }); else volverAMiPanel() }}
+      onCuenta={cambiarCuenta}
       franja={cuentaEquipo && !miPersona && cargados ? (
         <div className="tu-como" role="status">
           <Eye size={15} aria-hidden />
@@ -1038,7 +1098,13 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
       <style>{CSS_PANEL}</style>
 
       {/* Mientras llegan los datos, la silueta de la sección; las secciones recién se montan con ellos. */}
-      {carga.error ? (
+      {enMas && (carga.error || !cargando) ? (
+        <MasTurnos
+          negocio={negocio} usuario={usuario} items={items.filter(i => !pestanasDe(visibles).some(p => p === i.id))} busqueda={busqueda} onIr={ir}
+          sitio={sitio} real={!!real} rubroDe={rubroDeEspacio}
+          cuentas={cuentaEquipo ? [] : cuentas} viendoComo={!!comoElegido && !cuentaEquipo} onCuenta={cambiarCuenta}
+        />
+      ) : carga.error ? (
         <Vacio titulo="No pudimos abrir el panel" texto={carga.error} accion={<button type="button" className="rv-btn rv-btn--primario" onClick={carga.reintentar}>Reintentar</button>} />
       ) : cargando ? (
         <SkeletonVista forma={FORMAS[vista]} nombre={vista === 'configuracion' ? SUBS_CONFIG.find(s => s.id === tab)?.label : items.find(i => i.id === vista)?.label} />
@@ -1057,12 +1123,12 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
           {vista === 'agenda' && (
             <Agenda
               rubro={rubro} semana={semana} recursos={recursosVista} turnosDelDia={delDiaVista} jornada={jornada} clientes={clientes} puedeAgendar={puedeAgendar} onAbrir={abrir} onNuevo={agendar}
-              editables={puedeAgendar ? recursosAgendables.map(r => r.id) : []} onMover={(t, d, inicio, recursoId) => moverTurno(t, d, inicio, { recursoId, abrirlo: false })}
+              onMirar={alMirar} editables={puedeAgendar ? recursosAgendables.map(r => r.id) : []} onMover={(t, d, inicio, recursoId) => moverTurno(t, d, inicio, { recursoId, abrirlo: false })}
               arriba={esperas.length > 0 ? <ListaEspera esperas={esperas} recursos={recursos} puedeEditar={puedeAgendar} verContacto={verContacto} onDarLugar={darLugar} onQuitar={quitarDeEspera} /> : undefined}
             />
           )}
           {vista === 'clientes' && (
-            <Clientes
+            <Clientes key={claveAlta} alta={abreAlta('cliente')}
               rubro={rubro} clientes={clientesVista} selId={clienteSel} onSel={setClienteSel}
               proximo={proximoDe} historial={historialFicha} deSiempre={historialDeSiempre} abrible={enLaAgenda}
               unidas={id => unidasA(unidos, id).map(clave => ({ clave, nombre: unidos[clave].nombre, telefono: unidos[clave].telefono }))}
@@ -1073,19 +1139,19 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
               verContacto={verContacto} verNumeros={verNumeros} puedeAgendar={puedeAgendar} soloLosSuyos={puede('clientes.ver') === 'propio'}
             />
           )}
-          {vista === 'servicios' && veSeccion('servicios') && <Servicios rubro={rubro} servicios={servicios} onGuardar={guardarServicio} onBorrar={borrarServicio} onPausar={pausarServicio} />}
+          {vista === 'servicios' && veSeccion('servicios') && <Servicios key={claveAlta} alta={abreAlta('servicio')} rubro={rubro} servicios={servicios} onGuardar={guardarServicio} onBorrar={borrarServicio} onPausar={pausarServicio} />}
           {vista === 'equipo' && veSeccion('equipo') && (
-            <Equipo
+            <Equipo key={claveAlta} alta={abreAlta('persona')}
               rubro={rubro} semana={semana} personas={personas} roles={roles} recursos={recursos} turnos={delDia(0)} jornada={id => jornada(id, 0)}
               onGuardar={guardarPersona} onBorrar={borrarPersona} onGuardarRol={guardarRol} onBorrarRol={borrarRol} onVerComo={verComo} real={!enDemo} verPago={puede('ganancias.ver') === 'todo'}
               plan={plan} onVerPlanes={verPlanes}
             />
           )}
           {vista === 'espacios' && veSeccion('espacios') && (
-            <Espacios rubro={rubro} semana={semana} recursos={recursos} turnos={delDia(0)} jornada={id => jornada(id, 0)} personas={personas} onGuardar={guardarRecurso} onBorrar={borrarRecurso} plan={plan} onVerPlanes={verPlanes} />
+            <Espacios key={claveAlta} alta={abreAlta('espacio')} rubro={rubro} semana={semana} recursos={recursos} turnos={delDia(0)} jornada={id => jornada(id, 0)} personas={personas} onGuardar={guardarRecurso} onBorrar={borrarRecurso} plan={plan} onVerPlanes={verPlanes} />
           )}
           {vista === 'ganancias' && veSeccion('ganancias') && (
-            <Ganancias
+            <Ganancias key={claveAlta} alta={abreAlta('gasto')}
               rubro={rubro} personas={puede('ganancias.ver') === 'propio' ? (yo ? [yo] : []) : personas} roles={roles} clientes={clientes} turnosDelDia={delDia}
               pagadoHasta={((hasta: Record<string, number>) => Object.fromEntries(personas.map(p => [p.id, hasta[p.id] ?? pagadoHastaInicial(p)])))(pagadoHastaDe(pagosEquipo, hoyISO()))}
               pagos={pagosEquipo} onDeshacer={deshacerPago}

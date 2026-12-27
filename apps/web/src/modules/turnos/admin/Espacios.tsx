@@ -68,17 +68,25 @@ interface Props {
   /** El plan de Órbita (un negocio real): cuántos espacios entran. */
   plan?: PlanDelPanel | null
   onVerPlanes?: () => void
+  /** Se llegó desde el "+" del celular: entra con el formulario abierto. */
+  alta?: boolean
 }
 
-export default function Espacios({ rubro, semana, recursos, turnos, jornada, personas, onGuardar, onBorrar, plan, onVerPlanes }: Props) {
+/** Uno en blanco, con el primer color que no use otro. */
+const espacioNuevo = (recursos: Recurso[]): Recurso => ({
+  id: '', nombre: '', rol: 'Espacio', horario: '', atiende: [], dias: '',
+  color: COLORES_EQUIPO.find(c => !recursos.some(r => r.color === c)) ?? COLORES_EQUIPO[recursos.length % COLORES_EQUIPO.length],
+})
+
+export default function Espacios({ rubro, semana, recursos, turnos, jornada, personas, onGuardar, onBorrar, plan, onVerPlanes, alta = false }: Props) {
   const aviso = avisoDeAgendas(plan, recursos.length)
   const lleno = aviso?.tipo === 'frena'
-  const [editando, setEditando] = useState<Recurso | null>(null)
+  const [editando, setEditando] = useState<Recurso | null>(() => (alta && !lleno ? espacioNuevo(recursos) : null))
   const titulo = espaciosTxt(rubro)
   const uno = rubro.familia === 'salud' ? 'un consultorio' : rubro.familia === 'deporte' ? 'un equipo' : 'una cabina'
   // El ejemplo del campo Nombre al agregar uno: "Cabina 4", "Consultorio 4".
   const ejemplo = `${rubro.familia === 'salud' ? 'Consultorio' : rubro.familia === 'deporte' ? 'Equipo' : 'Cabina'} ${recursos.length + 1}`
-  const nuevo = () => setEditando({ id: '', nombre: '', rol: 'Espacio', color: COLORES_EQUIPO.find(c => !recursos.some(r => r.color === c)) ?? COLORES_EQUIPO[recursos.length % COLORES_EQUIPO.length], horario: '', atiende: [], dias: '' })
+  const nuevo = () => setEditando(espacioNuevo(recursos))
 
   return (
     <div className="rv-pagina">

@@ -44,10 +44,12 @@ interface Props {
   puedeAnotar: boolean
   onCrear: (m: MovimientoNuevo) => Promise<boolean>
   onBorrar: (m: Movimiento) => void
+  /** Se llegó desde el "+" del celular: entra con el formulario abierto. */
+  alta?: boolean
 }
 
-export default function GastosTurnos({ propio, solo, personas, movimientos, error, onReintentar, rango: [desde, hasta], base, descontados, puedeAnotar, onCrear, onBorrar }: Props) {
-  const [nuevo, setNuevo] = useState(false)
+export default function GastosTurnos({ propio, solo, personas, movimientos, error, onReintentar, rango: [desde, hasta], base, descontados, puedeAnotar, onCrear, onBorrar, alta = false }: Props) {
+  const [nuevo, setNuevo] = useState(alta && puedeAnotar)
   const [todos, setTodos] = useState(false)
   const [aBorrar, setABorrar] = useState<string | null>(null)
   if (!movimientos) {
