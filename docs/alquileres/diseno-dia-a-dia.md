@@ -5,7 +5,7 @@ Pedido de Alan (27/12/2026): nada ordinario, un diseño propio, toda la informac
 | Pantalla | Pregunta que contesta en 3 segundos | Idea | Estado |
 |---|---|---|---|
 | Hoy | ¿Qué hago ahora y en qué cabaña? | El tablero de llaves de la recepción | Hecha (`diseno-hoy.jpg`) |
-| Qué hay libre | ¿Le digo que sí, y a cuánto? | El cartel de ruta «HAY LUGAR / COMPLETO»: la respuesta y el total arriba, fechas en una línea, «Mandar por WhatsApp» siempre a mano | Propuesta |
+| Qué hay libre | ¿Le digo que sí, y a cuánto? | El cartel de ruta: HAY LUGAR o COMPLETO, y lo libre como destinos con su precio | Hecha (`diseno-libres.jpg`) |
 | Calendario | ¿Quién está y dónde hay huecos? | La soga de ropa: cada cabaña una soga, cada estadía una sábana; el hueco dice cuántas noches | Hecha (`diseno-calendario.jpg`) |
 | Huéspedes | ¿Quién es y cómo lo trato? | El libro de visitas: un sello por estadía; primero los que están ahora | Propuesta |
 | Estadísticas | ¿Vengo bien este mes? | El mes de ventanas encendidas: una por noche, y una frase con la conclusión | Propuesta |
@@ -35,6 +35,10 @@ Piezas comunes en `admin/facil.tsx`: elegir persona, propiedad (por su llavero),
 ## Calendario
 
 `CalendarioEstadia.tsx` y sus cuentas en `soga.ts`. Se corre con el dedo: una semana en el celular, dos o tres en la computadora. La sábana va del medio del día de llegada al medio del de salida. Seña pendiente: rayada y con un solo broche, amarillo. Tocar un hueco carga la reserva desde ese día; tocar el nombre abre el mes de esa unidad.
+
+## Qué hay libre
+
+`Disponibilidad.tsx`, para los tres modos. Arriba lo que preguntaron, en el medio el cartel, abajo el mensaje y «Mandar por WhatsApp» siempre a la vista en el celular. Si está completo, el cartel ofrece lo más cercano que sí hay. Los mensajes: `respuesta.ts` (por noche) y `respuestaTurnos.ts` (por hora y por bloque).
 
 ## Cómo se guarda
 
