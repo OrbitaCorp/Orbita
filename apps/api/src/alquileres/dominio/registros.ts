@@ -30,6 +30,8 @@ export const ESTADOS = {
   gasto: ['activo'],
   contrato: ['vigente', 'terminado'],
   arreglo: ['pendiente', 'encurso', 'resuelto'],
+  premio: ['usado'],
+  ficha: ['activa'],
 } as const satisfies Record<string, readonly string[]>;
 export type TipoRegistro = keyof typeof ESTADOS;
 export const TIPOS = Object.keys(ESTADOS) as TipoRegistro[];
@@ -48,8 +50,8 @@ export const VUELVEN_SIEMPRE: Partial<Record<TipoRegistro, string[]>> = {
   pack: ['activo'], huesped: ['activo'],
 };
 
-export const UNICO_POR: Partial<Record<TipoRegistro, 'reserva' | 'recurso' | 'recurso-fecha'>> = {
-  jugadores: 'reserva', hoja: 'reserva', plan: 'reserva', entrega: 'reserva', inventario: 'recurso', guia: 'recurso', limpieza: 'recurso-fecha',
+export const UNICO_POR: Partial<Record<TipoRegistro, 'reserva' | 'recurso' | 'recurso-fecha' | 'cliente'>> = {
+  jugadores: 'reserva', hoja: 'reserva', plan: 'reserva', entrega: 'reserva', inventario: 'recurso', guia: 'recurso', limpieza: 'recurso-fecha', premio: 'reserva', ficha: 'cliente',
 };
 
 export interface TurnoDeSerie { fecha: string; reservaId?: string; motivo?: string }
@@ -216,6 +218,18 @@ const LEER: Record<TipoRegistro, (d: Datos) => Datos> = {
     };
   },
   arreglo: (d) => ({ titulo: texto(d.titulo, 'qué hay que arreglar', 160), detalle: textoOpcional(d.detalle, 'el detalle', 2_000), quien: textoOpcional(d.quien, 'quién lo arregla', 120), costo: plataOpcional(d.costo, 'el costo'), resueltoEl: fechaOpcional(d.resueltoEl, 'cuándo se resolvió') }),
+  // Fidelidad: el premio que se usó en una reserva, con qué visitas se pagó (cada una con cuánto puso: 1, o sus noches).
+  premio: (d) => {
+    const usos = lista(d.usos, 'las visitas', 400, (u) => ({ reservaId: referencia(u.reservaId, 'la visita'), cantidad: entero(u.cantidad, 'cuánto suma la visita', 1, 1_000) }));
+    if (usos.length === 0) mal('Faltan las visitas con las que se ganó el premio.');
+    return { clienteId: texto(d.clienteId, 'el cliente', 80), clienteNombre: textoLibre(d.clienteNombre, 'el nombre', 120), descuento: plata(d.descuento, 'el descuento'), usos };
+  },
+  // Faltas: lo que el negocio decidió de una persona. Las faltas mismas son reservas marcadas como ausentes.
+  ficha: (d) => ({
+    clienteId: texto(d.clienteId, 'el cliente', 80), clienteNombre: textoLibre(d.clienteNombre, 'el nombre', 120), telefono: textoLibre(d.telefono, 'el teléfono', 40),
+    bloqueado: cierto(d.bloqueado, 'si está bloqueado'), motivo: textoOpcional(d.motivo, 'el motivo', 300),
+    perdonadas: lista(Array.isArray(d.perdonadas) ? d.perdonadas.map((id: unknown) => ({ id })) : d.perdonadas, 'las faltas perdonadas', 400, (x) => ({ id: referencia(x.id, 'la falta') })).map((x) => x.id),
+  }),
 };
 
 /** `datos` limpio, listo para guardar, o por qué no. */
@@ -232,7 +246,7 @@ export function normalizarDatos(tipo: TipoRegistro, datos: unknown): Resultado<D
 
 /** Lo que cada tipo no puede no tener: de qué reserva, de qué unidad o de qué día es. */
 const EXIGE: Partial<Record<TipoRegistro, ('reservaId' | 'recursoId' | 'fecha')[]>> = {
-  jugadores: ['reservaId'], hoja: ['reservaId'], plan: ['reservaId'], entrega: ['reservaId'], uso: ['reservaId'], huesped: ['reservaId'],
+  jugadores: ['reservaId'], hoja: ['reservaId'], plan: ['reservaId'], entrega: ['reservaId'], uso: ['reservaId'], huesped: ['reservaId'], premio: ['reservaId'],
   inventario: ['recursoId'], guia: ['recursoId'], contrato: ['recursoId'], serie: ['recursoId'], limpieza: ['recursoId', 'fecha'], gasto: ['fecha'], entrada: ['fecha'],
 };
 const FALTA = { reservaId: 'Elegí la reserva.', recursoId: 'Elegí la unidad.', fecha: 'Elegí la fecha.' };
@@ -247,11 +261,12 @@ export function faltaUbicacion(tipo: TipoRegistro, u: Ubicacion): string | null 
 }
 
 /** Lo que no se puede repetir en un negocio para ese tipo; null si puede haber varios. */
-export function claveDe(tipo: TipoRegistro, u: Ubicacion): string | null {
+export function claveDe(tipo: TipoRegistro, u: Ubicacion, datos: Datos = {}): string | null {
   switch (UNICO_POR[tipo]) {
     case 'reserva': return u.reservaId;
     case 'recurso': return u.recursoId;
     case 'recurso-fecha': return `${u.recursoId}:${u.fecha}`;
+    case 'cliente': return typeof datos.clienteId === 'string' ? datos.clienteId : null;
     default: return null;
   }
 }
@@ -259,6 +274,7 @@ export function claveDe(tipo: TipoRegistro, u: Ubicacion): string | null {
 const YA_HAY: Partial<Record<TipoRegistro, string>> = {
   jugadores: 'Esa reserva ya tiene su lista de jugadores.', hoja: 'Esa reserva ya tiene su hoja.', plan: 'Esa reserva ya tiene su plan de cuotas.', entrega: 'Esa reserva ya tiene su entrega.',
   inventario: 'Esa unidad ya tiene su inventario.', guia: 'Esa unidad ya tiene su guía.', limpieza: 'Ya hay una limpieza de esa unidad para ese día.',
+  premio: 'En esa reserva ya se usó un premio.', ficha: 'Esa persona ya tiene su ficha.',
 };
 export const yaHay = (tipo: TipoRegistro) => `${YA_HAY[tipo] ?? 'Eso ya está anotado.'} Recargá la página para verlo.`;
 

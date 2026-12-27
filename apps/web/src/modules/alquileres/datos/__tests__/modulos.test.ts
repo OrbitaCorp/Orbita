@@ -19,9 +19,9 @@ describe('los módulos de cada subrubro', () => {
       expect(ids(r.key).length, r.key).toBeGreaterThan(0)
     }
   })
-  it('todos los módulos los usa alguien de fábrica', () => {
+  it('todos los módulos los usa alguien de fábrica, salvo Fidelidad y Faltas, que siempre los decide el dueño', () => {
     const usados = new Set(RUBROS_ALQUILERES.flatMap(r => ids(r.key)))
-    expect([...MODULOS_ORDEN].filter(m => !usados.has(m))).toEqual([])
+    expect([...MODULOS_ORDEN].filter(m => !usados.has(m))).toEqual(['fidelidad', 'faltas'])
   })
   it('el dueño apaga uno de fábrica y prende uno opcional; lo que no es de su rubro no aparece aunque esté guardado', () => {
     expect(ids('canchas', { lluvia: false, gastos: true, contratos: true })).toEqual(['fijos', 'jugadores', 'consumos', 'gastos'])

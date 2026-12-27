@@ -39,3 +39,12 @@ subrubro prende los suyos.
 - Los subrubros por bloque y por mes todavía no se pueden crear como negocio real: ahí los módulos se ven en la demo.
 - Quedan afuera de esta tanda: precio por persona y vehículo, camas en dormitorio, «pasar el día» en quintas, horarios que
   cruzan la medianoche, índices automáticos (ICL/IPC) y factura ARCA de alquileres.
+
+## Fidelidad y Faltas (idea del 27/12/2026)
+
+Dos módulos más, siempre opcionales: no vienen prendidos en ningún subrubro. Los ofrecen los de por hora y los de por noche.
+
+- **Fidelidad**: cada tantas visitas (o noches), un turno o una noche gratis, o un descuento. Las visitas se cuentan solas; el premio lo aplica el dueño en la reserva que elija y ahí baja el precio. No se aplica solo a propósito: quien reserva por el sitio puede escribir el teléfono de otra persona y gastarle el premio. El cliente no ve su cuenta en el sitio; el dueño le avisa por WhatsApp con un botón.
+- **Faltas**: el dueño marca «No vino» y a esa persona se le anota una falta. Con las del tope (de fábrica, 3 en 6 meses) no puede reservar más por el sitio. El dueño puede perdonar, bloquear a mano y siempre cargarle una reserva desde el panel. Se la reconoce por teléfono, email o cuenta: con otros datos, pasa.
+
+Detalle técnico: `apps/api/src/alquileres/README.md` § Fidelidad y Faltas, y `apps/web/src/modules/alquileres/datos/fidelidad.ts`. No suma migración: usa la tabla `alquileres_registros`.

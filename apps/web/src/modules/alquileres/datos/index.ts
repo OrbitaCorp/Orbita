@@ -23,6 +23,7 @@ import { seSolapan, type Tramo } from '@/lib/reservas/solapamiento'
 import { armarBloques, bloquesLibres, type Bloque } from '@/lib/reservas/disponibilidad'
 import { precioTurnosSeguidos, redondearCien, senaDe, type Extra, type ReglaFranja } from '@/lib/reservas/precio'
 import type { ModulosElegidos } from './modulos'
+import type { ReglaDeFaltas, ReglaDeFidelidad } from './fidelidad'
 import { precioEstadia, precioMensual, salidaDeMeses, type RangoOcupado, type TarifaEstadia, type TarifaMensual } from '@/lib/reservas/estadia'
 
 // ─── El "hoy" de la demo ─────────────────────────────────────────────────────
@@ -383,6 +384,10 @@ export interface NegocioAlquiler {
   equipo: Persona[]
   /** Los módulos que el dueño prendió o apagó (datos/modulos.ts). Sin esto, los de fábrica de su subrubro. */
   modulos?: ModulosElegidos
+  /** Cada cuántas visitas hay premio, y cuál. Vale con el módulo Fidelidad prendido. Sin esto, la de fábrica. */
+  fidelidad?: ReglaDeFidelidad
+  /** Con cuántas faltas no se reserva más por el sitio. Vale con el módulo Faltas prendido. */
+  faltas?: ReglaDeFaltas
 }
 
 // ─── Reservas y clientes ─────────────────────────────────────────────────────
@@ -395,6 +400,8 @@ export const ESTADO_RESERVA: Record<EstadoReserva, { label: string; tono: 'ok' |
   completada: { label: 'Realizada', tono: 'gris' },
   cancelada: { label: 'Cancelada', tono: 'error' },
 }
+/** Cómo se dice una reserva: igual que su estado, salvo la de quien no apareció. */
+export const estadoDe = (r: Pick<Reserva, 'estado' | 'noVino'>) => (r.noVino ? { label: 'No vino', tono: 'error' as const } : ESTADO_RESERVA[r.estado])
 
 export interface Evento {
   /** Quién cumple años (o el nombre del evento). */
@@ -424,6 +431,8 @@ export interface Reserva {
   unidadId: string
   clienteId: string
   estado: EstadoReserva
+  /** No apareció. Va siempre con estado 'cancelada': no cuenta como visita ni ocupa lugar. */
+  noVino?: boolean
   creada: ISO
   /** Por hora y por bloque: el día y el tramo. */
   fecha?: ISO

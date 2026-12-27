@@ -32,9 +32,10 @@ import { panel } from '@/lib/reservasApi/cliente'
 import type { Recurso, Reserva as ReservaApi } from '@/lib/reservasApi/tipos'
 import { sumarDias, type ISO } from '@/lib/reservas/fechas'
 import { NEGOCIOS_DEMO, cuenta, type Bloqueo, type TipoAlquiler } from '../index'
-import { calendarioDeApi, clientesDeReservas, fechaArgentina, ingresoDeApi, negocioDeApi, reservaDeApi, soloPorNoche, tipoDeRecurso, tipoDeRubro } from './mapear'
+import { leerModulos } from '../modulos'
+import { calendarioDeApi, clienteIdDe, clientesDeReservas, fechaArgentina, ingresoDeApi, negocioDeApi, reservaDeApi, soloPorNoche, tipoDeRecurso, tipoDeRubro } from './mapear'
 import { HechoConAviso, motivoDe } from './aviso'
-import { alquileresPanel, type IngresosApi, type ResumenDeGanancias } from './alquileresApi'
+import { alquileresPanel, type IngresosApi, type ResumenDeGanancias, type VisitaApi } from './alquileresApi'
 import type { Registro } from '../registros'
 import { bloqueoDeDia, bloqueoParaApi, calendarioParaApi, cambiosDeCanchas, cambiosDePropiedades, configDeCambio, idDeBloqueo, pasosDeCambio, pedidoDeReserva, recursoDeCancha, recursoDePropiedad, type Turno } from './escribir'
 import type { EscriturasDeModulos, DatosPanelAlquiler, Escrituras, Ganancias, OrigenAlquileres } from './index'
@@ -79,7 +80,7 @@ export async function reservasEntre(desde: ISO, hasta: ISO): Promise<ReservaApi[
 }
 
 /** Lo que trae una carga: lo que el panel dibuja y, para escribir, las reservas tal como las tiene la API. */
-export type CargaApi = Pick<DatosPanelAlquiler, 'tipo' | 'negocio' | 'reservas' | 'clientes' | 'registros'> & {
+export type CargaApi = Pick<DatosPanelAlquiler, 'tipo' | 'negocio' | 'reservas' | 'clientes' | 'registros' | 'historial'> & {
   reservasApi: ReservaApi[]
   /** Lo que se alquila hoy (los recursos activos del modo), tal como los tiene la API: de ahí se sabe si una cancha quedó con el turno de antes. */
   recursosApi: Recurso[]
@@ -104,6 +105,7 @@ export interface Crudo {
   ganancias: IngresosApi | null
   /** null: la API todavía no tiene los módulos. */
   registros?: Registro[] | null
+  visitas?: VisitaApi[]
 }
 
 /**
@@ -137,7 +139,12 @@ export async function traerCrudo(hoy: ISO, reservasYaTraidas?: ReservaApi[]): Pr
     ? await alquileresPanel.ingresos(desde, hasta).catch((e: unknown) => { if ((e as { status?: number } | null)?.status === 404) return null; throw e })
     : null
   const registros = await alquileresPanel.registros().catch((e: unknown) => { if ((e as { status?: number } | null)?.status === 404) return null; throw e })
-  return { hoy, tipo, rubro, negocio, config, recursosTodos, servicios, bloqueos, reservasApi, calendarios, ganancias, registros }
+  // Las visitas de dos años, solo si se usan. Si la API todavía no tiene la ruta, se cuenta con las reservas que hay.
+  const prendidos = leerModulos((config.datos?.alquileres as { modulos?: unknown } | undefined)?.modulos)
+  const visitas = registros && (prendidos.fidelidad || prendidos.faltas)
+    ? await alquileresPanel.visitas().catch((e: unknown) => { if ((e as { status?: number } | null)?.status === 404) return []; throw e })
+    : []
+  return { hoy, tipo, rubro, negocio, config, recursosTodos, servicios, bloqueos, reservasApi, calendarios, ganancias, registros, visitas }
 }
 
 /** Lo que el panel dibuja, armado con lo que trajo la API. Puro: no pide nada. */
@@ -161,6 +168,7 @@ export function armarCarga(c: Crudo): CargaApi {
     reservas: delModo.map(r => reservaDeApi(r, tipo)).filter(r => r !== null),
     clientes: clientesDeReservas(delModo),
     registros: c.registros ?? null,
+    historial: (c.visitas ?? []).map(v => ({ id: v.id, clienteId: clienteIdDe(v), nombre: v.clienteNombre, telefono: v.clienteTelefono ?? '', fecha: v.fecha, noches: v.noches, que: v.falto ? 'falto' as const : 'vino' as const })),
     reservasApi: delModo,
     recursosApi: recursos,
     datosConfig: config.datos ?? null,
@@ -421,6 +429,7 @@ export function escriturasDe(d: CargaApi, traer: Traer): Escrituras & Required<P
         if (paso.tipo === 'pago') quedo = (await w.correr(() => panel.pago(id, { monto: paso.monto, metodo: paso.metodo ?? METODO }))) ?? quedo
         else if (paso.tipo === 'mover') quedo = (await w.correr(() => panel.reprogramar(id, { ...paso.cambio, version: actual.version }))) ?? quedo
         else if (paso.tipo === 'confirmar') quedo = (await w.correr(() => panel.confirmar(id))) ?? quedo
+        else if (paso.tipo === 'ausente') quedo = (await w.correr(() => panel.ausente(id))) ?? quedo
         else if (paso.tipo === 'completar') quedo = (await w.correr(() => panel.completar(id))) ?? quedo
         else {
           // Al cancelar, la API devuelve en `sena` qué pasó con la seña (devuelta, perdida), no cuánto era:
@@ -565,7 +574,7 @@ export const origenApi: OrigenAlquileres = {
     }, [])
     const datos = estado.datos ?? VACIO
     return {
-      tipo: datos.tipo, negocio: datos.negocio, reservas: datos.reservas, clientes: datos.clientes, registros: datos.registros, modulos: modulosDe(recargar),
+      tipo: datos.tipo, negocio: datos.negocio, reservas: datos.reservas, clientes: datos.clientes, registros: datos.registros, historial: datos.historial, modulos: modulosDe(recargar),
       listo: estado.datos !== null, error: estado.error, reintentar, soloLectura: false, version,
       ...escriturasDe(datos, recargar),
       ganancias: gananciasDe(datos, recargar),

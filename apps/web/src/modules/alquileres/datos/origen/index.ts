@@ -19,6 +19,7 @@
 // docs/superpowers/specs/2026-11-18-alquileres-sobre-el-backend-design.md.
 import { createContext, createElement, useContext, type ReactElement, type ReactNode } from 'react'
 import type { Bloqueo, Cliente, NegocioAlquiler, Reserva, TipoAlquiler } from '../index'
+import type { Visita } from '../fidelidad'
 import type { DemoAlquiler, useDemoAlquiler } from '../negocio'
 import type { CambioRegistro, NuevaSerie, NuevoRegistro, Registro } from '../registros'
 import { origenDemo } from './demo'
@@ -64,6 +65,8 @@ export interface DatosPanelAlquiler extends Escrituras {
   clientes: Cliente[]
   /** Lo anotado en los módulos. null: la API todavía no los tiene (el front se publica unos minutos antes) y no se ofrecen. */
   registros: Registro[] | null
+  /** Solo con la API y con Fidelidad o Faltas prendido: quién vino y quién faltó desde hace dos años (las reservas del panel llegan a seis meses). */
+  historial?: Visita[]
   modulos: EscriturasDeModulos
   /** false mientras llegan los datos (en la demo, antes de leer lo guardado en el navegador). */
   listo: boolean

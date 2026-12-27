@@ -7,8 +7,9 @@ import { useState } from 'react'
 import { ArrowRight, CalendarCheck, Contact, MessageCircle, Phone, Search, UserPlus } from 'lucide-react'
 import { MESES, fechaCorta, hhmm, moverMes, partes, rangoTxt } from '@/lib/reservas/fechas'
 import { pesos } from '@/lib/reservas/precio'
-import { ESTADO_RESERVA, HOY, capital, duracionEstadiaTxt, fechaDeReserva, pagadoDe, palabrasDe, unidadPorId, type Cliente, type NegocioAlquiler, type Reserva } from '../datos'
+import { estadoDe, HOY, capital, duracionEstadiaTxt, fechaDeReserva, pagadoDe, palabrasDe, unidadPorId, type Cliente, type NegocioAlquiler, type Reserva } from '../datos'
 import { linkLlamar, linkWhatsApp } from '../datos/textos'
+import { AvisoDeCliente, ChipsDeCliente } from './modulos/situacion'
 import { Chip, Encabezado, Kpi, Modal, Sigla, Vacio } from '@/design-system/reservas/piezas'
 
 interface P {
@@ -76,7 +77,7 @@ export default function Clientes({ negocio, reservas, clientes, abierto, onAbrir
             <tbody>
               {visibles.map(f => (
                 <tr key={f.c.id}>
-                  <td data-label="Nombre"><span className="rv-fila" style={{ gap: 10, flexWrap: 'nowrap' }}><Sigla nombre={f.c.nombre} size={32} /><span style={{ minWidth: 0 }}><span style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.c.nombre}</span><span className="rv-ayuda" style={{ fontWeight: 400 }}>{f.c.telefono}</span></span></span></td>
+                  <td data-label="Nombre"><span className="rv-fila" style={{ gap: 10, flexWrap: 'nowrap' }}><Sigla nombre={f.c.nombre} size={32} /><span style={{ minWidth: 0 }}><span style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.c.nombre}</span><span className="rv-ayuda" style={{ fontWeight: 400 }}>{f.c.telefono}</span> <ChipsDeCliente id={f.c.id} /></span></span></td>
                   <td data-label="Reservas" className="rv-num">{f.cuantas}</td>
                   <td data-label="Última">{f.ultima ? fechaCorta(f.ultima) : '—'}</td>
                   <td data-label="Próxima">{f.proxima ? <Chip tono="ok">{fechaCorta(fechaDeReserva(f.proxima))}</Chip> : <span className="rv-muted">—</span>}</td>
@@ -96,6 +97,7 @@ export default function Clientes({ negocio, reservas, clientes, abierto, onAbrir
           <button type="button" className="rv-btn" onClick={() => onAbrir(null)}>Cerrar</button>
         </>}>
           {fila.c.nota && <p className="rv-nota" style={{ marginBottom: 12 }}>{fila.c.nota}</p>}
+          <AvisoDeCliente id={fila.c.id} />
           <style>{CSS_FICHA}</style>
           <dl className="alcl-resumen">
             <div className="rv-card"><dt className="rv-rotulo">Reservas</dt><dd>{fila.cuantas}</dd></div>
@@ -107,7 +109,7 @@ export default function Clientes({ negocio, reservas, clientes, abierto, onAbrir
             {fila.historial.map(r => (
               <button key={r.id} type="button" className="rv-item" onClick={() => onAbrirReserva(r.id)}>
                 <span className="rv-item-cuerpo"><span className="rv-item-titulo">{unidadPorId(negocio, r.unidadId)?.nombre ?? negocio.nombre}{r.evento ? ` · ${r.evento.agasajado}` : ''}</span><span className="rv-item-sub">{cuando(r)} · {pesos(r.total)}</span></span>
-                <Chip tono={ESTADO_RESERVA[r.estado].tono}>{ESTADO_RESERVA[r.estado].label}</Chip>
+                <Chip tono={estadoDe(r).tono}>{estadoDe(r).label}</Chip>
               </button>
             ))}
             {fila.historial.length === 0 && <p className="rv-ayuda" style={{ margin: '6px 0' }}>Todavía sin reservas.</p>}

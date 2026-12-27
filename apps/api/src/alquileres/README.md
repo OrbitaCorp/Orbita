@@ -80,6 +80,7 @@ turnos fijos contra ese archivo). Migración: `20261227120000_alquileres_registr
 | Ruta | Permiso | Qué hace |
 |---|---|---|
 | `GET registros` | `reservas.view` | `{ data, desde }`. Todo lo que no tiene fecha, lo fechado de los últimos 190 días (`desde`) y, por vieja que sea su fecha, lo que sigue abierto o sin cobrar, los contratos, los packs y **todos los huéspedes** (son datos personales: el dueño tiene que poder verlos y borrarlos). Sin tope de cantidad |
+| `GET visitas` | `reservas.view` | `{ data }`. Quién vino y quién faltó en los últimos dos años, para Fidelidad y Faltas (el panel carga solo seis meses de reservas) |
 | `POST registros` | `reservas.manage` | Anota. 409 si es de los que hay uno solo y ya está |
 | `PATCH registros/:id` `{ version, … }` | `reservas.manage` | Cambia; `datos` va entero. 409 si `version` no es la guardada |
 | `DELETE registros/:id` | `reservas.manage` | Borra. 400 en un equipo sin devolver y en un turno fijo activo |
@@ -124,3 +125,10 @@ Sin wifi ni acceso cargados, `faltaPara` es `null`: no se promete algo que no ha
 El formato con Airbnb en castellano. Los nombres de columna en castellano de `dominio/csv-airbnb.ts`
 son los más probables, no los vistos en un archivo real: cuando llegue el primero, se ajusta esa
 lista (y su test). Si un archivo real no se entiende, la importación lo dice y no guarda nada.
+
+## Fidelidad y Faltas
+
+Dos módulos opcionales. La regla de cada uno la escribe el panel en `ReservaConfig.datos.alquileres` (`fidelidad`, `faltas`) y solo vale con su interruptor en `modulos`.
+
+- **Fidelidad**: el premio lo aplica el negocio en una reserva. Queda un registro `premio` (uno por reserva) con las visitas que gastó, y la rebaja va en el precio de la reserva. Si la reserva se cancela, esas visitas vuelven a contar. La cuenta la hace el panel (`apps/web/src/modules/alquileres/datos/fidelidad.ts`): el servidor no verifica que las visitas alcancen, porque bajar un precio ya pide `reservas.config`.
+- **Faltas**: una falta es una reserva `AUSENTE`. Un registro `ficha` por persona guarda si el negocio la bloqueó y qué faltas perdonó. El freno sí es del servidor: `reservas/reservas-faltas.service.ts`, al reservar, al confirmar una retenida y al anotarse en la espera, solo desde el sitio. Reconoce a la persona por ficha, teléfono (últimos diez números) o email: quien usa otro teléfono y otro email pasa.

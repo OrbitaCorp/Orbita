@@ -57,6 +57,9 @@ export interface IngresoExternoApi {
  */
 export interface ResumenDeGanancias { estadias: number; ultimaImportacion: string | null; hasta: string | null; avisos?: { nombre: string; recursoId: string; estadias: number }[] }
 
+/** Una reserva que ya pasó, para contar visitas y faltas. */
+export interface VisitaApi { id: string; falto: boolean; fecha: string; noches: number; clienteId: string | null; clienteNombre: string; clienteTelefono: string | null; clienteEmail: string | null }
+
 export interface IngresosApi { filas: IngresoExternoApi[]; resumen: ResumenDeGanancias }
 
 /** A qué propiedad corresponde un aviso del archivo; `null` es "no importarlo". */
@@ -86,6 +89,8 @@ export const alquileresPanel = {
   borrarLoDeAirbnb: () => delPanel<{ ok: true; borradas: number }>('/ingresos/airbnb', { method: 'DELETE' }),
   /** Lo anotado en los módulos del subrubro: todo lo que sigue abierto y lo de los últimos meses. */
   registros: () => delPanel<{ data: Registro[] }>('/registros').then(r => r.data.map(sinNulos)),
+  /** Quién vino y quién faltó en los últimos dos años. */
+  visitas: () => delPanel<{ data: VisitaApi[] }>('/visitas').then(r => r.data),
   crearRegistro: (r: NuevoRegistro) => delPanel<Registro>('/registros', conCuerpo(r)).then(sinNulos),
   /** 409 si alguien lo cambió antes (`version`). */
   cambiarRegistro: (id: string, c: CambioRegistro & { version: number }) => delPanel<Registro>(`/registros/${encodeURIComponent(id)}`, conCuerpo(c, 'PATCH')).then(sinNulos),

@@ -5,12 +5,12 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { ReservasCatalogoService } from '../reservas/reservas-catalogo.service';
 import { TRANSACCION_CON_CANDADO } from '../reservas/candado';
-import { fechaYMinutos, sumarDias } from '../reservas/dominio/tiempo';
+import { diasEntre, fechaYMinutos, sumarDias } from '../reservas/dominio/tiempo';
 import {
   claveDe, contratosSePisan, equiposLibres, ESTADOS, estadoValido, faltaUbicacion, guiaParaElHuesped, normalizarDatos, VUELVEN_SIEMPRE, yaHay,
   type Datos, type GuiaPublica, type TipoRegistro, type UsoDeEquipo,
 } from './dominio/registros';
-import { registroDto, type RegistroDto } from './registros.types';
+import { registroDto, type RegistroDto, type VisitaDto } from './registros.types';
 
 // Lo que anotan los módulos de cada subrubro (dominio/registros.ts dice la forma de cada tipo). Reglas:
 //
@@ -77,7 +77,7 @@ export class AlquileresRegistrosService {
     if (r.tipo === 'uso' && reserva && ['CANCELADA', 'VENCIDA'].includes(reserva.estado)) throw new BadRequestException('Esa reserva está cancelada: no se le anotan equipos.');
 
     const guardar = (db: Db) => db.alquilerRegistro.create({
-      data: { businessId, tipo: r.tipo, estado, ...donde, clave: claveDe(r.tipo, donde), datos: datos as Prisma.InputJsonValue, creadoPorMemberId: memberId },
+      data: { businessId, tipo: r.tipo, estado, ...donde, clave: claveDe(r.tipo, donde, datos), datos: datos as Prisma.InputJsonValue, creadoPorMemberId: memberId },
     });
     const creado = await this.sinRepetir(r.tipo, () => {
       if (r.tipo === 'uso' && estado !== 'devuelto') {
@@ -112,7 +112,7 @@ export class AlquileresRegistrosService {
     const guardar = async (db: Db) => {
       const { count } = await db.alquilerRegistro.updateMany({
         where: { id, businessId, version: c.version },
-        data: { estado, fecha: donde.fecha, clave: c.fecha === undefined ? antes.clave : claveDe(tipo, donde), datos: datos as Prisma.InputJsonValue, version: { increment: 1 } },
+        data: { estado, fecha: donde.fecha, clave: c.fecha === undefined && tipo !== 'ficha' ? antes.clave : claveDe(tipo, donde, datos), datos: datos as Prisma.InputJsonValue, version: { increment: 1 } },
       });
       if (count === 0) throw new ConflictException(YA_CAMBIO);
       return this.registro(db, businessId, id);
@@ -164,6 +164,28 @@ export class AlquileresRegistrosService {
     }
     await this.audit?.registrar({ businessId, memberId, entityType: 'alquiler_registro', entityId: id, action: 'DELETE', changes: [{ field: 'tipo', before: r.tipo, after: null }, { field: 'estado', before: r.estado, after: null }] });
     return { ok: true };
+  }
+
+  /**
+   * Quién vino y quién faltó en los últimos dos años, para Fidelidad y Faltas: el panel carga solo seis meses de
+   * reservas y un huésped vuelve una vez por año. Va lo justo para contar, sin plata ni notas.
+   */
+  async visitas(businessId: string, ahora = new Date()): Promise<{ data: VisitaDto[] }> {
+    const filas = await this.prisma.reserva.findMany({
+      where: {
+        businessId, modulo: 'ALQUILERES', inicio: { gte: new Date(ahora.getTime() - 731 * 86_400_000) },
+        OR: [{ estado: { in: ['COMPLETADA', 'AUSENTE'] } }, { estado: 'CONFIRMADA', fin: { lte: ahora } }],
+      },
+      select: { id: true, estado: true, fecha: true, inicio: true, fin: true, clienteId: true, clienteNombre: true, clienteTelefono: true, clienteEmail: true },
+      orderBy: { inicio: 'desc' },
+      take: 20_000,
+    });
+    return {
+      data: filas.map((r) => ({
+        id: r.id, falto: r.estado === 'AUSENTE', fecha: r.fecha, noches: Math.max(0, diasEntre(r.fecha, fechaYMinutos(r.fin).fecha)),
+        clienteId: r.clienteId, clienteNombre: r.clienteNombre, clienteTelefono: r.clienteTelefono, clienteEmail: r.clienteEmail,
+      })),
+    };
   }
 
   /**

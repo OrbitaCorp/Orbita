@@ -6,7 +6,7 @@ import { Search } from 'lucide-react'
 import { rangoTxt } from '@/lib/reservas/fechas'
 import { pesos } from '@/lib/reservas/precio'
 import { Chip, Segmentado, Vacio } from '@/design-system/reservas/piezas'
-import { ESTADO_RESERVA, HOY, clientePorId, codigoDe, pagadoDe, unidadPorId, type Cliente, type NegocioAlquiler, type Reserva } from '../datos'
+import { estadoDe, HOY, clientePorId, codigoDe, pagadoDe, unidadPorId, type Cliente, type NegocioAlquiler, type Reserva } from '../datos'
 
 export type Cuales = 'proximas' | 'pasadas' | 'canceladas'
 const plano = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
@@ -59,7 +59,7 @@ export default function ListaReservas({ negocio, reservas, clientes, onAbrir }: 
                   <span className="rv-item-sub">{unidadPorId(negocio, r.unidadId)?.nombre ?? negocio.nombre} · {rangoTxt(r.entrada!, r.salida!)} · {codigoDe(r)}</span>
                   <span className="rv-item-sub rv-num">{plataDe(r)}</span>
                 </span>
-                <Chip tono={ESTADO_RESERVA[r.estado].tono}>{ESTADO_RESERVA[r.estado].label}</Chip>
+                <Chip tono={estadoDe(r).tono}>{estadoDe(r).label}</Chip>
               </button>
             ))}
           </div>

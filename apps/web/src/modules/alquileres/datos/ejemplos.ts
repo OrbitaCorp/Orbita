@@ -3,8 +3,11 @@
 // ids, así las reservas de ejemplo sirven), con sus nombres, sus precios y lo
 // que ese negocio alquila de verdad.
 import { sumarDias, type ISO } from '@/lib/reservas/fechas'
-import { AHORA, HOY, NEGOCIOS_DEMO, clientePorId, pagadoDe, reservasDe, rubroPorKey, type Cliente, type NegocioAlquiler, type Propiedad, type Reserva, type TipoPropiedad } from './index'
+import { AHORA, HOY, NEGOCIOS_DEMO, CLIENTES, clientePorId, pagadoDe, reservasDe, rubroPorKey, type Cliente, type NegocioAlquiler, type Propiedad, type Reserva, type TipoPropiedad } from './index'
+import { precioEstadia } from '@/lib/reservas/estadia'
 import { armarSerie } from './series'
+import { fidelidadDe, personasDe, usosDelPremio, visitasDe } from './fidelidad'
+import type { ModulosElegidos } from './modulos'
 import type { DatosDe, EstadoDe, Registro, TipoRegistro } from './registros'
 
 /** Cuántos entran en cada unidad de ejemplo. */
@@ -34,8 +37,15 @@ const MOLDES: Record<string, Molde> = {
   'oficina-mes': { nombre: 'Oficinas Plaza', descripcion: 'Oficinas y consultorios por mes.', unidades: [['Oficina 101', '35 m²', 540000], ['Oficina 102', '22 m²', 390000], ['Consultorio 3', 'Con sala de espera', 450000]], tipo: 'Oficina' },
 }
 
+/** Opcionales que la demo muestra prendidos, para poder mirarlos. En un negocio real vienen apagados. */
+const PRENDIDOS: Record<string, ModulosElegidos> = { canchas: { fidelidad: true, faltas: true }, cabana: { fidelidad: true }, casa: { fidelidad: true }, depto: { fidelidad: true } }
+
 /** El negocio de ejemplo de un subrubro. */
 export function negocioDeEjemplo(rubro: string): NegocioAlquiler {
+  const n = elNegocio(rubro)
+  return PRENDIDOS[n.rubro] ? { ...n, modulos: PRENDIDOS[n.rubro] } : n
+}
+function elNegocio(rubro: string): NegocioAlquiler {
   const r = rubroPorKey(rubro)
   const base = NEGOCIOS_DEMO[r.tipo]
   const m = MOLDES[r.key]
@@ -89,11 +99,28 @@ function fijosDeEjemplo(n: NegocioAlquiler, reservas: Reserva[]) {
   return { series, nuevas }
 }
 
+/** Lo que hace falta para mirar Fidelidad y Faltas: quien vuelve siempre, y quien reservó y no vino. */
+function conHistoria(n: NegocioAlquiler, l: Reserva[]): Reserva[] {
+  if (n.modulos?.faltas) {
+    const pasadas = (id: string, k: number) => l.filter(r => r.clienteId === id && r.estado === 'completada').slice(-k).map(r => r.id)
+    const noVino = new Set([...pasadas('k2', 2), ...pasadas('k4', 3)])
+    const deAyer = new Set(l.filter(r => r.fecha === sumarDias(HOY, -1) && r.estado === 'completada' && !noVino.has(r.id)).slice(-3).map(r => r.id))
+    return l.map(r => (noVino.has(r.id) ? { ...r, estado: 'cancelada', noVino: true, saldoPagado: false } : deAyer.has(r.id) ? { ...r, estado: 'confirmada', saldoPagado: false } : r))
+  }
+  const p = n.propiedades[0]
+  const vuelve = l.find(r => r.estado === 'confirmada' && (r.entrada ?? '') > HOY)
+  if (!n.modulos?.fidelidad || !p || !vuelve) return l
+  return [...[-300, -230, -170, -110, -60].map((d, i): Reserva => {
+    const entrada = sumarDias(HOY, d), salida = sumarDias(entrada, 2 + (i % 2))
+    return { id: `rh${i}`, unidadId: p.id, clienteId: vuelve.clienteId, estado: 'completada', creada: sumarDias(entrada, -20), entrada, salida, huespedes: 2, extras: [], total: precioEstadia(entrada, salida, p.tarifa).total, sena: 0, senaPagada: false, saldoPagado: true }
+  }), ...l]
+}
+
 /** Las reservas de ejemplo de un subrubro. Por mes no hay: se administra con contratos. */
 export const reservasDeEjemplo = (rubro: string): Reserva[] => {
   const n = negocioDeEjemplo(rubro)
   if (n.propiedades.length > 0 && n.propiedades.every(p => p.modalidad === 'mes')) return []
-  const base = conEvento(rubro, reservasDe(n))
+  const base = conHistoria(n, conEvento(rubro, reservasDe(n)))
   return [...base, ...fijosDeEjemplo(n, base).nuevas]
 }
 
@@ -150,11 +177,26 @@ export function registrosDeEjemplo(rubro: string): Registro[] {
   }
 
   switch (n.rubro) {
-    case 'canchas':
+    case 'canchas': {
+      // En un mes de demo todos juntan de más: casi todos ya usaron los suyos, y a dos les queda uno listo.
+      const todas = reservasDeEjemplo(rubro)
+      const regla = fidelidadDe(n)
+      const visitas = visitasDe(todas, CLIENTES, HOY, AHORA)
+      for (const [i, c] of CLIENTES.slice(0, 8).entries()) {
+        for (;;) {
+          const p = personasDe(n, visitas, out, todas, HOY).find(x => x.id === c.id)
+          if (!p || p.premios <= (i % 4 === 0 ? 1 : 0)) break
+          const usos = usosDelPremio(p.saldo, regla.cada)
+          const en = p.saldo.at(-1)!.reservaId
+          if (usos.some(u => u.reservaId === en)) break
+          reg('premio', 'usado', { clienteId: c.id, clienteNombre: c.nombre, descuento: n.unidades[0].tarifaHora, usos }, { reservaId: en })
+        }
+      }
       productos([['Agua', 1800], ['Gaseosa', 2800], ['Cerveza', 4000], ['Alquiler de paletas', 5000]])
       cargo(p1, 'Gaseosa', 3, 2800); cargo(p1, 'Agua', 2, 1800, true)
       if (p1) { const parte = Math.round((p1.total - pagadoDe(p1)) / 10); reg('jugadores', 'abierto', { jugadores: Array.from({ length: 10 }, (_, i) => ({ id: `j${i}`, nombre: i === 0 ? quien(p1) : `Jugador ${i + 1}`, monto: parte, pagado: false })) }, { reservaId: p1.id }) }
       break
+    }
     case 'salas-ensayo':
       equipos([['Amplificador de bajo', 2, 4000], ['Teclado', 1, 6000], ['Micrófono', 6, 1500]])
       reg('pack', 'activo', { clienteNombre: 'Los Nísperos', telefono: '3757 55-1203', nombre: '10 horas', horas: 10, precio: 180000, pagado: true, metodo: 'TRANSFERENCIA', vence: sumarDias(HOY, 60), usos: [{ id: 'h1', fecha: sumarDias(HOY, -7), horas: 2 }, { id: 'h2', fecha: sumarDias(HOY, -14), horas: 2 }] })

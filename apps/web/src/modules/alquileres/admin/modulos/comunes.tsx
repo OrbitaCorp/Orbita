@@ -6,6 +6,7 @@ import { pesos } from '@/lib/reservas/precio'
 import { Modal, Selector } from '@/design-system/reservas/piezas'
 import { HOY, METODOS_DE_PAGO, clientePorId, fechaDeReserva, tituloEvento, unidadPorId, type Cliente, type MetodoDePago, type NegocioAlquiler, type Reserva } from '../../datos'
 import type { InfoModulo } from '../../datos/modulos'
+import type { Persona } from '../../datos/fidelidad'
 import type { CambioRegistro, NuevaSerie, NuevoRegistro, Registro, TipoRegistro } from '../../datos/registros'
 import type { Cambiar } from '../CambiosReserva'
 
@@ -28,6 +29,9 @@ export interface PropsModulo {
   /** Cobrar, mover o cancelar la reserva misma (la plata del alquiler va siempre ahí). */
   onCambiarReserva: Cambiar
   onVerReserva: (id: string) => void
+  /** Solo Fidelidad y Faltas: cada persona con lo que juntó y lo que faltó, y cómo guardar la regla. */
+  personas?: Persona[]
+  onConfigurar?: (c: Partial<NegocioAlquiler>, texto?: string) => Promise<string | null>
 }
 
 export const idCorto = () => Math.random().toString(36).slice(2, 9)

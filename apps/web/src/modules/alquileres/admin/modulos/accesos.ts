@@ -4,5 +4,14 @@
 import { createContext } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import type { ModuloId } from '../../datos/modulos'
+import type { Persona } from '../../datos/fidelidad'
 
-export const AccesosDeReserva = createContext<{ accesos: { id: ModuloId; label: string; Icon: LucideIcon }[]; onIr: (id: ModuloId, reservaId: string) => void }>({ accesos: [], onIr: () => {} })
+export interface Accesos {
+  accesos: { id: ModuloId; label: string; Icon: LucideIcon }[]
+  onIr: (id: ModuloId, reservaId: string) => void
+  /** Con Fidelidad o Faltas prendido: quién tiene un premio listo y quién faltó. */
+  personas?: Persona[]
+  conFidelidad?: boolean
+  conFaltas?: boolean
+}
+export const AccesosDeReserva = createContext<Accesos>({ accesos: [], onIr: () => {} })

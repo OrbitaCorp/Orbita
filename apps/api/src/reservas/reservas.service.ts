@@ -8,6 +8,7 @@ import { SIN_LA_SENA, plazoDeLaSena } from './dominio/plazo-sena';
 import { DisponibilidadService, type Modo, type ReglasDelRecurso } from './disponibilidad.service';
 import { ReservasAvisosService } from './reservas-avisos.service';
 import { ReservasAvanzadoService } from './reservas-avanzado.service';
+import { ReservasFaltasService } from './reservas-faltas.service';
 import { ReservasPuntosService } from './reservas-puntos.service';
 import { desdeDonde, ETIQUETA, mensajeTransicion, OCUPAN } from './dominio/estados';
 import { aperturaDelDia, horarioEfectivo, sesionesDelDia, type HorarioSemanal } from './dominio/horario';
@@ -146,6 +147,8 @@ export class ReservasService {
     @Optional() private readonly avanzado?: ReservasAvanzadoService,
     // Los puntos que suma un turno atendido. Opcional por lo mismo.
     @Optional() private readonly puntos?: ReservasPuntosService,
+    // El módulo «Faltas» de Alquileres. Opcional por lo mismo.
+    @Optional() private readonly faltas?: ReservasFaltasService,
   ) {}
 
   // ─── Resolver qué se pide ──────────────────────────────────────────────────
@@ -280,6 +283,8 @@ export class ReservasService {
     if (o.estado !== 'RETENIDA' && !cliente) throw new BadRequestException('Elegí un cliente o cargá sus datos.');
     if (cliente && o.origen === 'TIENDA') await this.verificarTope(businessId, config.maximoActivasPorCliente, cliente, ahora);
     if (cliente && !clienteId) clienteId = await this.vincularCliente(businessId, cliente);
+    // Alquileres: quien juntó faltas o fue bloqueado no reserva solo por el sitio (reservas-faltas.service.ts).
+    if (cliente && o.origen === 'TIENDA' && pedido.modulo === 'ALQUILERES') await this.faltas?.exigirQuePueda(businessId, config.datos, { clienteId, telefono: cliente.telefono, email: cliente.email }, ahora);
 
     // Turnos con la persona ya identificada: el canje de la tarjeta y la regla de faltas (reservas-avanzado.service.ts).
     // Una retenida todavía no tiene a nadie: se aplica al confirmarla (confirmarRetenida).
@@ -420,6 +425,7 @@ export class ReservasService {
     const config = await this.catalogo.configOFalla(businessId, r.modulo);
     await this.verificarTope(businessId, config.maximoActivasPorCliente, cliente, ahora, r.id);
     const clienteId = clienteIdSesion ?? (await this.vincularCliente(businessId, cliente));
+    if (r.modulo === 'ALQUILERES') await this.faltas?.exigirQuePueda(businessId, config.datos, { clienteId, telefono: cliente.telefono, email: cliente.email }, ahora);
     // Recién acá se sabe quién es: el canje de la tarjeta y la regla de faltas de Turnos (como en crear).
     const aj = this.avanzado && r.modulo === 'TURNOS' && clienteId
       ? await this.avanzado.ajustar(businessId, config.datos, { clienteId, servicioId: r.servicioId, precio: Number(r.precio), sena: Number(r.sena), origen: 'TIENDA', salvo: r.id })
@@ -861,6 +867,8 @@ export class ReservasService {
     const yaEsta = await yaEspera(this.prisma);
     if (yaEsta) return { espera: yaEsta, yaEstaba: true };
     const vinculado = clienteId ?? (await this.vincularCliente(businessId, d.cliente));
+    // El que está frenado tampoco entra por la lista de espera: de ahí el lugar se da solo.
+    if (d.modulo === 'ALQUILERES' && o.modo !== 'panel') await this.faltas?.exigirQuePueda(businessId, config.datos, { clienteId: vinculado, telefono, email }, ahora);
     const resultado = await this.prisma.$transaction(
       async (tx) => {
         await this.tomarRecurso(tx, businessId, d.recursoId);

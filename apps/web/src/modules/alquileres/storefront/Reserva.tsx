@@ -47,6 +47,8 @@ interface P {
   reservas: ReservaT[]
   /** La demo: guarda la reserva en el navegador. */
   onReservar?: (r: ReservaT, c: Cliente) => void
+  /** La demo: por qué esa persona no puede reservar (juntó faltas), o null. En el sitio real lo dice la API. */
+  frenar?: (telefono: string) => string | null
   /** El sitio real: manda el pedido a la API (la clave del intento la pone quien lo manda). */
   enviar?: (p: Omit<PedidoSitio, 'clave'>) => Promise<ResultadoPedido>
   /** El sitio real por hora: los horarios de una cancha en un día, como los da el servidor. */
@@ -64,7 +66,7 @@ const DATOS_VACIOS: Datos = { nombre: '', telefono: '', email: '', notas: '', ag
 
 const q1 = (v: unknown) => (typeof v === 'string' ? v : '')
 
-export default function Reserva({ negocio, reservas, onReservar, enviar, horarios, enviarTurno }: P) {
+export default function Reserva({ negocio, reservas, onReservar, frenar, enviar, horarios, enviarTurno }: P) {
   const router = useRouter()
   const { real, ultimoDia, confirmaElNegocio } = useSitio()
   // Nombre de cada grupo de radios y prefijo de los ids que los nombran y describen.
@@ -247,6 +249,8 @@ export default function Reserva({ negocio, reservas, onReservar, enviar, horario
         .finally(() => setEnviando(false))
       return
     }
+    const freno = frenar?.(datos.telefono) ?? null
+    if (freno) { setFallo(freno); return }
     setEnviando(true)
     window.setTimeout(() => {
       const id = `n${Date.now().toString(36)}`

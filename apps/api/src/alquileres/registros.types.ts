@@ -18,3 +18,16 @@ export const registroDto = (r: AlquilerRegistro): RegistroDto => ({
   id: r.id, tipo: r.tipo as TipoRegistro, estado: r.estado, recursoId: r.recursoId, reservaId: r.reservaId, fecha: r.fecha,
   datos: r.datos as Datos, version: r.version, creado: r.createdAt.toISOString(),
 });
+
+/** Una reserva que ya pasó, para contar visitas y faltas. */
+export interface VisitaDto {
+  id: string;
+  falto: boolean;
+  fecha: string;
+  /** 0 en lo que se alquila por hora. */
+  noches: number;
+  clienteId: string | null;
+  clienteNombre: string;
+  clienteTelefono: string | null;
+  clienteEmail: string | null;
+}

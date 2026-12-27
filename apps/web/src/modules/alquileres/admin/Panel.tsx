@@ -34,6 +34,7 @@ import { hayCambiosSinGuardar } from '@/design-system/reservas/sinGuardar'
 import { ruta } from '../storefront/Sitio'
 import { debeCorregirRuta, resolverRuta, seccionesDelRubro, type TabConfiguracion, type Vista } from './navegacion'
 import { AccesosDeReserva } from './modulos/accesos'
+import { personasDe, unirVisitas, visitasDe } from '../datos/fidelidad'
 import { EstiloPanelAlquileres } from './piezas'
 import { reservasDe } from './ListaReservas'
 import { esModulo, infoDeModulo, modulosPrendidos } from '../datos/modulos'
@@ -270,10 +271,14 @@ export default function Panel() {
   const { modulos: mod } = n
   const Pantalla = esModulo(vista) ? MODULOS_PANTALLAS[vista] : null
   /** Desde la ficha de una reserva, a lo que cada módulo tiene anotado de ella. */
+  const prendido = (id: string) => n.registros !== null && modulosPrendidos(negocio).some(m => m.id === id)
+  const conFidelidad = prendido('fidelidad'), conFaltas = prendido('faltas')
+  // Quién juntó para un premio y quién faltó: se cuenta solo si alguno de los dos módulos está prendido.
+  const personas = (conFidelidad || conFaltas) && listo ? personasDe(negocio, unirVisitas(n.historial ?? [], visitasDe(n.reservas, clientes, HOY, AHORA)), n.registros ?? [], n.reservas, HOY) : []
   const accesos = n.registros ? modulosPrendidos(negocio).filter(m => DE_LA_RESERVA.includes(m.id)).map(m => ({ id: m.id, label: m.label, Icon: ICONOS[m.id] })) : []
 
   return (
-    <AccesosDeReserva.Provider value={{ accesos, onIr: (id, reservaId) => irA(id, undefined, { de: reservaId }) }}>
+    <AccesosDeReserva.Provider value={{ accesos, onIr: (id, reservaId) => irA(id, undefined, { de: reservaId }), personas, conFidelidad, conFaltas }}>
     <LayoutPanel producto="Alquileres" negocio={negocio.nombre} rubro={rubroPorKey(negocio.rubro).label} fecha={fechaDelHeader()} items={items} activo={vista} tab={tab} onIr={ir} sitio={real ? '/' : ruta('inicio', tipo)}
       avisos={cargando ? [] : avisos} busqueda={busqueda} buscar={`Buscar ${palabras.clientes === 'eventos' ? 'eventos' : palabras.clientes}, reservas o secciones`} usuario={usuario} pieCuenta={real ? <EspaciosEnReservas /> : undefined} cargando={cargando} sinTira={real}>
       <EstiloPanelAlquileres />
@@ -344,7 +349,7 @@ export default function Panel() {
             <Pantalla key={`${k}:${negocio.rubro}:${vista}:${deReserva ?? ''}`} negocio={negocio} reservas={n.reservas} clientes={clientes} real={real} modulo={infoDeModulo(negocio.rubro, vista)} registros={n.registros ?? []} reservaInicial={deReserva}
               crear={(r, texto) => conMotivo(() => mod.crear(r), texto)} cambiar={(r, c, texto) => conMotivo(() => mod.cambiar(r, c), texto)} borrar={(r, texto) => conMotivo(() => mod.borrar(r), texto)}
               crearSerie={s => conMotivo(() => mod.crearSerie(s), 'Quedó agendado', 'Las próximas semanas ya figuran en la agenda.')} terminarSerie={r => conMotivo(() => mod.terminarSerie(r), 'Quedó terminado', 'Lo que quedaba por delante sin pagar quedó libre.')}
-              onCambiarReserva={cambiar} onVerReserva={verReserva} />
+              onCambiarReserva={cambiar} onVerReserva={verReserva} personas={personas} onConfigurar={(c, texto) => conMotivo(() => n.configurar(tipo, c), texto)} />
           )}
           {vista === 'configuracion' && tab === 'negocio' && <Negocio key={k} negocio={negocio} onGuardar={onGuardar} />}
           {vista === 'configuracion' && tab === 'horarios' && <Horarios key={k} negocio={negocio} onGuardar={onGuardar} />}

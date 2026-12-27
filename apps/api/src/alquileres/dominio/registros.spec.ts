@@ -27,6 +27,8 @@ const EJEMPLOS: Record<TipoRegistro, Record<string, unknown>> = {
   gasto: { concepto: 'Gas', categoria: 'Servicios', monto: 5000, arregloId: 'arr-1' },
   contrato: { inquilino: 'Lucía', telefono: '', email: 'a@b.c', documento: '1', garante: 'Pedro', patente: 'AC1', inicio: '2026-08-01', fin: '2028-08-01', diaPago: 10, precios: [{ desde: '2026-08', monto: 480000 }], expensas: [{ desde: '2026-08', monto: 0 }, { desde: '2026-12', monto: 20000 }], cadaMeses: 4, indice: 'IPC', deposito: 480000, depositoDevueltoEl: '2028-08-02', terminadoEl: '2028-08-01', notas: 'x', pagos: [{ id: 'a', periodo: '2026-08', monto: 480000, metodo: 'EFECTIVO', fecha: '2026-08-05' }] },
   arreglo: { titulo: 'Calefón', detalle: 'Pierde', quien: 'Sosa', costo: 55000, resueltoEl: '2026-12-27' },
+  premio: { clienteId: 'c1', clienteNombre: 'Ana', descuento: 80000, usos: [{ reservaId: 'r1', cantidad: 1 }, { reservaId: 'r2', cantidad: 4 }] },
+  ficha: { clienteId: 'c1', clienteNombre: 'Ana', telefono: '3757', bloqueado: true, motivo: 'No vino', perdonadas: ['r1'] },
 };
 const motivo = (tipo: TipoRegistro, datos: unknown) => { const r = normalizarDatos(tipo, datos); return r.ok ? null : r.motivo; };
 
@@ -103,6 +105,14 @@ describe('estados, ubicación y clave', () => {
     expect(claveDe('guia', u)).toBe('c1');
     expect(claveDe('limpieza', u)).toBe('c1:2026-12-27');
     expect(claveDe('cargo', u)).toBeNull();
+    expect(claveDe('premio', u)).toBe('r1');
+    expect(claveDe('ficha', u, { clienteId: 'k1' })).toBe('k1');
+  });
+
+  it('un premio sin visitas o una lista de perdonadas que no es lista se rechazan', () => {
+    expect(normalizarDatos('premio', { clienteId: 'c1', descuento: 1, usos: [] }).ok).toBe(false);
+    expect(normalizarDatos('ficha', { clienteId: 'c1', perdonadas: 'r1' }).ok).toBe(false);
+    expect(normalizarDatos('ficha', { clienteId: 'c1' })).toEqual({ ok: true, valor: { clienteId: 'c1', clienteNombre: '', telefono: '', bloqueado: false, perdonadas: [] } });
   });
 });
 

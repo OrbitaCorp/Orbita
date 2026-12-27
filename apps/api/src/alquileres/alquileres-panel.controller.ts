@@ -34,6 +34,14 @@ export class AlquileresPanelController {
     return this.registros.listar(m.businessId);
   }
 
+  /** `{ data }`: quién vino y quién faltó en los últimos dos años. */
+  @Get('visitas')
+  @RequirePermission('reservas.view')
+  visitas(@CurrentBusiness() ctx: AuthContext) {
+    const m = assertMemberContext(ctx);
+    return this.registros.visitas(m.businessId);
+  }
+
   @Post('registros')
   @RequirePermission('reservas.manage')
   crearRegistro(@CurrentBusiness() ctx: AuthContext, @Body() dto: CrearRegistroDto) {

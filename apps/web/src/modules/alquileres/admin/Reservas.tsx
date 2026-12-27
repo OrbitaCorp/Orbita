@@ -13,13 +13,15 @@
 // también lo abre Qué hay libre, con lo elegido ya puesto.
 import { useContext, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { AccesosDeReserva } from './modulos/accesos'
+import { AvisoDeCliente, ChipsDeCliente } from './modulos/situacion'
+import { yaEmpezo } from './yaEmpezo'
 import { festejaCumples, preguntaDelEvento } from '../datos'
-import { ArrowRight, Ban, CalendarRange, Check, ChevronLeft, ChevronRight, Lock, MessageCircle, Phone, Plus, Wallet } from 'lucide-react'
+import { ArrowRight, Ban, CalendarRange, Check, ChevronLeft, ChevronRight, Lock, MessageCircle, Phone, Plus, Wallet, UserX } from 'lucide-react'
 import { MESES, diasDelMes, duracionTxt, fechaCorta, fechaLarga, fechaRelativa, hhmm, mesTxt, moverMes, partes, rangoTxt, sumarDias, diaSemana, diasEntre, type ISO } from '@/lib/reservas/fechas'
 import { consecutivasDesde, franjasDelDia } from '@/lib/reservas/disponibilidad'
 import { pesos, precioBloque, precioTurnosSeguidos } from '@/lib/reservas/precio'
 import { motivoNoReservable, motivoNoReservableMes, nochesOcupadas, precioEstadia, precioMensual, salidaMaxima } from '@/lib/reservas/estadia'
-import { AHORA, codigoDe, ESTADO_RESERVA, HOY, aperturaDe, bloqueoEn, bloquesDe, bloquesLibresEn, capital, clientePorId, cuenta, duracionEstadiaTxt, esMensual, fechaDeReserva, mesesTxt, ocupadoDelDia, palabrasDe, rangosOcupados, reservasDelDia, salonDe, senaPara, tituloEvento, unidadPorId, METODOS_DE_PAGO, pagadoDe, type Bloqueo, type Cliente, type MetodoDePago, type NegocioAlquiler, type Reserva } from '../datos'
+import { AHORA, codigoDe, estadoDe, HOY, aperturaDe, bloqueoEn, bloquesDe, bloquesLibresEn, capital, clientePorId, cuenta, duracionEstadiaTxt, esMensual, fechaDeReserva, mesesTxt, ocupadoDelDia, palabrasDe, rangosOcupados, reservasDelDia, salonDe, senaPara, tituloEvento, unidadPorId, METODOS_DE_PAGO, pagadoDe, type Bloqueo, type Cliente, type MetodoDePago, type NegocioAlquiler, type Reserva } from '../datos'
 import { estadiaDelBloqueo } from '../datos/estadisticas'
 import type { IngresoExterno } from '../datos'
 import { CalendarioDia, CalendarioRango, type Rango } from '@/design-system/reservas/Calendario'
@@ -53,13 +55,7 @@ interface P {
   onCargar: () => void
 }
 
-/** Si ya llegó la hora de una reserva: antes no se puede marcar como realizada (la API lo rechaza). */
-export function yaEmpezo(n: Pick<NegocioAlquiler, 'propiedades'>, r: Pick<Reserva, 'unidadId' | 'entrada' | 'fecha' | 'inicio'>, hoy: ISO = HOY, ahora: number = AHORA): boolean {
-  const dia = r.entrada ?? r.fecha
-  if (!dia) return true
-  const desde = r.entrada ? n.propiedades.find(p => p.id === r.unidadId)?.checkIn ?? 0 : r.inicio ?? 0
-  return dia < hoy || (dia === hoy && desde <= ahora)
-}
+export { yaEmpezo }
 
 /** Id para lo que se agenda a mano. Se llama solo desde handlers: Date.now no va en el render. */
 const idNuevo = (prefijo: string) => `${prefijo}${Date.now().toString(36)}`
@@ -245,7 +241,7 @@ function AgendaCanchas({ negocio, reservas, clientes, onAbrir, onNueva, onQuitar
                     <div key={u.id} className="alg-celda" role="gridcell">
                       {r ? (
                         <button type="button" className="alg-reserva" data-estado={r.estado} style={{ height: `calc(${alto * 100}% + ${(alto - 1)}px - 6px)` }} onClick={() => onAbrir(r.id)}>
-                          <b>{nombre(r)}</b><small>{hhmm(r.inicio ?? 0)}–{hhmm(r.fin ?? 0)} · {ESTADO_RESERVA[r.estado].label}</small>
+                          <b>{nombre(r)}</b><small>{hhmm(r.inicio ?? 0)}–{hhmm(r.fin ?? 0)} · {estadoDe(r).label}</small>
                         </button>
                       ) : tapada(u.id, h) ? null : (
                         <button type="button" className="alg-libre" disabled={pasada(h) || !!b} onClick={() => onNueva({ unidadId: u.id, fecha: dia, inicio: h })} aria-label={b ? `${u.nombre} a las ${hhmm(h)}: no disponible` : `Reservar ${u.nombre} a las ${hhmm(h)}`}><Plus size={16} aria-hidden /></button>
@@ -268,7 +264,7 @@ function AgendaCanchas({ negocio, reservas, clientes, onAbrir, onNueva, onQuitar
                       <button key={r.id} type="button" className="rv-item" onClick={() => onAbrir(r.id)}>
                         <span className="rv-num" style={{ width: 96, flexShrink: 0, fontSize: 13 }}>{hhmm(r.inicio ?? 0)}–{hhmm(r.fin ?? 0)}</span>
                         <span className="rv-item-cuerpo"><span className="rv-item-titulo">{nombre(r)}</span></span>
-                        <Chip tono={ESTADO_RESERVA[r.estado].tono}>{ESTADO_RESERVA[r.estado].label}</Chip>
+                        <Chip tono={estadoDe(r).tono}>{estadoDe(r).label}</Chip>
                       </button>
                     ))}
                     {!b && <button type="button" className="rv-item" onClick={() => onNueva({ unidadId: u.id, fecha: dia })} style={{ color: 'var(--color-primary)', fontWeight: 600, minHeight: 44 }}><Plus size={16} aria-hidden /> Agendar en {u.nombre}</button>}
@@ -348,7 +344,7 @@ function AgendaSalones({ negocio, reservas, clientes, onAbrir, onNueva, onQuitar
                         <div className="rv-h2" style={{ marginTop: 4 }}>{tituloEvento(r.evento)}</div>
                         <div className="rv-ayuda">{c?.nombre ?? '—'} · {r.evento?.invitados ?? 0} invitados · {s.paquetes.find(x => x.id === r.paqueteId)?.nombre ?? ''}{r.extras.length ? ` · ${cuenta(r.extras.length, 'extra', 'extras')}` : ''}</div>
                       </div>
-                      <Chip tono={ESTADO_RESERVA[r.estado].tono}>{ESTADO_RESERVA[r.estado].label}</Chip>
+                      <Chip tono={estadoDe(r).tono}>{estadoDe(r).label}</Chip>
                     </div>
                   </button>
                 )
@@ -461,7 +457,7 @@ function Ocupacion({ negocio, reservas, clientes, onAbrir, onNueva, onQuitarBloq
               {proximas.map(r => (
                 <button key={r.id} type="button" className="rv-item" onClick={() => onAbrir(r.id)}>
                   <span className="rv-item-cuerpo"><span className="rv-item-titulo">{quien(r)}</span><span className="rv-item-sub">{rangoTxt(r.entrada!, r.salida!)} · {duracionEstadiaTxt(r)} · {pesos(r.total)}</span></span>
-                  <Chip tono={ESTADO_RESERVA[r.estado].tono}>{ESTADO_RESERVA[r.estado].label}</Chip>
+                  <Chip tono={estadoDe(r).tono}>{estadoDe(r).label}</Chip>
                 </button>
               ))}
               {proximas.length === 0 && <p className="rv-ayuda" style={{ margin: '6px 0' }}>{mensual ? 'Sin contratos en curso ni por venir.' : 'Nada reservado todavía.'}</p>}
@@ -597,7 +593,7 @@ export function Detalle({ negocio, reservas, reserva: r, cliente, onCerrar, onCa
   // En el salón el título es el evento y el salón va en la bajada, para saber en cuál es.
   const bajada = ev && negocio.salones.length > 1 && u ? `${u.nombre} · ${cuando}` : cuando
   // Lo que no se deshace se pregunta antes, en el mismo pie: cancelar, y cerrar una reserva con saldo sin registrar.
-  const [preguntando, setPreguntando] = useState<null | 'cancelar' | 'realizada'>(null)
+  const [preguntando, setPreguntando] = useState<null | 'cancelar' | 'realizada' | 'novino'>(null)
   const [ventana, setVentana] = useState<null | 'pago' | 'mover'>(null)
   const [metodo, setMetodo] = useState<MetodoDePago>('EFECTIVO')
   const debeSaldo = saldo > 0
@@ -626,6 +622,12 @@ export function Detalle({ negocio, reservas, reserva: r, cliente, onCerrar, onCa
         </>
       ) : <button type="button" className="rv-btn rv-btn--peligro" onClick={() => cancelar()}><Ban size={15} aria-hidden /> Sí, cancelar</button>}
     </>
+  ) : preguntando === 'novino' ? (
+    <>
+      <span className="rv-modal-izq rv-ayuda" style={{ color: 'var(--color-text)' }}><b>¿{quien} no vino?</b> Se le anota una falta. No se puede deshacer, pero después podés perdonarla.{cobrado > 0 ? ` Lo que pagó (${pesos(cobrado)}) queda anotado.` : ''}</span>
+      <button type="button" className="rv-btn" onClick={() => setPreguntando(null)} autoFocus>No, volver</button>
+      <button type="button" className="rv-btn rv-btn--peligro" onClick={() => { void onCambiar(r.id, { estado: 'cancelada', noVino: true }, 'Falta anotada'); onCerrar() }}><UserX size={15} aria-hidden /> Sí, no vino</button>
+    </>
   ) : preguntando === 'realizada' ? (
     <>
       <span className="rv-modal-izq rv-ayuda" style={{ color: 'var(--color-text)' }}><b>¿Se cobró el saldo de {pesos(saldo)}?</b></span>
@@ -639,6 +641,7 @@ export function Detalle({ negocio, reservas, reserva: r, cliente, onCerrar, onCa
       {seMueve && <button type="button" className="rv-btn" onClick={() => setVentana('mover')}><CalendarRange size={15} aria-hidden /> Cambiar</button>}
       {r.estado === 'confirmada' && r.deposito && !r.depositoRegistrado && !modulos.accesos.some(m => m.id === 'entrega') ? <button type="button" className="rv-btn" onClick={() => void onCambiar(r.id, { depositoRegistrado: true }, `Depósito de ${pesos(r.deposito ?? 0)} registrado.`)}><Lock size={15} aria-hidden /> Registrar depósito</button> : null}
       {r.estado === 'confirmada' && yaEmpezo(negocio, r) && <button type="button" className="rv-btn rv-btn--primario" onClick={() => (debeSaldo && !mensual ? setPreguntando('realizada') : realizar(true))}><Check size={15} aria-hidden /> {mensual ? 'Terminar contrato' : 'Marcar realizada'}</button>}
+      {modulos.conFaltas && r.estado === 'confirmada' && !mensual && yaEmpezo(negocio, r) && <button type="button" className="rv-btn" onClick={() => setPreguntando('novino')}><UserX size={15} aria-hidden /> No vino</button>}
       {/* Cancelar va último: abajo de todo en celular, a la izquierda en escritorio (ala-ultimo). */}
       {activa && <button type="button" className="rv-btn rv-btn--peligro ala-ultimo" onClick={() => setPreguntando('cancelar')}><Ban size={15} aria-hidden /> Cancelar {mensual ? 'contrato' : 'reserva'}</button>}
       {!activa && <button type="button" className="rv-btn" onClick={onCerrar}>Cerrar</button>}
@@ -650,12 +653,12 @@ export function Detalle({ negocio, reservas, reserva: r, cliente, onCerrar, onCa
     <Modal titulo={ev ? tituloEvento(ev) : u?.nombre ?? negocio.nombre} bajada={bajada} onCerrar={onCerrar} ancho={560}
       pie={pie}>
       <div className="rv-fila" style={{ marginBottom: 12 }}>
-        <Chip tono={ESTADO_RESERVA[r.estado].tono}>{ESTADO_RESERVA[r.estado].label}</Chip>
+        <Chip tono={estadoDe(r).tono}>{estadoDe(r).label}</Chip>
         <span className="rv-rotulo">Código {codigoDe(r)}</span>
       </div>
       <div className="rv-fila" style={{ marginBottom: 10, flexWrap: 'nowrap' }}>
         <Sigla nombre={cliente?.nombre ?? '?'} />
-        <div style={{ minWidth: 0, flex: 1 }}><b style={{ color: 'var(--color-text)' }}>{cliente?.nombre ?? '—'}</b><div className="rv-ayuda">{cliente?.telefono}{cliente?.email ? ` · ${cliente.email}` : ''}</div></div>
+        <div style={{ minWidth: 0, flex: 1 }}><b style={{ color: 'var(--color-text)' }}>{cliente?.nombre ?? '—'}</b> <ChipsDeCliente id={r.clienteId} /><div className="rv-ayuda">{cliente?.telefono}{cliente?.email ? ` · ${cliente.email}` : ''}</div></div>
       </div>
       {(whatsapp || llamar) && (
         <div className="rv-fila" style={{ marginBottom: 10 }}>
@@ -833,6 +836,7 @@ export function NuevaReserva({ negocio, reservas, clientes, pre, onCerrar, onRes
         {clientes.length > 8 && <Campo label={`Buscar ${palabras.cliente}`} value={buscar} onChange={setBuscar} placeholder="Nombre o teléfono" ayuda={buscar ? `${cuenta(filtrados.length, 'coincide', 'coinciden')}.` : undefined} />}
         <Selector label={capital(palabras.cliente)} valor={clienteId} onChange={setClienteId} opciones={[{ id: '', label: 'Elegí a quién' }, { id: 'nuevo', label: '+ Alguien nuevo' }, ...filtrados.map(c => ({ id: c.id, label: `${c.nombre} · ${c.telefono}` }))]} />
         {clienteId === 'nuevo' && <div className="rv-dos"><Campo label="Nombre" value={nuevoNombre} onChange={setNuevoNombre} /><Campo label="Celular" value={nuevoTel} onChange={setNuevoTel} inputMode="tel" /></div>}
+        <AvisoDeCliente id={clienteId} />
         {tipo === 'cancha' && (
           <>
             <div className="rv-dos">
