@@ -65,6 +65,6 @@ describe('el turno fijo', () => {
   it('el mensaje dice que es todas las semanas y el precio de cada vez', () => {
     const t = respuestaDeTurnos(HOY, HOY, [{ nombre: 'Cancha 1', horas: [{ inicio: 1200, precio: 1000 }] }], { hora: 1200, fijo: 'sábados' })
     expect(t).toContain('todos los sábados')
-    expect(t).toContain('cada vez')
+    expect(t).toContain('cada sábado')
   })
 })

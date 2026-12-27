@@ -292,7 +292,7 @@ export default function Panel() {
   return (
     <AccesosDeReserva.Provider value={{ accesos, onIr: (id, reservaId) => irA(id, undefined, { de: reservaId }), personas, conFidelidad, conFaltas, crearSerie: nuevaSerie, crearContrato: nuevoContrato, serieDe }}>
     <LayoutPanel producto="Alquileres" negocio={negocio.nombre} rubro={rubroPorKey(negocio.rubro).label} fecha={fechaDelHeader()} items={items} activo={vista} tab={tab} onIr={ir} sitio={real ? '/' : ruta('inicio', tipo)}
-      avisos={cargando ? [] : avisos} busqueda={busqueda} buscar={`Buscar ${palabras.clientes === 'eventos' ? 'eventos' : palabras.clientes}, reservas o secciones`} usuario={usuario} pieCuenta={real ? <EspaciosEnReservas /> : undefined} cargando={cargando} sinTira={real}>
+      avisos={cargando ? [] : avisos} busqueda={busqueda} buscar={`Buscar ${palabras.clientes === 'eventos' ? 'eventos' : palabras.clientes}, reservas o secciones`} usuario={usuario} pieCuenta={real ? <EspaciosEnReservas /> : undefined} cargando={cargando} sinTira>
       <EstiloPanelAlquileres />
       {n.soloLectura && !n.error && <div style={{ marginBottom: 16 }}><Nota tono="info"><span>Prueba con la API: lo que cambies acá todavía no se guarda.</span></Nota></div>}
       {/* Un guardado que falló por la mitad dejó canchas con el turno o los extras de antes: se dice, y se termina con un toque. */}

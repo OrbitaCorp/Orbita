@@ -168,7 +168,8 @@ function Mensaje({ texto, cuentas = [] }: { texto: string; cuentas?: { nombre: s
     <>
       <section className="car-mensaje" aria-label="La respuesta para mandar">
         <h2>Lo que se manda</h2>
-        <p>{texto}</p>
+        {/* Los asteriscos se ven como los muestra WhatsApp: en negrita. */}
+        <p>{texto.split(/\*([^*\n]+)\*/).map((t, i) => (i % 2 ? <b key={i}>{t}</b> : t))}</p>
         {cuentas.length > 0 && <details><summary>Cómo sale el precio</summary><ul>{cuentas.map(c => <li key={c.nombre}><b>{c.nombre}:</b> {c.cuenta}</li>)}</ul></details>}
         {estado === 'fallo' && <span className="rv-error" role="alert" style={{ display: 'block', marginTop: 8 }}>No se pudo copiar. Mantené apretado el texto para copiarlo.</span>}
       </section>
@@ -304,7 +305,8 @@ function PorHora({ negocio, reservas, onNueva, enlace }: Sub) {
   const filas = negocio.unidades.map(u => ({ u, libres: fijo ? todasLasHoras.filter(f => tomadasDe(u.id, f.inicio).length === 0) : libresDe(u.id, dia) }))
   const casiA = (h: number) => (fijo ? negocio.unidades.map(u => ({ u, tomadas: tomadasDe(u.id, h) })).filter(x => x.tomadas.length > 0 && x.tomadas.length <= 2) : [])
   const casi = hora !== null ? casiA(hora) : []
-  const menos = (t: ISO[]) => `menos el ${t.map(fechaCorta).join(' y el ')}`
+  const fechas = (t: ISO[]) => `el ${t.map(fechaCorta).join(' y el ')}`
+  const menos = (t: ISO[]) => `menos ${fechas(t)}`
   const apertura = aperturaDe(negocio, dia)
   const horas = apertura.length ? franjasDelDia(apertura, [], { paso: negocio.pasoMin, duracion: negocio.duracionMin }).map(f => f.inicio).filter(h => fijo || dia !== HOY || h >= AHORA) : []
   const cuantas = (h: number) => filas.filter(x => x.libres.some(f => f.inicio === h)).length
@@ -315,7 +317,7 @@ function PorHora({ negocio, reservas, onNueva, enlace }: Sub) {
   const cuando = `${fijo ? `Todos los ${diasPlural(diaSemana(dia))}` : dia === HOY ? 'Hoy' : capital(fechaCorta(dia))}${hora !== null ? ` a las ${hhmm(hora)}` : ''}`
   const icono = <span className="car-icono" aria-hidden><Trophy size={20} /></span>
   const cambiarDia = (f: ISO) => { setDia(f); setHora(null) }
-  const texto = respuestaDeTurnos(dia, HOY, [...elegidas.map(({ u, libres }) => ({ nombre: u.nombre, horas: libres.map(f => ({ inicio: f.inicio, precio: precio(u.tarifaHora, f.inicio) })) })), ...casi.map(({ u, tomadas }) => ({ nombre: u.nombre, horas: [{ inicio: hora!, precio: precio(u.tarifaHora, hora!) }], menos: menos(tomadas) }))], { ...(hora !== null ? { hora } : {}), proximo: fijo ? null : proximo, enlace, ...(fijo ? { fijo: diasPlural(diaSemana(dia)) } : {}) })
+  const texto = respuestaDeTurnos(dia, HOY, [...elegidas.map(({ u, libres }) => ({ nombre: u.nombre, detalle: u.detalle, horas: libres.map(f => ({ inicio: f.inicio, precio: precio(u.tarifaHora, f.inicio) })) })), ...casi.map(({ u, tomadas }) => ({ nombre: u.nombre, detalle: u.detalle, horas: [{ inicio: hora!, precio: precio(u.tarifaHora, hora!) }], menos: fechas(tomadas) }))], { duracion: negocio.duracionMin, ...(hora !== null ? { hora } : {}), proximo: fijo ? null : proximo, enlace, ...(fijo ? { fijo: diasPlural(diaSemana(dia)) } : {}) })
   return (
     <>
       <div className="car-pregunta">
@@ -354,7 +356,7 @@ function PorBloque({ negocio, reservas, onNueva, enlace }: Sub) {
   // Los próximos tres días con lugar: para un cumpleaños se busca una fecha, no una hora.
   const cerca = libres.length ? [] : Array.from({ length: 60 }, (_, i) => sumarDias(dia, i + 1)).filter(hay).slice(0, 3)
   const icono = <span className="car-icono" aria-hidden><CalendarDays size={20} /></span>
-  const texto = respuestaDeTurnos(dia, HOY, negocio.salones.flatMap(s => { const l = libresDe(s, dia); return l.length ? [{ nombre: s.nombre, horas: l.map(b => ({ inicio: b.inicio, fin: b.fin })), desde: desde(s) }] : [] }), { proximo: cerca[0] ?? null, enlace })
+  const texto = respuestaDeTurnos(dia, HOY, negocio.salones.flatMap(s => { const l = libresDe(s, dia); return l.length ? [{ nombre: s.nombre, detalle: s.detalle, horas: l.map(b => ({ inicio: b.inicio, fin: b.fin })), desde: desde(s) }] : [] }), { proximo: cerca[0] ?? null, enlace })
   const cuando = dia === HOY ? 'Hoy' : capital(fechaLarga(dia))
   return (
     <>

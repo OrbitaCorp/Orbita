@@ -4,7 +4,7 @@ import { sumarDias } from '@/lib/reservas/fechas'
 import { CLIENTES, HOY, NEGOCIOS_DEMO, type NegocioAlquiler, type Propiedad, type Reserva } from '../../datos'
 import { reservasDeEjemplo, negocioDeEjemplo } from '../../datos/ejemplos'
 import Disponibilidad, { primeraNocheLibre } from '../Disponibilidad'
-import { respuestaDeTurnos } from '../respuestaTurnos'
+import { respuestaDeTurnos, tramos } from '../respuestaTurnos'
 
 vi.mock('next/router', () => ({ useRouter: () => ({ query: {}, push: () => Promise.resolve(true) }) }))
 const d = (n: number) => sumarDias(HOY, n)
@@ -57,11 +57,28 @@ describe('los demás', () => {
 })
 
 describe('la respuesta por turno', () => {
-  const libres = [{ nombre: 'Cancha 1', horas: [{ inicio: 1200, precio: 50000 }, { inicio: 1260, precio: 52000 }] }]
-  it('todos los horarios, o el precio de la hora que preguntaron', () => {
-    expect(respuestaDeTurnos(HOY, HOY, libres)).toBe('¡Hola! Sí, tenemos lugar hoy:\n\n• Cancha 1: 20:00, 21:00')
-    expect(respuestaDeTurnos(HOY, HOY, libres, { hora: 1260, enlace: 'https://x.site' })).toBe('¡Hola! Sí, tenemos lugar hoy a las 21:00:\n\n• Cancha 1: $52.000\n\nReservá acá: https://x.site')
-    expect(respuestaDeTurnos('2026-11-20', HOY, [{ nombre: 'Salón', horas: [{ inicio: 840, fin: 1080 }], desde: 280000 }])).toContain('• Salón: 14:00 a 18:00 (desde $280.000)')
-    expect(respuestaDeTurnos(HOY, HOY, [], { proximo: '2026-11-20' })).toBe('¡Hola! Para hoy no nos queda lugar. Lo más cercano que tenemos es el viernes 20 de noviembre.')
+  const turnos = (...l: [number, number][]) => l.map(([inicio, precio]) => ({ inicio, precio }))
+  const una = { nombre: 'Cancha 1', detalle: 'Fútbol 5', horas: turnos([660, 45000], [720, 45000], [1200, 52000]) }
+  const otra = { nombre: 'Tenis', horas: turnos([1200, 30000]) }
+  it('junta los horarios corridos, también si los turnos se pisan', () => {
+    expect(tramos(turnos([720, 1], [660, 1], [1200, 1]), 60)).toEqual([{ inicio: 660, fin: 780 }, { inicio: 1200, fin: 1260 }])
+    expect(tramos(turnos([600, 1], [630, 1]), 90)).toEqual([{ inicio: 600, fin: 720 }])
+  })
+  it('sin hora: cada lugar en su párrafo, con los tramos y el precio', () => {
+    expect(respuestaDeTurnos(HOY, HOY, [una, otra], { duracion: 60, enlace: 'https://x.site' })).toBe(
+      '¡Hola! Sí, hay lugar *hoy sábado 14 de noviembre*:\n\n*Cancha 1* (Fútbol 5)\nDe 11:00 a 13:00 y de 20:00 a 21:00\nDesde $45.000 el turno\n\n*Tenis*\nDe 20:00 a 21:00\n$30.000 el turno\n\nCada turno dura 1 h.\n¿Cuál querés y a qué hora?\n\nTambién podés reservar acá:\nhttps://x.site')
+  })
+  it('con hora: el precio de esa hora y una pregunta para cerrar', () => {
+    expect(respuestaDeTurnos(HOY, HOY, [una], { hora: 1200, duracion: 60 })).toBe('¡Hola! Sí, hay lugar *hoy sábado 14 de noviembre de 20:00 a 21:00*:\n\n*Cancha 1* (Fútbol 5)\n$52.000\n\n¿Te lo reservo?')
+  })
+  it('turno fijo: las fechas que faltan se dicen una vez si son las mismas en todos', () => {
+    const f = (a: string, b: string) => respuestaDeTurnos(HOY, HOY, [{ ...una, menos: a }, { ...otra, menos: b }], { hora: 1200, duracion: 60, fijo: 'sábados', enlace: 'https://x.site' })
+    expect(f('el 21', 'el 21').match(/el 21/g)).toHaveLength(1)
+    expect(f('el 21', 'el 28')).toContain('$52.000 cada sábado\nNo se puede el 21')
+    expect(f('el 21', 'el 21')).not.toContain('https')
+  })
+  it('un salón muestra cada bloque entero; sin lugar, la fecha más cercana', () => {
+    expect(respuestaDeTurnos('2026-11-20', HOY, [{ nombre: 'Salón', horas: [{ inicio: 840, fin: 1080 }], desde: 280000 }])).toContain('*Salón*\nDe 14:00 a 18:00\nDesde $280.000')
+    expect(respuestaDeTurnos(HOY, HOY, [], { proximo: '2026-11-20' })).toContain('Lo más cerca que tenemos es el *viernes 20 de noviembre*')
   })
 })
