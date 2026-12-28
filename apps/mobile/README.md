@@ -392,7 +392,7 @@ escribió alguien); se ve que hay un aviso, no qué dice.
 ### Lo que falta para que salgan de verdad
 
 Al 28/12/2026 no llegan todavía a ningún teléfono: Android espera a Firebase y el iPhone, a la
-clave de Apple. Son cuentas, no código, salvo publicar lo nuevo de la API y de la web.
+clave de Apple. Son cuentas, no código: la API y la web ya están publicadas.
 
 1. **El proyecto de Expo. Hecho (22/12/2026):** es `@orbita2026s-team/orbita-site`, y su
    `projectId` está en `app.json` (lo escribió `eas init`, junto con `owner` y el `slug`). Es lo
@@ -438,11 +438,12 @@ clave de Apple. Son cuentas, no código, salvo publicar lo nuevo de la API y de 
 
    Sin la clave el teléfono se registra igual y el aviso no llega. La API lo anota en su registro
    (`InvalidCredentials`) cuando sale el aviso siguiente.
-4. **La API en producción.** Lo primero ya está (23/12/2026): la migración
-   `20261222150000_dispositivos_equipo` y los cinco avisos de ese momento. Falta publicar la lista
-   completa: la migración `20261227180000_avisos_del_equipo`, la API y después la web. No hace falta
-   ningún secreto nuevo; `EXPO_ACCESS_TOKEN` solo si se prende la seguridad reforzada en expo.dev
-   (`apps/api/DEPLOYMENT.md` § Notificaciones de la app).
+4. **La API y la web en producción. Hecho (28/12/2026):** las migraciones
+   `20261222150000_dispositivos_equipo` y `20261227180000_avisos_del_equipo`, la API con la lista
+   completa y la pantalla «Notificaciones». No hizo falta ningún secreto nuevo; `EXPO_ACCESS_TOKEN`
+   solo si se prende la seguridad reforzada en expo.dev (`apps/api/DEPLOYMENT.md` § Notificaciones
+   de la app). Dos avisos siguen apagados porque dependen de algo que corre afuera de la API: Órbita
+   caída y el gasto del mes (mismo archivo, § El vigía y § Freno de gasto automático).
 5. **Probarlo en un teléfono de verdad**, con la app en primer plano, en el fondo y cerrada.
 
 Los pasos al día de cada uno: `https://docs.expo.dev/push-notifications/push-notifications-setup/`.

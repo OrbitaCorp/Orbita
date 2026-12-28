@@ -131,8 +131,9 @@ Las capturas se sacan de la cuenta de demostración: datos de ejemplo, nunca de 
 ## Estado al 28/12/2026
 
 - **App Store:** la 1.0.0 (compilación 3) se envió el 24/12 y Apple la aprobó: está publicada como
-  «Órbita Equipo». La 1.0.1 lleva el diseño nuevo de las pantallas propias de la app (arranque, bloqueo,
-  avisos) y capturas nuevas. Las versiones siguientes: subir el número en `app.json` y `package.json`,
+  «Órbita Equipo». La 1.0.1 (compilación 4) se envió a revisión el 28/12: lleva el diseño nuevo de las
+  pantallas propias de la app (arranque, bloqueo, avisos) y capturas nuevas, y se publica sola cuando Apple
+  la apruebe. Las versiones siguientes: subir el número en `app.json` y `package.json`,
   correr `orbita-ios` en Codemagic sobre `main` y elegir esa compilación en App Store Connect.
 - **Google Play:** la 1.0.0 (2) está en la prueba cerrada «Alpha». Google exige 12 testers durante 14 días
   seguidos antes de dejar publicar; sin notificaciones en Android por decisión de Ale.
