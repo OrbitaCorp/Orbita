@@ -67,8 +67,8 @@ de la app, 7 en el navegador). La app no llama a la API ni guarda tokens. Le man
 al equipo (quién escribe, una consulta de soporte, un negocio nuevo, un pago, algo que se cayó): las
 envía la API (`apps/api/src/notificaciones-app/`, `avisos-del-equipo.ts`) y el teléfono queda atado a
 la sesión del superadmin. No son las de los negocios: esas siguen en la campana y el mail de cada
-negocio. Al 28/12/2026 todavía no llegan a ningún teléfono: en Android falta Firebase (en espera por
-decisión de Ale) y en iPhone, la clave de notificaciones de Apple cargada en Expo.
+negocio. En iPhone está todo cargado desde el 28/12/2026 (falta confirmar que una llegue a un
+teléfono de verdad); en Android falta Firebase, en espera por decisión de Ale.
 Todo el detalle: [`apps/mobile/README.md`](apps/mobile/README.md).
 
 Si tocás `apps/web`, esto es lo que la app necesita que siga igual (la tabla completa está en ese
@@ -99,10 +99,12 @@ README, § El contrato con la web):
   `EVENTOS_DEL_EQUIPO` en `apps/api/src/notificaciones-app/avisos-del-equipo.ts`, con su tipo (lo que
   cada persona prende o apaga), cuánto molesta, su canal, la pantalla del superadmin que abre y los
   roles que lo reciben (los que pueden abrir esa pantalla). Se dispara con
-  `await NotificacionesEquipoService.avisar()`, que nunca tira. Lo que escribió alguien va con
+  `await NotificacionesEquipoService.avisar()`, que nunca tira. Cómo se escribe (título corto con qué
+  pasó y con quién, cuerpo con el dato que falta) está junto a `AvisoAlEquipo`. Lo que escribió alguien va con
   `citar()` y la plata con `fmtPesos()`: así se tapan para quien eligió no verlos con el teléfono
   bloqueado. En «Notificaciones», al pie del menú del superadmin (`modules/superadmin/EsteTelefono.tsx`
-  y `avisos/`), cada persona elige cuáles recibe y encuentra las que ya le llegaron.
+  y `avisos/`), cada persona elige cuáles recibe y encuentra las que ya le llegaron. A quien abre la app
+  sin tenerlas activadas se lo dice la web, una vez por día (`avisos/Invitacion.tsx`).
 
 - **Resumen, Negocios (con la ficha) y Soporte también se ven con datos de ejemplo.** Apple y Google
   revisan la app con una cuenta de demostración (rol `REVISOR`): la API le niega todo salvo su

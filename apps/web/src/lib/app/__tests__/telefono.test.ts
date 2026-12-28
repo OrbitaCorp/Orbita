@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  _olvidarUltimoRegistro, esRutaDelEquipo, estadoDelTelefono, normalizar, probarTelefono, registrarTelefono, tokenDelTelefono,
+  _olvidarUltimoRegistro, esRutaDelEquipo, estadoDelTelefono, normalizar, probarEsteTelefono, probarTelefono, registrarTelefono, tokenDelTelefono,
 } from '../telefono'
 
 const TOKEN = 'ExponentPushToken[abcdefghijklmnop]'
@@ -96,6 +96,26 @@ describe('registrar el teléfono con la sesión del superadmin', () => {
     expect(await probarTelefono(TOKEN)).toEqual({ enviado: false, motivo: 'sin-registrar' })
     fetchMock.mockRejectedValueOnce(new Error('sin red'))
     expect(await probarTelefono(TOKEN)).toEqual({ enviado: false, motivo: 'red' })
+  })
+
+  it('si la API todavía no lo tenía, lo registra y prueba otra vez', async () => {
+    const adonde = () => fetchMock.mock.calls.map(([url]) => String(url).split('/').pop())
+    fetchMock.mockResolvedValueOnce(respuesta(200, { enviado: false, motivo: 'sin-registrar' })).mockResolvedValueOnce(respuesta(200, { ok: true })).mockResolvedValueOnce(respuesta(200, { enviado: true }))
+    expect(await probarEsteTelefono(concedido)).toBe(true)
+    expect(adonde()).toEqual(['prueba', 'dispositivo', 'prueba'])
+    // Sin sesión no hay a quién atarlo, y si Apple no la recibió, registrarlo de nuevo no cambia nada.
+    fetchMock.mockReset()
+    fetchMock.mockResolvedValueOnce(respuesta(200, { enviado: false, motivo: 'sin-registrar' })).mockResolvedValueOnce(respuesta(401))
+    expect(await probarEsteTelefono(concedido)).toBe(false)
+    expect(adonde()).toEqual(['prueba', 'dispositivo'])
+    fetchMock.mockReset()
+    fetchMock.mockResolvedValueOnce(respuesta(200, { enviado: false, motivo: 'no-llego' }))
+    expect(await probarEsteTelefono(concedido)).toBe(false)
+    expect(adonde()).toEqual(['prueba'])
+    // Sin token no hay nada que probar.
+    fetchMock.mockReset()
+    expect(await probarEsteTelefono({ ...concedido, token: null })).toBe(false)
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 })
 

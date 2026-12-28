@@ -270,6 +270,7 @@ de esta lista en `apps/web`, hay que mirar acá.**
 | Marketing se abre en una charla (`&canal=whatsapp\|instagram&charla=<id>`) y Soporte, en una consulta (`&consulta=<número>`) | `modules/superadmin/Marketing.tsx`, `BandejaWhatsapp.tsx`, `InstagramBandeja.tsx`, `Soporte.tsx` | Es adonde llevan los avisos. Si la charla o la consulta ya no está, queda la lista. |
 | El teléfono se registra y se da de baja por la web | `pages/api/app/dispositivo.ts`, `pages/api/app/prueba.ts`, `pages/api/auth/logout.ts`, `lib/app/telefono.ts` | La app le cuenta a la página el permiso y el token (`window.__orbitaApp.notificaciones`); la página lo ata a la sesión del superadmin. La app no llama a la API. |
 | «Notificaciones», al pie del menú del superadmin (solo dentro de la app) | `modules/superadmin/EsteTelefono.tsx`, `modules/superadmin/avisos/`, `modules/superadmin/Shell.tsx` | Muestra los avisos que ya llegaron, dice si ese teléfono los recibe (deja activarlos, abrir los ajustes si se apagaron ahí y mandar una prueba) y deja elegir cuáles. |
+| La invitación a activar las notificaciones, al abrir la app | `modules/superadmin/avisos/Invitacion.tsx` y `cuandoInvitar.ts` (en el `Shell`) | Mientras a ese teléfono le falten, la página deja una marca invisible con `aria-modal="true"` (`.sa-invita-la-web`): el guion la lee como un cuadro abierto y así la app no pone encima la invitación suya. Si se saca, salen las dos. |
 | El superadmin tiene **Cerrar sesión** (al pie del menú) | `modules/superadmin/Shell.tsx` | En la app no hay barra de direcciones: sin ese botón no se puede salir ni cambiar de cuenta (queda "Entrar con email y contraseña" del bloqueo). |
 | La página dice que **hay una sesión del equipo**, y si la persona recién entró con su contraseña | `lib/app/cuenta.ts` (en `_app.tsx`, para todas las pantallas) y `pages/app/index.tsx` (la entrada, que es la única que puede decir "recién entró") | La app pide el bloqueo del teléfono antes de mostrar nada ([El bloqueo](#el-bloqueo)). Si la web dejara de avisar, la app igual se traba al ver `/superadmin`, pero un instante más tarde. |
 | La página **cierra la sesión cuando la app se lo pide** (evento `orbitaapp:salir`) y vuelve a `/app` | `lib/app/cuenta.ts` | Es "Entrar con email y contraseña" de la pantalla de bloqueo. Sin esto, quien no puede pasar el bloqueo queda encerrado. |
@@ -316,13 +317,13 @@ la que lleva, según su rol:
 
 | Tipo | Cuándo | Quién lo recibe | Abre |
 |---|---|---|---|
-| Esperan una respuesta | Alguien pide hablar con una persona, Orbi no supo contestarle o vuelve a escribir en una charla que ya es nuestra, por WhatsApp o Instagram. Después, si nadie contesta: a los 30 minutos, a las 2 horas y cuando están por cumplirse las 24 horas de WhatsApp | Todo el equipo | La charla, en Marketing |
-| Escribieron al WhatsApp | Alguien empieza una charla con el WhatsApp de Órbita, o vuelve después de seis horas, aunque le conteste Orbi | Superadmin y marketing | La charla, en Marketing |
+| Conversaciones por responder | Alguien pide hablar con una persona, Orbi no supo contestarle o vuelve a escribir en una charla que ya es nuestra, por WhatsApp o Instagram. Después, si nadie contesta: a los 30 minutos, a las 2 horas y cuando están por cumplirse las 24 horas de WhatsApp | Todo el equipo | La charla, en Marketing |
+| Mensajes de WhatsApp | Alguien empieza una charla con el WhatsApp de Órbita, o vuelve después de seis horas, aunque le conteste Orbi | Superadmin y marketing | La charla, en Marketing |
 | Consultas de soporte | Una nueva, la respuesta de un negocio, o una que lleva más de 4 horas sin contestar | Superadmin y operador | La consulta, en Soporte |
-| Clientes nuevos | Se registró alguien y creó su negocio: qué rubro y de dónde vino | Todo el equipo | La ficha (marketing no la ve: va a Negocios) |
+| Negocios nuevos | Se registró alguien y creó su negocio: qué rubro y de dónde vino | Todo el equipo | La ficha (marketing no la ve: va a Negocios) |
 | Ventas y captación | Un interesado, un lote de captación que terminó o se frenó, una plantilla rechazada, la calidad de nuestro número | Superadmin y marketing | Marketing |
 | Pagos y suscripciones | Entra un pago (el plan, el monto y si es el primero), se rechaza, un negocio queda suspendido o se da de baja (con el motivo, si lo dejó) | Superadmin | La ficha |
-| Para resolver a mano | Un cobro que no se resolvió solo, un dominio pagado que no quedó andando, un CUIT que hay que habilitar | Superadmin | La ficha, Negocios o Dominios |
+| Requieren una acción | Un cobro que no se resolvió solo, un dominio pagado que no quedó andando, un CUIT que hay que habilitar | Superadmin | La ficha, Negocios o Dominios |
 | Fallas y seguridad | Órbita no responde (y cuando vuelve), Orbi no responde o se quedó sin cupo, falló una tarea automática, se cortó una conexión nuestra. Solo a los superadmin: el gasto del mes y un ingreso desde un dispositivo nuevo | Superadmin y operador | La sección que corresponda |
 | Resúmenes | Lo pendiente (todos los días a las 9), cómo cerró el día (a las 21), la semana y Orbi (los lunes) y el mes (el 1) | Superadmin; el de Orbi, también operador | Resumen u Orbi |
 
@@ -334,6 +335,14 @@ Del documento quedan afuera del 33 al 37: contestar desde el aviso y los botones
 en la app y compilarla de nuevo; quién tomó cada charla es un dato que hoy no se guarda; el resumen
 que escribe Orbi es una llamada de IA por aviso; y «algo fuera de lo normal» pide un historial con
 qué comparar.
+
+### Cómo están escritos
+
+El título dice qué pasó y con quién, y con eso alcanza para decidir si hay que abrirla: «Ana pide
+hablar con una persona», «Pago rechazado: Lapacho Deco». El texto suma el dato que falta o lo que
+hay que hacer, en frases cortas y con punto: «Mercado Pago no pudo hacer el débito automático.».
+Sin signos de admiración, sin apodos para las cosas («la plata», «la charla») y sin repetir en el
+texto lo que ya dice el título. La guía está junto a `AvisoAlEquipo`, en `avisos-del-equipo.ts`.
 
 ### Cuánto molestan
 
@@ -367,10 +376,18 @@ que se elige es de la persona y vale para todos sus teléfonos.
 
 ### Cómo funcionan
 
-1. La app consigue el permiso del teléfono y su token de Expo, y se lo cuenta a la página. La
-   primera vez que se ve el superadmin invita a activarlas, explicando para qué son antes de
-   gastar el pedido del sistema; si la persona dice «Ahora no», vuelve a invitar a la semana,
-   hasta tres veces. Después se activan desde «Notificaciones», al pie del menú.
+1. La app consigue el permiso del teléfono y su token de Expo, y se lo cuenta a la página. A quien
+   abre la app sin las notificaciones activadas, la página le muestra un cuadro para activarlas,
+   que explica para qué son antes de gastar el pedido del sistema (pedido de Ale, 28/12/2026). Al
+   aceptar llega una de prueba, y recién ahí dice que quedaron activadas. Si la persona dice «Ahora
+   no», ese día queda una franja arriba de la pantalla y al siguiente el cuadro vuelve. Si el
+   iPhone ya no lo pregunta (una vez le dijeron que no), el cuadro lleva a los ajustes. También se
+   activan desde «Notificaciones», al pie del menú.
+
+   La app trae además una invitación propia (`src/pantallas/InvitacionANotificaciones.tsx`), de
+   antes de la de la web: a los 6 segundos, una vez por semana y hasta tres veces. Hoy la ve solo
+   la cuenta de demostración, porque es la que Apple ya aprobó; en los teléfonos del equipo la
+   tapa la de la web ([El contrato con la web](#el-contrato-con-la-web)).
 2. La web ata ese token a la sesión del superadmin (`/api/app/dispositivo` → `POST
    /app/dispositivos` en la API, tabla `dispositivos_equipo`). La API exige que la sesión sea de
    alguien del equipo: con la de un negocio contesta 401.
@@ -391,8 +408,8 @@ escribió alguien); se ve que hay un aviso, no qué dice.
 
 ### Lo que falta para que salgan de verdad
 
-Al 28/12/2026 no llegan todavía a ningún teléfono: Android espera a Firebase y el iPhone, a la
-clave de Apple. Son cuentas, no código: la API y la web ya están publicadas.
+Al 28/12/2026 el iPhone tiene todo: falta confirmar que una llegue a uno de verdad. Android
+espera a Firebase.
 
 1. **El proyecto de Expo. Hecho (22/12/2026):** es `@orbita2026s-team/orbita-site`, y su
    `projectId` está en `app.json` (lo escribió `eas init`, junto con `owner` y el `slug`). Es lo
@@ -419,16 +436,16 @@ clave de Apple. Son cuentas, no código: la API y la web ya están publicadas.
    - Compilar de nuevo: el archivo de Firebase entra al compilar, no después.
 
    Firebase es gratis para esto.
-3. **iPhone: la clave de notificaciones de Apple (APNs), cargada en Expo.** Es lo único que falta:
-   el identificador y el perfil con notificaciones están desde el 23/12/2026, y la app que está en
-   App Store Connect (1.0.0, compilación 3) ya las trae, así que no hay que compilar de nuevo. La
-   clave no se crea sola, porque el iPhone se compila en Codemagic y no en EAS. Es una vez, y la
-   carga Ale:
+3. **iPhone: la clave de notificaciones de Apple (APNs), cargada en Expo. Hecho (28/12/2026):** la
+   cargó Ale. La app publicada (desde la 1.0.0) ya las trae, así que no hubo que compilar de nuevo.
+   La clave no se creó sola porque el iPhone se compila en Codemagic y no en EAS. Es una vez; si
+   hay que hacerlo de nuevo:
 
    - **Crearla en Apple:** developer.apple.com → Certificates, Identifiers & Profiles → Keys → «+»,
      con «Apple Push Notifications service (APNs)» marcado. El archivo `.p8` se baja una sola vez:
      se guarda como una contraseña y no se commitea nunca. Apple deja tener dos por cuenta, no
      vencen y una sirve para todas las apps: si ya hay una de otra app y está el archivo, se usa esa.
+     **No revocar una que ya existe:** deja sin notificaciones a la app que la use.
    - **Cargarla en Expo:** en una terminal de verdad, desde esta carpeta,
      `npx eas-cli@latest credentials` → iOS → `production` → «Push Notifications: Manage your Apple
      Push Notifications Key». Pide el `.p8`, su Key ID y el Team ID de la cuenta, o iniciar sesión en
@@ -516,7 +533,8 @@ Falta:
       Correo, bajar un archivo de Leads, que «Notificaciones» diga «Sin notificaciones en esta
       versión», y mirar los permisos del APK. La invitación nativa, el permiso del sistema y el
       aviso con la app en el fondo o cerrada se prueban recién con Firebase.
-- [ ] **Que una notificación salga de verdad** por Expo, Firebase y Apple: faltan las cuentas
+- [ ] **Que una notificación llegue a un iPhone de verdad.** La clave de Apple está cargada en Expo
+      desde el 28/12/2026. En Android falta Firebase
       ([Notificaciones](#lo-que-falta-para-que-salgan-de-verdad)).
 - [ ] **Un teléfono Android de verdad:** velocidad con una GPU real, la cámara de verdad, y la
       huella de verdad.
@@ -618,8 +636,8 @@ perfil quedó en Codemagic como `orbita_appstore_push`. En App Store Connect la 
 **«Órbita Equipo»**, porque «Órbita» ya lo usaba otra app; debajo del ícono sigue diciendo
 «Órbita» (sale de `app.json`). En Google Play sí se llama «Órbita».
 
-Para que las notificaciones lleguen a un iPhone falta además cargar en Expo la clave de
-notificaciones de Apple ([cómo](#lo-que-falta-para-que-salgan-de-verdad)).
+Para las notificaciones, Expo tiene además la clave de Apple desde el 28/12/2026
+([cómo se carga](#lo-que-falta-para-que-salgan-de-verdad)).
 
 ### Android: la consola de Google Play
 
@@ -706,8 +724,8 @@ antes de publicar Google exige una prueba cerrada con 12 testers durante 14 día
 6. **Limpiar lo que quedó de la versión anterior:** los `useEnApp()` de las pantallas de Tienda y
    Turnos, y en la API `NotificacionesAppService`, `APP_MEMBER_REFRESH_DAYS` y la tabla
    `dispositivos_app` (en dos pasos: primero el código, después la tabla).
-7. **Las notificaciones del iPhone:** la clave de Apple y probarlas en un teléfono
-   ([lo que falta](#lo-que-falta-para-que-salgan-de-verdad)).
+7. **Las notificaciones del iPhone:** confirmar en un teléfono que llegan, con la app en primer
+   plano, en el fondo y cerrada ([lo que falta](#lo-que-falta-para-que-salgan-de-verdad)).
 8. **Tapar la app en la lista de recientes** (`FLAG_SECURE`) y **actualizaciones sin pasar por las
    tiendas** (`expo-updates`): ideas.
 

@@ -536,6 +536,7 @@ html.dark .mk-hilo .mk-globo:not([data-mio]) > p, .mk-mensajes-tipo .mk-globo > 
   /* Con una charla abierta queda solo la charla, de la barra de arriba a la de abajo. */
   .mk-hilo { height: calc(100dvh - 158px - env(safe-area-inset-bottom, 0px)); min-height: 380px; border-radius: 0; background: var(--color-bg); }
   .sa-pantalla:has(.mk-bandeja[data-abierta="true"]) > :is(.sa-solapas, .sa-segmentos, .sa-aviso, .mk-cuenta, .sa-bloque:not(:has(.mk-bandeja))), .sa-pantalla:has(.mk-bandeja[data-abierta="true"]) > .mk-portada > .mk-claude, .sa-bloque:has(.mk-bandeja[data-abierta="true"]) > .sa-bloque-cab { display: none; }
+  .sa-franja:has(~ .sa-contenido .mk-bandeja[data-abierta="true"]) { display: none; }
   .mk-globo:not([data-mio]) > p { background: var(--color-surface-alt); }
   .mk-hilo-pie { padding: 10px 16px 12px; font-size: 14px; }
   .mk-volver { display: grid; }
