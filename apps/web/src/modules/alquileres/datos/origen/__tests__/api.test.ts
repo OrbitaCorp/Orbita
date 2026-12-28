@@ -74,6 +74,20 @@ describe('reservasEntre', () => {
     // De a 500, el máximo que acepta la API: un complejo con historial son pocos pedidos por carga.
     expect(panel.agenda).toHaveBeenNthCalledWith(2, expect.objectContaining({ modulo: 'ALQUILERES', page: 2, limit: 500 }))
   })
+  it('pide los tramos de a cuatro y los devuelve en orden', async () => {
+    let ahora = 0, tope = 0
+    panel.agenda.mockImplementation(async (q: { desde: string }) => {
+      tope = Math.max(tope, ++ahora)
+      // Los primeros tardan más: aunque lleguen después, van primero.
+      await new Promise(r => setTimeout(r, q.desde < '2026-06' ? 12 : 1))
+      ahora--
+      return { data: [{ id: q.desde }], total: 1 }
+    })
+    const rs = await reservasEntre('2026-01-01', '2027-06-30')
+    expect(tope).toBe(4)
+    expect(rs.map(r => r.id)).toEqual([...rs.map(r => r.id)].sort())
+    expect(rs.length).toBe(panel.agenda.mock.calls.length)
+  })
   it('un tramo con menos de una página es un solo pedido', async () => {
     panel.agenda.mockResolvedValue(pagina(120, 120))
     await reservasEntre('2026-11-01', '2026-11-30')

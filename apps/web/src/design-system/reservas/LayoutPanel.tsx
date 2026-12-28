@@ -496,6 +496,8 @@ export default function LayoutPanel({ producto = '', negocio, rubro, menuNegocio
         ) : <div className="rvp-negocio">{tarjetaNegocio}</div>}
 
         <nav className="rvp-nav" aria-label="Secciones">
+          {/* Todavía no se sabe qué secciones tiene: renglones vacíos, no las de otro rubro. */}
+          {cargando && !items.length && Array.from({ length: 9 }, (_, i) => <span key={i} className="rvp-item" aria-hidden><i style={{ height: 12, width: `${[62, 78, 54, 70, 84, 58, 74, 50, 66][i]}%`, borderRadius: 6, background: 'var(--color-surface-alt)' }} /></span>)}
           {grupos.map(g => (
             <div key={g.nombre} className="rvp-grupo">
               {g.nombre && <div className="rvp-grupo-rotulo">{g.nombre}</div>}

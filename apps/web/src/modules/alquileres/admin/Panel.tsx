@@ -183,7 +183,9 @@ export default function Panel() {
 
   // ── La barra lateral ──
   const pendientes = reservas.filter(x => x.estado === 'pendiente' && fechaDeReserva(x) >= HOY).sort((a, b) => fechaDeReserva(a).localeCompare(fechaDeReserva(b)))
-  const items: ItemNav[] = secciones.map(s => ({ id: s.id, label: s.label, Icon: ICONOS[s.id], grupo: s.grupo, subs: s.subs, badge: !cargando && s.id === 'reservas' && pendientes.length ? pendientes.length : undefined }))
+  // En un negocio real, hasta que llegan los datos no se sabe el rubro: no se muestra el menú de otro.
+  const sinRubro = real && cargando
+  const items: ItemNav[] = sinRubro ? [] : secciones.map(s => ({ id: s.id, label: s.label, Icon: ICONOS[s.id], grupo: s.grupo, subs: s.subs, badge: !cargando && s.id === 'reservas' && pendientes.length ? pendientes.length : undefined }))
   const nombre = (x: Reserva) => clientePorId(x.clienteId, clientes)?.nombre ?? '—'
 
   // ── La campanita: lo que pide atención hoy ──
@@ -296,8 +298,8 @@ export default function Panel() {
 
   return (
     <AccesosDeReserva.Provider value={{ accesos, onIr: (id, reservaId) => irA(id, undefined, { de: reservaId }), personas, conFidelidad, conFaltas, crearSerie: nuevaSerie, crearContrato: nuevoContrato, serieDe, onOfrecer: prendido('huecos') && n.registros ? id => irA('huecos', undefined, { de: id }) : undefined }}>
-    <LayoutPanel producto="Alquileres" negocio={negocio.nombre} rubro={rubroPorKey(negocio.rubro).label} fecha={fechaDelHeader()} items={items} activo={vista} tab={tab} onIr={ir} sitio={real ? '/' : ruta('inicio', tipo)}
-      avisos={cargando ? [] : avisos} busqueda={busqueda} buscar={`Buscar ${palabras.clientes === 'eventos' ? 'eventos' : palabras.clientes}, reservas o secciones`} usuario={usuario} pieCuenta={real ? <EspaciosEnReservas /> : undefined} cargando={cargando} sinTira>
+    <LayoutPanel producto="Alquileres" negocio={negocio.nombre} rubro={sinRubro ? undefined : rubroPorKey(negocio.rubro).label} fecha={fechaDelHeader()} items={items} activo={vista} tab={tab} onIr={ir} sitio={real ? '/' : ruta('inicio', tipo)}
+      avisos={cargando ? [] : avisos} busqueda={busqueda} buscar={sinRubro ? 'Buscar' : `Buscar ${palabras.clientes === 'eventos' ? 'eventos' : palabras.clientes}, reservas o secciones`} usuario={usuario} pieCuenta={real ? <EspaciosEnReservas /> : undefined} cargando={cargando} sinTira>
       <EstiloPanelAlquileres />
       {n.soloLectura && !n.error && <div style={{ marginBottom: 16 }}><Nota tono="info"><span>Prueba con la API: lo que cambies acá todavía no se guarda.</span></Nota></div>}
       {/* Un guardado que falló por la mitad dejó canchas con el turno o los extras de antes: se dice, y se termina con un toque. */}
@@ -311,7 +313,7 @@ export default function Panel() {
       )}
       {n.error ? (
         <Vacio titulo="No pudimos traer los datos del panel" texto={n.error} accion={<button type="button" className="rv-btn rv-btn--sm" onClick={n.reintentar}>Reintentar</button>} />
-      ) : cargando ? <SkeletonVista forma={FORMAS[vista] ?? 'lista'} nombre={nombreVista} /> : (
+      ) : cargando ? <SkeletonVista forma={sinRubro && typeof router.query.vista !== 'string' ? 'lista' : FORMAS[vista] ?? 'lista'} nombre={sinRubro ? 'el panel' : nombreVista} /> : (
         <>
           {/* Airbnb y Órbita tomaron las mismas noches (entraron entre una sincronización y la otra): se dice arriba de todo, con el código. */}
           {(vista === 'reservas' || vista === 'hoy') && real && conflictosDeAirbnb.length > 0 && (

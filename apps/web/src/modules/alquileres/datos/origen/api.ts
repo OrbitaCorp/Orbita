@@ -60,25 +60,36 @@ export function tramosDeFechas(desde: ISO, hasta: ISO, porTramo = DIAS_POR_PEDID
   return tramos
 }
 
+/** Cuántos tramos se piden a la vez: uno por uno, abrir el panel tardaba nueve segundos. */
+const TRAMOS_A_LA_VEZ = 4
+
 /**
  * Las reservas de Alquileres entre dos fechas (incluidas), todas las páginas
- * de cada tramo. De a un pedido por vez, no en paralelo: la API limita a 60
- * pedidos por minuto por IP, y un complejo de canchas con mucho movimiento
- * son varias páginas por tramo.
+ * de cada tramo. Los tramos van de a cuatro; las páginas de un tramo, una
+ * después de la otra (hay que ver cuántas trajo). Son los mismos pedidos que
+ * uno por uno: el tope de la API es por minuto, no por cuántos van juntos.
  */
 export async function reservasEntre(desde: ISO, hasta: ISO): Promise<ReservaApi[]> {
-  const todas: ReservaApi[] = []
-  for (const [d, h] of tramosDeFechas(desde, hasta)) {
-    let delTramo = 0
-    for (let page = 1; ; page++) {
-      const p = await panel.agenda({ modulo: 'ALQUILERES', desde: d, hasta: h, page, limit: POR_PAGINA })
-      todas.push(...p.data)
-      delTramo += p.data.length
-      if (p.data.length < POR_PAGINA || delTramo >= p.total) break
+  const tramos = tramosDeFechas(desde, hasta)
+  const porTramo: ReservaApi[][] = tramos.map(() => [])
+  let sigue = 0
+  const traerTramos = async () => {
+    while (sigue < tramos.length) {
+      const i = sigue++
+      const [d, h] = tramos[i]
+      for (let page = 1; ; page++) {
+        const p = await panel.agenda({ modulo: 'ALQUILERES', desde: d, hasta: h, page, limit: POR_PAGINA })
+        porTramo[i].push(...p.data)
+        if (p.data.length < POR_PAGINA || porTramo[i].length >= p.total) break
+      }
     }
   }
-  return todas
+  await Promise.all(Array.from({ length: Math.min(TRAMOS_A_LA_VEZ, tramos.length) }, traerTramos))
+  return porTramo.flat()
 }
+
+/** Si la API todavía no tiene la ruta (un 404: el front se despliega unos minutos antes), `otro`. Cualquier otra falla se ve. */
+const siExiste = <T, O>(pedido: Promise<T>, otro: O): Promise<T | O> => pedido.catch((e: unknown) => { if ((e as { status?: number } | null)?.status === 404) return otro; throw e })
 
 /** Lo que trae una carga: lo que el panel dibuja y, para escribir, las reservas tal como las tiene la API. */
 export type CargaApi = Pick<DatosPanelAlquiler, 'tipo' | 'negocio' | 'reservas' | 'clientes' | 'registros' | 'historial'> & {
@@ -120,31 +131,28 @@ export interface Crudo {
 export async function traerCrudo(hoy: ISO, reservasYaTraidas?: ReservaApi[]): Promise<Crudo> {
   const desde = sumarDias(hoy, -DIAS_ATRAS)
   const hasta = sumarDias(hoy, DIAS_ADELANTE)
-  const [negocio, config, recursosTodos, servicios, bloqueos, reservasApi, calendarios] = await Promise.all([
-    panelGetBusiness(),
-    panel.config('ALQUILERES'),
+  // Todo sale junto. Lo que depende de otra cosa espera solo eso: las ganancias, saber que es de estadía; las visitas, los módulos prendidos.
+  const pedidoNegocio = panelGetBusiness(), pedidoConfig = panel.config('ALQUILERES'), pedidoRegistros = siExiste(alquileresPanel.registros(), null)
+  const [negocio, config, registros, recursosTodos, servicios, bloqueos, reservasApi, calendarios, ganancias, visitas] = await Promise.all([
+    pedidoNegocio,
+    pedidoConfig,
+    pedidoRegistros,
     // Con los desactivados: sus reservas (las pasadas y las que siguen en pie) no desaparecen del panel.
     panel.recursos('ALQUILERES', true),
     panel.servicios('ALQUILERES'),
     panel.bloqueos('ALQUILERES', desde, hasta),
     reservasYaTraidas ? Promise.resolve(reservasYaTraidas) : reservasEntre(desde, hasta),
-    // Si la API todavía no tiene calendarios (un 404: el front se despliega unos minutos antes), el panel
-    // carga igual. Cualquier otra falla no se esconde como "no hay calendarios": la carga falla y se reintenta.
-    panel.calendarios('ALQUILERES').catch((e: unknown) => { if ((e as { status?: number } | null)?.status === 404) return []; throw e }),
+    siExiste(panel.calendarios('ALQUILERES'), []),
+    // Las ganancias de Airbnb son solo de la estadía.
+    pedidoNegocio.then((n): Promise<IngresosApi | null> | null => (tipoDeRubro(n.subrubros).tipo === 'estadia' ? siExiste(alquileresPanel.ingresos(desde, hasta), null) : null)),
+    // Las visitas de dos años, solo si se usan. Sin la ruta, se cuenta con las reservas que hay.
+    Promise.all([pedidoConfig, pedidoRegistros]).then(([c, r]) => {
+      const prendidos = leerModulos((c?.datos?.alquileres as { modulos?: unknown } | undefined)?.modulos)
+      return r && (prendidos.fidelidad || prendidos.faltas) ? siExiste(alquileresPanel.visitas(), []) : []
+    }),
   ])
   if (!config) throw new Error('Este negocio todavía no tiene Alquileres configurado.')
   const { tipo, rubro } = tipoDeRubro(negocio.subrubros)
-  // Las ganancias de Airbnb son solo de la estadía. Si la API todavía no tiene la ruta (un 404: el front se
-  // despliega unos minutos antes), el panel carga igual, sin ellas; cualquier otra falla se ve.
-  const ganancias: IngresosApi | null = tipo === 'estadia'
-    ? await alquileresPanel.ingresos(desde, hasta).catch((e: unknown) => { if ((e as { status?: number } | null)?.status === 404) return null; throw e })
-    : null
-  const registros = await alquileresPanel.registros().catch((e: unknown) => { if ((e as { status?: number } | null)?.status === 404) return null; throw e })
-  // Las visitas de dos años, solo si se usan. Si la API todavía no tiene la ruta, se cuenta con las reservas que hay.
-  const prendidos = leerModulos((config.datos?.alquileres as { modulos?: unknown } | undefined)?.modulos)
-  const visitas = registros && (prendidos.fidelidad || prendidos.faltas)
-    ? await alquileresPanel.visitas().catch((e: unknown) => { if ((e as { status?: number } | null)?.status === 404) return []; throw e })
-    : []
   return { hoy, tipo, rubro, negocio, config, recursosTodos, servicios, bloqueos, reservasApi, calendarios, ganancias, registros, visitas }
 }
 
