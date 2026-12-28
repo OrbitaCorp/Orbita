@@ -25,7 +25,7 @@ import { mismoGuardado, normalizarGuardado, resolverContenido } from '@/lib/siti
 import type { ObjetivoPrevia } from '@/lib/sitio/previa'
 import { TEMATICA_ORIGINAL, tematicaDeFabrica } from '@/lib/sitio/tematicas'
 import type { ContenidoGuardado, SitioGuardado, Tematica } from '@/lib/sitio/tipos'
-import { ConfirmModal, ErrorBox, Field, Loader, ModalShell, PageHeader, Pill, btnGhost, btnPrimary, dateTime, inputStyle, useFetch } from '../ui'
+import { ConfirmModal, ErrorBox, Field, Loader, ModalShell, PageHeader, Solapas, btnGhost, btnGhostSm, btnPrimary, dateTime, inputStyle, useFetch } from '../ui'
 import { VistaCalendario, type ProgramacionLista } from './Calendario'
 import { EditorDeTematica, type TematicaEnEdicion } from './EditorDeTematica'
 import { FormContenido } from './FormContenido'
@@ -33,8 +33,8 @@ import { FormTematica } from './FormTematica'
 import { VistaHistorial } from './Historial'
 import { VistaPlantillas, type PlantillaGuardada } from './Plantillas'
 import { VistaPrevia, type FocoDePrevia } from './VistaPrevia'
-import { IconoTematica, MuestraTematica } from './piezas'
-import { borrarPendiente, conTematica, guardarPendiente, iconoDe, leerPendiente, resumenDeCambios, situacion, tematicaGuardada } from './estado'
+import { MuestraTematica } from './piezas'
+import { borrarPendiente, conTematica, guardarPendiente, leerPendiente, resumenDeCambios, situacion, tematicaGuardada } from './estado'
 
 type Vista = 'diseno' | 'plantillas' | 'calendario' | 'historial'
 const VISTAS: { id: Vista; nombre: string; Icono: typeof Paintbrush }[] = [
@@ -284,7 +284,7 @@ export function TabSitio({ puedeEditar }: { puedeEditar: boolean }) {
     const encabezado = (
         <PageHeader
             title="Sitio web"
-            subtitle="Editá orbita.site sin desplegar: los textos, las secciones y la temática de cada fecha. Lo que publicás se ve en menos de un minuto."
+            accion="barra"
             action={
                 <a href="/" target="_blank" rel="noopener noreferrer" className="ds-hover" style={{ ...btnGhost, textDecoration: 'none' }}>
                     Ver el sitio <ExternalLink size={14} aria-hidden="true" />
@@ -295,18 +295,18 @@ export function TabSitio({ puedeEditar }: { puedeEditar: boolean }) {
 
     if (falla) {
         return (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+            <div className="sa-pantalla">
                 {encabezado}
                 <ErrorBox
                     msg={falla.status === 404
                         ? 'La API que está corriendo todavía no tiene esta sección: es más vieja que el panel. Cuando se despliegue, aparece sola. Mientras tanto el sitio se ve como siempre.'
                         : 'No se pudo cargar el sitio. Puede ser un corte momentáneo.'}
-                    action={<button type="button" onClick={cargar} className="ds-hover" style={{ ...btnGhost, height: 34 }}>Reintentar</button>}
+                    action={<button type="button" onClick={cargar} className="ds-hover" style={btnGhostSm}>Reintentar</button>}
                 />
             </div>
         )
     }
-    if (!estado || !enPantalla) return <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>{encabezado}<Loader /></div>
+    if (!estado || !enPantalla) return <div className="sa-pantalla">{encabezado}<Loader /></div>
 
     const cambios = resumenDeCambios(enPantalla, publicado)
     const tematicaCambia = !mismoGuardado({ ...publicado, contenido: {} }, { ...normalizarGuardado(enPantalla), contenido: {} })
@@ -315,74 +315,34 @@ export function TabSitio({ puedeEditar }: { puedeEditar: boolean }) {
     const t = enPantalla.tematica
 
     return (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <style>{`
-                .sitio-vistas { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--color-bg); border: 1px solid var(--color-border); overflow-x: auto; scrollbar-width: none; }
-                .sitio-vistas::-webkit-scrollbar { display: none; }
-                /* La barra de guardado queda pegada arriba mientras se edita. Su franja
-                   tiene el color de la página: lo que pasa por debajo no se asoma por el
-                   margen ni por las esquinas redondeadas. Los márgenes negativos
-                   compensan el relleno, así el espaciado del resto no cambia. */
-                .sitio-barra-fondo { position: sticky; top: 0; z-index: 20; margin: -10px 0; padding: 10px 0; background: var(--color-surface); }
-                .sitio-diseno { display: grid; grid-template-columns: minmax(340px, 410px) minmax(0, 1fr); gap: 18px; align-items: start; }
-                .sitio-previa { position: sticky; top: 92px; }
-                /* minmax(0, 1fr) y no 1fr: con 1fr la columna crece hasta el ancho mínimo
-                   de lo que tiene adentro, y el iframe de la vista previa mide 1280 px
-                   (se achica con transform, que no cuenta para el layout). En un celular
-                   la página entera quedaba de 1300 px de ancho. */
-                @media (max-width: 1080px) {
-                    .sitio-diseno { grid-template-columns: minmax(0, 1fr); }
-                    .sitio-previa { position: static; }
-                }
-                @media (max-width: 768px) { .sitio-barra-fondo { top: 64px; } }
-                @keyframes sitioAviso { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
-                @media (prefers-reduced-motion: reduce) { .sitio-aviso { animation: none !important; } }
-            `}</style>
-
+        <div className="sa-pantalla">
             {encabezado}
 
             {/* Qué se ve hoy. Con una programación en curso, la temática publicada NO es la que se ve. */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', fontSize: 13, color: 'var(--color-muted)' }}>
-                <span>
+            <div className="sitio-hoy">
+                {vigente && <b>Hoy se ve «{vigente.nombre}», hasta el {diaEnPalabras(vigente.hasta)}</b>}
+                <p className="sa-nota">
                     {estado.publicadoAt
-                        ? <>Última publicación: <strong style={{ color: 'var(--color-body)', fontWeight: 600 }}>{dateTime(estado.publicadoAt)}</strong>{estado.publicadoPor ? `, por ${estado.publicadoPor}` : ''}.</>
+                        ? <>Última publicación: {dateTime(estado.publicadoAt)}{estado.publicadoPor ? `, por ${estado.publicadoPor}` : ''}.</>
                         : 'Todavía no se publicó nada desde acá: el sitio se ve como viene de fábrica.'}
-                </span>
-                {vigente && <Pill text={`Hoy se ve «${vigente.nombre}», hasta el ${diaEnPalabras(vigente.hasta)}`} tone="green" />}
-                {!puedeEditar && <Pill text="Solo lectura: publicar es de un superadmin" tone="gray" />}
+                    {!puedeEditar && ' Solo lectura: publicar es de un superadmin.'}
+                    <span className="sa-solo-compu"> Lo que publicás se ve en menos de un minuto.</span>
+                </p>
             </div>
 
-            <nav className="sitio-vistas" role="tablist" aria-label="Partes del sitio">
-                {VISTAS.map(v => {
-                    const activa = v.id === vista
-                    const cuenta = v.id === 'plantillas' ? plantillas?.length : v.id === 'calendario' ? vivas : undefined
-                    return (
-                        <button
-                            key={v.id} type="button" role="tab" aria-selected={activa}
-                            onClick={() => irA(v.id)}
-                            className="ds-hover"
-                            style={{
-                                height: 38, padding: '0 14px', borderRadius: 9, border: 'none', fontFamily: 'inherit', fontSize: 13, whiteSpace: 'nowrap', flexShrink: 0,
-                                display: 'inline-flex', alignItems: 'center', gap: 8, fontWeight: activa ? 600 : 500,
-                                background: activa ? 'var(--color-primary-bg)' : 'transparent', color: activa ? 'var(--color-primary)' : 'var(--color-body)',
-                            }}
-                        >
-                            <v.Icono size={15} strokeWidth={1.7} aria-hidden="true" />
-                            {v.nombre}
-                            {cuenta !== undefined && cuenta > 0 && (
-                                <span style={{ minWidth: 18, height: 18, padding: '0 5px', borderRadius: 999, display: 'inline-grid', placeItems: 'center', fontSize: 11, fontWeight: 700, fontFamily: '"Geist Mono", monospace', background: activa ? 'var(--color-primary)' : 'var(--color-surface-alt)', color: activa ? 'var(--color-on-primary)' : 'var(--color-muted)' }}>{cuenta}</span>
-                            )}
-                        </button>
-                    )
-                })}
-            </nav>
+            <Solapas
+                etiqueta="Partes del sitio"
+                valor={vista}
+                onCambiar={irA}
+                opciones={VISTAS.map(v => ({ id: v.id, texto: v.nombre, cuenta: (v.id === 'plantillas' ? plantillas?.length : v.id === 'calendario' ? vivas : undefined) || undefined }))}
+            />
 
             {error && (
                 <ErrorBox
                     msg={error.texto}
                     action={error.conflicto
-                        ? <button type="button" onClick={() => { setError(null); borrarPendiente(); cargar() }} className="ds-hover" style={{ ...btnGhost, height: 34 }}>Ver lo último (se pierden mis cambios)</button>
-                        : <button type="button" onClick={() => setError(null)} className="ds-hover" style={{ ...btnGhost, height: 34 }}>Entendido</button>}
+                        ? <button type="button" onClick={() => { setError(null); borrarPendiente(); cargar() }} className="ds-hover" style={btnGhostSm}>Ver lo último (se pierden mis cambios)</button>
+                        : <button type="button" onClick={() => setError(null)} className="ds-hover" style={btnGhostSm}>Entendido</button>}
                 />
             )}
 
@@ -390,73 +350,72 @@ export function TabSitio({ puedeEditar }: { puedeEditar: boolean }) {
                 <>
                     {/* La barra de guardado: siempre a la vista mientras se edita. */}
                     <div className="sitio-barra-fondo">
-                    <div className="sitio-barra" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '10px 14px', borderRadius: 14, background: 'var(--color-bg)', border: `1px solid ${sit.sinPublicar ? 'var(--color-primary)' : 'var(--color-border)'}`, boxShadow: sit.sinPublicar ? '0 8px 24px rgba(15,23,42,0.10)' : 'var(--shadow-card)' }}>
-                        <div style={{ flex: 1, minWidth: 220, fontSize: 13, lineHeight: 1.45 }} aria-live="polite">
-                            <div style={{ fontWeight: 600, color: 'var(--color-text)' }}>
+                    <div className="st-barra" data-pendiente={sit.sinPublicar ? '' : undefined}>
+                        <div aria-live="polite">
+                            <b>
                                 {!sit.sinPublicar ? 'El editor está igual que lo publicado'
                                     : sit.sinGuardar ? 'Tenés cambios sin guardar'
                                         : 'Hay un borrador guardado, sin publicar'}
-                            </div>
-                            <div style={{ fontSize: 12, color: 'var(--color-muted)' }}>
+                            </b>
+                            <span>
                                 {recuperado ? 'Recuperamos lo que habías dejado a medio escribir en esta pestaña.'
                                     : sit.sinPublicar && !sit.sinGuardar && estado.borradorAt ? `Guardado el ${dateTime(estado.borradorAt)}${estado.borradorPor ? ` por ${estado.borradorPor}` : ''}.`
                                         : sit.sinPublicar ? 'La vista previa los muestra. El sitio no cambia hasta que publiques.'
                                             : 'Cambiá algo y lo ves al lado antes de publicarlo.'}
-                            </div>
+                            </span>
                         </div>
                         {puedeEditar && (
-                            <>
-                                <button type="button" onClick={() => setConfirmacion({ tipo: 'descartar' })} disabled={!sit.sinPublicar || !!ocupado} className="ds-hover" style={{ ...btnGhost, opacity: !sit.sinPublicar || ocupado ? 0.5 : 1 }}>
+                            <span>
+                                <button type="button" onClick={() => setConfirmacion({ tipo: 'descartar' })} disabled={!sit.sinPublicar || !!ocupado}>
                                     <Undo2 size={15} aria-hidden="true" /> Descartar
                                 </button>
-                                <button type="button" onClick={() => void guardarBorrador()} disabled={!sit.sinGuardar || !!ocupado} className="ds-hover" style={{ ...btnGhost, opacity: !sit.sinGuardar || ocupado ? 0.5 : 1 }}>
+                                <button type="button" onClick={() => void guardarBorrador()} disabled={!sit.sinGuardar || !!ocupado}>
                                     <Save size={15} aria-hidden="true" /> {ocupado === 'borrador' ? 'Guardando…' : 'Guardar borrador'}
                                 </button>
-                                <button type="button" onClick={() => setPublicando(true)} disabled={!sit.sinPublicar || !!ocupado} className="ds-hover" style={{ ...btnPrimary, opacity: !sit.sinPublicar || ocupado ? 0.5 : 1 }}>
+                                <button type="button" onClick={() => setPublicando(true)} disabled={!sit.sinPublicar || !!ocupado} className="st-publicar">
                                     <Send size={15} aria-hidden="true" /> Publicar
                                 </button>
-                            </>
+                            </span>
                         )}
                     </div>
                     </div>
 
                     <div className="sitio-diseno">
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
-                            <h3 style={{ margin: '4px 0 0', fontSize: 11, fontWeight: 700, letterSpacing: '0.05em', textTransform: 'uppercase', color: 'var(--color-subtle)' }}>Temática</h3>
-                            <section style={{ background: 'var(--color-bg)', border: '1px solid var(--color-border)', borderRadius: 14, padding: 12, display: 'flex', flexDirection: 'column', gap: 12, boxShadow: 'var(--shadow-card)' }}>
-                                <MuestraTematica tematica={t} alto={92} />
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                                    <span style={{ width: 34, height: 34, borderRadius: 10, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--color-surface)', color: 'var(--color-body)' }}>
-                                        <IconoTematica clave={iconoDe(t)} size={17} />
-                                    </span>
-                                    <div style={{ flex: 1, minWidth: 0 }}>
-                                        <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--color-text)' }}>{t.nombre}</div>
-                                        <div style={{ fontSize: 12, color: 'var(--color-muted)', lineHeight: 1.4 }}>
+                        <div className="sitio-controles">
+                            <section>
+                                <h3 className="sitio-titulo">Temática</h3>
+                                <div className="st-tema">
+                                    <MuestraTematica tematica={t} alto={64} chica />
+                                    <div>
+                                        <b>{t.nombre}</b>
+                                        <p className="sa-nota">
                                             {vigente ? `Es la de siempre. Hoy se ve «${vigente.nombre}», que está programada.` : 'La ambientación del sitio: colores, efecto y anuncio.'}
+                                        </p>
+                                    </div>
+                                    {puedeEditar && (
+                                        <div className="st-acciones">
+                                            <button type="button" onClick={() => irA('plantillas')} className="pr-accion">
+                                                Elegir otra
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => setEnEdicion({ tipo: 'plantilla', id: null, nombre: t.base === 'original' ? '' : `${t.nombre} ${anio}`.slice(0, 60), descripcion: '', tematica: t })}
+                                                className="pr-accion"
+                                                data-quieta=""
+                                                title="Guarda esta temática con un nombre, para usarla o programarla después."
+                                            >
+                                                Guardar como plantilla
+                                            </button>
                                         </div>
-                                    </div>
+                                    )}
                                 </div>
-                                {puedeEditar && (
-                                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                                        <button type="button" onClick={() => irA('plantillas')} className="ds-hover" style={{ ...btnGhost, height: 36, flex: '1 1 auto', whiteSpace: 'nowrap' }}>
-                                            <LayoutTemplate size={15} aria-hidden="true" /> Elegir otra
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => setEnEdicion({ tipo: 'plantilla', id: null, nombre: t.base === 'original' ? '' : `${t.nombre} ${anio}`.slice(0, 60), descripcion: '', tematica: t })}
-                                            className="ds-hover"
-                                            style={{ ...btnGhost, height: 36, flex: '1 1 auto', whiteSpace: 'nowrap' }}
-                                            title="Guarda esta temática con un nombre, para usarla o programarla después."
-                                        >
-                                            <Save size={15} aria-hidden="true" /> Guardar como plantilla
-                                        </button>
-                                    </div>
-                                )}
+                                <FormTematica valor={t} onChange={cambiarTematica} abierta={abierta} onAbrir={setAbierta} soloLectura={!puedeEditar} onFoco={pedirFoco} heroDelContenido={heroDelContenido} />
                             </section>
-                            <FormTematica valor={t} onChange={cambiarTematica} abierta={abierta} onAbrir={setAbierta} soloLectura={!puedeEditar} onFoco={pedirFoco} heroDelContenido={heroDelContenido} />
 
-                            <h3 style={{ margin: '14px 0 0', fontSize: 11, fontWeight: 700, letterSpacing: '0.05em', textTransform: 'uppercase', color: 'var(--color-subtle)' }}>Contenido de siempre</h3>
-                            <FormContenido valor={enPantalla.contenido} onChange={cambiarContenido} abierta={abierta} onAbrir={setAbierta} soloLectura={!puedeEditar} onFoco={pedirFoco} />
+                            <section>
+                                <h3 className="sitio-titulo">Contenido de siempre</h3>
+                                <FormContenido valor={enPantalla.contenido} onChange={cambiarContenido} abierta={abierta} onAbrir={setAbierta} soloLectura={!puedeEditar} onFoco={pedirFoco} />
+                            </section>
                         </div>
 
                         <div className="sitio-previa">
@@ -464,7 +423,7 @@ export function TabSitio({ puedeEditar }: { puedeEditar: boolean }) {
                                 sitio={enPantalla}
                                 publicado={sit.sinPublicar || vigente ? enElSitioHoy : null}
                                 foco={foco}
-                                alto="calc(100vh - 104px)"
+                                alto="calc(100vh - 100px)"
                             />
                         </div>
                     </div>
@@ -515,22 +474,22 @@ export function TabSitio({ puedeEditar }: { puedeEditar: boolean }) {
 
             {publicando && (
                 <ModalShell title="Publicar en orbita.site" onClose={() => { if (!ocupado) setPublicando(false) }} cerrarAlClickAfuera={false} ancho={500}>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                    <div className="sa-formulario">
                         <div>
-                            <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text)', marginBottom: 8 }}>Qué cambia</div>
-                            <ul style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 5, fontSize: 13, color: 'var(--color-body)', lineHeight: 1.45 }}>
+                            <h4 className="sa-subtitulo">Qué cambia</h4>
+                            <ul className="sa-cambios" style={{ marginTop: 8 }}>
                                 {cambios.map(c => <li key={c}>{c}</li>)}
                             </ul>
                         </div>
                         {vigente && tematicaCambia && (
-                            <p style={{ margin: 0, padding: '10px 12px', borderRadius: 10, background: 'var(--color-warning-bg)', color: 'var(--color-warning)', fontSize: 12.5, lineHeight: 1.5 }}>
+                            <div className="sa-aviso" data-tono="amber"><span>
                                 Hoy el sitio muestra «{vigente.nombre}», que está programada hasta el {diaEnPalabras(vigente.hasta)}. Los cambios de contenido se ven enseguida; los de temática, cuando termine esa programación.
-                            </p>
+                            </span></div>
                         )}
                         <Field label="Nota para el historial (opcional)" hint="Una línea para reconocer esta publicación si después hay que volver a ella.">
                             <input className="ds-field" value={nota} maxLength={200} onChange={e => setNota(e.target.value)} placeholder="Navidad: anuncio y colores" style={{ ...inputStyle, width: '100%' }} />
                         </Field>
-                        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                        <div className="sa-acciones">
                             <button type="button" onClick={() => setPublicando(false)} disabled={!!ocupado} className="ds-hover" style={btnGhost}>Cancelar</button>
                             <button type="button" onClick={() => void publicar()} disabled={!!ocupado} className="ds-hover" style={{ ...btnPrimary, opacity: ocupado ? 0.7 : 1 }}>
                                 <Send size={15} aria-hidden="true" /> {ocupado === 'publicar' ? 'Publicando…' : 'Publicar ahora'}
@@ -571,7 +530,7 @@ export function TabSitio({ puedeEditar }: { puedeEditar: boolean }) {
             )}
 
             {aviso && (
-                <div role="status" className="sitio-aviso" style={{ position: 'fixed', left: '50%', bottom: 24, transform: 'translateX(-50%)', zIndex: 96, maxWidth: 'min(560px, calc(100vw - 32px))', padding: '11px 16px', borderRadius: 12, background: 'var(--color-text)', color: 'var(--color-bg)', fontSize: 13.5, fontWeight: 500, lineHeight: 1.4, boxShadow: '0 10px 30px rgba(15,23,42,0.28)', animation: 'sitioAviso 220ms ease-out' }}>
+                <div role="status" className="sitio-aviso st-aviso">
                     {aviso}
                 </div>
             )}

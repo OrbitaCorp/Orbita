@@ -40,16 +40,19 @@ export function ArcaCard({ businessId }: { businessId: string }) {
       title="Facturación ARCA"
       subtitle={fila.habilitadaAt ? 'CUIT habilitado para emitir' : 'Pendiente: aceptá la delegación en ARCA y confirmá que el CUIT es de este negocio'}
       action={
-        <button className="ds-hover" style={btnGhostSm} disabled={guardando} onClick={() => cambiar(!fila.habilitadaAt)}>
+        // Habilitar es lo que hay que hacer y es un botón; deshabilitar casi nunca hace falta y queda como texto.
+        <button className={fila.habilitadaAt ? 'cl-texto' : 'ds-hover'} style={fila.habilitadaAt ? undefined : btnGhostSm} disabled={guardando} onClick={() => cambiar(!fila.habilitadaAt)}>
           {fila.habilitadaAt ? 'Deshabilitar' : guardando ? 'Comprobando en ARCA…' : 'Habilitar CUIT'}
         </button>
       }
     >
-      <div style={{ fontSize: 13.5, color: 'var(--color-body)' }}>
-        {fila.razonSocial} · CUIT {fila.cuit} · punto de venta {fila.puntoVenta}
-      </div>
-      {aviso && <div role="status" style={{ fontSize: 13, color: 'var(--color-body)', marginTop: 8 }}>{aviso}</div>}
-      {error && <div role="alert" style={{ fontSize: 13, color: 'var(--color-error)', marginTop: 8 }}>{error}</div>}
+      <dl className="sa-datos">
+        <div><dt>Razón social</dt><dd>{fila.razonSocial}</dd></div>
+        <div><dt>CUIT</dt><dd>{fila.cuit}</dd></div>
+        <div><dt>Punto de venta</dt><dd>{fila.puntoVenta}</dd></div>
+      </dl>
+      {aviso && <div role="status" className="sa-nota" style={{ marginTop: 10 }}>{aviso}</div>}
+      {error && <div role="alert" className="sa-nota" style={{ marginTop: 10, color: 'var(--chip-error-fg)' }}>{error}</div>}
     </Card>
   )
 }

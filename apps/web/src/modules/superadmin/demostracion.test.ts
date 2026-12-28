@@ -64,9 +64,9 @@ describe('navDelRol', () => {
       expect(ids(NAV), seccion).toContain(seccion)
     }
     // Marketing: sus cuatro, y «Sitio web» solo si se lo habilitaron.
-    expect(ids(navDelRol('MARKETING'))).toEqual(['resumen', 'negocios', 'correo', 'marketing'])
-    expect(ids(navDelRol('MARKETING', ['sitio']))).toEqual(['resumen', 'sitio', 'negocios', 'correo', 'marketing'])
-    expect(ids(navDelRol('MARKETING', ['otro']))).toEqual(['resumen', 'negocios', 'correo', 'marketing'])
+    expect(ids(navDelRol('MARKETING'))).toEqual(['resumen', 'negocios', 'marketing', 'correo'])
+    expect(ids(navDelRol('MARKETING', ['sitio']))).toEqual(['resumen', 'negocios', 'marketing', 'correo', 'sitio'])
+    expect(ids(navDelRol('MARKETING', ['otro']))).toEqual(['resumen', 'negocios', 'marketing', 'correo'])
   })
 })
 
@@ -88,7 +88,7 @@ describe('que se note que es una demostración', () => {
   })
 
   it('el aviso usa los colores del tema: nada fijo que se rompa en oscuro', () => {
-    const estilo = /\.sa-demo \{([^}]*)\}/.exec(leer('Shell.tsx'))?.[1] ?? ''
+    const estilo = /\.sa-demo \{([^}]*)\}/.exec(leer('estilo.ts'))?.[1] ?? ''
     expect(estilo).toContain('position: sticky')
     expect(estilo).toContain('color: var(--chip-warning-fg)')
     expect(estilo).toContain('var(--color-warning-bg)')
@@ -148,7 +148,7 @@ describe('el tablero con la cuenta de demostración', () => {
     estado.user = admin('MARKETING')
     estado.query = {}
     const marketing = renderToStaticMarkup(createElement(SuperAdminDashboard))
-    expect(menuDe(marketing)).toEqual(['Resumen', 'Negocios', 'Correo', 'Marketing', 'Cerrar sesión'])
+    expect(menuDe(marketing)).toEqual(['Resumen', 'Negocios', 'Marketing', 'Correo', 'Cerrar sesión'])
     expect(marketing).not.toContain('class="sa-demo"')
   })
 

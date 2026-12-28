@@ -103,11 +103,12 @@ describe('Resumen con los datos de la demostración', () => {
     const t = texto(await tablero())
     expect(t).not.toMatch(SIN_CARGAR)
     expect(t).toMatch(/Facturación mensual \$\s?162\.400/)
-    expect(t).toContain(`Negocios totales ${reales.length} 12 funcionando hoy · 2 de prueba aparte`)
-    expect(t).toContain('Altas últimos 30 días +6')
-    expect(t).toContain('Negocios pausados 1')
-    expect(t).toContain('En borrador 3')
-    expect(t).toContain('Dominios por vencer 1')
+    // Cuántos hay, cuántos se sumaron y cómo están repartidos; los de prueba, aparte.
+    expect(t).toContain(`Negocios ${reales.length} +6 en los últimos 30 días`)
+    expect(t).toContain('12 activos 1 pausado 3 en borrador')
+    expect(t).toContain('De prueba, aparte (no cuentan) 2')
+    // Lo que espera a alguien está arriba, con su enlace.
+    expect(t).toContain('Para atender 3 consultas abiertas Responder en Soporte 1 pago vencido Ver en Negocios')
     // Los que más facturan: de mayor a menor, con el plan traducido y la plata en pesos.
     expect(t).toMatch(/Los que más facturan.*Barbería Don Aurelio Inicial \$\s?31\.900.*Kinesiología Ribera Inicial \$\s?29\.900.*Lapacho Deco Inicial \$\s?21\.700/)
     // Ni las cortesías ni la que tiene el pago vencido entran en esa tabla.
@@ -154,10 +155,12 @@ describe('Admins, para quien administra de verdad', () => {
     try {
       estado.user = superadmin
       const html = await tablero('admins')
-      const pastilla = (rol: string) => new RegExp(`background:var\\(--color-([a-z-]+)\\);color:var\\(--[a-z-]+\\);font-size:12px;font-weight:600;white-space:nowrap">${rol}<`).exec(html)?.[1]
-      expect(pastilla('Demostración')).toBe('warning-bg')
-      expect(pastilla('Super administrador')).toBe('primary-bg')
-      expect(pastilla('Operador')).toBe('surface-alt')
+      // La de demostración es la única con etiqueta de color: los roles del equipo van en texto común.
+      const etiqueta = (rol: string) => new RegExp(`<span[^>]*class="sa-etiqueta"[^>]*data-tono="([a-z]+)"[^>]*>${rol}<`).exec(html)?.[1]
+      expect(etiqueta('Demostración')).toBe('amber')
+      expect(etiqueta('Super administrador')).toBeUndefined()
+      expect(etiqueta('Operador')).toBeUndefined()
+      expect(texto(html)).toMatch(/Super administrador.*Operador/)
     } finally {
       admins.mockRestore()
     }
@@ -191,7 +194,7 @@ describe('la ficha de un negocio con los datos de la demostración', () => {
       const t = texto(await ficha(n.id))
       expect(t, n.nombre).not.toMatch(SIN_CARGAR)
       expect(t, n.nombre).toContain(n.nombre)
-      expect(t, n.nombre).toContain(`${n.subdominio}.orbita.site ↗`)
+      expect(t, n.nombre).toContain(`${n.subdominio}.orbita.site`)
       for (const titulo of ['Ventas totales', 'Pedidos y clientes nuevos por día', 'Ventas por día', 'Suscripción', 'Catálogo', 'Reseñas de clientes', 'Equipo', 'Dominios propios', 'Cómo te ve Google']) {
         expect(t, `${n.nombre}: ${titulo}`).toContain(titulo)
       }
@@ -207,17 +210,17 @@ describe('la ficha de un negocio con los datos de la demostración', () => {
     const t = texto(await ficha('demo-lapacho-deco'))
     expect(t).toMatch(/Hogar \/ Deco \/ Bazar · dado de alta el \d{2}\/\d{2}\/\d{4}/)
     expect(t).toMatch(/Ventas totales \$\s?48\.856\.800/)
-    expect(t).toMatch(/Pedidos totales 1289 96 en los últimos 30 días/)
-    expect(t).toMatch(/Al día Plan Inicial · \$\s?21\.700 por mes Pago al día hasta el \d{2}\/\d{2}\/\d{4}/)
+    expect(t).toMatch(/Pedidos totales 1\.289 96 en los últimos 30 días/)
+    expect(t).toMatch(/\$\s?21\.700 por mes, plan Inicial Estado Al día Pago al día hasta el \d{2}\/\d{2}\/\d{4}/)
     expect(t).toContain('Últimos pagos')
     expect((t.match(/Aprobado/g) ?? []).length).toBe(5)
     expect(t).toContain('Copiar link de pago')
     expect(t).toMatch(/Almohadón de lino 45×45 Textiles Publicado \$\s?18\.900 24/)
     expect(t).toContain('Lucía M. sobre Manta tejida de algodón')
-    expect(t).toMatch(/Marisol Quintana · marisol\.quintana@ejemplo\.com Dueño Ignacio Rolón · ignacio\.rolon@ejemplo\.com Empleado/)
-    expect(t).toMatch(/lapachodeco\.ejemplo\.com Vendido Activo vence \d{2}\/\d{2}\/\d{4}/)
-    expect(t).toMatch(/Dominio propio lapachodeco\.ejemplo\.com Verificado Sitemap enviado el/)
-    expect(t).toContain('Portada La portada está en el índice de Google')
+    expect(t).toMatch(/Marisol Quintana marisol\.quintana@ejemplo\.com Dueño IR Ignacio Rolón ignacio\.rolon@ejemplo\.com Empleado/)
+    expect(t).toMatch(/lapachodeco\.ejemplo\.com Vendido · vence \d{2}\/\d{2}\/\d{4} Activo/)
+    expect(t).toMatch(/lapachodeco\.ejemplo\.com Dominio propio · Sitemap enviado el \d{2}\/\d{2}\/\d{4} Verificado/)
+    expect(t).toMatch(/La portada está en el índice de Google Portada · Enviada e indexada/)
     expect(t).toMatch(/Clics desde Google \d+ Veces que apareció [\d.]+ Clics sobre apariciones [\d,]+% Posición media [\d,]+/)
     expect(t).toMatch(/Búsqueda Clics Apariciones Posición lapacho deco \d+ \d+ 1,2/)
     expect(t).toMatch(/Página Clics Apariciones \/ \d+ [\d.]+ \/catalogo \d+/)
@@ -231,7 +234,7 @@ describe('la ficha de un negocio con los datos de la demostración', () => {
     expect(t).toContain('Turnos · Barbería · dado de alta el')
     expect(t).toMatch(/Pedidos totales 0 0 en los últimos 30 días/)
     expect(t).toMatch(/Clientes 356\b/)
-    expect(t).toMatch(/Plan Inicial · Turnos Equipo \+ Avanzado · \$\s?31\.900 por mes/)
+    expect(t).toMatch(/\$\s?31\.900 por mes, plan Inicial · Turnos Equipo \+ Avanzado/)
     expect(t).toContain('Todavía no cargó ningún producto.')
     expect(t).toContain('Todavía nadie dejó una reseña.')
     expect(t).toContain('barbería con turno')
@@ -239,20 +242,20 @@ describe('la ficha de un negocio con los datos de la demostración', () => {
 
   it('una cortesía, un pago vencido, un pausado, un oculto y un borrador se leen como lo que son', async () => {
     const cortesia = texto(await ficha('demo-mburucuya'))
-    expect(cortesia).toMatch(/Al día Cortesía Plan Estándar · \$\s?0 por mes Cortesía vigente hasta el/)
+    expect(cortesia).toMatch(/\$\s?0 por mes, plan Estándar Estado Al día Cortesía Cortesía hasta el \d{2}\/\d{2}\/\d{4}/)
     expect(cortesia).toContain('Cortesía: Clienta fundadora: seis meses de cortesía, la cedió Tomás Aguirre')
     expect(cortesia).toContain('Modificar cortesía')
-    expect(cortesia).toMatch(/Qué hicimos con este negocio.*Ceder cortesía por Tomás Aguirre/)
+    expect(cortesia).toMatch(/Qué hicimos con este negocio.*Ceder cortesía Por Tomás Aguirre/)
 
     const vencido = texto(await ficha('demo-tres-bulones'))
-    expect(vencido).toMatch(/Pago vencido Plan Inicial/)
+    expect(vencido).toMatch(/plan Inicial Estado Pago vencido/)
     expect(vencido).toContain('Falló el cobro')
 
     const pausado = texto(await ficha('demo-pedal-rojo'))
     expect(pausado).toContain('Pausado')
     expect(pausado).toContain('Reactivar negocio')
-    expect(pausado).toMatch(/Suspendida Plan Inicial/)
-    expect(pausado).toMatch(/Suspender negocio por Tomás Aguirre/)
+    expect(pausado).toMatch(/plan Inicial Estado Suspendida/)
+    expect(pausado).toMatch(/Suspender negocio Por Tomás Aguirre/)
 
     const oculto = texto(await ficha('demo-arroyo-dormido'))
     expect(oculto).toContain('Oculta de Google y del directorio (sigue en línea y vendiendo): Piloto de Alquileres, todavía sin salir a los buscadores')
@@ -294,9 +297,9 @@ describe('Soporte con los datos de la demostración', () => {
     }
     for (const c of CONSULTAS_DE_EJEMPLO.filter((x) => x.estado !== 'OPEN')) expect(t, c.asunto).not.toContain(c.asunto)
     // La más nueva es de hace un rato: «hoy 10:25» (o «ayer», si la prueba corre pasada la medianoche).
-    expect(t).toMatch(/#48 Lapacho Deco lapacho-deco-ejemplo\.orbita\.site Las fotos nuevas no se ven en la tienda Problema técnico .* Marisol Quintana Abierta (hoy \d{2}:\d{2}|ayer) Abrir/)
+    expect(t).toMatch(/Las fotos nuevas no se ven en la tienda #48 Marisol Quintana · Hola\. Ayer cambié .* Lapacho Deco lapacho-deco-ejemplo\.orbita\.site Problema técnico .*Abierta (hoy \d{2}:\d{2}|ayer)/)
     // En la que el negocio volvió a escribir, la última palabra es suya (sin el "Órbita:" adelante).
-    expect(t).toContain('Dominios Listo, anoche cargué el CNAME')
+    expect(t).toContain('#46 Elena Vera · Listo, anoche cargué el CNAME')
     expect(t).toContain(`1–${abiertas.length} de ${abiertas.length}`)
     // El manual: capítulos con su título, votos y comentarios de negocios de ejemplo.
     expect(t).toMatch(/Qué dice el manual.*Productos 14 3 82% útil/)

@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { AlertTriangle, CheckCircle2, ExternalLink, PauseCircle, RefreshCw } from 'lucide-react'
+import { ExternalLink, RefreshCw } from 'lucide-react'
 import { platformApi } from '@/lib/platform/api'
 import {
-  useFetch, Card, Table, PageHeader, Loader, ErrorBox, Chip, ModalShell, Field,
+  useFetch, Card, Table, PageHeader, Loader, ErrorBox, ModalShell, Field, Solapas,
   btnGhost, btnPrimary, inputStyle, dateTime,
 } from './ui'
 import { OrbiUso } from './OrbiUso'
@@ -36,50 +36,21 @@ const DONDE: Record<string, string> = { panel: 'Panel', wizard: 'Alta de negocio
 // Dos vistas: Estado (si Orbi anda, y rehabilitarlo) y Uso (cuánto se usó y
 // cuánto costó, en OrbiUso.tsx). La de Estado se refresca sola cada 30 s solo
 // mientras está a la vista: al pasar a Uso se desmonta y deja de pedir.
-const VISTAS: { value: 'estado' | 'uso'; label: string }[] = [
-  { value: 'estado', label: 'Estado' },
-  { value: 'uso', label: 'Uso' },
+type Vista = 'estado' | 'uso'
+const VISTAS: { id: Vista; texto: string }[] = [
+  { id: 'estado', texto: 'Estado' },
+  { id: 'uso', texto: 'Uso' },
 ]
 
 export function TabOrbi() {
-  const [vista, setVista] = useState<'estado' | 'uso'>('estado')
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      {/* Mismo control segmentado que el selector de período (charts.tsx / Costos.tsx). */}
-      <div
-        role="group"
-        aria-label="Vista de Orbi"
-        style={{ display: 'inline-flex', width: 'fit-content', padding: 3, gap: 2, borderRadius: 10, background: 'var(--color-surface-alt)', border: '1px solid var(--color-border)' }}
-      >
-        {VISTAS.map((v) => {
-          const activo = v.value === vista
-          return (
-            <button
-              key={v.value}
-              type="button"
-              onClick={() => setVista(v.value)}
-              aria-pressed={activo}
-              className={activo ? undefined : 'ds-hover'}
-              style={{
-                height: 30, padding: '0 15px', borderRadius: 8, cursor: 'pointer',
-                fontFamily: 'inherit', border: 'none',
-                background: activo ? 'var(--color-bg)' : 'transparent',
-                color: activo ? 'var(--color-text)' : 'var(--color-muted)',
-                fontSize: 13, fontWeight: activo ? 600 : 500,
-                boxShadow: activo ? 'var(--shadow-card)' : 'none',
-              }}
-            >
-              {v.label}
-            </button>
-          )
-        })}
-      </div>
-      {vista === 'estado' ? <EstadoDeOrbi /> : <OrbiUso />}
-    </div>
-  )
+  const [vista, setVista] = useState<Vista>('estado')
+  // Las solapas van debajo del título de cada vista, y en el celular (donde el
+  // título está en la barra) son lo primero: por eso las dibuja cada una.
+  const solapas = <div className="co-vistas"><Solapas etiqueta="Vista de Orbi" valor={vista} onCambiar={setVista} opciones={VISTAS} /></div>
+  return vista === 'estado' ? <EstadoDeOrbi solapas={solapas} /> : <OrbiUso solapas={solapas} />
 }
 
-function EstadoDeOrbi() {
+function EstadoDeOrbi({ solapas }: { solapas: React.ReactNode }) {
   const [tick, setTick] = useState(0)
   const refrescar = () => setTick((k) => k + 1)
   // Se vuelve a pedir cada 30 s con la pestaña visible: si otro admin lo
@@ -114,13 +85,14 @@ function EstadoDeOrbi() {
     }
   }
 
-  if (loading && !data) return <Loader />
+  if (loading && !data) return <div className="sa-pantalla"><PageHeader title="Orbi" />{solapas}<Loader /></div>
   if (error || !data) {
     return (
-      <>
+      <div className="sa-pantalla">
         <PageHeader title="Orbi" />
+        {solapas}
         <ErrorBox msg="No se pudo cargar el estado de Orbi." action={<button type="button" className="ds-hover" style={btnGhost} onClick={refrescar}>Reintentar</button>} />
-      </>
+      </div>
     )
   }
 
@@ -129,10 +101,11 @@ function EstadoDeOrbi() {
   const ayuda = estado.reason ? MOTIVOS[estado.reason]?.ayuda : undefined
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+    <div className="sa-pantalla">
       <PageHeader
         title="Orbi"
-        subtitle="El asistente de IA del panel y del alta de negocios. Si Gemini falla de forma sostenida, se apaga para todos los negocios y se avisa por mail a los admins."
+        subtitle="Si Gemini falla seguido, se apaga para todos los negocios y se avisa por mail a los admins."
+        accion="final"
         action={
           <button type="button" className="ds-hover" style={btnGhost} onClick={refrescar} aria-label="Actualizar el estado">
             <RefreshCw size={15} aria-hidden /> Actualizar
@@ -140,74 +113,56 @@ function EstadoDeOrbi() {
         }
       />
 
-      <Card>
-        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start', minWidth: 0, flex: '1 1 320px' }}>
-            {enMantenimiento
-              ? <AlertTriangle size={26} color="var(--color-error)" aria-hidden style={{ flexShrink: 0, marginTop: 2 }} />
-              : <CheckCircle2 size={26} color="var(--color-success, #10B981)" aria-hidden style={{ flexShrink: 0, marginTop: 2 }} />}
-            <div style={{ minWidth: 0 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                <span style={{ fontSize: 18, fontWeight: 700, color: 'var(--color-text)' }}>
-                  {enMantenimiento ? 'En mantenimiento' : 'Activo'}
-                </span>
-                {/* Estado también en texto y forma, no solo en color. */}
-                <Chip text={enMantenimiento ? 'Los negocios ven un aviso' : 'Atendiendo con normalidad'} tone={enMantenimiento ? 'red' : 'green'} dot />
-              </div>
-              {enMantenimiento ? (
-                <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13.5, color: 'var(--color-body)', lineHeight: 1.5 }}>
-                  <div><strong style={{ color: 'var(--color-text)' }}>Qué pasó:</strong> {motivoDe(estado.reason)}</div>
-                  {estado.detail && (
-                    <div style={{ fontFamily: '"Geist Mono", monospace', fontSize: 12, color: 'var(--color-muted)', wordBreak: 'break-word' }}>{estado.detail}</div>
-                  )}
-                  <div style={{ color: 'var(--color-muted)', fontSize: 12.5 }}>
-                    Desde {estado.trippedAt ? dateTime(estado.trippedAt) : '—'} ·{' '}
-                    {estado.trippedBy === 'auto' ? 'se apagó solo' : 'lo puso un administrador'}
-                  </div>
-                  {ayuda && (
-                    <a href={ayuda.url} target="_blank" rel="noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600, color: 'var(--color-primary)', width: 'fit-content' }}>
-                      {ayuda.texto} <ExternalLink size={13} aria-hidden />
-                    </a>
-                  )}
-                </div>
-              ) : (
-                <div style={{ marginTop: 8, fontSize: 12.5, color: 'var(--color-muted)', lineHeight: 1.5 }}>
-                  Última respuesta buena de Gemini: {estado.lastOkAt ? dateTime(estado.lastOkAt) : 'sin registro todavía'}.
-                </div>
+      {solapas}
+
+      {/* Andando es un renglón. En mantenimiento ocupa la pantalla: es lo único que hay que resolver acá. */}
+      <section className="co-orbi" data-mal={enMantenimiento ? '' : undefined} aria-label="Estado de Orbi">
+        <div className="co-orbi-que">
+          <h2>{enMantenimiento ? 'En mantenimiento' : 'Activo'}</h2>
+          {enMantenimiento ? (
+            <>
+              <p>Los negocios ven un aviso.</p>
+              <dl className="co-orbi-datos">
+                <div><dt>Qué pasó</dt><dd>{motivoDe(estado.reason)}</dd></div>
+                <div><dt>Desde</dt><dd>{estado.trippedAt ? dateTime(estado.trippedAt) : '—'}</dd></div>
+                <div><dt>Quién</dt><dd>{estado.trippedBy === 'auto' ? 'Se apagó solo' : 'Lo puso un administrador'}</dd></div>
+              </dl>
+              {estado.detail && <p>{estado.detail}</p>}
+              {ayuda && (
+                <a href={ayuda.url} target="_blank" rel="noreferrer" className="co-orbi-ayuda">
+                  {ayuda.texto} <ExternalLink size={15} aria-hidden />
+                </a>
               )}
-            </div>
-          </div>
-
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            {enMantenimiento ? (
-              <button type="button" className="ds-hover" disabled={rehabilitando} style={{ ...btnPrimary, opacity: rehabilitando ? 0.7 : 1 }} onClick={() => void rehabilitar()}>
-                {rehabilitando ? 'Probando con Gemini…' : 'Rehabilitar Orbi'}
-              </button>
-            ) : (
-              <button type="button" className="ds-hover" style={btnGhost} onClick={() => setPidiendoMantenimiento(true)}>
-                <PauseCircle size={15} aria-hidden /> Poner en mantenimiento
-              </button>
-            )}
-          </div>
-        </div>
-
-        {enMantenimiento && (
-          <p style={{ margin: '14px 0 0', fontSize: 12, color: 'var(--color-muted)', lineHeight: 1.5 }}>
-            Al rehabilitar se hace una llamada real a Gemini. Si no contesta, Orbi sigue en mantenimiento y acá ves el motivo. No se rehabilita solo.
-          </p>
-        )}
-
-        {/* aria-live: el resultado de rehabilitar tiene que anunciarse, no solo aparecer. */}
-        <div role="status" aria-live="polite">
-          {resultado && (
-            <div style={{ marginTop: 14 }}>
-              {resultado.ok
-                ? <div style={{ padding: '12px 14px', borderRadius: 12, background: 'var(--color-success-bg)', color: 'var(--chip-success-fg)', fontSize: 13.5, fontWeight: 500 }}>{resultado.texto}</div>
-                : <ErrorBox msg={resultado.texto} />}
-            </div>
+            </>
+          ) : (
+            <p className="sa-nota">Última respuesta buena de Gemini: {estado.lastOkAt ? dateTime(estado.lastOkAt) : 'sin registro todavía'}</p>
           )}
         </div>
-      </Card>
+
+        <div className="co-orbi-hacer">
+          {enMantenimiento ? (
+            <button type="button" className="ds-hover" disabled={rehabilitando} style={{ ...btnPrimary, background: 'var(--color-on-primary)', color: 'var(--color-error)' }} onClick={() => void rehabilitar()}>
+              {rehabilitando ? 'Probando con Gemini…' : 'Rehabilitar Orbi'}
+            </button>
+          ) : (
+            <button type="button" className="ds-hover" style={btnGhost} onClick={() => setPidiendoMantenimiento(true)}>
+              Poner en mantenimiento
+            </button>
+          )}
+          {enMantenimiento && (
+            <p className="sa-nota">
+              Al rehabilitar se hace una llamada real a Gemini. Si no contesta, Orbi sigue en mantenimiento y acá ves el motivo. No se rehabilita solo.
+            </p>
+          )}
+        </div>
+      </section>
+
+      {/* aria-live: el resultado de rehabilitar tiene que anunciarse, no solo aparecer. */}
+      <div role="status" aria-live="polite" className="co-orbi-resultado">
+        {resultado && (resultado.ok
+          ? <div className="sa-aviso" data-tono="green">{resultado.texto}</div>
+          : <ErrorBox msg={resultado.texto} />)}
+      </div>
 
       <Card
         title="Últimas fallas del proveedor"
@@ -218,11 +173,12 @@ function EstadoDeOrbi() {
           head={['Cuándo', 'Dónde', 'Qué pasó', 'Detalle']}
           rows={ultimasFallas.map((f, i) => ({
             key: `${f.createdAt}-${i}`,
+            movil: { titulo: <span className="co-entero">{motivoDe(f.category)}</span>, detalle: [`${dateTime(f.createdAt)} · ${DONDE[f.surface] ?? f.surface}${f.httpStatus ? ` · ${f.httpStatus}` : ''}`, f.detail && <span key="d" className="co-entero">{f.detail}</span>] },
             cells: [
               dateTime(f.createdAt),
               DONDE[f.surface] ?? f.surface,
-              <span key="m">{motivoDe(f.category)}{f.httpStatus ? <span style={{ color: 'var(--color-muted)' }}> · {f.httpStatus}</span> : null}</span>,
-              <span key="d" style={{ fontFamily: '"Geist Mono", monospace', fontSize: 12, color: 'var(--color-muted)', wordBreak: 'break-word' }}>{f.detail}</span>,
+              <span key="m" className="sa-fuerte">{motivoDe(f.category)}{f.httpStatus ? <span className="sa-apagado"> · {f.httpStatus}</span> : null}</span>,
+              <span key="d" className="sa-detalle-log" style={{ overflowWrap: 'anywhere' }}>{f.detail}</span>,
             ],
           }))}
           alignRight={[]}
@@ -249,26 +205,28 @@ function PonerEnMantenimiento({ onCerrar, onHecho }: { onCerrar: () => void; onH
   const [error, setError] = useState('')
   return (
     <ModalShell title="Poner a Orbi en mantenimiento" onClose={onCerrar}>
-      <p style={{ margin: '0 0 16px', fontSize: 13.5, color: 'var(--color-body)', lineHeight: 1.55 }}>
+      <div className="sa-formulario">
+      <p className="sa-parrafo">
         Ningún negocio va a poder usar a Orbi (ni el panel ni el alta de negocios) hasta que lo rehabilites. Se avisa por mail a todos los admins.
       </p>
       <Field label="Motivo (opcional)" hint="Lo ven los admins en el mail y en esta pantalla.">
         <input
-          style={inputStyle}
+          className="ds-field"
+          style={{ ...inputStyle, width: '100%' }}
           value={motivo}
           maxLength={200}
           onChange={(e) => setMotivo(e.target.value)}
           placeholder="Ej.: cambio de modelo de IA"
         />
       </Field>
-      {error && <div style={{ marginTop: 14 }}><ErrorBox msg={error} /></div>}
-      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 18 }}>
+      {error && <ErrorBox msg={error} />}
+      <div className="sa-acciones">
         <button type="button" className="ds-hover" style={btnGhost} onClick={onCerrar}>Cancelar</button>
         <button
           type="button"
           className="ds-hover"
           disabled={enviando}
-          style={{ ...btnPrimary, background: 'var(--color-error)', opacity: enviando ? 0.7 : 1 }}
+          style={{ ...btnPrimary, background: 'var(--color-error)' }}
           onClick={async () => {
             setEnviando(true)
             setError('')
@@ -283,6 +241,7 @@ function PonerEnMantenimiento({ onCerrar, onHecho }: { onCerrar: () => void; onH
         >
           {enviando ? 'Poniendo…' : 'Poner en mantenimiento'}
         </button>
+      </div>
       </div>
     </ModalShell>
   )

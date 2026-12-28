@@ -38,39 +38,31 @@ export function AltaModulos() {
   }
 
   return (
-    <Card title="Qué se puede crear" subtitle="Los módulos que el alta deja elegir. Apagado, se ve como «Próximamente» y no se puede crear un negocio de ese tipo.">
+    <Card title="Qué se puede crear" subtitle="El cambio rige al instante para quien entre al alta.">
       {error ? <ErrorBox msg="No se pudo leer qué módulos están abiertos." /> : !lista ? <Loader /> : (
-        <div style={{ display: 'flex', flexDirection: 'column' }}>
-          {lista.map((f, i) => (
-            <label
-              key={f.modulo}
-              style={{
-                display: 'flex', alignItems: 'center', gap: 14, padding: '12px 0',
-                borderTop: i ? '1px solid var(--color-border)' : 'none',
-                cursor: f.listo ? 'pointer' : 'default',
-              }}
-            >
-              <span style={{ flex: 1, minWidth: 0 }}>
-                <span style={{ display: 'block', fontSize: 14, fontWeight: 600, color: 'var(--color-text)' }}>{NOMBRE[f.modulo]}</span>
-                <span style={{ display: 'block', fontSize: 12, color: 'var(--color-muted)', marginTop: 2 }}>
-                  {!f.listo
-                    ? 'Su alta todavía no crea el negocio: se puede abrir cuando esté terminada.'
-                    : f.activo ? 'Abierto: cualquiera lo puede crear.' : 'Cerrado: se ve como «Próximamente».'}
-                  {f.updatedAt ? ` Último cambio: ${date(f.updatedAt)}.` : ''}
-                </span>
-              </span>
+        <div className="co-modulos">
+          {lista.map((f) => (
+            <label key={f.modulo} data-trabado={f.listo ? undefined : ''}>
+              <b>{NOMBRE[f.modulo]}</b>
+              <em data-cerrado={f.activo ? undefined : ''}>{f.activo ? 'Abierto' : 'Cerrado'}</em>
               <input
                 type="checkbox"
                 role="switch"
+                className="co-llave"
                 checked={f.activo}
                 disabled={!f.listo || guardando !== null}
                 onChange={() => void cambiar(f)}
                 aria-label={`${NOMBRE[f.modulo]}: ${f.activo ? 'abierto' : 'cerrado'}`}
-                style={{ width: 18, height: 18, cursor: f.listo ? 'pointer' : 'not-allowed', accentColor: 'var(--color-primary)' }}
               />
+              <small>
+                {!f.listo
+                  ? 'Su alta todavía no crea el negocio: se puede abrir cuando esté terminada.'
+                  : f.activo ? 'Cualquiera lo puede crear.' : 'En el alta se ve como «Próximamente» y no se puede crear.'}
+                {f.updatedAt ? ` Último cambio: ${date(f.updatedAt)}.` : ''}
+              </small>
             </label>
           ))}
-          {aviso && <p role="alert" style={{ margin: '8px 0 0', fontSize: 12.5, color: 'var(--color-error)' }}>{aviso}</p>}
+          {aviso && <div style={{ marginTop: 10 }}><ErrorBox msg={aviso} /></div>}
         </div>
       )}
     </Card>

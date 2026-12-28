@@ -1,8 +1,8 @@
-import { ExternalLink, RefreshCw } from 'lucide-react'
+import { ExternalLink } from 'lucide-react'
 import { platformApi } from '@/lib/platform/api'
 import { haceCuanto, numero, resumir } from '@/modules/ventas/panel/difusion/formato'
 import { Card, Empty, Loader, btnGhostSm } from './ui'
-import { Cifras, ErrorConReintento, Miniatura, Numero, grillaDeTarjetas, tarjeta, useCarga } from './contenidoUi'
+import { Cifras, ErrorConReintento, Miniatura, Numero, useCarga } from './contenidoUi'
 
 // Los videos que ya están publicados en la cuenta de TikTok de la empresa y sus números (vistas, me gusta,
 // comentarios, compartidos), más el total de la cuenta. TikTok pide un permiso por cada parte (`video.list` y
@@ -22,23 +22,27 @@ export function TiktokContenido({ refrescar }: { refrescar: number }) {
   return (
     <Card
       title="Videos de la cuenta"
-      subtitle="Lo que ya está publicado en TikTok, con sus números"
-      action={<button type="button" onClick={recargar} className="ds-hover" style={{ ...btnGhostSm, height: 34 }}><RefreshCw size={13} />Actualizar</button>}
+      action={<button type="button" onClick={recargar} className="ds-hover" style={btnGhostSm}>Actualizar</button>}
+      noPad
     >
       {cargando && !data ? <Loader />
-        : error ? <ErrorConReintento msg={error} onReintentar={recargar} />
+        : error ? <div className="mk-con-aire"><ErrorConReintento msg={error} onReintentar={recargar} /></div>
         : data && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <>
             {data.faltan.length > 0 && (
-              <div role="status" style={{ padding: '12px 14px', borderRadius: 10, background: 'var(--color-warning-bg)', color: 'var(--chip-warning-fg)', fontSize: 12.5, lineHeight: 1.55 }}>
-                A la conexión de TikTok le {data.faltan.length === 1 ? 'falta un permiso' : 'faltan permisos'}: {data.faltan.map((p) => `«${p}» (${PERMISO_DE[p] ?? p})`).join(' y ')}.
-                Hay que activarlos en la app de TikTok (developers.tiktok.com), sumarlos a <code>TIKTOK_SCOPES</code> en la API y volver a conectar la cuenta.
+              <div className="mk-con-aire">
+                <div role="status" className="sa-aviso" data-tono="amber">
+                  <span>
+                    A la conexión de TikTok le {data.faltan.length === 1 ? 'falta un permiso' : 'faltan permisos'}: {data.faltan.map((p) => `«${p}» (${PERMISO_DE[p] ?? p})`).join(' y ')}.
+                    Hay que activarlos en la app de TikTok (developers.tiktok.com), sumarlos a <code>TIKTOK_SCOPES</code> en la API y volver a conectar la cuenta.
+                  </span>
+                </div>
               </div>
             )}
 
             {data.perfil && (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 12 }}>
-                <Numero etiqueta="Seguidores" valor={numero(data.perfil.seguidores)} />
+              <div className="mk-numeros">
+                <Numero principal etiqueta="Seguidores" valor={numero(data.perfil.seguidores)} />
                 <Numero etiqueta="Siguiendo" valor={numero(data.perfil.siguiendo)} />
                 <Numero etiqueta="Me gusta recibidos" valor={numero(data.perfil.likes)} />
                 <Numero etiqueta="Videos" valor={numero(data.perfil.videos)} />
@@ -48,34 +52,30 @@ export function TiktokContenido({ refrescar }: { refrescar: number }) {
             {data.videos === null ? null
               : data.videos.length === 0 ? <Empty text="La cuenta todavía no tiene videos publicados." />
               : (
-                <div style={grillaDeTarjetas}>
+                <div className="mk-posts mk-con-aire">
                   {data.videos.map((v) => (
-                    <div key={v.id} style={tarjeta}>
-                      <Miniatura url={v.portada} alto={230}>
-                        <span style={{ position: 'absolute', bottom: 8, right: 8, height: 22, padding: '0 8px', borderRadius: 999, background: 'rgba(15,23,42,0.72)', color: '#fff', fontSize: 11, fontWeight: 600, display: 'inline-flex', alignItems: 'center' }}>{duracion(v.duracionSeg)}</span>
-                      </Miniatura>
-                      <div style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8, flex: 1 }}>
-                        <div style={{ fontSize: 12.5, color: 'var(--color-text)', lineHeight: 1.45, overflowWrap: 'anywhere' }}>{resumir(v.titulo, 90) || 'Sin título'}</div>
-                        <Cifras items={[
-                          { etiqueta: 'vistas', valor: numero(v.vistas) },
-                          { etiqueta: 'me gusta', valor: numero(v.likes) },
-                          { etiqueta: 'comentarios', valor: numero(v.comentarios) },
-                          { etiqueta: 'compartidos', valor: numero(v.compartidos) },
-                        ]} />
-                        <div style={{ marginTop: 'auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11.5, color: 'var(--color-muted)', paddingTop: 4 }}>
-                          <span>{haceCuanto(v.fecha)}</span>
-                          {v.enlace && <a href={v.enlace} target="_blank" rel="noreferrer" style={{ color: 'var(--color-primary)', display: 'inline-flex', alignItems: 'center', gap: 3, textDecoration: 'none' }}>Ver<ExternalLink size={11} /></a>}
-                        </div>
+                    <article key={v.id} className="mk-post">
+                      <Miniatura url={v.portada} alta><span data-abajo="">{duracion(v.duracionSeg)}</span></Miniatura>
+                      <p>{resumir(v.titulo, 90) || 'Sin título'}</p>
+                      <Cifras items={[
+                        { etiqueta: 'vistas', valor: numero(v.vistas) },
+                        { etiqueta: 'me gusta', valor: numero(v.likes) },
+                        { etiqueta: 'comentarios', valor: numero(v.comentarios) },
+                        { etiqueta: 'compartidos', valor: numero(v.compartidos) },
+                      ]} />
+                      <div className="mk-post-pie">
+                        <span>{haceCuanto(v.fecha)}</span>
+                        {v.enlace && <a href={v.enlace} target="_blank" rel="noreferrer" className="sa-link mk-ir">Ver<ExternalLink size={12} aria-hidden="true" /></a>}
                       </div>
-                    </div>
+                    </article>
                   ))}
                 </div>
               )}
 
-            <div style={{ fontSize: 12, color: 'var(--color-muted)', lineHeight: 1.5 }}>
+            <p className="sa-nota mk-con-aire">
               TikTok no deja leer ni contestar los comentarios de los videos desde acá: solo se ve cuántos tiene cada uno. Se atienden desde la app de TikTok.
-            </div>
-          </div>
+            </p>
+          </>
         )}
     </Card>
   )

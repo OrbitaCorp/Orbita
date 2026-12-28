@@ -103,22 +103,16 @@ export function EditorDeTematica({
     const enPrevia = useMemo<SitioGuardado>(() => ({ v: 1, contenido: publicado.contenido, tematica }), [publicado.contenido, tematica])
 
     return (
-        <div role="dialog" aria-modal="true" aria-labelledby={`${id}-titulo`} style={{ position: 'fixed', inset: 0, zIndex: 90, background: 'var(--color-surface)', display: 'flex', flexDirection: 'column' }}>
-            <style>{`
-                .sitio-ed { display: grid; grid-template-columns: minmax(340px, 420px) minmax(0, 1fr); gap: 18px; padding: 18px; flex: 1; min-height: 0; }
-                .sitio-ed-form { overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding-right: 4px; }
-                @media (max-width: 960px) {
-                    .sitio-ed { grid-template-columns: minmax(0, 1fr); overflow-y: auto; }
-                    .sitio-ed-form { overflow: visible; padding-right: 0; }
-                }
-            `}</style>
-            <header style={{ flexShrink: 0, minHeight: 60, padding: '10px 18px', background: 'var(--color-bg)', borderBottom: '1px solid var(--color-border)', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-                <h2 id={`${id}-titulo`} style={{ margin: 0, flex: 1, minWidth: 160, fontSize: 17, fontWeight: 700, color: 'var(--color-text)' }}>{titulo}</h2>
-                <button type="button" onClick={onCerrar} className="ds-hover" style={btnGhost}>Cancelar</button>
-                <button type="button" onClick={guardar} disabled={guardando} className="ds-hover" style={{ ...btnPrimary, opacity: guardando ? 0.7 : 1 }}>
-                    {guardando ? 'Guardando…' : inicial.tipo === 'plantilla' ? 'Guardar plantilla' : inicial.id ? 'Guardar programación' : 'Programar'}
-                </button>
-                <button type="button" onClick={onCerrar} aria-label="Cerrar" className="ds-hover" style={{ width: 36, height: 36, borderRadius: 9, border: 'none', background: 'transparent', color: 'var(--color-muted)', display: 'grid', placeItems: 'center', fontFamily: 'inherit' }}>
+        <div role="dialog" aria-modal="true" aria-labelledby={`${id}-titulo`} className="sitio-ed-capa">
+            <header className="sitio-ed-cab">
+                <h2 id={`${id}-titulo`}>{titulo}</h2>
+                <div className="sitio-ed-acciones">
+                    <button type="button" onClick={onCerrar} className="ds-hover" style={btnGhost}>Cancelar</button>
+                    <button type="button" onClick={guardar} disabled={guardando} className="ds-hover" style={{ ...btnPrimary, opacity: guardando ? 0.7 : 1 }}>
+                        {guardando ? 'Guardando…' : inicial.tipo === 'plantilla' ? 'Guardar plantilla' : inicial.id ? 'Guardar programación' : 'Programar'}
+                    </button>
+                </div>
+                <button type="button" onClick={onCerrar} aria-label="Cerrar" className="sa-cuadro-x ds-hover">
                     <X size={18} aria-hidden="true" />
                 </button>
             </header>
@@ -126,7 +120,7 @@ export function EditorDeTematica({
             <div className="sitio-ed">
                 <div className="sitio-ed-form">
                     {error && <ErrorBox msg={error} />}
-                    <section style={{ background: 'var(--color-bg)', border: '1px solid var(--color-border)', borderRadius: 14, padding: 16, display: 'flex', flexDirection: 'column', gap: 14, boxShadow: 'var(--shadow-card)' }}>
+                    <section className="sa-formulario">
                         <Campo
                             etiqueta="Nombre"
                             valor={nombre}
@@ -140,29 +134,29 @@ export function EditorDeTematica({
                         )}
                         {esProgramacion && (
                             <>
-                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                                    <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600, color: 'var(--color-text)' }}>
-                                        Primer día
+                                <div className="sa-campos">
+                                    <label className="st-campo">
+                                        <span className="st-etiqueta">Primer día</span>
                                         <input className="ds-field" type="date" value={desde} max={hasta || undefined} onChange={e => setDesde(e.target.value)} style={{ ...inputStyle, width: '100%' }} />
                                     </label>
-                                    <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600, color: 'var(--color-text)' }}>
-                                        Último día
+                                    <label className="st-campo">
+                                        <span className="st-etiqueta">Último día</span>
                                         <input className="ds-field" type="date" value={hasta} min={desde || undefined} onChange={e => setHasta(e.target.value)} style={{ ...inputStyle, width: '100%' }} />
                                     </label>
                                 </div>
-                                <p role={intento && fechasMal ? 'alert' : undefined} style={{ margin: 0, fontSize: 12, lineHeight: 1.5, color: intento && fechasMal ? 'var(--color-error)' : 'var(--color-muted)' }}>
+                                <p role={intento && fechasMal ? 'alert' : undefined} className="st-ayuda" data-error={intento && fechasMal ? '' : undefined}>
                                     {fechasMal
                                         ? (intento ? fechasMal : 'Los dos días entran completos, en hora de Argentina.')
                                         : `Se va a ver ${rangoEnPalabras(desde, hasta)} (${dias} ${dias === 1 ? 'día' : 'días'}), de las 00:00 del primero a las 23:59 del último, hora de Argentina. Después el sitio vuelve solo a la temática de siempre.`}
                                 </p>
                                 {inicial.tipo === 'programacion' && inicial.nota && (
-                                    <p style={{ margin: 0, padding: '9px 12px', borderRadius: 10, background: 'var(--color-info-bg)', color: 'var(--color-body)', fontSize: 12, lineHeight: 1.5 }}>{inicial.nota}</p>
+                                    <p className="sa-aviso" style={{ margin: 0, display: 'block' }}>{inicial.nota}</p>
                                 )}
                                 <Interruptor etiqueta="Prendida" ayuda="Apagada queda guardada pero no se muestra aunque llegue la fecha." activo={activa} onChange={setActiva} />
                             </>
                         )}
-                        <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600, color: 'var(--color-text)' }}>
-                            Partir de otra temática
+                        <label className="st-campo">
+                            <span className="st-etiqueta">Partir de otra temática</span>
                             <select
                                 className="ds-field"
                                 value=""
@@ -185,7 +179,7 @@ export function EditorDeTematica({
                                     </optgroup>
                                 )}
                             </select>
-                            <span style={{ fontSize: 11.5, fontWeight: 400, color: 'var(--color-muted)', lineHeight: 1.45 }}>Reemplaza los colores, el efecto y el anuncio de abajo por los de la que elijas.</span>
+                            <span className="st-ayuda">Reemplaza los colores, el efecto y el anuncio de abajo por los de la que elijas.</span>
                         </label>
                     </section>
 

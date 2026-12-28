@@ -38,40 +38,64 @@ export function ErrorConReintento({ msg, onReintentar }: { msg: string; onReinte
   return <ErrorBox msg={msg} action={<button type="button" onClick={onReintentar} className="ds-hover" style={btnGhostSm}>Reintentar</button>} />
 }
 
-/** Un número grande con su nombre, y cuánto cambió contra el período anterior si se sabe. */
-export function Numero({ etiqueta, valor, cambio, ayuda }: { etiqueta: string; valor: string; cambio?: number | null; ayuda?: string }) {
+/** Con qué cuenta se está trabajando: encabeza TikTok, Instagram y WhatsApp de la misma manera. */
+export function Cuenta({ titulo, imagen, nombre, acciones, children }: { titulo: string; imagen?: React.ReactNode; nombre: React.ReactNode; acciones?: React.ReactNode; children?: React.ReactNode }) {
   return (
-    <div title={ayuda} style={{ padding: '14px 16px', border: '1px solid var(--color-border)', borderRadius: 12, background: 'var(--color-bg)', minWidth: 0 }}>
-      <div style={{ fontSize: 12, color: 'var(--color-muted)' }}>{etiqueta}</div>
-      <div style={{ fontSize: 22, fontWeight: 700, color: 'var(--color-text)', marginTop: 4, letterSpacing: '-0.01em' }}>{valor}</div>
+    <section className="mk-cuenta">
+      {imagen}
+      <div>
+        <h2>{titulo}</h2>
+        <strong>{nombre}</strong>
+        {children}
+      </div>
+      {acciones && <div className="mk-cuenta-acciones">{acciones}</div>}
+    </section>
+  )
+}
+
+/** Un número con su nombre, y cuánto cambió contra el período anterior si se sabe. En cada grupo (`mk-numeros`) uno manda: el `principal`. */
+export function Numero({ etiqueta, valor, de, cambio, ayuda, principal }: { etiqueta: string; valor: string; de?: number; cambio?: number | null; ayuda?: string; principal?: boolean }) {
+  return (
+    <div title={ayuda} className="mk-num" data-principal={principal ? '' : undefined}>
+      <span>{etiqueta}</span>
+      <strong>{valor}</strong>
+      {de !== undefined && <small>de {de.toLocaleString('es-AR')}</small>}
       {cambio !== undefined && cambio !== null && (
-        <div style={{ fontSize: 11.5, marginTop: 3, color: cambio >= 0 ? 'var(--chip-success-fg)' : 'var(--chip-error-fg)' }}>
-          {cambio >= 0 ? '▲' : '▼'} {Math.abs(cambio)}% vs. el período anterior
-        </div>
+        <small>
+          <b className="mk-cambio" data-baja={cambio >= 0 ? undefined : ''}>{cambio >= 0 ? '+' : '−'}{Math.abs(cambio)}%</b>
+          <span className={principal ? undefined : 'sa-oculto'}> vs. el período anterior</span>
+        </small>
       )}
     </div>
   )
 }
 
-export function Miniatura({ url, alto = 140, children }: { url: string | null; alto?: number; children?: React.ReactNode }) {
+/** Los números de una lista de trabajo. La línea que los cierra se pinta hasta donde se llegó. */
+export function Avance({ pct, children }: { pct: number; children: React.ReactNode }) {
   return (
-    <div style={{ position: 'relative', height: alto, background: 'var(--color-surface-alt)', overflow: 'hidden' }}>
-      {url && <img src={url} alt="" loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />}
+    <div className="mk-avanza">
+      <div className="mk-numeros">{children}</div>
+      <div aria-hidden="true"><i style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} /></div>
+    </div>
+  )
+}
+
+/** La imagen de una publicación: vertical (4:5) o, con `alta`, como un video de TikTok (9:16). */
+export function Miniatura({ url, alta, children }: { url: string | null; alta?: boolean; children?: React.ReactNode }) {
+  return (
+    <div className="mk-miniatura" data-alta={alta ? '' : undefined}>
+      {url && <img src={url} alt="" loading="lazy" />}
       {children}
     </div>
   )
 }
 
-export const grillaDeTarjetas: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))', gap: 14 }
-
-export const tarjeta: React.CSSProperties = { border: '1px solid var(--color-border)', borderRadius: 12, overflow: 'hidden', background: 'var(--color-bg)', display: 'flex', flexDirection: 'column', minWidth: 0 }
-
 /** Una fila de números chicos (me gusta, comentarios, vistas…) bajo una publicación. */
 export function Cifras({ items }: { items: { etiqueta: string; valor: string }[] }) {
   return (
-    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 12px', fontSize: 12, color: 'var(--color-muted)' }}>
+    <div className="mk-cifras">
       {items.map((i) => (
-        <span key={i.etiqueta}><strong style={{ color: 'var(--color-text)', fontWeight: 600 }}>{i.valor}</strong> {i.etiqueta}</span>
+        <span key={i.etiqueta}><b>{i.valor}</b> {i.etiqueta}</span>
       ))}
     </div>
   )

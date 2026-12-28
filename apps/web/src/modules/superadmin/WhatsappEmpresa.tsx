@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { platformApi, PlatformApiError, type WaBotEmpresa, type WaSocio } from '@/lib/platform/api'
 import { useConexionIntegrada } from '@/modules/ventas/panel/mensajes/whatsapp/useConexionIntegrada'
-import { Card, ConfirmModal, Loader, ErrorBox, btnGhostSm, btnPrimary, inputStyle } from './ui'
+import { Card, Chip, ConfirmModal, Loader, ErrorBox, btnGhost, btnGhostSm, btnPrimary, inputStyle } from './ui'
 import { AVISO_RETOMO, BandejaWhatsapp } from './BandejaWhatsapp'
 import { CaptacionWhatsapp } from './CaptacionWhatsapp'
+import { Cuenta } from './contenidoUi'
 
 // Marketing → WhatsApp: el número de WhatsApp de Órbita y Orbi atendiéndolo (apps/api/src/marketing/whatsapp-ventas).
 //
@@ -14,10 +15,6 @@ import { CaptacionWhatsapp } from './CaptacionWhatsapp'
 //   un grupo que ya existe, así que cada socio le escribe por privado.
 // - Con «Crear tiendas por WhatsApp» (altaActiva) cualquiera arma su tienda en la charla, con días de prueba gratis
 //   (docs/producto/ALTA-POR-WHATSAPP.md). Necesita la atención a clientes prendida.
-
-const etiqueta: React.CSSProperties = { display: 'block', fontSize: 12.5, color: 'var(--color-muted)', marginBottom: 5 }
-const titulo: React.CSSProperties = { fontSize: 14, fontWeight: 600, color: 'var(--color-text)', margin: '0 0 10px' }
-const avisoAmarillo: React.CSSProperties = { marginTop: 10, padding: '10px 14px', borderRadius: 10, background: 'var(--color-warning-bg)', color: 'var(--chip-warning-fg)', fontSize: 12.5, lineHeight: 1.5 }
 
 type Form = { activo: boolean; usarIa: boolean; altaActiva: boolean; duenosActivo: boolean; correosAviso: string; sociosActivo: boolean; socios: WaSocio[]; numerosTurismo: WaSocio[] }
 
@@ -31,25 +28,22 @@ const aForm = (b: WaBotEmpresa): Form => ({
   socios: b.socios.map((s) => ({ ...s, numero: `+${s.numero}` })),
   numerosTurismo: (b.numerosTurismo ?? []).map((s) => ({ ...s, numero: `+${s.numero}` })),
 })
-const fecha = (iso: string) => new Date(iso).toLocaleString('es-AR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+const fecha = (iso: string) => new Date(iso).toLocaleString('es-AR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 const dia = (iso: string) => new Date(iso).toLocaleDateString('es-AR', { day: 'numeric', month: 'short' })
 
-/** En qué anda la tienda: pagó, sigue en la prueba (hasta cuándo) o ya se le venció sin pagar. */
-function estadoDeTienda(t: { pago: boolean; venceAt: string | null; estado: string | null }): string {
-  if (t.pago) return 'Pagó'
-  if (t.estado === 'SUSPENDED' || t.estado === 'CANCELED') return 'Pausada, no pagó'
-  if (!t.venceAt) return 'Sin suscripción'
-  return new Date(t.venceAt).getTime() < Date.now() ? `Prueba vencida el ${dia(t.venceAt)}` : `En prueba hasta el ${dia(t.venceAt)}`
+/** En qué anda la tienda: pagó, sigue en la prueba (hasta cuándo) o ya se le venció sin pagar (lo único que pide mirar). */
+function estadoDeTienda(t: { pago: boolean; venceAt: string | null; estado: string | null }): { texto: string; tono: 'green' | 'amber' | 'gray' } {
+  if (t.pago) return { texto: 'Pagó', tono: 'green' }
+  if (t.estado === 'SUSPENDED' || t.estado === 'CANCELED') return { texto: 'Pausada, no pagó', tono: 'amber' }
+  if (!t.venceAt) return { texto: 'Sin suscripción', tono: 'gray' }
+  return new Date(t.venceAt).getTime() < Date.now() ? { texto: `Prueba vencida el ${dia(t.venceAt)}`, tono: 'amber' } : { texto: `En prueba hasta el ${dia(t.venceAt)}`, tono: 'gray' }
 }
 
 function Interruptor({ marcado, onChange, texto, detalle, deshabilitado }: { marcado: boolean; onChange: (v: boolean) => void; texto: string; detalle?: string; deshabilitado?: boolean }) {
   return (
-    <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, cursor: deshabilitado ? 'not-allowed' : 'pointer', padding: '6px 0' }}>
-      <input type="checkbox" checked={marcado} disabled={deshabilitado} onChange={(e) => onChange(e.target.checked)} style={{ width: 16, height: 16, marginTop: 2, flexShrink: 0 }} />
-      <span>
-        <span style={{ display: 'block', fontSize: 13.5, color: deshabilitado ? 'var(--color-muted)' : 'var(--color-text)' }}>{texto}</span>
-        {detalle && <span style={{ display: 'block', fontSize: 12.5, color: 'var(--color-muted)', lineHeight: 1.45 }}>{detalle}</span>}
-      </span>
+    <label className="mk-ajuste" data-apagado={deshabilitado ? '' : undefined}>
+      <span><b>{texto}</b>{detalle && <small>{detalle}</small>}</span>
+      <input type="checkbox" checked={marcado} disabled={deshabilitado} onChange={(e) => onChange(e.target.checked)} className="mk-llave" />
     </label>
   )
 }
@@ -134,50 +128,77 @@ export function WhatsappEmpresa({ permitido, puedeEditarSocios }: { permitido: b
 
   return (
     <>
-      <Card
-        title="Número de la empresa"
-        subtitle="El WhatsApp Business de Órbita conectado a la plataforma"
-        action={permitido && conectado ? <button type="button" onClick={() => setDesconectar(true)} className="ds-hover" style={{ ...btnGhostSm, height: 34 }}>Desconectar</button> : undefined}
-      >
-        <div style={{ padding: '4px 20px 20px', display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 640 }}>
-          {bot.conexion.conectado ? (
-            <div style={{ fontSize: 13.5, color: 'var(--color-text)' }}>
-              {bot.conexion.numero ?? 'Número conectado'}
-              <span style={{ color: 'var(--color-muted)' }}> · conectado el {fecha(bot.conexion.desde)} · sigue andando en la app del celular</span>
-            </div>
-          ) : (
-            <>
-              <div style={{ fontSize: 13.5, color: 'var(--color-body)', lineHeight: 1.6 }}>
-                Conectá el número con la cuenta de Facebook que administra el WhatsApp Business de la empresa. En la ventana de Meta elegí
-                «Conectar la app WhatsApp Business existente»: el número sigue andando en el celular y lo que escriban desde ahí también se ve acá.
+      {bot.conexion.conectado ? (
+        <Cuenta
+          titulo="Número de la empresa"
+          nombre={bot.conexion.numero ?? 'Número conectado'}
+          acciones={permitido && <button type="button" onClick={() => setDesconectar(true)} className="ds-hover" style={btnGhostSm}>Desconectar</button>}
+        >
+          <p>Conectado el {fecha(bot.conexion.desde)} · sigue andando en la app del celular</p>
+        </Cuenta>
+      ) : (
+        <Card title="Número de la empresa">
+          <div className="sa-formulario mk-angosta">
+            <p className="sa-parrafo">
+              Conectá el número con la cuenta de Facebook que administra el WhatsApp Business de la empresa. En la ventana de Meta elegí
+              «Conectar la app WhatsApp Business existente»: el número sigue andando en el celular y lo que escriban desde ahí también se ve acá.
+            </p>
+            {permitido && (
+              <div className="sa-varios">
+                <button type="button" onClick={conexion.conectar} disabled={conexion.estado !== 'libre'} style={btnPrimary}>
+                  {conexion.estado === 'meta' ? 'Esperando a Meta…' : conexion.estado === 'guardando' ? 'Conectando…' : 'Conectar el número'}
+                </button>
+                {conexion.estado === 'meta' && <button type="button" onClick={conexion.cancelar} className="ds-hover" style={btnGhost}>Cancelar</button>}
               </div>
-              {permitido && (
-                <div>
-                  <button type="button" onClick={conexion.conectar} disabled={conexion.estado !== 'libre'} style={{ ...btnPrimary, opacity: conexion.estado !== 'libre' ? 0.6 : 1, cursor: conexion.estado !== 'libre' ? 'wait' : 'pointer' }}>
-                    {conexion.estado === 'meta' ? 'Esperando a Meta…' : conexion.estado === 'guardando' ? 'Conectando…' : 'Conectar el número'}
-                  </button>
-                  {conexion.estado === 'meta' && <button type="button" onClick={conexion.cancelar} className="ds-hover" style={{ ...btnGhostSm, height: 38, marginLeft: 8 }}>Cancelar</button>}
-                </div>
-              )}
-              {conexion.error && <ErrorBox msg={conexion.error} />}
-              {conexion.aviso && <div role="status" style={avisoAmarillo}>{conexion.aviso}</div>}
-            </>
-          )}
-        </div>
-      </Card>
+            )}
+            {conexion.error && <ErrorBox msg={conexion.error} />}
+            {conexion.aviso && <div role="status" className="sa-aviso" data-tono="amber"><span>{conexion.aviso}</span></div>}
+          </div>
+        </Card>
+      )}
+
+      {/* La bandeja tiene las charlas de los socios (datos internos): solo superadmin, igual que la lista de socios. */}
+      {conectado && puedeEditarSocios && <BandejaWhatsapp onCambioBot={cargar} />}
 
       {conectado && (
-        <Card title="Orbi en este número" subtitle="Atiende a quien escribe y le contesta a los socios con los datos de Órbita.">
-          <div style={{ padding: '4px 20px 20px', display: 'flex', flexDirection: 'column', gap: 22, maxWidth: 760 }}>
+        <Card title="Charlas en manos del equipo" subtitle="Se responden desde la app del celular. Orbi vuelve solo si la persona escribe 12 horas después del último mensaje del equipo (es otra consulta), o antes si tocás «Volver a Orbi».">
+          {bot.charlasDelEquipo.length === 0 ? (
+            <p className="sa-nota">Ninguna.</p>
+          ) : (
+            <div role="list" className="sa-renglones">
+              {bot.charlasDelEquipo.map((c) => (
+                <div key={c.id} role="listitem" className="sa-renglon mk-renglon mk-del-equipo">
+                  <div>
+                    <b>{c.nombre}{c.telefono && <span> · +{c.telefono}</span>}</b>
+                    {c.ultimoMensaje && <p>«{c.ultimoMensaje}»</p>}
+                    <small>
+                      {c.estado === 'DERIVADO' ? 'Espera al equipo' : c.estado === 'OFF' ? 'IA pausada manualmente' : 'Contestó alguien del equipo'}{c.motivo ? ` · ${c.motivo}` : ''}{c.desde ? ` · ${fecha(c.desde)}` : ''}
+                    </small>
+                  </div>
+                  {permitido && (
+                    <button type="button" onClick={() => reactivar(c.id)} disabled={reactivando === c.id} className="ds-hover" style={btnGhostSm}>
+                      {reactivando === c.id ? 'Volviendo…' : 'Volver a Orbi'}
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+      )}
+
+      {conectado && (
+        <Card title="Orbi en este número">
+          <div className="mk-ajustes">
             <div>
-              <p style={titulo}>Clientes</p>
+              <h3 className="sa-subtitulo">Clientes</h3>
               <Interruptor
                 marcado={form.activo} onChange={(v) => set('activo', v)} deshabilitado={deshabilitado}
                 texto="Atender a quien escribe"
                 detalle="Igual que en Instagram: cómo funciona, precios, la demo, empezar y hablar con alguien, con botones. Si alguien del equipo contesta desde el celular, Orbi se calla en esa charla."
               />
               {form.activo && (
-                <div style={{ paddingLeft: 26 }}>
+                <div className="mk-dentro">
                   <Interruptor
                     marcado={form.usarIa} onChange={(v) => set('usarIa', v)} deshabilitado={deshabilitado}
                     texto="Contestar las preguntas sueltas con IA"
@@ -196,75 +217,75 @@ export function WhatsappEmpresa({ permitido, puedeEditarSocios }: { permitido: b
                 texto="Los dueños manejan su tienda por acá"
                 detalle="Quien vinculó su número (desde el Inicio del panel, o al crear su tienda por WhatsApp) le escribe a este número para cargar productos con fotos, cambiar precios, stock, descuentos y cupones, ver pedidos o importar un Excel. Cada cambio lo confirma con un botón. Solo con el plan Avanzado o en los días de prueba: al resto Orbi le explica que es del Avanzado. Un socio con una tienda vinculada habla con su tienda, no con las respuestas de socios."
               />}
-              <div style={{ fontSize: 12.5, color: 'var(--color-muted)', marginTop: 4 }}>
+              <p className="sa-nota">
                 En los últimos 7 días respondió {bot.resumen.respuestasUltimos7Dias} {bot.resumen.respuestasUltimos7Dias === 1 ? 'mensaje' : 'mensajes'} a clientes
-              </div>
+              </p>
               {(bot.activo || bot.sociosActivo || bot.duenosActivo) && bot.prendidoConOtroNumero && (
-                <div role="status" style={avisoAmarillo}>Lo prendiste con otro número, así que no está contestando en el conectado. Guardá para que lo atienda.</div>
+                <div role="status" className="sa-aviso" data-tono="amber"><span>Lo prendiste con otro número, así que no está contestando en el conectado. Guardá para que lo atienda.</span></div>
               )}
             </div>
 
             {bot.numerosTurismo !== undefined && (
               <div>
-                <p style={titulo}>Turismo y traslados</p>
-                <div style={{ fontSize: 12.5, color: 'var(--color-muted)', lineHeight: 1.5 }}>
+                <h3 className="sa-subtitulo">Turismo y traslados</h3>
+                <p className="sa-nota">
                   Cuando escribe uno de estos números, Orbi no le ofrece una tienda: le presenta la página de turismo (destinos con fotos y consulta por WhatsApp) y se la arma en la charla. No hace falta cargar a todos: a quien nombra «turismo», «traslados» o «excursiones» lo reconoce solo. Necesita «Crear tiendas por WhatsApp» prendido.
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
+                </p>
+                <div className="mk-numeros-lista">
                   {form.numerosTurismo.map((s, i) => (
-                    <div key={i} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-                      <input aria-label={`Nombre del contacto de turismo ${i + 1}`} placeholder="Agencia o persona" value={s.nombre} onChange={(e) => setTurismo(i, { nombre: e.target.value.slice(0, 60) })} disabled={deshabilitado} style={{ ...inputStyle, flex: '1 1 140px', minWidth: 0 }} />
-                      <input aria-label={`Número de turismo ${i + 1}`} placeholder="+54 9 3757 123456" inputMode="tel" value={s.numero} onChange={(e) => setTurismo(i, { numero: e.target.value.slice(0, 30) })} disabled={deshabilitado} style={{ ...inputStyle, flex: '1 1 180px', minWidth: 0 }} />
-                      {!deshabilitado && <button type="button" onClick={() => set('numerosTurismo', form.numerosTurismo.filter((_, j) => j !== i))} className="ds-hover" style={{ ...btnGhostSm, height: 38 }}>Quitar</button>}
+                    <div key={i} className="mk-numero">
+                      <input aria-label={`Nombre del contacto de turismo ${i + 1}`} placeholder="Agencia o persona" value={s.nombre} onChange={(e) => setTurismo(i, { nombre: e.target.value.slice(0, 60) })} disabled={deshabilitado} className="ds-field" style={inputStyle} />
+                      <input aria-label={`Número de turismo ${i + 1}`} placeholder="+54 9 3757 123456" inputMode="tel" value={s.numero} onChange={(e) => setTurismo(i, { numero: e.target.value.slice(0, 30) })} disabled={deshabilitado} className="ds-field" style={inputStyle} />
+                      {!deshabilitado && <button type="button" onClick={() => set('numerosTurismo', form.numerosTurismo.filter((_, j) => j !== i))} className="mk-texto">Quitar</button>}
                     </div>
                   ))}
                   {!deshabilitado && form.numerosTurismo.length < 50 && (
-                    <div><button type="button" onClick={() => set('numerosTurismo', [...form.numerosTurismo, { nombre: '', numero: '' }])} className="ds-hover" style={{ ...btnGhostSm, height: 34 }}>Agregar número</button></div>
+                    <button type="button" onClick={() => set('numerosTurismo', [...form.numerosTurismo, { nombre: '', numero: '' }])} className="ds-hover" style={btnGhostSm}>Agregar número</button>
                   )}
                 </div>
               </div>
             )}
 
             <div>
-              <p style={titulo}>Socios</p>
+              <h3 className="sa-subtitulo">Socios</h3>
               <Interruptor
                 marcado={form.sociosActivo} onChange={(v) => set('sociosActivo', v)} deshabilitado={sociosBloqueados}
                 texto="Contestarles con los datos de Órbita"
                 detalle="Cuando escribe uno de estos números, Orbi responde con métricas, negocios registrados, suscripciones y cobros, los datos de una tienda y las charlas del bot. Solo lee: no cambia nada."
               />
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8, paddingLeft: 26 }}>
+              <div className="mk-numeros-lista">
                 {form.socios.map((s, i) => (
-                  <div key={i} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-                    <input aria-label={`Nombre del socio ${i + 1}`} placeholder="Nombre" value={s.nombre} onChange={(e) => setSocio(i, { nombre: e.target.value.slice(0, 60) })} disabled={sociosBloqueados} style={{ ...inputStyle, flex: '1 1 140px', minWidth: 0 }} />
-                    <input aria-label={`Número del socio ${i + 1}`} placeholder="+54 9 3757 123456" inputMode="tel" value={s.numero} onChange={(e) => setSocio(i, { numero: e.target.value.slice(0, 30) })} disabled={sociosBloqueados} style={{ ...inputStyle, flex: '1 1 180px', minWidth: 0 }} />
-                    {!sociosBloqueados && <button type="button" onClick={() => set('socios', form.socios.filter((_, j) => j !== i))} className="ds-hover" style={{ ...btnGhostSm, height: 38 }}>Quitar</button>}
+                  <div key={i} className="mk-numero">
+                    <input aria-label={`Nombre del socio ${i + 1}`} placeholder="Nombre" value={s.nombre} onChange={(e) => setSocio(i, { nombre: e.target.value.slice(0, 60) })} disabled={sociosBloqueados} className="ds-field" style={inputStyle} />
+                    <input aria-label={`Número del socio ${i + 1}`} placeholder="+54 9 3757 123456" inputMode="tel" value={s.numero} onChange={(e) => setSocio(i, { numero: e.target.value.slice(0, 30) })} disabled={sociosBloqueados} className="ds-field" style={inputStyle} />
+                    {!sociosBloqueados && <button type="button" onClick={() => set('socios', form.socios.filter((_, j) => j !== i))} className="mk-texto">Quitar</button>}
                   </div>
                 ))}
                 {!sociosBloqueados && form.socios.length < 10 && (
-                  <div><button type="button" onClick={() => set('socios', [...form.socios, { nombre: '', numero: '' }])} className="ds-hover" style={{ ...btnGhostSm, height: 34 }}>Agregar socio</button></div>
+                  <button type="button" onClick={() => set('socios', [...form.socios, { nombre: '', numero: '' }])} className="ds-hover" style={btnGhostSm}>Agregar socio</button>
                 )}
-                {permitido && !puedeEditarSocios && <div style={{ fontSize: 12.5, color: 'var(--color-muted)' }}>Solo un superadmin puede cambiar esta parte.</div>}
-                <div style={{ fontSize: 12.5, color: 'var(--color-muted)', lineHeight: 1.5 }}>
-                  Con código de país, como figura en WhatsApp. Le escriben por privado al número de la empresa: WhatsApp no deja sumar un número conectado a un grupo que ya existe.
-                </div>
               </div>
+              {permitido && !puedeEditarSocios && <p className="sa-nota" style={{ marginTop: 10 }}>Solo un superadmin puede cambiar esta parte.</p>}
+              <p className="sa-nota" style={{ marginTop: 10 }}>
+                Con código de país, como figura en WhatsApp. Le escriben por privado al número de la empresa: WhatsApp no deja sumar un número conectado a un grupo que ya existe.
+              </p>
             </div>
 
             <div>
-              <p style={titulo}>Aviso al equipo</p>
-              <label>
-                <span style={etiqueta}>Correos que reciben un aviso cuando un cliente pide una persona o Orbi no sabe qué responder</span>
-                <input value={form.correosAviso} onChange={(e) => set('correosAviso', e.target.value)} disabled={deshabilitado} placeholder="nombre@orbita-corp.com" style={{ ...inputStyle, width: '100%' }} />
+              <h3 className="sa-subtitulo">Aviso al equipo</h3>
+              <label className="mk-campo">
+                <span>Correos que reciben un aviso cuando un cliente pide una persona o Orbi no sabe qué responder</span>
+                <input value={form.correosAviso} onChange={(e) => set('correosAviso', e.target.value)} disabled={deshabilitado} placeholder="nombre@orbita-corp.com" className="ds-field" style={{ ...inputStyle, width: '100%' }} />
               </label>
             </div>
 
             {permitido && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
-                <button type="button" onClick={guardar} disabled={!hayCambios || guardando} style={{ ...btnPrimary, opacity: !hayCambios || guardando ? 0.5 : 1, cursor: !hayCambios || guardando ? 'not-allowed' : 'pointer' }}>
+              <div className="mk-guardar">
+                <button type="button" onClick={guardar} disabled={!hayCambios || guardando} style={btnPrimary}>
                   {guardando ? 'Guardando…' : 'Guardar'}
                 </button>
-                {hayCambios && !guardando && <span style={{ fontSize: 12.5, color: 'var(--color-warning)' }}>Tenés cambios sin guardar</span>}
-                {mensaje && <span role="status" style={{ fontSize: 12.5, color: mensaje.ok ? 'var(--color-success)' : 'var(--color-error)' }}>{mensaje.texto}</span>}
+                {hayCambios && !guardando && <span data-tono="amber">Tenés cambios sin guardar</span>}
+                {mensaje && <span role="status" data-tono={mensaje.ok ? 'green' : 'red'}>{mensaje.texto}</span>}
               </div>
             )}
           </div>
@@ -277,56 +298,30 @@ export function WhatsappEmpresa({ permitido, puedeEditarSocios }: { permitido: b
           subtitle={`Últimos 30 días: ${bot.alta.ultimos30Dias.empezadas} ${bot.alta.ultimos30Dias.empezadas === 1 ? 'empezó' : 'empezaron'}, ${bot.alta.ultimos30Dias.creadas} ${bot.alta.ultimos30Dias.creadas === 1 ? 'creada' : 'creadas'}, ${bot.alta.ultimos30Dias.canceladas} ${bot.alta.ultimos30Dias.canceladas === 1 ? 'dejó' : 'dejaron'} a mitad${bot.alta.ultimos30Dias.enCurso ? `, ${bot.alta.ultimos30Dias.enCurso} en curso` : ''}.`}
         >
           {bot.alta.tiendas.length === 0 ? (
-            <div style={{ padding: '4px 20px 20px', fontSize: 13, color: 'var(--color-muted)' }}>Todavía ninguna.</div>
+            <p className="sa-nota">Todavía ninguna.</p>
           ) : (
-            <div role="list">
-              {bot.alta.tiendas.map((t, i) => (
-                <div key={`${t.telefono}-${i}`} role="listitem" style={{ padding: '11px 20px', borderTop: '1px solid var(--color-border)', display: 'flex', gap: 14, alignItems: 'baseline', flexWrap: 'wrap' }}>
-                  <span style={{ fontSize: 13.5, color: 'var(--color-text)', minWidth: 0, flex: '1 1 280px' }}>
-                    <b style={{ fontWeight: 600 }}>{t.nombre || 'Sin nombre'}</b>
-                    {t.url && <> · <a href={t.url} target="_blank" rel="noreferrer" style={{ color: 'var(--color-primary)' }}>{t.url.replace(/^https:\/\//, '')}</a></>}
-                    <span style={{ display: 'block', fontSize: 12.5, color: 'var(--color-muted)' }}>
+            <div role="list" className="sa-renglones">
+              {bot.alta.tiendas.map((t, i) => {
+                const e = estadoDeTienda(t)
+                return (
+                <div key={`${t.telefono}-${i}`} role="listitem" className="sa-renglon mk-renglon mk-tienda-wa">
+                  <div>
+                    <b>{t.nombre || 'Sin nombre'}</b>
+                    <small>
+                      {t.url && <><a href={t.url} target="_blank" rel="noreferrer" className="sa-link">{t.url.replace(/^https:\/\//, '')}</a> · </>}
                       +{t.telefono}{t.creadaAt ? ` · creada el ${dia(t.creadaAt)}` : ''}
-                    </span>
-                  </span>
-                  <span style={{ fontSize: 12.5, color: t.pago ? 'var(--color-text)' : 'var(--color-muted)' }}>{estadoDeTienda(t)}</span>
+                    </small>
+                  </div>
+                  <Chip text={e.texto} tone={e.tono} dot />
                 </div>
-              ))}
+                )
+              })}
             </div>
           )}
         </Card>
       )}
 
-      {/* La bandeja tiene las charlas de los socios (datos internos): solo superadmin, igual que la lista de socios. */}
-      {conectado && puedeEditarSocios && <BandejaWhatsapp onCambioBot={cargar} />}
       {conectado && puedeEditarSocios && <CaptacionWhatsapp />}
-
-      {conectado && (
-        <Card title="Charlas en manos del equipo" subtitle="Se responden desde la app del celular. Orbi vuelve solo si la persona escribe 12 horas después del último mensaje del equipo (es otra consulta), o antes si tocás «Volver a Orbi».">
-          {bot.charlasDelEquipo.length === 0 ? (
-            <div style={{ padding: '4px 20px 20px', fontSize: 13, color: 'var(--color-muted)' }}>Ninguna.</div>
-          ) : (
-            <div role="list">
-              {bot.charlasDelEquipo.map((c) => (
-                <div key={c.id} role="listitem" style={{ padding: '11px 20px', borderTop: '1px solid var(--color-border)', display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
-                  <span style={{ fontSize: 13.5, color: 'var(--color-text)', minWidth: 0, flex: '1 1 280px' }}>
-                    <b style={{ fontWeight: 600 }}>{c.nombre}</b>{c.telefono && <span style={{ color: 'var(--color-muted)' }}> · +{c.telefono}</span>}
-                    {c.ultimoMensaje && <span style={{ display: 'block', color: 'var(--color-body)', fontSize: 13 }}>«{c.ultimoMensaje}»</span>}
-                    <span style={{ display: 'block', fontSize: 12.5, color: 'var(--color-muted)' }}>
-                      {c.estado === 'DERIVADO' ? 'Espera al equipo' : c.estado === 'OFF' ? 'IA pausada manualmente' : 'Contestó alguien del equipo'}{c.motivo ? ` · ${c.motivo}` : ''}{c.desde ? ` · ${fecha(c.desde)}` : ''}
-                    </span>
-                  </span>
-                  {permitido && (
-                    <button type="button" onClick={() => reactivar(c.id)} disabled={reactivando === c.id} className="ds-hover" style={{ ...btnGhostSm, height: 34 }}>
-                      {reactivando === c.id ? 'Volviendo…' : 'Volver a Orbi'}
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-        </Card>
-      )}
 
       {desconectar && (
         <ConfirmModal

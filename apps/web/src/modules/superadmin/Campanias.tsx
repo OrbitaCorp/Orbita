@@ -6,7 +6,7 @@ import {
 } from '@/lib/platform/api'
 import { Toast, type ToastVariant } from '@/design-system/components/Toast'
 import {
-  useFetch, Card, Table, Chip, Loader, ErrorBox, Empty, PageHeader,
+  useFetch, Card, Table, Chip, Loader, ErrorBox, Empty, PageHeader, Renglon,
   ModalShell, Field, money, date,
   btnGhost, btnGhostSm, btnPrimary, inputStyle,
 } from './ui'
@@ -40,8 +40,8 @@ import {
 const TONO_ESTADO: Record<PriceCampaignEstado, 'green' | 'gray' | 'amber' | 'blue'> = {
   ACTIVA: 'green',
   APAGADA: 'gray',
-  VENCIDA: 'amber',
-  AGOTADA: 'amber',
+  VENCIDA: 'gray',
+  AGOTADA: 'gray',
   PROGRAMADA: 'blue',
 }
 const LABEL_ESTADO: Record<PriceCampaignEstado, string> = {
@@ -55,8 +55,8 @@ const LABEL_ESTADO: Record<PriceCampaignEstado, string> = {
 type Aviso = { variant: ToastVariant; title: string; description?: string }
 type Lista = { base: number; avanzado: number; minAmount: number }
 
-const mono: React.CSSProperties = { fontFamily: '"Geist Mono", monospace', color: 'var(--color-text)' }
-const tenue: React.CSSProperties = { color: 'var(--color-subtle)' }
+/** Las que ya no reciben a nadie quedan quietas en la lista. */
+const quieta = (c: PriceCampaignRow) => (c.estado === 'ACTIVA' || c.estado === 'PROGRAMADA' ? undefined : '')
 
 export function TabCampanias() {
   const [reloadKey, setReloadKey] = useState(0)
@@ -93,10 +93,10 @@ export function TabCampanias() {
   const editando = abierta && abierta !== 'nueva' ? campanias.find((c) => c.id === abierta) ?? null : null
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+    <div className="sa-pantalla co-aire">
       <PageHeader
         title="Precios y campañas"
-        subtitle="Los precios de lista de cada plan y las campañas que los rebajan por unos meses a quienes se registren. Una campaña pública se aplica sola y se muestra en la landing; una con código es una cortesía que no se ve en ningún lado."
+        accion="flota"
         action={
           <button onClick={() => setAbierta('nueva')} className="ds-hover" style={btnPrimary}>
             <Plus size={16} strokeWidth={2} /> Nueva campaña
@@ -104,8 +104,12 @@ export function TabCampanias() {
         }
       />
 
-      {data && <PreciosDeLista data={data} onEditar={() => setEditandoPrecios(true)} />}
-      {data && <PreciosTurnosCard data={data} onEditar={() => setEditandoTurnos(true)} />}
+      {data && (
+        <div className="co-listas">
+          <PreciosDeLista data={data} onEditar={() => setEditandoPrecios(true)} />
+          <PreciosTurnosCard data={data} onEditar={() => setEditandoTurnos(true)} />
+        </div>
+      )}
 
       {error ? (
         <ErrorBox msg="No se pudieron cargar los precios y las campañas." />
@@ -116,31 +120,45 @@ export function TabCampanias() {
           <Empty text={`Todavía no hay ninguna campaña: hoy todas las altas pagan el precio de lista (${money(data.list.base)} Base, ${money(data.list.avanzado)} con Avanzado).`} />
         </Card>
       ) : (
-        <Card noPad>
-          <Table
-            head={['Campaña', 'Tipo', 'Base', 'Con Avanzado', 'Meses', 'Lugares', 'Estado', 'Hasta']}
-            alignRight={[2, 3, 4, 5]}
-            rows={campanias.map((c) => ({
-              key: c.id,
-              onClick: () => setAbierta(c.id),
-              cells: [
-                <span key="n" style={{ fontWeight: 600, color: 'var(--color-text)' }}>{c.name}</span>,
-                c.isPublic
-                  ? 'Pública'
-                  : <span key="t">Código <span style={{ ...mono, fontWeight: 700, letterSpacing: '0.03em' }}>{c.code}</span></span>,
-                <span key="b" style={mono}>{money(c.priceBase)}</span>,
-                <span key="a" style={mono}>{money(c.priceAdvanced)}</span>,
-                <span key="m" style={mono}>{c.months}</span>,
-                <span key="l" style={mono}>
-                  {c.usedSlots}
-                  <span style={tenue}>{c.maxSlots === null ? ' / sin cupo' : ` / ${c.maxSlots}`}</span>
-                </span>,
-                <Chip key="e" text={LABEL_ESTADO[c.estado]} tone={TONO_ESTADO[c.estado]} dot />,
-                c.endsAt ? date(c.endsAt) : <span key="h" style={tenue}>Sin fecha</span>,
-              ],
-            }))}
-          />
-        </Card>
+        <div className="co-lista co-campanias">
+          <Card
+            title="Campañas"
+            subtitle="Rebajan el precio por unos meses. Una pública se aplica sola y se muestra en la landing; una con código es una cortesía que no se ve en ningún lado."
+            noPad
+          >
+            <Table
+              head={['Campaña', 'Tipo', 'Base', 'Con Avanzado', 'Meses', 'Lugares', 'Estado', 'Hasta']}
+              alignRight={[2, 3, 4, 5]}
+              rows={campanias.map((c) => ({
+                key: c.id,
+                onClick: () => setAbierta(c.id),
+                movil: {
+                  titulo: c.estado === 'ACTIVA' ? c.name : <span className="sa-varios" data-quieto={quieta(c)}>{c.name}<Chip text={LABEL_ESTADO[c.estado]} tone={TONO_ESTADO[c.estado]} dot /></span>,
+                  detalle: [
+                    `${money(c.priceBase)}, o ${money(c.priceAdvanced)} con Avanzado`,
+                    `Por ${c.months} ${c.months === 1 ? 'mes' : 'meses'} · ${c.maxSlots === null ? `${c.usedSlots} entraron, sin cupo` : `${c.usedSlots} de ${c.maxSlots} lugares`}`,
+                    `${c.isPublic ? 'Pública' : `Código ${c.code}`} · ${c.endsAt ? `hasta el ${date(c.endsAt)}` : 'sin fecha de fin'}`,
+                  ],
+                },
+                cells: [
+                  <b key="n" className="sa-fuerte" style={{ fontWeight: 600 }} data-quieto={quieta(c)}>{c.name}</b>,
+                  c.isPublic
+                    ? 'Pública'
+                    : <span key="t">Código <b className="sa-fuerte" style={{ fontWeight: 600 }}>{c.code}</b></span>,
+                  <span key="b" className="sa-monto">{money(c.priceBase)}</span>,
+                  <span key="a" className="sa-monto">{money(c.priceAdvanced)}</span>,
+                  <span key="m" className="sa-numero">{c.months}</span>,
+                  <span key="l" className="sa-numero" style={{ whiteSpace: 'nowrap' }}>
+                    {c.usedSlots}
+                    <span className="sa-apagado">{c.maxSlots === null ? ' / sin cupo' : ` / ${c.maxSlots}`}</span>
+                  </span>,
+                  <Chip key="e" text={LABEL_ESTADO[c.estado]} tone={TONO_ESTADO[c.estado]} dot />,
+                  c.endsAt ? date(c.endsAt) : <span key="h" className="sa-apagado">Sin fecha</span>,
+                ],
+              }))}
+            />
+          </Card>
+        </div>
       )}
 
       {abierta && data && (abierta === 'nueva' || editando) && (
@@ -181,7 +199,7 @@ export function TabCampanias() {
       )}
 
       {aviso && (
-        <div style={{ position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)', zIndex: 9000 }}>
+        <div className="sa-flotante">
           <Toast variant={aviso.variant} title={aviso.title} description={aviso.description} onClose={() => setAviso(null)} />
         </div>
       )}
@@ -200,10 +218,10 @@ const PERIODOS: { nombre: string; base: PlanPriceKey; avanzado: PlanPriceKey }[]
 function PreciosDeLista({ data, onEditar }: { data: PriceCampaignList; onEditar: () => void }) {
   const porMes = (k: PlanPriceKey) => Math.round(data.plans[k].amount / data.plans[k].months)
   const celda = (k: PlanPriceKey) => (
-    <span key={k} style={mono}>
-      {money(data.plans[k].amount)}
-      {data.plans[k].months > 1 && <span style={tenue}> · {money(porMes(k))}/mes</span>}
-    </span>
+    <td>
+      <b>{money(data.plans[k].amount)}</b>
+      {data.plans[k].months > 1 && <small>{money(porMes(k))} por mes</small>}
+    </td>
   )
   return (
     <Card
@@ -212,11 +230,14 @@ function PreciosDeLista({ data, onEditar }: { data: PriceCampaignList; onEditar:
       action={<button onClick={onEditar} className="ds-hover" style={btnGhostSm}>Editar precios</button>}
       noPad
     >
-      <Table
-        head={['Período', 'Base', 'Base + Avanzado']}
-        alignRight={[1, 2]}
-        rows={PERIODOS.map((p) => ({ key: p.nombre, cells: [p.nombre, celda(p.base), celda(p.avanzado)] }))}
-      />
+      <table className="co-precios">
+        <thead>
+          <tr><th scope="col"><span className="sa-oculto">Período</span></th><th scope="col"><b>Base</b></th><th scope="col"><b>Base + Avanzado</b></th></tr>
+        </thead>
+        <tbody>
+          {PERIODOS.map((p) => <tr key={p.nombre}><th scope="row">{p.nombre}</th>{celda(p.base)}{celda(p.avanzado)}</tr>)}
+        </tbody>
+      </table>
     </Card>
   )
 }
@@ -240,7 +261,7 @@ function ModalPrecios({ data, onClose, onGuardado }: { data: PriceCampaignList; 
     const n = num(k)
     if (!valores[k].trim() || !Number.isFinite(n) || n <= 0) return 'Escribí un monto.'
     const m = data.plans[k].months
-    return m > 1 ? `${money(Math.round(n / m))} por mes · recibís ${limpio(n)}` : `Recibís ${limpio(n)}`
+    return m > 1 ? `${money(Math.round(n / m))} por mes, recibís ${limpio(n)}` : `Recibís ${limpio(n)}`
   }
 
   async function guardar(e: React.FormEvent) {
@@ -258,49 +279,55 @@ function ModalPrecios({ data, onClose, onGuardado }: { data: PriceCampaignList; 
     }
   }
 
-  const campo = (k: PlanPriceKey, label: string) => (
-    <Field key={k} label={label} hint={pista(k)}>
-      <input type="number" min={1} value={valores[k]} onChange={(e) => setValores((v) => ({ ...v, [k]: e.target.value }))} className="ds-field" style={{ ...inputStyle, width: '100%' }} />
-    </Field>
+  const campo = (k: PlanPriceKey, nombre: string) => (
+    <div className="co-editar-campo">
+      <input type="number" min={1} value={valores[k]} aria-label={nombre} aria-describedby={`pista-${k}`} onChange={(e) => setValores((v) => ({ ...v, [k]: e.target.value }))} className="ds-field" style={inputStyle} />
+      <small id={`pista-${k}`}>{pista(k)}</small>
+    </div>
   )
 
   return (
-    <ModalShell title="Precios de lista" onClose={onClose} cerrarAlClickAfuera={false}>
-      <form onSubmit={guardar} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-        <p style={{ margin: 0, fontSize: 12.5, color: 'var(--color-muted)', lineHeight: 1.5 }}>
+    <ModalShell title="Precios de lista" onClose={onClose} cerrarAlClickAfuera={false} ancho={600}>
+      <form onSubmit={guardar} className="sa-formulario">
+        <p className="sa-nota">
           Es lo que se cobra por período, con la comisión de Mercado Pago adentro. El cambio rige para las altas
           y las activaciones de plan desde ahora, y se ve en la landing, el alta y el panel.
           <strong style={{ color: 'var(--color-text)', fontWeight: 600 }}> A quien ya tiene su débito autorizado no se le modifica.</strong>
         </p>
 
-        {PERIODOS.map((p) => (
-          <div key={p.nombre} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 12 }}>
-            {campo(p.base, `${p.nombre} · Base`)}
-            {campo(p.avanzado, `${p.nombre} · con Avanzado`)}
-          </div>
-        ))}
+        <div className="co-editar" style={{ '--cols': 2 } as React.CSSProperties}>
+          <div className="co-editar-cab" aria-hidden="true"><span /><span><b>Base</b></span><span><b>Base + Avanzado</b></span></div>
+          {PERIODOS.map((p) => (
+            <fieldset key={p.nombre}>
+              <legend className="co-editar-nombre">{p.nombre}</legend>
+              {campo(p.base, `${p.nombre}, Base`)}
+              {campo(p.avanzado, `${p.nombre}, Base + Avanzado`)}
+            </fieldset>
+          ))}
+        </div>
 
         {cambiados.length > 0 && (
-          <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12.5, color: 'var(--color-body)' }}>
+          <ul className="sa-cambios">
             {cambiados.map((k) => {
               const p = PERIODOS.find((x) => x.base === k || x.avanzado === k)!
               return (
                 <li key={k}>
-                  {p.nombre}{p.avanzado === k ? ' con Avanzado' : ' Base'}: <span style={{ ...mono, color: 'var(--color-muted)', textDecoration: 'line-through' }}>{money(data.plans[k].amount)}</span>{' '}
-                  <span style={{ ...mono, fontWeight: 700 }}>{money(num(k))}</span>
+                  {p.nombre}{p.avanzado === k ? ' con Avanzado' : ' Base'}: <s>{money(data.plans[k].amount)}</s>{' '}
+                  <b>{money(num(k))}</b>
                 </li>
               )
             })}
           </ul>
         )}
 
-        {error && <p role="alert" style={{ margin: 0, fontSize: 12.5, color: 'var(--color-error)' }}>{error}</p>}
-
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
-          <button type="button" onClick={onClose} className="ds-hover" style={btnGhost}>Cancelar</button>
-          <button type="submit" disabled={guardando || cambiados.length === 0} className="ds-hover" style={{ ...btnPrimary, ...(guardando || cambiados.length === 0 ? { opacity: 0.5, cursor: 'default' } : {}) }}>
-            {guardando ? 'Guardando…' : 'Guardar precios'}
-          </button>
+        <div className="co-firme">
+          {error && <p role="alert" className="sa-error">{error}</p>}
+          <div className="sa-acciones">
+            <button type="button" onClick={onClose} className="ds-hover" style={btnGhost}>Cancelar</button>
+            <button type="submit" disabled={guardando || cambiados.length === 0} className="ds-hover" style={{ ...btnPrimary, ...(guardando || cambiados.length === 0 ? { opacity: 0.5, cursor: 'default' } : {}) }}>
+              {guardando ? 'Guardando…' : 'Guardar precios'}
+            </button>
+          </div>
         </div>
       </form>
     </ModalShell>
@@ -309,7 +336,7 @@ function ModalPrecios({ data, onClose, onGuardado }: { data: PriceCampaignList; 
 
 // ─── Precios de Turnos ───────────────────────────────────────────────────────
 // Una fila por grupo de rubros y una columna por plan, igual que la tabla de
-// arriba: se lee como la ve un dueño ("una barbería con equipo paga X"). Abajo
+// lista: se lee como la ve un dueño ("una barbería con equipo paga X"). Abajo
 // de cada grupo, qué rubros entran, para no tener que adivinarlo.
 
 const RUBROS_DEL_GRUPO = Object.fromEntries(
@@ -326,16 +353,10 @@ const avanzadoDe = (data: PriceCampaignList): Record<PlanConAvanzado, number> =>
   equipo: data.turnos.avanzado ?? PRECIOS_TURNOS_POR_DEFECTO.avanzado,
 })
 
-const cabezaPlan = (p: PlanTurnos) => `${NOMBRE_PLAN[p]} · ${AGENDAS_POR_PLAN[p] === 1 ? '1 agenda' : `hasta ${AGENDAS_POR_PLAN[p]}`}`
-
-function NombreGrupo({ g }: { g: GrupoTurnos }) {
+const agendasDe = (p: PlanTurnos) => (AGENDAS_POR_PLAN[p] === 1 ? '1 agenda' : `hasta ${AGENDAS_POR_PLAN[p]}`)
+const rubrosDe = (g: GrupoTurnos) => {
   const rubros = RUBROS_DEL_GRUPO[g]
-  return (
-    <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-      <span style={{ fontWeight: 600, color: 'var(--color-text)' }}>{NOMBRE_GRUPO[g]}</span>
-      <span style={{ ...tenue, fontSize: 11.5 }}>{rubros.slice(0, 4).join(', ')}{rubros.length > 4 ? ` y ${rubros.length - 4} más` : ''}</span>
-    </span>
-  )
+  return rubros.slice(0, 4).join(', ') + (rubros.length > 4 ? ` y ${rubros.length - 4} más` : '')
 }
 
 function PreciosTurnosCard({ data, onEditar }: { data: PriceCampaignList; onEditar: () => void }) {
@@ -346,17 +367,28 @@ function PreciosTurnosCard({ data, onEditar }: { data: PriceCampaignList; onEdit
       action={<button onClick={onEditar} className="ds-hover" style={btnGhostSm}>Editar precios</button>}
       noPad
     >
-      <Table
-        head={['Tipo de negocio', ...PLANES_TURNOS.map(cabezaPlan)]}
-        alignRight={[1, 2, 3]}
-        rows={GRUPOS_TURNOS.map((g) => ({
-          key: g,
-          cells: [<NombreGrupo key="g" g={g} />, ...PLANES_TURNOS.map((p) => <span key={p} style={mono}>{money(data.turnos[g][p])}</span>)],
-        }))}
-      />
-      <p style={{ margin: 0, padding: '12px 18px', borderTop: '1px solid var(--color-border)', fontSize: 13, color: 'var(--color-body)' }}>
-        <b style={{ color: 'var(--color-text)' }}>Avanzado</b>, en cualquier rubro: <span style={mono}>+ {money(avanzadoDe(data).independiente)}</span> en Independiente y <span style={mono}>+ {money(avanzadoDe(data).equipo)}</span> en Equipo. Centro ya lo incluye.
-      </p>
+      <table className="co-precios" data-grupos="">
+        <thead>
+          <tr>
+            <th scope="col"><span className="sa-oculto">Tipo de negocio</span></th>
+            {PLANES_TURNOS.map((p) => <th key={p} scope="col"><b>{NOMBRE_PLAN[p]}</b>{agendasDe(p)}</th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {GRUPOS_TURNOS.map((g) => (
+            <tr key={g}>
+              <th scope="row">{NOMBRE_GRUPO[g]}<small>{rubrosDe(g)}</small></th>
+              {PLANES_TURNOS.map((p) => <td key={p}><b>{money(data.turnos[g][p])}</b></td>)}
+            </tr>
+          ))}
+          <tr data-suma="">
+            <th scope="row">Avanzado<small>Se suma al plan, en cualquier rubro</small></th>
+            <td><b>+ {money(avanzadoDe(data).independiente)}</b></td>
+            <td><b>+ {money(avanzadoDe(data).equipo)}</b></td>
+            <td><small>Ya incluido</small></td>
+          </tr>
+        </tbody>
+      </table>
     </Card>
   )
 }
@@ -398,75 +430,70 @@ function ModalPreciosTurnos({ data, onClose, onGuardado }: { data: PriceCampaign
   }
 
   return (
-    <ModalShell title="Precios de Turnos" onClose={onClose} cerrarAlClickAfuera={false}>
-      <form onSubmit={guardar} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-        <p style={{ margin: 0, fontSize: 12.5, color: 'var(--color-muted)', lineHeight: 1.5 }}>
+    <ModalShell title="Precios de Turnos" onClose={onClose} cerrarAlClickAfuera={false} ancho={680}>
+      <form onSubmit={guardar} className="sa-formulario">
+        <p className="sa-nota">
           Lo que paga por mes un negocio de Turnos, según su tipo y su tamaño. Cada plan tiene que costar más que el
           anterior, y Equipo con Avanzado, menos que Centro. El cambio vale para quien active o cambie su plan desde ahora.
         </p>
 
-        {GRUPOS_TURNOS.map((g) => (
-          <fieldset key={g} style={{ border: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <legend style={{ padding: 0, marginBottom: 8 }}><NombreGrupo g={g} /></legend>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 10 }}>
+        <div className="co-editar" data-grupos="" style={{ '--cols': PLANES_TURNOS.length } as React.CSSProperties}>
+          <div className="co-editar-cab" aria-hidden="true"><span />{PLANES_TURNOS.map((p) => <span key={p}><b>{NOMBRE_PLAN[p]}</b>{agendasDe(p)}</span>)}</div>
+          {GRUPOS_TURNOS.map((g) => (
+            <fieldset key={g}>
+              <legend className="co-editar-nombre">{NOMBRE_GRUPO[g]}<small>{rubrosDe(g)}</small></legend>
               {PLANES_TURNOS.map((p) => (
-                <Field key={p} label={cabezaPlan(p)}>
+                <div key={p} className="co-editar-campo">
                   <input
                     type="number" min={1} value={valores[g][p]}
                     aria-label={`${NOMBRE_GRUPO[g]}, ${NOMBRE_PLAN[p]}`}
                     onChange={(e) => setValores((v) => ({ ...v, [g]: { ...v[g], [p]: e.target.value } }))}
-                    className="ds-field" style={{ ...inputStyle, width: '100%' }}
+                    className="ds-field" style={inputStyle}
                   />
-                </Field>
+                </div>
               ))}
-            </div>
-          </fieldset>
-        ))}
-
-        <fieldset style={{ border: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <legend style={{ padding: 0, marginBottom: 8 }}>
-            <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-              <span style={{ fontWeight: 600, color: 'var(--color-text)' }}>Avanzado</span>
-              <span style={{ ...tenue, fontSize: 11.5 }}>Lo que se suma al plan, en cualquier rubro. En Centro ya viene.</span>
-            </span>
-          </legend>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 10 }}>
+            </fieldset>
+          ))}
+          <fieldset>
+            <legend className="co-editar-nombre">Avanzado<small>Lo que se suma al plan, en cualquier rubro</small></legend>
             {CON_AVANZADO_APARTE.map((p) => (
-              <Field key={p} label={`En ${NOMBRE_PLAN[p]}`}>
+              <div key={p} className="co-editar-campo">
                 <input
                   type="number" min={1} value={avanzado[p]} aria-label={`Avanzado de Turnos en ${NOMBRE_PLAN[p]}`}
                   onChange={(e) => setAvanzado((v) => ({ ...v, [p]: e.target.value }))}
-                  className="ds-field" style={{ ...inputStyle, width: '100%' }}
+                  className="ds-field" style={inputStyle}
                 />
-              </Field>
+              </div>
             ))}
-          </div>
-        </fieldset>
+            <span className="co-editar-fijo">Ya incluido</span>
+          </fieldset>
+        </div>
 
         {(cambiados.length > 0 || hayCambios) && (
-          <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12.5, color: 'var(--color-body)' }}>
+          <ul className="sa-cambios">
             {cambiados.map(({ g, p }) => (
               <li key={`${g}.${p}`}>
-                {NOMBRE_GRUPO[g]} · {NOMBRE_PLAN[p]}: <span style={{ ...mono, color: 'var(--color-muted)', textDecoration: 'line-through' }}>{money(data.turnos[g][p])}</span>{' '}
-                <span style={{ ...mono, fontWeight: 700 }}>{money(num(g, p))}</span>
+                {NOMBRE_GRUPO[g]} · {NOMBRE_PLAN[p]}: <s>{money(data.turnos[g][p])}</s>{' '}
+                <b>{money(num(g, p))}</b>
               </li>
             ))}
             {cambiosAvanzado.map((p) => (
               <li key={`avanzado.${p}`}>
-                Avanzado en {NOMBRE_PLAN[p]}: <span style={{ ...mono, color: 'var(--color-muted)', textDecoration: 'line-through' }}>{money(antesAvanzado[p])}</span>{' '}
-                <span style={{ ...mono, fontWeight: 700 }}>{money(Number(avanzado[p]))}</span>
+                Avanzado en {NOMBRE_PLAN[p]}: <s>{money(antesAvanzado[p])}</s>{' '}
+                <b>{money(Number(avanzado[p]))}</b>
               </li>
             ))}
           </ul>
         )}
 
-        {error && <p role="alert" style={{ margin: 0, fontSize: 12.5, color: 'var(--color-error)' }}>{error}</p>}
-
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
-          <button type="button" onClick={onClose} className="ds-hover" style={btnGhost}>Cancelar</button>
-          <button type="submit" disabled={guardando || (cambiados.length === 0 && !hayCambios)} className="ds-hover" style={{ ...btnPrimary, ...(guardando || (cambiados.length === 0 && !hayCambios) ? { opacity: 0.5, cursor: 'default' } : {}) }}>
-            {guardando ? 'Guardando…' : 'Guardar precios'}
-          </button>
+        <div className="co-firme">
+          {error && <p role="alert" className="sa-error">{error}</p>}
+          <div className="sa-acciones">
+            <button type="button" onClick={onClose} className="ds-hover" style={btnGhost}>Cancelar</button>
+            <button type="submit" disabled={guardando || (cambiados.length === 0 && !hayCambios)} className="ds-hover" style={{ ...btnPrimary, ...(guardando || (cambiados.length === 0 && !hayCambios) ? { opacity: 0.5, cursor: 'default' } : {}) }}>
+              {guardando ? 'Guardando…' : 'Guardar precios'}
+            </button>
+          </div>
         </div>
       </form>
     </ModalShell>
@@ -506,7 +533,7 @@ function ModalCampania({ campania, lista, onClose, onGuardada }: {
   // "39% menos", para ver el tamaño del descuento sin hacer la cuenta.
   const rebaja = (valor: string, deLista: number) => {
     const n = Number(valor)
-    return Number.isFinite(n) && n > 0 && n < deLista ? ` · ${Math.round((1 - n / deLista) * 100)}% menos` : ''
+    return Number.isFinite(n) && n > 0 && n < deLista ? ` (${Math.round((1 - n / deLista) * 100)}%\u00a0menos)` : ''
   }
   const errorPrecio = (valor: string, deLista: number, plan: string): string => {
     const n = Number(valor)
@@ -554,32 +581,29 @@ function ModalCampania({ campania, lista, onClose, onGuardada }: {
     }
   }
 
-  const radio: React.CSSProperties = { display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 13, fontWeight: 400, color: 'var(--color-body)', cursor: 'pointer', lineHeight: 1.45 }
-  const check: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 13, fontWeight: 400, color: 'var(--color-body)', cursor: 'pointer' }
-
   return (
-    <ModalShell title={campania ? campania.name : 'Nueva campaña'} onClose={onClose} cerrarAlClickAfuera={false}>
-      <form onSubmit={guardar} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <ModalShell title={campania ? campania.name : 'Nueva campaña'} onClose={onClose} cerrarAlClickAfuera={false} ancho={520}>
+      <form onSubmit={guardar} className="sa-formulario">
         <Field label="Nombre" hint="Para el equipo. No se muestra en la landing.">
           <input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder="Ej: Primeros 30 comercios" className="ds-field" style={inputStyle} />
         </Field>
 
         {campania ? (
-          <p style={{ margin: 0, fontSize: 13, color: 'var(--color-body)' }}>
+          <p className="sa-parrafo">
             {campania.isPublic
               ? 'Campaña pública: se aplica sola a quien se registra.'
-              : <>Campaña con código <strong style={{ ...mono, letterSpacing: '0.03em' }}>{campania.code}</strong>: entra quien lo escribe en el alta.</>}
+              : <>Campaña con código <strong className="sa-fuerte" style={{ fontWeight: 600 }}>{campania.code}</strong>: entra quien lo escribe en el alta.</>}
           </p>
         ) : (
-          <fieldset style={{ border: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 9 }}>
-            <legend style={{ padding: 0, marginBottom: 8, fontSize: 13, fontWeight: 600, color: 'var(--color-text)' }}>A quién le llega</legend>
-            <label style={radio}>
-              <input type="radio" name="tipo" checked={publica} onChange={() => setPublica(true)} style={{ marginTop: 3 }} />
-              <span><strong style={{ color: 'var(--color-text)', fontWeight: 600 }}>A todos los que se registren.</strong> Sin código: la landing tacha el precio de lista y, si hay cupo, muestra los lugares que quedan.</span>
+          <fieldset className="sa-grupo-campos" style={{ gap: 4 }}>
+            <legend><b className="sa-subtitulo">A quién le llega</b></legend>
+            <label className="sa-tilde">
+              <input type="radio" name="tipo" checked={publica} onChange={() => setPublica(true)} />
+              <span><strong className="sa-fuerte" style={{ fontWeight: 600 }}>A todos los que se registren.</strong> Sin código: la landing tacha el precio de lista y, si hay cupo, muestra los lugares que quedan.</span>
             </label>
-            <label style={radio}>
-              <input type="radio" name="tipo" checked={!publica} onChange={() => setPublica(false)} style={{ marginTop: 3 }} />
-              <span><strong style={{ color: 'var(--color-text)', fontWeight: 600 }}>Solo a quien tenga un código.</strong> Una cortesía: no se anuncia en ningún lado.</span>
+            <label className="sa-tilde">
+              <input type="radio" name="tipo" checked={!publica} onChange={() => setPublica(false)} />
+              <span><strong className="sa-fuerte" style={{ fontWeight: 600 }}>Solo a quien tenga un código.</strong> Una cortesía: no se anuncia en ningún lado.</span>
             </label>
             {!publica && (
               <input
@@ -589,53 +613,55 @@ function ModalCampania({ campania, lista, onClose, onGuardada }: {
                 placeholder="Código, ej: AMIGOS"
                 aria-label="Código de la campaña"
                 className="ds-field"
-                style={{ ...inputStyle, fontFamily: '"Geist Mono", monospace', letterSpacing: '0.05em' }}
+                style={{ ...inputStyle, letterSpacing: '0.05em' }}
               />
             )}
           </fieldset>
         )}
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 12 }}>
-          <Field label="Base, por mes" hint={errBase || `De lista: ${money(lista.base)}${rebaja(priceBase, lista.base)}`}>
-            <input type="number" min={1} value={priceBase} onChange={(e) => setPriceBase(e.target.value)} className="ds-field" style={{ ...inputStyle, width: '100%', ...(errBase ? { borderColor: 'var(--color-error)' } : {}) }} />
-          </Field>
-          <Field label="Con Avanzado, por mes" hint={errAvanzado || `De lista: ${money(lista.avanzado)}${rebaja(priceAdvanced, lista.avanzado)}`}>
-            <input type="number" min={1} value={priceAdvanced} onChange={(e) => setPriceAdvanced(e.target.value)} className="ds-field" style={{ ...inputStyle, width: '100%', ...(errAvanzado ? { borderColor: 'var(--color-error)' } : {}) }} />
-          </Field>
+        <div className="sa-campos">
+          <div className={errBase ? 'co-mal' : undefined}>
+            <Field label="Base, por mes" hint={errBase || `De lista: ${money(lista.base)}${rebaja(priceBase, lista.base)}`}>
+              <input type="number" min={1} value={priceBase} onChange={(e) => setPriceBase(e.target.value)} aria-invalid={!!errBase} className="ds-field" style={{ ...inputStyle, width: '100%', ...(errBase ? { borderColor: 'var(--color-error)' } : {}) }} />
+            </Field>
+          </div>
+          <div className={errAvanzado ? 'co-mal' : undefined}>
+            <Field label="Con Avanzado, por mes" hint={errAvanzado || `De lista: ${money(lista.avanzado)}${rebaja(priceAdvanced, lista.avanzado)}`}>
+              <input type="number" min={1} value={priceAdvanced} onChange={(e) => setPriceAdvanced(e.target.value)} aria-invalid={!!errAvanzado} className="ds-field" style={{ ...inputStyle, width: '100%', ...(errAvanzado ? { borderColor: 'var(--color-error)' } : {}) }} />
+            </Field>
+          </div>
         </div>
 
         <Field label="Cuántos meses dura" hint="Contando el mes que se paga al registrarse. Después pasan al precio de lista.">
-          <input type="number" min={1} max={12} value={months} onChange={(e) => setMonths(e.target.value)} className="ds-field" style={{ ...inputStyle, width: 110 }} />
+          <input type="number" min={1} max={12} value={months} onChange={(e) => setMonths(e.target.value)} className="ds-field" style={{ ...inputStyle, width: 120 }} />
         </Field>
 
         <Field label="Cupo de comercios" hint="Sin cupo es un descuento global: vale para todos los que se registren mientras esté prendida, hasta que la apagues o llegue la fecha de fin.">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <input type="number" min={1} value={maxSlots} disabled={sinCupo} onChange={(e) => setMaxSlots(e.target.value)} className="ds-field" style={{ ...inputStyle, width: 110, opacity: sinCupo ? 0.5 : 1 }} />
-            <label style={check}>
+          <div className="co-linea">
+            <input type="number" min={1} value={maxSlots} disabled={sinCupo} onChange={(e) => setMaxSlots(e.target.value)} className="ds-field" style={{ ...inputStyle, width: 120, opacity: sinCupo ? 0.5 : 1 }} />
+            <label className="sa-tilde">
               <input type="checkbox" checked={sinCupo} onChange={(e) => setSinCupo(e.target.checked)} />
               Sin cupo
             </label>
-            {campania && <span style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--color-muted)' }}>Ya entraron {campania.usedSlots}</span>}
+            {campania && <span className="sa-nota">Ya entraron {campania.usedSlots}</span>}
           </div>
         </Field>
 
         {/* El contador es de las campañas públicas con cupo: en una con código
             no hay dónde mostrarlo, y sin cupo no hay nada que contar. */}
         {(campania ? campania.isPublic : publica) && !sinCupo && (
-          <div style={{ marginTop: -4 }}>
-            <label style={check}>
-              <input type="checkbox" role="switch" checked={showCounter} onChange={(e) => setShowCounter(e.target.checked)} />
-              Mostrar el contador de lugares
-            </label>
-            <p style={{ margin: '6px 0 0', fontSize: 11.5, color: 'var(--color-muted)', lineHeight: 1.45 }}>
+          <label className="co-interruptor">
+            <input type="checkbox" role="switch" className="co-llave" checked={showCounter} aria-label="Mostrar el contador de lugares" aria-describedby="nota-contador" onChange={(e) => setShowCounter(e.target.checked)} />
+            Mostrar el contador de lugares
+            <span id="nota-contador" className="sa-nota">
               {showCounter
                 ? 'En la sección de precios de la landing y en el último paso del alta se ve "Quedan X de N lugares", con una barra que se va llenando.'
                 : 'No se muestra cuántos quedan. El cupo sigue rigiendo igual: al llenarse, la campaña deja de aplicarse.'}
-            </p>
-          </div>
+            </span>
+          </label>
         )}
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 12 }}>
+        <div className="sa-campos">
           <Field label="Desde (opcional)">
             <input type="date" value={startsAt} onChange={(e) => setStartsAt(e.target.value)} className="ds-field" style={{ ...inputStyle, width: '100%' }} />
           </Field>
@@ -648,41 +674,37 @@ function ModalCampania({ campania, lista, onClose, onGuardada }: {
           <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} className="ds-field" style={inputStyle} />
         </Field>
 
-        <div>
-          <label style={{ ...check, fontWeight: 600, color: 'var(--color-text)' }}>
-            <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} />
-            Prendida
-          </label>
-          <p style={{ margin: '6px 0 0', fontSize: 11.5, color: 'var(--color-muted)', lineHeight: 1.45 }}>
+        <label className="co-interruptor">
+          <input type="checkbox" className="co-llave" checked={isActive} aria-label="Prendida" aria-describedby="nota-prendida" onChange={(e) => setIsActive(e.target.checked)} />
+          Prendida
+          <span id="nota-prendida" className="sa-nota">
             {(campania ? campania.isPublic : publica)
               ? 'Al prenderla, la landing y el alta muestran y cobran este precio a todo el que entra. Apagarla no le cambia nada a los que ya se registraron.'
               : 'Al prenderla, el código empieza a funcionar. Apagarla no le cambia nada a los que ya lo usaron.'}
-          </p>
-        </div>
+          </span>
+        </label>
 
         {campania && campania.businesses.length > 0 && (
           <div>
-            <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text)', marginBottom: 8 }}>Quiénes entraron</div>
-            <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 6 }}>
-              {campania.businesses.map((b) => (
-                <li key={b.businessId} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 12.5, color: 'var(--color-body)' }}>
-                  <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{b.name}</span>
-                  <span style={{ flexShrink: 0, color: 'var(--color-muted)' }}>
-                    {date(b.createdAt)} · {b.frozenChargesLeft > 0 ? `le quedan ${b.frozenChargesLeft} cobro${b.frozenChargesLeft === 1 ? '' : 's'} congelado${b.frozenChargesLeft === 1 ? '' : 's'}` : 'ya paga lista'}
-                  </span>
-                </li>
-              ))}
-            </ul>
+            <h4 className="sa-subtitulo">Quiénes entraron</h4>
+            {campania.businesses.map((b) => (
+              <Renglon
+                key={b.businessId}
+                titulo={b.name}
+                detalle={`${date(b.createdAt)} · ${b.frozenChargesLeft > 0 ? `le quedan ${b.frozenChargesLeft} cobro${b.frozenChargesLeft === 1 ? '' : 's'} congelado${b.frozenChargesLeft === 1 ? '' : 's'}` : 'ya paga lista'}`}
+              />
+            ))}
           </div>
         )}
 
-        {error && <p role="alert" style={{ margin: 0, fontSize: 12.5, color: 'var(--color-error)' }}>{error}</p>}
-
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
-          <button type="button" onClick={onClose} className="ds-hover" style={btnGhost}>Cancelar</button>
-          <button type="submit" disabled={guardando} className="ds-hover" style={{ ...btnPrimary, ...(guardando ? { opacity: 0.6, cursor: 'default' } : {}) }}>
-            {guardando ? 'Guardando…' : campania ? 'Guardar cambios' : 'Crear campaña'}
-          </button>
+        <div className="co-firme">
+          {error && <p role="alert" className="sa-error">{error}</p>}
+          <div className="sa-acciones">
+            <button type="button" onClick={onClose} className="ds-hover" style={btnGhost}>Cancelar</button>
+            <button type="submit" disabled={guardando} className="ds-hover" style={{ ...btnPrimary, ...(guardando ? { opacity: 0.6, cursor: 'default' } : {}) }}>
+              {guardando ? 'Guardando…' : campania ? 'Guardar cambios' : 'Crear campaña'}
+            </button>
+          </div>
         </div>
       </form>
     </ModalShell>

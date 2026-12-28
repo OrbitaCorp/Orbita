@@ -2,6 +2,8 @@ import Head from 'next/head'
 import { useEffect } from 'react'
 import { RequireAuth } from '@/lib/auth/RequireAuth'
 import { SuperAdminDashboard } from '@/modules/superadmin/SuperAdminDashboard'
+import { SuperAdminDashboard as DashboardAnterior } from '@/modules/superadmin/anterior/SuperAdminDashboard'
+import { SegunElEquipo } from '@/modules/superadmin/SegunElEquipo'
 import { leerConexionPendiente } from '@/lib/platform/conexionClaude'
 
 // Panel de plataforma (super admin) — apex orbita.site/superadmin. El
@@ -13,7 +15,7 @@ export default function SuperAdminPage() {
       <Head><title>Superadmin · Órbita</title></Head>
       <RequireAuth type="platform_admin">
         <RetomarConexionPendiente />
-        <SuperAdminDashboard />
+        <SegunElEquipo nuevo={<SuperAdminDashboard />} anterior={<DashboardAnterior />} />
       </RequireAuth>
     </>
   )

@@ -3,12 +3,11 @@
 // mismo formulario: la temática del sitio (Diseño), una plantilla y una
 // programación (EditorDeTematica).
 //
-// No guarda nada: recibe la temática y avisa cada cambio. Las tarjetas se abren
-// de a una y eso lo decide quien lo usa (`abierta` / `onAbrir`), porque en
-// Diseño comparten columna con las tarjetas del contenido.
+// No guarda nada: recibe la temática y avisa cada cambio. Los renglones se abren
+// de a uno y eso lo decide quien lo usa (`abierta` / `onAbrir`), porque en
+// Diseño comparten columna con los del contenido.
 
 import { useId, useState } from 'react'
-import { Megaphone, Palette, Sparkles, Type } from 'lucide-react'
 import { LIMITES } from '@/lib/sitio/defaults'
 import { enlace as enlaceValido } from '@/lib/sitio/normalizar'
 import type { ObjetivoPrevia } from '@/lib/sitio/previa'
@@ -81,10 +80,9 @@ export function FormTematica({
     const tieneHero = Object.values(t.hero).some(x => x.trim().length > 0)
 
     return (
-        <>
+        <div className="st-plegables">
             <Plegable
                 titulo="Colores"
-                Icono={Palette}
                 abierta={abierta === 'colores'}
                 onAlternar={alternar('colores', 'inicio')}
                 resumen={t.color ? `${t.color}${t.escena ? ' · tiñe el planeta' : ''}` : 'El azul de Órbita'}
@@ -116,7 +114,6 @@ export function FormTematica({
 
             <Plegable
                 titulo="Efecto y adorno"
-                Icono={Sparkles}
                 abierta={abierta === 'efecto'}
                 onAlternar={alternar('efecto', 'inicio')}
                 resumen={[
@@ -148,7 +145,7 @@ export function FormTematica({
                     onChange={adorno => cambiar({ adorno })}
                     deshabilitado={soloLectura}
                 />
-                <p style={{ margin: 0, fontSize: 11.5, color: 'var(--color-muted)', lineHeight: 1.5 }}>
+                <p className="sa-nota">
                     El efecto va detrás del texto y no se dibuja para quien pidió menos movimiento en su sistema. En un celular usa la mitad de partículas.
                     También se ve en las demás pantallas de Órbita (la entrada, el alta, recuperar la contraseña), solo el efecto: sin adorno ni anuncio.
                 </p>
@@ -163,7 +160,6 @@ export function FormTematica({
 
             <Plegable
                 titulo="Anuncio"
-                Icono={Megaphone}
                 abierta={abierta === 'anuncio'}
                 onAlternar={alternar('anuncio', 'anuncio')}
                 resumen={t.anuncio.activo && t.anuncio.texto ? t.anuncio.texto : 'Apagado'}
@@ -186,8 +182,8 @@ export function FormTematica({
                     onFoco={() => onFoco?.('anuncio')}
                     error={t.anuncio.activo && t.anuncio.texto.trim().length === 0 ? 'Sin texto, el anuncio no se muestra.' : undefined}
                 />
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                    <label htmlFor={`${id}-destino`} style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text)' }}>Enlace</label>
+                <div className="st-campo">
+                    <label htmlFor={`${id}-destino`} className="st-etiqueta">Enlace</label>
                     <select
                         id={`${id}-destino`}
                         className="ds-field"
@@ -251,8 +247,8 @@ export function FormTematica({
                     />
                     {t.cuenta.activa && (
                         <>
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                                <label htmlFor={`${id}-hasta`} style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text)' }}>Cuenta hasta</label>
+                            <div className="st-campo">
+                                <label htmlFor={`${id}-hasta`} className="st-etiqueta">Cuenta hasta</label>
                                 <input
                                     id={`${id}-hasta`}
                                     className="ds-field"
@@ -262,7 +258,7 @@ export function FormTematica({
                                     onChange={e => cuenta({ hasta: deLocal(e.target.value) })}
                                     style={{ ...inputStyle, width: '100%', ...(cuentaVencida || !t.cuenta.hasta ? { borderColor: 'var(--color-warning)' } : {}) }}
                                 />
-                                <span style={{ fontSize: 11.5, color: cuentaVencida || !t.cuenta.hasta ? 'var(--color-warning)' : 'var(--color-muted)', lineHeight: 1.45 }}>
+                                <span className="st-ayuda" data-ojo={cuentaVencida || !t.cuenta.hasta ? '' : undefined}>
                                     {!t.cuenta.hasta ? 'Falta la fecha: sin ella la cuenta no se muestra.'
                                         : cuentaVencida ? 'Ese momento ya pasó: la cuenta no se muestra.'
                                             : 'En la hora de tu computadora. Al llegar a cero deja de mostrarse sola.'}
@@ -283,12 +279,11 @@ export function FormTematica({
 
             <Plegable
                 titulo="Textos del hero mientras dure"
-                Icono={Type}
                 abierta={abierta === 'heroTematica'}
                 onAlternar={alternar('heroTematica', 'hero')}
                 resumen={tieneHero ? [t.hero.insignia, t.hero.titulo].filter(Boolean).join(' · ') : 'Usa los textos de siempre'}
             >
-                <p style={{ margin: 0, fontSize: 12, color: 'var(--color-muted)', lineHeight: 1.5 }}>
+                <p className="sa-nota">
                     Lo que escribas acá reemplaza al texto de siempre solo mientras esta temática esté puesta. Vacío = queda el de siempre, que se ve de fondo en cada casilla.
                 </p>
                 <Campo etiqueta="Insignia" valor={t.hero.insignia} onChange={insignia => hero({ insignia })} max={LIMITES.insignia} placeholder={heroDelContenido.insignia} deshabilitado={soloLectura} onFoco={() => onFoco?.('hero')} />
@@ -305,6 +300,6 @@ export function FormTematica({
                 />
                 <Campo etiqueta="Bajada" valor={t.hero.bajada} onChange={bajada => hero({ bajada })} max={LIMITES.bajada} lineas={3} placeholder={heroDelContenido.bajada} deshabilitado={soloLectura} onFoco={() => onFoco?.('hero')} />
             </Plegable>
-        </>
+        </div>
     )
 }

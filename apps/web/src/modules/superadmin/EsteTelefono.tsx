@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Bell } from 'lucide-react'
 import { pedirALaApp, probarTelefono, registrarTelefono, useTelefono } from '@/lib/app/telefono'
-import { ModalShell, btnGhost, btnPrimary } from './ui'
+import { IconoNotificaciones } from './iconos'
+import { Chip, ModalShell, btnGhost, btnPrimary } from './ui'
 
 // ─── Las notificaciones de este teléfono (solo dentro de la app) ────────────
 //
@@ -78,8 +78,6 @@ export function BotonDeNotificaciones() {
     accion = <button type="button" className="ds-hover" style={btnPrimary} onClick={() => pedirALaApp('pedir')}>Activar notificaciones</button>
   }
 
-  const color = tono === 'ok' ? 'var(--color-success)' : tono === 'pendiente' ? 'var(--color-warning)' : 'var(--color-muted)'
-  const fondo = tono === 'ok' ? 'var(--color-success-bg)' : tono === 'pendiente' ? 'var(--color-warning-bg)' : 'var(--color-surface-alt)'
   const estadoCorto = tono === 'ok' ? 'Activadas' : tono === 'pendiente' ? 'Sin activar' : 'No disponibles'
 
   return (
@@ -88,35 +86,26 @@ export function BotonDeNotificaciones() {
         type="button"
         onClick={() => { setResultado(null); setAbierto(true) }}
         aria-haspopup="dialog"
-        className="ds-hover flex items-center h-9 rounded-md gap-2.5 w-full px-2.5"
-        style={{ border: 'none', fontFamily: 'inherit', fontSize: 12, fontWeight: 500, background: 'transparent', color: 'var(--color-muted)' }}
+        className="sa-item"
       >
-        <Bell size={16} strokeWidth={1.6} aria-hidden="true" />
+        <IconoNotificaciones size={18} strokeWidth={1.75} aria-hidden="true" />
         <span className="flex-1 text-left">Notificaciones</span>
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11.5, color: tono === 'ok' ? 'var(--color-muted)' : color }}>
-          <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: '50%', background: color }} />
-          {estadoCorto}
-        </span>
+        <Chip dot text={estadoCorto} tone={tono === 'ok' ? 'green' : tono === 'pendiente' ? 'amber' : 'gray'} />
       </button>
 
       {/* En el celular el menú es un cajón que se corre con `transform`: un cuadro fijo dibujado
           adentro quedaría encerrado en el cajón. Por eso va colgado del <body>. */}
       {abierto && createPortal(
         <ModalShell title="Notificaciones en este teléfono" onClose={() => setAbierto(false)}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
-              <div style={{ width: 36, height: 36, borderRadius: 9, flexShrink: 0, display: 'grid', placeItems: 'center', background: fondo }}>
-                <Bell size={17} strokeWidth={1.8} color={color} aria-hidden="true" />
-              </div>
-              <div style={{ minWidth: 0 }}>
-                <div role="status" style={{ fontSize: 14, fontWeight: 600, color: 'var(--color-text)' }}>{titulo}</div>
-                <div style={{ fontSize: 13, color: 'var(--color-muted)', marginTop: 4, lineHeight: 1.5 }}>{texto}</div>
-              </div>
+          <div className="sa-formulario">
+            <div>
+              <div role="status" style={{ fontSize: 16, fontWeight: 600, color: 'var(--color-text)' }}>{titulo}</div>
+              <p className="sa-parrafo" style={{ marginTop: 4 }}>{texto}</p>
             </div>
             {resultado && (
-              <div role="status" style={{ fontSize: 13, lineHeight: 1.45, color: resultado.bien ? 'var(--color-success)' : 'var(--color-error)' }}>{resultado.texto}</div>
+              <div role="status" className="sa-aviso" data-tono={resultado.bien ? 'green' : 'red'}>{resultado.texto}</div>
             )}
-            {accion && <div style={{ display: 'flex', justifyContent: 'flex-end' }}>{accion}</div>}
+            {accion && <div className="sa-acciones">{accion}</div>}
           </div>
         </ModalShell>,
         document.body,
