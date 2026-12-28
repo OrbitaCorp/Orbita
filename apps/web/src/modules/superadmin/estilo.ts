@@ -196,6 +196,15 @@ html.dark .sa-logo-planeta { fill: #fff; }
   .sa-lateral .sa-persona > div > div { color: #8B9BC2; }
   .sa-lateral .sa-salir { color: #8B9BC2; }
   .sa-lateral .sa-salir:hover { background: #0F1A36; color: #fff; }
+  /* Adentro de la app, en una tableta: las notificaciones van en su renglón, arriba de la cuenta, y todo se toca con el dedo. */
+  .sa-panel[data-app] .sa-item { height: 42px; font-size: 15px; }
+  .sa-panel[data-app] .sa-salir { width: 42px; height: 42px; }
+  .sa-pie-caja:has(> .sa-item) { flex-wrap: wrap; row-gap: 4px; }
+  .sa-panel[data-app] .sa-pie-caja > .sa-item { order: -1; display: grid; grid-template-columns: 34px minmax(0, 1fr); align-content: center; column-gap: 10px; height: 52px; padding: 0 8px; }
+  .sa-pie-caja > .sa-item > svg { grid-row: 1 / 3; place-self: center; }
+  .sa-pie-caja > .sa-item > .sa-estado { grid-column: 2; gap: 6px; font-size: 13px; color: #AFC0E6; }
+  .sa-pie-caja > .sa-item > .sa-estado[data-tono="amber"] { color: #F6C26B; }
+  .sa-pie-caja > .sa-item > .sa-estado[data-tono="green"] i { color: #34D399; }
   .sa-menu { scrollbar-color: #26345C transparent; }
 }
 
@@ -848,6 +857,8 @@ html:has(.sa-demo) { scroll-padding-top: 48px; }
   :root:has(.sa-panel) { --sa-boton: 44px; --sa-boton-chico: 38px; --sa-campo: 46px; --sa-suelo: #F2F4F7; --sa-radio: 14px; }
   html.dark:has(.sa-panel) { --sa-suelo: #060A14; --color-bg: #0F1626; --color-border: #1D2740; }
   .sa-contenido { padding: 4px 16px calc(92px + env(safe-area-inset-bottom, 0px)); }
+  .sa-demo + .sa-contenido { padding-top: 16px; }
+  .sa-demo + .sa-contenido .sa-cielo { padding-top: 18px; }
   .sa-panel input, .sa-panel select, .sa-panel textarea { font-size: 16px !important; }
   .sa-panel { font-size: 15px; }
 
