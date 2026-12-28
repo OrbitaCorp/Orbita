@@ -527,7 +527,7 @@ export const MANUAL_TURNOS: ManualDeModulo = {
         },
         {
             id: 'avanzado', titulo: 'Avanzado',
-            resumen: 'Que los clientes vuelvan y falten menos, y vender tus productos: tarjeta de fidelidad, regla para quien falta, "te toca volver" y catálogo online.',
+            resumen: 'Que los clientes vuelvan y falten menos, y vender tus productos: tarjeta de fidelidad, membresías por mes, el QR del mostrador, regla para quien falta, "te toca volver" y catálogo online.',
             temas: [
                 {
                     id: 'tarjeta-de-fidelidad', titulo: 'La tarjeta de fidelidad',
@@ -552,6 +552,40 @@ export const MANUAL_TURNOS: ManualDeModulo = {
                         ] },
                         { tipo: 'parrafo', texto: 'Los puntos se suman solos cuando marcás el turno como **Atendido**. Para dar un premio, abrí la ficha de la persona en Clientes y tocá [[Canjear]]: ahí también están sus movimientos y, con [[Sumar o restar]], lo que corregís a mano, siempre con un motivo. La persona ve su saldo y los premios en el link de su turno.' },
                         { tipo: 'nota', variante: 'dato', texto: 'Canjea quien puede dar turnos; sumar o restar a mano, solo quien puede cambiar la configuración. Los turnos atendidos antes de prenderlo no dan puntos, y quien no dejó teléfono ni email no tiene ficha, así que no suma.' },
+                    ],
+                },
+                {
+                    id: 'membresias', titulo: 'Membresías: que paguen por mes',
+                    pista: 'membresía, abono mensual, pagar por mes, plan de cortes, cobrar una membresía por alias, quién no pagó la membresía, renovar, vencimiento',
+                    bloques: [
+                        { tipo: 'parrafo', texto: 'En Avanzado → **Membresías** armás una o varias: la persona paga una vez por mes y sus turnos ya están incluidos. No está en tatuajes, y en salud va solo en algunos rubros, como kinesiología.' },
+                        { tipo: 'pasos', items: [
+                            { titulo: 'Armala', texto: 'Con [[Agregar]] sumás una: su nombre, el precio por mes y, en **¿Qué incluye?**, qué servicios entran y cuántas veces (o sin límite). Podés contar cada servicio aparte con [[Incluir algo más]].' },
+                            { titulo: 'Ajustala si querés', texto: 'En **Días, horarios y extras** elegís qué días y a qué hora vale, con quién, si lo que no usa pasa al mes siguiente y si hay descuento en lo demás.' },
+                            { titulo: 'Decí cómo te la pagan', texto: 'En **¿Cómo te la pagan?** escribís tu alias o lo que arregles. Mercado Pago es opcional: solo si lo tenés conectado y lo dejás prendido.' },
+                            { titulo: 'Encendela', texto: 'Tocá [[Encender]], arriba. Si las mostrás en tu página, las piden desde ahí.' },
+                        ] },
+                        { tipo: 'parrafo', texto: 'Para dársela a alguien, abrí su ficha en Clientes y tocá [[Darle una]]. Cada vez que te paga, tocá [[Registrar pago]]: cuánto, cómo (transferencia, efectivo, tarjeta, Mercado Pago u otro), qué día y por cuántos meses. Si te equivocaste, [[Deshacer]] saca ese pago. Ahí también se pone en pausa con [[Pausar]], se sigue con [[Retomar]] y se termina con [[Dar de baja]].' },
+                        { tipo: 'parrafo', texto: 'En Clientes, el filtro **Con membresía** muestra quién la tiene, hasta cuándo y quién tiene que pagar. En Ganancias, lo que entró por membresías va aparte de los turnos.' },
+                        { tipo: 'parrafo', texto: 'Cuando reserva un turno que entra en su membresía, sale sin cargo y sin seña, y ve cuántos le quedan. Si lo cancela, lo recupera. Unos días antes de que venza le llega un correo, si dejó su email.' },
+                        { tipo: 'nota', variante: 'dato', texto: 'Si cambiás el precio o lo que incluye, vale desde el próximo pago de cada uno. Todavía no hay débito automático: cada mes se paga y se anota.' },
+                    ],
+                },
+                {
+                    id: 'qr-del-mostrador', titulo: 'El QR del mostrador',
+                    pista: 'cartel con QR, código QR fijo, canjear puntos en el local, vine sin turno, orden de llegada, reseñas de Google, pedir reseña',
+                    bloques: [
+                        { tipo: 'parrafo', texto: 'En Avanzado → **QR del mostrador** bajás un cartel con [[Descargar cartel]] (o [[Solo el QR]]) y lo dejás a la vista. El QR es siempre el mismo: lo imprimís una vez. Tocá [[Encender]] para que funcione.' },
+                        { tipo: 'parrafo', texto: 'Quien lo escanea con la cámara, sin bajar nada, ve sus puntos y su membresía, avisa que vino sin turno, te deja una reseña en Google o reserva.' },
+                        { tipo: 'parrafo', texto: 'Lo que pide te aparece en Resumen y en Agenda, en **Esperan tu respuesta**, con un número: es el mismo que la persona ve en su celular. Escanear no suma ni descuenta nada, eso pasa cuando lo aceptás:' },
+                        { tipo: 'lista', items: [
+                            'Quiere ver lo suyo y no dejó email: fijate que el número sea el de su celular y tocá [[Sí, es]].',
+                            'Quiere un premio: con [[Entregar]] se le descuentan los puntos; con [[Rechazar]] queda todo como estaba.',
+                            'Vino sin turno: [[Darle un turno]] te abre uno a su nombre, y [[Ya lo atendí]] lo anota como atendido.',
+                            'Pidió una membresía: [[Anotar el pago]] la deja activa.',
+                        ] },
+                        { tipo: 'parrafo', texto: 'Para las reseñas, pegá una sola vez tu enlace en **¿Dónde te dejan una reseña?** Lo encontrás en la app de Google Maps, en tu negocio, en **Pedir reseñas**. También se lo mostramos en el link de su turno después de atenderlo.' },
+                        { tipo: 'nota', variante: 'aviso', texto: 'No des puntos ni premios por una reseña: Google no lo permite y las puede borrar.' },
                     ],
                 },
                 {

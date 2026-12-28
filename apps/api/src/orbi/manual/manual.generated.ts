@@ -10,7 +10,7 @@
 import type { ManualGenerado } from './manual.types';
 
 export const MANUAL_GENERADO: ManualGenerado = {
-  "version": "2a6d061da430c5c0",
+  "version": "d8023cf30ab13836",
   "temas": [
     {
       "id": "panel-y-tienda",
@@ -1388,6 +1388,20 @@ export const MANUAL_GENERADO: ManualGenerado = {
           "titulo": "Puntos y premios",
           "pista": "sumar puntos, canjear premios, programa de puntos, puntos que vencen, regalar un producto",
           "texto": "Es el otro modo de la tarjeta de fidelidad: en lugar de sellos, cada turno da puntos y la persona los cambia por premios. Se usa uno o el otro. Está en barbería, peluquería, uñas, pestañas y cejas, depilación, estética, spa, estilistas, electroestética y medicina alternativa, con el Avanzado.\n\n1. Elegí Con puntos: En Avanzado → Tarjeta de fidelidad, en ¿Cómo premiás?\n2. Decí cuántos puntos da un turno: Uno solo para todos o, si querés, otra cantidad en cada servicio. Con 0, ese servicio no suma.\n3. Cargá los premios: Con \"Agregar premio\", o con \"Traer del catálogo\" si ya tenés productos ahí. Al lado ves cuántos turnos hacen falta para cada uno.\n4. Elegí la bienvenida y el vencimiento: Los puntos pueden vencer a los 6 meses, al año o nunca. Un mes antes de que venzan sale un correo a quien dejó su email.\n5. Encendela: Tocá \"Encender\", arriba. Queda guardada como la ves.\n\nLos puntos se suman solos cuando marcás el turno como Atendido. Para dar un premio, abrí la ficha de la persona en Clientes y tocá \"Canjear\": ahí también están sus movimientos y, con \"Sumar o restar\", lo que corregís a mano, siempre con un motivo. La persona ve su saldo y los premios en el link de su turno.\n\nDato: Canjea quien puede dar turnos; sumar o restar a mano, solo quien puede cambiar la configuración. Los turnos atendidos antes de prenderlo no dan puntos, y quien no dejó teléfono ni email no tiene ficha, así que no suma."
+        },
+        {
+          "id": "turnos.membresias",
+          "capitulo": "Avanzado",
+          "titulo": "Membresías: que paguen por mes",
+          "pista": "membresía, abono mensual, pagar por mes, plan de cortes, cobrar una membresía por alias, quién no pagó la membresía, renovar, vencimiento",
+          "texto": "En Avanzado → Membresías armás una o varias: la persona paga una vez por mes y sus turnos ya están incluidos. No está en tatuajes, y en salud va solo en algunos rubros, como kinesiología.\n\n1. Armala: Con \"Agregar\" sumás una: su nombre, el precio por mes y, en ¿Qué incluye?, qué servicios entran y cuántas veces (o sin límite). Podés contar cada servicio aparte con \"Incluir algo más\".\n2. Ajustala si querés: En Días, horarios y extras elegís qué días y a qué hora vale, con quién, si lo que no usa pasa al mes siguiente y si hay descuento en lo demás.\n3. Decí cómo te la pagan: En ¿Cómo te la pagan? escribís tu alias o lo que arregles. Mercado Pago es opcional: solo si lo tenés conectado y lo dejás prendido.\n4. Encendela: Tocá \"Encender\", arriba. Si las mostrás en tu página, las piden desde ahí.\n\nPara dársela a alguien, abrí su ficha en Clientes y tocá \"Darle una\". Cada vez que te paga, tocá \"Registrar pago\": cuánto, cómo (transferencia, efectivo, tarjeta, Mercado Pago u otro), qué día y por cuántos meses. Si te equivocaste, \"Deshacer\" saca ese pago. Ahí también se pone en pausa con \"Pausar\", se sigue con \"Retomar\" y se termina con \"Dar de baja\".\n\nEn Clientes, el filtro Con membresía muestra quién la tiene, hasta cuándo y quién tiene que pagar. En Ganancias, lo que entró por membresías va aparte de los turnos.\n\nCuando reserva un turno que entra en su membresía, sale sin cargo y sin seña, y ve cuántos le quedan. Si lo cancela, lo recupera. Unos días antes de que venza le llega un correo, si dejó su email.\n\nDato: Si cambiás el precio o lo que incluye, vale desde el próximo pago de cada uno. Todavía no hay débito automático: cada mes se paga y se anota."
+        },
+        {
+          "id": "turnos.qr-del-mostrador",
+          "capitulo": "Avanzado",
+          "titulo": "El QR del mostrador",
+          "pista": "cartel con QR, código QR fijo, canjear puntos en el local, vine sin turno, orden de llegada, reseñas de Google, pedir reseña",
+          "texto": "En Avanzado → QR del mostrador bajás un cartel con \"Descargar cartel\" (o \"Solo el QR\") y lo dejás a la vista. El QR es siempre el mismo: lo imprimís una vez. Tocá \"Encender\" para que funcione.\n\nQuien lo escanea con la cámara, sin bajar nada, ve sus puntos y su membresía, avisa que vino sin turno, te deja una reseña en Google o reserva.\n\nLo que pide te aparece en Resumen y en Agenda, en Esperan tu respuesta, con un número: es el mismo que la persona ve en su celular. Escanear no suma ni descuenta nada, eso pasa cuando lo aceptás:\n\n- Quiere ver lo suyo y no dejó email: fijate que el número sea el de su celular y tocá \"Sí, es\".\n- Quiere un premio: con \"Entregar\" se le descuentan los puntos; con \"Rechazar\" queda todo como estaba.\n- Vino sin turno: \"Darle un turno\" te abre uno a su nombre, y \"Ya lo atendí\" lo anota como atendido.\n- Pidió una membresía: \"Anotar el pago\" la deja activa.\n\nPara las reseñas, pegá una sola vez tu enlace en ¿Dónde te dejan una reseña? Lo encontrás en la app de Google Maps, en tu negocio, en Pedir reseñas. También se lo mostramos en el link de su turno después de atenderlo.\n\nOjo: No des puntos ni premios por una reseña: Google no lo permite y las puede borrar."
         },
         {
           "id": "turnos.regla-para-quien-falta",

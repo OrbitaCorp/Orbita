@@ -22,11 +22,19 @@ import type { Semana } from '@/modules/turnos/horario'
 import { ahoraArgentina, recursoDeApi, semanaDeHorario, tipoDeAgenda } from '@/modules/turnos/datos/origen/mapear'
 import { leerDatos } from '@/modules/turnos/datos/origen/datosConfig'
 import { leerCatalogoPublico, type Catalogo } from '@/modules/turnos/datos/catalogo'
+import type { MiMembresia, PlanPublico } from '@/lib/reservasApi/turnos'
 
 /** Un horario de un día: libre si alguna agenda pedida lo tiene, con la primera que lo tiene. */
 export interface HorarioLibre { m: number; libre: boolean; recursoId: string | null }
 
-export interface ReservaHecha { codigo: string; token: string; estado: 'RETENIDA' | 'PENDIENTE' | 'CONFIRMADA' | string; precio: number; sena: number }
+export interface ReservaHecha { codigo: string; token: string; estado: 'RETENIDA' | 'PENDIENTE' | 'CONFIRMADA' | string; precio: number; sena: number
+  /** Si su membresía lo incluyó o le hizo un descuento, y cómo le quedó. */
+  conMembresia?: { incluido: boolean; descuento: number; precioLista: number } | null
+  membresia?: MiMembresia | null
+}
+
+/** Las membresías por mes que el negocio ofrece en su sitio, con los nombres para contarlas. */
+export interface MembresiasDelSitio { planes: PlanPublico[]; servicios: { id: string; nombre: string }[]; recursos: { id: string; nombre: string }[] }
 
 export interface SitioApi {
   slug: string
@@ -46,6 +54,8 @@ export interface SitioApi {
   senaOnline: boolean
   /** El catálogo online (Avanzado), de `publico` de la config. Lo dibuja CatalogoSitio.tsx. */
   catalogo: Catalogo
+  /** Las membresías que ofrece (Avanzado), o null. Las dibuja MembresiasSitio.tsx. */
+  membresias: MembresiasDelSitio | null
   /** Cuántos lugares hay cada día, desde `desde`, sumando las agendas pedidas. */
   rango(recursoIds: string[], servicioId: string, desde: ISO, dias: number): Promise<Map<ISO, { libres: number; cerrado: boolean }>>
   horarios(recursoIds: string[], servicioId: string, fecha: ISO): Promise<HorarioLibre[]>
@@ -75,6 +85,7 @@ export async function cargarSitio(slug: string, rubro: RubroTurnos): Promise<Sit
     senaSeDevuelve: config.senaReembolsable,
     senaOnline: config.senaOnline ?? false,
     catalogo: leerCatalogoPublico((config as { publico?: unknown }).publico),
+    membresias: config.membresias?.length ? { planes: config.membresias, servicios: servicios.map(s => ({ id: s.id, nombre: s.nombre })), recursos: recursos.map(r => ({ id: r.id, nombre: r.nombre })) } : null,
     politica: {
       cancelaHasta: config.cancelacionHastaHoras,
       ...(publico.tolerancia !== undefined ? { tolerancia: publico.tolerancia } : {}),
@@ -105,7 +116,13 @@ export async function cargarSitio(slug: string, rubro: RubroTurnos): Promise<Sit
       const cliente = { nombre: p.nombre, ...(p.telefono ? { telefono: p.telefono } : {}), ...(p.email ? { email: p.email } : {}) }
       // Si ya estaba confirmada (el mismo intento repetido), la retención devuelve la reserva tal cual.
       const r = retenida.estado === 'RETENIDA' ? await api.confirmar(retenida.token, { cliente, ...(p.notas ? { notas: p.notas } : {}) }) : retenida
-      return { codigo: r.codigo, token: r.token ?? retenida.token, estado: r.estado, precio: r.precio, sena: r.sena }
+      const hecha: ReservaHecha = { codigo: r.codigo, token: r.token ?? retenida.token, estado: r.estado, precio: r.precio, sena: r.sena }
+      // Salió menos que en la lista: puede ser su membresía, y conviene decírselo. Si esto falla, el turno ya está.
+      if (r.precio < (activos.find(s => s.id === p.servicioId)?.precio ?? 0)) {
+        const mia = await api.miReserva(hecha.token).catch(() => null)
+        if (mia?.conMembresia) return { ...hecha, conMembresia: mia.conMembresia, membresia: mia.membresia }
+      }
+      return hecha
     },
   }
 }

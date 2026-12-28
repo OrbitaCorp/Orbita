@@ -400,6 +400,13 @@ export function estadoDeApi(r: Pick<Reserva, 'estado' | 'fecha' | 'inicioMinutos
   }
 }
 
+/** La marca que deja la API cuando un turno sale de una membresía (Marca, en dominio/membresias-turnos.ts). */
+function deMembresia(datos: Reserva['datos']): Pick<TurnoAgenda, 'membresia' | 'baseComision'> {
+  const m = datos?.membresia as { renglon?: unknown; comision?: unknown } | null | undefined
+  if (!m || typeof m !== 'object') return {}
+  return typeof m.renglon === 'string' ? { membresia: 'incluido', ...(typeof m.comision === 'number' ? { baseComision: m.comision } : {}) } : { membresia: 'descuento' }
+}
+
 /** Una reserva de la API como turno de la agenda del panel, o null si no se muestra. */
 export function turnoDeApi(r: Reserva, hoy: ISO, minutos: number): TurnoAgenda | null {
   const estado = estadoDeApi(r, hoy, minutos)
@@ -418,6 +425,7 @@ export function turnoDeApi(r: Reserva, hoy: ISO, minutos: number): TurnoAgenda |
     senaPagada: r.sena <= 0 || r.pagado >= r.sena,
     sena: r.sena,
     ...(nota ? { nota } : {}),
+    ...deMembresia(r.datos),
     dia: diaDe(r.fecha, hoy),
     conEmail: !!r.clienteEmail,
   }

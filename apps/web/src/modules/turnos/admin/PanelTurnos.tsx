@@ -41,6 +41,7 @@ import { useRouter } from 'next/router'
 import { LayoutDashboard, CalendarDays, Users, Contact, Settings, Sparkles, BellRing, UserX, Ban, CalendarClock, HandCoins, LayoutGrid, Eye, CalendarCog, CalendarPlus, Menu, Bell, Wallet, Receipt, UserPlus, type LucideIcon } from 'lucide-react'
 import { EspaciosDelNegocio } from '@/components/cuenta/EspaciosDelNegocio'
 import type { Espacio } from '@/lib/auth/espacios'
+import type { PedidoMostrador } from '@/lib/reservasApi/turnos'
 import { useEsCelular } from '@/design-system/app/barraApp'
 import LayoutPanel, { type AppPanel, type ItemNav, type AvisoNav, type ItemBusqueda } from '@/design-system/reservas/LayoutPanel'
 import { useAviso, Vacio } from '@/design-system/reservas/piezas'
@@ -52,6 +53,7 @@ import { ESTADO_TURNO, RUBROS_TURNOS, espaciosTxt, rubroPorKey, semanaDe, tramos
 import { AHORA, fijarReloj, restar, type Semana, type Tramo } from '@/modules/turnos/horario'
 import ResumenDia from './KPIs'
 import ListaEspera from './ListaEspera'
+import PedidosMostrador, { quePide, usePedidosMostrador } from './PedidosMostrador'
 import Agenda from './Agenda'
 import DetalleTurno from './Turnos'
 import Facturas from './Facturas'
@@ -386,8 +388,8 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
   // En el celular cada pantalla queda en el historial: el botón atrás del teléfono vuelve a la anterior, como en una app.
   const celular = useEsCelular()
   const navegar = (v: string, t?: string, enHistorial = celular) => {
-    const { tab: _t, funcion: _f, ...resto } = router.query
-    void _t; void _f
+    const { tab: _t, funcion: _f, ver: _v, ...resto } = router.query
+    void _t; void _f; void _v
     const destino = { pathname: router.pathname, query: { ...resto, vista: v, ...(t ? { tab: t } : {}) } }
     void (enHistorial ? router.push : router.replace)(destino, undefined, { shallow: true })
   }
@@ -531,6 +533,9 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
       }
       aplicar(creado)
       setNuevos(n => [...n, creado.id])
+      // Era alguien que vino sin turno: su pedido queda respondido y en su celular lo ve.
+      const pedidoId = nuevo?.pedidoId
+      if (pedidoId) origen.avanzado?.responderPedido(pedidoId, 'aceptar').then(() => mostrador.sacar(pedidoId), () => mostrador.releer())
       setNuevo(null)
       guia.hizo('turno')
       avisar('Turno agendado', `${quien.nombre} · ${cuandoTxt(creado.dia ?? 0)} a las ${horaTxt(creado.inicio)}`)
@@ -659,6 +664,12 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
     setNuevos(n => [...n, t.id])
     setVueltaEspera(n => n + 1)
     avisar('Lugar asignado', `${e.nombre} · ${cuandoTxt(t.dia ?? 0)} a las ${horaTxt(t.inicio)}. ${e.conEmail ? 'Le avisamos por email.' : 'No dejó email: avisale vos.'}`)
+  }
+  // Lo que se pidió con el QR del mostrador: solo en un negocio real con el Avanzado, y para quien puede dar turnos.
+  const mostrador = usePedidosMostrador(origen.avanzado, !!cargados && puedeAgendar && !!plan?.avanzado.vigente, vista === 'avanzado')
+  const darTurnoA = (p: PedidoMostrador) => {
+    const ficha = p.cliente && clientes.find(c => c.id === principalDe(unidos, p.cliente?.id ?? ''))
+    agendar({ dia: 0, servicioId: p.datos.servicioId, pedidoId: p.id, ...(ficha ? { clienteId: ficha.id } : { nuevo: { nombre: p.nombre, telefono: verContacto ? p.telefono ?? '' : '' } }) })
   }
   const quitarDeEspera = async (e: EnEspera) => {
     if (!origen.turnos) return
@@ -1025,6 +1036,7 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
 
   // ── Campanita y buscador del header ──
   const avisos: AvisoNav[] = [
+    ...mostrador.pedidos.map(p => ({ id: `m-${p.id}`, Icon: BellRing, tono: 'aviso' as const, titulo: p.nombre, detalle: quePide(p), cuando: 'Ahora', nueva: true, onAbrir: () => ir('resumen') })),
     ...turnos.filter(t => t.estado === 'pendiente').map(t => ({ id: `p-${t.id}`, Icon: BellRing, tono: 'aviso' as const, titulo: `${nombreDe(t.clienteId)} todavía no confirmó`, detalle: `${horaTxt(t.inicio)} · ${t.servicio}`, cuando: 'Hoy', nueva: true, onAbrir: () => abrir(t) })),
     ...agregados.filter(t => nuevos.includes(t.id) && !ocultos.includes(t.id) && recursosVista.some(r => r.id === t.recursoId)).map(t => ({ id: `n-${t.id}`, Icon: CalendarClock, tono: 'primario' as const, titulo: `Turno nuevo de ${nombreDe(t.clienteId)}`, detalle: `${horaTxt(t.inicio)} · ${t.servicio}`, cuando: cuandoTxt(t.dia ?? 0), onAbrir: () => abrir(t) })),
     ...turnos.filter(t => t.estado === 'ausente').map(t => ({ id: `a-${t.id}`, Icon: UserX, tono: 'error' as const, titulo: `${nombreDe(t.clienteId)} no vino a su turno`, detalle: `${horaTxt(t.inicio)} · ${t.servicio}`, cuando: 'Hoy', onAbrir: () => abrir(t) })),
@@ -1049,6 +1061,12 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
   }
 
   const config = { rubro, avisar }
+
+  const bandeja = mostrador.pedidos.length > 0 && origen.avanzado ? (
+    <PedidosMostrador rubro={rubro} pedidos={mostrador.pedidos} planes={mostrador.planes} avanzado={origen.avanzado} recursos={recursosAgendables} servicios={serviciosActivos} verContacto={verContacto}
+      onListo={mostrador.sacar} onReleer={mostrador.releer} onAtendido={() => { setAgendaVieja(true); setVueltaTurnos(n => n + 1) }}
+      onDarTurno={darTurnoA} onVerTurno={id => setAbiertoEn({ id, dia: 0 })} avisar={avisar} />
+  ) : null
 
   // ── El panel como app en el celular (appMovil.ts): la barra de abajo, el "+" y la flecha de volver ──
   const puedeAlta: Record<Alta, boolean> = {
@@ -1144,6 +1162,7 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
         <>
           {tutorial.fila}
           {vista === 'resumen' && finDePrueba && <AvisoPlan aviso={verPlanes ? finDePrueba : { ...finDePrueba, texto: '' }} onVerPlanes={verPlanes} />}
+          {vista === 'resumen' && bandeja}
           {vista === 'resumen' && (
             <ResumenDia
               negocio={negocio} saludo={como ? (yo?.nombre.split(' ')[0] ?? rolComo?.nombre ?? negocio) : negocio} rubro={rubro} turnos={turnos} clientes={clientes} recursos={recursosVista}
@@ -1156,7 +1175,7 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
             <Agenda
               rubro={rubro} semana={semana} recursos={recursosVista} turnosDelDia={delDiaVista} jornada={jornada} clientes={clientes} puedeAgendar={puedeAgendar} onAbrir={abrir} onNuevo={agendar}
               onMirar={alMirar} editables={puedeAgendar ? recursosAgendables.map(r => r.id) : []} onMover={(t, d, inicio, recursoId) => moverTurno(t, d, inicio, { recursoId, abrirlo: false })} onEstado={(t, estado) => cambiarEstado(t.id, estado, t)} onVarios={cambiarVarios}
-              arriba={esperas.length > 0 ? <ListaEspera esperas={esperas} recursos={recursos} puedeEditar={puedeAgendar} verContacto={verContacto} onDarLugar={darLugar} onQuitar={quitarDeEspera} /> : undefined}
+              arriba={bandeja || esperas.length > 0 ? <>{bandeja}{esperas.length > 0 && <ListaEspera esperas={esperas} recursos={recursos} puedeEditar={puedeAgendar} verContacto={verContacto} onDarLugar={darLugar} onQuitar={quitarDeEspera} />}</> : undefined}
             />
           )}
           {vista === 'clientes' && (
@@ -1169,6 +1188,7 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
               onAbrirTurno={t => { setClienteSel(null); abrir(t) }}
               onAgregar={agregarCliente} onAgendar={c => agendar({ clienteId: c.id })} onWhatsApp={escribirACliente}
               verContacto={verContacto} verNumeros={verNumeros} puedeAgendar={puedeAgendar} soloLosSuyos={puede('clientes.ver') === 'propio'}
+              servicios={serviciosBase} principal={id => principalDe(unidos, id)}
             />
           )}
           {vista === 'servicios' && veSeccion('servicios') && <Servicios key={claveAlta} alta={abreAlta('servicio')} rubro={rubro} servicios={servicios} onGuardar={guardarServicio} onBorrar={borrarServicio} onPausar={pausarServicio} />}
@@ -1206,7 +1226,7 @@ function PanelDeRubro({ rubro: rubroBase, real }: { rubro: RubroTurnos; real?: N
           {vista === 'configuracion' && tab === 'apariencia' && <Apariencia {...config} onGuardada={() => guia.hizo('pagina')} />}
           {vista === 'configuracion' && tab === 'dominio' && <Dominio {...config} />}
           {vista === 'configuracion' && tab === 'suscripcion' && <Suscripcion {...config} onPlanCambiado={() => setVueltaPlan(n => n + 1)} />}
-          {vista === 'avanzado' && <AvanzadoTurnos rubro={rubro} avisar={avisar} servicios={serviciosBase} plan={plan} onVerPlanes={verPlanes} />}
+          {vista === 'avanzado' && <AvanzadoTurnos rubro={rubro} avisar={avisar} servicios={serviciosBase} recursos={recursos} plan={plan} onVerPlanes={verPlanes} />}
         </>
       )}
 

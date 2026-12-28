@@ -11,6 +11,8 @@ import { avisosDe } from './dominio/avisos-turnos';
 import { avisoAlNegocio, rutaDeLaReserva, type EventoDeReserva } from './avisos-al-negocio';
 import { ROLES_PROPIETARIO } from '../notifications/notification-events';
 import { TurnosAvisosService } from './turnos-avisos.service';
+import { mostradorDe } from './dominio/mostrador-turnos';
+import { tieneAvanzadoDeTurnos } from '../subscriptions/limites-turnos';
 
 /**
  * Lo máximo que una reserva hecha desde el sitio espera al aviso del negocio
@@ -377,12 +379,14 @@ export class ReservasAvisosService {
           include: { recurso: { select: { nombre: true } } }, orderBy: { inicio: 'asc' }, take: MAX_DESPUES_DEL_TURNO,
         });
         const yaTiene = new Set<string>();
+        const m = mostradorDe(c.datos);
+        const resena = m.activa && m.resena && reservas.length && (await tieneAvanzadoDeTurnos(this.prisma, c.businessId)) ? m.resena : '';
         for (const r of reservas) {
           const email = r.clienteEmail!.toLowerCase();
           if (yaTiene.has(email)) continue;
           if (r.clienteTelefono && porWhatsapp(r.estado === 'COMPLETADA' ? 'completado' : 'ausente')) continue;
           yaTiene.add(email);
-          await (r.estado === 'COMPLETADA' ? this.gracias(r) : this.noVino(r));
+          await (r.estado === 'COMPLETADA' ? this.gracias(r, resena) : this.noVino(r));
           enviados++;
         }
       } catch (e) {
@@ -394,10 +398,12 @@ export class ReservasAvisosService {
 
   private volverAReservar = (n: Negocio, texto: string) => `<p><a href="https://${escaparHtml(n.subdomain)}.orbita.site">${texto}</a></p>`;
 
-  private async gracias(r: Reserva): Promise<void> {
+  /** `resena`: el enlace de Google del negocio, si lo cargó. Se le ofrece a todos por igual. */
+  private async gracias(r: Reserva, resena = ''): Promise<void> {
+    const opinar = resena ? `<p>¿Nos dejás una reseña? <a href="${escaparHtml(resena)}">Escribirla en Google</a></p>` : '';
     await this.mandar(r,
       (n) => `Gracias por venir a ${n.name}`,
-      (n) => `<p>Hola ${this.nombre(r)}, gracias por venir a <strong>${escaparHtml(n.name)}</strong>.</p><p>Cuando quieras volver, elegís el día y la hora desde acá:</p>${this.volverAReservar(n, 'Sacar otro turno')}`,
+      (n) => `<p>Hola ${this.nombre(r)}, gracias por venir a <strong>${escaparHtml(n.name)}</strong>.</p><p>Cuando quieras volver, elegís el día y la hora desde acá:</p>${this.volverAReservar(n, 'Sacar otro turno')}${opinar}`,
     );
   }
 

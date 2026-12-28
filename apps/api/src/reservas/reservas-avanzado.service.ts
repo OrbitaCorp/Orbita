@@ -1,8 +1,10 @@
 import { SERVICIO_RESERVADO } from './reservas-avisos.service';
-import { ForbiddenException, Injectable } from '@nestjs/common';
+import { ForbiddenException, Injectable, Optional } from '@nestjs/common';
 import type { Prisma, ReservaEstado } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { tieneAvanzadoDeTurnos } from '../subscriptions/limites-turnos';
+import { ReservasMembresiasService } from './reservas-membresias.service';
+import type { TurnoAMirar } from './dominio/membresias-turnos';
 import { esCanje, faltasPendientes, leerAvanzado, sumaEnLaTarjeta, tarjetaDe, usaSellos, type AvanzadoTurnos, type ReservaDeCliente, type Tarjeta } from './dominio/avanzado-turnos';
 
 // El Avanzado de Turnos que aplica el motor (dominio/avanzado-turnos.ts dice qué
@@ -20,6 +22,9 @@ import { esCanje, faltasPendientes, leerAvanzado, sumaEnLaTarjeta, tarjetaDe, us
 // regla para quien falta va en todos los planes. Nada se borra: los sellos salen
 // de los turnos, así que si vuelve a contratarlo cada uno tiene los que juntó.
 //
+// La membresía por mes va antes que la tarjeta: un turno incluido ya sale 0 y no gasta el premio
+// (reservas-membresias.service.ts).
+//
 // Si el negocio eligió puntos en vez de sellos, acá no pasa nada con la tarjeta:
 // eso es de reservas-puntos.service.ts.
 
@@ -29,7 +34,7 @@ export interface Ajuste {
   sena: number;
   /** Queda a confirmar por el negocio aunque confirme solo (la persona tiene faltas). */
   pendiente: boolean;
-  /** Lo que se agrega a `Reserva.datos` (la marca de canje), o null. */
+  /** Lo que se agrega a `Reserva.datos` (la marca de canje o la de la membresía), o null. */
   datos: Record<string, unknown> | null;
   /** Para la nota interna: por qué cambió (la ve el negocio). */
   nota: string | null;
@@ -64,7 +69,11 @@ const redondear = (n: number) => Math.round(n);
 
 @Injectable()
 export class ReservasAvanzadoService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    // Las membresías por mes. Opcional para los tests que arman el service a mano.
+    @Optional() private readonly membresias?: ReservasMembresiasService,
+  ) {}
 
   /** La configuración del Avanzado de un negocio (de fábrica si no usa Turnos), con apagado lo que no tiene contratado. */
   async de(businessId: string): Promise<AvanzadoTurnos> {
@@ -84,6 +93,11 @@ export class ReservasAvanzadoService {
     return { ...av, fidelidad: { ...av.fidelidad, activa: false }, mantenimiento: { ...av.mantenimiento, activa: false } };
   }
 
+  /** Un turno cambió de día, de hora o de persona: la membresía puede cubrirlo o dejar de cubrirlo. */
+  async trasMoverse(r: { id: string; businessId: string; clienteId: string | null }): Promise<void> {
+    if (r.clienteId) await this.membresias?.revisarTurnos(r.businessId, r.clienteId, r.id);
+  }
+
   private reservasDe(businessId: string, clienteId: string, salvo?: string): Promise<ReservaDeCliente[]> {
     return this.prisma.reserva.findMany({
       where: { businessId, modulo: 'TURNOS', clienteId, ...(salvo ? { id: { not: salvo } } : {}) },
@@ -94,27 +108,34 @@ export class ReservasAvanzadoService {
   }
 
   /**
-   * Lo que cambia una reserva nueva de Turnos de esta persona. Primero el canje
-   * (el turno de premio sale gratis o con descuento, y la seña baja con el
-   * precio), después la regla de faltas, que solo vale para lo que se reserva
-   * desde el sitio: desde el panel decide el negocio.
+   * Lo que cambia una reserva nueva de Turnos de esta persona. Primero la
+   * membresía (el turno incluido sale 0); si no, el canje de la tarjeta (el
+   * turno de premio sale gratis o con descuento, y la seña baja con el precio);
+   * después la regla de faltas, que solo vale para lo que se reserva desde el
+   * sitio: desde el panel decide el negocio.
    *
    * Tira 403 si la persona juntó las faltas que el negocio puso de tope.
    */
   async ajustar(
     businessId: string,
     datosConfig: unknown,
-    x: { clienteId: string; servicioId: string | null; precio: number; sena: number; origen: 'TIENDA' | 'PANEL'; precioManual?: boolean; salvo?: string },
+    x: { clienteId: string; servicioId: string | null; precio: number; sena: number; origen: 'TIENDA' | 'PANEL'; precioManual?: boolean; salvo?: string; /** Cuándo y con quién: sin esto no se mira la membresía. */ turno?: Omit<TurnoAMirar, 'servicioId'> },
   ): Promise<Ajuste> {
     const av = await this.loQueAplica(businessId, leerAvanzado(datosConfig));
     const conFaltas = av.ausencias.activa && x.origen === 'TIENDA';
-    const conTarjeta = usaSellos(av.fidelidad) && !x.precioManual && sumaEnLaTarjeta(av.fidelidad, x.servicioId);
-    const sinCambios: Ajuste = { precio: x.precio, sena: x.sena, pendiente: false, datos: null, nota: null };
+    const porMembresia = x.turno && !x.precioManual
+      ? await this.membresias?.paraTurno(businessId, datosConfig, { clienteId: x.clienteId, turno: { ...x.turno, servicioId: x.servicioId }, precio: x.precio, sena: x.sena, salvo: x.salvo }) ?? null
+      : null;
+    const sinCambios: Ajuste = porMembresia
+      ? { precio: porMembresia.precio, sena: porMembresia.sena, pendiente: false, datos: { membresia: porMembresia.marca }, nota: porMembresia.nota }
+      : { precio: x.precio, sena: x.sena, pendiente: false, datos: null, nota: null };
+    // Con la membresía no se usa además el premio de la tarjeta: queda para otro turno.
+    const conTarjeta = !porMembresia && usaSellos(av.fidelidad) && !x.precioManual && sumaEnLaTarjeta(av.fidelidad, x.servicioId);
     if (!conFaltas && !conTarjeta) return sinCambios;
 
     const reservas = await this.reservasDe(businessId, x.clienteId, x.salvo);
     const a: Ajuste = { ...sinCambios };
-    const notas: string[] = [];
+    const notas: string[] = sinCambios.nota ? [sinCambios.nota] : [];
 
     if (conTarjeta && tarjetaDe(av.fidelidad, reservas).premioListo) {
       const precio = redondear((x.precio * (100 - av.fidelidad.premio)) / 100);

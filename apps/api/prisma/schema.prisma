@@ -169,6 +169,9 @@ model Business {
   reservasBloqueos     ReservaBloqueo[]
   reservasMovimientos  ReservaMovimiento[]
   reservasPuntos       ReservaPuntos[]
+  turnosMembresias     TurnosMembresia[]
+  turnosMembresiaPagos TurnosMembresiaPago[]
+  turnosPedidos        TurnosPedido[]
   reservasCalendarios  ReservaCalendarioExterno[]
   reservasIcalExportadas ReservaIcalExportada[]
   // Alquileres: lo que se cobró afuera (Airbnb) y con qué propiedad va cada aviso, ver el bloque al final de reservas.
@@ -718,6 +721,8 @@ model Customer {
   reservas          Reserva[]
   reservasGuardadas Reserva[]      @relation("ReservaCuenta")
   puntosDeTurnos    ReservaPuntos[]
+  membresiasTurnos  TurnosMembresia[]
+  pedidosTurnos     TurnosPedido[]
   gimnasioAlumnos   GimnasioAlumno[]
 
   @@unique([businessId, email])
@@ -4932,6 +4937,126 @@ model ReservaPuntos {
   @@index([businessId, clienteId, createdAt])
   @@index([venceEn])
   @@map("reservas_puntos")
+}
+
+enum TurnosMembresiaEstado {
+  ACTIVA
+  /// No corre el tiempo ni cubre turnos hasta que se retoma.
+  PAUSADA
+  CANCELADA
+}
+
+/// La membresía por mes de alguien (Turnos, Avanzado → Membresías). Al día, por vencer o vencida no se guardan: salen de
+/// `hasta` (reservas/dominio/membresias-turnos.ts). Lo que ya usó tampoco: sale de sus turnos (Reserva.datos.membresia).
+model TurnosMembresia {
+  id                String                @id @default(uuid())
+  businessId        String                @map("business_id")
+  clienteId         String                @map("cliente_id")
+  planId            String                @map("plan_id") @db.VarChar(60)
+  /// El plan como era cuando pagó por última vez: si el negocio lo cambia, vale desde el próximo pago.
+  plan              Json
+  estado            TurnosMembresiaEstado @default(ACTIVA)
+  /// AAAA-MM-DD. Desde cuándo corre sin cortes, cuántos meses lleva pagos desde ahí y el último día que cubren. null = todavía no pagó.
+  desde             String?               @db.VarChar(10)
+  meses             Int                   @default(0)
+  hasta             String?               @db.VarChar(10)
+  /// Sube cada vez que vuelve a arrancar (pagó después de vencida): lo usado de antes no cuenta.
+  tanda             Int                   @default(0)
+  /// AAAA-MM-DD en que se pausó.
+  pausadaEl         String?               @map("pausada_el") @db.VarChar(10)
+  /// El `hasta` por el que ya se le avisó que estaba por vencer, y por el que se le avisó que venció.
+  avisoPrevio       String?               @map("aviso_previo") @db.VarChar(10)
+  avisoVencida      String?               @map("aviso_vencida") @db.VarChar(10)
+  creadaPorMemberId String?               @map("creada_por_member_id")
+  createdAt         DateTime              @default(now()) @map("created_at")
+  updatedAt         DateTime              @updatedAt @map("updated_at")
+
+  business Business              @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  cliente  Customer              @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+  pagos    TurnosMembresiaPago[]
+
+  @@index([businessId, clienteId])
+  @@index([businessId, estado, hasta])
+  @@map("turnos_membresias")
+}
+
+/// Un pago de una membresía. Lo anota el negocio a mano (efectivo, transferencia, lo que haya arreglado) o entra solo por Mercado Pago.
+model TurnosMembresiaPago {
+  id                    String   @id @default(uuid())
+  businessId            String   @map("business_id")
+  membresiaId           String   @map("membresia_id")
+  /// AAAA-MM-DD en que pagó: no siempre es el día en que se anota.
+  fecha                 String   @db.VarChar(10)
+  monto                 Decimal  @db.Decimal(12, 2)
+  medio                 String   @db.VarChar(20)
+  nota                  String?  @db.VarChar(200)
+  meses                 Int
+  planNombre            String   @map("plan_nombre") @db.VarChar(60)
+  /// Lo que cubre, AAAA-MM-DD.
+  desde                 String   @db.VarChar(10)
+  hasta                 String   @db.VarChar(10)
+  /// Cómo estaba la membresía antes de este pago: con esto se deshace si se anotó mal.
+  antes                 Json
+  mpPaymentId           String?  @map("mp_payment_id") @db.VarChar(60)
+  /// Para no anotar dos veces el mismo: "panel:<intento>" o "mp:<pago>".
+  clave                 String   @db.VarChar(80)
+  registradoPorMemberId String?  @map("registrado_por_member_id")
+  createdAt             DateTime @default(now()) @map("created_at")
+
+  business  Business        @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  membresia TurnosMembresia @relation(fields: [membresiaId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, clave])
+  @@index([membresiaId, createdAt])
+  @@index([businessId, fecha])
+  @@map("turnos_membresia_pagos")
+}
+
+enum TurnosPedidoTipo {
+  /// Se identifica desde su teléfono: con el código del correo o porque el negocio lo tiene enfrente.
+  ENTRAR
+  /// Quiere un premio de los puntos.
+  CANJE
+  /// Vino sin turno y espera que lo atiendan.
+  LLEGADA
+  /// Quiere una membresía, o renovar la suya.
+  MEMBRESIA
+}
+
+enum TurnosPedidoEstado {
+  /// ENTRAR: todavía puede poner el código del correo; el negocio no lo ve.
+  CODIGO
+  /// El negocio lo ve y decide.
+  PENDIENTE
+  ACEPTADO
+  RECHAZADO
+}
+
+/// Lo que alguien pide desde el QR del mostrador o desde el sitio (Turnos). Nada pasa solo: lo confirma el negocio.
+model TurnosPedido {
+  id                  String             @id @default(uuid())
+  businessId          String             @map("business_id")
+  tipo                TurnosPedidoTipo
+  estado              TurnosPedidoEstado @default(PENDIENTE)
+  /// La llave de quien lo pidió, para ver cómo va.
+  token               String             @unique @db.VarChar(64)
+  clienteId           String?            @map("cliente_id")
+  nombre              String             @db.VarChar(120)
+  telefono            String?            @db.VarChar(30)
+  email               String?            @db.VarChar(254)
+  /// Lo propio de cada tipo: el premio, el servicio, el plan o el código.
+  datos               Json
+  vence               DateTime
+  resueltoEn          DateTime?          @map("resuelto_en")
+  resueltoPorMemberId String?            @map("resuelto_por_member_id")
+  createdAt           DateTime           @default(now()) @map("created_at")
+
+  business Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  cliente  Customer? @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, estado, vence])
+  @@index([vence])
+  @@map("turnos_pedidos")
 }
 
 enum ReservaMovimientoTipo {

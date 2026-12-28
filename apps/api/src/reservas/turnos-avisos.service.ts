@@ -98,6 +98,14 @@ export class TurnosAvisosService {
   private boton = (url: string, texto: string) => `<p><a href="${escaparHtml(url)}">${escaparHtml(texto)}</a></p>`;
   private pie = '<p style="font-size:12px;">Podés elegir qué correos llegan en el panel, en Recordatorios y mensajes.</p>';
 
+  /** Algo que pasó con el negocio y no es un turno (alguien quiere una membresía): al dueño y los administradores. */
+  async alDueno(businessId: string, titulo: string, cuerpo: string): Promise<void> {
+    const e = await this.equipo(businessId);
+    if (!e?.avisos.duenoTurnos) return;
+    const html = `<p>${escaparHtml(cuerpo)}</p>${this.boton(`${e.panel}?vista=inicio`, 'Verlo en el panel')}${this.pie}`;
+    await Promise.all([...new Set(e.duenos.map((d) => d.email))].map((email) => this.mandar(businessId, email, titulo.replace(/\s+/g, ' '), html)));
+  }
+
   // ─── Un turno ──────────────────────────────────────────────────────────────
 
   /**

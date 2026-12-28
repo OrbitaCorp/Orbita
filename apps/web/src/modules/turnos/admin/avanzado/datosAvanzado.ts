@@ -1,12 +1,13 @@
 // Catálogo del "Avanzado" de Turnos y datos de ejemplo de sus pantallas.
-// Tarjeta de fidelidad, regla para quien falta y "te toca volver" funcionan de
-// verdad (las aplica la API: avanzadoReal.tsx), igual que el catálogo. Paquetes,
-// membresías y precios por horario siguen siendo DEMO: solo visual, nada se
-// guarda; por eso en el panel de un negocio real no aparecen. Los montos de
+// Tarjeta de fidelidad, membresías, QR del mostrador, regla para quien falta y
+// "te toca volver" funcionan de verdad (las aplica la API: avanzadoReal.tsx),
+// igual que el catálogo. Paquetes y precios por horario siguen siendo DEMO: solo
+// visual, nada se guarda; por eso en el panel de un negocio real no aparecen. Los montos de
 // ejemplo están en ARS y se derivan de los servicios del rubro (datos/) para
 // que cada rubro vea precios coherentes con lo que cobra.
 import { ofreceCatalogo, recomiendaCatalogo } from '@/modules/turnos/datos/catalogo'
 import { ofreceFidelidad, type AvanzadoGuardado } from '@/modules/turnos/datos/avanzado'
+import { ofreceMembresias } from '@/modules/turnos/datos/membresias'
 import { ofrecePuntos } from '@/modules/turnos/datos/puntos'
 import { CLIENTES, type RubroTurnos, type ServicioTipo } from '@/modules/turnos/datos'
 
@@ -15,7 +16,7 @@ import { CLIENTES, type RubroTurnos, type ServicioTipo } from '@/modules/turnos/
 // por horario, cobrar por adelantado con packs y abonos, cuidarse de las faltas
 // y que los clientes vuelvan (tarjeta de sellos y aviso de "te toca volver").
 
-export type FuncionId = 'paquetes' | 'membresias' | 'precios-horario' | 'fidelidad' | 'faltas' | 'volver' | 'catalogo'
+export type FuncionId = 'paquetes' | 'membresias' | 'precios-horario' | 'fidelidad' | 'faltas' | 'volver' | 'catalogo' | 'mostrador'
 
 export interface Funcion {
   id: FuncionId
@@ -38,6 +39,10 @@ const en = (...keys: string[]) => (r: RubroTurnos) => keys.includes(r.key)
 export const FUNCIONES: Funcion[] = [
   { id: 'fidelidad', label: 'Tarjeta de fidelidad', real: 'fidelidad', desc: 'Cada tantos turnos, uno de regalo',
     recomendada: en('barberia', 'peluqueria', 'estilista', 'unas', 'depilacion', 'spa', 'estetica', 'electro', 'medicina-alternativa'), ofrecida: ofreceFidelidad },
+  { id: 'membresias', label: 'Membresías', real: 'membresias', desc: 'Pagan por mes en vez de por turno', ofrecida: ofreceMembresias,
+    recomendada: en('barberia', 'peluqueria', 'estilista', 'unas', 'estetica', 'spa', 'depilacion', 'electro', 'kinesio', 'clases') },
+  { id: 'mostrador', label: 'QR del mostrador', real: 'mostrador', desc: 'Un cartel fijo para puntos, reseñas y turnos',
+    recomendada: en('barberia', 'peluqueria', 'unas', 'estetica', 'spa', 'depilacion') },
   { id: 'volver', label: 'Te toca volver', real: 'mantenimiento', desc: 'Un WhatsApp cuando les toca volver',
     recomendada: en('pestanas', 'unas', 'depilacion', 'barberia', 'peluqueria', 'estilista', 'estetica', 'podologia', 'odonto', 'medicina-estetica', 'nutricion') },
   { id: 'faltas', label: 'Regla para quien falta', real: 'ausencias', enTodos: true, desc: 'Quien faltó, reserva con seña',
@@ -47,7 +52,6 @@ export const FUNCIONES: Funcion[] = [
 
   { id: 'paquetes', label: 'Paquetes y bonos', muestra: true, desc: 'Varias sesiones en un solo pago',
     recomendada: en('kinesio', 'estetica', 'electro', 'depilacion', 'spa', 'pestanas', 'fono', 'medicina-alternativa', 'clases', 'medicina-estetica') },
-  { id: 'membresias', label: 'Membresías y abonos', muestra: true, desc: 'Un abono por mes, que se cobra solo', recomendada: en('estetica', 'spa', 'depilacion', 'electro', 'kinesio') },
   { id: 'precios-horario', label: 'Precios por horario', muestra: true, desc: 'Descuento en los horarios flojos', recomendada: en('electro', 'spa', 'depilacion', 'estetica') },
 ]
 
@@ -58,7 +62,7 @@ export const funcionesDe = (r: RubroTurnos, deVerdad = false) => FUNCIONES.filte
 export const funcionPorId = (id: string) => FUNCIONES.find(f => f.id === id)
 
 /** Arranque de la demo: una prendida para que el hub no se vea vacío. */
-export const ACTIVAS_INICIALES: Record<FuncionId, boolean> = { paquetes: true, membresias: false, 'precios-horario': false, fidelidad: false, faltas: false, volver: false, catalogo: false }
+export const ACTIVAS_INICIALES: Record<FuncionId, boolean> = { paquetes: true, membresias: false, 'precios-horario': false, fidelidad: false, faltas: false, volver: false, catalogo: false, mostrador: false }
 
 // ─── Formato ──────────────────────────────────────────────────────────────────
 
@@ -115,27 +119,6 @@ export const USOS_PAQUETE = [
   { cliente: CLIENTES[4].nombre, paquete: 'p1', usadas: 2, vence: '20/12' },
   { cliente: CLIENTES[6].nombre, paquete: 'p3', usadas: 5, vence: '30/10' },
 ]
-
-// ─── Membresías ───────────────────────────────────────────────────────────────
-
-export interface PlanMembresia {
-  id: string
-  nombre: string
-  /** Turnos por semana; 0 = libre. */
-  porSemana: number
-  precio: number
-  destacado?: boolean
-}
-
-export function planesDe(r: RubroTurnos): PlanMembresia[] {
-  // El turno suelto del servicio típico marca el piso de precio del abono.
-  const suelta = servicioBase(r).precio
-  return [
-    { id: 'm1', nombre: '2 veces por semana', porSemana: 2, precio: redondear(suelta * 8 * 0.45) },
-    { id: 'm2', nombre: '3 veces por semana', porSemana: 3, precio: redondear(suelta * 12 * 0.38), destacado: true },
-    { id: 'm3', nombre: 'Pase libre', porSemana: 0, precio: redondear(suelta * 20 * 0.3) },
-  ]
-}
 
 // ─── Precios por horario ──────────────────────────────────────────────────────
 

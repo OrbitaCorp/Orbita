@@ -44,7 +44,7 @@ interface Props {
    * todavía la tiene que confirmar, su enlace personal (token), a qué email se mandó el aviso
    * y si quedó guardada en la cuenta de quien reservó.
    */
-  real?: { codigo: string; senaAPagar: number; senaOnline?: boolean; pendiente: boolean; token?: string; email?: string; guardada?: boolean }
+  real?: { codigo: string; senaAPagar: number; senaOnline?: boolean; pendiente: boolean; token?: string; email?: string; guardada?: boolean; conMembresia?: string }
 }
 
 export function Confirmacion({ rubro, t, servicio, fecha, inicio, duracion, recurso, nombre, precio, sena, recordatorio, lugar, domicilio, cuenta, beneficios, real }: Props) {
@@ -136,6 +136,7 @@ export function Confirmacion({ rubro, t, servicio, fecha, inicio, duracion, recu
               )}
               {lugar === 'local' && <Dato k="Dónde" v={t.direccion || 'En el local'} sub={t.barrio} />}
               {lugar === 'domicilio' && <Dato k="Dónde" v="A domicilio" sub={domicilio.trim() || undefined} />}
+              {real?.conMembresia && <Dato k="Precio" v={precio > 0 ? <span className="tur-num">{pesos(precio)}</span> : 'Sin cargo'} sub={real.conMembresia} />}
               {sena > 0 && <Dato k="Seña" v={<span className="tur-num">{pesos(sena)} pagados</span>} sub={`Resta ${pesos(precio - sena)} el día del turno`} />}
               {real && real.senaAPagar > 0 && <Dato k="Seña" v={<span className="tur-num">{pesos(real.senaAPagar)} a pagar</span>} sub={pagaOnline ? 'Con Mercado Pago' : 'La coordinás con el negocio'} />}
             </div>

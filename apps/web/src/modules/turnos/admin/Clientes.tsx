@@ -21,7 +21,8 @@
 // Lo que se ve depende del rol de quien mira: sin permiso para ver contactos el
 // teléfono va tapado y no hay WhatsApp; sin permiso para ver los números del
 // negocio, tampoco cuánto gastó cada uno.
-import { Fragment, useId, useState, type ComponentProps } from 'react'
+import { Fragment, useEffect, useId, useState, type ComponentProps } from 'react'
+import { useRouter } from 'next/router'
 import { ChevronRight, UserPlus, X } from 'lucide-react'
 import { Avatar } from '@/design-system/components/Avatar'
 import { Encabezado, Modal, Vacio } from '@/design-system/reservas/piezas'
@@ -32,6 +33,10 @@ import { ChipEstado } from '@/modules/turnos/_shared/components/ChipEstado'
 import { Campo, Segmentado } from './configuracion/ui'
 import { ErrorCampo, Buscador } from './piezasPanel'
 import { PuntosCliente } from './PuntosCliente'
+import { MembresiaCliente } from './MembresiaCliente'
+import { ListaMembresias } from './ListaMembresias'
+import { useOrigenTurnos } from '../datos/origen'
+import type { Membresia } from '@/lib/reservasApi/turnos'
 import { cuandoTxt, fechaCorta, fechaDe, sinAcentos, tieneTelefono, type TurnoAgenda } from '../datos/agenda'
 import { agruparClientes, grupoDe, porLetra } from '../datos/clientes'
 import { taparTelefono } from '../datos/equipo'
@@ -42,7 +47,7 @@ export const pluralCliente = (r: RubroTurnos) => esSalud(r) ? 'Pacientes' : 'Cli
 /** Cuántos turnos pasados se ven en la ficha antes de "Ver todos". */
 const A_LA_VISTA = 5
 
-type Filtro = 'todos' | 'frecuentes' | 'nuevos'
+type Filtro = 'todos' | 'frecuentes' | 'nuevos' | 'membresias'
 
 const CSS = `
   .tu-cli-filtros { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
@@ -149,14 +154,31 @@ interface Props {
   soloLosSuyos: boolean
   /** Se llegó desde el "+" del celular: entra con el formulario abierto. */
   alta?: boolean
+  /** Los servicios, para decir qué incluye la membresía de cada uno. */
+  servicios?: { id: string; nombre: string }[]
+  /** De qué ficha es otra que se le unió. */
+  principal?: (clienteId: string) => string
 }
 
 /** Una ficha unida a otra, como se llamaba. */
 export interface FichaUnida { clave: string; nombre: string; telefono: string | null }
 
-export default function Clientes({ rubro, clientes, selId, onSel, proximo, proximos, historial, deSiempre, abrible, unidas, onUnir, onSeparar, onAbrirTurno, onAgregar, onAgendar, onWhatsApp, verContacto, verNumeros, puedeAgendar, soloLosSuyos, alta = false }: Props) {
+export default function Clientes({ rubro, clientes, selId, onSel, proximo, proximos, historial, deSiempre, abrible, unidas, onUnir, onSeparar, onAbrirTurno, onAgregar, onAgendar, onWhatsApp, verContacto, verNumeros, puedeAgendar, soloLosSuyos, alta = false, servicios = [], principal = id => id }: Props) {
+  const router = useRouter()
   const [q, setQ] = useState('')
-  const [filtro, setFiltro] = useState<Filtro>('todos')
+  // Desde Avanzado → Membresías se llega con ?ver=membresias.
+  const [filtro, setFiltro] = useState<Filtro>(router.query.ver === 'membresias' ? 'membresias' : 'todos')
+  // Quiénes tienen membresía: con un negocio que las usa. Sin permiso o sin ninguna, no hay filtro.
+  const { avanzado } = useOrigenTurnos()
+  const [membresias, setMembresias] = useState<Membresia[]>([])
+  const [vueltaMem, setVueltaMem] = useState(0)
+  useEffect(() => {
+    if (!avanzado) return
+    let vivo = true
+    avanzado.membresias().then(l => { if (vivo) setMembresias(l.filter(m => m.situacion !== 'CANCELADA')) }, () => { /* la lista de siempre se usa igual */ })
+    return () => { vivo = false }
+  }, [avanzado, vueltaMem])
+  const verMembresias = filtro === 'membresias'
   // null: formulario cerrado; si no, el nombre con el que arranca.
   const [agregando, setAgregando] = useState<string | null>(alta ? '' : null)
   const { forma, verComo } = useForma('clientes', { alCambiar: () => onSel(null) })
@@ -164,13 +186,17 @@ export default function Clientes({ rubro, clientes, selId, onSel, proximo, proxi
   const alLado = useAnchoDesde(1440) && forma === 'renglones'
   const salud = esSalud(rubro)
   const titulo = pluralCliente(rubro)
-  const sel = clientes.find(c => c.id === selId) ?? null
+  // Quien la pidió recién desde el mostrador todavía puede no estar entre los clientes que trajo el panel.
+  const recien = membresias.find(m => m.clienteId === selId)
+  const sel: Cliente | null = clientes.find(c => c.id === selId)
+    ?? (recien ? { id: recien.clienteId, nombre: recien.cliente.nombre, telefono: recien.cliente.telefono ?? 'Sin teléfono', visitas: 0, ultima: '—', gastado: 0 } : null)
   // Se busca por nombre (sin importar acentos) o por un pedazo del teléfono.
   const texto = sinAcentos(q.trim())
   const digitos = q.replace(/\D/g, '')
   const lista = clientes
     .filter(c => !texto || sinAcentos(c.nombre).includes(texto) || (verContacto && digitos.length >= 3 && c.telefono.replace(/\D/g, '').includes(digitos)))
-    .filter(c => filtro === 'todos' || (filtro === 'frecuentes' ? c.visitas >= 10 : c.visitas <= 2))
+    .filter(c => filtro === 'todos' || verMembresias || (filtro === 'frecuentes' ? c.visitas >= 10 : c.visitas <= 2))
+  const conMembresia = membresias.filter(m => !texto || sinAcentos(m.cliente.nombre).includes(texto) || (verContacto && digitos.length >= 3 && (m.cliente.telefono ?? '').replace(/\D/g, '').includes(digitos)))
   const telefonoDe = (c: Cliente) => (verContacto ? c.telefono : taparTelefono(c.telefono))
   const extraCab = salud ? 'Cobertura' : verNumeros ? 'Gastado' : ''
 
@@ -219,11 +245,14 @@ export default function Clientes({ rubro, clientes, selId, onSel, proximo, proxi
 
       <div className="tu-cli-filtros" data-ayuda="turnos-buscar-cliente">
         <Buscador value={q} onChange={setQ} placeholder={verContacto ? 'Buscar por nombre o teléfono' : 'Buscar por nombre'} label={`Buscar ${titulo.toLowerCase()}`} />
-        <Segmentado label="Filtrar" valor={filtro} onChange={setFiltro} opciones={[{ id: 'todos', label: 'Todos' }, { id: 'frecuentes', label: 'Frecuentes' }, { id: 'nuevos', label: 'Nuevos' }]} />
+        <Segmentado label="Filtrar" valor={filtro} onChange={setFiltro} opciones={[{ id: 'todos', label: 'Todos' }, { id: 'frecuentes', label: 'Frecuentes' }, { id: 'nuevos', label: 'Nuevos' }, ...(membresias.length || verMembresias ? [{ id: 'membresias' as const, label: 'Con membresía' }] : [])]} />
       </div>
 
       <div className={sel && alLado ? 'tu-cli-dos' : undefined}>
-      {lista.length === 0 ? (
+      {verMembresias ? (conMembresia.length > 0
+        ? <ListaMembresias membresias={conMembresia} forma={forma} onAbrir={m => onSel(clientes.some(c => c.id === principal(m.clienteId)) ? principal(m.clienteId) : m.clienteId)} />
+        : <Vacio titulo={texto ? `Nadie coincide con “${q.trim()}”` : 'Todavía nadie tiene membresía'} texto={texto ? 'Probá con otro nombre.' : `Abrí la ficha de alguien y tocá «Darle una».`} accion={<button type="button" className="rv-btn" onClick={() => { setQ(''); setFiltro('todos') }}>Ver todos</button>} />
+      ) : lista.length === 0 ? (
         <Vacio
           titulo={q.trim() ? `Nadie coincide con “${q.trim()}”` : 'No hay nadie con ese filtro'}
           texto="Probá con otro nombre o sacá el filtro."
@@ -286,6 +315,8 @@ export default function Clientes({ rubro, clientes, selId, onSel, proximo, proxi
           alLado={alLado}
           cliente={sel}
           rubro={rubro}
+          servicios={servicios}
+          onMembresia={() => setVueltaMem(v => v + 1)}
           proximo={proximo(sel.id)}
           historial={historial(sel.id)}
           deSiempre={deSiempre?.(sel.id) ?? false}
@@ -337,11 +368,12 @@ function AlLado({ titulo, bajada, icono, accion, onCerrar, children, pie }: Comp
 }
 
 /** Ficha de una persona: números, próximo turno, historial y acciones. */
-function FichaCliente({ alLado, cliente: c, rubro, proximo, historial, deSiempre, abrible, unidas, otras, onUnir, onSeparar, verContacto, verNumeros, puedeAgendar, onCerrar, onAbrirTurno, onAgendar, onWhatsApp }: {
+function FichaCliente({ alLado, cliente: c, rubro, proximo, historial, deSiempre, abrible, unidas, otras, onUnir, onSeparar, servicios, onMembresia, verContacto, verNumeros, puedeAgendar, onCerrar, onAbrirTurno, onAgendar, onWhatsApp }: {
   /** Va al lado de la lista y no en un modal. */
   alLado: boolean
   cliente: Cliente; rubro: RubroTurnos; proximo: TurnoAgenda | null; historial: TurnoAgenda[]; deSiempre: boolean; abrible: (t: TurnoAgenda) => boolean
   unidas: FichaUnida[]; otras: Cliente[]; onUnir?: (otraId: string) => void; onSeparar?: (clave: string) => void
+  servicios: { id: string; nombre: string }[]; onMembresia: () => void
   verContacto: boolean; verNumeros: boolean; puedeAgendar: boolean
   onCerrar: () => void; onAbrirTurno: (t: TurnoAgenda) => void; onAgendar: () => void; onWhatsApp: () => void
 }) {
@@ -396,6 +428,7 @@ function FichaCliente({ alLado, cliente: c, rubro, proximo, historial, deSiempre
         </section>
       )}
 
+      <MembresiaCliente key={`m-${c.id}`} clave={c.id} nombre={pila} servicios={servicios} onCambio={onMembresia} />
       <PuntosCliente key={c.id} clave={c.id} nombre={pila} />
 
       <div className="rv-rotulo" style={{ marginBottom: 8 }}>Próximo turno</div>
@@ -419,7 +452,7 @@ function FichaCliente({ alLado, cliente: c, rubro, proximo, historial, deSiempre
         const cuerpo = <>
           <span className="tu-cli-hist-cuando rv-num">{fechaDelHistorial(t.dia ?? 0)}</span>
           <span className="tu-cli-hist-que">{t.servicio}<small className="rv-num">{horaTxt(t.inicio)}</small></span>
-          {verNumeros && <span className="tu-cli-hist-precio rv-num">{pesos(t.precio)}</span>}
+          {verNumeros && <span className="tu-cli-hist-precio rv-num">{t.membresia === 'incluido' ? 'Membresía' : pesos(t.precio)}</span>}
           {t.estado !== 'completado' && <ChipEstado estado={t.estado} size="sm" />}
         </>
         return abrible(t)

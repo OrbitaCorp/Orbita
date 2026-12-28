@@ -6,8 +6,10 @@ import { Gift, type LucideIcon } from 'lucide-react'
 import type { RubroTurnos } from '@/modules/turnos/datos'
 import type { ServicioBase } from '@/modules/turnos/datos/agenda'
 import type { AvanzadoGuardado } from '@/modules/turnos/datos/avanzado'
+import { deQueEs, letraChica, planNuevo, vecesTxt, type PlanMembresia } from '@/modules/turnos/datos/membresias'
 import { ejemplosCatalogo, precioCatalogo, type ProductoCatalogo } from '@/modules/turnos/datos/catalogo'
-import { ars, paquetesDe, planesDe, redondear, servicioBase, tiempoTxt, type FuncionId } from './datosAvanzado'
+import { QR } from '@/modules/turnos/_shared/components/QR'
+import { ars, paquetesDe, redondear, servicioBase, tiempoTxt, type FuncionId } from './datosAvanzado'
 
 export const CSS_DIBUJOS = `
   .tua-dib, .tua-dib span { box-sizing: border-box; }
@@ -40,6 +42,10 @@ export const CSS_DIBUJOS = `
   .tua-tramos { display: grid; gap: 5px; }
   .tua-tramos > i { height: 10px; border-radius: 5px; background: var(--tuf-lleno); }
   .tua-tramos > i[data-usado='true'] { background: var(--color-border-strong); }
+  .tua-incluye { display: grid; gap: 4px; font-size: 14px; }
+  .tua-caja[data-elegido='true'] { box-shadow: inset 0 0 0 2px var(--color-primary); }
+  .tua-cartel { display: grid; justify-items: center; gap: 14px; max-width: 260px; margin: 0 auto; padding: 24px 22px; border-radius: 16px; background: #fff; color: #333; text-align: center; }
+  .tua-dib .tua-cartel b { color: #111; font-size: 17px; line-height: 1.25; overflow-wrap: anywhere; }
   .tua-horas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .tua-hora { display: block; padding: 12px 14px; border: 1px solid transparent; border-radius: 13px; background: var(--tuf-pieza); }
   .tua-hora[data-menos='true'] { border-color: var(--color-primary); }
@@ -122,9 +128,30 @@ export const Tramos = ({ total, usados }: { total: number; usados: number }) => 
   <span className="tua-tramos" aria-hidden style={{ gridTemplateColumns: `repeat(${total}, minmax(0, 1fr))` }}>{Array.from({ length: total }, (_, i) => <i key={i} data-usado={i < usados} />)}</span>
 )
 
+// ─── La membresía y el cartel del mostrador ──────────────────────────────────
+
+type ConNombre = { id: string; nombre: string }
+/** Un plan como lo lee quien lo va a pedir: cuánto sale, qué incluye y la letra chica. */
+export function PlanDibujado({ plan, servicios, recursos, elegido, corto }: { plan: PlanMembresia; servicios: ConNombre[]; recursos: ConNombre[]; elegido?: boolean; corto?: boolean }) {
+  return (
+    <span className="tua-caja" data-elegido={!!elegido}>
+      <span className="tua-entre"><b style={{ fontSize: 16, overflowWrap: 'anywhere' }}>{plan.nombre || 'Sin nombre'}</b><span className="tua-monto">{ars(plan.precio)}</span></span>
+      <span className="tua-incluye">
+        {plan.incluye.map(r => <span key={r.id} className="tua-entre"><span>{deQueEs(r.servicios, servicios)}</span><b className="rv-num">{vecesTxt(r.cantidad)}</b></span>)}
+        {!corto && letraChica(plan, recursos).map(t => <span key={t}>{t}</span>)}
+      </span>
+    </span>
+  )
+}
+
+/** El cartel con el QR. Siempre en blanco y negro, como sale de la impresora. */
+export const Cartel = ({ negocio, link, que, lado = 132 }: { negocio: string; link: string; que: string[]; lado?: number }) => (
+  <span className="tua-cartel"><b>{negocio}</b><QR texto={link} size={lado} titulo={`QR de ${link.replace('https://', '')}`} /><span>{que.join(' · ')}</span></span>
+)
+
 // ─── El de cada función, para la entrada ──────────────────────────────────────
 
-export interface DatosDibujo { rubro: RubroTurnos; negocio: string; config: AvanzadoGuardado; productos: ProductoCatalogo[]; servicios: ServicioBase[] }
+export interface DatosDibujo { rubro: RubroTurnos; negocio: string; config: AvanzadoGuardado; productos: ProductoCatalogo[]; servicios: ServicioBase[]; /** A dónde lleva el QR del mostrador. */ link: string }
 
 /** Uno del negocio, con precio; si no hay, el típico del rubro. */
 export const servicioDe = (rubro: RubroTurnos, servicios: ServicioBase[]) => servicios.find(s => s.precio > 0) ?? servicioBase(rubro)
@@ -158,9 +185,12 @@ export function Dibujo({ id, ...d }: DatosDibujo & { id: FuncionId }) {
       const [p] = paquetesDe(rubro)
       return <Dib ancho={330}><span className="tua-caja"><span><b style={{ display: 'block', fontSize: 17 }}>Tu pack de {p.sesiones}</b>{p.servicio}</span><Tramos total={p.sesiones} usados={3} />Te quedan {p.sesiones - 3} sesiones</span></Dib>
     }
-    case 'membresias': return (
-      <Dib ancho={350}><span style={{ display: 'grid', gap: 8 }}>{planesDe(rubro).map(p => <span key={p.id} className="tua-caja" style={{ padding: '14px 16px' }}><span className="tua-entre"><b>{p.nombre}</b><span className="rv-num">{ars(p.precio)} por mes</span></span></span>)}</span></Dib>
-    )
+    case 'membresias': {
+      const activos = config.membresias.planes.filter(p => p.activo).slice(0, 2)
+      const planes = activos.length ? activos : [planNuevo(rubro, d.servicios, 'Mensual')]
+      return <Dib ancho={350}><span style={{ display: 'grid', gap: 8 }}>{planes.map(p => <PlanDibujado key={p.id} corto plan={p} servicios={d.servicios} recursos={[]} />)}</span></Dib>
+    }
+    case 'mostrador': return <Dib><Cartel negocio={d.negocio} link={d.link} que={['Escaneame con la cámara']} /></Dib>
     case 'precios-horario': return (
       <Dib ancho={350}><span className="tua-horas">{([['10:00', true], ['15:00', true], ['18:00', false], ['19:30', false]] as const).map(([h, menos]) => <span key={h} className="tua-hora" data-menos={menos}><b className="rv-num">{h}</b><span className="rv-num">{ars(menos ? redondear(base.precio * 0.85) : base.precio)}</span></span>)}</span></Dib>
     )

@@ -29,7 +29,14 @@ export type ServicioPanel = ServicioTipo & { id: string; online: boolean; estado
 export type ServicioBase = Omit<ServicioPanel, 'estado'> & { pausado?: boolean }
 
 /** Con qué arranca el formulario de "Nuevo turno" según desde dónde se abre. */
-export interface NuevoTurnoPre { clienteId?: string; recursoId?: string; inicio?: number; dia?: number }
+export interface NuevoTurnoPre {
+  clienteId?: string; recursoId?: string; inicio?: number; dia?: number
+  servicioId?: string
+  /** Alguien que todavía no está en la lista: se abre con sus datos escritos. */
+  nuevo?: { nombre: string; telefono: string }
+  /** Vino sin turno con el QR del mostrador: al dárselo, su pedido queda respondido. */
+  pedidoId?: string
+}
 /**
  * Mensaje de WhatsApp de la demo. Con `para` va a una persona y el envío se
  * simula (nunca se abre WhatsApp con un teléfono de la demo: son inventados y

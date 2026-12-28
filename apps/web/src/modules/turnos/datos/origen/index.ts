@@ -38,6 +38,7 @@ import type { CobrosPorAgenda, PorAgenda } from '@/modules/turnos/datos/resumen'
 import type { Plantillas } from '@/modules/turnos/datos/mensajes'
 import type { AvisosGuardados } from '@/modules/turnos/datos/avisos'
 import type { CanalRecordatorio, ParaVolver, PremioConPuntos, PuntosDeCliente, PuntosDePersona, Tarjeta } from '@/lib/reservasApi/tipos'
+import type { MembresiaDeCliente, IngresosMembresias, Membresia, PagarMembresia, PedidoMostrador } from '@/lib/reservasApi/turnos'
 import type { AvanzadoGuardado } from '@/modules/turnos/datos/avanzado'
 import type { Catalogo } from '@/modules/turnos/datos/catalogo'
 import type { FuenteMovimientos } from '@/modules/turnos/datos/movimientos'
@@ -236,6 +237,18 @@ export interface EscrituraAvanzado {
   /** Los dos devuelven cómo quedó. `intento` es un uuid por vez que se abre: repetirlo no lo hace dos veces. */
   canjear(clave: string, premio: PremioConPuntos, intento: string): Promise<PuntosDePersona>
   ajustarPuntos(clave: string, puntos: number, motivo: string, intento: string): Promise<PuntosDePersona>
+  /** Quién tiene membresía. Lo que cambia devuelve cómo quedó la de esa persona. */
+  membresias(): Promise<Membresia[]>
+  membresiaDe(clave: string): Promise<MembresiaDeCliente | null>
+  ingresosMembresias(desde: string, hasta: string): Promise<IngresosMembresias>
+  darMembresia(clave: string, planId: string): Promise<MembresiaDeCliente | null>
+  pagarMembresia(datos: PagarMembresia): Promise<MembresiaDeCliente | null>
+  cambiarMembresia(id: string, accion: 'pausar' | 'retomar' | 'baja'): Promise<MembresiaDeCliente | null>
+  deshacerPago(id: string, pagoId: string): Promise<MembresiaDeCliente | null>
+  /** Lo que alguien pidió con el QR del mostrador, o desde el sitio, y espera una respuesta. */
+  pedidos(): Promise<PedidoMostrador[]>
+  responderPedido(id: string, que: 'aceptar' | 'rechazar'): Promise<unknown>
+  atendido(id: string, datos: { recursoId: string; servicioId: string }): Promise<unknown>
 }
 
 /**

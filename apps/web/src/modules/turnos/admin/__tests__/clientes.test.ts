@@ -2,11 +2,13 @@
 // los dos meses de la agenda.
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { rubroPorKey, type Cliente } from '../../datos'
 import { fijarReloj } from '../../horario'
 import type { TurnoAgenda } from '../../datos/agenda'
 import Clientes, { fechaDelHistorial } from '../Clientes'
+
+vi.mock('next/router', () => ({ useRouter: () => ({ query: {} }) }))
 
 const rubro = rubroPorKey('barberia')
 const texto = (h: string) => h.replace(/<style>[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')

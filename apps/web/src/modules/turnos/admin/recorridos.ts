@@ -180,6 +180,18 @@ export function recorridoTurnosDe(clave: string, r: RubroTurnos, q: QuienMira = 
       { donde: { texto: '¿Por qué los cambian?', tarjeta: true }, titulo: 'Qué pueden canjear', texto: 'Cargá los premios y cuántos puntos sale cada uno.', opcional: true },
       PRENDER(`Tus ${clientes} la ven en el link de su turno.`),
     ] }
+    case 'avanzado/membresias': return { titulo: 'las Membresías', pasos: [
+      { donde: { texto: 'Tus membresías', tarjeta: true }, titulo: 'Armá la tuya', texto: 'Tocá una para cambiarle el nombre y el precio. Con "Agregar" sumás otra.' },
+      { donde: { texto: '¿Qué incluye?', tarjeta: true }, titulo: 'Qué entra por mes', texto: 'Qué servicios y cuántas veces. Cada turno que reserva se descuenta solo.', opcional: true },
+      { donde: { texto: '¿Cómo te la pagan?', tarjeta: true }, titulo: 'Cobrala como quieras', texto: 'Por alias, en efectivo o como arreglen. El pago lo anotás vos en su ficha: cuándo y cómo.' },
+      PRENDER('Quién la tiene lo ves en su ficha.'),
+    ] }
+    case 'avanzado/mostrador': return { titulo: 'el QR del mostrador', pasos: [
+      { donde: { texto: 'Imprimilo', tarjeta: true }, titulo: 'Un cartel para siempre', texto: 'Bajalo, imprimilo y dejalo a la vista. El QR no cambia, aunque toques algo acá.' },
+      { donde: { texto: '¿Pueden avisar que llegaron sin turno?', tarjeta: true }, titulo: 'Quien llega sin turno', texto: 'Te aparece en el Resumen y en la Agenda, y vos decidís cuándo lo atendés.' },
+      { donde: { texto: '¿Dónde te dejan una reseña?', tarjeta: true }, titulo: 'Tus reseñas', texto: 'Pegá una vez tu enlace de Google. Después de cada turno les pedimos que te dejen una.' },
+      PRENDER('Nada pasa solo: cada pedido lo aceptás vos.'),
+    ] }
     case 'avanzado/faltas': return { titulo: 'la Regla para quien falta', pasos: [
       { donde: { texto: 'Con una falta, ¿cuánta seña deja?', tarjeta: true }, titulo: 'Si faltó una vez', texto: 'La próxima reserva con seña, y el turno queda hasta que lo confirmes vos.' },
       { donde: { texto: '¿Cuándo ya no reserva solo?', tarjeta: true }, titulo: 'Si falta seguido', texto: 'Después de esas faltas, tu página le pide que te escriba.' },

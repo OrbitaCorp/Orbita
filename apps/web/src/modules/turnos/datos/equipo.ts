@@ -347,7 +347,7 @@ export const periodoTxt = (p: Periodo) => entreTxt(...rangoDe(p))
 /** Los días que tiene el mes en el que cae ese día: un sueldo mensual se reparte entre todos. */
 function diasDelMes(dia: number) { const f = fechaDe(dia); return new Date(f.getFullYear(), f.getMonth() + 1, 0).getDate() }
 
-export interface Renglon { dia: number; inicio: number; clienteId: string; servicio: string; precio: number; /** Lo que le toca a la persona de ese turno. */ parte: number }
+export interface Renglon { dia: number; inicio: number; clienteId: string; servicio: string; precio: number; /** Lo que le toca a la persona de ese turno. */ parte: number; /** Lo cubrió una membresía: no se cobró en el momento. */ incluido?: boolean }
 
 export interface Liquidacion {
   desde: number
@@ -388,7 +388,7 @@ export function liquidarEntre(persona: Persona, desde: number, hasta: number, tu
     if (persona.recursoId) {
       for (const t of turnosDelDia(d)) {
         if (t.recursoId !== persona.recursoId || t.estado !== 'completado') continue
-        renglones.push({ dia: d, inicio: t.inicio, clienteId: t.clienteId, servicio: t.servicio, precio: t.precio, parte: Math.round(t.precio * pct / 100) })
+        renglones.push({ dia: d, inicio: t.inicio, clienteId: t.clienteId, servicio: t.servicio, precio: t.precio, parte: Math.round((t.baseComision ?? t.precio) * pct / 100), ...(t.membresia === 'incluido' ? { incluido: true } : {}) })
       }
     }
   }
@@ -397,7 +397,7 @@ export function liquidarEntre(persona: Persona, desde: number, hasta: number, tu
   alquiler = Math.round(alquiler)
   const facturado = renglones.reduce((s, x) => s + x.precio, 0)
   const comision = p && (p.forma === 'comision' || p.forma === 'mixto') ? renglones.reduce((s, x) => s + x.parte, 0) : 0
-  const paraLaPersona = !p ? 0 : p.forma === 'alquiler' ? facturado - alquiler : comision + fijo
+  const paraLaPersona = !p ? 0 : p.forma === 'alquiler' ? renglones.reduce((s, x) => s + x.parte, 0) - alquiler : comision + fijo
   return { desde, hasta, turnos: renglones.length, facturado, comision, fijo, alquiler, paraLaPersona, paraElNegocio: facturado - paraLaPersona, renglones }
 }
 

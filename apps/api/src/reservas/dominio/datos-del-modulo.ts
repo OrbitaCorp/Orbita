@@ -15,9 +15,10 @@
 
 /**
  * Las claves de `datos` que escribe un módulo con sus reglas: ni entran desde afuera ni salen al sitio. `fidelidad` es la
- * marca de Turnos en un turno de premio o que ya dio puntos (avanzado-turnos.ts).
+ * marca de Turnos en un turno de premio o que ya dio puntos (avanzado-turnos.ts); `membresia`, la de un turno que cubre
+ * la membresía de esa persona (membresias-turnos.ts).
  */
-export const CLAVES_DE_MODULO: readonly string[] = ['gimnasio', 'fidelidad'];
+export const CLAVES_DE_MODULO: readonly string[] = ['gimnasio', 'fidelidad', 'membresia'];
 
 const esObjeto = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 

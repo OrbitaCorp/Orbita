@@ -25,6 +25,7 @@
 //   API es solo quien atiende. Lo que el panel guarda del equipo (y los pagos
 //   registrados en Ganancias) va en `datos` de la config.
 import { claveDeIntento, panel } from '@/lib/reservasApi/cliente'
+import { panelTurnos } from '@/lib/reservasApi/turnos'
 import { CORTESIA_VENTANA_PAGO_DIAS } from '@/lib/cortesia'
 import { avanzadoIncluido, avanzadoPorPlan, preciosDelAvanzado, PRECIOS_TURNOS_POR_DEFECTO } from '@/modules/turnos/datos/planes'
 import { crearPlantillaRecordatorio, crearPlantillaVolver, getPlantillaRecordatorio, getPlantillaVolver, panelGetResultadosDelAvanzado, panelGetSubscription, panelUploadStorefrontImage } from '@/lib/api'
@@ -370,6 +371,7 @@ export const origenApi: OrigenTurnos = {
     puntos: clave => panel.puntos(clave),
     canjear: (clave, premio, intento) => panel.canjearPuntos({ clave, premioId: premio.id, puntos: premio.puntos, intento }),
     ajustarPuntos: (clave, puntos, motivo, intento) => panel.ajustarPuntos({ clave, puntos, motivo, intento }),
+    ...panelTurnos,
   },
   // El catálogo online va en `datos.publico`: la API lo manda tal cual en la config pública y el sitio lo lee de ahí.
   catalogo: {

@@ -10,6 +10,22 @@ import type { Vista } from './secciones'
 
 export const NOVEDADES_TURNOS: readonly Novedad<Vista>[] = [
   {
+    id: 'turnos-membresias-qr',
+    etiqueta: 'Nuevo',
+    modulo: 'Turnos',
+    titulo: 'Membresías por mes y un QR para tu mostrador',
+    descripcion: 'Quien viene seguido te paga una vez por mes. Y con un solo cartel ven sus puntos, avisan que llegaron o te dejan una reseña.',
+    puntos: [
+      'Vos elegís el precio, los servicios y cuántas veces por mes',
+      'Cobrás como quieras y anotás el pago: no hace falta Mercado Pago',
+      'Cada turno se descuenta solo, y avisamos antes de que venza',
+      'El QR se imprime una vez y no cambia. Lo que piden, lo aceptás vos',
+      'Incluido en el Avanzado y en los días de prueba',
+    ],
+    imagenes: [{ src: '/novedades/turnos-membresias-qr.svg', epigrafe: 'Una membresía con sus pagos, y el cartel del mostrador' }],
+    irA: { texto: 'Ir a Avanzado', seccion: 'avanzado' },
+  },
+  {
     id: 'turnos-correos',
     etiqueta: 'Nuevo',
     modulo: 'Turnos',

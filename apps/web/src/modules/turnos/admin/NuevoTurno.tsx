@@ -73,12 +73,13 @@ export default function NuevoTurno({ rubro, pre, clientes, recursos, servicios, 
   const [q, setQ] = useState('')
   const [lista, setLista] = useState(false)
   const [cursor, setCursor] = useState(0)
-  const [nuevo, setNuevo] = useState<{ nombre: string; telefono: string } | null>(null)
+  const [nuevo, setNuevo] = useState<{ nombre: string; telefono: string } | null>(pre.clienteId ? null : pre.nuevo ?? null)
   // Si se llega con la hora ya elegida (un hueco del Resumen, un toque en la agenda), arranca con
   // el primer servicio que entra ahí: con el primero de la lista a secas, en un hueco de media
   // hora uno de una hora no entraba y el modal decía "no quedan horarios" al lado del hueco libre.
   const [servicioId, setServicioId] = useState(() => {
     const h = pre.inicio
+    if (servicios.some(s => s.id === pre.servicioId)) return pre.servicioId ?? ''
     if (h === undefined) return servicios[0]?.id ?? ''
     const d = Math.max(0, pre.dia ?? 0)
     const rid = recursos.some(r => r.id === pre.recursoId) ? pre.recursoId ?? '' : recursos[0]?.id ?? ''

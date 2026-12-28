@@ -15,6 +15,10 @@ import { ReservasAlcanceService } from './reservas-alcance.service';
 import { ReservasSenaService } from './reservas-sena.service';
 import { ReservasAvanzadoService } from './reservas-avanzado.service';
 import { ReservasPuntosService } from './reservas-puntos.service';
+import { ReservasMembresiasService } from './reservas-membresias.service';
+import { TurnosMostradorService } from './turnos-mostrador.service';
+import { TurnosMostradorPublicoController } from './turnos-mostrador-publico.controller';
+import { TurnosPanelController } from './turnos-panel.controller';
 import { ReservasFaltasService } from './reservas-faltas.service';
 import { ReservasMovimientosService } from './reservas-movimientos.service';
 import { TurnosAvisosService } from './turnos-avisos.service';
@@ -30,10 +34,10 @@ import { RetencionesPorIp } from './retenciones-por-ip';
 @Module({
   // NotificationsModule: el aviso al negocio de lo que se reserva desde el sitio (ReservasAvisosService.alNegocio).
   imports: [StorefrontModule, MercadopagoModule, NotificationsModule],
-  controllers: [ReservasPanelController, ReservasPublicoController],
-  providers: [ReservasFaltasService, TurnosAvisosService, ReservasMovimientosService, ReservasCatalogoService, DisponibilidadService, ReservasService, ReservasAvisosService, ReservasAvanzadoService, ReservasPuntosService, ReservasMantenimientoService, ReservasRecordatoriosService, ReservasCalendariosService, ReservasSenaService, ReservasAlcanceService, RetencionesPorIp],
+  controllers: [ReservasPanelController, ReservasPublicoController, TurnosPanelController, TurnosMostradorPublicoController],
+  providers: [ReservasMembresiasService, TurnosMostradorService, ReservasFaltasService, TurnosAvisosService, ReservasMovimientosService, ReservasCatalogoService, DisponibilidadService, ReservasService, ReservasAvisosService, ReservasAvanzadoService, ReservasPuntosService, ReservasMantenimientoService, ReservasRecordatoriosService, ReservasCalendariosService, ReservasSenaService, ReservasAlcanceService, RetencionesPorIp],
   // El mantenimiento y los calendarios los usa el job de cada 5 minutos (internal-cron).
-  exports: [TurnosAvisosService, ReservasMovimientosService, ReservasMantenimientoService, ReservasRecordatoriosService, ReservasAvisosService, ReservasAvanzadoService, ReservasPuntosService, ReservasCalendariosService, ReservasService, ReservasCatalogoService, DisponibilidadService,
+  exports: [ReservasMembresiasService, TurnosMostradorService, TurnosAvisosService, ReservasMovimientosService, ReservasMantenimientoService, ReservasRecordatoriosService, ReservasAvisosService, ReservasAvanzadoService, ReservasPuntosService, ReservasCalendariosService, ReservasService, ReservasCatalogoService, DisponibilidadService,
     // La seña: Orbi en WhatsApp manda el mismo link de Mercado Pago que el sitio al sacar un turno (orbi/atencion/turnos.ts).
     ReservasSenaService,
     // Facturar un turno mira lo mismo que la agenda: qué alcanza la cuenta que pide (arca/arca-turnos.controller.ts).

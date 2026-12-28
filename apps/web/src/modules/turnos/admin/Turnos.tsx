@@ -120,7 +120,7 @@ export default function DetalleTurno({ turno, rubro, cliente, recurso, diasMover
       ancho={560}
       rotulo={`${fechaLarga(dia)}${recurso ? ` · ${recurso.nombre}` : ''}`}
       titulo={<span className="rv-num" style={{ textDecoration: turno.estado === 'cancelado' ? 'line-through' : undefined }}>{horaTxt(turno.inicio)} – {horaTxt(turno.inicio + turno.duracion)}</span>}
-      bajada={<span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}><span>{turno.servicio} · {duracionTxt(turno.duracion)} · <span className="rv-num">{pesos(turno.precio)}</span></span><ChipEstado estado={turno.estado} size="sm" /></span>}
+      bajada={<span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}><span>{turno.servicio} · {duracionTxt(turno.duracion)} · <span className="rv-num">{turno.membresia === 'incluido' ? 'Incluido en su membresía' : pesos(turno.precio)}</span></span><ChipEstado estado={turno.estado} size="sm" /></span>}
       accion={<VerTutorial clave="agenda/turno" />}
       onCerrar={onCerrar}
       pie={pie}

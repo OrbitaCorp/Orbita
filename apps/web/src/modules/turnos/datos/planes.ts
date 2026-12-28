@@ -14,6 +14,7 @@
 // menos en Independiente que en Equipo.
 import { ofreceFidelidad } from './avanzado'
 import { ofreceCatalogo } from './catalogo'
+import { ofreceMembresias } from './membresias'
 import type { FamiliaId, RubroTurnos } from '.'
 
 export type GrupoTurnos = 'belleza' | 'profesionales' | 'bienestar'
@@ -175,6 +176,8 @@ export function sumaDelAvanzado(rubro: Pick<RubroTurnos, 'key' | 'familia'>): st
     'Orbi contesta tu WhatsApp y saca turnos, también por audio',
     'Aviso de «te toca volver» cuando se cumple el tiempo de cada cliente',
     ...(ofreceFidelidad(rubro) ? ['Tarjeta de fidelidad virtual'] : []),
+    ...(ofreceMembresias(rubro) ? ['Membresías: pagan por mes en vez de por turno'] : []),
+    'Un QR fijo para tu mostrador',
     ...(ofreceCatalogo(rubro) ? ['Catálogo de tus productos en tu página'] : []),
   ]
 }
@@ -188,7 +191,9 @@ export const INCLUYE_TODOS = 'En todos los planes: seña con Mercado Pago, lista
 /** Lo que hizo el Avanzado en un período (GET /subscription/turnos-resultados). */
 export interface ResultadosAvanzado { mensajes: number; turnos: number; avisos: number; premios: number
   /** Premios canjeados con puntos. Opcional: una API anterior no lo manda. */
-  canjes?: number }
+  canjes?: number
+  /** Pagos de membresías que se anotaron. Una API anterior no lo manda. */
+  membresias?: number }
 
 const cuantos = (n: number, uno: string, varios: string) => `${n.toLocaleString('es-AR')} ${n === 1 ? uno : varios}`
 
@@ -204,6 +209,7 @@ export function fraseDeResultados(r: ResultadosAvanzado | null | undefined): str
     ...(r.avisos > 0 ? [`${r.avisos === 1 ? 'Salió' : 'Salieron'} ${cuantos(r.avisos, 'aviso', 'avisos')} de «te toca volver».`] : []),
     ...(r.premios > 0 ? [`La tarjeta de fidelidad dio ${cuantos(r.premios, 'turno de premio', 'turnos de premio')}.`] : []),
     ...(r.canjes ? [`${r.canjes === 1 ? 'Se canjeó' : 'Se canjearon'} ${cuantos(r.canjes, 'premio', 'premios')} con puntos.`] : []),
+    ...(r.membresias ? [`${r.membresias === 1 ? 'Se cobró' : 'Se cobraron'} ${cuantos(r.membresias, 'mes', 'meses')} de membresía.`] : []),
   ]
   return frases.length ? frases.join(' ') : null
 }

@@ -39,6 +39,8 @@ import GastosTurnos from './GastosTurnos'
 import MetricasTurnos from './MetricasTurnos'
 import { CSS_GANANCIAS_FORMAS, GananciasFormas } from './GananciasFormas'
 import { useForma } from './VerComo'
+import { useOrigenTurnos } from '../datos/origen'
+import { sumarDias } from '@/lib/reservas/fechas'
 import { pendienteDe, type Movimiento, type MovimientoNuevo, type Pendiente } from '../datos/movimientos'
 import type { Tramo } from '@/modules/turnos/horario'
 import { fechaCorta, fechaLarga, type MensajeWA, type TurnoAgenda } from '../datos/agenda'
@@ -184,6 +186,20 @@ export default function Ganancias({ rubro, personas, roles, clientes, turnosDelD
   }, [pedirCobros, propio, desde, hasta, clave])
   const cobrosAhora = cobros?.clave === clave ? cobros : null
 
+  // Lo que entró por membresías en el período, por el día en que pagaron. Va aparte de lo facturado en turnos: un turno
+  // incluido sale $0. Si no se puede traer (sin permiso, una API anterior), no se muestra.
+  const { avanzado } = useOrigenTurnos()
+  const [mem, setMem] = useState<{ clave: string; total: number; pagos: number } | null>(null)
+  useEffect(() => {
+    if (!avanzado || propio) return
+    let vivo = true
+    const hoy = hoyISO()
+    avanzado.ingresosMembresias(sumarDias(hoy, desde), sumarDias(hoy, hasta)).then(r => { if (vivo) setMem({ clave, total: r.total, pagos: r.pagos.length }) }, () => { if (vivo) setMem(null) })
+    return () => { vivo = false }
+  }, [avanzado, propio, desde, hasta, clave])
+  const membresias = mem?.clave === clave ? mem : null
+  const porMembresias = membresias?.total ?? 0
+
   const filas: Fila[] = personas.map(p => {
     const hastaPago = pagadoHasta[p.id] ?? pagadoHastaInicial(p)
     return {
@@ -197,7 +213,7 @@ export default function Ganancias({ rubro, personas, roles, clientes, turnosDelD
   const api = cobrosAhora?.datos ?? null
   const negocioTotal = api ? { total: api.facturado, turnos: api.atendidos } : deAgenda
   const equipo = filas.reduce((s, f) => s + f.l.paraLaPersona, 0)
-  const negocio = negocioTotal.total - equipo
+  const negocio = negocioTotal.total + porMembresias - equipo
   const pendiente = filas.reduce((s, f) => s + f.pend.neto, 0)
   const conPendiente = filas.filter(f => f.pend.neto > 0).length
   const yo = propio ? filas[0] ?? null : null
@@ -288,7 +304,7 @@ export default function Ganancias({ rubro, personas, roles, clientes, turnosDelD
           propio={propio} solo={solo} personas={personas.filter(p => p.pago && p.pago.forma !== 'alquiler')}
           movimientos={propio && movimientos ? movimientos.filter(m => m.personaId === yo?.p.id) : movimientos}
           error={errorMovimientos} onReintentar={() => onReintentarMovimientos?.()} rango={[desde, hasta]}
-          base={yo ? { label: 'Te corresponde', valor: yo.l.paraLaPersona } : solo ? { label: 'Facturaste', valor: negocioTotal.total } : { label: 'Queda para el negocio', valor: negocio }}
+          base={yo ? { label: 'Te corresponde', valor: yo.l.paraLaPersona } : solo ? { label: 'Facturaste', valor: negocioTotal.total + porMembresias } : { label: 'Queda para el negocio', valor: negocio }}
           descontados={new Set(pagos.flatMap(p => p.adelantos ?? []))}
           alta={alta} puedeAnotar={!!onCrearMovimiento && (propio ? esSuCuenta : puedeLiquidar)}
           onCrear={async m => (onCrearMovimiento ? onCrearMovimiento(propio ? { ...m, personaId: yo?.p.id ?? null } : m) : false)}
@@ -303,7 +319,7 @@ export default function Ganancias({ rubro, personas, roles, clientes, turnosDelD
         <GananciasFormas
           forma={forma} entradas={entradasDe(desde, hasta, turnosDelDia)} onAbrir={setAbierta}
           facturado={yo ? yo.l.facturado : negocioTotal.total} turnos={yo ? yo.l.turnos : negocioTotal.turnos}
-          cobrado={conCobros ? <>Cobrado {cobradoTxt} {errorCobros}</> : null}
+          cobrado={conCobros ? <>Cobrado {cobradoTxt} {errorCobros}{porMembresias > 0 && <> · Membresías {plata(porMembresias)}</>}</> : null}
           queda={yo
             ? { label: 'Te corresponde', valor: plata(yo.l.paraLaPersona), nota: yo.p.pago?.forma === 'alquiler' ? `Alquiler por pagar ${plata(aCobrar(yo.p, yo.pend.l))}` : yo.pend.neto > 0 ? `Pendiente de cobro ${plata(yo.pend.neto)}` : undefined }
             : solo
@@ -343,6 +359,7 @@ export default function Ganancias({ rubro, personas, roles, clientes, turnosDelD
                 nota={api ? undefined : errorCobros ?? <Cargando forma="linea" />}
               />
             )}
+            {membresias && porMembresias > 0 && <Kpi label="Membresías" valor={plata(porMembresias)} nota={`${membresias.pagos} pago${membresias.pagos === 1 ? '' : 's'}`} />}
             {solo ? <Kpi label="Promedio por turno" valor={promedio} /> : <>
             <Kpi label="Para el equipo" valor={plata(equipo)} />
             {!conCobros && <Kpi label="Queda para el negocio" valor={plata(negocio)} />}
@@ -568,7 +585,7 @@ function Renglones({ l, pago, clientes, propio, conTitulo }: { l: Liquidacion; p
             <span style={{ display: 'block', color: 'var(--color-text)', fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{nombre(x.clienteId)}</span>
             <span style={{ display: 'block', fontSize: 12, color: 'var(--color-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{x.servicio}</span>
           </span>
-          <span className="rv-num" style={{ color: 'var(--color-muted)' }}>{plata(x.precio)}</span>
+          <span className="rv-num" style={{ color: 'var(--color-muted)' }}>{x.incluido ? 'Membresía' : plata(x.precio)}</span>
           <span className="rv-num" style={{ color: 'var(--color-text)', fontWeight: 600 }}>{pago ? plata(x.parte) : '—'}</span>
         </div>
       ))}

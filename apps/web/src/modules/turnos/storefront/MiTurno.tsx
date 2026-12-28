@@ -15,7 +15,7 @@
 // Va con un marco propio y simple (el kit de reservas): no depende de la
 // portada de Turnos, que todavía no tiene sus rutas de producción.
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { BookmarkPlus, CalendarClock, Gift, Repeat, Stamp, X } from 'lucide-react'
+import { BookmarkPlus, CalendarClock, Gift, Repeat, Stamp, Star, X } from 'lucide-react'
 import { ReservasApiError, sitio } from '@/lib/reservasApi/cliente'
 import type { Estado, MiReserva, PuntosDeReserva, SenaAlCancelar, TarjetaDeReserva } from '@/lib/reservasApi/tipos'
 import { fechaLarga, hhmm, sumarDias, type ISO } from '@/lib/reservas/fechas'
@@ -25,6 +25,7 @@ import { Loader } from '@/design-system/components/Loader'
 import { puntosTxt, venceTxt } from '@/modules/turnos/datos/puntos'
 import { ahoraArgentina } from '@/modules/turnos/datos/origen/mapear'
 import { recordarPorGuardar, rutaIngresar, useCuenta } from './cuenta'
+import { conMembresiaTxt } from './MembresiasSitio'
 import { rutaDelNegocio } from './piezas'
 import { teclasRadio } from './reserva/acciones'
 import { CSS_AGENDA } from './reserva/estilo'
@@ -101,6 +102,7 @@ export default function MiTurno({ slug, token }: { slug: string; token: string }
   const sena = senaAlCancelarTxt(p.senaSiCancela, r.sena, r.pagado)
   const faltaSena = Math.max(0, r.sena - r.pagado)
   const pagaOnline = activo && faltaSena > 0 && !!estado.datos.senaOnline
+  const conMembresia = conMembresiaTxt(estado.datos.conMembresia, estado.datos.membresia)
 
   const cancelar = async () => {
     setCancelando(true)
@@ -128,13 +130,20 @@ export default function MiTurno({ slug, token }: { slug: string; token: string }
       </p>
 
       <dl style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '8px 16px', margin: '20px 0 0', fontSize: 14 }}>
-        <dt style={{ color: 'var(--color-muted)' }}>Precio</dt><dd className="rv-num" style={{ margin: 0 }}>{r.precio > 0 ? pesos(r.precio) : 'Sin cargo'}</dd>
+        <dt style={{ color: 'var(--color-muted)' }}>Precio</dt><dd className="rv-num" style={{ margin: 0 }}>{r.precio > 0 ? pesos(r.precio) : 'Sin cargo'}{conMembresia && <span style={{ display: 'block', fontSize: 13, color: 'var(--color-muted)' }}>{conMembresia}</span>}</dd>
         {r.sena > 0 && <><dt style={{ color: 'var(--color-muted)' }}>Seña</dt><dd className="rv-num" style={{ margin: 0 }}>{pesos(r.sena)} · {faltaSena <= 0 ? 'pagada' : pagaOnline ? (r.pagado > 0 ? `faltan ${pesos(faltaSena)}` : 'sin pagar') : 'a coordinar con el negocio'}</dd></>}
         {r.reprogramaciones > 0 && <><dt style={{ color: 'var(--color-muted)' }}>Cambios</dt><dd style={{ margin: 0 }}>Lo cambiaste {r.reprogramaciones === 1 ? '1 vez' : `${r.reprogramaciones} veces`}</dd></>}
       </dl>
 
       {estado.datos.fidelidad && r.estado !== 'RETENIDA' && r.estado !== 'VENCIDA' && <TarjetaFidelidad t={estado.datos.fidelidad} />}
       {estado.datos.puntos && r.estado !== 'RETENIDA' && r.estado !== 'VENCIDA' && <TarjetaPuntos p={estado.datos.puntos} sigueEnPie={activo} />}
+
+      {/* A todos los que se atendieron, sin preguntar antes si les gustó: es lo que pide Google. */}
+      {estado.datos.resena && (
+        <div style={{ marginTop: 20 }}>
+          <a href={estado.datos.resena} target="_blank" rel="noopener noreferrer" className="rv-btn" style={{ minHeight: 48, width: '100%', justifyContent: 'center' }}><Star size={16} aria-hidden /> Dejar una reseña en Google</a>
+        </div>
+      )}
 
       {aviso && <p role="status" style={{ margin: '20px 0 0', fontSize: 14, color: 'var(--color-text)' }}>{aviso}</p>}
 

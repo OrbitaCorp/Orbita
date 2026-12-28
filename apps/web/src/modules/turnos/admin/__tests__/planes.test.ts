@@ -109,7 +109,7 @@ describe('Avanzado rubro por rubro', () => {
   it('en un negocio real no aparece lo que todavía es una muestra; en la demo sí', () => {
     for (const r of RUBROS_TURNOS) {
       const ids = funcionesDe(r, true).map(f => f.id)
-      for (const demo of ['paquetes', 'membresias', 'precios-horario'] as const) expect(ids).not.toContain(demo)
+      for (const demo of ['paquetes', 'precios-horario'] as const) expect(ids).not.toContain(demo)
       expect(funcionesDe(r).map(f => f.id)).toContain('paquetes')
     }
   })
@@ -125,6 +125,8 @@ describe('Avanzado rubro por rubro', () => {
       expect(ids.includes('fidelidad')).toBe(r.familia !== 'salud' || r.key === 'medicina-alternativa')
       expect(sumaDelAvanzado(r).join().includes('Tarjeta de fidelidad')).toBe(ids.includes('fidelidad'))
       expect(sumaDelAvanzado(r).join().includes('Catálogo')).toBe(ids.includes('catalogo'))
+      expect(sumaDelAvanzado(r).join().includes('Membresías')).toBe(ids.includes('membresias'))
+      expect(ids).toContain('mostrador')
     }
   })
 

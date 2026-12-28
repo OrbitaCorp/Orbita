@@ -3,6 +3,8 @@
 // apps/api/src/reservas/reservas.types.ts y de los DTOs: si cambia algo allá,
 // cambia acá. Ningún módulo importa de otro; los tres importan de acá.
 
+import type { MiMembresia, PlanPublico } from './turnos'
+
 export type Modulo = 'TURNOS' | 'ALQUILERES' | 'GIMNASIO'
 export type TipoRecurso = 'PROFESIONAL' | 'ESPACIO' | 'CANCHA' | 'SALON' | 'ALOJAMIENTO' | 'CLASE'
 export type Estado = 'RETENIDA' | 'PENDIENTE' | 'CONFIRMADA' | 'COMPLETADA' | 'CANCELADA' | 'VENCIDA' | 'AUSENTE'
@@ -69,7 +71,11 @@ export type ConfigPublica = Pick<Config,
   'modulo' | 'confirmacion' | 'retencionMinutos' | 'anticipacionMinimaMinutos' | 'anticipacionMaximaDias' | 'cancelacionHastaHoras'
   | 'reprogramacionHastaHoras' | 'reprogramacionesMaximas' | 'senaPorcentaje' | 'senaMonto' | 'senaReembolsable' | 'senaOnline' | 'listaDeEspera' | 'horario'>
   /** Lo que el módulo puso en `datos.publico` de la config (el alias para transferir, el WhatsApp…). */
-  & { publico?: Record<string, unknown> | null }
+  & {
+    publico?: Record<string, unknown> | null
+    /** Turnos: las membresías que se pueden pedir desde el sitio. */
+    membresias?: PlanPublico[] | null
+  }
 
 export interface Recurso {
   id: string
@@ -183,6 +189,12 @@ export interface MiReserva {
   fidelidad?: TarjetaDeReserva | null
   /** Sus puntos, si el negocio usa puntos en lugar de sellos. Opcional: una API anterior no lo manda. */
   puntos?: PuntosDeReserva | null
+  /** Su membresía, si tiene. Opcionales: una API anterior no las manda. */
+  membresia?: MiMembresia | null
+  /** Qué hizo la membresía en este turno: lo incluyó o le hizo un descuento sobre `precioLista`. */
+  conMembresia?: { incluido: boolean; descuento: number; precioLista: number } | null
+  /** Dónde dejarle una reseña al negocio en Google, con el turno ya atendido. */
+  resena?: string | null
 }
 
 /** Una tarjeta de sellos: cuántos lleva (de 0 a `meta`) y si el próximo turno que sume es el de premio. */

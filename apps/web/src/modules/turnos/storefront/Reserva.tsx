@@ -33,6 +33,7 @@ import { fijarReloj, tramosDe, tramosFrase } from '@/modules/turnos/horario'
 import { ReservasApiError, claveDeIntento } from '@/lib/reservasApi/cliente'
 import { cargarSitio, useSlugSitio, type HorarioLibre, type ReservaHecha, type SitioApi } from './origenSitio'
 import SitioNegocio from './SitioNegocio'
+import { conMembresiaTxt } from './MembresiasSitio'
 import { useSitioReal } from './piezas'
 import { RETRATOS, type TemaNegocio } from './tema'
 import { EstiloReserva } from './reserva/estilo'
@@ -314,7 +315,7 @@ function Flujo({ rubro, t, simple, api }: { rubro: RubroTurnos; t: TemaNegocio; 
         recurso={nombreRecurso ? { rotulo: rubro.modo === 'profesional' ? 'Con' : rotuloRecurso, nombre: nombreRecurso, retrato: !api && rubro.modo === 'profesional' && idxRecurso >= 0 ? RETRATOS[idxRecurso % RETRATOS.length] : undefined } : undefined}
         nombre={datos.nombre} precio={api ? hecha?.precio ?? aPagar : aPagar} sena={api ? 0 : sena} recordatorio={datos.recordatorio}
         lugar={lugar} domicilio={datos.domicilio} cuenta={cuenta} beneficios={beneficios}
-        real={api && hecha ? { codigo: hecha.codigo, senaAPagar: hecha.sena, senaOnline: api.senaOnline, pendiente: hecha.estado === 'PENDIENTE', token: hecha.token, email: datos.email.trim() || undefined, guardada } : undefined} />
+        real={api && hecha ? { codigo: hecha.codigo, senaAPagar: hecha.sena, senaOnline: api.senaOnline, pendiente: hecha.estado === 'PENDIENTE', token: hecha.token, email: datos.email.trim() || undefined, guardada, conMembresia: conMembresiaTxt(hecha.conMembresia, hecha.membresia) } : undefined} />
     )
   }
 

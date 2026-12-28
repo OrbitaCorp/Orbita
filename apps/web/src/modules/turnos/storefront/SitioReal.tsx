@@ -1,5 +1,5 @@
 // El sitio público de un negocio real de Turnos: <slug>.orbita.site, su
-// /reserva y su /mis-turnos (el enlace de cada turno, /mi-turno/<token>, va aparte: MiTurno.tsx).
+// /reserva, su /mis-turnos y su /mostrador (la página del QR del local) (el enlace de cada turno, /mi-turno/<token>, va aparte: MiTurno.tsx).
 // Son las mismas pantallas de la demo con los datos del negocio en vez de los
 // de ejemplo, como en Alquileres (modules/alquileres/storefront/SitioReal.tsx):
 //
@@ -26,12 +26,14 @@ import { getStorefrontConfig, type StorefrontConfigResponse } from '@/lib/storef
 import { rubroPorKey, type RubroTurnos } from '@/modules/turnos/datos'
 import type { IdentidadDemo, Modalidad } from '@/modules/turnos/datos/negocio'
 import { ahoraArgentina, indicePanel } from '@/modules/turnos/datos/origen/mapear'
-import { cargarSitio, SitioApiProvider, type SitioApi } from './origenSitio'
+import { cargarSitio, SitioApiProvider, type MembresiasDelSitio, type SitioApi } from './origenSitio'
 import { guardarSiSePuede, useCuenta } from './cuenta'
 import { SitioRealProvider } from './piezas'
 import { CatalogoSitioProvider } from './CatalogoSitio'
+import { MembresiasSitioProvider } from './MembresiasSitio'
 import type { Catalogo } from '@/modules/turnos/datos/catalogo'
 import MisTurnosReal from './MisTurnosReal'
+import MostradorReal from './mostrador/MostradorReal'
 import PaginaSimple from './PaginaSimple'
 import Reserva from './Reserva'
 
@@ -81,9 +83,10 @@ const relojDelSitio = () => {
   return { hoy: diaDeSemana(hoy), ahora: minutos }
 }
 
-export default function SitioReal({ slug, rubro: rubroKey, pagina }: { slug: string; rubro: string; pagina: 'inicio' | 'reserva' | 'mis-turnos' }) {
+export default function SitioReal({ slug, rubro: rubroKey, pagina }: { slug: string; rubro: string; pagina: 'inicio' | 'reserva' | 'mis-turnos' | 'mostrador' }) {
   const [carga, setCarga] = useState<RubroTurnos | null>(null)
   const [catalogo, setCatalogo] = useState<Catalogo | null>(null)
+  const [membresias, setMembresias] = useState<MembresiasDelSitio | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [vuelta, setVuelta] = useState(0)
   // "Abierto ahora" se pone al día solo. Se dibuja recién con los datos cargados: el servidor no lo usa.
@@ -110,7 +113,7 @@ export default function SitioReal({ slug, rubro: rubroKey, pagina }: { slug: str
     let vigente = true
     const base = rubroPorKey(rubroKey)
     Promise.all([getStorefrontConfig(slug), cargarSitio(slug, base)]).then(
-      ([tienda, s]) => { if (vigente) { setCarga(rubroDelSitio(base, tienda, s)); setCatalogo(s.catalogo); setError(null) } },
+      ([tienda, s]) => { if (vigente) { setCarga(rubroDelSitio(base, tienda, s)); setCatalogo(s.catalogo); setMembresias(s.membresias); setError(null) } },
       e => { if (vigente) setError(e instanceof Error && e.message ? e.message : 'No pudimos cargar el sitio. Probá de nuevo en un rato.') },
     )
     return () => { vigente = false }
@@ -132,9 +135,12 @@ export default function SitioReal({ slug, rubro: rubroKey, pagina }: { slug: str
     <SitioRealProvider value={contexto}>
       <SitioApiProvider slug={slug}>
         <CatalogoSitioProvider catalogo={catalogo}>
-          {pagina === 'reserva' ? <Reserva rubro={carga} />
-            : pagina === 'mis-turnos' ? <MisTurnosReal slug={slug} rubro={carga} />
-              : <PaginaSimple rubro={carga} />}
+          <MembresiasSitioProvider value={membresias}>
+            {pagina === 'reserva' ? <Reserva rubro={carga} />
+              : pagina === 'mis-turnos' ? <MisTurnosReal slug={slug} rubro={carga} />
+                : pagina === 'mostrador' ? <MostradorReal slug={slug} rubro={carga} />
+                  : <PaginaSimple rubro={carga} />}
+          </MembresiasSitioProvider>
         </CatalogoSitioProvider>
       </SitioApiProvider>
     </SitioRealProvider>

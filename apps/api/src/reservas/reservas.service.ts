@@ -76,6 +76,8 @@ export interface OpcionesCrear {
   notaInterna?: string;
   fueraDeHorario?: boolean;
   precioManual?: number;
+  /** Sin el correo de "te esperamos": a quien vino sin turno ya lo atendieron. */
+  sinAviso?: boolean;
   /** Cuántas franjas seguidas entran, en vez de las del recurso. Lo dice solo un turno fijo (dominio/turnos-fijos.ts): no viene en ningún DTO. */
   seguidos?: number;
 }
@@ -296,6 +298,7 @@ export class ReservasService {
     if (this.avanzado && pedido.modulo === 'TURNOS' && clienteId && estado !== 'RETENIDA') {
       const aj = await this.avanzado.ajustar(businessId, config.datos, {
         clienteId, servicioId: p.servicio?.id ?? null, precio, sena, origen: o.origen, precioManual: o.precioManual !== undefined,
+        turno: { fecha: p.fecha, minutos: fechaYMinutos(p.inicio).minutos, recursoId: recurso.id },
       });
       ({ precio, sena } = aj);
       if (aj.pendiente && estado === 'CONFIRMADA') estado = 'PENDIENTE';
@@ -336,7 +339,7 @@ export class ReservasService {
         if (o.origen === 'PANEL') {
           await this.audit?.registrar({ businessId, memberId: o.memberId, entityType: 'reserva', entityId: creada.id, action: 'CREATE', changes: [{ field: 'estado', before: null, after: creada.estado }, { field: 'inicio', before: null, after: creada.inicio }] });
         }
-        if (creada.estado === 'CONFIRMADA') void this.avisos.confirmada(creada, recurso.nombre);
+        if (creada.estado === 'CONFIRMADA' && !o.sinAviso) void this.avisos.confirmada(creada, recurso.nombre);
         if (creada.estado === 'PENDIENTE') void this.avisos.pendiente(creada, recurso.nombre);
         // Reservó alguien desde el sitio: se le avisa al negocio (al celular). Lo que carga el negocio no se le avisa a él mismo.
         if (o.origen === 'TIENDA' && (creada.estado === 'CONFIRMADA' || creada.estado === 'PENDIENTE')) {
@@ -428,7 +431,7 @@ export class ReservasService {
     if (r.modulo === 'ALQUILERES') await this.faltas?.exigirQuePueda(businessId, config.datos, { clienteId, telefono: cliente.telefono, email: cliente.email }, ahora);
     // Recién acá se sabe quién es: el canje de la tarjeta y la regla de faltas de Turnos (como en crear).
     const aj = this.avanzado && r.modulo === 'TURNOS' && clienteId
-      ? await this.avanzado.ajustar(businessId, config.datos, { clienteId, servicioId: r.servicioId, precio: Number(r.precio), sena: Number(r.sena), origen: 'TIENDA', salvo: r.id })
+      ? await this.avanzado.ajustar(businessId, config.datos, { clienteId, servicioId: r.servicioId, precio: Number(r.precio), sena: Number(r.sena), origen: 'TIENDA', salvo: r.id, turno: { fecha: r.fecha, minutos: fechaYMinutos(r.inicio).minutos, recursoId: r.recursoId } })
       : null;
     const estado: ReservaEstado = config.confirmacion === 'MANUAL' || aj?.pendiente ? 'PENDIENTE' : 'CONFIRMADA';
     const conAjuste = aj && (aj.datos || aj.nota || aj.precio !== Number(r.precio) || aj.sena !== Number(r.sena))
@@ -586,7 +589,7 @@ export class ReservasService {
     const precioNuevo = (recursoViejo.tipo === 'ALOJAMIENTO' || precioAcordado !== undefined) && p.precio !== Number(r.precio) ? p.precio : null;
 
     try {
-      const movida = await this.prisma.$transaction(
+      let movida = await this.prisma.$transaction(
         async (tx) => {
           // Los dos recursos, siempre en el mismo orden, para que dos movimientos cruzados no se traben entre sí.
           for (const id of [...new Set([r.recursoId, recursoId])].sort()) await this.tomarRecurso(tx, businessId, id);
@@ -619,6 +622,10 @@ export class ReservasService {
       if (!movida) {
         const actual = await this.porIdOFalla(businessId, r.id);
         throw new ConflictException(cambio.version && actual.version !== cambio.version ? 'La reserva cambió mientras la mirabas. Volvé a cargarla.' : `La reserva está ${ETIQUETA[actual.estado]}: no se puede mover.`);
+      }
+      if (seMueve && this.avanzado && r.modulo === 'TURNOS' && r.clienteId && precioAcordado === undefined) {
+        await this.avanzado.trasMoverse(movida);
+        movida = await this.porIdOFalla(businessId, r.id);
       }
       if (o.actor === 'NEGOCIO') {
         await this.audit?.registrar({ businessId, memberId: o.memberId, entityType: 'reserva', entityId: r.id, action: 'UPDATE', changes: [{ field: 'inicio', before: r.inicio, after: movida.inicio }, { field: 'recursoId', before: r.recursoId, after: movida.recursoId }, ...(precioNuevo !== null ? [{ field: 'precio', before: Number(r.precio), after: precioNuevo }] : [])] });

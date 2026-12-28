@@ -20,7 +20,7 @@ import type { MovimientoReservas,
   Servicio, Tarjeta,
 } from './tipos'
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000/api/v1'
+export const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000/api/v1'
 
 export class ReservasApiError extends Error {
   status: number
@@ -58,7 +58,7 @@ export function query(params: object): string {
   return s ? `?${s}` : ''
 }
 
-async function leer<T>(res: Response): Promise<T> {
+export async function leer<T>(res: Response): Promise<T> {
   const esJson = res.headers.get('content-type')?.includes('application/json')
   const body = esJson ? await res.json().catch(() => null) : null
   if (!res.ok) throw new ReservasApiError(res.status, mensajeDeError(res.status, body))
@@ -68,7 +68,7 @@ async function leer<T>(res: Response): Promise<T> {
 /** Lo que devuelve cancelar: la reserva, con `sena` diciendo qué pasó con la seña (pisa el monto). */
 export type Cancelada = Omit<Reserva, 'sena'> & { sena: SenaAlCancelar }
 
-const json = (body: unknown): RequestInit => ({ method: 'POST', body: JSON.stringify(body) })
+export const json = (body: unknown): RequestInit => ({ method: 'POST', body: JSON.stringify(body) })
 
 async function delPanel<T>(path: string, init: RequestInit = {}): Promise<T> {
   return leer<T>(await authedFetch(`${API_BASE}/reservas${path}`, init))

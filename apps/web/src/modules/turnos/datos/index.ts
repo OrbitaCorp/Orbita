@@ -322,6 +322,10 @@ export interface Turno {
   /** Con la API: el monto de la seña que calculó el motor. Sin él, el % del rubro sobre el precio. */
   sena?: number
   nota?: string
+  /** Lo cubre su membresía (sale $0) o le hace un descuento. */
+  membresia?: 'incluido' | 'descuento'
+  /** Sobre cuánto se calcula la comisión, si no es sobre el precio: un turno incluido en una membresía. */
+  baseComision?: number
 }
 
 // Colores de agenda: salen de la paleta de chips del sistema, legibles en claro y oscuro.

@@ -17,6 +17,9 @@ import { esToken } from './dominio/codigos';
 import { ReservasSenaService } from './reservas-sena.service';
 import { ReservasAvanzadoService } from './reservas-avanzado.service';
 import { ReservasPuntosService } from './reservas-puntos.service';
+import { ReservasMembresiasService } from './reservas-membresias.service';
+import { TurnosMostradorService } from './turnos-mostrador.service';
+import { marcaDe } from './dominio/membresias-turnos';
 import { tieneAvanzadoDeTurnos } from '../subscriptions/limites-turnos';
 import { MisReservasQueryDto, ModuloQueryDto } from './dto/comunes.dto';
 import {
@@ -48,6 +51,8 @@ export class ReservasPublicoController {
     // La tarjeta de fidelidad en "Mi turno". Opcional para los tests que arman el controller a mano.
     @Optional() private readonly avanzado?: ReservasAvanzadoService,
     @Optional() private readonly puntos?: ReservasPuntosService,
+    @Optional() private readonly membresias?: ReservasMembresiasService,
+    @Optional() private readonly mostrador?: TurnosMostradorService,
   ) {}
 
   /** El negocio del slug, si existe y está publicado y sin pausar. */
@@ -84,7 +89,9 @@ export class ReservasPublicoController {
       dto.publico = publico;
     }
     // senaOnline, ya resuelto: solo si además tiene Mercado Pago conectado.
-    return { ...dto, senaOnline: c.senaOnline && (await this.sena.cobraOnline(businessId, c.modulo)) };
+    // Los planes de membresía que se ofrecen (Avanzado de Turnos): la portada los muestra.
+    const membresias = c.modulo === 'TURNOS' ? ((await this.membresias?.publicas(businessId, c.datos)) ?? null) : null;
+    return { ...dto, membresias, senaOnline: c.senaOnline && (await this.sena.cobraOnline(businessId, c.modulo)) };
   }
 
   @Get('recursos')
@@ -237,7 +244,17 @@ export class ReservasPublicoController {
       fidelidad: r.modulo === 'TURNOS' ? ((await this.avanzado?.tarjetaDeReserva(businessId, r)) ?? null) : null,
       // O sus puntos, si el negocio eligió puntos y premios: es una cosa o la otra.
       puntos: r.modulo === 'TURNOS' ? ((await this.puntos?.deReserva(businessId, r)) ?? null) : null,
+      // Su membresía por mes, y si este turno está incluido.
+      membresia: r.modulo === 'TURNOS' ? ((await this.membresias?.mia(businessId, r.clienteId)) ?? null) : null,
+      conMembresia: this.conMembresia(r.datos),
+      // Para dejar una reseña en Google: a todos los que se atendieron, sin preguntar antes si les gustó.
+      resena: r.modulo === 'TURNOS' && r.estado === 'COMPLETADA' ? (await this.mostrador?.resena(businessId, config.datos)) || null : null,
     };
+  }
+
+  private conMembresia(datos: unknown): { incluido: boolean; descuento: number; precioLista: number } | null {
+    const m = marcaDe(datos);
+    return m ? { incluido: !!m.renglon, descuento: m.descuento ?? 0, precioLista: m.precioLista } : null;
   }
 
   /** El link de Mercado Pago para pagar lo que falta de la seña. Vuelve al enlace personal (/mi-turno/<token> en Turnos). */

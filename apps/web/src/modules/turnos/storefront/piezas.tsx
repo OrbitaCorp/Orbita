@@ -30,10 +30,12 @@ export const AHORA = AHORA_DEMO
 
 // ─── Rutas ───────────────────────────────────────────────────────────────────
 
-export type PaginaNegocio = 'inicio' | 'servicios' | 'reserva' | 'mis-turnos'
+export type PaginaNegocio = 'inicio' | 'servicios' | 'reserva' | 'mis-turnos' | 'mostrador'
 
 const RUTAS: Record<PaginaNegocio, string> = {
   inicio: '/turnos-demo/negocio', servicios: '/turnos-demo/negocio/servicios', reserva: '/turnos-demo/reserva', 'mis-turnos': '/turnos-demo/mis-turnos',
+  // La página del QR del mostrador es solo de un negocio real: la demo no la tiene.
+  mostrador: '/turnos-demo/negocio',
 }
 
 const RUTA_SIMPLE = '/turnos-demo/simple'
@@ -89,7 +91,7 @@ export function rutaDelNegocio(slug: string): typeof ruta {
     const { forma: _forma, ...resto } = extra
     void _forma
     const q = new URLSearchParams(Object.entries(resto).map(([k, v]) => [k, String(v)])).toString()
-    return `${pagina === 'reserva' || pagina === 'mis-turnos' ? `${base}/${pagina}` : base}${q ? `?${q}` : ''}${ancla}`
+    return `${pagina === 'reserva' || pagina === 'mis-turnos' || pagina === 'mostrador' ? `${base}/${pagina}` : base}${q ? `?${q}` : ''}${ancla}`
   }
 }
 

@@ -1,8 +1,8 @@
 // Avanzado del panel de Turnos. La entrada es una vidriera: cada función dibuja lo que le llega al cliente
 // (dibujos.tsx), con lo que está configurado, y dice si está encendida. Al tocarla se abre su pantalla.
 //
-// Tarjeta de fidelidad, regla para quien falta, "te toca volver" y el catálogo funcionan de verdad con la API
-// (avanzadoReal.tsx); paquetes, membresías y precios por horario son demo y en un negocio real no aparecen. El
+// Tarjeta de fidelidad, membresías, QR del mostrador, regla para quien falta, "te toca volver" y el catálogo
+// funcionan de verdad con la API (avanzadoReal.tsx); paquetes y precios por horario son demo y en un negocio real no aparecen. El
 // Avanzado se suma a cualquier plan (Centro y la prueba gratis ya lo traen): sin él queda usable la regla para
 // quien falta, que va en todos, y las demás llevan a Suscripción. Lo configurado no se borra.
 //
@@ -12,7 +12,7 @@ import { useEffect, useState, type ComponentType } from 'react'
 import { useRouter } from 'next/router'
 import { Encabezado } from '@/design-system/reservas/piezas'
 import { Cargando } from '@/design-system/reservas/Cargando'
-import type { RubroTurnos } from '@/modules/turnos/datos'
+import type { Recurso, RubroTurnos } from '@/modules/turnos/datos'
 import { useNegocioDemo } from '@/modules/turnos/datos/negocio'
 import { useOrigenTurnos } from '@/modules/turnos/datos/origen'
 import { avisoDeAvanzado, type PlanDelPanel } from '@/modules/turnos/datos/planes'
@@ -23,7 +23,7 @@ import { temaDe } from '@/modules/turnos/storefront/tema'
 import { puntosTxt } from '@/modules/turnos/datos/puntos'
 import { ACTIVAS_INICIALES, funcionesDe, type Funcion, type FuncionId } from './datosAvanzado'
 import { AVANZADO_DE_FABRICA } from '@/modules/turnos/datos/avanzado'
-import { AvanzadoRealProvider, useAvanzadoReal } from './avanzadoReal'
+import { AvanzadoRealProvider, useAvanzadoReal, useLinkDelMostrador } from './avanzadoReal'
 import { CSS_AVANZADO, Estado } from './ui'
 import { Dibujo, type DatosDibujo } from './dibujos'
 import type { PropsFuncion } from './tipos'
@@ -34,23 +34,25 @@ import Fidelidad from './Fidelidad'
 import Faltas from './Faltas'
 import Volver from './Volver'
 import Catalogo from './Catalogo'
+import Mostrador, { loQueOfrece } from './Mostrador'
 
 const PANTALLAS: Record<FuncionId, ComponentType<PropsFuncion>> = {
-  paquetes: Paquetes, membresias: Membresias, 'precios-horario': PreciosHorario, fidelidad: Fidelidad, faltas: Faltas, volver: Volver, catalogo: Catalogo,
+  paquetes: Paquetes, membresias: Membresias, 'precios-horario': PreciosHorario, fidelidad: Fidelidad, faltas: Faltas, volver: Volver, catalogo: Catalogo, mostrador: Mostrador,
 }
 
-type Props = { rubro: RubroTurnos; avisar?: PropsFuncion['avisar']; servicios?: ServicioBase[]
+type Props = { rubro: RubroTurnos; avisar?: PropsFuncion['avisar']; servicios?: ServicioBase[]; recursos?: Recurso[]
   /** El plan de un negocio real. Sin él (la demo, o no se pudo leer) no se cierra nada: lo que no aplica lo decide la API. */
   plan?: PlanDelPanel | null
   onVerPlanes?: () => void }
 
-export default function AvanzadoTurnos({ servicios = [], ...p }: Props) {
-  return <AvanzadoRealProvider servicios={servicios}><Hub {...p} /></AvanzadoRealProvider>
+export default function AvanzadoTurnos({ servicios = [], recursos = [], ...p }: Props) {
+  return <AvanzadoRealProvider servicios={servicios} recursos={recursos}><Hub {...p} /></AvanzadoRealProvider>
 }
 
-function Hub({ rubro, avisar, plan, onVerPlanes }: Omit<Props, 'servicios'>) {
+function Hub({ rubro, avisar, plan, onVerPlanes }: Omit<Props, 'servicios' | 'recursos'>) {
   const router = useRouter()
   const real = useAvanzadoReal()
+  const link = useLinkDelMostrador(temaDe(rubro).nombre)
   const FUNCIONES = funcionesDe(rubro, real.deVerdad)
   // El estado on/off vive en el negocio de la demo y no en cada pantalla: así
   // el hub refleja lo que se prendió adentro, y sigue prendido al ir a la agenda
@@ -115,7 +117,7 @@ function Hub({ rubro, avisar, plan, onVerPlanes }: Omit<Props, 'servicios'>) {
 
   // Las que mejor le calzan al rubro, primero; el resto conserva su orden.
   const lista = [...FUNCIONES].sort((a, b) => Number(b.recomendada(rubro)) - Number(a.recomendada(rubro)))
-  const datos: DatosDibujo = { rubro, negocio: temaDe(rubro).nombre, config: real.config ?? AVANZADO_DE_FABRICA, productos: catalogo.productos, servicios: real.servicios.filter(s => !s.pausado) }
+  const datos: DatosDibujo = { rubro, negocio: temaDe(rubro).nombre, config: real.config ?? AVANZADO_DE_FABRICA, productos: catalogo.productos, servicios: real.servicios.filter(s => !s.pausado), link }
 
   return (
     <div className="rv-pagina">
@@ -130,13 +132,15 @@ function Hub({ rubro, avisar, plan, onVerPlanes }: Omit<Props, 'servicios'>) {
 }
 
 /** Lo que vale hoy cada función encendida. */
-function loQueHace(id: FuncionId, { config, productos, servicios }: DatosDibujo, hoy: number): string | null {
+function loQueHace(id: FuncionId, { rubro, config, productos, servicios }: DatosDibujo, hoy: number): string | null {
   const { fidelidad: f, ausencias: a, mantenimiento } = config
   switch (id) {
     case 'fidelidad': return f.modo === 'puntos' ? `Cada turno da ${puntosTxt(f.puntos.porTurno)}` : `El ${f.cada}.º turno, ${f.premio === 100 ? 'gratis' : `con ${f.premio}% menos`}`
     case 'volver': { const n = servicios.filter(s => mantenimiento.dias[s.id]).length; return hoy > 0 ? `Hoy les toca a ${hoy}` : n ? `${n} ${n === 1 ? 'servicio' : 'servicios'} con aviso` : 'Falta elegir cada cuánto' }
     case 'faltas': return a.senaPct === 100 ? 'Con una falta, paga antes' : `Con una falta, deja ${a.senaPct}% de seña`
     case 'catalogo': { const n = productos.filter(p => p.disponible).length; return n ? `${n} ${n === 1 ? 'producto' : 'productos'} en tu página` : null }
+    case 'membresias': { const n = config.membresias.planes.filter(p => p.activo).length; return n ? `${n} ${n === 1 ? 'plan' : 'planes'} para elegir` : null }
+    case 'mostrador': return loQueOfrece(rubro, config, config.mostrador).slice(0, 3).join(', ')
     default: return null
   }
 }
