@@ -32,11 +32,14 @@ import { panel } from '@/lib/reservasApi/cliente'
 import type { Recurso, Reserva as ReservaApi } from '@/lib/reservasApi/tipos'
 import { sumarDias, type ISO } from '@/lib/reservas/fechas'
 import { NEGOCIOS_DEMO, cuenta, type Bloqueo, type TipoAlquiler } from '../index'
-import { calendarioDeApi, clientesDeReservas, fechaArgentina, ingresoDeApi, negocioDeApi, reservaDeApi, soloPorNoche, tipoDeRecurso, tipoDeRubro } from './mapear'
+import { conContratos } from '../contratos'
+import { leerModulos } from '../modulos'
+import { calendarioDeApi, clienteIdDe, clientesDeReservas, fechaArgentina, ingresoDeApi, negocioDeApi, reservaDeApi, soloPorNoche, tipoDeRecurso, tipoDeRubro } from './mapear'
 import { HechoConAviso, motivoDe } from './aviso'
-import { alquileresPanel, type IngresosApi, type ResumenDeGanancias } from './alquileresApi'
+import { alquileresPanel, type IngresosApi, type ResumenDeGanancias, type VisitaApi } from './alquileresApi'
+import type { Registro } from '../registros'
 import { bloqueoDeDia, bloqueoParaApi, calendarioParaApi, cambiosDeCanchas, cambiosDePropiedades, configDeCambio, idDeBloqueo, pasosDeCambio, pedidoDeReserva, recursoDeCancha, recursoDePropiedad, type Turno } from './escribir'
-import type { DatosPanelAlquiler, Escrituras, Ganancias, OrigenAlquileres } from './index'
+import type { EscriturasDeModulos, DatosPanelAlquiler, Escrituras, Ganancias, OrigenAlquileres } from './index'
 
 /** Cuántos días para atrás de hoy trae el panel. */
 export const DIAS_ATRAS = 186
@@ -57,28 +60,39 @@ export function tramosDeFechas(desde: ISO, hasta: ISO, porTramo = DIAS_POR_PEDID
   return tramos
 }
 
+/** Cuántos tramos se piden a la vez: uno por uno, abrir el panel tardaba nueve segundos. */
+const TRAMOS_A_LA_VEZ = 4
+
 /**
  * Las reservas de Alquileres entre dos fechas (incluidas), todas las páginas
- * de cada tramo. De a un pedido por vez, no en paralelo: la API limita a 60
- * pedidos por minuto por IP, y un complejo de canchas con mucho movimiento
- * son varias páginas por tramo.
+ * de cada tramo. Los tramos van de a cuatro; las páginas de un tramo, una
+ * después de la otra (hay que ver cuántas trajo). Son los mismos pedidos que
+ * uno por uno: el tope de la API es por minuto, no por cuántos van juntos.
  */
 export async function reservasEntre(desde: ISO, hasta: ISO): Promise<ReservaApi[]> {
-  const todas: ReservaApi[] = []
-  for (const [d, h] of tramosDeFechas(desde, hasta)) {
-    let delTramo = 0
-    for (let page = 1; ; page++) {
-      const p = await panel.agenda({ modulo: 'ALQUILERES', desde: d, hasta: h, page, limit: POR_PAGINA })
-      todas.push(...p.data)
-      delTramo += p.data.length
-      if (p.data.length < POR_PAGINA || delTramo >= p.total) break
+  const tramos = tramosDeFechas(desde, hasta)
+  const porTramo: ReservaApi[][] = tramos.map(() => [])
+  let sigue = 0
+  const traerTramos = async () => {
+    while (sigue < tramos.length) {
+      const i = sigue++
+      const [d, h] = tramos[i]
+      for (let page = 1; ; page++) {
+        const p = await panel.agenda({ modulo: 'ALQUILERES', desde: d, hasta: h, page, limit: POR_PAGINA })
+        porTramo[i].push(...p.data)
+        if (p.data.length < POR_PAGINA || porTramo[i].length >= p.total) break
+      }
     }
   }
-  return todas
+  await Promise.all(Array.from({ length: Math.min(TRAMOS_A_LA_VEZ, tramos.length) }, traerTramos))
+  return porTramo.flat()
 }
 
+/** Si la API todavía no tiene la ruta (un 404: el front se despliega unos minutos antes), `otro`. Cualquier otra falla se ve. */
+const siExiste = <T, O>(pedido: Promise<T>, otro: O): Promise<T | O> => pedido.catch((e: unknown) => { if ((e as { status?: number } | null)?.status === 404) return otro; throw e })
+
 /** Lo que trae una carga: lo que el panel dibuja y, para escribir, las reservas tal como las tiene la API. */
-export type CargaApi = Pick<DatosPanelAlquiler, 'tipo' | 'negocio' | 'reservas' | 'clientes'> & {
+export type CargaApi = Pick<DatosPanelAlquiler, 'tipo' | 'negocio' | 'reservas' | 'clientes' | 'registros' | 'historial'> & {
   reservasApi: ReservaApi[]
   /** Lo que se alquila hoy (los recursos activos del modo), tal como los tiene la API: de ahí se sabe si una cancha quedó con el turno de antes. */
   recursosApi: Recurso[]
@@ -101,6 +115,9 @@ export interface Crudo {
   reservasApi: ReservaApi[]
   calendarios: Awaited<ReturnType<typeof panel.calendarios>>
   ganancias: IngresosApi | null
+  /** null: la API todavía no tiene los módulos. */
+  registros?: Registro[] | null
+  visitas?: VisitaApi[]
 }
 
 /**
@@ -114,26 +131,29 @@ export interface Crudo {
 export async function traerCrudo(hoy: ISO, reservasYaTraidas?: ReservaApi[]): Promise<Crudo> {
   const desde = sumarDias(hoy, -DIAS_ATRAS)
   const hasta = sumarDias(hoy, DIAS_ADELANTE)
-  const [negocio, config, recursosTodos, servicios, bloqueos, reservasApi, calendarios] = await Promise.all([
-    panelGetBusiness(),
-    panel.config('ALQUILERES'),
+  // Todo sale junto. Lo que depende de otra cosa espera solo eso: las ganancias, saber que es de estadía; las visitas, los módulos prendidos.
+  const pedidoNegocio = panelGetBusiness(), pedidoConfig = panel.config('ALQUILERES'), pedidoRegistros = siExiste(alquileresPanel.registros(), null)
+  const [negocio, config, registros, recursosTodos, servicios, bloqueos, reservasApi, calendarios, ganancias, visitas] = await Promise.all([
+    pedidoNegocio,
+    pedidoConfig,
+    pedidoRegistros,
     // Con los desactivados: sus reservas (las pasadas y las que siguen en pie) no desaparecen del panel.
     panel.recursos('ALQUILERES', true),
     panel.servicios('ALQUILERES'),
     panel.bloqueos('ALQUILERES', desde, hasta),
     reservasYaTraidas ? Promise.resolve(reservasYaTraidas) : reservasEntre(desde, hasta),
-    // Si la API todavía no tiene calendarios (un 404: el front se despliega unos minutos antes), el panel
-    // carga igual. Cualquier otra falla no se esconde como "no hay calendarios": la carga falla y se reintenta.
-    panel.calendarios('ALQUILERES').catch((e: unknown) => { if ((e as { status?: number } | null)?.status === 404) return []; throw e }),
+    siExiste(panel.calendarios('ALQUILERES'), []),
+    // Las ganancias de Airbnb son solo de la estadía.
+    pedidoNegocio.then((n): Promise<IngresosApi | null> | null => (tipoDeRubro(n.subrubros).tipo === 'estadia' ? siExiste(alquileresPanel.ingresos(desde, hasta), null) : null)),
+    // Las visitas de dos años, solo si se usan. Sin la ruta, se cuenta con las reservas que hay.
+    Promise.all([pedidoConfig, pedidoRegistros]).then(([c, r]) => {
+      const prendidos = leerModulos((c?.datos?.alquileres as { modulos?: unknown } | undefined)?.modulos)
+      return r && (prendidos.fidelidad || prendidos.faltas) ? siExiste(alquileresPanel.visitas(), []) : []
+    }),
   ])
   if (!config) throw new Error('Este negocio todavía no tiene Alquileres configurado.')
   const { tipo, rubro } = tipoDeRubro(negocio.subrubros)
-  // Las ganancias de Airbnb son solo de la estadía. Si la API todavía no tiene la ruta (un 404: el front se
-  // despliega unos minutos antes), el panel carga igual, sin ellas; cualquier otra falla se ve.
-  const ganancias: IngresosApi | null = tipo === 'estadia'
-    ? await alquileresPanel.ingresos(desde, hasta).catch((e: unknown) => { if ((e as { status?: number } | null)?.status === 404) return null; throw e })
-    : null
-  return { hoy, tipo, rubro, negocio, config, recursosTodos, servicios, bloqueos, reservasApi, calendarios, ganancias }
+  return { hoy, tipo, rubro, negocio, config, recursosTodos, servicios, bloqueos, reservasApi, calendarios, ganancias, registros, visitas }
 }
 
 /** Lo que el panel dibuja, armado con lo que trajo la API. Puro: no pide nada. */
@@ -150,12 +170,14 @@ export function armarCarga(c: Crudo): CargaApi {
   })
   return {
     tipo,
-    negocio: {
+    negocio: conContratos({
       ...armado, propiedades: armado.propiedades.map(soloPorNoche), calendariosExternos: calendarios.map(x => calendarioDeApi(x, hoy)),
       ...(tipo === 'estadia' ? { ingresosExternos: (ganancias?.filas ?? []).map(ingresoDeApi) } : {}),
-    },
+    }, c.registros ?? null, hoy),
     reservas: delModo.map(r => reservaDeApi(r, tipo)).filter(r => r !== null),
     clientes: clientesDeReservas(delModo),
+    registros: c.registros ?? null,
+    historial: (c.visitas ?? []).map(v => ({ id: v.id, clienteId: clienteIdDe(v), nombre: v.clienteNombre, telefono: v.clienteTelefono ?? '', fecha: v.fecha, noches: v.noches, que: v.falto ? 'falto' as const : 'vino' as const })),
     reservasApi: delModo,
     recursosApi: recursos,
     datosConfig: config.datos ?? null,
@@ -186,6 +208,7 @@ const RESERVAS_FRESCAS_MS = 2 * 60 * 1000
  *   En un alojamiento se pide lo demás igual, porque los cruces con Airbnb dependen de las reservas.
  */
 export function modoDeRecarga(o: Parameters<Traer>[0], tipo: TipoAlquiler | null, msDesdeLaCompleta: number): 'completa' | 'sin-reservas' | 'local' {
+  if (o?.registros && tipo !== null) return 'local'
   if (!o || (!o.sinReservas && !o.reservas) || tipo === null || msDesdeLaCompleta > RESERVAS_FRESCAS_MS) return 'completa'
   return o.reservas && tipo !== 'estadia' ? 'local' : 'sin-reservas'
 }
@@ -193,7 +216,7 @@ export function modoDeRecarga(o: Parameters<Traer>[0], tipo: TipoAlquiler | null
 const SOLO_ESTADIA = 'Los calendarios de Airbnb son de los alojamientos por noche.'
 const SIN_SALONES = 'Por ahora el panel no guarda salones.'
 const NO_SE_GUARDA = 'Esto todavía no se guarda en el panel.'
-/** El medio de pago no se pregunta todavía en la ficha: queda como "otro" hasta que se sume. */
+/** Un pago del que no se dijo el medio. */
 const METODO = 'OTRO' as const
 
 /**
@@ -240,10 +263,11 @@ export const hayQueRefrescar = (visible: boolean, msDesdeLaCompleta: number, car
  * Volver a traer el panel después de escribir. Sin opciones, todo.
  * - `sinReservas`: lo guardado no toca las reservas, así que no se vuelven a pedir.
  * - `reservas`: las reservas que esta escritura cambió, como las devolvió la API: se cambian en el lugar.
+ * - `registros`: cómo queda lo anotado en los módulos: se cambia en el lugar y no se pide nada.
  * - `sinRemontar`: no se guardó nada (el refresco al volver a la pestaña): los formularios no se vuelven a
  *   montar, así lo que el dueño está escribiendo no se pierde.
  */
-export type Traer = (o?: { sinReservas?: boolean; reservas?: ReservaApi[]; sinRemontar?: boolean }) => Promise<void>
+export type Traer = (o?: { sinReservas?: boolean; reservas?: ReservaApi[]; sinRemontar?: boolean; registros?: (antes: Registro[]) => Registro[] }) => Promise<void>
 
 /**
  * Lo que decide qué se vuelve a pedir después de cada escritura y qué se aplica cuando llega. Vive afuera del
@@ -273,7 +297,7 @@ export function crearRecargador(d: { traer: (reservasYaTraidas?: ReservaApi[]) =
         ultimaCompleta = d.ahora()
       } else {
         const reservas = conReservas(antes.reservasApi, o?.reservas ?? [])
-        nuevo = modo === 'local' ? { ...antes, reservasApi: reservas } : await d.traer(reservas)
+        nuevo = modo === 'local' ? { ...antes, reservasApi: reservas, ...(o?.registros ? { registros: o.registros(antes.registros ?? []) } : {}) } : await d.traer(reservas)
         if (mio !== turno) return
       }
       crudo = nuevo
@@ -399,7 +423,7 @@ export function escriturasDe(d: CargaApi, traer: Traer): Escrituras & Required<P
       const w = enOrden(traer)
       const creada = await w.correr(() => panel.crear(pedidoDeReserva(r, cliente, d.tipo)))
       // "Ya pagó la seña": la seña la calcula el servidor; se anota esa.
-      const pagada = r.senaPagada && creada.sena > 0 ? await w.correr(() => panel.pago(creada.id, { monto: creada.sena, metodo: METODO })) : null
+      const pagada = r.senaPagada && creada.sena > 0 ? await w.correr(() => panel.pago(creada.id, { monto: creada.sena, metodo: r.pagoMetodo ?? METODO })) : null
       await recargarCon([pagada ?? creada])
     },
     cambiarReserva: async (id, cambio) => {
@@ -411,8 +435,10 @@ export function escriturasDe(d: CargaApi, traer: Traer): Escrituras & Required<P
       let quedo: ReservaApi | null = null
       let promovida: ReservaApi | null = null
       for (const paso of pasosDeCambio(actual, cambio)) {
-        if (paso.tipo === 'pago') quedo = (await w.correr(() => panel.pago(id, { monto: paso.monto, metodo: METODO }))) ?? quedo
+        if (paso.tipo === 'pago') quedo = (await w.correr(() => panel.pago(id, { monto: paso.monto, metodo: paso.metodo ?? METODO }))) ?? quedo
+        else if (paso.tipo === 'mover') quedo = (await w.correr(() => panel.reprogramar(id, { ...paso.cambio, version: actual.version }))) ?? quedo
         else if (paso.tipo === 'confirmar') quedo = (await w.correr(() => panel.confirmar(id))) ?? quedo
+        else if (paso.tipo === 'ausente') quedo = (await w.correr(() => panel.ausente(id))) ?? quedo
         else if (paso.tipo === 'completar') quedo = (await w.correr(() => panel.completar(id))) ?? quedo
         else {
           // Al cancelar, la API devuelve en `sena` qué pasó con la seña (devuelta, perdida), no cuánto era:
@@ -498,8 +524,23 @@ export function gananciasDe(d: CargaApi, recargar: () => Promise<void>): Gananci
   }
 }
 
+/** Lo que escriben los módulos. Un registro que cambió se reemplaza en el lugar; una serie toca reservas y trae todo. */
+export function modulosDe(traer: Traer): EscriturasDeModulos {
+  const poner = (r: Registro) => traerDeNuevo(() => traer({ sinRemontar: true, registros: l => (l.some(x => x.id === r.id) ? l.map(x => (x.id === r.id ? r : x)) : [...l, r]) }))
+  return {
+    crear: async r => poner(await alquileresPanel.crearRegistro(r)),
+    cambiar: async (r, c) => poner(await alquileresPanel.cambiarRegistro(r.id, { ...c, version: r.version })),
+    borrar: async r => {
+      await alquileresPanel.borrarRegistro(r.id)
+      await traerDeNuevo(() => traer({ sinRemontar: true, registros: l => l.filter(x => x.id !== r.id) }))
+    },
+    crearSerie: async s => { await alquileresPanel.crearSerie(s); await traerDeNuevo(() => traer({ sinRemontar: true })) },
+    terminarSerie: async r => { await alquileresPanel.terminarSerie(r.id); await traerDeNuevo(() => traer({ sinRemontar: true })) },
+  }
+}
+
 /** Mientras llega lo de verdad, el panel muestra su silueta: lo de abajo no se ve, solo le da forma. */
-const VACIO: CargaApi = { tipo: 'cancha', negocio: { ...NEGOCIOS_DEMO.cancha, nombre: '', unidades: [], salones: [], propiedades: [], bloqueos: [], equipo: [] }, reservas: [], clientes: [], reservasApi: [], recursosApi: [], datosConfig: null, resumenDeGanancias: null }
+const VACIO: CargaApi = { tipo: 'cancha', negocio: { ...NEGOCIOS_DEMO.cancha, nombre: '', unidades: [], salones: [], propiedades: [], bloqueos: [], equipo: [] }, reservas: [], clientes: [], registros: null, reservasApi: [], recursosApi: [], datosConfig: null, resumenDeGanancias: null }
 
 const hoyReal = () => fechaArgentina(new Date().toISOString())
 const mensajeDe = (e: unknown) => (e instanceof Error && e.message ? e.message : 'No pudimos traer los datos del panel.')
@@ -542,7 +583,7 @@ export const origenApi: OrigenAlquileres = {
     }, [])
     const datos = estado.datos ?? VACIO
     return {
-      tipo: datos.tipo, negocio: datos.negocio, reservas: datos.reservas, clientes: datos.clientes,
+      tipo: datos.tipo, negocio: datos.negocio, reservas: datos.reservas, clientes: datos.clientes, registros: datos.registros, historial: datos.historial, modulos: modulosDe(recargar),
       listo: estado.datos !== null, error: estado.error, reintentar, soloLectura: false, version,
       ...escriturasDe(datos, recargar),
       ganancias: gananciasDe(datos, recargar),

@@ -13,11 +13,10 @@ import {
   type TipoDeNegocios,
   type ModuloNegocio,
 } from '@/lib/platform/api'
-import {
-  LayoutDashboard, Store, Globe, Users, ShieldCheck, ScrollText, Mail, Ticket, Tag, Wand2, ClipboardCheck, LifeBuoy,
-  Search, Plus, DollarSign, Bot, Send, Blocks, Megaphone, HeartHandshake, Paintbrush, Workflow,
-} from 'lucide-react'
+import { Plus, ChevronRight, MessageCircle } from 'lucide-react'
 import { SuperAdminShell, type ItemNav } from './Shell'
+import { Horizonte } from './Horizonte'
+import { ICONOS } from './iconos'
 import { TabDescuentos } from './Descuentos'
 import { TabCampanias } from './Campanias'
 import { TabWizard } from './Wizard'
@@ -35,14 +34,14 @@ import { TabNegociosContacto } from './NegociosContacto'
 import { TabSitio } from './sitio/Sitio'
 import { NOMBRE_CORTO_DE_PERMISO, PERMISOS_DE_PLATAFORMA, tienePermiso, type PermisoDePlataforma } from './permisos'
 import {
-  useFetch, Grid, Row2, Kpi, Card, Table, StatusBadge, SubBadge, Pill, Chip,
+  useFetch, Row2, Card, Table, StatusBadge, SubBadge, Pill, Chip, Avatar, Quien, Solapas, Segmentos, Buscador,
   Loader, ErrorBox, Empty, ModalShell, Field, ConfirmModal, PageHeader,
   btnGhost, btnGhostSm, btnPrimary, inputStyle,
   money, date, dateTime, ROLE_LABELS, ACTION_LABELS,
-  humanize, MODE_LABELS, DOMAIN_SOURCE_LABELS, DOMAIN_STATUS_LABELS, SSL_LABELS,
-  SUB_ORIGIN_LABELS, SUB_STATUS_LABELS, PLAN_LABELS,
+  humanize, contar, conMayuscula, MODE_LABELS, DOMAIN_SOURCE_LABELS, DOMAIN_STATUS_LABELS, SSL_LABELS,
+  SUB_ORIGIN_LABELS, SUB_STATUS_LABELS, PLAN_LABELS, Cifra,
 } from './ui'
-import { LineSeriesChart, AreaSeriesChart, BarDistribution, ChartSkeleton, RangePicker, useRange, fmtMoney } from './charts'
+import { BarSeriesChart, BarDistribution, BarraApilada, ChartSkeleton, RangePicker, useRange, fmtMoney, fmtMoneyCorto, cadaBarra } from './charts'
 
 // Panel de plataforma (super admin) — apex orbita.site/superadmin.
 
@@ -135,7 +134,7 @@ export function SuperAdminDashboard() {
       onCerrarSesion={cerrarSesion}
       demostracion={esDemo}
     >
-      {tab === 'resumen' && <TabResumen sinFacturacion={user.admin.role === 'MARKETING'} />}
+      {tab === 'resumen' && <TabResumen sinFacturacion={user.admin.role === 'MARKETING'} abiertas={abiertas} puedeVer={(t) => visibles.some((n) => n.id === t)} onIr={setTab} />}
       {tab === 'wizard' && <TabWizard />}
       {/* Publicar es de superadmin, o de quien tenga el permiso «sitio»; el operador solo mira (lo mismo que exige la API). */}
       {tab === 'sitio' && <TabSitio puedeEditar={tienePermiso(user.admin, 'sitio')} />}
@@ -161,57 +160,74 @@ export function SuperAdminDashboard() {
 }
 
 export type Tab = 'plantillas' | 'resumen' | 'wizard' | 'negocios' | 'seguimiento' | 'soporte' | 'dominios' | 'duenos' | 'descuentos' | 'campanias' | 'modulos' | 'auditoria' | 'admins' | 'logs' | 'testeo' | 'costos' | 'orbi' | 'correo' | 'marketing' | 'sitio'
-// Mismos 7 destinos de siempre, en el mismo orden, ahora agrupados en el
-// sidebar: primero la foto general, después lo que es de los clientes y al
-// final lo de puertas adentro de Órbita.
+// Las mismas secciones de siempre, agrupadas por lo que se va a hacer: atender
+// a los clientes, cobrar, salir a buscar más, construir el producto y manejar el
+// equipo. Dentro de cada grupo, primero lo que más se abre. `barra` es el lugar
+// en la barra de abajo del celular: entran las cuatro primeras que esa persona ve.
 export const NAV: ItemNav<Tab>[] = [
-  { id: 'resumen', label: 'Resumen', Icono: LayoutDashboard, grupo: 'General' },
-  // Antes de "Negocios" y en el grupo General a propósito: es el paso PREVIO a
-  // que alguien sea un negocio, y se lee junto con el resumen, no con la
-  // gestión de clientes que ya entraron.
-  { id: 'wizard', label: 'Wizard', Icono: Wand2, grupo: 'General' },
-  // El editor de orbita.site: textos, secciones y la temática de cada fecha
-  // (Navidad, Hot Sale…), con vista previa y sin desplegar. En General porque es
-  // la cara de Órbita hacia afuera, no la gestión de un cliente ni algo interno.
-  { id: 'sitio', label: 'Sitio web', Icono: Paintbrush, grupo: 'General' },
-  { id: 'negocios', label: 'Negocios', Icono: Store, grupo: 'Clientes' },
-  // Pegado a Negocios: en qué etapa está cada tienda y el correo de
-  // seguimiento de esa etapa, con botón de WhatsApp al número de la casilla.
-  { id: 'seguimiento', label: 'Seguimiento', Icono: HeartHandshake, grupo: 'Clientes' },
-  // Pegado a Negocios: las consultas son de los clientes y se responden
-  // mirando su ficha. La pastilla con las abiertas la pone el dashboard.
-  { id: 'soporte', label: 'Soporte', Icono: LifeBuoy, grupo: 'Clientes' },
-  { id: 'dominios', label: 'Dominios', Icono: Globe, grupo: 'Clientes' },
-  { id: 'duenos', label: 'Dueños', Icono: Users, grupo: 'Clientes' },
-  { id: 'descuentos', label: 'Descuentos', Icono: Ticket, grupo: 'Clientes' },
+  { id: 'resumen', label: 'Resumen', Icono: ICONOS.resumen, grupo: '', barra: 1 },
+
+  { id: 'negocios', label: 'Negocios', Icono: ICONOS.negocios, grupo: 'Clientes', barra: 2 },
+  // Las consultas son de los clientes y se responden mirando su ficha. La pastilla con las abiertas la pone el dashboard.
+  { id: 'soporte', label: 'Soporte', Icono: ICONOS.soporte, grupo: 'Clientes', barra: 3 },
+  // En qué etapa está cada tienda y el correo de seguimiento de esa etapa, con botón de WhatsApp al número de la casilla.
+  { id: 'seguimiento', label: 'Seguimiento', Icono: ICONOS.seguimiento, grupo: 'Clientes' },
+  { id: 'duenos', label: 'Dueños', Icono: ICONOS.duenos, grupo: 'Clientes' },
+  { id: 'dominios', label: 'Dominios', Icono: ICONOS.dominios, grupo: 'Clientes' },
+
+  { id: 'descuentos', label: 'Descuentos', Icono: ICONOS.descuentos, grupo: 'Cobros y costos' },
   // Al lado de Descuentos: las dos son formas de cobrarle menos a un negocio.
   // Un código descuenta el primer cobro; una campaña congela el precio varios meses.
-  { id: 'campanias', label: 'Precios y campañas', Icono: Tag, grupo: 'Clientes' },
-  // Primero de "Interno": es el tablero de trabajo del equipo, lo que más se
-  // abre; admins y actividad son de consulta.
-  { id: 'costos', label: 'Costos', Icono: DollarSign, grupo: 'Interno' },
-  // Con una pastilla roja cuando Orbi está apagado (la pone el dashboard): un
-  // apagón de la IA tiene que verse desde cualquier sección, no solo acá.
-  { id: 'orbi', label: 'Orbi', Icono: Bot, grupo: 'Interno' },
-  // Antes de Auditoría: es el plan de trabajo de los módulos nuevos (Turnos,
-  // Gimnasio, Alquileres). Solo visual: sus datos viven en la web
-  // (modules/superadmin/modulos/) y lo que se marca, en el navegador.
-  { id: 'modulos', label: 'Módulos', Icono: Blocks, grupo: 'Interno' },
-  { id: 'auditoria', label: 'Auditoría', Icono: ClipboardCheck, grupo: 'Interno' },
-  { id: 'admins', label: 'Admins', Icono: ShieldCheck, grupo: 'Interno' },
-  { id: 'logs', label: 'Actividad', Icono: ScrollText, grupo: 'Interno' },
-  // Correo: escribirle a alguien de afuera con la plantilla de Órbita. Al lado,
-  // el testeo de los emails automáticos (antes "Emails", que se confundía).
-  { id: 'correo', label: 'Correo', Icono: Send, grupo: 'Interno' },
-  { id: 'testeo', label: 'Testeo de emails', Icono: Mail, grupo: 'Interno' },
+  { id: 'campanias', label: 'Precios y campañas', Icono: ICONOS.campanias, grupo: 'Cobros y costos' },
+  { id: 'costos', label: 'Costos', Icono: ICONOS.costos, grupo: 'Cobros y costos' },
+
   // Publicar los videos de marketing de Órbita en TikTok, desde la cuenta de la empresa.
-  { id: 'marketing', label: 'Marketing', Icono: Megaphone, grupo: 'Interno' },
+  { id: 'marketing', label: 'Marketing', Icono: ICONOS.marketing, grupo: 'Marketing', barra: 5 },
   // El diagrama de las plantillas de WhatsApp: qué botones tiene cada una y a dónde lleva cada botón.
-  { id: 'plantillas', label: 'Plantillas', Icono: Workflow, grupo: 'Interno' },
+  { id: 'plantillas', label: 'Plantillas', Icono: ICONOS.plantillas, grupo: 'Marketing' },
+  // Escribirle a alguien de afuera con la plantilla de Órbita.
+  { id: 'correo', label: 'Correo', Icono: ICONOS.correo, grupo: 'Marketing', barra: 6 },
+  // El editor de orbita.site: textos, secciones y la temática de cada fecha
+  // (Navidad, Hot Sale…), con vista previa y sin desplegar.
+  { id: 'sitio', label: 'Sitio web', Icono: ICONOS.sitio, grupo: 'Marketing' },
+
+  // El plan de trabajo de los módulos nuevos (Turnos, Gimnasio, Alquileres). Solo visual: sus datos viven en la web
+  // (modules/superadmin/modulos/) y lo que se marca, en el navegador.
+  { id: 'modulos', label: 'Módulos', Icono: ICONOS.modulos, grupo: 'Producto', barra: 4 },
+  // El paso previo a que alguien sea un negocio.
+  { id: 'wizard', label: 'Wizard', Icono: ICONOS.wizard, grupo: 'Producto' },
+  // Con una pastilla cuando Orbi está apagado (la pone el dashboard): un
+  // apagón de la IA tiene que verse desde cualquier sección, no solo acá.
+  { id: 'orbi', label: 'Orbi', Icono: ICONOS.orbi, grupo: 'Producto' },
+  { id: 'auditoria', label: 'Auditoría', Icono: ICONOS.auditoria, grupo: 'Producto' },
+
+  { id: 'admins', label: 'Admins', Icono: ICONOS.admins, grupo: 'Equipo' },
+  { id: 'logs', label: 'Actividad', Icono: ICONOS.logs, grupo: 'Equipo' },
+  { id: 'testeo', label: 'Testeo de emails', Icono: ICONOS.testeo, grupo: 'Equipo' },
 ]
 
 // ─── Resumen ──────────────────────────────────────────────────────────────────
-function TabResumen({ sinFacturacion = false }: { sinFacturacion?: boolean }) {
+// El rubro lo escribe cada negocio: «tienda» y «Tienda» son el mismo, y el que no lo cargó se dice.
+function rubrosJuntos(filas: { industry: string; count: number }[]) {
+  const juntos = new Map<string, { label: string; value: number }>()
+  for (const { industry, count } of filas) {
+    const nombre = industry?.trim() || 'Sin rubro'
+    const ya = juntos.get(nombre.toLowerCase())
+    if (ya) ya.value += count
+    else juntos.set(nombre.toLowerCase(), { label: conMayuscula(nombre), value: count })
+  }
+  return [...juntos.values()].sort((a, b) => b.value - a.value)
+}
+
+const TEXTO_DEL_PERIODO: Record<number, string> = { 7: 'los últimos 7 días', 30: 'los últimos 30 días', 90: 'los últimos 3 meses', 180: 'los últimos 6 meses' }
+
+function TabResumen({ sinFacturacion = false, abiertas = 0, puedeVer, onIr }: {
+  sinFacturacion?: boolean
+  // Consultas de soporte abiertas: es el mismo número de la pastilla del menú.
+  abiertas?: number
+  puedeVer: (t: Tab) => boolean
+  onIr: (t: Tab) => void
+}) {
   const { data, error } = useFetch(() => platformApi.overview(), [])
   // Un solo rango para toda la pantalla: antes había un selector adentro de
   // cada tarjeta y los dos gráficos podían quedar mirando períodos distintos,
@@ -230,108 +246,160 @@ function TabResumen({ sinFacturacion = false }: { sinFacturacion?: boolean }) {
     .sort((a, b) => b.amount - a.amount)
     .slice(0, 8)
 
+  const cobrado = revenue?.series.reduce((t, p) => t + p.amount, 0)
+  const altas = growth?.series.map((p) => ({ date: p.date, negocios: p.businesses, suscripciones: p.subscriptions }))
+  // Lo que espera a alguien del equipo. Cada renglón lleva a la sección donde se resuelve, y solo si esa persona la ve.
+  const vencidos = data.subscriptions.byStatus.PAST_DUE ?? 0
+  const porRubro = (
+    <Card title="Negocios por rubro">
+      <BarDistribution
+        items={rubrosJuntos(data.businesses.byIndustry)}
+        maxItems={8}
+      />
+    </Card>
+  )
+  const porModo = (
+    <Card title="Negocios por modo">
+      <BarDistribution partes items={reparto(data.businesses.byMode, MODE_LABELS)} />
+    </Card>
+  )
+  const pendientes = ([
+    { a: 'soporte', n: abiertas, texto: abiertas === 1 ? 'consulta abierta' : 'consultas abiertas', donde: 'Responder en Soporte' },
+    { a: 'negocios', n: sinFacturacion ? 0 : vencidos, texto: vencidos === 1 ? 'pago vencido' : 'pagos vencidos', donde: 'Ver en Negocios' },
+    { a: 'dominios', n: data.domains.expiringSoon, texto: data.domains.expiringSoon === 1 ? 'dominio por vencer' : 'dominios por vencer', donde: data.domains.expiringSoon === 1 ? 'Hay que renovarlo pronto' : 'Hay que renovarlos pronto' },
+  ] as { a: Tab; n: number; texto: string; donde: string }[]).filter((p) => p.n > 0 && puedeVer(p.a))
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+    <div className="sa-pantalla sa-resumen">
       <PageHeader
         title="Resumen"
-        subtitle={sinFacturacion ? 'Cómo viene la plataforma hoy: negocios y altas.' : 'Cómo viene la plataforma hoy: facturación, negocios y dominios.'}
-        action={<RangePicker value={range} onChange={setRange} />}
+        action={<div className="sa-solo-escritorio"><RangePicker value={range} onChange={setRange} /></div>}
       />
 
-      <Grid>
-        {!sinFacturacion && <Kpi label="Facturación mensual" value={money(data.subscriptions.mrr)} accent hint="Suma de las suscripciones pagas activas" />}
-        <Kpi label="Negocios totales" value={String(data.businesses.total)} hint={`${data.businesses.active} funcionando hoy${data.businesses.test > 0 ? ` · ${data.businesses.test} de prueba aparte` : ''}`} />
-        <Kpi label="Altas últimos 30 días" value={`+${data.businesses.newLast30Days}`} hint="Negocios nuevos" />
-        <Kpi label="Negocios activos" value={String(data.businesses.active)} hint="Vendiendo con normalidad" />
-        <Kpi label="Negocios pausados" value={String(data.businesses.paused)} hint="Su tienda no acepta pedidos" />
-        <Kpi label="En borrador" value={String(data.businesses.draft)} hint="Todavía sin publicar" />
-        <Kpi label="Direcciones web en uso" value={String(data.domains.subdomainsInUse)} hint="Subdominios de orbita.site ocupados" />
-        <Kpi
-          label="Dominios por vencer"
-          value={String(data.domains.expiringSoon)}
-          hint={data.domains.expiringSoon === 0 ? 'Ninguno por ahora' : 'Hay que renovarlos pronto'}
-        />
-      </Grid>
+      <section className="sa-cielo" aria-label={sinFacturacion ? 'Negocios' : 'Facturación'}>
+        <Horizonte />
+        <div className="sa-cielo-cifra">
+          {sinFacturacion ? (
+            <>
+              <span>Negocios totales</span>
+              <strong>{data.businesses.total.toLocaleString('es-AR')}</strong>
+              <dl className="sa-cielo-datos">
+                <div><dt>Altas últimos 30 días</dt><dd>+{data.businesses.newLast30Days}</dd></div>
+                <div><dt>Funcionando hoy</dt><dd>{data.businesses.active}</dd></div>
+              </dl>
+            </>
+          ) : (
+            <>
+              <span>Facturación mensual</span>
+              <strong><Cifra>{money(data.subscriptions.mrr)}</Cifra></strong>
+              <p>Suma de las suscripciones pagas activas</p>
+              <dl className="sa-cielo-datos">
+                <div><dt>Cobrado en {TEXTO_DEL_PERIODO[range]}</dt><dd>{cobrado === undefined ? '…' : <Cifra entran={14}>{money(cobrado)}</Cifra>}</dd></div>
+              </dl>
+            </>
+          )}
+        </div>
+        <div className="sa-cielo-grafico">
+          {/* En el teléfono el período va acá, pegado a lo que cambia; en la compu, arriba, porque alcanza a toda la pantalla. */}
+          <div className="sa-solo-app"><RangePicker value={range} onChange={setRange} /></div>
+          <p>{sinFacturacion ? `Negocios nuevos ${cadaBarra(altas?.length ?? 0)}` : `Ingresos ${cadaBarra(revenue?.series.length ?? 0)}, solo pagos ya aprobados`}</p>
+          {sinFacturacion
+            ? (altas ? <BarSeriesChart enCielo alto={160} data={altas} series={[{ key: 'negocios', label: 'Negocios nuevos', uno: 'Negocio nuevo' }]} cargando={cargandoGrowth} /> : <div style={{ height: 160 }} />)
+            : (revenue ? <BarSeriesChart enCielo alto={160} data={revenue.series.map((p) => ({ date: p.date, value: p.amount }))} series={[{ key: 'value', label: 'Ingresos' }]} formatValue={fmtMoney} formatTick={fmtMoneyCorto} vacio="No entró ningún pago en este período." cargando={cargandoRevenue} /> : <div style={{ height: 160 }} />)}
+        </div>
+      </section>
 
-      <Card
-        title="Altas por día"
-        subtitle="Negocios nuevos y suscripciones pagas nuevas, día por día"
-      >
-        {!growth ? <ChartSkeleton /> : (
-          <LineSeriesChart
-            data={growth.series.map((p) => ({ date: p.date, negocios: p.businesses, suscripciones: p.subscriptions }))}
-            series={[
-              { key: 'negocios', label: 'Negocios nuevos' },
-              { key: 'suscripciones', label: 'Suscripciones pagas nuevas' },
-            ]}
-            cargando={cargandoGrowth}
-          />
+      {puedeVer('soporte') && <section className="sa-junto">
+        <h2 className="sa-titulo">Para atender</h2>
+        {pendientes.length === 0 ? (
+          <div className="sa-aviso">No hay nada esperando: ni consultas abiertas, ni pagos vencidos, ni dominios por vencer.</div>
+        ) : (
+          <ul className="sa-atender">
+            {pendientes.map((p) => (
+              <li key={p.a}>
+                <button type="button" onClick={() => onIr(p.a)}>
+                  <b>{p.n}</b>
+                  <span>{p.texto}<small>{p.donde}</small></span>
+                  <ChevronRight size={18} aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+          </ul>
         )}
-      </Card>
+      </section>}
+
+      <div className="sa-lado-y-ancho">
+        <Card title="Negocios">
+          {/* Sin facturación, el total ya es el número grande de arriba. */}
+          {!sinFacturacion && <div className="sa-cifra">
+            <strong>{data.businesses.total.toLocaleString('es-AR')}</strong>
+            <span>+{data.businesses.newLast30Days} en los últimos 30 días</span>
+          </div>}
+          <BarraApilada partes={[
+            { label: data.businesses.active === 1 ? 'activo' : 'activos', value: data.businesses.active, tono: 'var(--chart-1)' },
+            { label: data.businesses.paused === 1 ? 'pausado' : 'pausados', value: data.businesses.paused, tono: 'var(--color-warning)' },
+            { label: 'en borrador', value: data.businesses.draft, tono: 'var(--color-border-strong)' },
+          ]} />
+          <dl className="sa-datos">
+            <div><dt>Direcciones de orbita.site en uso</dt><dd>{data.domains.subdomainsInUse}</dd></div>
+            {data.businesses.test > 0 && <div><dt>De prueba, aparte (no cuentan)</dt><dd>{data.businesses.test}</dd></div>}
+          </dl>
+        </Card>
+        <Card title={`${sinFacturacion ? 'Suscripciones nuevas' : 'Altas'} ${cadaBarra(altas?.length ?? 0)}`}>
+          {!altas ? <ChartSkeleton alto={168} /> : (
+            <BarSeriesChart
+              alto={168}
+              data={altas}
+              series={[
+                { key: 'negocios', label: 'Negocios nuevos', uno: 'Negocio nuevo' },
+                { key: 'suscripciones', label: 'Suscripciones pagas nuevas', uno: 'Suscripción paga nueva' },
+              ].slice(sinFacturacion ? 1 : 0)}
+              cargando={cargandoGrowth}
+            />
+          )}
+        </Card>
+      </div>
 
       {!sinFacturacion && (
-      <>
-      <Card
-        title="Ingresos por día"
-        subtitle="Solo pagos ya aprobados"
-      >
-        {!revenue ? <ChartSkeleton /> : (
-          <AreaSeriesChart
-            data={revenue.series.map((p) => ({ date: p.date, value: p.amount }))}
-            label="Ingresos"
-            formatValue={fmtMoney}
-            cargando={cargandoRevenue}
-          />
-        )}
-      </Card>
-
-      <Card title="Los que más facturan" subtitle="Negocios con suscripción paga activa, de mayor a menor" noPad>
-        {!subs ? <Loader /> : topNegocios.length === 0 ? (
-          <Empty text="Todavía no hay suscripciones pagas activas." />
-        ) : (
-          <Table
-            head={['Negocio', 'Plan', 'Por mes', 'Vence el']}
-            alignRight={[2, 3]}
-            rows={topNegocios.map((s) => ({
-              key: s.businessId,
-              cells: [
-                <span key="n" style={{ fontWeight: 600, color: 'var(--color-text)' }}>{s.business!.name}</span>,
-                humanize(s.plan, PLAN_LABELS),
-                <span key="m" style={{ fontWeight: 600, color: 'var(--color-text)', fontFamily: '"Geist Mono", monospace' }}>{money(s.amount)}</span>,
-                date(s.currentPeriodEnd),
-              ],
-            }))}
-          />
-        )}
-      </Card>
-
-      <Row2>
-        {/* El estado de una suscripción SÍ significa bien/mal, así que acá el
-            color es de estado. En los otros repartos la categoría es solo
-            identidad, y todas las barras van del mismo color: el largo ya
-            codifica la magnitud, teñirlas además sería decir dos veces lo
-            mismo y gastar el único canal libre. */}
-        <Card title="Suscripciones por estado">
-          <BarDistribution items={repartoConEstado(data.subscriptions.byStatus, SUB_STATUS_LABELS)} />
-        </Card>
-        <Card title="Suscripciones por origen">
-          <BarDistribution items={reparto(data.subscriptions.byOrigin, SUB_ORIGIN_LABELS)} />
-        </Card>
-      </Row2>
-      </>
+        <div className="sa-ancho-y-lado sa-parejo">
+          <Card title="Los que más facturan" subtitle="Suscripción paga activa, de mayor a menor" noPad>
+            {!subs ? <Loader /> : topNegocios.length === 0 ? (
+              <Empty text="Todavía no hay suscripciones pagas activas." />
+            ) : (
+              <Table
+                head={['Negocio', 'Plan', 'Por mes', 'Vence el']}
+                alignRight={[2, 3]}
+                rows={topNegocios.map((s) => ({
+                  key: s.businessId,
+                  movil: { imagen: <Avatar nombre={s.business!.name} size={40} />, titulo: s.business!.name, detalle: `${humanize(s.plan, PLAN_LABELS)} · vence el ${date(s.currentPeriodEnd)}`, derecha: <strong className="sa-monto">{money(s.amount)}</strong> },
+                  cells: [
+                    <Quien key="n" nombre={s.business!.name} />,
+                    humanize(s.plan, PLAN_LABELS),
+                    <span key="m" className="sa-monto">{money(s.amount)}</span>,
+                    date(s.currentPeriodEnd),
+                  ],
+                }))}
+              />
+            )}
+          </Card>
+          <div className="sa-columna">{porRubro}{porModo}</div>
+        </div>
       )}
 
-      <Row2>
-        <Card title="Negocios por modo" subtitle="Vidriera (solo catálogo) o checkout (venden y cobran online)">
-          <BarDistribution items={reparto(data.businesses.byMode, MODE_LABELS)} />
-        </Card>
-        <Card title="Negocios por rubro" subtitle="Los rubros con más negocios">
-          <BarDistribution
-            items={data.businesses.byIndustry.map((r) => ({ label: r.industry, value: r.count }))}
-            maxItems={8}
-          />
-        </Card>
-      </Row2>
+      {sinFacturacion ? <Row2>{porRubro}{porModo}</Row2> : (
+        <Row2>
+          {/* El estado de una suscripción SÍ significa bien/mal, así que acá el
+              color es de estado. En los otros repartos la categoría es solo
+              identidad, y todas las barras van del mismo color: el largo ya
+              codifica la magnitud. */}
+          <Card title="Suscripciones por estado">
+            <BarDistribution partes items={repartoConEstado(data.subscriptions.byStatus, SUB_STATUS_LABELS)} />
+          </Card>
+          <Card title="Suscripciones por origen">
+            <BarDistribution partes items={reparto(data.subscriptions.byOrigin, SUB_ORIGIN_LABELS)} />
+          </Card>
+        </Row2>
+      )}
     </div>
   )
 }
@@ -356,70 +424,37 @@ function TabNegocios() {
   const { data, error } = useFetch(() => platformApi.businesses({ search: debounced, tipo, modulo: modulo ?? undefined, limit: 50 }), [debounced, tipo, modulo, vuelta])
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+    <div className="sa-pantalla cl cl-negocios" data-tipo={tipo}>
       <PageHeader
         title="Negocios"
+        accion="final"
         subtitle={tipo === 'reales'
           ? 'Los negocios de clientes. Hacé clic en una fila para ver su detalle.'
           : 'Negocios de prueba del equipo y la demo: siguen funcionando, pero no cuentan en ninguna métrica.'}
         // El alta pública todavía no abre Alquileres: para probarlo se crea desde acá. Solo el superadmin (la API lo exige).
-        action={puedeCrear && <button type="button" onClick={() => setCreando(true)} style={{ ...btnPrimary, display: 'inline-flex', alignItems: 'center', gap: 6 }}><Plus size={15} strokeWidth={2} aria-hidden /> Crear negocio de Alquileres</button>}
+        action={puedeCrear && <button type="button" onClick={() => setCreando(true)} className="ds-hover" style={btnGhost}><Plus size={16} strokeWidth={2} aria-hidden /> Crear negocio de Alquileres</button>}
       />
       {creando && <CrearNegocioAlquileres onCerrar={() => { setCreando(false); setVuelta((v) => v + 1) }} />}
 
-      <div role="tablist" aria-label="Tipo de negocios" style={{ display: 'flex', gap: 6 }}>
-        {([['reales', 'Reales', data?.tipos?.reales], ['pruebas', 'De prueba', data?.tipos?.pruebas]] as const).map(([k, label, n]) => (
-          <button
-            key={k}
-            role="tab"
-            aria-selected={tipo === k}
-            onClick={() => setTipo(k)}
-            className="ds-hover"
-            style={{
-              padding: '7px 14px', borderRadius: 999, fontSize: 13.5, fontWeight: 600, cursor: 'pointer',
-              border: '1px solid var(--color-border)',
-              background: tipo === k ? 'var(--color-text)' : 'transparent',
-              color: tipo === k ? 'var(--color-bg)' : 'var(--color-muted)',
-            }}
-          >
-            {label}{n !== undefined ? ` · ${n}` : ''}
-          </button>
-        ))}
-      </div>
-
-      {/* Los módulos que están por salir, separados de las tiendas. Un filtro secundario: texto, sin pastillas. */}
-      <div role="tablist" aria-label="Módulo" style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: -8 }}>
-        {([null, ...MODULOS_NEGOCIO] as const).map((m) => {
-          const n = m ? data?.modulos?.[m] : undefined
-          const activo = modulo === m
-          return (
-            <button
-              key={m ?? 'todos'}
-              role="tab"
-              aria-selected={activo}
-              onClick={() => setModulo(m)}
-              className="ds-hover"
-              style={{
-                padding: '5px 10px', borderRadius: 8, fontSize: 13, cursor: 'pointer', border: 'none',
-                background: activo ? 'var(--color-surface-alt)' : 'transparent',
-                color: activo ? 'var(--color-text)' : 'var(--color-muted)', fontWeight: activo ? 600 : 500,
-              }}
-            >
-              {m ? NOMBRE_MODULO[m] : 'Todos'}
-              {n !== undefined && <span style={{ marginLeft: 6, fontFamily: '"Geist Mono", monospace', color: 'var(--color-subtle)' }}>{n}</span>}
-            </button>
-          )
-        })}
-      </div>
-
-      <div style={{ position: 'relative', width: '100%', maxWidth: 440 }}>
-        <Search size={16} strokeWidth={1.75} style={{ position: 'absolute', left: 13, top: '50%', transform: 'translateY(-50%)', color: 'var(--color-muted)', pointerEvents: 'none' }} />
-        <input
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Buscar por nombre, dirección web o rubro…"
-          className="ds-field"
-          style={{ ...inputStyle, width: '100%', paddingLeft: 38 }}
+      <div className="sa-filtros">
+        <div className="sa-herramientas">
+          <Buscador valor={search} onCambiar={setSearch} placeholder="Nombre, dirección web o rubro" etiqueta="Buscar un negocio" />
+          <Segmentos
+            etiqueta="Tipo de negocios"
+            valor={tipo}
+            onCambiar={setTipo}
+            opciones={[
+              { id: 'reales', texto: data?.tipos ? `Reales · ${data.tipos.reales}` : 'Reales' },
+              { id: 'pruebas', texto: data?.tipos ? `De prueba · ${data.tipos.pruebas}` : 'De prueba' },
+            ]}
+          />
+        </div>
+        {/* Los módulos que están por salir, separados de las tiendas. */}
+        <Solapas
+          etiqueta="Módulo"
+          valor={modulo ?? 'todos'}
+          onCambiar={(m) => setModulo(m === 'todos' ? null : m)}
+          opciones={[{ id: 'todos' as const, texto: 'Todos' }, ...MODULOS_NEGOCIO.map((m) => ({ id: m, texto: NOMBRE_MODULO[m], cuenta: data?.modulos?.[m] }))]}
         />
       </div>
 
@@ -435,29 +470,35 @@ function TabNegocios() {
             rows={data.data.map((b) => ({
               key: b.id,
               onClick: () => router.push(`/superadmin/negocios/${b.id}`),
+              // En el teléfono, lo que hace falta para reconocerlo y decidir si se abre: el resto está en la ficha.
+              movil: {
+                imagen: <Avatar nombre={b.name} estado={b.status} size={42} />,
+                titulo: b.name,
+                detalle: [
+                  NOMBRE_MODULO[b.modulo] ?? 'Tienda',
+                  b.status === 'active' ? (b.modulo === 'TIENDA' ? contar(b.counts.orders, 'pedido', 'pedidos') : contar(b.counts.customers, 'cliente', 'clientes')) : b.status === 'paused' ? 'Pausado' : 'En borrador',
+                ].join(' · '),
+                derecha: !b.subscription
+                  ? <span className="sa-apagado">Sin plan</span>
+                  : b.subscription.status !== 'ACTIVE'
+                    ? <SubBadge status={b.subscription.status} origin="" />
+                    : b.subscription.origin === 'COMP' ? <span className="sa-apagado">Cortesía</span> : undefined,
+              },
               cells: [
-                <div key="n">
-                  <div style={{ fontWeight: 600, color: 'var(--color-text)', marginBottom: 2 }}>{b.name}</div>
-                  <div style={{ fontSize: 12, color: 'var(--color-muted)', fontFamily: '"Geist Mono", monospace' }}>
-                    {b.subdomain}.orbita.site{b.customDomain ? ` · ${b.customDomain}` : ''}
-                  </div>
-                </div>,
-                <span key="m" style={{ color: b.modulo === 'TIENDA' ? 'var(--color-muted)' : 'var(--color-text)' }}>{NOMBRE_MODULO[b.modulo] ?? 'Tienda'}</span>,
-                b.owner ? (
-                  <div key="o">
-                    <div style={{ color: 'var(--color-text)', marginBottom: 2 }}>{b.owner.name}</div>
-                    <div style={{ fontSize: 12, color: 'var(--color-muted)' }}>{b.owner.email}</div>
-                  </div>
-                ) : <span key="o" style={{ color: 'var(--color-subtle)' }}>Sin dueño</span>,
+                <Quien key="n" nombre={b.name} estado={b.status} detalle={<>{b.subdomain}.orbita.site{b.customDomain && <><i> · </i><span>{b.customDomain}</span></>}</>} />,
+                NOMBRE_MODULO[b.modulo] ?? 'Tienda',
+                b.owner
+                  ? <div key="o" className="sa-dos"><b>{b.owner.name}</b><small>{b.owner.email}</small></div>
+                  : <span key="o" className="sa-apagado">Sin dueño</span>,
                 <StatusBadge key="s" status={b.status} />,
-                b.subscription ? <SubBadge key="sub" status={b.subscription.status} origin={b.subscription.origin} /> : <Chip key="sub" text="Sin suscripción" tone="gray" />,
-                <Num key="p" n={b.counts.products} />,
-                <Num key="pe" n={b.counts.orders} />,
+                b.subscription ? <SubBadge key="sub" status={b.subscription.status} origin={b.subscription.origin} /> : <span key="sub" className="sa-apagado">Sin suscripción</span>,
+                <Num key="p" n={b.counts.products} aplica={CON_PRODUCTOS.includes(b.modulo)} />,
+                <Num key="pe" n={b.counts.orders} aplica={CON_PRODUCTOS.includes(b.modulo)} />,
                 <Num key="c" n={b.counts.customers} />,
               ],
             }))}
           />
-          <div style={{ padding: '12px 18px', fontSize: 12.5, color: 'var(--color-muted)', borderTop: '1px solid var(--color-border)' }}>
+          <div className="sa-total">
             {data.total === 1 ? '1 negocio' : `${data.total} negocios`}{tipo === 'pruebas' ? ' de prueba' : ''}{modulo ? ` de ${NOMBRE_MODULO[modulo]}` : ''}{data.total > data.data.length ? ` · se muestran los primeros ${data.data.length}` : ''}
           </div>
         </Card>
@@ -467,6 +508,8 @@ function TabNegocios() {
 }
 
 const MODULOS_NEGOCIO: ModuloNegocio[] = ['TIENDA', 'TURNOS', 'ALQUILERES', 'GIMNASIO', 'POS']
+// Los que venden productos: en los demás, productos y pedidos son siempre cero.
+const CON_PRODUCTOS: ModuloNegocio[] = ['TIENDA', 'POS']
 const NOMBRE_MODULO: Record<ModuloNegocio, string> = { TIENDA: 'Tienda', TURNOS: 'Turnos', ALQUILERES: 'Alquileres', GIMNASIO: 'Gimnasio', POS: 'POS' }
 
 // El backend devuelve los repartos como {clave: cantidad}. Acá se traducen las
@@ -490,29 +533,40 @@ function repartoConEstado(map: Record<string, number>, labels?: Record<string, s
     .sort((a, b) => b.value - a.value)
 }
 
-// Número de tabla: alineado a la derecha y en la mono del panel, para que las
-// columnas de conteo se lean como una columna y no como texto suelto.
-function Num({ n }: { n: number }) {
-  return <span style={{ fontFamily: '"Geist Mono", monospace', color: n === 0 ? 'var(--color-subtle)' : 'var(--color-text)', fontWeight: 500 }}>{n.toLocaleString('es-AR')}</span>
+
+// Número de tabla: el cero va apagado, así se ve de un vistazo dónde hay movimiento. Donde no corresponde (los pedidos
+// de un gimnasio) queda una raya; el 0 sigue escrito para el lector de pantalla.
+function Num({ n, aplica = true }: { n: number; aplica?: boolean }) {
+  if (n === 0 && !aplica) return <span className="cl-no-va"><span className="sa-oculto">0</span></span>
+  return <span className={n === 0 ? 'sa-apagado' : 'sa-numero'}>{n.toLocaleString('es-AR')}</span>
 }
 
 // ─── Dominios ─────────────────────────────────────────────────────────────────
+
+/** Una dirección web que, si no entra en un renglón, sigue abajo después del primer punto en vez de cortarse. */
+function Direccion({ dominio }: { dominio: string }) {
+  const punto = dominio.indexOf('.') + 1
+  return <>{dominio.slice(0, punto)}<wbr />{dominio.slice(punto)}</>
+}
+
+/** En orbita.site lo que distingue es el nombre: el resto es igual en todas y va apagado. */
+function EnOrbita({ dominio }: { dominio: string }) {
+  const punto = dominio.indexOf('.')
+  return <>{dominio.slice(0, punto)}<wbr /><span className="cl-cola">{dominio.slice(punto)}</span></>
+}
+
 function TabDominios() {
   const { data, error } = useFetch(() => platformApi.domains(), [])
   if (error) return <ErrorBox msg="No se pudieron cargar los dominios." />
   if (!data) return <Loader />
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-      <PageHeader
-        title="Dominios"
-        subtitle="Las direcciones web de cada negocio: las propias que compraron o vincularon, y las de orbita.site."
-      />
+    <div className="sa-pantalla cl cl-dominios">
+      <PageHeader title="Dominios" />
 
       <Card
         title="Dominios propios"
-        subtitle="Comprados a través de Órbita o vinculados por el negocio"
-        action={<Chip text={`${data.customDomains.length}`} tone="gray" />}
+        action={<span className="sa-cuantos">{data.customDomains.length}</span>}
         noPad
       >
         {data.customDomains.length === 0 ? <Empty text="Todavía ningún negocio tiene un dominio propio." /> : (
@@ -521,13 +575,22 @@ function TabDominios() {
             alignRight={[5]}
             rows={data.customDomains.map((d) => ({
               key: d.domain,
+              movil: {
+                titulo: <Direccion dominio={d.domain} />,
+                detalle: [
+                  <span key="n" className="cl-suyo">{d.businessName}</span>,
+                  `${humanize(d.source, DOMAIN_SOURCE_LABELS)} · ${d.expiresAt ? `vence el ${date(d.expiresAt)}` : 'sin vencimiento'}`,
+                  d.sslStatus !== 'ACTIVE' && <Chip key="ssl" text={`SSL: ${humanize(d.sslStatus, SSL_LABELS)}`} tone={toneEstado(d.sslStatus)} dot />,
+                ],
+                derecha: <Chip text={humanize(d.status, DOMAIN_STATUS_LABELS)} tone={toneEstado(d.status)} dot />,
+              },
               cells: [
-                <span key="d" style={{ fontFamily: '"Geist Mono", monospace', fontWeight: 600, color: 'var(--color-text)' }}>{d.domain}</span>,
-                d.businessName,
-                <Pill key="o" text={humanize(d.source, DOMAIN_SOURCE_LABELS)} tone={d.source === 'PURCHASED' ? 'blue' : 'gray'} />,
+                <b key="d" className="sa-fuerte"><Direccion dominio={d.domain} /></b>,
+                <span key="n" className="cl-suyo">{d.businessName}</span>,
+                humanize(d.source, DOMAIN_SOURCE_LABELS),
                 <Chip key="st" text={humanize(d.status, DOMAIN_STATUS_LABELS)} tone={toneEstado(d.status)} dot title={`Estado en el sistema: ${d.status}`} />,
                 <Chip key="ssl" text={humanize(d.sslStatus, SSL_LABELS)} tone={toneEstado(d.sslStatus)} dot title={`Estado en el sistema: ${d.sslStatus}`} />,
-                d.expiresAt ? date(d.expiresAt) : <span key="v" style={{ color: 'var(--color-subtle)' }}>Sin vencimiento</span>,
+                d.expiresAt ? date(d.expiresAt) : <span key="v" className="sa-apagado">Sin vencimiento</span>,
               ],
             }))}
           />
@@ -536,18 +599,19 @@ function TabDominios() {
 
       <Card
         title="Direcciones en orbita.site"
-        subtitle="El subdominio gratuito que recibe cada negocio al crearse"
-        action={<Chip text={`${data.subdomains.length}`} tone="gray" />}
+        action={<span className="sa-cuantos">{data.subdomains.length}</span>}
         noPad
       >
         <Table
           head={['Dirección', 'Negocio', 'Modo', 'Estado']}
           rows={data.subdomains.map((s) => ({
             key: s.subdomain,
+            movil: { titulo: <EnOrbita dominio={s.fullHost} />, detalle: [<span key="n" className="cl-suyo">{s.businessName}</span>, humanize(s.mode, MODE_LABELS)], derecha: <StatusBadge status={s.status} /> },
             cells: [
-              <span key="s" style={{ fontFamily: '"Geist Mono", monospace', color: 'var(--color-text)' }}>{s.fullHost}</span>,
-              s.businessName,
-              humanize(s.mode, MODE_LABELS),
+              <b key="s" className="sa-fuerte"><EnOrbita dominio={s.fullHost} /></b>,
+              <span key="n" className="cl-suyo">{s.businessName}</span>,
+              // La columna ya dice «Modo».
+              humanize(s.mode, MODE_LABELS).replace(/^Modo (.)/, (_, l: string) => l.toUpperCase()),
               <StatusBadge key="st" status={s.status} />,
             ],
           }))}
@@ -567,52 +631,60 @@ function toneEstado(estado: string): 'green' | 'amber' | 'red' | 'gray' {
 }
 
 // ─── Dueños ───────────────────────────────────────────────────────────────────
+
+const claveDeDia = (d: Date) => d.toLocaleDateString('en-CA')
+/** «Hoy», «Ayer» o la fecha: lo reciente se reconoce sin hacer la cuenta. */
+function cuando(iso: string): string {
+  const ayer = new Date()
+  const hoy = claveDeDia(ayer)
+  ayer.setDate(ayer.getDate() - 1)
+  const dia = claveDeDia(new Date(iso))
+  return dia === hoy ? 'Hoy' : dia === claveDeDia(ayer) ? 'Ayer' : date(iso)
+}
+/** Lo mismo, adentro de una frase: «Entró hoy», «Entró el 23/12/2026». */
+const entro = (iso: string | null) => (iso ? `Entró ${cuando(iso).replace(/^(?=\d)/, 'el ').toLowerCase()}` : 'Nunca entró')
+
 function TabDuenos() {
   const { data, error } = useFetch(() => platformApi.owners(), [])
   if (error) return <ErrorBox msg="No se pudieron cargar los dueños." />
   if (!data) return <Loader />
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-      <PageHeader
-        title="Dueños"
-        subtitle="Las personas que crearon un negocio en Órbita, cómo escribirles y su último ingreso al panel."
-      />
+    <div className="sa-pantalla cl cl-duenos">
+      <PageHeader title="Dueños" />
       <Card noPad>
         <Table
-          head={['Dueño', 'Email', 'Celular', 'Negocio', 'Último acceso']}
-          alignRight={[4]}
-          rows={data.map((o) => ({
-            key: o.id,
-            cells: [
-              <span key="n" style={{ fontWeight: 600, color: 'var(--color-text)' }}>{o.name}</span>,
-              <span key="e" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <span style={{ color: 'var(--color-body)' }}>{o.email}</span>
-                {!o.emailVerified && <Chip text="Sin verificar" tone="amber" />}
-              </span>,
-              // El teléfono que cargó en el alta. Abre WhatsApp con el número
-              // ya normalizado (549 + área), escriba como lo haya escrito.
-              o.phone && normalizarWhatsApp(o.phone) ? (
-                <a
-                  key="t"
-                  href={`https://wa.me/${normalizarWhatsApp(o.phone)}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  title="Escribirle por WhatsApp"
-                  style={{ color: 'var(--color-primary)', textDecoration: 'none', fontFamily: '"Geist Mono", monospace', whiteSpace: 'nowrap' }}
-                >
-                  {o.phone}
-                </a>
-              ) : <span key="t" style={{ color: 'var(--color-subtle)' }}>Sin celular</span>,
-              o.business ? (
-                <div key="b">
-                  <div style={{ color: 'var(--color-text)', marginBottom: 2 }}>{o.business.name}</div>
-                  <div style={{ fontSize: 12, color: 'var(--color-muted)', fontFamily: '"Geist Mono", monospace' }}>{o.business.subdomain}.orbita.site</div>
-                </div>
-              ) : <span key="b" style={{ color: 'var(--color-subtle)' }}>Sin negocio</span>,
-              o.lastAccessAt ? date(o.lastAccessAt) : <span key="la" style={{ color: 'var(--color-subtle)' }}>Nunca entró</span>,
-            ],
-          }))}
+          head={['Dueño', 'Negocio', 'Contacto', 'Último acceso']}
+          alignRight={[3]}
+          rows={data.map((o) => {
+            // El teléfono que cargó en el alta. Abre WhatsApp con el número
+            // ya normalizado (549 + área), escriba como lo haya escrito.
+            const whatsapp = o.phone ? normalizarWhatsApp(o.phone) : null
+            return {
+              key: o.id,
+              movil: {
+                imagen: <Avatar persona nombre={o.name} size={42} />,
+                titulo: o.emailVerified ? o.name : <span className="sa-varios">{o.name}<Chip text="Sin verificar" tone="amber" dot /></span>,
+                // Primero la persona y su negocio; cómo escribirle, abajo, a todo el ancho y más chico.
+                detalle: <span className="cl-suyo">{o.business?.name ?? 'Sin negocio'}</span>,
+                pie: <span className="cl-escribirle"><span>{o.email}</span><span>{o.phone || 'Sin celular'}</span><span>{entro(o.lastAccessAt)}</span></span>,
+                derecha: whatsapp
+                  ? <a className="sa-redondo" href={`https://wa.me/${whatsapp}`} target="_blank" rel="noreferrer" aria-label={`Escribirle a ${o.name} por WhatsApp, ${o.phone}`}><MessageCircle size={21} strokeWidth={1.8} aria-hidden="true" /></a>
+                  : undefined,
+              },
+              cells: [
+                <Quien persona key="n" nombre={o.name} />,
+                o.business
+                  ? <div key="b" className="sa-dos cl-suyo"><b>{o.business.name}</b><small>{o.business.subdomain}.orbita.site</small></div>
+                  : <span key="b" className="sa-apagado">Sin negocio</span>,
+                <div key="t" className="sa-dos" data-entera="">
+                  <b>{whatsapp ? <a className="sa-link" href={`https://wa.me/${whatsapp}`} target="_blank" rel="noreferrer" title="Escribirle por WhatsApp">{o.phone}</a> : <span className="sa-apagado">Sin celular</span>}</b>
+                  <small className="cl-juntos"><span>{o.email} </span>{!o.emailVerified && <em className="sa-ojo">Sin verificar</em>}</small>
+                </div>,
+                o.lastAccessAt ? <span key="la" title={dateTime(o.lastAccessAt)}>{cuando(o.lastAccessAt)}</span> : <span key="la" className="sa-apagado">Nunca entró</span>,
+              ],
+            }
+          })}
         />
       </Card>
     </div>
@@ -634,52 +706,36 @@ function TabAdmins({ currentAdminId }: { currentAdminId: string }) {
   if (!data) return <Loader />
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+    <div className="sa-pantalla cl cl-admins">
       <PageHeader
         title="Admins"
-        subtitle="Quién puede entrar a este panel de plataforma y con qué permisos."
+        accion="flota"
         action={
           <button onClick={() => setEditando('nuevo')} className="ds-hover" style={btnPrimary}>
             <Plus size={16} strokeWidth={2} /> Nuevo admin
           </button>
         }
       />
-      {aviso && (
-        <div role="status" style={{ padding: '10px 14px', borderRadius: 10, background: 'var(--color-success-bg)', color: 'var(--chip-success-fg)', fontSize: 13.5, fontWeight: 600 }}>
-          {aviso}
-        </div>
-      )}
+      {aviso && <div role="status" className="sa-aviso" data-tono="green">{aviso}</div>}
       <Card noPad>
         <Table
-          head={['Nombre', 'Cargo', 'Email', 'Rol', 'Cómo entra', 'Último acceso', 'Estado', 'Acciones']}
-          alignRight={[7]}
-          rows={data.map((a) => ({
-            key: a.id,
-            cells: [
-              <span key="n" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <span style={{ fontWeight: 600, color: 'var(--color-text)' }}>{a.name}</span>
-                {a.id === currentAdminId && <Chip text="Vos" tone="blue" />}
-              </span>,
-              a.jobTitle
-                ? <span key="c" style={{ color: 'var(--color-body)' }}>{a.jobTitle}</span>
-                : <span key="c" style={{ color: 'var(--color-subtle)' }}>Sin cargo</span>,
-              <span key="e" style={{ display: 'inline-flex', flexDirection: 'column', gap: 2 }}>
-                <span style={{ color: 'var(--color-body)' }}>{a.email}</span>
-                {a.personalEmail && <span style={{ fontSize: 11.5, color: 'var(--color-muted)' }}>Personal: {a.personalEmail}</span>}
-              </span>,
-              <span key="r" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+          head={['Nombre y rol', 'Email', 'Último acceso', 'Acciones']}
+          alignRight={[3]}
+          rows={data.map((a) => {
+            const comoEntra = [a.hasPassword && (a.hasTempPassword ? 'Contraseña temporal' : 'Contraseña'), a.hasGoogle && 'Google'].filter(Boolean).join(' y ') || 'Todavía no configuró cómo entrar'
+            const marcas = <>{a.id === currentAdminId && <Chip text="Vos" tone="blue" />}{!a.isActive && <Chip text="Inactivo" tone="gray" />}</>
+            const rol = (
+              <span className="cl-rol">
                 {/* La cuenta de demostración va en ámbar, como su aviso: de un vistazo se ve que no es alguien del equipo. */}
-                <Pill text={ROLE_LABELS[a.role] ?? a.role} tone={a.role === 'SUPERADMIN' ? 'blue' : a.role === 'REVISOR' ? 'amber' : 'gray'} />
+                {a.role === 'REVISOR' ? <Pill text={ROLE_LABELS[a.role] ?? a.role} tone="amber" /> : <b>{ROLE_LABELS[a.role] ?? a.role}</b>}
+                <span>{a.jobTitle || 'Sin cargo'}</span>
                 {a.role !== 'SUPERADMIN' && (a.permisos ?? []).map((p) => (
                   <Chip key={p} text={`+ ${NOMBRE_CORTO_DE_PERMISO[p as PermisoDePlataforma] ?? p}`} tone="violet" title="Permiso habilitado por un superadmin" />
                 ))}
-              </span>,
-              <span key="acc" style={{ fontSize: 12.5, color: 'var(--color-muted)' }}>
-                {[a.hasPassword && (a.hasTempPassword ? 'Contraseña temporal' : 'Contraseña'), a.hasGoogle && 'Google'].filter(Boolean).join(' · ') || 'Todavía no configuró'}
-              </span>,
-              a.lastAccessAt ? date(a.lastAccessAt) : <span key="la" style={{ color: 'var(--color-subtle)' }}>Nunca entró</span>,
-              <Chip key="st" text={a.isActive ? 'Activo' : 'Inactivo'} tone={a.isActive ? 'green' : 'gray'} dot />,
-              <div key="acciones" style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+              </span>
+            )
+            const acciones = (
+              <>
                 <button onClick={() => setEditando(a)} className="ds-hover" style={btnGhostSm}>Editar</button>
                 {a.isActive && a.id !== currentAdminId && (
                   <button onClick={() => { setAviso(''); setRestableciendo(a) }} className="ds-hover" style={btnGhostSm}>Restablecer contraseña</button>
@@ -688,11 +744,32 @@ function TabAdmins({ currentAdminId }: { currentAdminId: string }) {
                   <button onClick={() => { setAviso(''); setReactivando(a) }} className="ds-hover" style={btnGhostSm}>Reactivar</button>
                 )}
                 {a.isActive && a.id !== currentAdminId && (
-                  <button onClick={() => setDesactivando(a)} className="ds-hover" style={{ ...btnGhostSm, color: 'var(--color-error)', borderColor: 'var(--color-error)' }}>Desactivar</button>
+                  <button onClick={() => setDesactivando(a)} className="ds-hover cl-peligro" style={btnGhostSm}>Desactivar</button>
                 )}
-              </div>,
+              </>
+            )
+            return {
+            key: a.id,
+            movil: {
+              imagen: <Avatar persona nombre={a.name} size={42} />,
+              titulo: <span className="sa-varios">{a.name}{marcas}</span>,
+              detalle: [
+                rol,
+                a.email,
+                a.personalEmail && `Personal: ${a.personalEmail}`,
+                `${entro(a.lastAccessAt)} · ${comoEntra}`,
+              ],
+              pie: acciones,
+              alLado: true,
+            },
+            cells: [
+              <Quien persona key="n" nombre={a.name} detalle={rol} extra={marcas} />,
+              <div key="e" className="sa-dos" data-entera=""><b>{a.email}</b>{a.personalEmail && <small>Personal: {a.personalEmail}</small>}</div>,
+              <div key="la" className="sa-dos"><b>{a.lastAccessAt ? <span title={dateTime(a.lastAccessAt)}>{cuando(a.lastAccessAt)}</span> : <span className="sa-apagado">Nunca entró</span>}</b><small>{comoEntra}</small></div>,
+              <div key="acciones" className="sa-varios sa-al-final" data-quietas="">{acciones}</div>,
             ],
-          }))}
+            }
+          })}
         />
       </Card>
 
@@ -728,18 +805,20 @@ function TabAdmins({ currentAdminId }: { currentAdminId: string }) {
         />
       )}
       {reactivando && (
-        <ConfirmModal
-          title={`¿Reactivar a ${reactivando.name}?`}
-          body="Vuelve a poder iniciar sesión con su misma cuenta, rol y contraseña. Se cierran sus sesiones viejas. Si no recuerda la contraseña, restablecésela después."
-          confirmLabel="Reactivar"
-          onCancel={() => setReactivando(null)}
-          onConfirm={async () => {
-            await platformApi.reactivateAdmin(reactivando.id)
-            setAviso(`${reactivando.name} quedó activo de nuevo.`)
-            setReactivando(null)
-            recargar()
-          }}
-        />
+        <div className="cl-sin-peligro">
+          <ConfirmModal
+            title={`¿Reactivar a ${reactivando.name}?`}
+            body="Vuelve a poder iniciar sesión con su misma cuenta, rol y contraseña. Se cierran sus sesiones viejas. Si no recuerda la contraseña, restablecésela después."
+            confirmLabel="Reactivar"
+            onCancel={() => setReactivando(null)}
+            onConfirm={async () => {
+              await platformApi.reactivateAdmin(reactivando.id)
+              setAviso(`${reactivando.name} quedó activo de nuevo.`)
+              setReactivando(null)
+              recargar()
+            }}
+          />
+        </div>
       )}
     </div>
   )
@@ -781,70 +860,75 @@ export function AdminFormModal({ admin, onClose, onSaved }: { admin: AdminRow | 
   }
 
   return (
-    <ModalShell onClose={onClose} title={admin ? 'Editar admin' : 'Nuevo admin'}>
-      <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+    <ModalShell onClose={onClose} title={admin ? 'Editar admin' : 'Nuevo admin'} ancho={600}>
+      <form onSubmit={handleSubmit} className="sa-formulario">
         {error && <ErrorBox msg={error} />}
-        <Field label="Nombre y apellido">
-          <input value={name} onChange={(e) => setName(e.target.value)} className="ds-field" style={inputStyle} />
-        </Field>
-        <Field label="Cargo (opcional)">
+        <fieldset className="sa-grupo-campos cl-grupo">
+          <legend>Quién es</legend>
+          <div className="sa-campos">
+            <Field label="Nombre y apellido">
+              <input value={name} onChange={(e) => setName(e.target.value)} className="ds-field" style={inputStyle} />
+            </Field>
+            <Field label="Cargo (opcional)">
+              <input value={jobTitle} onChange={(e) => setJobTitle(e.target.value)} maxLength={40} placeholder="CEO, CTO, CPO, Soporte…" className="ds-field" style={inputStyle} />
+            </Field>
+          </div>
           {/* Es lo que ve el negocio cuando esta persona responde en Soporte:
               "Ale Pérez · CEO de Órbita". Sin cargo, "Soporte de Órbita". */}
-          <input value={jobTitle} onChange={(e) => setJobTitle(e.target.value)} maxLength={40} placeholder="CEO, CTO, CPO, Soporte…" className="ds-field" style={inputStyle} />
-          <p style={{ margin: '6px 0 0', fontSize: 12, color: 'var(--color-muted)' }}>Así firma las respuestas de Soporte: {name.trim() || 'Nombre'} · {jobTitle.trim() ? `${jobTitle.trim()} de Órbita` : 'Soporte de Órbita'}</p>
-        </Field>
-        <Field label="Email">
-          {/* El backend no soporta cambiar el email de un admin existente. */}
-          <input value={email} onChange={(e) => setEmail(e.target.value)} disabled={!!admin} className="ds-field" style={{ ...inputStyle, opacity: admin ? 0.6 : 1 }} />
-        </Field>
-        <Field label="Correo personal (opcional)" hint="A este correo (Gmail, etc.) viaja la contraseña temporal cuando la restablecés, y también el código de acceso al panel, además del correo de la cuenta.">
-          <input type="email" value={personalEmail} onChange={(e) => setPersonalEmail(e.target.value)} placeholder="nombre@gmail.com" autoComplete="off" className="ds-field" style={inputStyle} />
-        </Field>
-        {/* La ayuda aparece al elegirlo: es el único rol que no es de alguien del equipo, y hay que saber qué se está creando. */}
-        <Field label="Rol" hint={esRevisor ? 'Es la cuenta que se les da a Apple y a Google para revisar la app. Entra sin el código por mail, ve negocios y consultas de ejemplo y no puede leer ni cambiar nada real.' : undefined}>
-          <select value={role} onChange={(e) => setRole(e.target.value as PlatformAdminRole)} className="ds-field" style={inputStyle}>
-            <option value="OPERATOR">Operador</option>
-            <option value="MARKETING">Marketing (Marketing, Correo, Resumen y el contacto de los negocios)</option>
-            <option value="SUPERADMIN">Super administrador</option>
-            <option value="REVISOR">Revisor de las tiendas (demostración)</option>
-          </select>
-        </Field>
-        <fieldset style={{ margin: 0, padding: 0, border: 'none', display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <legend style={{ padding: 0, marginBottom: 7, fontSize: 13, fontWeight: 600, color: 'var(--color-text)' }}>Permisos extra</legend>
-          {role === 'SUPERADMIN' ? (
-            <p style={{ margin: 0, fontSize: 12, color: 'var(--color-muted)', lineHeight: 1.45 }}>Un super administrador ya puede todo: no necesita permisos extra.</p>
-          ) : esRevisor ? (
-            <p style={{ margin: 0, fontSize: 12, color: 'var(--color-muted)', lineHeight: 1.45 }}>La cuenta de demostración no lleva permisos extra: no es de alguien del equipo.</p>
-          ) : (
-            <>
-              <p style={{ margin: 0, fontSize: 12, color: 'var(--color-muted)', lineHeight: 1.45 }}>
-                Lo que le habilitás a esta persona además de lo de su rol. Se lo podés sacar cuando quieras: deja de valer al instante.
-              </p>
-              {PERMISOS_DE_PLATAFORMA.map((p) => {
-                const activo = permisos.includes(p.id)
-                return (
-                  <label key={p.id} className="ds-hover" style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '10px 12px', borderRadius: 10, border: `1px solid ${activo ? 'var(--color-primary)' : 'var(--color-border)'}`, background: activo ? 'var(--color-primary-bg)' : 'var(--color-bg)', cursor: 'pointer' }}>
-                    <input type="checkbox" checked={activo} onChange={() => alternarPermiso(p.id)} style={{ marginTop: 2, width: 16, height: 16, accentColor: 'var(--color-primary)', flexShrink: 0 }} />
-                    <span>
-                      <span style={{ display: 'block', fontSize: 13, fontWeight: 600, color: 'var(--color-text)' }}>{p.nombre}</span>
-                      <span style={{ display: 'block', marginTop: 2, fontSize: 12, fontWeight: 400, color: 'var(--color-muted)', lineHeight: 1.45 }}>{p.detalle}</span>
-                    </span>
+          <p className="sa-nota">Así firma las respuestas de Soporte: {name.trim() || 'Nombre'} · {jobTitle.trim() ? `${jobTitle.trim()} de Órbita` : 'Soporte de Órbita'}</p>
+          <div className="sa-campos">
+            <Field label="Email">
+              {/* El backend no soporta cambiar el email de un admin existente. */}
+              <input value={email} onChange={(e) => setEmail(e.target.value)} disabled={!!admin} className="ds-field" style={{ ...inputStyle, opacity: admin ? 0.6 : 1 }} />
+            </Field>
+            <Field label="Correo personal (opcional)">
+              <input type="email" value={personalEmail} onChange={(e) => setPersonalEmail(e.target.value)} placeholder="nombre@gmail.com" autoComplete="off" aria-describedby="admin-correo-personal" className="ds-field" style={inputStyle} />
+            </Field>
+          </div>
+          <p id="admin-correo-personal" className="sa-nota">Al correo personal (Gmail, etc.) viaja la contraseña temporal cuando la restablecés, y también el código de acceso al panel, además del correo de la cuenta.</p>
+        </fieldset>
+        <fieldset className="sa-grupo-campos cl-grupo">
+          <legend>Qué puede hacer</legend>
+          {/* La ayuda aparece al elegirlo: es el único rol que no es de alguien del equipo, y hay que saber qué se está creando. */}
+          <Field label="Rol" hint={esRevisor ? 'Es la cuenta que se les da a Apple y a Google para revisar la app. Entra sin el código por mail, ve negocios y consultas de ejemplo y no puede leer ni cambiar nada real.' : undefined}>
+            <select value={role} onChange={(e) => setRole(e.target.value as PlatformAdminRole)} className="ds-field" style={inputStyle}>
+              <option value="OPERATOR">Operador</option>
+              <option value="MARKETING">Marketing (Marketing, Correo, Resumen y el contacto de los negocios)</option>
+              <option value="SUPERADMIN">Super administrador</option>
+              <option value="REVISOR">Revisor de las tiendas (demostración)</option>
+            </select>
+          </Field>
+          <div role="group" aria-label="Permisos extra" className="cl-permisos">
+            <h4>Permisos extra</h4>
+            {role === 'SUPERADMIN' ? (
+              <p className="sa-nota">Un super administrador ya puede todo: no necesita permisos extra.</p>
+            ) : esRevisor ? (
+              <p className="sa-nota">La cuenta de demostración no lleva permisos extra: no es de alguien del equipo.</p>
+            ) : (
+              <>
+                {PERMISOS_DE_PLATAFORMA.map((p) => (
+                  <label key={p.id} className="sa-tilde">
+                    <input type="checkbox" checked={permisos.includes(p.id)} onChange={() => alternarPermiso(p.id)} />
+                    <span><b>{p.nombre}</b><small>{p.detalle}</small></span>
                   </label>
-                )
-              })}
-            </>
-          )}
+                ))}
+                <p className="sa-nota">
+                  Lo que le habilitás a esta persona además de lo de su rol. Se lo podés sacar cuando quieras: deja de valer al instante.
+                </p>
+              </>
+            )}
+          </div>
         </fieldset>
         {/* A las tiendas se les pasa un usuario y una contraseña, y la temporal obliga a elegir otra al entrar: si se
             les diera esa, quien revisa en una tienda dejaría afuera a quien revisa en la otra. */}
         {!admin && (
-          <p style={{ margin: 0, fontSize: 12, color: 'var(--color-muted)' }}>
+          <p className="sa-nota">
             {esRevisor
               ? 'Sin contraseña inicial: creásela después con "Restablecer contraseña" y entrá una vez con esa temporal para elegir la definitiva. Esa es la que se les pasa a las tiendas.'
               : 'Sin contraseña inicial: entra vinculando su cuenta de Google en el primer login, o la creás después con "Restablecer contraseña" (le llega por mail).'}
           </p>
         )}
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 6 }}>
+        <div className="sa-acciones" style={{ marginTop: 8 }}>
           <button type="button" onClick={onClose} className="ds-hover" style={btnGhost}>Cancelar</button>
           <button type="submit" disabled={guardando} className="ds-hover" style={btnPrimary}>{guardando ? 'Guardando…' : 'Guardar'}</button>
         </div>
@@ -879,15 +963,15 @@ function RestablecerContrasenaModal({ admin, onClose, onEnviado }: { admin: Admi
 
   return (
     <ModalShell onClose={onClose} title={`Restablecer la contraseña de ${admin.name}`}>
-      <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <form onSubmit={handleSubmit} className="sa-formulario">
         {error && <ErrorBox msg={error} />}
-        <p style={{ margin: 0, fontSize: 13.5, color: 'var(--color-body)', lineHeight: 1.55 }}>
+        <p className="sa-parrafo">
           Le generamos una contraseña temporal y se la mandamos por mail junto con su correo de la cuenta (<strong>{admin.email}</strong>). Al entrar, el panel le pide elegir una propia. La temporal vence a las 72 horas y cierra sus sesiones abiertas.
         </p>
         <Field label="Correo personal al que se envía" hint="Se guarda en su cuenta: también recibe ahí el código de acceso al panel.">
           <input type="email" value={personalEmail} onChange={(e) => setPersonalEmail(e.target.value)} placeholder="nombre@gmail.com" autoComplete="off" autoFocus className="ds-field" style={inputStyle} />
         </Field>
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 6 }}>
+        <div className="sa-acciones" style={{ marginTop: 8 }}>
           <button type="button" onClick={onClose} className="ds-hover" style={btnGhost}>Cancelar</button>
           <button type="submit" disabled={enviando} className="ds-hover" style={btnPrimary}>{enviando ? 'Enviando…' : 'Enviar contraseña'}</button>
         </div>
@@ -922,8 +1006,8 @@ function ElegirContrasena({ email, onListo, onSalir }: { email: string; onListo:
 
   return (
     <ModalShell title="Elegí tu contraseña" onClose={onSalir} cerrarAlClickAfuera={false}>
-      <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <p style={{ margin: 0, fontSize: 13.5, color: 'var(--color-body)', lineHeight: 1.55 }}>
+      <form onSubmit={handleSubmit} className="sa-formulario">
+        <p className="sa-parrafo">
           Entraste con una contraseña temporal ({email}). Elegí una propia para seguir usando el panel: en &quot;Contraseña actual&quot; va la temporal que te mandamos por mail.
         </p>
         {error && <ErrorBox msg={error} />}
@@ -936,7 +1020,7 @@ function ElegirContrasena({ email, onListo, onSalir }: { email: string; onListo:
         <Field label="Repetí la contraseña nueva">
           <input type="password" value={confirmar} onChange={(e) => setConfirmar(e.target.value)} autoComplete="new-password" className="ds-field" style={inputStyle} />
         </Field>
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 6 }}>
+        <div className="sa-acciones" style={{ marginTop: 8 }}>
           <button type="button" onClick={onSalir} className="ds-hover" style={btnGhost}>Cerrar sesión</button>
           <button type="submit" disabled={guardando || !actual || !nueva || !confirmar} className="ds-hover" style={btnPrimary}>{guardando ? 'Guardando…' : 'Guardar contraseña'}</button>
         </div>
@@ -946,6 +1030,26 @@ function ElegirContrasena({ email, onListo, onSalir }: { email: string; onListo:
 }
 
 // ─── Logs de auditoría ─────────────────────────────────────────────────────────
+// Lo que pasó, agrupado por día: la fecha se lee una vez y en cada renglón queda la hora.
+function porDia(filas: LogRow[]) {
+  const dias: { clave: string; filas: LogRow[] }[] = []
+  for (const l of filas) {
+    const clave = claveDeDia(new Date(l.createdAt))
+    if (dias.at(-1)?.clave === clave) dias.at(-1)!.filas.push(l)
+    else dias.push({ clave, filas: [l] })
+  }
+  return dias.map(({ clave, filas }) => {
+    const d = new Date(filas[0].createdAt)
+    const reciente = /^\d/.test(cuando(filas[0].createdAt)) ? null : cuando(filas[0].createdAt)
+    const semana = d.toLocaleDateString('es-AR', { weekday: 'long' })
+    const fecha = [d.getDate(), d.toLocaleDateString('es-AR', { month: 'short' }).replace('.', ''), d.getFullYear() !== new Date().getFullYear() && d.getFullYear()].filter(Boolean).join(' ')
+    return { clave, filas, titulo: reciente ?? fecha, resto: reciente ? `${semana} ${fecha}` : semana }
+  })
+}
+const horaDe = (iso: string) => new Date(iso).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false })
+// Alguien que no pudo entrar es lo único de esta lista que puede necesitar que se haga algo.
+const PARA_MIRAR = ['login_failed', 'mfa_code_failed', 'mfa_code_blocked']
+
 function TabLogs() {
   const [adminId, setAdminId] = useState('')
   const [action, setAction] = useState('')
@@ -958,23 +1062,19 @@ function TabLogs() {
   )
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-      <PageHeader
-        title="Registro de actividad"
-        subtitle="Todo lo que hicieron los admins sobre los negocios, con fecha y responsable."
-      />
+    <div className="sa-pantalla cl cl-registro">
+      <PageHeader title="Registro de actividad" />
 
-      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-        <span style={{ fontSize: 13, color: 'var(--color-muted)', fontWeight: 500 }}>Filtrar por</span>
-        <select value={adminId} onChange={(e) => setAdminId(e.target.value)} className="ds-field" style={{ ...inputStyle, minWidth: 200 }}>
+      <div className="sa-herramientas sa-tres">
+        <select aria-label="Filtrar por admin" value={adminId} onChange={(e) => setAdminId(e.target.value)} className="ds-field" style={inputStyle}>
           <option value="">Todos los admins</option>
           {(admins ?? []).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
         </select>
-        <select value={action} onChange={(e) => setAction(e.target.value)} className="ds-field" style={{ ...inputStyle, minWidth: 200 }}>
-          <option value="">Todas las acciones</option>
+        <select aria-label="Filtrar por acción" value={action} onChange={(e) => setAction(e.target.value)} className="ds-field" style={inputStyle}>
+          <option value="">Cualquier acción</option>
           {Object.entries(ACTION_LABELS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
         </select>
-        <select value={businessId} onChange={(e) => setBusinessId(e.target.value)} className="ds-field" style={{ ...inputStyle, minWidth: 220 }}>
+        <select aria-label="Filtrar por negocio" value={businessId} onChange={(e) => setBusinessId(e.target.value)} className="ds-field" style={inputStyle}>
           <option value="">Todos los negocios</option>
           {(businesses?.data ?? []).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
         </select>
@@ -985,24 +1085,32 @@ function TabLogs() {
       ) : !data ? (
         <Loader />
       ) : (
-        <Card noPad>
-          <Table
-            head={['Cuándo', 'Quién', 'Qué hizo', 'Negocio', 'Detalle']}
-            rows={data.data.map((l: LogRow) => ({
-              key: l.id,
-              cells: [
-                <span key="f" style={{ fontSize: 13, color: 'var(--color-body)', whiteSpace: 'nowrap' }}>{dateTime(l.createdAt)}</span>,
-                <span key="a" style={{ color: 'var(--color-text)', fontWeight: 500 }}>{l.admin.name}</span>,
-                <Pill key="ac" text={ACTION_LABELS[l.action] ?? l.action} tone="blue" />,
-                l.businessName ?? <span key="n" style={{ color: 'var(--color-subtle)' }}>-</span>,
-                <DetalleLog key="d" details={l.details} />,
-              ],
-            }))}
-          />
-          <div style={{ padding: '12px 18px', fontSize: 12.5, color: 'var(--color-muted)', borderTop: '1px solid var(--color-border)' }}>
+        <div>
+          {data.data.length === 0 && <Empty text="Sin resultados" />}
+          <div className="cl-dias">
+            {porDia(data.data).map((dia) => (
+              <section key={dia.clave}>
+                <h2>{dia.titulo} <small>{dia.resto}</small></h2>
+                <ol>
+                  {dia.filas.map((l) => (
+                    <li key={l.id}>
+                      <time dateTime={l.createdAt} title={dateTime(l.createdAt)}>{horaDe(l.createdAt)}</time>
+                      <p>
+                        <b data-ojo={PARA_MIRAR.includes(l.action) ? '' : undefined}>{ACTION_LABELS[l.action] ?? l.action}</b>
+                        {l.businessName && <span>{l.businessName}</span>}
+                      </p>
+                      <span className="cl-quien">{l.admin.name}</span>
+                      <DetalleLog details={l.details} />
+                    </li>
+                  ))}
+                </ol>
+              </section>
+            ))}
+          </div>
+          <div className="sa-total">
             {data.total === 1 ? '1 movimiento' : `${data.total} movimientos`}{data.total > data.data.length ? ` · se muestran los últimos ${data.data.length}` : ''}
           </div>
-        </Card>
+        </div>
       )}
     </div>
   )
@@ -1021,36 +1129,113 @@ const DETAIL_LABELS: Record<string, string> = {
   plan: 'Plan',
   amount: 'Monto',
   status: 'Estado',
+  titulo: 'Título',
+  creditos: 'Créditos',
+  area: 'Área',
+  number: 'Consulta',
+  from: 'De',
+  to: 'Para',
+  subject: 'Asunto',
+  code: 'Código',
+  percentOff: 'Descuento (%)',
+  maxUses: 'Tope de usos',
+  months: 'Meses',
+  maxSlots: 'Lugares',
+  priceBase: 'Precio base',
+  priceAdvanced: 'Precio con Avanzado',
+  subdomain: 'Dirección',
+  ownerEmail: 'Email del dueño',
+  cuit: 'CUIT',
+  ip: 'IP',
+  via: 'Entró con',
+  userAgent: 'Navegador',
+  codeId: 'Código n.º',
+  accion: 'Acción',
+  sent: 'Enviado',
+  ticket: 'Consulta',
+  ajusteId: 'Ajuste n.º',
+  businessId: 'Negocio n.º',
+  isActive: 'Activo',
+  active: 'Activo',
+  activo: 'Prendido',
+  activa: 'Prendida',
+  altaActiva: 'Alta por WhatsApp',
+  duenosActivo: 'Atiende a dueños',
+  sociosActivo: 'Atiende al equipo',
+  porDia: 'Por día',
+  includesAdvancedAddon: 'Con Avanzado',
+  scheduledDeletionAt: 'Se borra el',
+  enviadoA: 'Enviado a',
+  despues: 'Después',
+  modulo: 'Módulo',
+  key: 'Ítem',
+  bytes: 'Tamaño',
+  mejoraDe: 'Mejora de',
+  numero: 'Versión',
+  version: 'Versión',
+  permisosDados: 'Permisos sumados',
+  permisosSacados: 'Permisos sacados',
+  responsableId: 'Responsable n.º',
+  informeUrl: 'Link del informe',
+  checks: 'Puntos tildados o destildados',
+  nuevosChecks: 'Puntos nuevos',
+  decision: 'Decisión',
 }
+// En los cambios de precio la clave es el plan: «mensualAvanzado» en Tienda, «turnos.belleza.equipo» en Turnos.
+const nombreDelDetalle = (k: string) => DETAIL_LABELS[k] ?? PLAN_LABELS[k] ?? k.split('.').join(', ')
+const EN_PESOS = new Set(['amount', 'priceBase', 'priceAdvanced'])
 
 // Valores conocidos que pueden aparecer dentro del detalle de un log.
 const VALORES_DETALLE: Record<string, string> = {
   ...ROLE_LABELS,
   ...SUB_STATUS_LABELS,
   ...PLAN_LABELS,
+  true: 'Sí',
+  false: 'No',
+  password: 'Contraseña',
+  google: 'Google',
+  // Las llamadas del panel pasan por el servidor de la web, que se presenta así.
+  node: 'Servidor de la web',
+  sin_codigo: 'Sin código',
+  admin_inactivo: 'Admin inactivo',
+  rehabilitacion_rechazada: 'No se pudo volver a prender',
+  PENDIENTE: 'Pendiente',
+  EN_CURSO: 'En curso',
+  HECHO: 'Hecho',
+}
+const ES_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f-]{22}$/i
+/** Un valor del registro como se lee: fechas locales, «antes → después», listas con comas y los códigos largos, cortos. */
+function comoSeLee(v: unknown, clave?: string): string {
+  if (Array.isArray(v)) return v.some((x) => x && typeof x === 'object') ? String(v.length) : v.map((x) => comoSeLee(x)).join(', ')
+  if (v && typeof v === 'object') {
+    const o = v as Record<string, unknown>
+    // Los únicos pares que guarda la API son los de precios.
+    if ('antes' in o && 'despues' in o) return `${comoSeLee(o.antes, 'amount')} → ${comoSeLee(o.despues, 'amount')}`
+    return Object.entries(o).map(([k, x]) => `${nombreDelDetalle(k)}: ${comoSeLee(x, k)}`).join(', ')
+  }
+  const crudo = String(v ?? '')
+  if (crudo === '') return 'nada'
+  if (/^\d{4}-\d{2}-\d{2}T/.test(crudo)) return date(crudo)
+  if (ES_ID.test(crudo)) return crudo.slice(0, 8)
+  if (clave && EN_PESOS.has(clave) && Number.isFinite(Number(crudo))) return money(Number(crudo))
+  if (clave === 'bytes' && Number(crudo) > 0) return `${(Number(crudo) / 1024 / 1024).toLocaleString('es-AR', { maximumFractionDigits: 1 })} MB`
+  return humanize(crudo, VALORES_DETALLE)
 }
 
 function DetalleLog({ details }: { details: unknown }) {
-  if (!details || typeof details !== 'object') return <span style={{ color: 'var(--color-subtle)' }}>-</span>
+  if (!details || typeof details !== 'object') return null
   const entradas = Object.entries(details as Record<string, unknown>).filter(([, v]) => v !== null && v !== undefined && v !== '')
-  if (entradas.length === 0) return <span style={{ color: 'var(--color-subtle)' }}>-</span>
+  if (entradas.length === 0) return null
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 12.5 }}>
+    <span className="sa-detalle-log">
       {entradas.map(([k, v]) => {
-        const crudo = typeof v === 'object' ? JSON.stringify(v) : String(v)
-        // Las fechas ISO llegan como string largo; se muestran en formato local.
-        const esFecha = /^\d{4}-\d{2}-\d{2}T/.test(crudo)
         // Los valores también se traducen, no solo la etiqueta: si no, el
         // detalle terminaba diciendo "Rol: SUPERADMIN".
-        const valor = esFecha ? date(crudo) : humanize(crudo, VALORES_DETALLE)
         return (
-          <div key={k}>
-            <span style={{ color: 'var(--color-muted)' }}>{DETAIL_LABELS[k] ?? k}: </span>
-            <span style={{ color: 'var(--color-body)' }}>{valor}</span>
-          </div>
+          <span key={k} title={typeof v === 'string' && ES_ID.test(v) ? v : undefined}><i>{nombreDelDetalle(k)}:</i> {comoSeLee(v, k)}</span>
         )
       })}
-    </div>
+    </span>
   )
 }
 
@@ -1097,76 +1282,57 @@ function TabTesteo() {
 
   const grupos: MailTemplateRow['group'][] = ['Cuenta', 'Equipo', 'Pedidos', 'Plataforma']
 
+  const elegir = (id: string) => { setSelected(id); setSendMsg(null) }
+
+  // El mail se ve entero y se recorre con la pantalla, sin una segunda barra adentro.
+  const aSuAlto = (marco: HTMLIFrameElement) => {
+    marco.style.height = '0px'
+    const alto = marco.contentDocument?.documentElement.scrollHeight
+    marco.style.height = alto ? `${alto}px` : ''
+  }
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-      <PageHeader
-        title="Testeo de emails"
-        subtitle="Mirá cómo le llega cada email a un cliente, con datos de ejemplo, y mandate una prueba real para verlo en tu bandeja."
-      />
-      <div className="sa-testeo" style={{ display: 'grid', gridTemplateColumns: '240px 1fr', gap: 20, alignItems: 'start' }}>
-        <style>{`@media (max-width: 860px) { .sa-testeo { grid-template-columns: minmax(0,1fr) !important; } }`}</style>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 18, background: 'var(--color-bg)', border: '1px solid var(--color-border)', borderRadius: 14, padding: 14, boxShadow: 'var(--shadow-card)' }}>
+    <div className="sa-pantalla cl cl-testeo">
+      <PageHeader title="Testeo de emails" />
+      <div className="cl-correo">
+        {/* En la compu, la lista a la vista; en el teléfono, el selector de siempre. */}
+        <select aria-label="Email" className="ds-field sa-indice-chico" style={inputStyle} value={selected ?? ''} onChange={(e) => elegir(e.target.value)}>
+          {grupos.map((g) => (
+            <optgroup key={g} label={g}>
+              {templates.filter((t) => t.group === g).map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+            </optgroup>
+          ))}
+        </select>
+        <nav className="cl-bandeja" aria-label="Emails">
           {grupos.map((g) => {
             const items = templates.filter((t) => t.group === g)
             if (items.length === 0) return null
             return (
               <div key={g}>
-                <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--color-subtle)', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 7, paddingLeft: 10 }}>{g}</div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                  {items.map((t) => (
-                    <button
-                      key={t.id}
-                      onClick={() => { setSelected(t.id); setSendMsg(null) }}
-                      className="ds-hover"
-                      style={{
-                        textAlign: 'left', border: 'none', cursor: 'pointer', borderRadius: 8, padding: '9px 10px',
-                        fontSize: 13, lineHeight: 1.35, fontFamily: 'inherit',
-                        background: selected === t.id ? 'var(--color-primary-bg)' : 'transparent',
-                        color: selected === t.id ? 'var(--color-primary)' : 'var(--color-body)',
-                        fontWeight: selected === t.id ? 700 : 500,
-                      }}
-                    >
-                      {t.label}
-                    </button>
-                  ))}
-                </div>
+                <h2>{g}</h2>
+                {items.map((t) => (
+                  <button key={t.id} type="button" onClick={() => elegir(t.id)} aria-pressed={selected === t.id} title={`${t.label}: ${t.subject}`}><b>{t.label}</b><small>{t.subject}</small></button>
+                ))}
               </div>
             )
           })}
-        </div>
+        </nav>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <Card title={preview?.subject ?? 'Cargando…'} subtitle="Así se ve el asunto y el cuerpo del email">
-            {!preview ? <Loader /> : (
-              <iframe
-                title="Preview del email"
-                srcDoc={preview.html}
-                style={{ width: '100%', maxWidth: 600, height: 700, border: '1px solid var(--color-border)', borderRadius: 12, display: 'block', margin: '0 auto', background: '#fff' }}
-              />
-            )}
-          </Card>
-
-          <Card title="Enviar una prueba" subtitle="Llega un email real, con datos de ejemplo, a la dirección que pongas">
-            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-              <input
-                value={to}
-                onChange={(e) => setTo(e.target.value)}
-                placeholder="tu@email.com"
-                className="ds-field"
-                style={{ ...inputStyle, flex: 1, minWidth: 220 }}
-              />
-              <button onClick={enviarPrueba} disabled={sending || !selected} className="ds-hover" style={btnPrimary}>
-                {sending ? 'Enviando…' : 'Enviar prueba'}
-              </button>
-            </div>
-            {sendMsg && (
-              <p style={{ margin: '12px 0 0', fontSize: 13, fontWeight: 500, color: sendMsg.ok ? 'var(--color-success)' : 'var(--color-error)' }}>{sendMsg.text}</p>
-            )}
-            <p style={{ margin: '12px 0 0', fontSize: 12, color: 'var(--color-muted)', lineHeight: 1.5 }}>
-              Se manda igual que un email de verdad (con reintentos y queda registrado en Actividad), así podés chequear cómo se ve en Gmail, Outlook y demás.
-            </p>
-          </Card>
-        </div>
+        <article className="cl-mensaje">
+          <h2>{preview?.subject ?? 'Cargando…'}</h2>
+          <div className="cl-para" role="group" aria-label="Enviar una prueba">
+            <span aria-hidden="true">Para</span>
+            <input type="email" value={to} onChange={(e) => setTo(e.target.value)} placeholder="tu@email.com" aria-label="Email para la prueba" />
+            <button onClick={enviarPrueba} disabled={sending || !selected} className="ds-hover" style={btnPrimary}>
+              {sending ? 'Enviando…' : 'Enviar prueba'}
+            </button>
+          </div>
+          {sendMsg && <p role="status" className="cl-enviado" data-mal={sendMsg.ok ? undefined : ''}>{sendMsg.text}</p>}
+          <p className="sa-nota">Llega un email real, con datos de ejemplo. Se manda igual que uno de verdad, con reintentos, y queda registrado en Actividad.</p>
+          {!preview ? <Loader /> : (
+            <iframe title="Preview del email" srcDoc={preview.html} onLoad={(e) => aSuAlto(e.currentTarget)} />
+          )}
+        </article>
       </div>
     </div>
   )

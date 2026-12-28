@@ -91,6 +91,21 @@ describe('ReservasService · resolverPedido (lo que se verifica antes del candad
     await expect(svc.resolverPedido(BIZ, pedido({ duracionMinutos: 90 }), 'publico', AHORA)).rejects.toThrow(/múltiplo de 60/);
   });
 
+  it('un turno fijo puede tener más turnos seguidos que los del sitio, hasta doce, dentro del horario; moverlo desde el panel también', async () => {
+    const { svc } = armar();
+    const p = await svc.resolverPedido(BIZ, pedido({ duracionMinutos: 240 }), 'panel', AHORA, { seguidos: 12 });
+    expect(p.precio).toBe(32_000);
+    await expect(svc.resolverPedido(BIZ, pedido({ duracionMinutos: 13 * 60 }), 'panel', AHORA, { seguidos: 12 })).rejects.toThrow(/hasta 12 franjas/);
+    await expect(svc.resolverPedido(BIZ, pedido({ duracionMinutos: 10 * 60 }), 'panel', AHORA, { seguidos: 12 })).rejects.toThrow(/fuera de la apertura/);
+    // Sin la opción interna, el panel sigue con el tope de siempre.
+    await expect(svc.resolverPedido(BIZ, pedido({ duracionMinutos: 240 }), 'panel', AHORA)).rejects.toThrow(/hasta 2 franjas/);
+
+    const larga = { fin: instante('2026-11-10', 840) };
+    const mover = (over: Record<string, unknown>, actor: 'NEGOCIO' | 'CLIENTE') => armar({ reservas: [reserva({ ...larga, ...over })] }).svc.reprogramar(BIZ, { id: 'res-1' }, { fecha: '2026-11-16', inicioMinutos: 600 }, { actor }, AHORA);
+    await expect(mover({ claveIdempotencia: 'serie:x:2026-11-10' }, 'NEGOCIO')).resolves.toBeDefined();
+    await expect(mover({}, 'NEGOCIO')).rejects.toThrow(/hasta 2 franjas/);
+  });
+
   // ── Precios por horario de una cancha (Alquileres): el panel guarda los días con 0 = lunes; el 10/11 es martes. ──
   const martesDe10a12 = [{ dias: [1], desde: 600, hasta: 720, ajuste: -20 }];
 
@@ -379,6 +394,50 @@ describe('ReservasService · transiciones', () => {
     expect(avisos.alNegocio).not.toHaveBeenCalled();
   });
 
+  describe('mover una estadía desde el panel', () => {
+    const cabana = cancha({ id: 'r-cab', tipo: 'ALOJAMIENTO', precio: 50000, datos: { checkIn: 900, checkOut: 600, nochesMinimas: 1 } });
+    const estadia = (over: Record<string, unknown> = {}) => reserva({
+      recursoId: 'r-cab', inicio: instante('2026-11-12', 900), fin: instante('2026-11-14', 600), fecha: '2026-11-12', precio: 100000, sena: 50000, ...over,
+    });
+    const upd = (prisma: Record<string, unknown>) => (prisma.reserva as Record<string, jest.Mock>).updateMany.mock.calls[0]?.[0];
+    const dueno = { actor: 'NEGOCIO' as const, memberId: 'm-1' };
+
+    it('sin precio, cobra las noches nuevas; con precio acordado, ese', async () => {
+      const a = armar({ reservas: [estadia()], recurso: cabana });
+      await a.svc.reprogramar(BIZ, { id: 'res-1' }, { fecha: '2026-11-12', fechaHasta: '2026-11-15' }, dueno, AHORA);
+      expect(upd(a.prisma).data).toMatchObject({ precio: 150000 });
+      const b = armar({ reservas: [estadia()], recurso: cabana });
+      await b.svc.reprogramar(BIZ, { id: 'res-1' }, { fecha: '2026-11-12', fechaHasta: '2026-11-15', precio: 130000 }, dueno, AHORA);
+      expect(upd(b.prisma).data).toMatchObject({ precio: 130000 });
+      expect(b.avisos.reprogramada).toHaveBeenCalled();
+    });
+
+    it('cambiar solo el precio se guarda y no le avisa a nadie un cambio de fecha; sin cambios no escribe', async () => {
+      const a = armar({ reservas: [estadia()], recurso: cabana });
+      await a.svc.reprogramar(BIZ, { id: 'res-1' }, { fecha: '2026-11-12', fechaHasta: '2026-11-14', precio: 90000 }, dueno, AHORA);
+      expect(upd(a.prisma).data).toMatchObject({ precio: 90000 });
+      expect(a.avisos.reprogramada).not.toHaveBeenCalled();
+      const b = armar({ reservas: [estadia()], recurso: cabana });
+      await b.svc.reprogramar(BIZ, { id: 'res-1' }, { fecha: '2026-11-12', fechaHasta: '2026-11-14', precio: 100000 }, dueno, AHORA);
+      expect(upd(b.prisma)).toBeUndefined();
+    });
+
+    it('se alarga una estadía que empezó hace días, pero no se la lleva a otro día que ya pasó', async () => {
+      const enCurso = estadia({ inicio: instante('2026-11-05', 900), fin: instante('2026-11-10', 600), fecha: '2026-11-05' });
+      const a = armar({ reservas: [enCurso], recurso: cabana });
+      await a.svc.reprogramar(BIZ, { id: 'res-1' }, { fecha: '2026-11-05', fechaHasta: '2026-11-12' }, dueno, AHORA);
+      expect(upd(a.prisma).data.fin).toEqual(instante('2026-11-12', 600));
+      const b = armar({ reservas: [enCurso], recurso: cabana });
+      await expect(b.svc.reprogramar(BIZ, { id: 'res-1' }, { fecha: '2026-11-04', fechaHasta: '2026-11-12' }, dueno, AHORA)).rejects.toThrow(/ya pasó/);
+    });
+
+    it('desde el sitio, un precio en el pedido no cuenta', async () => {
+      const a = armar({ reservas: [estadia({ inicio: instante('2026-11-20', 900), fin: instante('2026-11-22', 600), fecha: '2026-11-20' })], recurso: cabana });
+      await a.svc.reprogramar(BIZ, { token: 't'.repeat(32) }, { fecha: '2026-11-21', fechaHasta: '2026-11-23', precio: 1 }, { actor: 'CLIENTE' }, AHORA);
+      expect(upd(a.prisma).data.precio).toBeUndefined();
+    });
+  });
+
   it('Gimnasio no se reprograma desde el sitio: un lugar pagado con el plan saltearía sus reglas', async () => {
     const clase = cancha({ id: 'r-clase', modulo: 'GIMNASIO', tipo: 'CLASE', cupo: 10, maximoSeguidos: 1, horario: { '2': [[1140, 1200]], '3': [[1140, 1200]] }, precio: 2500, datos: null });
     const deGym = reserva({
@@ -396,6 +455,14 @@ describe('ReservasService · transiciones', () => {
     const { svc, prisma } = armar({ reservas: [cerca] });
     await expect(svc.cancelar(BIZ, { id: 'res-1' }, { actor: 'CLIENTE' }, AHORA)).rejects.toThrow(/24 horas antes/);
     expect((prisma.reserva as Record<string, jest.Mock>).updateMany).not.toHaveBeenCalled();
+  });
+
+  it('soloSinPagos lo mira con el candado puesto: si entró un pago, 409', async () => {
+    const { svc, prisma } = armar();
+    const { updateMany } = prisma.reserva as Record<string, jest.Mock>;
+    updateMany.mockResolvedValue({ count: 0 });
+    await expect(svc.cancelar(BIZ, { id: 'res-1' }, { actor: 'NEGOCIO', soloSinPagos: true }, AHORA)).rejects.toThrow(ConflictException);
+    expect(updateMany.mock.calls[0][0].where).toMatchObject({ pagado: 0 });
   });
 
   it('el negocio cancela siempre; mantenerSena deja la seña como perdida', async () => {

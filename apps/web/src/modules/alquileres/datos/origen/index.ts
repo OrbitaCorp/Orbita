@@ -19,7 +19,9 @@
 // docs/superpowers/specs/2026-11-18-alquileres-sobre-el-backend-design.md.
 import { createContext, createElement, useContext, type ReactElement, type ReactNode } from 'react'
 import type { Bloqueo, Cliente, NegocioAlquiler, Reserva, TipoAlquiler } from '../index'
+import type { Visita } from '../fidelidad'
 import type { DemoAlquiler, useDemoAlquiler } from '../negocio'
+import type { CambioRegistro, NuevaSerie, NuevoRegistro, Registro } from '../registros'
 import { origenDemo } from './demo'
 import type { ImportadoApi, ResumenDeGanancias, UnionDeAviso, VistaPreviaApi } from './alquileresApi'
 
@@ -44,12 +46,28 @@ export interface Ganancias {
 /** Lo que escribe el panel: las mismas firmas que el almacén de la demo. */
 export type Escrituras = Pick<ReturnType<typeof useDemoAlquiler>, 'configurar' | 'reservar' | 'cambiarReserva' | 'agregarBloqueo' | 'quitarBloqueo' | 'agregarCalendario' | 'quitarCalendario' | 'sincronizarCalendario'>
 
+/** Lo que escriben los módulos de cada subrubro (datos/registros.ts). */
+export interface EscriturasDeModulos {
+  crear(r: NuevoRegistro): Promise<void> | void
+  cambiar(r: Registro, c: CambioRegistro): Promise<void> | void
+  borrar(r: Registro): Promise<void> | void
+  /** Crea la serie y una reserva por semana. Las fechas que no se pudieron quedan anotadas en la serie con su motivo. */
+  crearSerie(s: NuevaSerie): Promise<void> | void
+  /** Termina la serie y cancela las reservas que quedaban por delante y sin pagar. */
+  terminarSerie(r: Registro<'serie'>): Promise<void> | void
+}
+
 /** Todo lo que el panel necesita, con el estado de la carga. */
 export interface DatosPanelAlquiler extends Escrituras {
   tipo: TipoAlquiler
   negocio: NegocioAlquiler
   reservas: Reserva[]
   clientes: Cliente[]
+  /** Lo anotado en los módulos. null: la API todavía no los tiene (el front se publica unos minutos antes) y no se ofrecen. */
+  registros: Registro[] | null
+  /** Solo con la API y con Fidelidad o Faltas prendido: quién vino y quién faltó desde hace dos años (las reservas del panel llegan a seis meses). */
+  historial?: Visita[]
+  modulos: EscriturasDeModulos
   /** false mientras llegan los datos (en la demo, antes de leer lo guardado en el navegador). */
   listo: boolean
   /** El mensaje para mostrar si la carga falló. */

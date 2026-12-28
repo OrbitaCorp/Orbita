@@ -188,11 +188,15 @@ export function frenarScroll(): () => void {
  * primero: recién el segundo Escape cierra el modal. Lo mismo un tutorial que
  * lo está explicando (data-esc="encima"), que vive fuera del modal.
  */
-export function Modal({ titulo, rotulo, bajada, icono, accion, onCerrar, onEnviar, children, pie, encima, ancho, foco }: {
+export function Modal({ titulo, rotulo, bajada, icono, accion, onCerrar, onEnviar, children, pie, encima, ancho, foco, cabecera, sinCabecera }: {
   titulo: ReactNode; rotulo?: string; bajada?: ReactNode; icono?: ReactNode
   /** Un botón chico en la cabecera, al lado de la cruz. */
   accion?: ReactNode; onCerrar: () => void; onEnviar?: () => void
   children: ReactNode; pie?: ReactNode; encima?: boolean; ancho?: number; foco?: RefObject<HTMLElement | null>
+  /** Una cabecera propia en lugar de la del título (que queda para el lector de pantalla), con la cruz encima. */
+  cabecera?: ReactNode
+  /** Sin cabecera: el contenido empieza arriba de todo, con la cruz encima. */
+  sinCabecera?: boolean
 }) {
   const caja = useRef<HTMLDivElement>(null)
   const id = useId()
@@ -227,7 +231,13 @@ export function Modal({ titulo, rotulo, bajada, icono, accion, onCerrar, onEnvia
     // mousedown y no click: soltar el mouse afuera después de seleccionar un texto no cierra.
     <div className="rv-velo" data-encima={encima || undefined} onMouseDown={e => { if (e.target === e.currentTarget) onCerrar() }}>
       <div ref={caja} className="rv-modal" role="dialog" aria-modal="true" aria-labelledby={id} tabIndex={-1} style={ancho ? ({ ['--rv-ancho' as string]: `${ancho}px` } as CSSProperties) : undefined}>
-        <div className="rv-modal-cab">
+        {cabecera || sinCabecera ? (
+          <div className="rv-modal-propia">
+            <h2 id={id} className="rv-sr">{titulo}</h2>
+            {cabecera}
+            <button type="button" className="rv-modal-cruz" onClick={onCerrar} aria-label="Cerrar"><X size={18} /></button>
+          </div>
+        ) : <div className="rv-modal-cab">
           {icono}
           <div className="rv-modal-cab-txt">
             {rotulo && <div className="rv-rotulo" style={{ marginBottom: 6 }}>{rotulo}</div>}
@@ -236,7 +246,7 @@ export function Modal({ titulo, rotulo, bajada, icono, accion, onCerrar, onEnvia
           </div>
           {accion}
           <button type="button" className="rv-btn rv-btn--icono rv-btn--sm" onClick={onCerrar} aria-label="Cerrar"><X size={16} /></button>
-        </div>
+        </div>}
         {onEnviar
           ? <form className="rv-modal-form" noValidate onSubmit={e => { e.preventDefault(); onEnviar() }}>{cuerpo}{acciones}</form>
           : <>{cuerpo}{acciones}</>}

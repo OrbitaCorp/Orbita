@@ -12,10 +12,10 @@
 // Los datos salen de /platform/wizard/* (ver apps/api/src/wizard-analytics).
 
 import { useState } from 'react'
-import { AlertTriangle, ThumbsDown, ThumbsUp } from 'lucide-react'
+import { ThumbsDown, ThumbsUp } from 'lucide-react'
 import { platformApi, type WizardFriction, type WizardFieldFriction, type WizardFunnelStep, type WizardOrigenes } from '@/lib/platform/api'
 import { AltaModulos } from './AltaModulos'
-import { useFetch, Grid, Card, Kpi, Table, Pill, Loader, ErrorBox, Empty, PageHeader } from './ui'
+import { useFetch, Grid, Card, Kpi, Table, Chip, Loader, ErrorBox, Empty, PageHeader, Renglon } from './ui'
 import { BarDistribution, ChartSkeleton, RangePicker, useRange } from './charts'
 
 // Nombres internos → lo que un humano entiende. Las claves son las de
@@ -55,6 +55,8 @@ const TEMAS: Record<string, string> = {
   otro: 'Otro',
 }
 
+/** Con coma decimal y punto de miles, como el resto del panel. */
+const num = (n: number) => n.toLocaleString('es-AR')
 const nombrePaso = (k: string) => PASOS[k] ?? k
 const nombreCampo = (k: string) => CAMPOS[k] ?? k
 
@@ -74,26 +76,26 @@ export function TabWizard() {
   if (errorFunnel) return <ErrorBox msg="No pudimos cargar la analítica del wizard." />
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
+    <div className="sa-pantalla co-aire">
       <PageHeader
         title="Wizard de alta"
-        subtitle="Qué pasa antes de que alguien sea cliente: dónde se traba y dónde abandona."
         action={<RangePicker value={rango} onChange={setRango} />}
       />
 
-      <AltaModulos />
+      <div className="co-manda"><Grid>
+        <Kpi label="Conversión" value={cargandoFunnel ? '—' : `${num(funnel?.pctConversion ?? 0)}%`} accent hint="De los que entran, cuántos terminan el wizard" />
+        <Kpi label="Visitaron la web" value={cargandoOrigenes ? '—' : num(origenes?.personas ?? 0)} hint="Personas distintas en orbita.site" />
+        <Kpi label="Entraron al wizard" value={cargandoFunnel ? '—' : num(funnel?.sesiones ?? 0)} hint="Visitas distintas al recorrido" />
+        <Kpi label="Llegaron al pago" value={cargandoFunnel ? '—' : num(funnel?.completaron ?? 0)} />
+        <Kpi label="Usaron a Orbi" value={cargandoIa ? '—' : `${num(ia?.pctAdopcion ?? 0)}%`} hint={ia ? `${ia.sesionesConOrbi} sesiones le escribieron` : undefined} />
+      </Grid></div>
 
-      <Grid>
-        <Kpi label="Visitaron la web" value={cargandoOrigenes ? '—' : String(origenes?.personas ?? 0)} hint="Personas distintas en orbita.site" />
-        <Kpi label="Entraron al wizard" value={cargandoFunnel ? '—' : String(funnel?.sesiones ?? 0)} hint="Visitas distintas al recorrido" />
-        <Kpi label="Llegaron al pago" value={cargandoFunnel ? '—' : String(funnel?.completaron ?? 0)} />
-        <Kpi label="Conversión" value={cargandoFunnel ? '—' : `${funnel?.pctConversion ?? 0}%`} accent hint="De los que entran, cuántos terminan el wizard" />
-        <Kpi label="Usaron a Orbi" value={cargandoIa ? '—' : `${ia?.pctAdopcion ?? 0}%`} hint={ia ? `${ia.sesionesConOrbi} sesiones le escribieron` : undefined} />
-      </Grid>
+      <div className="sa-ancho-y-lado sa-parejo">
+        <Embudo pasos={funnel?.pasos ?? []} cargando={cargandoFunnel} />
+        <AltaModulos />
+      </div>
 
       <Origenes datos={origenes} cargando={cargandoOrigenes} />
-
-      <Embudo pasos={funnel?.pasos ?? []} cargando={cargandoFunnel} />
 
       <Friccion datos={friccion} cargando={cargandoFriccion} />
 
@@ -119,10 +121,10 @@ function Origenes({ datos, cargando }: { datos: WizardOrigenes | null | undefine
   return (
     <Card
       title="De dónde viene la gente"
-      subtitle={'Cada persona, por cómo llegó la primera vez. Para separar un anuncio del resto, su link tiene que llevar utm_medium=paid (por ejemplo orbita.site/?utm_source=instagram&utm_medium=paid&utm_campaign=reel).'}
+      subtitle="Cada persona, por cómo llegó la primera vez"
       noPad
     >
-      {cargando ? <div style={{ padding: 18 }}><ChartSkeleton alto={160} /></div> : filas.length === 0 ? (
+      {cargando ? <Loader /> : filas.length === 0 ? (
         <Empty text="Todavía no hay visitas registradas en este período. Se cuentan desde el 14/12/2026." />
       ) : (
         <Table
@@ -130,25 +132,38 @@ function Origenes({ datos, cargando }: { datos: WizardOrigenes | null | undefine
           alignRight={[1, 2, 3, 4]}
           rows={filas.map((f) => ({
             key: f.origen,
+            movil: {
+              titulo: f.etiqueta,
+              detalle: [`${f.entraron} ${f.entraron === 1 ? 'entró' : 'entraron'} al alta (${pctDe(f.entraron, f.personas)})`, <span key="p" className="co-entero">{f.completaron} {f.completaron === 1 ? 'llegó' : 'llegaron'} al pago · {f.salieronAPagar} {f.salieronAPagar === 1 ? 'salió' : 'salieron'} a pagar</span>],
+              derecha: <span className="sa-apilado"><strong className="sa-monto">{num(f.personas)}</strong><span className="sa-hora">{f.personas === 1 ? 'persona' : 'personas'}</span></span>,
+            },
             cells: [
-              f.etiqueta,
-              String(f.personas),
-              `${f.entraron} (${pctDe(f.entraron, f.personas)})`,
-              String(f.completaron),
-              String(f.salieronAPagar),
+              <span key="o" className="sa-fuerte">{f.etiqueta}</span>,
+              num(f.personas),
+              <span key="e">{f.entraron} <span className="sa-apagado">({pctDe(f.entraron, f.personas)})</span></span>,
+              <Cuenta key="c" n={f.completaron} />,
+              <Cuenta key="s" n={f.salieronAPagar} />,
             ],
           }))}
         />
       )}
+      <p className="sa-nota co-pie">
+        Para separar un anuncio del resto, su link tiene que llevar <code className="sa-codigo">utm_medium=paid</code>. Por ejemplo: <code className="sa-codigo">orbita.site/?utm_source=instagram&amp;utm_medium=paid&amp;utm_campaign=reel</code>
+      </p>
     </Card>
   )
+}
+
+/** Un cero no dice nada: queda apagado para que se vean los que sí. */
+function Cuenta({ n }: { n: number }) {
+  return <span className={n === 0 ? 'sa-apagado' : 'sa-numero'}>{n}</span>
 }
 
 // ─── 1. El embudo ────────────────────────────────────────────────────────────
 // Barras horizontales en vez de la silueta de embudo clásica: la caída entre
 // pasos es un NÚMERO que hay que poder leer, no una forma que hay que
-// interpretar. Además así es navegable con teclado y lector de pantalla, que
-// con un SVG con forma de copa no pasa.
+// interpretar. Cada barra muestra dos cosas: los que siguieron y, al lado, los que
+// se fueron al entrar a ese paso. La peor caída es lo único que va con color.
 
 function Embudo({ pasos, cargando }: { pasos: WizardFunnelStep[]; cargando: boolean }) {
   const total = pasos[0]?.sessions ?? 0
@@ -157,57 +172,26 @@ function Embudo({ pasos, cargando }: { pasos: WizardFunnelStep[]; cargando: bool
   return (
     <Card
       title="Dónde se cae la gente"
-      subtitle={peor ? `La peor caída está al entrar a "${nombrePaso(peor.stepName)}": se va el ${peor.pctCaida}% de los que venían.` : 'Cada paso, contra el total que entró al wizard.'}
+      subtitle={peor ? `La peor caída está al entrar a "${nombrePaso(peor.stepName)}": se va el ${num(peor.pctCaida)}% de los que venían.` : 'Cada paso, contra el total que entró al wizard.'}
     >
       {cargando ? <ChartSkeleton alto={280} /> : pasos.length === 0 ? (
         <Empty text="Todavía no hay visitas al wizard en este período." />
       ) : (
-        <ol style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column' }}>
-          {pasos.map((p, i) => (
-            <li key={p.step}>
-              {/* La caída va ENTRE los pasos, que es donde ocurre. */}
-              {i > 0 && (
-                <div style={{
-                  display: 'flex', alignItems: 'center', gap: 8,
-                  padding: '5px 0 5px 2px', fontSize: 12,
-                  color: p.peorPaso ? 'var(--color-error)' : 'var(--color-subtle)',
-                  fontWeight: p.peorPaso ? 600 : 500,
-                }}>
-                  <span aria-hidden="true" style={{ width: 1, height: 16, background: 'var(--color-border)', marginLeft: 3 }} />
-                  {p.peorPaso && <AlertTriangle size={13} strokeWidth={2.2} />}
-                  <span style={{ fontVariantNumeric: 'tabular-nums' }}>
-                    −{p.perdidos} {p.perdidos === 1 ? 'persona' : 'personas'} ({p.pctCaida}%)
-                  </span>
-                </div>
-              )}
-
-              <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12, marginBottom: 6 }}>
-                  <span style={{ fontSize: 13.5, color: 'var(--color-body)', fontWeight: p.peorPaso ? 600 : 500 }}>
-                    {p.step + 1}. {nombrePaso(p.stepName)}
-                  </span>
-                  <span style={{ display: 'inline-flex', alignItems: 'baseline', gap: 7, flexShrink: 0 }}>
-                    <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--color-text)', fontVariantNumeric: 'tabular-nums' }}>
-                      {p.sessions}
-                    </span>
-                    <span style={{ fontSize: 12, color: 'var(--color-subtle)', fontVariantNumeric: 'tabular-nums' }}>
-                      {p.pctDelTotal}%
-                    </span>
-                  </span>
-                </div>
-                <div style={{ height: 8, borderRadius: 999, background: 'var(--color-surface-alt)', overflow: 'hidden' }}>
-                  <div
-                    style={{
-                      width: `${total > 0 ? Math.round((p.sessions / total) * 100) : 0}%`,
-                      height: '100%', borderRadius: 999,
-                      background: p.peorPaso ? 'var(--color-error)' : 'var(--chart-1)',
-                      transition: 'width 300ms ease',
-                    }}
-                  />
-                </div>
-              </div>
-            </li>
-          ))}
+        <ol className="co-embudo">
+          {pasos.map((p, i) => {
+            const pctDelTotal = (n: number) => (total > 0 ? Math.round((n / total) * 100) : 0)
+            const ancho = pctDelTotal(p.sessions)
+            const antes = i > 0 ? pctDelTotal(pasos[i - 1].sessions) : ancho
+            return (
+              <li key={p.step} data-peor={p.peorPaso ? '' : undefined}>
+                <span className="co-paso">{p.step + 1}. {nombrePaso(p.stepName)}</span>
+                <span className="co-caida">{i > 0 && p.perdidos > 0 && <>−{num(p.perdidos)}<em> {p.perdidos === 1 ? 'persona' : 'personas'}</em> ({num(p.pctCaida)}%)</>}</span>
+                <span className="co-cuantos"><b>{num(p.sessions)}</b><small>{num(p.pctDelTotal)}%</small></span>
+                {/* El primer tramo es quién siguió; el segundo, quién se fue al entrar a este paso. */}
+                <span className="co-tramo" aria-hidden="true"><i style={{ width: `${ancho}%` }} />{antes > ancho && <u style={{ width: `${antes - ancho}%` }} />}</span>
+              </li>
+            )
+          })}
         </ol>
       )}
     </Card>
@@ -223,34 +207,38 @@ function Friccion({ datos, cargando }: { datos: WizardFriction | null; cargando:
   return (
     <Card
       title="Qué dato le cuesta más a la gente"
-      subtitle="Índice 0-100 combinando errores de validación, tiempo, abandono y reintentos. Tocá una fila para ver de dónde sale el número."
+      subtitle="Fricción de 0 a 100: junta errores de validación, tiempo, abandono y reintentos. Tocá una fila para ver de dónde sale el número."
       noPad
     >
       {cargando ? (
-        <div style={{ padding: 18 }}><ChartSkeleton alto={200} /></div>
+        <Loader />
       ) : campos.length === 0 ? (
         // Un ranking vacío es ambiguo, así que se dice POR QUÉ está vacío: no
         // es lo mismo "nadie completó nada todavía" que "hay datos pero son
         // pocos para sacar conclusiones".
-        <div style={{ padding: 18 }}>
-          <Empty
-            text={
-              (datos?.insuficientes ?? 0) > 0
-                ? `${datos!.insuficientes} ${datos!.insuficientes === 1 ? 'campo ya tiene' : 'campos ya tienen'} datos, pero ninguno llegó todavía a las ${datos!.muestraMinima} personas que hacen falta para que el número signifique algo.`
-                : 'Todavía nadie completó campos del formulario en este período. Pasar de paso sin tocar ningún campo no genera datos acá.'
-            }
-          />
-        </div>
+        <Empty
+          text={
+            (datos?.insuficientes ?? 0) > 0
+              ? `${datos!.insuficientes} ${datos!.insuficientes === 1 ? 'campo ya tiene' : 'campos ya tienen'} datos, pero ninguno llegó todavía a las ${datos!.muestraMinima} personas que hacen falta para que el número signifique algo.`
+              : 'Todavía nadie completó campos del formulario en este período. Pasar de paso sin tocar ningún campo no genera datos acá.'
+          }
+        />
       ) : (
-        <>
+        <div className="co-friccion">
           <Table
             head={['Campo', 'Paso', 'Fricción', 'Mediana', 'Con error', 'Abandonos', 'Personas']}
             alignRight={[2, 3, 4, 5, 6]}
             rows={campos.map((c) => ({
               key: c.field,
               onClick: () => setAbierto(abierto === c.field ? null : c.field),
+              movil: {
+                titulo: nombreCampo(c.field),
+                detalle: [`${nombrePaso(c.stepName)} · mediana ${c.medianaSegundos}s`, `${c.sesionesConError} con error · ${c.sesionesAbandonadas} ${c.sesionesAbandonadas === 1 ? 'abandono' : 'abandonos'}`],
+                derecha: <BarraFriccion valor={c.indiceFriccion} />,
+                pie: abierto === c.field ? <Desglose campo={c} /> : undefined,
+              },
               cells: [
-                <span key="c" style={{ fontWeight: 600 }}>{nombreCampo(c.field)}</span>,
+                <span key="c" className={abierto === c.field ? 'sa-fuerte co-elegido' : 'sa-fuerte'}>{nombreCampo(c.field)}</span>,
                 nombrePaso(c.stepName),
                 <BarraFriccion key="f" valor={c.indiceFriccion} />,
                 `${c.medianaSegundos}s`,
@@ -260,8 +248,8 @@ function Friccion({ datos, cargando }: { datos: WizardFriction | null; cargando:
               ],
             }))}
           />
-          {abierto && <Desglose campo={campos.find((c) => c.field === abierto)!} />}
-        </>
+          {abierto && <div className="sa-solo-compu"><Desglose campo={campos.find((c) => c.field === abierto)!} /></div>}
+        </div>
       )}
     </Card>
   )
@@ -279,30 +267,26 @@ function Desglose({ campo }: { campo: WizardFieldFriction }) {
   ].filter((p) => p.value > 0)
 
   return (
-    <div style={{ padding: '16px 18px', borderTop: '1px solid var(--color-border)', background: 'var(--color-surface)' }}>
-      <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--color-text)', marginBottom: 12 }}>
-        De qué está hecho el {campo.indiceFriccion} de «{nombreCampo(campo.field)}»
-      </div>
+    <div className="co-desglose">
+      <h3 className="sa-subtitulo">De qué está hecho el {num(campo.indiceFriccion)} de «{nombreCampo(campo.field)}»</h3>
       {partes.length === 0
-        ? <div style={{ fontSize: 13, color: 'var(--color-muted)' }}>Este campo no muestra fricción medible.</div>
-        : <BarDistribution items={partes} formatValue={(n) => `${n} pts`} />}
-      <div style={{ fontSize: 11.5, color: 'var(--color-subtle)', marginTop: 12 }}>
-        Sobre {campo.sesiones} personas que tocaron el campo · {campo.reintentosPromedio} ediciones promedio
-      </div>
+        ? <p className="sa-nota">Este campo no muestra fricción medible.</p>
+        : <BarDistribution partes items={partes.map((p) => ({ ...p, tono: 'var(--co-barra)' }))} formatValue={(n) => `${num(n)} pts`} />}
+      <p className="sa-nota">
+        Sobre {campo.sesiones} personas que tocaron el campo · {num(campo.reintentosPromedio)} ediciones promedio
+      </p>
     </div>
   )
 }
 
 function BarraFriccion({ valor }: { valor: number }) {
-  // Tres tramos, con etiqueta de texto además del color: el color solo no
-  // puede ser el que carga el significado.
-  const tono = valor >= 50 ? 'var(--color-error)' : valor >= 25 ? 'var(--color-warning)' : 'var(--chart-1)'
+  // Tres tramos, y el número siempre al lado: el color solo no puede ser el
+  // que carga el significado.
+  const tono = valor >= 50 ? 'red' : valor >= 25 ? 'amber' : undefined
   return (
-    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, justifyContent: 'flex-end' }}>
-      <span aria-hidden="true" style={{ width: 54, height: 6, borderRadius: 999, background: 'var(--color-surface-alt)', overflow: 'hidden', display: 'inline-block' }}>
-        <span style={{ display: 'block', width: `${Math.min(valor, 100)}%`, height: '100%', background: tono, borderRadius: 999 }} />
-      </span>
-      <span style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 700, minWidth: 30, textAlign: 'right' }}>{valor}</span>
+    <span className="co-indice" data-tono={tono}>
+      <u aria-hidden="true"><i style={{ width: `${Math.min(valor, 100)}%` }} /></u>
+      <b>{num(valor)}</b>
     </span>
   )
 }
@@ -310,9 +294,7 @@ function BarraFriccion({ valor }: { valor: number }) {
 function PctSobre({ parte, total }: { parte: number; total: number }) {
   const pct = total > 0 ? Math.round((parte / total) * 100) : 0
   return (
-    <span style={{ fontVariantNumeric: 'tabular-nums' }}>
-      {parte} <span style={{ color: 'var(--color-subtle)', fontSize: 12 }}>({pct}%)</span>
-    </span>
+    <span>{parte} <span className="sa-apagado">({pct}%)</span></span>
   )
 }
 
@@ -337,42 +319,39 @@ function SeccionIa({ ia, cargando, temas, sinClasificar, rango }: {
   const diferencia = Math.round((ia.conversionConOrbi - ia.conversionSinOrbi) * 10) / 10
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
+    <>
+      <div className="sa-ancho-y-lado sa-parejo">
       <Card
         title="Orbi en el wizard"
-        subtitle="Cuánto lo usan y si les sirve. La conversión comparada es la única métrica que dice si vale la pena."
+        subtitle="La conversión comparada es la única métrica que dice si vale la pena."
       >
-        <Grid small>
-          <Kpi label="Preguntas totales" value={String(ia.turnos)} hint={`${ia.turnosPorSesion} por persona que lo usó`} />
-          <Kpi label="Abrieron el panel" value={String(ia.aperturas)} hint={`${ia.sesionesConOrbi} llegaron a escribir`} />
+        <div className="co-cuatro"><Grid small>
+          <Kpi label="Preguntas totales" value={num(ia.turnos)} hint={`${num(ia.turnosPorSesion)} por persona que lo usó`} />
+          <Kpi label="Abrieron el panel" value={num(ia.aperturas)} hint={`${ia.sesionesConOrbi} llegaron a escribir`} />
           <Kpi
             label="Conversión con Orbi"
-            value={`${ia.conversionConOrbi}%`}
+            value={`${num(ia.conversionConOrbi)}%`}
             accent={diferencia > 0}
-            hint={`Sin Orbi: ${ia.conversionSinOrbi}% · ${diferencia >= 0 ? '+' : ''}${diferencia} puntos`}
+            hint={`Sin Orbi: ${num(ia.conversionSinOrbi)}% · ${diferencia >= 0 ? '+' : ''}${num(diferencia)} puntos`}
           />
-          <Kpi label="Respuesta (mediana)" value={`${(ia.latenciaP50Ms / 1000).toFixed(1)}s`} hint={`El 5% más lento: ${(ia.latenciaP95Ms / 1000).toFixed(1)}s`} />
-        </Grid>
+          <Kpi label="Respuesta (mediana)" value={`${(ia.latenciaP50Ms / 1000).toFixed(1).replace('.', ',')}s`} hint={`El 5% más lento: ${(ia.latenciaP95Ms / 1000).toFixed(1).replace('.', ',')}s`} />
+        </Grid></div>
 
-        <div style={{ display: 'flex', gap: 26, flexWrap: 'wrap', marginTop: 18, paddingTop: 18, borderTop: '1px solid var(--color-border)' }}>
-          <Señal
+        <div className="co-senales">
+          <Renglon
             titulo="Sugerencias que sobrevivieron"
-            valor={`${ia.pctSugerenciasQueSobrevivieron}%`}
             detalle={`${ia.sugerenciasAplicadas} aplicadas · ${ia.sugerenciasPisadas} pisadas a mano después`}
+            derecha={<strong className="sa-monto">{num(ia.pctSugerenciasQueSobrevivieron)}%</strong>}
           />
-          <Señal
+          <Renglon
             titulo="Votos de los usuarios"
-            valor={
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 14 }}>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                  <ThumbsUp size={15} strokeWidth={2.2} /> {ia.pulgarArriba}
-                </span>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: 'var(--color-error)' }}>
-                  <ThumbsDown size={15} strokeWidth={2.2} /> {ia.pulgarAbajo}
-                </span>
-              </span>
-            }
             detalle="Vota poca gente: leelo como señal de los casos fuertes, no como promedio"
+            derecha={(
+              <span className="co-votos">
+                <span><ThumbsUp size={15} strokeWidth={2} aria-hidden="true" /> {ia.pulgarArriba}<span className="sa-oculto"> a favor</span></span>
+                <span><ThumbsDown size={15} strokeWidth={2} aria-hidden="true" /> {ia.pulgarAbajo}<span className="sa-oculto"> en contra</span></span>
+              </span>
+            )}
           />
         </div>
       </Card>
@@ -380,42 +359,30 @@ function SeccionIa({ ia, cargando, temas, sinClasificar, rango }: {
       <Card
         title="De qué le habla la gente a Orbi"
         subtitle={sinClasificar > 0 ? `${sinClasificar} preguntas todavía sin clasificar (se etiquetan de madrugada).` : undefined}
+        noPad
       >
         {temas.length === 0 ? (
           <Empty text="Todavía no hay preguntas clasificadas." />
         ) : (
-          <>
-            <BarDistribution items={temas.map((t) => ({ label: TEMAS[t.topic] ?? t.topic, value: t.turnos }))} />
-            <div style={{ marginTop: 18, paddingTop: 16, borderTop: '1px solid var(--color-border)' }}>
-              <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--color-text)', marginBottom: 10 }}>
-                Y qué tan bien las responde
-              </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                {temas.map((t) => (
-                  <Pill
-                    key={t.topic}
-                    text={`${TEMAS[t.topic] ?? t.topic}: ${t.pctBienRespondidas}%`}
-                    tone={t.pctBienRespondidas >= 70 ? 'green' : t.pctBienRespondidas >= 40 ? 'amber' : 'red'}
-                  />
-                ))}
-              </div>
-            </div>
-          </>
+          <Table
+            head={['Tema', 'Preguntas', 'Bien respondidas']}
+            alignRight={[1, 2]}
+            rows={temas.map((t) => {
+              const bien = <Chip text={`${num(t.pctBienRespondidas)}%`} tone={t.pctBienRespondidas >= 70 ? 'green' : t.pctBienRespondidas >= 40 ? 'amber' : 'red'} dot />
+              const tema = TEMAS[t.topic] ?? t.topic
+              return {
+                key: t.topic,
+                movil: { titulo: <span className="co-entero">{tema}</span>, detalle: `${t.turnos} ${t.turnos === 1 ? 'pregunta' : 'preguntas'}`, derecha: <span className="sa-apilado">{bien}<span className="sa-hora">bien respondidas</span></span> },
+                cells: [<span key="t" className="sa-fuerte">{tema}</span>, t.turnos, bien],
+              }
+            })}
+          />
         )}
       </Card>
+      </div>
 
       <UltimasPreguntas rango={rango} />
-    </div>
-  )
-}
-
-function Señal({ titulo, valor, detalle }: { titulo: string; valor: React.ReactNode; detalle: string }) {
-  return (
-    <div style={{ minWidth: 200 }}>
-      <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--color-muted)', marginBottom: 6 }}>{titulo}</div>
-      <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--color-text)', fontVariantNumeric: 'tabular-nums' }}>{valor}</div>
-      <div style={{ fontSize: 11.5, color: 'var(--color-subtle)', marginTop: 4, maxWidth: 320, lineHeight: 1.4 }}>{detalle}</div>
-    </div>
+    </>
   )
 }
 
@@ -426,21 +393,35 @@ function UltimasPreguntas({ rango }: { rango: 7 | 30 | 90 | 180 }) {
 
   if (loading) return <Card title="Últimas preguntas"><Loader /></Card>
 
+  const voto = (rating: number | null) => (rating === 1
+    ? <span title="A favor" className="co-voto"><ThumbsUp size={15} strokeWidth={2} aria-label="A favor" /></span>
+    : rating === -1 ? <span title="En contra" className="co-voto sa-falta"><ThumbsDown size={15} strokeWidth={2} aria-label="En contra" /></span> : null)
+
   return (
     <Card title="Últimas preguntas" subtitle="Con mail y teléfono tapados automáticamente. Nunca se guarda lo que la gente tipea en el formulario." noPad>
       <Table
         head={['Pregunta', 'Paso', 'Tema', '¿Respondió?', 'Voto']}
         alignRight={[3, 4]}
-        rows={(data ?? []).map((q) => ({
-          key: q.id,
-          cells: [
-            <span key="q" style={{ display: 'block', maxWidth: 460, lineHeight: 1.45 }}>{q.question}</span>,
-            q.stepName ? nombrePaso(q.stepName) : '—',
-            q.topic ? (TEMAS[q.topic] ?? q.topic) : <span style={{ color: 'var(--color-subtle)' }}>sin clasificar</span>,
-            q.answeredWell === null ? '—' : <Pill text={q.answeredWell ? 'Sí' : 'No'} tone={q.answeredWell ? 'green' : 'red'} />,
-            q.rating === 1 ? <ThumbsUp size={14} strokeWidth={2.2} /> : q.rating === -1 ? <ThumbsDown size={14} strokeWidth={2.2} color="var(--color-error)" /> : '—',
-          ],
-        }))}
+        rows={(data ?? []).map((q) => {
+          const paso = q.stepName ? nombrePaso(q.stepName) : '—'
+          const tema = q.topic ? (TEMAS[q.topic] ?? q.topic) : 'sin clasificar'
+          const bien = q.answeredWell === null ? null : <Chip text={q.answeredWell ? 'Sí' : 'No'} tone={q.answeredWell ? 'green' : 'red'} dot />
+          return {
+            key: q.id,
+            movil: {
+              titulo: <span className="co-entero co-pregunta">{q.question}</span>,
+              detalle: `${paso} · ${tema}`,
+              derecha: q.answeredWell === false || q.rating ? <span className="sa-apilado">{q.answeredWell === false && <Chip text="No respondió" tone="red" dot />}{voto(q.rating)}</span> : undefined,
+            },
+            cells: [
+              <span key="q" className="co-pregunta">{q.question}</span>,
+              paso,
+              <span key="t" className={q.topic ? undefined : 'sa-apagado'}>{tema}</span>,
+              bien ?? '—',
+              voto(q.rating) ?? '—',
+            ],
+          }
+        })}
       />
     </Card>
   )

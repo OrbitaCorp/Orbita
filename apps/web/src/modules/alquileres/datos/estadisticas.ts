@@ -22,8 +22,9 @@
 //   vendieron (no se sabe desde cuándo dejaron de ofrecerse). Si solo entrara
 //   la plata, el ingreso por noche disponible saldría inflado.
 // - Sin redondear acá: la pantalla redondea al mostrar.
-import { diasEntre, sumarDias, type ISO } from '@/lib/reservas/fechas'
+import { diasEntre, moverMes, sumarDias, type ISO } from '@/lib/reservas/fechas'
 import type { Bloqueo, IngresoExterno, NegocioAlquiler, Reserva } from './index'
+import { precioDelMes } from './registros'
 
 export type Canal = 'directo' | 'sitio' | 'airbnb'
 
@@ -60,6 +61,8 @@ export interface EstadisticasEstadia {
   /** Lo ya reservado de mañana al fin del período (pesos y noches); ceros si el período ya terminó. */
   porVenir: { ingresos: number; noches: number }
   porPropiedad: NumerosDePropiedad[]
+  /** Lo de los alquileres por mes, ya sumado arriba: su precio del mes repartido entre las noches. No cuenta como estadía. */
+  porMes: { ingresos: number; noches: number }
   /**
    * Noches del tramo que Airbnb tiene reservadas (están en el calendario) y que no tienen una estadía
    * importada encima: cuentan como ocupadas, pero su plata todavía no está.
@@ -139,6 +142,24 @@ export function estadisticasDeEstadia(
     pesosDe.set(e.unidadId, { ingresos: p.ingresos + parte, noches: p.noches + enTramo })
   }
 
+  // Lo alquilado por mes: cada mes, su precio repartido entre los días de ese mes.
+  const alquiladas = n.bloqueos.filter(b => b.inquilino)
+  const porMes = { ingresos: 0, noches: 0 }
+  for (const b of alquiladas) {
+    for (let mes = moverMes(mayor(b.desde, desde), 0); mes < menor(b.hasta, finDelPeriodo); mes = moverMes(mes, 1)) {
+      const sigue = moverMes(mes, 1)
+      const porNoche = precioDelMes({ precios: b.porMes ?? [] }, mes.slice(0, 7)) / diasEntre(mes, sigue)
+      const en = (a: ISO, z: ISO) => (a < z ? nochesEn(mayor(b.desde, mes), menor(b.hasta, sigue), a, z) : 0)
+      const enTramo = en(desde, tope), despues = en(tope, finDelPeriodo)
+      porVenir.ingresos += despues * porNoche; porVenir.noches += despues
+      if (!enTramo) continue
+      const parte = enTramo * porNoche
+      porMes.ingresos += parte; porMes.noches += enTramo; ingresos += parte; nochesVendidas += enTramo
+      const p = pesosDe.get(b.unidadId) ?? { ingresos: 0, noches: 0 }
+      pesosDe.set(b.unidadId, { ingresos: p.ingresos + parte, noches: p.noches + enTramo })
+    }
+  }
+
   // Las propiedades del panel y, aparte, las que ya no están (pausadas o borradas) pero tienen estadías en el tramo.
   const queYaNoEstan = [...new Set(estadias.filter(e => !n.propiedades.some(p => p.id === e.unidadId) && nochesEn(e.entrada, e.salida, desde, tope) > 0).map(e => e.unidadId))]
   let nochesDeAirbnbSinImportar = 0
@@ -151,13 +172,14 @@ export function estadisticasDeEstadia(
     const conGanancias = new Set<ISO>()
     for (const e of n.ingresosExternos ?? []) if (e.unidadId === p.id) cadaNoche(e.entrada, e.salida, desde, tope, noche => conGanancias.add(noche))
     for (const b of bloqueos) {
+      if (b.inquilino) anotar(b.desde, b.hasta)
       if (!esEstadiaDeAirbnb(b)) continue
       anotar(b.desde, b.hasta)
       cadaNoche(b.desde, b.hasta, desde, tope, noche => { if (!conGanancias.has(noche)) nochesDeAirbnbSinImportar++ })
     }
     // No disponibles: lo que bloqueó el dueño o cerró a mano en Airbnb, salvo que igual esté ocupado.
     const cerradas = new Set<ISO>()
-    for (const b of bloqueos) if (!esEstadiaDeAirbnb(b)) cadaNoche(b.desde, b.hasta, desde, tope, noche => { if (!ocupadas.has(noche)) cerradas.add(noche) })
+    for (const b of bloqueos) if (!b.inquilino && !esEstadiaDeAirbnb(b)) cadaNoche(b.desde, b.hasta, desde, tope, noche => { if (!ocupadas.has(noche)) cerradas.add(noche) })
     const disponibles = p.vigente ? nochesDelTramo - cerradas.size : ocupadas.size
     const plata = pesosDe.get(p.id) ?? { ingresos: 0, noches: 0 }
     return {
@@ -184,8 +206,18 @@ export function estadisticasDeEstadia(
     precioPorNoche: nochesVendidas > 0 ? ingresos / nochesVendidas : null,
     ingresoPorNocheDisponible: nochesDisponibles > 0 ? ingresos / nochesDisponibles : null,
     estadiaPromedio: promedio(largos), anticipacionPromedio: promedio(anticipaciones),
-    porVenir, porPropiedad, nochesDeAirbnbSinImportar, cruces,
+    porVenir, porPropiedad, porMes, nochesDeAirbnbSinImportar, cruces,
   }
+}
+
+/** Cada noche del período y qué propiedades tienen gente (también las que vienen, con lo reservado hasta hoy): la fachada de Estadísticas. */
+export function nochesConGente(n: Pick<NegocioAlquiler, 'propiedades' | 'bloqueos' | 'ingresosExternos'>, reservas: Reserva[], desde: ISO, hasta: ISO): { fecha: ISO; ocupadas: string[] }[] {
+  const tramos = [
+    ...reservas.filter(cuenta).map(r => ({ u: r.unidadId, a: r.entrada!, z: r.salida! })),
+    ...n.bloqueos.filter(b => b.inquilino || esEstadiaDeAirbnb(b)).map(b => ({ u: b.unidadId, a: b.desde, z: b.hasta })),
+    ...(n.ingresosExternos ?? []).filter(e => e.neto > 0).map(e => ({ u: e.unidadId, a: e.entrada, z: e.salida })),
+  ]
+  return Array.from({ length: diasEntre(desde, hasta) + 1 }, (_, i) => sumarDias(desde, i)).map(fecha => ({ fecha, ocupadas: n.propiedades.filter(p => tramos.some(t => t.u === p.id && t.a <= fecha && fecha < t.z)).map(p => p.id) }))
 }
 
 /** La estadía importada que corresponde a un bloqueo de Airbnb: misma propiedad y mismas fechas. Una devuelta (neto en cero) no cuenta. */

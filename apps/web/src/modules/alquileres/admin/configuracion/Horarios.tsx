@@ -9,9 +9,20 @@
 import { useState } from 'react'
 import { DIAS_CORTOS, DIAS_SEMANA, hhmm } from '@/lib/reservas/fechas'
 import { armarBloques } from '@/lib/reservas/disponibilidad'
-import { BarraGuardar, Campo, Nota, Seccion, Selector } from '@/design-system/reservas/piezas'
-import { TIPOS } from '../../datos'
+import { BarraGuardar, Campo, Nota, Seccion } from '@/design-system/reservas/piezas'
 import { HORAS, PaginaForm, igual, type Form } from './comun'
+import { Frase, Hueco, diasTxt } from './frase'
+
+const CSS = `
+  /* Las persianas del local: arriba, abierto y con luz; abajo, cerrado. Se tocan para subirlas o bajarlas. */
+  .per { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+  .per button { appearance: none; border: 0; background: none; padding: 0; font: inherit; color: var(--color-text); cursor: pointer; border-radius: 10px; } .per b { display: block; margin-top: 7px; font-size: 14.5px; }
+  .per i { display: block; position: relative; height: 128px; border-radius: 9px 9px 4px 4px; background: linear-gradient(#FFE9B0, #FFC83D); border: 3px solid #12275A; border-top-width: 11px; overflow: hidden; } .dark .per i { border-color: #6E8FD0; }
+  .per i::before { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(#A9B6CC 0 9px, #8593AE 9px 11px); transform: translateY(-84%); transition: transform 0.25s ease; } .per button[aria-pressed='false'] i::before { transform: none; }
+  .per button[aria-pressed='false'] b { color: var(--color-body); font-weight: 500; text-decoration: line-through; }
+  .per button:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { .per i::before { transition: none; } }
+`
 
 export default function Horarios({ negocio, onGuardar, conDireccion = false }: Form & { conDireccion?: boolean }) {
   const [v, setV] = useState(negocio.apertura)
@@ -24,31 +35,11 @@ export default function Horarios({ negocio, onGuardar, conDireccion = false }: F
   const bloques = negocio.tipo === 'bloque' && s0 ? armarBloques([v.desde, v.hasta], s0.duracionBloque, s0.limpieza) : []
   const horasPorDia = (v.hasta - v.desde) / 60
   return (
-    <PaginaForm rotulo={TIPOS[negocio.tipo].label} titulo="Horarios" bajada={negocio.tipo === 'bloque' ? 'Los días que se abre y el horario dentro del que se arman los bloques de cada salón.' : 'Los días y el horario en que se puede reservar.'}>
+    <PaginaForm titulo="Horarios" conclusion={v.dias.length === 0 ? 'No abrís ningún día' : `Abrís ${diasTxt(v.dias)}`} bajada={`${horasPorDia} horas por día. Tocá una persiana para abrir o cerrar ese día.`}>
+      <style>{CSS}</style>
       <div className="rv-pila">
-        <Seccion titulo="Días y horario" bajada="Un solo tramo por día. Fuera de esto, el sitio no ofrece nada.">
-          <div className="rv-rotulo" style={{ marginBottom: 8 }}>Días</div>
-          <div className="alc-dias" role="group" aria-label="Días que abre">
-            {DIAS_CORTOS.map((d, i) => <button key={d} type="button" className="rv-chip rv-chip--borde" aria-pressed={v.dias.includes(i)} onClick={() => toggle(i)}>{d}</button>)}
-          </div>
-          <div className="rv-dos" style={{ marginTop: 14 }}>
-            <Selector label="Abre" valor={v.desde} onChange={x => setV({ ...v, desde: x, hasta: Math.max(v.hasta, x + 60) })} opciones={HORAS.slice(0, 24)} />
-            <Selector label="Cierra" valor={v.hasta} onChange={x => setV({ ...v, hasta: x })} opciones={HORAS.filter(h => h.id > v.desde)} />
-          </div>
-        </Seccion>
-        <Seccion titulo="Así queda tu semana" bajada={`${v.dias.length === 7 ? 'Todos los días' : `${v.dias.length} ${v.dias.length === 1 ? 'día' : 'días'} por semana`}, ${horasPorDia} horas por día.`}>
-          <div className="rv-lista">
-            {DIAS_SEMANA.map((d, i) => {
-              const abre = v.dias.includes(i)
-              return (
-                <div key={d} className="rv-item" style={{ padding: '9px 0' }}>
-                  <span className="rv-item-cuerpo"><span className="rv-item-titulo" style={{ fontWeight: 500, color: abre ? 'var(--color-text)' : 'var(--color-muted)' }}>{d}</span></span>
-                  <span className="rv-num" style={{ fontSize: 13, color: abre ? 'var(--color-text)' : 'var(--color-muted)' }}>{abre ? `${hhmm(v.desde)} a ${hhmm(v.hasta)}` : 'Cerrado'}</span>
-                </div>
-              )
-            })}
-          </div>
-        </Seccion>
+        <div className="per" role="group" aria-label="Días que abre">{DIAS_CORTOS.map((d, i) => <button key={d} type="button" aria-pressed={v.dias.includes(i)} aria-label={`${DIAS_SEMANA[i]}: ${v.dias.includes(i) ? 'abierto' : 'cerrado'}`} onClick={() => toggle(i)}><i aria-hidden /><b>{d}</b></button>)}</div>
+        <div className="rv-card rv-card--pad"><Frase>Abrís a las <Hueco label="A qué hora abrís" valor={v.desde} onChange={x => setV({ ...v, desde: x, hasta: Math.max(v.hasta, x + 60) })} opciones={HORAS.slice(0, 24)} formato={hhmm} /> y cerrás a las <Hueco label="A qué hora cerrás" valor={v.hasta} onChange={x => setV({ ...v, hasta: x })} opciones={HORAS.filter(h => h.id > v.desde)} formato={hhmm} /></Frase></div>
         {conDireccion && (
           <Seccion titulo="Dónde queda" bajada="La dirección que ve quien reserva en tu sitio.">
             <Campo label="Dirección" value={direccion} onChange={setDireccion} placeholder="Av. Brasil 120, Puerto Iguazú" />

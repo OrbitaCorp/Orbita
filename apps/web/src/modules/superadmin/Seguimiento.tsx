@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Search } from 'lucide-react'
+import { ChevronDown } from 'lucide-react'
 import {
   platformApi,
   type BorradorSeguimiento,
@@ -8,9 +8,10 @@ import {
   type FilaSeguimiento,
   type PlantillaSeguimiento,
 } from '@/lib/platform/api'
+import { VentanaDeCorreo } from './Correo'
 import {
-  useFetch, Card, Table, Chip, Loader, ErrorBox, Empty, ModalShell, Field, PageHeader,
-  btnGhost, btnGhostSm, btnPrimary, inputStyle,
+  useFetch, Avatar, Buscador, Card, Quien, Solapas, Table, Chip, Loader, ErrorBox, Empty, ModalShell, PageHeader,
+  btnGhost, btnGhostSm, btnPrimary,
 } from './ui'
 
 // Superadmin → Seguimiento: en qué etapa está cada tienda (la calcula la API
@@ -20,7 +21,8 @@ import {
 // uno por uno, revisándolo antes: no hay envío automático.
 
 // Color solo donde el dato lo pide: rojo lo que corta la tienda, ámbar lo que
-// está por cortarse o se frenó, verde lo que anda. El armado va en gris.
+// está por cortarse o se frenó. El armado va en texto común y lo que ya vende,
+// apagado: es a quien menos falta le hace un correo.
 const TONO: Record<EtapaSeguimiento, 'red' | 'amber' | 'green' | 'gray'> = {
   baja: 'red',
   pago_pendiente: 'red',
@@ -32,6 +34,13 @@ const TONO: Record<EtapaSeguimiento, 'red' | 'amber' | 'green' | 'gray'> = {
   sin_publicar: 'gray',
   sin_ventas: 'gray',
   vendiendo: 'green',
+}
+
+function Etapa({ etapa, nombre }: { etapa: EtapaSeguimiento; nombre: string }) {
+  const tono = TONO[etapa]
+  return tono === 'red' || tono === 'amber'
+    ? <Chip text={nombre} tone={tono} dot />
+    : <span className="me-etapa" data-bien={tono === 'green' ? '' : undefined}>{nombre}</span>
 }
 
 type Filtro = 'pendientes' | 'todas' | EtapaSeguimiento
@@ -62,8 +71,14 @@ export function TabSeguimiento({ puedeEnviar, adminEmail }: { puedeEnviar: boole
     })
   }, [filas, filtro, busqueda])
 
-  if (error) return <ErrorBox msg="No se pudo cargar el seguimiento." />
-  if (!filas || !plantillas) return <Loader />
+  if (error || !filas || !plantillas) {
+    return (
+      <div className="sa-pantalla">
+        <PageHeader title="Seguimiento" />
+        <div className="me-bandeja">{error ? <ErrorBox msg="No se pudo cargar el seguimiento." /> : <Loader />}</div>
+      </div>
+    )
+  }
 
   const cuenta = (e: EtapaSeguimiento) => filas.filter((f) => f.etapa === e).length
   const opciones: { id: Filtro; texto: string; n: number }[] = [
@@ -71,54 +86,36 @@ export function TabSeguimiento({ puedeEnviar, adminEmail }: { puedeEnviar: boole
     { id: 'todas', texto: 'Todas', n: filas.length },
     ...plantillas.map((p) => ({ id: p.etapa as Filtro, texto: p.nombre, n: cuenta(p.etapa) })).filter((o) => o.n > 0),
   ]
+  const escribir = (f: FilaSeguimiento) => (
+    <button
+      key="b"
+      type="button"
+      onClick={() => { setAviso(''); setEscribiendo(f) }}
+      disabled={!f.owner}
+      title={f.owner ? undefined : 'Este negocio no tiene un dueño con email'}
+      data-falta={f.pendiente ? '' : undefined}
+      className="ds-hover me-escribirle"
+      style={btnGhostSm}
+    >
+      Escribir
+    </button>
+  )
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+    <div className="sa-pantalla">
       <PageHeader
         title="Seguimiento"
-        subtitle="En qué etapa está cada tienda y a quién le falta un correo. Cada correo lleva un botón para que el dueño te escriba por WhatsApp."
+        subtitle="Cada correo lleva un botón para que el dueño te escriba por WhatsApp."
       />
 
       {aviso && (
-        <div role="status" style={{ padding: '10px 14px', borderRadius: 10, background: 'var(--color-success-bg)', color: 'var(--chip-success-fg)', fontSize: 13.5, fontWeight: 600 }}>
-          {aviso}
-        </div>
+        <div role="status" className="sa-aviso" data-tono="green">{aviso}</div>
       )}
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div role="group" aria-label="Filtrar por etapa" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          {opciones.map((o) => {
-            const activo = filtro === o.id
-            return (
-              <button
-                key={o.id}
-                type="button"
-                aria-pressed={activo}
-                onClick={() => setFiltro(o.id)}
-                className="ds-hover"
-                style={{
-                  ...btnGhostSm,
-                  background: activo ? 'var(--color-primary-bg)' : 'var(--color-bg)',
-                  color: activo ? 'var(--color-primary)' : 'var(--color-body)',
-                  borderColor: activo ? 'var(--color-primary)' : 'var(--color-border)',
-                }}
-              >
-                {o.texto}
-                <span style={{ fontFamily: '"Geist Mono", monospace', fontWeight: 500, color: activo ? 'var(--color-primary)' : 'var(--color-muted)' }}>{o.n}</span>
-              </button>
-            )
-          })}
-        </div>
-        <div style={{ position: 'relative', width: '100%', maxWidth: 440 }}>
-          <Search size={16} strokeWidth={1.75} style={{ position: 'absolute', left: 13, top: '50%', transform: 'translateY(-50%)', color: 'var(--color-muted)', pointerEvents: 'none' }} />
-          <input
-            value={busqueda}
-            onChange={(e) => setBusqueda(e.target.value)}
-            placeholder="Buscar por negocio, dirección web o dueño…"
-            aria-label="Buscar"
-            className="ds-field"
-            style={{ ...inputStyle, width: '100%', paddingLeft: 38 }}
-          />
+      <div className="sa-filtros">
+        <Solapas etiqueta="Filtrar por etapa" valor={filtro} onCambiar={setFiltro} opciones={opciones.map((o, i) => ({ id: o.id, texto: o.texto, cuenta: o.n, aviso: o.id === 'pendientes' && o.n > 0 ? 'sin un correo por su etapa' : undefined, aparte: i === 2 }))} />
+        <div className="sa-herramientas sa-con-aire">
+          <Buscador valor={busqueda} onCambiar={setBusqueda} placeholder="Negocio, dirección web o dueño" etiqueta="Buscar" />
         </div>
       </div>
 
@@ -131,61 +128,53 @@ export function TabSeguimiento({ puedeEnviar, adminEmail }: { puedeEnviar: boole
             alignRight={[4]}
             rows={visibles.map((f) => ({
               key: f.id,
+              movil: {
+                imagen: <Avatar nombre={f.name} size={42} />,
+                titulo: f.name,
+                detalle: [
+                  <span key="e" className="me-tira"><Etapa etapa={f.etapa} nombre={nombreEtapa(f.etapa)} /><span>{f.owner?.name ?? 'Sin dueño con email'}</span></span>,
+                  <span key="a" className="me-tira">
+                    <span>{plural(f.productos, 'producto', 'productos')}</span>
+                    <span>{plural(f.pedidos, 'pedido', 'pedidos')}</span>
+                    {f.owner && <span>{f.owner.lastAccessAt ? `entró ${hace(f.owner.lastAccessAt)}` : 'nunca entró'}</span>}
+                  </span>,
+                ],
+                alLado: true,
+                // Lo que falta y el botón que lo resuelve, en el mismo renglón.
+                pie: (
+                  <>
+                    <Ultimo fila={f} nombreEtapa={nombreEtapa} enLista />
+                    {escribir(f)}
+                  </>
+                ),
+              },
               cells: [
-                <div key="n">
-                  <div style={{ fontWeight: 600, color: 'var(--color-text)', marginBottom: 2 }}>{f.name}</div>
-                  <div style={{ fontSize: 12, color: 'var(--color-muted)' }}>
-                    {f.owner ? `${f.owner.name} · ${f.owner.email}` : 'Sin dueño con email'}
-                  </div>
-                </div>,
-                <Chip key="e" text={nombreEtapa(f.etapa)} tone={TONO[f.etapa]} dot />,
-                <div key="a" style={{ fontSize: 12.5, lineHeight: 1.5 }}>
-                  <div style={{ color: 'var(--color-body)' }}>
-                    {plural(f.productos, 'producto', 'productos')} · {plural(f.pedidos, 'pedido', 'pedidos')}
-                  </div>
-                  <div style={{ color: 'var(--color-muted)' }}>
-                    {f.owner?.lastAccessAt ? `Entró ${hace(f.owner.lastAccessAt)}` : 'Nunca entró al panel'}
-                  </div>
-                </div>,
-                f.ultimoSeguimiento ? (
-                  <div key="u" style={{ fontSize: 12.5, lineHeight: 1.5 }}>
-                    <div style={{ color: 'var(--color-body)' }}>{capitalizar(hace(f.ultimoSeguimiento.fecha))}</div>
-                    <div style={{ color: 'var(--color-muted)' }}>
-                      {nombreEtapa(f.ultimoSeguimiento.etapa)}
-                      {f.ultimoSeguimiento.cantidad > 1 ? ` · ${f.ultimoSeguimiento.cantidad} en total` : ''}
-                    </div>
-                  </div>
-                ) : <span key="u" style={{ fontSize: 12.5, color: 'var(--color-subtle)' }}>Nunca</span>,
-                <button
-                  key="b"
-                  type="button"
-                  onClick={() => { setAviso(''); setEscribiendo(f) }}
-                  disabled={!f.owner}
-                  title={f.owner ? undefined : 'Este negocio no tiene un dueño con email'}
-                  className="ds-hover"
-                  style={{ ...btnGhostSm, opacity: f.owner ? 1 : 0.5, cursor: f.owner ? 'pointer' : 'not-allowed' }}
-                >
-                  Escribir
-                </button>,
+                <Quien key="n" nombre={f.name} detalle={f.owner ? `${f.owner.name} · ${f.owner.email}` : 'Sin dueño con email'} />,
+                <Etapa key="e" etapa={f.etapa} nombre={nombreEtapa(f.etapa)} />,
+                <span key="a" className="sa-dos">
+                  <span style={{ whiteSpace: 'nowrap' }}>{plural(f.productos, 'producto', 'productos')} · {plural(f.pedidos, 'pedido', 'pedidos')}</span>
+                  <small>{f.owner?.lastAccessAt ? `Entró ${hace(f.owner.lastAccessAt)}` : 'Nunca entró al panel'}</small>
+                </span>,
+                <Ultimo key="u" fila={f} nombreEtapa={nombreEtapa} />,
+                escribir(f),
               ],
             }))}
           />
         )}
-        <div style={{ padding: '12px 18px', fontSize: 12.5, color: 'var(--color-muted)', borderTop: '1px solid var(--color-border)' }}>
+        <div className="sa-total">
           {visibles.length === 1 ? '1 tienda' : `${visibles.length} tiendas`}
           {filtro === 'pendientes' ? ' sin un correo por su etapa en los últimos 30 días' : ''}
         </div>
       </Card>
 
-      <Card title="Cómo se elige la etapa" subtitle="Se mira en este orden y gana la primera que se cumple. La demo pública no aparece.">
-        <ol style={{ margin: 0, paddingLeft: 20, display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13, lineHeight: 1.55, color: 'var(--color-body)' }}>
-          {plantillas.map((p) => (
-            <li key={p.etapa}>
-              <strong style={{ color: 'var(--color-text)' }}>{p.nombre}:</strong> {p.cuando}
-            </li>
-          ))}
+      {/* Es ayuda: queda a mano, plegada. */}
+      <details className="me-ayuda">
+        <summary>Cómo se elige la etapa <ChevronDown size={16} strokeWidth={2} aria-hidden="true" /></summary>
+        <p className="sa-nota">Se mira en este orden y gana la primera que se cumple. La demo pública no aparece.</p>
+        <ol className="sa-pasos sa-suelta">
+          {plantillas.map((p) => <li key={p.etapa}><b>{p.nombre}:</b> {p.cuando}</li>)}
         </ol>
-      </Card>
+      </details>
 
       {escribiendo && (
         <EscribirSeguimiento
@@ -198,6 +187,18 @@ export function TabSeguimiento({ puedeEnviar, adminEmail }: { puedeEnviar: boole
           onEnviado={(texto) => { setEscribiendo(null); setAviso(texto); setRecarga((k) => k + 1) }}
         />
       )}
+    </div>
+  )
+}
+
+/** El último correo que se le mandó. Si por su etapa de ahora todavía falta uno, se marca: es a quien hay que escribirle. En la lista no hay títulos de columna: se dice que es un correo. */
+function Ultimo({ fila, nombreEtapa, enLista = false }: { fila: FilaSeguimiento; nombreEtapa: (e: string | null) => string; enLista?: boolean }) {
+  const u = fila.ultimoSeguimiento
+  const texto = u ? (enLista ? `Correo ${hace(u.fecha)}` : capitalizar(hace(u.fecha))) : enLista ? 'Sin correos todavía' : 'Nunca'
+  return (
+    <div className="me-ultimo">
+      {fila.pendiente ? <Chip text={texto} tone="amber" dot title="Le falta un correo por su etapa" /> : texto}
+      {u && <small>{nombreEtapa(u.etapa)}{u.cantidad > 1 ? ` · ${u.cantidad} en total` : ''}</small>}
     </div>
   )
 }
@@ -262,81 +263,75 @@ function EscribirSeguimiento({ fila, plantillas, casillas, adminEmail, puedeEnvi
     }
   }
 
+  const desde = casillas.find((c) => c.id === senderId)
   const sinWhatsapp = !!borrador && !borrador.whatsapp
   const sinCasillas = casillas.length === 0
 
   return (
     <ModalShell title={`Seguimiento a ${fila.name}`} onClose={onClose} cerrarAlClickAfuera={false} ancho={1040}>
-      <style>{`@media (max-width: 900px) { .sg-escribir { grid-template-columns: minmax(0,1fr) !important; } }`}</style>
       {sinCasillas ? (
         <ErrorBox msg="No hay casillas de correo. Creá una en Correo → Casillas, con su número de WhatsApp." />
       ) : (
-        <div className="sg-escribir" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 22, alignItems: 'start' }}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div className="me-escribir">
+          <div className="sa-redactar">
+            <label className="sa-redactar-fila">
+              <span>Desde</span>
+              <select value={senderId} onChange={(e) => { setError(''); setSenderId(e.target.value) }}>
+                {casillas.map((c) => <option key={c.id} value={c.id}>{c.name} · {c.email}</option>)}
+              </select>
+            </label>
+            <label className="sa-redactar-fila">
+              <span>Plantilla</span>
+              <select value={etapa} onChange={(e) => { setError(''); setEtapa(e.target.value as EtapaSeguimiento) }}>
+                {plantillas.map((p) => (
+                  <option key={p.etapa} value={p.etapa}>{p.nombre}{p.etapa === fila.etapa ? ' (su etapa)' : ''}</option>
+                ))}
+              </select>
+            </label>
+            <label className="sa-redactar-fila">
+              <span>Para</span>
+              <input value={borrador?.to ?? fila.owner?.email ?? ''} readOnly />
+            </label>
+            <label className="sa-redactar-fila">
+              <span>Asunto</span>
+              <input value={asunto} onChange={(e) => setAsunto(e.target.value)} maxLength={200} />
+            </label>
+            <textarea aria-label="Mensaje" value={cuerpo} onChange={(e) => setCuerpo(e.target.value)} rows={11} />
+            <p className="sa-nota">La firma de la casilla y el botón de WhatsApp se agregan solos. Una línea en blanco separa párrafos; «- » al principio arma una lista.</p>
+          </div>
+
+          <div className="me-escribir-pie">
             {error && <ErrorBox msg={error} />}
-            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 12 }}>
-              <Field label="Desde">
-                <select value={senderId} onChange={(e) => { setError(''); setSenderId(e.target.value) }} className="ds-field" style={{ ...inputStyle, width: '100%' }}>
-                  {casillas.map((c) => <option key={c.id} value={c.id}>{c.name} · {c.email}</option>)}
-                </select>
-              </Field>
-              <Field label="Plantilla">
-                <select value={etapa} onChange={(e) => { setError(''); setEtapa(e.target.value as EtapaSeguimiento) }} className="ds-field" style={{ ...inputStyle, width: '100%' }}>
-                  {plantillas.map((p) => (
-                    <option key={p.etapa} value={p.etapa}>{p.nombre}{p.etapa === fila.etapa ? ' (su etapa)' : ''}</option>
-                  ))}
-                </select>
-              </Field>
-            </div>
-            <Field label="Para">
-              <input value={borrador?.to ?? fila.owner?.email ?? ''} readOnly className="ds-field" style={{ ...inputStyle, color: 'var(--color-muted)' }} />
-            </Field>
-            <Field label="Asunto">
-              <input value={asunto} onChange={(e) => setAsunto(e.target.value)} maxLength={200} className="ds-field" style={inputStyle} />
-            </Field>
-            <Field label="Mensaje" hint="La firma de la casilla y el botón de WhatsApp se agregan solos. Una línea en blanco separa párrafos; «- » al principio arma una lista.">
-              <textarea
-                value={cuerpo}
-                onChange={(e) => setCuerpo(e.target.value)}
-                rows={13}
-                className="ds-field"
-                style={{ ...inputStyle, height: 'auto', padding: '11px 13px', lineHeight: 1.55, resize: 'vertical' }}
-              />
-            </Field>
-            {borrador?.whatsapp && (
-              <p style={{ margin: 0, fontSize: 12.5, color: 'var(--color-muted)', lineHeight: 1.55 }}>
-                El botón «{borrador.whatsapp.texto}» abre un chat con +{borrador.whatsapp.numero} y le deja escrito: «{borrador.whatsapp.mensaje}»
-              </p>
-            )}
             {sinWhatsapp && (
               <ErrorBox msg="Esta casilla no tiene un número de WhatsApp ni un teléfono con código de país (por ejemplo +54 9 3757 123456), así que el correo no llevaría el botón. Cargalo en Correo → Casillas o elegí otra casilla." />
             )}
             {!puedeEnviar && (
-              <p style={{ margin: 0, fontSize: 12.5, color: 'var(--color-muted)' }}>Podés ver el correo, pero enviarlo es de un superadmin.</p>
+              <p className="sa-nota">Podés ver el correo, pero enviarlo es de un superadmin.</p>
             )}
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <div className="sa-acciones">
               <button type="button" onClick={onClose} className="ds-hover" style={btnGhost}>Cancelar</button>
               <button
                 type="button"
                 onClick={enviar}
                 disabled={!puedeEnviar || enviando || !borrador || sinWhatsapp}
                 className="ds-hover"
-                style={{ ...btnPrimary, opacity: !puedeEnviar || !borrador || sinWhatsapp ? 0.55 : 1 }}
+                style={btnPrimary}
               >
                 {enviando ? 'Enviando…' : 'Enviar correo'}
               </button>
             </div>
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text)' }}>Vista previa</div>
-            {html ? (
-              <iframe
-                title="Vista previa del correo"
-                srcDoc={html}
-                style={{ width: '100%', height: 620, border: '1px solid var(--color-border)', borderRadius: 12, display: 'block', background: '#fff' }}
-              />
-            ) : <Loader />}
+          <div className="me-escribir-vista">
+            <h4>Vista previa</h4>
+            <VentanaDeCorreo asunto={asunto.trim()} nombre={desde?.name ?? ''} email={desde?.email ?? ''} para={borrador?.to ?? fila.owner?.email ?? ''}>
+              {html ? <iframe title="Vista previa del correo" srcDoc={html} className="sa-hoja" /> : <Loader />}
+            </VentanaDeCorreo>
+            {borrador?.whatsapp && (
+              <p className="sa-nota">
+                El botón «{borrador.whatsapp.texto}» abre un chat con +{borrador.whatsapp.numero} y le deja escrito: «{borrador.whatsapp.mensaje}»
+              </p>
+            )}
           </div>
         </div>
       )}

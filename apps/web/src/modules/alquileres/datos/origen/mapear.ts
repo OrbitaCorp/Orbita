@@ -16,6 +16,8 @@
 //   F12 equipo y roles             equipo = []
 // Todo lo descriptivo de una propiedad o de un salón vive en `datos` del
 // recurso y se lee con cuidado: un campo con otro tipo toma su default.
+import { leerModulos } from '../modulos'
+import { leerFaltas, leerFidelidad } from '../fidelidad'
 import type { IngresoExternoApi } from './alquileresApi'
 import type { IngresoExterno } from '../index'
 import type { Bloqueo as BloqueoApi, CalendarioExterno as CalendarioApi, Config, Estado, Noches, Recurso, Reserva as ReservaApi, Servicio } from '@/lib/reservasApi/tipos'
@@ -23,7 +25,7 @@ import type { Extra } from '@/lib/reservas/precio'
 import type { Temporada, TarifaMensual } from '@/lib/reservas/estadia'
 import { fechaLarga, sumarDias, type ISO } from '@/lib/reservas/fechas'
 import {
-  RUBROS_ALQUILERES, TIPOS_PROPIEDAD, mensajesDeFabrica,
+  METODOS_DE_PAGO, RUBROS_ALQUILERES, TIPOS_PROPIEDAD, mensajesDeFabrica, type MetodoDePago,
   type Apariencia, type Apertura, type Bloqueo, type CalendarioExterno, type Cliente, type EstadoReserva, type NegocioAlquiler, type Paquete, type Propiedad,
   type Reserva, type Salon, type TipoAlquiler, type TipoPropiedad, type Unidad,
 } from '../index'
@@ -97,8 +99,8 @@ export function tipoDeRubro(subrubros: string[] | null | undefined): { tipo: Tip
 
 /**
  * El estado de la API como estado del panel. VENCIDA no se muestra (fue un
- * lugar retenido que nadie confirmó). AUSENTE va como cancelada: el panel de
- * Alquileres no tiene "no vino" (decisión provisoria, se revisa con Ingresos).
+ * lugar retenido que nadie confirmó). AUSENTE va como cancelada con `noVino`
+ * (reservaDeApi): no ocupa lugar ni cuenta como visita, y se dice "No vino".
  */
 export function estadoDeApi(estado: Estado): EstadoReserva | null {
   switch (estado) {
@@ -202,6 +204,8 @@ export function clientesDeReservas(rs: ReservaApi[]): Cliente[] {
   return [...porId.values()]
 }
 
+const esMetodo = (m: unknown): m is MetodoDePago => METODOS_DE_PAGO.some(x => x.id === m)
+
 /** Hasta cuándo se guarda el lugar de una pendiente sin ningún pago; null si no se libera sola. */
 export const plazoDeSena = (r: Pick<ReservaApi, 'estado' | 'retenidaHasta' | 'pagado'>): string | null =>
   r.estado === 'PENDIENTE' && r.pagado <= 0 ? r.retenidaHasta : null
@@ -230,6 +234,7 @@ export function reservaDeApi(r: ReservaApi, tipo: TipoAlquiler): Reserva | null 
     unidadId: r.recursoId,
     clienteId: clienteIdDe(r),
     estado,
+    ...(r.estado === 'AUSENTE' ? { noVino: true } : {}),
     creada: fechaArgentina(r.creadaEn),
     ...cuando,
     ...(r.servicioId ? { paqueteId: r.servicioId } : {}),
@@ -238,6 +243,8 @@ export function reservaDeApi(r: ReservaApi, tipo: TipoAlquiler): Reserva | null 
     sena: r.sena,
     senaPagada: r.sena > 0 && r.pagado >= r.sena,
     saldoPagado: r.pagado >= r.precio,
+    pagado: r.pagado,
+    ...(esMetodo(r.pagoMetodo) ? { pagoMetodo: r.pagoMetodo } : {}),
     ...(plazoDeSena(r) ? { seLibera: plazoDeSena(r)! } : {}),
     ...(nota ? { nota } : {}),
     ...(tipo === 'estadia' && esNumero(huespedes) && huespedes > 0 ? { huespedes } : {}),
@@ -436,6 +443,9 @@ export function negocioDeApi(p: { tipo: TipoAlquiler; rubro: string; negocio: Da
     maxFranjas: delNegocio.turno?.maxFranjas ?? primera?.maximoSeguidos ?? 1,
     unidades,
     extras: delNegocio.extras ?? [...extras.values()],
+    modulos: leerModulos(comoDatos(comoDatos(config.datos).alquileres).modulos),
+    fidelidad: leerFidelidad(comoDatos(comoDatos(config.datos).alquileres).fidelidad),
+    faltas: leerFaltas(comoDatos(comoDatos(config.datos).alquileres).faltas),
     // Los precios por horario: los de la config; si no los tiene, los de la primera cancha (el sitio no ve la config).
     reglasPrecio: delNegocio.reglasPrecio ?? campo(primera?.datos, 'reglasPrecio', esReglas, []),
     salones,

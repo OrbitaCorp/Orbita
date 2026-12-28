@@ -20,6 +20,7 @@ import { InstagramPublicacionesService } from '../instagram/instagram-publicacio
 import { InstagramComentariosService } from '../instagram/instagram-comentarios.service';
 import { ReservasMantenimientoService } from '../reservas/reservas-mantenimiento.service';
 import { ReservasRecordatoriosService } from '../reservas/reservas-recordatorios.service';
+import { AlquileresSeriesService } from '../alquileres/alquileres-series.service';
 import { WhatsappRecordatoriosService } from '../whatsapp/whatsapp-recordatorios.service';
 import { WhatsappService } from '../whatsapp/whatsapp.service';
 import { TurnosAvisosService } from '../reservas/turnos-avisos.service';
@@ -116,6 +117,8 @@ export class InternalCronController {
     // Dominios propios pendientes: se verifican solos (cada 5 minutos, colgado del mismo disparo) en vez de
     // esperar a que el dueño toque "Verificar". Opcional por la misma razón de compatibilidad con specs unitarios.
     private readonly domains?: DomainsService,
+    // Turnos fijos de Alquileres: las semanas que faltan. Opcional por la misma razón de compatibilidad con specs unitarios.
+    private readonly alquileresSeries?: AlquileresSeriesService,
     // Recordatorios de reservas por email (cada 5 minutos, colgado del mismo disparo). Último y opcional, como los anteriores.
     private readonly reservasRecordatorios?: ReservasRecordatoriosService,
     // Recordatorios por WhatsApp (con email de respaldo) y la revisión de las plantillas en Meta. Últimos y opcionales.
@@ -275,6 +278,13 @@ export class InternalCronController {
       await this.reservasMantenimiento?.cerrarEsperasPasadas();
     } catch (e) {
       this.logger.error(`Esperas de horarios pasados: no se pudo correr — ${describeError(e)}`);
+    }
+    // Turnos fijos de Alquileres: cada serie se revisa una vez por día y se le crean las semanas que faltan, de a pocas
+    // por corrida. Una que falla queda anotada en el log y no frena a las demás.
+    try {
+      await this.alquileresSeries?.extenderPendientes();
+    } catch (e) {
+      this.logger.error(`Turnos fijos de Alquileres: no se pudo correr — ${describeError(e)}`);
     }
     // Dominios propios que esperan DNS o certificado → ACTIVE apenas estén listos (ver
     // DomainsService.verificarPendientes). Mismo criterio: si falla, se anota y sigue.

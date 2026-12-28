@@ -63,7 +63,7 @@ export default function CobroOnline({ pideSena }: { pideSena: boolean }) {
   }, 'No se guardó. Probá de nuevo en un rato.')
 
   return (
-    <Seccion titulo="Cobrar la seña con Mercado Pago" bajada="La plata va directo a tu cuenta. Cuando pagan la seña, la reserva queda confirmada sola y te avisamos.">
+    <Seccion titulo="Cobrar la seña con Mercado Pago" bajada="Va directo a tu cuenta, y la reserva se confirma sola.">
       {fallo ? (
         <div>
           <p role="alert" className="rv-error" style={{ margin: '0 0 10px' }}>{fallo}</p>

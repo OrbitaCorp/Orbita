@@ -252,39 +252,43 @@ export function MarkdownInforme({ texto, className }: { texto: string; className
 // documento imprimible (paleta fija clara). Se inyectan una vez desde cada
 // contenedor con <style>.
 export const MD_CSS = `
-  .md-informe { font-size: 13.5px; line-height: 1.6; color: var(--md-fg, var(--color-body)); overflow-wrap: anywhere; }
-  .md-informe > :first-child { margin-top: 0; }
-  .md-informe p { margin: 0 0 10px; }
-  .md-informe .md-h { color: var(--md-strong, var(--color-text)); font-weight: 700; letter-spacing: -0.01em; margin: 20px 0 8px; line-height: 1.3; break-after: avoid; }
-  .md-informe .md-h1 { font-size: 18px; }
-  .md-informe .md-h2 { font-size: 15.5px; padding-bottom: 4px; border-bottom: 1px solid var(--md-border, var(--color-border)); }
-  .md-informe .md-h3 { font-size: 14px; }
-  .md-informe .md-h4 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--md-muted, var(--color-muted)); }
-  .md-informe ul, .md-informe ol { margin: 0 0 10px; padding-left: 22px; }
+  .md-informe { font-size: var(--md-letra, 15px); line-height: 1.65; color: var(--md-fg, var(--color-body)); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+  .md-informe p { margin: 0 0 0.85em; text-wrap: pretty; }
+  .md-informe strong { font-weight: 650; color: var(--md-strong, var(--color-text)); }
+  .md-informe .md-h { color: var(--md-strong, var(--color-text)); font-weight: 750; letter-spacing: -0.03em; margin: 1.9em 0 0.45em; line-height: 1.28; text-wrap: balance; break-after: avoid; }
+  .md-informe .md-h1 { font-size: 1.5em; font-weight: 800; letter-spacing: -0.042em; }
+  .md-informe .md-h2 { font-size: 1.24em; }
+  .md-informe .md-h3 { font-size: 1.04em; font-weight: 700; letter-spacing: -0.02em; }
+  .md-informe .md-h4 { font-size: 1em; font-weight: 600; letter-spacing: -0.01em; color: var(--md-muted, var(--color-muted)); }
+  .md-informe ul, .md-informe ol { margin: 0 0 1em; padding-left: 1.4em; }
   /* El preflight de Tailwind deja las listas sin viñeta ni número: sin esto,
      las listas de los informes se leían como párrafos sueltos. */
   .md-informe ul { list-style: disc; }
   .md-informe ol { list-style: decimal; }
-  .md-informe li { margin: 3px 0; }
+  .md-informe li { margin: 0.3em 0; padding-left: 0.15em; }
   .md-informe li::marker { color: var(--md-muted, var(--color-muted)); }
-  .md-informe blockquote { margin: 0 0 10px; padding: 8px 14px; border-left: 3px solid var(--md-accent, var(--color-primary)); background: var(--md-quote-bg, var(--color-surface-alt)); border-radius: 0 8px 8px 0; color: var(--md-strong, var(--color-text)); }
-  .md-informe .md-code, .md-informe pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-  .md-informe .md-code { font-size: 12px; padding: 1px 5px; border-radius: 5px; background: var(--md-code-bg, var(--color-surface-alt)); color: var(--md-strong, var(--color-text)); }
-  .md-informe pre { margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: var(--md-code-bg, var(--color-surface-alt)); border: 1px solid var(--md-border, var(--color-border)); font-size: 12px; line-height: 1.5; overflow-x: auto; white-space: pre; break-inside: avoid; }
-  .md-informe hr { border: none; border-top: 1px solid var(--md-border, var(--color-border)); margin: 16px 0; }
-  .md-informe a { color: var(--md-accent, var(--color-primary)); text-decoration: underline; text-underline-offset: 2px; }
-  .md-informe .md-img { display: block; width: 100%; overflow: hidden; border-radius: 8px; border: 1px solid var(--md-border, var(--color-border)); background: var(--md-quote-bg, var(--color-surface-alt)); }
+  .md-informe blockquote { margin: 0 0 1em; padding: 0 0 0 16px; border-left: 2px solid var(--md-raya, var(--color-border-strong)); color: var(--md-muted, var(--color-muted)); }
+  .md-informe blockquote > :last-child { margin-bottom: 0; }
+  /* Rutas y nombres de archivo, en la letra del texto: son parte de la frase. */
+  .md-informe .md-code { padding: 0.08em 0.36em; border-radius: 5px; background: var(--md-code-bg, var(--color-surface-alt)); color: var(--md-strong, var(--color-text)); font-family: inherit; font-size: 0.94em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+  .md-informe pre { margin: 0 0 1em; padding: 12px 14px; border-radius: 10px; background: var(--md-code-bg, var(--color-surface-alt)); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.84em; line-height: 1.55; overflow-x: auto; white-space: pre; break-inside: avoid; }
+  .md-informe hr { border: none; border-top: 1px solid var(--md-border, var(--color-border)); margin: 1.6em 0; }
+  .md-informe a { color: var(--md-accent, var(--color-primary)); text-decoration: underline; text-underline-offset: 3px; }
+  .md-informe .md-img { display: block; width: 100%; overflow: hidden; border-radius: 10px; border: 1px solid var(--md-border, var(--color-border)); background: var(--md-quote-bg, var(--color-surface-alt)); }
   .md-informe .md-img > img { display: block; width: 100%; height: 100%; object-fit: contain; }
   .md-informe .md-img[data-ancho="390"] { max-width: 320px; margin-inline: auto; }
   .md-informe p > .md-img { margin: 4px 0 10px; }
-  .md-informe .md-capturas { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin: 4px 0 16px; }
+  .md-informe .md-capturas { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin: 6px 0 20px; }
   .md-informe .md-captura { margin: 0; min-width: 0; break-inside: avoid; }
-  .md-informe .md-captura figcaption { margin-top: 6px; font-size: 12px; font-weight: 600; text-align: center; color: var(--md-muted, var(--color-muted)); }
+  .md-informe .md-captura figcaption { margin-top: 7px; font-size: 0.87em; text-align: center; color: var(--md-muted, var(--color-muted)); }
   @media (min-width: 768px) { .md-informe .md-capturas:not([data-una]) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-  .md-informe .md-table-wrap { overflow-x: auto; margin: 0 0 12px; border: 1px solid var(--md-border, var(--color-border)); border-radius: 10px; }
-  .md-informe table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
-  .md-informe th, .md-informe td { text-align: left; vertical-align: top; padding: 7px 10px; border-bottom: 1px solid var(--md-border, var(--color-border)); overflow-wrap: normal; }
-  .md-informe th { font-weight: 700; color: var(--md-strong, var(--color-text)); background: var(--md-quote-bg, var(--color-surface-alt)); font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.04em; }
-  .md-informe tr:last-child td { border-bottom: none; }
+  .md-informe .md-table-wrap { overflow-x: auto; margin: 0 0 1.2em; }
+  .md-informe table { border-collapse: collapse; width: 100%; font-size: 0.92em; line-height: 1.5; }
+  .md-informe th, .md-informe td { text-align: left; vertical-align: top; padding: 10px 22px 10px 0; border-bottom: 1px solid var(--md-border, var(--color-border)); overflow-wrap: normal; }
+  .md-informe :is(th, td):last-child { padding-right: 0; }
+  .md-informe th { padding-top: 0; border-bottom-color: var(--md-raya, var(--color-border-strong)); font-weight: 600; color: var(--md-strong, var(--color-text)); white-space: nowrap; }
+  .md-informe tr:last-child td { border-bottom: 0; }
   .md-informe tr { break-inside: avoid; }
+  .md-informe > :first-child { margin-top: 0; }
+  .md-informe > :last-child { margin-bottom: 0; }
 `

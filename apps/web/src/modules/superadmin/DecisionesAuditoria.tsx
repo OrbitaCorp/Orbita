@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Check, CircleSlash, MessageCircleQuestion, PencilLine, X } from 'lucide-react'
+import { Check, CircleSlash, MessageCircleQuestion, X } from 'lucide-react'
 import { platformApi, type AuditDecision, type AuditItemRow, type AuditListado } from '@/lib/platform/api'
-import { Chip, btnGhostSm } from './ui'
+import { Chip, ErrorBox } from './ui'
 import { MarkdownInforme, MD_CSS } from './MarkdownInforme'
 
 // "Qué hacemos con esto" — la pantalla para recorrer, de a uno, todo lo que
@@ -27,9 +27,9 @@ import { MarkdownInforme, MD_CSS } from './MarkdownInforme'
 
 const PREFIJO = 'decision.'
 
-const OPCIONES: { id: AuditDecision; label: string; Icono: typeof Check; tone: 'green' | 'red' | 'amber'; ayuda: string }[] = [
+const OPCIONES: { id: AuditDecision; label: string; Icono: typeof Check; tone: 'green' | 'gray' | 'amber'; ayuda: string }[] = [
   { id: 'HACER', label: 'Hacerlo', Icono: Check, tone: 'green', ayuda: 'Se hace. Queda para ejecutar.' },
-  { id: 'NO_HACER', label: 'No hacerlo', Icono: CircleSlash, tone: 'red', ayuda: 'No se hace. Queda asentado como decisión, no como pendiente.' },
+  { id: 'NO_HACER', label: 'No hacerlo', Icono: CircleSlash, tone: 'gray', ayuda: 'No se hace. Queda asentado como decisión, no como pendiente.' },
   { id: 'HABLAR', label: 'Hablarlo', Icono: MessageCircleQuestion, tone: 'amber', ayuda: 'Hace falta charlarlo antes de poder decidir.' },
 ]
 
@@ -112,124 +112,74 @@ export function DecisionesAuditoria({
     }
   }, [onCambio])
 
+  const filtro = <button type="button" onClick={() => setSoloSinDecidir((v) => !v)} aria-pressed={soloSinDecidir}>Solo sin decidir</button>
+
   return createPortal(
-    <div role="dialog" aria-modal="true" aria-label="Decisión de la auditoría" style={{ position: 'fixed', inset: 0, zIndex: 95, background: 'var(--color-surface)', overflowY: 'auto' }}>
-      <style>{`
-        ${MD_CSS}
-        .dec-opt:focus-visible, .dec-cerrar:focus-visible, .dec-tira:focus-visible {
-          outline: 2px solid var(--color-primary); outline-offset: 2px;
-        }
-        .dec-opt { transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease; }
-        .dec-tira { transition: border-color 180ms ease; }
-        .dec-tira:hover { border-color: var(--color-primary); }
-        @media (prefers-reduced-motion: reduce) {
-          .dec-opt, .dec-tira { transition: none; }
-        }
-      `}</style>
+    <div role="dialog" aria-modal="true" aria-label="Decisión de la auditoría" className="pr-capa">
+      <style>{MD_CSS}</style>
 
       {/* Barra fija: lo único que te dice cuánto falta sin scrollear. */}
-      <header style={{
-        position: 'sticky', top: 0, zIndex: 2,
-        background: 'var(--color-bg)', borderBottom: '1px solid var(--color-border)',
-        padding: '16px 24px 0',
-      }}>
-        <div style={{ maxWidth: 900, margin: '0 auto', display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
+      <header className="pr-capa-cab">
+        <div className="pr-capa-titulo">
+          <h2>Qué hacemos con esto</h2>
           <div>
-            <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700, color: 'var(--color-text)', letterSpacing: '-0.02em' }}>
-              Qué hacemos con esto
-            </h2>
-            <p style={{ margin: '5px 0 0', fontSize: 13.5, color: 'var(--color-muted)', lineHeight: 1.45, maxWidth: 620 }}>
-              Todo lo que quedó abierto y no se destraba escribiendo código. Cada uno trae la propuesta;
-              elegí qué harías y, si hace falta, por qué.
-            </p>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <button
-              type="button"
-              onClick={() => setSoloSinDecidir((v) => !v)}
-              className="ds-hover dec-cerrar"
-              style={{ ...btnGhostSm, borderColor: soloSinDecidir ? 'var(--color-primary)' : 'var(--color-border)', color: soloSinDecidir ? 'var(--color-primary)' : 'var(--color-body)' }}
-              aria-pressed={soloSinDecidir}
-            >
-              Solo sin decidir
-            </button>
-            <button type="button" onClick={onClose} aria-label="Cerrar" className="ds-hover dec-cerrar" style={{ ...btnGhostSm, width: 32, padding: 0 }}>
-              <X size={15} />
+            <span className="pr-pildoras sa-solo-compu">{filtro}</span>
+            <button type="button" onClick={onClose} aria-label="Cerrar" className="ds-hover sa-cuadro-x">
+              <X size={18} aria-hidden />
             </button>
           </div>
         </div>
-
-        <div style={{ maxWidth: 900, margin: '14px auto 0', paddingBottom: 14 }}>
-          <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12, marginBottom: 7 }}>
-            <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text)' }}>
-              {decididas} de {total} decididas
-            </span>
-            <span style={{ fontSize: 12.5, color: 'var(--color-muted)' }}>
-              {total - decididas === 0 ? 'No queda ninguna' : `Faltan ${total - decididas}`}
-            </span>
-          </div>
+        <div className="sa-medidor">
+          <b>{decididas} de {total} decididas</b>
+          <span>{total - decididas === 0 ? 'No queda ninguna' : `Faltan ${total - decididas}`}</span>
           {/* role=progressbar y no solo color: un lector de pantalla también
               tiene que poder saber cuánto falta. */}
-          <div
-            role="progressbar"
-            aria-valuenow={decididas}
-            aria-valuemin={0}
-            aria-valuemax={total}
-            aria-label="Decisiones tomadas"
-            style={{ height: 6, borderRadius: 999, background: 'var(--color-surface-alt)', overflow: 'hidden' }}
-          >
-            <div style={{ width: `${pct}%`, height: '100%', background: 'var(--color-primary)', borderRadius: 999, transition: 'width 220ms ease' }} />
+          <div role="progressbar" aria-valuenow={decididas} aria-valuemin={0} aria-valuemax={total} aria-label="Decisiones tomadas">
+            <i style={{ width: `${pct}%`, transition: 'width 220ms ease' }} />
           </div>
         </div>
       </header>
 
-      <main style={{ maxWidth: 900, margin: '0 auto', padding: '22px 24px 80px' }}>
-        {error && (
-          <div role="alert" style={{ marginBottom: 16, padding: '11px 14px', borderRadius: 10, background: 'var(--color-error-bg)', color: 'var(--chip-error-fg)', fontSize: 13, fontWeight: 600 }}>
-            {error}
-          </div>
-        )}
+      <main>
+        {error && <div style={{ marginBottom: 18 }}><ErrorBox msg={error} /></div>}
+
+        <p className="sa-nota">
+          Todo lo que quedó abierto y no se destraba escribiendo código. Cada uno trae la propuesta;
+          elegí qué harías y, si hace falta, por qué.
+        </p>
+
+        <div className="pr-pildoras sa-solo-celu">{filtro}</div>
 
         {total === 0 && (
-          <p style={{ fontSize: 14, color: 'var(--color-muted)' }}>
+          <p className="sa-nota">
             Todavía no hay ítems de decisión cargados. Se cargan con el script{' '}
-            <code>apps/api/scripts/auditoria/decisiones-16-09.cjs</code>.
+            apps/api/scripts/auditoria/decisiones-16-09.cjs.
           </p>
         )}
 
         {total > 0 && grupos.length === 0 && (
-          <p style={{ fontSize: 14, color: 'var(--color-muted)' }}>
-            Están todas decididas. Sacá el filtro para volver a verlas.
-          </p>
+          <p className="sa-nota">Están todas decididas. Sacá el filtro para volver a verlas.</p>
         )}
 
         {grupos.map((g) => {
           const sinDecidir = g.items.filter((i) => !i.decision).length
           return (
-            <section key={g.nombre} style={{ marginBottom: 34 }}>
-              <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginBottom: 12, flexWrap: 'wrap' }}>
-                <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: 'var(--color-text)' }}>
-                  {g.nombre.replace(/^Decisiones — /, '')}
-                </h3>
-                <Chip
-                  text={sinDecidir === 0 ? 'Completo' : `${sinDecidir} sin decidir`}
-                  tone={sinDecidir === 0 ? 'green' : 'gray'}
+            <section key={g.nombre} className="pr-dec-grupo">
+              <div>
+                <h3>{g.nombre.replace(/^Decisiones — /, '')}</h3>
+                <Chip text={sinDecidir === 0 ? 'Completo' : `${sinDecidir} sin decidir`} tone={sinDecidir === 0 ? 'green' : 'gray'} dot />
+              </div>
+              {g.items.map((it) => (
+                <ItemDecision
+                  key={it.id}
+                  item={it}
+                  abierto={abiertos.has(it.id) || !it.decision}
+                  guardando={guardando === it.id}
+                  onAbrir={() => setAbiertos((p) => new Set(p).add(it.id))}
+                  onElegir={(d) => void elegir(it, d)}
+                  onNota={(n) => void guardarNota(it, n)}
                 />
-              </div>
-
-              <div style={{ display: 'grid', gap: 10 }}>
-                {g.items.map((it) => (
-                  <ItemDecision
-                    key={it.id}
-                    item={it}
-                    abierto={abiertos.has(it.id) || !it.decision}
-                    guardando={guardando === it.id}
-                    onAbrir={() => setAbiertos((p) => new Set(p).add(it.id))}
-                    onElegir={(d) => void elegir(it, d)}
-                    onNota={(n) => void guardarNota(it, n)}
-                  />
-                ))}
-              </div>
+              ))}
             </section>
           )
         })}
@@ -260,54 +210,29 @@ function ItemDecision({
 
   if (!abierto && elegida) {
     return (
-      <button
-        type="button"
-        onClick={onAbrir}
-        className="dec-tira"
-        style={{
-          display: 'flex', alignItems: 'center', gap: 12, width: '100%', textAlign: 'left',
-          padding: '12px 16px', borderRadius: 12, cursor: 'pointer', fontFamily: 'inherit',
-          border: '1px solid var(--color-border)', background: 'var(--color-bg)',
-        }}
-      >
+      <button type="button" onClick={onAbrir} className="pr-dec-tira">
         <Chip text={elegida.label} tone={elegida.tone} dot />
-        <span style={{ flex: 1, minWidth: 0, fontSize: 13.5, fontWeight: 600, color: 'var(--color-text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {item.titulo}
-        </span>
-        {item.decisionPor && (
-          <span style={{ fontSize: 12, color: 'var(--color-muted)', whiteSpace: 'nowrap' }}>
-            {item.decisionPor.name}{item.decisionAt ? ` · ${fechaCorta(item.decisionAt)}` : ''}
-          </span>
-        )}
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12.5, fontWeight: 600, color: 'var(--color-primary)', whiteSpace: 'nowrap' }}>
-          <PencilLine size={13} /> Cambiar
-        </span>
+        <b>{item.titulo}</b>
+        <span>{item.decisionPor && <>{item.decisionPor.name}{item.decisionAt ? ` · ${fechaCorta(item.decisionAt)}` : ''}</>}</span>
+        <span>Cambiar</span>
       </button>
     )
   }
 
   return (
-    <article style={{
-      padding: '18px 20px', borderRadius: 14,
-      border: `1px solid ${elegida ? 'var(--color-primary)' : 'var(--color-border)'}`,
-      background: 'var(--color-bg)', boxShadow: 'var(--shadow-card)',
-    }}>
-      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 10 }}>
-        <h4 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: 'var(--color-text)', letterSpacing: '-0.01em', lineHeight: 1.35 }}>
-          {item.titulo}
-        </h4>
+    <article className="pr-dec">
+      <div className="pr-dec-cab">
+        <h4>{item.titulo}</h4>
         {elegida
           ? <Chip text={elegida.label} tone={elegida.tone} dot />
-          : <Chip text="Sin decidir" tone="gray" />}
+          : <Chip text="Sin decidir" tone="gray" dot />}
       </div>
 
-      {item.informe && <MarkdownInforme texto={item.informe} />}
+      {item.informe && <MarkdownInforme texto={item.informe} className="pr-lectura" />}
 
-      <fieldset style={{ border: 'none', margin: '16px 0 0', padding: 0 }}>
-        <legend style={{ padding: 0, marginBottom: 8, fontSize: 12.5, fontWeight: 700, color: 'var(--color-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-          Qué harías
-        </legend>
-        <div role="radiogroup" aria-label={`Qué hacer con: ${item.titulo}`} style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+      <fieldset>
+        <legend>Qué harías</legend>
+        <div role="radiogroup" aria-label={`Qué hacer con: ${item.titulo}`} className="pr-dec-opciones">
           {OPCIONES.map((o) => {
             const activa = item.decision === o.id
             return (
@@ -321,32 +246,19 @@ function ItemDecision({
                 // Volver a tocar la elegida la deshace: es la única forma de
                 // volver a "sin decidir" sin un botón más.
                 onClick={() => onElegir(activa ? null : o.id)}
-                className="ds-hover dec-opt"
-                style={{
-                  display: 'inline-flex', alignItems: 'center', gap: 7,
-                  height: 40, padding: '0 16px', borderRadius: 10,
-                  fontSize: 13.5, fontWeight: 600, fontFamily: 'inherit',
-                  cursor: guardando ? 'progress' : 'pointer',
-                  opacity: guardando ? 0.6 : 1,
-                  border: `1px solid ${activa ? 'var(--color-primary)' : 'var(--color-border)'}`,
-                  background: activa ? 'var(--color-primary-bg)' : 'var(--color-bg)',
-                  color: activa ? 'var(--chip-primary-fg)' : 'var(--color-body)',
-                }}
               >
-                <o.Icono size={15} strokeWidth={2.2} /> {o.label}
+                <o.Icono size={16} strokeWidth={2} aria-hidden /> {o.label}
               </button>
             )
           })}
         </div>
       </fieldset>
 
-      {/* La nota aparece recién cuando hay algo que justificar: 22 tarjetas con
-          un textarea vacío cada una es ruido. */}
+      {/* La nota aparece recién cuando hay algo que justificar: 22 ítems con
+          un textarea vacío cada uno es ruido. */}
       {elegida && (
-        <label style={{ display: 'block', marginTop: 14 }}>
-          <span style={{ display: 'block', marginBottom: 6, fontSize: 12.5, fontWeight: 600, color: 'var(--color-muted)' }}>
-            Por qué (opcional)
-          </span>
+        <label className="pr-dec-nota">
+          <span>Por qué <em>(opcional)</em></span>
           <textarea
             value={nota}
             onChange={(e) => setNota(e.target.value)}
@@ -355,17 +267,12 @@ function ItemDecision({
             maxLength={2000}
             placeholder="Ej: lo hablamos con Ale, va después de multi-sucursal."
             className="ds-field"
-            style={{
-              width: '100%', padding: '10px 13px', borderRadius: 10, resize: 'vertical',
-              border: '1px solid var(--color-border)', background: 'var(--color-bg)',
-              color: 'var(--color-text)', fontSize: 13.5, fontFamily: 'inherit', lineHeight: 1.5, outline: 'none',
-            }}
           />
         </label>
       )}
 
       {elegida && item.decisionPor && (
-        <p style={{ margin: '10px 0 0', fontSize: 12, color: 'var(--color-muted)' }}>
+        <p className="sa-nota">
           Lo eligió {item.decisionPor.name}{item.decisionAt ? ` el ${fechaCorta(item.decisionAt)}` : ''}
         </p>
       )}

@@ -1,17 +1,11 @@
-import { useEffect, useState } from 'react'
-import { Search } from 'lucide-react'
+import { Fragment, useEffect, useState } from 'react'
 import { platformApi, type BusinessContactRow } from '@/lib/platform/api'
 import { ROOT_DOMAIN, tenantUrl } from '@/lib/tenant'
-import { useFetch, Card, Table, Loader, ErrorBox, PageHeader, inputStyle } from './ui'
+import { useFetch, Avatar, Buscador, Card, Table, Loader, ErrorBox, PageHeader, Quien } from './ui'
 
 // Negocios para el rol MARKETING: solo cómo contactar a cada negocio y dónde está su tienda. Sin estado, suscripción,
 // ventas ni conteos, y sin ficha: el servidor tampoco se los da (GET /platform/business-contacts, ver
 // apps/api/src/platform/contactos-negocios.ts).
-
-const link: React.CSSProperties = { color: 'var(--color-primary)', textDecoration: 'none', wordBreak: 'break-all' }
-const secundario: React.CSSProperties = { fontSize: 12.5, color: 'var(--color-muted)' }
-const mono = '"Geist Mono", monospace'
-const vacio = <span style={{ color: 'var(--color-subtle)' }}>—</span>
 
 const sinArroba = (v: string) => v.replace(/^@/, '')
 const esUrl = (v: string) => /^https?:\/\//i.test(v)
@@ -22,6 +16,22 @@ const redes = (c: BusinessContactRow['contact']) =>
     c.tiktok && { red: 'TikTok', texto: esUrl(c.tiktok) ? c.tiktok : `@${sinArroba(c.tiktok)}`, url: esUrl(c.tiktok) ? c.tiktok : `https://www.tiktok.com/@${sinArroba(c.tiktok)}` },
     c.facebook && { red: 'Facebook', texto: c.facebook, url: esUrl(c.facebook) ? c.facebook : `https://www.facebook.com/${c.facebook}` },
   ].filter((r): r is { red: string; texto: string; url: string } => !!r)
+
+/**
+ * Por dónde escribirle o adónde entrar: el nombre del canal y el enlace, alineados. Se toca el renglón entero. Si no
+ * entra en uno, sigue abajo después de la arroba o de la barra, y no por la mitad de una palabra.
+ */
+function Canal({ nombre, url, principal, persona, texto }: { nombre?: string; url: string; principal?: boolean; persona?: string; texto: string }) {
+  return (
+    <a href={url} {...(!url.startsWith('mailto:') && { target: '_blank', rel: 'noreferrer' })} className="cl-canal" data-principal={principal ? '' : undefined}>
+      {nombre && <span>{nombre} </span>}
+      <b>
+        {persona && <em>{persona} </em>}
+        {(texto.match(/[^@/]+[@/]*|[@/]+/g) ?? []).map((parte, i) => <Fragment key={i}>{i > 0 && <wbr />}{parte}</Fragment>)}
+      </b>
+    </a>
+  )
+}
 
 export function TabNegociosContacto() {
   const [search, setSearch] = useState('')
@@ -34,19 +44,13 @@ export function TabNegociosContacto() {
   const { data, error } = useFetch(() => platformApi.businessContacts({ search: debounced, limit: 100 }), [debounced])
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-      <PageHeader title="Negocios" subtitle="Cómo contactar a cada negocio y la dirección de su tienda." />
+    <div className="sa-pantalla cl cl-contacto">
+      <PageHeader title="Negocios" />
 
-      <div style={{ position: 'relative', width: '100%', maxWidth: 440 }}>
-        <Search size={16} strokeWidth={1.75} style={{ position: 'absolute', left: 13, top: '50%', transform: 'translateY(-50%)', color: 'var(--color-muted)', pointerEvents: 'none' }} />
-        <input
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Buscar por nombre, dirección web, rubro o dueño…"
-          aria-label="Buscar negocios"
-          className="ds-field"
-          style={{ ...inputStyle, width: '100%', paddingLeft: 38 }}
-        />
+      <div className="sa-filtros">
+        <div className="sa-herramientas">
+          <Buscador valor={search} onCambiar={setSearch} placeholder="Nombre, dirección web, rubro o dueño" etiqueta="Buscar negocios" />
+        </div>
       </div>
 
       {error ? (
@@ -62,49 +66,52 @@ export function TabNegociosContacto() {
               const wa = b.contact.whatsapp?.replace(/\D/g, '')
               const rs = redes(b.contact)
               const tieneContacto = b.contact.email || wa || rs.length > 0
+              const contacto = (
+                <>
+                  {b.contact.email && <Canal nombre="Email" url={`mailto:${b.contact.email}`} texto={b.contact.email} />}
+                  {wa && <Canal nombre="WhatsApp" url={`https://wa.me/${wa}`} principal texto={b.contact.whatsapp ?? ''} />}
+                  {rs.map((r) => <Canal key={r.red} nombre={r.red} url={r.url} texto={r.texto} />)}
+                </>
+              )
+              // En la tabla la columna ya dice qué son; en el celular lo dice cada renglón.
+              const tienda = (nombre?: string) => (
+                <>
+                  <Canal nombre={nombre} url={tenantUrl(b.store.subdomain)} texto={`${b.store.subdomain}.${ROOT_DOMAIN}`} />
+                  {b.store.customDomains.map((d) => <Canal key={d} nombre={nombre && 'Dominio'} url={`https://${d}`} texto={d} />)}
+                </>
+              )
               return {
                 key: b.id,
+                // En el celular va todo lo del contacto: esta pantalla es para eso.
+                movil: {
+                  imagen: <Avatar nombre={b.name} size={42} />,
+                  titulo: b.name,
+                  detalle: b.industry,
+                  pie: (
+                    <div className="cl-canales">
+                      {b.owner ? <Canal nombre="Dueño/a" url={`mailto:${b.owner.email}`} persona={b.owner.name} texto={b.owner.email} /> : <span className="cl-canal"><span>Sin dueño/a</span></span>}
+                      {tieneContacto && contacto}
+                      {tienda('Tienda')}
+                    </div>
+                  ),
+                },
                 cells: [
-                  <div key="n">
-                    <div style={{ fontWeight: 600, color: 'var(--color-text)', marginBottom: 2 }}>{b.name}</div>
-                    <div style={secundario}>{b.industry}</div>
-                  </div>,
+                  <Quien key="n" nombre={b.name} detalle={b.industry} />,
                   b.owner ? (
-                    <div key="o">
-                      <div style={{ color: 'var(--color-text)', marginBottom: 2 }}>{b.owner.name}</div>
-                      <a href={`mailto:${b.owner.email}`} style={{ ...link, fontSize: 12.5 }}>{b.owner.email}</a>
+                    <div key="o" className="cl-canales">
+                      <span className="cl-suyo">{b.owner.name}</span>
+                      <Canal url={`mailto:${b.owner.email}`} texto={b.owner.email} />
                     </div>
-                  ) : <span key="o" style={{ color: 'var(--color-subtle)' }}>Sin dueño/a</span>,
-                  tieneContacto ? (
-                    <div key="c" style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 12.5 }}>
-                      {b.contact.email && <a href={`mailto:${b.contact.email}`} style={link}>{b.contact.email}</a>}
-                      {wa && (
-                        <span>
-                          <span style={{ color: 'var(--color-muted)' }}>WhatsApp </span>
-                          <a href={`https://wa.me/${wa}`} target="_blank" rel="noreferrer" style={{ ...link, fontFamily: mono }}>{b.contact.whatsapp}</a>
-                        </span>
-                      )}
-                      {rs.map((r) => (
-                        <span key={r.red}>
-                          <span style={{ color: 'var(--color-muted)' }}>{r.red} </span>
-                          <a href={r.url} target="_blank" rel="noreferrer" style={link}>{r.texto}</a>
-                        </span>
-                      ))}
-                    </div>
-                  ) : <span key="c">{vacio}</span>,
-                  <div key="t" style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 12.5, fontFamily: mono }}>
-                    <a href={tenantUrl(b.store.subdomain)} target="_blank" rel="noreferrer" style={link}>{b.store.subdomain}.{ROOT_DOMAIN}</a>
-                    {b.store.customDomains.map((d) => (
-                      <a key={d} href={`https://${d}`} target="_blank" rel="noreferrer" style={link}>{d}</a>
-                    ))}
-                  </div>,
+                  ) : <span key="o" className="sa-apagado">Sin dueño/a</span>,
+                  tieneContacto ? <div key="c" className="cl-canales">{contacto}</div> : <span key="c" className="sa-apagado">Sin datos</span>,
+                  <div key="t" className="cl-canales">{tienda()}</div>,
                 ],
               }
             })}
           />
-          <div style={{ padding: '12px 18px', fontSize: 12.5, color: 'var(--color-muted)', borderTop: '1px solid var(--color-border)' }}>
+          <p className="sa-nota sa-total">
             {data.total === 1 ? '1 negocio' : `${data.total} negocios`}{data.total > data.data.length ? ` · se muestran los primeros ${data.data.length}` : ''}
-          </div>
+          </p>
         </Card>
       )}
     </div>

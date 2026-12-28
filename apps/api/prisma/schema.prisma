@@ -174,6 +174,7 @@ model Business {
   // Alquileres: lo que se cobró afuera (Airbnb) y con qué propiedad va cada aviso, ver el bloque al final de reservas.
   alquileresIngresosExternos AlquilerIngresoExterno[]
   alquileresAvisosExternos AlquilerAvisoExterno[]
+  alquileresRegistros AlquilerRegistro[]
   // Gimnasio: lo que no es una reserva (planes, alumnos y el plan de cada alumno), ver el bloque al final.
   gimnasioPlanes       GimnasioPlan[]
   gimnasioAlumnos      GimnasioAlumno[]
@@ -4667,6 +4668,7 @@ model ReservaRecurso {
   icalExportadas  ReservaIcalExportada[]
   ingresosExternos AlquilerIngresoExterno[]
   avisosExternos  AlquilerAvisoExterno[]
+  alquileresRegistros AlquilerRegistro[]
 
   @@index([businessId, modulo])
   @@map("reservas_recursos")
@@ -4769,6 +4771,7 @@ model Reserva {
   cuenta    Customer?          @relation("ReservaCuenta", fields: [cuentaId], references: [id], onDelete: SetNull)
   historial ReservaHistorial[]
   arcaComprobantes ArcaComprobante[]
+  alquileresRegistros AlquilerRegistro[]
 
   @@unique([businessId, codigo])
   @@unique([businessId, claveIdempotencia])
@@ -5051,6 +5054,40 @@ model AlquilerAvisoExterno {
 
   @@unique([businessId, canal, nombreExterno])
   @@map("alquileres_avisos_externos")
+}
+
+// Lo que anotan los módulos de cada subrubro (un consumo, una entrada, un contrato, un turno fijo): un renglón por
+// cosa. `datos` depende de `tipo` y lo valida src/alquileres/dominio/registros.ts, que dice lo mismo que
+// apps/web/src/modules/alquileres/datos/registros.ts. La plata de una reserva sigue en la reserva.
+model AlquilerRegistro {
+  id                String   @id @default(uuid())
+  businessId        String   @map("business_id")
+  tipo              String   @db.VarChar(20)
+  estado            String   @db.VarChar(20)
+  recursoId         String?  @map("recurso_id")
+  reservaId         String?  @map("reserva_id")
+  /// AAAA-MM-DD, si es de un día (un gasto, una entrada, una limpieza).
+  fecha             String?  @db.VarChar(10)
+  /// Los que hay uno solo por reserva o por unidad: la reserva, la unidad, o la unidad y el día. La arma el servidor; null = puede haber varios.
+  clave             String?  @db.VarChar(80)
+  datos             Json
+  /// Sube en cada cambio: guardar sobre una versión vieja es 409.
+  version           Int      @default(1)
+  creadoPorMemberId String?  @map("creado_por_member_id")
+  createdAt         DateTime @default(now()) @map("created_at")
+  /// En una serie activa, además, cuándo se revisó por última vez si le faltan semanas (alquileres-series.service.ts).
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  business Business        @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  recurso  ReservaRecurso? @relation(fields: [recursoId], references: [id], onDelete: SetNull)
+  reserva  Reserva?        @relation(fields: [reservaId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, tipo, clave])
+  @@index([businessId, fecha])
+  @@index([reservaId])
+  @@index([recursoId])
+  @@index([tipo, estado, updatedAt])
+  @@map("alquileres_registros")
 }
 
 // ─── Gimnasio ────────────────────────────────────────────────────────────────

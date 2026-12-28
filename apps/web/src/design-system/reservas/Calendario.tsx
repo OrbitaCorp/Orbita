@@ -160,6 +160,8 @@ export function CalendarioRango({ mes, onMes, hoy, estadoDe, rango, onRango, sal
     requestAnimationFrame(() => raiz.current?.querySelector<HTMLButtonElement>(`[data-fecha="${f}"]`)?.focus())
   }
   const teclas = (e: KeyboardEvent<HTMLButtonElement>, fecha: ISO) => { const f = saltoDeTecla(e, fecha); if (f) irA(f) }
+  // Con la entrada elegida, el día bajo el mouse (o el foco del teclado) pinta hasta dónde llegaría. Con el dedo no hay "encima": no se usa.
+  const [encima, setEncima] = useState<ISO | null>(null)
   const { entrada, salida } = rango
   const eligiendoSalida = !!entrada && !salida
   // undefined = sin tope; null = desde esa entrada no se puede salir ningún día.
@@ -188,6 +190,8 @@ export function CalendarioRango({ mes, onMes, hoy, estadoDe, rango, onRango, sal
     if (esAntes(f, entrada)) { onRango({ entrada: f, salida: null }); return }
     onRango({ entrada, salida: f })
   }
+  const mirado = encima ?? foco
+  const hasta = eligiendoSalida && entrada && mirado && esAntes(entrada, mirado) && sePuede(mirado, estadoDe?.(mirado) ?? {}) ? mirado : null
   const activo = diaActivo(celdas, [foco, salida, entrada], f => !estadoDe?.(f).deshabilitado && !estadoDe?.(f).ocupado)
   const estadoTxt = !entrada ? 'Elegí el día de entrada' : !salida ? `Entrada el ${diaParaLeer(entrada)}. Ahora elegí el día de salida` : `Del ${diaParaLeer(entrada)} al ${diaParaLeer(salida)}, ${diasEntre(entrada, salida)} noches`
 
@@ -197,7 +201,7 @@ export function CalendarioRango({ mes, onMes, hoy, estadoDe, rango, onRango, sal
       <p className="rv-sr" aria-live="polite">{estadoTxt}</p>
       <Cabecera mes={mes} onMes={onMes} minMes={minMes} maxMes={maxMes} />
       <Encabezados />
-      <div className="rv-cal-dias">
+      <div className="rv-cal-dias" onPointerLeave={() => setEncima(null)}>
         {celdas.map(c => {
           const f = c.fecha
           const e = estadoDe?.(f) ?? {}
@@ -208,11 +212,14 @@ export function CalendarioRango({ mes, onMes, hoy, estadoDe, rango, onRango, sal
             else if (f === salida) rangoAttr = 'fin'
             else if (esAntes(entrada, f) && esAntes(f, salida)) rangoAttr = 'medio'
           } else if (entrada && f === entrada) rangoAttr = 'solo'
+          const previa = !hasta || !entrada ? undefined : f === entrada ? 'inicio' : f === hasta ? 'fin' : esAntes(entrada, f) && esAntes(f, hasta) ? 'medio' : undefined
           const papel = rangoAttr === 'inicio' || rangoAttr === 'solo' ? ', entrada' : rangoAttr === 'fin' ? ', salida' : ''
           // La entrada y la salida se leen por su papel: "ocupado" o "no disponible" ahí confundía (la salida puede caer en un día tomado).
           const estado = papel ? '' : e.aria ? `, ${e.aria}` : !libre ? ', no disponible' : ''
           return (
-            <button key={f} type="button" className="rv-cal-celda" data-fecha={f} data-fuera={!c.delMes} data-hoy={f === hoy} data-ocupado={e.ocupado && !rangoAttr ? true : undefined} data-rango={rangoAttr}
+            <button key={f} type="button" className="rv-cal-celda" data-fecha={f} data-fuera={!c.delMes} data-hoy={f === hoy} data-ocupado={e.ocupado && !rangoAttr ? true : undefined} data-rango={rangoAttr} data-previa={previa}
+              data-noches={previa === 'fin' && entrada ? `${diasEntre(entrada, f)} ${diasEntre(entrada, f) === 1 ? 'noche' : 'noches'}` : undefined}
+              onPointerEnter={ev => { if (ev.pointerType === 'mouse') setEncima(f) }}
               aria-disabled={!libre || undefined} tabIndex={f === activo ? 0 : -1}
               aria-label={`${diaParaLeer(f)}${f === hoy ? ', hoy' : ''}${papel}${estado}`}
               onClick={() => { if (libre) elegir(f) }} onKeyDown={ev => teclas(ev, f)} onFocus={() => setFoco(f)}>

@@ -11,7 +11,8 @@ import { useState } from 'react'
 import { ArrowRight, Search } from 'lucide-react'
 import { fechaCorta, hhmm } from '@/lib/reservas/fechas'
 import { pesos } from '@/lib/reservas/precio'
-import { ESTADO_RESERVA, HOY, bloquesDe, capital, clientePorId, palabrasDe, salonDe, tituloEvento, type CambioReserva, type Cliente, type NegocioAlquiler, type Reserva } from '../datos'
+import type { Cambiar } from './CambiosReserva'
+import { estadoDe, HOY, bloquesDe, capital, clientePorId, palabrasDe, salonDe, tituloEvento, type Cliente, type NegocioAlquiler, type Reserva } from '../datos'
 import { Chip, Encabezado, Filtros, Vacio } from '@/design-system/reservas/piezas'
 import { Detalle } from './Reservas'
 
@@ -22,7 +23,7 @@ interface P {
   /** El evento abierto en la ficha y cómo abrir otro o cerrar (null). */
   abierta: string | null
   onAbrir: (id: string | null) => void
-  onCambiar: (id: string, cambio: CambioReserva, aviso?: string) => void
+  onCambiar: Cambiar
 }
 
 type Filtro = 'proximos' | 'realizados' | 'cancelados' | 'todos'
@@ -109,7 +110,7 @@ export default function Eventos({ negocio, reservas, clientes, abierta, onAbrir,
                     <td data-label="Invitados" className="rv-num">{r.evento?.invitados ?? '—'}</td>
                     <td data-label="Paquete y extras">{paquete ? paquete.nombre : '—'}{r.extras.length ? ` · ${r.extras.length} ${r.extras.length === 1 ? 'extra' : 'extras'}` : ''}</td>
                     <td data-label="Saldo" className="rv-num">{r.estado === 'cancelada' ? '—' : saldo > 0 && !r.saldoPagado ? pesos(saldo) : 'Pagado'}</td>
-                    <td data-label="Estado"><Chip tono={ESTADO_RESERVA[r.estado].tono}>{ESTADO_RESERVA[r.estado].label}</Chip></td>
+                    <td data-label="Estado"><Chip tono={estadoDe(r).tono}>{estadoDe(r).label}</Chip></td>
                     <td><button type="button" className="rv-btn rv-btn--sm" onClick={() => onAbrir(r.id)} aria-label={`Ver la ficha de ${r.evento?.agasajado ?? 'este evento'}`}>Ficha <ArrowRight size={14} aria-hidden /></button></td>
                   </tr>
                 )
@@ -118,7 +119,7 @@ export default function Eventos({ negocio, reservas, clientes, abierta, onAbrir,
           </table>
         </div>
       )}
-      {reserva && <Detalle negocio={negocio} reserva={reserva} cliente={clientePorId(reserva.clienteId, clientes)} onCerrar={() => onAbrir(null)} onCambiar={onCambiar} />}
+      {reserva && <Detalle negocio={negocio} reservas={reservas} reserva={reserva} cliente={clientePorId(reserva.clienteId, clientes)} onCerrar={() => onAbrir(null)} onCambiar={onCambiar} />}
     </div>
   )
 }

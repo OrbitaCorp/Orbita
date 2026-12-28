@@ -22,6 +22,8 @@ import { diaSemana, diasEntre, sumarDias, type ISO } from '@/lib/reservas/fechas
 import { seSolapan, type Tramo } from '@/lib/reservas/solapamiento'
 import { armarBloques, bloquesLibres, type Bloque } from '@/lib/reservas/disponibilidad'
 import { precioTurnosSeguidos, redondearCien, senaDe, type Extra, type ReglaFranja } from '@/lib/reservas/precio'
+import type { ModulosElegidos } from './modulos'
+import type { ReglaDeFaltas, ReglaDeFidelidad } from './fidelidad'
 import { precioEstadia, precioMensual, salidaDeMeses, type RangoOcupado, type TarifaEstadia, type TarifaMensual } from '@/lib/reservas/estadia'
 
 // ─── El "hoy" de la demo ─────────────────────────────────────────────────────
@@ -97,9 +99,9 @@ export const RUBROS_ALQUILERES: RubroAlquiler[] = [
   // Por hora
   { key: 'canchas', tipo: 'cancha', label: 'Complejo de canchas', descripcion: 'Fútbol 5, pádel, tenis', Icon: Trophy },
   { key: 'salas-ensayo', tipo: 'cancha', label: 'Salas de ensayo', descripcion: 'Por hora, con equipos', Icon: Music, palabras: { unidad: 'sala', unidades: 'salas', genero: 'f', verbo: 'Reservar sala' } },
-  { key: 'boxes', tipo: 'cancha', label: 'Boxes y consultorios por hora', descripcion: 'Para profesionales que alquilan el espacio', Icon: Box, palabras: { unidad: 'box', unidades: 'boxes', genero: 'm', verbo: 'Reservar box' } },
+  { key: 'boxes', tipo: 'cancha', label: 'Boxes y consultorios por hora', descripcion: 'Para profesionales que alquilan el espacio', Icon: Box, palabras: { cliente: 'profesional', clientes: 'profesionales', unidad: 'box', unidades: 'boxes', genero: 'm', verbo: 'Reservar box' } },
   { key: 'estudio', tipo: 'cancha', label: 'Estudio de foto o grabación', descripcion: 'Por hora, con equipos y asistente', Icon: Camera, palabras: { unidad: 'estudio', unidades: 'estudios', genero: 'm', verbo: 'Reservar estudio' } },
-  { key: 'cowork', tipo: 'cancha', label: 'Coworking', descripcion: 'Puestos y salas por hora', Icon: Laptop, palabras: { unidad: 'espacio', unidades: 'espacios', genero: 'm', verbo: 'Reservar espacio' } },
+  { key: 'cowork', tipo: 'cancha', label: 'Coworking', descripcion: 'Puestos y salas por hora', Icon: Laptop, palabras: { cliente: 'miembro', clientes: 'miembros', unidad: 'espacio', unidades: 'espacios', genero: 'm', verbo: 'Reservar espacio' } },
   { key: 'sala-reuniones', tipo: 'cancha', label: 'Sala de reuniones', descripcion: 'Para empresas y capacitaciones', Icon: Users, palabras: { unidad: 'sala', unidades: 'salas', genero: 'f', verbo: 'Reservar sala' } },
   // Por bloque
   { key: 'salon-cumples', tipo: 'bloque', label: 'Salón de cumpleaños', descripcion: 'Infantiles, con paquetes por invitados', Icon: Cake },
@@ -229,6 +231,10 @@ export interface Bloqueo {
   calendarioId?: string
   /** Negocio real, si vino de Airbnb: allá es una reserva, o noches que el dueño cerró a mano. */
   externoTipo?: 'RESERVADO' | 'CERRADO'
+  /** Si es de un alquiler por mes (datos/contratos.ts): de quién. Su id es el del contrato. */
+  inquilino?: string
+  /** Lo que paga por mes, desde cada mes (AAAA-MM): para contar su plata por noche en Estadísticas. */
+  porMes?: { desde: string; monto: number }[]
 }
 
 export interface CalendarioExterno {
@@ -380,6 +386,12 @@ export interface NegocioAlquiler {
   pagos: Pagos
   /** El primero es quien figura como dueño del panel. */
   equipo: Persona[]
+  /** Los módulos que el dueño prendió o apagó (datos/modulos.ts). Sin esto, los de fábrica de su subrubro. */
+  modulos?: ModulosElegidos
+  /** Cada cuántas visitas hay premio, y cuál. Vale con el módulo Fidelidad prendido. Sin esto, la de fábrica. */
+  fidelidad?: ReglaDeFidelidad
+  /** Con cuántas faltas no se reserva más por el sitio. Vale con el módulo Faltas prendido. */
+  faltas?: ReglaDeFaltas
 }
 
 // ─── Reservas y clientes ─────────────────────────────────────────────────────
@@ -392,6 +404,8 @@ export const ESTADO_RESERVA: Record<EstadoReserva, { label: string; tono: 'ok' |
   completada: { label: 'Realizada', tono: 'gris' },
   cancelada: { label: 'Cancelada', tono: 'error' },
 }
+/** Cómo se dice una reserva: igual que su estado, salvo la de quien no apareció. */
+export const estadoDe = (r: Pick<Reserva, 'estado' | 'noVino'>) => (r.noVino ? { label: 'No vino', tono: 'error' as const } : ESTADO_RESERVA[r.estado])
 
 export interface Evento {
   /** Quién cumple años (o el nombre del evento). */
@@ -400,6 +414,13 @@ export interface Evento {
   invitados: number
   notas?: string
 }
+
+/** Los que festejan cumpleaños: preguntan quién cumple y la edad. En los demás (una fiesta, un quincho, una sala) se pregunta para qué es. */
+export const festejaCumples = (n: Pick<NegocioAlquiler, 'rubro'>) => n.rubro === 'salon-cumples' || n.rubro === 'pelotero'
+export const preguntaDelEvento = (n: Pick<NegocioAlquiler, 'rubro'>) =>
+  festejaCumples(n) ? { label: '¿Quién cumple?', ejemplo: 'Ej.: Olivia', ficha: 'Cumpleañero/a', falta: 'Completá quién cumple' }
+    : n.rubro === 'auditorio' ? { label: '¿Qué actividad es?', ejemplo: 'Ej.: Capacitación de ventas', ficha: 'Actividad', falta: 'Completá qué actividad es' }
+      : { label: '¿Qué se festeja?', ejemplo: 'Ej.: Casamiento de Julieta y Marcos', ficha: 'Evento', falta: 'Completá qué se festeja' }
 
 /** "Cumple de Olivia (7)" si hay edad; si no, lo que se festeja tal cual ("Aniversario de la empresa"). */
 export const tituloEvento = (e?: Evento) => (!e ? 'Evento' : e.edad ? `Cumple de ${e.agasajado} (${e.edad})` : e.agasajado || 'Evento')
@@ -414,6 +435,8 @@ export interface Reserva {
   unidadId: string
   clienteId: string
   estado: EstadoReserva
+  /** No apareció. Va siempre con estado 'cancelada': no cuenta como visita ni ocupa lugar. */
+  noVino?: boolean
   creada: ISO
   /** Por hora y por bloque: el día y el tramo. */
   fecha?: ISO
@@ -434,6 +457,12 @@ export interface Reserva {
   sena: number
   senaPagada: boolean
   saldoPagado: boolean
+  /** Cuánto pagó en total. En la demo puede no venir: sale de la seña y el saldo (pagadoDe). */
+  pagado?: number
+  /** Cómo pagó la última vez. */
+  pagoMetodo?: MetodoDePago
+  /** El total lo puso el dueño a mano: no es el de sus precios. */
+  precioAcordado?: boolean
   /** Negocio real: hasta cuándo se guarda el lugar sin la seña (instante ISO). Sin esto no se libera sola. */
   seLibera?: string
   /** Depósito de garantía (salones y alquileres por mes): cuánto y si ya se registró. */
@@ -442,8 +471,20 @@ export interface Reserva {
   nota?: string
 }
 
-/** Lo que el panel cambia de una reserva. Al cancelar una ya cobrada, `mantenerSena` dice si el negocio se queda con lo pagado. */
-export type CambioReserva = Partial<Reserva> & { mantenerSena?: boolean }
+/**
+ * Lo que el panel cambia de una reserva. Al cancelar una ya cobrada, `mantenerSena` dice si el negocio se queda con lo
+ * pagado; `pago` es lo que acaba de entrar.
+ */
+export type CambioReserva = Partial<Reserva> & { mantenerSena?: boolean; pago?: { monto: number; metodo: MetodoDePago } }
+
+export type MetodoDePago = 'EFECTIVO' | 'TRANSFERENCIA' | 'TARJETA' | 'MERCADOPAGO' | 'OTRO'
+export const METODOS_DE_PAGO: { id: MetodoDePago; label: string }[] = [
+  { id: 'TRANSFERENCIA', label: 'Transferencia' }, { id: 'EFECTIVO', label: 'Efectivo' }, { id: 'MERCADOPAGO', label: 'Mercado Pago' }, { id: 'TARJETA', label: 'Tarjeta' }, { id: 'OTRO', label: 'Otro' },
+]
+
+/** Cuánto pagó hasta ahora, en total. */
+export const pagadoDe = (r: Pick<Reserva, 'pagado' | 'total' | 'sena' | 'senaPagada' | 'saldoPagado'>): number =>
+  r.pagado ?? (r.saldoPagado ? r.total : r.senaPagada ? r.sena : 0)
 
 export interface Cliente {
   id: string
@@ -769,8 +810,10 @@ function reservasEstadia(n: NegocioAlquiler): Reserva[] {
         const precio = precioEstadia(entrada, salida, p.tarifa)
         const total = precio.total
         const sena = senaPara(n, precio.subtotal, total)
-        const pasada = d + noches <= 0
-        const estado: EstadoReserva = pasada ? (rota(k) === 0 ? 'cancelada' : 'completada') : rota(k + 2) === 1 ? 'pendiente' : 'confirmada'
+        const pasada = d + noches < 0
+        // El que sale hoy todavía está, y debe el saldo: es lo que el dueño ve en Hoy.
+        const saleHoy = d + noches === 0
+        const estado: EstadoReserva = pasada ? (rota(k) === 0 ? 'cancelada' : 'completada') : !saleHoy && rota(k + 2) === 1 ? 'pendiente' : 'confirmada'
         out.push({
           id: `re${k++}`, unidadId: p.id, clienteId: CLIENTES[(d + pi + 80) % 10].id, estado, creada: sumarDias(entrada, -(5 + rota(k) * 4)),
           entrada, salida, huespedes: Math.max(1, p.huespedes - (rota(d) % 2)), extras: [], total, sena,
@@ -872,4 +915,4 @@ export const reservasDelDia = (reservas: Reserva[], fecha: ISO) =>
  * "decime tu código" tiene que dar con la reserva. En un negocio real es el
  * que generó la API; en la demo, las últimas seis letras del id.
  */
-export const codigoDe = (r: Pick<Reserva, 'id' | 'codigo'>): string => r.codigo ?? r.id.slice(-6).toUpperCase()
+export const codigoDe = (r: Pick<Reserva, 'id' | 'codigo'>): string => r.codigo ?? r.id.replace(/\W/g, '').slice(-6).toUpperCase()

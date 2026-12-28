@@ -13,6 +13,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Maximize2, Minimize2, Monitor, Moon, Smartphone, Sun } from 'lucide-react'
 import { MARCO_DE_PREVIA, MSG_BORRADOR, MSG_FOCO, MSG_LISTA, PREVIA_QUERY, type ObjetivoPrevia } from '@/lib/sitio/previa'
+import { useMovilPlantilla } from '@/hooks/useMovilPlantilla'
 import { normalizarGuardado } from '@/lib/sitio/normalizar'
 import { CLAVE_INTRO } from '@/components/LoaderEmpuje'
 import type { SitioGuardado } from '@/lib/sitio/tipos'
@@ -42,21 +43,13 @@ function Alternar<T extends string>({ etiqueta, opciones, valor, onChange }: {
     onChange: (v: T) => void
 }) {
     return (
-        <div role="radiogroup" aria-label={etiqueta} style={{ display: 'inline-flex', padding: 2, gap: 2, borderRadius: 9, background: 'var(--color-surface)', border: '1px solid var(--color-border)' }}>
+        <div role="radiogroup" aria-label={etiqueta} className="st-alternar">
             {opciones.map(([id, nombre, contenido]) => {
                 const activa = valor === id
                 return (
                     <button
                         key={id} type="button" role="radio" aria-checked={activa} aria-label={nombre} title={nombre}
                         onClick={() => onChange(id)}
-                        className="ds-hover"
-                        data-selected={activa}
-                        style={{
-                            minWidth: 30, height: 28, padding: '0 8px', borderRadius: 7, border: 'none', fontFamily: 'inherit', fontSize: 12, fontWeight: activa ? 600 : 500,
-                            display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, whiteSpace: 'nowrap',
-                            background: activa ? 'var(--color-bg)' : 'transparent', color: activa ? 'var(--color-text)' : 'var(--color-muted)',
-                            boxShadow: activa ? '0 1px 2px rgba(15,23,42,0.12)' : 'none',
-                        }}
                     >
                         {contenido}
                     </button>
@@ -82,7 +75,10 @@ export function VistaPrevia({
     useState(saltearIntro)
     const marcoRef = useRef<HTMLDivElement>(null)
     const iframeRef = useRef<HTMLIFrameElement>(null)
-    const [dispositivo, setDispositivo] = useState<Dispositivo>('pc')
+    // En un celular arranca en la vista de celular: la de computadora, achicada a ese ancho, no se lee.
+    const enCelular = useMovilPlantilla()
+    const [elegido, setDispositivo] = useState<Dispositivo | null>(null)
+    const dispositivo: Dispositivo = elegido ?? (enCelular ? 'celular' : 'pc')
     const [oscuro, setOscuro] = useState(true)
     const [ampliada, setAmpliada] = useState(false)
     // "En el sitio hoy" vale para LA config sobre la que se eligió: tocar
@@ -102,15 +98,16 @@ export function VistaPrevia({
             const m = marcoRef.current
             if (!m || m.clientWidth === 0) return
             setAltoMarco(m.clientHeight)
-            setEscala(dispositivo === 'celular'
-                ? Math.min((m.clientWidth - 32) / ANCHO_CEL, (m.clientHeight - 32) / ALTO_CEL, 1)
-                : m.clientWidth / ANCHO_PC)
+            // Mirando desde un celular, el teléfono es este: la página va a todo el ancho y no adentro de otro dibujado.
+            setEscala(dispositivo === 'pc' ? m.clientWidth / ANCHO_PC
+                : enCelular ? m.clientWidth / ANCHO_CEL
+                    : Math.min((m.clientWidth - 32) / ANCHO_CEL, (m.clientHeight - 32) / ALTO_CEL, 1))
         }
         medir()
         const ro = new ResizeObserver(medir)
         if (marcoRef.current) ro.observe(marcoRef.current)
         return () => ro.disconnect()
-    }, [dispositivo, ampliada])
+    }, [dispositivo, ampliada, enCelular])
 
     // Lo que viaja es exactamente lo que se guardaría: la previa no puede
     // mostrar algo distinto de lo que va a quedar.
@@ -167,6 +164,7 @@ export function VistaPrevia({
     }, [ampliada])
 
     const celular = dispositivo === 'celular'
+    const conMarco = celular && !enCelular
     const src = `/?${PREVIA_QUERY}=1`
 
     return (
@@ -175,14 +173,11 @@ export function VistaPrevia({
             role={ampliada ? 'dialog' : undefined}
             aria-modal={ampliada ? true : undefined}
             aria-label={ampliada ? 'Vista previa del sitio' : undefined}
-            style={{
-                display: 'flex', flexDirection: 'column', overflow: 'hidden', background: 'var(--color-bg)',
-                ...(ampliada
-                    ? { position: 'fixed', inset: 0, zIndex: 95 }
-                    : { height: alto, minHeight: 420, borderRadius: 14, border: '1px solid var(--color-border)', boxShadow: '0 8px 32px rgba(15,23,42,0.10)' }),
-            }}
+            className="sv"
+            data-ampliada={ampliada ? '' : undefined}
+            style={ampliada ? undefined : { height: alto }}
         >
-            <div style={{ flexShrink: 0, minHeight: 44, padding: '6px 10px', borderBottom: '1px solid var(--color-border)', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <div className="sv-barra">
                 <Alternar
                     etiqueta="Tamaño de pantalla"
                     valor={dispositivo}
@@ -195,7 +190,7 @@ export function VistaPrevia({
                     onChange={v => setOscuro(v === 'oscuro')}
                     opciones={[['oscuro', 'Ver en oscuro', <Moon key="i" size={15} strokeWidth={1.8} />], ['claro', 'Ver en claro', <Sun key="i" size={15} strokeWidth={1.8} />]]}
                 />
-                <span style={{ flex: 1 }} />
+                <span className="sv-aire" />
                 {publicado && (
                     <Alternar
                         etiqueta="Qué mostrar"
@@ -209,18 +204,16 @@ export function VistaPrevia({
                     onClick={() => setAmpliada(a => !a)}
                     aria-label={ampliada ? 'Achicar la vista previa' : 'Ampliar la vista previa'}
                     title={ampliada ? 'Achicar (Esc)' : 'Ampliar'}
-                    className="ds-hover"
-                    style={{ width: 32, height: 32, borderRadius: 8, border: '1px solid var(--color-border)', background: 'var(--color-bg)', color: 'var(--color-body)', display: 'grid', placeItems: 'center', fontFamily: 'inherit' }}
+                    className="st-ico"
                 >
-                    {ampliada ? <Minimize2 size={15} strokeWidth={1.8} /> : <Maximize2 size={15} strokeWidth={1.8} />}
+                    {ampliada ? <Minimize2 size={16} strokeWidth={1.8} /> : <Maximize2 size={16} strokeWidth={1.8} />}
                 </button>
             </div>
 
             <div
                 ref={marcoRef}
-                style={celular
-                    ? { flex: 1, minHeight: 0, overflow: 'hidden', background: 'var(--color-surface-alt)', display: 'grid', placeItems: 'center', position: 'relative' }
-                    : { flex: 1, minHeight: 0, overflow: 'hidden', background: '#000', position: 'relative' }}
+                className="sv-marco"
+                data-celular={conMarco ? '' : undefined}
             >
                 {/* El iframe vive SIEMPRE adentro de la misma caja, y entre
                     computadora y celular solo cambian los estilos: si cambiara
@@ -229,7 +222,7 @@ export function VistaPrevia({
                     YA achicado, porque `transform` no ocupa lugar en el layout y
                     sin eso el teléfono no queda centrado. */}
                 <div
-                    style={celular
+                    style={conMarco
                         ? { width: ANCHO_CEL * escala, height: ALTO_CEL * escala, borderRadius: 26 * escala, overflow: 'hidden', border: '1px solid var(--color-border)', boxShadow: '0 8px 28px rgba(15,23,42,0.18)', background: '#000', flexShrink: 0 }
                         : { width: '100%', height: '100%', overflow: 'hidden', background: '#000' }}
                 >
@@ -241,13 +234,13 @@ export function VistaPrevia({
                         title="Vista previa de orbita.site"
                         style={{
                             width: celular ? ANCHO_CEL : ANCHO_PC,
-                            height: celular ? ALTO_CEL : altoMarco / (escala || 1),
+                            height: conMarco ? ALTO_CEL : altoMarco / (escala || 1),
                             border: 'none', display: 'block', transformOrigin: 'top left', transform: `scale(${escala})`, background: '#000',
                         }}
                     />
                 </div>
                 {!lista && (
-                    <div aria-live="polite" style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', background: celular ? 'transparent' : '#000', color: '#94a3b8', fontSize: 13, pointerEvents: 'none' }}>
+                    <div aria-live="polite" style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', background: conMarco ? 'transparent' : '#000', color: '#94a3b8', fontSize: 13, pointerEvents: 'none' }}>
                         Cargando orbita.site…
                     </div>
                 )}

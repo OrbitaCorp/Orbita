@@ -8,6 +8,7 @@ import { SIN_LA_SENA, plazoDeLaSena } from './dominio/plazo-sena';
 import { DisponibilidadService, type Modo, type ReglasDelRecurso } from './disponibilidad.service';
 import { ReservasAvisosService } from './reservas-avisos.service';
 import { ReservasAvanzadoService } from './reservas-avanzado.service';
+import { ReservasFaltasService } from './reservas-faltas.service';
 import { ReservasPuntosService } from './reservas-puntos.service';
 import { desdeDonde, ETIQUETA, mensajeTransicion, OCUPAN } from './dominio/estados';
 import { aperturaDelDia, horarioEfectivo, sesionesDelDia, type HorarioSemanal } from './dominio/horario';
@@ -18,6 +19,7 @@ import { precioDeEstadia, tarifaDeAlojamiento } from './dominio/estadia';
 import { diasEntre, esFecha, fechaYMinutos, instante, MINUTOS_DIA } from './dominio/tiempo';
 import { generarCodigo, generarToken } from './dominio/codigos';
 import { sinClavesDeModulo } from './dominio/datos-del-modulo';
+import { esDeUnaSerie, SEGUIDOS_DE_UN_TURNO_FIJO } from './dominio/turnos-fijos';
 import { tomarRecurso as tomarFilaDelRecurso, type FilaRecurso } from './candado';
 import type { PedidoReservaDto } from './dto/reservas.dto';
 import { ClienteDeReservasDto, miReservaDto, MisReservasDto, PoliticaDto, ResumenDto, ResumenRecursoDto } from './reservas.types';
@@ -74,6 +76,8 @@ export interface OpcionesCrear {
   notaInterna?: string;
   fueraDeHorario?: boolean;
   precioManual?: number;
+  /** Cuántas franjas seguidas entran, en vez de las del recurso. Lo dice solo un turno fijo (dominio/turnos-fijos.ts): no viene en ningún DTO. */
+  seguidos?: number;
 }
 
 export type SenaAlCancelar = 'DEVUELTA' | 'PERDIDA' | 'SIN_SENA';
@@ -143,6 +147,8 @@ export class ReservasService {
     @Optional() private readonly avanzado?: ReservasAvanzadoService,
     // Los puntos que suma un turno atendido. Opcional por lo mismo.
     @Optional() private readonly puntos?: ReservasPuntosService,
+    // El módulo «Faltas» de Alquileres. Opcional por lo mismo.
+    @Optional() private readonly faltas?: ReservasFaltasService,
   ) {}
 
   // ─── Resolver qué se pide ──────────────────────────────────────────────────
@@ -158,10 +164,11 @@ export class ReservasService {
     pedido: PedidoReservaDto,
     modo: Modo,
     ahora: Date,
-    opciones: { fueraDeHorario?: boolean; precioManual?: number } = {},
+    /** `desdeAntes`: cuándo empieza la reserva que se está moviendo. Si no cambia, puede haber empezado hace días (alargar una estadía en curso). */
+    opciones: { fueraDeHorario?: boolean; precioManual?: number; desdeAntes?: Date; seguidos?: number } = {},
   ): Promise<PedidoResuelto> {
     if (!esFecha(pedido.fecha) || (pedido.fechaHasta && !esFecha(pedido.fechaHasta))) throw new BadRequestException('Esa fecha no existe.');
-    const reglas = await this.disponibilidad.reglasDe(businessId, pedido.modulo, pedido.recursoId, pedido.servicioId, pedido.duracionMinutos);
+    const reglas = await this.disponibilidad.reglasDe(businessId, pedido.modulo, pedido.recursoId, pedido.servicioId, pedido.duracionMinutos, opciones.seguidos);
     const { config, recurso, servicio } = reglas;
     if (modo === 'publico' && !config.activo) throw new NotFoundException('Las reservas online están pausadas por el momento.');
     if (!recurso.activo) throw new BadRequestException(`${recurso.nombre} no está disponible por el momento.`);
@@ -217,7 +224,7 @@ export class ReservasService {
       if (diasEntre(fechaYMinutos(ahora).fecha, pedido.fecha) > config.anticipacionMaximaDias) {
         throw new BadRequestException(`Se puede reservar hasta ${config.anticipacionMaximaDias} días adelante.`);
       }
-    } else if (inicio.getTime() < ahora.getTime() - 24 * HORA_MS) {
+    } else if (inicio.getTime() < ahora.getTime() - 24 * HORA_MS && inicio.getTime() !== opciones.desdeAntes?.getTime()) {
       throw new BadRequestException('Ese horario ya pasó.');
     }
 
@@ -259,7 +266,7 @@ export class ReservasService {
       if (repetida) return repetida;
     }
     const modo: Modo = o.origen === 'PANEL' ? 'panel' : 'publico';
-    const p = await this.resolverPedido(businessId, pedido, modo, ahora, { fueraDeHorario: o.fueraDeHorario, precioManual: o.precioManual });
+    const p = await this.resolverPedido(businessId, pedido, modo, ahora, { fueraDeHorario: o.fueraDeHorario, precioManual: o.precioManual, seguidos: o.seguidos });
     // Desde el sitio, `datos` llega sin lo que escribe un módulo con sus reglas (datos.gimnasio: con qué se pagó un
     // lugar). El panel lo trae solo por GimnasioService; la ruta del motor en el panel lo saca antes (controlador).
     const datosDelPedido = o.origen === 'TIENDA' ? sinClavesDeModulo(pedido.datos) : pedido.datos;
@@ -276,6 +283,8 @@ export class ReservasService {
     if (o.estado !== 'RETENIDA' && !cliente) throw new BadRequestException('Elegí un cliente o cargá sus datos.');
     if (cliente && o.origen === 'TIENDA') await this.verificarTope(businessId, config.maximoActivasPorCliente, cliente, ahora);
     if (cliente && !clienteId) clienteId = await this.vincularCliente(businessId, cliente);
+    // Alquileres: quien juntó faltas o fue bloqueado no reserva solo por el sitio (reservas-faltas.service.ts).
+    if (cliente && o.origen === 'TIENDA' && pedido.modulo === 'ALQUILERES') await this.faltas?.exigirQuePueda(businessId, config.datos, { clienteId, telefono: cliente.telefono, email: cliente.email }, ahora);
 
     // Turnos con la persona ya identificada: el canje de la tarjeta y la regla de faltas (reservas-avanzado.service.ts).
     // Una retenida todavía no tiene a nadie: se aplica al confirmarla (confirmarRetenida).
@@ -416,6 +425,7 @@ export class ReservasService {
     const config = await this.catalogo.configOFalla(businessId, r.modulo);
     await this.verificarTope(businessId, config.maximoActivasPorCliente, cliente, ahora, r.id);
     const clienteId = clienteIdSesion ?? (await this.vincularCliente(businessId, cliente));
+    if (r.modulo === 'ALQUILERES') await this.faltas?.exigirQuePueda(businessId, config.datos, { clienteId, telefono: cliente.telefono, email: cliente.email }, ahora);
     // Recién acá se sabe quién es: el canje de la tarjeta y la regla de faltas de Turnos (como en crear).
     const aj = this.avanzado && r.modulo === 'TURNOS' && clienteId
       ? await this.avanzado.ajustar(businessId, config.datos, { clienteId, servicioId: r.servicioId, precio: Number(r.precio), sena: Number(r.sena), origen: 'TIENDA', salvo: r.id })
@@ -464,7 +474,7 @@ export class ReservasService {
   async cancelar(
     businessId: string,
     quien: { id: string } | { token: string },
-    o: { actor: ReservaActor; memberId?: string; motivo?: string; mantenerSena?: boolean; version?: number; /** Solo si sigue pendiente, sin ningún pago y con el plazo de la seña vencido. */ siVencioLaSena?: boolean },
+    o: { actor: ReservaActor; memberId?: string; motivo?: string; mantenerSena?: boolean; version?: number; /** Solo si sigue pendiente, sin ningún pago y con el plazo de la seña vencido. */ siVencioLaSena?: boolean; /** Solo si no tiene ningún pago (un turno fijo que termina): si justo entró uno, 409 y no se toca. */ soloSinPagos?: boolean },
     ahora = new Date(),
   ): Promise<{ reserva: Reserva; sena: SenaAlCancelar; promovida: Reserva | null }> {
     const r = 'id' in quien ? await this.porIdOFalla(businessId, quien.id) : await this.porTokenOFalla(businessId, quien.token);
@@ -494,6 +504,7 @@ export class ReservasService {
             id: r.id, businessId, estado: { in: [...OCUPAN] }, ...(o.version ? { version: o.version } : {}),
             // Lo repite acá, con el candado: si justo entró el pago o la confirmaron, no se toca.
             ...(o.siVencioLaSena ? { ...SIN_LA_SENA, retenidaHasta: { lt: ahora } } : {}),
+            ...(o.soloSinPagos ? { pagado: 0 } : {}),
           },
           data: { estado: 'CANCELADA', canceladaEn: ahora, canceladaPor: o.actor, motivoCancelacion: o.motivo ?? null, retenidaHasta: null, version: { increment: 1 } },
         });
@@ -530,7 +541,7 @@ export class ReservasService {
   async reprogramar(
     businessId: string,
     quien: { id: string } | { token: string },
-    cambio: { fecha: string; inicioMinutos?: number; fechaHasta?: string; recursoId?: string; fueraDeHorario?: boolean; version?: number },
+    cambio: { fecha: string; inicioMinutos?: number; fechaHasta?: string; recursoId?: string; fueraDeHorario?: boolean; precio?: number; version?: number },
     o: { actor: ReservaActor; memberId?: string },
     ahora = new Date(),
   ): Promise<Reserva> {
@@ -561,16 +572,18 @@ export class ReservasService {
       },
       modo,
       ahora,
-      { fueraDeHorario: o.actor === 'NEGOCIO' ? cambio.fueraDeHorario : false },
+      o.actor === 'NEGOCIO' ? { fueraDeHorario: cambio.fueraDeHorario, precioManual: cambio.precio, desdeAntes: r.inicio, seguidos: esDeUnaSerie(r.claveIdempotencia) ? SEGUIDOS_DE_UN_TURNO_FIJO : undefined } : { fueraDeHorario: false },
     ).catch((e) => {
       // Un servicio borrado después de reservar no impide mover el turno.
       if (e instanceof NotFoundException && servicioSnap?.id) throw new BadRequestException('El servicio de esta reserva ya no existe: cancelala y creá una nueva.');
       throw e;
     });
-    if (p.inicio.getTime() === r.inicio.getTime() && p.fin.getTime() === r.fin.getTime() && recursoId === r.recursoId) return r;
+    const precioAcordado = o.actor === 'NEGOCIO' ? cambio.precio : undefined;
+    const seMueve = p.inicio.getTime() !== r.inicio.getTime() || p.fin.getTime() !== r.fin.getTime() || recursoId !== r.recursoId;
+    if (!seMueve && (precioAcordado === undefined || precioAcordado === Number(r.precio))) return r;
     // El precio solo se recalcula en un alojamiento, si el total de las noches nuevas es otro (más o menos noches,
-    // otra temporada, un fin de semana); lo demás queda como se pactó.
-    const precioNuevo = recursoViejo.tipo === 'ALOJAMIENTO' && p.precio !== Number(r.precio) ? p.precio : null;
+    // otra temporada, un fin de semana) o si el negocio puso otro a mano; lo demás queda como se pactó.
+    const precioNuevo = (recursoViejo.tipo === 'ALOJAMIENTO' || precioAcordado !== undefined) && p.precio !== Number(r.precio) ? p.precio : null;
 
     try {
       const movida = await this.prisma.$transaction(
@@ -592,8 +605,11 @@ export class ReservasService {
           if (res.count === 0) return null;
           await tx.reservaHistorial.create({
             data: {
-              businessId, reservaId: r.id, de: r.estado, a: r.estado, quien: o.actor, memberId: o.memberId ?? null, motivo: 'Reprogramada.',
-              datos: { antes: { recursoId: r.recursoId, inicio: r.inicio.toISOString(), fin: r.fin.toISOString() }, despues: { recursoId, inicio: p.inicio.toISOString(), fin: p.fin.toISOString() } },
+              businessId, reservaId: r.id, de: r.estado, a: r.estado, quien: o.actor, memberId: o.memberId ?? null, motivo: seMueve ? 'Reprogramada.' : 'Cambio de precio.',
+              datos: {
+                antes: { recursoId: r.recursoId, inicio: r.inicio.toISOString(), fin: r.fin.toISOString(), ...(precioNuevo !== null ? { precio: Number(r.precio) } : {}) },
+                despues: { recursoId, inicio: p.inicio.toISOString(), fin: p.fin.toISOString(), ...(precioNuevo !== null ? { precio: precioNuevo } : {}) },
+              },
             },
           });
           return tx.reserva.findFirstOrThrow({ where: { id: r.id, businessId } });
@@ -605,8 +621,10 @@ export class ReservasService {
         throw new ConflictException(cambio.version && actual.version !== cambio.version ? 'La reserva cambió mientras la mirabas. Volvé a cargarla.' : `La reserva está ${ETIQUETA[actual.estado]}: no se puede mover.`);
       }
       if (o.actor === 'NEGOCIO') {
-        await this.audit?.registrar({ businessId, memberId: o.memberId, entityType: 'reserva', entityId: r.id, action: 'UPDATE', changes: [{ field: 'inicio', before: r.inicio, after: movida.inicio }, { field: 'recursoId', before: r.recursoId, after: movida.recursoId }] });
+        await this.audit?.registrar({ businessId, memberId: o.memberId, entityType: 'reserva', entityId: r.id, action: 'UPDATE', changes: [{ field: 'inicio', before: r.inicio, after: movida.inicio }, { field: 'recursoId', before: r.recursoId, after: movida.recursoId }, ...(precioNuevo !== null ? [{ field: 'precio', before: Number(r.precio), after: precioNuevo }] : [])] });
       }
+      // Solo cambió el precio: nadie cambió de fecha ni de lugar, así que no hay nada que avisar como un cambio de horario.
+      if (!seMueve) return movida;
       void this.avisos.reprogramada(movida, p.reglas.recurso.nombre, { inicio: r.inicio, fin: r.fin });
       if (o.actor === 'CLIENTE') await this.avisos.alNegocio?.('reserva_reprogramada', movida, p.reglas.recurso.nombre, { inicio: r.inicio, fin: r.fin });
       else if (movida.recursoId === r.recursoId) await this.avisos.alEquipo?.('reserva_reprogramada', movida, p.reglas.recurso.nombre, o.memberId ?? null, { antes: { inicio: r.inicio, fin: r.fin }, titulo: 'Se cambió un turno' });
@@ -849,6 +867,8 @@ export class ReservasService {
     const yaEsta = await yaEspera(this.prisma);
     if (yaEsta) return { espera: yaEsta, yaEstaba: true };
     const vinculado = clienteId ?? (await this.vincularCliente(businessId, d.cliente));
+    // El que está frenado tampoco entra por la lista de espera: de ahí el lugar se da solo.
+    if (d.modulo === 'ALQUILERES' && o.modo !== 'panel') await this.faltas?.exigirQuePueda(businessId, config.datos, { clienteId: vinculado, telefono, email }, ahora);
     const resultado = await this.prisma.$transaction(
       async (tx) => {
         await this.tomarRecurso(tx, businessId, d.recursoId);

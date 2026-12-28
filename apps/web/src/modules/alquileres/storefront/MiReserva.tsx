@@ -21,10 +21,12 @@ import { pesos } from '@/lib/reservas/precio'
 import { descargarICS, generarICS } from '@/lib/reservas/ics'
 import { Chip, Modal } from '@/design-system/reservas/piezas'
 import { EstiloReservas } from '@/design-system/reservas/estilo'
-import { nochesTxt, type NegocioAlquiler } from '../datos'
+import { ahoraEnArgentina, nochesTxt, type NegocioAlquiler } from '../datos'
 import { fechaArgentina, momentoTxt, plazoDeSena } from '../datos/origen/mapear'
+import { guiaDeMiReserva } from '../datos/origen/guiaApi'
 import { linkWhatsApp } from '../datos/textos'
 import { PagarSena } from '@/design-system/reservas/PagarSena'
+import GuiaDelHuesped, { type GuiaVisible } from './GuiaDelHuesped'
 import Sitio, { CSS_SITIO } from './Sitio'
 import { CSS_RESERVA } from './Reserva'
 import { useSitio } from './rutas'
@@ -80,6 +82,7 @@ export default function MiReserva({ slug, token, negocio }: P) {
   const [falloCancelar, setFalloCancelar] = useState<string | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
   const [vuelta, setVuelta] = useState(0)
+  const [guia, setGuia] = useState<GuiaVisible | null>(null)
 
   useEffect(() => {
     let vigente = true
@@ -112,6 +115,19 @@ export default function MiReserva({ slug, token, negocio }: P) {
   const turno = esTurno(datos?.recurso ?? null, negocio)
   const modo = turno ? 'cancha' as const : 'estadia' as const
   const inicio = ruta('inicio', negocio?.tipo ?? modo)
+
+  // La guía de la unidad: solo de una estadía confirmada. Se vuelve a pedir cuando la reserva cambia (un pago puede
+  // habilitar el wifi y cómo entrar). Si no hay, o la API falla, la página queda como siempre.
+  const conGuia = !!datos && !turno && datos.reserva.estado === 'CONFIRMADA'
+  const version = datos?.reserva.version
+  const termina = datos ? fechaArgentina(datos.reserva.fin) : ''
+  useEffect(() => {
+    // Después de irse ya no hace falta, aunque el negocio no la haya marcado como finalizada.
+    if (!conGuia || termina < ahoraEnArgentina()[0]) return
+    let vigente = true
+    void guiaDeMiReserva(slug, token).then(g => { if (vigente) setGuia(g) })
+    return () => { vigente = false }
+  }, [slug, token, conGuia, version, termina])
 
   if (error && !datos) {
     return (
@@ -245,6 +261,8 @@ export default function MiReserva({ slug, token, negocio }: P) {
           {!activa && <Link href={ruta('reserva', negocio?.tipo ?? modo)} className="rv-btn rv-btn--primario">Hacer otra reserva</Link>}
         </div>
       </div>
+
+      {conGuia && <div style={{ marginTop: 14 }}><GuiaDelHuesped guia={guia} /></div>}
 
       {preguntando && (
         <Modal titulo="¿Cancelar la reserva?" onCerrar={cerrar} ancho={440}

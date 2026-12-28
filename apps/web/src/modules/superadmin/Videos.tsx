@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
+import { Check, ChevronDown, MessageSquare, X } from 'lucide-react'
 import { platformApi, type VideoComentario, type VideoDeCola, type VideoEstado, type VideoTipo } from '@/lib/platform/api'
 import type { ToastVariant } from '@/design-system/components/Toast'
-import { useFetch, Card, Chip, Loader, ErrorBox, Empty, ConfirmModal, ModalShell, dateTime, btnGhostSm, btnPrimary, inputStyle } from './ui'
+import { useFetch, Chip, Loader, ErrorBox, Empty, ConfirmModal, ModalShell, Solapas, dateTime, btnGhost, btnGhostSm, btnPrimary, inputStyle } from './ui'
 import { URL_CONECTOR } from './ConectarClaude'
 import { ListaDeTutoriales } from './ListaDeTutoriales'
 
@@ -113,57 +114,56 @@ export function PanelVideos({ puedeEditar, setAviso }: { puedeEditar: boolean; s
 
   return (
     <>
-      <div role="tablist" aria-label="Tipo de video" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        {([['MARKETING', 'Marketing'], ['TUTORIAL', 'Tutoriales']] as const).map(([id, texto]) => {
-          const n = (data ?? []).filter((v) => v.tipo === id && v.estado === 'PENDIENTE').length
-          return (
-            <button
-              key={id} type="button" role="tab" aria-selected={tipo === id} onClick={() => { setTipo(id); setFiltro('PENDIENTE') }}
-              style={{ ...btnGhostSm, height: 38, padding: '0 18px', fontSize: 13.5, ...(tipo === id ? { borderColor: 'var(--color-primary)', color: 'var(--color-primary)', background: 'var(--color-primary-bg)' } : {}) }}
-            >{texto}{n > 0 ? ` (${n})` : ''}</button>
-          )
-        })}
-      </div>
-
-      {tipo === 'TUTORIAL' && <ListaDeTutoriales puedeEditar={puedeEditar} setAviso={setAviso} />}
-
-      {tipo === 'MARKETING' && <Card
-        title="Videos de marketing"
-        subtitle="Videos que generó el equipo con su Claude. Miralos, dejá tu opinión y pedí mejoras; los aprobados se pueden pasar como borrador a TikTok o Instagram.\"
-        action={<button type="button" onClick={recargar} className="ds-hover" style={{ ...btnGhostSm, height: 34 }}>Actualizar</button>}
-      >
-        <div role="tablist" aria-label="Estado de los videos" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
-          {FILTROS.map((f) => (
-            <button
-              key={f.id} type="button" role="tab" aria-selected={filtro === f.id} onClick={() => setFiltro(f.id)}
-              style={{ ...btnGhostSm, height: 34, padding: '0 14px', ...(filtro === f.id ? { borderColor: 'var(--color-primary)', color: 'var(--color-primary)', background: 'var(--color-primary-bg)' } : {}) }}
-            >{f.texto}{f.id === 'PENDIENTE' && pendientes > 0 ? ` (${pendientes})` : ''}</button>
-          ))}
+      <div className="sa-columna">
+        <div className="sa-herramientas mk-linea">
+          <div role="tablist" aria-label="Tipo de video" className="sa-segmentos">
+            {([['MARKETING', 'Marketing'], ['TUTORIAL', 'Tutoriales']] as const).map(([id, texto]) => {
+              const n = (data ?? []).filter((v) => v.tipo === id && v.estado === 'PENDIENTE').length
+              return (
+                <button key={id} type="button" role="tab" aria-selected={tipo === id} onClick={() => { setTipo(id); setFiltro('PENDIENTE') }}>
+                  {texto}{n > 0 ? ` · ${n}` : ''}
+                </button>
+              )
+            })}
+          </div>
+          {tipo === 'MARKETING' && <button type="button" onClick={recargar} className="ds-hover sa-empuja" style={btnGhost}>Actualizar</button>}
         </div>
 
-        {loading ? <Loader /> : error || !data ? (
-          <ErrorBox msg="No se pudo leer la cola de videos." action={<button type="button" onClick={recargar} style={btnGhostSm}>Reintentar</button>} />
-        ) : visibles.length === 0 ? (
-          <Empty text={filtro === 'PENDIENTE'
-            ? `No hay videos para aprobar. Pedile a tu Claude, con el conector de Órbita, algo como «generame 3 videos» y aparecen acá.`
-            : filtro === 'RECHAZADO' ? 'No hay videos rechazados.' : 'Todavía no hay videos en esta lista.'} />
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-            {visibles.map((v) => (
-              <TarjetaDeVideo
-                key={v.id} v={v} puedeEditar={puedeEditar} ocupado={ocupado} tituloOriginal={tituloDe(v.mejoraDeId)} setAviso={setAviso} onCambio={recargar}
-                onAprobar={() => accion(`a-${v.id}`, () => platformApi.videoAprobar(v.id), (r) => ((r as VideoDeCola).estado === 'PENDIENTE' ? { variant: 'success', title: 'Tu aprobación quedó registrada' } : { variant: 'success', title: 'Video aprobado' }))}
-                onRechazar={() => setQuitando({ v, accion: 'rechazar' })}
-                onDesaprobar={() => setQuitando({ v, accion: 'desaprobar' })}
-                onDescargar={() => descargar(v)}
-                onMejorar={() => mejorar(v)}
-                onTiktok={() => accion(`t-${v.id}`, () => platformApi.videoATiktok(v.id), { variant: 'success', title: 'Enviado a los borradores de TikTok', description: 'Abrí TikTok para terminarlo y publicarlo.' })}
-                onInstagram={() => accion(`i-${v.id}`, () => platformApi.videoAInstagram(v.id), { variant: 'success', title: 'Guardado como borrador en Instagram', description: 'Lo publicás o programás desde Instagram → Publicaciones.' })}
-              />
-            ))}
-          </div>
+        {tipo === 'TUTORIAL' && <ListaDeTutoriales puedeEditar={puedeEditar} setAviso={setAviso} />}
+
+        {tipo === 'MARKETING' && (
+          <>
+            <Solapas
+              etiqueta="Estado de los videos"
+              valor={filtro}
+              onCambiar={setFiltro}
+              opciones={FILTROS.map((f) => ({ id: f.id, texto: f.texto, ...(f.id === 'PENDIENTE' && pendientes > 0 ? { cuenta: pendientes, aviso: 'para aprobar' } : {}) }))}
+            />
+            {loading ? <Loader /> : error || !data ? (
+              <ErrorBox msg="No se pudo leer la cola de videos." action={<button type="button" onClick={recargar} style={btnGhostSm}>Reintentar</button>} />
+            ) : visibles.length === 0 ? (
+              <Empty text={filtro === 'PENDIENTE'
+                ? `No hay videos para aprobar. Pedile a tu Claude, con el conector de Órbita, algo como «generame 3 videos» y aparecen acá.`
+                : filtro === 'RECHAZADO' ? 'No hay videos rechazados.' : 'Todavía no hay videos en esta lista.'} />
+            ) : (
+              <div className="mk-videos">
+                {visibles.map((v) => (
+                  <TarjetaDeVideo
+                    key={v.id} v={v} puedeEditar={puedeEditar} ocupado={ocupado} tituloOriginal={tituloDe(v.mejoraDeId)} setAviso={setAviso} onCambio={recargar}
+                    onAprobar={() => accion(`a-${v.id}`, () => platformApi.videoAprobar(v.id), (r) => ((r as VideoDeCola).estado === 'PENDIENTE' ? { variant: 'success', title: 'Tu aprobación quedó registrada' } : { variant: 'success', title: 'Video aprobado' }))}
+                    onRechazar={() => setQuitando({ v, accion: 'rechazar' })}
+                    onDesaprobar={() => setQuitando({ v, accion: 'desaprobar' })}
+                    onDescargar={() => descargar(v)}
+                    onMejorar={() => mejorar(v)}
+                    onTiktok={() => accion(`t-${v.id}`, () => platformApi.videoATiktok(v.id), { variant: 'success', title: 'Enviado a los borradores de TikTok', description: 'Abrí TikTok para terminarlo y publicarlo.' })}
+                    onInstagram={() => accion(`i-${v.id}`, () => platformApi.videoAInstagram(v.id), { variant: 'success', title: 'Guardado como borrador en Instagram', description: 'Lo publicás o programás desde Instagram → Publicaciones.' })}
+                  />
+                ))}
+              </div>
+            )}
+          </>
         )}
-      </Card>}
+      </div>
 
       {quitando && (
         <ConfirmModal
@@ -198,24 +198,24 @@ function ConectarParaMejorar({ v, setAviso, onCerrar }: { v: VideoDeCola; setAvi
   const abrir = () => window.open(`https://claude.ai/new?q=${encodeURIComponent(instruccionDeMejora(v))}`, '_blank', 'noopener')
   return (
     <ModalShell title="Primero conectá Claude a Órbita" onClose={onCerrar}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 14, fontSize: 13.5, color: 'var(--color-body)', lineHeight: 1.6 }}>
-        <p style={{ margin: 0 }}>
+      <div className="sa-formulario">
+        <p className="sa-parrafo">
           Para mejorar «{v.titulo}», Claude tiene que poder leer el video y los comentarios del equipo, y eso lo hace por el conector de Órbita.
           Se conecta una sola vez por persona y sirve para todo Marketing.
         </p>
-        <ol style={{ margin: 0, paddingLeft: 20, display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <li>En Claude: Configuración → Conectores → «Agregar conector personalizado» (llamalo «Órbita») con esta dirección:</li>
-        </ol>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          <code style={{ padding: '7px 10px', borderRadius: 8, background: 'var(--color-surface-alt)', color: 'var(--color-text)', fontSize: 12.5, overflowWrap: 'anywhere' }}>{URL_CONECTOR}</code>
-          <button type="button" onClick={() => copiar(URL_CONECTOR, 'La dirección')} className="ds-hover" style={btnGhostSm}>Copiar</button>
+        <div>
+          <p className="sa-parrafo">En Claude: Configuración → Conectores → «Agregar conector personalizado» (llamalo «Órbita») con esta dirección:</p>
+          <div className="mk-direccion">
+            <code>{URL_CONECTOR}</code>
+            <button type="button" onClick={() => copiar(URL_CONECTOR, 'La dirección')} className="ds-hover" style={btnGhostSm}>Copiar</button>
+          </div>
         </div>
-        <p style={{ margin: 0 }}>Claude te va a mandar a una pantalla del panel para que lo autorices. Después volvé y tocá «Mejorar con Claude» otra vez.</p>
-        <p style={{ margin: 0 }}>En el chat de Claude puede leer el video y proponer el guion mejorado; para <b>producir</b> el video nuevo hace falta Claude Code en tu computadora con este mismo conector (Claude baja solo las herramientas de videos la primera vez).</p>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end', paddingTop: 4 }}>
-          <button type="button" onClick={() => copiar(instruccionDeMejora(v), 'La instrucción')} className="ds-hover" style={btnGhostSm}>Copiar la instrucción</button>
-          <button type="button" onClick={abrir} className="ds-hover" style={btnGhostSm}>Abrir Claude igual</button>
-          <button type="button" onClick={onCerrar} style={{ ...btnPrimary, height: 34 }}>Listo</button>
+        <p className="sa-parrafo">Claude te va a mandar a una pantalla del panel para que lo autorices. Después volvé y tocá «Mejorar con Claude» otra vez.</p>
+        <p className="sa-nota">En el chat de Claude puede leer el video y proponer el guion mejorado; para <b>producir</b> el video nuevo hace falta Claude Code en tu computadora con este mismo conector (Claude baja solo las herramientas de videos la primera vez).</p>
+        <div className="sa-acciones">
+          <button type="button" onClick={() => copiar(instruccionDeMejora(v), 'La instrucción')} className="ds-hover" style={btnGhost}>Copiar la instrucción</button>
+          <button type="button" onClick={abrir} className="ds-hover" style={btnGhost}>Abrir Claude igual</button>
+          <button type="button" onClick={onCerrar} style={btnPrimary}>Listo</button>
         </div>
       </div>
     </ModalShell>
@@ -233,87 +233,87 @@ function TarjetaDeVideo({ v, puedeEditar, ocupado, tituloOriginal, setAviso, onC
   const vence = v.estado === 'PENDIENTE' ? diasPara(v.expiraAt) : null
   const fallas = v.controles.filter((c) => !c.ok)
   const aprobado = v.estado === 'APROBADO' || v.estado === 'PUBLICADO'
-  const vertical = v.formato === 'REEL_9_16'
-  const boton = (clave: string, texto: string, ocupadoTexto: string, onClick: () => void, primario = false) => (
+  // Aprobar se distingue sin ser el botón azul de la pantalla: hay uno por video.
+  const boton = (clave: string, texto: string, ocupadoTexto: string, onClick: () => void, peso: 'fuerte' | 'normal' | 'texto' = 'texto') => (
     <button
-      type="button" onClick={onClick} disabled={!puedeEditar || ocupado !== null} className={primario ? undefined : 'ds-hover'}
-      style={{ ...(primario ? btnPrimary : btnGhostSm), height: 36, opacity: !puedeEditar || ocupado !== null ? 0.6 : 1 }}
+      type="button" onClick={onClick} disabled={!puedeEditar || ocupado !== null} className={peso === 'texto' ? 'mk-texto' : 'ds-hover'}
+      style={peso === 'texto' ? undefined : peso === 'fuerte' ? { ...btnGhostSm, borderColor: 'transparent', background: 'var(--color-primary-bg)', color: 'var(--chip-primary-fg)' } : btnGhostSm}
     >{ocupado === clave ? ocupadoTexto : texto}</button>
   )
+  const paraDecidir = [
+    v.puedeAprobar && boton(`a-${v.id}`, 'Aprobar', 'Aprobando…', onAprobar, 'fuerte'),
+    v.puedeRechazar && boton(`r-${v.id}`, v.esTuyo ? 'Descartar mi video' : 'Rechazar', 'Rechazando…', onRechazar, 'normal'),
+    aprobado && v.tipo === 'MARKETING' && boton(`t-${v.id}`, 'Pasar a borrador de TikTok', 'Enviando…', onTiktok, 'normal'),
+    aprobado && v.tipo === 'MARKETING' && boton(`i-${v.id}`, 'Pasar a borrador de Instagram', 'Guardando…', onInstagram, 'normal'),
+  ].filter(Boolean)
 
   return (
-    <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap', padding: 16, border: '1px solid var(--color-border)', borderRadius: 14 }}>
+    <article className="mk-video" data-formato={v.formato}>
       {/* El video se pide de a uno, recién al darle play (preload metadata): una cola larga no baja decenas de archivos. */}
-      <video
-        src={v.url} controls preload="metadata" playsInline
-        style={{ width: vertical ? 200 : 320, maxWidth: '100%', aspectRatio: vertical ? '9 / 16' : v.formato === 'CUADRADO' ? '1 / 1' : '16 / 9', background: '#000', borderRadius: 10, flexShrink: 0, alignSelf: 'flex-start' }}
-      />
-      <div style={{ flex: '1 1 280px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
-        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-          <span style={{ fontSize: 15, fontWeight: 600, color: 'var(--color-text)', overflowWrap: 'anywhere' }}>{v.titulo}</span>
-          <Chip text={e.texto} tone={e.tono} dot />
-          {v.mejoraDeId && <Chip text="Versión mejorada" tone="blue" title={tituloOriginal ? `Mejora de «${tituloOriginal}»` : 'Mejora de otro video de la cola'} />}
-        </div>
-        <div style={{ fontSize: 12.5, color: 'var(--color-muted)', lineHeight: 1.55 }}>
-          {FORMATO[v.formato]}{v.duracionSeg ? ` · ${v.duracionSeg} s` : ''} · {mb(v.bytes)} · generado el {dateTime(v.createdAt)}
-          {vence !== null && <> · se borra solo {vence === 0 ? 'hoy' : `en ${vence} ${vence === 1 ? 'día' : 'días'}`} si nadie lo aprueba</>}
-          {v.mejoraDeId && tituloOriginal && <> · mejora de «{tituloOriginal}»</>}
-        </div>
+      <video src={v.url} controls preload="metadata" playsInline aria-label={v.titulo} />
 
-        {esperaDireccion && (
-          <div role="status" style={{ fontSize: 13, color: 'var(--chip-warning-fg)', background: 'var(--color-warning-bg)', padding: '10px 14px', borderRadius: 10, lineHeight: 1.55 }}>
-            <b>Este video lo tiene que aprobar la dirección de Órbita</b> antes de usarse. Mientras tanto el equipo lo puede ver y dejarte comentarios, y cuando esté aprobado va a figurar como «Aprobado».
-          </div>
-        )}
+      <header>
+        <h3>{v.titulo}</h3>
+        <span className="sa-varios">
+          <Chip text={e.texto} tone={e.tono} dot />
+          {v.mejoraDeId && <Chip dot text="Versión mejorada" tone="gray" title={tituloOriginal ? `Mejora de «${tituloOriginal}»` : 'Mejora de otro video de la cola'} />}
+        </span>
+        <p className="sa-nota">
+          {FORMATO[v.formato]}{v.duracionSeg ? ` · ${v.duracionSeg} s` : ''} · {mb(v.bytes)}
+          <br />Generado el {dateTime(v.createdAt)}
+          {vence !== null && <><br />Se borra solo {vence === 0 ? 'hoy' : `en ${vence} ${vence === 1 ? 'día' : 'días'}`} si nadie lo aprueba</>}
+        </p>
+      </header>
+
+      <div className="mk-video-mas">
+        {v.mejoraDeId && tituloOriginal && <p className="sa-nota">Mejora de «{tituloOriginal}»</p>}
 
         {v.controles.length > 0 && (
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }} aria-label="Controles de calidad">
-            {v.controles.map((c, i) => <Chip key={i} text={`${c.ok ? '✓' : '✗'} ${c.nombre}`} tone={c.ok ? 'green' : 'red'} title={c.detalle || undefined} />)}
+          <p className="mk-controles" aria-label="Controles de calidad">
+            {v.controles.map((c, i) => (
+              <span key={i} data-mal={c.ok ? undefined : ''} title={c.detalle || undefined}>
+                {c.ok ? <Check size={13} strokeWidth={2.4} aria-label="Bien:" /> : <X size={13} strokeWidth={2.4} aria-label="Falló:" />}{c.nombre}
+              </span>
+            ))}
+          </p>
+        )}
+
+        {esperaDireccion && (
+          <div role="status" className="sa-aviso" data-tono="amber">
+            <span><b>Este video lo tiene que aprobar la dirección de Órbita</b> antes de usarse. Mientras tanto el equipo lo puede ver y dejarte comentarios, y cuando esté aprobado va a figurar como «Aprobado».</span>
           </div>
         )}
         {fallas.length > 0 && (
-          <div role="status" style={{ fontSize: 12.5, color: 'var(--chip-warning-fg)', background: 'var(--color-warning-bg)', padding: '8px 12px', borderRadius: 10, lineHeight: 1.5 }}>
-            Falló: {fallas.map((c) => `${c.nombre}${c.detalle ? ` (${c.detalle})` : ''}`).join(', ')}. Miralo con atención antes de aprobarlo.
+          <div role="status" className="sa-aviso" data-tono="amber">
+            <span>Falló: {fallas.map((c) => `${c.nombre}${c.detalle ? ` (${c.detalle})` : ''}`).join(', ')}. Miralo con atención antes de aprobarlo.</span>
           </div>
         )}
 
-        {v.caption && (
-          <details style={{ fontSize: 13, color: 'var(--color-body)' }}>
-            <summary style={{ cursor: 'pointer', color: 'var(--color-text)', fontWeight: 600 }}>Texto sugerido</summary>
-            <p style={{ margin: '8px 0 0', whiteSpace: 'pre-wrap', lineHeight: 1.55, overflowWrap: 'anywhere' }}>{v.caption}</p>
-          </details>
-        )}
-        {v.guion && (
-          <details style={{ fontSize: 13, color: 'var(--color-body)' }}>
-            <summary style={{ cursor: 'pointer', color: 'var(--color-text)', fontWeight: 600 }}>Guion</summary>
-            <p style={{ margin: '8px 0 0', whiteSpace: 'pre-wrap', lineHeight: 1.55, overflowWrap: 'anywhere' }}>{v.guion}</p>
-          </details>
+        {(v.caption || v.guion) && (
+          <div className="mk-plegables">
+            {v.caption && <details><summary>Texto sugerido<ChevronDown size={16} aria-hidden="true" /></summary><p>{v.caption}</p></details>}
+            {v.guion && <details><summary>Guion<ChevronDown size={16} aria-hidden="true" /></summary><p>{v.guion}</p></details>}
+          </div>
         )}
 
         {v.publicaciones.length > 0 && (
-          <div style={{ fontSize: 12.5, color: 'var(--color-muted)', lineHeight: 1.5 }}>
-            {v.publicaciones.map((p) => `Borrador en ${DESTINO[p.destino]} (${dateTime(p.fecha)})`).join(' · ')}
-          </div>
+          <p className="sa-nota">{v.publicaciones.map((p) => `Borrador en ${DESTINO[p.destino]} (${dateTime(p.fecha)})`).join(' · ')}</p>
         )}
 
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 4, alignItems: 'center' }}>
-          {v.puedeAprobar && boton(`a-${v.id}`, 'Aprobar', 'Aprobando…', onAprobar, true)}
-          {v.yaAprobaste && <span style={{ fontSize: 12.5, color: 'var(--color-muted)' }}>Tu aprobación quedó registrada</span>}
-          {v.puedeRechazar && boton(`r-${v.id}`, v.esTuyo ? 'Descartar mi video' : 'Rechazar', 'Rechazando…', onRechazar)}
+        {(paraDecidir.length > 0 || v.yaAprobaste) && (
+          <div className="sa-varios mk-decidir">
+            {v.yaAprobaste && <span className="sa-nota">Tu aprobación quedó registrada</span>}
+            {paraDecidir.map((b, i) => <Fragment key={i}>{b}</Fragment>)}
+          </div>
+        )}
+        <div className="mk-video-pie">
           {boton(`m-${v.id}`, 'Mejorar con Claude', 'Abriendo…', onMejorar)}
           {boton(`d-${v.id}`, 'Descargar', 'Preparando…', onDescargar)}
-          {aprobado && v.tipo === 'MARKETING' && (
-            <>
-              {boton(`t-${v.id}`, 'Pasar a borrador de TikTok', 'Enviando…', onTiktok)}
-              {boton(`i-${v.id}`, 'Pasar a borrador de Instagram', 'Guardando…', onInstagram)}
-            </>
-          )}
           {v.puedeDesaprobar && boton(`q-${v.id}`, 'Desaprobar', 'Desaprobando…', onDesaprobar)}
+          <Comentarios v={v} setAviso={setAviso} onCambio={onCambio} />
         </div>
-
-        <Comentarios v={v} setAviso={setAviso} onCambio={onCambio} />
       </div>
-    </div>
+    </article>
   )
 }
 
@@ -369,36 +369,36 @@ function Comentarios({ v, setAviso, onCambio }: { v: VideoDeCola; setAviso: (a: 
   }
 
   return (
-    <div style={{ borderTop: '1px solid var(--color-border)', paddingTop: 10, marginTop: 4 }}>
-      <button type="button" onClick={abrir} aria-expanded={abierto} className="ds-hover" style={{ ...btnGhostSm, height: 32 }}>
-        {abierto ? 'Ocultar comentarios' : `Comentarios${cuenta > 0 ? ` (${cuenta})` : ''}`}
+    <>
+      <button type="button" onClick={abrir} aria-expanded={abierto} className="mk-texto">
+        <MessageSquare size={14} aria-hidden="true" />{abierto ? 'Ocultar comentarios' : `Comentarios${cuenta > 0 ? ` (${cuenta})` : ''}`}
       </button>
       {abierto && (
-        <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div className="mk-opiniones">
           {lista === null ? <Loader /> : lista.length === 0 ? (
-            <p style={{ margin: 0, fontSize: 12.5, color: 'var(--color-muted)' }}>Todavía nadie opinó. Podés dejar tu opinión o una idea para mejorarlo.</p>
+            <p className="sa-nota">Todavía nadie opinó. Podés dejar tu opinión o una idea para mejorarlo.</p>
           ) : lista.map((c) => (
-            <div key={c.id} style={{ fontSize: 13, lineHeight: 1.55, color: 'var(--color-body)' }}>
-              <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap' }}>
-                <strong style={{ color: 'var(--color-text)' }}>{c.autor}</strong>
-                <span style={{ fontSize: 11.5, color: 'var(--color-muted)' }}>{dateTime(c.fecha)}</span>
-                {c.esTuyo && <button type="button" onClick={() => borrar(c)} className="ds-hover" aria-label="Borrar mi comentario" style={{ ...btnGhostSm, height: 24, padding: '0 8px', fontSize: 11.5 }}>Borrar</button>}
+            <div key={c.id} className="mk-opinion">
+              <div>
+                <b>{c.autor}</b> <span className="sa-hora">{dateTime(c.fecha)}</span>
+                {c.esTuyo && <button type="button" onClick={() => borrar(c)} aria-label="Borrar mi comentario" className="mk-texto">Borrar</button>}
               </div>
-              <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{c.texto}</div>
+              <p>{c.texto}</p>
             </div>
           ))}
           <textarea
             value={texto} onChange={(ev) => setTexto(ev.target.value)} maxLength={1000} aria-label="Tu comentario"
             placeholder="Tu opinión o qué mejorarías (por ejemplo: «el gancho es lento», «falta el logo al final»)"
-            style={{ ...inputStyle, height: 'auto', minHeight: 70, padding: '10px 13px', lineHeight: 1.5, resize: 'vertical', width: '100%' }}
+            className="ds-field"
+            style={{ ...inputStyle, height: 'auto', minHeight: 76, padding: '10px 12px', lineHeight: 1.5, resize: 'vertical', width: '100%' }}
           />
-          <div>
-            <button type="button" onClick={enviar} disabled={enviando || !texto.trim()} style={{ ...btnPrimary, height: 34, opacity: enviando || !texto.trim() ? 0.6 : 1 }}>
+          <div className="sa-acciones">
+            <button type="button" onClick={enviar} disabled={enviando || !texto.trim()} className="ds-hover" style={btnGhostSm}>
               {enviando ? 'Enviando…' : 'Comentar'}
             </button>
           </div>
         </div>
       )}
-    </div>
+    </>
   )
 }

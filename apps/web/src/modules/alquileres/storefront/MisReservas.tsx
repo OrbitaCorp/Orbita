@@ -8,7 +8,7 @@ import { ArrowRight, CalendarPlus, Check, Clock, MapPin, X } from 'lucide-react'
 import { diasEntre, fechaLarga, hhmm, rangoTxt } from '@/lib/reservas/fechas'
 import { pesos } from '@/lib/reservas/precio'
 import { descargarICS, generarICS } from '@/lib/reservas/ics'
-import { AHORA, codigoDe, ESTADO_RESERVA, HOY, capital, cuenta, duracionEstadiaTxt, fechaDeReserva, palabrasDe, unidadPorId, type NegocioAlquiler, type Reserva } from '../datos'
+import { AHORA, codigoDe, estadoDe, HOY, capital, cuenta, duracionEstadiaTxt, fechaDeReserva, palabrasDe, unidadPorId, type NegocioAlquiler, type Reserva } from '../datos'
 import { Modal, Chip, useAviso } from '@/design-system/reservas/piezas'
 import Sitio, { ruta } from './Sitio'
 import { CSS_RESERVA } from './Reserva'
@@ -91,7 +91,7 @@ export default function MisReservas({ negocio, reservas, onCancelar }: P) {
                 <article key={r.id} className="rv-card rv-card--pad rv-entra" style={{ ['--i' as string]: i } as React.CSSProperties}>
                   <div className="rv-entre" style={{ alignItems: 'flex-start' }}>
                     <div style={{ minWidth: 0 }}>
-                      <div className="rv-fila" style={{ gap: 8 }}><Chip tono={ESTADO_RESERVA[r.estado].tono}>{ESTADO_RESERVA[r.estado].label}</Chip><span className="rv-rotulo">{faltan(r)}</span></div>
+                      <div className="rv-fila" style={{ gap: 8 }}><Chip tono={estadoDe(r).tono}>{estadoDe(r).label}</Chip><span className="rv-rotulo">{faltan(r)}</span></div>
                       <h2 className="rv-h2" style={{ fontSize: 19, marginTop: 8 }}>{u?.nombre ?? negocio.nombre}</h2>
                       <p style={{ margin: '4px 0 0', fontSize: 14 }}><Clock size={14} aria-hidden style={{ verticalAlign: '-2px' }} /> {cuando(r)}</p>
                       {r.evento && <p style={{ margin: '4px 0 0', fontSize: 14 }}>{r.evento.agasajado}{r.evento.edad ? ` · ${r.evento.edad} años` : ''} · {cuenta(r.evento.invitados, 'invitado', 'invitados')}</p>}
@@ -124,7 +124,7 @@ export default function MisReservas({ negocio, reservas, onCancelar }: P) {
                     <span className="rv-item-titulo">{unidadPorId(negocio, r.unidadId)?.nombre ?? negocio.nombre}</span>
                     <span className="rv-item-sub">{cuando(r)} · {pesos(r.total)}</span>
                   </div>
-                  <Chip tono={ESTADO_RESERVA[r.estado].tono}>{ESTADO_RESERVA[r.estado].label}</Chip>
+                  <Chip tono={estadoDe(r).tono}>{estadoDe(r).label}</Chip>
                   {r.estado !== 'cancelada' && <Link href={ruta('reserva', tipo, tipo === 'estadia' ? { propiedad: r.unidadId } : tipo === 'cancha' ? { unidad: r.unidadId } : { salon: r.unidadId })} className="rv-btn rv-btn--sm">Repetir</Link>}
                 </div>
               ))}

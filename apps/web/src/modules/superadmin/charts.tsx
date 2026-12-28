@@ -1,26 +1,29 @@
 import { useState } from 'react'
 import {
-  ResponsiveContainer, AreaChart, Area, LineChart, Line,
-  XAxis, YAxis, CartesianGrid, Tooltip, Legend,
+  ResponsiveContainer, BarChart, Bar, LineChart, Line,
+  XAxis, YAxis, CartesianGrid, Tooltip,
 } from 'recharts'
 import type { SeriesRange } from '@/lib/platform/api'
+import { Empty, Segmentos } from './ui'
+import { CIELO } from './cielo'
 
-// Gráficos del panel de plataforma.
+// Gráficos del panel de plataforma. Un solo lenguaje para todos:
 //
-// Reglas que se siguen acá (y por qué el diseño anterior las rompía):
-//  · Dos series comparables van en LÍNEAS, no en dos áreas rellenas superpuestas:
-//    el área de adelante tapaba a la de atrás y no se podía leer el cruce.
-//  · Una sola serie de dinero sí va en área (magnitud en el tiempo, sin nada
-//    que ocluir).
-//  · El selector de rango NO vive adentro de la tarjeta del gráfico: va una
-//    sola vez arriba y alcanza a todo lo que muestra la pantalla. Antes había
-//    un selector por gráfico y cada uno podía quedar en un rango distinto.
-//  · Al cambiar el rango NO se desmonta el gráfico para poner un spinner: se
-//    mantiene el dibujo anterior atenuado, así el layout no salta.
-//  · Grilla y ejes son hairlines sólidas y recesivas; nada de líneas punteadas.
-//  · Paleta: --chart-1 / --chart-2 de globals.css, validadas con el script de
-//    la guía de dataviz en tema claro y oscuro (CVD ΔE 28.2 y 26.8, muy por
-//    encima del piso de 8).
+//  · Lo que pasa un día y al otro no (un alta, un cobro, un pedido) va en
+//    BARRAS, una por día. Una curva entre dos cobros dibuja plata que no entró.
+//    Si son poquitos (un alta cada tantos días) va un PUNTO por cada uno, en un
+//    renglón por serie: se cuentan de un vistazo.
+//  · Lo que se mide todo el tiempo y se compara (una demora, un costo que nunca
+//    es cero) va en LÍNEAS rectas de punto a punto, sin suavizar ni rellenar.
+//  · Cuánto le toca a cada categoría va en barras horizontales, que dejan leer
+//    el nombre entero; un total partido en dos o tres, en una sola barra.
+//  · El eje va de 0 a un número redondo (escalaDe): «$0, $10 mil, $20 mil» se lee de
+//    un vistazo y «$0, $10.823, $21.647» no.
+//  · Grilla y ejes finos y apagados; sin degradés, sin puntos, sin animación.
+//  · El período se elige una sola vez, arriba, y alcanza a toda la pantalla. Al
+//    cambiarlo el dibujo anterior queda atenuado: así nada salta de lugar.
+//  · Dos colores: --chart-1 (azul de Órbita) y --chart-2 (azul noche), que se
+//    distinguen también sin ver los colores. El rojo es solo para lo que está mal.
 
 const RANGES: { value: SeriesRange; label: string }[] = [
   { value: 7, label: '7 días' },
@@ -30,49 +33,16 @@ const RANGES: { value: SeriesRange; label: string }[] = [
 ]
 
 export function RangePicker({ value, onChange }: { value: SeriesRange; onChange: (v: SeriesRange) => void }) {
-  return (
-    <div
-      role="group"
-      aria-label="Período"
-      style={{
-        display: 'inline-flex',
-        padding: 3,
-        gap: 2,
-        borderRadius: 10,
-        background: 'var(--color-surface-alt)',
-        border: '1px solid var(--color-border)',
-      }}
-    >
-      {RANGES.map((r) => {
-        const activo = r.value === value
-        return (
-          <button
-            key={r.value}
-            onClick={() => onChange(r.value)}
-            aria-pressed={activo}
-            className={activo ? undefined : 'ds-hover'}
-            style={{
-              height: 30, padding: '0 13px', borderRadius: 8, cursor: 'pointer',
-              fontFamily: 'inherit', border: 'none',
-              background: activo ? 'var(--color-bg)' : 'transparent',
-              color: activo ? 'var(--color-text)' : 'var(--color-muted)',
-              fontSize: 13, fontWeight: activo ? 600 : 500,
-              boxShadow: activo ? 'var(--shadow-card)' : 'none',
-            }}
-          >
-            {r.label}
-          </button>
-        )
-      })}
-    </div>
-  )
+  return <Segmentos etiqueta="Período" valor={value} onCambiar={onChange} opciones={RANGES.map((r) => ({ id: r.value, texto: r.label }))} />
 }
 
+// «2026-12-27» es un día, no un instante: leído como UTC, en la Argentina se corría al día anterior.
+const comoDia = (iso: string) => new Date(/^\d{4}-\d{2}-\d{2}$/.test(iso) ? `${iso}T12:00:00` : iso)
 function fmtShortDate(iso: string): string {
-  return new Date(iso).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' })
+  return comoDia(iso).toLocaleDateString('es-AR', { day: 'numeric', month: 'short' }).replace('.', '')
 }
 function fmtLongDate(iso: string): string {
-  return new Date(iso).toLocaleDateString('es-AR', { day: 'numeric', month: 'long' })
+  return comoDia(iso).toLocaleDateString('es-AR', { day: 'numeric', month: 'long' })
 }
 function fmtCount(n: number): string {
   return n.toLocaleString('es-AR')
@@ -80,50 +50,176 @@ function fmtCount(n: number): string {
 function fmtMoney(n: number): string {
   return new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(n)
 }
-// Los montos del eje Y se acortan: "$1,2M" en vez de "$1.200.000", que obliga
+// Los montos del eje Y se acortan: "$1,2 M" en vez de "$1.200.000", que obliga
 // a ensanchar el eje y se come el ancho del dibujo.
 function fmtMoneyCorto(n: number): string {
-  if (Math.abs(n) >= 1_000_000) return `$${(n / 1_000_000).toLocaleString('es-AR', { maximumFractionDigits: 1 })}M`
-  if (Math.abs(n) >= 1_000) return `$${Math.round(n / 1_000)}k`
+  if (Math.abs(n) >= 1_000_000) return `$${(n / 1_000_000).toLocaleString('es-AR', { maximumFractionDigits: 1 })}\u00A0M`
+  if (Math.abs(n) >= 1_000) return `$${(n / 1_000).toLocaleString('es-AR', { maximumFractionDigits: 1 })}\u00A0mil`
   return `$${n}`
 }
+
+// Hasta dónde llega el eje y cada cuánto va una línea: el tope redondo más chico
+// que cubre el máximo, con dos a cuatro saltos iguales.
+export function escalaDe(max: number, entero: boolean): number[] {
+  const piso = entero ? 3 : 0
+  const m = Math.max(max, piso) || 1
+  let mejor: number[] | null = null
+  for (const n of [4, 3, 2]) {
+    const base = 10 ** Math.floor(Math.log10(m / n))
+    const salto = [1, 2, 2.5, 5, 10].map((k) => k * base).find((s) => s * n >= m * 0.9999 && (!entero || Number.isInteger(s)))
+    if (!salto) continue
+    if (!mejor || salto * n < mejor[mejor.length - 1]) mejor = Array.from({ length: n + 1 }, (_, i) => Number((salto * i).toPrecision(12)))
+  }
+  return mejor ?? [0, m]
+}
+// El eje ocupa lo que mide su texto más largo, y ni un píxel más.
+const anchoDelEje = (marcas: number[], formato: (n: number) => string) => Math.max(...marcas.map((m) => formato(m).length)) * 6.4 + 12
+const maximo = (data: Record<string, string | number>[], claves: string[]) => Math.max(0, ...data.flatMap((d) => claves.map((k) => Number(d[k] ?? 0))))
 
 // Tooltip: el valor primero y fuerte (es lo que se busca al pasar el mouse),
 // la serie después como aclaración. El trazo de color a la izquierda lleva la
 // identidad, así el texto puede quedarse en tinta normal y seguir legible.
-function ChartTooltip({ active, payload, label, formatValue }: {
+function ChartTooltip({ active, payload, label, formatValue, porSemana }: {
   active?: boolean
   payload?: { name: string; value: number; color: string }[]
   label?: string
   formatValue: (n: number) => string
+  porSemana?: boolean
 }) {
   if (!active || !payload?.length) return null
   return (
-    <div style={{
-      background: 'var(--color-bg)',
-      border: '1px solid var(--color-border)',
-      borderRadius: 10,
-      padding: '10px 12px',
-      boxShadow: 'var(--shadow-card-hover)',
-      minWidth: 150,
-    }}>
-      <div style={{ fontSize: 11.5, color: 'var(--color-muted)', marginBottom: 7 }}>
-        {label && fmtLongDate(label)}
-      </div>
+    <div style={{ background: 'var(--color-text)', color: 'var(--color-bg)', borderRadius: 10, padding: '9px 12px', minWidth: 130, fontSize: 13, lineHeight: 1.4 }}>
+      <div style={{ opacity: 0.72, marginBottom: 3 }}>{label && (porSemana ? `Semana del ${fmtLongDate(label)}` : fmtLongDate(label))}</div>
       {payload.map((p) => (
-        <div key={p.name} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, padding: '3px 0' }}>
-          <span style={{ width: 12, height: 2, background: p.color, display: 'inline-block', borderRadius: 1, flexShrink: 0 }} />
-          <span style={{ fontWeight: 700, color: 'var(--color-text)', fontVariantNumeric: 'tabular-nums' }}>
-            {formatValue(p.value)}
-          </span>
-          <span style={{ color: 'var(--color-muted)' }}>{p.name}</span>
+        <div key={p.name} style={{ display: 'flex', alignItems: 'baseline', gap: 7 }}>
+          <span style={{ fontWeight: 650, fontVariantNumeric: 'tabular-nums' }}>{formatValue(p.value)}</span>
+          <span style={{ opacity: 0.72 }}>{p.name}</span>
         </div>
       ))}
     </div>
   )
 }
 
-const ejeTick = { fill: 'var(--color-muted)', fontSize: 11.5 }
+/** Qué color es cada serie. Va arriba y a la izquierda: se lee antes que el dibujo. */
+function Leyenda({ series }: { series: { label: string; color: string }[] }) {
+  return (
+    <ul className="sa-leyenda" style={{ margin: '0 0 14px' }}>
+      {series.map((s) => <li key={s.label}><i style={{ background: s.color }} />{s.label}</li>)}
+    </ul>
+  )
+}
+
+// Más de dos meses día por día son barras de dos píxeles: se juntan de a siete.
+const MAXIMO_DE_BARRAS = 62
+/** Para el título: qué junta cada barra. */
+export const cadaBarra = (dias: number) => (dias > MAXIMO_DE_BARRAS ? 'por semana' : 'por día')
+function porSemana(data: Record<string, string | number>[], claves: string[]): Record<string, string | number>[] {
+  const semanas: Record<string, string | number>[] = []
+  // Se cuenta desde el final: la última semana es la que termina hoy.
+  for (let fin = data.length; fin > 0; fin -= 7) {
+    const dias = data.slice(Math.max(0, fin - 7), fin)
+    semanas.unshift({ date: dias[0].date, ...Object.fromEntries(claves.map((k) => [k, dias.reduce((t, d) => t + Number(d[k] ?? 0), 0)])) })
+  }
+  return semanas
+}
+
+// ─── Lo que pasó cada día, en barras ─────────────────────────────────────────
+// Un alta o un cobro es un hecho suelto: pasa un día y al otro no. Una curva
+// suave entre dos cobros dibujaba plata que nunca entró; una barra por día, no.
+export function BarSeriesChart({ data, series, formatValue = fmtCount, formatTick, cargando, alto = 220, vacio, enCielo = false }: {
+  data: Record<string, string | number>[]
+  /** `uno`: cómo se dice cuando el total es 1 («1 negocio nuevo»). */
+  series: { key: string; label: string; uno?: string }[]
+  formatValue?: (n: number) => string
+  formatTick?: (n: number) => string
+  cargando?: boolean
+  alto?: number
+  /** Lo que se lee, en lugar de un gráfico vacío, si no hubo nada en el período. */
+  vacio?: string
+  /** Sobre el cielo oscuro de Resumen, que es igual en claro y en oscuro. */
+  enCielo?: boolean
+}) {
+  const juntas = data.length > MAXIMO_DE_BARRAS
+  const puntos = juntas ? porSemana(data, series.map((s) => s.key)) : data
+  const colores = enCielo ? ['#5C94FF', '#FFFFFF'] : ['var(--chart-1)', 'var(--chart-2)']
+  const mayor = maximo(puntos, series.map((s) => s.key))
+  const marcas = escalaDe(mayor, !formatTick)
+  const tick = enCielo ? { fill: CIELO.tintaSuave, fontSize: 12 } : ejeTick
+  const cursor = { fill: enCielo ? 'rgba(183,201,240,0.12)' : 'var(--color-surface-alt)' }
+  if (vacio && mayor === 0 && !cargando) return <p className="sa-sin-barras">{vacio}</p>
+  if (!formatTick && mayor <= POCOS) return <Renglones puntos={puntos} series={series} colores={colores} mayor={mayor} juntas={juntas} formatValue={formatValue} cargando={cargando} tick={tick} cursor={cursor} />
+  return (
+    <>
+      {series.length > 1 && <Leyenda series={series.map((s, i) => ({ label: s.label, color: colores[i % colores.length] }))} />}
+      <Lienzo alto={alto} cargando={cargando}>
+        <BarChart data={puntos} margin={{ top: 6, right: 0, left: 0, bottom: 0 }} barCategoryGap={juntas ? '24%' : '28%'} barGap={1}>
+          <CartesianGrid stroke={enCielo ? 'rgba(183,201,240,0.14)' : 'var(--chart-grid)'} vertical={false} />
+          <XAxis dataKey="date" tickFormatter={fmtShortDate} tick={tick} axisLine={{ stroke: enCielo ? 'rgba(183,201,240,0.4)' : 'var(--color-border-strong)' }} tickLine={false} minTickGap={36} dy={4} />
+          <YAxis tick={tick} axisLine={false} tickLine={false} width={anchoDelEje(marcas, formatTick ?? fmtCount)} ticks={marcas} domain={[0, marcas[marcas.length - 1]]} interval={0} tickFormatter={(v) => (formatTick ?? fmtCount)(v as number)} />
+          <Tooltip content={<ChartTooltip formatValue={formatValue} porSemana={juntas} />} cursor={cursor} />
+          {series.map((s, i) => (
+            <Bar key={s.key} dataKey={s.key} name={s.label} fill={colores[i % colores.length]} radius={[3, 3, 0, 0]} maxBarSize={26} isAnimationActive={false} />
+          ))}
+        </BarChart>
+      </Lienzo>
+    </>
+  )
+}
+
+// ─── Pocos hechos, un punto por cada uno ─────────────────────────────────────
+const POCOS = 4
+const ALTO_ROTULO = 40
+const PASO = 14
+
+function Renglones({ puntos, series, colores, mayor, juntas, formatValue, cargando, tick, cursor }: {
+  puntos: Record<string, string | number>[]
+  series: { key: string; label: string; uno?: string }[]
+  colores: string[]
+  mayor: number
+  juntas: boolean
+  formatValue: (n: number) => string
+  cargando?: boolean
+  tick: { fill: string; fontSize: number }
+  cursor: { fill: string }
+}) {
+  const alto = ALTO_ROTULO + Math.max(1, mayor) * PASO + 16
+  const suelo = (i: number) => alto * (i + 1) - 16 - PASO / 2
+  return (
+    <div className="sa-conteo">
+      {series.map((s, i) => {
+        const total = puntos.reduce((t, p) => t + Number(p[s.key] ?? 0), 0)
+        return (
+          <div key={s.key}>
+            <p style={{ top: i * alto }}><b>{formatValue(total)}</b> {(total === 1 && s.uno ? s.uno : s.label).toLowerCase()}</p>
+            <i style={{ top: suelo(i) }} />
+          </div>
+        )
+      })}
+      <Lienzo alto={alto * series.length + 30} cargando={cargando}>
+        <BarChart data={puntos} margin={{ top: 0, right: 0, left: 0, bottom: 0 }} barCategoryGap={0}>
+          <XAxis dataKey="date" tickFormatter={fmtShortDate} tick={tick} axisLine={false} tickLine={false} minTickGap={36} dy={4} />
+          <YAxis hide domain={[0, 1]} />
+          <Tooltip content={<ChartTooltip formatValue={formatValue} porSemana={juntas} />} cursor={cursor} />
+          {series.map((s, i) => (
+            <Bar
+              key={s.key} stackId="dia" dataKey={s.key} name={s.label} fill={colores[i % colores.length]} isAnimationActive={false}
+              shape={({ background, payload }: { background?: { x: number | null; y: number | null; width: number }; payload?: Record<string, string | number> }) => {
+                const n = Number(payload?.[s.key] ?? 0)
+                if (!background || background.x === null || background.y === null || !n) return <g />
+                const x = background.x + background.width / 2
+                const y = background.y + suelo(i)
+                const radio = Math.min(6, background.width * 0.46)
+                return <g>{Array.from({ length: n }, (_, k) => <circle key={k} cx={x} cy={y - k * PASO} r={radio} fill={colores[i % colores.length]} />)}</g>
+              }}
+            />
+          ))}
+        </BarChart>
+      </Lienzo>
+    </div>
+  )
+}
+
+const ejeTick = { fill: 'var(--color-muted)', fontSize: 12 }
 const CURSOR = { stroke: 'var(--color-border-strong)', strokeWidth: 1 }
 
 // Envoltorio común: fija la altura contando la banda del eje X (si no, el
@@ -158,80 +254,39 @@ export function LineSeriesChart({ data, series, formatValue = fmtCount, formatTi
   alto?: number
 }) {
   const colores = ['var(--chart-1)', 'var(--chart-2)']
+  const marcas = escalaDe(maximo(data, series.map((s) => s.key)), !formatTick)
   return (
-    <Lienzo alto={alto} cargando={cargando}>
-      <LineChart data={data} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
-        <CartesianGrid stroke="var(--chart-grid)" vertical={false} />
-        <XAxis
-          dataKey="date" tickFormatter={fmtShortDate} tick={ejeTick}
-          axisLine={{ stroke: 'var(--chart-axis)' }} tickLine={false} minTickGap={28} dy={4}
-        />
-        <YAxis
-          tick={ejeTick} axisLine={false} tickLine={false}
-          width={formatTick ? 56 : 40} allowDecimals={!!formatTick}
-          tickFormatter={formatTick ? (v) => formatTick(v as number) : undefined}
-        />
-        <Tooltip content={<ChartTooltip formatValue={formatValue} />} cursor={CURSOR} />
-        {series.length > 1 && (
-          <Legend
-            iconType="plainline"
-            wrapperStyle={{ fontSize: 12.5, color: 'var(--color-muted)', paddingTop: 8 }}
+    <>
+      {series.length > 1 && <Leyenda series={series.map((s, i) => ({ label: s.label, color: colores[i % colores.length] }))} />}
+      <Lienzo alto={alto} cargando={cargando}>
+        <LineChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+          <CartesianGrid stroke="var(--chart-grid)" vertical={false} />
+          <XAxis dataKey="date" tickFormatter={fmtShortDate} tick={ejeTick} axisLine={{ stroke: 'var(--color-border-strong)' }} tickLine={false} minTickGap={36} dy={4} />
+          <YAxis
+            tick={ejeTick} axisLine={false} tickLine={false} width={anchoDelEje(marcas, formatTick ?? fmtCount)}
+            ticks={marcas} domain={[0, marcas[marcas.length - 1]]} interval={0}
+            tickFormatter={(v) => (formatTick ?? fmtCount)(v as number)}
           />
-        )}
-        {series.map((s, i) => (
-          <Line
-            key={s.key}
-            type="monotone"
-            dataKey={s.key}
-            name={s.label}
-            stroke={colores[i % colores.length]}
-            strokeWidth={2}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            dot={false}
-            // r=4 → 8px de diámetro, el mínimo de marca que pide la guía.
-            activeDot={{ r: 4, strokeWidth: 2, stroke: 'var(--color-bg)' }}
-          />
-        ))}
-      </LineChart>
-    </Lienzo>
-  )
-}
-
-// ─── Una sola serie de dinero, en área ───────────────────────────────────────
-// Sin leyenda a propósito: el título de la tarjeta ya dice qué es.
-export function AreaSeriesChart({ data, label = 'Monto', formatValue = fmtMoney, cargando, alto }: {
-  data: { date: string; value: number }[]
-  label?: string
-  formatValue?: (n: number) => string
-  cargando?: boolean
-  alto?: number
-}) {
-  return (
-    <Lienzo alto={alto} cargando={cargando}>
-      <AreaChart data={data} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
-        <defs>
-          <linearGradient id="sa-area-fill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="var(--chart-1)" stopOpacity={0.22} />
-            <stop offset="100%" stopColor="var(--chart-1)" stopOpacity={0.02} />
-          </linearGradient>
-        </defs>
-        <CartesianGrid stroke="var(--chart-grid)" vertical={false} />
-        <XAxis
-          dataKey="date" tickFormatter={fmtShortDate} tick={ejeTick}
-          axisLine={{ stroke: 'var(--chart-axis)' }} tickLine={false} minTickGap={28} dy={4}
-        />
-        <YAxis tick={ejeTick} axisLine={false} tickLine={false} width={52} tickFormatter={(v) => fmtMoneyCorto(v as number)} />
-        <Tooltip content={<ChartTooltip formatValue={formatValue} />} cursor={CURSOR} />
-        <Area
-          type="monotone" dataKey="value" name={label}
-          stroke="var(--chart-1)" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"
-          fill="url(#sa-area-fill)"
-          dot={false}
-          activeDot={{ r: 4, strokeWidth: 2, stroke: 'var(--color-bg)' }}
-        />
-      </AreaChart>
-    </Lienzo>
+          <Tooltip content={<ChartTooltip formatValue={formatValue} />} cursor={CURSOR} />
+          {series.map((s, i) => (
+            <Line
+              key={s.key}
+              type="linear"
+              dataKey={s.key}
+              name={s.label}
+              stroke={colores[i % colores.length]}
+              strokeWidth={2}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              dot={false}
+              isAnimationActive={false}
+              // r=4 → 8px de diámetro, el mínimo de marca que pide la guía.
+              activeDot={{ r: 4, strokeWidth: 2, stroke: 'var(--color-bg)' }}
+            />
+          ))}
+        </LineChart>
+      </Lienzo>
+    </>
   )
 }
 
@@ -240,69 +295,56 @@ export function AreaSeriesChart({ data, label = 'Monto', formatValue = fmtMoney,
 // rotarlas. Un color por serie (no un degradé según el valor: el largo de la
 // barra ya codifica la magnitud). `tono` permite pasar un color de estado
 // cuando la categoría ES un estado (al día / vencido / suspendida).
-export function BarDistribution({ items, formatValue = fmtCount, maxItems }: {
+// `partes`: son las partes de un mismo total, así que la barra mide el porcentaje
+// que tiene escrito al lado (un 71 % no llena el renglón). Sin eso se comparan
+// entre sí y la más larga es la mayor.
+export function BarDistribution({ items, formatValue = fmtCount, maxItems, partes = false }: {
   items: { label: string; value: number; tono?: string }[]
   formatValue?: (n: number) => string
   maxItems?: number
+  partes?: boolean
 }) {
   const visibles = maxItems ? items.slice(0, maxItems) : items
   const max = Math.max(...visibles.map((i) => i.value), 1)
   const total = items.reduce((a, i) => a + i.value, 0)
 
-  if (visibles.length === 0) {
-    return <div style={{ padding: '22px 0', textAlign: 'center', fontSize: 13, color: 'var(--color-muted)' }}>Sin datos.</div>
-  }
+  if (visibles.length === 0) return <Empty text="Sin datos." />
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      {visibles.map((it) => {
-        const pct = total > 0 ? Math.round((it.value / total) * 100) : 0
-        return (
+    <>
+      <div className="sa-reparto" data-partes={partes ? '' : undefined}>
+        {visibles.map((it) => (
           <div key={it.label}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12, marginBottom: 6 }}>
-              <span style={{ fontSize: 13.5, color: 'var(--color-body)' }}>{it.label}</span>
-              <span style={{ display: 'inline-flex', alignItems: 'baseline', gap: 7, flexShrink: 0 }}>
-                <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--color-text)', fontVariantNumeric: 'tabular-nums' }}>
-                  {formatValue(it.value)}
-                </span>
-                <span style={{ fontSize: 12, color: 'var(--color-subtle)', fontVariantNumeric: 'tabular-nums' }}>{pct}%</span>
-              </span>
-            </div>
-            <div style={{ height: 6, borderRadius: 999, background: 'var(--color-surface-alt)', overflow: 'hidden' }}>
-              <div style={{
-                width: `${Math.round((it.value / max) * 100)}%`,
-                height: '100%',
-                borderRadius: 999,
-                background: it.tono ?? 'var(--chart-1)',
-                transition: 'width 300ms ease',
-              }} />
-            </div>
+            <span title={it.label}>{it.label}</span>
+            <u><i style={{ width: `${Math.round((it.value / (partes ? Math.max(total, 1) : max)) * 100)}%`, background: it.tono ?? 'var(--chart-1)' }} /></u>
+            <b>{formatValue(it.value)}<small>{total > 0 ? Math.round((it.value / total) * 100) : 0}%</small></b>
           </div>
-        )
-      })}
+        ))}
+      </div>
       {maxItems && items.length > maxItems && (
-        <div style={{ fontSize: 12, color: 'var(--color-subtle)', paddingTop: 2 }}>
-          y {items.length - maxItems} más
-        </div>
+        <p className="sa-nota" style={{ paddingTop: 6 }}>y {items.length - maxItems} más</p>
       )}
+    </>
+  )
+}
+
+/** Un total partido en dos o tres partes: una sola barra, y cada parte con su nombre y su número. */
+export function BarraApilada({ partes }: { partes: { label: string; value: number; tono: string }[] }) {
+  const conAlgo = partes.filter((p) => p.value > 0)
+  return (
+    <div>
+      <div className="sa-apilada" aria-hidden="true">{conAlgo.map((p) => <i key={p.label} style={{ flex: p.value, background: p.tono }} />)}</div>
+      <ul className="sa-leyenda">{partes.map((p) => <li key={p.label}><i style={{ background: p.tono }} /><b>{p.value}</b> {p.label}</li>)}</ul>
     </div>
   )
 }
 
 // Esqueleto con la MISMA altura que el gráfico, para la primera carga: así la
 // tarjeta no cambia de alto cuando llegan los datos.
-export function ChartSkeleton({ alto = 260 }: { alto?: number }) {
+export function ChartSkeleton({ alto = 220 }: { alto?: number }) {
   return (
-    <div
-      aria-hidden="true"
-      style={{
-        width: '100%', height: alto, borderRadius: 10,
-        background: 'linear-gradient(90deg, var(--color-surface-alt) 25%, var(--color-surface) 50%, var(--color-surface-alt) 75%)',
-        backgroundSize: '200% 100%',
-        animation: 'sa-shimmer 1.4s ease-in-out infinite',
-      }}
-    >
-      <style>{`@keyframes sa-shimmer { 0% { background-position: 200% 0 } 100% { background-position: -200% 0 } }`}</style>
+    <div className="sa-carga" aria-hidden="true" style={{ height: alto, padding: 0, gridAutoFlow: 'column', alignItems: 'end', gap: 6 }}>
+      {[34, 58, 42, 76, 50, 88, 62, 40, 70, 54, 82, 46].map((h, i) => <i key={i} style={{ height: `${h}%`, borderRadius: 3 }} />)}
     </div>
   )
 }

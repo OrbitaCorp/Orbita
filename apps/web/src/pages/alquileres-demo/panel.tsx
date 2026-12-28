@@ -13,7 +13,7 @@ function Contenido() {
   return (
     <>
       <Head><title>Panel · Alquileres (demo)</title></Head>
-      <BarraDemo />
+      <BarraDemo flotante />
       <Panel />
     </>
   )
