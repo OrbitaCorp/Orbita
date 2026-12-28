@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PlatformApiError, platformApi } from '../../api'
 import { ROL_DE_DEMOSTRACION, enModoDemo, establecerModoDemo } from '../modo'
 import { NO_SE_CAMBIA_EN_LA_DEMO, SIEMPRE_A_LA_API } from '../resolver'
+import { _reiniciarAvisosDeEjemplo } from '../avisos'
 import { _reiniciarSoporteDeEjemplo } from '../soporte'
 
 // El cliente de plataforma con la cuenta de demostración: nada sale a la red (se
@@ -32,7 +33,7 @@ const pedidosDe = (codigo: string): string[] => [...new Set([...codigo.matchAll(
 
 // Lo que piden las pantallas de la cuenta de demostración: su menú (las pastillas),
 // elegir la contraseña al entrar con la temporal, Resumen, Negocios, la ficha de un
-// negocio (con «Cómo te ve Google») y Soporte.
+// negocio (con «Cómo te ve Google»), Soporte y «Notificaciones», al pie del menú.
 function pedidosDeLasPantallas(): string[] {
   const tablero = leer('modules', 'superadmin', 'SuperAdminDashboard.tsx')
   return pedidosDe([
@@ -43,6 +44,7 @@ function pedidosDeLasPantallas(): string[] {
     leer('modules', 'superadmin', 'BusinessDetailPage.tsx'),
     leer('modules', 'superadmin', 'GoogleCard.tsx'),
     leer('modules', 'superadmin', 'Soporte.tsx'),
+    leer('modules', 'superadmin', 'avisos', 'datos.ts'),
   ].join('\n')).sort()
 }
 
@@ -84,12 +86,17 @@ const PEDIDOS: Record<string, { pedir: () => Promise<unknown>; da: 'datos' | 403
   supportRequest: { pedir: () => platformApi.supportRequest(CONSULTA), da: 'datos' },
   supportReply: { pedir: () => platformApi.supportReply(CONSULTA, 'Hola. Ya lo estamos mirando.'), da: 'datos' },
   supportStatus: { pedir: () => platformApi.supportStatus(CONSULTA, 'CLOSED'), da: 'datos' },
+  // «Notificaciones»
+  misAvisos: { pedir: () => platformApi.misAvisos(), da: 'datos' },
+  elegirAviso: { pedir: () => platformApi.elegirAviso('soporte', false), da: 'datos' },
+  avisosRecibidos: { pedir: () => platformApi.avisosRecibidos(), da: 'datos' },
 }
 
 beforeEach(() => {
   authedFetch.mockReset()
   authedFetch.mockResolvedValue(respuesta(200, { message: 'ok' }))
   _reiniciarSoporteDeEjemplo()
+  _reiniciarAvisosDeEjemplo()
   establecerModoDemo(true)
 })
 afterEach(() => establecerModoDemo(false))

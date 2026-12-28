@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import { platformApi, PlatformApiError, type WaBotEstado, type WaCharlaResumen, type WaMensajeBandeja, type WaRetomo } from '@/lib/platform/api'
 import { Avatar, Card, Chip, Loader, ErrorBox, btnGhostSm } from './ui'
+import type { CharlaPedida } from './avisos/datos'
 
 // Marketing → WhatsApp → Bandeja: todo lo que pasó por el número de la empresa, de solo lectura (pedido de Mateo, 14/12).
 // Con coexistencia, lo que manda la API (los reportes semanales, los avisos, Orbi hablando con los dueños) no aparece en
@@ -54,7 +55,7 @@ export const AVISO_RETOMO: Record<WaRetomo, string> = {
 /** Las iniciales de la foto: sin el punto que separa el nombre de la tienda, y sin nombre, el final del número. */
 const paraLaFoto = (nombre: string | null | undefined, waId: string) => nombre?.replace(/·/g, ' ') || waId.slice(-2).split('').join(' ')
 
-export function BandejaWhatsapp({ onCambioBot }: { onCambioBot?: () => void } = {}) {
+export function BandejaWhatsapp({ onCambioBot, pedida = null }: { onCambioBot?: () => void; pedida?: CharlaPedida | null } = {}) {
   const [charlas, setCharlas] = useState<WaCharlaResumen[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [abierta, setAbierta] = useState<string | null>(null)
@@ -73,6 +74,19 @@ export function BandejaWhatsapp({ onCambioBot }: { onCambioBot?: () => void } = 
   }, [])
 
   useEffect(() => { cargar() }, [cargar])
+
+  // La que pide un aviso del teléfono: se abre una vez, cuando está la lista, y se la trae a la vista (arriba está el estado de Orbi).
+  const bandeja = useRef<HTMLDivElement>(null)
+  const atendida = useRef<CharlaPedida | null>(null)
+  useEffect(() => {
+    if (!pedida || !charlas || atendida.current === pedida) return
+    atendida.current = pedida
+    const c = charlas.find((x) => x.conversacionId === pedida.charla)
+    if (!c) return
+    setAbierta(c.waId)
+    // Con la charla ya dibujada: en el teléfono ocupa la pantalla y lo demás se esconde.
+    requestAnimationFrame(() => bandeja.current?.scrollIntoView({ block: 'center' }))
+  }, [pedida, charlas])
 
   useEffect(() => {
     if (!abierta) return
@@ -134,7 +148,7 @@ export function BandejaWhatsapp({ onCambioBot }: { onCambioBot?: () => void } = 
       {!charlas && !error && <Loader />}
       {charlas && charlas.length === 0 && <div className="sa-vacia">Todavía no hay mensajes.</div>}
       {charlas && charlas.length > 0 && (
-        <div className="mk-bandeja" data-abierta={abierta ? 'true' : 'false'}>
+        <div ref={bandeja} className="mk-bandeja" data-abierta={abierta ? 'true' : 'false'}>
           <div className="mk-charlas" role="list" aria-label="Charlas">
             {charlas.map((c) => (
               <button

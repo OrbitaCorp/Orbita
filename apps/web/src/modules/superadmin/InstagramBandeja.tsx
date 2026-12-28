@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import { platformApi, PlatformApiError, type IgConversacion, type IgMensaje } from '@/lib/platform/api'
 import { Foto, Card, Loader, Empty, btnPrimary, inputStyle } from './ui'
+import type { CharlaPedida } from './avisos/datos'
 
 // La bandeja de mensajes directos de Instagram de la empresa (@orbita.site), dentro de Marketing → Instagram.
 // Lista de conversaciones a la izquierda, la charla y la caja de respuesta a la derecha; en pantallas angostas se
@@ -22,7 +23,7 @@ function fechaCorta(iso: string): string {
     : d.toLocaleDateString('es-AR', { day: 'numeric', month: 'numeric' })
 }
 
-export function InstagramBandeja({ permitido, onCambio }: { permitido: boolean; onCambio?: () => void }) {
+export function InstagramBandeja({ permitido, onCambio, pedida = null }: { permitido: boolean; onCambio?: () => void; pedida?: CharlaPedida | null }) {
   const [lista, setLista] = useState<IgConversacion[] | null>(null)
   const [errorLista, setErrorLista] = useState('')
   const [abierta, setAbierta] = useState<string | null>(null)
@@ -76,6 +77,14 @@ export function InstagramBandeja({ permitido, onCambio }: { permitido: boolean; 
     setAbierta(id); setMensajes(null); setTexto(''); setErrorEnvio('')
     void cargarHilo(id, false)
   }
+
+  // La que pide un aviso del teléfono: se abre una vez.
+  const atendida = useRef<CharlaPedida | null>(null)
+  useEffect(() => {
+    if (!permitido || !pedida || atendida.current === pedida) return
+    atendida.current = pedida
+    abrir(pedida.charla)
+  }, [permitido, pedida]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const enviar = async () => {
     const t = texto.trim()

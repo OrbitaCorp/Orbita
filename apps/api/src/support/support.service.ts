@@ -13,6 +13,7 @@ import sharp from 'sharp';
 import { PrismaService } from '../prisma/prisma.service';
 import { MailService } from '../mail/mail.service';
 import { NotificacionesEquipoService } from '../notificaciones-app/notificaciones-equipo.service';
+import { citar } from '../notificaciones-app/avisos-del-equipo';
 import { SupabaseService } from '../supabase/supabase.service';
 import { ENTRADA_IMAGEN } from '../common/utils/subida-imagen';
 import { SendSupportRequestDto, type SupportCategory } from './dto/send-support-request.dto';
@@ -120,7 +121,11 @@ export class SupportService {
     await this.equipo?.avisar({
       evento: esRespuesta ? 'soporte_respuesta' : 'soporte_consulta',
       titulo: esRespuesta ? `${quien} respondió la consulta #${numero}` : `Consulta nueva #${numero} · ${quien}`,
-      cuerpo: texto,
+      cuerpo: citar(texto),
+      asunto: `soporte:${numero}`,
+      en: { consulta: numero },
+      // Quien contesta en tres mensajes seguidos es un solo aviso.
+      ...(esRespuesta ? { esperaMs: 10 * 60_000, agrupa: 'mensajes nuevos' } : {}),
     });
   }
 
@@ -341,7 +346,11 @@ export class SupportService {
     if (q.category) where.category = q.category;
     if (q.businessId) where.businessId = q.businessId;
     if (q.account) where.hasAccount = q.account === 'with';
-    if (q.q) {
+    // «#42»: esa consulta. Es como se la nombra en los mails y en los avisos del teléfono, que la abren buscándola así.
+    const numero = /^#(\d{1,9})$/.exec(q.q ?? '')?.[1];
+    if (numero) {
+      where.number = Number(numero);
+    } else if (q.q) {
       where.OR = [
         { subject: { contains: q.q, mode: 'insensitive' } },
         { business: { name: { contains: q.q, mode: 'insensitive' } } },

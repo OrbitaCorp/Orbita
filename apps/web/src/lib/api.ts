@@ -1,6 +1,7 @@
 // (Fase 1 - Alex) Traigo el "fetch con sesion" que armaron los chicos para el
 // login: se encarga solo de mandar el token y de renovarlo cuando se vence.
 // Lo usan mis funciones del panel que estan al final de este archivo.
+import { origenDeLaVisita } from '@/lib/analytics/origenVisita'
 import { authedFetch } from '@/lib/auth/authClient'
 import type { MetricasResumen, MetricasFiltros } from '@/modules/ventas/panel/descuentos/types'
 import type { GrupoTurnos, PlanTurnos, PreciosTurnos, ResultadosAvanzado } from '@/modules/turnos/datos/planes'
@@ -444,6 +445,8 @@ export function startPendingCheckout(
   /** Empezar con los días gratis, sin pagar ni dar una tarjeta (`plan` queda para cuando termine la prueba). */
   prueba = false,
 ) {
+  // Si aceptó las estadísticas: es para el aviso que le llega al equipo.
+  const origen = origenDeLaVisita()
   return request<{ preapprovalId: string; initPoint: string; free: boolean }>('/subscription/checkout', {
     method: 'POST',
     body: JSON.stringify({
@@ -467,6 +470,7 @@ export function startPendingCheckout(
         // tiene opcionales y el backend aplica sus defaults al crear la config.
         logoDataUrl: wizard.logoDataUrl || undefined,
         ...(wizard.rubro === 'turnos' && wizard.turnos ? { turnos: wizard.turnos } : {}),
+        ...(origen ? { origen } : {}),
       },
     }),
   })

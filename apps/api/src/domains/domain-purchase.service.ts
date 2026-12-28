@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException, Optional, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { WebhookSignatureValidator, InvalidWebhookSignatureError } from 'mercadopago';
@@ -10,6 +10,7 @@ import { AuditService, CambioAuditoria } from '../audit/audit.service';
 import { CheckoutDomainPurchaseDto } from './dto/checkout-domain-purchase.dto';
 import { SearchDomainPurchaseDto } from './dto/search-domain-purchase.dto';
 import { esDominioDeOrbita } from './dominio-de-orbita';
+import { NotificacionesEquipoService } from '../notificaciones-app/notificaciones-equipo.service';
 
 // Compra real de un dominio nuevo (.com, .store, etc.) vía la API de
 // registrador de Vercel — reemplaza la idea original de tercerizar a
@@ -76,6 +77,9 @@ export class DomainPurchaseService {
     // Aviso configurable al dueño (dominio_comprado, ver
     // notifications.service.ts) — opcional, mismo criterio que audit.
     private readonly eventEmitter?: EventEmitter2,
+    // El teléfono de los socios (la app del equipo): un dominio pagado que
+    // no quedó andando lo tiene que mirar alguien. Mismo criterio, opcional.
+    @Optional() private readonly equipo?: NotificacionesEquipoService,
   ) {}
 
   // Todas las entradas de una compra comparten entityId (el pedido de compra):
@@ -423,14 +427,17 @@ export class DomainPurchaseService {
           { field: 'domain', before: null, after: order.domain },
           { field: 'failReason', before: null, after: `Comprado en Vercel, falta vincular: ${reason}`.slice(0, 500) },
         ]);
+        await this.avisarAlEquipo(order, 'Está comprado y pagado, pero no quedó conectado a la tienda.');
         return;
       }
       this.logger.error(`Compra de dominio ${order.domain} (pedido ${orderId}) falló después de cobrar — reembolsando`, err as Error);
       // El reembolso queda en el registro con el id de MP (o sin él si falló:
       // ahí es plata que hay que devolver a mano).
       let mpRefundId: string | null = null;
+      let reembolsado = false;
       try {
         ({ id: mpRefundId } = await this.mercadopago.refundPlatformPayment(mpPaymentId));
+        reembolsado = true;
       } catch (refundErr) {
         // No debería pasar nunca (el pago se acaba de confirmar aprobado),
         // pero si el reembolso automático falla, queda bien logueado para
@@ -444,6 +451,21 @@ export class DomainPurchaseService {
         { field: 'failReason', before: null, after: reason },
         { field: 'refund', before: null, after: { monto: Number(order.priceCharged), mpRefundId } },
       ]);
+      await this.avisarAlEquipo(
+        order,
+        reembolsado ? 'No se pudo comprar y se le devolvió la plata.' : 'No se pudo comprar ni devolver la plata: hay que devolverla a mano.',
+      );
     }
+  }
+
+  // Al teléfono de los socios. Antes esto quedaba solo en el log. Nunca tira.
+  private async avisarAlEquipo(order: { id: string; businessId: string; domain: string }, que: string): Promise<void> {
+    await this.equipo?.avisar({
+      evento: 'dominio_para_revisar',
+      titulo: `Revisá el dominio ${order.domain}`,
+      cuerpo: que,
+      negocioId: order.businessId,
+      asunto: `dominio:${order.id}`,
+    });
   }
 }

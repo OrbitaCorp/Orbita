@@ -1,7 +1,8 @@
-import { Inject, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../prisma/prisma.service';
 import { MailService } from '../../mail/mail.service';
+import { NotificacionesEquipoService } from '../../notificaciones-app/notificaciones-equipo.service';
 import { LLM_ADAPTER, type LlmAdapter } from '../llm/llm-adapter.interface';
 import { esErrorDeAborto } from '../llm/llm-errors';
 import {
@@ -93,6 +94,8 @@ export class OrbiSaludService {
     private readonly mail: MailService,
     private readonly config: ConfigService,
     @Inject(LLM_ADAPTER) private readonly llm: LlmAdapter,
+    // El teléfono del equipo (la app del superadmin). Opcional para los tests que arman el service a mano.
+    @Optional() private readonly equipo?: NotificacionesEquipoService,
   ) {}
 
   // ── Lectura ──────────────────────────────────────────────────────────────
@@ -246,6 +249,15 @@ export class OrbiSaludService {
     if (r.count === 0) return false;
     this.logger.error(`Orbi pasó a MANTENIMIENTO (${p.reason}, por ${p.por}): ${sanitizarDetalle(p.detail)}`);
     void this.avisarAAdmins({ reason: p.reason, detail: p.detail, desde: ahora, recordatorio: false });
+    // Y al teléfono, solo si se apagó solo: si lo hizo alguien del equipo, ya lo sabe. Nunca tira.
+    if (p.por === 'auto') {
+      await this.equipo?.avisar({
+        evento: 'orbi_apagado',
+        titulo: 'Orbi dejó de responder en los paneles',
+        cuerpo: `${MOTIVO_LEGIBLE[p.reason] ?? p.reason}. Queda en mantenimiento hasta que alguien lo vuelva a prender.`,
+        asunto: 'orbi-paneles',
+      });
+    }
     return true;
   }
 

@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type {
-  AdminSupportDetail, BusinessDetail, BusinessList, BusinessProductRow, BusinessReviewRow, BusinessSeriesPoint, GoogleResumen,
-  GrowthPoint, Overview, RevenuePoint, SubscriptionListRow, SupportList, SupportSummary,
+  AdminSupportDetail, AvisoRecibido, BusinessDetail, BusinessList, BusinessProductRow, BusinessReviewRow, BusinessSeriesPoint, GoogleResumen,
+  GrowthPoint, MisAvisos, Overview, RevenuePoint, SubscriptionListRow, SupportList, SupportSummary,
 } from '../../api'
+import { rutaDeAviso } from '@/lib/app/destino'
+import { _reiniciarAvisosDeEjemplo } from '../avisos'
 import { NEGOCIOS_DE_EJEMPLO } from '../datos'
 import {
   NO_ESTA_EN_LA_DEMO, NO_SE_CAMBIA_EN_LA_DEMO, RUTAS_DE_LA_DEMO, SIEMPRE_A_LA_API, resolverDemo, type MetodoDemo,
@@ -30,7 +32,10 @@ const falla = (ruta: string, metodo: MetodoDemo = 'GET', cuerpo?: unknown) => {
 }
 const suma = <T,>(items: T[], de: (x: T) => number) => items.reduce((total, x) => total + de(x), 0)
 
-beforeEach(() => _reiniciarSoporteDeEjemplo())
+beforeEach(() => {
+  _reiniciarSoporteDeEjemplo()
+  _reiniciarAvisosDeEjemplo()
+})
 
 describe('qué contesta la demostración', () => {
   it('estas rutas y ninguna más', () => {
@@ -51,6 +56,9 @@ describe('qué contesta la demostración', () => {
       'GET /platform/support/:id',
       'POST /platform/support/:id/reply',
       'PUT /platform/support/:id/status',
+      'GET /platform/me/avisos',
+      'GET /platform/me/avisos/recibidos',
+      'PUT /platform/me/avisos',
     ])
   })
 
@@ -67,7 +75,7 @@ describe('qué contesta la demostración', () => {
     expect(falla('/platform/support/otra')).toEqual({ status: 404, mensaje: 'Consulta no encontrada' })
   })
 
-  it('todo cambio que no sea de Soporte da 403 con un mensaje para leer', () => {
+  it('todo cambio que no sea de Soporte ni de «Notificaciones» da 403 con un mensaje para leer', () => {
     const negocio = NEGOCIOS_DE_EJEMPLO[0].id
     const cambios: [MetodoDemo, string, unknown?][] = [
       ['POST', `/platform/businesses/${negocio}/suspend`, { reason: 'x' }],
@@ -103,7 +111,7 @@ describe('qué contesta la demostración', () => {
 
   it('cambiar la contraseña no lo contesta la demostración: el cliente lo manda a la API de verdad', () => {
     expect(SIEMPRE_A_LA_API).toBe('/platform/me/change-password')
-    expect(RUTAS_DE_LA_DEMO.some((r) => r.includes('/me/'))).toBe(false)
+    expect(RUTAS_DE_LA_DEMO.some((r) => r.includes('change-password'))).toBe(false)
   })
 })
 
@@ -616,5 +624,41 @@ describe('Soporte', () => {
     const relojAtrasado = new Date(AHORA.getTime() - 30 * DIA)
     const respondida = pedir<AdminSupportDetail>('/platform/support/demo-consulta-48/reply', 'POST', { message: 'Una respuesta con el reloj atrasado.' }, relojAtrasado)
     expect(Date.parse(respondida.messages[1].createdAt)).toBeGreaterThan(Date.parse(respondida.messages[0].createdAt))
+  })
+})
+
+describe('«Notificaciones»', () => {
+  const recibe = () => {
+    const { tipos, detalle } = pedir<MisAvisos>('/platform/me/avisos')
+    return { ...Object.fromEntries(tipos.map((t) => [t.tipo, t.recibe])), detalle }
+  }
+
+  it('los interruptores andan, en memoria: es lo que toca quien revisa la app', () => {
+    expect(recibe()).toEqual({ soporte: true, altas: true, detalle: true })
+    expect(pedir('/platform/me/avisos', 'PUT', { tipo: 'altas', recibe: false })).toEqual({ tipo: 'altas', recibe: false })
+    pedir('/platform/me/avisos', 'PUT', { tipo: 'detalle', recibe: false })
+    expect(recibe()).toEqual({ soporte: true, altas: false, detalle: false })
+    pedir('/platform/me/avisos', 'PUT', { tipo: 'altas', recibe: true })
+    expect(recibe()).toEqual({ soporte: true, altas: true, detalle: false })
+    for (const cuerpo of [undefined, {}, { tipo: 'pagos', recibe: true }, { tipo: 'altas', recibe: 'no' }]) {
+      expect(falla('/platform/me/avisos', 'PUT', cuerpo)).toEqual({ status: 400, mensaje: 'Ese aviso no le corresponde a tu cuenta' })
+    }
+  })
+
+  it('las recibidas son de los últimos 30 días, de la más nueva a la más vieja, y cada una abre algo que está', () => {
+    const recibidas = pedir<AvisoRecibido[]>('/platform/me/avisos/recibidos')
+    const fechas = recibidas.map((a) => a.enviadoEn)
+    expect(fechas).toEqual([...fechas].sort().reverse())
+    expect(fechas[0] < AHORA.toISOString()).toBe(true)
+    expect(AHORA.getTime() - Date.parse(fechas[fechas.length - 1])).toBeLessThan(30 * DIA)
+    expect(new Set(recibidas.map((a) => a.id)).size).toBe(recibidas.length)
+    expect(new Set(recibidas.map((a) => a.tipo))).toEqual(new Set(['soporte', 'altas']))
+    for (const a of recibidas) {
+      expect(rutaDeAviso(a.ir), a.ir).toBe(a.ir)
+      const consulta = /consulta=(\d+)$/.exec(a.ir)?.[1]
+      // Lo mismo que hace Soporte con ?consulta=: la busca por su número.
+      if (consulta) expect(pedir<SupportList>(`/platform/support?q=${encodeURIComponent(`#${consulta}`)}`).data.map((c) => c.number)).toEqual([Number(consulta)])
+      else expect(pedir<BusinessDetail>(`/platform/businesses/${a.ir.split('/').pop()}`).name).toBe(a.titulo.replace('Negocio nuevo: ', ''))
+    }
   })
 })

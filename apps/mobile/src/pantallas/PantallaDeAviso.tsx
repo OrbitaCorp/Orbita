@@ -1,6 +1,5 @@
-import { ActivityIndicator, Image, Platform, Pressable, StyleSheet, Text, View } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { COLORES, CUBRE_TODO, TOQUE_MINIMO } from '../tema'
+import { StyleSheet, Text } from 'react-native'
+import { Boton, Escena, estilos as comunes, useHoja } from './Marca'
 
 // ─── Cuando el panel no se puede abrir ──────────────────────────────────────
 //
@@ -30,54 +29,18 @@ const TEXTOS: Record<Motivo, { titulo: string; cuerpo: string }> = {
 }
 
 export function PantallaDeAviso({ motivo, alReintentar }: { motivo: Motivo; alReintentar: () => void }) {
-  const margenes = useSafeAreaInsets()
+  const hoja = useHoja()
   const { titulo, cuerpo } = TEXTOS[motivo]
 
   return (
-    <View
-      style={[estilos.fondo, { paddingTop: margenes.top + 24, paddingBottom: margenes.bottom + 24, paddingLeft: margenes.left + 28, paddingRight: margenes.right + 28 }]}
-      accessibilityViewIsModal
-    >
-      <Image source={require('../../assets/logo.png')} style={estilos.logo} resizeMode="contain" accessibilityIgnoresInvertColors />
-      {motivo === 'lenta' && <ActivityIndicator style={estilos.ruedita} color={COLORES.primario} accessibilityLabel="Cargando" />}
-      <Text style={estilos.titulo} accessibilityRole="header" accessibilityLiveRegion="polite">{titulo}</Text>
-      <Text style={estilos.cuerpo}>{cuerpo}</Text>
-      <Pressable
-        onPress={alReintentar}
-        accessibilityRole="button"
-        accessibilityLabel="Reintentar"
-        android_ripple={{ color: COLORES.velo }}
-        style={({ pressed }) => [estilos.boton, pressed && Platform.OS === 'ios' && estilos.botonApretado]}
-      >
-        <Text style={estilos.textoDelBoton}>Reintentar</Text>
-      </Pressable>
-    </View>
+    <Escena esperando={motivo === 'lenta' ? 'Cargando' : undefined} accessibilityViewIsModal>
+      <Text style={[comunes.titulo, { color: hoja.titulo }]} accessibilityRole="header" accessibilityLiveRegion="polite">{titulo}</Text>
+      <Text style={[comunes.cuerpo, estilos.cuerpo, { color: hoja.cuerpo }]}>{cuerpo}</Text>
+      <Boton texto="Reintentar" alTocar={alReintentar} />
+    </Escena>
   )
 }
 
 const estilos = StyleSheet.create({
-  fondo: {
-    ...CUBRE_TODO,
-    backgroundColor: COLORES.fondo,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  // Apagado: acá el logo acompaña, no es lo que hay que mirar.
-  logo: { width: 72, height: 72, opacity: 0.55, marginBottom: 28 },
-  ruedita: { marginTop: -8, marginBottom: 20 },
-  titulo: { color: COLORES.texto, fontSize: 22, fontWeight: '700', textAlign: 'center', letterSpacing: -0.3 },
-  cuerpo: { color: COLORES.cuerpo, fontSize: 16, lineHeight: 24, textAlign: 'center', marginTop: 10, maxWidth: 340 },
-  boton: {
-    marginTop: 32,
-    minHeight: TOQUE_MINIMO + 4,
-    minWidth: 200,
-    paddingHorizontal: 28,
-    borderRadius: 12,
-    backgroundColor: COLORES.primario,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-  },
-  botonApretado: { opacity: 0.8 },
-  textoDelBoton: { color: COLORES.sobrePrimario, fontSize: 16, fontWeight: '700' },
+  cuerpo: { marginBottom: 24 },
 })

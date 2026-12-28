@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import type { MarketingLead, MarketingWhatsappBot } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { MailService } from '../../mail/mail.service';
+import { NotificacionesEquipoService } from '../../notificaciones-app/notificaciones-equipo.service';
 import { WhatsappService, variantesWaId } from '../../whatsapp/whatsapp.service';
 import { numeroWhatsApp } from '../../whatsapp/plantillas';
 import { describeError } from '../../common/utils/describe-error.util';
@@ -15,6 +16,7 @@ import {
 import { DIAS_PARA_EL_SEGUNDO, ESPERA_DEL_LOTE_MS, INICIO, INICIO_AT, LOTE, esFechaSinEnvios, presupuestoDe, puntajeDelLead, tieneWebPropia, tipoDeTienda, tocaSegundo } from './algoritmo';
 import { dominioDeTienda } from '../instagram-ventas/contenido';
 import { DE_LOS_NEGOCIOS, flujosDePlantillas, type Flujo } from './flujo';
+import { avisoDeCalidad, avisoDeFreno, avisoDeLote, motivoDelRechazo } from './avisos-de-captacion';
 
 // Captación de tiendas por WhatsApp (docs/marketing/CAPTACION-WHATSAPP.md). Desde el número de la empresa, a las tiendas
 // de la lista de leads que DIERON PERMISO, las de mejor puntaje primero: N por tanda, un solo segundo mensaje a los 5 días, y
@@ -80,6 +82,8 @@ export class CaptacionService {
     private readonly whatsapp: WhatsappService,
     @Optional() private readonly mail?: MailService,
     @Optional() private readonly leads?: LeadsService,
+    // El teléfono del equipo: cómo salió el lote, y si la captación se frenó o Meta bajó la calidad del número.
+    @Optional() private readonly equipo?: NotificacionesEquipoService,
   ) {}
 
   private get dias(): number {
@@ -212,19 +216,19 @@ export class CaptacionService {
     await this.anotarLosQueNoLlegaron(businessId);
     const freno = await this.motivoParaFrenar(businessId, cfg);
     if (freno) {
-      await this.frenar(businessId, cfg, freno);
+      await this.frenar(businessId, cfg, freno.motivo, freno.enElTelefono);
       return { enviados: 0, motivo: 'pausada' };
     }
 
     // El plan de gastos por mes: al llegar al tope (o sin uno cargado para hoy) se frena y avisa.
     const presupuesto = presupuestoDe(fecha);
     if (!presupuesto) {
-      await this.frenar(businessId, cfg, `No hay presupuesto cargado para ${fecha}. Febrero: $43.000 (480 mensajes) si en enero se crearon al menos 4 tiendas; si no, $25.000 o menos. Hay que pedir que se cargue antes de volver a prenderla.`);
+      await this.frenar(businessId, cfg, `No hay presupuesto cargado para ${fecha}. Febrero: $43.000 (480 mensajes) si en enero se crearon al menos 4 tiendas; si no, $25.000 o menos. Hay que pedir que se cargue antes de volver a prenderla.`, 'No hay presupuesto cargado para hoy');
       return { enviados: 0, motivo: 'sin-presupuesto' };
     }
     const usados = await this.usadosDelPresupuesto(presupuesto);
     if (usados >= presupuesto.mensajes) {
-      await this.frenar(businessId, cfg, `Se llegó al tope de ${presupuesto.nombre}: ${usados} mensajes del ${presupuesto.desde} al ${presupuesto.hasta}. Para seguir hay que cargar el presupuesto siguiente.`);
+      await this.frenar(businessId, cfg, `Se llegó al tope de ${presupuesto.nombre}: ${usados} mensajes del ${presupuesto.desde} al ${presupuesto.hasta}. Para seguir hay que cargar el presupuesto siguiente.`, 'Se llegó al tope de mensajes del presupuesto');
       return { enviados: 0, motivo: 'presupuesto-agotado' };
     }
 
@@ -409,7 +413,7 @@ export class CaptacionService {
       await this.prisma.marketingLead.updateMany({ where: { id: leadId }, data: { envioError: describeError(err).slice(0, 300) } });
       return;
     }
-    await this.frenar(businessId, cfg, `Meta rechazó un envío (código ${codigo}): ${describeError(err).slice(0, 200)}`);
+    await this.frenar(businessId, cfg, `Meta rechazó un envío (código ${codigo}): ${describeError(err).slice(0, 200)}`, motivoDelRechazo(codigo));
   }
 
   /** La charla queda creada con el mensaje, así Orbi sabe qué se le dijo cuando contesta. No frena el envío si falla. */
@@ -448,7 +452,8 @@ export class CaptacionService {
     }
   }
 
-  private async motivoParaFrenar(businessId: string, cfg: MarketingWhatsappBot): Promise<string | null> {
+  /** `enElTelefono`: lo mismo para el aviso al equipo, o null si ya salió otro que lo dice (el de la calidad). */
+  private async motivoParaFrenar(businessId: string, cfg: MarketingWhatsappBot): Promise<{ motivo: string; enElTelefono: string | null } | null> {
     const desde = cfg.captacionDesde ?? new Date(0);
     const ultimos = (
       await this.prisma.marketingLead.findMany({
@@ -459,14 +464,33 @@ export class CaptacionService {
       .sort((a, b) => ultimoEnvio(b) - ultimoEnvio(a))
       .slice(0, ULTIMOS_PARA_EL_FRENO);
     const bajas = ultimos.filter((l) => l.bajaAt).length;
-    if (bajas >= BAJAS_QUE_FRENAN) return `${bajas} de los últimos ${ultimos.length} pidieron la baja.`;
+    if (bajas >= BAJAS_QUE_FRENAN) {
+      const motivo = `${bajas} de los últimos ${ultimos.length} pidieron la baja.`;
+      return { motivo, enElTelefono: `Hubo más bajas de lo normal: ${motivo.slice(0, -1)}` };
+    }
     const calidad = await this.whatsapp.calidadDelNumero(businessId).catch(() => null);
-    if (calidad === 'RED' || calidad === 'YELLOW') return `Meta bajó la calidad del número (${calidad === 'RED' ? 'roja' : 'amarilla'}).`;
+    const bajo = await this.avisarSiBajoLaCalidad(calidad);
+    if (calidad === 'RED' || calidad === 'YELLOW') {
+      const motivo = `Meta bajó la calidad del número (${calidad === 'RED' ? 'roja' : 'amarilla'}).`;
+      return { motivo, enElTelefono: bajo ? null : motivo.slice(0, -1) };
+    }
     return null;
   }
 
-  private async frenar(businessId: string, cfg: MarketingWhatsappBot, motivo: string): Promise<void> {
+  /** Le avisa al equipo si la calidad es peor que la última que se vio (y por eso se frena). Devuelve si avisó. Nunca tira. */
+  private async avisarSiBajoLaCalidad(calidad: string | null): Promise<boolean> {
+    let bajo = false;
+    await this.equipo?.avisar(async () => {
+      const aviso = await avisoDeCalidad(this.prisma, calidad, { frenada: true });
+      bajo = !!aviso;
+      return aviso;
+    });
+    return bajo;
+  }
+
+  private async frenar(businessId: string, cfg: MarketingWhatsappBot, motivo: string, enElTelefono: string | null): Promise<void> {
     await this.prisma.marketingWhatsappBot.update({ where: { businessId }, data: { captacionPausa: motivo } });
+    if (enElTelefono) await this.equipo?.avisar(avisoDeFreno(enElTelefono));
     await this.avisar(cfg, 'Captación por WhatsApp: se frenó sola', `<p>${escaparHtml(motivo)}</p><p>No sale ningún mensaje más hasta que se vuelva a prender en Superadmin → Marketing → WhatsApp.</p>`);
   }
 
@@ -545,7 +569,8 @@ export class CaptacionService {
   async resumenDelDia(ahora = new Date()): Promise<void> {
     const e = await this.empresa();
     if (!e?.cfg?.captacionActiva) return;
-    const n = await this.numeros(e.businessId, inicioDeDiaArgentina(fechaArgentina(ahora)));
+    const inicio = inicioDeDiaArgentina(fechaArgentina(ahora));
+    const n = await this.numeros(e.businessId, inicio);
     if (n.enviados + n.recordatorios + n.respondieron + n.bajas + n.noLlego + n.tiendas + n.esperando === 0) return;
     const filas = [
       ['Tiendas nuevas contactadas', n.enviados], ['Segundos mensajes', n.recordatorios], ['Respondieron', n.respondieron],
@@ -553,6 +578,12 @@ export class CaptacionService {
     ].map(([k, v]) => `<li>${k}: <b>${v}</b></li>`).join('');
     const pausa = e.cfg.captacionPausa ? `<p><b>Está frenada:</b> ${escaparHtml(e.cfg.captacionPausa)}</p>` : '';
     await this.avisar(e.cfg, 'Captación por WhatsApp: resumen de hoy', `${pausa}<ul>${filas}</ul>`);
+    const enviados = n.enviados + n.recordatorios;
+    if (!enviados) return;
+    await this.equipo?.avisar(async () => {
+      const leidos = await this.prisma.whatsappPlantillaEnviada.count({ where: { businessId: e.businessId, plantilla: { in: NOMBRES }, estado: 'read', createdAt: { gte: inicio } } });
+      return avisoDeLote(fechaArgentina(ahora), { enviados, leidos, respondieron: n.respondieron, bajas: n.bajas });
+    });
   }
 
   private async numeros(businessId: string, desde: Date | null) {

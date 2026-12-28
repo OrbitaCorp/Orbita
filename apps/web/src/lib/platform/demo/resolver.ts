@@ -4,13 +4,15 @@
 // (lib/platform/api.ts) no sale a la red: le pasa el método y la ruta a
 // `resolverDemo` y devuelve lo que salga de acá. Las reglas son tres:
 //
-//   - Leer (GET) lo que muestran Resumen, Negocios, la ficha de un negocio y
-//     Soporte se contesta con los datos de ejemplo. Un GET de cualquier otra
-//     ruta da 404: las pantallas ya saben mostrar "no se pudo cargar", y es
-//     mejor eso que inventar una respuesta con la forma equivocada.
+//   - Leer (GET) lo que muestran Resumen, Negocios, la ficha de un negocio,
+//     Soporte y «Notificaciones» se contesta con los datos de ejemplo. Un GET
+//     de cualquier otra ruta da 404: las pantallas ya saben mostrar "no se
+//     pudo cargar", y es mejor eso que inventar una respuesta con la forma
+//     equivocada.
 //   - Cambiar algo (POST, PUT, PATCH, DELETE) da 403 con un mensaje que se
-//     puede leer, salvo responder, cerrar y reabrir una consulta de Soporte,
-//     que funcionan en memoria (./soporte.ts).
+//     puede leer, salvo responder, cerrar y reabrir una consulta de Soporte
+//     (./soporte.ts) y elegir qué notificaciones llegan (./avisos.ts), que
+//     funcionan en memoria.
 //   - Nada se guarda: al recargar la página todo vuelve al punto de partida.
 //
 // No tira errores: devuelve `ok: false` con el código y el mensaje, y el
@@ -21,6 +23,7 @@
 // __tests__/cliente.test.ts lee qué piden esas pantallas y falla si aparece un
 // pedido que acá no tiene respuesta.
 
+import { avisosDeEjemplo, elegirAvisoDeEjemplo, misAvisosDeEjemplo } from './avisos'
 import {
   diasPedidos, fichaDeNegocio, googleDeNegocio, listaDeNegocios, productosDeNegocio, resenasDeNegocio, resumenDePlataforma,
   serieDeAltas, serieDeIngresos, serieDeNegocio, suscripciones,
@@ -97,6 +100,19 @@ const RUTAS: Ruta[] = [
       const nuevo = (p.cuerpo as { status?: unknown } | null | undefined)?.status
       if (nuevo !== 'OPEN' && nuevo !== 'CLOSED') return error(400, 'Una consulta se puede cerrar o reabrir, nada más.')
       return oNoExiste(cambiarEstadoDeConsulta(p.ids[0], nuevo, p.ahora), SIN_CONSULTA)
+    },
+  },
+
+  // ── «Notificaciones», al pie del menú ──
+  { metodo: 'GET', patron: 'me/avisos', responder: () => dato(misAvisosDeEjemplo()) },
+  { metodo: 'GET', patron: 'me/avisos/recibidos', responder: (p) => dato(avisosDeEjemplo(p.ahora)) },
+  {
+    metodo: 'PUT',
+    patron: 'me/avisos',
+    responder: (p) => {
+      const { tipo, recibe } = (p.cuerpo ?? {}) as { tipo?: unknown; recibe?: unknown }
+      const elegido = elegirAvisoDeEjemplo(tipo, recibe)
+      return elegido ? dato(elegido) : error(400, 'Ese aviso no le corresponde a tu cuenta')
     },
   },
 ]

@@ -4,6 +4,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
   ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
@@ -12,6 +13,7 @@ import { AuditService } from '../audit/audit.service';
 import { cuitValido, limpiarCuit } from '../common/utils/cuit';
 import { fechaArgentina } from '../common/utils/hora-argentina';
 import { MailService } from '../mail/mail.service';
+import { NotificacionesEquipoService } from '../notificaciones-app/notificaciones-equipo.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CredencialesArca, leerCredenciales, topeConsumidorFinal } from './arca.config';
 import { EmitirFacturaDto, GuardarConfigArcaDto } from './dto/arca.dto';
@@ -79,6 +81,8 @@ export class ArcaService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly mail: MailService,
+    // El teléfono de los socios (la app del equipo), que son quienes habilitan. Opcional para los tests.
+    @Optional() private readonly equipo?: NotificacionesEquipoService,
   ) {}
 
   private credenciales(): CredencialesArca {
@@ -150,6 +154,15 @@ export class ArcaService {
     try {
       const negocio = await this.prisma.business.findUnique({ where: { id: businessId }, select: { name: true } });
       const nombre = negocio?.name ?? 'Un negocio';
+      await this.equipo?.avisar({
+        evento: 'cuit_para_habilitar',
+        titulo: `${nombre} quiere facturar con ARCA`,
+        cuerpo: 'Hay que habilitar su CUIT. Los pasos están en el mail de alertas.',
+        negocioId: businessId,
+        asunto: `arca:${businessId}`,
+        // Si se equivocó y lo corrige enseguida, es el mismo aviso.
+        esperaMs: 60 * 60_000,
+      });
       const web = process.env.FRONTEND_URL ?? 'https://orbita.site';
       const cuit = escaparXml(config.cuit);
       await this.mail.sendCustomEmail(

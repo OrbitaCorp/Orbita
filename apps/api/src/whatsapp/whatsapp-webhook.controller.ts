@@ -68,6 +68,10 @@ export class WhatsappWebhookController {
     if (deLaEmpresa.length > 0) await this.ruteo.atender(deLaEmpresa);
     // Lo que escribió el dueño desde un número vinculado (no es un cliente): lo atiende el asistente del dueño.
     if (delDueno.length > 0 && this.asistenteDelDueno) await this.asistenteDelDueno.atender(delDueno);
+    // Al teléfono del equipo de Órbita, si escribieron a su número. Van todos los nuevos: con Orbi de la empresa apagado,
+    // ese número cae del lado de las tiendas, y es justo cuando lo tiene que ver una persona. Al final, porque el aviso
+    // dice si Orbi contestó y no tiene que demorar la respuesta de nadie.
+    await this.ruteo.avisarQueEscribieron(nuevos);
     return { received: true };
   }
 }

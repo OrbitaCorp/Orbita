@@ -6,6 +6,7 @@ import { PlatformApiError, platformApi, type AdminRow } from '@/lib/platform/api
 import { CONSULTAS_DE_EJEMPLO, NEGOCIOS_DE_EJEMPLO } from '@/lib/platform/demo/datos'
 import { establecerModoDemo } from '@/lib/platform/demo/modo'
 import { _reiniciarSoporteDeEjemplo } from '@/lib/platform/demo/soporte'
+import { AjustesDeAvisos, AvisosRecibidos } from './avisos/Avisos'
 import { BusinessDetailPage } from './BusinessDetailPage'
 import { SuperAdminDashboard } from './SuperAdminDashboard'
 
@@ -309,5 +310,35 @@ describe('Soporte con los datos de la demostración', () => {
     expect(t).toContain('Yerbal Almacén Natural')
     expect(t).toContain('Con el paso a paso del Excel cargué todo en una tarde.')
     expect(estado.red).toEqual([])
+  })
+})
+
+describe('«Notificaciones» con los datos de la demostración', () => {
+  it('las que llegaron, por día, y cada una con su hora', async () => {
+    const t = texto(await pintar(createElement(AvisosRecibidos, { onAbrir: () => {} })))
+    expect(t).not.toMatch(SIN_CARGAR)
+    expect(t).toMatch(/^ (Hoy|Ayer) /)
+    expect(t).toMatch(/Consulta nueva #48 · Lapacho Deco «Las fotos nuevas no se ven en la tienda» \d{2}:\d{2}/)
+    expect(t).toMatch(/Negocio nuevo: .+ Vino por la web\. Tienda, con los 25 días gratis\. \d{2}:\d{2}/)
+    expect(estado.red).toEqual([])
+  })
+
+  it('elegir cuáles, y ocultar los montos y los mensajes', async () => {
+    const html = await pintar(createElement(AjustesDeAvisos))
+    const interruptores = [...html.matchAll(/role="switch" aria-checked="(true|false)"[\s\S]*?<\/button>/g)].map((m) => [texto(m[0]).replace(/^[^>]*> /, '').trim().slice(0, 24), m[1]])
+    expect(interruptores).toEqual([['Consultas de soporte Las', 'true'], ['Clientes nuevos Se regis', 'true'], ['Ocultar montos y mensaje', 'false']])
+    expect(estado.red).toEqual([])
+  })
+
+  it('con una API que todavía no lo tiene, lo dice; si falla, deja reintentar', async () => {
+    const mios = vi.spyOn(platformApi, 'misAvisos').mockRejectedValue(new PlatformApiError(404, 'Platform API 404'))
+    const recibidas = vi.spyOn(platformApi, 'avisosRecibidos').mockRejectedValue(new PlatformApiError(500, 'Platform API 500'))
+    try {
+      expect(texto(await pintar(createElement(AjustesDeAvisos)))).toMatch(/Esta parte todavía no está disponible\. +Reintentar/)
+      expect(texto(await pintar(createElement(AvisosRecibidos, { onAbrir: () => {} })))).toMatch(/No se pudieron cargar tus notificaciones\. +Reintentar/)
+    } finally {
+      mios.mockRestore()
+      recibidas.mockRestore()
+    }
   })
 })
