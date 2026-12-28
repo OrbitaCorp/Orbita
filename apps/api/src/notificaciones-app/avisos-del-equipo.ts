@@ -45,14 +45,14 @@ export type TipoDeAviso = 'personas' | 'whatsapp' | 'soporte' | 'altas' | 'venta
 
 /** Cómo se muestra cada tipo en el superadmin, en este orden. */
 export const TIPOS_DE_AVISO: Readonly<Record<TipoDeAviso, { nombre: string; detalle: string }>> = {
-  personas: { nombre: 'Esperan una respuesta', detalle: 'Piden hablar con una persona, Orbi no supo contestarles o siguen esperando, por WhatsApp o Instagram.' },
-  whatsapp: { nombre: 'Escribieron al WhatsApp', detalle: 'Alguien empieza una charla o vuelve a escribir, aunque le conteste Orbi.' },
-  soporte: { nombre: 'Consultas de soporte', detalle: 'Las nuevas, las respuestas de los negocios y las que quedaron sin contestar.' },
-  altas: { nombre: 'Clientes nuevos', detalle: 'Se registró alguien y creó su negocio.' },
-  ventas: { nombre: 'Ventas y captación', detalle: 'Un interesado, cómo salió la captación y los problemas con el número o las plantillas.' },
-  pagos: { nombre: 'Pagos y suscripciones', detalle: 'Entra un pago, se rechaza, un negocio queda suspendido o se da de baja.' },
-  resolver: { nombre: 'Para resolver a mano', detalle: 'Un cobro, un dominio o un CUIT que espera a alguien del equipo.' },
-  sistema: { nombre: 'Fallas y seguridad', detalle: 'Algo se cayó o se desconectó, Orbi no responde, el gasto del mes o un ingreso desde otro dispositivo.' },
+  personas: { nombre: 'Conversaciones por responder', detalle: 'Alguien pide hablar con una persona, Orbi no pudo responderle o sigue esperando, por WhatsApp o Instagram.' },
+  whatsapp: { nombre: 'Mensajes de WhatsApp', detalle: 'Alguien inicia una conversación o vuelve a escribir, aunque le responda Orbi.' },
+  soporte: { nombre: 'Consultas de soporte', detalle: 'Las nuevas, las respuestas de los negocios y las que siguen sin responder.' },
+  altas: { nombre: 'Negocios nuevos', detalle: 'Alguien se registró y creó su negocio.' },
+  ventas: { nombre: 'Ventas y captación', detalle: 'Un interesado, el resultado de la captación y los problemas con el número o las plantillas.' },
+  pagos: { nombre: 'Pagos y suscripciones', detalle: 'Un pago recibido o rechazado, un negocio suspendido o una cancelación.' },
+  resolver: { nombre: 'Requieren una acción', detalle: 'Un cobro, un dominio o un CUIT que espera a alguien del equipo.' },
+  sistema: { nombre: 'Fallas y seguridad', detalle: 'Un servicio caído o desconectado, Orbi sin responder, el gasto del mes o un ingreso desde un dispositivo nuevo.' },
   resumenes: { nombre: 'Resúmenes', detalle: 'El del día, el de la semana y el del mes.' },
 };
 
@@ -189,9 +189,13 @@ export const VIDA_DEL_REGISTRO_MS = 90 * 24 * 60 * 60_000;
 /**
  * Un aviso. El nivel, a quién le llega y la pantalla salen del evento; acá va lo de este caso.
  *
- * El texto se lee con el teléfono bloqueado: quién y qué, corto. Lo que escribió alguien va con citar() (queda entre « »)
- * y la plata con fmtPesos() (queda con $): así se les tapa a quienes eligieron no ver montos ni mensajes. Los correos,
- * los teléfonos y las contraseñas se tapan solos, para todos.
+ * El texto se lee con el teléfono bloqueado. Todos se escriben igual:
+ *   - El título dice qué pasó y con quién, en una línea: el iPhone corta cerca de los 40 caracteres. Si es sobre un
+ *     negocio, «Qué pasó: Negocio» (el nombre, al final, es lo que se puede cortar).
+ *   - El cuerpo suma el dato que falta y, si hay algo que hacer, qué. Frases cortas, con punto, sin jerga ni signos de
+ *     exclamación. «Conversación», «responder» y «pago», no «charla», «contestar» ni «plata».
+ * Lo que escribió alguien va con citar() (queda entre « ») y los montos con fmtPesos() (quedan con $): así se les tapan a
+ * quienes eligieron no verlos. Los correos, los teléfonos y las contraseñas se tapan solos, para todos.
  */
 export interface AvisoAlEquipo {
   evento: EventoDelEquipo;

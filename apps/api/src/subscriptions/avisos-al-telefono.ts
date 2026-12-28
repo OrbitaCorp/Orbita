@@ -48,15 +48,21 @@ export function avisoDeAlta(d: {
   yaTeniaCuenta?: boolean;
 }): AvisoAlEquipo {
   const entro =
-    d.entro === 'codigo' ? 'con un código del 100%' : 'pago' in d.entro ? `ya pagó el primer mes: ${fmtPesos(d.entro.pago)}` : `con los ${d.entro.diasGratis} días gratis`;
+    d.entro === 'codigo' ? 'con un código de descuento del 100%' : 'pago' in d.entro ? `primer mes pagado: ${fmtPesos(d.entro.pago)}` : `prueba gratis de ${d.entro.diasGratis} días`;
   return {
     evento: 'negocio_nuevo',
     titulo: `Negocio nuevo: ${d.negocio.name}`,
-    cuerpo: `Vino por ${VINO_POR[d.vinoPor]}. ${MODULO[d.modulo]}, ${entro}.${d.yaTeniaCuenta ? ' Ya tenía otro negocio en Órbita.' : ''}`,
+    cuerpo: `${MODULO[d.modulo]}, ${entro}. Llegó por ${VINO_POR[d.vinoPor]}.${d.yaTeniaCuenta ? ' Ya tenía otro negocio en Órbita.' : ''}`,
     negocioId: d.negocio.id,
     asunto: `alta:${d.negocio.id}`,
   };
 }
+
+/**
+ * De dónde vino, leído de un aviso ya guardado: el resumen de los lunes lo saca de ahí (vigilancia/resumenes.service.ts).
+ * null si no lo dice (avisoDeAltaDirecta). Hasta el 28/12/2026 decía «Vino por», y esos siguen 30 días en el historial.
+ */
+export const vinoPorSegunElAviso = (cuerpo: string | null | undefined): string | null => /(?:^|\. )(?:Llegó|Vino) por ([^.]+)\./.exec(cuerpo ?? '')?.[1] ?? null;
 
 /** 8. Uno que no entró por el alta de la web ni por WhatsApp: el registro directo o el superadmin. */
 export const avisoDeAltaDirecta = (negocio: NegocioDelAviso, como: string): AvisoAlEquipo => ({
@@ -87,8 +93,8 @@ export function avisoDePago(
     evento: 'pago_recibido',
     titulo: `Pago recibido: ${negocio.name}`,
     cuerpo: d.plan
-      ? `Plan ${nombreDelPlan(d.plan, d.turnosPlan)}${d.primero ? `, primer ${d.primero}` : ''}: ${monto}.`
-      : `Pagó ${monto}, pero no se le renovó solo: hay que revisar qué plan tiene.`,
+      ? `${monto} por el plan ${nombreDelPlan(d.plan, d.turnosPlan)}.${d.primero ? ` Es su primer ${d.primero}.` : ''}`
+      : `${monto}, pero la suscripción no se renovó sola. Hay que revisar qué plan tiene.`,
     negocioId: negocio.id,
     asunto: `pago:${negocio.id}`,
     unaVez: `pago:${d.pagoId}`,
@@ -99,7 +105,7 @@ export function avisoDePago(
 export const avisoDePagoRechazado = (negocio: NegocioDelAviso, desdeElPanel = false): AvisoAlEquipo => ({
   evento: 'pago_rechazado',
   titulo: `Pago rechazado: ${negocio.name}`,
-  cuerpo: desdeElPanel ? 'Quiso pagar su plan y Mercado Pago no le aceptó el pago.' : 'Mercado Pago no pudo cobrar la tarjeta.',
+  cuerpo: desdeElPanel ? 'Intentó pagar su plan desde el panel y Mercado Pago rechazó el pago.' : 'Mercado Pago no pudo hacer el débito automático.',
   negocioId: negocio.id,
   asunto: `pago:${negocio.id}`,
   esperaMs: UNA_SEMANA_MS,
@@ -110,11 +116,11 @@ export function avisoDeSuspension(negocio: NegocioDelAviso, sub: { origin: strin
   const dias = sub.gracePeriodDays;
   return {
     evento: 'negocio_suspendido',
-    titulo: `Se suspendió ${negocio.name}`,
+    titulo: `Negocio suspendido: ${negocio.name}`,
     cuerpo:
       sub.origin === 'COMP'
         ? `Terminó ${sub.esPrueba ? 'la prueba gratis' : 'la cortesía'} y pasaron ${dias} días sin elegir un plan.`
-        : `Pasaron los ${dias} días de gracia sin pagar.`,
+        : `Pasaron los ${dias} días de gracia sin registrar un pago.`,
     negocioId: negocio.id,
     asunto: `suspendido:${negocio.id}`,
   };
@@ -126,8 +132,8 @@ export function avisoDeBaja(negocio: NegocioDelAviso, motivo: string | undefined
   const porQue = motivo?.replace(/[\s.]+$/, '');
   return {
     evento: 'negocio_baja',
-    titulo: `${negocio.name} canceló su plan`,
-    cuerpo: `${porQue ? `Motivo: ${citar(porQue)}.` : 'No dejó el motivo.'} Tiene ${diasParaVolver} días para volver.`,
+    titulo: `Suscripción cancelada: ${negocio.name}`,
+    cuerpo: `${porQue ? `Motivo: ${citar(porQue)}.` : 'No indicó el motivo.'} Puede reactivarla durante ${diasParaVolver} días.`,
     negocioId: negocio.id,
     asunto: `baja:${negocio.id}`,
   };
@@ -136,8 +142,8 @@ export function avisoDeBaja(negocio: NegocioDelAviso, motivo: string | undefined
 /** 9. La baja quedó hecha, pero Mercado Pago no dejó cancelar el débito: si nadie lo corta, se le sigue cobrando. */
 export const avisoDeDebitoSinCortar = (negocio: NegocioDelAviso): AvisoAlEquipo => ({
   evento: 'cobro_para_revisar',
-  titulo: `Hay que cortar el débito de ${negocio.name}`,
-  cuerpo: 'Se dio de baja y Mercado Pago no dejó cancelar la suscripción. Hay que cancelarla a mano.',
+  titulo: `Débito por cancelar: ${negocio.name}`,
+  cuerpo: 'Canceló su suscripción, pero el débito sigue activo en Mercado Pago. Hay que cancelarlo a mano.',
   negocioId: negocio.id,
   asunto: `debito-vivo:${negocio.id}`,
 });
@@ -145,8 +151,8 @@ export const avisoDeDebitoSinCortar = (negocio: NegocioDelAviso): AvisoAlEquipo 
 /** 9. Se le cobró a quien ya se había ido. */
 export const avisoDeCobroTrasLaBaja = (negocio: NegocioDelAviso, pagoId: string): AvisoAlEquipo => ({
   evento: 'cobro_para_revisar',
-  titulo: `Se le cobró a ${negocio.name} después de la baja`,
-  cuerpo: 'La suscripción seguía viva en Mercado Pago. Revisá si hay que devolverle el pago.',
+  titulo: `Cobro posterior a la baja: ${negocio.name}`,
+  cuerpo: 'El débito seguía activo en Mercado Pago. Hay que revisar si corresponde devolver el pago.',
   negocioId: negocio.id,
   asunto: `cobro-tras-la-baja:${negocio.id}`,
   unaVez: `cobro-tras-la-baja:${pagoId}`,

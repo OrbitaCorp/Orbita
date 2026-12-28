@@ -123,7 +123,7 @@ describe('22. El vigía', () => {
     await correr({ api: 'caida' }); // 14:32
     expect(m.directo).toEqual([]);
     await correr();
-    expect(dichos(m.directo)).toEqual(['Órbita no responde / La API está caída desde las 14:32']);
+    expect(dichos(m.directo)).toEqual(['Órbita no responde / La API está caída desde las 14:32.']);
     // A los de sus roles, en los teléfonos que la API le había dado antes de caerse.
     expect(m.directo.map((d) => d.to).sort()).toEqual([OPERADOR, SOCIO_ANDROID, SOCIO_IPHONE].map((t) => t.token).sort());
     for (let i = 0; i < 4; i++) await correr();
@@ -131,7 +131,7 @@ describe('22. El vigía', () => {
     // Vuelve a las 14:44: lo avisa la API, que ya anda.
     await correr({ api: 'bien' });
     expect(m.directo).toHaveLength(3);
-    expect(m.porLaApi).toEqual([{ evento: 'orbita_volvio', titulo: 'Órbita volvió', cuerpo: 'La API responde de nuevo. Estuvo caída 12 minutos', unaVez: expect.stringMatching(/^vigia:orbita_volvio:\d+$/) }]);
+    expect(m.porLaApi).toEqual([{ evento: 'orbita_volvio', titulo: 'Órbita volvió a funcionar', cuerpo: 'La API responde de nuevo. Estuvo caída 12 minutos.', unaVez: expect.stringMatching(/^vigia:orbita_volvio:\d+$/) }]);
     await correr();
     expect(m.porLaApi).toHaveLength(1);
   });
@@ -146,11 +146,11 @@ describe('22. El vigía', () => {
     const { m, correr } = mundo();
     await correr({ web: 500 });
     await correr({ web: 'caida' });
-    expect(m.porLaApi.map((a) => `${a.titulo} / ${a.cuerpo}`)).toEqual(['Órbita no responde / La web está caída desde las 14:30']);
+    expect(m.porLaApi.map((a) => `${a.titulo} / ${a.cuerpo}`)).toEqual(['Órbita no responde / La web está caída desde las 14:30.']);
     expect(m.directo).toEqual([]);
     // Un filtro contra robots es una web que contesta.
     await correr({ web: 403 });
-    expect(m.porLaApi[1].cuerpo).toBe('La web responde de nuevo. Estuvo caída 4 minutos');
+    expect(m.porLaApi[1].cuerpo).toBe('La web responde de nuevo. Estuvo caída 4 minutos.');
   });
 
   it('distingue la base caída y el freno por el gasto, que no es una caída', async () => {
@@ -158,18 +158,18 @@ describe('22. El vigía', () => {
     await base.correr();
     await base.correr({ api: 'sin-base' });
     await base.correr();
-    expect(dichos(base.m.directo)).toEqual(['Órbita no responde / La base de datos está caída desde las 14:32']);
+    expect(dichos(base.m.directo)).toEqual(['Órbita no responde / La base de datos está caída desde las 14:32.']);
 
     piezas.olvidar();
     const freno = mundo();
     await freno.correr();
     await freno.correr({ api: 'frenada' });
     await freno.correr();
-    expect(dichos(freno.m.directo)).toEqual(['Órbita está en mantenimiento / La API está frenada desde las 14:32, seguramente por el gasto del mes. No es una caída']);
+    expect(dichos(freno.m.directo)).toEqual(['Órbita está en mantenimiento / La API está detenida desde las 14:32, probablemente por el gasto del mes. No es una caída.']);
     // Lo de la plata, solo a los socios.
     expect(freno.m.directo.map((d) => d.to)).not.toContain(OPERADOR.token);
     await freno.correr({ api: 'bien' });
-    expect(freno.m.porLaApi.map((a) => a.cuerpo)).toEqual(['La API ya no está frenada. Estuvo en mantenimiento 4 minutos']);
+    expect(freno.m.porLaApi.map((a) => a.cuerpo)).toEqual(['La API está activa de nuevo. Estuvo en mantenimiento 4 minutos.']);
   });
 
   it('las dos a la vez son un solo aviso', async () => {
@@ -177,9 +177,9 @@ describe('22. El vigía', () => {
     await correr();
     await correr({ api: 'caida', web: 'caida' });
     await correr();
-    expect(dichos(m.directo)).toEqual(['Órbita no responde / La API y la web están caídas desde las 14:32']);
+    expect(dichos(m.directo)).toEqual(['Órbita no responde / La API y la web están caídas desde las 14:32.']);
     await correr({ api: 'bien', web: 200 });
-    expect(m.porLaApi.map((a) => a.cuerpo)).toEqual(['La API y la web responden de nuevo. Estuvieron caídas 4 minutos']);
+    expect(m.porLaApi.map((a) => a.cuerpo)).toEqual(['La API y la web responden de nuevo. Estuvieron caídas 4 minutos.']);
   });
 
   it('si el aviso no sale, lo vuelve a intentar con la misma hora', async () => {
@@ -190,14 +190,14 @@ describe('22. El vigía', () => {
     await correr();
     expect(m.directo).toEqual([]);
     await correr({ expo: true });
-    expect(dichos(m.directo)).toEqual(['Órbita no responde / La API está caída desde las 14:32']);
+    expect(dichos(m.directo)).toEqual(['Órbita no responde / La API está caída desde las 14:32.']);
   });
 
   it('si la API anda pero no lo pudo mandar, lo manda directo', async () => {
     const { m, correr } = mundo();
     await correr({ web: 500, laApiAvisa: false });
     await correr();
-    expect(dichos(m.directo)).toEqual(['Órbita no responde / La web está caída desde las 14:30']);
+    expect(dichos(m.directo)).toEqual(['Órbita no responde / La web está caída desde las 14:30.']);
     await correr();
     expect(m.directo).toHaveLength(3);
   });
@@ -216,7 +216,7 @@ describe('22. El vigía', () => {
     const antes = m.guardado;
     await correr({ api: 'caida', storage: false });
     await correr();
-    expect(dichos(m.directo)).toEqual(['Órbita no responde / La API está caída desde las 14:32']);
+    expect(dichos(m.directo)).toEqual(['Órbita no responde / La API está caída desde las 14:32.']);
     expect(m.guardado).toBe(antes);
     // Recién arrancado y sin archivo no sabe a quién avisar: no inventa ni guarda una lista vacía.
     piezas.olvidar();

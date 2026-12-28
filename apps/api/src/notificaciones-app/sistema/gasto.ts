@@ -25,11 +25,11 @@ export async function avisoDeGasto(prisma: PrismaService, { costo, presupuesto, 
   if (!umbral) return null;
   const masAltos = UMBRALES.filter((u) => u > umbral).map((u) => clave(mes, u));
   if (masAltos.length && (await prisma.avisoEquipoEnviado.count({ where: { asunto: { in: masAltos } } }))) return null;
-  const van = `Van ${dolares(costo)} de ${dolares(presupuesto)} este mes.`;
+  const van = `Van ${dolares(costo)} de ${dolares(presupuesto)} presupuestados.`;
   return {
     evento: umbral === 100 ? 'gasto_al_tope' : 'gasto_del_mes',
-    titulo: `El gasto llegó al ${umbral}%`,
-    cuerpo: umbral === 100 ? `${van} La API se frena ahora y Órbita queda en mantenimiento.` : `${van} Al 100% la API se frena sola.`,
+    titulo: `El gasto del mes llegó al ${umbral}%`,
+    cuerpo: umbral === 100 ? `${van} La API se detiene ahora y Órbita queda en mantenimiento.` : `${van} Al 100% la API se detiene sola.`,
     asunto: 'gasto',
     unaVez: clave(mes, umbral),
   };

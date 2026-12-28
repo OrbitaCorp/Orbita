@@ -78,15 +78,17 @@ function captacion(o: { ultimos?: { bajaAt: Date | null }[]; calidad?: string | 
 describe('18. Terminó el lote del día', () => {
   it('dice cuántos salieron, los que lo leyeron, las respuestas y las bajas, en singular o en plural', () => {
     expect(avisoDeLote('2027-01-12', { enviados: 40, leidos: 28, respondieron: 6, bajas: 1 })).toMatchObject({
-      evento: 'captacion_lote', titulo: 'Terminó el lote de hoy', cuerpo: '40 enviados, 28 leídos, 6 respondieron, 1 baja', unaVez: 'captacion-lote:2027-01-12',
+      evento: 'captacion_lote', titulo: 'Captación de hoy: 40 mensajes enviados', cuerpo: '28 leídos, 6 respuestas y 1 baja.', unaVez: 'captacion-lote:2027-01-12',
     });
-    expect(avisoDeLote('2027-01-12', { enviados: 1, leidos: 1, respondieron: 1, bajas: 0 }).cuerpo).toBe('1 enviado, 1 leído, 1 respondió, 0 bajas');
+    expect(avisoDeLote('2027-01-12', { enviados: 1, leidos: 1, respondieron: 1, bajas: 0 })).toMatchObject({
+      titulo: 'Captación de hoy: 1 mensaje enviado', cuerpo: '1 leído, 1 respuesta y 0 bajas.',
+    });
   });
 
   it('sale con el resumen de las 20, y cuenta también los segundos mensajes', async () => {
     const { svc, avisos, prisma } = captacion({ contados: { envioAt: 12, recordatorioAt: 8, respondioAt: 3, bajaAt: 2 }, leidos: 15 });
     await svc.resumenDelDia(new Date('2027-01-12T23:00:00.000Z'));
-    expect(avisos.map((a) => a.cuerpo)).toEqual(['20 enviados, 15 leídos, 3 respondieron, 2 bajas']);
+    expect(avisos.map((a) => [a.titulo, a.cuerpo])).toEqual([['Captación de hoy: 20 mensajes enviados', '15 leídos, 3 respuestas y 2 bajas.']]);
     // Los leídos, de hoy y solo de las plantillas de la captación.
     const { where } = prisma.whatsappPlantillaEnviada.count.mock.calls[0][0];
     expect(where).toMatchObject({ businessId: 'emp', estado: 'read', createdAt: { gte: new Date('2027-01-12T03:00:00.000Z') } });
@@ -107,13 +109,13 @@ describe('19. La captación se frenó', () => {
     await expect(svc.enviarTanda(AHORA)).resolves.toMatchObject({ motivo: 'pausada' });
     expect(prisma.marketingWhatsappBot.update).toHaveBeenCalled();
     expect(avisos).toEqual([avisoDeFreno('Hubo más bajas de lo normal: 2 de los últimos 3 pidieron la baja')]);
-    expect(avisos[0]).toMatchObject({ evento: 'captacion_frenada', titulo: 'La captación se frenó' });
+    expect(avisos[0]).toMatchObject({ evento: 'captacion_frenada', titulo: 'Captación en pausa' });
   });
 
   it('si Meta rechaza el envío, dice por qué; uno que solo es de ese número no frena nada', async () => {
     const cuenta = captacion({ rechazo: 131042 });
     await cuenta.svc.enviarTanda(AHORA);
-    expect(cuenta.avisos.map((a) => a.cuerpo)).toEqual(['Meta no pudo cobrar los mensajes: hay que revisar el medio de pago']);
+    expect(cuenta.avisos.map((a) => a.cuerpo)).toEqual(['Meta no pudo cobrar los mensajes: hay que revisar el medio de pago.']);
     const numero = captacion({ rechazo: 131026 });
     await numero.svc.enviarTanda(AHORA);
     expect(numero.avisos).toEqual([]);
@@ -136,9 +138,9 @@ describe('21. Bajó la calidad del número', () => {
     // La primera vez no hay con qué comparar, aunque ya esté baja.
     expect(await mirar(tabla, 'GREEN')).toBeNull();
     expect(await mirar(tabla, 'GREEN')).toBeNull();
-    expect(await mirar(tabla, 'YELLOW')).toMatchObject({ evento: 'calidad_del_numero', titulo: 'Bajó la calidad del número', cuerpo: 'Pasó a amarilla: conviene frenar los envíos' });
+    expect(await mirar(tabla, 'YELLOW')).toMatchObject({ evento: 'calidad_del_numero', titulo: 'Bajó la calidad del número de WhatsApp', cuerpo: 'Pasó a amarilla. Conviene pausar los envíos.' });
     expect(await mirar(tabla, 'YELLOW')).toBeNull();
-    expect((await mirar(tabla, 'RED'))?.cuerpo).toBe('Pasó a roja: conviene frenar los envíos');
+    expect((await mirar(tabla, 'RED'))?.cuerpo).toBe('Pasó a roja. Conviene pausar los envíos.');
     // Mejora: no se avisa, pero desde ahí se compara.
     expect(await mirar(tabla, 'GREEN')).toBeNull();
     expect(filas.get(CLAVE_CALIDAD)?.valor).toEqual({ calidad: 'GREEN' });
@@ -163,13 +165,13 @@ describe('21. Bajó la calidad del número', () => {
   it('en la captación baja y frena: es un solo aviso, el de la calidad', async () => {
     const { svc, avisos } = captacion({ calidad: 'YELLOW', vista: 'GREEN' });
     await expect(svc.enviarTanda(AHORA)).resolves.toMatchObject({ motivo: 'pausada' });
-    expect(avisos.map((a) => [a.evento, a.cuerpo])).toEqual([['calidad_del_numero', 'Pasó a amarilla. La captación ya quedó frenada']]);
+    expect(avisos.map((a) => [a.evento, a.cuerpo])).toEqual([['calidad_del_numero', 'Pasó a amarilla. La captación ya quedó en pausa.']]);
   });
 
   it('si de la calidad ya se había avisado, al frenar sale el del freno', async () => {
     const { svc, avisos } = captacion({ calidad: 'YELLOW', vista: 'YELLOW' });
     await svc.enviarTanda(AHORA);
-    expect(avisos.map((a) => [a.evento, a.cuerpo])).toEqual([['captacion_frenada', 'Meta bajó la calidad del número (amarilla)']]);
+    expect(avisos.map((a) => [a.evento, a.cuerpo])).toEqual([['captacion_frenada', 'Meta bajó la calidad del número (amarilla).']]);
   });
 });
 
@@ -206,13 +208,13 @@ describe('20. Meta rechazó una plantilla', () => {
     const { svc, avisos } = whatsapp({ enMeta: { status: 'REJECTED', rejected_reason: 'PROMOTIONAL' } });
     await svc.revisarPlantillaAhora('emp', 'orbita_ejemplo');
     expect(avisos).toEqual([avisoDePlantillaRechazada('orbita_ejemplo', 'PROMOTIONAL')]);
-    expect(avisos[0]).toMatchObject({ evento: 'plantilla_rechazada', titulo: 'Meta rechazó una plantilla', cuerpo: 'orbita_ejemplo: dice que es publicidad. Hay que corregirla para poder usarla' });
+    expect(avisos[0]).toMatchObject({ evento: 'plantilla_rechazada', titulo: 'Plantilla rechazada por Meta', cuerpo: 'orbita_ejemplo: el contenido es publicitario. Hay que corregirla para poder usarla.' });
   });
 
   it('si Meta la rechaza en el momento en que se la pide', async () => {
     const { svc, avisos } = whatsapp({ enMeta: { status: 'REJECTED' }, guardada: null });
     await svc.asegurarPlantilla('emp', { name: 'orbita_ejemplo' });
-    expect(avisos.map((a) => a.cuerpo)).toEqual(['orbita_ejemplo: hay que corregirla para poder usarla']);
+    expect(avisos.map((a) => a.cuerpo)).toEqual(['orbita_ejemplo: hay que corregirla para poder usarla.']);
   });
 
   it('no sale por la de un negocio, ni si la aprueban, ni otra vez por la misma', async () => {
@@ -228,7 +230,7 @@ describe('20. Meta rechazó una plantilla', () => {
 
   it('un motivo en inglés que no conocemos no se muestra, y varias en una hora se juntan', () => {
     const a = avisoDePlantillaRechazada('orbita_ejemplo', 'ALGO_NUEVO_DE_META');
-    expect(a.cuerpo).toBe('orbita_ejemplo: hay que corregirla para poder usarla');
+    expect(a.cuerpo).toBe('orbita_ejemplo: hay que corregirla para poder usarla.');
     expect(a).toMatchObject({ asunto: 'plantillas', agrupa: 'plantillas rechazadas', esperaMs: 3_600_000 });
   });
 });

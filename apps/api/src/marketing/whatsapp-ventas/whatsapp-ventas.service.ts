@@ -1559,8 +1559,8 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     // Y al teléfono del equipo (la app es del equipo). Nunca tira.
     await this.equipo?.avisar({
       ...avisoAlPasarla({ id: conv.id, canal: 'WhatsApp', nombre: nombreDueno }, MOTIVO_PIDIO_PERSONA, texto),
-      titulo: `${tienda?.name ?? 'Un negocio'} pidió hablar con una persona`,
-      cuerpo: texto.trim() ? `Por WhatsApp: ${citar(texto)}` : 'Por WhatsApp. Orbi dejó de responder en ese chat.',
+      titulo: `${tienda?.name ?? 'Un negocio'} pide hablar con una persona`,
+      cuerpo: texto.trim() ? `Por WhatsApp: ${citar(texto)}` : 'Hay que responderle por WhatsApp. Orbi ya no responde en esa conversación.',
     });
     return true;
   }

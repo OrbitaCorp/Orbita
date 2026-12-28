@@ -182,7 +182,7 @@ export class NegociosAlquileresService {
     // Al resto del equipo: quien lo creó ya lo sabe. Nunca tira.
     await this.equipo?.avisar(async () => {
       const admin = await this.prisma.platformAdmin.findUnique({ where: { id: adminId }, select: { name: true } });
-      const como = `${admin?.name ?? 'Alguien del equipo'} lo creó desde el superadmin. Alquileres, con un año de cortesía.`;
+      const como = `Alquileres, con un año de cortesía. Lo creó ${admin?.name ?? 'alguien del equipo'} desde el superadmin.`;
       return { ...avisoDeAltaDirecta({ id: business.id, name: nombre }, como), salvo: adminId };
     });
 

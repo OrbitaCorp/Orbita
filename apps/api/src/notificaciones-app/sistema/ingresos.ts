@@ -56,7 +56,7 @@ export function avisoDeIngreso(admin: { id: string; name: string }, dispositivo:
   return {
     evento: 'ingreso_nuevo',
     titulo: 'Ingreso desde un dispositivo nuevo',
-    cuerpo: `Cuenta de ${admin.name}, ${dispositivo.nombre}`,
+    cuerpo: `Cuenta de ${admin.name}, desde ${dispositivo.nombre}.`,
     unaVez: `ingreso:${admin.id}:${dispositivo.clave}`,
   };
 }

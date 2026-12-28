@@ -89,8 +89,8 @@ export function avisoDeCharla(charla: Charla, ahora: Date, desde: Date): AvisoCo
   if (!escalon || espero >= VENTANA || espera.inicio.createdAt.getTime() + escalon.ms < desde.getTime()) return null;
   return {
     evento: 'espera_respuesta',
-    titulo: `${nombreParaElAviso(charla.nombre, 'Alguien')} espera hace ${duracion(ahora.getTime() - espera.desde.createdAt.getTime())}`,
-    cuerpo: espera.yaLaTenia ? `${escalon.nadie} le contestó por ${charla.canal}.` : `${escalon.nadie} tomó la charla de ${charla.canal}.`,
+    titulo: `${nombreParaElAviso(charla.nombre, 'Alguien')} espera respuesta hace ${duracion(ahora.getTime() - espera.desde.createdAt.getTime())}`,
+    cuerpo: espera.yaLaTenia ? `${escalon.nadie} le respondió por ${charla.canal}.` : `${escalon.nadie} tomó la conversación de ${charla.canal}.`,
     ...deLaCharla(charla.canal, charla.id),
     unaVez: `${escalon.clave}:${charla.id}:${espera.inicio.id}`,
   };
@@ -102,8 +102,8 @@ function avisoPorVencer(charla: Charla, { ultimo }: Espera, restan: number, ahor
   const horas = Math.floor((restan + 10 * MINUTO) / HORA);
   return {
     evento: 'whatsapp_por_vencer',
-    titulo: `${horas === 1 ? 'Queda' : 'Quedan'} ${horas ? cuantos(horas, 'hora', 'horas') : duracion(restan)} para contestarle a ${nombreParaElAviso(charla.nombre)}`,
-    cuerpo: 'Después solo se le puede escribir con una plantilla.',
+    titulo: `${horas === 1 ? 'Queda' : 'Quedan'} ${horas ? cuantos(horas, 'hora', 'horas') : duracion(restan)} para responderle a ${nombreParaElAviso(charla.nombre)}`,
+    cuerpo: 'Pasado ese plazo, WhatsApp solo permite escribirle con una plantilla.',
     ...deLaCharla(charla.canal, charla.id),
     unaVez: `por-vencer:${charla.id}:${ultimo.id}`,
   };
@@ -128,8 +128,8 @@ export function avisoDeConsulta(consulta: ConsultaAbierta, ahora: Date, desde: D
   if (espero < PLAZO_DE_SOPORTE || espero >= PLAZO_DE_SOPORTE + DIA || primero.createdAt.getTime() + PLAZO_DE_SOPORTE < desde.getTime()) return null;
   return {
     evento: 'soporte_sin_responder',
-    titulo: `La consulta #${consulta.number} sigue sin responder`,
-    cuerpo: `${nombreParaElAviso(consulta.quien, 'Quien escribió')} espera hace ${duracion(espero)}.`,
+    titulo: `Consulta #${consulta.number} sin responder`,
+    cuerpo: `${nombreParaElAviso(consulta.quien, 'Quien escribió')} espera respuesta hace ${duracion(espero)}.`,
     asunto: `soporte:${consulta.number}`,
     en: { consulta: consulta.number },
     unaVez: `soporte-espera:${consulta.number}:${primero.id}`,

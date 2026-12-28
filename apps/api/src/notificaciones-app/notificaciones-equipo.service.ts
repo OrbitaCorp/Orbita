@@ -165,8 +165,8 @@ export class NotificacionesEquipoService {
     const [ticket] = await this.expo.enviar([
       armarMensajeAlEquipo(dispositivo, {
         evento: 'prueba',
-        titulo: 'Las notificaciones ya llegan a este teléfono',
-        cuerpo: 'Te vamos a avisar acá cuando haya algo para mirar en Órbita.',
+        titulo: 'Notificaciones activadas',
+        cuerpo: 'Este teléfono ya recibe los avisos de Órbita.',
       }),
     ]);
     await this.anotar([dispositivo], [ticket ?? null]);
@@ -334,8 +334,8 @@ export class NotificacionesEquipoService {
     if (hora.van > TOPE_POR_HORA + 1) return null;
     return {
       evento: aviso.evento,
-      titulo: `Hay más avisos: ${TIPOS_DE_AVISO[tipo].nombre}`,
-      cuerpo: `Van más de ${TOPE_POR_HORA} en una hora. Los que siguen quedan en Notificaciones, al pie del menú.`,
+      titulo: `Más avisos: ${TIPOS_DE_AVISO[tipo].nombre}`,
+      cuerpo: `Hubo más de ${TOPE_POR_HORA} en una hora. Los siguientes quedan en Notificaciones, en el menú de la app.`,
       asunto: `tope:${tipo}`,
     };
   }

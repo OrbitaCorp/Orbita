@@ -97,31 +97,38 @@ export function deLaCharla(canal: CanalDeLaCharla, conversationId: string): Pick
 export function avisoAlPasarla(charla: Pick<Charla, 'id' | 'canal' | 'nombre'>, motivo: string, texto?: string | null): AvisoAlEquipo {
   const { canal } = charla;
   const nombre = nombreParaElAviso(charla.nombre, '');
-  const quien = nombre || 'alguien';
-  const dijo = texto?.trim() ? loQueMando(texto) : '';
-  const con = (evento: AvisoAlEquipo['evento'], titulo: string, cuerpo: string): AvisoAlEquipo => ({
-    evento, titulo, cuerpo: cuerpo || `Hay que contestarle por ${canal}.`, ...deLaCharla(canal, charla.id), esperaMs: RECIEN_PASADA_MS, agrupa: SE_JUNTAN,
+  const quien = nombre || 'Alguien';
+  /** `porQue`: lo que hay que saber antes de leer lo que escribió. */
+  const con = (evento: AvisoAlEquipo['evento'], titulo: string, porQue = ''): AvisoAlEquipo => ({
+    evento,
+    titulo,
+    cuerpo: [porQue, texto?.trim() ? loQueMando(canal, texto) : ''].filter(Boolean).join(' ') || `Hay que responderle por ${canal}.`,
+    ...deLaCharla(canal, charla.id),
+    esperaMs: RECIEN_PASADA_MS,
+    agrupa: SE_JUNTAN,
   });
 
-  if (motivo === MOTIVO_PIDIO_PERSONA) {
-    return con('consulta_humana', nombre ? `${canal}: ${nombre} quiere hablar con alguien` : `${canal}: piden hablar con una persona`, dijo);
-  }
-  if (motivo === MOTIVO_SIN_RESPUESTA) {
-    return con('orbi_no_supo', nombre ? `Orbi no supo contestarle a ${nombre}` : 'Orbi no supo contestar una pregunta', dijo && `Preguntó por ${canal}: ${dijo}`);
-  }
-  if (motivo === MOTIVO_PROPUESTA) {
-    return con('consulta_humana', `${canal}: ${quien} trae una propuesta`, `Puede ser una propuesta o una invitación. ${dijo}`.trim());
-  }
+  if (motivo === MOTIVO_PIDIO_PERSONA) return con('consulta_humana', nombre ? `${nombre} pide hablar con una persona` : 'Piden hablar con una persona');
+  if (motivo === MOTIVO_SIN_RESPUESTA) return con('orbi_no_supo', nombre ? `Orbi no pudo responderle a ${nombre}` : 'Orbi no pudo responder una consulta');
+  // Lo decide Orbi por cómo está escrito: puede no serlo.
+  if (motivo === MOTIVO_PROPUESTA) return con('consulta_humana', nombre ? `Posible propuesta de ${nombre}` : 'Posible propuesta');
   if (motivo === MOTIVO_TURISMO_CON_TIENDA) {
-    return con('consulta_humana', `${canal}: ${quien} quiere una página de turismo`, `Ya tiene un negocio con ese número: hay que armársela. ${dijo}`.trim());
+    return con('consulta_humana', `${quien} quiere una página de turismo`, 'Ya tiene un negocio con ese número: hay que crearla a mano.');
   }
   if (motivo.startsWith(MOTIVO_OTRO_RUBRO)) {
     const rubro = /\(([^)]+)\)$/.exec(motivo)?.[1];
-    return con('consulta_humana', `${canal}: ${quien} quiere ${rubro ? `un negocio de ${rubro}` : 'otro rubro'}`, `Por ${canal} todavía no se crea. ${dijo}`.trim());
+    return con('consulta_humana', `${quien} quiere ${rubro ? `un negocio de ${rubro}` : 'otro rubro'}`, 'Orbi todavía no crea ese rubro.');
   }
-  // Se trabó o falló creando su negocio (alta-whatsapp.service.ts). El detalle técnico del error queda en el correo.
-  return con('consulta_humana', `${canal}: hay que contestarle a ${quien}`, `${motivo.replace(/^(Falló [^:]+):[\s\S]*$/, '$1.')} ${dijo}`.trim());
+  // Se trabó o falló creando su negocio (alta-whatsapp.service.ts).
+  return con('consulta_humana', nombre ? `Hay que responderle a ${nombre}` : 'Hay una conversación por responder', sinDetalles(motivo));
 }
+
+/** El motivo como se lee en el teléfono: el error y el paso en que quedó están en el correo. */
+const sinDetalles = (motivo: string) =>
+  motivo
+    .replace(/^(Falló [^:]+):[\s\S]*$/, '$1.')
+    .replace(/^Se trabó creando (.+?) \(paso: [^)]*\)/, 'No pudo terminar de crear $1')
+    .replace(' por WhatsApp', '');
 
 /** Escribieron en una charla que ya tiene el equipo. null si no hace falta avisar. */
 export function avisoDeQueVolvio(mensajeId: string, charla: Charla): AvisoAlEquipo | null {
@@ -135,7 +142,7 @@ export function avisoDeQueVolvio(mensajeId: string, charla: Charla): AvisoAlEqui
     // La pasó con este mismo mensaje: ese aviso ya salió.
     if (desdeQueLaPaso <= 0) return null;
     // Sigue contando lo suyo: el mismo aviso, con lo último que dijo.
-    if (desdeQueLaPaso < RECIEN_PASADA_MS) return { ...avisoAlPasarla(charla, charla.botMotivo!), cuerpo: loQueMando(mensaje.text) };
+    if (desdeQueLaPaso < RECIEN_PASADA_MS) return { ...avisoAlPasarla(charla, charla.botMotivo!), cuerpo: loQueMando(charla.canal, mensaje.text) };
   }
 
   // Lo que escriba después de una respuesta nuestra es nuevo, aunque el aviso anterior sea de hace poco.
@@ -143,8 +150,8 @@ export function avisoDeQueVolvio(mensajeId: string, charla: Charla): AvisoAlEqui
   const nombre = nombreParaElAviso(charla.nombre, '');
   return {
     evento: 'volvio_a_escribir',
-    titulo: nombre ? `${nombre} volvió a escribir por ${charla.canal}` : `Volvieron a escribir por ${charla.canal}`,
-    cuerpo: loQueMando(mensaje.text),
+    titulo: nombre ? `${nombre} volvió a escribir` : 'Volvieron a escribir',
+    cuerpo: loQueMando(charla.canal, mensaje.text),
     ...deLaCharla(charla.canal, charla.id),
     esperaMs: Math.min(ENTRE_AVISOS_MS, llego - nuestro),
     agrupa: SE_JUNTAN,
@@ -168,10 +175,11 @@ export function avisoDeQueEscribio(mensajeId: string, charla: Charla, atendido =
   // En plena charla solo importa lo que Orbi dejó sin contestar.
   if (reciente && (contesto || esUnSticker(mensaje.text) || cerroLaCharla(mensaje.text))) return null;
 
+  const nombre = nombreParaElAviso(charla.nombre, '');
   return {
     evento: 'whatsapp_mensaje',
-    titulo: `Escribió ${nombreParaElAviso(charla.nombre)} por ${charla.canal}`,
-    cuerpo: `${loQueMando(mensaje.text)} ${contesto ? 'Le contesta Orbi.' : 'Orbi no le contestó.'}`,
+    titulo: nombre ? `Mensaje nuevo de ${nombre}` : `Mensaje nuevo por ${charla.canal}`,
+    cuerpo: `${loQueMando(charla.canal, mensaje.text).replace(/\.?$/, '.')} ${contesto ? 'Responde Orbi.' : 'Orbi no respondió.'}`,
     ...deLaCharla(charla.canal, charla.id),
     esperaMs: ENTRE_AVISOS_MS,
   };
@@ -181,8 +189,8 @@ export function avisoDeQueEscribio(mensajeId: string, charla: Charla, atendido =
 export function avisoSinCupo(canal: CanalDeLaCharla, tope: number, ahora = new Date()): AvisoAlEquipo {
   return {
     evento: 'orbi_apagado',
-    titulo: `Orbi se quedó sin cupo en ${canal}`,
-    cuerpo: `Llegó a las ${tope} respuestas en 24 horas: por ahora contesta solo con el menú.`,
+    titulo: `Orbi llegó a su límite en ${canal}`,
+    cuerpo: `Usó las ${tope} respuestas disponibles en 24 horas. Por ahora responde solo con el menú.`,
     asunto: `orbi-cupo:${canal.toLowerCase()}`,
     unaVez: `orbi-cupo:${canal.toLowerCase()}:${fechaArgentina(ahora)}`,
   };
@@ -212,10 +220,10 @@ const ADJUNTOS: Readonly<Record<string, string>> = {
   'Mención en una historia': 'una mención en su historia',
 };
 
-/** Lo que escribió, entre comillas; un adjunto, en palabras, con su pie o su nombre si lo trae. */
-function loQueMando(texto: string): string {
+/** Por dónde y qué escribió, entre comillas; un adjunto, en palabras, con su pie o su nombre si lo trae. */
+function loQueMando(canal: CanalDeLaCharla, texto: string): string {
   const limpio = texto.trim();
   const adjunto = /^\[([^\]]{3,40})\]\s*([\s\S]*)$/.exec(limpio);
-  if (adjunto) return `Mandó ${ADJUNTOS[adjunto[1]] ?? 'un mensaje'}${adjunto[2] ? `: ${citar(adjunto[2])}` : ''}.`;
-  return citar(limpio.startsWith(MARCA_NOTA_DE_VOZ) ? limpio.slice(MARCA_NOTA_DE_VOZ.length).trim() : limpio);
+  if (adjunto) return `Envió ${ADJUNTOS[adjunto[1]] ?? 'un mensaje'} por ${canal}${adjunto[2] ? `: ${citar(adjunto[2])}` : ''}.`;
+  return `Por ${canal}: ${citar(limpio.startsWith(MARCA_NOTA_DE_VOZ) ? limpio.slice(MARCA_NOTA_DE_VOZ.length).trim() : limpio)}`;
 }

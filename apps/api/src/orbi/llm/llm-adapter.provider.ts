@@ -86,8 +86,8 @@ export const llmAdapterDelBotProvider: Provider = {
     return new AvisoDeCaidaAdapter(cadena, async () => {
       await equipo?.avisar({
         evento: 'orbi_apagado',
-        titulo: 'Orbi dejó de responder los chats',
-        cuerpo: 'Fallan todos los proveedores de IA: las charlas de WhatsApp e Instagram quedan sin atender.',
+        titulo: 'Orbi no está respondiendo',
+        cuerpo: 'Fallan todos los proveedores de IA. Las conversaciones de WhatsApp e Instagram quedan sin atender.',
         asunto: 'orbi-chats',
         esperaMs: 6 * 60 * 60_000,
       });

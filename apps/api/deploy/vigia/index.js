@@ -124,17 +124,17 @@ function avisosDe(novedades, ahora) {
   const caidas = de(false, false);
   if (caidas.length) {
     const { quienes, varias, desde } = juntas(caidas);
-    sumar('orbita_caida', 'Órbita no responde', `${quienes} ${varias ? 'están caídas' : 'está caída'} desde las ${hora.format(desde)}`, desde);
+    sumar('orbita_caida', 'Órbita no responde', `${quienes} ${varias ? 'están caídas' : 'está caída'} desde las ${hora.format(desde)}.`, desde);
   }
   const [freno] = de(false, true);
-  if (freno) sumar('gasto_al_tope', 'Órbita está en mantenimiento', `La API está frenada desde las ${hora.format(freno.desde)}, seguramente por el gasto del mes. No es una caída`, freno.desde);
+  if (freno) sumar('gasto_al_tope', 'Órbita está en mantenimiento', `La API está detenida desde las ${hora.format(freno.desde)}, probablemente por el gasto del mes. No es una caída.`, freno.desde);
   const vueltas = de(true, false);
   if (vueltas.length) {
     const { quienes, varias, desde } = juntas(vueltas);
-    sumar('orbita_volvio', 'Órbita volvió', `${quienes} ${varias ? 'responden de nuevo. Estuvieron caídas' : 'responde de nuevo. Estuvo caída'} ${cuanto(ahora - desde)}`, desde);
+    sumar('orbita_volvio', 'Órbita volvió a funcionar', `${quienes} ${varias ? 'responden de nuevo. Estuvieron caídas' : 'responde de nuevo. Estuvo caída'} ${cuanto(ahora - desde)}.`, desde);
   }
   const [sinFreno] = de(true, true);
-  if (sinFreno) sumar('orbita_volvio', 'Órbita volvió', `La API ya no está frenada. Estuvo en mantenimiento ${cuanto(ahora - sinFreno.desde)}`, sinFreno.desde);
+  if (sinFreno) sumar('orbita_volvio', 'Órbita volvió a funcionar', `La API está activa de nuevo. Estuvo en mantenimiento ${cuanto(ahora - sinFreno.desde)}.`, sinFreno.desde);
   return avisos;
 }
 

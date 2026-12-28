@@ -3915,7 +3915,7 @@ export class SubscriptionsService implements OnModuleInit {
     await this.equipo?.avisar(() => ({
       evento: 'cobro_para_revisar',
       titulo: 'Cobro para revisar',
-      cuerpo: `${asunto}. El detalle está en el mail de alertas.`,
+      cuerpo: `${asunto}. El detalle está en el correo de alertas.`,
       negocioId,
       asunto: `cobro:${createHash('sha256').update(asunto + caso).digest('hex').slice(0, 40)}`,
       esperaMs: UNA_SEMANA_MS,

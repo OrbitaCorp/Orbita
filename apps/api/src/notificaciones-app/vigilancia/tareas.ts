@@ -79,9 +79,9 @@ export function comoFallo(esperada: CorridaEsperada, corrida: Corrida | undefine
   return pasaron >= COLGADA ? 'a medias' : null;
 }
 
-const COMO_SE_DICE: Readonly<Record<ComoFallo, string>> = { 'con error': 'Falló', 'a medias': 'Quedó a medias', 'no corrió': 'No corrió' };
+const COMO_SE_DICE: Readonly<Record<ComoFallo, string>> = { 'con error': 'Falló', 'a medias': 'Quedó incompleto', 'no corrió': 'No se ejecutó' };
 
-const noLesLlego = (n: number) => (n === 0 ? 'Les llegó a todos igual.' : `No ${n === 1 ? 'le' : 'les'} llegó a ${cuantos(n, 'negocio', 'negocios')}.`);
+const noLesLlego = (n: number) => (n === 0 ? 'Todos lo recibieron igual.' : `${cuantos(n, 'negocio no lo recibió', 'negocios no lo recibieron')}.`);
 
 const TRABAJOS: Readonly<Record<Trabajo, { nombre: string; afecta: (n: number) => string }>> = {
   'nightly-subscriptions-maintenance': {
@@ -107,7 +107,7 @@ export function avisoDeCorrida(esperada: CorridaEsperada, como: ComoFallo, detal
   return {
     evento: 'tarea_fallida',
     titulo: `${COMO_SE_DICE[como]} ${nombre}`,
-    cuerpo: enUnTexto([afectados === null ? undefined : afecta(afectados), conQueFallo(detalle)]) || 'Hay que ver el registro de la API.',
+    cuerpo: enUnTexto([afectados === null ? undefined : afecta(afectados), conQueFallo(detalle)]) || 'El detalle está en el registro de la API.',
     asunto: `tarea:${esperada.job}`,
     unaVez: claveDeLaCorrida(esperada),
   };
@@ -125,28 +125,28 @@ export const PASOS = {
   'Esperas de horarios pasados': { nombre: 'la limpieza de las listas de espera' },
   'Verificación automática de dominios': { nombre: 'la verificación de dominios', afecta: 'Los dominios nuevos no se activan solos.' },
   'Calendarios externos de reservas': { nombre: 'los calendarios de Airbnb', afecta: 'Se pueden reservar fechas que ya están ocupadas.' },
-  'Recordatorios de reservas': { nombre: 'los recordatorios de reservas por mail', afecta: 'A los clientes no les llega.' },
-  'Recordatorios por WhatsApp': { nombre: 'los recordatorios de reservas por WhatsApp', afecta: 'A los clientes no les llega.' },
+  'Recordatorios de reservas': { nombre: 'los recordatorios de reservas por correo', afecta: 'Los clientes no los reciben.' },
+  'Recordatorios por WhatsApp': { nombre: 'los recordatorios de reservas por WhatsApp', afecta: 'Los clientes no los reciben.' },
   '"Te toca volver"': { nombre: 'los avisos de Te toca volver' },
   'Mensajes de turnos por WhatsApp': { nombre: 'los mensajes de turnos por WhatsApp' },
   'turnos-del-dia': { nombre: 'los correos con los turnos del día' },
   'turnos-semana': { nombre: 'los correos con los turnos de la semana' },
   'turnos-despues': { nombre: 'los correos de después del turno' },
   'turnos-puntos': { nombre: 'los avisos de puntos por vencer' },
-  'Retomar charlas de WhatsApp': { nombre: 'el seguimiento de las charlas de WhatsApp' },
+  'Retomar charlas de WhatsApp': { nombre: 'el seguimiento de las conversaciones de WhatsApp' },
   'Primeros pasos por WhatsApp': { nombre: 'los primeros pasos por WhatsApp' },
   'Muestras por WhatsApp': { nombre: 'las muestras por WhatsApp' },
   'Plantilla del reporte semanal': { nombre: 'la plantilla del reporte semanal' },
   'Plantillas de pedido nuevo': { nombre: 'las plantillas de pedido nuevo' },
-  'Aviso de pruebas vencidas por WhatsApp': { nombre: 'los avisos de prueba vencida', afecta: 'A quien se le terminó la prueba no le llega cómo pagar.' },
+  'Aviso de pruebas vencidas por WhatsApp': { nombre: 'los avisos de prueba vencida', afecta: 'Quien terminó la prueba no recibe cómo pagar.' },
   'Captación por WhatsApp': { nombre: 'la captación por WhatsApp' },
   'Aviso a los dueños por WhatsApp': { nombre: 'el aviso a los dueños por WhatsApp' },
   // A la medianoche.
   'Links de activación pendientes': { nombre: 'los links de pago pendientes', afecta: 'Alguien que ya pagó puede seguir sin su plan.' },
-  'Descuentos de activación': { nombre: 'los descuentos de activación', afecta: 'A alguien se le puede seguir cobrando con descuento.' },
+  'Descuentos de activación': { nombre: 'los descuentos de activación', afecta: 'Puede haber cobros que sigan con descuento.' },
   'Retención de logs': { nombre: 'la limpieza de registros viejos' },
-  'Vencimiento de dominios': { nombre: 'los avisos de dominios por vencer', afecta: 'A los dueños no les llegó.' },
-  'Recordatorios de verificación de email': { nombre: 'los recordatorios para verificar el mail' },
+  'Vencimiento de dominios': { nombre: 'los avisos de dominios por vencer', afecta: 'Los dueños no los recibieron.' },
+  'Recordatorios de verificación de email': { nombre: 'los recordatorios para verificar el correo' },
   'Fechas de la demo': { nombre: 'las fechas de la tienda de ejemplo' },
   'Sincronización de costos': { nombre: 'la actualización de los costos', afecta: 'El gasto del mes quedó sin actualizar.' },
   'Search Console': { nombre: 'el envío de las tiendas a Google' },
