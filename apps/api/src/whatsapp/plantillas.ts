@@ -50,10 +50,13 @@ export function plantillaRecordatorio(modulo: ReservaModulo, subdominio: string)
 // en plan Centro le da el turno ahí mismo).
 
 /** El nombre de la plantilla de "te toca volver", en Meta. */
-export const NOMBRE_VOLVER = 'orbita_volver_turno';
+export const NOMBRE_VOLVER = 'orbita_volver_visita';
+/** La primera decía "desde tu último {{3}}", que queda mal con "limpieza". Mismas variables, en el mismo orden: quien ya la
+ *  tenía aprobada la sigue usando hasta que Meta apruebe la nueva (whatsapp-recordatorios). */
+export const NOMBRE_VOLVER_ANTERIOR = 'orbita_volver_turno';
 
 const CUERPO_VOLVER =
-  'Hola {{1}}, ya pasaron {{2}} desde tu último {{3}} en {{4}}. ¿Reservamos el próximo? Elegí el día desde el botón o respondé este mensaje.';
+  'Hola {{1}}, ya hace {{2}} de tu última visita ({{3}}) a {{4}}. ¿Reservamos la próxima? Elegí el día desde el botón o respondé este mensaje.';
 
 /** Lo que se manda a Meta para crear la plantilla de "te toca volver" en la cuenta de un negocio. */
 export function plantillaVolver(subdominio: string) {

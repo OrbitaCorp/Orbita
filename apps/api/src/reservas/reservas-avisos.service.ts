@@ -411,9 +411,9 @@ export class ReservasAvisosService {
   async tocaVolver(p: { businessId: string; clienteId: string; clienteNombre: string; clienteEmail: string; servicioNombre: string }, tiempo: string): Promise<boolean> {
     const n = await this.negocio({ businessId: p.businessId, modulo: 'TURNOS' });
     if (!n) return false;
-    const que = n.subrubros.some((s) => SERVICIO_RESERVADO.has(s)) ? 'tu último turno' : p.servicioNombre.toLowerCase();
+    const servicio = n.subrubros.some((s) => SERVICIO_RESERVADO.has(s)) ? '' : ` (${p.servicioNombre.toLowerCase()})`;
     return this.mail.sendCustomEmail(p.clienteEmail, `Te toca volver a ${n.name}`,
-      `<p>Hola ${escaparHtml(sinEnlaces(p.clienteNombre))}, ya pasó ${escaparHtml(tiempo)} desde ${escaparHtml(que)} en <strong>${escaparHtml(n.name)}</strong>.</p>${this.volverAReservar(n, 'Elegir día y hora')}`,
+      `<p>Hola ${escaparHtml(sinEnlaces(p.clienteNombre))}, ya hace ${escaparHtml(tiempo)} de tu última visita${escaparHtml(servicio)} a <strong>${escaparHtml(n.name)}</strong>.</p>${this.volverAReservar(n, 'Elegir día y hora')}`,
       { businessId: p.businessId, customerId: p.clienteId });
   }
 

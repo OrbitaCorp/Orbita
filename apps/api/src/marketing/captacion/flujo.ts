@@ -1,5 +1,5 @@
 import {
-  NOMBRE_AVISO_TIENDA_POR_WHATSAPP, NOMBRE_PEDIDO_CON_BOTONES, NOMBRE_PEDIDO_NUEVO, NOMBRE_PRUEBA_VENCIDA, NOMBRE_REPORTE_SEMANAL, NOMBRE_VOLVER,
+  NOMBRE_AVISO_TIENDA_POR_WHATSAPP, NOMBRE_PEDIDO_CON_BOTONES, NOMBRE_PEDIDO_NUEVO, NOMBRE_PRUEBA_VENCIDA, NOMBRE_REPORTE_SEMANAL, NOMBRE_VOLVER, NOMBRE_VOLVER_ANTERIOR,
   mensajeAvisoTiendaPorWhatsapp, nombreRecordatorio, nombreRecordatorioConBotones, plantillaAvisoTiendaPorWhatsapp, plantillaPedidoConBotones, plantillaPedidoNuevo, plantillaPruebaVencida,
   plantillaRecordatorio, plantillaRecordatorioConBotones, plantillaReporteSemanal, plantillaVolver,
 } from '../../whatsapp/plantillas';
@@ -374,4 +374,4 @@ export function flujosDePlantillas({ estados, enviadas, fecha }: Datos): Flujo[]
 }
 
 /** Las plantillas que manda cada negocio desde su número (no el de Órbita). */
-export const DE_LOS_NEGOCIOS = new Set([nombreRecordatorioConBotones('TURNOS'), nombreRecordatorio('TURNOS'), nombreRecordatorio('ALQUILERES'), nombreRecordatorio('GIMNASIO'), NOMBRE_VOLVER]);
+export const DE_LOS_NEGOCIOS = new Set([nombreRecordatorioConBotones('TURNOS'), nombreRecordatorio('TURNOS'), nombreRecordatorio('ALQUILERES'), nombreRecordatorio('GIMNASIO'), NOMBRE_VOLVER, NOMBRE_VOLVER_ANTERIOR]);

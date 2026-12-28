@@ -80,7 +80,7 @@ export function Sellos({ cada, Icon, grande }: { cada: number; Icon: LucideIcon;
 export const Mensaje = ({ children, boton }: { children: ReactNode; boton: string }) => <span className="tua-mensaje"><span>{children}</span><span>{boton}</span></span>
 
 export const textoVolver = (nombre: string, dias: number, servicio: string, negocio?: string) =>
-  `Hola ${nombre}, ya pasaron ${tiempoTxt(dias)} desde tu último ${servicio.toLowerCase()}${negocio ? ` en ${negocio}` : ''}. ¿Reservamos el próximo?`
+  `Hola ${nombre}, ya hace ${tiempoTxt(dias)} de tu última visita (${servicio.toLowerCase()})${negocio ? ` a ${negocio}` : ''}. ¿Reservamos la próxima?`
 
 export function Sena({ servicio, precio, pct }: { servicio: string; precio: number; pct: number }) {
   return (
