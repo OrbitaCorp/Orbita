@@ -33,6 +33,7 @@ import { bajarYCompartir, compartirArchivo, compartirTexto, imprimir } from './p
 import { armarGuion, AVISAR_REANUDAR, avisarALaPagina, PEDIR_ATRAS, reemplazarPagina } from './puente/guion'
 import { leerMensaje } from './puente/mensajes'
 import { COLORES, CUBRE_TODO, esOscuro } from './tema'
+import { useUltimo } from './useUltimo'
 
 // ─── El armazón de la app ───────────────────────────────────────────────────
 //
@@ -126,15 +127,6 @@ function primeraPagina(): string {
   return paginaDeArranque ?? ENTORNO.urlDeEntrada
 }
 const hayAviso = (fase: Fase) => fase === 'sin-conexion' || fase === 'error'
-
-/** El último valor de algo, para leerlo desde funciones que no se vuelven a crear. */
-function useUltimo<T>(valor: T) {
-  const ref = useRef(valor)
-  useEffect(() => {
-    ref.current = valor
-  }, [valor])
-  return ref
-}
 
 export function Armazon() {
   const margenes = useSafeAreaInsets()
@@ -654,7 +646,9 @@ export function Armazon() {
         <PantallaDeBloqueo
           metodo={bloqueo.metodo}
           comprobando={bloqueo.comprobando}
+          conBotones={bloqueo.conBotones}
           noSalio={bloqueo.noSalio}
+          agotado={bloqueo.agotado}
           salida={bloqueo.salida}
           alDesbloquear={bloqueo.desbloquear}
           alSalir={bloqueo.salir}

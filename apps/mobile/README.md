@@ -45,7 +45,7 @@ este armado, lo que se publica en la web aparece en la app sin sacar una versió
 | **La web sabe que está en la app por el User-Agent** (`OrbitaApp/<versión> (<plataforma>)`) | Viaja desde el primer pedido, sirve en el servidor y en el cliente. |
 | **Todo lo que no es el superadmin se abre afuera** (navegador de la app o la app que corresponda) | Lo que se ve adentro tiene que ser el superadmin y nada más. La tienda o el panel de un negocio (el link de su ficha) se abren en el navegador de la app. |
 | **La sesión del equipo dura 60 días adentro de la app** (7 en el navegador) | Quien abre la app cada dos semanas no vuelve a poner la contraseña y el código (`APP_PLATFORM_ADMIN_REFRESH_DAYS` en `auth.service.ts`). **Falta que Ale lo confirme**: es más largo que en el navegador a cambio del bloqueo del teléfono. |
-| **Se entra con lo que desbloquea el teléfono** (huella, cara, patrón o PIN), no con el código por mail cada vez | Pedido de Ale (21/12). El email, la contraseña y el código se piden una vez por teléfono; después, cada vez que se abre la app (y al volver tras más de un minuto afuera) se pide el bloqueo del teléfono, y hasta pasarlo la app tapa todo. Detalle en [El bloqueo](#el-bloqueo). |
+| **Se entra con lo que desbloquea el teléfono** (huella, cara, patrón o PIN), no con el código por mail cada vez | Pedido de Ale (21/12). El email, la contraseña y el código se piden una vez por teléfono; después, cada vez que se abre la app (y al volver tras más de un minuto afuera) se pide el bloqueo del teléfono, y hasta pasarlo la app tapa todo. El pedido sale solo, sin tocar nada, y en un iPhone, si Face ID no reconoce a la persona, se pasa al email (pedido de Ale, 28/12). Detalle en [El bloqueo](#el-bloqueo). |
 | **Las notificaciones son las del equipo**, las manda la API por el servicio de Expo, y el teléfono queda atado a la sesión del superadmin | Pedido de Ale (22/12). Llegan los avisos que eligieron los socios (27/12): quién escribe, las altas, los pagos, soporte y lo que se cae. Cada uno le llega a quien puede abrir su pantalla, según su rol, y cada persona apaga los que no quiere. Atado a la sesión: al cerrarla, revocarla o vencer, ese teléfono deja de recibir. Detalle en [Notificaciones](#notificaciones). |
 | **Adentro de la app, lo decorativo no se mueve sin parar** (el satélite del logo, Orbi, el cielo de estrellas) | Una animación que no termina hace que el teléfono redibuje la pantalla todo el tiempo: es batería. Lo apaga la web con `useEnApp()`. |
 | **Identificador `site.orbita.app`**, nombre "Órbita", esquema `orbita://` | Es el nombre único de la app (el "paquete" en Android, el "bundle" en iOS). **No se puede cambiar después de repartirla** sin que sea otra app. |
@@ -169,7 +169,7 @@ el mismo intent que arma Firebase al tocar su notificación.
 ### Pruebas automáticas
 
 ```
-pnpm test        # 202 pruebas: navegación, enlaces, mensajes, archivos, notificaciones, el bloqueo, y el guion contra un DOM simulado
+pnpm test        # 219 pruebas: navegación, enlaces, mensajes, archivos, notificaciones, el bloqueo, y el guion contra un DOM simulado
 pnpm typecheck
 pnpm doctor      # revisa versiones y configuración de Expo
 ```
@@ -232,10 +232,21 @@ hecha, la app pide lo que ya desbloquea ese teléfono antes de mostrar nada.
 
 - **Qué se pide.** Lo que la persona tenga configurado: Face ID o Touch ID en un iPhone; huella o
   cara en un Android; y si no cargó ninguna, el patrón, el PIN o la contraseña del teléfono. El
-  cuadro es el del sistema (`expo-local-authentication`). La app no elige el método ni guarda nada de eso.
+  cuadro es el del sistema (`expo-local-authentication`). La app no guarda nada de eso.
 - **Cuándo.** Al abrir la app y al volver después de más de un minuto en segundo plano
   (`GRACIA_SEGUNDOS`). No se pide a quien acaba de entrar con su email, su contraseña y el código:
   ya demostró quién es.
+- **Sale solo, sin tocar un botón.** Mientras tanto se ve lo mismo que en la carga. Los botones
+  aparecen si la persona lo cancela, si falla o, por las dudas, a los 6 segundos. Un iPhone arranca
+  la app en `inactive` y recién después la pasa a `active`, que es cuando se puede mostrar el pedido:
+  por eso cuenta toda llegada a `active` (`alMoverse`, en `regla.ts`), no solo la vuelta del segundo
+  plano. En la 1.0.0 y la 1.0.1 contaba solo esa vuelta, y al abrir había que tocar «Entrar con Face ID».
+- **Si no lo reconoce.** En un iPhone con Face ID o Touch ID se pide solo eso, sin ofrecer el código
+  del teléfono. El iPhone deja reintentar y después ofrece «Usar email y contraseña»: ahí la app cierra
+  la sesión y queda el formulario. Los intentos los cuenta iOS, no la app: con Face ID son dos, aunque
+  Apple no publica el número. Si iOS frena Face ID por demasiadas fallas, se pide el código del
+  teléfono, que es lo que lo vuelve a habilitar. En Android el respaldo de la huella es el PIN o el
+  patrón, y una falla nunca cierra la sesión. Cancelar tampoco la cierra, en ninguno.
 - **La primera vez en cada teléfono** se entra como siempre (email, contraseña y el código que
   llega por mail) y la app avisa con qué se va a entrar la próxima. La sesión dura 60 días sin
   uso; mientras se use, no se vuelve a pedir el código.
@@ -244,7 +255,9 @@ hecha, la app pide lo que ya desbloquea ese teléfono antes de mostrar nada.
   sesión y entrar de nuevo con email, contraseña y código.
 - **La salida.** "Entrar con email y contraseña", en la pantalla de bloqueo: la app le pide a la
   página que cierre la sesión y queda el formulario. Es también lo que usa quien no puede pasar
-  la prueba (un lector roto) y no recuerda la clave del teléfono.
+  la prueba (un lector roto) y no recuerda la clave del teléfono. Si la página todavía estaba
+  cargando, se le vuelve a pedir apenas avisa que hay una sesión; sin conexión, se avisa. Cerrar la
+  sesión da de baja las notificaciones de ese teléfono, y vuelven solas al entrar.
 - **Cómo sabe la app que hay una sesión.** Se lo dice la web (`lib/app/cuenta.ts`) antes de que el
   superadmin se vea, y además cualquier dirección bajo `/superadmin` cuenta. La app recuerda en un
   archivo si la última vez había una sesión, para taparse desde el primer instante de la próxima
@@ -499,7 +512,9 @@ la web y la API locales y la base de desarrollo. De eso, lo que esta versión co
   más; al cerrar y abrir queda tapada desde el primer instante y el pedido del sistema sale solo;
   sin bloqueo de pantalla lo explica; con PIN y con huella (un dedo que no es no pasa); cancelar
   deja la pantalla de bloqueo sin insistir; 12 segundos afuera no piden nada y 68, sí; "Entrar con
-  email y contraseña" cierra la sesión; un lector de pantalla no ve lo que hay debajo.
+  email y contraseña" cierra la sesión; un lector de pantalla no ve lo que hay debajo. Eso fue en
+  Android. Lo de la 1.0.2 (sale solo en un iPhone, y el paso al email) se recorrió el 28/12 con el
+  código de la app en un iPhone simulado, que imita el orden de los estados y las respuestas de iOS.
 - **El superadmin dentro de la app:** atrás cierra su cajón y sus cuadros. A 390 px, las 19
   secciones y la ficha de un negocio sin desbordes.
 
@@ -540,8 +555,9 @@ Falta:
       huella de verdad.
 - [ ] **Android 16:** la imagen del emulador se cae sola en esta computadora; todo se probó en 15.
 - [ ] **iPhone y iPad: nada.** No hay Mac. Se revisó la configuración (permisos, orientaciones,
-      iPad), no el funcionamiento. **Face ID y Touch ID tampoco:** el bloqueo usa la misma llamada
-      que en Android, pero en iOS no corrió nunca.
+      iPad), no el funcionamiento. **Face ID:** Ale lo usó en su iPhone con la app de la App Store
+      (28/12) y anda, pero había que tocar el botón. Falta ver ahí la 1.0.2: que salga solo al abrir,
+      y que después de dos intentos el iPhone ofrezca «Usar email y contraseña».
 - [ ] **El desbloqueo con la cara en Android** y un teléfono que solo tenga patrón.
 - [ ] **Contra producción con la app compilada.** Todo fue contra la web local con `next dev`.
 

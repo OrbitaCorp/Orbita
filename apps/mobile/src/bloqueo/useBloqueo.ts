@@ -12,17 +12,19 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, AppState, Platform } from 'react-native'
 import * as LocalAuthentication from 'expo-local-authentication'
 import { guardarCuenta, leerCuenta } from './guardado'
-import { avisoDePrimeraVez, metodoDe, type Metodo, type Plataforma } from './metodo'
-import { convienePreguntarSola, siguiente, SIN_NADA, trabada, type Cuenta, type Estado, type Suceso } from './regla'
+import { avisoDePrimeraVez, metodoDe, soloBiometria, type Metodo, type Plataforma } from './metodo'
+import { alMoverse, convienePreguntarSola, despuesDe, siguiente, SIN_NADA, sinIntentos, trabada, type Cuenta, type Estado, type Suceso } from './regla'
+import { useUltimo } from '../useUltimo'
 
 const PLATAFORMA: Plataforma = Platform.OS === 'ios' ? 'ios' : 'android'
 // Lo que se espera a que la web cierre la sesión antes de avisar que no se pudo.
 const ESPERA_DE_SALIDA_MS = 8000
-
-// La persona cerró el pedido, o lo cerró el sistema (entró una llamada): no es una falla.
-const CANCELADO = new Set<string>(['user_cancel', 'system_cancel', 'app_cancel', 'user_fallback'])
-// El teléfono dejó de tener con qué desbloquear: hay que mirar de nuevo qué tiene.
-const SIN_BLOQUEO = new Set<string>(['not_enrolled', 'passcode_not_set', 'not_available'])
+// Cuántas veces más se le pide, si la página dice que la sesión sigue ahí.
+const INSISTENCIAS = 3
+// Lo que se espera antes de repetir un pedido que cerró el teléfono.
+const ESPERA_PARA_REPETIR_MS = 500
+// El pedido sale solo, así que los botones no se muestran de entrada. Por las dudas, a este rato aparecen igual.
+const ESPERA_DE_LOS_BOTONES_MS = 6000
 
 export type Salida = 'no' | 'saliendo' | 'no-se-pudo'
 
@@ -33,8 +35,12 @@ export interface Bloqueo {
   metodo: Metodo | null
   /** El pedido del sistema está a la vista. */
   comprobando: boolean
+  /** Con el pedido solo no alcanzó: hay que mostrar los botones. */
+  conBotones: boolean
   /** El último pedido falló (no cuenta si lo cancelaron). */
   noSalio: boolean
+  /** Se le acabaron los intentos: por eso se cierra la sesión. */
+  agotado: boolean
   salida: Salida
   desbloquear: () => void
   /** Cerrar la sesión para entrar con email y contraseña: la salida cuando no se puede pasar la prueba. */
@@ -64,12 +70,16 @@ export function useBloqueo({ pedirSalir }: { pedirSalir: () => void }): Bloqueo 
   const [estado, setEstado] = useState<Estado>(() => siguiente(SIN_NADA, { tipo: 'arranque', guardada }))
   const [metodo, setMetodo] = useState<Metodo | null>(null)
   const [comprobando, setComprobando] = useState(false)
+  const [conBotones, setConBotones] = useState(false)
   const [noSalio, setNoSalio] = useState(false)
+  const [agotado, setAgotado] = useState(false)
   const [salida, setSalida] = useState<Salida>('no')
-  // Sube cada vez que la app vuelve del segundo plano: para volver a mostrar el pedido sola.
-  const [vueltas, setVueltas] = useState(0)
+  // Sube cada vez que la app queda en primer plano: para volver a mostrar el pedido sola.
+  const [llegadas, setLlegadas] = useState(0)
 
   const anotar = useCallback((s: Suceso) => setEstado(e => siguiente(e, s)), [])
+  const metodoRef = useUltimo(metodo)
+  const salidaRef = useUltimo(salida)
 
   // ── Lo que se recuerda para la próxima apertura ──────────────────────────
   const anotada = useRef<Cuenta | null>(guardada)
@@ -88,19 +98,13 @@ export function useBloqueo({ pedirSalir }: { pedirSalir: () => void }): Bloqueo 
 
     let afueraDesde: number | null = AppState.currentState === 'background' ? Date.now() : null
     const suscripcion = AppState.addEventListener('change', nuevo => {
-      // 'inactive' (iOS: el propio pedido de Face ID, el centro de control) no es haberse ido.
-      if (nuevo === 'background') {
-        afueraDesde ??= Date.now()
-        return
-      }
-      if (nuevo !== 'active') return
+      const m = alMoverse(nuevo, afueraDesde, Date.now())
+      afueraDesde = m.afueraDesde
+      if (!m.llego) return
       // Pudo haber cargado una huella o sacado el patrón en los ajustes.
       mirar()
-      if (afueraDesde === null) return
-      const segundosAfuera = (Date.now() - afueraDesde) / 1000
-      afueraDesde = null
-      anotar({ tipo: 'volvio', segundosAfuera })
-      setVueltas(n => n + 1)
+      if (m.segundosAfuera !== null) anotar({ tipo: 'volvio', segundosAfuera: m.segundosAfuera })
+      setLlegadas(n => n + 1)
     })
     return () => {
       vivo = false
@@ -108,9 +112,28 @@ export function useBloqueo({ pedirSalir }: { pedirSalir: () => void }): Bloqueo 
     }
   }, [anotar])
 
+  // ── Entrar con el email ──────────────────────────────────────────────────
+  const esperaDeSalida = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const insistencias = useRef(0)
+  useEffect(() => () => { if (esperaDeSalida.current) clearTimeout(esperaDeSalida.current) }, [])
+
+  const pedirYEsperar = useCallback(() => {
+    pedirSalir()
+    if (esperaDeSalida.current) clearTimeout(esperaDeSalida.current)
+    // Si la página no contesta (sin conexión, o no terminó de cargar), se avisa y se puede probar de nuevo.
+    esperaDeSalida.current = setTimeout(() => setSalida(s => (s === 'saliendo' ? 'no-se-pudo' : s)), ESPERA_DE_SALIDA_MS)
+  }, [pedirSalir])
+
+  const salir = useCallback(() => {
+    insistencias.current = 0
+    setSalida('saliendo')
+    pedirYEsperar()
+  }, [pedirYEsperar])
+
   // ── El pedido del teléfono ───────────────────────────────────────────────
   const enCurso = useRef(false)
   const finDelUltimo = useRef(0)
+  const repeticiones = useRef(0)
 
   const desbloquear = useCallback(() => {
     if (enCurso.current) return
@@ -118,35 +141,68 @@ export function useBloqueo({ pedirSalir }: { pedirSalir: () => void }): Bloqueo 
     setComprobando(true)
     setNoSalio(false)
     void (async () => {
+      const sola = soloBiometria(metodoRef.current, PLATAFORMA)
+      let error = 'unknown'
       try {
-        // Sin `disableDeviceFallback`: si la huella o la cara no andan, el sistema ofrece el patrón o el PIN.
         const r = await LocalAuthentication.authenticateAsync({
           promptMessage: 'Entrá a Órbita',
           cancelLabel: 'Cancelar',
-          disableDeviceFallback: false,
+          // En un iPhone con Face ID, después de los intentos el sistema ofrece este botón en vez del código.
+          disableDeviceFallback: sola,
+          ...(sola ? { fallbackLabel: 'Usar email y contraseña' } : {}),
           requireConfirmation: false,
         })
-        if (r.success) anotar({ tipo: 'desbloqueo' })
-        else if (SIN_BLOQUEO.has(r.error)) setMetodo(await averiguarMetodo())
-        else if (!CANCELADO.has(r.error)) setNoSalio(true)
+        error = r.success ? '' : r.error
       } catch {
-        setNoSalio(true)
-      } finally {
-        enCurso.current = false
-        finDelUltimo.current = Date.now()
-        setComprobando(false)
+        // Queda 'unknown': se avisa que no salió.
+      }
+      enCurso.current = false
+      finDelUltimo.current = Date.now()
+      setComprobando(false)
+      if (!error) {
+        repeticiones.current = 0
+        setConBotones(false)
+        // Pudo haber quedado un «no se pudo cerrar la sesión» de antes: ya no viene al caso.
+        setSalida('no')
+        setAgotado(false)
+        anotar({ tipo: 'desbloqueo' })
+        return
+      }
+      const despues = despuesDe(error, { soloBiometria: sola, repeticiones: repeticiones.current })
+      if (despues === 'repetir') {
+        repeticiones.current++
+        finDelUltimo.current = 0
+        setTimeout(() => setLlegadas(n => n + 1), ESPERA_PARA_REPETIR_MS)
+        return
+      }
+      repeticiones.current = 0
+      setConBotones(true)
+      if (despues === 'mirar') setMetodo(await averiguarMetodo())
+      if (despues === 'avisar') setNoSalio(true)
+      if (despues === 'email') {
+        setAgotado(sinIntentos(error))
+        salir()
       }
     })()
-  }, [anotar])
+  }, [anotar, metodoRef, salir])
 
   const estaTrabada = trabada(estado)
   const puede = metodo !== null && metodo.nivel !== 'ninguno'
 
-  // Al trabarse, y al volver del segundo plano estando trabada, el pedido sale solo.
+  // Al trabarse, y cada vez que la app queda en primer plano estando trabada, el pedido sale solo.
   useEffect(() => {
-    if (AppState.currentState !== 'active') return
-    if (convienePreguntarSola({ trabada: estaTrabada, puede, enCurso: enCurso.current, milisegundosDesdeElUltimo: Date.now() - finDelUltimo.current })) desbloquear()
-  }, [estaTrabada, puede, vueltas, desbloquear])
+    const conviene = convienePreguntarSola({
+      trabada: estaTrabada, puede, enPrimerPlano: AppState.currentState === 'active', enCurso: enCurso.current,
+      saliendo: salidaRef.current === 'saliendo', milisegundosDesdeElUltimo: Date.now() - finDelUltimo.current,
+    })
+    if (conviene) desbloquear()
+  }, [estaTrabada, puede, llegadas, desbloquear, salidaRef])
+
+  useEffect(() => {
+    if (!estaTrabada) return
+    const espera = setTimeout(() => setConBotones(true), ESPERA_DE_LOS_BOTONES_MS)
+    return () => clearTimeout(espera)
+  }, [estaTrabada])
 
   // Dejó de hacer falta con el pedido a la vista (la sesión se había vencido): se saca. iOS no deja.
   useEffect(() => {
@@ -156,35 +212,31 @@ export function useBloqueo({ pedirSalir }: { pedirSalir: () => void }): Bloqueo 
   // ── Lo que dice la página ────────────────────────────────────────────────
   const anotarCuenta = useCallback((de: Cuenta, recien: boolean) => {
     anotar({ tipo: 'cuenta', de, recien })
+    // Se le pidió cerrar la sesión cuando todavía estaba cargando y no escuchaba: ahora sí.
+    if (salidaRef.current === 'saliendo' && insistencias.current < INSISTENCIAS) {
+      insistencias.current++
+      pedirYEsperar()
+    }
     if (!recien) return
     // Recién entró con su contraseña: se le cuenta cómo va a entrar la próxima vez.
     void averiguarMetodo().then(m => {
       const { titulo, cuerpo } = avisoDePrimeraVez(m, PLATAFORMA)
       Alert.alert(titulo, cuerpo, [{ text: 'Entendido' }])
     })
-  }, [anotar])
-
-  const esperaDeSalida = useRef<ReturnType<typeof setTimeout> | null>(null)
-  useEffect(() => () => { if (esperaDeSalida.current) clearTimeout(esperaDeSalida.current) }, [])
+  }, [anotar, pedirYEsperar, salidaRef])
 
   const anotarSinSesion = useCallback(() => {
     if (esperaDeSalida.current) clearTimeout(esperaDeSalida.current)
     esperaDeSalida.current = null
     setSalida('no')
+    setAgotado(false)
     setNoSalio(false)
+    setConBotones(false)
     anotar({ tipo: 'sin-sesion' })
   }, [anotar])
 
-  const salir = useCallback(() => {
-    setSalida('saliendo')
-    pedirSalir()
-    if (esperaDeSalida.current) clearTimeout(esperaDeSalida.current)
-    // Si la página no contesta (sin conexión, o no terminó de cargar), se avisa y se puede probar de nuevo.
-    esperaDeSalida.current = setTimeout(() => setSalida(s => (s === 'saliendo' ? 'no-se-pudo' : s)), ESPERA_DE_SALIDA_MS)
-  }, [pedirSalir])
-
   return useMemo(
-    () => ({ trabada: estaTrabada, metodo, comprobando, noSalio, salida, desbloquear, salir, anotarCuenta, anotarSinSesion }),
-    [estaTrabada, metodo, comprobando, noSalio, salida, desbloquear, salir, anotarCuenta, anotarSinSesion],
+    () => ({ trabada: estaTrabada, metodo, comprobando, conBotones, noSalio, agotado, salida, desbloquear, salir, anotarCuenta, anotarSinSesion }),
+    [estaTrabada, metodo, comprobando, conBotones, noSalio, agotado, salida, desbloquear, salir, anotarCuenta, anotarSinSesion],
   )
 }
