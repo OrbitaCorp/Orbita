@@ -12,6 +12,10 @@ Pedido de Alan (27/12/2026): nada ordinario, un diseño propio, toda la informac
 | Ingresos (canchas) | ¿Vengo bien y qué hora está floja? | La pizarra de cuándo se llena: día por horario, más claro cuanto más lleno | Hecha (`diseno-resumenes.jpg`) |
 | Turnos fijos | ¿Quién no viene esta semana? | Hojas de almanaque: ocho fechas por persona | Hecha (`diseno-modulos-1.jpg`) |
 | Jugadores | ¿Quién falta pagar? | La formación: camisetas en la cancha; llena, pagó | Hecha (`diseno-modulos-1.jpg`) |
+| Suspender por lluvia | ¿A quién le aviso? | La lluvia sobre las canchas: se toca la que se moja | Hecha (`diseno-modulos-2.jpg`) |
+| Consumos | ¿Cuánto me debe? | La barra (un botón por producto) y el ticket | Hecha (`diseno-modulos-2.jpg`) |
+| Fidelidad | ¿Quién ganó su premio? | La tarjeta de sellos | Hecha (`diseno-modulos-3.jpg`) |
+| Faltas | ¿Quién me deja plantado? | Las tarjetas del árbitro: amarilla avisa, roja no reserva | Hecha (`diseno-modulos-3.jpg`) |
 
 ## Reglas comunes
 
@@ -40,7 +44,9 @@ Pedido de Alan (27/12): el turno que es «su hora» todos los sábados, y quien 
 
 Piezas en `admin/resumen.tsx`: `Titular` (la conclusión en una frase), `Opciones` (a la vista, no detrás de «Filtros») y `Parte` (una parte del total con su barra). Reemplazan al encabezado con párrafo gris y a las tarjetas de indicadores. Los módulos que faltan pasan a esto de a uno.
 
-Orden de lo que falta: Suspender por lluvia, Consumos, Fidelidad, Faltas · Limpieza, Guía, Gastos, Alquileres por mes · Entrega, Registro de huéspedes, Arreglos, Aumentos · Equipos, Packs, Cuentas, Hoja · Presupuestos, Plan de pagos, Entradas. Después, Configuración.
+La regla de un módulo se cambia en una ventana (`VentanaRegla` y `Botones`, en `modulos/comunes.tsx`), con la frase de cómo queda arriba. Para elegir una reserva, `TiraDeReservas`; el desplegable queda para «Es otra reserva».
+
+Orden de lo que falta: Limpieza, Guía, Gastos, Alquileres por mes · Entrega, Registro de huéspedes, Arreglos, Aumentos · Equipos, Packs, Cuentas, Hoja · Presupuestos, Plan de pagos, Entradas. Después, Configuración.
 
 ## Los modales
 

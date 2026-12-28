@@ -1,12 +1,15 @@
 // Suspender por lluvia: a quiénes les toca, con el mensaje escrito para cada
 // uno. No bloquea ni cancela nada solo: el dueño decide persona por persona.
 import { useState } from 'react'
-import { Ban, Check, MessageCircle } from 'lucide-react'
-import { esISO, fechaCorta, fechaLarga, hhmm, type ISO } from '@/lib/reservas/fechas'
+import { Ban, CalendarDays, Check, CloudRain, MessageCircle, Umbrella, Undo2 } from 'lucide-react'
+import { esISO, fechaCorta, hhmm, sumarDias, type ISO } from '@/lib/reservas/fechas'
 import { pesos } from '@/lib/reservas/precio'
-import { Campo, Chip, Encabezado, Modal, Nota, Seccion, Selector, Vacio } from '@/design-system/reservas/piezas'
-import { AHORA, HOY, capital, clientePorId, cuenta, lasUnidades, pagadoDe, palabrasDe, unidadPorId, unidadesDe, type NegocioAlquiler, type Reserva } from '../../datos'
+import { Campo, Vacio } from '@/design-system/reservas/piezas'
+import { AHORA, HOY, clientePorId, cuenta, pagadoDe, palabrasDe, unidadPorId, unidadesDe, type NegocioAlquiler, type Reserva } from '../../datos'
 import { linkWhatsApp } from '../../datos/textos'
+import { Pregunta } from '../facil'
+import { nombreDePila } from '../llaves'
+import { CSS_RESUMEN, Opciones, Titular } from '../resumen'
 import { quienDe, type PropsModulo } from './comunes'
 
 /** Si el detalle dice que está bajo techo. "Sin techar", "no techada" y "descubierta" son al aire libre. */
@@ -31,29 +34,20 @@ export function mensajeDeLluvia(n: Pick<NegocioAlquiler, 'nombre'>, r: Pick<Rese
   return `${hola} Por la lluvia no se va a poder usar ${o.unidad} ${cuando}. ¿Querés pasarlo a otro día o preferís cancelar?${o.pagado > 0 ? ` Tenemos anotado que pagaste ${pesos(o.pagado)}.` : ''}`
 }
 
-function Cancelar({ reserva: r, quien, onCancelar, onCerrar }: { reserva: Reserva; quien: string; onCancelar: (s: Salida) => Promise<string | null>; onCerrar: () => void }) {
-  const [error, setError] = useState('')
-  const [guardando, setGuardando] = useState(false)
-  const pagado = pagadoDe(r)
-  const cancelar = async (s: Salida) => {
-    setError(''); setGuardando(true)
-    const motivo = await onCancelar(s)
-    if (motivo === null) { onCerrar(); return }
-    setGuardando(false); setError(motivo)
-  }
-  return (
-    <Modal titulo={`¿Cancelar la reserva de ${quien}?`} bajada={`${capital(fechaCorta(r.fecha ?? HOY))}, ${hhmm(r.inicio ?? 0)} a ${hhmm(r.fin ?? 0)}`} ancho={500} onCerrar={onCerrar} pie={<>
-      {error && <span className="rv-modal-izq rv-error" role="alert">{error}</span>}
-      <button type="button" className="rv-btn" onClick={onCerrar} disabled={guardando}>No, volver</button>
-      {pagado > 0 ? <>
-        <button type="button" className="rv-btn rv-btn--peligro" onClick={() => void cancelar('sindevolver')} disabled={guardando}>Cancelar sin devolver</button>
-        <button type="button" className="rv-btn rv-btn--peligro" onClick={() => void cancelar('devolver')} disabled={guardando}><Ban size={15} aria-hidden /> Cancelar y devolver</button>
-      </> : <button type="button" className="rv-btn rv-btn--peligro" onClick={() => void cancelar('sinpago')} disabled={guardando}><Ban size={15} aria-hidden /> Sí, cancelar</button>}
-    </>}>
-      <p style={{ margin: 0 }}>El lugar queda libre y no se puede deshacer. {pagado > 0 ? `Ya pagó ${pesos(pagado)}: elegí si se devuelve. La devolución la hacés vos, Órbita no transfiere.` : 'No tiene pagos.'} Si dejó su email, le avisamos la cancelación.</p>
-    </Modal>
-  )
-}
+const CSS = `
+  /* El cielo sobre las canchas: las que se mojan se suspenden; las techadas siguen. Se tocan para cambiarlo. */
+  .llu { max-width: 760px; }
+  .llu-cielo { position: relative; overflow: hidden; border-radius: 22px; background: linear-gradient(180deg, #223A63, #3C5B86 70%); color: #FFFFFF; padding: 16px; }
+  .llu-gotas { position: absolute; inset: -40px 0 0; pointer-events: none; opacity: 0.5; background-image: linear-gradient(100deg, transparent 47%, #BFD8FF 48%, #BFD8FF 52%, transparent 53%), linear-gradient(100deg, transparent 47%, #BFD8FF 48%, #BFD8FF 52%, transparent 53%); background-size: 34px 40px, 50px 62px; background-position: 0 0, 17px 20px; -webkit-mask-image: repeating-linear-gradient(180deg, #000 0 12px, transparent 12px 40px); mask-image: repeating-linear-gradient(180deg, #000 0 12px, transparent 12px 40px); animation: lluCae 900ms linear infinite; }
+  @keyframes lluCae { to { transform: translate(-7px, 40px); } }
+  @media (prefers-reduced-motion: reduce) { .llu-gotas { animation: none; } }
+  .llu-canchas { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+  .llu-canchas button { appearance: none; position: relative; min-height: 92px; padding: 12px; border: 2px solid rgba(255,255,255,0.75); border-radius: 14px; background: #14804F; color: #FFFFFF; font: inherit; text-align: left; cursor: pointer; }
+  .llu-canchas b { display: block; font-size: 17px; letter-spacing: -0.02em; } .llu-canchas small { display: flex; align-items: center; gap: 5px; margin-top: 4px; font-size: 14px; }
+  .llu-canchas button[aria-pressed='true'] { background: #0F3E5E; border-style: dashed; }
+  .llu-canchas button:focus-visible { outline: 3px solid #FFFFFF; outline-offset: 2px; }
+  .res-lista > li[data-avisado='true'] { background: var(--color-surface-alt); }
+`
 
 export default function Lluvia({ negocio, reservas, clientes, modulo, onCambiarReserva, onVerReserva }: PropsModulo) {
   const palabras = palabrasDe(negocio)
@@ -62,87 +56,77 @@ export default function Lluvia({ negocio, reservas, clientes, modulo, onCambiarR
   // Desde la hora en curso si es hoy; otro día, desde que abre.
   const horaDe = (f: ISO) => (f === HOY ? Math.min(Math.max(abre, Math.floor(AHORA / 60) * 60), Math.max(abre, cierra - 60)) : abre)
   const [fecha, setFecha] = useState<ISO>(HOY)
+  const [otroDia, setOtroDia] = useState(false)
   const [desde, setDesde] = useState(() => horaDe(HOY))
   const [elegidas, setElegidas] = useState<string[]>(() => unidades.filter(u => !esTechada(u)).map(u => u.id))
   const [avisados, setAvisados] = useState<string[]>([])
   const [salidas, setSalidas] = useState<Record<string, { salida: Salida; pagado: number }>>({})
-  const [cancelando, setCancelando] = useState<string | null>(null)
+  const [abierta, setAbierta] = useState<string | null>(null)
+  const [error, setError] = useState('')
 
   const lista = afectadas(reservas, fecha, desde, elegidas)
   // Las que se cancelaron recién siguen a la vista: falta avisarles.
   const canceladas = reservas.filter(r => salidas[r.id] && r.fecha === fecha && r.estado === 'cancelada' && elegidas.includes(r.unidadId))
-  const filas = [...lista, ...canceladas].sort((a, b) => (a.inicio ?? 0) - (b.inicio ?? 0))
+  const filas = [...lista, ...canceladas].sort((a, b) => (a.inicio ?? 0) - (b.inicio ?? 0)).map(r => {
+    const c = clientePorId(r.clienteId, clientes)
+    const hecha = r.estado === 'cancelada' ? salidas[r.id] : undefined
+    // Lo que había pagado al cancelarla: después de la devolución la API puede contestar cero.
+    const suyo = hecha?.pagado ?? pagadoDe(r)
+    const unidad = unidadPorId(negocio, r.unidadId)?.nombre ?? negocio.nombre
+    return { r, quien: quienDe(r, clientes), unidad, suyo, salida: hecha?.salida, avisado: avisados.includes(r.id), wa: c?.telefono ? linkWhatsApp(c.telefono, mensajeDeLluvia(negocio, r, { nombre: c.nombre, unidad, hoy: HOY, pagado: suyo, salida: hecha?.salida })) : null }
+  })
   const pagado = lista.reduce((s, r) => s + pagadoDe(r), 0)
-  const horas: { id: number; label: string }[] = []
-  for (let h = abre; h < cierra; h += 60) horas.push({ id: h, label: hhmm(h) })
-  const reserva = cancelando ? lista.find(r => r.id === cancelando) : undefined
-  const alternar = (l: string[], id: string) => (l.includes(id) ? l.filter(x => x !== id) : [...l, id])
+  const horas: { id: string; label: string }[] = []
+  for (let h = fecha === HOY ? horaDe(HOY) : abre; h < cierra; h += 60) horas.push({ id: String(h), label: h === (fecha === HOY ? horaDe(HOY) : abre) ? (fecha === HOY ? 'Desde ahora' : 'Todo el día') : `Desde las ${h / 60}` })
+  const marcar = (id: string) => setAvisados(l => (l.includes(id) ? l : [...l, id]))
+  const siguiente = filas.find(f => f.wa && !f.avisado)
+  const ver = filas.find(f => f.r.id === abierta)
+  const irA = (f: ISO) => { setFecha(f); setDesde(horaDe(f)); setOtroDia(false) }
+  const manana = sumarDias(HOY, 1)
+  const cancelar = async (r: Reserva, s: Salida) => {
+    setAbierta(null); setError('')
+    const suyo = pagadoDe(r)
+    const motivo = await onCambiarReserva(r.id, { estado: 'cancelada', ...(s !== 'sinpago' ? { mantenerSena: s === 'sindevolver' } : {}) }, s === 'devolver' ? `Reserva cancelada. Acordate de devolver ${pesos(suyo)}.` : 'Reserva cancelada. El lugar quedó libre.')
+    if (motivo) { setError(motivo); return }
+    // Después de cancelar el mensaje es otro: hay que volver a avisarle.
+    setSalidas(x => ({ ...x, [r.id]: { salida: s, pagado: suyo } })); setAvisados(x => x.filter(id => id !== r.id))
+  }
 
-  if (!unidades.length) return <div className="rv-pagina"><Encabezado titulo={modulo.label} bajada={modulo.para} /><Vacio titulo={`Todavía no cargaste ${palabras.unidades}`} /></div>
+  if (!unidades.length) return <div className="rv-pagina res"><style>{CSS_RESUMEN}</style><h1 className="res-titular">{modulo.label}</h1><Vacio titulo={`Todavía no cargaste ${palabras.unidades}`} /></div>
+  const cuandoTxt = fecha === HOY ? 'hoy' : fecha === manana ? 'mañana' : `el ${fechaCorta(fecha)}`
   return (
-    <div className="rv-pagina">
-      <Encabezado titulo={modulo.label} bajada={modulo.para} />
-      <div className="rv-pila">
-        <Seccion titulo="¿Qué se suspende?">
-          <div className="rv-pila">
-            <div className="rv-dos" style={{ maxWidth: 480 }}>
-              <Campo label="Día" type="date" value={fecha} min={HOY} onChange={v => { if (esISO(v) && v >= HOY) { setFecha(v); setDesde(horaDe(v)) } }} />
-              <Selector label="Desde las" valor={desde} onChange={setDesde} opciones={horas} />
-            </div>
-            <div className="rv-campo">
-              <span id="lluvia-unidades">{capital(palabras.unidades)}</span>
-              <div className="rv-fila" role="group" aria-labelledby="lluvia-unidades" style={{ gap: 8 }}>
-                {unidades.map(u => <button key={u.id} type="button" className="rv-chip rv-chip--borde" aria-pressed={elegidas.includes(u.id)} onClick={() => setElegidas(alternar(elegidas, u.id))}>{elegidas.includes(u.id) && <Check size={13} aria-hidden />}{u.nombre}{esTechada(u) ? ' (techada)' : ''}</button>)}
-              </div>
-              <span className="rv-ayuda">Vienen marcadas las que no dicen «techada» en su detalle.</span>
-            </div>
-          </div>
-        </Seccion>
-        <Nota>Acá no se bloquea ni se cancela nada solo. Para que no entren reservas nuevas, usá Días bloqueados.</Nota>
-        <Seccion titulo={fecha === HOY ? 'Afectados de hoy' : `Afectados del ${fechaLarga(fecha).toLowerCase()}`}
-          bajada={lista.length ? `${cuenta(lista.length, 'reserva', 'reservas')}${pagado > 0 ? ` · ${pesos(pagado)} ya pagados` : ' · sin pagos'}` : undefined}>
-          {elegidas.length === 0 ? <p className="rv-ayuda" style={{ margin: 0 }}>Marcá arriba {lasUnidades(palabras)} que se suspenden.</p>
-            : filas.length === 0 ? <p className="rv-ayuda" style={{ margin: 0 }}>Nadie tiene reserva ahí desde las {hhmm(desde)}.</p> : (
-              <>
-                <p className="rv-ayuda" style={{ margin: '0 0 6px' }}>WhatsApp abre el mensaje escrito: no se manda solo. «Avisado» es una ayuda para ahora: no se guarda y se borra al salir de esta pantalla.</p>
-                <div className="rv-lista">
-                  {filas.map(r => {
-                    const c = clientePorId(r.clienteId, clientes)
-                    const quien = quienDe(r, clientes)
-                    const unidad = unidadPorId(negocio, r.unidadId)?.nombre ?? negocio.nombre
-                    const hecha = r.estado === 'cancelada' ? salidas[r.id] : undefined
-                    const salida = hecha?.salida
-                    // Lo que había pagado al cancelarla: después de la devolución la API puede contestar cero.
-                    const suyo = hecha?.pagado ?? pagadoDe(r)
-                    const wa = c?.telefono ? linkWhatsApp(c.telefono, mensajeDeLluvia(negocio, r, { nombre: c.nombre, unidad, hoy: HOY, pagado: suyo, salida })) : null
-                    const avisado = avisados.includes(r.id)
-                    return (
-                      <div key={r.id} className="rv-item" style={{ flexWrap: 'wrap' }}>
-                        <div style={{ flex: '1 1 220px', minWidth: 0 }}>
-                          <span className="rv-item-titulo" style={{ whiteSpace: 'normal' }}>{quien}</span>
-                          <span className="rv-item-sub">{hhmm(r.inicio ?? 0)} a {hhmm(r.fin ?? 0)} · {unidad} · {suyo > 0 ? <>pagó <span className="rv-num">{pesos(suyo)}</span></> : 'no pagó nada'}{!wa && ' · sin teléfono para WhatsApp'}</span>
-                        </div>
-                        {salida && <Chip tono="error">{salida === 'devolver' ? `Cancelada · devolvé ${pesos(suyo)}` : 'Cancelada'}</Chip>}
-                        <div className="rv-fila" style={{ gap: 8 }}>
-                          {wa && <a className="rv-btn rv-btn--sm" href={wa} target="_blank" rel="noopener noreferrer" aria-label={`Escribirle a ${quien} por WhatsApp`}><MessageCircle size={15} aria-hidden /> WhatsApp</a>}
-                          <button type="button" className="rv-btn rv-btn--sm" aria-pressed={avisado} aria-label={avisado ? `${quien} ya está avisado. Desmarcar` : `Marcar avisado a ${quien}`} onClick={() => setAvisados(alternar(avisados, r.id))}>{avisado && <Check size={15} aria-hidden />} {avisado ? 'Avisado' : 'Marcar avisado'}</button>
-                          <button type="button" className="rv-btn rv-btn--sm" onClick={() => onVerReserva(r.id)} aria-label={`Ver la reserva de ${quien}`}>Ver reserva</button>
-                          {!salida && <button type="button" className="rv-btn rv-btn--sm rv-btn--peligro" onClick={() => setCancelando(r.id)} aria-label={`Cancelar la reserva de ${quien}`}><Ban size={15} aria-hidden /> Cancelar</button>}
-                        </div>
-                      </div>
-                    )
-                  })}
-                </div>
-              </>
-            )}
-        </Seccion>
-      </div>
-      {reserva && <Cancelar reserva={reserva} quien={quienDe(reserva, clientes)} onCerrar={() => setCancelando(null)} onCancelar={async s => {
-        const motivo = await onCambiarReserva(reserva.id, { estado: 'cancelada', ...(s !== 'sinpago' ? { mantenerSena: s === 'sindevolver' } : {}) }, s === 'devolver' ? `Reserva cancelada. Acordate de devolver ${pesos(pagadoDe(reserva))}.` : 'Reserva cancelada. El lugar quedó libre.')
-        // Después de cancelar el mensaje es otro: hay que volver a avisarle.
-        if (motivo === null) { setSalidas(x => ({ ...x, [reserva.id]: { salida: s, pagado: pagadoDe(reserva) } })); setAvisados(x => x.filter(id => id !== reserva.id)) }
-        return motivo
-      }} />}
+    <div className="rv-pagina res llu"><style>{CSS_RESUMEN + CSS}</style>
+      <Titular bajada={lista.length ? <>{pagado > 0 ? <><b>{pesos(pagado)} ya pagados</b>. </> : 'Nadie pagó nada todavía. '}Acá no se cancela nada solo: avisales y decidís con cada uno.</> : 'Tocá una cancha si también se suspende.'}>
+        <span className="rv-sr">{modulo.label}: </span>{filas.length ? `La lluvia toca ${cuenta(filas.length, 'turno', 'turnos')}` : `Nadie tiene turno ${cuandoTxt}`}
+      </Titular>
+      <Opciones label="Qué día" valor={otroDia || (fecha !== HOY && fecha !== manana) ? 'otro' : fecha} onChange={v => (v === 'otro' ? setOtroDia(true) : irA(v))} opciones={[{ id: HOY, label: 'Hoy' }, { id: manana, label: 'Mañana' }, { id: 'otro', label: otroDia || fecha === HOY || fecha === manana ? 'Otro día' : fechaCorta(fecha) }]} />
+      {otroDia && <div style={{ maxWidth: 260, margin: '-6px 0 16px' }}><Campo label="Qué día" type="date" value={fecha} min={HOY} onChange={v => { if (esISO(v) && v >= HOY) { setFecha(v); setDesde(horaDe(v)) } }} /></div>}
+      <Opciones label="Desde qué hora" valor={String(desde)} onChange={v => setDesde(Number(v))} opciones={horas} />
+      <section className="llu-cielo" aria-label={`Qué ${palabras.unidades} se suspenden`}>
+        <div className="llu-gotas" aria-hidden />
+        <div className="llu-canchas">{unidades.map(u => { const on = elegidas.includes(u.id); return <button key={u.id} type="button" aria-pressed={on} onClick={() => setElegidas(on ? elegidas.filter(x => x !== u.id) : [...elegidas, u.id])}><b>{u.nombre}</b><small>{on ? <><CloudRain size={15} aria-hidden /> Se suspende</> : <><Umbrella size={15} aria-hidden /> {esTechada(u) ? 'Techada, sigue' : 'Sigue'}</>}</small></button> })}</div>
+      </section>
+      {error && <p className="rv-error" role="alert" style={{ margin: '12px 0 0' }}>{error}</p>}
+      {filas.length > 0 && <>
+        <h2>A quién avisarle{avisados.length > 0 ? ` (${avisados.filter(id => filas.some(f => f.r.id === id)).length} de ${filas.length})` : ''}</h2>
+        <ul className="res-lista">{filas.map(f => (
+          <li key={f.r.id} className="res-persona" data-avisado={f.avisado}>
+            <button type="button" onClick={() => setAbierta(f.r.id)} aria-label={`Qué hacer con el turno de ${f.quien}`}><span><b>{f.quien}</b><small>{hhmm(f.r.inicio ?? 0)}, {f.unidad}{f.salida ? `. Cancelada${f.salida === 'devolver' ? `: devolvé ${pesos(f.suyo)}` : ''}` : f.suyo > 0 ? `. Pagó ${pesos(f.suyo)}` : ''}</small></span></button>
+            {f.wa ? <a className="rv-btn" href={f.wa} target="_blank" rel="noopener noreferrer" onClick={() => marcar(f.r.id)} aria-label={`Escribirle a ${f.quien} por WhatsApp${f.avisado ? ' de nuevo' : ''}`}>{f.avisado ? <><Check size={18} aria-hidden /> Avisado</> : <MessageCircle size={19} aria-hidden />}</a> : <small style={{ padding: '0 6px' }}>Sin teléfono</small>}
+          </li>
+        ))}</ul>
+        <p style={{ margin: '12px 2px 0', fontSize: 14, lineHeight: 1.4 }}>A quién avisaste no se guarda: se borra al salir. Para que no entren reservas nuevas, bloqueá el día en el calendario.</p>
+        {siguiente && <div className="res-pie"><a className="rv-btn rv-btn--primario" href={siguiente.wa!} target="_blank" rel="noopener noreferrer" onClick={() => marcar(siguiente.r.id)}><MessageCircle size={20} aria-hidden /> {avisados.length ? 'Seguir con' : 'Avisarle a'} {nombreDePila(siguiente.quien)}</a></div>}
+      </>}
+      {ver && <Pregunta titulo={ver.quien} volver="Cerrar" onVolver={() => setAbierta(null)}
+        texto={ver.salida ? `Ya la cancelaste${ver.salida === 'devolver' ? `. Acordate de devolverle ${pesos(ver.suyo)}: Órbita no transfiere` : ''}. Falta contarle.` : `${ver.unidad}, ${hhmm(ver.r.inicio ?? 0)} a ${hhmm(ver.r.fin ?? 0)}. ${ver.suyo > 0 ? `Pagó ${pesos(ver.suyo)}.` : 'No pagó nada.'}`}
+        respuestas={ver.salida ? [] : [
+          { label: 'Pasarlo a otro día', detalle: 'Se abre su reserva para cambiar la fecha.', Icon: CalendarDays, onElegir: () => onVerReserva(ver.r.id) },
+          ...(ver.suyo > 0 ? [
+            { label: `Cancelar y devolverle ${pesos(ver.suyo)}`, detalle: 'La devolución la hacés vos: Órbita no transfiere.', peligro: true, Icon: Undo2, onElegir: () => void cancelar(ver.r, 'devolver') },
+            { label: 'Cancelar sin devolver', peligro: true, Icon: Ban, onElegir: () => void cancelar(ver.r, 'sindevolver') },
+          ] : [{ label: 'Cancelar el turno', detalle: 'No se puede deshacer.', peligro: true, Icon: Ban, onElegir: () => void cancelar(ver.r, 'sinpago') }]),
+        ]} />}
     </div>
   )
 }

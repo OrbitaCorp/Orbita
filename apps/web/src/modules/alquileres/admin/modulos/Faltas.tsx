@@ -3,17 +3,18 @@
 // servidor). El dueño puede perdonar, bloquear a mano y siempre cargarle una
 // reserva desde el panel. Las cuentas están en datos/fidelidad.ts.
 import { useState } from 'react'
-import { Ban, MessageCircle, UserX, Users } from 'lucide-react'
+import { Ban, Check, MessageCircle, Pencil, Undo2, UserX } from 'lucide-react'
 import { fechaCorta, sumarDias } from '@/lib/reservas/fechas'
-import { BarraGuardar, Campo, Chip, Encabezado, Kpi, Nota, Seccion, Selector, Sigla, Vacio } from '@/design-system/reservas/piezas'
-import { HOY, cuenta, fechaDeReserva, rubroPorKey } from '../../datos'
-import { faltasDe, type Persona } from '../../datos/fidelidad'
+import { Campo, Modal } from '@/design-system/reservas/piezas'
+import { HOY, cuenta, fechaDeReserva } from '../../datos'
+import { faltasDe, type Persona, type ReglaDeFaltas } from '../../datos/fidelidad'
 import type { DatosDe } from '../../datos/registros'
 import { linkWhatsApp } from '../../datos/textos'
-import { igual } from '../configuracion/comun'
-import { BotonConfirmar } from '../piezas'
+import { Facil, Pregunta } from '../facil'
+import { nombreDePila } from '../llaves'
+import { CSS_RESUMEN, Titular } from '../resumen'
 import { yaEmpezo } from '../yaEmpezo'
-import { dondeYCuando, quienDe, type PropsModulo } from './comunes'
+import { Botones, VentanaRegla, dondeYCuando, quienDe, type PropsModulo } from './comunes'
 
 /** Cuántos días para atrás se pregunta si vinieron. */
 const DIAS_PARA_MARCAR = 3
@@ -21,8 +22,11 @@ export const NO_VINO = { estado: 'cancelada', noVino: true } as const
 
 export default function Faltas({ negocio, reservas, clientes, modulo, personas = [], crear, cambiar, onConfigurar, onCambiarReserva, onVerReserva }: PropsModulo) {
   const guardada = faltasDe(negocio)
-  const [v, setV] = useState(guardada)
-  const [aQuien, setAQuien] = useState('')
+  const [v, setV] = useState<ReglaDeFaltas | null>(null)
+  const [viendo, setViendo] = useState<string | null>(null)
+  const [marcando, setMarcando] = useState<string | null>(null)
+  const [bloqueando, setBloqueando] = useState(false)
+  const [busca, setBusca] = useState('')
   const [motivo, setMotivo] = useState('')
   const conAlgo = personas.filter(p => p.faltas.length > 0 || p.bloqueado).sort((a, b) => Number(b.frenado) - Number(a.frenado) || b.faltas.length - a.faltas.length || a.nombre.localeCompare(b.nombre))
   const recientes = reservas.filter(r => r.estado === 'confirmada' && yaEmpezo(negocio, r) && fechaDeReserva(r) >= sumarDias(HOY, -DIAS_PARA_MARCAR))
@@ -35,79 +39,67 @@ export default function Faltas({ negocio, reservas, clientes, modulo, personas =
     return null
   }
   const perdonar = (p: Persona, ids: string[], c: Partial<DatosDe['ficha']> = {}, texto = 'Falta perdonada') => anotar(p, { ...c, perdonadas: [...new Set([...p.fichas.flatMap(f => f.datos.perdonadas), ...ids])] }, texto)
-  const bloquear = async () => {
-    const p = personas.find(x => x.id === aQuien)
-    if (p && (await anotar(p, { bloqueado: true, motivo: motivo.trim() || undefined }, `${p.nombre} ya no puede reservar por tu sitio`)) === null) { setAQuien(''); setMotivo('') }
-  }
+  const frenados = conAlgo.filter(p => p.frenado).length, avisados = conAlgo.length - frenados
+  const ver = conAlgo.find(p => p.id === viendo)
+  const suMotivo = ver?.fichas.find(f => f.datos.bloqueado)?.datos.motivo
+  const noVino = recientes.find(r => r.id === marcando)
+  const candidatos = personas.filter(p => !p.frenado && (!busca.trim() || `${p.nombre} ${p.telefono}`.toLowerCase().includes(busca.trim().toLowerCase()))).sort((a, b) => a.nombre.localeCompare(b.nombre)).slice(0, 8)
+  const frase = (r: ReglaDeFaltas) => (r.tope > 0 ? `Con ${cuenta(r.tope, 'falta', 'faltas')}, no reserva más por tu sitio.` : 'Se anotan, pero no frenan a nadie.')
   return (
-    <div className="rv-pagina">
-      <Encabezado rotulo={rubroPorKey(negocio.rubro).label} titulo={modulo.label} bajada={guardada.tope > 0 ? `Quién reservó y no vino. Con ${cuenta(guardada.tope, 'falta', 'faltas')}, ya no puede reservar por tu sitio.` : 'Quién reservó y no vino. Las faltas se anotan, pero no frenan a nadie.'} />
-      <div className="rv-kpis rv-kpis--3" style={{ marginBottom: 16 }}>
-        <Kpi i={0} label="Con faltas" Icon={Users} valor={personas.filter(p => p.faltas.length > 0).length} nota={guardada.meses === 1 ? 'en el último mes' : `en los últimos ${guardada.meses} meses`} />
-        <Kpi i={1} label="No pueden reservar" Icon={Ban} valor={personas.filter(p => p.frenado).length} nota="por tu sitio" />
-        <Kpi i={2} label="Faltas" Icon={UserX} valor={personas.reduce((s, p) => s + p.faltas.length, 0)} nota="sin perdonar" />
-      </div>
-      <div className="rv-pila">
-        <Seccion titulo="¿Vinieron?" bajada={`Lo de hoy y los últimos ${DIAS_PARA_MARCAR} días. Marcá solo a quien no apareció.`}>
-          {recientes.length === 0 ? <Vacio titulo="Nada para marcar" texto="Cuando empiece una reserva, aparece acá." /> : (
-            <div className="rv-lista">
-              {recientes.map(r => (
-                <div key={r.id} className="rv-item" style={{ flexWrap: 'wrap' }}>
-                  <span className="rv-item-cuerpo" style={{ flex: '1 1 180px' }}><span className="rv-item-titulo">{quienDe(r, clientes)}</span><span className="rv-item-sub">{dondeYCuando(negocio, r)}</span></span>
-                  <button type="button" className="rv-btn rv-btn--sm" onClick={() => onVerReserva(r.id)}>Ver</button>
-                  <BotonConfirmar pregunta="¿No vino? No se puede deshacer, pero después podés perdonar la falta." si="Sí, no vino" onConfirmar={() => void onCambiarReserva(r.id, NO_VINO, 'Falta anotada')}>No vino</BotonConfirmar>
-                </div>
-              ))}
-            </div>
-          )}
-        </Seccion>
-        <Seccion titulo="Con faltas o bloqueados">
-          {conAlgo.length === 0 ? <Vacio titulo="Nadie por ahora" texto="Acá aparece quien reservó y no vino." /> : (
-            <div className="rv-lista">
-              {conAlgo.map(p => {
-                const wa = linkWhatsApp(p.telefono, `Hola ${p.nombre.split(' ')[0]}, te escribimos de ${negocio.nombre}.`)
-                const suMotivo = p.fichas.find(f => f.datos.bloqueado)?.datos.motivo
-                return (
-                  <div key={p.id} className="rv-item" style={{ flexWrap: 'wrap', alignItems: 'flex-start' }}>
-                    <Sigla nombre={p.nombre} size={32} />
-                    <span className="rv-item-cuerpo" style={{ flex: '1 1 200px' }}>
-                      <span className="rv-item-titulo">{p.nombre}</span>
-                      <span className="rv-item-sub">{p.telefono}{suMotivo ? ` · ${suMotivo}` : ''}</span>
-                      {p.faltas.map(f => (
-                        <span key={f.id} className="rv-fila" style={{ gap: 8, marginTop: 6 }}><span className="rv-ayuda">Faltó el {fechaCorta(f.fecha)}</span><button type="button" className="rv-btn rv-btn--sm" onClick={() => void perdonar(p, [f.id])} aria-label={`Perdonar la falta de ${p.nombre} del ${fechaCorta(f.fecha)}`}>Perdonar</button></span>
-                      ))}
-                    </span>
-                    <Chip tono={p.frenado ? 'error' : 'aviso'}>{p.bloqueado ? 'Bloqueado por vos' : p.frenado ? `${cuenta(p.faltas.length, 'falta', 'faltas')} · no puede reservar` : guardada.tope > 0 ? `${p.faltas.length} de ${guardada.tope}` : cuenta(p.faltas.length, 'falta', 'faltas')}</Chip>
-                    {wa && <a className="rv-btn rv-btn--sm" href={wa} target="_blank" rel="noopener noreferrer" aria-label={`Escribirle a ${p.nombre} por WhatsApp`}><MessageCircle size={15} aria-hidden /> WhatsApp</a>}
-                    {p.frenado
-                      ? <BotonConfirmar pregunta={p.faltas.length ? '¿Dejar que reserve? Se perdonan sus faltas.' : '¿Dejar que reserve?'} si="Sí, dejarlo" onConfirmar={() => void perdonar(p, p.faltas.map(f => f.id), { bloqueado: false, motivo: undefined }, 'Ya puede volver a reservar')}>Dejar que reserve</BotonConfirmar>
-                      : <BotonConfirmar pregunta="¿Bloquear? No va a poder reservar por tu sitio." si="Sí, bloquear" onConfirmar={() => void anotar(p, { bloqueado: true }, `${p.nombre} ya no puede reservar por tu sitio`)}>Bloquear</BotonConfirmar>}
-                  </div>
-                )
-              })}
-            </div>
-          )}
-        </Seccion>
-        <Seccion titulo="Tu regla">
-          <div className="rv-pila">
-            <div className="rv-dos">
-              <Selector label="Con cuántas faltas no reserva más" valor={v.tope} onChange={tope => setV({ ...v, tope })} opciones={[{ id: 0, label: 'Nunca: solo anotarlas' }, ...[1, 2, 3, 4, 5].map(n => ({ id: n, label: cuenta(n, 'falta', 'faltas') }))]} />
-              <Selector label="Cuánto dura una falta" valor={v.meses} onChange={meses => setV({ ...v, meses })} opciones={[{ id: 1, label: '1 mes' }, { id: 3, label: '3 meses' }, { id: 6, label: '6 meses' }, { id: 12, label: '1 año' }, { id: 24, label: '2 años' }]} />
-            </div>
-            <Nota tono="info"><span>Lo reconocemos por su teléfono, su email o su cuenta. Si reserva con otros datos, puede pasar. Vos siempre podés cargarle una reserva desde el panel.</span></Nota>
-          </div>
-        </Seccion>
-        <Seccion titulo="Bloquear a alguien" bajada="Sin esperar a que junte faltas.">
-          <div className="rv-pila">
-            <div className="rv-dos">
-              <Selector label="A quién" valor={aQuien} onChange={setAQuien} opciones={[{ id: '', label: 'Elegí a alguien' }, ...personas.filter(p => !p.bloqueado).sort((a, b) => a.nombre.localeCompare(b.nombre)).map(p => ({ id: p.id, label: `${p.nombre} · ${p.telefono}` }))]} />
-              <Campo label="Por qué (solo lo ves vos)" value={motivo} onChange={setMotivo} maxLength={300} />
-            </div>
-            <div><button type="button" className="rv-btn" disabled={!aQuien} onClick={() => void bloquear()}><Ban size={15} aria-hidden /> Bloquear</button></div>
-          </div>
-        </Seccion>
-      </div>
-      <BarraGuardar cambiado={!igual(v, guardada)} onDescartar={() => setV(guardada)} onGuardar={() => { void onConfigurar?.({ faltas: v }, 'Regla guardada') }} />
+    <div className="rv-pagina res fal"><style>{CSS_RESUMEN + CSS}</style>
+      <Titular bajada={<><b>{frase(guardada)}</b> Vos siempre podés cargarle una reserva.</>}><span className="rv-sr">{modulo.label}: </span>{conAlgo.length === 0 ? 'Nadie te dejó plantado' : [frenados ? `${frenados} con roja` : '', avisados ? `${avisados} con amarilla` : ''].filter(Boolean).join(' y ')}</Titular>
+      <div className="fal-botones"><button type="button" className="rv-btn" onClick={() => setV(guardada)}><Pencil size={17} aria-hidden /> Cambiar la regla</button><button type="button" className="rv-btn" onClick={() => setBloqueando(true)}><Ban size={17} aria-hidden /> Bloquear a alguien</button></div>
+
+      {conAlgo.length > 0 && <ul className="res-lista">{conAlgo.map(p => {
+        const wa = linkWhatsApp(p.telefono, `Hola ${nombreDePila(p.nombre)}, te escribimos de ${negocio.nombre}.`)
+        return (
+          <li key={p.id} className="res-persona">
+            <button type="button" onClick={() => setViendo(p.id)} aria-label={`${p.nombre}: ${p.frenado ? 'no puede reservar' : cuenta(p.faltas.length, 'falta', 'faltas')}`}><Tarjeta roja={p.frenado} n={p.faltas.length} /><span><b>{p.nombre}</b><small>{p.bloqueado ? 'Lo bloqueaste vos' : p.frenado ? 'No puede reservar por tu sitio' : `Faltó el ${fechaCorta(p.faltas[0].fecha)}${guardada.tope > 0 ? `. Con ${guardada.tope - p.faltas.length} más, roja` : ''}`}</small></span></button>
+            {wa && <a className="rv-btn" href={wa} target="_blank" rel="noopener noreferrer" aria-label={`Escribirle a ${p.nombre} por WhatsApp`}><MessageCircle size={19} aria-hidden /></a>}
+          </li>
+        )
+      })}</ul>}
+
+      <h2>{recientes.length ? '¿Vinieron todos?' : 'Nada para marcar'}</h2>
+      {recientes.length === 0 ? <p className="res-sub">Cuando empiece una reserva, aparece acá.</p> : <>
+        <p className="res-sub" style={{ marginBottom: 12 }}>De hoy y los últimos {DIAS_PARA_MARCAR} días. Marcá solo a quien no apareció.</p>
+        <ul className="res-lista">{recientes.map(r => <li key={r.id} className="res-persona"><button type="button" onClick={() => onVerReserva(r.id)} aria-label={`Ver la reserva de ${quienDe(r, clientes)}`}><span><b>{quienDe(r, clientes)}</b><small>{dondeYCuando(negocio, r)}</small></span></button><button type="button" className="rv-btn" onClick={() => setMarcando(r.id)}>No vino</button></li>)}</ul>
+      </>}
+
+      {noVino && <Pregunta titulo={`¿${quienDe(noVino, clientes)} no vino?`} texto={dondeYCuando(negocio, noVino)} onVolver={() => setMarcando(null)} respuestas={[{ label: 'No vino', detalle: 'Se anota una falta. Después se la podés perdonar.', peligro: true, Icon: UserX, onElegir: () => { setMarcando(null); void onCambiarReserva(noVino.id, NO_VINO, 'Falta anotada') } }]} />}
+      {ver && <Pregunta titulo={ver.nombre} volver="Cerrar" onVolver={() => setViendo(null)} texto={<>{ver.telefono}{suMotivo ? <><br />Lo bloqueaste: {suMotivo}</> : null}</>} respuestas={[
+        ...ver.faltas.map((f, i) => ({ label: `Perdonar ${i > 0 && ver.faltas[i - 1].fecha === f.fecha ? 'otra' : 'la'} del ${fechaCorta(f.fecha)}`, detalle: 'Esa falta deja de contar.', Icon: Undo2, onElegir: () => { setViendo(null); void perdonar(ver, [f.id]) } })),
+        ver.frenado ? { label: 'Dejar que reserve', detalle: ver.faltas.length ? 'Se le perdonan todas las faltas.' : 'Vuelve a poder reservar por tu sitio.', Icon: Check, onElegir: () => { setViendo(null); void perdonar(ver, ver.faltas.map(f => f.id), { bloqueado: false, motivo: undefined }, 'Ya puede volver a reservar') } }
+          : { label: 'Mostrarle la roja ahora', detalle: 'No va a poder reservar por tu sitio.', peligro: true, Icon: Ban, onElegir: () => { setViendo(null); void anotar(ver, { bloqueado: true }, `${ver.nombre} ya no puede reservar por tu sitio`) } },
+      ]} />}
+      {v && (
+        <VentanaRegla titulo="La regla" resumen={frase(v)} onCerrar={() => setV(null)} onGuardar={async () => (await onConfigurar?.({ faltas: v }, 'Regla guardada')) ?? null}>
+          <Botones titulo="¿Con cuántas faltas no reserva más?" valor={v.tope} onChange={tope => setV({ ...v, tope })} opciones={[...[1, 2, 3, 4, 5].map(n => ({ id: n, label: String(n) })), { id: 0, label: 'Nunca' }]} />
+          <Botones titulo="¿Cuánto dura una falta?" valor={v.meses} onChange={meses => setV({ ...v, meses })} opciones={[{ id: 1, label: '1 mes' }, { id: 3, label: '3 meses' }, { id: 6, label: '6 meses' }, { id: 12, label: '1 año' }, { id: 24, label: '2 años' }]} />
+          <p className="aln-guia">Se reconoce a cada uno por su teléfono, su email o su cuenta. Si reserva con otros datos, puede pasar.</p>
+        </VentanaRegla>
+      )}
+      {bloqueando && (
+        <Modal titulo="Bloquear a alguien" bajada="No va a poder reservar por tu sitio." ancho={480} onCerrar={() => setBloqueando(false)}>
+          <Facil>
+            <Campo label="Por qué (solo lo ves vos)" value={motivo} onChange={setMotivo} maxLength={300} />
+            <Campo label="¿A quién?" value={busca} onChange={setBusca} placeholder="Nombre o teléfono" />
+            <ul className="aln-lista">{candidatos.map(p => <li key={p.id}><button type="button" className="aln-op" data-peligro style={{ paddingLeft: 14 }} onClick={() => { void anotar(p, { bloqueado: true, motivo: motivo.trim() || undefined }, `${p.nombre} ya no puede reservar por tu sitio`); setBloqueando(false); setMotivo(''); setBusca('') }}><span>Bloquear a {p.nombre}<small>{p.telefono}</small></span><Ban size={18} aria-hidden /></button></li>)}</ul>
+            {candidatos.length === 0 && <p className="aln-guia">Nadie coincide.</p>}
+          </Facil>
+        </Modal>
+      )}
     </div>
   )
+}
+
+const CSS = `
+  .fal { max-width: 760px; }
+  .fal-botones { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; } .fal-botones .rv-btn { min-height: 48px; border-radius: 14px; }
+  /* Como el árbitro: amarilla avisa, roja no reserva más. El número es cuántas faltas tiene. */
+  .fal-tarjeta { flex-shrink: 0; width: 34px; height: 46px; border-radius: 5px; display: grid; place-items: center; transform: rotate(-7deg); background: #FFD400; color: #2E2600; font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; box-shadow: inset 0 0 0 2px rgba(0,0,0,0.12); }
+  .fal-tarjeta[data-roja='true'] { background: #D92D20; color: #FFFFFF; }
+`
+function Tarjeta({ roja, n }: { roja: boolean; n: number }) {
+  return <i className="fal-tarjeta" data-roja={roja} style={{ fontStyle: 'normal' }} aria-hidden>{n || <Ban size={18} />}</i>
 }

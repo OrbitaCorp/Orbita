@@ -4,7 +4,6 @@
 // asignar a alguien sin cobrarlo de nuevo.
 import { useState } from 'react'
 import { Check, Divide, MessageCircle, Pencil, Trash2, Wallet } from 'lucide-react'
-import { fechaCorta, hhmm } from '@/lib/reservas/fechas'
 import { pesos } from '@/lib/reservas/precio'
 import { Area, Campo, Modal, Nota, Vacio } from '@/design-system/reservas/piezas'
 import { AHORA, HOY, METODOS_DE_PAGO, pagadoDe, type MetodoDePago, type NegocioAlquiler, type Reserva } from '../../datos'
@@ -13,7 +12,7 @@ import { cambioPorPago } from '../CambiosReserva'
 import { CampoNumero } from '../configuracion/comun'
 import { Pregunta } from '../facil'
 import { CSS_RESUMEN, Titular } from '../resumen'
-import { Cobrar, ElegirReserva, dondeYCuando, idCorto, quienDe, reservasVigentes, type PropsModulo } from './comunes'
+import { Cobrar, TiraDeReservas, dondeYCuando, idCorto, reservasVigentes, type PropsModulo } from './comunes'
 
 type Jugador = DatosDe['jugadores']['jugadores'][number]
 const MAXIMO = 40
@@ -153,11 +152,6 @@ function Editar({ jugador, onGuardar, onCerrar }: { jugador: Jugador; onGuardar:
 const CSS = `
   /* La formación: cada jugador es una camiseta en la cancha. Llena, pagó; en contorno, falta. */
   .jug { max-width: 760px; }
-  .jug-turnos { display: flex; gap: 8px; margin: 0 0 16px; overflow-x: auto; scrollbar-width: none; padding: 2px; }
-  .jug-turnos::-webkit-scrollbar { display: none; }
-  .jug-turnos button { appearance: none; flex-shrink: 0; max-width: 190px; min-height: 58px; padding: 8px 14px; border: 0; border-radius: 14px; background: var(--color-bg); color: var(--color-body); font: inherit; font-size: 14px; line-height: 1.3; text-align: left; cursor: pointer; }
-  .jug-turnos b { display: block; font-size: 16px; color: var(--color-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .jug-turnos button[aria-pressed='true'] { background: #12275A; color: #D5E2FB; } .jug-turnos button[aria-pressed='true'] b { color: #FFFFFF; }
   .jug-cancha { position: relative; border-radius: 22px; padding: 26px 12px 22px; background: repeating-linear-gradient(180deg, #14804F 0 64px, #117347 64px 128px); overflow: hidden; }
   .jug-cancha::before { content: ''; position: absolute; inset: 10px; border: 2px solid rgba(255,255,255,0.45); border-radius: 12px; pointer-events: none; }
   .jug-cancha::after { content: ''; position: absolute; left: 10px; right: 10px; top: 50%; border-top: 2px solid rgba(255,255,255,0.45); pointer-events: none; }
@@ -219,9 +213,6 @@ export default function Jugadores({ negocio, reservas, clientes, modulo, registr
     return x.motivo
   }
 
-  const vigentes = reservasVigentes(reservas).filter(r => (r.fecha ?? '') > HOY || (r.fin ?? 0) > AHORA)
-  // La elegida primero si no está entre las próximas (se llegó desde su ficha).
-  const turnos = [...(reserva && !vigentes.slice(0, 8).some(r => r.id === reserva.id) ? [reserva] : []), ...vigentes.slice(0, 8)]
   const texto = reserva ? resumenDeFaltan(negocio, reserva, jugadores) : ''
   const wa = pendientes.length ? `https://wa.me/?text=${encodeURIComponent(texto)}` : null
   const parejo = pendientes.length > 0 && pendientes.every(j => j.monto > 0)
@@ -232,8 +223,7 @@ export default function Jugadores({ negocio, reservas, clientes, modulo, registr
       <Titular bajada={reserva && c && reserva.estado !== 'cancelada' ? <>{dondeYCuando(negocio, reserva)}. {c.saldo > 0 ? <>Faltan <b>{pesos(c.saldo)}</b> de {pesos(reserva.total)}.</> : <b>Está pagada entera.</b>}</> : modulo.para}>
         <span className="rv-sr">{modulo.label}: </span>{!reserva || !jugadores.length ? '¿Quiénes juegan?' : pendientes.length ? `${pendientes.length === 1 ? 'Falta que pague' : 'Faltan que paguen'} ${pendientes.length}` : 'Pagaron todos'}
       </Titular>
-      {turnos.length > 0 && <div className="jug-turnos" role="group" aria-label="Qué reserva">{turnos.map(r => <button key={r.id} type="button" aria-pressed={r.id === reservaId} onClick={() => { setReservaId(r.id); setError('') }}><b>{quienDe(r, clientes)}</b>{r.fecha === HOY ? 'Hoy' : fechaCorta(r.fecha ?? HOY)}, {hhmm(r.inicio ?? 0)}</button>)}</div>}
-      {vigentes.length > 8 && <details style={{ margin: '-4px 0 16px' }}><summary style={{ minHeight: 44, display: 'flex', alignItems: 'center', cursor: 'pointer', fontSize: 15, fontWeight: 600 }}>Es otra reserva</summary><ElegirReserva negocio={negocio} reservas={reservas} clientes={clientes} valor={reservaId} onChange={id => { setReservaId(id); setError('') }} /></details>}
+      <TiraDeReservas label="Qué reserva" negocio={negocio} reservas={reservas} clientes={clientes} valor={reservaId} onChange={id => { setReservaId(id); setError('') }} />
       {!reserva || !c ? <Vacio titulo="Elegí una reserva" texto="Vas a ver quién juega y quién ya pagó su parte." /> : reserva.estado === 'cancelada' ? <Vacio titulo="Esa reserva está cancelada" texto="Elegí otra." /> : <>
         <section className="jug-cancha" aria-label="Jugadores">
           <ul>

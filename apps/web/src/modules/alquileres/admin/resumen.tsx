@@ -30,6 +30,25 @@ export const CSS_RESUMEN = `
   .ing-debe { appearance: none; width: 100%; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 16px; color: var(--color-body); }
   .ing-debe b { display: block; font-size: 16px; color: var(--color-text); } .ing-debe small { font-size: 14px; line-height: 1.35; } .ing-debe strong { font-size: 17px; letter-spacing: -0.02em; color: var(--color-text); font-variant-numeric: tabular-nums; }
   .ing-debe:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -3px; border-radius: 16px; }
+  /* Las reservas de ahora, para elegir una sin desplegable. */
+  .res-turnos { display: flex; gap: 8px; margin: 0 0 16px; overflow-x: auto; scrollbar-width: none; padding: 2px; }
+  .res-turnos::-webkit-scrollbar { display: none; }
+  .res-turnos button { appearance: none; flex-shrink: 0; max-width: 190px; min-height: 58px; padding: 8px 14px; border: 0; border-radius: 14px; background: var(--color-bg); color: var(--color-body); font: inherit; font-size: 14px; line-height: 1.3; text-align: left; cursor: pointer; }
+  .res-turnos b { display: block; font-size: 16px; color: var(--color-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .res-turnos button[aria-pressed='true'] { background: #12275A; color: #D5E2FB; } .res-turnos button[aria-pressed='true'] b { color: #FFFFFF; }
+  .res-turnos button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+  .res-otra { margin: -4px 0 16px; } .res-otra summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-size: 15px; font-weight: 600; color: var(--color-body); }
+  /* Una persona en una lista: se toca el renglón para ver qué hacer, y al lado lo más usado. */
+  .res-persona { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; padding-right: 12px; }
+  .res-persona > button:first-child, .res-persona > div:first-child { appearance: none; border: 0; background: none; font: inherit; text-align: left; color: var(--color-body); padding: 13px 4px 13px 16px; min-width: 0; display: flex; align-items: center; gap: 12px; }
+  .res-persona > button:first-child { cursor: pointer; } .res-persona > button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -3px; border-radius: 14px; }
+  .res-persona b { display: block; font-size: 16.5px; line-height: 1.25; color: var(--color-text); overflow-wrap: anywhere; } .res-persona small { display: block; font-size: 14px; line-height: 1.35; }
+  .res-persona .rv-btn { min-width: 48px; min-height: 46px; border-radius: 13px; }
+  /* En oscuro el fondo de una tarjeta es el de la página: sin esto, la lista flota sin borde. */
+  .dark .res :is(.res-lista, .res-turnos button[aria-pressed='false'], .res-opciones button[aria-pressed='false'], .fid-tarjeta[data-listo='false'], .fij-turno, .hue-gente) { background: color-mix(in srgb, var(--color-text) 8%, var(--color-bg)); }
+  .res .aln-plata.rv-btn { background: #FFC83D; color: #2E1D00; border-color: transparent; }
+  .res-pie { position: sticky; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 5; margin-top: 18px; }
+  .res-pie .rv-btn, .res-grande.rv-btn { width: 100%; min-height: 56px; border-radius: 16px; font-size: 17px; } .res-pie .rv-btn { box-shadow: 0 10px 24px -12px rgba(18,39,90,0.55); }
   .res-datos { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 18px 14px; margin: 26px 0 0; padding: 0; }
   .res-datos dt { font-size: 14.5px; line-height: 1.3; color: var(--color-body); }
   .res-datos dd { margin: 2px 0 0; font-size: 24px; font-weight: 700; letter-spacing: -0.03em; color: var(--color-text); font-variant-numeric: tabular-nums; }

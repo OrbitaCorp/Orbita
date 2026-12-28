@@ -2,17 +2,18 @@
 // solas; el premio lo aplica el dueño en la reserva que quiera, y ahí baja el
 // precio. Las cuentas están en datos/fidelidad.ts.
 import { useState } from 'react'
-import { Gift, MessageCircle, Trophy, Users } from 'lucide-react'
+import { CalendarDays, Check, Gift, MessageCircle, Pencil, Trash2 } from 'lucide-react'
 import { fechaCorta } from '@/lib/reservas/fechas'
 import { pesos } from '@/lib/reservas/precio'
-import { BarraGuardar, Chip, Encabezado, Kpi, Modal, Nota, Seccion, Selector, Sigla, Vacio } from '@/design-system/reservas/piezas'
-import { HOY, pagadoDe, rubroPorKey, type CambioReserva, type NegocioAlquiler, type Reserva } from '../../datos'
+import { Modal, Nota, Vacio } from '@/design-system/reservas/piezas'
+import { HOY, pagadoDe, type CambioReserva, type NegocioAlquiler, type Reserva } from '../../datos'
 import { fidelidadDe, personaDe, premioTxt, rebajaDe, unidadesTxt, usosDelPremio, valorDelPremio, type Persona, type ReglaDeFidelidad } from '../../datos/fidelidad'
 import { deTipo } from '../../datos/registros'
 import { linkWhatsApp } from '../../datos/textos'
-import { CampoNumero, igual } from '../configuracion/comun'
-import { BotonConfirmar } from '../piezas'
-import { dondeYCuando, quienDe, reservasVigentes, type PropsModulo } from './comunes'
+import { CampoNumero } from '../configuracion/comun'
+import { BotonFinal, Facil, Pregunta } from '../facil'
+import { CSS_RESUMEN, Titular } from '../resumen'
+import { Botones, VentanaRegla, dondeYCuando, quienDe, reservasVigentes, type PropsModulo } from './comunes'
 
 /** El precio nuevo de una reserva, con lo que ya pagó intacto. Si con eso quedó paga la seña (o no hay nada que cobrar), se confirma. */
 export function cambioDePrecio(r: Reserva, total: number): CambioReserva {
@@ -55,28 +56,50 @@ function Usar({ negocio, reservas, clientes, regla, persona: p, opciones, inicia
     onCerrar()
   }
   return (
-    <Modal titulo={`Premio de ${p.nombre}`} bajada={`Juntó ${unidadesTxt(regla, p.junto)}: le toca ${premioTxt(regla, negocio.tipo)}.`} ancho={500} onCerrar={onCerrar} pie={<>
-      {error && <span className="rv-modal-izq rv-error" role="alert">{error}</span>}
-      <button type="button" className="rv-btn" onClick={onCerrar} disabled={guardando}>Volver</button>
-      {r && <button type="button" className="rv-btn rv-btn--primario" onClick={() => void usar()} disabled={guardando || rebaja <= 0}>{guardando ? 'Guardando…' : `Descontar ${pesos(rebaja)}`}</button>}
-    </>}>
-      {!r ? <p style={{ margin: 0 }}>No tiene ninguna reserva por venir donde usarlo. Cuando haga la próxima, volvé acá y aplicalo.</p> : (
-        <div className="rv-pila">
-          <Selector label="¿En qué reserva lo usa?" valor={id} onChange={setId} opciones={opciones.map(x => ({ id: x.id, label: `${dondeYCuando(negocio, x)} · ${pesos(x.total)}` }))} />
-          <p style={{ margin: 0 }}>El total de {quienDe(r, clientes)} pasa de <b className="rv-num">{pesos(r.total)}</b> a <b className="rv-num">{pesos(r.total - rebaja)}</b>.{pagadoDe(r) > 0 ? ` Ya pagó ${pesos(pagadoDe(r))}.` : ''}</p>
+    <Modal titulo={`Premio de ${p.nombre}`} bajada={`Juntó ${unidadesTxt(regla, p.junto)}: le toca ${premioTxt(regla, negocio.tipo)}.`} ancho={500} onCerrar={onCerrar} pie={r
+      ? <BotonFinal onClick={() => void usar()} disabled={guardando || rebaja <= 0}>{guardando ? 'Guardando…' : `Descontarle ${pesos(rebaja)}`}</BotonFinal>
+      : <button type="button" className="rv-btn" style={{ flex: '1 1 100%', minHeight: 52, borderRadius: 14, fontSize: 16 }} onClick={onCerrar}>Cerrar</button>}>
+      {!r ? <p style={{ margin: 0, fontSize: 16, lineHeight: 1.45 }}>No tiene ninguna reserva por venir donde usarlo. Cuando haga la próxima, volvé acá y aplicalo.</p> : (
+        <Facil>
+          <h3>¿En qué reserva?</h3>
+          <ul className="aln-lista">{opciones.slice(0, 6).map(x => <li key={x.id}><button type="button" className="aln-op" style={{ paddingLeft: 14, ...(x.id === id ? { borderColor: 'var(--color-primary)', background: 'var(--color-primary-bg)' } : {}) }} aria-pressed={x.id === id} onClick={() => setId(x.id)}><span>{dondeYCuando(negocio, x)}{pagadoDe(x) > 0 && <small>Ya pagó {pesos(pagadoDe(x))}</small>}</span><strong>{pesos(x.total)}</strong></button></li>)}</ul>
+          <p className="aln-total"><span>{quienDe(r, clientes)} paga</span><b><s>{pesos(r.total)}</s>{pesos(r.total - rebaja)}</b></p>
           {rebaja < vale && <Nota tono="aviso"><span>El premio acá vale {pesos(vale)}, pero solo faltaba pagar {pesos(rebaja)}. Usalo en otra reserva, o devolvele vos los {pesos(vale - rebaja)} que quedan.</span></Nota>}
-        </div>
+          {error && <p role="alert" className="rv-error" style={{ margin: 0 }}>{error}</p>}
+        </Facil>
       )}
     </Modal>
   )
 }
 
 const DE_A = 20
+const CSS = `
+  /* La tarjeta de sellos de siempre: un casillero por visita y el último es el premio. */
+  .fid { max-width: 900px; }
+  .fid-lista { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 12px; }
+  .fid-tarjeta { display: flex; flex-direction: column; border-radius: 20px; background: var(--color-bg); padding: 16px; }
+  .fid-tarjeta[data-listo='true'] { background: #0F6E46; color: #D8F7E7; }
+  .fid-cab { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; } .fid-cab b { font-size: 18px; letter-spacing: -0.02em; color: var(--color-text); overflow-wrap: anywhere; } .fid-cab span { flex-shrink: 0; font-size: 14.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .fid-tarjeta[data-listo='true'] .fid-cab b { color: #FFFFFF; }
+  .fid-sellos { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 14px 0; }
+  .fid-sellos i { aspect-ratio: 1; max-height: 50px; width: 100%; max-width: 50px; margin: 0 auto; border-radius: 50%; display: grid; place-items: center; border: 2px dashed var(--color-border-strong); color: var(--color-muted); }
+  .fid-sellos i[data-puesto='true'] { border: 0; background: #8FE8C6; color: #0B4A31; transform: rotate(-9deg); } .fid-sellos i[data-puesto='true']:nth-child(even) { transform: rotate(7deg); }
+  .fid-tarjeta[data-listo='true'] .fid-sellos i { background: #FFFFFF; color: #0F6E46; border: 0; }
+  .fid-barra { height: 14px; margin: 18px 0; border-radius: 7px; background: var(--color-surface-alt); overflow: hidden; } .fid-barra i { display: block; height: 100%; background: #35B07D; }
+  .fid-pie { display: flex; gap: 8px; margin-top: auto; } .fid-pie .rv-btn { flex: 1; min-height: 48px; border-radius: 13px; font-size: 15.5px; } .fid-pie a.rv-btn:not(:only-child) { flex: 0 0 52px; padding: 0; }
+  .fid-tarjeta[data-listo='true'] .rv-btn { border: 0; background: #FFFFFF; color: #0B4A31; } .fid-tarjeta[data-listo='true'] a.rv-btn { background: rgba(255,255,255,0.2); color: #FFFFFF; }
+`
+/** Los casilleros de la tarjeta. Con más de diez se dibuja una barra: veinte círculos no se cuentan de un vistazo. */
+function Sellos({ lleva, cada }: { lleva: number; cada: number }) {
+  if (cada > 10) return <div className="fid-barra" aria-hidden><i style={{ width: `${(lleva / cada) * 100}%` }} /></div>
+  return <div className="fid-sellos" aria-hidden>{Array.from({ length: cada }, (_, i) => <i key={i} data-puesto={i < lleva}>{i === cada - 1 ? <Gift size={22} /> : i < lleva ? <Check size={21} strokeWidth={3} /> : null}</i>)}</div>
+}
 
 export default function Fidelidad({ negocio, reservas, clientes, modulo, registros, reservaInicial, personas = [], crear, borrar, onConfigurar, onCambiarReserva, onVerReserva }: PropsModulo) {
   const guardada = fidelidadDe(negocio)
-  const [v, setV] = useState(guardada)
+  const [v, setV] = useState<ReglaDeFidelidad | null>(null)
   const [usando, setUsando] = useState<string | null>(null)
+  const [quitando, setQuitando] = useState<string | null>(null)
   const [hasta, setHasta] = useState(DE_A)
   const estadia = negocio.tipo === 'estadia'
   const premios = deTipo(registros, 'premio')
@@ -84,78 +107,61 @@ export default function Fidelidad({ negocio, reservas, clientes, modulo, registr
   const primero = reservaInicial ? personaDe(personas, reservas.find(r => r.id === reservaInicial)?.clienteId ?? '')?.id : undefined
   const juntando = personas.filter(p => p.junto > 0 || p.id === primero).sort((a, b) => Number(b.id === primero) - Number(a.id === primero) || b.premios - a.premios || b.lleva - a.lleva || a.nombre.localeCompare(b.nombre))
   const abierta = juntando.find(p => p.id === usando)
+  const listos = personas.filter(p => p.premios > 0).length
   const quitar = async (id: string) => {
     const p = premios.find(x => x.id === id)
     if (!p || (await borrar(p))) return
     const r = reservas.find(x => x.id === p.reservaId)
     if (r && (r.estado === 'pendiente' || r.estado === 'confirmada')) await onCambiarReserva(r.id, { ...cambioDePrecio(r, r.total + p.datos.descuento), estado: r.estado }, 'Premio quitado: el precio volvió a ser el de antes')
   }
+  const frase = (r: ReglaDeFidelidad) => `Cada ${unidadesTxt(r, r.cada)}, ${premioTxt(r, negocio.tipo)}.`
+  const usados = [...premios].reverse().slice(0, 30)
+  const aQuitar = premios.find(p => p.id === quitando)
+  const suReserva = aQuitar && reservas.find(r => r.id === aQuitar.reservaId)
+  const sePuedeQuitar = !!suReserva && (suReserva.estado === 'pendiente' || suReserva.estado === 'confirmada')
   return (
-    <div className="rv-pagina">
-      <Encabezado rotulo={rubroPorKey(negocio.rubro).label} titulo={modulo.label} bajada={`Cada ${unidadesTxt(guardada, guardada.cada)}, ${premioTxt(guardada, negocio.tipo)}. Las visitas se cuentan solas; el premio lo aplicás vos.`} />
-      <div className="rv-kpis rv-kpis--3" style={{ marginBottom: 16 }}>
-        <Kpi i={0} label="Con premio listo" Icon={Gift} valor={personas.filter(p => p.premios > 0).length} nota="para usar en su próxima reserva" />
-        <Kpi i={1} label="Juntando" Icon={Users} valor={personas.filter(p => p.junto > 0).length} nota={guardada.meses === 1 ? 'en el último mes' : `en los últimos ${guardada.meses} meses`} />
-        <Kpi i={2} label="Premios usados" Icon={Trophy} valor={premios.length} nota={`${pesos(premios.reduce((s, p) => s + p.datos.descuento, 0))} en total`} />
-      </div>
-      <div className="rv-pila">
-        <Seccion titulo="Quién viene juntando">
-          {juntando.length === 0 ? <Vacio titulo="Todavía nadie" texto="Cuando alguien venga por primera vez, aparece acá." /> : (
-            <div className="rv-lista">
-              {juntando.slice(0, hasta).map(p => {
-                const wa = linkWhatsApp(p.telefono, mensajeDeFidelidad(negocio, guardada, p))
-                return (
-                  <div key={p.id} className="rv-item" style={{ flexWrap: 'wrap' }}>
-                    <Sigla nombre={p.nombre} size={32} />
-                    <span className="rv-item-cuerpo" style={{ flex: '1 1 180px' }}>
-                      <span className="rv-item-titulo">{p.nombre}</span>
-                      <span className="rv-item-sub">Lleva {p.lleva} de {guardada.cada}{guardada.cuenta === 'noches' ? ' noches' : ''}{p.premios > 0 ? ' para el siguiente' : ''}</span>
-                      <span aria-hidden style={{ display: 'block', height: 6, marginTop: 6, maxWidth: 220, borderRadius: 3, background: 'var(--color-border)', overflow: 'hidden' }}><span style={{ display: 'block', height: '100%', width: `${(p.lleva / guardada.cada) * 100}%`, background: 'var(--color-primary)' }} /></span>
-                    </span>
-                    {p.premios > 0 && <Chip tono="ok">{p.premios === 1 ? 'Premio listo' : `${p.premios} premios listos`}</Chip>}
-                    {wa && <a className="rv-btn rv-btn--sm" href={wa} target="_blank" rel="noopener noreferrer" aria-label={`Avisarle a ${p.nombre} por WhatsApp`}><MessageCircle size={15} aria-hidden /> Avisarle</a>}
-                    {p.premios > 0 && <button type="button" className="rv-btn rv-btn--sm rv-btn--primario" onClick={() => setUsando(p.id)} aria-label={`Usar el premio de ${p.nombre}`}><Gift size={15} aria-hidden /> Usar premio</button>}
-                  </div>
-                )
-              })}
-            </div>
-          )}
-          {juntando.length > hasta && <button type="button" className="rv-btn rv-btn--sm" style={{ marginTop: 10 }} onClick={() => setHasta(hasta + DE_A)}>Ver más ({juntando.length - hasta})</button>}
-        </Seccion>
-        {premios.length > 0 && (
-          <Seccion titulo="Premios usados">
-            <div className="rv-lista">
-              {[...premios].reverse().slice(0, 30).map(p => {
-                const r = reservas.find(x => x.id === p.reservaId)
-                const volvio = r?.estado === 'cancelada' && !r.noVino
-                return (
-                  <div key={p.id} className="rv-item" style={{ flexWrap: 'wrap' }}>
-                    <span className="rv-item-cuerpo" style={{ flex: '1 1 180px' }}><span className="rv-item-titulo">{p.datos.clienteNombre}</span><span className="rv-item-sub">{pesos(p.datos.descuento)} menos · {r ? dondeYCuando(negocio, r) : `usado el ${fechaCorta(p.creado.slice(0, 10) || HOY)}`}{volvio ? ' · se canceló: sus visitas vuelven a contar' : ''}</span></span>
-                    {r && <button type="button" className="rv-btn rv-btn--sm" onClick={() => onVerReserva(r.id)}>Ver reserva</button>}
-                    {r && (r.estado === 'pendiente' || r.estado === 'confirmada') && <BotonConfirmar pregunta="¿Quitar el premio? El precio vuelve a subir." onConfirmar={() => void quitar(p.id)}>Quitar</BotonConfirmar>}
-                  </div>
-                )
-              })}
-            </div>
-          </Seccion>
-        )}
-        <Seccion titulo="Tu regla">
-          <div className="rv-pila">
-            <div className="rv-dos">
-              <CampoNumero label={v.cuenta === 'noches' ? 'Cada cuántas noches' : 'Cada cuántas visitas'} valor={v.cada} min={2} onValor={n => setV({ ...v, cada: Math.min(100, n) })} />
-              {estadia ? <Selector label="Qué se cuenta" valor={v.cuenta} onChange={cuenta => setV({ ...v, cuenta })} opciones={[{ id: 'reservas', label: 'Cada estadía, dure lo que dure' }, { id: 'noches', label: 'Cada noche' }]} />
-                : <Selector label="Cuánto vale una visita" valor={v.meses} onChange={meses => setV({ ...v, meses })} opciones={MESES_QUE_VALE} />}
-            </div>
-            {estadia && <Selector label="Cuánto vale una visita" valor={v.meses} onChange={meses => setV({ ...v, meses })} opciones={MESES_QUE_VALE} />}
-            <div className="rv-dos">
-              <Selector label="El premio" valor={v.premio} onChange={premio => setV({ ...v, premio })} opciones={[{ id: 'gratis', label: estadia ? 'Una noche gratis' : 'Un turno gratis' }, { id: 'descuento', label: 'Un descuento en toda la reserva' }]} />
-              {v.premio === 'descuento' && <CampoNumero label="Cuánto descuento (%)" valor={v.pct} min={1} onValor={n => setV({ ...v, pct: Math.min(100, n) })} />}
-            </div>
-            <Nota tono="info"><span>Las canceladas y las que no vinieron no suman, y la reserva donde se usa un premio tampoco. Si cambiás la regla, vale también para lo que ya juntaron.</span></Nota>
-          </div>
-        </Seccion>
-      </div>
-      <BarraGuardar cambiado={!igual(v, guardada)} onDescartar={() => setV(guardada)} onGuardar={() => { void onConfigurar?.({ fidelidad: v }, 'Regla guardada') }} />
+    <div className="rv-pagina res fid"><style>{CSS_RESUMEN + CSS}</style>
+      <Titular bajada={<><b>{frase(guardada)}</b> Se cuenta solo; el premio lo das vos.</>}><span className="rv-sr">{modulo.label}: </span>{listos ? `${listos === 1 ? '1 persona ganó' : `${listos} personas ganaron`} su premio` : juntando.length ? `${juntando.length === 1 ? '1 persona viene' : `${juntando.length} personas vienen`} juntando` : 'Premiá al que vuelve'}</Titular>
+      <button type="button" className="rv-btn" style={{ minHeight: 48, borderRadius: 14, marginBottom: 18 }} onClick={() => setV(guardada)}><Pencil size={17} aria-hidden /> Cambiar la regla</button>
+      {juntando.length === 0 ? <Vacio titulo="Todavía nadie" texto="Cuando alguien venga por primera vez, aparece acá." /> : (
+        <ul className="fid-lista">{juntando.slice(0, hasta).map(p => {
+          const wa = linkWhatsApp(p.telefono, mensajeDeFidelidad(negocio, guardada, p))
+          const listo = p.premios > 0
+          return (
+            <li key={p.id} className="fid-tarjeta" data-listo={listo}>
+              <div className="fid-cab"><b>{p.nombre}</b><span>{listo ? (p.premios === 1 ? '¡Completa!' : `${p.premios} premios`) : `${p.lleva} de ${guardada.cada}${guardada.cuenta === 'noches' ? ' noches' : ''}`}</span></div>
+              <Sellos lleva={listo ? guardada.cada : p.lleva} cada={guardada.cada} />
+              <div className="fid-pie">
+                {listo && <button type="button" className="rv-btn" onClick={() => setUsando(p.id)} aria-label={`Darle el premio a ${p.nombre}`}><Gift size={18} aria-hidden /> Darle el premio</button>}
+                {wa && <a className="rv-btn" href={wa} target="_blank" rel="noopener noreferrer" aria-label={`Contarle a ${p.nombre} por WhatsApp`}><MessageCircle size={18} aria-hidden />{!listo && ' Contarle cuánto falta'}</a>}
+              </div>
+            </li>
+          )
+        })}</ul>
+      )}
+      {juntando.length > hasta && <button type="button" className="rv-btn res-grande" style={{ marginTop: 12 }} onClick={() => setHasta(hasta + DE_A)}>Ver más ({juntando.length - hasta})</button>}
+      {usados.length > 0 && <>
+        <h2>Ya regalaste {pesos(premios.reduce((s, p) => s + p.datos.descuento, 0))}</h2>
+        <ul className="res-lista">{usados.map(p => {
+          const r = reservas.find(x => x.id === p.reservaId)
+          const volvio = r?.estado === 'cancelada' && !r.noVino
+          return <li key={p.id} className="res-persona"><button type="button" onClick={() => setQuitando(p.id)} aria-label={`El premio de ${p.datos.clienteNombre}`}><span><b>{p.datos.clienteNombre}</b><small>{r ? dondeYCuando(negocio, r) : `Usado el ${fechaCorta(p.creado.slice(0, 10) || HOY)}`}{volvio ? '. Se canceló: sus visitas vuelven a contar' : ''}</small></span></button><small style={{ paddingRight: 6 }}>−{pesos(p.datos.descuento)}</small></li>
+        })}</ul>
+      </>}
+      {v && (
+        <VentanaRegla titulo="La regla" resumen={frase(v)} onCerrar={() => setV(null)} onGuardar={async () => (await onConfigurar?.({ fidelidad: v }, 'Regla guardada')) ?? null}>
+          {estadia && <Botones titulo="¿Qué se cuenta?" columnas={2} valor={v.cuenta} onChange={cuenta => setV({ ...v, cuenta })} opciones={[{ id: 'reservas', label: 'Cada estadía' }, { id: 'noches', label: 'Cada noche' }]} />}
+          <CampoNumero label={v.cuenta === 'noches' ? '¿Cada cuántas noches?' : '¿Cada cuántas visitas?'} valor={v.cada} min={2} onValor={n => setV({ ...v, cada: Math.min(100, n) })} />
+          <Botones titulo="¿Cuál es el premio?" columnas={2} valor={v.premio} onChange={premio => setV({ ...v, premio })} opciones={[{ id: 'gratis', label: estadia ? 'Una noche gratis' : 'Un turno gratis' }, { id: 'descuento', label: 'Un descuento' }]} />
+          {v.premio === 'descuento' && <CampoNumero label="¿De cuánto? (%)" valor={v.pct} min={1} onValor={n => setV({ ...v, pct: Math.min(100, n) })} />}
+          <Botones titulo="¿Cuánto tiempo vale cada visita?" columnas={4} valor={v.meses} onChange={meses => setV({ ...v, meses })} opciones={MESES_QUE_VALE} />
+          <p className="aln-guia">Vale también para lo que ya juntaron. No suman las canceladas, las que no vinieron ni la reserva donde se usa el premio.</p>
+        </VentanaRegla>
+      )}
+      {aQuitar && <Pregunta titulo={`El premio de ${aQuitar.datos.clienteNombre}`} texto={`${pesos(aQuitar.datos.descuento)} menos en ${suReserva ? dondeYCuando(negocio, suReserva) : 'una reserva anterior'}.`} volver="Cerrar" onVolver={() => setQuitando(null)} respuestas={[
+        ...(suReserva ? [{ label: 'Ver la reserva', Icon: CalendarDays, onElegir: () => onVerReserva(suReserva.id) }] : []),
+        ...(sePuedeQuitar ? [{ label: 'Quitar el premio', detalle: 'El precio vuelve a subir y recupera sus visitas.', peligro: true, Icon: Trash2, onElegir: () => { setQuitando(null); void quitar(aQuitar.id) } }] : []),
+      ]} />}
       {abierta && <Usar negocio={negocio} reservas={reservas} clientes={clientes} regla={guardada} persona={abierta} opciones={dondeUsarlo(abierta, reservas, conPremio)} inicial={reservaInicial} crear={crear} onCambiarReserva={onCambiarReserva} onCerrar={() => setUsando(null)} />}
     </div>
   )

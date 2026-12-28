@@ -68,7 +68,7 @@ describe('la pantalla', () => {
     const con = regs.find(r => r.tipo === 'cargo')!.reservaId!
     const html = dibujar('canchas', { reservaInicial: con })
     expect(html).toContain('role="dialog"')
-    expect(html).toContain('3 × $2.800 = $8.400')
+    expect(html).toMatch(/\$8\.400<.*3 × \$2\.800/)
     const sin = reservasDeEjemplo('canchas').find(r => r.fecha === HOY && r.id !== con)!.id
     expect(dibujar('canchas', { reservaInicial: sin })).toContain('Todavía no hay nada anotado.')
     expect(faltaDeCargos(regs.filter(r => r.tipo === 'cargo') as unknown as Registro<'cargo'>[])).toBe(8400)

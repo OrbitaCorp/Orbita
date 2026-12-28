@@ -160,7 +160,7 @@ export function Pregunta({ titulo, texto, respuestas, volver = 'No, volver', onV
         <h3 aria-hidden style={{ paddingRight: 48 }}>{titulo}</h3>
         {texto && <p className="aln-guia" style={{ margin: '-4px 0 8px' }}>{texto}</p>}
         {children}
-        <ul className="aln-lista">{respuestas.map(r => <li key={r.label}><button type="button" className="aln-op" style={{ paddingLeft: 14 }} data-peligro={r.peligro} onClick={r.onElegir}>{r.Icon && <r.Icon size={22} aria-hidden style={{ flexShrink: 0, color: r.peligro ? 'var(--chip-error-fg)' : 'var(--color-primary)' }} />}<span>{r.label}{r.detalle && <small>{r.detalle}</small>}</span><ChevronRight size={18} aria-hidden /></button></li>)}</ul>
+        <ul className="aln-lista">{respuestas.map((r, i) => <li key={`${i}-${r.label}`}><button type="button" className="aln-op" style={{ paddingLeft: 14 }} data-peligro={r.peligro} onClick={r.onElegir}>{r.Icon && <r.Icon size={22} aria-hidden style={{ flexShrink: 0, color: r.peligro ? 'var(--chip-error-fg)' : 'var(--color-primary)' }} />}<span>{r.label}{r.detalle && <small>{r.detalle}</small>}</span><ChevronRight size={18} aria-hidden /></button></li>)}</ul>
       </Facil>
     </Modal>
   )

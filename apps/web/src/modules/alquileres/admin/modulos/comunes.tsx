@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react'
 import { fechaCorta, hhmm, rangoTxt, type ISO } from '@/lib/reservas/fechas'
 import { pesos } from '@/lib/reservas/precio'
 import { Modal, Selector } from '@/design-system/reservas/piezas'
-import { HOY, clientePorId, fechaDeReserva, tituloEvento, unidadPorId, type Cliente, type MetodoDePago, type NegocioAlquiler, type Reserva } from '../../datos'
+import { AHORA, HOY, clientePorId, fechaDeReserva, tituloEvento, unidadPorId, type Cliente, type MetodoDePago, type NegocioAlquiler, type Reserva } from '../../datos'
 import type { InfoModulo } from '../../datos/modulos'
 import type { Persona } from '../../datos/fidelidad'
 import type { CambioRegistro, NuevaSerie, NuevoRegistro, Registro, TipoRegistro } from '../../datos/registros'
@@ -51,6 +51,39 @@ export function ElegirReserva({ negocio, reservas, clientes, valor, onChange, la
   const lista = reservasVigentes(reservas).slice(0, 60)
   const elegida = valor && !lista.some(r => r.id === valor) ? reservas.find(r => r.id === valor) : undefined
   return <Selector label={label} valor={valor} onChange={onChange} opciones={[{ id: '', label: 'Elegí una' }, ...[...(elegida ? [elegida] : []), ...lista].map(r => ({ id: r.id, label: `${quienDe(r, clientes)} · ${dondeYCuando(negocio, r)}` }))]} />
+}
+
+/** Las reservas que vienen, a la vista para tocarlas. La elegida va primero si no está entre las próximas (se llegó desde su ficha). */
+export function TiraDeReservas({ negocio, reservas, clientes, valor, onChange, label }: { negocio: NegocioAlquiler; reservas: Reserva[]; clientes: Cliente[]; valor: string; onChange: (id: string) => void; label: string }) {
+  const vigentes = reservasVigentes(reservas).filter(r => r.salida || (r.fecha ?? '') > HOY || (r.fin ?? 0) > AHORA)
+  const elegida = valor && !vigentes.slice(0, 8).some(r => r.id === valor) ? reservas.find(r => r.id === valor) : undefined
+  const lista = [...(elegida ? [elegida] : []), ...vigentes.slice(0, 8)]
+  if (!lista.length) return null
+  return <>
+    <div className="res-turnos" role="group" aria-label={label}>{lista.map(r => <button key={r.id} type="button" aria-pressed={r.id === valor} onClick={() => onChange(r.id)}><b>{quienDe(r, clientes)}</b>{r.entrada && r.salida ? `${unidadPorId(negocio, r.unidadId)?.nombre ?? ''}` : `${r.fecha === HOY ? 'Hoy' : fechaCorta(r.fecha ?? HOY)}, ${hhmm(r.inicio ?? 0)}`}</button>)}</div>
+    {vigentes.length > 8 && <details className="res-otra"><summary>Es otra reserva</summary><ElegirReserva negocio={negocio} reservas={reservas} clientes={clientes} valor={valor} onChange={id => { if (id) onChange(id) }} /></details>}
+  </>
+}
+
+/** Elegir una opción con botones, para las reglas del dueño (en vez de un desplegable). */
+export function Botones<T extends string | number>({ titulo, valor, onChange, opciones, columnas = 3 }: { titulo: string; valor: T; onChange: (v: T) => void; opciones: { id: T; label: string }[]; columnas?: number }) {
+  return <div role="group" aria-label={titulo}><h4>{titulo}</h4><div className="aln-medios" style={{ gridTemplateColumns: `repeat(${columnas}, minmax(0, 1fr))` }}>{opciones.map(o => <button key={o.id} type="button" className="aln-medio" aria-pressed={valor === o.id} onClick={() => onChange(o.id)}>{o.label}</button>)}</div></div>
+}
+/** La ventana donde el dueño cambia la regla de un módulo. Se cierra cuando quedó guardada. */
+export function VentanaRegla({ titulo, resumen, onGuardar, onCerrar, children }: { titulo: string; /** Cómo queda, en una frase. */ resumen: ReactNode; onGuardar: () => Promise<string | null>; onCerrar: () => void; children: ReactNode }) {
+  const [error, setError] = useState('')
+  const [guardando, setGuardando] = useState(false)
+  const guardar = async () => {
+    setError(''); setGuardando(true)
+    const motivo = await onGuardar()
+    if (motivo === null) { onCerrar(); return }
+    setGuardando(false); setError(motivo)
+  }
+  return (
+    <Modal titulo={titulo} ancho={500} onCerrar={onCerrar} pie={<BotonFinal disabled={guardando} onClick={() => void guardar()}>{guardando ? 'Guardando…' : 'Guardar'}</BotonFinal>}>
+      <Facil><p style={{ margin: 0, fontSize: 18, lineHeight: 1.35, fontWeight: 600, color: 'var(--color-text)' }} aria-live="polite">{resumen}</p>{children}{error && <p role="alert" className="rv-error" style={{ margin: 0 }}>{error}</p>}</Facil>
+    </Modal>
+  )
 }
 
 /** Confirmar un cobro: cuánto y cómo pagó. Se cierra recién cuando quedó. */
