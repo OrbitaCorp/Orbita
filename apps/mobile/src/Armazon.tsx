@@ -18,10 +18,11 @@ import type {
   WebViewOpenWindowEvent,
 } from 'react-native-webview/lib/WebViewTypes'
 import { alFondo, guardarCookies } from '../modules/orbita-nativo'
+import { leerCuenta } from './bloqueo/guardado'
 import { useBloqueo } from './bloqueo/useBloqueo'
 import { ENTORNO } from './config/entorno'
 import { clasificar, esDelEquipo, esDeOrbita, esLaEntrada, type Accion } from './navegacion/clasificar'
-import { urlDeEnlace } from './navegacion/enlaces'
+import { sinPasarPorLaEntrada, urlDeEnlace } from './navegacion/enlaces'
 import type { EstadoDelTelefono } from './notificaciones/aviso'
 import { borrarLasNotificaciones, urlDeArranque } from './notificaciones/telefono'
 import { useTelefono } from './notificaciones/useTelefono'
@@ -41,9 +42,10 @@ import { useUltimo } from './useUltimo'
 // sola pantalla: el superadmin de la web, adentro de una vista web, con lo que
 // un navegador no da alrededor. Este componente es todo eso:
 //
-//   - Arranca en la entrada de la app (orbita.site/app): email y contraseña, o
-//     derecho al superadmin si ya había sesión. La cuenta de un negocio no entra:
-//     se lo dice la web (apps/web/src/pages/app/index.tsx).
+//   - Si la última vez había una sesión del equipo, abre el superadmin directo.
+//     Si no (o si esa sesión ya no está), la entrada de la app (orbita.site/app):
+//     email y contraseña. La cuenta de un negocio no entra: se lo dice la web
+//     (apps/web/src/pages/app/index.tsx).
 //   - Decide qué se abre adentro y qué no (navegacion/clasificar.ts): adentro,
 //     solo el superadmin.
 //   - Tiene sus propias pantallas para cargar, para cuando no hay conexión y
@@ -119,12 +121,17 @@ const BORDES_INICIALES: Bordes = { arriba: COLORES.fondo, abajo: COLORES.fondo }
 
 const esWeb = (url: string) => /^https?:\/\//i.test(url)
 
-// Si la app se abrió tocando una notificación, arranca en su pantalla. Se
-// averigua una sola vez: la notificación que la abrió se atiende una vez.
-let paginaDeArranque: string | null | undefined
-function primeraPagina(): string {
-  if (paginaDeArranque === undefined) paginaDeArranque = urlDeArranque()
-  return paginaDeArranque ?? ENTORNO.urlDeEntrada
+// Con qué arranca la app. `entrada` es la puerta (/app), con la pantalla de la
+// notificación si se abrió tocando una. `pagina` es lo que se carga: si la última
+// vez había una sesión del equipo, el superadmin directo, sin pasar por la
+// entrada. Se averigua una sola vez: la notificación que la abrió se atiende una vez.
+let arranque: { entrada: string; pagina: string } | undefined
+function alArrancar() {
+  if (!arranque) {
+    const entrada = urlDeArranque() ?? ENTORNO.urlDeEntrada
+    arranque = { entrada, pagina: leerCuenta() === 'equipo' ? sinPasarPorLaEntrada(entrada, ENTORNO.reglas) : entrada }
+  }
+  return arranque
 }
 const hayAviso = (fase: Fase) => fase === 'sin-conexion' || fase === 'error'
 
@@ -140,11 +147,11 @@ export function Armazon() {
   const urlDeEntrada = ENTORNO.urlDeEntrada
 
   // A dónde se manda la vista. Cambiar `intento` la arma de nuevo desde cero.
-  const [destino, setDestino] = useState(primeraPagina)
+  const [destino, setDestino] = useState(() => alArrancar().pagina)
   const [intento, setIntento] = useState(0)
   const [fase, setFase] = useState<Fase>('cargando')
   const [bordes, setBordes] = useState<Bordes>(BORDES_INICIALES)
-  const [enLaEntrada, setEnLaEntrada] = useState(true)
+  const [enLaEntrada, setEnLaEntrada] = useState(() => esLaEntrada(alArrancar().pagina, ENTORNO.reglas))
   const [cargaALaVista, setCargaALaVista] = useState(true)
 
   const sinInternet = red.isConnected === false || red.isInternetReachable === false
@@ -154,7 +161,9 @@ export function Armazon() {
   const faseRef = useUltimo(fase)
   const enLaEntradaRef = useUltimo(enLaEntrada)
   const sinInternetRef = useUltimo(sinInternet)
-  const urlActual = useRef(primeraPagina())
+  const urlActual = useRef(alArrancar().pagina)
+  // La entrada que se salteó: si la sesión ya no estaba, se vuelve a ella con la pantalla pedida.
+  const entradaSalteada = useRef<string | null>(alArrancar().entrada)
   const puedeVolver = useRef(false)
   // Lo que se sabe de la entrada de la app en esta carga: si la página ya se ve
   // (lo avisa el guion) y si va a mostrar el formulario (lo avisa la propia página).
@@ -251,8 +260,10 @@ export function Armazon() {
   }, [sinInternet, faseRef, reintentar])
 
   const irALaEntrada = useCallback(() => {
+    const url = entradaSalteada.current ?? urlDeEntradaRef.current
+    entradaSalteada.current = null
     // Con `replace`: la página que se deja (que ya no corresponde) no queda en el historial.
-    vista.current?.injectJavaScript(reemplazarPagina(urlDeEntradaRef.current))
+    vista.current?.injectJavaScript(reemplazarPagina(url))
   }, [urlDeEntradaRef])
 
   const avisarReanudar = useCallback(() => {
@@ -334,21 +345,23 @@ export function Armazon() {
 
   // ── Notificaciones ───────────────────────────────────────────────────────
 
-  // Tocaron una notificación: su pantalla, pasando por la entrada, que decide con
-  // la sesión (sin sesión pide la contraseña y después va). Con el superadmin a la
-  // vista es una navegación más: atrás vuelve a donde estaba. La carga de la app
-  // tapa los dos saltos, y el bloqueo del teléfono se pide igual antes de mostrar nada.
+  // Tocaron una notificación: su pantalla. Con el superadmin abierto, directo, y es
+  // una navegación más: atrás vuelve a donde estaba. Si no, pasando por la entrada,
+  // que sin sesión pide la contraseña y después va. La carga de la app tapa los
+  // saltos, y el bloqueo del teléfono se pide igual antes de mostrar nada.
   const abrirDeUnaNotificacion = useCallback((url: string) => {
     entrada.current = { lista: false, conFormulario: false }
+    entradaSalteada.current = url
+    const pagina = esDelEquipo(urlActual.current, reglasRef.current) ? sinPasarPorLaEntrada(url, reglasRef.current) : url
     if (faseRef.current === 'lista') {
       mostrarCarga()
-      vista.current?.injectJavaScript(`window.location.assign(${JSON.stringify(url)}); true;`)
+      vista.current?.injectJavaScript(`window.location.assign(${JSON.stringify(pagina)}); true;`)
       return
     }
-    setDestino(url)
+    setDestino(pagina)
     mostrarCarga()
     setIntento(n => n + 1)
-  }, [faseRef, mostrarCarga])
+  }, [faseRef, mostrarCarga, reglasRef])
 
   // Cómo están las notificaciones, a la página (apps/web/src/lib/app/telefono.ts).
   // Solo a una de Órbita: lleva el token del teléfono.
@@ -453,6 +466,7 @@ export function Armazon() {
         falla.current = { url: '', veces: 0 }
         if (!esLaEntrada(mensaje.url, reglasRef.current)) {
           entrada.current = { lista: false, conFormulario: false }
+          entradaSalteada.current = null
           revelar()
           // La invitación a las notificaciones sale con el superadmin a la vista.
           enElPanel(esDelEquipo(mensaje.url, reglasRef.current))

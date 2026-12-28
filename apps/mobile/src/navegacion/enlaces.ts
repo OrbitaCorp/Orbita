@@ -11,8 +11,8 @@
 // API ni las rutas internas de la web ni el panel de un negocio: lo demás se
 // ignora. La pantalla igual exige su sesión y el bloqueo del teléfono, como siempre.
 
-import { esDelEquipo, type Reglas } from './clasificar'
-import { partirUrl } from './url'
+import { esDelEquipo, esLaEntrada, RUTA_DEL_EQUIPO, type Reglas } from './clasificar'
+import { origenDe, partirUrl } from './url'
 
 export const ESQUEMA_DE_LA_APP = 'orbita'
 
@@ -45,4 +45,25 @@ export function urlDeEnlace(enlace: string | null | undefined, reglas: Reglas, w
   const sirve = destino && (destino.esquema === 'https' || (webSinCifrar && destino.esquema === 'http'))
   if (!sirve) return null
   return esDelEquipo(url, reglas) ? url : null
+}
+
+/**
+ * La pantalla del superadmin a la que lleva la entrada de la app (`/app`, o
+ * `/app?ir=<pantalla>` si viene de una notificación), para abrirla sin pasar por
+ * ella cuando la sesión ya está hecha. La entrada es una página más: se carga,
+ * pregunta por la sesión y recién ahí carga el superadmin, que vuelve a
+ * preguntar. Eran unos dos segundos y medio en cada apertura (28/12/2026).
+ */
+export function sinPasarPorLaEntrada(url: string, reglas: Reglas): string {
+  if (!esLaEntrada(url, reglas)) return url
+  const origen = origenDe(url)
+  const inicio = `${origen}${RUTA_DEL_EQUIPO}`
+  const m = /[?&]ir=([^&#]*)/.exec(url)
+  if (!m) return inicio
+  try {
+    const pantalla = `${origen}${decodeURIComponent(m[1])}`
+    return esDelEquipo(pantalla, reglas) && !pantalla.includes('..') ? pantalla : inicio
+  } catch {
+    return inicio
+  }
 }

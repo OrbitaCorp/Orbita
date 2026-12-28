@@ -10,6 +10,8 @@ import { enModoDemo } from './demo/modo'
 import { NO_SE_CAMBIA_EN_LA_DEMO, SIEMPRE_A_LA_API, resolverDemo, type MetodoDemo } from './demo/resolver'
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000/api/v1'
+/** Para que la página abra la conexión con la API mientras baja el panel: el primer pedido ya la encuentra hecha. */
+export const ORIGEN_DE_LA_API = API_BASE.replace(/^(https?:\/\/[^/]+).*$/, '$1')
 
 // Error con el código HTTP a mano: la pantalla decide qué decir según el
 // código. El caso que importa es el 404 de ruta: la API desplegada es más

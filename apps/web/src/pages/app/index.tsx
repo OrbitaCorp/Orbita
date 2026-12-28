@@ -1,10 +1,11 @@
 import { useEffect, useId, useRef, useState, type RefObject } from 'react'
 import Head from 'next/head'
 import Link from 'next/link'
+import Router from 'next/router'
 import { AlertCircle, Eye, EyeOff } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
 import { AuthError } from '@/lib/auth/authClient'
-import { apexUrl } from '@/lib/tenant'
+import { urlEnLaPlataforma } from '@/lib/tenant'
 import { destinoDeEntrada, pedidoDeLaUrl } from '@/lib/app/destino'
 import { cuentaDe } from '@/lib/app/cuenta'
 import { avisarALaApp } from '@/lib/app/puente'
@@ -14,12 +15,14 @@ import { Horizonte } from '@/modules/superadmin/Horizonte'
 
 // ─── La puerta de la app de Órbita (iOS y Android) ──────────────────────────
 //
-// Es lo primero que abre la app (apps/mobile): orbita.site/app. La app es del
-// equipo de Órbita (quienes administran la plataforma) y lleva a un solo lugar,
-// el superadmin:
+// Es la entrada de la app (apps/mobile): orbita.site/app. La app es del equipo de
+// Órbita (quienes administran la plataforma) y lleva a un solo lugar, el
+// superadmin:
 //
 //   - Si ya hay una sesión del equipo viva en el teléfono, no muestra nada y va
-//     derecho al superadmin (lib/app/destino.ts): cada vez que se abre la app.
+//     derecho al superadmin (lib/app/destino.ts). Es lo que pasa en cada apertura
+//     de la 1.0.0 y la 1.0.1; desde la 1.0.2, con la sesión hecha, la app abre
+//     directamente el superadmin y acá llega solo si la sesión ya no estaba.
 //   - Si no hay sesión, pide email y contraseña, y el código que llega por
 //     mail: una vez por teléfono. Desde ahí la app pide la huella, la cara o el
 //     patrón cada vez que se abre, en vez de todo eso (apps/mobile/src/bloqueo).
@@ -45,7 +48,7 @@ import { Horizonte } from '@/modules/superadmin/Horizonte'
 // También abre en un navegador común (sirve para probarla), pero no se indexa.
 // El contrato completo con la app está en apps/mobile/README.md.
 
-const URLS = { urlDeOrbita: apexUrl }
+const URLS = { urlDeOrbita: urlEnLaPlataforma }
 
 const SOLO_EQUIPO = 'Esa cuenta es de un negocio y esta app es solo para el equipo de Órbita. Tu panel está en orbita.site, desde el navegador.'
 const SESION_DE_NEGOCIO = 'Tenés abierta la sesión de un negocio. Esta app es solo para el equipo de Órbita: entrá con una cuenta del equipo.'
@@ -99,8 +102,11 @@ export default function EntradaDeLaApp() {
   }, [urlDestino, cuenta])
 
   // Sin sesión del equipo: la app ya puede sacar su pantalla de carga y mostrar el formulario.
+  // Mientras la persona escribe, el panel se va bajando: al entrar ya está.
   useEffect(() => {
-    if (status === 'anonymous' || soloEquipo) avisarALaApp({ tipo: 'entrada', estado: 'formulario' })
+    if (status !== 'anonymous' && !soloEquipo) return
+    avisarALaApp({ tipo: 'entrada', estado: 'formulario' })
+    Router.prefetch('/superadmin').catch(() => {})
   }, [status, soloEquipo])
 
   function alEditar(guardar: (v: string) => void) {

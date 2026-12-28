@@ -41,7 +41,7 @@ export interface Reglas {
 
 // Rutas del dominio de Órbita que la app muestra adentro.
 const RUTA_DE_ENTRADA = '/app'
-const RUTA_DEL_EQUIPO = '/superadmin'
+export const RUTA_DEL_EQUIPO = '/superadmin'
 const RUTAS_DE_CUENTA = ['/forgot-password', '/restablecer-contrasena']
 // Internas de la web: el BFF de sesión y los archivos de Next.
 const RUTAS_INTERNAS = ['/api', '/_next']
