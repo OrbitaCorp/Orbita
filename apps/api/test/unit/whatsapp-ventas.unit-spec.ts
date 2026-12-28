@@ -3,6 +3,7 @@ import { MOTIVO_ESCRIBIO_EL_EQUIPO } from '../../src/marketing/instagram-ventas/
 import { DatosInternos, HERRAMIENTAS_DE_SOCIOS, promptDeSocios } from '../../src/marketing/whatsapp-ventas/datos-internos';
 import { WhatsappVentasService, interactivoDe, mismoNumero, partirParaWhatsapp, sociosDe } from '../../src/marketing/whatsapp-ventas/whatsapp-ventas.service';
 import { SABE_DE_TURISMO } from '../../src/marketing/whatsapp-ventas/alta/textos';
+import { DESPEDIDA_NO, DESPEDIDA_NO_PUEDE, RESPUESTA_A_LA_BAJA } from '../../src/marketing/captacion/mensajes';
 
 const NEGOCIO = 'neg-1';
 const NUMERO = 'PN-EMPRESA';
@@ -241,6 +242,52 @@ describe('Orbi en el WhatsApp de la empresa: clientes', () => {
     expect(captacion.noFueRespuesta).toHaveBeenCalledWith(expect.any(String), captacion.alResponder.mock.calls[0][2]);
     expect(captada.whatsapp.enviarTexto).not.toHaveBeenCalled();
     expect(captada.whatsapp.enviarInteractivo).not.toHaveBeenCalled();
+  });
+
+  // 28/12/2026: a una franquicia que no puede vender por internet se le insistió, y un "Saludos" tras la baja recibió la bienvenida.
+  describe('cuando dicen que no', () => {
+    const tras = (texto: string, ultimo: string, o: { ia?: string; captada?: string; hace?: number } = {}) => {
+      const a = armar({ textos: [o.ia ?? 'Contesta la IA'] });
+      (a.svc as unknown as { captacion: unknown }).captacion = { alResponder: jest.fn().mockResolvedValue(o.captada ?? 'contactado') };
+      (a.prisma.message.findFirst as jest.Mock).mockResolvedValue({ text: ultimo, viaOrbi: true, createdAt: new Date(Date.now() - (o.hace ?? 0)) });
+      const textos = () => a.prisma.message.create.mock.calls.map((c) => (c[0] as { data: { text: string } }).data.text);
+      return { a, textos, enviar: () => a.svc.atender([mensaje({ texto })]) };
+    };
+
+    it('si no puede, se despide con una frase, sin menú ni preguntas', async () => {
+      const t = tras('No puedo vender por internet', 'Con 3 fotos armamos una muestra gratis.', { ia: '[CIERRE]' });
+      await t.enviar();
+      expect(t.textos()).toEqual([DESPEDIDA_NO_PUEDE]);
+      expect(t.a.whatsapp.enviarInteractivo).not.toHaveBeenCalled();
+      expect(estadoNuevo(t.a.prisma)).toBeUndefined();
+    });
+
+    it('un saludo de cierre después de la despedida no se contesta', async () => {
+      for (const ultimo of [RESPUESTA_A_LA_BAJA, DESPEDIDA_NO_PUEDE, DESPEDIDA_NO]) {
+        for (const texto of ['Saludos', 'Gracias!', 'Igualmente, buen día', '👍']) {
+          const t = tras(texto, ultimo);
+          await t.enviar();
+          expect(t.textos()).toEqual([]);
+          expect(t.a.llm.streamChat).not.toHaveBeenCalled();
+        }
+      }
+    });
+
+    it('si vuelve con un hola, una pregunta o días después, se le contesta', async () => {
+      for (const [texto, hace] of [['Hola', 0], ['¿cuánto sale?', 0], ['Buenas tardes', 3 * 86_400_000]] as const) {
+        const t = tras(texto, RESPUESTA_A_LA_BAJA, { hace });
+        await t.enviar();
+        expect(t.textos().length).toBeGreaterThan(0);
+      }
+    });
+
+    it('la IA tiene la regla en WhatsApp; en Instagram se despide sin la marca', () => {
+      const p = { base: 16500, avanzado: 21700, campania: null };
+      expect(promptDeVentas(enlacesDe('https://orbita.site', 'whatsapp'), p, 'WhatsApp')).toContain('[CIERRE]');
+      const ig = promptDeVentas(enlacesDe('https://orbita.site'), p);
+      expect(ig).not.toContain('[CIERRE]');
+      expect(ig).toContain('sin ofrecerle otra opción');
+    });
   });
 
   it('a quien pasa el link de su tienda la IA le contesta sabiendo que ya tiene una', async () => {

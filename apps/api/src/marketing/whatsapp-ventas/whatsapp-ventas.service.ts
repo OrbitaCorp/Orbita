@@ -14,7 +14,7 @@ import { dormir, partirEnBloques, pausaDeEscritura } from '../../orbi/atencion/b
 import { describeError } from '../../common/utils/describe-error.util';
 import { escaparHtml } from '../../common/utils/html';
 import {
-  BIENVENIDA, BIENVENIDA_CON_TURNOS, GRACIAS_AL_DERIVAR, MENU, OFRECE_DEMO, OPCION, PLAZO_DERIVADO_MS, PLAZO_EQUIPO_MS, SALUDO, vuelveTrasElEquipo, TITULO_OPCION, ULTIMOS_DEL_BOT_AL_DERIVAR, derivacionDe, esMarcaAutomatica, sabeQueTieneTienda, textosAlDerivar, tiendaPropiaEn,
+  BIENVENIDA, BIENVENIDA_CON_TURNOS, GRACIAS_AL_DERIVAR, MENU, OFRECE_DEMO, OPCION, PLAZO_DERIVADO_MS, PLAZO_EQUIPO_MS, SALUDO, vuelveTrasElEquipo, TITULO_OPCION, ULTIMOS_DEL_BOT_AL_DERIVAR, derivacionDe, esMarcaAutomatica, esMarcaDeCierre, sabeQueTieneTienda, textosAlDerivar, tiendaPropiaEn,
   DIAS_PRUEBA, enlacesDe, esPedidoDeInfo, esSaludo, esSi, promptDeVentas, respuestaDe, type Opcion, type Precios,
 } from '../instagram-ventas/contenido';
 import { MOTIVO_AL_DERIVAR, MOTIVO_ESCRIBIO_EL_EQUIPO, MOTIVO_PIDIO_PERSONA, opcionDe } from '../instagram-ventas/instagram-ventas.service';
@@ -32,7 +32,7 @@ import { CaptacionService } from '../captacion/captacion.service';
 import { StorefrontService } from '../../storefront/storefront.service';
 import { NotificacionesEquipoService } from '../../notificaciones-app/notificaciones-equipo.service';
 import {
-  DESPEDIDA_NO, DESPEDIDA_PENSARLO, DESPEDIDA_PENSARLO_SIN_IG, INSTAGRAM, aLaWeb, esExplicativa, quiereProbar, esBotonDeCaptacion, QUIERO_PROBAR, QUIERO_MI_TIENDA, VER_DEMO, VER_TIENDA_REAL, OFRECE_ARMARLA, bloquesDeLaDemo, bloquesDeTiendaReal, RESPUESTA_A_LA_BAJA, bloquesDeRespuesta, esElUltimoBloque, esOfertaDeTienda, esUnNo, loVaAPensar, preguntaElPrecio,
+  DESPEDIDA_NO, DESPEDIDA_NO_PUEDE, esDespedida, esNuestraDespedida, DESPEDIDA_PENSARLO, DESPEDIDA_PENSARLO_SIN_IG, INSTAGRAM, aLaWeb, esExplicativa, quiereProbar, esBotonDeCaptacion, QUIERO_PROBAR, QUIERO_MI_TIENDA, VER_DEMO, VER_TIENDA_REAL, OFRECE_ARMARLA, bloquesDeLaDemo, bloquesDeTiendaReal, RESPUESTA_A_LA_BAJA, bloquesDeRespuesta, esElUltimoBloque, esOfertaDeTienda, esUnNo, loVaAPensar, preguntaElPrecio,
   SI_ARMALA, TENGO_UNA_DUDA, esBotonDelCierre,
 } from '../captacion/mensajes';
 import { BOTON_NO_PAGAR, BOTON_PAGAR, esBotonDePago } from './alta/pago';
@@ -348,6 +348,8 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     const quedo = alta ? await alta.comoQuedo(m) : { estado: null, alta: null };
     if (quedo.estado === 'no_molestar') return false;
     const respuestas = mensajes.slice(0, mensajes.findIndex((x) => x.sender === 'CUSTOMER'));
+    // Lo último nuestro fue una despedida: dijo que no, con las palabras que sea.
+    if (esNuestraDespedida(respuestas[0]?.text)) return false;
     const aMedias = quedo.estado === 'a_medias';
     if (!aMedias && (await this.muestras?.laSigue(m.businessId, m.waId))) return false;
     // Fuera del alta, solo si lo último lo contestó Orbi: si le escribió una persona del equipo, la sigue el equipo.
@@ -1039,6 +1041,8 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
     // El equipo ya la atendió y la persona vuelve a escribir mucho después: es otra consulta y la toma el bot.
     // Lo último nuestro se lee una sola vez y sirve también para detectar mensajes humanos recientes aunque botEstado siga en DEFAULT.
     const ultimo = await this.ultimoDelNegocio(m);
+    // Ya nos despedimos y solo devuelve el saludo ("Saludos", "gracias"): la charla terminó, no se contesta.
+    if (m.esTexto && !m.opcionId && m.texto && esNuestraDespedida(ultimo?.text) && Date.now() - ultimo!.createdAt.getTime() < DIA_MS && esDespedida(m.texto)) return;
     if (this.debeRetomarTrasEquipo(conv, ultimo)) {
       await this.prisma.conversation.updateMany({
         where: { id: m.conversationId, businessId: m.businessId, botEstado: conv.botEstado },
@@ -1111,6 +1115,8 @@ export class WhatsappVentasService implements AtencionDeLaEmpresa, OnModuleInit 
         if (captada === 'primera') await this.captacion?.noFueRespuesta(m.waId, recibido);
         return;
       }
+      // No puede o no quiere (una franquicia, "no vendo por internet"): se le agradece y no se le ofrece nada más.
+      if (esMarcaDeCierre(respuestaDeIa)) return this.enviarBloques(m, [DESPEDIDA_NO_PUEDE], [], { primeroYa: true });
       // Lo contó con otras palabras ("tengo una combi y llevo gente"). Si en realidad vende productos, sigue como tienda.
       const marcada = esMarcaDeTurismo(respuestaDeIa);
       if (marcada && alta && canal && !turismo.es && !vendeProductos(m.texto)) return this.presentarTurismo(m, cfg, alta, canal, turismo.conTienda);

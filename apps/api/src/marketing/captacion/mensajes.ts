@@ -527,3 +527,25 @@ export const esUnNo = (texto: string) => /^(no|nop|nope|no no)$/.test(normalizar
 export const DESPEDIDA_PENSARLO = `Dale, sin apuro. Si quieren, nos siguen en Instagram? Nos ayuda un montón: ${INSTAGRAM}`;
 export const DESPEDIDA_NO = 'Dale, sin problema. Que anden muy bien!';
 export const RESPUESTA_A_LA_BAJA = 'Listo, no te escribimos más. ¡Que te vaya muy bien!';
+/** No puede o no quiere (la IA contesta [CIERRE]: ver esMarcaDeCierre): se le agradece y no se le ofrece nada más. */
+export const DESPEDIDA_NO_PUEDE = 'Entendido, gracias por avisarnos. ¡Que anden muy bien!';
+
+const DESPEDIDAS = [DESPEDIDA_PENSARLO, DESPEDIDA_PENSARLO_SIN_IG, DESPEDIDA_NO, RESPUESTA_A_LA_BAJA, DESPEDIDA_NO_PUEDE];
+/** ¿Lo último que le mandamos fue una despedida? Con eso la charla quedó cerrada. */
+export const esNuestraDespedida = (texto: string | null | undefined) => !!texto && DESPEDIDAS.includes(texto.trim());
+
+const PALABRAS_DE_DESPEDIDA = new Set([
+  'saludos', 'saludo', 'gracias', 'muchas', 'mil', 'muchisimas', 'igualmente', 'igual', 'chau', 'chao', 'adios', 'ok', 'oka', 'okey', 'dale', 'listo',
+  'perfecto', 'genial', 'buenisimo', 'barbaro', 'bueno', 'buen', 'buena', 'buenas', 'buenos', 'dia', 'dias', 'tarde', 'tardes', 'noche', 'noches',
+  'semana', 'finde', 'exitos', 'exito', 'suerte', 'abrazo', 'abrazos', 'besos', 'nos', 'vemos', 'hasta', 'luego', 'para', 'ustedes', 'vos', 'usted', 'a', 'un',
+  'una', 'que', 'tengas', 'tengan', 'les', 'te', 'vaya', 'bien', 'muy', 'lo', 'mismo', 'de', 'nada', 'cuidense', 'felices', 'feliz', 'fiestas', 'ano', 'nuevo', 'y',
+]);
+/**
+ * ¿Solo devuelve el saludo de cierre ("Saludos", "gracias, igualmente", un emoji)? Después de una despedida nuestra no se
+ * contesta: el 28/12/2026 un "Saludos" tras la baja se tomó como una charla nueva y le llegó la bienvenida con el menú.
+ * Un "hola" sí vuelve a abrir la charla.
+ */
+export const esDespedida = (texto: string) => {
+  if (texto.includes('?')) return false;
+  return normalizar(texto).split(' ').filter(Boolean).every((p) => PALABRAS_DE_DESPEDIDA.has(p));
+};

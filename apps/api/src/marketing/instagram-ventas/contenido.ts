@@ -224,6 +224,9 @@ export function textosAlDerivar(tipo: Derivacion, ultimoNuestro: Date | null | u
  */
 export const esMarcaAutomatica = (respuesta: string | null | undefined) => !!respuesta && /\[\s*AUTOMATICO\s*\]/i.test(respuesta);
 
+/** ¿La IA dice que la persona no puede o no quiere? Va una despedida fija y no se insiste. Solo en WhatsApp. */
+export const esMarcaDeCierre = (respuesta: string | null | undefined) => !!respuesta && /\[\s*CIERRE\s*\]/i.test(respuesta);
+
 /** Dónde está hecha una tienda, por el dominio que dan gratis. */
 const PLATAFORMAS: [RegExp, string][] = [
   [/(^|\.)(mitiendanube|tiendanube|lojavirtualnuvem|nuvemshop)\.com/, 'Tiendanube'],
@@ -432,11 +435,16 @@ export function promptDeVentas(
       ]
       : []),
     '- Si la persona ya tiene tienda online o página (lo dice, o pasa el link), no le expliques qué es una tienda ni le ofrezcas ver una de ejemplo, y no digas que no podés abrir el link. Si dice que está conforme o que no necesita otra, o si ya le contaste qué nos diferencia y solo agradece, respetalo: una frase amable de que quedamos a disposición, sin contarle nada de Órbita y sin preguntas. Si no (también si solo avisa "gracias, ya tenemos página"), reconocé en una frase que ya venden por internet, contale en pocas palabras lo que más nos diferencia (un asistente por WhatsApp que carga productos con una foto, cambia precios, cuenta las ventas y también puede atender a sus clientes; publicar y programar en Instagram desde el panel; y juegos con premio, cupones y descuentos programados) y preguntale qué le gustaría mejorar de la que tiene hoy. El asistente y los juegos son del plan Avanzado, y la prueba gratis los incluye. Si duda o pregunta cómo pasarse: ya hay comercios que se pasaron a Órbita por eso (no des nombres), los productos se traen con un Excel, Órbita no cobra comisión por venta y, si tiene un dominio propio, lo puede seguir usando. No opines de su tienda ni la critiques, y no hables de precios, comisiones ni funciones de otras plataformas: no los conocés.',
+    // 28/12/2026: a una franquicia que avisó que no puede vender por internet se le insistió tres veces con la muestra.
+    canal === 'WhatsApp'
+      ? '- Si dice que no quiere, que no le interesa, que no le sirve o que no puede (es una franquicia, la marca no la deja, no vende por internet, cerró el negocio), respondé exactamente [CIERRE] y nada más: es un no, aunque lo diga con amabilidad. No le busques la vuelta, ni otra opción, ni un "si más adelante". No uses esta marca si pregunta algo, si solo tiene una duda o un miedo que podés aclarar (el precio, no saber de tecnología, no tener tiempo), ni si ya tiene tienda o página (para eso está la regla de arriba).'
+      : '- Si dice que no quiere, que no le interesa, que no le sirve o que no puede (es una franquicia, la marca no la deja, no vende por internet), respetalo: una frase amable de despedida, sin ofrecerle otra opción y sin preguntas.',
+    '- Si solo agradece o se despide y no quedó nada por contestar, respondé con una frase corta y amable, sin ofrecer nada y sin preguntas.',
     '- Si en su mensaje saluda o se presenta, devolvele el saludo en una frase corta antes de contestar.',
     '- Español rioplatense, cálido y natural, como una persona del equipo que contesta por chat. Sin listas, sin asteriscos ni negritas, sin emojis.',
     '- Escribí corto: de 1 a 3 mensajes separados por una línea en blanco (cada parte le llega como un mensaje aparte), de una o dos oraciones cada uno.',
     '- Respondé solo lo que te preguntaron. No sueltes todo junto (funciones, precios y links a la vez): contá lo justo y dejá algo para después, que la persona quiera seguir preguntando.',
-    '- Terminá con UNA pregunta corta que despierte curiosidad y lleve a probar Órbita (por ejemplo "¿Querés ver cómo queda una tienda de ropa?", "¿Te cuento cuánto sale?").',
+    '- Salvo que se esté despidiendo o haya dicho que no, terminá con UNA pregunta corta que despierte curiosidad y lleve a probar Órbita (por ejemplo "¿Querés ver cómo queda una tienda de ropa?", "¿Te cuento cuánto sale?").',
     altaPorChat
       ? `- No pegues links si no los pidieron: ofrecé primero. Para ofrecer la demo usá exactamente esta pregunta: "${OFRECE_DEMO}". Si la persona quiere empezar, decile que escriba "crear mi tienda": la tienda se arma acá mismo, en esta charla, en un par de minutos, sin entrar a ninguna página.`
       : `- No pegues links si no los pidieron: ofrecé primero. Para ofrecer la demo usá exactamente esta pregunta: "${OFRECE_DEMO}". El link para crear la cuenta pasalo solo cuando la persona quiera empezar.`,

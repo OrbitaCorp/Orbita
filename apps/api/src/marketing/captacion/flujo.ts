@@ -123,6 +123,7 @@ export function flujosDePlantillas({ estados, enviadas, fecha }: Datos): Flujo[]
       mensaje('recordar', 1, 'Recuerda las fotos', { detalle: 'Una sola vez.', texto: recordarFotos({ tengo: 0, negocio: EJEMPLO.negocio }) }),
       mensaje('ejemplo', 1, 'Muestra una tienda de ejemplo', { detalle: 'Es la demo de su rubro. Después le pide las fotos.', texto: conEjemplo(DEMO).join('\n\n') }),
       mensaje('consulta', 1, 'Pide la duda y contesta Orbi', { detalle: 'Al contestar le recuerda que mande las fotos. Si no sigue, a las 4 h se la vuelve a ofrecer, una sola vez.', texto: PIDE_LA_DUDA }),
+      fin('despide', 1, 'Se despide y no insiste', 'Aunque lo diga con sus palabras, por ejemplo una franquicia que no puede vender por internet. Si después manda un saludo, no se contesta. Si pide que no le escriban, no se le escribe nunca más.'),
       mensaje('lista', 2, 'Arma la tienda y manda el link', {
         detalle: 'Privada: la ve solo quien tiene el link. Le puede cambiar nombres y precios, o sumar fotos.',
         texto: muestraLista({ negocio: EJEMPLO.negocio, url: EJEMPLO.url, dias: EJEMPLO.dias, precio: 'desde $10.000 por mes los primeros 3 meses', vence: new Date(`${fecha}T12:00:00.000-03:00`), productos: [{ nombre: 'Remera básica', precio: 18000 }, { nombre: 'Jean recto', precio: 0 }] }).join('\n\n').replace(/vence el [^.]+\./, `vence a los ${DIAS_DE_MUESTRA} días.`),
@@ -142,6 +143,8 @@ export function flujosDePlantillas({ estados, enviadas, fecha }: Datos): Flujo[]
       { de: 'segundo', opcion: VER_UN_EJEMPLO, a: 'ejemplo' },
       { de: 'primero', opcion: TENGO_UNA_DUDA, a: 'consulta' },
       { de: 'segundo', opcion: TENGO_UNA_DUDA, a: 'consulta' },
+      { de: 'primero', a: 'despide', cuando: 'Dice que no o que no puede' },
+      { de: 'segundo', a: 'despide', cuando: 'Dice que no o que no puede' },
       { de: 'fotos', a: 'recordar', cuando: '3 h sin fotos' },
       { de: 'ejemplo', a: 'lista', cuando: `${FOTOS_MINIMAS} fotos o más` },
       { de: 'fotos', a: 'lista', cuando: `${FOTOS_MINIMAS} fotos o más` },
