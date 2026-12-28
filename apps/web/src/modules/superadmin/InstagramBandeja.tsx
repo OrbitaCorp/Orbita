@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import { platformApi, PlatformApiError, type IgConversacion, type IgMensaje } from '@/lib/platform/api'
-import { Avatar as Iniciales, Card, Loader, Empty, btnPrimary, inputStyle } from './ui'
+import { Foto, Card, Loader, Empty, btnPrimary, inputStyle } from './ui'
 
 // La bandeja de mensajes directos de Instagram de la empresa (@orbita.site), dentro de Marketing → Instagram.
 // Lista de conversaciones a la izquierda, la charla y la caja de respuesta a la derecha; en pantallas angostas se
@@ -20,11 +20,6 @@ function fechaCorta(iso: string): string {
   return mismoDia(d, new Date())
     ? d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
     : d.toLocaleDateString('es-AR', { day: 'numeric', month: 'numeric' })
-}
-
-function Avatar({ nombre, url, tamano = 40 }: { nombre: string; url: string | null; tamano?: number }) {
-  if (url) return <img src={url} alt="" width={tamano} height={tamano} className="mk-foto" />
-  return <Iniciales nombre={nombre} size={tamano} />
 }
 
 export function InstagramBandeja({ permitido, onCambio }: { permitido: boolean; onCambio?: () => void }) {
@@ -140,7 +135,7 @@ export function InstagramBandeja({ permitido, onCambio }: { permitido: boolean; 
                 aria-label={`${c.nombre}${c.sinLeer ? ', sin leer' : ''}`}
                 onClick={() => abrir(c.id)}
               >
-                <Avatar nombre={c.nombre} url={c.avatar} />
+                <Foto nombre={c.nombre} url={c.avatar} size={40} />
                 <span>
                   <span><b>{c.nombre}</b><small>{fechaCorta(c.ultimo?.fecha ?? c.actualizadaEl)}</small></span>
                   <span>
@@ -160,7 +155,7 @@ export function InstagramBandeja({ permitido, onCambio }: { permitido: boolean; 
             <>
               <div className="mk-hilo-cab">
                 <button type="button" className="mk-volver" onClick={() => setAbierta(null)} aria-label="Volver a la lista"><ArrowLeft size={20} /></button>
-                {actual && <Avatar nombre={actual.nombre} url={actual.avatar} tamano={36} />}
+                {actual && <Foto nombre={actual.nombre} url={actual.avatar} size={36} />}
                 <div><b>{actual?.nombre ?? 'Conversación'}</b><small>Instagram</small></div>
               </div>
               {actual?.bot?.enManosDelEquipo && (

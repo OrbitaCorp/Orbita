@@ -521,6 +521,7 @@ html.dark .sa-segmentos button[aria-pressed="true"], html.dark .sa-segmentos but
 
 /* ─── Resumen ──────────────────────────────────────────────────────────────── */
 /* Resumen arranca en el cielo, con el número del mes, y sigue en el planeta, que es la hoja (los anillos están en ./cielo.ts). */
+.sa-achica { font-size: calc(1em * var(--achica)); }
 .sa-cielo { position: relative; isolation: isolate; min-width: 0; background: ${CIELO.fondo}; color: ${CIELO.tinta}; overflow: hidden; }
 .sa-cielo-cifra span, .sa-cielo-datos dt { display: block; font-size: 15px; font-weight: 500; color: ${CIELO.tintaSuave}; }
 .sa-cielo-cifra strong { display: block; margin-top: 6px; font-size: clamp(52px, 5.6vw, 84px); font-weight: 800; line-height: 1; letter-spacing: -0.05em; font-variant-numeric: normal; white-space: nowrap; }
@@ -552,14 +553,20 @@ html.dark .sa-segmentos button[aria-pressed="true"], html.dark .sa-segmentos but
 .sa-leyenda li { display: inline-flex; align-items: center; gap: 7px; }
 .sa-leyenda i { width: 9px; height: 9px; border-radius: 3px; flex: none; }
 .sa-leyenda b { font-weight: 600; color: var(--color-text); }
-.sa-reparto { display: grid; grid-template-columns: minmax(0, auto) minmax(40px, 1fr) auto; gap: 0 14px; align-items: center; font-size: 14px; }
+.sa-reparto { display: grid; grid-template-columns: fit-content(46%) minmax(40px, 1fr) auto; gap: 0 14px; align-items: center; font-size: 14px; }
 .sa-reparto > div { display: contents; }
 .sa-reparto span { padding: 7px 0; color: var(--color-body); line-height: 1.35; }
 .sa-reparto u { display: block; height: 8px; border-radius: 3px; background: var(--color-surface-alt); text-decoration: none; overflow: hidden; }
+.sa-cielo .sa-sin-barras { min-height: 160px; border-color: rgba(183,201,240,0.4); color: ${CIELO.tintaSuave}; }
+.sa-sin-barras { margin: 0; padding: 22px 0 26px; border-top: 1px solid var(--color-border); font-size: 14px; color: var(--color-muted); }
 .sa-conteo { position: relative; }
 .sa-conteo p { position: absolute; left: 0; z-index: 1; margin: 0; font-size: 14px; color: var(--color-body); pointer-events: none; }
 .sa-conteo i { position: absolute; left: 0; right: 0; height: 1px; background: repeating-linear-gradient(90deg, var(--color-border-strong) 0 4px, transparent 4px 11px); }
 .sa-conteo p b { margin-right: 4px; font-size: 24px; font-weight: 800; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--color-text); }
+/* Los mismos puntos sobre el cielo de Resumen (lo que ve quien no tiene facturación). */
+.sa-cielo .sa-conteo p { color: ${CIELO.tintaSuave}; }
+.sa-cielo .sa-conteo p b { color: ${CIELO.tinta}; }
+.sa-cielo .sa-conteo i { background: repeating-linear-gradient(90deg, rgba(183,201,240,0.4) 0 4px, transparent 4px 11px); }
 .sa-reparto u i { display: block; height: 100%; border-radius: 3px; }
 .sa-reparto:not([data-partes]) u { background: transparent; }
 .sa-reparto b { font-weight: 600; color: var(--color-text); text-align: right; }

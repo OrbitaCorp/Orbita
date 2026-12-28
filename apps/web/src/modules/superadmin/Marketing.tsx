@@ -14,7 +14,7 @@ import { ConectarClaude } from './ConectarClaude'
 import { Cuenta } from './contenidoUi'
 import {
   useFetch, Card, Table, Chip, Loader, ErrorBox, Empty, PageHeader, ConfirmModal, dateTime,
-  Field, Medidor, Segmentos, Solapas, btnGhost, btnGhostSm, btnPrimary, inputStyle,
+  Field, Foto, Medidor, Segmentos, Solapas, btnGhost, btnGhostSm, btnPrimary, inputStyle,
 } from './ui'
 
 // Marketing: los canales de la empresa para llegar a más gente (TikTok, Instagram y WhatsApp).
@@ -214,7 +214,7 @@ function PanelTiktok({ estado, puedePublicar, refrescar, onCambio, onDesconectar
   ) : (
     <Cuenta
       titulo="Cuenta de TikTok"
-      imagen={estado.cuenta.avatar && <img src={estado.cuenta.avatar} alt="" width={56} height={56} className="mk-foto" />}
+      imagen={<Foto url={estado.cuenta.avatar} nombre={estado.cuenta.nombre ?? 'TikTok'} size={56} />}
       nombre={estado.cuenta.nombre ?? 'Cuenta de TikTok'}
       acciones={puedePublicar && <button onClick={onDesconectar} className="ds-hover" style={btnGhostSm}>Desconectar</button>}
     >
@@ -484,7 +484,7 @@ function Publicar({ puedePublicar, onPublicado, setAviso }: { puedePublicar: boo
 
         <div className="mk-armar-texto">
           <div className="sa-quien">
-            {creador.avatar && <img src={creador.avatar} alt="" width={36} height={36} className="mk-foto" />}
+            <Foto url={creador.avatar} nombre={creador.nombre || creador.usuario || 'TikTok'} size={36} />
             <div>
               <small>Publicás como</small>
               <b>{creador.nombre || creador.usuario}{creador.usuario && <span className="mk-arroba"> @{creador.usuario}</span>}</b>

@@ -46,6 +46,13 @@ export const ACTION_LABELS: Record<string, string> = {
   create_price_campaign: 'Crear campaña de precio',
   update_price_campaign: 'Editar campaña de precio',
   update_plan_prices: 'Cambiar precios de lista',
+  update_turnos_plan_prices: 'Cambiar precios de Turnos',
+  create_discount_code: 'Crear código de descuento',
+  update_discount_code: 'Editar código de descuento',
+  send_discount_code: 'Enviar código de descuento',
+  cancel_business: 'Cancelar la suscripción de un negocio',
+  create_alquileres_business: 'Crear negocio de Alquileres',
+  alta_modulo: 'Abrir o cerrar el alta de un módulo',
   create_admin: 'Crear admin',
   update_admin: 'Editar admin',
   deactivate_admin: 'Desactivar admin',
@@ -69,6 +76,16 @@ export const ACTION_LABELS: Record<string, string> = {
   password_reset: 'Restablecer contraseña',
   // Orbi: ajuste de cupo mensual y lectura de una conversación (platform-admin-log.service.ts).
   orbi_cupo_ajuste: 'Ajustar cupo de Orbi',
+  orbi_maintenance: 'Cambiar el mantenimiento de Orbi',
+  instagram_bot_ventas: 'Cambiar a Orbi en Instagram',
+  whatsapp_bot_empresa: 'Cambiar a Orbi en WhatsApp',
+  captacion_guardar: 'Cambiar la captación por WhatsApp',
+  video_registrar: 'Subir un video a la cola',
+  video_aprobar: 'Aprobar un video',
+  video_comentar: 'Comentar un video',
+  video_aviso: 'Avisar que hay videos por revisar',
+  tutorial_crear: 'Crear un tutorial',
+  tutorial_actualizar: 'Actualizar un tutorial',
   orbi_conversacion_abierta: 'Abrir conversación de Orbi',
   // Soporte: los escribe el módulo support (support-admin.controller.ts).
   support_reply: 'Responder consulta de soporte',
@@ -110,7 +127,12 @@ export const SUB_ORIGIN_LABELS: Record<string, string> = { PAID: 'Paga', COMP: '
 // Los dos planes que escribe hoy el backend: 'starter' en un alta paga
 // (subscriptions.service.ts) y 'standard' al ceder una cortesía
 // (platform.service.ts).
-export const PLAN_LABELS: Record<string, string> = { starter: 'Inicial', standard: 'Estándar' }
+export const PLAN_LABELS: Record<string, string> = {
+  starter: 'Inicial', standard: 'Estándar',
+  mensual: 'Mensual', mensualAvanzado: 'Mensual con Avanzado',
+  semestral: 'Semestral', semestralAvanzado: 'Semestral con Avanzado',
+  anual: 'Anual', anualAvanzado: 'Anual con Avanzado',
+}
 // Los dos modos que ofrece Órbita: vidriera (catálogo sin carrito) y checkout
 // (la tienda vende y cobra online).
 export const MODE_LABELS: Record<string, string> = { FULL: 'Modo checkout', SHOWCASE: 'Modo vidriera' }
@@ -136,6 +158,10 @@ export const MEMBER_ROLE_LABELS: Record<string, string> = {
 export function humanize(value: string, dict: Record<string, string>): string {
   return dict[value] ?? value
 }
+/** Lo que escribió cada uno, con mayúscula al empezar. */
+export const conMayuscula = (texto: string) => texto.charAt(0).toUpperCase() + texto.slice(1)
+/** «1 pedido», «37 pedidos»: el número y su palabra no se separan al cortar el renglón. */
+export const contar = (n: number, uno: string, varios: string) => `${n.toLocaleString('es-AR')}\u00a0${n === 1 ? uno : varios}`
 
 // ─── Hook de fetch mínimo (sin dependencias externas) ────────────────────────
 // Al recargar (ej. cambiar el rango de un gráfico) NO se borran los datos
@@ -221,9 +247,12 @@ export function PageHeader({ title, subtitle, action, accion }: { title: string;
 }
 
 /** «$ 162.400»: el signo acompaña y el número manda. */
-export function Cifra({ children }: { children: string }) {
+export function Cifra({ children, entran = 9 }: { children: string; entran?: number }) {
   const m = /^(-?\$)\s?(.+)$/.exec(children)
-  return m ? <><i className="sa-signo">{m[1]}</i>{m[2]}</> : <>{children}</>
+  if (!m) return <>{children}</>
+  const cifra = <><i className="sa-signo">{m[1]}</i>{m[2]}</>
+  // Un número con más caracteres de los que entran en su renglón se achica en proporción.
+  return m[2].length > entran ? <data value={m[2]} className="sa-achica" style={{ '--achica': entran / m[2].length } as React.CSSProperties}>{cifra}</data> : cifra
 }
 
 export function Kpi({ label, value, accent, hint }: { label: string; value: string; accent?: boolean; hint?: string }) {
@@ -284,13 +313,15 @@ export function DistRow({ label, value }: { label: string; value: number }) {
 /** Cómo se ve una fila en el teléfono: un renglón de lista, con lo que hace falta para reconocerla y decidir si se abre. */
 export type FilaMovil = { imagen?: React.ReactNode; titulo: React.ReactNode; detalle?: React.ReactNode | React.ReactNode[]; derecha?: React.ReactNode; hora?: React.ReactNode; pie?: React.ReactNode; alLado?: boolean }
 
-export function Table({ head, rows, alignRight }: {
+export function Table({ head, rows, alignRight, vacio = 'Sin resultados' }: {
   head: string[]
   rows: { key: string; cells: React.ReactNode[]; onClick?: () => void; movil?: FilaMovil }[]
   // Índices de columna alineados a la derecha. Sin esto cae en la heurística
   // vieja (las últimas 3 columnas si hay más de 4), que acertaba en las tablas
   // de conteos pero desalineaba las demás.
   alignRight?: number[]
+  /** Lo que se lee cuando no hay filas. */
+  vacio?: string
 }) {
   const esDerecha = (i: number, total: number) =>
     alignRight ? alignRight.includes(i) : i >= total - 3 && total > 4
@@ -318,7 +349,7 @@ export function Table({ head, rows, alignRight }: {
           </thead>
           <tbody>
             {rows.length === 0 ? (
-              <tr><td colSpan={head.length} data-ancha="" className="sa-vacia">Sin resultados</td></tr>
+              <tr><td colSpan={head.length} data-ancha="" className="sa-vacia">{vacio}</td></tr>
             ) : rows.map((r) => (
               <tr
                 key={r.key}
@@ -371,7 +402,7 @@ export function Table({ head, rows, alignRight }: {
 const CHICAS = new Set(['de', 'del', 'la', 'las', 'los', 'el', 'y', 'e', 'the', 'don', 'doña'])
 /** Las dos iniciales que se leen: «La Tranquera Bazar» es TB, no LT. */
 export function iniciales(nombre: string): string {
-  const palabras = nombre.trim().split(/\s+/).filter(Boolean)
+  const palabras = nombre.split(/\s+/).map((p) => p.replace(/^[^\p{L}\p{N}]+/u, '')).filter(Boolean)
   const fuertes = palabras.filter((p) => !CHICAS.has(p.toLowerCase()))
   const usar = fuertes.length > 0 ? fuertes : palabras
   const letras = usar.slice(0, 2).map((p) => [...p][0] ?? '')
@@ -385,6 +416,12 @@ export function Avatar({ nombre, estado, persona = false, size = 36, style }: { 
       {iniciales(nombre)}
     </span>
   )
+}
+/** Una foto que viene de TikTok o Instagram: su dirección vence. Si ya no carga quedan las iniciales, no un ícono roto. */
+export function Foto({ url, nombre, size = 36 }: { url: string | null | undefined; nombre: string; size?: number }) {
+  const [rota, setRota] = useState<string | null>(null)
+  if (!url || rota === url) return <Avatar nombre={nombre} persona size={size} />
+  return <img src={url} alt="" width={size} height={size} className="mk-foto" onError={() => setRota(url)} />
 }
 /** Un negocio o una persona en una tabla: iniciales, nombre y un renglón de contexto. */
 export function Quien({ nombre, detalle, estado, extra, persona }: { nombre: string; detalle?: React.ReactNode; estado?: BusinessStatus; extra?: React.ReactNode; persona?: boolean }) {

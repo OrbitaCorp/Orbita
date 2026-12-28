@@ -182,6 +182,7 @@ function EstadoDeOrbi({ solapas }: { solapas: React.ReactNode }) {
             ],
           }))}
           alignRight={[]}
+          vacio="Ninguna falla guardada."
         />
       </Card>
 

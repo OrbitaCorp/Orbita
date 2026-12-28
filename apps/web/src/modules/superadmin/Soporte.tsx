@@ -279,7 +279,7 @@ export function TabSoporte({ onCambio }: { currentAdminId: string; onCambio?: ()
               )}
             </div>
             <div className="sa-paginas">
-              <span>{total === 0 ? 'Sin consultas' : total === 1 ? '1 consulta' : `${desde}–${hasta} de ${total}`}</span>
+              <span>{total === 0 ? '' : total === 1 ? '1 consulta' : `${desde}–${hasta} de ${total}`}</span>
               {(page > 1 || hasta < total) && (
                 <div className="sa-varios">
                   <button type="button" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page <= 1} aria-label="Página anterior" className="ds-hover" style={btnGhostSm}>

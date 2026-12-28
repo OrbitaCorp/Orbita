@@ -12,7 +12,7 @@ import {
 } from '@/lib/platform/api'
 import {
   useFetch, Card, Table, PageHeader, Loader, ErrorBox, Empty, Medidor, Renglon, Segmentos,
-  ModalShell, Field, btnGhost, btnGhostSm, btnPrimary, inputStyle,
+  ModalShell, Field, btnGhost, btnGhostSm, btnPrimary, inputStyle, contar,
 } from './ui'
 
 // Lo que paga Órbita por los servicios que usa. Se lee de arriba abajo: cuánto
@@ -75,11 +75,11 @@ function fmtActividad(b: {
   aiRequests?: number; emails?: number; productos?: number; clientes?: number; pedidos?: number
 }): string {
   const partes = [
-    b.aiRequests ? `${b.aiRequests.toLocaleString('es-AR')}\u00a0llamadas IA` : null,
-    b.emails ? `${b.emails.toLocaleString('es-AR')}\u00a0emails` : null,
-    `${(b.productos ?? 0).toLocaleString('es-AR')}\u00a0productos`,
-    `${(b.clientes ?? 0).toLocaleString('es-AR')}\u00a0clientes`,
-    `${(b.pedidos ?? 0).toLocaleString('es-AR')}\u00a0pedidos`,
+    b.aiRequests ? contar(b.aiRequests, 'llamada IA', 'llamadas IA') : null,
+    b.emails ? contar(b.emails, 'email', 'emails') : null,
+    contar(b.productos ?? 0, 'producto', 'productos'),
+    contar(b.clientes ?? 0, 'cliente', 'clientes'),
+    contar(b.pedidos ?? 0, 'pedido', 'pedidos'),
   ]
   return partes.filter(Boolean).join(', ')
 }
@@ -121,6 +121,8 @@ const MEDIDAS: Record<string, string> = {
   'Cloud Run · Requests': 'Cloud Run · Llamadas',
   'Requests (mes)': 'Llamadas (mes)',
   'Fallos / Quota': 'Fallos o cuota agotada',
+  // Los topes que crea la API guardan el nombre interno de la medida.
+  search_query: 'Búsquedas',
 }
 const UNIDADES: Record<string, string> = {
   requests: 'llamadas', queries: 'búsquedas', users: 'usuarios', 'GB-Hrs': 'GB-hora', 'deploys/día': 'por día',
@@ -711,6 +713,10 @@ const AI_FEATURE_LABELS: Record<string, string> = {
   'orbi-wizard': 'Orbi (wizard)',
   'orbi-wizard-tools': 'Orbi (herramientas del alta)',
   'wizard-classifier': 'Clasificador nocturno del alta',
+  'ig-texto': 'Textos de Instagram (Orbi)',
+  'ig-respuesta': 'Respuestas de Instagram (Orbi)',
+  'ig-sugeridas': 'Ideas de publicaciones (Orbi)',
+  'ig-lectura': 'Resultados de Instagram explicados (Orbi)',
 }
 
 // ─── Alertas ─────────────────────────────────────────────────────────────────

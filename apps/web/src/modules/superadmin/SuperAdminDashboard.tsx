@@ -38,7 +38,7 @@ import {
   Loader, ErrorBox, Empty, ModalShell, Field, ConfirmModal, PageHeader,
   btnGhost, btnGhostSm, btnPrimary, inputStyle,
   money, date, dateTime, ROLE_LABELS, ACTION_LABELS,
-  humanize, MODE_LABELS, DOMAIN_SOURCE_LABELS, DOMAIN_STATUS_LABELS, SSL_LABELS,
+  humanize, contar, conMayuscula, MODE_LABELS, DOMAIN_SOURCE_LABELS, DOMAIN_STATUS_LABELS, SSL_LABELS,
   SUB_ORIGIN_LABELS, SUB_STATUS_LABELS, PLAN_LABELS, Cifra,
 } from './ui'
 import { BarSeriesChart, BarDistribution, BarraApilada, ChartSkeleton, RangePicker, useRange, fmtMoney, fmtMoneyCorto, cadaBarra } from './charts'
@@ -207,6 +207,18 @@ export const NAV: ItemNav<Tab>[] = [
 ]
 
 // ─── Resumen ──────────────────────────────────────────────────────────────────
+// El rubro lo escribe cada negocio: «tienda» y «Tienda» son el mismo, y el que no lo cargó se dice.
+function rubrosJuntos(filas: { industry: string; count: number }[]) {
+  const juntos = new Map<string, { label: string; value: number }>()
+  for (const { industry, count } of filas) {
+    const nombre = industry?.trim() || 'Sin rubro'
+    const ya = juntos.get(nombre.toLowerCase())
+    if (ya) ya.value += count
+    else juntos.set(nombre.toLowerCase(), { label: conMayuscula(nombre), value: count })
+  }
+  return [...juntos.values()].sort((a, b) => b.value - a.value)
+}
+
 const TEXTO_DEL_PERIODO: Record<number, string> = { 7: 'los últimos 7 días', 30: 'los últimos 30 días', 90: 'los últimos 3 meses', 180: 'los últimos 6 meses' }
 
 function TabResumen({ sinFacturacion = false, abiertas = 0, puedeVer, onIr }: {
@@ -241,7 +253,7 @@ function TabResumen({ sinFacturacion = false, abiertas = 0, puedeVer, onIr }: {
   const porRubro = (
     <Card title="Negocios por rubro">
       <BarDistribution
-        items={data.businesses.byIndustry.map((r) => ({ label: r.industry, value: r.count }))}
+        items={rubrosJuntos(data.businesses.byIndustry)}
         maxItems={8}
       />
     </Card>
@@ -270,7 +282,7 @@ function TabResumen({ sinFacturacion = false, abiertas = 0, puedeVer, onIr }: {
           {sinFacturacion ? (
             <>
               <span>Negocios totales</span>
-              <strong>{data.businesses.total}</strong>
+              <strong>{data.businesses.total.toLocaleString('es-AR')}</strong>
               <dl className="sa-cielo-datos">
                 <div><dt>Altas últimos 30 días</dt><dd>+{data.businesses.newLast30Days}</dd></div>
                 <div><dt>Funcionando hoy</dt><dd>{data.businesses.active}</dd></div>
@@ -282,7 +294,7 @@ function TabResumen({ sinFacturacion = false, abiertas = 0, puedeVer, onIr }: {
               <strong><Cifra>{money(data.subscriptions.mrr)}</Cifra></strong>
               <p>Suma de las suscripciones pagas activas</p>
               <dl className="sa-cielo-datos">
-                <div><dt>Cobrado en {TEXTO_DEL_PERIODO[range]}</dt><dd>{cobrado === undefined ? '…' : <Cifra>{money(cobrado)}</Cifra>}</dd></div>
+                <div><dt>Cobrado en {TEXTO_DEL_PERIODO[range]}</dt><dd>{cobrado === undefined ? '…' : <Cifra entran={14}>{money(cobrado)}</Cifra>}</dd></div>
               </dl>
             </>
           )}
@@ -292,8 +304,8 @@ function TabResumen({ sinFacturacion = false, abiertas = 0, puedeVer, onIr }: {
           <div className="sa-solo-app"><RangePicker value={range} onChange={setRange} /></div>
           <p>{sinFacturacion ? `Negocios nuevos ${cadaBarra(altas?.length ?? 0)}` : `Ingresos ${cadaBarra(revenue?.series.length ?? 0)}, solo pagos ya aprobados`}</p>
           {sinFacturacion
-            ? (altas ? <BarSeriesChart enCielo alto={160} data={altas} series={[{ key: 'negocios', label: 'Negocios nuevos' }]} cargando={cargandoGrowth} /> : <div style={{ height: 160 }} />)
-            : (revenue ? <BarSeriesChart enCielo alto={160} data={revenue.series.map((p) => ({ date: p.date, value: p.amount }))} series={[{ key: 'value', label: 'Ingresos' }]} formatValue={fmtMoney} formatTick={fmtMoneyCorto} cargando={cargandoRevenue} /> : <div style={{ height: 160 }} />)}
+            ? (altas ? <BarSeriesChart enCielo alto={160} data={altas} series={[{ key: 'negocios', label: 'Negocios nuevos', uno: 'Negocio nuevo' }]} cargando={cargandoGrowth} /> : <div style={{ height: 160 }} />)
+            : (revenue ? <BarSeriesChart enCielo alto={160} data={revenue.series.map((p) => ({ date: p.date, value: p.amount }))} series={[{ key: 'value', label: 'Ingresos' }]} formatValue={fmtMoney} formatTick={fmtMoneyCorto} vacio="No entró ningún pago en este período." cargando={cargandoRevenue} /> : <div style={{ height: 160 }} />)}
         </div>
       </section>
 
@@ -318,10 +330,11 @@ function TabResumen({ sinFacturacion = false, abiertas = 0, puedeVer, onIr }: {
 
       <div className="sa-lado-y-ancho">
         <Card title="Negocios">
-          <div className="sa-cifra">
-            <strong>{data.businesses.total}</strong>
+          {/* Sin facturación, el total ya es el número grande de arriba. */}
+          {!sinFacturacion && <div className="sa-cifra">
+            <strong>{data.businesses.total.toLocaleString('es-AR')}</strong>
             <span>+{data.businesses.newLast30Days} en los últimos 30 días</span>
-          </div>
+          </div>}
           <BarraApilada partes={[
             { label: data.businesses.active === 1 ? 'activo' : 'activos', value: data.businesses.active, tono: 'var(--chart-1)' },
             { label: data.businesses.paused === 1 ? 'pausado' : 'pausados', value: data.businesses.paused, tono: 'var(--color-warning)' },
@@ -332,15 +345,15 @@ function TabResumen({ sinFacturacion = false, abiertas = 0, puedeVer, onIr }: {
             {data.businesses.test > 0 && <div><dt>De prueba, aparte (no cuentan)</dt><dd>{data.businesses.test}</dd></div>}
           </dl>
         </Card>
-        <Card title={`Altas ${cadaBarra(altas?.length ?? 0)}`}>
+        <Card title={`${sinFacturacion ? 'Suscripciones nuevas' : 'Altas'} ${cadaBarra(altas?.length ?? 0)}`}>
           {!altas ? <ChartSkeleton alto={168} /> : (
             <BarSeriesChart
               alto={168}
               data={altas}
               series={[
-                { key: 'negocios', label: 'Negocios nuevos' },
-                { key: 'suscripciones', label: 'Suscripciones pagas nuevas' },
-              ]}
+                { key: 'negocios', label: 'Negocios nuevos', uno: 'Negocio nuevo' },
+                { key: 'suscripciones', label: 'Suscripciones pagas nuevas', uno: 'Suscripción paga nueva' },
+              ].slice(sinFacturacion ? 1 : 0)}
               cargando={cargandoGrowth}
             />
           )}
@@ -520,7 +533,6 @@ function repartoConEstado(map: Record<string, number>, labels?: Record<string, s
     .sort((a, b) => b.value - a.value)
 }
 
-const contar = (n: number, uno: string, varios: string) => `${n.toLocaleString('es-AR')} ${n === 1 ? uno : varios}`
 
 // Número de tabla: el cero va apagado, así se ve de un vistazo dónde hay movimiento. Donde no corresponde (los pedidos
 // de un gimnasio) queda una raya; el 0 sigue escrito para el lector de pantalla.
@@ -1134,13 +1146,80 @@ const DETAIL_LABELS: Record<string, string> = {
   subdomain: 'Dirección',
   ownerEmail: 'Email del dueño',
   cuit: 'CUIT',
+  ip: 'IP',
+  via: 'Entró con',
+  userAgent: 'Navegador',
+  codeId: 'Código n.º',
+  accion: 'Acción',
+  sent: 'Enviado',
+  ticket: 'Consulta',
+  ajusteId: 'Ajuste n.º',
+  businessId: 'Negocio n.º',
+  isActive: 'Activo',
+  active: 'Activo',
+  activo: 'Prendido',
+  activa: 'Prendida',
+  altaActiva: 'Alta por WhatsApp',
+  duenosActivo: 'Atiende a dueños',
+  sociosActivo: 'Atiende al equipo',
+  porDia: 'Por día',
+  includesAdvancedAddon: 'Con Avanzado',
+  scheduledDeletionAt: 'Se borra el',
+  enviadoA: 'Enviado a',
+  despues: 'Después',
+  modulo: 'Módulo',
+  key: 'Ítem',
+  bytes: 'Tamaño',
+  mejoraDe: 'Mejora de',
+  numero: 'Versión',
+  version: 'Versión',
+  permisosDados: 'Permisos sumados',
+  permisosSacados: 'Permisos sacados',
+  responsableId: 'Responsable n.º',
+  informeUrl: 'Link del informe',
+  checks: 'Puntos tildados o destildados',
+  nuevosChecks: 'Puntos nuevos',
+  decision: 'Decisión',
 }
+// En los cambios de precio la clave es el plan: «mensualAvanzado» en Tienda, «turnos.belleza.equipo» en Turnos.
+const nombreDelDetalle = (k: string) => DETAIL_LABELS[k] ?? PLAN_LABELS[k] ?? k.split('.').join(', ')
+const EN_PESOS = new Set(['amount', 'priceBase', 'priceAdvanced'])
 
 // Valores conocidos que pueden aparecer dentro del detalle de un log.
 const VALORES_DETALLE: Record<string, string> = {
   ...ROLE_LABELS,
   ...SUB_STATUS_LABELS,
   ...PLAN_LABELS,
+  true: 'Sí',
+  false: 'No',
+  password: 'Contraseña',
+  google: 'Google',
+  // Las llamadas del panel pasan por el servidor de la web, que se presenta así.
+  node: 'Servidor de la web',
+  sin_codigo: 'Sin código',
+  admin_inactivo: 'Admin inactivo',
+  rehabilitacion_rechazada: 'No se pudo volver a prender',
+  PENDIENTE: 'Pendiente',
+  EN_CURSO: 'En curso',
+  HECHO: 'Hecho',
+}
+const ES_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f-]{22}$/i
+/** Un valor del registro como se lee: fechas locales, «antes → después», listas con comas y los códigos largos, cortos. */
+function comoSeLee(v: unknown, clave?: string): string {
+  if (Array.isArray(v)) return v.some((x) => x && typeof x === 'object') ? String(v.length) : v.map((x) => comoSeLee(x)).join(', ')
+  if (v && typeof v === 'object') {
+    const o = v as Record<string, unknown>
+    // Los únicos pares que guarda la API son los de precios.
+    if ('antes' in o && 'despues' in o) return `${comoSeLee(o.antes, 'amount')} → ${comoSeLee(o.despues, 'amount')}`
+    return Object.entries(o).map(([k, x]) => `${nombreDelDetalle(k)}: ${comoSeLee(x, k)}`).join(', ')
+  }
+  const crudo = String(v ?? '')
+  if (crudo === '') return 'nada'
+  if (/^\d{4}-\d{2}-\d{2}T/.test(crudo)) return date(crudo)
+  if (ES_ID.test(crudo)) return crudo.slice(0, 8)
+  if (clave && EN_PESOS.has(clave) && Number.isFinite(Number(crudo))) return money(Number(crudo))
+  if (clave === 'bytes' && Number(crudo) > 0) return `${(Number(crudo) / 1024 / 1024).toLocaleString('es-AR', { maximumFractionDigits: 1 })} MB`
+  return humanize(crudo, VALORES_DETALLE)
 }
 
 function DetalleLog({ details }: { details: unknown }) {
@@ -1150,14 +1229,10 @@ function DetalleLog({ details }: { details: unknown }) {
   return (
     <span className="sa-detalle-log">
       {entradas.map(([k, v]) => {
-        const crudo = typeof v === 'object' ? JSON.stringify(v) : String(v)
-        // Las fechas ISO llegan como string largo; se muestran en formato local.
-        const esFecha = /^\d{4}-\d{2}-\d{2}T/.test(crudo)
         // Los valores también se traducen, no solo la etiqueta: si no, el
         // detalle terminaba diciendo "Rol: SUPERADMIN".
-        const valor = esFecha ? date(crudo) : humanize(crudo, VALORES_DETALLE)
         return (
-          <span key={k}><i>{DETAIL_LABELS[k] ?? k}:</i> {valor}</span>
+          <span key={k} title={typeof v === 'string' && ES_ID.test(v) ? v : undefined}><i>{nombreDelDetalle(k)}:</i> {comoSeLee(v, k)}</span>
         )
       })}
     </span>

@@ -126,13 +126,16 @@ function porSemana(data: Record<string, string | number>[], claves: string[]): R
 // ─── Lo que pasó cada día, en barras ─────────────────────────────────────────
 // Un alta o un cobro es un hecho suelto: pasa un día y al otro no. Una curva
 // suave entre dos cobros dibujaba plata que nunca entró; una barra por día, no.
-export function BarSeriesChart({ data, series, formatValue = fmtCount, formatTick, cargando, alto = 220, enCielo = false }: {
+export function BarSeriesChart({ data, series, formatValue = fmtCount, formatTick, cargando, alto = 220, vacio, enCielo = false }: {
   data: Record<string, string | number>[]
-  series: { key: string; label: string }[]
+  /** `uno`: cómo se dice cuando el total es 1 («1 negocio nuevo»). */
+  series: { key: string; label: string; uno?: string }[]
   formatValue?: (n: number) => string
   formatTick?: (n: number) => string
   cargando?: boolean
   alto?: number
+  /** Lo que se lee, en lugar de un gráfico vacío, si no hubo nada en el período. */
+  vacio?: string
   /** Sobre el cielo oscuro de Resumen, que es igual en claro y en oscuro. */
   enCielo?: boolean
 }) {
@@ -142,7 +145,9 @@ export function BarSeriesChart({ data, series, formatValue = fmtCount, formatTic
   const mayor = maximo(puntos, series.map((s) => s.key))
   const marcas = escalaDe(mayor, !formatTick)
   const tick = enCielo ? { fill: CIELO.tintaSuave, fontSize: 12 } : ejeTick
-  if (!formatTick && mayor <= POCOS) return <Renglones puntos={puntos} series={series} colores={colores} mayor={mayor} juntas={juntas} formatValue={formatValue} cargando={cargando} />
+  const cursor = { fill: enCielo ? 'rgba(183,201,240,0.12)' : 'var(--color-surface-alt)' }
+  if (vacio && mayor === 0 && !cargando) return <p className="sa-sin-barras">{vacio}</p>
+  if (!formatTick && mayor <= POCOS) return <Renglones puntos={puntos} series={series} colores={colores} mayor={mayor} juntas={juntas} formatValue={formatValue} cargando={cargando} tick={tick} cursor={cursor} />
   return (
     <>
       {series.length > 1 && <Leyenda series={series.map((s, i) => ({ label: s.label, color: colores[i % colores.length] }))} />}
@@ -151,7 +156,7 @@ export function BarSeriesChart({ data, series, formatValue = fmtCount, formatTic
           <CartesianGrid stroke={enCielo ? 'rgba(183,201,240,0.14)' : 'var(--chart-grid)'} vertical={false} />
           <XAxis dataKey="date" tickFormatter={fmtShortDate} tick={tick} axisLine={{ stroke: enCielo ? 'rgba(183,201,240,0.4)' : 'var(--color-border-strong)' }} tickLine={false} minTickGap={36} dy={4} />
           <YAxis tick={tick} axisLine={false} tickLine={false} width={anchoDelEje(marcas, formatTick ?? fmtCount)} ticks={marcas} domain={[0, marcas[marcas.length - 1]]} interval={0} tickFormatter={(v) => (formatTick ?? fmtCount)(v as number)} />
-          <Tooltip content={<ChartTooltip formatValue={formatValue} porSemana={juntas} />} cursor={{ fill: enCielo ? 'rgba(183,201,240,0.12)' : 'var(--color-surface-alt)' }} />
+          <Tooltip content={<ChartTooltip formatValue={formatValue} porSemana={juntas} />} cursor={cursor} />
           {series.map((s, i) => (
             <Bar key={s.key} dataKey={s.key} name={s.label} fill={colores[i % colores.length]} radius={[3, 3, 0, 0]} maxBarSize={26} isAnimationActive={false} />
           ))}
@@ -166,30 +171,35 @@ const POCOS = 4
 const ALTO_ROTULO = 40
 const PASO = 14
 
-function Renglones({ puntos, series, colores, mayor, juntas, formatValue, cargando }: {
+function Renglones({ puntos, series, colores, mayor, juntas, formatValue, cargando, tick, cursor }: {
   puntos: Record<string, string | number>[]
-  series: { key: string; label: string }[]
+  series: { key: string; label: string; uno?: string }[]
   colores: string[]
   mayor: number
   juntas: boolean
   formatValue: (n: number) => string
   cargando?: boolean
+  tick: { fill: string; fontSize: number }
+  cursor: { fill: string }
 }) {
   const alto = ALTO_ROTULO + Math.max(1, mayor) * PASO + 16
   const suelo = (i: number) => alto * (i + 1) - 16 - PASO / 2
   return (
     <div className="sa-conteo">
-      {series.map((s, i) => (
-        <div key={s.key}>
-          <p style={{ top: i * alto }}><b>{formatValue(puntos.reduce((t, p) => t + Number(p[s.key] ?? 0), 0))}</b> {s.label.toLowerCase()}</p>
-          <i style={{ top: suelo(i) }} />
-        </div>
-      ))}
+      {series.map((s, i) => {
+        const total = puntos.reduce((t, p) => t + Number(p[s.key] ?? 0), 0)
+        return (
+          <div key={s.key}>
+            <p style={{ top: i * alto }}><b>{formatValue(total)}</b> {(total === 1 && s.uno ? s.uno : s.label).toLowerCase()}</p>
+            <i style={{ top: suelo(i) }} />
+          </div>
+        )
+      })}
       <Lienzo alto={alto * series.length + 30} cargando={cargando}>
         <BarChart data={puntos} margin={{ top: 0, right: 0, left: 0, bottom: 0 }} barCategoryGap={0}>
-          <XAxis dataKey="date" tickFormatter={fmtShortDate} tick={ejeTick} axisLine={false} tickLine={false} minTickGap={36} dy={4} />
+          <XAxis dataKey="date" tickFormatter={fmtShortDate} tick={tick} axisLine={false} tickLine={false} minTickGap={36} dy={4} />
           <YAxis hide domain={[0, 1]} />
-          <Tooltip content={<ChartTooltip formatValue={formatValue} porSemana={juntas} />} cursor={{ fill: 'var(--color-surface-alt)' }} />
+          <Tooltip content={<ChartTooltip formatValue={formatValue} porSemana={juntas} />} cursor={cursor} />
           {series.map((s, i) => (
             <Bar
               key={s.key} stackId="dia" dataKey={s.key} name={s.label} fill={colores[i % colores.length]} isAnimationActive={false}
@@ -305,7 +315,7 @@ export function BarDistribution({ items, formatValue = fmtCount, maxItems, parte
       <div className="sa-reparto" data-partes={partes ? '' : undefined}>
         {visibles.map((it) => (
           <div key={it.label}>
-            <span>{it.label}</span>
+            <span title={it.label}>{it.label}</span>
             <u><i style={{ width: `${Math.round((it.value / (partes ? Math.max(total, 1) : max)) * 100)}%`, background: it.tono ?? 'var(--chart-1)' }} /></u>
             <b>{formatValue(it.value)}<small>{total > 0 ? Math.round((it.value / total) * 100) : 0}%</small></b>
           </div>

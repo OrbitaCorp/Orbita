@@ -185,7 +185,7 @@ function Embudo({ pasos, cargando }: { pasos: WizardFunnelStep[]; cargando: bool
             return (
               <li key={p.step} data-peor={p.peorPaso ? '' : undefined}>
                 <span className="co-paso">{p.step + 1}. {nombrePaso(p.stepName)}</span>
-                <span className="co-caida">{i > 0 && <>−{num(p.perdidos)}<em> {p.perdidos === 1 ? 'persona' : 'personas'}</em> ({num(p.pctCaida)}%)</>}</span>
+                <span className="co-caida">{i > 0 && p.perdidos > 0 && <>−{num(p.perdidos)}<em> {p.perdidos === 1 ? 'persona' : 'personas'}</em> ({num(p.pctCaida)}%)</>}</span>
                 <span className="co-cuantos"><b>{num(p.sessions)}</b><small>{num(p.pctDelTotal)}%</small></span>
                 {/* El primer tramo es quién siguió; el segundo, quién se fue al entrar a este paso. */}
                 <span className="co-tramo" aria-hidden="true"><i style={{ width: `${ancho}%` }} />{antes > ancho && <u style={{ width: `${antes - ancho}%` }} />}</span>

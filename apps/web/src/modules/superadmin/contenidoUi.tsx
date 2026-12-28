@@ -80,11 +80,13 @@ export function Avance({ pct, children }: { pct: number; children: React.ReactNo
   )
 }
 
+/** Las direcciones de TikTok e Instagram vencen: si una foto ya no carga queda el recuadro, no un ícono roto. */
+export const sinFoto = (e: React.SyntheticEvent<HTMLImageElement>) => { e.currentTarget.style.visibility = 'hidden' }
 /** La imagen de una publicación: vertical (4:5) o, con `alta`, como un video de TikTok (9:16). */
 export function Miniatura({ url, alta, children }: { url: string | null; alta?: boolean; children?: React.ReactNode }) {
   return (
     <div className="mk-miniatura" data-alta={alta ? '' : undefined}>
-      {url && <img src={url} alt="" loading="lazy" />}
+      {url && <img key={url} src={url} alt="" loading="lazy" onError={sinFoto} />}
       {children}
     </div>
   )

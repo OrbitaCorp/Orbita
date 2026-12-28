@@ -5,7 +5,7 @@ import type { IgPublicacionDeLaCuenta } from '@/lib/platform/api'
 import type { InstagramPublicacion, InstagramPublicacionComentada } from '@/lib/api'
 import { haceCuanto, numero, resumir, variacion } from '@/modules/ventas/panel/difusion/formato'
 import { Card, Chip, Empty, Loader, dateTime, btnGhost, btnGhostSm, btnPrimary, inputStyle } from './ui'
-import { Cifras, ErrorConReintento, Miniatura, Numero, motivoDe, useCarga } from './contenidoUi'
+import { Cifras, ErrorConReintento, Miniatura, Numero, motivoDe, sinFoto, useCarga } from './contenidoUi'
 import { NuevaPublicacion } from './NuevaPublicacion'
 
 // El contenido de la cuenta de Instagram de la empresa (@orbita.site) dentro de Marketing → Instagram: lo ya publicado
@@ -82,7 +82,7 @@ export function InstagramPublicaciones({ puedePublicar, permisoDePublicar, setAv
                 const sinSalir = pendientes.some((x) => x.id === p.id)
                 return (
                   <div key={p.id} className="sa-renglon mk-renglon">
-                    <div className="mk-miniatura mk-chica">{p.miniatura && <img src={p.miniatura} alt="" />}</div>
+                    <div className="mk-miniatura mk-chica">{p.miniatura && <img key={p.miniatura} src={p.miniatura} alt="" onError={sinFoto} />}</div>
                     <div>
                       <b>{resumir(p.caption, 110) || 'Sin texto'}</b>
                       <small>
@@ -186,7 +186,7 @@ export function InstagramComentarios({ puedePublicar, setAviso }: { puedePublica
             {(data?.publicaciones ?? []).map((p: InstagramPublicacionComentada) => (
               <div key={p.id}>
                 <div className="sa-renglon mk-renglon">
-                  <div className="mk-miniatura mk-chica">{p.imagen && <img src={p.imagen} alt="" />}</div>
+                  <div className="mk-miniatura mk-chica">{p.imagen && <img key={p.imagen} src={p.imagen} alt="" onError={sinFoto} />}</div>
                   <div>
                     <b>{resumir(p.texto, 80) || 'Publicación sin texto'}</b>
                     <small>{p.totalComentarios} {p.totalComentarios === 1 ? 'comentario' : 'comentarios'} · {haceCuanto(p.fecha)}</small>

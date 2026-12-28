@@ -14,7 +14,7 @@ import {
   ModalShell, Field, ConfirmModal, Cifra, ROLE_LABELS,
   btnGhost, btnPrimary, inputStyle,
   money, date, ACTION_LABELS,
-  humanize, PRODUCT_STATUS_LABELS, PAYMENT_STATUS_LABELS, MEMBER_ROLE_LABELS,
+  humanize, conMayuscula, PRODUCT_STATUS_LABELS, PAYMENT_STATUS_LABELS, MEMBER_ROLE_LABELS,
   DOMAIN_SOURCE_LABELS, DOMAIN_STATUS_LABELS, PLAN_LABELS,
 } from './ui'
 import { BarSeriesChart, ChartSkeleton, RangePicker, useRange, fmtMoney, fmtMoneyCorto, cadaBarra } from './charts'
@@ -112,7 +112,7 @@ function Detalle({ businessId }: { businessId: string }) {
               dejaba la línea empezando con un "·" suelto. */}
           <small>
             {[
-              d.industry,
+              d.industry && conMayuscula(d.industry),
               d.subrubros?.length ? d.subrubros.join(', ') : null,
               `dado de alta el ${date(d.createdAt)}`,
             ].filter(Boolean).join(' · ')}
@@ -130,7 +130,7 @@ function Detalle({ businessId }: { businessId: string }) {
           <section className="cl-cuanto" aria-label="Ventas, pedidos, clientes y productos" style={{ order: 1 }}>
             <div className="cl-manda">
               <span>Ventas totales</span>
-              <strong><Cifra>{money(d.metrics.salesAllTime)}</Cifra></strong>
+              <strong><Cifra entran={10}>{money(d.metrics.salesAllTime)}</Cifra></strong>
               <small>{money(d.metrics.salesLast30Days)} en los últimos 30 días</small>
             </div>
             <dl className="cl-acompanan">
@@ -156,6 +156,7 @@ function Detalle({ businessId }: { businessId: string }) {
                     series={[{ key: 'value', label: 'Ventas' }]}
                     formatValue={fmtMoney}
                     formatTick={ejeDeVentas}
+                    vacio="No hubo ventas en este período."
                     cargando={cargandoSeries}
                   />
                 )}
@@ -167,8 +168,8 @@ function Detalle({ businessId }: { businessId: string }) {
                     alto={150}
                     data={series.series.map((p) => ({ date: p.date, pedidos: p.orders, clientes: p.newCustomers }))}
                     series={[
-                      { key: 'pedidos', label: 'Pedidos' },
-                      { key: 'clientes', label: 'Clientes nuevos' },
+                      { key: 'pedidos', label: 'Pedidos', uno: 'Pedido' },
+                      { key: 'clientes', label: 'Clientes nuevos', uno: 'Cliente nuevo' },
                     ]}
                     cargando={cargandoSeries}
                   />
