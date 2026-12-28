@@ -280,8 +280,11 @@ export default function Ganancias({ rubro, personas, roles, clientes, turnosDelD
         ]} />
       </div>
 
+      {/* En las tres secciones: si no, al pasar a Gastos o a Métricas se perdería. */}
+      {verComo}
+
       {seccion === 'gastos' && (
-        <GastosTurnos
+        <GastosTurnos forma={forma}
           propio={propio} solo={solo} personas={personas.filter(p => p.pago && p.pago.forma !== 'alquiler')}
           movimientos={propio && movimientos ? movimientos.filter(m => m.personaId === yo?.p.id) : movimientos}
           error={errorMovimientos} onReintentar={() => onReintentarMovimientos?.()} rango={[desde, hasta]}
@@ -293,10 +296,8 @@ export default function Ganancias({ rubro, personas, roles, clientes, turnosDelD
         />
       )}
       {seccion === 'metricas' && (
-        <MetricasTurnos propio={propio} periodo={periodo} personas={personas} recursos={recursos} turnosDelDia={turnosDelDia} jornada={jornada ?? (() => [])} visitas={id => clientes.find(c => c.id === id)?.visitas ?? 0} />
+        <MetricasTurnos forma={forma} propio={propio} periodo={periodo} personas={personas} recursos={recursos} turnosDelDia={turnosDelDia} jornada={jornada ?? (() => [])} visitas={id => clientes.find(c => c.id === id)?.visitas ?? 0} />
       )}
-
-      {seccion === 'reparto' && verComo}
 
       {seccion === 'reparto' && forma !== 'renglones' && (
         <GananciasFormas

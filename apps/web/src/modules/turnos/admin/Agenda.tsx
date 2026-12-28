@@ -17,8 +17,9 @@
 // (el período, la vista y "Nuevo turno") y la grilla hasta abajo; si el horario es
 // corto, las horas se estiran para llenarla.
 //
-// El día se puede ver de otras tres formas (AgendaFormas.tsx), que cada persona elige
-// en "Ver como" y quedan guardadas. En el celular va siempre la grilla.
+// El día, la semana y el mes se pueden ver de otras tres formas (AgendaFormas.tsx y
+// AgendaPeriodo.tsx), que cada persona elige en "Ver como" y quedan guardadas: la misma vale
+// para los tres. En el celular va siempre la grilla.
 //
 // Las flechas mueven de a un día, una semana o un mes, y "Hoy" vuelve al día de
 // la demo. Tocar un espacio libre de una columna (del día o de la semana) abre
@@ -29,10 +30,11 @@
 // otra hora y a otro día en la semana, a otro día en el mes. Al soltarlo se
 // confirma (ConfirmarMover.tsx): mover le avisa al cliente.
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
-import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
+import { CalendarDays, ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { Sigla } from '@/design-system/reservas/piezas'
 import { ESTADO_TURNO, DIAS, DIAS_CORTOS, horaTxt, type Cliente, type EstadoTurno, type Recurso, type RubroTurnos } from '@/modules/turnos/datos'
 import { AgendaLibreta, AgendaPorEstado, AgendaTablero, CSS_AGENDA_FORMAS } from './AgendaFormas'
+import { CSS_AGENDA_PERIODO, LibretaMes, LibretaSemana, TableroMes, TableroSemana } from './AgendaPeriodo'
 import { useForma } from './VerComo'
 import { AHORA, diasAbiertos, extremos, tramosDelDia, type Semana, type Tramo } from '@/modules/turnos/horario'
 import { IconoRecurso } from './piezasPanel'
@@ -265,13 +267,15 @@ function bandasCerradas(tramos: Tramo[], desde: number, hasta: number): { a: num
 }
 
 export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada, clientes, puedeAgendar, editables, onMover, onAbrir, onNuevo, onMirar, onEstado, arriba }: Props) {
-  // La forma es del día: la semana y el mes tienen la suya.
-  const { forma, verComo } = useForma('agenda')
   const [vista, setVista] = useState<Vista>('dia')
+  // Lo que en el día y en la semana son columnas, en el mes es el calendario.
+  const { forma, verComo } = useForma('agenda', vista === 'mes' ? { rotulos: { columnas: { nombre: 'Calendario', Icono: CalendarDays } } } : undefined)
   const [dia, setDia] = useState(0)
   const [elegido, setElegido] = useState(recursos[0]?.id)
   const [enMes, setEnMes] = useState('todos')
-  const enForma = vista === 'dia' && forma !== 'columnas'
+  const enForma = forma !== 'columnas'
+  // La grilla de la semana es de una agenda por vez; en las demás formas (y en el mes) se pueden ver todas juntas.
+  const conTodos = vista === 'mes' || (vista === 'semana' && enForma)
   const [pxHora, setPxHora] = useState(PX_HORA_MIN)
   // Si el elegido ya no está (se sacó del equipo), se muestra el primero.
   const recursoMovil = recursos.some(r => r.id === elegido) ? elegido : recursos[0]?.id
@@ -294,6 +298,12 @@ export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada,
   // El día elegido en el mes, con sus turnos en orden: es lo que muestra el panel de al lado.
   const delDiaSel = vista === 'mes' ? delMes(dia).sort((a, b) => a.inicio - b.inicio) : []
 
+  // En las otras formas, los días de la semana o del mes que se miran.
+  const atiende = (d: number) => abre(d) && (filtroMes === 'todos' || jornada(filtroMes, d).length > 0)
+  const turnosDe = (d: number) => delMes(d).map(t => (t.dia === undefined ? { ...t, dia: d } : t))
+  const diasVista = !enForma || vista === 'dia' ? []
+    : (vista === 'semana' ? [0, 1, 2, 3, 4, 5, 6].map(i => lunes + i) : celdas.filter(d => mismoMes(d, dia))).filter(d => abre(d) || delMes(d).length > 0)
+
   const cols = vista === 'dia'
     ? recursos.map(r => ({ key: r.id, titulo: r.nombre, sub: r.rol, color: r.color, lista: turnos.filter(t => t.recursoId === r.id), recursoId: r.id, dia, esDia: false, tramos: jornada(r.id, dia) }))
     : vista === 'semana'
@@ -301,6 +311,7 @@ export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada,
       : []
 
   const aLaVista = vista === 'dia' ? turnos
+    : conTodos && vista === 'semana' ? diasVista.flatMap(turnosDe)
     : vista === 'semana' ? deLaSemana.flat().filter(t => t.recursoId === recursoMovil)
       : celdas.filter(d => mismoMes(d, dia)).flatMap(delMes)
   const activos = aLaVista.filter(t => t.estado !== 'cancelado')
@@ -374,6 +385,12 @@ export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada,
   const enMano = arrastre ?? propuesta
   const movible = (t: TurnoAgenda) => sePuedeMover(t) && editables.includes(t.recursoId)
 
+  const conQuien = recursos.length > 1 && (vista === 'dia' || filtroMes === 'todos')
+  const dePeriodo = {
+    rubro, dias: diasVista, turnosDe, atiende, recursos, conQuien, nombreCliente, puedeAgendar, editables, onAbrir, onEstado,
+    onNuevo: (pre: NuevoTurnoPre) => onNuevo({ ...pre, recursoId: filtroMes !== 'todos' ? filtroMes : undefined }),
+    onVerDia: (d: number) => { setDia(d); setVista('dia') },
+  }
   const deForma = { rubro, dia, recursos, turnos, jornada: (id: string) => jornada(id, dia), nombreCliente, puedeAgendar, editables, onAbrir, onNuevo, onEstado }
 
   const chip = (id: string, activo: boolean, contenido: ReactNode, onClick: () => void) => (
@@ -384,7 +401,7 @@ export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada,
 
   return (
     <div ref={raiz} className="rv-pagina tu-ag" data-suelta={enForma} data-arrastrando={!!arrastre} onClickCapture={alClic}>
-      <style>{CSS}{CSS_AGENDA_FORMAS}</style>
+      <style>{CSS}{CSS_AGENDA_FORMAS}{CSS_AGENDA_PERIODO}</style>
 
       <h1 className="rv-sr">Agenda</h1>
 
@@ -402,27 +419,29 @@ export default function Agenda({ rubro, semana, recursos, turnosDelDia, jornada,
           <b>{vista === 'dia' ? fechaLarga(dia) : vista === 'semana' ? rangoSemana(lunes, diasSemana[diasSemana.length - 1]) : mesTxt(dia)}</b>
           <span className="rv-num">{cerradoHoy ? 'Cerrado' : `${activos.length} turno${activos.length === 1 ? '' : 's'}`}</span>
         </span>
-        {puedeAgendar && <button type="button" onClick={() => onNuevo({ dia: Math.max(0, dia), recursoId: recursoMovil })} data-ayuda="turnos-nuevo" className="rv-btn rv-btn--primario rv-solo-compu"><Plus size={16} /> Nuevo turno</button>}
+        {puedeAgendar && <button type="button" onClick={() => onNuevo({ dia: Math.max(0, dia), recursoId: conTodos && enForma ? (filtroMes !== 'todos' ? filtroMes : undefined) : recursoMovil })} data-ayuda="turnos-nuevo" className="rv-btn rv-btn--primario rv-solo-compu"><Plus size={16} /> Nuevo turno</button>}
       </div>
 
-      {vista === 'dia' && verComo}
+      {verComo}
 
-      {/* A quién se mira: en celular para el día, siempre para la semana; en el mes, además, a todos juntos */}
+      {/* A quién se mira: en celular para el día, siempre para la semana; donde se puede, además, a todos juntos */}
       {recursos.length > 1 && (
-        <div key={vista === 'mes' ? 'mes' : 'agenda'} className={`ds-tira tu-ag-tira${vista === 'dia' ? ' tu-ag-movil' : ''}`} role="group" aria-label={vista === 'mes' ? 'De quién se ve el mes' : 'Qué agenda se ve'}>
-          {vista === 'mes' && chip('todos', filtroMes === 'todos', 'Todos', () => setEnMes('todos'))}
+        <div key={conTodos ? 'todos' : 'agenda'} className={`ds-tira tu-ag-tira${vista === 'dia' ? ' tu-ag-movil' : ''}`} role="group" aria-label={vista === 'mes' ? 'De quién se ve el mes' : conTodos ? 'De quién se ve la semana' : 'Qué agenda se ve'}>
+          {conTodos && chip('todos', filtroMes === 'todos', 'Todos', () => setEnMes('todos'))}
           {recursos.map(r => {
-            const activo = vista === 'mes' ? r.id === filtroMes : r.id === recursoMovil
-            return chip(r.id, activo, <><i aria-hidden style={{ background: r.color }} />{r.nombre}</>, () => (vista === 'mes' ? setEnMes(r.id) : setElegido(r.id)))
+            const activo = conTodos ? r.id === filtroMes : r.id === recursoMovil
+            return chip(r.id, activo, <><i aria-hidden style={{ background: r.color }} />{r.nombre}</>, () => (conTodos ? setEnMes(r.id) : setElegido(r.id)))
           })}
         </div>
       )}
 
       {enForma && <>
         {arriba}
-        {forma === 'tablero' ? <AgendaTablero {...deForma} desde={desde} hasta={hasta} />
-          : forma === 'libreta' ? <AgendaLibreta {...deForma} />
-            : <AgendaPorEstado {...deForma} />}
+        {forma === 'estados' ? <AgendaPorEstado key={vista} {...deForma} turnos={vista === 'dia' ? turnos : diasVista.flatMap(turnosDe)} conHoy={hoyALaVista} variosDias={vista !== 'dia'} conQuien={conQuien} />
+          : vista === 'dia' ? (forma === 'tablero' ? <AgendaTablero {...deForma} desde={desde} hasta={hasta} /> : <AgendaLibreta {...deForma} />)
+          : diasVista.length === 0 ? <div className="tuf-pieza"><p className="tuf-vacio">No hay días de atención en este período.</p></div>
+          : forma === 'tablero' ? (vista === 'semana' ? <TableroSemana {...dePeriodo} /> : <TableroMes {...dePeriodo} />)
+          : vista === 'semana' ? <LibretaSemana {...dePeriodo} /> : <LibretaMes {...dePeriodo} />}
       </>}
 
       {!enForma && <div className="rv-card tu-ag-cuerpo" data-vista={vista}>

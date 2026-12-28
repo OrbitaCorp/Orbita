@@ -1,12 +1,13 @@
 // Ganancias → Métricas: los números de una persona (los propios, para quien atiende) o de todo el negocio, contra la
 // misma cantidad de días del período anterior. El dueño elige a quién mirar y abajo compara al equipo en una tabla.
-import { useState } from 'react'
+import { useState, type ComponentProps } from 'react'
 import { ColumnChart } from '@/design-system/components/Chart'
 import { Kpi, Vacio } from '@/design-system/reservas/piezas'
 import type { Recurso } from '@/modules/turnos/datos'
 import type { Tramo } from '@/modules/turnos/horario'
 import { Selector } from './configuracion/ui'
 import { Barra } from './piezasPanel'
+import type { FormaDe } from './formas'
 import { fechaCorta, type TurnoAgenda } from '../datos/agenda'
 import { plata, rangoDe, type Periodo, type Persona } from '../datos/equipo'
 import { metricasDe, rangoPrevio, variacion } from '../datos/metricas'
@@ -16,6 +17,8 @@ const CSS = `
   .tu-met-serv { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 12px; font-size: 13.5px; padding: 9px 0; }
   .tu-met-serv b { font-weight: 500; color: var(--color-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tu-met-serv > .tu-barra { grid-column: 1 / -1; }
+  /* En la libreta, el gráfico va al pie, de lado a lado. */
+  .tuf-hoja.tu-met-pie { grid-column: 1 / -1; border-left: none; border-top: 1px solid var(--color-border-strong); }
   .tu-met-scroll { overflow-x: auto; }
   .tu-met-tabla { width: 100%; border-collapse: collapse; font-size: 13.5px; min-width: 620px; }
   .tu-met-tabla th, .tu-met-tabla td { padding: 11px 12px; text-align: right; border-top: 1px solid var(--color-border); white-space: nowrap; }
@@ -41,6 +44,7 @@ const TODOS = 'todos'
 const COLUMNAS = ['Atendidos', 'Facturado', 'Por turno', 'Ocupación', 'Vuelven', 'Ausencias']
 
 interface Props {
+  forma?: FormaDe<'ganancias'>
   propio: boolean
   periodo: Periodo
   personas: Persona[]
@@ -50,7 +54,7 @@ interface Props {
   visitas: (clienteId: string) => number
 }
 
-export default function MetricasTurnos({ propio, periodo, personas, recursos, turnosDelDia, jornada, visitas }: Props) {
+export default function MetricasTurnos({ forma = 'renglones', propio, periodo, personas, recursos, turnosDelDia, jornada, visitas }: Props) {
   const conAgenda = personas.filter(p => p.recursoId)
   const [elegida, setElegida] = useState(TODOS)
   const quien = propio ? conAgenda[0] : conAgenda.find(p => p.id === elegida)
@@ -68,46 +72,67 @@ export default function MetricasTurnos({ propio, periodo, personas, recursos, tu
   const masPedido = m.servicios[0]
   const hayTurnos = m.atendidos + m.ausentes + m.cancelados > 0
 
-  return (
+  const libreta = forma === 'libreta'
+  const numeros: { label: string; valor: string | number; delta?: ComponentProps<typeof Kpi>['delta']; nota?: string }[] = [
+    { label: 'Facturado', valor: plata(m.facturado), delta: delta(m.facturado, antes?.facturado) },
+    { label: 'Turnos atendidos', valor: m.atendidos, delta: delta(m.atendidos, antes?.atendidos) },
+    { label: 'Promedio por turno', valor: m.atendidos ? plata(m.promedio) : '—', delta: delta(m.promedio, antes?.promedio) },
+    { label: 'Ocupación', valor: m.ocupacion === null ? '—' : pct(m.ocupacion), delta: puntos(m.ocupacion, antes?.ocupacion) },
+    { label: 'Clientes que vuelven', valor: m.clientes ? pct(m.vuelven / m.clientes) : '—', nota: m.clientes ? `${m.vuelven} de ${m.clientes}` : undefined },
+    { label: 'Ausencias', valor: m.ausentes, delta: puntos(m.tasaAusencias, antes?.tasaAusencias, true) },
+  ]
+  const porDia = (
     <>
+      <h2 className="rv-h2">Facturado por día</h2>
+      <p className="rv-ayuda" style={{ margin: '3px 0 14px' }}>{m.mejorDia && `Tu mejor día: ${m.mejorDia.toLowerCase()}`}</p>
+      {m.dias.length > 1
+        ? <ColumnChart values={m.dias.map(d => d.facturado)} labels={m.dias.map(d => fechaCorta(d.dia))} formatValue={plata} valueName="Facturado" maxLabels={7} />
+        : <p className="rv-ayuda" style={{ margin: 0 }}>Elegí la semana o el mes para ver un día al lado del otro.</p>}
+    </>
+  )
+  const pedidos = masPedido ? m.servicios.slice(0, 6).map(s => (
+    <div key={s.nombre} className="tu-met-serv">
+      <b title={s.nombre}>{s.nombre}</b>
+      <span className="rv-num">{s.cantidad} · {plata(s.total)}</span>
+      <Barra valor={s.cantidad / masPedido.cantidad} label={`${s.nombre}: ${s.cantidad} turnos`} />
+    </div>
+  )) : <p className="rv-ayuda" style={{ margin: 0 }}>Todavía no hay turnos atendidos en este período.</p>
+  const tituloPedidos = `Lo que más ${propio ? 'te piden' : 'se pide'}`
+
+  return (
+    <div className={forma === 'tablero' ? 'tuf-tablero' : undefined}>
       <style>{CSS}</style>
       {!propio && conAgenda.length > 1 && (
         <Selector label="De quién" valor={elegida} onChange={setElegida} style={{ maxWidth: 280 }}
           opciones={[{ id: TODOS, label: 'Todo el negocio' }, ...conAgenda.map(p => ({ id: p.id, label: p.nombre }))]} />
       )}
-      <div className="rv-kpis">
-        <Kpi label="Facturado" valor={plata(m.facturado)} delta={delta(m.facturado, antes?.facturado)} />
-        <Kpi label="Turnos atendidos" valor={m.atendidos} delta={delta(m.atendidos, antes?.atendidos)} />
-        <Kpi label="Promedio por turno" valor={m.atendidos ? plata(m.promedio) : '—'} delta={delta(m.promedio, antes?.promedio)} />
-        <Kpi label="Ocupación" valor={m.ocupacion === null ? '—' : pct(m.ocupacion)} delta={puntos(m.ocupacion, antes?.ocupacion)} />
-        <Kpi label="Clientes que vuelven" valor={m.clientes ? pct(m.vuelven / m.clientes) : '—'} nota={m.clientes ? `${m.vuelven} de ${m.clientes}` : undefined} />
-        <Kpi label="Ausencias" valor={m.ausentes} delta={puntos(m.tasaAusencias, antes?.tasaAusencias, true)} />
-      </div>
-
-      {hayTurnos && (
-        <div className="tu-met-cols">
-          <section className="rv-card rv-card--pad" aria-label="Facturado por día">
-            <h2 className="rv-h2">Facturado por día</h2>
-            <p className="rv-ayuda" style={{ margin: '3px 0 14px' }}>{m.mejorDia && `Tu mejor día: ${m.mejorDia.toLowerCase()}`}</p>
-            {m.dias.length > 1
-              ? <ColumnChart values={m.dias.map(d => d.facturado)} labels={m.dias.map(d => fechaCorta(d.dia))} formatValue={plata} valueName="Facturado" maxLabels={7} />
-              : <p className="rv-ayuda" style={{ margin: 0 }}>Elegí la semana o el mes para ver un día al lado del otro.</p>}
-          </section>
-          <section className="rv-card rv-card--pad" aria-label="Lo que más se pide">
-            <h2 className="rv-h2" style={{ marginBottom: 6 }}>Lo que más {propio ? 'te piden' : 'se pide'}</h2>
-            {masPedido ? m.servicios.slice(0, 6).map(s => (
-              <div key={s.nombre} className="tu-met-serv">
-                <b title={s.nombre}>{s.nombre}</b>
-                <span className="rv-num">{s.cantidad} · {plata(s.total)}</span>
-                <Barra valor={s.cantidad / masPedido.cantidad} label={`${s.nombre}: ${s.cantidad} turnos`} />
+      {libreta ? (
+        <div className="tuf-libreta">
+          <section className="tuf-hoja">
+            <h2>Los números</h2>
+            {numeros.map(n => (
+              <div key={n.label} className="tuf-linea">
+                <span className="tuf-crece" style={{ fontWeight: 400, color: 'var(--color-body)' }}>{n.label}</span>
+                {n.nota && <span className="tuf-est rv-num">{n.nota}</span>}
+                <b className="rv-num">{n.valor}</b>
               </div>
-            )) : <p className="rv-ayuda" style={{ margin: 0 }}>Todavía no hay turnos atendidos en este período.</p>}
+            ))}
           </section>
+          <section className="tuf-hoja"><h2>{tituloPedidos}</h2>{pedidos}</section>
+          {hayTurnos && <section className="tuf-hoja tu-met-pie" aria-label="Facturado por día">{porDia}</section>}
         </div>
-      )}
+      ) : <>
+        <div className="rv-kpis">{numeros.map(n => <Kpi key={n.label} label={n.label} valor={n.valor} delta={n.delta} nota={n.nota} />)}</div>
+        {hayTurnos && (
+          <div className="tu-met-cols">
+            <section className="rv-card rv-card--pad" aria-label="Facturado por día">{porDia}</section>
+            <section className="rv-card rv-card--pad" aria-label={tituloPedidos}><h2 className="rv-h2" style={{ marginBottom: 6 }}>{tituloPedidos}</h2>{pedidos}</section>
+          </div>
+        )}
+      </>}
 
       {!propio && conAgenda.length > 1 && (
-        <section className="rv-card rv-card--pad" style={{ marginTop: 16 }} aria-label="El equipo, lado a lado">
+        <section className={libreta ? 'tuf-pieza' : 'rv-card rv-card--pad'} style={{ marginTop: 16 }} aria-label="El equipo, lado a lado">
           <h2 className="rv-h2" style={{ marginBottom: 8 }}>El equipo, lado a lado</h2>
           <div className="tu-met-scroll">
             <table className="tu-met-tabla">
@@ -130,6 +155,6 @@ export default function MetricasTurnos({ propio, periodo, personas, recursos, tu
           </div>
         </section>
       )}
-    </>
+    </div>
   )
 }

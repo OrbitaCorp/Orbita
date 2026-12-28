@@ -1,13 +1,14 @@
-// Las otras formas de ver un día en la Agenda, además de las columnas (Agenda.tsx): el tablero
+// Las otras formas de ver la Agenda, además de las columnas (Agenda.tsx): el tablero
 // (cómo está cada uno ahora y el día en una línea), la libreta (la mañana y la tarde, como en
 // papel) y por estado (qué hay que confirmar, quién está y quién ya se fue). Son los mismos
-// turnos: tocar uno abre su detalle, y mover arrastrando queda para las columnas.
+// turnos: tocar uno abre su detalle, y mover arrastrando queda para las columnas. Acá están las
+// de un día y "Por estado", que sirve también para la semana y el mes; el resto, en AgendaPeriodo.tsx.
 import { Fragment, useState } from 'react'
 import { ESTADO_TURNO, horaTxt, type EstadoTurno, type Recurso, type RubroTurnos } from '../datos'
 import { AHORA, type Tramo } from '../horario'
 import { SLOT, horariosLibres, type NuevoTurnoPre, type TurnoAgenda } from '../datos/agenda'
 import { huecoEn } from '../datos/arrastre'
-import { ahoraYDespues, columnaDe, enCursoTxt, enOrden, nombreCorto, pasoSiguiente, ratosLibres, ratosTxt, type ColumnaEstado } from '../datos/dia'
+import { ahoraYDespues, columnaDe, diaTxt, enCursoTxt, enOrden, enOrdenDeDias, nombreCorto, pasoSiguiente, ratosLibres, ratosTxt, type ColumnaEstado } from '../datos/dia'
 
 /** Lo mínimo que mide una hora en la línea del tablero. */
 const PX_HORA = 88
@@ -83,8 +84,24 @@ interface Props {
   onEstado: (t: TurnoAgenda, estado: EstadoTurno) => Promise<void>
 }
 
+export type OnEstado = Props['onEstado']
+export const turnosTxt = (n: number) => `${n} turno${n === 1 ? '' : 's'}`
+
+/** Un turno escrito en un renglón: la hora, quién, cómo viene (si no es lo normal) y con quién. */
+export function LineaTurno({ turno: t, rubro, nombre, con, onAbrir, compacta = false }: { turno: TurnoAgenda; rubro: RubroTurnos; nombre: string; con?: string; onAbrir: (t: TurnoAgenda) => void; /** Sin las palabras del estado: donde hay poco lugar. */ compacta?: boolean }) {
+  const est = t.estado === 'en-curso' ? enCursoTxt(rubro) : t.estado === 'pendiente' ? 'Falta confirmar' : t.estado === 'confirmado' ? '' : ESTADO_TURNO[t.estado].label
+  return (
+    <button type="button" className="tuf-linea" data-estado={columnaDe(t.estado) ?? 'cancelado'} onClick={() => onAbrir(t)} title={compacta && est ? est : undefined} aria-label={compacta ? `${horaTxt(t.inicio)}, ${nombre}${est ? `, ${est}` : ''}` : undefined}>
+      <span className="tu-lib-hora rv-num">{horaTxt(t.inicio)}</span>
+      <span className="tuf-crece">{nombre}</span>
+      {est && !compacta && <span className="tuf-est">{est}</span>}
+      {con && <span className="tu-lib-con">{nombreCorto(con, rubro.modo === 'profesional')}</span>}
+    </button>
+  )
+}
+
 /** El botón que pasa un turno al estado que sigue. Se apaga mientras se guarda. */
-function Paso({ turno, className, nombre, onEstado }: { turno: TurnoAgenda; className: string; nombre: string; onEstado: Props['onEstado'] }) {
+export function Paso({ turno, className, nombre, onEstado }: { turno: TurnoAgenda; className: string; nombre: string; onEstado: OnEstado }) {
   const [guardando, setGuardando] = useState(false)
   const paso = pasoSiguiente(turno)
   if (!paso) return null
@@ -114,7 +131,7 @@ export function AgendaTablero({ rubro, dia, recursos, turnos, jornada, nombreCli
           const suyos = enLinea.filter(t => t.recursoId === r.id).length
           const cierra = jornada(r.id).length === 0
           const abre = ahora ?? sigue
-          const cuantos = `${suyos} turno${suyos === 1 ? '' : 's'}`
+          const cuantos = turnosTxt(suyos)
           const dentro = (
             <>
               <span><span>{ahora && esPersona ? `${corto} está con` : corto}</span>{ahora && <span className="rv-num">hasta {horaTxt(ahora.inicio + ahora.duracion)}</span>}</span>
@@ -214,7 +231,6 @@ export function AgendaTablero({ rubro, dia, recursos, turnos, jornada, nombreCli
 }
 
 export function AgendaLibreta({ rubro, dia, recursos, turnos, nombreCliente, puedeAgendar, onAbrir, onNuevo }: Props) {
-  const esPersona = rubro.modo === 'profesional'
   const orden = enOrden(turnos)
   const hojas = [
     { titulo: 'Mañana', lista: orden.filter(t => t.inicio < TARDE), quedaDia: dia > 0 || (dia === 0 && AHORA < TARDE) },
@@ -226,18 +242,7 @@ export function AgendaLibreta({ rubro, dia, recursos, turnos, nombreCliente, pue
         <section key={h.titulo} className="tuf-hoja">
           <h2>{h.titulo}</h2>
           {h.lista.length === 0 && <p className="tuf-vacio">Sin turnos.</p>}
-          {h.lista.map(t => {
-            const col = columnaDe(t.estado)
-            const est = t.estado === 'en-curso' ? enCursoTxt(rubro) : t.estado === 'pendiente' ? 'Falta confirmar' : t.estado === 'confirmado' ? '' : ESTADO_TURNO[t.estado].label
-            return (
-              <button key={t.id} type="button" className="tuf-linea" data-estado={col ?? 'cancelado'} onClick={() => onAbrir(t)}>
-                <span className="tu-lib-hora rv-num">{horaTxt(t.inicio)}</span>
-                <span className="tuf-crece">{nombreCliente(t.clienteId)}</span>
-                {est && <span className="tuf-est">{est}</span>}
-                {recursos.length > 1 && <span className="tu-lib-con">{nombreCorto(recursos.find(r => r.id === t.recursoId)?.nombre ?? '', esPersona)}</span>}
-              </button>
-            )
-          })}
+          {h.lista.map(t => <LineaTurno key={t.id} turno={t} rubro={rubro} nombre={nombreCliente(t.clienteId)} con={recursos.length > 1 ? recursos.find(r => r.id === t.recursoId)?.nombre : undefined} onAbrir={onAbrir} />)}
           {puedeAgendar && h.quedaDia && <button type="button" className="tuf-sumar" onClick={() => onNuevo({ dia })}>Anotar otro turno</button>}
         </section>
       ))}
@@ -245,33 +250,42 @@ export function AgendaLibreta({ rubro, dia, recursos, turnos, nombreCliente, pue
   )
 }
 
-export function AgendaPorEstado({ rubro, dia, recursos, turnos, nombreCliente, editables, onAbrir, onEstado }: Props) {
+/** Hasta cuántos turnos por columna se ven sin tocar nada: en un mes son cientos. */
+const POR_COLUMNA = 12
+
+/** Sirve para un día, una semana o un mes: `turnos` son los de todo lo que se mira. */
+export function AgendaPorEstado({ rubro, conHoy, variosDias = false, conQuien, recursos, turnos, nombreCliente, editables, onAbrir, onEstado }:
+  Pick<Props, 'rubro' | 'recursos' | 'turnos' | 'nombreCliente' | 'editables' | 'onAbrir' | 'onEstado'> & { /** Hoy está entre los días que se miran. */ conHoy: boolean; /** Cada turno dice de qué día es. */ variosDias?: boolean; conQuien: boolean }) {
   const esPersona = rubro.modo === 'profesional'
-  const orden = enOrden(turnos)
+  const [enteras, setEnteras] = useState<ColumnaEstado[]>([])
+  const orden = enOrdenDeDias(turnos)
   const columnas: { id: ColumnaEstado; titulo: string }[] = [
     { id: 'falta', titulo: 'Falta confirmar' },
     { id: 'confirmado', titulo: 'Confirmados' },
     // Solo hoy hay alguien siendo atendido.
-    ...(dia === 0 ? [{ id: 'ahora' as const, titulo: enCursoTxt(rubro) }] : []),
+    ...(conHoy ? [{ id: 'ahora' as const, titulo: enCursoTxt(rubro) }] : []),
     { id: 'listo', titulo: 'Atendidos' },
   ]
   return (
     <div className="tu-est">
       {columnas.map(c => {
-        const lista = orden.filter(t => columnaDe(t.estado) === c.id)
+        const suyos = orden.filter(t => columnaDe(t.estado) === c.id)
+        // De varios días, los últimos que se atendieron van primero.
+        const lista = variosDias && c.id === 'listo' ? suyos.reverse() : suyos
+        const entera = enteras.includes(c.id)
         return (
           <section key={c.id} className="tuf-pieza" aria-label={c.titulo}>
             <div className="tu-est-cab"><h2>{c.titulo}</h2><span className="rv-num">{lista.length}</span></div>
             {lista.length > 0 && (
               <ul>
-                {lista.map(t => {
+                {(entera ? lista : lista.slice(0, POR_COLUMNA)).map(t => {
                   const nombre = nombreCliente(t.clienteId)
                   const con = nombreCorto(recursos.find(r => r.id === t.recursoId)?.nombre ?? '', esPersona)
                   return (
                     <li key={t.id}>
                       <button type="button" onClick={() => onAbrir(t)}>
                         <b>{nombre}</b>
-                        <small><span className="rv-num">{horaTxt(t.inicio)}</span>{t.estado === 'ausente' ? ' · no vino' : recursos.length > 1 ? ` ${esPersona ? 'con' : 'en'} ${con}` : ` · ${t.servicio}`}</small>
+                        <small><span className="rv-num">{variosDias && `${diaTxt(t.dia ?? 0)} · `}{horaTxt(t.inicio)}</span>{t.estado === 'ausente' ? ' · no vino' : conQuien ? ` ${esPersona ? 'con' : 'en'} ${con}` : ` · ${t.servicio}`}</small>
                       </button>
                       {editables.includes(t.recursoId) && <Paso turno={t} className="tu-est-paso" nombre={nombre} onEstado={onEstado} />}
                     </li>
@@ -279,6 +293,7 @@ export function AgendaPorEstado({ rubro, dia, recursos, turnos, nombreCliente, e
                 })}
               </ul>
             )}
+            {lista.length > POR_COLUMNA && <button type="button" className="tuf-sumar" aria-expanded={entera} onClick={() => setEnteras(e => (entera ? e.filter(x => x !== c.id) : [...e, c.id]))}>{entera ? 'Ver menos' : `Ver los ${lista.length}`}</button>}
           </section>
         )
       })}

@@ -19,8 +19,6 @@ export const CSS_GANANCIAS_FORMAS = `
   .tu-gf-persona > b { font-size: 26px; line-height: 1.15; font-weight: 650; letter-spacing: -0.02em; color: var(--color-text); }
   .tu-gf-persona > span:last-child { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; font-size: 13.5px; color: var(--color-muted); }
   .tu-gf-persona strong { font-weight: 600; color: var(--chip-primary-fg); }
-  /* Lo que ya venía en tarjetas con borde toma la superficie del tablero. */
-  .tu-gf .rv-card { border: none; border-radius: 18px; background: var(--tuf-pieza); }
   .tu-gf-total { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; padding: 16px 6px 0; font-size: 14.5px; color: var(--color-body); }
   .tu-gf-total > b { font-size: 23px; font-weight: 650; letter-spacing: -0.015em; color: var(--color-text); }
   .tu-gf-hoja { display: flex; flex-direction: column; }
@@ -89,7 +87,7 @@ export function GananciasFormas({ forma, entradas, facturado, turnos, cobrado, q
   }
 
   return (
-    <div className="tu-gf">
+    <div className="tu-gf tuf-tablero">
       <div className="tu-gf-arriba">
         <section className="tuf-pieza" aria-label="Facturado">
           <span className="tu-gf-rotulo">Facturado</span>

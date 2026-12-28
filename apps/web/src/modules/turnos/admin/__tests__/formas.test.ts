@@ -1,4 +1,5 @@
 // "Ver como": qué se guarda, y que todas las formas de un módulo muestren lo mismo.
+import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -6,10 +7,14 @@ import { RUBROS_TURNOS, esSalud, rubroPorKey, type Cliente } from '../../datos'
 import { fijarReloj } from '../../horario'
 import type { TurnoAgenda } from '../../datos/agenda'
 import { agruparClientes, diasSinVenir, porLetra } from '../../datos/clientes'
-import { ahoraYDespues, nombreCorto, pasoSiguiente, ratosLibres, ratosTxt } from '../../datos/dia'
+import { ahoraYDespues, diaTxt, enOrdenDeDias, mitades, nombreCorto, nombresTxt, pasoSiguiente, porSemana, ratosLibres, ratosTxt } from '../../datos/dia'
 import { entradasDe } from '../../datos/equipo'
 import { BENEFICIOS_INICIALES, POLITICA_INICIAL } from '../../datos/negocio'
 import { AgendaLibreta, AgendaPorEstado, AgendaTablero } from '../AgendaFormas'
+import { LibretaMes, LibretaSemana, TableroMes, TableroSemana, type PropsPeriodo } from '../AgendaPeriodo'
+import GastosTurnos from '../GastosTurnos'
+import MetricasTurnos from '../MetricasTurnos'
+import RolesPermisos from '../Roles'
 import { gruposDeReglas, type CtxReglas, type Regla, type Reglas } from '../configuracion/reglas'
 import { ReglasFormas } from '../configuracion/ReglasFormas'
 import { FORMAS_DE, claveDeFormas, parsearFormas } from '../formas'
@@ -77,16 +82,83 @@ describe('el día', () => {
     const lib = texto(renderToStaticMarkup(createElement(AgendaLibreta, props)))
     for (const id of 'ABCDE') expect(lib).toContain(`Cliente ${id}`)
     expect(lib).toContain('Mañana')
-    const est = texto(renderToStaticMarkup(createElement(AgendaPorEstado, props)))
+    const est = texto(renderToStaticMarkup(createElement(AgendaPorEstado, { ...props, conHoy: true, conQuien: false })))
     for (const id of 'ABCD') expect(est).toContain(`Cliente ${id}`)
     expect(est).not.toContain('Cliente E')
     expect(est).toContain('En el sillón 1')
   })
   it('sin permiso no ofrece nada para tocar de un paso', () => {
     const sin = { ...props, editables: [], puedeAgendar: false }
-    expect(texto(renderToStaticMarkup(createElement(AgendaPorEstado, sin)))).not.toContain('Atendido ')
+    expect(texto(renderToStaticMarkup(createElement(AgendaPorEstado, { ...sin, conHoy: true, conQuien: false })))).not.toContain('Atendido ')
     expect(texto(renderToStaticMarkup(createElement(AgendaTablero, { ...sin, desde: 540, hasta: 1080 })))).not.toContain('Dar turno')
     expect(texto(renderToStaticMarkup(createElement(AgendaLibreta, sin)))).not.toContain('Anotar')
+  })
+})
+
+describe('la semana y el mes', () => {
+  // Hoy es sábado 5: el lunes de esa semana es el 30/11 (-5).
+  const porDia = new Map([[-5, [turno('a', 600, 'completado', { dia: -5 })]], [0, [turno('b', 540, 'completado', { dia: 0 }), turno('c', 700, 'confirmado', { dia: 0 })]], [2, [turno('d', 600, 'pendiente', { dia: 2 }), turno('e', 660, 'cancelado', { dia: 2 })]]])
+  const base: PropsPeriodo = {
+    rubro: rubroPorKey('barberia'), dias: [-5, -4, 0, 2], turnosDe: d => porDia.get(d) ?? [], atiende: d => d !== -4, conQuien: true,
+    recursos: [{ id: 'r1', nombre: 'Lucas Díaz', rol: 'Barbero', color: '#3B82F6', horario: '', dias: '', atiende: [] }],
+    nombreCliente: id => `Cliente ${id.toUpperCase()}`, puedeAgendar: true, editables: ['r1'], onAbrir: () => {}, onNuevo: () => {}, onEstado: async () => {}, onVerDia: () => {},
+  }
+  const ver = (C: (p: PropsPeriodo) => ReturnType<typeof TableroSemana>, p = base) => texto(renderToStaticMarkup(createElement(C, p)))
+
+  it('los días', () => {
+    expect([diaTxt(0), diaTxt(-5), diaTxt(2)]).toEqual(['Hoy', 'Lun 30', 'Lun 7'])
+    expect(porSemana([-4, -3, 0, 1, 2, 9])).toEqual([[-4, -3, 0, 1], [2], [9]])
+    expect([mitades([1, 2, 3]), mitades([1]), mitades([])]).toEqual([[[1, 2], [3]], [[1]], []])
+    expect([nombresTxt(['Ana']), nombresTxt(['Ana', 'Beto']), nombresTxt(['Ana', 'Beto', 'Caro', 'Dani', 'Ema'])]).toEqual(['Ana', 'Ana y Beto', 'Ana, Beto, Caro y 2 más'])
+    expect(enOrdenDeDias([...porDia.values()].flat().reverse()).map(t => t.id).join('')).toBe('abcde')
+  })
+  it('tablero de la semana: hoy empieza por lo que falta, y lo que hay que confirmar va aparte', () => {
+    const t = ver(TableroSemana)
+    for (const x of ['Hoy 2 turnos', 'Cliente C', 'Ver los 2', 'No atiende.', 'Falta confirmar', 'Lun 7 · 10:00', 'Confirmar']) expect(t).toContain(x)
+    expect(t).not.toContain('Cliente B')
+    expect(t).not.toContain('Cliente E')
+  })
+  it('libreta de la semana: están todos, día por día', () => {
+    const t = ver(LibretaSemana)
+    for (const id of 'ABCDE') expect(t).toContain(`Cliente ${id}`)
+    expect(t).toContain('Lunes 30')
+    expect(t.match(/Anotar otro turno/g)).toHaveLength(2) // hoy y el lunes que viene: lo que pasó no se anota
+  })
+  it('el mes, por semana o en dos hojas, dice cuántos hay cada día', () => {
+    const tab = ver(TableroMes), lib = ver(LibretaMes)
+    for (const t of [tab, lib]) for (const d of ['Lun 30', 'Mar 1', 'Hoy', 'Lun 7']) expect(t).toContain(d)
+    expect(tab).toContain('Del 30 al 5 3 turnos')
+    expect(lib).toContain('No atiende')
+  })
+  it('por estado dice de qué día es, y no larga cientos de turnos juntos', () => {
+    const muchos = Array.from({ length: 30 }, (_, i) => turno(`x${i}`, 600, 'confirmado', { dia: i + 1 }))
+    const t = texto(renderToStaticMarkup(createElement(AgendaPorEstado, { ...base, turnos: muchos, conHoy: false, variosDias: true, conQuien: true })))
+    expect(t).toContain('Dom 6 · 10:00 con Lucas')
+    expect(t).toContain('Ver los 30')
+    expect(t.match(/Cliente X/g)).toHaveLength(12)
+    expect(t).not.toContain('En el sillón')
+  })
+})
+
+describe('el selector no se pierde al cambiar de vista o de pestaña', () => {
+  const codigo = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')
+  // Sin DOM no se puede tocar un botón: se mira que nadie lo ate a una vista o a una sección.
+  it.each(['Agenda.tsx', 'Ganancias.tsx', 'Clientes.tsx', 'Espacios.tsx', 'configuracion/Reservas.tsx'])('%s: siempre', f => {
+    expect(codigo(f)).toMatch(/^\s*\{verComo\}\s*$/m)
+    expect(codigo(f)).not.toMatch(/(===|!==)[^\n]*&& verComo/)
+  })
+  it('Equipo: también en los roles', () => { expect(codigo('Equipo.tsx')).not.toMatch(/tab ===[^\n]*verComo/) })
+  it('los roles, los gastos y las métricas toman la forma', () => {
+    const roles = renderToStaticMarkup(createElement(RolesPermisos, { forma: 'tablero', rubro: rubroPorKey('barberia'), roles: [], personas: [], onGuardar: () => {}, onBorrar: () => {} }))
+    expect(roles).toContain('data-forma="tablero"')
+    const gastos = (forma: 'renglones' | 'tablero' | 'libreta') => renderToStaticMarkup(createElement(GastosTurnos, { forma, propio: false, solo: true, personas: [], movimientos: [], error: null, onReintentar: () => {}, rango: [-5, 0], base: { label: 'Facturaste', valor: 1000 }, descontados: new Set<string>(), puedeAnotar: true, onCrear: async () => true, onBorrar: () => {} }))
+    const metricas = (forma: 'renglones' | 'tablero' | 'libreta') => renderToStaticMarkup(createElement(MetricasTurnos, { forma, propio: false, periodo: 'semana', personas: [], recursos: [{ id: 'r1' }] as unknown as PropsPeriodo['recursos'], turnosDelDia: d => [turno(`t${d}`, 600, 'completado', { dia: d })], jornada: () => [], visitas: () => 1 }))
+    for (const ver of [gastos, metricas]) {
+      expect(ver('libreta')).toContain('class="tuf-libreta"')
+      expect(ver('tablero')).toContain('tuf-tablero')
+      expect(ver('renglones')).not.toMatch(/class="[^"]*tuf-(libreta|tablero)/)
+    }
+    for (const f of ['renglones', 'tablero', 'libreta'] as const) for (const x of ['Facturado', 'Turnos atendidos', 'Ocupación', 'Clientes que vuelven', 'Ausencias', 'Lo que más se pide', 'Facturado por día']) expect(texto(metricas(f)), f).toContain(x)
   })
 })
 

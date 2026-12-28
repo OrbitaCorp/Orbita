@@ -1,11 +1,40 @@
 // Cómo viene el día de cada agenda, para las otras formas de ver la Agenda (tablero, libreta y
 // por estado): quién está ahora, quién sigue, qué ratos quedan libres y en qué columna va cada turno.
-import { esSalud, horaTxt, type EstadoTurno, type RubroTurnos } from '../datos'
+import { DIAS_CORTOS, esSalud, horaTxt, type EstadoTurno, type RubroTurnos } from '../datos'
 import { AHORA, type Tramo } from '../horario'
-import { SLOT, type TurnoAgenda } from './agenda'
+import { SLOT, fechaDe, indiceDia, lunesDe, type TurnoAgenda } from './agenda'
 
 const porHora = (a: TurnoAgenda, b: TurnoAgenda) => a.inicio - b.inicio
 export const enOrden = (turnos: TurnoAgenda[]) => [...turnos].sort(porHora)
+/** De varios días: por día y, en cada uno, por hora. */
+export const enOrdenDeDias = (turnos: TurnoAgenda[]) => [...turnos].sort((a, b) => (a.dia ?? 0) - (b.dia ?? 0) || porHora(a, b))
+
+/** "Lun 22", o "Hoy": el día donde hay poco lugar. */
+export const diaTxt = (dia: number) => (dia === 0 ? 'Hoy' : `${DIAS_CORTOS[indiceDia(dia)]} ${fechaDe(dia).getDate()}`)
+
+/** Los días de un mes, separados por semana (de lunes a domingo). */
+export function porSemana(dias: number[]): number[][] {
+  const out: number[][] = []
+  for (const d of dias) {
+    const ultima = out[out.length - 1]
+    if (ultima && lunesDe(ultima[0]) === lunesDe(d)) ultima.push(d)
+    else out.push([d])
+  }
+  return out
+}
+
+/** Las dos hojas de la libreta. Con un solo día, una. */
+export function mitades<T>(lista: T[]): T[][] {
+  const medio = Math.ceil(lista.length / 2)
+  return [lista.slice(0, medio), lista.slice(medio)].filter(h => h.length > 0)
+}
+
+/** "Ana, Beto y 6 más". */
+export function nombresTxt(nombres: string[], cuantos = 3): string {
+  const mas = nombres.length - cuantos
+  if (mas > 0) return `${nombres.slice(0, cuantos).join(', ')} y ${mas} más`
+  return nombres.length > 1 ? `${nombres.slice(0, -1).join(', ')} y ${nombres[nombres.length - 1]}` : nombres[0] ?? ''
+}
 
 /** Los de una agenda: el que está pasando y el que viene. Fuera de hoy no hay "ahora", y el que viene es el primero. */
 export function ahoraYDespues(turnos: TurnoAgenda[], recursoId: string, dia: number): { ahora: TurnoAgenda | null; sigue: TurnoAgenda | null } {

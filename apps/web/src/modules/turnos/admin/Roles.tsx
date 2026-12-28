@@ -12,6 +12,7 @@ import { Campo, Selector } from './configuracion/ui'
 import { Borrar, ErrorCampo, Llave } from './piezasPanel'
 import { Modal } from '@/design-system/reservas/piezas'
 import { VerTutorial } from './TutorialTurnos'
+import type { FormaDe } from './formas'
 import { sinAcentos } from '../datos/agenda'
 import { PERMISOS_MINIMOS, normalizar, permisosDe, rolCambiado, rolDeFabrica, trabaDe, type Alcance, type Permiso, type Persona, type Rol, type VerComo } from '../datos/equipo'
 
@@ -21,15 +22,22 @@ const CSS = `
   .tu-rol-desc { font-size: 13px; line-height: 1.5; color: var(--color-muted); margin: 0; }
   .tu-rol-pie { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: auto; padding-top: 10px; }
 
-  /* Editor: un renglón por permiso, con su alcance a la derecha. */
-  /* En la compu, un renglón por rol: qué es, qué puede y quién lo tiene. */
-  @media (min-width: 1100px) {
-    .tu-rol-grid { gap: 0; grid-template-columns: minmax(0, 1fr); border: 1px solid var(--color-border); border-radius: var(--rv-r); background: var(--color-bg); }
-    .tu-rol { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(0, 2fr) minmax(0, 1fr) 230px; gap: 28px; align-items: center; min-height: 76px; padding: 14px 20px; border: 0; border-top: 1px solid var(--color-border); border-radius: 0; background: none; }
-    .tu-rol:first-child { border-top-color: transparent; }
-    .tu-rol-gente { color: var(--color-body); }
-    .tu-rol-pie { margin: 0; padding: 0; justify-content: flex-end; }
+  .tu-rol-grid[data-forma='tablero'] > .tu-rol { padding: 20px 22px; border: none; border-radius: 18px; background: var(--tuf-pieza); }
+  /* En renglones, en la compu: qué es, qué puede y quién lo tiene. Con poco ancho, quién lo tiene va debajo. */
+  @media (min-width: 769px) {
+    .tu-rol-grid[data-forma='renglones'] { gap: 0; grid-template-columns: minmax(0, 1fr); border: 1px solid var(--color-border); border-radius: var(--rv-r); background: var(--color-bg); }
+    [data-forma='renglones'] > .tu-rol { display: grid; grid-template: 'rol puede pie' 'rol gente pie' / minmax(0, 1fr) minmax(0, 1.6fr) auto; gap: 2px 20px; align-items: center; min-height: 76px; padding: 14px 20px; border: 0; border-top: 1px solid var(--color-border); border-radius: 0; background: none; }
+    [data-forma='renglones'] > .tu-rol:first-child { border-top-color: transparent; }
+    [data-forma='renglones'] > .tu-rol > h3 { grid-area: rol; }
+    [data-forma='renglones'] > .tu-rol > .tu-rol-desc { grid-area: puede; }
+    [data-forma='renglones'] > .tu-rol > .tu-rol-gente { grid-area: gente; color: var(--color-body); }
+    [data-forma='renglones'] .tu-rol-pie { grid-area: pie; flex-direction: column; align-items: stretch; margin: 0; padding: 0; }
   }
+  @media (min-width: 1100px) {
+    [data-forma='renglones'] > .tu-rol { grid-template: 'rol puede gente pie' / minmax(180px, 1fr) minmax(0, 2fr) minmax(0, 1fr) 230px; gap: 28px; }
+    [data-forma='renglones'] .tu-rol-pie { flex-direction: row; align-items: center; justify-content: flex-end; }
+  }
+  /* Editor: un renglón por permiso, con su alcance a la derecha. */
   .tu-rol-grupo { margin-top: 18px; }
   .tu-rol-grupo > .rv-rotulo { display: block; margin-bottom: 4px; }
   .tu-rol-permiso { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-top: 1px solid var(--color-border); }
@@ -51,6 +59,7 @@ const CSS = `
 `
 
 interface Props {
+  forma?: FormaDe<'equipo'>
   rubro: RubroTurnos
   roles: Rol[]
   personas: Persona[]
@@ -62,14 +71,14 @@ interface Props {
 
 const NUEVO: Rol = { id: '', nombre: '', descripcion: '', deFabrica: false, atiende: false, permisos: PERMISOS_MINIMOS }
 
-export default function RolesPermisos({ rubro, roles, personas, onGuardar, onBorrar, onVerComo }: Props) {
+export default function RolesPermisos({ forma = 'renglones', rubro, roles, personas, onGuardar, onBorrar, onVerComo }: Props) {
   const [editando, setEditando] = useState<Rol | null>(null)
   const conRol = (id: string) => personas.filter(p => p.rolId === id)
 
   return (
     <>
       <style>{CSS}</style>
-      <div className="tu-rol-grid">
+      <div className="tu-rol-grid" data-forma={forma}>
         {roles.map(rol => {
           const gente = conRol(rol.id)
           return (

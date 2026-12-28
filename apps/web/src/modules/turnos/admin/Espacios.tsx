@@ -34,16 +34,22 @@ export const CSS_ESPACIOS = `
   @media (max-width: 480px) { .tu-eq-grid { grid-template-columns: minmax(0, 1fr); } }
   .tu-eq-grid[data-forma='tablero'] > .tu-eq-card { padding: 20px 22px; border: none; border-radius: 18px; background: var(--tuf-pieza); }
   .tu-eq-grid[data-forma='tablero'] .tu-eq-cab b { font-size: 17px; }
-  /* En renglones: quién, cuándo atiende, cómo cobra y qué se puede hacer. */
-  @media (min-width: 1100px) {
+  /* En renglones: quién, cuándo atiende, cómo cobra y qué se puede hacer. Con poco ancho, cómo cobra va debajo de cuándo atiende. */
+  @media (min-width: 769px) {
     .tu-eq-grid[data-forma='renglones'] { gap: 0; grid-template-columns: minmax(0, 1fr); border: 1px solid var(--color-border); border-radius: var(--rv-r); background: var(--color-bg); }
-    [data-forma='renglones'] > .tu-eq-card { display: grid; grid-template-columns: minmax(200px, 1.1fr) minmax(0, 1.5fr) minmax(0, 1.2fr) 230px; gap: 28px; align-items: center; min-height: 84px; padding: 14px 20px; border: 0; border-top: 1px solid var(--color-border); border-radius: 0; background: none; }
+    [data-forma='renglones'] > .tu-eq-card { display: grid; grid-template: 'quien medio pie' 'quien cobra pie' / minmax(0, 1fr) minmax(0, 1.3fr) auto; gap: 2px 20px; align-items: center; min-height: 84px; padding: 14px 20px; border: 0; border-top: 1px solid var(--color-border); border-radius: 0; background: none; }
     [data-forma='renglones'] > .tu-eq-card:first-child { border-top-color: transparent; }
-    [data-forma='renglones'] .tu-eq-cab { margin: 0; }
+    [data-forma='renglones'] .tu-eq-cab { grid-area: quien; margin: 0; }
+    [data-forma='renglones'] .tu-eq-medio { grid-area: medio; }
+    [data-forma='renglones'] .tu-eq-cobra { grid-area: cobra; }
     [data-forma='renglones'] :is(.tu-eq-medio > .tu-eq-linea:last-child, .tu-eq-cobra > .tu-eq-linea) { margin: 0; }
     [data-forma='renglones'] .tu-eq-medio > .tu-eq-linea + .tu-eq-linea { color: var(--color-muted); }
-    [data-forma='renglones'] .tu-eq-pie { margin: 0; padding: 0; justify-content: flex-end; }
+    [data-forma='renglones'] .tu-eq-pie { grid-area: pie; flex-direction: column; margin: 0; padding: 0; }
     [data-forma='renglones'] .tu-eq-pie > .rv-btn { flex: 0 1 auto; }
+  }
+  @media (min-width: 1100px) {
+    [data-forma='renglones'] > .tu-eq-card { grid-template: 'quien medio cobra pie' / minmax(200px, 1.1fr) minmax(0, 1.5fr) minmax(0, 1.2fr) 230px; gap: 28px; }
+    [data-forma='renglones'] .tu-eq-pie { flex-direction: row; justify-content: flex-end; }
   }
 `
 

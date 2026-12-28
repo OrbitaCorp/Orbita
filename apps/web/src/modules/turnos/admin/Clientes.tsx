@@ -159,7 +159,7 @@ export default function Clientes({ rubro, clientes, selId, onSel, proximo, proxi
   const [filtro, setFiltro] = useState<Filtro>('todos')
   // null: formulario cerrado; si no, el nombre con el que arranca.
   const [agregando, setAgregando] = useState<string | null>(alta ? '' : null)
-  const { forma, verComo } = useForma('clientes')
+  const { forma, verComo } = useForma('clientes', { alCambiar: () => onSel(null) })
   // Al lado de la lista entra solo con los renglones.
   const alLado = useAnchoDesde(1440) && forma === 'renglones'
   const salud = esSalud(rubro)

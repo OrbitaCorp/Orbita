@@ -6,6 +6,7 @@ import { useState } from 'react'
 import { Plus } from 'lucide-react'
 import { Modal, Vacio } from '@/design-system/reservas/piezas'
 import { VerTutorial } from './TutorialTurnos'
+import type { FormaDe } from './formas'
 import { diasEntre, fechaNumerica } from '@/lib/reservas/fechas'
 import { Campo, Dos, Rotulo, Segmentado, Selector } from './configuracion/ui'
 import { DatoFila, ErrorCampo } from './piezasPanel'
@@ -27,6 +28,7 @@ const CSS = `
 const A_LA_VISTA = 12
 
 interface Props {
+  forma?: FormaDe<'ganancias'>
   propio: boolean
   /** Atiende solo: sin adelantos. */
   solo: boolean
@@ -48,7 +50,7 @@ interface Props {
   alta?: boolean
 }
 
-export default function GastosTurnos({ propio, solo, personas, movimientos, error, onReintentar, rango: [desde, hasta], base, descontados, puedeAnotar, onCrear, onBorrar, alta = false }: Props) {
+export default function GastosTurnos({ forma = 'renglones', propio, solo, personas, movimientos, error, onReintentar, rango: [desde, hasta], base, descontados, puedeAnotar, onCrear, onBorrar, alta = false }: Props) {
   const [nuevo, setNuevo] = useState(alta && puedeAnotar)
   const [todos, setTodos] = useState(false)
   const [aBorrar, setABorrar] = useState<string | null>(null)
@@ -66,10 +68,13 @@ export default function GastosTurnos({ propio, solo, personas, movimientos, erro
   const nombre = (id: string | null) => personas.find(p => p.id === id)?.nombre ?? 'alguien del equipo'
   const boton = puedeAnotar && <button type="button" className="rv-btn rv-btn--primario" onClick={() => setNuevo(true)}><Plus size={16} /> {propio || solo ? 'Anotar un gasto' : 'Anotar gasto o adelanto'}</button>
 
+  const hoja = forma === 'libreta' ? 'tuf-hoja' : 'rv-card rv-card--pad'
+
   return (
-    <div className="tu-gas-cols">
-      <style>{CSS}</style>
-      <section className="rv-card rv-card--pad" aria-label="Lo que queda">
+    <>
+    <style>{CSS}</style>
+    <div className={forma === 'libreta' ? 'tuf-libreta' : `tu-gas-cols${forma === 'tablero' ? ' tuf-tablero' : ''}`}>
+      <section className={hoja} aria-label="Lo que queda">
         <h2 className="rv-h2" style={{ marginBottom: 10 }}>{propio || solo ? 'Lo que te queda' : 'Lo que queda de verdad'}</h2>
         <DatoFila label={base.label}><span className="rv-num">{plata(base.valor)}</span></DatoFila>
         <DatoFila label={propio ? 'Tus gastos' : solo ? 'Gastos' : 'Gastos del negocio'}><span className="rv-num">{plata(-gastado)}</span></DatoFila>
@@ -82,7 +87,7 @@ export default function GastosTurnos({ propio, solo, personas, movimientos, erro
           : adelantos.length > 0 && <p className="rv-ayuda" style={{ margin: '14px 0 0' }}>Los adelantos no se restan acá: ya están en lo que le toca a cada uno.</p>}
       </section>
 
-      <section className="rv-card rv-card--pad" aria-label="Movimientos">
+      <section className={hoja} aria-label="Movimientos">
         <div className="rv-entre" style={{ marginBottom: 8 }}>
           <h2 className="rv-h2">{propio ? 'Tus gastos y adelantos' : solo ? 'Gastos' : 'Gastos y adelantos'}</h2>
           {lista.length > 0 && boton}
@@ -110,9 +115,9 @@ export default function GastosTurnos({ propio, solo, personas, movimientos, erro
           })}
         {lista.length > A_LA_VISTA && <button type="button" className="rv-btn rv-btn--sm rv-btn--fantasma" aria-expanded={todos} onClick={() => setTodos(t => !t)}>{todos ? 'Ver menos' : `Ver los ${lista.length}`}</button>}
       </section>
-
-      {nuevo && <NuevoMovimiento propio={propio} conAdelantos={!propio && !solo} personas={personas} onCerrar={() => setNuevo(false)} onCrear={onCrear} />}
     </div>
+    {nuevo && <NuevoMovimiento propio={propio} conAdelantos={!propio && !solo} personas={personas} onCerrar={() => setNuevo(false)} onCrear={onCrear} />}
+    </>
   )
 }
 
