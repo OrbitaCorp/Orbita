@@ -5,6 +5,7 @@ import { Card, Chip, ConfirmModal, Loader, ErrorBox, btnGhost, btnGhostSm, btnPr
 import { AVISO_RETOMO, BandejaWhatsapp } from './BandejaWhatsapp'
 import { CaptacionWhatsapp } from './CaptacionWhatsapp'
 import { Cuenta } from './contenidoUi'
+import type { CharlaPedida } from './avisos/datos'
 
 // Marketing → WhatsApp: el número de WhatsApp de Órbita y Orbi atendiéndolo (apps/api/src/marketing/whatsapp-ventas).
 //
@@ -48,7 +49,7 @@ function Interruptor({ marcado, onChange, texto, detalle, deshabilitado }: { mar
   )
 }
 
-export function WhatsappEmpresa({ permitido, puedeEditarSocios }: { permitido: boolean; puedeEditarSocios: boolean }) {
+export function WhatsappEmpresa({ permitido, puedeEditarSocios, pedida = null }: { permitido: boolean; puedeEditarSocios: boolean; pedida?: CharlaPedida | null }) {
   const [bot, setBot] = useState<WaBotEmpresa | null>(null)
   const [form, setForm] = useState<Form | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -158,7 +159,7 @@ export function WhatsappEmpresa({ permitido, puedeEditarSocios }: { permitido: b
       )}
 
       {/* La bandeja tiene las charlas de los socios (datos internos): solo superadmin, igual que la lista de socios. */}
-      {conectado && puedeEditarSocios && <BandejaWhatsapp onCambioBot={cargar} />}
+      {conectado && puedeEditarSocios && <BandejaWhatsapp onCambioBot={cargar} pedida={pedida} />}
 
       {conectado && (
         <Card title="Charlas en manos del equipo" subtitle="Se responden desde la app del celular. Orbi vuelve solo si la persona escribe 12 horas después del último mensaje del equipo (es otra consulta), o antes si tocás «Volver a Orbi».">

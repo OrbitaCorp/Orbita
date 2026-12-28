@@ -256,6 +256,8 @@ export type WaCharlaResumen = {
   botEstado?: WaBotEstado
   botMotivo?: string | null
   esSocio?: boolean
+  /** Con cuál se la nombra en los avisos del teléfono (?charla=…). Falta si no hay una conversación, o si la API no se actualizó. */
+  conversacionId?: string
 }
 export type WaMensajeBandeja = {
   id: string
@@ -1349,6 +1351,19 @@ export interface SupportSummary {
   manual: SupportManualChapter[]
 }
 
+// ─── «Notificaciones», al pie del menú (apps/api/src/notificaciones-app) ──────
+// Cada persona elige las suyas; valen para todos sus teléfonos.
+
+export interface TipoDeAviso { tipo: string; nombre: string; detalle: string; recibe: boolean }
+export interface MisAvisos {
+  /** Los que le corresponden a su rol, en el orden en que se muestran. */
+  tipos: TipoDeAviso[]
+  /** Si el aviso muestra los montos y lo que escribió la gente. */
+  detalle: boolean
+}
+/** `tipo` es null en la prueba y en un aviso que ya no existe. `ir`: la pantalla del superadmin que abre. */
+export interface AvisoRecibido { id: string; evento: string; tipo: string | null; titulo: string; cuerpo: string; ir: string; enviadoEn: string }
+
 // ─── Control de costos (super admin → Costos) ─────────────────────────────
 export interface CostProviderSummary {
   slug: string
@@ -1657,6 +1672,11 @@ export const platformApi = {
   // El admin logueado cambia su propia contraseña (la temporal con la que entró, por una propia).
   changeOwnPassword: (currentPassword: string, newPassword: string) =>
     sendJSON<{ message: string }>('/platform/me/change-password', 'POST', { currentPassword, newPassword }),
+
+  misAvisos: () => getJSON<MisAvisos>('/platform/me/avisos'),
+  /** `tipo`: uno de los suyos, o `detalle` para ver o no los montos y los mensajes. */
+  elegirAviso: (tipo: string, recibe: boolean) => sendJSON<{ tipo: string; recibe: boolean }>('/platform/me/avisos', 'PUT', { tipo, recibe }),
+  avisosRecibidos: () => getJSON<AvisoRecibido[]>('/platform/me/avisos/recibidos'),
 
   logs: (params: { adminId?: string; action?: string; businessId?: string; page?: number; limit?: number } = {}) => {
     const qs = new URLSearchParams()

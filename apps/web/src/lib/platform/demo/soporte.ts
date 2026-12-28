@@ -131,7 +131,7 @@ export function listaDeConsultas(q: URLSearchParams, ahora: Date): SupportList {
     .filter((c) => !categoria || c.category === categoria)
     .filter((c) => !negocio || c.business?.id === negocio)
     .filter((c) => !cuenta || c.hasAccount === (cuenta === 'with'))
-    .filter((c) => !buscado || [c.subject, c.business?.name ?? '', c.contact.name, c.contact.email].some((campo) => plano(campo).includes(buscado)))
+    .filter((c) => !buscado || buscado === `#${c.number}` || [c.subject, c.business?.name ?? '', c.contact.name, c.contact.email].some((campo) => plano(campo).includes(buscado)))
     .map(fila)
     .sort((a, b) => ORDEN[a.status] - ORDEN[b.status] || b.lastMessageAt.localeCompare(a.lastMessageAt))
 

@@ -142,8 +142,8 @@ export function SuperAdminShell<T extends string>({
                 <div>{usuario.rol}</div>
               </div>
             </div>
-            {/* Solo dentro de la app de celular: cómo están las notificaciones de este teléfono. */}
-            <BotonDeNotificaciones />
+            {/* Solo dentro de la app de celular: las notificaciones que llegaron, cuáles quiere y cómo está este teléfono. */}
+            <BotonDeNotificaciones onAbrirAviso={() => setAbierto(false)} />
             <button type="button" className="sa-salir" onClick={onCerrarSesion} title="Cerrar sesión"><LogOut size={18} strokeWidth={1.75} aria-hidden="true" /><span className="flex-1 text-left">Cerrar sesión</span></button>
           </div>
         </div>

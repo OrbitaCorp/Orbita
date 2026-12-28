@@ -15,6 +15,7 @@ import { CaptacionController } from '../../src/marketing/captacion/captacion.con
 import { MarketingController } from '../../src/marketing/marketing.controller';
 import { McpConsentimientoController } from '../../src/marketing/prospeccion/mcp/mcp.controller';
 import { ProspeccionController } from '../../src/marketing/prospeccion/prospeccion.controller';
+import { AvisosDelEquipoController } from '../../src/notificaciones-app/avisos-del-equipo.controller';
 import { TiktokController } from '../../src/marketing/tiktok/tiktok.controller';
 import { TutorialesController, VideosController } from '../../src/marketing/videos/videos.controller';
 import { PlatformAuditController } from '../../src/platform/audit/platform-audit.controller';
@@ -36,7 +37,7 @@ const CONTROLADORES = [
   InstagramBandejaController, InstagramContenidoController, InstagramVentasController, WhatsappVentasController, LeadsController, CaptacionController, MarketingController, McpConsentimientoController,
   ProspeccionController, TiktokController, VideosController, TutorialesController, PlatformAuditController, CorreoPlataformaController,
   CostsController, OrbiSaludController, ConversacionesPlataformaController, OrbiUsoPlataformaController, PlatformController, SupportAdminController,
-  SeguimientoController, SitioPlataformaController, ArcaPlataformaController,
+  SeguimientoController, SitioPlataformaController, ArcaPlataformaController, AvisosDelEquipoController,
 ];
 
 type Clase = { name: string; prototype: object };
@@ -69,6 +70,9 @@ const ABIERTO_A_MARKETING = [
   'CorreoPlataformaController.casillas', 'CorreoPlataformaController.vistaPrevia', 'CorreoPlataformaController.enviar', 'CorreoPlataformaController.enviados',
   // Conector de Claude (prospección y cola de videos)
   'McpConsentimientoController.solicitud', 'McpConsentimientoController.resolver', 'McpConsentimientoController.estado', 'McpConsentimientoController.desconectar',
+  // Sus notificaciones del teléfono: cuáles recibe (solo entre las de su rol) y las que ya le llegaron. Son de cada persona:
+  // el adminId sale de la sesión.
+  'AvisosDelEquipoController.mios', 'AvisosDelEquipoController.recibidos', 'AvisosDelEquipoController.elegir',
   // Prospección
   'ProspeccionController.criterio', 'ProspeccionController.consultar', 'ProspeccionController.lotes', 'ProspeccionController.lote', 'ProspeccionController.guardarAnalisis', 'ProspeccionController.prospectos', 'ProspeccionController.actualizar',
 ].sort();

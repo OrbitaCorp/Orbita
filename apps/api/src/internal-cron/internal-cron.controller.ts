@@ -1,4 +1,4 @@
-import { Controller, Logger, Post, UseGuards } from '@nestjs/common';
+import { Controller, Inject, Logger, Optional, Post, UseGuards } from '@nestjs/common';
 import { DemoFechasService } from '../demo/demo-fechas.service';
 import { Public } from '../common/decorators/public.decorator';
 import { InternalCronSecretGuard } from './internal-cron-secret.guard';
@@ -31,6 +31,9 @@ import { WhatsappVentasService } from '../marketing/whatsapp-ventas/whatsapp-ven
 import { AvisoPedidoWhatsappService } from '../marketing/whatsapp-ventas/aviso-pedido.service';
 import { WeeklyReportsService } from '../weekly-reports/weekly-reports.service';
 import { CaptacionService } from '../marketing/captacion/captacion.service';
+import { ConexionesService } from '../notificaciones-app/sistema/conexiones.service';
+import { VigilanciaService } from '../notificaciones-app/vigilancia/vigilancia.service';
+import type { Falla, Paso } from '../notificaciones-app/vigilancia/tareas';
 
 /**
  * Reemplazo de los @Cron() que tenía el backend antes de migrar a Cloud Run.
@@ -69,6 +72,16 @@ import { CaptacionService } from '../marketing/captacion/captacion.service';
 @UseGuards(InternalCronSecretGuard)
 export class InternalCronController {
   private readonly logger = new Logger(InternalCronController.name);
+
+  // Si se cortó nuestro WhatsApp, Instagram o Mercado Pago. No va en el constructor: los specs lo arman contando sus argumentos.
+  @Optional()
+  @Inject(ConexionesService)
+  private readonly conexiones?: ConexionesService;
+
+  // Los avisos al teléfono del equipo que salen de controlar algo: quién espera respuesta, qué falló acá y los resúmenes.
+  @Optional()
+  @Inject(VigilanciaService)
+  private readonly vigilancia?: VigilanciaService;
 
   constructor(
     private readonly subscriptions: SubscriptionsService,
@@ -149,12 +162,13 @@ export class InternalCronController {
       'nightly-subscriptions-maintenance',
       CronRunsService.claveDelDia(),
       async () => {
+        const fallas: Falla[] = [];
         // Antes que la mora: un link de activación pagado cuya confirmación se
         // perdió tiene que activarse acá, no terminar en una suspensión.
         try {
           await this.subscriptions.rescatarActivacionesPendientes();
         } catch (e) {
-          this.logger.error(`Links de activación pendientes: no se pudo correr — ${describeError(e)}`);
+          this.noSalio(fallas, 'Links de activación pendientes', e);
         }
         await this.subscriptions.reconcileOverdueSubscriptions();
         await this.subscriptions.processLifecycleNotices();
@@ -166,7 +180,7 @@ export class InternalCronController {
         try {
           await this.subscriptions.reconciliarDescuentosDeActivacion();
         } catch (e) {
-          this.logger.error(`Descuentos de activación: no se pudo correr — ${describeError(e)}`);
+          this.noSalio(fallas, 'Descuentos de activación', e);
         }
         // Colgado de este mismo disparo, no de un job nuevo: Cloud Scheduler da 3
         // jobs gratis y ya están los 3 usados (ver comentario de arriba). Etiquetar
@@ -184,7 +198,7 @@ export class InternalCronController {
         try {
           await this.retencionLogs?.purgar();
         } catch (e) {
-          this.logger.error(`Retención de logs: no se pudo correr — ${describeError(e)}`);
+          this.noSalio(fallas, 'Retención de logs', e);
         }
         // Dominios comprados por vencer (hallazgo `dominios-comprados-sin-
         // renovacion`): mismo disparo y mismo criterio que la retención. Si el
@@ -194,21 +208,21 @@ export class InternalCronController {
         try {
           await this.domainExpiry?.avisarVencimientos();
         } catch (e) {
-          this.logger.error(`Vencimiento de dominios: no se pudo correr — ${describeError(e)}`);
+          this.noSalio(fallas, 'Vencimiento de dominios', e);
         }
         // Recordatorios de verificación de email pendientes (a los 7, 3 y 1 días restantes):
         // mismo disparo y mismo criterio que los dominios y la retención. Idempotente por email_logs.
         try {
           await this.emailVerification?.avisarRecordatorios();
         } catch (e) {
-          this.logger.error(`Recordatorios de verificación de email: no se pudo correr — ${describeError(e)}`);
+          this.noSalio(fallas, 'Recordatorios de verificación de email', e);
         }
         // Demo pública: las fechas de sus datos avanzan con el calendario, así
         // sus reportes nunca se vacían. Mismo criterio: si falla, se anota.
         try {
           await this.demoFechas?.ponerAlDia();
         } catch (e) {
-          this.logger.error(`Fechas de la demo: no se pudieron poner al día — ${describeError(e)}`);
+          this.noSalio(fallas, 'Fechas de la demo', e);
         }
         // Costos de proveedores (Cloudflare, Gemini, Groq, Resend…): deja el snapshot del
         // mes al día sin depender de que alguien apriete "Sincronizar". Mismo criterio:
@@ -219,7 +233,7 @@ export class InternalCronController {
           // umbral de los límites que se cruzó (una vez por mes).
           await this.alertasDeCosto?.revisar();
         } catch (e) {
-          this.logger.error(`Sincronización de costos: no se pudo correr — ${describeError(e)}`);
+          this.noSalio(fallas, 'Sincronización de costos', e);
         }
         // Search Console: reintenta los dominios propios que no pudieron verificarse y le
         // envía a Google el sitemap de las tiendas que todavía no lo tienen. Mismo criterio:
@@ -227,7 +241,7 @@ export class InternalCronController {
         try {
           await this.searchConsole?.mantenimientoNocturno();
         } catch (e) {
-          this.logger.error(`Search Console: no se pudo correr — ${describeError(e)}`);
+          this.noSalio(fallas, 'Search Console', e);
         }
         // Tokens de Instagram por vencer: se renuevan antes de los 60 días; si no, todas
         // las conexiones se cortarían a la vez. Mismo criterio: si falla, se anota.
@@ -235,10 +249,11 @@ export class InternalCronController {
           const r = await this.instagram?.renovarTokens();
           if (r && (r.renovadas || r.desconectadas || r.fallidas)) this.logger.log(`Tokens de Instagram: ${JSON.stringify(r)}`);
         } catch (e) {
-          this.logger.error(`Tokens de Instagram: no se pudo correr — ${describeError(e)}`);
+          this.noSalio(fallas, 'Tokens de Instagram', e);
         }
         // Token de TikTok de marketing: el servicio ya no tira (si falla, queda en su propio log).
         await this.tiktok?.renovarTokens();
+        await this.vigilancia?.deLaNoche(fallas);
       },
     );
   }
@@ -249,12 +264,26 @@ export class InternalCronController {
   // candado propio en la base), no una tarea de una vez por ventana.
   @Post('instagram-cada-5-minutos')
   async instagramCada5Minutos() {
+    const fallas: Falla[] = [];
+    try {
+      return await this.loDeCada5Minutos(fallas);
+    } catch (e) {
+      // Es lo único sin su propio catch, y frena todo lo que sigue.
+      fallas.push({ paso: 'Publicaciones de Instagram', error: describeError(e) });
+      throw e;
+    } finally {
+      // Al final, con todo lo de los negocios ya hecho. Nunca tira.
+      await this.vigilancia?.revisar(fallas);
+    }
+  }
+
+  private async loDeCada5Minutos(fallas: Falla[]) {
     const publicaciones = await this.instagramPublicaciones?.procesarPendientes();
     let moderacion: { negocios: number; ocultados: number } | undefined;
     try {
       moderacion = await this.instagramComentarios?.moderarTodos();
     } catch (e) {
-      this.logger.error(`Moderación de comentarios de Instagram: no se pudo correr — ${describeError(e)}`);
+      this.noSalio(fallas, 'Moderación de comentarios de Instagram', e);
     }
     if (publicaciones && (publicaciones.lanzadas || publicaciones.falladas || publicaciones.avanzadas)) {
       this.logger.log(`Instagram programadas: ${JSON.stringify(publicaciones)}`);
@@ -265,19 +294,19 @@ export class InternalCronController {
     try {
       reservas = await this.reservasMantenimiento?.vencerRetenidas();
     } catch (e) {
-      this.logger.error(`Reservas retenidas vencidas: no se pudo correr — ${describeError(e)}`);
+      this.noSalio(fallas, 'Reservas retenidas vencidas', e);
     }
     // Alquileres: avisa a quien le queda un día para la seña y libera las que no la pagaron en 48 horas.
     try {
       await this.reservasMantenimiento?.liberarSinSena();
     } catch (e) {
-      this.logger.error(`Reservas sin seña: no se pudo correr — ${describeError(e)}`);
+      this.noSalio(fallas, 'Reservas sin seña', e);
     }
     // Quien esperaba un horario que ya empezó sale de la lista de espera: prolijidad, igual que lo de arriba.
     try {
       await this.reservasMantenimiento?.cerrarEsperasPasadas();
     } catch (e) {
-      this.logger.error(`Esperas de horarios pasados: no se pudo correr — ${describeError(e)}`);
+      this.noSalio(fallas, 'Esperas de horarios pasados', e);
     }
     // Turnos fijos de Alquileres: cada serie se revisa una vez por día y se le crean las semanas que faltan, de a pocas
     // por corrida. Una que falla queda anotada en el log y no frena a las demás.
@@ -293,7 +322,7 @@ export class InternalCronController {
       dominios = await this.domains?.verificarPendientes();
       if (dominios?.activados.length) this.logger.log(`Dominios activados solos: ${dominios.activados.join(', ')}`);
     } catch (e) {
-      this.logger.error(`Verificación automática de dominios: no se pudo correr — ${describeError(e)}`);
+      this.noSalio(fallas, 'Verificación automática de dominios', e);
     }
     // Calendarios externos de reservas (Airbnb): los que no se bajan hace 30 minutos, de a 5 por corrida.
     // Una descarga que falla queda anotada en su calendario; si se rompe la corrida entera, se anota acá y sigue.
@@ -302,14 +331,14 @@ export class InternalCronController {
       calendarios = await this.reservasCalendarios?.sincronizarVencidos();
       if (calendarios?.conError) this.logger.warn(`Calendarios externos: ${calendarios.conError} de ${calendarios.revisados} no se pudieron bajar`);
     } catch (e) {
-      this.logger.error(`Calendarios externos de reservas: no se pudo correr — ${describeError(e)}`);
+      this.noSalio(fallas, 'Calendarios externos de reservas', e);
     }
     // Recordatorios de reservas por email, las horas antes que eligió cada negocio. Si falla, se anota y sigue.
     let recordatorios: { enviados: number; salteados: number } | undefined;
     try {
       recordatorios = await this.reservasRecordatorios?.enviarPendientes();
     } catch (e) {
-      this.logger.error(`Recordatorios de reservas: no se pudo correr — ${describeError(e)}`);
+      this.noSalio(fallas, 'Recordatorios de reservas', e);
     }
     // Primero se pregunta a Meta por las plantillas en revisión, así una que se aprobó ya se usa en esta corrida.
     let plantillas: { revisadas: number; cambiaron: number } | undefined;
@@ -318,42 +347,42 @@ export class InternalCronController {
       plantillas = await this.whatsapp?.revisarPlantillasPendientes();
       porWhatsapp = await this.whatsappRecordatorios?.enviarPendientes();
     } catch (e) {
-      this.logger.error(`Recordatorios por WhatsApp: no se pudo correr — ${describeError(e)}`);
+      this.noSalio(fallas, 'Recordatorios por WhatsApp', e);
     }
     // "Te toca volver" (Avanzado de Turnos): a quienes ya pasó el tiempo que el negocio dijo para su servicio.
     try {
       await this.whatsappRecordatorios?.avisarParaVolver();
     } catch (e) {
-      this.logger.error(`"Te toca volver": no se pudo correr — ${describeError(e)}`);
+      this.noSalio(fallas, '"Te toca volver"', e);
     }
     // Los mensajes de después del turno que el dueño dejó saliendo solos (Gracias por venir, No vino, Cancelado).
     try {
       await this.whatsappRecordatorios?.avisarCambiosDeTurno();
     } catch (e) {
-      this.logger.error(`Mensajes de turnos por WhatsApp: no se pudo correr — ${describeError(e)}`);
+      this.noSalio(fallas, 'Mensajes de turnos por WhatsApp', e);
     }
-    await this.correosDeTurnos();
+    await this.correosDeTurnos(new Date(), fallas);
     // WhatsApp de la empresa: un solo mensaje a quien dejó de contestar (o dejó el alta por la mitad), dentro de las 24 h
     // (texto común, sin plantilla ni costo). Mismo criterio: si falla, se anota y sigue.
     let charlasRetomadas: { enviados: number } | undefined;
     try {
       charlasRetomadas = await this.whatsappVentas?.retomarCharlas();
     } catch (e) {
-      this.logger.error(`Retomar charlas de WhatsApp: no se pudo correr — ${describeError(e)}`);
+      this.noSalio(fallas, 'Retomar charlas de WhatsApp', e);
     }
     // Quien creó su tienda por WhatsApp y dejó de contestar: al día siguiente sigue con el paso que le falta.
     let primerosPasos: { enviados: number } | undefined;
     try {
       primerosPasos = await this.whatsappVentas?.seguirPrimerosPasos();
     } catch (e) {
-      this.logger.error(`Primeros pasos por WhatsApp: no se pudo correr — ${describeError(e)}`);
+      this.noSalio(fallas, 'Primeros pasos por WhatsApp', e);
     }
     // La muestra con las fotos del comercio: sus tres seguimientos, y apagar las que vencieron.
     let muestras: { enviados: number; vencidas: number } | undefined;
     try {
       muestras = await this.whatsappVentas?.seguirMuestras();
     } catch (e) {
-      this.logger.error(`Muestras por WhatsApp: no se pudo correr — ${describeError(e)}`);
+      this.noSalio(fallas, 'Muestras por WhatsApp', e);
     }
     // La plantilla del reporte semanal se pide a Meta apenas existe la API nueva, no recién el lunes: así llega
     // aprobada al primer envío. Una vez creada es una lectura de la base (el lunes ya no la vuelve a pedir).
@@ -361,14 +390,14 @@ export class InternalCronController {
     try {
       plantillaReporte = await this.weeklyReports?.prepararPlantilla();
     } catch (e) {
-      this.logger.error(`Plantilla del reporte semanal: no se pudo preparar — ${describeError(e)}`);
+      this.noSalio(fallas, 'Plantilla del reporte semanal', e);
     }
     // Lo mismo con las dos plantillas del aviso de pedido nuevo al dueño (envío a domicilio y retiro en el local).
     let plantillasPedido: Record<string, string> | undefined;
     try {
       plantillasPedido = await this.avisoPedido?.prepararPlantillas();
     } catch (e) {
-      this.logger.error(`Plantillas de pedido nuevo: no se pudieron preparar — ${describeError(e)}`);
+      this.noSalio(fallas, 'Plantillas de pedido nuevo', e);
     }
     // El día que se le terminan los días gratis a quien creó su tienda por WhatsApp: un mensaje con "Quiero pagar".
     let pruebasVencidas: { enviados: number; plantilla: string | null } | undefined;
@@ -376,7 +405,7 @@ export class InternalCronController {
       pruebasVencidas = await this.whatsappVentas?.avisarPruebasVencidas();
       if (pruebasVencidas?.enviados) this.logger.log(`Pruebas vencidas avisadas por WhatsApp: ${pruebasVencidas.enviados}`);
     } catch (e) {
-      this.logger.error(`Aviso de pruebas vencidas por WhatsApp: no se pudo correr — ${describeError(e)}`);
+      this.noSalio(fallas, 'Aviso de pruebas vencidas por WhatsApp', e);
     }
     // Captación de tiendas: un mensaje por corrida y, después de las 20, el resumen del día una sola vez.
     let captacion: { enviados: number; motivo?: string } | undefined;
@@ -386,7 +415,7 @@ export class InternalCronController {
         await this.corridas.correrUnaVez('captacion-resumen', CronRunsService.claveDelDia(), () => this.captacion!.resumenDelDia());
       }
     } catch (e) {
-      this.logger.error(`Captación por WhatsApp: no se pudo correr — ${describeError(e)}`);
+      this.noSalio(fallas, 'Captación por WhatsApp', e);
     }
     // Aviso a los dueños ("tu tienda se maneja por WhatsApp"): una sola vez, cuando Meta lo aprueba.
     try {
@@ -396,8 +425,10 @@ export class InternalCronController {
         });
       }
     } catch (e) {
-      this.logger.error(`Aviso a los dueños por WhatsApp: no se pudo correr — ${describeError(e)}`);
+      this.noSalio(fallas, 'Aviso a los dueños por WhatsApp', e);
     }
+    // Después de la captación, que mira primero la calidad del número y dice si se frenó por eso. Nunca tira.
+    await this.conexiones?.revisar();
     return { publicaciones, moderacion, reservas, dominios, calendarios, recordatorios, plantillas, porWhatsapp, charlasRetomadas, plantillaReporte, plantillasPedido, pruebasVencidas, captacion, muestras, primerosPasos };
   }
 
@@ -406,12 +437,12 @@ export class InternalCronController {
    * turno de ayer y los puntos por vencer. Cada uno una vez por día (o por semana); si a esa hora no se pudo, sale en la próxima corrida, pero
    * no después del mediodía: los turnos de hoy a la tarde ya no sirven.
    */
-  private async correosDeTurnos(ahora = new Date()): Promise<void> {
+  private async correosDeTurnos(ahora = new Date(), fallas: Falla[] = []): Promise<void> {
     const hora = (ahora.getUTCHours() + 21) % 24;
     if (hora < 7 || hora >= 13) return;
     const dia = CronRunsService.claveDelDia(ahora);
     const esLunes = new Date(`${dia}T12:00:00Z`).getUTCDay() === 1;
-    const tareas: [string, string, boolean, (() => Promise<unknown>) | undefined][] = [
+    const tareas: [Paso, string, boolean, (() => Promise<unknown>) | undefined][] = [
       ['turnos-del-dia', dia, true, this.turnosAvisos && (() => this.turnosAvisos!.delDia(ahora))],
       ['turnos-semana', CronRunsService.claveDeLaSemana(ahora), esLunes && hora >= 8, this.turnosAvisos && (() => this.turnosAvisos!.deLaSemana(ahora))],
       ['turnos-despues', dia, hora >= 10, this.reservasAvisos && (() => this.reservasAvisos!.despuesDelTurno(ahora))],
@@ -422,7 +453,7 @@ export class InternalCronController {
       try {
         await this.corridas.correrUnaVez(job, clave, async () => { await correr(); });
       } catch (e) {
-        this.logger.error(`${job}: no se pudo correr — ${describeError(e)}`);
+        this.noSalio(fallas, job, e);
       }
     }
   }
@@ -444,11 +475,20 @@ export class InternalCronController {
       // Primero el reporte con link (y su WhatsApp); si falla, el aviso de siempre sale igual, sin link.
       let enlaces: Record<string, string> = {};
       try {
-        enlaces = (await this.weeklyReports?.enviarSemana())?.enlaces ?? {};
+        const envio = await this.weeklyReports?.enviarSemana();
+        enlaces = envio?.enlaces ?? {};
+        if (envio) await this.vigilancia?.delReporteSemanal(envio);
       } catch (e) {
         this.logger.error(`Reporte semanal con link: no se pudo correr — ${describeError(e)}`);
+        await this.vigilancia?.delReporteSemanal(null, describeError(e));
       }
       return this.notifications.reporteSemanal(enlaces);
     });
+  }
+
+  /** Un paso que falla no frena los demás: queda en el log y, si es de verdad, se le avisa al equipo (vigilancia/tareas.ts). */
+  private noSalio(fallas: Falla[], paso: Paso, e: unknown): void {
+    this.logger.error(`${paso}: no se pudo correr — ${describeError(e)}`);
+    fallas.push({ paso, error: describeError(e) });
   }
 }

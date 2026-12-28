@@ -197,6 +197,20 @@ describe('Superadmin', () => {
     expect(r.data[0]).toEqual(expect.objectContaining({ source: 'PANEL', hasAccount: true, business: { id: BIZ, name: 'Tienda', subdomain: 'tienda' }, contact: { name: 'Ana', email: 'ana@x.com', memberId: 'm1' } }));
   });
 
+  it('«#42» busca esa consulta, como la nombran los mails y los avisos del teléfono', async () => {
+    const { svc, prisma } = armar();
+    await svc.adminList({ q: '#42' });
+    expect(prisma.supportRequest.findMany.mock.calls[0][0].where).toEqual({ number: 42 });
+    // Con algo más que el número es una búsqueda común, y un número suelto también: puede ser parte de un asunto.
+    for (const q of ['#42 fotos', '42', '#', '#12345678901']) {
+      const otra = armar();
+      await otra.svc.adminList({ q });
+      const { where } = otra.prisma.supportRequest.findMany.mock.calls[0][0];
+      expect(where.number).toBeUndefined();
+      expect(where.OR[0]).toEqual({ subject: { contains: q, mode: 'insensitive' } });
+    }
+  });
+
   it('el resumen cuenta por estado y agrupa la opinión del manual por capítulo', async () => {
     const { svc, prisma } = armar();
     prisma.manualFeedback.findMany.mockResolvedValue([

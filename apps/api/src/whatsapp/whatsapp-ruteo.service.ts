@@ -34,6 +34,8 @@ export interface AtencionDeLaEmpresa {
   numeroParaDuenos?(): Promise<string | null>;
   /** ¿Es un socio de Órbita? A ellos no se los vincula solos a una tienda por su celular: siguen con el Orbi de socios. */
   esSocioDeLaEmpresa?(waId: string): Promise<boolean>;
+  /** Avisarle al teléfono del equipo que alguien escribió al WhatsApp de Órbita. Los de una tienda los deja pasar. */
+  avisarQueEscribieron?(mensajes: MensajeEntrante[]): Promise<void>;
 }
 
 @Injectable()
@@ -62,6 +64,15 @@ export class WhatsappRuteoService {
       await this.alternativa.atender(mensajes);
     } catch (e) {
       this.logger.error(`Orbi de la empresa falló al atender: ${describeError(e)}`);
+    }
+  }
+
+  async avisarQueEscribieron(mensajes: MensajeEntrante[]): Promise<void> {
+    if (!this.alternativa?.avisarQueEscribieron || mensajes.length === 0) return;
+    try {
+      await this.alternativa.avisarQueEscribieron(mensajes);
+    } catch (e) {
+      this.logger.warn(`No se pudo avisar al equipo que escribieron por WhatsApp: ${describeError(e)}`);
     }
   }
 

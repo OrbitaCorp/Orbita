@@ -76,6 +76,23 @@ describe('NegociosAlquileresService.crear (unit)', () => {
     });
   });
 
+  it('le avisa al resto del equipo en el teléfono: quien lo creó ya lo sabe', async () => {
+    const prisma = { ...makePrisma(), platformAdmin: { findUnique: jest.fn().mockResolvedValue({ name: 'Sol' }) } };
+    const avisos: unknown[] = [];
+    const equipo = { avisar: jest.fn(async (armar: () => Promise<unknown>) => { avisos.push(await armar()); }) };
+    await new NegociosAlquileresService(prisma as any, equipo as any).crear('admin-1', DTO);
+    expect(avisos).toEqual([
+      {
+        evento: 'negocio_nuevo', titulo: 'Negocio nuevo: Cabañas del Sol', cuerpo: 'Sol lo creó desde el superadmin. Alquileres, con un año de cortesía.',
+        negocioId: 'biz-1', asunto: 'alta:biz-1', salvo: 'admin-1',
+      },
+    ]);
+
+    const ocupado = makePrisma({ negocioExistente: { id: 'otro' } });
+    await expect(new NegociosAlquileresService(ocupado as any, equipo as any).crear('admin-1', DTO)).rejects.toThrow(ConflictException);
+    expect(avisos).toHaveLength(1);
+  });
+
   it('rechaza un subdominio en uso o inválido, sin crear nada', async () => {
     const ocupado = makePrisma({ negocioExistente: { id: 'otro' } });
     await expect(new NegociosAlquileresService(ocupado as any).crear('admin-1', DTO)).rejects.toThrow(ConflictException);

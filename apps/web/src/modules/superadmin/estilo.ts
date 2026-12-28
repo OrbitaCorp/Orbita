@@ -519,6 +519,19 @@ html.dark .sa-segmentos button[aria-pressed="true"], html.dark .sa-segmentos but
 @keyframes sa-entra { from { opacity: 0; transform: translateY(8px) scale(0.985); } }
 @keyframes sa-sube { from { transform: translateY(100%); } }
 
+/* «Notificaciones», adentro de la app: las que llegaron, por día, y cuáles quiere cada uno. */
+.sa-notificaciones { display: grid; gap: 24px; align-content: start; min-height: min(420px, 60vh); }
+.sa-este-telefono { display: grid; gap: 12px; padding: 16px; border-radius: 14px; background: var(--color-surface); }
+.sa-este-telefono > b { font-size: 16px; font-weight: 600; line-height: 1.35; color: var(--color-text); }
+.sa-este-telefono > .sa-parrafo { margin-top: -8px; }
+.sa-avisos h4 { margin: 0 0 4px; font-size: 13.5px; font-weight: 600; color: var(--color-muted); }
+.sa-avisos .st-interruptor { padding: 10px 0; }
+.sa-recibido { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 14px; width: 100%; padding: 12px 0; border: 0; background: transparent; font-family: inherit; text-align: left; overflow-wrap: anywhere; }
+.sa-recibido + .sa-recibido { border-top: 1px solid var(--color-border); }
+.sa-recibido b { font-size: 14.5px; font-weight: 600; line-height: 1.4; color: var(--color-text); }
+.sa-recibido time { grid-column: 2; grid-row: 1; font-size: 13px; line-height: 1.55; color: var(--color-muted); }
+.sa-recibido span { grid-column: 1 / -1; grid-row: 2; font-size: 14px; line-height: 1.45; color: var(--color-muted); }
+
 /* ─── Resumen ──────────────────────────────────────────────────────────────── */
 /* Resumen arranca en el cielo, con el número del mes, y sigue en el planeta, que es la hoja (los anillos están en ./cielo.ts). */
 .sa-achica { font-size: calc(1em * var(--achica)); }
@@ -944,6 +957,10 @@ html:has(.sa-demo) { scroll-padding-top: 48px; }
   .sa-cuadro-cab::before { content: ''; position: absolute; top: 8px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--color-border-strong); }
   .sa-cuadro-x { width: 44px; height: 44px; background: transparent; }
   .sa-cuadro-cuerpo { padding: 8px 20px 24px; }
+  .sa-avisos h4 { font-size: 14px; }
+  .sa-recibido b { font-size: 16px; }
+  .sa-recibido time { font-size: 14px; line-height: 1.6; }
+  .sa-recibido span { font-size: 15px; }
 
   .sa-cuadro .sa-acciones { flex-direction: column-reverse; }
   .sa-cuadro .sa-acciones > button { width: 100%; height: 48px !important; border-radius: 12px !important; font-size: 16px !important; }

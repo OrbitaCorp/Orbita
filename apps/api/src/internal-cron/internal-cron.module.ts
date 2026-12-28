@@ -17,10 +17,12 @@ import { ReservasModule } from '../reservas/reservas.module';
 import { AlquileresModule } from '../alquileres/alquileres.module';
 import { MarketingModule } from '../marketing/marketing.module';
 import { WeeklyReportsModule } from '../weekly-reports/weekly-reports.module';
+import { ResumenesService } from '../notificaciones-app/vigilancia/resumenes.service';
+import { VigilanciaService } from '../notificaciones-app/vigilancia/vigilancia.service';
 
 @Module({
   imports: [SubscriptionsModule, NotificationsModule, WizardAnalyticsModule, DomainsModule, MemberProfileModule, CostsModule, SearchConsoleModule, TiktokModule, InstagramModule, ReservasModule, AlquileresModule, WhatsappModule, MarketingModule, WeeklyReportsModule],
   controllers: [InternalCronController],
-  providers: [InternalCronSecretGuard, CronRunsService, RetencionLogsService],
+  providers: [InternalCronSecretGuard, CronRunsService, RetencionLogsService, ResumenesService, VigilanciaService],
 })
 export class InternalCronModule {}

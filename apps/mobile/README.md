@@ -46,7 +46,7 @@ este armado, lo que se publica en la web aparece en la app sin sacar una versió
 | **Todo lo que no es el superadmin se abre afuera** (navegador de la app o la app que corresponda) | Lo que se ve adentro tiene que ser el superadmin y nada más. La tienda o el panel de un negocio (el link de su ficha) se abren en el navegador de la app. |
 | **La sesión del equipo dura 60 días adentro de la app** (7 en el navegador) | Quien abre la app cada dos semanas no vuelve a poner la contraseña y el código (`APP_PLATFORM_ADMIN_REFRESH_DAYS` en `auth.service.ts`). **Falta que Ale lo confirme**: es más largo que en el navegador a cambio del bloqueo del teléfono. |
 | **Se entra con lo que desbloquea el teléfono** (huella, cara, patrón o PIN), no con el código por mail cada vez | Pedido de Ale (21/12). El email, la contraseña y el código se piden una vez por teléfono; después, cada vez que se abre la app (y al volver tras más de un minuto afuera) se pide el bloqueo del teléfono, y hasta pasarlo la app tapa todo. Detalle en [El bloqueo](#el-bloqueo). |
-| **Las notificaciones son las del equipo**, las manda la API por el servicio de Expo, y el teléfono queda atado a la sesión del superadmin | Pedido de Ale (22/12). Llega lo que la plataforma ya avisaba por mail (una consulta de soporte, un cobro para revisar, alguien que pide hablar con una persona) y el alta de un negocio. Cada aviso le llega a quien puede abrir su pantalla, según su rol. Atado a la sesión: al cerrarla, revocarla o vencer, ese teléfono deja de recibir. Detalle en [Notificaciones](#notificaciones). |
+| **Las notificaciones son las del equipo**, las manda la API por el servicio de Expo, y el teléfono queda atado a la sesión del superadmin | Pedido de Ale (22/12). Llegan los avisos que eligieron los socios (27/12): quién escribe, las altas, los pagos, soporte y lo que se cae. Cada uno le llega a quien puede abrir su pantalla, según su rol, y cada persona apaga los que no quiere. Atado a la sesión: al cerrarla, revocarla o vencer, ese teléfono deja de recibir. Detalle en [Notificaciones](#notificaciones). |
 | **Adentro de la app, lo decorativo no se mueve sin parar** (el satélite del logo, Orbi, el cielo de estrellas) | Una animación que no termina hace que el teléfono redibuje la pantalla todo el tiempo: es batería. Lo apaga la web con `useEnApp()`. |
 | **Identificador `site.orbita.app`**, nombre "Órbita", esquema `orbita://` | Es el nombre único de la app (el "paquete" en Android, el "bundle" en iOS). **No se puede cambiar después de repartirla** sin que sea otra app. |
 | **pnpm con `node_modules` plano** (`pnpm-workspace.yaml`) | El repo usa pnpm con un lockfile por app. Metro necesita el árbol plano. |
@@ -267,8 +267,9 @@ de esta lista en `apps/web`, hay que mirar acá.**
 | `/app` solo deja pasar a una cuenta del equipo | `pages/app/index.tsx`, `lib/app/destino.ts` | Es lo que hace que la app sea del equipo: a la cuenta de un negocio le avisa y le cierra la sesión que se abrió con ese formulario. |
 | Sesión vencida o cerrada → navegación a `/login` | `lib/auth/RequireAuth.tsx`, `modules/superadmin/Shell.tsx` | La app la intercepta y vuelve a la entrada, que borra de la cortina los avisos de esa cuenta. El login común nunca se muestra adentro. |
 | `/app?ir=<pantalla>` lleva a esa pantalla del superadmin | `pages/app/index.tsx`, `lib/app/destino.ts` (`rutaDeAviso`) | Es lo que abre la app al tocar una notificación. Con sesión va a la pantalla; sin sesión pide la contraseña y después va. Si la ruta no es del superadmin, va a su inicio. |
+| Marketing se abre en una charla (`&canal=whatsapp\|instagram&charla=<id>`) y Soporte, en una consulta (`&consulta=<número>`) | `modules/superadmin/Marketing.tsx`, `BandejaWhatsapp.tsx`, `InstagramBandeja.tsx`, `Soporte.tsx` | Es adonde llevan los avisos. Si la charla o la consulta ya no está, queda la lista. |
 | El teléfono se registra y se da de baja por la web | `pages/api/app/dispositivo.ts`, `pages/api/app/prueba.ts`, `pages/api/auth/logout.ts`, `lib/app/telefono.ts` | La app le cuenta a la página el permiso y el token (`window.__orbitaApp.notificaciones`); la página lo ata a la sesión del superadmin. La app no llama a la API. |
-| «Notificaciones», al pie del menú del superadmin (solo dentro de la app) | `modules/superadmin/EsteTelefono.tsx`, `modules/superadmin/Shell.tsx` | Dice si ese teléfono recibe los avisos, deja activarlos (o abrir los ajustes si se apagaron ahí) y mandar una prueba. |
+| «Notificaciones», al pie del menú del superadmin (solo dentro de la app) | `modules/superadmin/EsteTelefono.tsx`, `modules/superadmin/avisos/`, `modules/superadmin/Shell.tsx` | Muestra los avisos que ya llegaron, dice si ese teléfono los recibe (deja activarlos, abrir los ajustes si se apagaron ahí y mandar una prueba) y deja elegir cuáles. |
 | El superadmin tiene **Cerrar sesión** (al pie del menú) | `modules/superadmin/Shell.tsx` | En la app no hay barra de direcciones: sin ese botón no se puede salir ni cambiar de cuenta (queda "Entrar con email y contraseña" del bloqueo). |
 | La página dice que **hay una sesión del equipo**, y si la persona recién entró con su contraseña | `lib/app/cuenta.ts` (en `_app.tsx`, para todas las pantallas) y `pages/app/index.tsx` (la entrada, que es la única que puede decir "recién entró") | La app pide el bloqueo del teléfono antes de mostrar nada ([El bloqueo](#el-bloqueo)). Si la web dejara de avisar, la app igual se traba al ver `/superadmin`, pero un instante más tarde. |
 | La página **cierra la sesión cuando la app se lo pide** (evento `orbitaapp:salir`) y vuelve a `/app` | `lib/app/cuenta.ts` | Es "Entrar con email y contraseña" de la pantalla de bloqueo. Sin esto, quien no puede pasar el bloqueo queda encerrado. |
@@ -307,22 +308,62 @@ reserva): esas siguen en la campana del panel y en el mail de cada negocio.
 
 ### Qué llega y a quién
 
-Lo decide la API (`apps/api/src/notificaciones-app/avisos-del-equipo.ts`). Cada aviso le llega a
-quien puede abrir la pantalla a la que lleva, según su rol:
+La lista es la de «Notificaciones para la app de Órbita», los 37 avisos que pidieron los socios
+(27/12/2026). Está en la API, en `EVENTOS_DEL_EQUIPO`
+(`apps/api/src/notificaciones-app/avisos-del-equipo.ts`), con el número de cada uno. Son nueve
+tipos, y cada persona apaga los que no quiere. Un aviso le llega a quien puede abrir la pantalla a
+la que lleva, según su rol:
 
-| Aviso | Cuándo | Quién lo recibe | Canal | Abre |
-|---|---|---|---|---|
-| Consulta nueva | Un negocio abre una consulta de soporte: desde su panel, desde la web pública, por WhatsApp o al denunciar una tienda | Superadmin y operador | `soporte` | Soporte |
-| Respondieron una consulta | El negocio vuelve a escribir en una consulta que ya existía | Superadmin y operador | `soporte` | Soporte |
-| Pidió hablar con una persona | Alguien lo pide por el WhatsApp de Órbita y Orbi deja de contestarle | Todo el equipo | `soporte` | Marketing |
-| Cobro para revisar | Algo de cobros que no se resolvió solo: un alta pagada sin cuenta, dos suscripciones autorizadas, un cobro cuyo aviso se perdió | Solo superadmin | `avisos` | Negocios |
-| Negocio nuevo | Se crea un negocio | Todo el equipo | `negocios` | Negocios |
+| Tipo | Cuándo | Quién lo recibe | Abre |
+|---|---|---|---|
+| Esperan una respuesta | Alguien pide hablar con una persona, Orbi no supo contestarle o vuelve a escribir en una charla que ya es nuestra, por WhatsApp o Instagram. Después, si nadie contesta: a los 30 minutos, a las 2 horas y cuando están por cumplirse las 24 horas de WhatsApp | Todo el equipo | La charla, en Marketing |
+| Escribieron al WhatsApp | Alguien empieza una charla con el WhatsApp de Órbita, o vuelve después de seis horas, aunque le conteste Orbi | Superadmin y marketing | La charla, en Marketing |
+| Consultas de soporte | Una nueva, la respuesta de un negocio, o una que lleva más de 4 horas sin contestar | Superadmin y operador | La consulta, en Soporte |
+| Clientes nuevos | Se registró alguien y creó su negocio: qué rubro y de dónde vino | Todo el equipo | La ficha (marketing no la ve: va a Negocios) |
+| Ventas y captación | Un interesado, un lote de captación que terminó o se frenó, una plantilla rechazada, la calidad de nuestro número | Superadmin y marketing | Marketing |
+| Pagos y suscripciones | Entra un pago (el plan, el monto y si es el primero), se rechaza, un negocio queda suspendido o se da de baja (con el motivo, si lo dejó) | Superadmin | La ficha |
+| Para resolver a mano | Un cobro que no se resolvió solo, un dominio pagado que no quedó andando, un CUIT que hay que habilitar | Superadmin | La ficha, Negocios o Dominios |
+| Fallas y seguridad | Órbita no responde (y cuando vuelve), Orbi no responde o se quedó sin cupo, falló una tarea automática, se cortó una conexión nuestra. Solo a los superadmin: el gasto del mes y un ingreso desde un dispositivo nuevo | Superadmin y operador | La sección que corresponda |
+| Resúmenes | Lo pendiente (todos los días a las 9), cómo cerró el día (a las 21), la semana y Orbi (los lunes) y el mes (el 1) | Superadmin; el de Orbi, también operador | Resumen u Orbi |
 
-Son los mismos sucesos que la plataforma ya avisaba por mail (a soporte o a
-`ALERTAS_PLATAFORMA_EMAIL`), más el alta de un negocio. El mail sigue saliendo igual. El aviso de
-cobros lleva solo el asunto: el detalle (emails, montos) queda en el mail. No hay, por ahora, una
-pantalla para elegir cuáles recibir: en Android se silencia un canal desde los ajustes del
-teléfono; en iPhone es todo o nada.
+El mail que ya salía (a soporte o a `ALERTAS_PLATAFORMA_EMAIL`) sigue saliendo igual. «Órbita no
+responde» y el gasto del mes dependen de dos funciones que corren afuera de la API y todavía no
+están prendidas (`apps/api/DEPLOYMENT.md`, § El vigía y § Freno de gasto automático).
+
+Del documento quedan afuera del 33 al 37: contestar desde el aviso y los botones necesitan cambios
+en la app y compilarla de nuevo; quién tomó cada charla es un dato que hoy no se guarda; el resumen
+que escribe Orbi es una llamada de IA por aviso; y «algo fuera de lo normal» pide un historial con
+qué comparar.
+
+### Cuánto molestan
+
+- **Tres niveles.** Lo urgente suena siempre (Órbita o una conexión caída, Orbi sin responder, el
+  gasto al 100 %, un ingreso nuevo). Lo normal suena de día y de 22 a 8 llega callado. El lote de
+  captación y los resúmenes, menos el de pendientes, solo aparecen. En Android no hay niveles: el
+  sonido lo decide el canal, en los ajustes del teléfono (`CANALES` en
+  `src/notificaciones/aviso.ts`).
+- **Nada repetido.** Varios mensajes de la misma persona son un solo aviso, que en el iPhone se
+  actualiza sin sonar («5 mensajes nuevos»). Mientras alguien del equipo la está atendiendo no
+  sale ninguno. A quien hizo algo desde el superadmin no le llega su propio aviso.
+- **Nada en catarata.** Pasados 12 avisos de un tipo en una hora, llega uno que lo dice y los demás
+  quedan en «Recibidas».
+- **Un aviso que falla no corta nada.** `avisar()` nunca tira y espera 5 segundos como mucho: el
+  alta, el cobro o el mensaje que lo disparó sigue igual.
+
+### Qué se lee con el teléfono bloqueado
+
+Quién y qué, corto. Los correos, los teléfonos y las contraseñas que alguien haya escrito se tapan
+siempre. Con «Ocultar montos y mensajes», tampoco se lee la plata ni lo que escribió la gente.
+
+### «Notificaciones», al pie del menú del superadmin
+
+Se ve solo adentro de la app (`apps/web/src/modules/superadmin/EsteTelefono.tsx` y `avisos/`). Lo
+que se elige es de la persona y vale para todos sus teléfonos.
+
+- **Recibidas:** las de los últimos 30 días, aunque se hayan borrado del teléfono. Tocar una abre
+  lo mismo que la notificación.
+- **Ajustes:** si ese teléfono las recibe (activarlas, abrir sus ajustes o mandar una prueba), qué
+  tipos quiere y si oculta los montos y los mensajes.
 
 ### Cómo funcionan
 
@@ -336,18 +377,22 @@ teléfono; en iPhone es todo o nada.
 3. Cuando pasa algo de la tabla de arriba, la API le manda el aviso a Expo, que lo entrega a
    Apple o a Google. Nunca tira: un aviso que no sale no puede voltear la consulta que lo disparó.
 4. Al tocarlo, la app abre `/app?ir=<pantalla>`: con sesión va a esa pantalla (pasando por el
-   bloqueo del teléfono); sin sesión pide la contraseña y después va.
+   bloqueo del teléfono); sin sesión pide la contraseña y después va. La pantalla trae el lugar
+   justo: la charla (`&canal=whatsapp&charla=<id>`), la consulta (`&consulta=<número>`) o la ficha
+   del negocio.
 5. El teléfono vale mientras viva la sesión: la sigue cuando el token de refresh rota, y se da de
    baja al cerrar sesión, al revocarla, al vencer, o si a la persona se la desactiva en Admins.
 
+Las preferencias, el historial y lo que ya salió están en cuatro tablas que agrega la migración
+`20261227180000_avisos_del_equipo`.
+
 En Android los avisos de `soporte` no muestran su texto en la pantalla bloqueada (traen lo que
-escribió un negocio); se ve que hay un aviso, no qué dice.
+escribió alguien); se ve que hay un aviso, no qué dice.
 
 ### Lo que falta para que salgan de verdad
 
-No es código: son cuentas. Sin esto la app no ofrece activarlas (no tendría a dónde mandarlas).
-Al 23/12/2026 no llegan todavía a ningún teléfono: Android espera a Firebase y el iPhone, a la
-cuenta de Apple.
+Al 28/12/2026 no llegan todavía a ningún teléfono: Android espera a Firebase y el iPhone, a la
+clave de Apple. Son cuentas, no código, salvo publicar lo nuevo de la API y de la web.
 
 1. **El proyecto de Expo. Hecho (22/12/2026):** es `@orbita2026s-team/orbita-site`, y su
    `projectId` está en `app.json` (lo escribió `eas init`, junto con `owner` y el `slug`). Es lo
@@ -374,12 +419,30 @@ cuenta de Apple.
    - Compilar de nuevo: el archivo de Firebase entra al compilar, no después.
 
    Firebase es gratis para esto.
-3. **iPhone: la cuenta paga de Apple.** La clave de notificaciones la genera EAS en el primer
-   build (`eas credentials`).
-4. **La API en producción. Hecho (23/12/2026):** la migración
-   `20261222150000_dispositivos_equipo` está aplicada y la API, desplegada. No hizo falta ningún
-   secreto nuevo; `EXPO_ACCESS_TOKEN` solo si se prende la
-   seguridad reforzada en expo.dev (`apps/api/DEPLOYMENT.md` § Notificaciones de la app).
+3. **iPhone: la clave de notificaciones de Apple (APNs), cargada en Expo.** Es lo único que falta:
+   el identificador y el perfil con notificaciones están desde el 23/12/2026, y la app que está en
+   App Store Connect (1.0.0, compilación 3) ya las trae, así que no hay que compilar de nuevo. La
+   clave no se crea sola, porque el iPhone se compila en Codemagic y no en EAS. Es una vez, y la
+   carga Ale:
+
+   - **Crearla en Apple:** developer.apple.com → Certificates, Identifiers & Profiles → Keys → «+»,
+     con «Apple Push Notifications service (APNs)» marcado. El archivo `.p8` se baja una sola vez:
+     se guarda como una contraseña y no se commitea nunca. Apple deja tener dos por cuenta, no
+     vencen y una sirve para todas las apps: si ya hay una de otra app y está el archivo, se usa esa.
+   - **Cargarla en Expo:** en una terminal de verdad, desde esta carpeta,
+     `npx eas-cli@latest credentials` → iOS → `production` → «Push Notifications: Manage your Apple
+     Push Notifications Key». Pide el `.p8`, su Key ID y el Team ID de la cuenta, o iniciar sesión en
+     Apple para crearla ahí mismo. También se puede desde
+     `https://expo.dev/accounts/orbita2026s-team/projects/orbita-site/credentials/ios`. No cambia
+     ningún archivo del repositorio.
+
+   Sin la clave el teléfono se registra igual y el aviso no llega. La API lo anota en su registro
+   (`InvalidCredentials`) cuando sale el aviso siguiente.
+4. **La API en producción.** Lo primero ya está (23/12/2026): la migración
+   `20261222150000_dispositivos_equipo` y los cinco avisos de ese momento. Falta publicar la lista
+   completa: la migración `20261227180000_avisos_del_equipo`, la API y después la web. No hace falta
+   ningún secreto nuevo; `EXPO_ACCESS_TOKEN` solo si se prende la seguridad reforzada en expo.dev
+   (`apps/api/DEPLOYMENT.md` § Notificaciones de la app).
 5. **Probarlo en un teléfono de verdad**, con la app en primer plano, en el fondo y cerrada.
 
 Los pasos al día de cada uno: `https://docs.expo.dev/push-notifications/push-notifications-setup/`.
@@ -555,7 +618,7 @@ perfil quedó en Codemagic como `orbita_appstore_push`. En App Store Connect la 
 «Órbita» (sale de `app.json`). En Google Play sí se llama «Órbita».
 
 Para que las notificaciones lleguen a un iPhone falta además cargar en Expo la clave de
-notificaciones de Apple (APNs) de esta app: expo.dev → Credentials → iOS, o `eas credentials`.
+notificaciones de Apple ([cómo](#lo-que-falta-para-que-salgan-de-verdad)).
 
 ### Android: la consola de Google Play
 
@@ -642,8 +705,8 @@ antes de publicar Google exige una prueba cerrada con 12 testers durante 14 día
 6. **Limpiar lo que quedó de la versión anterior:** los `useEnApp()` de las pantallas de Tienda y
    Turnos, y en la API `NotificacionesAppService`, `APP_MEMBER_REFRESH_DAYS` y la tabla
    `dispositivos_app` (en dos pasos: primero el código, después la tabla).
-7. **Elegir qué avisos recibe cada uno** desde el superadmin, y abrir la consulta exacta al
-   tocar su aviso (hoy abre la lista de Soporte): mejoras, no pedidos.
+7. **Las notificaciones del iPhone:** la clave de Apple y probarlas en un teléfono
+   ([lo que falta](#lo-que-falta-para-que-salgan-de-verdad)).
 8. **Tapar la app en la lista de recientes** (`FLAG_SECURE`) y **actualizaciones sin pasar por las
    tiendas** (`expo-updates`): ideas.
 

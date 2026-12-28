@@ -64,11 +64,11 @@ web** adentro de una vista web. Abre `orbita.site/app` (`apps/web/src/pages/app/
 email, contraseña y el código por mail, y manda al superadmin; la cuenta de un negocio no entra (se
 le dice que su panel está en el navegador). La sesión es la cookie de siempre (dura 60 días adentro
 de la app, 7 en el navegador). La app no llama a la API ni guarda tokens. Le manda notificaciones
-al equipo (una consulta de soporte, un negocio nuevo, un cobro para revisar): las envía la API
-(`apps/api/src/notificaciones-app/`, `avisos-del-equipo.ts`) y el teléfono queda atado a la sesión
-del superadmin. No son las de los negocios: esas siguen en la campana y el mail de cada negocio.
-Al 23/12/2026 todavía no llegan a ningún teléfono: en Android falta Firebase (en espera por
-decisión de Ale) y en iPhone, la cuenta de Apple; una app compilada sin eso no las ofrece.
+al equipo (quién escribe, una consulta de soporte, un negocio nuevo, un pago, algo que se cayó): las
+envía la API (`apps/api/src/notificaciones-app/`, `avisos-del-equipo.ts`) y el teléfono queda atado a
+la sesión del superadmin. No son las de los negocios: esas siguen en la campana y el mail de cada
+negocio. Al 28/12/2026 todavía no llegan a ningún teléfono: en Android falta Firebase (en espera por
+decisión de Ale) y en iPhone, la clave de notificaciones de Apple cargada en Expo.
 Todo el detalle: [`apps/mobile/README.md`](apps/mobile/README.md).
 
 Si tocás `apps/web`, esto es lo que la app necesita que siga igual (la tabla completa está en ese
@@ -76,7 +76,8 @@ README, § El contrato con la web):
 
 - **`/app` existe** en el dominio raíz, y la sesión vencida o cerrada termina en una navegación a
   **`/login`** (la app la intercepta y vuelve a `/app`; el login común nunca se muestra adentro).
-  `/app?ir=<pantalla del superadmin>` lleva a esa pantalla: es lo que abre una notificación tocada.
+  `/app?ir=<pantalla del superadmin>` lleva a esa pantalla: es lo que abre una notificación tocada,
+  y trae el lugar justo (`&canal=whatsapp&charla=<id>` en Marketing, `&consulta=<número>` en Soporte).
 - **El superadmin vive bajo `/superadmin`.** Es lo único que la app abre adentro
   (`apps/mobile/src/navegacion/clasificar.ts`); todo lo demás va al navegador. El panel de un
   negocio (`/admin`, `/panel`) no se abre en la app: una pantalla nueva de Tienda, Turnos,
@@ -95,11 +96,13 @@ README, § El contrato con la web):
   sesión del equipo dura 60 días adentro de la app: `APP_PLATFORM_ADMIN_REFRESH_DAYS` en
   `auth.service.ts`.
 - **Un suceso nuevo que el equipo tenga que mirar decide si va al teléfono**: se suma a
-  `EVENTOS_DEL_EQUIPO` en `apps/api/src/notificaciones-app/avisos-del-equipo.ts`, con su canal, la
-  pantalla del superadmin que abre y los roles que lo reciben (los que pueden abrir esa pantalla),
-  y se dispara con `NotificacionesEquipoService.avisar()`, que nunca tira. «Notificaciones», al
-  pie del menú del superadmin (`modules/superadmin/EsteTelefono.tsx`), dice si ese teléfono los
-  recibe.
+  `EVENTOS_DEL_EQUIPO` en `apps/api/src/notificaciones-app/avisos-del-equipo.ts`, con su tipo (lo que
+  cada persona prende o apaga), cuánto molesta, su canal, la pantalla del superadmin que abre y los
+  roles que lo reciben (los que pueden abrir esa pantalla). Se dispara con
+  `await NotificacionesEquipoService.avisar()`, que nunca tira. Lo que escribió alguien va con
+  `citar()` y la plata con `fmtPesos()`: así se tapan para quien eligió no verlos con el teléfono
+  bloqueado. En «Notificaciones», al pie del menú del superadmin (`modules/superadmin/EsteTelefono.tsx`
+  y `avisos/`), cada persona elige cuáles recibe y encuentra las que ya le llegaron.
 
 - **Resumen, Negocios (con la ficha) y Soporte también se ven con datos de ejemplo.** Apple y Google
   revisan la app con una cuenta de demostración (rol `REVISOR`): la API le niega todo salvo su

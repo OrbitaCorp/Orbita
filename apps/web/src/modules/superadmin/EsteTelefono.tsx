@@ -1,25 +1,33 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
+import { useRouter } from 'next/router'
 import { pedirALaApp, probarTelefono, registrarTelefono, useTelefono } from '@/lib/app/telefono'
+import { AjustesDeAvisos, AvisosRecibidos } from './avisos/Avisos'
 import { IconoNotificaciones } from './iconos'
-import { Chip, ModalShell, btnGhost, btnPrimary } from './ui'
+import { Chip, ModalShell, Segmentos, btnGhost, btnPrimary } from './ui'
 
-// ─── Las notificaciones de este teléfono (solo dentro de la app) ────────────
+// ─── «Notificaciones» (solo dentro de la app) ───────────────────────────────
 //
 // La app de celular es del equipo de Órbita y su teléfono recibe los avisos de
-// la plataforma: una consulta de soporte, un negocio nuevo, un cobro para
-// revisar (apps/api/src/notificaciones-app/avisos-del-equipo.ts). Qué avisos le
-// tocan a cada uno lo decide su rol; esto dice si ESTE teléfono los puede
-// recibir: el permiso del sistema es de cada teléfono, y sin él no llega nada.
+// la plataforma: alguien que pide hablar con una persona, una consulta de
+// soporte, un negocio nuevo, un pago (apps/api/src/notificaciones-app/avisos-del-equipo.ts).
+// Acá están los que ya llegaron, cuáles quiere cada persona (entre los de su
+// rol: avisos/Avisos.tsx) y si ESTE teléfono los puede recibir: el permiso del
+// sistema es de cada teléfono, y sin él no llega nada.
 //
 // Vive al pie del menú del superadmin (Shell.tsx). Fuera de la app no dibuja
 // nada: `useTelefono()` da null.
 
 type Tono = 'ok' | 'pendiente' | 'apagado'
+type Vista = 'recibidas' | 'ajustes'
+const VISTAS: { id: Vista; texto: string }[] = [{ id: 'recibidas', texto: 'Recibidas' }, { id: 'ajustes', texto: 'Ajustes' }]
 
-export function BotonDeNotificaciones() {
+/** `onAbrirAviso`: se tocó una de las recibidas y se va a su pantalla (el menú del celular se cierra). */
+export function BotonDeNotificaciones({ onAbrirAviso }: { onAbrirAviso?: () => void } = {}) {
   const telefono = useTelefono()
+  const router = useRouter()
   const [abierto, setAbierto] = useState(false)
+  const [vista, setVista] = useState<Vista>('recibidas')
   const [probando, setProbando] = useState(false)
   const [resultado, setResultado] = useState<{ bien: boolean; texto: string } | null>(null)
   if (!telefono) return null
@@ -49,7 +57,7 @@ export function BotonDeNotificaciones() {
   if (!telefono.disponible) {
     tono = 'apagado'
     titulo = 'Sin notificaciones en esta versión'
-    texto = 'Esta versión de la app todavía no recibe notificaciones.'
+    texto = 'Esta versión de la app todavía no las recibe. Las que te corresponden quedan igual en «Recibidas».'
   } else if (telefono.permiso === 'concedido' && !telefono.token) {
     // Hay permiso, pero el teléfono todavía no consiguió su dirección de notificaciones (sin internet, por ejemplo).
     tono = 'pendiente'
@@ -59,7 +67,7 @@ export function BotonDeNotificaciones() {
   } else if (telefono.permiso === 'concedido') {
     tono = 'ok'
     titulo = 'Las notificaciones llegan a este teléfono'
-    texto = 'Te avisamos cuando hay algo para mirar: una consulta de soporte, un negocio nuevo o un cobro para revisar, según lo que ves en tu menú.'
+    texto = 'Abajo elegís de qué te avisamos. Vale para todos tus teléfonos.'
     accion = (
       <button type="button" className="ds-hover" style={{ ...btnGhost, opacity: probando ? 0.6 : 1 }} disabled={probando || !telefono.token} onClick={() => void probar()}>
         {probando ? 'Mandando…' : 'Probar en este teléfono'}
@@ -69,12 +77,12 @@ export function BotonDeNotificaciones() {
     // Se apagaron en los ajustes, o se dijo que no dos veces al pedido: el teléfono ya no vuelve a preguntar.
     tono = 'pendiente'
     titulo = 'Las notificaciones están apagadas'
-    texto = 'Este teléfono no deja que Órbita te avise. Prendelas en sus ajustes para enterarte al instante de cada consulta.'
+    texto = 'Este teléfono no deja que Órbita te avise. Prendelas en sus ajustes para enterarte al instante.'
     accion = <button type="button" className="ds-hover" style={btnPrimary} onClick={() => pedirALaApp('ajustes')}>Abrir los ajustes</button>
   } else {
     tono = 'pendiente'
     titulo = 'Activá las notificaciones'
-    texto = 'Enterate al instante de cada consulta de soporte y de cada negocio nuevo, aunque no tengas la app abierta.'
+    texto = 'Enterate al instante de quién escribe y de cada negocio nuevo, aunque no tengas la app abierta.'
     accion = <button type="button" className="ds-hover" style={btnPrimary} onClick={() => pedirALaApp('pedir')}>Activar notificaciones</button>
   }
 
@@ -84,7 +92,8 @@ export function BotonDeNotificaciones() {
     <>
       <button
         type="button"
-        onClick={() => { setResultado(null); setAbierto(true) }}
+        // Si a este teléfono le falta algo para recibirlas, eso primero.
+        onClick={() => { setResultado(null); setVista(tono === 'pendiente' ? 'ajustes' : 'recibidas'); setAbierto(true) }}
         aria-haspopup="dialog"
         className="sa-item"
       >
@@ -96,16 +105,26 @@ export function BotonDeNotificaciones() {
       {/* En el celular el menú es un cajón que se corre con `transform`: un cuadro fijo dibujado
           adentro quedaría encerrado en el cajón. Por eso va colgado del <body>. */}
       {abierto && createPortal(
-        <ModalShell title="Notificaciones en este teléfono" onClose={() => setAbierto(false)}>
-          <div className="sa-formulario">
-            <div>
-              <div role="status" style={{ fontSize: 16, fontWeight: 600, color: 'var(--color-text)' }}>{titulo}</div>
-              <p className="sa-parrafo" style={{ marginTop: 4 }}>{texto}</p>
-            </div>
-            {resultado && (
-              <div role="status" className="sa-aviso" data-tono={resultado.bien ? 'green' : 'red'}>{resultado.texto}</div>
+        <ModalShell title="Notificaciones" onClose={() => setAbierto(false)}>
+          {/* Con un alto mínimo, el cuadro no salta al cambiar de vista ni cuando termina de cargar. */}
+          <div className="sa-notificaciones">
+            <Segmentos etiqueta="Qué ver" opciones={VISTAS} valor={vista} onCambiar={setVista} />
+            {vista === 'recibidas' && (
+              <AvisosRecibidos onAbrir={(ir) => { setAbierto(false); onAbrirAviso?.(); void router.push(ir) }} />
             )}
-            {accion && <div className="sa-acciones">{accion}</div>}
+            {vista === 'ajustes' && (
+              <>
+                <section className="sa-este-telefono">
+                  <b role="status">{titulo}</b>
+                  <p className="sa-parrafo">{texto}</p>
+                  {resultado && (
+                    <div role="status" className="sa-aviso" data-tono={resultado.bien ? 'green' : 'red'}>{resultado.texto}</div>
+                  )}
+                  {accion && <div className="sa-acciones">{accion}</div>}
+                </section>
+                <AjustesDeAvisos />
+              </>
+            )}
           </div>
         </ModalShell>,
         document.body,

@@ -8,12 +8,17 @@
 //
 // Del sitio anterior se manda solo una palabra (instagram, google, otro…), no la dirección: la API redacta los
 // dominios del `meta` y además no hace falta más. La categoría final la decide la API (wizard-analytics/origen.ts).
+//
+// Las mismas señales quedan en la pestaña y viajan con el alta (startPendingCheckout, en lib/api.ts): así el aviso que
+// le llega al equipo dice de dónde vino ese negocio. Con «Solo necesarias» no van, aunque se haya elegido después, y con
+// Do Not Track tampoco.
 
 import { estadisticasPermitidas } from '@/lib/cookies/consentimiento'
 import { rutaConPixel } from './metaPixel'
 import { flush, track } from './wizardTracker'
 
-const CLAVE_YA_CONTADA = 'orbita_visita_contada'
+/** Las señales de la visita ya contada. */
+const CLAVE_VISITA = 'orbita_visita_contada'
 
 export type Sitio = 'instagram' | 'facebook' | 'google' | 'whatsapp' | 'orbita' | 'otro'
 
@@ -41,12 +46,14 @@ export function appDe(userAgent: string): 'instagram' | 'facebook' | '' {
   return ''
 }
 
+export type Senales = Record<string, string | boolean>
+
 /** Las señales que viajan en el `meta` del evento. Solo lo que haya: sin claves vacías. */
-export function senalesDeOrigen(href: string, referrer: string, userAgent: string): Record<string, string | boolean> {
+export function senalesDeOrigen(href: string, referrer: string, userAgent: string): Senales {
   const url = new URL(href)
   const q = url.searchParams
   const corto = (v: string | null) => (v ?? '').trim().slice(0, 40)
-  const senales: Record<string, string | boolean> = {}
+  const senales: Senales = {}
   const utmSource = corto(q.get('utm_source'))
   const utmMedium = corto(q.get('utm_medium'))
   const utmCampaign = corto(q.get('utm_campaign'))
@@ -69,11 +76,24 @@ export function registrarVisitaWeb(): void {
     if (typeof window === 'undefined') return
     if (!rutaConPixel(window.location.pathname)) return
     if (!estadisticasPermitidas()) return
-    if (window.sessionStorage.getItem(CLAVE_YA_CONTADA)) return
-    window.sessionStorage.setItem(CLAVE_YA_CONTADA, '1')
-    track('landing_view', { meta: senalesDeOrigen(window.location.href, document.referrer, window.navigator.userAgent) })
+    if (window.sessionStorage.getItem(CLAVE_VISITA)) return
+    const senales = senalesDeOrigen(window.location.href, document.referrer, window.navigator.userAgent)
+    window.sessionStorage.setItem(CLAVE_VISITA, JSON.stringify(senales))
+    track('landing_view', { meta: senales })
     flush()
   } catch {
     // Como toda la analítica: nunca rompe la página.
+  }
+}
+
+/** De dónde llegó esta visita, para mandarlo con el alta. undefined si pidió que no se la siga o si no se sabe. */
+export function origenDeLaVisita(): Senales | undefined {
+  try {
+    if (typeof window === 'undefined' || window.navigator.doNotTrack === '1' || !estadisticasPermitidas()) return undefined
+    const guardado: unknown = JSON.parse(window.sessionStorage.getItem(CLAVE_VISITA) ?? 'null')
+    return guardado && typeof guardado === 'object' ? (guardado as Senales) : undefined
+  } catch {
+    // Nunca frena un alta.
+    return undefined
   }
 }
